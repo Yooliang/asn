@@ -15,6 +15,10 @@ pub(crate) mod ask_local;
 #[path = "perm_login_code.rs"]
 pub(crate) mod login_code_req;
 
+#[cfg(any(term_host, test))]
+#[path = "perm_kept.rs"]
+mod kept;
+
 const REQ_TTL_MS: u64 = 600_000;
 const MAX_SENDS: u32 = 6;
 const RETRY_MS: u64 = 60_000;
@@ -22,6 +26,7 @@ pub const TICK_SECS: u64 = 3;
 pub const TAKE_FALLBACK_SECS: u64 = 10;
 pub const TAKE_QUIET_SECS: u64 = 30;
 const ABSENT_GRACE: u32 = 3;
+const RESTORE_GRACE: u32 = 20;
 const SWITCH_STABLE: u32 = 2;
 
 user_off_switch!();
@@ -131,13 +136,14 @@ struct Track {
     answered: bool,
     next_try_ms: u64,
     absent: u32,
+    restored: bool,
     cand: Option<(String, u32)>,
     fail: Option<String>,
 }
 
 impl Track {
     fn new(hash: &str) -> Self {
-        Track { hash: hash.to_string(), id: None, sends: 0, quiet: false, quiet_refused: false, answered: false, next_try_ms: 0, absent: 0, cand: None, fail: None }
+        Track { hash: hash.to_string(), id: None, sends: 0, quiet: false, quiet_refused: false, answered: false, next_try_ms: 0, absent: 0, restored: false, cand: None, fail: None }
     }
 }
 
@@ -145,6 +151,7 @@ impl Track {
 #[derive(Debug, Default)]
 pub struct Tracker {
     tracks: HashMap<String, Track>,
+    withdraw: Vec<String>,
     #[cfg(any(term_host, test))]
     pub(crate) login_keys: login_code_req::Keys,
 }
@@ -152,14 +159,14 @@ pub struct Tracker {
 impl Tracker {
     /// offers＝現在畫面上的權限框（視窗名, 雜湊）。回這一輪要做的事
     pub fn plan(&mut self, offers: &[(String, String)], now_ms: u64) -> Vec<Action> {
-        let mut out = Vec::new();
+        let mut out: Vec<Action> = self.withdraw.drain(..).map(|id| Action::Cancel { id }).collect();
         let missing: Vec<String> = self.tracks.keys().filter(|k| !offers.iter().any(|(n, _)| n == *k)).cloned().collect();
         for name in missing {
             // 撤回寬限：連續 ABSENT_GRACE 輪都沒有框才撤回；寬限期間視同請求還在
             let Some(track) = self.tracks.get_mut(&name) else { continue };
             track.absent += 1;
             track.cand = None;
-            if track.absent >= ABSENT_GRACE {
+            if track.absent >= if track.restored { RESTORE_GRACE } else { ABSENT_GRACE } {
                 if let Some(id) = self.tracks.remove(&name).and_then(|t| t.id) {
                     out.push(Action::Cancel { id });
                 }
@@ -168,6 +175,7 @@ impl Tracker {
         for (name, hash) in offers {
             let track = self.tracks.entry(name.clone()).or_insert_with(|| Track::new(hash));
             track.absent = 0;
+            track.restored = false;
             if track.hash == *hash {
                 track.cand = None;
             } else {
@@ -474,7 +482,7 @@ mod live {
     }
 
     pub async fn run_poller(relay: Arc<Relay>, terms: Arc<LiveTerms>, data_dir: std::path::PathBuf, wake: Arc<tokio::sync::Notify>, signed_in: impl Fn() -> bool) {
-        let mut tracker = Tracker::default();
+        let (mut kept, mut tracker) = kept::Kept::load(&data_dir);
         let tick_every = std::time::Duration::from_secs(TICK_SECS);
         let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + tick_every, tick_every);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -487,6 +495,7 @@ mod live {
                         if tick(relay.as_ref(), &terms, &data_dir, &mut tracker, take_due).await {
                             last_take = std::time::Instant::now();
                         }
+                        kept.save(&tracker);
                     } else {
                         publish_asked(Vec::new());
                     }
@@ -499,6 +508,7 @@ mod live {
                         } else {
                             elog!("權限框：領取手機的決定失敗，等保底再試");
                         }
+                        kept.save(&tracker);
                     }
                 }
             }

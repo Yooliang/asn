@@ -164,7 +164,7 @@ fn 輪詢本體只有一份_視窗版只是呼叫它() {
     assert!(!setup.contains("perm_req_take"));
     let me = crate::settings::src_scan::prod_source(include_str!("perm_remote.rs"));
     assert_eq!(me.matches("pub async fn run_poller(").count(), 1);
-    assert_eq!(me.matches("Tracker::default()").count(), 1);
+    assert_eq!(me.matches("kept::Kept::load(").count(), 1);
 }
 
 #[test]
