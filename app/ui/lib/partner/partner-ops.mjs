@@ -171,6 +171,7 @@ export function isManageable(friend, ctx = {}) {
 export const codexCanSwitch = friend => String(friend?.engine ?? '').toLowerCase() === 'codex' && codexSwitchOn()
 
 export const MENU_KEYS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart']
+export const opNeverWorks = (key, friend) => MENU_KEYS.includes(key) && !isProcessEntry(friend) && isAiPartner(friend) && !isManageable(friend)
 export function menuItems(friend, ctx = {}) {
   if (!isAiPartner(friend, ctx)) return []
   const engine = partnerEngine(friend)

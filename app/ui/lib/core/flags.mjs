@@ -9,12 +9,15 @@ export const codexSwitchOn = () => CODEX_SWITCH_UI === true || globalThis.__smok
 
 export const launchInstallOn = () => LAUNCH_INSTALL_BTN === true || globalThis.__smokeLaunchInstallBtn === true
 
+export const agentInstallUiOn = () => AGENT_INSTALL_UI === true || globalThis.__smokeAgentInstallUi === true
+
 export const FLAGS = Object.freeze([
   Object.freeze({
     name: 'AGENT_INSTALL_UI',
     value: AGENT_INSTALL_UI,
     purpose: '「安裝並登入」入口總開關',
-    readers: Object.freeze(['ui/lib/device/new-computer-guide.mjs', 'ui/lib/settings/settings-panel.mjs']),
+    readers: Object.freeze(['ui/lib/device/new-computer-guide.mjs', 'ui/lib/settings/settings-panel.mjs', 'ui/pages/list/use-devices-voice.mjs']),
+    via: Object.freeze(['agentInstallUiOn']),
   }),
   Object.freeze({
     name: 'LAUNCH_INSTALL_BTN',
