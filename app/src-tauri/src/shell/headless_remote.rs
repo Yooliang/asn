@@ -111,7 +111,7 @@ pub const PAIR_NEEDS_BACKEND: &str = "配對要連後台，請直接執行 asn-b
 
 pub const BIND_NEEDS_BACKEND: &str = "登記設備金鑰要連後台，請直接執行 asn-bridge remote bind";
 
-pub const ON_ACCOUNT: &str = "這一項改成全帳號了，這台不能單獨改。請到電腦或網頁版 ASN 的「設定 → 安全性」改，這台約一分鐘內跟上。";
+pub const ON_ACCOUNT: &str = "這一項改成全帳號了，這台不能單獨改。請到電腦版 ASN 的「設定 → 安全性」改，這台約一分鐘內跟上。";
 
 fn word(on: bool) -> &'static str {
     if on { "開" } else { "關" }
@@ -119,7 +119,7 @@ fn word(on: bool) -> &'static str {
 
 pub fn status_text(s: &BridgeSettings) -> String {
     format!(
-        "遠端管理（全帳號）：{}\n手機可看（全帳號）：{}\n選項框傳到手機（全帳號）：{}\n這三項要到電腦或網頁版 ASN 的「設定 → 安全性」改。\n要讓手機授權這台，請在 SSH 或本機終端執行 asn-bridge remote pair。",
+        "遠端管理（全帳號）：{}\n手機可看（全帳號）：{}\n選項框傳到手機（全帳號）：{}\n這三項要到電腦版 ASN 的「設定 → 安全性」改。\n要讓手機授權這台，請在 SSH 或本機終端執行 asn-bridge remote pair。",
         word(s.allow_remote_launch),
         word(!s.mobile_view_off),
         word(!s.perm_phone_off),

@@ -47,6 +47,17 @@ pub fn save_from(data_dir: &Path, reply: &Value) -> bool {
     security_in(reply).is_some_and(|m| save(data_dir, &m).is_ok())
 }
 
+pub fn forget(data_dir: &Path) -> Result<(), String> {
+    match std::fs::remove_file(cache_path(data_dir)) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => {
+            elog!("[ASN] 帳號安全性設定的副本刪不掉（{e}）");
+            Err("上一個帳號的安全性設定清不掉".to_string())
+        }
+    }
+}
+
 pub fn current(data_dir: &Path) -> AccountSecurity {
     let cached = std::fs::read_to_string(cache_path(data_dir)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
     match cached.as_ref().and_then(Value::as_object) {

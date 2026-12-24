@@ -35,3 +35,26 @@ fn 後台回的格式不對就不存_壞掉的快取當沒有() {
     std::fs::write(cache_path(d.path()), r#"{"remote_launch":1}"#).unwrap();
     assert_eq!(current(d.path()), start());
 }
+
+#[test]
+fn 換帳號不沿用上一個帳號的值_清掉副本後照起始值() {
+    let d = tempfile::tempdir().unwrap();
+    assert!(save_from(d.path(), &json!({ "security": { "remote_control": true, "remote_launch": false } })));
+    assert_ne!(current(d.path()), start());
+    forget(d.path()).unwrap();
+    assert_eq!(current(d.path()), start());
+    forget(d.path()).unwrap();
+    std::fs::create_dir(cache_path(d.path())).unwrap();
+    assert!(forget(d.path()).is_err(), "清不掉要回錯，不能當成清好了");
+}
+
+#[test]
+fn 登入與登出都清掉帳號安全性設定的副本() {
+    let src = include_str!("../accounts/account.rs");
+    for f in ["pub async fn auth_login(", "pub async fn auth_logout("] {
+        let body = src.split(f).nth(1).and_then(|r| r.split("\n}\n").next()).unwrap_or_else(|| panic!("找不到 {f}"));
+        assert!(body.contains("account_changed(&app.data_dir)?"), "{f} 要清副本");
+    }
+    let helper = src.split("pub fn account_changed(").nth(1).and_then(|r| r.split("\n}\n").next()).unwrap();
+    assert!(helper.contains("account_security::forget(data_dir)"));
+}
