@@ -10,7 +10,7 @@ const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 const NOT_MIGRATED = ['token-font-about-panel-2105', 'token-font-ask-box-2105', 'token-font-choice-card-2105', 'token-font-kit-2105', 'token-radius-choice-card-2105', 'token-radius-group-2105', 'token-radius-shared-look-2105', 'token-spacing-open-wait-2105', 'token-spacing-skin-common-2105']
 const OWN_SHARED_OK = ['token-radius-about-panel-2105 decodeRefs', 'token-radius-about-panel-2105 referencesSheet', 'token-radius-about-panel-2105 redefinesToken', 'token-radius-skin-common-2105 radiusVarRefs', 'token-radius-skin-common-2105 decodeRefs', 'token-radius-skin-common-2105 referencesSheet', 'token-radius-skin-common-2105 redefinesToken', 'token-spacing-group-2105 spJsHit', 'token-spacing-mobile-css-2105 spJsHit', 'token-spacing-modern-2105 spJsHit', 'token-spacing-open-wait-2105 decodeEntities', 'token-spacing-style-settings-2105 spJsHit', 'token-spacing-style-shell-2105 spJsHit', 'token-spacing-voice-screen-2105 decodeRefs', 'token-spacing-voice-screen-2105 spJsHit', 'token-spacing-voice-screen-2105 stripCodeComments']
 const readGuards = () => fs.readdirSync(here).filter(file => file.endsWith('.test.mjs') && file !== path.basename(fileURLToPath(import.meta.url))).map(file => [file.slice(0, -'.test.mjs'.length), fs.readFileSync(path.join(here, file), 'utf8')])
-const factoryGuards = guards => guards.filter(([, source]) => source.includes('makeImportViolations') && (lexJs(source).tokens.some(token => token.kind === 'name' && token.value === 'makeImportViolations') || splitLines(source).some(line => line.startsWith('const BANNED_NAMES =') && line.includes("'makeImportViolations'"))))
+const factoryGuards = guards => guards.filter(([, source]) => source.includes('makeImportViolations') && lexJs(source).tokens.some(token => token.kind === 'name' && token.value === 'makeImportViolations'))
 const unlistedGuards = guards => { const factory = new Set(factoryGuards(guards).map(([guard]) => guard)); return guards.map(([guard]) => guard).filter(guard => /^token-.*-2105$/.test(guard) && !factory.has(guard) && !NOT_MIGRATED.includes(guard)) }
 const sharedExits = new Set(fs.readdirSync(path.join(here, '../helpers')).filter(file => file.endsWith('-2105.mjs')).flatMap(file => [...fs.readFileSync(path.join(here, '../helpers', file), 'utf8').matchAll(/^export (?:const|let|function|class) ([\w$]+)/gm)].map(m => m[1])))
 const ownDefsLines = source => { const lines = splitLines(source); return splitLines(lexJs(source).masked).flatMap((line, at) => line.startsWith('const OWN_DEFS =') ? [lines[at]] : []) }
@@ -116,9 +116,9 @@ test('#6837 自己掃：新守門不用登記就查得到，改回本地定義�
   assert.equal(found(line + '\n' + banned + '\n'), 1)
   assert.equal(found("import { makeImportViolations as renamed } from '../helpers/js-import-guard-2105.mjs'\n"), 1)
   assert.equal(found("import {\n  makeImportViolations,\n} from '../helpers/js-import-guard-2105.mjs'\n"), 1)
-  assert.equal(found(banned + '\n' + local + '\n'), 1)
   assert.equal(found("const sample = \"import { makeImportViolations } from 'x'\"\n"), 0)
   assert.deepEqual(unlistedGuards([['token-new-guard-2105', local + '\n']]), ['token-new-guard-2105'])
+  assert.deepEqual(unlistedGuards([['token-new-guard-2105', banned + '\n' + local + '\n']]), ['token-new-guard-2105'])
   assert.deepEqual(unlistedGuards([['token-new-guard-2105', line + '\n' + banned + '\n']]), [])
   const real = readGuards()
   const [guard, source] = factoryGuards(real).find(([name]) => !NOT_MIGRATED.includes(name))
