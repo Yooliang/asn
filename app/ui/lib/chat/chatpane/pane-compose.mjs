@@ -83,10 +83,10 @@ export function usePaneCompose({
     const getKeep = () => keep, setKeep = v => { keep = v }, setHoldUntil = v => { holdUntil = v }
     const noteText = computed(() => olderNote(older[props.friend?.id], props.log.length > 0))
     function applyKeep() {
-      const el = msgsEl.value, was = keep
+      const el = msgsEl.value, reading = !follow.atLatest()
+      if (reading && el && keep) el.scrollTop = keepScroll(keep.top, keep.h, el.scrollHeight)
       keep = null
-      if (follow.atLatest()) return scrollDown()
-      if (el && was) el.scrollTop = keepScroll(was.top, was.h, el.scrollHeight)
+      if (!reading) return scrollDown()
     }
     let loadedMore = false
     function trimAtBottom(el) {
