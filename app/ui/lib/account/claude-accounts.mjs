@@ -15,6 +15,8 @@ export const INCOMPLETE_LABEL = '登入不完整'
 export const INCOMPLETE_REASON = '這個帳號存的登入不完整，請重新登入一次再加入'
 export const loginIncomplete = a => a?.login_incomplete === true || a?.incomplete === true
 export const loginFailed = a => a?.login_failed === true
+export const loginScreenIn = notices => Array.isArray(notices) && notices.some(n => n?.code === 'login')
+export const selfLoginLost = state => state?.loginFailed === true || state?.loginStuck === true
 export const CURRENT_LABEL = '使用中'
 
 export const USABLE_AT_LABEL = '上次確認可用'
@@ -63,7 +65,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     return acctErrorText(e)
   }
   const s = reactive({
-    list: [], loginFailed: false, grok: [], current: null, currentErr: '', codex: null, codexErr: '', msg: '', msgKind: '', busy: false, confirmDel: '',
+    list: [], loginFailed: false, loginStuck: false, grok: [], current: null, currentErr: '', codex: null, codexErr: '', msg: '', msgKind: '', busy: false, confirmDel: '',
     allowSwitch: true,
     remote: { node: '', vendor: 'claude', list: [], reportedAt: '', asnOnline: false, loading: false, busy: false, msg: '' },
     incoming: [],
@@ -93,9 +95,19 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     try { s.grok = (await api.grokList()) ?? [] } catch { s.grok = [] }
     try { s.codex = (await api.codexCurrent()) ?? null; s.codexErr = '' } catch (e) { s.codex = null; s.codexErr = errText(e) }
     try { s.mod = (await api.modReport()) ?? null } catch { console.warn('[ASN]', '讀外掛狀態沒成功') }
-    try { s.loginFailed = (await api.loginFailed()) === true } catch { s.loginFailed = false }
+    await refreshLogin()
     await refreshQuota()
   }
+  let screenIsOld = false
+  const refreshLogin = async () => {
+    if (!local) return
+    try { s.loginFailed = (await api.loginFailed()) === true } catch { s.loginFailed = false }
+    let stuck = false
+    try { stuck = loginScreenIn(await api.partnerNotices()) } catch { console.info('[ASN]', '讀夥伴視窗停在哪個畫面沒成功') }
+    if (!stuck) screenIsOld = false
+    s.loginStuck = stuck && !screenIsOld
+  }
+  const loginRenewed = () => { screenIsOld = true; s.loginStuck = false }
   const refreshQuota = async () => {
     if (!local) return
     try { s.quotaState = normalizeQuotaState(await api.quotaState()) } catch { console.warn('[ASN]', '讀額度查詢狀態沒成功') }
@@ -214,6 +226,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     s.busy = true
     try {
       await transport.accountSwitch(vendor, email)
+      if (vendor === 'claude') loginRenewed()
       return { ok: true }
     } catch (e) { return { ok: false, fail: { error: e } } } finally { s.busy = false }
   }
@@ -254,11 +267,11 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
   }
   return {
     state: s,
-    refresh, refreshQuota, refreshRoster, report, onAuto, loadReports, retryReports, remoteNodes, remoteSelect, remoteLoad, remoteSwitch, switchRow, grokSwitch, readIncoming, approve, decline, dismissDone, undo, loadTrust, setAllowSwitch,
+    refresh, refreshLogin, loginRenewed, refreshQuota, refreshRoster, report, onAuto, loadReports, retryReports, remoteNodes, remoteSelect, remoteLoad, remoteSwitch, switchRow, grokSwitch, readIncoming, approve, decline, dismissDone, undo, loadTrust, setAllowSwitch,
     addCurrent: () => run(async () => { const a = await api.save(); s.savedSeq++; return `已加入 ${a.email}。` }),
     switchTo: async email => {
       if ((s.list ?? []).some(a => a.email === email && loginIncomplete(a))) { say(INCOMPLETE_REASON, 'fail'); return }
-      return run(async () => { const r = await api.switchTo(email); return `已切換到 ${r.email}。${SWITCH_NOTICE}` })
+      return run(async () => { const r = await api.switchTo(email); loginRenewed(); return `已切換到 ${r.email}。${SWITCH_NOTICE}` })
     },
     remove: (email, confirmed = false) => {
       if (!confirmed && s.confirmDel !== email) { s.confirmDel = email; say(''); return }
