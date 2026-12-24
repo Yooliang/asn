@@ -62,14 +62,12 @@ export function transportKindOf(caps) {
   return 'web'
 }
 
-/** 回缺少的方法，格式「組名.方法名」；全齊回空陣列 */
 export function missingMethods(set) {
   const out = []
   for (const [group, names] of Object.entries(TRANSPORT_METHODS)) for (const n of names) if (typeof set?.[group]?.[n] !== 'function') out.push(`${group}.${n}`)
   return out
 }
 
-/** 依能力挑傳輸：回 { kind, relay, remoteView, remoteInput, partnerOps, launch, models, site }。impls 只給測試換假的 */
 export function transportsFor(caps, impls = DEFAULT_IMPLS) {
   const kind = transportKindOf(caps)
   const set = impls[kind]
