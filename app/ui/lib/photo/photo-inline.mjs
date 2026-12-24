@@ -1,5 +1,3 @@
-// 對話裡的圖片直接顯示（#1911）：狀態判斷、自動下載門檻、同時下載的排隊、方格大小、剩幾天提示、動作列的項目。
-// 全部是純計算（瀏覽器與 node 測試都能跑）；畫面與接線在 chatpane.mjs，動作列元件在 att-actions.mjs。
 import { photoExpired } from './photo.mjs'
 import { hasCjk, isOffline, plainMessage } from '../notice/plain-errors.mjs'
 import { dataUrlBlob } from './doc-preview.mjs'
@@ -65,9 +63,7 @@ export function failTexts(e) {
   return !hasCjk(why) || isOffline(why) || why.includes('請檢查網路') ? null : { failHint: why }
 }
 
-/** 這個狀態下動作列怎麼放：none 不放｜off 放但反灰｜on 可按 */
 export function actsMode(state) {
-  // 載入完成才出現；下載中、排隊、失敗、太大、過期一律不畫（領隊 #2299：灰掉但留著會讓人以為能按）
   return state === 'ready' ? 'on' : 'none'
 }
 
@@ -169,11 +165,6 @@ export async function sharePhoto({ fetchFull, id, name, shell = null, nav = glob
   try { await nav.share({ files: [file], title: file.name }) } catch (e) { if (e?.name !== 'AbortError') throw e }
 }
 
-/**
- * 下載排隊：同時最多 max 個在跑，其餘照順序等。
- * add(id, run)：同一個 id 已經在排或在跑就忽略（回 false）；run 是回 Promise 的函式。
- * cancel(id)：只拿掉還在排的（已經開始的讓它跑完）。onChange(id, status, error)：status＝queued｜loading｜done｜failed｜idle
- */
 export function createFetchQueue({ max = MAX_PARALLEL, onChange = () => {} } = {}) {
   const waiting = [], running = new Set()
   function pump() {
