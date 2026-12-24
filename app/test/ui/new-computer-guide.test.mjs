@@ -178,7 +178,7 @@ test('引導卡的字沒有技術名詞', () => {
 
 test('#6613 引導卡的「安裝並登入」只裝 Claude：Codex 能由 ASN 安裝之後，那一列也不能拿到這顆會裝錯家的鈕', () => {
   const src = readFileSync(new URL('../../ui/pages/list/use-devices-voice.mjs', import.meta.url), 'utf8')
-  const avail = src.match(/guideRows\(\{ states: guideStates\.value, installAvail: \{ ([^}]*) \} \}\)/)?.[1]
+  const avail = src.match(/guideRows\(\{ states: guideStates\.value, [^{]*installAvail: \{ ([^}]*) \} \}\)/)?.[1]
   assert.equal(avail, 'claude: cliTools.value.claude?.install_available === true')
   const rows = guideRows({ states: all({}), installUi: true, installAvail: { claude: true } })
   assert.deepEqual(rows.filter(r => r.action === 'install').map(r => r.key ?? r.vendor), ['claude'])
