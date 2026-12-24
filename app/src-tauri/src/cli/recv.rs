@@ -7,7 +7,7 @@
 //! 每行 JSON：{id, trust, from_node, from_agent, to_agent, reply_to, created_at, expects_reply, body[, attachments]}。診斷訊息只走 stderr。
 //!   asn recv --peek     只看不收：印 {"count":N,"messages":[{id,from,at,preview}]} 一行；不 ack、不改任何狀態（後端 inbox_peek 動作，只 select）；加 --count-only 只印 {"count":N}
 //! 結束碼：1 用法、2 認不出視窗、3 這個視窗已有另一個 recv --watch 在跑、4 後端錯誤。
-use super::caller::{find_caller, identity, relay};
+use super::caller::{explain, find_caller, identity, relay};
 use super::env::Env;
 use super::{Fail, Io, R};
 use crate::bridge::attach::{normalize, notes_for, Attachment};
@@ -172,7 +172,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
             if e.contains("HTTP 404") {
                 Fail::new(4, "查詢未讀失敗：後端還沒支援「只看不收」（inbox_peek 回 404），請等後端部署新版後再試；這次沒有動到任何信。")
             } else {
-                Fail::new(4, format!("查詢未讀失敗：{e}"))
+                Fail::new(4, format!("查詢未讀失敗：{}", explain(e)))
             }
         })?;
         io.outln(&peek_line(&v, a.count_only));
@@ -208,7 +208,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     }
 
     if a.once {
-        pull_once!().await.map_err(|e| Fail::new(4, format!("收信失敗：{e}")))?;
+        pull_once!().await.map_err(|e| Fail::new(4, format!("收信失敗：{}", explain(e))))?;
         return Ok(0);
     }
 
