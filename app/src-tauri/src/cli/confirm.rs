@@ -10,6 +10,7 @@
 use super::caller::{backend, find_caller, http_status, identity, relay};
 use super::env::Env;
 use super::{Fail, Io, R};
+use crate::one_line::is_one_line;
 use crate::relay::encode_component;
 use serde_json::{json, Value};
 
@@ -28,7 +29,7 @@ const SUMMARY_MAX: usize = 500;
 const USAGE: &str = "用法：
   asn room confirm-request --room <群組id|群組名> --kind <類別> --summary \"<一句話說明要做什麼>\"
     類別：data_change（修改或刪除既有資料）、deploy（部署）、spend（花錢或付款）、external_send（對外寄送）、account_config（動到帳號或設定）、install_software（安裝軟體）、other（其他不可回復的操作）
-    會在群組點名主持人；主持人確認前一律不要執行
+    --summary 一行、500 字內；會在群組點名主持人，主持人確認前一律不要執行
   asn room confirm-status <id> [--peek]
     approved＝可以做（放行只能用一次，查詢就會用掉；--peek 只看不用掉）；pending 等待中；denied 被拒絕；used 已用過；expired 過期
 結束碼：0 可以執行／請求已送出、10 等待中、11 被拒絕、12 過期或已用掉、3 不是成員、4 後端錯誤。";
@@ -81,7 +82,11 @@ pub fn parse_args(sub: &str, argv: &[String]) -> R<Req> {
         if !KINDS.contains(&kind) {
             return Err(Fail::new(1, format!("--kind 要是 {} 其中之一\n{}", KINDS.join("、"), USAGE)));
         }
-        let n = a.summary.as_deref().map(|s| s.trim().chars().count()).unwrap_or(0);
+        let summary = a.summary.as_deref().map(str::trim).unwrap_or("");
+        if !is_one_line(summary) {
+            return Err(Fail::new(1, format!("--summary 只能一行，不能有換行或控制字元\n{}", USAGE)));
+        }
+        let n = summary.chars().count();
         if n == 0 || n > SUMMARY_MAX {
             return Err(Fail::new(1, format!("--summary 要 1 到 {SUMMARY_MAX} 字，一句話說明要做什麼\n{}", USAGE)));
         }
