@@ -10,15 +10,19 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
-use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
+use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
+use tokio_tungstenite::tungstenite::http::StatusCode;
 use tokio_tungstenite::tungstenite::protocol::{frame::coding::CloseCode, CloseFrame};
 use tokio_tungstenite::tungstenite::Message;
 
 #[path = "link_background_tests.rs"]
 mod background;
+#[path = "link_retry_tests.rs"]
+mod retry;
 
 const NO_BELL: &str = "ws://127.0.0.1:9/";
 const PING: &str = r#"{"v":1,"t":"ping"}"#;
+const REJECTED: &str = "tok-rejected";
 
 #[derive(Debug, PartialEq)]
 enum Seen {
@@ -82,11 +86,17 @@ async fn answer_link(sock: TcpStream, script: &Script) {
     #[allow(clippy::result_large_err)]
     let check = |req: &Request, mut res: Response| {
         let offer = req.headers()["sec-websocket-protocol"].to_str().unwrap().to_string();
+        let rejected = offer.contains(REJECTED);
         tx.send(Seen::Open { path: req.uri().to_string(), offer }).unwrap();
+        if rejected {
+            let mut no = ErrorResponse::new(None);
+            *no.status_mut() = StatusCode::UNAUTHORIZED;
+            return Err(no);
+        }
         res.headers_mut().insert("sec-websocket-protocol", "asn-link.v1".parse().unwrap());
         Ok(res)
     };
-    let mut ws = tokio_tungstenite::accept_hdr_async(sock, check).await.unwrap();
+    let Ok(mut ws) = tokio_tungstenite::accept_hdr_async(sock, check).await else { return };
     let nth = {
         let mut n = script.opened.lock().unwrap();
         *n += 1;
