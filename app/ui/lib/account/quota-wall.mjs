@@ -43,26 +43,28 @@ function reportedAccounts(d, vendor) {
   return current.length ? current : mails.length === 1 ? mails : []
 }
 
+function deviceAccountOf(group, d) {
+  const noNode = NO_NODE_VENDORS.includes(group.key)
+  const reported = noNode ? reportedAccounts(d, group.key) : []
+  const claimed = group.accounts.filter(a => (a.currentNodes ?? []).includes(d.key)).map(a => mailOf(a.account))
+  const [only] = group.accounts
+  const lone = noNode && group.accounts.length === 1 && !(only.currentNodes ?? []).length ? [mailOf(only.account)] : []
+  const evidence = [reported, claimed, lone].find(list => list.length) ?? []
+  return evidence.length === 1 ? evidence[0] : ''
+}
+
+const ownLogin = f => engineOf(f) === 'claude' && f?.usage?.customConfig === true
+
 export function accountPartners(vendors, cell, devices) {
   const group = (Array.isArray(vendors) ? vendors : []).find(v => v.key === cell?.vendor)
   const mine = group?.accounts?.find(a => a.account === cell.account)
   if (!mine) return []
-  const noNode = NO_NODE_VENDORS.includes(cell.vendor)
   const out = []
   const seen = new Set()
   for (const d of Array.isArray(devices) ? devices : []) {
-    if (!reachable(d) || !Array.isArray(d.buddies)) continue
-    if (!noNode) {
-      if (!(mine.currentNodes ?? []).includes(d.key)) continue
-      if (group.accounts.filter(a => (a.currentNodes ?? []).includes(d.key)).length !== 1) continue
-    } else {
-      const reported = reportedAccounts(d, cell.vendor)
-      const claimed = group.accounts.filter(a => (a.currentNodes ?? []).includes(d.key)).map(a => mailOf(a.account))
-      const evidence = reported.length ? reported : claimed.length ? claimed : group.accounts.length === 1 && !(mine.currentNodes ?? []).length ? [mailOf(mine.account)] : []
-      if (evidence.length !== 1 || evidence[0] !== mailOf(mine.account)) continue
-    }
+    if (!reachable(d) || !Array.isArray(d.buddies) || deviceAccountOf(group, d) !== mailOf(mine.account)) continue
     for (const f of d.buddies) {
-      if (!f?.id || seen.has(f.id) || engineOf(f) !== cell.vendor) continue
+      if (!f?.id || seen.has(f.id) || engineOf(f) !== cell.vendor || ownLogin(f)) continue
       seen.add(f.id)
       out.push({ id: f.id, name: plain(f.nick), device: d.label ?? '' })
     }
