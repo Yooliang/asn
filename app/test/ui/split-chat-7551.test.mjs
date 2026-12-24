@@ -84,6 +84,8 @@ test('#7551 看別台終端：先問名單視窗是不是本人的設備，問�
   assert.equal(await api.available('Q'), true)
   assert.equal(await api.available('X'), false)
   assert.equal(api.start(), 1)
+  const [x, q] = await Promise.all([api.available('X'), api.available('Q')])
+  assert.deepEqual([x, q], [false, true], '同時問兩台，各拿各的答案')
   assert.equal(await mineViewVia({ api: {}, hub: w.windowHub(), emit: () => {}, wait: 20 }).available('Q'), null)
   assert.equal(mineViewVia({ api: null, hub: w.windowHub(), emit: w.emit }), null)
 })
