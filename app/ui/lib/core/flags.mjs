@@ -4,6 +4,8 @@ export const LAUNCH_INSTALL_BTN = false
 
 export const PI_VIA_READY = true
 
+export const EXPLORE_OPEN = false
+
 export const launchInstallOn = () => LAUNCH_INSTALL_BTN === true || globalThis.__smokeLaunchInstallBtn === true
 
 export const agentInstallUiOn = () => AGENT_INSTALL_UI === true || globalThis.__smokeAgentInstallUi === true
@@ -28,5 +30,12 @@ export const FLAGS = Object.freeze([
     value: PI_VIA_READY,
     purpose: '開新夥伴對話框的「經 pi」選項是否就緒',
     readers: Object.freeze(['ui/pages/list/list.js']),
+  }),
+  Object.freeze({
+    name: 'EXPLORE_OPEN',
+    value: EXPLORE_OPEN,
+    purpose: '「探索」分頁總開關',
+    readers: Object.freeze(['ui/lib/explore/explore-flag.mjs']),
+    via: Object.freeze(['exploreOn']),
   }),
 ])
