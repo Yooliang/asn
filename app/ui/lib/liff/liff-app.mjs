@@ -131,8 +131,8 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     if (state.page === 'room' && state.room === id) settle(id, readErr[id])
   }
   let failSeq = 0
-  function settle(id, err) {
-    fails = err ? fails + 1 : 0
+  function settle(id, err, more = 1) {
+    fails = err ? Math.max(1, fails + more) : 0
     const has = (hub.st.logs[id] ?? []).length > 0
     if (err && !has) {
       state.chat = 'unreadable'
@@ -160,6 +160,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     if (polling === null) polling = every(() => void poll.tick(), LIFF_ROOM_TICK_MS)
   }
   const retryRoom = () => (state.page === 'joined' ? openJoined() : readRoom(state.room))
+  hub.whenReadAgain(id => { if (state.page === 'room' && state.room === id) settle(id, readErr[id], 0) })
   const fail = (id, key, text) => {
     failSeq += 1
     hub.noteFail(id, key, text)
