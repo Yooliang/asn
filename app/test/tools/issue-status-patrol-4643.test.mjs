@@ -13,10 +13,10 @@ test('#4643 排程不照時間跑：有人留言或改標籤也帶起巡檢', ()
 
 test('#4643 留言只在等驗收的單上帶起巡檢：PR 與其他單的留言不佔機器', () => {
   const condition = due.match(/\n {4}if: (.*)/)[1]
-  const comment = condition.match(/\(github\.event_name == 'issue_comment'[^)]*\)\)?/)[0]
+  const comment = condition.match(/\(github\.event_name\s+==\s+'issue_comment'[^)]*\)\)?/)[0]
   assert.match(comment, /!github\.event\.issue\.pull_request/)
   assert.match(comment, /contains\(github\.event\.issue\.labels\.\*\.name, '狀態-等驗收'\)/)
-  assert.doesNotMatch(condition, /\|\| github\.event_name == 'issue_comment' \|\|/)
+  assert.doesNotMatch(condition, /\|\| github\.event_name\s+==\s+'issue_comment' \|\|/)
 })
 
 test('#4643 同一小時只有第一個事件進巡檢的排隊群組，不擠掉等著的真機轉單', () => {
