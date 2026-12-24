@@ -1,4 +1,4 @@
-import { type AuthUser, bearerToken, type Reply } from "./account.ts";
+import { type AuthUser, bearerToken, type DropLink, type Reply } from "./account.ts";
 import { SIGN_HEADER, signedUserId } from "./owner_sign.ts";
 import { pushNoticeIfDue } from "./notice_push.ts";
 import type { PushDeps } from "./push_ctl.ts";
@@ -432,7 +432,13 @@ const callRpc = (deps: Pick<WebDeps, "rpc">, fn: string, args: Record<string, un
 
 const topicsOf = (d: Record<string, unknown>): string[] => textsOf(d.bell_topics);
 
-const logoutReply = (d: Record<string, unknown>, dropLink: { node?: string }): ActionReply =>
+const LOGOUT_NODES_MAX = 20;
+const dropAllOf = (d: Record<string, unknown>): DropLink => {
+  const nodes = textsOf(d.nodes);
+  return Array.isArray(d.nodes) && nodes.length === d.nodes.length && nodes.length <= LOGOUT_NODES_MAX ? { nodes } : {};
+};
+
+const logoutReply = (d: Record<string, unknown>, dropLink: DropLink): ActionReply =>
   ({ status: 200, body: { ok: true, count: typeof d.count === "number" ? d.count : 0 }, bellTopics: topicsOf(d), dropLink });
 
 const nodeOfBody = (b: unknown): string | null => {
@@ -455,7 +461,7 @@ export async function handleWebAction(
     const { data, error } = await deps.rpc("asn_relay_web_logout_all", { p_user: who.user.id });
     const d = asRecord(data);
     if (error || !d || d.error) { console.error("web_logout_all", error ?? d?.error); return { status: 500, body: { error: "internal" }, bellTopics: [] }; }
-    return logoutReply(d, {});
+    return logoutReply(d, dropAllOf(d));
   }
   if (action === "web_logout" || action === "web_logout_node") {
     const node = action === "web_logout" ? who.me.id : nodeOfBody(await body());
@@ -492,5 +498,5 @@ export async function handleDeviceWebAction(
     return failWith(fn)("bad_request");
   }
   const r = await callRpc(deps, fn, { p_user: user, p_actor: me.id, ...args });
-  return "data" in r ? logoutReply(r.data, args.p_node === null ? {} : { node: args.p_node }) : r;
+  return "data" in r ? logoutReply(r.data, args.p_node === null ? dropAllOf(r.data) : { node: args.p_node }) : r;
 }
