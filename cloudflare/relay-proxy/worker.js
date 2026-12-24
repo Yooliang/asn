@@ -1,5 +1,6 @@
 const LINK_PROTOCOL = 'asn-link.v1'
 const LINK_SECRET_ENV = 'ASN_LINK_TOKEN_SECRET'
+const LINK_SECRET_PREVIOUS_ENV = 'ASN_LINK_TOKEN_SECRET_PREVIOUS'
 const LINK_SCOPE = 'link'
 const LINK_TOKEN_MAX_TTL = 120
 const LINK_TOKEN_MAX_LENGTH = 2048
@@ -80,6 +81,11 @@ async function verifyLinkToken(secret, token, now) {
 }
 
 const uplinkOn = (env) => Boolean(env && env.ASN_LINK_UPLINK_ENABLED === '1' && env[LINK_UPLINK_SECRET_ENV])
+
+async function verifyLinkTokenRotating(env, token, now) {
+  if (!env || !env[LINK_SECRET_ENV]) return null
+  return (await verifyLinkToken(env[LINK_SECRET_ENV], token, now)) ?? (await verifyLinkToken(env[LINK_SECRET_PREVIOUS_ENV], token, now))
+}
 
 function uplinkIdentity(req) {
   const key = req.headers.get(LINK_H_KEY) || ''
@@ -311,7 +317,7 @@ export class AccountLink {
     const total = [...this.inflight.values()].reduce((sum, ids) => sum + ids.size, 0)
     if (mine.size >= LINK_UPLINK_PER_CONN || total >= LINK_UPLINK_PER_OBJECT) return answer(ws, id, 429, { error: 'busy' })
     if (typeof msg.a !== 'string' || !LINK_UPLINK_ACTION.test(msg.a)) return answer(ws, id, 400, { error: 'bad_request' })
-    const bytes = new TextEncoder().encode(JSON.stringify({ v: 1, a: msg.a, q: msg.q, b: msg.b, s: msg.s, d: msg.d, o: conn.origin, ua: conn.agent }))
+ const claims = await verifyLinkTokenRotating(this.env,   const bytes = new TextEncoder().encode(JSON.stringify({ v: 1, a: msg.a, q: msg.q, b: msg.b, s: msg.s, d: msg.d, o: conn.origin, ua: conn.agent }))
     if (bytes.byteLength > LINK_UPLINK_MAX_BYTES) return answer(ws, id, 413, { error: 'too_large' })
     this.inflight.set(conn.conn, mine.add(id))
     const { status, b } = await callRelay(this.env, conn, msg.a, bytes)
@@ -331,7 +337,7 @@ async function forwardLink(req, env) {
     return new Response('Upgrade Required', { status: 426, headers: { upgrade: 'websocket' } })
   }
   if (!env.ASN_LINK || !env[LINK_SECRET_ENV]) return new Response('Service Unavailable', { status: 503 })
-  const claims = await verifyLinkToken(env[LINK_SECRET_ENV], linkCredential(req), nowSec())
+  const claims = await verifyLinkTokenRotating(env, linkCredential(req), nowSec())
   if (!claims) return unauthorized()
   const headers = new Headers(req.headers)
   headers.set(LINK_H_TENANT, claims.tenant)
