@@ -16,10 +16,15 @@ impl Core {
             WorkerLine::Exited(_) => {
                 self.respond_open = false;
                 self.end_fwd_turn("worker exited");
+                self.respond_exited().await;
             }
-            WorkerLine::CannotStart(why) => self.worker_down.failed(why),
+            WorkerLine::CannotStart(why) => {
+                self.respond_cannot_start(why.why());
+                self.worker_down.failed(why);
+            }
             WorkerLine::Line(line) => {
                 self.worker_down.works();
+                self.respond_line();
                 let r = self.parser.feed_at(&line, now);
                 for l in &r.logs {
                     self.log.line(l);
@@ -57,12 +62,15 @@ impl Core {
                             }
                             self.on_fail(&id, &reason).await
                         }
-                        WorkerEvent::AuthFailed => self.on_worker_auth_failed().await,
+                        WorkerEvent::AuthFailed => {
+                            self.respond_note("需要登入：那台主機的 Claude 登入失效或還沒登入。請在那台主機登入 Claude，好了再寄一次。");
+                            self.on_worker_auth_failed().await
+                        }
                         WorkerEvent::DeliveryProblem { kind, recipient } => self.on_delivery_problem(kind, &recipient).await,
                         WorkerEvent::Misrouted { id, expected, actual } => self.on_misrouted(&id, &expected, &actual).await,
                         WorkerEvent::Quota { resets_at, kind } => {
                             if self.cfg.respond.is_some() {
-                                // 自動回信模式不參與扣住：worker 自己回答，沒有「轉交中」可扣，照原本的等回覆逾時流程
+                                self.respond_note("的額度用完了（或被限流），請稍後再寄一次。");
                                 self.log.line(&format!("worker quota exhausted ({kind}): respond mode does not hold mail, carrying on"));
                             } else {
                                 self.on_quota(resets_at, &kind).await
@@ -76,6 +84,9 @@ impl Core {
                             self.on_reply(&from, &text, None).await
                         }
                     }
+                }
+                if r.turn_done {
+                    self.respond_turn_done().await;
                 }
                 if r.restart {
                     self.sink.kill();
