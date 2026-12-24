@@ -3,7 +3,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { USAGE_STALE_MS, USAGE_TEXT, ageText, calcFailText, compactRound, ctxTone, usageView } from '../../ui/lib/usage/usage-model.mjs'
+import { formatAge } from '../../ui/lib/i18n/format.mjs'
+import { USAGE_STALE_MS, USAGE_TEXT, calcFailText, compactRound, ctxTone, usageView } from '../../ui/lib/usage/usage-model.mjs'
 import { formatTokenCount } from '../../ui/lib/usage/usage-format.mjs'
 import { runRecalc } from '../../ui/lib/usage/usage-recalc.mjs'
 import { USAGE_BAR_KEY, readUsageBar, writeUsageBar } from '../../ui/lib/usage/usage-pref.mjs'
@@ -66,7 +67,7 @@ test('資料太舊：超過暫定 30 分鐘只在累積圖示加小黃點、明�
   assert.equal(v.stale.title, '資料是 30 分鐘前的（工作機），可在明細裡校準', '停住說的那句'); assert.deepEqual(v.recalc.notes, ['資料是 30 分鐘前的（工作機）'], '明細裡校準數字旁邊那一行（不含「可在明細裡校準」）'); assert.equal(v.recalc.disabled, false, '資料太舊不讓鈕變灰或變色')
   assert.equal(usageView(friend({}, usage({ ageSec: 3 * 3600 }))).stale.age, '3 小時前')
   assert.equal(usageView(friend({}, usage({ ageSec: null }))).stale, null, '沒給距今秒數不判舊')
-  assert.equal(ageText(5 * 60_000), '5 分鐘前')
+  assert.equal(formatAge(5 * 60_000), '5 分鐘前')
   assert.equal(usageView(friend({ status: 'offline' }, usage({ ageSec: 7200 }))).stale.age, '2 小時前', '離線夥伴照樣顯示最後一份、照樣依太舊規則變黃')
 })
 

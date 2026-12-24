@@ -13,6 +13,7 @@ import { menuItems, partnerEngine, isProcessEntry } from '../partner/partner-ops
 import { runPartnerOp } from '../partner/partner-ops-ui.mjs'
 import { dupCloseText } from '../partner/dup-windows.mjs'
 import { treeView, ROOT_KEY, TREE_TEXT } from './task-tree.mjs'
+import { formatOpenedAgo, formatUptime } from '../i18n/format.mjs'
 
 export const REFRESH_MS = 5000
 // 重啟之後最多等多久（登記在 docs/設定值清單.md 的 tm-restart-confirm 那一列）：
@@ -79,21 +80,7 @@ export function formatMemory(bytes) {
   return `${(mb / 1024).toFixed(1)} GB`
 }
 
-/** 開了多久：「3 小時 12 分」；不知道開始時間顯示「—」 */
-export function formatUptime(startedMs, nowMs) {
-  if (typeof startedMs !== 'number' || !Number.isFinite(startedMs) || startedMs <= 0 || !Number.isFinite(nowMs)) return DASH
-  const min = Math.floor(Math.max(0, nowMs - startedMs) / 60000)
-  if (min < 1) return '不到 1 分鐘'
-  if (min < 60) return `${min} 分鐘`
-  if (min < 1440) return `${Math.floor(min / 60)} 小時 ${min % 60} 分`
-  return `${Math.floor(min / 1440)} 天 ${Math.floor((min % 1440) / 60)} 小時`
-}
-
-/** 確認框裡的「41 分鐘前開的」 */
-export const openedAgo = (startedMs, nowMs) => {
-  const t = formatUptime(startedMs, nowMs)
-  return t === DASH ? '' : t === '不到 1 分鐘' ? '剛剛開的' : `${t}前開的`
-}
+export const uptimeCell = (startedMs, now) => formatUptime(startedMs, now) || DASH
 
 // ---------- 重複 ----------
 
@@ -241,7 +228,7 @@ export function viewRow(r, now, ctx) {
     engine: r.kind === 'mux' ? '共用終端' : engineText(r.engine),
     pid: r.pid > 0 ? String(r.pid) : DASH,
     memory: formatMemory(r.memory_bytes),
-    uptime: formatUptime(r.started_ms, now),
+    uptime: uptimeCell(r.started_ms, now),
     status: r.kind === 'mux' && typeof r.inside === 'number' ? `${r.inside} 個視窗` : statusText(r.status),
     source: sourceText(r),
     native: sourceText(r) === NATIVE_TEXT,   // 只有「運行位置」那一欄用黃標籤標出來
@@ -273,7 +260,7 @@ export function confirmView(r, rows, now, prefix = '') {
 function confirmBody(r, rows, now) {
   const base = { key: '', title: '', lines: [], notes: [], ok: TEXT.stopWindow }
   const name = r.name
-  const facts = [r.pid > 0 ? `程序編號 ${r.pid}` : '', openedAgo(r.started_ms, now), statusText(r.status) === DASH ? '' : statusText(r.status)].filter(Boolean).join(' · ')
+  const facts = [r.pid > 0 ? `程序編號 ${r.pid}` : '', formatOpenedAgo(r.started_ms, now), statusText(r.status) === DASH ? '' : statusText(r.status)].filter(Boolean).join(' · ')
   const lines = [facts, r.cwd ? `資料夾：${r.cwd}` : ''].filter(Boolean)
   if (r.kind === 'terminal') return { ...base, title: `要關閉這個${engineText(r.engine)}終端嗎？`, lines, notes: ['只會關掉這個終端，裡面正在跑的程式會結束。'], ok: '關閉這個終端' }
   if (r.kind === 'resuming') return { ...base, title: `要停止「${name}」這個還在接回的終端嗎？`, lines, notes: ['關掉這個還在接回的終端。對話紀錄不會受影響，之後可以再按喚醒。'], ok: TEXT.stop }

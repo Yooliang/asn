@@ -5,6 +5,11 @@ export const CATALOG = {
   "common.cancel": { "zh-Hant": "取消", "en": "Cancel" },
   "time.day_today": { "zh-Hant": "今日", "en": "Today" },
   "time.day_yesterday": { "zh-Hant": "昨日", "en": "Yesterday" },
+  "time.just_now": { "zh-Hant": "剛剛", "en": "just now" },
+  "time.opened_ago": { "zh-Hant": "{time}前開的", "en": "opened {time} ago" },
+  "time.opened_just_now": { "zh-Hant": "剛剛開的", "en": "opened just now" },
   "time.today_at": { "zh-Hant": "今天 {time}", "en": "Today {time}" },
+  "time.under_minute": { "zh-Hant": "不到 1 分鐘", "en": "less than a minute" },
+  "time.under_minute_ago": { "zh-Hant": "不到 1 分鐘前", "en": "less than a minute ago" },
   "time.yesterday": { "zh-Hant": "昨天", "en": "Yesterday" },
 }

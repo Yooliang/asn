@@ -1,4 +1,5 @@
 import { msgOf } from '../notice/plain-errors.mjs'
+import { formatAgo } from '../i18n/format.mjs'
 
 export const DEFAULT_NAME = '雲端代理'
 export const POLL_MS = 20000
@@ -32,21 +33,11 @@ export function cleanName(raw) {
   return n >= 1 && n <= 40 && !/[\u0000-\u001f\u007f-\u009f]/.test(s) ? s : ''
 }
 
-export function agoText(iso, now = Date.now()) {
-  const t = Date.parse(iso ?? '')
-  if (!Number.isFinite(t)) return ''
-  const s = Math.max(0, Math.round((now - t) / 1000))
-  if (s < 60) return '不到 1 分鐘前'
-  if (s < 3600) return `${Math.floor(s / 60)} 分鐘前`
-  if (s < 86400) return `${Math.floor(s / 3600)} 小時前`
-  return `${Math.floor(s / 86400)} 天前`
-}
-
 export function rowView(n, now = Date.now()) {
   const name = typeof n?.name === 'string' && n.name ? n.name : DEFAULT_NAME
   if (!n?.last_seen_at) return { id: n?.id ?? '', name, state: 'waiting', status: '等代理上線', title: '代理還沒有用金鑰連上來' }
   if (n.online === true) return { id: n.id, name, state: 'online', status: '在線', title: '' }
-  const ago = agoText(n.last_seen_at, now)
+  const ago = formatAgo(n.last_seen_at, now)
   return { id: n.id, name, state: 'offline', status: ago ? `離線，最後上線：${ago}` : '離線', title: '' }
 }
 

@@ -1,4 +1,4 @@
-import { agoText } from '../account/cloud-invite.mjs'
+import { formatAgo } from '../i18n/format.mjs'
 import { msgOf, plainChineseError, stripCode } from '../notice/plain-errors.mjs'
 import { trimmed as str } from '../core/value.mjs'
 import { webSessionsApi } from '../core/tauri.mjs'
@@ -32,7 +32,7 @@ export function sessionsView(raw, now = Date.now()) {
       node: s.node,
       label: str(s.browser) || WEB_SESSIONS_TEXT.unknownBrowser,
       current: s.current === true,
-      lastText: WEB_SESSIONS_TEXT.lastSeen(agoText(s.last_seen_at, now)),
+      lastText: WEB_SESSIONS_TEXT.lastSeen(formatAgo(s.last_seen_at, now)),
     }))
 }
 

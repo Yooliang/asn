@@ -1,3 +1,5 @@
+import { formatMinutesAgo, formatUsageClock } from '../i18n/format.mjs'
+
 export const ALPHABET_RE = /^[A-HJ-NP-Z2-9]{8}$/
 export const PEEK_KINDS = new Set(['cloud', 'host', 'bind'])
 const hasControl = s => /[\u0000-\u001f\u007f-\u009f]/.test(s)
@@ -55,16 +57,14 @@ export function readPeekBody(body) {
   return { ok: false, code: 'unknown_kind', text: UNKNOWN_KIND_TEXT }
 }
 
-const clock = t => `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`
-
 export function describeRequest(peek, now = Date.now(), go = '核准', binds = false) {
   if (!peek?.ok) return ''
   if (peek.bind) {
     const node = peek.name ? `你的設備「${peek.name}」` : '你的一台設備'
-    const at = peek.minutes === null ? '' : peek.minutes < 1 ? '，不到 1 分鐘前出現' : `，${peek.minutes} 分鐘前（約 ${clock(new Date(now - peek.minutes * 60000))}）出現`
+    const at = peek.minutes === null ? '' : peek.minutes < 1 ? `，${formatMinutesAgo(0)}出現` : `，${formatMinutesAgo(peek.minutes)}（約 ${formatUsageClock(now - peek.minutes * 60000)}）出現`
     return `這組綁定短碼來自${node}${at}。確認那是你剛剛在操作的那台。`
   }
-  const when = peek.minutes === null ? '' : peek.minutes < 1 ? '，不到 1 分鐘前提出' : `，${peek.minutes} 分鐘前提出`
+  const when = peek.minutes === null ? '' : `，${formatMinutesAgo(peek.minutes)}提出`
   const who = peek.cloud ? (peek.name ? `雲端代理「${peek.name}」` : '一個雲端代理') : '一台無畫面主機'
   const check = peek.cloud ? `只有在你剛請自己的代理申請、設備碼也和代理在對話裡給你的一樣時，才按${go}。` : `確認設備碼和主機畫面上顯示的一樣，再按${go}。`
   const claimed = claimedLine(peek, go, binds)

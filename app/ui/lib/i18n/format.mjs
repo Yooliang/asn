@@ -1,11 +1,12 @@
 import { currentLang } from './lang.mjs'
 import { t } from './t.mjs'
-import { checkTimeText, clockLabel, dayPillText, daysAgo, listTimeText, msOf, sameYear } from './format-zh.mjs'
+import { checkTimeText, clockLabel, dayPillText, daysAgo, listTimeText, msOf, sameYear, unitsAgoText, uptimeText } from './format-zh.mjs'
 import { clockText, dayText, formatTokenCount, stampFull } from '../usage/usage-format.mjs'
 import { fmt, fmtDate } from '../chat/text.mjs'
 import { isPositive } from '../core/value.mjs'
 
 const compactEn = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
+const agoEn = new Intl.RelativeTimeFormat('en', { numeric: 'always' })
 const TIME = Object.freeze({ hour: 'numeric', minute: '2-digit' })
 const DAY = Object.freeze({ month: 'short', day: 'numeric' })
 const FULL_DAY = Object.freeze({ ...DAY, year: 'numeric' })
@@ -57,4 +58,46 @@ export function formatUsageStamp(ms, now) {
   if (!isEn()) return stampFull(ms, now)
   if (!isPositive(ms)) return ''
   return enText(ms, sameYear(ms, nowOr(now)) ? { ...DAY, ...TIME } : FULL_DAY)
+}
+
+export const formatUnitsAgo = (n, unit) => (isEn() ? agoEn.format(-n, unit) : unitsAgoText(n, unit))
+
+export const formatMinutesAgo = min => (min < 1 ? t('time.under_minute_ago') : formatUnitsAgo(min, 'minute'))
+
+export function formatAgo(at, now = Date.now()) {
+  const ms = Date.parse(at ?? '')
+  if (!Number.isFinite(ms)) return ''
+  const s = Math.max(0, Math.round((now - ms) / 1000))
+  if (s < 3600) return formatMinutesAgo(Math.floor(s / 60))
+  return s < 86400 ? formatUnitsAgo(Math.floor(s / 3600), 'hour') : formatUnitsAgo(Math.floor(s / 86400), 'day')
+}
+
+export function formatAge(ms) {
+  const m = Math.max(1, Math.round(ms / 60000)), h = Math.round(m / 60)
+  if (m < 60) return formatUnitsAgo(m, 'minute')
+  return h < 48 ? formatUnitsAgo(h, 'hour') : formatUnitsAgo(Math.round(h / 24), 'day')
+}
+
+export const justNow = () => t('time.just_now')
+
+const enUnit = (n, unit) => n.toLocaleString('en', { style: 'unit', unit, unitDisplay: 'long' })
+const enUptime = min => {
+  if (min < 60) return enUnit(min, 'minute')
+  const [big, small] = min < 1440 ? [['hour', 60], ['minute', 1]] : [['day', 1440], ['hour', 60]]
+  return `${enUnit(Math.floor(min / big[1]), big[0])} ${enUnit(Math.floor((min % big[1]) / small[1]), small[0])}`
+}
+
+const minutesOpen = (startedMs, now) => (isPositive(startedMs) && Number.isFinite(now) ? Math.floor(Math.max(0, now - startedMs) / 60000) : null)
+
+export function formatUptime(startedMs, now) {
+  const min = minutesOpen(startedMs, now)
+  if (min === null) return ''
+  if (min < 1) return t('time.under_minute')
+  return isEn() ? enUptime(min) : uptimeText(min)
+}
+
+export function formatOpenedAgo(startedMs, now) {
+  const min = minutesOpen(startedMs, now)
+  if (min === null) return ''
+  return min < 1 ? t('time.opened_just_now') : t('time.opened_ago', { time: formatUptime(startedMs, now) })
 }

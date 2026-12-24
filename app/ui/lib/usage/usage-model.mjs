@@ -1,7 +1,7 @@
 import { USAGE_RECALC_TEXT, usageRecalcErrorText } from '../notice/plain-errors.mjs'
 import { CONTEXT_SHOW_PCT, CONTEXT_WARN_PCT, isCompactHot, pctOf } from '../account/context-usage.mjs'
 import { countOf } from './usage-format.mjs'
-import { formatCount } from '../i18n/format.mjs'
+import { formatAge, formatCount, justNow } from '../i18n/format.mjs'
 import { sinceBar, sincePoint, sinceRows, sinceViewOf } from './usage-since-view.mjs'
 import { trimmed as nameOf } from '../core/value.mjs'
 
@@ -52,15 +52,6 @@ export function ctxTone(pct) {
 
 export function compactRemain(n, limit) { const a = countOf(n), b = countOf(limit); return a === null || !b ? null : Math.max(0, b - 1 - a) }
 
-/** 距離上次更新多久，寫成「N 分鐘前」「N 小時前」「N 天前」 */
-export function ageText(ms) {
-  const m = Math.max(1, Math.round(ms / 60000))
-  if (m < 60) return `${m} 分鐘前`
-  const h = Math.round(m / 60)
-  if (h < 48) return `${h} 小時前`
-  return `${Math.round(h / 24)} 天前`
-}
-
 export const calcFailText = usageRecalcErrorText
 
 export function mergeLocalUsage(synced, local) {
@@ -108,14 +99,14 @@ export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, acco
   const failText = calc === 'failed' ? (local?.error ? local.error : calcFailText(uu.calcError)) : ''
   const ageMs = typeof uu.ageSec === 'number' && Number.isFinite(uu.ageSec) && uu.ageSec >= 0 ? uu.ageSec * 1000 : null
   const device = nameOf(uu.device)
-  const stale = calc !== 'running' && ageMs !== null && ageMs > staleMs ? { age: ageText(ageMs), device, title: USAGE_TEXT.stale(ageText(ageMs), device), note: USAGE_TEXT.staleNote(ageText(ageMs), device) } : null
+  const stale = calc !== 'running' && ageMs !== null && ageMs > staleMs ? { age: formatAge(ageMs), device, title: USAGE_TEXT.stale(formatAge(ageMs), device), note: USAGE_TEXT.staleNote(formatAge(ageMs), device) } : null
   const pt = sincePoint(uu)
   const tokens = !t || calc === 'running' ? null : {
     ...sinceBar(pt, t.total), title: USAGE_TEXT.tokensTip,
     rows: sinceRows(t, pt, now, USAGE_TEXT),
     cache: countOf(t.cacheRead) !== null ? USAGE_TEXT.cache(formatCount(t.cacheRead)) : '',
     tipLines: USAGE_TEXT.tokensTipLines(countOf(t.cacheRead) !== null),
-    meta: stale ? '' : USAGE_TEXT.metaLine(device, ageMs === null ? '剛剛' : ageMs < 120000 ? '剛剛' : ageText(ageMs)),
+    meta: stale ? '' : USAGE_TEXT.metaLine(device, ageMs === null || ageMs < 120000 ? justNow() : formatAge(ageMs)),
   }
   // 校準數字鈕：notes＝鈕旁邊的說明（資料多舊、不在這台的原因、用途），一行一句；hint＝按一下變灰的鈕要說的那一句（走結果提示）：
   // 計算中是進度、不在這台是這一版的限制，都不是出錯，一律用一般提示色（ok）；紅邊（fail）只留給真的失敗。資料太舊不讓鈕變色，只留說明字與條上的小黃點

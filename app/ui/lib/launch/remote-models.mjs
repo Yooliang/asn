@@ -2,6 +2,7 @@
 // 資料來源是那台電腦回報的摘要 launcher.models（陣列，每家一筆 { vendor, status, code?, stale?, age_s?, models: [{ id, name }] }），
 // 或本機命令回的同一個形狀。畫面上只放白話；原因代碼、被丟掉的筆數一律進 console。
 import { isValidModelId } from './model-id.mjs'
+import { formatMinutesAgo, formatUnitsAgo } from '../i18n/format.mjs'
 
 /**
  * Claude 沒有清單（CLI 沒有列型號的指令），所以只留別名：別名永遠指向最新版，不會過時（#2355 D1）。
@@ -96,8 +97,8 @@ function toMs(t) {
 function staleNote(ageS) {
   if (typeof ageS !== 'number' || !Number.isFinite(ageS) || ageS < 0) return '清單不是最新的，剛才重新讀取失敗'
   if (ageS < 60) return ''
-  if (ageS < 3600) return `清單是 ${Math.floor(ageS / 60)} 分鐘前讀到的，剛才重新讀取失敗`
-  return `清單是 ${Math.floor(ageS / 3600)} 小時前讀到的，剛才重新讀取失敗`
+  if (ageS < 3600) return `清單是 ${formatMinutesAgo(Math.floor(ageS / 60))}讀到的，剛才重新讀取失敗`
+  return `清單是 ${formatUnitsAgo(Math.floor(ageS / 3600), 'hour')}讀到的，剛才重新讀取失敗`
 }
 
 /** 回報裡的 models → 乾淨的 [{ id, label }]：代號不合格、重複的丟掉；narrow 時再丟掉窄規則不收的。丟掉的筆數回在 dropped / narrowed */

@@ -1,6 +1,6 @@
 import { msgOf } from '../notice/plain-errors.mjs'
 import { makeGroupActApi } from '../core/tauri.mjs'
-import { agoText } from '../account/cloud-invite.mjs'
+import { formatAgo } from '../i18n/format.mjs'
 import { GROUP_FAIL_TEXT, groupErrorText } from './groups.mjs'
 
 export const COLLAB_TEXT = Object.freeze({
@@ -46,7 +46,7 @@ export function emptyText(kinds) {
 export function emptyRowView(r, now = Date.now(), i = 0) {
   const name = typeof r?.name === 'string' && r.name ? r.name : '朋友'
   const ai = typeof r?.ai_name === 'string' && r.ai_name ? r.ai_name : 'AI'
-  const ago = r?.empty_at ? agoText(r.empty_at, now) : ''
+  const ago = r?.empty_at ? formatAgo(r.empty_at, now) : ''
   return {
     key: `${r?.member || `n${i}`}|${r?.partner_id ?? ''}`,
     name, ai,

@@ -4,6 +4,11 @@
   "common.cancel": "取消",
   "time.day_today": "今日",
   "time.day_yesterday": "昨日",
+  "time.just_now": "剛剛",
+  "time.opened_ago": "{time}前開的",
+  "time.opened_just_now": "剛剛開的",
   "time.today_at": "今天 {time}",
+  "time.under_minute": "不到 1 分鐘",
+  "time.under_minute_ago": "不到 1 分鐘前",
   "time.yesterday": "昨天"
 }

@@ -5,6 +5,11 @@
   "common.cancel": "Cancel",
   "time.day_today": "Today",
   "time.day_yesterday": "Yesterday",
+  "time.just_now": "just now",
+  "time.opened_ago": "opened {time} ago",
+  "time.opened_just_now": "opened just now",
   "time.today_at": "Today {time}",
+  "time.under_minute": "less than a minute",
+  "time.under_minute_ago": "less than a minute ago",
   "time.yesterday": "Yesterday"
 }

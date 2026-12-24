@@ -7,7 +7,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { styleCss } from '../helpers/ui-css.mjs'
 import { PID, fid } from '../fake-relay.mjs'
-import { COLUMNS, DASH, PATH, REFRESH_MS, TEXT, confirmView, createTaskManager, dupBanner, dupGroups, formatMemory, formatUptime, initialState, markDuplicates, mergeRows, stopPlan, stopRequest, viewRow } from '../../ui/lib/tasks/task-manager.mjs'
+import { COLUMNS, DASH, PATH, REFRESH_MS, TEXT, confirmView, createTaskManager, dupBanner, dupGroups, formatMemory, uptimeCell, initialState, markDuplicates, mergeRows, stopPlan, stopRequest, viewRow } from '../../ui/lib/tasks/task-manager.mjs'
 
 const NOW = 1_800_000_000_000
 const SELF = 'P'
@@ -61,12 +61,12 @@ test('記憶體：拿不到顯示「—」，不報錯', () => {
 })
 
 test('開了多久：小時與分鐘；不知道開始時間顯示「—」', () => {
-  assert.equal(formatUptime(NOW - (3 * 60 + 12) * 60_000, NOW), '3 小時 12 分')
-  assert.equal(formatUptime(NOW - 41 * 60_000, NOW), '41 分鐘')
-  assert.equal(formatUptime(NOW - 10_000, NOW), '不到 1 分鐘')
-  assert.equal(formatUptime(NOW - 50 * 3600_000, NOW), '2 天 2 小時')
-  assert.equal(formatUptime(null, NOW), DASH)
-  assert.equal(formatUptime(0, NOW), DASH)
+  assert.equal(uptimeCell(NOW - (3 * 60 + 12) * 60_000, NOW), '3 小時 12 分')
+  assert.equal(uptimeCell(NOW - 41 * 60_000, NOW), '41 分鐘')
+  assert.equal(uptimeCell(NOW - 10_000, NOW), '不到 1 分鐘')
+  assert.equal(uptimeCell(NOW - 50 * 3600_000, NOW), '2 天 2 小時')
+  assert.equal(uptimeCell(null, NOW), DASH)
+  assert.equal(uptimeCell(0, NOW), DASH)
 })
 
 test('停止：一般視窗走關閉視窗（close），要登入與開放遠端管理，不放寬', () => {

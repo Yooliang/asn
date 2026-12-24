@@ -1,4 +1,4 @@
-import { agoText } from '../account/cloud-invite.mjs'
+import { formatAgo } from '../i18n/format.mjs'
 import { AsnStatus } from '../core/ui-kit.mjs'
 
 export const IDENTITY_TEXT = Object.freeze({
@@ -71,7 +71,7 @@ export function deviceIdentity({ node = '', label = '', named = false, platform 
   const T = IDENTITY_TEXT
   const title = named ? label : unnamedClue({ phone, node })
   const pText = PLATFORM_TEXT[String(platform ?? '').toLowerCase()] ?? ''
-  const seenAgo = seenMs && seenMs <= now ? agoText(new Date(seenMs).toISOString(), now) : ''
+  const seenAgo = seenMs && seenMs <= now ? formatAgo(new Date(seenMs).toISOString(), now) : ''
   const seen = online ? T.online : (seenMs ? `${dateTimeText(seenMs)}${seenAgo ? `（${seenAgo}）` : ''}` : T.noRecord)
   const rows = [
     ...(createdMs ? [{ key: 'created', label: T.created, value: dateTimeText(createdMs) }] : []),

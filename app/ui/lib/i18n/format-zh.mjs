@@ -1,6 +1,7 @@
 import { t } from './t.mjs'
 
 const WEEK = ['日', '一', '二', '三', '四', '五', '六']
+const UNIT = Object.freeze({ minute: '分鐘', hour: '小時', day: '天', month: '個月', year: '年' })
 const DAY_MS = 86400000
 const pad2 = n => String(n).padStart(2, '0')
 const midnight = d => new Date(d.getFullYear(), d.getMonth(), d.getDate())
@@ -42,4 +43,12 @@ export function checkTimeText(ms, now = Date.now()) {
   if (!Number.isFinite(ms) || ms <= 0) return ''
   const d = new Date(ms), time = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
   return daysAgo(ms, now) === 0 ? t('time.today_at', { time }) : `${d.getMonth() + 1}/${d.getDate()} ${time}`
+}
+
+export const unitsAgoText = (n, unit) => `${n} ${UNIT[unit]}前`
+
+export function uptimeText(min) {
+  if (min < 60) return `${min} 分鐘`
+  if (min < 1440) return `${Math.floor(min / 60)} 小時 ${min % 60} 分`
+  return `${Math.floor(min / 1440)} 天 ${Math.floor((min % 1440) / 60)} 小時`
 }

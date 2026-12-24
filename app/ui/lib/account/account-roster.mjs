@@ -8,7 +8,7 @@
 // 後台沒部署、沒登入、回錯（404／forbidden）時一律當「沒有列表」（null），畫面退回各設備自己回報的數字。
 import { STATE } from '../device/device-state.mjs'
 import { deviceNameOf } from '../device/device-known.mjs'
-import { agoText } from './cloud-invite.mjs'
+import { formatAgo } from '../i18n/format.mjs'
 import { QUOTA_LINES, planLabel, quotaBar, resetIn } from './account-quota.mjs'
 import { FIVE_HOUR_STALE_MS, STALE_MS } from '../core/freshness.mjs'
 import { inDevicePageOrder } from '../device/device-order.mjs'
@@ -38,7 +38,7 @@ const NO_WINDOW_TEXT = { codex: 'codexOff', gemini: 'geminiOff' }
 
 const time = v => { const t = Date.parse(typeof v === 'string' ? v : ''); return Number.isFinite(t) ? t : null }
 // 毫秒時間 → 「3 天前」「5 小時前」（沒有時間回空字串）。「我的帳號」的額度時間與設備列的「最後成功」共用這一個組字
-const agoFrom = (at, now) => (Number.isFinite(at) ? agoText(new Date(at).toISOString(), now) : '')
+const agoFrom = (at, now) => (Number.isFinite(at) ? formatAgo(new Date(at).toISOString(), now) : '')
 const keyOf = (vendor, account) => `${String(vendor ?? '').toLowerCase()}\n${String(account ?? '').trim().toLowerCase()}`
 
 /** 後台回的是不是一份能用的列表（有 accounts 陣列、沒有 error） */

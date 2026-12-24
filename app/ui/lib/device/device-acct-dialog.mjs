@@ -1,6 +1,6 @@
 // 名單設備標題右鍵「切換這台的 Claude 帳號…」打開的專屬對話框：純邏輯。
 // 載入清單、送出切換、等結果都沿用 claude-accounts.mjs 的 remote 狀態（remoteSelect／remoteSwitch），這裡只整理要顯示的字。
-import { agoText } from '../account/cloud-invite.mjs'
+import { formatAgo } from '../i18n/format.mjs'
 import { INCOMPLETE_LABEL, INCOMPLETE_REASON, loginIncomplete } from '../account/claude-accounts.mjs'
 
 // 存的登入不完整的帳號：標「登入不完整」、不能選，並寫原因
@@ -18,7 +18,7 @@ const rowQuota = q => (q ? { quotaText: q.text, quotaMeta: q.meta, quotaStale: q
 export function dialogView(remote, selected = '', now = Date.now(), { quotaOf = () => undefined } = {}) {
   const list = Array.isArray(remote?.list) ? remote.list : []
   const cur = list.find(a => a.current)
-  const ago = agoText(remote?.reportedAt, now)
+  const ago = formatAgo(remote?.reportedAt, now)
   const online = remote?.asnOnline === true
   const pick = list.find(a => a.email === selected && !a.current && !loginIncomplete(a))
   return {

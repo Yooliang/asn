@@ -2,7 +2,7 @@
 // 文字只有這一份；卡片的資料整理（view）、操作流程（flow）也只有這一份，兩邊的畫面只負責把它畫出來。
 // 畫面上不出現節點代號與 email：節點只留在 view 的 node 欄位給按鈕回呼用，模板不畫它。
 import { isPhoneDevice } from './node-platform.mjs'
-import { agoText } from '../account/cloud-invite.mjs'
+import { formatAgo, formatUnitsAgo } from '../i18n/format.mjs'
 import { msgOf } from '../notice/plain-errors.mjs'
 import { trimmed as str } from '../core/value.mjs'
 
@@ -30,9 +30,9 @@ export function lastSeenText(iso, now = Date.now()) {
   const t = Date.parse(iso ?? '')
   if (!Number.isFinite(t)) return REPLACE_TEXT.offline
   const days = Math.floor(Math.max(0, now - t) / 86400000)
-  if (days < 30) return REPLACE_TEXT.lastSeen(agoText(new Date(t).toISOString(), now))
-  if (days < 365) return REPLACE_TEXT.lastSeen(`${Math.floor(days / 30)} 個月前`)
-  return REPLACE_TEXT.lastSeen(`${Math.floor(days / 365)} 年前`)
+  if (days < 30) return REPLACE_TEXT.lastSeen(formatAgo(new Date(t).toISOString(), now))
+  if (days < 365) return REPLACE_TEXT.lastSeen(formatUnitsAgo(Math.floor(days / 30), 'month'))
+  return REPLACE_TEXT.lastSeen(formatUnitsAgo(Math.floor(days / 365), 'year'))
 }
 
 /** 後台回的 { cards } 整理成能直接畫的卡片；沒有卡、或卡上沒有候選就不出。pick＝新設備節點 → 選中的舊設備節點（沒選＝第一個） */

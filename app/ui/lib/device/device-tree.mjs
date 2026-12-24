@@ -4,7 +4,7 @@ import { partnerEngine } from '../partner/partner-ops.mjs'
 import { DEVICE_DETAIL_TEXT, deviceFriends, isDeviceHidden, isDeviceOnline, isDeviceRemoved } from './device-order.mjs'
 import { MODEL_CATALOG, isTermProfile } from '../launch/model-catalog.mjs'
 import { engineKey, engineRank } from '../roster/tabs.mjs'
-import { agoText } from '../account/cloud-invite.mjs'
+import { formatAgo } from '../i18n/format.mjs'
 import { accountLine, loginIncomplete, loginFailed, usableAtText } from '../account/claude-accounts.mjs'
 import { deviceIdentity } from './device-identity.mjs'
 import { isPhoneNode } from './node-platform.mjs'
@@ -111,7 +111,7 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
       const g = rosterAccountsOn(roster, 'gemini', node, { nodeLabel, now })
       if (g.length) { accts.gemini = g; keys.add('gemini') }
     }
-    const ago = !isSelf && rep && !rep.error ? agoText(rep.reportedAt, now) : ''
+    const ago = !isSelf && rep && !rep.error ? formatAgo(rep.reportedAt, now) : ''
     const vendors = [...keys].sort((a, b) => engineRank(a) - engineRank(b) || a.localeCompare(b)).map(k => {
       const list = accts[k] ?? []
       const v = accountView(list, { loggedOut: isSelf && (k === 'claude' || k === 'codex') })

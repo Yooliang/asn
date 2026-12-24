@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { DEFAULT_NAME, agoText, cleanName, joined, rowView, rowsFromList, startCloudPoll } from '../../ui/lib/account/cloud-invite.mjs'
+import { formatAgo } from '../../ui/lib/i18n/format.mjs'
+import { DEFAULT_NAME, cleanName, joined, rowView, rowsFromList, startCloudPoll } from '../../ui/lib/account/cloud-invite.mjs'
 import { SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 
@@ -22,12 +23,12 @@ test('名稱：去空白、1～40 字、不含控制字元', () => {
 })
 
 test('多久以前', () => {
-  assert.equal(agoText('2026-10-22T11:59:30Z', NOW), '不到 1 分鐘前')
-  assert.equal(agoText('2026-10-22T11:55:00Z', NOW), '5 分鐘前')
-  assert.equal(agoText('2026-10-22T09:00:00Z', NOW), '3 小時前')
-  assert.equal(agoText('2026-10-20T12:00:00Z', NOW), '2 天前')
-  assert.equal(agoText('壞掉', NOW), '')
-  assert.equal(agoText(null, NOW), '')
+  assert.equal(formatAgo('2026-10-22T11:59:30Z', NOW), '不到 1 分鐘前')
+  assert.equal(formatAgo('2026-10-22T11:55:00Z', NOW), '5 分鐘前')
+  assert.equal(formatAgo('2026-10-22T09:00:00Z', NOW), '3 小時前')
+  assert.equal(formatAgo('2026-10-20T12:00:00Z', NOW), '2 天前')
+  assert.equal(formatAgo('壞掉', NOW), '')
+  assert.equal(formatAgo(null, NOW), '')
 })
 
 test('清單一列：從沒上線＝等代理上線；在線；離線帶最後上線時間；不顯示節點代號', () => {

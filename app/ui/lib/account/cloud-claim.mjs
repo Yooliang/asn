@@ -2,6 +2,7 @@ import { CLOUD_SKILL_URL, cloudErrorText } from './cloud-invite.mjs'
 import { ALPHABET_RE, CLAIMED_TEXT, CLAIM_PLATFORM, PEEK_KINDS, STALE_CODE, UNKNOWN_KIND_TEXT, claimedOf, logUnknownKind } from './host-approve.mjs'
 import { createCloudChannels } from './cloud-channels.mjs'
 import { createAddDevice } from './add-device.mjs'
+import { formatMinutesAgo, justNow } from '../i18n/format.mjs'
 import { copyText, readClipboard } from '../rooms/groups.mjs'
 import { RELAY_URL } from '../../vendor/relay-url.mjs'
 
@@ -42,7 +43,7 @@ export const CLAIM_TEXT = Object.freeze({
   nameNote: '名稱是對方自己填的，不代表它的身分。',
   noName: '（沒有填名稱）',
   only: '只加入你剛剛請它申請的那一個；不是的話按「上一步」，這組設備碼不會被用掉。',
-  ago: m => (m < 1 ? '剛剛' : `${m} 分鐘前`),
+  ago: m => (m < 1 ? justNow() : formatMinutesAgo(m)),
   gone: '這組設備碼剛才還有效，現在已經過期、被用掉，或被別人加走了。你還沒有加入任何東西，請雲端代理重新給你一組。',
   changed: '這組設備碼對應的申請和你剛才看到的不是同一筆，所以沒有加入。請雲端代理重新給你一組，再核對一次。',
   host: '這組設備碼是一台主機申請的，不是雲端代理，不能配對到雲端欄。請改用雲端代理給你的設備碼。',
