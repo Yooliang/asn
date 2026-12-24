@@ -15,14 +15,16 @@ export function resetWhen(resetAt, now = Date.now()) {
   const t = Date.parse(typeof resetAt === 'string' ? resetAt : '')
   if (!Number.isFinite(t)) return ''
   const ms = t - now
-  if (ms <= 0) return ''   // 已過：不下結論（不寫「已恢復」之類），那一窗沒有可信的數字
+  if (ms <= 0) return ''
   if (ms < 3600_000) return `約 ${Math.min(59, Math.max(1, Math.round(ms / 60_000)))} 分鐘後重置`
   if (ms <= 24 * 3600_000) return `約 ${Math.round(ms / 3600_000)} 小時後重置`
-  const d = new Date(t)
-  return `${WEEKDAYS[d.getDay()]} ${two(d.getHours())}:${two(d.getMinutes())} 重置`
+  const d = new Date(t), far = new Date(now)
+  far.setHours(0, 0, 0, 0)
+  far.setDate(far.getDate() + 7)
+  const day = d >= far ? `${d.getMonth() + 1}/${d.getDate()}` : WEEKDAYS[d.getDay()]
+  return `${day} ${two(d.getHours())}:${two(d.getMinutes())} 重置`
 }
 
-/** 一條額度條：{ key, label, pct, reset, expired }。reset＝這條自己的重置時間（空＝不寫）；expired＝重置時間已過（畫面不寫舊百分比） */
 export function quotaBar(key, label, p, resetAt, now = Date.now()) {
   const reset = resetWhen(resetAt, now)
   const t = Date.parse(typeof resetAt === 'string' ? resetAt : '')
