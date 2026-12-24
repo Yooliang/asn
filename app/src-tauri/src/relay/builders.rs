@@ -110,7 +110,7 @@ fn partner_id_field(o: &serde_json::Map<String, Value>) -> Result<Option<&str>, 
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(s)) if s.is_empty() => Ok(None),
         Some(Value::String(s)) if valid_partner_id(s) => Ok(Some(s.as_str())),
-        Some(_) => Err(crate::bridge::partner_ops::NO_PARTNER_ID.into()),
+        Some(_) => Err("夥伴代號格式不對".into()),
     }
 }
 
@@ -258,7 +258,7 @@ pub fn build_partner_usage_since_body(raw: &Value) -> Result<Value, String> {
     if !crate::identity::valid_id(node) {
         return Err(format!("電腦代號格式不對：{node}"));
     }
-    let pid = partner_id_field(o)?.ok_or(crate::bridge::partner_ops::NO_PARTNER_ID)?;
+    let pid = partner_id_field(o)?.ok_or("夥伴代號格式不對")?;
     Ok(json!({ "node": node, "partner_id": pid }))
 }
 
