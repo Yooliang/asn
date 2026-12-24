@@ -1,7 +1,6 @@
-// #2713 審查後的全域用字掃描：單複數、「這台電腦」、死路上的「再試」、內部詞。每條都是「拿掉修正就紅」。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { buildLocalNotices, runLocalConfirm, dismissNote, DISMISS_NOTE, DISMISS_NOTE_ONE } from '../../ui/lib/notice/notice-local.mjs'
 import { FILL_NOT_LISTED } from '../../ui/lib/partner/keyless-watch.mjs'
 import { BAD_REQUEST_TEXT, isBadRequest } from '../../ui/lib/notice/plain-errors.mjs'
@@ -12,6 +11,8 @@ import { acctErrorText } from '../../ui/lib/account/acct-error.mjs'
 import { switchFailReason } from '../../ui/lib/account/switch-result.mjs'
 import { TEXT, createTaskManager, initialState } from '../../ui/lib/tasks/task-manager.mjs'
 import { PID } from '../fake-relay.mjs'
+import { SOURCES, readTable } from '../../../ci/gen-i18n-catalog.mjs'
+import { isRustTestFile, rustProd } from '../helpers/rust-source-scan.mjs'
 
 const rootUrl = new URL('../../', import.meta.url)
 const read = f => readFileSync(new URL(f, rootUrl), 'utf8').replace(/\r\n/g, '\n')
@@ -162,39 +163,64 @@ const INTERNAL = /編號|名冊|登記|舊筆|設定檔|agents\.json|\.log\b|bad
 const stripComments = line => line.replace(/\/\/.*$/, '')
 const literals = line => [...stripComments(line).matchAll(/(['"`])((?:\\.|(?!\1).)*)\1/g)].map(m => m[2]).filter(s => /[一-鿿]/.test(s))
 
-// 使用者看得到的白話檔（#2702／#2710／#2704 流程）：字串常數與句子不得含內部詞。log、console 那幾行不算。
-// 白名單：{ 檔案: [允許的句子片段] }，每項寫原因
-const UI_FILES = ['ui/lib/notice/notice-local.mjs', 'ui/lib/notice/plain-errors.mjs', 'ui/lib/partner/keyless-watch.mjs', 'ui/lib/partner/archive.mjs', 'ui/lib/account/acct-error.mjs', 'ui/lib/account/switch-result.mjs', 'ui/lib/mobile/mobile-acct.mjs', 'ui/lib/partner/partner-ops.mjs', 'ui/lib/rooms/groups.mjs', 'ui/lib/partner/partner-ops-ui.mjs', 'ui/lib/launch/model-switch.mjs', 'ui/lib/mobile/mobile-launch.mjs', 'ui/lib/tasks/task-manager.mjs']
-const UI_ALLOW = {
-  // v.log 陣列的內容只進 log、不上畫面（畫面句是同一行的 v.text）；測試 partner-ops.test 釘住「設定檔沒改改放 log」
-  'ui/lib/partner/partner-ops.mjs': ['設定檔沒改'],
-  // 任務管理本來就列出程序編號，讓人分辨同名的程序
-  'ui/lib/tasks/task-manager.mjs': ['程序編號', '（編號 ${o.pid}）'],
-}
-// log 行不算；用字界 \blog\( 只擋 log( 本身，dialog( 這類名字結尾剛好是 log 的呼叫不會被誤放過
+const listFiles = dir => readdirSync(new URL(dir, rootUrl), { recursive: true }).map(f => f.replaceAll('\\', '/')).sort()
+const isTail = (file, tail) => `/${file}`.endsWith(`/${tail}`)
+const allowedIn = (allow, f, s) => Object.entries(allow).some(([tail, list]) => isTail(f, tail) && list.some(a => (a.startsWith('=') ? s === a.slice(1) : s.includes(a))))
+const sharedTails = (tails, files) => tails.filter(t => files.filter(f => isTail(f, t)).length > 1)
+
+const UI_FILES = listFiles('ui/').filter(f => /\.m?js$/.test(f) && !f.startsWith('vendor/')).map(f => `ui/${f}`)
+const UI_ALLOW_BY = [
+  { why: '只進 log，不上畫面', files: { 'partner-ops.mjs': ['設定檔沒改'] } },
+  { why: '給寫程式的人看的說明或檢查，不上畫面', files: { 'rust-events.mjs': ['{joined, by_node}（', '陣列 [{id,who,window,input,partnerId}]（'], 'setting-needs.mjs': ['ITEM_NEEDS 重複登記'] } },
+  { why: '編號就是要給人看的：分辨同名的程序、兩台設備核對是不是同一件授權', files: { 'task-manager.mjs': ['程序編號', '（編號 ${o.pid}）'], 'auth-words.mjs': ['=（編號 ${id}）'], 'account/relogin-drawer.mjs': ['=${t}（編號 '] } },
+  { why: '網頁版叫人重新整理瀏覽器頁面，或手機下拉的動作名稱', files: { 'browser-notify.mjs': ['請重新整理頁面再試一次'], 'settings-cats.mjs': ['=重新整理就是最新版'], 'update-panel.mjs': ['重新整理頁面就是最新版'], 'mobile.mjs': ['=下拉重新整理', '=放開重新整理'] } },
+  { why: '按鈕名稱就叫重新整理，說明文字要跟它同字', files: { 'cloud-channels.mjs': ['=重新整理', '再按「重新整理」'], 'device/web-sessions.mjs': ['=重新整理'] } },
+  { why: '說明設備與帳號的關係，或指明要改哪個檔、看哪個檔', files: { 'host-approve.mjs': ['會被登記為你本人的設備', '這台之前登記過另一把金鑰', '一併登記為你本人的設備'], 'pi-setup.mjs': ['這會修改 pi 的設定檔'], 'guides.mjs': ['看紀錄檔，位置是'] } },
+  { why: '以前沒掃過，句子還沒改成白話（#6848）', files: { 'device-rename.mjs': ['設定檔暫時讀不到，名字這次沒有存下來'], 'onboard.mjs': ['設定檔暫時讀不到，這次沒有存'], 'collab.mjs': ['但清單沒能重新整理'], 'term-ask.mjs': ['內容已經變了，請重新整理後再確認'], 'web-attach.mjs': ['=ASN 沒有給附件編號', '=附件編號格式不對'], 'web-commands.mjs': ['=夥伴編號格式不對：${partner}'] } },
+]
+const UI_ALLOW = Object.assign({}, ...UI_ALLOW_BY.map(g => g.files))
 const isLogLine = line => /console\.|\blog\(|\bwarn\(/.test(line)
-test('_2702_全域守門_使用者可見的白話檔不含內部詞', () => {
+test('_2702_全域守門_app/ui 每支程式的中文句子不含內部詞', () => {
+  assert.ok(UI_FILES.length >= 420, `只掃到 ${UI_FILES.length} 支，app/ui 可能沒掃全`)
   const hits = []
   for (const f of UI_FILES) for (const [i, line] of read(f).split('\n').entries()) {
     if (/^\s*(\/\/|\*|\/\*|import)/.test(line) || isLogLine(line)) continue
-    for (const s of literals(line)) if (INTERNAL.test(s) && !(UI_ALLOW[f] ?? []).some(a => s.includes(a))) hits.push(`${f}:${i + 1} ${s}`)
+    for (const s of literals(line)) if (INTERNAL.test(s) && !allowedIn(UI_ALLOW, f, s)) hits.push(`${f}:${i + 1} ${s}`)
   }
   assert.deepEqual(hits, [])
 })
 
-const RS_FILES = ['bridge/engines/acp.rs', 'bridge/engines/acp_admin.rs', 'bridge/engines/acp_admin/fill.rs', 'bridge/engines/mod.rs', 'bridge/partner_ops.rs', 'bridge/partner_ops/addressed.rs', 'bridge/partner_ops/resume_ops.rs', 'bridge/engines/partner_queue.rs', 'bridge/engines/pi_adopt.rs', 'bridge/engines/acp_worker.rs', 'bridge/engines/acp_worker/admin.rs', 'bridge/engines/grok_adopt.rs', 'bridge/partner_ops/engine_ops.rs', 'launch/awaiting.rs', 'bridge/launcher/cancel.rs', 'launch/stuck_resume.rs', 'launch/auto_resume.rs', 'bridge/core/identity/withheld.rs', 'launch/switch.rs', 'launch/term_adopt.rs', 'launch/win_term.rs', 'bridge/engines/pi.rs', 'launch/mod.rs', 'accounts/account.rs']
+const ZH_HANT_ALLOW = {}
+export function zhHantInternalHits(table, allow = ZH_HANT_ALLOW) {
+  return Object.entries(table).filter(([key, text]) => INTERNAL.test(text) && !(key in allow)).map(([key, text]) => `${key} ${text}`)
+}
+test('#6707_全域守門_繁中字串表每個值不含內部詞_放行以鍵名登記', () => {
+  const file = SOURCES['zh-Hant']
+  const table = readTable(readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8'), file)
+  assert.ok(Object.keys(table).length > 0, '繁中字串表讀起來是空的')
+  assert.deepEqual(zhHantInternalHits(table), [])
+  assert.deepEqual(Object.keys(ZH_HANT_ALLOW).filter(key => !(key in table) || !INTERNAL.test(table[key])), [], '放行清單有對不到現行字串表的鍵')
+  assert.deepEqual(zhHantInternalHits({ 'x.y': '請看名冊' }), ['x.y 請看名冊'])
+  assert.deepEqual(zhHantInternalHits({ 'x.y': '請看名冊' }, { 'x.y': '理由' }), [])
+})
+
+const RS_FILES = listFiles('src-tauri/src/').filter(f => f.endsWith('.rs') && !isRustTestFile(f.split('/').at(-1)) && !/(?:^|\/)(?:tests\/|testsupport\.rs$)/.test(f)).map(f => `src/${f}`)
+const RS_SKIP_BY = [
+  { why: '測試樣本或自我測試，不會出現在畫面', files: ['engines/golden.rs', 'term/golden.rs', 'bridge/forward_selftest.rs', 'launch/term_restart_real.rs'] },
+  { why: '環境變數的登記表與開發期檢查，看的人是寫程式的人', files: ['flags/guard.rs', 'flags/read.rs', 'flags/table.rs', 'flags/test_var.rs', 'flags/test_var_guard.rs', 'util/envc.rs'] },
+  { why: '命令列印出的話：編號、程序代號要照抄進下一個指令，登記是指令自己的說法', files: ['cli/attach_cmd.rs', 'cli/avatar_cmd.rs', 'cli/caller.rs', 'cli/card_request.rs', 'cli/confirm.rs', 'cli/recv.rs', 'cli/site_cmd.rs', 'cli/upload.rs', 'device/device_login.rs', 'device/key_bind.rs', 'src/headless.rs', 'shell/headless_remote.rs', 'login_phone/pair_cmd.rs', 'login_phone/run.rs'] },
+  { why: '寫給 AI 看的信件格式、規則與授權往返，編號要照抄', files: ['bridge/attach.rs', 'bridge/forward_gate.rs', 'bridge/mail.rs', 'core/misroute.rs', 'core/outbox.rs', 'engines/acp_approvals.rs', 'claude/claude_mail.rs'] },
+  { why: '開視窗與終端服務，句子帶程序代號與窗格編號；哪些會上畫面還沒逐句分（#6848）', files: ['bridge/handoff.rs', 'codex_open/trust.rs', 'launch/console.rs', 'launch/local.rs', 'local/headless_open.rs', 'launch/mux.rs', 'mux/stuck.rs', 'launch/mux_watch.rs', 'launch/prefs.rs', 'launch/stuck_prompt.rs', 'switch/linux_os.rs', 'switch/winapi.rs', 'term/helpers.rs', 'term/open.rs', 'term/store_ops.rs', 'launch/term_reclaim.rs', 'launch/term_spawn_recover.rs', 'wezterm/cli_ops.rs', 'mailroom/self_windows.rs', 'paths/datadir.rs', 'paths/home.rs', 'src/lib.rs'] },
+  { why: '編號或參數格式不對的檢查；哪些會上畫面還沒逐句分（#6848）', files: ['acct_remote/reporting.rs', 'acct_remote/trust.rs', 'android/android.rs', 'engines/pi_control.rs', 'lib/relay_ui_cmds.rs', 'media/attach.rs', 'media/attach_cache.rs', 'media/saved_loc.rs', 'relay/builders.rs', 'secret_remote/wire.rs', 'view/term_remote.rs', 'view/view_remote.rs'] },
+  { why: '以前沒掃過，句子還沒改成白話（#6848）', files: ['engines/acp_config.rs', 'bridge/mod.rs', 'mod/start_run.rs', 'partner_ops/handoff_wait.rs', 'partner_ops/mod_ops.rs', 'usage_totals/pi.rs', 'relay/errors.rs', 'relay/signed_calls.rs', 'settings/mod.rs', 'settings/raw.rs', 'shell/webview_watch.rs', 'claude/claude_mod.rs', 'claude/compact_window.rs', 'gemini/gemini_session.rs'] },
+]
+const RS_SKIP = RS_SKIP_BY.flatMap(g => g.files)
 const RS_ALLOW = {
   'bridge/engines/acp_admin/fill.rs': ['缺少 workers 陣列', 'workers 位置對不上', '在原文裡不是物件', '備份之後、寫入之前設定檔被改過', '備份之後、寫入之前讀不到設定檔', '=補編號', '已替設定檔補固定編號', '設定檔讀不到', '設定檔不是 UTF-8', '設定檔不是合法的 JSON', '設定檔裡沒有這一筆', '設定檔裡有兩筆同一個固定編號', '沒有 name', '已改設定檔裡的名字'],
+  'logging/ui_log.rs': ['=run() 要等 --after-pid', '=ui.log.1 是輪替前的整份舊記錄', '=ui.log 從新的一行開始', '=舊的 .1 被覆蓋成上一份 ui.log', '=只有 ui.log 與 ui.log.1 兩份'],
   'bridge/engines/acp_admin.rs': ['=名冊寫不進去', '=接手名冊寫不進去', '=名冊', '=接手名冊', '=設定檔寫不進去', '=設定檔'],
 }
-const rsAllowed = (f, s) => (RS_ALLOW[f] ?? []).some(a => (a.startsWith('=') ? s === a.slice(1) : s.includes(a)))
 
-/**
- * 只略過「#[cfg(test)] 緊接 mod 名字 { ... }」的內嵌測試區塊（逐行追蹤大括號深度，字串與字元字面值裡的括號不算）。
- * `#[cfg(test)] mod xxx;`（測試在別的檔）只略過那兩行；#[cfg(test)] 掛在函式、trait 方法上的不當成測試區塊，後面照掃。
- * 回傳與原檔同樣行數的陣列（被略過的行換成空字串），行號才對得上原檔
- */
-// 限制：braces() 不處理 raw string（r#"…"#）；字串裡有不成對的大括號時深度會算錯，目前被掃的檔案沒有這種寫法
 export function rustProductionLines(src) {
   const lines = src.split('\n'), out = []
   const braces = l => { const t = l.replace(/"(?:\\.|[^"\\])*"/g, '""').replace(/'(?:\\.|[^'\\])'/g, "''").replace(/\/\/.*$/, ''); return (t.match(/\{/g) ?? []).length - (t.match(/\}/g) ?? []).length }
@@ -220,10 +246,9 @@ export function rustProductionLines(src) {
 const rsViolations = (f, src) => {
   const hits = []
   for (const [i, line] of rustProductionLines(src).entries()) {
-    // 「是不是寫記錄的行」只看程式碼，字串內容先拿掉：句子裡提到 bridge.log 不能讓整行免檢
     const code = line.replace(/"(?:\\.|[^"\\])*"/g, '""')
-    if (/^\s*(\/\/|\*)/.test(line) || /\blog\(|elog!|eprintln|println|tracing::|warn!|info!|debug!|\.log\b|store\.note\(/.test(code)) continue   // store.note(…) 是寫進 ui／bridge log 的出口
-    for (const s of literals(line)) if (INTERNAL.test(s) && !rsAllowed(f, s)) hits.push(`${f}:${i + 1} ${s}`)
+    if (/^\s*(\/\/|\*)/.test(line) || /\blog\(|elog!|eprintln|println|tracing::|warn!|info!|debug!|\.log\b|store\.note\(/.test(code)) continue
+    for (const s of literals(line)) if (INTERNAL.test(s) && !allowedIn(RS_ALLOW, f, s)) hits.push(`${f}:${i + 1} ${s}`)
   }
   return hits
 }
@@ -231,9 +256,10 @@ test('_2720_守門_句子裡提到記錄檔不能讓整行免檢_寫記錄的行
   const hits = rsViolations('x.rs', ['const A: &str = "名冊壞了，請看 bridge.log";', 'self.log.line("名冊寫不進去");', 'const B: &str = "請看這台的 bridge.log";'].join('\n'))
   assert.deepEqual(hits, ['x.rs:1 名冊壞了，請看 bridge.log', 'x.rs:3 請看這台的 bridge.log'])
 })
-test('_2702_全域守門_Rust 回給畫面的白話句不含內部詞', () => {
+test('_2702_全域守門_Rust 每支正式程式的中文句子不含內部詞', () => {
+  assert.ok(RS_FILES.length >= 480, `只掃到 ${RS_FILES.length} 支，src-tauri/src 可能沒掃全`)
   const hits = []
-  for (const f of RS_FILES) hits.push(...rsViolations(f, read(`src-tauri/src/${f}`)))
+  for (const f of RS_FILES) if (!RS_SKIP.some(t => isTail(f, t))) hits.push(...rsViolations(f, read(`src-tauri/${f}`)))
   assert.deepEqual(hits, [])
 })
 
@@ -261,13 +287,31 @@ test('_2702_守門掃描範圍_cfg(test) 掛在函式或 mod 外部檔宣告上�
   const hits = rsViolations('x.rs', sample)
   assert.equal(hits.length, 2, hits.join('\n')); assert.match(hits[0], /x\.rs:7 找不到編號/); assert.match(hits[1], /x\.rs:13 bad_request/)
 })
-test('_2702_守門掃描範圍_真實檔案掃到的行數不是只有第一個 cfg(test) 之前那一小段', () => {
+test('_2702_守門掃描範圍_真實檔案的正式程式一行都沒被當成測試區塊跳過', () => {
+  const lost = []
   for (const f of RS_FILES) {
-    const src = read(`src-tauri/src/${f}`), all = src.split('\n').length, scanned = rustProductionLines(src).filter(l => l !== '').length
-    const firstCut = src.split('\n').findIndex(l => l.includes('#[cfg(test)]'))
-    const lastMod = src.split('\n').findLastIndex(l => /^\s*mod\s+\w+\s*\{/.test(l) || /^\s*#\[cfg\(test\)\]/.test(l))
-    assert.ok(scanned > 0, f)
-    // 守門以前在第一個 cfg(test) 截斷：acp_admin.rs 第 26 行就截了。現在掃到的行數要比那個截斷點大得多（或整檔沒有 cfg(test)）
-    if (firstCut >= 0 && firstCut < all / 2) assert.ok(scanned > firstCut + 20 || scanned >= all * 0.3, `${f}: 掃 ${scanned}／${all} 行，第一個 cfg(test) 在 ${firstCut + 1}（最後一個在 ${lastMod + 1}）`)
+    const src = read(`src-tauri/${f}`), scanned = rustProductionLines(src)
+    for (const [i, line] of rustProd(src).split('\n').entries()) if (line.trim() && scanned[i] === '' && !/^\s*(?:#\[|(?:pub(?:\([^)]*\))?\s+)?mod\s)/.test(line)) lost.push(`${f}:${i + 1} ${line.trim()}`)
   }
+  assert.deepEqual(lost, [])
+})
+
+export function sweepSourceProblems(files, readOne) {
+  if (!Array.isArray(files) || files.length === 0) return ['掃描清單是空的']
+  const problems = []
+  for (const f of files) {
+    let src
+    try { src = readOne(f) } catch (e) { problems.push(`${f} 讀不到（${e.code || e.message}）`); continue }
+    if (typeof src !== 'string' || src.trim() === '') problems.push(`${f} 是空的或只有空白`)
+  }
+  return problems
+}
+test('#6708_全域守門_UI_FILES與RS_FILES每支都存在且不是空的_清單空了也紅', () => {
+  assert.deepEqual(sweepSourceProblems(UI_FILES, f => read(f)), [])
+  assert.deepEqual(sweepSourceProblems(RS_FILES, f => read(`src-tauri/${f}`)), [])
+  assert.deepEqual(sharedTails(Object.keys(UI_ALLOW), UI_FILES), [], '放行的檔名不只一支，請在名字前加上資料夾')
+  assert.deepEqual(sharedTails([...RS_SKIP, ...Object.keys(RS_ALLOW)], RS_FILES), [], '放行的檔名不只一支，請在名字前加上資料夾')
+  assert.deepEqual(sharedTails(['b.mjs', 'x/c.mjs', 'gone.mjs'], ['a/b.mjs', 'd/b.mjs', 'x/c.mjs', 'y/c.mjs']), ['b.mjs'])
+  assert.deepEqual(sweepSourceProblems([], () => 'x'), ['掃描清單是空的'])
+  assert.deepEqual(sweepSourceProblems(['a.mjs', 'b.mjs', 'c.mjs'], f => { if (f === 'a.mjs') throw Object.assign(new Error('gone'), { code: 'ENOENT' }); return f === 'b.mjs' ? ' \n' : 'const x = 1' }), ['a.mjs 讀不到（ENOENT）', 'b.mjs 是空的或只有空白'])
 })

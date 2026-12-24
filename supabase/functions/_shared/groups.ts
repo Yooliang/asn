@@ -15,7 +15,7 @@ import { ASK_CARDS_DEFAULT, CARDS_MAX, EXEC_CARDS_DEFAULT, withCardDefaults } fr
 export const GROUP_ACTIONS = new Set([
   "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",
   "group_upgrade", "group_leave", "group_ai_add", "group_ai_remove", "group_allow_others",
-  "group_confirm_decide", "group_confirm_list", "group_rename", "group_note_list", "group_card_grant",
+  "group_confirm_decide", "group_confirm_list", "group_rename", "group_note_list", "group_card_grant", "group_card_submit",
   "group_card_default_set", "group_card_empty_list", "group_card_find", "group_member_remove", "group_member_update",
 ]);
 
@@ -63,10 +63,10 @@ const ERROR_TEXT: Record<string, string> = {
   not_host_remove: "只有主持人可以把人移出群組",
   not_inviter: "只有邀請這位的人可以改他的身分備註",
   line_invite_off: "邀請 LINE 用戶還沒開放",
-  perm_over_max: "這個權限還沒開放，目前只能給「只看」",
-  perm_web_denied: "在網頁上邀請，最高只能給「能問」",
   consent_required: "給「只看」以上的權限，要先勾選同意",
   cards_over_max: "補完會超過卡片上限，請少補一點",
+  card_empty: "執行卡用完了，請找這位 AI 的主人補卡",
+  ai_left: "這位 AI 已經離開群組了",
   internal: "伺服器發生錯誤",
 };
 export const groupErrorText = (code: string) => ERROR_TEXT[code] ?? "操作失敗";
@@ -75,7 +75,7 @@ const STATUS: Record<string, number> = {
   invite_used: 410, invite_expired: 410, invite_revoked: 410, expired: 410,
   id_taken: 409, room_limit: 409, member_limit: 409, already_member: 409, no_account: 409, host_must_transfer: 409,
   already_decided: 409, no_host: 409, not_host: 403, not_host_remove: 403, not_inviter: 403, rate_limited: 429, internal: 500,
-  line_invite_off: 409, perm_over_max: 403, perm_web_denied: 403, consent_required: 400, cards_over_max: 409,
+  line_invite_off: 409, consent_required: 400, cards_over_max: 409, card_empty: 409, ai_left: 409,
 };
 export const groupFail = (code: string): Reply => ({ status: STATUS[code] ?? 400, body: { error: code, detail: groupErrorText(code) } });
 
@@ -123,29 +123,14 @@ export function signedRpc(
 
 export const inviteLink = (code: string) => INVITE_LINK_BASE + code;
 
-export const MEMBER_PERMS = ["view", "ask", "do"] as const;
-export type MemberPerm = typeof MEMBER_PERMS[number];
-export const MEMBER_PERM_MAX: MemberPerm = "view";
-export const WEB_PERM_MAX: MemberPerm = "ask";
+export const MEMBER_PERM_MAX = "view";
 export const AI_NOTE_MAX = 50;
 export const CONSENT_VERSION = "2993-v9";
 export { ASK_CARDS_DEFAULT, CARDS_MAX, EXEC_CARDS_DEFAULT } from "./card_quota.ts";
 export const LIFF_INVITE_ORIGIN = "https://liff.line.me/";
 export const LIFF_INVITE_PATH = "/i/";
+export const LIFF_ROOM_PATH = "/c/";
 export const LIFF_ID_RE = /^[0-9]{6,12}-[A-Za-z0-9]{6,12}$/;
-
-const permRank = (p: MemberPerm) => MEMBER_PERMS.indexOf(p);
-const isPerm = (v: unknown): v is MemberPerm => typeof v === "string" && (MEMBER_PERMS as readonly string[]).includes(v);
-
-export function memberPermCheck(perm: unknown, opts: { web: boolean; consent: boolean; max?: MemberPerm }): string | null {
-  if (perm === undefined || perm === null) return null;
-  if (!isPerm(perm)) return "bad_request";
-  const r = permRank(perm);
-  if (opts.web && r > permRank(WEB_PERM_MAX)) return "perm_web_denied";
-  if (r > permRank(opts.max ?? MEMBER_PERM_MAX)) return "perm_over_max";
-  if (r > permRank("view") && !opts.consent) return "consent_required";
-  return null;
-}
 
 const cardCount = (v: unknown, dflt: number): number | false => {
   if (v === undefined || v === null) return dflt;
@@ -169,6 +154,13 @@ export function cleanAiNote(v: unknown): string | null | false {
 export function liffInviteBase(env: (k: string) => string | undefined): string | null {
   const id = (env("ASN_LIFF_ID") ?? "").trim();
   return liffOrigins(env).length > 0 && LIFF_ID_RE.test(id) ? LIFF_INVITE_ORIGIN + id + LIFF_INVITE_PATH : null;
+}
+
+export function liffRoomUrl(env: (k: string) => string | undefined): ((room: string) => string | null) | null {
+  const base = liffInviteBase(env);
+  if (!base) return null;
+  const root = base.slice(0, -LIFF_INVITE_PATH.length) + LIFF_ROOM_PATH;
+  return (room) => ROOM_ID.test(room) ? root + room : null;
 }
 
 export const CARD_FIND_MAX = 40;
@@ -256,8 +248,6 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
       const consent = b.consent === true;
       const note = cleanAiNote(b.ai_note);
       if (note === false) return groupFail("bad_request");
-      const permErr = memberPermCheck(b.perm, { web: deps.web === true, consent });
-      if (permErr) return groupFail(permErr);
       let cards = inviteCards(b.ask_cards, b.exec_cards);
       if (cards === false) return groupFail("bad_request");
       if (b.ask_cards === undefined || b.ask_cards === null || b.exec_cards === undefined || b.exec_cards === null) {
@@ -270,7 +260,7 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
       const code = deps.newCode();
       const r = await run("asn_relay_group_invite_create", {
         ...base, p_kind: kind, ...args, p_seed: seed, p_code_hash: await deps.sha256Hex(code),
-        p_invitee: invitee, p_perm: isPerm(b.perm) ? b.perm : null, p_ai_note: note, p_consent_version: consent ? CONSENT_VERSION : null,
+        p_invitee: invitee, p_perm: null, p_ai_note: note, p_consent_version: consent ? CONSENT_VERSION : null,
         p_ask_cards: cards.ask, p_exec_cards: cards.exec,
       });
       if (r.status !== 200) return r;
@@ -358,8 +348,11 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
         ...(Array.isArray(d.notes) ? { notes: d.notes.map((n: Json) => Array.isArray(n?.cards) ? { ...n, cards: n.cards.map((c: Json) => withCardDefaults(c, "ask", "exec")) } : n) } : {}),
       }));
     }
-    case "group_card_empty_list":
-      return await run("asn_relay_group_card_empty_list", base);
+    case "group_card_empty_list": {
+      const mine = await myCardDefaults(deps.rpc, me.id);
+      const defaults = { ask: cardCountOr(mine?.ask, ASK_CARDS_DEFAULT), exec: cardCountOr(mine?.exec, EXEC_CARDS_DEFAULT) };
+      return await run("asn_relay_group_card_empty_list", base, (d) => ({ ...d, defaults }));
+    }
     case "group_card_find": {
       const q = typeof b.q === "string" ? b.q.trim() : "";
       if (q.length < 1 || [...q].length > CARD_FIND_MAX || hasControl(q)) return groupFail("bad_request");
@@ -384,6 +377,11 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
         ...base, p_room: r, p_member: b.member, p_ai_partner: b.ai, p_kind: b.kind, p_count: n, p_max: CARDS_MAX, p_set: set,
         p_ask_default: ASK_CARDS_DEFAULT, p_exec_default: EXEC_CARDS_DEFAULT,
       });
+    }
+    case "group_card_submit": {
+      const r = room(b.room);
+      if (!r || typeof b.id !== "string" || !UUID.test(b.id) || typeof b.submit !== "boolean") return groupFail("bad_request");
+      return await run("asn_relay_group_card_submit", { ...base, p_room: r, p_id: b.id, p_submit: b.submit, p_exec_default: EXEC_CARDS_DEFAULT });
     }
   }
   return groupFail("not_found");

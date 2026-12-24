@@ -240,9 +240,10 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
             let (w2, mw2, rw2, l2) = (wake, mail_wake, room_wake, log.clone());
             let view_wake = cfg.view_wake.clone();
             let perm_wake = cfg.perm_wake.clone();
+            let rings = relay.link.subscribe();
             tasks.push(crate::rt::spawn(async move {
                 let topic = crate::bell::await_topic(|| relay.api("whoami", None), |e| l2.line(&format!("whoami failed: {e}"))).await;
-                crate::bell::run(url, topic, move |ring| {
+                crate::link_run::hear(rings, url, topic, move |ring| {
                     if let Some(v) = &view_wake {
                         crate::bell::wake_view(ring, v);
                     }

@@ -572,8 +572,8 @@ async fn 名單回報_格式與_node_橋相同_含_asn_視窗_排除死掉的視
     assert_eq!(
         posts[0],
         json!({"agents": [
-            {"name":"T-乙","status":"busy","cwd_label":"x","engine":"claude","active_at":T0},
-            {"name":"T-甲","status":"idle","cwd_label":"x","engine":"claude"},
+            {"name":"T-乙","status":"busy","cwd_label":"x","engine":"claude","state_source":"claude-session","active_at":T0},
+            {"name":"T-甲","status":"idle","cwd_label":"x","engine":"claude","state_source":"claude-session"},
             {"name":"T-ASN","status":"idle","cwd_label":"","engine":"asn"},
         ], "launcher": null, "platform": crate::relay::platform_name(), "launch_closed_reason": null, "used_legacy_env": [], "inbox_hold_until": null})
     );
@@ -737,9 +737,9 @@ async fn 名單回報_外掛狀態檔有效就蓋過_sessions_的_status_並帶_
     core.refresh_roster(T0).await;
     let posts = fr.st.lock().unwrap().rosters.clone();
     let agents = posts[0]["agents"].as_array().unwrap().clone();
-    assert!(agents.contains(&json!({"name":"T-甲","status":"waiting","cwd_label":"x","engine":"claude","detail":"AskUserQuestion：要刪嗎","mod_loaded":true})), "{agents:?}");
-    assert!(agents.contains(&json!({"name":"T-乙","status":"idle","cwd_label":"x","engine":"claude"})), "{agents:?}");
-    assert!(agents.contains(&json!({"name":"T-丙","status":"idle","cwd_label":"x","engine":"claude"})), "{agents:?}");
+    assert!(agents.contains(&json!({"name":"T-甲","status":"waiting","cwd_label":"x","engine":"claude","detail":"AskUserQuestion：要刪嗎","mod_loaded":true,"state_source":"claude-plugin"})), "{agents:?}");
+    assert!(agents.contains(&json!({"name":"T-乙","status":"idle","cwd_label":"x","engine":"claude","state_source":"claude-session"})), "{agents:?}");
+    assert!(agents.contains(&json!({"name":"T-丙","status":"idle","cwd_label":"x","engine":"claude","state_source":"claude-session"})), "{agents:?}");
 }
 
 #[tokio::test]
@@ -2831,7 +2831,7 @@ mod rooms_launch; mod headless_handoff_it;
 mod self_pull_it; mod owner_alias_5671_it;
 mod elevated_it;
 mod awaiting_it; mod wake_mode_4814;
-mod rename_it; mod bell_pull_4927_it; mod roster_changed_3029_it; mod poll_offset_4927_it;
+mod rename_it; mod bell_pull_4927_it; mod link_ring_6221_it; mod roster_changed_3029_it; mod poll_offset_4927_it;
 mod name_gate_it;
 mod directory_snapshot_it;
 mod close_known_it; mod archive_retry_5983_it; mod acp_admin_lazy_3952_it; mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it; mod launch_partner_id_it; mod launch_cancel_3891_it; mod rekey_followup_it; mod launch_guard_it; mod hold_forwards_it; mod launcher_reply_it; mod owner_replied_mark_it;
@@ -3251,7 +3251,7 @@ async fn 名單回報_外掛狀態只在第一次與變化時附_沒有狀態或
     assert!(posts.iter().all(|p| p["agents"][0]["name"] == "T-甲"), "名單內容照舊");
 }
 
-    mod dup; mod by_id; mod same_address_5903;
+    mod dup; mod by_id; mod same_address_5903; mod room_hold_6128;
 }
 
 fn put_mod_state(work: &std::path::Path, sid: &str, state: &str, at: u64) {

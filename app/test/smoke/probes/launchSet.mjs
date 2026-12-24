@@ -57,7 +57,7 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
   const sets = () => (globalThis.__smokeCalls || []).filter(c => c[0] === 'launch_prefs_set');
   const refused = () => (globalThis.__smokeMissing || []).filter(c => c === 'launch_prefs_set').length;
   ${GO_VENDOR_JS}
-  if (!(await waitFor(() => document.querySelector('.launch-set .launch-tools')))) return { ok: false, why: '打開存著的進階設定 Claude 頁，找不到工具狀態' };
+  if (!(await waitFor(() => document.querySelector('.launch-set .asn-row')))) return { ok: false, why: '打開存著的進階設定 Claude 頁，找不到工具狀態' };
   const modSections = () => [...document.querySelectorAll('#app.win :is(.panel-pane, .nf-host) section[aria-label="Claude 外掛"]')];
   const modEl = await waitFor(() => modSections().map(s => s.querySelector('small[role="status"]')).find(e => e && vis(e) && e.textContent.trim() === want.mod));
   if (!modEl) return { ok: false, why: '看不到 Claude 外掛的狀態文字「' + want.mod + '」：' + modSections().map(e => e.textContent.trim()).join('｜') };
@@ -70,14 +70,14 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
   for (const [key, title, ver] of want.vendors) {
     box = await goVendor(key);
     if (!box) return { ok: false, why: '進階設定「' + title + '」那一頁找不到工具狀態' };
-    const heads = [...box.querySelectorAll('.sec-h, summary')].filter(vis).map(e => e.textContent.trim());
-    if (heads.join('｜') !== '安裝與登入狀態') return { ok: false, why: title + ' 那一頁工具狀態的標題不對：' + heads.join('｜') };
+    const heads = [...box.querySelectorAll('.launch-set .asn-sec-title')].filter(vis).map(e => e.textContent.trim());
+    if (heads.length !== 1 || !heads[0].includes('命令列工具：安裝與登入') || !heads[0].includes('僅限這台電腦')) return { ok: false, why: title + ' 那一頁工具狀態的標題不對：' + heads.join('｜') };
     if (box.querySelector('.launch-cwds, input[type="number"], section[aria-label="Claude 外掛"], section[aria-label="pi 與 ASN 互通"]')) return { ok: false, why: title + ' 的工具狀態裡混進了別區的項目' };
-    const rows = await waitFor(() => { const r = [...box.querySelectorAll('.launch-tools li')]; const l = r[0] && r[0].querySelector('.launch-login'); return r.length === 1 && r[0].querySelector('.launch-name').textContent.trim() === title && (!ver || (l && l.textContent.trim() !== '檢查中…')) ? r : null });
-    if (!rows) return { ok: false, why: title + ' 那一頁要剛好一列、是 ' + title + '：' + [...box.querySelectorAll('.launch-tools li')].map(l => l.textContent.trim()).join('｜') };
+    const rows = await waitFor(() => { const r = [...box.querySelectorAll('.asn-row')]; const l = r[0] && r[0].querySelector('.launch-login'); return r.length === 1 && r[0].querySelector('.asn-row-label').textContent.trim() === '版本與登入' && box.querySelector('.asn-sec-title').textContent.includes(title) && (!ver || (l && l.textContent.trim() !== '檢查中…')) ? r : null });
+    if (!rows) return { ok: false, why: title + ' 那一頁要剛好一列、是 ' + title + '：' + [...box.querySelectorAll('.asn-row')].map(l => l.textContent.trim()).join('｜') };
     const li = rows[0];
     const cells = [...li.children].map(c => c.getBoundingClientRect());
-    if (cells.length < 2 || cells.some(r => r.width < 1) || cells[1].left < cells[0].right + 4) return { ok: false, why: '工具名稱和版本擠在一起：' + li.textContent.trim() };
+    if (cells.length < 2 || cells.some(r => r.width < 1) || (cells[1].left < cells[0].right + 4 && cells[1].top < cells[0].bottom - 2)) return { ok: false, why: '工具名稱和版本擠在一起：' + li.textContent.trim() };
     if (ver && !li.textContent.includes(ver)) return { ok: false, why: title + ' 沒有顯示版本 ' + ver + '：' + li.textContent.trim() };
     const line = want.status.find(x => x[0] === title);
     if (line) {
@@ -85,14 +85,14 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
       if (!a || !b || a.textContent.trim() !== line[1] || b.textContent.trim() !== line[2]) return { ok: false, why: title + ' 的最新版／登入狀態不對（要「' + line[1] + '」「' + line[2] + '」）：' + li.textContent.trim() };
       const lr = a.getBoundingClientRect(), gr = b.getBoundingClientRect(), vr = li.querySelector('.launch-ver').getBoundingClientRect();
       if (lr.left < vr.right + 2 || (gr.top < lr.bottom - 2 && gr.left < lr.right + 2)) return { ok: false, why: title + ' 的版本、最新版、登入三格擠在一起' };
-      if (gr.right < li.getBoundingClientRect().right - 6) return { ok: false, why: title + ' 的登入狀態沒有靠右' };
+      const rb = [...li.querySelectorAll('button')].find(x => x.textContent.trim() === '重新檢查'); if (!rb || rb.getBoundingClientRect().right < li.getBoundingClientRect().right - 6 || gr.right > rb.getBoundingClientRect().left + 2) return { ok: false, why: title + ' 的登入狀態與重新檢查沒有靠右' };
     } else if (li.querySelector('.launch-latest, .launch-login')) return { ok: false, why: '沒裝的 ' + title + ' 不該有最新版與登入狀態' };
     if (/過期|undefined/.test(li.textContent)) return { ok: false, why: title + ' 不該出現「過期」或 undefined' };
     if (box.querySelector('.launch-act, .launch-install-box') || /進行安裝|進行更新/.test(box.textContent)) return { ok: false, why: '旗標關著時 ' + title + ' 不該有進行安裝／進行更新鈕' };
   }
-  const rebtn = await waitFor(() => [...box.querySelectorAll('.sec-head button')].find(b => vis(b) && b.textContent.trim() === '重新檢查'));
+  const rebtn = await waitFor(() => [...box.querySelectorAll('button')].find(b => vis(b) && b.textContent.trim() === '重新檢查'));
   if (!rebtn) return { ok: false, why: '找不到「重新檢查」鈕' };
-  const hr = rebtn.closest('.sec-head').getBoundingClientRect(), br = rebtn.getBoundingClientRect();
+  const hr = box.querySelector('.asn-row').getBoundingClientRect(), br = rebtn.getBoundingClientRect();
   if (br.right < hr.right - 6) return { ok: false, why: '「重新檢查」沒有靠右' };
   const st = () => (globalThis.__smokeCalls || []).filter(c => c[0] === 'ai_cli_status');
   const s0 = st().length;

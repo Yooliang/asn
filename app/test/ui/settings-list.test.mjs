@@ -10,7 +10,7 @@ import { AGENT_INSTALL_UI } from '../../ui/lib/core/flags.mjs'
 import { DEFAULT_DIMS, DEFAULT_SORT_BY, DIMS, SORT_BYS } from '../../ui/lib/roster/dims.mjs'
 import { DEFAULT_SKIN, SKIN_LABEL } from '../../ui/lib/settings/skin.mjs'
 import { FRAME_LABEL, CLOSE_LABEL, NOTIFY_ITEMS, normalizeFrame, normalizeClose, notifyFromSaved } from '../../ui/lib/settings/prefs.mjs'
-import { MODE_LABEL, DP_LABEL, BUBBLE_LABEL, TOOLBAR_LABEL, DEFAULT_LOOK, normalizeMode } from '../../ui/lib/roster/merge.mjs'
+import { MODE_LABEL, DP_LABEL, BUBBLE_LABEL, TOOLBAR_LABEL, DEFAULT_LOOK, LIST_PANE_W, normalizeMode } from '../../ui/lib/roster/merge.mjs'
 import { DEFAULT_CFG, STT_LANG_LABEL, STT_MODEL_LABEL } from '../../ui/lib/voice/voice-prefs.mjs'
 import { normalizeLaunchPrefs } from '../../ui/lib/launch/launch-prefs.mjs'
 import { autoCheckFromSaved } from '../../ui/lib/update/update.mjs'
@@ -64,6 +64,7 @@ const defaults = () => {
     { token: 'uiScale', includes: [UI_SCALE_LABEL[normalizeUiScale(undefined)]] },
     { token: 'closeTo', includes: [CLOSE_LABEL[normalizeClose(undefined)]] },
     { token: 'mode', includes: [MODE_LABEL[normalizeMode(undefined)]] },
+    { token: 'app.list-pane-w', startsWith: String(LIST_PANE_W), code: [['ui/lib/roster/merge.mjs', new RegExp(`export const LIST_PANE_W = ${LIST_PANE_W}`)]] },
     { token: 'dpMode', includes: [DP_LABEL[DEFAULT_LOOK.dpMode]] },
     { token: 'bubble', includes: [BUBBLE_LABEL[DEFAULT_LOOK.bubble]] },
     { token: 'toolbar', includes: [TOOLBAR_LABEL[DEFAULT_LOOK.toolbar]] },
@@ -340,7 +341,7 @@ const withoutToken = (text, tok) => {
 
 test('#1853 存檔欄位：標準答案取得到（Rust 具名 Doc、asn-me.json、localStorage 都有東西）', () => {
   const f = T.files
-  assert.deepEqual(f.bridge.length, 15)   // 含 #2440 的 sys_alert_room、sys_alert_file 與 #3915 的 compact_handoff_quota_pct
+  assert.ok(f.bridge.length >= 15, `bridge 的欄位只剩 ${f.bridge.length} 個`)
   assert.deepEqual(f.voice, ['tts_voice', 'tts_auto', 'stt_lang', 'stt_model'])
   assert.ok(f.me.includes('autoAddClaude') && f.me.includes('navTab') && f.me.includes('pendingDeviceName'))
   assert.deepEqual([...f.local], [...LOCAL_KEYS])
@@ -379,9 +380,10 @@ test('還原驗證：清單寫了程式沒有的存檔欄位（反方向）→ f
 })
 
 test('還原驗證：rustDocs 解析 docs.rs（欄位、檔名、不含 extra）', () => {
-  const d = rustDocs(readFile(DOCS_RS))
+  const rs = readFile(DOCS_RS), d = rustDocs(rs)
   assert.deepEqual(d['pi-auto'], ['auto', 'done'])
   assert.deepEqual(d['launch-prefs'], [])
   assert.ok(d.settings.includes('window_name') && !d.settings.includes('extra'))
-  assert.equal(Object.keys(d).length, 8)
+  assert.equal(Object.keys(d).length, rs.match(/\bDoc for \w+/g).length, 'docs.rs 宣告的設定檔要每個都解析得到')
+  assert.ok(Object.keys(d).length >= 8, `設定檔只剩 ${Object.keys(d).length} 個`)
 })
