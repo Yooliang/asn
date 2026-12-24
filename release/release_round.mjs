@@ -2,7 +2,7 @@ import { cleanupLines } from './line_cleanup.mjs'
 import { mergeBackOnce } from './line_merge_back.mjs'
 import { lineTagOnce, ownLogin, realTagCheck } from './release_auto.mjs'
 
-const PRIORITY = ['tagged', 'merged', 'error', 'blocked', 'waiting', 'would-merge', 'would-redo', 'would-open', 'redone', 'opened', 'closed', 'idle']
+const PRIORITY = ['tagged', 'merged', 'error', 'blocked', 'waiting', 'riding', 'would-merge', 'would-ride', 'would-redo', 'would-open', 'redone', 'opened', 'closed', 'idle']
 
 export function releaseOnce({ git, gh, log, dryRun = false, tagCheck = realTagCheck({ git, gh }), authors = null }) {
   const allowed = authors ?? [ownLogin(gh)].filter(Boolean)

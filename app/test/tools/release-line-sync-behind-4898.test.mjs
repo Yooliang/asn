@@ -8,6 +8,7 @@ import { REDO_NOTICE_EVERY, mergeBackOnce, syncBranchOf } from '../../../release
 import { releaseOnce } from '../../../release/release_round.mjs'
 import { AUTO_RELEASE_EVERY_MS, autoReleaseRound } from '../../../release/release_auto.mjs'
 import { COMMIT_PATHS } from '../../../release/release-tag.mjs'
+import { RIDE_LABEL, rideNote } from '../../../site_console/collector/pack-rule.mjs'
 
 const spawnGit = cwd => args => {
   const r = spawnSync('git', [...IDENT, ...args], { cwd, encoding: 'utf8' })
@@ -38,7 +39,7 @@ function mainMovesOn({ git, work }, name = 'later') {
   return elsewhere(['rev-parse', 'HEAD']).stdout.trim()
 }
 
-function fakeGh(remote, { author = 'bot', forced = 0, isDraft = false, labels = [] } = {}) {
+function fakeGh(remote, { author = 'bot', forced = 0, isDraft = false, labels = [], packs = [], checks = 'SUCCESS' } = {}) {
   const at = spawnGit(remote)
   const read = args => {
     const r = at(args)
@@ -49,6 +50,15 @@ function fakeGh(remote, { author = 'bot', forced = 0, isDraft = false, labels = 
   const gh = args => {
     gh.calls.push(args)
     const ok = stdout => ({ status: 0, stdout, stderr: '' })
+    if (args[1] === 'list' && !args.includes('--head')) return ok(JSON.stringify(gh.packs))
+    if (args[0] === 'api' && /\/issues\/4400\/labels$/.test(args[3])) {
+      gh.labels = [...gh.labels, { name: args.at(-1).replace('labels[]=', '') }]
+      return ok('[]')
+    }
+    if (args[0] === 'api' && /\/issues\/4400\/comments$/.test(args[3])) {
+      gh.comments = [...gh.comments, { author: { login: author }, body: args.at(-1).replace('body=', '') }]
+      return ok('{}')
+    }
     if (args[1] === 'list') return ok(JSON.stringify(gh.state ? [{ number: 4400, state: gh.state, isCrossRepository: false }] : []))
     if (args[1] === 'create') {
       gh.state = 'OPEN'
@@ -56,7 +66,7 @@ function fakeGh(remote, { author = 'bot', forced = 0, isDraft = false, labels = 
       gh.title = args[args.indexOf('--title') + 1]
       return ok('https://github.com/Yooliang/asn/pull/4400\n')
     }
-    if (args[1] === 'view') return ok(JSON.stringify({ number: 4400, title: gh.title, isDraft, isCrossRepository: false, author: { login: author }, mergeable: 'MERGEABLE', headRefOid: head(), labels, files: COMMIT_PATHS.map(p => ({ path: p })), statusCheckRollup: [{ name: 't', status: 'COMPLETED', conclusion: 'SUCCESS' }] }))
+    if (args[1] === 'view') return ok(JSON.stringify({ number: 4400, title: gh.title, isDraft, isCrossRepository: false, author: { login: author }, mergeable: 'MERGEABLE', headRefOid: head(), labels: gh.labels, comments: gh.comments, files: COMMIT_PATHS.map(p => ({ path: p })), statusCheckRollup: [{ name: 't', status: 'COMPLETED', conclusion: checks }] }))
     if (args[1] === 'diff') return ok(read(['diff', '--no-color', `refs/heads/main...refs/heads/${gh.branch}`]))
     if (args[0] === 'api' && /\/issues\/4400\/events/.test(args.join(' '))) return gh.eventsFail ? { status: 1, stdout: '', stderr: 'HTTP 502' } : gh.eventsText !== undefined ? ok(gh.eventsText) : ok(gh.forced > 2 ? `2\n${gh.forced - 2}\n` : `${gh.forced}\n`)
     if (args[1] === 'merge') {
@@ -67,6 +77,9 @@ function fakeGh(remote, { author = 'bot', forced = 0, isDraft = false, labels = 
     return { status: 1, stdout: '', stderr: `unexpected ${args.join(' ')}` }
   }
   gh.calls = []
+  gh.labels = labels
+  gh.comments = []
+  gh.packs = packs
   gh.forced = forced
   return gh
 }
@@ -134,7 +147,7 @@ test('#4898 連續落後的通知經 releaseOnce 一路帶到常駐程式，同�
   withRepo({}, ctx => {
     const pr = setup(ctx, { forced: 2 })
     mainMovesOn(ctx)
-    const gh = args => (args[1] === 'list' && !args.includes(syncBranchOf('0.3.30')) ? { status: 1, stdout: '', stderr: '發版線那一步查不到' } : pr(args))
+    const gh = args => (args[1] === 'list' && args.includes('number,headRefName,isCrossRepository,title') ? { status: 1, stdout: '', stderr: '發版線那一步查不到' } : pr(args))
     const posts = []
     const deps = { git: spawnGit(ctx.work), gh, log: () => {}, now: () => AUTO_RELEASE_EVERY_MS }
     const r = autoReleaseRound({}, deps, t => posts.push(t), { run: o => releaseOnce({ ...o, authors: ['bot'], tagCheck: () => ({ ok: true }) }) })
@@ -272,4 +285,120 @@ test('#4898 查不出落後（merge-base 出錯）就回「出錯」，不當成
     assert.ok(!merged(gh))
     assert.equal(parentOfSync(ctx), before)
   })
+})
+
+const PACK = { number: 3701, headRefName: 'pack/auto-20261212-200000', isCrossRepository: false }
+const ride = [{ name: RIDE_LABEL }]
+const labelCalls = gh => gh.calls.filter(a => a[0] === 'api' && /\/labels$/.test(a[3] ?? ''))
+const noteCalls = gh => gh.calls.filter(a => a[0] === 'api' && /\/comments$/.test(a[3] ?? '')).map(a => a.at(-1))
+
+test('#7160 合併包開著、版號那張條件都齊：不自己合，貼「搭合併包」；下一輪不重貼', () => {
+  withRepo({}, ctx => {
+    const gh = setup(ctx, { packs: [PACK] })
+    const r = once(ctx, gh)
+    assert.equal(r.status, 'riding', r.text)
+    assert.equal(r.text, '版號合回的 PR #4400 條件都齊了，合併包 #3701 開著，不自己合，貼上「搭合併包」搭下一包進主線')
+    assert.deepEqual(labelCalls(gh), [['api', '--method', 'POST', 'repos/Yooliang/asn/issues/4400/labels', '-f', 'labels[]=搭合併包']])
+    const head = ctx.git(['ls-remote', 'origin', syncBranchOf('0.3.30')]).split('\t')[0]
+    assert.deepEqual(noteCalls(gh), [`body=${rideNote(head)}`])
+    assert.ok(gh.calls.findIndex(a => /\/comments$/.test(a[3] ?? '')) < gh.calls.findIndex(a => /\/labels$/.test(a[3] ?? '')), '先寫下查過的版本，再貼標籤')
+    assert.equal(once(ctx, gh).status, 'riding')
+    assert.deepEqual([labelCalls(gh).length, noteCalls(gh).length], [1, 1])
+    assert.ok(!merged(gh))
+  })
+})
+
+test('#7160 落後主線但合併包開著、或已經貼了標籤：不重做，檢查不用重跑', () => {
+  for (const opts of [{ packs: [PACK] }, { labels: ride }]) {
+    withRepo({}, ctx => {
+      const gh = setup(ctx, opts)
+      const before = parentOfSync(ctx)
+      mainMovesOn(ctx)
+      const r = once(ctx, gh)
+      assert.equal(r.status, 'riding', r.text)
+      assert.equal(parentOfSync(ctx), before)
+      assert.ok(!merged(gh))
+    })
+  }
+})
+
+test('#7160 沒有合併包也沒貼標籤：照舊，沒落後就自己合、落後就重做；別人倉庫的 pack 分支不算', () => {
+  const fork = { ...PACK, isCrossRepository: true }
+  const line = { ...PACK, headRefName: 'release/0.3.30' }
+  withRepo({}, ctx => {
+    const gh = setup(ctx, { packs: [fork, line] })
+    mainMovesOn(ctx)
+    assert.equal(once(ctx, gh).status, 'redone')
+    assert.equal(once(ctx, gh).status, 'merged')
+  })
+})
+
+test('#7160 合併包開著但檢查沒過：不貼標籤，講原因', () => {
+  withRepo({}, ctx => {
+    const gh = setup(ctx, { packs: [PACK], checks: 'FAILURE' })
+    const r = once(ctx, gh)
+    assert.equal(r.status, 'waiting', r.text)
+    assert.equal(labelCalls(gh).length, 0)
+  })
+})
+
+test('#7160 落後期間主線的更新說明檔開頭被改過：照舊重做，不拿舊的去搭', () => {
+  withRepo({}, ctx => {
+    const gh = setup(ctx, { packs: [PACK], labels: ride })
+    const other = fs.mkdtempSync(path.join(ctx.dir, 'other-'))
+    const elsewhere = spawnGit(other)
+    elsewhere(['clone', '--quiet', path.join(ctx.dir, 'origin.git'), '.'])
+    const log = path.join(other, 'app/CHANGELOG.md')
+    fs.writeFileSync(log, fs.readFileSync(log, 'utf8').replace('# 版本記錄\n', '# 版本記錄\n\n開頭多一句說明。\n'))
+    elsewhere(['commit', '--quiet', '-am', 'log'])
+    assert.equal(elsewhere(['push', '--quiet', 'origin', 'main']).status, 0)
+    const r = once(ctx, gh)
+    assert.equal(r.status, 'redone', r.text)
+  })
+})
+
+test('#7160 查不到開著的 PR 清單、或清單可能沒讀完：回出錯，不合也不重做', () => {
+  for (const packs of [null, Array.from({ length: 1000 }, (_, i) => ({ ...PACK, number: i, headRefName: `work/${i}` }))]) {
+    withRepo({}, ctx => {
+      const gh = setup(ctx, { packs: packs ?? [] })
+      const before = parentOfSync(ctx)
+      const broken = args => (packs === null && args[1] === 'list' && !args.includes('--head') ? { status: 1, stdout: '', stderr: 'HTTP 502' } : gh(args))
+      const r = mergeBackOnce({ git: spawnGit(ctx.work), gh: broken, log: () => {}, authors: ['bot'] })
+      assert.equal(r.status, 'error', r.text)
+      assert.ok(!merged(gh))
+      assert.equal(parentOfSync(ctx), before)
+    })
+  }
+})
+
+test('#7160 只報告模式：講會搭包，不貼標籤', () => {
+  withRepo({}, ctx => {
+    const gh = setup(ctx, { packs: [PACK] })
+    const r = once(ctx, gh, { dryRun: true })
+    assert.equal(r.status, 'would-ride', r.text)
+    assert.equal(labelCalls(gh).length, 0)
+  })
+})
+
+test('#7160 等著搭包不算卡住：連續很多輪也不在群組講', () => {
+  withRepo({}, ctx => {
+    const gh = setup(ctx, { packs: [PACK], labels: ride })
+    const posts = []
+    const deps = { git: spawnGit(ctx.work), gh, log: () => {}, now: () => (deps.t += AUTO_RELEASE_EVERY_MS), t: 0 }
+    for (let i = 0; i < 12; i++) assert.equal(autoReleaseRound({}, deps, t => posts.push(t), { run: () => once(ctx, gh) }).status, 'riding')
+    assert.deepEqual(posts, [])
+  })
+})
+
+test('#7160 貼標籤後版號那張換了版本、或「查過」是別人寫的：對新版本重寫一次，標籤不重貼', () => {
+  for (const login of ['bot', 'someone']) {
+    withRepo({}, ctx => {
+      const gh = setup(ctx, { packs: [PACK], labels: ride })
+      const head = ctx.git(['ls-remote', 'origin', syncBranchOf('0.3.30')]).split('\t')[0]
+      gh.comments = [{ author: { login }, body: rideNote(login === 'bot' ? 'a'.repeat(40) : head) }]
+      assert.equal(once(ctx, gh).status, 'riding')
+      assert.deepEqual(noteCalls(gh), [`body=${rideNote(head)}`])
+      assert.equal(labelCalls(gh).length, 0)
+    })
+  }
 })

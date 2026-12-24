@@ -9,14 +9,21 @@ import { checkRollupProblems, isAnySkippedSection, isSkippedSection, SECTIONS_AT
 import { STOP_LABEL } from './release_gate.mjs'
 import { ABANDONED_PREFIX, taggedVersions } from './release_line.mjs'
 import { COMMIT_PATHS, FILES, SKIPPED_NOTE, writeVersions } from './release-tag.mjs'
-import { findLineStart } from './line_check.mjs'
+import { findLineStart, OPEN_PR_FULL, OPEN_PR_LIMIT, openListFull } from './line_check.mjs'
 import { DEFAULT_REPO } from './tag_check.mjs'
+import { RIDE_LABEL, rideNote } from '../site_console/collector/pack-rule.mjs'
 
 export const syncBranchOf = version => `release/sync-${version}`
 export const syncTitleOf = version => `release: ${version} 版號合回主線`
 
 const fail = (step, r) => `${step}失敗：${String(r.stderr || r.stdout || '').trim().slice(0, 200)}`
 export const REDO_NOTICE_EVERY = 3
+
+function openPack(ask) {
+  const open = JSON.parse(ask('查開著的合併包', ['pr', 'list', '--repo', DEFAULT_REPO, '--state', 'open', '--limit', String(OPEN_PR_LIMIT), '--json', 'number,headRefName,isCrossRepository']) || '[]')
+  if (openListFull(open)) throw new Error(OPEN_PR_FULL)
+  return open.find(p => p.isCrossRepository === false && p.headRefName?.startsWith('pack/'))
+}
 
 function behindMain(git, head) {
   const r = git(['merge-base', '--is-ancestor', 'origin/main', head])
@@ -116,7 +123,7 @@ function writeMergeBack({ run, workDir, todo }) {
   }
 }
 
-function syncPrProblems(pr, { version, authors, patch, expected, got }) {
+function syncPrProblems(pr, { version, authors, patch, sameLog }) {
   const problems = []
   if (pr.isDraft) problems.push('PR 是草稿')
   if (pr.isCrossRepository !== false) problems.push('PR 不是從這個倉庫自己的分支開的')
@@ -126,7 +133,7 @@ function syncPrProblems(pr, { version, authors, patch, expected, got }) {
   const stray = (pr.files ?? []).map(f => f?.path ?? f).filter(f => !COMMIT_PATHS.includes(f))
   if (stray.length) problems.push(`改到版本檔與更新說明以外的檔（${stray.slice(0, 3).join('、')}）`)
   problems.push(...diffProblems(patch, version))
-  if (got !== expected) problems.push('更新說明和標籤上的不一致（版號段落或「沒有上架」的改寫對不上）')
+  if (!sameLog) problems.push('更新說明和標籤上的不一致（版號段落或「沒有上架」的改寫對不上）')
   problems.push(...checkRollupProblems(pr.statusCheckRollup))
   if (pr.mergeable !== 'MERGEABLE') problems.push('GitHub 還不能合併')
   return problems
@@ -167,9 +174,13 @@ export function mergeBackOnce({ git, gh, log, authors, dryRun = false, tmpRoot =
       }
     }
     const number = String(open.number)
-    const pr = JSON.parse(ask(`讀 #${number}`, ['pr', 'view', number, '--repo', DEFAULT_REPO, '--json', 'number,title,isDraft,isCrossRepository,author,mergeable,headRefOid,labels,files,statusCheckRollup']))
+    const pr = JSON.parse(ask(`讀 #${number}`, ['pr', 'view', number, '--repo', DEFAULT_REPO, '--json', 'number,title,isDraft,isCrossRepository,author,mergeable,headRefOid,labels,files,statusCheckRollup,comments']))
     const behind = pr.mergeable !== 'CONFLICTING' && behindMain(git, pr.headRefOid)
-    if (pr.mergeable === 'CONFLICTING' || behind) {
+    const labeled = (pr.labels ?? []).some(l => (l?.name ?? l) === RIDE_LABEL)
+    const pack = pr.mergeable === 'CONFLICTING' ? undefined : openPack(ask)
+    const sameLog = () => syncedChangelog(run, todo, run(['show', `origin/main:${FILES.changelog}`])) === run(['show', `${pr.headRefOid}:${FILES.changelog}`])
+    const rides = pr.mergeable !== 'CONFLICTING' && Boolean(labeled || pack)
+    if (pr.mergeable === 'CONFLICTING' || (behind && !(rides && sameLog()))) {
       const why = behind ? '落後主線' : '和主線衝突'
       if (!authors.includes(pr.author?.login)) return { status: 'blocked', version, number: open.number, text: `版號合回的 PR #${number} ${why}，而且不是發版帳號開的，要人處理` }
       const held = behind ? [pr.isDraft && 'PR 是草稿', (pr.labels ?? []).some(l => (l?.name ?? l) === STOP_LABEL) && `掛了「${STOP_LABEL}」`].filter(Boolean) : []
@@ -191,9 +202,17 @@ export function mergeBackOnce({ git, gh, log, authors, dryRun = false, tmpRoot =
       const notice = times % REDO_NOTICE_EVERY === 0 ? { notice: `版號合回的 PR #${number} 已照最新主線重做 ${times} 次，每次檢查還沒跑完主線又往前，還沒合進去，要人看一下（例如先停一下合併包，讓它合進去）` } : {}
       return { status: 'redone', version, number: open.number, text: `版號合回的 PR #${number} 落後主線，已照最新主線重做，等檢查全綠再合`, ...notice }
     }
-    const expected = syncedChangelog(run, todo, run(['show', `origin/main:${FILES.changelog}`]))
-    const problems = syncPrProblems(pr, { version, authors, expected, got: run(['show', `${pr.headRefOid}:${FILES.changelog}`]), patch: ask(`讀 #${number} 的差異`, ['pr', 'diff', number, '--repo', DEFAULT_REPO]) })
+    const problems = syncPrProblems(pr, { version, authors, sameLog: sameLog(), patch: ask(`讀 #${number} 的差異`, ['pr', 'diff', number, '--repo', DEFAULT_REPO]) })
     if (problems.length) return { status: 'waiting', version, number: open.number, text: `版號合回的 PR #${number} 還不能合併：${problems.join('；')}` }
+    if (rides) {
+      const wait = pack ? `合併包 #${pack.number} 開著` : '已經貼好標籤'
+      const noted = (pr.comments ?? []).some(c => authors.includes(c.author?.login) && String(c.body ?? '').split('\n')[0].trim() === rideNote(pr.headRefOid))
+      if (labeled && noted) return { status: 'riding', version, number: open.number, text: `版號合回的 PR #${number} 等著搭合併包進主線（${wait}）` }
+      if (dryRun) return { status: 'would-ride', version, number: open.number, text: `版號合回的 PR #${number} 條件都齊了，${wait}，會寫下查過的版本、貼「${RIDE_LABEL}」等下一包（只報告）` }
+      if (!noted) ask(`在 #${number} 寫下查過的版本`, ['api', '--method', 'POST', `repos/${DEFAULT_REPO}/issues/${number}/comments`, '-f', `body=${rideNote(pr.headRefOid)}`])
+      if (!labeled) ask(`替 #${number} 貼「${RIDE_LABEL}」`, ['api', '--method', 'POST', `repos/${DEFAULT_REPO}/issues/${number}/labels`, '-f', `labels[]=${RIDE_LABEL}`])
+      return { status: 'riding', version, number: open.number, text: `版號合回的 PR #${number} 條件都齊了，${wait}，不自己合，貼上「${RIDE_LABEL}」搭下一包進主線` }
+    }
     if (dryRun) return { status: 'would-merge', version, number: open.number, text: `版號合回的 PR #${number} 條件都齊了（只報告）` }
     ask(`合併 #${number}`, ['pr', 'merge', number, '--repo', DEFAULT_REPO, '--merge', '--match-head-commit', pr.headRefOid])
     return { status: 'merged', version, number: open.number, text: `版號 ${version} 已合回主線（#${number}）` }
