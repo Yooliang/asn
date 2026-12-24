@@ -251,6 +251,8 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .usage-ctx{width:calc(var(--usage-ic) + var(--usage-in) + var(--usage-w-meter) + var(--usage-in) + var(--usage-w-pct))}
 .usage-ctx b{flex:none;width:var(--usage-w-pct);text-align:right}
 .usage-ctx>b{display:flex;justify-content:flex-end}
+.usage-item.usage-ctx.is-used{justify-content:flex-end}
+.usage-item.usage-ctx.is-used b{width:auto}
 .usage-compact{width:calc(var(--usage-ic) + var(--usage-in) + var(--usage-w-compact))}
 .usage-compact b{flex:none;box-sizing:border-box;padding:0;border:0;border-radius:999px;line-height:18px;text-align:center}
 .usage-tokens{width:calc(var(--usage-ic) + var(--usage-in) + var(--usage-w-tokens))}

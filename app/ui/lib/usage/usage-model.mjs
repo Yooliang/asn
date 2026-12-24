@@ -39,8 +39,9 @@ export const USAGE_TEXT = Object.freeze({
   compactHot: n => `已壓縮 ${n} 次，請交接`,
   tokensTip: '累積 token：新送出的內容（含寫入快取）加模型回答的總量，不含快取讀取',
   ctxTitle: '內容用量', compactTitle: '壓縮次數',
-  ctxLine: (used, limit) => `已用 ${used}／${limit}`, ctxLinePct: pct => `已用掉上限的 ${pct}%`, ctxNone: '目前讀不到這個視窗的內容用量',
+  ctxLine: (used, limit) => `已用 ${used}／${limit}`, ctxLinePct: pct => `已用掉上限的 ${pct}%`, ctxNone: '目前讀不到這個視窗的內容用量', ctxUsedOnly: used => `已用 ${used}`, ctxUsedOnlyTip: used => `已用 ${used}，這個模型沒有提供上限`,
   ctxTipLines: ['內容用量：此刻這個視窗的對話佔了多少。上限是這個視窗會自動壓縮的大小，滿了會被壓縮，壓縮後會掉下來。', '70% 以下寬裕　70～79% 快滿了　80% 以上快要壓縮了', '和下面的「本視窗」不同：內容用量是此刻佔住的大小，會升降；本視窗累積 token 是這個視窗整段期間送出與回答的總量，只增不減。'],
+  ctxTipUsedOnly: ['內容用量：此刻這個視窗的對話佔了多少。這個模型沒有提供上限，所以只寫用了多少。'],
   compactLine: (n, limit, remain) => limit === null ? `已壓縮 ${n} 次・自動交接未開啟` : `已壓縮 ${n} 次・設定 ${limit} 次交接・${remain > 0 ? `還差 ${remain} 次` : '已到交接輪'}`,
   compactTipLines: limit => ['壓縮：內容快滿時，模型把前面的對話整理成摘要再繼續，舊對話的細節會變少。數字是這個視窗已壓縮幾次。', limit === null ? '自動交接沒有開，或這位夥伴的電腦版本較舊；要開，到設定的「壓縮幾次自動交接」。' : `壓縮到第 ${limit} 輪（已壓縮 ${limit - 1} 次）、而且內容用量達 80%，就會請夥伴交接給新的視窗。`],
   tokensTipLines: hasCache => [`累積 token：這個視窗整段期間新送出的內容${hasCache ? '（含寫入快取）' : ''}加模型回答的總量，只增不減${hasCache ? '，不含快取讀取' : ''}；和上面的內容用量（此刻佔住的大小）不同。`, ...(hasCache ? ['快取讀取：每次對話重複讀回已存內容的快取，數字很大，但不計入累積。'] : []), '本視窗＝現在這個視窗；之前的視窗＝這位夥伴其他視窗的合計。'],
@@ -89,13 +90,14 @@ export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, acco
     : account && nameOf(account.email) ? { vendor: nameOf(account.vendor), email: nameOf(account.email) } : null
   const pct = pctOf(friend?.contextPct ?? u?.ctxPct)
   const t0 = u?.tokens && typeof u.tokens === 'object' && countOf(u.tokens.total) !== null ? u.tokens : null
-  const ctxPresent = pct !== null || (u !== null && ('ctxPct' in u || 'ctxUsed' in u || 'ctxLimit' in u))
+  const ctxUsed = countOf(friend?.contextUsed ?? u?.ctxUsed), ctxLimit = countOf(friend?.contextLimit ?? u?.ctxLimit)
+  const usedOnly = pct === null && ctxUsed && !ctxLimit ? formatTokenCount(ctxUsed) : ''
+  const ctxPresent = pct !== null || usedOnly !== '' || (u !== null && ('ctxPct' in u || 'ctxUsed' in u || 'ctxLimit' in u))
   const compactPresent = u !== null && ('compact' in u || 'compactLimit' in u)
   if (!ctxPresent && !compactPresent && t0 === null && u?.has !== true) return { mode: 'none', account: acct ?? (friend && account !== false ? { vendor: nameOf(friend.engine) || 'unknown', email: USAGE_TEXT.acctUnknown, unknown: true } : null), none: USAGE_TEXT.none, ctx: null, compact: null, tokens: null, ctxDetail: null, compactDetail: null, device: '', calc: 'idle', recalc: null, stale: null, since: null }
   const uu = u ?? { has: true, compact: undefined, compactLimit: undefined, tokens: null, device: '', calc: 'idle', calcError: '', ageSec: null }
-  const ctx = pct === null ? null : { pct, text: `${pct}%`, tone: ctxTone(pct), title: USAGE_TEXT.ctxTip(pct) }
-  const ctxUsed = countOf(friend.contextUsed ?? uu.ctxUsed), ctxLimit = countOf(friend.contextLimit ?? uu.ctxLimit)
-  const ctxDetail = !ctxPresent ? null : { pct, tone: ctxTone(pct), line: pct === null ? USAGE_TEXT.ctxNone : ctxUsed !== null && ctxLimit ? USAGE_TEXT.ctxLine(formatTokenCount(ctxUsed), formatTokenCount(ctxLimit)) : USAGE_TEXT.ctxLinePct(pct), tip: USAGE_TEXT.ctxTipLines }
+  const ctx = usedOnly ? { pct: null, text: USAGE_TEXT.ctxUsedOnly(usedOnly), tone: null, title: USAGE_TEXT.ctxUsedOnlyTip(usedOnly) } : pct === null ? null : { pct, text: `${pct}%`, tone: ctxTone(pct), title: USAGE_TEXT.ctxTip(pct) }
+  const ctxDetail = !ctxPresent ? null : { pct, tone: ctxTone(pct), noGauge: usedOnly !== '', line: usedOnly ? USAGE_TEXT.ctxUsedOnly(usedOnly) : pct === null ? USAGE_TEXT.ctxNone : ctxUsed !== null && ctxLimit ? USAGE_TEXT.ctxLine(formatTokenCount(ctxUsed), formatTokenCount(ctxLimit)) : USAGE_TEXT.ctxLinePct(pct), tip: usedOnly ? USAGE_TEXT.ctxTipUsedOnly : USAGE_TEXT.ctxTipLines }
   const engine = String(friend?.engine ?? '').trim().toLowerCase()
   const compactShown = compactPresent && (!engine || engine === 'claude')
   const n = countOf(uu.compact), limit = !compactShown ? null : countOf(uu.compactLimit) ?? countOf(compactLimit)
