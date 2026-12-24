@@ -483,7 +483,7 @@ export class AsnCore {
     if (text.length > MAX_BODY) return { ok: false, error: `內文超過 ${MAX_BODY} 字` }
     const payload = { to_node: f.node, to_agent: f.agent || undefined, body: text, reply_to: f.replyTo || undefined, from_agent: this.windowName, expects_reply: expectsReplyTo(f), ...this.#personFlag(f), ...(voice ? { voice: true } : {}) }
     let sent
-    try { sent = await this.transport.send(payload) } catch (e) { return this.#fail(id, e) }
+    try { sent = await this.transport.send(payload) } catch (e) { return opts?.keep === true ? { ok: false, error: e.message } : this.#fail(id, e) }
     const mid = typeof sent?.id === 'string' ? sent.id : null
     this.#pushMine(id, { k: 'me', text, t: this.now(), ...(mid ? { id: mid } : {}), ...(voice ? { voice: true } : {}) })
     f.waiting = expectsReplyTo(f)
