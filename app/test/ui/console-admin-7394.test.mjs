@@ -29,7 +29,7 @@ async function rig({ actions = ['me'], search = '', signedIn = true, pages, me }
   const box = win.document.getElementById('root')
   w.start = async (open = true) => { await createAdmin({ root: box, win: host, fetchFn, pages, open }).start(); await tick() }
   w.seen = () => box.textContent.replace(/\s+/g, ' ').trim()
-  w.press = async name => { [...box.querySelectorAll('button')].find(b => b.textContent === name).click(); await tick() }
+  w.press = async label => { [...box.querySelectorAll('button')].find(b => b.textContent === label).click(); await tick() }
   w.goTo = async hash => { win.location.hash = hash; win.dispatchEvent(new win.Event('hashchange')); await tick() }
   w.done = async () => { Object.assign(globalThis, saved); await win.happyDOM.close() }
   return w
