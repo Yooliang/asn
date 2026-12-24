@@ -121,12 +121,61 @@ begin
 end;
 $function$;
 
+create or replace function relay.pair_seed(p_room text, p_member text, p_user uuid, p_node text, p_limit integer) returns integer
+ language plpgsql security definer set search_path to ''
+as $function$
+declare
+  v_label text := substr(p_member, char_length(p_node) + 2);
+  v_pid text := relay.partner_resolve(p_node, nullif(v_label, ''), true);
+  v_t uuid := relay.user_tenant(p_user);
+  v_alias text := public.asn_person_alias(p_user);
+  v_copied integer := 0;
+  v_seq bigint;
+  r record;
+begin
+  for r in
+    select * from (
+      select * from (
+        select (array_agg(m.body order by m.created_at, m.id))[1] as body,
+               case when bool_or(m.from_agent = v_alias) then 'me' else 'them' end as dir,
+               min(m.created_at) as at,
+               case when bool_and(m.owner_signed) then 'owner' else 'member' end as trust
+          from relay.messages m
+         where m.tenant_id = v_t and m.person_user = p_user
+           and not exists (select 1 from relay.dm_legacy_ids l where l.legacy_id = m.id)
+           and case when m.from_agent is not distinct from v_alias
+                 then case when v_pid is not null and m.to_partner_id is not null then m.to_partner_id = v_pid
+                           else m.to_node = p_node and coalesce(m.to_agent, '') = v_label end
+                 else case when v_pid is not null and m.from_partner_id is not null then m.from_partner_id = v_pid
+                           else m.from_node = p_node and coalesce(m.from_agent, '') = v_label end end
+         group by coalesce(m.fanout_id, m.id)
+         order by min(m.created_at) desc limit p_limit
+      ) o
+      union all
+      select h.body, h.dir, h.at, (select q.trust from relay.dm_legacy_ids l join relay.room_messages q on q.room_id = l.room_id and q.seq = l.seq where l.legacy_id = h.gid)
+        from relay.pair_history(p_user, p_node, nullif(v_label, ''), v_pid, null, p_limit) h
+      order by at desc limit p_limit
+    ) g order by g.at
+  loop
+    v_seq := relay.room_append(p_room, case when r.dir = 'me' then '~u:' || p_user::text else p_member end,
+                               coalesce(r.trust, case when r.dir = 'me' then 'owner' else 'member' end), left(r.body, 20000), '{}'::text[],
+                               case when r.dir = 'me' then 'human' else 'ai' end, true,
+                               case when r.dir = 'me' then p_user end, r.at);
+    v_copied := v_copied + 1;
+    if r.trust = 'owner' then
+      update relay.room_messages q set owner_signed = true where q.room_id = p_room and q.seq = v_seq;
+    end if;
+  end loop;
+  return v_copied;
+end;
+$function$;
+
 do $grants$
 declare
   f record;
 begin
   for f in select p.oid::regprocedure::text as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-            where n.nspname = 'relay' and p.proname in ('stored_letter', 'pair_origin', 'mail_waiting', 'pair_last_ack', 'pair_marks', 'pair_take_marks') loop
+            where n.nspname = 'relay' and p.proname in ('stored_letter', 'pair_origin', 'mail_waiting', 'pair_last_ack', 'pair_marks', 'pair_take_marks', 'pair_seed') loop
     execute format('revoke all on function %s from public, anon, authenticated', f.sig);
     execute format('grant execute on function %s to service_role', f.sig);
   end loop;
