@@ -12,8 +12,8 @@ export function mountLiff({ Vue, login, hostCall, page, parts = {}, screen = nul
   const listBelow = shown => {
     if (!LIFF_LIST_BELOW.includes(shown) || page.history.state?.[LIFF_HISTORY_MARK]) return
     const { pathname, search = '', hash = '' } = page.location
-    page.history.replaceState(MARK, '', liffPath({ kind: 'list' }))
-    page.history.pushState(MARK, '', `${pathname}${search}${hash}`)
+    nav(liffPath({ kind: 'list' }), { replace: true })
+    nav(`${pathname}${search}${hash}`)
   }
   const app = createLiffApp({ hostCall, nav, reactive: Vue.reactive, log, photoApi, ...(screen ? { screen } : {}) })
   let mounted = false

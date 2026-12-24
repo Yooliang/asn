@@ -1,5 +1,6 @@
 import { SINGLE_PANE_BELOW } from '../../app/ui/lib/roster/merge.mjs'
 import { EMPTY_CHAT_TEXT } from '../../app/ui/lib/mobile/mobile-ops.mjs'
+import { liffPath } from '../../app/ui/lib/liff/liff-route.mjs'
 import { LIFF_DEMO_ENTRY } from './liff-page.mjs'
 
 const SAY = {
@@ -169,10 +170,10 @@ export const SCREENS = Object.freeze([
     shot({ ...DESK, width: 1100, height: 760 }, 'tasks', SAY.tasks, { taskmgr: true }, [...inSetting('設備', D_DEV_BTN), { click: D_DEV_BTN, text: '詳情' }, { click: '.dv-tabs .dv-tasks' }, { wait: '.tm-tree .tm-node' }]),
   ] },
   { id: 'liff', title: 'LINE 入口', needs: 'lib/liff/liff-boot.mjs', states: [
-    liff('list', SAY.liffList, '/', '.liff-list .liff-left', '已移出'),
-    liff('room', SAY.liffRoom, '/c/g1', '.liff-chat', '下週六'),
-    liff('invite', SAY.liffInvite, `/i/${LIFF_INVITE_CODE}`, '.liff-foot .asn-btn', '加入群組'),
-    liff('gone', SAY.liffGone, '/c/g9', '.liff-unusable .asn-status', '無法使用'),
+    liff('list', SAY.liffList, liffPath({ kind: 'list' }), '.liff-list .liff-left', '已移出'),
+    liff('room', SAY.liffRoom, liffPath({ kind: 'room', id: 'g1' }), '.liff-chat', '下週六'),
+    liff('invite', SAY.liffInvite, liffPath({ kind: 'invite', id: LIFF_INVITE_CODE }), '.liff-foot .asn-btn', '加入群組'),
+    liff('gone', SAY.liffGone, liffPath({ kind: 'room', id: 'g9' }), '.liff-unusable .asn-status', '無法使用'),
   ] },
   { id: 'd-opening', title: '開新夥伴', needs: 'lib/launch/open-wait.mjs', states: [
     opening('new', SAY.opened, OPENING),
