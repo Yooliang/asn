@@ -68,8 +68,9 @@ export function createExplore({ st, api, cache = exploreCache(), platform, sampl
   }
 
   const stay = () => {
-    if (running || !kept) return
+    if (running || askedAt === -Infinity) return
     if (now() - askedAt >= EXPLORE_STAY_MS) { running = refresh(); return }
+    if (!kept) return
     const v = read(kept)
     if (!v.ok || shownKeys(v, now()) === shown) return
     st.data = v
@@ -90,16 +91,17 @@ export function createExplore({ st, api, cache = exploreCache(), platform, sampl
 }
 
 export function createExploreImages({ load, srcs, log = s => console.warn('[ASN]', s) }) {
-  const asked = new Set()
+  const asked = new Set(), lost = new Set()
   return {
     srcOf(path) {
       if (!path) return ''
       if (!asked.has(path)) {
         asked.add(path)
-        Promise.resolve().then(() => load(path)).then(src => { srcs[path] = typeof src === 'string' ? src : '' }, e => { log(`探索的圖讀不到 ${path}：${String(e?.message ?? e)}`) })
+        Promise.resolve().then(() => load(path)).then(src => { srcs[path] = typeof src === 'string' ? src : '' }, e => { lost.add(path); log(`探索的圖讀不到 ${path}：${String(e?.message ?? e)}`) })
       }
       return srcs[path] ?? ''
     },
-    broken(path) { srcs[path] = '' },
+    broken(path) { srcs[path] = ''; lost.add(path) },
+    again() { for (const path of lost) asked.delete(path); lost.clear() },
   }
 }

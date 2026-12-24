@@ -149,6 +149,18 @@ test('全部商品：從探索進去，列出每一個，按品類只剩那一�
   m.unmount()
 })
 
+test('全部商品：正在看的品類賣完了，改列出全部，不留空白', async () => {
+  const keep = mount({ data: dataOf() })
+  const st = globalThis.Vue.reactive({ data: dataOf(), busy: false, failed: false })
+  const m = mountComponent(AsnExplorePage, { st, srcOf: () => '', wide: true, allGoods: true })
+  await m.trigger(m.findByText('生活', '.xp-gcat'), 'click'); assert.equal(count(m, '.xp-good'), 1)
+  st.data = dataOf({ products: DOC.products.filter(p => p.category !== 'life') })
+  await globalThis.Vue.nextTick(); await globalThis.Vue.nextTick()
+  assert.equal(count(m, '.xp-good'), 4)
+  keep.unmount()
+  m.unmount()
+})
+
 test('沒有商品時進不去；手機的頁首在外面，頁內不再放一次標題', () => {
   const none = mount({ data: dataOf({ products: [] }) }); assertNoEl(none, '.xp-goods-all'); none.unmount()
   const phone = mount({ data: dataOf() }, { allGoods: true, wide: false, headOutside: true }); assertNoEl(phone, '.xp-back'); phone.unmount()

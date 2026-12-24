@@ -137,7 +137,7 @@ export const AsnExplorePage = {
       void nextTick(() => { if (root.value) root.value.scrollTop = on ? 0 : homeTop })
     })
     watch(() => props.cat, () => { more.value = false; void nextTick(() => root.value?.scrollTo?.({ top: 0 })) })
-    watch(data, () => { now.value = props.clock(); if (goodsCat.value && !goodsCats.value.some(c => c.key === goodsCat.value)) goodsCat.value = ''; if (props.allGoods && !goodsCats.value.length) emit('goods', false) })
+    watch(data, () => { now.value = props.clock(); if (goodsCat.value && !goodsCats.value.some(c => c.key === goodsCat.value)) goodsCat.value = ''; if (allCat.value && !goodsCats.value.some(c => c.key === allCat.value)) allCat.value = ''; if (props.allGoods && !goodsCats.value.length) emit('goods', false) })
     return { root, goodsCat, allCat, everyGood, pickAll, more, now, data, cats, news, rows, canMore, goods, goodsCats, goodsNote, note, go, pickGoods, t, pick: key => emit('pick', key) }
   },
   template: `<div class="xp" :class="wide ? 'is-wide' : 'is-phone'" ref="root">
