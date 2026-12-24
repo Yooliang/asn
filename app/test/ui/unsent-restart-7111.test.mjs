@@ -16,11 +16,10 @@ async function world(t) {
   const base = httpTransport(relay.url, 'T-ASN'), store = memStore(), w = { send: null, ids: [], store }
   t.after(() => relay.close())
   w.boot = async () => {
-    let unsent
     const seen = []
-    const core = new AsnCore({ transport: { ...base, send: p => { w.ids.push(p.client_id); return w.send ? w.send() : base.send(p) } }, store, selfNode: 'T', windowName: 'T-ASN', isChatVisible: async () => false, pollMs: 60_000, rosterMs: 60_000,
-      unsent: { saved: () => unsent.saved(), restore: l => unsent.restore(l) } })
-    unsent = createUnsent({ post: createPostText({ hub: null, getCore: () => core }), changed: i => { seen.push(i); core.saveSoon() } })
+    const core = new AsnCore({ transport: { ...base, send: p => { w.ids.push(p.client_id); return w.send ? w.send() : base.send(p) } }, store, selfNode: 'T', windowName: 'T-ASN', isChatVisible: async () => false, pollMs: 60_000, rosterMs: 60_000 })
+    const unsent = createUnsent({ post: createPostText({ hub: null, getCore: () => core }), changed: i => { seen.push(i); core.saveSoon() } })
+    core.unsent = unsent
     t.after(() => core.stop())
     await core.start()
     return { core, unsent, seen, rows: () => unsent.rows(id), quit: async () => { await core.flush(); core.stop?.() } }
@@ -43,7 +42,7 @@ test('#7111 沒送到的那一則，ASN 重開後還在；重送用原本的編�
   const seen = m.find('.msgs').textContent
   m.unmount()
   assert.match(seen, /斷網時說的.*重送.*修改.*刪除/s)
-  assert.equal(b.unsent.saved()[0].opts.replySeq, 7, '回覆的是哪一則也要留著')
+  assert.equal(b.unsent.saved().unsent[0].opts.replySeq, 7, '回覆的是哪一則也要留著')
   w.send = null
   await b.unsent.act(id, b.rows()[0].n, 'retry')
   assert.equal(b.rows().length, 0)
@@ -70,20 +69,20 @@ test('#7111 存檔裡的內容壞掉不當掉；太多太長只留最近的；�
   let t = 0
   const out = mk()
   for (const bad of [undefined, null, 'x', {}, [null, 3, { id: 'a' }, { id: 'a', text: 5 }, { text: '沒有對話' }]]) out.restore(bad)
-  assert.deepEqual(out.saved(), [])
+  assert.deepEqual(out.saved(), {})
   out.restore([{ id: 'a', text: '舊的', opts: { clientId: 9, replySeq: 'x', other: 1 } }])
-  assert.deepEqual(out.saved(), [{ id: 'a', text: '舊的', opts: { clientId: 'n1' }, why: UNSENT_TEXT.cut, t: 1 }])
+  assert.deepEqual(out.saved().unsent, [{ id: 'a', text: '舊的', opts: { clientId: 'n1' }, why: UNSENT_TEXT.cut, t: 1 }])
   for (let i = 0; i < 60; i++) await out.send('b', `第${i}句`)
-  assert.deepEqual([out.saved().length, out.saved()[0].text, out.saved().at(-1).text], [50, '第10句', '第59句'])
+  assert.deepEqual([out.saved().unsent.length, out.saved().unsent[0].text, out.saved().unsent.at(-1).text], [50, '第10句', '第59句'])
   await out.send('c', '長'.repeat(199_998))
-  assert.equal(out.saved().length, 1, '加起來太長就先留最近的')
+  assert.equal(out.saved().unsent.length, 1, '加起來太長就先留最近的')
   const room = createUnsent({ post: (i, text, o) => { o.sent(5); return new Promise(() => {}) } })
   void room.send('room:g', '收下了')
-  assert.equal(room.saved().length, 0)
+  assert.deepEqual(room.saved(), {})
 })
 
 test('#7111 名單畫面有接上：存檔時帶著，變動就存', () => {
   const s = src('ui/pages/list/core-roster.mjs')
-  assert.match(s, /unsent: \{ saved: \(\) => unsent\.saved\(\), restore: l => unsent\.restore\(l\) \}/)
+  assert.match(s, /^core\.unsent = unsent$/m)
   assert.match(s, /changed: id => \{ pushLog\(id\); core\.saveSoon\(\) \}/)
 })

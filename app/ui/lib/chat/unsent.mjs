@@ -55,7 +55,8 @@ export function createUnsent({ post, changed = () => {}, now = () => Date.now(),
   function saved() {
     let left = KEEP_CHARS
     const all = [...kept].flatMap(([id, l]) => l.filter(e => !e.seq).map(({ text, opts, why, busy, t }) => ({ id, text, opts: keptOpts(opts), why: busy ? '' : why, t })))
-    return all.sort((a, b) => b.t - a.t).slice(0, KEEP_ROWS).filter(e => (left -= e.text.length) >= 0).reverse()
+    const unsent = all.sort((a, b) => b.t - a.t).slice(0, KEEP_ROWS).filter(e => (left -= e.text.length) >= 0).reverse()
+    return unsent.length ? { unsent } : {}
   }
   function restore(list) {
     const good = (Array.isArray(list) ? list : []).filter(e => e && typeof e.id === 'string' && e.id && typeof e.text === 'string' && e.text)
