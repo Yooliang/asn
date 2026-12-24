@@ -220,7 +220,7 @@ fn login_hint(dir: &std::path::Path, id: &str) -> String {
     if crate::bridge::remote_management_on(&work_dir) {
         return "遠端管理已開啟（全帳號）；要關閉請到電腦版 ASN 的「設定 → 安全性」改".into();
     }
-    "要從手機或電腦遠端管理這台，請到電腦版 ASN 的「設定 → 安全性」打開「允許我的其他設備替這台開新夥伴」（全帳號）".into()
+    concat!("要從手機或電腦遠端管理這台，請", headless_on_hint!(), "（全帳號）").into()
 }
 
 fn selfcheck() -> i32 {

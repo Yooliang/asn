@@ -1,8 +1,6 @@
-// 手機替電腦登入裝置碼型 CLI（#933 PR-5b，先做 Codex）的純邏輯：按鈕與確認字、狀態對應成畫面、倒數。
-// node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri。給人看的文字純繁體中文。
-// 網址與代碼只在顯示階段拿在記憶體：不寫進對話、不進通知、不存檔、不提供複製；離開畫面、App 進背景、到期就清掉。
 import { setupErrorText } from './mobile-setup.mjs'
 import { loginLinkHost } from '../notice/secret-ask.mjs'
+import { modernPageNames } from '../partner/partner-launch-ui.mjs'
 
 export const POLL_MS = 3000
 export const VENDORS = Object.freeze({ codex: 'Codex' })
@@ -70,7 +68,7 @@ export function fetchView(r, vendor) {
       const status = r.status
       if (status === 'done' || status === 'failed') {
         const detail = String(r.detail ?? '').slice(0, 300)
-        return { stage: 'done', ok: status === 'done', text: detail || (status === 'done' ? LOGIN_TEXT.doneOk : LOGIN_TEXT.failed) }
+        return { stage: 'done', ok: status === 'done', text: modernPageNames(detail) || (status === 'done' ? LOGIN_TEXT.doneOk : LOGIN_TEXT.failed) }
       }
       return { stage: 'waiting', text: status === 'taken' ? LOGIN_TEXT.taken : LOGIN_TEXT.waiting }
     }

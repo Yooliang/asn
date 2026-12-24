@@ -5,7 +5,7 @@ use std::sync::Arc;
 const NO_WEZTERM: &str = if cfg!(feature = "gui") {
     "這台找不到內建終端需要的 WezTerm，這次沒有開窗。請用套件管理員安裝 wezterm 後再開一次，或重開 ASN 讓它自動下載"
 } else {
-    "這台找不到內建終端需要的 WezTerm，這次沒有開窗。請執行 asn-bridge remote on 後重新啟動 asn-bridge run 讓它自動下載，或自行安裝 wezterm（也可以用環境變數 ASN_WEZTERM_DIR 指到它）"
+    concat!("這台找不到內建終端需要的 WezTerm，這次沒有開窗。請", headless_on_hint!(), "，等這台跟上（約一分鐘）再重新啟動 asn-bridge run 讓它自動下載，或自行安裝 wezterm（也可以用環境變數 ASN_WEZTERM_DIR 指到它）")
 };
 const FETCHING: &str = "內建終端需要的 WezTerm 還在下載中，這次沒有開窗。請過幾分鐘再試";
 const FETCH_FAILED: &str = if cfg!(feature = "gui") {
