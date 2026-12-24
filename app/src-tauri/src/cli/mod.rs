@@ -191,7 +191,6 @@ fn attach_parent_console() {
 #[cfg(not(windows))]
 fn attach_parent_console() {}
 
-// ---- 給橋與設定頁用的「怎麼呼叫我」---------------------------------------------------------------------
 
 pub fn cli_exe() -> Option<std::path::PathBuf> {
     let me = std::env::current_exe().ok()?;
