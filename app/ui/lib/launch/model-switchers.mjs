@@ -1,4 +1,5 @@
 import { createGeminiSwitcher } from './model-gemini.mjs'
+import { createPiSwitcher } from './model-pi.mjs'
 import { createRemoteModelSwitcher } from './model-remote.mjs'
 import { createModelSwitcher, modelRoute } from './model-switch.mjs'
 
@@ -8,6 +9,7 @@ const MAKERS = {
   local: ({ local }) => createModelSwitcher({ transport: local, log }),
   remote: ({ api }) => createRemoteModelSwitcher({ api }),
   gemini: ({ api, selfNode }) => createGeminiSwitcher({ api, selfNode }),
+  pi: ({ api, selfNode }) => createPiSwitcher({ api, selfNode }),
 }
 
 export function modelSwitcherFor(friend, ctx) {

@@ -1,14 +1,13 @@
 import { AsnDialog } from '../core/dialog.mjs'
 import { AsnActions, AsnButton, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
-import { PICK_TEXT, nowText, pickChange, pickModel, pickSections, pickText, startPick } from './model-choices.mjs'
+import { PICK_TEXT, nowText, pickChange, pickModel, pickSections, pickText, pickVersion, startPick } from './model-choices.mjs'
 import { copyManualCommand, modelRecord, submitSwitch } from './model-switch.mjs'
 
 const LONG_NAME = 24
 const WIDE_NAME = 12
 
 export function pickColumns(section, layout) {
-  if (section.key === 'effort') return section.items.length
-  if (section.key === 'version') return 3
+  if (section.key === 'effort') return section.items.length > 5 ? 4 : section.items.length
   const longest = Math.max(...section.items.map(i => i.label.length))
   if (longest > LONG_NAME) return 1
   if (longest > WIDE_NAME) return 2
@@ -35,6 +34,7 @@ export const AsnModelPicker = {
     const choices = computed(() => found.value?.choices ?? null)
     const change = computed(() => (choices.value ? pickChange(choices.value, sel.value) : {}))
     const same = computed(() => !Object.keys(change.value).length)
+    const wrong = computed(() => (choices.value?.typed && sel.value.model ? choices.value.typed.problem(sel.value.model) : ''))
     const sections = computed(() => pickSections(choices.value, sel.value).map(s => ({ ...s, columns: pickColumns(s, props.layout) })))
     async function load(force = false) {
       found.value = null
@@ -46,10 +46,11 @@ export const AsnModelPicker = {
     }
     function pick(key, id) {
       if (run.busy) return
-      sel.value = key === 'model' ? pickModel(choices.value, sel.value, id) : { ...sel.value, [key]: id }
+      const by = { model: pickModel, version: pickVersion }[key]
+      sel.value = by ? by(choices.value, sel.value, id) : { ...sel.value, [key]: id }
     }
     async function submit() {
-      if (same.value || found.value.state !== 'ready') return
+      if (same.value || wrong.value || found.value.state !== 'ready') return
       if (props.switcher.request) { emit('run', props.switcher.request(change.value)); emit('close'); return }
       const st = found.value, want = { ...change.value, label: pickText(choices.value, sel.value) }
       await submitSwitch(run, () => props.switcher.run(st, want), r => emit('record', { friendId: props.friend.id, ...modelRecord(name, r) }))
@@ -57,7 +58,7 @@ export const AsnModelPicker = {
     watch(() => run.busy, on => emit('busy', on), { flush: 'sync' })
     onMounted(() => load())
     onBeforeUnmount(() => gone.abort())
-    return { T: PICK_TEXT, name, found, sel, run, choices, same, sections, load, pick, submit, nowText, pickText, copy: () => copyManualCommand(run) }
+    return { T: PICK_TEXT, name, found, sel, run, choices, same, wrong, sections, load, pick, submit, nowText, pickText, copy: () => copyManualCommand(run) }
   },
   template: `<asn-dialog :layout="layout" :class="layout === 'stack' ? 'm-body' : ''" :title="T.title" :busy="run.busy" @close="!run.busy && $emit('close')">
     <h2 v-if="layout === 'stack'" class="m-ops-h">{{ T.title }}</h2>
@@ -75,18 +76,21 @@ export const AsnModelPicker = {
       <asn-note v-if="choices">{{ name }}，目前是 <strong>{{ nowText(choices) }}</strong></asn-note>
       <asn-note kind="warn" v-if="found.reason" action-label="再查一次" @action="load(true)">{{ found.reason }}</asn-note>
       <template v-if="choices">
+        <label class="op-field" v-if="choices.typed">{{ T.model }}
+          <input class="set-input" type="text" v-model.trim="sel.model" maxlength="101" autocomplete="off" autocapitalize="off" spellcheck="false" :placeholder="choices.typed.placeholder" :aria-label="T.model" @keydown.enter.prevent="submit">
+        </label>
         <div class="mp-sec" v-for="s in sections" :key="s.key" role="group" :aria-label="s.label" :data-pick="s.key">
           <div class="mp-name" aria-hidden="true">{{ s.label }}</div>
           <div class="mp-grid" :style="{ '--mp-columns': s.columns }"><asn-button v-for="i in s.items" :key="i.id" :class="{ 'is-on': i.on }" :aria-pressed="i.on ? 'true' : 'false'" :data-value="i.id" @click="pick(s.key, i.id)">{{ i.label }}<small v-if="i.tag">{{ i.tag }}</small></asn-button></div>
           <asn-note v-if="s.note">{{ s.note }}</asn-note>
         </div>
-        <div class="mp-next" role="status"><b>{{ same ? T.same : '換成 ' + pickText(choices, sel) }}</b><asn-note>{{ same ? T.sameHint : choices.effect }}</asn-note></div>
+        <div class="mp-next" role="status"><b>{{ same ? T.same : wrong || '換成 ' + pickText(choices, sel) }}</b><asn-note>{{ same ? T.sameHint : wrong ? '' : choices.effect }}</asn-note></div>
       </template>
     </template>
     <asn-actions class="partner-actions">
       <asn-button v-if="run.manual" @click="copy">{{ run.copied ? '已複製' : '複製指令' }}</asn-button>
       <asn-button :disabled="run.busy" @click="$emit('close')">{{ run.done || run.error || (found && !choices) ? '關閉' : '取消' }}</asn-button>
-      <asn-button level="primary" v-if="choices && !run.done && !run.error" :disabled="run.busy || same || found.state !== 'ready'" @click="submit">切換</asn-button>
+      <asn-button level="primary" v-if="choices && !run.done && !run.error" :disabled="run.busy || same || Boolean(wrong) || found.state !== 'ready'" @click="submit">切換</asn-button>
     </asn-actions>
   </asn-dialog>`,
 }

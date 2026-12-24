@@ -11,6 +11,9 @@ export const EFFORTS = Object.freeze([
   { id: 'low', label: '低' }, { id: 'medium', label: '中' }, { id: 'high', label: '高' }, { id: 'xhigh', label: '很高' }, { id: 'max', label: '最高' },
 ])
 
+export const PI_EFFORTS = Object.freeze([{ id: 'off', label: '關' }, { id: 'minimal', label: '最低' }, ...EFFORTS])
+export const effortLabel = id => PI_EFFORTS.find(e => e.id === id)?.label ?? id
+
 export const PICK_TEXT = Object.freeze({
   title: '切換模型', model: '模型', version: '版本', effort: '思考強度', now: '目前', latest: '最新',
   effortNote: '越高想得越久，也越耗用量。',
@@ -59,40 +62,38 @@ export function claudeChoices(q) {
 }
 
 const modelOf = (c, id) => c.models.find(m => m.id === id)
-export const effortsOf = (c, id) => modelOf(c, id)?.efforts ?? c.efforts ?? []
 export const versionsOf = (c, id) => modelOf(c, id)?.versions ?? []
+export const effortsOf = (c, id, version = '') => versionsOf(c, id).find(v => v.label === version)?.efforts ?? modelOf(c, id)?.efforts ?? c.efforts ?? []
 
 export const startPick = c => ({ model: c.now.model, version: c.now.version, effort: c.now.effort })
 
 function levelFor(levels, effort) {
-  const rank = id => EFFORTS.findIndex(e => e.id === id)
+  const rank = id => PI_EFFORTS.findIndex(e => e.id === id)
   if (rank(effort) >= 0) return (levels.filter(e => rank(e.id) <= rank(effort)).at(-1) ?? levels[0])?.id ?? ''
   return levels.some(e => e.send) ? (levels.find(e => e.id === 'medium') ?? levels[0]).id : ''
 }
 
-export function pickModel(c, sel, id) {
-  const version = id === c.now.model ? c.now.version : versionsOf(c, id)[0]?.label ?? ''
-  const effort = levelFor(effortsOf(c, id), sel.effort || c.now.effort)
-  return { model: id, version, effort }
-}
+const atLevel = (c, sel, model, version) => ({ model, version, effort: levelFor(effortsOf(c, model, version), sel.effort || c.now.effort) })
+export const pickModel = (c, sel, id) => atLevel(c, sel, id, id === c.now.model ? c.now.version : versionsOf(c, id)[0]?.label ?? '')
+export const pickVersion = (c, sel, version) => atLevel(c, sel, sel.model, version)
 
 export function pickText(c, sel) {
   const still = sel.model === c.now.model && sel.version === c.now.version
-  const name = still && c.now.name ? c.now.name : [modelOf(c, sel.model)?.label, sel.version].filter(Boolean).join(' ')
-  const effort = effortsOf(c, sel.model).find(e => e.id === sel.effort)?.label
+  const name = still && c.now.name ? c.now.name : [modelOf(c, sel.model)?.label ?? sel.model, sel.version].filter(Boolean).join(' ')
+  const effort = effortsOf(c, sel.model, sel.version).find(e => e.id === sel.effort)?.label
   return [name, effort ? `${PICK_TEXT.effort}：${effort}` : ''].filter(Boolean).join('，')
 }
 
 export function nowText(c) {
-  const { model, name, effort } = c.now
+  const { model, version, name, effort } = c.now
   const known = model || name
   if (!known) return effort ? `${PICK_TEXT.noModel}，${pickText(c, c.now)}` : PICK_TEXT.noModel
-  return effort || !effortsOf(c, model).length ? pickText(c, c.now) : `${pickText(c, c.now)}（${PICK_TEXT.noEffort}）`
+  return effort || !effortsOf(c, model, version).length ? pickText(c, c.now) : `${pickText(c, c.now)}（${PICK_TEXT.noEffort}）`
 }
 
 export function pickChange(c, sel) {
   const moved = sel.model !== c.now.model || sel.version !== c.now.version
-  const level = effortsOf(c, sel.model).find(e => e.id === sel.effort)
+  const level = effortsOf(c, sel.model, sel.version).find(e => e.id === sel.effort)
   if (level?.send) return moved || sel.effort !== c.now.effort ? { model: level.send } : {}
   const send = versionsOf(c, sel.model).find(v => v.label === sel.version)?.send ?? sel.model
   return {
@@ -104,12 +105,12 @@ export function pickChange(c, sel) {
 export function pickSections(c, sel) {
   const T = PICK_TEXT
   const versions = versionsOf(c, sel.model)
-  const efforts = effortsOf(c, sel.model)
-  const lost = efforts.some(e => e.id === c.now.effort) ? null : EFFORTS.find(e => e.id === c.now.effort)
+  const efforts = effortsOf(c, sel.model, sel.version)
+  const lost = efforts.some(e => e.id === c.now.effort) ? null : PI_EFFORTS.find(e => e.id === c.now.effort)
   const onNow = sel.model !== '' && sel.model === c.now.model
   return [
-    { key: 'model', label: T.model, note: c.modelNote ?? '', items: c.models.map(m => ({ id: m.id, label: m.label, on: m.id === sel.model, tag: m.id === c.now.model ? T.now : '' })) },
-    { key: 'version', label: T.version, note: c.versionNote ?? '', items: versions.map((v, i) => ({ id: v.label, label: v.label, on: v.label === sel.version, tag: onNow && v.label === c.now.version ? T.now : i === 0 && versions.length > 1 ? T.latest : '' })) },
-    { key: 'effort', label: T.effort, note: [lost ? T.effortGone(lost.label) : '', T.effortNote].join(''), items: efforts.map(e => ({ id: e.id, label: e.label, on: e.id === sel.effort, tag: '' })) },
+    { key: 'model', label: c.names?.model ?? T.model, note: c.modelNote ?? '', items: c.models.map(m => ({ id: m.id, label: m.label, on: m.id === sel.model, tag: m.id === c.now.model ? T.now : '' })) },
+    { key: 'version', label: c.names?.version ?? T.version, note: c.versionNote ?? '', items: versions.map((v, i) => ({ id: v.label, label: v.label, on: v.label === sel.version, tag: onNow && v.label === c.now.version ? T.now : !c.names && i === 0 && versions.length > 1 ? T.latest : '' })) },
+    { key: 'effort', label: T.effort, note: [lost ? T.effortGone(lost.label) : '', T.effortNote, c.effortNote ?? ''].join(''), items: efforts.map(e => ({ id: e.id, label: e.label, on: e.id === sel.effort, tag: '' })) },
   ].filter(s => s.items.length)
 }

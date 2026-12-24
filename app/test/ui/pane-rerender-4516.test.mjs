@@ -35,7 +35,7 @@ function openList() {
       const desk = useDeskAsk({ view: ref('list'), paneOnly: ref(''), pendingRows: ref([]), ui: s.ui, friends: ref([]), selfNode: 'n', signedIn: () => true, say: noop, hub: { on: noop, emit: noop } })
       const still = {
         me: {}, meAv: '', eventHub: {}, skin: 'aero', voice: null, friends: [], selfNode: 'n', lookNow: {}, paneOnly: '', sideFolded: false, sideLocked: false,
-        chatBarApi: {}, termViewApi: {}, remoteViewApi: {}, remoteInputApi: {}, remotePiModelsFor: noop, beingViewed: [], listScreen: {}, peerVerify: null,
+        chatBarApi: {}, termViewApi: {}, remoteViewApi: {}, remoteInputApi: {}, beingViewed: [], listScreen: {}, peerVerify: null,
         hub: reactive({ st: { cards: {} }, cardViewOf: () => null }), photoApi: {}, shotApi: {}, usageApi: {}, usageAccount: '', compactLimit: 0, opRunner: { hold: noop, release: noop },
         narrow: { viewActive: () => true, paneProps: {}, openUsage: noop, openUrls: noop, onViewer: noop },
         openMember: noop, backToList: noop, stopBeingViewed: noop, opNoteOf: () => '', opRun: { handing: {} }, avOf: () => '', openGroupMenu: noop, decideCard: noop, submitCard: noop, skipCard: noop, loadOlder: noop,
