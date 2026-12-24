@@ -13,7 +13,7 @@ import { createGroupApi } from '../../lib/rooms/groups.mjs'
 import { createCardGate, createRoomHub } from '../../lib/rooms/room-hub.mjs'
 import { createRoomPollCounter } from '../../lib/rooms/room-poll-counter.mjs'
 import { createRoomBellGate } from '../../lib/rooms/bell-rooms.mjs'
-import { createPacedQuery, wakeOnForeground } from '../../lib/core/paced-query.mjs'
+import { createPacedQuery, soonerAfterFails, wakeOnForeground } from '../../lib/core/paced-query.mjs'
 import { createViewingRefill } from '../../lib/core/foreground-refill.mjs'
 import { startForegroundReread } from '../../lib/core/foreground-reread.mjs'
 import { pageNetwork, pageScreen, windowScreen } from '../../shells/page-screen.mjs'
@@ -332,7 +332,8 @@ core.on('state', sync)
 core.on('log', pushLog)
 const cardGate = createCardGate({ counter: roomPollCounter })
 export const roomBells = createRoomBellGate({ refresh: () => void refreshRooms('bell'), counter: roomPollCounter })
-export const roomsPace = createPacedQuery({ run: () => refreshRooms('timer'), shown: async () => { await rosterScreen.refresh(); return rosterScreen.visible() }, shownMs: 60_000, hiddenMs: 5 * 60_000 })
+export const roomsPace = createPacedQuery({ run: () => refreshRooms('timer'), shown: async () => { await rosterScreen.refresh(); return rosterScreen.visible() }, shownMs: () => soonerAfterFails(roomFails, 60_000), hiddenMs: 5 * 60_000 })
+let roomFails = 0
 export async function refreshRooms(why = 'other') {
   roomsPace.mark()
   roomPollCounter.hit(`list:refreshRooms:${why}`)
@@ -347,5 +348,6 @@ export async function refreshRooms(why = 'other') {
     if (cardIds.has(id)) await hub.loadCards(rid, 'refreshRooms')
     pushLog(id)
   }
+  roomFails = hub.missed([...openedRooms].map(roomIdOf)) ? roomFails + 1 : 0
   sync()
 }
