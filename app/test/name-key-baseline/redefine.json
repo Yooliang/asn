@@ -93,6 +93,7 @@
   { "file": "supabase/migrations/20261226010200_pair_compat_hooks.sql", "fn": "public.asn_relay_inbox_agent", "count": 5, "reason": "重定義：開關開著時改由兩張表合併收信（#3069），參數與名字比對沿用前一版，原封轉交用位置參數，處數不增加（20261212160000）", "task": "E2" },
   { "file": "supabase/migrations/20261226010200_pair_compat_hooks.sql", "fn": "public.asn_relay_inbox_peek", "count": 7, "reason": "重定義：開關開著時改由兩張表合併查看（#3069），參數與名字比對沿用前一版，原封轉交用位置參數，處數不增加（20261130300000）", "task": "E2" },
   { "file": "supabase/migrations/20261226010200_pair_compat_hooks.sql", "fn": "public.asn_relay_ack_agent", "count": 5, "reason": "重定義：確認時一起推兩人對話的書籤（#3069），參數與名字比對沿用前一版，原封轉交用位置參數，處數不增加（20261130300000）", "task": "E2" },
-  { "file": "supabase/migrations/20261226010200_pair_compat_hooks.sql", "fn": "public.asn_chat_history", "count": 3, "reason": "重定義：往來記錄多接兩人對話那一段（#3069），參數與名字比對沿用前一版，原封轉交用位置參數，處數不增加（20261119200000）", "task": "E2" }
+  { "file": "supabase/migrations/20261226010200_pair_compat_hooks.sql", "fn": "public.asn_chat_history", "count": 3, "reason": "重定義：往來記錄多接兩人對話那一段（#3069），參數與名字比對沿用前一版，原封轉交用位置參數，處數不增加（20261119200000）", "task": "E2" },
+  { "file": "supabase/migrations/20261226020100_pair_compat_rest_hooks.sql", "fn": "relay.group_build_upgrade", "count": 10, "reason": "重定義：升級成群組時改從兩人對話複製開頭紀錄（#3069），參數與名字比對沿用前一版，原封轉交用位置參數，處數不增加（20261023170200）", "task": "E2" }
  ]
 }
