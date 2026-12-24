@@ -1,7 +1,9 @@
 
+#[cfg(any(not(unix), test))]
 use super::authenticode::SignatureCheck;
 #[cfg(not(unix))]
 use super::authenticode::SystemSignatureCheck;
+#[cfg(any(not(unix), test))]
 use super::claude_install::EXPECTED_SIGNER;
 use super::login::{Limits, LoginEngine, Outcome, Phone, Step};
 use super::proc::{reap_stale, run_capture, RealSpawner};
@@ -166,7 +168,7 @@ pub fn login_state_here() -> LoginState {
     login_state_of(crate::agent_tools::resolve_binary("claude"), &RealCapture)
 }
 
-#[cfg_attr(unix, allow(dead_code))]
+#[cfg(any(not(unix), test))]
 pub fn precheck_exe(exe: &Path, sig: &dyn SignatureCheck) -> Result<(), String> {
     let who = sig.signer(exe).map_err(|e| format!("claude.exe 的數位簽章沒通過，沒有開始登入：{e}"))?;
     if who != EXPECTED_SIGNER {

@@ -444,18 +444,20 @@ pub enum Existing {
     Healthy(String),
     Broken(BrokenKind, String),
     Unknown(String),
-    #[cfg_attr(windows, allow(dead_code))]
+    #[cfg(unix)]
     Refused(&'static str, String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BrokenKind {
     /// 數位簽章沒通過，或簽署者不對
+    #[cfg(any(not(unix), test))]
     BadSignature,
     /// 簽章沒問題，但 `--version` 跑不出來或看不懂
     CannotRun,
 }
 
+#[cfg(any(not(unix), test))]
 pub fn inspect(d: &Deps, spec: &Spec, final_exe: &Path) -> Existing {
     if !final_exe.exists() {
         return Existing::Missing;

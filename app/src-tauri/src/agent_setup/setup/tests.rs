@@ -356,6 +356,7 @@ fn 重新登入_有失效證據或沒登入_才用手機登入_而且不安裝()
     assert_eq!(c.install.get(), 0);
 }
 
+#[cfg(unix)]
 #[test]
 fn _7701_不能用的那支_不拿來登入也不重裝_寫出原因() {
     let refused = || Existing::Refused("請在這台電腦的終端機登入", "細節".into());

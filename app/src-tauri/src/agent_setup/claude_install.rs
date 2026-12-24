@@ -137,6 +137,7 @@ pub fn install_here() -> Result<String, String> {
     r
 }
 
+#[cfg(any(not(unix), test))]
 pub fn inspect(d: &Deps, final_exe: &Path) -> Existing {
     vi::inspect(d, &SPEC, final_exe)
 }

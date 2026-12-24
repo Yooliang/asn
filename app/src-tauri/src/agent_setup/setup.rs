@@ -66,9 +66,10 @@ impl Finish {
 
 /// 依壞掉的原因挑一句固定文字（不帶路徑與系統錯誤）：簽章不對、跑不起來各一句
 fn by_broken(k: BrokenKind, bad_signature: &'static str, cannot_run: &'static str) -> &'static str {
-    match k {
-        BrokenKind::BadSignature => bad_signature,
-        BrokenKind::CannotRun => cannot_run,
+    if k == BrokenKind::CannotRun {
+        cannot_run
+    } else {
+        bad_signature
     }
 }
 
@@ -109,6 +110,7 @@ impl Done {
         if let Some(k) = self.replaced {
             v["replaced"] = serde_json::json!(if self.installed { replaced_after(k) } else { replaced_failed(k) });
             v["replaced_kind"] = serde_json::json!(match k {
+                #[cfg(any(not(unix), test))]
                 BrokenKind::BadSignature => "bad_signature",
                 BrokenKind::CannotRun => "cannot_run",
             });
@@ -241,6 +243,7 @@ pub fn run_with(s: &Steps, phone: &dyn Phone, report: &dyn Fn(Event)) -> Done {
             elog!("現有的 claude.exe 的版本沒能確認，不重新安裝、不動它：{detail}");
             return Done { finish: Finish::Failed(UNKNOWN_TEXT.to_string()), replaced: None, installed: false };
         }
+        #[cfg(unix)]
         Existing::Refused(text, detail) => {
             elog!("現有的 claude 不拿來登入，不動它：{detail}");
             return Done { finish: Finish::NeedTerminal(text.to_string()), replaced: None, installed: false };
@@ -324,6 +327,7 @@ pub fn run_relogin_with(s: &Steps, phone: &dyn Phone, report: &dyn Fn(Event)) ->
             elog!("重新登入：現有的 claude.exe 的版本沒能確認，先不處理：{detail}");
             return done(Finish::Failed(UNKNOWN_TEXT.to_string()));
         }
+        #[cfg(unix)]
         Existing::Refused(text, detail) => {
             elog!("重新登入：現有的 claude 不拿來登入：{detail}");
             return done(Finish::NeedTerminal(text.to_string()));
