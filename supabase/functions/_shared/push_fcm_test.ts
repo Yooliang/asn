@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { cleanName, createFcm, FCM_SCOPE, PUSH_BODY, PUSH_CHANNEL, PUSH_TAG, PUSH_TITLE, pushMessage } from "./push_fcm.ts";
+import { cleanName, createFcm, FCM_SCOPE, PUSH_BODY, PUSH_CHANNEL, PUSH_TAG, PUSH_TEXT, PUSH_TITLE, pushMessage } from "./push_fcm.ts";
 
 const DEVICE = "d".repeat(40) + ":APA91b_secret-device-token";
 const ACCESS = "ya29.secret-access-token";
@@ -150,4 +150,31 @@ Deno.test("send 帶 confirm 內容時，實際送出的就是 confirm 文字", a
   await fcm.send(DEVICE, { kind: "confirm", name: "工作機" });
   const body = JSON.parse(String(calls[calls.length - 1].init.body));
   assertEquals(body.message.notification.title, "ASN 需要你確認");
+});
+
+Deno.test("#6477 依手機的語言挑句子：英文拿英文，繁中、沒帶、不認得的都拿繁中，三種通知都一樣", () => {
+  const n = (kind: "owner_mail" | "waiting" | "confirm", lang?: string | null, name: string | null = null) => pushMessage(DEVICE, kind, name, lang).message.notification;
+  for (const kind of ["owner_mail", "waiting"] as const) assertEquals(n(kind, "en"), { title: "ASN", body: "You have a new message" });
+  assertEquals(n("confirm", "en"), { title: "ASN needs your confirmation", body: "Something is waiting for your confirmation" });
+  assertEquals(n("confirm", "en", "Office PC"), { title: "ASN needs your confirmation", body: "Something on Office PC is waiting for your confirmation" });
+  for (const lang of ["zh-Hant", undefined, null, "", "ja", "EN", "toString"]) {
+    assertEquals(n("owner_mail", lang).body, "ASN 有新訊息", String(lang));
+    assertEquals(n("confirm", lang, "工作機"), { title: "ASN 需要你確認", body: "有一個需要你確認的畫面（工作機）" }, String(lang));
+  }
+});
+
+Deno.test("#6477 英文句沒有中文與全形標點；電腦名原樣帶入，裡面的特殊符號不會被當成格式", () => {
+  for (const text of Object.values(PUSH_TEXT.en)) assertEquals(/[\u3000-\u303f\u3400-\u9fff\uff00-\uffef]/.test(text), false, text);
+  assertEquals(pushMessage(DEVICE, "confirm", "$& {name}", "en").message.notification.body, "Something on $& {name} is waiting for your confirmation");
+});
+
+Deno.test("#6477 換語言只換文字：tag、頻道、欄位跟繁中一樣，仍然沒有 data", async () => {
+  for (const kind of ["owner_mail", "waiting", "confirm"] as const) {
+    const zh = pushMessage(DEVICE, kind, "PC"), en = pushMessage(DEVICE, kind, "PC", "en");
+    assertEquals(en.message.android, zh.message.android);
+    assertEquals(Object.keys(en.message).sort(), ["android", "notification", "token"]);
+  }
+  const { f, calls } = fakeFetch();
+  await createFcm(env({ FCM_SERVICE_ACCOUNT: ACCOUNT }), f)!.send(DEVICE, { kind: "confirm", name: "PC", lang: "en" });
+  assertEquals(JSON.parse(String(calls[calls.length - 1].init.body)).message.notification.body, "Something on PC is waiting for your confirmation");
 });

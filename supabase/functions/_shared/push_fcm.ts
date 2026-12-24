@@ -1,6 +1,6 @@
 // FCM HTTP v1 用戶端（#797 PR②）。只做兩件事：用服務帳戶私鑰換存取權杖（只要 firebase.messaging 範圍）、送一則固定文字的通知。
 // 紅線（設計見私有文件，這裡只寫程式上的規則）：
-//   * 通知的文字、tag、collapse_key 都是這支檔案裡的常數；函式只接受種類與（已清理的）電腦名，不接受其他文字，所以信件內容、寄件人、群組名不可能進到 Google。
+//   * 通知的文字、tag、collapse_key 都是這支檔案裡的常數；函式只接受種類、語言與（已清理的）電腦名，不接受其他文字，所以信件內容、寄件人、群組名不可能進到 Google。
 //   * `data` 欄位整個不送。
 //   * 沒有設秘密（FCM_SERVICE_ACCOUNT）時 createFcm 回 null：呼叫端安靜不送。
 //   * 存取權杖只放在這個 isolate 的記憶體；不寫資料庫、不寫 log。log 只記狀態碼，不記權杖、Google 的回應內文、私鑰。
@@ -14,6 +14,11 @@ export const PUSH_CHANNEL = "asn_messages";
 export const CONFIRM_TITLE = "ASN 需要你確認";
 export const CONFIRM_BODY = "有一個需要你確認的畫面";
 export const CONFIRM_TAG = "asn-confirm";
+export const PUSH_TEXT = {
+  "zh-Hant": { body: PUSH_BODY, confirmTitle: CONFIRM_TITLE, confirmBody: CONFIRM_BODY, confirmBodyNamed: "有一個需要你確認的畫面（{name}）" },
+  en: { body: "You have a new message", confirmTitle: "ASN needs your confirmation", confirmBody: "Something is waiting for your confirmation", confirmBodyNamed: "Something on {name} is waiting for your confirmation" },
+} as const;
+export type PushLang = keyof typeof PUSH_TEXT;
 export const NAME_MAX = 32;
 export type PushKind = "owner_mail" | "waiting" | "confirm";
 export const FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
@@ -21,8 +26,8 @@ const SKEW_S = 60;
 
 /** 一次送出的結果：只有狀態碼和「權杖失效」判斷，沒有 Google 的回應內文 */
 export type FcmResult = { status: number; invalid: boolean };
-/** kind 沒給＝owner_mail；name 只在 confirm 用（電腦名） */
-export type PushContent = { kind?: PushKind; name?: string | null };
+/** kind 沒給＝owner_mail；name 只在 confirm 用（電腦名）；lang 是那支手機的語言，沒給或不認得＝繁中 */
+export type PushContent = { kind?: PushKind; name?: string | null; lang?: string | null };
 export type Fcm = { send: (deviceToken: string, content?: PushContent) => Promise<FcmResult> };
 export type FcmEnv = { get: (k: string) => string | undefined };
 
@@ -34,14 +39,17 @@ export function cleanName(raw: unknown): string | null {
   return cut.length > 0 ? cut : null;
 }
 
-/** 送給 FCM 的內容（測試鎖住：沒有 data）。owner_mail／waiting 是固定文字；confirm 只多電腦名 */
-export function pushMessage(deviceToken: string, kind: PushKind = "owner_mail", name: string | null = null) {
+const textOf = (lang: string | null | undefined) => PUSH_TEXT[lang === "en" ? "en" : "zh-Hant"];
+
+/** 送給 FCM 的內容（測試鎖住：沒有 data）。文字只從 PUSH_TEXT 挑；confirm 只多電腦名 */
+export function pushMessage(deviceToken: string, kind: PushKind = "owner_mail", name: string | null = null, lang?: string | null) {
+  const text = textOf(lang);
   if (kind === "confirm") {
     const n = cleanName(name);
     return {
       message: {
         token: deviceToken,
-        notification: { title: CONFIRM_TITLE, body: n ? `${CONFIRM_BODY}（${n}）` : CONFIRM_BODY },
+        notification: { title: text.confirmTitle, body: n ? text.confirmBodyNamed.replace("{name}", () => n) : text.confirmBody },
         android: { collapse_key: CONFIRM_TAG, priority: "HIGH", notification: { tag: CONFIRM_TAG, channel_id: PUSH_CHANNEL } },
       },
     };
@@ -49,7 +57,7 @@ export function pushMessage(deviceToken: string, kind: PushKind = "owner_mail", 
   return {
     message: {
       token: deviceToken,
-      notification: { title: PUSH_TITLE, body: PUSH_BODY },
+      notification: { title: PUSH_TITLE, body: text.body },
       android: { collapse_key: PUSH_TAG, priority: "HIGH", notification: { tag: PUSH_TAG, channel_id: PUSH_CHANNEL } },
     },
   };
@@ -101,7 +109,7 @@ export function createFcm(env: FcmEnv, fetchFn: typeof fetch = fetch, nowMs: () 
     return await fetchFn(`https://fcm.googleapis.com/v1/projects/${acct!.project_id}/messages:send`, {
       method: "POST",
       headers: { authorization: `Bearer ${at}`, "content-type": "application/json" },
-      body: JSON.stringify(pushMessage(deviceToken, c?.kind, c?.name ?? null)),
+      body: JSON.stringify(pushMessage(deviceToken, c?.kind, c?.name ?? null, c?.lang)),
     });
   }
 
