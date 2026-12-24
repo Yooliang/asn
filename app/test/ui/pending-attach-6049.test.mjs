@@ -250,3 +250,30 @@ test('#6049 沒有預覽的圖：預覽載不出來就退回檔案卡，不留�
   assertNoEl(w.pend()[0], 'img', '預覽載不出來就不畫圖')
   assert.ok(w.pend()[0].querySelector('.pend-file'))
 })
+
+test('#7457 貼圖把說明清掉再傳：只送圖，輸入框的字留著；直接傳或改過說明才清輸入框', async t => {
+  const w = await open(t)
+  t.after(stubCanvas(w.m))
+  const vm = w.m.container._vnode.component.subTree.component.proxy
+  const blob = new Blob(['x'], { type: 'image/png' })
+  vm.draft = '這句不要當說明'
+  vm.annot = { blob, name: 'paste.png', busy: false, msg: '' }
+  await vm.annotDone({ blob, caption: '' })
+  await waitFor(() => w.calls.length === 1, { what: '清掉說明後圖發出去' })
+  assert.equal(w.calls[0].caption, '', '說明清掉就不帶字')
+  assert.equal(vm.draft, '這句不要當說明', '輸入框的字留著')
+  await w.answer(0, { ok: true })
+  vm.annot = { blob, name: 'paste.png', busy: false, msg: '' }
+  await vm.annotDone({ blob, caption: '這句不要當說明' })
+  await waitFor(() => w.calls.length === 2, { what: '直接傳送圖發出去' })
+  assert.equal(w.calls[1].caption, '這句不要當說明')
+  assert.equal(vm.draft, '', '字跟著圖送出，輸入框清空')
+  await w.answer(1, { ok: true })
+  vm.draft = '原本的字'
+  vm.annot = { blob, name: 'paste.png', busy: false, msg: '' }
+  await vm.annotDone({ blob, caption: '改過的說明' })
+  await waitFor(() => w.calls.length === 3, { what: '改過說明後圖發出去' })
+  assert.equal(w.calls[2].caption, '改過的說明')
+  assert.equal(vm.draft, '', '送改過的說明，輸入框清空')
+  await w.answer(2, { ok: true })
+})
