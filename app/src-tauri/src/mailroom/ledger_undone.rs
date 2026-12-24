@@ -1,11 +1,10 @@
 use super::inbox_ledger::{is_msg, seq_of, LEDGER_VERSION};
 use super::ledger_cloud::{each_room, settled};
 use super::ledger_desk::is_person;
-use super::ledger_files::{failed, flat, number, Access, Answer, Ledger, Room, Writer};
+use super::ledger_files::{failed, flat, number, read_text, Access, Answer, Ledger, Room, Writer};
 use super::ledger_pace::BEHIND_MS;
 use super::private_fs;
 use serde_json::{json, Map, Value};
-use std::io::ErrorKind;
 use std::path::PathBuf;
 
 fn file(ledger: &Ledger) -> PathBuf {
@@ -13,11 +12,8 @@ fn file(ledger: &Ledger) -> PathBuf {
 }
 
 fn read_told(ledger: &Ledger) -> Answer<Value> {
-    let raw = match std::fs::read(file(ledger)) {
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(json!({})),
-        raw => raw.map_err(|e| failed("cannot read what the owner was told", e))?,
-    };
-    let v: Value = serde_json::from_slice(&raw).unwrap_or_default();
+    let Some(text) = read_text(&file(ledger)).map_err(|e| failed("cannot read what the owner was told", e))? else { return Ok(json!({})) };
+    let v: Value = serde_json::from_str(&text).unwrap_or_default();
     if !v["rooms"].is_object() {
         elog!("[ledger] the list of what the owner was told is unreadable; starting over");
     }

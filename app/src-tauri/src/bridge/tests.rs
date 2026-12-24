@@ -2816,13 +2816,7 @@ async fn 夥伴_id_後台回_dropped_記一行_同一份不重複_沒丟就不�
     assert_eq!(core.log.count("partner_sync dropped"), 2, "消失後再出現會再記");
 }
 
-mod ledger_it; mod ack_it; mod view_flags_2863;
-mod drain_it;
-mod outbox_it;
-mod sys_alert_it;
-mod reply_fail_it;
-mod aegis_it;
-mod engines_it;
+mod ledger_it; mod ack_it; mod view_flags_2863; mod drain_it; mod outbox_it; mod sys_alert_it; mod reply_fail_it; mod aegis_it; mod engines_it;
 mod pi_it;
 mod quota_it; mod quota_jitter_1938_it;
 mod exact_it;

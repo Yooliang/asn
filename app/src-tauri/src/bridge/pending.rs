@@ -45,7 +45,6 @@ pub struct Pending {
     pub from_node: String,
     pub from_agent: String,
     pub target: String,
-    /// 收件夥伴的代號：改名後 `target` 照它換成現在的名字（收件人不在名單上時還沒有）
     pub target_id: Option<PartnerId>,
     pub state: State,
     pub t0: u64,
@@ -53,7 +52,6 @@ pub struct Pending {
     pub no_reply: bool,
     pub replied: bool,
     pub notified_at: Option<u64>,
-    /// 已提醒過收件視窗（只提醒一次；存檔，重啟不重提醒）
     pub nudged: bool,
     pub sender_desc: String,
     pub room: Option<RoomRef>,

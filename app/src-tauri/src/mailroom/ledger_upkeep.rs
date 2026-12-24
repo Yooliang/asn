@@ -2,11 +2,10 @@ use super::inbox_ledger::{count, ledger_cut, ledger_letter_phase, ledger_letter_
 use super::ledger_cloud::{each_room, files_by_room, missing_of, remove};
 #[cfg(test)]
 use super::ledger_desk::is_person;
-use super::ledger_files::{failed, file_names, flat, lines_of, number, passed, read_rows, sync_dir, Access, Answer, Ledger, Room, Span, Writer};
+use super::ledger_files::{failed, file_names, flat, lines_of, number, passed, read_rows, read_text, sync_dir, Access, Answer, Ledger, Room, Span, Writer};
 use super::private_fs;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
-use std::io::ErrorKind;
 
 const OWNER: &str = "node.json";
 
@@ -127,10 +126,8 @@ pub(crate) fn ledger_adopt(w: &Writer, node: &str) -> Value {
 
 fn adopt(w: &Writer, node: &str) -> Answer<Value> {
     let path = w.ledger.root.join(OWNER);
-    let owner = match std::fs::read(&path) {
-        Err(e) if e.kind() == ErrorKind::NotFound => None,
-        raw => Some(serde_json::from_slice::<Value>(&raw.map_err(|e| failed("cannot read whose ledger this is", e))?).unwrap_or_default()["node"].take()),
-    };
+    let noted = read_text(&path).map_err(|e| failed("cannot read whose ledger this is", e))?;
+    let owner = noted.map(|text| serde_json::from_str::<Value>(&text).unwrap_or_default()["node"].take());
     if owner.as_ref().is_some_and(|o| o == node) {
         return Ok(json!({"ok": true, "cleared": false}));
     }

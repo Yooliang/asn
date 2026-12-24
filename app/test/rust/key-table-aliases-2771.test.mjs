@@ -33,6 +33,8 @@ const REGISTERED = {
   MuxSocketMap: '終端服務的連線路徑',
   DistroTable: '子系統發行版名稱',
   ProfileTable: '設定檔代號',
+  RoomIdTable: '對話編號（群組與兩人對話）',
+  SeatIdTable: '成員編號',
 }
 
 const declared = () => [...src.matchAll(/^pub type (\w+)(?:<[^>]*>)?\s*=\s*(?:HashMap|BTreeMap|HashSet|BTreeSet)<String/gm)].map(m => m[1]).sort()
