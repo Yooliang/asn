@@ -448,3 +448,6 @@ mod host_tests;
 #[path = "attach/mark_tests.rs"]
 #[cfg(test)]
 mod mark_tests;
+#[path = "attach/upload_tests.rs"]
+#[cfg(test)]
+mod upload_tests;
