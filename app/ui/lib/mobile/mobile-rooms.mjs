@@ -213,6 +213,7 @@ export function roomErrorText(msg) {
   return '群組暫時無法使用，晚點再試。'
 }
 export const ROOM_EMPTY_TEXT = '目前不在任何群組。'
+export const ROOMS_NEED_LOGIN_TEXT = '需要重新登入才看得到所有群組。'
 export const ROOM_GONE_TEXT = '你已經不在這個群組了。'
 export function reconcileRoomChat(lastChat, rooms, { loaded = false, err = false, signed = true } = {}) {
   if (!isRoomChat(lastChat) || !loaded || err || signed === false) return lastChat

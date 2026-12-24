@@ -59,6 +59,14 @@ test('#7573：兩位的字各記各的', async t => {
   assert.deepEqual([main.drafts.read('p_a'), main.drafts.read('p_b')], ['給甲', '給乙'])
 })
 
+test('#7573：兩扇視窗同時開，各拿各的字，不被另一扇的回覆搶先', async t => {
+  const { open, main } = desk(t)
+  main.drafts.write('p_a', '甲的')
+  main.drafts.write('p_b', '乙的')
+  const [a, b] = await Promise.all([open('p_a'), open('p_b')])
+  assert.deepEqual([a.box(), b.box()], ['甲的', '乙的'])
+})
+
 test('#7573：名單還沒到、還不知道是哪一位時不問；知道了才問', async t => {
   const { open, main, sent } = desk(t)
   main.drafts.write('p_a', '合併時打的')
