@@ -21,9 +21,11 @@ drop trigger if exists tenants_link_off on relay.tenants;
 create trigger tenants_link_off before update of features on relay.tenants for each row execute function relay.link_off_stamp();
 
 create or replace function relay.web_ends_at(p_first_seen timestamptz) returns bigint
- language sql stable set search_path to ''
+ language plpgsql stable set search_path to ''
 as $function$
-  select floor(extract(epoch from p_first_seen + relay.web_max_age()))::bigint;
+begin
+  return floor(extract(epoch from p_first_seen + relay.web_max_age()))::bigint;
+end;
 $function$;
 revoke all on function relay.web_ends_at(timestamptz) from public, anon, authenticated;
 

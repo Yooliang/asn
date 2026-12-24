@@ -1,6 +1,5 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
 import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tools/schema-lib.mjs'
 
@@ -107,14 +106,6 @@ test('#6843 實跑：每次來請求都交出登入的硬性期限（第一次�
   assert.equal(ends_at, await due())
   const left = ends_at - Date.now() / 1000
   assert.ok(left > 580 && left <= 601, String(left))
-})
-
-test('#6843 實跑：閒置檔位最短的一檔也比連線最長壽命（含憑證效期、時鐘差與 30 秒內不更新）長，所以閒置不會早於連線到期', { skip }, async () => {
-  const b = await boot()
-  const worker = fs.readFileSync(new URL('../../cloudflare/relay-proxy/worker.js', import.meta.url), 'utf8')
-  const [conn, ttl, skew] = ['LINK_CONN_SECONDS', 'LINK_TOKEN_MAX_TTL', 'LINK_IAT_SKEW'].map((name) => Number(worker.match(new RegExp(`const ${name} = (\\d+)`))[1]))
-  const shortest = await b.one('(select min(m) from unnest(relay.web_idle_options()) m)')
-  assert.ok(shortest * 60 > conn + ttl + skew + 30, `${shortest * 60} ${conn} ${ttl} ${skew}`)
 })
 
 test('#6843 實跑：帳號的常駐層旗標拿掉後 35 分鐘內，網頁來請求時交出整個帳號的網頁節點（每筆登入最多 30 秒一次）；別的帳號、重新打開、改別的設定都不交', { skip }, async () => {

@@ -1,8 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import worker, { AccountLink } from '../../cloudflare/relay-proxy/worker.js'
 import { linkClaims } from '../functions/_shared/link_token.ts'
 import { LINK_INTERNAL_SECRET_ENV, LINK_INTERNAL_URL_ENV, pushLink, revokeLink } from '../functions/_shared/link_internal.ts'
+import { WEB_IDLE_OPTIONS } from '../functions/_shared/web_idle.ts'
 import { accept, fakeSocket, fakeState, inner, NODE, now, SECRET, sign, TENANT } from './_link_object.mjs'
 
 const INTERNAL = 'link-internal-secret-'.padEnd(44, 'y')
@@ -67,6 +69,13 @@ test('#6843 登入期限已經過了、或不是整數：連不上，續期就�
     const { res } = await accept(new AccountLink(fakeState(), ON), inner({ 'x-asn-link-until': until }))
     assert.equal(res.status, 401, until)
   }
+})
+
+test('#6843 閒置不會早於連線到期：最短的閒置檔位比「剛拿到憑證、壓線才連上」的連線還長', () => {
+  const worker = fs.readFileSync(new URL('../../cloudflare/relay-proxy/worker.js', import.meta.url), 'utf8')
+  const seconds = (name) => Number(worker.match(new RegExp(`const ${name} = (\\d+)\\n`))[1])
+  const touchedEvery = 30
+  assert.ok(Math.min(...WEB_IDLE_OPTIONS) * 60 > seconds('LINK_CONN_SECONDS') + seconds('LINK_TOKEN_MAX_TTL') + seconds('LINK_IAT_SKEW') + touchedEvery)
 })
 
 const pair = () => [NODE, 'wrk3c3'].map((node) => fakeSocket({ tenant: TENANT, node, tokenExp: now() + 60, connExp: now() + 900 }))
