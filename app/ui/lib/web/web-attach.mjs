@@ -95,7 +95,7 @@ export async function sendAttachment({ backend, base, fetchFn = (...a) => global
   return { id: sent?.id ?? null, attachment_id: init.id, name: photo.name, bytes: photo.bytes.length, ...(missing ? { missing_note: `信已寄出，但 ${photo.name} 沒附上，請再寄一次這個附件` } : {}) }
 }
 
-async function loadAttachment({ backend, base, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn }, id) {
+export async function attachmentInfo({ backend, base }, id) {
   if (typeof id !== 'string' || !UUID.test(id)) throw bad('附件編號格式不對')
   const info = await backend.call('attach_url', { query: { id } }).catch(e => {
     if (e?.status === 404) throw new Error(ATTACH_TEXT.missing)
@@ -105,6 +105,12 @@ async function loadAttachment({ backend, base, fetchFn = (...a) => globalThis.fe
   if (typeof info?.url !== 'string' || !sameHost(info.url, base)) throw new Error('下載網址不在 ASN 的主機上，已取消')
   const mime = String(info.mime ?? '')
   if (!Object.values(FILE_TYPES).includes(mime) && mime !== 'image/webp') throw new Error('不認得的檔案型別，已取消')
+  return { ...info, mime }
+}
+
+async function loadAttachment({ backend, base, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn }, id) {
+  const info = await attachmentInfo({ backend, base }, id)
+  const { mime } = info
   let res
   try { res = await fetchFn(info.url, { signal: AbortSignal.timeout(120_000) }) } catch (e) {
     log('[ASN]', `網頁附件下載失敗：${e?.name ?? 'Error'}`)
