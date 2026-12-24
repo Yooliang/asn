@@ -58,4 +58,5 @@ const defaults = {
   PUT: () => [200, {}],
   attach_commit: hit => [200, { ok: true, id: hit.body.id }],
   send: () => [200, { id: MAIL_ID }],
+  room_post: () => [200, { seq: 43, mentions: [] }],
 }
