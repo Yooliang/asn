@@ -89,14 +89,21 @@ test('收到的回信：引用換回舊格式的信件編號，核心才標得�
   assert.deepEqual(r.messages.map(m => m.reply_to ?? null), [null, U(504), null])
 })
 
-test('沒拉過的對話（pending 是空的）也要拉一次；讀失敗只略過那一個對話，舊信照收', async () => {
-  const { base } = fakeBase({ rooms: onList([{ room: ROOM, peer: peerW, pending: null }, { room: ROOM2, peer: peerWin }]), pair: { room_read: b => { if (b.room === ROOM2) throw new Error('壞了'); return { messages: [msg(1)], peer: peerW } } } })
+test('沒拉過的對話（pending 是空的）也要拉一次；有一間讀失敗，其他照讀，讀完整輪收信失敗', async () => {
+  const { base, calls } = fakeBase({ rooms: onList([{ room: ROOM2, peer: peerWin }, { room: ROOM, peer: peerW, pending: null }]), pair: { room_read: b => { if (b.room === ROOM2) throw new Error('壞了'); return { messages: [msg(1)], peer: peerW } } } })
   const logs = []
   const dm = createDmState(); dm.note(onList())
   const t2 = withPairs(base, { dm, windowName: () => NAME, log: s => logs.push(s) })
-  const r = await t2.inbox()
-  assert.deepEqual(r.messages.map(m => m.id), [U(501)])
+  await assert.rejects(t2.inbox(), /兩人對話讀不到（1 間）/)
+  assert.deepEqual(calls.filter(c => c[1] === 'room_read').map(c => c[2].room), [ROOM2, ROOM], '壞掉那間之後的對話照讀')
   assert.ok(logs.some(s => s.includes(ROOM2)))
+})
+
+test('核心收信：兩人對話讀失敗時，這一輪算失敗、不標回連線正常', async () => {
+  const { base } = fakeBase({ rooms: onList([{ room: ROOM, peer: peerW, pending: 1 }]), pair: { room_read: () => { throw new Error('not_member') } } })
+  const dm = createDmState(); dm.note(onList())
+  const t = withPairs(base, { dm, windowName: () => NAME })
+  await assert.rejects(t.inbox())
 })
 
 test('確認收到：兩人對話的照對話分批 room_ack，其餘照舊 ack', async () => {
@@ -131,6 +138,15 @@ test('寄信：照收件位址開（或找回）對話再寄；引用換成序�
   assert.deepEqual(calls.map(c => c[0]), ['send'])
 })
 
+test('寄信：room_post 沒回合格的序號或代號就算寄失敗，不回空的代號', async () => {
+  for (const bad of [{ ok: false }, { seq: 9 }, { seq: 0, id: U(900) }, { seq: 9, id: 'x' }, null]) {
+    const { base } = fakeBase({ pair: { pair_open: { room: ROOM, peer: peerW }, room_post: () => bad } })
+    const dm = createDmState(); dm.note(onList())
+    const t = withPairs(base, { dm, windowName: () => NAME })
+    await assert.rejects(t.send({ to_node: 'W', to_agent: 'W-政策', body: 'hi' }), /沒有回寄出的序號/, JSON.stringify(bad))
+  }
+})
+
 test('往來記錄：舊的照拿，再補上兩人對話最近的；往上翻舊的只問舊路徑；開對話不會因看記錄被建立', async () => {
   const { base, calls } = fakeBase({ pair: { room_read: { key: 'u:me', messages: [msg(1), msg(2, { from: 'u:me', from_kind: 'human' }), msg(3, { from_kind: 'system' })] } } })
   const dm = createDmState(); dm.note(onList())
@@ -153,6 +169,16 @@ test('已讀：照讀到的時間換成序號推兩人對話的已讀；舊的�
   await t.readSync({ marks: [{ key: PID, at: Date.parse(AT(4)) + 30_000 }, { key: 'g:room1', at: 1 }] })
   assert.equal(calls[0][0], 'readSync')
   assert.deepEqual(calls.filter(c => c[0] === 'pair').map(c => c[2]), [{ room: ROOM, since: 3, limit: 1, mark: true }])
+})
+
+test('已讀：推兩人對話的已讀失敗要往外丟，核心才不會清掉記號', async () => {
+  const { base, calls } = fakeBase({ rooms: onList(), pair: { room_read: b => { if (b.mark) throw new Error('壞了'); return { messages: [msg(4), msg(5)], peer: peerW } } } })
+  const dm = createDmState(); dm.note(onList())
+  const t = withPairs(base, { dm, windowName: () => NAME })
+  await t.inbox()
+  calls.length = 0
+  await assert.rejects(t.readSync({ marks: [{ key: PID, at: Date.parse(AT(5)) + 1 }] }), /已讀沒送到（1 間）/)
+  assert.equal(calls[0][0], 'readSync', '舊的已讀先送了')
 })
 
 test('找對話只用夥伴代號：沒代號的視窗不從清單找', () => {

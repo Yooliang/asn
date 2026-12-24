@@ -63,7 +63,7 @@ export function withPairs(base, { dm, windowName = () => '', log = () => {} }) {
   async function pairInbox() {
     if (typeof base.rooms === 'function') dm.note(await base.rooms())
     if (!dm.on) return []
-    const out = []
+    const out = [], failed = []
     for (const p of dm.pairs.filter(needsPull)) {
       try {
         const since = Number.isSafeInteger(p.cursor?.acked_seq) ? p.cursor.acked_seq : 0
@@ -73,8 +73,9 @@ export function withPairs(base, { dm, windowName = () => '', log = () => {} }) {
           const mail = inboxMail(m, r.peer ?? p.peer, { windowName: windowName(), legacyOf: s => legacy.get(`${p.room}#${s}`) ?? null })
           if (mail) { where.set(mail.id, { room: p.room, seq: m.seq }); out.push(mail) }
         }
-      } catch (e) { log(`pair read ${p.room} failed: ${e.message}`) }
+      } catch (e) { log(`pair read ${p.room} failed: ${e.message}`); failed.push(p.room) }
     }
+    if (failed.length) throw new Error(`兩人對話讀不到（${failed.length} 間）`)
     return out
   }
 
@@ -105,8 +106,9 @@ export function withPairs(base, { dm, windowName = () => '', log = () => {} }) {
       const back = [...legacy].find(([, id]) => id === payload.reply_to)
       const reply = back && back[0].startsWith(`${room}#`) ? Number(back[0].slice(room.length + 1)) : null
       const r = await act('room_post', { room, body: payload.body, ...(reply ? { reply_to: reply } : {}), ...(payload.expects_reply === true ? { expects_reply: true } : {}), ...(payload.voice === true ? { voice: true } : {}) })
-      if (seqOf(r?.seq) && UUID.test(String(r?.id ?? ''))) legacy.set(`${room}#${r.seq}`, r.id)
-      return { id: r?.id ?? null }
+      if (!seqOf(r?.seq) || !UUID.test(String(r?.id ?? ''))) throw new Error('兩人對話沒有回寄出的序號')
+      legacy.set(`${room}#${r.seq}`, r.id)
+      return { id: r.id }
     },
     async history(node, agent, partnerId, before, limit) {
       const old = await base.history(node, agent, partnerId, before, limit)
@@ -120,12 +122,14 @@ export function withPairs(base, { dm, windowName = () => '', log = () => {} }) {
     async readSync(body) {
       const res = await base.readSync(body)
       if (!usable()) return res
+      const failed = []
       for (const mk of Array.isArray(body?.marks) ? body.marks : []) {
         const p = pairOfPartner(dm.pairs, mk?.key)
         const seq = p && Math.max(0, ...(atOf.get(p.room) ?? []).filter(([t]) => t <= mk.at).map(([, s]) => s))
         if (!p || !seq || seq <= (p.read_seq ?? 0)) continue
-        try { await act('room_read', { room: p.room, since: seq - 1, limit: 1, mark: true }) } catch (e) { log(`pair read mark ${p.room} failed: ${e.message}`) }
+        try { await act('room_read', { room: p.room, since: seq - 1, limit: 1, mark: true }) } catch (e) { log(`pair read mark ${p.room} failed: ${e.message}`); failed.push(p.room) }
       }
+      if (failed.length) throw new Error(`兩人對話的已讀沒送到（${failed.length} 間）`)
       return res
     },
   }
