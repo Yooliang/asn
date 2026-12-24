@@ -5450,6 +5450,66 @@
    "platform": "desk",
    "cat": "look",
    "kind": "radio",
+   "label": "English",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|Match system#1"
+   ],
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "lang",
+     "to": "en"
+    }
+   ],
+   "storage": [
+    {
+     "key": "asnLang",
+     "from": "zh-Hant",
+     "to": "en"
+    }
+   ],
+   "dialog": null,
+   "acts": [
+    "lang"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "via": "radio|English#1",
+   "kind": "radio",
+   "label": "Match system",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "lang",
+     "to": "system"
+    }
+   ],
+   "storage": [
+    {
+     "key": "asnLang",
+     "from": "en",
+     "to": "system"
+    }
+   ],
+   "dialog": null,
+   "acts": [
+    "lang"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "kind": "radio",
    "label": "Windows 原生",
    "nth": 1,
    "input": "點選",
@@ -7042,6 +7102,22 @@
    "platform": "desk",
    "cat": "look",
    "kind": "radio",
+   "label": "繁體中文",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "lang"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "kind": "radio",
    "label": "自動",
    "nth": 1,
    "input": "點選",
@@ -7119,6 +7195,54 @@
    "dialog": null,
    "acts": [
     "tabDim"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "kind": "radio",
+   "label": "跟隨系統",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|Match system#1"
+   ],
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "lang",
+     "to": "system"
+    }
+   ],
+   "storage": [
+    {
+     "key": "asnLang",
+     "from": "zh-Hant",
+     "to": "system"
+    }
+   ],
+   "dialog": null,
+   "acts": [
+    "lang"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "look",
+   "via": "radio|跟隨系統#1",
+   "kind": "radio",
+   "label": "Match system",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "lang"
    ],
    "platformOnly": null
   },
@@ -11953,6 +12077,66 @@
    "platform": "phone",
    "cat": "look",
    "kind": "radio",
+   "label": "English",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|Match system#1"
+   ],
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "lang",
+     "to": "en"
+    }
+   ],
+   "storage": [
+    {
+     "key": "asnLang",
+     "from": "zh-Hant",
+     "to": "en"
+    }
+   ],
+   "dialog": null,
+   "acts": [
+    "lang"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|English#1",
+   "kind": "radio",
+   "label": "Match system",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "lang",
+     "to": "system"
+    }
+   ],
+   "storage": [
+    {
+     "key": "asnLang",
+     "from": "en",
+     "to": "system"
+    }
+   ],
+   "dialog": null,
+   "acts": [
+    "lang"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "kind": "radio",
    "label": "不分組",
    "nth": 1,
    "input": "點選",
@@ -13377,6 +13561,22 @@
    "platform": "phone",
    "cat": "look",
    "kind": "radio",
+   "label": "繁體中文",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "lang"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "kind": "radio",
    "label": "設備",
    "nth": 1,
    "input": "點選",
@@ -13436,6 +13636,54 @@
     "groupDim",
     "sortBy",
     "groupOrder"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "kind": "radio",
+   "label": "跟隨系統",
+   "nth": 1,
+   "input": "點選",
+   "reveals": [
+    "radio|Match system#1"
+   ],
+   "calls": [],
+   "prefs": [
+    {
+     "from": null,
+     "path": "lang",
+     "to": "system"
+    }
+   ],
+   "storage": [
+    {
+     "key": "asnLang",
+     "from": "zh-Hant",
+     "to": "system"
+    }
+   ],
+   "dialog": null,
+   "acts": [
+    "lang"
+   ],
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "look",
+   "via": "radio|跟隨系統#1",
+   "kind": "radio",
+   "label": "Match system",
+   "nth": 1,
+   "input": "點選",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "acts": [
+    "lang"
    ],
    "platformOnly": null
   },

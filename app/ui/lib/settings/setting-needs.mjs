@@ -66,6 +66,7 @@ export const ITEM_NEEDS = build(
   group([], 'app.other-account-auto'),
   group([], 'app.cloud-agent'),
   group([], 'skin', 'prefs.skin', 'file.me.skin', 'file.local.asnSkin'),
+  group([], 'lang', 'file.me.lang', 'file.local.asnLang'),
   group(['desktopWindow'], 'frame', 'file.me.frame'),
   group(['desktopWindow'], 'uiScale', 'file.me.uiScale'),
   group(['desktopWindow'], 'mode', 'file.me.winMode'),

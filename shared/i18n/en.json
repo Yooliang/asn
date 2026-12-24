@@ -2,5 +2,9 @@
   "accounts.count_one": "{count} account",
   "accounts.count_other": "{count} accounts",
   "chat.no_such_message": "Message {n} isn't in this group yet.",
-  "common.cancel": "Cancel"
+  "common.cancel": "Cancel",
+  "settings.lang": "Language",
+  "settings.lang_help": "The language ASN uses for menus, buttons, and help. It doesn't change the language your partners reply in. Only this device is affected.",
+  "settings.lang_system": "Match system",
+  "settings.lang_ui": "Display language"
 }

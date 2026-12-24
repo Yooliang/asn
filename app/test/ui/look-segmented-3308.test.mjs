@@ -30,16 +30,16 @@ test('外觀頁不再有整頁寬下拉，分區與主題打勾在（#3308）', 
 
 test('分區順序照設計稿：名單在上，再視窗、對話框設定（#3308）', () => {
   const src = fs.readFileSync(new URL('../../ui/parts/look-panel.mjs', import.meta.url), 'utf8')
-  const sec = src.match(/const SECTIONS = \[(.*)\]/)[1]
+  const sec = src.match(/const groups = \(\) => \[(.*)\]/)[1]
   assert.deepEqual([...sec.matchAll(/'(frame|mode|dpMode|toolbar|bubble|tabDim|groupDim)'/g)].map(m => m[1]), ['tabDim', 'groupDim', 'frame', 'mode', 'dpMode', 'toolbar', 'bubble'])
 })
 
-test('掛載外觀頁：主題、名單、視窗、頭像四個區標題照設計稿的順序（#3308）', () => {
+test('掛載外觀頁：主題、語言、名單、視窗、頭像五個區標題照設計稿的順序（#3308）', () => {
   const m = mountComponent(AsnLookPanel, { items: lookItems(capsDesktop, LOOK_CUSTOM.desktop), skin: 'aero', values: { ...ST }, layout: 'split' })
   try {
-    assert.deepEqual(m.findAll('.asn-look-sec-h').map(h => h.textContent.trim()), ['主題', '名單', '視窗', '對話框設定'])
+    assert.deepEqual(m.findAll('.asn-look-sec-h').map(h => h.textContent.trim()), ['主題', '語言', '名單', '視窗', '對話框設定'])
     const inSec = m.findAll('.asn-look-sec:not(.is-theme)').map(sec => [...sec.querySelectorAll('.asn-segmented')].map(x => x.getAttribute('aria-label')))
-    assert.deepEqual(inSec, [['分頁依', '分組依', '排序依'], ['視窗外框', '介面大小', '視窗模式'], ['頭像模式', '工具列位置', '文字底色']])
+    assert.deepEqual(inSec, [['顯示語言'], ['分頁依', '分組依', '排序依'], ['視窗外框', '介面大小', '視窗模式'], ['頭像模式', '工具列位置', '文字底色']])
   } finally { m.unmount() }
 })
 
@@ -67,8 +67,8 @@ test('外觀頁每一項旁都有「？」，點了才出那一行，再點收�
   const m = mountDesktop('aero')
   try {
     const rows = m.findAll('.asn-look-opt').filter(r => r.querySelector('.asn-segmented'))
-    assert.equal(rows.length, 9)
-    assert.equal(m.findAll('.asn-look-opt').length, 10, '多一列組的先後（#3301）')
+    assert.equal(rows.length, 10)
+    assert.equal(m.findAll('.asn-look-opt').length, 11, '多一列組的先後（#3301）')
     for (const row of rows) {
       const name = row.querySelector('.asn-segmented').getAttribute('aria-label')
       assert.equal(row.querySelector('.asn-help')?.getAttribute('aria-label'), `${name}說明`)
@@ -97,7 +97,7 @@ test('#4541 視窗與對話框設定兩區的標題旁沒有「僅電腦版」�
   const m = mountDesktop('aero')
   try {
     const heads = m.findAll('.asn-look-sec:not(.is-theme) .asn-look-sec-top')
-    assert.equal(heads.length, 3)
+    assert.equal(heads.length, 4)
     for (const head of heads) {
       assert.doesNotMatch(head.textContent, /僅電腦版/)
       assert.ok(!head.querySelector('.asn-help'))
@@ -106,7 +106,7 @@ test('#4541 視窗與對話框設定兩區的標題旁沒有「僅電腦版」�
   const p = mountComponent(AsnLookPanel, { items: lookItems(capsAndroid, LOOK_CUSTOM.mobile), skin: 'aero', values: { ...ST }, layout: 'stack' })
   try {
     assertNoEl(p, '.asn-look-shot')
-    assert.deepEqual(p.findAll('.asn-look-sec:not(.is-theme) .asn-look-sec-h').map(h => h.textContent), ['名單'])
+    assert.deepEqual(p.findAll('.asn-look-sec:not(.is-theme) .asn-look-sec-h').map(h => h.textContent), ['語言', '名單'])
   } finally { p.unmount() }
 })
 

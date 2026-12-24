@@ -1,5 +1,9 @@
 {
   "accounts.count_other": "{count} 個帳號",
   "chat.no_such_message": "群組裡還沒有第 {n} 則。",
-  "common.cancel": "取消"
+  "common.cancel": "取消",
+  "settings.lang": "語言",
+  "settings.lang_help": "ASN 的選單、按鈕和說明用哪種語言。夥伴回你話用的語言不受影響。只改這一台。",
+  "settings.lang_system": "跟隨系統",
+  "settings.lang_ui": "顯示語言"
 }

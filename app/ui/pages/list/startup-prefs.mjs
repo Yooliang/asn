@@ -1,4 +1,5 @@
 import { applySkin, normalizeSkin } from '../../lib/settings/skin.mjs'
+import { applyLangChoice } from '../../lib/i18n/lang-choice.mjs'
 import { createReleasesLoader, rereadReleases } from '../../lib/update/releases.mjs'
 import { createUpdateFeed } from '../../lib/update/update-feed.mjs'
 import { notify } from '../../lib/notice/notify.mjs'
@@ -109,6 +110,8 @@ export const notifyPrefs = ref(notifyFromSaved(savedMe))
 export const browserNotify = createBrowserNotify({ reactive })
 export const skin = ref(applySkin(savedMe.skin))
 watch(skin, v => { applySkin(v); void emit('asn:skin', normalizeSkin(v)) })
+export const langChoice = ref(applyLangChoice(savedMe.lang))
+watch(langChoice, v => applyLangChoice(v))
 export const frame = ref(normalizeFrame(savedMe.frame))
 export const uiScale = ref(normalizeUiScale(savedMe.uiScale))
 onUiScale(v => { uiScale.value = normalizeUiScale(v) })

@@ -3,6 +3,8 @@ import { SKINS, SKIN_LABEL } from '../lib/settings/skin.mjs'
 import { FRAMES, FRAME_LABEL, isNativeFrame } from '../lib/settings/prefs.mjs'
 import { GROUP_DIMS, TAB_DIMS, groupOptions, groupOrderRows, moveGroupOrder, normalizeSortBy, rosterAtDefault, rosterResetPicks, shownGroupDim, sortByChoices, sortByUsedBy } from '../lib/roster/dims.mjs'
 import { lookShows } from '../lib/settings/settings-cats.mjs'
+import { langOptions } from '../lib/i18n/lang-choice.mjs'
+import { t } from '../lib/i18n/t.mjs'
 import { settingNeeds } from '../lib/settings/setting-needs.mjs'
 import { UI_SCALES, UI_SCALE_LABEL, normalizeUiScale } from '../lib/settings/ui-scale.mjs'
 import { useStack } from './layout.mjs'
@@ -14,6 +16,7 @@ export const LOOK_LAYOUTS = Object.freeze(['split', 'stack'])
 
 const LOOK_ALL = [
   { key: 'skin', label: '外觀' },
+  { key: 'lang', get label() { return t('settings.lang_ui') } },
   { key: 'frame', label: '視窗外框' },
   { key: 'uiScale', label: '介面大小' },
   { key: 'mode', label: '視窗模式' },
@@ -25,12 +28,12 @@ const LOOK_ALL = [
   { key: 'sortBy', label: '排序依' },
 ]
 
-export const LOOK_EVERYWHERE = Object.freeze(['skin', 'tabDim', 'groupDim', 'sortBy'])
+export const LOOK_EVERYWHERE = Object.freeze(['skin', 'lang', 'tabDim', 'groupDim', 'sortBy'])
 
 export function lookItems(caps, custom) {
   return LOOK_ALL
     .filter(i => LOOK_EVERYWHERE.includes(i.key) || (custom === true && settingNeeds(i.key).every(n => caps?.[n] === true)))
-    .map(i => ({ key: i.key, label: i.label, token: i.key }))
+    .map(i => ({ key: i.key, get label() { return i.label }, token: i.key }))
 }
 
 export const LOOK_SHORT = Object.freeze({
@@ -45,6 +48,7 @@ export const LOOK_SKIN_SUB = Object.freeze({ aero: '玻璃與漸層', modern: '�
 const dimLabel = d => LOOK_SHORT.dim[d.key] ?? d.label
 
 const OPTIONS = {
+  lang: langOptions,
   frame: () => FRAMES.map(v => ({ value: v, label: FRAME_LABEL[v] })),
   uiScale: () => UI_SCALES.map(v => ({ value: String(v), label: UI_SCALE_LABEL[v] })),
   mode: () => MODES.map(v => ({ value: v, label: LOOK_SHORT.mode[v] })),
@@ -99,7 +103,7 @@ export const LOOK_GROUP_ORDER = '組的先後'
 export const LOOK_GROUP_ORDER_HELP = '名單裡各組的排列順序，用上下鈕調整，這台自己的設定。「待處理」那一組固定在最前面；這裡沒列到的組（像新出現的廠商）跟著原本在它上面的那一組。'
 export const LOOK_GROUP_ORDER_DEVICE = '各設備之間的先後照設備順序，在設備頁調整。'
 
-const PREVIEW_OF = { win: ['frame', 'mode'], chat: ['dpMode', 'bubble'] }
+const PREVIEW_OF = { lang: [], win: ['frame', 'mode'], chat: ['dpMode', 'bubble'] }
 const PREVIEW_LABEL = { win: '視窗預覽', chat: '頭像與文字預覽' }
 const PREVIEW_CHAT = [
   { id: 1, kind: 'them', who: '夥伴', face: '友', text: '今天的版本發了嗎？' },
@@ -174,13 +178,13 @@ export const AsnLookPanel = {
     const tabLimits = () => !narrow.value && lookShows(props.skin, 'tabDim')
     const sortChoices = () => sortByChoices(sortByUsedBy({ tabDim: tabLimits() ? props.values.tabDim : '', groupDim: groupDim.value }))
     const optionsOf = key => (key === 'groupDim' ? groupChoices() : key === 'sortBy' ? sortChoices() : OPTIONS[key]())
-    const SECTIONS = [['名單', ['tabDim', 'groupDim', 'sortBy']], ['視窗', ['frame', 'uiScale', 'mode'], 'win'], ['對話框設定', ['dpMode', 'toolbar', 'bubble'], 'chat']]
+    const groups = () => [[t('settings.lang'), ['lang'], 'lang'], ['名單', ['tabDim', 'groupDim', 'sortBy']], ['視窗', ['frame', 'uiScale', 'mode'], 'win'], ['對話框設定', ['dpMode', 'toolbar', 'bubble'], 'chat']]
     const previewOf = (kind, items) => (kind && items.some(i => PREVIEW_OF[kind].includes(i.key)) ? kind : '')
-    const sections = computed(() => SECTIONS.map(([title, keys, kind]) => {
+    const sections = computed(() => groups().map(([title, keys, kind]) => {
       const items = shown.value.filter(i => keys.includes(i.key))
       return { title, items, roster: !kind, preview: previewOf(kind, items) }
     }).filter(x => x.items.length))
-    const helpOf = key => (key === 'groupDim' && tabLimits() ? LOOK_HELP.groupDim + LOOK_GROUP_NOT_TAB : key === 'sortBy' && !tabLimits() ? LOOK_SORT_HELP_NO_TAB : LOOK_HELP[key])
+    const helpOf = key => (key === 'groupDim' && tabLimits() ? LOOK_HELP.groupDim + LOOK_GROUP_NOT_TAB : key === 'sortBy' && !tabLimits() ? LOOK_SORT_HELP_NO_TAB : key === 'lang' ? t('settings.lang_help') : LOOK_HELP[key])
     const resetKeys = items => items.map(o => o.key)
     const resetDone = items => rosterAtDefault(props.values, resetKeys(items), { skin: props.skin, narrow: narrow.value })
     const resetRoster = items => rosterResetPicks(resetKeys(items)).forEach(p => emit('pick', p))
