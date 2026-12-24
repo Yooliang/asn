@@ -581,8 +581,9 @@ export function createTaskManager(deps) {
     const merged = rowsNow()
     const rows = merged.map(r => viewRow(r, n, c))
     const groups = dupGroups(merged)
-    const running = new Set(merged.map(r => r.name))
-    const known = (Array.isArray(state.snapshot?.known) ? state.snapshot.known : []).filter(k => !running.has(k.name)).map(k => {
+    const upNow = new Set(merged.map(r => r.partner_id || r.name))
+    const upNames = new Set(merged.map(r => r.name))
+    const known = (Array.isArray(state.snapshot?.known) ? state.snapshot.known : []).filter(k => !upNow.has(k.partner_id) && !(k.partner_id ? upNow : upNames).has(k.name)).map(k => {
       const f = findFriend(c.friends, c.selfNode, k)
       const it = f ? menuItems(f, { ...(c.ops ?? {}), friends: c.friends, asn: c.asn }).find(i => i.key === 'resume') : null
       const noItem = f ? TEXT.noManage : k.partner_id ? TEXT.noPlace : TEXT.noCodeWake
