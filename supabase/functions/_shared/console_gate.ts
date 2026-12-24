@@ -1,5 +1,6 @@
 import type { AuthUser } from "./account.ts";
 import { withProblems } from "./console_explore.ts";
+import { runChecked } from "./console_publish.ts";
 import { liffOrigins } from "./liff_login.ts";
 import { signedUserId } from "./owner_sign.ts";
 import { rpcCall } from "./rpc_call.ts";
@@ -46,7 +47,8 @@ async function answer(deps: ConsoleDeps, req: Request): Promise<Reply> {
   const user = await signedUserId(deps.verifyJwt, req.headers.get("x-asn-user"));
   if (!user) return refused;
   const body = await readBody(req);
-  const r = await call(deps, "asn_relay_console", { p_user: user, p_action: typeof body?.do === "string" ? body.do : "", p_args: body?.args ?? {} });
+  const run = (action: string, args: unknown) => call(deps, "asn_relay_console", { p_user: user, p_action: action, p_args: args });
+  const r = await runChecked(run, typeof body?.do === "string" ? body.do : "", body?.args ?? {});
   return "status" in r ? r : { status: 200, body: withProblems(body?.do, r.data) };
 }
 

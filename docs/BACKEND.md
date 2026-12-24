@@ -152,7 +152,7 @@ LINE 註冊同意（#4409，擁有者 12-24 定「先勾同意，才建立 ASN �
 - 編號 `key` 三種內容共用一組，建立後不能改，點擊次數靠它對。
 - 狀態只有 `draft`、`listed`、`unlisted`；上架過的退不回草稿，也刪不掉。排好時間、過期由起訖時間算，不另存。
 
-內容的動作（#7397），`kind` 是 `news`、`products`、`ads`，現在只有 `owner` 能做：
+內容的動作（#7397），`kind` 是 `news`、`products`、`ads`，現在只有 `owner` 能做（最後三個是 #7405）：
 
 | 動作 | 參數 | 說明 |
 |---|---|---|
@@ -162,8 +162,13 @@ LINE 註冊同意（#4409，擁有者 12-24 定「先勾同意，才建立 ASN �
 | `explore_update` | `kind`、`key`、`updated_at`、`item` | 只改 `item` 裡有寫的欄位，寫 `null` 是清掉；`updated_at` 要是上次讀到的，不同就回 `changed_by_other`、不存 |
 | `explore_copy` | `kind`、`key` | 複製成新編號的草稿，不帶分潤代號 |
 | `explore_delete` | `kind`、`key`、`updated_at` | 只刪得掉從來沒上架過的草稿，其他回 `was_listed` |
+| `explore_mark` | `kind`、`status`、`items` | 上架（`listed`）或下架（`unlisted`），一次最多 100 筆，`items` 是 `[{key, updated_at}]`；有一筆不行就全部不動。只是標好，按發佈才會換到線上 |
+| `explore_check` | 無 | 看這次要發的：`changes`（消息、商品、廣告各新增、修改、下架哪幾筆，分類有沒有變）、`problems`、`same`（跟線上一樣）、`live_rev`、`digest`，還有整份 `doc` |
+| `explore_publish` | `live_rev`、`digest` | 發佈，兩個參數照 `explore_check` 回的帶；那之後內容或線上版本變過就回 `changed_by_other` |
 
-除了刪除，都回 `{kind, cats, entries}`。每一筆是 `{item, status, created_at, updated_at, affiliate_network, affiliate_code, problems}`：`item` 就是內容檔的那一筆，`problems` 是還不能上架的原因，空的就是欄位都齊。`problems` 由 Edge 用 `_shared/explore_rules.mjs` 算，那支跟 `app/ui/lib/explore/explore-content.mjs` 一字不差；改了 App 那一支，要整支複製過來，不然測試會紅。
+除了刪除和最後兩個，都回 `{kind, cats, entries}`。每一筆是 `{item, status, created_at, updated_at, affiliate_network, affiliate_code, problems}`：`item` 就是內容檔的那一筆，`problems` 是還不能上架的原因，空的就是欄位都齊。`problems` 由 Edge 用 `_shared/explore_rules.mjs` 算，那支跟 `app/ui/lib/explore/explore-content.mjs` 一字不差；改了 App 那一支，要整支複製過來，不然測試會紅。
+
+發佈（#7405）是唯一會換掉線上內容的動作。`_shared/console_publish.ts` 先用 `publishProblems` 查整份，有一筆不對就回 400 `has_problems` 和 `problems`，不叫資料庫發；資料庫只收跟剛查過的那份一樣的內容（`checked`，由後台函式自己填，呼叫端帶的不算）。過了就在 `relay.explore_releases` 加一列、把計次的編號整份換上、在 `relay.console_log` 記誰發的和改了哪些，三件一起成功或一起退回。其他拒絕：`nothing_to_publish`（跟線上一樣）、`too_big`（超過 256 KB）。退回上一版（#7407）、立即下架（#7403）也走 `relay.explore_release`，不直接寫那張表。
 
 ## 部署與 migration（負責的 session 自行判斷）
 
