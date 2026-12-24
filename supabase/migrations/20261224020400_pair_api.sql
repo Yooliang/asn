@@ -140,7 +140,7 @@ begin
    order by m.seq limit 1;
   v_acked := greatest(c.acked_seq, coalesce(v_stop - 1, v_last));
   v_ahead := v_done * int8multirange(int8range(v_acked + 1, null));
-  v_delivered := greatest(c.delivered_seq, least(p_delivered, v_last), v_acked, upper(v_ahead) - 1);
+  v_delivered := greatest(c.delivered_seq, case when p_delivered is not null then least(p_delivered, v_last) end, v_acked, upper(v_ahead) - 1);
   if (v_acked, v_ahead, v_delivered) is distinct from (c.acked_seq, c.acked_ahead, c.delivered_seq) then
     update relay.room_cursors
        set acked_seq = v_acked, acked_ahead = v_ahead, delivered_seq = v_delivered,

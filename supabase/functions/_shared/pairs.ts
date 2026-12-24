@@ -128,18 +128,20 @@ async function delivered(deps: PairDeps, who: Who, params: Json): Promise<Reply>
 
 async function ack(deps: PairDeps, who: Who, params: Json): Promise<Reply> {
   const upto = seqOf(params.upto);
-  const seqs = params.seqs === undefined || params.seqs === null ? null : params.seqs;
-  if (upto === "bad" || (seqs === null && upto === null)) return err(400, "bad_request");
-  if (seqs !== null && (!Array.isArray(seqs) || seqs.length > ACK_MAX || !seqs.every((s: unknown) => typeof s === "number" && Number.isSafeInteger(s) && s > 0))) return err(400, "bad_request");
+  const raw = params.seqs ?? [];
+  if (upto === "bad" || !Array.isArray(raw) || raw.length > ACK_MAX) return err(400, "bad_request");
+  const seqs = raw.filter((s: unknown) => typeof s === "number" && Number.isSafeInteger(s) && s > 0);
+  if (seqs.length === 0 && upto === null) return err(400, "bad_request");
+  const dropped = raw.length - seqs.length;
   const r = await call(deps, "asn_relay_room_ack", { ...who, p_room: params.room, p_seqs: seqs, p_upto: upto });
   if (failed(r)) return r;
   const { sync_topics, ...body } = r.data;
   await ringAll(deps, sync_topics, SYNC_BELL);
-  return { status: 200, body };
+  return { status: 200, body: { ...body, ...(dropped ? { dropped } : {}) } };
 }
 
 export async function handlePairAction(deps: PairDeps, me: { id: string }, action: string, params: Json): Promise<Reply> {
-  const agent = agentOf(params, me.id);
+  const agent = agentOf(params, me);
   if (agent === false) return err(400, "bad_agent");
   const who: Who = { p_node: me.id, p_label: agent, p_signed_user: deps.signedUser };
   if (action === "pair_open") return await open(deps, who, params);
