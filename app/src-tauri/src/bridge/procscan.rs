@@ -481,6 +481,9 @@ mod imp {
             let Some(pid) = e.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
             let dir = e.path();
             let Ok(stat) = std::fs::read_to_string(dir.join("stat")) else { continue };
+            if !crate::launch::proc_tree::running_in(&stat) {
+                continue;
+            }
             let Some(ppid) = stat.rsplit_once(')').and_then(|x| x.1.split_whitespace().nth(1).and_then(|s| s.parse::<u32>().ok())) else { continue };
             let comm = std::fs::read_to_string(dir.join("comm")).unwrap_or_default().trim().to_string();
             let stem = exe_stem(&comm);
