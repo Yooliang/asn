@@ -1,11 +1,12 @@
+import { t } from '../i18n/t.mjs'
 import { isPartnerId } from '../partner-id.mjs'
 import { roomChatId } from '../mobile/mobile-rooms.mjs'
 import { activeFriends } from '../partner/archive.mjs'
 
 export const CHAT_PARAM = 'chat'
 export const CHAT_LINK_KEY = 'asnWebChatLink'
-export const CHAT_NOT_FOUND = '找不到這個對話，可能已經沒有權限、已封存，或網址打錯了。'
-export const CHAT_OPEN_FAILED = '這個對話沒能打開，請從名單點開。'
+export const chatNotFound = () => t('web_chat_link.not_found')
+export const chatOpenFailed = () => t('web_chat_link.open_failed')
 const LINK_RE = /^[A-Za-z0-9_-]{1,64}$/
 const RAW_MAX = 80
 
@@ -57,8 +58,8 @@ export function openChatLinkWhenReady({ storage, friendsReady, roomsReady, ids, 
     done = true
     try { storage?.removeItem(CHAT_LINK_KEY) } catch (e) { log('[ASN]', `網址的對話參數清不掉：${String(e?.message ?? e)}`) }
     const id = resolveChatLink(link, ids())
-    if (!id) { log('[ASN]', `網址指定的對話找不到：${link}`); fail(CHAT_NOT_FOUND); return }
-    Promise.resolve().then(() => open(id)).catch(e => { log('[ASN]', `網址指定的對話打不開：${id}：${String(e?.message ?? e)}`); fail(CHAT_OPEN_FAILED) })
+    if (!id) { log('[ASN]', `網址指定的對話找不到：${link}`); fail(chatNotFound()); return }
+    Promise.resolve().then(() => open(id)).catch(e => { log('[ASN]', `網址指定的對話打不開：${id}：${String(e?.message ?? e)}`); fail(chatOpenFailed()) })
   }
   on(tryOpen)
   tryOpen()

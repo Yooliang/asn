@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n/t.mjs'
 import { NOTIFY_ITEMS } from '../lib/settings/prefs.mjs'
 import { PUSH_TEXT } from '../lib/mobile/mobile-push.mjs'
 import { BROWSER_NOTIFY_TEXT } from '../lib/notice/browser-notify.mjs'
@@ -6,12 +7,12 @@ import { AsnSettingRow, AsnSettingSection, AsnToggle } from './setting-parts.mjs
 
 export const NOTIFY_LAYOUTS = Object.freeze(['split', 'stack'])
 export const BROWSER_NOTIFY_KEY_ITEM = 'browserNotify'
-export const NOTIFY_SECTION_TITLE = '提醒'
-export const NOTIFY_HELP = Object.freeze({ toast: '你沒在看那段對話時，有新訊息會在螢幕右下角跳出提示。' })
+export const notifySectionTitle = () => t('notify_panel.title')
+export const NOTIFY_HELP = Object.freeze({ get toast() { return t('notify_panel.toast_help') } })
 
 const VIBRATE_ITEMS = [
-  { key: 'vibrateNudge', label: '對方傳來「震動」時，手機跟著震動' },
-  { key: 'vibrateMsg', label: '收到新訊息時輕輕震一下' },
+  { key: 'vibrateNudge', get label() { return t('notify_panel.vibrate_nudge') } },
+  { key: 'vibrateMsg', get label() { return t('notify_panel.vibrate_message') } },
 ]
 
 export function notifyItems(caps) {
@@ -39,10 +40,10 @@ export const AsnNotifyPanel = {
     const { lay } = useLayout(props)
     const rows = computed(() => props.items.filter(i => i.kind === 'toggle' || i.kind === 'browser' || (i.kind === 'push' && props.push?.show)))
     const helpOf = i => (i.kind === 'push' ? props.push?.note ?? '' : i.help ?? '')
-    return { lay, rows, helpOf, NOTIFY_SECTION_TITLE }
+    return { lay, rows, helpOf, notifySectionTitle }
   },
   template: `<div class="asn-notify-card" :class="lay">
-    <asn-setting-section v-if="rows.length" :title="NOTIFY_SECTION_TITLE">
+    <asn-setting-section v-if="rows.length" :title="notifySectionTitle()">
       <asn-setting-row v-for="i in rows" :key="i.key" :label="i.label" :help="helpOf(i)">
         <asn-toggle v-if="i.kind === 'push'" class="asn-notify-push" :model-value="!!push.checked" :aria-label="i.label" @change="v => $emit('push', v)"></asn-toggle>
         <asn-toggle v-else-if="i.kind === 'browser'" class="asn-notify-browser" :class="lay" :model-value="!!browser.checked" :aria-label="i.label" @change="v => $emit('browser', v)"></asn-toggle>

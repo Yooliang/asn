@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { EMPTY_TEXT, LOADING_TEXT, UNREADABLE_TEXT, initialReleases, loadReleases, releasesNote, sortReleases } from '../../ui/lib/update/releases.mjs'
+import { noReleasesText, LOADING_TEXT, UNREADABLE_TEXT, initialReleases, loadReleases, releasesNote, sortReleases } from '../../ui/lib/update/releases.mjs'
 import { buildLogView } from '../../ui/lib/update/changelog.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
@@ -40,7 +40,7 @@ test('讀取：只有「重試」才帶 force，其餘不帶任何參數', async
 test('畫面一句話：讀取中、讀不到、沒有資料；有資料時沒有', () => {
   assert.equal(releasesNote({ phase: 'loading' }), LOADING_TEXT)
   assert.equal(releasesNote({ phase: 'error', text: '' }), UNREADABLE_TEXT)
-  assert.equal(releasesNote({ phase: 'ok', entries: [] }), EMPTY_TEXT)
+  assert.equal(releasesNote({ phase: 'ok', entries: [] }), noReleasesText())
   assert.equal(releasesNote({ phase: 'ok', entries: [{ version: '0.1.1' }] }), '')
   assert.equal(releasesNote(initialReleases()), '')
 })

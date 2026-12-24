@@ -1,8 +1,8 @@
+import { t } from '../i18n/t.mjs'
 import { CONTEXT_NOTICE_KEY, CONTEXT_NOTICE_KIND, NOTICE_GO, noticeRows } from './notice.mjs'
 import { notifyCount } from './notice-local.mjs'
 
 const ID_PREFIX = 'local:context:'
-const GONE_NOTE = '這位夥伴已不在名單上'
 
 const usable = e => Boolean(e) && e.key === CONTEXT_NOTICE_KEY && typeof e.dkey === 'string' && typeof e.text === 'string' && e.text.trim() !== '' && Number.isFinite(e.at)
 
@@ -12,7 +12,10 @@ const goOf = (entry, chatState) => {
   return { page: 'chat', label: NOTICE_GO.waiting.label, friendId: id }
 }
 
-const subLine = (entry, go) => [notifyCount(entry.count).replace(/^，/, ''), go ? '' : GONE_NOTE].filter(Boolean).join('，')
+const subLine = (entry, go) => {
+  const count = notifyCount(entry.count).replace(/^[，, ]+/, ''), gone = go ? '' : t('notice_context.gone')
+  return count && gone ? t('notice_context.count_and_gone', { count, note: gone }) : count || gone
+}
 
 export function contextMessages(entries, { chatState = null } = {}) {
   return (Array.isArray(entries) ? entries : []).filter(usable).sort((a, b) => a.at - b.at).map(entry => {

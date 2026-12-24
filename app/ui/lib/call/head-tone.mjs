@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 import { isDisplayOnly } from '../partner/display-only.mjs'
 import { warnKindOf } from '../partner/partner-status.mjs'
 // 對話標題列的底色與提醒條（純邏輯，瀏覽器與 node 共用）。
@@ -14,11 +15,11 @@ export function headTone(status, friend = null) {
 /** 內建通道的工作者「需要登入」時給人看的說明：要到哪一台電腦、執行什麼才能恢復（手機上不能代為登入）。
  *  friend.device＝那位夥伴所在的設備名；沒有就說「它所在的那台電腦」。登入後約一分鐘內會自己恢復，不必重開 */
 export function loginNote(friend) {
-  const nick = String(friend?.nick ?? '').trim() || '這位夥伴'
-  const place = String(friend?.device ?? '').trim() ? `「${String(friend.device).trim()}」` : '它所在的那台電腦'
+  const nick = String(friend?.nick ?? '').trim() || t('compose.this_partner')
+  const place = String(friend?.device ?? '').trim() ? t('common.quoted', { item: String(friend.device).trim() }) : t('login_note.its_computer')
   const eng = `${friend?.engine ?? ''} ${friend?.agent ?? ''}`.toLowerCase()
-  const how = /gemini|agy|antigravity/.test(eng) ? '打開終端機執行 agy，用 Google 帳號登入一次' : '重新登入它用的服務（在終端機執行該工具的登入指令）'
-  return `${nick} 需要重新登入，寄來的信暫時不會處理。請到${place}，${how}；登入後約一分鐘內會自己恢復。`
+  const how = /gemini|agy|antigravity/.test(eng) ? t('login_note.how_google') : t('login_note.how_tool')
+  return t('login_note.text', { name: nick, place, how })
 }
 
 export function warnKind(status, { hideBusy = false } = {}) {

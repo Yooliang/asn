@@ -1,17 +1,18 @@
+import { t } from '../i18n/t.mjs'
 import { friendlyPhotoError, SEND_FAILED_TEXT } from './photo.mjs'
 import { inlineBox } from './photo-inline.mjs'
 
 export const PEND_TEXT = Object.freeze({
-  wait: '等待中',
-  busy: '傳送中…',
+  get wait() { return t('pending_attach.wait') },
+  get busy() { return t('pending_attach.busy') },
   failTitle: SEND_FAILED_TEXT,
-  retry: '重送',
-  remove: '刪除',
+  get retry() { return t('pending_attach.retry') },
+  get remove() { return t('pending_attach.remove') },
 })
 
 export const PEND_ACTS = Object.freeze([
-  Object.freeze({ key: 'retry', label: PEND_TEXT.retry }),
-  Object.freeze({ key: 'remove', label: PEND_TEXT.remove }),
+  Object.freeze({ key: 'retry', get label() { return PEND_TEXT.retry } }),
+  Object.freeze({ key: 'remove', get label() { return PEND_TEXT.remove } }),
 ])
 
 export const SENT_HOLD_MS = 1500

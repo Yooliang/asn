@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n/t.mjs'
 import { NOTICE_CATS, NOTICE_CAT_ALL, NOTICE_LABEL, isNoticeFriend, noticeFriend } from '../lib/notice/notice.mjs'
 import { createFirstSeen, filterNoticeFeed, noticeFeed } from '../lib/notice/notice-feed.mjs'
 import { contextMessages } from '../lib/notice/notice-context.mjs'
@@ -32,7 +33,7 @@ export const AsnNoticePage = {
     const cat = ref(NOTICE_CAT_ALL)
     const shownLog = computed(() => filterNoticeFeed(props.log, cat.value))
     const shownRows = computed(() => (cat.value === NOTICE_CAT_ALL ? props.rows : []))
-    return { cat, shownLog, shownRows, NOTICE_CATS, NOTICE_CAT_ALL, NOTICE_LABEL }
+    return { cat, shownLog, shownRows, NOTICE_CATS, NOTICE_CAT_ALL, NOTICE_LABEL, t }
   },
   template: `<asn-phone-head :avatar="meAv" :avatar-class="me ? 'st-' + me.status : ''" :title="NOTICE_LABEL" @avatar="$emit('avatar')"></asn-phone-head>
   <asn-notice-feed-list v-model:cat="cat" head-only :cats="NOTICE_CATS" :unread-count="unreadCount" @mark-all="$emit('markAll')"></asn-notice-feed-list>
@@ -40,9 +41,9 @@ export const AsnNoticePage = {
     <template #local-item="{ m }"><asn-notice-list :rows="[m.row]" :confirm="confirm" @action="(r, id) => $emit('action', r, id)" @dismiss="r => $emit('dismiss', r)" @yes="r => $emit('yes', r)" @no="r => $emit('no', r)"></asn-notice-list></template>
     <template #msg-extra="{ m }"><div class="m-notice-go" v-if="m.go"><asn-button @click="$emit('go', m.go)">{{ m.go.label }}</asn-button></div></template>
   </chat-pane>
-  <div class="m-scroll" v-else-if="chat || (cat !== NOTICE_CAT_ALL && !shownRows.length)"><asn-status kind="empty" text="這一類目前沒有通知。"></asn-status></div>
+  <div class="m-scroll" v-else-if="chat || (cat !== NOTICE_CAT_ALL && !shownRows.length)"><asn-status kind="empty" :text="t('notice_page.none_in_kind')"></asn-status></div>
   <asn-notice-list v-else-if="shownRows.length" :rows="shownRows" :confirm="confirm" @action="(r, id) => $emit('action', r, id)" @dismiss="r => $emit('dismiss', r)" @yes="r => $emit('yes', r)" @no="r => $emit('no', r)"></asn-notice-list>
-  <div class="m-scroll" v-else><div class="empty-list">還沒有通知。</div></div>`,
+  <div class="m-scroll" v-else><div class="empty-list">{{ t('notice_page.none') }}</div></div>`,
 }
 
 export function useNarrowNotice({ paneOnly, tab, fourthViewing, friends, log, locals = null, context = null, devices, roster, unread, markAllRead, refreshRoster, caps, screen = null, replaceState = null, refreshReplace = null }) {

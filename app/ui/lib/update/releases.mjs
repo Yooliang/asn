@@ -1,12 +1,13 @@
 // 版本紀錄（資料庫的 asn_site_releases，官網的藍圖與開發日誌讀同一份）：整理成設定「更新」要顯示的條目。電腦版與手機版共用，node 與瀏覽器都能跑。
 // 讀取走 Rust 的 site_releases 指令（介面的內容安全政策不放行 fetch）；網址、金鑰、欄位都在 Rust 端固定，這裡不傳任何參數（只有「重試」帶 force）。
 // 給人看的文字純繁體中文；內容一律只用文字插值，不當 HTML。
+import { t } from '../i18n/t.mjs'
 import { compareVersions } from './update.mjs'
 
 export const UNREADABLE_TEXT = '暫時讀不到版本紀錄'
 export const LOADING_TEXT = '讀取版本紀錄…'
-export const EMPTY_TEXT = '還沒有版本紀錄。'
-export const RETRY_LABEL = '重試'
+export const noReleasesText = () => t('releases.empty')
+export const releasesRetryLabel = () => t('common.try_again')
 
 const VERSION_RE = /^\d+\.\d+\.\d+$/
 
@@ -67,7 +68,7 @@ export async function rereadReleases(releases, read, now = () => Date.now()) {
 export const releasesNote = rel =>
   rel?.phase === 'error' ? (rel.text || UNREADABLE_TEXT)
     : rel?.phase === 'loading' ? LOADING_TEXT
-      : rel?.phase === 'ok' && !(rel.entries?.length) ? EMPTY_TEXT
+      : rel?.phase === 'ok' && !(rel.entries?.length) ? noReleasesText()
         : ''
 
 // ---- 重讀時機（#1501）：手機（Play 版）的紅點全靠這份清單，只在啟動讀一次會讓「一直開著的 App」永遠看不到新版 ----

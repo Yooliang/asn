@@ -1,13 +1,14 @@
+import { t } from '../i18n/t.mjs'
 import { copyText } from '../rooms/groups.mjs'
 
-export const COPY_LABEL = '複製'
-export const COPY_CODE_TIP = '複製這段程式碼'
+export const copyLabel = () => t('common.copy')
+export const copyCodeTip = () => t('copy_code.tip')
 export const COPIED_TEXT = '已複製'
 export const COPY_FAILED_TEXT = '複製沒有成功，請手動選取'
 
 const CODE_BLOCK_RE = /<pre class="md-code"><code>[\s\S]*?<\/code><\/pre>/g
 
-export const withCodeCopy = html => String(html).replace(CODE_BLOCK_RE, block => `<div class="md-pre"><button type="button" class="md-copy" aria-label="${COPY_CODE_TIP}">${COPY_LABEL}</button>${block}</div>`)
+export const withCodeCopy = html => String(html).replace(CODE_BLOCK_RE, block => `<div class="md-pre"><button type="button" class="md-copy" aria-label="${copyCodeTip()}">${copyLabel()}</button>${block}</div>`)
 
 export const codeOf = target => {
   const btn = target?.closest?.('.md-copy')

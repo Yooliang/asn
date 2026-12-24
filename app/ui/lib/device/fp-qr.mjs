@@ -1,9 +1,10 @@
+import { t } from '../i18n/t.mjs'
 // 把這台的指紋畫成 QR Code，讓手機用「確認指紋 → 用相機掃」掃來核對。手機要核對時這台會自動跳出視窗顯示它（#1863，panel.js 的 fpshow）。
 // 格子由 Rust 排好（device_own_fingerprint_qr 回 { size, rows }，rows 每列一個字串、'1' 是深色）；這裡只負責驗資料、畫在 canvas 上。
 // 只用 canvas 畫（不用 v-html、不用 innerHTML、不產生圖片網址）。四周留 4 格空白，每格預設 4 個像素（跳出的視窗畫大一點）。
 export const QR_TEXT = {
-  alt: '這台電腦的指紋 QR Code',
-  failed: '暫時做不出 QR Code，請稍後再試。',
+  get alt() { return t('fp_show.qr_alt') },
+  get failed() { return t('fp_show.qr_failed_retry') },
 }
 
 /** 每格幾個像素 */

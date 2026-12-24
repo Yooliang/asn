@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 import { watchConfirmDismiss } from './dialog.mjs'
 
 
@@ -69,14 +70,14 @@ export const AsnActions = {
   template: `<div class="asn-actions"><slot></slot></div>`,
 }
 
-export const CONFIRM_NO_DEFAULT = '取消'
+export const confirmNoDefault = () => t('common.cancel')
 export const AsnConfirm = {
   name: 'AsnConfirm',
   components: { AsnButton, AsnActions },
   props: {
     text: { type: String, required: true },
     yes: { type: String, required: true },
-    no: { type: String, default: CONFIRM_NO_DEFAULT },
+    no: { type: String, default: () => confirmNoDefault() },
     busy: { type: Boolean, default: false },
     yesOff: { type: Boolean, default: false },
     danger: { type: Boolean, default: false },
@@ -100,7 +101,10 @@ export const AsnConfirm = {
 }
 
 export const STATUS_KINDS = Object.freeze(['busy', 'ok', 'warn', 'fail', 'empty', 'unreadable'])
-export const STATUS_TEXT = Object.freeze({ loading: '正在讀取…', retry: '重試' })
+export const STATUS_TEXT = Object.freeze({
+  get loading() { return t('ui_kit.loading') },
+  get retry() { return t('common.try_again') },
+})
 export function statusView({ kind = 'empty', retry = false } = {}) {
   const k = STATUS_KINDS.includes(kind) ? kind : 'empty'
   return { kind: k, classes: ['asn-status', `k-${k}`], spin: k === 'busy', retry: k === 'unreadable' && retry === true }
@@ -172,7 +176,7 @@ export const AsnHelp = {
   components: { AsnNote },
   props: {
     text: { type: String, required: true },           // 點開後的那一句
-    label: { type: String, default: '為什麼不能按' },  // 給螢幕報讀的鈕名
+    label: { type: String, default: () => t('ui_kit.why_disabled') },  // 給螢幕報讀的鈕名
   },
   setup() { return { open: globalThis.Vue.ref(false) } },
   template: `<button type="button" class="asn-help" :aria-label="label" :aria-expanded="open ? 'true' : 'false'" @click="open = !open">？</button><asn-note v-if="open">{{ text }}</asn-note>`,
@@ -190,14 +194,14 @@ export const AsnHoverTip = {
   template: `<span :class="cls()" :id="id" role="tooltip">{{ text }}</span>`,
 }
 
-export const MORE_MENU_LABEL = '更多動作'
+export const moreMenuLabel = () => t('ui_kit.more')
 export function moreMenuItems(items) {
   return (Array.isArray(items) ? items : []).filter(i => i && typeof i.key === 'string' && i.key && typeof i.label === 'string' && i.label)
     .map(i => ({ key: i.key, label: i.label, danger: i.danger === true }))
 }
 export const AsnMoreMenu = {
   name: 'AsnMoreMenu',
-  props: { items: { type: Array, default: () => [] }, label: { type: String, default: MORE_MENU_LABEL }, disabled: { type: Boolean, default: false } },
+  props: { items: { type: Array, default: () => [] }, label: { type: String, default: () => moreMenuLabel() }, disabled: { type: Boolean, default: false } },
   emits: ['pick'],
   setup(props, { emit }) {
     const { ref, computed } = globalThis.Vue

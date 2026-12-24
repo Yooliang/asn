@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { COUNT_CAP_TEXT, clockText, dayText, formatTokenCount, stampFull } from '../../ui/lib/usage/usage-format.mjs'
+import { countCapText, clockText, dayText, formatTokenCount, stampFull } from '../../ui/lib/usage/usage-format.mjs'
 import { SINCE_CONFIRM_MS, SINCE_MIN_GAP_MS, buildSinceBody, createSinceFlow, runSince, sinceErrorKind } from '../../ui/lib/usage/usage-since.mjs'
 import { USAGE_TEXT, usageView } from '../../ui/lib/usage/usage-model.mjs'
 import { USAGE_SINCE_TEXT } from '../../ui/lib/notice/plain-errors.mjs'
@@ -26,7 +26,7 @@ test('數字進位邊界：四捨五入後滿一萬就換下一級（9,999.5 萬
   assert.equal(formatTokenCount(99_995_000), '1 億', '9,999.5 萬 進位成 1 億'); assert.equal(formatTokenCount(99_994_000), '9,999 萬'); assert.equal(formatTokenCount(99_999_999), '1 億')
   assert.equal(formatTokenCount(999_500), '100 萬', '99.95 萬 進位成 100（取整數那一檔）'); assert.equal(formatTokenCount(999_400), '99.9 萬')
   assert.equal(formatTokenCount(999_950_000_000), '1 兆', '9,999.5 億 進位成 1 兆'); assert.equal(formatTokenCount(999_940_000_000), '9,999 億'); assert.equal(formatTokenCount(9_999_500_000_000), '10 兆', '兆也是小於 100 多一位小數，四捨五入成 10')
-  assert.equal(formatTokenCount(9_999_400_000_000_000), '9,999 兆'); assert.equal(formatTokenCount(9_999_500_000_000_000), COUNT_CAP_TEXT); assert.equal(formatTokenCount(10 ** 16), COUNT_CAP_TEXT); assert.equal(formatTokenCount(1e30), '9,999 兆+')
+  assert.equal(formatTokenCount(9_999_400_000_000_000), '9,999 兆'); assert.equal(formatTokenCount(9_999_500_000_000_000), countCapText()); assert.equal(formatTokenCount(10 ** 16), countCapText()); assert.equal(formatTokenCount(1e30), '9,999 兆+')
   for (const bad of [-1, -0.5, NaN, Infinity, -Infinity, null, undefined, '5', {}]) assert.equal(formatTokenCount(bad), '', String(bad))
   assert.equal(formatTokenCount(9_999.9), '9,999', '小數先去尾')
 })

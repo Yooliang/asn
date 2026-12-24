@@ -1,9 +1,10 @@
 // 「僅顯示」條目：本機程序掃描出來的代理（名單標 kind＝process、receivable＝false），只能看、不能收信。
 // 頁首不顯示忙碌、輸入框與傳送鈕禁用、通話鈕不提供；就算舊資料或競態仍送出，後台回 409 也轉成白話。
-import { AWAITING_SEND_ERROR } from './awaiting.mjs'
+import { t } from '../i18n/t.mjs'
+import { awaitingSendError } from './awaiting.mjs'
 
 export const DISPLAY_ONLY_TAG = '僅顯示，無法收信'
-export const DISPLAY_ONLY_ERROR = '這位夥伴只能顯示，不能收信'
+export const displayOnlyError = () => t('send_error.display_only')
 
 export const isDisplayOnly = f => Boolean(f) && (f.receivable === false || f.entryKind === 'process')
 
@@ -18,15 +19,15 @@ export const remoteInputAllowed = f => !isDisplayOnly(f) || f?.awaiting === true
 export const remoteComposeOn = ({ canInput, isRoom, friend, restartable }) => Boolean(canInput) && (Boolean(isRoom) || remoteInputAllowed(friend)) && !restartable
 
 export function displayOnlyHint(f) {
-  if (f?.awaiting === true) return AWAITING_SEND_ERROR   // 視窗開著、還沒進到對話的夥伴（#1635）
-  return DISPLAY_ONLY_ERROR
+  if (f?.awaiting === true) return awaitingSendError()   // 視窗開著、還沒進到對話的夥伴（#1635）
+  return displayOnlyError()
 }
 
 // 寄信失敗的後端字串（形如「send HTTP 409 not_receivable」）→ 給人看的白話；沒對到的原樣
 export function friendlySendError(msg) {
   const e = String(msg ?? '')
-  if (/not_receivable/.test(e)) return DISPLAY_ONLY_ERROR
-  if (/rate_limited|HTTP 429/.test(e)) return '傳得太頻繁了，請稍後再試。'
-  if (/body_too_long|too_long/.test(e)) return '這則訊息太長了，請分成幾則再傳。'
+  if (/not_receivable/.test(e)) return displayOnlyError()
+  if (/rate_limited|HTTP 429/.test(e)) return t('send_error.too_often')
+  if (/body_too_long|too_long/.test(e)) return t('send_error.too_long')
   return e
 }

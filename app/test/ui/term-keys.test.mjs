@@ -6,7 +6,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { hasIcon } from '../../ui/lib/chat/line-icons.mjs'
 import { TERM_KEYS, KEYS_TEXT, LOGIN_HOSTS, LOGIN_MAX, URL_SHORT, joinWrapped, stripAnsi, findLoginUrls, findNumberedOptions, numberKeys, numberKeySpan, urlButtonLabel, urlRowView, droppedGrew } from '../../ui/lib/term/term-keys.mjs'; import { jsSource } from '../helpers/js-module.mjs'
-import { CONFIRM_NO_DEFAULT } from '../../ui/lib/core/ui-kit.mjs'
+import { confirmNoDefault } from '../../ui/lib/core/ui-kit.mjs'
 import { URLS_DRAWER_TEXT } from '../../ui/parts/urls-drawer.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -134,7 +134,7 @@ test('#2737 網址長鈕的樣板：一顆長鈕（一個網址＝簡短網域�
   assert.doesNotMatch(css, /\.m-ops[a-z-]*[^{]*urls|urls-sheet|\.m-urls/, '抽屜一條 CSS 都沒新增')
   assert.equal(KEYS_TEXT.urlSheetTitle, '要開哪個連結？')
   assert.equal(KEYS_TEXT.cancel, undefined, '「取消」不再自己寫一份')
-  assert.equal(URLS_DRAWER_TEXT.cancel, CONFIRM_NO_DEFAULT, '抽屜的取消用共用的 CONFIRM_NO_DEFAULT'); assert.equal(URLS_DRAWER_TEXT.cancel, '取消'); assert.equal(URLS_DRAWER_TEXT.title, KEYS_TEXT.urlSheetTitle)
+  assert.equal(URLS_DRAWER_TEXT.cancel, confirmNoDefault(), '抽屜的取消用共用的 confirmNoDefault()'); assert.equal(URLS_DRAWER_TEXT.cancel, '取消'); assert.equal(URLS_DRAWER_TEXT.title, KEYS_TEXT.urlSheetTitle)
   const pc = jsSource('ui/lib/chat/chatpane/pane-compose.mjs')
   assert.match(pc, /const urlRow = computed\(\(\) => urlRowView\(numberKeyList\.value\.length \? \[\] : findLoginUrls\(screenPlain\.value\)\)\)/)
   assert.match(pc, /if \(row\.kind === 'one'\) openLogin\(row\.items\[0\]\)\s*else if \(row\.kind === 'many'\) emit\('urls-open'\)/)

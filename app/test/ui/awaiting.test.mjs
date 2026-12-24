@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { AWAITING_DETAIL, AWAITING_LABEL, AWAITING_STATUS, awaitingName, isAwaitingEntry } from '../../ui/lib/partner/awaiting.mjs'
+import { AWAITING_DETAIL, awaitingLabel, AWAITING_STATUS, awaitingName, isAwaitingEntry } from '../../ui/lib/partner/awaiting.mjs'
 import { buildFriends, statusOf } from '../../ui/lib/roster/roster.mjs'
 import { displayOnlyHint, isDisplayOnly } from '../../ui/lib/partner/display-only.mjs'
 import { statusNote } from '../../ui/lib/roster/tabs.mjs'
@@ -41,7 +41,7 @@ test('名單：認出來的夥伴顯示夥伴名與等確認狀態，說明句�
   assert.equal(isDisplayOnly(f), true, '仍然不能收信')
   assert.equal(statusNote(f.status), '(等你按確認)')
   assert.match(displayOnlyHint(f), /還沒進到對話/)
-  assert.equal(AWAITING_LABEL, '等你在那台電腦按確認')
+  assert.equal(awaitingLabel(), '等你在那台電腦按確認')
 })
 
 test('名單：別的僅顯示條目照舊（灰點執行中・僅顯示）', () => {

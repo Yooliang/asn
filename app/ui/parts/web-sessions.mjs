@@ -1,4 +1,4 @@
-import { AsnActions, AsnButton, AsnConfirm, AsnStatus, CONFIRM_NO_DEFAULT } from '../lib/core/ui-kit.mjs'
+import { AsnActions, AsnButton, AsnConfirm, AsnStatus, confirmNoDefault } from '../lib/core/ui-kit.mjs'
 import { ALL_KEY, WEB_SESSIONS_TEXT, createWebSessions, newWebSessionsState, sessionRowOf } from '../lib/device/web-sessions.mjs'
 import { AsnDeviceRow } from './device-list.mjs'
 import { useStack } from './layout.mjs'
@@ -15,7 +15,7 @@ export const AsnWebSessions = {
     const loading = computed(() => state.busy === 'load')
     const stack = useStack(props)
     onMounted(() => { void flow.load() })
-    return { T: WEB_SESSIONS_TEXT, NO: CONFIRM_NO_DEFAULT, ALL_KEY, state, flow, rows, loading, stack }
+    return { T: WEB_SESSIONS_TEXT, NO: confirmNoDefault(), ALL_KEY, state, flow, rows, loading, stack }
   },
   template: `<section class="ws-box dv-installbox">
     <div class="dv-sechead">

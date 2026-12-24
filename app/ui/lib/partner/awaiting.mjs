@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 // 「視窗開著，但還沒進到對話」的夥伴（#1635）：Claude 第一次的確認畫面（信任資料夾、略過權限的同意）還在等本人按，
 // 所以還沒寫出對話紀錄檔，名單原本看不到它。電腦端把它列成名單的「僅顯示」條目（kind＝process、receivable＝false），
 // 後台只保留 detail 等少數欄位，所以新版畫面靠 detail 的固定句認出它（舊版畫面照舊顯示灰點「執行中・僅顯示」加這句說明）。
@@ -6,8 +7,8 @@
 export const AWAITING_DETAIL = '視窗開著，但在等你按確認'
 /** 新版畫面給這類夥伴的狀態值（只在畫面內用，不會回報給後台） */
 export const AWAITING_STATUS = 'awaiting'
-export const AWAITING_LABEL = '等你在那台電腦按確認'
-export const AWAITING_SEND_ERROR = '這位夥伴的視窗開著，但還沒進到對話（在等你按確認），暫時不能收信'
+export const awaitingLabel = () => t('awaiting.label')
+export const awaitingSendError = () => t('awaiting.send_error')
 
 const NAME_RE = /^claude · (.+) #\d+$/
 

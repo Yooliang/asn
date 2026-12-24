@@ -6,14 +6,15 @@
 //   unknown     電腦還沒記住：灰色＋小「!」
 // 滑過（title）、長按（手機）或鍵盤聚焦會出現說明；aria-label 寫同一句。指紋圖形和線條圖示同一份（line-icons 的 fingerprint），
 // 現代外觀是線條版；復古 Aero 不隱藏，另外加一圈底色讓它在 Aero 的灰底上看得清楚（style.css 的 .fpm）。
+import { t } from '../i18n/t.mjs'
 import { iconShapes } from '../chat/line-icons.mjs'
 
 export const FP_MARK_TEXT = {
-  phoneOn: '已確認指紋',
-  phoneOff: '尚未確認指紋',
-  deskOn: fp8 => (fp8 ? `已記住指紋 ${fp8}` : '已記住指紋'),
-  deskOff: '還沒記住指紋',
-  signed: '同一個帳號，自動認得',
+  get phoneOn() { return t('fp_mark.verified') },
+  get phoneOff() { return t('fp_mark.not_verified') },
+  deskOn: fp8 => (fp8 ? t('fp_mark.saved_as', { fp: fp8 }) : t('fp_mark.saved')),
+  get deskOff() { return t('fp_mark.not_saved') },
+  get signed() { return t('fp_mark.same_account') },
 }
 export const FP_KINDS = ['confirmed', 'unconfirmed', 'remembered', 'unknown']
 const BADGE = {

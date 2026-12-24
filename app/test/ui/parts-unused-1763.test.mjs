@@ -35,7 +35,7 @@ const NON_COMPONENT_ALLOWANCE = {
   'ui/parts/look-panel.mjs: LOOK_SORT_HELP_NO_TAB': '同檔在用，匯出只給測試（roster-block-3301）',
   'ui/parts/look-panel.mjs: LOOK_USED_BY_TAB': '同檔在用，匯出只給測試（look-segmented-3308）',
   'ui/parts/notify-panel.mjs: NOTIFY_LAYOUTS': '版面宣告 split／stack，目前只有宣告、尚無畫面或測試引用',
-  'ui/parts/notify-panel.mjs: NOTIFY_SECTION_TITLE': '同檔元件在用，匯出目前尚無畫面或測試引用（只有 touch-inventory 盤點提到）',
+  'ui/parts/notify-panel.mjs: notifySectionTitle': '同檔元件在用，匯出目前尚無畫面或測試引用（只有 touch-inventory 盤點提到）',
   'ui/parts/phone-frame.mjs: PHONE_CHAT_HEAD_TEMPLATE': '同檔在用，匯出只給測試對模板（narrow-phone-drift）',
   'ui/parts/phone-frame.mjs: PHONE_OPS_TEMPLATE': '同檔在用，匯出只給測試對模板（narrow-phone-drift）',
   'ui/parts/update-panel.mjs: UPDATE_LAYOUTS': '版面宣告 split／stack，目前只有宣告、尚無畫面或測試引用',

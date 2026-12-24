@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 import { STEP_ACCOUNT, STEP_DEVICE, TEXT, checkName, stepLabel } from './onboard.mjs'
 import { AsnButton, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 
@@ -33,15 +34,15 @@ export const OnboardCard = {
         }
         if (last.value) { emit('done'); return }
         idx.value += 1
-      } catch (e) { error.value = String(e?.message ?? e) || '儲存沒有成功，請再試一次' } finally { busy.value = false }
+      } catch (e) { error.value = String(e?.message ?? e) || t('onboard.save_failed') } finally { busy.value = false }
     }
-    return { TEXT, STEP_ACCOUNT, STEP_DEVICE, step, last, head, hint, progress, accountText, deviceText, busy, error, note, submit }
+    return { TEXT, STEP_ACCOUNT, STEP_DEVICE, step, last, head, hint, progress, accountText, deviceText, busy, error, note, submit, t }
   },
   template: `<form class="onboard-form" @submit.prevent="submit" novalidate>
       <asn-note class="onboard-progress" v-if="progress">{{ progress }}</asn-note>
       <label class="onboard-field"><b>{{ head }}</b>
-        <input v-if="step === STEP_ACCOUNT" class="set-input" v-model="accountText" maxlength="40" autocomplete="off" enterkeyhint="done" :disabled="busy" aria-label="帳號名稱">
-        <input v-else class="set-input" v-model="deviceText" maxlength="40" autocomplete="off" enterkeyhint="done" :disabled="busy" aria-label="設備名稱">
+        <input v-if="step === STEP_ACCOUNT" class="set-input" v-model="accountText" maxlength="40" autocomplete="off" enterkeyhint="done" :disabled="busy" :aria-label="t('onboard.account_name')">
+        <input v-else class="set-input" v-model="deviceText" maxlength="40" autocomplete="off" enterkeyhint="done" :disabled="busy" :aria-label="t('onboard.device_name')">
       </label>
       <asn-note>{{ hint }}</asn-note>
       <asn-note v-if="note">{{ note }}</asn-note>

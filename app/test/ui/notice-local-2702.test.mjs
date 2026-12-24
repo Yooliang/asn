@@ -9,7 +9,7 @@ import {
   DISMISSED_KEY, AsnNoticeList, buildLocalNotices, confirmOf, createLocalNoticeStore, pruneDismissed, readDismissed, runLocalConfirm, unnumberedBatchKey, writeDismissed
 } from '../../ui/lib/notice/notice-local.mjs'
 import { plainChineseError } from '../../ui/lib/notice/plain-errors.mjs'
-import { FILL_NOT_LISTED, FILL_NOT_LISTED_HEAD, FILL_WAIT_MS, createKeylessWatch, listedHere } from '../../ui/lib/partner/keyless-watch.mjs'
+import { fillNotListed, FILL_NOT_LISTED_HEAD, FILL_WAIT_MS, createKeylessWatch, listedHere } from '../../ui/lib/partner/keyless-watch.mjs'
 import { createOpRunner, runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { UNKNOWN_PARTNER_PLAIN, isUnknownPartner, opErrorText, opProgressView } from '../../ui/lib/partner/partner-ops.mjs'
 import { currentResult, dismissResult } from '../helpers/page-result.mjs'
@@ -90,7 +90,7 @@ test('_2702_關掉_舊內建通道也一樣_縮水不再出現_多一位才再�
 })
 test('_2702_關掉_補好但還沒放回名單那則關得掉_prune之後仍關著', () => {
   const store = createLocalNoticeStore({ storage: memStore() })
-  const keyless = { removable: [], config: [], stuck: { names: ['乙', '丙'], text: FILL_NOT_LISTED }, loaded: true }
+  const keyless = { removable: [], config: [], stuck: { names: ['乙', '丙'], text: fillNotListed() }, loaded: true }
   const [row] = buildLocalNotices({ keyless, dismissed: store.st })
   assert.ok(row, 'stuck 那則會出現')
   store.dismiss(row)
@@ -142,7 +142,7 @@ test('_2702_通知列_舊內建通道夥伴_白話_不出現檔名與內部名�
   assert.equal(row.kind, 'keyless'); assert.equal(row.level, 'A'); assert.equal(row.dismissible, true)
   assert.match(row.title, /^這台電腦上有 2 位內建通道夥伴現在不會出現在名單上$/, '去重後兩位')
   assert.match(row.text, /^這台電腦上，Gemini、Grok 這 2 位的設定不完整，所以沒有出現在名單上/); assert.match(row.text, /按「修好並重新載入」，ASN 會替它們補齊設定並重新載入，讓它們回到名單。/); assert.doesNotMatch(row.text, /補完就會回到名單/)
-  assert.match(row.text, /這台電腦上還有 1 位舊的 Gemini 夥伴已經不能用了。按「移除舊夥伴」清掉它，再另外開新夥伴/)
+  assert.match(row.text, /這台電腦上還有 1 位舊的 Gemini 夥伴已經不能用了。按「移除舊夥伴」清掉，再另外開新夥伴/)
   assert.doesNotMatch(row.title + row.text, INTERNAL)
   assert.doesNotMatch(row.title + row.text, /資料不完整|固定編號|略過|名冊|舊筆|設定檔|agents/, '舊的內部用語不再出現')
   assert.deepEqual(row.actions.map(a => [a.id, a.label, a.disabled]), [['fill', '修好並重新載入', false], ['remove', '移除舊夥伴', false]])
@@ -252,14 +252,14 @@ test('_2702_三種結果_a_補好的人真的出現在名單上才算成功_沒�
 })
 test('_2702_三種結果_b_補好但沒放回名單_後端說沒載入_通知不消失_白話原因_原文進log', async () => {
   const logs = []
-  const b = bridge({ failWith: new Error(`${FILL_NOT_LISTED}；細節 xyz`) })
+  const b = bridge({ failWith: new Error(`${fillNotListed()}；細節 xyz`) })
   const w = createKeylessWatch({ status: b.status, remove: async () => ({}), fill: async () => { b.config = []; throw new Error(`${FILL_NOT_LISTED_HEAD}，請重新開啟 ASN。`) }, delay: async () => {}, log: (...a) => logs.push(a.join(' ')) })
   await w.refresh()
   const r = await w.fill()
-  assert.deepEqual(r, { ok: false, partial: true, text: FILL_NOT_LISTED })
+  assert.deepEqual(r, { ok: false, partial: true, text: fillNotListed() })
   assert.ok(logs.some(l => l.includes('補好編號但沒放回名單')), '原文進 log')
   const [row] = buildLocalNotices({ keyless: { ...w.st, removable: [] } })
-  assert.ok(row, '通知不得消失'); assert.ok(row.text.includes('乙、丙') && row.text.includes(FILL_NOT_LISTED.replace(/。$/, '') + '。') && !row.text.includes('。。'))
+  assert.ok(row, '通知不得消失'); assert.ok(row.text.includes('乙、丙') && row.text.includes(fillNotListed().replace(/。$/, '') + '。') && !row.text.includes('。。'))
   assert.equal(row.actions.length, 0, '設定已補好，不再有補好鈕')
   assert.doesNotMatch(r.text, INTERNAL)
 })
@@ -270,7 +270,7 @@ test('_2702_三種結果_b_等了約三十五秒名單上還是沒出現_也走�
   const w = createKeylessWatch({ status: b.status, remove: async () => ({}), fill: b.fill, delay, roster: () => (listed ? ['乙', '丙'] : []) })
   await w.refresh()
   const r = await w.fill()
-  assert.equal(r.partial, true); assert.equal(r.text, FILL_NOT_LISTED)
+  assert.equal(r.partial, true); assert.equal(r.text, fillNotListed())
   assert.equal(waits.reduce((a, x) => a + x, 0), FILL_WAIT_MS, '逾時就是 FILL_WAIT_MS')
   assert.equal(FILL_WAIT_MS, 35000)
   assert.equal(buildLocalNotices({ keyless: { ...w.st, removable: [] } }).length, 1)
@@ -341,7 +341,7 @@ test('_2702_守門_電腦_橫幅與名單底部那行拿掉_通知分頁掛本�
 })
 test('_2702_守門_成功提示要等補好的人回到名單才說_按下去當下不說', () => {
   const roster = read('ui/pages/list/core-roster.mjs'), local = read('ui/lib/notice/notice-local.mjs')
-  assert.match(local, /已補好 \$\{r\.count\} 位，\$\{r\.count === 1 \? '它' : '它們'\}回到名單了/)
+  assert.match(local, /t\('local_notice\.fixed', \{ n: r\.count \}\)/)
   assert.doesNotMatch(roster + local, /重新載入後它們會回到名單上|已補好，重新載入後/)
   assert.match(roster, /roster: \(\) => listedHere\(core\.snapshot\(\)\.friends, info\.node\)/, '用現有名單 snapshot、限這台、看編號')
   assert.match(roster, /runLocalConfirm\(c, \{ watch: keylessWatch/, '確認後的動作走同一個真函式')
@@ -351,13 +351,13 @@ const showLog = () => { const l = []; return { l, show: (k, t) => l.push([k, t])
 test('_2702_確認後_補好成功_才說已補好N位它們回到名單了_kind是ok', async () => {
   const s = showLog()
   await runLocalConfirm({ id: 'fill' }, { watch: { fill: async () => ({ ok: true, count: 2 }) }, keyless: {}, show: s.show })
-  assert.deepEqual(s.l, [['ok', '已補好 2 位，它們回到名單了']])
+  assert.deepEqual(s.l, [['ok', '已補好 2 位，它們回到名單了。']])
   const z = showLog()
   await runLocalConfirm({ id: 'fill' }, { watch: { fill: async () => ({ ok: true, count: 0 }) }, keyless: {}, show: z.show })
-  assert.deepEqual(z.l, [['ok', '已處理完，沒有需要補的']])
+  assert.deepEqual(z.l, [['ok', '已處理完，沒有需要補的。']])
 })
 test('_2702_確認後_補好失敗或沒放回名單_kind是fail_講白話原因', async () => {
-  for (const r of [{ ok: false, text: '補編號沒有成功' }, { ok: false, partial: true, text: FILL_NOT_LISTED }]) {
+  for (const r of [{ ok: false, text: '補編號沒有成功' }, { ok: false, partial: true, text: fillNotListed() }]) {
     const s = showLog()
     await runLocalConfirm({ id: 'fill' }, { watch: { fill: async () => r }, keyless: {}, show: s.show })
     assert.deepEqual(s.l, [['fail', r.text]])
@@ -377,7 +377,7 @@ test('_2702_確認後_移除成功與失敗各說各的_忙著時不假成功', 
 })
 test('_2702_按關掉_點擊到記錄到下一輪sync_補好沒放回名單那則仍關著', { timeout: 10000 }, async () => {
   const store = createLocalNoticeStore({ storage: memStore() })
-  const keyless = { removable: [], config: [], stuck: { names: ['乙'], text: FILL_NOT_LISTED }, loaded: true }
+  const keyless = { removable: [], config: [], stuck: { names: ['乙'], text: fillNotListed() }, loaded: true }
   const m = mountComponent(AsnNoticeList, V => V.reactive({ rows: buildLocalNotices({ keyless, dismissed: store.st }), confirm: null }))
   try {
     await m.trigger(m.findByText('關掉', 'button'), 'click')

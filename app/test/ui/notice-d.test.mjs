@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createNoticeDStore, readEntries, D_KEEP_MS, D_MAX, D_KEY } from '../../ui/lib/notice/notice-d-store.mjs'
-import { buildLocalNotices, notifiedRows, AsnNoticeList, NOTIFY_ENDED } from '../../ui/lib/notice/notice-local.mjs'
+import { buildLocalNotices, notifiedRows, AsnNoticeList } from '../../ui/lib/notice/notice-local.mjs'
 import { createNotify, registerSink } from '../../ui/lib/notice/notify.mjs'
 import { createTellHost } from '../../ui/lib/chat/chatpane/pane-bar.mjs'
 import { MESSAGES } from '../../ui/lib/notice/message-table.mjs'
@@ -58,9 +58,9 @@ test('#4362 通知分頁顯示：新的在前，帶時間、次數與已結束�
   const rows = notifiedRows([entry({ dkey: 'a', at: 1_000_000, count: 1 }), entry({ dkey: 'b', text: '新的', at: 2_000_000, count: 3, ended: true })], 2_000_000)
   assert.deepEqual(rows.map(r => r.title), ['新的', '字'])
   assert.match(rows[0].note, /共 3 次/)
-  assert.ok(rows[0].note.includes(NOTIFY_ENDED))
+  assert.ok(rows[0].note.includes('已結束'))
   assert.equal(rows[0].dismissible, false)
-  assert.equal(rows[1].note.includes(NOTIFY_ENDED), false)
+  assert.equal(rows[1].note.includes('已結束'), false)
 })
 
 test('#4362 通知分頁顯示：排在本機要你動手的通知後面，一起交給同一個清單元件', async () => {

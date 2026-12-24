@@ -1,9 +1,10 @@
+import { t } from '../i18n/t.mjs'
 export const AUTH_PENDING_MS = 180000
 export const AUTH_PENDING_POLL_MS = 10000
 export const AUTH_PENDING_TEXT = Object.freeze({
-  pending: '授權確認中…',
-  timeout: '還沒確認到授權結果，可以再試一次。',
-  failed: '那台回報仍未授權，可以再試一次。',
+  get pending() { return t('auth_pending.pending') },
+  get timeout() { return t('auth_pending.timeout') },
+  get failed() { return t('auth_pending.failed') },
 })
 const NOTE_KIND = Object.freeze({ pending: 'busy', timeout: 'empty', failed: 'fail' })
 

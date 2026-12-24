@@ -1,11 +1,12 @@
+import { t } from '../lib/i18n/t.mjs'
 import { AsnButton, AsnNote } from '../lib/core/ui-kit.mjs'
 import { LineIcon } from '../lib/chat/line-icons.mjs'
 import { OP_LABEL } from '../lib/partner/partner-ops.mjs'
 
 const HANDOVER_CARD_TEXT = Object.freeze({
-  title: '上下文快滿了',
-  body: '這位夥伴的對話已經很長，換班接手會請它寫好交接檔，由新視窗接著做。',
-  busy: '換班中…',
+  get title() { return t('handover_card.title') },
+  get body() { return t('handover_card.body') },
+  get busy() { return t('handover_card.busy') },
 })
 
 export const AsnHandoverCard = {

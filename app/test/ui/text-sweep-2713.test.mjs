@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
-import { buildLocalNotices, runLocalConfirm, dismissNote, DISMISS_NOTE, DISMISS_NOTE_ONE } from '../../ui/lib/notice/notice-local.mjs'
-import { FILL_NOT_LISTED } from '../../ui/lib/partner/keyless-watch.mjs'
+import { buildLocalNotices, runLocalConfirm, dismissNote } from '../../ui/lib/notice/notice-local.mjs'
+import { fillNotListed } from '../../ui/lib/partner/keyless-watch.mjs'
 import { BAD_REQUEST_TEXT, isBadRequest } from '../../ui/lib/notice/plain-errors.mjs'
 import { opErrorText, opProgressView, isNoPartnerTarget, NO_PARTNER_WINDOW_HEAD, NO_PARTNER_ID_HEAD, OUTSIDE_CONFIG_HEAD, REMOVE_HALF_HEAD, KEY_SHARED_HEAD } from '../../ui/lib/partner/partner-ops.mjs'
 import { runBanner } from '../../ui/lib/mobile/mobile-ops.mjs'
@@ -20,16 +20,16 @@ const read = f => readFileSync(new URL(f, rootUrl), 'utf8').replace(/\r\n/g, '\n
 const quietInfo = async fn => { const i = console.info; console.info = () => {}; try { return await fn() } finally { console.info = i } }
 
 test('_2702_補好但沒放回名單_第一行寫這台電腦', () => {
-  const [row] = buildLocalNotices({ keyless: { removable: [], config: [], stuck: { names: ['甲'], text: FILL_NOT_LISTED } } })
+  const [row] = buildLocalNotices({ keyless: { removable: [], config: [], stuck: { names: ['甲'], text: fillNotListed() } } })
   assert.ok(row.lines[0].startsWith('這台電腦上，甲：'), row.lines[0])
   // 前面已經有一行「這台電腦上」時不重複
-  const [two] = buildLocalNotices({ keyless: { removable: [], config: ['乙'], stuck: { names: ['甲'], text: FILL_NOT_LISTED } } })
+  const [two] = buildLocalNotices({ keyless: { removable: [], config: ['乙'], stuck: { names: ['甲'], text: fillNotListed() } } })
   assert.ok(two.lines[0].startsWith('這台電腦上，')); assert.ok(!two.lines[1].startsWith('這台電腦上'))
 })
 
 test('_2702_關掉的說明單複數分開_1 位寫這一位_2 位以上寫這幾位', () => {
-  assert.equal(dismissNote(1), DISMISS_NOTE_ONE); assert.equal(dismissNote(2), DISMISS_NOTE)
-  assert.doesNotMatch(DISMISS_NOTE_ONE, /這幾位/)
+  assert.match(dismissNote(1), /這一位/); assert.match(dismissNote(2), /這幾位/)
+  assert.doesNotMatch(dismissNote(1), /這幾位/)
   const one = buildLocalNotices({ keyless: { removable: ['甲'], config: [] } })[0]
   assert.doesNotMatch(one.note, /這幾位/); assert.match(one.note, /這一位/)
   const many = buildLocalNotices({ keyless: { removable: ['甲'], config: ['乙'] } })[0]

@@ -2,7 +2,7 @@
 // 還原驗證：tapFile 不走預覽、openDoc 拿掉大小檢查、saveViewer 退回只看 src、renderDocument 改用聊天的 renderMarkdown，各有一支紅。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { DOC_BROKEN, DOC_EMPTY, DOC_MAX_BYTES, DOC_TOO_BIG, dataUrlBlob, docText, previewKind } from '../../ui/lib/photo/doc-preview.mjs'
+import { docBroken, DOC_EMPTY, DOC_MAX_BYTES, DOC_TOO_BIG, dataUrlBlob, docText, previewKind } from '../../ui/lib/photo/doc-preview.mjs'
 import { SHARE_FILE_NO_SUPPORT, fileCardHint, fileCardMode, previewFileItems, sharePhoto } from '../../ui/lib/photo/photo-inline.mjs'
 import { renderDocument, renderMarkdown } from '../../ui/lib/chat/markdown.mjs'
 import { OLD_FILE, PAST, acts, att, backend, cardSub, clickCard, file, mountPane, settle, viewer } from '../helpers/saved-loc-pane.mjs'
@@ -45,8 +45,8 @@ test('解碼：UTF-8 照字出來；超過上限、不是 UTF-8、不是 data UR
   assert.equal(docText(urlOf('﻿# 標題')), '# 標題')
   assert.equal(docText(urlOf('a'.repeat(DOC_MAX_BYTES))).length, DOC_MAX_BYTES)
   assert.throws(() => docText(urlOf('a'.repeat(DOC_MAX_BYTES + 1))), { message: DOC_TOO_BIG })
-  assert.throws(() => docText(urlOf(Buffer.from([0xa4, 0xa4, 0xa4, 0xe5]))), { message: DOC_BROKEN })   // Big5 的「中文」
-  assert.throws(() => docText('https://example.com/a.md'), { message: DOC_BROKEN })
+  assert.throws(() => docText(urlOf(Buffer.from([0xa4, 0xa4, 0xa4, 0xe5]))), { message: docBroken() })   // Big5 的「中文」
+  assert.throws(() => docText('https://example.com/a.md'), { message: docBroken() })
 })
 
 test('渲染：和訊息同一套淨化（沒有腳本、不載外部圖片），但不換表情、不受聊天長度上限、超長的一段原樣顯示', () => {
@@ -107,7 +107,7 @@ test('電腦：點 md 卡片是預覽（不跳另存）；看得到排好的內�
 test('看不了的時候講白話，另存仍然能按：太大（不下載）、已損壞、下載失敗、空檔', async () => {
   const cases = [
     [md({ bytes: DOC_MAX_BYTES + 1 }), TEXT_MD, DOC_TOO_BIG, 0],
-    [md(), Buffer.from([0xff, 0xfe, 0xfd]), DOC_BROKEN, 1],
+    [md(), Buffer.from([0xff, 0xfe, 0xfd]), docBroken(), 1],
     [md(), new Error('附件超過保存期限（30 天），已刪除'), '附件超過保存期限（30 天），已刪除', 1],
     [md({ bytes: 0 }), '', DOC_EMPTY, 1],
   ]

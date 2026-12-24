@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n/t.mjs'
 import { AsnButton } from '../lib/core/ui-kit.mjs'
 import { NOTICE_CAT_ICON, noticeTime } from '../lib/notice/notice.mjs'
 
@@ -14,14 +15,14 @@ export const AsnNoticeFeedList = {
   },
   emits: ['update:cat', 'open', 'markAll'],
   setup() {
-    return { NOTICE_CAT_ICON, noticeTime }
+    return { NOTICE_CAT_ICON, noticeTime, t }
   },
   template: `<div class="asn-notice-feed" :class="headOnly ? 'is-head' : 'list'">
-  <div class="nt-chips" role="group" aria-label="通知分類">
+  <div class="nt-chips" role="group" :aria-label="t('notice_page.kinds')">
     <div class="nt-pill">
       <button v-for="c in cats" :key="c.key" class="nt-chip" type="button" :class="{ on: cat === c.key }" :aria-pressed="cat === c.key" @click="$emit('update:cat', c.key)">{{ c.label }}</button>
     </div>
-    <asn-button v-if="!headOnly" class="nt-all" :disabled="!unreadCount" @click="$emit('markAll')">全部標為已讀</asn-button>
+    <asn-button v-if="!headOnly" class="nt-all" :disabled="!unreadCount" @click="$emit('markAll')">{{ t('notice_page.mark_all') }}</asn-button>
   </div>
   <div class="nt-scroll" v-if="!headOnly">
     <slot></slot>
@@ -33,7 +34,7 @@ export const AsnNoticeFeedList = {
             <span class="b-line"><span class="b-nick">{{ r.title }}</span><time class="nt-time">{{ noticeTime(r.t) }}</time></span>
             <span class="b-psm" v-if="r.summary">{{ r.summary }}</span>
           </span>
-          <i class="nt-dot" v-if="r.unread" title="未讀" aria-label="未讀"></i>
+          <i class="nt-dot" v-if="r.unread" :title="t('notice_page.unread')" :aria-label="t('notice_page.unread')"></i>
         </button>
       </li>
     </ul>

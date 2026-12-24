@@ -1,8 +1,8 @@
 import { AsnDialog } from '../lib/core/dialog.mjs'
-import { AsnButton, CONFIRM_NO_DEFAULT } from '../lib/core/ui-kit.mjs'
+import { AsnButton, confirmNoDefault } from '../lib/core/ui-kit.mjs'
 import { KEYS_TEXT } from '../lib/term/term-keys.mjs'
 
-export const URLS_DRAWER_TEXT = Object.freeze({ get title() { return KEYS_TEXT.urlSheetTitle }, cancel: CONFIRM_NO_DEFAULT })
+export const URLS_DRAWER_TEXT = Object.freeze({ get title() { return KEYS_TEXT.urlSheetTitle }, get cancel() { return confirmNoDefault() } })
 
 export const AsnUrlsDrawer = {
   name: 'AsnUrlsDrawer',

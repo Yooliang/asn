@@ -8,10 +8,6 @@
       "lib/mobile/mobile-launch.mjs",
       "lib/partner/partner-ops.mjs"
     ],
-    "傳得太頻繁了，請稍後再試。": [
-      "lib/partner/display-only.mjs",
-      "lib/photo/photo.mjs"
-    ],
     "內建通道執行，沒有視窗": [
       "lib/chat/actionbar.mjs",
       "lib/launch/model-switch.mjs"
@@ -118,10 +114,6 @@
       "pages/panel/panel.html",
       "pages/setup-progress/setup-progress.html"
     ],
-    "等你在那台電腦按確認": [
-      "lib/partner/awaiting.mjs",
-      "lib/partner/partner-status.mjs"
-    ],
     "等你按確認": [
       "lib/partner/partner-status.mjs",
       "lib/tasks/task-manager.mjs"
@@ -145,14 +137,6 @@
     "請從清單選一個模型": [
       "lib/partner/partner-ops-ui.mjs",
       "lib/partner/partner-ops.mjs"
-    ],
-    "請選一個圖片檔。": [
-      "lib/avatar/avatar-canvas.mjs",
-      "lib/photo/photo-canvas.mjs"
-    ],
-    "讀不了這個圖片檔，請換一張。": [
-      "lib/avatar/avatar-canvas.mjs",
-      "lib/photo/photo-canvas.mjs"
     ],
     "送出失敗，請稍後再試": [
       "lib/mobile/mobile-launch.mjs",

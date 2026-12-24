@@ -3,6 +3,7 @@
 // 被後台擋（401／403）時不要一直打：連續被擋就把間隔加倍，最長 5 分鐘；查到一次就恢復 60 秒。
 // 畫面只說使用者能做什麼，HTTP 狀態碼與後台原文留在 console。
 
+import { t } from '../i18n/t.mjs'
 import { msgOf, isSignedOut } from '../notice/plain-errors.mjs'
 
 export const LAUNCHERS_LIST_POLL_MS = 60_000
@@ -26,7 +27,7 @@ export function shouldRefreshOnBell(lastAt, now, minGapMs = BELL_REFRESH_MIN_GAP
 
 // 給畫面的說明（接在「查不到這台電腦的設定：」後面）
 export function launchersErrorText(e) {
-  if (isAuthDenied(e)) return '這台電腦還沒有權限查看，請到「設定」確認已登入本人帳號'
-  if (isSignedOut(e)) return '請先到「設定」登入本人帳號'
-  return '暫時連不上，請稍後再試'
+  if (isAuthDenied(e)) return t('launchers.no_access')
+  if (isSignedOut(e)) return t('launchers.sign_in')
+  return t('launchers.offline')
 }

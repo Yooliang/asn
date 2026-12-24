@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { CHAT_LINK_KEY, CHAT_NOT_FOUND, CHAT_OPEN_FAILED, chatLinkOf, cleanedChatUrl, openChatLinkWhenReady, pendingChatLink, resolveChatLink, takeChatLink, withoutChatParam } from '../../ui/lib/web/web-chat-link.mjs'
+import { CHAT_LINK_KEY, chatNotFound, chatOpenFailed, chatLinkOf, cleanedChatUrl, openChatLinkWhenReady, pendingChatLink, resolveChatLink, takeChatLink, withoutChatParam } from '../../ui/lib/web/web-chat-link.mjs'
 
 const read = rel => fs.readFileSync(new URL(rel, import.meta.url), 'utf8')
 const PID = 'p_0123456789abcdef0123'
@@ -119,7 +119,7 @@ test('#6033 找不到那個對話、或網址的代號格式不對：白話說�
     const h = harness(link, { friends: true, rooms: true })
     await h.settle()
     assert.deepEqual(h.st.opened, [], link)
-    assert.deepEqual(h.st.failed, [CHAT_NOT_FOUND], link)
+    assert.deepEqual(h.st.failed, [chatNotFound()], link)
     assert.ok(h.st.logs.some(l => l.includes('找不到')), h.st.logs.join('\n'))
     assert.equal(h.storage.getItem(CHAT_LINK_KEY), null)
   }
@@ -128,7 +128,7 @@ test('#6033 找不到那個對話、或網址的代號格式不對：白話說�
 test('#6033 開對話出錯：白話說沒能打開，原文寫進記錄', async () => {
   const h = harness(PID, { friends: true, open: () => { throw new Error('視窗開不了') } })
   await h.settle()
-  assert.deepEqual(h.st.failed, [CHAT_OPEN_FAILED])
+  assert.deepEqual(h.st.failed, [chatOpenFailed()])
   assert.ok(h.st.logs.some(l => l.includes('視窗開不了')), h.st.logs.join('\n'))
 })
 

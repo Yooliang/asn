@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { AsnReleaseLog, AsnUpdatePanel, PLAY_ITEMS, reloadOnly, updateItems } from '../../ui/parts/update-panel.mjs'
 import { PLAY_BUTTON_LABEL, PLAY_LATEST_TEXT, PLAY_NOTICE_NOT_AUTO, playNewText, playUpdateView } from '../../ui/lib/update/play-update.mjs'
-import { RETRY_LABEL, UNREADABLE_TEXT } from '../../ui/lib/update/releases.mjs'
+import { releasesRetryLabel, UNREADABLE_TEXT } from '../../ui/lib/update/releases.mjs'
 import { settingNeeds } from '../../ui/lib/settings/setting-needs.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
@@ -149,9 +149,9 @@ test('版本記錄：電腦有「目前版本」「可更新」標籤與日期�
   for (const layout of ['split', 'stack']) {
     const m = mountComponent(AsnReleaseLog, { log: [], note: UNREADABLE_TEXT, retry: true, layout })
     try {
-      assert.equal(m.find('p').textContent.replace(RETRY_LABEL, ''), UNREADABLE_TEXT)
+      assert.equal(m.find('p').textContent.replace(releasesRetryLabel(), ''), UNREADABLE_TEXT)
       assert.equal(m.find('p').getAttribute('role'), 'status')
-      const btn = m.findByText(RETRY_LABEL, 'button')
+      const btn = m.findByText(releasesRetryLabel(), 'button')
       assert.ok(btn)
       await m.trigger(btn, 'click')
       assert.equal(m.emitted('retry').length, 1)

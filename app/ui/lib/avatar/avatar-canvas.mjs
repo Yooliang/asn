@@ -1,14 +1,15 @@
 // 上傳前的圖片處理（只能在瀏覽器／WebView 裡跑）：選到的圖 → 置中裁成正方形 → 縮成 96×96 → webp（不行就 png），並檢查 ≤ 32 KB。
 // 幾何與檢查規則在 avatar.mjs（純函式，有單元測試）；這裡只有畫布。
+import { t } from '../i18n/t.mjs'
 import { AVATAR_MAX_BYTES, AVATAR_PX, checkAvatarDataUrl, squareCrop } from './avatar.mjs'
 
 const MAX_FILE = 12 * 1024 * 1024
 
 export async function avatarFromFile(file) {
-  if (!file || !/^image\//.test(file.type)) throw new Error('請選一個圖片檔。')
-  if (file.size > MAX_FILE) throw new Error('圖片檔太大了（上限 12 MB），請換一張。')
+  if (!file || !/^image\//.test(file.type)) throw new Error(t('avatar_upload.not_image'))
+  if (file.size > MAX_FILE) throw new Error(t('avatar_upload.file_too_big'))
   let bmp
-  try { bmp = await createImageBitmap(file) } catch { throw new Error('讀不了這個圖片檔，請換一張。') }
+  try { bmp = await createImageBitmap(file) } catch { throw new Error(t('avatar_upload.unreadable')) }
   const { sx, sy, s } = squareCrop(bmp.width, bmp.height)
   const cv = document.createElement('canvas')
   cv.width = cv.height = AVATAR_PX
@@ -22,5 +23,5 @@ export async function avatarFromFile(file) {
   }
   const p = cv.toDataURL('image/png')
   if (checkAvatarDataUrl(p).ok) return p
-  throw new Error(`圖片太複雜，處理後超過 ${AVATAR_MAX_BYTES / 1024} KB，請換一張簡單一點的。`)
+  throw new Error(t('avatar_upload.too_complex', { size: AVATAR_MAX_BYTES / 1024 }))
 }

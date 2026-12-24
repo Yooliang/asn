@@ -1487,10 +1487,10 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
-   "key": "title|ui/parts/notify-panel.mjs|<asn-setting-section title=\"NOTIFY_SECTION_TITLE\">",
+   "key": "title|ui/parts/notify-panel.mjs|<asn-setting-section title=\"notifySectionTitle()\">",
    "kind": "title",
    "file": "ui/parts/notify-panel.mjs",
-   "anchor": "<asn-setting-section title=\"NOTIFY_SECTION_TITLE\">",
+   "anchor": "<asn-setting-section title=\"notifySectionTitle()\">",
    "status": "例外",
    "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
    "test": "test/ui/dialog-shell.test.mjs"

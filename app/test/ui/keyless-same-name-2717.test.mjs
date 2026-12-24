@@ -19,7 +19,7 @@ test('_2717_和現有夥伴同名的列出名字_說沒有補與要先改名_不
 test('_2717_同名的與可以補的同時有_兩句都在_補的按鈕還在', () => {
   const [row] = buildLocalNotices({ keyless: { removable: [], config: ['乙'], sameName: ['甲', '丙'] } })
   assert.ok(row.text.includes('乙') && row.text.includes('甲、丙這 2 位'))
-  assert.match(row.text, /還有甲、丙這 2 位和現有的夥伴同名，ASN 不會替它們補設定/)
+  assert.match(row.text, /還有甲、丙這 2 位和現有的夥伴同名，ASN 不會補設定/)
   assert.deepEqual(row.actions.map(a => a.id), ['fill'])
   assert.equal(row.title, '這台電腦上有 3 位內建通道夥伴現在不會出現在名單上')
 })
