@@ -1,7 +1,7 @@
 use super::room_cursor::{bad, room_cursor_step, ROOM_ACK_MAX};
 use super::timeutil::{civil_from_days, days_from_civil, parse_ts_ms};
 use serde_json::{json, Map, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) const LEDGER_VERSION: i64 = 1;
 pub(crate) const CLAIM_MS: i64 = 600_000;
@@ -110,8 +110,16 @@ fn good_rows(v: &Value) -> Option<&Vec<Value>> {
     (rows.iter().all(good_row) && rows.windows(2).all(|w| seq_of(&w[1]) > row_end(&w[0]))).then_some(rows)
 }
 
-fn gap_row(seq: i64, to: i64) -> Value {
-    json!({"v": LEDGER_VERSION, "k": "gap", "seq": seq, "to": to})
+fn gap_row(seq: i64, to: i64, unseen: bool) -> Value {
+    let mut row = json!({"v": LEDGER_VERSION, "k": "gap", "seq": seq, "to": to});
+    if unseen {
+        row["unseen"] = json!(true);
+    }
+    row
+}
+
+fn push_gaps(out: &mut Vec<Value>, parts: &[(i64, i64, bool)]) {
+    out.extend(parts.iter().filter(|(lo, hi, _)| lo <= hi).map(|(lo, hi, unseen)| gap_row(*lo, *hi, *unseen)));
 }
 
 fn for_me(row: &Value, member: &str) -> bool {
@@ -191,29 +199,73 @@ pub(crate) fn ledger_intake(input: &Value) -> Value {
         return answer(out, at, at < last);
     }
     let full = input["full"] == true;
-    let Some(since) = count(&input["since"]) else { return bad() };
-    if (since > written && written > 0) || (full && sorted.is_empty()) || sorted.iter().any(|r| seq_of(r) <= since) {
+    let (Some(since), Some(seen_from)) = (count(&input["since"]), count(&input["seen_from"])) else { return bad() };
+    if seen_from > since || (since > written && written > 0) || (full && sorted.is_empty()) || sorted.iter().any(|r| seq_of(r) <= since) {
         return bad();
     }
     if last < since {
         return json!({"error": "cloud_behind"});
     }
+    let unseen_to = if written == 0 { since } else { seen_from };
+    let split = |from: i64, to: i64| [(from, to.min(unseen_to), true), (from.max(unseen_to + 1), to, false)];
     for row in sorted {
         let seq = seq_of(row);
         if seq <= at {
             continue;
         }
-        if seq > at + 1 {
-            out.push(gap_row(at + 1, seq - 1));
-        }
+        push_gaps(&mut out, &split(at + 1, seq - 1));
         out.push(row.clone());
         at = seq;
     }
     if !full && last > at {
-        out.push(gap_row(at + 1, last));
+        push_gaps(&mut out, &split(at + 1, last));
         at = last;
     }
     answer(out, at, at < last)
+}
+
+pub(crate) fn ledger_fill(input: &Value) -> Value {
+    let (Some(rows), Some(member), Some(got)) = (good_rows(&input["rows"]), text(&input["member"]), input["got"].as_array()) else { return bad() };
+    let (Some(since), Some(last)) = (count(&input["since"]), count(&input["last_seq"])) else { return bad() };
+    let full = input["full"] == true;
+    if !got.iter().all(|r| good_row(r) && is_msg(r) && seq_of(r) > since && r["per"][member].is_object()) || (full && got.is_empty()) {
+        return bad();
+    }
+    if last < since {
+        return json!({"error": "cloud_behind"});
+    }
+    let fresh: BTreeMap<i64, &Value> = got.iter().map(|r| (seq_of(r), r)).collect();
+    let reach = if full { fresh.keys().last().copied().unwrap_or(0) } else { last };
+    let upto = rows.last().map_or(0, row_end).min(reach);
+    let mut out = Vec::new();
+    for row in rows {
+        let seq = seq_of(row);
+        if is_msg(row) {
+            let mut row = row.clone();
+            let mine = fresh.get(&seq).map(|new| new["per"][member].clone()).or_else(|| (seq > since && seq <= upto).then(|| json!({})));
+            if let (None, Some(mine)) = (row["per"].get(member), mine) {
+                row["per"][member] = mine;
+            }
+            out.push(row);
+            continue;
+        }
+        let unseen = row["unseen"] == true;
+        let parts = |from: i64, to: i64| {
+            if unseen {
+                vec![(from, to.min(since), true), (from.max(since + 1), to.min(upto), false), (from.max(since + 1).max(upto + 1), to, true)]
+            } else {
+                vec![(from, to, false)]
+            }
+        };
+        let mut from = seq;
+        for (at, new) in fresh.range(seq..=row_end(row)) {
+            push_gaps(&mut out, &parts(from, at - 1));
+            out.push((*new).clone());
+            from = at + 1;
+        }
+        push_gaps(&mut out, &parts(from, row_end(row)));
+    }
+    json!({"ok": true, "rows": out, "upto": upto})
 }
 
 #[derive(Clone, Default, PartialEq)]
@@ -403,6 +455,23 @@ fn uncovered(rows: &[Value], from: i64, last: i64) -> Option<(i64, i64)> {
     (next <= last).then_some((next, last))
 }
 
+fn unknown_to(desk: &Desk, seat: &Seat) -> Option<Value> {
+    let from = seat.acked.max(seat.visible) + 1;
+    let mut out: Vec<(i64, i64)> = Vec::new();
+    for row in desk.rows {
+        let (lo, hi) = (seq_of(row).max(from), row_end(row).min(desk.last));
+        let unknown = if is_msg(row) { row["per"].get(desk.member).is_none() && !seat.is_ahead(seq_of(row)) } else { row["unseen"] == true };
+        if lo > hi || !unknown {
+            continue;
+        }
+        match out.last_mut() {
+            Some(tail) if tail.1 == lo - 1 => tail.1 = hi,
+            _ => out.push((lo, hi)),
+        }
+    }
+    (!out.is_empty()).then(|| json!({"error": "need_views", "ranges": out.iter().map(|(lo, hi)| json!([lo, hi])).collect::<Vec<_>>()}))
+}
+
 struct Desk<'a> {
     rows: &'a [Value],
     letters: &'a Map<String, Value>,
@@ -431,8 +500,14 @@ impl<'a> Desk<'a> {
 
 pub(crate) fn ledger_advance(input: &Value) -> Value {
     let (Some(desk), Some(seat)) = (Desk::read(input), Seat::read(&input["seat"])) else { return bad() };
+    if seat.acked > desk.last || seat.ahead.iter().any(|(_, hi)| *hi > desk.last) {
+        return json!({"error": "need_pull"});
+    }
     if let Some(range) = uncovered(desk.rows, seat.acked.max(seat.visible), desk.last) {
         return need_archive(range);
+    }
+    if let Some(unknown) = unknown_to(&desk, &seat) {
+        return unknown;
     }
     let (todo, other): (Vec<&Value>, Vec<&Value>) = desk.messages(seat.acked.max(seat.visible)).partition(|r| desk.owes(r));
     let spans = |list: &[&Value]| list.iter().map(|r| json!([seq_of(r), seq_of(r)])).collect::<Vec<_>>();
@@ -463,6 +538,9 @@ pub(crate) fn ledger_window(input: &Value) -> Value {
     let (Some(desk), Some(seat), Some(now)) = (Desk::read(input), Seat::read(&input["seat"]), count(&input["now"])) else { return bad() };
     if let Some(range) = uncovered(desk.rows, seat.acked.min(seat.read).max(seat.visible), desk.last) {
         return need_archive(range);
+    }
+    if let Some(unknown) = unknown_to(&desk, &seat) {
+        return unknown;
     }
     let open = |r: &Value| !seat.settled(seq_of(r)) && desk.letter(seq_of(r)).phase(now) == "open";
     let (old, new): (Vec<&Value>, Vec<&Value>) = desk.messages(seat.visible).partition(|r| seq_of(r) <= seat.read);

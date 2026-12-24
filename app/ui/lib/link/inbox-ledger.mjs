@@ -22,7 +22,11 @@ const isCount = (v) => Number.isSafeInteger(v) && v >= 0
 const isRowSeq = (v) => isCount(v) && v > 0
 const pick = (from, keys) => Object.fromEntries(keys.filter((k) => from[k] !== undefined && from[k] !== null).map((k) => [k, from[k]]))
 const inRanges = (ranges, seq) => ranges.some(([lo, hi]) => seq >= lo && seq <= hi)
-const gapRow = (seq, to) => ({ v: LEDGER_VERSION, k: 'gap', seq, to })
+const gapRow = (seq, to, unseen = false) => ({ v: LEDGER_VERSION, k: 'gap', seq, to, ...(unseen ? { unseen: true } : {}) })
+const gapRows = (from, to, seen_from) => from > to ? [] : [
+  ...(from <= seen_from ? [gapRow(from, Math.min(to, seen_from), true)] : []),
+  ...(to > seen_from ? [gapRow(Math.max(from, seen_from + 1), to)] : []),
+]
 const rowEnd = (row) => row.k === 'gap' ? row.to : row.seq
 const forMe = (row, member) => row.per[member]?.for_me === true
 
@@ -84,7 +88,7 @@ export function ledgerScan({ lines }) {
   return { ok: true, rows, bad: badLines, repeated: repeated.sort((a, b) => a - b), holes, written_seq: rows.length ? rowEnd(rows[rows.length - 1]) : 0 }
 }
 
-export function ledgerIntake({ written_seq, since, rows, last_seq, full, push }) {
+export function ledgerIntake({ written_seq, since, seen_from, rows, last_seq, full, push }) {
   if (!isCount(written_seq) || !isCount(last_seq) || !Array.isArray(rows) || !rows.every((r) => goodRow(r) && r.k === 'msg')) return bad()
   const sorted = [...rows].sort((a, b) => a.seq - b.seq)
   if (sorted.some((r, i) => i > 0 && r.seq === sorted[i - 1].seq)) return bad()
@@ -99,19 +103,51 @@ export function ledgerIntake({ written_seq, since, rows, last_seq, full, push })
     }
     return { ok: true, rows: out, written_seq: at, pull: at < last_seq }
   }
-  if (!isCount(since) || (since > written_seq && written_seq > 0) || (full === true && !sorted.length) || sorted.some((r) => r.seq <= since)) return bad()
+  if (!isCount(since) || !isCount(seen_from) || seen_from > since || (since > written_seq && written_seq > 0) || (full === true && !sorted.length) || sorted.some((r) => r.seq <= since)) return bad()
   if (last_seq < since) return { error: 'cloud_behind' }
+  const unseen_to = written_seq === 0 ? since : seen_from
   for (const row of sorted) {
     if (row.seq <= at) continue
-    if (row.seq > at + 1) out.push(gapRow(at + 1, row.seq - 1))
+    out.push(...gapRows(at + 1, row.seq - 1, unseen_to))
     out.push(row)
     at = row.seq
   }
   if (full !== true && last_seq > at) {
-    out.push(gapRow(at + 1, last_seq))
+    out.push(...gapRows(at + 1, last_seq, unseen_to))
     at = last_seq
   }
   return { ok: true, rows: out, written_seq: at, pull: at < last_seq }
+}
+
+export function ledgerFill({ rows, member, since, got, last_seq, full }) {
+  if (!goodRows(rows) || !isText(member) || !isCount(since) || !isCount(last_seq) || !Array.isArray(got)) return bad()
+  if (!got.every((r) => goodRow(r) && r.k === 'msg' && r.seq > since && isObj(r.per[member])) || (full === true && !got.length)) return bad()
+  if (last_seq < since) return { error: 'cloud_behind' }
+  const fresh = new Map(got.map((r) => [r.seq, r]))
+  const end = rows.length ? rowEnd(rows[rows.length - 1]) : 0
+  const upto = Math.min(end, full === true ? Math.max(...fresh.keys()) : last_seq)
+  const out = []
+  for (const row of rows) {
+    if (row.k === 'msg') {
+      const mine = row.per[member] ?? fresh.get(row.seq)?.per[member] ?? (row.seq > since && row.seq <= upto ? {} : null)
+      out.push(mine ? { ...row, per: { ...row.per, [member]: mine } } : row)
+      continue
+    }
+    const gap = (from, to) => {
+      if (from > to) return
+      if (row.unseen !== true) { out.push(gapRow(from, to)); return }
+      out.push(...[[from, Math.min(to, since), true], [Math.max(from, since + 1), Math.min(to, upto), false], [Math.max(from, since + 1, upto + 1), to, true]]
+        .filter(([lo, hi]) => lo <= hi).map(([lo, hi, unseen]) => gapRow(lo, hi, unseen)))
+    }
+    let from = row.seq
+    for (const seq of [...fresh.keys()].filter((s) => s >= row.seq && s <= row.to).sort((a, b) => a - b)) {
+      gap(from, seq - 1)
+      out.push(fresh.get(seq))
+      from = seq + 1
+    }
+    gap(from, row.to)
+  }
+  return { ok: true, rows: out, upto }
 }
 
 const newLetter = () => ({ tries: 0, by: null, claimed_at: 0, until: 0, retry_at: 0, injected: false, replied: false, end: null, why: null })
@@ -191,6 +227,20 @@ function uncovered(rows, from, last) {
   return next <= last ? [next, last] : null
 }
 
+function unknownTo(rows, member, seat, last) {
+  const from = Math.max(seat.cursor.acked_seq, seat.visible_from_seq) + 1
+  const out = []
+  for (const row of rows) {
+    const lo = Math.max(row.seq, from)
+    const hi = Math.min(rowEnd(row), last)
+    if (lo > hi || !(row.k === 'gap' ? row.unseen === true : row.per[member] === undefined && !inRanges(seat.cursor.acked_ahead, row.seq))) continue
+    const tail = out[out.length - 1]
+    if (tail && tail[1] === lo - 1) tail[1] = hi
+    else out.push([lo, hi])
+  }
+  return out.length ? out : null
+}
+
 function readSeat(seat) {
   if (!isObj(seat) || !isCount(seat.read_seq) || !isCount(seat.visible_from_seq) || !isObj(seat.cursor) || !isCount(seat.cursor.acked_seq)) return null
   const { acked_ahead } = seat.cursor
@@ -201,8 +251,11 @@ export function ledgerAdvance({ rows, letters, member, seat, last_seq }) {
   const s = readSeat(seat)
   if (!s || !goodRows(rows) || !isObj(letters) || !isText(member) || !isCount(last_seq)) return bad()
   const acked = s.cursor.acked_seq
+  if (acked > last_seq || s.cursor.acked_ahead.some(([, hi]) => hi > last_seq)) return { error: 'need_pull' }
   const missing = uncovered(rows, Math.max(acked, s.visible_from_seq), last_seq)
   if (missing) return { error: 'need_archive', range: missing }
+  const unknown = unknownTo(rows, member, s, last_seq)
+  if (unknown) return { error: 'need_views', ranges: unknown }
   const mine = rows.filter((r) => r.k === 'msg' && r.seq > Math.max(acked, s.visible_from_seq) && r.seq <= last_seq)
   const spans = (list) => list.map((r) => [r.seq, r.seq])
   const room = { last_seq, todo: spans(mine.filter((r) => owes(r, member, letters))), other: spans(mine.filter((r) => !owes(r, member, letters))) }
@@ -225,6 +278,8 @@ export function ledgerWindow({ rows, letters, member, seat, last_seq, now }) {
   const { acked_seq: acked, acked_ahead: ahead } = s.cursor
   const missing = uncovered(rows, Math.max(Math.min(acked, s.read_seq), s.visible_from_seq), last_seq)
   if (missing) return { error: 'need_archive', range: missing }
+  const unknown = unknownTo(rows, member, s, last_seq)
+  if (unknown) return { error: 'need_views', ranges: unknown }
   const seen = rows.filter((r) => r.k === 'msg' && r.seq > s.visible_from_seq && r.seq <= last_seq)
   const settled = (seq) => seq <= acked || inRanges(ahead, seq)
   const waiting = seen.filter((r) => r.seq <= s.read_seq && !settled(r.seq) && owes(r, member, letters) && phaseOf(letters, r.seq, now) === 'open')

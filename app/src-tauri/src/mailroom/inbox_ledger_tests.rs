@@ -10,6 +10,7 @@ fn call(rule: &str, input: &Value) -> Value {
         "hot_row" => ledger_hot_row(input),
         "scan" => ledger_scan(input),
         "intake" => ledger_intake(input),
+        "fill" => ledger_fill(input),
         "letter_step" => ledger_letter_step(input),
         "letters" => ledger_letters(input),
         "letter_phase" => ledger_letter_phase(input),
