@@ -119,8 +119,8 @@ export const BAR_PROBES = {
   offline: { bar: [['call', '通話', true], ['window', '喚醒', false], ['model', '切換模型', true], ['subs', '子代理', true], ['tasks', '工作項目', true], ['manage', '管理', false]], wake: true },
   acp: { bar: [['call', '通話', false], ['window', 'ACP 模式', true], ['model', '切換模型', false], ['subs', '子代理', true], ['tasks', '工作項目', true], ['manage', '管理', false]] },
   claudeMenu: { bar: [['call', '通話', false], ['window', '終端', true], ['model', '切換模型', false], ['subs', '子代理', false], ['tasks', '工作項目', true], ['manage', '管理', false]], manageMenu: { on: ['詳情', '改名', '關閉視窗', '換班接手'] } },
-  cloud: { bar: [['call', '通話', false], ['window', '終端', true], ['model', '切換模型', true], ['subs', '子代理', true], ['tasks', '工作項目', true], ['manage', '管理', false]], manageMenu: { note: '雲端代理，沒有視窗可管', off: ['詳情', '改名', '關閉視窗', '換班接手'] } },
-  cloudOffline: { bar: [['call', '通話', true], ['window', '終端', true], ['model', '切換模型', true], ['subs', '子代理', true], ['tasks', '工作項目', true], ['manage', '管理', false]], manageMenu: { note: '雲端代理，沒有視窗可管', off: ['詳情', '改名', '關閉視窗', '換班接手'] } },
+  cloud: { bar: [['call', '通話', false], ['window', '終端', true], ['model', '切換模型', true], ['subs', '子代理', true], ['tasks', '工作項目', true], ['manage', '管理', false]], manageMenu: { on: ['封存', '邀請成員'], gone: ['詳情', '改名', '關閉視窗', '換班接手'] } },
+  cloudOffline: { bar: [['call', '通話', true], ['window', '終端', true], ['model', '切換模型', true], ['subs', '子代理', true], ['tasks', '工作項目', true], ['manage', '管理', false]], manageMenu: { on: ['封存', '邀請成員'], gone: ['詳情', '改名', '關閉視窗', '換班接手'] } },
   tasks: { bar: [['call', '通話', false], ['window', '終端', true], ['model', '切換模型', false], ['subs', '子代理', false], ['tasks', '工作項目', false], ['manage', '管理', false]], badge: '3', taskItems: ['建置', '跑測試', '還有 1 件沒列出'], header: 'demo' },
 }
 
