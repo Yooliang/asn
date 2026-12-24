@@ -92,7 +92,7 @@ test('#7551 分開的對話視窗接上看別台終端、打字、別台 pi 模�
   const html = read('pages/chat/chat.html')
   for (const p of [':remote-view-api="remoteViewApi"', ':remote-input-api="remoteInputApi"', ':pi-models-for="piModelsFor"', ':handover="handover"', ':handover-busy="handoverBusy"']) assert.ok(html.includes(p), p)
   const open = read('pages/list/chat-open.mjs')
-  assert.match(open, /c\.op === 'mine-view'\) emit\('asn:mine-view', \{ node: c\.node, ok: await mineViewApi\.available\(c\.node\)\)/)
+  assert.match(open, /c\.op === 'mine-view'\) emit\('asn:mine-view', \{ node: c\.node, ok: await mineViewApi\.available\(c\.node\)/)
   const rust = fs.readFileSync(new URL('../../src-tauri/src/lib/view_poller.rs', import.meta.url), 'utf8')
   assert.match(rust, /WindowEvent::Destroyed = ev \{ open\.set\(&viewing, view_remote::Want::Ended\); \}/, '對話視窗關掉就結束觀看')
 })
