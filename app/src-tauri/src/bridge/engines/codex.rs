@@ -6,12 +6,14 @@ use crate::bridge::roster::Window;
 use crate::nowin::NoWindow;
 use serde_json::{json, Value};
 use held::queue_paused;
+use outstanding::Out;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 mod held;
+mod outstanding;
 
 pub const TESTED_VERSION: &str = "0.154.0";
 pub const ENGINE_ID: &str = "codex";
@@ -218,15 +220,6 @@ struct CW {
     path: Option<String>,
 }
 
-struct Out {
-    thread_id: String,
-    name: String,
-    t0: u64,
-    warned: bool,
-    told_held: bool,
-    closed_at: Option<u64>,
-}
-
 struct Inner {
     ctx: EngineCtx,
     bin: CodexBin,
@@ -246,11 +239,10 @@ struct Inner {
     health: Mutex<Health>,
     by_name: Mutex<HashMap<String, CW>>,
     outstanding: Mutex<HashMap<String, Out>>,
+    saved: Mutex<String>,
     polling: AtomicBool,
     reader: tokio::sync::Mutex<Option<Rpc>>,
-    /// 同一個 app-server 的另一個把手：stop() 要當下就叫停（登記要收的群組），不能等 `reader` 的鎖
     live: Mutex<Option<Rpc>>,
-    /// 排進 Codex 佇列一次一封、依收到的順序（對方視窗會照順序處理）：deliver 只把信放進這個通道，由 start 啟動的單一任務處理
     queue_tx: Mutex<Option<tokio::sync::mpsc::UnboundedSender<(String, String, String)>>>,
     warned: Mutex<HashSet<String>>,
     stopped: AtomicBool,
@@ -282,6 +274,7 @@ impl CodexEngine {
             health: Mutex::new(Health { ok: true, ..Default::default() }),
             by_name: Mutex::new(HashMap::new()),
             outstanding: Mutex::new(HashMap::new()),
+            saved: Mutex::new(String::new()),
             polling: AtomicBool::new(false),
             reader: tokio::sync::Mutex::new(None),
             live: Mutex::new(None),
@@ -570,7 +563,8 @@ impl Inner {
             return self.fail(&id, format!("排進 Codex 佇列失敗：{}", e.chars().take(200).collect::<String>()));
         }
         let _ = self.ctx.events.send(EngineEvent::Sent(id.clone()));
-        self.outstanding.lock().unwrap().insert(id, Out { thread_id: w.thread_id, name: to, t0: now_ms(), warned: false, told_held: false, closed_at: None });
+        self.outstanding.lock().unwrap().insert(id, Out { thread_id: w.thread_id, name: to, t0: now_ms(), ..Out::default() });
+        self.save_outstanding();
         self.start_polling();
     }
 
@@ -654,6 +648,7 @@ impl Inner {
                     break;
                 }
                 me.poll_tick().await;
+                me.save_outstanding();
                 if !me.polling.load(Ordering::SeqCst) {
                     break;
                 }
@@ -672,6 +667,7 @@ impl Engine for CodexEngine {
         let i = self.i.clone();
         crate::rt::spawn(async move {
             i.ensure_probed().await;
+            i.restore_outstanding();
             while let Some((id, to, text)) = rx.recv().await {
                 if i.stopped.load(Ordering::SeqCst) {
                     break;
