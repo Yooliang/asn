@@ -65,6 +65,9 @@ Deno.test("通知：只收對方節點、種類、指紋；寄出後敲門鈴", 
   assertEquals(r.body, { notify: "sent" });
   assertEquals(m.calls[0].args, { p_node: me.id, p_peer: "hom7a1", p_kind: "first", p_fp: "0123456789abcdef" });
   assertEquals(m.rung, ["bell-a"]);
+  const again = mk({ ok: true, notify: "sent", bell_topics: [] });
+  assertEquals((await handleDevicePairAction(again.deps, me, "device_key_alert", { peer: "hom7a1", kind: "repaired", fp: "0123456789abcdef" }, null)).status, 200);
+  assertEquals(again.calls[0].args.p_kind, "repaired");
   for (const b of [{ peer: "../x", kind: "first", fp: "0123456789abcdef" }, { peer: "x", kind: "other", fp: "0123456789abcdef" }, { peer: "x", kind: "changed", fp: "XYZ" }, { peer: "x", kind: "first" }]) {
     const bad = mk();
     assertEquals((await handleDevicePairAction(bad.deps, me, "device_key_alert", b, null)).status, 400, JSON.stringify(b));

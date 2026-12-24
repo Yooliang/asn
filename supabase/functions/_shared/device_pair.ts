@@ -11,7 +11,7 @@ export type DevicePairDeps = {
 
 const NODE_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const FP_RE = /^[0-9a-f]{16,32}$/;
-const ALERT_KINDS = ["first", "changed"];
+const ALERT_KINDS = ["first", "changed", "repaired"];
 const PLATFORMS = ["desktop", "android"];
 
 const EXTRA_STATUS: Record<string, Reply> = {

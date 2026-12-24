@@ -762,10 +762,13 @@ pub mod live {
         dir.join(KEY_FILE).is_file()
     }
 
-    /// 通知本人：第一次記住（只有 T 寄）或公鑰換了（兩邊都寄）。送不出去只記 log
     pub async fn alert(relay: &Relay, peer: &str, kind: &str, sign_pub: &str) {
-        let body = json!({ "peer": peer, "kind": kind, "fp": fingerprint(sign_pub) });
-        if let Err(e) = relay.api("device_key_alert", Some(body)).await {
+        let send = |k: &str| relay.api("device_key_alert", Some(json!({ "peer": peer, "kind": k, "fp": fingerprint(sign_pub) })));
+        let mut out = send(kind).await;
+        if kind == "repaired" && out.is_err() {
+            out = send("first").await;
+        }
+        if let Err(e) = out {
             elog!("[ASN] 設備金鑰通知送不出去：{e}");
         }
     }
