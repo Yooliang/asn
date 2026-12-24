@@ -23,14 +23,14 @@ const WHY = '現在連不上 ASN，請稍後再試。'
 
 const LAYOUTS = {
   寬版: () => ({ catKey: 'devices' }),
-  手機: () => narrowPanelProps(acctPage('Q'), {}),
+  手機: at => narrowPanelProps(acctPage(at), {}),
 }
-async function open(layout, cloud = null) {
+async function open(layout, cloud = null, at = 'Q') {
   let st
   const m = mountComponent(SettingsPanel, Vue => {
     st = Vue.reactive({ devices: cloud ? [] : devices(), accounts: {}, version: '1', known: null, renameError: '', renameNode: '' })
     const cloudClaim = cloud ? createCloudClaim({ api: cloud, reactive: Vue.reactive, status: async () => ({ signed_in: true }) }) : null
-    return { st, meAv: '', ...LAYOUTS[layout](), ...(cloudClaim ? { cloudClaim } : {}) }
+    return { st, meAv: '', ...LAYOUTS[layout](at), ...(cloudClaim ? { cloudClaim } : {}) }
   })
   await settle(m)
   const btn = text => [...m.container.querySelectorAll('button')].filter(b => b.textContent.trim() === text)
@@ -73,34 +73,79 @@ for (const layout of Object.keys(LAYOUTS)) {
   })
 }
 
-test('#7597 雲端代理改名沒存成也一樣；改成功就收起來', async () => {
-  let down = true, name = '代理甲'
+const reasons = m => [...m.container.querySelectorAll('.asn-status')].map(e => e.textContent.trim()).filter(Boolean)
+const cloudNode = name => ({ id: 'C1', name, kind: 'cloud', created_at: '2026-11-01T00:00:00Z', last_seen_at: '2026-12-01T00:00:00Z' })
+for (const layout of Object.keys(LAYOUTS)) {
+  test(`#7597 ${layout}：雲端代理改名沒存成，字留著、原因只寫一次；改成功就收起來`, async () => {
+    let down = true, name = '代理甲'
+    const p = await open(layout, {
+      list: async () => ({ nodes: [cloudNode(name)] }),
+      rename: async (id, next) => { if (down) throw new Error('network error'); name = next },
+    }, 'C1')
+    try {
+      const before = reasons(p.m)
+      await p.click(p.btn('改名')[0])
+      await p.save('代理乙')
+      assert.equal(p.input()?.value, '代理乙')
+      const why = reasons(p.m).filter(t => !before.includes(t))
+      assert.equal(why.length, 1, `原因要剛好一句：${why.join('｜')}`)
+      await p.click(p.btn('取消')[0])
+      assert.deepEqual(reasons(p.m), before, '取消就把原因收掉')
+      await p.click(p.btn('改名')[0])
+      assert.equal(p.input().value, '代理甲')
+      down = false
+      await p.save('代理乙')
+      assert.equal(p.input(), null)
+      assert.equal(name, '代理乙')
+    } finally { p.m.unmount() }
+  })
+
+  test(`#7597 ${layout}：雲端代理撤銷沒成功，原因只寫一次`, async () => {
+    const p = await open(layout, {
+      list: async () => ({ nodes: [cloudNode('代理甲')] }),
+      revoke: async () => { throw new Error('network error') },
+    }, 'C1')
+    try {
+      const before = reasons(p.m)
+      await p.click(p.m.container.querySelector('.dv-revoke, .m-dv-revoke') ?? p.btn('撤銷')[0])
+      await p.click(p.m.container.querySelector('.asn-confirm button:last-child'))
+      const why = reasons(p.m).filter(t => !before.includes(t))
+      assert.equal(why.length, 1, `原因要剛好一句：${why.join('｜')}`)
+    } finally { p.m.unmount() }
+  })
+
+  test(`#7597 ${layout}：等結果時又按改名在打別的字，晚到的失敗不蓋掉`, async () => {
+    const p = await open(layout)
+    try {
+      await p.click(p.btn('改名')[0])
+      await p.save('新書房')
+      await p.click(p.btn('改名')[0])
+      p.input().value = '正在打的'
+      await p.m.trigger(p.input(), 'input')
+      await p.fail()
+      assert.equal(p.input().value, '正在打的')
+    } finally { p.m.unmount() }
+  })
+}
+
+test('#7597：雲端代理等結果時換到另一台，晚到的失敗不會在另一台打開輸入框', async () => {
+  let fail
   const p = await open('寬版', {
-    list: async () => ({ nodes: [{ id: 'C1', name, kind: 'cloud', created_at: '2026-11-01T00:00:00Z', last_seen_at: '2026-12-01T00:00:00Z' }] }),
-    rename: async (id, next) => { if (down) throw new Error('network error'); name = next },
+    list: async () => ({ nodes: [cloudNode('代理甲'), { ...cloudNode('代理乙'), id: 'C2' }] }),
+    rename: () => new Promise((_, no) => { fail = () => no(new Error('network error')) }),
   })
   try {
     await p.click(p.btn('改名')[0])
-    await p.save('代理乙')
-    assert.equal(p.input()?.value, '代理乙')
-    assert.ok(p.input().closest('form').querySelector('.asn-status')?.textContent.trim(), '要看得到原因')
-    down = false
-    await p.save()
+    await p.save('新名字')
+    const from = p.m.container.querySelector('.dv-name').textContent
+    await p.click(p.m.container.querySelector('.dv-back'))
+    for (const b of p.btn('詳情')) {
+      await p.click(b)
+      if (p.m.container.querySelector('.dv-name').textContent !== from) break
+      await p.click(p.m.container.querySelector('.dv-back'))
+    }
+    assert.notEqual(p.m.container.querySelector('.dv-name').textContent, from)
+    fail(); await settle(p.m)
     assert.equal(p.input(), null)
-    assert.equal(name, '代理乙')
-    assert.equal(p.m.container.querySelector('.dv-cards .asn-status[role=status]')?.textContent.trim() ?? '', '')
-  } finally { p.m.unmount() }
-})
-
-test('#7597 雲端代理撤銷沒成功，詳情上看得到原因', async () => {
-  const p = await open('寬版', {
-    list: async () => ({ nodes: [{ id: 'C1', name: '代理甲', kind: 'cloud', last_seen_at: '2026-12-01T00:00:00Z' }] }),
-    revoke: async () => { throw new Error('network error') },
-  })
-  try {
-    await p.click(p.m.container.querySelector('.dv-revoke'))
-    await p.click(p.m.container.querySelector('.asn-confirm button:last-child'))
-    assert.ok(p.btn('改名').length, '還留在詳情')
-    assert.ok(p.m.container.querySelector('.dv-cards .asn-status')?.textContent.trim(), '要看得到原因')
   } finally { p.m.unmount() }
 })
