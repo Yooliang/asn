@@ -8,6 +8,7 @@ import { offlineNames } from './group-offline.mjs'
 import { makeRoomApi } from '../core/tauri.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
 import { nextCardRequest } from './card-submit.mjs'
+import { createReadAgain } from './read-again.mjs'
 
 const CARD_GONE = /\b(already_decided|expired|not_found|ai_left)\b/
 const CARD_STALE = /\bcard_empty\b/
@@ -66,12 +67,13 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   }
 
   let reading = new Set()
-  const lastReceiptsAt = {}   // 群組代號 → 上次問已讀的時間（一般讀取與補查都算）
+  const lastReceiptsAt = {}
   let noWakes = false
-  // 讀一個群組的新訊息（第一次讀最近 ROOM_FIRST_LOAD 則）；回 true＝有新資料
+  const again = createReadAgain({ read: id => read(id, { force: true }) })
   async function read(id, { force = false, mark } = {}) {
     const room = raw(id), row = rowOf(id)
-    if (!room || !row || reading.has(id)) return false
+    if (!room || !row) return false
+    if (reading.has(id)) { if (force || needsRead(st.logs[id] ?? [], row.lastSeq)) again.busy(id); return false }
     const ident = identityOf(id)
     if (!ident.key) { st.note = '這個群組裡沒有你的身分，沒辦法讀取。'; st.readErr[id] = st.note; return false }
     const log = st.logs[id] ?? []
@@ -100,7 +102,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
       st.note = ''
       delete st.readErr[id]
       return true
-    } catch (e) { st.note = roomErrorText(e) || ROOM_LOAD_FAIL_TEXT; st.readErr[id] = st.note; return false } finally { reading.delete(id) }
+    } catch (e) { st.note = roomErrorText(e) || ROOM_LOAD_FAIL_TEXT; st.readErr[id] = st.note; return false } finally { reading.delete(id); again.ended(id, !st.readErr[id]) }
   }
 
   async function loadBack(id, seq) {
@@ -246,5 +248,5 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     return true
   }
 
-  return { st, raw, rows, rowOf, identityOf, refresh, read, loadBack, loadCards, open, view, noteFail, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
+  return { st, raw, rows, rowOf, identityOf, refresh, read, whenReadAgain: again.when, loadBack, loadCards, open, view, noteFail, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
 }

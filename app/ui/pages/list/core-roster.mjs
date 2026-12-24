@@ -304,6 +304,7 @@ const refillViewing = createViewingRefill({
   pushLog, noticeId: NOTICE_ID,
 })
 if (!info.shot) wakeOnForeground(pageScreen, [refillViewing])
+hub.whenReadAgain(rid => { pushLog(roomChatId(rid)); sync() })
 const roomBack = async (id, seq) => { const r = await hub.loadBack(roomIdOf(id), seq); pushLog(id); return r }
 export const loadOlder = (id, opts) => (opts?.trim ? Promise.resolve({ more: true, added: 0, trimmed: !isRoomChat(id) && core.trimOlder(id) }) : isRoomChat(id) ? (Number.isInteger(opts?.toSeq) ? roomBack(id, opts.toSeq) : Promise.resolve({ more: false, added: 0 })) : core.loadOlder(id))
 export const tabFriend = id => friends.value.find(f => f.id === id) ?? roomFriends.value.find(f => f.id === id) ?? pendingRows.value.find(f => f.id === id)
