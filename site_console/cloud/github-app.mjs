@@ -24,7 +24,7 @@ export async function askGithub(fetch, method, path, { bearer, body, timeout = T
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(timeout),
   });
-  return { status: res.status, data: parse(await res.text()) };
+  return { status: res.status, data: parse(await res.text()), headers: res.headers };
 }
 
 
@@ -73,8 +73,9 @@ export function createAppGithub({ fetch, token, meter, now, alive, log }) {
   async function send(method, path, body, { writes = false } = {}) {
     const bearer = await token();
     if (writes) alive();
-    meter.count();
+    meter.count(path === 'graphql' ? 'graphql' : 'core');
     const res = await askGithub(fetch, method, path, { bearer, body });
+    meter.note(res.status, (name) => res.headers.get(name));
     if (res.status === 401) token.forget();
     return res;
   }
@@ -91,5 +92,5 @@ export function createAppGithub({ fetch, token, meter, now, alive, log }) {
     return status < 400 ? { status, data } : { status, data: null, message: data?.message ?? '' };
   }
 
-  return { graphql, rest, vouch: createPeople({ rest, graphql, now, spare: meter.spare, log }), callsLastHour: meter.lastHour };
+  return { graphql, rest, vouch: createPeople({ rest, graphql, now, spare: meter.spare, log }) };
 }
