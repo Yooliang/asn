@@ -47,7 +47,7 @@ begin
     end loop;
   end loop;
   v_result := jsonb_build_object('rev', v_doc->'rev', 'added', v_added, 'categories', v_cats, 'kept', v_kept, 'samples', v_samples, 'same', relay.explore_body(v_doc) = relay.explore_body(relay.explore_next()));
-  return jsonb_build_object('target', 'release/' || (v_doc->>'rev'), 'before', null, 'after', v_result, 'result', v_result);
+  return jsonb_build_object('target', 'explore/' || (v_doc->>'rev'), 'before', null, 'after', v_result, 'result', v_result);
 end;
 $function$;
 
