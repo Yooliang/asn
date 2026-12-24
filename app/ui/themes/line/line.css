@@ -147,6 +147,8 @@
 :root[data-skin="line"] .compose-row,:root[data-skin="line"] .m-chat .compose-row,:root[data-skin="line"] .compose-main,:root[data-skin="line"] .m-chat .compose-main{background:#fff}
 /* 淡藍底上的灰字（名字、時間、狀態、「沒有更早的了」）要用較深的藍灰才讀得到 */
 :root[data-skin="line"] .msgs{--muted:var(--line-bg-ink);--msg-st-muted:var(--line-bg-ink);--msg-st-read:#14507a}
+:root[data-skin="line"] .m-chat .m-plate-head,:root[data-skin="line"] .m-chat .conv-main > .asn-status{--muted:var(--line-bg-ink)}
+:root[data-skin="line"] .m-chat .conv-main > .asn-status .asn-status-retry{color:var(--line-bg-ink);text-decoration:underline}
 :root[data-skin="line"] .older-note{text-align:center;color:var(--line-bg-ink);font-size:12.5px}
 
 :root[data-skin="line"] .msg .m-body.tone-them,:root[data-skin="line"] .msg .m-body.tone-me,:root[data-skin="line"] .msg .m-body.tone-same,
