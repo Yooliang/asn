@@ -10,14 +10,19 @@ import { jobsOf, stepsOf } from '../helpers/workflow-model.mjs'
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const script = path.join(root, 'ci/check-appimage.sh')
 const IMS = ['ibus', 'fcitx5']
+const SOUND = ['coreelements', 'app', 'playback', 'audioconvert', 'audioresample', 'autodetect', 'pulseaudio', 'wavparse', 'mpg123']
 
-const appDir = (t, { cached, files }) => {
+const appDir = (t, { cached = IMS, files = IMS, sound = SOUND, scanner = true } = {}) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-im-'))
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   const mods = path.join(dir, 'usr/lib/gtk-3.0/3.0.0/immodules')
   fs.mkdirSync(mods, { recursive: true })
   for (const im of files) fs.writeFileSync(path.join(mods, `im-${im}.so`), '')
   fs.writeFileSync(path.join(mods, '../immodules.cache'), cached.map(im => `"im-${im}.so" \n"${im}" "${im}" "" "" "zh:*" \n`).join('\n'))
+  const gst = path.join(dir, 'usr/lib/gstreamer-1.0'), helper = path.join(dir, 'usr/lib/gstreamer1.0/gstreamer-1.0')
+  for (const d of [gst, helper]) fs.mkdirSync(d, { recursive: true })
+  for (const p of sound) fs.writeFileSync(path.join(gst, `libgst${p}.so`), '')
+  if (scanner) fs.writeFileSync(path.join(helper, 'gst-plugin-scanner'), '', { mode: 0o755 })
   return dir
 }
 const check = dir => spawnSync('bash', [script, dir], { encoding: 'utf8' })
@@ -33,10 +38,27 @@ test('安裝檔裡 ibus、fcitx5 都有才過；少檔案、少登記都會紅�
   assert.match(noCache.stderr, /ibus/)
 })
 
-test('打包機的清單裝了這兩個模組', () => {
+test('安裝檔裡播聲音要用的外掛少任何一個都會紅，載外掛的小程式不在也會紅（#7682）', { skip: process.platform === 'win32' }, t => {
+  assert.equal(check(appDir(t)).status, 0)
+  for (const p of SOUND) {
+    const r = check(appDir(t, { sound: SOUND.filter(x => x !== p) }))
+    assert.equal(r.status, 1, p)
+    assert.ok(r.stderr.includes(`libgst${p}.so`), p)
+  }
+  assert.equal(check(appDir(t, { scanner: false })).status, 1)
+})
+
+test('打包時把播放外掛一起放進 AppImage（#7682）', () => {
+  const conf = JSON.parse(fs.readFileSync(path.join(root, 'app/src-tauri/tauri.conf.json'), 'utf8'))
+  assert.equal(conf.bundle.linux.appimage.bundleMediaFramework, true)
+})
+
+test('打包機的清單裝了這些模組和外掛', () => {
   const pkgs = fs.readFileSync(path.join(root, 'ci/apt-build-packages.txt'), 'utf8').split(/\r?\n/)
   assert.ok(pkgs.includes('ibus-gtk3'))
   assert.ok(pkgs.includes('fcitx5-frontend-gtk3'))
+  assert.ok(pkgs.includes('gstreamer1.0-plugins-base'))
+  assert.ok(pkgs.includes('gstreamer1.0-plugins-good'))
 })
 
 test('平常建置和發版，打完包的下一步就檢查', () => {

@@ -35,7 +35,7 @@
     "publisher": "irori",
     "createUpdaterArtifacts": true,
     "targets": ["nsis", "deb", "appimage"],
-    "linux": { "deb": { "recommends": ["wezterm"] } },
+    "linux": { "deb": { "recommends": ["wezterm"] }, "appimage": { "bundleMediaFramework": true } },
     "resources": {
       "../../plugins/claude-mod/.claude-plugin/marketplace.json": "claude-mod/.claude-plugin/marketplace.json",
       "../../plugins/claude-mod/.claude-plugin/plugin.json": "claude-mod/.claude-plugin/plugin.json",
