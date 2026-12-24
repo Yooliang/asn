@@ -345,10 +345,11 @@ fn 重新登入_登入正常而且沒有失效證據_回登入正常_什麼都�
 #[test]
 fn 重新登入_有失效證據或沒登入_才用手機登入_而且不安裝() {
     let ((d, _, c), asked) = with_evidence(Some("對話紀錄判定登入失效"), || run_relogin(Existing::Healthy("2.1.316".into()), LoginState::In, Outcome::Verified, None));
-    assert_eq!(d.finish, Finish::Ready("2.1.316".into()));
+    assert_eq!(d.finish, Finish::Relogged("2.1.316".into()));
     assert_eq!((c.install.get(), c.login.get(), asked), (0, 1, 1));
+    assert_eq!(d.report_fields().1, "Claude Code 2.1.316 已重新登入", "沒有安裝，不能說安裝了");
     let ((d, _, c), asked) = with_evidence(None, || run_relogin(Existing::Healthy("2.1.316".into()), LoginState::Out, Outcome::Verified, None));
-    assert_eq!(d.finish, Finish::Ready("2.1.316".into()));
+    assert_eq!(d.finish, Finish::Relogged("2.1.316".into()));
     assert_eq!((c.install.get(), c.login.get(), asked), (0, 1, 0), "沒登入不用問證據");
     let ((d, _, c), _) = with_evidence(Some("x"), || run_relogin(Existing::Healthy("2.1.316".into()), LoginState::In, Outcome::TimedOut, None));
     assert_eq!(d.finish, Finish::TimedOut, "沒成功就照實回報");
@@ -365,7 +366,7 @@ fn 重新登入_看不出登入狀態就停下來_不蓋掉現有的登入() {
 #[test]
 fn 重新登入_結果類別是固定詞_不帶版本與路徑() {
     for (f, want) in [
-        (Finish::LoginHealthy, "登入正常"), (Finish::AlreadyReady("2.1.316".into()), "登入正常"), (Finish::Ready("2.1.316".into()), "已重新登入"),
+        (Finish::LoginHealthy, "登入正常"), (Finish::AlreadyReady("2.1.316".into()), "登入正常"), (Finish::Ready("2.1.316".into()), "已重新登入"), (Finish::Relogged("2.1.316".into()), "已重新登入"),
         (Finish::Failed("C:/x 失敗".into()), "失敗"), (Finish::TimedOut, "逾時"), (Finish::Declined, "手機拒絕"), (Finish::Cancelled, "已取消"),
         (Finish::NeedTerminal("C:/x".into()), "需在終端機處理"), (Finish::InstalledKeptLogin("2.1.316".into()), "沿用現有登入"),
     ] {

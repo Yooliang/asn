@@ -77,9 +77,8 @@ export function createAgentInstall({ invoke, reactive, signedIn = async () => fa
   const onEvent = e => {
     if (!e || typeof e !== 'object') return
     // 新的一輪開始（包含手機要求的那一輪、上一輪結果還在畫面上時）：從頭顯示
-    if (e.phase === 'reset' || s.stage !== 'running') { s.view = initialView(); s.stage = 'running' }
-    if (e.phase === 'reset') return
-    s.view = applyEvent(s.view, e)
+    s.view = applyEvent(s.stage === 'running' ? s.view : initialView(), e)
+    s.stage = 'running'
     if (s.view.done) s.stage = 'done'
   }
   const dismiss = () => { if (s.stage === 'done') { s.stage = 'idle'; s.view = initialView() } }

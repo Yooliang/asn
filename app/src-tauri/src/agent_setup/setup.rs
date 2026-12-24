@@ -11,7 +11,7 @@
 use super::claude_install::{BrokenKind, Existing};
 use super::claude_login::LoginState;
 use super::login::{Outcome, Phone, Step};
-use super::phone::SecretPhone;
+use super::phone::{SecretPhone, PURPOSE, PURPOSE_RELOGIN};
 use crate::relay::Relay;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -32,6 +32,7 @@ pub enum Event {
 pub enum Finish {
     /// 裝好且登入驗證過
     Ready(String),
+    Relogged(String),
     /// 本來就裝好也登入了，什麼都沒動
     AlreadyReady(String),
     /// 重新登入的要求（#1592）：這台的 Claude 目前登入正常、沒有失效的證據，什麼都沒動
@@ -58,7 +59,7 @@ impl Finish {
     /// 結果的類別，固定詞，只給 ui.log 用（不帶版本、路徑、網址、授權碼）
     pub fn tag(&self) -> &'static str {
         match self {
-            Finish::Ready(_) => "已重新登入",
+            Finish::Ready(_) | Finish::Relogged(_) => "已重新登入",
             Finish::AlreadyReady(_) | Finish::LoginHealthy => "登入正常",
             Finish::InstalledKeptLogin(_) => "沿用現有登入",
             Finish::NeedTerminal(_) => "需在終端機處理",
@@ -146,6 +147,7 @@ impl Finish {
         use serde_json::json;
         match self {
             Finish::Ready(v) => json!({ "phase": "done", "ok": true, "text": format!("Claude Code {v} 已安裝並登入"), "version": v }),
+            Finish::Relogged(v) => json!({ "phase": "done", "ok": true, "text": format!("Claude Code {v} 已重新登入"), "version": v }),
             Finish::AlreadyReady(v) => json!({ "phase": "done", "ok": true, "already": true, "text": format!("這台電腦已經安裝 Claude Code {v} 並登入，沒有重新安裝或登入"), "version": v }),
             Finish::LoginHealthy => json!({ "phase": "done", "ok": true, "healthy": true, "text": LOGIN_HEALTHY }),
             Finish::InstalledKeptLogin(v) => json!({ "phase": "done", "ok": true, "kept_login": true, "text": format!("已安裝 Claude Code {v}，沿用這台電腦現有的登入"), "version": v }),
@@ -344,7 +346,7 @@ pub fn run_relogin_with(s: &Steps, phone: &dyn Phone, report: &dyn Fn(Event)) ->
         return done(Finish::Cancelled);
     }
     let finish = match (s.login)(phone, &|st| report(Event::Login(st))) {
-        Outcome::Verified => Finish::Ready(version),
+        Outcome::Verified => Finish::Relogged(version),
         Outcome::NeedTerminal(t) => Finish::NeedTerminal(t),
         Outcome::Declined => Finish::Declined,
         Outcome::TimedOut => Finish::TimedOut,
@@ -363,14 +365,14 @@ pub type TokenFn = Arc<dyn Fn() -> Option<String> + Send + Sync>;
 pub type EvidenceFn = Arc<dyn Fn() -> Option<&'static str> + Send + Sync>;
 
 pub fn start_claude(relay: Arc<Relay>, token: TokenFn, relogin_evidence: EvidenceFn, report: impl Fn(Event) + Send + 'static, done: impl FnOnce(Done) + Send + 'static) -> Result<(), String> {
-    let round = Round { thread: "asn-agent-setup", install: super::claude_install::install_here, flow: run_with };
+    let round = Round { thread: "asn-agent-setup", purpose: PURPOSE, install: super::claude_install::install_here, flow: run_with };
     spawn_round(round, relay, token, relogin_evidence, report, done)
 }
 
 /// 手機的「重新登入」入口（#1592）：和 `start_claude` 一樣佔同一把鎖、開獨立執行緒，但只走 `run_relogin_with`，
 /// 傳進去的「安裝」動作一律回錯，所以這條路不可能安裝、更新或下載任何東西
 pub fn start_claude_relogin(relay: Arc<Relay>, token: TokenFn, relogin_evidence: EvidenceFn, report: impl Fn(Event) + Send + 'static, done: impl FnOnce(Done) + Send + 'static) -> Result<(), String> {
-    let round = Round { thread: "asn-agent-relogin", install: || Err("重新登入不會安裝任何東西".to_string()), flow: run_relogin_with };
+    let round = Round { thread: "asn-agent-relogin", purpose: PURPOSE_RELOGIN, install: || Err("重新登入不會安裝任何東西".to_string()), flow: run_relogin_with };
     spawn_round(round, relay, token, relogin_evidence, report, done)
 }
 
@@ -379,6 +381,7 @@ pub fn start_claude_relogin(relay: Arc<Relay>, token: TokenFn, relogin_evidence:
 #[derive(Clone, Copy)]
 struct Round {
     thread: &'static str,
+    purpose: &'static str,
     install: fn() -> Result<String, String>,
     flow: fn(&Steps, &dyn Phone, &dyn Fn(Event)) -> Done,
 }
@@ -390,7 +393,7 @@ fn spawn_round(round: Round, relay: Arc<Relay>, token: TokenFn, relogin_evidence
     let spawned = std::thread::Builder::new().name(round.thread.into()).spawn(move || {
         let _busy = busy;
         let get = move || token();
-        let phone = SecretPhone { be: relay.as_ref(), token: &get, cancelled: is_cancelled, poll: Duration::from_secs(2) };
+        let phone = SecretPhone { purpose: round.purpose, be: relay.as_ref(), token: &get, cancelled: is_cancelled, poll: Duration::from_secs(2) };
         let steps = Steps {
             inspect: &super::claude_install::inspect_here,
             install: &round.install,
