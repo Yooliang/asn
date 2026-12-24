@@ -58,6 +58,7 @@ export const AsnDeviceAuth = {
               <span class="dv-tag on" v-if="a.current">{{ CURRENT_LABEL }}</span>
               <span class="asn-acct-lost" v-if="a.loginFailed && a.authState?.phase !== 'pending'">{{ LOGIN_LOST_TEXT.tag }}</span>
               <span class="asn-acct-lost" v-else-if="loginIncomplete(a)">{{ INCOMPLETE_LABEL }}</span>
+              <slot name="auth-side" v-if="s.key === 'claude'" :dev="dev" :account="a"></slot>
             </span>
             <asn-status v-if="a.authState" :kind="a.authState.kind" :text="a.authState.text"></asn-status>
             <slot name="auth-row" v-if="s.key === 'claude'" :dev="dev" :account="a"></slot>
