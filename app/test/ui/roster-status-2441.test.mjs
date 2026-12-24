@@ -156,6 +156,13 @@ test('「我的狀態」下拉的選項字取自同一份對照表', () => {
   assert.deepEqual(['running', 'offline', 'away', undefined, 'constructor'].map(myStatusOf), ['online', 'offline', 'away', 'online', 'online'], '以前存下的「執行中」回到線上')
 })
 
+test('開啟 ASN 時，以前存下、選單上已經沒有的狀態收回線上；選單上有的照舊', () => {
+  const src = readFileSync(new URL('../../ui/pages/list/startup-prefs.mjs', import.meta.url), 'utf8')
+  const lines = /^export const me = reactive\([\s\S]*?(?=^export const notifyPrefs)/m.exec(src)[0].replace('export const', 'const')
+  const opened = saved => new Function('reactive', 'savedMe', 'info', 'myStatusOf', `${lines}; return me.status`)(x => x, { me: saved }, { window_name: 'w' }, myStatusOf)
+  assert.deepEqual([{ status: 'running' }, { status: 'away' }, { status: 'offline' }, {}, undefined].map(opened), ['online', 'away', 'offline', 'online', 'online'])
+})
+
 test('對照表自身一致：每個狀態都有字、都有圓點樣式；各檔不再各寫一份清單', () => {
   for (const [k, v] of Object.entries(SCREEN_STATUS)) assert.ok(v.label && v.plate, k)
   for (const [raw, v] of Object.entries(RAW_STATUS)) assert.ok(SCREEN_STATUS[v.to] && v.text, raw)

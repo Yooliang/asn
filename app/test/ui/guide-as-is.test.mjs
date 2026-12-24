@@ -15,12 +15,18 @@ const hasAll = (text, words) => assert.deepEqual(words.filter(w => !text.include
 test('使用指引「開始使用」：寫到的頁名、選項、按鈕，畫面上都有同樣的字', () => {
   const start = said('start')
   hasAll(start, Object.values(MY_STATUS_OPTIONS))
-  hasAll(start, ['個人', '外觀', '提醒與聲音'].map(t => `「${t}」`))
-  assert.deepEqual(['me', 'look', 'notify'].map(k => catByKey(k).title), ['個人', '外觀', '提醒與聲音'])
-  const shown = lookItems({}, true).map(i => i.label).concat(['視窗外框', '視窗模式', '頭像模式', '工具列位置', '文字底色'])
+  hasAll(start, ['設備', '個人', '外觀', '提醒與聲音'].map(t => `「${t}」`))
+  assert.deepEqual(['devices', 'me', 'look', 'notify'].map(k => catByKey(k).title), ['設備', '個人', '外觀', '提醒與聲音'])
+  const shown = lookItems({ desktopWindow: true }, true).map(i => i.label)
   hasAll(start, shown.filter(l => l !== '外觀' && l !== '介面大小'))
   hasAll(start, [`「${AVATAR_STYLE_TEXT.title}」`, '「改回自動產生」'])
   assert.match(fs.readFileSync(new URL('../../ui/parts/profile-panel.mjs', import.meta.url), 'utf8'), />改回自動產生</)
+})
+
+test('使用指引「名字」：舊名字收信 7 天講的是設備改名，不是帳號的名字', () => {
+  const lines = ['start', 'faq'].flatMap(k => guideByKey(k).blocks.map(b => b.t)).filter(t => t.includes('舊名字'))
+  assert.equal(lines.length, 2)
+  for (const t of lines) assert.match(t, /設備改名後，舊名字還會繼續收信 7 天/)
 })
 
 test('使用指引「對方沒回覆」：照現在的做法寫，不再說會寄「沒有收到回覆」', () => {
@@ -29,7 +35,7 @@ test('使用指引「對方沒回覆」：照現在的做法寫，不再說會�
   hasAll(faq, Object.values(SENT))
   assert.match(faq, /5 分鐘後還沒回/)
   const core = fs.readFileSync(new URL('../../src-tauri/src/bridge/core.rs', import.meta.url), 'utf8')
-  assert.match(core, /nudge_ms: env_u64\("[A-Z_]+", 5 \* 60_000\)|300_000/)
+  assert.match(core, /nudge_ms: env_u64\("ASN_NUDGE_MS", 300_000\)/)
 })
 
 test('官網：雲端代理那頁和藍圖寫的，跟現在的程式一致', () => {
