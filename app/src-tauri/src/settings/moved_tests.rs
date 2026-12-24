@@ -175,7 +175,10 @@ fn 視窗名稱_寫入失敗回給畫面的字串不含系統原文() {
 #[cfg(desktop)]
 mod desktop {
     use super::*;
-    use crate::acct_remote::{set_allow_switch, set_trust_own, set_trust_signed, trust::allow_switch_file as allow_switch, trust_own, trust_signed};
+    use crate::acct_remote::{set_trust_own, set_trust_signed, trust::allow_switch_file as allow_switch, trust_own, trust_signed};
+    fn write_allow_switch_file(dir: &Path, on: bool) -> Result<(), String> {
+        crate::acct_remote::trust::set_pref(dir, |p| p.remote_allow_switch = Some(on))
+    }
 
 
     fn old_bool(dir: &Path, key: &str, default: bool) -> bool {
@@ -258,7 +261,7 @@ mod desktop {
         set_trust_signed(d2.path(), false).unwrap();
         assert!(disk(d2.path(), "acct-prefs.json").get("remote_allow_switch").is_none());
         assert_eq!(old_triple(d2.path()), (false, false, false));
-        set_allow_switch(d2.path(), true).unwrap();
+        write_allow_switch_file(d2.path(), true).unwrap();
         assert_eq!(old_triple(d2.path()), (false, false, true));
     }
 
@@ -277,7 +280,7 @@ mod desktop {
                         match i {
                             0 => set_trust_own(&p, true).unwrap(),
                             1 => set_trust_signed(&p, false).unwrap(),
-                            _ => set_allow_switch(&p, false).unwrap(),
+                            _ => write_allow_switch_file(&p, false).unwrap(),
                         }
                     })
                 })
@@ -298,7 +301,7 @@ mod desktop {
         let _g = FailQuarantine::on();
         assert!(set_trust_own(d.path(), true).is_err());
         assert!(set_trust_signed(d.path(), false).is_err());
-        assert!(set_allow_switch(d.path(), true).is_err());
+        assert!(write_allow_switch_file(d.path(), true).is_err());
         assert_eq!(std::fs::read(d.path().join("acct-prefs.json")).unwrap(), before);
         assert_eq!(new_triple(d.path()), (false, true, true), "讀取端照舊回預設");
     }
@@ -319,7 +322,7 @@ mod desktop {
         let errs = [
             set_trust_own(d.path(), true),
             set_trust_signed(d.path(), false),
-            set_allow_switch(d.path(), true),
+            write_allow_switch_file(d.path(), true),
             crate::agent_setup::switch::set_remote_allowed(d.path(), true),
             crate::quota_readers::set_source(home.path(), "grok", true),
         ];

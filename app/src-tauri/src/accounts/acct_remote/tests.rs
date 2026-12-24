@@ -729,7 +729,7 @@ async fn 沒允許切換帳號_別台送來的一律拒絕_回報原因_不交�
 fn _5998_允許切換帳號_照帳號值_沒有帳號值照起始值開_這台舊的設定不再讀() {
     let d = tempfile::tempdir().unwrap();
     assert!(allow_switch(d.path()), "沒有帳號值＝起始值（開）");
-    set_allow_switch(d.path(), false).unwrap();
+    trust::set_pref(d.path(), |p| p.remote_allow_switch = Some(false)).unwrap();
     set_trust_signed(d.path(), false).unwrap();
     assert!(allow_switch(d.path()), "這台舊的設定不再讀");
     crate::settings::account_security::put(d.path(), "allow_switch", false).unwrap();
@@ -744,7 +744,7 @@ async fn 允許切換帳號_沒簽章的照舊要確認_簽章的直接切() {
     const U2: &str = "fa371000-2222-3333-4444-555555555555";   // 自己一個編號：META 是全域的，跟別的測試共用編號會讀到人家的簽章（並行時偶發失敗）
     let home = two_accounts();
     let data = tempfile::tempdir().unwrap();
-    set_allow_switch(data.path(), true).unwrap();
+    crate::settings::account_security::put(data.path(), "allow_switch", true).unwrap();
     let (url, _seen) = fake_server(vec![json!({ "id": U2, "requested_by": "P", "vendor": "claude", "email": "b@x.test" })]);
     let relay = Relay::new(url, "k".into(), "W".into(), "W-ASN".into());
     let p = pending(&relay, data.path()).await.unwrap();

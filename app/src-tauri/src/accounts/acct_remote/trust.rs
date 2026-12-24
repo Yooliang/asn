@@ -19,9 +19,7 @@ pub(super) fn prefs_readable(data_dir: &Path) -> bool {
     !matches!(status, LoadStatus::Recovered | LoadStatus::Unreadable { .. } | LoadStatus::Corrupt { .. })
 }
 
-/// 寫一個設定：持鎖「讀、改、寫」，保留檔裡其他設定與不認得的欄位。
-/// 寫不進去（讀不到原檔、備份失敗、磁碟錯誤）回錯誤字串，呼叫端照舊處理
-pub(super) fn set_pref(data_dir: &Path, f: impl FnOnce(&mut crate::settings::AcctPrefsDoc)) -> Result<(), String> {
+pub(crate) fn set_pref(data_dir: &Path, f: impl FnOnce(&mut crate::settings::AcctPrefsDoc)) -> Result<(), String> {
     crate::settings::update_in::<crate::settings::AcctPrefsDoc, _>(data_dir, f).map_err(|e| e.to_string())
 }
 
@@ -56,11 +54,6 @@ pub fn allow_switch_file(data_dir: &Path) -> bool {
     p.remote_allow_switch.unwrap_or(p.remote_trust_own || p.remote_trust_signed)
 }
 
-pub fn set_allow_switch(data_dir: &Path, on: bool) -> Result<(), String> {
-    set_pref(data_dir, |p| p.remote_allow_switch = Some(on))
-}
-
-/// 不允許切換帳號時回給發起端的原因
 pub const NOT_ALLOWED: &str = "這台沒有允許切換帳號";
 
 pub const DENIED_BY_USER: &str = "對方電腦上的使用者沒有同意";

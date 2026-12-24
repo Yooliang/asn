@@ -9,6 +9,7 @@ const { SECURITY_ITEMS, SECURITY_SCOPE_TEXT, SECURITY_TEXT, securityScope } = aw
 
 const read = rel => fs.readFileSync(new URL(rel, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const START = JSON.parse(read('../../../supabase/functions/_shared/account_security_start.json'))
+const OLD_LOCAL_CMDS = ['bridge_set_remote_launch', 'bridge_set_mobile_view', 'bridge_set_perm_phone', 'acct_remote_allow_set']
 const ACCOUNT_OPS = { 'bridge-launch': 'remote_launch', 'bridge-mobile-view': 'mobile_view', 'bridge-perm-phone': 'perm_phone', 'launch-remote-control': 'remote_control', 'acct-allow-switch': 'allow_switch' }
 
 test('#5998 起始值只在後台一份檔：遠端控制與傳圖保留位置關，開新夥伴、查看終端、權限框、切換帳號開；電腦端編進同一份檔', () => {
@@ -32,7 +33,7 @@ test('#5998 五項開關改成全帳號：寫入一律走帳號設定（同一�
     ['auth_account_security_set', { key: 'perm_phone', on: false }], ['bridge_status', null],
     ['auth_account_security_set', { key: 'allow_switch', on: false }],
   ])
-  assert.ok(!sent.some(([c]) => ['bridge_set_remote_launch', 'bridge_set_mobile_view', 'bridge_set_perm_phone', 'acct_remote_allow_set'].includes(c)), '不再寫這台的本機鍵')
+  assert.ok(!sent.some(([c]) => OLD_LOCAL_CMDS.includes(c)), '不再寫這台的本機鍵')
   const hub = read('../../ui/pages/list/launch-state.mjs')
   assert.match(hub, /authApi\.setAccountSecurity\('remote_control', on === true\)/, '遠端控制也寫帳號設定')
   assert.match(read('../../ui/pages/list/list.js'), /case 'launch-remote-control': await setRemoteControl\(value === true\); break/)
@@ -54,4 +55,19 @@ test('#5998 網頁自動登出：安全性頁與設備頁用同一個元件、�
   assert.match(sec, /<asn-web-idle :layout="panelLayout"><\/asn-web-idle>/)
   assert.match(panel, /<template #idle><asn-web-idle :layout="deviceListLayout"><\/asn-web-idle><\/template>/)
   assert.equal(SECURITY_TEXT.webIdleHead, '網頁自動登出')
+})
+
+test('#7019 四支寫這台本機鍵的舊指令收掉：電腦端、畫面、測試與冒煙都找不到名字（這支除外）', () => {
+  const self = new URL(import.meta.url).pathname
+  const roots = ['../../src-tauri/src', '../../ui', '../../test'].map(r => new URL(r + '/', import.meta.url).pathname)
+  const hits = []
+  for (const root of roots) {
+    for (const rel of fs.readdirSync(root, { recursive: true })) {
+      const file = root + rel
+      if (file === self || !/\.(rs|mjs|js|html|json)$/.test(file) || file.includes('/vendor/') || !fs.statSync(file).isFile()) continue
+      const text = fs.readFileSync(file, 'utf8')
+      for (const name of OLD_LOCAL_CMDS) if (new RegExp(`\\b${name}\\b`).test(text)) hits.push(`${rel}：${name}`)
+    }
+  }
+  assert.deepEqual(hits, [])
 })
