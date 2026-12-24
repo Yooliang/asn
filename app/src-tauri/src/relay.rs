@@ -140,9 +140,15 @@ mod offline_3201_tests;
 #[cfg(test)]
 mod group_rename_tests;
 #[cfg(test)]
+mod group_cards_5904_tests;
+#[cfg(test)]
+mod group_cards_5961_tests;
+#[cfg(test)]
 mod group_member_remove_4407_tests;
 #[cfg(test)]
 mod group_invite_note_6062_tests;
+#[cfg(test)]
+mod group_invite_cards_5901_tests;
 #[cfg(test)]
 mod closed_port_3031_tests;
 #[cfg(test)]

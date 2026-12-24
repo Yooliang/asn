@@ -333,6 +333,8 @@ class PresenceTest(unittest.TestCase):
             agent = sent["roster"]["agents"][0]
             self.assertEqual("busy", agent["status"])
             self.assertEqual("審查 PR・免費週額度已用 36%", agent["detail"])
+            self.assertEqual("muse-heartbeat", agent["state_source"])
+            self.assertNotIn("state_source", sent["asn_presence"])
             presence = sent["asn_presence"]
             self.assertEqual("muse", presence["kind"])
             self.assertEqual(asn.ASN_VERSION, presence["version"])

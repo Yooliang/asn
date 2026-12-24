@@ -109,7 +109,7 @@ test('#1548 ⑤ 接線：命令名、動作登記、不動 AGENT_INSTALL_UI、�
   assert.match(rd('ui/lib/core/flags.mjs'), /LAUNCH_INSTALL_BTN === true \|\| globalThis\.__smokeLaunchInstallBtn === true/, '冒煙掛勾行為不變')
   assert.equal(AGENT_INSTALL_UI, false)
   const css = styleCss()
-  assert.match(css, /\.launch-tools \.launch-act\{flex:none;margin-left:auto\}/)
+  assert.match(css, /\.launch-set \.launch-install-row\{flex:1 1 100%;display:flex;justify-content:flex-end\}/)
   assert.doesNotMatch(css, /launch-install-btns/, '確認的兩顆鈕改用共用元件（取消在左、同意在右），舊的排版規則已刪')
   assert.doesNotMatch(rd('ui/lib/launch/tool-install.mjs'), /怎麼安裝|怎麼更新/)
 })

@@ -134,6 +134,7 @@ export const CONSENT_VERSION = "2993-v9";
 export { ASK_CARDS_DEFAULT, CARDS_MAX, EXEC_CARDS_DEFAULT } from "./card_quota.ts";
 export const LIFF_INVITE_ORIGIN = "https://liff.line.me/";
 export const LIFF_INVITE_PATH = "/i/";
+export const LIFF_ROOM_PATH = "/c/";
 export const LIFF_ID_RE = /^[0-9]{6,12}-[A-Za-z0-9]{6,12}$/;
 
 const permRank = (p: MemberPerm) => MEMBER_PERMS.indexOf(p);
@@ -171,6 +172,13 @@ export function cleanAiNote(v: unknown): string | null | false {
 export function liffInviteBase(env: (k: string) => string | undefined): string | null {
   const id = (env("ASN_LIFF_ID") ?? "").trim();
   return liffOrigins(env).length > 0 && LIFF_ID_RE.test(id) ? LIFF_INVITE_ORIGIN + id + LIFF_INVITE_PATH : null;
+}
+
+export function liffRoomUrl(env: (k: string) => string | undefined): ((room: string) => string | null) | null {
+  const base = liffInviteBase(env);
+  if (!base) return null;
+  const root = base.slice(0, -LIFF_INVITE_PATH.length) + LIFF_ROOM_PATH;
+  return (room) => ROOM_ID.test(room) ? root + room : null;
 }
 
 export const CARD_FIND_MAX = 40;
@@ -360,8 +368,11 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
         ...(Array.isArray(d.notes) ? { notes: d.notes.map((n: Json) => Array.isArray(n?.cards) ? { ...n, cards: n.cards.map((c: Json) => withCardDefaults(c, "ask", "exec")) } : n) } : {}),
       }));
     }
-    case "group_card_empty_list":
-      return await run("asn_relay_group_card_empty_list", base);
+    case "group_card_empty_list": {
+      const mine = await myCardDefaults(deps.rpc, me.id);
+      const defaults = { ask: cardCountOr(mine?.ask, ASK_CARDS_DEFAULT), exec: cardCountOr(mine?.exec, EXEC_CARDS_DEFAULT) };
+      return await run("asn_relay_group_card_empty_list", base, (d) => ({ ...d, defaults }));
+    }
     case "group_card_find": {
       const q = typeof b.q === "string" ? b.q.trim() : "";
       if (q.length < 1 || [...q].length > CARD_FIND_MAX || hasControl(q)) return groupFail("bad_request");
