@@ -2274,7 +2274,7 @@ mod mux_mode {
 
     mod crash_exit { include!("../term_crash_exit_tests.rs"); }
     mod keyless_end { include!("../term_keyless_end_tests.rs"); } mod headless_open { include!("../term_headless_open_tests.rs"); } mod unknown_menu { include!("../term_unknown_menu_tests.rs"); } mod window_ask { include!("../term_window_ask_tests.rs"); } mod login_code_send { include!("../term_login_code_tests.rs"); } mod multi_question { include!("../term_multi_question_tests.rs"); }
-    mod same_name { include!("../term_same_name_tests.rs"); } mod port { include!("../term_port_wez_tests.rs"); } mod other_account { include!("../term_other_account_tests.rs"); } mod sensitive_box { include!("../term_sensitive_box_tests.rs"); } mod countdown_prompt { include!("../term_countdown_prompt_tests.rs"); } mod ended_marker { include!("../term_ended_marker_tests.rs"); }
+    mod same_name { include!("../term_same_name_tests.rs"); } mod port { include!("../term_port_wez_tests.rs"); } mod other_account { include!("../term_other_account_tests.rs"); } mod sensitive_box { include!("../term_sensitive_box_tests.rs"); } mod countdown_prompt { include!("../term_countdown_prompt_tests.rs"); } mod ended_marker { include!("../term_ended_marker_tests.rs"); } mod codex_rows { include!("../term_codex_rows_tests.rs"); }
 
     #[cfg(term_host)]
     mod t1818 {
@@ -3622,7 +3622,7 @@ mod mux_mode {
         let dup = {
             let g = rig.svc.inner.lock().unwrap();
             let s = &g.sessions[0];
-            Session { id: "99".into(), profile: s.profile.clone(), window: s.window.clone(), pane_id: s.pane_id, workspace: s.workspace.clone(), title: "ASN:99 小丙".into(), cwd: s.cwd.clone(), send_granted: s.send_granted, kind: s.kind.clone(), session_id: s.session_id.clone(), exit_nonce: None, partner_id: None }
+            Session { id: "99".into(), profile: s.profile.clone(), window: s.window.clone(), pane_id: s.pane_id, workspace: s.workspace.clone(), title: "ASN:99 小丙".into(), cwd: s.cwd.clone(), send_granted: s.send_granted, kind: s.kind.clone(), engine: s.engine.clone(), session_id: s.session_id.clone(), exit_nonce: None, partner_id: None }
         };
         rig.svc.inner.lock().unwrap().sessions.push(dup);
         assert_eq!(rig.svc.partner_refs().len(), 2);

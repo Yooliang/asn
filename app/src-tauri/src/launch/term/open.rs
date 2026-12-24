@@ -74,7 +74,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if !cwd.is_dir() {
             return Err(NotStarted(format!("工作資料夾不存在：{}", cwd.display())));
         }
-        let extra = OpenExtra { kind: spec.kind.to_string(), session_id: spec.session_id.clone(), label: normalize_title(&spec.title).ok(), hidden: spec.hidden };
+        let extra = OpenExtra { kind: spec.kind.to_string(), engine: spec.engine.to_string(), session_id: spec.session_id.clone(), label: normalize_title(&spec.title).ok(), hidden: spec.hidden };
         self.open_staged(spec.kind, cwd.to_path_buf(), &spec.argv, Some(&spec.env), &extra).inspect(|(id, _)| self.note_opened(id))
     }
 
@@ -211,6 +211,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 cwd: cwd.to_string_lossy().into_owned(),
                 send_granted: true,
                 kind: extra.kind.clone(),
+                engine: extra.engine.clone(),
                 session_id: extra.session_id.clone(),
                 exit_nonce: exit_nonce.clone(),
                 partner_id: None,
@@ -334,6 +335,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                     cwd: cwd_s.clone(),
                     send_granted: true,
                     kind: extra.kind.clone(),
+                    engine: extra.engine.clone(),
                     session_id: extra.session_id.clone(),
                     mux: true,
                     exit_nonce: exit_nonce.clone(),
@@ -394,6 +396,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 cwd: cwd_s,
                 send_granted: true,
                 kind: extra.kind.clone(),
+                engine: extra.engine.clone(),
                 session_id: extra.session_id.clone(),
                 exit_nonce: exit_nonce.clone(),
                 partner_id: None,
