@@ -177,6 +177,19 @@ LINE 註冊同意（#4409，擁有者 12-24 定「先勾同意，才建立 ASN �
 - 別件商品用過的分潤連結回 `link_taken`；沒有這個平台回 `bad_network`。標了有分潤卻沒選平台，不能上架。
 - 加一家新平台：在 `relay.affiliate_networks` 加一列（代號、名稱、`pays` 有沒有分潤），不用改資料表也不用改程式。
 
+分潤的收入（#7419）存在 `relay.explore_income`：平台、訂單編號、商品代號、實際買了什麼、訂單金額、分潤金額、幣別、下單和完成時間、狀態。買家的資料一欄都不存，多給就整份不收。
+
+| 動作 | 參數 | 說明 |
+|---|---|---|
+| `income_check` | `source`、`rows` | 只看不存：回 `added`、`changed`、`corrected`、`same`、`unmatched`（對不到商品）各幾列 |
+| `income_save` | `source`、`rows` | 存進去，回的跟上面一樣。一次最多 2000 列，有一列不對整份不存，回 `bad_row_〈第幾列〉` |
+| `income_sum` | `from`、`to` | 這段日子（照台灣時間）每種幣別、每件商品的四種金額和 `earned` |
+| `income_list` | `from`、`to`、`status`、`product`、`page` | 明細，新的在前，一頁 50 筆 |
+
+- 狀態五種：`estimated` 預估、`completed` 已完成、`approved` 已核定、`paid` 已入帳、`cancelled` 取消。`earned`（賺了多少）只算已核定加已入帳。
+- 同一筆訂單再匯入，狀態以新的為準；取消的留著、金額歸零。同一張訂單有好幾件時用 `line` 分開。
+- 已入帳的不會被比較舊的報告改回去。之後被扣回或金額有出入，另外記一筆差額（`seq` 從 1 開始），原本那一筆不動。
+
 分類的動作（#7399），`list` 是 `news` 或 `products`，也只有 `owner` 能做：
 
 | 動作 | 參數 | 說明 |
