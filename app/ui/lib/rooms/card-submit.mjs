@@ -18,6 +18,10 @@ export function nextCardRequest(list, seen = new Set(), now = Date.now()) {
   return null
 }
 
+export function recallCards(st, id) {
+  for (const [reqId, room] of Object.entries(st.cardLater ?? {})) if (room === id) delete st.cardLater[reqId]
+}
+
 export function cardSubmitView(req) {
   const name = aiNameOf(req)
   const exec = cardsOf(req?.exec)
