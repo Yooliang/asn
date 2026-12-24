@@ -19,6 +19,12 @@ fn 預覽脫敏_控制字元與ansi_且最多兩百字() {
     assert_eq!(preview_text(&long).chars().count(), 200);
 }
 
+pub(super) fn serial() -> std::sync::MutexGuard<'static, ()> {
+    let g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    reset_for_test();
+    g
+}
+
 #[test]
 fn 雜湊送字與代答穩定() {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
