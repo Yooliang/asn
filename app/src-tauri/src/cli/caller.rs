@@ -238,7 +238,6 @@ pub fn find_caller(env: &Env, what: &str) -> R<Caller> {
     Err(Fail::new(2, format!("拒絕：找不到呼叫者所屬的 Claude 視窗（只有在 Claude 視窗裡執行才能{what}）{why}\n除錯：用 {look} --whoami 看父行程鏈與 session 對照")))
 }
 
-/// 機器節點、金鑰、後台網址、門鈴金鑰
 pub struct Ident {
     pub node: String,
     pub base_url: String,
