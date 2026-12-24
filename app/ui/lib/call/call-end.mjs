@@ -6,10 +6,9 @@
 export const CALL_END_MARKER = '〔結束通話〕'
 export const CALL_END_NOTE = '對方結束了通話。'
 
-/** 拆出記號：{ text: 去掉記號後的內文, ends: 最後一行是不是記號 }；不是記號時 text 原樣回傳 */
 export function splitCallEnd(raw) {
   const s = String(raw ?? '')
-  const lines = s.replace(/\s+$/, '').split(/\r?\n/)
+  const lines = s.trimEnd().split(/\r?\n/)
   if (lines[lines.length - 1].trim() !== CALL_END_MARKER) return { text: s, ends: false }
-  return { text: lines.slice(0, -1).join('\n').replace(/\s+$/, ''), ends: true }
+  return { text: lines.slice(0, -1).join('\n').trimEnd(), ends: true }
 }

@@ -10,13 +10,12 @@ export const SPEAK_MAX = 900   // 一次最多念這麼多字（後台上限 100
 
 const EMO_CODES = EMO.map(([k]) => k)
 
-/** 訊息內文 → 適合念的文字：拿掉程式碼區塊、網址、表情代碼與排版符號，太長就在句子邊界截斷 */
 export function speakableText(raw, max = SPEAK_MAX) {
   let s = String(raw ?? '')
-  s = s.replace(/```[\s\S]*?```/g, ' ')                 // 程式碼區塊念出來沒意義
-  s = s.replace(new RegExp(BARE_URL.source, 'gi'), ' ')   // 網址
-  for (const c of EMO_CODES) s = s.split(c).join(' ')   // :) (L) 這類舊式表情代碼
-  s = s.replace(/[`*_~#>|]+/g, ' ').replace(/^\s*[-+]\s+/gm, '')
+  s = s.replace(/```[\s\S]*?```/g, ' ')
+  s = s.replace(new RegExp(BARE_URL.source, 'gi'), ' ')
+  for (const c of EMO_CODES) s = s.split(c).join(' ')
+  s = s.replace(/[`*_~#>|]+/g, ' ').replace(/^[^\S\n]*[-+]\s+/gm, '')
   s = s.replace(/\s+/g, ' ').trim()
   const chars = [...s]
   if (chars.length <= max) return s
