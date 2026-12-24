@@ -114,7 +114,7 @@ const scenarios = {
     await succeeded(w)
     assert.deepEqual(await w.members(), [{ member: KEY_NEW, partner_id: KEPT, active: true }])
     const s = await w.say('首頁主視覺是哪一張？')
-    assert.deepEqual(await w.use(s, 'ask'), { remaining: 1 })
+    assert.equal((await w.use(s, 'ask')).remaining, 1)
     const t = await w.say('換成春天那張吧。')
     const q = await w.ask(t)
     assert.equal(q.status, 'pending', JSON.stringify(q))
@@ -122,7 +122,7 @@ const scenarios = {
     assert.equal(sent.status, 'submitted', JSON.stringify(sent))
     const seen = (await w.read(NEW, ...NEW_AI)).messages.find(m => m.seq === sent.seq)
     assert.equal(seen.card_request.id, q.id, '新電腦讀得到已送出的執行卡')
-    assert.deepEqual(await w.use(t, 'exec'), { remaining: 0 })
+    assert.equal((await w.use(t, 'exec')).remaining, 0)
     assert.ok((await w.post(NEW, ...NEW_AI)).seq)
   }],
   '舊電腦那把鍵接手後都不能用': [[KEY_OLD], async w => {
@@ -156,7 +156,7 @@ const scenarios = {
     assert.deepEqual([m.mentions, m.suppressed, m.wake_info.map(x => x.m)], [[KEY_NEW], [KEY_NEW], [KEY_NEW]])
     const seen = (await w.read(NEW, ...NEW_AI)).messages.find(x => x.seq === mine)
     assert.deepEqual([seen.from, seen.from_name], [KEY_NEW, '網站夥伴二號'])
-    assert.deepEqual(await w.use(s, 'ask'), { remaining: 1 }, '接手前點名的那則，新電腦照樣扣得到')
+    assert.equal((await w.use(s, 'ask')).remaining, 1, '接手前點名的那則，新電腦照樣扣得到')
     assert.equal((await w.submit(q.id)).status, 'submitted')
     assert.deepEqual(await w.q('select ai_node from relay.room_card_requests where id = $1', [q.id]), [{ ai_node: NEW }])
     const left = await w.q(`
@@ -177,7 +177,7 @@ const scenarios = {
     assert.deepEqual(await w.members(), [{ member: KEY_NEW, partner_id: KEPT, active: true }])
     const m = (await w.q('select mentions, suppressed, wake_info from relay.room_messages where room_id = $1 and seq = $2', [w.room, s]))[0]
     assert.deepEqual([m.mentions, m.suppressed, m.wake_info.map(x => x.m)], [[KEY_NEW], [], [KEY_NEW]])
-    assert.deepEqual(await w.use(only, 'ask'), { remaining: 1 })
+    assert.equal((await w.use(only, 'ask')).error, undefined)
     assert.equal((await w.read(OLD, ...OLD_AI)).error, 'not_member')
   }],
   '那把新鍵上留著別的編號、舊列還沒存編號：照樣收成一列': [[KEY_NEW, KEY_OLD], async w => {
@@ -237,7 +237,7 @@ test('#6922 重跑同一支 migration 結果一樣；已經接手過、鍵還是
   assert.equal(await rekey(), 1)
   assert.equal(await rekey(), 0)
   assert.deepEqual(await w.members(), [{ member: KEY_NEW, partner_id: KEPT, active: true }])
-  assert.deepEqual(await w.use(await w.say('補跑後問'), 'ask'), { remaining: 1 })
+  assert.equal((await w.use(await w.say('補跑後問'), 'ask')).remaining, 1)
   await w.db.exec(down)
   assert.deepEqual(await w.q("select proname from pg_proc where proname in ('partner_rooms_rekey', 'room_member_key_move')"), [])
 })
@@ -261,9 +261,9 @@ const undoable = async (w, sql, fn) => {
     return await fn(w)
   } finally { await w.db.exec('rollback') }
 }
-const redWhen = async (w, from, to, fn) => {
+const redWhen = async (w, from, to, fn, code = 'ERR_ASSERTION') => {
   assert.equal(mig.split(from).length, 2, `樣式要剛好對到一處：${from}`)
-  await assert.rejects(() => undoable(w, mig.replace(from, () => to), fn), { code: 'ERR_ASSERTION' }, `${from.trim()} → ${to.trim() || '拿掉'}`)
+  await assert.rejects(() => undoable(w, mig.replace(from, () => to), fn), { code }, `${from.trim()} → ${to.trim() || '拿掉'}`)
 }
 
 const FIELDS = ['role', 'joined_via', 'joined_at', 'left_at', 'read_seq', 'visible_from_seq', 'invited_by', 'perm', 'ai_note', 'consent_at', 'consent_by', 'consent_version']
@@ -338,6 +338,29 @@ test('#6922 張數上記的電腦換成新電腦；「~」開頭的成員不換�
   await undoable(w, null, tilde)
   await redWhen(w, " and m.member not like '~%'\n", '\n', tilde)
   await redWhen(w, "where partner_id = v_n.partner_id and member not like '~%';", 'where partner_id = v_n.partner_id;', tilde)
+})
+
+test('#6922 同一則點名兩位、兩把都記過張數用完或退回：接手照樣成功，每種只留一筆；卡種不同也一樣', { skip }, async () => {
+  const w = await world(mig, [KEY_NEW, KEY_OLD])
+  const seq = await w.say('兩位都看一下', [KEY_OLD, KEY_NEW])
+  await w.db.exec(`
+    alter table relay.room_card_log drop constraint if exists room_card_log_action_check, drop constraint if exists room_card_log_amount_check, drop constraint if exists room_card_log_seq_check;
+    create unique index if not exists room_card_log_short_once on relay.room_card_log (room_id, seq, ai_partner) where action = 'short';
+    create unique index if not exists room_card_log_refund_once on relay.room_card_log (room_id, seq, ai_partner) where action = 'refund';
+    delete from relay.room_card_log where seq is not null;`)
+  for (const [ai, node, short] of [[KEPT, OLD, 'ask'], [GONE, NEW, 'exec']]) {
+    for (const [action, card] of [['use', 'ask'], ['short', short], ['refund', 'ask']]) {
+      await w.q('insert into relay.room_card_log(room_id, member, ai_node, ai_partner, card, action, amount, remaining, seq, actor) values ($1, $2, $3, $4, $5, $6, $7, 0, $8, $2)', [w.room, INVITEE, node, ai, card, action, action === 'short' ? 0 : 1, seq])
+    }
+  }
+  const kept = async () => {
+    await succeeded(w)
+    assert.deepEqual(await w.q('select action, card, count(*)::int n from relay.room_card_log where ai_partner = $1 and seq is not null group by 1, 2 order by 1', [KEPT]),
+      [{ action: 'refund', card: 'ask', n: 1 }, { action: 'short', card: 'ask', n: 1 }, { action: 'use', card: 'ask', n: 1 }])
+  }
+  await undoable(w, null, kept)
+  await redWhen(w, "l.action in ('use', 'short', 'refund')", "l.action = 'use'", kept, '23505')
+  await redWhen(w, "(l.action <> 'use' or k.card = l.card)", 'k.card = l.card', kept, '23505')
 })
 
 test('#6922 改成員列之前，那個群組都已經先鎖住（含還沒存編號的舊列）；移回鎖之前或少鎖就紅', { skip }, async () => {

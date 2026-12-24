@@ -208,8 +208,8 @@ begin
   update relay.room_card_log l set ai_partner = v_p.partner_id
    where l.ai_partner = v_n.partner_id
      and not exists (select 1 from relay.room_card_log k
-                      where k.ai_partner = v_p.partner_id and k.action = 'use' and l.action = 'use'
-                        and k.room_id = l.room_id and k.seq = l.seq and k.card = l.card);
+                      where k.ai_partner = v_p.partner_id and k.action = l.action and l.action in ('use', 'short', 'refund')
+                        and k.room_id = l.room_id and k.seq = l.seq and (l.action <> 'use' or k.card = l.card));
   update relay.room_card_requests q set status = 'cancelled', decided_at = coalesce(q.decided_at, now())
    where q.ai_partner = v_n.partner_id and q.status = 'pending'
      and exists (select 1 from relay.room_card_requests k where k.ai_partner = v_p.partner_id and k.room_id = q.room_id and k.seq = q.seq);
