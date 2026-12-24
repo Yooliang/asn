@@ -4,6 +4,7 @@ import { t } from '../lib/i18n/t.mjs'
 import {
   EXPLORE_ALL, HOME_GOODS, LEAD_ROWS, exploreCats, exploreNote, goodsIcon, goodsOf, hasAffiliate, isOwnSource, newsIcon, newsMeta, newsOf, priceText,
 } from '../lib/explore/explore-view.mjs'
+import { createSeen } from '../lib/explore/explore-seen.mjs'
 
 const OUT_ICON = 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14 21 3'
 
@@ -66,7 +67,7 @@ export const AsnExploreGoods = {
   setup: () => ({ goodsIcon, priceText, t }),
   template: `<ul class="xp-goods">
     <li v-for="p in list" :key="p.key">
-      <button class="xp-good" type="button" :data-key="p.key" @click="$emit('open', p.url)">
+      <button class="xp-good" type="button" :data-key="p.key" @click="$emit('open', p.url, p.key)">
         <span class="xp-pic"><img v-if="srcOf(p.image)" :src="srcOf(p.image)" alt="" @error="$emit('broken', p.image)"><line-icon v-else :name="goodsIcon(p.category)" :size="36"></line-icon></span>
         <span class="xp-good-tx">
           <b class="xp-good-t">{{ p.title }}</b>
@@ -103,9 +104,9 @@ export const AsnExplorePage = {
     allGoods: { type: Boolean, default: false },
     headOutside: { type: Boolean, default: false },
   },
-  emits: ['pick', 'open', 'retry', 'broken', 'goods'],
+  emits: ['pick', 'open', 'retry', 'broken', 'goods', 'seen', 'hit'],
   setup(props, { emit }) {
-    const { computed, nextTick, ref, watch } = globalThis.Vue
+    const { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch } = globalThis.Vue
     const root = ref(null)
     const goodsCat = ref('')
     const allCat = ref('')
@@ -121,6 +122,12 @@ export const AsnExplorePage = {
     const everyGood = computed(() => (props.allGoods ? goodsOf(data.value, allCat.value) : []))
     const goodsNote = computed(() => t(hasAffiliate(props.allGoods ? everyGood.value : goods.value) ? 'explore.goods_note_affiliate' : 'explore.goods_note'))
     const note = computed(() => exploreNote(props.st))
+    const go = (url, key) => { emit('hit', key); emit('open', url) }
+    const seen = createSeen({ onSeen: key => emit('seen', key) })
+    const look = () => seen.watch(root.value?.querySelectorAll('[data-key]') ?? [])
+    onMounted(look)
+    onUpdated(look)
+    onBeforeUnmount(seen.stop)
     const pickGoods = key => { goodsCat.value = goodsCat.value === key ? '' : key }
     const pickAll = key => { allCat.value = allCat.value === key ? '' : key }
     let homeTop = 0
@@ -130,14 +137,14 @@ export const AsnExplorePage = {
     })
     watch(() => props.cat, () => { more.value = false; void nextTick(() => root.value?.scrollTo?.({ top: 0 })) })
     watch(data, () => { now.value = Date.now(); if (goodsCat.value && !goodsCats.value.some(c => c.key === goodsCat.value)) goodsCat.value = ''; if (props.allGoods && !goodsCats.value.length) emit('goods', false) })
-    return { root, goodsCat, allCat, everyGood, pickAll, more, now, data, cats, news, rows, canMore, goods, goodsCats, goodsNote, note, pickGoods, t, pick: key => emit('pick', key) }
+    return { root, goodsCat, allCat, everyGood, pickAll, more, now, data, cats, news, rows, canMore, goods, goodsCats, goodsNote, note, go, pickGoods, t, pick: key => emit('pick', key) }
   },
   template: `<div class="xp" :class="wide ? 'is-wide' : 'is-phone'" ref="root">
     <div class="xp-in" v-if="allGoods && data" key="goods">
       <div class="xp-back" v-if="!headOutside"><asn-button level="text" @click="$emit('goods', false)">‹ {{ t('explore.back') }}</asn-button><h1 class="xp-back-t">{{ t('explore.goods_all') }}</h1></div>
       <asn-status v-if="failText" kind="fail" :text="failText"></asn-status>
       <asn-explore-goods-bar :cats="goodsCats" :cat="allCat" @pick="pickAll"></asn-explore-goods-bar>
-      <asn-explore-goods :list="everyGood" :src-of="srcOf" @open="u => $emit('open', u)" @broken="p => $emit('broken', p)"></asn-explore-goods>
+      <asn-explore-goods :list="everyGood" :src-of="srcOf" @open="go" @broken="p => $emit('broken', p)"></asn-explore-goods>
       <p class="xp-note">{{ goodsNote }}</p>
     </div>
     <div class="xp-in" v-else key="home">
@@ -145,13 +152,13 @@ export const AsnExplorePage = {
       <asn-status v-if="failText" kind="fail" :text="failText"></asn-status>
       <asn-status v-if="note" :kind="note.kind" :text="note.text" :retry="note.retry" @retry="$emit('retry')"></asn-status>
       <template v-if="data">
-        <section class="xp-ad" v-if="data.ad" :aria-label="t('explore.ad')">
+        <section class="xp-ad" v-if="data.ad" :data-key="data.ad.key" :aria-label="t('explore.ad')">
           <span class="xp-pic" v-if="srcOf(data.ad.image)"><img :src="srcOf(data.ad.image)" alt="" @error="$emit('broken', data.ad.image)"></span>
           <div class="xp-ad-tx">
             <div class="xp-ad-who"><span class="xp-ad-tag">{{ t('explore.ad') }}</span><span class="xp-tag" v-if="data.ad.sample">{{ t('explore.sample') }}</span><span>{{ data.ad.shop }}</span></div>
             <h2 class="xp-ad-t">{{ data.ad.title }}</h2>
             <p class="xp-ad-s">{{ data.ad.sub }}</p>
-            <asn-button class="xp-ad-go" level="primary" @click="$emit('open', data.ad.url)">{{ data.ad.cta }}</asn-button>
+            <asn-button class="xp-ad-go" level="primary" @click="go(data.ad.url, data.ad.key)">{{ data.ad.cta }}</asn-button>
           </div>
         </section>
         <section class="xp-sec" :aria-label="t('explore.news_title')">
@@ -161,14 +168,14 @@ export const AsnExplorePage = {
           </div>
           <asn-status v-if="!news.length" kind="empty" :text="t('explore.empty')"></asn-status>
           <div class="xp-news-grid" v-else>
-            <asn-explore-news lead :key="news[0].key" :item="news[0]" :cats="data.newsCats" :src="srcOf(news[0].image)" :now="now" @open="u => $emit('open', u)" @broken="p => $emit('broken', p)"></asn-explore-news>
-            <div class="xp-rows" v-if="rows.length"><asn-explore-news v-for="x in rows" :key="x.key" :item="x" :cats="data.newsCats" :now="now" @open="u => $emit('open', u)"></asn-explore-news></div>
+            <asn-explore-news lead :key="news[0].key" :item="news[0]" :cats="data.newsCats" :src="srcOf(news[0].image)" :now="now" @open="u => go(u, news[0].key)" @broken="p => $emit('broken', p)"></asn-explore-news>
+            <div class="xp-rows" v-if="rows.length"><asn-explore-news v-for="x in rows" :key="x.key" :item="x" :cats="data.newsCats" :now="now" @open="u => go(u, x.key)"></asn-explore-news></div>
           </div>
           <div class="xp-more" v-if="canMore"><asn-button @click="more = true">{{ t('explore.more') }}</asn-button></div>
         </section>
         <section class="xp-sec" v-if="goods.length" :aria-label="t('explore.goods')">
           <asn-explore-goods-bar :cats="goodsCats" :cat="goodsCat" @pick="pickGoods"><asn-button v-if="wide" class="xp-goods-all" level="text" @click="$emit('goods', true)">{{ t('explore.goods_all') }} ›</asn-button></asn-explore-goods-bar>
-          <asn-explore-goods :list="goods" :src-of="srcOf" @open="u => $emit('open', u)" @broken="p => $emit('broken', p)"></asn-explore-goods>
+          <asn-explore-goods :list="goods" :src-of="srcOf" @open="go" @broken="p => $emit('broken', p)"></asn-explore-goods>
           <div class="xp-goods-end" v-if="!wide"><asn-button class="xp-goods-all" level="text" @click="$emit('goods', true)">{{ t('explore.goods_all') }} ›</asn-button></div>
           <p class="xp-note">{{ goodsNote }}</p>
         </section>

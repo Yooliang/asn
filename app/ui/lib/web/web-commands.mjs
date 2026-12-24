@@ -36,6 +36,7 @@ export const WEB_BACKEND_COMMANDS = Object.freeze({
   auth_account_name_set: { action: 'account_name', body: ({ name }) => { if (typeof name !== 'string') throw bad('帳號名稱格式不對'); return { name } }, reshape: v => v?.name ?? '', onError: plainNameError(WEB_NAME_TEXT.saveFailed) },
   auth_web_idle_get: { action: 'account_settings', body: () => ({}), reshape: v => v?.web_idle_minutes ?? null },
   tts_voices: { action: 'tts_voices' },
+  explore_count: { action: 'explore_count', body: ({ items }) => { if (!Array.isArray(items)) throw bad('次數的格式不對'); return { items } } },
 })
 
 export const WEB_SUPPORTED_COMMANDS = Object.freeze([...WEB_LOCAL_COMMANDS, ...Object.keys(WEB_BACKEND_COMMANDS), ...WEB_CUSTOM_COMMANDS])

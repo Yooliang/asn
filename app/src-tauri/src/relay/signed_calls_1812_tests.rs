@@ -93,3 +93,17 @@ fn 網頁登入的錯誤_換成給人看的話_不含代號與狀態碼() {
         assert!(!t.contains("HTTP") && !t.contains("not_") && !t.contains("bad_"), "{t}");
     }
 }
+
+#[tokio::test]
+async fn _6905_探索的次數_沒登入不送_登入了只送編號和次數() {
+    let (url, seen) = fake_server(200);
+    let r = Relay::new(url, "secret-key".into(), "P".into(), "P-ASN".into());
+    let items = json!([{ "key": "n1", "shows": 1, "clicks": 0 }]);
+    assert!(r.explore_count(&items, None).await.is_err());
+    assert!(seen.lock().unwrap().is_empty());
+    r.explore_count(&items, Some("usertoken-9")).await.unwrap();
+    let s = seen.lock().unwrap();
+    assert!(s[0].contains("action=explore_count") && s[0].to_lowercase().contains("x-asn-user: bearer usertoken-9"));
+    let body: Value = serde_json::from_str(s[0].split("\r\n\r\n").nth(1).unwrap()).unwrap();
+    assert_eq!(body, json!({ "items": items }));
+}

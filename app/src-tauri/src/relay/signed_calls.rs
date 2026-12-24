@@ -162,6 +162,10 @@ impl Relay {
         self.signed_required(action, Some(b), token, crate::err_code::signed_out("無法使用群組")).await
     }
 
+    pub async fn explore_count(&self, items: &Value, token: Option<&str>) -> Result<Value, String> {
+        self.signed_required("explore_count", Some(json!({ "items": items })), token, crate::err_code::signed_out("沒有送出探索的次數")).await
+    }
+
     pub async fn room_post_signed(&self, body: &Value, token: Option<&str>) -> Result<Value, String> {
         let b = build_room_post_body(body)?;
         self.signed_required("room_post", Some(b), token, crate::err_code::signed_out("無法在群組發言")).await

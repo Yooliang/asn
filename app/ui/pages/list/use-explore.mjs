@@ -4,6 +4,7 @@ import { applyChatTabClose, activateTab } from './chat-open.mjs'
 import { closeChatTab, openChatTab } from '../../lib/roster/ctabs.mjs'
 import { exploreApi, linkApi } from '../../lib/core/tauri.mjs'
 import { EXPLORE_TAB, exploreOn, explorePreview } from '../../lib/explore/explore-flag.mjs'
+import { createExploreCounter } from '../../lib/explore/explore-count.mjs'
 import { createExplore, createExploreImages, exploreState } from '../../lib/explore/explore-store.mjs'
 import { EXPLORE_ALL, exploreCats } from '../../lib/explore/explore-view.mjs'
 import { t } from '../../lib/i18n/t.mjs'
@@ -22,6 +23,8 @@ export function useExplore({ topShown, paneOnly, goTop, backToList, platform, sh
   const goods = reactive({ open: false })
   const showGoods = on => { goods.open = on; failText.value = '' }
   bindNarrowBoxBack('explore-goods', { state: goods, hide: () => showGoods(false) }, sheetNav)
+  const isSample = key => [st.data?.ad, ...(st.data?.news ?? []), ...(st.data?.products ?? [])].some(x => x?.key === key && x.sample)
+  const counter = createExploreCounter({ send: items => exploreApi.count(items), skip: isSample })
   const beside = computed(() => paneOnly.value === '' && ui.mode === 'merged')
   const showBeside = () => {
     if (ui.active === EXPLORE_TAB) return
@@ -33,7 +36,7 @@ export function useExplore({ topShown, paneOnly, goTop, backToList, platform, sh
     failText.value = ''
     try { await linkApi.openLink(url) } catch (e) { console.warn('[ASN]', `探索的連結打不開：${String(e?.message ?? e)}`); failText.value = t('explore.open_failed') }
   }
-  watch([() => topShown.value === 'explore', beside], ([shown, side]) => { if (!shown) { if (!side) showGoods(false); return } void store.open(); if (side) showBeside() }, { immediate: true })
+  watch([() => topShown.value === 'explore', beside], ([shown, side], [was] = []) => { if (!shown) { if (was) counter.left(); if (!side) showGoods(false); return } if (!was) counter.opened(); void store.open(); if (side) showBeside() }, { immediate: true })
   watch([paneOnly, () => ui.tabs.includes(EXPLORE_TAB)], ([only, has]) => {
     if (only === '' || !has) return
     const wasOn = ui.active === EXPLORE_TAB
@@ -43,5 +46,5 @@ export function useExplore({ topShown, paneOnly, goTop, backToList, platform, sh
     if (paneOnly.value === 'chat') backToList()
   }, { immediate: true })
   watch(() => st.data, d => { if (!exploreCats(d).some(c => c.key === cat.value)) cat.value = EXPLORE_ALL })
-  return { on: true, title: t('explore.title'), st, cat, cats: computed(() => exploreCats(st.data)), failText, beside, goods, goodsTitle: t('explore.goods_all'), showGoods, pick, open, retry: () => store.open({ force: true }), srcOf: images.srcOf, broken: images.broken }
+  return { on: true, title: t('explore.title'), st, cat, cats: computed(() => exploreCats(st.data)), failText, beside, goods, goodsTitle: t('explore.goods_all'), showGoods, pick, open, retry: () => store.open({ force: true }), srcOf: images.srcOf, broken: images.broken, seen: counter.shown, hit: counter.clicked }
 }
