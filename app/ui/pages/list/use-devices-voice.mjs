@@ -317,10 +317,8 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const guideOnChats = computed(() => !chatRowsPinned.value.length && guideVisible(guideCtx(chatQuery.value)))
     const guideReshowPartners = computed(() => !shown.value.length && guideHereTab.value && guideReshowVisible(guideCtx(query.value)))
     const guideReshowChats = computed(() => !chatRowsPinned.value.length && guideReshowVisible(guideCtx(chatQuery.value)))
-    // 「重新檢查」：重新偵測這台裝了哪些 AI（不用重開 ASN）；偵測期間鈕反灰、寫「正在檢查…」
     const guideRechecking = ref(false)
-    const guideRecheck = async () => { guideRechecking.value = true; try { await refreshCliTools() } finally { guideRechecking.value = false } }
-    // 「開一個視窗」：直接開「開新夥伴」對話框，選好這台電腦與那一家（本機偵測還沒好、不能開時停在第 1 頁）
+    const guideRecheck = async () => { guideRechecking.value = true; try { await Promise.all([refreshCliTools(), accounts.refresh()]) } finally { guideRechecking.value = false } }
     function openGuideWindow(vendor) {
       openPartnerDlg(info.node)
       if (partnerDlg.node !== info.node) return
