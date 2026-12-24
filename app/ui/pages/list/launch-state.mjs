@@ -208,6 +208,10 @@ export async function saveLaunchPrefs() {
   const prefs = launchPrefsToSave(launchPrefs)
   try { await launchSetupApi.launchPrefsSet(prefs); launchMsg.value = '' } catch (e) { console.info('[ASN] launch prefs', e.message); launchMsg.value = `安全性沒有存成功：${plainMessage(e)}` }
 }
+export async function setRemoteControl(on) {
+  if (!launchSetupApi) return
+  try { await authApi.setAccountSecurity('remote_control', on === true); launchPrefs.claudeRemoteControl = on === true; launchMsg.value = '' } catch (e) { console.info('[ASN] remote control', e.message); launchMsg.value = `安全性沒有存成功：${plainMessage(e)}` }
+}
 export const cwdReason = rawMessage
 export async function addLaunchCwd() {
   launchCwdMsg.value = ''

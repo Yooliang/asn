@@ -341,7 +341,7 @@ pub(super) fn read_log(d: &Path) -> String {
 #[tokio::test]
 async fn 遠端管理開著但不是系統服務_回原因() {
     let d = tempfile::tempdir().unwrap();
-    crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
+    crate::settings::account_security::put(d.path(), "remote_launch", true).unwrap();
     let (url, seen) = fake_server(200);
     let agent = Agent::new(relay(url), Install::at(d.path().join("asn-bridge"), "1.0.0"), d.path().to_path_buf(), Arc::new(|| false));
     agent.update(Duration::ZERO, Duration::from_millis(1)).await;

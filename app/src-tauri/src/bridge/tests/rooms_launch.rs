@@ -1444,11 +1444,10 @@ fn 設定_允許遠端開視窗預設關_來回一致() {
     let d = tempfile::tempdir().unwrap();
     assert!(!super::super::read_settings(d.path()).allow_remote_launch);
     super::super::write_settings(d.path(), super::super::BridgeSettings { enabled: true, allow_remote_launch: true, ..Default::default() }).unwrap();
+    assert!(!super::super::read_settings(d.path()).allow_remote_launch, "#5998 這台舊的開關不再讀");
+    crate::settings::account_security::put(d.path(), "remote_launch", true).unwrap();
     let s = super::super::read_settings(d.path());
     assert!(s.enabled && s.allow_remote_launch && !s.allow_takeover);
-    // 舊版寫的檔（沒有這個欄位）當作關
-    std::fs::write(super::super::settings_path(d.path()), r#"{"enabled":true,"allow_takeover":false}"#).unwrap();
-    assert!(!super::super::read_settings(d.path()).allow_remote_launch);
 }
 
 #[test]

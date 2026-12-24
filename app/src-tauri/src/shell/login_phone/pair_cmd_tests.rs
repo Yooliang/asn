@@ -34,7 +34,7 @@ fn probe() -> Probe {
 
 fn managed() -> tempfile::TempDir {
     let d = tempfile::tempdir().unwrap();
-    bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
+    crate::settings::account_security::put(d.path(), "remote_launch", true).unwrap();
     d
 }
 

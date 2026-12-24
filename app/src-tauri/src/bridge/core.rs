@@ -34,6 +34,7 @@ mod held_notice;
 mod login_notice;
 mod stuck_prompt_notice;
 mod auto_continue_notice;
+mod account_security_sync;
 mod misroute;
 pub mod rotate;
 mod quota;

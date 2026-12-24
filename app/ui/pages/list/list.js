@@ -136,7 +136,7 @@ import {
   addLaunchCwd, addSuggestedCwd, cliStatus, cliStatusBusy, cliTools, closeLaunchNotice,
   forgetKnown, restoreKnown, known, launchCwdMsg,launchMsg, launchNotice, launchPrefs, loadPiSetup, openLaunchLogFolder, piSetup,
   refreshCliStatus, refreshCliTools, refreshKnown, remotePiModelsFor, removeLaunchCwd, renameDevice, replaceFlow,
-  listSeen, replacePace, replaceSt, runPiSetup, saveLaunchPrefs, setKnownLoginOk, showLaunchNotice, stopBeingViewed,
+  listSeen, replacePace, replaceSt, runPiSetup, saveLaunchPrefs, setKnownLoginOk, setRemoteControl, showLaunchNotice, stopBeingViewed,
   toolInstall, uiLogMsg
 } from './launch-state.mjs'
 import {
@@ -474,8 +474,8 @@ const app = createApp({
         case 'check-update': await checkUpdate(true); break
         case 'releases-retry': await reloadReleases(true); break
         case 'usage-refresh': await usage.refresh(); break
-        case 'launch-max': launchPrefs.maxPerHourSet = launchPrefs.maxPerHour = clampMaxPerHour(value); await saveLaunchPrefs(); break   // 只有這裡寫 maxPerHourSet；夾在 1～20（跟 Rust 認的範圍一樣），不然存了也不算數
-        case 'launch-remote-control': launchPrefs.claudeRemoteControl = value === true; await saveLaunchPrefs(); break
+        case 'launch-max': launchPrefs.maxPerHourSet = launchPrefs.maxPerHour = clampMaxPerHour(value); await saveLaunchPrefs(); break
+        case 'launch-remote-control': await setRemoteControl(value === true); break
         case 'launch-cwd-add': await addLaunchCwd(); break
         case 'launch-cwd-remove': await removeLaunchCwd(String(value ?? '')); break
         case 'launch-cwd-suggest': await addSuggestedCwd(String(value ?? '')); break

@@ -50,9 +50,9 @@ const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respon
                  （視窗名取 ASN_INBOX_NAME，預設節點代號；也可設環境變數 ASN_RESPOND=1；與 --inbox、--engine-only 互斥）\n\
   remote         遠端管理開關（這台沒有設定頁，用它看與改；不用重新啟動就生效）：\n\
 \x20\x20\x20\x20remote status         列出遠端管理、手機可看、選項框傳到手機三項現在是開還是關、怎麼改，這台的設備金鑰是否已登記為你本人，以及這台已配對的手機\n\
-\x20\x20\x20\x20remote on|off         開或關遠端管理（同一個帳號的其他設備能不能看這台的終端畫面、替這台開關視窗）\n\
-\x20\x20\x20\x20remote mobile on|off  開或關手機可看，只管看終端畫面（要先開遠端管理才有作用；預設開）\n\
-\x20\x20\x20\x20remote perm on|off    開或關「夥伴停在選單時，選項框傳到手機」（要先開遠端管理才有作用；預設開；remote mobile off 不會關它，要另外 remote perm off）\n\
+\x20\x20\x20\x20remote on|off         遠端管理改成全帳號，這台不能單獨改（請到手機或電腦 ASN 的「設定 → 安全性」改）\n\
+\x20\x20\x20\x20remote mobile on|off  手機可看改成全帳號，同上\n\
+\x20\x20\x20\x20remote perm on|off    選項框傳到手機改成全帳號，同上\n\
 \x20\x20\x20\x20remote pair           印出配對碼，讓手機第一次授權這台（已登記為本人時不用核對指紋；還沒登記時會印指紋請核對。請在 SSH 或本機終端執行，不要在夥伴視窗裡執行）\n\
 \x20\x20\x20\x20remote bind           把這台的設備金鑰登記為你本人的設備：印出要打開的網頁與一組 8 碼短碼，請在已登入的 ASN 輸入核准，核准後你的電腦和手機連這台不用再核對指紋（請在 SSH 或本機終端執行，不要在夥伴視窗裡執行）\n\
 \x20\x20\x20\x20remote fingerprint    只印這台的指紋（唯讀）\n\
@@ -220,12 +220,9 @@ fn prepare_work_dir(home: &crate::home::HomeInfo, node: &str, work_dir: &std::pa
 fn login_hint(dir: &std::path::Path, id: &str) -> String {
     let work_dir = crate::identity::work_dir(dir, id);
     if crate::bridge::remote_management_on(&work_dir) {
-        return "遠端管理已開啟，要關閉請執行 asn-bridge remote off".into();
+        return "遠端管理已開啟（全帳號）；要關閉請到手機或電腦 ASN 的「設定 → 安全性」改".into();
     }
-    if crate::first_run::decide_ignoring(&work_dir, &work_written(&work_dir), &[dir], &login_written(id)) == crate::first_run::Decision::Fresh {
-        return "這是新裝的機器：第一次執行 asn-bridge run 時會自動開啟遠端管理（同一個帳號的其他設備可看這台的終端畫面、替這台開關視窗）；不想開請之後執行 asn-bridge remote off".into();
-    }
-    "要從手機或電腦遠端管理這台，請執行 asn-bridge remote on".into()
+    "要從手機或電腦遠端管理這台，請到手機或電腦 ASN 的「設定 → 安全性」打開「允許我的其他設備替這台開新夥伴」（全帳號）".into()
 }
 
 fn selfcheck() -> i32 {
@@ -609,9 +606,9 @@ mod tests {
             let ready = tempfile::tempdir().unwrap();
             std::fs::set_permissions(ready.path(), std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
             crate::device_id::load_or_create(ready.path(), &crate::auth::PlainFile).unwrap();
-            crate::bridge::update_settings(ready.path(), |s| s.allow_remote_launch = true).unwrap();
+            crate::settings::account_security::put(ready.path(), "remote_launch", true).unwrap();
             assert!(view_gate_for(&RunOpts::default())(ready.path()), "條件齊備：名單回報可被看");
-            crate::bridge::update_settings(ready.path(), |s| s.allow_remote_launch = false).unwrap();
+            crate::settings::account_security::put(ready.path(), "remote_launch", false).unwrap();
             assert!(!view_gate_for(&RunOpts::default())(ready.path()), "遠端管理關：名單回報不能被看");
         }
     }

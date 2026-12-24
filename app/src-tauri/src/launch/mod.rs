@@ -220,7 +220,9 @@ pub async fn model_switch_run(req: SwitchRunReq, plugin: std::sync::Arc<switch::
 pub async fn launch_prefs_get(data_dir: PathBuf) -> Result<Value, String> {
     blocking_timeout(move || {
         let prefs = launch_prefs_get_sync(&data_dir)?;
-        Ok(with_effective_max(prefs, config::file_max_per_hour(&config::launcher_config_path())))
+        let mut p = with_effective_max(prefs, config::file_max_per_hour(&config::launcher_config_path()));
+        p[remote_control::PREF_KEY] = serde_json::json!(crate::settings::account_security::current(&data_dir).remote_control);
+        Ok(p)
     })
     .await
 }

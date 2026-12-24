@@ -101,9 +101,9 @@ fn 命令列_pair_與_fingerprint_認得_打錯回錯() {
 }
 
 #[test]
-fn 遠端管理開了的回覆提到怎麼配對() {
+fn 狀態的回覆提到怎麼配對() {
     let d = tempfile::tempdir().unwrap();
-    let out = headless_remote::execute(d.path(), RemoteCmd::Set(headless_remote::Which::Manage, true)).unwrap();
+    let out = headless_remote::execute(d.path(), RemoteCmd::Status).unwrap();
     assert!(out.contains("asn-bridge remote pair") && out.contains("SSH"), "{out}");
 }
 

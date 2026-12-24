@@ -394,7 +394,7 @@ pub(crate) mod tests {
 
     fn start(batches: Vec<Vec<Value>>, can_view: bool) -> Rig {
         let dir = tempfile::tempdir().unwrap();
-        bridge::update_settings(dir.path(), |s| s.allow_remote_launch = true).unwrap();
+        crate::settings::account_security::put(dir.path(), "remote_launch", true).unwrap();
         let backend = FakeBackend::start(batches);
         let relay = Arc::new(Relay::new(backend.url.clone(), "k".into(), "t".into(), "w".into()));
         let (host, wake) = (Arc::new(FakeHost::default()), Arc::new(tokio::sync::Notify::new()));
@@ -418,7 +418,7 @@ pub(crate) mod tests {
 
     fn start_counting(batches: Vec<Vec<Value>>, passes: usize) -> Rig {
         let dir = tempfile::tempdir().unwrap();
-        bridge::update_settings(dir.path(), |s| s.allow_remote_launch = true).unwrap();
+        crate::settings::account_security::put(dir.path(), "remote_launch", true).unwrap();
         let backend = FakeBackend::start(batches);
         let relay = Arc::new(Relay::new(backend.url.clone(), "k".into(), "t".into(), "w".into()));
         let (host, wake) = (Arc::new(FakeHost::default()), Arc::new(tokio::sync::Notify::new()));
@@ -505,13 +505,12 @@ pub(crate) mod tests {
     async fn 本機不允許遠端開視窗_一次後台都不查() {
         let (_dd, d) = d_key();
         let rig = start(vec![vec![request(&d, Scope::View)]], true);
-        bridge::update_settings(rig.dir.path(), |s| s.allow_remote_launch = false).unwrap();
+        crate::settings::account_security::put(rig.dir.path(), "remote_launch", false).unwrap();
         rig.wake.notify_one();
         tokio::time::sleep(Duration::from_millis(500)).await;
         assert_eq!(rig.backend.count("term_view_pending"), 0, "授權第一道：關著就連待處理都不查");
         assert!(rig.backend.seen.lock().unwrap().is_empty());
-        // 對照：打開之後同一個輪詢活著、馬上查、接受（證明上面不是輪詢死了）
-        bridge::update_settings(rig.dir.path(), |s| s.allow_remote_launch = true).unwrap();
+        crate::settings::account_security::put(rig.dir.path(), "remote_launch", true).unwrap();
         rig.wake.notify_one();
         until("打開後查了", || rig.backend.count("term_view_pending") == 1 && rig.backend.count("term_view_accept") == 1).await;
         rig.task.abort();
@@ -523,7 +522,7 @@ pub(crate) mod tests {
         let mut row = request(&d, Scope::View);
         row["from_platform"] = json!("android");
         let rig = start(vec![vec![row]], true);
-        bridge::update_settings(rig.dir.path(), |s| s.mobile_view_off = true).unwrap();
+        crate::settings::account_security::put(rig.dir.path(), "mobile_view", false).unwrap();
         rig.wake.notify_one();
         until("回報拒絕", || rig.backend.count("term_view_stop") == 1).await;
         assert_eq!(rig.backend.bodies("term_view_stop")[0], json!({ "id": ID, "reason": view_stream::MOBILE_OFF }));

@@ -553,31 +553,11 @@ export const SettingsPanel = {
       <div v-if="cat === SECURITY_KEY" class="asn-window-set" :class="windowLay">
         <security-account-panel :editable="!webLock"></security-account-panel>
         <template v-if="caps.hostAgents">
-          <asn-setting-section :title="SECURITY_TEXT.launchHead" :aside="securityAside(['bridge-launch', 'launch-cwd-add', 'launch-max'])">
-            <asn-setting-row v-if="st.bridge" label="允許我的其他設備替這台開新夥伴" help="新裝的電腦預設打開：你自己的其他設備（手機、別台電腦）可以替這台開新夥伴。">
+          <asn-setting-section :title="SECURITY_TEXT.launchHead" :aside="securityAside(['bridge-launch'])">
+            <asn-setting-row v-if="st.bridge" label="允許我的其他設備替這台開新夥伴" :help="SECURITY_TEXT.remoteLaunchNote">
               <asn-toggle :model-value="!!st.bridge.remoteLaunch" :disabled="st.bridge.busy" aria-label="允許我的其他設備替這台開新夥伴" @change="v => act('bridge-launch', v)"></asn-toggle>
             </asn-setting-row>
             <asn-status v-else kind="unreadable" :text="ADVANCED_TEXT.unread"></asn-status>
-            <div class="launch-set" v-if="st.launch">
-              <section class="launch-cwds" aria-label="可以開新夥伴的資料夾">
-                <b class="launch-cwds-h">可以開新夥伴的資料夾</b>
-                <ul class="launch-cwd-list" v-if="st.launch.cwdList.length">
-                  <li v-for="p in st.launch.cwdList" :key="p"><span class="launch-cwd-path">{{ p }}</span><asn-button :aria-label="'移除 ' + p" @click="act('launch-cwd-remove', p)">移除</asn-button></li>
-                </ul>
-                <asn-status v-else kind="empty" text="還沒有加入資料夾，按「加入資料夾…」選一個。"></asn-status>
-                <div class="launch-cwd-add"><asn-button @click="act('launch-cwd-add')">＋ 加入資料夾…</asn-button></div>
-                <ul class="launch-cwd-list suggest" v-if="st.launch.cwdSuggest.length">
-                  <li v-for="p in st.launch.cwdSuggest" :key="p"><span class="launch-cwd-path">建議：{{ p }}</span><asn-button :aria-label="'加入 ' + p" @click="act('launch-cwd-suggest', p)">加入</asn-button></li>
-                </ul>
-                <asn-status v-if="st.launch.cwdMsg" kind="fail" :text="st.launch.cwdMsg"></asn-status>
-              </section>
-              <asn-status v-if="st.launch.msg" kind="fail" :text="st.launch.msg"></asn-status>
-              <label class="launch-max">別的設備一小時最多替這台開
-                <input class="set-input" type="number" min="1" max="20" :value="st.launch.maxPerHour" @change="act('launch-max', Number($event.target.value))">
-                個新夥伴
-              </label>
-              <asn-note id="set-note-launch-max">{{ LAUNCH_MAX_NOTE }}</asn-note>
-            </div>
           </asn-setting-section>
           <asn-setting-section :title="SECURITY_TEXT.viewHead" :aside="securityAside(['bridge-mobile-view', 'bridge-perm-phone', 'launch-remote-control'])">
             <template v-if="st.bridge">
@@ -598,6 +578,33 @@ export const SettingsPanel = {
               <asn-toggle :model-value="st.accounts.allowSwitch" :aria-label="SECURITY_TEXT.allowSwitch" @change="v => act('acct-allow-switch', v)"></asn-toggle>
               <template #under><asn-status v-if="st.accounts.msg" :kind="st.accounts.msgKind" :text="st.accounts.msg"></asn-status></template>
             </asn-setting-row>
+          </asn-setting-section>
+        </template>
+        <asn-setting-section v-if="hostReady()" :title="SECURITY_TEXT.webIdleHead" :aside="securityAside(['app.web-idle'])">
+          <asn-web-idle :layout="panelLayout"></asn-web-idle>
+        </asn-setting-section>
+        <template v-if="caps.hostAgents">
+          <asn-setting-section :title="SECURITY_TEXT.limitsHead" :aside="securityAside(['launch-cwd-add', 'launch-max'])">
+            <div class="launch-set" v-if="st.launch">
+              <section class="launch-cwds" aria-label="可以開新夥伴的資料夾">
+                <b class="launch-cwds-h">可以開新夥伴的資料夾</b>
+                <ul class="launch-cwd-list" v-if="st.launch.cwdList.length">
+                  <li v-for="p in st.launch.cwdList" :key="p"><span class="launch-cwd-path">{{ p }}</span><asn-button :aria-label="'移除 ' + p" @click="act('launch-cwd-remove', p)">移除</asn-button></li>
+                </ul>
+                <asn-status v-else kind="empty" text="還沒有加入資料夾，按「加入資料夾…」選一個。"></asn-status>
+                <div class="launch-cwd-add"><asn-button @click="act('launch-cwd-add')">＋ 加入資料夾…</asn-button></div>
+                <ul class="launch-cwd-list suggest" v-if="st.launch.cwdSuggest.length">
+                  <li v-for="p in st.launch.cwdSuggest" :key="p"><span class="launch-cwd-path">建議：{{ p }}</span><asn-button :aria-label="'加入 ' + p" @click="act('launch-cwd-suggest', p)">加入</asn-button></li>
+                </ul>
+                <asn-status v-if="st.launch.cwdMsg" kind="fail" :text="st.launch.cwdMsg"></asn-status>
+              </section>
+              <asn-status v-if="st.launch.msg" kind="fail" :text="st.launch.msg"></asn-status>
+              <label class="launch-max">別的設備一小時最多替這台開
+                <input class="set-input" type="number" min="1" max="20" :value="st.launch.maxPerHour" @change="act('launch-max', Number($event.target.value))">
+                個新夥伴
+              </label>
+              <asn-note id="set-note-launch-max">{{ LAUNCH_MAX_NOTE }}</asn-note>
+            </div>
           </asn-setting-section>
           <asn-setting-section :title="SECURITY_TEXT.loginHead" :aside="securityAside(['known-login-ok'])">
             <asn-setting-row v-for="p in phones" :key="p.dev.key" :label="p.dev.label" :help="KNOWN.loginOkWarn">

@@ -262,22 +262,21 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let on = crate::bridge::remote_management_on;
         assert!(!on(d.path()), "沒設定過＝關");
-        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
+        crate::settings::account_security::put(d.path(), "remote_launch", true).unwrap();
         assert!(on(d.path()));
-        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = false).unwrap();
+        crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
         assert!(!on(d.path()), "關回去下一次就生效");
-        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
-        std::fs::write(d.path().join("bridge.json"), "{壞掉").unwrap();
-        assert!(!on(d.path()), "設定檔壞了＝關");
+        std::fs::write(crate::settings::account_security::cache_path(d.path()), "{壞掉").unwrap();
+        assert!(!on(d.path()), "帳號值的副本壞了＝照起始值（關）");
     }
     #[test]
     fn 取指令的閘_同一個閘在呼叫之間翻開關_每次都照當下的設定() {
         let d = tempfile::tempdir().unwrap();
         let gate = gate_of(d.path().to_path_buf(), |_| {});
         assert!(!gate(), "預設關");
-        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
+        crate::settings::account_security::put(d.path(), "remote_launch", true).unwrap();
         assert!(gate(), "同一個閘，開了就取");
-        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = false).unwrap();
+        crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
         assert!(!gate(), "再關回去就不取（不是啟動時讀一次）");
     }
 
@@ -291,10 +290,10 @@ mod tests {
             gate();
         }
         assert_eq!(*logs.lock().unwrap(), [GATE_OFF_LINE], "第一輪記一行，連續關著不重複");
-        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
+        crate::settings::account_security::put(d.path(), "remote_launch", true).unwrap();
         gate();
         gate();
-        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = false).unwrap();
+        crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
         gate();
         assert_eq!(*logs.lock().unwrap(), [GATE_OFF_LINE, GATE_ON_LINE, GATE_OFF_LINE]);
         assert!(GATE_OFF_LINE.contains("關著") && GATE_ON_LINE.contains("已開"), "白話");

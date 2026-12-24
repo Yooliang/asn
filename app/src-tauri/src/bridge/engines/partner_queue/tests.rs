@@ -63,7 +63,7 @@ fn 舊的_bridge_json_還留著_gemini_full_access_鍵_讀得進來也不報錯(
     let d = tempfile::tempdir().unwrap();
     for v in ["true", "false", "\"x\""] {
         std::fs::write(d.path().join("bridge.json"), format!(r#"{{"allow_remote_launch":true,"gemini_full_access":{v}}}"#)).unwrap();
-        assert!(crate::bridge::read_settings(d.path()).allow_remote_launch, "舊鍵 {v} 要忽略、其他欄位照讀");
+        assert!(crate::bridge::read_settings_file(d.path()).allow_remote_launch, "舊鍵 {v} 要忽略、其他欄位照讀");
     }
 }
 

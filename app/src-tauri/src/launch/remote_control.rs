@@ -12,7 +12,7 @@ pub fn enabled(prefs: &Value) -> bool {
 }
 
 pub fn pref_on(data_dir: &Path) -> bool {
-    super::prefs::launch_prefs_get_sync(data_dir).is_ok_and(|p| enabled(&p))
+    crate::settings::account_security::current(data_dir).remote_control
 }
 
 fn options_end(args: &[String]) -> usize {

@@ -137,7 +137,16 @@ fn term_fetch_status() -> crate::launch::wezterm_fetch::FetchStatus {
 }
 
 pub fn read_settings(data_dir: &Path) -> BridgeSettings {
+    with_account(read_settings_file(data_dir), crate::settings::account_security::current(data_dir))
+}
+pub fn read_settings_file(data_dir: &Path) -> BridgeSettings {
     doc_to_settings(&crate::settings::peek_in::<crate::settings::BridgeDoc>(data_dir).value)
+}
+pub fn with_account(mut s: BridgeSettings, a: crate::settings::account_security::AccountSecurity) -> BridgeSettings {
+    s.allow_remote_launch = a.remote_launch;
+    s.mobile_view_off = !a.mobile_view;
+    s.perm_phone_off = !a.perm_phone;
+    s
 }
 pub fn remote_management_on(data_dir: &Path) -> bool {
     read_settings(data_dir).allow_remote_launch

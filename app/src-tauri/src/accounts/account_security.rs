@@ -26,22 +26,27 @@ pub fn saved_as(v: &Value, key: &str, on: bool) -> Result<Map<String, Value>, St
 }
 
 #[tauri::command]
-pub async fn auth_account_security_get(auth: State<'_, AuthState>) -> Result<Value, String> {
+pub async fn auth_account_security_get(app: State<'_, crate::App>, auth: State<'_, AuthState>) -> Result<Value, String> {
     let c = ctx()?;
     let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     let v = call(&c.client, &c.relay_url, &token, "account_settings", None, json!({})).await?;
-    Ok(Value::Object(security_of(&v)?))
+    let m = security_of(&v)?;
+    crate::settings::account_security::save_from(&app.data_dir, &v);
+    Ok(Value::Object(m))
 }
 
 #[tauri::command]
-pub async fn auth_account_security_set(auth: State<'_, AuthState>, key: String, on: bool) -> Result<Value, String> {
+pub async fn auth_account_security_set(app: State<'_, crate::App>, auth: State<'_, AuthState>, key: String, on: bool) -> Result<Value, String> {
     if !security_key_ok(&key) {
         return Err("沒有這個設定，請重新整理再試".into());
     }
     let c = ctx()?;
     let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     let v = call(&c.client, &c.relay_url, &token, "account_settings", None, json!({ "security": { key.as_str(): on } })).await?;
-    Ok(Value::Object(saved_as(&v, &key, on)?))
+    let m = saved_as(&v, &key, on)?;
+    crate::settings::account_security::save_from(&app.data_dir, &v);
+    crate::perm_remote::set_user_off(!crate::settings::account_security::current(&app.data_dir).perm_phone);
+    Ok(Value::Object(m))
 }
 
 #[cfg(test)]

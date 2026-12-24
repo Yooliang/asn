@@ -22,17 +22,20 @@ function account(reply: unknown) {
   return { d, calls };
 }
 
-Deno.test("#5998 帳號安全性設定的起始值只有一處，傳圖時保留位置起始是關", () => {
-  assertEquals(ACCOUNT_SECURITY_START, { keep_photo_location: false });
-  assertEquals(accountSecurity({}), { keep_photo_location: false });
-  assertEquals(accountSecurity({ keep_photo_location: true, other: true }), { keep_photo_location: true });
-  assertEquals(accountSecurity({ keep_photo_location: "true" }), { keep_photo_location: false });
+const START = { keep_photo_location: false, remote_launch: false, mobile_view: true, perm_phone: true, remote_control: false, allow_switch: true };
+
+Deno.test("#5998 帳號安全性設定的起始值只有一處（account_security_start.json）：傳圖保留位置、開新夥伴、遠端控制關，查看終端、權限框、切換帳號開", () => {
+  assertEquals(ACCOUNT_SECURITY_START, START);
+  assertEquals(accountSecurity({}), START);
+  assertEquals(accountSecurity({ keep_photo_location: true, other: true }), { ...START, keep_photo_location: true });
+  assertEquals(accountSecurity({ keep_photo_location: "true", mobile_view: false }), { ...START, mobile_view: false });
   for (const v of [null, undefined, [], "x", 1]) assertEquals(accountSecurity(v), null, JSON.stringify(v));
 });
 
 Deno.test("#5998 白名單守門：只收登記過的鍵、值一定是布林、不能是空的", () => {
   assertEquals(securityPatch({ keep_photo_location: true }), { keep_photo_location: true });
-  for (const bad of [{}, { keep_photo_location: "true" }, { keep_photo_location: 1 }, { keep_photo_location: true, mobile_view: true }, { __proto__: true }, [true], "x", null]) {
+  assertEquals(securityPatch({ remote_launch: true, allow_switch: false }), { remote_launch: true, allow_switch: false });
+  for (const bad of [{}, { keep_photo_location: "true" }, { keep_photo_location: 1 }, { keep_photo_location: true, allow_view_all: true }, { __proto__: true }, [true], "x", null]) {
     assertEquals(securityPatch(bad), null, JSON.stringify(bad));
   }
 });
@@ -41,14 +44,14 @@ Deno.test("#5998 account_settings：改傳圖時保留位置存到帳號層，�
   const t = account({ ai_wake_limit: 20, other_account_auto: true, security: { keep_photo_location: true } });
   const r = await handleAccountAction(t.d, "account_settings", AUTH, null, { security: { keep_photo_location: true } });
   assertEquals(r.status, 200);
-  assertEquals((r.body as Record<string, unknown>).security, { keep_photo_location: true });
+  assertEquals((r.body as Record<string, unknown>).security, { ...START, keep_photo_location: true });
   assertEquals(t.calls[0], { fn: "asn_account_settings", args: { p_user: UID, p_ai_wake_limit: null, p_security: { keep_photo_location: true } } });
   for (const bad of [{ keep_photo_location: "yes" }, { allow_everything: true }, {}, [true], "on"]) {
     assertEquals((await handleAccountAction(t.d, "account_settings", AUTH, null, { security: bad })).status, 400, JSON.stringify(bad));
   }
   assertEquals(t.calls.length, 2);
   const read = account({ ai_wake_limit: 20, security: {} });
-  assertEquals(((await handleAccountAction(read.d, "account_settings", AUTH, null, {})).body as Record<string, unknown>).security, { keep_photo_location: false });
+  assertEquals(((await handleAccountAction(read.d, "account_settings", AUTH, null, {})).body as Record<string, unknown>).security, START);
   assertEquals(read.calls[0].args, { p_user: UID, p_ai_wake_limit: null });
   const old = account({ ai_wake_limit: 20 });
   assertEquals("security" in ((await handleAccountAction(old.d, "account_settings", AUTH, null, {})).body as Record<string, unknown>), false, "舊資料庫沒回就不捏造");
@@ -62,7 +65,7 @@ Deno.test("#5998 網頁只能讀帳號安全性設定，帶了就擋", () => {
 Deno.test("#5998 account_flags：同一個帳號的每台設備問到同一份安全性設定；不是物件就不回這一項", async () => {
   const rpc = (data: unknown) => (_fn: string, _a: Record<string, unknown>) => Promise.resolve({ data, error: null });
   for (const node of ["pc1", "phone1"]) {
-    assertEquals(await handleAccountFlags({ rpc: rpc({ other_account_auto: true, security: { keep_photo_location: true } }) }, node), { status: 200, body: { other_account_auto: true, security: { keep_photo_location: true } } });
+    assertEquals(await handleAccountFlags({ rpc: rpc({ other_account_auto: true, security: { keep_photo_location: true } }) }, node), { status: 200, body: { other_account_auto: true, security: { ...START, keep_photo_location: true } } });
   }
   assertEquals((await handleAccountFlags({ rpc: rpc({ other_account_auto: false, security: "x" }) }, "n")).body, { other_account_auto: false });
   assertEquals(await keepPhotoLocation({ rpc: rpc({ security: { keep_photo_location: true } }) }, "n"), true);

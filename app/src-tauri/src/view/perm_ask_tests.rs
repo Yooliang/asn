@@ -205,11 +205,8 @@ fn 無視窗版的開關每輪重讀_啟動時先照設定關一次_要在第一
 fn _2863_選項框傳到手機的開關_遠端管理開且沒關選項框才開_四種組合() {
     let d = tempfile::tempdir().unwrap();
     for (manage, perm_off_set, expect_off) in [(true, false, false), (true, true, true), (false, false, true), (false, true, true)] {
-        crate::bridge::update_settings(d.path(), |s| {
-            s.allow_remote_launch = manage;
-            s.perm_phone_off = perm_off_set;
-        })
-        .unwrap();
+        crate::settings::account_security::put(d.path(), "remote_launch", manage).unwrap();
+        crate::settings::account_security::put(d.path(), "perm_phone", !perm_off_set).unwrap();
         assert_eq!(crate::headless::perm_off(d.path()), expect_off, "遠端管理 {manage}、選項框關閉 {perm_off_set}");
     }
 }

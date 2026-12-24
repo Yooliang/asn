@@ -60,7 +60,7 @@ impl Rig {
         let fake = fake_claude::install(root.path());
         let work = root.path().join("work");
         std::fs::create_dir_all(&work).unwrap();
-        bridge::update_settings(&work, |s| s.allow_remote_launch = true).unwrap();
+        crate::settings::account_security::put(&work, "remote_launch", true).unwrap();
         let node_key = load_or_create(&work, &crate::auth::PlainFile).unwrap();
         let (keys, phone_key) = key();
         let relay_srv = fake_relay::start();

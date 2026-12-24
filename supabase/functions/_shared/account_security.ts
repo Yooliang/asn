@@ -1,4 +1,6 @@
-export const ACCOUNT_SECURITY_START = Object.freeze({ keep_photo_location: false });
+import START from "./account_security_start.json" with { type: "json" };
+
+export const ACCOUNT_SECURITY_START = Object.freeze({ ...START });
 
 export type AccountSecurity = Record<keyof typeof ACCOUNT_SECURITY_START, boolean>;
 

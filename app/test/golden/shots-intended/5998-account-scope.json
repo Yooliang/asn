@@ -1,0 +1,25 @@
+{
+  "reason": "#5998 安全性頁分「全帳號」與「僅限這台電腦」：開新夥伴、遠端查看與操作、切換帳號三段改標「全帳號」，多一段「網頁自動登出」（跟設備頁同一個值），資料夾與每小時上限拆成「開新夥伴的資料夾與次數」一段、跟手機登入一起排在後面標「僅限這台電腦」；「允許我的其他設備替這台開新夥伴」的說明改字。手機與網頁多一段網頁自動登出，最下面那句改成「其他項目請到電腦 ASN 的設定裡改。」。名單照 #6287 同一批安全性頁情境登記，實際差異以 CI 為準。",
+  "scenarios": [
+    "list-set-security-aero",
+    "list-set-security-modern",
+    "list-set-security-line",
+    "list-set-narrow-security-aero",
+    "list-set-narrow-security-modern",
+    "list-set-narrow-security-line",
+    "m-set-security-aero",
+    "m-set-security-modern",
+    "m-set-security-line",
+    "list-launch-set",
+    "list-launch-set-line",
+    "list-launch-set-modern",
+    "list-launch-set-narrow",
+    "list-launch-set-line-narrow",
+    "list-launch-set-modern-narrow",
+    "list-launch-set-err",
+    "list-launch-set-modfail",
+    "list-launch-set-nomod",
+    "list-launch-set-out",
+    "list-launch-set-statusfail"
+  ]
+}

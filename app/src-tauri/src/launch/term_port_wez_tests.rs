@@ -136,13 +136,9 @@ fn set(data: &Path, manage: bool, old_input_off: bool, mobile_off: bool) {
     if old_input_off {
         let body = serde_json::json!({"allow_remote_launch": manage, "mobile_view_off": mobile_off, "remote_input_off": true}).to_string();
         crate::settings::atomic::write(&crate::bridge::settings_path(data), body.as_bytes(), crate::settings::atomic::SETTINGS).unwrap();
-        return;
     }
-    crate::bridge::update_settings(data, |s| {
-        s.allow_remote_launch = manage;
-        s.mobile_view_off = mobile_off;
-    })
-    .unwrap();
+    crate::settings::account_security::put(data, "remote_launch", manage).unwrap();
+    crate::settings::account_security::put(data, "mobile_view", !mobile_off).unwrap();
 }
 
 #[test]
