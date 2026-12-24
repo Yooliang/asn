@@ -9,6 +9,7 @@ import { dmFixture, one, all, U1, U2, T1, T2, ME, AI1, AI2, PHN, PC, W1, W2, WEB
 
 closeAtEnd()
 const F = '20261225010000_dm_migrate.sql'
+const UP_TO_HERE = { upto: '20261225010001' }
 const sql = readMigration(F)
 const { open: openRaw, skip } = await dmFixture()
 const TABLES = ['rooms', 'room_members', 'room_messages', 'room_cursors', 'dm_legacy_ids', 'attachments', 'messages', 'read_marks']
@@ -413,7 +414,7 @@ test('#3069 搬完接著用新動作：開到同一個對話、在搬來的書�
 })
 
 test('#3069 新路徑已經寄出、關掉後又從舊路徑重試的同一封：認得是同一則，不多搬一則，也不多寫回一次', { skip }, async () => {
-  const t = await open()
+  const t = await open(UP_TO_HERE)
   const { db } = t
   const key = randomUUID()
   await t.say('先有一封', { at: ago(60) })
@@ -633,7 +634,7 @@ test('#3069 回復檔：函式全部拿掉，搬過去的資料與開關都不�
   const snapshot = fs.readFileSync(SNAPSHOT_SQL, 'utf8')
   const before = await openRaw({ upto: F })
   const old = await one(before.db, snapshot)
-  const t = await open()
+  const t = await open(UP_TO_HERE)
   await t.say('一封', { at: ago(5) })
   await t.migrate()
   const data = await picture(t.db)
