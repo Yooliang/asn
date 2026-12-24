@@ -72,7 +72,7 @@ export const webStartupInfo = ({ signedIn, version }) => ({
   version,
 })
 
-export function createWebHost({ storage = undefined, openTab = openInNewTab, backend = null, base = '', fetchFn = undefined, releases = null, auth = null, version = '', download = triggerDownload } = {}) {
+export function createWebHost({ storage = undefined, openTab = openInNewTab, backend = null, base = '', fetchFn = undefined, releases = null, auth = null, version = '', download = triggerDownload, inboxShare = null } = {}) {
   const listeners = new Map()
   const on = (evt, fn) => {
     if (!listeners.has(evt)) listeners.set(evt, new Set())
@@ -121,6 +121,12 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
     const { mime, data } = await backend.bytes('tts', { body: ttsBody({ voice: handlers.voice_cfg_get().tts_voice, ...args }) })
     return { mime: mime.startsWith('audio/') ? mime : 'audio/mpeg', audio: bytesBase64(data) }
   }
+  const share = inboxShare?.(ring => void emit('relay-bell', ring)) ?? null
+  const askBackend = (cmd, args) => {
+    if (share && cmd === 'relay_inbox') return share.inbox(() => toBackend(cmd, args))
+    if (share && cmd === 'relay_ack') return share.ack(args.ids, ids => toBackend(cmd, { ...args, ids }))
+    return toBackend(cmd, args)
+  }
   if (auth) auth.onChange(() => { if (!auth.status().signed_in) void emit(WEB_SIGNED_OUT_EVENT, {}) })
   return {
     kind: 'web',
@@ -128,7 +134,7 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
     hasEvent: true,
     invoke: async (cmd, args) => {
       if (!WEB_SUPPORTED_COMMANDS.includes(cmd)) throw webUnsupported()
-      if (!WEB_LOCAL_COMMANDS.includes(cmd)) return toBackend(cmd, args ?? {})
+      if (!WEB_LOCAL_COMMANDS.includes(cmd)) return askBackend(cmd, args ?? {})
       return handlers[cmd](args ?? {})
     },
     listen: on,

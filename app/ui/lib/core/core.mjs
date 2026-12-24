@@ -388,7 +388,7 @@ export class AsnCore {
               this.seen.add(m.id)
               if (!takeChatNote(m, { friends: this.friends, logOf: id => this.#log(id), changed: id => { this.#scheduleSave(); this.emit('log', id) }, log: s => this.log(s), now: () => this.now() })) {
                 const q = quiet && backlog(m)
-                const f = await this.#incoming(m, { quiet: q })
+                const f = await this.#incoming(m, { quiet: q || m.echo === true })
                 if (q && f) { quietN++; quietLast = f }
               }
             }
@@ -468,7 +468,7 @@ export class AsnCore {
     if (already && !visible) { if (quiet) return null }
     else if (shown && !quiet) this.emit('notify', { kind: 'msg', friend: f, line: text ? plain(text) : noticeOf(photos), sound: 'msg', toast: !visible, hasFile: photos.some(a => a.kind === 'file'), at: t, mine: m.from_node === this.selfNode })
     if (nudge && !quiet && !(already && !visible)) this.emit('notify', { kind: 'nudge', friend: f, line: messageText('nudge_in_toast', { peer: peerName(f.nick) }), sound: 'nudge', toast: !visible, shake: visible })
-    if (typeof m.fanout_id === 'string') void this.syncHistory(r.id, { force: true })
+    if (typeof m.fanout_id === 'string' || m.echo === true) void this.syncHistory(r.id, { force: true })
     return f
   }
 

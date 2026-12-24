@@ -3,6 +3,7 @@ import { pageScreen } from '../../shells/page-screen.mjs'
 import * as config from '../../vendor/web-config.mjs'
 import { createBackend } from './web-backend.mjs'
 import { webSession } from './web-session.mjs'
+import { createInboxShare } from './web-inbox-share.mjs'
 import { createWebHost } from './web-host.mjs'
 import { createSiteReleases } from './web-site.mjs'
 import { createWebServices } from './web-services.mjs'
@@ -14,7 +15,7 @@ const hooks = {}
 const backend = createBackend({ base: config.RELAY_URL, session: webSession, prepare: () => hooks.login?.prepare(), onSignedOut: () => hooks.login?.expireFromBackend() })
 const login = typeof document === 'undefined' ? null : createWebLogin({ session: webSession, base: config.RELAY_URL, anon: config.ANON_KEY, fetchFn: (...a) => globalThis.fetch(...a), page: browserPage(), backend })
 hooks.login = login
-const host = createWebHost({ backend, auth: login, version: config.WEB_VERSION, base: config.RELAY_URL, releases: createSiteReleases({ base: config.RELAY_URL, anon: config.ANON_KEY }) })
+const host = createWebHost({ backend, auth: login, version: config.WEB_VERSION, base: config.RELAY_URL, releases: createSiteReleases({ base: config.RELAY_URL, anon: config.ANON_KEY }), inboxShare: login && (wake => createInboxShare({ who: () => (webSession.signedIn() ? login.status().email : ''), wake })) })
 setHost(host)
 if (typeof document !== 'undefined') createWebServices({ backend, session: webSession, base: config.RELAY_URL, anon: config.ANON_KEY, version: config.WEB_VERSION, screen: pageScreen, emit: host.emit })
 if (typeof document !== 'undefined') {
