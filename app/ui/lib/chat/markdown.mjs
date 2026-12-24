@@ -17,7 +17,7 @@ const DOC_BUDGET_MS = 2000     // 文件預覽排版最多花這麼久，超過�
 export const MD_TAGS = {
   p: [], br: [], hr: [], strong: [], em: [], del: [], code: [], pre: ['class'],
   h1: [], h2: [], h3: [], h4: [], h5: [], h6: [],
-  ul: [], ol: [], li: [], blockquote: [],
+  ul: [], ol: ['start'], li: [], blockquote: [],
   table: [], thead: [], tbody: [], tr: [], th: ['class'], td: ['class'],
   a: ['href', 'rel'], div: ['class'], span: ['class', 'title'],
 }
@@ -301,16 +301,21 @@ function blocks(lines, depth, tight) {
           items[items.length - 1].rest.push(l); i++
         } else break
       }
-      const tagName = ordered ? 'ol' : 'ul'
       const strip = rest => { const ind = Math.min(...rest.filter(x => x.trim()).map(indentOf), 1e9); return rest.map(x => x.replace(/\t/g, '    ').slice(Math.min(ind, indentOf(x)))) }
-      const li = items.map(it => {
-        const inner = it.rest.length ? blocks([it.head, ...strip(it.rest)], depth + 1, true) : inline(it.head)
-        return `<li>${inner}</li>`
-      }).join('')
-      out.push(`<${tagName}>${li}</${tagName}>`)   // 序號起點（start 屬性）不在白名單，不保留
+      const liOf = it => `<li>${it.rest.length ? blocks([it.head, ...strip(it.rest)], depth + 1, true) : inline(it.head)}</li>`
+      if (!ordered) out.push(`<ul>${items.map(liOf).join('')}</ul>`)
+      else {
+        const lazyOnes = items.every(it => it.n === 1)
+        let run = [], start = items[0].n
+        const flushRun = () => { if (run.length) out.push(`<ol${start === 1 ? '' : ` start="${start}"`}>${run.map(liOf).join('')}</ol>`); run = [] }
+        for (const it of items) {
+          if (run.length && !lazyOnes && it.n !== start + run.length) { flushRun(); start = it.n }
+          run.push(it)
+        }
+        flushRun()
+      }
       continue
     }
-    // 段落：連續的行，遇到空行或其他區塊開頭為止；單一換行也換行（聊天習慣）
     const p = [line]
     i++
     while (i < lines.length && lines[i].trim() && !isBlockStart(lines[i]) && !gfmTableAt(lines, i) && !looseTable(lines, i)) p.push(lines[i++])
@@ -338,6 +343,7 @@ export function sanitize(html) {
       if (k === 'class' && !v.split(' ').every(x => CLASS_OK.test(x))) return '\u0000'
       if (k === 'rel' && v !== 'noopener noreferrer nofollow') return '\u0000'
       if (k === 'href' && !HREF_OK.test(v.replace(/&amp;/g, '&'))) return '\u0000'
+      if (k.toLowerCase() === 'start' && !/^\d{1,9}$/.test(v)) return '\u0000'
     }
     return ''
   })

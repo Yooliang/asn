@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { MD_TAGS, handleLinkClick, renderMarkdown as md, sanitize } from '../../ui/lib/chat/markdown.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { MD_TAGS, handleLinkClick, renderDocument, renderMarkdown as md, sanitize } from '../../ui/lib/chat/markdown.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const UI = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..', 'ui')
 
@@ -125,19 +125,13 @@ test('#3214 清單項目底下空行隔開的縮排段落，要和第一段分�
 })
 
 test('清單：空行之後不是同縮排同類型的清單項，就照舊結束（#3209）', () => {
-  // 中間夾了一段不縮排的文字：兩個清單
-  assert.equal(md('1. 甲\n\n中間一段話\n\n2. 乙'), '<ol><li>甲</li></ol><p>中間一段話</p><ol><li>乙</li></ol>')
-  // 換了類型：無序接編號、編號接無序，各是各的清單
+  assert.equal(md('1. 甲\n\n中間一段話\n\n2. 乙'), '<ol><li>甲</li></ol><p>中間一段話</p><ol start="2"><li>乙</li></ol>')
   assert.equal(md('1. 甲\n\n- 乙'), '<ol><li>甲</li></ol><ul><li>乙</li></ul>')
   assert.equal(md('- 甲\n\n1. 乙'), '<ul><li>甲</li></ul><ol><li>乙</li></ol>')
-  // 空行之後是標題：清單照舊結束
-  assert.equal(md('1. 甲\n\n## 標題\n\n2. 乙'), '<ol><li>甲</li></ol><h2>標題</h2><ol><li>乙</li></ol>')
-  // 縮排更深的編號項（是巢狀、不是同一層的下一項）：照舊歸給上一項
-  assert.equal(md('1. 甲\n\n    2. 深一層'), '<ol><li>甲<ol><li>深一層</li></ol></li></ol>')
+  assert.equal(md('1. 甲\n\n## 標題\n\n2. 乙'), '<ol><li>甲</li></ol><h2>標題</h2><ol start="2"><li>乙</li></ol>')
+  assert.equal(md('1. 甲\n\n    2. 深一層'), '<ol><li>甲<ol start="2"><li>深一層</li></ol></li></ol>')
 })
 
-// 分隔線（* * *、- - -、- ---）長得像清單項，但一向先被當成分隔線；空行之後也不能被新的合併判斷吞成一項（#3212 一審）。
-// 這幾句在舊程式上本來就是這樣，是純粹的「不變」守門
 test('清單：空行之後的分隔線仍是分隔線，不是清單項（#3209）', () => {
   assert.equal(md('- a\n\n* * *\n\nafter'), '<ul><li>a</li></ul><hr><p>after</p>')
   assert.equal(md('- a\n\n- - -'), '<ul><li>a</li></ul><hr>')
@@ -238,4 +232,23 @@ test('#3145：々〇與全形連字號不是斷句處', async () => {
 test('#3145：登入網址鈕和聊天用同一條規則，緊接的中文不算網址', async () => {
   const { findLoginUrls } = await import('../../ui/lib/term/term-keys.mjs')
   assert.deepEqual(findLoginUrls('開 https://claude.ai/code/abc（點這裡）繼續').map(x => x.url), ['https://claude.ai/code/abc'])
+})
+
+test('#7444 編號清單照原文編號：隔說明／程式碼區塊、從 4 開始、跳號、全寫 1.', () => {
+  assert.equal(md('1. 甲\n說明甲\n2. 乙\n說明乙\n3. 丙'), '<ol><li>甲</li></ol><p>說明甲</p><ol start="2"><li>乙</li></ol><p>說明乙</p><ol start="3"><li>丙</li></ol>')
+  assert.equal(md('1. 甲\n\n```\n碼\n```\n\n2. 乙'), '<ol><li>甲</li></ol><pre class="md-code"><code>碼</code></pre><ol start="2"><li>乙</li></ol>')
+  assert.equal(md('4. 甲\n5. 乙\n6. 丙'), '<ol start="4"><li>甲</li><li>乙</li><li>丙</li></ol>')
+  assert.equal(md('1. 好\n3. 不要'), '<ol><li>好</li></ol><ol start="3"><li>不要</li></ol>')
+  assert.equal(md('1. 甲\n3. 乙\n4. 丙'), '<ol><li>甲</li></ol><ol start="3"><li>乙</li><li>丙</li></ol>')
+  assert.equal(md('1. 甲\n1. 乙\n1. 丙'), '<ol><li>甲</li><li>乙</li><li>丙</li></ol>')
+  assert.equal(md('1. 甲\n2. 乙\n3. 丙'), '<ol><li>甲</li><li>乙</li><li>丙</li></ol>')
+  assert.equal(renderDocument('4. 甲\n5. 乙'), '<ol start="4"><li>甲</li><li>乙</li></ol>')
+  assert.equal(renderDocument('1. 甲\n說明甲\n2. 乙'), '<ol><li>甲</li></ol><p>說明甲</p><ol start="2"><li>乙</li></ol>')
+})
+
+test('#7444 淨化只放行 ol 的數字 start，其他一律整段退回', () => {
+  assert.equal(sanitize('<ol start="2"><li>乙</li></ol>'), '<ol start="2"><li>乙</li></ol>')
+  for (const bad of ['<ul start="2"><li>乙</li></ul>', '<p start="2">乙</p>', '<li start="2">乙</li>', '<ol start="x"><li>乙</li></ol>', '<ol start="2x"><li>乙</li></ol>', '<ol start=""><li>乙</li></ol>', '<ol start="-1"><li>乙</li></ol>', '<ol START="x"><li>乙</li></ol>']) {
+    assert.equal(sanitize(bad), null, bad)
+  }
 })
