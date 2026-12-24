@@ -244,6 +244,10 @@ pub fn run_with(s: &Steps, phone: &dyn Phone, report: &dyn Fn(Event)) -> Done {
             elog!("現有的 claude.exe 的版本沒能確認，不重新安裝、不動它：{detail}");
             return Done { finish: Finish::Failed(UNKNOWN_TEXT.to_string()), replaced: None, installed: false };
         }
+        Existing::Refused(text, detail) => {
+            elog!("現有的 claude 不拿來登入，不動它：{detail}");
+            return Done { finish: Finish::NeedTerminal(text.to_string()), replaced: None, installed: false };
+        }
         // 這裡明列兩種：之後再多一種現況，編譯會逼著回來決定它該不該重裝
         existing @ (Existing::Missing | Existing::Broken(..)) => {
             if let Existing::Broken(k, detail) = &existing {
@@ -324,6 +328,10 @@ pub fn run_relogin_with(s: &Steps, phone: &dyn Phone, report: &dyn Fn(Event)) ->
         Existing::Unknown(detail) => {
             elog!("重新登入：現有的 claude.exe 的版本沒能確認，先不處理：{detail}");
             return done(Finish::Failed(UNKNOWN_TEXT.to_string()));
+        }
+        Existing::Refused(text, detail) => {
+            elog!("重新登入：現有的 claude 不拿來登入：{detail}");
+            return done(Finish::NeedTerminal(text.to_string()));
         }
     };
     report(Event::Installed(version.clone()));

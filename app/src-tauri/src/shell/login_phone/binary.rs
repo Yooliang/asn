@@ -156,6 +156,23 @@ pub fn check(found: Option<PathBuf>, r: &Rules) -> Result<Checked, (&'static str
     Ok(Checked { path })
 }
 
+#[cfg(unix)]
+pub fn check_here(found: Option<PathBuf>) -> Result<Checked, (&'static str, String)> {
+    let euid = service_uid();
+    let rules = Rules {
+        euid,
+        owner_of: &real_owner,
+        group_of: &real_group,
+        gid: service_gid(),
+        user: &service_name(euid),
+        group_file: Path::new("/etc/group"),
+        passwd_file: Path::new("/etc/passwd"),
+        floor: Path::new("/"),
+        refuse_script: true,
+    };
+    check(found, &rules)
+}
+
 #[cfg(not(unix))]
 pub fn check(found: Option<PathBuf>, _r: &Rules) -> Result<Checked, (&'static str, String)> {
     found.map(|path| Checked { path }).ok_or((MISSING, "claude not found".to_string()))
