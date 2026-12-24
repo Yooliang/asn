@@ -12,6 +12,7 @@ const LINK_H_NODE = 'x-asn-link-node'
 const LINK_H_IAT = 'x-asn-link-iat'
 const LINK_H_EXP = 'x-asn-link-exp'
 const LINK_H_UNTIL = 'x-asn-link-until'
+const LINK_H_JTI = 'x-asn-link-jti'
 const LINK_PING = '{"v":1,"t":"ping"}'
 const LINK_PONG = '{"v":1,"t":"pong"}'
 const LINK_REPLACED = '{"v":1,"t":"replaced"}'
@@ -26,10 +27,14 @@ const LINK_REVOKE_GRACE = 5
 const LINK_REVOKE_KEEP = LINK_TOKEN_MAX_TTL + LINK_IAT_SKEW + LINK_REVOKE_GRACE
 const LINK_REVOKED_KEY = 'revoked'
 const LINK_ALL_NODES = '*'
+const LINK_USED_KEY = 'used'
+const LINK_USED_KEEP = LINK_IAT_SKEW
+const LINK_USED_MAX = 1000
 
 const nowSec = () => Math.floor(Date.now() / 1000)
 const linkOn = (env) => Boolean(env) && env.ASN_LINK_ENABLED === '1'
 const endsAt = (now, until) => (until === undefined ? now + LINK_CONN_SECONDS : Math.min(now + LINK_CONN_SECONDS, until))
+const isLinkId = (v) => typeof v === 'string' && LINK_ID.test(v)
 
 function isWebSocketUpgrade(req) {
   return req.method === 'GET' && (req.headers.get('upgrade') || '').toLowerCase() === 'websocket'
@@ -54,7 +59,7 @@ async function verifyClaims(secret, token, scope, maxTtl, now) {
     const sig = b64uBytes(parts[2])
     if (!sig || !(await crypto.subtle.verify('HMAC', key, sig, new TextEncoder().encode(parts[0] + '.' + parts[1])))) return null
     const c = JSON.parse(decoder.decode(b64uBytes(parts[1])))
-    if (!c || c.asn_scope !== scope || !LINK_ID.test(c.asn_tenant)) return null
+    if (!c || c.asn_scope !== scope || !isLinkId(c.asn_tenant)) return null
     if (!Number.isInteger(c.iat) || !Number.isInteger(c.exp) || c.exp <= now || c.exp - c.iat > maxTtl || c.iat > now + LINK_IAT_SKEW) return null
     return c
   } catch {
@@ -64,9 +69,9 @@ async function verifyClaims(secret, token, scope, maxTtl, now) {
 
 async function verifyLinkToken(secret, token, now) {
   const c = await verifyClaims(secret, token, LINK_SCOPE, LINK_TOKEN_MAX_TTL, now)
-  if (!c || !LINK_ID.test(c.asn_node)) return null
+  if (!c || !isLinkId(c.asn_node) || !isLinkId(c.jti)) return null
   if (c.asn_until !== undefined && !(Number.isInteger(c.asn_until) && c.asn_until > now)) return null
-  return { tenant: c.asn_tenant, node: c.asn_node, iat: c.iat, exp: c.exp, until: c.asn_until }
+  return { tenant: c.asn_tenant, node: c.asn_node, jti: c.jti, iat: c.iat, exp: c.exp, until: c.asn_until }
 }
 
 async function verifyLinkTokenRotating(env, token, now) {
@@ -124,6 +129,7 @@ export class AccountLink {
   constructor(state, env) {
     this.state = state
     this.env = env
+    this.turn = Promise.resolve()
   }
 
   connections() {
@@ -142,10 +148,14 @@ export class AccountLink {
     }
   }
 
-  async revocations() {
-    const saved = (await this.state.storage.get(LINK_REVOKED_KEY)) ?? new Map()
+  async recent(key, keep) {
+    const saved = (await this.state.storage.get(key)) ?? new Map()
     const now = nowSec()
-    return new Map([...saved].filter(([, at]) => at + LINK_REVOKE_KEEP > now))
+    return new Map([...saved].filter(([, at]) => at + keep > now))
+  }
+
+  revocations() {
+    return this.recent(LINK_REVOKED_KEY, LINK_REVOKE_KEEP)
   }
 
   async saveRevocations(revoked) {
@@ -153,11 +163,39 @@ export class AccountLink {
     else await this.state.storage.delete(LINK_REVOKED_KEY)
   }
 
+  inTurn(work) {
+    const done = this.turn.then(work)
+    this.turn = Promise.allSettled([done])
+    return done
+  }
+
+  spend(jti, exp) {
+    return this.inTurn(async () => {
+      const used = await this.recent(LINK_USED_KEY, LINK_USED_KEEP)
+      if (used.has(jti) || exp + LINK_USED_KEEP <= nowSec()) return false
+      if (used.size >= LINK_USED_MAX) {
+        console.warn('link used_full')
+        return false
+      }
+      await this.state.storage.put(LINK_USED_KEY, used.set(jti, exp))
+      return true
+    })
+  }
+
+  forgetUsed() {
+    return this.inTurn(async () => {
+      const used = await this.recent(LINK_USED_KEY, LINK_USED_KEEP)
+      if (used.size) await this.state.storage.put(LINK_USED_KEY, used)
+      else await this.state.storage.delete(LINK_USED_KEY)
+    })
+  }
+
   async revoke(node, at) {
     const revoked = await this.revocations()
     const target = node ?? LINK_ALL_NODES
-    await this.saveRevocations(revoked.set(target, Math.max(at + LINK_REVOKE_GRACE, revoked.get(target) ?? 0)))
-    const hit = this.connections().filter((c) => node === undefined || c.node === node)
+    const until = Math.max(at + LINK_REVOKE_GRACE, revoked.get(target) ?? 0)
+    await this.saveRevocations(revoked.set(target, until))
+    const hit = this.connections().filter((c) => (node === undefined || c.node === node) && !(c.tokenIat > until))
     for (const c of hit) retire(c.ws, 4401, 'unauthorized')
     await this.schedule()
     return hit.length
@@ -197,14 +235,16 @@ export class AccountLink {
     const tokenIat = Number(req.headers.get(LINK_H_IAT))
     const tokenExp = Number(req.headers.get(LINK_H_EXP))
     const until = req.headers.has(LINK_H_UNTIL) ? Number(req.headers.get(LINK_H_UNTIL)) : undefined
-    if (!LINK_ID.test(tenant || '') || !LINK_ID.test(node || '') || !(tokenIat > 0) || !Number.isInteger(tokenExp)) return unauthorized()
+    const jti = req.headers.get(LINK_H_JTI)
+    if (![tenant, node, jti].every(isLinkId) || !(tokenIat > 0) || !Number.isInteger(tokenExp)) return unauthorized()
     if (until !== undefined && !(Number.isInteger(until) && until > nowSec())) return unauthorized()
+    if (!(await this.spend(jti, tokenExp))) return unauthorized()
     const revoked = await this.revocations()
     if (tokenIat <= Math.max(revoked.get(node) ?? 0, revoked.get(LINK_ALL_NODES) ?? 0)) return unauthorized()
     const pair = new WebSocketPair()
     const [client, server] = Object.values(pair)
     this.replaceNode(node)
-    server.serializeAttachment({ tenant, node, conn: crypto.randomUUID(), tokenExp, connExp: endsAt(nowSec(), until) })
+    server.serializeAttachment({ tenant, node, conn: crypto.randomUUID(), tokenIat, tokenExp, connExp: endsAt(nowSec(), until) })
     this.state.setWebSocketAutoResponse(new WebSocketRequestResponsePair(LINK_PING, LINK_PONG))
     this.state.acceptWebSocket(server)
     await this.schedule()
@@ -221,6 +261,7 @@ export class AccountLink {
     if (!linkOn(this.env)) this.shutdown()
     else this.closeExpired()
     await this.saveRevocations(await this.revocations())
+    await this.forgetUsed()
     await this.schedule()
   }
 
@@ -246,12 +287,13 @@ export class AccountLink {
     }
     if (!msg || msg.t !== 'renew') return
     const claims = await verifyLinkTokenRotating(this.env, msg.token, now)
-    if (!(ws.deserializeAttachment().connExp > now)) return
-    if (!claims || claims.tenant !== att.tenant || claims.node !== att.node || claims.exp <= att.tokenExp) {
-      return retire(ws, 4401, 'unauthorized')
-    }
+    const fits = claims && claims.tenant === att.tenant && claims.node === att.node && claims.exp > att.tokenExp
+    const accepted = fits && (await this.spend(claims.jti, claims.exp))
+    const current = ws.deserializeAttachment()
+    if (!(current.connExp > now)) return
+    if (!accepted) return retire(ws, 4401, 'unauthorized')
     const connExp = endsAt(now, claims.until)
-    ws.serializeAttachment({ ...att, tokenExp: claims.exp, connExp })
+    ws.serializeAttachment({ ...current, tokenIat: claims.iat, tokenExp: claims.exp, connExp })
     await this.schedule()
     ws.send(JSON.stringify({ t: 'renewed', exp: connExp }))
   }
@@ -274,6 +316,7 @@ async function forwardLink(req, env) {
   headers.set(LINK_H_NODE, claims.node)
   headers.set(LINK_H_IAT, String(claims.iat))
   headers.set(LINK_H_EXP, String(claims.exp))
+  headers.set(LINK_H_JTI, claims.jti)
   if (claims.until === undefined) headers.delete(LINK_H_UNTIL)
   else headers.set(LINK_H_UNTIL, String(claims.until))
   headers.set('sec-websocket-protocol', LINK_PROTOCOL)

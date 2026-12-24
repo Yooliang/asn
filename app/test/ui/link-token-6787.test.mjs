@@ -42,7 +42,7 @@ test('#6787 簽出的憑證：帳號與設備取自節點、用途 link、效期
   assert.deepEqual(Object.keys(body).sort(), ['expires_in', 'token'])
   assert.equal(body.expires_in, LINK_TOKEN_TTL_SECONDS)
   const c = claimsOf(body.token)
-  assert.deepEqual(Object.keys(c).sort(), ['asn_node', 'asn_scope', 'asn_tenant', 'exp', 'iat'])
+  assert.deepEqual(Object.keys(c).sort(), ['asn_node', 'asn_scope', 'asn_tenant', 'exp', 'iat', 'jti'])
   assert.equal(c.asn_scope, 'link')
   assert.equal(c.asn_tenant, ME.tenant_id)
   assert.equal(c.asn_node, ME.id)
@@ -66,7 +66,7 @@ test('#6787 網頁節點與沒有帳號的節點回 403，超過上限回 429，
 
 test('#6787 身分只取自節點：請求內容帶別的帳號無效（處理器不讀內容）', () => {
   assert.equal(handleLinkToken.length, 3)
-  assert.deepEqual(linkClaims({ id: 'n1', tenant_id: 't1' }, 1_800_000_000_000), { asn_scope: 'link', asn_tenant: 't1', asn_node: 'n1', iat: 1_800_000_000, exp: 1_800_000_000 + LINK_TOKEN_TTL_SECONDS })
+  assert.deepEqual(linkClaims({ id: 'n1', tenant_id: 't1' }, 1_800_000_000_000, 'j1'), { asn_scope: 'link', asn_tenant: 't1', asn_node: 'n1', jti: 'j1', iat: 1_800_000_000, exp: 1_800_000_000 + LINK_TOKEN_TTL_SECONDS })
 })
 
 test('#6843 登入有期限的節點：憑證帶上那個期限；沒有期限的節點不多欄位', async () => {

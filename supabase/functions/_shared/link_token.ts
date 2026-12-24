@@ -25,6 +25,7 @@ export type LinkClaims = {
   asn_scope: string;
   asn_tenant: string;
   asn_node: string;
+  jti: string;
   iat: number;
   exp: number;
   asn_until?: number;
@@ -43,10 +44,10 @@ export async function webLinkOn(deps: Pick<LinkDeps, "env" | "rpc">, node: strin
 export const webLinkCaps = async (deps: Pick<LinkDeps, "env" | "rpc">, node: string, web: boolean): Promise<{ web_link?: true }> =>
   web && await webLinkOn(deps, node) ? { web_link: true } : {};
 
-export function linkClaims(me: { id: string; tenant_id: string; ends_at?: number }, nowMs: number): LinkClaims {
+export function linkClaims(me: { id: string; tenant_id: string; ends_at?: number }, nowMs: number, jti: string = crypto.randomUUID()): LinkClaims {
   const iat = Math.floor(nowMs / 1000);
   const until = me.ends_at === undefined ? {} : { asn_until: me.ends_at };
-  return { asn_scope: LINK_SCOPE, asn_tenant: me.tenant_id, asn_node: me.id, iat, exp: iat + LINK_TOKEN_TTL_SECONDS, ...until };
+  return { asn_scope: LINK_SCOPE, asn_tenant: me.tenant_id, asn_node: me.id, jti, iat, exp: iat + LINK_TOKEN_TTL_SECONDS, ...until };
 }
 
 export function linkDisabledResponse(): Response {
