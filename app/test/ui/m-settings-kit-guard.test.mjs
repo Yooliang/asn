@@ -52,7 +52,7 @@ test('#2105 手機設定頁：登出與撤銷是危險鈕，其他不是；文�
 
 test('#2105 手機設備詳情與換新電腦（AsnDeviceDetail／AsnDeviceReplace 的手機版面）：裸按鈕只剩動作列與夥伴列（詳情 4、換新電腦 0）、改名與換新電腦走共用按鈕；m.js 註冊元件', () => {
   const src = read('../../ui/parts/device-detail.mjs')
-  const detailStack = src.slice(src.indexOf('<section class="m-dv-node"'), src.indexOf('// 「換新電腦」取代卡片共用元件'))
+  const detailStack = src.slice(src.indexOf('<section class="m-dv-node"'), src.indexOf('export const AsnDeviceReplace'))
   const replaceStack = src.slice(src.lastIndexOf('<template v-else>'))
   assert.ok(detailStack.includes('m-dv-info') && replaceStack.includes('m-dv-replace'), '前提：切得到手機版面')
   const raw = s => (s.match(/<button[\s>]/g) ?? []).length

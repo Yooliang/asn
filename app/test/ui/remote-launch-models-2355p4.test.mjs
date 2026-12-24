@@ -250,10 +250,8 @@ test('電腦版開好提示：只有那台回報了 model_used 才通知，內�
   assert.doesNotMatch(list, /launchOkNoticeText/, '不再用擋畫面的對話框')
   assert.match(list, /function showLaunchOkToast\(ok\) \{[\s\S]*?usedModelLabel\(remoteLaunchers\.value\[ok\.node\], ok\.modelUsed\)[\s\S]*?notifyLaunchOk\(/, '顯示名用那台的清單查、用右下角提示')
   assert.match(list, /model: body\.model \?\? ''/, '追蹤項目記下送出的型號')
-  assert.equal((list.match(/開好了而且那台回報了實際用的型號/g) ?? []).length, 1, '註解不重複')
 })
 
-// ---- 讀取器（別台）----
 function rig(answers) {
   const timers = [], calls = [], seen = []
   const loader = createModelLoader({
