@@ -488,7 +488,6 @@ export const ActionBar = {
       }
       Object.assign(opDlg, { open: true, item: { key: op, ok: true, reason: '' } })
     }
-    // 已停止的黃條「重開」鈕（#2425）：和「管理」選單的「重開」同一條路（p:restart），不另寫流程；選單裡那項不能按時，黃條就不放這顆鈕
     const canRestart = computed(() => Boolean(!lite.value && !isRoom.value && props.api && opsAll.value.find(i => i.key === 'p:restart')?.ok))
     function restartPartner() { if (canRestart.value) void pickOps('p:restart') }
     const canHandover = computed(() => Boolean(!lite.value && !isRoom.value && props.api && opsAll.value.find(i => i.key === 'p:handover')?.ok))

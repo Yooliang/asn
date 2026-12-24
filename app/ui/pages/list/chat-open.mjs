@@ -21,7 +21,6 @@ import { friendId } from '../../lib/partner-id.mjs'
 import { createViewedOpener, viewedBarShown } from '../../lib/term/term-viewed.mjs'
 import { trailingThrottle } from '../../lib/chat/session.mjs'
 import { createDrafts } from '../../lib/chat/draft-store.mjs'
-import { askRemote } from '../../lib/term/term-remote.mjs'
 import { closeChatTab, openChatTab, orderTabs } from '../../lib/roster/ctabs.mjs'
 import { totalUnread, unreadTitle } from '../../lib/settings/prefs.mjs'
 import { notifyPlan } from '../../lib/notice/notify-plan.mjs'
@@ -349,7 +348,7 @@ core.hub.on('asn:cmd', async c => {
   else if (c.op === 'attach') await sendAttachTo(c.id, c.photo, c.caption, r => { if (c.token) emit('asn:attach-done', { id: c.id, token: c.token, ...r }) })
   else if (c.op === 'draft') { if (c.key) paneDrafts.write(c.key, String(c.text ?? '')) }
   else if (c.op === 'draft-ask') emit('asn:draft', { key: c.key, text: paneDrafts.read(c.key) })
-  else if (c.op === 'mine-view') emit('asn:mine-view', { node: c.node, ok: await askRemote(mineViewApi, c.node) })
+  else if (c.op === 'mine-view') emit('asn:mine-view', { node: c.node, ok: await mineViewApi.available(c.node).catch(() => null) })
   else if (c.op === 'viewed-stop') { if (typeof c.id === 'string' && c.id) await stopBeingViewed(c.id) }
   else if (c.op === 'open-chat') { if (typeof c.id === 'string' && core.friends.has(c.id)) await openChat(c.id) }
   else if (c.op === 'older') { const r = await loadOlder(c.id, Number.isInteger(c.toSeq) ? { toSeq: c.toSeq } : c.trim === true ? { trim: true } : undefined); emit('asn:older', { id: c.id, ...r }) }
