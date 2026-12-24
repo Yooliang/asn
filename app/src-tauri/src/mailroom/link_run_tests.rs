@@ -34,23 +34,23 @@ const PING: &str = r#"{"v":1,"t":"ping"}"#;
 const REJECTED: &str = "tok-rejected";
 
 #[derive(Debug, PartialEq)]
-enum Seen {
+pub(crate) enum Seen {
     Token(String),
     Open { path: String, offer: String },
     Text(String),
     Http(String),
 }
 
-enum Do {
+pub(crate) enum Do {
     Say(Value),
     Close(u16),
 }
 
 type Say = Box<dyn Fn(usize, Option<&str>) -> Vec<Do> + Send + Sync>;
 
-struct Server {
-    base: String,
-    seen: mpsc::UnboundedReceiver<Seen>,
+pub(crate) struct Server {
+    pub(crate) base: String,
+    pub(crate) seen: mpsc::UnboundedReceiver<Seen>,
     gone: mpsc::UnboundedReceiver<usize>,
     mail: Arc<Mutex<Value>>,
 }
@@ -65,7 +65,7 @@ struct Script {
     mail: Arc<Mutex<Value>>,
 }
 
-fn token(text: &str) -> (u16, Value) {
+pub(crate) fn token(text: &str) -> (u16, Value) {
     (200, json!({"token": text, "expires_in": 90}))
 }
 
@@ -152,7 +152,7 @@ async fn answer_link(sock: TcpStream, script: &Script) {
     }
 }
 
-async fn server(tokens: Vec<(u16, Value)>, say: impl Fn(usize, Option<&str>) -> Vec<Do> + Send + Sync + 'static) -> Server {
+pub(crate) async fn server(tokens: Vec<(u16, Value)>, say: impl Fn(usize, Option<&str>) -> Vec<Do> + Send + Sync + 'static) -> Server {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}/relay", listener.local_addr().unwrap());
     let (tx, seen) = mpsc::unbounded_channel();
@@ -178,7 +178,7 @@ async fn server(tokens: Vec<(u16, Value)>, say: impl Fn(usize, Option<&str>) -> 
     Server { base, seen, gone, mail }
 }
 
-fn pace() -> Pace {
+pub(crate) fn pace() -> Pace {
     Pace { core: LinkConfig { backoff_ms: 20, backoff_max_ms: 40, ..LinkConfig::default() }, rest: |_, _| Duration::from_millis(30), ..Pace::default() }
 }
 
