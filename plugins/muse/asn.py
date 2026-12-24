@@ -398,6 +398,7 @@ def upload_attachments(paths, config):
 
 
 PRESENCE_TTL_SECS = 900
+STATE_SOURCE = "muse-heartbeat"
 
 
 def presence_path(config):
@@ -601,7 +602,8 @@ def main(argv=None):
             presence = read_presence(config)
             agent = {"name": getattr(args, "name", config.agent_name),
                      "status": getattr(args, "status", None) or presence["status"],
-                     "cwd_label": config.cwd_label, "engine": config.engine}
+                     "cwd_label": config.cwd_label, "engine": config.engine,
+                     "state_source": STATE_SOURCE}
             model = getattr(args, "model", None) or config.model
             if model:
                 agent["model"] = model

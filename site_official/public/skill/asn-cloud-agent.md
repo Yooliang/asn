@@ -1145,7 +1145,7 @@ main().then(c => process.exit(c), e => { console.error(e instanceof Fail ? e.mes
 6. 沒有內建 `WebSocket` 的 Node（21 以前，或用參數關掉的）：記一行就不接這條，收信照舊。請用 Node 22 以上（4.9 的 `start.sh` 會裝）。
 7. 走代理的環境：和門鈴一樣要設 `NODE_USE_ENV_PROXY=1`（第 1 節），代理不讓 WebSocket 通過時會退回門鈴與輪詢。
 
-`link-core.mjs`、`link-line.mjs` 和 ASN 本體用的是同一份程式，**原樣照抄、不要改**，要更新就整份換成新版文件裡的。內嵌連線層：協定版本 1、內容指紋 b9a582e1f667。
+`link-core.mjs`、`link-line.mjs` 和 ASN 本體用的是同一份程式，**原樣照抄、不要改**，要更新就整份換成新版文件裡的。內嵌連線層：協定版本 1、內容指紋 d1453c8e390a。
 
 ```js
 import fs from 'node:fs'
@@ -1231,7 +1231,8 @@ export function startLink({ storeMail, pull, log }) {
 
 ```js
 export const LINK_VERSION = 1
-export const LINK_DEFAULTS = { timeoutMs: 8000, pingMs: 30000, pingMisses: 2, connectFails: 3, backoffMs: 1000, backoffMaxMs: 30000 }
+export const LINK_CLOSE_REPLACED = 4409
+export const LINK_DEFAULTS = { timeoutMs: 8000, pingMs: 30000, pingMisses: 2, connectFails: 3, backoffMs: 1000, backoffMaxMs: 30000, replacedMs: 600000 }
 
 export function createLinkCore(config = {}) {
   const cfg = { ...LINK_DEFAULTS, ...config }
@@ -1261,7 +1262,7 @@ export function createLinkCore(config = {}) {
   function dropConnection(now, reason) {
     phase = 'waiting'
     fails += 1
-    reconnectAt = now + backoff()
+    reconnectAt = now + (reason === 'replaced' ? cfg.replacedMs : backoff())
     nextPingAt = null
     pingOutstanding = false
     resyncing = false
@@ -1282,6 +1283,7 @@ export function createLinkCore(config = {}) {
     if (frame.t === 'pong') { pingOutstanding = false; misses = 0; return [] }
     if (frame.t === 'ping') return [{ t: 'send', frame: { v: LINK_VERSION, t: 'pong' } }]
     if (frame.t === 'fallback') return [{ t: 'close' }, ...dropConnection(now, 'server')]
+    if (frame.t === 'replaced') return [{ t: 'close' }, ...dropConnection(now, 'replaced')]
     if (frame.t === 'res') {
       if (!pending.has(frame.id)) return []
       pending.delete(frame.id)
@@ -1367,7 +1369,7 @@ export function createLinkCore(config = {}) {
     }
     if (event.t === 'closed') {
       if (phase === 'stopped' || phase === 'waiting') return []
-      return dropConnection(now, 'connect')
+      return dropConnection(now, event.code === LINK_CLOSE_REPLACED ? 'replaced' : 'connect')
     }
     if (event.t === 'request') {
       if (phase === 'stopped') return [{ t: 'fail', id: event.id, reason: 'stopped' }]
@@ -1456,7 +1458,7 @@ export function makeLink({ transport, sink, store, clock, fallback }) {
   }
 
   transport.onopen = () => dispatch({ t: 'opened', now: clock.now() })
-  transport.onclose = () => dispatch({ t: 'closed', now: clock.now() })
+  transport.onclose = (code) => dispatch({ t: 'closed', now: clock.now(), code })
   transport.onmessage = (frame) => dispatch({ t: 'frame', now: clock.now(), frame })
 
   return {

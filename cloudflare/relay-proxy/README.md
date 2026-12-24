@@ -4,7 +4,7 @@ Cloudflare Worker `asn-relay-proxy`，把 `relay.myasn.app` 的請求轉到 Supa
 
 - `/auth/v1`、`/realtime/v1`（含 WebSocket）、`/storage/v1`、`/rest/v1`、`/graphql/v1` 原樣轉同路徑，其餘轉 `relay` 函式。
 - `/skill/asn-cloud-agent.md`、`/skill/version.json`、`/link/config.mjs` 三條只收 GET 與 HEAD，原樣轉給官網 `https://myasn.app` 的同路徑（保留查詢字串，狀態與標頭照官網）；其他方法回 405。轉出去只帶 accept、accept-encoding、if-none-match、if-modified-since、range、user-agent，不帶金鑰、授權、cookie 與內部標頭。目標主機寫死，路徑只比對這三條完整路徑，`/skill/` 底下別的檔不轉（#5117）。
-- `/link`（#6209，常駐層骨架）：環境變數 `ASN_LINK_ENABLED` 恰好為 `1` 才開，沒設或別的值都回 404、不轉去後台；開著時只收 WebSocket 升級（其餘回 426），轉給每帳號一個的 Durable Object `AccountLink`（綁定名 `ASN_LINK`）。升級前先驗短效憑證（#6210）：憑證放 WebSocket 子協定標頭，用戶端送兩個值（固定名稱 `asn-link.v1` 與憑證），回應只選 `asn-link.v1`；沒帶、格式錯、簽章錯、用途不對、過期、效期超過兩分鐘一律回同一個空的 401，不說原因。物件名取自驗過的憑證，不取自請求；憑證不再往物件傳。升級通過就是已驗證，連線本身 30 分鐘，用 `{"t":"renew","token":…}` 在同一條連線內續期（同帳號同節點、到期更晚），續期失敗或到期未續就斷線。旗標開但綁定或驗證機密 `ASN_LINK_TOKEN_SECRET` 沒設回 503。
+- `/link`（#6209，常駐層骨架）：環境變數 `ASN_LINK_ENABLED` 恰好為 `1` 才開，沒設或別的值都回 404、不轉去後台；開著時只收 WebSocket 升級（其餘回 426），轉給每帳號一個的 Durable Object `AccountLink`（綁定名 `ASN_LINK`）。升級前先驗短效憑證（#6210）：憑證放 WebSocket 子協定標頭，用戶端送兩個值（固定名稱 `asn-link.v1` 與憑證），回應只選 `asn-link.v1`；沒帶、格式錯、簽章錯、用途不對、過期、效期超過兩分鐘一律回同一個空的 401，不說原因。物件名取自驗過的憑證，不取自請求；憑證不再往物件傳。升級通過就是已驗證，連線本身 30 分鐘，用 `{"t":"renew","token":…}` 在同一條連線內續期（同帳號同節點、到期更晚），續期失敗或到期未續就斷線。心跳（#6211）由平台自動回：收到恰好 `{"v":1,"t":"ping"}` 就回 `{"v":1,"t":"pong"}`，不喚醒物件，差一個字元都不算（字串與兩份用戶端核心一起釘在 `shared/test-vectors/link-core.json` 的 `heartbeat`）。連線登記（節點、帳號、連線編號、憑證到期、連線到期）只放連線附掛資料，休眠醒來直接從附掛資料重建，不另存。同節點新連線取代舊連線：舊的先收到 `{"v":1,"t":"replaced"}` 再以 4409 關閉，用戶端核心看到任一個就改走備援、十分鐘後才再連。旗標開但綁定或驗證機密 `ASN_LINK_TOKEN_SECRET` 沒設回 503。
 - 轉發時覆寫 `x-asn-entry-host: relay.myasn.app`，給後台決定附件簽名網址用哪個主機（#5116）。直連後台的客戶端也能自己帶這個標頭，不可以拿它做身分或權限判斷。
 
 ## 改法
@@ -36,3 +36,17 @@ Cloudflare Worker `asn-relay-proxy`，把 `relay.myasn.app` 的請求轉到 Supa
 1. Worker 綁定 Durable Object：綁定名 `ASN_LINK`、類別 `AccountLink`；首次部署要帶 migration（`new_sqlite_classes = ["AccountLink"]`），tag 用後台現行版本往後編，不要照猜的數字貼。核對後台現行相容日期支援休眠接受（`state.acceptWebSocket`）；只貼程式、還沒綁定時後台會不會擋下含類別匯出的部署，先在後台驗證，不要直接貼正式 Worker 試。
 2. `ASN_LINK_ENABLED` 先不要設（預設關，`/link` 回 404）；要開之前，後台簽發連線憑證的動作（#6787）要先上線，並設好 Worker 的機密 `ASN_LINK_TOKEN_SECRET`（跟後台簽發那邊同名同值、至少 32 個隨機字元、不要跟忙閒頻道那把共用、不進版控與記錄）。憑證放在子協定標頭，Cloudflare 的即時記錄與 Workers 記錄不會遮掉這個標頭，部署前先確認記錄與即時記錄的設定不留請求標頭；所以升級用的憑證效期很短（不超過兩分鐘），用戶端每次連線現拿。
 3. 部署後驗證：不帶旗標打 `/link`（含 WebSocket 升級）回 404；既有路徑與 `/realtime/v1/websocket` 照「改法」第 4、5 步驗。
+
+## 常駐層連線憑證換機密（#6794）
+
+第一次部署只設 `ASN_LINK_TOKEN_SECRET` 一把就好，這段是之後要換機密時用。Worker 另外認一個選用的機密 `ASN_LINK_TOKEN_SECRET_PREVIOUS`：有設時，升級與續期的憑證用 `ASN_LINK_TOKEN_SECRET` 或它簽的都收；沒設或是空字串時只認 `ASN_LINK_TOKEN_SECRET` 一把，跟沒有這個變數時完全一樣。只設它、沒設 `ASN_LINK_TOKEN_SECRET` 時照舊回 503。後台簽發只讀 `ASN_LINK_TOKEN_SECRET`，後台不用設 `_PREVIOUS`，設了也不會拿來簽。
+
+換法（順序不能顛倒，先換後台會讓 Worker 不認新憑證）：
+
+1. 產生新機密（規格同上：至少 32 個隨機字元、不跟忙閒頻道共用、不進版控與記錄）。
+2. Worker：先把現在用的值設成 `ASN_LINK_TOKEN_SECRET_PREVIOUS`，再把 `ASN_LINK_TOKEN_SECRET` 改成新值。這時後台還用舊值簽，Worker 靠 `_PREVIOUS` 照收。
+3. 後台：把 `ASN_LINK_TOKEN_SECRET` 改成新值。之後簽出的都是新的。
+4. 等所有後台執行個體都換上新值，再多等超過憑證最長效期（兩分鐘），然後刪掉 Worker 的 `ASN_LINK_TOKEN_SECRET_PREVIOUS`。已經連上的連線不受影響，下次續期用的是後台現簽的新憑證。
+5. 驗證：用戶端現拿的憑證連得上；舊值簽的憑證回 401。
+
+中途要退回：第 3 步之前把 Worker 的 `ASN_LINK_TOKEN_SECRET` 改回舊值並刪掉 `_PREVIOUS`；第 3 步之後先把後台改回舊值，再照同一順序處理 Worker。
