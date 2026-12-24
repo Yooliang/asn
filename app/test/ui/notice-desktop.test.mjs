@@ -59,8 +59,10 @@ test('#3044 清單上方沒有「通知（數字）」標題；「全部標為�
   assert.ok(!/nt-head|nt-title|\{\{ noticeUnreadN \}\}/.test(list), '清單裡不再有標題與標題旁的未讀數（數字只留在上方分頁）')
   assert.match(list, /<asn-notice-feed-list [^>]*:cats="NOTICE_CATS"[^>]*:unread-count="noticeUnreadN"[\s\S]*?@mark-all="markAllNotices"/, '分類列與按鈕交給共用元件')
   const feed = read('parts/notice-feed-list.mjs')
-  assert.match(feed, /<div class="nt-chips"[^>]*>\s*<button v-for="c in cats"[^\n]*<\/button>\s*<asn-button class="nt-all" :disabled="!unreadCount" @click="\$emit\('markAll'\)">全部標為已讀<\/asn-button>\s*<\/div>/, '按鈕在分類列裡、排在所有分類鈕之後')
+  assert.match(feed, /<div class="nt-chips"[^>]*>\s*<div class="nt-pill">\s*<button v-for="c in cats"[^\n]*<\/button>\s*<\/div>\s*<asn-button v-if="!headOnly" class="nt-all" :disabled="!unreadCount" @click="\$emit\('markAll'\)">全部標為已讀<\/asn-button>\s*<\/div>/, '按鈕在分類列裡、排在所有分類鈕之後')
   assert.match(css, /\.nt-chips \.nt-all\{[^}]*margin-left:auto/, '按鈕靠右')
+  assert.match(css, /\.nt-pill\{[^}]*flex:1 1 100%[^}]*min-height:44px[^}]*border-radius:22px\}/, '分類鈕包在一條長藥丸裡，跟搜尋欄一樣高、一樣圓')
+  assert.match(css, /\.nt-pill \.nt-chip\{[^}]*flex:1 1 0[^}]*border-radius:18px/, '分類鈕在藥丸裡等寬、選到的那格也是圓的')
   assert.ok(!/\.nt-head|\.nt-title/.test(css), '拿掉的標題樣式不留著')
 })
 
