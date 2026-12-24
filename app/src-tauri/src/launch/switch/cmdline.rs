@@ -145,9 +145,17 @@ pub(super) fn first_command(script: &str) -> Option<String> {
     Some(t[..end].to_string()).filter(|c| !c.is_empty())
 }
 
-/// 目前模型：最後一個 `--model <值>` 或 `--model=<值>`；沒有就是 None（顯示「預設」）。
 pub(crate) fn current_model(args: &[String]) -> Option<String> {
+    value_before_dashes(args, "--model")
+}
+
+pub(crate) fn current_effort(args: &[String]) -> Option<String> {
+    value_before_dashes(args, "--effort").filter(|e| valid_effort(e))
+}
+
+fn value_before_dashes(args: &[String], flag: &str) -> Option<String> {
     let rest = &args[program_len(args).min(args.len())..];
+    let eq = format!("{flag}=");
     let mut found = None;
     let mut i = 0;
     while i < rest.len() {
@@ -155,22 +163,48 @@ pub(crate) fn current_model(args: &[String]) -> Option<String> {
         if a == "--" {
             break;
         }
-        if a == "--model" {
+        if a == flag {
             if let Some(v) = rest.get(i + 1) {
                 found = Some(v.clone());
                 i += 2;
                 continue;
             }
-        } else if let Some(v) = a.strip_prefix("--model=") {
+        } else if let Some(v) = a.strip_prefix(&eq) {
             found = Some(v.to_string());
         }
         i += 1;
     }
-    found.filter(|m| !m.is_empty())
+    found.filter(|v| !v.is_empty())
 }
 
-/// 命令列裡最後一個「旗標值」：`names` 裡任何一個旗標後面的那個字，或 `<eq_prefix><值>`（例如 `--session=`）；
-/// 第一個字是程式本身不看；旗標在最後面沒給值就跳過；空值當沒有。pi 的 `--session`、Codex 的 `-m`／`--model` 共用
+pub(crate) const EFFORT_LEVELS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
+
+pub(crate) fn valid_effort(e: &str) -> bool {
+    EFFORT_LEVELS.contains(&e)
+}
+
+pub(crate) fn with_effort(argv: Vec<String>, effort: &str) -> Vec<String> {
+    let plen = program_len(&argv).min(argv.len());
+    let mut out: Vec<String> = argv[..plen].to_vec();
+    out.extend(["--effort".to_string(), effort.to_string()]);
+    let mut i = plen;
+    while i < argv.len() {
+        match argv[i].as_str() {
+            "--" => {
+                out.extend(argv[i..].iter().cloned());
+                break;
+            }
+            "--effort" => i += 2,
+            a if a.starts_with("--effort=") => i += 1,
+            _ => {
+                out.push(argv[i].clone());
+                i += 1;
+            }
+        }
+    }
+    out
+}
+
 pub(crate) fn last_flag_value(args: &[String], names: &[&str], eq_prefix: &str) -> Option<String> {
     let mut found = None;
     let mut i = 1;
