@@ -1,0 +1,9 @@
+{
+  "reason": "#6596 開新夥伴第 2 頁：開不了的廠牌（這裡是 pi 登入了、沒列出 MiniMax 的模型）那一列變灰並寫原因，排在最後。四張都是新增的情境，既有情境的畫面不變。",
+  "scenarios": [
+    "list-launch-blocked",
+    "list-launch-blocked-line",
+    "list-launch-blocked-modern",
+    "list-launch-blocked-narrow"
+  ]
+}

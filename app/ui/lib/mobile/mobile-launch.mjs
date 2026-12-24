@@ -6,7 +6,7 @@ import { deviceFriends, isDeviceOnline, launchDeviceEntries } from '../device/de
 import { unnamedLabelOf } from '../device/device-known.mjs'
 import { MODEL_CATALOG, vendorRows } from '../launch/model-catalog.mjs'
 import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piLaunchArgs, piOnlyVendorRows, piVendorState } from '../launch/pi-models.mjs'
-import { vendorCards } from '../launch/auto-run.mjs'
+import { autoRunFor, vendorCards } from '../launch/auto-run.mjs'
 import { isValidModelId } from '../launch/model-id.mjs'
 import { stuckFromRow, stuckTextOf } from '../launch/stuck-where.mjs'
 import { remoteLaunchModelChoice } from '../launch/remote-launch-models.mjs'
@@ -109,13 +109,11 @@ export function launchPiChoice(row, launcher) {
   return piChoiceFor(row?.id, pi.models)
 }
 
-/**
- * 開新夥伴第 2 步的廠牌卡（別台電腦，手機與電腦版共用，#2354）：目錄上的每個廠牌都列，那台沒有的標「尚未安裝」（反灰、不能選）；
- * 只能經 pi 的廠牌（DeepSeek、MiniMax）永遠列出：那台沒有 pi＝尚未安裝，有 pi 但沒登入這家（清單裡沒有它的模型）＝尚未登入。
- * Codex 不在別台開放的範圍（後端擋下），遠端一律不列。目錄外的自訂設定照那台回報的列，不加標示。
- * loggedOut：{ 廠牌 id: true }，由帳號回報判斷的「確定沒登入」（沒有新鮮回報就不要傳，不亂標）。
- * 回 [{ ...廠牌列, installed, badge: { text, disabled }, disabled }]。
- */
+export function remoteAutoRun(row, launcher) {
+  const pi = launchPiChoice(row, launcher)
+  return autoRunFor(row, { piInstalled: remotePi(launcher).installed, piReady: pi.ok, piWhy: pi.why })
+}
+
 export function launchVendorCards(launcher, { loggedOut = {} } = {}) {
   const pi = remotePi(launcher)
   const present = launchVendors(launcher)
@@ -130,15 +128,11 @@ export function launchVendorCards(launcher, { loggedOut = {} } = {}) {
     piOut[v.id] = s.loggedOut
     return { ...v, viaPiOnly: true, profileId: 'pi', toolId: 'pi', label: v.label, mode: 'window', modeLabel: '', channels: PI_ONLY_CHANNELS, installed: pi.installed && !s.missing }
   })
-  return vendorCards([...listed, ...custom, ...piOnly], { loggedOut: { ...loggedOut, ...piOut } })
+  return vendorCards([...listed, ...custom, ...piOnly], { loggedOut: { ...loggedOut, ...piOut }, runOf: r => remoteAutoRun(r, launcher) })
 }
 
-// 送給 Rust 的內容（Rust、後台、那台電腦還會各檢查一次；指令內容一律不帶）。
-// 經 pi：profile 一律是 pi，帶這次查到清單裡的提供者與模型；不在清單裡就回 null（不送）
 export function buildLaunchRequest(f, { run = '', row = null, launcher = null, model = '' } = {}) {
   const base = { node: f.node, name: f.name.trim(), cwd: f.cwd, first_message: f.first.trim() || null }
-  // asn終端（原生 cli）且那台摘要有這一家的 <id>-term：送 <id>-term（那台開進 asn終端）；Claude、Codex 等開窗點的照舊送原本的 profile
-  // 型號（#2355 P4）：asn終端與經 pi 都不帶（那台會拒絕；pi 用自己的提供者與模型欄位）；不指定就不送這個鍵（不送 null，舊後台的欄位判斷不被攪亂）
   const termId = run === 'term' ? remoteTermProfile(launcher, row) : ''
   if (termId) return { ...base, profile: termId }
   if (run !== 'pi') {

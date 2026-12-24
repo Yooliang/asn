@@ -401,7 +401,7 @@
       <div v-show="!partnerDlg.progress &amp;&amp; partnerDlg.step === 2 &amp;&amp; !vendorLogin.state.id" class="partner-step">
       <asn-choice-group label="模型">
         <template v-for="m in dlgVendors" :key="m.id">
-        <asn-choice-card :icon="m.id" :label="m.label" :tag="m.badge.text" :tag-accent="m.badge.kind === 'loggedOut'" :selected="vendorPicked(m)" :disabled="m.disabled" :go="vendorLoginGo(m)" @go="startVendorLogin(m)" @click="pickPartnerModel(m)"></asn-choice-card>
+        <asn-choice-card :icon="m.id" :label="m.label" :tag="m.badge.text" :tag-accent="m.badge.kind === 'loggedOut'" :selected="vendorPicked(m)" :disabled="m.disabled" :why="m.why" :go="vendorLoginGo(m)" @go="startVendorLogin(m)" @click="pickPartnerModel(m)"></asn-choice-card>
         <div v-if="vendorModelShown(m)" class="partner-step" role="group" :aria-label="vendorModelLabel(m)">
           <label class="partner-model-pick" v-if="dlgPiPick">型號
             <select class="set-sel" v-model="partnerDlg.piModel" aria-label="型號">
@@ -422,7 +422,7 @@
         </div>
         </template>
       </asn-choice-group>
-      <asn-status kind="warn" v-if="!dlgAuto.ok &amp;&amp; dlgAuto.why" :text="dlgAuto.why"></asn-status>
+      <asn-status kind="warn" v-if="dlgVendorNote" :text="dlgVendorNote"></asn-status>
       </div>
       <div v-show="!partnerDlg.progress &amp;&amp; partnerDlg.step === 3" class="partner-step">
       <label>名字<input class="set-input" v-model="partnerDlg.name" :maxlength="PARTNER_NAME_MAX" aria-label="夥伴名字"></label>

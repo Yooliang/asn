@@ -27,7 +27,9 @@ test('四個運行名稱只留在 model-catalog 內部：兩邊的頁面與邏�
 
 test('兩邊都用同一個 autoRunFor 決定開法，不再有 launchRun／pickedRun／partnerRun／lch.run', () => {
   const l = jsSource('ui/pages/list/list.js')
-  assert.match(l, /const dlgAuto = computed\(\(\) => autoRunFor\(dlgRow\.value, \{/)
+  assert.match(l, /const dlgAuto = computed\(\(\) => \(dlgRemote\.value \? remoteAutoRun\(dlgRow\.value, dlgRemoteLauncher\.value\) : localAutoRun\(dlgRow\.value\)\)\)/)
+  assert.match(l, /const localAutoRun = row => \{[\s\S]{0,120}return autoRunFor\(row, \{/)
+  assert.match(mobileLaunch.remoteAutoRun.toString(), /return autoRunFor\(row, \{/)
   assert.match(l, /remoteLaunchRequest\([\s\S]*?\{ run: dlgAuto\.value\.run, row: dlgRow\.value,/)
   for (const [f, src] of [['pages/list/list.js', l]]) {
     assert.ok(!/launchRun|pickedRun|partnerRun\b|partnerRunChoice|lchRunKey|lch\.run|partnerDlg\.run|runOptions\(|customRunOptions/.test(src), `${f} 不該再有運行選項的狀態`)

@@ -76,7 +76,7 @@ test('接線（#351）：經 pi 開新夥伴一律用 pi 的啟動設定，帶 p
   assert.ok(js.includes('if (!force && Date.now() - piInfo.at < 60_000) return'), '60 秒內不重查')
   assert.equal(PI_VIA_READY, true, '旗標值在 ui/lib/core/flags.mjs')
   assert.ok(!js.includes('const PI_VIA_READY'), '旗標不在 list.js 宣告')
-  assert.ok(js.includes('piReady: PI_VIA_READY && piChoice.value.ok'), 'autoRunFor 的 piReady 看 pi 自己回答的狀態')
+  assert.ok(js.includes('piReady: PI_VIA_READY && pi.ok'), 'autoRunFor 的 piReady 看 pi 自己回答的狀態')
   assert.ok(html.includes('v-model="partnerDlg.piModel"') && html.includes('v-for="m in piChoice.models"'), '第 2 頁「型號」那一格列 pi 的模型（#2354：只能經 pi 的廠牌，原本在第 3 頁）')
   const at = step => html.indexOf(`v-show="!partnerDlg.progress &amp;&amp; partnerDlg.step === ${step}`)
   const p2 = html.slice(at(2), at(3))

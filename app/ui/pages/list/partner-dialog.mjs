@@ -17,8 +17,9 @@ import {
 import { launchModelChoices, vendorRows } from '../../lib/launch/model-catalog.mjs'
 import { createModelLoader, viewsSetter } from '../../lib/launch/local-models.mjs'
 import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piVendorState, providerStates } from '../../lib/launch/pi-models.mjs'
-import { PI_ONLY_CHANNELS, launchPiChoice, launchVendorCards, remotePi } from '../../lib/mobile/mobile-launch.mjs'
-import { autoRunFor, vendorCards } from '../../lib/launch/auto-run.mjs'
+import { PI_ONLY_CHANNELS, launchPiChoice, launchVendorCards, remoteAutoRun } from '../../lib/mobile/mobile-launch.mjs'
+import { autoRunFor, noVendorNote, vendorCards } from '../../lib/launch/auto-run.mjs'
+import { PENDING_TEXT } from '../../lib/launch/remote-models.mjs'
 import { VENDOR_LOGIN_TEXT, createVendorLogin } from '../../lib/launch/vendor-login.mjs'
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
 import { launchChips, launchStage } from '../../lib/launch/launch-stage.mjs'
@@ -59,28 +60,31 @@ const piOnlyRows = computed(() => (PI_VIA_READY && partnerDlg.node === info.node
     return { ...v, viaPiOnly: true, profileId: 'pi', toolId: 'pi', mode: 'window', modeLabel: '', installed: cliInstalled(cliTools.value, 'pi') && !s.missing, channels: PI_ONLY_CHANNELS, piLoggedOut: s.loggedOut }
   })
   : []))
+const localAutoRun = row => {
+  const pi = piChoiceFor(row?.id, piInfo.models, piInfo.providers)
+  return autoRunFor(row, { local: partnerDlg.node === info.node, piInstalled: cliInstalled(cliTools.value, 'pi'), piReady: PI_VIA_READY && pi.ok, piWhy: PI_VIA_READY ? pi.why : '' })
+}
+const piPending = row => row?.viaPiOnly === true && !dlgRemote.value && !piInfo.done
 export const dlgVendors = computed(() => {
   if (dlgRemote.value) return launchVendorCards(dlgRemoteLauncher.value, { loggedOut: dlgLoginOut.value })
+  const runOf = row => (piPending(row) ? null : localAutoRun(row))
   const own = vendorRows(dlgModels.value)
-  if (!PI_VIA_READY) return vendorCards(own, { loggedOut: dlgLoginOut.value })
+  if (!PI_VIA_READY) return vendorCards(own, { loggedOut: dlgLoginOut.value, runOf })
   const piOut = Object.fromEntries(piOnlyRows.value.filter(r => r.piLoggedOut).map(r => [r.id, true]))
-  return vendorCards([...own, ...piOnlyRows.value], { loggedOut: { ...dlgLoginOut.value, ...piOut } })
+  return vendorCards([...own, ...piOnlyRows.value], { loggedOut: { ...dlgLoginOut.value, ...piOut }, runOf })
 })
-// 這個廠牌自動用的開法（手機同一份 autoRunFor）；經 pi 不能用時，原因用 pi 自己回答的（沒登入、這版 pi 沒有、沒列出模型）
-export const dlgAuto = computed(() => autoRunFor(dlgRow.value, {
-  local: partnerDlg.node === info.node,
-  piInstalled: dlgRemote.value ? remotePi(dlgRemoteLauncher.value).installed : cliInstalled(cliTools.value, 'pi'),
-  piReady: PI_VIA_READY && piChoice.value.ok,
-  piWhy: PI_VIA_READY && !piChoice.value.ok ? piChoice.value.why : '',
-}))
-// 第 2 頁「型號」（#539 之四）：這家有清單、開在這台才出現；預設＝不指定（照原本的開法）。清單跟「切換模型」同一份（switchModelsFor）
-// 只能經 pi 的廠牌（DeepSeek、MiniMax）同一格改成 pi 的模型清單（dlgPiPick）
-// #2355 P3：清單向本機讀（agent_models）。Claude 讀不到清單，放別名；別台電腦的下拉是 P4，這裡不出。讀取狀態與 pending 自動再問都在 local-models.mjs
-// #2355 P4：替別台開也有下拉。清單來自那台回報的摘要（remoteLaunchers[node].models），那台沒有回報 launch_model 就不出下拉、寫一句說明（remote-launch-models.mjs）；
-// 「再查一次」只是重新向後台問一次（那台會自己定期更新，沒辦法從這裡叫它重讀）
+watch(dlgVendors, rows => {
+  if (!partnerDlg.open || !partnerDlg.node) return
+  const cur = rows.find(m => m.id === partnerDlg.vendor)
+  if (cur?.disabled) { const f = rows.find(m => !m.disabled); if (f) pickPartnerModel(f) }
+})
+export const dlgAuto = computed(() => (dlgRemote.value ? remoteAutoRun(dlgRow.value, dlgRemoteLauncher.value) : localAutoRun(dlgRow.value)))
+export const dlgVendorNote = computed(() => {
+  if (!dlgRemote.value && !Object.keys(cliTools.value).length) return ''
+  return noVendorNote(dlgVendors.value) || (piPending(dlgRow.value) ? PENDING_TEXT : '')
+})
 const launchModelViews = ref({})
 const remoteModelViews = ref({})
-// Codex 的型號代號走統一規則（後端 launch_model_plan 對 Codex 也只驗統一規則），不套切換模型的窄規則（narrow）
 const modelLoader = createModelLoader({ fetch: a => modelsApi.agentModels(a), vendorLabel: v => (v === 'gemini' ? 'Gemini' : v === 'codex' ? 'Codex' : v), narrow: v => v !== 'codex', onChange: viewsSetter(launchModelViews) })
 const remoteModelLoader = createModelLoader({
   where: 'remote', vendorLabel: v => (v === 'gemini' ? 'Gemini' : v),
@@ -165,7 +169,7 @@ export async function browsePartnerCwd() {
   } catch (e) { partnerDlg.error = plainMessage(e); stateLog.cwdRejected('加入', cwdReason(e)) }
 }
 export function pickPartnerModel(m) {
-  if (m.disabled) return   // 尚未安裝、尚未登入的不能選
+  if (m.disabled) return
   partnerDlg.vendor = m.id
   partnerDlg.profile = m.profileId
   partnerDlg.model = ''

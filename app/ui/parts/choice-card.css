@@ -8,3 +8,5 @@
 .asn-choice.has-go{opacity:1}
 .asn-choice.has-go>:not(.asn-choice-go){opacity:.55}
 .asn-choice .asn-choice-go{margin-block:calc(var(--sp-2) * -1)}
+.asn-choice.has-why{opacity:1;text-align:left}
+.asn-choice.has-why .asn-choice-ic,.asn-choice.has-why .asn-choice-lb{opacity:.55}

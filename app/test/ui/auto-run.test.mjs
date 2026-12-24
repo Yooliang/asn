@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { MODEL_CATALOG } from '../../ui/lib/launch/model-catalog.mjs'
 import { AUTO_RUN, BADGE_TEXT, autoRunFor, launchBadge, loggedOutFromCli, loggedOutFromStates, localLaunchRequest, vendorCards, vendorStatesOf } from '../../ui/lib/launch/auto-run.mjs'
-import { PI_ONLY_CHANNELS, buildLaunchRequest, launchPiChoice, launchVendorCards, remotePi } from '../../ui/lib/mobile/mobile-launch.mjs'
+import { PI_ONLY_CHANNELS, PI_REMOTE_NO_LIST, buildLaunchRequest, launchPiChoice, launchVendorCards, remotePi } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { PI_ONLY_VENDORS, piLaunchArgs, piVendorState } from '../../ui/lib/launch/pi-models.mjs'
 import { STATE } from '../../ui/lib/device/device-state.mjs'
 import { isBackgroundPartner } from '../../ui/lib/partner/partner-ops.mjs'
@@ -123,7 +123,8 @@ test('別台的廠牌卡：那台沒有的標尚未安裝（反灰）；只能�
   const L = { profiles: prof(['claude', 'gemini', 'pi']), cwd_allow: ['D:/work'], pi_models: [{ provider: 'minimax', model: 'MiniMax-M3' }] }
   assert.deepEqual(brief(launchVendorCards(L)), [['claude', '終端畫面', false], ['gemini', '無終端畫面', false], ['minimax', '終端畫面', false], ['deepseek', '尚未登入', true], ['grok', '尚未安裝', true]], '有 pi 與模型清單：清單裡只有 minimax → deepseek 尚未登入、minimax 可選')
   const noList = launchVendorCards({ profiles: prof(['claude', 'pi']), cwd_allow: ['D:/work'] })
-  assert.deepEqual(brief(noList).filter(([id]) => id === 'deepseek' || id === 'minimax'), [['deepseek', '終端畫面', false], ['minimax', '終端畫面', false]], '有 pi 但那台沒回報模型清單：不知道有沒有登入，不標尚未登入、不反灰，只標開法')
+  assert.deepEqual(brief(noList).filter(([id]) => id === 'deepseek' || id === 'minimax'), [['deepseek', '', true], ['minimax', '', true]], '有 pi 但那台沒回報模型清單：不知道有沒有登入，不標尚未登入；開不了，反灰並寫原因（#6596）')
+  assert.ok(noList.filter(c => c.viaPiOnly).every(c => c.why === PI_REMOTE_NO_LIST))
   const out = loggedOutFromStates({ claude: STATE.LOGGED_OUT, grok: STATE.INSTALLED_LOGGED_OUT, gemini: STATE.LOGGED_OUT })
   assert.deepEqual(brief(launchVendorCards({ profiles: prof(['claude', 'gemini', 'grok']), cwd_allow: ['D:/work'] }, { loggedOut: out })).slice(0, 3), [['gemini', '無終端畫面', false], ['claude', '尚未登入', true], ['grok', '尚未登入', true]], '帳號回報確定 Grok、Claude 沒登入：標尚未登入；回報裡的 Gemini 不標')
   const custom = launchVendorCards({ profiles: [...prof(['claude']), { id: 'my-tool', mode: 'background' }], cwd_allow: ['D:/work'] }).find(c => c.id === 'my-tool')
@@ -134,6 +135,7 @@ test('本機：pi 的狀態判斷（piVendorState）：沒查到不標；這版 
   assert.deepEqual(piVendorState('deepseek', [], {}, { known: false }), { missing: false, loggedOut: false })
   assert.deepEqual(piVendorState('deepseek', [], {}, { known: true }), { missing: false, loggedOut: true })
   assert.deepEqual(piVendorState('deepseek', PI_MODELS, { deepseek: 'ready' }, { known: true }), { missing: false, loggedOut: false })
+  assert.deepEqual(piVendorState('deepseek', [], { deepseek: 'ready' }, { known: true }), { missing: false, loggedOut: false }, 'pi 說登入了、只是沒列出模型：不是尚未登入')
   assert.deepEqual(piVendorState('deepseek', PI_MODELS, { deepseek: 'provider_not_found' }, { known: true }), { missing: true, loggedOut: false })
   assert.deepEqual(piVendorState('minimax', PI_MODELS.filter(m => m.provider !== 'minimax'), { minimax: 'not_ready' }, { known: true }), { missing: false, loggedOut: true })
 })
