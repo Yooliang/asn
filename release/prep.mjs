@@ -20,7 +20,7 @@ fs.writeFileSync(path.join(vendor, 'relay-url.mjs'), relayUrlSource(RELAY_URL))
 const bundle = (entry, out) => buildSync({
   entryPoints: [entry],
   outfile: path.join(vendor, out),
-  nodePaths: [path.join(root, 'node_modules')], // dicebear-entry.mjs 在 build/，它 import 的 @dicebear/* 也要從 app 找
+  nodePaths: [path.join(root, 'node_modules')],
   bundle: true, format: 'esm', minify: true, platform: 'browser', target: 'es2020', loader: { '.wasm': 'binary' }, external: ['module'], legalComments: 'none', logLevel: 'warning',
 })
 bundle(path.join(root, '../build', 'dicebear-entry.mjs'), 'dicebear.mjs')

@@ -49,7 +49,6 @@ export async function fileFromBlob(blob, name = 'file') {
 
 export const attachmentFromFile = file => (file && /^image\//.test(file.type) ? imageFromBlob(file, file.name) : fileFromBlob(file, file?.name))
 
-// 舊名（對話區選圖用）
 export const photoFromFile = file => imageFromBlob(file, file?.name)
 
 async function makeThumb(bmp) {
