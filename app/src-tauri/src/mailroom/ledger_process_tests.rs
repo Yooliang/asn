@@ -13,17 +13,16 @@ use std::time::{Duration, Instant};
 const KILLED: i32 = 9;
 static ARMED: AtomicBool = AtomicBool::new(false);
 
-fn var(key: &str) -> String {
-    std::env::var(key).unwrap_or_default()
+fn told() -> Vec<String> {
+    std::env::args().skip_while(|a| a != "--nocapture").skip(1).collect()
 }
 
 fn child(home: &Path, role: &str, extra: &str) -> Child {
     Command::new(std::env::current_exe().unwrap())
         .no_window()
-        .args(["--exact", "ledger_process_tests::被叫起來的那個程式", "--nocapture"])
-        .env("ASN_TEST_LEDGER_ROLE", role)
-        .env("ASN_TEST_LEDGER_HOME", home)
-        .env("ASN_TEST_LEDGER_EXTRA", extra)
+        .args(["--exact", "ledger_process_tests::被叫起來的那個程式", "--nocapture", role])
+        .arg(home)
+        .arg(extra)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -56,17 +55,15 @@ fn note(path: &Path, list: &[i64]) {
 
 #[test]
 fn 被叫起來的那個程式() {
-    let (role, extra) = (var("ASN_TEST_LEDGER_ROLE"), var("ASN_TEST_LEDGER_EXTRA"));
-    if role.is_empty() {
-        return;
-    }
-    let home = std::path::PathBuf::from(var("ASN_TEST_LEDGER_HOME"));
+    let told = told();
+    let [role, home, extra] = told.as_slice() else { return };
+    let home = std::path::PathBuf::from(home);
     let ledger = Ledger::at(&home);
     match role.as_str() {
-        "claim" => claim_until_stopped(&home, &ledger, &extra),
+        "claim" => claim_until_stopped(&home, &ledger, extra),
         "read" => read_until_stopped(&home, &ledger),
-        "write" => write_in_turns(&home, &ledger, &extra),
-        "crash" => crash_at(&home, &extra),
+        "write" => write_in_turns(&home, &ledger, extra),
+        "crash" => crash_at(&home, extra),
         other => panic!("unknown role {other}"),
     }
 }
@@ -169,7 +166,7 @@ fn 一邊收_同時讀與領都不漏不重() {
 }
 
 fn kill_when_reached(step: &str) {
-    if ARMED.load(Ordering::SeqCst) && var("ASN_TEST_LEDGER_EXTRA").ends_with(&format!(":{step}")) {
+    if ARMED.load(Ordering::SeqCst) && told().last().is_some_and(|at| at.ends_with(&format!(":{step}"))) {
         std::process::exit(KILLED);
     }
 }
