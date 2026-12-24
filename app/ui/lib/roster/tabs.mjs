@@ -27,6 +27,18 @@ export const FIXED_TABS = [
 const LEGACY_TABS = { groups: 'chats' }
 export const normalizeTab = (key, validKeys = []) => (LEGACY_TABS[key] ?? (FIXED_TABS.some(t => t.key === key) || validKeys.includes(key) ? key : ''))
 export const firstTabKey = (all, hidesSelf = false) => ((hidesSelf && all.find(t => t.total > 0)) || all[0])?.key ?? ''
+export function createFirstLook({ web, tabs, rooms, wide, loaded, tab, open }) {
+  let settled = !web
+  const look = () => {
+    if (settled || !loaded()) return
+    const all = tabs()
+    if (all.some(t => t.total > 0) || tab() !== (all[0]?.key ?? '')) { settled = true; return }
+    if (rooms() < 1) return
+    settled = true
+    if (wide()) open('chats')
+  }
+  return { look, settle: () => { settled = true } }
+}
 export const topOf = tab => (tab === 'guide' ? 'settings' : FIXED_TABS.some(t => t.key === tab) ? tab : 'partners')
 export const DEVICE_TAB_MAX = 6
 export const RAIL_MIN_SLOTS = 2
