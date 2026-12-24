@@ -57,7 +57,7 @@ export const ChatPane = {
   name: 'ChatPane',
   components: { ...UI_KIT, LivePart, UsageBar, Annotator, ActionBar, CallView, ConfirmCards, AsnCardSubmit, AsnAvatar, AsnAskBox, AsnHandoverCard, TermView, RemoteView, RemoteInput, AttActions, AttPhoto, AttPending, OpenWaitPane, TermKeyArea, VoiceScreen, MsgMenu },
   props: { ...CHATPANE_PROPS, ...PANE_MENU_PROPS, askBox: { type: Object, default: null }, askBody: { type: Object, default: null }, handover: { type: Function, default: null }, handoverBusy: { type: Boolean, default: false } },
-  emits: ['send', 'nudge', 'toggle-dp', 'attach', 'call-state', 'group-decide', 'group-card-submit', 'group-card-skip', 'group-menu', 'remote-started', 'remote-ended', 'back', 'op-hold', 'op-release', 'usage-open', 'urls-open', 'bar-record', 'viewed-stop', 'ask-open', 'viewer'],
+  emits: ['send', 'nudge', 'toggle-dp', 'attach', 'call-state', 'group-decide', 'group-card-submit', 'group-card-skip', 'group-menu', 'room-retry', 'remote-started', 'remote-ended', 'back', 'op-hold', 'op-release', 'usage-open', 'urls-open', 'bar-record', 'viewed-stop', 'ask-open', 'viewer'],
   setup(props, { emit }) {
     const { bar, say, tell, untell, barMsg, fid } = usePaneBar({ props, emit })
     const {
