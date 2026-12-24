@@ -131,6 +131,22 @@ async fn _6205_常駐層還沒開上行_問候沒回就照舊走原本的路() {
 }
 
 #[tokio::test]
+async fn _6205_第一次問候被退回_續期後再問候一次_通了就改走連線() {
+    let hellos = std::sync::atomic::AtomicU32::new(0);
+    let mut s = server(vec![token("tok-1"), token("tok-2")], move |_, heard| match req_of(heard) {
+        Some(r) if r["a"] != "whoami" => done(&r, 200, json!({"via": "link"})),
+        Some(r) if hellos.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 => done(&r, 401, json!({"error": "unauthorized"})),
+        Some(r) => done(&r, 200, json!({"id": "node-a"})),
+        None => vec![],
+    })
+    .await;
+    let rig = rig(&s.base, both(), Pace { life: Duration::from_millis(1200), jitter: || 10, ..quick() });
+    ready(&rig).await;
+    assert_eq!(rig.relay.api("list", None).await.unwrap(), json!({"via": "link"}));
+    assert_eq!(sent(&mut s).link.len(), 1);
+}
+
+#[tokio::test]
 async fn _6205_逾時_可重送的重送一次再改走原本的路_寄信與發言沿用同一個編號() {
     for (action, body) in [("send", json!({"to_node": "b", "body": "嗨"})), ("room_post", json!({"room": "r", "body": "嗨"})), ("ack", json!({"ids": ["1"]}))] {
         let mut s = uplink(|_| vec![]).await;
