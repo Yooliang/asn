@@ -156,7 +156,7 @@ import {
   roomMenu, roomMenuEl, roomMenuItems, roomMenuPos, roomMenuTogglePin, roomPin
 } from './buddy-menu.mjs'
 import {
-  activateTab, addBarRecord, buddyMenuOpenChat, closeOneChatTab, closePanel, decideCard, goNotice, skipCard, submitCard, groupFlow, narrowGoto, panelHello, setWideDevicePick,
+  activateTab, addBarRecord, buddyMenuOpenChat, closeOneChatTab, closePanel, decideCard, goNotice, retryRoom, skipCard, submitCard, groupFlow, narrowGoto, panelHello, setWideDevicePick,
   markAllNotices, noticeAll, noticeListAll, noticeSelRow, noticeShown, noticeUnreadN, noticeView, nudgeTo, openChat,
   openGroupMenu, openMember, openNoticeRow, openPanel, roomMenuPick, saveMe, sendAttachTo, sendMsg, setMode,
   setPaneCall, taskMgr, voice, voiceCfg, phoneShell, readAloud, phoneDict, phoneCall, bellTaps, phonePrefs, savePhonePrefs, phoneVoice, showDeviceSettings
@@ -259,17 +259,13 @@ const app = createApp({
     const deviceAcctView = computed(() => deviceAcctViewOf(accounts.state.remote, deviceAcct.selected, Date.now(), {
       quotaOf: email => rosterQuotaFor(accounts.state.roster, accounts.state.remote.vendor, email, { nodeLabel: rosterNodeLabel.value }),
     }))
-    // 設定「設備與帳號」最上面的「我的帳號」：後台讀不到時是 null，不顯示這一區
     const myAccounts = computed(() => rosterView(accounts.state.roster, { nodeLabel: rosterNodeLabel.value }))
-    // 對話底部用量列（#2708）：帳號信箱查既有帳號列表（還沒讀到就先讀一次）、自動交接次數讀本機設定（設定還沒讀到或關掉就不亮琥珀）
     void accounts.refreshRoster()
-    const usageAccount = f => usageAccountOf(f, accounts.state.roster)
+    const usageAccount = f => usageAccountOf(f, accounts.state.roster, caps.accountRoster)
     const compactLimit = computed(() => (bridge.shown && bridge.compactHandoff ? bridge.compactN : null))
-    // 獨立對話視窗沒有名冊：名冊或名單或交接次數一變，就把每位夥伴的帳號與次數上限放進名單快照送過去
-    // 注意：sync() 自己會重新指派 friends，所以這裡只在算出來的內容真的變了才送，否則 sync → friends 變 → 再 sync 會無限迴圈（CI 的名單頁端到端測試因此全逾時）
     let usageShareKey = JSON.stringify(usageShare.value)
     watch([friends, () => accounts.state.roster, compactLimit], () => {
-      const next = { accounts: Object.fromEntries(friends.value.map(f => [f.id, usageAccountOf(f, accounts.state.roster)]).filter(([, a]) => a)), compactLimit: compactLimit.value }
+      const next = { accounts: Object.fromEntries(friends.value.map(f => [f.id, usageAccountOf(f, accounts.state.roster, caps.accountRoster)]).filter(([, a]) => a != null)), compactLimit: compactLimit.value }
       const key = JSON.stringify(next)
       if (key === usageShareKey) return
       usageShareKey = key
@@ -573,7 +569,7 @@ const app = createApp({
       caps, MY_STATUS: MY_STATUS_OPTIONS, selfDeviceName, CONN_LABEL, connWhy, TOP_TABS_LINE, FIXED_TABS, TOP_TABS, top, goTop, chatRows, chatQuery, chatsUnreadN, partnersUnread, listTimeText, chatRowsPinned, isChatPinned, buddyMenuTitle, buddyPin, buddyMenuTogglePin, roomMenu, roomMenuPos, roomMenuEl, roomMenuItems, roomPin, openRoomMenu, listRowPressOf, roomMenuTogglePin, roomMenuPick, onPartnerOpDone, GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB, ads, adImageSrc, pageSrc, pageDone, pageBroken, DIMS, dims, setTabDim, groupOptions, dev, dimTab: computed(() => dims.tabDim), isDevice, moreOn, moreOpen, moreWrap, rail, moreUnreadN, me, nowPlayingText: computed(() => nowPlayingLine(nowPlaying.value)), notifyPrefs, friends, conn, shown, query, onlyView, onlyOptions, ONLY_VIEW_ARIA, collapsed,
       deviceDrag, deviceDrop, deviceSort, onDeviceTabKey,
       GUIDE_TEXT, guideRechecking, guideRecheck, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, setGuideHidden, guideAct, guideSite,
-      tab, adI, hub, roomRows, groupFlow, openGroupMenu, decideCard, submitCard, skipCard, partnerGroups, emptyText, openAd, stepAd, jumpAd, groupHeading, groupUnread, statusNote, remoteBtn, requestRemoteUpdate,
+      tab, adI, hub, roomRows, groupFlow, openGroupMenu, decideCard, submitCard, skipCard, retryRoom, partnerGroups, emptyText, openAd, stepAd, jumpAd, groupHeading, groupUnread, statusNote, remoteBtn, requestRemoteUpdate,
       narrowDevice, wideDev, wideDevice,
       GUIDES, view, settingCats: wideSettingCats({ phone: isPhone }), widePanel: widePhonePanelProps({ phone: isPhone, peerVerify, caps }), catSub, PANEL_KINDS, panelTabId, panelGuide, panelTitle, openPanel, closePanel, settingsState, applySetting, pickAvatarFile,
       selfNode: info.node, opDialogApi, chatBarApi, piLocalApi, remotePiModelsFor, emo, initial, openChat, ctl, vendorIcon: vendorIconSvg,
