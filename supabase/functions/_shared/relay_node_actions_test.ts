@@ -1,4 +1,3 @@
-// 節點金鑰的基本動作（寄信、收信匣、名單、邀請、重發），打線上進入點整支（見 relay_entry_testkit.ts）。
 import { CLOUD_AGENT_VERSION } from "./cloud_agent_version.ts";
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { type EntryFake, relayCall } from "./relay_entry_testkit.ts";
