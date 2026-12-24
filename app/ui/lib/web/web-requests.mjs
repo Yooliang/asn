@@ -38,7 +38,7 @@ export function sendBody({ payload }, newId = () => globalThis.crypto.randomUUID
     expects_reply: o.expects_reply,
     as_person: o.person === true ? true : undefined,
     voice: o.voice === true ? true : undefined,
-    client_id: newId(),
+    client_id: UUID.test(o.client_id) ? o.client_id : newId(),
   })
 }
 

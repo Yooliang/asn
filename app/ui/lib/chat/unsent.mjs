@@ -16,7 +16,7 @@ export const createPostText = ({ hub, getCore }) => async (id, text, opts) => {
   return { ok: false, error: plainChineseError(friendlySendError(r.error), UNSENT_TEXT.unknown) }
 }
 
-export function createUnsent({ post, changed = () => {}, now = () => Date.now() }) {
+export function createUnsent({ post, changed = () => {}, now = () => Date.now(), newId = () => globalThis.crypto?.randomUUID?.() }) {
   const kept = new Map()
   let last = 0
   const rows = id => (kept.get(id) ?? []).map(({ n, text, why, busy, t }) => ({ k: 'unsent', id: `unsent-${n}`, n, text, why, busy, t }))
@@ -26,7 +26,8 @@ export function createUnsent({ post, changed = () => {}, now = () => Date.now() 
     const r = await post(id, text, opts)
     return r?.ok === false ? { ok: false, why: messageText('send_lost', { text: r.error }) } : { ok: true }
   }
-  async function send(id, text, opts) {
+  async function send(id, text, given) {
+    const opts = { ...given, clientId: newId() }
     const r = await attempt(id, text, opts)
     if (!r.ok) {
       last += 1
