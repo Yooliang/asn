@@ -128,10 +128,11 @@ async function day(w) {
   await put('橋通知', e.call(W2, null, 'bridge_notice', { reply_to: a, body: '轉交失敗' }))
   await put('升級', rpc('asn_relay_group_upgrade', { p_user: U1, p_node: PHN, p_src_node: W1, p_src_agent: 'p01', p_seed: 40, p_name: null, p_extra: [`${W2}~p02`] }))
   await w.ai1.ack([a])
+  await db.exec(`update relay.messages set acked_at = now() - interval '2 hours' where acked_at is not null`)
   await put('看門', stuck(w, 90))
   await put('額度', rpc('asn_relay_inbox_quota_line', { p_node: W1 }))
   await put('收信', w.phone.recv())
-  out.push(await all(db, 'select * from relay.messages order by created_at, to_node, id').then(l => l.map(({ reply_ref, ...m }) => (assert.equal(reply_ref ?? null, null), m))), await all(db, 'select key, read_at from relay.read_marks order by key'),
+  out.push(await all(db, 'select jsonb_strip_nulls(to_jsonb(m)) m from relay.messages m order by m.created_at, m.to_node, m.id'), await all(db, 'select key, read_at from relay.read_marks order by key'),
     await all(db, 'select seq, from_member, trust, owner_signed, body, from_kind, is_seed from relay.room_messages order by seq'), await all(db, 'select node, state, level, last_count, stuck_agents, orphan_count from relay.inbox_watch order by node'))
   return rowIds(out).replace(/"g[0-9a-f]{12,}"/g, '"群組"').replace(/最舊的已經等了 \d+ 分鐘/g, '等了')
 }
@@ -139,6 +140,7 @@ async function day(w) {
 test('#3069 開關關著：已讀、橋通知、升級成群組、卡信看門與額度那一行，和套用前逐字相同', { skip }, async () => {
   const a = await day(await world({ on: false, upto: BASE })), b = await day(await world({ on: false }))
   assert.ok(a.length > 5000 && /收信可能卡住了/.test(a), String(a.length))
+  assert.doesNotMatch(b, /reply_ref|sync_topics/)
   assert.deepEqual(b.split('\n'), a.split('\n'))
 })
 

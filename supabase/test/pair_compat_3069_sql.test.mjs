@@ -416,7 +416,7 @@ async function legacyDay(w) {
   await put('沒人在線', w.cli(W1, '新名').send(PHN, alias, '九'))
   for (let i = 0; i < 25; i++) await w.phone.send(W1, '新名', `量 ${i}`)
   await put('太快', w.phone.send(W1, '新名', '十'))
-  out.push(await all(db, 'select * from relay.messages order by created_at, to_node, id'), await all(db, 'select * from relay.attachments order by name'), await all(db, 'select * from relay.partner_archives'))
+  out.push(await all(db, 'select jsonb_strip_nulls(to_jsonb(m)) m from relay.messages m order by m.created_at, m.to_node, m.id'), await all(db, 'select * from relay.attachments order by name'), await all(db, 'select * from relay.partner_archives'))
   return rowIds(out)
 }
 

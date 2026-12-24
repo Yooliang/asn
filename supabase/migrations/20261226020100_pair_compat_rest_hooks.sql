@@ -446,4 +446,7 @@ begin
 end;
 $function$;
 
+revoke all on function relay.group_build_upgrade(uuid, text, text, integer, text, text[]) from public, anon, authenticated;
+grant execute on function relay.group_build_upgrade(uuid, text, text, integer, text, text[]) to service_role;
+
 commit;
