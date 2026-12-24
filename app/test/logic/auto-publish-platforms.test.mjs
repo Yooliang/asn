@@ -324,6 +324,69 @@ test('#6795 告警過的版本掉出 24 小時後，下一版補好不會把告�
   assert.deepEqual([...alerts.refs], ['desktop@0.3.9'])
 })
 
+test('#6812 手機發版失敗之後補跑還在進行：保留告警；補跑又失敗照樣告警；補跑成功才補 Play 並清掉', async () => {
+  const failure = [{ name: 'android-upload', conclusion: 'failure' }]
+  const pending = [{ name: 'android-upload', conclusion: null }]
+  const have = { linux: true, play: true, jobs: failure }
+  const r = rig({ have })
+  await r.round(0)
+  assert.equal(r.alerts.raised.length, 1)
+  Object.assign(have, { runStatus: 'in_progress', jobs: pending })
+  await r.round(1)
+  assert.equal(r.marks()['0.3.9'].failed, true, '補跑還在進行：不能先當成沒壞')
+  assert.deepEqual(r.alerts.resolved, [])
+  assert.deepEqual([...r.alerts.refs], ['desktop@0.3.9'])
+  Object.assign(have, { runStatus: 'completed', jobs: failure })
+  await r.round(2)
+  assert.equal(r.marks()['0.3.9'].failed, true)
+  assert.deepEqual(r.alerts.resolved, [])
+  Object.assign(have, { runStatus: 'in_progress', jobs: pending })
+  await r.round(3)
+  assert.equal(r.marks()['0.3.9'].failed, true)
+  assert.equal(r.record().includes('Play'), false)
+  Object.assign(have, { runStatus: 'completed', jobs: [{ name: 'android-upload', conclusion: 'success' }] })
+  await r.round(4)
+  assert.deepEqual(r.record(), ['官網', 'Linux', 'Play'])
+  assert.deepEqual(r.alerts.resolved, [FAILED_CAUSE])
+  assert.equal(r.alerts.refs.size, 0)
+  assert.equal(r.marks()['0.3.9'].failed, undefined)
+  assert.equal(r.marks()['0.3.9'].androidFailed, undefined)
+  assert.equal(r.marks()['0.3.9'].complete, true)
+})
+
+test('#6812 手機發版失敗：「官網平台已是最新」與「寬限期內還沒有版本紀錄」這兩條路也帶失敗記號、不清告警', async () => {
+  const have = { linux: true, play: true, jobs: [{ name: 'android-upload', conclusion: 'failure' }] }
+  const latest = rig({ have, current: ['官網', 'Linux'] })
+  await latest.round(0)
+  assert.equal(latest.writes.length, 0, '官網平台已是最新，不寫')
+  assert.equal(latest.marks()['0.3.9'].failed, true)
+  assert.equal(latest.alerts.raised.length, 1)
+  await latest.round(1)
+  assert.equal(latest.marks()['0.3.9'].failed, true)
+  assert.deepEqual(latest.alerts.resolved, [])
+  const grace = rig({ have, current: null })
+  await grace.round(0)
+  assert.equal(grace.writes.length, 0)
+  assert.equal(grace.marks()['0.3.9'].failed, true)
+  assert.equal(grace.alerts.raised.length, 1)
+  assert.equal(grace.alerts.raised[0][3], 'desktop@0.3.9')
+})
+
+test('#6812 手機發版失敗之後人工已補上 Play：不再告警，不用等 --ack-alert', async () => {
+  const have = { linux: true, play: true, jobs: [{ name: 'android-upload', conclusion: 'failure' }] }
+  const r = rig({ have })
+  await r.round(0)
+  assert.equal(r.alerts.raised.length, 1)
+  r.site.record = ['官網', 'Linux', 'Play']
+  await r.round(1)
+  assert.deepEqual(r.alerts.resolved, [FAILED_CAUSE])
+  assert.equal(r.marks()['0.3.9'].complete, true)
+  assert.equal(r.marks()['0.3.9'].failed, undefined)
+  const filled = rig({ have, current: ['官網', 'Linux', 'Play'] })
+  await filled.round(0)
+  assert.deepEqual(filled.alerts.raised, [])
+})
+
 test('#2726 讀版本紀錄有逾時：對方不回應不會一直卡著', async () => {
   const hang = (_url, { signal }) => new Promise((_, reject) => {
     const keep = setInterval(() => {}, 1000)
