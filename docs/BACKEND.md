@@ -55,6 +55,8 @@ supabase/
 - 分批：信一次最多 `RESUME_MAIL_LIMIT`（50）封，每個群組一次最多 `RESUME_ROOM_LIMIT`（50）則，一次最多讀 `RESUME_ROOMS_PER_CALL`（10）個落後的群組；任一項滿了就回 `has_more: true`，用戶端拿新游標續拉到 `false`。
 - 授權：跟 `inbox`、`room_read` 一樣。信只查金鑰所屬（或網頁閘道驗過）的節點；群組只讀呼叫者那把成員鍵所在的群組（帶 `as_agent` 是那扇視窗，帶本人簽章是本人，否則是節點自己），每個群組仍由 `room_read` 的資料庫函式再核對一次。網頁級別 A，已放行。
 - 資料庫：`asn_relay_inbox` 多三個選填參數 `p_after_at`、`p_after_id`、`p_limit`（`20261224150000_inbox_resume_cursor.sql`，回復檔在 `supabase/rollback/`）；不帶就跟原本一模一樣，舊版 Edge 照常可用。
+- 網頁怎麼用（旗標 `ASN_LINK_WEB` 開才有）：重連後第一件事打 `resume`，信一律不帶游標（後台本來就只回還沒確認的，這樣不會漏掉較晚寫入完成的那封），群組帶各自看到的序號；第一次連上沒有游標，先用 `room_list` 記下現在的序號。
+- 推送直接顯示的信沒有經過 `inbox`，所以 `ack` 時 `asn_relay_ack` 會一併補上還空著的送達時間（`20261224320000_ack_delivered.sql`，回復檔在 `supabase/rollback/`）；拉過的信送達時間不動。
 - 部署順序：先套 migration，再部署 relay；migration 套上之前部署的 relay 打 `resume` 會回 500（信的讀法不退回不帶游標的版本，避免補漏時重複）。
 
 ### 排程

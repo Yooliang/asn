@@ -68,6 +68,8 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     return st.rooms
   }
 
+  const inView = async id => (await Promise.resolve().then(() => visible(id)).catch(() => false)) === true
+
   function absorb(room, r) {
     const id = room.id
     const mine = (room.mine ?? []).map(m => m?.member)
@@ -98,7 +100,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     onChange(taken)
     for (const id of taken) {
       if (!st.logs[id]?.length || !(rowOf(id)?.unread > 0)) continue
-      if ((await Promise.resolve().then(() => visible(id)).catch(() => false)) !== true) continue
+      if (!(await inView(id))) continue
       await read(id)
       onChange([id])
     }
@@ -126,7 +128,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     }
     reading.add(id)
     try {
-      const seen = typeof mark === 'boolean' ? mark : (await Promise.resolve().then(() => visible(id)).catch(() => false)) === true
+      const seen = typeof mark === 'boolean' ? mark : await inView(id)
       const since = unread && !first ? Math.max(0, readSince(log, row.lastSeq) - 1) : readSince(log, row.lastSeq)
       const r = await api.read({ room: id, agent: ident.agent || null, since, limit: first ? ROOM_FIRST_LOAD : 200, mark: seen })
       absorb(room, r)
