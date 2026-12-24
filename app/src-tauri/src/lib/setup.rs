@@ -351,10 +351,13 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             let perm_wake_bell = perm_notify.clone();
             #[cfg(desktop)]
             let fp_wake_bell = fp_notify.clone();
+            let rings = r.link.subscribe();
+            if handle.state::<App>().shot.is_none() {
+                link_run::start(r.clone(), &handle.state::<App>().data_dir);
+            }
             tauri::async_runtime::spawn(async move {
                 let topic = bell::await_topic(|| r.api("whoami", None), |_| {}).await;
-                bell::run(url, topic, move |ring| {
-                    // 依門鈴種類分流（bell::ring_actions）：沒有 kind 的舊門鈴照舊叫醒全部，回報門鈴只通知回報
+                link_run::hear(rings, url, topic, move |ring| {
                     for act in bell::ring_actions(ring) {
                         match act {
                             bell::BellAction::EmitBell(kind) => {

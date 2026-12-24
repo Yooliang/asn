@@ -147,12 +147,14 @@ impl MailApi for Relay {
     }
 }
 
-/// 拉一次：新信先寫檔（fsync）才算數，之後才 ack（每批最多 100 封）。回傳這次 ack 的封數。
-/// 寫失敗的那封不 ack（信留在收發室信箱）；ack 失敗回錯誤（信已在檔案裡，下一輪補 ack，不會重複寫）。
 pub async fn pull_once<A: MailApi>(api: &A, store: &mut InboxStore, now_iso: &(dyn Fn() -> String + Sync), log: &(dyn Fn(&str) + Sync)) -> Result<usize, String> {
     let v = api.call("inbox", None).await?;
+    settle(api, store, v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default(), now_iso, log).await
+}
+
+async fn settle<A: MailApi>(api: &A, store: &mut InboxStore, mails: Vec<Value>, now_iso: &(dyn Fn() -> String + Sync), log: &(dyn Fn(&str) + Sync)) -> Result<usize, String> {
     let mut ack_ids: Vec<String> = vec![];
-    for m in v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default() {
+    for m in mails {
         let Some(id) = m.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()).map(String::from) else { continue };
         if !store.has(&id) {
             if let Err(e) = store.append(&id, &record_of(&m, &now_iso())) {
@@ -199,6 +201,7 @@ pub struct InboxCfg {
     pub engine: String,
     pub dir: PathBuf,
     pub sessions_dir: crate::claude_dirs::Dirs,
+    pub inflow: Arc<link::Inflow>,
     pub status_dir: PathBuf,
     pub poll_ms: u64,
     pub roster_ms: u64,
@@ -222,6 +225,7 @@ impl InboxCfg {
             dir: inbox_dir(relay_home),
             sessions_dir: base.sessions_dir.clone(),
             status_dir: base.status_dir.clone(),
+            inflow: Default::default(),
             poll_ms: base.poll_ms,
             roster_ms: base.roster_ms,
             backoff_ms: base.pull_backoff_ms.clone(),
@@ -299,8 +303,11 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
     let mut own = InboxSelf::new(&cfg.dir);
     let (mut step, mut retry_at): (usize, Option<u64>) = (0, None);
     macro_rules! pull {
-        ($why:expr) => {{
-            match pull_once(&*api, &mut store, &iso, &lg).await {
+        ($why:expr) => {
+            pull!($why, pull_once(&*api, &mut store, &iso, &lg))
+        };
+        ($why:expr, $work:expr) => {{
+            match $work.await {
                 Ok(_) => {
                     step = 0;
                     retry_at = None;
@@ -321,6 +328,15 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
     loop {
         tokio::select! {
             _ = wake.notified() => { pull!("bell"); next_poll = tokio::time::Instant::now() + poll_dur; }
+            arrived = cfg.inflow.take() => {
+                if arrived.pull {
+                    pull!("link");
+                    next_poll = tokio::time::Instant::now() + poll_dur;
+                }
+                if retry_at.is_none() {
+                    pull!("link mail", link::land(&*api, &mut store, arrived.mails, &iso, &lg));
+                }
+            }
             _ = tokio::time::sleep_until(next_poll) => { pull!("poll"); next_poll = tokio::time::Instant::now() + poll_dur; }
             _ = roster_t.tick() => roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await,
             _ = tick.tick() => { if retry_at.map(|t| now_ms() >= t).unwrap_or(false) { pull!("retry"); next_poll = tokio::time::Instant::now() + poll_dur; } }
@@ -366,6 +382,11 @@ pub fn mark_done(dir: &Path, want: &str, now_iso: &str) -> Result<Option<String>
     append_line_durable(&dir.join(DONE_FILE), &json!({ "id": id, "done_at": now_iso }).to_string()).map_err(|e| e.to_string())?;
     Ok(Some(id))
 }
+
+pub mod link;
+
+#[cfg(test)]
+mod link_tests;
 
 #[cfg(test)]
 mod tests;
