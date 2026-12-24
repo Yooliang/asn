@@ -1,7 +1,5 @@
-// 群組裡的 @ 點名（#226）的純邏輯：輸入時的成員選單、選好後寫回輸入框、訊息裡 @名字 變成小標記。
-// 後台本來就會從內文解析「@名字」（supabase/functions/_shared/rooms.ts 的 parseMentions），所以這裡只負責輸入與顯示，不另送欄位。
-// 名字一律用成員的完整標示（真人＝帳號名、自己的 AI＝「夥伴名（設備名）」、別人帳號的 AI＝「夥伴名（主人名）」，後台的 display_label，舊後台退回 label），與後台解析用的名字同一份；不顯示任何成員鍵。
 import { KIND_BADGE, isAiMember, safeLabel } from '../rooms/groups.mjs'
+import { normalizeSearchQuery } from './search.mjs'
 import { esc } from './text.mjs'
 
 export const MENTION_MAX_QUERY = 20
@@ -33,11 +31,11 @@ export function mentionQuery(text, caret) {
   return { start: at, query: q }
 }
 
-// 依打到一半的字篩選（不分大小寫、包含即可，打得越像排越前）
 export function mentionOptions(targets, query) {
-  const q = String(query ?? '').trim().toLowerCase()
-  const list = (Array.isArray(targets) ? targets : []).filter(t => !q || t.label.toLowerCase().includes(q))
-  list.sort((a, b) => Number(b.label.toLowerCase().startsWith(q)) - Number(a.label.toLowerCase().startsWith(q)))
+  const q = normalizeSearchQuery(query)
+  const starts = t => Number(normalizeSearchQuery(t.label).startsWith(q))
+  const list = (Array.isArray(targets) ? targets : []).filter(t => !q || normalizeSearchQuery(t.label).includes(q))
+  list.sort((a, b) => starts(b) - starts(a))
   return list.map(t => ({ ...t, badge: KIND_BADGE[t.kind] ?? '' }))
 }
 

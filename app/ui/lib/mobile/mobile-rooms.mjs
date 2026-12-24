@@ -19,6 +19,7 @@ export const isRoomChat = id => typeof id === 'string' && id.startsWith(ROOM_PRE
 export const roomIdOf = chatId => (isRoomChat(chatId) ? chatId.slice(ROOM_PREFIX.length) : '')
 
 import { mentionTargets } from '../chat/mention.mjs'
+import { normalizeSearchQuery } from '../chat/search.mjs'
 import { normalizePhotos } from '../photo/photo.mjs'
 import { modelVendorKey } from '../roster/vendor-icons.mjs'
 import { offlineNames, quotaOutNames } from '../rooms/group-offline.mjs'
@@ -48,14 +49,13 @@ export function speakerStates(members) {
 }
 export const roomUnread = r => memberList(r).reduce((n, m) => n + (typeof m?.member === 'string' && m.member.startsWith('~') && Number.isInteger(m?.unread) && m.unread > 0 ? m.unread : 0), 0)
 
-// 名單上的群組列：最近有動靜的在前；搜尋字比對群組名
 export function roomItems(rooms, { query = '', plainText = s => s } = {}) {
-  const q = String(query ?? '').trim().toLowerCase()
+  const q = normalizeSearchQuery(query)
   const rows = []
   for (const r of Array.isArray(rooms) ? rooms : []) {
     if (!r || typeof r.id !== 'string') continue
     const name = String(r.name || '未命名的群組')
-    if (q && !plainText(name).toLowerCase().includes(q)) continue
+    if (q && !normalizeSearchQuery(plainText(name)).includes(q)) continue
     const count = Array.isArray(r.members) ? r.members.length : memberList(r).length
     rows.push({
       id: r.id, chatId: roomChatId(r.id), name, count, unread: roomUnread(r), lastSeq: Number.isInteger(r.last_seq) ? r.last_seq : 0,

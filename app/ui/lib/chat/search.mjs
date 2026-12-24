@@ -4,13 +4,12 @@ import { withoutAsn } from '../roster/roster.mjs'
 import { isPinned } from './chat-pins.mjs'
 
 export function normalizeSearchQuery(raw) {
-  return String(raw ?? '').trim().toLowerCase()
+  return String(raw ?? '').normalize('NFKC').replace(/\s+/g, '').toLowerCase().replace(/臺/g, '台')
 }
 
-/** @param {(s: string) => string} plainText 與介面相同的 plain（去掉表情代碼） */
 export function friendMatchesQuery(friend, q, plainText) {
   if (!q) return true
-  return plainText(friend?.nick ?? '').toLowerCase().includes(q)
+  return normalizeSearchQuery(plainText(friend?.nick ?? '')).includes(q)
 }
 
 const statusRank = s => (s === 'offline' ? 1 : 0)
