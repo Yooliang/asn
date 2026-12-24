@@ -8,6 +8,7 @@ import { effectiveLook, initSkin, normalizeSkin } from '../../lib/settings/skin.
 import { plain } from '../../lib/chat/text.mjs'
 import { draftKeyOf, draftsOf } from '../../lib/chat/draft-store.mjs'
 import { followWindowDraft } from '../../lib/chat/window-drafts.mjs'
+import { goneText } from '../../lib/chat/gone-text.mjs'
 import { memberFriendId } from '../../lib/rooms/groups.mjs'
 import { createMic } from '../../lib/voice/mic.mjs'
 import { browserAudio } from '../../lib/voice/tts-player.mjs'
@@ -39,8 +40,8 @@ const app = createApp({
   setup() {
     const snap = ref(null), log = ref([])
     const f = computed(() => snap.value?.friends.find(x => x.id === id) ?? null)
-    const roster = computed(() => snap.value?.friends ?? [])   // 名單上的夥伴：通話辨識偏向這些名字
-    // 暫時列的視窗（#3113）：那一列消失了就請名單視窗開那位夥伴的對話，這扇收掉
+    const gone = computed(() => goneText(id, snap.value !== null))
+    const roster = computed(() => snap.value?.friends ?? [])
     if (id.startsWith('pending:')) watch(f, (now, was) => {
       if (now || !was) return
       const to = pendingHandover([was], [], roster.value)[0].to
@@ -126,6 +127,7 @@ const app = createApp({
       ...deskAsk,
       ...roomCardBridge({ hub: eventHub, id, emit, ref }),
       paneScreen,
+      gone,
       pageNetwork,
       paneEl,
       openMember,
