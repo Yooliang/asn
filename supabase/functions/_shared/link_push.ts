@@ -9,11 +9,13 @@ export const LINK_FRAME_MAX = 255 * 1024;
 export const LINK_COMMANDS = ["perm_req", "term_req", "secret_req", "acct_switch", "view_req", "fp_show"] as const;
 
 export type LinkCommand = (typeof LINK_COMMANDS)[number];
-export type LinkRef = { mail: string } | { room: string; seq: number } | { cmd: LinkCommand };
+export type LinkRef = { mail: string } | { room: string; seq: number; topics: string[] } | { cmd: LinkCommand };
 export type LinkPushDeps = { room: RoomDeps; link: LinkInternalDeps };
 
 type Item = { seq: number; mail?: Record<string, unknown>; room?: string; room_seq?: number };
 type Taken = { node: string; tenant: string; user: string | null; items: Item[] };
+type Body = Record<string, unknown>;
+type RoomReads = Map<string, Promise<Body | null>>;
 
 const kindOf = (item: Item): "mail" | "room" => item.mail ? "mail" : "room";
 
@@ -25,15 +27,15 @@ export function linkCommandOf(payload: Record<string, unknown>, ref?: LinkRef): 
 }
 
 function takeArgs(topic: string, ref?: LinkRef): Record<string, unknown> {
-  if (!ref || "cmd" in ref) return { p_topic: topic };
-  return "mail" in ref ? { p_topic: topic, p_mail: ref.mail } : { p_topic: topic, p_room: ref.room, p_room_seq: ref.seq };
+  if (!ref || "cmd" in ref) return { p_topics: [topic] };
+  return "mail" in ref ? { p_topics: [topic], p_mail: ref.mail } : { p_topics: ref.topics, p_room: ref.room, p_room_seq: ref.seq };
 }
 
-async function mailBody(deps: LinkPushDeps, item: Item): Promise<Record<string, unknown>> {
+async function mailBody(deps: LinkPushDeps, item: Item): Promise<Body> {
   return { messages: await withAttachments({ rpc: deps.room.rpc }, [item.mail]) };
 }
 
-async function roomBody(deps: LinkPushDeps, taken: Taken, item: Item): Promise<Record<string, unknown> | null> {
+async function roomBody(deps: LinkPushDeps, taken: Taken, item: Item): Promise<Body | null> {
   if (!taken.user || !item.room || !item.room_seq) return null;
   const room = { ...deps.room, rpc: signedRpc(deps.room.rpc, taken.user) };
   const r = await handleNodeRoomAction(room, { id: taken.node }, "room_read", { room: item.room, since: item.room_seq - 1, limit: 1 });
@@ -41,10 +43,17 @@ async function roomBody(deps: LinkPushDeps, taken: Taken, item: Item): Promise<R
   return { ...r.body, messages: await withRoomAttachments({ rpc: deps.room.rpc }, item.room, r.body.messages) };
 }
 
-async function frameOf(deps: LinkPushDeps, taken: Taken, item: Item): Promise<LinkFrame> {
+function roomBodyOnce(deps: LinkPushDeps, reads: RoomReads, taken: Taken, item: Item): Promise<Body | null> {
+  const key = JSON.stringify([taken.tenant, taken.user, item.room, item.room_seq]);
+  const body = reads.get(key) ?? roomBody(deps, taken, item);
+  reads.set(key, body);
+  return body;
+}
+
+async function frameOf(deps: LinkPushDeps, reads: RoomReads, taken: Taken, item: Item): Promise<LinkFrame> {
   const kind = kindOf(item);
   const bell: LinkFrame = { v: 1, t: "bell", kind };
-  const b = item.mail ? await mailBody(deps, item) : await roomBody(deps, taken, item);
+  const b = item.mail ? await mailBody(deps, item) : await roomBodyOnce(deps, reads, taken, item);
   if (!b) {
     console.warn("link_push read_failed", taken.node);
     return bell;
@@ -56,16 +65,20 @@ async function frameOf(deps: LinkPushDeps, taken: Taken, item: Item): Promise<Li
   return bell;
 }
 
+async function pushItems(deps: LinkPushDeps, reads: RoomReads, taken: Taken): Promise<void> {
+  for (const item of taken.items) {
+    const reached = await pushLink(deps.link, taken.tenant, [taken.node], await frameOf(deps, reads, taken, item));
+    if (reached === 0) return;
+  }
+}
+
 export async function pushDownlink(deps: LinkPushDeps, topic: string, ref?: LinkRef): Promise<void> {
   try {
     const { data, error } = await deps.room.rpc("asn_relay_link_take", takeArgs(topic, ref));
     if (error) return console.warn("link_push take_failed");
-    const taken = data as Taken | null;
-    if (!taken?.items?.length) return;
-    for (const item of taken.items) {
-      const reached = await pushLink(deps.link, taken.tenant, [taken.node], await frameOf(deps, taken, item));
-      if (reached === 0) return;
-    }
+    const reads: RoomReads = new Map();
+    const done = await Promise.allSettled(((data ?? []) as Taken[]).map((taken) => pushItems(deps, reads, taken)));
+    if (done.some((d) => d.status === "rejected")) console.warn("link_push failed");
   } catch {
     console.warn("link_push failed");
   }
