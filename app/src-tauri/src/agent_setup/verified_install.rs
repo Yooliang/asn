@@ -443,7 +443,6 @@ pub fn verify_installed(d: &Deps, spec: &Spec, final_exe: &Path, version: &str) 
 pub enum Existing {
     /// 沒有這個檔案
     Missing,
-    /// 簽章有效、簽署者相符、`--version` 跑得出來：帶版本號。不比版本：各家會自己更新，比了反而可能把新版降回頻道版本
     Healthy(String),
     Broken(BrokenKind, String),
     Unknown(String),
