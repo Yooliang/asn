@@ -28,7 +28,7 @@ async fn _5162_沒領的滿三十分鐘提醒一次_合成一則_不重講() {
     h.core.nudge_for_test(T0 + 90 * MIN).await;
     let said = h.said();
     assert_eq!(said.len(), 2, "{said:?}");
-    assert!(said[1].contains("你有 1 個對話的信等了 30 分鐘還沒領") && said[1].contains(&format!("兩人對話（對話編號 {ROOM}）：3 則還沒領，最新一則是 王小明（trust=member）說「內文-4」")), "{}", said[1]);
+    assert!(said[1].contains("你有 1 個對話的信等了 30 分鐘還沒領") && said[1].contains(&format!("兩人對話（asn ledger claim --room {ROOM}）：3 則還沒領，最新一則是 王小明（trust=member）說「內文-4」")), "{}", said[1]);
 }
 
 #[tokio::test]

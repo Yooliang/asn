@@ -63,7 +63,7 @@ pub fn parse_args(argv: &[String]) -> R<Option<Req>> {
         return Err(bad("請用 --from 與 --to 給序號範圍"));
     }
     if ["done", "fail"].contains(&a.verb.as_str()) && (a.seqs.is_empty() || a.by.is_none()) {
-        return Err(bad("請用 --by 與 --seq 給領取編號與序號"));
+        return Err(bad("--by 與 --seq 都要給"));
     }
     Ok(Some(a))
 }
@@ -72,7 +72,7 @@ fn failure(code: &str) -> Fail {
     match code {
         "not_member" => Fail::new(3, "你不在這個對話裡，或這台電腦還沒有它的帳本"),
         "need_views" | "need_pull" | "need_archive" => Fail::new(3, "這個對話還有幾則正在補，等一下再領"),
-        "bad_request" => Fail::new(1, "對話編號或序號不對"),
+        "bad_request" => Fail::new(1, "找不到這個對話，或沒有這一則"),
         other => Fail::new(4, format!("帳本讀寫失敗（{other}）")),
     }
 }
