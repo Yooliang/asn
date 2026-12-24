@@ -6,6 +6,7 @@ export { caps } from '../../shells/current-shell.mjs'
 import { listTimeText } from '../../lib/chat/line-chat.mjs'
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { guardBlankScreen } from '../../lib/core/blank-guard.mjs'
+import { guardImeKeys } from '../../lib/core/ime-keys.mjs'
 import { createListPaneDrag } from '../../lib/roster/list-pane-drag.mjs'
 import { normalizeSkin } from '../../lib/settings/skin.mjs'
 import { GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB } from '../../lib/mobile/mobile-guides.mjs'
@@ -779,3 +780,4 @@ if (info.shot) {
   await shellApi.quitApp()
 }
 blockContextMenu(document)
+guardImeKeys(window)
