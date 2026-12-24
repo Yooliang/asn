@@ -90,7 +90,8 @@ for (const layout of Object.keys(LAYOUTS)) {
       const why = reasons(p.m).filter(t => !before.includes(t))
       assert.equal(why.length, 1, `原因要剛好一句：${why.join('｜')}`)
       await p.click(p.btn('取消')[0])
-      assert.deepEqual(reasons(p.m), before, '取消就把原因收掉')
+      const left = reasons(p.m).join('｜')
+      assert.equal(left, before.join('｜'), '取消就把原因收掉')
       await p.click(p.btn('改名')[0])
       assert.equal(p.input().value, '代理甲')
       down = false
