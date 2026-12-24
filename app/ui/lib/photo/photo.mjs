@@ -1,11 +1,9 @@
-// 傳照片的純邏輯（瀏覽器與 node 測試都能跑）：尺寸、替代文字、來信附件整理、錯誤白話。
-// 畫布處理在 photo-canvas.mjs；檢查格式與大小、上傳、寄信在 Rust（src-tauri/src/media/attach.rs，金鑰也只在那裡）。
-// 規則與 supabase/functions/_shared/attachments.ts 一致；設計見 docs/ATTACHMENTS.md。
 import { subscribeTo } from '../core/subscribers.mjs'
+import { plainFailText } from '../notice/plain-errors.mjs'
 
-export const PHOTO_MAX_EDGE = 2048          // 長邊上限（像素）
-export const PHOTO_MAX_BYTES = 5 * 1024 * 1024   // 壓縮後上限
-export const PHOTO_PICK_MAX = 30 * 1024 * 1024   // 選進來的原圖上限（太大的圖連解碼都不做）
+export const PHOTO_MAX_EDGE = 2048
+export const PHOTO_MAX_BYTES = 5 * 1024 * 1024
+export const PHOTO_PICK_MAX = 30 * 1024 * 1024
 export const THUMB_EDGE = 256
 export const THUMB_MAX_CHARS = 12000
 export const PHOTO_KEEP_DAYS = 30
@@ -201,7 +199,7 @@ export function photoTitle(p) {
   return [p.name, dim, formatBytes(p.bytes)].filter(Boolean).join('　')
 }
 
-// 通知與對話裡沒有文字時顯示的一句
+export const UPLOAD_FAIL_TEXT = '沒有傳上去，請檢查網路後再試一次。'
 export const PHOTO_NOTICE = '傳來了一張照片'
 export const FILE_NOTICE = '傳來了一個檔案'
 export const noticeOf = list => (list.length && list.every(a => a.kind === 'file') ? FILE_NOTICE : PHOTO_NOTICE)
@@ -213,12 +211,11 @@ export function friendlyPhotoError(msg) {
   if (/file_too_large/.test(e)) return '檔案太大了（照片上限 5 MB、檔案上限 25 MB）。'
   if (/unsupported_type/.test(e)) return 'ASN 不收這種檔案。'
   if (/rate_limited/.test(e)) return '傳得太頻繁了，請稍後再試。'
-  return e || '照片沒有傳出去。'
+  if (!e) return '照片沒有傳出去。'
+  if (/上傳失敗/.test(e)) return UPLOAD_FAIL_TEXT
+  return plainFailText(e, UPLOAD_FAIL_TEXT)
 }
 
-// ---- 一次選多張（#1497）：依序一張一張送；一張失敗只記下來，接著送下一張 ----
-// items＝選到的檔；sendOne(item, i) 送一張（失敗丟錯或回 { ok: false, error }）；onStep(i, n) 開始第 i 張時呼叫
-// → { sent, failed: [{ name, error }], skipped }（skipped＝超過 PICK_MULTI_MAX 沒送的張數）
 export async function sendInOrder(items, sendOne, onStep = () => {}, max = PICK_MULTI_MAX) {
   const list = [...(items ?? [])].filter(Boolean)
   const todo = list.slice(0, max)

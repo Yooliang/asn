@@ -10,6 +10,7 @@ export const KNOWN_PEER_FAILED_TEXT = '操作沒有成功，請稍後再試。'
 export const BAD_REQUEST_TEXT = '這個操作這次沒辦法送出，請把 ASN 更新到最新版再試。'
 export const isBadRequest = msg => /HTTP \d+\s*bad_request/.test(String(msg ?? ''))
 
+export const SERVER_BUSY_TEXT = 'ASN 暫時出了問題，請稍後再試一次。'
 export const OFFLINE_TEXT = '連不上 ASN，請檢查網路'
 export const CONNECT_FAILED = '連線失敗'
 export const TIMED_OUT = '逾時'
@@ -93,13 +94,17 @@ export function plainChineseError(e, fallback = KNOWN_PEER_FAILED_TEXT, max = 12
   return hasCjk(s) && s.length <= max ? s : fallback
 }
 
-/** 改名失敗：後台（Rust）回的是中文說明就原樣顯示，其他一律說白話 */
+export function plainFailText(e, fallback, max = 120) {
+  const s = String(e?.message ?? e ?? '').replace(/\s+/g, ' ').trim()
+  if (isOffline(s)) return `${OFFLINE_TEXT}。`
+  if (hasCjk(s) && !/HTTP|[a-z]_[a-z]|^[a-z]+ 的/.test(s)) return plainChineseError(s, fallback, max)
+  return /HTTP 5\d\d/.test(s) ? SERVER_BUSY_TEXT : fallback
+}
+
 export const renameErrorText = e => plainChineseError(e)
 
-/** 終端遠端（代答、代送手機確認）失敗：字串或 Error 都原文顯示（以前 list.js 自己寫的 String(e?.message ?? e)） */
 export const termRemoteErrorText = rawMessage
 
-/** 確認、忘記失敗：只有「沒設螢幕鎖」的說明原樣顯示，其他一律說白話 */
 export function knownPeerErrorText(e) {
   const s = String(e?.message ?? e ?? '')
   if (s.includes('螢幕鎖')) return s
