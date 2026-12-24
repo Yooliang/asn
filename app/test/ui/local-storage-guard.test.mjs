@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { stripSlashComments } from '../helpers/name-key-strip.mjs'
+import { ONBOARD_STORE } from '../../ui/lib/onboard/onboard.mjs'
 import { LOCAL_KEYS, getLocal, setLocal, removeLocal } from '../../ui/lib/settings/local-prefs.mjs'
 
 const UI = fileURLToPath(new URL('../../ui', import.meta.url))
@@ -38,6 +39,7 @@ test('呼叫 store(\'xxx\') 的名稱只准是 me、onboard、chats（對應後�
   const ok = new Set(['me', 'onboard', 'chats'])
   const seen = []
   for (const f of files) for (const m of stripSlashComments(src(f)).matchAll(/(?<![\w.$])store\(\s*(['"`])([^'"`]*)\1/g)) seen.push([rel(f), m[2]])
+  for (const f of files) for (const m of stripSlashComments(src(f)).matchAll(/(?<![\w.$])store\(\s*ONBOARD_STORE\b/g)) seen.push([rel(f), ONBOARD_STORE])
   assert.deepEqual([...new Set(seen.map(([, n]) => n))].sort(), [...ok].sort(), '掃得到 store( 呼叫：三個名稱都至少有一處真的呼叫')
   const bad = seen.filter(([, n]) => !ok.has(n)).map(([f, n]) => `${f}：${n}`)
   assert.deepEqual(bad, [], `store 名稱不在白名單：${bad.join('；')}`)
