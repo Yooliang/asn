@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { IMG_C, backend, clickCard, file, mountPane, settle, viewer } from '../helpers/saved-loc-pane.mjs'
+import { FILE_A, IMG_C, backend, clickCard, file, mountPane, settle, viewer } from '../helpers/saved-loc-pane.mjs'
 import { createBackend, REQUEST_TIMEOUT_MS } from '../../ui/lib/web/web-backend.mjs'
 import { createWebHost } from '../../ui/lib/web/web-host.mjs'
 import { createWebSession } from '../../ui/lib/web/web-session.mjs'
@@ -78,4 +78,14 @@ test('#7736 打開附件與另存失敗：代碼不給人看，有白話原因�
   const read = { fetch: async () => ({ name: 'x.md', mime: 'text/markdown', data_url: `data:text/markdown;base64,${Buffer.from('字').toString('base64')}` }), save: async () => { throw new Error(CODE) } }
   const saved = await said(doc, read, async m => { await openDoc(m); await settle(m); await m.trigger(viewer(m).querySelector('.pv-save'), 'click') })
   assert.ok(saved.includes(TEXT.openFail) && !saved.includes('HTTP'), saved)
+  const b = backend()
+  b.api.save = async () => { throw new Error(CODE) }
+  const m = await mountPane(b, [FILE_A])
+  try {
+    await clickCard(m, FILE_A)
+    await settle(m)
+    const text = m.document.body.textContent
+    assert.ok(text.includes(TEXT.openFail), '按檔案卡另存失敗，底部那一條')
+    assert.ok(!text.includes('HTTP'))
+  } finally { m.unmount() }
 })

@@ -1,14 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountComponent } from '../helpers/render.mjs'
-import { TEXT_MAX, TEXT_TYPE_MAX, wrapText } from '../../ui/lib/chat/markup.mjs'
+import { TEXT_MAX, TEXT_TYPE_MAX, textPad, wrapText } from '../../ui/lib/chat/markup.mjs'
 
 const warm = mountComponent({ render: () => null })
 const { Annotator } = await import('../../ui/lib/photo/annotator.mjs')
 const Canvas = warm.window.HTMLCanvasElement
 warm.unmount()
 
-const W = 600, H = 400
+const W = 28 * 21, H = 400
 const sizeOf = font => Number(font.match(/(\d+(?:\.\d+)?)px/)[1])
 const wide = (text, px) => [...text].length * px
 
@@ -34,14 +34,14 @@ async function typeAt(x, text, { send = false } = {}) {
     await settle()
     const ta = m.find('.an-text')
     await m.trigger(ta, 'input', { value: text })
-    const left = parseFloat(ta.style.left), rows = Number(ta.getAttribute('rows')), max = Number(ta.getAttribute('maxlength'))
+    const left = parseFloat(ta.style.left), rows = Number(ta.getAttribute('rows')), pad = parseFloat(ta.style.paddingRight), max = Number(ta.getAttribute('maxlength'))
     if (send) await m.trigger(m.findByText('傳送'), 'click')
     else await m.trigger(ta, 'keydown', { key: 'Enter' })
     await settle()
-    return { drawn, left, rows, max, done: m.emitted('done').length }
+    return { drawn, left, rows, max, pad, done: m.emitted('done').length }
   } finally { m.unmount(); Object.assign(Canvas.prototype, saved) }
 }
-const inside = drawn => drawn.every(d => d.x >= 0 && d.x + wide(d.t, d.px) <= W)
+const inside = drawn => drawn.every(d => d.x >= 0 && d.x + wide(d.t, d.px) + textPad(d.px) <= W)
 
 test('#7800 點在右半邊打一長句：輸入框往左推，畫上去的整句都在圖裡、位置跟打的時候一樣', async () => {
   const text = '請把這一欄的數字改成昨天的'
@@ -50,6 +50,7 @@ test('#7800 點在右半邊打一長句：輸入框往左推，畫上去的整�
   assert.ok(inside(r.drawn), JSON.stringify(r.drawn))
   assert.equal(r.drawn[0].x, r.left)
   assert.ok(r.left < 500)
+  assert.equal(r.pad, textPad(28), '輸入框右邊留的空跟量寬度時留的一樣，換行的地方才會一樣')
 })
 
 test('#7800 比整張圖還寬：自動換行，一個字都不少；直接按傳送也一樣', async () => {
