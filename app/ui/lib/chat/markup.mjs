@@ -23,14 +23,31 @@ export function strokeWidth(level, imgW, tool = 'pen') {
   return Math.round(base * (tool === 'marker' ? 3 : 1) * strokeScale(imgW))
 }
 export const textSize = (level, imgW) => Math.round(({ 1: 18, 2: 28, 3: 44 }[level] ?? 28) * strokeScale(imgW))
-// 文字的描邊色：淺色字（白、黃）加深色描邊，其餘加白色描邊；畫到圖上與輸入時的預覽共用，任何底色都看得清楚
 export const textStroke = color => (color === '#ffffff' || color === '#fdd835' ? 'rgba(0,0,0,.65)' : 'rgba(255,255,255,.85)')
-// 輸入框的底色：與字色反差（淺色字配深底、其餘配淺底）
 export const textBackdrop = color => (color === '#ffffff' || color === '#fdd835' ? 'rgba(0,0,0,.5)' : 'rgba(255,255,255,.55)')
-// 文字輸入框放進顯示區（顯示像素）：左上角盡量在點的位置，靠邊就往內推；寬度至少留 minW（區域更窄就取區域寬）
-export function placeTextBox(x, y, boxH, viewW, viewH, minW = 160) {
-  const w = Math.min(minW, viewW), h = Math.min(boxH, viewH)
-  return { left: clamp(fin(x), 0, Math.max(0, viewW - w)), top: clamp(fin(y), 0, Math.max(0, viewH - h)) }
+export const TEXT_LINE = 1.25
+export const textFont = px => `600 ${px}px "Microsoft JhengHei","PingFang TC","Noto Sans CJK TC",sans-serif`
+export const textPad = px => px / 4
+
+function wrapLine(line, room, measure) {
+  const rows = ['']
+  for (const c of line) {
+    const at = rows.length - 1
+    if (c !== ' ' && rows[at] && measure(rows[at] + c) > room) rows.push(c)
+    else rows[at] += c
+  }
+  return rows
+}
+
+export function layoutText(text, { measure, maxW, maxH = Infinity, x = 0, y = 0, px, minW = 0 }) {
+  const pad = textPad(px), room = Math.max(0, fin(maxW) - pad)
+  const src = String(text ?? '').split('\n')
+  const widthOf = l => measure(l.trimEnd())
+  const wrap = Math.max(0, ...src.map(widthOf)) > room
+  const lines = wrap ? src.flatMap(l => wrapLine(l, room, measure)) : src
+  const w = wrap ? fin(maxW) : Math.min(fin(maxW), Math.max(minW, Math.max(0, ...lines.map(widthOf)) + pad))
+  const h = lines.length * px * TEXT_LINE
+  return { lines, w, h, x: clamp(fin(x), 0, Math.max(0, fin(maxW) - w)), y: clamp(fin(y), 0, Math.max(0, maxH - h)) }
 }
 export const mosaicCell = imgW => Math.max(8, Math.round(fin(imgW) / 110))
 
@@ -68,7 +85,12 @@ export function arrowHead(x1, y1, x2, y2, width) {
   return [[x2, y2], wing(spread), wing(-spread)]
 }
 
-// 把使用者畫出來的操作整理成可存入清單的樣子；太小、空的、壞的回 null（不入清單）
+function clipChars(s, max) {
+  let n = 0, out = ''
+  for (const c of s) { if (c !== '\n' && ++n > max) break; out += c }
+  return out
+}
+
 export function normalizeOp(op) {
   if (!op || typeof op !== 'object') return null
   const color = safeColor(op.color)
@@ -88,7 +110,7 @@ export function normalizeOp(op) {
       return Math.hypot(dx, dy) < 6 ? null : { type: 'arrow', color, width: clamp(fin(op.width) || 6, 1, 200), x1: fin(op.x1), y1: fin(op.y1), x2: fin(op.x2), y2: fin(op.y2) }
     }
     case 'text': {
-      const text = String(op.text ?? '').replace(/[\r\t]/g, ' ').slice(0, TEXT_MAX)
+      const text = clipChars(String(op.text ?? '').replace(/[\r\t]/g, ' '), TEXT_MAX)
       return text.trim() ? { type: 'text', color, size: clamp(fin(op.size) || 28, 8, 400), x: fin(op.x), y: fin(op.y), text } : null
     }
     case 'mosaic': {
@@ -163,11 +185,10 @@ export function drawOp(ctx, op, base, makeCanvas) {
         break
       }
       case 'text': {
-        ctx.fillStyle = op.color; ctx.font = `600 ${op.size}px "Microsoft JhengHei","PingFang TC","Noto Sans CJK TC",sans-serif`; ctx.textBaseline = 'top'
-        // 淺色字加深色描邊、其餘加白色描邊，任何底色都看得清楚
+        ctx.fillStyle = op.color; ctx.font = textFont(op.size); ctx.textBaseline = 'top'
         ctx.lineWidth = Math.max(2, op.size / 8); ctx.lineJoin = 'round'
         ctx.strokeStyle = textStroke(op.color)
-        op.text.split('\n').forEach((line, i) => { ctx.strokeText(line, op.x, op.y + i * op.size * 1.25); ctx.fillText(line, op.x, op.y + i * op.size * 1.25) })
+        op.text.split('\n').forEach((line, i) => { const ly = op.y + i * op.size * TEXT_LINE; ctx.strokeText(line, op.x, ly); ctx.fillText(line, op.x, ly) })
         break
       }
       case 'mosaic': {
