@@ -13,8 +13,8 @@ export const rearmed = (top, distance = REARM_DISTANCE) => top > distance
 export const keepScroll = (prevTop, prevHeight, newHeight) => Math.max(0, prevTop + (newHeight - prevHeight))
 
 export function olderNote(state, hasLog = true) {
-  if (state === 'loading') return '載入更早的訊息…'
-  if (state === 'failed') return '更早的訊息載不到。'
+  if (state === 'loading' && hasLog) return '載入更早的訊息…'
+  if (state === 'failed') return hasLog ? '更早的訊息載不到。' : '這個對話的訊息載不到。'
   if (state === 'done' && hasLog) return '沒有更早的訊息了（訊息保存 90 天）'
   return ''
 }

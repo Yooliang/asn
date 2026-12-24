@@ -592,6 +592,7 @@ export class AsnCore {
       return added
     } catch (e) {
       if (historyUnsupported(e.message)) this.historyOff = true
+      else if (!readSyncSignedOut(e)) this.historyAt.delete(id)
       this.log(`history ${id} failed: ${e.message}`)
       return 0
     } finally { this.historyBusy.delete(id) }
@@ -611,9 +612,13 @@ export class AsnCore {
     if (this.olderBusy.has(id)) return { more: true, added: 0, busy: true }
     this.olderBusy.add(id)
     try {
-      for (let i = 0; i < 100 && this.historyBusy.has(id); i++) await new Promise(r => setTimeout(r, 100))   // 打開對話時的那次補記錄還在跑：等它先完成，錨點才準
+      for (let i = 0; i < 100 && this.historyBusy.has(id); i++) await new Promise(r => setTimeout(r, 100))
       const cursor = olderCursor(this.logOf(id))
-      if (cursor === null) return { more: false, added: 0 }
+      if (cursor === null) {
+        if (this.historyAt.has(id)) return { more: false, added: 0 }
+        const added = await this.syncHistory(id, { force: true })
+        return this.historyAt.has(id) || this.historyOff ? { more: added > 0, added } : { more: true, added: 0, error: true }
+      }
       const r = await this.transport.history(f.node, f.agent || '', f.partnerId || null, olderBeforeIso(cursor), OLDER_PAGE)
       const verdict = judgeOlder(r?.messages, cursor, OLDER_PAGE)
       if (!verdict.supported) { this.olderDone.add(id); this.log(`history older ${id}: 後台忽略 before，停止往上載入`); return { more: false, added: 0 } }
