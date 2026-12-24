@@ -1,11 +1,6 @@
-// 用量列「重新起算」的畫面資料（#2731）：把名單來的起算資料與這支畫面的操作狀態，整理成條、明細、按鈕要畫的樣子。純函式，usageView 呼叫。
-// friend.usage 的起算欄位（roster.mjs 的 usageOf 轉進來）：firstAt（有用量記錄的第一天，毫秒或 null）、sinceAt（最後一次按重新起算，毫秒或 null）、sinceTotal（起算後的量，數字或 null）。
-// 三種夥伴：按過（sinceAt 與 sinceTotal 都有）→ 條上數字寫起算後的量，明細第一行「自 … 起」帶旗子、再接「全部（含起算前）」；
-//           從沒按過但有第一天 → 條上數字是全部，明細第一行「自 11/20 起」不帶旗子、不放「全部」；
-//           後台舊版（欄位都沒有）→ 條與明細維持原樣，不寫「自…起」。
-// 擁有者 12/5 晚間：條一律單列，起算日期與鈕都不放條上，按下去的明細裡才看得到、按得到；條上沒按過與按過長得一樣（只有數字不同）。
 import { USAGE_SINCE_TEXT as TEXT } from '../notice/plain-errors.mjs'
-import { countOf, dayText, formatTokenCount, stampFull } from './usage-format.mjs'
+import { countOf, dayText, stampFull } from './usage-format.mjs'
+import { formatCount } from '../i18n/format.mjs'
 import { isPositive } from '../core/value.mjs'
 
 const msOf = v => (isPositive(v) ? v : null)
@@ -23,18 +18,16 @@ export function sinceHead(pt, now) {
   return pt.firstAt !== null ? TEXT.since(dayText(pt.firstAt, now)) : ''
 }
 
-/** 條上累積那格的數字：按過＝起算後的量，沒按過＝全部。只有數字，不加任何字（日期在明細裡） */
-export const sinceBar = (pt, total) => ({ text: formatTokenCount(pt.set ? pt.sinceTotal : total) })
+export const sinceBar = (pt, total) => ({ text: formatCount(pt.set ? pt.sinceTotal : total) })
 
-/** 明細（浮層、抽屜）的列。labels：{ total, here, before } 三個既有的字；here、before 是「全部」的視窗分法，不是起算後的 */
 export function sinceRows(t, pt, now, labels) {
   const sub = [
-    ...(countOf(t.here) !== null ? [{ key: 'here', label: labels.here, value: formatTokenCount(t.here), sub: true }] : []),
-    ...(countOf(t.before) !== null ? [{ key: 'before', label: labels.before, value: formatTokenCount(t.before), sub: true }] : []),
+    ...(countOf(t.here) !== null ? [{ key: 'here', label: labels.here, value: formatCount(t.here), sub: true }] : []),
+    ...(countOf(t.before) !== null ? [{ key: 'before', label: labels.before, value: formatCount(t.before), sub: true }] : []),
   ]
-  if (pt.set) return [{ key: 'since', label: sinceHead(pt, now), value: formatTokenCount(pt.sinceTotal), main: true, flag: true }, { key: 'all', label: TEXT.all, value: formatTokenCount(Math.max(t.total, pt.sinceTotal)) }, ...sub]
-  if (pt.firstAt !== null) return [{ key: 'since', label: sinceHead(pt, now), value: formatTokenCount(t.total), main: true, flag: false }, ...sub]
-  return [{ key: 'total', label: labels.total, value: formatTokenCount(t.total), main: true, flag: false }, ...sub]
+  if (pt.set) return [{ key: 'since', label: sinceHead(pt, now), value: formatCount(pt.sinceTotal), main: true, flag: true }, { key: 'all', label: TEXT.all, value: formatCount(Math.max(t.total, pt.sinceTotal)) }, ...sub]
+  if (pt.firstAt !== null) return [{ key: 'since', label: sinceHead(pt, now), value: formatCount(t.total), main: true, flag: false }, ...sub]
+  return [{ key: 'total', label: labels.total, value: formatCount(t.total), main: true, flag: false }, ...sub]
 }
 
 const BTN_BASE = { label: TEXT.label, disabled: false, busy: false, confirming: false, offline: false, hint: null, ask: '', offlineText: '' }
