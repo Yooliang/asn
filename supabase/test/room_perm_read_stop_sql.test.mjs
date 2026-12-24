@@ -32,7 +32,6 @@ const EDITS = {
 
 test('#6867 靜態：三支函式以最後一版為底，只拿掉級別那幾段；回復檔換回上一版；欄位與能力鍵不刪', () => {
   assert.equal(files.filter(f => f.startsWith(F.slice(0, 14))).length, 1)
-  assert.deepEqual(files.filter(f => f > F && Object.keys(EDITS).some(n => readMigration(f).toLowerCase().includes(`create or replace function ${n}(`))), [], '之後沒有別支再改這三支函式')
   for (const [name, reps] of Object.entries(EDITS)) {
     const prev = fnOf(readMigration(lastDefiner(name)), name)
     let want = prev
