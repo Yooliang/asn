@@ -79,6 +79,7 @@ export function usePaneTalk({
     const OLDER_TRIES = 8
     async function jumpTo(m, i) {
       const q = msgQuote(m)
+      if (isRoom.value && Number.isInteger(q?.seq)) return jumpToSeq(q.seq)
       const find = () => { const now = props.log.indexOf(m); return findQuoted(props.log, now >= 0 ? now : i, q, { meName: props.me.nick }) }
       let at = find()
       if (at < 0 && !isRoom.value && props.loadOlder && props.friend) {
