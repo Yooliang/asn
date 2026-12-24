@@ -19,6 +19,7 @@ export const isRoomChat = id => typeof id === 'string' && id.startsWith(ROOM_PRE
 export const roomIdOf = chatId => (isRoomChat(chatId) ? chatId.slice(ROOM_PREFIX.length) : '')
 
 import { mentionTargets } from '../chat/mention.mjs'
+import { plainLine } from '../chat/plain-line.mjs'
 import { normalizePhotos } from '../photo/photo.mjs'
 import { modelVendorKey } from '../roster/vendor-icons.mjs'
 import { offlineNames, quotaOutNames } from '../rooms/group-offline.mjs'
@@ -59,7 +60,7 @@ export function roomItems(rooms, { query = '', plainText = s => s } = {}) {
     const count = Array.isArray(r.members) ? r.members.length : memberList(r).length
     rows.push({
       id: r.id, chatId: roomChatId(r.id), name, count, unread: roomUnread(r), lastSeq: Number.isInteger(r.last_seq) ? r.last_seq : 0,
-      last: r.last_body ? `${r.last_from_name && r.last_from_kind !== 'system' ? `${r.last_from_name}：` : ''}${oneLine(r.last_from_kind === 'system' ? systemText(r.last_body) : r.last_body, 40)}` : '',
+      last: r.last_body ? `${r.last_from_name && r.last_from_kind !== 'system' ? `${r.last_from_name}：` : ''}${r.last_from_kind === 'system' ? oneLine(systemText(r.last_body), 40) : plainLine(r.last_body, 40)}` : '',
       at: Date.parse(r.last_at ?? r.created_at) || 0,
       external: r.external === true, host: r.is_host === true, mentionable: mentionTargets(r.members), spk: speakerStates(r.members), offline: offlineNames(r.members), quotaOut: quotaOutNames(r.members), partners: memberPartners(r.members),
     })
