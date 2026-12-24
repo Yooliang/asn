@@ -87,6 +87,7 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             }
         });
     }
+    settings::ui_lang::sync(&frame_data_dir, || ());
     #[cfg(desktop)]
     {
     let me_flags = settings::me_flags(&frame_data_dir);
