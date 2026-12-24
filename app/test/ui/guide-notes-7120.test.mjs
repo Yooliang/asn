@@ -63,6 +63,15 @@ test('#7120 寫的是現況：改名到設備頁，手機可以建立群組', ()
   assert.doesNotMatch(guideFor('groups', 'phone').note, /只能在後台/)
 })
 
+test('#7120 沒有的只有截圖鈕：手機與網頁版的說明不說標註也沒有', () => {
+  for (const kind of ['phone', 'web']) {
+    const { note } = guideFor('start', kind)
+    assert.match(note, /截圖鈕、視窗外框、視窗模式/)
+    assert.doesNotMatch(note, /截圖與標註/)
+  }
+  assert.match(guideFor('start', 'web').note, /貼上圖片一樣可以標註/)
+})
+
 test('#7120 名單頁把平台交給窄版設定，寬版右邊的指引也顯示說明', () => {
   assert.match(jsSource('ui/pages/list/list.js'), /kind: shellKind, phone: isPhone, caps/)
   assert.match(jsSource('ui/pages/list/use-tabs-prefs.mjs'), /guideFor\(ui\.panel\.guide, shellKind\)/)
