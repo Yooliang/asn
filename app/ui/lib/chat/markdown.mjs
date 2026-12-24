@@ -386,7 +386,7 @@ export function handleLinkClick(ev, open) {
   if (!a) return false
   ev.preventDefault?.()
   const url = a.getAttribute('href') || ''
-  if (/^https?:\/\//i.test(url) || /^mailto:/i.test(url)) { try { open(url) } catch { /* 開不了就算了 */ } }
+  if (/^https?:\/\//i.test(url) || /^mailto:/i.test(url)) { try { open(url) } catch {} }
   return true
 }
 
@@ -399,7 +399,7 @@ export function markdownPlainText(src) {
   for (const m of renderMarkdown(text).matchAll(/<(\/?)([a-z][a-z0-9]*)[^>]*>|([^<]+)/g)) {
     if (m[3] !== undefined) { out += m[3]; continue }
     const close = m[1] === '/', tag = m[2]
-    if (!close && (tag === 'ol' || tag === 'ul')) stack.push({ tag, n: 0 })
+    if (!close && (tag === 'ol' || tag === 'ul')) stack.push({ tag, n: Number(/ start="(\d+)"/.exec(m[0])?.[1] ?? 1) - 1 })
     else if (close && (tag === 'ol' || tag === 'ul')) { stack.pop(); out += ' ' }
     else if (!close && tag === 'li') { const top = stack.at(-1); out += top?.tag === 'ol' ? ` ${++top.n}. ` : ' ' }
     else if (PLAIN_BLOCK.has(tag) || (!close && (tag === 'td' || tag === 'th'))) out += ' '

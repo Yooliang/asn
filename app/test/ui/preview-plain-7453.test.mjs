@@ -25,12 +25,17 @@ test('#7453 與對話同一套判斷：對話裡原樣顯示的符號這裡也�
   assert.equal(markdownPlainText('snake_case 和 3 * 4'), 'snake_case 和 3 * 4')
   assert.equal(markdownPlainText('\\*\\*不是粗體\\*\\*'), '**不是粗體**')
   assert.equal(markdownPlainText('`未閉合'), '`未閉合')
+  assert.equal(markdownPlainText('x < y && "引號" 與 \'單引號\''), 'x < y && "引號" 與 \'單引號\'')
 })
 
 test('#7453 整則只有符號照舊顯示原文，不變空白', () => {
   assert.equal(markdownPlainText('***'), '***')
   assert.equal(markdownPlainText('---'), '---')
+  assert.equal(markdownPlainText('**'), '**')
+  assert.equal(markdownPlainText('```\n```'), '``` ```')
+  assert.equal(markdownPlainText('> '), '>')
   assert.equal(markdownPlainText(''), '')
+  assert.equal(lastWords([{ k: 'them', text: '   ' }]), '')
 })
 
 test('#7453 名單夥伴列與群組列的最後一句顯示排版後文字', () => {
