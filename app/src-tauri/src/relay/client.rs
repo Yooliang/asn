@@ -61,7 +61,6 @@ impl Relay {
         self.presence_wake.notify_one();
     }
 
-    /// 手機版：App 進前景／進背景。狀態有變就叫醒回報迴圈，立刻回報一次（不等下一輪 60 秒）；沒變就不動作
     pub fn set_foreground(&self, fg: bool) {
         self.set_foreground_at(fg, crate::heartbeat::now_ms());
     }
@@ -91,7 +90,6 @@ impl Relay {
         t != 0 && now_ms.saturating_sub(t) <= FG_TTL_MS
     }
 
-    /// 這一次在線回報要帶的 foreground：手機版帶目前狀態，電腦版不帶
     pub(super) fn presence_foreground(&self) -> Option<bool> {
         self.presence_foreground_at(crate::heartbeat::now_ms())
     }
