@@ -79,6 +79,32 @@ test('參考實作 recv.mjs：信先寫進 inbox.jsonl 才 ack；金鑰被撤銷
   } finally { try { child?.kill() } catch {} ; await st.close(); fs.rmSync(d, { recursive: true, force: true }); fs.rmSync(d2, { recursive: true, force: true }) }
 })
 
+test('參考實作 poll.py：原樣的範本加一個 local_key.py 就收得到信；接點出錯時停下，訊息不含金鑰；沒有接點照原來的提示', async () => {
+  const st = await startFakeRelay({ node: 'cloudx' })
+  const d = tmp()
+  try {
+    fs.writeFileSync(path.join(d, 'poll.py'), pollSource() + '\n')
+    const env = cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url, ASN_RELAY_ID: 'cloudx', ASN_CLOUD_NAMES: 'Agent' })
+    const run = () => runPython([path.join(d, 'poll.py')], env)
+    const none = await run()
+    assert.notEqual(none.status, 0)
+    assert.match(none.stderr, /wire relay_key\(\)/)
+    fs.writeFileSync(path.join(d, 'local_key.py'), `def relay_key():\n    raise ValueError('${FAKE_KEY}')\n`)
+    const bad = await run()
+    assert.notEqual(bad.status, 0)
+    assert.match(bad.stderr, /local_key\.py failed: ValueError/)
+    assert.ok(!(bad.stdout + bad.stderr).includes(FAKE_KEY), '接點丟的錯誤原文可能帶金鑰，不能印出來')
+    assert.equal(st.reqs.length, 0, '沒有金鑰就不打後台')
+    fs.writeFileSync(path.join(d, 'local_key.py'), `def relay_key():\n    return '${FAKE_KEY}'\n`)
+    st.mail(21, { to_agent: 'Agent' })
+    const good = await run()
+    assert.equal(good.status, 0, good.stderr)
+    assert.equal(JSON.parse(good.stdout).new_count, 1)
+    assert.deepEqual(st.acks, [[U(21)]])
+    assert.ok(st.reqs.every(q => q.key === FAKE_KEY))
+  } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
+})
+
 test('參考實作 poll.py：登記被拒不擋收信；群組成員只有節點本身時不帶 as_agent、是節點~名字時才帶', async () => {
   const src = pollSource().replace(/raise RuntimeError\("wire relay_key\(\)[^"]*"\)/, `return '${FAKE_KEY}'`)
   assert.notEqual(src, pollSource(), '範本的 relay_key() 接點不見了，測試沒真的跑到範本')
