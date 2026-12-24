@@ -108,7 +108,7 @@ async function callRelay(env, conn, action, bytes) {
     const iat = nowSec()
     const token = await signClaims(env[LINK_UPLINK_SECRET_ENV], {
       asn_scope: LINK_UPLINK_SCOPE, asn_tenant: conn.tenant, asn_node: conn.node, ...(conn.key ? { asn_key: conn.key } : {}),
-      iat, exp: iat + LINK_UPLINK_TTL, bh: await sha256B64u(bytes),
+      jti: crypto.randomUUID(), iat, exp: iat + LINK_UPLINK_TTL, bh: await sha256B64u(bytes),
     })
     const res = await fetch(`${SUPABASE}/functions/v1/relay?action=${action}`, {
       method: 'POST', headers: { [LINK_UPLINK_HEADER]: token, 'content-type': 'application/json' }, body: bytes, redirect: 'manual', signal: abort.signal,
