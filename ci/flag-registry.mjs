@@ -77,8 +77,10 @@ export function liveSql(files) {
 }
 
 const FEATURE_KEY = /\w*features\s*->>?\s*'([a-z][a-z0-9_]*)'/g
+const featureKeys = text => [...text.matchAll(FEATURE_KEY)].map(m => m[1])
 export function tenantFeatures(files) {
-  return liveSql(files).flatMap(({ file, text }) => [...text.matchAll(FEATURE_KEY)].map(m => ({ name: m[1], file })))
+  const live = new Set(liveSql(files).flatMap(({ text }) => featureKeys(text)))
+  return files.flatMap(({ file, text }) => [...new Set(featureKeys(noSqlComments(text)))].filter(k => live.has(k)).map(name => ({ name, file })))
 }
 
 export function confColumns(files) {

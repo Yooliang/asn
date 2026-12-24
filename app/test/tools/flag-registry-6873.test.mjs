@@ -114,6 +114,7 @@ test('#6873 帳號旗標只看還活著的函式：後來改寫掉或刪掉的�
   const fn = (name, key) => `create or replace function relay.${name}(p uuid) returns boolean language sql as $$ select t.features -> '${key}' = 'true'::jsonb from relay.tenants t $$;\n`
   const names = files => tenantFeatures(files).map(f => f.name)
   assert.deepEqual(names([{ file: '1.sql', text: fn('a_on', 'old_key') }, { file: '2.sql', text: fn('a_on', 'new_key') }]), ['new_key'])
+  assert.deepEqual(tenantFeatures([{ file: '1.sql', text: fn('a_on', 'key') }, { file: '2.sql', text: fn('a_on', 'key') }]).map(f => f.file), ['1.sql', '2.sql'], '函式後來重新定義，登記原本那支 migration 照樣算數')
   assert.deepEqual(names([{ file: '1.sql', text: fn('a_on', 'old_key') }, { file: '2.sql', text: 'drop function if exists relay.a_on(uuid);' }]), [])
   assert.deepEqual(names([{ file: '1.sql', text: `-- features -> 'in_comment'\n${fn('b_on', 'b_key')}` }]), ['b_key'])
 })
