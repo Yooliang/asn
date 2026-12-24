@@ -36,13 +36,13 @@ function server({ hasAccount = false, preview = { valid: true, inviter_name: '�
       return reply(200, { access_token: 'tok' })
     }
     if (action === LIFF_PREVIEW_ACTION) return reply(previewStatus, previewStatus === 200 ? preview : { error: 'x' })
-    if (!init.headers?.[WEB_USER_HEADER]) return reply(401, { error: 'unauthorized' })
+    if (!init.headers?.[WEB_USER_HEADER] || !account) return reply(401, { error: 'unauthorized' })
     if (action === 'group_invite_preview') return reply(200, { kind: 'room', room_name: '案子', inviter_name: '阿明' })
     if (action === 'group_invite_accept') return reply(200, { room_id: 'r1' })
     if (action === 'room_list') return reply(200, { rooms })
     return reply(404, { error: 'not_found' })
   }
-  return { seen, fetchFn, actions: () => seen.map(s => s.action) }
+  return { seen, fetchFn, actions: () => seen.map(s => s.action), dropAccount: () => { account = false }, hasAccount: () => account }
 }
 
 function rig(opts = {}) {
@@ -86,6 +86,28 @@ test('#4409 LINE 登入：已經有帳號的人開機直接登入，不經同意
   assert.deepEqual(await r.login.boot(), { ok: true })
   assert.deepEqual(r.srv.actions(), [LIFF_LOGIN_ACTION])
   assert.deepEqual(r.srv.seen[0].body, { id_token: ID_TOKEN })
+})
+
+test('#4409 續登：帳號不在了，續登不帶同意、不重建帳號，回 consent 讓畫面顯示要先同意', async () => {
+  const r = rig({ hasAccount: true })
+  assert.deepEqual(await r.login.boot(), { ok: true })
+  r.srv.dropAccount()
+  assert.deepEqual(await r.login.renew(), { ok: false, reason: LIFF_CONSENT_REASON })
+  const logins = r.srv.seen.filter(s => s.action === LIFF_LOGIN_ACTION)
+  assert.equal(logins.length, 2)
+  for (const s of logins) assert.deepEqual(s.body, { id_token: ID_TOKEN })
+  assert.equal(r.srv.hasAccount(), false)
+  assert.equal(r.session.signedIn(), false)
+})
+
+test('#4409 續登：清單讀到一半帳號不見了，自動續登也不帶同意、不重建，丟出要先同意的白話', async () => {
+  const r = rig({ hasAccount: true })
+  const host = createLiffHost({ backend: createBackend({ base: BASE, session: r.session, fetchFn: r.srv.fetchFn, log: quiet }), login: r.login })
+  assert.deepEqual(await r.login.boot(), { ok: true })
+  r.srv.dropAccount()
+  await assert.rejects(host.invoke('relay_rooms', {}), e => e.message === LIFF_TEXT.consent)
+  assert.ok(r.srv.seen.filter(s => s.action === LIFF_LOGIN_ACTION).every(s => !('consent' in s.body)))
+  assert.equal(r.srv.hasAccount(), false)
 })
 
 test('#4409 不需登入看邀請：不帶登入憑證，回有效與否、邀請人、群組名；後台忙或連不上回對應原因；形狀不對算用不了', async () => {
