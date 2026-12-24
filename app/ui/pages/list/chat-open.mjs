@@ -20,7 +20,6 @@ import { narrowShell } from '../../lib/roster/narrow-shell.mjs'
 import { friendId } from '../../lib/partner-id.mjs'
 import { createViewedOpener, viewedBarShown } from '../../lib/term/term-viewed.mjs'
 import { trailingThrottle } from '../../lib/chat/session.mjs'
-import { createDrafts } from '../../lib/chat/draft-store.mjs'
 import { closeChatTab, openChatTab, orderTabs } from '../../lib/roster/ctabs.mjs'
 import { totalUnread, unreadTitle } from '../../lib/settings/prefs.mjs'
 import { notifyPlan } from '../../lib/notice/notify-plan.mjs'
@@ -89,7 +88,6 @@ export const phoneDict = caps.shellVoice ? createPhoneDictApi({ shell: phoneShel
 export const phoneCall = caps.shellVoice ? createPhoneCallApi({ shell: phoneShell, send: (id, text, opts) => core.send(id, text, opts), reactive, log: m => console.info('[ASN]', m), holdBack: narrowHangUpOnBack.hold, lang: () => phoneVoice.cfg().stt_lang }) : null
 export const callTick = ref(0)
 export const mergedCalls = reactive({})
-export const paneDrafts = createDrafts()
 export const setPaneCall = (id, on) => { if (on) mergedCalls[id] = true; else delete mergedCalls[id]; callTick.value++ }
 export const callBeats = createCallBeats({ isLocalCall: () => isCallActive() || (caps.shellVoice && Object.keys(mergedCalls).length > 0) })
 core.hub.on('asn:call', p => { callBeats.onBeat(p); callTick.value++ })
@@ -358,8 +356,6 @@ core.hub.on('asn:cmd', async c => {
   else if (c.op === 'bar-record') addBarRecord({ friendId: c.id, text: c.text, rid: c.rid, look: c.look })
   else if (c.op === 'forget') core.forgetFriend({ id: c.id })
   else if (c.op === 'attach') await sendAttachTo(c.id, c.photo, c.caption, r => { if (c.token) emit('asn:attach-done', { id: c.id, token: c.token, ...r }) })
-  else if (c.op === 'draft') { if (c.key) paneDrafts.write(c.key, String(c.text ?? '')) }
-  else if (c.op === 'draft-ask') emit('asn:draft', { key: c.key, text: paneDrafts.read(c.key) })
   else if (c.op === 'mine-view') emit('asn:mine-view', { node: c.node, ok: await mineViewApi.available(c.node).catch(e => { console.info('[ASN] 查不到能不能看那台的畫面', String(e?.message ?? e)); return null }) })
   else if (c.op === 'viewed-stop') { if (typeof c.id === 'string' && c.id) await stopBeingViewed(c.id) }
   else if (c.op === 'open-chat') { if (typeof c.id === 'string' && core.friends.has(c.id)) await openChat(c.id) }

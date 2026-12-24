@@ -1,8 +1,7 @@
 import { LineIcon } from '../../lib/chat/line-icons.mjs'
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { ChatPane } from '../../lib/chat/chatpane.mjs'
-import { draftsOf } from '../../lib/chat/draft-store.mjs'
-import { carryDraft, mineViewVia } from '../../lib/chat/split-chat.mjs'
+import { mineViewVia } from '../../lib/chat/split-chat.mjs'
 import { avatarSrc, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
 import { currentAvatarStyle, loadAvatarStyle, syncAvatarStyle } from '../../lib/avatar/avatar-style.mjs'
 import { normalizeLook } from '../../lib/roster/merge.mjs'
@@ -115,7 +114,6 @@ const app = createApp({
     }
     const barRecord = e => emit('asn:cmd', { op: 'bar-record', id: e?.friendId || id, text: e?.text, rid: e?.rid, look: e?.look })
     const paneEl = ref(null)
-    carryDraft({ drafts: draftsOf(app), friend: () => f.value, hub: eventHub, emit, watch })
     const remoteViewApi = mineViewVia({ api: remoteView, hub: eventHub, emit })
     const piModelsFor = node => { const list = snap.value?.piModels?.[node]; return list ? async () => list : null }
     const barEl = computed(() => paneEl.value?.abEl ?? null)
