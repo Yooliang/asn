@@ -94,11 +94,11 @@ test('按「再存一次」馬上再存，連按只算一次', async () => {
 test('頂端橫幅真的顯示得出來，字分電腦、手機、網頁', () => {
   const host = createBannerHost({ log: m => assert.fail(m) })
   const { notify } = createNotify({ sinks: { A: bannerSink(host) } })
-  notify('store_failed', { text: saveFailText() }, { onAction() {} })
+  notify('store_failed', { text: saveFailText({ desk: true }) }, { onAction() {} })
   assert.match(host.current().text, /這台電腦存不進去，可能是硬碟滿了/)
   assert.equal(host.current().action, '再存一次')
-  assert.match(saveFailText({ phone: true }), /這支手機存不進去，可能是空間滿了/)
-  assert.match(saveFailText({ web: true, phone: true }), /網頁版存不進去，可能是空間滿了/)
+  assert.match(saveFailText(), /這支手機存不進去，可能是空間滿了/)
+  assert.match(saveFailText({ web: true }), /網頁版存不進去，可能是空間滿了/)
   assert.ok(MESSAGES.some(m => m.key === 'store_failed' && m.seconds === 0))
 })
 

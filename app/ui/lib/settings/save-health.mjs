@@ -7,8 +7,8 @@ export const SAVE_FAIL_ACTION = '再存一次'
 export const SAVE_FAIL_ACTION_BUSY = '存檔中…'
 const NOT_FULL = Object.freeze([CODE_MERGE, CODE_UNREADABLE, 'settings:too_big', 'settings:shape', 'settings:name'])
 
-export const saveFailText = ({ web = false, phone = false } = {}) => {
-  const [where, what] = web ? ['網頁版', '空間'] : phone ? ['這支手機', '空間'] : ['這台電腦', '硬碟']
+export const saveFailText = ({ web = false, desk = false } = {}) => {
+  const [where, what] = web ? ['網頁版', '空間'] : desk ? ['這台電腦', '硬碟'] : ['這支手機', '空間']
   return `${where}存不進去，可能是${what}滿了。改的設定下次打開 ASN 會不見；清出空間後會自己存好。`
 }
 
