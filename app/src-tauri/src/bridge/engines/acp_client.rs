@@ -35,6 +35,7 @@ pub struct AcpClient {
     rpc: Rpc,
     chunks: Arc<Mutex<SessionIdTable<String>>>,
     usage: Arc<Mutex<SessionIdTable<ContextRead>>>,
+    turns: Mutex<turn_usage::TurnUsage>,
 }
 
 const MAX_TOKENS: f64 = 9_007_199_254_740_992.0;
@@ -121,7 +122,7 @@ impl AcpClient {
             on_unparsed_line: None,
             on_end: o.on_end,
         })?;
-        Ok(AcpClient { rpc, chunks, usage })
+        Ok(AcpClient { rpc, chunks, usage, turns: Default::default() })
     }
 
     pub fn pid(&self) -> u32 {
@@ -160,14 +161,18 @@ impl AcpClient {
         let r = self.rpc.request("session/new", json!({ "cwd": cwd, "mcpServers": [] }), REQUEST_TIMEOUT_MS).await?;
         let sid = r.get("sessionId").and_then(Value::as_str).map(String::from).ok_or(RpcError { message: "session/new: 沒有回 sessionId".into(), code: None })?;
         self.keep_only(&sid);
+        self.turns.lock().unwrap().opened(&r);
         Ok((sid, r))
     }
     pub async fn set_model(&self, sid: &str, model_id: &str) -> Result<(), RpcError> {
-        self.rpc.request("session/set_model", json!({ "sessionId": sid, "modelId": model_id }), REQUEST_TIMEOUT_MS).await.map(|_| ())
+        self.rpc.request("session/set_model", json!({ "sessionId": sid, "modelId": model_id }), REQUEST_TIMEOUT_MS).await?;
+        self.turns.lock().unwrap().switched(model_id);
+        Ok(())
     }
     pub async fn load_session(&self, sid: &str, cwd: &str) -> Result<Value, RpcError> {
         let r = self.rpc.request("session/load", json!({ "sessionId": sid, "cwd": cwd, "mcpServers": [] }), REQUEST_TIMEOUT_MS).await?;
         self.chunks.lock().unwrap().insert(sid.to_string(), String::new());
+        self.turns.lock().unwrap().opened(&r);
         Ok(r)
     }
     pub fn cancel(&self, sid: &str) {
@@ -177,20 +182,24 @@ impl AcpClient {
     pub async fn prompt(&self, sid: &str, text: &str, timeout_ms: u64) -> Result<(String, Option<String>), RpcError> {
         self.chunks.lock().unwrap().insert(sid.to_string(), String::new());
         let r = self.rpc.request("session/prompt", json!({ "sessionId": sid, "prompt": [{ "type": "text", "text": text }] }), timeout_ms).await?;
+        self.turns.lock().unwrap().ended(sid, &r);
         let out = self.chunks.lock().unwrap().get(sid).cloned().unwrap_or_default();
         Ok((out, r.get("stopReason").and_then(Value::as_str).map(String::from)))
     }
     pub fn context_read(&self, sid: &str) -> ContextRead {
-        self.usage.lock().unwrap().get(sid).copied().unwrap_or(ContextRead::Unheard)
+        let told = self.usage.lock().unwrap().get(sid).copied();
+        told.unwrap_or_else(|| self.turns.lock().unwrap().of(sid))
     }
     fn keep_only(&self, sid: &str) {
         self.chunks.lock().unwrap().retain(|k, _| k == sid);
         self.usage.lock().unwrap().retain(|k, _| k == sid);
+        self.turns.lock().unwrap().keep_only(sid);
     }
     pub fn stop(&self) {
         self.rpc.stop();
     }
 }
 
+mod turn_usage;
 #[cfg(test)]
 mod usage_tests;
