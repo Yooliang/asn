@@ -9,6 +9,7 @@ import { messageText } from '../notice/notify.mjs'
 import { NARROW_CHAT_PANE_PROPS } from '../roster/narrow-chat-view.mjs'
 import { AsnButton, AsnStatus } from '../core/ui-kit.mjs'
 import { AsnRosterRow } from '../../parts/roster-row.mjs'
+import { AsnRoomCards, ROOM_CARDS_TEXT, cardWarn, roomCardRows, withCardNotes } from '../rooms/room-cards.mjs'
 import { LIFF_TEXT } from './liff-login.mjs'
 import { LIFF_UNUSABLE_CODE } from './liff-host.mjs'
 import { liffPath } from './liff-route.mjs'
@@ -18,7 +19,7 @@ export const LIFF_LIST_EMPTY = '還沒有加入任何協作群組'
 export const LIFF_LIST_FAIL = '讀不到協作群組'
 export const LIFF_LEFT_TAG = '已移出'
 export const LIFF_ROOM_POLL_MS = ROOM_POLL_MS
-export const LIFF_PANE_PROPS = Object.freeze({ ...NARROW_CHAT_PANE_PROPS, enterSends: false, active: false, usageBar: false })
+export const LIFF_PANE_PROPS = Object.freeze({ ...NARROW_CHAT_PANE_PROPS, enterSends: false, active: false, usageBar: false, placeholder: ROOM_CARDS_TEXT.hint })
 export const LIFF_DEAD_INVITE = Object.freeze(['invalid_invite', 'invite_used', 'invite_expired', 'invite_revoked', 'not_found'])
 
 export const leftRows = list => roomItems(list).filter(r => r.id).map(r => ({ id: r.id, name: r.name }))
@@ -120,7 +121,9 @@ export function createLiffApp({ hostCall, nav, reactive = x => x, log = console.
     const id = state.room
     const row = hub.rowOf(id)
     if (state.page !== 'room' || !row) return null
-    return { friend: roomPseudoFriend(row), log: hub.view(id), card: hub.cardViewOf(id), bar: state.bar }
+    const cards = roomCardRows(hub.st.myCards[id], hub.raw(id)?.members)
+    const friend = roomPseudoFriend(row)
+    return { friend: cards ? { ...friend, mentionable: withCardNotes(friend.mentionable, cards) } : friend, log: hub.view(id), card: hub.cardViewOf(id), bar: state.bar, cards }
   }
   const flow = createGroupFlow({
     api,
@@ -166,13 +169,14 @@ export function createLiffApp({ hostCall, nav, reactive = x => x, log = console.
 
 export const LiffApp = {
   name: 'LiffApp',
-  components: { AsnButton, AsnRosterRow, AsnStatus, InvitePreview },
+  components: { AsnButton, AsnRosterRow, AsnStatus, AsnRoomCards, InvitePreview },
   props: { app: { type: Object, required: true } },
   setup(props) {
     const s = props.app.state
     const j = props.app.flow.state
     const room = globalThis.Vue.computed(() => props.app.roomView())
-    return { s, j, room, LIFF_TITLE, LIFF_LIST_EMPTY, LIFF_LIST_FAIL, LIFF_LEFT_TAG, LIFF_PANE_PROPS }
+    const warnOf = draft => cardWarn(draft, room.value?.cards)
+    return { s, j, room, warnOf, LIFF_TITLE, LIFF_LIST_EMPTY, LIFF_LIST_FAIL, LIFF_LEFT_TAG, LIFF_PANE_PROPS }
   },
   template: `<main class="liff" :class="'liff-' + s.page">
   <div class="liff-g" v-if="s.page === 'unusable'"><asn-status :text="s.text"></asn-status></div>
@@ -202,7 +206,7 @@ export const LiffApp = {
   <template v-else-if="s.page === 'room' && room">
     <header class="liff-bar"><h1 class="liff-title">{{ room.friend.nick }}</h1></header>
     <div class="chat-stack m-chat is-room liff-chat">
-      <chat-pane :friend="room.friend" :log="room.log" v-bind="LIFF_PANE_PROPS" :photo-api="app.photoApi" :room-card="room.card" room-card-layout="stack" :op-note="room.bar" @send="(text, opts) => app.send(text, opts)" @attach="(p, cap, done) => app.attach(p, cap, done)" @group-card-submit="(rid, ok) => app.cardSubmit(rid, ok)" @group-card-skip="rid => app.cardSkip(rid)"></chat-pane>
+      <chat-pane :friend="room.friend" :log="room.log" v-bind="LIFF_PANE_PROPS" :photo-api="app.photoApi" :room-card="room.card" room-card-layout="stack" :op-note="room.bar" @send="(text, opts) => app.send(text, opts)" @attach="(p, cap, done) => app.attach(p, cap, done)" @group-card-submit="(rid, ok) => app.cardSubmit(rid, ok)" @group-card-skip="rid => app.cardSkip(rid)"><template #compose-top="c"><asn-room-cards v-if="room.cards" :rows="room.cards" :warn="warnOf(c.draft)"></asn-room-cards></template></chat-pane>
     </div>
   </template>
 </main>`,

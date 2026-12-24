@@ -98,6 +98,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
       st.logs[id] = applyWakes(applyReads(mergeRoomLog(log, roomLog(r?.messages, mine, room.members, { photos })), r?.reads), r?.wakes, offlineKeysOf(room))
       lastReceiptsAt[id] = now()
       st.cardAsks[id] = Array.isArray(r?.my_card_requests) ? r.my_card_requests : []
+      st.myCards[id] = Array.isArray(r?.my_cards) ? r.my_cards : null
       if (seen) for (const m of room.mine ?? []) if (m.member === ident.key) m.unread = 0
       st.note = ''
       return true
@@ -218,7 +219,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     } catch (e) { st.note = groupErrorText(e); await loadCards(id); return false } finally { st.deciding = false }
   }
 
-  Object.assign(st, { cardAsks: {}, cardSkip: {}, cardErr: {}, cardBusy: {} })
+  Object.assign(st, { cardAsks: {}, myCards: {}, cardSkip: {}, cardErr: {}, cardBusy: {} })
   const cardAskOf = id => nextCardRequest(st.cardAsks[id], new Set(Object.keys(st.cardSkip)), now())
   function cardViewOf(id) {
     const request = cardAskOf(id)
