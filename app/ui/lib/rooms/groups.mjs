@@ -171,7 +171,7 @@ const NOTE_STRIP = /[\p{Cc}\p{Zl}\p{Zp}]/gu
 export const cleanInviteNote = v => String(v ?? '').replace(NOTE_STRIP, '').trim()
 export const inviteNoteLength = v => [...cleanInviteNote(v)].length
 export const inviteNoteTooLong = v => inviteNoteLength(v) > AI_NOTE_MAX
-export function readCardCount(v) {
+function readCardCount(v) {
   if (typeof v === 'number') return Number.isInteger(v) && v >= 0 ? { n: v } : { bad: true }
   const raw = String(v ?? '').trim()
   if (!raw) return { n: null }
