@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { gitIn, json, versionFiles, withRepo } from '../helpers/release-line-repo.mjs'
+import { gitIn, json, listedByGh, versionFiles, withRepo } from '../helpers/release-line-repo.mjs'
 import { abandonLine, latestVersion, main, OPENED_MARKER, skippedVersions, SKIPPED_NOTE, writeRelease } from '../../../release/release_pr.mjs'
 import { COMMIT_PATHS } from '../../../release/release-tag.mjs'
 import { MAIN_LINE_MUST_PASS } from '../../../release/tag_check.mjs'
@@ -24,7 +24,7 @@ function fakeGh({ pending = [], open = [], heads = {}, published = ['v0.3.29'], 
       throw Object.assign(new Error('gh: Not Found (HTTP 404)'), { stderr: 'gh: Not Found (HTTP 404)' })
     }
     if (args[0] === 'api') return '[]'
-    if (args[1] === 'list') return JSON.stringify(args.includes('--head') ? (heads[args[args.indexOf('--head') + 1]] ?? []) : open)
+    if (args[1] === 'list') return JSON.stringify(listedByGh(args, args.includes('--head') ? (heads[args[args.indexOf('--head') + 1]] ?? []) : open))
     if (args[1] === 'close') return ''
     calls.body = fs.readFileSync(args[args.indexOf('--body-file') + 1], 'utf8')
     return 'https://github.com/Yooliang/asn/pull/4300\n'

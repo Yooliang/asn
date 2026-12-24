@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { copyOfTemplate } from '../helpers/release-line-repo.mjs'
+import { behindOthers, copyOfTemplate, listedByGh } from '../helpers/release-line-repo.mjs'
 import { cleanupLines, cleanupPlan, KEEP_LINES, linesOnRemote } from '../../../release/line_cleanup.mjs'
 
 const IDENT = ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false']
@@ -44,7 +44,7 @@ const full = v => [`v${v}`, `android-v${v}`, `linux-v${v}`]
 const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => `0.3.${from + i}`)
 const ghOpen = (heads, extra = {}) => args => {
   assert.ok(args.includes('open'), '只查開著的 PR')
-  return ok(JSON.stringify(heads.map(h => ({ headRefName: h, isCrossRepository: false, ...extra }))))
+  return ok(JSON.stringify(listedByGh(args, behindOthers(heads.map(h => ({ headRefName: h, isCrossRepository: false, ...extra }))))))
 }
 
 test('#4661 清理：只留最近 5 條，其餘刪掉；留下的還在', () => {

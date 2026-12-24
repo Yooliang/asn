@@ -96,3 +96,7 @@ export function withRepo({ baseFiles = {}, fileVersion = '0.3.29', changelogTop 
   drop()
   return result
 }
+
+const GH_DEFAULT_LIMIT = 30
+export const listedByGh = (args, all) => all.slice(0, args.includes('--limit') ? Number(args[args.indexOf('--limit') + 1]) : GH_DEFAULT_LIMIT)
+export const behindOthers = (own, others = 137) => [...Array.from({ length: others }, (_, i) => ({ number: i + 1, headRefName: `work/x-${i}`, isCrossRepository: false, title: '' })), ...own]

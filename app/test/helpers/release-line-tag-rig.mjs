@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { spawnSync } from 'node:child_process'
-import { IDENT, withRepo } from './release-line-repo.mjs'
+import { IDENT, behindOthers, listedByGh, withRepo } from './release-line-repo.mjs'
 import { main } from '../../../release/release_pr.mjs'
 import { lineTagOnce } from '../../../release/release_auto.mjs'
 import { lineTitleOf } from '../../../release/release_line.mjs'
@@ -37,7 +37,7 @@ export function lineGh({ git, body, labels = [], draft = true, author = 'bot', t
     if (args[0] === 'run' && tipChecks && args[args.indexOf('--commit') + 1] === gh.tip) return ok(JSON.stringify(tipChecks.map((c, i) => ({ databaseId: 100 + i, createdAt: '2026-12-16T00:00:00Z', attempt: 1, ...c }))))
     if (args[0] === 'run') return ok(JSON.stringify(MAIN_LINE_MUST_PASS.filter(n => !(noLinux && n === 'ASN Linux 建置')).map((workflowName, i) => ({ databaseId: i + 1, workflowName, status: 'completed', conclusion: 'success', createdAt: '2026-12-15T00:00:00Z', attempt: 1 }))))
     if (args[0] === 'issue') return ok('[]')
-    if (args[0] === 'pr' && args[1] === 'list') return ok(JSON.stringify(gh.open ? [{ number: 4300, headRefName: gh.open, isCrossRepository: cross, title: lineTitleOf(gh.open.slice('release/'.length)) }] : []))
+    if (args[0] === 'pr' && args[1] === 'list') return ok(JSON.stringify(listedByGh(args, behindOthers(gh.open ? [{ number: 4300, headRefName: gh.open, isCrossRepository: cross, title: lineTitleOf(gh.open.slice('release/'.length)) }] : []))))
     if (args[0] === 'pr' && args[1] === 'view') return ok(JSON.stringify(view(gh.version)))
     if (args[0] === 'pr' && args[1] === 'diff') return ok(view(gh.version).patch)
     if (args[0] === 'pr' && args[1] === 'close') return ok('')

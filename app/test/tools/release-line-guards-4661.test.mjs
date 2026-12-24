@@ -1,14 +1,14 @@
 import { test } from 'node:test'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
-import { versionFiles, withRepo } from '../helpers/release-line-repo.mjs'
+import { behindOthers, listedByGh, versionFiles, withRepo } from '../helpers/release-line-repo.mjs'
 import { lineProblems, OPEN_PR_LIMIT } from '../../../release/line_check.mjs'
 import { cleanupLines } from '../../../release/line_cleanup.mjs'
 import { lineTagOnce } from '../../../release/release_auto.mjs'
 
 const ok = stdout => ({ status: 0, stdout, stderr: '' })
 const sha = 'a'.repeat(40)
-const prs = n => JSON.stringify(Array.from({ length: n }, (_, i) => ({ number: i + 1, headRefName: `work/x-${i}`, isCrossRepository: false })))
+const openGh = n => args => (args[0] === 'pr' && args[1] === 'list' ? ok(JSON.stringify(listedByGh(args, behindOthers([], n)))) : ok(''))
 
 function lineCommit(git, files) {
   git(['checkout', '--quiet', '-b', 'line', 'main'])
@@ -55,28 +55,26 @@ test('#4661 清理：開著的 PR 剛好滿上限當沒讀完，一條線都不�
   const calls = []
   const git = args => (calls.push(args), ok(''))
   const logs = []
-  const full = cleanupLines({ git, gh: () => ok(prs(OPEN_PR_LIMIT)), log: m => logs.push(m) })
+  const full = cleanupLines({ git, gh: openGh(OPEN_PR_LIMIT), log: m => logs.push(m) })
   assert.equal(full.status, 'error')
   assert.deepEqual(full.deleted, [])
   assert.ok(full.text.includes(String(OPEN_PR_LIMIT)) && logs.length === 1, full.text)
   assert.ok(!calls.some(a => a.includes('--delete')))
-  const under = cleanupLines({ git, gh: () => ok(prs(OPEN_PR_LIMIT - 1)), log: () => {} })
+  const under = cleanupLines({ git, gh: openGh(OPEN_PR_LIMIT - 1), log: () => {} })
   assert.equal(under.status, 'idle')
 })
 
 test('#4661 開著的 PR 上限要讀得完現在的量：一百多張不算沒讀完，上限仍會擋', () => {
   assert.ok(OPEN_PR_LIMIT >= 500, `上限 ${OPEN_PR_LIMIT} 太小，一百多張就停發版`)
   const git = args => ok(args[0] === 'show' ? '{"version":"0.3.30"}' : args[0] === 'ls-remote' ? ['v', 'android-v', 'linux-v'].map(p => `${sha}\trefs/tags/${p}0.3.30`).join('\n') : '')
-  const gh = n => args => (args[0] === 'pr' && args[1] === 'list' ? ok(prs(n)) : ok(''))
-  assert.notEqual(lineTagOnce({ git, gh: gh(138), log: () => {}, authors: ['bot'] }).status, 'blocked')
-  assert.equal(cleanupLines({ git: () => ok(''), gh: () => ok(prs(138)), log: () => {} }).status, 'idle')
-  assert.equal(lineTagOnce({ git, gh: gh(OPEN_PR_LIMIT), log: () => {}, authors: ['bot'] }).status, 'blocked')
+  assert.notEqual(lineTagOnce({ git, gh: openGh(138), log: () => {}, authors: ['bot'] }).status, 'blocked')
+  assert.equal(cleanupLines({ git: () => ok(''), gh: openGh(138), log: () => {} }).status, 'idle')
+  assert.equal(lineTagOnce({ git, gh: openGh(OPEN_PR_LIMIT), log: () => {}, authors: ['bot'] }).status, 'blocked')
 })
 
 test('#4661 發版線打標籤：開著的 PR 剛好滿上限一樣當沒讀完', () => {
   const git = args => ok(args[0] === 'show' ? '{"version":"0.3.30"}' : args[0] === 'ls-remote' ? ['v', 'android-v', 'linux-v'].map(p => `${sha}\trefs/tags/${p}0.3.30`).join('\n') : '')
-  const gh = n => args => (args[0] === 'pr' && args[1] === 'list' ? ok(prs(n)) : ok(''))
-  const tag = lineTagOnce({ git, gh: gh(OPEN_PR_LIMIT), log: () => {}, authors: ['bot'] })
+  const tag = lineTagOnce({ git, gh: openGh(OPEN_PR_LIMIT), log: () => {}, authors: ['bot'] })
   assert.equal(tag.status, 'blocked')
-  assert.equal(lineTagOnce({ git, gh: gh(OPEN_PR_LIMIT - 1), log: () => {}, authors: ['bot'] }).status, 'idle')
+  assert.equal(lineTagOnce({ git, gh: openGh(OPEN_PR_LIMIT - 1), log: () => {}, authors: ['bot'] }).status, 'idle')
 })
