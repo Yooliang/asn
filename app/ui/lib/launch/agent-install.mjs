@@ -71,7 +71,7 @@ export function createAgentInstall({ invoke, reactive, signedIn = async () => fa
   const cancel = async () => {
     if (s.stage !== 'running' || !canCancel(s.view)) return
     s.view = requestCancel(s.view)
-    try { await api.cancel() } catch { }
+    try { await api.cancel() } catch (e) { console.info('[ASN] 取消沒有送到', errText(e)) }
   }
   const onEvent = e => {
     if (!e || typeof e !== 'object') return
