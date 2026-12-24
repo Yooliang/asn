@@ -41,7 +41,7 @@ Deno.test("parsePartnerOp：只留該動作用得到的欄位；格式不對在�
   assertEquals(parsePartnerOp({ node: "H", name: "小文", op: "rename", new_name: "-rf" }), { error: "bad_name" });
   assertEquals(parsePartnerOp({ node: "H", name: "小文", op: "rename" }), { error: "bad_name" });
   assertEquals(parsePartnerOp({ node: "H", name: "小文", op: "model", model: "opus[1m]" }), { node: "H", name: "小文", op: "model", new_name: null, model: "opus[1m]", note: null });
-  for (const bad of ["", "a b", "a;b", "a'b", "$(x)", "a/b", "x".repeat(61), "--help ", "a\nb"]) {
+  for (const bad of ["", "a b", "a;b", "a'b", "$(x)", "x".repeat(101), "--help ", "a\nb"]) {
     assertEquals(parsePartnerOp({ node: "H", name: "小文", op: "model", model: bad }), { error: "bad_model" }, bad);
   }
   assertEquals(parsePartnerOp({ node: "H", name: "小文", op: "model" }), { error: "bad_model" });
@@ -57,6 +57,24 @@ Deno.test("parsePartnerOp：只留該動作用得到的欄位；格式不對在�
   assertEquals(parsePartnerOp({ ...OK, name: "" }), { error: "bad_request" });
   assertEquals(parsePartnerOp({ ...OK, name: "a\nb" }), { error: "bad_request" });
   assertEquals(parsePartnerOp([OK]), { error: "bad_request" });
+});
+
+const MODEL_VECTORS = JSON.parse(await Deno.readTextFile(new URL("../../../shared/test-vectors/model-id.json", import.meta.url)));
+
+Deno.test("#6630 切換模型照共用向量：valid 都送進資料庫、invalid 都在打資料庫前回 bad_model；提供者[模型] 照收", async () => {
+  const send = async (model: string) => {
+    const { deps, calls } = fakeDeps();
+    return { r: await requestPartnerOp(deps, "P", { node: "H", name: "小文", op: "model", model }, USER), calls };
+  };
+  for (const model of [...MODEL_VECTORS.valid, "anthropic[claude-sonnet-5]", "openai-codex[gpt-5.6-terra]"]) {
+    const { r, calls } = await send(model);
+    assertEquals([r.status, calls.map((c) => c.args.p_model)], [200, [model]], JSON.stringify(model));
+  }
+  for (const model of MODEL_VECTORS.invalid) {
+    const { r, calls } = await send(model);
+    assertEquals([r.status, r.body.error, calls.length], [400, "bad_model", 0], JSON.stringify(model));
+  }
+  assertEquals(partnerOpErrorText("bad_model"), "模型名稱只能用英數與 . _ : / @ + [ ] -，開頭要是英數，1～100 字");
 });
 
 Deno.test("requestPartnerOp：通過就呼叫資料庫函式（帶簽章者）並敲目標電腦門鈴；偽造的欄位不會帶進去", async () => {
