@@ -154,7 +154,7 @@ async fn _6208_手機進背景回原節奏但不補拉_回前景由原本的補�
 struct Reports(Arc<AtomicUsize>, tokio::task::JoinHandle<()>);
 
 impl Reports {
-    async fn of(far: &Far) -> Reports {
+    async fn of(far: &Far, every: Duration) -> Reports {
         let (n, polls) = (Arc::new(AtomicUsize::new(0)), far.rig.relay.link.polls.watch());
         let count = n.clone();
         let task = tokio::spawn(async move {
@@ -162,7 +162,7 @@ impl Reports {
                 count.fetch_add(1, Ordering::SeqCst);
                 async { Ok::<(), String>(()) }
             };
-            crate::acct_remote::report_loop_on(&tokio::sync::Notify::new(), polls, Duration::from_millis(1), Duration::from_millis(150), || async { false }, tick).await
+            crate::acct_remote::report_loop_on(&tokio::sync::Notify::new(), polls, Duration::from_millis(1), every, || async { false }, tick).await
         });
         let reports = Reports(n, task);
         reports.reach(1).await;
@@ -191,23 +191,22 @@ impl Drop for Reports {
 #[tokio::test]
 async fn _6956_登入狀態回報_旗標沒開照原節奏_連線健康才放慢_斷線或關旗標立刻補報並回原節奏() {
     let plain = far(on(), false, quick()).await;
-    Reports::of(&plain).await.reach(5).await;
+    let every = Duration::from_millis(150);
+    Reports::of(&plain, every).await.reach(5).await;
     for cut in [Some(1000), Some(4409), Some(4403), None] {
         let far = far(slow_on(), false, quick()).await;
         far.until(SLOW).await;
-        let reports = Reports::of(&far).await;
+        let (reports, rare) = (Reports::of(&far, every).await, Reports::of(&far, Duration::from_secs(3600)).await);
         tokio::time::sleep(Duration::from_millis(700)).await;
         assert_eq!(reports.n(), 1, "{cut:?}：放慢後不照原節奏送");
         match cut {
             Some(code) => *far.code.lock().unwrap() = Some(code),
             None => save_settings(far.rig._dir.path(), &on().unwrap()),
         }
-        far.until(BASE).await;
-        let t0 = Instant::now();
-        reports.reach(2).await;
-        assert!(t0.elapsed() < Duration::from_millis(120), "{cut:?}：補報不等下一輪，等了 {:?}", t0.elapsed());
+        rare.reach(2).await;
         if cut.is_none() {
             reports.reach(5).await;
         }
+        assert_eq!(rare.n(), 2, "{cut:?}：只補一次");
     }
 }

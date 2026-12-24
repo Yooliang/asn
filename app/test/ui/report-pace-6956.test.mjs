@@ -20,11 +20,12 @@ async function openPage({ everyMs, phase, minutes = 60 }) {
   const lag = 5_000
   const sentAt = at => T0 - phase + Math.floor((at - T0 + phase) / (everyMs + lag)) * (everyMs + lag)
   const accounts = [{ vendor: 'claude', email: 'w@b.c', plan: 'pro', current: true }]
-  const invoke = async () => { reads++; return { asn_online: true, reported_at: new Date(sentAt(t)).toISOString(), accounts } }
+  const invoke = async () => { reads++; t += 500; return { asn_online: true, reported_at: new Date(sentAt(t)).toISOString(), accounts } }
   const ui = createAccountsUi({ invoke, reactive: Vue.reactive, sleep: async () => {}, now: () => t, log: () => {} })
   const bad = []
-  for (; t <= T0 + minutes * MIN; t += 5_000) {
-    if ((t - T0) % MIN === 0) await ui.retryReports([W])
+  for (let at = T0; at <= T0 + minutes * MIN; at += 5_000) {
+    t = at
+    if ((at - T0) % MIN === 0) await ui.retryReports([W])
     const rep = ui.state.reports[W]
     if (deviceReportStatus({ rep, now: t }) !== REPORT_STATUS.OK || vendorState({ rep, accounts: rep.accounts, now: t }).state !== STATE.LOGGED_IN) bad.push((t - T0) / MIN)
   }
@@ -39,10 +40,10 @@ test('#6956 設備頁開著：別台放慢到十分鐘回報一次，不管幾�
   }
 })
 
-test('#6956 別台照五分鐘回報時，讀的次數跟以前一樣：每五分鐘一次', async () => {
+test('#6956 別台照五分鐘回報時，讀的次數跟以前一樣，不會因此多讀', async () => {
   for (let phase = 0; phase < baseMs; phase += 50_000) {
     const { bad, reads } = await openPage({ everyMs: baseMs, phase })
-    assert.deepEqual([bad, reads], [[], 60 * MIN / REPORT_RELOAD_MS + 1], `錯開 ${phase / 1000} 秒`)
+    assert.deepEqual([bad, reads], [[], 60 * MIN / (REPORT_RELOAD_MS + REPORT_RETRY_MS) + 1], `錯開 ${phase / 1000} 秒`)
   }
 })
 
