@@ -45,6 +45,7 @@ import { buildDeviceTree } from '../../lib/device/device-tree.mjs'
 import {
   GUIDE_VENDORS, guideReshowVisible, guideRows, guideVisible, localVendorStates, useGuideHidden
 } from '../../lib/device/new-computer-guide.mjs'
+import { platformOf } from '../../lib/device/node-platform.mjs'
 import { DEVICE_TEXT, moveDevice, visibleRows } from '../../lib/device/device-order.mjs'
 import { narrowPageHead, narrowPageTitle } from '../../lib/roster/narrow-settings.mjs'
 import { createUsageUi } from '../../lib/account/usage.mjs'
@@ -311,7 +312,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       installed: Object.fromEntries(GUIDE_VENDORS.map(v => [v.key, cliInstalled(cliTools.value, v.tool)])),
       accounts: { claude: accounts.state.list, grok: accounts.state.grok, codex: accounts.state.codex ? [{ email: codexLine(accounts.state.codex, accounts.state.codexErr), current: true }] : [] },
     }))
-    const guideRowList = computed(() => guideRows({ states: guideStates.value, installUi: agentInstallUiOn(), installAvail: Object.fromEntries(Object.entries(cliTools.value).map(([id, t]) => [id, t?.install_available === true])) }))
+    const guideRowList = computed(() => guideRows({ platform: platformOf(info.node), states: guideStates.value, installUi: agentInstallUiOn(), installAvail: Object.fromEntries(Object.entries(cliTools.value).map(([id, t]) => [id, t?.install_available === true])) }))
     const guideHereTab = computed(() => dims.tabDim !== 'device' || skin.value === 'line' || tab.value === info.node)
     const guideOnPartners = computed(() => !shown.value.length && guideHereTab.value && guideVisible(guideCtx(query.value)))
     const guideOnChats = computed(() => !chatRowsPinned.value.length && guideVisible(guideCtx(chatQuery.value)))
