@@ -8,10 +8,11 @@ create or replace function relay.group_build_upgrade(p_user uuid, p_src_node tex
  returns jsonb language plpgsql security definer set search_path to ''
 as $function$
 declare
-  v_pid text := relay.partner_resolve(p_src_node, nullif(p_src_agent, ''), true);
+  v_who text := coalesce(p_src_agent, '');
+  v_pid text := relay.partner_resolve(p_src_node, nullif(v_who, ''), true);
   v_t uuid := relay.user_tenant(p_user);
   v_alias text := public.asn_person_alias(p_user);
-  v_src text := case when coalesce(p_src_agent, '') = '' then p_src_node else p_src_node || '~' || p_src_agent end;
+  v_src text := case when v_who = '' then p_src_node else p_src_node || '~' || v_who end;
   v_id text := relay.group_new_id();
   v_oname text := (select t.owner_name from relay.tenants t where t.id = relay.user_tenant(p_user));
   v_name text;
@@ -22,10 +23,10 @@ declare
   r record;
 begin
   v_name := left(coalesce(nullif(btrim(p_name), ''),
-    v_oname || ' 與 ' || case when coalesce(p_src_agent, '') = '' then p_src_node else p_src_agent end || ' 的群組'), 60);
+    v_oname || ' 與 ' || case when v_who = '' then p_src_node else v_who end || ' 的群組'), 60);
   insert into relay.rooms (id, name, created_by, tenant_id, created_by_user, origin)
     values (v_id, v_name, '~u:' || p_user::text, v_t, p_user,
-            jsonb_build_object('node', p_src_node, 'agent', nullif(p_src_agent, '')));
+            jsonb_build_object('node', p_src_node, 'agent', nullif(v_who, '')));
   insert into relay.room_pins (room_id) values (v_id);
   perform relay.group_add_human(v_id, p_user, 'owner', 'upgrade', 0);
   perform relay.group_add_ai(v_id, v_src, p_user, 'upgrade', 0);
@@ -41,9 +42,9 @@ begin
         from relay.messages m
         where m.tenant_id = v_t and m.person_user = p_user
           and ((m.from_agent = v_alias and case when v_pid is not null and m.to_partner_id is not null then m.to_partner_id = v_pid
-                                                else m.to_node = p_src_node and coalesce(m.to_agent, '') = coalesce(p_src_agent, '') end)
+                                                else m.to_node = p_src_node and coalesce(m.to_agent, '') = v_who end)
             or (m.from_agent is distinct from v_alias and case when v_pid is not null and m.from_partner_id is not null then m.from_partner_id = v_pid
-                                                               else m.from_node = p_src_node and coalesce(m.from_agent, '') = coalesce(p_src_agent, '') end))
+                                                               else m.from_node = p_src_node and coalesce(m.from_agent, '') = v_who end))
         group by coalesce(m.fanout_id, m.id)
         order by min(m.created_at) desc limit v_n
       ) g order by g.at
@@ -75,6 +76,7 @@ declare
   v_exp timestamptz;
   v_seed integer := least(greatest(coalesce(p_seed, 40), 0), 50);
   v_hk text;
+  v_who text := nullif(p_src_agent, '');
   v_invitee text := coalesce(p_invitee, 'asn');
   v_consent_at timestamptz := case when p_consent_version is not null then now() end;
   v_consent_by uuid := case when p_consent_version is not null then p_user end;
@@ -112,11 +114,11 @@ begin
   end if;
   if p_src_node is null
      or not exists (select 1 from relay.nodes n where n.id = p_src_node and n.tenant_id = v_t and n.status = 'active')
-     or (coalesce(p_src_agent, '') <> '' and not exists (select 1 from relay.roster r where r.node = p_src_node and r.name = p_src_agent)) then
+     or (v_who is not null and not exists (select 1 from relay.roster r where r.node = p_src_node and r.name = v_who)) then
     return jsonb_build_object('error', 'not_found');
   end if;
   insert into relay.person_invites (code_hash, kind, source_node, source_agent, source_partner_id, seed_count, created_by_user, invitee, perm, ai_note, consent_at, consent_by, consent_version, ask_cards, exec_cards)
-    values (p_code_hash, 'conversation', p_src_node, nullif(p_src_agent, ''), relay.partner_resolve(p_src_node, nullif(p_src_agent, ''), true), v_seed, p_user, v_invitee, p_perm, p_ai_note, v_consent_at, v_consent_by, p_consent_version,
+    values (p_code_hash, 'conversation', p_src_node, v_who, relay.partner_resolve(p_src_node, v_who, true), v_seed, p_user, v_invitee, p_perm, p_ai_note, v_consent_at, v_consent_by, p_consent_version,
       p_ask_cards, p_exec_cards)
     returning id, expires_at into v_id, v_exp;
   return jsonb_build_object('id', v_id, 'kind', 'conversation', 'expires_at', v_exp, 'seed_count', v_seed, 'uses', 1);

@@ -51,7 +51,7 @@ begin
     end loop;
   end if;
   select last_seq into v_last from relay.rooms where id = v_id;
-  update relay.room_members set read_seq = v_last where room_id = v_id;   -- 開頭紀錄不算未讀
+  update relay.room_members set read_seq = v_last where room_id = v_id;
   if v_copied > 0 then
     perform relay.group_system_msg(v_id, '~u:' || p_user::text, '這個群組由一對一對話升級而來，前面 ' || v_copied || ' 則是複製的開頭紀錄。');
   end if;
