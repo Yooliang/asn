@@ -43,7 +43,7 @@ mod first_run;
 #[path = "mailroom/heartbeat.rs"] mod heartbeat;
 #[path = "mailroom/self_windows.rs"] #[cfg(desktop)]
 mod self_windows;
-#[path = "paths/home.rs"] mod home; #[path = "paths/appimage.rs"] mod appimage;
+#[path = "paths/home.rs"] mod home; #[path = "paths/appimage.rs"] mod appimage; #[path = "paths/bundled.rs"] #[cfg(desktop)] mod bundled;
 #[path = "device/identity.rs"] mod identity;
 #[path = "mailroom/invite_link.rs"] mod invite_link;
 #[path = "accounts/lastlogin.rs"] mod lastlogin;
