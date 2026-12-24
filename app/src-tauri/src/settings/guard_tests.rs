@@ -55,9 +55,8 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("bridge/engines/acp_worker/store.rs", 1), // SESSIONS_FILE acp-sessions.json：內建通道的對話帳本（狀態；寫入走 atomic::write(STATE)，讀取要分壞檔／暫時讀不到／較新版本）。計到的是讀檔前一行 log 訊息用到常數
     ("bridge/engines/pi_control.rs", 1),  // pi-control 請求／結果佇列（給 pi 擴充讀；R 丙）
     ("bridge/forward_selftest.rs", 3),    // 自我測試產生的 sender-settings.json、recv-settings.json 兩個檔（給 claude --settings 讀的產生檔，R54；同一行兩處，以前只算一次）；第 3 處是 SELFTEST_FILE 常數的讀寫（#2232 B 常數追蹤新增，自我測試結果＝狀態）
-    ("bridge/rooms.rs", 2),                // rooms-held.json（佇列）、rooms-cursor.json（游標，Node 橋共用格式）
-    ("bridge/usage_totals.rs", 1),         // usage-totals.json：夥伴累積 token 帳（丙組狀態；寫入走 atomic::write(STATE)，壞檔改名備份；#2708）
-    // ---- #2232 B 擴大規則（檔名常數、File::open／fs::read／rename 等）新掃出的命中；逐一看過都是狀態／佇列／憑證／標記檔，沒有「設定類該走共用層卻沒走」的，所以沒有「待搬」項 ----
+    ("bridge/rooms.rs", 2),
+    ("bridge/usage_totals.rs", 1),
     ("bridge/core/outbox.rs", 1),
     ("bridge/core/upstream_retry.rs", 1),
     ("bridge/core/typed_mail.rs", 1),
@@ -65,9 +64,9 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("bridge/engines/partner_queue.rs", 1),
     ("bridge/forward_gate.rs", 1),
     ("vendors/claude/claude_accounts/switching.rs", 2),
-    ("vendors/claude/claude_extra.rs", 1),               // 計到的是 read_dir 裡讀 CREDENTIALS（額外帳號的 .credentials.json 憑證檔，fs::read）1 處；STOPS（claude-extra-stops.json 停用狀態）的路徑經 stops_path 函式回傳才讀，守門沒計到（已知限制 7）；寫入走 atomic::write，不算
-    ("paths/datadir.rs", 1),                    // MARKER：資料夾搬遷完成的標記檔（一次性標記，不是設定）
-    ("device/device_id.rs", 1),                  // KNOWN_FILE device_known.json：已知設備清單（狀態；與金鑰同一支，刻意維持自己的寫法）
+    ("vendors/claude/claude_extra.rs", 1),
+    ("paths/datadir.rs", 1),
+    ("device/device_id.rs", 1),
     ("vendors/grok/grok_accounts.rs", 2),              // 讀寫 Grok 的 auth.json 與帳號庫副本（外部程式的憑證檔，憑證類）
     ("paths/home.rs", 1),                       // MARKER：舊資料夾搬遷完成的標記檔（一次性標記）
     ("accounts/lastlogin.rs", 1),                  // last-login.json：上次登入的記憶（狀態；寫入已走 atomic::write(STATE)，讀取是直接讀）

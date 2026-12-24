@@ -447,12 +447,10 @@ pub struct Core {
     reject_notified: HashSet<MailId>,
     /// 群組訊息 → 觸發它的人與群組名（群組回信貼不進去時告訴對方；只在記憶體，重開後查不到就只記 log，#1135）
     room_trig: HashMap<MailId, RoomTrig>,
-    /// 上游 5xx 的延遲補送與恢復通知（#1670，見 core/upstream_retry.rs）
     up_retry: upstream_retry::Book,
     outbox: outbox::Outbox,
     room_outbox: room_outbox::RoomOutbox,
     outbox_bad_pending: Option<u64>,
-    /// 壞檔通知失敗後，這個時間之前不再試
     outbox_bad_retry_at: u64,
     unrouted: HashSet<String>,
     /// 交給本人、等寬限期過了仍沒被收下才說明的信：(到期時間, 來源)
