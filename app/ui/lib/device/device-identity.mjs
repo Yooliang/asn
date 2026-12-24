@@ -1,16 +1,17 @@
+import { t } from '../i18n/t.mjs'
 import { agoText } from '../account/cloud-invite.mjs'
 import { AsnStatus } from '../core/ui-kit.mjs'
 
 export const IDENTITY_TEXT = Object.freeze({
-  title: '這台是哪一台',
-  created: '建立時間',
-  platform: '平台',
-  seen: '最後在線',
-  version: 'ASN 版本',
-  online: '現在在線',
-  noRecord: '沒有紀錄',
-  noVersion: '尚未回報版本',
-  firstSeen: date => `第一次見到 ${date}`,
+  get title() { return t('device_identity.title') },
+  get created() { return t('device_identity.created') },
+  get platform() { return t('device_identity.platform') },
+  get seen() { return t('device_identity.seen') },
+  get version() { return t('device_identity.version') },
+  get online() { return t('device_identity.online') },
+  get noRecord() { return t('device_identity.no_record') },
+  get noVersion() { return t('device_identity.no_version') },
+  firstSeen: date => t('device_identity.first_seen', { date }),
 })
 
 export const PLATFORM_TEXT = Object.freeze({ windows: 'Windows', macos: 'macOS', linux: 'Linux', android: 'Android', ios: 'iOS' })

@@ -9,6 +9,7 @@
 //   視窗開著、卡在第一次確認畫面還沒進到對話的夥伴（awaiting，#1635）→ 同樣走 term_stop，多帶夥伴名，電腦端會把條件再驗一次；另有「看畫面」打開它的對話頁（那裡有終端）
 //   自己開的前景程式、終端服務、ASN 本體 → 只能看
 // node 與瀏覽器都能跑；畫面文字純繁體中文，除了程序編號（本頁的欄位）不顯示任何內部識別碼。
+import { t } from '../i18n/t.mjs'
 import { menuItems, partnerEngine, isProcessEntry } from '../partner/partner-ops.mjs'
 import { runPartnerOp } from '../partner/partner-ops-ui.mjs'
 import { dupCloseText } from '../partner/dup-windows.mjs'
@@ -23,49 +24,75 @@ export const ASN_RESTART_WAIT_MS = 60_000
 export const DASH = '—'
 
 export const TEXT = {
-  title: '工作管理員',
-  entry: '工作管理員',
-  refreshing: '更新中…',
-  loadFail: '暫時讀不到程式清單，稍後會再試',
-  empty: '這台電腦上目前沒有 ASN 管的程式。',
-  dupTag: '重複',
-  dupRisk: '同名的視窗有兩個時，信可能兩邊都收不到',
-  stop: '停止',
-  cancel: '取消',
-  stopWindow: '停止這個視窗',
-  stopping: '停止中…',
-  noStop: '這一項不能從這裡停止',
-  wake: '喚醒',
-  noPlace: '還沒在名單上，稍後再試',
-  noManage: '這個視窗不能從這裡管理',   // 名單上有這一位，但它沒有可管理的選單（不是 AI 夥伴）
-  noCode: '這個視窗是舊版開的，不能從這裡管理；請到那台電腦把它關掉，再重新開一個',
-  noCodeWake: '這位是舊版開的，不能從這裡叫醒；請到那台電腦重新開一個',   // 視窗已經關了（叫醒、曾經開過）：不能再叫人去「關掉」
-  wakeFail: '叫醒失敗，請稍後再試',
-  stopFail: '停止失敗，請稍後再試',
-  view: '看畫面',
-  viewTip: '打開這位夥伴的對話頁，按「終端」看它停在哪個畫面；ASN 不會代你按任何確認',
-  adopt: '納入管理',
-  adoptTip: '你自己在終端開的 Claude 會走「接手」：關掉原本的視窗，在 ASN 終端接回同一段對話。grok、agy、pi、codex 則是交給 ASN 看狀態、提醒你回答，預設只能看。',
-  noCodeTakeover: '這個視窗還沒和名單對上，暫時不能接手，請稍後再試',
-  handover: '交接',
-  handoverTip: '請這位夥伴寫交接檔、開新視窗接手、關掉這個視窗（不查額度）',
-  handoverAsked: '已請這台電腦交接，幾秒後清單會更新。',
-  handoverBusy: '這位正在處理另一個操作，這次沒有交接',
-  handoverFail: '交接失敗，請稍後再試',
-  handing: '交接中',
-  remind: '請交接',
-  handingWhy: '交接完成前不能停止',
+  get title() { return t('task_manager.title') },
+  get entry() { return t('task_manager.title') },
+  get refreshing() { return t('task_manager.refreshing') },
+  get loadFail() { return t('task_manager.load_fail') },
+  get empty() { return t('task_manager.empty') },
+  get dupTag() { return t('task_manager.dup_tag') },
+  get dupRisk() { return t('task_manager.dup_risk') },
+  get stop() { return t('task_manager.stop') },
+  get cancel() { return t('common.cancel') },
+  get stopWindow() { return t('task_manager.stop_window') },
+  get stopping() { return t('task_manager.stopping') },
+  get noStop() { return t('task_manager.no_stop') },
+  get wake() { return t('task_manager.wake') },
+  get noPlace() { return t('task_manager.no_place') },
+  get noManage() { return t('task_manager.no_manage') },
+  get noCode() { return t('task_manager.no_code') },
+  get noCodeWake() { return t('task_manager.no_code_wake') },
+  get wakeFail() { return t('task_manager.wake_fail') },
+  get stopFail() { return t('task_manager.stop_fail') },
+  get view() { return t('stuck.view_action') },
+  get viewTip() { return t('task_manager.view_tip') },
+  get adopt() { return t('task_manager.adopt') },
+  get adoptTip() { return t('task_manager.adopt_tip') },
+  get noCodeTakeover() { return t('task_manager.no_code_takeover') },
+  get handover() { return t('task_manager.handover') },
+  get handoverTip() { return t('task_manager.handover_tip') },
+  get handoverAsked() { return t('task_manager.handover_asked') },
+  get handoverBusy() { return t('task_manager.handover_busy') },
+  get handoverFail() { return t('task_manager.handover_fail') },
+  get handing() { return t('task_manager.handing') },
+  get remind() { return t('task_manager.remind') },
+  get handingWhy() { return t('task_manager.handing_why') },
 }
 
-export const COLUMNS = ['名字', '引擎', '程序編號', '記憶體', '開了多久', '狀態', '壓縮次數', '運行位置', '操作']
+export const COLUMNS = Object.freeze({
+  get name() { return t('task_manager.col_name') },
+  get engine() { return t('task_manager.col_engine') },
+  get pid() { return t('task_manager.col_pid') },
+  get memory() { return t('task_manager.col_memory') },
+  get uptime() { return t('task_manager.col_uptime') },
+  get status() { return t('task_manager.col_status') },
+  get compact() { return t('task_manager.col_compact') },
+  get where() { return t('task_manager.col_where') },
+  get actions() { return t('task_manager.col_actions') },
+})
 
-const ENGINE_TEXT = { claude: 'Claude', pi: 'pi', codex: 'Codex', gemini: 'Gemini', agy: 'agy', grok: 'Grok', asn: 'ASN', acp: '內建工作者' }
+const ENGINE_TEXT = { claude: 'Claude', pi: 'pi', codex: 'Codex', gemini: 'Gemini', agy: 'agy', grok: 'Grok', asn: 'ASN', get acp() { return t('task_manager.worker') } }
 export const engineText = e => {
   const k = String(e ?? '').trim().toLowerCase()
   return ENGINE_TEXT[k] ?? (k || DASH)
 }
 
-const STATUS_TEXT = { idle: '閒置', online: '閒置', busy: '忙碌', working: '忙碌', thinking: '忙碌', running: '執行中', waiting: '等你回應', away: '等你回應', blocked: '等你回應', paused: '暫停', stopped: '已停止', offline: '離線', resuming: '接回中', stuck: '可能卡住了', awaiting: '等你按確認' }
+const STATUS_TEXT = {
+  get idle() { return t('tasks.idle') },
+  get online() { return t('tasks.idle') },
+  get busy() { return t('task_manager.status_busy') },
+  get working() { return t('task_manager.status_busy') },
+  get thinking() { return t('task_manager.status_busy') },
+  get running() { return t('task_manager.status_running') },
+  get waiting() { return t('task_manager.status_waiting') },
+  get away() { return t('task_manager.status_waiting') },
+  get blocked() { return t('task_manager.status_waiting') },
+  get paused() { return t('task_manager.status_paused') },
+  get stopped() { return t('voice_screen.stopped') },
+  get offline() { return t('group_head.offline_tag') },
+  get resuming() { return t('task_manager.status_resuming') },
+  get stuck() { return t('task_manager.status_stuck') },
+  get awaiting() { return t('task_manager.status_awaiting') },
+}
 export const statusText = s => STATUS_TEXT[String(s ?? '').trim().toLowerCase()] ?? DASH
 
 // ---------- 格式化 ----------
@@ -83,16 +110,16 @@ export function formatMemory(bytes) {
 export function formatUptime(startedMs, nowMs) {
   if (typeof startedMs !== 'number' || !Number.isFinite(startedMs) || startedMs <= 0 || !Number.isFinite(nowMs)) return DASH
   const min = Math.floor(Math.max(0, nowMs - startedMs) / 60000)
-  if (min < 1) return '不到 1 分鐘'
-  if (min < 60) return `${min} 分鐘`
-  if (min < 1440) return `${Math.floor(min / 60)} 小時 ${min % 60} 分`
-  return `${Math.floor(min / 1440)} 天 ${Math.floor((min % 1440) / 60)} 小時`
+  if (min < 1) return t('task_manager.under_minute')
+  if (min < 60) return t('task_manager.minutes', { n: min })
+  if (min < 1440) return t('task_manager.hours_minutes', { hours: Math.floor(min / 60), minutes: min % 60 })
+  return t('task_manager.days_hours', { days: Math.floor(min / 1440), hours: Math.floor((min % 1440) / 60) })
 }
 
 /** 確認框裡的「41 分鐘前開的」 */
 export const openedAgo = (startedMs, nowMs) => {
-  const t = formatUptime(startedMs, nowMs)
-  return t === DASH ? '' : t === '不到 1 分鐘' ? '剛剛開的' : `${t}前開的`
+  const time = formatUptime(startedMs, nowMs)
+  return time === DASH ? '' : nowMs - startedMs < 60000 ? t('task_manager.just_opened') : t('task_manager.opened_ago', { time })
 }
 
 // ---------- 重複 ----------
@@ -117,8 +144,8 @@ export function dupGroups(rows) {
 
 export const dupBanner = groups => {
   if (!groups.length) return ''
-  const names = groups.map(g => `「${g.name}」開了 ${g.n} 個視窗`).join('、')
-  return `${names}。${TEXT.dupRisk}；請看標「${TEXT.dupTag}」的列，確認後關掉多的那個。`
+  const names = groups.map(g => t('task_manager.dup_group', { name: g.name, n: g.n })).join(t('common.list_separator'))
+  return t('task_manager.dup_banner', { names, risk: TEXT.dupRisk, tag: TEXT.dupTag })
 }
 
 // ---------- 合併 ----------
@@ -142,10 +169,10 @@ export function mergeRows(snapshot, friends, selfNode) {
 export const PATH = { close: 'close', dup: 'dup', term: 'term', none: '' }
 
 const VIEW_ONLY_WHY = {
-  own: '這個視窗是你自己開的，不能從這裡停止',
-  process: '這是你自己開的程式，不能從這裡停止',
-  mux: '終端服務停掉會一起帶走底下所有視窗，所以不提供停止',
-  asn: 'ASN 自己的程式，不能從這裡停止',
+  get own() { return t('task_manager.why_own') },
+  get process() { return t('task_manager.why_process') },
+  get mux() { return t('task_manager.why_mux') },
+  get asn() { return t('task_manager.why_asn') },
 }
 
 // 清單這一列是名單上的哪一位：只認夥伴代號（Rust 端依對話編號問目錄補在列上；內建工作者由名單合成時帶上）。
@@ -161,18 +188,18 @@ export const findFriend = (friends, selfNode, row) => {
  */
 export function stopPlan(row, ctx = {}) {
   const k = row?.kind
-  if (k === 'process' && row.by_asn === true) return { path: PATH.none, ok: false, reason: '這個程式不能從這裡停止' }
+  if (k === 'process' && row.by_asn === true) return { path: PATH.none, ok: false, reason: t('task_manager.why_program') }
   if (VIEW_ONLY_WHY[k]) return { path: PATH.none, ok: false, reason: VIEW_ONLY_WHY[k] }
   if (k === 'terminal') {
-    return row.by_asn === false ? { path: PATH.none, ok: false, reason: '這個終端窗格是你自己開的，不能從這裡停止' } : { path: PATH.term, ok: Boolean(row.term_id), reason: row.term_id ? '' : '找不到這個終端' }
+    return row.by_asn === false ? { path: PATH.none, ok: false, reason: t('task_manager.why_pane') } : { path: PATH.term, ok: Boolean(row.term_id), reason: row.term_id ? '' : t('task_manager.no_terminal') }
   }
   if (k === 'resuming') {
     const ok = Boolean(row.term_id && row.session_id)
-    return { path: PATH.term, ok, reason: ok ? '' : '找不到這個終端' }
+    return { path: PATH.term, ok, reason: ok ? '' : t('task_manager.no_terminal') }
   }
   if (k === 'awaiting') {
     const ok = Boolean(row.term_id && row.name)
-    return { path: PATH.term, ok, reason: ok ? '' : '找不到這個終端' }
+    return { path: PATH.term, ok, reason: ok ? '' : t('task_manager.no_terminal') }
   }
   if ((k === 'claude' || k === 'pi') && row.by_asn === false) return { path: PATH.none, ok: false, reason: VIEW_ONLY_WHY.own }
   // 交接中的視窗不能停止（#1852）：舊視窗會被交接流程關掉，中途停掉會讓新視窗接不到交接檔
@@ -200,20 +227,23 @@ export function stopRequest(row, ctx = {}) {
 // ---------- 畫面用的列與確認框 ----------
 
 // 「運行位置」欄（#1909）：夥伴視窗照後台給的 term 顯示；缺欄位或沒看過的值一律「不明」，不猜
-const SELF_OPENED = '自己開的終端'
-export const NATIVE_TEXT = '原生主控台'
-const TERM_TEXT = { mux: '終端服務', native: NATIVE_TEXT, unknown: '不明' }
+const TERM_TEXT = {
+  get mux() { return t('task_manager.where_service') },
+  get native() { return t('task_manager.where_console') },
+  get unknown() { return t('task_manager.where_unknown') },
+}
+const selfOpened = () => t('task_manager.where_own')
 const termText = r => TERM_TEXT[r.term] ?? TERM_TEXT.unknown
 
 const sourceText = r => {
   switch (r.kind) {
-    case 'claude': case 'pi': return r.by_asn ? termText(r) : SELF_OPENED
-    case 'acp': return 'ASN 內建'
+    case 'claude': case 'pi': return r.by_asn ? termText(r) : selfOpened()
+    case 'acp': return t('task_manager.where_built_in')
     case 'resuming': case 'awaiting': return termText(r)
-    case 'terminal': return r.by_asn === false ? '自己開的（已接手）' : 'ASN 開的終端'
-    case 'process': return r.by_asn === true ? termText(r) : SELF_OPENED
-    case 'mux': return 'ASN 的終端服務'
-    case 'asn': return r.name === 'ASN' ? 'ASN 本體' : 'ASN 自己的視窗'
+    case 'terminal': return r.by_asn === false ? t('task_manager.where_taken_over') : t('task_manager.where_asn_terminal')
+    case 'process': return r.by_asn === true ? termText(r) : selfOpened()
+    case 'mux': return t('task_manager.where_asn_service')
+    case 'asn': return r.name === 'ASN' ? t('task_manager.where_asn') : t('task_manager.where_asn_window')
     default: return DASH
   }
 }
@@ -221,14 +251,14 @@ const sourceText = r => {
 // 還沒被管理的終端（#1557）：自己開的 Claude／pi 視窗、自己開的前景程式。已接手的終端（terminal、by_asn:false）已經在管，不給
 export const canAdopt = r => (r?.kind === 'process' ? r.by_asn !== true : (r?.kind === 'claude' || r?.kind === 'pi') && r.by_asn === false)
 
-const nameText = r => (r.kind === 'terminal' ? `${engineText(r.engine)} 終端` : r.name)
+const nameText = r => (r.kind === 'terminal' ? t('task_manager.terminal_name', { engine: engineText(r.engine) }) : r.name)
 
 /** 「壓縮次數」欄：{ text: '3 次', tag: '交接中'|'請交接'|'', state }；不是 Claude 視窗、還沒數過一律「—」 */
 export function compactCell(r) {
   const c = r?.compact
   if (r?.kind !== 'claude' || !c || !Number.isInteger(c.count) || c.count < 0) return { text: DASH, tag: '', state: '' }
   const tag = c.state === 'handing' ? TEXT.handing : c.state === 'remind' ? TEXT.remind : ''
-  return { text: `${c.count} 次`, tag, state: c.state === 'handing' || c.state === 'remind' ? c.state : '' }
+  return { text: t('task_manager.times', { n: c.count }), tag, state: c.state === 'handing' || c.state === 'remind' ? c.state : '' }
 }
 
 export function viewRow(r, now, ctx) {
@@ -238,13 +268,13 @@ export function viewRow(r, now, ctx) {
     key: `${r.kind}:${r.pid}:${r.name}:${r.term_id ?? ''}`,
     kind: r.kind,
     name: nameText(r),
-    engine: r.kind === 'mux' ? '共用終端' : engineText(r.engine),
+    engine: r.kind === 'mux' ? t('task_manager.shared_terminal') : engineText(r.engine),
     pid: r.pid > 0 ? String(r.pid) : DASH,
     memory: formatMemory(r.memory_bytes),
     uptime: formatUptime(r.started_ms, now),
-    status: r.kind === 'mux' && typeof r.inside === 'number' ? `${r.inside} 個視窗` : statusText(r.status),
+    status: r.kind === 'mux' && typeof r.inside === 'number' ? t('task_manager.windows', { count: r.inside }) : statusText(r.status),
     source: sourceText(r),
-    native: sourceText(r) === NATIVE_TEXT,   // 只有「運行位置」那一欄用黃標籤標出來
+    native: sourceText(r) === TERM_TEXT.native,   // 只有「運行位置」那一欄用黃標籤標出來
     cmpText: cmp.text,
     cmpTag: cmp.tag,
     cmpState: cmp.state,
@@ -273,18 +303,18 @@ export function confirmView(r, rows, now, prefix = '') {
 function confirmBody(r, rows, now) {
   const base = { key: '', title: '', lines: [], notes: [], ok: TEXT.stopWindow }
   const name = r.name
-  const facts = [r.pid > 0 ? `程序編號 ${r.pid}` : '', openedAgo(r.started_ms, now), statusText(r.status) === DASH ? '' : statusText(r.status)].filter(Boolean).join(' · ')
-  const lines = [facts, r.cwd ? `資料夾：${r.cwd}` : ''].filter(Boolean)
-  if (r.kind === 'terminal') return { ...base, title: `要關閉這個${engineText(r.engine)}終端嗎？`, lines, notes: ['只會關掉這個終端，裡面正在跑的程式會結束。'], ok: '關閉這個終端' }
-  if (r.kind === 'resuming') return { ...base, title: `要停止「${name}」這個還在接回的終端嗎？`, lines, notes: ['關掉這個還在接回的終端。對話紀錄不會受影響，之後可以再按喚醒。'], ok: TEXT.stop }
-  if (r.kind === 'awaiting') return { ...base, title: `要停止「${name}」這個還在等確認的視窗嗎？`, lines, notes: ['關掉這個還沒進到對話的視窗。對話紀錄不會受影響，之後可以再開或喚醒。'], ok: TEXT.stop }
-  if (r.kind === 'acp') return { ...base, title: `要停止「${name}」嗎？`, lines, notes: ['只停止它這一次的執行，名單上會顯示「已停止」；按「重開」或重啟 ASN 就會恢復。'], ok: '停止' }
+  const facts = [r.pid > 0 ? t('task_manager.fact_pid', { pid: r.pid }) : '', openedAgo(r.started_ms, now), statusText(r.status) === DASH ? '' : statusText(r.status)].filter(Boolean).join(' · ')
+  const lines = [facts, r.cwd ? t('task_manager.fact_folder', { path: r.cwd }) : ''].filter(Boolean)
+  if (r.kind === 'terminal') return { ...base, title: t('task_manager.ask_terminal', { engine: engineText(r.engine) }), lines, notes: [t('task_manager.note_terminal')], ok: t('task_manager.close_terminal') }
+  if (r.kind === 'resuming') return { ...base, title: t('task_manager.ask_resuming', { name }), lines, notes: [t('task_manager.note_resuming')], ok: TEXT.stop }
+  if (r.kind === 'awaiting') return { ...base, title: t('task_manager.ask_awaiting', { name }), lines, notes: [t('task_manager.note_awaiting')], ok: TEXT.stop }
+  if (r.kind === 'acp') return { ...base, title: t('task_manager.ask_worker', { name }), lines, notes: [t('task_manager.note_worker')], ok: TEXT.stop }
   if (r.dup) {
     const other = rows.filter(x => x.kind === 'claude' && x.name === name && x.pid !== r.pid)
-    for (const o of other) lines.push(`另一個「${name}」（編號 ${o.pid}）不受影響。`)
+    for (const o of other) lines.push(t('task_manager.other_safe', { name, pid: o.pid }))
   }
-  const notes = ['只會關掉這一個視窗，對話紀錄還在，之後可以「喚醒」接回。']
-  return { ...base, title: `要停止「${name}」的這個視窗嗎？`, lines, notes }
+  const notes = [t('task_manager.note_window')]
+  return { ...base, title: t('task_manager.ask_window', { name }), lines, notes }
 }
 
 export const initialState = () => ({ open: false, loading: false, error: '', snapshot: null, confirm: null, busy: false, note: '', wakeNote: '', restartAsk: null, restart: null, restartFrozen: null, restartWant: null, restartError: null, restartUntil: null, restartNeed: null, takeover: null })
@@ -363,7 +393,7 @@ export function createTaskManager(deps) {
     if (!c || state.busy) return
     const r = findRow(c.key)
     const req = r ? stopRequest(r, ctx()) : null
-    if (!req) { state.confirm = null; state.note = '這個視窗已經不在清單上了。'; return }
+    if (!req) { state.confirm = null; state.note = t('task_manager.gone'); return }
     state.busy = true
     c.busy = true
     try {
@@ -373,12 +403,12 @@ export function createTaskManager(deps) {
         if (v?.phase === 'done') { state.confirm = null; state.note = v.text }
       } else if (req.path === PATH.dup) {
         const res = await sendMail(req.friendId, req.text)
-        if (res?.ok === false) c.result = `沒有送出：${res.error || '請稍後再試'}`
-        else { state.confirm = null; state.note = '已請這台電腦關掉這個視窗，幾秒後清單會更新。' }
+        if (res?.ok === false) c.result = t('task_manager.not_sent', { reason: res.error || t('task_manager.later') })
+        else { state.confirm = null; state.note = t('task_manager.close_asked') }
       } else if (req.path === PATH.term) {
         await api.termStop(req.req)
         state.confirm = null
-        state.note = '終端已關閉。'
+        state.note = t('task_manager.terminal_closed')
       }
     } catch (e) {
       log(`[工作管理員] 停止失敗：${e?.message ?? e}`)

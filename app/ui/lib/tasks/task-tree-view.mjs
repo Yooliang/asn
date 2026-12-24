@@ -2,20 +2,17 @@ import { AsnButton, AsnConfirm, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 import { COLUMNS, DASH, TEXT as TM } from './task-manager.mjs'
 import { TREE_TEXT, ROOT_KEY, isCollapsed, toggleCollapsed } from './task-tree.mjs'
 
-// 欄位名只有 COLUMNS 一個來源（原本表格的表頭）
-const LABEL = Object.freeze({ engine: COLUMNS[1], pid: COLUMNS[2], memory: COLUMNS[3], uptime: COLUMNS[4], cmp: COLUMNS[6], where: COLUMNS[7] })
-
 /** 一個節點的小字欄位（引擎、程序編號、記憶體、開了多久、壓縮次數）：{ k, v }；整理成純函式，畫面與測試共用。預設收起，點那一列才看得到。
  * 「請交接／交接中」的標籤要讓人據以行動，留在主行，不在這裡 */
 export function nodeFields(n) {
   const out = [
-    { k: LABEL.engine, v: n.engine },
-    { k: LABEL.pid, v: n.pid },
-    { k: LABEL.memory, v: n.memory },
-    { k: LABEL.uptime, v: n.uptime },
+    { k: COLUMNS.engine, v: n.engine },
+    { k: COLUMNS.pid, v: n.pid },
+    { k: COLUMNS.memory, v: n.memory },
+    { k: COLUMNS.uptime, v: n.uptime },
   ]
   // 壓縮次數只有 Claude 視窗有；其他列不放（原本表格每列都寫「—」，樹裡不再逐列重複）
-  if (n.cmpText !== DASH || n.cmpTag) out.push({ k: LABEL.cmp, v: n.cmpText })
+  if (n.cmpText !== DASH || n.cmpTag) out.push({ k: COLUMNS.compact, v: n.cmpText })
   return out
 }
 
@@ -42,7 +39,7 @@ export const TaskNode = {
       if (e?.target?.closest?.('.tm-act, .tm-fold, .tm-restart-confirm')) return   // 重啟的原位確認框在 .tm-act 外面，按它的取消／重啟也不能切換小字（#1860 F）
       emit('toggle')
     }
-    return { TM, TREE_TEXT, LABEL, fields, state, onRow }
+    return { TM, TREE_TEXT, COLUMNS, fields, state, onRow }
   },
   template: `<div class="tm-node" :class="{ dup: node.dup, view: node.viewOnly }" :data-kind="node.kind" :data-level="level" role="treeitem" :aria-level="level" :aria-expanded="foldable ? String(!folded) : null" @click="onRow">
     <asn-button v-if="foldable" level="text" class="tm-fold" :aria-label="(folded ? TREE_TEXT.unfold : TREE_TEXT.fold) + ' ' + node.name" @click="$emit('fold')">{{ folded ? '▸' : '▾' }}</asn-button>
@@ -53,7 +50,7 @@ export const TaskNode = {
       <div class="tm-detail" v-if="open">
         <small class="tm-reason" v-if="node.viewOnly && node.why">{{ node.why }}</small>
         <small class="tm-meta"><span class="tm-f" v-for="f in fields" :key="f.k">{{ f.k }} {{ f.v }}</span></small>
-        <small class="tm-where">{{ LABEL.where }} <span class="tm-src"><span class="tm-tag native" v-if="node.native">{{ node.source }}</span><template v-else>{{ node.source }}</template></span></small>
+        <small class="tm-where">{{ COLUMNS.where }} <span class="tm-src"><span class="tm-tag native" v-if="node.native">{{ node.source }}</span><template v-else>{{ node.source }}</template></span></small>
       </div>
     </div>
     <!-- 動作鈕從右邊排（#2242）：DOM 順序＝畫面由左到右，Tab 順序一致。看畫面 ＞ 交接 ＞ 停止（最右）；沒有停止的列，納入管理或重啟在最右。沒有鈕的列留白，不寫字 -->

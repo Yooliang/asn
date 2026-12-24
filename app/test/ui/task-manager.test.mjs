@@ -476,7 +476,7 @@ test('#1909 運行位置欄：三種值各自的字、缺欄位落「不明」�
   assert.equal(viewRow(row({ kind: 'asn', name: 'ASN' }), NOW, c).source, 'ASN 本體')
   assert.equal(viewRow(row({ kind: 'acp' }), NOW, c).source, 'ASN 內建')
   assert.ok(['claude', 'pi', 'process', 'mux', 'asn', 'acp', 'resuming', 'awaiting'].every(k => !/mux|native|unknown/.test(viewRow(row({ kind: k, term: 'native' }), NOW, c).source)), '畫面字串不出現程式識別碼')
-  assert.equal(COLUMNS[7], '運行位置')
+  assert.equal(COLUMNS.where, '運行位置')
 })
 
 test('#3335 程序列是 ASN 開的就不寫「自己開的」、不給納入管理；自己開的與舊版後端照舊', () => {

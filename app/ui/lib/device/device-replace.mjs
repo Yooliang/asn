@@ -1,28 +1,29 @@
 // 新設備第一次連上時「是不是取代舊的」卡片（#1860 H PR-2；電腦設定→設備、手機設定→設備共用）。
 // 文字只有這一份；卡片的資料整理（view）、操作流程（flow）也只有這一份，兩邊的畫面只負責把它畫出來。
 // 畫面上不出現節點代號與 email：節點只留在 view 的 node 欄位給按鈕回呼用，模板不畫它。
+import { t } from '../i18n/t.mjs'
 import { isPhoneDevice } from './node-platform.mjs'
 import { agoText } from '../account/cloud-invite.mjs'
 import { msgOf } from '../notice/plain-errors.mjs'
 import { trimmed as str } from '../core/value.mjs'
 
 export const REPLACE_TEXT = {
-  title: phone => `有一台新的${phone ? '手機' : '電腦'}連上了`,
-  intro: name => `「${name}」是第一次連上。它是用來取代哪一台嗎？`,
-  keep: '不是，兩台都留',
-  replace: name => `取代 ${name}`,
-  explain: name => `取代後，${name} 會移到「已移除的設備」，可以恢復；新的這台沿用「${name}」這個名字。`,
-  candidateAria: name => `選擇要取代「${name}」`,
-  offline: '離線中',
-  lastSeen: ago => `離線中 · 最後在線 ${ago}`,
-  busy: '處理中…',
-  doneRenamed: name => `已取代：「${name}」移到「已移除的設備」，新的這台沿用這個名字。`,
-  doneKeptName: name => `已取代：「${name}」移到「已移除的設備」，新的這台保留目前的名字。`,
-  doneAlready: '這台新設備已經處理過了。',
-  doneKept: '好的，兩台都留，之後不再問這台。',
-  failed: '沒有成功，請稍後再試。',
-  syncFirst: '你剛調整的設備順序還沒同步完，請稍後再按一次取代。',
-  needLogin: '要先登入 ASN 帳號才能處理新設備。',
+  title: phone => (phone ? t('device_replace.title_phone') : t('device_replace.title_computer')),
+  intro: name => t('device_replace.intro', { name }),
+  get keep() { return t('device_replace.keep') },
+  replace: name => t('device_replace.replace', { name }),
+  explain: name => t('device_replace.explain', { name }),
+  candidateAria: name => t('device_replace.candidate_aria', { name }),
+  get offline() { return t('device_replace.offline') },
+  lastSeen: ago => t('device_replace.last_seen', { ago }),
+  get busy() { return t('device_replace.busy') },
+  doneRenamed: name => t('device_replace.done_renamed', { name }),
+  doneKeptName: name => t('device_replace.done_kept_name', { name }),
+  get doneAlready() { return t('device_replace.done_already') },
+  get doneKept() { return t('device_replace.done_kept') },
+  get failed() { return t('common.not_done') },
+  get syncFirst() { return t('device_replace.sync_first') },
+  get needLogin() { return t('device_replace.need_login') },
 }
 
 /** 離線多久的白話：不到一個月寫天，之後寫個月、年（沿用 cloud-invite 的分鐘／小時／天） */
@@ -31,8 +32,8 @@ export function lastSeenText(iso, now = Date.now()) {
   if (!Number.isFinite(t)) return REPLACE_TEXT.offline
   const days = Math.floor(Math.max(0, now - t) / 86400000)
   if (days < 30) return REPLACE_TEXT.lastSeen(agoText(new Date(t).toISOString(), now))
-  if (days < 365) return REPLACE_TEXT.lastSeen(`${Math.floor(days / 30)} 個月前`)
-  return REPLACE_TEXT.lastSeen(`${Math.floor(days / 365)} 年前`)
+  if (days < 365) return REPLACE_TEXT.lastSeen(t('device_replace.months_ago', { count: Math.floor(days / 30) }))
+  return REPLACE_TEXT.lastSeen(t('device_replace.years_ago', { count: Math.floor(days / 365) }))
 }
 
 /** 後台回的 { cards } 整理成能直接畫的卡片；沒有卡、或卡上沒有候選就不出。pick＝新設備節點 → 選中的舊設備節點（沒選＝第一個） */
@@ -43,9 +44,9 @@ export function replaceCardsView(raw, { now = Date.now(), pick = {} } = {}) {
     const node = str(c?.node)
     const cands = (Array.isArray(c?.candidates) ? c.candidates : [])
       .filter(x => str(x?.node))
-      .map(x => ({ id: str(x.node), label: str(x.name) || '舊設備', line: lastSeenText(x.last_seen, now) }))
+      .map(x => ({ id: str(x.node), label: str(x.name) || t('device_replace.old_device'), line: lastSeenText(x.last_seen, now) }))
     if (!node || !cands.length) continue
-    const name = str(c.name) || '新設備'
+    const name = str(c.name) || t('device_replace.new_device')
     const sel = cands.some(x => x.id === pick[node]) ? pick[node] : cands[0].id
     const selLabel = cands.find(x => x.id === sel).label
     out.push({
