@@ -221,6 +221,26 @@ test('command：執行任意 / 指令，detail 放輸出文字（保留換行、
   expect(quiet.last()).toMatchObject({ control: { ok: true, detail: '已執行 /compact' } })
 })
 
+test('command：視窗沒有這個指令，用中文說，不帶英文原文；別的失敗照舊帶原因', async () => {
+  const none = rig({ control: cmd({ command: 'nope' }) })
+  none.io.run = async () => { throw new Error('asn: $.command.run: no command named /nope in this session') }
+  await none.ctl.poll(none.io)
+  expect(none.last().control).toEqual({ id: 'c1', ok: false, detail: '這個視窗沒有 /nope 這個指令' })
+  const other = rig({ control: cmd({ command: 'nope' }) })
+  other.io.run = async () => { throw new Error('連不到') }
+  await other.ctl.poll(other.io)
+  expect(other.last().control).toEqual({ id: 'c1', ok: false, detail: '執行失敗：連不到' })
+})
+
+test('command：/model 換成了但 Claude 沒回文字，寫出換成哪個模型', async () => {
+  let now = 'claude-opus-5'
+  const r = rig({ control: cmd({ command: 'model', args: 'haiku' }) })
+  r.io.model = async () => now
+  r.io.run = async () => { now = 'claude-haiku-5'; return {} }
+  await r.ctl.poll(r.io)
+  expect(r.last().control).toEqual({ id: 'c1', ok: true, detail: '已切換模型為 claude-haiku-5' })
+})
+
 test('command：指令被拒（未知指令）→ ok:false 帶原因', async () => {
   const r = rig({ control: cmd({ command: 'nope' }), runFails: true })
   await r.ctl.poll(r.io)

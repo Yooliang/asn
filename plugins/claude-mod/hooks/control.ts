@@ -261,7 +261,7 @@ export function createControl(st: Writer, startedAt?: number) {
         if (req.op === 'command') {
           result = verdict && !verdict.ok
             ? { id: req.id, ok: false, detail: clip(said ? `沒有切換模型：${said}` : `沒有切換模型（目前還是 ${after}）`) }
-            : { id: req.id, ok: true, detail: raw ? clip(raw, MAX_OUTPUT) : `已執行 /${req.command}` }
+            : { id: req.id, ok: true, detail: raw ? clip(raw, MAX_OUTPUT) : isModel ? `已切換模型為 ${after || req.args}` : `已執行 /${req.command}` }
         } else if (verdict && !verdict.ok) {
           result = { id: req.id, ok: false, detail: clip(said ? `沒有切換模型：${said}` : `沒有切換模型（目前還是 ${after}）`) }
         } else {
@@ -270,7 +270,8 @@ export function createControl(st: Writer, startedAt?: number) {
         }
       } catch (err) {
         if (p.abandoned) return
-        result = { id: req.id, ok: false, detail: clip(`執行失敗：${err instanceof Error ? err.message : String(err)}`) }
+        const why = err instanceof Error ? err.message : String(err)
+        result = { id: req.id, ok: false, detail: req.op === 'command' && /no command named/i.test(why) ? `這個視窗沒有 /${req.command} 這個指令` : clip(`執行失敗：${why}`) }
       } finally {
         pending = undefined
       }
