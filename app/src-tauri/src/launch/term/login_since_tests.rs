@@ -120,6 +120,10 @@ fn _7526_甲失效_切到乙也失效_再錯一次或按登入停在貼授權碼
     watch(&mut l, &code_page(), T0 + 600_000);
     assert!(l.still_needed(&switched), "一直停著也還在");
     assert!(!l.still_needed(&logged_in_at(T0 + 700_000)), "登入好了就收掉");
+    let mut l = LoginSince::default();
+    watch(&mut l, &menu(), T0);
+    watch(&mut l, &code_page(), T0 + 50_000);
+    assert!(l.still_needed(&switched), "停在選登入方式時切了帳號，再走到貼授權碼");
 }
 
 #[test]
@@ -139,7 +143,8 @@ fn _7526_在視窗裡登入成功_舊錯誤還看得到也不算() {
     watch(&mut l, &chat(&["❯ 繼續", EXPIRED]), T0);
     watch(&mut l, &code_page(), T0 + 5_000);
     watch(&mut l, "Login successful. Press Enter to continue\n", T0 + 9_000);
-    let after = chat(&["❯ 繼續", EXPIRED, "", "❯ /login", "  ⎿  Login successful"]);
+    let after = chat(&["❯ 繼續", EXPIRED, "❯ /login", "  ⎿  Login successful"]);
+    assert_eq!(crate::launch::claude_screen::classify(&after).map(|s| s.kind), Some(ClaudeScreenKind::Login), "巡檢還看得到舊錯誤");
     watch(&mut l, &after, T0 + 12_000);
     assert!(!l.still_needed(&NEVER));
     watch(&mut l, &chat(&["❯ /login", "  ⎿  Login successful", "", "❯ 繼續", EXPIRED]), T0 + 60_000);
