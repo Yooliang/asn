@@ -125,7 +125,7 @@ export function linkWorld({ env = { [LINK_SECRET_ENV]: SECRET, [LINK_WEB_ENV]: '
       backend: tab.backend, session, base: BASE, anon: 'anon', version: '0.4.1', emit: tab.host.emit,
       screen: { visible: () => tab.visible, onVisibility: fn => { watchers.add(fn); return () => watchers.delete(fn) } },
       win: { addEventListener: () => {}, removeEventListener: () => {} },
-      notice: { show: (ctx, key) => { tab.notice = key; tab.press = ctx.onAction }, hide: () => { tab.notice = '' } },
+      notice: { show: (ctx, late) => { tab.notice = late ? 'web_link_down' : 'web_bell_down'; tab.press = ctx.onAction }, hide: () => { tab.notice = '' } },
       bellDeps: { makeSocket: socketOf(world.bells), setTimer: fn => { tab.bellRetry = fn; return 1 }, clearTimer: () => {}, setBeat: () => 1, clearBeat: () => {}, log },
       linkDeps: { locks: locks && locks.of(tab), makeSocket: socketOf(world.sockets), storage: tab.storage, setTimer: time.set, clearTimer: time.clear, now: time.now, random: () => world.spread, log },
     })
