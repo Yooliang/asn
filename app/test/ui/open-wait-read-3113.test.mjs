@@ -43,10 +43,10 @@ async function handover({ tabs, roster }) {
   ui.tabs = tabs(pend.id)
   ui.active = pend.id
   await Vue.nextTick()
+  read.length = 0
   friends.value = roster
   await Vue.nextTick()
-  assert.equal(friends.value.length, roster.length, '名單在暫時列消失前要還在')
-  read.length = 0
+  assert.equal(launchPending.value.length, roster.length ? 0 : 1, '夥伴一上名單，暫時列當下就收')
   launchPending.value = []
   await Vue.nextTick()
   return pend.id
