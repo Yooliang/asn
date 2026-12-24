@@ -1,8 +1,10 @@
 import { getLocal, setLocal } from '../settings/local-prefs.mjs'
-import { EXPLORE_MAX_BYTES, readExplore } from './explore-content.mjs'
+import { EXPLORE_MAX_BYTES, localDay, readExplore } from './explore-content.mjs'
 
 export const EXPLORE_CACHE_KEY = 'asnExplore'
 export const EXPLORE_GAP_MS = 5 * 60_000
+export const EXPLORE_LOOK_MS = 60_000
+export const EXPLORE_STAY_MS = 30 * 60_000
 
 export const exploreCache = (storage = undefined) => ({
   load() {
@@ -18,10 +20,14 @@ export const exploreCache = (storage = undefined) => ({
 
 export const exploreState = () => ({ data: null, busy: false, failed: false })
 
+const shownKeys = (v, at) => [localDay(at), ...[v.ad, null, ...v.news, null, ...v.products].map(x => x?.key ?? '')].join(' ')
+
 export function createExplore({ st, api, cache = exploreCache(), platform, samples = false, now = () => Date.now(), log = s => console.warn('[ASN]', s) }) {
   let kept = null
   let loaded = false
   let at = -Infinity
+  let askedAt = -Infinity
+  let shown = ''
   let running = null
 
   const read = got => readExplore(got.text, { now: now(), platform, samples })
@@ -31,6 +37,7 @@ export function createExplore({ st, api, cache = exploreCache(), platform, sampl
     if (v.dropped.length) log(`探索有 ${v.dropped.length} 筆不能用，其餘照顯示：${v.dropped.slice(0, 5).join('；')}`)
     kept = got
     st.data = v
+    shown = shownKeys(v, now())
     return true
   }
   const first = () => {
@@ -42,6 +49,7 @@ export function createExplore({ st, api, cache = exploreCache(), platform, sampl
 
   async function refresh() {
     st.busy = true
+    askedAt = now()
     try {
       const got = await api.fetch(kept?.etag || null)
       if (got?.same === true && kept) show(kept)
@@ -59,8 +67,18 @@ export function createExplore({ st, api, cache = exploreCache(), platform, sampl
     } finally { st.busy = false; running = null }
   }
 
+  const stay = () => {
+    if (running || !kept) return
+    if (now() - askedAt >= EXPLORE_STAY_MS) { running = refresh(); return }
+    const v = read(kept)
+    if (!v.ok || shownKeys(v, now()) === shown) return
+    st.data = v
+    shown = shownKeys(v, now())
+  }
+
   return {
     st,
+    stay,
     open({ force = false } = {}) {
       first()
       if (running) return running
