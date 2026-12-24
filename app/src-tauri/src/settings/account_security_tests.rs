@@ -50,7 +50,7 @@ fn 換帳號不沿用上一個帳號的值_清掉副本後照起始值() {
 
 #[test]
 fn 登入與登出都清掉帳號安全性設定的副本() {
-    let src = include_str!("../accounts/account.rs");
+    let src = include_str!("../accounts/account.rs").replace("\r\n", "\n");
     for f in ["pub async fn auth_login(", "pub async fn auth_logout("] {
         let body = src.split(f).nth(1).and_then(|r| r.split("\n}\n").next()).unwrap_or_else(|| panic!("找不到 {f}"));
         assert!(body.contains("account_changed(&app.data_dir)?"), "{f} 要清副本");
