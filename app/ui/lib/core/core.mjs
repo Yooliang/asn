@@ -384,7 +384,7 @@ export class AsnCore {
         if (this.backlogAfterMs > 0 && fresh.length) await withTimeout(this.syncReads(true), Math.min(this.stepMs, BACKLOG_READ_WAIT_MS), 'readSync').catch(e => this.log(`read_sync skipped: ${e.message}`))
         const quiet = fresh.length > SPOOL_QUIET_OVER; let quietN = 0, quietLast = null
         for (const m of messages) {
-          if (!forMe(m)) continue   // 不是寄給本視窗（或還沒過期的舊名）的絕不處理、不 ack
+          if (!forMe(m)) continue
           try {
             if (!this.seen.has(m.id)) {
               this.seen.add(m.id)
