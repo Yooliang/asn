@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { registerHooks, stripTypeScriptTypes } from 'node:module'
 
 const BASE = 'http://relay.test'
-const WEB_ORIGIN = 'https://web.test'
+export const WEB_ORIGIN = 'https://web.test'
 const ENV = { SUPABASE_URL: BASE, SUPABASE_SERVICE_ROLE_KEY: 'test-service-key', ASN_WEB_ORIGINS: WEB_ORIGIN,
   ASN_LINE_LOGIN_CHANNEL_ID: '1234567890', ASN_LIFF_ORIGINS: 'https://liff.test', ASN_LIFF_ID: '1234567890-abcdefgh', ASN_LINE_PUSH_TOKEN: 'test-line-token' }
 const CLIENT = `export const createClient = () => ({
@@ -80,8 +80,7 @@ export async function relayWorld(db) {
     },
   }
 
-  async function call(action, { as, user = null, method = 'POST', query = {}, body = {}, web = null } = {}) {
-    const from = outbound.length, rpcFrom = rpcs.length
+  async function handle(req) {
     const realFetch = globalThis.fetch
     const real = globalThis.EdgeRuntime
     const background = []
@@ -89,16 +88,10 @@ export async function relayWorld(db) {
     globalThis.EdgeRuntime = { waitUntil: p => { background.push(p) } }
     globalThis.fetch = async (url, init) => { outbound.push({ to: String(url), body: init?.body ?? null }); return new Response('{}', { status: 200 }) }
     try {
-      const url = new URL(`${BASE}/relay`)
-      for (const [k, v] of Object.entries({ action, ...query })) url.searchParams.set(k, v)
-      const headers = { 'content-type': 'application/json' }
-      if (as) headers['x-relay-key'] = as
-      if (user) { headers['x-asn-user'] = `Bearer ${tokenOf(user, web?.session)}`; headers.authorization = headers['x-asn-user'] }
-      if (web) { headers.origin = WEB_ORIGIN; headers['x-asn-web'] = web.device }
-      const res = await entry(new Request(url, { method, headers, body: method === 'POST' ? JSON.stringify(body) : undefined }))
+      const res = await entry(req)
       const text = await res.text()
       for (let i = 0; i < background.length; i++) await background[i]
-      return { status: res.status, body: JSON.parse(text), sent: outbound.slice(from), rpcs: rpcs.slice(rpcFrom) }
+      return new Response(text, res)
     } finally {
       globalThis.fetch = realFetch
       if (real === undefined) delete globalThis.EdgeRuntime
@@ -106,7 +99,26 @@ export async function relayWorld(db) {
     }
   }
 
-  return { db, call, rpc, files, backend: world }
+  async function watch(run) {
+    const from = outbound.length, rpcFrom = rpcs.length
+    const { status, body } = await run()
+    return { status, body, sent: outbound.slice(from), rpcs: rpcs.slice(rpcFrom) }
+  }
+
+  async function call(action, { as, user = null, method = 'POST', query = {}, body = {}, web = null } = {}) {
+    const url = new URL(`${BASE}/relay`)
+    for (const [k, v] of Object.entries({ action, ...query })) url.searchParams.set(k, v)
+    const headers = { 'content-type': 'application/json' }
+    if (as) headers['x-relay-key'] = as
+    if (user) { headers['x-asn-user'] = `Bearer ${tokenOf(user, web?.session)}`; headers.authorization = headers['x-asn-user'] }
+    if (web) { headers.origin = WEB_ORIGIN; headers['x-asn-web'] = web.device }
+    return await watch(async () => {
+      const res = await handle(new Request(url, { method, headers, body: method === 'POST' ? JSON.stringify(body) : undefined }))
+      return { status: res.status, body: await res.json() }
+    })
+  }
+
+  return { db, call, handle, watch, rpc, files, backend: world }
 }
 
 const MOVES_ON_EVERY_CALL = { 'relay.nodes': ['last_seen_at'] }

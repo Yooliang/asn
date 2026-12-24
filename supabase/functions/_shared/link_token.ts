@@ -1,5 +1,7 @@
 import { json } from "./http_json.ts";
+import { linkUplinkEnabled } from "./link_uplink.ts";
 import { signHs256 } from "./presence_token.ts";
+import { sha256Hex } from "./signal.ts";
 
 export const LINK_TOKEN_ACTION = "link_token";
 export const LINK_SECRET_ENV = "ASN_LINK_TOKEN_SECRET";
@@ -8,7 +10,7 @@ export const LINK_TOKEN_TTL_SECONDS = 90;
 export const LINK_PER_MINUTE = 12;
 export const LINK_PER_HOUR = 120;
 
-export type LinkMe = { id: string; tenant_id: string | null };
+export type LinkMe = { id: string; tenant_id: string | null; key_hash?: string };
 
 export type LinkDeps = {
   env: (k: string) => string | undefined;
@@ -20,6 +22,7 @@ export type LinkClaims = {
   asn_scope: string;
   asn_tenant: string;
   asn_node: string;
+  asn_key?: string;
   iat: number;
   exp: number;
 };
@@ -30,6 +33,8 @@ export function linkClaims(me: { id: string; tenant_id: string }, nowMs: number)
   const iat = Math.floor(nowMs / 1000);
   return { asn_scope: LINK_SCOPE, asn_tenant: me.tenant_id, asn_node: me.id, iat, exp: iat + LINK_TOKEN_TTL_SECONDS };
 }
+
+export const linkKeyTag = async (keyHash: string) => (await sha256Hex("asn-link-key:" + keyHash)).slice(0, 32);
 
 export function linkDisabledResponse(): Response {
   return json(404, { error: "not_found" });
@@ -49,7 +54,9 @@ export async function handleLinkToken(deps: LinkDeps, me: LinkMe, web: boolean):
     return json(429, { error: "rate_limited" });
   }
   try {
-    const token = await signHs256(secret, linkClaims({ id: me.id, tenant_id: me.tenant_id }, nowMs));
+    const claims = linkClaims({ id: me.id, tenant_id: me.tenant_id }, nowMs);
+    if (me.key_hash && linkUplinkEnabled(deps.env)) claims.asn_key = await linkKeyTag(me.key_hash);
+    const token = await signHs256(secret, claims);
     console.info("link_token ok", me.id);
     const res = json(200, { token, expires_in: LINK_TOKEN_TTL_SECONDS });
     res.headers.set("cache-control", "no-store");

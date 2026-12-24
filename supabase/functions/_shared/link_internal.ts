@@ -19,6 +19,7 @@ type LinkCommand = { v: 1; op: "push"; nodes: string[]; frame: LinkFrame } | { v
 export const linkInternalEnabled = (env: LinkInternalDeps["env"]) => Boolean(env(LINK_INTERNAL_SECRET_ENV) && env(LINK_INTERNAL_URL_ENV));
 
 const bytesOfHex = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], (pair) => parseInt(pair, 16));
+export const bodyHash = async (body: string) => b64uBytes(bytesOfHex(await sha256Hex(body)));
 const outcomeOf = (e: unknown) => ((e as Error)?.name === "TimeoutError" ? "timeout" : "unreachable");
 
 async function callLink(deps: LinkInternalDeps, tenant: string | null, command: LinkCommand): Promise<Record<string, unknown> | null> {
@@ -33,7 +34,7 @@ async function callLink(deps: LinkInternalDeps, tenant: string | null, command: 
       asn_tenant: tenant,
       iat,
       exp: iat + LINK_INTERNAL_TTL_SECONDS,
-      bh: b64uBytes(bytesOfHex(await sha256Hex(body))),
+      bh: await bodyHash(body),
     });
     const res = await deps.fetch(url, {
       method: "POST",

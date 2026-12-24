@@ -6,10 +6,12 @@ const LINK_TOKEN_MAX_LENGTH = 2048
 const LINK_CONN_SECONDS = 1800
 const LINK_IAT_SKEW = 60
 const LINK_ID = /^[A-Za-z0-9_-]{1,64}$/
+const LINK_KEY_TAG = /^[0-9a-f]{32}$/
 const LINK_H_TENANT = 'x-asn-link-tenant'
 const LINK_H_NODE = 'x-asn-link-node'
 const LINK_H_IAT = 'x-asn-link-iat'
 const LINK_H_EXP = 'x-asn-link-exp'
+const LINK_H_KEY = 'x-asn-link-key'
 const LINK_PING = '{"v":1,"t":"ping"}'
 const LINK_PONG = '{"v":1,"t":"pong"}'
 const LINK_REPLACED = '{"v":1,"t":"replaced"}'
@@ -24,6 +26,19 @@ const LINK_REVOKE_GRACE = 5
 const LINK_REVOKE_KEEP = LINK_TOKEN_MAX_TTL + LINK_IAT_SKEW + LINK_REVOKE_GRACE
 const LINK_REVOKED_KEY = 'revoked'
 const LINK_ALL_NODES = '*'
+const LINK_UPLINK_SECRET_ENV = 'ASN_LINK_UPLINK_SECRET'
+const LINK_UPLINK_SCOPE = 'link-uplink'
+const LINK_UPLINK_HEADER = 'x-asn-link-uplink'
+const LINK_UPLINK_TTL = 30
+const LINK_UPLINK_ACTION = /^[a-z][a-z0-9_]{0,63}$/
+const LINK_UPLINK_FRAME_MAX = 1024 * 1024
+const LINK_UPLINK_MAX_BYTES = 256 * 1024
+const LINK_UPLINK_RES_MAX_BYTES = 1000 * 1024
+const LINK_UPLINK_TIMEOUT_MS = 15000
+const LINK_UPLINK_PER_CONN = 16
+const LINK_UPLINK_PER_OBJECT = 64
+const LINK_UPLINK_PER_MINUTE = 240
+const SUPABASE = 'https://etccgmkrosbzpltudlgt.supabase.co'
 
 const nowSec = () => Math.floor(Date.now() / 1000)
 
@@ -60,7 +75,51 @@ async function verifyClaims(secret, token, scope, maxTtl, now) {
 
 async function verifyLinkToken(secret, token, now) {
   const c = await verifyClaims(secret, token, LINK_SCOPE, LINK_TOKEN_MAX_TTL, now)
-  return c && LINK_ID.test(c.asn_node) ? { tenant: c.asn_tenant, node: c.asn_node, iat: c.iat, exp: c.exp } : null
+  if (!c || !LINK_ID.test(c.asn_node)) return null
+  return { tenant: c.asn_tenant, node: c.asn_node, iat: c.iat, exp: c.exp, key: LINK_KEY_TAG.test(c.asn_key) ? c.asn_key : '' }
+}
+
+const uplinkOn = (env) => Boolean(env && env.ASN_LINK_UPLINK_ENABLED === '1' && env[LINK_UPLINK_SECRET_ENV])
+
+function uplinkIdentity(req) {
+  const key = req.headers.get(LINK_H_KEY) || ''
+  return key ? { key } : { origin: (req.headers.get('origin') || '').slice(0, 200), agent: (req.headers.get('user-agent') || '').slice(0, 300) }
+}
+
+const toB64u = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+
+async function signClaims(secret, claims) {
+  const encoder = new TextEncoder()
+  const text = [{ alg: 'HS256', typ: 'JWT' }, claims].map((part) => toB64u(encoder.encode(JSON.stringify(part)))).join('.')
+  const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  return text + '.' + toB64u(new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(text))))
+}
+
+async function callRelay(env, conn, action, bytes) {
+  const abort = new AbortController()
+  const timer = setTimeout(() => abort.abort(), LINK_UPLINK_TIMEOUT_MS)
+  try {
+    const iat = nowSec()
+    const token = await signClaims(env[LINK_UPLINK_SECRET_ENV], {
+      asn_scope: LINK_UPLINK_SCOPE, asn_tenant: conn.tenant, asn_node: conn.node, ...(conn.key ? { asn_key: conn.key } : {}),
+      iat, exp: iat + LINK_UPLINK_TTL, bh: await sha256B64u(bytes),
+    })
+    const res = await fetch(`${SUPABASE}/functions/v1/relay?action=${action}`, {
+      method: 'POST', headers: { [LINK_UPLINK_HEADER]: token, 'content-type': 'application/json' }, body: bytes, redirect: 'manual', signal: abort.signal,
+    })
+    const raw = await readCapped(res, LINK_UPLINK_RES_MAX_BYTES)
+    return raw ? { status: res.status, b: JSON.parse(new TextDecoder().decode(raw)) } : { status: 502, b: { error: 'response_too_large' } }
+  } catch {
+    return abort.signal.aborted ? { status: 504, b: { error: 'timeout' } } : { status: 502, b: { error: 'unreachable' } }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+function answer(ws, id, status, b) {
+  if (!(ws.deserializeAttachment()?.connExp > nowSec())) return
+  const ok = status >= 200 && status < 300
+  sendQuiet(ws, JSON.stringify({ v: 1, t: 'res', id, ok, status, ...(ok ? {} : { err: typeof b?.error === 'string' ? b.error : 'failed' }), b }))
 }
 
 function linkCredential(req) {
@@ -113,6 +172,7 @@ export class AccountLink {
   constructor(state, env) {
     this.state = state
     this.env = env
+    this.inflight = new Map()
   }
 
   connections() {
@@ -124,11 +184,14 @@ export class AccountLink {
   }
 
   replaceNode(node) {
+    let up
     for (const c of this.connections()) {
       if (c.node !== node) continue
+      up = c.up
       sendQuiet(c.ws, LINK_REPLACED)
       retire(c.ws, LINK_CLOSE_REPLACED, 'replaced')
     }
+    return up
   }
 
   async revocations() {
@@ -182,8 +245,9 @@ export class AccountLink {
     if (tokenIat <= Math.max(revoked.get(node) ?? 0, revoked.get(LINK_ALL_NODES) ?? 0)) return unauthorized()
     const pair = new WebSocketPair()
     const [client, server] = Object.values(pair)
-    this.replaceNode(node)
-    server.serializeAttachment({ tenant, node, conn: crypto.randomUUID(), tokenExp, connExp: nowSec() + LINK_CONN_SECONDS })
+    const up = this.replaceNode(node)
+    const uplink = uplinkOn(this.env) ? { up, ...uplinkIdentity(req) } : {}
+    server.serializeAttachment({ tenant, node, conn: crypto.randomUUID(), tokenExp, connExp: nowSec() + LINK_CONN_SECONDS, ...uplink })
     this.state.setWebSocketAutoResponse(new WebSocketRequestResponsePair(LINK_PING, LINK_PONG))
     this.state.acceptWebSocket(server)
     await this.schedule()
@@ -210,23 +274,50 @@ export class AccountLink {
     const att = ws.deserializeAttachment()
     const now = nowSec()
     if (!att || !(att.connExp > now)) return closeQuiet(ws, 4401, 'expired')
-    if (typeof message !== 'string' || message.length > LINK_TOKEN_MAX_LENGTH + 64) return closeQuiet(ws, 1009, 'too large')
+    const uplink = uplinkOn(this.env)
+    const max = LINK_TOKEN_MAX_LENGTH + 64
+    if (typeof message !== 'string' || message.length > (uplink ? LINK_UPLINK_FRAME_MAX : max)) return closeQuiet(ws, 1009, 'too large')
     let msg
     try {
       msg = JSON.parse(message)
     } catch {
       return
     }
+    if (uplink && isRecord(msg) && msg.v === 1 && msg.t === 'req') return this.uplink(ws, msg)
+    if (message.length > max) return closeQuiet(ws, 1009, 'too large')
     if (!msg || msg.t !== 'renew') return
     const claims = await verifyLinkToken(this.env && this.env[LINK_SECRET_ENV], msg.token, now)
-    if (!(ws.deserializeAttachment().connExp > now)) return
+    const current = ws.deserializeAttachment()
+    if (!(current.connExp > now)) return
     if (!claims || claims.tenant !== att.tenant || claims.node !== att.node || claims.exp <= att.tokenExp) {
       return retire(ws, 4401, 'unauthorized')
     }
     const connExp = now + LINK_CONN_SECONDS
-    ws.serializeAttachment({ ...att, tokenExp: claims.exp, connExp })
+    ws.serializeAttachment({ ...current, tokenExp: claims.exp, connExp, ...(uplink && claims.key ? { key: claims.key } : {}) })
     await this.schedule()
     ws.send(JSON.stringify({ t: 'renewed', exp: connExp }))
+  }
+
+  async uplink(ws, msg) {
+    if (typeof msg.id !== 'string' || !LINK_ID.test(msg.id)) return
+    const { id } = msg
+    const conn = ws.deserializeAttachment()
+    const mine = this.inflight.get(conn.conn) ?? new Set()
+    if (mine.has(id)) return
+    const minute = Math.floor(nowSec() / 60)
+    const used = conn.up?.[0] === minute ? conn.up[1] : 0
+    if (used >= LINK_UPLINK_PER_MINUTE) return answer(ws, id, 429, { error: 'rate_limited' })
+    ws.serializeAttachment({ ...conn, up: [minute, used + 1] })
+    const total = [...this.inflight.values()].reduce((sum, ids) => sum + ids.size, 0)
+    if (mine.size >= LINK_UPLINK_PER_CONN || total >= LINK_UPLINK_PER_OBJECT) return answer(ws, id, 429, { error: 'busy' })
+    if (typeof msg.a !== 'string' || !LINK_UPLINK_ACTION.test(msg.a)) return answer(ws, id, 400, { error: 'bad_request' })
+    const bytes = new TextEncoder().encode(JSON.stringify({ v: 1, a: msg.a, q: msg.q, b: msg.b, s: msg.s, d: msg.d, o: conn.origin, ua: conn.agent }))
+    if (bytes.byteLength > LINK_UPLINK_MAX_BYTES) return answer(ws, id, 413, { error: 'too_large' })
+    this.inflight.set(conn.conn, mine.add(id))
+    const { status, b } = await callRelay(this.env, conn, msg.a, bytes)
+    mine.delete(id)
+    if (!mine.size) this.inflight.delete(conn.conn)
+    answer(ws, id, status, b)
   }
 
   webSocketClose(ws, code) {
@@ -247,6 +338,7 @@ async function forwardLink(req, env) {
   headers.set(LINK_H_NODE, claims.node)
   headers.set(LINK_H_IAT, String(claims.iat))
   headers.set(LINK_H_EXP, String(claims.exp))
+  headers.set(LINK_H_KEY, claims.key)
   headers.set('sec-websocket-protocol', LINK_PROTOCOL)
   const stub = env.ASN_LINK.get(env.ASN_LINK.idFromName(claims.tenant))
   return stub.fetch(new Request(req, { headers }))
@@ -271,8 +363,7 @@ async function readCapped(req, max) {
 }
 
 async function sha256B64u(bytes) {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
-  return btoa(String.fromCharCode(...digest)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  return toB64u(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)))
 }
 
 async function forwardInternal(req, env) {
@@ -312,9 +403,8 @@ export default {
     if (u.pathname === LINK_INTERNAL_PATH) return forwardInternal(req, env)
     if (SITE_PATHS.has(u.pathname)) return forwardSite(req, u)
     const path = u.pathname.startsWith('/v1/') ? u.pathname : '/v1/relay' + (u.pathname === '/' ? '' : u.pathname)
-    const sb = 'https://etccgmkrosbzpltudlgt.supabase.co'
     const direct = /^\/(auth|realtime|storage|rest|graphql)\/v1(\/|$)/.test(u.pathname)
-    const target = direct ? sb + u.pathname + u.search : sb + '/functions' + path + u.search
+    const target = direct ? SUPABASE + u.pathname + u.search : SUPABASE + '/functions' + path + u.search
     const headers = new Headers(req.headers)
     headers.delete('host')
     const cip = req.headers.get('cf-connecting-ip')
