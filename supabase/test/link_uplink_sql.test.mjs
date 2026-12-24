@@ -2,7 +2,7 @@ import { closeAtEnd } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { sha } from './_relay_entry.mjs'
-import { browser, get, guest, id, PC, pc, PHN, phone, post, skip, U1, world } from './_retry_world.mjs'
+import { browser, get, GUEST, guest, id, PC, pc, PHN, phone, post, skip, U1, world } from './_retry_world.mjs'
 import { both, linkedWorld } from './_uplink_world.mjs'
 import { readMigration } from '../tools/schema-lib.mjs'
 
@@ -26,6 +26,9 @@ const REFUSED = {
   '網頁已登出': [401, 'whoami', () => get(browser), w => w.db.exec('update relay.web_sessions set signed_out_at = now()')],
   '這一分鐘寄信太多': [429, 'send', () => post(phone, { to_node: PC, to_agent: 'p01', body: '超過上限的那一封' }),
     w => w.db.exec(`insert into relay.messages(tenant_id, from_node, to_node, body) select tenant_id, id, '${PC}', '洗版' from relay.nodes, generate_series(1, 30) where id = '${PHN}'`)],
+  '問別的帳號的設備目前的登入狀態（#6956）': [404, 'acct_list', () => post(phone, { node: GUEST, ask: true })],
+  '別的帳號來問這台的登入狀態（#6956）': [404, 'acct_list', () => post(guest, { node: PC, ask: true })],
+  '拿別人的簽章問自己帳號的設備（#6956）': [403, 'acct_list', () => ({ as: phone.as, user: guest.user, body: { node: PC, ask: true } })],
   '沒有這個動作': [404, 'no_such_action', () => post(pc)],
 }
 

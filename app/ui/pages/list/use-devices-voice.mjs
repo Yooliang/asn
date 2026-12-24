@@ -411,7 +411,6 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
         ? { ...(acctReady.value ? loggedOutFromStates(states, ['grok']) : {}), ...loggedOutFromCli(cliStatus.value) }
         : loginAsk.confirmed(node) ? loggedOutFromStates(states) : {}
     }, { immediate: true })
-    // 選著的廠牌變成不能選（剛查到沒登入）：改選第一個能選的，不停在反灰的卡片上
     watch(dlgVendors, rows => {
       if (!partnerDlg.open || !partnerDlg.node) return
       const cur = rows.find(m => m.id === partnerDlg.vendor)

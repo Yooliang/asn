@@ -220,14 +220,14 @@ pub fn wake_perm(ring: &Ring, wake: &tokio::sync::Notify) {
 }
 
 pub fn wake_acct(ring: &Ring, wake: &tokio::sync::Notify) {
-    wake_named(ring, wake, BellAction::WakeAcctSwitch);
+    wake_only(ring, wake, BellAction::WakeAcctSwitch);
 }
 
 pub fn wake_acct_report(ring: &Ring, wake: &tokio::sync::Notify) {
-    wake_named(ring, wake, BellAction::WakeAcctReport);
+    wake_only(ring, wake, BellAction::WakeAcctReport);
 }
 
-fn wake_named(ring: &Ring, wake: &tokio::sync::Notify, only: BellAction) {
+fn wake_only(ring: &Ring, wake: &tokio::sync::Notify, only: BellAction) {
     if ring_actions(ring) == [only] {
         wake.notify_one();
     }

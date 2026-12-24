@@ -139,7 +139,6 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
       } finally { reading.delete(node) }
     }))
   }
-  // 該讀的才讀（reportsDue）：沒讀過的、讀失敗且已過 retryMs 的、讀成功但距離上次超過 5 分鐘的（#2158：以前成功的永遠不重讀）。force＝剛登入：失敗的立刻重讀，不等時間
   const askReport = async node => {
     try {
       const v = await api.remoteAsk(node)

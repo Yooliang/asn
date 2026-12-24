@@ -82,6 +82,7 @@ supabase/
 - 序號每個節點一串（`relay.link_seq`），從那一列建立當下的秒數往上、逐一加一；`relay.link_log` 記哪一號是哪一則（只有編號，沒有內文），保留 3 天。先配號再推，推失敗會留下缺口，端一看到跳號就整批重拉。整套回復再重套後從當下秒數重新起算，要不退回舊號，這段期間推給該節點的則數得少於建立到重套之間經過的秒數。
 - 推送走 `_shared/link_internal.ts` 的 `pushLink`，逾時 3 秒；沒有連線或送不到就停在那一則。整段在背景跑，失敗只記 `link_push`、`link_internal` 加固定字樣，不影響寄信與發言。
 - 叫本機來領指令（#6222、#6223、#6224）：權限回答、終端核准、遠端密碼、帳號切換、看畫面、指紋核對六種，`ring` 旁另走 `pushCommand`，推一個 `{ v: 1, t: "cmd", kind }`，只有種類、沒有序號與內容。`public.asn_relay_link_cmd_target`（migration `20261224350000_link_cmd.sql`，唯讀）只給電腦、手機、無畫面節點，網頁與雲端節點不推；開關與上面相同。本機收到後照舊用節點金鑰走 HTTPS 領取，授權檢查都在那裡。
+- 選到別台時當場問登入狀態（#6956）：`acct_list` 帶 `ask: true`，授權照讀清單那一套（`asn_relay_acct_list`），過了才由 `askNode` 推一個 `{ v: 1, t: "cmd", kind: "acct_ask" }` 給那一台，那台立刻多回報一次帳號，不敲門鈴。給誰由 `public.asn_relay_link_cmd_node`（migration `20261224440000_link_cmd_node.sql`，唯讀，用設備代號查上一條那支函式）決定。回應是原本那份清單多一欄 `asked`：`true` 有送到、`false` 那台沒連著或送不到；後台或帳號沒開就沒有這一欄。部署順序：先套 migration，再發 relay 函式。回復檔 `supabase/rollback/20261224440000_link_cmd_node_down.sql`。
 - 部署順序：先套 migration，再發 relay 函式。回復檔 `supabase/rollback/20261224300000_link_push_down.sql`。
 
 ### 忙閒狀態頻道的權限規則

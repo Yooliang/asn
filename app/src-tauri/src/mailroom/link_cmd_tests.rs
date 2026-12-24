@@ -183,7 +183,7 @@ async fn _6956_當場問_旗標沒開一個請求都不送_開了才帶著問去
     assert_eq!(relay.acct_ask_signed("PC1", Some("token")).await.unwrap(), Value::Null);
     assert_eq!(backend.count("acct_list"), 0);
     let dir = tempfile::tempdir().unwrap();
-    crate::settings::update_in::<crate::settings::NamesDoc>(dir.path(), |d| d.link_enabled = true).unwrap();
+    crate::settings::update_in::<crate::settings::NamesDoc, _>(dir.path(), |d| d.link_enabled = true).unwrap();
     let _run = start_with(relay.clone(), dir.path(), pace()).expect("旗標開了就啟動");
     relay.acct_ask_signed("PC1", Some("token")).await.ok();
     assert_eq!(backend.count("acct_list"), 1);

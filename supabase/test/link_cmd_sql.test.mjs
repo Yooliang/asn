@@ -56,6 +56,22 @@ test('#6222 #6223 #6224 資料庫：只認有本機動作的節點（電腦、�
   assert.deepEqual(await targetOf(db, 'bell-pc'), { node: 'pc', tenant: T1 })
 })
 
+test('#6956 用設備代號找要問的那一台：跟指令下行同一個條件，網頁、雲端、停用的、旗標沒開的都不給；前端叫不到，回復檔拿得掉', { skip }, async () => {
+  const db = await freshDb()
+  const nodeOf = async id => (await db.query('select public.asn_relay_link_cmd_node($1) r', [id])).rows[0].r
+  assert.equal(await nodeOf('pc'), null, '旗標沒開')
+  await db.exec(FLAG(T1, 'true'))
+  for (const [node, want] of Object.entries({ pc: T1, phone: T1, headless: T1, web: null, cloud: null, gone: null, other: null, nobody: null })) {
+    assert.deepEqual(await nodeOf(node), want && { node, tenant: want }, node)
+  }
+  for (const role of ['anon', 'authenticated']) {
+    const { rows: [{ ok }] } = await db.query(`select has_function_privilege('${role}', 'public.asn_relay_link_cmd_node(text)', 'execute') ok`)
+    assert.equal(ok, false, role)
+  }
+  await db.exec(runnable(fs.readFileSync(new URL('../rollback/20261224440000_link_cmd_node_down.sql', import.meta.url), 'utf8')))
+  await assert.rejects(nodeOf('pc'), /asn_relay_link_cmd_node/)
+})
+
 test('#6222 #6223 #6224 資料庫查不到、出錯：不推、不丟錯，記錄只有固定字樣', async () => {
   const lines = []
   const saved = console.warn
