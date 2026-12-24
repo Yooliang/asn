@@ -110,6 +110,13 @@ export const demoBackend = ({ chats, cards, self, nameTaken }, clock = () => Dat
     },
     relay_room_read: readRoom, android_room_read: readRoom, relay_room_post: postRoom, android_room_post: postRoom,
   }
+  const launch = async ({ body }, next) => {
+    await openPartner(body.node, body, next)
+    const id = newId()
+    launched.add(id)
+    return { id }
+  }
+  const withLaunches = (r, { ids }) => ({ ...r, launches: (ids ?? []).filter(id => launched.has(id)).map(id => ({ id, status: 'ok' })) })
   const acts = {
     relay_chat_history: ({ node, agent, before, limit }) => ({
       messages: (logs.get(keyOf(node, agent)) ?? []).filter(m => !before || m.created_at < before).slice(-(limit || 50)),
@@ -124,17 +131,14 @@ export const demoBackend = ({ chats, cards, self, nameTaken }, clock = () => Dat
     device_rename: rename,
     android_known_rename: rename,
     partner_launch_local: async ({ req }, next) => { await openPartner(self, req, next); return { ok: true } },
-    relay_launch: async ({ body }, next) => {
-      await openPartner(body.node, body, next)
-      const id = newId()
-      launched.add(id)
-      return { id }
-    },
+    relay_launch: launch,
+    android_launch: launch,
   }
   const seen = {
     relay_list: withChanges,
     relay_rooms: r => ({ ...r, rooms: [...(r.rooms ?? []), ...[...rooms.values()].map(roomRow)] }),
-    relay_launchers: (r, { ids }) => ({ ...r, launches: (ids ?? []).filter(id => launched.has(id)).map(id => ({ id, status: 'ok' })) }),
+    relay_launchers: withLaunches,
+    android_launchers: withLaunches,
   }
   return async (cmd, args, next) => {
     if (Object.hasOwn(acts, cmd)) return acts[cmd](args ?? {}, next)

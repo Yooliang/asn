@@ -37,3 +37,10 @@ test('#7105 示範站更新頁查得到結果；個人頁的台數和設備頁�
   assert.equal(await invoke('update_check'), null)
   assert.equal((await invoke('auth_account_info')).node_count, (await invoke('relay_list')).members.length)
 })
+
+test('#7105 示範站網頁版情境用的開夥伴指令，答得跟電腦版那一組一樣', async () => {
+  const invoke = demoInvoke()
+  assert.deepEqual(await invoke('android_launchers', {}), await invoke('relay_launchers', { ids: null }))
+  const { id } = await invoke('android_launch', { body: { node: 'Q', name: '小幫手', cwd: 'D:/work', first_message: null, profile: 'claude' } })
+  assert.deepEqual((await invoke('android_launchers', { ids: [id] })).launches, [{ id, status: 'ok' }])
+})
