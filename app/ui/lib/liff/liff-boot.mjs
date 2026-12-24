@@ -4,7 +4,7 @@ import { liffRoute } from './liff-route.mjs'
 
 export function mountLiff({ Vue, login, hostCall, page, el = '#app', log = console.warn }) {
   const nav = (path, { replace = false } = {}) => page.history[replace ? 'replaceState' : 'pushState'](null, '', path)
-  const app = createLiffApp({ hostCall, nav, reactive: Vue.reactive, log })
+  const app = createLiffApp({ hostCall, nav, login, reactive: Vue.reactive, log })
   let mounted = false
   const mount = () => {
     if (mounted) return
@@ -22,6 +22,8 @@ export function mountLiff({ Vue, login, hostCall, page, el = '#app', log = conso
           mount()
         } else if (phase === 'ready') {
           landed = app.open(liffRoute(page.location.pathname)).then(mount)
+        } else if (phase === 'consent') {
+          landed = app.openConsent(liffRoute(page.location.pathname)).then(mount)
         }
       },
     },
