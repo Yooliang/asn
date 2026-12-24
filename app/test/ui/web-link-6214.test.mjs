@@ -50,7 +50,7 @@ run('#6214 旗標開：拿網頁節點自己的憑證連 /link，憑證只放子
   assert.deepEqual([claims.asn_tenant, claims.asn_node], [ME.tenant_id, ME.id])
   assert.deepEqual(w.tenants, [ME.tenant_id])
   assert.equal(w.tabs[0].services.link.state(), 'connected')
-  assert.deepEqual(s.sent, [{ v: 1, t: 'resume', cursor: 0 }])
+  assert.deepEqual(s.sent, [{ v: 1, t: 'hello', kind: 'web', ver: '0.4.1' }, { v: 1, t: 'resume', cursor: 0 }])
   assert.equal(w.bells.length, 1)
   assert.ok(!w.bells[0].closed)
   s.push('不是 JSON ' + w.issued[0])

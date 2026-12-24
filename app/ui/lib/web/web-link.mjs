@@ -20,7 +20,7 @@ export function createCursorStore({ node, storage }) {
 }
 
 export function createWebLink({
-  backend, base, emit, screen,
+  backend, base, emit, screen, version,
   locks = globalThis.navigator?.locks,
   makeChannel = typeof globalThis.BroadcastChannel === 'function' ? name => new globalThis.BroadcastChannel(name) : null,
   makeSocket,
@@ -47,7 +47,7 @@ export function createWebLink({
       if (frame.t === 'resync') link?.resynced(link.top())
     }
     link = createLinkLine({
-      base, askToken: () => backend.call('link_token', { body: {} }), sink, store: createCursorStore({ node, storage }),
+      base, askToken: () => backend.call('link_token', { body: {} }), sink, store: createCursorStore({ node, storage }), hello: { kind: 'web', ver: version },
       makeSocket, setTimer, clearTimer, now, log,
     })
     link.start()

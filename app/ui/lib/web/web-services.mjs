@@ -6,7 +6,7 @@ import { createPresence } from './web-presence.mjs'
 const defaultNotice = { show: ctx => notify('web_bell_down', {}, ctx), hide: () => withdraw('web_bell_down') }
 
 export function createWebServices({ backend, session, base, anon, version, screen, emit, win = globalThis, bellDeps = {}, linkDeps = {}, notice = defaultNotice }) {
-  const link = createWebLink({ backend, base, emit, screen, ...linkDeps })
+  const link = createWebLink({ backend, base, emit, screen, version, ...linkDeps })
   const bell = createBell({
     backend, base, anon, emit, ...bellDeps,
     onWho: who => link.configure(who),
