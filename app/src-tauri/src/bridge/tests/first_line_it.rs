@@ -89,6 +89,9 @@ async fn 沒有第一句話不留東西_存檔壞掉照常() {
     assert!(!on_disk(&h));
     std::fs::write(h.work.path().join("first-lines.json"), "{壞掉").unwrap();
     restart(&mut h, T0 + 1000).await;
+    h.core.pull("start", T0 + 1000).await;
+    h.core.pull("test", T0 + 1500).await;
+    assert_eq!(h.core.log.count("first-lines.json unreadable"), 1);
     h.core.on_launched(opened(8, "你好"), T0 + 2000).await;
     assert_eq!(handed(&h, 8), 1);
 }

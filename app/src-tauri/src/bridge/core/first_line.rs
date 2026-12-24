@@ -10,13 +10,25 @@ const GAVE_UP: &str = "等了一天都沒辦法把第一句話交給新夥伴，
 pub(super) struct FirstLines {
     items: Vec<Value>,
     file: PathBuf,
+    unreadable: Option<String>,
+}
+
+fn read(file: &Path) -> Result<Vec<Value>, String> {
+    match std::fs::read_to_string(file) {
+        Ok(text) => serde_json::from_str(&text).map_err(|e| format!("line {} column {}", e.line(), e.column())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 impl FirstLines {
     pub(super) fn load(work_dir: &Path) -> FirstLines {
         let file = work_dir.join(FILE);
-        let items = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-        FirstLines { items, file }
+        let (items, unreadable) = match read(&file) {
+            Ok(items) => (items, None),
+            Err(why) => (vec![], Some(why)),
+        };
+        FirstLines { items, file, unreadable }
     }
 
     fn save(&self) -> std::io::Result<()> {
@@ -66,6 +78,9 @@ impl Core {
     }
 
     pub(super) async fn drop_overdue_first_lines(&mut self) {
+        if let Some(why) = self.first_lines.unreadable.take() {
+            self.log.line(&format!("{FILE} unreadable, ignored: {why}"));
+        }
         for x in self.first_lines.overdue(self.now, &self.pending) {
             let Some(m) = Mail::from_json(&x) else { continue };
             self.log.line(&format!("first line of launch {} not delivered in a day: given up", m.id));
