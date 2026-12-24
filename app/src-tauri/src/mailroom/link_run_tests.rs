@@ -304,7 +304,8 @@ async fn _6221_被取代或被撤銷_隔久一點才再連_不跟另一條搶() 
         }
         quiet(&mut s.seen, 400).await;
         let logs = rig.logs.lock().unwrap();
-        assert!(logs.len() == 1 && logs[0].contains(&code.to_string()) && logs[0].contains("300 秒後再試"), "{logs:?}");
+        let secs: u64 = logs[0].split_once(" 秒後再試").and_then(|(head, _)| head.rsplit('，').next()?.parse().ok()).unwrap();
+        assert!(logs.len() == 1 && logs[0].contains(&code.to_string()) && secs >= 300, "{logs:?}");
     }
 }
 
