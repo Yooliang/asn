@@ -71,3 +71,86 @@ fn _7526_守門_監看每次發布都記_關掉就清() {
     assert!(body("pub(super) fn publish_notices(").contains(".note(notices.iter(), crate::heartbeat::now_ms())"));
     assert!(body("pub(super) fn clear_published(").contains("LOGIN_SINCE.lock().unwrap_or_else(|e| e.into_inner()).clear()"));
 }
+
+const RULE: &str = "────────────────────────────────────────";
+const EXPIRED: &str = "  ⎿  Login expired · Please run /login";
+const REVOKED: &str = "  ⎿  OAuth token revoked · Please run /login";
+
+fn chat(rows: &[&str]) -> String {
+    format!("{}\n\n{RULE}\n❯ \n{RULE}\n  ? for shortcuts\n", rows.join("\n"))
+}
+
+fn menu() -> String {
+    include_str!("../../../tests/fixtures/term-screens/claude-login-method.txt").replace("\r\n", "\n")
+}
+
+fn code_page() -> String {
+    include_str!("../../../tests/fixtures/login-code/claude-login-code-after-menu.txt").replace("\r\n", "\n")
+}
+
+fn watch(l: &mut LoginSince, text: &str, now: u64) {
+    l.mark("a", text);
+    let code = crate::launch::claude_screen::classify(text).map(|s| status_code(s.kind));
+    seen(l, &code.map(|c| ("a", c)).into_iter().collect::<Vec<_>>(), now);
+}
+
+#[test]
+fn _7526_甲失效_切到乙也失效_再錯一次或按登入停在貼授權碼_入口都還在() {
+    let switched = logged_in_at(T0 + 30_000);
+    let start = || {
+        let mut l = LoginSince::default();
+        watch(&mut l, &chat(&["❯ 繼續", EXPIRED]), T0);
+        assert!(l.still_needed(&NEVER));
+        watch(&mut l, &chat(&["❯ 繼續", EXPIRED]), T0 + 40_000);
+        assert!(!l.still_needed(&switched), "切了帳號，畫面還是舊的錯誤，先不算");
+        l
+    };
+    for again in [vec!["❯ 繼續", EXPIRED, "", "❯ 再試一次", EXPIRED], vec!["❯ 繼續", EXPIRED, "", "❯ 繼續", EXPIRED], vec!["❯ 繼續", REVOKED]] {
+        let mut l = start();
+        watch(&mut l, &chat(&again), T0 + 50_000);
+        assert!(l.still_needed(&switched), "切換之後又錯一次：{again:?}");
+        watch(&mut l, &chat(&again), T0 + 90_000);
+        assert!(l.still_needed(&switched));
+    }
+    let mut l = start();
+    watch(&mut l, &menu(), T0 + 50_000);
+    assert!(l.still_needed(&switched), "走到選登入方式");
+    watch(&mut l, &code_page(), T0 + 55_000);
+    assert!(l.still_needed(&switched), "停在貼授權碼");
+    watch(&mut l, &code_page(), T0 + 600_000);
+    assert!(l.still_needed(&switched), "一直停著也還在");
+    assert!(!l.still_needed(&logged_in_at(T0 + 700_000)), "登入好了就收掉");
+}
+
+#[test]
+fn _7526_視窗變寬變窄_或捲掉幾行_不算又錯一次() {
+    let switched = logged_in_at(T0 + 30_000);
+    let mut l = LoginSince::default();
+    watch(&mut l, &chat(&["❯ 前一句", EXPIRED, "", "❯ 請把這一份很長的說明整理好", EXPIRED]), T0);
+    watch(&mut l, &chat(&["❯ 前一句", EXPIRED, "", "❯ 請把這一份很長的", "  說明整理好", EXPIRED]), T0 + 40_000);
+    assert!(!l.still_needed(&switched));
+    watch(&mut l, &chat(&["❯ 請把這一份很長的說明整理好", EXPIRED]), T0 + 50_000);
+    assert!(!l.still_needed(&switched));
+}
+
+#[test]
+fn _7526_在視窗裡登入成功_舊錯誤還看得到也不算() {
+    let mut l = LoginSince::default();
+    watch(&mut l, &chat(&["❯ 繼續", EXPIRED]), T0);
+    watch(&mut l, &code_page(), T0 + 5_000);
+    watch(&mut l, "Login successful. Press Enter to continue\n", T0 + 9_000);
+    let after = chat(&["❯ 繼續", EXPIRED, "", "❯ /login", "  ⎿  Login successful"]);
+    watch(&mut l, &after, T0 + 12_000);
+    assert!(!l.still_needed(&NEVER));
+    watch(&mut l, &chat(&["❯ /login", "  ⎿  Login successful", "", "❯ 繼續", EXPIRED]), T0 + 60_000);
+    assert!(l.still_needed(&logged_in_at(T0 + 8_000)), "登入成功之後又壞了，照樣算");
+}
+
+#[test]
+fn _7526_守門_兩條監看都把畫面交給它() {
+    for src in [include_str!("watch.rs"), include_str!("account_watch.rs")] {
+        let src = crate::settings::src_scan::prod_source(src);
+        let (mark, publish) = (src.find("super::notices::mark_login(&id, text)").unwrap(), src.find("super::notices::publish_notices(").unwrap());
+        assert!(mark < publish);
+    }
+}
