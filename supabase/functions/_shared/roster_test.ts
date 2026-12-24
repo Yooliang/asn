@@ -135,3 +135,14 @@ Deno.test("state_source（#6339）：小寫英數與連字號、20 字以內的�
   assertEquals(out.map((a) => "state_source" in a), [true, false, false, false, false, false, false, true], "格式不對就沒有這個鍵");
   assertEquals(out.map((a) => a.name), ["A", "B", "C", "D", "E", "F", "G", "H"], "名單本身不受影響");
 });
+
+Deno.test("progress_at（#7006）：正整數才轉送，太離譜的時間由資料庫擋；其餘不帶這個鍵，舊版橋的名單逐字不變", () => {
+  const at = 1_800_000_000_000;
+  const out = normalizeRosterAgents([
+    { name: "A", progress_at: at }, { name: "B" }, { name: "C", progress_at: String(at) }, { name: "D", progress_at: 0 },
+    { name: "E", progress_at: -1 }, { name: "F", progress_at: at + 0.5 }, { name: "G", progress_at: null }, { name: "H", progress_at: Number.MAX_SAFE_INTEGER + 2 },
+  ]);
+  assertEquals(out.map((a) => a.progress_at), [at, undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
+  assertEquals(out.map((a) => "progress_at" in a), [true, false, false, false, false, false, false, false], "格式不對就沒有這個鍵");
+  assertEquals(out.map((a) => a.name), ["A", "B", "C", "D", "E", "F", "G", "H"], "名單本身不受影響");
+});
