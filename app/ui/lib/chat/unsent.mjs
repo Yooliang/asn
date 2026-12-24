@@ -4,9 +4,13 @@ import { plainChineseError } from '../notice/plain-errors.mjs'
 import { PEND_ACTS, PEND_TEXT } from '../photo/pending-attach.mjs'
 import { friendlySendError } from '../partner/display-only.mjs'
 
-export const UNSENT_TEXT = Object.freeze({ busy: PEND_TEXT.busy, unknown: '現在送不出去，請稍後再試。', label: '沒有送到的訊息' })
+export const UNSENT_TEXT = Object.freeze({ busy: PEND_TEXT.busy, unknown: '現在送不出去，請稍後再試。', label: '沒有送到的訊息', cut: '還在送的時候 ASN 就關掉了，不確定對方有沒有收到。' })
 const [RETRY, REMOVE] = PEND_ACTS
 export const UNSENT_ACTS = Object.freeze([RETRY, Object.freeze({ key: 'edit', label: '修改' }), REMOVE])
+
+const KEEP_ROWS = 50
+const KEEP_CHARS = 200_000
+const keptOpts = ({ voice, replySeq, clientId } = {}) => ({ ...(voice === true ? { voice } : {}), ...(Number.isInteger(replySeq) ? { replySeq } : {}), ...(typeof clientId === 'string' && clientId ? { clientId } : {}) })
 
 export const createPostText = ({ hub, getCore }) => async (id, text, opts) => {
   if (isRoomChat(id)) return (await hub.post(roomIdOf(id), text, { replySeq: opts?.replySeq, sent: opts?.sent })) ? { ok: true } : { ok: false, error: hub.st.note }
@@ -48,5 +52,20 @@ export function createUnsent({ post, changed = () => {}, now = () => Date.now(),
     drop(id, n)
     changed(id)
   }
-  return { rows, send, act, clear: id => { kept.delete(id) } }
+  function saved() {
+    let left = KEEP_CHARS
+    const all = [...kept].flatMap(([id, l]) => l.filter(e => !e.seq).map(({ text, opts, why, busy, t }) => ({ id, text, opts: keptOpts(opts), why: busy ? '' : why, t })))
+    return all.sort((a, b) => b.t - a.t).slice(0, KEEP_ROWS).filter(e => (left -= e.text.length) >= 0).reverse()
+  }
+  function restore(list) {
+    const good = (Array.isArray(list) ? list : []).filter(e => e && typeof e.id === 'string' && e.id && typeof e.text === 'string' && e.text)
+    const back = new Map()
+    for (const { id, text, opts, why, t } of good) {
+      last += 1
+      const e = { n: last, text, opts: { clientId: newId(), ...keptOpts(opts ?? {}) }, why: typeof why === 'string' && why ? why : UNSENT_TEXT.cut, busy: false, first: false, t: Number.isFinite(t) ? t : now() }
+      back.set(id, [...(back.get(id) ?? []), e])
+    }
+    for (const [id, l] of back) { kept.set(id, [...l, ...(kept.get(id) ?? [])]); changed(id) }
+  }
+  return { rows, send, act, saved, restore, clear: id => { kept.delete(id) } }
 }

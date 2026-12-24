@@ -210,7 +210,7 @@ const rosterScreen = windowScreen({ ...pageScreen, visible: () => true }, async 
 export const core = new AsnCore({
   transport, store: store('chats'), selfNode: info.node, windowName: info.window_name,
   isChatVisible: chatShownId, isActive: () => rosterScreen.visible(), screen: rosterScreen, network: pageNetwork,
-  aliases: info.old_names,
+  aliases: info.old_names, unsent: { saved: () => unsent.saved(), restore: l => unsent.restore(l) },
   pollMs: info.poll_ms, rosterMs: info.roster_ms, backlogAfterMs: isPhone || isWeb ? PHONE_BACKLOG_AFTER_MS : 0,
   log: m => console.info('[ASN]', m),
 })
@@ -300,7 +300,7 @@ export const logs = reactive({})
 export const wideLogs = reactive({})
 export const unsent = createUnsent({
   post: createPostText({ hub, getCore: () => core }),
-  changed: id => pushLog(id),
+  changed: id => { pushLog(id); core.saveSoon() },
 })
 export const pushLog = id => {
   const room = isRoomChat(id)
