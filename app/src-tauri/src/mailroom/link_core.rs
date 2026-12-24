@@ -8,7 +8,6 @@ const TOO_OLD: &str = "too_old";
 const TOO_NEW: &str = "too_new";
 const MISMATCH: &str = "mismatch";
 
-#[cfg(test)]
 pub(crate) fn version_note(why: &str) -> &'static str {
     match why {
         TOO_OLD => "這一版的即時連線太舊，後台已經不支援；先照一般方式收信，更新後會恢復",
@@ -86,7 +85,6 @@ impl LinkCore {
         LinkCore { cfg, hello: None, phase: "stopped", fallback: false, cursor: cfg.cursor, fails: 0, misses: 0, ping_outstanding: false, resyncing: false, next_ping_at: None, reconnect_at: None, pending: BTreeMap::new() }
     }
 
-    #[cfg(test)]
     pub(crate) fn with_hello(mut self, kind: &str, ver: &str) -> LinkCore {
         self.hello = Some(json!({"v": LINK_VERSION, "t": "hello", "kind": kind, "ver": ver}));
         self
