@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { pickSections, startPick } from '../../ui/lib/launch/model-choices.mjs'
 import { cleanPiModels } from '../../ui/lib/launch/pi-models.mjs'
 import { NO_LIST_NOTE, createPiSwitcher, piChoices, skippedNote } from '../../ui/lib/launch/model-pi.mjs'
-import { PI_MODEL_HINT, buildOpRequest, opErrorText, opFormError, parsePiModel, piModelWire } from '../../ui/lib/partner/partner-ops.mjs'
+import { PI_MODEL_HINT, buildOpRequest, opErrorText, parsePiModel, piModelWire } from '../../ui/lib/partner/partner-ops.mjs'
 import { runPartnerOp } from '../../ui/lib/partner/partner-ops-ui.mjs'
 
 const vectors = name => JSON.parse(readFileSync(new URL(`../../../shared/test-vectors/${name}.json`, import.meta.url), 'utf8'))
@@ -17,13 +17,14 @@ const fast = (api, f, op, input, h) => runPartnerOp(api, f, op, input, { ...h, s
 test('#6633 電腦端收得下的都列得出來、送得出去，拆法跟電腦端一樣', () => {
   const withProvider = SPEC.accept.filter(a => a.provider).map(a => a.spec)
   assert.deepEqual(listed(choicesOf(withProvider)).sort(), [...withProvider].sort())
+  const { problem } = choicesOf([]).typed
   for (const a of SPEC.accept) {
     assert.deepEqual(parsePiModel(a.spec), { provider: a.provider, model: a.model }, a.spec)
-    assert.equal(opFormError(friend, 'model', { model: a.spec }), '', a.spec)
+    assert.equal(problem(a.spec), '', a.spec)
     assert.equal(buildOpRequest(friend, 'model', { model: a.spec }).model, a.wire)
     assert.ok(a.wire.length <= 100)
   }
-  for (const bad of SPEC.reject) assert.equal(opFormError(friend, 'model', { model: bad }), PI_MODEL_HINT, bad)
+  for (const bad of SPEC.reject) assert.equal(problem(bad), PI_MODEL_HINT, bad)
 })
 
 test('#6633 統一型號規則裡 pi 收得下的都列；含 +、斜線、中括號的不列，寫出有幾個；不合法的一個都不出現', () => {
