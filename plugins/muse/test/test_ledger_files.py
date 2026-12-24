@@ -1,0 +1,190 @@
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PLUGIN = os.path.dirname(HERE)
+sys.path.insert(0, PLUGIN)
+import ledger_files as files
+
+VECTORS = os.path.join(HERE, "..", "..", "..", "shared", "test-vectors",
+                       "ledger-files.json")
+with open(VECTORS, encoding="utf-8") as f:
+    CASES = json.load(f)["cases"]
+
+OPS = {
+    "sync": lambda l, room, cloud, now: files.ledger_sync(
+        l, room, now, **cloud),
+    "accept": files.ledger_accept, "report": files.ledger_report,
+    "reported": files.ledger_reported, "mailbox": files.ledger_mailbox,
+    "take": files.ledger_take, "mark": files.ledger_mark,
+    "trim": files.ledger_trim, "purge": files.ledger_purge,
+    "sweep": files.ledger_sweep, "boot": files.ledger_boot,
+    "wipe": files.ledger_wipe,
+}
+
+WORK = """
+import os, signal, sys
+sys.path.insert(0, sys.argv[1])
+import ledger_files as B
+home, kill_at, now = sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
+step = [0]
+def tick(point):
+    step[0] += 1
+    if step[0] == kill_at:
+        os.kill(os.getpid(), signal.SIGKILL)
+l = B.Ledger(home, step=tick)
+assert l.open_writer()
+def ok(got):
+    assert "error" not in got, got
+    return got
+me = "p:a"
+all_mail = [{"seq": i, "at": "2026-12-%02dT00:00:00Z" % i, "from": "n:W/x",
+             "body": "b", "for_me": i % 3 != 0} for i in range(1, 13)]
+zero = {"read_seq": 0, "delivered_seq": 0, "acked_seq": 0, "acked_ahead": []}
+ok(B.ledger_boot(l))
+got = ok(B.ledger_sync(l, "dm-1", now, kind="pair", cursors={me: zero},
+                       members=[{"id": me, "visible_from_seq": 0}]))
+while got["written_seq"] < 12:
+    since = got["written_seq"]
+    page = [m for m in all_mail if m["seq"] > since][:5]
+    got = ok(B.ledger_accept(l, "dm-1", {
+        "since": since, "seen_from": 0, "last_seq": 12,
+        "full": page[-1]["seq"] < 12, "views": {me: page}}))
+for letter in ok(B.ledger_mailbox(l, now))["letters"]:
+    seq = letter["seq"]
+    ok(B.ledger_take(l, "dm-1", me, seq, "w%d" % now, now))
+    ok(B.ledger_mark(l, "dm-1", me, {"step": "done", "seqs": [seq]}, now))
+    if seq % 4 == 0:
+        ok(B.ledger_trim(l, "dm-1", now))
+ok(B.ledger_trim(l, "dm-1", now))
+ok(B.ledger_purge(l, now))
+print(step[0])
+"""
+
+RACE = """
+import sys
+sys.path.insert(0, sys.argv[1])
+import ledger_files as B
+got = B.ledger_take(B.Ledger(sys.argv[2]), "dm-1", "p:a", 1, sys.argv[3], 5)
+print("ok" if got.get("ok") else got["error"])
+"""
+
+
+def disk_of(root):
+    found = {}
+    for folder, _, names in os.walk(root):
+        for name in names:
+            path = os.path.join(folder, name)
+            key = os.path.relpath(path, root)
+            with open(path, encoding="utf-8") as f:
+                if name.endswith(".json"):
+                    found[key] = json.load(f)
+                elif name.endswith(".jsonl"):
+                    found[key] = [json.loads(line) for line in f]
+    return found
+
+
+class LedgerFilesTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.home = self.temp.name
+
+    def one_letter(self):
+        ledger = files.Ledger(self.home)
+        self.assertTrue(ledger.open_writer())
+        self.addCleanup(ledger.close_writer)
+        for name, args in [("sync", ["dm-1", {
+                "kind": "pair", "members": [
+                    {"id": "p:a", "visible_from_seq": 0}]}, 1]),
+                ("accept", ["dm-1", {
+                    "since": 0, "seen_from": 0, "last_seq": 1, "full": False,
+                    "views": {"p:a": [{
+                        "seq": 1, "at": "2026-12-20T00:00:00Z", "from": "x",
+                        "body": "b", "for_me": True}]}}])]:
+            self.assertTrue(OPS[name](ledger, *args).get("ok"))
+        return ledger
+
+    def test_same_answers_and_files_as_node(self):
+        for index, case in enumerate(CASES):
+            with self.subTest(case["name"]):
+                ledger = files.Ledger(os.path.join(self.home, str(index)))
+                os.mkdir(os.path.join(self.home, str(index)))
+                self.assertTrue(ledger.open_writer())
+                for step in case["steps"]:
+                    name, *args = step["op"]
+                    self.assertEqual(OPS[name](ledger, *args), step["got"],
+                                     step["op"])
+                self.assertEqual(disk_of(ledger.root), case["disk"])
+                ledger.close_writer()
+
+    def test_only_one_writer(self):
+        ledger = self.one_letter()
+        other = files.Ledger(self.home)
+        self.assertFalse(other.open_writer())
+        self.assertEqual(files.ledger_sync(other, "dm-1", 1, members=[]),
+                         {"error": "not_writer"})
+        ledger.close_writer()
+        self.assertTrue(other.open_writer())
+        other.close_writer()
+
+    def test_live_node_writer_blocks(self):
+        os.mkdir(os.path.join(self.home, "ledger"))
+        path = os.path.join(self.home, "ledger", "node.writer.pid")
+        ledger = files.Ledger(self.home)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"pid": os.getpid(),
+                       "start": files.started_at(os.getpid())}, f)
+        self.assertFalse(ledger.open_writer())
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"pid": os.getpid(), "start": "1"}, f)
+        self.assertTrue(ledger.open_writer())
+        ledger.close_writer()
+
+    def test_two_programs_claim_the_same_letter(self):
+        self.one_letter()
+        runs = [subprocess.Popen(
+            [sys.executable, "-c", RACE, PLUGIN, self.home, f"by{i}"],
+            stdout=subprocess.PIPE, text=True) for i in range(6)]
+        said = [run.communicate()[0].strip() for run in runs]
+        self.assertEqual(sorted(said), ["ok"] + ["taken"] * 5)
+
+    def test_killed_at_every_write(self):
+        def work(home, kill_at, now):
+            return subprocess.run(
+                [sys.executable, "-c", WORK, PLUGIN, home, str(kill_at),
+                 str(now)], capture_output=True, text=True)
+
+        now = 1797724800000
+        steps = int(work(self.home, 0, now).stdout)
+        self.assertGreater(steps, 30)
+        for point in range(1, steps + 1):
+            with self.subTest(point), tempfile.TemporaryDirectory() as home:
+                self.assertEqual(work(home, point, now).returncode, -9)
+                again = work(home, 0, now + 660000)
+                self.assertEqual(again.returncode, 0, again.stderr)
+                disk = disk_of(os.path.join(home, "ledger"))
+                seqs = [row["seq"] for name, rows in sorted(disk.items())
+                        if name.endswith(".jsonl") and ".ledger." not in name
+                        for row in rows]
+                self.assertEqual(seqs, list(range(1, 13)))
+                state = disk["rooms/dm-1.state.json"]
+                cursor = state["seats"]["p:a"]["cursor"]
+                self.assertEqual((cursor["acked_seq"], cursor["acked_ahead"]),
+                                 (12, []))
+
+    def test_private_modes(self):
+        self.one_letter()
+        rooms = os.path.join(self.home, "ledger", "rooms")
+        self.assertEqual(os.stat(rooms).st_mode & 0o777, 0o700)
+        for name in os.listdir(rooms):
+            self.assertEqual(
+                os.stat(os.path.join(rooms, name)).st_mode & 0o777, 0o600)
+
+
+if __name__ == "__main__":
+    unittest.main()

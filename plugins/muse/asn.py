@@ -547,6 +547,17 @@ def quota_note(out):
     return base
 
 
+def note_replied(config, reply_to):
+    state_dir = config.resolved_state_dir()
+    if not os.path.isdir(os.path.join(state_dir, "ledger", "rooms")):
+        return
+    try:
+        import ledger_mail
+        ledger_mail.note_replied(state_dir, reply_to.lower())
+    except (OSError, ValueError) as exc:
+        print(f"信寄出了，但這封來信還沒標成已處理：{exc}", file=sys.stderr)
+
+
 def emit(status, result):
     print(json.dumps({"status": status, "result": sanitize(result)}, ensure_ascii=False))
     return 0 if status < 400 else 1
@@ -588,6 +599,8 @@ def main(argv=None):
                 body["attachment_ids"] = ids
                 body["body"] = "\n".join(labels) + "\n" + body["body"]
             status, out = api("send", method="POST", body=body, config=config)
+            if status == 200 and args.reply_to:
+                note_replied(config, args.reply_to)
             note = quota_note(out)
             if note and isinstance(out, dict):
                 out = {**out, "note": note}

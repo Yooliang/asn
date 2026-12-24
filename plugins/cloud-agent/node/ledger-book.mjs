@@ -146,7 +146,7 @@ function toWake(room, rows, only) {
   for (const member of room.live().filter(m => !only || m === only)) {
     const seat = room.seats[member], letters = room.letters(member)
     const fresh = rows.filter(r => r.per?.[member]?.for_me === true && r.seq > seat.visible_from_seq && !settled(seat.cursor, r.seq) && !letters[r.seq]?.end)
-    if (fresh.length) woken[member] = fresh.map(r => ({ seq: r.seq, wake: r.per[member].wake ?? null }))
+    if (fresh.length) woken[member] = fresh.map(r => r.seq)
   }
   return woken
 }
@@ -171,7 +171,7 @@ export const ledgerReport = answering((ledger, book) => {
     const read = read_seq > told.read_seq ? room.rowsAfter(told.read_seq).filter(r => isMsg(r) && r.seq > told.read_seq && r.seq <= read_seq).at(-1)?.seq ?? null : null
     const seqs = cursor.acked_ahead.flatMap(([lo, hi]) => Array.from({ length: hi - lo + 1 }, (_, i) => lo + i)).filter(seq => !settled(told, seq))
     const owe = { delivered: above('delivered_seq'), read, upto: above('acked_seq'), seqs: seqs.slice(0, ROOM_ACK_MAX) }
-    if (owe.delivered !== null || owe.read !== null || owe.upto !== null || seqs.length) members[member] = { ...owe, more: seqs.length > ROOM_ACK_MAX, label }
+    if (owe.delivered !== null || owe.read !== null || owe.upto !== null || seqs.length) members[member] = { ...owe, more: seqs.length > ROOM_ACK_MAX, label: label ?? null }
   }
   return { ok: true, members }
 })

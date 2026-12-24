@@ -149,7 +149,7 @@ export class LedgerMail {
     const seen_from = Math.min(since, ...page.seats.map(s => s.visible_from_seq ?? 0))
     const views = fill ? { [fill]: page.views[fill] ?? [] } : page.views
     const got = this.local(ledgerAccept, room, { since, seen_from, last_seq: page.last_seq, full: page.full === true, views, ...(fill ? { fill } : {}) })
-    for (const [member, list] of Object.entries(got.woken)) this.log(`ledger stored room=${room} member=${member} seq=${list.map(w => w.seq).join('、')}`)
+    for (const [member, list] of Object.entries(got.woken)) this.log(`ledger stored room=${room} member=${member} seq=${list.join('、')}`)
     return got
   }
 

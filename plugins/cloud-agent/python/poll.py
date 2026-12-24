@@ -19,6 +19,7 @@ from datetime import datetime, timedelta, timezone
 
 HOME = os.environ.get("ASN_CLOUD_HOME") or os.path.expanduser("~/asn-relay")
 INBOX = os.path.join(HOME, "inbox.jsonl")
+DONE = os.path.join(HOME, "done.jsonl")
 ROOMS = os.path.join(HOME, "rooms.json")
 HALT = os.path.join(HOME, "recv.halt")
 LOCK = os.path.join(HOME, "poll.lock")
@@ -133,11 +134,11 @@ def append_durable(path, record):
         os.close(fd)
 
 
-def seen_ids():
+def seen_ids(path=INBOX):
     out = set()
     bad = 0
     try:
-        with open(INBOX, encoding="utf-8", errors="replace") as f:
+        with open(path, encoding="utf-8", errors="replace") as f:
             for line in f:
                 if not line.strip():
                     continue
@@ -153,7 +154,7 @@ def seen_ids():
     except FileNotFoundError:
         pass
     if bad:
-        print(f"seen_ids: skipped {bad} bad line(s) in inbox.jsonl", file=sys.stderr)
+        print(f"seen_ids: skipped {bad} bad line(s) in {os.path.basename(path)}", file=sys.stderr)
     return out
 
 
@@ -211,15 +212,56 @@ def roster():
     return api("roster", "POST", {"agents": [agent], "platform": "linux"})
 
 
-def pull_mail(seen, new):
+def ledger_module():
+    import ledger_mail
+    return ledger_mail
+
+
+def post(action, body):
+    return api(action, "GET" if body is None else "POST", body)
+
+
+def ledger_used():
+    return os.path.isdir(os.path.join(HOME, "ledger", "rooms"))
+
+
+def pull_ledger(listed, new):
+    if listed.get("dm_rooms") is not True and not ledger_used():
+        return None
+    cursors = read_json(ROOMS, {})
+    before = dict(cursors)
+    try:
+        book = ledger_module().open_book(HOME, post, listed, cursors, seen_ids(DONE))
+    except ImportError as exc:
+        print(f"本機帳本打不開，照舊收信：{exc}", file=sys.stderr)
+        return None
+    if cursors != before:
+        write_json(ROOMS, cursors)
+    if book:
+        new.extend(book.new_mails())
+    return book
+
+
+def handled_here():
+    if not ledger_used():
+        return set()
+    try:
+        return ledger_module().settled_ids(ledger_module().ledger_at(HOME))
+    except (ImportError, OSError) as exc:
+        print(f"本機帳本讀不到：{exc}", file=sys.stderr)
+        return set()
+
+
+def pull_mail(seen, new, book=None):
     status, out = api("inbox")
     if status != 200:
         return status, out.get("error")
     ack_ids = []
+    handled = handled_here()
     for m in out.get("messages", []):
-        if not m.get("id"):
+        if not m.get("id") or (book and m.get("room") in book.rooms):
             continue
-        if m["id"] not in seen:
+        if m["id"] not in seen and m["id"] not in handled:
             rec = {k: m.get(k) for k in ("id", "trust", "from_node", "from_agent", "to_agent", "reply_to", "created_at", "expects_reply", "body")}
             if m.get("attachments"):
                 rec["attachments"] = m["attachments"]
@@ -232,13 +274,18 @@ def pull_mail(seen, new):
     return 200, None
 
 
-def pull_rooms(seen, new):
-    status, out = api("room_list")
-    if status != 200:
-        return
+def pull_rooms(seen, new, book=None, out=None):
+    if out is None:
+        status, out = api("room_list")
+        if status != 200:
+            return None
+        book = pull_ledger(out, new)
     cursors = read_json(ROOMS, {})
+    handled = handled_here()
     dirty = False
     for room in out.get("rooms", []) or []:
+        if book and room.get("id") in book.rooms:
+            continue
         for mine in room.get("mine", []) or []:
             key = f"{room.get('id')}|{mine.get('member')}"
             if key not in cursors:
@@ -254,7 +301,7 @@ def pull_rooms(seen, new):
                 continue
             for m in r.get("messages", []) or []:
                 rid = f"room:{room.get('id')}:{m.get('seq')}:{mine.get('member')}"
-                if not m.get("for_me") or rid in seen:
+                if not m.get("for_me") or rid in seen or rid in handled:
                     continue
                 rec = {"id": rid, "room": room.get("id"), "seq": m.get("seq"), "trust": m.get("trust"),
                        "from_node": m.get("from"), "from_agent": m.get("from_name"), "to_agent": agent or None,
@@ -269,6 +316,24 @@ def pull_rooms(seen, new):
                 dirty = True
     if dirty:
         write_json(ROOMS, cursors)
+    return book
+
+
+def check_removed():
+    if not ledger_used():
+        return
+    try:
+        ledger_module().LedgerMail(HOME, post).refused()
+    except (ImportError, OSError) as exc:
+        print(f"本機帳本沒有清：{exc}", file=sys.stderr)
+
+
+def answer_ask():
+    try:
+        got = ledger_module().apply_ask(ledger_module().ledger_at(HOME), json.load(sys.stdin))
+    except (ImportError, OSError, ValueError, AttributeError) as exc:
+        got = {"error": type(exc).__name__}
+    print(json.dumps(got, ensure_ascii=False))
 
 
 def acquire_lock():
@@ -296,6 +361,7 @@ def acquire_lock():
 
 def poll():
     if os.path.exists(HALT):
+        check_removed()
         print(json.dumps({"halted": True}))
         return 5
     try:
@@ -323,9 +389,16 @@ def poll():
         roster()
         asn_presence(who.get("latest_version"))
         seen, new = seen_ids(), []
-        status, error = pull_mail(seen, new)
+        listed = book = None
+        if ledger_used():
+            status, listed = api("room_list")
+            listed = listed if status == 200 else None
+            book = pull_ledger(listed, new) if listed else None
+        status, error = pull_mail(seen, new, book)
         if status == 200:
-            pull_rooms(seen, new)
+            book = pull_rooms(seen, new, book, listed)
+        if status == 200 and book and book.failed:
+            status, error = book.failed.status, "room_read failed"
         print(json.dumps({"status": status, **({"error": error} if error else {}), "registered": registered, "new_count": len(new),
                           "new": [{k: m.get(k) for k in ("id", "trust", "from_node", "from_agent", "expects_reply")} for m in new]},
                          ensure_ascii=False))
@@ -344,7 +417,13 @@ def send(to_node, body, expects_reply, to_agent=None, reply_to=None):
         payload["to_agent"] = to_agent
     if reply_to:
         payload["reply_to"] = reply_to
-    return api("send", "POST", payload)
+    status, out = api("send", "POST", payload)
+    if status == 200 and reply_to and ledger_used():
+        try:
+            ledger_module().note_replied(HOME, reply_to.lower())
+        except (ImportError, OSError, ValueError) as exc:
+            print(f"信寄出了，但這封來信還沒標成已處理：{exc}", file=sys.stderr)
+    return status, out
 
 
 def parse_reset(text, year=None, now=None):
@@ -393,5 +472,7 @@ if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "send":
         print(json.dumps(send(sys.argv[2], sys.stdin.read(), sys.argv[3] == "--reply",
                               reply_to=sys.argv[4] if len(sys.argv) > 4 else None), ensure_ascii=False))
+    elif sys.argv[1:] == ["ledger"]:
+        answer_ask()
     else:
         raise SystemExit(poll())

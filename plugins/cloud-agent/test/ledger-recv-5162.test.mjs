@@ -100,9 +100,10 @@ test('#5162 收到一半當機、重開、回報失敗：不漏、不重複', ()
   assert.equal((await list()).length, 229)
 }))
 
-test('#5162 累積 61 封時只列清單，不把全文倒出來；--id 才給一封全文', () => scene({}, async ({ w, start, cli, list }) => {
+test('#5162 累積 61 封時只列清單，不把全文倒出來；--id 才給一封全文', () => scene({}, async ({ w, home, start, cli, list }) => {
   w.pair('dm-1')
   await start()
+  await until(() => stateOf(home, 'dm-1'), '入座')
   for (let i = 1; i <= 61; i++) w.say('dm-1', `第${i}封` + '長'.repeat(200))
   const all = await until(async () => { const l = await list(); return l.length === 61 && l }, '61 封')
   const out = (await cli('inbox.mjs')).stdout
@@ -198,7 +199,7 @@ test('#5162 少放帳本那幾支檔、或後台還不能照節點讀：照舊�
   await stop(kid)
   fs.renameSync(path.join(home, 'gone.txt'), path.join(home, 'ledger-book.mjs'))
   const real = w.st.extra
-  w.st.extra = (action, p) => real(action, { ...p, by_node: undefined })
+  w.st.extra = (action, p) => (p.by_node ? [200, { messages: [], last_seq: 0 }] : real(action, p))
   await start()
   w.say('dm-1', '兩封')
   await until(() => inbox().length === 2, '也進舊信箱')

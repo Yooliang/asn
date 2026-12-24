@@ -1,11 +1,14 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { ledgerMailbox } from './ledger-book.mjs'
 import { Ledger } from './ledger-files.mjs'
 import { cleanAttachments, ensureDir, recordOf, UUID_RE } from './lib.mjs'
 
 export const FULL_LIST = 20
+const POLL = fileURLToPath(new URL('./poll.py', import.meta.url))
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 export const askDir = ledger => path.join(ledger.root, 'ask')
 export const windowOf = label => (label?.includes('~') ? label.slice(label.indexOf('~') + 1) : '')
@@ -39,8 +42,14 @@ export function localMails({ ledger = new Ledger(), all = false, now = Date.now(
   return { ledger, mails, broken: got.broken }
 }
 
+function askPoll(request) {
+  if (!fs.existsSync(POLL)) return { error: 'no_writer' }
+  const got = spawnSync('python3', [POLL, 'ledger'], { input: JSON.stringify(request), encoding: 'utf8' })
+  try { return JSON.parse(got.stdout) } catch { return { error: 'no_writer' } }
+}
+
 export async function askWriter(ledger, request, waitMs = 10_000) {
-  if (!ledger.writer()) return { error: 'no_writer' }
+  if (!ledger.writer()) return askPoll(request)
   const dir = askDir(ledger)
   ensureDir(dir)
   const base = path.join(dir, crypto.randomUUID())
@@ -55,7 +64,7 @@ export async function askWriter(ledger, request, waitMs = 10_000) {
 }
 
 export const ASK_TROUBLE = {
-  no_writer: '收信程式沒有在跑，先不能記：跑 bash start.sh 叫起來再試一次（用 poll.py 收信的環境改用 python3 poll.py）',
+  no_writer: '收信程式沒有在跑，先不能記：跑 bash start.sh 叫起來再試一次',
   no_answer: '收信程式收到了，但還沒回覆結果；等一下用 node inbox.mjs 看這封現在的狀態',
   taken: '別人正在處理', wait: '剛才沒做成，還沒到可以再試的時間', spent: '已經試了四次都沒做完，不再交出來', no_message: '找不到這封信', not_member: '已經不在這個對話裡',
 }
