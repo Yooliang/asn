@@ -1,5 +1,7 @@
 export const PACKS_PER_RELEASE = 5
 
+export const RIDE_LABEL = '搭合併包'
+
 export const isDocOrCi = f => /\.md$/i.test(f) || f.startsWith('docs/') || f.startsWith('.github/')
 
 export const isTestPath = f => /(^|\/)(tests?|__tests__|golden)\//.test(f) || /([._-]test\.|_test\.|tests\.rs$)/.test(f)
