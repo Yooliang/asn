@@ -20,7 +20,7 @@ function mailsOf(frame) {
   return Array.isArray(list) && list.length && list.every(m => typeof m?.id === 'string' && typeof m.body === 'string') ? list : null
 }
 
-export function startLink({ storeMail, pull, log }) {
+export function startLink({ storeMail, pull, log, version }) {
   if (typeof globalThis.WebSocket !== 'function') {
     log(`即時連線：這個 Node（${process.version}）沒有內建 WebSocket，照舊用門鈴與輪詢收信`)
     return null
@@ -57,7 +57,7 @@ export function startLink({ storeMail, pull, log }) {
   }
 
   const line = createLinkLine({
-    base: cfg.baseUrl, askToken: () => api('link_token', { method: 'POST', body: {} }), sink,
+    base: cfg.baseUrl, askToken: () => api('link_token', { method: 'POST', body: {} }), sink, hello: { kind: 'cloud-agent-node', ver: version },
     store: { load: () => readCursor(log), save: cursor => writeAtomic(cfg.linkState, JSON.stringify({ node: cfg.node, cursor })) },
     onOpen: () => { log('即時連線：接上了，先補拉一次'); catchUp() },
     accept: frame => caughtRound === round || !Number.isSafeInteger(frame?.seq),
