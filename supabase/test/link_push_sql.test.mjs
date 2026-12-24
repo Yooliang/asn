@@ -439,7 +439,7 @@ test('#6213 回復再重套：序號接著往上走，不會退回舊號讓端�
   await w.post('pc1', '小甲', '二')
   const before = w.to('web1').at(-1).seq
   await w.db.exec(readMigration(DOWN))
-  const objects = `select (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'relay' and c.relname like 'link\\_%')
+  const objects = `select (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'relay' and c.relname ~ '^link_(seq|log)(_|$)')
     + (select count(*) from pg_proc where proname in ('link_mail_view', 'asn_relay_link_take')) n`
   assert.equal((await w.db.query(objects)).rows[0].n, 0)
   await new Promise(r => setTimeout(r, 2100))

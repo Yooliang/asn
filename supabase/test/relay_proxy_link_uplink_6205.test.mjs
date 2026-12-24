@@ -81,11 +81,11 @@ test('#6205 真的常駐層送出去的請求，跟資料庫那邊兩個入口�
     const sent = new Request(url, init)
     assert.deepEqual([sent.url, sent.method, [...sent.headers.keys()]], [want.url, want.method, [...want.headers.keys()]])
     const passed = []
-    const seenBy = req => serveRelay({ env: k => uplinkEnv[k], now: Date.now, rpc: async () => ({ data: [ME], error: null }) }, req, async (r, link) => { passed.push([r.method, r.url, [...r.headers], await r.text(), link]); return ok({}) })
+    const seenBy = req => serveRelay({ env: k => uplinkEnv[k], now: Date.now, rpc: async fn => ({ data: fn === 'asn_relay_auth_link' ? [ME] : true, error: null }) }, req, async (r, link) => { passed.push([r.method, r.url, [...r.headers], await r.text(), link]); return ok({}) })
     const text = r => r.clone().text()
     assert.equal(await text(sent), await text(want))
-    const { iat: _a, exp: _b, ...mine } = claimsOf(sent.headers.get(LINK_UPLINK_HEADER))
-    const { iat: _c, exp: _d, ...theirs } = claimsOf(want.headers.get(LINK_UPLINK_HEADER))
+    const { iat: _a, exp: _b, jti: _i, ...mine } = claimsOf(sent.headers.get(LINK_UPLINK_HEADER))
+    const { iat: _c, exp: _d, jti: _j, ...theirs } = claimsOf(want.headers.get(LINK_UPLINK_HEADER))
     assert.deepEqual(mine, theirs)
     assert.deepEqual([(await seenBy(sent)).status, (await seenBy(want)).status], [200, 200])
     assert.deepEqual(passed[0], passed[1])
@@ -256,12 +256,12 @@ test('#6205 內文與登入憑證不記錄、不存：成功、失敗、逾時�
 
 const body = JSON.stringify({ v: 1, a: 'whoami' })
 const bh = text => crypto.createHash('sha256').update(text).digest('base64url')
-const good = (claims = {}) => sign({ asn_scope: 'link-uplink', asn_key: TAG, bh: bh(body), exp: now() + 30, ...claims }, { secret: UPLINK })
+const good = (claims = {}) => sign({ asn_scope: 'link-uplink', asn_key: TAG, jti: crypto.randomUUID(), bh: bh(body), exp: now() + 30, ...claims }, { secret: UPLINK })
 const ME = { id: NODE, bell_topic: 'b', role: 'member', tenant_id: TENANT }
 
-async function backend(token, { method = 'POST', text = body, rows = [ME] } = {}) {
+async function backend(token, { method = 'POST', text = body, rows = [ME], once = { data: true, error: null } } = {}) {
   const rpcs = [], passed = []
-  const deps = { env: k => k === LINK_UPLINK_SECRET_ENV ? UPLINK : undefined, now: Date.now, rpc: async (fn, args) => { rpcs.push([fn, args]); return { data: rows, error: rows ? null : 'x' } } }
+  const deps = { env: k => k === LINK_UPLINK_SECRET_ENV ? UPLINK : undefined, now: Date.now, rpc: async (fn, args) => { rpcs.push([fn, args]); return fn === 'asn_relay_link_uplink_once' ? once : { data: rows, error: rows ? null : 'x' } } }
   const res = await serveRelay(deps, new Request('https://x.test/?action=whoami', { method, headers: { [LINK_UPLINK_HEADER]: token }, body: method === 'POST' ? text : undefined }),
     async (req, link) => { passed.push([req, link]); return ok({ fine: true }) })
   return { status: res.status, body: await res.json(), rpcs, passed }
@@ -273,7 +273,7 @@ test('#6205 後台只收自己那一種憑證：別種用途、別把機密、�
     連線憑證的用途: [good({ asn_scope: 'link' })], 下行內部憑證的用途: [good({ asn_scope: LINK_INTERNAL_SCOPE })], 忙閒的用途: [good({ asn_scope: 'presence' })],
     連線憑證那把機密: [sign({ asn_scope: 'link-uplink', asn_key: TAG, bh: bh(body), exp: now() + 30 })],
     過期: [good({ iat: now() - 40, exp: now() - 1 })], 效期太長: [good({ exp: now() + 61 })], 未來簽的: [good({ iat: now() + 100, exp: now() + 130 })],
-    內文被換: [good(), { text: JSON.stringify(other) }], 沒綁內文: [good({ bh: undefined })], 沒有節點: [good({ asn_node: undefined })], 節點格式不對: [good({ asn_node: 'a/b' })],
+    內文被換: [good(), { text: JSON.stringify(other) }], 沒綁內文: [good({ bh: undefined })], 沒帶編號: [good({ jti: undefined })], 編號不是字串: [good({ jti: 7 })], 編號太長: [good({ jti: 'x'.repeat(65) })], 沒有節點: [good({ asn_node: undefined })], 節點格式不對: [good({ asn_node: 'a/b' })],
     金鑰標記格式不對: [good({ asn_key: 'x' })], 不是POST: [good(), { method: 'GET' }], 不是憑證: ['abc'], 演算法不對: [sign({ asn_scope: 'link-uplink', bh: bh(body), exp: now() + 30 }, { secret: UPLINK, alg: 'none' })],
   }
   for (const [name, [token, opts]] of Object.entries(bad)) {
@@ -285,6 +285,35 @@ test('#6205 後台只收自己那一種憑證：別種用途、別把機密、�
   assert.deepEqual(fine.rpcs, [['asn_relay_auth_link', { p_node: NODE, p_tenant: TENANT, p_key_tag: TAG }]])
   assert.deepEqual(fine.passed[0][1], { node: NODE, tenant: TENANT, me: ME })
   assert.deepEqual([(await backend(good(), { rows: [] })).status, (await backend(good(), { rows: null })).status], [401, 500])
+})
+
+test('#6940 不能重送的動作先記下編號才分派：記過的回 409、記不下來回 500，都不分派；能安全重送的不多查一次', async () => {
+  const run = (call, once) => { const text = JSON.stringify({ v: 1, ...call }); return backend(good({ bh: bh(text), jti: 'call-1', exp: 4102444800, iat: 4102444770 }), { text, once }) }
+  const realNow = Date.now
+  Date.now = () => 4102444771000
+  try {
+    const first = await run({ a: 'send', b: { body: 'x' } })
+    assert.deepEqual(first.rpcs[1], ['asn_relay_link_uplink_once', { p_jti: 'call-1', p_exp: 4102444800 }])
+    assert.deepEqual([first.status, first.passed.length], [200, 1])
+    const again = await run({ a: 'send', b: { body: 'x' } }, { data: false, error: null })
+    assert.deepEqual([again.status, again.body, again.passed], [409, { error: 'duplicate_call' }, []])
+    for (const once of [{ data: null, error: 'x' }, { data: null, error: null }]) {
+      const r = await run({ a: 'send', b: { body: 'x' } }, once)
+      assert.deepEqual([r.status, r.body, r.passed], [500, { error: 'internal' }, []])
+    }
+    for (const call of [{ a: 'whoami' }, { a: 'ack', b: { ids: [] } }, { a: 'send', b: { body: 'x', client_id: 'k' } }]) assert.deepEqual((await run(call, { data: false, error: null })).rpcs.map(([fn]) => fn), ['asn_relay_auth_link'], call.a)
+  } finally {
+    Date.now = realNow
+  }
+})
+
+test('#6940 常駐層每次送後台都用新的編號，同一秒送同一句也不同', async t => {
+  const calls = stubFetch(t, () => ok({}))
+  const { object, ws } = await linked()
+  for (const id of ['r1', 'r2', 'r3']) await object.webSocketMessage(ws, req(id))
+  const ids = calls.map(c => claimsOf(c.init.headers[LINK_UPLINK_HEADER]).jti)
+  assert.equal(new Set(ids).size, 3)
+  for (const id of ids) assert.match(id, /^[0-9a-f-]{36}$/)
 })
 
 test('#6205 轉成的請求只帶該帶的標頭：設備連線不帶來源與網頁設備，簽章照框裡的；動作名蓋不掉；沒有內文就是讀取', async () => {

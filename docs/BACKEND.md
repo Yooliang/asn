@@ -118,6 +118,7 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 - 框的欄位：`a` 是 `?action=` 的動作名，`q` 是查詢，`b` 是內文（有內文就當 POST，沒有或 null 就當 GET），`s` 是登入憑證（等於 `x-asn-user`，帳號類動作也拿它當 `authorization`；不加 `Bearer`），`d` 是網頁的設備代號（等於 `x-asn-web`）。
 - 回應 `{ v: 1, t: 'res', id, ok, status, b }`，失敗另帶 `err`。`status` 與 `b` 就是 HTTPS 那邊的狀態碼與內文；物件自己產生的失敗是 `too_large`（413）、`busy` 與 `rate_limited`（429）、`unreachable` 與 `response_too_large`（502）、`timeout`（504）、`bad_request`（400）。
 - 身分：電腦、手機、雲端節點用連線憑證裡的金鑰標記，經 `public.asn_relay_auth_link`（migration `20261224340000_link_uplink_auth.sql`）回到同一支 `asn_relay_auth`，每一則都重查，所以撤銷、停用、換金鑰立刻生效。網頁節點每一則都要帶登入憑證與設備代號，走原本的網頁閘道，查出來的節點還要跟這條連線是同一個。
+- 每個請求的內部憑證都帶一個編號（`jti`，#6940），沒帶就是 401。依 `_shared/action_retry.json` 不能安全重送的動作，分派前先用 `public.asn_relay_link_uplink_once`（migration `20261224430000_link_uplink_once.sql`）把編號記進 `relay.link_uplink_used`；同一個編號再來回 409 `duplicate_call`，記不下來回 500，都不分派。能安全重送的動作不記、不多查。表裡只有編號與保留期限（憑證到期後兩分鐘），過期的在下次記的時候清，一次最多一百筆。用戶端看到 `duplicate_call` 代表前一次已經收下，不要自動再送。
 - 只走 HTTPS 的動作（`LINK_HTTPS_ONLY_ACTIONS`，回 403 `https_only`）：發憑證、換金鑰、登記新節點或新設備、看連線來源限流的、回音檔的、會關掉自己這條連線的。
 - 開關有兩道：後台的 `ASN_LINK_UPLINK_SECRET`；Worker 的同名機密加 `ASN_LINK_UPLINK_ENABLED` 恰好為 `1`。後台沒設時不認這個標頭，連線憑證也不多帶金鑰標記。
 - 部署順序：migration、Edge、Worker，最後才設機密與旗標（先後台、再 Worker）。

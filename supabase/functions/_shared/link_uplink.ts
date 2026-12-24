@@ -1,4 +1,5 @@
 import { json } from "./http_json.ts";
+import { canResend } from "./action_retry.ts";
 import { ENTRY_HOST_HEADER } from "./attachment_url.ts";
 import { bodyHash } from "./link_internal.ts";
 import { SIGN_HEADER } from "./owner_sign.ts";
@@ -12,6 +13,7 @@ export const LINK_UPLINK_IAT_SKEW = 60;
 export const LINK_UPLINK_MAX_BYTES = 320 * 1024;
 export const LINK_UPLINK_ENTRY_HOST = "relay.myasn.app";
 export const HTTPS_ONLY = "https_only";
+export const DUPLICATE_CALL = "duplicate_call";
 
 export const LINK_HTTPS_ONLY_ACTIONS: ReadonlySet<string> = new Set([
   "register", "reissue", "invite", "liff_login", "liff_invite_preview", "site_record_write",
@@ -30,7 +32,7 @@ export type LinkUplinkDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>;
 };
 
-type Claims = { node: string; tenant: string; key: string | null; bh: string };
+type Claims = { node: string; tenant: string; key: string | null; bh: string; jti: string; exp: number };
 type Call = { a: string; q: Record<string, unknown>; b: unknown; s: string | null; d: string | null; o: string | null; ua: string | null };
 
 const NODE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -62,9 +64,10 @@ async function verifyUplink(secret: string, token: string, nowMs: number): Promi
     const now = Math.floor(nowMs / 1000);
     const [iat, exp] = [Number(c.iat), Number(c.exp)];
     if (!Number.isInteger(iat) || !Number.isInteger(exp) || exp <= now || exp - iat > LINK_UPLINK_MAX_TTL || iat > now + LINK_UPLINK_IAT_SKEW) return null;
+    if (typeof c.jti !== "string" || !NODE.test(c.jti)) return null;
     if (typeof c.asn_node !== "string" || !NODE.test(c.asn_node) || typeof c.asn_tenant !== "string" || !NODE.test(c.asn_tenant)) return null;
     if (typeof c.bh !== "string" || (c.asn_key !== undefined && !(typeof c.asn_key === "string" && KEY_TAG.test(c.asn_key)))) return null;
-    return { node: c.asn_node, tenant: c.asn_tenant, key: typeof c.asn_key === "string" ? c.asn_key : null, bh: c.bh };
+    return { node: c.asn_node, tenant: c.asn_tenant, key: typeof c.asn_key === "string" ? c.asn_key : null, bh: c.bh, jti: c.jti, exp };
   } catch {
     return null;
   }
@@ -133,7 +136,16 @@ export async function serveRelay(
     if (!me) return json(401, { error: "unauthorized" });
   }
   const inner = httpsRequestOf(call, me === null);
-  return inner ? await dispatch(inner, { node, tenant, me }) : json(400, { error: "bad_request" });
+  if (!inner) return json(400, { error: "bad_request" });
+  if (!canResend(call.a, call.b)) {
+    const { data, error } = await deps.rpc("asn_relay_link_uplink_once", { p_jti: claims.jti, p_exp: claims.exp });
+    if (error || typeof data !== "boolean") {
+      console.error("link_uplink once_failed");
+      return json(500, { error: "internal" });
+    }
+    if (!data) return json(409, { error: DUPLICATE_CALL });
+  }
+  return await dispatch(inner, { node, tenant, me });
 }
 
 export const linkCallerRejected = (link: LinkCaller | null, web: { id: string; tenant_id: string | null } | null): boolean =>
