@@ -409,7 +409,6 @@ export const exploreApi = {
 export const makeGroupActApi = (call = invoke) => ({
   act: (action, body) => call('relay_group', { action, body }),
 })
-// 登入頁的開機自啟動開關（login-panel.mjs）
 export const autostartApi = {
   get: () => invoke('autostart_get'),
   supported: () => invoke('autostart_supported'),

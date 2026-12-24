@@ -66,7 +66,6 @@ pub(super) async fn explore_count(app: State<'_, App>, auth: State<'_, auth::Aut
     relay_of(&app)?.explore_count(&items, token.as_deref()).await
 }
 
-/// 可被接班的夥伴清單（#153，要登入）。沒登入或後台還沒支援就回錯，前端不顯示「接班」選項
 #[cfg(feature = "gui")]
 #[tauri::command]
 pub(super) async fn relay_partner_list(app: State<'_, App>, auth: State<'_, auth::AuthState>) -> Result<Value, String> {
