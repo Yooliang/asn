@@ -60,3 +60,11 @@ Deno.test("#7405 沒有權限：第一步就被擋，不往下", async () => {
   const r = rig({}, no);
   assertEquals([await runChecked(r.run, "explore_publish", {}), r.calls.length], [no, 1]);
 });
+
+Deno.test("#7418 標了有分潤卻沒選平台，發不出去；其他都對的照舊能發", async () => {
+  const r = rig({ no_network: ["a"] });
+  const out = await runChecked(r.run, "explore_publish", {}) as { status: number; body: { problems: string[] } };
+  assertEquals([out.status, out.body.problems, r.calls.length], [400, ["products（a）：標了有分潤，還沒選分潤平台"], 1]);
+  const ok = rig({ no_network: [] });
+  assertEquals("data" in await runChecked(ok.run, "explore_publish", {}), true);
+});

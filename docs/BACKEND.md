@@ -170,6 +170,13 @@ LINE 註冊同意（#4409，擁有者 12-24 定「先勾同意，才建立 ASN �
 
 發佈（#7405）是唯一會換掉線上內容的動作。`_shared/console_publish.ts` 先用 `publishProblems` 查整份，有一筆不對就回 400 `has_problems` 和 `problems`，不叫資料庫發；資料庫只收跟剛查過的那份一樣的內容（`checked`，由後台函式自己填，呼叫端帶的不算）。過了就在 `relay.explore_releases` 加一列、把計次的編號整份換上、在 `relay.console_log` 記誰發的和改了哪些，三件一起成功或一起退回。其他拒絕：`nothing_to_publish`（跟線上一樣）、`too_big`（超過 256 KB）。退回上一版（#7407）、立即下架（#7403）也走 `relay.explore_release`，不直接寫那張表。
 
+商品的分潤（#7418）：
+
+- 每件商品一建好就有自己的代號 `affiliate_code`（英文小寫和數字，10 個字），之後不能改。到蝦皮後台產生分潤連結時，把這個代號填進 Sub_id 的第一格，再把產生好的連結貼進 `url`。代號只認商品，不放任何使用者的資料。
+- `explore_create`、`explore_update` 可以多帶 `affiliate_network`（跟 `item` 並排）。選項用 `explore_networks` 列出，現在是 `shopee`（蝦皮）和 `none`（沒有分潤）。選了平台，內容檔的 `affiliate` 就跟著平台走，不用另外標。
+- 別件商品用過的分潤連結回 `link_taken`；沒有這個平台回 `bad_network`。標了有分潤卻沒選平台，不能上架。
+- 加一家新平台：在 `relay.affiliate_networks` 加一列（代號、名稱、`pays` 有沒有分潤），不用改資料表也不用改程式。
+
 分類的動作（#7399），`list` 是 `news` 或 `products`，也只有 `owner` 能做：
 
 | 動作 | 參數 | 說明 |

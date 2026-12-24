@@ -32,3 +32,11 @@ Deno.test("#7397 後台用的檢查跟 App 讀內容檔的那一支一字不差"
   const read = (p: string) => Deno.readTextFileSync(new URL(p, import.meta.url)).replaceAll("\r\n", "\n");
   assertEquals(read("./explore_rules.mjs"), read("../../../app/ui/lib/explore/explore-content.mjs"));
 });
+
+Deno.test("#7418 標了有分潤卻沒選平台：算還不能上架；選了或本來就沒有分潤的不算", () => {
+  const ask = (item: Record<string, unknown>, affiliate_network: unknown, kind = "products") =>
+    (withProblems("explore_get", { ok: true, result: { kind, cats, entries: [{ item, affiliate_network }] } }) as { result: { entries: { problems: string[] }[] } }).result.entries[0].problems;
+  assertEquals(ask({ ...good, affiliate: true }, null), ["標了有分潤，還沒選分潤平台"]);
+  assertEquals([ask({ ...good, affiliate: true }, "shopee"), ask(good, null), ask(good, "none")], [[], [], []]);
+  assert(!ask({ affiliate: true }, null, "ads").includes("標了有分潤，還沒選分潤平台"));
+});
