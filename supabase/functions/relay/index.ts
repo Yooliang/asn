@@ -7,6 +7,7 @@ import { handleAgentInbox } from "../_shared/agent_inbox.ts";
 import { readNodeInbox } from "../_shared/inbox_exclude.ts";
 import { handleResume, RESUME_ACTION } from "../_shared/resume.ts";
 import { handleLiffLogin, type LiffDeps, liffOrigins } from "../_shared/liff_login.ts";
+import { CONSOLE_ACTION, consoleOrigins, handleConsole } from "../_shared/console_gate.ts";
 import { handleLiffInvitePreview, LIFF_PREVIEW_ACTION } from "../_shared/liff_invite_preview.ts";
 import { ACCOUNT_ACTIONS, type AccountDeps, cleanDisplayName, handleAccountAction } from "../_shared/account.ts";
 import { expectsReplyArgs } from "../_shared/expects_reply.ts";
@@ -171,6 +172,7 @@ const WEB_ORIGINS = webOrigins((k) => Deno.env.get(k));
 const LIFF_ORIGINS = liffOrigins((k) => Deno.env.get(k));
 const LIFF_INVITE_BASE = liffInviteBase((k) => Deno.env.get(k));
 const GATE_ORIGINS = [...WEB_ORIGINS, ...LIFF_ORIGINS];
+const CONSOLE_ORIGINS = consoleOrigins((k) => Deno.env.get(k));
 
 const accountDeps: AccountDeps = {
   verifyJwt: memoVerify(async (token) => {
@@ -227,6 +229,8 @@ Deno.serve(async (req) => withWebCors(GATE_ORIGINS, req, await handle(req)));
 async function handle(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const action = url.searchParams.get("action");
+
+  if (action === CONSOLE_ACTION) return await handleConsole({ origins: CONSOLE_ORIGINS, verifyJwt: accountDeps.verifyJwt, rpc }, req);
 
   const preflight = webPreflight(GATE_ORIGINS, req);
   if (preflight) return preflight;
