@@ -43,6 +43,7 @@ export const CHATPANE_PROPS = {
     showBack: { type: Boolean, default: false },
     openMember: { type: Function, default: null },
     piModelsFor: { type: Function, default: null },
+    commandsFor: { type: Function, default: null },
     opNote: { type: Object, default: null },
     usageBar: { type: Boolean, default: true },
     usageApi: { type: Object, default: null },

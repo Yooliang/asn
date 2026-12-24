@@ -89,8 +89,17 @@
 .mention-menu button.on,.mention-menu button:hover{background:#dbe9fb;color:#14375f}
 .mention-more{position:sticky;bottom:-3px;margin:2px -3px -3px;padding:5px 9px;text-align:center;font-size:12px;color:#14375f;background:#eaf2fc;border-top:1px solid var(--line);border-radius:0 0 7px 7px;pointer-events:none}
 .mention-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mention-menu.is-slash{right:0}
+.is-slash .mention-name{flex:none;max-width:45%}
+.mention-desc{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mention-desc,.mention-head,.mention-note{font-size:var(--fs-2);color:var(--muted)}
+.mention-head{padding:var(--sp-1) var(--sp-2) 0}
+.mention-note{display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-2)}
+.mention-note .asn-btn{flex:none;width:auto}
+.m-body .is-slash button{flex-direction:column;align-items:stretch;gap:0}
+.m-body .is-slash .mention-name{max-width:none}
+.m-body .is-slash :is(.mention-desc,.mention-head,.mention-note){font-size:var(--fs-1)}
 .m-av-spk{position:relative;flex:none;margin-top:2px;display:flex;flex-direction:column;align-items:center}
-/* AI 發言者頭像：廠商小圖用 <asn-avatar>（style.css 的 .avb，#336），這裡只管離線時頭像淡化 */
 .m-av-spk.is-off .dp img{filter:grayscale(1) opacity(.55)}
 .spk-av{width:18px;height:18px;font-size:11px;margin-right:5px}
 .who-badge{display:inline-block;margin-left:5px;padding:0 6px;font-size:10px;line-height:15px;border-radius:8px;vertical-align:1px;color:#fff;font-weight:600}

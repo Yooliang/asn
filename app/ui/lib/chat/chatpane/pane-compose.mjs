@@ -7,7 +7,7 @@ import {
 } from '../compose.mjs'
 import { foldBarArrow, SIDE_FOLD_LOCK_TIP, isCollapsed, msgLayout, paneClasses, sideOf } from '../../roster/merge.mjs'
 import { composeReply } from '../reply-quote.mjs'
-import { applyMention, markMentions, mentionOptions, mentionQuery } from '../mention.mjs'
+import { markMentions } from '../mention.mjs'
 import { KEYS_TEXT, joinWrapped, findLoginUrls, findNumberedOptions, numberKeys, urlRowView } from '../../term/term-keys.mjs'
 import { loginNote, warnKind } from '../../call/head-tone.mjs'
 import { displayOnlyHint, isDisplayOnly, remoteComposeOn } from '../../partner/display-only.mjs'
@@ -16,6 +16,7 @@ import { composeFieldHeight, lineRows } from '../line-chat.mjs'
 import { linkRefs, parseRepo, refRange } from '../msg-ref.mjs'
 import { withCodeCopy } from '../copy-actions.mjs'
 import { focusComposeNow } from './focus.mjs'
+import { usePaneSuggest } from './pane-suggest.mjs'
 import { rowKeys, useFollowLatest } from '../follow-latest.mjs'
 import { BOTTOM_SLACK } from '../../term/term-history.mjs'
 
@@ -186,16 +187,7 @@ export function usePaneCompose({
       if (rep) emit('send', text, { replySeq: rep.seq }); else emit('send', text)
       draft.value = ''; pickerOpen.value = false; replying.value = null
     }
-    // ---- 群組 @ 點名：打 @ 跳出成員選單（上下鍵、Enter 或點選）；後台從內文的 @名字 解析點名，不另送欄位 ----
-    const mention = ref(null)   // { q, options, idx }；沒有就是選單關著
-    const menuEl = ref(null), mentionMore = ref(false)   // 選單下面還有沒看到的人，就顯示「往下滑」提示
-    function syncMore() {
-      const el = menuEl.value
-      mentionMore.value = !!el && el.scrollHeight - el.scrollTop - el.clientHeight > 4
-    }
-    const afterMenu = () => nextTick(() => { syncMore(); menuEl.value?.querySelector('button.on')?.scrollIntoView({ block: 'nearest' }) })
-    // 訊息裡的 #N（#1530、#1776）：群組裡依已載入的範圍判斷是不是群組訊息；一對一單獨的 #N 連到這位夥伴的 GitHub 倉庫，
-    // 倉庫只有電腦版查得到（這台電腦上的視窗，Rust 端讀 git remote）；查不到就是普通文字。「擁有者/repo#N」全名不受影響，到處都能點
+    const { mention, menuEl, mentionMore, syncMore, onDraftInput, pickMention, onComposeKey, takeEnter } = usePaneSuggest({ props, draft, composeEl, isRoom, replying, termCompose })
     const partnerRepo = ref('')
     let repoSeq = 0
     const loadRepo = async () => {
@@ -235,30 +227,8 @@ export function usePaneCompose({
     const onComposeFocus = () => { composeFocus.value = true; usingTerm = false }
     const onComposeBlur = () => { composeFocus.value = false; if (draft.value === '') lcToolsOpen.value = false }
     onMounted(() => nextTick(fitCompose))
-    watch([draft, () => props.friend?.id], ([text, id], [, before]) => { if (text === '' || id !== before) mention.value = null })
-    function onDraftInput() {
-      if (!isRoom.value) return
-      const q = mentionQuery(draft.value, composeEl.value?.selectionStart)
-      const options = q ? mentionOptions(props.friend?.mentionable, q.query) : []
-      mention.value = q && options.length ? { q, options, idx: 0 } : null
-      mentionMore.value = false
-      if (mention.value) afterMenu()
-    }
-    function pickMention(o) {
-      const m = mention.value; if (!m) return
-      const pick = o ?? m.options[m.idx]
-      const r = applyMention(draft.value, m.q, pick.label)
-      draft.value = r.text; mention.value = null
-      nextTick(() => { const el = composeEl.value; if (el) { el.focus(); el.setSelectionRange(r.caret, r.caret) } })
-    }
-    function onComposeKey(ev) {
-      const m = mention.value; if (!m) return
-      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); m.idx = (m.idx + (ev.key === 'ArrowDown' ? 1 : m.options.length - 1)) % m.options.length; afterMenu() }
-      else if (ev.key === 'Tab') { ev.preventDefault(); pickMention() }
-      else if (ev.key === 'Escape') { ev.stopPropagation(); mention.value = null }
-    }
     function onEnter(ev) {
-      if (mention.value) { ev.preventDefault(); pickMention(); return }
+      if (takeEnter(props.enterSends)) { ev.preventDefault(); return }
       if (!props.enterSends) return
       ev.preventDefault()
       send()

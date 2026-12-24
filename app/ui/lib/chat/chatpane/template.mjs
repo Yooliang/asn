@@ -151,8 +151,12 @@ export const CHATPANE_TEMPLATE = `
       </div>
       <div class="reply-bar" v-if="replying"><span class="reply-bar-text"><b>回覆 {{ plain(replying.author) }}</b>：{{ plain(replying.excerpt) }}</span><button class="reply-bar-x" type="button" @click="cancelReply" aria-label="取消回覆" title="取消回覆">✕</button></div>
       <form class="composer" @submit.prevent="send">
-        <ul class="mention-menu" ref="menuEl" v-if="mention" role="listbox" aria-label="選擇要點名的成員" @scroll.passive="syncMore">
-          <li v-for="(o, i) in mention.options" :key="o.label"><button type="button" role="option" :class="{ on: i === mention.idx }" :aria-selected="i === mention.idx" @mousedown.prevent @click="pickMention(o)"><span class="mention-name">{{ o.label }}</span><small class="who-badge" :class="'is-' + o.kind">{{ o.badge }}</small></button></li>
+        <ul class="mention-menu" :class="{ 'is-slash': mention.kind === 'slash' }" ref="menuEl" v-if="mention" role="listbox" :aria-label="mention.title" @scroll.passive="syncMore">
+          <template v-for="(o, i) in mention.options" :key="o.id">
+            <li class="mention-head" v-if="o.head" role="presentation">{{ o.head }}</li>
+            <li><button type="button" role="option" :class="{ on: i === mention.idx }" :aria-selected="i === mention.idx" @mousedown.prevent @click="pickMention(o)"><span class="mention-name">{{ o.label }}</span><small class="who-badge" :class="'is-' + o.kind" v-if="o.badge">{{ o.badge }}</small><span class="mention-desc" v-if="o.desc">{{ o.desc }}</span></button></li>
+          </template>
+          <li class="mention-note" v-if="mention.note" role="status">{{ mention.note }}<asn-button v-if="mention.retry" level="text" @mousedown.prevent @click="onDraftInput">{{ mention.retry }}</asn-button></li>
           <li class="mention-more" v-if="mentionMore" aria-hidden="true">{{ MENTION_MORE_HINT }} ▾</li>
         </ul>
         <!-- 現代外觀的單列膠囊（#1421 B2）：「＋」開上方那排工具、語音輸入放右邊（手機的 dict 或電腦的 mic，擇一）；復古 Aero 下這幾顆整個不顯示 -->
