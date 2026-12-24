@@ -100,7 +100,8 @@ function staleNote(ageS) {
   return `清單是 ${Math.floor(ageS / 3600)} 小時前讀到的，剛才重新讀取失敗`
 }
 
-/** 回報裡的 models → 乾淨的 [{ id, label }]：代號不合格、重複的丟掉；narrow 時再丟掉窄規則不收的。丟掉的筆數回在 dropped / narrowed */
+const EFFORT_RE = /^[a-z]{1,16}$/
+
 function cleanModels(list, narrow) {
   const out = [], seen = new Set()
   let dropped = 0, narrowed = 0
@@ -158,7 +159,8 @@ export function modelState(source, vendorId, ctx = {}) {
   }
 
   if (status === 'ok') {
-    const { models, dropped, narrowed } = cleanModels(entry.models, ctx.narrow === true)
+    const { models: clean, dropped, narrowed } = cleanModels(entry.models, ctx.narrow === true)
+    const models = clean.map(m => (Array.isArray(entry.efforts?.[m.id]) ? { ...m, efforts: entry.efforts[m.id].filter(e => EFFORT_RE.test(e)) } : m))
     if (dropped) console.info('[型號清單]', vendorId, `有 ${dropped} 筆格式不正確，已略過`)
     if (narrowed) console.info(`[型號清單] ${vendorId} 有 ${narrowed} 筆因切換模型的格式限制先不列出`)
     if (!models.length) return unavailable(failNote('ok', label, where))

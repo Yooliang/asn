@@ -183,6 +183,7 @@
   "model.again": "Check again",
   "model.checking": "Checking the current model…",
   "model.close": "Close",
+  "model.codex_outside": "The model in use is not on the list this Codex offers.",
   "model.copied": "Copied",
   "model.copy": "Copy command",
   "model.effort": "Thinking effort",

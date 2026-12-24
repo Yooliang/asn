@@ -181,6 +181,7 @@
   "model.again": "再查一次",
   "model.checking": "正在查目前用的模型…",
   "model.close": "關閉",
+  "model.codex_outside": "目前用的型號不在這台 Codex 列出來的清單裡。",
   "model.copied": "已複製",
   "model.copy": "複製指令",
   "model.effort": "思考強度",

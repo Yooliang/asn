@@ -16,7 +16,7 @@ fn _5013_linux_換模型重開失敗_給的接回指令真的交給_sh_接回同
     os.add(10, 4, "codex", &format!(r#"{} -c check_for_update_on_startup=false -m old -s workspace-write --note "" resume 小乙"#, bin.display()));
     let b = Book::one("小乙");
     let fail = |_: &Plan| -> Result<(), String> { Err("終端服務沒回應".into()) };
-    let e = switch_model(&os, &fast(), &b.dir, b.first(), Some("idle"), &work.to_string_lossy(), "gpt-5.5", &fail).unwrap_err();
+    let e = switch_model(&os, &fast(), &b.dir, b.first(), Some("idle"), &work.to_string_lossy(), only("gpt-5.5"), None, &fail).unwrap_err();
     let manual = e.split("（手動：").nth(1).and_then(|m| m.strip_suffix('）')).unwrap();
     assert!(!manual.contains("Set-Location") && !manual.contains("$psi"), "{manual}");
     let st = std::process::Command::new("/bin/sh").no_window().args(["-c", manual]).status().unwrap();

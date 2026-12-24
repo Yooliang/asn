@@ -183,6 +183,7 @@ export const CATALOG = {
   "model.again": { "zh-Hant": "再查一次", "en": "Check again" },
   "model.checking": { "zh-Hant": "正在查目前用的模型…", "en": "Checking the current model…" },
   "model.close": { "zh-Hant": "關閉", "en": "Close" },
+  "model.codex_outside": { "zh-Hant": "目前用的型號不在這台 Codex 列出來的清單裡。", "en": "The model in use is not on the list this Codex offers." },
   "model.copied": { "zh-Hant": "已複製", "en": "Copied" },
   "model.copy": { "zh-Hant": "複製指令", "en": "Copy command" },
   "model.effort": { "zh-Hant": "思考強度", "en": "Thinking effort" },

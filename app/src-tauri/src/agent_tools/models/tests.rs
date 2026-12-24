@@ -728,7 +728,7 @@ fn max_list() -> Vec<VendorModels> {
             code: Some(Code::Ok),
             stale: false,
             age_s: None,
-            partial: false,
+            partial: false, efforts: Default::default(),
             models: (0..300).map(|i| ModelEntry { id: pad(format!("{v}-{i:03}-"), 'x', 100), name: pad(format!("{v} {i:03} "), 'N', 80) }).collect(),
             reason: String::new(),
         })
