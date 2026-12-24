@@ -36,7 +36,7 @@ pub async fn auth_account_security_get(auth: State<'_, AuthState>) -> Result<Val
 #[tauri::command]
 pub async fn auth_account_security_set(auth: State<'_, AuthState>, key: String, on: bool) -> Result<Value, String> {
     if !security_key_ok(&key) {
-        return Err("沒有這個設定，請重新整理再試".into());
+        return Err("沒有這個設定，請關掉這一頁再打開一次".into());
     }
     let c = ctx()?;
     let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
