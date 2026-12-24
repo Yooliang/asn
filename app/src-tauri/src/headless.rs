@@ -317,6 +317,7 @@ fn run(o: RunOpts) -> i32 {
             }
         };
         relay.set_bridge_running(true);
+        let link = track_url.as_ref().and_then(|_| crate::link_run::start(relay.clone(), &work_dir, |_| {}));
         let acct_log = Arc::new(crate::bridge::core::BridgeLog::new(Some(work_dir.join("bridge.log"))));
         let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), acct_log, work_dir.clone()));
         let agent = crate::self_update::Agent::new(relay.clone(), install, work_dir.clone(), running.window_busy.clone());
@@ -328,6 +329,9 @@ fn run(o: RunOpts) -> i32 {
         let perm = perm_wake.and_then(|wake| start_perm(&relay, work_dir.clone(), wake));
         let code = wait_for_stop_or_update(&restart).await;
         acct.abort();
+        if let Some(l) = link {
+            l.abort();
+        }
         say("asn-bridge：收到停止訊號，收尾中");
         presence.abort();
         if let Some(t) = tracking {
@@ -501,6 +505,7 @@ fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::Path
     say(&format!("asn-bridge {} 啟動（收件匣模式）：節點 {node}，視窗名 {}，信存在 {}", env!("CARGO_PKG_VERSION"), cfg.name, cfg.dir.display()));
     crate::rt::block_on(async move {
         let (wake, shutdown) = (Arc::new(tokio::sync::Notify::new()), Arc::new(tokio::sync::Notify::new()));
+        let link = crate::inbox_mode::link::start_link(relay.clone(), &work_dir, cfg.inflow.clone(), log.clone());
         let bell = match anon_url {
             Some(url) => Some(crate::inbox_mode::spawn_bell(relay.clone(), url, wake.clone(), log.clone())),
             None => {
@@ -521,8 +526,8 @@ fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::Path
         let _ = tokio::time::timeout(std::time::Duration::from_secs(3), main).await;
         acct.abort();
         presence.abort();
-        if let Some(b) = bell {
-            b.abort();
+        for task in [bell, link].into_iter().flatten() {
+            task.abort();
         }
         lock.release();
         code

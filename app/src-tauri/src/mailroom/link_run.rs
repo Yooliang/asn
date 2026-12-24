@@ -118,12 +118,12 @@ impl Front {
     }
 }
 
-async fn refill(mut front: Front, ring: Arc<dyn Fn(Ring) + Send + Sync>) {
+async fn refill(mut front: Front, ring: RingTo) {
     front.here().await;
     loop {
         front.gone().await;
         front.here().await;
-        ring(Ring::Joined);
+        ring(Ring::Joined, &Value::Null);
     }
 }
 
@@ -146,11 +146,14 @@ pub(crate) async fn hear(mut rings: broadcast::Receiver<Ring>, url: String, topi
     tokio::join!(crate::bell::run(url, topic, move |ring| lock(&by_bell)(ring)), by_link);
 }
 
+pub(crate) type RingTo = Arc<dyn Fn(Ring, &Value) + Send + Sync>;
+pub(crate) type LogTo = Arc<dyn Fn(&str) + Send + Sync>;
+
 #[derive(Clone)]
-pub(crate) struct Sinks {
-    pub(crate) ring: Arc<dyn Fn(Ring) + Send + Sync>,
-    pub(crate) health: Arc<dyn Fn(Health) + Send + Sync>,
-    pub(crate) log: Arc<dyn Fn(&str) + Send + Sync>,
+struct Sinks {
+    ring: RingTo,
+    health: Arc<dyn Fn(Health) + Send + Sync>,
+    log: LogTo,
 }
 
 #[derive(Clone, Copy)]
@@ -290,9 +293,9 @@ where
             if is(action, "send") {
                 ws.send(Message::text(self.desk.text(&action["frame"]))).await.map_err(|e| Fall::soon(e.to_string()))?;
             } else if is(action, "deliver") || is(action, "bell") {
-                (self.sinks.ring)(Ring::Bell(bell_kind(&json!({ "kind": frame["kind"] }))));
+                (self.sinks.ring)(Ring::Bell(bell_kind(&json!({ "kind": frame["kind"] }))), frame);
             } else if is(action, "resync") {
-                (self.sinks.ring)(Ring::Joined);
+                (self.sinks.ring)(Ring::Joined, &Value::Null);
                 self.feed(json!({"t": "resynced", "cursor": frame["seq"]}));
             } else if is(action, "close") {
                 ws.close(None).await.ok();
@@ -318,7 +321,7 @@ where
         if let Err(fall) = self.act(opened, &Value::Null, &mut ws).await {
             return Some(fall);
         }
-        (self.sinks.ring)(Ring::Joined);
+        (self.sinks.ring)(Ring::Joined, &Value::Null);
         let mut renew_at = tokio::time::Instant::now() + renew_delay(self.pace.life, (self.pace.jitter)());
         let mut renew_fails = 0u32;
         let mut fetching: Option<Pin<Box<Fut>>> = None;
@@ -500,6 +503,11 @@ pub(crate) fn start(relay: Arc<Relay>, data_dir: &Path, tell: impl Fn(bool) + Se
 }
 
 pub(crate) fn start_with(relay: Arc<Relay>, data_dir: &Path, pace: Pace) -> Option<crate::rt::JoinHandle<()>> {
+    let (ring_to, log_to) = (relay.clone(), relay.clone());
+    start_to(relay, data_dir, pace, Arc::new(move |r, _| ring_to.link.ring(r)), Arc::new(move |l| log_to.log_line(l)))
+}
+
+pub(crate) fn start_to(relay: Arc<Relay>, data_dir: &Path, pace: Pace, ring: RingTo, log: LogTo) -> Option<crate::rt::JoinHandle<()>> {
     let flags = crate::settings::peek_in::<crate::settings::NamesDoc>(data_dir).value;
     if !flags.link_enabled {
         return None;
@@ -508,14 +516,13 @@ pub(crate) fn start_with(relay: Arc<Relay>, data_dir: &Path, pace: Pace) -> Opti
     relay.link.on.store(true, Ordering::Relaxed);
     let front = Front::of(relay.clone());
     let desk = Desk::new(flags.link_uplink.then(|| relay.link.door.clone()));
-    let (ring_to, log_to) = (relay.clone(), relay.clone());
-    let (health_to, dir) = (relay.clone(), data_dir.to_path_buf());
+    let (health_to, dir, tell) = (relay.clone(), data_dir.to_path_buf(), log.clone());
     let health = move |h| {
         if let Some(line) = health_to.link.polls.set(h, || crate::settings::peek_in::<crate::settings::NamesDoc>(&dir).value.link_slow_poll) {
-            health_to.log_line(line);
+            tell(line);
         }
     };
-    let sinks = Sinks { ring: Arc::new(move |r| ring_to.link.ring(r)), health: Arc::new(health), log: Arc::new(move |l| log_to.log_line(l)) };
+    let sinks = Sinks { ring, health: Arc::new(health), log };
     let fetch = move || {
         let r = relay.clone();
         async move { r.api_with("link_token", Some(json!({})), Duration::from_secs(15)).await }
