@@ -8,6 +8,9 @@ const SEEN_WITHIN_MS: u64 = 120_000;
 
 const STEADY_GLYPH: char = SPINNER_GLYPHS[0];
 const ELLIPSIS: char = '…';
+const API_WAIT: &str = "Waiting for API response";
+const RETRY_PARTS: [&str; 3] = ["retrying", "will retry in", "next try in"];
+const STEADY_RETRY: &str = "等重新連上";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ProgressVia {
@@ -45,13 +48,45 @@ pub(crate) enum ScreenRead<'a> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ScreenMark {
     hash: String,
+    rest: String,
+    retrying: bool,
     since: u64,
+}
+
+impl ScreenMark {
+    fn of(text: &str, now: u64) -> Self {
+        ScreenMark {
+            hash: crate::term_remote::hash_hex(&steady_screen(text)),
+            rest: crate::term_remote::hash_hex(&without_busy_rows(text)),
+            retrying: text.lines().any(is_retry_row),
+            since: now,
+        }
+    }
+
+    fn no_progress_since(&self, prev: &ScreenMark) -> bool {
+        self.hash == prev.hash || ((self.retrying || prev.retrying) && self.rest == prev.rest)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ProgressStep {
     pub(crate) progress: Progress,
     pub(crate) mark: Option<ScreenMark>,
+}
+
+fn is_retry_row(line: &str) -> bool {
+    let mut chars = line.trim_start().chars();
+    let glyph = chars.next().is_some_and(|c| SPINNER_GLYPHS.contains(&c));
+    let Some(note) = chars.as_str().strip_prefix(' ').filter(|_| glyph) else { return false };
+    note.starts_with(API_WAIT) || note.split(" · ").skip(1).any(|part| RETRY_PARTS.iter().any(|p| part.starts_with(p)))
+}
+
+fn is_busy_row(line: &str) -> bool {
+    is_spinner_row(line) || is_retry_row(line)
+}
+
+fn without_busy_rows(text: &str) -> String {
+    steady_screen(&text.lines().filter(|l| !is_busy_row(l)).collect::<Vec<_>>().join("\n"))
 }
 
 fn steady_spinner_row(line: &str) -> Option<String> {
@@ -67,6 +102,9 @@ fn steady_spinner_row(line: &str) -> Option<String> {
 fn steady_line(line: &str) -> String {
     let clean = strip_unsafe(line);
     let clean = clean.trim_end();
+    if is_retry_row(clean) {
+        return format!("{STEADY_GLYPH} {STEADY_RETRY}");
+    }
     if is_spinner_row(clean) {
         if let Some(steady) = steady_spinner_row(clean) {
             return steady;
@@ -89,11 +127,9 @@ pub(crate) fn screen_mark(read: ScreenRead<'_>, prev: Option<&ScreenMark>, now: 
         ScreenRead::Unsupported => None,
         ScreenRead::Failed => prev.cloned(),
         ScreenRead::Seen(text) => {
-            let hash = crate::term_remote::hash_hex(&steady_screen(text));
-            match prev {
-                Some(mark) if mark.hash == hash => Some(mark.clone()),
-                _ => Some(ScreenMark { hash, since: now }),
-            }
+            let seen = ScreenMark::of(text, now);
+            let since = prev.filter(|p| seen.no_progress_since(p)).map_or(now, |p| p.since);
+            Some(ScreenMark { since, ..seen })
         }
     }
 }
@@ -123,7 +159,7 @@ pub(crate) fn busy_hint(mod_state: Option<&str>) -> Option<BusyHint> {
 }
 
 fn shows_work(hint: BusyHint, text: &str) -> bool {
-    hint == BusyHint::Plugin || text.lines().any(is_spinner_row)
+    hint == BusyHint::Plugin || text.lines().any(is_busy_row)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

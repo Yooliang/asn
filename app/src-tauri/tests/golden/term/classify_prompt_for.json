@@ -17,6 +17,24 @@
     "grok": "None",
     "pi": "None"
   },
+  "fixture/claude-api-error-retry-1.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/claude-api-error-retry-2.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/claude-api-timeout-retry.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
   "fixture/claude-ask-user-question.txt": {
     "agy": "None",
     "claude": "None",
@@ -198,6 +216,24 @@
     "pi": "None"
   },
   "fixture/claude-usage-limit.synthetic.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/claude-waiting-api-1.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/claude-waiting-api-2.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/claude-waiting-api-before.txt": {
     "agy": "None",
     "claude": "None",
     "grok": "None",
