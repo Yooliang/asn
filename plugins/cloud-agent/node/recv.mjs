@@ -35,7 +35,7 @@ async function pullRooms() {
       if (cur[key] === undefined) { cur[key] = room.last_seq ?? 0; dirty = true; continue }
       const agent = mine.member.includes('~') ? mine.member.split('~').slice(1).join('~') : ''
       for (let round = 0; round < 5; round++) {
-        const q = `&room=${encodeURIComponent(room.id)}&since=${cur[key]}&limit=200${agent ? '&as_agent=' + encodeURIComponent(agent) : ''}`
+        const q = `&room=${encodeURIComponent(room.id)}&since=${cur[key]}&limit=200&receipts=0${agent ? '&as_agent=' + encodeURIComponent(agent) : ''}`
         const r = await api('room_read', { query: q })
         const msgs = r?.messages ?? []
         for (const m of msgs) {

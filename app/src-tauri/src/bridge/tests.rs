@@ -232,7 +232,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
         }
         "room_read" => {
             let (room, as_agent, since) = (q.get("room").cloned().unwrap_or_default(), q.get("as_agent").cloned(), q.get("since").and_then(|v| v.parse::<u64>().ok()));
-            s.room_reads.push(json!({"room": room, "as_agent": as_agent, "since": since, "mark": q.get("mark")}));
+            s.room_reads.push(json!({"room": room, "as_agent": as_agent, "since": since, "mark": q.get("mark"), "receipts": q.get("receipts")}));
             let since = since.unwrap_or(0);
             let as_key = as_agent.unwrap_or_default();
             match s.rooms.iter().find(|r| r["id"] == room.as_str()) {

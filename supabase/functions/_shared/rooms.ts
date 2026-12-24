@@ -457,10 +457,12 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
     }
     if (r.data.room_perm === false) messages = messages.map((m: RoomMessage & { for_me: boolean; wake?: Wake }) => askWithoutPermCap(m));
     messages = messages.map((m: RoomMessage & { for_me: boolean; wake?: Wake }) => withCardDefaults(m, "from_ask_cards", "from_exec_cards"));
+    const receipts = params.receipts !== "0";
+    if (!receipts) messages = messages.map(({ read_by: _r, unread_by: _u, read_count: _c, read_total: _t, ...m }: Json) => m);
     return { status: 200, body: {
       messages, last_seq: r.data.last_seq,
-      ...(Array.isArray(r.data.reads) ? { reads: r.data.reads } : {}),
-      ...(Array.isArray(r.data.wakes) ? { wakes: r.data.wakes } : {}),
+      ...(receipts && Array.isArray(r.data.reads) ? { reads: r.data.reads } : {}),
+      ...(receipts && Array.isArray(r.data.wakes) ? { wakes: r.data.wakes } : {}),
       ...(Array.isArray(r.data.my_cards) ? { my_cards: r.data.my_cards.map((c: Record<string, unknown>) => withCardDefaults(c, "ask", "exec")) } : {}),
       ...(Array.isArray(r.data.my_card_requests) ? { my_card_requests: r.data.my_card_requests.map((q: Record<string, unknown>) => withCardDefaults(q, "ask", "exec")) } : {}),
     } };

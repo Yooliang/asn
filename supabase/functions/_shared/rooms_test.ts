@@ -154,6 +154,23 @@ Deno.test("讀紀錄：已讀人數欄位與 reads 原樣帶給用戶端；舊�
   assertEquals("reads" in r2.body, false);
 });
 
+Deno.test("收發室說不要讀取狀況時，只回訊息和它會用到的欄位（#7650）", async () => {
+  const row = { seq: 1, from: "aegis~小牧", trust: "member", body: "閒聊", mentions: ["w02"], wake_info: [{ key: "w02" }] };
+  const { deps } = fake({
+    asn_relay_room_read: () => ({
+      key: "w02", last_seq: 1, reads: [{ seq: 1, read_count: 2, read_total: 3, read_by: ["甲", "乙"], unread_by: ["丙"] }], wakes: [{ seq: 1, wake_info: [] }],
+      my_cards: [], messages: [{ ...row, read_count: 2, read_total: 3, read_by: ["甲", "乙"], unread_by: ["丙"] }],
+    }),
+  });
+  const full = await handleNodeRoomAction(deps, ME, "room_read", { room: "r1", since: "0" });
+  const lean = await handleNodeRoomAction(deps, ME, "room_read", { room: "r1", since: "0", receipts: "0" });
+  const { reads, wakes, messages, ...rest } = full.body;
+  assertEquals([reads.length, wakes.length], [1, 1]);
+  const { read_by: _r, unread_by: _u, read_count: _c, read_total: _t, ...kept } = messages[0];
+  assertEquals(lean.body, { ...rest, messages: [kept] });
+  assertEquals([kept.for_me, kept.body, kept.mentions], [true, "閒聊", ["w02"]]);
+});
+
 // ── 同時叫醒多個 AI 的順位（#230）：後台給每封 for_me 的信一個穩定的順位，橋依順位延遲 ──
 const AIS: RoomMember[] = [
   { key: "~owner", name: "擁有者", kind: "owner" },
