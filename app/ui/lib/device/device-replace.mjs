@@ -35,14 +35,14 @@ export function lastSeenText(iso, now = Date.now()) {
   return REPLACE_TEXT.lastSeen(`${Math.floor(days / 365)} 年前`)
 }
 
-/** 後台回的 { cards } 整理成能直接畫的卡片；沒有卡、或卡上沒有候選就不出。pick＝新設備節點 → 選中的舊設備節點（沒選＝第一個） */
-export function replaceCardsView(raw, { now = Date.now(), pick = {} } = {}) {
+export function replaceCardsView(raw, { now = Date.now(), pick = {}, removed = [] } = {}) {
   const cards = Array.isArray(raw?.cards) ? raw.cards : Array.isArray(raw) ? raw : []
   const out = []
   for (const c of cards) {
     const node = str(c?.node)
+    if (removed.includes(node)) continue
     const cands = (Array.isArray(c?.candidates) ? c.candidates : [])
-      .filter(x => str(x?.node))
+      .filter(x => str(x?.node) && !removed.includes(str(x.node)))
       .map(x => ({ id: str(x.node), label: str(x.name) || '舊設備', line: lastSeenText(x.last_seen, now), renames: x.renames !== false }))
     if (!node || !cands.length) continue
     const name = str(c.name) || '新設備'
@@ -72,11 +72,7 @@ export async function syncAfterReplace({ getPrefs, devSync, refreshRoster, log =
   try { await refreshRoster() } catch (e) { log('[ASN] 取代後重讀名單沒成功', msgOf(e)) }
 }
 
-/**
- * 卡片的操作流程（電腦與手機共用）。state 是會被改的 reactive 物件：{ raw, pick, busy, error, note }。
- * api＝{ candidates(), replace(newNode, oldNode), dismiss(newNode) }；afterReplace(oldNode) 由呼叫端交（同步設定與名單）。
- */
-export function createReplaceFlow({ state, api, beforeReplace = async () => true, afterReplace = async () => {}, log = console.info, now = () => Date.now() }) {
+export function createReplaceFlow({ state, api, beforeReplace = async () => true, afterReplace = async () => {}, log = console.info, now = () => Date.now(), removed = () => [] }) {
   const fail = (what, e) => { log(`[ASN] ${what}沒成功`, msgOf(e)); state.error = msgOf(e) || REPLACE_TEXT.failed }
   async function load() {
     try {
@@ -85,7 +81,7 @@ export function createReplaceFlow({ state, api, beforeReplace = async () => true
       log('[ASN] 讀不到新設備卡片', msgOf(e))
     }
   }
-  const view = () => replaceCardsView(state.raw, { now: now(), pick: state.pick })
+  const view = () => replaceCardsView(state.raw, { now: now(), pick: state.pick, removed: removed() ?? [] })
   const choose = (newNode, oldNode) => { state.pick = { ...state.pick, [newNode]: oldNode } }
   async function replace(newNode, oldNode) {
     if (state.busy) return false
