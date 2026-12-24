@@ -13,10 +13,10 @@ async fn respond() -> H {
     H { core, fr, sink, work, sessions }
 }
 
-fn mention(h: &H, window: &str) -> String {
-    let msg = json!({"seq": 2, "from": "W~W-政策", "from_name": "政策", "trust": "member", "body": "幫我查", "mentions": [], "at": "t", "forMe": {window: true}});
-    h.fr.st.lock().unwrap().rooms = vec![json!({"id": "R1", "name": "專案群", "last_seq": 2, "mine": [{"member": format!("T~{window}"), "read_seq": 1}], "messages": [msg]})];
-    crate::bridge::rooms::room_uuid("R1", 2, &format!("T~{window}"))
+fn mention(h: &H) -> String {
+    let msg = json!({"seq": 2, "from": "W~W-政策", "from_name": "政策", "trust": "member", "body": "幫我查", "mentions": [], "at": "t", "forMe": {ME: true}});
+    h.fr.st.lock().unwrap().rooms = vec![json!({"id": "R1", "name": "專案群", "last_seq": 2, "mine": [{"member": format!("T~{ME}"), "read_seq": 1}], "messages": [msg]})];
+    crate::bridge::rooms::room_uuid("R1", 2, &format!("T~{ME}"))
 }
 
 fn heads_id(said: &str) -> String {
@@ -38,7 +38,7 @@ fn told(h: &H) -> Vec<(String, String)> {
 #[tokio::test]
 async fn 告知信的收到_不會貼進剛答完的群組() {
     let mut h = respond().await;
-    let id = mention(&h, ME);
+    let id = mention(&h);
     h.core.pull("test", T0).await;
     h.core.on_worker_line(answer(&id, "查到了"), T0 + 1_000).await;
     h.fr.put(mail(5, json!({"to_agent": ME, "expects_reply": false, "body": "只是告知"})));
@@ -63,7 +63,7 @@ async fn 告知信的收到_不會寄給還在等回覆的別人_那封之後照
 #[tokio::test]
 async fn 群組問題做超過十分鐘_答案照樣貼回那個群組_只貼一次() {
     let mut h = respond().await;
-    let id = mention(&h, ME);
+    let id = mention(&h);
     h.fr.put(mail(1, json!({"to_agent": ME})));
     h.core.pull("test", T0).await;
     h.core.on_worker_line(answer(&uid(1), "私信的答案"), T0 + 1_000).await;
@@ -77,7 +77,7 @@ async fn 群組問題做超過十分鐘_答案照樣貼回那個群組_只貼一
 #[tokio::test]
 async fn 沒寫是回哪一則的答案_不會貼進已經過了時間的群組() {
     let mut h = respond().await;
-    mention(&h, ME);
+    mention(&h);
     h.core.pull("test", T0).await;
     h.core.tick(T0 + 700_000).await;
     h.core.on_worker_line(res(&reply_block(ME, "沒頭沒尾的一句")), T0 + 800_000).await;
@@ -112,7 +112,7 @@ async fn 等太久的紀錄滿了_先清群組的_私信的留著() {
     let mut h = respond().await;
     h.core.cfg.late_max = 1;
     h.fr.put(mail(1, json!({"to_agent": ME})));
-    mention(&h, ME);
+    mention(&h);
     h.core.pull("test", T0).await;
     h.core.tick(T0 + 700_000).await;
     assert_eq!(h.core.pending.iter().map(|p| p.id.clone()).collect::<Vec<_>>(), [uid(1)]);
