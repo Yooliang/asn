@@ -30,10 +30,11 @@ import {
   setLastSyncedAvatar, ui, win
 } from './core-roster.mjs'
 import { isNarrow } from '../../lib/roster/merge.mjs'
+import { holdsTerms, termsOnPage, withTermGroup } from '../../lib/roster/term-group.mjs'
 import { withRoomsGroup } from '../../lib/roster/narrow-chat-tab.mjs'
 import { keepOnlyView, narrowRosterPlan, onlyEmptyText, onlyViewOptions, searchEmptyText } from '../../lib/roster/narrow-phone-frame.mjs'
 import { launchPending } from './launch-state.mjs'
-import { adI, ads, pages, railMax, selfDeviceName, shotTab } from './ads-terms.mjs'
+import { adI, ads, pages, railMax, selfDeviceName, shotTab, termRoster } from './ads-terms.mjs'
 
 export function useTabsPrefs() {
     const tab = shotTab, moreOpen = ref(false)
@@ -99,21 +100,26 @@ export function useTabsPrefs() {
       }
       return filterChatRows(out, normalizeSearchQuery(chatQuery.value), (f, q) => friendMatchesQuery(f, q, plain))
     })
-    const chatRowsPinned = computed(() => sortPinned([...chatRows.value, ...pinnedExtra.value], chatPins.value))   // 釘選的排最上面，依釘選時間由早到晚；其餘照原順序
-    const chatsUnreadN = computed(() => chatRowsUnread(chatAll.value))   // 對話清單上看得到的夥伴與群組的未讀（不含通知、已封存）；#1429 起紅點掛在「夥伴」分頁，不掛「對話」
-    const partnersUnread = computed(() => dev.value.all.some(d => d.unread))   // 「夥伴」分頁的紅點：任一台設備頁籤有未讀（以前左邊直排一直看得到，現在收進夥伴裡）
+    const chatRowsPinned = computed(() => sortPinned([...chatRows.value, ...pinnedExtra.value], chatPins.value))
+    const chatsUnreadN = computed(() => chatRowsUnread(chatAll.value))
+    const partnersUnread = computed(() => dev.value.all.some(d => d.unread))
     const moreOn = computed(() => dev.value.more.some(d => d.key === tab.value))
     const moreUnreadN = computed(() => moreUnread(dev.value.more))
-    // 選到的頁籤不在現在的清單（改了維度、設備消失…）時退回第一個（設備維度的第一個就是本機）
     watch(dev, d => { if (!normalizeTab(tab.value, d.all.map(x => x.key))) tab.value = d.all[0]?.key ?? '' }, { immediate: true })
-    const shown = computed(() => {
-      if (!isDevice.value && !isNarrow({ mode: ui.mode, width: win.width })) return []
+    const pagePlan = computed(() => {
       const { flat, tabKey, groupDim } = narrowRosterPlan({ narrow: isNarrow({ mode: ui.mode, width: win.width }), skin: skin.value, tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked, tab: tab.value, only: keepOnlyView(onlyView.value, onlyOptions.value) })
-      const o = { tabDim: dims.tabDim, tabKey, groupDim, selfNode: info.node, selfName: selfDeviceName.value, nodeNames: nodeNames.value, deviceOrder: devPrefs.deviceOrder, groupOrder: dims.groupOrder, sortBy: dims.sortBy, searchKey: flat ? tabKey : null, query: query.value, plainText: plain, pins: chatPins.value }
+      return { tabDim: dims.tabDim, tabKey, groupDim, selfNode: info.node, selfName: selfDeviceName.value, nodeNames: nodeNames.value, deviceOrder: devPrefs.deviceOrder, groupOrder: dims.groupOrder, sortBy: dims.sortBy, searchKey: flat ? tabKey : null, query: query.value, plainText: plain, pins: chatPins.value }
+    })
+    const pageOpen = computed(() => isDevice.value || isNarrow({ mode: ui.mode, width: win.width }))
+    const shown = computed(() => {
+      if (!pageOpen.value) return []
+      const o = pagePlan.value, { tabKey } = o
       const base = withoutNoticeItems(rosterShownGroups(activeFriends(friendsAct.value), o))
       const archived = rosterShownGroups(archivedFriends(friendsAct.value), o).flatMap(g => g.items).filter(f => !isNoticeFriend(f))
       return withArchivedGroup(injectPendingGroups(base, launchPending.value.filter(p => !tabKey || dims.tabDim !== 'device' || p.node === tabKey)), archived)
     })
+    const termRows = computed(() => (pageOpen.value ? termsOnPage(termRoster.value, pagePlan.value) : []))
+    const termsIn = g => (holdsTerms(g, info.node) ? termRows.value : [])
     const narrowRooms = computed(() => (isNarrow({ mode: ui.mode, width: win.width }) ? hub.rows({ query: query.value, plainText: plain }) : []))
     const onlyView = ref('')
     const onlyOptions = computed(() => (isNarrow({ mode: ui.mode, width: win.width }) ? onlyViewOptions(dims.tabDim, dev.value.all, skin.value) : []))
@@ -123,8 +129,8 @@ export function useTabsPrefs() {
     const placedGroups = () => withPinnedGroup(placeGroups(withUnreadGroup(withRoomsGroup(shown.value, narrowRooms.value), chatAll.value, normalizeSearchQuery(query.value), lastOf, shownDim.value), dims.groupOrder), chatPins.value, rosterOrder(chatPins.value, dims.sortBy))
     const partnerGroups = computed(() => {
       const narrow = isNarrow({ mode: ui.mode, width: win.width })
-      if (narrow) return withLastLines(placedGroups(), lastOf)
-      return isDevice.value ? placedGroups() : []
+      if (narrow) return withLastLines(withTermGroup(placedGroups(), termRows.value, info.node), lastOf)
+      return isDevice.value ? withTermGroup(placedGroups(), termRows.value, info.node) : []
     })
     const onlyLabel = computed(() => onlyOptions.value.find(o => o.value && o.value === onlyView.value)?.label ?? '')
     const emptyText = computed(() => (normalizeSearchQuery(query.value) ? searchEmptyText(onlyLabel.value) : conn.value === 'off' ? ROSTER_LOAD_FAIL_TEXT : conn.value !== 'on' ? ROSTER_CONNECTING_TEXT : onlyLabel.value ? onlyEmptyText(onlyLabel.value) : '這一頁目前沒有視窗。'))
@@ -179,5 +185,5 @@ export function useTabsPrefs() {
     const setBridgeUnaddressed = name => runBridge(() => bridgeApi.setUnaddressedTo(String(name ?? '')))
     const takeoverBridge = () => runBridge(() => bridgeApi.takeover())
     const panelGuide = computed(() => panelItem('guide', ui.panel.guide))
-  return { tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, rail, goTop, chatQuery, chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, emptyText, openAd, avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setUiScale, setCloseTo, setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact, setBridgeTermServer, retryBridgeTermFetch, setBridgePermPhone, setBridgeMobileView, setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide }
+  return { tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, rail, goTop, chatQuery, chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, termsIn, termRows, emptyText, openAd, avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setUiScale, setCloseTo, setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact, setBridgeTermServer, retryBridgeTermFetch, setBridgePermPhone, setBridgeMobileView, setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide }
 }
