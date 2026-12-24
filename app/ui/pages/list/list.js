@@ -160,7 +160,7 @@ import {
   subEvent, submitModelDlg
 } from './buddy-menu.mjs'
 import {
-  activateTab, addBarRecord, buddyMenuOpenChat, closeOneChatTab, closePanel, decideCard, goNotice, retryRoom, skipCard, submitCard, groupFlow, narrowGoto, panelHello, setWideDevicePick,
+  activateTab, addBarRecord, applyChatTabClose, buddyMenuOpenChat, closeOneChatTab, closePanel, decideCard, goNotice, retryRoom, skipCard, submitCard, groupFlow, narrowGoto, panelHello, setWideDevicePick,
   markAllNotices, noticeAll, noticeListAll, noticeSelRow, noticeShown, noticeUnreadN, noticeView, nudgeTo, openChat,
   openGroupMenu, openMember, openNoticeRow, openPanel, roomMenuPick, saveMe, sendAttachTo, sendMsg, setMode,
   setPaneCall, taskMgr, voice, voiceCfg, phoneShell, readAloud, phoneDict, phoneCall, bellTaps, phonePrefs, savePhonePrefs, phoneVoice, showDeviceSettings
@@ -331,7 +331,7 @@ const app = createApp({
       paneOnly, tab, fourthViewing, friends, log: computed(() => logs[NOTICE_ID] ?? []), locals: localNotices, context: computed(() => noticeD.st.list), devices: deviceTree, roster: computed(() => (accounts.state.rosterLive ? accounts.state.roster : null)),
       unread: noticeUnreadN, markAllRead: markAllNotices, refreshRoster: () => accounts.refreshRoster(), caps, replaceState: replaceSt, refreshReplace: () => replacePace.wake(), screen: listScreen,
     }))
-    const explore = reactive(useExplore({ topShown, paneOnly, goTop, backToList }))
+    const explore = reactive(useExplore({ ui, applyChatTabClose, activateTab, topShown, paneOnly, goTop, backToList }))
     const quotaReaders = createQuotaReaders({ invoke, onShareChanged: () => { void accounts.refreshRoster() }, reactive })
     if (caps.quotaReader) void quotaReaders.load()
     const switchAccountRow = v => {

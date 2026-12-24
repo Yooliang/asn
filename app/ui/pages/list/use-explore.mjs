@@ -1,6 +1,3 @@
-import { computed, ref, reactive, watch } from './boot.mjs'
-import { ui } from './core-roster.mjs'
-import { applyChatTabClose, activateTab } from './chat-open.mjs'
 import { closeChatTab, openChatTab } from '../../lib/roster/ctabs.mjs'
 import { exploreApi, linkApi } from '../../lib/core/tauri.mjs'
 import { EXPLORE_TAB, exploreOn, explorePreview } from '../../lib/explore/explore-flag.mjs'
@@ -9,7 +6,9 @@ import { EXPLORE_ALL, exploreCats } from '../../lib/explore/explore-view.mjs'
 import { t } from '../../lib/i18n/t.mjs'
 import { shellKind } from '../../shells/current-shell.mjs'
 
-export function useExplore({ topShown, paneOnly, goTop, backToList }) {
+const { computed, ref, reactive, watch } = Vue
+
+export function useExplore({ ui, applyChatTabClose, activateTab, topShown, paneOnly, goTop, backToList }) {
   if (!exploreOn()) return { on: false }
   const st = reactive(exploreState())
   const srcs = reactive({})
