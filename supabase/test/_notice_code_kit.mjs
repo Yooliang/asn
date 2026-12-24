@@ -12,11 +12,12 @@ export const OWNER = 'aaaaaaaa-0000-0000-0000-00000000000a'
 const bodyOf = (sql, name) => sql.match(new RegExp(`create or replace function ${name.replace('.', '\\.')}\\s*\\([\\s\\S]*?\\n\\$function\\$;`, 'i'))[0]
   .split('\n').filter(l => !l.trim().startsWith('--')).map(l => l.replace(/\s+-- .*$/, '')).join('\n')
 
-export function assertOnlyCodeAdded(file, name, prev) {
+export function assertOnlyCodeAdded(file, name, prev, changed = []) {
   const old = bodyOf(readMigration(prev), name).split('\n'), now = bodyOf(readMigration(file), name).split('\n')
   assert.equal(bodyOf(readBack(file), name), old.join('\n'), `${name} 回復`)
   let at = 0
   for (const line of old) {
+    if (changed.some(t => line.includes(t))) continue
     const i = now.findIndex((l, n) => n >= at && (l === line || (/\);$/.test(line) && l.startsWith(line.replace(/\);$/, ',')))))
     assert.ok(i >= 0, `${name} 不見了或順序變了：${line}`)
     at = i + 1
@@ -46,7 +47,8 @@ export async function sendNotice(db, fn, args) {
 }
 
 export function codesUsed({ code, params }) {
-  return [code, ...Object.values(params).flatMap(v => String(v).split('\n')).filter(v => v.startsWith('@')).map(v => v.slice(1))]
+  return [code, ...Object.values(params).flatMap(v => String(v).split('\n'))
+    .flatMap(v => v.split('\t').map((x, i) => (i ? x.slice(x.indexOf('=') + 1) : x))).filter(v => v.startsWith('@')).map(v => v.slice(1))]
 }
 
 const USER = '11111111-1111-1111-1111-111111111111'
