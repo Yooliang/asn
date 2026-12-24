@@ -154,8 +154,8 @@ fn 自己是哪一位夥伴_從收件匣的名單讀() {
     let d = tempfile::tempdir().unwrap();
     assert_eq!(own_partner(d.path()), None);
     let id = "p_edcbbde933a1408789aa";
-    let put = |workers: Value| std::fs::write(d.path().join("partner-directory.json"), json!({"version": 1, "workers": workers}).to_string()).unwrap();
-    put(json!([{"worker_id": "別的", "partner_id": "p_00000000000000000000"}, {"worker_id": "asn-inbox", "partner_id": id}]));
+    let put = |workers: Value| std::fs::write(d.path().join("partner-directory.json"), json!({"version": 1, "partners": {}, "sessions": {}, "workers": workers}).to_string()).unwrap();
+    put(json!([{"engine": "inbox", "worker_id": "別的", "partner_id": "p_00000000000000000000"}, {"engine": "inbox", "worker_id": "asn-inbox", "partner_id": id}]));
     assert_eq!(own_partner(d.path()).map(|p| p.to_string()).as_deref(), Some(id));
     put(json!([]));
     assert_eq!(own_partner(d.path()), None);

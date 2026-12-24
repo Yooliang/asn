@@ -109,7 +109,7 @@ fn 收件匣節點扣得了受邀者的卡() {
     let pid = "p_edcbbde933a1408789aa";
     let used = ["room", "card-use", "--room", "g1", "--seq", "9", "--kind", "ask"];
     assert_eq!(go(&f.env, &used, "").0, 3, "還沒領到夥伴編號就照舊認不出");
-    std::fs::write(dir.join("partner-directory.json"), json!({"workers": [{"worker_id": "asn-inbox", "partner_id": pid}]}).to_string()).unwrap();
+    std::fs::write(dir.join("partner-directory.json"), json!({"version": 1, "partners": {}, "sessions": {}, "workers": [{"engine": "inbox", "worker_id": "asn-inbox", "partner_id": pid}]}).to_string()).unwrap();
     let (c, out, err) = go(&f.env, &used, "");
     assert!(c == 0 && out.contains("剩 4 張"), "{out}{err}");
     assert_eq!(b.of("room_card_use")[0].json()["partner_id"], pid);

@@ -343,10 +343,7 @@ pub fn spawn_bell(relay: Arc<Relay>, url: String, wake: Arc<Notify>, log: Arc<Br
 // ---- 給 asn-cli inbox 用 ---------------------------------------------------------------------------
 
 pub fn own_partner(dir: &Path) -> Option<crate::partner::id::PartnerId> {
-    let text = std::fs::read_to_string(dir.join("partner-directory.json")).ok()?;
-    let v: Value = serde_json::from_str(&text).ok()?;
-    let me = v.get("workers")?.as_array()?.iter().find(|w| w.get("worker_id").and_then(Value::as_str) == Some(crate::bridge::core::INBOX_WORKER_ID))?;
-    me.get("partner_id")?.as_str()?.parse().ok()
+    crate::partner::store::worker_partner(dir, crate::bridge::core::INBOX_WORKER_ID)
 }
 
 /// 已處理的信件 id
