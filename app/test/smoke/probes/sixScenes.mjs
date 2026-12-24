@@ -1,6 +1,6 @@
 import { PID, fid } from '../smoke-codes.mjs'
 import { deskMe, storeWithMe } from '../smoke-me.mjs'
-import { SLEEP_JS, VIS_OFFSET_JS } from '../smoke-probe-js.mjs'
+import { BUDDY_ROW_OF_JS, SLEEP_JS, VIS_STRICT_JS } from '../smoke-probe-js.mjs'
 import { STUCK_SCREENS } from '../../../ui/lib/launch/stuck-screens.mjs'
 import { SCREEN_STATUS, stuckNote } from '../../../ui/lib/partner/partner-status.mjs'
 
@@ -26,9 +26,9 @@ const WANT = SIX_SCENES.map(({ scene, name, note, hand }) => ({ scene, name, not
 
 export const sixScenesProbeSource = ({ sixScenes }) => `(async () => { try {
   ${SLEEP_JS}
-  ${VIS_OFFSET_JS}
+  ${VIS_STRICT_JS}
+  ${BUDDY_ROW_OF_JS}
   const want = ${JSON.stringify(WANT)}, W = window.innerWidth;
-  const rowOf = name => [...document.querySelectorAll('#app.win .list-pane .buddy, #app.win .list .buddy')].filter(vis).find(r => r.querySelector('.b-nick')?.textContent.trim() === name);
   let gone = want;
   for (let i = 0; i < 80 && gone.length; i++) { gone = want.filter(w => !rowOf(w.name)); if (gone.length) await sleep(100) }
   if (gone.length) return { ok: false, why: '寬 ' + W + '：名單上找不到 ' + gone.map(w => w.scene).join('、') };
