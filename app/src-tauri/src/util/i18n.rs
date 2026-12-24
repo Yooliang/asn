@@ -24,6 +24,10 @@ pub(crate) fn text(lang: &str, key: &str, params: &[(&str, &str)]) -> String {
     text_in(tables(), lang, key, params)
 }
 
+pub(crate) fn zh_hant(key: &str, params: &[(&str, &str)]) -> Option<String> {
+    sentence(&tables().zh_hant, "zh-Hant", key, params).map(|template| fill(template, params))
+}
+
 fn sentence<'a>(table: &'a Table, lang: &str, key: &str, params: &[(&str, &str)]) -> Option<&'a String> {
     let count_is_one = params.iter().find(|(slot, _)| *slot == "count").and_then(|(_, value)| value.parse::<f64>().ok()) == Some(1.0);
     let plural = if lang == "en" && count_is_one { "one" } else { "other" };
@@ -68,6 +72,13 @@ mod tests {
         assert_eq!(text("zh-Hant", "chat.no_such_message", &[("n", "12")]), "群組裡還沒有第 12 則。");
         assert_eq!(text("en", "chat.no_such_message", &[("n", "12")]), "Message 12 isn't in this group yet.");
         assert_eq!(text("ja", "common.cancel", &[]), "取消", "不認得的語言用繁中");
+    }
+
+    #[test]
+    fn _6574_只查繁中_有單複數的也查得到_沒有這個鍵講得出來() {
+        assert_eq!(zh_hant("chat.no_such_message", &[("n", "12")]).as_deref(), Some("群組裡還沒有第 12 則。"));
+        assert_eq!(zh_hant("accounts.count", &[("count", "1")]).as_deref(), Some("1 個帳號"));
+        assert_eq!(zh_hant("err.launch.no_such_code", &[]), None);
     }
 
     #[test]

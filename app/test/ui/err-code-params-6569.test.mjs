@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { codedCalls } from '../helpers/coded-calls.mjs'
 import { onboardErrorText, plainMessage, splitCode, stripCode } from '../../ui/lib/notice/plain-errors.mjs'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
@@ -60,13 +61,14 @@ test('#6569 沒經過出口的字串：stripCode、plainMessage、onboardErrorTe
 const PARSED_BY_OLD_UI = ['settings', 'report', 'rename', 'auth', 'stt', 'web']
 const SENT = /["'`]\[([a-z][a-z0-9_]*):[a-z][a-z0-9_]*\](\{)?/g
 const sentIn = text => [...text.matchAll(SENT)].map(m => ({ domain: m[1], params: !!m[2] }))
+const madeIn = text => codedCalls(text).map(c => ({ domain: c.domain ?? '（讀不出來）', params: !c.literal || c.params.length > 0 }))
 const notYet = s => s.params || !PARSED_BY_OLD_UI.includes(s.domain)
 const walk = d => readdirSync(d, { withFileTypes: true }).flatMap(x => (x.isDirectory() ? (['vendor', 'node_modules', 'tests'].includes(x.name) ? [] : walk(join(d, x.name))) : [join(d, x.name)]))
 
 test('#6569 含新解析的版本還沒發出去：程式只准送舊版拆得開的領域，也不准帶參數', () => {
   const sent = ['app/src-tauri/src', 'app/ui', 'supabase/functions'].flatMap(d => walk(join(ROOT, d)))
     .filter(f => /\.(rs|m?js|ts)$/.test(f) && !/tests?\.(rs|ts)$/.test(f))
-    .flatMap(f => sentIn(readFileSync(f, 'utf8').replaceAll('\r\n', '\n').split('#[cfg(test)]\nmod ')[0]).map(s => ({ ...s, file: relative(ROOT, f).replaceAll('\\', '/') })))
+    .flatMap(f => sentIn(readFileSync(f, 'utf8').replaceAll('\r\n', '\n').split('#[cfg(test)]\nmod ')[0]).concat(f.endsWith('.rs') ? madeIn(readFileSync(f, 'utf8')) : []).map(s => ({ ...s, file: relative(ROOT, f).replaceAll('\\', '/') })))
   for (const d of ['settings', 'rename', 'auth', 'stt']) assert.ok(sent.some(s => s.domain === d), `掃不到現有的 ${d}，掃描壞了`)
   assert.deepEqual(sent.filter(notYet), [], '舊版畫面會原樣露出方括號；先後順序見 docs/唯一出口.md「拆錯誤開頭的代碼與參數」那一列')
 })
@@ -74,4 +76,5 @@ test('#6569 含新解析的版本還沒發出去：程式只准送舊版拆得�
 test('#6569 掃描認得兩種還不能送的寫法，現有的寫法放行', () => {
   assert.deepEqual(sentIn('format!("[launch:name_taken] x"); "[auth:signed_out]{}"').map(notYet), [true, true])
   assert.deepEqual(sentIn('"[auth:signed_out] x"; "[ASN 通知] x"').map(notYet), [false])
+  assert.deepEqual(madeIn('coded("launch", "failed", &[]); coded("auth", "gone", &[("name", &n)]); coded(domain, name, &[]); coded("auth", "gone", &[])').map(notYet), [true, true, true, false], '經過共用出口 coded 產生的也算')
 })

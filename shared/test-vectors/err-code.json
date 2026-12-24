@@ -1,5 +1,5 @@
 {
-  "_說明": "#6569：錯誤代碼的唯一格式。[領域:名稱] 放在句子最前面，要帶參數時 {json} 緊接在 ] 後面，再接給舊版與記錄看的句子。code 是代碼的規則，領域與名稱都准小寫英文、數字、底線，開頭要是英文；max 是領域加冒號加名稱最多幾個字。params 是 null 代表沒有參數。畫面（app/ui/lib/notice/plain-errors.mjs 的 splitCode，invoke 出口與 stripCode 都走它）照 code、params、text 比；電腦版 Rust（app/src-tauri/src/util/err_code.rs 的 strip_code）只比 text。要改格式先改這裡。",
+  "_說明": "#6569：錯誤代碼的唯一格式。[領域:名稱] 放在句子最前面，要帶參數時 {json} 緊接在 ] 後面，再接給舊版與記錄看的句子。code 是代碼的規則，領域與名稱都准小寫英文、數字、底線，開頭要是英文；max 是領域加冒號加名稱最多幾個字。params 是 null 代表沒有參數。畫面（app/ui/lib/notice/plain-errors.mjs 的 splitCode，invoke 出口與 stripCode 都走它）照 code、params、text 比；電腦版 Rust（app/src-tauri/src/util/err_code.rs 的 strip_code）只比 text。made 是電腦版產生的那一頭（同檔的 coded，#6574）：給領域、名稱（word）、參數與句子，產出要跟 output 一字不差，兩邊都要能拆回原樣。要改格式先改這裡。",
   "code": "^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$",
   "max": 80,
   "cases": [
@@ -42,5 +42,14 @@
     {"name":"方括號裡有空白不算","input":"[launch: failed] 不是代碼","code":null,"params":null,"text":"[launch: failed] 不是代碼"},
     {"name":"方括號沒有收尾","input":"[launch:failed 不是代碼","code":null,"params":null,"text":"[launch:failed 不是代碼"},
     {"name":"代碼超過八十個字","input":"[quota:nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn] 太長","code":null,"params":null,"text":"[quota:nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn] 太長"}
+  ],
+  "made": [
+    {"name":"不帶參數","domain":"settings","word":"write","params":null,"sentence":"設定檔寫入失敗，這次沒有存","output":"[settings:write] 設定檔寫入失敗，這次沒有存"},
+    {"name":"帶一個參數","domain":"launch","word":"name_taken","params":{"name":"小明"},"sentence":"「小明」已經有人用","output":"[launch:name_taken]{\"name\":\"小明\"} 「小明」已經有人用"},
+    {"name":"帶兩個參數","domain":"launch","word":"over_limit","params":{"max":"20","name":"小明"},"sentence":"「小明」最多開 20 個","output":"[launch:over_limit]{\"max\":\"20\",\"name\":\"小明\"} 「小明」最多開 20 個"},
+    {"name":"參數值有右大括號與引號","domain":"launch","word":"name_taken","params":{"name":"甲\"}乙"},"sentence":"「甲\"}乙」已經有人用","output":"[launch:name_taken]{\"name\":\"甲\\\"}乙\"} 「甲\"}乙」已經有人用"},
+    {"name":"參數值有反斜線與換行","domain":"launch","word":"bad_folder","params":{"dir":"C:\\work\\\n"},"sentence":"資料夾不能用","output":"[launch:bad_folder]{\"dir\":\"C:\\\\work\\\\\\n\"} 資料夾不能用"},
+    {"name":"參數值長得像代碼","domain":"launch","word":"name_taken","params":{"name":"[a:b]{\"n\":1} "},"sentence":"名字已經有人用","output":"[launch:name_taken]{\"name\":\"[a:b]{\\\"n\\\":1} \"} 名字已經有人用"},
+    {"name":"句子開頭是大括號","domain":"launch","word":"failed","params":null,"sentence":"{\"n\":1} 開不起來","output":"[launch:failed] {\"n\":1} 開不起來"}
   ]
 }
