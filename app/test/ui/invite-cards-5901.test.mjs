@@ -44,7 +44,7 @@ function mountSheet({ defaults = () => ({ rows: [], defaults: { ask: 4, exec: 0 
 test('#5901 邀請頁：張數欄預填後台回的主人預設，照填的送出，完成頁寫出送了幾張', async () => {
   const t = mountSheet()
   try {
-    await t.flow.openInvite(ROOM); await t.settle()
+    await t.flow.openInvite(ROOM); t.flow.state.consent = true; await t.settle()
     assert.deepEqual(t.calls[0], { action: 'group_card_empty_list', body: {} }, '預設張數經後台既有的讀法（myCardDefaults）拿')
     assert.match(t.text('.gs-cards legend'), new RegExp(INVITE_CARDS_LABEL))
     assert.equal(t.find('.gs-askcards').value, '4')
@@ -52,7 +52,7 @@ test('#5901 邀請頁：張數欄預填後台回的主人預設，照填的送�
     assert.match(t.text('.gs-body'), new RegExp(INVITE_CARDS_HINT.replace(/[()>]/g, '.').replace(/\s+/g, '')))
     await t.type('.gs-execcards', '2')
     await t.flow.confirmInvite(); await t.settle()
-    assert.deepEqual(t.created(), [{ kind: 'room', room: 'g1', ask_cards: 4, exec_cards: 2 }])
+    assert.deepEqual(t.created(), [{ kind: 'room', room: 'g1', ask_cards: 4, exec_cards: 2, consent: true }])
     assert.equal(t.text('.gs-sentcards'), '卡片：詢問4張、執行2張')
   } finally { t.m.unmount() }
 })
@@ -61,13 +61,13 @@ test('#5901 一對一邀請也帶張數；預設還沒回來前已經打的字�
   let release
   const t = mountSheet({ defaults: () => new Promise(r => { release = () => r({ defaults: { ask: 10, exec: 3 } }) }) })
   try {
-    const loading = t.flow.openInvite({ type: 'friend', friend: FRIEND }); await t.settle()
+    const loading = t.flow.openInvite({ type: 'friend', friend: FRIEND }); t.flow.state.consent = true; await t.settle()
     await t.type('.gs-askcards', '1')
     release(); await loading; await t.settle()
     assert.equal(t.find('.gs-askcards').value, '1')
     assert.equal(t.find('.gs-execcards').value, '3')
     await t.flow.confirmInvite(); await t.settle()
-    assert.deepEqual(t.created(), [{ kind: 'conversation', node: 'H', agent: '財務', seed: 40, ask_cards: 1, exec_cards: 3 }])
+    assert.deepEqual(t.created(), [{ kind: 'conversation', node: 'H', agent: '財務', seed: 40, ask_cards: 1, exec_cards: 3, consent: true }])
   } finally { t.m.unmount() }
 })
 
@@ -75,12 +75,12 @@ test('#5901 讀不到預設：欄位空著、說明照你的預設，送出不�
   const info = console.info; console.info = () => {}
   const t = mountSheet({ defaults: () => { throw new Error('HTTP 503') } })
   try {
-    await t.flow.openInvite(ROOM); await t.settle()
+    await t.flow.openInvite(ROOM); t.flow.state.consent = true; await t.settle()
     assert.equal(t.find('.gs-askcards').value, '')
     assert.equal(t.find('.gs-askcards').getAttribute('placeholder'), '照你的預設')
     assert.match(t.text('.gs-body'), new RegExp(INVITE_CARDS_UNREAD.replace(/[()>]/g, '.').replace(/\s+/g, '')))
     await t.flow.confirmInvite(); await t.settle()
-    assert.deepEqual(t.created(), [{ kind: 'room', room: 'g1' }])
+    assert.deepEqual(t.created(), [{ kind: 'room', room: 'g1', consent: true }])
     assert.equal(t.text('.gs-sentcards'), '卡片：詢問照你的預設、執行照你的預設')
   } finally { console.info = info; t.m.unmount() }
 })
@@ -88,7 +88,7 @@ test('#5901 讀不到預設：欄位空著、說明照你的預設，送出不�
 test('#5901 負數、小數擋在送出前；後台退回超過上限時說張數的事，不是一般的格式不對', async () => {
   const t = mountSheet({ create: () => { throw new Error('bad_request') } })
   try {
-    await t.flow.openInvite(ROOM); await t.settle()
+    await t.flow.openInvite(ROOM); t.flow.state.consent = true; await t.settle()
     for (const bad of ['-1', '1.5']) {
       await t.type('.gs-askcards', bad); await t.settle()
       assert.match(t.text('.asn-why'), /詢問卡張數要填0以上的整數/, bad)
@@ -99,7 +99,7 @@ test('#5901 負數、小數擋在送出前；後台退回超過上限時說張�
     await t.type('.gs-askcards', '500'); await t.settle()
     assert.equal(t.okBtn().disabled, false, '上限只寫在後台，前端不另存一份')
     await t.flow.confirmInvite(); await t.settle()
-    assert.deepEqual(t.created(), [{ kind: 'room', room: 'g1', ask_cards: 500, exec_cards: 0 }])
+    assert.deepEqual(t.created(), [{ kind: 'room', room: 'g1', ask_cards: 500, exec_cards: 0, consent: true }])
     assert.equal(t.flow.state.error, INVITE_CARDS_REFUSED)
     assert.equal(t.flow.state.step, 'confirm')
   } finally { t.m.unmount() }

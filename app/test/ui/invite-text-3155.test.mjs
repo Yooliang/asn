@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createGroupFlow } from '../../ui/lib/rooms/group-flow.mjs'
-import { AI_NOTE_HINT, AI_NOTE_LABEL, AI_NOTE_MAX, ASK_CARDS_LABEL, EXEC_CARDS_LABEL, INVITE_CARDS_EACH, INVITE_CARDS_HINT, INVITE_CARDS_LABEL, PRIVACY_NOTE, createGroupApi } from '../../ui/lib/rooms/groups.mjs'
+import { AI_NOTE_HINT, AI_NOTE_LABEL, AI_NOTE_MAX, ASK_CARDS_LABEL, EXEC_CARDS_LABEL, INVITE_CARDS_EACH, INVITE_CARDS_HINT, INVITE_CARDS_LABEL, INVITE_CONSENT_NEEDED, INVITE_CONSENT_TEXT, PRIVACY_NOTE, createGroupApi } from '../../ui/lib/rooms/groups.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 
 let GroupSheet
@@ -18,6 +18,7 @@ const LOG = [{ k: 'me', text: '清單整理好了嗎？', t: 1 }, { k: 'them', w
 const HELP = PRIVACY_NOTE
 const NOTE_ROW = `${AI_NOTE_LABEL}0/${AI_NOTE_MAX}${AI_NOTE_HINT}`
 const CARDS_ROW = `${INVITE_CARDS_LABEL}${INVITE_CARDS_EACH}${ASK_CARDS_LABEL}張${EXEC_CARDS_LABEL}張${INVITE_CARDS_HINT}`
+const CONSENT_ROW = `${INVITE_CONSENT_TEXT}${INVITE_CONSENT_NEEDED}`
 
 function mountSheet(log = LOG) {
   let flow
@@ -38,7 +39,7 @@ test('#3155 一對一：一列「讓對方看到最近 N 則」＋預覽，沒�
   const t = mountSheet()
   try {
     await t.flow.openInvite({ type: 'friend', friend: FRIEND }); await t.m.nextTick()
-    assert.equal(bodyText(t.m), squash('讓對方看到最近則？我清單整理好了嗎？財務整理好了。' + NOTE_ROW + CARDS_ROW))
+    assert.equal(bodyText(t.m), squash('讓對方看到最近則？我清單整理好了嗎？財務整理好了。' + NOTE_ROW + CARDS_ROW + CONSENT_ROW))
     assert.equal(t.m.find('.gs-seed input').value, '40')
     assert.deepEqual([t.m.find('.gs-askcards').value, t.m.find('.gs-execcards').value], ['10', '3'])
     t.m.find('.gs-seedrow .asn-help').click(); await t.m.nextTick()
@@ -61,7 +62,7 @@ test('#3155 群組：只有一句與「？」，隱私那句點了才出現', as
   const t = mountSheet()
   try {
     await t.flow.openInvite({ type: 'room', roomId: 'g1' }); await t.m.nextTick()
-    assert.equal(bodyText(t.m), squash('對方只看得到加入後的訊息。？' + NOTE_ROW + CARDS_ROW))
+    assert.equal(bodyText(t.m), squash('對方只看得到加入後的訊息。？' + NOTE_ROW + CARDS_ROW + CONSENT_ROW))
     t.m.find('.gs-seedrow .asn-help').click(); await t.m.nextTick()
     assert.equal(t.m.find('.gs-seedrow .asn-note').textContent.trim(), HELP)
   } finally { t.m.unmount() }

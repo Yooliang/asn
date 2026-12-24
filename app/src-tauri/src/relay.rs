@@ -150,6 +150,8 @@ mod group_invite_note_6062_tests;
 #[cfg(test)]
 mod group_invite_cards_5901_tests;
 #[cfg(test)]
+mod group_invite_consent_6854_tests;
+#[cfg(test)]
 mod closed_port_3031_tests;
 #[cfg(test)]
 pub(crate) mod entry_tests;
