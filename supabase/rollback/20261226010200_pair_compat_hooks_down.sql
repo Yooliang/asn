@@ -324,21 +324,6 @@ begin
 end;
 $function$;
 
-CREATE OR REPLACE FUNCTION public.asn_relay_ack(p_node text, p_ids uuid[])
- RETURNS integer
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-declare v_n int;
-begin
-  update relay.messages set acked_at = now()
-    where to_node = p_node and id = any(p_ids) and acked_at is null;
-  get diagnostics v_n = row_count;
-  return v_n;
-end;
-$function$;
-
 create or replace function public.asn_relay_ack_agent(p_node text, p_agent text, p_ids uuid[], p_partner_id text DEFAULT NULL::text)
  RETURNS integer
  LANGUAGE plpgsql

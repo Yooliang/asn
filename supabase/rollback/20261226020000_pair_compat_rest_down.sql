@@ -20,6 +20,7 @@ as $function$
     from relay.nodes f where f.id = (m).from_node
 $function$;
 
+drop function if exists relay.pair_seed(text, text, uuid, text, integer);
 drop function if exists relay.pair_take_marks(uuid, text, jsonb);
 drop function if exists relay.pair_marks(uuid, jsonb);
 drop function if exists relay.pair_last_ack(text, text);

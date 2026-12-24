@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { migrationFiles, readMigration } from '../tools/schema-lib.mjs'
 import { dmFixture, one, all, U1, T1, PHN, PC, W1, W2, WEB, P1, ME, AI1 } from './_dm_fixture.mjs'
-import { relayEntry } from './_relay_entry.mjs'
+import { relayEntry } from './_relay_entry_pair.mjs'
 
 export const PHONE_WIN = '手機畫面', PC_WIN = '桌機的畫面'
 

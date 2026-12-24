@@ -4,7 +4,7 @@ import { webUnsupported, webUnsupportedError } from './web-errors.mjs'
 import { groupRequest, pairRequest } from './web-requests.mjs'
 import { bytesBase64, downloadAttachment, fetchAttachment, sendAttachment, triggerDownload } from './web-attach.mjs'
 import { sendBody } from './web-requests.mjs'
-import { WEB_WINDOW_NAME } from './web-presence.mjs'
+import { WEB_MAIL_AGENT, WEB_WINDOW_NAME } from './web-presence.mjs'
 import { normalizeCfg } from '../voice/voice-prefs.mjs'
 
 export const WEB_STORE_KEY = 'asnWebStore'
@@ -61,7 +61,7 @@ export const webStartupInfo = ({ signedIn, version }) => ({
   node: '',
   window_name: WEB_WINDOW_NAME,
   window_name_custom: false,
-  old_names: [],
+  old_names: [WEB_MAIL_AGENT],
   error: null,
   needs_login: !signedIn,
   can_skip_login: false,
