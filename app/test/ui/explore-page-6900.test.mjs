@@ -90,10 +90,12 @@ test('分類鈕只在手機出現，按了送出代號', async () => {
 test('商品最多 4 個；按品類只剩那一類，再按回全部；點了開那一個', async () => {
   const m = mount({ data: dataOf() })
   assert.equal(count(m, '.xp-good'), 4)
+  keep.unmount()
   await m.trigger(m.findByText('生活', '.xp-gcat'), 'click')
   assert.deepEqual(m.findAll('.xp-good').map(e => e.dataset.key), ['p2'])
   await m.trigger(m.findByText('生活', '.xp-gcat'), 'click')
   assert.equal(count(m, '.xp-good'), 4)
+  keep.unmount()
   await m.trigger(m.find('[data-key="p3"]'), 'click')
   assert.deepEqual(m.emitted('open'), [['https://shop.test.tw/p3']])
   m.unmount()
@@ -146,6 +148,18 @@ test('全部商品：從探索進去，列出每一個，按品類只剩那一�
   assertNoEl(m, '.xp-news')
   await m.trigger(m.findByText('食品', '.xp-gcat'), 'click'); assert.equal(count(m, '.xp-good'), 4)
   await m.trigger(m.findByText('返回'), 'click'); assert.deepEqual(m.emitted('goods'), [[false]])
+  m.unmount()
+})
+
+test('全部商品：正在看的品類賣完了，改列出全部，不留空白', async () => {
+  const keep = mount({ data: dataOf() })
+  const st = globalThis.Vue.reactive({ data: dataOf(), busy: false, failed: false })
+  const m = mountComponent(AsnExplorePage, { st, srcOf: () => '', wide: true, allGoods: true })
+  await m.trigger(m.findByText('生活', '.xp-gcat'), 'click'); assert.equal(count(m, '.xp-good'), 1)
+  st.data = dataOf({ products: DOC.products.filter(p => p.category !== 'life') })
+  await globalThis.Vue.nextTick(); await globalThis.Vue.nextTick()
+  assert.equal(count(m, '.xp-good'), 4)
+  keep.unmount()
   m.unmount()
 })
 

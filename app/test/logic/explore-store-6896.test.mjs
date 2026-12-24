@@ -53,6 +53,15 @@ test('一直停在探索頁：時間到了自己換，不上網；內容沒變�
   assert.equal(day.asked.length, 1)
 })
 
+test('第一次打開就沒網路：停著的時候半小時後自己再試', async () => {
+  const r = rig({ replies: [new Error('斷線'), fresh(1)] })
+  await r.x.open()
+  r.clock.now += 60_000; r.x.stay()
+  assert.equal(r.asked.length, 1)
+  r.clock.now += EXPLORE_STAY_MS; r.x.stay(); await new Promise(ok => setImmediate(ok))
+  assert.deepEqual([r.st.data.rev, r.st.failed], [1, false])
+})
+
 test('一直停在探索頁：半小時才問一次有沒有新的，斷線也不會每分鐘重試', async () => {
   const r = rig({ replies: [fresh(1), new Error('斷線'), fresh(2)] })
   r.x.stay()
@@ -115,6 +124,15 @@ test('圖只讀一次；讀不到回空字串並寫紀錄', async () => {
   assert.equal(images.srcOf('/explore/img/bad.png'), '')
   assert.match(logs.join(), /bad/)
   assert.equal(images.srcOf(''), '')
+  assert.equal(asked.length, 2)
+  images.again(); images.srcOf('/explore/img/a.png'); images.srcOf('/explore/img/bad.png')
+  await new Promise(r => setTimeout(r, 0))
+  assert.deepEqual(asked.slice(2), ['/explore/img/bad.png'])
+  images.broken('/explore/img/a.png')
+  assert.equal(images.srcOf('/explore/img/a.png'), '')
+  images.again(); images.srcOf('/explore/img/a.png')
+  await new Promise(r => setTimeout(r, 0))
+  assert.equal(images.srcOf('/explore/img/a.png'), 'data:x')
 })
 
 const response = (status, body = '', headers = {}) => ({ status, headers: { get: k => headers[k] ?? null }, text: async () => body })

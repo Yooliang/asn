@@ -46,6 +46,6 @@ export function useExplore({ topShown, paneOnly, goTop, backToList, sheetNav }) 
     if (paneOnly.value === 'chat') backToList()
   }, { immediate: true })
   setInterval(() => { if (topShown.value === 'explore' && document.visibilityState === 'visible') store.stay() }, EXPLORE_LOOK_MS)
-  watch(() => st.data, d => { if (!exploreCats(d).some(c => c.key === cat.value)) cat.value = EXPLORE_ALL })
+  watch(() => st.data, d => { images.again(); if (!exploreCats(d).some(c => c.key === cat.value)) cat.value = EXPLORE_ALL })
   return { on: true, title: t('explore.title'), st, cat, cats: computed(() => exploreCats(st.data)), failText, beside, goods, goodsTitle: t('explore.goods_all'), showGoods, pick, open, retry: () => store.open({ force: true }), srcOf: images.srcOf, broken: images.broken }
 }
