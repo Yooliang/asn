@@ -86,7 +86,7 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       const file = pastedImage(ev.clipboardData)
       if (file) { ev.preventDefault(); openAnnot(file, 'paste') }
     }
-    const shotOk = ref(false), annot = ref(null)
+    const shotOk = ref(false), annot = ref(null), annotEl = ref(null)
     function openAnnot(blob, from) {
       if (!blob || annot.value) return
       if (photoBusy.value) { tell('photo_busy'); return }
@@ -104,12 +104,12 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       a.busy = true; a.msg = ''
       try {
         const photo = await imageFromBlob(blob, a.name)
-        const sentCaption = caption || draft.value.trim()
         const key = draftKey.value
-        void pendDeliver(pendAdd(blob, photo), sentCaption).then(res => {
-          if (res?.ok === false && sentCaption && !drafts.read(key)) drafts.write(key, sentCaption)
+        void pendDeliver(pendAdd(blob, photo), caption).then(res => {
+          if (res?.ok === false && caption && !drafts.read(key)) drafts.write(key, caption)
         })
-        draft.value = ''; annot.value = null
+        if (caption) draft.value = ''
+        annot.value = null
         focusCompose(composeEl)
       } catch (e) { a.msg = plainMessage(e); a.busy = false }
     }
@@ -344,12 +344,18 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       } catch (e) { v.msg = plainMessage(e) } finally { v.busy = false }
     }
     const holdViewer = focusHold()
-    const closeViewer = () => { viewer.value = null; zoomer.reset() }
-    watch(() => !!viewer.value, open => emit('viewer', open))
-    onBeforeUnmount(() => { if (viewer.value) emit('viewer', false) })
+    const overlayOpen = computed(() => !!viewer.value || !!annot.value)
+    function closeViewer() {
+      if (viewer.value) { viewer.value = null; zoomer.reset(); return }
+      if (!annot.value) return
+      annotEl.value?.cancel()
+      if (annot.value) emit('viewer', true)
+    }
+    watch(overlayOpen, open => emit('viewer', open))
+    onBeforeUnmount(() => { if (overlayOpen.value) emit('viewer', false) })
     return {
       fileEl, photoBusy, pickPhoto, camEl, openCamera, pickCamera, cameraMissed, cameraCancelled, onPaste, shotOk,
-      annot, startShot, annotDone, annotCancel, viewer, viewerHere, viewerOpen, zoom, zoomer, pvStyle, pvTall, onPvLoad, expired, revealSaved, openSaved,
+      annot, annotEl, startShot, annotDone, annotCancel, viewer, viewerHere, viewerOpen, zoom, zoomer, pvStyle, pvTall, onPvLoad, expired, revealSaved, openSaved,
       wantInline, imgsOf, filesOf, picState, picSrc, picBox, picActs, picNote, picBig, gridCellPx, attItems, fileItems, fileHint,
       actPhoto, openPhoto, stepViewer, swipeDown, swipeUp, swipeCancel, saveViewer, closeViewer, holdViewer,
       pendingHere, onPendAct, onPendNoPrev, onPendSize
