@@ -6,8 +6,7 @@ import { authApi } from '../../lib/core/tauri.mjs'
 import { chatBarApi, launchApi, localTermApi, opsApi, partnerNoticeApi } from './ops-transport.mjs'
 import { DISMISS_PENDING_KEY, applyLaunchStuck, dismissPending, resolvePending } from '../../lib/partner/partner.mjs'
 import { loadEnvNotice } from '../../lib/notice/env-notice.mjs'
-import { engineForProfile } from '../../lib/partner/partner-launch-ui.mjs'
-import { placeMenu, placeSubmenu, submenuNext } from '../../lib/roster/menu-place.mjs'
+import { placeMenu } from '../../lib/roster/menu-place.mjs'
 import { createRowPress, rowPressBind } from '../../lib/roster/row-press.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
 import { createOpRunner, loadOpsContext } from '../../lib/partner/partner-ops-ui.mjs'
@@ -19,9 +18,9 @@ import {
   collectLaunchFailures, collectLaunchModelUsed, findInvisibleLaunchTimeouts,
   launchFailedNoticeText, shouldActOnLaunchTimeout, termServiceTrustNoticeText
 } from '../../lib/partner/partner-launch-notify.mjs'
-import { canOfferModelSwitch, confirmText, copyManualCommand, createModelSwitcher, modelRecord, submitSwitch } from '../../lib/launch/model-switch.mjs'
+import { canOfferModelSwitch, createModelSwitcher } from '../../lib/launch/model-switch.mjs'
 import {
-  barSlots, groupMenuItems, modelViaPartnerOp, partnerMenuItems
+  barSlots, friendEngine, groupMenuItems, partnerMenuItems
 } from '../../lib/chat/actionbar.mjs'
 import { pinMenuItem } from '../../lib/chat/chat-pins.mjs'
 import { computed, nextTick, reactive, ref, watch } from './boot.mjs'
@@ -53,10 +52,7 @@ export const buddyMenu = ref('')
 export const buddyMenuPos = reactive({ x: 0, y: 0 })
 export const buddyMenuFriend = ref(null)
 let buddyMenuOrigin = { x: 0, y: 0 }
-export const buddyMenuEl = ref(null)   // 主選單、二級選單都放在 overflow 容器外面（position:fixed），位置由 lib/roster/menu-place.mjs 算（翻轉、夾在視窗內）
-export const buddySubEl = ref(null)
-export const buddyModelBtn = ref(null)
-export const buddySubPos = reactive({ x: 0, y: 0, ready: false })
+export const buddyMenuEl = ref(null)
 async function placeBuddyMenu() {
   await nextTick()
   const r = buddyMenuEl.value?.getBoundingClientRect()
@@ -80,6 +76,7 @@ export function openPartnerOp(it) {
   const f = buddyMenuFriend.value
   if (!f || !it?.ok) return
   closeBuddyMenu()
+  if (it.key === 'model' && canOfferModelSwitch(f, { selfNode: info.node, engine: friendEngine(f) })) { Object.assign(modelPick, { open: true, friend: f, busy: false }); return }
   if (it.key === DISMISS_PENDING_KEY && f.pending === true) { launchPending.value = dismissPending(launchPending.value, f.id); return }
   if (it.key === 'archive' || it.key === 'unarchive') { void setArchived(f, it.key === 'archive'); return }
   Object.assign(opDlg, { open: true, op: it.key, friend: f, item: it, taken: friends.value.filter(x => x && x.node === f.node && x.agent).map(x => String(x.agent)) })
@@ -108,72 +105,24 @@ export async function handoverFromCard(friend, e) {
   else void openBuddyMenu(friend, e)
 }
 export function launchNewFromOp(e) { closeOpDlg(); openPartnerDlg(e?.node || '') }
-const modelSwitcher = createModelSwitcher({ transport: chatBarApi, log: m => console.info('[ASN]', m) })
-export const buddyModel = reactive({ show: false, state: 'none', reason: '', current: '', items: [], open: false, st: null })
-function resetBuddyModel() { Object.assign(buddyModel, { show: false, state: 'none', reason: '', current: '', items: [], open: false, st: null }) }
+export const modelPick = reactive({ open: false, friend: null, busy: false })
+export const modelSwitcher = createModelSwitcher({ transport: chatBarApi, log: m => console.info('[ASN]', m) })
+export function closeModelPick() { closeUnlessBusy(modelPick) }
+export function onModelRecord(e) { if (e.friendId && !isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, undefined, e.look) }
 export const buddySlots = computed(() => {
   const c = buddyMenuFriend.value
   if (!c || !buddyOpItems.value.length) return null
-  const s = barSlots(c, { selfNode: info.node, api: true, ops: buddyOpsCtx.value, modelQuery: buddyModel.show ? buddyModel : null })
+  const s = barSlots(c, { selfNode: info.node, api: true, ops: buddyOpsCtx.value })
   return { model: s[2] }
 })
-export const buddyModelOp = computed(() => modelViaPartnerOp(buddyMenuFriend.value))
-export const buddySubEnabled = computed(() => Boolean(buddySlots.value?.model.ok) && !buddyModelOp.value && buddyModel.items.length > 0)
-let buddySubTimer = null
-watch([() => buddyOpItems.value.length, () => buddyModel.show], () => { if (buddyMenu.value) void placeBuddyMenu() })
-async function placeBuddySub() {
-  Object.assign(buddySubPos, { x: 0, y: 0, ready: false })
-  await nextTick()
-  const a = buddyModelBtn.value?.getBoundingClientRect()
-  const r = buddySubEl.value?.getBoundingClientRect()
-  if (!a || !r) return
-  Object.assign(buddySubPos, placeSubmenu(a, { w: r.width, h: r.height }, winSize()), { ready: true })
-}
-// 二級選單：滑過（或點一下、鍵盤右鍵）在右側彈出，移開／選完／Esc 收起；移開有一點延遲，滑鼠從那一項移到子選單的途中不會收掉
-export function subEvent(ev, delay = 0) {
-  clearTimeout(buddySubTimer)
-  const run = () => {
-    const r = submenuNext({ open: buddyModel.open }, ev, buddySubEnabled.value)
-    buddyModel.open = r.open
-    if (r.open) void placeBuddySub()
-  }
-  if (delay) buddySubTimer = setTimeout(run, delay)
-  else run()
-}
+watch(() => buddyOpItems.value.length, () => { if (buddyMenu.value) void placeBuddyMenu() })
 export const buddyMenuView = computed(() => sharedWhy([
   ...(buddySlots.value ? [{ key: 'model', ok: buddySlots.value.model.ok, reason: buddySlots.value.model.reason }] : []),
   ...buddyOpItems.value,
 ]))
 export const buddyModelItem = computed(() => ({ key: 'model', label: '切換模型', ok: Boolean(buddySlots.value?.model.ok), reason: buddySlots.value?.model.reason ?? '' }))
 export const buddyWhyOf = key => buddyMenuView.value.rows.find(r => r.key === key)?.why ?? ''
-export const buddyModelLabel = computed(() => '切換模型 ▸')
-export const buddyModelWhy = computed(() => buddySlots.value?.model.reason ?? '')
-export const modelDlg = reactive({ open: false, name: '', friendId: '', target: null, current: '', busy: false, error: '', manual: '', done: '', copied: false, st: null })
-export const modelDlgText = computed(() => confirmText(modelDlg.name, modelDlg.current, modelDlg.target?.label ?? '', { ownWindow: Boolean(modelDlg.st?.raw?.ownWindow), viaPlugin: Boolean(modelDlg.st?.raw?.viaPlugin) }))
-export function closeModelDlg() { closeUnlessBusy(modelDlg) }
-export function closeBuddyMenu() { clearTimeout(buddySubTimer); buddyMenu.value = ''; buddyMenuFriend.value = null; resetBuddyModel() }
-async function loadBuddyModel(c) {
-  buddyModel.state = 'checking'
-  const st = await modelSwitcher.query(c.partnerId)
-  if (buddyMenuFriend.value?.id !== c.id) return
-  Object.assign(buddyModel, { state: st.state, reason: st.reason, current: st.current, items: st.items, st })
-}
-export function openModelConfirm({ friend, item, st }) {
-  Object.assign(modelDlg, { open: true, name: friend.agent || friend.nick, friendId: friend.id, target: item, current: st.current, busy: false, error: '', manual: '', done: '', copied: false, st })
-}
-export function pickBuddyModel(item) {
-  const c = buddyMenuFriend.value
-  if (!c || item.disabled || item.checked || !buddyModel.st) return
-  openModelConfirm({ friend: c, item, st: buddyModel.st })
-  closeBuddyMenu()
-}
-export async function submitModelDlg() {
-  const { friendId, name, st } = modelDlg, targetId = modelDlg.target.id
-  await submitSwitch(modelDlg, () => modelSwitcher.run(st, targetId), r => {
-    if (friendId && !isRoomChat(friendId)) core.addBarRecord(friendId, modelRecord(name, r).text, undefined, 'event')
-  })
-}
-export const copyModelManual = () => copyManualCommand(modelDlg)
+export function closeBuddyMenu() { buddyMenu.value = ''; buddyMenuFriend.value = null }
 export const buddyMenuTitle = computed(() => plain(buddyMenuFriend.value?.nick ?? ''))
 export const buddyPin = computed(() => (buddyMenuFriend.value ? pinMenuItem(chatPins.value, buddyMenuFriend.value.id) : { label: '釘選', ok: true, why: '' }))
 export function onBuddyMenuPick(act) {
@@ -208,10 +157,6 @@ export async function openBuddyMenu(c, e) {
   buddyMenu.value = c.id
   void refreshOpsCtx()
   void placeBuddyMenu()
-  const eng = c.engine || engineForProfile(c.launchProfile || 'claude')
-  resetBuddyModel()
-  buddyModel.show = canOfferModelSwitch(c, { selfNode: info.node, engine: eng })
-  if (buddyModel.show) void loadBuddyModel(c)
 }
 const listRowPress = createRowPress({ onLong: (t, at) => (t.room ? openRoomMenu(t.room, at) : openBuddyMenu(t.friend, at)) })
 export const listRowPressOf = t => rowPressBind(listRowPress, t)

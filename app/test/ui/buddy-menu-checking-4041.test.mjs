@@ -17,13 +17,12 @@ for (const k of ['window', 'document', 'navigator', 'Node', 'Element', 'HTMLElem
 }
 globalThis.Vue = Vue
 
-let held = null
+const asked = []
 const answers = {
   startup_info: () => ({ node: 'self', version: 'test' }),
-  model_switch_query: () => ({ ok: true, canSwitch: true, idle: true, model: null, pid: 7, sessionId: 's-1' }),
 }
 globalThis.__TAURI__ = { core: { invoke: async (cmd, args) => {
-  if (held && held.cmd === cmd && held.id === args?.req?.partner_id) return held.promise
+  asked.push([cmd, args])
   return answers[cmd]?.() ?? null
 } } }
 
@@ -36,26 +35,37 @@ const row = id => withActivity(roster.value.map(f => ({ ...f, node: info.node })
 const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)) }
 const open = async id => { await menu.openBuddyMenu(row(id), { clientX: 1, clientY: 1 }); await settle() }
 
-test('#4041 名單右鍵：查完就照結果啟用「切換模型」，不停在「檢查中…」', async () => {
+const queries = () => asked.filter(([cmd]) => cmd === 'model_switch_query')
+
+test('#4041 #6994 名單右鍵：「切換模型」不等查詢，打開就按得到', async () => {
   await open('p-甲')
-  assert.equal(menu.buddyModel.state, 'ready')
   assert.deepEqual(Object.keys(menu.buddySlots.value), ['model'], '右鍵沒有前台／背景那一列')
-  assert.equal(menu.buddySlots.value.model.ok, true, menu.buddySlots.value.model.reason)
-  assert.equal(menu.buddySubEnabled.value, true)
+  assert.equal(menu.buddyModelItem.value.ok, true, menu.buddyModelItem.value.reason)
+  assert.equal(queries().length, 0, '開選單不查，打開對話框才查')
   menu.closeBuddyMenu()
 })
 
-test('#4041 查到之前就換開別人的選單：舊的查詢結果不套到新選單上', async () => {
-  let release
-  held = { cmd: 'model_switch_query', id: 'p-甲', promise: new Promise(r => { release = r }) }
-  await open('p-甲')
-  await open('p-乙')
-  assert.equal(menu.buddyModel.state, 'ready')
-  release({ ok: true, canSwitch: false, reason: '甲的結果' })
-  await settle()
-  assert.equal(menu.buddyModel.state, 'ready')
-  assert.equal(menu.buddyModel.reason, '')
-  menu.closeBuddyMenu()
-  held = null
+test('#6994 這台電腦的 Claude 開切換模型的對話框；別台與別家開夥伴管理的對話框', async () => {
+  const pickModel = async id => { await open(id); menu.openPartnerOp({ key: 'model', ok: true, reason: '' }) }
+  const reset = () => { menu.modelPick.open = false; menu.opDlg.open = false }
+  await pickModel('p-甲')
+  assert.deepEqual([menu.modelPick.open, menu.modelPick.friend.id, menu.opDlg.open], [true, 'p-甲', false])
+  reset()
+  for (const other of [{ node: 'elsewhere' }, { engine: 'gemini' }, { engine: 'pi' }]) {
+    menu.openPartnerOpFor({ ...row('p-乙'), ...other }, 'model')
+    assert.deepEqual([menu.modelPick.open, menu.opDlg.open, menu.opDlg.op], [false, true, 'model'], JSON.stringify(other))
+    reset()
+  }
+  menu.openPartnerOpFor(row('p-乙'), 'info')
+  assert.deepEqual([menu.modelPick.open, menu.opDlg.op], [false, 'info'], '別的操作不受影響')
+  reset()
 })
 
+test('#6994 切換中不收起對話框（返回鍵也一樣），切完才收', () => {
+  Object.assign(menu.modelPick, { open: true, friend: row('p-甲'), busy: true })
+  menu.closeModelPick()
+  assert.equal(menu.modelPick.open, true)
+  menu.modelPick.busy = false
+  menu.closeModelPick()
+  assert.equal(menu.modelPick.open, false)
+})

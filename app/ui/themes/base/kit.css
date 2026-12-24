@@ -111,3 +111,11 @@
 .asn-segmented .asn-seg:focus-visible{outline-offset:-2px}
 .asn-segmented .asn-seg:disabled{background:var(--panel-soft);color:var(--muted)}
 .asn-segmented .asn-seg.is-on{background:color-mix(in srgb,var(--accent) 16%,var(--panel));color:var(--accent);font-weight:700}
+.mp-sec{display:flex;flex-direction:column;gap:var(--sp-2);min-width:0;margin:var(--sp-4) 0}
+.mp-name{font-size:var(--fs-2);font-weight:700;color:var(--title-fg)}
+.mp-grid{display:grid;grid-template-columns:repeat(var(--mp-columns,3),minmax(0,1fr));gap:var(--sp-2)}
+.mp-grid .asn-btn{gap:var(--sp-1);min-width:0;min-height:calc(var(--sp-5) + var(--sp-3));padding:var(--sp-1);font-size:var(--fs-3);line-height:1.2;white-space:normal;overflow-wrap:anywhere;border-color:var(--line);background:var(--panel);color:var(--fg)}
+.mp-grid .asn-btn small{font-size:var(--fs-1);font-weight:400;white-space:nowrap}
+.mp-grid .asn-btn.is-on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,var(--panel));color:var(--accent);font-weight:700}
+.m-body .mp-grid .asn-btn{min-height:calc(var(--sp-5)*2)}
+.mp-next{display:flex;flex-direction:column;gap:var(--sp-1);margin-bottom:var(--sp-3);padding:var(--sp-3);border-radius:var(--radius-1);background:var(--panel-soft);font-size:var(--fs-3)}

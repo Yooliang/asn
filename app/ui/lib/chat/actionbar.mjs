@@ -1,15 +1,15 @@
 import { headCallView } from '../call/head-call.mjs'
 import { isDisplayOnly } from '../partner/display-only.mjs'
-import { AsnDialog, closeUnlessBusy } from '../core/dialog.mjs'
+import { closeUnlessBusy } from '../core/dialog.mjs'
 import { itemIcon, isDangerItem } from './line-icons.mjs'
-import { confirmText, copyManualCommand, createModelSwitcher, modelRecord, modelSwitchBlock, submitSwitch } from '../launch/model-switch.mjs'
+import { createModelSwitcher, modelSwitchBlock } from '../launch/model-switch.mjs'
+import { AsnModelPicker } from '../launch/model-picker.mjs'
 import { SUBAGENT_POLL_MS, subagentView } from '../tasks/subagents.mjs'
 import { idleCountOf, taskCountOf, taskView } from '../tasks/tasks.mjs'
 import { CONSOLE_QUERY_TIMEOUT_MS, engineForProfile, withTimeout } from '../partner/partner-launch-ui.mjs'
 import { opLineNote, runFor } from '../mobile/mobile-ops.mjs'
 import { WAKE_ENGINES, initialOpsCtx, menuItems, partnerEngine, sharedWhy } from '../partner/partner-ops.mjs'
 import { archiveResultText, runArchive } from '../partner/archive.mjs'
-import { AsnButton, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 import { usePaneTell } from './chatpane/pane-bar.mjs'
 import { briefWhy, buildPartnerMenu } from '../partner/partner-menu.mjs'
 import { AsnAvatar } from '../avatar/avatar-badge.mjs'
@@ -88,13 +88,6 @@ function windowSlot(f, engine, ctx) {
   const why = consoleBlock(f, ctx.selfNode) || (f.status === 'offline' ? OFFLINE_WHY : '') || (ctx.termNote ? REOPEN_WHY : NO_TERM_WHY)
   return slot('window', TERM_LABEL, why)
 }
-function modelQueryWhy(q) {
-  if (!q) return ''
-  if (q.state === 'checking') return '檢查中…'
-  if (q.state === 'none') return q.reason || '找不到這個視窗'
-  return Array.isArray(q.items) && q.items.length ? '' : '查不到可切換的模型'
-}
-// 夥伴管理（menuItems）那一項「切換模型」的原因：ACP、pi，以及手機（手機一律走遠端 partner_op）
 function modelOpWhy(f, ctx) {
   const it = menuItems(f, ctx.ops ?? {}).find(i => i.key === 'model')
   return it ? it.reason : '這位夥伴不能切換模型'
@@ -106,7 +99,7 @@ function modelSlot(f, engine, ctx) {
   if (!ctx.api) return slot('model', BAR_LABEL.model, '這個畫面不能切換模型')
   if (engine === 'acp' || engine === 'pi') return slot('model', BAR_LABEL.model, modelOpWhy(f, ctx))
   const why = (isDisplayOnly(f) ? '只能顯示，不能切換' : '') || modelSwitchBlock(f, { selfNode: ctx.selfNode, engine: friendEngine(f) })
-    || (f.status === 'offline' ? OFFLINE_WHY : '') || modelQueryWhy(ctx.modelQuery)
+    || (f.status === 'offline' ? OFFLINE_WHY : '')
   return slot('model', BAR_LABEL.model, why)
 }
 function subsSlot(f, engine, ctx) {
@@ -352,7 +345,7 @@ const WAKE_TIP = '叫醒這個夥伴，接回原本的對話'
 
 export const ActionBar = {
   name: 'ActionBar',
-  components: { AsnButton, AsnDialog, TakeoverDialog, PartnerOpDialog, PartnerOpStrip, OpsMenuButton, MoreMenuButton, OfflineMenuButton, AsnAvatar, AsnNote, AsnStatus },
+  components: { TakeoverDialog, PartnerOpDialog, PartnerOpStrip, AsnModelPicker, OpsMenuButton, MoreMenuButton, OfflineMenuButton, AsnAvatar },
   props: {
     opSlot: { type: Object, default: null },
     opLine: { type: Boolean, default: false },
@@ -377,10 +370,9 @@ export const ActionBar = {
   setup(props, { emit }) {
     const { ref, computed, reactive, watch, onMounted, onBeforeUnmount } = globalThis.Vue
     const { tell } = usePaneTell()
-    const model = reactive({ open: false, state: 'none', reason: '', current: '', items: [], st: null })
+    const modelPick = reactive({ open: false, friend: null, busy: false })
     const subs = reactive({ open: false, q: null })
     const tasks = reactive({ open: false, q: null, loading: false })
-    const dlg = reactive({ open: false, target: null, busy: false, error: '', manual: '', done: '', copied: false })
     const root = ref(null)
     const opsCtx = reactive(initialOpsCtx())
     const opDlg = reactive({ open: false, item: null })
@@ -443,7 +435,6 @@ export const ActionBar = {
     const termTip = computed(() => (slot.value.window.takeover ? TAKEOVER_TIP : termOn.value ? TERM_BACK_TIP : props.term?.tip || TERM_TIP))
     const termBtn = computed(() => termButtonView(termOn.value, props.term?.label || ''))
     const switcher = computed(() => (props.api ? createModelSwitcher({ transport: props.api, log: m => console.info('[ASN]', m) }) : null))
-    const dlgText = computed(() => confirmText(name.value, model.current, dlg.target?.label ?? '', { ownWindow: Boolean(model.st?.raw?.ownWindow), viaPlugin: Boolean(model.st?.raw?.viaPlugin) }))
     const piModels = computed(() => {
       const f = props.friend
       if (!f || !props.api) return null
@@ -499,33 +490,15 @@ export const ActionBar = {
       void loadSubs()
       subTimer = setInterval(() => { if (props.active) void loadSubs() }, SUBAGENT_POLL_MS)
     }
-    function toggleSubs() { if (!slot.value.subs.ok) return; subs.open = !subs.open; model.open = false; tasks.open = false; if (subs.open) void loadSubs() }
+    function toggleSubs() { if (!slot.value.subs.ok) return; subs.open = !subs.open; tasks.open = false; if (subs.open) void loadSubs() }
     function onModel() {
       if (!slot.value.model.ok) return
-      if (props.phone || modelViaPartnerOp(props.friend)) { model.open = false; subs.open = false; Object.assign(opDlg, { open: true, item: { key: 'model', ok: true, reason: '' } }); return }
-      void toggleModelMenu()
-    }
-    async function toggleModelMenu() {
       subs.open = false; tasks.open = false
-      if (model.open) { model.open = false; return }
-      model.open = true
-      model.state = 'checking'
-      const st = await switcher.value.query(props.friend?.partnerId)
-      Object.assign(model, { state: st.state, reason: st.reason, current: st.current, items: st.items, st })
+      if (props.phone || modelViaPartnerOp(props.friend)) { Object.assign(opDlg, { open: true, item: { key: 'model', ok: true, reason: '' } }); return }
+      Object.assign(modelPick, { open: true, friend: props.friend, busy: false })
     }
-    function pick(item) {
-      if (item.disabled || item.checked || !model.st) return
-      Object.assign(dlg, { open: true, target: item, busy: false, error: '', manual: '', done: '', copied: false })
-      model.open = false
-    }
-    const closeDlg = () => closeUnlessBusy(dlg)
-    async function submit() {
-      const friendId = props.friend?.id, friendName = name.value, st = model.st, targetId = dlg.target.id
-      await submitSwitch(dlg, () => switcher.value.run(st, targetId), r => emit('op-record', { friendId, ...modelRecord(friendName, r) }))
-    }
-    const copyManual = () => copyManualCommand(dlg)
+    const closeModelPick = () => closeUnlessBusy(modelPick)
     function startCall() { if (slot.value.call.ok) emit('call') }
-    // 工作項目：打開時向本機查一次列表（狀態檔隨每輪結束更新，打開當下讀就夠）；反灰時點了什麼都不做
     async function loadTasks() {
       const f = props.friend
       if (!f?.partnerId) return
@@ -537,19 +510,19 @@ export const ActionBar = {
     }
     function onTasks() {
       if (!slot.value.tasks.ok) return
-      model.open = false; subs.open = false
+      subs.open = false
       tasks.open = !tasks.open
       if (tasks.open) { tasks.q = null; void loadTasks() }
     }
-    const onDoc = e => { if ((model.open || subs.open || tasks.open) && root.value && !root.value.contains(e.target)) { model.open = false; subs.open = false; tasks.open = false } }
+    const onDoc = e => { if ((subs.open || tasks.open) && root.value && !root.value.contains(e.target)) { subs.open = false; tasks.open = false } }
     onMounted(() => { document.addEventListener('mousedown', onDoc, true); startSubs(); void loadOps() })
     onBeforeUnmount(() => { document.removeEventListener('mousedown', onDoc, true); stopSubs(); opsRetry.stop() })
     watch(() => props.active, a => { if (a) { void loadSubs(); void loadOps() } })
-    watch(() => props.friend?.id, () => { model.open = false; subs.open = false; tasks.open = false; tasks.q = null; opDlg.open = false; opsRetry.ok(); startSubs(); void loadOps() })
+    watch(() => props.friend?.id, () => { subs.open = false; tasks.open = false; tasks.q = null; opDlg.open = false; opsRetry.ok(); startSubs(); void loadOps() })
     watch(() => props.friend?.status, () => { void loadOps() })
     watch(showSubs, () => startSubs())
     watch(() => slot.value.tasks.ok, ok => { if (!ok) tasks.open = false })
-    return { canRestart, restartPartner, takeoverDlg, onTakenOver, headWake, onLaunchNew, root, plate, offlineNames, termReady, moreItems, pickMore, onWindow, termOn, termTip, termBtn, isRoom, showBar, showGroup, groupAll, pickGroup, onTasks, tasks, taskList, TASKS_TIP, slot, opsAll, pickOps, opRun, opRunner, onOpRun, opDlg, piModels, startCall, model, subs, subView, toggleSubs, onModel, dlg, dlgText, ACP_LABEL, TERM_BTN_TERM, pick, closeDlg, submit, copyManual, CALL_TIP, MODEL_TIP, WAKE_TIP }
+    return { canRestart, restartPartner, takeoverDlg, onTakenOver, headWake, onLaunchNew, root, plate, offlineNames, termReady, moreItems, pickMore, onWindow, termOn, termTip, termBtn, isRoom, showBar, showGroup, groupAll, pickGroup, onTasks, tasks, taskList, TASKS_TIP, slot, opsAll, pickOps, opRun, opRunner, onOpRun, opDlg, piModels, startCall, subs, subView, toggleSubs, onModel, modelPick, closeModelPick, switcher, ACP_LABEL, TERM_BTN_TERM, CALL_TIP, MODEL_TIP, WAKE_TIP }
   },
   template: `
 <div class="actionbar" ref="root" v-if="showBar" role="toolbar" aria-label="代理功能列">
@@ -560,22 +533,9 @@ export const ActionBar = {
     <button class="abtn" type="button" data-slot="window" :class="{ on: slot.window.term && termOn }" :aria-pressed="slot.window.term ? String(termOn) : null" :aria-disabled="slot.window.ok ? null : 'true'" :aria-label="slot.window.term ? termBtn.label : slot.window.label" :title="slot.window.ok ? (slot.window.wake ? WAKE_TIP : termTip) : slot.window.reason" @click="onWindow">
       <img :src="slot.window.wake ? '../../img/ab-wake.svg' : slot.window.term ? termBtn.icon : slot.window.label === ACP_LABEL ? '../../img/ab-window.svg' : TERM_BTN_TERM.icon" alt="" width="32" height="32"><span class="ab-name">{{ slot.window.term ? termBtn.label : slot.window.label }}</span>
     </button>
-    <div class="ab-wrap">
-      <button class="abtn" type="button" data-slot="model" :class="{ on: model.open }" :aria-disabled="slot.model.ok ? null : 'true'" aria-haspopup="true" :aria-expanded="model.open" aria-label="切換模型" :title="slot.model.ok ? MODEL_TIP : slot.model.reason" @click="onModel">
-        <img src="../../img/ab-model.svg" alt="" width="32" height="32"><span class="ab-name">切換模型 ▾</span>
-      </button>
-      <ul class="ab-menu" v-if="model.open" role="menu">
-        <li class="menu-note" v-if="model.state === 'checking'">檢查中…</li>
-        <template v-else>
-          <li class="menu-note" v-if="model.state === 'none'">{{ model.reason }}</li>
-          <template v-else>
-            <li class="menu-note">目前：{{ model.current }}</li>
-            <li v-for="m in model.items" :key="m.id"><button type="button" role="menuitemradio" :aria-checked="m.checked" :disabled="m.disabled" @click="pick(m)">{{ m.checked ? '✓ ' : '　' }}{{ m.label }}</button></li>
-            <li class="menu-note" v-if="model.reason">{{ model.reason }}</li>
-          </template>
-        </template>
-      </ul>
-    </div>
+    <button class="abtn" type="button" data-slot="model" :aria-disabled="slot.model.ok ? null : 'true'" aria-haspopup="dialog" aria-label="切換模型" :title="slot.model.ok ? MODEL_TIP : slot.model.reason" @click="onModel">
+      <img src="../../img/ab-model.svg" alt="" width="32" height="32"><span class="ab-name">切換模型</span>
+    </button>
     <div class="ab-wrap">
       <button class="abtn" type="button" data-slot="subs" :class="{ on: subs.open }" :aria-disabled="slot.subs.ok ? null : 'true'" aria-haspopup="true" :aria-expanded="subs.open" :aria-label="slot.subs.label" :title="slot.subs.ok ? subView.tip : slot.subs.reason" @click="toggleSubs">
         <img src="../../img/ab-agent.svg" alt="" width="32" height="32"><span class="ab-name">{{ slot.subs.label }} ▾</span>
@@ -610,22 +570,7 @@ export const ActionBar = {
   <teleport :to="opSlot" :disabled="!opSlot" v-if="!opLine"><partner-op-strip :runner="opRunner" :runs="opRun.runs" :only="friend && friend.id"></partner-op-strip></teleport>
   <ops-menu-button v-if="showGroup" slot-key="group" label="群組" icon="../../img/ab-group.svg" tip="邀請、加 AI、成員與設定" :items="groupAll" @pick="pickGroup"></ops-menu-button>
   <ops-menu-button v-if="(!isRoom && api) || opsAll.length" :items="opsAll" :disabled="!isRoom && !slot.manage.ok" :reason="slot.manage.reason" @pick="pickOps"></ops-menu-button>
-  <asn-dialog v-if="dlg.open" :title="dlgText.title" @close="closeDlg">
-    <asn-note class="keep-lines" v-if="!dlg.done">{{ dlgText.lead }}</asn-note>
-    <ul class="model-points" v-if="!dlg.done && !dlg.error"><li v-for="p in dlgText.points" :key="p">{{ p }}</li></ul>
-    <asn-status class="keep-lines" kind="busy" v-if="dlg.busy" :text="dlgText.busy"></asn-status>
-    <asn-status class="keep-lines" kind="ok" v-if="dlg.done" :text="dlg.done"></asn-status>
-    <asn-status class="keep-lines" kind="fail" v-if="dlg.error" :text="dlg.error"></asn-status>
-    <div v-if="dlg.manual">
-      <asn-note class="keep-lines">可以把下面這行貼到終端機，手動接續對話：</asn-note>
-      <textarea class="model-manual" readonly rows="3" :value="dlg.manual" aria-label="手動重開指令"></textarea>
-    </div>
-    <div class="partner-actions">
-      <asn-button v-if="dlg.manual" @click="copyManual">{{ dlg.copied ? '已複製' : '複製指令' }}</asn-button>
-      <asn-button :disabled="dlg.busy" @click="closeDlg">{{ dlg.done || dlg.error ? '關閉' : dlgText.cancel }}</asn-button>
-      <asn-button level="primary" v-if="!dlg.done && !dlg.error" :disabled="dlg.busy" @click="submit">{{ dlgText.ok }}</asn-button>
-    </div>
-  </asn-dialog>
+  <asn-model-picker v-if="modelPick.open" :friend="modelPick.friend" :switcher="switcher" @busy="modelPick.busy = $event" @close="closeModelPick" @record="$emit('op-record', $event)"></asn-model-picker>
 </div>
 <div class="mbar" v-if="showBar" role="toolbar" aria-label="對話標頭">
   <button class="mbar-back" type="button" v-if="skin === 'line' && showBack" aria-label="返回名單" title="返回名單" @click="$emit('back')"><line-icon name="back" :size="22"></line-icon></button>

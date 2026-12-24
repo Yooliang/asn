@@ -56,14 +56,10 @@ test('二級選單開關：滑過、點一下（切換）、鍵盤右鍵打開�
   assert.equal(submenuNext(null, 'hover').open, true)
 })
 
-test('list.html：主選單與二級選單都是最外層的 fixed 元素，不放在 .tabbar／可捲動容器裡；二級選單被點到不會關主選單', () => {
+test('list.html：主選單是最外層的 fixed 元素，不放在 .tabbar／可捲動容器裡；點到選單自己不會關掉', () => {
   const html = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-  const sub = /<ul class="av-menu buddy-menu buddy-subpop"[^>]*>/.exec(html)?.[0] ?? ''
-  assert.match(sub, /ref="buddySubEl"/); assert.match(sub, /position|left: buddySubPos\.x/)
-  // 兩個選單與其他最外層的對話框同一層縮排（兩格）：不在 .tabbar 或任何 overflow 容器裡面
-  for (const re of [/^  <ul class="av-menu buddy-menu" v-if="buddyMenu"/m, /^  <ul class="av-menu buddy-menu buddy-subpop"/m, /^  <partner-op-dialog /m]) assert.match(html, re, String(re))
+  for (const re of [/^  <ul class="av-menu buddy-menu" v-if="buddyMenu"/m, /^  <partner-op-dialog /m]) assert.match(html, re, String(re))
   const js = jsSource('ui/pages/list/list.js')
-  assert.match(js, /closest\('\.buddy-menu'\)/, '點到二級選單（也有 buddy-menu 樣式類別）不算點外面')
-  assert.match(js, /submenuNext\(\{ open: buddyModel\.open \}, 'escape'\)/, 'Esc 先收子選單')
-  assert.match(js, /placeSubmenu\(a, \{ w: r\.width, h: r\.height \}, winSize\(\)\)/); assert.match(js, /placeMenu\(buddyMenuOrigin/)
+  assert.match(js, /closest\('\.buddy-menu'\)/, '點到選單自己不算點外面')
+  assert.match(js, /placeMenu\(buddyMenuOrigin/)
 })

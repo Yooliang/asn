@@ -11,7 +11,6 @@ import { cleanPiModels } from '../launch/pi-models.mjs'
 import { runArchive } from './archive.mjs'
 import { MODEL_NOTE, clearRun, moveRun, opLineNote, runBanner, runFor, setRun } from '../mobile/mobile-ops.mjs'
 import { switchModelsFor } from '../launch/model-catalog.mjs'
-import { createModelSwitcher } from '../launch/model-switch.mjs'
 import { createModelLoader } from '../launch/local-models.mjs'
 import { TakeoverElsewhere, showTakeoverElsewhere } from './takeover.mjs'
 
@@ -278,13 +277,12 @@ export const PartnerOpDialog = {
     friend: { type: Object, required: true },
     op: { type: String, required: true },
     api: { type: Object, required: true },
-    item: { type: Object, default: null },   // menuItems 的那一項（反灰就不送出）
-    // 這台電腦自己的 pi 模型清單（async () => pi_models 的回應）。只有這個 pi 視窗在本機時才給；沒給＝退回輸入框（#443）
+    item: { type: Object, default: null },
     piModels: { type: Function, default: null },
-    selfNode: { type: String, default: '' },   // 這台電腦的節點：「接進收發室」只能接自己這台的視窗
-    taken: { type: Array, default: () => [] },  // 名單上這台電腦已經用掉的名字（視窗、pi、夥伴紀錄）：「接進收發室」撞名檢查
+    selfNode: { type: String, default: '' },
+    taken: { type: Array, default: () => [] },
   },
-  emits: ['close', 'done', 'launch-new', 'run', 'pick-model'],
+  emits: ['close', 'done', 'launch-new', 'run'],
   setup(props, { emit }) {
     const { ref, reactive, computed, onMounted, onBeforeUnmount } = globalThis.Vue
     const name = props.friend.agent || props.friend.nick
@@ -317,27 +315,10 @@ export const PartnerOpDialog = {
       pi.loading = false
     }
     const isClaudeModel = props.op === 'model' && dialogEngine(props.friend) === 'claude'
-    const isLocalClaude = isClaudeModel && Boolean(props.selfNode) && props.friend.node === props.selfNode && typeof props.api?.modelSwitchQuery === 'function'
-    const claudeWindow = reactive({ loading: isLocalClaude, st: null })
-    const claudeChoices = computed(() => {
-      if (!isClaudeModel) return []
-      if (!isLocalClaude) return switchModelsFor('claude').map(m => ({ id: m.id, label: m.label, checked: false, disabled: false }))
-      return (claudeWindow.st?.items ?? []).map(m => ({ ...m, disabled: m.disabled || m.checked }))
-    })
-    const claudeNote = computed(() => (!isClaudeModel ? '' : isLocalClaude ? claudeWindow.st?.reason ?? '' : MODEL_NOTE))
-    async function loadClaudeWindow() {
-      const found = await createModelSwitcher({ transport: props.api, log: m => console.info('[ASN]', m) }).query(props.friend.partnerId)
-      if (found.state === 'none') console.info('[ASN] 查不到可切換模型的視窗', found.reason)
-      Object.assign(claudeWindow, { st: found, loading: false })
-    }
-    async function pickClaude(choice) {
-      if (!isLocalClaude) { form.model = choice.id; await submit(); return }
-      emit('pick-model', { friend: props.friend, item: claudeWindow.st.items.find(m => m.id === choice.id), st: claudeWindow.st })
-      close()
-    }
+    const claudeChoices = isClaudeModel ? switchModelsFor('claude') : []
+    async function pickClaude(choice) { form.model = choice.id; await submit() }
     let closed = false
     const isSelfPull =props.op === 'handover' && dialogEngine(props.friend) === 'self_pull'
-    // 接進收發室：不走後台的管理動作，直接請這台電腦核對程序與名字、寫登記
     async function submitSelfPull() {
       if (props.selfNode && props.friend.node !== props.selfNode) { st.error = '只能在那台電腦的 ASN 上接進收發室'; return }
       if (typeof props.api?.selfWindowRegister !== 'function') { st.error = '這台裝置不能接進收發室，請到那台電腦上操作'; return }
@@ -380,10 +361,9 @@ export const PartnerOpDialog = {
       if (text.value.auto) void submit()
       if (pi.loading) void loadPiModels()
       if (acpLoader) void acpLoader.load(acpVendor)
-      if (isLocalClaude) void loadClaudeWindow()
     })
     onBeforeUnmount(() => { closed = true; acpLoader?.reset() })
-    return { text, form, st, submit, close, opStatusKind, T: OP_PROGRESS_TEXT, launchNew,name, pi, piNote, acpModels, acpView, reloadAcp, isSelfPull, PARTNER_NAME_MAX, showTakeoverElsewhere, isClaudeModel, claudeWindow, claudeChoices, claudeNote, pickClaude }
+    return { text, form, st, submit, close, opStatusKind, T: OP_PROGRESS_TEXT, launchNew,name, pi, piNote, acpModels, acpView, reloadAcp, isSelfPull, PARTNER_NAME_MAX, showTakeoverElsewhere, isClaudeModel, claudeChoices, MODEL_NOTE, pickClaude }
   },
   template: `
 <asn-dialog :title="text.title" @close="close">
@@ -407,9 +387,8 @@ export const PartnerOpDialog = {
     </label>
     <asn-status kind="busy" text="正在查這台 pi 能用的模型…" v-else-if="op === 'model' && pi.loading"></asn-status>
     <div class="op-field" v-else-if="isClaudeModel">
-      <asn-status kind="busy" text="正在查這個視窗目前的模型…" v-if="claudeWindow.loading"></asn-status>
-      <asn-button v-for="m in claudeChoices" :key="m.id" :data-model="m.id" :disabled="m.disabled" @click="pickClaude(m)">{{ m.checked ? '✓ ' : '' }}{{ m.label }}</asn-button>
-      <asn-note role="status" v-if="claudeNote">{{ claudeNote }}</asn-note>
+      <asn-button v-for="m in claudeChoices" :key="m.id" :data-model="m.id" @click="pickClaude(m)">{{ m.label }}</asn-button>
+      <asn-note role="status">{{ MODEL_NOTE }}</asn-note>
     </div>
     <label class="op-field" v-else-if="op === 'model'">模型
       <input class="set-input" type="text" v-model="form.model" maxlength="101" autocomplete="off" autocapitalize="off" spellcheck="false" :placeholder="text.placeholder || '例如 anthropic/claude-sonnet-5'" aria-label="模型" @keydown.enter.prevent="submit">
