@@ -10,12 +10,19 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
-use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
+use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
+use tokio_tungstenite::tungstenite::http::StatusCode;
 use tokio_tungstenite::tungstenite::protocol::{frame::coding::CloseCode, CloseFrame};
 use tokio_tungstenite::tungstenite::Message;
 
+#[path = "link_background_tests.rs"]
+mod background;
+#[path = "link_retry_tests.rs"]
+mod retry;
+
 const NO_BELL: &str = "ws://127.0.0.1:9/";
 const PING: &str = r#"{"v":1,"t":"ping"}"#;
+const REJECTED: &str = "tok-rejected";
 
 #[derive(Debug, PartialEq)]
 enum Seen {
@@ -34,6 +41,8 @@ type Say = Box<dyn Fn(usize, Option<&str>) -> Vec<Do> + Send + Sync>;
 struct Server {
     base: String,
     seen: mpsc::UnboundedReceiver<Seen>,
+    gone: mpsc::UnboundedReceiver<usize>,
+    mail: Arc<Mutex<Value>>,
 }
 
 struct Script {
@@ -41,6 +50,8 @@ struct Script {
     opened: Mutex<usize>,
     say: Say,
     tx: mpsc::UnboundedSender<Seen>,
+    gone: mpsc::UnboundedSender<usize>,
+    mail: Arc<Mutex<Value>>,
 }
 
 fn token(text: &str) -> (u16, Value) {
@@ -55,8 +66,16 @@ async fn answer_token(mut sock: TcpStream, script: &Script) {
     let mut buf = vec![0u8; 8192];
     let n = sock.read(&mut buf).await.unwrap();
     let head = String::from_utf8_lossy(&buf[..n]).to_string();
+    if head.contains("action=inbox") {
+        let mail = script.mail.lock().unwrap().clone();
+        return reply(sock, 200, &mail).await;
+    }
     let (status, body) = script.tokens.lock().unwrap().pop_front().unwrap_or((404, json!({"error": "not_found"})));
     script.tx.send(Seen::Token(head.lines().next().unwrap_or_default().to_string())).unwrap();
+    reply(sock, status, &body).await;
+}
+
+async fn reply(mut sock: TcpStream, status: u16, body: &Value) {
     let body = body.to_string();
     let reply = format!("HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
     sock.write_all(reply.as_bytes()).await.unwrap();
@@ -67,11 +86,17 @@ async fn answer_link(sock: TcpStream, script: &Script) {
     #[allow(clippy::result_large_err)]
     let check = |req: &Request, mut res: Response| {
         let offer = req.headers()["sec-websocket-protocol"].to_str().unwrap().to_string();
+        let rejected = offer.contains(REJECTED);
         tx.send(Seen::Open { path: req.uri().to_string(), offer }).unwrap();
+        if rejected {
+            let mut no = ErrorResponse::new(None);
+            *no.status_mut() = StatusCode::UNAUTHORIZED;
+            return Err(no);
+        }
         res.headers_mut().insert("sec-websocket-protocol", "asn-link.v1".parse().unwrap());
         Ok(res)
     };
-    let mut ws = tokio_tungstenite::accept_hdr_async(sock, check).await.unwrap();
+    let Ok(mut ws) = tokio_tungstenite::accept_hdr_async(sock, check).await else { return };
     let nth = {
         let mut n = script.opened.lock().unwrap();
         *n += 1;
@@ -87,7 +112,10 @@ async fn answer_link(sock: TcpStream, script: &Script) {
                 }
             }
         }
-        let Some(Ok(Message::Text(t))) = ws.next().await else { return };
+        let Some(Ok(Message::Text(t))) = ws.next().await else {
+            script.gone.send(nth).ok();
+            return;
+        };
         script.tx.send(Seen::Text(t.to_string())).unwrap();
         heard = Some(t.to_string());
     }
@@ -97,7 +125,9 @@ async fn server(tokens: Vec<(u16, Value)>, say: impl Fn(usize, Option<&str>) -> 
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}/relay", listener.local_addr().unwrap());
     let (tx, seen) = mpsc::unbounded_channel();
-    let script = Arc::new(Script { tokens: Mutex::new(tokens.into()), opened: Mutex::new(0), say: Box::new(say), tx });
+    let (gone_tx, gone) = mpsc::unbounded_channel();
+    let mail = Arc::new(Mutex::new(json!([])));
+    let script = Arc::new(Script { tokens: Mutex::new(tokens.into()), opened: Mutex::new(0), say: Box::new(say), tx, gone: gone_tx, mail: mail.clone() });
     tokio::spawn(async move {
         while let Ok((sock, _)) = listener.accept().await {
             let script = script.clone();
@@ -114,7 +144,7 @@ async fn server(tokens: Vec<(u16, Value)>, say: impl Fn(usize, Option<&str>) -> 
             });
         }
     });
-    Server { base, seen }
+    Server { base, seen, gone, mail }
 }
 
 fn pace() -> Pace {
@@ -137,11 +167,19 @@ impl Drop for Rig {
 }
 
 fn rig(base: &str, settings: Option<Value>, pace: Pace) -> Rig {
+    rig_of(Relay::new(base.to_string(), "fake-test-key".into(), "node-a".into(), "視窗".into()), settings, pace)
+}
+
+fn phone(base: &str, settings: Option<Value>, pace: Pace) -> Rig {
+    rig_of(Relay::new(base.to_string(), "fake-test-key".into(), "node-a".into(), "手機".into()).with_foreground_report(), settings, pace)
+}
+
+fn rig_of(relay: Relay, settings: Option<Value>, pace: Pace) -> Rig {
     let dir = tempfile::tempdir().unwrap();
     if let Some(v) = settings {
         std::fs::write(dir.path().join("settings.json"), v.to_string()).unwrap();
     }
-    let relay = Arc::new(Relay::new(base.to_string(), "fake-test-key".into(), "node-a".into(), "視窗".into()));
+    let relay = Arc::new(relay);
     let logs = Arc::new(Mutex::new(vec![]));
     let log_to = logs.clone();
     relay.set_log_sink(Arc::new(move |l: &str| log_to.lock().unwrap().push(l.to_string())));
