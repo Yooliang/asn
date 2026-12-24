@@ -36,6 +36,7 @@ export const WEB_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   "partner_ops", "partner_archive", "partner_usage_since", "acct_list", "acct_switch", "acct_switch_status",
   "acct_switch_cancel", "group_confirm_decide", "group_ai_add", "group_allow_others", "term_view_start", "term_view_report",
   "group_invite_create", "group_card_grant", "group_card_submit", "group_card_default_set", "group_card_empty_list", "group_card_find",
+  "group_note_list",
 ]);
 
 export const WEB_READ_ONLY_FIELDS: Readonly<Record<string, readonly string[]>> = {
@@ -72,10 +73,10 @@ export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "acct_share_create", "acct_share_revoke", "usage_report", "usage_list", "site_meeting_add", "site_release_upsert", "site_item_upsert", "push_register", "push_unregister",
   "roster", "bridge_notice", "system_alert", "misroute_notice", "waiting_notice", "node_mismatch_notice", "mux_blind_notice", "mux_down_notice", "mux_resume_notice", "compact_notice", "outbox_bad_notice", "no_plugin_notice", "app_crash_notice", "chat_note",
   "set_name", "window_rename", "set_avatar", "set_partner_avatar",
-  "jev_pair", "presence_token",
+  "jev_pair", "presence_token", "link_token",
   "report", "report_get",
   "attach_sweep",
-  "group_upgrade", "group_note_list",
+  "group_upgrade",
   "room_create", "room_add", "room_remove", "room_pin_set", "room_confirm_request", "room_confirm_status", "room_card_use", "room_card_request",
 ]);
 
@@ -120,7 +121,7 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
     "acct_share_create", "acct_share_revoke", "usage_report", "usage_list", "site_record_write", "site_meeting_add", "site_release_upsert", "site_item_upsert",
     "push_register", "push_unregister",
     "roster", "bridge_notice", "system_alert", "misroute_notice", "waiting_notice", "node_mismatch_notice", "mux_blind_notice", "mux_down_notice", "mux_resume_notice",
-    "compact_notice", "outbox_bad_notice", "no_plugin_notice", "app_crash_notice", "chat_note", "set_partner_avatar", "jev_pair", "presence_token", "report", "report_get",
+    "compact_notice", "outbox_bad_notice", "no_plugin_notice", "app_crash_notice", "chat_note", "set_partner_avatar", "jev_pair", "presence_token", "link_token", "report", "report_get",
     "attach_sweep", "group_upgrade", "room_create", "room_add", "room_remove", "room_pin_set", "room_confirm_request", "room_confirm_status",
     "room_card_use", "room_card_request",
   ],

@@ -99,11 +99,13 @@ test('#4394 寄信帶本人標記與去重編號、不帶寄件視窗名；內�
   assert.equal(r.calls.length, 1)
 })
 
-test('#4406 轉發群組動作放後台 A、B、C 級的 group_*（丁版登入後直接做）：D 級與沒聽過的名字不打後台、回不支援；清單與後台分級對得上', async () => {
+test('#4406 轉發群組動作放後台 A、B、C 級的 group_*（丁版登入後直接做）：D 級與沒聽過的名字不打後台、回不支援；清單與後台分級、放行清單都對得上（#6737）', async () => {
   const ts = fs.readFileSync(fileURLToPath(new URL('../../../supabase/functions/_shared/web_session.ts', import.meta.url)), 'utf8')
   const level = k => new Set([...ts.slice(ts.indexOf(`  ${k}: [`), ts.indexOf('],', ts.indexOf(`  ${k}: [`))).matchAll(/"(group_[a-z_]+)"/g)].map(m => m[1]))
   const allowed = new Set([...level('A'), ...level('B'), ...level('C')])
   assert.deepEqual([...WEB_GROUP_ACTIONS].sort(), [...allowed].sort())
+  const opened = ts.slice(ts.indexOf('export const WEB_ALLOWED_ACTIONS'), ts.indexOf(']);', ts.indexOf('export const WEB_ALLOWED_ACTIONS')))
+  assert.deepEqual([...WEB_GROUP_ACTIONS].sort(), [...opened.matchAll(/"(group_[a-z_]+)"/g)].map(m => m[1]).sort())
   for (const action of ['group_confirm_decide', 'group_ai_add', 'group_allow_others', 'group_invite_create']) assert.ok(WEB_GROUP_ACTIONS.includes(action), action)
   const r = rig()
   for (const action of [...level('D')].filter(x => x.startsWith('group_')).concat(['group_upgrade', 'room_create', 'send'])) {
