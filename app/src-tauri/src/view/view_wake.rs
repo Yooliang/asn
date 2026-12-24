@@ -1,10 +1,3 @@
-//! 被看的那台（T）查觀看請求的等法（#1762）。
-//!
-//! 以前只有每 10 秒醒一次，按下去要等 0～10 秒。現在後台建了看畫面／打字的要求會敲這台的門鈴，
-//! 門鈴一響就叫醒輪詢馬上查；門鈴斷了或沒響，到了 [`POLL_INTERVAL_SECS`] 秒照常查（備援）。
-//!
-//! 保底間隔 30 秒（#2161 3b，原 10 秒）：門鈴叫醒＋30 秒保底；半開連線時最壞多等 30 秒。
-//! 不放到 60：看畫面方等被接受時有 1 秒回報節奏，漏鈴時畫面最多多等 30 秒；請求有效期 600 秒，比值 20。
 use crate::poll_pace::{Poll, PollWatch};
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
@@ -19,8 +12,6 @@ pub enum Woke {
     Timer,
 }
 
-/// 等到下一次要查的時候：門鈴先到就回 Bell，時間先到就回 Timer。
-/// 門鈴在這之前就響過（正在查的時候響的）會留一次，下一輪立刻查，不會漏
 pub(crate) async fn wait_next(interval: Duration, wake: &Notify, polls: &mut PollWatch) -> Woke {
     tokio::select! {
         _ = polls.due(Poll::Command, interval, Instant::now()) => Woke::Timer,
@@ -57,7 +48,7 @@ mod tests {
     #[tokio::test]
     async fn 查的時候響的門鈴留到下一輪() {
         let n = Notify::new();
-        n.notify_one();   // 正在查的時候響了
+        n.notify_one();
         let t = Instant::now();
         assert_eq!(wait_next(Duration::from_secs(POLL_INTERVAL_SECS), &n, &mut PollWatch::still()).await, Woke::Bell);
         assert!(t.elapsed() < Duration::from_secs(1));

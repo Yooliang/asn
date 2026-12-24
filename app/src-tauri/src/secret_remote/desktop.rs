@@ -1,5 +1,3 @@
-//! 電腦 ASN 的確認端常駐工作：收到門鈴（或每 60 秒保底）就向後台查有沒有待確認的密碼請求，有就用第一期的確認窗讓本人看清楚並輸入。
-//! 沒登入就什麼都不做（不打後台）。確認窗沿用 `askpass::dialog::TauriConfirmer`，多顯示「請求設備」與「公鑰指紋」。
 use super::confirm::{run_round, Seen};
 use crate::askpass::dialog::{DialogState, TauriConfirmer};
 use crate::poll_pace::Poll;

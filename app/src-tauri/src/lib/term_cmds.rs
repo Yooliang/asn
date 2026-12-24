@@ -172,7 +172,6 @@ pub(super) fn start_term_remote_poller(
             if app.state::<auth::AuthState>().status().signed_in {
                 term_remote::poll_once(relay.as_ref(), terms.as_ref(), &data_dir).await;
             }
-            // 有待處理請求才 2 秒輪詢，閒置 60 秒；新請求註冊時立刻叫醒（#2161 3c）
             let gap = term_remote::next_poll_gap(term_remote::has_pending());
             tokio::select! {
                 _ = polls.due(poll_pace::Poll::Command, gap, std::time::Instant::now()) => {}
