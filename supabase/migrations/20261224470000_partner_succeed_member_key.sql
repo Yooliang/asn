@@ -182,14 +182,16 @@ begin
   if to_regprocedure('relay.pair_reident(text, text)') is not null then
     perform relay.pair_reident('p:' || v_n.partner_id, 'p:' || v_p.partner_id);
   end if;
-  update relay.room_members m set partner_id = relay.room_member_partner(m.member)
-   where m.partner_id is null and position('~' in m.member) > 1
-     and relay.room_member_partner(m.member) in (v_p.partner_id, v_n.partner_id);
   perform 1 from relay.rooms r where r.id in (
       select m.room_id from relay.room_members m where m.partner_id in (v_p.partner_id, v_n.partner_id)
+      union select m.room_id from relay.room_members m where m.partner_id is null and position('~' in m.member) > 1
+        and relay.room_member_partner(m.member) in (v_p.partner_id, v_n.partner_id)
       union select l.room_id from relay.room_card_log l where l.ai_partner = v_n.partner_id
       union select q.room_id from relay.room_card_requests q where q.ai_partner = v_n.partner_id)
     order by r.id for update;
+  update relay.room_members m set partner_id = relay.room_member_partner(m.member)
+   where m.partner_id is null and position('~' in m.member) > 1
+     and relay.room_member_partner(m.member) in (v_p.partner_id, v_n.partner_id);
   perform 1 from relay.ai_cards c
    where c.ai_partner in (v_p.partner_id, v_n.partner_id)
      and c.user_id in (select o.user_id from relay.ai_cards o where o.ai_partner = v_n.partner_id)

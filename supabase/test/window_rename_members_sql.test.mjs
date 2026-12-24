@@ -15,7 +15,7 @@ import crypto from 'node:crypto'
 
 const DIR = new URL('../migrations/', import.meta.url)
 const MIG = '20261024180000_window_rename_members.sql'
-const MIG2 = '20261025020000_wake_info_follow_rename.sql'   // 重新定義 relay.window_rename_members（多改寫 wake_info），以它為準
+const MIG2 = '20261025020000_wake_info_follow_rename.sql'
 const MIG3 = '20261224470000_partner_succeed_member_key.sql'
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()
@@ -224,7 +224,7 @@ test('還原驗證：拿掉各項保護，對應測試要變紅', { skip }, asyn
   ]
   for (const [name, mut, body] of runs) {
     const good = await boot()
-    await body(good) // 原版要綠
+    await body(good)
     const bad = await boot({ mutate: { [MIG]: mut, [MIG2]: mut, [MIG3]: mut } })
     if ([MIG, MIG2, MIG3].every(f => mut(read(f)) === read(f))) assert.fail(name + '：還原的取代沒有生效（樣式沒對到）')
     await assert.rejects(() => body(bad), undefined, name + '：拿掉後測試應該變紅')

@@ -15,11 +15,15 @@ const SIGS = {
   'relay.room_member_key_move': 'text, text, text', 'relay.partner_rooms_rekey': 'text',
   'relay.window_rename_members': 'text, text, text', 'public.asn_relay_partner_succeed': 'uuid, text, text, text, text',
 }
+const BACKFILL = `  update relay.room_members m set partner_id = relay.room_member_partner(m.member)
+   where m.partner_id is null and position('~' in m.member) > 1
+     and relay.room_member_partner(m.member) in (v_p.partner_id, v_n.partner_id);
+`
 const fnOf = (sql, name) => { const a = sql.indexOf(`CREATE OR REPLACE FUNCTION ${name}(`); return sql.slice(a, sql.indexOf('$function$;', a)) }
 
 test('#6922 靜態：交易與等鎖、權限只給後台、換鍵在刪舊夥伴與更新現用電腦之後、回復檔換回前一版', () => {
   assert.equal(files.filter(f => f.startsWith(F.slice(0, 14))).length, 1, '版本號沒撞')
-  assert.equal(files.filter(f => /function public\.asn_relay_partner_succeed\(/i.test(readMigration(f))).at(-1), F, '最後一版')
+  assert.deepEqual(files.filter(f => f <= F && /function public\.asn_relay_partner_succeed\(/i.test(readMigration(f))).slice(-2), [PREV, F], '疊在前一版之上')
   for (const sql of [mig, down]) {
     assert.match(sql, /^begin;$/m)
     assert.match(sql, /^commit;$/m)
@@ -34,7 +38,7 @@ test('#6922 靜態：交易與等鎖、權限只給後台、換鍵在刪舊夥�
   assert.equal(fnOf(down, 'relay.window_rename_members'), fnOf(readMigration(PREV_RENAME), 'relay.window_rename_members'))
   const body = fnOf(mig, 'public.asn_relay_partner_succeed')
   const at = s => { assert.equal(body.split(s).length, 2, s); return body.indexOf(s) }
-  const order = [at('perform relay.pair_reident('), at('  perform 1 from relay.rooms r'), at('  perform 1 from relay.ai_cards c'), at('  delete from relay.partners where'), at('    set node = p_node'), at('  perform relay.partner_rooms_rekey(v_p.partner_id);')]
+  const order = [at('perform relay.pair_reident('), at('  perform 1 from relay.rooms r'), at(BACKFILL), at('  perform 1 from relay.ai_cards c'), at('  delete from relay.partners where'), at('    set node = p_node'), at('  perform relay.partner_rooms_rekey(v_p.partner_id);')]
   assert.deepEqual(order, [...order].sort((a, b) => a - b))
 })
 
@@ -248,4 +252,115 @@ test('#6922 兄弟副本：同一台改名也走同一支，待處理的執行�
   }
   assert.equal(await go(mig), 'submitted')
   assert.equal(await go(null), 'red', '前一版送出會回 ai_left')
+})
+
+const undoable = async (w, sql, fn) => {
+  await w.db.exec('begin')
+  try {
+    if (sql) for (const name of Object.keys(SIGS)) await w.db.exec(`${fnOf(sql, name)}$function$;`)
+    return await fn(w)
+  } finally { await w.db.exec('rollback') }
+}
+const redWhen = async (w, from, to, fn) => {
+  assert.equal(mig.split(from).length, 2, `樣式要剛好對到一處：${from}`)
+  await assert.rejects(() => undoable(w, mig.replace(from, () => to), fn), { code: 'ERR_ASSERTION' }, `${from.trim()} → ${to.trim() || '拿掉'}`)
+}
+
+const FIELDS = ['role', 'joined_via', 'joined_at', 'left_at', 'read_seq', 'visible_from_seq', 'invited_by', 'perm', 'ai_note', 'consent_at', 'consent_by', 'consent_version']
+const day = n => `2026-12-0${n}T00:00:00+00:00`
+const consentOld = [U1, 'do', '舊備註', day(1), U1, '舊版'], consentNew = [U2, 'ask', '新備註', day(2), U2, '新版']
+const consentUnset = [U2, null, '沒級別的備註', day(3), U2, '沒級別的版本']
+const merges = {
+  '該取舊電腦那列': {
+    old: ['owner', 'manual', day(1), null, 9, 2, ...consentOld],
+    cur: ['member', 'auto', day(2), day(4), 4, 5, ...consentUnset],
+    want: ['owner', 'manual', day(1), null, 9, 2, ...consentOld],
+  },
+  '該取新電腦那列': {
+    old: ['member', 'auto', day(2), day(4), 4, 5, ...consentOld],
+    cur: ['owner', 'invite', day(1), null, 9, 2, ...consentNew],
+    want: ['owner', 'invite', day(1), null, 9, 2, ...consentNew],
+  },
+  '都離開且舊的較晚': {
+    old: ['admin', 'create', day(1), day(5), 3, 0, ...consentUnset],
+    cur: ['member', 'invite', day(1), day(4), 3, 0, ...consentNew],
+    want: ['member', 'invite', day(1), day(5), 3, 0, ...consentNew],
+  },
+  '都離開且新的較晚': {
+    old: ['member', 'auto', day(1), day(4), 3, 0, ...consentOld],
+    cur: ['admin', 'auto', day(1), day(5), 3, 0, ...consentNew],
+    want: ['admin', 'auto', day(1), day(5), 3, 0, ...consentNew],
+  },
+}
+
+async function merged(w) {
+  const rooms = {}
+  for (const [name, { old, cur }] of Object.entries(merges)) {
+    const room = (await w.rpc('asn_relay_group_create', { p_user: U1, p_node: P1, p_name: name, p_ai: [KEY_NEW, KEY_OLD] })).id
+    for (const [key, values] of [[KEY_OLD, old], [KEY_NEW, cur]]) {
+      const set = await w.q(`update relay.room_members set ${FIELDS.map((f, i) => `${f} = $${i + 3}`).join(', ')} where room_id = $1 and member = $2 returning 1`, [room, key, ...values])
+      assert.equal(set.length, 1)
+    }
+    rooms[name] = room
+  }
+  await succeeded(w)
+  for (const [name, { want }] of Object.entries(merges)) {
+    const rows = (await w.q('select to_jsonb(m) r from relay.room_members m where room_id = $1 and partner_id = $2', [rooms[name], KEPT])).map(x => x.r)
+    assert.deepEqual(rows.map(r => [r.member, ...FIELDS.map(f => r[f])]), [[KEY_NEW, ...want]], name)
+  }
+}
+
+test('#6922 兩台都在群組：主持人身分、加入方式與時間、是否還在、已讀、可見起點、級別與同意逐欄合併；每欄改成只看一邊就紅', { skip }, async () => {
+  const w = await world(mig)
+  await undoable(w, null, merged)
+  for (const f of FIELDS) {
+    const line = mig.split('\n').find(l => l.startsWith(`           ${f} = `))
+    const end = line.endsWith(',') ? ',' : ''
+    await redWhen(w, line, `           ${f} = b.${f}${end}`, merged)
+    await redWhen(w, line, `           ${f} = r.${f}${end}`, merged)
+  }
+})
+
+test('#6922 張數上記的電腦換成新電腦；「~」開頭的成員不換鍵、不換編號；拿掉就紅', { skip }, async () => {
+  const w = await world(mig, [KEY_NEW, KEY_OLD])
+  const nodes = async () => {
+    await succeeded(w)
+    assert.deepEqual(await w.q('select ai_partner, ai_node from relay.ai_cards'), [{ ai_partner: KEPT, ai_node: NEW }])
+  }
+  await undoable(w, null, nodes)
+  await redWhen(w, '  update relay.ai_cards set ai_node = v_node where ai_partner = p_partner and ai_node <> v_node;\n', '', nodes)
+  const rows = [KEPT, GONE].map(id => ({ member: `~p:${id}`, partner_id: id }))
+  const tilde = async () => {
+    for (const r of rows) await w.q('insert into relay.room_members(room_id, member, partner_id) values ($1, $2, $3)', [w.room, r.member, r.partner_id])
+    await succeeded(w)
+    assert.deepEqual(await w.q("select member, partner_id from relay.room_members where room_id = $1 and member like '~p:%' order by member", [w.room]), rows)
+  }
+  await undoable(w, null, tilde)
+  await redWhen(w, " and m.member not like '~%'\n", '\n', tilde)
+  await redWhen(w, "where partner_id = v_n.partner_id and member not like '~%';", 'where partner_id = v_n.partner_id;', tilde)
+})
+
+test('#6922 改成員列之前，那個群組都已經先鎖住（含還沒存編號的舊列）；移回鎖之前或少鎖就紅', { skip }, async () => {
+  const w = await world(mig)
+  const locked = async () => {
+    await w.q('update relay.room_members set partner_id = null where room_id = $1 and member = $2', [w.room, KEY_OLD])
+    await w.db.exec(`create table relay.t_order(member text, locked boolean);
+      create function relay.t_order_note() returns trigger language plpgsql as $$ begin
+        insert into relay.t_order select old.member, o.xmax = pg_current_xact_id()::xid from relay.rooms o where o.id = old.room_id;
+        return new;
+      end; $$;
+      create trigger t_order_note before update on relay.room_members for each row execute function relay.t_order_note();`)
+    await succeeded(w)
+    const seen = await w.q('select member, locked from relay.t_order')
+    assert.ok(seen.length >= 2, JSON.stringify(seen))
+    assert.deepEqual(seen.filter(r => !r.locked), [])
+    assert.deepEqual(await w.members(), [{ member: KEY_NEW, partner_id: KEPT, active: true }])
+  }
+  await undoable(w, null, locked)
+  const lock = '  perform 1 from relay.rooms r where'
+  const early = mig.replace(BACKFILL, '').replace(lock, () => BACKFILL + lock)
+  assert.equal(early.length, mig.length)
+  await assert.rejects(() => undoable(w, early, locked), { code: 'ERR_ASSERTION' }, '補編號移回鎖群組之前')
+  await redWhen(w, `      union select m.room_id from relay.room_members m where m.partner_id is null and position('~' in m.member) > 1
+        and relay.room_member_partner(m.member) in (v_p.partner_id, v_n.partner_id)\n`, '', locked)
 })
