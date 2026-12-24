@@ -234,7 +234,7 @@ as $function$
    );
 $function$;
 
-create or replace function public.asn_relay_inbox(p_node text, p_exclude_agents text[] DEFAULT NULL::text[])
+create or replace function public.asn_relay_inbox(p_node text, p_exclude_agents text[] DEFAULT NULL::text[], p_after_at timestamp with time zone DEFAULT NULL::timestamp with time zone, p_after_id uuid DEFAULT NULL::uuid, p_limit integer DEFAULT 50)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -245,14 +245,15 @@ declare
   v_out jsonb;
 begin
   if relay.dm_rooms_on_node(p_node) then
-    return relay.dm_inbox(p_node, null, null, p_exclude_agents);
+    return relay.dm_inbox(p_node, null, null, p_exclude_agents, p_after_at, p_after_id, p_limit);
   end if;
   select coalesce(array_agg(s.id), array[]::uuid[]) into v_ids from (
     select m.id from relay.messages m
     where m.to_node = p_node and m.acked_at is null
       and (m.kind is null or m.kind not like 'sys:%')
       and (p_exclude_agents is null or m.to_agent is null or not (m.to_agent = any(p_exclude_agents)))
-    order by m.created_at, m.id limit 50
+      and (p_after_at is null or (m.created_at, m.id) > (p_after_at, p_after_id))
+    order by m.created_at, m.id limit least(greatest(coalesce(p_limit, 50), 1), 50)
   ) s;
   update relay.messages set delivered_at = now()
     where id = any(v_ids) and delivered_at is null;

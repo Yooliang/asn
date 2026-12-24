@@ -94,7 +94,7 @@ drop function if exists relay.pair_note(text, text, uuid, text, text);
 drop function if exists relay.pair_history(uuid, text, text, text, timestamptz, integer);
 drop function if exists relay.dm_ack(text, text, text, uuid[]);
 drop function if exists relay.dm_peek(text, text, text);
-drop function if exists relay.dm_inbox(text, text, text, text[]);
+drop function if exists relay.dm_inbox(text, text, text, text[], timestamptz, uuid, integer);
 drop function if exists relay.dm_letters(jsonb, text);
 drop function if exists relay.stored_letter(relay.messages);
 drop function if exists relay.pair_letter(relay.room_messages, text, text, text);

@@ -4,7 +4,7 @@ Cloudflare Worker `asn-relay-proxy`，把 `relay.myasn.app` 的請求轉到 Supa
 
 - `/auth/v1`、`/realtime/v1`（含 WebSocket）、`/storage/v1`、`/rest/v1`、`/graphql/v1` 原樣轉同路徑，其餘轉 `relay` 函式。
 - `/skill/asn-cloud-agent.md`、`/skill/version.json`、`/link/config.mjs` 三條只收 GET 與 HEAD，原樣轉給官網 `https://myasn.app` 的同路徑（保留查詢字串，狀態與標頭照官網）；其他方法回 405。轉出去只帶 accept、accept-encoding、if-none-match、if-modified-since、range、user-agent，不帶金鑰、授權、cookie 與內部標頭。目標主機寫死，路徑只比對這三條完整路徑，`/skill/` 底下別的檔不轉（#5117）。
-- `/link`（#6209，常駐層骨架）：環境變數 `ASN_LINK_ENABLED` 恰好為 `1` 才開，沒設或別的值都回 404、不轉去後台；開著時只收 WebSocket 升級（其餘回 426），轉給每帳號一個的 Durable Object `AccountLink`（綁定名 `ASN_LINK`）。升級前先驗短效憑證（#6210）：憑證放 WebSocket 子協定標頭，用戶端送兩個值（固定名稱 `asn-link.v1` 與憑證），回應只選 `asn-link.v1`；沒帶、格式錯、簽章錯、用途不對、過期、效期超過兩分鐘一律回同一個空的 401，不說原因。物件名取自驗過的憑證，不取自請求；憑證不再往物件傳。升級通過就是已驗證，連線本身 30 分鐘，用 `{"t":"renew","token":…}` 在同一條連線內續期（同帳號同節點、到期更晚），續期失敗或到期未續就斷線。旗標開但綁定或驗證機密 `ASN_LINK_TOKEN_SECRET` 沒設回 503。
+- `/link`（#6209，常駐層骨架）：環境變數 `ASN_LINK_ENABLED` 恰好為 `1` 才開，沒設或別的值都回 404、不轉去後台；開著時只收 WebSocket 升級（其餘回 426），轉給每帳號一個的 Durable Object `AccountLink`（綁定名 `ASN_LINK`）。升級前先驗短效憑證（#6210）：憑證放 WebSocket 子協定標頭，用戶端送兩個值（固定名稱 `asn-link.v1` 與憑證），回應只選 `asn-link.v1`；沒帶、格式錯、簽章錯、用途不對、過期、效期超過兩分鐘一律回同一個空的 401，不說原因。物件名取自驗過的憑證，不取自請求；憑證不再往物件傳。升級通過就是已驗證，連線本身 30 分鐘，用 `{"t":"renew","token":…}` 在同一條連線內續期（同帳號同節點、到期更晚），續期失敗或到期未續就斷線。心跳（#6211）由平台自動回：收到恰好 `{"v":1,"t":"ping"}` 就回 `{"v":1,"t":"pong"}`，不喚醒物件，差一個字元都不算（字串與兩份用戶端核心一起釘在 `shared/test-vectors/link-core.json` 的 `heartbeat`）。連線登記（節點、帳號、連線編號、憑證到期、連線到期）只放連線附掛資料，休眠醒來直接從附掛資料重建，不另存。同節點新連線取代舊連線：舊的先收到 `{"v":1,"t":"replaced"}` 再以 4409 關閉，用戶端核心看到任一個就改走備援、十分鐘後才再連。旗標開但綁定或驗證機密 `ASN_LINK_TOKEN_SECRET` 沒設回 503。
 - 轉發時覆寫 `x-asn-entry-host: relay.myasn.app`，給後台決定附件簽名網址用哪個主機（#5116）。直連後台的客戶端也能自己帶這個標頭，不可以拿它做身分或權限判斷。
 
 ## 改法
