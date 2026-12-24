@@ -58,6 +58,7 @@ const PENDING_JSON: &[(&str, usize)] = &[
     ("bridge/rooms.rs", 2),                // rooms-held.json（佇列）、rooms-cursor.json（游標，Node 橋共用格式）
     ("bridge/usage_totals.rs", 1),         // usage-totals.json：夥伴累積 token 帳（丙組狀態；寫入走 atomic::write(STATE)，壞檔改名備份；#2708）
     // ---- #2232 B 擴大規則（檔名常數、File::open／fs::read／rename 等）新掃出的命中；逐一看過都是狀態／佇列／憑證／標記檔，沒有「設定類該走共用層卻沒走」的，所以沒有「待搬」項 ----
+    ("bridge/core/first_line.rs", 1),     // first-lines.json：還沒送到的第一句話（佇列，寫入走 atomic；讀不到就當空的）
     ("bridge/core/outbox.rs", 1),         // OUTBOX_FILE reply-outbox.json：待重送的回信佇列（丙組）。實際計到的只有 1 處：load_with 裡「改名失敗」那句 log 訊息用到 OUTBOX_FILE，且緊鄰標記檔的 read_to_string；真正讀寫寄件匣的地方是用 file 變數（先 join(OUTBOX_FILE) 再傳），守門追不到（已知限制 7）
     ("bridge/core/upstream_retry.rs", 1), // RETRY_FILE retry-pending.json：上游重試佇列（丙組）
     ("bridge/core/typed_mail.rs", 1),
