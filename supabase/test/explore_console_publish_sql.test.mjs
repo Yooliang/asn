@@ -68,7 +68,7 @@ test('#7405 發佈前先列出新增、修改、下架和分類有沒有變；�
   assert.deepEqual(c.changes.products, { added: [{ key: 'p4', title: '標題 p4' }], changed: [{ key: 'p1', title: '標題 p1' }], removed: [{ key: 'p2', title: '標題 p2' }] })
   await publish(c)
   const log = (await rows(`select user_id, target, before, after from relay.console_log where action = 'explore_publish' order by id`))
-  assert.deepEqual(log.map(l => [l.user_id, ...l.target.split('/'), l.before.rev]), [[OWNER, 'release', '2', 1], [OWNER, 'release', '3', 2]])
+  assert.deepEqual(log.map(l => [l.user_id, l.target, l.before.rev]), [[OWNER, 'explore/2', 1], [OWNER, 'explore/3', 2]])
   assert.deepEqual(log[1].after, { rev: 3, changes: c.changes })
   assert.equal((await rows('select 1 from relay.explore_releases')).length, 2, '舊的留著')
 })

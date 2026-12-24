@@ -112,7 +112,7 @@ as $function$
 declare
   v_at timestamptz := relay.income_time(p_args->>'reported_at');
 begin
-  if coalesce(p_args->>'source', '') !~ '^[a-z0-9_]{1,24}$' or v_at is null or v_at > now() + interval '1 day'
+  if coalesce(p_args->>'source', '') !~ '^[a-z0-9_]{1,24}$' or p_args->>'source' = 'direct' or v_at is null or v_at > now() + interval '1 day'
      or jsonb_typeof(p_args->'rows') is distinct from 'array' or jsonb_array_length(p_args->'rows') not between 1 and 500 then
     raise exception using errcode = 'CNSL1', message = 'bad_request';
   end if;

@@ -120,7 +120,7 @@ begin
   end if;
   v_new := v_to || jsonb_build_object('rev', (v_old->>'rev')::bigint + 1, 'published_at', to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'));
   v_rev := relay.explore_release(v_new);
-  return jsonb_build_object('target', 'release/' || v_rev, 'before', jsonb_build_object('rev', v_old->'rev'),
+  return jsonb_build_object('target', 'explore/' || v_rev, 'before', jsonb_build_object('rev', v_old->'rev'),
     'after', jsonb_build_object('rev', v_rev, 'from_rev', v_to->'rev', 'changes', relay.explore_diff(v_old, v_new), 'back', v_back),
     'result', jsonb_build_object('rev', v_rev, 'from_rev', v_to->'rev', 'published_at', v_new->'published_at'));
 end;
