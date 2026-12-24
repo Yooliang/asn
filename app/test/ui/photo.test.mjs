@@ -513,7 +513,7 @@ test('一次選多張接線：兩個選檔都能多選；外層送完回報結�
   const annotSrc = pane.slice(pane.indexOf('function openAnnot'), pane.indexOf('function annotCancel'))
   assert.equal((annotSrc.match(/if \(photoBusy\.value\)/g) ?? []).length, 2, '貼圖、標註完送出都不插隊')
   assert.match(read('ui/pages/list/list.html'), /@attach="\(p, cap, done\) => sendAttachTo\(t\.id, p, cap, done\)"/)
-  for (const f of ['ui/pages/list/list.js']) { assert.match(jsSource(f), /sendAttachTo = createSendAttachTo\(\{ hub, getCore: \(\) => core, afterRoomPost: /, f) }; assert.match(read('ui/lib/photo/attach-send.mjs'), /if \(typeof done === 'function'\) done\(\{ ok: r\.ok !== false, error: r\.error \?\? '' \}\)/)
+  for (const f of ['ui/pages/list/list.js']) { assert.match(jsSource(f), /attachOne = createSendAttachTo\(\{ hub, getCore: \(\) => core, afterRoomPost: /, f); assert.match(jsSource(f), /const r = await attachOne\(id, item, caption, done\)/, f) }; assert.match(read('ui/lib/photo/attach-send.mjs'), /if \(typeof done === 'function'\) done\(\{ ok: r\.ok !== false, error: r\.error \?\? '' \}\)/)
   assert.match(jsSource('ui/pages/list/list.js'), /emit\('asn:attach-done', \{ id: c\.id, token: c\.token, \.\.\.r \}\)/)
   const chat = read('ui/pages/chat/chat.js')
   const sub = chat.indexOf("eventHub.subscribe('asn:attach-done'")
