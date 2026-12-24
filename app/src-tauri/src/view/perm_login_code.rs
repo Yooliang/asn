@@ -123,7 +123,7 @@ fn still_there(whose: &Whose) -> Option<Origin> {
     use crate::launch::term::{askable_partners, askable_window_notices};
     match whose {
         Whose::Window(name) => askable_window_notices().into_iter().find(|w| super::window_key(&w.name) == super::window_key(name)).map(|notice| Origin::Window { notice, launch_id: Default::default() }),
-        Whose::Partner(partner) => askable_partners().into_iter().find(|p| p == partner).map(Origin::Partner),
+        Whose::Partner(id) => askable_partners().contains(id).then(|| Origin::Partner(id.clone())),
     }
 }
 
