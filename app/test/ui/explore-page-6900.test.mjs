@@ -94,7 +94,6 @@ test('商品最多 4 個；按品類只剩那一類，再按回全部；點了�
   assert.deepEqual(m.findAll('.xp-good').map(e => e.dataset.key), ['p2'])
   await m.trigger(m.findByText('生活', '.xp-gcat'), 'click')
   assert.equal(count(m, '.xp-good'), 4)
-  keep.unmount()
   await m.trigger(m.find('[data-key="p3"]'), 'click')
   assert.deepEqual(m.emitted('open'), [['https://shop.test.tw/p3']])
   m.unmount()
