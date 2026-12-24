@@ -8,6 +8,7 @@ import { isReservedSender } from "./reserved_sender.ts";
 import { PARTNER_ID_RE, PARTNER_NAME_MAX } from "./partner_name.ts";
 import { ROOM_ID_RE, UUID_RE } from "./id_format.ts";
 import { ASK_CARDS_DEFAULT, EXEC_CARDS_DEFAULT, withCardDefaults } from "./card_quota.ts";
+import type { LinkRef } from "./link_push.ts";
 import { rpcMissing } from "./account_me.ts";
 
 export const OWNER_KEY = "~owner";
@@ -232,7 +233,7 @@ export function wakeFromStored(info: StoredWake, selfKey: string): { for_me: boo
 
 export type RoomDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json; error: unknown }>;
-  ring: (topic: string, payload?: Record<string, unknown>) => Promise<void>;
+  ring: (topic: string, payload?: Record<string, unknown>, ref?: LinkRef) => Promise<void>;
   rosterHas: (node: string, agent: string) => Promise<boolean>;
   beforeRing?: (seq: number) => Promise<void>;
   afterPost?: (room: string, seq: number) => void;
@@ -305,7 +306,8 @@ export async function postMessage(
   if (isReply(res)) return res;
   if (deps.beforeRing) await deps.beforeRing(res.data.seq);
   if (res.data.duplicate === true) return replayOf(res.data);
-  await Promise.all((res.data.bell_topics ?? []).map((t: string) => deps.ring(t, { kind: "room" })));
+  const topics: string[] = res.data.bell_topics ?? [];
+  await Promise.all(topics.map((t, i) => deps.ring(t, { kind: "room" }, i === 0 ? { room, seq: res.data.seq, topics } : undefined)));
   deps.afterPost?.(room, res.data.seq);
   return { status: 200, body: { seq: res.data.seq, ...reply } };
 }

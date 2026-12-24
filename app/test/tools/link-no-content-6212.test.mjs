@@ -11,7 +11,7 @@ const WORKER = 'cloudflare/relay-proxy/worker.js'
 const BACKEND = fs.readdirSync(path.join(ROOT, SHARED)).filter((f) => /^link_\w+\.ts$/.test(f) && !f.endsWith('_test.ts')).map((f) => `${SHARED}/${f}`)
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8')
 
-const LOGGED = new Set(['command.op', 'res.status', 'outcomeOf(e)', 'me.id', '(e as Error).name'])
+const LOGGED = new Set(['command.op', 'res.status', 'outcomeOf(e)', 'me.id', 'taken.node', '(e as Error).name'])
 const STORED = new Set(['LINK_REVOKED_KEY'])
 
 const mask = (src) => src.replace(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"/g, (s) => s[0] + '_'.repeat(s.length - 2) + s[0])

@@ -33,6 +33,7 @@ const OK: Handlers = {
   asn_cloud_node_revoke: { ok: true },
   asn_node_create: { id: "OLD2", bell_topic: "b", rotated: true },
   asn_relay_node_tenant: TENANT,
+  asn_relay_link_take: null,
 };
 
 function fake(handlers: Handlers, answer: () => Response | Promise<Response> = () => Response.json({ ok: true, closed: 1 })) {
@@ -132,7 +133,8 @@ Deno.test("#6212 沒設機密或網址：回應一樣、不連常駐層、也不
     if (!NEW_KEY_EACH_TIME.includes(action)) assertEquals(b.value.body, a.value.body, name);
     assertEquals([b.value.status, off.revoked, b.warned], [200, [], []], name);
     assertEquals(off.rpcs.includes("asn_relay_node_tenant"), false, name);
-    assertEquals(on.rpcs.filter((fn) => fn !== "asn_relay_node_tenant"), off.rpcs, name);
+    const own = (rpcs: string[]) => rpcs.filter((fn) => fn !== "asn_relay_node_tenant" && fn !== "asn_relay_link_take");
+    assertEquals(own(on.rpcs), own(off.rpcs), name);
   }
 });
 
