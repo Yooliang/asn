@@ -24,7 +24,7 @@ export function createWebDrafts({ storage, owner, log = console.warn }) {
       if (!storage || !who) return
       if (!Object.keys(texts).length) { clear(); return }
       const body = JSON.stringify({ owner: who, texts })
-      if (body.length > DRAFTS_MAX) { clear(); return }
+      if (body.length > DRAFTS_MAX) { log('[ASN]', `打到一半的字太多，這次不存（${body.length}）`); clear(); return }
       try { storage.setItem(DRAFTS_KEY, body) } catch (e) { log('[ASN]', `打到一半的字存不進分頁暫存：${String(e?.message ?? e)}`) }
     },
   }

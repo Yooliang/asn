@@ -76,10 +76,12 @@ test('#7449 按登出：存的字一起清掉；閒置到期不清，同一個�
 test('#7449 存的內容壞掉、太大、瀏覽器不給存：照常打字，不出錯', () => {
   const storage = memStore()
   storage.setItem(DRAFTS_KEY, '{壞掉')
-  const drafts = createWebDrafts({ storage, owner: () => 'a@example.com', log: quiet })
+  const said = []
+  const drafts = createWebDrafts({ storage, owner: () => 'a@example.com', log: (tag, text) => said.push(text) })
   assert.deepEqual(drafts.load(), {})
   assert.equal(storage.getItem(DRAFTS_KEY), null)
   drafts.save({ [ROOM]: '字'.repeat(DRAFTS_MAX) })
+  assert.match(said.at(-1), /打到一半的字太多，這次不存/)
   assert.equal(storage.getItem(DRAFTS_KEY), null)
   const full = createWebDrafts({ storage: { ...memStore(), setItem() { throw new Error('QuotaExceededError') } }, owner: () => 'a@example.com', log: quiet })
   assert.doesNotThrow(() => full.save({ [ROOM]: '字' }))
