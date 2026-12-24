@@ -1,5 +1,6 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { handleLinkToken, LINK_SECRET_ENV, LINK_WEB_ENV, webLinkCaps } from "./link_token.ts";
+import { handleLinkToken, LINK_SECRET_ENV, LINK_WEB_ENV, LINK_WEB_UPLINK_ENV, webLinkCaps } from "./link_token.ts";
+import { LINK_UPLINK_SECRET_ENV } from "./link_uplink.ts";
 import { gateWebRequest, WEB_ACTION_LEVELS, WEB_ALLOWED_ACTIONS, type WebDeps, type WebRequestInfo } from "./web_session.ts";
 
 const WEB = "https://web.example.test";
@@ -72,6 +73,16 @@ Deno.test("#6214 whoami 只在旗標開、而且是網頁節點時多帶 web_lin
   const src = Deno.readTextFileSync(new URL("../relay/index.ts", import.meta.url));
   const who = src.slice(src.indexOf('action === "whoami"'), src.indexOf('action === "account_flags"'));
   assert(who.includes("...await webLinkCaps({ env: (k) => Deno.env.get(k), rpc: whoRpc }, me.id, web !== null)"));
+});
+
+Deno.test("#6205 whoami 說網頁可以走上行：連線、上行機密、上行旗標、帳號旗標都開，而且是網頁節點才帶 web_uplink", async () => {
+  const all = { ...ON, [LINK_UPLINK_SECRET_ENV]: "u".repeat(40), [LINK_WEB_UPLINK_ENV]: "1" };
+  assertEquals(await webLinkCaps({ env: envOf(all), rpc: accountRpc(true) }, "w1", true), { web_link: true, web_uplink: true });
+  assertEquals(await webLinkCaps({ env: envOf(all), rpc: accountRpc(false) }, "w1", true), {});
+  assertEquals(await webLinkCaps({ env: envOf(all), rpc: accountRpc(true) }, "w1", false), {});
+  for (const flag of ["", "0", "true"]) assertEquals(await webLinkCaps({ env: envOf({ ...all, [LINK_WEB_UPLINK_ENV]: flag }), rpc: accountRpc(true) }, "w1", true), { web_link: true }, flag);
+  assertEquals(await webLinkCaps({ env: envOf({ ...all, [LINK_UPLINK_SECRET_ENV]: "" }), rpc: accountRpc(true) }, "w1", true), { web_link: true });
+  assertEquals(await webLinkCaps({ env: envOf({ ...all, [LINK_WEB_ENV]: "0" }), rpc: accountRpc(true) }, "w1", true), {});
 });
 
 Deno.test("#6216 帳號旗標：這個帳號沒開、查不到、查詢出錯都當沒開，whoami 不帶、憑證不發；後台旗標沒開時連查都不查", async () => {

@@ -38,7 +38,7 @@ Cloudflare Worker `asn-relay-proxy`，把 `relay.myasn.app` 的請求轉到 Supa
 1. Worker 綁定 Durable Object：綁定名 `ASN_LINK`、類別 `AccountLink`；首次部署要帶 migration（`new_sqlite_classes = ["AccountLink"]`），tag 用後台現行版本往後編，不要照猜的數字貼。核對後台現行相容日期支援休眠接受（`state.acceptWebSocket`）；只貼程式、還沒綁定時後台會不會擋下含類別匯出的部署，先在後台驗證，不要直接貼正式 Worker 試。
 2. `ASN_LINK_ENABLED` 先不要設（預設關，`/link` 回 404）；要開之前，後台簽發連線憑證的動作（#6787）要先上線，而且要是簽出來帶編號（`jti`，#6939）的版本：先部署後台、再部署這支 Worker。順序反了，沒帶編號的憑證會全部回 401。要退版時反過來，先退 Worker、再退後台。用戶端也要是每次連線都現拿憑證的版本（電腦與手機見 #7001），沒進之前旗標不要開。接著設好 Worker 的機密 `ASN_LINK_TOKEN_SECRET`（跟後台簽發那邊同名同值、至少 32 個隨機字元、不要跟忙閒頻道那把共用、不進版控與記錄）。憑證放在子協定標頭，Cloudflare 的即時記錄與 Workers 記錄不會遮掉這個標頭，部署前先確認記錄與即時記錄的設定不留請求標頭；所以升級用的憑證效期很短（不超過兩分鐘），用戶端每次連線現拿。
 3. 內部介面的機密 `ASN_LINK_INTERNAL_SECRET`（#6212）另開一把，至少 32 個隨機字元，不跟 `ASN_LINK_TOKEN_SECRET` 共用、不進版控與記錄；Worker 與後台兩邊同名同值，後台另設網址 `ASN_LINK_INTERNAL_URL`。先部署 Worker 並設好機密，再設後台那兩個；後台沒設時不會呼叫。
-4. 上行的機密 `ASN_LINK_UPLINK_SECRET`（#6205）再另開一把，至少 32 個隨機字元，不跟前兩把共用；後台先設、Worker 再設，最後才把 `ASN_LINK_UPLINK_ENABLED` 設成 `1`。打開前確認這支 Worker 與後台都是內部憑證帶編號（#6940）的版本、資料庫的 `20261224430000_link_uplink_once.sql` 也套用了，少一樣上行會回 401 或 500。要先停掉上行，拿掉這個旗標就好。
+4. 上行的機密 `ASN_LINK_UPLINK_SECRET`（#6205）再另開一把，至少 32 個隨機字元，不跟前兩把共用；後台先設、Worker 再設，最後才把 `ASN_LINK_UPLINK_ENABLED` 設成 `1`。打開前確認這支 Worker 與後台都是內部憑證帶編號（#6940）的版本、資料庫的 `20261224430000_link_uplink_once.sql` 也套用了，少一樣上行會回 401 或 500。網頁要另外設後台的 `ASN_LINK_WEB_UPLINK` 才會從連線送，要停掉時先清那個、再拿掉這個旗標。
 5. 部署後驗證：不帶旗標打 `/link`（含 WebSocket 升級）與 `/link/internal` 回 404；既有路徑與 `/realtime/v1/websocket` 照「改法」第 4、5 步驗。
 
 ## 關掉常駐層（#6843）

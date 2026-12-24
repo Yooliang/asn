@@ -220,6 +220,8 @@ test('#6212 撤銷後拿撤銷前簽的憑證重連被拒（休眠醒來也一�
 test('#6212 升級時把憑證的簽發時間帶給物件：真的憑證走完整路徑，撤銷後同一張被拒、用戶端自帶的標頭無效', async () => {
   const w = world()
   const token = sign()
+  const first = await accept({ fetch: (req) => worker.fetch(new Request('https://relay.myasn.app/link', { headers: req.headers }), w.env) }, { 'sec-websocket-protocol': `${PROTO}, ${token}` })
+  assert.equal(first.res.status, 101)
   await revokeLink(w.backend, TENANT, NODE)
   const res = await worker.fetch(new Request('https://relay.myasn.app/link', {
     headers: { upgrade: 'websocket', 'sec-websocket-protocol': `${PROTO}, ${token}`, 'x-asn-link-iat': String(now() + 50) },

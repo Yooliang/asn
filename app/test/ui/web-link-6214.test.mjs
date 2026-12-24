@@ -233,6 +233,41 @@ run('#6214 後台拒發憑證：不照退避重打，停一陣子才再問；旗
   assert.deepEqual([asked(), tab.services.link.state(), w.locks.held.size], [2, 'off', 0])
 })
 
+run('#6214 後台回 404（沒開）：問一次就停，停一陣子才再問，不開常駐連線、門鈴照響', async make => {
+  const w = await make({ issue: () => new Response('{"error":"not_found"}', { status: 404 }) })
+  const [tab] = w.tabs
+  const asked = () => w.calls.filter(a => a === 'link_token').length
+  await tab.time.pass(LINK_REST_MS - 1)
+  assert.deepEqual([asked(), w.sockets.length], [1, 0])
+  w.bells[0].push({ event: 'broadcast', payload: { event: 'bell', payload: { kind: 'mail' } } })
+  assert.deepEqual(tab.rings, [{ kind: 'mail' }])
+  await tab.time.pass(1)
+  assert.equal(asked(), 2)
+})
+
+run('#6214 別的分頁轉來的叫醒種類不對：只當一般門鈴，原字不往下傳', async make => {
+  const w = await make({}, 2)
+  const channel = new BroadcastChannel(seatName(ME.id))
+  try {
+    for (const bad of [{ kind: '<img src=x>' }, { kind: 7 }, null, { kind: 'a'.repeat(33), mail: [MAIL] }]) channel.postMessage(bad)
+    await until(() => w.tabs[1].rings.length === 4)
+    assert.deepEqual(w.tabs[1].rings, Array(4).fill({ kind: null }))
+  } finally { channel.close() }
+})
+
+test('#6214 瀏覽器沒有分頁廣播：不占名額、不領憑證、不開連線，記一行，照舊只用門鈴', async () => {
+  const logs = [], calls = []
+  const world = linkWorld({ channel: null })
+  try {
+    world.tab()
+    await settle()
+    logs.push(...world.logs)
+    calls.push(...world.calls)
+    assert.deepEqual([world.sockets.length, world.locks.held.size, world.bells.length, calls.includes('link_token')], [0, 0, 1, false])
+    assert.ok(logs.some(l => l.includes('做不到只留一個分頁連線')) && !logs.some(l => l.includes('準備失敗')))
+  } finally { world.end() }
+})
+
 run('#6214 瀏覽器沒有名額鎖：一條常駐連線都不開（不冒兩條的險），照舊只用門鈴並記一行', async make => {
   const w = await make({ locks: null })
   assert.equal(w.sockets.length, 0)

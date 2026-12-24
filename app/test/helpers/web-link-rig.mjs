@@ -11,6 +11,7 @@ export const SECRET = 'link-test-secret-' + 'k'.repeat(32)
 export const ME = { id: 'web_7f3a21', tenant_id: '0b6f3c1e-8d2a-4c57-9e41-5a7d2f90c3b8', bell_topic: 'relay-bell-web' }
 export const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)) }, removeItem: k => { m.delete(k) } } }
 let busy = 0
+export const during = async fn => { busy += 1; try { return await fn() } finally { busy -= 1 } }
 const turn = () => new Promise(res => setImmediate(res))
 export const settle = async (turns = 12) => { for (let i = 0; i < turns; i = busy > 0 ? 0 : i + 1) await turn() }
 export const spin = async (turns = 30) => { for (let i = 0; i < turns; i += 1) await turn() }
@@ -67,27 +68,28 @@ export function fakeTime() {
   }
 }
 
-export function linkWorld({ env = { [LINK_SECRET_ENV]: SECRET, [LINK_WEB_ENV]: '1' }, locks = fakeLocks(), inbox = () => [], issue = null, api = null } = {}) {
-  const world = { env, locks, sockets: [], bells: [], calls: [], logs: [], issued: [], tenants: [], tabs: [], tokenShift: 0, pong: true, account: true, spread: 0 }
+export function linkWorld({ env = { [LINK_SECRET_ENV]: SECRET, [LINK_WEB_ENV]: '1' }, locks = fakeLocks(), inbox = () => [], issue = null, api = null, channel } = {}) {
+  const world = { env, locks, sockets: [], bells: [], calls: [], logs: [], issued: [], tenants: [], tabs: [], uplink: null, tokenShift: 0, pong: true, account: true, spread: 0 }
   const envOf = k => world.env[k]
   const accountFlag = async () => ({ data: world.account, error: null })
   const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
-  const answer = async (url, init) => {
+  const answer = async (url, init, calls = world.calls) => {
     const action = new URL(url).searchParams.get('action')
-    world.calls.push(action)
+    calls.push(action)
     if (action === 'whoami') return reply(200, { ...await handleWhoami({ rpc: async () => ({ data: '0.4.1', error: null }) }, ME), ...await webLinkCaps({ env: envOf, rpc: accountFlag }, ME.id, true) })
     if (action === 'link_token') {
       const res = issue ? await issue() : await handleLinkToken({ env: envOf, now: () => Date.now() + world.tokenShift, limiter: { take: () => true }, rpc: accountFlag }, ME, true)
       if (res.ok) world.issued.push((await res.clone().json()).token)
       return res
     }
-    if (api) { const got = await api(action, { ...Object.fromEntries(new URL(url).searchParams), ...JSON.parse(init?.body ?? '{}') }); if (got) return reply(got.status, got.body) }
+    if (api) { const got = await api(action, { ...Object.fromEntries(new URL(url).searchParams), ...JSON.parse(init?.body ?? '{}') }, init); if (got) return reply(got.status, got.body) }
     if (action === 'inbox') return reply(200, { messages: inbox() })
     if (action === 'room_list') return reply(200, { rooms: [] })
     if (action === 'resume') return reply(200, { v: 1, mail: inbox(), rooms: [], cursor: { v: 1, mail: null, rooms: {} }, has_more: false })
     return reply(200, {})
   }
-  const fetchFn = async (url, init) => { busy += 1; try { return await answer(url, init) } finally { busy -= 1 } }
+  world.answer = answer
+  const fetchFn = (url, init) => during(() => answer(url, init))
   const relayEnv = {
     ASN_LINK_ENABLED: '1',
     ASN_LINK_TOKEN_SECRET: SECRET,
@@ -100,14 +102,14 @@ export function linkWorld({ env = { [LINK_SECRET_ENV]: SECRET, [LINK_WEB_ENV]: '
     const tab = { time, visible, rings: [], notice: '', storage: memory() }
     const session = createWebSession({ storage: memory() })
     const log = (...a) => world.logs.push(a.join(' '))
-    tab.backend = createBackend({ base: BASE, session, fetchFn, log, onSignedOut: () => session.clearToken() })
+    tab.backend = createBackend({ base: BASE, session, fetchFn, log, onSignedOut: () => session.clearToken(), uplink: () => tab.services?.link.uplink() ?? null })
     tab.host = createWebHost({ storage: memory(), backend: tab.backend, base: BASE, fetchFn })
     void tab.host.listen('relay-bell', p => tab.rings.push(p))
     tab.show = on => { tab.visible = on; for (const fn of [...watchers]) fn() }
     const socketOf = list => (url, protocols) => {
       const s = {
         url, protocols, sent: [], closed: false, tab,
-        send(text) { const frame = JSON.parse(text); this.sent.push(frame); if (frame.t === 'ping' && world.pong) this.push({ v: 1, t: 'pong' }) },
+        send(text) { const frame = JSON.parse(text); this.sent.push(frame); if (frame.t === 'ping' && world.pong) this.push({ v: 1, t: 'pong' }); if (frame.t === 'req') world.uplink?.(text, this) },
         close() { this.closed = true },
         async accept() {
           const res = await worker.fetch(new Request(url.replace('wss:', 'https:'), { headers: { upgrade: 'websocket', 'sec-websocket-protocol': protocols.join(', ') } }), relayEnv)
@@ -127,7 +129,7 @@ export function linkWorld({ env = { [LINK_SECRET_ENV]: SECRET, [LINK_WEB_ENV]: '
       win: { addEventListener: () => {}, removeEventListener: () => {} },
       notice: { show: (ctx, key) => { tab.notice = key; tab.press = ctx.onAction }, hide: () => { tab.notice = '' } },
       bellDeps: { makeSocket: socketOf(world.bells), setTimer: fn => { tab.bellRetry = fn; return 1 }, clearTimer: () => {}, setBeat: () => 1, clearBeat: () => {}, log },
-      linkDeps: { locks: locks && locks.of(tab), makeSocket: socketOf(world.sockets), storage: tab.storage, setTimer: time.set, clearTimer: time.clear, now: time.now, random: () => world.spread, log },
+      linkDeps: { ...(channel === undefined ? {} : { makeChannel: channel }), locks: locks && locks.of(tab), makeSocket: socketOf(world.sockets), storage: tab.storage, setTimer: time.set, clearTimer: time.clear, now: time.now, random: () => world.spread, log },
     })
     tab.signIn = () => session.setToken('header.payload.web-login')
     tab.signOut = () => session.clearToken()

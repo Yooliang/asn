@@ -61,6 +61,16 @@ run('#6216 恢復：先補漏、補完才收提示', async keep => {
   assert.deepEqual([tab.notice, page.texts()], ['', ['漏的']])
 })
 
+run('#6216 常駐層掛著時舊門鈴接回來：已經跳出的「暫時不通」要收起', async keep => {
+  const { w, tab } = await begin(keep)
+  w.sockets[0].drop(1006)
+  await tab.time.pass(LINK_LATE_MS + 1100)
+  assert.equal(tab.notice, 'web_link_down')
+  joinBell(w.bells[0])
+  await settle()
+  assert.equal(tab.notice, '')
+})
+
 const killBell = async (w, tab) => {
   for (let i = 0; i < BELL_MAX_FAILURES; i += 1) { w.bells.at(-1).drop(1006); if (i < BELL_MAX_FAILURES - 1) tab.bellRetry(); await settle() }
   assert.equal(tab.services.bell.failures(), BELL_MAX_FAILURES)

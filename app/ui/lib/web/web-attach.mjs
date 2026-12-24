@@ -1,5 +1,5 @@
 import { FILE_MAX_BYTES, FILE_TYPES, PHOTO_MAX_BYTES, cleanPhotoName, fileMimeOf, photoText } from '../photo/photo.mjs'
-import { UUID, NODE_ID, WEB_BODY_MAX, bodyTooLong } from './web-requests.mjs'
+import { UUID, NODE_ID, WEB_BODY_MAX, bodyTooLong, clientIdOf } from './web-requests.mjs'
 
 export const VIEWABLE_TYPES = Object.freeze(['image/webp', 'text/markdown'])
 const TEXT_TYPES = ['text/plain', 'text/markdown', 'application/json', 'text/csv']
@@ -63,7 +63,7 @@ export const explain = e => {
 }
 
 const roomBody = (payload, text, id) => {
-  const body = { room: payload.room, body: text, attachment_ids: [id] }
+  const body = { room: payload.room, body: text, attachment_ids: [id], client_id: clientIdOf(payload.client_id) }
   if (typeof payload.from_agent === 'string' && payload.from_agent) body.from_agent = payload.from_agent
   return body
 }
