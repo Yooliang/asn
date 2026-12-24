@@ -9,6 +9,10 @@ const LINK_ID = /^[A-Za-z0-9_-]{1,64}$/
 const LINK_H_TENANT = 'x-asn-link-tenant'
 const LINK_H_NODE = 'x-asn-link-node'
 const LINK_H_EXP = 'x-asn-link-exp'
+const LINK_PING = '{"v":1,"t":"ping"}'
+const LINK_PONG = '{"v":1,"t":"pong"}'
+const LINK_REPLACED = '{"v":1,"t":"replaced"}'
+const LINK_CLOSE_REPLACED = 4409
 
 const nowSec = () => Math.floor(Date.now() / 1000)
 
@@ -57,10 +61,40 @@ function closeQuiet(ws, code, reason) {
   }
 }
 
+function sendQuiet(ws, text) {
+  try {
+    ws.send(text)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function retire(ws, code, reason) {
+  ws.serializeAttachment({ ...ws.deserializeAttachment(), connExp: 0 })
+  closeQuiet(ws, code, reason)
+}
+
 export class AccountLink {
   constructor(state, env) {
     this.state = state
     this.env = env
+  }
+
+  connections() {
+    const now = nowSec()
+    return this.state
+      .getWebSockets()
+      .map((ws) => ({ ws, ...ws.deserializeAttachment() }))
+      .filter((c) => LINK_ID.test(c.node || '') && c.connExp > now)
+  }
+
+  replaceNode(node) {
+    for (const c of this.connections()) {
+      if (c.node !== node) continue
+      sendQuiet(c.ws, LINK_REPLACED)
+      retire(c.ws, LINK_CLOSE_REPLACED, 'replaced')
+    }
   }
 
   async fetch(req) {
@@ -75,15 +109,16 @@ export class AccountLink {
     }
     const pair = new WebSocketPair()
     const [client, server] = Object.values(pair)
-    server.serializeAttachment({ tenant, node, tokenExp, connExp: nowSec() + LINK_CONN_SECONDS })
+    this.replaceNode(node)
+    server.serializeAttachment({ tenant, node, conn: crypto.randomUUID(), tokenExp, connExp: nowSec() + LINK_CONN_SECONDS })
+    this.state.setWebSocketAutoResponse(new WebSocketRequestResponsePair(LINK_PING, LINK_PONG))
     this.state.acceptWebSocket(server)
     await this.scheduleExpiry()
     return new Response(null, { status: 101, webSocket: client, headers: { 'sec-websocket-protocol': LINK_PROTOCOL } })
   }
 
   async scheduleExpiry() {
-    const now = nowSec()
-    const exps = this.state.getWebSockets().map((ws) => ws.deserializeAttachment()?.connExp).filter((e) => Number.isInteger(e) && e > now)
+    const exps = this.connections().map((c) => c.connExp)
     if (exps.length) await this.state.storage.setAlarm(Math.min(...exps) * 1000)
   }
 
@@ -110,7 +145,7 @@ export class AccountLink {
     if (!msg || msg.t !== 'renew') return
     const claims = await verifyLinkToken(this.env && this.env[LINK_SECRET_ENV], msg.token, now)
     if (!claims || claims.tenant !== att.tenant || claims.node !== att.node || claims.exp <= att.tokenExp) {
-      return closeQuiet(ws, 4401, 'unauthorized')
+      return retire(ws, 4401, 'unauthorized')
     }
     const connExp = now + LINK_CONN_SECONDS
     ws.serializeAttachment({ ...att, tokenExp: claims.exp, connExp })

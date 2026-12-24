@@ -208,9 +208,9 @@ test('只有轉給後台函式的請求帶轉發金鑰，後台自己的路徑�
   assert.equal(fn.headers.get('x-asn-proxy-key'), KEY)
 })
 
-test('四處限流都走同一個取址函式，入口檔不自己讀位址標頭', () => {
+test('五處限流都走同一個取址函式，入口檔不自己讀位址標頭', () => {
   const src = fs.readFileSync(new URL('../functions/relay/index.ts', import.meta.url), 'utf8')
-  assert.equal(src.split('clientIp(req.headers, Deno.env.get("ASN_PROXY_KEY"))').length - 1, 4)
+  assert.equal(src.split('clientIp(req.headers, Deno.env.get("ASN_PROXY_KEY"))').length - 1, 5)
   assert.equal(/x-forwarded-for/i.test(src), false)
 })
 
