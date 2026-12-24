@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { IMG_C, backend, mountPane } from '../helpers/saved-loc-pane.mjs'
 import { emo, plain } from '../../ui/lib/chat/text.mjs'
 import { roomItems } from '../../ui/lib/mobile/mobile-rooms.mjs'
+import { withUnreadGroup } from '../../ui/lib/roster/unread-group.mjs'
 import { speakableText } from '../../ui/lib/voice/tts-player.mjs'
 
 const LIST = '(A) **先修** (B) 再說 (C) 都不要'
@@ -54,6 +55,13 @@ test('#7440 長按選單裡的那一則、回覆時引用的那一行，跟訊�
 test('#7440 名單上群組最後一句帶著是不是夥伴說的；念出來有代號、沒有臉', () => {
   const row = kind => roomItems([{ id: 'r1', name: '組', last_body: '(A)', last_from_name: '甲', last_from_kind: kind }])[0]
   assert.deepEqual([row('ai').lastAi, row('human').lastAi], [true, false])
-  assert.match(readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8'), /emo\(x\.room\.last, \{ ai: x\.room\.lastAi \}\)/)
+  const html = readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8')
+  assert.match(html, /emo\(x\.room\.last, \{ ai: x\.room\.lastAi \}\)/)
+  const unread = withUnreadGroup([], [
+    { kind: 'room', id: 'r1', unread: 1, room: { ...row('ai'), unread: 1 } }, { kind: 'room', id: 'r2', unread: 1, room: { ...row('human'), unread: 1 } },
+    { kind: 'friend', id: 'f1', unread: 1, friend: { id: 'f1', unread: 1 } },
+  ], '', () => '(A)')[0].items
+  assert.deepEqual(unread.map(c => emo(c.psm, { ai: c.lastAi }).replace(/<[^>]+>/g, '')), ['甲：(A)', '甲：😇', '(A)'])
+  assert.match(html, /emo\(c\.psm, \{ ai: c\.lastAi \}\)/)
   assert.equal(speakableText('建議 (A) :) 謝謝'), '建議 (A) 謝謝')
 })
