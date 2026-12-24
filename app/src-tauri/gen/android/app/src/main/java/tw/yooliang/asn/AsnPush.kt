@@ -45,10 +45,16 @@ object AsnPush {
     Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
       ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-  /** 給網頁看的狀態：unavailable（沒有 Firebase）／granted／ask（還沒問過）／denied（問過被拒，不再問） */
+  fun noticesOn(ctx: Context): Boolean {
+    val nm = NotificationManagerCompat.from(ctx)
+    return nm.areNotificationsEnabled() && nm.getNotificationChannelCompat(CHANNEL_ID)?.importance != NotificationManagerCompat.IMPORTANCE_NONE
+  }
+
+  fun clearShown(ctx: Context) = NotificationManagerCompat.from(ctx).cancelAll()
+
   fun state(ctx: Context): String = when {
     !firebaseReady(ctx) -> "unavailable"
-    permissionGranted(ctx) -> "granted"
+    permissionGranted(ctx) -> if (noticesOn(ctx)) "granted" else "denied"
     ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ASKED, false) -> "denied"
     else -> "ask"
   }

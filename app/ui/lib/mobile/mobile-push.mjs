@@ -64,13 +64,11 @@ export function createPushSync({ native, register, unregister, signedIn = () => 
     if (stopped || !signedIn() || !enabled()) return
     const t = now()
     if (!force && t - lastTry < PUSH_SYNC_MIN_MS) return
-    lastTry = t
     const st = native.state()
-    if (st === 'ask') native.askPermission()   // 結果用 perm 事件回來；外殼只問一次
+    if (st !== 'denied') lastTry = t
+    if (st === 'ask') native.askPermission()
     else if (st === 'granted') native.requestToken()
-    // unavailable／denied：什麼都不做
   }
-  /** 先取消後台的（最多等 PUSH_UNREGISTER_MS），再刪 Firebase 的權杖。取消失敗或逾時也照樣刪（後台的清除規則會補） */
   async function teardown(skipIfEnabled = false) {
     stopTimer(); retries = 0
     let giveUp = 0

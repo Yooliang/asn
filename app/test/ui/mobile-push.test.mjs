@@ -61,6 +61,16 @@ test('沒問過權限：只問一次（外殼記下），給了之後才取權�
   }
 })
 
+test('通知在系統設定被關掉：去打開再回來就取權杖，不用等下一次', () => {
+  const s = setup({ state: 'denied' })
+  s.p.sync()
+  assert.equal(s.calls.request, 0)
+  s.advance(5_000); s.setState('granted'); s.p.sync()
+  assert.equal(s.calls.request, 1)
+  s.p.sync()
+  assert.equal(s.calls.request, 1)
+})
+
 test('同步有間隔：回到前景很頻繁不重複取；權杖換新（refresh）馬上重取', () => {
   const s = setup()
   s.p.sync(); s.p.sync(); s.p.sync()

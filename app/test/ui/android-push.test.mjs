@@ -89,6 +89,16 @@ test('通知權限只問一次：問之前先記下，被拒就不再問；Andro
   assert.match(read(...A, 'app', 'src', 'main', 'AndroidManifest.xml'), /android\.permission\.POST_NOTIFICATIONS/)
 })
 
+test('系統設定關掉 ASN 的通知、或只關掉新訊息那一類，都算被關掉；回到 ASN 就收掉自己的通知', () => {
+  const push = kt('AsnPush.kt'), act = kt('MainActivity.kt')
+  const on = /fun noticesOn[\s\S]*?\n  \}/.exec(push)[0]
+  assert.match(on, /areNotificationsEnabled\(\) &&/)
+  assert.match(on, /getNotificationChannelCompat\(CHANNEL_ID\)\?\.importance != NotificationManagerCompat\.IMPORTANCE_NONE/)
+  assert.match(/fun state[\s\S]*?\n  \}/.exec(push)[0], /permissionGranted\(ctx\) -> if \(noticesOn\(ctx\)\) "granted" else "denied"/)
+  assert.match(push, /fun clearShown\(ctx: Context\) = NotificationManagerCompat\.from\(ctx\)\.cancelAll\(\)/)
+  assert.match(/override fun onStart\(\)[\s\S]*?\n  \}/.exec(act)[0], /AsnPush\.clearShown\(this\)/)
+})
+
 test('沒有 Firebase 就當不能用：所有 Firebase 呼叫都在 firebaseReady 之後，且包在 try', () => {
   const push = kt('AsnPush.kt')
   assert.match(/fun requestToken[\s\S]*?\n  \}/.exec(push)[0], /if \(!firebaseReady\(activity\)\) return/)
