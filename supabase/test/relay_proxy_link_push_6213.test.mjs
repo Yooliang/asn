@@ -24,7 +24,7 @@ async function world(items) {
     now: Date.now,
     fetch: (url, init) => worker.fetch(new Request(url, init), env),
   }
-  const rpc = async fn => ({ data: fn === 'asn_relay_link_take' ? { node: 'web1', tenant: MINE, user: null, items } : [], error: null })
+  const rpc = async fn => ({ data: fn === 'asn_relay_link_take' ? [{ node: 'web1', tenant: MINE, user: null, items }] : [], error: null })
   await pushDownlink({ room: { rpc }, link }, 'bell-web1', { mail: 'm' })
   return Object.fromEntries(Object.entries(sockets).map(([node, ws]) => [node, ws.sent.map(t => JSON.parse(t))]))
 }

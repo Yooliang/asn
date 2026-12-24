@@ -289,7 +289,8 @@ export async function postMessage(
     : await call(deps, "asn_relay_room_post", { ...who3, p_body: body, p_mentions: mentions, ...cardDefaults });
   if (isReply(res)) return res;
   if (deps.beforeRing) await deps.beforeRing(res.data.seq);
-  await Promise.all((res.data.bell_topics ?? []).map((t: string) => deps.ring(t, { kind: "room" }, { room, seq: res.data.seq })));
+  const topics: string[] = res.data.bell_topics ?? [];
+  await Promise.all(topics.map((t, i) => deps.ring(t, { kind: "room" }, i === 0 ? { room, seq: res.data.seq, topics } : undefined)));
   deps.afterPost?.(room, res.data.seq);
   const unmatched = unmatchedMentions(body, mem.data.members ?? []);
   return { status: 200, body: { seq: res.data.seq, mentions, ...(unmatched.length ? { unmatched } : {}) } };

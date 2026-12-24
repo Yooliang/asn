@@ -142,6 +142,7 @@ test('#6213 靜態：這支只新增、不改現有函式與資料表；兩張�
     assert.ok(sql.includes(`alter table ${t} enable row level security;`) && sql.includes(`revoke all on ${t} from public, anon, authenticated;`), t)
   }
   assert.match(sql, /revoke all on function public\.asn_relay_link_take\([^)]*\) from public, anon, authenticated;\ngrant execute on function public\.asn_relay_link_take\([^)]*\) to service_role;/)
+  assert.match(sql, /bell_topic = any\(p_topics\)[^;]*order by n\.id\n/)
   const down = readMigration(DOWN)
   for (const name of ['public.asn_relay_link_take', 'relay.link_mail_view', 'relay.link_log', 'relay.link_seq']) assert.ok(down.includes(name), name)
 })
@@ -219,6 +220,77 @@ test('#6213 群組：別的帳號那一份只有對外代號，看不到寄件�
   assert.notDeepEqual(theirs.b, mine.b)
 })
 
+const MORE_TABS = `
+  insert into relay.nodes(id, name, key_hash, bell_topic, role, tenant_id, owner_user, status, machine, platform, kind, created_via) values
+    ('web1b', 'Safari', 'web:1b', 'bell-web1b', 'member', '${T1}', '${U1}', 'active', 'Safari', 'web', 'web', 'web-login'),
+    ('web1c', 'Opera', 'web:1c', 'bell-web1c', 'member', '${T1}', '${U1}', 'active', 'Opera', 'web', 'web', 'web-login');
+  insert into relay.web_sessions(user_id, session_id, device_hash, node_id, browser) values
+    ('${U1}', '${uuid('a')}', '${'d'.repeat(64)}', 'web1b', 'Safari'), ('${U1}', '${uuid('b')}', '${'e'.repeat(64)}', 'web1c', 'Opera');`
+const READ = 'asn_relay_group_read'
+const TAKE = 'asn_relay_link_take'
+const times = (w, fn) => w.calls.filter(c => c === fn).length
+
+test('#6213 同一個人開三個網頁：一則群組訊息只查一次、只讀一次內文，三個節點各拿自己的序號，內容和各自用 HTTPS 讀到的逐欄相同', { skip }, async () => {
+  const w = await world({ flags: [T1] })
+  await w.db.exec(MORE_TABS)
+  const file = await attachment(w, 'pc1', T1, '群組檔.txt')
+  const base = { web1: 100, web1b: 200, web1c: 300 }
+  for (const [node, n] of Object.entries(base)) await w.db.query('insert into relay.link_seq(node, seq) values ($1, $2)', [node, n])
+  const seq = await w.post('pc1', '小甲', `@小乙 ${SECRET_LINE}`, { beforeRing: async s => { await w.db.query(`update relay.attachments set room_id = $1, room_seq = $2 where id = $3`, [ROOM, s, file]) } })
+  assert.deepEqual([times(w, TAKE), times(w, READ)], [1, 1])
+  const nodes = Object.keys(base)
+  assert.deepEqual(w.pushed.flatMap(p => p.nodes).sort(), nodes)
+  for (const node of nodes) {
+    const [frame] = w.to(node)
+    assert.equal(frame.seq, base[node] + 1, node)
+    const pulled = await w.read(node, U1, ROOM, { since: seq - 1, limit: 1 })
+    assert.equal(pulled.body.messages[0].attachments.length, 1)
+    assert.deepEqual(frame.b, wire(pulled.body), node)
+  }
+})
+
+test('#6213 兩個不同的人不共用內文：各讀一次，各拿自己視角的那一份', { skip }, async () => {
+  const w = await world()
+  await w.db.exec(MORE_TABS)
+  const seq = await w.post('pc1', '小甲', '@小乙 看一下')
+  assert.deepEqual([times(w, TAKE), times(w, READ)], [1, 2])
+  for (const [node, user] of [['web1', U1], ['web1b', U1], ['web1c', U1], ['web2', U2]]) {
+    assert.deepEqual(w.to(node).map(f => f.b), [wire((await w.read(node, user, ROOM, { since: seq - 1, limit: 1 })).body)], node)
+  }
+  assert.equal(w.to('web1b')[0].b.messages[0].from, 'pc1~小甲')
+  assert.match(w.to('web2')[0].b.messages[0].from, /^x:/)
+})
+
+test('#6213 同一個人的其中一個登入剛失效：那一台不送也不配號，其餘照送，內文仍只讀一次', { skip }, async () => {
+  for (const [gone, sql] of Object.entries({
+    web1: `update relay.web_sessions set signed_out_at = now() where node_id = 'web1'`,
+    web1b: `update relay.web_sessions set last_seen_at = now() - interval '20 days' where node_id = 'web1b'`,
+    web1c: `update relay.web_sessions set first_seen_at = now() - interval '20 days' where node_id = 'web1c'`,
+  })) {
+    const w = await world({ flags: [T1] })
+    await w.db.exec(MORE_TABS)
+    await w.db.exec(sql)
+    await w.post('pc1', '小甲', SECRET_LINE)
+    const left = ['web1', 'web1b', 'web1c'].filter(node => node !== gone)
+    assert.deepEqual(w.pushed.flatMap(p => p.nodes).sort(), left, gone)
+    assert.ok(w.pushed.every(p => p.frame.b.messages[0].body === SECRET_LINE), gone)
+    assert.equal(times(w, READ), 1, gone)
+    assert.deepEqual((await w.db.query('select node from relay.link_log order by node')).rows.map(r => r.node), left, gone)
+  }
+})
+
+test('#6213 一個人的內文讀取出錯，不影響同一則訊息的其他人', { skip }, async () => {
+  const w = await world()
+  const { rpc } = w.deps.room
+  const seq = await w.post('pc1', '小甲', SECRET_LINE)
+  await w.db.exec('delete from relay.link_log')
+  w.pushed.length = 0
+  const room = { ...w.deps.room, rpc: async (fn, args) => { if (fn === READ && args.p_signed_user === U1) throw new Error(SECRET_LINE); return rpc(fn, args) } }
+  const lines = await logsOf(() => pushDownlink({ ...w.deps, room }, 'bell-web1', { room: ROOM, seq, topics: ['bell-web1', 'bell-web2'] }))
+  assert.deepEqual(w.pushed.map(p => p.nodes), [['web2']])
+  assert.deepEqual(lines, ['link_push failed'])
+})
+
 test('#6213 只推給有權看的收件人：沒進群組、已退出、看不到這一則、已登出或閒置過久的網頁都收不到', { skip }, async () => {
   const cases = {
     沒進群組: null,
@@ -232,7 +304,7 @@ test('#6213 只推給有權看的收件人：沒進群組、已退出、看不�
     const w = await world()
     if (sql) await w.db.exec(sql)
     const seq = await w.post('pc1', '小甲', SECRET_LINE)
-    for (const node of ['web2', 'web3']) await w.ring(`bell-${node}`, { kind: 'room' }, { room: ROOM, seq })
+    for (const node of ['web2', 'web3']) await w.ring(`bell-${node}`, { kind: 'room' }, { room: ROOM, seq, topics: [`bell-${node}`] })
     const want = sql ? ['web1'] : ['web1', 'web2']
     assert.deepEqual([...new Set(w.pushed.flatMap(p => p.nodes))].sort(), want, name)
   }
@@ -351,7 +423,7 @@ test('#6213 太大或讀不到內容：改送沒有序號的門鈴框，端照�
   const frames = []
   const link = linkTo(async (_url, init) => { frames.push((await new Response(init.body).json()).frame); return Response.json({ ok: true, delivered: 1 }) })
   const items = [{ seq: 5, mail: { id: 'm', body: '字'.repeat(LINK_FRAME_MAX / 3) } }, { seq: 6, room: 'r', room_seq: 2 }]
-  const rpc = async fn => ({ data: fn === 'asn_relay_link_take' ? { node: 'web1', tenant: T1, user: U1, items } : { error: 'not_member' }, error: null })
+  const rpc = async fn => ({ data: fn === 'asn_relay_link_take' ? [{ node: 'web1', tenant: T1, user: U1, items }] : { error: 'not_member' }, error: null })
   const lines = await logsOf(() => pushDownlink({ room: { rpc }, link }, 'bell-web1', { mail: 'm' }))
   assert.deepEqual(frames, [{ v: 1, t: 'bell', kind: 'mail' }, { v: 1, t: 'bell', kind: 'room' }])
   assert.deepEqual(lines, ['link_push too_large web1', 'link_push read_failed web1'])
