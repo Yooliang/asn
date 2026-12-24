@@ -58,25 +58,26 @@ test('#4409 加入頁：預覽成功停在加入頁；按加入才送，加入�
     group_invite_preview: { body: { kind: 'room', room_name: '案子', inviter_name: '阿明', expires_at: '2026-12-24T00:00:00Z' } },
     group_invite_accept: { body: { room_id: 'r1' } },
     room_list: ROOMS,
+    room_read: { body: { messages: [] } },
   })
   assert.equal(await w.app.open(liffRoute(`/i/${CODE}`)), 'invite')
   assert.match(w.app.flow.state.join.lead, /阿明 邀請你加入群組「案子」/)
   assert.deepEqual(w.seen.map(s => s.action), ['group_invite_preview'])
   await w.app.join()
   await new Promise(r => setTimeout(r, 0))
-  assert.deepEqual(w.seen.map(s => s.action), ['group_invite_preview', 'group_invite_accept', 'room_list'])
+  assert.deepEqual(w.seen.map(s => s.action), ['group_invite_preview', 'group_invite_accept', 'room_list', 'room_read'])
   assert.deepEqual(w.seen[1].body, { code: CODE })
   assert.deepEqual(w.paths, [['/c/r1', true]])
-  assert.equal(w.app.state.page, 'list')
+  assert.equal(w.app.state.page, 'room')
   assert.deepEqual(w.app.state.rooms.map(r => [r.id, r.name, r.count, r.unread, r.last]), [['r1', '案子', 2, 2, '小明：好']])
 })
 
 test('#4409 加入頁：同一個人再點已加入的邀請，直接換到那個群組', async () => {
-  const w = world({ group_invite_preview: { body: { joined: true, room_id: 'r1' } }, room_list: ROOMS })
+  const w = world({ group_invite_preview: { body: { joined: true, room_id: 'r1' } }, room_list: ROOMS, room_read: { body: { messages: [] } } })
   await w.app.open(liffRoute(`/i/${CODE}`))
   await new Promise(r => setTimeout(r, 0))
   assert.deepEqual(w.paths, [['/c/r1', true]])
-  assert.equal(w.app.state.page, 'list')
+  assert.equal(w.app.state.page, 'room')
 })
 
 test('#4409 邀請失效、用過、撤銷、找不到：顯示無法使用頁；連不上只在加入頁說明、可以重試', async () => {
@@ -113,9 +114,9 @@ test('#4409 邀請在按重試或按加入時才失效：一樣換成無法使�
   assert.ok(busy.app.flow.state.error)
 })
 
-test('#4409 清單：讀到就列、空的說明沒有群組、讀不到給重試；群組網址先落在清單', async () => {
-  const w = world({ room_list: ROOMS })
-  assert.equal(await w.app.open(liffRoute('/c/r1')), 'list')
+test('#4409 清單：讀到就列、空的說明沒有群組、讀不到給重試；群組網址開對話頁', async () => {
+  const w = world({ room_list: ROOMS, room_read: { body: { messages: [] } } })
+  assert.equal(await w.app.open(liffRoute('/c/r1')), 'room')
   assert.equal(w.app.state.list, 'ready')
   const e = world({ room_list: { body: { rooms: [] } } })
   await e.app.open(liffRoute('/'))
@@ -255,8 +256,8 @@ test('#4409 清單：離開或被移出的群組排在後面、標「已移出�
   assert.equal(gone.app.state.text, LIFF_TEXT.unusable)
   const unknown = world({ room_list: left })
   assert.equal(await unknown.app.open(liffRoute('/c/nope')), 'unusable')
-  const ok = world({ room_list: left })
-  assert.equal(await ok.app.open(liffRoute('/c/r1')), 'list')
+  const ok = world({ room_list: left, room_read: { body: { messages: [] } } })
+  assert.equal(await ok.app.open(liffRoute('/c/r1')), 'room')
   const empty = world({ room_list: { body: { rooms: [], left_rooms: [{ id: 'r9', name: '舊案子' }] } } })
   await empty.app.open(liffRoute('/'))
   assert.doesNotMatch(await render(empty.app), /還沒有加入任何協作群組/)

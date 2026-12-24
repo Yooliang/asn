@@ -8,10 +8,11 @@ import { createLiffLogin } from '../../lib/liff/liff-login.mjs'
 import { createLiffHost } from '../../lib/liff/liff-host.mjs'
 import { mountLiff } from '../../lib/liff/liff-boot.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
+import { ChatPane } from '../../lib/chat/chatpane.mjs'
 
 const backend = createBackend({ base: config.RELAY_URL, session: webSession })
 const login = createLiffLogin({ sdk: liff, liffId: LIFF_ID, base: config.RELAY_URL, session: webSession })
-const host = createLiffHost({ backend, login })
+const host = createLiffHost({ backend, login, base: config.RELAY_URL })
 setHost(host)
 installUiLog({ source: 'liff' })
-mountLiff({ Vue: globalThis.Vue, login, hostCall: host.invoke, page: globalThis })
+mountLiff({ Vue: globalThis.Vue, login, hostCall: host.invoke, page: globalThis, parts: { 'chat-pane': ChatPane } })
