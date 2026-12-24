@@ -6,6 +6,7 @@ import {
   expiryMs, formatBytes, photoExpired, photoTitle, PICK_MULTI_MAX, queueStepText, queueSummary, sendInOrder, shownPhotos
 } from '../../photo/photo.mjs'
 import { imageFromBlob } from '../../photo/photo-canvas.mjs'
+import { pastedImage } from '../../photo/paste-image.mjs'
 import { usePanePending } from './pane-pending.mjs'
 import { createZoom, zoomStyle } from '../../photo/photo-zoom.mjs'
 import {
@@ -80,10 +81,9 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
     }
     onMounted(() => { if (!props.camera) return; window.addEventListener('focus', cameraBack); document.addEventListener('visibilitychange', cameraBack) })
     onBeforeUnmount(() => { clearTimeout(camTimer); window.removeEventListener('focus', cameraBack); document.removeEventListener('visibilitychange', cameraBack) })
-    // 貼上圖片：先進標註畫面（可以直接按「傳送」不畫），不再直接送出
     function onPaste(ev) {
-      const item = [...(ev.clipboardData?.items ?? [])].find(i => i.kind === 'file' && /^image\//.test(i.type))
-      if (item) { ev.preventDefault(); openAnnot(item.getAsFile(), 'paste') }
+      const file = pastedImage(ev.clipboardData)
+      if (file) { ev.preventDefault(); openAnnot(file, 'paste') }
     }
     const shotOk = ref(false), annot = ref(null)
     function openAnnot(blob, from) {
