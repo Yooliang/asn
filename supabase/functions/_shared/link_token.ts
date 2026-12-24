@@ -3,6 +3,7 @@ import { signHs256 } from "./presence_token.ts";
 
 export const LINK_TOKEN_ACTION = "link_token";
 export const LINK_SECRET_ENV = "ASN_LINK_TOKEN_SECRET";
+export const LINK_WEB_ENV = "ASN_LINK_WEB";
 export const LINK_SCOPE = "link";
 export const LINK_TOKEN_TTL_SECONDS = 90;
 export const LINK_PER_MINUTE = 12;
@@ -25,6 +26,8 @@ export type LinkClaims = {
 };
 
 export const linkEnabled = (env: LinkDeps["env"]) => Boolean(env(LINK_SECRET_ENV));
+export const linkWebEnabled = (env: LinkDeps["env"]) => linkEnabled(env) && env(LINK_WEB_ENV) === "1";
+export const webLinkCaps = (env: LinkDeps["env"], web: boolean): { web_link?: true } => (web && linkWebEnabled(env) ? { web_link: true } : {});
 
 export function linkClaims(me: { id: string; tenant_id: string }, nowMs: number): LinkClaims {
   const iat = Math.floor(nowMs / 1000);
@@ -38,7 +41,7 @@ export function linkDisabledResponse(): Response {
 export async function handleLinkToken(deps: LinkDeps, me: LinkMe, web: boolean): Promise<Response> {
   const secret = deps.env(LINK_SECRET_ENV);
   if (!secret) return linkDisabledResponse();
-  if (web) return json(403, { error: "web_forbidden" });
+  if (web && !linkWebEnabled(deps.env)) return json(403, { error: "web_forbidden" });
   if (!me.tenant_id) {
     console.warn("link_token no_tenant", me.id);
     return json(403, { error: "forbidden" });

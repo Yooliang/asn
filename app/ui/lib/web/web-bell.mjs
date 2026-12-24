@@ -1,3 +1,5 @@
+import { socketOrigin } from '../link/link-line.mjs'
+
 export const BELL_RETRY_BASE_MS = 5_000
 export const BELL_RETRY_MAX_MS = 60_000
 export const BELL_MAX_FAILURES = 8
@@ -7,10 +9,8 @@ export const BELL_DOWN_TEXT = '即時通知連不上了，新信會稍晚才到�
 export const BELL_DOWN_ACTION = '重新連線'
 
 export const bellRetryDelay = failures => Math.min(BELL_RETRY_MAX_MS, BELL_RETRY_BASE_MS * 2 ** Math.min(20, Math.max(0, failures - 1)))
-export const realtimeUrl = (base, anon) => {
-  const u = new URL(base)
-  return `${u.protocol === 'http:' ? 'ws' : 'wss'}://${u.host}/realtime/v1/websocket?apikey=${encodeURIComponent(anon)}&vsn=1.0.0`
-}
+export const ringOf = kind => ({ kind: typeof kind === 'string' && /^[a-z_]{1,32}$/.test(kind) ? kind : null })
+export const realtimeUrl = (base, anon) => `${socketOrigin(base)}/realtime/v1/websocket?apikey=${encodeURIComponent(anon)}&vsn=1.0.0`
 export const joinFrame = (topic, ref) => JSON.stringify({ topic: `realtime:${topic}`, event: 'phx_join', payload: { config: { broadcast: { self: false, ack: false }, presence: { key: '' }, postgres_changes: [], private: false } }, ref: String(ref), join_ref: '1' })
 export const heartbeatFrame = ref => JSON.stringify({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: String(ref), join_ref: '1' })
 
@@ -18,15 +18,12 @@ export function classify(text, topic) {
   let m
   try { m = JSON.parse(text) } catch (e) { return { kind: 'other', why: String(e?.message ?? e) } }
   if (m?.event === 'phx_reply' && m.topic === `realtime:${topic}`) return { kind: m.payload?.status === 'ok' ? 'joined' : 'down' }
-  if (m?.event === 'broadcast' && m.payload?.event === 'bell') {
-    const kind = m.payload?.payload?.kind
-    return { kind: 'bell', ring: typeof kind === 'string' && /^[a-z_]{1,32}$/.test(kind) ? { kind } : { kind: null } }
-  }
+  if (m?.event === 'broadcast' && m.payload?.event === 'bell') return { kind: 'bell', ring: ringOf(m.payload?.payload?.kind) }
   if (m?.event === 'phx_error' || m?.event === 'phx_close') return { kind: 'down' }
   return { kind: 'other' }
 }
 
-export function createBell({ backend, base, anon, emit, onDown, onUp = () => {}, makeSocket = url => new globalThis.WebSocket(url), setTimer = setTimeout, clearTimer = clearTimeout, setBeat = setInterval, clearBeat = clearInterval, log = console.warn }) {
+export function createBell({ backend, base, anon, emit, onDown, onUp = () => {}, onWho = () => {}, makeSocket = url => new globalThis.WebSocket(url), setTimer = setTimeout, clearTimer = clearTimeout, setBeat = setInterval, clearBeat = clearInterval, log = console.warn }) {
   let failures = 0
   let socket = null
   let retry = null
@@ -49,9 +46,11 @@ export function createBell({ backend, base, anon, emit, onDown, onUp = () => {},
   }
   async function connect() {
     if (!running || socket) return
-    let topic
-    try { topic = (await backend.call('whoami'))?.bell_topic } catch (e) { log('[ASN]', `網頁門鈴取不到主題：${String(e?.message ?? e)}`); fail(); return }
+    let who
+    try { who = await backend.call('whoami') } catch (e) { log('[ASN]', `網頁門鈴取不到主題：${String(e?.message ?? e)}`); fail(); return }
     if (!running) return
+    onWho(who)
+    const topic = who?.bell_topic
     if (typeof topic !== 'string' || !topic) { log('[ASN]', '網頁門鈴：後台沒給門鈴主題'); fail(); return }
     let s
     try { s = makeSocket(realtimeUrl(base, anon)) } catch (e) { log('[ASN]', `網頁門鈴連不上：${String(e?.message ?? e)}`); fail(); return }

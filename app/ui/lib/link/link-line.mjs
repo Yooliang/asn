@@ -1,0 +1,125 @@
+import { makeLink } from './link-core.mjs'
+
+export const LINK_PROTOCOL = 'asn-link.v1'
+export const LINK_RENEW_MS = 25 * 60_000
+export const LINK_RENEW_RETRY_MS = 60_000
+export const LINK_OPEN_TIMEOUT_MS = 20_000
+export const LINK_STEADY_MS = 60_000
+export const LINK_MAX_FAILURES = 8
+export const LINK_REST_MS = 5 * 60_000
+
+const REFUSED = new Set([401, 403, 404])
+export const socketOrigin = base => {
+  const u = new URL(base)
+  return `${u.protocol === 'http:' ? 'ws' : 'wss'}://${u.host}`
+}
+export const linkUrl = base => `${socketOrigin(base)}/link`
+
+function createLinkTransport({ url, fetchToken, makeSocket, setTimer, clearTimer, now, onSettled, onOpen, accept, log }) {
+  let round = 0
+  let socket = null
+  let timer = null
+  let openedAt = null
+  let top = 0
+  const disarm = () => { if (timer !== null) clearTimer(timer); timer = null }
+  const arm = (fn, ms) => { disarm(); timer = setTimer(() => { timer = null; fn() }, ms) }
+  const drop = () => {
+    round += 1
+    disarm()
+    openedAt = null
+    const s = socket
+    socket = null
+    if (!s) return
+    s.onopen = null
+    s.onmessage = null
+    s.onclose = null
+    try { s.close() } catch (e) { log('[ASN]', `關常駐連線失敗：${String(e?.message ?? e)}`) }
+  }
+  const end = (code, refused = false) => {
+    const steady = openedAt !== null && now() - openedAt >= LINK_STEADY_MS
+    drop()
+    transport.onclose(code)
+    onSettled({ steady, refused })
+  }
+  const renew = async () => {
+    const mine = round
+    let token = ''
+    try { token = await fetchToken() } catch (e) { log('[ASN]', `常駐連線續期取不到憑證：${String(e?.message ?? e)}`) }
+    if (mine !== round) return
+    if (token) transport.send({ t: 'renew', token })
+    else arm(renew, LINK_RENEW_RETRY_MS)
+  }
+  const receive = data => {
+    let frame
+    try { frame = JSON.parse(String(data)) } catch (e) { log('[ASN]', `常駐連線收到看不懂的訊息：${e?.name ?? 'Error'}`); return }
+    if (frame?.t === 'renewed') { arm(renew, LINK_RENEW_MS); return }
+    if (Number.isSafeInteger(frame?.seq)) top = Math.max(top, frame.seq)
+    if (!accept(frame)) return
+    try { transport.onmessage(frame) } catch (e) { log('[ASN]', `常駐連線收到的訊息沒處理成功：${String(e?.message ?? e)}`) }
+  }
+  const transport = {
+    onopen: () => {},
+    onclose: () => {},
+    onmessage: () => {},
+    top: () => top,
+    async open() {
+      drop()
+      const mine = round
+      let token
+      try { token = await fetchToken() } catch (e) {
+        if (mine !== round) return
+        log('[ASN]', `常駐連線取不到憑證：${String(e?.message ?? e)}`)
+        end(undefined, REFUSED.has(e?.status) || typeof e?.code === 'string')
+        return
+      }
+      if (mine !== round) return
+      try { socket = makeSocket(url, [LINK_PROTOCOL, token]) } catch (e) { log('[ASN]', `常駐連線開不起來：${e?.name ?? 'Error'}`); end(); return }
+      arm(() => end(), LINK_OPEN_TIMEOUT_MS)
+      socket.onopen = () => { openedAt = now(); arm(renew, LINK_RENEW_MS); onOpen(); transport.onopen() }
+      socket.onmessage = ev => receive(ev.data)
+      socket.onclose = ev => end(ev?.code)
+    },
+    send(frame) {
+      if (socket && openedAt !== null) socket.send(JSON.stringify(frame))
+    },
+    close: drop,
+  }
+  return transport
+}
+
+export function createLinkLine({
+  base, askToken, sink, store, onOpen = () => {}, accept = () => true,
+  makeSocket = (url, protocols) => new globalThis.WebSocket(url, protocols),
+  setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = id => clearTimeout(id), now = () => Date.now(), log = console.warn,
+}) {
+  let running = false
+  let rest = null
+  let failures = 0
+  const onSettled = ({ steady, refused }) => {
+    failures = steady ? 1 : failures + 1
+    if (!running || (!refused && failures < LINK_MAX_FAILURES)) return
+    log('[ASN]', refused ? '常駐連線被後台拒絕，先只用門鈴' : `常駐連線連續失敗 ${failures} 次，先只用門鈴`)
+    failures = 0
+    link.stop()
+    rest = setTimer(() => { rest = null; link.start() }, LINK_REST_MS)
+  }
+  const fetchToken = async () => {
+    const token = (await askToken())?.token
+    if (typeof token !== 'string' || !token) throw new Error('後台沒給連線憑證')
+    return token
+  }
+  const transport = createLinkTransport({ url: linkUrl(base), fetchToken, makeSocket, setTimer, clearTimer, now, onSettled, onOpen, accept, log })
+  const link = makeLink({ transport, sink, store, clock: { now, after: (ms, fn) => setTimer(fn, ms), cancel: clearTimer } })
+  return {
+    start() { running = true; link.start() },
+    stop() {
+      running = false
+      if (rest !== null) clearTimer(rest)
+      rest = null
+      link.stop()
+    },
+    state: () => link.state(),
+    top: () => transport.top(),
+    resynced: seq => link.resynced(seq),
+  }
+}
