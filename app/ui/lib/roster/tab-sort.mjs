@@ -3,9 +3,8 @@ import { reorderDevice } from '../device/device-order.mjs'
 
 const MOUSE_PEN = ['mouse', 'pen']
 
-export const chatTabSortOptions = ({ drag, ui, onStart }) => ({
+export const chatTabSortOptions = ({ drag, ui }) => ({
   drag,
-  onStart,
   selector: '.ctab[data-tab]',
   keyAttr: 'tab',
   axis: 'x',
@@ -19,9 +18,8 @@ export const chatTabSortOptions = ({ drag, ui, onStart }) => ({
   },
 })
 
-export const deviceTabSortOptions = ({ drag, selfNode, byDevice, keys, setOrder, onStart }) => ({
+export const deviceTabSortOptions = ({ drag, selfNode, byDevice, keys, setOrder }) => ({
   drag,
-  onStart,
   selector: '.rtab.dev[data-dev]',
   keyAttr: 'dev',
   axis: 'y',
