@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 mod detected;
+mod probe;
 pub use detected::codex_here;
 
 pub const TESTED_VERSION: &str = "0.154.0";
@@ -219,7 +220,8 @@ struct Out {
 
 struct Inner {
     ctx: EngineCtx,
-    bin: CodexBin,
+    find: FindCodex,
+    bin: Mutex<CodexBin>,
     cenv: Vec<(String, String)>,
     home: PathBuf,
     poll_ms: u64,
@@ -231,7 +233,7 @@ struct Inner {
     allow_full_access: bool,
     reply_note: bool,
     skip_version: bool,
-    probed: tokio::sync::OnceCell<()>,
+    probed: tokio::sync::Mutex<Option<(CodexBin, u64)>>,
     usable: AtomicBool,
     health: Mutex<Health>,
     by_name: Mutex<HashMap<String, CW>>,
@@ -246,6 +248,8 @@ struct Inner {
     stopped: AtomicBool,
 }
 
+type FindCodex = Box<dyn Fn() -> Option<CodexBin> + Send + Sync>;
+
 pub struct CodexEngine {
     i: Arc<Inner>,
 }
@@ -253,9 +257,15 @@ pub struct CodexEngine {
 impl CodexEngine {
     pub fn new(ctx: EngineCtx) -> CodexEngine {
         let env = ctx.env.clone();
+        CodexEngine::finding(ctx, Box::new(move || codex_here(&env)))
+    }
+
+    fn finding(ctx: EngineCtx, find: FindCodex) -> CodexEngine {
+        let env = ctx.env.clone();
         let flag = |k: &str| env_get(&env, k);
         let i = Arc::new(Inner {
-            bin: codex_here(&env).unwrap_or_else(|| resolve_codex(&env)),
+            bin: Mutex::new(find().unwrap_or_else(|| resolve_codex(&env))),
+            find,
             cenv: codex_child_env(&env),
             home: codex_home(&env, &ctx.home),
             poll_ms: num(&env, "ASN_CODEX_POLL_MS", 2000),
@@ -267,7 +277,7 @@ impl CodexEngine {
             allow_full_access: flag("ASN_CODEX_ALLOW_FULL_ACCESS").as_deref() == Some("1"),
             reply_note: flag("ASN_CODEX_REPLY_NOTE").as_deref() != Some("0"),
             skip_version: flag("ASN_CODEX_SKIP_VERSION_CHECK").as_deref() == Some("1"),
-            probed: tokio::sync::OnceCell::new(),
+            probed: tokio::sync::Mutex::new(None),
             usable: AtomicBool::new(false),
             health: Mutex::new(Health { ok: true, ..Default::default() }),
             by_name: Mutex::new(HashMap::new()),
@@ -300,43 +310,20 @@ impl Inner {
         }
     }
 
-    // ---- 版本與可用性 ----
-    async fn ensure_probed(&self) {
-        self.probed
-            .get_or_init(|| async {
-                match run_codex(&self.bin, &["--version".to_string()], &self.cenv, &self.ctx.work_dir, 15_000).await {
-                    Err(e) => self.ctx.log(format!("找不到可用的 codex（{e}）；Codex 引擎停用")),
-                    Ok(out) => match parse_version(&out) {
-                        None => self.ctx.log(format!("codex --version 看不懂：{}", out.trim().chars().take(80).collect::<String>())),
-                        Some((major, minor, _, text)) => {
-                            if major == 0 && minor < MIN_MINOR && !self.skip_version {
-                                self.ctx.log(format!("codex {text} 比已驗證的最低版本 0.{MIN_MINOR} 舊，Codex 引擎停用（codex update 或設 ASN_CODEX_SKIP_VERSION_CHECK=1 自負風險）"));
-                                return;
-                            }
-                            if text != TESTED_VERSION {
-                                self.ctx.log(format!("codex {text}（已驗證版本 {TESTED_VERSION}）；名單或轉交若異常，先看 docs/archive/CODEX-ENGINE.md「版本穩定性」"));
-                            }
-                            self.usable.store(true, Ordering::SeqCst);
-                        }
-                    },
-                }
-            })
-            .await;
-    }
-
     // ---- app-server（唯讀）----
     async fn request(&self, method: &str, params: Value) -> Result<Value, String> {
         let rpc = {
             let mut g = self.reader.lock().await;
             if g.as_ref().map(|r| !r.alive()).unwrap_or(true) {
                 *g = None;
-                let mut args = self.bin.pre.clone();
+                let bin = self.bin();
+                let mut args = bin.pre;
                 args.push("app-server".into());
                 let pids = self.ctx.pids.clone();
                 let pid_cell = Arc::new(std::sync::atomic::AtomicU32::new(0));
                 let pc2 = pid_cell.clone();
                 let r = Rpc::spawn(SpawnOpts {
-                    command: self.bin.command.clone(),
+                    command: bin.command,
                     args,
                     cwd: self.ctx.work_dir.clone(),
                     env: self.cenv.clone(),
@@ -555,7 +542,7 @@ impl Inner {
         }
         // --message=<內文>（連在一起）：內文若以 -- 開頭，分開寫會被 codex 的參數解析器當成旗標而失敗
         let args = vec!["queue".to_string(), "--thread".to_string(), w.thread_id.clone(), format!("--message={}", self.wrap(&id, &text))];
-        if let Err(e) = run_codex(&self.bin, &args, &self.cenv, &self.ctx.work_dir, 30_000).await {
+        if let Err(e) = run_codex(&self.bin(), &args, &self.cenv, &self.ctx.work_dir, 30_000).await {
             return self.fail(&id, format!("排進 Codex 佇列失敗：{}", e.chars().take(200).collect::<String>()));
         }
         // 先回 SENT（橋才會把狀態改成等待回覆），再開始看回覆

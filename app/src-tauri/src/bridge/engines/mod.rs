@@ -411,12 +411,10 @@ impl EngineSet {
     }
 }
 
-/// 要載入哪些引擎：ASN_ENGINES（舊名 IRORI_ENGINES；逗號分隔，acp／codex；claude 一律載入）有設就照它，沒設就自動：
-/// 有 agents.json 載 acp、有 ~/.codex 資料夾載 codex
-pub fn selected(spec: Option<&str>, agents_file: &Path, codex_home: &Path) -> (bool, bool) {
+pub fn selected(spec: Option<&str>, agents_file: &Path) -> (bool, bool) {
     match spec.map(|s| s.split(',').map(|x| x.trim().to_lowercase()).filter(|x| !x.is_empty()).collect::<Vec<_>>()) {
         Some(list) => (list.iter().any(|x| x == "acp"), list.iter().any(|x| x == "codex")),
-        None => (agents_file.is_file(), codex_home.is_dir()),
+        None => (agents_file.is_file(), true),
     }
 }
 
@@ -460,8 +458,7 @@ pub const PI_NOT_REGISTERED: &str = "這個 pi 沒有接上 ASN：沒裝 ASN 的
 
 /// 依設定建引擎集合；沒有任何非 Claude 引擎回 None
 pub fn build(ctx: &EngineCtx, spec: Option<&str>) -> Option<Arc<EngineSet>> {
-    let home = codex::codex_home(&ctx.env, &ctx.home);
-    let (want_acp, want_codex) = selected(spec, &ctx.agents_file, &home);
+    let (want_acp, want_codex) = selected(spec, &ctx.agents_file);
     let mut v: Vec<Arc<dyn Engine>> = vec![];
     // aegis 不自動載入：一定要 ASN_ENGINES 明寫
     if spec.is_some_and(|s| s.split(',').any(|x| x.trim().eq_ignore_ascii_case("aegis"))) {
@@ -563,14 +560,13 @@ mod tests {
     #[test]
     fn 選引擎_有設就照它_沒設就自動() {
         let d = tempfile::tempdir().unwrap();
-        let (f, h) = (d.path().join("agents.json"), d.path().join(".codex"));
-        assert_eq!(selected(None, &f, &h), (false, false));
+        let f = d.path().join("agents.json");
+        assert_eq!(selected(None, &f), (false, true), "還沒裝 Codex 也載入：之後裝好才接得上");
         std::fs::write(&f, "{}").unwrap();
-        std::fs::create_dir_all(&h).unwrap();
-        assert_eq!(selected(None, &f, &h), (true, true));
-        assert_eq!(selected(Some("claude"), &f, &h), (false, false), "ASN_ENGINES=claude 關掉其他引擎");
-        assert_eq!(selected(Some("claude, ACP"), &f, &h), (true, false));
-        assert_eq!(selected(Some("codex"), &f, &h), (false, true));
+        assert_eq!(selected(None, &f), (true, true));
+        assert_eq!(selected(Some("claude"), &f), (false, false), "ASN_ENGINES=claude 關掉其他引擎");
+        assert_eq!(selected(Some("claude, ACP"), &f), (true, false));
+        assert_eq!(selected(Some("codex"), &f), (false, true));
     }
 
     /// 守門：引擎開的每個子程序都先清掉環境（再套用過濾後的），不然呼叫端身上的金鑰會一路傳進 Gemini／Codex。

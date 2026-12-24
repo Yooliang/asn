@@ -33,7 +33,7 @@ mod tests {
         let named = CodexBin { command: "node".into(), pre: vec!["codex.js".into()] };
         assert_eq!(codex_or_detected(named.clone(), || panic!("指定了就不再偵測"), true, || panic!()), Some(named));
         let prod = crate::settings::src_scan::prod_source(include_str!("../codex.rs"));
-        assert!(prod.contains("bin: codex_here(&env)"), "收信引擎要用偵測到的那一份");
+        assert!(prod.contains("Box::new(move || codex_here(&env))"), "收信引擎要用偵測到的那一份");
         assert!(crate::settings::src_scan::prod_source(include_str!("../../../launch/codex_open.rs")).contains("codex_here(env)"), "開窗要走同一個出口");
     }
 }
