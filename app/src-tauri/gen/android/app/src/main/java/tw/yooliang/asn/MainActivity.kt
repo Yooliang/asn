@@ -61,7 +61,8 @@ class MainActivity : TauriActivity() {
 
   override fun onStart() {
     super.onStart()
-    fgEvent(true)    // 回前景也立刻送一次
+    fgEvent(true)
+    AsnPush.clearShown(this)
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {

@@ -28,7 +28,9 @@ object AsnPush {
   const val TAG = "asn-new-message"
   const val TITLE = "ASN"
   const val BODY = "ASN 有新訊息"
+  const val CONFIRM_TAG = "asn-confirm"
   const val NOTIFICATION_ID = 797
+  const val SYSTEM_SHOWN_ID = 0
   const val REQ_NOTIF = 7971
   private const val PREFS = "asn_push"
   private const val KEY_ASKED = "perm_asked"
@@ -114,5 +116,10 @@ object AsnPush {
       FirebaseMessaging.getInstance().deleteToken()
     } catch (e: Throwable) {
     }
+  }
+
+  fun clearShown(ctx: Context) {
+    val shown = NotificationManagerCompat.from(ctx)
+    for (tag in listOf(TAG, CONFIRM_TAG)) for (id in listOf(NOTIFICATION_ID, SYSTEM_SHOWN_ID)) shown.cancel(tag, id)
   }
 }
