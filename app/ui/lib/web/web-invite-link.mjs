@@ -14,6 +14,12 @@ export const withoutInviteParam = search => {
 
 export const cleanedInviteUrl = ({ pathname, search, hash }) => `${pathname}${withoutInviteParam(search)}${hash ?? ''}`
 
+const storedInvite = (storage, log) => {
+  try { return storage?.getItem(INVITE_LINK_KEY) ?? null } catch (e) { log('[ASN]', `網址帶的邀請讀不到：${String(e?.message ?? e)}`); return null }
+}
+
+export const pendingInviteLink = (storage, log = console.info) => parseInviteInput(storedInvite(storage, log)) || null
+
 export function createInviteBox({ storage, log = console.info }) {
   let kept = null
   const put = code => {
@@ -25,7 +31,7 @@ export function createInviteBox({ storage, log = console.info }) {
     let code = kept
     kept = null
     if (storage) {
-      try { code = storage.getItem(INVITE_LINK_KEY) ?? code } catch (e) { log('[ASN]', `網址帶的邀請讀不到：${String(e?.message ?? e)}`) }
+      code = storedInvite(storage, log) ?? code
       try { storage.removeItem(INVITE_LINK_KEY) } catch (e) { log('[ASN]', `網址帶的邀請清不掉：${String(e?.message ?? e)}`) }
     }
     const ok = parseInviteInput(code)
