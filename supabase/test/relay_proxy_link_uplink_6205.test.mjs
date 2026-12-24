@@ -4,13 +4,14 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import worker, { AccountLink } from '../../cloudflare/relay-proxy/worker.js'
 import { accept, fakeSocket, fakeState, inner, NODE, now, PROTO, SECRET, sign, TENANT } from './_link_object.mjs'
-import { UPLINK, WORKER_ENV } from './_uplink_world.mjs'
+import { UPLINK, uplinkEnv, uplinkRequest } from './_uplink_world.mjs'
 import { LINK_HTTPS_ONLY_ACTIONS, LINK_UPLINK_HEADER, LINK_UPLINK_SECRET_ENV, serveRelay } from '../functions/_shared/link_uplink.ts'
 import { DEVICE_CODE_ACTIONS } from '../functions/_shared/device_code.ts'
 import { WEB_ALLOWED_ACTIONS, WEB_DENIED_ACTIONS } from '../functions/_shared/web_session.ts'
 import { linkKeyTag } from '../functions/_shared/link_token.ts'
 import { LINK_INTERNAL_SCOPE } from '../functions/_shared/link_internal.ts'
 
+const WORKER_ENV = { ASN_LINK_ENABLED: '1', ASN_LINK_UPLINK_ENABLED: '1', ...uplinkEnv }
 const TAG = 'ab'.repeat(16)
 const SECRET_LINE = '這句是內文-7c1e'
 const KEYED = inner({ 'x-asn-link-key': TAG })
@@ -66,6 +67,29 @@ test('#6205 開著時：一個請求一個回應，對應編號、狀態與內�
   assert.deepEqual([c.asn_scope, c.asn_tenant, c.asn_node, c.asn_key, c.exp - c.iat], ['link-uplink', TENANT, NODE, TAG, 30])
   assert.equal(c.bh, crypto.createHash('sha256').update(init.body).digest('base64url'))
   assert.deepEqual(JSON.parse(new TextDecoder().decode(init.body)), { v: 1, a: 'send', b: { body: SECRET_LINE }, s: 'j.w.t' })
+})
+
+test('#6205 真的常駐層送出去的請求，跟資料庫那邊兩個入口對照用的請求一字不差，真的後台驗得過：設備與網頁各一', async t => {
+  const calls = stubFetch(t, () => ok({}))
+  const web = inner({ origin: 'https://web.test', 'user-agent': 'UA' })
+  for (const [headers, conn] of [[KEYED, { key: TAG }], [web, { origin: 'https://web.test', agent: 'UA' }]]) {
+    const { object, ws } = await linked(WORKER_ENV, headers)
+    const call = { a: 'read_sync', q: { x: '1' }, b: { marks: [] }, s: 'j.w.t', d: 'device-0123456789abcdef' }
+    await object.webSocketMessage(ws, JSON.stringify({ v: 1, t: 'req', id: 'r1', ...call }))
+    const { url, init } = calls.at(-1)
+    const want = uplinkRequest(conn, call)
+    const sent = new Request(url, init)
+    assert.deepEqual([sent.url, sent.method, [...sent.headers.keys()]], [want.url, want.method, [...want.headers.keys()]])
+    const passed = []
+    const seenBy = req => serveRelay({ env: k => uplinkEnv[k], now: Date.now, rpc: async () => ({ data: [ME], error: null }) }, req, async (r, link) => { passed.push([r.method, r.url, [...r.headers], await r.text(), link]); return ok({}) })
+    const text = r => r.clone().text()
+    assert.equal(await text(sent), await text(want))
+    const { iat: _a, exp: _b, ...mine } = claimsOf(sent.headers.get(LINK_UPLINK_HEADER))
+    const { iat: _c, exp: _d, ...theirs } = claimsOf(want.headers.get(LINK_UPLINK_HEADER))
+    assert.deepEqual(mine, theirs)
+    assert.deepEqual([(await seenBy(sent)).status, (await seenBy(want)).status], [200, 200])
+    assert.deepEqual(passed[0], passed[1])
+  }
 })
 
 test('#6205 金鑰標記只取自驗過的連線憑證，外面自己帶的標頭會被蓋掉；網頁連線才記來源與瀏覽器', async () => {

@@ -40,6 +40,7 @@ function fake(handlers: Handlers, answer: () => Response | Promise<Response> = (
   const order: string[] = [];
   const revoked: { tenant: unknown; node: unknown }[] = [];
   const deps: EntryFake = {
+    settle: true,
     rpc: (fn) => {
       rpcs.push(fn);
       return Promise.resolve(fn in handlers ? { data: handlers[fn], error: null } : { data: null, error: { message: "no handler" } });

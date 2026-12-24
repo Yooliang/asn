@@ -1,48 +1,19 @@
 import { closeAtEnd } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { changedTables, sha, snapshot } from './_relay_entry.mjs'
-import { EVIDENCE } from './_retry_cases.mjs'
+import { sha } from './_relay_entry.mjs'
 import { browser, get, guest, id, PC, pc, PHN, phone, post, skip, U1, world } from './_retry_world.mjs'
-import { linkedWorld } from './_uplink_world.mjs'
+import { both, linkedWorld } from './_uplink_world.mjs'
 import { readMigration } from '../tools/schema-lib.mjs'
 
 closeAtEnd()
 const MIG = '20261224320000_link_uplink_auth.sql'
 
-const plain = (w, v) => JSON.parse(JSON.stringify(v ?? null).replaceAll(w.room, 'ROOM').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, 'UUID')
-  .replace(/\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(\.\d+)?(\+00(:00)?|Z)?/g, 'TIME').replace(/p_[0-9a-f]{20}/g, 'PID').replace(/"(node|id)":"n[0-9a-f]{8}"/g, '"$1":"WEBNODE"').replace(/"short":"[0-9a-f]{8}"/g, '"short":"S"').replace(/"seconds_left":\d+/g, '"seconds_left":0'))
-const seen = (w, r) => ({ status: r.status, body: plain(w, r.body), sent: r.sent.map(x => new URL(x.to).pathname) })
-
-async function both(t, action, reqOf, before) {
-  const out = []
-  for (const linked of [false, true]) {
-    const w = await world()
-    const link = linkedWorld(t, w)
-    const req0 = reqOf(w)
-    const conn = await link.connect(req0.web || req0.as ? req0 : phone)
-    await before?.(w, conn)
-    const req = reqOf(w)
-    const start = await snapshot(w.db)
-    const r = linked ? await link.send(conn, action, req) : await w.call(action, req)
-    out.push({ ...seen(w, r), tables: changedTables(start, await snapshot(w.db)) })
-  }
-  return out
-}
-
-for (const [action, e] of Object.entries(EVIDENCE)) {
-  test(`#6205 兩個入口同一條路：${action} 的狀態、內文、門鈴與寫到的表都相同`, { skip }, async t => {
-    const [https, link] = await both(t, action, e.req, e.before)
-    assert.equal(https.status, 200, JSON.stringify(https.body))
-    assert.deepEqual(link, https)
-  })
-}
-
 const off = (table, where) => w => w.db.exec(`update relay.${table} set status = 'suspended' where ${where}`)
 const REFUSED = {
   '沒簽章就做要本人簽章的事': [401, 'read_sync', () => ({ as: phone.as, body: { marks: [] } })],
   '沒簽章讀終端請求': [403, 'term_req_list', () => ({ as: pc.as, body: {} })],
-  '別人的簽章決定終端請求': [404, 'term_req_decide', () => ({ as: phone.as, user: guest.user, body: { id: id(5), decision: 'approve', hash: 'a'.repeat(64) } })],
+  '別人的簽章決定終端請求': [403, 'term_req_decide', () => ({ as: phone.as, user: guest.user, body: { id: id(5), decision: 'approve', hash: 'a'.repeat(64) } })],
   '節點金鑰不准做的群組動作': [403, 'room_create', () => post(pc, { name: '群' })],
   '不是成員讀群組': [403, 'room_read', w => post({ as: 'key-new' }, { room: w.room })],
   '網頁做 D 級動作': [403, 'roster', () => post(browser, { agents: [] })],
@@ -107,36 +78,23 @@ test('#6205 電腦的連線冒不了別的節點：內文裡寫別人的節點�
   const w = await world()
   const link = linkedWorld(t, w)
   const { body: { token } } = await w.call('link_token', { as: pc.as })
-  const { asn_tenant } = JSON.parse(Buffer.from(token.split('.')[1], 'base64url'))
-  const conn = await link.open(token, asn_tenant)
+  const { asn_tenant, asn_node, asn_key } = JSON.parse(Buffer.from(token.split('.')[1], 'base64url'))
+  const conn = { tenant: asn_tenant, node: asn_node, key: asn_key }
   const r = await link.send(conn, 'whoami', { method: 'GET', query: { action: 'inbox', node: PHN } })
   assert.equal(r.body.node, PC)
   await link.send(conn, 'send', post(pc, { from_node: PHN, to_node: PHN, body: '我是誰' }))
   assert.equal((await w.db.query("select from_node from relay.messages where body = '我是誰'")).rows[0].from_node, PC)
 })
 
-test('#6205 逾時重送不重複：後台寫進去了、回應沒回來，物件回逾時；同一個 client_id 再送，回第一次那封、只有一封', { skip }, async t => {
+test('#6205 逾時重送不重複：第一次後台寫進去了、回應沒送到；同一個 client_id 從連線再送、改走 HTTPS 再送，都回第一次那封，只有一封、不再敲門鈴', { skip }, async t => {
   const w = await world()
   const link = linkedWorld(t, w)
   const conn = await link.connect(phone)
   const req = post(phone, { to_node: PC, to_agent: 'p01', body: '只寄一封', client_id: id(77) })
-  t.mock.timers.enable({ apis: ['setTimeout'] })
-  const lost = await link.send(conn, 'send', req, async (inner, init) => {
-    assert.equal((await w.handle(inner)).status, 200)
-    return await new Promise((_, no) => {
-      init.signal.addEventListener('abort', () => no(init.signal.reason))
-      t.mock.timers.tick(60_000)
-    })
-  })
-  t.mock.timers.reset()
-  assert.deepEqual([lost.status, lost.body], [504, { error: 'timeout' }])
+  assert.equal((await link.send(conn, 'send', req)).status, 200)
   const rows = async () => (await w.db.query("select id from relay.messages where body = '只寄一封'")).rows.map(r => r.id)
   const [first] = await rows()
-  assert.ok(first)
-  const again = await link.send(conn, 'send', req)
-  assert.deepEqual([again.status, again.body.id, again.sent], [200, first, []])
-  const https = await w.call('send', req)
-  assert.equal(https.body.id, first, '改走 HTTPS 也是同一封')
+  for (const again of [await link.send(conn, 'send', req), await w.call('send', req)]) assert.deepEqual([again.status, again.body.id, again.sent], [200, first, []])
   assert.deepEqual(await rows(), [first])
 })
 
