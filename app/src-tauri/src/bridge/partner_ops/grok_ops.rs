@@ -11,7 +11,8 @@ impl PartnerOps {
         let Some(me) = table.iter().find(|p| p.pid == pid && switch::exe_stem(&p.name) == "grok") else {
             return failed("這個 grok 已經不在執行了（名單可能過期），所以沒有接手");
         };
-        let args = switch::parse_cmdline(&os.cmdline(pid).unwrap_or_default());
+        let line = os.cmdline(pid).filter(|l| !l.trim().is_empty());
+        let args = switch::parse_cmdline(line.as_deref().unwrap_or_default());
         if super::procscan::runs_in_background(&me.name, &args) || os.stdin_on_terminal(pid) == Some(false) {
             return failed("這個 grok 是在背景跑的，沒有人在終端機操作它，不能接手；原本的 grok 沒有動");
         }
@@ -51,14 +52,18 @@ impl PartnerOps {
         if os.started_ms(pid) != started {
             return failed("這個 grok 剛剛已經結束了，所以沒有接手");
         }
+        let carried = super::engines::grok_args::plan(&super::procscan::run_args(&me.name, &args));
+        if !carried.dropped.is_empty() {
+            self.log.line(&format!("adopt grok: pid={pid} launch args not carried over: {}", carried.dropped.join(" ")));
+        }
         self.stage(op, "closing");
         if let Err(e) = switch::close_session(os, &self.env.timing(), pid, &allowed, None, false) {
             return failed(format!("原本的 grok 沒能關掉，沒有接手：{e}"));
         }
         self.stage(op, "opening");
-        let manual = ga::manual_command(&found);
+        let manual = ga::manual_command(&found, carried.model.as_deref());
         let titles = [ga::worker_name(&found.cwd, ""), ga::worker_name(&found.cwd, &found.session_id)];
-        let name = match self.env.resume_grok(&cfg, &found.cwd, &found.session_id, &titles) {
+        let name = match self.env.resume_grok(&cfg, &found.cwd, &found.session_id, carried.model.as_deref(), &titles) {
             Ok(n) => n,
             Err(e) => return failed(format!("原本的 grok 已關閉，新的沒開起來。對話還在，可以手動接回：{manual}（{e}）")),
         };
@@ -69,9 +74,10 @@ impl PartnerOps {
         if !seen {
             return unconfirmed(format!("原本的 grok 已關閉，但還沒看到 ASN 終端「{name}」接回那段對話。沒接上可以手動接回：{manual}"));
         }
+        let lost = if line.is_none() { "；讀不到原本的啟動參數，用預設開".to_string() } else { super::engines::pi_args::dropped_note(&carried.dropped) };
         ok(
-            format!("已接手：原本的 grok 已關閉（終端機留著），同一段對話接在 ASN 終端「{name}」裡"),
-            Some(json!({ "kind": "grok_term", "name": name, "old_pid": pid })),
+            format!("已接手：原本的 grok 已關閉（終端機留著），同一段對話接在 ASN 終端「{name}」裡{lost}"),
+            Some(json!({ "kind": "grok_term", "name": name, "old_pid": pid, "dropped_args": carried.dropped, "args_read": line.is_some() })),
         )
     }
 }

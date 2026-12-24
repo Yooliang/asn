@@ -65,6 +65,15 @@ test('#6519 接手 Grok 完成：說在哪個 ASN 終端接回、原本的已關
   assert.ok(failed.text.includes(cmd), failed.text)
 })
 
+test('#6523 接手 Grok 有參數沒帶過來：畫面只講件數，名稱進記錄；讀不到參數要講', () => {
+  const view = extra => opProgressView({ status: 'ok', result: { kind: 'grok_term', name: 'g', old_pid: 1, ...extra } }, { op: 'handover' })
+  const lost = view({ dropped_args: ['--rules', '--effort'], args_read: true })
+  assert.equal(lost.text, '已接手，在 ASN 終端「g」接回同一段對話，原本的 grok 已關閉，有 2 個啟動參數沒帶過來')
+  assert.match(lost.log.join(''), /--rules --effort/)
+  assert.match(view({ dropped_args: [], args_read: false }).text, /讀不到原本的啟動參數，用預設開/)
+  assert.doesNotMatch(view({ dropped_args: [], args_read: true }).text, /參數/)
+})
+
 test('#6512 接手完成：一行字說專屬工作者載入了同一段對話、原本的已關閉；不出現交接檔與「新視窗」', () => {
   const v = opProgressView({ status: 'ok', result: { kind: 'adopt', name: 'grok-接手-專案', already: false, closed: true } }, { op: 'handover' })
   assert.equal(v.phase, 'done')

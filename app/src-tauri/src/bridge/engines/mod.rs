@@ -29,6 +29,7 @@ pub mod pi_control;
 #[allow(dead_code)]
 pub mod pi_adopt;
 pub mod pi_args;
+pub mod grok_args;
 pub mod rpc;
 #[cfg(test)]
 mod golden;

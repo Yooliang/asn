@@ -97,6 +97,8 @@ test('#6512 接手的對話框：講明會先關掉原本的 grok、看不到忙
   assert.match(all, /這一輪會直接中斷/)
   assert.match(all, /到 ASN 終端重開 grok、接回同一段對話/)
   assert.match(all, /收不到別人寄的信/)
+  assert.match(all, /只有原本啟動時給的型號會帶過來/)
+  assert.match(t.ack, /只有型號會帶過來/)
   assert.doesNotMatch(all, /不會替你關|請先關掉/)
   assert.equal(t.danger, true)
   assert.ok(t.ack && t.ack.length > 5)

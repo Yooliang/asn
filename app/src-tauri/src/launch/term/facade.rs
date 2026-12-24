@@ -518,9 +518,9 @@ pub(crate) fn grok_ready(terms: &LiveTerms, config: &LaunchConfig) -> Result<(),
 }
 
 #[cfg(feature = "gui")]
-pub(crate) fn resume_grok(terms: &LiveTerms, cwd: &str, session_id: &str, titles: &[String], config: &LaunchConfig) -> Result<String, String> {
+pub(crate) fn resume_grok(terms: &LiveTerms, cwd: &str, session_id: &str, model: Option<&str>, titles: &[String], config: &LaunchConfig) -> Result<String, String> {
     terms.ensure_config()?;
-    terms.resume_grok(cwd, session_id, titles, config)
+    terms.resume_grok(cwd, session_id, model, titles, config)
 }
 
 pub(crate) fn cli_detectable(config: &LaunchConfig, tool: &str) -> bool {

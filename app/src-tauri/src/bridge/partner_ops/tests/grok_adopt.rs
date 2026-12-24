@@ -8,14 +8,16 @@ pub(super) struct FakeTerm {
     on_ready: Mutex<Option<Ready>>,
     on_open: Mutex<Option<Open>>,
     pub(super) opened: Mutex<Vec<(String, String, Vec<String>)>>,
+    models: Mutex<Vec<Option<String>>>,
 }
 
 impl FakeTerm {
     pub(super) fn ready(&self) -> Result<(), String> {
         self.on_ready.lock().unwrap().as_ref().map_or(Ok(()), |f| f())
     }
-    pub(super) fn open(&self, cwd: &str, session_id: &str, titles: &[String]) -> Result<String, String> {
+    pub(super) fn open(&self, cwd: &str, session_id: &str, model: Option<&str>, titles: &[String]) -> Result<String, String> {
         self.opened.lock().unwrap().push((cwd.into(), session_id.into(), titles.to_vec()));
+        self.models.lock().unwrap().push(model.map(String::from));
         self.on_open.lock().unwrap().as_ref().map_or(Ok(()), |f| f())?;
         Ok(titles[0].clone())
     }
@@ -78,9 +80,40 @@ fn _6519_接手先關掉原本那個_grok_只結束它與子孫_再到_asn_終�
         assert_eq!(opened, vec![(work, GROK_SID.to_string(), vec![title.clone(), format!("{title}-01a1")])], "帶著原對話編號與原資料夾");
         assert!(res.detail.contains("原本的 grok 已關閉（終端機留著）") && res.detail.contains(&format!("ASN 終端「{title}」")), "{}", res.detail);
         assert!(!res.detail.contains(GROK_SID), "結果不顯示對話編號");
-        assert_eq!(res.result.unwrap(), json!({ "kind": "grok_term", "name": title, "old_pid": 7001 }));
+        assert_eq!(res.result.unwrap(), json!({ "kind": "grok_term", "name": title, "old_pid": 7001, "dropped_args": [], "args_read": true }));
         assert_eq!(*r.env.progress.lock().unwrap(), vec!["stage:closing", "stage:opening"]);
     }
+}
+
+#[test]
+fn _6523_原本的型號帶到新終端與手動指令_帶不過去的列名字不列值_讀不到就照講() {
+    let run = |cmd: Option<&str>, fail: bool| {
+        let r = rig(Opt::default());
+        grok_rig(&r, grok_active(&r), true);
+        match cmd {
+            Some(c) => r.os().cmd.lock().unwrap().insert(7001, c.into()),
+            None => r.os().cmd.lock().unwrap().remove(&7001),
+        };
+        if fail {
+            *r.env.grok_term.on_open.lock().unwrap() = Some(Box::new(|| Err("開不起來".into())));
+        }
+        let res = adopt_run(&r, "grok #7001");
+        let model = r.env.grok_term.models.lock().unwrap()[0].clone();
+        (res, model, r.log.recent().join("\n"))
+    };
+    let line = "\"C:\\Program Files\\grok\\grok.exe\" --model grok-4.7 --rules=sk-secret --always-approve 幫我看這個";
+    let (res, model, log) = run(Some(line), false);
+    assert_eq!((res.status, model.as_deref()), ("ok", Some("grok-4.7")), "{}", res.detail);
+    assert!(res.detail.contains("2 個參數沒帶過來") && log.contains("--rules --always-approve"), "{} {log}", res.detail);
+    let v = res.result.unwrap();
+    assert_eq!((v["dropped_args"].clone(), v["args_read"].clone()), (json!(["--rules", "--always-approve"]), json!(true)));
+    assert!(!format!("{v} {} {log}", res.detail).contains("sk-secret"), "值不進結果與記錄");
+    let (res, model, _) = run(Some(line), true);
+    assert_eq!((res.status, model.as_deref()), ("failed", Some("grok-4.7")));
+    assert!(res.detail.contains("--model") && res.detail.contains("grok-4.7"), "手動指令也帶型號：{}", res.detail);
+    let (res, model, _) = run(None, false);
+    assert_eq!((res.status, model), ("ok", None));
+    assert!(res.detail.contains("讀不到原本的啟動參數，用預設開") && res.result.unwrap()["args_read"] == json!(false), "{}", res.detail);
 }
 
 #[test]

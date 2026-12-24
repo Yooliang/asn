@@ -243,8 +243,8 @@ impl OpsEnv for FakeEnv {
     fn grok_term_ready(&self, _config: &LaunchConfig) -> Result<(), String> {
         self.grok_term.ready()
     }
-    fn resume_grok(&self, _config: &LaunchConfig, cwd: &str, session_id: &str, titles: &[String]) -> Result<String, String> {
-        self.grok_term.open(cwd, session_id, titles)
+    fn resume_grok(&self, _config: &LaunchConfig, cwd: &str, session_id: &str, model: Option<&str>, titles: &[String]) -> Result<String, String> {
+        self.grok_term.open(cwd, session_id, model, titles)
     }
     fn pi_sleep(&self, _ms: u64) {
         let Some(reply) = self.pi_reply.lock().unwrap().clone() else { return };

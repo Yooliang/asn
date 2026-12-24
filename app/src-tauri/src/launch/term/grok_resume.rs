@@ -9,13 +9,16 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.dir().map(|_| ())
     }
 
-    pub(crate) fn resume_grok(&self, cwd: &str, session_id: &str, titles: &[String], config: &LaunchConfig) -> Result<String, String> {
+    pub(crate) fn resume_grok(&self, cwd: &str, session_id: &str, model: Option<&str>, titles: &[String], config: &LaunchConfig) -> Result<String, String> {
         self.grok_ready(config)?;
         if !crate::bridge::engines::grok_adopt::valid_session_id(session_id) {
             return Err("對話識別碼格式不對".into());
         }
+        if model.is_some_and(|m| !crate::model_id::valid_model_id(m)) {
+            return Err("型號格式不對".into());
+        }
         let title = self.free_title(titles).ok_or("沒有給這個終端名字")?;
-        let argv = [resolve_command("grok", config)?, "--resume".to_string(), session_id.to_string()];
+        let argv: Vec<String> = std::iter::once(resolve_command("grok", config)?).chain(crate::bridge::engines::grok_adopt::resume_args(session_id, model)).collect();
         let (id, _) = self.open("grok", authorize_cwd(config, cwd)?, &argv, None, &OpenExtra::default())?;
         if let Err(e) = self.rename(&id, &title) {
             elog!("接手 Grok：終端 {id} 開好了，但標題沒改成「{title}」：{e}");

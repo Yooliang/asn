@@ -101,8 +101,14 @@ pub fn live_pids(active_json: &str, session_id: &str) -> Vec<u32> {
         .collect()
 }
 
-pub fn manual_command(found: &Found) -> String {
-    let argv = ["grok", "--resume", &found.session_id].map(String::from);
+pub fn resume_args(session_id: &str, model: Option<&str>) -> Vec<String> {
+    let mut out = vec!["--resume".to_string(), session_id.to_string()];
+    out.extend(model.into_iter().flat_map(|m| ["--model".to_string(), m.to_string()]));
+    out
+}
+
+pub fn manual_command(found: &Found, model: Option<&str>) -> String {
+    let argv: Vec<String> = std::iter::once("grok".to_string()).chain(resume_args(&found.session_id, model)).collect();
     crate::launch::switch::manual_command_here(&crate::launch::local::strip_verbatim_prefix(&found.cwd), &argv, None)
 }
 

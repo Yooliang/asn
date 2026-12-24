@@ -254,7 +254,7 @@ export function opDialogText(op, name, device = '', engine = 'claude', { hasList
     }
     if (engine === 'adopt') return {
       title: '接手', lead: `要讓 ASN 接手${where}「${name}」的對話嗎？會改到 ASN 終端接著同一段對話。`, ok: '接手', auto: false, ack: ADOPT_ACK, danger: true,
-      points: ['會先關掉原本的 grok（終端機留著），再到 ASN 終端重開 grok、接回同一段對話', 'ASN 看不到它忙不忙。它如果正在回覆或跑工具，這一輪會直接中斷，請先確認它閒著', '接手後可以在 ASN 終端看畫面、送字，但它收不到別人寄的信', 'ASN 會找出這個 grok 正在用的那一段對話；找不到或不只一段就不會接手，什麼都不關', '如果沒接上，對話還在，結果會附上手動接回的指令'],
+      points: ['會先關掉原本的 grok（終端機留著），再到 ASN 終端重開 grok、接回同一段對話', 'ASN 看不到它忙不忙。它如果正在回覆或跑工具，這一輪會直接中斷，請先確認它閒著', '接手後可以在 ASN 終端看畫面、送字，但它收不到別人寄的信', '只有原本啟動時給的型號會帶過來，其他啟動參數和原本終端機裡設的環境變數都不會帶過來，要的話接手後自己再設', 'ASN 會找出這個 grok 正在用的那一段對話；找不到或不只一段就不會接手，什麼都不關', '如果沒接上，對話還在，結果會附上手動接回的指令'],
     }
     return engine === 'acp' ? {
       title: ACP_NEWCONV_LABEL, lead: `要替「${name}」${where}內建通道的工作者開新對話嗎？`, ok: ACP_NEWCONV_LABEL, auto: false,

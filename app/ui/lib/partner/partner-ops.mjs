@@ -127,7 +127,7 @@ export { isProcessEntry } from '../roster/roster.mjs'
 export const PROCESS_WHY = '只能顯示，不能管理'
 
 export const ADOPT_LABEL = '接手'
-export const ADOPT_ACK = '我已了解：會先關掉原本的 grok（終端機留著）；ASN 看不到它忙不忙，正在做的事會被中斷'
+export const ADOPT_ACK = '我已了解：會先關掉原本的 grok（終端機留著）；ASN 看不到它忙不忙，正在做的事會被中斷；只有型號會帶過來'
 export const isGrokAdoptable = f => isProcessEntry(f) && /^grok\b/i.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /（前景）\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
 export const isPiAdoptable = f => isProcessEntry(f) && /^pi\b/i.test(String(f?.engine ?? '').trim() || String(f?.agent ?? f?.nick ?? '')) && /#\d+(（前景）)?\s*$/.test(String(f?.agent ?? f?.nick ?? ''))
 export const SELF_PULL_LABEL = '接進收發室'
@@ -444,6 +444,8 @@ export function opProgressView(row, opts) {
   if (v.noteRid && where && v.phase === 'done' && opts?.op === 'handover') v.recText = { head: `${v.text}。交接檔位置：`, path: where, tail: displayDeviceName(opts.device) ? `（在 ${short(displayDeviceName(opts.device), 60)}）` : '' }
   return v
 }
+const droppedArgs = r => (Array.isArray(r.dropped_args) ? r.dropped_args.filter(x => typeof x === 'string') : [])
+
 function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
   const waited = sentAt ? now - sentAt : 0
   const limit = row?.status !== 'taken' ? OP_GIVE_UP_MS : op === 'handover' ? HANDOVER_GIVE_UP_MS : op === 'rename' || op === 'model' ? QUEUE_GIVE_UP_MS : OP_GIVE_UP_MS
@@ -452,14 +454,16 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
       const v = { phase: 'done', done: true, text: DONE_TEXT[op] ?? '完成。' }
       if (op === 'handover' && row.result?.kind === 'pi_adopt') {
         const who = typeof row.result.name === 'string' ? short(row.result.name, 60) : ''
-        const lost = Array.isArray(row.result.dropped_args) ? row.result.dropped_args.filter(x => typeof x === 'string') : []
+        const lost = droppedArgs(row.result)
         v.text = `已接手，用同一段對話開了新的 pi${who ? `「${who}」` : ''}${lost.length ? `，有 ${lost.length} 個啟動參數沒帶過來` : ''}`
         v.log = [`接手 pi：原本的 pi 已關閉${row.result.kept_terminal === false ? '' : '（終端機留著）'}，用同一段對話開了由 ASN 管理的 pi${who ? `「${who}」` : ''}${lost.length ? `；沒帶過來的參數：${lost.join(' ')}` : ''}`]
         return v
       }
       if (op === 'handover' && row.result?.kind === 'grok_term') {
         const who = typeof row.result.name === 'string' ? short(row.result.name, 60) : ''
-        v.text = `已接手，在 ASN 終端${who ? `「${who}」` : ''}接回同一段對話，原本的 grok 已關閉`
+        const lost = droppedArgs(row.result)
+        v.text = `已接手，在 ASN 終端${who ? `「${who}」` : ''}接回同一段對話，原本的 grok 已關閉${row.result.args_read === false ? '，讀不到原本的啟動參數，用預設開' : lost.length ? `，有 ${lost.length} 個啟動參數沒帶過來` : ''}`
+        if (lost.length) v.log = [`接手 grok：沒帶過來的參數：${lost.join(' ')}`]
         return v
       }
       if (op === 'handover' && row.result?.kind === 'adopt') {

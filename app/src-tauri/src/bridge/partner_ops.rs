@@ -180,7 +180,7 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn grok_term_ready(&self, _config: &LaunchConfig) -> Result<(), String> {
         Err(NO_GROK_TERM.into())
     }
-    fn resume_grok(&self, _config: &LaunchConfig, _cwd: &str, _session_id: &str, _titles: &[String]) -> Result<String, String> {
+    fn resume_grok(&self, _config: &LaunchConfig, _cwd: &str, _session_id: &str, _model: Option<&str>, _titles: &[String]) -> Result<String, String> {
         Err(NO_GROK_TERM.into())
     }
     fn session_partners(&self, _session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
@@ -274,8 +274,8 @@ impl OpsEnv for SystemOpsEnv {
         crate::launch::term::grok_ready(&*crate::launch::term::global().ok_or(TERM_NOT_READY)?, config)
     }
     #[cfg(feature = "gui")]
-    fn resume_grok(&self, config: &LaunchConfig, cwd: &str, session_id: &str, titles: &[String]) -> Result<String, String> {
-        crate::launch::term::resume_grok(&*crate::launch::term::global().ok_or(TERM_NOT_READY)?, cwd, session_id, titles, config)
+    fn resume_grok(&self, config: &LaunchConfig, cwd: &str, session_id: &str, model: Option<&str>, titles: &[String]) -> Result<String, String> {
+        crate::launch::term::resume_grok(&*crate::launch::term::global().ok_or(TERM_NOT_READY)?, cwd, session_id, model, titles, config)
     }
     fn session_partners(&self, session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         #[cfg(desktop)]
