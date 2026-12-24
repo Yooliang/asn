@@ -15,6 +15,7 @@ const friendOf = r => roomPseudoFriend(roomItems([r])[0])
 test('受邀進群組的人才算客人：主持人、管理員、沒帶本人簽章的清單都不算', () => {
   assert.equal(isGuestRoom(room()), true)
   assert.equal(isGuestRoom(room({ is_host: true, members: [human({ role: 'owner' })] })), false)
+  assert.equal(isGuestRoom(room({ members: [human({ role: 'owner' })] })), false, '清單沒帶本人身分時，主持人只剩角色可以認')
   assert.equal(isGuestRoom(room({ members: [human({ role: 'admin' })] })), false)
   assert.equal(isGuestRoom(room({ members: [human({ mine: false })] })), false)
   assert.equal(isGuestRoom(room({ members: undefined })), false)
