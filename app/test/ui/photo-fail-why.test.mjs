@@ -28,10 +28,12 @@ test('#7541 對話把原因接到照片上，單張與多張都接', () => {
   assert.match(read('lib/chat/chatpane/pane-photo.mjs'), /if \(st === 'failed'\) failWhy\[id\] = failTexts\(e\); else delete failWhy\[id\]/)
 })
 
-test('#7541 手機寬度看大圖：左右不留白，換張的鈕在下面', () => {
+test('#7541 手機寬度看大圖：左右不留換張鈕的位置，換張的鈕在照片下面', () => {
   const css = fs.readFileSync(new URL('../../ui/parts/style-chat-media.css', import.meta.url), 'utf8')
-  const at = css.indexOf('@media (max-width:779px){\n  .pv-multi .pv-body{')
-  assert.ok(at > css.indexOf('.pv-multi .pv-body{padding-left:64px'), '要寫在寬版那條後面才蓋得過')
-  const box = css.slice(at, css.indexOf('\n}\n', at))
-  assert.match(box, /\.pv-body\{padding-left:0;padding-right:0;/); assert.match(box, /\.pv-nav\{top:auto;bottom:/)
+  assert.ok(css.includes('@media (min-width:780px){.pv-multi .pv-body{padding-left:64px;padding-right:64px}}'), '左右留白只在寬版')
+  const at = css.indexOf('@media (max-width:779px){\n  .pv-multi::after{')
+  assert.ok(at > css.indexOf('.pv-nav{position:absolute'), '要寫在原本那條後面才蓋得過')
+  const box = css.slice(at, css.indexOf('\n}', at))
+  assert.match(box, /flex:none;height:calc\(76px \+ env\(safe-area-inset-bottom,0px\)\)/)
+  assert.match(box, /\.pv-nav\{top:auto;bottom:calc\(14px/)
 })
