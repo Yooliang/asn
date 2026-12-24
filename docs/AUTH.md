@@ -75,6 +75,8 @@ https://asnmessenger.web.app/link/**
 
 最後六條給官網的核准頁用（網頁登入完成後導回核准頁，帶 `?state=` 的網址由 `/**` 那條接住）；不在清單裡的網址照舊不收。
 
+網頁版（`site_webapp/`）登入完成後導回打開登入的那個網址再加 `?state=`（`app/ui/lib/account/browser-login.mjs` 的 `returnUrl`），#6033 起根網址也是登入入口，回來的是 `https://web.myasn.app/?state=…`，所以兩個網頁版網址（`site_webapp/deploy.mjs` 的 `WEBAPP_BASES`）都要用結尾 `/**` 那條，只列長網址 `pages/list/list.html` 接不住根網址。擁有者 2026-12-24 口頭確認名單已有網頁版網址，沒有核對設定畫面；上線後要從根網址實際登入一次。
+
 Site URL 不用改。Google 與 GitHub 的授權回呼網址仍是 Supabase 提供的那一條，不用動。
 
 ### 部署順序
