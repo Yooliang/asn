@@ -172,6 +172,29 @@ test('#3069 九十天清理留洞：水位自己跨過去，編號不重用，�
   assert.deepEqual(await pendingSeqs(s, ai1, room), [6])
 })
 
+test('#3069 收下的水位：先收到 3 再送 1，留在 3；這時還沒處理完的照樣待處理', { skip }, async () => {
+  const s = await start()
+  const room = await talk(s, 4)
+  assert.deepEqual(state(await s.delivered(ai1, room, 3)), { acked: 0, ahead: [], delivered: 3 })
+  assert.deepEqual(state(await s.delivered(ai1, room, 1)), { acked: 0, ahead: [], delivered: 3 })
+  assert.deepEqual(await pendingSeqs(s, ai1, room), [1, 2, 3, 4])
+})
+
+const JOINED_LATE = room => `update relay.room_members set visible_from_seq = 2 where room_id = '${room}' and identity = '${AI1}'`
+test('#3069 看得到的起點之前的訊息：待處理清單不給、水位也不停在它前面，未讀與待處理的數目一致', { skip }, async () => {
+  const s = await start()
+  const room = await talk(s, 5)
+  await s.db.exec(JOINED_LATE(room))
+  const row = async () => (await s.rpc('asn_relay_group_list', { p_node: W1, p_owner: false, p_signed_user: null })).pairs[0]
+  assert.equal((await row()).unread, 3)
+  assert.deepEqual(await pendingSeqs(s, ai1, room), [3, 4, 5])
+  assert.deepEqual([(await row()).pending, (await row()).cursor.acked_seq], [3, 2])
+  await s.db.exec(`update relay.room_cursors set acked_seq = 0, delivered_seq = 0`)
+  assert.equal((await row()).pending, 3, '書籤還沒往後走時數目也不算看不到的')
+  assert.deepEqual(state(await s.ack(ai1, room, [3, 4, 5])), { acked: 5, ahead: [], delivered: 5 })
+  assert.deepEqual([await pendingSeqs(s, ai1, room), (await row()).pending], [[], 0])
+})
+
 test('#3069 起點：夥伴第一次是全部待處理；人的新設備只有配對之後的才待處理；換機器接續舊機器做過的並清掉舊書籤', { skip }, async () => {
   const s = await start()
   const room = await talk(s, 4)
@@ -227,6 +250,45 @@ test('#3069 權限：不是兩端的人與夥伴讀不到、寄不進、收下�
     assert.equal((l.pairs ?? []).length, [PHN, W1].includes(n) ? 1 : 0, n)
   }
   assert.deepEqual((await s.rpc('asn_relay_group_list', { p_node: PHN, p_owner: false, p_signed_user: null })).pairs, [], '沒有本人簽章不列出本人的對話')
+})
+
+const GUEST = 'gst5f6'
+const LEND = `insert into relay.nodes(id, name, key_hash, bell_topic, role, tenant_id, owner_user, status, machine, platform, kind, created_at, last_seen_at)
+  values ('${GUEST}', '借放的電腦', 'k9', 'bell-gst', 'member', '${T1}', '${U2}', 'active', '借放', 'linux', 'host', now(), now())`
+test('#3069 權限：同一個帳號底下、但不屬於帳號主人的設備，帶誰的簽章都不算本人', { skip }, async () => {
+  const s = await start()
+  const room = await talk(s, 1)
+  await s.db.exec(LEND)
+  const no = { error: 'not_member' }
+  for (const user of [U1, U2, null]) {
+    const who = as(GUEST, null, user)
+    assert.deepEqual([await s.read(who, room), await s.post(who, room, 'x'), await s.ack(who, room, [1]), await s.delivered(who, room, 1)], [no, no, no, no], String(user))
+    assert.notEqual(await one(s.db, 'select relay.dm_actor($1, null, $2)', [GUEST, user]), ME, String(user))
+  }
+  assert.equal((await s.rpc('asn_relay_attach_access', { p_node: GUEST, p_id: T1 })).error, 'not_found')
+})
+
+test('#3069 寄信的本人簽章旗標：簽章的人不是這台設備的主人就不算，信照寄但不當成本人授權的', { skip }, async () => {
+  const s = await start()
+  const room = await talk(s, 0)
+  const flag = async user => {
+    const { seq } = await s.post(as(W1, 'p01', user), room, 'x')
+    return (await all(s.db, 'select owner_signed, trust from relay.room_messages where room_id = $1 and seq = $2', [room, seq]))[0]
+  }
+  assert.deepEqual(await flag(U1), { owner_signed: true, trust: 'owner' })
+  for (const user of [U2, null]) assert.deepEqual(await flag(user), { owner_signed: false, trust: 'member' }, String(user))
+})
+
+const RAW_ROOM = id => `insert into relay.rooms (id, name, created_by, tenant_id, created_by_user, kind, pair_a, pair_b, member_cap)
+  values ('${id}', '兩人對話', '~${ME}', '${T1}', '${U1}', 'pair', '${AI1}', '${ME}', 2)`
+test('#3069 對話編號：直接寫進資料庫也只收 dm- 加二十個十六進位字；拿掉這條約束就擋不住', { skip }, async () => {
+  const { db } = await open()
+  for (const id of ['g000000000001', 'dm-0123456789abcdef012', 'dm-0123456789abcdef01234', 'dm-0123456789ABCDEF0123', 'dm-0123456789abcdef012z', 'adm-0123456789abcdef0123']) {
+    await assert.rejects(db.exec(RAW_ROOM(id)), /rooms_pair_id_check/, id)
+  }
+  await db.exec(`begin; ${RAW_ROOM('dm-0123456789abcdef0123')}; rollback`)
+  await db.exec('alter table relay.rooms drop constraint rooms_pair_id_check')
+  await db.exec(RAW_ROOM('g000000000001'))
 })
 
 test('#3069 權限：被移出的成員、撤銷的設備、封存的對話都讀不到寫不進', { skip }, async () => {
@@ -398,6 +460,14 @@ for (const [why, from, to, check] of [
     async s => { const room = await talk(s, 1); await s.rpc('asn_relay_dm_rooms_set', { p_user: U1, p_on: false }); return !!(await s.read(ai1, room)).messages }],
   ['跳號不可以連前面一起算', 'and not (m.seq <@ v_done)\n     and m.from_identity', 'and m.seq > upper(v_done) - 1\n     and m.from_identity',
     async s => { const room = await talk(s, 5); return (await s.ack(ai1, room, [5])).acked_seq === 5 }],
+  ['帶了簽章也要核對這台是他的', 'v_user uuid := relay.signed_user(p_node, p_user);', 'v_user uuid := p_user;',
+    async s => { const room = await talk(s, 1); await s.db.exec(LEND); return !!(await s.read(as(GUEST, null, U1), room)).messages }],
+  ['寄信的簽章旗標要核對這台是他的', 'v_signed boolean := public.asn_user_owns_node(p_signed_user, p_node);', 'v_signed boolean := p_signed_user is not null;',
+    async s => { const room = await talk(s, 0); await s.post(as(W1, 'p01', U2), room, 'x'); return one(s.db, 'select owner_signed from relay.room_messages') }],
+  ['收下的水位只進不退', 'v_delivered := greatest(c.delivered_seq, case', 'v_delivered := greatest(case',
+    async s => { const room = await talk(s, 4); await s.delivered(ai1, room, 3); return (await s.delivered(ai1, room, 1)).delivered_seq < 3 }],
+  ['水位不停在看不到的那則前面', "\n     and m.seq > coalesce((select k.visible_from_seq from relay.room_members k where k.room_id = p_room and k.identity = p_identity), 0)", '',
+    async s => { const room = await talk(s, 5); await s.db.exec(JOINED_LATE(room)); return (await s.ack(ai1, room, [3, 4, 5])).acked_seq === 0 }],
   ['附件只給兩端的設備', ' and relay.dm_identity_has_node(m.identity, p_node))\n$function$;', ')\n$function$;',
     async s => { const { room } = await s.openWith(ai1, { p_peer_partner: P2 }); return one(s.db, 'select relay.pair_attach_ok($1, $2)', [PC, room]) }],
   ['同步鈴只敲有回報支援的', "n.id is distinct from p_except and relay.node_cap_fresh(n.id, 'dm_sync')", 'n.id is distinct from p_except',
