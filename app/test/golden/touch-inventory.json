@@ -1046,10 +1046,10 @@
    "test": "test/ui/usage-bar-2708.test.mjs"
   },
   {
-   "key": "title|ui/pages/chat/chat.html|<button class=\"tb close\" title=\"t('common.close')\">",
+   "key": "title|ui/pages/chat/chat.html|<button class=\"tb close\" title=\"關閉\">",
    "kind": "title",
    "file": "ui/pages/chat/chat.html",
-   "anchor": "<button class=\"tb close\" title=\"t('common.close')\">",
+   "anchor": "<button class=\"tb close\" title=\"關閉\">",
    "status": "例外",
    "note": "title「關閉」重複按鈕名稱，aria-label 更完整",
    "test": "test/ui/touch-inventory-3184.test.mjs"
@@ -1181,10 +1181,10 @@
    "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
-   "key": "title|ui/pages/list/list.html|<button class=\"tb close\" title=\"t('common.close')\">",
+   "key": "title|ui/pages/list/list.html|<button class=\"tb close\" title=\"關閉\">",
    "kind": "title",
    "file": "ui/pages/list/list.html",
-   "anchor": "<button class=\"tb close\" title=\"t('common.close')\">",
+   "anchor": "<button class=\"tb close\" title=\"關閉\">",
    "status": "例外",
    "note": "title「關閉」重複按鈕名稱，aria-label 更完整",
    "test": "test/ui/touch-inventory-3184.test.mjs"
@@ -1289,10 +1289,10 @@
    "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
-   "key": "title|ui/pages/onboard/onboard.html|<button class=\"tb close\" title=\"t('common.close')\">",
+   "key": "title|ui/pages/onboard/onboard.html|<button class=\"tb close\" title=\"關閉\">",
    "kind": "title",
    "file": "ui/pages/onboard/onboard.html",
-   "anchor": "<button class=\"tb close\" title=\"t('common.close')\">",
+   "anchor": "<button class=\"tb close\" title=\"關閉\">",
    "status": "例外",
    "note": "title「關閉」重複按鈕名稱，aria-label 更完整",
    "test": "test/ui/touch-inventory-3184.test.mjs"
