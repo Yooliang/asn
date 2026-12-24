@@ -42,6 +42,6 @@ grant execute on function public.asn_account_name(uuid, text, text) to service_r
 update relay.room_members m set display_name = t.owner_name
   from relay.tenants t
  where t.owner_user = m.user_id and m.member = '~u:' || m.user_id::text
-   and nullif(btrim(t.owner_name), '') is not null and m.display_name is distinct from t.owner_name;
+   and nullif(btrim(t.owner_name), '') is not null and t.owner_name <> '朋友' and m.display_name is distinct from t.owner_name;
 
 commit;

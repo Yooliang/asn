@@ -52,6 +52,11 @@ test('#7779 實跑：第一次登入帶來的預設名字也一起改', { skip }
 
 test('#7779 遷移補一次：已經改過名、群組裡還是舊名字的改成現在的；回復檔只退回函式', { skip }, async () => {
   assert.equal((await (await world()).rows())['g2 ~u:ME'], '牧陽')
+  const fresh = await world('')
+  await fresh.db.exec(`update relay.tenants set owner_name = '朋友' where owner_user = '${ME}'`)
+  const before = (await fresh.rows())['g1 ~u:ME']
+  await fresh.db.exec(MIG)
+  assert.equal((await fresh.rows())['g1 ~u:ME'], before)
   const w = await world(MIG + DOWN)
   await w.rename('Mia')
   assert.equal((await w.rows())['g1 ~u:ME'], '牧陽')
