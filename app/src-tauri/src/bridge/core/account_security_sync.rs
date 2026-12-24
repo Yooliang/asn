@@ -10,7 +10,7 @@ pub(in crate::bridge) fn due(now: u64, next: u64) -> bool {
 
 impl Core {
     pub async fn account_security_tick(&mut self, now: u64) {
-        if self.cfg.respond.is_some() || !due(now, NEXT_AT.load(Ordering::Relaxed)) {
+        if !due(now, NEXT_AT.load(Ordering::Relaxed)) {
             return;
         }
         NEXT_AT.store(now.saturating_add(SYNC_EVERY_MS), Ordering::Relaxed);
