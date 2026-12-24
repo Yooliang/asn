@@ -49,6 +49,9 @@ const flag = n => argv.includes(n)
 const opt = n => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : '' }
 const stateDir = process.env.FAKE_AGY_STATE || ''
 const out = o => process.stdout.write(JSON.stringify(o) + '\n')
+const rejects = when => process.env.FAKE_AGY_REJECT_MODEL === `${opt('--model')}@${when}`
+const REJECTED = `unknown model "${opt('--model')}"`
+if (rejects('start')) { process.stderr.write(`error: ${REJECTED}\n`); process.exit(1) }
 const stateFile = id => path.join(stateDir, `${id}.json`)
 const loadState = id => { try { return JSON.parse(fs.readFileSync(stateFile(id), 'utf8')) } catch { return {} } }
 const loadTurns = id => loadState(id).turns || 0
@@ -151,6 +154,7 @@ async function handle(line) {
   if (/@@HEAD/.test(body)) return resultOf(content.split('\n').find(l => l.startsWith('[RELAY 來信]')) ?? '')
   if (/授權已核可/.test(body)) return resultOf(`ran-after-grant (${flags})`)
   if ((t = /@@AUTH_ONCE\s+(\S+)/.exec(body)) && !fs.existsSync(t[1])) { fs.writeFileSync(t[1], 'x'); return fail('UNAUTHENTICATED (code 401): Request had invalid authentication credentials (authentication required)', 1) }
+  if (rejects('turn')) return fail(REJECTED, 1)
   const NETERR = 'API error (attempt 1): request failed: Post "https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse": read tcp 192.168.0.101:57534->172.217.113.4:443: wsarecv: A connection attempt failed'
   if ((t = /@@WRITE_NET\s+(\S+)/.exec(body))) {
     const si = step++

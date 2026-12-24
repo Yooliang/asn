@@ -211,6 +211,7 @@ struct St {
     health: Health,
     health_reason: String,
     last_context: Option<(String, (u64, u64))>,
+    model_trial: Option<model_trial::ModelTrial>,
     last_try_at: u64,
     starting: bool,
     running: bool,
@@ -310,6 +311,7 @@ impl Worker {
                 auth_retry_at: 0,
                 net_retried: HashSet::new(),
                 record_model_pending: i.record_model_on_start.clone(),
+                model_trial: None,
                 last_context: None,
             }),
             i,
@@ -487,17 +489,15 @@ impl Worker {
         }
         let me = self.clone();
         let on_exit: Arc<dyn Fn(String) + Send + Sync> = Arc::new(move |tail| {
-            let was_current = {
+            let ended = {
                 let mut s = me.st.lock().unwrap();
-                if s.driver_gen == gen && s.driver.is_some() {
-                    s.driver = None;
-                    true
-                } else {
-                    false
-                }
+                if s.driver_gen == gen { s.driver.take() } else { None }
             };
-            if was_current {
+            if let Some(d) = ended {
                 me.log(format!("驅動行程結束了{}", if tail.is_empty() { String::new() } else { format!("：{tail}") }));
+                if !tail.is_empty() {
+                    me.judge_model_trial(&WorkerError::classify(&tail, "crash", tail.as_str()), &d.session_id());
+                }
             }
         });
         let d = (self.i.make_driver)(DriverArgs {
@@ -549,13 +549,11 @@ impl Worker {
         Ok(d)
     }
 
-    fn record_model(&self, file: &std::path::Path, model: &str) -> Result<(), String> {
+    fn record_model(&self, file: &std::path::Path, model: &str) -> Result<Option<String>, String> {
         let key = self.i.cfg.key().filter(|k| !self.i.store.is_shared(k)).ok_or("這位夥伴的設定不完整或和別位重複，記不下模型，請到那台電腦的設定裡補齊，或改掉重複的那一位")?;
         super::acp_models::set(file, &key, model)
     }
 
-    /// 驅動用佇列項目帶來的型號啟動成功了：把「實際套用的型號」（st.model）記下來（見 acp_models），只寫一次。
-    /// 啟動失敗走不到這裡，所以檔案不會被動到；寫不進去只記 log（這次執行照型號跑，重開 ASN 後回到原本的）
     fn record_started_model(&self) {
         let (file, model) = {
             let mut s = self.st.lock().unwrap();
@@ -568,7 +566,10 @@ impl Worker {
             return;
         }
         match self.record_model(&file, &model) {
-            Ok(()) => self.log(format!("型號 {model} 啟動成功，已記下")),
+            Ok(before) => {
+                self.log(format!("型號 {model} 啟動成功，已記下"));
+                self.begin_model_trial(file, model, before);
+            }
             Err(e) => self.log(format!("型號 {model} 啟動成功，但沒記下來：{e}")),
         }
     }
@@ -677,7 +678,11 @@ mod stop_during_start_tests;
 #[cfg(test)]
 mod context_tests;
 
+#[cfg(test)]
+mod model_trial_tests;
+
 mod fail_notice;
+mod model_trial;
 mod turn_run;
 mod perm_guard;
 #[allow(unused_imports)]

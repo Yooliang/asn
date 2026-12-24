@@ -88,19 +88,36 @@ fn lock() -> std::sync::MutexGuard<'static, ()> {
     WRITE_LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// 記下某一位選好的模型。原本是壞檔就從空的重寫；暫時讀不到、較新版本寫的不覆寫、回原因
-pub fn set(file: &Path, key: &WorkerKey, model: &str) -> Result<(), String> {
+pub fn set(file: &Path, key: &WorkerKey, model: &str) -> Result<Option<String>, String> {
     let _g = lock();
     let mut m = match open(file) {
         Disk::Usable(m) => m,
         Disk::Damaged(_) => Models::new(),
         Disk::Unread(e) | Disk::Newer(e) => return Err(e),
     };
-    m.insert(key.clone(), model.to_string());
-    write(file, &m)
+    let before = m.insert(key.clone(), model.to_string());
+    write(file, &m)?;
+    Ok(before)
 }
 
-/// 移除夥伴時一併刪掉它記下的模型。沒有這一筆、壞檔、較新版本寫的都不寫檔；暫時讀不到回原因
+pub fn take_back(file: &Path, key: &WorkerKey, model: &str, before: Option<&str>) -> Result<bool, String> {
+    let _g = lock();
+    let mut m = match open(file) {
+        Disk::Usable(m) => m,
+        Disk::Damaged(_) | Disk::Newer(_) => return Ok(false),
+        Disk::Unread(e) => return Err(e),
+    };
+    if m.get(key).map(String::as_str) != Some(model) {
+        return Ok(false);
+    }
+    match before {
+        Some(b) => m.insert(key.clone(), b.to_string()),
+        None => m.remove(key),
+    };
+    write(file, &m)?;
+    Ok(true)
+}
+
 pub fn remove(file: &Path, key: &WorkerKey) -> Result<(), String> {
     let _g = lock();
     let mut m = match open(file) {

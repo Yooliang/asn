@@ -292,8 +292,9 @@ impl Worker {
     }
 
     fn save_model(&self, file: &Path, model: &str) -> bool {
+        self.end_model_trial();
         match self.record_model(file, model) {
-            Ok(()) => true,
+            Ok(_) => true,
             Err(e) => {
                 self.log(format!("切換模型：{e}（這次執行照新模型，重開 ASN 後會回到原本的）"));
                 false
