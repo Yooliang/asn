@@ -60,6 +60,15 @@ export function parseInviteInput(text) {
   const m = INVITE_LINK_RE.exec(t)
   return m ? m[1] : ''
 }
+const LIFF_LINK = `${escapeRe(LIFF_INVITE_ORIGIN)}${LIFF_ID_RE.source.slice(1, -1)}${escapeRe(LIFF_INVITE_PATH)}`
+const PASTED_LINK_RE = new RegExp(`(?:^|[^A-Za-z0-9/=])(?:${INVITE_PREFIXES.map(escapeRe).join('|')}|${LIFF_LINK})(${INVITE_CODE_RE.source.slice(1, -1)})(?=$|[\\s/?#.,!)>\\]"']|[^\\x00-\\x7f])`, 'gi')
+export function pastedInvite(text) {
+  const one = parseInviteInput(text)
+  if (one) return one
+  const codes = new Set([...String(text ?? '').matchAll(PASTED_LINK_RE)].map(m => m[1]))
+  return codes.size === 1 ? [...codes][0] : ''
+}
+export const pastedLine = text => (/[\r\n]/.test(String(text ?? '')) ? trimInvite(text).replace(/\s*[\r\n]+\s*/g, ' ') : '')
 
 const ERR = {
   unauthorized: '請先登入，才能使用群組。',
