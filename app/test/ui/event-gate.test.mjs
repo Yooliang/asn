@@ -1,3 +1,28 @@
+// 事件守門（#2038 PR-8）：畫面檔收事件只准走事件中心（hub），不准各自去碰 Tauri 的事件 API。
+// 作法沿用 test/ui/arch-guard.test.mjs：stripComments 去註解、DETECT 偵測器、白名單棘輪
+// （名單只准少、不准多；已經乾淨的檔還留在名單上，測試也紅）、偵測器自己要有牙齒（壞字抓得到、好字不誤抓）。
+//
+// 規則（掃 ui/*.js 與 ui/lib/*.mjs）：
+//  G1 不 import tauri.mjs（或之後的 host.mjs）的 listen／once
+//  G2 不直接碰 Tauri 事件 API（__TAURI__ 的 event、T.event、event.listen／once、@tauri-apps/api/event）
+//  G3 不呼叫「別人傳進來的 listen」（api.listen、deps.listen、裸呼叫 listen(…)）；native.listen（語音辨識）不是事件
+//  G4 事件名只能從表（rust-events.mjs）來：hub 的 on／subscribe／readyFor 與 emit／broadcast／sendTo 用到的名字都要在表裡
+//  G5 表裡登記的事件（除了 listeners:0 與白名單）前端真的有人接
+//  G6 同一個事件名，同一扇視窗只准在一座 hub 訂閱（tauri.mjs 模組層、initFrame()、core.hub、createWindowHub() 各是一座）
+//
+// 呼叫可以寫成 x.f(…)、x?.f(…)、x.f?.(…)、x.f ?. (…)（readyFor、broadcast、sendTo、emit 都一樣）；G7 的 createWindowHub( 與 createEventHub( 都算自建 hub。
+// 事件名的寫法：單引號、雙引號、反引號的字面值，或同檔／import 來的常數都認得；
+// 反引號裡有 ${}、或名字是別的運算式（認不出來），一律點名紅，不會被略過（emit 與訂閱端同一套規則）。
+// 入口檔的 createWindowHub( 只准「const X = createWindowHub()」或「createWindowHub().subscribe／on(…)」兩種寫法，其他用法點名紅。
+// 入口檔載入了有訂閱的 lib、LIB_WIRING 沒登記該視窗，也是紅；只借純函式、不經 hub 訂閱的寫 'none:原因'。
+//
+// 已知繞不過的範圍（守門不是萬能，審 diff 時要留意）：
+//  - G2 把 Tauri 的事件 API 拆行、換名字再呼叫（例如先存進別的變數）會繞過字面偵測
+//  - LIB_WIRING 的登記值只是自我聲明，守門不驗證那座 hub 真的是傳進去的那座
+//  - 例外表（ALLOW、HUB_DUP_ALLOW、NO_SUBSCRIBER_ALLOW、LIB_WIRING 的 none）變長不會紅，要靠看 diff 才發現
+//
+// 直接碰 Tauri 事件 API 的例外只有兩個：host.mjs（主機接縫，#1763 F3）與 skin-boot.js（classic script，要早於 Vue 套外觀）；
+// tauri.mjs 只剩自己定義的 listen（轉給 host.listen）列在 G3。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -167,8 +192,7 @@ export const emitSitesOf = (files, file) => {
 }
 
 export const LIB_WIRING = {
-  'lib/chat/window-drafts.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'win:eventHub' },
-  'lib/account/account-events.mjs': { 'pages/list/list.js': 'core' },
+  'lib/chat/window-drafts.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'win:eventHub' }, 'lib/account/account-events.mjs': { 'pages/list/list.js': 'core' },
   'lib/launch/agent-install.mjs': { 'pages/list/list.js': 'core', 'pages/panel/panel.js': 'none:設定面板只借 installPanelProps 這個純函式，不經 hub 訂閱' },
   'lib/notice/notice-events.mjs': { 'pages/list/list.js': 'core', 'pages/login/login.js': 'win:inviteHub' },
   'lib/core/progress-events.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'none:只經 voice-ui.mjs 借 sttProgressText 這個純函式，不呼叫會訂閱的 watch* 函式' },
