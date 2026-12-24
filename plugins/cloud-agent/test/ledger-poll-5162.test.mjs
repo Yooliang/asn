@@ -21,6 +21,7 @@ function cloud(w) {
     home, env,
     poll: async () => { const r = await runPython([path.join(home, 'poll.py')], env); return { code: r.status, err: r.stderr, ...JSON.parse(r.stdout.trim().split('\n').at(-1)) } },
     list: async () => (await cli('--json')).stdout.split('\n').filter(Boolean).map(l => JSON.parse(l)),
+    count: async () => (await cli('--json')).stdout.split('\n').filter(Boolean).length,
     claim: async id => (await cli('--claim', id)).status === 0,
     done: async id => (await cli('--done', id)).status === 0,
     reply: id => new Promise(res => { const c = spawn('python3', [path.join(home, 'poll.py'), 'send', 'W', '--no-reply', id], { env, stdio: ['pipe', 'ignore', 'inherit'] }); c.on('close', status => res({ status })); c.stdin.end('回') }),
@@ -36,6 +37,7 @@ function muse(w) {
     home, env, cli,
     poll: async () => { const r = await runPython([path.join(MUSE, 'poll.py'), '--fast'], env); return { code: r.status, err: r.stderr, ...JSON.parse(r.stdout) } },
     list: async () => (await cli('list', '--body', '--limit', '50')).result.messages,
+    count: async () => (await cli('list')).result.undone_total,
     claim: async id => { const r = await cli('claim', id); if (r.status === 200) tokens.set(id, r.result.token); return r.status === 200 },
     done: async id => (await cli('done', id, '--token', tokens.get(id) ?? 'x')).status === 200,
     reply: id => runPython([path.join(MUSE, 'asn.py'), 'send', '--to-node', 'W', '--body', '回', '--expects-reply', 'false', '--reply-to', id], env),
@@ -112,8 +114,7 @@ for (const [name, make] of [['poll.py', cloud], ['Muse', muse]]) {
     await at.poll()
     const ids = linesOf(path.join(at.home, 'done.jsonl')).map(d => d.id)
     assert.deepEqual(ids, [second])
-    const left = name === 'Muse' ? (await at.cli('list')).result.undone_total : (await at.list()).length
-    assert.equal(left, 119)
+    assert.equal(await at.count(), 119)
   }))
 
   test(`#5162 ${name} 吃後台真的回的那一份：交出來的信和舊信箱逐欄相同`, scene({}, async (w, at) => {

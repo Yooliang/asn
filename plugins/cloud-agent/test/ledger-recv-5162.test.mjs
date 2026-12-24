@@ -150,7 +150,7 @@ test('#5162 剛加入就被點名：先用別人的身分寫進來的那一則�
   w.rooms.get('g1').seats[1].visible_from_seq = 0
   w.say('g1', '@小明 看到了嗎', { to: '小明' })
   const mails = await until(async () => { const l = await list(); return l.length && l }, '叫得到新成員')
-  assert.ok(mails.every(m => m.to_agent === '小明'))
+  assert.deepEqual([...new Set(mails.map(m => m.to_agent))], ['小明'])
   assert.ok(mails.some(m => m.body === '@小明 看到了嗎'))
 }))
 

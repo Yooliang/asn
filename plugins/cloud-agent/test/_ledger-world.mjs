@@ -23,38 +23,38 @@ export async function world({ on = true } = {}) {
   const w = { st, on, rooms: new Map(), calls: [], down: new Set(), clock: 0 }
   const at = () => new Date(Date.now() - 60_000 + ++w.clock * 10).toISOString()
   const last = r => r.messages.at(-1)?.seq ?? 0
-  const seatOf = (r, agent) => r.seats.find(s => (agent ? s.agent === agent : !s.agent)) ?? null
+  const seatOf = (r, asked) => r.seats.find(s => (s.win ?? '') === (asked ?? '')) ?? null
 
   w.pair = (id, agent = '小真', partner = 'p_1') => {
-    w.rooms.set(id, { id, kind: 'pair', messages: [], seats: [{ id: `p:${partner}`, key: `p:${partner}`, agent, visible_from_seq: 0, read_seq: 0, cursor: cursor() }] })
+    w.rooms.set(id, { id, kind: 'pair', messages: [], seats: [{ id: `p:${partner}`, key: `p:${partner}`, win: agent, visible_from_seq: 0, read_seq: 0, cursor: cursor() }] })
     return id
   }
   w.group = (id, seats = [['小真', 'p_1']]) => {
-    w.rooms.set(id, { id, kind: 'group', messages: [], seats: seats.map(([agent, partner]) => ({ id: partner ? `p:${partner}` : `n:${NODE}`, partner, agent, visible_from_seq: 0, read_seq: 0 })) })
+    w.rooms.set(id, { id, kind: 'group', messages: [], seats: seats.map(([agent, partner]) => ({ id: partner ? `p:${partner}` : `n:${NODE}`, partner, win: agent, visible_from_seq: 0, read_seq: 0 })) })
     return id
   }
-  w.join = (id, agent, partner, visible) => w.rooms.get(id).seats.push({ id: `p:${partner}`, partner, key: `p:${partner}`, agent, visible_from_seq: visible, read_seq: visible, ...(w.rooms.get(id).kind === 'pair' ? { cursor: cursor() } : {}) })
+  w.join = (id, agent, partner, visible) => w.rooms.get(id).seats.push({ id: `p:${partner}`, partner, key: `p:${partner}`, win: agent, visible_from_seq: visible, read_seq: visible, ...(w.rooms.get(id).kind === 'pair' ? { cursor: cursor() } : {}) })
   w.say = (id, body, { to = '小真', from = 'W', reply = true, more = {} } = {}) => {
     const r = w.rooms.get(id), seq = last(r) + 1
     r.messages.push({ seq, at: at(), body, to: to === null ? [] : [to].flat(), from, reply, legacy: U(1000 + ++w.clock), more })
     return seq
   }
   const view = (r, s, m) => ({
-    seq: m.seq, at: m.at, body: m.body, trust: 'member', ...(r.kind === 'pair' ? { from: `n:${m.from}/${m.from}-主線` } : { from: `${m.from}~${m.from}-主線` }),
-    from_node: m.from, from_name: `${m.from}-主線`, from_kind: 'ai', for_me: m.to.includes(s.agent ?? ''), ...m.more,
+    seq: m.seq, at: m.at, body: m.body, trust: 'member', ...(r.kind === 'pair' ? { from: [`n:${m.from}`, `${m.from}-主線`].join('/') } : { from: [m.from, `${m.from}-主線`].join('~') }),
+    from_node: m.from, from_name: `${m.from}-主線`, from_kind: 'ai', for_me: m.to.includes(s.win ?? ''), ...m.more,
     ...(r.kind === 'pair' ? {
       legacy_id: m.legacy, expects_reply: m.reply, pending: !settled(s.cursor, m.seq),
-      ...(m.to.includes(s.agent) ? { letter: { kind: null, trust: 'member', reply_to: null, to_agent: s.agent, from_node: m.from, from_agent: `${m.from}-主線`, from_owner: true, sender_device: null, sender_engine: null } } : {}),
+      ...(m.to.includes(s.win) ? { letter: { kind: null, trust: 'member', reply_to: null, to_agent: s.win, from_node: m.from, from_agent: `${m.from}-主線`, from_owner: true, sender_device: null, sender_engine: null } } : {}),
     } : { wake: { rank: 1, total: 1, before: [] } }),
   })
-  const pairMails = () => [...w.rooms.values()].filter(r => r.kind === 'pair').flatMap(r => r.seats.flatMap(s => r.messages.filter(m => m.to.includes(s.agent) && !settled(s.cursor, m.seq))
-    .map(m => ({ id: m.legacy, room: r.id, seq: m.seq, from_node: m.from, from_agent: `${m.from}-主線`, to_node: NODE, to_agent: s.agent, body: m.body, reply_to: null, created_at: m.at, trust: 'member', expects_reply: m.reply }))))
+  const pairMails = () => [...w.rooms.values()].filter(r => r.kind === 'pair').flatMap(r => r.seats.flatMap(s => r.messages.filter(m => m.to.includes(s.win) && !settled(s.cursor, m.seq))
+    .map(m => ({ id: m.legacy, room: r.id, seq: m.seq, from_node: m.from, from_agent: `${m.from}-主線`, to_node: NODE, to_agent: s.win, body: m.body, reply_to: null, created_at: m.at, trust: 'member', expects_reply: m.reply }))))
   const mark = (r, s, seqs) => {
     const done = new Set([...seqs, ...r.messages.filter(m => settled(s.cursor, m.seq)).map(m => m.seq)])
     let acked = s.cursor.acked_seq
     const ahead = []
     for (const m of r.messages.filter(m => m.seq > acked)) {
-      if (m.seq === acked + 1 && (done.has(m.seq) || !m.to.includes(s.agent))) acked = m.seq
+      if (m.seq === acked + 1 && (done.has(m.seq) || !m.to.includes(s.win))) acked = m.seq
       else if (done.has(m.seq)) ahead.push([m.seq, m.seq])
     }
     s.cursor = { delivered_seq: Math.max(s.cursor.delivered_seq, acked), acked_seq: acked, acked_ahead: ahead }
@@ -71,7 +71,7 @@ export async function world({ on = true } = {}) {
     if (action === 'room_list') {
       const all = [...w.rooms.values()]
       return [200, {
-        rooms: all.filter(r => r.kind === 'group').map(r => ({ id: r.id, name: r.id, last_seq: last(r), mine: r.seats.map(s => ({ member: s.agent ? `${NODE}~${s.agent}` : NODE, partner_id: s.partner ?? null, read_seq: s.read_seq, ...(w.on ? { visible_from_seq: s.visible_from_seq } : {}) })) })),
+        rooms: all.filter(r => r.kind === 'group').map(r => ({ id: r.id, name: r.id, last_seq: last(r), mine: r.seats.map(s => ({ member: [NODE, s.win].filter(Boolean).join('~'), partner_id: s.partner ?? null, read_seq: s.read_seq, ...(w.on ? { visible_from_seq: s.visible_from_seq } : {}) })) })),
         ...(w.on ? { dm_rooms: true, pairs: all.filter(r => r.kind === 'pair').flatMap(r => r.seats.map(s => ({ room: r.id, key: s.key, last_seq: last(r), read_seq: s.read_seq, visible_from_seq: s.visible_from_seq, cursor: s.cursor }))) } : {}),
       }]
     }
@@ -81,7 +81,7 @@ export async function world({ on = true } = {}) {
     if (action === 'room_read' && p.by_node && w.on) {
       const some = r.messages.filter(m => m.seq > since && r.seats.some(s => m.seq > s.visible_from_seq))
       const page = some.slice(0, limit)
-      const views = r.seats.map(s => ({ id: s.id, key: s.key ?? s.id, agent: s.agent ?? null, visible_from_seq: s.visible_from_seq, read_seq: s.read_seq, ...(s.cursor ? { cursor: s.cursor } : {}), messages: page.filter(m => m.seq > s.visible_from_seq).map(m => view(r, s, m)) }))
+      const views = r.seats.map(s => ({ id: s.id, key: s.key ?? s.id, agent: s.win ?? null, visible_from_seq: s.visible_from_seq, read_seq: s.read_seq, ...(s.cursor ? { cursor: s.cursor } : {}), messages: page.filter(m => m.seq > s.visible_from_seq).map(m => view(r, s, m)) }))
       return [200, { kind: r.kind, room: r.id, last_seq: last(r), full: some.length > limit, ...split(views) }]
     }
     const seat = seatOf(r, p.as_agent)
