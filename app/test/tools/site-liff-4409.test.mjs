@@ -122,6 +122,13 @@ test('#4409 LINE SDK 打包：只引入初始化、是否在 LINE 裡、登入�
   assert.match(read('THIRD_PARTY_NOTICES.md'), /@line\/liff` 2\.32\.0/)
 })
 
+test('#6882 LINE SDK 打包：除了核心，每個引入的零件都要掛上，也只掛引入的', () => {
+  const entry = read('build/liff-entry.mjs')
+  const parts = [...entry.matchAll(/^import (\w+) from '@line\/liff\/(?!core')[^']+'$/gm)].map(m => m[1])
+  assert.ok(parts.length > 0, '讀不到引入的零件')
+  assert.deepEqual([...entry.matchAll(/^liff\.use\(new (\w+)\(\)\)$/gm)].map(m => m[1]).sort(), parts.sort())
+})
+
 test('#4409 site_liff/ 不觸發畫面比對與後端測試', () => {
   assert.deepEqual(scopeOf(['site_liff/build.mjs', 'site_liff/firebase.json']).hits, [])
   assert.equal(edgeScopeOf(['site_liff/README.md']).edge, false)
