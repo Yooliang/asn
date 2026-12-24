@@ -1,7 +1,14 @@
 import { TEXT as KNOWN_TEXT, errorText, needsConfirm, peerOf } from '../mobile/mobile-known-peers.mjs'
 import { unnamedLabelOf } from './device-known.mjs'
 
-const PEER_NOTES = { wrong: KNOWN_TEXT.wrong, none: KNOWN_TEXT.noneMatch, locked: KNOWN_TEXT.lockedNow, blocked: KNOWN_TEXT.blocked, expired: KNOWN_TEXT.expired, not_ready: KNOWN_TEXT.notReady }
+const PEER_NOTES = {
+  get wrong() { return KNOWN_TEXT.wrong },
+  get none() { return KNOWN_TEXT.noneMatch },
+  get locked() { return KNOWN_TEXT.lockedNow },
+  get blocked() { return KNOWN_TEXT.blocked },
+  get expired() { return KNOWN_TEXT.expired },
+  get not_ready() { return KNOWN_TEXT.notReady },
+}
 
 export function createPeerVerify({ api, reactive = x => x, log = () => {} }) {
   const kp = reactive({ list: [], loaded: false, listError: '' })
@@ -57,7 +64,7 @@ export function createPeerVerify({ api, reactive = x => x, log = () => {} }) {
 
   return {
     kp, vp, loadKnown, knownOf,
-    texts: KNOWN_TEXT, body: KNOWN_TEXT.sheetBody,
+    texts: KNOWN_TEXT, get body() { return KNOWN_TEXT.sheetBody },
     strip: () => needsConfirm(vp.cur),
     title: () => (vp.cur ? KNOWN_TEXT.sheetTitle(vp.sheetName || vp.cur.name) : ''),
     ownNote: () => (vp.noteOwn ? vp.note : ''),

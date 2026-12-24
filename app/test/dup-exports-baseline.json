@@ -29,13 +29,6 @@
       "ui/lib/onboard/onboard.mjs"
     ]
   },
-  "NO_LOCK_TEXT": {
-    "copies": 2,
-    "files": [
-      "ui/lib/mobile/mobile-confirm.mjs",
-      "ui/lib/mobile/mobile-known-peers.mjs"
-    ]
-  },
   "POLL_MS": {
     "copies": 9,
     "files": [

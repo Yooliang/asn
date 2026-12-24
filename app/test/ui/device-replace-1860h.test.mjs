@@ -67,7 +67,7 @@ test('#1860H 文案只有一份：畫面檔裡沒有自己寫一次', () => {
     const s = (f === 'pages/list/list.js' ? jsSource('ui/pages/list/list.js') : src(f)).replace(/<!--[\s\S]*?-->/g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/.*$/gm, '')
     for (const phrase of ['不是，兩台都留', '第一次連上', '有一台新的', '會移到「已移除的設備」']) assert.ok(!s.includes(phrase), `${f} 不該自己寫「${phrase}」`)
   }
-  const s = src('lib/device/device-replace.mjs')
+  const s = fs.readFileSync(new URL('../../../shared/i18n/zh-Hant.json', import.meta.url), 'utf8')
   assert.equal((s.match(/不是，兩台都留/g) ?? []).length, 1)
 })
 

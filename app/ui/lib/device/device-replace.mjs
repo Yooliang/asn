@@ -28,10 +28,10 @@ export const REPLACE_TEXT = {
 
 /** 離線多久的白話：不到一個月寫天，之後寫個月、年（沿用 cloud-invite 的分鐘／小時／天） */
 export function lastSeenText(iso, now = Date.now()) {
-  const t = Date.parse(iso ?? '')
-  if (!Number.isFinite(t)) return REPLACE_TEXT.offline
-  const days = Math.floor(Math.max(0, now - t) / 86400000)
-  if (days < 30) return REPLACE_TEXT.lastSeen(agoText(new Date(t).toISOString(), now))
+  const at = Date.parse(iso ?? '')
+  if (!Number.isFinite(at)) return REPLACE_TEXT.offline
+  const days = Math.floor(Math.max(0, now - at) / 86400000)
+  if (days < 30) return REPLACE_TEXT.lastSeen(agoText(new Date(at).toISOString(), now))
   if (days < 365) return REPLACE_TEXT.lastSeen(t('device_replace.months_ago', { count: Math.floor(days / 30) }))
   return REPLACE_TEXT.lastSeen(t('device_replace.years_ago', { count: Math.floor(days / 365) }))
 }

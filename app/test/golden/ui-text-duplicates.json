@@ -37,10 +37,6 @@
       "lib/chat/actionbar.mjs",
       "lib/rooms/group-sheet.mjs"
     ],
-    "找不到這個終端": [
-      "lib/tasks/task-manager.mjs",
-      "lib/term/term-panel.mjs"
-    ],
     "找不到這個視窗": [
       "lib/chat/actionbar.mjs",
       "lib/launch/model-switch.mjs"
@@ -114,10 +110,6 @@
       "pages/panel/panel.html",
       "pages/setup-progress/setup-progress.html"
     ],
-    "等你按確認": [
-      "lib/partner/partner-status.mjs",
-      "lib/tasks/task-manager.mjs"
-    ],
     "等太久沒有結果，請看對話裡有沒有出現": [
       "lib/chat/chatpane/pane-photo.mjs",
       "pages/chat/chat.js"
@@ -158,10 +150,6 @@
     "這個終端沒有工作資料夾紀錄，不能代送": [
       "lib/term/term-chat.mjs",
       "lib/term/term-panel.mjs"
-    ],
-    "這台設備的名字": [
-      "lib/mobile/mobile-known-peers.mjs",
-      "pages/list/list.html"
     ],
     "關閉並結束": [
       "pages/list/list.html",

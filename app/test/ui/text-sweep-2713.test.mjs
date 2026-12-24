@@ -191,7 +191,7 @@ test('_2702_全域守門_app/ui 每支程式的中文句子不含內部詞', () 
   assert.deepEqual(hits, [])
 })
 
-const ZH_HANT_ALLOW = { 'pi_setup.consent': '指明要改哪個檔', 'channels.empty': '按鈕名稱就叫重新整理，說明文字要跟它同字', 'common.refresh': '按鈕名稱就叫重新整理，說明文字要跟它同字', 'notice.forward_stuck.reason_no_id': '跟後台寄出的內文逐字相同（#6496）', 'notice.misroute.part_mail': '跟後台寄出的內文逐字相同（#6510）', 'err.saved.bad_id': '電腦版原句照搬，還沒改成白話（#6848）', 'err.settings.backup': '電腦版原句照搬，還沒改成白話（#6848）', 'err.settings.io': '電腦版原句照搬，還沒改成白話（#6848）', 'err.settings.merge': '電腦版原句照搬，還沒改成白話（#6848）', 'err.settings.unreadable': '電腦版原句照搬，還沒改成白話（#6848）', 'err.settings.write': '電腦版原句照搬，還沒改成白話（#6848）' }
+const ZH_HANT_ALLOW = { 'task_manager.col_pid': '編號就是要給人看的：分辨同名的程序', 'task_manager.fact_pid': '編號就是要給人看的：分辨同名的程序', 'task_manager.other_safe': '編號就是要給人看的：分辨同名的程序', 'pi_setup.consent': '指明要改哪個檔', 'channels.empty': '按鈕名稱就叫重新整理，說明文字要跟它同字', 'common.refresh': '按鈕名稱就叫重新整理，說明文字要跟它同字', 'notice.forward_stuck.reason_no_id': '跟後台寄出的內文逐字相同（#6496）', 'notice.misroute.part_mail': '跟後台寄出的內文逐字相同（#6510）', 'err.saved.bad_id': '電腦版原句照搬，還沒改成白話（#6848）', 'err.settings.backup': '電腦版原句照搬，還沒改成白話（#6848）', 'err.settings.io': '電腦版原句照搬，還沒改成白話（#6848）', 'err.settings.merge': '電腦版原句照搬，還沒改成白話（#6848）', 'err.settings.unreadable': '電腦版原句照搬，還沒改成白話（#6848）', 'err.settings.write': '電腦版原句照搬，還沒改成白話（#6848）' }
 export function zhHantInternalHits(table, allow = ZH_HANT_ALLOW) {
   return Object.entries(table).filter(([key, text]) => INTERNAL.test(text) && !(key in allow)).map(([key, text]) => `${key} ${text}`)
 }

@@ -61,7 +61,7 @@ export const DRAWER_TEXT = Object.freeze({
   get rePairNote() { return t('relogin.re_pair_note') },
   verifyTitle: label => t('relogin.verify_title', { label }),
   get verifyNote() { return t('relogin.verify_note') },
-  verifyNone: KEY_TEXT.none,
+  get verifyNone() { return KEY_TEXT.none },
   get pairCodeTitle() { return t('relogin.pair_code_title') },
   get pairCodeNote() { return t('relogin.pair_code_note') },
   get pairCodeHint() { return t('relogin.pair_code_hint') },

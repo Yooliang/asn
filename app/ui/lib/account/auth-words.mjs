@@ -28,10 +28,10 @@ export const KEY_TEXT = Object.freeze({
   changed: '那台的金鑰和這邊記得的不一樣，已拒絕。如果你剛重裝過那台，請先在「認得的電腦」忘記這台，再到那台執行 asn-bridge remote pair 重新配對',
   unsupported: '後台還不支援，請稍後再試',
   notFound: '找不到這台設備（它不在你的帳號底下）',
-  none: KNOWN_TEXT.noneOption,
-  wrong: KNOWN_TEXT.wrong,
-  locked: KNOWN_TEXT.lockedNow,
-  failed: KNOWN_TEXT.failed,
+  get none() { return KNOWN_TEXT.noneOption },
+  get wrong() { return KNOWN_TEXT.wrong },
+  get locked() { return KNOWN_TEXT.lockedNow },
+  get failed() { return KNOWN_TEXT.failed },
 })
 
 export const FLOW_TEXT = Object.freeze({

@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 import { confirmWithToken } from './mobile-confirm.mjs'
 import { invoke as tauriInvoke, makeDeskKnownPeerApi, makeKnownPeerApi, store as tauriStore } from '../core/tauri.mjs'
 import { KNOWN_PEER_FAILED_TEXT, knownPeerErrorText } from '../notice/plain-errors.mjs'
@@ -9,48 +10,48 @@ import { groupFp16 } from '../device/fp-show.mjs'
 
 const clean = (s, n = 80) => cleanText(s, Infinity).trim().slice(0, n)
 
-export const NO_LOCK_TEXT = '這支手機沒有設定螢幕鎖，請先設定再操作'
+const noLockText = () => t('mobile_known.no_lock')
 
 /** 名字最多 NAME_MAX 個字：定義在電腦版（known-peers.mjs），這裡匯入並照舊匯出，不再自己定義一份 */
 export { NAME_MAX }
 
 export const TEXT = {
-  rename: '改名',
-  renameSave: '儲存',
-  renameCancel: '取消',
-  renameLabel: '這台設備的名字',
-  renameHint: '所有設備都會顯示這個名字',
-  detail: '詳情',
-  fpLabel: '指紋',
-  forgottenNote: KNOWN_TEXT.forgottenNote,
-  restore: KNOWN_TEXT.restore,
-  reaccept: KNOWN_TEXT.reaccept,
-  reacceptYes: KNOWN_TEXT.reacceptYes,
+  get rename() { return t('mobile_known.rename') },
+  get renameSave() { return t('mobile_known.rename_save') },
+  get renameCancel() { return t('common.cancel') },
+  get renameLabel() { return t('mobile_known.rename_label') },
+  get renameHint() { return t('mobile_known.rename_hint') },
+  get detail() { return t('mobile_known.detail') },
+  get fpLabel() { return t('known_peers.fingerprint') },
+  get forgottenNote() { return KNOWN_TEXT.forgottenNote },
+  get restore() { return KNOWN_TEXT.restore },
+  get reaccept() { return KNOWN_TEXT.reaccept },
+  get reacceptYes() { return KNOWN_TEXT.reacceptYes },
   reacceptNotice: KNOWN_TEXT.reacceptNotice,
   reacceptConfirm: KNOWN_TEXT.reacceptConfirm,
-  blockedTag: KNOWN_TEXT.blockedTag,
-  stripTitle: '這台還沒確認指紋',
-  stripButton: '確認指紋',
-  sheetTitle: name => `確認「${name}」的指紋`,
-  sheetBody: '請看那台電腦的設定頁，選出和那裡顯示的「這台電腦的指紋」完全一樣的那一組。',
-  noneOption: '都不一樣',
-  cancel: '取消',
-  wrong: '選的和電腦上顯示的不一樣，這次沒有記住。10 分鐘後才能再確認。',
-  locked: n => `答錯過一次，請 ${n} 分鐘後再確認。`,
-  lockedNow: '答錯過一次，請稍後再確認。',
-  blocked: '這台的指紋兩次對不上，可能被換過。請到設定 → 設備，開那台的「詳情」按「重新認這台」，再重新連線。',
-  noneMatch: '這台電腦的金鑰可能被換過，請不要記住。要到設定 → 設備，開那台的「詳情」按「重新認這台」，才能重新確認。',
-  expired: '太久沒選，請重新按「確認指紋」。',
-  confirmButton: '確認',
-  fp: fp => `指紋 ${fp}`,
-  forget: '忘記',
-  forgetNote: `只有你確定是那台重灌、換了電腦，或不想再看它時才按。忘記之後，自動認得的設備不會自動認回（要到它的設備詳情按「${KNOWN_TEXT.restore}」），其他的下次連上去會當成第一次。`,
-  notReady: '還沒記住這台電腦，請等畫面出來再按一次。',
-  failed: KNOWN_PEER_FAILED_TEXT,
+  get blockedTag() { return KNOWN_TEXT.blockedTag },
+  get stripTitle() { return t('mobile_known.strip_title') },
+  get stripButton() { return t('mobile_known.strip_button') },
+  sheetTitle: name => t('mobile_known.sheet_title', { name }),
+  get sheetBody() { return t('mobile_known.sheet_body') },
+  get noneOption() { return t('mobile_known.none_option') },
+  get cancel() { return t('common.cancel') },
+  get wrong() { return t('mobile_known.wrong') },
+  locked: n => t('mobile_known.locked', { n }),
+  get lockedNow() { return t('mobile_known.locked_now') },
+  get blocked() { return t('mobile_known.blocked') },
+  get noneMatch() { return t('mobile_known.none_match') },
+  get expired() { return t('mobile_known.expired') },
+  get confirmButton() { return t('mobile_known.confirm_button') },
+  fp: fp => t('mobile_known.fp', { fp }),
+  get forget() { return t('known_peers.forget_yes') },
+  get forgetNote() { return t('mobile_known.forget_note', { action: KNOWN_TEXT.restore }) },
+  get notReady() { return t('mobile_known.not_ready') },
+  get failed() { return KNOWN_PEER_FAILED_TEXT },
 }
 
 /** 和電腦版同一種寫法：名字後面接「（指紋 xxxxxxxx）」（辨認用的前 8 碼） */
-export const fpSuffix = fp8 => `（指紋 ${fp8}）`
+export const fpSuffix = fp8 => t('known_peers.fp_suffix', { fp: fp8 })
 
 /** 給人核對的完整指紋分組：和電腦版指紋卡同一支（fp-show.mjs） */
 export { groupFp16 as groupFp } from '../device/fp-show.mjs'
@@ -129,7 +130,7 @@ export function makeKnownPeers({ confirm = challenge => confirmWithToken(challen
     if (typeof challenge !== 'string' || !challenge) throw new Error('no_token')
     const r = await confirm(challenge)
     if (r === 'ok') return challenge
-    if (r === 'no_lock') throw new Error(NO_LOCK_TEXT)
+    if (r === 'no_lock') throw new Error(noLockText())
     return null
   }
   return {

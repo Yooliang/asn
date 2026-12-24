@@ -235,6 +235,7 @@ const TERM_TEXT = {
 const selfOpened = () => t('task_manager.where_own')
 const termText = r => TERM_TEXT[r.term] ?? TERM_TEXT.unknown
 
+const ASN_PROGRAM = new Set(['ASN'])
 const sourceText = r => {
   switch (r.kind) {
     case 'claude': case 'pi': return r.by_asn ? termText(r) : selfOpened()
@@ -243,7 +244,7 @@ const sourceText = r => {
     case 'terminal': return r.by_asn === false ? t('task_manager.where_taken_over') : t('task_manager.where_asn_terminal')
     case 'process': return r.by_asn === true ? termText(r) : selfOpened()
     case 'mux': return t('task_manager.where_asn_service')
-    case 'asn': return r.name === 'ASN' ? t('task_manager.where_asn') : t('task_manager.where_asn_window')
+    case 'asn': return ASN_PROGRAM.has(r.name) ? t('task_manager.where_asn') : t('task_manager.where_asn_window')
     default: return DASH
   }
 }
