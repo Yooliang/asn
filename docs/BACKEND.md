@@ -87,7 +87,7 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 
 動作 `link_token`（POST，不讀請求內文，#6787），邏輯在 `_shared/link_token.ts`，簽法沿用 `presence_token` 的 `signHs256`。身分只取自節點金鑰查到的節點，網頁則取自這筆網頁登入查到的節點；沒有帳號的節點一律 403。網頁級別 B（#6214），而且要環境變數 `ASN_LINK_WEB` 恰好是 `1` 才發給網頁，沒開回 403 `web_forbidden`（預設關）。環境變數 `ASN_LINK_TOKEN_SECRET` 沒設時回 404，且在金鑰驗證與任何資料庫呼叫之前就回；這把機密跟忙閒頻道那把不同，不沿用專案的 JWT 驗證金鑰，只放後台與 `relay.myasn.app` 的 Worker 兩邊的機密變數，不進 repo、log、文件。憑證宣告只有 `asn_scope`（link）、`asn_tenant`、`asn_node`、`iat`、`exp`（九十秒，Worker 只收效期不超過一百二十秒的），沒有 `role` 與 `sub`，所以不能拿去連忙閒頻道，忙閒憑證也過不了 Worker。回應 `{ token, expires_in }`，不准快取。每節點每分鐘 12 次、每小時 120 次，超過回 429（記憶體限流）。log 只記節點代號與結果，不記憑證。
 
-網頁怎麼知道要不要連（#6214）：兩個環境變數都設好，`whoami` 對網頁節點多回 `web_link: true`；沒開就完全不帶這個欄位，回應與以前相同，電腦與手機的 `whoami` 永遠不帶。網頁沒看到這個欄位就只用舊門鈴，不領憑證、不打 `/link`。打開的順序：先部署後台、再部署 Worker 並設 `ASN_LINK_ENABLED`，最後才設 `ASN_LINK_WEB`；要關就清掉 `ASN_LINK_WEB`，新開的網頁馬上不連，已經連著的在續期（最長三十分鐘內）被拒後斷線，退回舊門鈴。電腦與手機尚未接線。
+網頁怎麼知道要不要連（#6214）：兩個環境變數都設好、帳號旗標也開（#6216），`whoami` 對網頁節點多回 `web_link: true`；沒開就完全不帶這個欄位，回應與以前相同，電腦與手機的 `whoami` 永遠不帶。網頁沒看到這個欄位就只用舊門鈴，不領憑證、不打 `/link`。打開的順序：先部署後台、再部署 Worker 並設 `ASN_LINK_ENABLED`，最後才設 `ASN_LINK_WEB`；要關就清掉 `ASN_LINK_WEB`，新開的網頁馬上不連，已經連著的在續期（最長三十分鐘內）被拒後斷線，退回舊門鈴。電腦與手機尚未接線。
 
 秘密變數的值與專案的 JWT 驗證金鑰相同，只能由有權限的人另設（不進 repo、log、文件）；憑證要等 `realtime.messages` 的權限規則（#5250）部署後才有用，部署順序是規則、Edge、用戶端。本張只有後台與用戶端的純邏輯，用戶端尚未接線。
 
