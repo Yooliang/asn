@@ -1,0 +1,31 @@
+(function () {
+  var KEY = 'asnLang'
+  var LOAD_FAILED_EN = "This page didn't load. Please reopen ASN."
+  var original = null
+  var resolve = function (choice, system) {
+    if (choice === 'zh-Hant' || choice === 'en') return choice
+    return typeof system === 'string' && /^zh/i.test(system) ? 'zh-Hant' : 'en'
+  }
+  var saved = function () {
+    try {
+      var v = localStorage.getItem(KEY)
+      if (v !== null) return v
+      for (var i = 0; i < localStorage.length; i++) if (/^asn/.test(localStorage.key(i))) return 'zh-Hant'
+      return 'system'
+    } catch (e) { return 'zh-Hant' }
+  }
+  var root = document.documentElement
+  var rescue = function () {
+    var el = document.querySelector('.boot-fail')
+    if (!el) return
+    if (original === null) original = el.textContent
+    el.textContent = root.lang === 'en' ? LOAD_FAILED_EN : original
+  }
+  var set = function (choice) {
+    root.lang = resolve(choice, navigator.language)
+    rescue()
+  }
+  set(saved())
+  document.addEventListener('readystatechange', rescue)
+  window.addEventListener('storage', function (e) { if (e.key === KEY) set(e.newValue === null ? saved() : e.newValue) })
+})()
