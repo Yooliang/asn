@@ -40,17 +40,17 @@ pub fn resolve_binary(name: &str) -> Option<PathBuf> {
         .or_else(|| package_manager_binary(name))
 }
 
-fn asn_installed_binary_real(name: &str) -> Option<PathBuf> {
+fn asn_installed_binary_real(tool: &str) -> Option<PathBuf> {
     if crate::flags::test_var("ASN_MOCK_BIN_DIR").is_some() {
         return None;
     }
     let local = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()).map(PathBuf::from)?;
-    asn_installed_binary(&local, name)
+    asn_installed_binary(&local, tool)
 }
 
-fn asn_installed_binary(local: &std::path::Path, name: &str) -> Option<PathBuf> {
+fn asn_installed_binary(local: &std::path::Path, tool: &str) -> Option<PathBuf> {
     use crate::agent_setup::codex_install;
-    match name {
+    match tool {
         "codex" => codex_install::installed_in(&codex_install::tools_in(local)),
         _ => None,
     }
