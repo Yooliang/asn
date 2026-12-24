@@ -26,11 +26,7 @@ fn 設備改名的錯誤_每一類都帶固定代號_前端靠代號分類() {
         let t = device_rename_error(raw);
         assert!(t.starts_with(&format!("[rename:{code}] ")), "{raw} → {t}");
     }
-    assert!(DEVICE_RENAME_LOGIN.starts_with("[rename:unsigned] "), "沒簽章（沒登入）要帶 unsigned");
-    assert!(DEVICE_RENAME_LOGIN.starts_with(CODE_RENAME_UNSIGNED));
-    let all = [CODE_RENAME_UNSIGNED, CODE_RENAME_INVALID_NAME, CODE_RENAME_LOGIN_EXPIRED, CODE_RENAME_UNSUPPORTED, CODE_RENAME_RATE_LIMITED, CODE_RENAME_FAILED];
-    let mut seen = std::collections::HashSet::new();
-    assert!(all.iter().all(|c| seen.insert(*c)), "代號不能重複");
+    assert!(device_rename_login().starts_with("[rename:unsigned] "), "沒簽章（沒登入）要帶 unsigned");
 }
 
 #[test]

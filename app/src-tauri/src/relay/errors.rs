@@ -1,5 +1,6 @@
 //! 與後台往來的小工具：錯誤字串怎麼講、重試與抖動、記錄時遮掉長字串、用戶端編號。
 use super::*;
+use crate::err_code::coded;
 
 /// 要不要代收：畫面最後一次收信（或從沒收過就從程式啟動算起）已經超過門檻
 pub fn fallback_due(now: u64, last_ui_ms: u64, started_ms: u64, stale_ms: u64) -> bool {
@@ -24,38 +25,23 @@ pub fn encode_component(s: &str) -> String {
     out
 }
 
-/// 設備改名的錯誤代號：錯誤字串開頭固定帶 `[rename:代號]`，前端（`ui/lib/device/device-rename.mjs`）靠代號分類、不比對中文
-/// （invoke 出口 `ui/lib/core/tauri.mjs` 把代號拆到 `err.code`，畫面只看到後面的白話）。比照 `report`、`settings` 的寫法
-pub const CODE_RENAME_UNSIGNED: &str = "[rename:unsigned]";
+pub fn device_rename_login() -> String {
+    coded("rename", "unsigned", &[])
+}
 
-pub const CODE_RENAME_INVALID_NAME: &str = "[rename:invalid_name]";
-
-pub const CODE_RENAME_LOGIN_EXPIRED: &str = "[rename:login_expired]";
-
-pub const CODE_RENAME_UNSUPPORTED: &str = "[rename:unsupported]";
-
-pub const CODE_RENAME_RATE_LIMITED: &str = "[rename:rate_limited]";
-
-pub const CODE_RENAME_FAILED: &str = "[rename:failed]";
-
-/// 設備改名沒登入（沒有本人簽章）時的話：連後台都不打
-pub const DEVICE_RENAME_LOGIN: &str = "[rename:unsigned] 要先登入 ASN 帳號才能改設備名稱";
-
-/// 設備改名的錯誤（後台的狀態碼）換成「代號＋給人看的話」；不含金鑰、不含名字
 pub fn device_rename_error(e: &str) -> String {
     let has = |c: &str| e.contains(&format!("HTTP {c}"));
-    let (code, text) = if has("400") {
-        (CODE_RENAME_INVALID_NAME, "名字不合規則：1～40 字，不能含「指紋」兩個字，也不能像指紋（8 個英數字連在一起，或 4 碼＋空白＋4 碼），也不能是系統保留的名字")
+    if has("400") {
+        coded("rename", "invalid_name", &[])
     } else if has("401") {
-        (CODE_RENAME_LOGIN_EXPIRED, "登入過期了，請重新登入後再改")
+        coded("rename", "login_expired", &[])
     } else if has("404") {
-        (CODE_RENAME_UNSUPPORTED, "目前不能改名，請稍後再試，或把各台 ASN 更新到最新版")
+        coded("rename", "unsupported", &[])
     } else if has("429") {
-        (CODE_RENAME_RATE_LIMITED, "改名太頻繁，請過一分鐘再試")
+        coded("rename", "rate_limited", &[])
     } else {
-        (CODE_RENAME_FAILED, "改名沒成功，請稍後再試")
-    };
-    format!("{code} {text}")
+        coded("rename", "failed", &[])
+    }
 }
 
 /// 設備取代（#1860 H）沒登入時的話

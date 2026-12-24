@@ -37,8 +37,8 @@ impl Relay {
     }
 
     pub async fn device_rename(&self, node: &str, name: &str, token: Option<&str>) -> Result<Value, String> {
-        let Some(t) = token.filter(|t| !t.is_empty()) else { return Err(DEVICE_RENAME_LOGIN.into()) };
-        self.signed_required("device_rename", Some(json!({ "node": node, "name": name })), Some(t), DEVICE_RENAME_LOGIN).await.map_err(|e| device_rename_error(&e))
+        let Some(t) = token.filter(|t| !t.is_empty()) else { return Err(device_rename_login()) };
+        self.signed_required("device_rename", Some(json!({ "node": node, "name": name })), Some(t), device_rename_login()).await.map_err(|e| device_rename_error(&e))
     }
 
     pub async fn device_replace_candidates(&self, token: Option<&str>) -> Result<Value, String> {

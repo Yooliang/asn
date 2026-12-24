@@ -58,12 +58,21 @@ export const isConnectFailed = msg => String(msg ?? '').includes(CONNECT_FAILED)
 export const isTimeout = msg => String(msg ?? '').includes(TIMED_OUT) || /timed? ?out/i.test(String(msg ?? ''))
 export const isOffline = msg => isConnectFailed(msg) || isTimeout(msg)
 
-export const plainMessage = (e, fallback) => {
+const splitOf = e => {
   const raw = typeof e === 'string' ? e : e?.message
-  const split = splitCode(typeof raw === 'string' ? raw : '')
+  return splitCode(typeof raw === 'string' ? raw : '')
+}
+
+export const codedText = e => {
+  const split = splitOf(e)
   const [domain, name] = String(e?.code ?? split.code ?? '').split(':')
-  const said = name ? errorSentence(domain, name, e?.params ?? split.params) : ''
+  return name ? errorSentence(domain, name, e?.params ?? split.params) : ''
+}
+
+export const plainMessage = (e, fallback) => {
+  const said = codedText(e)
   if (said) return said
+  const split = splitOf(e)
   const instead = typeof fallback === 'string' ? fallback.trim() : ''
   return uncodedText(split.text.trim() || instead || t('common.failed'), instead)
 }
@@ -72,7 +81,7 @@ export const plainMessage = (e, fallback) => {
 export const agentSetupErrorText = errorString
 
 /** 引導頁「完成」失敗：字串或 Error 都原文顯示（以前 onboard.js 自己的 String(e?.message ?? e)） */
-export const onboardErrorText = e => stripCode(String(e?.message ?? e))
+export const onboardErrorText = e => codedText(e) || stripCode(String(e?.message ?? e))
 
 /** 本機重新登入失敗：字串或 Error 都原文顯示（以前 relogin-flow.mjs 自己的 errText） */
 export const reloginErrorText = errorString
@@ -128,7 +137,7 @@ export function plainChineseError(e, fallback = KNOWN_PEER_FAILED_TEXT, max = 12
 }
 
 /** 改名失敗：後台（Rust）回的是中文說明就原樣顯示，其他一律說白話 */
-export const renameErrorText = e => plainChineseError(e)
+export const renameErrorText = e => codedText(e) || plainChineseError(e)
 
 /** 終端遠端（代答、代送手機確認）失敗：字串或 Error 都原文顯示（以前 list.js 自己寫的 String(e?.message ?? e)） */
 export const termRemoteErrorText = rawMessage

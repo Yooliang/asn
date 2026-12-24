@@ -9,7 +9,8 @@
 //! 讀到版本 0 的舊檔照常讀、不改寫，第一次經共用層寫入（patch）才補上；整份 `store_save` 仍是原文照寫（不補、也不洗掉前端帶來的值）。
 //! `asn-chats.json` 仍整份存、不加 `version`（`VERSION = 0`）：它是從記憶體整份重組的可重建快取，前端不走 patch，沒有欄位會被洗掉的問題，
 //! 加了版本只會讓每次整份存檔的原文多一個前端不認得的欄位。
-use super::{atomic, CODE_MERGE, CODE_NAME, merge_in, path_in, save_raw_in, slot_of, Doc, Scope, SettingsError};
+use super::{atomic, merge_in, path_in, save_raw_in, slot_of, Doc, Scope, SettingsError};
+use crate::err_code::coded;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
@@ -31,7 +32,7 @@ impl RawName {
             "me" => Ok(RawName::Me),
             "onboard" => Ok(RawName::Onboard),
             "chats" => Ok(RawName::Chats),
-            _ => Err(SettingsError(format!("{CODE_NAME} 存檔名稱不合格"))),
+            _ => Err(SettingsError(coded("settings", "name", &[]))),
         }
     }
 
@@ -93,8 +94,9 @@ pub fn load_text(dir: &Path, name: RawName) -> Option<String> {
     std::fs::read_to_string(&path).ok()
 }
 
-/// 存檔太大的白話句（含固定代號）。整筆拒絕、原檔不動
-pub const TOO_BIG: &str = "[settings:too_big] 存檔太大";
+fn too_big() -> String {
+    coded("settings", "too_big", &[])
+}
 
 fn merge<T: Doc + RawLike>(dir: &Path, patch: Map<String, Value>) -> Result<(), SettingsError> {
     let r = merge_in::<T>(dir, |d| {
@@ -111,17 +113,17 @@ fn merge<T: Doc + RawLike>(dir: &Path, patch: Map<String, Value>) -> Result<(), 
         }
         // 合併後的整份也要守上限，超過就不寫
         if serde_json::to_string(&*e).map(|s| s.len()).unwrap_or(usize::MAX) > MAX_BYTES {
-            return Err(TOO_BIG.to_string());
+            return Err(too_big());
         }
         Ok(())
     })?;
     // 舊檔解析不了：不搬、不寫，白話回報；原因（固定句，不含內容）寫進 log
     r.map_err(|why| {
-        if why == TOO_BIG {
-            return SettingsError(TOO_BIG.into());
+        if why == too_big() {
+            return SettingsError(why);
         }
         elog!("[ASN] 設定檔 {}.json 無法合併（{why}），這次沒有存，原檔不動", T::NAME);
-        SettingsError(format!("{CODE_MERGE} 設定檔內容無法合併，這次沒有存"))
+        SettingsError(coded("settings", "merge", &[]))
     })
 }
 
@@ -139,7 +141,7 @@ raw_like!(MeDoc, OnboardDoc, ChatsDoc);
 /// 所以這條路一律不經 serde（以前的 `store_save` 也從不解析）。錯誤是固定的白話句，不含系統原文
 pub fn save_text(dir: &Path, name: RawName, text: &str) -> Result<(), String> {
     if text.len() > MAX_BYTES {
-        return Err(TOO_BIG.into());
+        return Err(too_big());
     }
     match name {
         RawName::Me => save_raw_in::<MeDoc>(dir, text),
@@ -154,7 +156,7 @@ pub fn save_text(dir: &Path, name: RawName, text: &str) -> Result<(), String> {
 /// 持鎖下重讀原檔、改、寫，兩條執行緒同時改不同欄位不會互相蓋掉
 pub fn patch_json(dir: &Path, name: RawName, patch: Map<String, Value>) -> Result<(), String> {
     if serde_json::to_string(&patch).map(|s| s.len()).unwrap_or(usize::MAX) > MAX_BYTES {
-        return Err(TOO_BIG.into());
+        return Err(too_big());
     }
     match name {
         RawName::Me => merge::<MeDoc>(dir, patch),

@@ -10,7 +10,7 @@ pub fn signed_out(doing: &str) -> String {
 /// 語音辨識的引擎或模型還沒下載。畫面認代號顯示下載提示
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
 pub fn stt_missing() -> String {
-    "[stt:not_downloaded] 還沒下載語音辨識".into()
+    coded("stt", "not_downloaded", &[])
 }
 
 // 連不上／逾時不加代號（這幾句會流進命令列、橋的回報、再包一層的句子，代號拆不乾淨）：字樣只寫在這裡，
@@ -42,12 +42,10 @@ fn is_code(c: &str) -> bool {
     c.len() <= CODE_MAX && c.split_once(':').is_some_and(|(domain, name)| word(domain) && word(name))
 }
 
-#[cfg(test)]
 pub(crate) fn coded(domain: &str, word: &str, params: &[(&str, &str)]) -> String {
     coded_from(crate::i18n::zh_hant, domain, word, params)
 }
 
-#[cfg(test)]
 fn coded_from(sentence_of: impl Fn(&str, &[(&str, &str)]) -> Option<String>, domain: &str, word: &str, params: &[(&str, &str)]) -> String {
     let code = format!("{domain}:{word}");
     debug_assert!(is_code(&code), "代碼寫法不對：{code}");

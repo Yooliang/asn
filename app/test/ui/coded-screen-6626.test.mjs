@@ -21,7 +21,7 @@ test('#6577 有代碼就查字串表：兩種語言都對，參數代進去；�
   const e = Object.assign(new Error('舊的句子'), { code: 'group:bad_member_named', params: { name: '小明' } })
   assert.equal(plainMessage(e), '「小明」不在你的名單裡，帶不進來。')
   assert.equal(plainMessage('[group:bad_member_named]{"name":"小明"} 舊的句子'), '「小明」不在你的名單裡，帶不進來。')
-  assert.equal(plainMessage('[settings:write] 設定檔寫入失敗'), '設定檔寫入失敗')
+  assert.equal(plainMessage('[launch:no_such_code] 還沒登記的句子'), '還沒登記的句子')
   setLang('en')
   assert.equal(plainMessage(e), '“小明” isn’t in your list, so it can’t be added.')
   assert.equal(plainMessage('[group:bad_member_named]{"name":"小明"} 舊的句子'), '“小明” isn’t in your list, so it can’t be added.')

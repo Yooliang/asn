@@ -5,6 +5,7 @@ import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { codedCalls } from '../helpers/coded-calls.mjs'
 import { splitCode, stripCode } from '../../ui/lib/notice/err-head.mjs'
+import { CATALOG } from '../../ui/lib/i18n/catalog.mjs'
 import { onboardErrorText, plainMessage } from '../../ui/lib/notice/plain-errors.mjs'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
@@ -53,9 +54,10 @@ test('#6569 沒經過出口的字串：stripCode、plainMessage、onboardErrorTe
     const { code, params, text } = splitCode(c.input)
     assert.deepEqual([code ?? null, params ?? null, text], [c.code, c.params, c.text], c.name)
     assert.equal(stripCode(c.input), c.text, c.name)
-    assert.equal(plainMessage(c.input, FALLBACK), c.text.trim() || FALLBACK, c.name)
-    assert.equal(plainMessage(new Error(c.input), FALLBACK), c.text.trim() || FALLBACK, c.name)
-    assert.equal(onboardErrorText(new Error(c.input)), c.text, c.name)
+    const known = c.code ? CATALOG[`err.${c.code.replace(':', '.')}`]?.['zh-Hant'] : ''
+    assert.equal(plainMessage(c.input, FALLBACK), known || c.text.trim() || FALLBACK, c.name)
+    assert.equal(plainMessage(new Error(c.input), FALLBACK), known || c.text.trim() || FALLBACK, c.name)
+    assert.equal(onboardErrorText(new Error(c.input)), known || c.text, c.name)
   }
 })
 

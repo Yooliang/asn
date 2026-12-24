@@ -426,7 +426,7 @@ fn 所有回給前端的錯誤路徑都帶代號() {
     assert!(!io.0.contains("os error"), "{}", io.0);
 }
 
-/// 守門：settings 模組的非測試原始碼裡，每個 `SettingsError(` 建構點都要帶代號（用 CODE_ 常數或 TOO_BIG），以後新增的錯誤路徑忘了加代號就會紅
+/// 守門：settings 模組的非測試原始碼裡，每個 `SettingsError(` 建構點都要帶代號（走 coded），以後新增的錯誤路徑忘了加代號就會紅
 #[test]
 fn 原始碼裡每個_SettingsError_建構點都帶代號() {
     for (name, src) in [("mod.rs", include_str!("mod.rs")), ("raw.rs", include_str!("raw.rs")), ("migrate.rs", include_str!("migrate.rs")), ("atomic.rs", include_str!("atomic.rs")), ("docs.rs", include_str!("docs.rs"))] {
@@ -436,7 +436,7 @@ fn 原始碼裡每個_SettingsError_建構點都帶代號() {
                 continue;
             }
             n += 1;
-            assert!(line.contains("CODE_") || line.contains("TOO_BIG") || line.contains("super::CODE_"), "{name}:{} 的 SettingsError 沒有代號：{}", i + 1, line.trim());
+            assert!(line.contains("SettingsError(coded(") || line.contains("SettingsError(why)"), "{name}:{} 的 SettingsError 沒有代號：{}", i + 1, line.trim());
         }
         if name == "mod.rs" {
             assert!(n >= 4, "mod.rs 的建構點數量不對（掃描壞了？）：{n}");

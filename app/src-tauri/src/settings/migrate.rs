@@ -4,6 +4,7 @@
 //! - 升版前先備份 `<檔>.json.v<舊版>.bak`（同名已存在就不覆蓋）；備份發生在「第一次要把升版結果寫回去」之前。
 //! - 壞檔改名（失敗改複製）成 `<檔>.json.bad-<時間>`，最多留 3 份；記錄只寫檔名與原因，不寫內容。兩個都失敗就不准覆蓋原檔。
 use super::{Doc, SettingsError};
+use crate::err_code::coded;
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -42,13 +43,13 @@ fn take_version(obj: &mut Map<String, Value>) -> u32 {
 /// 序列化失敗：系統原文只寫進 log，給畫面的是固定白話句加代號
 fn render_failed(e: &serde_json::Error) -> SettingsError {
     elog!("[ASN] 設定內容無法轉成文字（{e}）");
-    SettingsError(format!("{} 設定內容無法轉成文字，這次沒有存", super::CODE_SHAPE))
+    SettingsError(coded("settings", "to_text", &[]))
 }
 
 /// 把 Doc 序列化成要寫的文字：`version` 放第一個欄位，其餘照序列化順序
 pub fn render<T: Doc>(v: &T, version: u32) -> Result<String, SettingsError> {
     let Value::Object(body) = serde_json::to_value(v).map_err(|e| render_failed(&e))? else {
-        return Err(SettingsError(format!("{} 設定的最上層必須是物件", super::CODE_SHAPE)));
+        return Err(SettingsError(coded("settings", "shape", &[])));
     };
     let mut out = Map::new();
     // 版本 0＝沒有版本欄位的格式（畫面整份存的三個存檔，版本留給之後的前端 patch）：不補 `version`，檔案長相與以前一樣

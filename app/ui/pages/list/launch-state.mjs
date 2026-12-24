@@ -5,7 +5,7 @@ import { hueOf, initial } from '../../lib/chat/text.mjs'
 import { errorText as knownError, normalizeView as knownView } from '../../lib/device/known-peers.mjs'
 import { asSettingsView, errorText as phoneKnownError, knownPeers } from '../../lib/mobile/mobile-known-peers.mjs'
 import { launchNoticeLogPath } from '../../lib/launch/auto-resume.mjs'
-import { plainMessage, rawMessage } from '../../lib/notice/plain-errors.mjs'
+import { codedText, plainMessage, rawMessage } from '../../lib/notice/plain-errors.mjs'
 import {
   authApi, deviceReplaceApi, invoke, knownDeviceApi, logViewApi, termRemoteApi, store,
   transport
@@ -110,7 +110,7 @@ export async function renameDevice(node, name) {
     if (node === info.node) followSelfRename({ info, core, me }, r, pageResult)
   } catch (e) {
     console.info('[ASN] 改名沒成功', String(e?.message ?? e ?? ''))
-    known.renameError = String(e?.message ?? e ?? '') || '改名沒有成功，請稍後再試。'
+    known.renameError = codedText(e) || String(e?.message ?? e ?? '') || '改名沒有成功，請稍後再試。'
     known.busy = false
     return null
   }

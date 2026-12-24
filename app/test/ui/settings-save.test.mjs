@@ -180,10 +180,10 @@ test('stripCode：畫面上顯示時拿掉代號；沒有代號的原樣；plain
   assert.equal(stripCode('[settings:too_big] 存檔太大'), '存檔太大')
   assert.equal(stripCode('一般錯誤 [x:y] 不在開頭'), '一般錯誤 [x:y] 不在開頭')
   assert.equal(stripCode(null), '')
-  assert.equal(plainMessage('[settings:unreadable] 設定檔暫時讀不到'), '設定檔暫時讀不到')
-  assert.equal(plainMessage(new Error('[settings:backup] 備份存不下來')), '備份存不下來')
-  assert.equal(plainMessage('[settings:merge]', '改說這句'), '改說這句', '拿掉代號後沒字了，用 fallback')
-  assert.equal(onboardErrorText(new Error('[settings:write] 設定檔寫入失敗')), '設定檔寫入失敗')
+  assert.equal(plainMessage(UNREADABLE), UNREADABLE.slice(22))
+  assert.equal(plainMessage(new Error('[settings:backup] 舊的句子')), '設定檔寫入前的備份存不下來，這次沒有存，稍後再試')
+  assert.equal(plainMessage('[launch:no_such_code]', '改說這句'), '改說這句', '拿掉代號後沒字了，用 fallback')
+  assert.equal(onboardErrorText(new Error('[settings:write] 舊的句子')), '設定檔寫入失敗，這次沒有存，稍後再試')
 })
 
 // ---- 前端出口：指令名與參數形狀釘住 ----
