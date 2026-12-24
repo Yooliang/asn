@@ -651,11 +651,9 @@ jobs:
         run: |
           dbus-run-session -- sh -ec 'printf asn-ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null; cargo test --locked --lib keystore::linux -- --ignored --test-threads=1'
 
-  # 建置 deb／AppImage＋需要成品的端到端＋上傳成品（#1977）。Rust 與 Node 單元測試在 rust-test job，與這個 job 並行。
-  # job id 維持 build：rust-cache 的快取鍵含 job 名（改名會讓 release 那份快取第一次全冷）、PR 檢查名稱也沿用。
   build:
-    if: ${{ github.event_name != 'pull_request' }}   # #2834：整套放主線層，PR 層不跑
-    runs-on: ubuntu-24.04
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: ubuntu-22.04
     defaults:
       run:
         working-directory: app
@@ -672,10 +670,10 @@ jobs:
 
       - name: 還原 apt 套件快取
         id: aptcache
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ${{ runner.temp }}/apt-cache
-          key: apt-cache-${{ runner.os }}-${{ hashFiles('ci/apt-build-packages.txt', 'ci/apt-install.sh') }}-${{ steps.aptkey.outputs.week }}
+          key: apt-cache-${{ runner.os }}-22.04-${{ hashFiles('ci/apt-build-packages.txt', 'ci/apt-install.sh') }}-${{ steps.aptkey.outputs.week }}
 
       - name: 安裝系統依賴
         id: aptinstall
@@ -705,11 +703,10 @@ jobs:
         with:
           toolchain: stable
 
-      # Rust 編譯快取（target 與 ~/.cargo）：CI 一次要 9～10 分鐘，大多花在重編相依套件。
-      # 以 Cargo.lock 與工具鏈為鍵，相依沒變就直接沿用；只有 main 的推送會更新快取，PR 只讀。
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           workspaces: app/src-tauri -> target
+          key: ubuntu-22.04
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: 安裝前端依賴

@@ -66,6 +66,22 @@ test('平常建置和發版，打完包的下一步就檢查', () => {
     const steps = stepsOf(jobsOf(fs.readFileSync(path.join(root, '.github/workflows', name), 'utf8'))[job])
     const built = steps.findIndex(s => /retry-external\.sh.* npm run build$/m.test(s.run ?? ''))
     assert.ok(built >= 0, name)
+    assert.equal(jobsOf(fs.readFileSync(path.join(root, '.github/workflows', name), 'utf8'))[job]['runs-on'], 'ubuntu-22.04', `${name}：打包機比 22.04 新，舊一點的 Linux 會打不開（#7717）`)
     assert.match(steps[built + 1].run, /ci\/check-appimage\.sh/, name)
   }
+})
+
+test('安裝檔裡的程式庫要的 glibc 比 Ubuntu 22.04 新就會紅（#7717）', { skip: process.platform !== 'linux' }, t => {
+  const dir = appDir(t), bin = path.join(dir, 'fake'), lib = path.join(dir, 'usr/lib/libnew.so')
+  fs.mkdirSync(bin)
+  fs.writeFileSync(lib, '')
+  const run = need => {
+    fs.writeFileSync(path.join(bin, 'objdump'), `#!/bin/sh\ncase "$2" in *libnew.so) echo '0 DF *UND* 0 (GLIBC_2.2.5) a'; echo '0 ${need} b';; esac\n`, { mode: 0o755 })
+    return spawnSync('bash', [script, dir], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } })
+  }
+  assert.equal(run('DF *UND* 0 (GLIBC_2.35)').status, 0)
+  assert.equal(run(' w   DF *UND* 0 (GLIBC_2.39)').status, 0, '可有可無的符號不算')
+  const r = run('DF *UND* 0 (GLIBC_2.38)')
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /usr\/lib\/libnew\.so 需要 glibc 2\.38/)
 })
