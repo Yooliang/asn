@@ -21,9 +21,9 @@ function world(hang: boolean) {
   const data: Record<string, unknown> = {
     asn_relay_send: { id: MAIL, bell_topic: "bell-W1" },
     asn_relay_room_members: { members: [] },
-    asn_relay_room_post: { seq: 9, bell_topics: ["bell-W1"] },
+    asn_relay_room_post: { seq: 9, bell_topics: ["bell-W1", "bell-W2"] },
     asn_relay_roster_has: true,
-    [TAKE]: { node: "W1", tenant: TENANT, user: null, items: [{ seq: 41, mail: { id: MAIL, body: "嗨" } }] },
+    [TAKE]: [{ node: "W1", tenant: TENANT, user: null, items: [{ seq: 41, mail: { id: MAIL, body: "嗨" } }] }],
     asn_relay_attach_for: [],
   };
   const fake: EntryFake = {
@@ -56,8 +56,8 @@ async function withLink<T>(on: boolean, fn: () => Promise<T>): Promise<T> {
 }
 
 const CALLS = {
-  send: [{ to_node: "W1", from_agent: "小甲", body: "嗨" }, { p_topic: "bell-W1", p_mail: MAIL }],
-  room_post: [{ room: "groom0000001", as_agent: "小甲", body: "嗨" }, { p_topic: "bell-W1", p_room: "groom0000001", p_room_seq: 9 }],
+  send: [{ to_node: "W1", from_agent: "小甲", body: "嗨" }, { p_topics: ["bell-W1"], p_mail: MAIL }],
+  room_post: [{ room: "groom0000001", as_agent: "小甲", body: "嗨" }, { p_topics: ["bell-W1", "bell-W2"], p_room: "groom0000001", p_room_seq: 9 }],
 } as const;
 
 Deno.test({

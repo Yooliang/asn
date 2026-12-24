@@ -41,6 +41,13 @@ test('#6219 沒報版本的舊端照舊：兩種都原樣推，也不會多收�
   assert.deepEqual(await pushedTo(), [MSG, CMD])
 })
 
+test('#6219 報到沒帶版本就當沒報過：不回話、不關線，照舊端原樣推', async () => {
+  const { link, server } = await joined(JSON.stringify({ t: 'hello', kind: 'web' }))
+  assert.deepEqual([server.sent, server.closes], [[], []])
+  for (const frame of [MSG, CMD]) assert.equal(link.push([NODE], frame), 1)
+  assert.deepEqual(parsed(server), [MSG, CMD])
+})
+
 test('#6219 休眠醒來仍記得端要什麼，續期途中才報到的也不會被蓋掉', async () => {
   const state = fakeState()
   const link = new AccountLink(state, env)
