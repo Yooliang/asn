@@ -49,7 +49,6 @@ test('tauri.mjs 只 import photo.mjs、plain-errors.mjs、event-hub.mjs、host.m
   assert.doesNotMatch(src(path.join(UI, 'lib/notice/plain-errors.mjs')), /^\s*(import|export\s[^=]*\sfrom)\s/m)
 })
 
-// ---- host 的純函式行為（假的 raw 物件） ----
 const fakeRaw = () => {
   const calls = []
   return {

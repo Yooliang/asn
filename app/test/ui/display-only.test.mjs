@@ -1,4 +1,3 @@
-// 本機程序掃描出來的「僅顯示」條目（kind＝process、receivable＝false）：不顯示忙碌、不能輸入、錯誤白話。
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { friendlyPhotoError } from '../../ui/lib/photo/photo.mjs'
