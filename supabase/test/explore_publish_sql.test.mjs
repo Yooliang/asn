@@ -10,7 +10,7 @@ const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r+\n/g, '\n
 const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const now = new Date('2026-12-25T02:00:00Z')
-const base = { url: 'https://example.com/a?x=1&y=$1', lang: 'zh-Hant', start: '2026-12-25', checked_by: '小良', checked_on: '2026-12-25' }
+const base = { url: 'https://example.com/a?x=1&y=$1', lang: 'zh-Hant', start: '2026-12-25', checked_by: '甲審', checked_on: '2026-12-25' }
 const draft = {
   version: 1, news_categories: [{ key: 'ai', label: 'AI 工具' }], product_categories: [{ key: 'sweet', label: '甜點' }], ads: [],
   news: [{ ...base, key: 'news-1', title: "It's $publish$ \\ \"引號\"", summary: '一句話', source: '官網', source_lang: 'en', source_date: '', category: 'ai' }],

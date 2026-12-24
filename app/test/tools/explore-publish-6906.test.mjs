@@ -6,7 +6,7 @@ import path from 'node:path'
 import { buildContent, changeText, changes, draftProblems, dropFromLive, run } from '../../../supabase/tools/explore_content.mjs'
 import { readExplore } from '../../ui/lib/explore/explore-content.mjs'
 
-const seen = { checked_by: '小良', checked_on: '2026-12-25' }
+const seen = { checked_by: '甲審', checked_on: '2026-12-25' }
 const base = { url: 'https://example.com/a', lang: 'zh-Hant', start: '2026-12-25' }
 const draft = () => ({
   version: 1, news_categories: [{ key: 'ai', label: 'AI 工具' }], product_categories: [{ key: 'sweet', label: '甜點' }],
@@ -22,7 +22,7 @@ test('#6906 草稿轉成內容檔：版本接著線上那一份，誰看過和�
   const { doc, problems } = build(draft())
   assert.deepEqual(problems, [])
   assert.deepEqual([doc.rev, doc.published_at], [2, '2026-12-25T02:00:00.000Z'])
-  assert.doesNotMatch(JSON.stringify(doc), /checked_|note|小良|原文第三段/)
+  assert.doesNotMatch(JSON.stringify(doc), /checked_|note|甲審|原文第三段/)
   const r = readExplore(JSON.stringify(doc), { now: now.getTime() })
   assert.deepEqual([r.ok, r.ad.key, r.news.map(x => x.key), r.products.map(x => x.key), r.dropped], [true, 'ad-1', ['news-1'], ['cake-1'], []])
 })
