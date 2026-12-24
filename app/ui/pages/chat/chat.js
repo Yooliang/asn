@@ -64,7 +64,8 @@ const app = createApp({
     eventHub.subscribe('asn:log', p => { if (p.id === id) log.value = p.log })
     followWindowDraft({ hub: eventHub, emit, drafts: draftsOf(app), key: () => draftKeyOf(f.value), watch })
     const cards = ref([])
-    eventHub.subscribe('asn:room', p => { if (p.id === id) cards.value = p.cards ?? [] })
+    const roomUnread = ref('')
+    eventHub.subscribe('asn:room', p => { if (p.id === id) { cards.value = p.cards ?? []; roomUnread.value = typeof p.unreadable === 'string' ? p.unreadable : '' } })
     const sayHello = async () => {
       try { await eventHub.readyFor(['asn:avatars', 'asn:state', 'asn:log', 'asn:room']) } catch (e) { console.warn(`[ASN] 對話視窗的事件沒掛好（asn:avatars／asn:state／asn:log／asn:room），照送 hello：${e?.message ?? e}`) }
       emit('asn:cmd', { op: 'hello', id })
@@ -128,7 +129,7 @@ const app = createApp({
       pageNetwork,
       paneEl,
       openMember,
-      cards,
+      cards, roomUnread, roomRetry: () => emit('asn:cmd', { op: 'room-retry', id }),
       groupMenu: op => emit('asn:cmd', { op: 'group-menu', id, what: op }),
       groupDecide: (cardId, approve) => emit('asn:cmd', { op: 'group-decide', id, cardId, approve }),
       skin, termViewApi, eventHub, callState, f, roster, me, chatBarApi, selfNode, loadOlder, log, look, friendAv, meAv, voice, photoApi, shotApi, usageApi, usageAccount, compactLimit, beingViewed, plain, ctl, RESIZE_DIRS, resizeFrom,
