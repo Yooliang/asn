@@ -189,7 +189,6 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     return [...rows(p => p.at < 0 && p.fail), ...log.flatMap((e, i) => [e, ...rows(p => p.at === i)]), ...rows(p => p.at < 0 && !p.fail)]
   }
 
-  // 在群組傳照片或檔案：Rust 端上傳後以本人簽章發言（附件編號由 Rust 填，前端不能自填）
   async function postAttachment(id, item, caption = '') {
     const ident = identityOf(id)
     const err = postError('附件', { signedIn: true, identity: ident })
