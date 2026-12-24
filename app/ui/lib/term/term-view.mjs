@@ -4,7 +4,7 @@
 import { viewHint } from '../partner/partner-notice.mjs'
 import { plainMessage } from '../notice/plain-errors.mjs'
 import { installWideChars } from './term-width.mjs'
-import { BOTTOM_SLACK, HISTORY_LINES, atBottom, createHistory, historyScrollTop, historyToWrite, scrollWantsHistory, wheelWantsHistory } from './term-history.mjs'
+import { HISTORY_LINES, atBottom, createHistory, historyScrollTop, historyToWrite, scrollWantsHistory, wheelWantsHistory } from './term-history.mjs'
 import { createLineSender } from './term-line.mjs'
 import { attachTermCopy, copyNoteInto, clearTermSelection, drawUnlessSelecting, hasTermSelection } from './term-copy.mjs'
 import { AsnButton, AsnConfirm } from '../core/ui-kit.mjs'
@@ -332,7 +332,7 @@ export const TermView = {
     }
     const onPullUp = ev => { if (wheelWantsHistory({ deltaY: ev.deltaY, scrollTop: host.value.scrollTop })) session?.wantHistory() }
     const jumpLatest = () => { resumeLive(); behind.value = false }
-    const pastText = () => !!host.value && host.value.scrollTop > target(latestTarget) + BOTTOM_SLACK
+    const pastText = () => !!host.value && !atBottom(target(latestTarget), host.value.scrollTop)
     const catchUp = () => { session?.clearSelection(); if (latestVisible(follow.following(), !!session?.frozen()) || session?.historyState() === 'loading' || pastText()) jumpLatest() }
     let snap = { max: 0, rowHeight: 0 }
     const onHistoryState = (state, info) => {
