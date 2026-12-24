@@ -119,12 +119,13 @@ export class AsnCore {
     this.connWhy = ''
     this.itemFails = new Map()
     this.rosterLoaded = false
+    Object.assign(this, { listFails: 0, listFailWhy: '', inboxOk: false })
     this.unnumbered = []
     this.contextWatch = createContextWatch()
     this.hub = hub ?? createEventHub({ log: m => this.log(m), warn: m => console.warn('[ASN]', m) })
     this.presence = null
     this.timers = []
-    this.paced = createCoreTimers({ screen, network, now, refreshList: () => this.refreshRoster(), pullInbox: () => this.pull('poll'), syncReads: () => this.syncReads(), failing: () => this.conn === 'off', readsDue: () => this.#readsDue(), rosterMs, pollMs: this.pollMs })
+    this.paced = createCoreTimers({ screen, network, now, refreshList: () => this.refreshRoster(), pullInbox: () => this.pull('poll'), syncReads: () => this.syncReads(), failing: () => this.conn === 'off', firstListFails: () => (this.rosterLoaded ? 0 : this.listFails), readsDue: () => this.#readsDue(), rosterMs, pollMs: this.pollMs })
     this.pulling = this.again = false; this.handed = createHandedMail()
     this.statusPulling = false
     this.statusAgain = false
@@ -202,7 +203,7 @@ export class AsnCore {
   async refreshRoster() {
     this.paced.list.mark(); let members
     try { members = (await this.transport.list())?.members; this.#setConn('on') }
-    catch (e) { this.log(`list failed: ${e.message}`); this.listFailed = true; this.#setConn('off', connReason(e)); this.emit('state'); return }
+    catch (e) { this.log(`list failed: ${e.message}`); this.listFailed = true; this.listFails++; this.listFailWhy = connReason(e); this.#setConn('off', this.listFailWhy); this.emit('state'); return }
     const locals = await this.#readLocal()
     this.nodeOrder = (Array.isArray(members) ? members : []).map(m => m?.id).filter(x => typeof x === 'string')
     this.asn = asnByNode(members); this.asnLast = asnLastByNode(members); this.cloudOnline = cloudOnlineNodes(members); this.cloudState = cloudStateByNode(members)
@@ -366,7 +367,7 @@ export class AsnCore {
   #setConn(c, why = '') { if (c === 'on' && this.conn === 'off') this.readSynced = false; if (c === 'on') this.paced.reached(); if (this.conn !== c || this.connWhy !== why) { this.conn = c; this.connWhy = c === 'off' ? why : ''; this.emit('state') } }
   #decorate(f) { return { ...f, hue: hueOf(f.id), dp: initial(f.nick) } }
 
-  async #readInbox() { this.again = false; const got = await this.transport.inbox(); this.#setConn('on'); return got }
+  async #readInbox() { this.again = false; const got = await this.transport.inbox(); this.inboxOk = true; this.#setConn('on'); return got }
 
   async pull(why = 'poll', given = null) {
     const forMe = m => m.to_agent === this.windowName || this.aliases.has(m.to_agent)
@@ -381,10 +382,9 @@ export class AsnCore {
         const backlog = m => m?.spooled === true || (this.backlogAfterMs > 0 && this.now() - (Date.parse(m?.created_at) || this.now()) > this.backlogAfterMs)
         const fresh = messages.filter(m => backlog(m) && forMe(m) && !this.seen.has(m.id))
         if (this.backlogAfterMs > 0 && fresh.length) await withTimeout(this.syncReads(true), Math.min(this.stepMs, BACKLOG_READ_WAIT_MS), 'readSync').catch(e => this.log(`read_sync skipped: ${e.message}`))
-        const quiet = fresh.length > SPOOL_QUIET_OVER
-        let quietN = 0, quietLast = null
+        const quiet = fresh.length > SPOOL_QUIET_OVER; let quietN = 0, quietLast = null
         for (const m of messages) {
-          if (!forMe(m)) continue   // 不是寄給本視窗（或還沒過期的舊名）的絕不處理、不 ack
+          if (!forMe(m)) continue
           try {
             if (!this.seen.has(m.id)) {
               this.seen.add(m.id)
@@ -422,7 +422,7 @@ export class AsnCore {
         }
         if (itemErr) this.#setConn('off', '有信件處理失敗（已跳過，詳見記錄）')
       }
-    } catch (e) { this.log(`pull failed (${why}): ${e.message}`); this.#setConn('off', connReason(e)) }
+    } catch (e) { this.log(`pull failed (${why}): ${e.message}`); const had = this.inboxOk; this.inboxOk = false; this.#setConn('off', connReason(e)); if (had) this.emit('state') }
     finally { this.pulling = false }
     void this.refreshSentStatus(why)
   }

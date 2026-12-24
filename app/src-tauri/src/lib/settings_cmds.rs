@@ -106,7 +106,7 @@ pub(super) async fn device_name_align(app: State<'_, App>, auth: State<'_, auth:
 #[cfg(feature = "gui")]
 #[tauri::command(async)]
 pub(super) fn store_load(app: State<'_, App>, name: String) -> Result<Option<String>, String> {
-    Ok(settings::load_text(&app.data_dir, settings::RawName::parse(&name).map_err(|e| e.0)?))
+    settings::load_text(&app.data_dir, settings::RawName::parse(&name).map_err(|e| e.0)?)
 }
 
 #[cfg(feature = "gui")]

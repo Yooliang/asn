@@ -117,16 +117,15 @@ export async function listLaunchers(deps: LaunchDeps, actor: string, ids?: unkno
   return { status: 200, body: r.data };
 }
 
-// 機器橋回報的啟動設定摘要：只留 profile 的 id／label、cwd 白名單、每小時上限（指令內容一律不上傳）
-// 啟動設定摘要裡「這台 pi 能用的模型」（#443／#444）：只留 { provider, model }，格式照 pi-models.mjs 的 SAFE，最多 200 筆；不合格的筆數丟掉，不整份拒收
 export const PI_MODELS_MAX = 200;
-export function sanitizePiModels(v: unknown): { provider: string; model: string }[] | null {
+type PiModel = { provider: string; model: string; thinking?: boolean };
+export function sanitizePiModels(v: unknown): PiModel[] | null {
   if (!Array.isArray(v)) return null;
-  const out: { provider: string; model: string }[] = [];
+  const out: PiModel[] = [];
   for (const e of v) {
     if (out.length >= PI_MODELS_MAX) break;
-    const provider = (e as Json)?.provider, model = (e as Json)?.model;
-    if (typeof provider === "string" && typeof model === "string" && isValidModelId(provider) && isValidModelId(model)) out.push({ provider, model });
+    const provider = (e as Json)?.provider, model = (e as Json)?.model, thinking = (e as Json)?.thinking;
+    if (typeof provider === "string" && typeof model === "string" && isValidModelId(provider) && isValidModelId(model)) out.push({ provider, model, ...(typeof thinking === "boolean" ? { thinking } : {}) });
   }
   return out;
 }
