@@ -34,8 +34,9 @@ import { NOTICE_TAB, isNoticeFriend } from '../../lib/notice/notice.mjs'
 import { activeFriends } from '../../lib/partner/archive.mjs'
 import { loggedOutFromCli, loggedOutFromStates, vendorStatesOf } from '../../lib/launch/auto-run.mjs'
 import { watchAccountEvents } from '../../lib/account/account-events.mjs'
-import { ROSTER_POLL_MS, rosterAccountCount, rosterView } from '../../lib/account/account-roster.mjs'
+import { ROSTER_POLL_MS, nodeLabelOf, rosterAccountCount, rosterView } from '../../lib/account/account-roster.mjs'
 import { codexLine, createAccountsUi } from '../../lib/account/claude-accounts.mjs'
+import { createAccountsLedger, keepAccountsLedger } from '../../lib/account/accounts-ledger.mjs'
 import { createAgentInstall } from '../../lib/launch/agent-install.mjs'
 import { createReloginFlow } from '../../lib/account/relogin-flow.mjs'
 import { createAuthPending } from '../../lib/account/auth-pending.mjs'
@@ -276,9 +277,9 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       try { await voiceApi.cfgSet(next); Object.assign(voiceCfg, next); voiceMsg.value = ''; void refreshVoice() }
       catch (e) { voiceMsg.value = plainMessage(e) }
     }
-    // 設定頁「帳號」（檔案操作全在 Rust 端）：Claude 帳號庫、Codex 目前登入、遠端設備的 Claude 帳號切換
+    const accountsLedger = caps.hostAgents && caps.accountRoster ? createAccountsLedger({ api: makeAccountsApi(invoke) }) : null
     const accounts = createAccountsUi({
-      invoke, transport: accountSwitchApi, reactive,
+      invoke, transport: accountSwitchApi, reactive, ledger: accountsLedger,
       devices: () => launchDeviceRowsList.value.filter(d => d.key !== info.node && asnMap.value[d.key]),
       remoteRun: isPhone ? acctRowRun(mobileAccountApi) : null,
       nodeLabel: n => launchDeviceRowsList.value.find(d => d.key === n)?.label ?? n,
@@ -398,9 +399,9 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       reports: authPending.mark(accounts.state.reports), roster: accounts.state.roster, claudeState: accounts.state.quotaState,
       self: { claude: accounts.state.list.map(a => (a.current === true && accounts.state.loginFailed === true ? { ...a, login_failed: true } : a)), grok: accounts.state.grok, codex: { loggedIn: Boolean(accounts.state.codex), text: codexLine(accounts.state.codex, accounts.state.codexErr) } },
     }), { friends: friends.value, selfNode: info.node, pins: chatPins.value }))
+    if (accountsLedger) keepAccountsLedger({ watch, computed, state: accounts.state, ledger: accountsLedger, devices: () => deviceTree.value, nodeLabel: () => nodeLabelOf(friends.value, { nodeNames: nodeNames.value }) })
     setDeviceShown(node => visibleRows(deviceTree.value).some(d => d.key === node))
     watch(deviceTree, rows => { const next = nextCloudNodes(cloudMem.value, rows); if (!sameNodes(next, cloudMem.value)) { cloudMem.value = next; saveCloudNodes(next) } })
-    // 開新夥伴第 2 頁廠牌卡的「尚未登入」（#2354）：本機看偵測得到的登入（Claude、Codex）加帳號庫（Grok）；別台看它的帳號回報，回報沒收到、過期的不標。Gemini 偵測不到登入，永遠不標
     watch([deviceTree, cliStatus, acctReady, () => partnerDlg.node], () => {
       const node = partnerDlg.node
       const states = vendorStatesOf(deviceTree.value.find(d => d.key === node))

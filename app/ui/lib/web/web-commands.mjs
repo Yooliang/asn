@@ -41,7 +41,7 @@ export const WEB_BACKEND_COMMANDS = Object.freeze({
 export const WEB_SUPPORTED_COMMANDS = Object.freeze([...WEB_LOCAL_COMMANDS, ...Object.keys(WEB_BACKEND_COMMANDS), ...WEB_CUSTOM_COMMANDS])
 
 export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
-  'acct_remote_allow_get', 'acct_remote_allow_set', 'acct_remote_apply', 'acct_remote_decline', 'acct_remote_pending', 'acct_remote_report', 'ads_fetch', 'agent_models',
+  'accounts_ledger_read', 'accounts_ledger_save', 'acct_remote_allow_get', 'acct_remote_allow_set', 'acct_remote_apply', 'acct_remote_decline', 'acct_remote_pending', 'acct_remote_report', 'ads_fetch', 'agent_models',
   'agent_setup_cancel', 'agent_setup_plan', 'agent_setup_remote_allow_get', 'agent_setup_remote_allow_set', 'agent_setup_start', 'ai_cli_detect', 'ai_cli_install',
   'ai_cli_login', 'ai_cli_status', 'android_acct_cancel', 'android_acct_list', 'android_acct_roster', 'android_acct_status', 'android_acct_switch', 'android_known_answer',
   'android_known_challenge', 'android_known_confirm', 'android_known_forget', 'android_known_list', 'android_known_restore', 'android_known_token', 'android_launch',
