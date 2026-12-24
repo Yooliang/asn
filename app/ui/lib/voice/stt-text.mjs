@@ -1,14 +1,8 @@
-// 語音辨識結果的整理（純函式，移植自舊專案的 Voice/SpeechToText.cs 的 SttText）：
-// 去掉 Whisper 在安靜時會冒出來的雜訊標記、整句都是「靜音幻覺」（字幕製作者、謝謝觀看、請訂閱…）就丟掉、簡轉繁、判斷是不是空的。
 import { SIMPLIFIED, TRADITIONAL } from './s2t-table.mjs'
 import { LETTERS, WORDS, WORD_MAX, placeWords } from './s2t-words.mjs'
 
-// [音樂]、(掌聲)、（笑）、♪…、【字幕】等括號整段與音符
 const NOISE = /\[[^\]]*\]|\([^)]*\)|（[^）]*）|【[^】]*】|[♪♫♬]+/g
-// Whisper 在靜音／雜訊上常幻覺出來的影片片尾。比對前已轉繁體、去掉空白與標點、轉小寫。
-// 整句都由這些片段組成才算幻覺；句子裡只是提到（「我在做字幕製作的工作」）不算。
-// 會接人名（\w{0,N}）的片段，前面一定要有「製作／提供／由／by…」這類字，不然「字幕太小了」也會被當成「字幕＋人名」吃掉。
-const W = '[\\p{L}\\p{N}_]'   // .NET 的 \w 含中文，JS 的 \w 不含：這裡明寫
+const W = '[\\p{L}\\p{N}_]'
 const HALLUCINATION_PART = new RegExp(
   '(字幕)?(由)?amara(org)?(社群|社區|社羣)?(提供)?(的)?(字幕)?' +
   `|(中文|中英|簡體|繁體)?字幕(製作|製作者|製作人|提供|翻譯|校對|志願者|志愿者|組|君|由|by)(人|者)?(by|由)?${W}{0,8}` +
@@ -27,7 +21,6 @@ const MAP = new Map()
   for (let i = 0; i < Math.min(s.length, t.length); i++) MAP.set(s[i], t[i])
 }
 
-/** 簡體 → 繁體（字對字） */
 export function s2t(text) {
   if (!text) return text
   const chars = [...placeWords(text)]
