@@ -78,15 +78,15 @@ export function usePaneCompose({
     const follow = useFollowLatest(msgsEl)
     const scrollDown = follow.goLatest
     onUpdated(follow.noteAsk)
-    // ---- 往上捲自動載入更舊的信：捲到距頂端 120px 內就向樞紐要；載入後停在原本看的那一則 ----
-    const older = reactive({})   // 好友 id → 'loading'｜'done'（沒有更早的了）
-    let armed = true, keep = null, holdUntil = 0   // holdUntil：跳到某一則的捲動期間不自動載入更舊的（#1530）；armed：上次失敗後要先離開頂端才再試；keep：載入前的 scrollTop／scrollHeight（載入完成後補償）
-    const getKeep = () => keep, setKeep = v => { keep = v }, setHoldUntil = v => { holdUntil = v }   // 跳到某一則（jumpToSeq）要借用 keep、改 holdUntil：這三個變數留在這一段，別段只能透過這三支讀寫（#2479 清債，切檔才加）
+    const older = reactive({})
+    let armed = true, keep = null, holdUntil = 0
+    const getKeep = () => keep, setKeep = v => { keep = v }, setHoldUntil = v => { holdUntil = v }
     const noteText = computed(() => olderNote(older[props.friend?.id], props.log.length > 0))
     function applyKeep() {
-      const el = msgsEl.value
-      if (el && keep) el.scrollTop = keepScroll(keep.top, keep.h, el.scrollHeight)
+      const el = msgsEl.value, was = keep
       keep = null
+      if (follow.atLatest()) return scrollDown()
+      if (el && was) el.scrollTop = keepScroll(was.top, was.h, el.scrollHeight)
     }
     let loadedMore = false
     function trimAtBottom(el) {
@@ -109,8 +109,8 @@ export function usePaneCompose({
       if (r?.added > 0) loadedMore = true
       older[id] = r && r.more === false ? 'done' : undefined
       await nextTick()
-      applyKeep()
-      await checkTop()   // 補償後仍在頂端附近（例如這批很短）就接著載入下一批
+      await applyKeep()
+      await checkTop()
     }
     function onScroll() {
       const el = msgsEl.value
