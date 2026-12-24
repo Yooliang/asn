@@ -49,3 +49,13 @@ test('#5998 遠端控制：存成功才把畫面改成新值；存失敗畫面�
   assert.equal(launchPrefs.claudeRemoteControl, false)
   assert.equal(launchMsg.value, '', '下次存好就把錯誤字拿掉')
 })
+
+test('#5998 還沒從帳號讀到安全性設定：設定頁照實寫出來，這句不存進啟動設定檔', async () => {
+  const { normalizeLaunchPrefs, launchPrefsToSave } = await import('../../ui/lib/launch/launch-prefs.mjs')
+  const p = normalizeLaunchPrefs({ claudeRemoteControl: false, accountSecurityPending: '還沒從帳號讀到安全性設定' })
+  assert.equal(p.accountSecurityPending, '還沒從帳號讀到安全性設定')
+  assert.equal(normalizeLaunchPrefs({ accountSecurityPending: null }).accountSecurityPending, '')
+  assert.equal('accountSecurityPending' in launchPrefsToSave(p), false)
+  const panel = fs.readFileSync(new URL('../../ui/lib/settings/settings-panel.mjs', import.meta.url), 'utf8')
+  assert.equal(panel.split('<small v-if="st.launch?.accountSecurityPending" role="status">').length - 1, 2, '電腦版與手機版的遠端控制列都寫')
+})

@@ -3428,15 +3428,15 @@ fn 伺服器終端設定_被系統設定固定時拒絕改_不寫檔() {
 static TERM_SERVER_STATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[test]
-fn _5998_允許移動設備查看終端_照帳號值_沒有帳號值照起始值開_這台舊的設定不再讀() {
+fn _5998_允許移動設備查看終端_照帳號值_還沒讀到不比這台原本的寬_讀到後這台舊的設定不再讀() {
     let data = tempfile::tempdir().unwrap();
     std::fs::write(super::settings_path(data.path()), r#"{"allow_remote_launch":false,"mobile_view_off":true,"perm_phone_off":true}"#).unwrap();
     let s = super::read_settings(data.path());
-    assert!(s.allow_remote_launch && !s.mobile_view_off && !s.perm_phone_off, "沒有帳號值照起始值：開新夥伴開、查看終端開、權限框開");
-    assert!(super::read_settings_file(data.path()).mobile_view_off, "舊的本機鍵還在檔裡，只是不讀");
+    assert!(!s.allow_remote_launch && s.mobile_view_off && s.perm_phone_off && super::read_settings_file(data.path()).mobile_view_off, "還沒讀到帳號值：這台原本關著的不打開；舊的本機鍵還在檔裡");
+    let s = crate::settings::account_security::put(data.path(), "perm_phone", true).map(|()| super::read_settings(data.path())).unwrap();
+    assert!(s.allow_remote_launch && !s.perm_phone_off, "讀到帳號值後照帳號值，沒設過的照起始值，這台舊的不再讀");
     crate::settings::account_security::put(data.path(), "remote_launch", true).unwrap();
-    crate::settings::account_security::put(data.path(), "mobile_view", false).unwrap();
-    let s = super::read_settings(data.path());
+    let s = crate::settings::account_security::put(data.path(), "mobile_view", false).map(|()| super::read_settings(data.path())).unwrap();
     assert!(s.view_allowed(false), "電腦照常可以看");
     assert!(!s.view_allowed(true), "移動設備不行");
     let off = super::BridgeSettings { allow_remote_launch: false, ..Default::default() };

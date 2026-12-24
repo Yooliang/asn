@@ -260,7 +260,9 @@ mod tests {
     fn 遠端管理總開關_每次重讀_照帳號值_起始開() {
         let d = tempfile::tempdir().unwrap();
         let on = crate::bridge::remote_management_on;
-        assert!(on(d.path()), "帳號沒設過＝照起始值（開）");
+        assert!(!on(d.path()), "還沒讀到帳號值，這台原本關著就關");
+        assert!(crate::settings::account_security::save_from(d.path(), &serde_json::json!({ "security": {} })));
+        assert!(on(d.path()), "後台回了、帳號沒設過＝照起始值（開）");
         crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
         assert!(!on(d.path()), "帳號關了下一次就生效");
         crate::settings::account_security::put(d.path(), "remote_launch", true).unwrap();
@@ -268,7 +270,7 @@ mod tests {
         crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
         assert!(!on(d.path()), "關回去下一次就生效");
         std::fs::write(crate::settings::account_security::cache_path(d.path()), "{壞掉").unwrap();
-        assert!(on(d.path()), "帳號值的副本壞了＝照起始值（開）");
+        assert!(!on(d.path()), "帳號值的副本壞了，不比這台原本的寬");
     }
     #[test]
     fn 取指令的閘_同一個閘在呼叫之間翻開關_每次都照當下的設定() {

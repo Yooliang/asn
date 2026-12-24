@@ -1,6 +1,5 @@
 use super::config::LaunchConfig;
 use super::profiles::{LaunchMode, Profile, CLAUDE_DEFAULT_ARGS};
-#[cfg(test)]
 use serde_json::Value;
 use std::path::Path;
 
@@ -8,13 +7,20 @@ pub(crate) const FLAG: &str = "--remote-control";
 pub(crate) const NAME_SLOT: &str = "{name}";
 pub const PREF_KEY: &str = "claudeRemoteControl";
 
-#[cfg(test)]
 pub fn enabled(prefs: &Value) -> bool {
     prefs.get(PREF_KEY).and_then(Value::as_bool) == Some(true)
 }
 
 pub fn pref_on(data_dir: &Path) -> bool {
-    crate::settings::account_security::current(data_dir).remote_control
+    on_with(data_dir, crate::settings::account_security::read(data_dir))
+}
+
+pub fn on_with(data_dir: &Path, read: (crate::settings::account_security::AccountSecurity, crate::settings::account_security::Known)) -> bool {
+    let local = || super::prefs::launch_prefs_get_sync(data_dir).is_ok_and(|p| enabled(&p));
+    if read.1 == crate::settings::account_security::Known::Read {
+        return read.0.remote_control;
+    }
+    crate::settings::account_security::no_looser(read, crate::settings::account_security::AccountSecurity { remote_control: local(), ..crate::settings::account_security::LOCAL_ALL_ON }).remote_control
 }
 
 fn options_end(args: &[String]) -> usize {

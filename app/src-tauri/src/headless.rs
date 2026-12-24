@@ -217,6 +217,9 @@ fn prepare_work_dir(home: &crate::home::HomeInfo, node: &str, work_dir: &std::pa
 
 fn login_hint(dir: &std::path::Path, id: &str) -> String {
     let work_dir = crate::identity::work_dir(dir, id);
+    if crate::settings::account_security::known(&work_dir) != crate::settings::account_security::Known::Read {
+        return "還沒從帳號讀到遠端管理的設定，橋跑起來連上後台就照帳號的值；要改請到電腦版 ASN 的「設定 → 安全性」".into();
+    }
     if crate::bridge::remote_management_on(&work_dir) {
         return "遠端管理已開啟（全帳號）；要關閉請到電腦版 ASN 的「設定 → 安全性」改".into();
     }

@@ -1,6 +1,7 @@
 use super::*;
 
 const NOW: u64 = 1_000_000;
+pub(crate) static USER_OFF_TEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn offer(key: &str, hash: &str) -> (String, String) {
     (key.to_string(), hash.to_string())
@@ -36,6 +37,7 @@ fn 能力名稱與後台三處一致() {
 
 #[test]
 fn 能力來源_開著帶_關著不帶_合起來只有一個物件() {
+    let _g = USER_OFF_TEST.lock().unwrap_or_else(|e| e.into_inner());
     assert_eq!(serve_caps().unwrap(), serde_json::json!({ "ask_serve": 1 }));
     assert_eq!(show_caps().unwrap(), serde_json::json!({ "ask_show": 2 }));
     assert_eq!(crate::relay::merge_caps([serve_caps(), show_caps()]), Some(serde_json::json!({ "ask_serve": 1, "ask_show": 2 })));

@@ -29,6 +29,35 @@ async fn 每分鐘同步_存下帳號值並更新權限框開關_後台沒帶或
     h.core.account_security_tick(far + 3 * SYNC_GAP).await;
     assert!(current(data.path()).perm_phone);
     assert_eq!(applied.lock().unwrap().len(), 2);
+    h.fr.st.lock().unwrap().account_flags = Some(flags(false));
+    crate::settings::account_security::forget(data.path()).unwrap();
+    h.core.account_security_tick(far + 3 * SYNC_GAP + 10_000).await;
+    assert!(!current(data.path()).perm_phone, "登入、換帳號清掉副本後，十秒內就再讀，不等下一分鐘");
+    assert_eq!(applied.lock().unwrap().len(), 3);
+}
+
+#[test]
+fn 同步間隔_讀到後一分鐘一次_還沒讀到或副本壞了十秒再試() {
+    use crate::bridge::core::account_security_sync::due;
+    assert!(due(5, 0, true), "開機第一次馬上讀");
+    assert!(!due(60_999, 1_000, true) && due(61_000, 1_000, true));
+    assert!(!due(10_999, 1_000, false) && due(11_000, 1_000, false));
+}
+
+#[tokio::test]
+#[allow(clippy::await_holding_lock)]
+async fn 權限框開關的正式接線_同步存好後照帳號值改這台的開關() {
+    let _g = crate::perm_remote::ask_tests::USER_OFF_TEST.lock().unwrap_or_else(|e| e.into_inner());
+    let h = harness(&[("T-乙", "idle")]).await;
+    let d = tempfile::tempdir().unwrap();
+    crate::settings::account_security::put(d.path(), "remote_launch", true).unwrap();
+    for perm in [false, true, false, true] {
+        crate::settings::account_security::put(d.path(), "perm_phone", perm).unwrap();
+        (h.core.security_applied)(d.path());
+        assert_eq!(crate::perm_remote::user_off(), !perm, "預設接到 refresh_perm_phone：帳號權限框 {perm}");
+    }
+    crate::bridge::refresh_perm_phone(d.path());
+    assert!(!crate::perm_remote::user_off());
 }
 
 const SYNC_GAP: u64 = 60_000;

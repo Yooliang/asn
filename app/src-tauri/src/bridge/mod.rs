@@ -149,7 +149,10 @@ pub fn refresh_perm_phone(data_dir: &Path) {
 }
 
 pub fn read_settings(data_dir: &Path) -> BridgeSettings {
-    with_account(read_settings_file(data_dir), crate::settings::account_security::current(data_dir))
+    let file = read_settings_file(data_dir);
+    let local = crate::settings::account_security::AccountSecurity { remote_launch: file.allow_remote_launch, mobile_view: !file.mobile_view_off, perm_phone: !file.perm_phone_off, ..crate::settings::account_security::LOCAL_ALL_ON };
+    let a = crate::settings::account_security::no_looser(crate::settings::account_security::read(data_dir), local);
+    with_account(file, a)
 }
 pub fn read_settings_file(data_dir: &Path) -> BridgeSettings {
     doc_to_settings(&crate::settings::peek_in::<crate::settings::BridgeDoc>(data_dir).value)
