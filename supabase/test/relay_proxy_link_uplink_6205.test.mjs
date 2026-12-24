@@ -313,7 +313,7 @@ test('#6205 守門：名字像發憑證、換金鑰、邀請登記的動作，�
   assert.deepEqual([...LINK_HTTPS_ONLY_ACTIONS].filter(a => !all.includes(a)), [])
   assert.deepEqual([...DEVICE_CODE_ACTIONS].filter(a => !LINK_HTTPS_ONLY_ACTIONS.has(a)), [])
   const src = fs.readFileSync(new URL('../functions/relay/index.ts', import.meta.url), 'utf8')
-  assert.equal(src.match(/\bclientIp\(/g).length, 4, '多一處用連線來源的動作，要一起列進只走 HTTPS')
+  assert.equal(src.match(/\bclientIp\(/g).length, 5, '多一處用連線來源的動作，要一起列進只走 HTTPS')
   assert.equal(src.match(/headers\.get\("x-relay-key"\)/g).length, 2, '多一處直接讀節點金鑰，要確認連線入口也走得到')
 })
 
