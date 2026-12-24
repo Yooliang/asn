@@ -164,3 +164,17 @@ Deno.test("發起：範圍沒帶是看畫面、可以是打字，其他不收；
     }
   }
 });
+
+Deno.test("發起失敗分得出是時間不準（#7415）：資料庫說格式不對，而期限不在 0～630 秒內，才回 clock_off", async () => {
+  const at = (s: number) => new Date(Date.now() + s * 1000).toISOString();
+  const go = async (expires_at: string, error = "bad_request") => {
+    const m = mk({ error });
+    const r = await handleTermViewAction(m.deps, me, "term_view_start", { ...start, expires_at }, USER);
+    assertEquals([m.calls.length, m.rung.length], [1, 0]);
+    return [r.status, r.body.error];
+  };
+  assertEquals(await go(at(660)), [400, "clock_off"]);
+  assertEquals(await go(at(-5)), [400, "clock_off"]);
+  assertEquals(await go(at(600)), [400, "bad_request"]);
+  assertEquals(await go(at(660), "forbidden"), [403, "forbidden"]);
+});
