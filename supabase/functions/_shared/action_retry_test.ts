@@ -26,6 +26,7 @@ Deno.test("#6205 能不能重送：讀取可以；帶鍵的要真的帶了鍵；
   assertEquals(canResend("send", { client_id: "0f8fad5b-d9cb-469f-a165-70867728950e" }), true);
   for (const body of [null, undefined, {}, { client_id: "" }, { client_id: null }, { client_id: true }, { since: 0 }]) assertEquals(canResend("send", body), false);
   assertEquals(canResend("room_read", { since: 0 }), true);
-  assertEquals(canResend("room_read", { room: "r" }), false);
+  assertEquals(canResend("room_read", { since: "0" }), true);
+  for (const since of [undefined, null, "", "abc", " 0", "1.5", "1".repeat(16), -1, 1.5, true]) assertEquals(canResend("room_read", { room: "r", since }), false, `since=${since}`);
   for (const a of ["set_name", "roster", "asn_presence", "launch", "partner_op", "term_req_take", "acct_list", "tts", "register", "leave"]) assertEquals(canResend(a, { client_id: "x" }), false, a);
 });
