@@ -6,6 +6,13 @@ import { skillVersionInfo } from '../../site_official/make-skill-version.mjs'
 export const SRC = path.join(repoRoot, 'plugins', 'cloud-agent')
 export const TEMPLATE = path.join(SRC, 'doc', 'asn-cloud-agent.tpl.md')
 export const OUT_DIR = path.join(repoRoot, 'site_official', 'public', 'skill')
+export const SHARED_FILES = {
+  'link/inbox-ledger.mjs': 'app/ui/lib/link/inbox-ledger.mjs',
+  'link/room-cursor.mjs': 'app/ui/lib/link/room-cursor.mjs',
+  'muse/ledger_rules.py': 'plugins/muse/ledger_rules.py',
+  'muse/ledger_files.py': 'plugins/muse/ledger_files.py',
+  'muse/ledger_mail.py': 'plugins/muse/ledger_mail.py',
+}
 const PLACEHOLDER = /^\{\{檔:([\w./-]+)\}\}$/
 const TEMPLATE_VERSION = {
   recv: /const ASN_VERSION = '(\d+\.\d+\.\d+)'/,
@@ -28,6 +35,9 @@ export function versionProblems({ recv, poll, muse }, packageVersion) {
   return ahead ? [`範本寫的主版號 ${found.recv} 比目前主版號 ${packageVersion} 新`] : []
 }
 
+const sourcePath = (srcDir, name) => (SHARED_FILES[name] ? path.join(repoRoot, SHARED_FILES[name]) : path.join(srcDir, name))
+export const sourceText = (name, srcDir = SRC) => fs.readFileSync(sourcePath(srcDir, name), 'utf8').replace(/\r\n/g, '\n')
+
 export function renderDoc(srcDir = SRC, asn = asnVersion(srcDir)) {
   const template = fs.readFileSync(path.join(srcDir, 'doc', 'asn-cloud-agent.tpl.md'), 'utf8').replace(/\r\n/g, '\n')
   const used = []
@@ -35,7 +45,7 @@ export function renderDoc(srcDir = SRC, asn = asnVersion(srcDir)) {
     const m = PLACEHOLDER.exec(line)
     if (!m) return line
     used.push(m[1])
-    return fs.readFileSync(path.join(srcDir, m[1]), 'utf8').replace(/\r\n/g, '\n').replace(/\n$/, '')
+    return sourceText(m[1], srcDir).replace(/\n$/, '')
   }).join('\n').replaceAll('{{主版號}}', asn)
   return { md, used }
 }

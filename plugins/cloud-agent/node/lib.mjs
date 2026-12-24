@@ -95,7 +95,7 @@ export function ensureDir(d) { fs.mkdirSync(d, { recursive: true, mode: 0o700 })
 export function writeAtomic(file, data) {
   const tmp = `${file}.${process.pid}.tmp`
   const fd = fs.openSync(tmp, 'w', 0o600)
-  try { fs.writeSync(fd, data); fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
+  try { fs.writeFileSync(fd, data); fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
   fs.renameSync(tmp, file)
 }
 
@@ -105,7 +105,7 @@ export function appendDurable(file, line) {
     const size = fs.fstatSync(fd).size
     let prefix = ''
     if (size > 0) { const b = Buffer.alloc(1); fs.readSync(fd, b, 0, 1, size - 1); if (b[0] !== 0x0a) prefix = '\n' }
-    fs.writeSync(fd, prefix + line + '\n'); fs.fsyncSync(fd)
+    fs.writeFileSync(fd, prefix + line + '\n'); fs.fsyncSync(fd)
   } finally { fs.closeSync(fd) }
 }
 
