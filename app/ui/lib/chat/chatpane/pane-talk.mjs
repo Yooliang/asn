@@ -15,6 +15,7 @@ import { githubUrl, refOf, refRange, refTip } from '../msg-ref.mjs'
 import { clearAndFocus, focusCompose, focusComposeNow } from './focus.mjs'
 import { codeOf, copyOut } from '../copy-actions.mjs'
 import { NOTICE_CHAT_LEAD, noticeChatBody, noticeScreen } from '../../notice/notice.mjs'
+import { noticeBody } from '../../notice/notice-text.mjs'
 import { createJumpLand } from '../jump-land.mjs'
 
 const { nextTick, ref, watch, computed, onBeforeUnmount, onMounted } = Vue
@@ -240,7 +241,7 @@ export function usePaneTalk({
     // 對方（通話對象）回信最後一行的結束記號不顯示在對話裡，改顯示一行小提示
     // 同名兩個視窗的說明（#584）：記號行改成「關掉」按鈕；自己寄出的關閉指令改顯示白話
     const shownBody = m => {
-      const b = m?.k === 'them' ? splitCallEnd(m.text) : { text: shownMine(m?.text), ends: false }
+      const b = m?.k === 'them' ? splitCallEnd(isNotice.value ? noticeBody(m) : m.text) : { text: shownMine(m?.text), ends: false }
       const d = m?.k === 'them' && !isRoom.value ? splitDupMark(b.text) : { text: b.text, wins: [] }
       const body = splitQuote(d.text).body   // 開頭的引用行改畫成引用列，不重複顯示在內文
       // 要回某位夥伴對話按的通知（#3083）：加引導句，終端畫面收起來

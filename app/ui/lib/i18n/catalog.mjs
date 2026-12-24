@@ -3,6 +3,8 @@ export const CATALOG = {
   "accounts.count_other": { "zh-Hant": "{count} 個帳號", "en": "{count} accounts" },
   "chat.no_such_message": { "zh-Hant": "群組裡還沒有第 {n} 則。", "en": "Message {n} isn't in this group yet." },
   "common.cancel": { "zh-Hant": "取消", "en": "Cancel" },
+  "common.list_separator": { "zh-Hant": "、", "en": ", " },
+  "common.quoted": { "zh-Hant": "「{item}」", "en": "“{item}”" },
   "notice.account_continued.done": { "zh-Hant": "{device}：夥伴「{name}」停在換帳號的畫面，ASN 已替你選繼續。不想自動選，到設定頁關掉。", "en": "{device}: Partner “{name}” stopped at the screen for switching accounts, and ASN chose Continue for you. To turn this off, go to Settings." },
   "notice.account_stuck.choose": { "zh-Hant": "{device}：夥伴「{name}」停在換帳號的畫面，請自己選。", "en": "{device}: Partner “{name}” stopped at the screen for switching accounts. Make the choice yourself." },
   "notice.app_crash.reopened": { "zh-Hant": "這台電腦上的 ASN 剛才意外關閉，現在已重新開啟。關閉期間夥伴會顯示離線，請到名單確認它們都回來了。", "en": "ASN on this computer closed unexpectedly and is open again. Partners show as offline while it’s closed. Check the list to make sure they’re all back." },

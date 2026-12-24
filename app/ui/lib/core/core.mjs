@@ -19,6 +19,7 @@ import { createContextWatch } from '../account/context-usage.mjs'
 import { announcesLogin } from '../partner/partner-status.mjs'
 import { routeMail, stubFriend } from '../partner/routing.mjs'
 import { NOTICE_ID, isLegacyNoticeFriend, isMergedAway, isNoticeFriend, isNoticeKind, isSystemNotice, noticeFriend } from '../notice/notice.mjs'
+import { noticeCodeOf } from '../notice/notice-text.mjs'
 import { hasNudge, hueOf, initial, plain, stripNudge, stripReplyHead, unwrapShell } from '../chat/text.mjs'
 import { friendlySendError } from '../partner/display-only.mjs'
 import { notify, messageText } from '../notice/notify.mjs'
@@ -451,7 +452,7 @@ export class AsnCore {
     const dup = lg.some(x => x.id === rid || x.id === m.id || x.rid === rid)
     if (shown && !nudge && !dup && m.unaddressed === true) notify('mail_unaddressed', { peer: plain(f.nick) }, this.#recordCtx(r.id, { t }))
     if (shown && cmdChat) { if (!dup) notify('command_reply', { text }, this.#recordCtx(r.id, { rid, t })); f.lastAt = t }
-    else if (shown) { if (!dup) lg.push({ k: 'them', text, t, id: rid, ...(inNotice ? { dev: this.#deviceNameOf(m), ...(isNoticeKind(m.kind) ? { kind: m.kind.slice(0, 64) } : {}), ...(typeof m.from_node === 'string' && m.from_node ? { node: m.from_node.slice(0, 64) } : {}), ...(isPartnerId(m.about_partner_id) ? { about: m.about_partner_id } : {}) } : {}), ...(photos.length ? { photos } : {}) }); f.lastAt = t; f.replyTo = m.id; if (f.localArchived) { f.localArchived = false; f.archived = false } }
+    else if (shown) { if (!dup) lg.push({ k: 'them', text, t, id: rid, ...(inNotice ? { dev: this.#deviceNameOf(m), ...(isNoticeKind(m.kind) ? { kind: m.kind.slice(0, 64), ...noticeCodeOf(m) } : {}), ...(typeof m.from_node === 'string' && m.from_node ? { node: m.from_node.slice(0, 64) } : {}), ...(isPartnerId(m.about_partner_id) ? { about: m.about_partner_id } : {}) } : {}), ...(photos.length ? { photos } : {}) }); f.lastAt = t; f.replyTo = m.id; if (f.localArchived) { f.localArchived = false; f.archived = false } }
     if (m.reply_to) this.#markReplied(m.reply_to, typeof m.created_at === 'string' ? m.created_at : new Date(t).toISOString())
     const visible = await withTimeout(this.isChatVisible(r.id), this.stepMs, 'isChatVisible').catch(() => false)
     f = this.friends.get(r.id) ?? f

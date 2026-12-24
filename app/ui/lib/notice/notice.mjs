@@ -1,6 +1,7 @@
 import { LEGACY_UNNAMED } from '../device/device-known.mjs'
 import { findNumberedOptions, isRuleRow } from '../term/term-keys.mjs'
 import { friendId, isPartnerId } from '../partner-id.mjs'
+import { noticeBody } from './notice-text.mjs'
 // 系統通知的共用判斷（#848，電腦與手機共用；Rust 橋與後台有各自一份同規則的實作，改動要一起改）。
 // 純函式，node 與瀏覽器都能跑。
 
@@ -147,8 +148,9 @@ export const NOTICE_SCREEN_LABEL = '看當時畫面'
 export function noticeChatBody(m) {
   const topic = goTopicOf(m?.kind)
   if (!topic || !NOTICE_GO[topic].needPartner || !isPartnerId(m.about)) return null
-  const screen = noticeScreen(m.text)?.screen ?? ''
-  return { title: noticeLines(m.text).title, rest: screen ? '' : noticeRest(m.text), screen }
+  const text = noticeBody(m)
+  const screen = noticeScreen(text)?.screen ?? ''
+  return { title: noticeLines(text).title, rest: screen ? '' : noticeRest(text), screen }
 }
 export const CONTEXT_NOTICE_KEY = 'context_near_full'
 export const CONTEXT_NOTICE_KIND = 'local:context'
@@ -196,9 +198,10 @@ export function noticeRows(log, { unread = 0, opened = [], hideDev = [], chatSta
   const n = Math.max(0, Number(unread) || 0)
   return items.reverse().map(([m, i], pos) => {
     const key = rowKey(m, i)
-    const { title, summary } = noticeLines(m.text)
+    const text = noticeBody(m)
+    const { title, summary } = noticeLines(text)
     return {
-      key, title, summary, text: String(m.text ?? ''), rest: noticeRest(m.text), screen: noticeScreen(m.text)?.screen ?? '', t: Number(m.t) || 0, dev: devOf(m),
+      key, title, summary, text, rest: noticeRest(text), screen: noticeScreen(text)?.screen ?? '', t: Number(m.t) || 0, dev: devOf(m),
       kind: typeof m.kind === 'string' ? m.kind : '', node: typeof m.node === 'string' ? m.node.trim() : '', cat: noticeCategory(m.kind), go: noticeGoOf(m.kind, m.node, m.about, chatState), chat: noticeChatBody(m), unread: pos < n && !seen.has(key),
     }
   })

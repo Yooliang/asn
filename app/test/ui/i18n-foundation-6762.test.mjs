@@ -9,7 +9,7 @@ import { t } from '../../ui/lib/i18n/t.mjs'
 import { stripJsComments } from '../helpers/js-import-guard-2105.mjs'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
-const COMPOSED_PREFIXES = ['err.']
+const COMPOSED_PREFIXES = ['err.', 'notice.']
 const known = key => Object.hasOwn(CATALOG, key) || Object.hasOwn(CATALOG, `${key}_one`) || Object.hasOwn(CATALOG, `${key}_other`)
 const lineOf = (source, at) => source.slice(0, at).split('\n').length
 

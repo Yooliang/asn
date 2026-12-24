@@ -2,6 +2,8 @@
   "accounts.count_other": "{count} 個帳號",
   "chat.no_such_message": "群組裡還沒有第 {n} 則。",
   "common.cancel": "取消",
+  "common.list_separator": "、",
+  "common.quoted": "「{item}」",
   "notice.account_continued.done": "{device}：夥伴「{name}」停在換帳號的畫面，ASN 已替你選繼續。不想自動選，到設定頁關掉。",
   "notice.account_stuck.choose": "{device}：夥伴「{name}」停在換帳號的畫面，請自己選。",
   "notice.app_crash.reopened": "這台電腦上的 ASN 剛才意外關閉，現在已重新開啟。關閉期間夥伴會顯示離線，請到名單確認它們都回來了。",

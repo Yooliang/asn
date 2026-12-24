@@ -3,6 +3,8 @@
   "accounts.count_other": "{count} accounts",
   "chat.no_such_message": "Message {n} isn't in this group yet.",
   "common.cancel": "Cancel",
+  "common.list_separator": ", ",
+  "common.quoted": "“{item}”",
   "notice.account_continued.done": "{device}: Partner “{name}” stopped at the screen for switching accounts, and ASN chose Continue for you. To turn this off, go to Settings.",
   "notice.account_stuck.choose": "{device}: Partner “{name}” stopped at the screen for switching accounts. Make the choice yourself.",
   "notice.app_crash.reopened": "ASN on this computer closed unexpectedly and is open again. Partners show as offline while it’s closed. Check the list to make sure they’re all back.",
