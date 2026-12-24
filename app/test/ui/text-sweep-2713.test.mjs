@@ -12,6 +12,7 @@ import { acctErrorText } from '../../ui/lib/account/acct-error.mjs'
 import { switchFailReason } from '../../ui/lib/account/switch-result.mjs'
 import { TEXT, createTaskManager, initialState } from '../../ui/lib/tasks/task-manager.mjs'
 import { PID } from '../fake-relay.mjs'
+import { SOURCES, readTable } from '../../../ci/gen-i18n-catalog.mjs'
 
 const rootUrl = new URL('../../', import.meta.url)
 const read = f => readFileSync(new URL(f, rootUrl), 'utf8').replace(/\r\n/g, '\n')
@@ -182,6 +183,20 @@ test('_2702_全域守門_使用者可見的白話檔不含內部詞', () => {
   assert.deepEqual(hits, [])
 })
 
+const ZH_HANT_ALLOW = {}
+export function zhHantInternalHits(table, allow = ZH_HANT_ALLOW) {
+  return Object.entries(table).filter(([key, text]) => INTERNAL.test(text) && !(key in allow)).map(([key, text]) => `${key} ${text}`)
+}
+test('#6707_全域守門_繁中字串表每個值不含內部詞_放行以鍵名登記', () => {
+  const file = SOURCES['zh-Hant']
+  const table = readTable(readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8'), file)
+  assert.ok(Object.keys(table).length > 0, '繁中字串表讀起來是空的')
+  assert.deepEqual(zhHantInternalHits(table), [])
+  assert.deepEqual(Object.keys(ZH_HANT_ALLOW).filter(key => !(key in table) || !INTERNAL.test(table[key])), [], '放行清單有對不到現行字串表的鍵')
+  assert.deepEqual(zhHantInternalHits({ 'x.y': '請看名冊' }), ['x.y 請看名冊'])
+  assert.deepEqual(zhHantInternalHits({ 'x.y': '請看名冊' }, { 'x.y': '理由' }), [])
+})
+
 const RS_FILES = ['bridge/engines/acp.rs', 'bridge/engines/acp_admin.rs', 'bridge/engines/acp_admin/fill.rs', 'bridge/engines/mod.rs', 'bridge/partner_ops.rs', 'bridge/partner_ops/addressed.rs', 'bridge/partner_ops/resume_ops.rs', 'bridge/engines/partner_queue.rs', 'bridge/engines/pi_adopt.rs', 'bridge/engines/acp_worker.rs', 'bridge/engines/acp_worker/admin.rs', 'bridge/engines/grok_adopt.rs', 'bridge/partner_ops/engine_ops.rs', 'launch/awaiting.rs', 'bridge/launcher/cancel.rs', 'launch/stuck_resume.rs', 'launch/auto_resume.rs', 'bridge/core/identity/withheld.rs', 'launch/switch.rs', 'launch/term_adopt.rs', 'launch/win_term.rs', 'bridge/engines/pi.rs', 'launch/mod.rs', 'accounts/account.rs']
 const RS_ALLOW = {
   'bridge/engines/acp_admin/fill.rs': ['缺少 workers 陣列', 'workers 位置對不上', '在原文裡不是物件', '備份之後、寫入之前設定檔被改過', '備份之後、寫入之前讀不到設定檔', '=補編號', '已替設定檔補固定編號', '設定檔讀不到', '設定檔不是 UTF-8', '設定檔不是合法的 JSON', '設定檔裡沒有這一筆', '設定檔裡有兩筆同一個固定編號', '沒有 name', '已改設定檔裡的名字'],
@@ -270,4 +285,23 @@ test('_2702_守門掃描範圍_真實檔案掃到的行數不是只有第一個 
     // 守門以前在第一個 cfg(test) 截斷：acp_admin.rs 第 26 行就截了。現在掃到的行數要比那個截斷點大得多（或整檔沒有 cfg(test)）
     if (firstCut >= 0 && firstCut < all / 2) assert.ok(scanned > firstCut + 20 || scanned >= all * 0.3, `${f}: 掃 ${scanned}／${all} 行，第一個 cfg(test) 在 ${firstCut + 1}（最後一個在 ${lastMod + 1}）`)
   }
+})
+
+export function sweepSourceProblems(files, readOne) {
+  if (!Array.isArray(files) || files.length === 0) return ['掃描清單是空的']
+  const problems = []
+  for (const f of files) {
+    let src
+    try { src = readOne(f) } catch (e) { problems.push(`${f} 讀不到（${e.code || e.message}）`); continue }
+    if (typeof src !== 'string' || src.trim() === '') problems.push(`${f} 是空的或只有空白`)
+  }
+  return problems
+}
+test('#6708_全域守門_UI_FILES與RS_FILES每支都存在且不是空的_清單空了也紅', () => {
+  assert.deepEqual(sweepSourceProblems(UI_FILES, f => read(f)), [])
+  assert.deepEqual(sweepSourceProblems(RS_FILES, f => read(`src-tauri/src/${f}`)), [])
+  assert.deepEqual(Object.keys(UI_ALLOW).filter(f => !UI_FILES.includes(f)), [])
+  assert.deepEqual(Object.keys(RS_ALLOW).filter(f => !RS_FILES.includes(f)), [])
+  assert.deepEqual(sweepSourceProblems([], () => 'x'), ['掃描清單是空的'])
+  assert.deepEqual(sweepSourceProblems(['a.mjs', 'b.mjs', 'c.mjs'], f => { if (f === 'a.mjs') throw Object.assign(new Error('gone'), { code: 'ENOENT' }); return f === 'b.mjs' ? ' \n' : 'const x = 1' }), ['a.mjs 讀不到（ENOENT）', 'b.mjs 是空的或只有空白'])
 })
