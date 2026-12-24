@@ -1,4 +1,4 @@
-import { createGroupApi, groupErrorText } from '../rooms/groups.mjs'
+import { PRIVACY_NOTE, createGroupApi, groupErrorText } from '../rooms/groups.mjs'
 import { createGroupFlow } from '../rooms/group-flow.mjs'
 import { InvitePreview } from '../rooms/invite-preview.mjs'
 import { ROOM_LOAD_FAIL_TEXT, ROOM_POLL_MS, roomChatId, roomErrorText, roomItems, roomPseudoFriend } from '../mobile/mobile-rooms.mjs'
@@ -7,14 +7,25 @@ import { createPacedQuery } from '../core/paced-query.mjs'
 import { createSendAttachTo } from '../photo/attach-send.mjs'
 import { messageText } from '../notice/notify.mjs'
 import { NARROW_CHAT_PANE_PROPS } from '../roster/narrow-chat-view.mjs'
-import { AsnButton, AsnStatus } from '../core/ui-kit.mjs'
+import { AsnButton, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 import { AsnRosterRow } from '../../parts/roster-row.mjs'
 import { AsnRoomCards, ROOM_CARDS_TEXT, cardWarn, roomCardRows, withCardNotes } from '../rooms/room-cards.mjs'
+import { AsnToggle } from '../../parts/setting-parts.mjs'
 import { LIFF_TEXT } from './liff-login.mjs'
 import { LIFF_UNUSABLE_CODE } from './liff-host.mjs'
 import { liffPath } from './liff-route.mjs'
 
-export const LIFF_TITLE = Object.freeze({ invite: '加入群組', list: '協作群組' })
+export const LIFF_TITLE = Object.freeze({ invite: '加入群組', list: '協作群組', signup: '建立 ASN 帳號' })
+export const PRIVACY_POLICY_URL = 'https://myasn.app/privacy'
+export const LIFF_CONSENT_TEXT = Object.freeze({
+  lead: '第一次使用 ASN，要先建立帳號。',
+  agree: '我同意 ASN 的隱私權政策',
+  policy: '看隱私權政策全文',
+  create: '建立帳號',
+  join: '加入群組',
+  creating: '建立中…',
+})
+export const consentLead = p => (p?.room ? `${p.inviter || '對方'} 邀請你加入群組「${p.room}」。` : `${p?.inviter || '對方'} 邀請你加入一個新群組。`)
 export const LIFF_LIST_EMPTY = '還沒有加入任何協作群組'
 export const LIFF_LIST_FAIL = '讀不到協作群組'
 export const LIFF_LEFT_TAG = '已移出'
@@ -30,8 +41,9 @@ export const deadInvite = e => e != null && DEAD_TEXT.has(groupErrorText(e))
 const SHOWN = Object.freeze({ visible: () => true })
 const LIFF_READ_CMD = 'relay_room_read'
 
-export function createLiffApp({ hostCall, nav, reactive = x => x, log = console.warn, every = (fn, ms) => { const t = setInterval(fn, ms); t?.unref?.(); return t }, screen = SHOWN, now = () => Date.now(), photoApi = null }) {
-  const state = reactive({ page: 'loading', text: '', rooms: [], left: [], list: 'busy', room: '', bar: null, chat: 'busy', chatText: '' })
+export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, log = console.warn, every = (fn, ms) => { const t = setInterval(fn, ms); t?.unref?.(); return t }, screen = SHOWN, now = () => Date.now(), photoApi = null }) {
+  const state = reactive({ page: 'loading', text: '', rooms: [], left: [], list: 'busy', room: '', bar: null, chat: 'busy', chatText: '', consent: { route: null, agree: false, busy: false, lead: '' } })
+  let needConsent = false
   const call = async (cmd, args) => {
     try { return await hostCall(cmd, args) } catch (e) {
       if (e?.code === LIFF_UNUSABLE_CODE) unusable(e.reason)
@@ -173,8 +185,56 @@ export function createLiffApp({ hostCall, nav, reactive = x => x, log = console.
     logOf: () => [],
     reactive,
   })
+  async function openConsent(route) {
+    if (state.page === 'unusable') return state.page
+    needConsent = true
+    if (!login || !['invite', 'list', 'room'].includes(route?.kind)) {
+      unusable()
+      return state.page
+    }
+    const c = state.consent
+    c.route = route
+    c.agree = false
+    c.busy = false
+    c.lead = ''
+    if (route.kind === 'invite') {
+      state.page = 'loading'
+      const p = await login.invitePreview(route.id)
+      if (state.page !== 'loading') return state.page
+      if (!p.ok || !p.valid) {
+        unusable(p.ok ? '' : p.reason)
+        return state.page
+      }
+      state.consent.lead = consentLead(p)
+    }
+    state.page = 'consent'
+    return state.page
+  }
+  async function signup() {
+    const c = state.consent
+    if (state.page !== 'consent' || !c.agree || c.busy) return state.page
+    c.busy = true
+    let out
+    try { out = await login.signup() } catch (e) {
+      log('[ASN]', `LINE 入口建立帳號失敗：${String(e?.message ?? e)}`)
+      out = { ok: false, reason: 'unusable' }
+    } finally { c.busy = false }
+    if (!out?.ok) {
+      if (out?.reason !== 'redirecting') unusable(out?.reason)
+      return state.page
+    }
+    needConsent = false
+    if (c.route?.kind !== 'invite') return open(c.route)
+    state.page = 'loading'
+    await flow.openJoin(c.route.id)
+    if (state.page !== 'loading') return state.page
+    state.page = 'invite'
+    if (flow.state.code) await flow.acceptInvite()
+    return state.page
+  }
   async function open(route) {
     if (state.page === 'unusable') return state.page
+    if (needConsent) return openConsent(route)
     if (route?.kind === 'invite') {
       state.page = 'loading'
       await flow.openJoin(route.id)
@@ -202,22 +262,35 @@ export function createLiffApp({ hostCall, nav, reactive = x => x, log = console.
     return open(route)
   }
   const join = () => (flow.state.code ? flow.acceptInvite() : undefined)
-  return { state, flow, hub, open, go, join, loadRooms, unusable, showUnusable, poll, send, attach, cardSubmit, cardSkip, roomView, retryRoom, photoApi }
+  return { state, flow, hub, open, openConsent, signup, go, join, loadRooms, unusable, showUnusable, poll, send, attach, cardSubmit, cardSkip, roomView, retryRoom, photoApi }
 }
 
 export const LiffApp = {
   name: 'LiffApp',
-  components: { AsnButton, AsnRosterRow, AsnStatus, AsnRoomCards, InvitePreview },
+  components: { AsnButton, AsnNote, AsnRosterRow, AsnStatus, AsnToggle, AsnRoomCards, InvitePreview },
   props: { app: { type: Object, required: true } },
   setup(props) {
     const s = props.app.state
     const j = props.app.flow.state
+    const c = s.consent
     const room = globalThis.Vue.computed(() => props.app.roomView())
     const warnOf = draft => cardWarn(draft, room.value?.cards)
-    return { s, j, room, warnOf, LIFF_TITLE, LIFF_LIST_EMPTY, LIFF_LIST_FAIL, LIFF_LEFT_TAG, LIFF_PANE_PROPS }
+    return { s, j, c, room, warnOf, LIFF_TITLE, LIFF_LIST_EMPTY, LIFF_LIST_FAIL, LIFF_LEFT_TAG, LIFF_PANE_PROPS, LIFF_CONSENT_TEXT, PRIVACY_NOTE, PRIVACY_POLICY_URL }
   },
   template: `<main class="liff" :class="'liff-' + s.page">
   <div class="liff-g" v-if="s.page === 'unusable'"><asn-status :text="s.text"></asn-status></div>
+  <template v-else-if="s.page === 'consent'">
+    <header class="liff-bar"><h1 class="liff-title">{{ c.lead ? LIFF_TITLE.invite : LIFF_TITLE.signup }}</h1></header>
+    <section class="liff-body">
+      <p class="gs-lead">{{ c.lead || LIFF_CONSENT_TEXT.lead }}</p>
+      <asn-note v-if="c.lead">{{ PRIVACY_NOTE }}</asn-note>
+      <asn-toggle v-model="c.agree" :label="LIFF_CONSENT_TEXT.agree" :disabled="c.busy"></asn-toggle>
+      <a class="liff-link" :href="PRIVACY_POLICY_URL">{{ LIFF_CONSENT_TEXT.policy }}</a>
+    </section>
+    <footer class="liff-foot">
+      <asn-button level="primary" :disabled="!c.agree || c.busy" @click="app.signup()">{{ c.busy ? LIFF_CONSENT_TEXT.creating : c.lead ? LIFF_CONSENT_TEXT.join : LIFF_CONSENT_TEXT.create }}</asn-button>
+    </footer>
+  </template>
   <template v-else-if="s.page === 'invite'">
     <header class="liff-bar"><h1 class="liff-title">{{ LIFF_TITLE.invite }}</h1></header>
     <section class="liff-body">
@@ -246,7 +319,7 @@ export const LiffApp = {
     <section class="liff-body" v-if="room.chat === 'busy'"><asn-status kind="busy"></asn-status></section>
     <div class="liff-g" v-else-if="room.chat === 'unreadable'"><asn-status kind="unreadable" :text="room.note" retry @retry="app.retryRoom()"></asn-status></div>
     <div class="chat-stack m-chat is-room liff-chat" v-else>
-      <chat-pane :friend="room.friend" :log="room.log" v-bind="LIFF_PANE_PROPS" :photo-api="app.photoApi" :room-card="room.card" room-card-layout="stack" :op-note="room.bar" @send="(text, opts) => app.send(text, opts)" @attach="(p, cap, done) => app.attach(p, cap, done)" @group-card-submit="(rid, ok) => app.cardSubmit(rid, ok)" @group-card-skip="rid => app.cardSkip(rid)"><template #compose-top="c"><asn-room-cards v-if="room.cards" :rows="room.cards" :warn="warnOf(c.draft)"></asn-room-cards></template></chat-pane>
+      <chat-pane :friend="room.friend" :log="room.log" v-bind="LIFF_PANE_PROPS" :photo-api="app.photoApi" :room-card="room.card" room-card-layout="stack" :op-note="room.bar" @send="(text, opts) => app.send(text, opts)" @attach="(p, cap, done) => app.attach(p, cap, done)" @group-card-submit="(rid, ok) => app.cardSubmit(rid, ok)" @group-card-skip="rid => app.cardSkip(rid)"><template #compose-top="top"><asn-room-cards v-if="room.cards" :rows="room.cards" :warn="warnOf(top.draft)"></asn-room-cards></template></chat-pane>
     </div>
   </template>
 </main>`,

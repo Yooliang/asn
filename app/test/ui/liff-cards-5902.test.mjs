@@ -128,7 +128,7 @@ test('#5902 LINE 對話頁畫出來：輸入框上方右側一顆「可用額度
   assert.doesNotMatch(html.match(/<textarea[^>]*>/)[0], /disabled/, '沒額度照樣能聊天')
   assert.doesNotMatch(html, /type="checkbox"/)
   const tpl = ui('lib/liff/liff-app.mjs')
-  assert.match(tpl, /<template #compose-top="c"><asn-room-cards v-if="room\.cards" :rows="room\.cards" :warn="warnOf\(c\.draft\)"><\/asn-room-cards><\/template>/)
+  assert.match(tpl, /<template #compose-top="top"><asn-room-cards v-if="room\.cards" :rows="room\.cards" :warn="warnOf\(top\.draft\)"><\/asn-room-cards><\/template>/)
   assert.match(ui('lib/chat/chatpane/template.mjs'), /<slot name="compose-top" :draft="draft"><\/slot>\n\s*<form class="composer"/)
 })
 

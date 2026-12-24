@@ -18,3 +18,4 @@
 .room-cards-n{color:var(--fg)}
 .room-cards-row.off .room-cards-ai,.room-cards-row.off .room-cards-n{color:var(--muted)}
 .room-cards-out{font-size:var(--fs-1);color:var(--muted)}
+.liff-link{align-self:flex-start;color:var(--accent);font-size:var(--fs-2)}
