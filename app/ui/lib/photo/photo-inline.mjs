@@ -20,6 +20,7 @@ export const TEXT = {
   loading: '載入中…',
   failTitle: '沒載入成功',
   failHint: '網路不穩，照片還在',
+  openFail: '現在打不開這個附件，請稍後再試一次。',
   retry: '重試',
   bigHint: '檔案較大，沒有自動下載',
   bigBtn: '下載照片',

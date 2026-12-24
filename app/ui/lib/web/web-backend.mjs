@@ -25,7 +25,7 @@ const failure = (action, status, code, log) => {
 }
 
 export function createBackend({ base, session, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn, timeoutMs = REQUEST_TIMEOUT_MS, prepare = null, onSignedOut = null }) {
-  async function send(action, { query, body, keepalive = false } = {}) {
+  async function send(action, { query, body, keepalive = false, timeoutMs: waitMs = timeoutMs } = {}) {
     if (prepare) await prepare()
     if (!session.signedIn()) throw signedOutError()
     const init = {
@@ -33,7 +33,7 @@ export function createBackend({ base, session, fetchFn = (...a) => globalThis.fe
       headers: { [WEB_USER_HEADER]: `Bearer ${session.token()}`, [WEB_DEVICE_HEADER]: session.deviceId(), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       ...(keepalive ? { keepalive: true } : {}),
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: AbortSignal.timeout(waitMs),
     }
     let res
     try { res = await fetchFn(urlOf(base, action, query), init) } catch (e) {
