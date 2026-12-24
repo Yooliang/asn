@@ -73,6 +73,28 @@ for (const [who, open] of [['自己電腦的夥伴', local], ['別台的夥伴',
     assert.deepEqual(sent, [])
     assert.ok(focused() === term, '鍵盤要回到終端')
   })
+  run('按住 Enter 送出：手還沒放開時連發的 Enter 不進終端；放開再按照常', async ({ m, term, paste, focused }) => {
+    const got = []
+    term.addEventListener('keydown', e => got.push(e.key + (e.repeat ? '（連發）' : '')))
+    const press = async (key, repeat = false) => { const e = new m.window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }); Object.defineProperty(e, 'repeat', { value: repeat }); term.dispatchEvent(e); await settle(m); return e }
+    term.focus()
+    await paste(THREE)
+    await m.trigger(focused(), 'click')
+    await settle(m)
+    assert.ok((await press('Enter', true)).defaultPrevented)
+    await press('Enter', true)
+    assert.deepEqual(got, [])
+    await press('Enter')
+    await press('Enter', true)
+    assert.deepEqual(got, ['Enter', 'Enter（連發）'], '放開再按住是自己要送的')
+    got.length = 0
+    await paste(THREE)
+    await m.trigger(focused(), 'click')
+    await settle(m)
+    await press('Enter', true)
+    await press('a')
+    assert.deepEqual(got, ['a'], '第二次貼也擋')
+  })
   run('鍵盤不在終端時不搶', async ({ m, paste, focused }) => {
     const box = m.document.createElement('input')
     m.document.body.append(box)
