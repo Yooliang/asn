@@ -1,8 +1,8 @@
 import fs from 'node:fs'
-import { api, cfg, Fail, ID_RE, need, UUID_RE } from './lib.mjs'
+import { api, attachedBody, cfg, EXIT_ATTACH_MISSING, Fail, ID_RE, need, prepareFiles, uploadFiles, UUID_RE } from './lib.mjs'
 
 const MAX_BODY = 20000
-const USAGE = '用法：node send.mjs --to <節點>[/<視窗>] --body "<內文>"|- (--reply | --no-reply) [--reply-to <編號>] [--from <名字>]'
+const USAGE = '用法：node send.mjs --to <節點>[/<視窗>] --body "<內文>"|- (--reply | --no-reply) [--reply-to <編號>] [--from <名字>] [--file <路徑>]…'
 
 function quotaNote(r) {
   if (r?.recipient_quota?.state !== 'exhausted') return null
@@ -14,11 +14,11 @@ function quotaNote(r) {
 }
 
 async function main(argv) {
-  const a = {}
+  const a = { files: [] }
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i], v = () => { if (i + 1 >= argv.length) throw new Fail(1, `${k} 缺少參數\n${USAGE}`); return argv[++i] }
     if (k === '--to') a.to = v(); else if (k === '--body') a.body = v(); else if (k === '--body-file') a.bodyFile = v()
-    else if (k === '--reply-to') a.replyTo = v(); else if (k === '--from') a.from = v()
+    else if (k === '--reply-to') a.replyTo = v(); else if (k === '--from') a.from = v(); else if (k === '--file') a.files.push(v())
     else if (k === '--reply') a.reply = true; else if (k === '--no-reply') a.noReply = true
     else throw new Fail(1, `不認得的參數 ${k}\n${USAGE}`)
   }
@@ -27,7 +27,9 @@ async function main(argv) {
   if (!a.reply && !a.noReply) throw new Fail(1, '請說明要不要回信：等對方回就加 --reply，只是告知就加 --no-reply')
   let body = a.bodyFile ? fs.readFileSync(a.bodyFile, 'utf8') : a.body === '-' ? fs.readFileSync(0, 'utf8') : a.body
   body = (body ?? '').replace(/\s+$/, '')
-  if (!body) throw new Fail(1, '內文是空的')
+  if (!body && !a.files.length) throw new Fail(1, '內文是空的')
+  const items = prepareFiles(a.files)
+  body = attachedBody(items, body)
   if (body.length > MAX_BODY) throw new Fail(1, `內文 ${body.length} 字，超過 ${MAX_BODY} 字`)
   if (a.replyTo && !UUID_RE.test(a.replyTo)) throw new Fail(1, '--reply-to 要是信件編號（uuid）')
   const slash = a.to.indexOf('/')
@@ -37,13 +39,16 @@ async function main(argv) {
   if (toNode === cfg.node) throw new Fail(1, '收件人是自己這個節點')
   const from = (a.from || cfg.names[0]).trim().slice(0, 100)
   if (!cfg.names.includes(from)) throw new Fail(1, `「${from}」不在自己的名字清單上（${cfg.names.join('、')}）`)
+  const ids = await uploadFiles(items)
   let r
   try {
-    r = await api('send', { method: 'POST', body: { to_node: toNode, to_agent: toAgent || undefined, body, reply_to: a.replyTo || undefined, from_agent: from, expects_reply: !!a.reply } })
+    r = await api('send', { method: 'POST', body: { to_node: toNode, to_agent: toAgent || undefined, body, reply_to: a.replyTo || undefined, from_agent: from, expects_reply: !!a.reply, ...(ids.length ? { attachment_ids: ids } : {}) } })
   } catch (e) { throw new Fail(4, `send 失敗：${e.message}${e.status === 429 ? '（太快了，每分鐘最多 30 封，等一分鐘再寄）' : ''}`) }
   console.log(`sent id=${r?.id} to=${a.to} from=${cfg.node}/${from}`)
   const note = quotaNote(r)
   if (note) console.log(note)
+  const lack = (r?.attachments_missing ?? []).map(id => items[ids.indexOf(id)]?.name ?? '未知附件')
+  if (lack.length) throw new Fail(EXIT_ATTACH_MISSING, `信已寄出，但 ${lack.join('、')} 沒附上。不要重寄整封信，另外再寄一次沒附上的檔`)
 }
 
 main(process.argv.slice(2)).then(() => {}, e => { console.error(e instanceof Fail ? e.message : `錯誤：${e.message}`); process.exitCode = e instanceof Fail ? e.code : 4 })
