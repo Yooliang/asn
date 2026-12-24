@@ -101,7 +101,7 @@
       </nav>
       <div class="content nsw-pager" :class="{ dragging: swipe.dragging || swipe.snap, moving: swipe.moving, armed: swipe.mode !== '' }" :style="pagerStyle" @transitionend="pagerMoved" role="tabpanel">
         <section class="nsw-pg" data-page="partners" :inert="paneOnly !== '' && (swipeTargetKey || topShown) !== 'partners'" :aria-hidden="paneOnly !== '' && (swipeTargetKey || topShown) !== 'partners' ? 'true' : undefined" aria-label="夥伴" :style="pageStyle('partners')">
-    <asn-phone-head v-if="paneOnly !== ''" :avatar="meAv" :avatar-class="'st-' + me.status" :title="selfDeviceName" @avatar="pickTop('settings')"><template #sub><div class="m-conn"><span class="dot" :class="conn === 'on' ? 'st-online' : conn === 'off' ? 'st-busy' : 'st-away'"></span><span class="m-conn-tx">{{ narrowHeadSub }}</span></div></template><template #right><asn-phone-plus :open="plusOpen" :badge="termWaitCount" @toggle="plusOpen = !plusOpen" @close="plusOpen = false" @pick="pickPlus"></asn-phone-plus></template></asn-phone-head>
+    <asn-phone-head v-if="paneOnly !== ''" :avatar="meAv" :avatar-class="'st-' + me.status" :title="selfDeviceName" @avatar="pickTop('settings')"><template #sub><div class="m-conn"><span class="dot" :class="conn === 'on' ? 'st-online' : conn === 'off' ? 'st-busy' : 'st-away'"></span><span class="m-conn-tx">{{ narrowHeadSub }}</span></div></template><template #right><asn-phone-plus :open="plus.open" :badge="termWaitCount" @toggle="plus.toggle" @close="plus.close" @pick="plus.pick"></asn-phone-plus></template></asn-phone-head>
         <template v-if="paneOnly !== '' || isDevice">
           <div class="search">
             <span class="search-box" :class="{ joined: paneOnly !== '' && onlyOptions.length }">
