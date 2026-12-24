@@ -192,7 +192,7 @@ test('#2105 載入 style-chat-media 的頁面都有以啟用中的 link 載入�
     .filter(f => /\.html$/i.test(String(f)))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => sheetLoaded(`pages/${f}`, read(`ui/pages/${f}`), 'parts/style-chat-media.css')).sort()
-  assert.deepEqual(loading, ['askpass/askpass.html', 'chat/chat.html', 'list/list.html', 'login/login.html', 'onboard/onboard.html', 'panel/panel.html', 'setup-progress/setup-progress.html', 'toast/toast.html'], '載入 style-chat-media.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
+  assert.deepEqual(loading, ['askpass/askpass.html', 'chat/chat.html', 'liff/liff.html', 'list/list.html', 'login/login.html', 'onboard/onboard.html', 'panel/panel.html', 'setup-progress/setup-progress.html', 'toast/toast.html'], '載入 style-chat-media.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
   const uiCodeFiles = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.(?:css|mjs|js)$/i.test(f))
   for (const f of uiCodeFiles) assert.ok(!(f.endsWith('.css') ? maskCommentsAndStrings(read(`ui/${f}`)) : read(`ui/${f}`)).includes('style-chat-media.css'), `ui/${f} 以 JS 或 @import 載入 style-chat-media.css（CSS 註釋裡提及不算、@import 另由 token 前提全樹禁止），要先更新這支守門的載入判定`)
   for (const f of loading) {

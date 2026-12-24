@@ -19,6 +19,7 @@ mod settings;
 mod account;
 #[path = "accounts/web_idle.rs"] #[cfg(feature = "gui")]
 mod web_idle;
+#[path = "util/one_line.rs"] mod one_line;
 #[path = "paths/appdir.rs"] mod appdir;
 #[path = "media/attach.rs"] mod attach;
 #[path = "media/attach_cache.rs"] #[cfg_attr(not(feature = "gui"), allow(dead_code))]
@@ -27,7 +28,7 @@ mod attach_cache;
 #[path = "accounts/auth.rs"] mod auth;
 #[path = "accounts/auth_notice.rs"] mod auth_notice;
 #[path = "media/avatar.rs"] mod avatar;
-#[path = "mailroom/bell.rs"] mod bell; #[cfg(test)] #[path = "mailroom/link_core.rs"] mod link_core; #[cfg(test)] #[path = "mailroom/link_core_tests.rs"] mod link_core_tests;
+#[path = "mailroom/bell.rs"] mod bell; #[path = "mailroom/link_core.rs"] mod link_core; #[path = "mailroom/link_run.rs"] mod link_run; #[cfg(test)] #[path = "mailroom/link_core_tests.rs"] mod link_core_tests; #[cfg(test)] #[path = "mailroom/link_run_tests.rs"] mod link_run_tests;
 #[cfg(desktop)] #[path = "mailroom/presence_conn.rs"] mod presence_conn; #[cfg(desktop)] #[path = "mailroom/presence_wire.rs"] mod presence_wire; #[cfg(desktop)] #[path = "mailroom/presence_pace.rs"] mod presence_pace; #[cfg(desktop)] #[path = "mailroom/presence_view.rs"] mod presence_view; #[cfg(desktop)] #[path = "mailroom/presence_run.rs"] mod presence_run;
 #[cfg(test)] #[path = "mailroom/presence_conn_tests.rs"] mod presence_conn_tests; #[cfg(test)] #[path = "mailroom/presence_wire_tests.rs"] mod presence_wire_tests; #[cfg(test)] #[path = "mailroom/presence_pace_tests.rs"] mod presence_pace_tests; #[cfg(test)] #[path = "mailroom/presence_view_tests.rs"] mod presence_view_tests; #[cfg(test)] #[path = "mailroom/presence_run_tests.rs"] mod presence_run_tests;
 #[path = "paths/datadir.rs"] mod datadir;
