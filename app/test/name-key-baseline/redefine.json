@@ -88,6 +88,7 @@
   { "file": "supabase/migrations/20261225110000_notice_code.sql", "fn": "public.asn_relay_send_notice", "count": 5, "reason": "重定義：先拿掉舊簽名，同名建回多兩個非名字參數（通知代碼與參數，皆有預設，#6491）；p_window 是算名額的時間長度、不是視窗名，沿用前一版（20261216130000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261225110000_notice_code.sql", "fn": "public.asn_relay_inbox", "count": 1, "reason": "重定義：帶代碼的通知多回代碼與參數兩欄（#6491）；排除視窗名那一處沿用前一版（20261224150000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261225110000_notice_code.sql", "fn": "public.asn_relay_inbox_agent", "count": 5, "reason": "重定義：帶代碼的通知多回代碼與參數兩欄（#6491）；收件視窗名比對沿用前一版（20261212160000），處數不增加", "task": "E2" },
-  { "file": "supabase/migrations/20261225160000_compact_notice_code.sql", "fn": "public.asn_relay_compact_notice", "count": 2, "reason": "重定義：寄出時多帶通知代碼與參數（#6501），內文不變；夥伴名參數兩處沿用前一版（20261208233000），處數不增加", "task": "E2" }
+  { "file": "supabase/migrations/20261225160000_compact_notice_code.sql", "fn": "public.asn_relay_compact_notice", "count": 2, "reason": "重定義：寄出時多帶通知代碼與參數（#6501），內文不變；夥伴名參數兩處沿用前一版（20261208233000），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261225180000_waiting_notice_code.sql", "fn": "public.asn_relay_waiting_notice", "count": 2, "reason": "重定義：寄出時多帶通知代碼與參數（#6496），內文不變；夥伴名參數兩處沿用前一版（20261219040000），處數不增加", "task": "E2" }
  ]
 }

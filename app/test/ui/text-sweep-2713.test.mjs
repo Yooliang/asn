@@ -170,6 +170,7 @@ const sharedTails = (tails, files) => tails.filter(t => files.filter(f => isTail
 
 const UI_FILES = listFiles('ui/').filter(f => /\.m?js$/.test(f) && !f.startsWith('vendor/')).map(f => `ui/${f}`)
 const UI_ALLOW_BY = [
+  { why: '系統通知的中文要跟後台寄出的內文逐字相同，改字要兩邊一起改（#3771）', files: { 'i18n/catalog.mjs': ['=第一行沒有轉交編號'] } },
   { why: '只進 log，不上畫面', files: { 'partner-ops.mjs': ['設定檔沒改'] } },
   { why: '給寫程式的人看的說明或檢查，不上畫面', files: { 'rust-events.mjs': ['{joined, by_node}（', '陣列 [{id,who,window,input,partnerId}]（'], 'setting-needs.mjs': ['ITEM_NEEDS 重複登記'] } },
   { why: '編號就是要給人看的：分辨同名的程序、兩台設備核對是不是同一件授權', files: { 'task-manager.mjs': ['程序編號', '（編號 ${o.pid}）'], 'auth-words.mjs': ['=（編號 ${id}）'], 'account/relogin-drawer.mjs': ['=${t}（編號 '] } },
@@ -190,7 +191,7 @@ test('_2702_全域守門_app/ui 每支程式的中文句子不含內部詞', () 
   assert.deepEqual(hits, [])
 })
 
-const ZH_HANT_ALLOW = {}
+const ZH_HANT_ALLOW = { 'notice.forward_stuck.reason_no_id': '跟後台寄出的內文逐字相同（#6496）' }
 export function zhHantInternalHits(table, allow = ZH_HANT_ALLOW) {
   return Object.entries(table).filter(([key, text]) => INTERNAL.test(text) && !(key in allow)).map(([key, text]) => `${key} ${text}`)
 }
