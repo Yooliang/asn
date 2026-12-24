@@ -435,7 +435,7 @@ test('#3069 靜態：索引不擋寫入、一支只做一件；沒有刪資料�
   }
   assert.deepEqual(destructiveParts(readMigration(API)), [])
   for (const sql of [readMigration(API), downOf(API)]) assert.match(sql, /^begin;\n\nset local lock_timeout = '5s';$/m)
-  const { db } = await open()
+  const { db } = await open({ upto: '20261224020600' })
   const left = () => all(db, `select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('relay', 'public') and (p.proname ~ '^(asn_relay_)?pair_' or p.proname in ('dm_actor', 'dm_state', 'dm_name', 'dm_who', 'dm_rooms_on_node', 'dm_nodes', 'dm_identity_has_node', 'asn_relay_room_ack', 'asn_relay_room_delivered'))`)
   assert.ok((await left()).length > 20)
   await db.exec(downOf('20261224020500_pair_hooks.sql'))
