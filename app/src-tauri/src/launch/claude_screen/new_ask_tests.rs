@@ -1,4 +1,3 @@
-//! Claude Code 2.1.352 到 2.1.358 的問答框與計畫核准畫面（#7801）：選項和最底下那行說明中間多一行空白、多選題的下一題是「Next」。
 use super::*;
 use ClaudeScreenKind as K;
 
