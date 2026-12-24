@@ -318,7 +318,7 @@ test('#3069 視窗後來認出是本人的畫面：對話併進本人，寄件�
   await t.pass('畫面寄的', { at: ago(60), from: [PC, '另一個畫面'], to: [W2, 'p02'] })
   await t.pass('寄給自己', { at: ago(50), from: [PC, '另一個畫面'], to: [PHN, null] })
   await t.migrate()
-  const L = `n:${PC}/另一個畫面`
+  const L = 'n:dsk8c3/另一個畫面'
   assert.deepEqual([await bodies(db, L, AI2), await bodies(db, L, ME)], [['畫面寄的'], ['寄給自己']])
   await db.exec(`insert into relay.asn_presence(node, window_name, version, status) values ('${PC}', '另一個畫面', '0.4.0', 'online')`)
   assert.equal(sum(await t.migrate({ limit: 1 }), 'merged'), 2)
@@ -338,9 +338,10 @@ test('#3069 已讀位置：從沒有已讀記號的對話算讀到搬進來的�
     await t.tell(`丙${i}`, { at: ago(40 - i), from: [W1, 'loose'] })
   }
   await mark(P2, '乙2')
-  await mark(`n:${W1}/loose`, '丙1')
+  const L = 'n:wrk9b2/loose'
+  await mark(L, '丙1')
   await t.migrate()
-  const L = `n:${W1}/loose`, at = () => Promise.all([AI1, AI2, L].map(x => readSeq(db, ME, x, ME)))
+  const at = () => Promise.all([AI1, AI2, L].map(x => readSeq(db, ME, x, ME)))
   assert.deepEqual(await at(), [3, 2, 1])
   assert.deepEqual(await waiting(db, ME, AI1, ME, PHN), ['甲1', '甲2', '甲3'], '算讀過不等於處理完')
   const P3 = 'p_00000000000000000003'
@@ -358,7 +359,7 @@ test('#3069 已讀位置：從沒有已讀記號的對話算讀到搬進來的�
   assert.equal(await readSeq(db, ME, AI1, ME), news.seq - 1, '開關打開之後寄來的不可以算讀過')
   await t.on(false)
   await t.back()
-  assert.deepEqual((await all(db, `select key from relay.read_marks order by key`)).map(r => r.key), [`n:${W1}/loose`, P2, P3].sort(), '沒有真的讀過的對話，關回去不會多一筆已讀記號')
+  assert.deepEqual((await all(db, `select key from relay.read_marks order by key`)).map(r => r.key), [L, P2, P3].sort(), '沒有真的讀過的對話，關回去不會多一筆已讀記號')
 })
 
 test('#3069 舊信的收下時間照原樣帶進書籤；夥伴那台已經撤銷也有書籤，之後換機器才不會整段重收', { skip }, async () => {
