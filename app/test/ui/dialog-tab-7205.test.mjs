@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
 import { AsnDialog, focusHold } from '../../ui/lib/core/dialog.mjs'
+import { createVoiceUi } from '../../ui/lib/voice/voice-ui.mjs'
+import { IMG_C, backend, mountPane, settle, viewer } from '../helpers/saved-loc-pane.mjs'
 
 const mount = (inner, extra = '') => mountComponent({
   components: { AsnDialog },
@@ -127,4 +129,24 @@ test('#7205 看大圖與標註圖片都接上', () => {
   assert.match(read('chat/chatpane/pane-photo.mjs'), /const holdViewer = focusHold\(\)/)
   assert.match(read('photo/annotator.mjs'), /<div class="annot" :ref="hold" tabindex="-1"/)
   assert.match(read('photo/annotator.mjs'), /return \{ hold: focusHold\(\),/)
+})
+
+test('#7205 看大圖按 Esc 會關、焦點回那張照片；只關這一層，不會連正在錄的語音一起取消', async () => {
+  let cancelled = 0
+  const voice = { ...createVoiceUi({ createMic: () => ({}) }), cancelMic: () => { cancelled++ } }
+  voice.state.mic.phase = 'recording'
+  const m = await mountPane(backend(), [IMG_C], { extra: () => ({ active: true, voice }) })
+  try {
+    const photo = m.find(`[data-att="${IMG_C.id}"]`)
+    photo.focus()
+    await m.trigger(photo, 'click')
+    await settle(m)
+    assert.ok(viewer(m), '看大圖要打開')
+    assert.ok(viewer(m).contains(m.document.activeElement), '焦點要進看大圖')
+    await m.trigger(m.document.activeElement, 'keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    await settle(m)
+    assert.ok(!viewer(m), 'Esc 要關掉看大圖')
+    assert.ok(m.document.activeElement === photo, '焦點要回到那張照片')
+    assert.equal(cancelled, 0, '同一下 Esc 不能再往下取消語音')
+  } finally { m.unmount() }
 })
