@@ -3,6 +3,7 @@ import { createReleasesLoader, rereadReleases } from '../../lib/update/releases.
 import { createUpdateFeed } from '../../lib/update/update-feed.mjs'
 import { notify } from '../../lib/notice/notify.mjs'
 import { normalizeNowPlaying } from '../../lib/roster/now-playing.mjs'
+import { myStatusOf } from '../../lib/partner/partner-status.mjs'
 import { normalizeClose, normalizeFrame, notifyFromSaved } from '../../lib/settings/prefs.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { createBrowserNotify } from '../../lib/notice/browser-notify.mjs'
@@ -104,7 +105,7 @@ if (!info.shot) devSync.start()
 const pinsSync = createPinsSync({ getPins: () => chatPins.value, setPins: s => { chatPins.value = s }, api: { get: authApi.getChatPins, set: authApi.setChatPins }, canSync: async () => (await authApi.status().catch(() => null))?.signed_in === true, shown: listVisible, onVisible: listScreen.onVisibility })
 watch(chatPins, () => pinsSync.noteLocal(), { deep: true })
 if (!info.shot) pinsSync.start()
-export const me = reactive({ psm: '', status: 'online', ...savedMe.me, nick: info.window_name })
+export const me = reactive({ psm: '', ...savedMe.me, status: myStatusOf(savedMe.me?.status), nick: info.window_name })
 export const notifyPrefs = ref(notifyFromSaved(savedMe))
 export const browserNotify = createBrowserNotify({ reactive })
 export const skin = ref(applySkin(savedMe.skin))

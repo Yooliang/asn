@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { buildFriends, statusOf, isDeviceLiveStatus } from '../../ui/lib/roster/roster.mjs'
-import { SCREEN_STATUS, RAW_STATUS, announcesLogin, friendStatusText, MY_STATUS_OPTIONS } from '../../ui/lib/partner/partner-status.mjs'
+import { SCREEN_STATUS, RAW_STATUS, announcesLogin, friendStatusText, MY_STATUS_OPTIONS, myStatusOf } from '../../ui/lib/partner/partner-status.mjs'
 import { loginNote, warnKind } from '../../ui/lib/call/head-tone.mjs'
 import { nameplateView } from '../../ui/lib/chat/actionbar.mjs'
 import { statusNote } from '../../ui/lib/roster/tabs.mjs'
@@ -152,7 +152,8 @@ test('手機對話標題副標（friendStatusText）：每一種狀態都有正�
 })
 
 test('「我的狀態」下拉的選項字取自同一份對照表', () => {
-  assert.deepEqual(MY_STATUS_OPTIONS, { online: '線上', busy: '忙碌', running: '執行中・僅顯示', away: '暫離', offline: '顯示為離線' })
+  assert.deepEqual(MY_STATUS_OPTIONS, { online: '線上', busy: '忙碌', away: '暫離', offline: '顯示為離線' })
+  assert.deepEqual(['running', 'offline', 'away', undefined, 'constructor'].map(myStatusOf), ['online', 'offline', 'away', 'online', 'online'], '以前存下的「執行中」回到線上')
 })
 
 test('對照表自身一致：每個狀態都有字、都有圓點樣式；各檔不再各寫一份清單', () => {
