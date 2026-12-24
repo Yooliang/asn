@@ -270,7 +270,7 @@ impl Letter {
                 Ok(())
             }
             Some("claimed") => self.claim(at, by, count(&ev["until"]).unwrap_or(0)),
-            Some("failed") => self.fail(at, by, ev["final"] == true, text(&ev["why"])),
+            Some("failed") => self.fail(at, ev),
             _ if self.by.as_deref() == by => {
                 self.injected = true;
                 Ok(())
@@ -299,19 +299,20 @@ impl Letter {
         Ok(())
     }
 
-    fn fail(&mut self, at: i64, by: Option<&str>, last: bool, why: Option<&str>) -> Result<(), &'static str> {
+    fn fail(&mut self, at: i64, ev: &Value) -> Result<(), &'static str> {
+        let last = ev["final"] == true;
         let spent = self.tries >= TRIES;
-        let holder = self.by.is_some() && self.by.as_deref() == by;
+        let holder = self.by.is_some() && self.by.as_deref() == ev["by"].as_str();
         if !holder && !(last && spent && !self.held(at)) {
             return Err("not_holder");
         }
         self.by = None;
-        self.why = why.map(String::from);
+        self.why = text(&ev["why"]).map(String::from);
         if last || spent {
             self.end = Some("failed".into());
         } else {
             self.injected = false;
-            self.retry_at = at + RETRY_MS * (1 << (self.tries - 1).clamp(0, TRIES));
+            self.retry_at = if ev["soon"] == true { at } else { at + RETRY_MS * (1 << (self.tries - 1).clamp(0, TRIES)) };
         }
         Ok(())
     }

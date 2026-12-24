@@ -140,7 +140,7 @@ function failLetter(letter, ev) {
   if (!holder && !(ev.final === true && spent && !isHeld(letter, ev.at))) return refuse(letter, 'not_holder')
   const why = isText(ev.why) ? ev.why : null
   if (ev.final === true || spent) return { letter: { ...letter, by: null, end: 'failed', why } }
-  return { letter: { ...letter, by: null, injected: false, why, retry_at: ev.at + LEDGER_LIMITS.retry_ms * 2 ** (letter.tries - 1) } }
+  return { letter: { ...letter, by: null, injected: false, why, retry_at: ev.soon === true ? ev.at : ev.at + LEDGER_LIMITS.retry_ms * 2 ** (letter.tries - 1) } }
 }
 
 function stepLetter(letter, ev) {
