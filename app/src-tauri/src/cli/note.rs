@@ -14,11 +14,7 @@ pub fn note_here() {
 
 fn note_in(dir: &Path, cli: &Path) -> std::io::Result<()> {
     let Some(cli) = cli.to_str() else { return Ok(()) };
-    let (file, text) = (dir.join(FILE), serde_json::json!({ "path": cli }).to_string());
-    if std::fs::read_to_string(&file).is_ok_and(|old| old == text) {
-        return Ok(());
-    }
-    crate::settings::atomic::write(&file, text.as_bytes(), crate::settings::atomic::SETTINGS)
+    crate::settings::atomic::write(&dir.join(FILE), serde_json::json!({ "path": cli }).to_string().as_bytes(), crate::settings::atomic::STATE)
 }
 
 #[cfg(test)]
@@ -34,16 +30,5 @@ mod tests {
             let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join(FILE)).unwrap()).unwrap();
             assert_eq!(v["path"], at);
         }
-    }
-
-    #[test]
-    fn same_place_is_not_written_again() {
-        let d = tempfile::tempdir().unwrap();
-        let at = Path::new("/opt/asn/asn-cli");
-        note_in(d.path(), at).unwrap();
-        let first = std::fs::metadata(d.path().join(FILE)).unwrap().modified().unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(30));
-        note_in(d.path(), at).unwrap();
-        assert_eq!(std::fs::metadata(d.path().join(FILE)).unwrap().modified().unwrap(), first);
     }
 }
