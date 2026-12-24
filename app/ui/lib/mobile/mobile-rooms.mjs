@@ -23,6 +23,7 @@ import { normalizePhotos } from '../photo/photo.mjs'
 import { modelVendorKey } from '../roster/vendor-icons.mjs'
 import { offlineNames, quotaOutNames } from '../rooms/group-offline.mjs'
 import { LABEL_HIDDEN_MARKS } from '../partner/partner-name.mjs'
+import { plainLine } from '../chat/plain-line.mjs'
 import { KIND_BADGE, isAiMember, kindOf, memberPartners, safeLabel, speakerAvatarSeed, speakerLabels } from '../rooms/groups.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
 import { OFFLINE_TEXT, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
@@ -59,7 +60,7 @@ export function roomItems(rooms, { query = '', plainText = s => s } = {}) {
     const count = Array.isArray(r.members) ? r.members.length : memberList(r).length
     rows.push({
       id: r.id, chatId: roomChatId(r.id), name, count, unread: roomUnread(r), lastSeq: Number.isInteger(r.last_seq) ? r.last_seq : 0,
-      last: r.last_body ? `${r.last_from_name && r.last_from_kind !== 'system' ? `${r.last_from_name}：` : ''}${oneLine(r.last_from_kind === 'system' ? systemText(r.last_body) : r.last_body, 40)}` : '',
+      last: r.last_body ? `${r.last_from_name && r.last_from_kind !== 'system' ? `${r.last_from_name}：` : ''}${oneLine(r.last_from_kind === 'system' ? systemText(r.last_body) : plainLine(r.last_body), 40)}` : '',
       at: Date.parse(r.last_at ?? r.created_at) || 0,
       external: r.external === true, host: r.is_host === true, mentionable: mentionTargets(r.members), spk: speakerStates(r.members), offline: offlineNames(r.members), quotaOut: quotaOutNames(r.members), partners: memberPartners(r.members),
     })

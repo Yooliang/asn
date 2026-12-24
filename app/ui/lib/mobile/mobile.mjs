@@ -3,6 +3,7 @@ import { friendMatchesQuery, normalizeSearchQuery, pinnedRecentOrder, sortFriend
 import { withoutAsn } from '../roster/roster.mjs'
 import { NOTICE_LABEL, isNoticeFriend } from '../notice/notice.mjs'
 import { noticeOf } from '../photo/photo.mjs'
+import { plainLine } from '../chat/plain-line.mjs'
 import { PAGE_TAB } from './mobile-fourth.mjs'
 import { DEFAULT_SKIN, normalizeSkin } from '../settings/skin.mjs'
 import { EMPTY_PINS, normalizePins } from '../chat/chat-pins.mjs'
@@ -43,7 +44,7 @@ export function lastWords(log) {
   for (let i = (log?.length ?? 0) - 1; i >= 0; i--) {
     const m = log[i]
     if (m?.k !== 'them') continue
-    const t = String(m.text ?? '').replace(/\s+/g, ' ').trim()
+    const t = plainLine(m.text)
     if (t) return t.length > LAST_WORDS_MAX ? t.slice(0, LAST_WORDS_MAX) : t
     if (Array.isArray(m.photos) && m.photos.length) return noticeOf(m.photos)
   }
