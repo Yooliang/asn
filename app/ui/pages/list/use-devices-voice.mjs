@@ -201,9 +201,8 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     }, { immediate: true })
     const pageDone = a => { pageLoaded[a.key] = true }
     const pageBroken = a => { pageFail[a.key] = true }
-    // 分頁列：好友的對話分頁，加上「指引：…」「設定：…」兩種面板分頁（各最多一個）
     const tabItems = computed(() => ui.tabs.map(id => (id === NOTICE_TAB ? { id, panel: 'notice', nick: '通知', status: '', unread: 0 } : id === EXPLORE_TAB ? { id, panel: 'explore', nick: t('explore.title'), status: '', unread: 0 } : isPanelTab(id) ? panelTabItem(id.slice(1), ui.panel[id.slice(1)]) : isTermTab(id) ? termTabItem(terms.rows.find(r => r.id === termIdOf(id))) : tabFriend(id))).filter(Boolean))
-    const mergedTabs = computed(() => tabItems.value.filter(t => !t.panel))   // 只有好友的對話才有對話窗
+    const mergedTabs = computed(() => tabItems.value.filter(t => !t.panel))
     const chatTabMenu = ref('')
     const chatTabMenuPin = computed(() => (chatTabMenu.value ? isPinned(chatTabMenu.value, ui.pinnedChat) : false))
     const closeChatTabMenu = () => { chatTabMenu.value = '' }

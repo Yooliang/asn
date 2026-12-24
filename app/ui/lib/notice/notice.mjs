@@ -2,18 +2,12 @@ import { LEGACY_UNNAMED } from '../device/device-known.mjs'
 import { EXPLORE_TAB } from '../explore/explore-flag.mjs'
 import { findNumberedOptions, isRuleRow } from '../term/term-keys.mjs'
 import { friendId, isPartnerId } from '../partner-id.mjs'
-// 系統通知的共用判斷（#848，電腦與手機共用；Rust 橋與後台有各自一份同規則的實作，改動要一起改）。
-// 純函式，node 與瀏覽器都能跑。
 
-export const NOTICE_SENDER = 'ASN 通知'          // 後台與橋寄系統通知的固定寄件人
-export const NOTICE_LABEL = '通知'               // 名單與對話標題上顯示的名字
-export const NOTICE_KIND_PREFIX = 'notice:'      // 信件類別 kind 的前綴
-export const LEGACY_NOTICE_SUFFIX = '收發室'      // 舊版寄件名結尾（「○○收發室」「<節點>-收發室」）
+export const NOTICE_SENDER = 'ASN 通知'
+export const NOTICE_LABEL = '通知'
+export const NOTICE_KIND_PREFIX = 'notice:'
+export const LEGACY_NOTICE_SUFFIX = '收發室'
 
-// 舊寄件名的相容截止時間（毫秒，或可被 Date.parse 的 ISO 字串）。
-// 之後會設成 PR-C（後台改用新寄件人與 kind）上線的日期：created_at 在這個時間以後、又沒有 notice 類別的信，
-// 就算寄件名叫「ASN 通知」或結尾是「收發室」也不當系統通知（這兩種寄件名是保留給系統通知的）。
-// null＝還沒決定日期，舊寄件名規則對所有信都有效（和目前行為一致）。
 export const LEGACY_NOTICE_UNTIL = null
 
 const cutoffMs = until => {
@@ -94,7 +88,6 @@ export const withoutNoticeItems = groups => (Array.isArray(groups) ? groups : []
 })
 export const withoutNoticeTabs = ids => (Array.isArray(ids) ? ids : []).filter(id => id !== NOTICE_ID && id !== NOTICE_TAB && id !== EXPLORE_TAB)
 
-// 通知分類：一律看信件的 kind（notice:<主題>），不看標題文字；沒有 kind 的舊通知、認不得的主題都歸「其他」
 export const NOTICE_CAT_ALL = 'all'
 export const NOTICE_CATS = [
   { key: NOTICE_CAT_ALL, label: '全部' },
