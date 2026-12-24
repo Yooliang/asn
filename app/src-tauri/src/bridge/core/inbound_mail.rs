@@ -158,7 +158,6 @@ impl Core {
         }
         // 收發室 worker 額度還沒重置：先扣住（不送 worker、不 ack），重置後依序重送
         if self.quota_active(self.now) && self.via_worker(Some(&to)) && !self.probing && !self.is_respond(Some(&to)) {
-            // 已達扣住上限的信不收：回傳收件視窗名，下一輪拉信排除它，才拉得到信箱裡其他視窗的信
             return if self.quota_hold_mail(p, &m, raw).await { None } else { Some(target) };
         }
         if self.respond_paused(Some(&to)) {

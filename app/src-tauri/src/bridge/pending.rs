@@ -136,7 +136,6 @@ const REDO_KEEP_MS: u64 = 8 * 86_400_000;
 
 pub struct Loaded {
     pub pending: Vec<Pending>,
-    /// 上一位寄件人（鍵是收件夥伴的代號；舊版以名字為鍵的不讀）
     pub last: HashMap<PartnerId, LastReq>,
     pub dropped: usize,
     pub error: Option<String>,

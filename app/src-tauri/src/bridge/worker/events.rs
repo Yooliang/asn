@@ -63,7 +63,6 @@ pub struct Parsed {
     /// worker 沿用了訊息內文裡的假編號：要重啟 worker（fail-closed）
     pub restart: bool,
     pub logs: Vec<String>,
-    /// 這一輪有輸出文字（重啟退避歸零用）
     pub got_text: bool,
     pub turn_done: bool,
     pub turn_error: bool,

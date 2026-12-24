@@ -72,10 +72,9 @@ impl Core {
                             }
                         }
                         WorkerEvent::Reply { from, text } => {
-                            self.quota_release("worker replied"); // 自動回信模式：worker 真的回答了＝額度恢復，下次用完再通知
+                            self.quota_release("worker replied");
                             self.quota_ep = None;
                             self.respond_recovered();
-                            // 自動回信：worker 只扮一個視窗，名字以設定為準（不信模型寫的 from）
                             let from = self.cfg.respond.clone().unwrap_or(from);
                             self.on_reply(&from, &text, None).await
                         }

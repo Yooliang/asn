@@ -7,9 +7,7 @@ use crate::bridge::mail::{quota_late_line, taipei_hm};
 
 pub const TQ: u64 = T0 + 400 * 86_400_000;
 pub const HOUR: u64 = 3_600_000;
-/// 額度三小時後重置
 pub const RESETS_S: u64 = TQ / 1000 + 3 * 3600;
-/// 實際重送時間（重置時間加緩衝一分鐘）
 const UNTIL: u64 = RESETS_S * 1000 + 60_000;
 
 pub(super) fn quota_line(resets: u64) -> WorkerLine {
@@ -794,9 +792,6 @@ async fn sent_比額度事件晚到_群組訊息也不再轉交一次() {
     assert_eq!(h.said().len(), 1, "只轉交一次");
 }
 
-// ================================================================================================
-// 收發室 worker 的 Claude 登入失效（todo-next-197）：照額度用完的做法扣住，不退信
-// ================================================================================================
 
 fn auth_line() -> WorkerLine {
     WorkerLine::Line(json!({"type":"result","is_error":true,"result":"Failed to authenticate: OAuth session expired and could not be refreshed","duration_ms":101,"total_cost_usd":0}).to_string())
