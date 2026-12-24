@@ -1,7 +1,7 @@
 import { LineIcon } from '../../lib/chat/line-icons.mjs'
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { ChatPane } from '../../lib/chat/chatpane.mjs'
-import { mineViewVia } from '../../lib/chat/split-chat.mjs'
+import { splitPane } from '../../lib/chat/split-chat.mjs'
 import { avatarSrc, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
 import { currentAvatarStyle, loadAvatarStyle, syncAvatarStyle } from '../../lib/avatar/avatar-style.mjs'
 import { normalizeLook } from '../../lib/roster/merge.mjs'
@@ -114,11 +114,6 @@ const app = createApp({
     }
     const barRecord = e => emit('asn:cmd', { op: 'bar-record', id: e?.friendId || id, text: e?.text, rid: e?.rid, look: e?.look })
     const paneEl = ref(null)
-    const remoteViewApi = mineViewVia({ api: remoteView, hub: eventHub, emit })
-    const piModelsFor = node => { const list = snap.value?.piModels?.[node]; return list ? async () => list : null }
-    const barEl = computed(() => paneEl.value?.abEl ?? null)
-    const handover = computed(() => (barEl.value?.canHandover ? () => barEl.value.startHandover() : null))
-    const handoverBusy = computed(() => !!barEl.value?.opRun?.handing?.[id])
     const paneScreen = windowScreen(pageScreen, () => windowApi.chatVisible(id))
     const deskAsk = createDeskAsk({
       friend: () => (f.value && !f.value.room ? f.value : null), friends: () => roster.value,
@@ -129,7 +124,7 @@ const app = createApp({
       ...deskAsk,
       ...roomCardBridge({ hub: eventHub, id, emit, ref }),
       paneScreen,
-      remoteViewApi, remoteInputApi, piModelsFor, handover, handoverBusy,
+      ...splitPane({ id, remoteView, hub: eventHub, emit, snap: () => snap.value, bar: () => paneEl.value?.abEl, computed }), remoteInputApi,
       pageNetwork,
       paneEl,
       openMember,

@@ -15,3 +15,12 @@ export const mineViewVia = ({ api, hub, emit, wait = ASK_WAIT_MS }) => api && {
     } finally { clearTimeout(timer); off() }
   },
 }
+
+export const piModelsOf = launchers => Object.fromEntries(Object.entries(launchers).flatMap(([node, l]) => (Array.isArray(l?.pi_models) && l.pi_models.length ? [[node, l.pi_models]] : [])))
+
+export const splitPane = ({ id, remoteView, hub, emit, snap, bar, computed }) => ({
+  remoteViewApi: mineViewVia({ api: remoteView, hub, emit }),
+  piModelsFor: node => { const list = snap()?.piModels?.[node]; return list ? async () => list : null },
+  handover: computed(() => (bar()?.canHandover ? () => bar().startHandover() : null)),
+  handoverBusy: computed(() => !!bar()?.opRun?.handing?.[id]),
+})
