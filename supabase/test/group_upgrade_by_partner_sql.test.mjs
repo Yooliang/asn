@@ -111,6 +111,19 @@ test('發出邀請後夥伴改名、名字又被別人用走：進來的仍是�
   assert.deepEqual(await aiOf(db, room), [{ member: `${W}~小武`, partner_id: OLD }])
 })
 
+test('發出邀請後那位夥伴接了別人的班、代號併掉：照樣找得到接班後的他', { skip }, async () => {
+  const db = await boot()
+  await partner(db, OLD, '小武')
+  await partner(db, NEW, '小文')
+  await talk(db, '小文', '接班前的話', '接班前的回答')
+  const code = await invite(db, '小文')
+  const r = await rpc(db, 'asn_relay_partner_succeed', { p_user: U1, p_caller: H, p_predecessor: OLD, p_node: W, p_name: '小文' })
+  assert.equal(r.partner_id, OLD, JSON.stringify(r))
+  const room = (await accept(db, code)).room_id
+  assert.deepEqual(await seen(db, room), ['接班前的話', '接班前的回答'])
+  assert.deepEqual(await aiOf(db, room), [{ member: `${W}~小文`, partner_id: OLD }])
+})
+
 test('發出邀請後那位夥伴的名字被收掉：接受時說找不到，不拿同名的頂替，邀請也沒有用掉', { skip }, async () => {
   const db = await boot()
   await partner(db, OLD, '小文')

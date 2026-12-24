@@ -168,7 +168,8 @@ begin
     if relay.group_limit_hit(i.created_by_user, true) then return jsonb_build_object('error', 'room_limit'); end if;
     if i.source_partner_id is not null then
       select p.node, p.current_name into i.source_node, i.source_agent from relay.partners p
-        where p.partner_id = i.source_partner_id and p.current_name is not null
+        where p.partner_id = coalesce((select h.partner_id from relay.partner_handovers h where h.replaced_id = i.source_partner_id order by h.at desc, h.partner_id limit 1), i.source_partner_id)
+          and p.current_name is not null
           and p.tenant_id is not distinct from relay.user_tenant(i.created_by_user);
       if not found then return jsonb_build_object('error', 'not_found'); end if;
     end if;
