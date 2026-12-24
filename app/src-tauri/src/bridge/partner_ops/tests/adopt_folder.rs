@@ -1,4 +1,5 @@
 use super::*;
+use super::grok_adopt::{adopt_run, grok_rig, GROK_SID};
 
 #[test]
 fn 接手前走跟開夥伴同一份資料夾檢查() {

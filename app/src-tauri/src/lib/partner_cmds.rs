@@ -194,6 +194,7 @@ pub(super) async fn model_switch_query(m: State<'_, bridge::Manager>, req: launc
             if let Some(model) = model {
                 v["model"] = Value::String(model);
             }
+            v["effort"] = ops.plugin_effort(&sid, pid as u32).map_or(Value::Null, Value::String);
         }
     }
     Ok(v)
@@ -204,7 +205,7 @@ pub(super) async fn model_switch_query(m: State<'_, bridge::Manager>, req: launc
 #[tauri::command]
 pub(super) async fn model_switch_run(m: State<'_, bridge::Manager>, req: launch::SwitchRunReq) -> Result<Value, String> {
     let req = req.addressed(m.partner_directory().as_ref(), &heartbeat::process_started_ms);
-    let model = req.model.clone();
+    let (model, effort) = (req.wanted_model().map(String::from), req.effort.clone());
     let ops = m.partner_ops();
     let guard = match ops.as_ref().map(|o| o.local_model_guard(&req.partner_id)).transpose() {
         Ok(g) => g,
@@ -212,7 +213,7 @@ pub(super) async fn model_switch_run(m: State<'_, bridge::Manager>, req: launch:
     };
     launch::model_switch_run(req, std::sync::Arc::new(move |t: &launch::SwitchTarget| {
         let _held = &guard;
-        ops.as_ref().and_then(|o| o.model_via_plugin(t, &model))
+        ops.as_ref().and_then(|o| o.switch_via_plugin(t, model.as_deref(), effort.as_deref()))
     })).await
 }
 
