@@ -39,7 +39,7 @@ test('#5117 文件：新連結走 relay.myasn.app，舊網址只留相容說明'
   assert.equal(count('https://relay.myasn.app/link/config.mjs'), 5, '公開設定五處（環境變數表、1.1、備援輪詢、lib.mjs、claim.mjs）都走 relay 主機')
   assert.equal(count('https://myasn.app/link/config.mjs'), 0, '公開設定不再走官網主機')
   assert.equal(count('https://asnmessenger.web.app/link/config.mjs'), 0, '公開設定不再走舊網址')
-  assert.equal(count('https://relay.myasn.app/skill/asn-cloud-agent.md'), 3, '正本三處（canonical、邀請說明、第 9 節）都走 relay 主機')
+  assert.equal(count('https://relay.myasn.app/skill/asn-cloud-agent.md'), 4, '正本四處（canonical、邀請說明、第 4.12 節取檔、第 9 節）都走 relay 主機')
   assert.equal(count('https://myasn.app/skill/asn-cloud-agent.md'), 1, '官網正本網址只剩第 9 節相容說明一處')
   assert.equal(count('https://asnmessenger.web.app/skill/asn-cloud-agent.md'), 1, '舊正本網址只剩第 9 節相容說明一處')
   assert.match(blocks()['lib.mjs'], /fetch\('https:\/\/relay\.myasn\.app\/link\/config\.mjs'/)
