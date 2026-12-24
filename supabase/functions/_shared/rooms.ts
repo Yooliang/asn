@@ -243,9 +243,8 @@ export type RoomDeps = {
 export type Reply = { status: number; body: Json; duplicate?: true };
 
 const err = (status: number, error: string, extra: Json = {}): Reply => ({ status, body: { error, ...extra } });
-const num = (v: unknown): number | null => (typeof v === "string" && /^\d{1,15}$/.test(v) ? Number(v) : typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null);
+export const num = (v: unknown): number | null => (typeof v === "string" && /^\d{1,15}$/.test(v) ? Number(v) : typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null);
 
-// 回覆的序號：正整數（或純數字字串）才算，其餘當沒有引用
 export function replySeq(v: unknown): number | null {
   const n = typeof v === "string" && /^\d{1,15}$/.test(v) ? Number(v) : typeof v === "number" ? v : null;
   return n !== null && Number.isInteger(n) && n > 0 ? n : null;

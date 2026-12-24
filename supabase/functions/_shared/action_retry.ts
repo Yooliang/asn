@@ -1,4 +1,5 @@
 import table from "./action_retry.json" with { type: "json" };
+import { num } from "./rooms.ts";
 import { WEB_ALLOWED_ACTIONS, WEB_DENIED_ACTIONS } from "./web_session.ts";
 
 export type RetryRule = "可重送" | "帶鍵才可重送" | "不重送";
@@ -16,5 +17,6 @@ export function canResend(action: string, body: unknown): boolean {
   const rule = retryRuleOf(action);
   if (rule !== "帶鍵才可重送") return rule === "可重送";
   const key = (body as Record<string, unknown> | null)?.[RETRY_KEY_OF[action]];
+  if (action === "room_read") return num(key) !== null;
   return typeof key === "number" || (typeof key === "string" && key.length > 0);
 }
