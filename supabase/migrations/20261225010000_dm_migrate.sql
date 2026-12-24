@@ -595,8 +595,8 @@ begin
             from (select r.from_kind is not distinct from 'system' or relay.dm_covered(r.room_id, r.reader, g.node, r.seq, r.at) as done) z
             left join relay.room_cursors c on c.room_id = r.room_id and c.identity = r.reader and c.node = g.node;
         update relay.messages o
-           set from_agent = case when r.sender = 'u:' || p_user::text then v_alias else coalesce(v_from.window_name, nullif(split_part(r.from_member, '~', 2), '')) end,
-               to_agent = g.window_name
+           set (from_agent, to_agent) = row(
+             case when r.sender = 'u:' || p_user::text then v_alias else coalesce(v_from.window_name, nullif(split_part(r.from_member, '~', 2), '')) end, g.window_name)
          where o.id = v_new;
         insert into relay.dm_legacy_ids (legacy_id, room_id, seq) values (v_new, r.room_id, r.seq) on conflict do nothing;
         v_first := false;

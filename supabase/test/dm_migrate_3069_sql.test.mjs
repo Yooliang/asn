@@ -229,7 +229,7 @@ test('#3069 書籤只往前：新路徑收過的不會被舊表蓋回去；新�
 test('#3069 同一對先用設備加視窗名開的，補上夥伴編號後併進正式的：編號重排、回覆、書籤、附件、對照都跟著走', { skip }, async () => {
   const t = await open()
   const { db } = t
-  const L = `n:${W1}/loose`, P3 = 'p_00000000000000000003', AI3 = `p:${P3}`
+  const L = 'n:wrk9b2/loose', P3 = 'p_00000000000000000003', AI3 = `p:${P3}`
   const q1 = await t.say('問一', { at: ago(60), to: [W1, 'loose'] })
   await t.tell('答一', { at: ago(50), from: [W1, 'loose'], reply: q1 })
   await t.say('問三', { at: ago(30), to: [W1, 'loose'] })
