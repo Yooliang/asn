@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot};
 use tokio_tungstenite::tungstenite::Message;
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Ring {
     Joined,
     Bell(BellKind),
@@ -125,11 +125,14 @@ pub const NOT_CONNECTED: &str = "還沒連上";
 pub const ACK_WAIT: Duration = Duration::from_secs(10);
 const JOIN_REF: &str = "1";
 
-pub fn ws_url(base: &str, anon: &str) -> Option<String> {
+pub fn ws_origin(base: &str) -> Option<String> {
     let u = base.trim_end_matches('/');
     let (scheme, rest) = if let Some(r) = u.strip_prefix("https://") { ("wss", r) } else if let Some(r) = u.strip_prefix("http://") { ("ws", r) } else { return None };
-    let host = rest.split('/').next()?;
-    Some(format!("{scheme}://{host}/realtime/v1/websocket?apikey={}&vsn=1.0.0", crate::relay::encode_component(anon)))
+    Some(format!("{scheme}://{}", rest.split('/').next()?))
+}
+
+pub fn ws_url(base: &str, anon: &str) -> Option<String> {
+    ws_origin(base).map(|origin| format!("{origin}/realtime/v1/websocket?apikey={}&vsn=1.0.0", crate::relay::encode_component(anon)))
 }
 
 /// 門鈴用的加入訊息（不要回條）
@@ -586,7 +589,7 @@ pub(crate) mod tests {
     #[test]
     fn 守門_主程式的門鈴回呼走分流_不能退回一響就全叫醒() {
         let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
-        let cb = lib.split("bell::run(url, topic, move |ring| {").nth(1).expect("有門鈴回呼").split(".await;").next().unwrap();
+        let cb = lib.split("link_run::hear(rings, url, topic, move |ring| {").nth(1).expect("有門鈴回呼").split(".await;").next().unwrap();
         assert!(cb.contains("bell::ring_actions(ring)"), "回呼要依門鈴種類分流");
         assert!(!cb.contains("relay-report-bell"), "回報門鈴沒有前端接，不再 emit 事件（#2161 第 12 項）");
         assert!(cb.contains("BellAction::WakePerm =>") && cb.contains("perm_wake_bell"), "權限框領取要被門鈴叫醒");
@@ -611,7 +614,6 @@ pub(crate) mod tests {
 
     #[test]
     fn 守門_每個門鈴聽眾都走分流_沒有無條件叫醒的() {
-        // 主程式（lib.rs）走 ring_actions；只管收信的三處走 wakes_mail。新增 bell::run 呼叫者要在這裡登記
         let src = |s: &str| s.replace("\r\n", "\n");
         let files = [
             ("bridge/mod.rs", src(crate::settings::src_scan::module_source("bridge/mod.rs"))),
@@ -619,7 +621,7 @@ pub(crate) mod tests {
             ("inbox_mode.rs", src(include_str!("../inbox_mode.rs"))),
         ];
         for (name, text) in &files {
-            let calls: Vec<&str> = text.split("bell::run(url, topic, ").skip(1).collect();
+            let calls: Vec<&str> = text.split("url, topic, move |ring| ").skip(1).collect();
             assert!(!calls.is_empty(), "{name} 應該有門鈴聽眾（掃不到代表路徑或寫法變了）");
             for c in calls {
                 let head = c.split(".await").next().unwrap();
@@ -627,7 +629,7 @@ pub(crate) mod tests {
             }
         }
         let lib = src(crate::settings::src_scan::module_source("lib.rs"));
-        assert_eq!(lib.matches("bell::run(url, topic, ").count(), 1, "lib.rs 只有主程式一個門鈴聽眾（多了要登記並走分流）");
+        assert_eq!(lib.matches("url, topic, move |ring| ").count(), 1, "lib.rs 只有主程式一個門鈴聽眾（多了要登記並走分流）");
     }
 
     #[test]

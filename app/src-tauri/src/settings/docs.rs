@@ -36,6 +36,8 @@ mod names_doc {
         /// 舊名稱清單：任何一筆壞掉整份當空的（跟舊的 `read_old_names` 一致）
         #[serde(deserialize_with = "lenient")]
         pub old_names: Vec<OldName>,
+        #[serde(deserialize_with = "lenient", skip_serializing_if = "std::ops::Not::not")]
+        pub link_enabled: bool,
         #[serde(flatten)]
         pub extra: Map<String, Value>,
     }
