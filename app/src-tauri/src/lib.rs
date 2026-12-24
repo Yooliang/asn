@@ -19,6 +19,7 @@ mod settings;
 mod account;
 #[path = "accounts/web_idle.rs"] #[cfg(feature = "gui")]
 mod web_idle;
+#[path = "util/one_line.rs"] mod one_line;
 #[path = "paths/appdir.rs"] mod appdir;
 #[path = "media/attach.rs"] mod attach;
 #[path = "media/attach_cache.rs"] #[cfg_attr(not(feature = "gui"), allow(dead_code))]
