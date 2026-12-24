@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EXPLORE_GAP_MS, EXPLORE_STAY_MS, createExplore, createExploreImages, exploreCache, exploreState } from '../../ui/lib/explore/explore-store.mjs'
+import { readExplore } from '../../ui/lib/explore/explore-content.mjs'
 import { EXPLORE_URL, exploreImageUrl, fetchExplore } from '../../ui/lib/web/web-explore.mjs'
 
 const START = new Date(2026, 11, 24, 12, 0).getTime()
@@ -41,10 +42,13 @@ test('一直停在探索頁：時間到了自己換，不上網；內容沒變�
   const first = r.st.data
   r.clock.now += 60_000; r.x.stay()
   assert.equal(r.st.data, first)
-  const day = rig({ replies: [fresh(1, '2026-12-24')], at: new Date(2026, 11, 24, 23, 50).getTime() })
+  const shows = now => readExplore(text(1, '2026-12-24'), { now, platform: 'desktop' }).ad !== null
+  let end = START
+  while (shows(end)) end += 60_000
+  const day = rig({ replies: [fresh(1, '2026-12-24')], at: end - 5 * 60_000 })
   await day.x.open()
   assert.equal(day.st.data.ad.key, 'a')
-  day.clock.now += 15 * 60_000; day.x.stay()
+  day.clock.now += 10 * 60_000; day.x.stay()
   assert.equal(day.st.data.ad, null)
   assert.equal(day.asked.length, 1)
 })
