@@ -11,8 +11,8 @@ const { RemoteInput } = await import('../../ui/lib/term/term-remote-input.mjs')
 probe.unmount()
 if (hadVue) Object.defineProperty(globalThis, 'Vue', hadVue); else delete globalThis.Vue
 
-const ROW = 10, VIEW = 200
-let term = null
+const ROW = 10, FULL = 200
+let term = null, VIEW = FULL
 const hadTerminal = Object.getOwnPropertyDescriptor(globalThis, 'Terminal')
 globalThis.Terminal = class {
   constructor({ cols, rows }) { Object.assign(this, { cols, rows, buffer: { active: { cursorY: 0 } } }); term = this }
@@ -41,7 +41,7 @@ const run = async (component, fn, props = {}) => {
   const frame = async (cursor_y, rows = 40, cols = 120) => { rh.fire(FRAME_EVENT, { id: 'r1', text: Array.from({ length: rows }, (_, i) => `第 ${i} 列`).join('\n'), meta: { cols, rows, cursor_x: 0, cursor_y } }); await settle(m) }
   const scroll = async top => { host.scrollTop = top; await m.trigger(host, 'scroll'); await settle(m) }
   const end = async text => { rh.fire(END_EVENT, { id: 'r1', text }); await settle(m) }
-  try { await fn({ m, host, frame, scroll, sent, end, count }) } finally { m.unmount() }
+  try { await fn({ m, host, frame, scroll, sent, end, count }) } finally { VIEW = FULL; m.unmount() }
 }
 const seen = (host, row) => host.scrollTop <= row * ROW && (row + 1) * ROW <= host.scrollTop + VIEW
 
@@ -61,6 +61,26 @@ for (const [name, component] of [['只看', RemoteView], ['打字', RemoteInput]
     assert.ok(seen(host, 57), `停在 ${host.scrollTop}`)
   }))
 }
+
+test('#7433 大小剛變時送來的捲動不算自己捲的（像手機鍵盤彈出），游標那一列照樣跟著', () => run(RemoteInput, async ({ host, frame, scroll }) => {
+  await frame(37)
+  VIEW = 100
+  await scroll(0)
+  assert.ok(seen(host, 37), `停在 ${host.scrollTop}`)
+  await frame(39)
+  assert.ok(seen(host, 39), `停在 ${host.scrollTop}`)
+}))
+
+test('#7433 打字結束、離開畫面後，不再聽捲動', async () => {
+  const off = []
+  await run(RemoteInput, async ({ host, frame, end }) => {
+    const remove = host.removeEventListener.bind(host)
+    host.removeEventListener = (type, ...rest) => { off.push(type); remove(type, ...rest) }
+    await frame(3)
+    await end('')
+    assert.ok(off.includes('scroll'))
+  })
+})
 
 test('#7433 打字：往上看時再送字，畫面回到游標那一列；之後自己捲開照樣不拉', () => run(RemoteInput, async ({ m, host, frame, scroll, sent }) => {
   await frame(37)
@@ -97,7 +117,7 @@ test('#7458 下面沒有輸入框的那一種（還沒開好的夥伴）：叫�
   await frame(3)
   await end('')
   assert.match(lost(m), /^打字已經結束。/)
-  assert.match(lost(m), /再按上面的「打字」/)
+  assert.match(lost(m), /請先按「只看畫面」，就能繼續看；要再打字，接著按上面的「打字」。/)
   assert.doesNotMatch(lost(m), /下面/)
   await m.trigger(m.find('.term-view-lost button'), 'click')
   assert.equal(m.emitted('back').length, 1)

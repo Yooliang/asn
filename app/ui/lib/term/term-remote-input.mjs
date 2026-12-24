@@ -22,7 +22,7 @@ export const INPUT_TEXT = {
   sendFailed: '這段沒有送出，請再試一次。',
   ended: '打字已經結束。',
   endedHint: '要再打字，直接在下面輸入就會重新連上；只想看，請按「只看畫面」。',
-  endedHintNoBox: '要繼續看，請按「只看畫面」；要再打字，再按上面的「打字」。',
+  endedHintNoBox: '請先按「只看畫面」，就能繼續看；要再打字，接著按上面的「打字」。',
 }
 
 export const inputEndedView = ({ note, hasBox }) => ({ title: String(note ?? '').trim() || INPUT_TEXT.ended, hint: hasBox ? INPUT_TEXT.endedHint : INPUT_TEXT.endedHintNoBox })
