@@ -136,8 +136,9 @@ impl HeadlessWatch {
                 self.schedule.skipped(&id, now);
                 continue;
             }
+            let is_codex = terms.is_codex_row(&id);
             let mut auto_pressed = false;
-            if let Ok(Some((_, text))) = view.as_ref() {
+            if let (false, Ok(Some((_, text)))) = (is_codex, view.as_ref()) {
                 if read {
                     auto_pressed = self.account.see(terms, (&id, name), &noticed, text, now, note);
                     self.account.tell_held((&id, name), &noticed, now, note);
@@ -146,7 +147,7 @@ impl HeadlessWatch {
                 }
             }
             if prompts {
-                let choosable = view.as_ref().ok().and_then(Option::as_ref).and_then(|(_, text)| super::claude_screen::classify(text)).is_some_and(|s| s.pickable);
+                let choosable = !is_codex && view.as_ref().ok().and_then(Option::as_ref).and_then(|(_, text)| super::claude_screen::classify(text)).is_some_and(|s| s.pickable);
                 if choosable {
                     self.unknown_menus.insert(id.clone());
                 } else {

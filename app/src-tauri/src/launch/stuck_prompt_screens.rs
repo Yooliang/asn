@@ -65,7 +65,7 @@ fn has_email(line: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::screen_catalog::SCREEN_CATALOG;
+    use super::super::super::screen_catalog::{ScreenKind, SCREEN_CATALOG};
     use super::super::{StuckPrompt, StuckWatch, COOLDOWN_MS, REDACTED, STUCK_AFTER_MS};
     use crate::partner::id::DisplayName;
 
@@ -129,7 +129,7 @@ mod tests {
         let head = "when 'stuck_prompt' then case p_tool";
         let titles = &sql[sql.find(head).expect("依畫面代號換標題") + head.len()..];
         let titles = &titles[..titles.find(" end").unwrap()];
-        let codes: Vec<&str> = SCREEN_CATALOG.iter().filter(|e| super::notified(e.kind)).map(|e| e.code).collect();
+        let codes: Vec<&str> = SCREEN_CATALOG.iter().filter(|e| matches!(e.kind, ScreenKind::Claude(k) if super::notified(k))).map(|e| e.code).collect();
         assert_eq!(codes.len(), 6, "{codes:?}");
         for code in &codes {
             assert!(screens.contains(&format!("\"{code}\"")), "後台的清單少了 {code}：{screens}");

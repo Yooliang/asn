@@ -203,6 +203,72 @@
     "grok": "None",
     "pi": "None"
   },
+  "fixture/codex-approval-edit.synthetic.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/codex-approval-exec.synthetic.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/codex-approval-narrow.synthetic.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/codex-approval-network.synthetic.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/codex-approval-other-thread.synthetic.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/codex-approval-permissions.synthetic.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/codex-approval-send-input.synthetic.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/codex-form-unsupported.synthetic.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/codex-idle-lookalike.synthetic.txt": {
+    "agy": "unknown_prompt cursor=0 options=[] text_chars=257",
+    "claude": "unknown_prompt cursor=0 options=[] text_chars=257",
+    "grok": "unknown_prompt cursor=0 options=[] text_chars=257",
+    "pi": "unknown_prompt cursor=0 options=[] text_chars=257"
+  },
+  "fixture/codex-permission-mode-menu.synthetic.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
+  "fixture/codex-running.synthetic.txt": {
+    "agy": "None",
+    "claude": "None",
+    "grok": "None",
+    "pi": "None"
+  },
   "fixture/pi-crash-verbatim-cwd.txt": {
     "agy": "None",
     "claude": "None",

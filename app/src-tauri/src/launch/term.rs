@@ -674,9 +674,9 @@ pub(crate) use self::watch::mem_available_bytes;
 #[cfg(all(feature = "gui", windows))]
 pub(crate) use self::watch::{free_memory_bytes};
 
-// 子模組裡原樣保留的 `super::X::…` 路徑（搬檔前這裡的 super 就是下面這些）
 use super::auto_resume;
 use super::claude_screen;
+use super::codex_screen;
 use super::cli_gate;
 use super::config;
 use super::console;

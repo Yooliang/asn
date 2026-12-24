@@ -50,7 +50,7 @@
 
 - claude 卡額度、登入失效的真實畫面（遇到時再補，同名去掉 `.synthetic`）。
 - pi 的權限詢問、執行中動態字樣（這次的請求很快就回錯誤，沒有取到）。
-- codex、gemini：由 w02/Gemini 協助蒐集。
+- codex 的真實畫面（#6424）；gemini：由 w02/Gemini 協助蒐集。
 - 認不出的問句選單（有編號、選項上方是問句）的實機正例：卡住提示測試的正例還是合成的（#5058）；外部匯入確認框沒編號、不通知，另追（#5128）。
 
 ## 第二批（todo-next-162，2026-11-03）
@@ -110,3 +110,21 @@
 |---|---|---|
 | claude-model-picker.txt | 打 `/model` 開的選型號清單：有編號、有游標，選項說明會折行；選項上方最近一行有字的是說明句、不是問句；選項下方另有一行調整思考深度 | 不通知（認不出的選單只在選項上方那一行是問句時才算；拿掉這條會紅的就是這張） |
 | claude-resume-picker.txt | 打 `/resume` 開的翻紀錄清單：沒有編號，每段對話兩行、中間空一行，游標在對話標題上；上方有搜尋框 | 不通知（沒有編號、相鄰的選項樣子行不到兩行，認不成選單） |
+
+## Codex 核准畫面（#6434，2026-12-24）
+
+**都不是真實畫面**：這批沒有在裝了 Codex 的電腦上取樣。除了 `codex-idle-lookalike`，內容照抄 openai/codex 公開原始碼（Apache-2.0，版本 `c38deaad`）畫面測試的快照，只去掉行尾空白。真樣本由 #6424 收，收到後同名去掉 `.synthetic`。
+
+| 檔案 | 狀態 | 判斷重點 |
+|---|---|---|
+| codex-approval-exec.synthetic.txt | 等核准：跑指令 | 三個選項，第 3 項「No, and tell Codex what to do differently」要接著打字 |
+| codex-approval-edit.synthetic.txt | 等核准：改檔 | 同上，問句不同 |
+| codex-approval-network.synthetic.txt | 等核准：連網 | 四個選項，有「以後都允許」 |
+| codex-approval-permissions.synthetic.txt | 等核准：給權限 | 四個選項，沒有要打字的那一項 |
+| codex-approval-send-input.synthetic.txt | 等核准：對終端輸入 | 兩個選項 |
+| codex-approval-other-thread.synthetic.txt | 等核准：別條對話發出的 | 頁尾多一段「or o to open thread」 |
+| codex-approval-narrow.synthetic.txt | 等核准：40 欄寬 | 問句、選項、頁尾都折行 |
+| codex-form-unsupported.synthetic.txt | 不是核准：顯示不了的表單 | 頁尾和編號一樣，問句與選項不同 |
+| codex-permission-mode-menu.synthetic.txt | 不是核准：切換權限模式的選單 | 有 `›` 與編號，頁尾不同 |
+| codex-running.synthetic.txt | 執行中 | 底部有輸入列 |
+| codex-idle-lookalike.synthetic.txt | 閒置，回覆長得像核准（自己組的） | 編號清單、`>` 開頭的行都在輸入列上方 |

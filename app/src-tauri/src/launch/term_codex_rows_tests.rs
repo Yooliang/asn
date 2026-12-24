@@ -79,3 +79,75 @@ fn _6434_codex_認到了也不進終端服務監看的名單_接回與退信照�
     assert!(seen.partners.is_empty());
     assert_eq!(seen.keyless, 1);
 }
+
+fn codex_screen(file: &str) -> String {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/term-screens/");
+    std::fs::read_to_string(format!("{dir}{file}")).unwrap()
+}
+
+#[test]
+fn _6437_codex_視窗納入讀畫面_核准框判成固定代號_各認各家的畫面() {
+    let (rig, _) = mux_rig();
+    let id = open_codex(&rig);
+    assert_eq!(rig.svc.watched_partners(), vec![(id.clone(), "小乙".to_string())]);
+    assert_eq!(rig.svc.codex_threads(), vec![(id.clone(), THREAD.to_string())]);
+    for (file, want) in [
+        ("codex-approval-exec.synthetic.txt", Some("codex_approval")),
+        ("codex-approval-network.synthetic.txt", Some("codex_approval")),
+        ("codex-running.synthetic.txt", None),
+        ("codex-idle-lookalike.synthetic.txt", None),
+        ("claude-permission-bash.txt", None),
+    ] {
+        *rig.runner.inner.screen.borrow_mut() = codex_screen(file);
+        assert_eq!(screen_code(&rig, &id), Ok(want), "{file}");
+    }
+}
+
+#[test]
+fn _6437_claude_視窗的畫面出現_codex_的核准框不算() {
+    let (rig, _) = mux_rig();
+    let id = open_partner(&rig);
+    *rig.runner.inner.screen.borrow_mut() = codex_screen("codex-approval-exec.synthetic.txt");
+    assert_eq!(screen_code(&rig, &id), Ok(None));
+    assert!(rig.svc.codex_threads().is_empty());
+}
+
+#[test]
+fn _6437_codex_停在核准_提醒清單有這位_畫面往下走就消失_不送任何按鍵() {
+    let _queue = super::other_account::queue_guard();
+    use super::super::super::account_watch::HeadlessWatch;
+    let (rig, _) = mux_rig();
+    open_codex(&rig);
+    note_by_session(&rig.svc, THREAD, "小乙", false);
+    let quiet = |_: u64, _: &str| {};
+    let mut watch = HeadlessWatch::default();
+    *rig.runner.inner.screen.borrow_mut() = codex_screen("codex-approval-exec.synthetic.txt");
+    watch.tick(&rig.svc, 1_000_000, true, None, &quiet);
+    let shown = crate::launch::term::partner_notices();
+    assert_eq!(shown, vec![PartnerNotice { name: "小乙".into(), code: "codex_approval", partner_id: Some(code_of("小乙")) }]);
+    assert!(askable(&shown, &[]).is_empty(), "詢問卡還沒接上，不排進要問的名單");
+    *rig.runner.inner.screen.borrow_mut() = codex_screen("codex-running.synthetic.txt");
+    watch.tick(&rig.svc, 1_060_000, true, None, &quiet);
+    assert!(crate::launch::term::partner_notices().is_empty());
+    assert_eq!(sent(&rig), Vec::<String>::new());
+}
+
+#[test]
+fn _6437_codex_視窗不跑只給_claude_的判斷_換帳號不代按_編號選單不當成認不出的框() {
+    let _queue = super::other_account::queue_guard();
+    use super::super::super::account_watch::HeadlessWatch;
+    use crate::launch::auto_continue as auto;
+    let (rig, _) = mux_rig();
+    open_codex(&rig);
+    note_by_session(&rig.svc, THREAD, "小乙", false);
+    let quiet = |_: u64, _: &str| {};
+    let mut watch = HeadlessWatch::default();
+    let other_account = include_str!("../../tests/fixtures/other-account/claude-other-account-menu.synthetic.txt").to_string();
+    let menu = PERMISSION.replace("\r\n", "\n").replacen("❯ 1. Yes", "  1. Yes", 1).replacen("  4. No", "❯ 4. No", 1);
+    for (step, text) in [other_account, menu].into_iter().enumerate() {
+        *rig.runner.inner.screen.borrow_mut() = text;
+        watch.tick(&rig.svc, 1_000_000 + step as u64 * 60_000, true, None, &quiet);
+        assert!(auto::take_asks().is_empty() && auto::take_notices().is_empty(), "{step}");
+        assert!(crate::launch::term::partner_notices().is_empty() && crate::launch::term::askable_partners().is_empty(), "{step}");
+    }
+}

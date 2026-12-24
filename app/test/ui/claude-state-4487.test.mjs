@@ -101,7 +101,7 @@ test('#4487 讀畫面只用在 Claude 引擎回報的條目：別的引擎、沒
 })
 
 test('#4487 畫面對映只有一份：放在 Rust 代號表旁的 status_of，產出到 stuck-screens.mjs；等你回答類就是說明開頭為「等你回答：」的那幾個，同一句說明不會對到兩種狀態', () => {
-  assert.ok(CATALOG_RS.includes('pub(crate) fn status_of(kind: K) -> Option<&\'static str>'), 'screen_catalog.rs 依畫面種類給 status')
+  assert.ok(CATALOG_RS.includes('pub(crate) fn status_of(kind: ScreenKind) -> Option<&\'static str>'), 'screen_catalog.rs 依畫面種類給 status')
   assert.ok(STUCK_SCREENS.every(s => own(s, 'status')), '產出檔每一列都有 status')
   const asking = STUCK_SCREENS.filter(s => s.label.startsWith('等你回答：')).map(s => s.code).sort()
   assert.deepEqual(STUCK_SCREENS.filter(s => s.status === 'waiting').map(s => s.code).sort(), asking)

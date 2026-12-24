@@ -1,9 +1,13 @@
-//! TermService：照畫面做的事（許可提示、手機選項、用量與卡住訊息的代送）與快照。
 use super::*;
+use crate::launch::screen_catalog::CODEX_APPROVAL;
 
 pub(super) const WINDOW_NOT_CLAUDE: &str = "這扇視窗不是 Claude，這裡不代按";
 
 pub(super) const WINDOW_HAS_PARTNER: &str = "這扇視窗已經有夥伴代號，請走夥伴那一條";
+
+fn watched(s: &Session) -> bool {
+    s.kind == super::win_term::KIND_CLAUDE || super::term_ident::is_codex(s)
+}
 
 impl<R: Runner, F: Fs> TermService<R, F> {
     pub(super) fn is_adopted_id(&self, id: &str) -> Result<bool, String> {
@@ -29,14 +33,11 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         Ok(snap)
     }
 
-    /// 讀畫面判斷（todo-next-162）要看的夥伴視窗：Claude、有視窗名。（編號, 視窗名）。
-    /// 不用對照表的 session_id：那只有接續對話時才有，新開的對話是空的
     pub(super) fn watched_partners(&self) -> Vec<(String, String)> {
         let g = self.inner.lock().unwrap();
-        g.sessions.iter().filter(|s| s.kind == super::win_term::KIND_CLAUDE).filter_map(|s| partner_label(&s.id, &s.title).map(|n| (s.id.clone(), n.to_string()))).collect()
+        g.sessions.iter().filter(|s| watched(s)).filter_map(|s| partner_label(&s.id, &s.title).map(|n| (s.id.clone(), n.to_string()))).collect()
     }
 
-    /// 對照表裡記了夥伴代號的列：（終端編號, 代號）
     pub(super) fn row_partners(&self) -> Vec<(String, PartnerId)> {
         let g = self.inner.lock().unwrap();
         g.sessions.iter().filter_map(|s| Some((s.id.clone(), s.partner_id.clone()?))).collect()
@@ -60,7 +61,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.verify_window(&snap)?;
         let nonce = {
             let g = self.inner.lock().unwrap();
-            let s = g.sessions.iter().find(|s| s.id == id && s.kind == super::win_term::KIND_CLAUDE).ok_or("不是 Claude 夥伴視窗")?;
+            let s = g.sessions.iter().find(|s| s.id == id && watched(s)).ok_or("這種夥伴視窗不讀畫面")?;
             s.exit_nonce.clone()
         };
         let dir = self.dir()?;
@@ -68,7 +69,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if nonce.is_some_and(|n| wezterm::pane_exit_from_screen(&text, &n).is_some()) {
             return Ok(None);
         }
-        let code = super::claude_screen::classify(&text).map(|s| super::claude_screen::status_code(s.kind));
+        let code = if self.is_codex_row(id) { super::codex_screen::approval(&text).map(|_| CODEX_APPROVAL) } else { super::claude_screen::classify(&text).map(|s| super::claude_screen::status_code(s.kind)) };
         Ok(Some((code, text)))
     }
 

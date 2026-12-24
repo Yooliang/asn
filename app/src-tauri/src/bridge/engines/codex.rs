@@ -497,6 +497,8 @@ impl Inner {
             }
         }
         #[cfg(all(feature = "gui", desktop))]
+        super::codex_turns::set_states(best.iter().filter_map(|(w, _)| Some((w.session_id.clone()?, w.status.clone()?))).collect());
+        #[cfg(all(feature = "gui", desktop))]
         crate::bridge::usage_totals::codex::set_rollouts(best.iter().filter_map(|(w, cw)| Some((w.session_id.clone()?, std::path::PathBuf::from(cw.path.clone()?)))).collect());
         best
     }

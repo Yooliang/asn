@@ -16,16 +16,21 @@
 use super::claude_screen::{ClaudeScreenKind as K, BYPASS_QUESTION, BYPASS_YES, TRUST_NO, TRUST_QUESTION, TRUST_YES};
 use crate::partner::id::DisplayName;
 
-/// 一種畫面的完整說明
+pub(crate) const CODEX_APPROVAL: &str = "codex_approval";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ScreenKind {
+    Claude(K),
+    CodexApproval,
+}
+
+use ScreenKind::Claude as C;
+
 pub(crate) struct ScreenEntry {
-    pub kind: K,
-    /// 寫進狀態檔、傳給前端的固定代號（不含畫面文字）
+    pub kind: ScreenKind,
     pub code: &'static str,
-    /// 名單上顯示的說明。名單別人也可能看到，所以只能是固定的白話
     pub label: &'static str,
-    /// 電腦版的提醒（標題、內文；內文的 `{name}` 換成夥伴名）；沒有就不跳提醒（只寫 ui.log）
     pub notice: Option<(&'static str, &'static str)>,
-    /// 終端畫面開著時的一行提示；沒有就不顯示
     pub hint: Option<&'static str>,
     pub terminal: Option<TerminalStep>,
 }
@@ -37,9 +42,9 @@ pub(crate) struct TerminalStep {
     pub timeout: &'static str,
 }
 
-pub(crate) const SCREEN_CATALOG: [ScreenEntry; 15] = [
+pub(crate) const SCREEN_CATALOG: [ScreenEntry; 16] = [
     ScreenEntry {
-        kind: K::Permission,
+        kind: C(K::Permission),
         code: "permission",
         label: "等你回答：權限",
         notice: Some(("夥伴在等你回答", "「{name}」在等你同意一項操作，請打開它的終端確認。")),
@@ -47,7 +52,7 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 15] = [
         terminal: None,
     },
     ScreenEntry {
-        kind: K::TrustFolder,
+        kind: C(K::TrustFolder),
         code: "trust",
         label: "等你回答：信任資料夾",
         notice: Some(("夥伴在等你回答", "「{name}」在問要不要信任這個資料夾，請打開它的終端確認。")),
@@ -60,7 +65,7 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 15] = [
         }),
     },
     ScreenEntry {
-        kind: K::ExternalImports,
+        kind: C(K::ExternalImports),
         code: "external_imports",
         label: "等你回答：匯入資料夾外的檔",
         notice: Some(("夥伴在等你回答", "「{name}」在問要不要允許匯入資料夾外的檔，請打開它的終端確認。")),
@@ -68,7 +73,7 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 15] = [
         terminal: None,
     },
     ScreenEntry {
-        kind: K::BypassWarning,
+        kind: C(K::BypassWarning),
         code: "bypass_warning",
         label: "卡在略過權限警告",
         notice: Some(("夥伴在等你確認", "「{name}」第一次開啟，要你同意它的權限設定，請打開它的終端確認。")),
@@ -81,16 +86,16 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 15] = [
         }),
     },
     ScreenEntry {
-        kind: K::Login,
+        kind: C(K::Login),
         code: "login",
         label: "需要登入",
         notice: Some(("夥伴需要登入", "「{name}」需要登入才能繼續，請打開它的終端登入。")),
         hint: None,
         terminal: None,
     },
-    ScreenEntry { kind: K::LoginCode, code: "login_code", label: "等你貼授權碼", notice: None, hint: None, terminal: None },
+    ScreenEntry { kind: C(K::LoginCode), code: "login_code", label: "等你貼授權碼", notice: None, hint: None, terminal: None },
     ScreenEntry {
-        kind: K::UsageLimit,
+        kind: C(K::UsageLimit),
         code: "usage_limit",
         label: "額度用完",
         notice: Some(("夥伴的額度用完了", "「{name}」的額度用完了，要等額度恢復才能繼續。")),
@@ -98,7 +103,7 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 15] = [
         terminal: None,
     },
     ScreenEntry {
-        kind: K::UsageMenu,
+        kind: C(K::UsageMenu),
         code: "usage_menu",
         label: "額度用完：等你選",
         notice: Some(("夥伴的額度用完了", "「{name}」的額度用完了，在問接下來要怎麼做，請到它的對話或終端選。")),
@@ -106,7 +111,7 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 15] = [
         terminal: None,
     },
     ScreenEntry {
-        kind: K::OtherAccount,
+        kind: C(K::OtherAccount),
         code: "other_account",
         label: "等你回答：換帳號",
         notice: Some(("夥伴在等你回答", "「{name}」在問換了帳號之後要不要接著這段對話，請到它的對話或終端選。")),
@@ -114,7 +119,7 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 15] = [
         terminal: None,
     },
     ScreenEntry {
-        kind: K::PlanApproval,
+        kind: C(K::PlanApproval),
         code: "plan_approval",
         label: "等你回答：計畫",
         notice: Some(("夥伴在等你回答", "「{name}」寫好計畫，在問要不要開始做，請到它的對話或終端選。")),
@@ -122,7 +127,7 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 15] = [
         terminal: None,
     },
     ScreenEntry {
-        kind: K::Question,
+        kind: C(K::Question),
         code: "question",
         label: "等你回答：問題",
         notice: Some(("夥伴在問你問題", "「{name}」在等你選一個答案，請打開它的終端回答。")),
@@ -130,16 +135,16 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 15] = [
         terminal: None,
     },
     ScreenEntry {
-        kind: K::QuestionView,
+        kind: C(K::QuestionView),
         code: "question_view",
         label: "等你回答：問題",
         notice: Some(("夥伴在問你問題", "「{name}」在等你選答案，請打開它的終端回答。")),
         hint: None,
         terminal: None,
     },
-    ScreenEntry { kind: K::Attention, code: "attention", label: "需要人工確認", notice: None, hint: None, terminal: None },
+    ScreenEntry { kind: C(K::Attention), code: "attention", label: "需要人工確認", notice: None, hint: None, terminal: None },
     ScreenEntry {
-        kind: K::SwitchModel,
+        kind: C(K::SwitchModel),
         code: "switch_model",
         label: "等你回答：切換模型",
         notice: Some(("夥伴在等你回答", "「{name}」在問要不要切換模型，請到它的對話或終端選。")),
@@ -147,11 +152,19 @@ pub(crate) const SCREEN_CATALOG: [ScreenEntry; 15] = [
         terminal: None,
     },
     ScreenEntry {
-        kind: K::HeldMessage,
+        kind: C(K::HeldMessage),
         code: "held_message",
         label: "等你確認：外來訊息",
         notice: Some(("夥伴收到外來訊息", "「{name}」收到一則外來訊息，等你決定要不要放行。")),
         hint: Some("它收到一則外來訊息，在等你決定要不要放行：請用跳出的提示框，或到它自己的終端處理；這裡打的字不會送出。"),
+        terminal: None,
+    },
+    ScreenEntry {
+        kind: ScreenKind::CodexApproval,
+        code: CODEX_APPROVAL,
+        label: "等你回答：權限",
+        notice: Some(("夥伴在等你回答", "「{name}」在等你同意一項操作，請打開它的終端確認。")),
+        hint: Some("它在等你同意一項操作：直接在下面的畫面按數字鍵回答，按了就算數。"),
         terminal: None,
     },
 ];
@@ -169,10 +182,9 @@ pub(crate) const PEEK_ONLY: [(&str, &str); 4] = [
 ];
 
 pub(crate) fn code_of(kind: K) -> &'static str {
-    SCREEN_CATALOG.iter().find(|e| e.kind == kind).map_or(UNKNOWN, |e| e.code)
+    SCREEN_CATALOG.iter().find(|e| e.kind == C(kind)).map_or(UNKNOWN, |e| e.code)
 }
 
-/// 代號 → 名單顯示的說明；不認得的代號回 None（檔案裡的其他內容一律不顯示）
 pub(crate) fn label_of(code: &str) -> Option<&'static str> {
     SCREEN_CATALOG.iter().find(|e| e.code == code).map(|e| e.label)
 }
@@ -185,7 +197,8 @@ pub(crate) fn has_terminal_step(code: &str) -> bool {
     SCREEN_CATALOG.iter().any(|e| e.code == code && e.terminal.is_some())
 }
 
-pub(crate) fn status_of(kind: K) -> Option<&'static str> {
+pub(crate) fn status_of(kind: ScreenKind) -> Option<&'static str> {
+    let C(kind) = kind else { return Some("waiting") };
     match kind {
         K::Permission | K::TrustFolder | K::ExternalImports | K::Question | K::QuestionView | K::PlanApproval | K::OtherAccount | K::SwitchModel => Some("waiting"),
         K::Login | K::LoginCode => Some("login-required"),
@@ -230,9 +243,11 @@ mod tests {
             match k {
                 K::Permission | K::TrustFolder | K::ExternalImports | K::BypassWarning | K::Login | K::UsageLimit | K::UsageMenu | K::OtherAccount | K::PlanApproval | K::Question | K::QuestionView | K::Attention | K::HeldMessage | K::SwitchModel | K::LoginCode => {}
             }
-            assert_eq!(SCREEN_CATALOG.iter().filter(|e| e.kind == k).count(), 1, "{k:?} 要剛好一列");
+            assert_eq!(SCREEN_CATALOG.iter().filter(|e| e.kind == C(k)).count(), 1, "{k:?} 要剛好一列");
         }
-        assert_eq!(all.len(), SCREEN_CATALOG.len());
+        let codex: Vec<_> = SCREEN_CATALOG.iter().filter(|e| e.kind == ScreenKind::CodexApproval).map(|e| e.code).collect();
+        assert_eq!(codex, [CODEX_APPROVAL]);
+        assert_eq!(all.len() + codex.len(), SCREEN_CATALOG.len());
         let mut codes: Vec<_> = SCREEN_CATALOG.iter().map(|e| e.code).collect();
         codes.sort_unstable();
         codes.dedup();
@@ -257,8 +272,8 @@ mod tests {
 
     #[test]
     fn _2277_到終端怎麼選的說明只在清單裡_選項字樣用畫面辨認的那一份() {
-        let with: Vec<K> = SCREEN_CATALOG.iter().filter(|e| e.terminal.is_some()).map(|e| e.kind).collect();
-        assert_eq!(with, [K::TrustFolder, K::BypassWarning]);
+        let with: Vec<ScreenKind> = SCREEN_CATALOG.iter().filter(|e| e.terminal.is_some()).map(|e| e.kind).collect();
+        assert_eq!(with, [C(K::TrustFolder), C(K::BypassWarning)]);
         for e in SCREEN_CATALOG.iter() {
             let Some(t) = e.terminal.as_ref() else { continue };
             let timeout = terminal_timeout(e.code, &DisplayName::new("小乙")).expect("有終端步驟就有逾時說明");
@@ -271,8 +286,8 @@ mod tests {
                 }
             }
         }
-        assert_eq!(SCREEN_CATALOG.iter().find(|e| e.kind == K::TrustFolder).and_then(|e| e.terminal.as_ref()).map(|t| t.choices), Some(&[TRUST_YES][..]));
-        assert_eq!(SCREEN_CATALOG.iter().find(|e| e.kind == K::BypassWarning).and_then(|e| e.terminal.as_ref()).map(|t| t.choices), Some(&[BYPASS_YES, TRUST_NO][..]));
+        assert_eq!(SCREEN_CATALOG.iter().find(|e| e.kind == C(K::TrustFolder)).and_then(|e| e.terminal.as_ref()).map(|t| t.choices), Some(&[TRUST_YES][..]));
+        assert_eq!(SCREEN_CATALOG.iter().find(|e| e.kind == C(K::BypassWarning)).and_then(|e| e.terminal.as_ref()).map(|t| t.choices), Some(&[BYPASS_YES, TRUST_NO][..]));
         for code in ["permission", "login", "", "unknown"] {
             assert_eq!(terminal_timeout(code, &DisplayName::new("小乙")), None, "{code}");
             assert!(!has_terminal_step(code), "{code}");
@@ -283,9 +298,9 @@ mod tests {
     fn _4487_畫面代號給共用契約的名單狀態_等你回答類_登入_額度以外不硬對() {
         for e in &SCREEN_CATALOG {
             let want = match e.kind {
-                K::Login | K::LoginCode => Some("login-required"),
-                K::UsageLimit | K::UsageMenu => Some("quota"),
-                K::BypassWarning | K::Attention | K::HeldMessage => None,
+                C(K::Login | K::LoginCode) => Some("login-required"),
+                C(K::UsageLimit | K::UsageMenu) => Some("quota"),
+                C(K::BypassWarning | K::Attention | K::HeldMessage) => None,
                 _ => Some("waiting"),
             };
             assert_eq!(status_of(e.kind), want, "{}", e.code);

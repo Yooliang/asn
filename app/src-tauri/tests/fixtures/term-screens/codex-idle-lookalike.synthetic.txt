@@ -1,0 +1,16 @@
+› 部署前要做什麼？
+
+
+• 上線前先確認這三件事：
+
+  1. Yes, proceed 只在測試環境按
+  2. 備份資料庫
+  3. No, and tell Codex what to do differently 是取消
+
+  > Would you like to run the following command?
+  > Press enter to confirm or esc to cancel
+
+
+› Summarize recent commits
+
+  GPT-5.6-Sol default · /tmp/project

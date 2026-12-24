@@ -8,7 +8,7 @@ const DOWN: &str = "\u{1b}[B";
 const ENTER: &str = "\r";
 static QUEUE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-fn queue_guard() -> std::sync::MutexGuard<'static, ()> {
+pub(super) fn queue_guard() -> std::sync::MutexGuard<'static, ()> {
     use crate::launch::auto_continue as auto;
     let guard = QUEUE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     auto::take_asks();

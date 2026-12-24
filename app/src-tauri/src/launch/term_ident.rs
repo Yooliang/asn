@@ -95,7 +95,10 @@ pub(super) fn session_key(s: &Session) -> Option<TermId> {
     session_row(s).term_key()
 }
 
-/// 暫時接不回的列的終端鍵
+pub(super) fn is_codex(s: &Session) -> bool {
+    s.engine == crate::bridge::engines::codex::ENGINE_ID
+}
+
 pub(super) fn parked_key(t: &StoreTerm) -> Option<TermId> {
     parked_row(t).term_key()
 }
@@ -266,7 +269,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     }
 
     pub(super) fn is_codex_row(&self, row: &str) -> bool {
-        self.inner.lock().unwrap().sessions.iter().any(|s| s.id == row && s.engine == crate::bridge::engines::codex::ENGINE_ID)
+        self.inner.lock().unwrap().sessions.iter().any(|s| s.id == row && is_codex(s))
+    }
+
+    #[cfg(any(feature = "gui", test))]
+    pub(super) fn codex_threads(&self) -> Vec<(String, String)> {
+        let g = self.inner.lock().unwrap();
+        g.sessions.iter().filter(|s| is_codex(s)).filter_map(|s| Some((s.id.clone(), s.session_id.clone()?))).collect()
     }
 
     pub(crate) fn note_partners(&self, os: &dyn Os, seen: &[TermSeen]) -> Result<(), String> {

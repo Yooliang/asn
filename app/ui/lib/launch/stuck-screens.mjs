@@ -14,6 +14,7 @@ export const STUCK_SCREENS = [
   { code: "attention", label: "需要人工確認", notice: null, hint: null, terminal: null, confirm: null, status: null },
   { code: "switch_model", label: "等你回答：切換模型", notice: { title: "夥伴在等你回答", body: "「{name}」在問要不要切換模型，請到它的對話或終端選。" }, hint: "它在問要不要切換模型：直接在下面的畫面選。", terminal: null, confirm: null, status: "waiting" },
   { code: "held_message", label: "等你確認：外來訊息", notice: { title: "夥伴收到外來訊息", body: "「{name}」收到一則外來訊息，等你決定要不要放行。" }, hint: "它收到一則外來訊息，在等你決定要不要放行：請用跳出的提示框，或到它自己的終端處理；這裡打的字不會送出。", terminal: null, confirm: null, status: null },
+  { code: "codex_approval", label: "等你回答：權限", notice: { title: "夥伴在等你回答", body: "「{name}」在等你同意一項操作，請打開它的終端確認。" }, hint: "它在等你同意一項操作：直接在下面的畫面按數字鍵回答，按了就算數。", terminal: null, confirm: null, status: "waiting" },
   { code: "unknown", label: "停在一個認不得的畫面，要打開來看才知道。", notice: null, hint: null, terminal: null, confirm: null, status: null },
   { code: "blank", label: "終端還沒出現畫面，可能還在啟動。", notice: null, hint: null, terminal: null, confirm: null, status: null },
   { code: "no_window", label: "那台的終端服務裡找不到這位夥伴的終端，可能已經結束了。", notice: null, hint: null, terminal: null, confirm: null, status: null },

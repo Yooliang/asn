@@ -165,10 +165,14 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                 .collect();
             let ids: Vec<&str> = all.iter().map(|(id, _)| id.as_str()).collect();
             let mut windows: Vec<(String, super::screen_watch::Pace)> = Vec::new();
+            let codex = terms.codex_threads();
             for (id, _) in &all {
+                if let Some((_, thread)) = codex.iter().find(|(row, _)| row == id) {
+                    windows.push((id.clone(), pace_of(crate::bridge::engines::codex_turns::state_of(thread).as_deref())));
+                    continue;
+                }
                 match matched.iter().find(|(w, _)| w == id) {
                     Some((_, sid)) => windows.push((id.clone(), pace_of(mod_state_of(&status_dir, sid).as_deref()))),
-                    // 還沒有 session 檔：名單沒有這一列可標，只在剛開的一段時間內讀，結果只給本機畫面
                     None if schedule.early(id, now, &ids) => windows.push((id.clone(), pace_of(None))),
                     None => {
                         if let Some(line) = schedule.early_stopped(id, &ids) {
@@ -194,7 +198,9 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                     schedule.skipped(&id, now);
                     continue;
                 }
+                let is_codex = terms.is_codex_row(&id);
                 let auto_pressed = match (all.iter().find(|(w, _)| *w == id), view.as_ref()) {
+                    _ if is_codex => false,
                     (Some((_, name)), Ok(Some((_, text)))) if read => account.see(&*terms, (&id, name), &noticed, text, now, &note),
                     (Some((_, name)), Ok(Some((_, text)))) => {
                         account.tell_only((&id, name), &noticed, text, now, &note);
@@ -208,13 +214,11 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                     }
                     continue;
                 }
-                // 保底（#2256）：畫面停在「Do you want to proceed?」加編號選項超過 5 分鐘，認不認得成權限框都要通知。
-                // 讀到畫面才比對；讀失敗不算框消失（不重置計時）
-                if let (Some((_, name)), Ok(seen)) = (all.iter().find(|(w, _)| *w == id), view.as_ref()) {
+                if let (false, Some((_, name)), Ok(seen)) = (is_codex, all.iter().find(|(w, _)| *w == id), view.as_ref()) {
                     let text = seen.as_ref().map(|(_, t)| t.as_str());
                     stuck.tick_session(&id, &DisplayName::new(name), partner_of(&id), sid_of(&id), text, now, &|line| note(now, line));
                 }
-                let choosable = view.as_ref().ok().and_then(Option::as_ref).and_then(|(_, text)| super::claude_screen::classify(text)).is_some_and(|s| s.pickable);
+                let choosable = !is_codex && view.as_ref().ok().and_then(Option::as_ref).and_then(|(_, text)| super::claude_screen::classify(text)).is_some_and(|s| s.pickable);
                 if choosable {
                     unknown_menus.insert(id.clone());
                 } else {

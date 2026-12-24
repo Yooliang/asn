@@ -25,10 +25,9 @@ const screenTests = read('src-tauri/src/launch/claude_screen/tests.rs')   // 行
 const prod = screen.split('#[cfg(test)]')[0]
 const catalogSrc = read('src-tauri/src/launch/screen_catalog.rs').split('#[cfg(test)]')[0]
 
-/** 畫面種類（Rust enum 的每個變體） */
 const kinds = [...prod.split('pub enum ClaudeScreenKind {')[1].split('\n}\n')[0].matchAll(/^\s{4}([A-Z][A-Za-z]+),/gm)].map(m => m[1])
-/** 唯一的清單（Rust SCREEN_CATALOG）：種類 → 固定代號 */
-const codeOf = Object.fromEntries([...catalogSrc.matchAll(/kind: K::([A-Za-z]+),\s*code: "([a-z_]+)"/g)].map(m => [m[1], m[2]]))
+const codeOf = Object.fromEntries([...catalogSrc.matchAll(/kind: C\(K::([A-Za-z]+)\),\s*code: "([a-z_]+)"/g)].map(m => [m[1], m[2]]))
+const codexCode = catalogSrc.match(/CODEX_APPROVAL: &str = "([a-z_]+)"/)[1]
 
 test('#1813 #1254 #1512 #1632 #1792 每一種畫面種類在唯一的清單（screen_catalog.rs）都有一列；提醒文字由它產出的檔案提供', () => {
   assert.ok(kinds.length >= 10, `讀得到畫面種類：${kinds}`)
@@ -39,7 +38,7 @@ test('#1813 #1254 #1512 #1632 #1792 每一種畫面種類在唯一的清單（sc
   const gen = read('ui/lib/launch/stuck-screens.mjs')
   const peekOnly = [...catalogSrc.matchAll(/pub\(crate\) const (?:UNKNOWN|BLANK|NO_WINDOW|READ_FAILED): &str = "([a-z_]+)";/g)].map(m => m[1])
   assert.deepEqual(peekOnly, ['unknown', 'blank', 'no_window', 'read_failed'], '開窗判斷用的四個代號')
-  assert.deepEqual([...gen.matchAll(/\{ code: "([a-z_]+)", label:/g)].map(m => m[1]), [...Object.values(codeOf), ...peekOnly], 'stuck-screens.mjs 和 Rust 清單的代號不一致')
+  assert.deepEqual([...gen.matchAll(/\{ code: "([a-z_]+)", label:/g)].map(m => m[1]), [...Object.values(codeOf), codexCode, ...peekOnly], 'stuck-screens.mjs 和 Rust 清單的代號不一致')
   const quiet = ['attention', 'login_code']
   const noNotice = kinds.filter(k => !quiet.includes(codeOf[k]) && !noticeText({ code: codeOf[k], name: '甲' }))
   assert.deepEqual(noNotice, [], '沒有提醒文字的種類')
@@ -53,8 +52,7 @@ test('#1813 #1254 #1512 #1632 #1792 每一種畫面種類在唯一的清單（sc
 })
 
 test('#1813 只有一份來源：status_code、名單 screen_label、前端提醒都不准再寫死畫面代號的清單', () => {
-  const codes = Object.values(codeOf)
-  // status_code 與 screen_label 只能轉呼叫清單，函式本體不能有任何代號字串
+  const codes = [...Object.values(codeOf), codexCode]
   const statusBody = prod.split('pub fn status_code(')[1].split('\n}\n')[0]
   assert.match(statusBody, /screen_catalog::code_of\(kind\)/)
   const roster = read('src-tauri/src/bridge/roster.rs').split('#[cfg(test)]')[0]

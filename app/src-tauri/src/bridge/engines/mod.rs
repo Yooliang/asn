@@ -20,6 +20,8 @@ pub mod codex;
 #[allow(dead_code)]
 pub mod codex_ops;
 pub mod codex_state;
+#[cfg(any(test, all(feature = "gui", desktop)))]
+pub mod codex_turns;
 pub mod grok_adopt;
 pub mod mail_notes;
 pub mod partner_queue;
