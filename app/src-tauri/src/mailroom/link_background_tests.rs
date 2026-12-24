@@ -73,6 +73,19 @@ async fn _6225_手機_沒進過前景不連線_進背景連線真的關掉_推�
 }
 
 #[tokio::test]
+async fn _6225_手機_正在連線時進背景_馬上放掉不等它接上() {
+    let stuck = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let rig = phone(&format!("http://{}", stuck.local_addr().unwrap()), on(), pace());
+    rig.relay.set_foreground(true);
+    let (mut asking, _) = tokio::time::timeout(Duration::from_secs(5), stuck.accept()).await.unwrap().unwrap();
+    let mut buf = [0u8; 4096];
+    assert!(asking.read(&mut buf).await.unwrap() > 0);
+    rig.relay.set_foreground(false);
+    let dropped = async { while matches!(asking.read(&mut buf).await, Ok(n) if n > 0) {} };
+    assert!(tokio::time::timeout(Duration::from_secs(2), dropped).await.is_ok(), "進背景兩秒了還在等憑證");
+}
+
+#[tokio::test]
 async fn _6225_手機_背景的告知遺失_前景過期一樣關掉() {
     let mut s = server(vec![token("tok-1")], |_, _| vec![]).await;
     let rig = phone(&s.base, on(), pace());
