@@ -25,22 +25,28 @@ const dueEntry = (done, marks, now) => recentPublished(done, now).find(({ versio
 
 export const dueVersion = (done, marks, now) => dueEntry(done, marks, now)?.version ?? null
 
+const androidBroken = (a) => !!a.tagged && !!a.finished && a.conclusion !== 'success'
+
 async function checkOne(version, prev, ageMs, { gh, asnCli, readPlatforms, log }) {
-  const { failed: _before, ...mark } = prev
+  const { failed: before, ...mark } = prev
   const ghText = (args) => {
     const r = gh(args)
     if (r.status !== 0) throw new Error(String(r.stderr).trim().slice(0, 300))
     return r.stdout
   }
-  const planned = planPlatforms(gatherFacts(version, ghText)).platforms
+  const facts = gatherFacts(version, ghText)
+  const planned = planPlatforms(facts).platforms
+  const broken = androidBroken(facts.android)
+  if (broken && !before) log(`v${version} 手機發版的 android-upload 沒成功（${facts.android.conclusion ?? '沒跑到'}），Play 不會標，要人工看那一次發版`)
+  const done = (m) => (broken ? { ...m, failed: true } : m)
   const current = await readPlatforms(version)
   if (current == null) {
-    if (ageMs <= GRACE_MS) return mark
+    if (ageMs <= GRACE_MS) return done(mark)
     log(`v${version} 發成已超過 ${GRACE_MS / 60000} 分鐘，官網還沒有這一版的版本紀錄`)
     return { ...mark, failed: true }
   }
   const next = mergePlatforms(current, planned)
-  if (next.every((p) => current.includes(p))) return { ...mark, complete: complete(current) }
+  if (next.every((p) => current.includes(p))) return done({ ...mark, complete: complete(current) })
   const writes = mark.writes ?? 0
   if (writes >= MAX_WRITES) return { ...mark, failed: true }
   const r = await asnCli(['site', 'release', '--version', version, ...next.flatMap((p) => ['--platform', p])])
@@ -49,7 +55,7 @@ async function checkOne(version, prev, ageMs, { gh, asnCli, readPlatforms, log }
     return { ...mark, writes: writes + 1, failed: true }
   }
   log(`已補 v${version} 的平台：${next.join('、')}`)
-  return { ...mark, writes: writes + 1, complete: complete(next) }
+  return done({ ...mark, writes: writes + 1, complete: complete(next) })
 }
 
 export async function sweepPlatforms({ done, marks = {}, now, alerts, ...io }) {
@@ -65,12 +71,13 @@ export async function sweepPlatforms({ done, marks = {}, now, alerts, ...io }) {
   }
   const kept = Object.fromEntries(recentPublished(done, now).filter((r) => marks[r.version]).map((r) => [r.version, marks[r.version]]))
   const next = { ...kept, [version]: { ...mark, checkedAt: now } }
-  if (mark.failed) alerts.raise(FAILED_CAUSE, FAILED_CAUSE, FAILED_MESSAGE, `${KEY_PREFIX}${version}`)
-  else if (!Object.values(next).some((m) => m.failed)) alerts.resolve(FAILED_CAUSE)
+  const ref = `${KEY_PREFIX}${version}`
+  if (mark.failed) alerts.raise(FAILED_CAUSE, FAILED_CAUSE, FAILED_MESSAGE, ref)
+  else alerts.resolveIfDrained(FAILED_CAUSE, [ref], () => true)
   return next
 }
 
-export async function sweepAfterIdle({ deps, done, marks, save, alerts }) {
+export async function sweepRound({ deps, done, marks, save, alerts }) {
   if (!deps.readPlatforms) return
   try {
     const { gh, asnCli, readPlatforms, log } = deps
