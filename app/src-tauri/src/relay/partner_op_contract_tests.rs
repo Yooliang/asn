@@ -107,3 +107,26 @@ fn 夥伴操作_有代號時其餘欄位的檢查照舊() {
     assert_eq!(build_partner_op_body(&json!({ "node": "H", "partner_id": PID, "op": "rename" })).unwrap_err(), LAUNCH_NAME_HINT);
     assert_eq!(build_partner_op_body(&json!({ "node": "H", "partner_id": PID, "op": "kill" })).unwrap_err(), "不認得這個操作");
 }
+
+#[test]
+fn _6995_切換模型的請求可以一起或只帶思考強度_這層只看格式_合不合法由那台電腦判斷() {
+    let body = |extra: Value| {
+        let mut v = json!({ "node": "H", "name": "小文", "op": "model" });
+        v.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        build_partner_op_body(&v)
+    };
+    let kept = |extra: Value| {
+        let v = body(extra).unwrap();
+        (v.get("model").cloned(), v.get("effort").cloned())
+    };
+    assert_eq!(kept(json!({ "model": "opus", "effort": "high" })), (Some(json!("opus")), Some(json!("high"))));
+    assert_eq!(kept(json!({ "effort": "ultra" })), (None, Some(json!("ultra"))));
+    assert_eq!(kept(json!({ "effort": "max" })), (None, Some(json!("max"))));
+    assert_eq!(kept(json!({ "model": "", "effort": "low" })), (None, Some(json!("low"))));
+    assert_eq!(kept(json!({ "model": "opus", "effort": null })), (Some(json!("opus")), None));
+    for bad in [json!({ "model": "opus", "effort": "HIGH" }), json!({ "effort": "a b" }), json!({ "effort": "x".repeat(17) }), json!({ "effort": 3 }), json!({ "model": "a b", "effort": "high" }), json!({ "effort": "" }), json!({})] {
+        assert!(body(bad.clone()).is_err(), "{bad}");
+    }
+    let close = build_partner_op_body(&json!({ "node": "H", "name": "小文", "op": "close", "effort": "high" })).unwrap();
+    assert!(close.get("effort").is_none());
+}

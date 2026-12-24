@@ -1,4 +1,4 @@
-//! PartnerOps：詳情、關閉、重開、改名、換模型。
+use super::mod_ops::switched_result;
 use super::reopen_retry::{failed_after_close, NOT_OPENED_TWICE};
 use super::*;
 
@@ -27,6 +27,7 @@ impl PartnerOps {
         let (asn, show_term) = info_open_view(term_live, || in_mux_server(&table, t.pid), || switch::opened_by_asn(os, &table, t.pid));
         let st = self.mod_status(&t.session_id);
         let model = st.as_ref().and_then(|s| s.get("model")).and_then(Value::as_str).filter(|m| switch::valid_model(m)).map(String::from).or_else(|| switch::current_model(&t.args));
+        let effort = st.as_ref().and_then(|s| s.get("effort")).and_then(Value::as_str).filter(|e| switch::valid_effort(e)).map(String::from).or_else(|| switch::current_effort(&t.args));
         let mut chain: Vec<String> = switch::ancestors(&table, t.pid).into_iter().rev().filter_map(|p| table.iter().find(|x| x.pid == p)).map(|p| clean(&p.name, 60)).collect();
         chain.push(table.iter().find(|p| p.pid == t.pid).map(|p| clean(&p.name, 60)).unwrap_or_else(|| "claude".into()));
         if chain.len() > CHAIN_MAX {
@@ -36,6 +37,7 @@ impl PartnerOps {
         let mut r = json!({
             "pid": t.pid,
             "model": model,
+            "effort": effort,
             "engine": "claude",
             "cwd": clean(&t.cwd, 300),
             "started_at": started,
@@ -258,13 +260,17 @@ impl PartnerOps {
     }
 
     pub(super) fn model(&self, op: &Op, t: switch::Target) -> OpResult {
-        if !switch::valid_model(&op.model) {
+        let (model, effort) = (Some(op.model.as_str()).filter(|m| !m.is_empty()), Some(op.effort.as_str()).filter(|e| !e.is_empty()));
+        if model.map_or(effort.is_none(), |m| !switch::valid_model(m)) {
             return failed("模型名稱不合法");
+        }
+        if effort.is_some_and(|e| !switch::valid_effort(e)) {
+            return failed("思考強度不合法");
         }
         if !self.env.allow_remote() {
             return failed(CONSENT_OFF);
         }
-        if let ModRes::Done(r) = self.via_mod(op, &t, &op.model) {
+        if let ModRes::Done(r) = self.switch_via_mod(op, &t, model, effort) {
             return r;
         }
         let t2 = match self.find_target(op) {
@@ -279,9 +285,9 @@ impl PartnerOps {
         let Ok(partner) = op.partner_id.parse::<PartnerId>() else {
             return failed(addressed::UNKNOWN_PARTNER);
         };
-        let req = SwitchRunReq::of_window(partner, t2.pid, t2.session_id.clone(), op.model.clone());
+        let mut req = SwitchRunReq::of_window(partner, t2.pid, t2.session_id.clone(), op.model.clone());
+        req.effort = effort.map(String::from);
         let env = self.env.clone();
-        // 開窗格逾時、但已記成「暫時接不回」、背景會自動接回（#2358）：不當開窗失敗，讓切換流程照常往下等新視窗（接回來就成功，等不到走它自己的「未確認」）
         let log = self.log.clone();
         let launch = move |plan: &Plan| {
             env.launch(plan).or_else(|e| {
@@ -294,7 +300,7 @@ impl PartnerOps {
         };
         let v = switch::run_with(self.env.os(), &self.dirs.sessions, &req, &launch, &self.env.timing());
         if v.get("ok").and_then(Value::as_bool) == Some(true) {
-            return ok("已切換模型", Some(json!({ "pid": v.get("newPid"), "session_id": v.get("sessionId"), "model": op.model })));
+            return ok("已切換模型", Some(switched_result(json!({ "pid": v.get("newPid"), "session_id": v.get("sessionId") }), model, effort)));
         }
         let reason = v.get("reason").and_then(Value::as_str).unwrap_or("切換失敗").to_string();
         if v.get("stage").and_then(Value::as_str) == Some("verify") {

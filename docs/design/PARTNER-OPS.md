@@ -18,7 +18,7 @@
 
 改名同理：有 mod 的視窗由 mod 執行 `/rename <新名字>`，不重開；沒有才走上表的重開。mod 執行後把結果寫回狀態檔（`~/.asn/status/<sessionId>.json` 已有），內建收發室據此回報 `ok`／`failed`。plugins/claude-mod 歸家用正見，這段開 PR 給他審（或請他實作），控制檔格式先在本文件定案。
 
-| 詳情（10-22 擁有者追加，唯讀） | 同一條佇列的 `info` 動作：內建收發室回報 PID、模型（命令列 `--model`，mod 有回報就以 mod 為準）、引擎、工作資料夾、開啟時間、目前狀態、是 ASN 開的還是使用者自己開的、mod 有沒有裝；有 mod 時加上上下文用量；外殼鏈（從 PID 往上的祖先程序，用 `switch.rs` 的 `ancestors`，例如「Windows Terminal → PowerShell → pi → claude」「Orca → claude」），只列程式名稱、不列命令列參數 | 不動任何東西 |
+| 詳情（10-22 擁有者追加，唯讀） | 同一條佇列的 `info` 動作：內建收發室回報 PID、模型（命令列 `--model`，mod 有回報就以 mod 為準）、思考強度（同一個先後；讀不到回 `null`，整欄不存在＝那台還是舊版，#6995）、引擎、工作資料夾、開啟時間、目前狀態、是 ASN 開的還是使用者自己開的、mod 有沒有裝；有 mod 時加上上下文用量；外殼鏈（從 PID 往上的祖先程序，用 `switch.rs` 的 `ancestors`，例如「Windows Terminal → PowerShell → pi → claude」「Orca → claude」），只列程式名稱、不列命令列參數 | 不動任何東西 |
 
 詳情不寫進名單（名單每輪都報，PID、完整路徑不必常駐後台），按下去才問、結果存在那筆請求的 `result`（jsonb，≤4 KB），與其他動作一樣 2 分鐘逾時；不需要「允許遠端管理」開關，但仍要本人簽章。
 
@@ -57,7 +57,7 @@
 
 ## 二、後台：新動作 `partner_op`（要本人簽章）
 
-新表 `relay.partner_ops`（與 `relay.launches` 同形）：id、tenant_id、requested_by、node、name（目標視窗目前名字）、op（`info`／`rename`／`model`／`close`／`handover`／`resume`）、session_id（喚醒才有，後台從夥伴記錄查）、new_name（改名才有）、note（轉交的補充，≤1000 字）、status（`pending`／`taken`／`ok`／`failed`）、detail、created_at、done_at。
+新表 `relay.partner_ops`（與 `relay.launches` 同形）：id、tenant_id、requested_by、node、name（目標視窗目前名字）、op（`info`／`rename`／`model`／`close`／`handover`／`resume`）、session_id（喚醒才有，後台從夥伴記錄查）、new_name（改名才有）、model 與 effort（切換模型才有，至少一個；effort 在後台只看格式（1～16 個小寫英文字母），那一家有沒有這一檔由那台電腦判斷，#6995）、note（轉交的補充，≤1000 字）、status（`pending`／`taken`／`ok`／`failed`）、detail、created_at、done_at。
 
 | 動作 | 誰呼叫 | 說明 |
 |---|---|---|
@@ -130,6 +130,7 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 - 外掛遇到視窗忙碌會排隊到閒置才執行，所以橋最多等 10 分鐘（預設；環境變數 `ASN_MOD_WAIT_MS` 可調，1 秒到 1 小時）。等了約 2 秒還沒回報，橋用 `partner_op_progress` 回報 `detail = stage:queued`（畫面顯示「排隊中，等它忙完」；改名、切換模型處理中的放棄上限放寬為 15 分鐘）。
 - 等待規則：收到 `ok:true` 回報成功；`ok:false` 回報失敗並帶 `detail`（不再重開）；等的期間狀態檔變無效（過期、已結束）＝外掛真的沒了，才退回重開；等滿 10 分鐘外掛還活著卻沒回報，**不**硬重開（會打斷對話），回失敗：改名講「等了 10 分鐘視窗還在忙，沒有改名」；切換模型講「等了 10 分鐘 還沒收到回報，模型可能還沒換。Claude 可能正在問你要不要切換，請到那個視窗回答；按了同意之後仍會換。沒看到確認框，就是視窗還在忙，這次沒換。」（Claude 切換模型時可能跳「Switch model?」確認框，卡住等人回答，所以句首不斷言沒換；句尾補「沒看到確認框，就是視窗還在忙，這次沒換」：視窗在忙、指令排隊時，橋刪控制檔後外掛的 gate 會擋掉，這次不會換）。橋說「可能還沒換」與外掛事後回報「已切換」不衝突：橋逾時當下確實沒有結果，之後使用者在視窗按了同意，外掛才寫的回報橋已不收；以狀態檔的 `model` 為準。本機桌面版等 100 秒，寫成「1 分 40 秒」（整分鐘才寫「分鐘」）。橋每次逾時都寫一行 log（動作、視窗編號、等了多久毫秒）。沒有外掛的視窗維持原本行為（直接重開，切換模型忙碌時失敗）。
 - 橋在結果出來（或逾時）時**刪掉控制檔**。外掛要忽略 `at` 超過 2 分鐘的控制檔，也不要重複執行同一個 `id`。（`command` 因為會排隊等閒置，`at` 超過 2 分鐘的處理由外掛自行決定：橋逾時就刪檔，所以外掛開始執行前要再確認檔還在。）
+- 切換模型帶了思考強度（#6995）：先換模型，換成了才送 `op: "command"`、`command: "effort"`；只帶強度就只送這一筆。兩項都做到才回成功，結果帶 `model`、`effort`（有換的才有）。模型換了、強度沒換回失敗：「模型已換成 X，但是……」。沒有外掛就重開一次，`--model`、`--effort` 一起帶。舊版電腦不看強度，只換模型，結果沒有 `effort`；畫面以詳情有沒有 `effort` 這一欄決定要不要列思考強度。
 - 狀態檔可選的新欄位：`model`（目前模型，詳情以它為準）、`context`（上下文用量，物件 `{used, limit, percent}`，三個都是數字；沒給 percent 而有 limit 時由橋算出；其他欄位一律丟掉）。沒有就不顯示。
 
 ### 從信件傳 /指令（`op: "command"`，`bridge/slash.rs`＋`bridge/partner_ops.rs`）
@@ -161,7 +162,7 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 
 ### 詳情結果（`partner_op_result.result`，≤4 KB）
 
-`{pid, model, engine:"claude", cwd, started_at, status, opened_by:"asn"|"user", shell_chain:[程式名…], mod_installed, context?:{used, limit, percent}}`。
+`{pid, model, effort, engine:"claude", cwd, started_at, status, opened_by:"asn"|"user", shell_chain:[程式名…], mod_installed, context?:{used, limit, percent}}`。
 `shell_chain` 由外往內排（例如 `windowsterminal.exe, powershell.exe, claude.exe`），只有執行檔名稱，不含路徑與命令列參數。關閉的結果是 `{pid, kept_terminal}`。
 
 ### 接到橋的輪詢

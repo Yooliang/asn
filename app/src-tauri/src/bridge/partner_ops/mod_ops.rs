@@ -12,6 +12,20 @@ pub(super) fn model_wait_text(wait_ms: u64) -> String {
 }
 
 const EFFORT_MIN_WAIT_MS: u64 = 10_000;
+const EFFORT_NO_REPLY: &str = "視窗的外掛沒有回應，思考強度沒換";
+
+fn effort_left_text(model: Option<&str>, why: &str) -> String {
+    model.map_or_else(|| why.to_string(), |m| format!("模型已換成 {m}，但是{why}"))
+}
+
+pub(super) fn switched_result(mut window: Value, model: Option<&str>, effort: Option<&str>) -> Value {
+    for (key, value) in [("model", model), ("effort", effort)] {
+        if let Some(v) = value {
+            window[key] = json!(v);
+        }
+    }
+    window
+}
 
 pub(super) fn effort_verdict(level: &str, said: &str) -> Result<(), String> {
     let flat = said.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -381,26 +395,45 @@ impl PartnerOps {
         };
         let spent = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         let wait_ms = local_wait_ms(self.env.mod_wait_ms()).saturating_sub(spent).max(EFFORT_MIN_WAIT_MS.min(self.env.mod_wait_ms()));
-        let why = match self.effort_via_plugin(t, level, wait_ms) {
+        let id = format!("local-effort-{}-{}", t.pid, self.env.now_ms());
+        let why = match self.effort_via_plugin(&id, t, level, wait_ms, &mut || {}) {
             Some(Ok(())) => return Some(json!({ "ok": true, "newPid": t.pid, "sessionId": t.session_id, "model": model.unwrap_or(""), "effort": level, "manual": "", "via": "plugin" })),
             Some(Err(why)) => why,
             None if model.is_none() => return None,
-            None => "視窗的外掛沒有回應，思考強度沒換".to_string(),
+            None => EFFORT_NO_REPLY.to_string(),
         };
-        let reason = model.map_or_else(|| why.clone(), |m| format!("模型已換成 {m}，但是{why}"));
-        Some(json!({ "ok": false, "stage": "effort", "reason": reason, "model": model.unwrap_or(""), "manual": "", "closed": false }))
+        Some(json!({ "ok": false, "stage": "effort", "reason": effort_left_text(model, &why), "model": model.unwrap_or(""), "manual": "", "closed": false }))
     }
 
-    fn effort_via_plugin(&self, t: &switch::Target, level: &str, wait_ms: u64) -> Option<Result<(), String>> {
+    pub(super) fn switch_via_mod(&self, op: &Op, t: &switch::Target, model: Option<&str>, effort: Option<&str>) -> ModRes {
+        let started = std::time::Instant::now();
+        if let Some(m) = model {
+            match self.via_mod(op, t, m) {
+                ModRes::Done(r) if r.status == "ok" && effort.is_some() => {}
+                other => return other,
+            }
+        }
+        let Some(level) = effort else { return ModRes::Fallback };
+        let spent = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let wait_ms = self.env.mod_wait_ms().saturating_sub(spent).max(EFFORT_MIN_WAIT_MS.min(self.env.mod_wait_ms()));
+        let why = match self.effort_via_plugin(&format!("{}-effort", op.id), t, level, wait_ms, &mut || self.stage(op, "queued")) {
+            Some(Ok(())) => return ModRes::Done(ok("已由視窗內的外掛完成", Some(switched_result(json!({ "pid": t.pid, "via": "mod" }), model, effort)))),
+            Some(Err(why)) => why,
+            None if model.is_none() => return ModRes::Fallback,
+            None => EFFORT_NO_REPLY.to_string(),
+        };
+        ModRes::Done(failed(effort_left_text(model, &why)))
+    }
+
+    fn effort_via_plugin(&self, id: &str, t: &switch::Target, level: &str, wait_ms: u64, on_slow: &mut dyn FnMut()) -> Option<Result<(), String>> {
         let live = self.mod_live(&t.session_id, t.pid)?;
-        let id = format!("local-effort-{}-{}", t.pid, self.env.now_ms());
         let body = json!({ "id": id, "op": "command", "command": "effort", "args": level, "at": self.env.now_ms() });
         let kept = keep_default_effort(&self.dirs.sessions.sibling("settings.json"), &self.log);
         if !self.write_control(&t.session_id, &body) {
             return None;
         }
-        let got = self.await_control_within(wait_ms, false, &t.session_id, t.pid, &id, live.probe_baseline(), &mut || {});
-        self.settle_default_model(Some(kept), matches!(got, Awaited::Timeout), &t.session_id, &id);
+        let got = self.await_control_within(wait_ms, false, &t.session_id, t.pid, id, live.probe_baseline(), on_slow);
+        self.settle_default_model(Some(kept), matches!(got, Awaited::Timeout), &t.session_id, id);
         match got {
             Awaited::Lost => None,
             Awaited::Timeout => {

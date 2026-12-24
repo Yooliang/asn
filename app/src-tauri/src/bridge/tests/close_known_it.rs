@@ -10,7 +10,7 @@ fn ok() -> OpResult {
 }
 
 fn op(action: &str) -> Op {
-    Op { id: "op-3681".into(), name: "T-乙".into(), op: action.into(), new_name: String::new(), model: String::new(), session_id: String::new(), note: String::new(), by: "PC1".into(), by_label: String::new(), created_at: String::new(), partner_id: String::new(), ask: Default::default(), abandon: None }
+    Op { id: "op-3681".into(), name: "T-乙".into(), op: action.into(), new_name: String::new(), model: String::new(), effort: String::new(), session_id: String::new(), note: String::new(), by: "PC1".into(), by_label: String::new(), created_at: String::new(), partner_id: String::new(), ask: Default::default(), abandon: None }
 }
 
 fn picked(work: &std::path::Path, now: u64) -> Vec<String> {
