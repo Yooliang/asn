@@ -1,11 +1,26 @@
+const rowSizes = new WeakMap()
+
+function sizeOfRow(row, size) {
+  const known = rowSizes.get(row)
+  if (known?.size === size) return known.n
+  const n = size(JSON.stringify(row)) - size('')
+  rowSizes.set(row, { size, n })
+  return n
+}
+
 export function fitSave({ base, logs, keepMax, keepMin, limit: { size, max } }) {
   const sizeOf = v => size(JSON.stringify(v))
   const build = keep => ({ ...base, logs: Object.fromEntries([...logs].map(([id, l]) => [id, l.slice(-keep)])) })
   const longest = [...logs.values()].reduce((n, l) => Math.max(n, l.length), 0)
   const start = Math.min(keepMax, Math.max(keepMin, longest))
-  let keep = start, data = build(keep), total = sizeOf(data)
+  const shrink = keep => Math.max(keepMin, Math.floor(keep * 0.75))
+  const rows = [...logs.values()].map(l => l.slice(-start).map(r => sizeOfRow(r, size)))
+  const guess = keep => rows.reduce((sum, l) => { for (let i = Math.max(0, l.length - keep); i < l.length; i++) sum += l[i]; return sum }, 0)
+  let keep = start
+  while (keep > keepMin && guess(keep) > max) keep = shrink(keep)
+  let data = build(keep), total = sizeOf(data)
   while (keep > keepMin && total > max) {
-    keep = Math.max(keepMin, Math.floor(keep * 0.75))
+    keep = shrink(keep)
     data = build(keep)
     total = sizeOf(data)
   }
