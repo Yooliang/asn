@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
-const F = '20261224480000_account_security.sql'
+const F = '20261224481000_account_security.sql'
 const PREV = '20261207210000_other_account_auto.sql'
 const DIR = new URL('../migrations/', import.meta.url)
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r+\n/g, '\n')
@@ -20,7 +20,7 @@ const SETTINGS = 'public.asn_account_settings'
 const FLAGS = 'public.asn_relay_account_flags'
 
 test('#5998 靜態：交易內、只給 service_role、不動表；沒有註解；回復檔的兩支函式本體＝上一版', () => {
-  assert.equal(files.filter(f => f.startsWith('20261224480000_')).length, 1, '版本號沒撞')
+  assert.equal(files.filter(f => f.startsWith('20261224481000_')).length, 1, '版本號沒撞')
   for (const name of [SETTINGS, FLAGS]) assert.equal(files.filter(f => f < F && read(f).includes(`create or replace function ${name}(`)).at(-1), PREV, name)
   for (const f of [mig, down]) {
     assert.match(f, /^begin;$/m)
