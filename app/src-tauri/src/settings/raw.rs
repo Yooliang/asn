@@ -85,13 +85,15 @@ fn bare(e: SettingsError) -> String {
     e.0
 }
 
-/// 讀原文字串給前端（前端自己 parse）。**唯讀**：不搬壞檔、不改檔；沒有或讀不到就是 None（與以前一樣）
-pub fn load_text(dir: &Path, name: RawName) -> Option<String> {
+pub fn load_text(dir: &Path, name: RawName) -> Result<Option<String>, String> {
     let path = name.path(dir);
     let slot = slot_of(&path);
-    // 與寫入共用同一把鎖，不會讀到寫到一半的狀態
     let _g = slot.lock().unwrap_or_else(|e| e.into_inner());
-    std::fs::read_to_string(&path).ok()
+    match std::fs::read_to_string(&path) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidData) => Ok(None),
+        Err(_) => Err(coded("settings", "unreadable", &[])),
+    }
 }
 
 fn too_big() -> String {
