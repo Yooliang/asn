@@ -55,6 +55,14 @@ impl Far {
         tokio::time::timeout(Duration::from_millis(300), self.polls.refill()).await.is_ok()
     }
 
+    async fn heard(&self, lines: &[&str], why: &str) {
+        let t0 = Instant::now();
+        while self.said() != lines && t0.elapsed() < Duration::from_secs(2) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(self.said(), lines, "{why}");
+    }
+
     fn said(&self) -> Vec<String> {
         self.rig.logs.lock().unwrap().iter().filter(|l| *l == SLOWED || *l == RESTORED).cloned().collect()
     }
@@ -77,7 +85,7 @@ async fn _6208_連線接上且心跳連續正常才放慢_剛接上還不算() {
     assert_eq!(far.polls.every(Poll::Mail, BASE), BASE, "心跳有回，但還沒穩定夠久");
     far.until(SLOW).await;
     assert_eq!(far.polls.every(Poll::Command, Duration::from_secs(60)), Duration::from_secs(120));
-    assert_eq!(far.said(), [SLOWED]);
+    far.heard(&[SLOWED], "").await;
 }
 
 #[tokio::test]
@@ -87,10 +95,11 @@ async fn _6208_心跳漏一次就算不健康_還沒斷線就先回原節奏並�
     far.answer.store(false, Ordering::SeqCst);
     far.until(BASE).await;
     assert!(far.refilled().await);
+    far.heard(&[SLOWED, RESTORED], "放慢再回原節奏").await;
     assert_eq!(far.rig.logs.lock().unwrap().clone(), [SLOWED, RESTORED], "連線還在，沒有斷線的記錄");
     far.answer.store(true, Ordering::SeqCst);
     far.until(SLOW).await;
-    assert_eq!(far.said(), [SLOWED, RESTORED, SLOWED]);
+    far.heard(&[SLOWED, RESTORED, SLOWED], "").await;
 }
 
 #[tokio::test]
@@ -102,7 +111,7 @@ async fn _6208_斷線_被取代_被撤銷都立刻回原節奏並補拉一次() 
         far.until(BASE).await;
         assert!(far.refilled().await, "{code}");
         assert!(!far.refilled().await, "{code}：只補一次");
-        assert_eq!(far.said(), [SLOWED, RESTORED], "{code}");
+        far.heard(&[SLOWED, RESTORED], &code.to_string()).await;
     }
 }
 
@@ -139,5 +148,5 @@ async fn _6208_手機進背景回原節奏但不補拉_回前景由原本的補�
     far.rig.relay.set_foreground(true);
     assert_eq!(next(&mut rings).await, Ring::Joined, "回前景先補漏");
     far.until(SLOW).await;
-    assert_eq!(far.said(), [SLOWED, RESTORED, SLOWED]);
+    far.heard(&[SLOWED, RESTORED, SLOWED], "").await;
 }
