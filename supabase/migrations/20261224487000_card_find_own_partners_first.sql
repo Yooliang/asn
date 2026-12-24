@@ -17,10 +17,8 @@ begin
                select jsonb_agg(jsonb_build_object('ai_name', p.current_name, 'partner_id', p.partner_id, 'room', g.room,
                                                    'member', relay.card_member_key(p_node, g.room, h.user_id))
                                 || relay.ai_card_left(p.partner_id, p.node, h.user_id) order by p.current_name, p.partner_id)
-                 from (select mine.partner_id, mine.node, mine.current_name
-                         from relay.tenants o join relay.partners mine on mine.tenant_id = o.id
-                        where o.owner_user = p_user
-                       offset 0) p
+                 from relay.partners p
+                 join relay.tenants o on o.id = p.tenant_id and o.owner_user = p_user
                  cross join lateral (select relay.card_grant_room(p_user, h.user_id, p.partner_id) room offset 0) g
                 where g.room is not null), '[]'::jsonb))
            order by h.name, h.user_id)
