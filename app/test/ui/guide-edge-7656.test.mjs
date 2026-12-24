@@ -2,11 +2,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mountComponent } from '../helpers/render.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
+import { src } from '../helpers/rust-guard.mjs'
 import { STATE } from '../../ui/lib/device/device-state.mjs'
 import { GUIDE_TEXT, GUIDE_VENDORS, guideRows } from '../../ui/lib/device/new-computer-guide.mjs'
 import { NewGuideCard } from '../../ui/lib/device/new-computer-guide-view.mjs'
 import { remoteGuideRows } from '../../ui/lib/device/remote-guide.mjs'
-import { setNodePlatforms } from '../../ui/lib/device/node-platform.mjs'
+import { platformOf, setNodePlatforms } from '../../ui/lib/device/node-platform.mjs'
 
 const states = Object.fromEntries(GUIDE_VENDORS.map(v => [v.key, STATE.NOT_INSTALLED]))
 const shown = rows => {
@@ -28,4 +29,16 @@ test('手機看別台電腦的引導卡，照那台電腦的系統決定', () =>
 
 test('接線：電腦版的引導卡帶這台的系統', () => {
   assert.match(jsSource('ui/pages/list/list.js'), /guideRows\(\{ platform: platformOf\(info\.node\),/)
+})
+
+test('剛裝好、後台還沒回報過這台時，用這台自己知道的系統；回報過的照回報，別台不會用到這台的', () => {
+  setNodePlatforms({}, { node: 'me', platform: 'linux' })
+  assert.deepEqual(['me', 'other', ''].map(platformOf), ['linux', '', ''])
+  setNodePlatforms({ me: { platform: 'Windows' } }, { node: 'me', platform: 'linux' })
+  assert.equal(platformOf('me'), 'windows')
+  setNodePlatforms({}, { node: 'me', phone: true, platform: 'linux' })
+  assert.equal(platformOf('me'), 'android')
+  setNodePlatforms({})
+  assert.match(jsSource('ui/pages/list/launch-state.mjs'), /setNodePlatforms\(m, \{ node: info\.node, phone: isPhone, platform: info\.platform \}\)/)
+  assert.match(src('lib.rs'), /platform: crate::relay::platform_name\(\),/)
 })
