@@ -6,7 +6,7 @@ const line = "import { decodePct } from '../helpers/const-fold-2105.mjs'\n"
 
 test('掃到的 token 守門至少六十九支，讀得到內容', () => {
   assert.ok(tokenGuards().size >= 69, `只掃到 ${tokenGuards().size} 支 token 守門`)
-  assert.ok([...tokenGuards().values()].every(source => source.includes('BANNED_NAMES')))
+  assert.ok([...tokenGuards().values()].every(source => source.includes('mportViolations')))
 })
 
 test('importsFrom：真匯入、別名、多行、整包匯入都算，字串與註釋裡提到不算', () => {
