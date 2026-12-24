@@ -520,6 +520,7 @@ function contextText(c) {
   const tail = Number.isFinite(used) && Number.isFinite(limit) && limit > 0 ? `${formatTokenCount(used)} / ${formatTokenCount(limit)}` : ''
   return head && tail ? `${head}（${tail}）` : head || tail
 }
+const EFFORT_TEXT = { low: '低', medium: '中', high: '高', xhigh: '超高', max: '最高' }
 const CONTEXT_MISSING_TEXT = '這台沒有回報'
 const PERM_LABEL = { read: '讀取', write: '寫入', execute: '執行', network: '上網' }
 const VERDICT_TEXT = { allow: '允許', ask: '詢問', deny: '拒絕' }
@@ -555,6 +556,8 @@ export function infoRows(result, friend = null) {
   add('PID', Number.isInteger(pid) && pid > 0 ? pid : '')
   const model = pick(r, 'model')
   add('模型', model != null ? short(model, 80) : '')
+  const effort = pick(r, 'effort')
+  add('思考強度', Object.hasOwn(EFFORT_TEXT, String(effort)) ? EFFORT_TEXT[effort] : '')
   const engine = pick(r, 'engine')
   add('引擎', engine != null ? (ENGINE_TEXT[String(engine).toLowerCase()] ?? short(engine, 40)) : '')
   const cwd = pick(r, 'cwd', 'workdir', 'work_dir')

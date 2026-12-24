@@ -216,9 +216,8 @@ export const register: Register = (on, options) => {
 
   on('classic.Stop', async ($, e, next) => {
     stopSeen = { background_tasks: e.background_tasks, session_crons: e.session_crons }
-    // #1368：有背景工作時取子代理／teammate 的在跑／閒置（最多等 300ms；拿不到就退回只看 background_tasks）
     const agents = e.background_tasks?.length ? await agentsWithin(() => $.agent.list(), ms => $.clock.sleep(ms)) : undefined
-    st.stop({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() }, { background_tasks: e.background_tasks, session_crons: e.session_crons, agents })
+    st.stop({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() }, { background_tasks: e.background_tasks, session_crons: e.session_crons, agents, effort: (e as { effort?: unknown }).effort })
     return next(e)
   }).catch(($, e, next) => next(e))
 

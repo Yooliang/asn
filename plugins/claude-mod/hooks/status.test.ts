@@ -561,3 +561,76 @@ test('#5233 區段結果寫進狀態檔，之後的寫檔照舊保留，說明�
   await st.setSegment(io as never, { ok: true, detail: '區段已寄出' })
   expect(writes.at(-1)?.segment).toEqual({ ok: true, detail: '區段已寄出', at: 1234 })
 })
+
+const effortOf = (doc: unknown) => (doc as { effort?: unknown } | undefined)?.effort
+const stopWith = ($: any, extra: Record<string, unknown>) => $.classic.Stop({ stop_hook_active: false, background_tasks: [], session_crons: [], ...extra } as never)
+const finish = ($: any, turnId: string) => $.turn.complete({ answer: 'ok', durationMs: 1, isAborted: false, turnId, reason: 'answer' })
+
+test('#6462 思考強度：掛鉤輸入帶 effort.level 就寫進狀態檔，下一輪忙碌時也在，換檔位跟著換', async ($, on) => {
+  const r = await rig($, on)
+  await start($)
+  await $.turn.start({ text: 'hi', turnId: 't1' })
+  await r.flush()
+  expect(r.last()).not.toHaveProperty('effort')
+  await stopWith($, { effort: { level: 'high' } })
+  await finish($, 't1')
+  await r.flush()
+  expect(r.last()).toMatchObject({ state: 'idle', effort: 'high' })
+  await $.turn.start({ text: 'again', turnId: 't2' })
+  await r.flush()
+  expect(r.last()).toMatchObject({ state: 'busy', turnId: 't2', effort: 'high' })
+  await stopWith($, { effort: { level: 'xhigh' } })
+  await finish($, 't2')
+  await r.flush()
+  expect(r.last()).toMatchObject({ state: 'idle', effort: 'xhigh' })
+})
+
+test('#6462 思考強度：turn.complete 先寫、Stop 晚到也補得上', async ($, on) => {
+  const r = await rig($, on)
+  await start($)
+  await $.turn.start({ text: 'hi', turnId: 't1' })
+  await finish($, 't1')
+  await r.flush()
+  expect(r.last()).not.toHaveProperty('effort')
+  await stopWith($, { effort: { level: 'max' } })
+  await r.flush()
+  expect(r.last()).toMatchObject({ state: 'idle', effort: 'max' })
+})
+
+test('#6462 思考強度：舊版 Claude 沒有這個值、不是字串或太長，就沒有這一欄', async ($, on) => {
+  const r = await rig($, on)
+  await start($)
+  for (const [i, extra] of [{}, { effort: undefined }, { effort: null }, { effort: 'high' }, { effort: {} }, { effort: { level: 3 } }, { effort: { level: '' } }, { effort: { level: 'x'.repeat(33) } }].entries()) {
+    await $.turn.start({ text: 'hi', turnId: `t${i}` })
+    await stopWith($, extra)
+    await finish($, `t${i}`)
+    await r.flush()
+    expect(r.last()).toMatchObject({ state: 'idle', turnId: `t${i}` })
+    expect(r.last()).not.toHaveProperty('effort')
+  }
+})
+
+test('#6462 思考強度：控制結果重寫與心跳都保留，新的工作階段開始才清掉', async () => {
+  let now = 1_000_000
+  const writes: unknown[] = []
+  const io = { home: async () => 'C:/Users/u', sid: async () => SID, read: async () => '{}', write: async (_p: string, t: string) => void writes.push(JSON.parse(t)), log: () => undefined, root: '/r' }
+  const st = createStatus(() => now)
+  st.turnStart(io, 't1')
+  st.stop(io, { effort: { level: 'medium' } })
+  st.turnComplete(io, 'answer')
+  await st.setControl(io, { id: 'c1', ok: true, detail: '好' })
+  expect(effortOf(writes.at(-1))).toBe('medium')
+  now += HEARTBEAT_MS
+  const before = writes.length
+  await st.heartbeat(io)
+  expect(writes.length).toBe(before + 1)
+  expect(effortOf(writes.at(-1))).toBe('medium')
+  st.turnStart(io, 't2')
+  st.stop(io, {})
+  st.turnComplete(io, 'answer')
+  await st.write(io, 'idle', '')
+  expect(effortOf(writes.at(-1))).toBe('medium')
+  st.sessionStart(io)
+  await st.write(io, 'idle', '')
+  expect(writes.at(-1)).not.toHaveProperty('effort')
+})

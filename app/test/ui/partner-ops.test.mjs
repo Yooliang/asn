@@ -445,3 +445,22 @@ test('#2863 無頭機詳情：Claude 夥伴拿不到上下文用量時，那一�
   assert.ok(!infoRows({ pid: 7, engine: 'gemini', process_running: true }).some(r => r.label === '上下文用量'), '內建通道的工作者沒有這個概念，不列')
   assert.ok(!infoRows({ pid: 7 }).some(r => r.label === '上下文用量'), '不知道引擎的不加')
 })
+
+test('#6467 詳情「思考強度」：電腦回報帶檔位就在「模型」之後多一列中文；沒帶（舊版電腦、舊外掛）或不認得就沒有這一列', () => {
+  const report = { pid: 4321, model: 'claude-opus-5-5', engine: 'claude', cwd: '/home/pi/work', started_at: 1760000000123, status: 'busy', opened_by: 'user', shell_chain: ['bash', 'claude'], mod_installed: true, context: { used: 123000, limit: 1000000, percent: 12 } }
+  const before = infoRows(report)
+  assert.ok(!before.some(r => r.label === '思考強度'))
+  const after = infoRows({ ...report, effort: 'high' })
+  assert.deepEqual(after.slice(0, 4), [{ label: 'PID', value: '4321' }, { label: '模型', value: 'claude-opus-5-5' }, { label: '思考強度', value: '高' }, { label: '引擎', value: 'Claude' }])
+  assert.deepEqual(after.filter(r => r.label !== '思考強度'), before)
+  const of = effort => infoRows({ effort }).map(r => r.value)
+  assert.deepEqual(['low', 'medium', 'high', 'xhigh', 'max'].map(of), [['低'], ['中'], ['高'], ['超高'], ['最高']])
+  for (const bad of ['', null, undefined, 'ultra', 'HIGH', 'toString', 3, {}, []]) assert.deepEqual(infoRows({ ...report, effort: bad }), before, String(bad))
+})
+
+test('#6467 電腦版會帶出的檔位，畫面每一個都有中文', () => {
+  const rust = fs.readFileSync(new URL('../../src-tauri/src/bridge/partner_ops/basic_ops.rs', import.meta.url), 'utf8')
+  const levels = [...rust.match(/const EFFORT_LEVELS[^=]*= \[([^\]]+)\]/)[1].matchAll(/"([^"]+)"/g)].map(m => m[1])
+  assert.ok(levels.length > 0)
+  for (const level of levels) assert.match(infoRows({ effort: level })[0]?.value ?? '', /^[\u4e00-\u9fff]+$/, level)
+})

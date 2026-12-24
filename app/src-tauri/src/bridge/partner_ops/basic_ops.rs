@@ -3,6 +3,7 @@ use super::reopen_retry::{failed_after_close, NOT_OPENED_TWICE};
 use super::*;
 
 const NEVER_TALKED_RENAME: &str = "這位夥伴還沒講過話，沒有對話可以接著開，名字沒換；講一句話之後再改名";
+const EFFORT_LEVELS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
 impl PartnerOps {
     pub(super) fn info(&self, t: &switch::Target) -> OpResult {
@@ -68,6 +69,9 @@ impl PartnerOps {
             if !ctx.is_empty() {
                 r["context"] = Value::Object(ctx);
             }
+        }
+        if let Some(level) = st.as_ref().and_then(|s| s.get("effort")).and_then(Value::as_str).filter(|l| EFFORT_LEVELS.contains(l)) {
+            r["effort"] = json!(level);
         }
         if r.to_string().len() > RESULT_MAX_BYTES {
             r["shell_chain"] = json!([]);
