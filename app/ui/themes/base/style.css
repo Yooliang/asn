@@ -26,7 +26,7 @@ button,input,select,textarea{font:inherit}
 @media (pointer:coarse){#app[v-cloak]~#splash{display:flex;position:fixed;inset:0;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-3);color:var(--title-fg)}#splash img{width:72px;height:72px}}
 textarea,input{user-select:text;-webkit-user-select:text}
 
-.win{display:flex;flex-direction:column;height:100vh;padding:0 6px 6px;
+.win{display:flex;flex-direction:column;height:100vh;height:100dvh;padding:0 6px 6px;
   border:1px solid}
 .titlebar{display:flex;align-items:center;gap:var(--sp-2);height:32px;flex:none;padding:0 2px 0 6px;font-weight:600;cursor:default}
 .titlebar .t-text{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}

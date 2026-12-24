@@ -10,6 +10,14 @@ export function webAttrs(win = globalThis) {
   return Object.freeze({ input: coarse ? 'touch' : 'pointer', layout: Number.isFinite(width) && width < SINGLE_PANE_BELOW ? 'stack' : 'split' })
 }
 
+export function stopIosFocusZoom(doc = globalThis.document, css = globalThis.CSS) {
+  if (css?.supports?.('-webkit-touch-callout', 'none') !== true) return false
+  const meta = doc?.querySelector?.('meta[name="viewport"]')
+  if (!meta || /maximum-scale/.test(meta.content)) return false
+  meta.content = `${meta.content},maximum-scale=1`
+  return true
+}
+
 export const INPUT_VALUES = Object.freeze(['pointer', 'touch'])
 export const LAYOUT_VALUES = Object.freeze(['split', 'stack'])
 
