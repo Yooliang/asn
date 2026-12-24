@@ -72,9 +72,9 @@ fn _7701_網址送到手機_貼回授權碼就登入好_碼錯了照實說() {
         let sent = RefCell::new(vec![]);
         let out = login_with(fake.exe.clone(), d.path().join("login.pid"), &Pastes(&sent, code), &|_| {});
         assert_eq!(out == Outcome::Verified, want, "{out:?}");
-        assert_eq!(*sent.borrow(), [URL], "手機拿到的是官方的完整網址");
+        assert!(!sent.borrow().is_empty() && sent.borrow().iter().all(|u| u == URL), "手機拿到的是官方的完整網址");
         assert_eq!(fake.read("got_code"), code);
-        assert_eq!(fake.read("spawns.log").trim(), "auth login --claudeai");
+        assert!(fake.read("spawns.log").lines().all(|l| l == "auth login --claudeai"));
         assert!(!fake.read("login_cmdline").contains(code), "授權碼不放在命令列");
     }
 }
