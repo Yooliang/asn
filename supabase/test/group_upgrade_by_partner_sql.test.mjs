@@ -50,15 +50,21 @@ const talk = (db, name, ask, answer) => db.exec(`
     ('${H}', public.asn_person_alias('${U1}'), '${W}', '${name}', '${ask}', '${T1}', now() - interval '1 day' + interval '${++minute} minutes', true, '${U1}'),
     ('${W}', '${name}', '${H}', public.asn_person_alias('${U1}'), '${answer}', '${T1}', now() - interval '1 day' + interval '${++minute} minutes', false, '${U1}');`)
 const partner = (db, id, name) => db.exec(`insert into relay.partners(partner_id, tenant_id, node, current_name, engine) values ('${id}', '${T1}', '${W}', '${name}', 'claude')`)
-async function guestSees(db, agent, seed = 40) {
-  await db.exec(`insert into relay.roster(node, name, engine) values ('${W}', '${agent}', 'claude') on conflict do nothing`)
+const online = (db, agent) => db.exec(`insert into relay.roster(node, name, engine) values ('${W}', '${agent}', 'claude') on conflict do nothing`)
+async function invite(db, agent, seed = 40) {
+  await online(db, agent)
   const code = sha(`${agent}-${++minute}-${seed}`)
   const inv = await rpc(db, 'asn_relay_group_invite_create', { p_user: U1, p_node: H, p_kind: 'conversation', p_room: null, p_src_node: W, p_src_agent: agent, p_seed: seed, p_code_hash: code })
   assert.ok(inv.id, JSON.stringify(inv))
-  const room = (await rpc(db, 'asn_relay_group_invite_accept', { p_user: U2, p_node: Q, p_code_hash: code })).room_id
+  return code
+}
+const accept = (db, code) => rpc(db, 'asn_relay_group_invite_accept', { p_user: U2, p_node: Q, p_code_hash: code })
+async function seen(db, room) {
   const r = await rpc(db, 'asn_relay_group_read', { p_node: Q, p_agent: null, p_room: room, p_since: null, p_limit: 200, p_owner: false, p_tail: true, p_mark: false, p_signed_user: U2 })
   return r.messages.filter(m => m.is_seed).map(m => m.body)
 }
+const guestSees = async (db, agent, seed) => seen(db, (await accept(db, await invite(db, agent, seed))).room_id)
+const aiOf = async (db, room) => (await db.query(`select member, partner_id from relay.room_members where room_id = $1 and member !~ '^~'`, [room])).rows
 async function renamedThenReused() {
   const db = await boot()
   await partner(db, OLD, '小文')
@@ -91,9 +97,40 @@ test('沒記到夥伴代號的舊信、沒有代號的夥伴，照舊用名字�
   assert.deepEqual(await guestSees(db, '小文'), ['還沒有代號時的話', '還沒有代號時的回答', '有代號後的話', '有代號後的回答'])
 })
 
-test('rollback 換回套用前的那一份', { skip }, async () => {
+test('發出邀請後夥伴改名、名字又被別人用走：進來的仍是原本那位和他的對話', { skip }, async () => {
+  const db = await boot()
+  await partner(db, OLD, '小文')
+  await talk(db, '小文', '原本那位的話', '原本那位的回答')
+  const code = await invite(db, '小文')
+  await db.exec(`update relay.partners set current_name = '小武' where partner_id = '${OLD}'`)
+  await online(db, '小武')
+  await partner(db, NEW, '小文')
+  await talk(db, '小文', '另一位的私事', '另一位的回答')
+  const room = (await accept(db, code)).room_id
+  assert.deepEqual(await seen(db, room), ['原本那位的話', '原本那位的回答'])
+  assert.deepEqual(await aiOf(db, room), [{ member: `${W}~小武`, partner_id: OLD }])
+})
+
+test('發出邀請後那位夥伴的名字被收掉：接受時說找不到，不拿同名的頂替，邀請也沒有用掉', { skip }, async () => {
+  const db = await boot()
+  await partner(db, OLD, '小文')
+  await talk(db, '小文', '原本那位的話', '原本那位的回答')
+  const code = await invite(db, '小文')
+  await db.exec(`update relay.partners set current_name = null where partner_id = '${OLD}'`)
+  await partner(db, NEW, '小文')
+  assert.deepEqual(await accept(db, code), { error: 'not_found' })
+  const { rows } = await db.query(`select (select count(*)::int from relay.rooms) rooms, (select count(*)::int from relay.person_invites where used_at is not null) used`)
+  assert.deepEqual(rows, [{ rooms: 0, used: 0 }])
+})
+
+test('rollback 換回套用前的那三份，欄位也拿掉', { skip }, async () => {
   const db = await boot()
   await db.exec(fs.readFileSync(new URL('../rollback/20261224488000_group_upgrade_by_partner_down.sql', import.meta.url), 'utf8'))
-  const old = read('20261023170200_groups_p1a_actions.sql').split('function relay.group_build_upgrade(')[1].split('$function$')[1]
-  assert.equal((await db.query(`select prosrc from pg_proc where proname = 'group_build_upgrade'`)).rows[0].prosrc, old)
+  for (const [fn, f] of [['relay.group_build_upgrade', '20261023170200_groups_p1a_actions.sql'], ['public.asn_relay_group_invite_create', '20261222100000_invite_cards.sql'], ['public.asn_relay_group_invite_accept', '20261222100000_invite_cards.sql']]) {
+    const was = read(f).split(`function ${fn}(`)[1].split('$function$')[1]
+    assert.equal((await db.query(`select prosrc from pg_proc where proname = $1`, [fn.split('.')[1]])).rows[0].prosrc, was, fn)
+  }
+  await partner(db, OLD, '小文')
+  await talk(db, '小文', '問', '答')
+  assert.deepEqual(await guestSees(db, '小文'), ['問', '答'])
 })
