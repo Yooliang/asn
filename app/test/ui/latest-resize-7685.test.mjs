@@ -1,0 +1,80 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mountComponent } from '../helpers/render.mjs'
+
+let ChatPane
+{
+  const warm = mountComponent({ render: () => null })
+  try { ({ ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')) } finally { warm.unmount() }
+}
+const friend = { id: 'P/甲', nick: '甲', status: 'online', known: true, node: 'P', agent: '甲', partnerId: 'p_00000000000000000001' }
+const log = Array.from({ length: 5 }, (_, i) => ({ k: 'them', id: `m${i}`, text: `第${i}則`, t: 1_800_000_000_000 + i }))
+const settle = async m => { for (let i = 0; i < 4; i++) { await m.flush?.(); await new Promise(r => setTimeout(r)) } }
+
+async function withPane(run) {
+  const saved = globalThis.ResizeObserver, seen = []
+  globalThis.ResizeObserver = class {
+    constructor(cb) { this.cb = cb; this.on = new Set(); seen.push(this) }
+    observe(el) { this.on.add(el) }
+    disconnect() { this.on.clear() }
+  }
+  const m = mountComponent(ChatPane, { friend, log, active: true })
+  try {
+    await settle(m)
+    const el = m.find('.msgs')
+    const box = { w: 400, h: 600, content: 2000, top: 1400 }
+    const clamp = v => Math.max(0, Math.min(v, box.content - box.h))
+    Object.defineProperties(el, {
+      clientWidth: { get: () => box.w, configurable: true }, clientHeight: { get: () => box.h, configurable: true }, scrollHeight: { get: () => box.content, configurable: true },
+      scrollTop: { get: () => box.top, set: v => { box.top = clamp(v) }, configurable: true },
+    })
+    const scroll = () => el.dispatchEvent(new (el.ownerDocument.defaultView.Event)('scroll'))
+    const watching = () => seen.filter(o => o.on.has(el))
+    const notice = () => { for (const o of watching()) o.cb([]) }
+    const resize = async (next) => {
+      Object.assign(box, next)
+      box.top = clamp(box.top)
+      notice()
+      await settle(m)
+    }
+    notice()
+    scroll()
+    await run({ box, resize, scroll, notice, watching, settle: () => settle(m), gap: () => box.content - box.h - box.top })
+  } finally { m.unmount(); if (saved) globalThis.ResizeObserver = saved; else delete globalThis.ResizeObserver }
+  assert.equal(seen.some(o => o.on.size), false, '關掉對話後不再盯大小')
+}
+
+test('#7685 停在最底時，鍵盤升起來、視窗拉窄，還看得到最後一則', async () => {
+  await withPane(async ({ resize, watching, gap }) => {
+    assert.equal(watching().length, 1, '訊息區的大小有人盯')
+    assert.equal(gap(), 0)
+    await resize({ h: 370 })
+    assert.equal(gap(), 0, '變矮')
+    await resize({ w: 300, content: 2600 })
+    assert.equal(gap(), 0, '變窄，每則變高')
+    await resize({ h: 600 })
+    assert.equal(gap(), 0, '鍵盤收起來')
+  })
+})
+
+test('#7685 往上捲在看舊訊息的，大小變了不拉到最底', async () => {
+  await withPane(async ({ box, resize, scroll }) => {
+    box.top = 500
+    scroll()
+    await resize({ h: 370 })
+    assert.equal(box.top, 500)
+    await resize({ w: 300, content: 2600 })
+    assert.equal(box.top, 500)
+  })
+})
+
+test('#7685 拉寬後內容變短、輸入列又變高：先到的是捲動事件也不會誤認成往上捲', async () => {
+  await withPane(async ({ box, scroll, notice, settle, gap }) => {
+    Object.assign(box, { w: 900, content: 1500, top: 900, h: 390 })
+    scroll()
+    assert.equal(gap(), 0, '捲動事件先到')
+    notice()
+    await settle()
+    assert.equal(gap(), 0)
+  })
+})

@@ -262,6 +262,9 @@ export function usePaneCompose({
       ev.preventDefault()
       send()
     }
+    const sizeWatch = typeof ResizeObserver === 'function' ? new ResizeObserver(follow.noteSize) : null
+    watch(msgsEl, el => { sizeWatch?.disconnect(); if (el) sizeWatch?.observe(el) }, { flush: 'post' })
+    onBeforeUnmount(() => sizeWatch?.disconnect())
     function nudge() {
       if (nudgeCooling.value) return
       nudgeCooling.value = true; setTimeout(() => { nudgeCooling.value = false }, 2500)
