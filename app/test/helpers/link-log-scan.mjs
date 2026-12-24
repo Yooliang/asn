@@ -2,14 +2,18 @@ import { babelParse } from 'vue/compiler-sfc'
 
 const METHODS = new Set(['log', 'info', 'warn', 'error', 'debug'])
 const FIELDS = new Set(['op', 'id', 'node', 'status', 'name'])
-const ESCAPES = new Set(['globalThis', 'self', 'window', 'global', 'process', 'eval', 'Function', 'Reflect', 'reportError'])
+const ESCAPES = new Set(['globalThis', 'self', 'window', 'global', 'process', 'eval', 'Function', 'Reflect', 'reportError', 'arguments'])
 const DENO = new Set(['env', 'serve'])
 const SETTINGS = new Set(['ASN_LINK', 'ASN_LINK_ENABLED', 'ASN_LINK_UPLINK_ENABLED', 'ASN_PROXY_KEY'])
 const BINDING_CALLS = new Set(['ASN_LINK.get', 'ASN_LINK.idFromName'])
 const STORAGE_READS = new Set(['get', 'delete', 'setAlarm'])
 const STORED = new Set(['LINK_REVOKED_KEY, revoked'])
 const IMPORTS = /^\.\/(link_\w+|signal|presence_token|http_json|attachments|attachment_url|groups|rooms|owner_sign|web_session)\.ts$/
-const WRAPPERS = new Set(['TSAsExpression', 'TSNonNullExpression', 'TSSatisfiesExpression', 'ParenthesizedExpression', 'AwaitExpression'])
+const ENTRY_IMPORTS = /^(\.\.\/_shared\/\w+\.ts|jsr:@supabase\/supabase-js@2)$/
+const TS_CODE = /^TS(EnumDeclaration|ModuleDeclaration|ImportEqualsDeclaration|ExportAssignment)$/
+const LOOKS_ONLY = /^(ExpressionStatement|IfStatement|WhileStatement|DoWhileStatement|SwitchStatement|UnaryExpression|BinaryExpression|TemplateLiteral|SpreadElement)$/
+const ONLY_READS = new Set(['JSON.stringify', 'console.log', 'console.info', 'console.warn', 'console.error', 'console.debug'])
+const WRAPPERS = new Set(['TSTypeAssertion', 'TSInstantiationExpression', 'TSAsExpression', 'TSNonNullExpression', 'TSSatisfiesExpression', 'ParenthesizedExpression', 'AwaitExpression'])
 
 const isNode = (v) => v !== null && typeof v === 'object' && typeof v.type === 'string'
 const isFunction = (n) => /Function|^ClassMethod$|^ObjectMethod$/.test(n.type) && !n.type.startsWith('TS')
@@ -31,7 +35,7 @@ function load(src) {
   const parents = new Map()
   const nodes = []
   const visit = (node, parent) => {
-    if (node.type.startsWith('TS') && !WRAPPERS.has(node.type)) return
+    if (node.type.startsWith('TS') && !WRAPPERS.has(node.type) && !TS_CODE.test(node.type) && node.type !== 'TSParameterProperty') return
     parents.set(node, parent)
     nodes.push(node)
     for (const child of childrenOf(node)) visit(child, node)
@@ -81,7 +85,7 @@ function isReference(node, parent) {
   return !/^(Import|Export)\w*Specifier$|^LabeledStatement$|^BreakStatement$|^ContinueStatement$/.test(parent.type)
 }
 
-function flow({ nodes, parents }) {
+function flow({ nodes, parents }, trustImports) {
   const cache = new Map()
   const namesAt = (scope) => { if (!cache.has(scope)) cache.set(scope, scopeNames(scope)); return cache.get(scope) }
   const find = (id) => {
@@ -91,18 +95,77 @@ function flow({ nodes, parents }) {
     }
     return null
   }
-  const uses = (d) => nodes.filter((n) => n !== d.id && n.type === 'Identifier' && wordOf(n) === d.word && isReference(n, parents.get(n)) && find(n)?.id === d.id)
+  const refs = Map.groupBy(nodes.filter((n) => isReference(n, parents.get(n))), wordOf)
+  const used = new Map()
+  const uses = (d) => {
+    if (!used.has(d.id)) used.set(d.id, (refs.get(d.word) ?? []).filter((n) => n !== d.id && find(n)?.id === d.id))
+    return used.get(d.id)
+  }
 
-  function touched(d) {
+  const isPart = (at) => isMember(parents.get(at)) && parents.get(at).object === at
+
+  function climb(n) {
+    let at = n
+    let whole = true
+    while (WRAPPERS.has(parents.get(at).type) || isPart(at)) {
+      if (isPart(at)) whole = false
+      at = parents.get(at)
+    }
+    return { at, up: parents.get(at), whole }
+  }
+
+  function changedAt(at, up) {
+    if (up.left === at && /^AssignmentExpression$|^For(Of|In)Statement$/.test(up.type)) return true
+    if (/^(UpdateExpression|ArrayPattern|RestElement|AssignmentPattern)$/.test(up.type) || (up.type === 'UnaryExpression' && up.operator === 'delete')) return true
+    if (up.type === 'ObjectProperty' && parents.get(up).type === 'ObjectPattern') return true
+    return isCall(up) && up.arguments[0] === at && isMember(up.callee) && wordOf(up.callee.object) === 'Object'
+  }
+
+  function handedTo(call, at, seen) {
+    const callee = bare(call.callee)
+    const index = call.arguments.indexOf(at)
+    if (isMember(callee)) return !(ONLY_READS.has(`${wordOf(callee.object)}.${propOf(callee)}`) && !find(callee.object))
+    if (callee.type !== 'Identifier' || call.arguments.slice(0, index).some((a) => a.type === 'SpreadElement')) return true
+    const d = find(callee)
+    if (d?.kind === 'import') return !trustImports
+    const fn = d ? functionOf(callee) : null
+    const param = fn?.params[index]
+    if (!param) return true
+    if (param.type === 'ObjectPattern') return false
+    const inside = namesAt(fn).find((p) => p.index === index && p.path === null)
+    return param.type === 'RestElement' || !inside || touched(inside, seen)
+  }
+
+  function handedOver(at, up, seen) {
+    if (LOOKS_ONLY.test(up.type) || (up.type === 'ConditionalExpression' && up.test === at)) return false
+    if (/^(LogicalExpression|ConditionalExpression)$/.test(up.type) || WRAPPERS.has(up.type)) return handedOver(up, parents.get(up), seen)
+    if (isMember(up)) return up.object === at && changedAt(climb(at).at, climb(at).up)
+    if (isCall(up)) return up.callee !== at && handedTo(up, at, seen)
+    if (up.type !== 'VariableDeclarator') return up.type !== 'ForInStatement'
+    return up.id.type === 'Identifier' ? touched(find(up.id), seen) : up.id.type !== 'ObjectPattern'
+  }
+
+  function touched(d, seen = new Set()) {
+    if (seen.has(d.id)) return false
+    const next = new Set(seen).add(d.id)
     return uses(d).some((n) => {
-      let at = n
-      while (WRAPPERS.has(parents.get(at).type) || (isMember(parents.get(at)) && parents.get(at).object === at)) at = parents.get(at)
-      const up = parents.get(at)
-      if (up.left === at && /^AssignmentExpression$|^For(Of|In)Statement$/.test(up.type)) return true
-      if (/^(UpdateExpression|ArrayPattern|RestElement|AssignmentPattern)$/.test(up.type) || (up.type === 'UnaryExpression' && up.operator === 'delete')) return true
-      if (up.type === 'ObjectProperty' && parents.get(up).type === 'ObjectPattern') return true
-      return isCall(up) && up.arguments[0] === n && isMember(up.callee) && wordOf(up.callee.object) === 'Object'
+      const { at, up, whole } = climb(n)
+      return changedAt(at, up) || (whole && handedOver(at, up, next))
     })
+  }
+
+  const partsTouched = (d) => uses(d).some((n) => {
+    const { at, up, whole } = climb(n)
+    return up.type === 'VariableDeclarator' ? !whole || up.id.type !== 'Identifier' : !whole && up.type !== 'ObjectProperty' && !(isCall(up) && find(bare(up.callee))?.kind === 'import') && handedOver(at, up, new Set())
+  })
+
+  function isOutside(raw) {
+    let n = bare(raw)
+    while (isMember(n)) n = bare(n.object)
+    const d = n?.type === 'Identifier' ? find(n) : null
+    if (!d || d.path !== null || touched(d) || partsTouched(d)) return false
+    if (d.kind === 'const') return bare(d.init)?.type === 'CallExpression' && find(bare(d.init).callee)?.kind === 'import'
+    return d.kind === 'param' && (callsOf(d.fn)?.every((call) => isOutside(call.arguments[d.index])) ?? false)
   }
 
   function functionOf(id) {
@@ -138,15 +201,31 @@ function flow({ nodes, parents }) {
 
   const isReply = (raw) => {
     const n = bare(raw)
-    return n?.type === 'CallExpression' && (isMember(n.callee) ? propOf(n.callee) : wordOf(n.callee)) === 'rpc'
+    if (n?.type !== 'CallExpression') return false
+    if (isMember(n.callee)) return propOf(n.callee) === 'rpc' && isOutside(n.callee.object)
+    const returned = wordOf(n.callee) === 'rpc' && functionOf(n.callee) ? returnsOf(functionOf(n.callee)) : []
+    return returned.length > 0 && returned.every(isReply)
   }
 
   const isData = (d) => d?.kind === 'const' && d.path === 'data' && isReply(d.init) && !touched(d)
 
+  const rowsTouched = (d) => uses(d).some((n) => {
+    let at = n
+    while (WRAPPERS.has(parents.get(at).type) || parents.get(at).type === 'LogicalExpression') at = parents.get(at)
+    const up = parents.get(at)
+    if (LOOKS_ONLY.test(up.type) && up.type !== 'SpreadElement') return false
+    if (!isPart(at)) return true
+    const call = parents.get(up)
+    if (propOf(up) === 'length') return false
+    const each = propOf(up) === 'map' && isCall(call) && call.callee === up ? call.arguments[0] : null
+    if (!each || !isFunction(each) || each.params.length > 2) return true
+    return namesAt(each).some((p) => p.index === 0 && p.path === null && touched(p))
+  })
+
   function isRows(raw) {
     const n = bare(raw)
     if (n?.type === 'LogicalExpression') return isRows(n.left) && isRows(n.right)
-    return n?.type === 'Identifier' ? isData(find(n)) : n?.type === 'ArrayExpression' && n.elements.length === 0
+    return n?.type === 'Identifier' ? isData(find(n)) && !rowsTouched(find(n)) : n?.type === 'ArrayExpression' && n.elements.length === 0
   }
 
   function isRowOf(d) {
@@ -156,7 +235,10 @@ function flow({ nodes, parents }) {
 
   const onlyOne = (word) => {
     const all = nodes.flatMap(scopeNames).filter((d) => d.word === word)
-    return all.length === 1 && all[0].kind === 'const' && !touched(all[0])
+    if (all.length !== 1 || all[0].kind !== 'const' || touched(all[0])) return false
+    let from = bare(all[0].init)
+    while (isMember(from)) from = bare(from.object)
+    return from?.type !== 'Identifier' || !find(from) || !touched(find(from))
   }
 
   function cleanValue(raw, seen) {
@@ -185,10 +267,11 @@ function flow({ nodes, parents }) {
     const next = new Set(seen).add(n)
     if (n.type === 'ConditionalExpression') return cleanField(n.consequent, field, next) && cleanField(n.alternate, field, next)
     if (n.type === 'CallExpression') {
-      const called = isMember(n.callee) ? propOf(n.callee) : wordOf(n.callee)
-      return called === 'fetch' && field === 'status'
+      if (field !== 'status') return false
+      return isMember(n.callee) ? propOf(n.callee) === 'fetch' && isOutside(n.callee.object) : wordOf(n.callee) === 'fetch' && !find(n.callee)
     }
     if (n.type === 'ObjectExpression') {
+      if (n.properties.some((p) => p.type === 'ObjectMethod' || isFunction(bare(p.value) ?? p))) return false
       const last = n.properties.findLastIndex((p) => p.type === 'SpreadElement' || p.computed || keyOf(p) === field)
       const p = n.properties[last]
       if (!p) return true
@@ -223,8 +306,8 @@ function flow({ nodes, parents }) {
 export function logLeaks(src, { strict = true, known = '' } = {}) {
   const tree = load(src)
   const { nodes, parents, text } = tree
-  const { find, caught, onlyOne, isClean } = flow(tree)
-  const isKnown = (n) => known !== '' && text(n) === known && onlyOne(wordOf(n.object))
+  const { find, caught, onlyOne, isClean } = flow(tree, !strict)
+  const isKnown = (n) => known !== '' && text(n) === known && find(n.object) && onlyOne(wordOf(n.object))
   const leaks = []
   const stored = []
   const isEnv = (n) => (n.type === 'Identifier' ? wordOf(n) === 'env' : isMember(n) && propOf(n) === 'env' && wordOf(n.object) !== 'Deno')
@@ -235,6 +318,11 @@ export function logLeaks(src, { strict = true, known = '' } = {}) {
     const direct = member.type === 'MemberExpression' && member.object === n && !member.computed && METHODS.has(wordOf(member.property)) && call?.type === 'CallExpression' && call.callee === member
     if (!direct || find(n)) leaks.push('console 不是直接呼叫')
     else for (const arg of call.arguments) if (!isClean(arg) && !isKnown(arg)) leaks.push(`記錄：${text(arg)}`)
+  }
+
+  function parserUse(n, what) {
+    const call = parents.get(n)
+    if (!(isCall(call) && call.callee === n)) leaks.push(`解析函式被拿走：${what}`)
   }
 
   function storageUse(n) {
@@ -251,14 +339,19 @@ export function logLeaks(src, { strict = true, known = '' } = {}) {
     const parent = parents.get(n)
     if (isReference(n, parent)) {
       if (wordOf(n) === 'console') consoleUse(n)
+      else if (strict && wordOf(n) === 'JSON' && !(isMember(parent) && parent.object === n && ['parse', 'stringify'].includes(propOf(parent)))) leaks.push('解析函式被拿走：JSON')
       else if (ESCAPES.has(wordOf(n)) && !find(n)) leaks.push(`繞過：${wordOf(n)}`)
       else if (wordOf(n) === 'Deno' && !(isMember(parent) && parent.object === n && DENO.has(propOf(parent)))) leaks.push(`繞過：${text(parent)}`)
     }
     if (isMember(n) && propOf(n) === 'console') leaks.push('console 不是直接呼叫')
+    if (n.type === 'AssignmentExpression' && bare(n.left).type === 'Identifier' && !find(bare(n.left))) leaks.push(`改掉全域：${text(n.left)}`)
+    if (TS_CODE.test(n.type)) leaks.push(`看不懂的寫法：${n.type}`)
+    if (n.type === 'ImportDeclaration' && !(strict ? IMPORTS : ENTRY_IMPORTS).test(n.source.value)) leaks.push(`繞過：${n.source.value}`)
     if (n.type === 'Import' || n.type === 'ImportExpression') leaks.push('繞過：動態載入')
     if (n.type === 'ThrowStatement' && (strict || !(isCall(bare(n.argument)) && bare(n.argument).arguments.every((a) => isClean(a))))) leaks.push(strict ? '丟例外會被平台記下來' : `丟例外：${text(n.argument)}`)
     if (!strict) continue
-    if (n.type === 'ImportDeclaration' && !IMPORTS.test(n.source.value)) leaks.push(`繞過：${n.source.value}`)
+    if (isMember(n) && (propOf(n) === 'json' || (propOf(n) === 'parse' && wordOf(n.object) === 'JSON'))) parserUse(n, text(n))
+    if (n.type === 'ObjectPattern' && n.properties.some((p) => keyOf(p) === 'json')) leaks.push(`解析函式被拿走：${text(n)}`)
     if (isMember(n) && propOf(n) === 'storage') storageUse(n)
     if (isMember(n) && n.object.type === 'MemberExpression' && propOf(n.object) === 'state' && propOf(n) === null) leaks.push(`儲存：${text(n)}`)
     if (n.type === 'ObjectPattern' && n.properties.some((p) => ['storage', 'env', 'console'].includes(keyOf(p)))) leaks.push(`整個拿走：${text(n)}`)

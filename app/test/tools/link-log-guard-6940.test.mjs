@@ -51,6 +51,15 @@ const INDIRECT = {
   錯誤名稱塞內容: ['try { nowSec() } catch (e) { e.name = command.frame; console.warn("link", e.name) }', 'try { kindOf(item) } catch (e) { (e as Error).name = JSON.stringify(b); console.warn("link", (e as Error).name) }', 'try { linkDeps.now() } catch (e) { (e as Error).name = JSON.stringify(payload); console.warn("link", (e as Error).name) }'],
   丟出帶內容的例外: ['throw Object.assign(new Error("link"), { frame: command.frame })', 'throw new Error(JSON.stringify(b))', 'throw new Error(JSON.stringify(payload))'],
   不走記錄函式: ['reportError(command.frame)', 'Deno.stderr.writeSync(new TextEncoder().encode(JSON.stringify(b)))', 'Deno.writeTextFileSync("/tmp/x", JSON.stringify(payload))'],
+  別名改掉核可的欄位: ['const res = { status: 1 }; const a = res; a.status = command.frame.body; console.warn("link", res.status)', 'const me = { id: "x" }; const a = me; a.id = JSON.stringify(b); console.warn("link", me.id)', 'const a = me; a.id = JSON.stringify(payload); console.warn("link", me.id)'],
+  參數取別名再改: ['const note = (me) => { const a = me; a.id = command.frame.body; console.warn("link", me.id) }; note({ id: "x" })', 'const note = (me: Item) => { const a = me; a.id = JSON.stringify(b); console.warn("link", me.id) }; note({ id: "x" })', 'const note = (it: { id: string }) => { const a = it; a.id = JSON.stringify(payload); console.warn("link", it.id) }; note({ id: "x" })'],
+  '別名交給 Object.assign': ['const res = { status: 1 }; const a = res; Object.assign(a, { status: command.frame.body }); console.warn("link", res.status)', 'const a = taken; Object.assign(a, { node: JSON.stringify(b) }); console.warn("link", taken.node)', 'const a = me; Object.assign(a, { id: JSON.stringify(payload) }); console.warn("link", me.id)'],
+  交給別的函式去改: ['const res = { status: 1 }; const fill = (it) => { it.status = command.frame.body }; fill(res); console.warn("link", res.status)', 'const fill = (it: Taken) => { it.node = JSON.stringify(b) }; fill(taken); console.warn("link", taken.node)', 'const fill = (it: { id: string }) => { it.id = JSON.stringify(payload) }; fill(me); console.warn("link", me.id)'],
+  裝進別的容器再改: ['const res = { status: 1 }; const box = { res }; box.res.status = command.frame.body; console.warn("link", res.status)', 'const box = [taken]; box[0].node = JSON.stringify(b); console.warn("link", taken.node)', 'const box = { it: me }; box.it.id = JSON.stringify(payload); console.warn("link", me.id)'],
+  '自己的 fetch': ['const fetch = () => ({ status: command.frame.body }); console.warn("link", fetch().status)', 'const fetch = () => ({ status: JSON.stringify(b) }); const res = await fetch(); console.warn("link", res.status)', 'const fetch = () => ({ status: JSON.stringify(payload) }); console.warn("link", fetch().status)'],
+  '物件裡自己的 fetch': ['const net = { fetch: () => ({ status: command.frame.body }) }; console.warn("link", net.fetch().status)', 'const net = { fetch: () => ({ status: JSON.stringify(b) }) }; console.warn("link", (await net.fetch()).status)', 'const say = (net: { fetch: () => { status: string } }) => console.warn("link", net.fetch().status); say({ fetch: () => ({ status: JSON.stringify(payload) }) })'],
+  '自己的 rpc': ['const rpc = () => ({ data: [{ id: command.frame.body }] }); const { data } = rpc(); data.map((row) => console.warn("link", row.id))', 'const rpc = () => ({ data: [{ id: JSON.stringify(b) }] }); const { data } = rpc(); data.map((row) => console.warn("link", row.id))', 'const rpc = () => ({ data: [{ id: JSON.stringify(payload) }] }); const { data } = rpc(); data.map((row) => console.warn("link", row.id))'],
+  看不見的語法: ['(() => { console.warn(arguments[0]) })(command.frame)', 'enum Peek { A = console.warn(b) }', 'namespace Peek { console.warn(payload) }'],
   組出程式來跑: ['new Function("x", "console.log(x)")(command.frame)', 'eval("console.log(b)")', '(await import("node:console")).log(payload)'],
 }
 
@@ -87,11 +96,43 @@ test('#6940 常駐層另外擋：解析失敗的訊息會帶出原文、存進�
   assert.ok(logLeaks(`import { log } from "./log_everything.ts";\n${read(PUSH)}`).length > 0, '帶進沒看過的檔')
 })
 
+test('#6940 後台進入點的 me.id：在它真的看得到的地方，改過、換掉來源就不再放行；沒動的照放', () => {
+  const start = read(ENTRY).split('\n').find((line) => line.startsWith('  const me = nodes[0] as ')) + '\n'
+  const more = (line) => over(tally(entryLeaks(put(read(ENTRY), start, `${line}; console.warn("link", me.id)`))), allowed)
+  for (const line of [
+    'const a = me; a.id = req.url', 'const a = me; Object.assign(a, { id: req.url })', 'const fill = (it: { id: string }) => { it.id = req.url }; fill(me)', 'const box = { it: me }; box.it.id = req.url', 'const a = nodes; a[0].id = req.url', 'nodes[0].id = req.url',
+  ]) assert.ok(more(line).length > 0, line)
+  assert.deepEqual(more('const a = me; const who = a.id'), [])
+})
+
+test('#6940 解析函式要直接呼叫：先取別名、拆出來、借來用都紅，常駐層與推下行一樣', () => {
+  const ways = (text) => [
+    `const p = JSON.parse; p(${text})`, `const { parse } = JSON; parse(${text})`, `const j = JSON; j.parse(${text})`, `JSON.parse.call(null, ${text})`, `[${text}].map(JSON.parse)`, `JSON["pa" + "rse"](${text})`,
+    `const read = new Response(${text}).json; read()`, `const { json } = new Response(${text}); json()`,
+  ]
+  for (const line of ways('command.frame.body')) assert.ok(logLeaks(inWorker(line)).length > 0, line)
+  for (const line of ways('String(b)')) assert.ok(logLeaks(inPush(line)).length > 0, line)
+})
+
+test('#6940 後台進入點只能從共用資料夾與資料庫套件載入：帶進別的模組就紅', () => {
+  const more = (line) => over(tally(entryLeaks(`${line}\n${read(ENTRY)}`)), allowed)
+  for (const line of ['import { log } from "node:console";', 'import fs from "node:fs";', 'import "node:console";', 'import * as other from "../other/x.ts";', 'import y from "https://x.test/y.ts";', 'import z = require("node:fs");']) assert.ok(more(line).length > 0, line)
+  assert.deepEqual(more('import { roomPostAgent as again } from "../_shared/last_active.ts";'), [])
+})
+
+test('#6940 資料庫回來的列：改過、拆出來或交給別人之後就不算核可', () => {
+  const start = '    if (error) return console.warn("link_push take_failed");\n'
+  for (const line of [
+    'data[0].node = JSON.stringify(topic)', 'const [first] = data; first.node = topic', 'const first = data[0]; first.node = topic', 'data.map((row) => { row.node = topic })', 'for (const row of data) row.node = topic', 'data.push({ node: topic })',
+  ]) assert.ok(logLeaks(put(read(PUSH), start, line)).length > 0, line)
+  assert.deepEqual(logLeaks(put(read(PUSH), start, 'if (data.length > 9) console.warn("link_push many")')), [])
+})
+
 test('#6940 正當寫法不誤擋：固定字串、狀態碼、節點代號、固定用詞的函式、有接住的解析', () => {
   const fine = [
     "console.warn('link', 'too large')", 'console.warn(`link too large`)', "console.warn('link', at ? 'late' : 'early')",
     "const res = await fetch('https://x.test'); console.warn('link', res.status)", "const word = (ok) => (ok ? 'ok' : 'bad'); console.warn('link', word(command.op))",
-    "try { JSON.parse('{}') } catch (e) { console.warn('link', e.name) }", "const part = (text) => JSON.parse(text); try { part('{}') } catch { return null }",
+    "try { JSON.parse('{}') } catch (e) { console.warn('link', e.name) }", "const res = { status: 1 }; const a = res; console.warn('link', a.status, res.status)", "const res = { status: 1 }; const show = (it) => console.warn('link', it.status); show(res); console.warn('link', res.status)", "const part = (text) => JSON.parse(text); try { part('{}') } catch { return null }",
   ]
   for (const line of fine) assert.deepEqual(logLeaks(inWorker(line)), [], line)
   assert.deepEqual(logLeaks(inPush('console.warn("link_push", taken.node, kindOf(item));')), [])
