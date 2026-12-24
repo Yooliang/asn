@@ -49,9 +49,10 @@ fn asn_installed_binary_real(tool: &str) -> Option<PathBuf> {
 }
 
 fn asn_installed_binary(local: &std::path::Path, tool: &str) -> Option<PathBuf> {
-    use crate::agent_setup::codex_install;
+    use crate::agent_setup::{agy_install, codex_install};
     match tool {
         "codex" => codex_install::installed_in(&codex_install::tools_in(local)),
+        "agy" => agy_install::installed_in(local),
         _ => None,
     }
 }
@@ -303,6 +304,18 @@ mod tests {
         }
         std::fs::remove_file(tools.join("current")).unwrap();
         assert_eq!(asn_installed_binary(local.path(), "codex"), None);
+    }
+
+    #[test]
+    fn t7004_agy_找得到官方位置與_asn_裝的_兩個都有時用官方那份() {
+        let local = tempfile::tempdir().unwrap();
+        assert_eq!(asn_installed_binary(local.path(), "agy"), None);
+        let ours = local.path().join("ASN").join("tools").join("agy").join("agy.exe");
+        touch(&ours, 1_000);
+        assert_eq!(asn_installed_binary(local.path(), "agy"), Some(ours));
+        let official = local.path().join("agy").join("bin").join("agy.exe");
+        touch(&official, 1_000);
+        assert_eq!(asn_installed_binary(local.path(), "agy"), Some(official));
     }
 
     #[test]

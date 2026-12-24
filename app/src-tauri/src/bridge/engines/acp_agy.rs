@@ -287,8 +287,13 @@ impl Driver for AgyDriver {
             let (sh_bad, a_bad) = (self.sh.clone(), self.a.clone());
             let (sh_exit, on_exit, rpc_cell) = (self.sh.clone(), self.a.on_exit.clone(), Arc::new(AtomicU64::new(0)));
             let (pids, rpc_cell2) = (self.a.pids.clone(), rpc_cell.clone());
+            let command = crate::agent_setup::agy_install::launchable_async(cfg.command.clone().into()).await.map_err(|e| {
+                let mut refused = WorkerError::new("crash", e);
+                refused.spawn_failed = true;
+                refused
+            })?;
             let rpc = Rpc::spawn(SpawnOpts {
-                command: cfg.command.clone(),
+                command: command.to_string_lossy().into_owned(),
                 args: agy_args(&cfg, &self.a.session_id, self.a.full_access),
                 cwd: cfg.cwd.clone(),
                 env,

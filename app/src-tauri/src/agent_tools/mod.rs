@@ -68,6 +68,13 @@ fn installed_version(binary: &str) -> String {
         return String::new();
     }
     let Some(exe) = resolve_binary(binary) else { return String::new() };
+    let exe = match crate::agent_setup::agy_install::launchable(&exe) {
+        Ok(p) => p,
+        Err(e) => {
+            elog!("[偵測] {binary} 不問版本：{e}");
+            return String::new();
+        }
+    };
     match crate::agent_setup::proc::run_capture(&exe, &["--version"], VERSION_TIMEOUT) {
         Ok((0, out)) => parse_version(&out).unwrap_or_default(),
         _ => String::new(),

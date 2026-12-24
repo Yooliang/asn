@@ -150,16 +150,59 @@ pub fn check_before_launch(sig: &dyn SignatureCheck, exe: &Path) -> Result<(), S
     }
 }
 
-/// 找得到、而且這一刻驗得過簽章的 agy：先官方的（`<LOCALAPPDATA>\agy\bin\agy.exe`、再 PATH），最後 ASN 裝的。
-/// 每次呼叫都重驗，結果不能快取
+fn official_exe(local_app_data: &Path) -> PathBuf {
+    local_app_data.join("agy").join("bin").join("agy.exe")
+}
+
+fn tools_in(local_app_data: &Path) -> PathBuf {
+    local_app_data.join("ASN").join("tools").join("agy")
+}
+
+fn known_exes(local_app_data: &Path) -> [PathBuf; 2] {
+    [official_exe(local_app_data), tools_in(local_app_data).join("agy.exe")]
+}
+
+pub fn installed_in(local_app_data: &Path) -> Option<PathBuf> {
+    known_exes(local_app_data).into_iter().find(|p| p.is_file())
+}
+
+fn same_place(a: &Path, b: &Path) -> bool {
+    let plain = |p: &Path| p.to_string_lossy().replace('/', "\\").to_lowercase();
+    plain(a) == plain(b)
+}
+
+fn launchable_in(sig: &dyn SignatureCheck, local_app_data: Option<&Path>, found: impl FnOnce(&str) -> Option<PathBuf>, program: &Path) -> Result<PathBuf, String> {
+    let Some(local) = local_app_data else { return Ok(program.to_path_buf()) };
+    let bare = program == Path::new("agy");
+    let target = if bare { found("agy").unwrap_or_else(|| program.to_path_buf()) } else { program.to_path_buf() };
+    let known = known_exes(local);
+    if !known.iter().any(|k| same_place(k, &target)) {
+        return Ok(program.to_path_buf());
+    }
+    let refused = match check_before_launch(sig, &target) {
+        Ok(()) => return Ok(target),
+        Err(e) => e,
+    };
+    known.into_iter().filter(|k| !same_place(k, &target) && k.is_file()).find(|k| check_before_launch(sig, k).is_ok()).ok_or(refused)
+}
+
+pub fn launchable(program: &Path) -> Result<PathBuf, String> {
+    let local = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()).map(PathBuf::from);
+    launchable_in(&super::authenticode::SystemSignatureCheck, local.as_deref(), crate::agent_tools::resolve_binary, program)
+}
+
+pub async fn launchable_async(program: PathBuf) -> Result<PathBuf, String> {
+    tokio::task::spawn_blocking(move || launchable(&program)).await.map_err(|e| format!("agy 的數位簽章檢查沒有做完：{e}"))?
+}
+
 pub fn usable_in(sig: &dyn SignatureCheck, local_app_data: Option<&Path>, path_dirs: impl Iterator<Item = PathBuf>) -> Option<PathBuf> {
     let mut cands: Vec<PathBuf> = vec![];
     if let Some(l) = local_app_data {
-        cands.push(l.join("agy").join("bin").join("agy.exe"));
+        cands.push(official_exe(l));
     }
     cands.extend(path_dirs.map(|d| d.join("agy.exe")));
     if let Some(l) = local_app_data {
-        cands.push(l.join("ASN").join("tools").join("agy").join("agy.exe"));
+        cands.push(tools_in(l).join("agy.exe"));
     }
     cands.into_iter().find(|p| p.is_file() && check_before_launch(sig, p).is_ok())
 }
@@ -178,12 +221,11 @@ pub fn install_here() -> Result<String, String> {
     let la = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).ok_or_else(|| "找不到 LOCALAPPDATA 資料夾".to_string())?;
     let sig = super::authenticode::SystemSignatureCheck;
     let dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
-    // 官方的（不含 ASN 自己裝的那份：那份要能重裝）
-    let official = std::iter::once(la.join("agy").join("bin").join("agy.exe")).chain(dirs.into_iter().map(|d| d.join("agy.exe"))).find(|p| p.is_file() && check_before_launch(&sig, p).is_ok());
+    let official = std::iter::once(official_exe(&la)).chain(dirs.into_iter().map(|d| d.join("agy.exe"))).find(|p| p.is_file() && check_before_launch(&sig, p).is_ok());
     if let Some(p) = official {
         return Ok(format!("這台已經有官方裝好的 agy（{}），直接用它，不另外安裝。", p.display()));
     }
-    let tools = la.join("ASN").join("tools").join("agy");
+    let tools = tools_in(&la);
     let setup = crate::identity::relay_home().join("setup");
     let fetch = super::net::RealFetch;
     let exec = vi::RealExec;
@@ -399,6 +441,106 @@ mod tests {
         // 全部都驗不過 → 沒有
         let none = FakeSig(RefCell::new(vec![]), Err("壞了".into()));
         assert_eq!(usable_in(&none, Some(&la), [pathdir].into_iter()), None);
+    }
+
+    fn put(p: &Path) -> PathBuf {
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, b"MZ").unwrap();
+        p.to_path_buf()
+    }
+    fn refuse_all() -> FakeSig {
+        FakeSig(RefCell::new(vec![]), Ok("Someone".into()))
+    }
+    fn no_look(_: &str) -> Option<PathBuf> {
+        panic!("給了路徑就不用再找")
+    }
+
+    #[test]
+    fn t7004_找得到官方位置與_asn_裝的_agy_官方優先() {
+        let d = tempfile::tempdir().unwrap();
+        assert_eq!(installed_in(d.path()), None);
+        let asn = put(&d.path().join("ASN").join("tools").join("agy").join("agy.exe"));
+        assert_eq!(installed_in(d.path()), Some(asn));
+        let official = put(&d.path().join("agy").join("bin").join("agy.exe"));
+        assert_eq!(installed_in(d.path()), Some(official));
+    }
+
+    #[test]
+    fn t7004_簽署者不對就不給執行檔_回的是白話原因() {
+        let d = tempfile::tempdir().unwrap();
+        for exe in known_exes(d.path()) {
+            put(&exe);
+        }
+        for exe in known_exes(d.path()) {
+            assert_eq!(launchable_in(&google(), Some(d.path()), no_look, &exe), Ok(exe.clone()));
+            let e = launchable_in(&refuse_all(), Some(d.path()), no_look, &exe).unwrap_err();
+            assert_eq!(e, check_before_launch(&refuse_all(), &exe).unwrap_err());
+            let upper = PathBuf::from(exe.to_string_lossy().to_uppercase());
+            assert!(launchable_in(&refuse_all(), Some(d.path()), no_look, &upper).is_err(), "Windows 路徑不分大小寫，換個寫法不能繞過");
+        }
+    }
+
+    #[test]
+    fn t7004_一份壞了_另一份驗得過就用另一份_不會重裝了還是卡住() {
+        let d = tempfile::tempdir().unwrap();
+        let [official, asn] = known_exes(d.path());
+        put(&official);
+        let bad_then_good = || FakeSig(RefCell::new(vec![Ok("Someone".into())]), Ok(EXPECTED_SIGNER.into()));
+        assert!(launchable_in(&bad_then_good(), Some(d.path()), no_look, &official).is_err(), "另一份沒裝就不給");
+        put(&asn);
+        assert_eq!(launchable_in(&bad_then_good(), Some(d.path()), no_look, &official), Ok(asn));
+    }
+
+    #[test]
+    fn t7004_使用者自己放的不驗_只寫_agy_時照偵測到的位置判斷() {
+        let d = tempfile::tempdir().unwrap();
+        let [official, _] = known_exes(d.path());
+        put(&official);
+        let npm = d.path().join("npm").join("agy.cmd");
+        assert_eq!(launchable_in(&refuse_all(), Some(d.path()), no_look, &npm), Ok(npm.clone()));
+        assert_eq!(launchable_in(&refuse_all(), None, no_look, &official), Ok(official.clone()), "沒有 LOCALAPPDATA 就沒有這兩個位置");
+        let bare = Path::new("agy");
+        assert_eq!(launchable_in(&refuse_all(), Some(d.path()), |_| Some(npm.clone()), bare), Ok(bare.into()), "照舊交給系統找");
+        assert_eq!(launchable_in(&refuse_all(), Some(d.path()), |_| None, bare), Ok(bare.into()));
+        assert_eq!(launchable_in(&google(), Some(d.path()), |_| Some(official.clone()), bare), Ok(official.clone()));
+        assert!(launchable_in(&refuse_all(), Some(d.path()), |_| Some(official.clone()), bare).is_err());
+        assert_eq!(launchable_in(&refuse_all(), Some(d.path()), no_look, Path::new("grok")), Ok("grok".into()), "別家不管");
+    }
+
+    #[test]
+    fn t7004_守門_每個可能起_agy_的地方都先問_launchable() {
+        const ASKS: [&str; 5] = ["agent_tools/install.rs", "agent_tools/mod.rs", "agent_tools/models/run.rs", "bridge/engines/acp_agy.rs", "quota/quota_readers/readers.rs"];
+        const NO_LAUNCH: [(&str, &str); 15] = [
+            ("agent_setup/agy_install.rs", "定義在這裡"),
+            ("agent_setup/claude_login.rs", "只找 claude"),
+            ("agent_tools/detect.rs", "只回答有沒有"),
+            ("agent_tools/models/mod.rs", "交給 models/run.rs 起"),
+            ("agent_tools/status.rs", "只問 claude、codex、pi 的登入狀態"),
+            ("bridge/core.rs", "只找 claude"),
+            ("bridge/engines/acp_client.rs", "標準 ACP 通道，agy 走 acp_agy.rs"),
+            ("bridge/engines/codex.rs", "只起 codex"),
+            ("bridge/engines/codex/detected.rs", "只找 codex"),
+            ("bridge/engines/partner_queue.rs", "只回答有沒有"),
+            ("launch/codex_open/server.rs", "只起 codex"),
+            ("launch/pi_setup.rs", "只找 pi"),
+            ("launch/profiles.rs", "只寫設定，由 acp_agy.rs 起"),
+            ("quota/quota_readers/run.rs", "交給 readers.rs 起"),
+            ("quota/quota_readers/settings.rs", "只回答 grok 有沒有"),
+        ];
+        const ALSO: [&str; 1] = ["shell/login_phone/agent.rs"];
+        let mut seen = vec![];
+        for (file, code) in crate::settings::src_scan::prod_files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src")) {
+            let file = file.replace('\\', "/");
+            let finds = code.contains("resolve_binary(") || code.contains("Rpc::spawn(");
+            if ASKS.contains(&file.as_str()) {
+                assert!(code.contains("agy_install::launchable"), "{file} 會起 agy，起之前要先問 agy_install::launchable");
+                seen.push(file);
+            } else if finds {
+                assert!(NO_LAUNCH.iter().any(|(f, _)| *f == file) || ALSO.contains(&file.as_str()), "{file} 新找了執行檔：會起 agy 的話先問 agy_install::launchable 並加進 ASKS，不會的話寫進 NO_LAUNCH 與原因");
+            }
+        }
+        seen.sort();
+        assert_eq!(seen, ASKS, "清單上的檔都要在");
     }
 
     #[test]

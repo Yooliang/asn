@@ -101,14 +101,12 @@ pub fn open_login_terminal(def: &ToolDef) -> Result<(), String> {
     if def.login_argv.is_empty() {
         return Err("此工具請在官方應用程式內登入".into());
     }
-    // 偵測得到的可能不在 PATH（官方安裝程式放在 ~/.local/bin）：開終端機要用偵測到的完整路徑，不能再叫裸名字
-    let resolved = super::detect::resolve_binary(&def.binary).map(|p| p.to_string_lossy().into_owned());
-    let bin = resolved.as_deref().unwrap_or(def.binary.as_str());
+    let found = super::detect::resolve_binary(&def.binary).unwrap_or_else(|| def.binary.clone().into());
+    let exe = crate::agent_setup::agy_install::launchable(&found)?;
     let args: Vec<String> = def.login_argv.clone();
-    spawn_interactive_terminal(bin, &args)
+    spawn_interactive_terminal(&exe.to_string_lossy(), &args)
 }
 
-/// 請使用者到官網安裝時的說明（不啟動任何程式）
 pub(super) fn manual_text(def: &ToolDef) -> String {
     format!("ASN 還不能替你安裝 {}，請到官網照說明安裝；裝好後 ASN 會自動偵測。", def.label)
 }
