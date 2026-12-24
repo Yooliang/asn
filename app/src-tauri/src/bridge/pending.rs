@@ -57,7 +57,6 @@ pub struct Pending {
     pub nudged: bool,
     /// 寄件人說明（給收件視窗提醒用；不存檔，沒有時退回寄件視窗名）
     pub sender_desc: String,
-    /// 群組訊息（沒有就是一般來信）
     pub room: Option<RoomRef>,
     pub channel: bool,
     pub redo: Option<String>,
@@ -145,7 +144,6 @@ pub struct Loaded {
     pub quota_until: u64,
     /// 扣住的原因是收發室登入失效（不是額度用完）；重開後沿用，新寄件人才不會收到假的額度重置時間
     pub quota_auth: bool,
-    /// 因登入失效而扣住的個人信編號（重送時延遲抬頭寫登入失效）
     pub held_auth: Vec<String>,
     pub ack_retry: Vec<String>,
     pub told: Vec<(String, Option<PartnerId>, Option<(String, String)>)>,
