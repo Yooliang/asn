@@ -24,6 +24,7 @@
  "app/src-tauri/src/quota/usage.rs": 1,
  "app/src-tauri/src/relay/builders.rs": 1,
  "app/src-tauri/src/relay/errors.rs": 1,
+ "app/src-tauri/src/shell/self_update.rs": 1,
  "app/src-tauri/src/statusline_restore.rs": 1,
  "app/src-tauri/src/vendors/claude/claude_accounts.rs": 1,
  "app/src-tauri/src/vendors/claude/claude_mod.rs": 1,

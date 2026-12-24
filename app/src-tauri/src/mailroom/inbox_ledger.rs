@@ -37,16 +37,16 @@ fn need_archive((lo, hi): (i64, i64)) -> Value {
     json!({"error": "need_archive", "range": [lo, hi]})
 }
 
-fn count(v: &Value) -> Option<i64> {
+pub(super) fn count(v: &Value) -> Option<i64> {
     let whole = v.as_i64().or_else(|| v.as_f64().filter(|f| f.fract() == 0.0 && f.abs() <= MAX_SAFE as f64).map(|f| f as i64))?;
     (0..=MAX_SAFE).contains(&whole).then_some(whole)
 }
 
-fn row_seq(v: &Value) -> Option<i64> {
+pub(super) fn row_seq(v: &Value) -> Option<i64> {
     count(v).filter(|n| *n > 0)
 }
 
-fn text(v: &Value) -> Option<&str> {
+pub(super) fn text(v: &Value) -> Option<&str> {
     v.as_str().filter(|s| !s.is_empty())
 }
 
@@ -81,15 +81,15 @@ fn message_ms(at: &str) -> Option<i64> {
     parse_ts_ms(at)
 }
 
-fn row_end(row: &Value) -> i64 {
+pub(super) fn row_end(row: &Value) -> i64 {
     count(if row["k"] == "gap" { &row["to"] } else { &row["seq"] }).unwrap_or(0)
 }
 
-fn seq_of(row: &Value) -> i64 {
+pub(super) fn seq_of(row: &Value) -> i64 {
     count(&row["seq"]).unwrap_or(0)
 }
 
-fn is_msg(row: &Value) -> bool {
+pub(super) fn is_msg(row: &Value) -> bool {
     row["k"] == "msg"
 }
 
@@ -110,7 +110,7 @@ fn good_rows(v: &Value) -> Option<&Vec<Value>> {
     (rows.iter().all(good_row) && rows.windows(2).all(|w| seq_of(&w[1]) > row_end(&w[0]))).then_some(rows)
 }
 
-fn gap_row(seq: i64, to: i64, unseen: bool) -> Value {
+pub(super) fn gap_row(seq: i64, to: i64, unseen: bool) -> Value {
     let mut row = json!({"v": LEDGER_VERSION, "k": "gap", "seq": seq, "to": to});
     if unseen {
         row["unseen"] = json!(true);
@@ -296,12 +296,20 @@ impl Letter {
         self.by.is_some() && now <= self.until && now >= self.claimed_at - SKEW_MS
     }
 
+    fn retry_wait(&self) -> i64 {
+        RETRY_MS * (1 << (self.tries - 1).clamp(0, TRIES))
+    }
+
+    fn waiting(&self, now: i64) -> bool {
+        now < self.retry_at && now >= self.retry_at - self.retry_wait() - SKEW_MS
+    }
+
     fn phase(&self, now: i64) -> &str {
         match &self.end {
             Some(end) => end,
             None if self.held(now) => "held",
             None if self.tries >= TRIES => "spent",
-            None if now < self.retry_at => "wait",
+            None if self.waiting(now) => "wait",
             None => "open",
         }
     }
@@ -340,7 +348,7 @@ impl Letter {
             if self.tries >= TRIES {
                 return Err("spent");
             }
-            if at < self.retry_at {
+            if self.waiting(at) {
                 return Err("wait");
             }
             self.tries += 1;
@@ -364,7 +372,7 @@ impl Letter {
             self.end = Some("failed".into());
         } else {
             self.injected = false;
-            self.retry_at = if ev["soon"] == true { at } else { at + RETRY_MS * (1 << (self.tries - 1).clamp(0, TRIES)) };
+            self.retry_at = if ev["soon"] == true { at } else { at + self.retry_wait() };
         }
         Ok(())
     }

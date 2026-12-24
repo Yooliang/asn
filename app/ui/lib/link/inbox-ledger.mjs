@@ -152,6 +152,8 @@ export function ledgerFill({ rows, member, since, got, last_seq, full }) {
 
 const newLetter = () => ({ tries: 0, by: null, claimed_at: 0, until: 0, retry_at: 0, injected: false, replied: false, end: null, why: null })
 const isHeld = (letter, now) => letter.by !== null && now <= letter.until && now >= letter.claimed_at - LEDGER_LIMITS.skew_ms
+const retryWait = (letter) => LEDGER_LIMITS.retry_ms * 2 ** Math.max(letter.tries - 1, 0)
+const isWaiting = (letter, now) => now < letter.retry_at && now >= letter.retry_at - retryWait(letter) - LEDGER_LIMITS.skew_ms
 
 function goodEvent(ev) {
   if (!isObj(ev) || ev.v !== LEDGER_VERSION || !EVENTS.includes(ev.e) || !isRowSeq(ev.seq) || !isText(ev.m) || !isCount(ev.at)) return false
@@ -166,7 +168,7 @@ function claimLetter(letter, ev) {
   if (held && letter.by !== ev.by) return refuse(letter, 'taken')
   if (held) return { letter: { ...letter, claimed_at: ev.at, until: ev.until } }
   if (letter.tries >= LEDGER_LIMITS.tries) return refuse(letter, 'spent')
-  if (ev.at < letter.retry_at) return refuse(letter, 'wait')
+  if (isWaiting(letter, ev.at)) return refuse(letter, 'wait')
   return { letter: { ...letter, tries: letter.tries + 1, by: ev.by, claimed_at: ev.at, until: ev.until, injected: false } }
 }
 
@@ -176,7 +178,7 @@ function failLetter(letter, ev) {
   if (!holder && !(ev.final === true && spent && !isHeld(letter, ev.at))) return refuse(letter, 'not_holder')
   const why = isText(ev.why) ? ev.why : null
   if (ev.final === true || spent) return { letter: { ...letter, by: null, end: 'failed', why } }
-  return { letter: { ...letter, by: null, injected: false, why, retry_at: ev.soon === true ? ev.at : ev.at + LEDGER_LIMITS.retry_ms * 2 ** (letter.tries - 1) } }
+  return { letter: { ...letter, by: null, injected: false, why, retry_at: ev.soon === true ? ev.at : ev.at + retryWait(letter) } }
 }
 
 function stepLetter(letter, ev) {
@@ -210,7 +212,7 @@ export function ledgerLetters({ events, member }) {
 export function ledgerLetterPhase({ letter, now }) {
   if (!isCount(now)) return bad()
   const l = letter ?? newLetter()
-  const phase = l.end ?? (isHeld(l, now) ? 'held' : l.tries >= LEDGER_LIMITS.tries ? 'spent' : now < l.retry_at ? 'wait' : 'open')
+  const phase = l.end ?? (isHeld(l, now) ? 'held' : l.tries >= LEDGER_LIMITS.tries ? 'spent' : isWaiting(l, now) ? 'wait' : 'open')
   return { ok: true, phase }
 }
 
