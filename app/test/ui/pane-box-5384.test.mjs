@@ -54,7 +54,7 @@ test('#5412 守門：選項卡只剩開夥伴對話框的廠牌卡，舊的 pmod
   const html = read('pages/list/list.html')
   const lines = html.split('\n').filter(l => /<asn-choice-card\b/.test(l))
   assert.equal(lines.length, 1)
-  assert.ok(lines[0].includes('v-for="m in dlgVendors"'))
+  assert.ok(lines[0].includes('@click="pickPartnerModel(m)"') && html.includes('<template v-for="m in dlgVendors" :key="m.id">'))
   assert.ok(!/pmodel/.test(html))
   for (const f of ['themes/base/style.css', 'themes/base/shared-look.css', 'parts/choice-card.css']) {
     const css = read(f)
