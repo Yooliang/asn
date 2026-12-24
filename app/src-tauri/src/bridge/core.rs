@@ -68,6 +68,7 @@ mod marks;
 mod send_back_ops;
 mod roster_upload;
 mod inbox_pull;
+mod first_line;
 mod forward_ops;
 pub mod short_fwd;
 mod inbound_mail;
@@ -467,6 +468,7 @@ pub struct Core {
     pub retry_at: Option<u64>,
     cursors: Cursors,
     held: HeldStore,
+    first_lines: first_line::FirstLines,
     cursor_warned: bool,
     launcher: Option<Arc<Launcher>>,
     partner_ops: Option<Arc<PartnerOps>>,
