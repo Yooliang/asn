@@ -4,16 +4,17 @@
 //! 另有 [`session_holders`]：「這段對話現在有哪些活著的 Claude 視窗在用」的共用判斷（sessions 記錄加命令列），回視窗名與 pid。
 use serde_json::Value;
 
-/// 命令列是不是接續這段對話：`--resume <編號>`、`-r <編號>`、`--resume=<編號>`、`--session-id <編號>`（引號與大小寫以外逐字相同）。
-/// 只回有沒有，不回傳也不記錄命令列內容
 pub(crate) fn cmdline_resumes(cmdline: &str, session: &str) -> bool {
     if session.is_empty() {
         return false;
     }
+    let forks = split_cmdline(cmdline).1.iter().any(|a| a == "--fork-session");
     let toks: Vec<&str> = cmdline.split_whitespace().map(|t| t.trim_matches('"')).collect();
+    let next_is_session = |i: usize| toks.get(i + 1).is_some_and(|v| *v == session);
     toks.iter().enumerate().any(|(i, t)| match *t {
-        "--resume" | "-r" | "--session-id" => toks.get(i + 1).is_some_and(|v| *v == session),
-        _ => t.strip_prefix("--resume=").is_some_and(|v| v == session),
+        "--session-id" => next_is_session(i),
+        "--resume" | "-r" => !forks && next_is_session(i),
+        _ => !forks && t.strip_prefix("--resume=").is_some_and(|v| v == session),
     })
 }
 
