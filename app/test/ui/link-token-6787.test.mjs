@@ -69,6 +69,13 @@ test('#6787 身分只取自節點：請求內容帶別的帳號無效（處理�
   assert.deepEqual(linkClaims({ id: 'n1', tenant_id: 't1' }, 1_800_000_000_000), { asn_scope: 'link', asn_tenant: 't1', asn_node: 'n1', iat: 1_800_000_000, exp: 1_800_000_000 + LINK_TOKEN_TTL_SECONDS })
 })
 
+test('#6843 登入有期限的節點：憑證帶上那個期限；沒有期限的節點不多欄位', async () => {
+  const ends_at = Math.floor(Date.now() / 1000) + 500
+  const claims = async me => claimsOf((await (await handleLinkToken(deps(), me, false)).json()).token)
+  assert.equal((await claims({ ...ME, ends_at })).asn_until, ends_at)
+  assert.equal('asn_until' in (await claims(ME)), false)
+})
+
 async function upgrade(token) {
   const seen = []
   const env = {

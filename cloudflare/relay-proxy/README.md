@@ -4,8 +4,8 @@ Cloudflare Worker `asn-relay-proxy`，把 `relay.myasn.app` 的請求轉到 Supa
 
 - `/auth/v1`、`/realtime/v1`（含 WebSocket）、`/storage/v1`、`/rest/v1`、`/graphql/v1` 原樣轉同路徑，其餘轉 `relay` 函式。
 - `/skill/asn-cloud-agent.md`、`/skill/version.json`、`/link/config.mjs` 三條只收 GET 與 HEAD，原樣轉給官網 `https://myasn.app` 的同路徑（保留查詢字串，狀態與標頭照官網）；其他方法回 405。轉出去只帶 accept、accept-encoding、if-none-match、if-modified-since、range、user-agent，不帶金鑰、授權、cookie 與內部標頭。目標主機寫死，路徑只比對這三條完整路徑，`/skill/` 底下別的檔不轉（#5117）。
-- `/link`（#6209，常駐層骨架）：環境變數 `ASN_LINK_ENABLED` 恰好為 `1` 才開，沒設或別的值都回 404、不轉去後台；開著時只收 WebSocket 升級（其餘回 426），轉給每帳號一個的 Durable Object `AccountLink`（綁定名 `ASN_LINK`）。升級前先驗短效憑證（#6210）：憑證放 WebSocket 子協定標頭，用戶端送兩個值（固定名稱 `asn-link.v1` 與憑證），回應只選 `asn-link.v1`；沒帶、格式錯、簽章錯、用途不對、過期、效期超過兩分鐘一律回同一個空的 401，不說原因。物件名取自驗過的憑證，不取自請求；憑證不再往物件傳。升級通過就是已驗證，連線本身 30 分鐘，用 `{"t":"renew","token":…}` 在同一條連線內續期（同帳號同節點、到期更晚），續期失敗或到期未續就斷線。心跳（#6211）由平台自動回：收到恰好 `{"v":1,"t":"ping"}` 就回 `{"v":1,"t":"pong"}`，不喚醒物件，差一個字元都不算（字串與兩份用戶端核心一起釘在 `shared/test-vectors/link-core.json` 的 `heartbeat`）。連線登記（節點、帳號、連線編號、憑證到期、連線到期）只放連線附掛資料，休眠醒來直接從附掛資料重建，不另存。同節點新連線取代舊連線：舊的先收到 `{"v":1,"t":"replaced"}` 再以 4409 關閉，用戶端核心看到任一個就改走備援、十分鐘後才再連。旗標開但綁定或驗證機密 `ASN_LINK_TOKEN_SECRET` 沒設回 503。
-- `/link/internal`（#6212）：只給我們自己的後台用，兩件事：把下行推給指定節點的已驗證連線並回送達幾條、撤銷某個節點或整個帳號的連線。`ASN_LINK_ENABLED` 沒開或 Worker 機密 `ASN_LINK_INTERNAL_SECRET` 沒設時回 404，不轉去後台；內部憑證不過一律回同一個空的 401。物件名取自驗過的內部憑證。推送的內容只經過、不存不記；物件只存撤銷時間，過了憑證效期就清掉。撤銷後，撤銷前簽的連線憑證不能再拿來連。`app/test/tools/link-no-content-6212.test.mjs` 守著：這支 Worker 與後台呼叫端的記錄函式只准收固定字串與核可的欄位。
+- `/link`（#6209，常駐層骨架）：環境變數 `ASN_LINK_ENABLED` 恰好為 `1` 才開，沒設或別的值都回 404、不轉去後台；開著時只收 WebSocket 升級（其餘回 426），轉給每帳號一個的 Durable Object `AccountLink`（綁定名 `ASN_LINK`）。升級前先驗短效憑證（#6210）：憑證放 WebSocket 子協定標頭，用戶端送兩個值（固定名稱 `asn-link.v1` 與憑證），回應只選 `asn-link.v1`；沒帶、格式錯、簽章錯、用途不對、過期、效期超過兩分鐘一律回同一個空的 401，不說原因。物件名取自驗過的憑證，不取自請求；憑證不再往物件傳。升級通過就是已驗證，連線本身 30 分鐘（憑證帶了登入期限 `asn_until` 而且比較早時，取登入期限，#6843），用 `{"t":"renew","token":…}` 在同一條連線內續期（同帳號同節點、到期更晚），續期失敗或到期未續就斷線。心跳（#6211）由平台自動回：收到恰好 `{"v":1,"t":"ping"}` 就回 `{"v":1,"t":"pong"}`，不喚醒物件，差一個字元都不算（字串與兩份用戶端核心一起釘在 `shared/test-vectors/link-core.json` 的 `heartbeat`）。連線登記（節點、帳號、連線編號、憑證到期、連線到期）只放連線附掛資料，休眠醒來直接從附掛資料重建，不另存。同節點新連線取代舊連線：舊的先收到 `{"v":1,"t":"replaced"}` 再以 4409 關閉，用戶端核心看到任一個就改走備援、十分鐘後才再連。旗標開但綁定或驗證機密 `ASN_LINK_TOKEN_SECRET` 沒設回 503。
+- `/link/internal`（#6212）：只給我們自己的後台用，兩件事：把下行推給指定節點的已驗證連線並回送達幾條、撤銷某個節點或整個帳號的連線。`ASN_LINK_ENABLED` 沒開或 Worker 機密 `ASN_LINK_INTERNAL_SECRET` 沒設時回 404，不轉去後台（旗標沒開但內部憑證對時，會順便關掉那個帳號還留著的連線，見「關掉常駐層」）；內部憑證不過一律回同一個空的 401。物件名取自驗過的內部憑證。推送的內容只經過、不存不記；物件只存撤銷時間，過了憑證效期就清掉。撤銷後，撤銷前簽的連線憑證不能再拿來連。`app/test/tools/link-no-content-6212.test.mjs` 守著：這支 Worker 與後台呼叫端的記錄函式只准收固定字串與核可的欄位。
 - 轉發時覆寫 `x-asn-entry-host: relay.myasn.app`，給後台決定附件簽名網址用哪個主機（#5116）。直連後台的客戶端也能自己帶這個標頭，不可以拿它做身分或權限判斷。
 
 ## 改法
@@ -38,6 +38,14 @@ Cloudflare Worker `asn-relay-proxy`，把 `relay.myasn.app` 的請求轉到 Supa
 2. `ASN_LINK_ENABLED` 先不要設（預設關，`/link` 回 404）；要開之前，後台簽發連線憑證的動作（#6787）要先上線，並設好 Worker 的機密 `ASN_LINK_TOKEN_SECRET`（跟後台簽發那邊同名同值、至少 32 個隨機字元、不要跟忙閒頻道那把共用、不進版控與記錄）。憑證放在子協定標頭，Cloudflare 的即時記錄與 Workers 記錄不會遮掉這個標頭，部署前先確認記錄與即時記錄的設定不留請求標頭；所以升級用的憑證效期很短（不超過兩分鐘），用戶端每次連線現拿。
 3. 內部介面的機密 `ASN_LINK_INTERNAL_SECRET`（#6212）另開一把，至少 32 個隨機字元，不跟 `ASN_LINK_TOKEN_SECRET` 共用、不進版控與記錄；Worker 與後台兩邊同名同值，後台另設網址 `ASN_LINK_INTERNAL_URL`。先部署 Worker 並設好機密，再設後台那兩個；後台沒設時不會呼叫。
 4. 部署後驗證：不帶旗標打 `/link`（含 WebSocket 升級）與 `/link/internal` 回 404；既有路徑與 `/realtime/v1/websocket` 照「改法」第 4、5 步驗。
+
+## 關掉常駐層（#6843）
+
+改旗標只擋新的連線與續期，不會自己切斷已經連上的：能休眠的連線在部署新版後仍然留著（Cloudflare 2026-10-30 起的行為），不處理最長 30 分鐘後到期。要當下斷就照這裡做。
+
+- 整個關：Worker 的 `ASN_LINK_ENABLED` 改掉，後台的 `ASN_LINK_INTERNAL_SECRET`、`ASN_LINK_INTERNAL_URL` 與 Worker 的 `ASN_LINK_INTERNAL_SECRET` 先留著至少 35 分鐘。這段期間後台下一次推送或撤銷、用戶端來訊息或鬧鐘響，都會關掉那個帳號的全部連線，而且不再送任何內容；完全沒有動靜的帳號等到期。
+- 只關網頁：後台拿掉 `ASN_LINK_WEB`，再在資料庫跑一次 `update relay.tenants set link_off_at = now() where features->'link_push' = 'true'::jsonb;`。之後 35 分鐘內，帳號裡任何一個網頁來請求，後台就關掉那個帳號所有網頁的連線（每筆登入最多 30 秒一次），電腦與手機不斷。35 分鐘內要再打開，先把 `link_off_at` 設回 null。
+- 只關一個帳號：把 `relay.tenants.features` 的 `link_push` 拿掉或改成別的值，資料庫會自己記下時間，效果同上一條，不用另外跑。
 
 ## 常駐層連線憑證換機密（#6794）
 

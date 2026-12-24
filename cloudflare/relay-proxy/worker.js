@@ -11,6 +11,7 @@ const LINK_H_TENANT = 'x-asn-link-tenant'
 const LINK_H_NODE = 'x-asn-link-node'
 const LINK_H_IAT = 'x-asn-link-iat'
 const LINK_H_EXP = 'x-asn-link-exp'
+const LINK_H_UNTIL = 'x-asn-link-until'
 const LINK_PING = '{"v":1,"t":"ping"}'
 const LINK_PONG = '{"v":1,"t":"pong"}'
 const LINK_REPLACED = '{"v":1,"t":"replaced"}'
@@ -27,6 +28,8 @@ const LINK_REVOKED_KEY = 'revoked'
 const LINK_ALL_NODES = '*'
 
 const nowSec = () => Math.floor(Date.now() / 1000)
+const linkOn = (env) => Boolean(env) && env.ASN_LINK_ENABLED === '1'
+const endsAt = (now, until) => (until === undefined ? now + LINK_CONN_SECONDS : Math.min(now + LINK_CONN_SECONDS, until))
 
 function isWebSocketUpgrade(req) {
   return req.method === 'GET' && (req.headers.get('upgrade') || '').toLowerCase() === 'websocket'
@@ -61,7 +64,9 @@ async function verifyClaims(secret, token, scope, maxTtl, now) {
 
 async function verifyLinkToken(secret, token, now) {
   const c = await verifyClaims(secret, token, LINK_SCOPE, LINK_TOKEN_MAX_TTL, now)
-  return c && LINK_ID.test(c.asn_node) ? { tenant: c.asn_tenant, node: c.asn_node, iat: c.iat, exp: c.exp } : null
+  if (!c || !LINK_ID.test(c.asn_node)) return null
+  if (c.asn_until !== undefined && !(Number.isInteger(c.asn_until) && c.asn_until > now)) return null
+  return { tenant: c.asn_tenant, node: c.asn_node, iat: c.iat, exp: c.exp, until: c.asn_until }
 }
 
 async function verifyLinkTokenRotating(env, token, now) {
@@ -174,7 +179,15 @@ export class AccountLink {
     return Response.json({ ok: true, delivered: this.push(command.nodes, command.frame) })
   }
 
+  shutdown() {
+    for (const ws of this.state.getWebSockets()) retire(ws, 4401, 'disabled')
+  }
+
   async fetch(req) {
+    if (!linkOn(this.env)) {
+      this.shutdown()
+      return new Response('Not Found', { status: 404 })
+    }
     if (req.method === 'POST') return this.internal(req)
     if (!isWebSocketUpgrade(req)) {
       return new Response('Upgrade Required', { status: 426, headers: { upgrade: 'websocket' } })
@@ -183,13 +196,15 @@ export class AccountLink {
     const node = req.headers.get(LINK_H_NODE)
     const tokenIat = Number(req.headers.get(LINK_H_IAT))
     const tokenExp = Number(req.headers.get(LINK_H_EXP))
+    const until = req.headers.has(LINK_H_UNTIL) ? Number(req.headers.get(LINK_H_UNTIL)) : undefined
     if (!LINK_ID.test(tenant || '') || !LINK_ID.test(node || '') || !(tokenIat > 0) || !Number.isInteger(tokenExp)) return unauthorized()
+    if (until !== undefined && !(Number.isInteger(until) && until > nowSec())) return unauthorized()
     const revoked = await this.revocations()
     if (tokenIat <= Math.max(revoked.get(node) ?? 0, revoked.get(LINK_ALL_NODES) ?? 0)) return unauthorized()
     const pair = new WebSocketPair()
     const [client, server] = Object.values(pair)
     this.replaceNode(node)
-    server.serializeAttachment({ tenant, node, conn: crypto.randomUUID(), tokenExp, connExp: nowSec() + LINK_CONN_SECONDS })
+    server.serializeAttachment({ tenant, node, conn: crypto.randomUUID(), tokenExp, connExp: endsAt(nowSec(), until) })
     this.state.setWebSocketAutoResponse(new WebSocketRequestResponsePair(LINK_PING, LINK_PONG))
     this.state.acceptWebSocket(server)
     await this.schedule()
@@ -203,16 +218,22 @@ export class AccountLink {
   }
 
   async alarm() {
+    if (!linkOn(this.env)) this.shutdown()
+    else this.closeExpired()
+    await this.saveRevocations(await this.revocations())
+    await this.schedule()
+  }
+
+  closeExpired() {
     const now = nowSec()
     for (const ws of this.state.getWebSockets()) {
       const att = ws.deserializeAttachment()
       if (!att || !(att.connExp > now)) closeQuiet(ws, 4401, 'expired')
     }
-    await this.saveRevocations(await this.revocations())
-    await this.schedule()
   }
 
   async webSocketMessage(ws, message) {
+    if (!linkOn(this.env)) return this.shutdown()
     const att = ws.deserializeAttachment()
     const now = nowSec()
     if (!att || !(att.connExp > now)) return closeQuiet(ws, 4401, 'expired')
@@ -229,7 +250,7 @@ export class AccountLink {
     if (!claims || claims.tenant !== att.tenant || claims.node !== att.node || claims.exp <= att.tokenExp) {
       return retire(ws, 4401, 'unauthorized')
     }
-    const connExp = now + LINK_CONN_SECONDS
+    const connExp = endsAt(now, claims.until)
     ws.serializeAttachment({ ...att, tokenExp: claims.exp, connExp })
     await this.schedule()
     ws.send(JSON.stringify({ t: 'renewed', exp: connExp }))
@@ -241,7 +262,7 @@ export class AccountLink {
 }
 
 async function forwardLink(req, env) {
-  if (!env || env.ASN_LINK_ENABLED !== '1') return new Response('Not Found', { status: 404 })
+  if (!linkOn(env)) return new Response('Not Found', { status: 404 })
   if (!isWebSocketUpgrade(req)) {
     return new Response('Upgrade Required', { status: 426, headers: { upgrade: 'websocket' } })
   }
@@ -253,6 +274,8 @@ async function forwardLink(req, env) {
   headers.set(LINK_H_NODE, claims.node)
   headers.set(LINK_H_IAT, String(claims.iat))
   headers.set(LINK_H_EXP, String(claims.exp))
+  if (claims.until === undefined) headers.delete(LINK_H_UNTIL)
+  else headers.set(LINK_H_UNTIL, String(claims.until))
   headers.set('sec-websocket-protocol', LINK_PROTOCOL)
   const stub = env.ASN_LINK.get(env.ASN_LINK.idFromName(claims.tenant))
   return stub.fetch(new Request(req, { headers }))
@@ -283,16 +306,20 @@ async function sha256B64u(bytes) {
 
 async function forwardInternal(req, env) {
   const secret = env && env[LINK_INTERNAL_SECRET_ENV]
-  if (!env || env.ASN_LINK_ENABLED !== '1' || !secret) return new Response('Not Found', { status: 404 })
+  if (!secret) return new Response('Not Found', { status: 404 })
   const bearer = (req.headers.get('authorization') || '').match(/^Bearer (\S+)$/)
   const claims = req.method === 'POST' && bearer ? await verifyClaims(secret, bearer[1], LINK_INTERNAL_SCOPE, LINK_INTERNAL_MAX_TTL, nowSec()) : null
+  const account = () => env.ASN_LINK.get(env.ASN_LINK.idFromName(claims.asn_tenant))
+  if (!linkOn(env)) {
+    if (claims && env.ASN_LINK) await account().fetch(new Request(req.url, { method: 'POST' }))
+    return new Response('Not Found', { status: 404 })
+  }
   if (!claims) return unauthorized()
   if (!env.ASN_LINK) return new Response('Service Unavailable', { status: 503 })
   const body = await readCapped(req, LINK_INTERNAL_MAX_BYTES)
   if (!body) return new Response('Payload Too Large', { status: 413 })
   if (claims.bh !== (await sha256B64u(body))) return unauthorized()
-  const stub = env.ASN_LINK.get(env.ASN_LINK.idFromName(claims.asn_tenant))
-  return stub.fetch(new Request(req.url, { method: 'POST', headers: { [LINK_H_IAT]: String(claims.iat) }, body }))
+  return account().fetch(new Request(req.url, { method: 'POST', headers: { [LINK_H_IAT]: String(claims.iat) }, body }))
 }
 
 const SITE = 'https://myasn.app'

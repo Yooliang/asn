@@ -247,6 +247,7 @@ export interface WebMe {
   bell_topic: string;
   role: string;
   tenant_id: string | null;
+  ends_at?: number;
 }
 
 export interface WebNotice {
@@ -298,7 +299,8 @@ const asRecord = (v: unknown): Record<string, unknown> | null => (v && typeof v 
 function parseMe(v: unknown): WebMe | null {
   const o = asRecord(v);
   if (!o || typeof o.id !== "string" || typeof o.bell_topic !== "string" || typeof o.role !== "string") return null;
-  return { id: o.id, bell_topic: o.bell_topic, role: o.role, tenant_id: typeof o.tenant_id === "string" ? o.tenant_id : null };
+  const ends = typeof o.ends_at === "number" && Number.isInteger(o.ends_at) ? { ends_at: o.ends_at } : {};
+  return { id: o.id, bell_topic: o.bell_topic, role: o.role, tenant_id: typeof o.tenant_id === "string" ? o.tenant_id : null, ...ends };
 }
 
 function parseNotice(v: unknown): WebNotice | null {

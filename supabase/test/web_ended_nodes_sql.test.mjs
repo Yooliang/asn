@@ -41,7 +41,7 @@ test('#6843 靜態：在交易內、只給後台；回復檔把兩支函式逐�
     assert.ok(pick(down, name).length > 200, name)
     assert.equal(pick(down, name), pick(readMigration(prev), name), name)
   }
-  assert.ok(down.includes('drop function if exists relay.web_ended(uuid, jsonb);'))
+  for (const gone of ['function if exists relay.web_ended(uuid, jsonb)', 'function if exists relay.web_ends_at(timestamptz)', 'trigger if exists tenants_link_off on relay.tenants', 'function if exists relay.link_off_stamp()']) assert.ok(down.includes(`drop ${gone};`), gone)
 })
 
 test('#6843 實跑：閒置過久或滿 14 天的登入來請求，回已登出並交出那個網頁節點；沒到期的不帶清單', { skip }, async () => {
@@ -96,6 +96,47 @@ test('#6843 實跑：憑證對的瀏覽器代號不符時不交節點；單一�
   assert.deepEqual(await b.one(`public.asn_relay_web_touch($1::uuid, $2::uuid, $3, '瀏覽器', true)`, [U1, S(1), H(9)]), { error: 'forbidden' })
 })
 
+test('#6843 實跑：每次來請求都交出登入的硬性期限（第一次登入起 14 天），不因一直有在用而往後', { skip }, async () => {
+  const b = await boot()
+  const due = async () => Number((await b.db.query(`select floor(extract(epoch from first_seen_at + interval '14 days')) d from relay.web_sessions where session_id = $1`, [S(1)])).rows[0].d)
+  assert.equal((await b.touch(1)).node.ends_at, await due())
+  await b.age(1, '13 days 23 hours 50 minutes')
+  await b.idle(1, '40 seconds')
+  const { ends_at } = (await b.touch(1)).node
+  assert.equal(ends_at, await due())
+  const left = ends_at - Date.now() / 1000
+  assert.ok(left > 580 && left <= 601, String(left))
+})
+
+test('#6843 實跑：帳號的常駐層旗標拿掉後 35 分鐘內，網頁來請求時交出整個帳號的網頁節點（每筆登入最多 30 秒一次）；別的帳號、重新打開、改別的設定都不交', { skip }, async () => {
+  const b = await boot()
+  const features = (value, tenant = T1) => b.db.query('update relay.tenants set features = $1::jsonb where id = $2', [JSON.stringify(value), tenant])
+  const come = async (s, u) => { await b.idle(s, '40 seconds'); return b.touch(s, u) }
+  const offAt = (ago) => b.db.query('update relay.tenants set link_off_at = now() - $1::interval where id = $2', [ago, T1])
+  await b.touch(1); await b.touch(2); await b.touch(5, U2)
+  const all = ended(...[await b.nodeOf(1), await b.nodeOf(2)].sort())
+  await features({ web_idle_minutes: 240 })
+  assert.equal('ended' in await come(1), false)
+  await features({ link_push: true }); await features({ link_push: true, web_idle_minutes: 240 })
+  assert.equal('ended' in await come(1), false)
+  for (const off of [{ web_idle_minutes: 240 }, { link_push: false }, { link_push: 'true' }]) {
+    await features({ link_push: true }); await features(off)
+    const r = await come(1)
+    assert.deepEqual([r.error, r.node.id, r.ended], [undefined, await b.nodeOf(1), all], JSON.stringify(off))
+    assert.equal('ended' in await b.touch(1), false)
+    assert.deepEqual((await come(2)).ended, all)
+    assert.equal('ended' in await come(5, U2), false)
+  }
+  await features({ web_idle_minutes: 60 })
+  assert.deepEqual((await come(1)).ended, all)
+  await offAt('36 minutes')
+  assert.equal('ended' in await come(1), false)
+  await offAt('1 minute'); await features({ link_push: true })
+  assert.equal('ended' in await come(1), false)
+  await offAt('0 minutes')
+  assert.deepEqual((await come(1)).ended, all)
+})
+
 test('#6843 實跑：回復檔套回去就跟以前一樣，不帶清單', { skip }, async () => {
   const b = await boot()
   await b.db.exec(runnable(down))
@@ -103,4 +144,5 @@ test('#6843 實跑：回復檔套回去就跟以前一樣，不帶清單', { ski
   await b.idle(1, '5 hours')
   assert.deepEqual(await b.touch(1), { error: 'signed_out' })
   assert.equal(await b.one(`to_regprocedure('relay.web_ended(uuid, jsonb)')`), null)
+  await b.db.exec(`update relay.tenants set features = '{"link_push": true}'; update relay.tenants set features = '{}';`)
 })

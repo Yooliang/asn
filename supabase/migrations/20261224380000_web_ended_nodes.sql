@@ -1,5 +1,34 @@
 begin;
 
+alter table relay.tenants add column if not exists link_off_at timestamptz;
+
+create or replace function relay.link_off_stamp() returns trigger
+ language plpgsql security definer set search_path to ''
+as $function$
+begin
+  if new.features -> 'link_push' = 'true'::jsonb then
+    if old.features -> 'link_push' is distinct from 'true'::jsonb then
+      new.link_off_at := null;
+    end if;
+  elsif old.features -> 'link_push' = 'true'::jsonb then
+    new.link_off_at := now();
+  end if;
+  return new;
+end;
+$function$;
+revoke all on function relay.link_off_stamp() from public, anon, authenticated;
+drop trigger if exists tenants_link_off on relay.tenants;
+create trigger tenants_link_off before update of features on relay.tenants for each row execute function relay.link_off_stamp();
+
+create or replace function relay.web_ends_at(p_first_seen timestamptz) returns bigint
+ language plpgsql stable set search_path to ''
+as $function$
+begin
+  return floor(extract(epoch from p_first_seen + relay.web_max_age()))::bigint;
+end;
+$function$;
+revoke all on function relay.web_ends_at(timestamptz) from public, anon, authenticated;
+
 create or replace function relay.web_ended(p_tenant uuid, p_nodes jsonb)
  returns jsonb language sql immutable set search_path to ''
 as $function$
@@ -79,8 +108,12 @@ begin
     if v_s.last_seen_at < now() - interval '30 seconds' then
       update relay.web_sessions set last_seen_at = now() where id = v_s.id;
       update relay.nodes set last_seen_at = now() where id = v_n.id;
+      select coalesce(jsonb_agg(n.id order by n.id), '[]'::jsonb) into v_ended
+        from relay.nodes n join relay.tenants t on t.id = n.tenant_id
+       where t.id = v_n.tenant_id and t.link_off_at > now() - interval '35 minutes' and n.kind = 'web' and n.status = 'active';
     end if;
-    return jsonb_build_object('node', jsonb_build_object('id', v_n.id, 'bell_topic', v_n.bell_topic, 'role', v_n.role, 'tenant_id', v_n.tenant_id), 'created', false);
+    return jsonb_build_object('node', jsonb_build_object('id', v_n.id, 'bell_topic', v_n.bell_topic, 'role', v_n.role, 'tenant_id', v_n.tenant_id, 'ends_at', relay.web_ends_at(v_s.first_seen_at)), 'created', false)
+      || relay.web_ended(v_n.tenant_id, v_ended);
   end if;
   if exists (select 1 from relay.web_session_retired where session_id = p_session) then
     return jsonb_build_object('error', 'signed_out');
@@ -130,7 +163,7 @@ begin
       v_notice := jsonb_build_object('notify', 'failed', 'bell_topics', '[]'::jsonb);
     end;
   end if;
-  return jsonb_build_object('node', jsonb_build_object('id', v_id, 'bell_topic', v_topic, 'role', 'member', 'tenant_id', v_t.id),
+  return jsonb_build_object('node', jsonb_build_object('id', v_id, 'bell_topic', v_topic, 'role', 'member', 'tenant_id', v_t.id, 'ends_at', relay.web_ends_at(now())),
     'created', true, 'first', v_first, 'notice', v_notice) || relay.web_ended(v_t.id, v_ended);
 end;
 $function$;
