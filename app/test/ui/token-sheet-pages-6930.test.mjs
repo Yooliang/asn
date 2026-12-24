@@ -8,6 +8,11 @@ import { SHEET_PAGES, pagesOf, pathsOf } from '../helpers/sheet-pages-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const ui = path.join(here, '../../ui')
+const GUARD_IMPORT = "import { makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
+const PAGES_IMPORT = "import { SHEET_PAGES, pagesOf, pathsOf } from '../helpers/sheet-pages-2105.mjs'"
+const EXACT_IMPORTS = [GUARD_IMPORT, PAGES_IMPORT]
+const BANNED_NAMES = ['SHEET_PAGES', 'makeImportViolations', 'pagesOf', 'pathsOf']
+const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 const GUARD = /^token-.+-2105\.test\.mjs$/
 const HARDCODED = /\b(?:loading|referencing),\s*\[\s*(['"`])[^'"`]*\.html\1/
 const LOOKUP = /\b(pagesOf|pathsOf)\('([^']+)'\)/g
@@ -77,6 +82,12 @@ test('#6930 查表用的函式在每支守門裡都釘住：匯入行完整列�
       assert.equal(replaced(text.replace(`, '${fn}'`, ''), fn), false, `${file}：從禁用名單拿掉就會漏，證明上一條有在看`)
     }
   }
+})
+
+test('#6930 這支探針自己的匯入也釘住：換掉對照表或工廠函式就紅', () => {
+  const self = fs.readFileSync(fileURLToPath(import.meta.url), 'utf8')
+  assert.deepEqual(importViolations(self), [])
+  for (const name of BANNED_NAMES) assert.deepEqual(importViolations(`${self}\nconst swap = ${name} => ${name}\n`), [`local redefinition: ${name}`])
 })
 
 test('#6930 對照表沒有多餘的列：每張樣式都有守門在查，或還在等著換', () => {
