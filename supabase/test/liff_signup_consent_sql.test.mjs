@@ -66,6 +66,20 @@ test('#4409 實跑：建帳號時記下同意版本與時間；沒帶同意或�
   await assert.rejects(rpc('asn_relay_line_identity_bind', { p_line_user_id: L1, p_user_id: U1, p_auth_email: 'line-a@line.invalid' }), /does not exist|function/)
 })
 
+test('#4409 實跑：同一個 LINE 使用者再記一次身分，原本的同意版本與時間不變，回原本的帳號', { skip }, async () => {
+  const { db, rpc } = await boot()
+  const bind = (v, user = U1) => rpc('asn_relay_line_identity_bind', { p_line_user_id: L1, p_user_id: user, p_auth_email: 'line-a@line.invalid', p_consent_version: v })
+  assert.equal((await bind('4409-v1')).created, true)
+  await db.query(`update relay.line_identities set consent_at = '2026-01-02 03:04:05+00' where line_user_id = $1`, [L1])
+  const was = async () => (await db.query(`select consent_version v, consent_at::text a from relay.line_identities where line_user_id = $1`, [L1])).rows[0]
+  const before = await was()
+  assert.deepEqual(await bind('4409-v2'), { user_id: U1, auth_email: 'line-a@line.invalid', created: true })
+  assert.deepEqual(await bind('4409-v3', U2), { user_id: U1, auth_email: 'line-a@line.invalid', created: false })
+  assert.deepEqual(await was(), before)
+  assert.equal(before.v, '4409-v1')
+  assert.equal((await db.query('select count(*)::int n from relay.line_identities where line_user_id = $1', [L1])).rows[0].n, 1)
+})
+
 async function world(apply = true) {
   const { db, rpc } = await boot(apply)
   const g = await rpc('asn_relay_group_create', { p_user: U1, p_node: PHN, p_name: '案子', p_ai: [] })
