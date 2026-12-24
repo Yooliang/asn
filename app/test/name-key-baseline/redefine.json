@@ -86,6 +86,8 @@
   { "file": "supabase/migrations/20261223610000_roster_state_source.sql", "fn": "public.asn_relay_roster", "count": 1, "reason": "重定義：名單條目多存狀態來源，只收契約登記的鍵（#6339）；更新夥伴最後活動時間那一處依名字比對沿用前一版（20261219140000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261223610000_roster_state_source.sql", "fn": "public.asn_relay_list", "count": 2, "reason": "重定義：名單的在線與離線條目多帶狀態來源（#6339）；current_name = r.name 的兩處沿用前一版（20261221500000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261224150000_inbox_resume_cursor.sql", "fn": "public.asn_relay_inbox", "count": 1, "reason": "重定義：先拿掉舊簽名，同名建回多三個非名字參數（游標的寫入時間與編號、每頁上限，皆有預設；斷線補漏 resume 用，#6215）；排除視窗名那一處沿用前一版（20261212160000），處數不增加", "task": "E2" },
-  { "file": "supabase/migrations/20261224460000_partner_succeed_rooms.sql", "fn": "public.asn_relay_partner_succeed", "count": 9, "reason": "重定義：接手時把群組成員、張數、扣卡與請求紀錄、叫醒紀錄從被換掉的編號換到留下的編號（#6855）；只用夥伴編號搬，p_name／current_name 的比對與寫入沿用前一版（20261211150000），處數不增加", "task": "E2" }
+  { "file": "supabase/migrations/20261224460000_partner_succeed_rooms.sql", "fn": "public.asn_relay_partner_succeed", "count": 9, "reason": "重定義：接手時把群組成員、張數、扣卡與請求紀錄、叫醒紀錄從被換掉的編號換到留下的編號（#6855）；只用夥伴編號搬，p_name／current_name 的比對與寫入沿用前一版（20261211150000），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261224475000_roster_progress_at.sql", "fn": "public.asn_relay_roster", "count": 1, "reason": "重定義：名單條目多存最近進度時間（#7006）；更新夥伴最後活動時間那一處依名字比對沿用前一版（20261223610000），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261224475000_roster_progress_at.sql", "fn": "public.asn_relay_list", "count": 2, "reason": "重定義：名單的在線與離線條目多帶最近進度時間（#7006）；current_name = r.name 的兩處沿用前一版（20261223610000），處數不增加", "task": "E2" }
  ]
 }

@@ -6,7 +6,7 @@ import { isReservedSender } from "./reserved_sender.ts";
 import { renamesFromRoster, type WindowRename } from "./window_rename.ts";
 import { PARTNER_ID_RE } from "./partner_name.ts";
 export type RosterAgent = { name: unknown; status: unknown; cwd_label: unknown; engine: string | null; detail: string | null; context_pct: number | null; context_used: number | null; context_limit: number | null; mod_loaded: boolean | null; kind: string; receivable: boolean; model: string | null; hidden: boolean | null; active_at: number | null; elevated: true | null;
-  partner_id?: string; state_source?: string };
+  partner_id?: string; state_source?: string; progress_at?: number };
 
 export const DETAIL_MAX = 80;
 export const MODEL_MAX = 60;
@@ -102,6 +102,7 @@ export function normalizeRosterAgents(agents: Array<Record<string, unknown>>, no
     cwd_label: a?.cwd_label ?? null,
     engine: typeof a?.engine === "string" && ENGINE_RE.test(a.engine) ? a.engine : null,
     ...(typeof a?.state_source === "string" && ENGINE_RE.test(a.state_source) ? { state_source: a.state_source } : {}),
+    ...(Number.isSafeInteger(a?.progress_at) && (a.progress_at as number) > 0 ? { progress_at: a.progress_at as number } : {}),
     detail: typeof a?.detail === "string" && a.detail.trim() ? [...a.detail.trim()].slice(0, DETAIL_MAX).join("") : null,
     ...contextFields(a),
     mod_loaded: typeof a?.mod_loaded === "boolean" ? a.mod_loaded : null,
