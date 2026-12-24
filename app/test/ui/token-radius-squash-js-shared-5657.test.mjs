@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { makeSquashJs } from '../helpers/token-radius-scan-2105.mjs'
-import { boundNames, lexJs, stripLineComments } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf, boundNames, lexJs, stripLineComments } from '../helpers/js-import-guard-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -48,8 +48,8 @@ test('#5657 radius squashJs 已遷兩支守門走共用工廠、本地判定不�
     const maskedLines = splitLines(lexJs(source).masked)
     assert.ok(maskedLines.some(line => /^import \{[^}]*\bmakeSquashJs\b[^}]*\} from /.test(line)), name + ' 匯入要是真語句、不是註解或字串裡的同形行')
     assert.ok(maskedLines.some(line => line.startsWith('const BANNED_NAMES =')), name + ' BANNED_NAMES 要是真宣告、不是註解或字串裡的同形行')
-    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
-    assert.ok(bannedLine && bannedLine.includes("'makeSquashJs'"), name + ' 的 BANNED_NAMES 那行要釘住 makeSquashJs')
+    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES =')), banned = bannedNamesOf(lines.join('\n')) ?? []
+    assert.ok(banned.includes('makeSquashJs'), name + ' 的 BANNED_NAMES 那行要釘住 makeSquashJs')
     assert.equal(lines.filter(line => line === expected[name]).length, 1, name + ' squashJs 恰一行走共用工廠：' + expected[name])
     const rest = lines.filter(line => line !== importLine && line !== expected[name]).join('\n')
     const bound = boundNames(lexJs(rest).tokens)
