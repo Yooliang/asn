@@ -445,7 +445,6 @@ pub enum Existing {
     Missing,
     /// 簽章有效、簽署者相符、`--version` 跑得出來：帶版本號。不比版本：各家會自己更新，比了反而可能把新版降回頻道版本
     Healthy(String),
-    /// 有檔案但不能用：要重裝。`kind` 區分「簽章或簽署者不對（那支程式可能被換過）」和「跑不起來」，本人要看得到；`String` 是細節（寫 log，不上畫面）
     Broken(BrokenKind, String),
     Unknown(String),
     #[cfg_attr(windows, allow(dead_code))]

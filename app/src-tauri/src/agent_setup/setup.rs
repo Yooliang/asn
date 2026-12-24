@@ -247,7 +247,6 @@ pub fn run_with(s: &Steps, phone: &dyn Phone, report: &dyn Fn(Event)) -> Done {
         }
         existing @ (Existing::Missing | Existing::Broken(..)) => {
             if let Existing::Broken(k, detail) = &existing {
-                // 原因不丟掉：寫 log、進度事件、結果都帶到
                 elog!("現有的 claude.exe 不能用，將重新安裝官方版（{k:?}）：{detail}");
                 replaced = Some(*k);
             }
