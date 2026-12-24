@@ -5,3 +5,5 @@
 .asn-choice-tag{margin-left:auto;padding-left:6px;font-size:11px;font-weight:400;white-space:nowrap;color:var(--muted,#667)}
 .asn-choice.off .asn-choice-tag{color:#9a3b14}
 .asn-choice-tag.is-accent{color:var(--accent)}
+.asn-choice.has-go{opacity:1}
+.asn-choice.has-go>:not(.asn-choice-go){opacity:.55}

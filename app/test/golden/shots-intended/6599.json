@@ -1,0 +1,17 @@
+{
+  "reason": "#6581、#6599 開新夥伴第 2 頁：尚未登入的廠牌反灰、不能選，那一列最後面多一顆箭頭按鈕；按下去在同一個對話框換成登入引導。冒煙情境裡 Codex 是尚未登入，所以第 2 頁那六張會變；list-launch-login 六張是新增的引導畫面。",
+  "scenarios": [
+    "list-launch-dlg2",
+    "list-launch-dlg2-modern",
+    "list-launch-dlg2-line",
+    "list-launch-dlg2-narrow",
+    "list-launch-dlg2-modern-narrow",
+    "list-launch-dlg2-line-narrow",
+    "list-launch-login",
+    "list-launch-login-modern",
+    "list-launch-login-line",
+    "list-launch-login-narrow",
+    "list-launch-login-modern-narrow",
+    "list-launch-login-line-narrow"
+  ]
+}
