@@ -323,15 +323,15 @@ async function silentAiWake(
   }
 }
 
-export function agentOf(params: Json, me: { id: string }): string | null | false {
-  const agent = typeof params.as_agent === "string" && params.as_agent ? params.as_agent : typeof params.from_agent === "string" && params.from_agent ? params.from_agent : null;
-  return agent && (agent.includes(WINDOW_SEP) || agent.length > 60 || isReservedSender(agent, me.id)) ? false : agent;
-}
-
 const SUMMARY_MAX = 500;
 function requestSummary(v: unknown): string | null {
   const s = typeof v === "string" ? v.trim() : "";
   return s.length > 0 && [...s].length <= SUMMARY_MAX && !NOT_ONE_LINE.test(s) ? s : null;
+}
+
+export function agentOf(params: Json, me: { id: string }): string | null | false {
+  const agent = typeof params.as_agent === "string" && params.as_agent ? params.as_agent : typeof params.from_agent === "string" && params.from_agent ? params.from_agent : null;
+  return agent && (agent.includes(WINDOW_SEP) || agent.length > 60 || isReservedSender(agent, me.id)) ? false : agent;
 }
 
 export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, action: string, params: Json): Promise<Reply> {

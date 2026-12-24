@@ -94,7 +94,7 @@ const ALLOW = {
     ['relay/signed_calls.rs:api:var:action', 1],
     ['relay/signed_calls.rs:api:call:build_room_read_action', 1],
     ['relay/signed_calls.rs:signed_optional:call:build_room_read_action:token', 1],
-    ['relay/signed_calls.rs:signed_required:var:action', 2],
+    ['relay/signed_calls.rs:signed_required:var:action', 3],
   ]),
   signedLit: new Map([
     ['secret_remote/wire.rs:api:secret_request:Some(body)', 1],

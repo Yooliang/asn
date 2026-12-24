@@ -1,7 +1,7 @@
 import { getLocal, setLocal } from '../settings/local-prefs.mjs'
 import { WEB_BACKEND_COMMANDS, WEB_LOCAL_COMMANDS, WEB_SUPPORTED_COMMANDS } from './web-commands.mjs'
 import { webUnsupported, webUnsupportedError } from './web-errors.mjs'
-import { groupRequest } from './web-requests.mjs'
+import { groupRequest, pairRequest } from './web-requests.mjs'
 import { bytesBase64, downloadAttachment, fetchAttachment, sendAttachment, triggerDownload } from './web-attach.mjs'
 import { sendBody } from './web-requests.mjs'
 import { WEB_WINDOW_NAME } from './web-presence.mjs'
@@ -115,6 +115,7 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
     const deps = { backend, base, fetchFn }
     if (cmd === 'site_releases') { if (!releases) throw webUnsupported(); return releases({ force: args.force === true }) }
     if (cmd === 'relay_group') { const { action, body } = groupRequest(args); return backend.call(action, { body }) }
+    if (cmd === 'relay_pair') { const { action, body } = pairRequest(args); return backend.call(action, { body }) }
     if (cmd === 'relay_send_attachment') return sendAttachment(deps, args.payload, { sendBody })
     if (cmd === 'relay_attachment_fetch') return fetchAttachment(deps, args.id)
     if (cmd === 'relay_attachment_save') return downloadAttachment(deps, args.id, { download })
