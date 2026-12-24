@@ -31,7 +31,7 @@ export const STATE_SOURCES = Object.freeze({
   'pi-registry': Object.freeze({ engine: 'pi', via: ENGINE_VIA, tells: Object.freeze(['busy']) }),
   'pi-screen': Object.freeze({ engine: 'pi', via: SCREEN_VIA, tells: Object.freeze(['waiting']) }),
   'acp-worker': Object.freeze({ engine: 'acp', via: ENGINE_VIA, tells: Object.freeze(['busy', 'waiting', 'held']) }),
-  'muse-heartbeat': Object.freeze({ engine: 'muse', via: ENGINE_VIA, tells: Object.freeze([]) }),
+  'muse-heartbeat': Object.freeze({ engine: 'muse', via: ENGINE_VIA, tells: Object.freeze(['busy', 'waiting']) }),
 })
 
 const SIGNAL_NEEDED = Object.freeze({ idle: 'busy', busy: 'busy', waiting_user: 'waiting', held: 'held' })
