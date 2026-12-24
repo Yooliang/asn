@@ -100,12 +100,13 @@ export class AsnCore {
     this.connWhy = ''
     this.itemFails = new Map()
     this.rosterLoaded = false
+    Object.assign(this, { listFails: 0, listFailWhy: '', inboxOk: false })
     this.unnumbered = []
     this.contextWatch = createContextWatch()
     this.hub = hub ?? createEventHub({ log: m => this.log(m), warn: m => console.warn('[ASN]', m) })
     this.presence = null
     this.timers = []
-    this.paced = createCoreTimers({ screen, network, now, refreshList: () => this.refreshRoster(), pullInbox: () => this.pull('poll'), syncReads: () => this.syncReads(), failing: () => this.conn === 'off', readsDue: () => this.#readsDue(), rosterMs, pollMs: this.pollMs })
+    this.paced = createCoreTimers({ screen, network, now, refreshList: () => this.refreshRoster(), pullInbox: () => this.pull('poll'), syncReads: () => this.syncReads(), failing: () => this.conn === 'off', firstListFails: () => (this.rosterLoaded ? 0 : this.listFails), readsDue: () => this.#readsDue(), rosterMs, pollMs: this.pollMs })
     this.pulling = this.again = false
     this.statusPulling = false
     this.statusAgain = false
@@ -184,7 +185,7 @@ export class AsnCore {
   async refreshRoster() {
     this.paced.list.mark(); let members
     try { members = (await this.transport.list())?.members; this.#setConn('on') }
-    catch (e) { this.log(`list failed: ${e.message}`); this.listFailed = true; this.#setConn('off', connReason(e)); this.emit('state'); return }
+    catch (e) { this.log(`list failed: ${e.message}`); this.listFailed = true; this.listFails++; this.listFailWhy = connReason(e); this.#setConn('off', this.listFailWhy); this.emit('state'); return }
     const locals = await this.#readLocal()
     this.nodeOrder = (Array.isArray(members) ? members : []).map(m => m?.id).filter(x => typeof x === 'string')
     this.asn = asnByNode(members); this.asnLast = asnLastByNode(members); this.cloudOnline = cloudOnlineNodes(members); this.cloudState = cloudStateByNode(members)
@@ -355,7 +356,7 @@ export class AsnCore {
       do {
         this.again = false
         const { messages = [] } = (await this.transport.inbox()) ?? {}
-        this.#setConn('on')
+        this.inboxOk = true; this.#setConn('on')
         const ids = []
         let itemErr = null
         const forMe = m => m.to_agent === this.windowName || this.aliases.has(m.to_agent)
@@ -404,7 +405,7 @@ export class AsnCore {
         }
         if (itemErr) this.#setConn('off', '有信件處理失敗（已跳過，詳見記錄）')
       } while (this.again)
-    } catch (e) { this.log(`pull failed (${why}): ${e.message}`); this.#setConn('off', connReason(e)) }
+    } catch (e) { this.log(`pull failed (${why}): ${e.message}`); const had = this.inboxOk; this.inboxOk = false; this.#setConn('off', connReason(e)); if (had) this.emit('state') }
     finally { this.pulling = false }
     void this.refreshSentStatus(why)
   }
