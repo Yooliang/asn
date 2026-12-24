@@ -65,6 +65,10 @@ function accountFrom(vendor, email) {
   const account = cleanMail(email)
   return VENDORS.includes(v) && account ? { vendor: v, account } : null
 }
+function selfAccount() {
+  if (!opt('--vendor') && !opt('--account')) return null
+  return accountFrom(opt('--vendor'), opt('--account')) ?? bye(2, '自報身分不對：--vendor 只收 claude／codex／grok／muse，--account 要是你的帳號信箱，兩個要一起給（見第 1.4 節）')
+}
 const savedAccount = () => { const e = readEnvFile(); return accountFrom(e.ASN_CLOUD_VENDOR, e.ASN_CLOUD_ACCOUNT) }
 
 async function reportAccount(base, a) {
@@ -131,15 +135,18 @@ async function main() {
   if (opt('--join')) return joinWithCode(opt('--join'), opt('--name'))
   if (flag('--report')) {
     if (!relayKey()) bye(2, '還沒有節點金鑰：先跑 node claim.mjs --name <名字> 加入')
-    const acct = savedAccount()
-    if (!acct) { console.log('還沒有配對到帳號，不用回報（人從帳號卡的「雲端」欄配對後才有）'); process.exit(0) }
+    const saved = savedAccount()
+    const mine = selfAccount()
+    if (mine && readEnvFile().ASN_CLOUD_JOINED === '1') bye(2, '這個頻道是被帶入的夥伴，不用回報帳號（由配對的那個代理回報）')
+    if (mine && saved && (mine.vendor !== saved.vendor || mine.account !== saved.account)) bye(3, `這個節點已經綁在 ${saved.vendor} ${saved.account}，不改成 ${mine.vendor} ${mine.account}；帳號真的換了，請人在 ASN 重新配對`)
+    const acct = saved ?? mine
+    if (!acct) { console.log('還沒有綁帳號，沒有回報。讀得到自己的帳號信箱時，跑 node claim.mjs --report --vendor <廠牌> --account <信箱>（見第 1.5 節）；讀不到就不用跑'); process.exit(0) }
     process.exit((await reportAccount(await relayUrl(), acct)) ? 0 : 1)
   }
   if (relayKey() || fs.existsSync(cfg.keyFile)) bye(3, '這台已經有節點金鑰了，不重新申請、也不覆蓋（見第 1 節「這台已經有節點時」）')
   ensureDir(cfg.home)
   const base = await relayUrl()
-  const claimedArg = (opt('--vendor') || opt('--account')) ? accountFrom(opt('--vendor'), opt('--account')) : null
-  if ((opt('--vendor') || opt('--account')) && !claimedArg) bye(2, '自報身分不對：--vendor 只收 claude／codex／grok／muse，--account 要是你的帳號信箱，兩個要一起給（見第 1.4 節）')
+  const claimedArg = selfAccount()
   let c = readClaim()
   if (c && (c.base !== base || Date.now() >= c.expires_at)) { fs.rmSync(cfg.claim, { force: true }); c = null }
   if (c && claimedArg) {
@@ -172,7 +179,7 @@ async function main() {
       console.log(`JOINED id=${r.data.id} owner=${r.data.owner_name ?? '（後台沒給）'}`)
       console.log(NEXT_STEP)
       if (mine) await reportAccount(base, mine)
-      else console.log(c.claimed ? '這次核准沒有帶帳號，不照自報身分回報，帳號卡的「雲端」欄會空著' : '這次核准沒有指定帳號，你也沒有自報身分，帳號卡的「雲端」欄會空著')
+      else console.log(c.claimed ? '這次核准沒有帶帳號，不照自報身分回報，帳號卡的「雲端」欄會空著；要補見第 1.5 節' : '這次核准沒有指定帳號，你也沒有自報身分，帳號卡的「雲端」欄會空著；要補見第 1.5 節')
       return
     }
     if (r.status === 410 || r.data.error === 'expired') break

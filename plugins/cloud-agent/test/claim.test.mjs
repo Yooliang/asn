@@ -285,3 +285,56 @@ test('#3521 claim.mjs 讀官網公開設定的寫法要對得上原始檔 shared
   assert.match(doc, /設備碼/)
   assert.doesNotMatch(doc.slice(doc.indexOf('### 1.1'), doc.indexOf('### 1.2')), /短碼|配對碼|驗證碼/)
 })
+
+test('#6401 已加入但沒綁帳號：--report 帶廠牌與信箱就補上並記住，之後照記下的報；格式不對、還沒加入、後台沒收下都不記', async () => {
+  const st = await startFakeRelay({ node: 'cloudr' })
+  const d = tmp()
+  try {
+    install(d)
+    const env = cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url })
+    const report = (...args) => runNode([path.join(d, 'claim.mjs'), '--report', ...args], env)
+    const relayEnv = () => fs.readFileSync(path.join(d, 'relay.env'), 'utf8')
+    const reports = () => st.reqs.filter(q => q.action === 'acct_report')
+    const early = await report('--vendor', 'claude', '--account', 'me@example.com')
+    assert.equal(early.status, 2, '還沒加入')
+    assert.equal((await runNode([path.join(d, 'claim.mjs'), '--name', '小真'], env)).status, 0)
+    for (const args of [['--vendor', 'claude'], ['--account', 'me@example.com'], ['--vendor', 'gemini', '--account', 'me@example.com'], ['--vendor', 'claude', '--account', 'me']]) {
+      const bad = await report(...args)
+      assert.equal(bad.status, 2, JSON.stringify(args))
+      assert.match(bad.stderr, /自報身分不對/)
+    }
+    assert.equal(reports().length, 0)
+    st.acctReportStatus = 500
+    assert.equal((await report('--vendor', 'claude', '--account', 'me@example.com')).status, 1)
+    assert.doesNotMatch(relayEnv(), /ASN_CLOUD_ACCOUNT/, '後台沒收下就不記')
+    st.acctReportStatus = 200
+    const ok = await report('--vendor', 'Claude', '--account', 'Me@Example.com')
+    assert.equal(ok.status, 0, ok.stderr)
+    assert.match(ok.stdout, /^ACCOUNT_REPORTED vendor=claude account=me@example\.com$/m)
+    assert.match(relayEnv(), /^ASN_CLOUD_ACCOUNT='me@example\.com'$/m)
+    assert.equal((await report()).status, 0)
+    assert.deepEqual(reports().at(-1).body, { accounts: [{ vendor: 'claude', email: 'me@example.com', current: true }] })
+    assert.equal(reports().at(-1).key, ISSUED_KEY)
+    const before = reports().length
+    const other = await report('--vendor', 'claude', '--account', 'else@example.com')
+    assert.equal(other.status, 3)
+    assert.match(other.stderr, /已經綁在 claude me@example\.com/)
+    assert.equal(reports().length, before, '已經綁了別的帳號就不送')
+    assert.match(relayEnv(), /^ASN_CLOUD_ACCOUNT='me@example\.com'$/m)
+    assert.equal((await report('--vendor', 'claude', '--account', 'me@example.com')).status, 0, '同一個帳號再報一次照常')
+  } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
+})
+
+test('#6401 被帶入的頻道不能自己補帳號', async () => {
+  const st = await startFakeRelay({ node: 'cloudj' })
+  const d = tmp()
+  try {
+    install(d)
+    const env = cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url })
+    assert.equal((await runNode([path.join(d, 'claim.mjs'), '--join', JOIN_CODE, '--name', '小真'], env)).status, 0)
+    const r = await runNode([path.join(d, 'claim.mjs'), '--report', '--vendor', 'claude', '--account', 'me@example.com'], env)
+    assert.equal(r.status, 2)
+    assert.match(r.stderr, /被帶入的夥伴，不用回報帳號/)
+    assert.equal(st.reqs.filter(q => q.action === 'acct_report').length, 0)
+  } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
+})

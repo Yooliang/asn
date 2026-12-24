@@ -52,7 +52,7 @@ export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck 
     if (action === 'whoami') return out(200, { node, bell_topic: 'bell-test', ...(st.latestVersion ? { latest_version: st.latestVersion } : {}) })
     if (action === 'asn_presence') { st.presences.push(body); return out(st.presenceStatus, st.presenceStatus === 200 ? { ok: true } : { error: 'not_found' }) }
     if (action === 'cloud_channels_report') { st.channelReports.push(body); return out(200, { ok: true, count: Array.isArray(body?.channels) ? body.channels.length : 0 }) }
-    if (action === 'acct_report') return out(200, { ok: true, count: Array.isArray(body?.accounts) ? body.accounts.length : 0 })
+    if (action === 'acct_report') return st.acctReportStatus >= 400 ? out(st.acctReportStatus, { error: 'server_error' }) : out(200, { ok: true, count: Array.isArray(body?.accounts) ? body.accounts.length : 0 })
     if (action === 'list') return out(200, { members: st.members })
     if (action === 'inbox') {
       if (st.inboxFailRemaining > 0) { st.inboxFailRemaining--; return out(500, { error: 'server_error' }) }
