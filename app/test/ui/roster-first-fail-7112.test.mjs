@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import { Window } from 'happy-dom'
+import { jsSource } from '../helpers/js-module.mjs'
 
 const require = createRequire(import.meta.url)
 const win = new Window({ url: 'http://localhost/' })
@@ -30,6 +31,7 @@ const { core, conn } = roster
 const { AsnStatus } = await import('../../ui/lib/core/ui-kit.mjs')
 const { ROSTER_LOAD_FAIL_TEXT, rosterUnreadText } = await import('../../ui/lib/account/relogin-bar.mjs')
 const { chatTabHint } = await import('../../ui/lib/roster/narrow-chat-tab.mjs')
+const { LOADING_CHAT_TEXT } = await import('../../ui/lib/mobile/mobile-ops.mjs')
 const { FIRST_LIST_RETRY_MS, createCoreTimers } = await import('../../ui/lib/core/core-timers.mjs')
 
 const html = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -101,6 +103,8 @@ test('#7112 窄版對話頁還原上次對話時，名單讀不到寫原因，�
   const hint = o => chatTabHint({ last: 'n/p_00000000000000000001', rosterReady: false, offline: false, rooms: { loaded: true, err: '' }, ...o })
   assert.equal(hint({ miss: '讀不到夥伴名單：後台暫時出錯。' }), '讀不到夥伴名單：後台暫時出錯。')
   assert.equal(hint({ offline: true }), ROSTER_LOAD_FAIL_TEXT)
+  assert.equal(hint({ last: 'room:g1', miss: '讀不到夥伴名單。', rooms: { loaded: false, err: '' } }), LOADING_CHAT_TEXT, '還原的是群組對話，不說夥伴名單讀不到')
+  assert.match(jsSource('ui/pages/list/use-devices-voice.mjs'), /chatTabHint\(\{[^}]*miss: rosterMiss\.value/, '名單頁有把原因交給對話頁')
 })
 
 test('#7112 名單還沒讀到過：失敗後 10、20、40 秒就重讀，讀到之後回到每分鐘一次', async () => {
