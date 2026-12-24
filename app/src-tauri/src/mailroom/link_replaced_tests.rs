@@ -151,7 +151,7 @@ fn _6939_電腦與手機都把提示送給畫面_兩支指令接到連線層() {
     let started = lib.split("link_run::start(").nth(1).unwrap().split("});").next().unwrap();
     assert!(started.contains("emit(link_run::REPLACED_EVENT,") && started.contains(r#"{ "on": on }"#), "{started}");
     let cmds = crate::settings::src_scan::prod_source_of("lib/settings_cmds.rs", crate::settings::src_scan::module_source("lib/settings_cmds.rs"));
-    let body = |name: &str| cmds.split(name).nth(1).expect("要有這支指令").split("\n}").next().unwrap().to_string();
+    let body = |head: &str| cmds.split(head).nth(1).expect("要有這支指令").split("\n}").next().unwrap().to_string();
     assert!(body("fn link_replaced(").contains("link.replaced()"));
     assert!(body("fn link_retry(").contains("link.retry()"));
 }

@@ -45,9 +45,6 @@ pub(super) fn link_retry(app: State<'_, App>) -> Result<(), String> {
     Ok(())
 }
 
-/// 後台改名成功後（電腦的 device_rename、手機的 android_known_rename 共用）：改的是這台自己，本機視窗名跟著換成後台那一份（#1803）。
-/// 設備名稱只有一份（後台的 nodes.name），本機視窗名只是它的影子；沒有別的入口能改。
-/// 回的 JSON 多帶 self_renamed（本機視窗名有換）與 window_name，畫面據此就地更新；視窗名規則擋下時只記 log（後台那份已經改好）
 pub(crate) fn follow_self_rename(app: &App, relay: &Relay, node: &str, mut v: Value) -> Value {
     let Some(n) = v.get("name").and_then(Value::as_str).map(String::from) else { return v };
     match names::follow_device_rename(relay, &app.data_dir, &app.work_dir, node, &n, heartbeat::now_ms()) {

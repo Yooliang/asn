@@ -596,6 +596,11 @@ export const makeMobileStateApi = (call = invoke) => ({
   invitePeek: () => call('invite_peek'),
 })
 export const mobileStateApi = makeMobileStateApi()
+export const makeLinkRetryApi = (call = invoke) => ({
+  replaced: () => call('link_replaced'),
+  retry: () => call('link_retry'),
+})
+export const linkRetryApi = makeLinkRetryApi()
 export const makeMobileLaunchApi = (call = invoke) => ({
   launchers: ids => call('android_launchers', Array.isArray(ids) ? { ids } : {}),
   launch: body => call('android_launch', { body }),

@@ -245,7 +245,7 @@ test('#4388 殼指令兩份名單：畫面上叫得到的每個指令不是「�
   const names = scanned()
   assert.deepEqual([...names].filter(n => !both.includes(n)).sort(), [], '這些指令沒歸進網頁指令表的兩份名單')
   assert.deepEqual(both.filter(n => !names.has(n)), [], '名單裡有畫面上已經不叫的指令，請拿掉')
-  assert.equal(names.size, 305)
+  assert.equal(names.size, 307)
 })
 
 test('#4388 網頁指令表不放電腦專屬指令：電腦專屬傳輸組、視窗與系統匣指令一律在「回不支援」', () => {

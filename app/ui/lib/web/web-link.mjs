@@ -122,17 +122,26 @@ export function createWebLink({
   let unwatch = null
   let failures = 0
   let late = null
-  let down = false
+  let shown = 'off'
+  let pressedAt = null
 
   const settle = state => {
     if (late !== null) clearTimer(late)
     late = null
-    down = state === 'down'
+    shown = state
     onState(state)
   }
   const waiting = () => {
-    if (down || late !== null) return
+    if (shown === 'replaced') settle('off')
+    if (shown === 'down' || late !== null) return
     late = setTimer(() => { log('[ASN]', '常駐連線超過五分鐘沒接上，先靠門鈴與定時拉信，背景繼續重連'); settle('down') }, LINK_LATE_MS)
+  }
+  const replaced = () => {
+    const again = pressedAt !== null && now() - pressedAt < LINK_STEADY_MS
+    pressedAt = null
+    gate?.reset()
+    log('[ASN]', again ? '剛重新連線，常駐連線又換到別處，過一陣子再自己連' : '常駐連線換到別處，先只用門鈴，過一陣子再自己連')
+    settle(again ? 'off' : 'replaced')
   }
   const ring = news => { void emit(BELL_EVENT, news) }
   const take = news => { ring(news); if (news.rooms) kept?.advance(news.rooms) }
@@ -174,6 +183,7 @@ export function createWebLink({
       transport, sink,
       store: createCursorStore({ node, storage }),
       clock: { now, after: (ms, fn) => setTimer(fn, ms), cancel: clearTimer },
+      onFallback: reason => { if (reason === 'replaced') replaced() },
     })
     const { open, onopen, onclose } = transport
     gate = createResumeGate({
@@ -226,7 +236,7 @@ export function createWebLink({
       }
     },
     stop,
-    retry() { if (link && link.state() !== 'connected') { closeLink(); openLink() } },
+    retry() { if (link && link.state() !== 'connected') { closeLink(); pressedAt = now(); openLink() } },
     state: () => link?.state() ?? (seat ? 'waiting' : 'off'),
   }
 }
