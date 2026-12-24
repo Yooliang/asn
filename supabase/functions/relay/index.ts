@@ -1,4 +1,5 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { handlePairAction, isPairCall } from "../_shared/pairs.ts";
 import { handleNodeRoomAction, type RoomDeps, syncNodeAuto } from "../_shared/rooms.ts";
 import { linePushAfterPost, linePushDeps } from "../_shared/line_push.ts";
 import { rankFromEnv } from "../_shared/wake_rank.ts";
@@ -9,7 +10,7 @@ import { handleLiffLogin, type LiffDeps, liffOrigins } from "../_shared/liff_log
 import { ACCOUNT_ACTIONS, type AccountDeps, cleanDisplayName, handleAccountAction } from "../_shared/account.ts";
 import { expectsReplyArgs } from "../_shared/expects_reply.ts";
 import { parseSelfName } from "../_shared/node_name.ts";
-import { handleWebPresence, parseAsnPresence } from "../_shared/asn_presence.ts";
+import { dmRoomsFlag, handleWebPresence, parseAsnPresence } from "../_shared/asn_presence.ts";
 import { handleJevPair, pairAllowed } from "../_shared/jev_pair.ts";
 import { handlePartnerClaim, handlePartnerList, handlePartnerSucceed, handlePartnerSync } from "../_shared/partners.ts";
 import { handleDeviceRename } from "../_shared/device_rename.ts";
@@ -53,7 +54,7 @@ import { handleReport, handleReportGet } from "../_shared/report.ts";
 import { DEVICE_PAIR_ACTIONS, DEVICE_PAIR_SIGNABLE_ACTIONS, handleDevicePairAction } from "../_shared/device_pair.ts";
 import { deviceKeyTrusted } from "../_shared/device_trust.ts";
 import { handleTermViewAction, TERM_VIEW_ACTIONS, TERM_VIEW_SIGNED_ACTIONS } from "../_shared/term_view_ctl.ts";
-import { handlePushAction, notifyPush, PUSH_ACTIONS } from "../_shared/push_ctl.ts";
+import { handlePushAction, notifyPairPush, notifyPush, PUSH_ACTIONS } from "../_shared/push_ctl.ts";
 import { pushNoticeIfDue } from "../_shared/notice_push.ts";
 import { handleNodeRotate, NODE_ROTATE_ACTION } from "../_shared/node_rotate.ts";
 import { badSenderName } from "../_shared/reserved_sender.ts";
@@ -72,11 +73,13 @@ import { requestReadSync } from "../_shared/read_sync.ts";
 import { approveCorsHeaders, DEVICE_CODE_ACTIONS, handleDeviceCodeAction, randomUserCode } from "../_shared/device_code.ts";
 import { CLOUD_CHANNEL_ACCOUNT_ACTIONS, handleCloudChannelAccountAction, handleCloudChannelsReport } from "../_shared/cloud_channels.ts";
 import { handleTts, TtsLimiter, ttsVoicesResponse } from "../_shared/tts.ts";
+import { handleLinkToken, LINK_PER_HOUR, LINK_PER_MINUTE, linkDisabledResponse, linkEnabled } from "../_shared/link_token.ts";
 import { handlePresenceToken, PRESENCE_PER_HOUR, PRESENCE_PER_MINUTE, presenceDisabledResponse, presenceEnabled } from "../_shared/presence_token.ts";
 import { announceWebLogin, DEVICE_WEB_ACTIONS, gateWebRequest, handleDeviceWebAction, handleWebAction, memoVerify, registerWebLogin, sessionIdOfToken, WEB_FORBIDDEN, WEB_HEADER, webCredentialCheck, webCredentialTokens, webOrigins, webPreflight, webRequestInfo, webWriteBlocked, withWebCors } from "../_shared/web_session.ts";
 
 const ttsLimiter = new TtsLimiter();
 const presenceLimiter = new TtsLimiter(PRESENCE_PER_MINUTE, PRESENCE_PER_HOUR);
+const linkLimiter = new TtsLimiter(LINK_PER_MINUTE, LINK_PER_HOUR);
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -350,6 +353,7 @@ async function handle(req: Request): Promise<Response> {
   }
 
   if (action === "presence_token" && !presenceEnabled((k) => Deno.env.get(k))) return presenceDisabledResponse();
+  if (action === "link_token" && !linkEnabled((k) => Deno.env.get(k))) return linkDisabledResponse();
 
   const key = web ? null : req.headers.get("x-relay-key");
   if (!web && !key) return json(401, { error: "unauthorized" });
@@ -379,6 +383,11 @@ async function handle(req: Request): Promise<Response> {
   if (action === "presence_token") {
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
     return await handlePresenceToken({ env: (k) => Deno.env.get(k), now: Date.now, limiter: presenceLimiter }, me, web !== null);
+  }
+
+  if (action === "link_token") {
+    if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
+    return await handleLinkToken({ env: (k) => Deno.env.get(k), now: Date.now, limiter: linkLimiter }, me, web !== null);
   }
 
   if (action === "whoami" && req.method === "GET") {
@@ -705,6 +714,7 @@ async function handle(req: Request): Promise<Response> {
     }
     return json(200, {
       ok: true,
+      ...dmRoomsFlag(data),
       ...(update_requested ? { update_requested: true } : {}),
       ...(setup ?? {}),
     });
@@ -1064,14 +1074,23 @@ async function handle(req: Request): Promise<Response> {
     }, me, action, raw);
     return json(r.status, r.body);
   }
-  // 群組：建群組、改置頂、加人、移人對節點金鑰一律 403（見 _shared/rooms.ts）；其餘（列表、讀、發言、讀置頂）限成員
-  if (action?.startsWith("room_")) {
+  if (action === "pair_open" || action?.startsWith("room_")) {
     const raw = req.method === "POST" ? await req.json().catch(() => null) : null;
     const params = { ...Object.fromEntries(url.searchParams), ...(raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) };
     const deps = roomDeps();
-    // 本人簽章（選填，發言、讀、列表用）：驗過就在這幾個資料庫呼叫多帶使用者 id（後台再核對節點是這個人的；本人在跨租戶群組用 ~u:<帳號> 的身分）；其餘 room_ 動作不讀這個標頭
-    if (action === "room_post" || action === "room_read" || action === "room_list") {
+    const pair = isPairCall(action, params);
+    if (pair || action === "room_post" || action === "room_read" || action === "room_list") {
       const signed = await signedUserId(accountDeps.verifyJwt, req.headers.get(SIGN_HEADER));
+      if (pair) {
+        const r = await handlePairAction({
+          rpc, ring, wakeBell: MAIL_BELL, signedUser: signed, push: () => signal.background(notifyPairPush({ rpc: async (fn, args) => await db.rpc(fn, args), fcm }, me.id)),
+        }, me, action, params);
+        if (r.status !== 403 || r.body.error !== "not_member" || action === "room_delivered" || action === "room_ack") {
+          if (action === "room_post" && r.status === 200) await touchActive(rpc, me.id, roomPostAgent(params));
+          if (action === "room_read" && r.status === 200) r.body.messages = await withRoomAttachments({ rpc }, params.room, r.body.messages);
+          return json(r.status, r.body);
+        }
+      }
       if (signed) {
         deps.rpc = signedRpc(async (fn, args) => await db.rpc(fn, args), signed);
       }

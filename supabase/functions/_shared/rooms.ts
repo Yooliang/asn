@@ -322,13 +322,17 @@ async function silentAiWake(
   }
 }
 
+export function agentOf(params: Json, me: { id: string }): string | null | false {
+  const agent = typeof params.as_agent === "string" && params.as_agent ? params.as_agent : typeof params.from_agent === "string" && params.from_agent ? params.from_agent : null;
+  return agent && (agent.includes(WINDOW_SEP) || agent.length > 60 || isReservedSender(agent, me.id)) ? false : agent;
+}
+
 export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, action: string, params: Json): Promise<Reply> {
   if (OWNER_ONLY_ACTIONS.has(action)) {
     return err(403, "forbidden", { detail: "建群組、改置頂、加人與移人只有使用者本人能在介面上做" });
   }
-  const agent = typeof params.as_agent === "string" && params.as_agent ? params.as_agent : typeof params.from_agent === "string" && params.from_agent ? params.from_agent : null;
-  if (agent && (agent.includes(WINDOW_SEP) || agent.length > 60)) return err(400, "bad_agent");
-  if (agent && isReservedSender(agent, me.id)) return err(400, "bad_agent"); // 群組裡也不能用系統通知的名字發言（見 reserved_sender.ts）
+  const agent = agentOf(params, me);
+  if (agent === false) return err(400, "bad_agent");
   const room = typeof params.room === "string" ? params.room : "";
   if (action !== "room_list" && action !== "room_confirm_status" && !ROOM_ID_RE.test(room)) return err(400, "bad_request");
 
