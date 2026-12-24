@@ -122,14 +122,9 @@ export function itemIcon(item) {
 
 export const isDangerItem = item => DANGER_KEYS.has(bareKey(item?.key))
 
-/** 手機四大分頁（mobile.mjs 的 TABS）→ 圖示；第四格暫放內頁時沒有圖示 */
 export const TAB_ICON = { list: 'partners', chats: 'chats', explore: 'explore', me: 'settings', notice: 'notice' }
 export const tabIcon = t => TAB_ICON[t] ?? ''
 
-/**
- * Vue 元件 <line-icon name="term" :size="20">：畫一個線條圖示（aria-hidden，字由按鈕自己帶）。
- * 不認得的 name 什麼都不畫。
- */
 export const LineIcon = {
   name: 'LineIcon',
   props: { name: { type: String, required: true }, size: { type: [Number, String], default: 20 } },
