@@ -155,6 +155,7 @@ export const groupFlow = createGroupFlow({
   logOf: f => core.viewOf(f.id),
   web: isWeb,
 })
+watch(() => [hub.raw(groupFlow.state.roomId), friends.value], () => groupFlow.syncManage())
 const inviteHold = createInviteHold({
   reactive, isMain: () => true,
   open: code => { void shellApi.showMain().catch(() => {}); groupFlow.openJoin(code) },

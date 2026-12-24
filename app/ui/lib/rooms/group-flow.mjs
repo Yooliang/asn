@@ -129,6 +129,14 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     loadManage()
     state.newName = state.roomName
   }
+  function syncManage() {
+    if (state.view !== 'manage' || state.busy) return
+    if (!getRoom(state.roomId)) { close(); return }
+    const { roomName: before, newName: typed } = state
+    loadManage()
+    if (typed === before) state.newName = state.roomName
+    if (state.removing && !state.members.some(m => m.ref === state.removing)) state.removing = ''
+  }
   const afterChange = async () => { await refreshRooms(); loadManage() }
   const canRename = () => {
     const n = state.newName.trim()
@@ -175,5 +183,5 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     close()
   })
 
-  return { state, close, openCreate, togglePick, createProblem, submitCreate, openInvite, setSeed, confirmInvite, copyLink, revokeInvite, openJoin, lookup, acceptInvite, openManage, canRename, rename, addAi, removeAi, setAllow, askLeave, cancelLeave, leave, canRemove, askRemove, cancelRemove, removeMember, web, INVITE_NOTE }
+  return { state, close, openCreate, togglePick, createProblem, submitCreate, openInvite, setSeed, confirmInvite, copyLink, revokeInvite, openJoin, lookup, acceptInvite, openManage, syncManage, canRename, rename, addAi, removeAi, setAllow, askLeave, cancelLeave, leave, canRemove, askRemove, cancelRemove, removeMember, web, INVITE_NOTE }
 }
