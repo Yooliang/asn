@@ -283,7 +283,8 @@ export const LiffApp = {
     const j = props.app.flow.state
     const c = s.consent
     const room = globalThis.Vue.computed(() => props.app.roomView())
-    return { s, j, c, room, LIFF_TITLE, LIFF_LIST_EMPTY, LIFF_LIST_FAIL, LIFF_LEFT_TAG, LIFF_PANE_PROPS, LIFF_CONSENT_TEXT, PRIVACY_NOTE, PRIVACY_POLICY_URL }
+    const loadOlder = (id, opts) => (opts?.trim ? Promise.resolve({ more: true, added: 0 }) : props.app.hub.loadOlder(s.room))
+    return { s, j, c, room, loadOlder, LIFF_TITLE, LIFF_LIST_EMPTY, LIFF_LIST_FAIL, LIFF_LEFT_TAG, LIFF_PANE_PROPS, LIFF_CONSENT_TEXT, PRIVACY_NOTE, PRIVACY_POLICY_URL }
   },
   template: `<main class="liff" :class="'liff-' + s.page">
   <div class="liff-g" v-if="s.page === 'unusable'"><asn-status :text="s.text"></asn-status></div>
@@ -327,7 +328,7 @@ export const LiffApp = {
     <section class="liff-body" v-if="room.chat === 'busy'"><asn-status kind="busy"></asn-status></section>
     <div class="liff-g" v-else-if="room.chat === 'unreadable'"><asn-status kind="unreadable" :text="room.note" retry @retry="app.retryRoom()"></asn-status></div>
     <div class="chat-stack m-chat is-room liff-chat" v-else>
-      <chat-pane :friend="room.friend" :log="room.log" v-bind="LIFF_PANE_PROPS" :photo-api="app.photoApi" :room-card="room.card" room-card-layout="stack" :op-note="room.bar" @send="(text, opts) => app.send(text, opts)" @unsent="(n, key) => app.actUnsent(n, key)" @attach="(p, cap, done) => app.attach(p, cap, done)" @group-card-submit="(rid, ok) => app.cardSubmit(rid, ok)" @group-card-skip="rid => app.cardSkip(rid)"></chat-pane>
+      <chat-pane :friend="room.friend" :log="room.log" v-bind="LIFF_PANE_PROPS" :photo-api="app.photoApi" :load-older="loadOlder" :room-card="room.card" room-card-layout="stack" :op-note="room.bar" @send="(text, opts) => app.send(text, opts)" @unsent="(n, key) => app.actUnsent(n, key)" @attach="(p, cap, done) => app.attach(p, cap, done)" @group-card-submit="(rid, ok) => app.cardSubmit(rid, ok)" @group-card-skip="rid => app.cardSkip(rid)"></chat-pane>
     </div>
   </template>
 </main>`,
