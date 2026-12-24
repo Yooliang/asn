@@ -778,14 +778,14 @@ export class AsnCore {
       ...(Object.keys(this.readDirty).length ? { readDirty: this.readDirty } : {}),
     })
     try {
+      const budget = this.store.budget?.() ?? SAVE_BUDGET
       let keep = LOG_KEEP, data = build(keep), size = byteLength(JSON.stringify(data))
-      while (keep > LOG_KEEP_MIN && size > SAVE_BUDGET) { keep = Math.max(LOG_KEEP_MIN, Math.floor(keep * 0.75)); data = build(keep); size = byteLength(JSON.stringify(data)) }
-      // 縮到最少列數還是超過（夥伴很多、訊息很長）：從最久沒往來的夥伴開始，把他的往來記錄從存檔拿掉（記憶體保留），拿到低於預算為止
+      while (keep > LOG_KEEP_MIN && size > budget) { keep = Math.max(LOG_KEEP_MIN, Math.floor(keep * 0.75)); data = build(keep); size = byteLength(JSON.stringify(data)) }
       const dropped = []
-      if (size > SAVE_BUDGET) {
+      if (size > budget) {
         const lastT = id => data.logs[id].at(-1)?.t ?? 0
         for (const id of Object.keys(data.logs).sort((a, b) => lastT(a) - lastT(b))) {
-          if (size <= SAVE_BUDGET) break
+          if (size <= budget) break
           size -= byteLength(JSON.stringify(data.logs[id])) + byteLength(JSON.stringify(id)) + 2
           delete data.logs[id]; dropped.push(id)
         }

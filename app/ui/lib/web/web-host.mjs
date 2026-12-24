@@ -9,6 +9,7 @@ import { normalizeCfg } from '../voice/voice-prefs.mjs'
 
 export const WEB_STORE_KEY = 'asnWebStore'
 export const WEB_VOICE_STORE = 'voice'
+export const WEB_CHAT_BUDGET = 2_000_000
 const VOICE_BAD = '念出設定的格式不對，沒有存'
 
 
@@ -132,6 +133,7 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
     kind: 'web',
     available: true,
     hasEvent: true,
+    storeBudget: WEB_CHAT_BUDGET,
     invoke: async (cmd, args) => {
       if (!WEB_SUPPORTED_COMMANDS.includes(cmd)) throw webUnsupported()
       if (!WEB_LOCAL_COMMANDS.includes(cmd)) return askBackend(cmd, args ?? {})
