@@ -107,7 +107,6 @@ export function judgeOlder(rows, cursorMs, page = OLDER_PAGE) {
   return { supported: true, more: list.length >= page }
 }
 
-// 後台不支援（還沒部署）的錯誤：之後這次執行不再問。沒登入／連不上不算，下次打開對話再試
 export const historyUnsupported = msg => /HTTP (404|400)\b/.test(String(msg ?? ''))
 
 export async function firstHistory({ asked, sync }) {
