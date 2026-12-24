@@ -185,3 +185,34 @@ fn 狀態檔壞掉_讀的人先停住_寫者重建_領走沒做完的還在() {
         assert_eq!(seqs(&ok(d.claim(A, &by, T0 + (turn as i64 + 1) * 11 * MINUTE))["again"]), vec![3, 4]);
     }
 }
+
+#[test]
+fn 狀態檔壞掉或不見_還沒排好座位以前一直講得出來_不會變成沒有這個對話() {
+    let d = desk();
+    let w = d.writer();
+    d.with_letters(&w, 2);
+    let broken = json!({"error": "broken_state"});
+    let told = |when: &str| {
+        assert_eq!(ledger_list(&d.ledger, A)["rooms"], json!([{"room": "r1", "error": "broken_state"}]), "{when}");
+        assert_eq!(d.claim(A, "w1", T0), broken, "{when}");
+    };
+    for gone in [false, true] {
+        if gone {
+            std::fs::remove_file(d.file("state.json")).unwrap();
+        } else {
+            std::fs::write(d.file("state.json"), "{").unwrap();
+        }
+        told("一開始");
+        ok(ledger_boot(&w));
+        told("開機之後");
+        ok(ledger_sync(&w, &book(), &json!({"members": null}), T0));
+        told("名單還拿不到");
+        ok(ledger_sync(&w, &book(), &json!({"members": [{"id": A}]}), T0));
+        told("還不知道他從哪一號看得到");
+        d.seated(&w, &[(A, 0)]);
+        assert_eq!(ok(ledger_list(&d.ledger, A))["rooms"][0]["todo"], 2);
+    }
+    std::fs::write(d.file("state.json"), "{").unwrap();
+    d.seated(&w, &[]);
+    assert_eq!(d.claim(A, "w1", T0), json!({"error": "not_member"}), "後台說沒有人在了，就不再說壞掉");
+}

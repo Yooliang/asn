@@ -69,6 +69,7 @@ pub(crate) struct Room {
     pub(crate) seats: Map<String, Value>,
     pub(crate) hot: Vec<Value>,
     pub(crate) events: Vec<Value>,
+    pub(crate) seats_lost: bool,
     dirty: bool,
     saved: String,
 }
@@ -105,6 +106,10 @@ impl Ledger {
         self.root.join("archive").join(id)
     }
 
+    fn stateless(&self, id: &str) -> Value {
+        refuse(if self.file(id, "jsonl").exists() { "broken_state" } else { "not_member" })
+    }
+
     pub(crate) fn archive_file(&self, id: &str, day: &str) -> PathBuf {
         self.archive_dir(id).join([day, ROWS].concat())
     }
@@ -129,7 +134,7 @@ impl Ledger {
         if access == Access::Make {
             private_fs::create_dir_all(&self.root.join("rooms")).map_err(|e| failed("cannot create the rooms folder", e))?;
         } else if !self.file(id, "state.json").exists() {
-            return Err(refuse("not_member"));
+            return Err(self.stateless(id));
         }
         let lock = if access == Access::Look { file_lock::shared(&self.file(id, "lock")).map_err(|e| lock_failed(id, e))? } else { self.hold(id)? };
         Room::load(self, id, lock, access)
@@ -255,10 +260,11 @@ impl Room {
         let raw = read_text(&ledger.file(id, "state.json")).map_err(|e| failed(&format!("cannot read the state of {id}"), e))?;
         let saved = match &raw {
             Some(raw) => read_saved(raw, id)?,
-            None if access != Access::Make => return Err(refuse("not_member")),
+            None if access != Access::Make => return Err(ledger.stateless(id)),
             None => None,
         };
         let (rows, mut dirty) = read_rows(&ledger.file(id, "jsonl"))?;
+        let seats_lost = saved.is_none() && (raw.is_some() || !rows.is_empty());
         let saved = match saved {
             Some(saved) => saved,
             None if access != Access::Make => return Err(refuse("broken_state")),
@@ -277,10 +283,13 @@ impl Room {
         let hot = whole(rows.clone(), floor + 1, end);
         dirty |= hot != rows;
         let events = read_events(&ledger.file(id, "ledger.jsonl"))?;
-        Ok(Room { ledger: ledger.clone(), id: id.into(), _lock: lock, kind: saved.kind, end, cleared_to: saved.cleared_to, archives: saved.archives, seats: saved.seats, hot, events, dirty, saved: raw.unwrap_or_default() })
+        Ok(Room { ledger: ledger.clone(), id: id.into(), _lock: lock, kind: saved.kind, end, cleared_to: saved.cleared_to, archives: saved.archives, seats: saved.seats, hot, events, seats_lost, dirty, saved: raw.unwrap_or_default() })
     }
 
     pub(crate) fn save(&mut self) -> Answer<()> {
+        if self.seats_lost && self.seats.is_empty() {
+            return Ok(());
+        }
         let archives: Vec<Value> = self.archives.iter().map(|a| json!({"day": a.day, "from": a.from, "to": a.to})).collect();
         let state = json!({"v": LEDGER_VERSION, "room": self.id, "kind": self.kind, "written_seq": self.end, "cleared_to": self.cleared_to, "archives": archives, "seats": self.seats}).to_string();
         if state != self.saved {

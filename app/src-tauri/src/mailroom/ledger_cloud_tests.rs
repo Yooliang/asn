@@ -154,3 +154,20 @@ fn 名單_拿不到不等於退出_全部退出就停收() {
     assert_eq!(d.claim(B, "w1", T0), json!({"error": "not_member"}));
 }
 
+#[test]
+fn 退出後又加入_後台沒給從哪一號看得到就先不復位_不在的那段不給看() {
+    let d = desk();
+    let w = d.writer();
+    d.seated(&w, &[(A, 0), (B, 0)]);
+    let both = |seq| json!({A: [view(seq, true)], B: [view(seq, true)]});
+    ok(ledger_accept(&w, &book(), &batch(both(1), 0, 1)));
+    d.seated(&w, &[(B, 0)]);
+    ok(ledger_accept(&w, &book(), &batch(json!({B: [view(2, true)]}), 1, 2)));
+    let unknown = json!({"members": [{"id": A}, {"id": B}]});
+    let synced = ok(ledger_sync(&w, &book(), &unknown, T0));
+    assert_eq!((&synced["unplaced"], &synced["live"]), (&json!([A]), &json!(1)), "一直都在的不受影響");
+    let read = || ledger_read(&d.ledger, &book(), A, &json!({"from": 1, "to": 9}));
+    assert_eq!(read(), json!({"error": "not_member"}));
+    d.seated(&w, &[(A, 2), (B, 0)]);
+    assert_eq!(ok(read())["messages"], json!([]), "知道起點之後才復位");
+}

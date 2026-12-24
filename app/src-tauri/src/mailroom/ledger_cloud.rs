@@ -49,18 +49,17 @@ fn seat_members(room: &mut Room, members: &[Value], cursors: &Value) -> Vec<Valu
         here.push(id);
         let visible = count(&m["visible_from_seq"]);
         match (room.seats.get_mut(id), visible) {
-            (Some(seat), _) => {
-                if let Some(visible) = visible {
-                    seat["visible_from_seq"] = json!(visible);
-                }
+            (Some(seat), Some(visible)) => {
+                seat["visible_from_seq"] = json!(visible);
                 seat["left_at_seq"] = Value::Null;
             }
+            (Some(seat), None) if seat["left_at_seq"].is_null() => {}
             (None, Some(visible)) => {
                 let seat = new_seat(visible, &cursors[id], &room.letters(id));
                 room.seats.insert(id.into(), seat);
             }
-            (None, None) => {
-                elog!("[ledger] {}: no first visible number for a new member; not seated", room.id);
+            (_, None) => {
+                elog!("[ledger] {}: no first visible number for a member who just joined; not seated", room.id);
                 unplaced.push(json!(id));
             }
         }
@@ -69,6 +68,7 @@ fn seat_members(room: &mut Room, members: &[Value], cursors: &Value) -> Vec<Valu
     for (_, seat) in room.seats.iter_mut().filter(|(id, seat)| !here.contains(&id.as_str()) && seat["left_at_seq"].is_null()) {
         seat["left_at_seq"] = json!(end);
     }
+    room.seats_lost &= !unplaced.is_empty();
     unplaced
 }
 
