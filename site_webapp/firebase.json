@@ -3,7 +3,7 @@
     "site": "asn-message",
     "public": "dist",
     "ignore": ["firebase.json", "**/.*"],
-    "redirects": [{ "source": "/", "destination": "/pages/list/list.html", "type": 302 }],
+    "rewrites": [{ "source": "/", "destination": "/pages/list/list.html" }],
     "headers": [
       {
         "source": "**",

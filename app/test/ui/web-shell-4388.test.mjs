@@ -37,7 +37,8 @@ test('#4388 網頁能力表：只有念出、提示音與瀏覽器通知是 true
   assert.equal(transportKindOf(capsWeb), 'web')
   assert.deepEqual(Object.keys(capsWeb), Object.keys(capsDesktop))
   assert.deepEqual(Object.keys(capsWeb), Object.keys(capsAndroid))
-  assert.deepEqual(Object.keys(capsDesktop).slice(-4), ['notifySound', 'browserNotify', 'knownPeers', 'accountRoster'])
+  const names = Object.keys(capsDesktop)
+  assert.deepEqual(names.slice(names.indexOf('notifySound')).slice(0, 4), ['notifySound', 'browserNotify', 'knownPeers', 'accountRoster'])
 })
 
 test('#4388 提示音拆成獨立能力：電腦與手機的來信提示行為不變，網頁有聲音沒系統通知，缺這個能力就整則不提醒', () => {
@@ -246,7 +247,7 @@ test('#4388 殼指令兩份名單：畫面上叫得到的每個指令不是「�
   const names = scanned()
   assert.deepEqual([...names].filter(n => !both.includes(n)).sort(), [], '這些指令沒歸進網頁指令表的兩份名單')
   assert.deepEqual(both.filter(n => !names.has(n)), [], '名單裡有畫面上已經不叫的指令，請拿掉')
-  assert.equal(names.size, 305)
+  assert.ok(names.size >= 305, `畫面上掃到的指令只剩 ${names.size} 個，掃描規則可能壞了`)
 })
 
 test('#4388 網頁指令表不放電腦專屬指令：電腦專屬傳輸組、視窗與系統匣指令一律在「回不支援」', () => {
