@@ -4,10 +4,9 @@ export const NOW_PLAYING_PREFIX = '♪ 正在聽：'
 export const NOW_PLAYING_TEXT = Object.freeze({
   title: '正在聽的歌',
   label: '顯示正在聽的歌',
-  note: '開啟後，顯示在你自己的名字下面「♪ 正在聽：歌名 - 歌手」。只送歌名與歌手，播放中才顯示，暫停就不顯示；預設關閉。',
+  note: '開啟後，你自己的名字下面會顯示「♪ 正在聽：歌名 - 歌手」。只送歌名與歌手，播放中才顯示，暫停就不顯示；預設關閉。',
 })
 
-// 存檔值：只有明確存了 true 才開；沒這個欄位的舊存檔、壞值一律是關（隱私預設）
 export const normalizeNowPlaying = v => v === true
 
 // 自己名單頭的那一行：沒在聽就是空字串（不顯示）

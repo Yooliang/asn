@@ -38,7 +38,7 @@ test('設定頁：「個人」頁有「顯示正在聽的歌」自成一列，�
 })
 
 test('#7631 說明寫實話：正在聽的歌只寫顯示在自己名字下面，網頁版個人訊息不說好友看得到', () => {
-  assert.ok(NOW_PLAYING_TEXT.note.includes('顯示在你自己的名字下面'))
+  assert.ok(NOW_PLAYING_TEXT.note.includes('你自己的名字下面會顯示'))
   assert.ok(!NOW_PLAYING_TEXT.note.includes('好友'))
   assert.ok(!WEB_LOCK_TEXT.psm.includes('好友'))
   assert.ok(WEB_LOCK_TEXT.psm.includes('請在手機或電腦寫'))
