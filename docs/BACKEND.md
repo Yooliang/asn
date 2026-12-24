@@ -100,6 +100,8 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 
 網頁怎麼知道要不要連（#6214）：兩個環境變數都設好、帳號旗標也開（#6216），`whoami` 對網頁節點多回 `web_link: true`；沒開就完全不帶這個欄位，回應與以前相同，電腦與手機的 `whoami` 永遠不帶。網頁沒看到這個欄位就只用舊門鈴，不領憑證、不打 `/link`。打開的順序：先部署後台、再部署 Worker 並設 `ASN_LINK_ENABLED`，最後才設 `ASN_LINK_WEB`；要關就清掉 `ASN_LINK_WEB`，新開的網頁馬上不連，已經連著的在續期（最長三十分鐘內）被拒後斷線，退回舊門鈴。電腦與手機尚未接線。
 
+網頁怎麼知道能不能從連線送上行（#6205）：上面幾個旗標都開、後台設了 `ASN_LINK_UPLINK_SECRET`、再加 `ASN_LINK_WEB_UPLINK` 恰好是 `1`，`whoami` 才多回 `web_uplink: true`；沒看到就照走 HTTPS。連線接上時，網頁打後台的每個動作先走連線，連線不可用、內容太大、回的不是 JSON、或後台回 `https_only`、`busy`、`rate_limited`、`too_large`、401 就改走 HTTPS（那幾種後台都還沒做）；逾時、`timeout`、`unreachable`、`response_too_large` 照 `_shared/action_retry.json` 決定改走 HTTPS 或回報失敗。沒占到連線的分頁一律走 HTTPS。打開的順序：後台與 Worker 的上行都開好、驗過，最後才設 `ASN_LINK_WEB_UPLINK`；要關先清掉它，已經開著的網頁要等重新載入或下次問身分才停用，之後才關 Worker 那邊。
+
 秘密變數的值與專案的 JWT 驗證金鑰相同，只能由有權限的人另設（不進 repo、log、文件）；憑證要等 `realtime.messages` 的權限規則（#5250）部署後才有用，部署順序是規則、Edge、用戶端。本張只有後台與用戶端的純邏輯，用戶端尚未接線。
 
 ### 常駐層：推下行與撤銷連線（#6212，預設關）
@@ -130,6 +132,8 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 `ASN_EDGE_TTS_URL`、`ASN_EDGE_TTS_SECRET`：念出訊息（見上）。
 
 `ASN_LINK_WEB`：網頁連常駐層的旗標（#6214），恰好是 `1` 才開，沒設就是關。見上面的 `link_token`。
+
+`ASN_LINK_WEB_UPLINK`：網頁從連線送上行的旗標（#6205），恰好是 `1` 才開，沒設就是關；要跟 `ASN_LINK_WEB`、`ASN_LINK_UPLINK_SECRET` 一起設才有作用。見上面的 `link_token`。
 
 網頁連常駐層的帳號旗標（#6216）：後台旗標之外，帳號的 `relay.tenants.features` 裡 `link_push` 要是 `true`（跟 #6213 推內文用同一個），`whoami` 才帶 `web_link`、`link_token` 才發給網頁；由 `asn_relay_link_account` 判斷（`20261224330000_link_account.sql`，回復檔在 `supabase/rollback/`），沒設、查詢出錯都當沒開。把它拿掉，那個帳號新開的網頁就回到只用門鈴；已開著的馬上收不到推送、靠門鈴，連線最長三十分鐘內斷。
 

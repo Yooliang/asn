@@ -124,7 +124,7 @@
 |---|---|---|---|
 | 可重送：純讀取 | `whoami`、`list`、`account_flags`、`avatar`、`partner_avatar`、`tts_voices`、`inbox_peek`、`sent_status`、`chat_history`、`room_list`、`room_pin_get`、`group_confirm_list`、`group_note_list`、`group_card_empty_list`、`group_card_find`、`partner_list`、`partner_ops`、`launchers`、`report_get`、`usage_list`、`acct_roster`、`device_replace_candidates`、`device_web_sessions`、`web_sessions_list`、`cloud_node_list`、`node_setup_status`、`node_update_status`、`node_device_key`、`attach_url` | 重送一次 | 實跑：一次、兩次都不改任何表 |
 | 可重送：讀取時順便把過期的收掉 | `acct_switch_status`、`term_req_list`、`perm_req_list`、`fp_show_status`、`secret_pending`、`cloud_channel_list` | 重送一次 | 實跑：第一次把過期的標掉，第二次沒有東西可標（`cloud_channel_list` 那支順便清的是過期的邀請碼） |
-| 可重送：只往前、第二次不再動的寫入 | `inbox`（`delivered_at` 只在空的時候蓋）、`ack`（`acked_at` 只在空的時候蓋；第二次回 `acked: 0`）、`read_sync`（取較大的）、`room_card_use`（同一則同一種卡只扣一次；第二次多帶 `repeat: true`）、`attach_commit`（已就緒就直接回成功） | 重送一次 | 實跑：第二次不改任何表。中間夾了別的寫入也不會被蓋回去 |
+| 可重送：只往前、第二次不再動的寫入 | `inbox`（`delivered_at` 只在空的時候蓋）、`resume`（信走 `inbox` 同一段，群組只讀不標已讀）、`ack`（`acked_at` 只在空的時候蓋；第二次回 `acked: 0`）、`read_sync`（取較大的）、`room_card_use`（同一則同一種卡只扣一次；第二次多帶 `repeat: true`）、`attach_commit`（已就緒就直接回成功） | 重送一次 | 實跑：第二次不改任何表。中間夾了別的寫入也不會被蓋回去 |
 | 帶鍵才可重送 | `send`（`client_id`）、`room_post`（`client_id`，2026-12-24 補上）、`partner_claim`（`claim_key`）、`room_read`（`since`） | 帶了那個欄位才重送一次，重送沿用同一個值；沒帶就不重送 | 實跑。`room_post` 重送回第一次的序號、點名與對不到的名字，不敲門鈴、不記叫醒、不推 LINE、不動卡片，另有一支專測（`supabase/test/room_post_client_id_sql.test.mjs`）。`room_read` 的 `since` 沒帶、或不是後台認得的非負整數，都會推進已讀，第一次的回應丟了就讀不回來，也有對照測試 |
 | 不重送：覆蓋式寫入 | `set_name`、`set_avatar`、`set_partner_avatar`、`device_rename`、`window_rename`、`cloud_node_rename`、`group_rename`、`group_allow_others`、`group_member_update`、`group_card_default_set`、`account_name`、`account_settings`、`account_device_prefs`、`account_chat_pins`、`account_notice_prefs`、`partner_archive`、`partner_usage_since`、`push_register`、`push_unregister`、`device_key_publish`、`roster`、`report`、`usage_report`、`cloud_channels_report`、`acct_report`、`partner_sync` | 直接回報失敗 | 寫的是整份新值，中間夾一次新的寫入，重送的舊內容就會把新的蓋掉（對照測試用 `set_name`）；其中改名類還會多留一筆群組小字或帳號紀錄。定時回報的那幾個下一輪本來就會再送，不需要重送 |
 | 不重送：領取類 | `asn_presence`（回應順便把「安裝並登入」的要求交出去）、`launch_pending`、`partner_op_pending`、`acct_switch_pending`、`term_req_take`、`perm_req_take`、`fp_show_take`、`term_view_pending`、`secret_fetch`、`node_setup_code_fetch`、`device_code_poll`、`room_confirm_status` | 直接回報失敗 | 多數一領就標成已取走，第二次拿不到（對照測試用 `term_req_take`）；`fp_show_take`、`term_view_pending` 讀起來不會取走，但沒有證據測試，先照預設 |
@@ -136,6 +136,8 @@
 結果：上行只對有證據的動作重送一次；其餘逾時就失敗，行為與現在 HTTPS 逾時相同。
 
 後台與常駐層那一半（#6205 第三片）：物件等後台 15 秒，比用戶端的 8 秒長，用戶端重送時第一次的回應晚到也收得到；同一條連線上同編號還在途，重送的那一個不再送進後台。`timeout`、`unreachable` 這兩種回應代表「不知道有沒有做成」，用戶端要當成逾時，照上表決定能不能重送。只走 HTTPS 的動作回 `https_only`，用戶端直接改走 HTTPS（後台什麼都還沒做，任何動作都可以改走）。
+
+網頁那一半（#6205 第四片）：清單由 `node ci/gen-action-retry.mjs` 產生 `app/ui/lib/web/action-retry.mjs`，兩份對不上測試會紅。一次沒回應，五分鐘內不再用連線送上行（重新接上就恢復），避免常駐層那邊關掉時每個動作都等到逾時。
 
 ### 3.6 和 #3069、#5162 怎麼接
 

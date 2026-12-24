@@ -5,6 +5,7 @@ import { confirmCards } from './groups.mjs'
 import { ROOM_BACK_MAX, ROOM_FIRST_LOAD, ROOM_KEEP_MAX, ROOM_LOAD_FAIL_TEXT, applyReads, applyWakes, hasPendingReads, hasPendingWakes, mergeRoomLog, memberIdentity, needsRead, postError, readSince, roomErrorText, roomItems, roomLog } from '../mobile/mobile-rooms.mjs'
 import { groupErrorText } from './groups.mjs'
 import { offlineNames } from './group-offline.mjs'
+import { newClientId } from '../core/client-id.mjs'
 import { makeRoomApi } from '../core/tauri.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
 import { nextCardRequest } from './card-submit.mjs'
@@ -196,19 +197,27 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   // 打開一個群組：讀訊息與確認卡片
   async function open(id, { mark } = {}) { await refresh(); await Promise.all([read(id, { force: true, mark }), loadCards(id)]) }
 
+  const unsent = new Map()
+  function postKeyOf(id, text, reply) {
+    const last = unsent.get(id)
+    return last && last.text === text && last.reply === reply.reply_to ? last.key : newClientId()
+  }
+
   async function post(id, text, opts = {}) {
     const ident = identityOf(id)
     const err = postError(text, { signedIn: true, identity: ident })
     if (err) { st.note = err; return false }
+    const reply = Number.isInteger(opts?.replySeq) && opts.replySeq > 0 ? { reply_to: opts.replySeq } : {}
+    const key = postKeyOf(id, text, reply)
     try {
-      const reply = Number.isInteger(opts?.replySeq) && opts.replySeq > 0 ? { reply_to: opts.replySeq } : {}
-      const r = await api.post({ room: id, body: text, ...(ident.agent ? { from_agent: ident.agent } : {}), ...reply })
+      const r = await api.post({ room: id, body: text, ...(ident.agent ? { from_agent: ident.agent } : {}), ...reply, client_id: key })
+      unsent.delete(id)
       st.note = ''
       const warn = unmatchedNote(r)
       if (warn) st.notices[id] = [...(st.notices[id] ?? []), { seq: Number.isInteger(r?.seq) ? r.seq : null, ...warn, t: now() }].slice(-20)
       await refresh(); await read(id, { force: true })
       return true
-    } catch (e) { st.note = roomErrorText(e); return false }
+    } catch (e) { unsent.set(id, { text, reply: reply.reply_to, key }); st.note = roomErrorText(e); return false }
   }
 
   function view(id) {
@@ -227,7 +236,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     if (err) { st.note = err; return false }
     if (!item?.data) { st.note = '沒有內容'; return false }
     try {
-      await api.attach({ room: id, ...(ident.agent ? { from_agent: ident.agent } : {}), kind: item.kind === 'file' ? 'file' : 'image', caption: String(caption ?? '').trim(), name: item.name, data: item.data, width: item.width, height: item.height, thumb: item.thumb || undefined })
+      await api.attach({ room: id, ...(ident.agent ? { from_agent: ident.agent } : {}), kind: item.kind === 'file' ? 'file' : 'image', caption: String(caption ?? '').trim(), name: item.name, data: item.data, width: item.width, height: item.height, thumb: item.thumb || undefined, ...(item.client_id ? { client_id: item.client_id } : {}) })
       st.note = ''
       await refresh(); await read(id, { force: true })
       return true

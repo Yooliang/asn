@@ -3,6 +3,7 @@ import { getLocal, sessionStore, setLocal } from '../settings/local-prefs.mjs'
 import { BELL_EVENT, socketOrigin } from './web-bell.mjs'
 import { createResume, createResumeGate, createResumeStore, newsOf, newsOfFrame } from './web-resume.mjs'
 import { createTabSeat } from './web-tab.mjs'
+import { incoming, LINK_TOKEN_ACTION, outgoing } from './web-uplink.mjs'
 
 export const LINK_PROTOCOL = 'asn-link.v1'
 export const LINK_CURSOR_KEY = 'asnLinkCursor'
@@ -70,7 +71,7 @@ export function createLinkTransport({ url, fetchToken, makeSocket, setTimer, cle
     let frame
     try { frame = JSON.parse(String(data)) } catch (e) { log('[ASN]', `常駐連線收到看不懂的訊息：${e?.name ?? 'Error'}`); return }
     if (frame?.t === 'renewed') { arm(renew, LINK_RENEW_MS); return }
-    transport.onmessage(frame)
+    transport.onmessage(incoming(frame))
   }
   const transport = {
     onopen: () => {},
@@ -97,7 +98,7 @@ export function createLinkTransport({ url, fetchToken, makeSocket, setTimer, cle
       socket.onclose = ev => end(ev?.code)
     },
     send(frame) {
-      if (socket && openedAt !== null) socket.send(JSON.stringify(frame))
+      if (socket && openedAt !== null) socket.send(JSON.stringify(outgoing(frame)))
     },
     close: drop,
   }
@@ -123,6 +124,8 @@ export function createWebLink({
   let failures = 0
   let late = null
   let down = false
+  let uplinkOn = false
+  let quietUntil = 0
 
   const settle = state => {
     if (late !== null) clearTimer(late)
@@ -138,7 +141,7 @@ export function createWebLink({
   const take = news => { ring(news); if (news.rooms) kept?.advance(news.rooms) }
   const announce = news => { take(news); seat?.tell(news) }
   const fetchToken = async () => {
-    const token = (await backend.call('link_token', { body: {} }))?.token
+    const token = (await backend.call(LINK_TOKEN_ACTION, { body: {} }))?.token
     if (typeof token !== 'string' || !token) throw new Error('後台沒給連線憑證')
     return token
   }
@@ -185,9 +188,12 @@ export function createWebLink({
     })
     transport.open = () => { waiting(); return open() }
     transport.onmessage = gate.receive
-    transport.onopen = () => { onopen(); void gate?.start() }
+    transport.onopen = () => { quietUntil = 0; onopen(); void gate?.start() }
     transport.onclose = code => { gate?.reset(); onclose(code) }
     link.start()
+  }
+  const ask = async (action, parts, retry) => {
+    try { return await link.request(action, parts, { retry }) } catch (e) { quietUntil = now() + LINK_REST_MS; throw e }
   }
   const watch = () => {
     if (hide !== null) clearTimer(hide)
@@ -208,6 +214,7 @@ export function createWebLink({
   }
   return {
     configure(who) {
+      uplinkOn = who?.web_uplink === true
       const next = who?.web_link === true && typeof who.node === 'string' ? who.node : ''
       if (next === node) return
       stop()
@@ -227,6 +234,7 @@ export function createWebLink({
     },
     stop,
     retry() { if (link && link.state() !== 'connected') { closeLink(); openLink() } },
+    uplink: () => (uplinkOn && now() >= quietUntil && link?.state() === 'connected' ? { request: ask } : null),
     state: () => link?.state() ?? (seat ? 'waiting' : 'off'),
   }
 }

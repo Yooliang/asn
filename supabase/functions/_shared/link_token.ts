@@ -6,6 +6,7 @@ import { sha256Hex } from "./signal.ts";
 export const LINK_TOKEN_ACTION = "link_token";
 export const LINK_SECRET_ENV = "ASN_LINK_TOKEN_SECRET";
 export const LINK_WEB_ENV = "ASN_LINK_WEB";
+export const LINK_WEB_UPLINK_ENV = "ASN_LINK_WEB_UPLINK";
 export const LINK_ACCOUNT_FN = "asn_relay_link_account";
 export const LINK_SCOPE = "link";
 export const LINK_TOKEN_TTL_SECONDS = 90;
@@ -34,6 +35,7 @@ export type LinkClaims = {
 
 export const linkEnabled = (env: LinkDeps["env"]) => Boolean(env(LINK_SECRET_ENV));
 export const linkWebEnabled = (env: LinkDeps["env"]) => linkEnabled(env) && env(LINK_WEB_ENV) === "1";
+export const webUplinkEnabled = (env: LinkDeps["env"]) => linkUplinkEnabled(env) && env(LINK_WEB_UPLINK_ENV) === "1";
 
 export async function webLinkOn(deps: Pick<LinkDeps, "env" | "rpc">, node: string): Promise<boolean> {
   if (!linkWebEnabled(deps.env)) return false;
@@ -42,8 +44,8 @@ export async function webLinkOn(deps: Pick<LinkDeps, "env" | "rpc">, node: strin
   return !error && data === true;
 }
 
-export const webLinkCaps = async (deps: Pick<LinkDeps, "env" | "rpc">, node: string, web: boolean): Promise<{ web_link?: true }> =>
-  web && await webLinkOn(deps, node) ? { web_link: true } : {};
+export const webLinkCaps = async (deps: Pick<LinkDeps, "env" | "rpc">, node: string, web: boolean): Promise<{ web_link?: true; web_uplink?: true }> =>
+  web && await webLinkOn(deps, node) ? { web_link: true, ...(webUplinkEnabled(deps.env) ? { web_uplink: true } : {}) } : {};
 
 export function linkClaims(me: { id: string; tenant_id: string }, nowMs: number): LinkClaims {
   const iat = Math.floor(nowMs / 1000);
