@@ -43,6 +43,7 @@ pub(super) struct DmFake {
     calls: Vec<(String, Value)>,
     fail: Vec<String>,
     refuse: bool,
+    replay: Option<Value>,
 }
 
 const LETTER: [&str; 12] = ["from_node", "from_agent", "to_agent", "to_partner_id", "from_partner_id", "reply_to", "kind", "from_owner", "sender_display", "sender_device", "sender_engine", "trust"];
@@ -66,6 +67,20 @@ impl DmFake {
             return Some((500, json!({ "error": "internal" })));
         }
         let room = body["room"].as_str().unwrap_or_default().to_string();
+        if let Some(real) = &self.replay {
+            return match action {
+                "room_list" => Some((200, json!({ "rooms": [], "dm_rooms": true, "pairs": real["pairs"] }))),
+                "room_read" if body["by_node"] == true => {
+                    let mut out = real["reads"].as_array()?.iter().find(|r| r["room"] == body["room"])?.clone();
+                    let later = |list: &mut Value| list.as_array_mut().unwrap().retain(|m| m["seq"].as_u64() > body["since"].as_u64());
+                    later(&mut out["messages"]);
+                    out["views"].as_array_mut()?.iter_mut().for_each(|v| later(&mut v["messages"]));
+                    Some((200, out))
+                }
+                a if a.starts_with("room_") => Some((200, json!({ "ok": true }))),
+                _ => None,
+            };
+        }
         match action {
             "room_list" => {
                 let pairs: Vec<Value> = self.rooms.iter().flat_map(|(id, r)| r.seats.iter().map(move |(key, s)| json!({ "room": id, "key": key, "last_seq": r.last, "read_seq": s.read, "visible_from_seq": 0, "cursor": r.cursor(s) }))).collect();
@@ -245,6 +260,29 @@ async fn _5162_開關打開_交給收發室的全文和舊路逐字相同() {
     assert_eq!(old.said().len(), 5);
     assert!(new.texts() == old.texts(), "走帳本的\n{}\n走信箱的\n{}", new.texts().join("\n"), old.texts().join("\n"));
     assert_eq!(new.events().len(), 5, "五封都是從帳本領的");
+}
+
+#[tokio::test]
+async fn _5162_後台真的回的那一份_橋讀得懂_交出去的全文和舊信箱那一份相同() {
+    let text = include_str!("../../../../../shared/test-vectors/node-read.json").replace("wrk9b2", "T").replace("loose", "T-乙").replace("p01", "T-甲").replace("2026-12-24T00:00", "2023-11-14T22:00");
+    let real: Value = serde_json::from_str(&text).unwrap();
+    let (mut old, mut new) = (harness(&TWO).await, harness(&TWO).await);
+    for m in real["inbox"].as_array().unwrap() {
+        old.fr.put(m.clone());
+    }
+    old.core.pull("startup", T0 + 1).await;
+    {
+        let mut s = new.fr.st.lock().unwrap();
+        s.dm = DmFake { on: true, replay: Some(real.clone()), ..Default::default() };
+    }
+    new.core.pull("startup", T0 + 1).await;
+    new.core.pull("poll", T0 + 2).await;
+    let sorted = |h: &H| { let mut t = h.texts(); t.sort(); t };
+    assert_eq!(old.said().len(), real["inbox"].as_array().unwrap().len());
+    assert!(sorted(&new) == sorted(&old), "走帳本的\n{}\n走信箱的\n{}", sorted(&new).join("\n"), sorted(&old).join("\n"));
+    let told: Vec<Value> = new.fr.calls("room_delivered").iter().map(|b| json!([b["as_agent"], b["upto"]])).collect();
+    assert_eq!(told, [json!(["T-乙", 3])], "後台已經記到送達的座位不再報一次");
+    assert!(new.fr.calls("room_ack").is_empty(), "還沒做完");
 }
 
 #[tokio::test]
