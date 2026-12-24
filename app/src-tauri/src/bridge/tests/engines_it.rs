@@ -4,7 +4,7 @@ use crate::bridge::engines::acp_admin::by_shown::ByShown;
 use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
 mod agy_steps_it; mod rename_3951_it;
-mod reply_id_it;
+mod reply_id_it; mod half_done_it;
 mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it;
 fn now() -> u64 {
     crate::heartbeat::now_ms()
@@ -255,9 +255,9 @@ async fn acp_ask_寄給原寄件人_回_允許_編號_放行_確認信與最後�
     h.wait("授權詢問寄出", |h| !h.notices.lock().unwrap().is_empty()).await;
     let n = h.notices.lock().unwrap()[0].clone();
     assert_eq!((n.to_node.as_str(), n.to_agent.as_deref(), n.from_agent.as_str()), ("W", Some("W-政策"), "Gemini"));
-    assert!(n.body.contains("授權詢問") && n.body.contains("指令：ls -la") && n.body.contains("W/W-政策"), "{}", n.body);
+    assert!(n.body.contains("授權詢問") && n.body.contains("指令：ls -la") && n.body.contains("起因：你的來信"), "{}", n.body);
     let id: String = n.body.split("［授權詢問 ").nth(1).unwrap().chars().take(4).collect();
-    // 被問的人用一般信回覆給工作者：引擎攔下，不送進模型
+
     h.put_pull(mail(2, json!({"to_agent": "Gemini", "body": format!("允許 {id}"), "expects_reply": true}))).await;
     h.wait("最後回覆", |h| h.bodies().iter().any(|b| b.contains("execute:allowed"))).await;
     let b = h.bodies();
