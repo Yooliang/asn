@@ -2,11 +2,11 @@
 use super::*;
 
 const NOW: u64 = 1_000_000;
-fn offer(name: &str, hash: &str) -> (String, String) {
-    (name.to_string(), hash.to_string())
+fn offer(slot: &str, hash: &str) -> (String, String) {
+    (slot.to_string(), hash.to_string())
 }
-fn create(name: &str, hash: &str) -> Action {
-    Action::Create { name: name.into(), hash: hash.into(), quiet: false }
+fn create(slot: &str, hash: &str) -> Action {
+    Action::Create { name: slot.into(), hash: hash.into(), quiet: false }
 }
 
 #[test]
@@ -203,8 +203,8 @@ fn 候選在過渡中改變就重數() {
     assert_eq!(t.plan(&[offer("甲", "h3")], NOW + 9000), vec![Action::Cancel { id: "r1".into() }, create("甲", "h3")]);
 }
 
-fn quiet(name: &str, hash: &str) -> Action {
-    Action::Create { name: name.into(), hash: hash.into(), quiet: true }
+fn quiet(slot: &str, hash: &str) -> Action {
+    Action::Create { name: slot.into(), hash: hash.into(), quiet: true }
 }
 
 /// 會推播的六次都過期之後的樣子，回那時的時間

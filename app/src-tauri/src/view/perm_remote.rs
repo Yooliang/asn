@@ -212,9 +212,9 @@ impl Tracker {
     }
 
     /// 靜靜重發的那一筆建好了；`accepted`＝後台回說真的沒有推播
-    pub fn created_quiet(&mut self, name: &str, id: &str, now_ms: u64, accepted: bool) {
-        self.created(name, id, now_ms);
-        if let Some(t) = self.tracks.get_mut(name) {
+    pub fn created_quiet(&mut self, slot: &str, id: &str, now_ms: u64, accepted: bool) {
+        self.created(slot, id, now_ms);
+        if let Some(t) = self.tracks.get_mut(slot) {
             t.sends = MAX_SENDS;
             t.quiet = accepted;
             t.quiet_refused = !accepted;
