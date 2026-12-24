@@ -1,10 +1,9 @@
 import { isValidModelId } from '../launch/model-id.mjs'
-import { NAME_RE, NAME_RULE_ERR } from '../mobile/mobile-launch.mjs'
+import { CODE_TEXT, FIRST_MAX, NAME_RE, NAME_RULE_ERR } from '../mobile/mobile-launch.mjs'
 import { NODE_ID, UUID, bad } from './web-requests.mjs'
 
 export const LAUNCH_PROFILE_MAX = 40
 export const LAUNCH_CWD_MAX = 260
-export const LAUNCH_FIRST_MAX = 4000
 export const LAUNCHERS_IDS_MAX = 20
 
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/
@@ -43,7 +42,7 @@ export function launchBody({ body }) {
     if (typeof body.first_message !== 'string') throw bad('第一句話格式不對')
     first = body.first_message.trim() || null
   }
-  if (first !== null && chars(first) > LAUNCH_FIRST_MAX) throw bad(`第一句話最多 ${LAUNCH_FIRST_MAX} 字`)
+  if (first !== null && chars(first) > FIRST_MAX) throw bad(CODE_TEXT.bad_first_message)
   const out = { node, profile, name, cwd, first_message: first }
   const pi = piFields(body)
   if (pi) Object.assign(out, { pi_provider: pi.provider, pi_model: pi.model })
