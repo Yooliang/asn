@@ -29,7 +29,7 @@ pub mod notice_route;
 pub mod orphans;
 pub mod partner_ops;
 pub mod pending;
-pub mod procscan;
+pub mod procscan; pub mod attach_ready;
 pub mod roster;
 pub mod roster_health;
 pub mod slash;
