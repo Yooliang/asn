@@ -14,7 +14,7 @@ const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDi
 const rel = f => path.relative(UI, f).split(path.sep).join('/')
 const all = walk(UI).filter(f => /\.(m?js|html)$/.test(f))
 const src = f => fs.readFileSync(f, 'utf8')
-const ALLOW = { 'lib/core/host.mjs': '主機接縫本身', 'themes/skin-boot.js': '不經打包的純腳本，不能 import' }
+const ALLOW = { 'lib/core/host.mjs': '主機接縫本身', 'themes/skin-boot.js': '不經打包的純腳本，不能 import', 'themes/lang-boot.js': '不經打包的純腳本，不能 import' }
 
 // 與 arch-guard.test.mjs 的 tauriGlobal 同一個樣式：__TAURI__、__TAURI_INTERNALS__、__TAURI_IPC__ 都算
 const TAURI_GLOBAL = /\b__TAURI(?:_[A-Z]+)*__\b/
@@ -35,7 +35,7 @@ test('守門樣式：字面、INTERNALS、IPC、括號取值、寫在字串或�
   assert.equal(hasTauri('const x = my__TAURI__thing'), false)
 })
 
-test('除了 lib/core/host.mjs 與 skin-boot.js，ui/ 底下（含註解）都不准出現 __TAURI__ 一類的主機物件', () => {
+test('除了 lib/core/host.mjs、skin-boot.js 與 lang-boot.js，ui/ 底下（含註解）都不准出現 __TAURI__ 一類的主機物件', () => {
   const bad = all.filter(f => !(rel(f) in ALLOW)).filter(f => hasTauri(src(f))).map(rel)
   assert.deepEqual(bad, [], `這些檔直接碰了主機物件：${bad.join('、')}（改走 lib/core/tauri.mjs，底層是 lib/core/host.mjs）`)
 })

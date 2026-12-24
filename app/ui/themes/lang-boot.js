@@ -29,4 +29,5 @@
   set(saved())
   document.addEventListener('readystatechange', rescue)
   window.addEventListener('storage', function (e) { if (e.key === KEY) set(e.newValue === null ? saved() : e.newValue) })
+  try { var ev = window.__TAURI__ && window.__TAURI__.event; if (ev && ev.listen) ev.listen('asn:lang', function (e) { set(e && e.payload) }) } catch (e) { console.warn('[ASN] 換語言的通知沒接上', e) }
 })()

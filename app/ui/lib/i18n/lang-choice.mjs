@@ -26,3 +26,15 @@ export function applyLangChoice(v, { doc = globalThis.document, storage, system 
   if (getLocal(LANG_KEY, storage) !== choice) setLocal(LANG_KEY, choice, storage)
   return choice
 }
+
+export function followLang(onChoice = () => {}, { doc = globalThis.document, storage, system = () => globalThis.navigator?.language, Observer = globalThis.MutationObserver } = {}) {
+  const read = () => {
+    const seen = getLocal(LANG_KEY, storage)
+    if (seen === null) return
+    const choice = normalizeLangChoice(seen)
+    setLang(resolveLang(choice, system()))
+    onChoice(choice)
+  }
+  read()
+  if (Observer) new Observer(read).observe(doc.documentElement, { attributes: true, attributeFilter: ['lang'] })
+}

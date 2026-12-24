@@ -1,5 +1,5 @@
 import { applySkin, normalizeSkin } from '../../lib/settings/skin.mjs'
-import { LANG_KEY, applyLangChoice, firstLangChoice } from '../../lib/i18n/lang-choice.mjs'
+import { LANG_KEY, applyLangChoice, firstLangChoice, followLang } from '../../lib/i18n/lang-choice.mjs'
 import { getLocal } from '../../lib/settings/local-prefs.mjs'
 import { patchWithFallback } from '../../lib/settings/settings-save.mjs'
 import { createReleasesLoader, rereadReleases } from '../../lib/update/releases.mjs'
@@ -60,6 +60,8 @@ export const SOUNDS = {
 export const info = reactive(await shellApi.startupInfo())
 export const tabTitleBase = `Agent Sync Network Messenger (${info.version})`
 document.title = tabTitleBase
+let onLangSeen = () => {}
+followLang(v => onLangSeen(v))
 if (info.shot) {
   const logFe = (level, msg) => shellApi.shotFrontendLog(level, msg).catch(() => {})
   window.onerror = (msg, src, line, col, err) => { logFe('error', `${msg} @ ${src}:${line}:${col} ${err?.stack ?? ''}`) }
@@ -114,7 +116,8 @@ export const skin = ref(applySkin(savedMe.skin))
 watch(skin, v => { applySkin(v); void emit('asn:skin', normalizeSkin(v)) })
 export const langChoice = ref(applyLangChoice(firstLangChoice(savedMe, getLocal(LANG_KEY), { web: isWeb })))
 if (!info.shot && savedMe.lang !== langChoice.value) void patchWithFallback(meStore, { lang: langChoice.value }, () => ({ ...savedMe, lang: langChoice.value })).catch(e => console.warn('顯示語言沒寫回，下次開啟再補', e))
-watch(langChoice, v => applyLangChoice(v))
+watch(langChoice, v => { applyLangChoice(v); void emit('asn:lang', v) })
+onLangSeen = v => { langChoice.value = v }
 export const frame = ref(normalizeFrame(savedMe.frame))
 export const uiScale = ref(normalizeUiScale(savedMe.uiScale))
 onUiScale(v => { uiScale.value = normalizeUiScale(v) })

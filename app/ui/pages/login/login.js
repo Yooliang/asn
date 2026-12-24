@@ -5,12 +5,14 @@ import { LAST_USED_LABEL, bindNext, PROVIDERS, SKIP_LABEL, STILL_RUNNING_NOTE, c
 import { clearRosterCache } from '../../lib/account/roster-cache.mjs'
 import { RESIZE_DIRS, authApi, createWindowHub, ctl, mobileStateApi, resizeFrom, shellApi } from '../../lib/core/tauri.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
+import { followLang } from '../../lib/i18n/lang-choice.mjs'
 import { afterBind } from '../../lib/mobile/mobile.mjs'
 import { androidBridge } from '../../shells/android-bridge.mjs'
 import { watchInvite } from '../../lib/notice/notice-events.mjs'
 import { INVITE_HELD_TEXT, createInviteHold } from '../../lib/rooms/invite-hold.mjs'
 import { initShellFrame as initFrame, isPhone } from '../../shells/current-shell.mjs'
 installUiLog({ source: 'login' })
+followLang()
 
 const { createApp, ref, computed, reactive } = Vue
 await initFrame()

@@ -4,7 +4,9 @@ import { currentAvatarStyle, loadAvatarStyle } from '../../lib/avatar/avatar-sty
 import { toastView } from '../../lib/notice/toast-notify.mjs'
 import { toastApi } from '../../lib/core/tauri.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
+import { followLang } from '../../lib/i18n/lang-choice.mjs'
 installUiLog({ source: 'toast' })
+followLang()
 
 const { createApp } = Vue
 await loadAvatarStyle(currentAvatarStyle())
