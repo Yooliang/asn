@@ -24,11 +24,12 @@ export function mentionTargets(members) {
 
 export function mentionNames(members) {
   const list = (Array.isArray(members) ? members : []).filter(Boolean)
-  const names = list.flatMap(m => [m.display_label, m.label, list.some(o => o !== m && o.name === m.name) ? '' : m.name]).map(safeLabel)
+  const short = list.map(m => m.name)
+  const alone = short.filter(n => short.indexOf(n) === short.lastIndexOf(n))
+  const names = [...list.flatMap(m => [m.display_label, m.label]), ...alone].map(safeLabel)
   return [...new Set(names)].filter(n => n && !/\s{2,}|[@\n]/.test(n))
 }
 
-// 輸入框游標前面正在打的「@字」：@ 要在開頭或空白之後，後面到游標之間不能有空白；回 { start, query } 或 null
 export function mentionQuery(text, caret) {
   const t = String(text ?? '')
   const c = Number.isInteger(caret) ? Math.min(Math.max(caret, 0), t.length) : t.length
