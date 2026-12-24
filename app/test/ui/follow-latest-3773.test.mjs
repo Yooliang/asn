@@ -221,6 +221,8 @@ test('#3773 切回這個分頁：到最底下', async () => {
   p.m.unmount()
 })
 
+const frames = async n => { for (let i = 0; i < n; i++) await new Promise(r => globalThis.requestAnimationFrame(r)) }
+
 test('#7805 打開不長的對話：頂端多一行「沒有更早的了」時，還是停在最新一則', async () => {
   let done
   const loadOlder = () => new Promise(res => { done = () => res({ more: false, added: 0 }) })
@@ -228,10 +230,12 @@ test('#7805 打開不長的對話：頂端多一行「沒有更早的了」時�
   p = await open([], { loadOlder, tail: () => (p?.m.find('.older-note') ? 27 : 0) })
   await p.update(rows(1, 4))
   assert.ok(done, '訊息只比畫面多一點，最下面也在頂端附近，會先問有沒有更早的')
-  await waitFor(() => p.m.find('.older-note'), { what: '頂端那一行' })
+  await waitFor(() => p.m.find('.older-note') && p.top() === p.bottom(), { what: '頂端那一行出來、停在最下面' })
+  await frames(8)
   done()
   await waitFor(() => /沒有更早/.test(p.m.find('.older-note').textContent), { what: '問完了' })
-  await waitFor(() => p.top() === p.bottom(), { what: '停在最新一則' })
+  await frames(8)
+  assert.equal(p.top(), p.bottom())
   p.m.unmount()
 })
 
