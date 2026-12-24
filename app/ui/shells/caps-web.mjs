@@ -27,4 +27,5 @@ export const capsWeb = Object.freeze({
   browserNotify: true,
   knownPeers: false,
   accountRoster: false,
+  cloudAdd: false,
 })

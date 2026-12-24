@@ -125,7 +125,7 @@ export const sameAccount = (a, b) => Boolean(a && b && a.vendor === b.vendor && 
 export const claimMismatch = (bind, vendor, claimed) => Boolean(claimed && ((bind && !sameAccount(bind, claimed)) || (!bind && vendor && claimed.vendor !== vendor)))
 export const claimTarget = (bind, claimed) => bind ?? claimed ?? null
 
-export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (o => o), onDone = () => {}, nameOf = cloudNameOf, now = () => Date.now(), copy = copyText, read = readClipboard, status }) {
+export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (o => o), onDone = () => {}, nameOf = cloudNameOf, now = () => Date.now(), copy = copyText, read = readClipboard, status, cloudAdd = true }) {
   const s = reactive({ open: false, page: 'intro', copied: false, copyFail: '', boxes: emptyBoxes(), focus: 0, stage: 'code', msg: '', bind: null, vendor: '', req: null })
   let ask = 0
   const failed = new Map()
@@ -226,5 +226,5 @@ export function createCloudClaim({ api, reactive = globalThis.Vue?.reactive ?? (
     s.boxes = r.boxes; s.focus = r.focus; s.stage = 'code'; s.req = null; if (s.bind || s.vendor) s.msg = ''
   }
 
-  return { state: s, show, hide, input, back, pair, join, next, prev, copy: copyPaste, paste: pasteCode, ageMin: () => requestAgeMin(s.req, now()), partners: createCloudChannels({ api, reactive }), add: createAddDevice({ api, reactive, copy, read, now, status }) }
+  return { state: s, show, hide, input, back, pair, join, next, prev, copy: copyPaste, paste: pasteCode, ageMin: () => requestAgeMin(s.req, now()), partners: createCloudChannels({ api, reactive }), add: createAddDevice({ api, reactive, copy, read, now, status, cloudAdd }) }
 }
