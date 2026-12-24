@@ -1,6 +1,7 @@
 // 語音辨識結果的整理（純函式，移植自舊專案的 Voice/SpeechToText.cs 的 SttText）：
 // 去掉 Whisper 在安靜時會冒出來的雜訊標記、整句都是「靜音幻覺」（字幕製作者、謝謝觀看、請訂閱…）就丟掉、簡轉繁、判斷是不是空的。
 import { SIMPLIFIED, TRADITIONAL } from './s2t-table.mjs'
+import { LETTERS, WORDS, WORD_MAX, placeWords } from './s2t-words.mjs'
 
 // [音樂]、(掌聲)、（笑）、♪…、【字幕】等括號整段與音符
 const NOISE = /\[[^\]]*\]|\([^)]*\)|（[^）]*）|【[^】]*】|[♪♫♬]+/g
@@ -29,8 +30,14 @@ const MAP = new Map()
 /** 簡體 → 繁體（字對字） */
 export function s2t(text) {
   if (!text) return text
+  const chars = [...placeWords(text)]
   let out = ''
-  for (const ch of text) out += ch.codePointAt(0) >= 0x80 ? (MAP.get(ch) ?? ch) : ch
+  for (let i = 0; i < chars.length;) {
+    let n = Math.min(WORD_MAX, chars.length - i)
+    while (n > 1 && !WORDS.has(chars.slice(i, i + n).join(''))) n--
+    out += n > 1 ? WORDS.get(chars.slice(i, i + n).join('')) : (LETTERS.get(chars[i]) ?? MAP.get(chars[i]) ?? chars[i])
+    i += n
+  }
   return out
 }
 
