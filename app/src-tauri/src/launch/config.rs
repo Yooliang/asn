@@ -252,11 +252,8 @@ pub fn expand_vars(s: &str, env: &ChildEnv) -> String {
     out
 }
 
-/// 開出去的視窗用的環境：清掉繼承來的 CLAUDE*（不然新視窗會被當成某個 Claude 的子程序）、NO_COLOR（字會變純白）、
-/// 收發室金鑰；只留使用者自己設的 CLAUDE_CONFIG_DIR 與壓縮窗（`CLAUDE_CODE_AUTO_COMPACT_WINDOW`，ASN 算用量時也讀同一個，
-/// 開出去的視窗要拿到同一個值，#2835）。ASN 若是從 Claude Code 裡被開起來的，這些都會帶在身上。
 pub fn child_env() -> ChildEnv {
-    child_env_from(std::env::vars())
+    child_env_from(crate::appimage::vars().into_iter())
 }
 
 const CLAUDE_KEPT: [&str; 3] = ["CLAUDE_CONFIG_DIR", crate::compact_window::ENV_NAME, "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN"];

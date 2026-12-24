@@ -179,7 +179,8 @@ fn spawn_interactive_terminal(program: &str, args: &[String]) -> Result<(), Stri
             ("xterm", vec!["-e", "bash", "-lc", &inner]),
         ] {
             if binary_on_path(term) {
-                Command::new(term).args(term_args).spawn().map_err(|e| format!("無法開啟登入用終端機：{e}"))?;
+                let mut cmd = Command::new(term);
+                crate::appimage::clean(&mut cmd).args(term_args).spawn().map_err(|e| format!("無法開啟登入用終端機：{e}"))?;
                 return Ok(());
             }
         }

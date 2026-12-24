@@ -179,7 +179,7 @@ fn open_env() -> Vec<(String, String)> {
     if let Some(env) = TEST_ENV.with(|e| e.borrow().clone()) {
         return env;
     }
-    std::env::vars().collect()
+    crate::appimage::vars()
 }
 
 /// 真實環境：本機開新夥伴與遠端開窗都經這裡。只處理 engine＝codex（其他引擎什麼都沒做）。

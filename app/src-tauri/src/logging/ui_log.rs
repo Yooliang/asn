@@ -344,10 +344,8 @@ pub fn settle_after_pid(pid: u32, first: std::time::Duration, extra: std::time::
     AfterPid::StillAlive
 }
 
-/// 開一個新的自己（參數照舊，再帶 `--after-pid <本程序>`），成功回 Ok；呼叫端接著結束本程式。
-/// 取代 tauri 的 `AppHandle::restart`（它讓新程序繼承本程序的 stderr）
 pub fn relaunch_self() -> Result<(), String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe = crate::appimage::app_file().map_err(|e| e.to_string())?;
     let old: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     relaunch_command(&exe, &relaunch_args(&old, std::process::id())).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
