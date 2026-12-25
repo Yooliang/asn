@@ -41,8 +41,8 @@ function tab(srv, { storage = box(), clock = { t: 1e12 }, signedIn = true, searc
   const timers = { setTimeout: (fn, ms) => { waits.push({ fn, ms }); return waits.length }, clearTimeout: () => {}, setInterval: fn => { w.tick = fn } }
   const idle = createIdleWatch({ session, storage, now, timers, win: { addEventListener: (e, fn) => { (heard[e] ??= []).push(fn) } }, log: () => {} })
   let login = null
-  const backend = createBackend({ base: 'https://x.test', session, log: () => {}, fetchFn: srv.fetch, prepare: async () => { await idle.check(); await login.prepare() }, onSignedOut: () => login.expireFromBackend(), onPin: d => login.pinFromBackend(d) })
-  login = createWebLogin({ session, store, base: 'https://x.test', anon: 'k', fetchFn: async () => json({ access_token: 'n.e.w', refresh_token: 'r', expires_in: 3600 }), page: { session: sess, search: () => search, clean: () => {}, reload: () => { w.reloads++ }, assign: () => {}, origin: () => 'https://w.test', pathname: () => '/' }, backend, idle, locks: null, now, timers, log: () => {} })
+  const backend = createBackend({ base: 'https://x.test', session, log: () => {}, fetchFn: srv.fetch, prepare: async action => { await idle.check(); await login.prepare(action) }, onSignedOut: () => login.expireFromBackend(), onPin: d => login.pinFromBackend(d) })
+  login = createWebLogin({ session, store, base: 'https://x.test', anon: 'k', fetchFn: async () => json({ access_token: 'n.e.w', refresh_token: 'r', expires_in: 3600 }), page: { session: sess, search: () => search, clean: () => {}, reload: () => { w.reloads++ }, cover: () => { w.covered = (w.covered ?? 0) + 1 }, assign: () => {}, origin: () => 'https://w.test', pathname: () => '/' }, backend, idle, locks: null, now, timers, log: () => {} })
   idle.start({ readMinutes: async () => 240, lock: login.lock, opened: login.pinOpened })
   return Object.assign(w, {
     session, backend, login, idle, host: createWebHost({ backend, auth: login, storage }),
@@ -71,7 +71,7 @@ test('#7891 已經登入、後台要求 PIN：第一個請求被擋就重開，�
 test('#7891 時間到就鎖住：不登出，輸入對的 PIN 回來；重新整理、開新分頁都還是要輸入', async () => {
   const srv = server({ pin: '482913' }); srv.open.add('a.b.c')
   const w = tab(srv); await w.boot(); await w.pass(4 * HOUR)
-  assert.deepEqual(srv.asked, ['web_lock']); assert.equal(w.session.signedIn(), false); assert.equal(w.reloads, 1)
+  assert.deepEqual(srv.asked, ['web_lock']); assert.equal(w.session.signedIn(), false); assert.equal(w.reloads, 1); assert.equal(w.covered, 1)
   assert.ok(w.storage.getItem(CREDENTIAL_KEY))
   for (let i = 0; i < 2; i++) assert.equal((await w.again()).login.status().pin.kind, 'enter')
   const gate = await w.again()
