@@ -159,7 +159,7 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .ab-menu button{display:block;width:100%;text-align:left;border:0;padding:var(--sp-1) 10px;border-radius:3px;cursor:pointer;white-space:nowrap}
 .ab-menu button:disabled{opacity:.5;cursor:default}
 .ab-menu .menu-note{padding:2px var(--sp-2);font-size:11px;color:var(--muted);white-space:normal}
-.ab-subs{min-width:220px;max-width:340px}
+.ab-subs{min-width:220px;max-width:340px;max-height:60vh;overflow-y:auto}
 .ab-sub{display:flex;gap:var(--sp-2);align-items:baseline;padding:var(--sp-1) var(--sp-2);border-radius:3px}
 .ab-sub-text{min-width:0;flex:1;overflow-wrap:anywhere}
 .ab-sub-kind{flex:none;font-size:11px}
@@ -205,7 +205,7 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .m-body.md-on pre.md-code code{padding:0;font-size:.9em}
 .m-body.md-on .md-pre{position:relative;margin:.4em 0}
 .m-body.md-on .md-pre pre.md-code{margin:0;padding-top:26px}
-.md-copy{position:absolute;top:2px;right:4px;border:0;padding:var(--sp-1) var(--sp-2);font-size:11px;line-height:1.4;cursor:pointer}
+.md-copy{position:absolute;top:2px;right:4px;user-select:none;-webkit-user-select:none;border:0;padding:var(--sp-1) var(--sp-2);font-size:11px;line-height:1.4;cursor:pointer}
 .md-copy:hover{text-decoration:underline}
 .m-body.md-on .md-tablewrap{margin:.4em 0;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
 .m-body.md-on table{border-collapse:collapse;font-size:.95em}
