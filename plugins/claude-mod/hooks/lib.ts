@@ -320,7 +320,7 @@ export function parseRelayHead(text: string): RelayHead | undefined {
   let replyLine: RelayHead['replyLine']
   const l3 = lines[bodyStart] ?? ''
   if (/^\s*【要回信】/.test(l3)) {
-    const to = /回信位址=([^\s：]+)/.exec(l3)?.[1]
+    const to = (/回信位址=(.+?)\s+信件編號=/.exec(l3) ?? /回信位址=([^\s：]+)/.exec(l3))?.[1]
     const rid = /信件編號=([^\s：]+)/.exec(l3)?.[1]
     if (to || rid) replyLine = { ...(to ? { to } : {}), ...(rid ? { id: rid } : {}) }
     bodyStart++
