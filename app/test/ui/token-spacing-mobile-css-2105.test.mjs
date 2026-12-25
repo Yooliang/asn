@@ -222,7 +222,7 @@ test('#2105 載入 mobile.css 的頁面都有以啟用中的 link 載入定義 t
   const pages = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).filter(f => /\.html$/i.test(String(f))).map(f => String(f).split(path.sep).join('/'))
   assert.ok(pages.length >= 5, `只掃到 ${pages.length} 支 ui 頁面，引用清單可能是空的`)
   const referencing = pages.filter(f => referencesMobile(f, read(`ui/${f}`))).sort()
-  assert.deepEqual(referencing, ['pages/list/list.html', 'pages/panel/panel.html'], '引用 mobile.css 的頁面清單變了（編碼、反斜線、base 相對路徑都算引用），新增頁面要確認有載入 kit.css 並更新這支守門')
+  assert.deepEqual(referencing, ['pages/liff/liff.html', 'pages/list/list.html', 'pages/panel/panel.html'], '引用 mobile.css 的頁面清單變了（編碼、反斜線、base 相對路徑都算引用），新增頁面要確認有載入 kit.css 並更新這支守門')
   for (const f of referencing) { assert.ok(loadsKitCss(read(`ui/${f}`)) && sheetLive(f, read(`ui/${f}`), 'themes/base/kit.css'), `${f} 引用 mobile.css 卻沒以啟用中的 link 載入定義 token 的 kit.css，mobile 新增間距 token 前要先載入`); assert.equal(sheetLive(f, read(`ui/${f}`), 'themes/base/mobile.css'), false, `${f} 的 mobile.css link 應是 media=not all 預載、sheetLive 判未啟用，改形狀要在同一張 PR 更新這支守門`); assert.ok(sheetLive(f, read(`ui/${f}`).replace(' media="not all"',''), 'themes/base/mobile.css'), `${f} 的 mobile.css 拿掉 media 後應是啟用中的真 link，藏進 template／noscript／script 字串要在同一張 PR 更新這支守門`) }
   assert.equal(referencesMobile('pages/list/list.html', '<link rel="stylesheet" media="not all" href="%2e%2e/%2e%2e/themes/base/mobile.css">'), true, '編碼 href 的新頁面引用要被抓進清單')
   assert.equal(referencesMobile('pages/list/list.html', '<base href="../../themes/base/"><link rel="stylesheet" disabled href="mobile.css">'), true, 'base 相對路徑加 disabled 的引用要被抓進清單')

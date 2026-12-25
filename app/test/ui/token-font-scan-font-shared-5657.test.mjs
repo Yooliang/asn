@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { scanFont } from '../helpers/token-font-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -49,12 +50,7 @@ test('#5657 已遷二十三支守門走共用 scanFont、本地定義不再存�
     const maskedLines = lexJs(source).masked.split(/\r\n|[\n\r\u2028\u2029]/)
     const skeleton = line => line.replace(/'[^']*'/, match => "'" + ' '.repeat(match.length - 2) + "'")
     assert.ok(maskedLines.some(line => line === skeleton(importLine)), name + ' 的匯入行要是真語句、不能只出現在字串或註解裡')
-    const bannedIndex = lines.findIndex(line => line.startsWith('const BANNED_NAMES ='))
-    const bannedLine = bannedIndex >= 0 ? lines[bannedIndex] : ''
-    const bannedList = bannedLine.slice(bannedLine.indexOf('['), bannedLine.lastIndexOf(']') + 1)
-    assert.ok(bannedList.includes("'scanFont'"), name + ' 的 BANNED_NAMES 陣列裡要釘住 scanFont')
-    const maskedBanned = maskedLines[bannedIndex] ?? ''
-    assert.equal((maskedBanned.match(/'/g) ?? []).length, (bannedLine.match(/'/g) ?? []).length, name + ' 的 BANNED_NAMES 那行引號要全是真字串、不能藏在註解裡')
+    assert.ok((bannedNamesOf(source) ?? []).includes('scanFont'), name + ' 的 BANNED_NAMES 陣列裡要釘住 scanFont')
     const rest = lines.filter(line => line !== importLine).join('\n')
     const { masked, tokens } = lexJs(rest)
     assert.ok(!boundNames(tokens).has('scanFont'), name + ' 不得在匯入行之外綁定 scanFont')

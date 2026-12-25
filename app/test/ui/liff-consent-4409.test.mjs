@@ -22,7 +22,7 @@ const fakeSession = () => {
 }
 const fakeSdk = () => ({ init: async () => {}, isLoggedIn: () => true, isInClient: () => true, login() {}, getIDToken: () => ID_TOKEN, getDecodedIDToken: () => ({ exp: Infinity }) })
 
-function server({ hasAccount = false, preview = { valid: true, inviter_name: '阿明', room_name: '案子' }, previewStatus = 200, rooms = [{ id: 'r1', name: '案子', members: [] }] } = {}) {
+function server({ hasAccount = false, preview = { valid: true, inviter_name: '阿明', room_name: '案子' }, previewStatus = 200, rooms = [{ id: 'r1', name: '案子', members: [{ member: '~u:aaaa' }], mine: [{ member: '~u:aaaa', unread: 0 }] }] } = {}) {
   const seen = []
   let account = hasAccount
   const fetchFn = async (url, init) => {
@@ -40,6 +40,7 @@ function server({ hasAccount = false, preview = { valid: true, inviter_name: '�
     if (action === 'group_invite_preview') return reply(200, { kind: 'room', room_name: '案子', inviter_name: '阿明' })
     if (action === 'group_invite_accept') return reply(200, { room_id: 'r1' })
     if (action === 'room_list') return reply(200, { rooms })
+    if (action === 'room_read') return reply(200, { messages: [] })
     return reply(404, { error: 'not_found' })
   }
   return { seen, fetchFn, actions: () => seen.map(s => s.action), dropAccount: () => { account = false }, hasAccount: () => account }
@@ -129,7 +130,7 @@ test('#4409 入口：後台說要同意時進同意階段，不顯示無法使�
   assert.deepEqual(shown.map(s => s.phase), ['loading', 'consent'])
 })
 
-test('#4409 邀請路由的同意頁：先用不需登入的預覽顯示誰邀請加入哪個群組；沒勾不建帳號；勾了才建帳號、再接受邀請', async () => {
+test('#4409 邀請路由的同意頁：先用不需登入的預覽顯示誰邀請加入哪個群組；沒勾不建帳號；勾了才建帳號、再接受邀請、進對話頁', async () => {
   const r = rig()
   await r.login.boot()
   assert.equal(await r.app.openConsent(liffRoute(`/i/${CODE}`)), 'consent')
@@ -138,11 +139,12 @@ test('#4409 邀請路由的同意頁：先用不需登入的預覽顯示誰邀�
   assert.deepEqual(r.srv.actions(), [LIFF_LOGIN_ACTION, LIFF_PREVIEW_ACTION])
   r.app.state.consent.agree = true
   await r.app.signup()
-  await tick()
-  assert.deepEqual(r.srv.actions(), [LIFF_LOGIN_ACTION, LIFF_PREVIEW_ACTION, LIFF_LOGIN_ACTION, 'group_invite_preview', 'group_invite_accept', 'room_list'])
+  for (let i = 0; i < 20 && r.app.state.chat !== 'ready'; i++) await tick()
+  assert.deepEqual(r.srv.actions(), [LIFF_LOGIN_ACTION, LIFF_PREVIEW_ACTION, LIFF_LOGIN_ACTION, 'group_invite_preview', 'group_invite_accept', 'room_list', 'room_read'])
   assert.equal(r.srv.seen[2].body.consent, LIFF_SIGNUP_CONSENT_VERSION)
   assert.deepEqual(r.paths, [['/c/r1', true]])
-  assert.equal(r.app.state.page, 'list')
+  assert.equal(r.app.state.page, 'room')
+  assert.equal(r.app.state.room, 'r1')
 })
 
 test('#4409 清單路由的同意頁（第一次來、沒有邀請）：顯示建立帳號，勾了建好帳號後開清單', async () => {

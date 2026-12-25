@@ -19,7 +19,7 @@ export const isRoomChat = id => typeof id === 'string' && id.startsWith(ROOM_PRE
 export const roomIdOf = chatId => (isRoomChat(chatId) ? chatId.slice(ROOM_PREFIX.length) : '')
 
 import { mentionTargets } from '../chat/mention.mjs'
-import { normalizePhotos } from '../photo/photo.mjs'
+import { normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { modelVendorKey } from '../roster/vendor-icons.mjs'
 import { offlineNames, quotaOutNames } from '../rooms/group-offline.mjs'
 import { LABEL_HIDDEN_MARKS } from '../partner/partner-name.mjs'
@@ -171,7 +171,7 @@ export function roomLog(messages, myKeys, members, { photos = false } = {}) {
   for (const m of list) {
     const pics = photos ? normalizePhotos(m.attachments) : []
     const att = photos || !Array.isArray(m.attachments) ? [] : m.attachments.map(a => String(a?.name ?? '').trim()).filter(Boolean)
-    const text = [String(m.body ?? ''), ...att.map(n => `（附件：${n}，請用電腦版查看）`)].filter(Boolean).join('\n')
+    const text = [stripPhotoLines(m.body, pics.length), ...att.map(n => `（附件：${n}，請用電腦版查看）`)].filter(Boolean).join('\n')
     const t = Date.parse(m.at) || 0, id = `room-${m.seq}`
     if (m.from_kind === 'system' || m.relation === 'system') { out.push(tableRecordRow('room_system', { text: systemText(text) }, { t, id, seq: m.seq })); continue }
     const isMe = m.relation ? m.relation === 'mine' : mine.has(m.from)
@@ -203,11 +203,10 @@ export function postError(text, { signedIn, identity }) {
   return ''
 }
 
-// 後台與 Rust 回來的錯誤 → 中文（不顯示原始代碼）
 export function roomErrorText(msg) {
   const s = msgOf(msg)
   if (isSignedOut(msg)) return '要先登入，才能在群組發言。'
-  if (/rate_limited|HTTP 429/.test(s)) return '發言太頻繁了（每小時有上限），晚點再試。'
+  if (/rate_limited|HTTP 429/.test(s) || msg?.status === 429) return '發言太頻繁了（每小時有上限），晚點再試。'
   if (/not_member|HTTP 403|forbidden|unknown_agent/.test(s)) return '你已經不在這個群組裡，沒辦法發言。'
   if (/HTTP 404|not_found/.test(s)) return '找不到這個群組。'
   if (isOffline(s)) return `${OFFLINE_TEXT}。`

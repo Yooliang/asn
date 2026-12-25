@@ -1,3 +1,4 @@
+import { alarmText } from './alarm.js';
 import { subscribe } from './feed.js';
 import { heading, leftLabel, progressNote } from './progress-title.js';
 import { clockOffset, ago, clock, day, minutes } from './time.js';
@@ -54,6 +55,7 @@ function normalize(raw) {
   const now = raw.now ?? {};
   return {
     updatedAt: raw.updatedAt ?? 0,
+    shortUntil: raw.quota?.shortUntil ?? 0,
     now: { slots: now.slots ?? 60, running: now.running ?? [], queued: now.queued ?? [], stuck: now.stuck ?? { n: 0 } },
     prs: (raw.prs ?? []).map((p) => ({ ...p, failed: p.failed ?? [] })),
     pack: raw.pack ? { ...raw.pack, prs: raw.pack.prs ?? [], reason: raw.pack.reason ?? '' } : null,
@@ -401,9 +403,7 @@ function tick() {
   const stale = isStale();
   document.body.classList.toggle('stale', stale);
   const at = data.updatedAt;
-  const message = stale
-    ? `資料停在 ${clock(at)}，工作機可能沒開`
-    : link_ === 'lost' ? '跟主控台的連線斷了，正在重新連接' : '';
+  const message = alarmText({ stale, at, lost: link_ === 'lost', shortUntil: data.shortUntil, now: serverNow() });
   alarm.hidden = !message;
   setText(alarm, message);
   setText($('stamp-text'), `最後更新 ${clock(at)}（${ago(serverNow() - at)}）`);

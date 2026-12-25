@@ -327,7 +327,7 @@ test('電腦版設定的「使用指引」列和手機用同一組字（GUIDE_EN
   const { GUIDES } = await import('../../ui/lib/settings/guides.mjs')
   const all = JSON.stringify(GUIDES)
   assert.doesNotMatch(all, /左邊的「群組」|「群組」頁籤/, '群組頁籤已併進對話分頁')
-  assert.match(all, /上方的「對話」分頁，最上面有「建立群組」「加入群組」/)
+  assert.match(all, /按名單上方的「＋」，選「建立群組」/)
   assert.doesNotMatch(all, /「設定」頁可調通知/, '設定分類叫「提醒與聲音」')
 })
 

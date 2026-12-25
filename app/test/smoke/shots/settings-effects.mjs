@@ -7,7 +7,7 @@ import { SMOKE_NOW, findBrowser, probeSource } from '../smoke-lib.mjs'
 import { openReproduciblePage, pagerSettleResult, reloadScenarioPage, tableAt } from '../lib/scenario-page.mjs'
 import { GOLDEN_VERSION, MOUNT_QUIET_MAX_MS, MOUNT_QUIET_MS, SETTLE_AFTER_MS, SETTLE_STABLE_MS, buildEntry, compareEffects, effectsReportLines, entryId, findSecrets, finalizeEffects, fxHelperSource, parseShard, recorderSource, shardArgProblem, shardHasCat } from './settings-effects-lib.mjs'
 import { catOf, deskCats, effectScenarios as all, phoneCats, platformOf } from './settings-effects-scope.mjs'
-import { root, uiDir as ui } from '../../../../build/lib/root.mjs'
+import { exitFlushed, root, uiDir as ui } from '../../../../build/lib/root.mjs'
 
 const GOLDEN = path.join(root, 'test', 'golden', 'settings-effects.json')
 const fatal = m => { console.error(`設定效果紀錄無法執行：${m}`); process.exit(2) }
@@ -27,7 +27,7 @@ const scenarios = all.filter(s => (!opts.only.length || opts.only.some(f => s.na
 if (!scenarios.length) fatal('沒有符合的情境')
 
 let browserPath
-try { browserPath = findBrowser({ explicit: opts.browser }) } catch (e) { console.log(`設定效果紀錄已略過（工具沒有跑，不是「沒有差異」）：${e.message}`); console.log(`::warning::設定效果紀錄沒有跑：${e.message}`); process.exit(3) }
+try { browserPath = findBrowser({ explicit: opts.browser }) } catch (e) { console.log(`設定效果紀錄已略過（工具沒有跑，不是「沒有差異」）：${e.message}`); console.log(`::warning::設定效果紀錄沒有跑：${e.message}`); await exitFlushed(3) }
 
 const session = makeBrowserSession({ dirs: [ui] })
 
@@ -112,13 +112,13 @@ const NOTE = '設定項目效果紀錄（#1763 T4）。每筆＝一個控制項�
 if (shard) {
   const rawText = JSON.stringify({ version: GOLDEN_VERSION, note: NOTE, shard: opts.shard, deskCats, phoneCats, scenarios: scenarios.map(s => s.name), failed, entries }, null, 1)
   const rawSecrets = findSecrets(rawText)
-  if (rawSecrets.length) { console.error(`🔴 紀錄裡出現疑似金鑰／真實帳號，不寫出成品：\n  ${rawSecrets.join('\n  ')}`); process.exit(1) }
+  if (rawSecrets.length) { console.error(`🔴 紀錄裡出現疑似金鑰／真實帳號，不寫出成品：\n  ${rawSecrets.join('\n  ')}`); await exitFlushed(1) }
   fs.mkdirSync(out, { recursive: true })
   const rawFile = path.join(out, 'settings-effects-raw.json')
   fs.writeFileSync(rawFile, rawText)
   console.log(`設定效果紀錄（分片 ${opts.shard}）：${scenarios.length - failed.length}/${scenarios.length} 個情境、原始控制項 ${entries.length} 個、耗時 ${Math.round((Date.now() - t0) / 1000)} 秒、結果 ${rawFile}（比對由合併步驟做）`)
-  if (failed.length) { console.error(`🔴 有情境沒跑完（不能當成沒有差異）：\n  ${failed.join('\n  ')}`); process.exit(1) }
-  process.exit(0)
+  if (failed.length) { console.error(`🔴 有情境沒跑完（不能當成沒有差異）：\n  ${failed.join('\n  ')}`); await exitFlushed(1) }
+  await exitFlushed(0)
 }
 const latest = {
   version: GOLDEN_VERSION,
@@ -129,21 +129,20 @@ const latest = {
 fs.mkdirSync(out, { recursive: true })
 fs.writeFileSync(path.join(out, 'settings-effects.json'), JSON.stringify(latest, null, 1))
 console.log(`設定效果紀錄：${scenarios.length - failed.length}/${scenarios.length} 個情境、控制項 ${entries.length} 個、耗時 ${Math.round((Date.now() - t0) / 1000)} 秒、結果 ${path.join(out, 'settings-effects.json')}`)
-if (failed.length) { console.error(`🔴 有情境沒跑完（不能當成沒有差異）：\n  ${failed.join('\n  ')}`); process.exit(1) }
+if (failed.length) { console.error(`🔴 有情境沒跑完（不能當成沒有差異）：\n  ${failed.join('\n  ')}`); await exitFlushed(1) }
 
 const secrets = findSecrets(JSON.stringify(latest))
-if (secrets.length) { console.error(`🔴 紀錄裡出現疑似金鑰／真實帳號：\n  ${secrets.join('\n  ')}`); process.exit(1) }
+if (secrets.length) { console.error(`🔴 紀錄裡出現疑似金鑰／真實帳號：\n  ${secrets.join('\n  ')}`); await exitFlushed(1) }
 
 if (UPDATE) {
   writeFileDeep(GOLDEN, crlfJson(latest))
   console.log(`已重錄 ${GOLDEN}：${latest.entries.length} 筆`)
-  process.exit(0)
+  await exitFlushed(0)
 }
-if (!fs.existsSync(GOLDEN)) { console.error(`沒有 golden 檔 ${GOLDEN}（先用 ASN_GOLDEN_UPDATE=1 錄一份）`); process.exit(1) }
+if (!fs.existsSync(GOLDEN)) { console.error(`沒有 golden 檔 ${GOLDEN}（先用 ASN_GOLDEN_UPDATE=1 錄一份）`); await exitFlushed(1) }
 const golden = JSON.parse(fs.readFileSync(GOLDEN, 'utf8'))
 const part = opts.only.length ? { ...golden, entries: golden.entries.filter(e => scenarios.some(s => platformOf(s) === e.platform && catOf(s) === e.cat)) } : golden
-// 只跑部分情境時，另一個平台沒有一起量，「平台專屬」標記算不出來：沿用 golden 的標記，只比其他欄位
 const gMark = new Map(golden.entries.map(e => [entryId(e), e.platformOnly]))
 const cmp = compareEffects(part, opts.only.length ? { ...latest, entries: latest.entries.map(e => ({ ...e, platformOnly: gMark.has(entryId(e)) ? gMark.get(entryId(e)) : e.platformOnly })) } : latest)
 for (const line of effectsReportLines(cmp, latest.entries.length)) console.log(line)
-process.exit(cmp.ok ? 0 : 1)
+await exitFlushed(cmp.ok ? 0 : 1)

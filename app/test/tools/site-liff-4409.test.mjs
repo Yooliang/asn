@@ -113,13 +113,20 @@ test('#4409 頁面用到的樣式與圖：沿著 link、img 與樣式裡的 url(
   assert.throws(() => pageAssets(ui, 'pages/x/x.html'), /img\/gone\.png/)
 })
 
-test('#4409 LINE SDK 打包：只引入初始化、是否在 LINE 裡、登入、登入狀態、取 ID token 幾個模組，版號寫死，第三方清單有列', () => {
+test('#4409 LINE SDK 打包：只引入初始化、是否在 LINE 裡、登入、登入狀態、取 ID token、開外部網址幾個模組，版號寫死，第三方清單有列', () => {
   assert.ok(VENDOR_FILES.includes(LIFF_VENDOR_FILE))
   const entry = read('build/liff-entry.mjs')
-  assert.deepEqual([...entry.matchAll(/from '([^']+)'/g)].map(m => m[1]), ['@line/liff/core', '@line/liff/is-in-client', '@line/liff/is-logged-in', '@line/liff/login', '@line/liff/get-id-token', '@line/liff/get-decoded-id-token'])
+  assert.deepEqual([...entry.matchAll(/from '([^']+)'/g)].map(m => m[1]), ['@line/liff/core', '@line/liff/is-in-client', '@line/liff/is-logged-in', '@line/liff/login', '@line/liff/get-id-token', '@line/liff/get-decoded-id-token', '@line/liff/open-window'])
   assert.equal(JSON.parse(read('app/package.json')).dependencies['@line/liff'], '2.32.0')
   assert.match(read('release/prep.mjs'), /bundle\(path\.join\(root, '\.\.\/build', 'liff-entry\.mjs'\), LIFF_VENDOR_FILE\)/)
   assert.match(read('THIRD_PARTY_NOTICES.md'), /@line\/liff` 2\.32\.0/)
+})
+
+test('#6882 LINE SDK 打包：除了核心，每個引入的零件都要掛上，也只掛引入的', () => {
+  const entry = read('build/liff-entry.mjs')
+  const parts = [...entry.matchAll(/^import (\w+) from '@line\/liff\/(?!core')[^']+'$/gm)].map(m => m[1])
+  assert.ok(parts.length > 0, '讀不到引入的零件')
+  assert.deepEqual([...entry.matchAll(/^liff\.use\(new (\w+)\(\)\)$/gm)].map(m => m[1]).sort(), parts.sort())
 })
 
 test('#4409 site_liff/ 不觸發畫面比對與後端測試', () => {

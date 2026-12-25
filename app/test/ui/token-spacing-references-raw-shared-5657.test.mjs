@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { makeRawReferencesSheet } from '../helpers/sheet-live-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
 import { decodePct } from '../helpers/const-fold-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -43,8 +44,8 @@ test('#5657 已遷兩支 spacing 守門走共用工廠建立 references、本地
     const importLine = lines.find(line => /^import \{[^}]*\bmakeRawReferencesSheet\b[^}]*\} from '\.\.\/helpers\/sheet-live-2105\.mjs'$/.test(line))
     assert.ok(importLine, name + ' 要有一行真匯入從 sheet-live-2105 匯入 makeRawReferencesSheet')
     assert.ok(importLine.match(/\{([^}]+)\}/)[1].split(',').map(s => s.trim()).includes('makeRawReferencesSheet'), name + ' 匯入清單要有裸名 makeRawReferencesSheet、不准別名頂替')
-    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
-    assert.ok(bannedLine && bannedLine.includes("'makeRawReferencesSheet'"), name + ' 的 BANNED_NAMES 那行要釘住 makeRawReferencesSheet')
+    const banned = bannedNamesOf(lines.join('\n')) ?? []
+    assert.ok(banned.includes('makeRawReferencesSheet'), name + ' 的 BANNED_NAMES 那行要釘住 makeRawReferencesSheet')
     const creations = lines.filter(line => line === creation)
     assert.equal(creations.length, 1, name + ' 的 ' + fn + ' 只能由共用工廠建立一次、傳入自家 decodeRefs／decodePct 與 sheet 名／路徑')
     const rest = lines.filter(line => line !== importLine && line !== creations[0]).join('\n')
