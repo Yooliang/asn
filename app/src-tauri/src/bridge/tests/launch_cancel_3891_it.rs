@@ -91,10 +91,15 @@ impl LaunchEnv for Env {
         let mut profiles = HashMap::new();
         let args = ["-n", "{name}", "--remote-control", "{name}"].iter().map(|s| s.to_string()).collect();
         profiles.insert("claude".to_string(), Profile { label: "Claude".into(), command: "C:\\fake\\claude.exe".into(), args, engine: "claude".into(), mode: LaunchMode::Window, disabled: false, disabled_reason: String::new() });
+        profiles.insert("grok".to_string(), Profile { label: "Grok".into(), command: "grok".into(), args: vec![], engine: "acp".into(), mode: LaunchMode::Background, disabled: false, disabled_reason: String::new() });
         Ok(LaunchConfig { profiles, cwd_allow: vec![crate::launch::config::canonical_launch_cwd(&self.cwd.to_string_lossy()).unwrap()], max_per_hour: 6 })
     }
     fn remote_consent(&self) -> bool {
         self.consent.load(Ordering::SeqCst)
+    }
+    fn enqueue_background(&self, _c: &LaunchConfig, profile: &str, title: &str, _cwd: &str, _m: Option<&str>, _w: &std::path::Path) -> Result<(), String> {
+        self.starts.lock().unwrap().push(format!("{title}:{profile}"));
+        Ok(())
     }
     fn start(&self, _c: &LaunchConfig, _p: &str, title: &str, _cwd: &str, _pi: &[String], _m: Option<&str>) -> Result<u32, String> {
         self.starts.lock().unwrap().push(format!("{title}:plain"));
@@ -365,6 +370,19 @@ const HOUR: u64 = 3_600_000;
 
 fn launcher_of(rig: &Rig) -> Arc<Launcher> {
     rig.launcher.lock().unwrap().clone().expect("核心已接上開窗")
+}
+
+#[tokio::test]
+async fn _7882_背景夥伴開的途中取消_不說這台重開過() {
+    let rig = Rig::new();
+    let mut core = rig.core(T0, None);
+    let v = json!({"id": uid(1), "requested_by": "PC1", "profile": "grok", "name": "小葛", "cwd": rig.proj.path().display().to_string(), "first_message": null});
+    rig.fr.st.lock().unwrap().launches.push(v);
+    core.pull("bell", T0).await;
+    assert_eq!(*rig.env.starts.lock().unwrap(), ["小葛:grok"]);
+    rig.queue_cancel(1, "PC1");
+    core.pull("bell", T0 + 1).await;
+    assert_eq!(rig.last()["detail"], json!(crate::bridge::launcher::cancel::CANCEL_NO_SESSION));
 }
 
 #[tokio::test]
