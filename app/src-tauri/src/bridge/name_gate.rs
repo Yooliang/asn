@@ -344,10 +344,10 @@ mod tests {
         assert!(who.contains("directory_snapshot::read("), "夥伴代號只讀橋寫的快照檔");
         assert!(who.contains("source_confirmed("), "認代號前要先做來源與新鮮度確認");
         let source = fn_body("cli/caller.rs", "fn source_confirmed(");
-        for need in ["started_confirm", "same_processes("] {
+        for need in ["started_confirm", "matches_note("] {
             assert!(source.contains(need), "來源確認要核對 {need}");
         }
-        let same = fn_body("cli/caller.rs", "fn same_processes(");
+        let same = fn_body("cli/caller.rs", "fn matches_note(");
         for need in ["env.started)(", "env.alive)(", "env.is_asn)(", "window_started", "bridge_started"] {
             assert!(same.contains(need), "來源確認要核對 {need}");
         }
