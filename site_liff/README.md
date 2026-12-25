@@ -40,6 +40,6 @@ LINE 自己的瀏覽器不支援 `<a download>`（LINE 官方文件列在不支�
 
 ## 安全政策
 
-`firebase.json` 的安全政策：`script-src 'self'`；`connect-src` 只有後台的 `https://` 與 `wss://` 主機加 `https://api.line.me`、`https://liffsdk.line-scdn.net`；`frame-ancestors 'none'`、`object-src 'none'`、`base-uri 'self'`、`form-action 'none'`。測試 `app/test/tools/site-liff-4409.test.mjs` 逐項比對。
+`firebase.json` 的安全政策：`script-src 'self' 'wasm-unsafe-eval'`（後者只給轉照片的編碼器，見 `app/ui/lib/photo/webp-canvas.mjs`）；`connect-src` 只有後台的 `https://` 與 `wss://` 主機加 `https://api.line.me`、`https://liffsdk.line-scdn.net`；`frame-ancestors 'none'`、`object-src 'none'`、`base-uri 'self'`、`form-action 'none'`。測試 `app/test/tools/site-liff-4409.test.mjs` 逐項比對。
 
 站台名 `asn-liff` 還沒在 Firebase 建；部署流程在 #4411。

@@ -62,6 +62,7 @@ export const LoginPanel = {
 
 export const OtherAccountAutoPanel = {
   components: { AsnOtherAccountAuto },
+  props: { locked: { type: Boolean, default: false } },
   setup() {
     const { ref, onMounted } = globalThis.Vue
     const shown = ref(false)
@@ -75,7 +76,7 @@ export const OtherAccountAutoPanel = {
     })
     return { shown, on: auto.on, busy: auto.busy, msg: auto.msg, toggle: auto.toggle }
   },
-  template: `<asn-other-account-auto v-if="shown" :value="on" :busy="busy" :msg="msg" @toggle="toggle"></asn-other-account-auto>`,
+  template: `<asn-other-account-auto v-if="shown" :locked="locked" :value="on" :busy="busy" :msg="msg" @toggle="toggle"></asn-other-account-auto>`,
 }
 
 export const LogoutPanel = {
