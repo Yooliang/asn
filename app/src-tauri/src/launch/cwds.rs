@@ -28,7 +28,7 @@ pub fn norm_path(s: &str) -> Option<String> {
     Some(t)
 }
 
-fn dedupe_key(p: &str) -> String {
+pub(super) fn dedupe_key(p: &str) -> String {
     if cfg!(windows) {
         p.to_lowercase()
     } else {
@@ -36,6 +36,7 @@ fn dedupe_key(p: &str) -> String {
     }
 }
 
+mod own;
 mod root;
 pub use root::{in_prefs_allow, is_disk_root, resolved_is_disk_root};
 
@@ -98,7 +99,7 @@ fn trusted_dirs_in(home: &Path, env_roots: &[PathBuf]) -> Vec<String> {
     out
 }
 
-fn str_list(v: &Value, key: &str) -> Vec<String> {
+pub(super) fn str_list(v: &Value, key: &str) -> Vec<String> {
     v.get(key)
         .and_then(Value::as_array)
         .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
@@ -114,8 +115,8 @@ pub fn candidates(home: &Path, data_dir: &Path, launcher_allow: &[PathBuf]) -> V
     let prefs = launch_prefs_get_sync(data_dir).unwrap_or(Value::Null);
     let sources = vec![
         str_list(&prefs, "recentCwd"),
-        read_session_cwds(home),
-        read_trusted_dirs(home),
+        own::without_receiver(read_session_cwds(home)),
+        own::without_receiver(read_trusted_dirs(home)),
         str_list(&prefs, "cwdAllow"),
         paths_to_strings(launcher_allow),
     ];
