@@ -1,5 +1,5 @@
 use std::sync::Mutex;
-use webkit2gtk::glib::{prelude::*, signal};
+use webkit2gtk::glib::{prelude::*, signal::signal_stop_emission_by_name as stop_signal};
 
 const STILL_PX: i32 = 24;
 
@@ -31,7 +31,7 @@ pub(crate) fn hide_on_press(view: &webkit2gtk::WebView) {
         let at = |i: usize| args.get(i).and_then(|a| a.get::<i32>().ok()).unwrap_or(0);
         if press.lock().unwrap_or_else(|e| e.into_inner()).hides(at(1), at(2)) {
             if let Some(Ok(v)) = args.first().map(|a| a.get::<webkit2gtk::WebView>()) {
-                signal::signal_stop_emission_by_name(&v, "query-tooltip");
+                stop_signal(&v, "query-tooltip");
             }
         }
         Some(false.to_value())

@@ -45,7 +45,7 @@ pub async fn update_check(app: AppHandle, st: State<'_, App>, pending: State<'_,
     let updater = app.updater().map_err(|e| format!("無法檢查更新：{e}"))?;
     let found = match updater.check().await {
         Err(e) if no_build_for_this_system(&e) => {
-            let _ = crate::ui_log::append(&st.work_dir, &[format!("{} info [ASN] 更新：官網最新那一版沒有這個系統的檔，當作沒有新版（{e}）", crate::quota_core::iso_secs(crate::heartbeat::now_ms() as i64))]);
+            elog!("[ASN] 更新：官網最新那一版沒有這個系統的檔，當作沒有新版（{e}）");
             None
         }
         r => r.map_err(|e| format!("檢查更新失敗：{e}"))?,
