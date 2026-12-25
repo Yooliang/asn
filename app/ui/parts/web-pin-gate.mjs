@@ -5,7 +5,7 @@ import { errorText } from '../lib/account/login.mjs'
 import { LOCK_TITLE } from '../lib/web/web-login.mjs'
 import { PIN_DIGITS, PIN_TEXT, pinDigits, waitText } from '../lib/web/web-pin.mjs'
 
-export const PIN_GATE_TEXT = Object.freeze({
+const PIN_GATE_TEXT = Object.freeze({
   create: { title: '建立 PIN', sub: '畫面鎖住時，用這 6 位數字打開。換瀏覽器登入，也是輸入這一組。', button: '建立' },
   enter: { title: LOCK_TITLE, sub: '輸入 PIN 就能接著用，夥伴照常工作。', button: '解鎖' },
   forgot: '忘記 PIN，可以在手機或電腦的 ASN 重設：設定 → 設備 → 網頁登入。',
