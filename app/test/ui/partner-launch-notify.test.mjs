@@ -80,11 +80,11 @@ test('#4973 守門：逾時提示前先看讀畫面在不在跑，不切視窗',
 test('#3945 第一句話沒送出要講清楚請自己送，不只寫紀錄', () => {
   const n = firstMessageNotSentNoticeText('墊底夥伴')
   assert.equal(n.title, '第一句話沒有送出')
-  assert.match(n.body, /「墊底夥伴」已經開好了，但第一句話沒有送出/)
-  assert.match(n.body, /還沒出現在名單上，或同名不只一位/)
+  assert.match(n.body, /「墊底夥伴」還沒上線，第一句話沒有送出/)
+  assert.doesNotMatch(n.body, /已經開好/)
   assert.match(n.body, /請打開它的對話，自己再送一次/)
   const failed = firstMessageNotSentNoticeText('墊底夥伴', '連不上後台')
-  assert.match(failed.body, /（連不上後台）/)
+  assert.match(failed.body, /「墊底夥伴」已經開好了，但第一句話沒有送出（連不上後台）/)
   assert.match(failed.body, /自己再送一次/)
 })
 
@@ -98,7 +98,7 @@ test('#3945 守門：本機第一句話送不出時跳提示，送出失敗也�
   const shown = []
   await sendFirstMessageOrNotice({ target: null, name: '墊底夥伴', text: '你好', send: async () => ({ ok: true }), show: n => shown.push(n) })
   assert.equal(shown.length, 1)
-  assert.match(shown[0].body, /還沒出現在名單上/)
+  assert.match(shown[0].body, /還沒上線/)
 
   const core = new AsnCore({ transport: { send: async () => { throw new Error('network down') } }, store: memStore(), selfNode: 'T', windowName: 'T-ASN', log: () => {} })
   const id = 'T/p_0123456789abcdef0123'
@@ -137,7 +137,9 @@ test('#4214 同名夥伴已在跑：本機前台限定以外的開法沒把第�
   assert.match(src, /const beforeIds = \[\.\.\.core\.friends\.keys\(\)\]/, '送出前先記下名單上已有的代號')
   const iBefore = src.indexOf('const beforeIds = [...core.friends.keys()]'), iLaunch = src.indexOf('partnerLaunchLocal(request)')
   assert.ok(iBefore > 0 && iLaunch > iBefore, '順序：先記下已有代號，再開新夥伴；挪到開窗之後，新夥伴會被當成舊夥伴漏送第一句話')
-  assert.match(src, /resolveNewTyped\(\[\.\.\.core\.friends\.values\(\)\], first\.node, first\.name, beforeIds\)/, '第一句話只送新出現的那位，不送同名舊夥伴')
+  assert.match(src, /find: \(\) => resolveNewTyped\(\[\.\.\.core\.friends\.values\(\)\], first\.node, first\.name, beforeIds\)/, '第一句話只送新出現的那位，不送同名舊夥伴')
+  assert.match(src, /if \(partnerDlg\.node === info\.node && !existingHit\) \{\s+const first = [^\n]*text: foregroundOnly \? '' : partnerDlg\.firstMessage\.trim\(\)/, '已經在跑的那位不等上線：當下已說開場訊息沒送出，3 分鐘後不能再跳一則「還沒上線」；pi 前台的第一句話由命令列帶，不再寄一次')
+  assert.match(src, /\n +void sendWhenOnline\(/, '等上線在背景等，對話框不能一直忙到 3 分鐘')
 })
 
 test('#4088 終端服務裡的夥伴逾時沒上線也算看不見：挑出來通知，文案不講背景也不講改前台', () => {

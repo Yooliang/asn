@@ -2,6 +2,7 @@
 import argparse
 import base64
 import hashlib
+import http.client
 import json
 import os
 import platform
@@ -215,6 +216,20 @@ def api(action, method="GET", body=None, query="", config=None):
         except Exception:
             payload = {"error": "unreadable"}
         return e.code, payload
+    except (OSError, http.client.HTTPException) as exc:
+        why = str(getattr(exc, "reason", "") or exc)[:200]
+        print(f"{action}: {type(exc).__name__} {why}", file=sys.stderr)
+        raise Unreachable(action) from exc
+
+
+class Unreachable(RuntimeError):
+    def __init__(self, action):
+        text = "連不到 ASN，或連線中途斷了，請稍後再試"
+        if action == "send":
+            text += "。這封信不確定有沒有寄出，先問對方有沒有收到再重寄"
+        elif action == "room_post":
+            text += "。這則不確定有沒有貼出去，先用 room_read 看群組再重貼"
+        super().__init__(text)
 
 
 def sanitize(value):
@@ -244,6 +259,8 @@ def own_node_id(config):
     if config.node_id:
         return config.node_id
     status, out = api("whoami", config=config)
+    if status >= 500:
+        raise RuntimeError(f"ASN 暫時沒有回應（HTTP {status}），請稍後再試")
     if status != 200 or not isinstance(out, dict) or not out.get("node"):
         raise RuntimeError("查不到自己的節點編號，先設 ASN_NODE_ID 或確認金鑰")
     return out["node"]

@@ -226,20 +226,19 @@ pub fn find_caller(env: &Env, what: &str) -> R<Caller> {
         }
         return Ok(hit);
     }
-    // 無人值守的收件匣節點（Linux、環境變數與收件匣資料夾皆具備）：寄件視窗＝收件匣名，只准寄信與發言／查群組。
-    // 視窗名只取 ASN_INBOX_NAME（沒設＝節點代號），命令列沒有任何參數能改；收信（recv）不開放，免得和橋搶信。
-    if env.unattended && matches!(what, "寄信" | "查群組") {
+    if env.unattended && matches!(what, "寄信" | "查群組" | "請主持人確認" | "扣受邀者的卡" | "請對方送出執行卡") {
         let name = match env.inbox_name.clone() {
             Some(n) => n,
             None => identity(env, false)?.node,
         };
-        return Ok(Caller { pid: env.self_pid, name, partner_id: None, is_background: false });
+        let partner_id = crate::inbox_mode::own_partner(&crate::inbox_mode::inbox_dir(&env.relay_home));
+        return Ok(Caller { pid: env.self_pid, name, partner_id, is_background: false });
     }
     let why = ev.table_error.map(|e| format!("；讀行程表失敗：{e}")).unwrap_or_default();
-    Err(Fail::new(2, format!("拒絕：找不到呼叫者所屬的 Claude 視窗（只有在 Claude 視窗裡執行才能{what}）{why}\n除錯：加 --whoami 看父行程鏈與 session 對照")))
+    let look = env.prefix("send").unwrap_or_else(|| "asn send".into());
+    Err(Fail::new(2, format!("拒絕：找不到呼叫者所屬的 Claude 視窗（只有在 Claude 視窗裡執行才能{what}）{why}\n除錯：用 {look} --whoami 看父行程鏈與 session 對照")))
 }
 
-/// 機器節點、金鑰、後台網址、門鈴金鑰
 pub struct Ident {
     pub node: String,
     pub base_url: String,
@@ -267,16 +266,27 @@ pub fn identity(env: &Env, need_key: bool) -> R<Ident> {
     Ok(Ident { node, base_url, key, anon, work_dir })
 }
 
-/// 後端錯誤字串（形如「send HTTP 404 not_found」）→ 結束碼 4
 pub fn backend(e: String) -> Fail {
     if crate::err_code::is_connect_failed(&e) {
         Fail::new(4, format!("錯誤：{e}"))
     } else {
-        Fail::new(4, e)
+        Fail::new(4, explain(e))
     }
 }
 
-/// 從「action HTTP 403 forbidden」取狀態碼
+pub fn explain(e: String) -> String {
+    let words = match (http_status(&e), e.rsplit(' ').next().unwrap_or("")) {
+        (_, "unknown_to_node") => "找不到這台設備，或它不是你帳號底下的設備，信沒有寄出。完整位址用 asn who 查",
+        (_, "not_receivable") => "這一位只顯示狀態、不能收信，信沒有寄出。能收信的用 asn who 查",
+        (_, "not_member") => "你不在這個群組，或沒有這個群組。你在的群組用 asn room --rooms 看",
+        (Some(401), _) => "ASN 不認得這台設備的金鑰，可能已經從帳號移除。請本人在這台重新登入 ASN",
+        (Some(429), _) => "太頻繁了，等一分鐘再試",
+        (Some(502..=504), _) => "ASN 暫時連不上，晚點再試",
+        _ => return e,
+    };
+    format!("{e}：{words}")
+}
+
 pub fn http_status(e: &str) -> Option<u16> {
     let i = e.find("HTTP ")?;
     e[i + 5..].split_whitespace().next()?.parse().ok()
