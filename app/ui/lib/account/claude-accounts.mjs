@@ -133,7 +133,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     }
     r.loading = false
   }
-  const reading = new Set()   // 正在讀的節點：同一台不重複送
+  const reading = new Set()
   const loadReports = async nodes => {
     await Promise.all([...new Set(nodes)].filter(n => n && !reading.has(n)).map(async node => {
       reading.add(node)
