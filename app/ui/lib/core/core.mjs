@@ -23,6 +23,7 @@ import { takeChatNote } from '../chat/chat-note.mjs'
 import { createHandedMail } from './handed-mail.mjs'
 import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { applyStatusRow, chunkIds, collectPollIds } from '../chat/sent-status.mjs'
+import { createSendOrder } from '../chat/send-order.mjs'
 import { OLDER_PAGE, firstHistory, hiddenStep, historySince, historyUnsupported, judgeOlder, lastTalkAt, mergeHistory, mergeMine, olderBeforeIso, olderCursor } from '../chat/history.mjs'
 import { READ_DEBOUNCE_MS, batchOf, cleanMarks, lastIncomingAt, readKey, readSyncSignedOut, readSyncUnsupported, unreadAfter } from '../chat/read-sync.mjs'
 import { connReason } from './conn-reason.mjs'
@@ -447,14 +448,13 @@ export class AsnCore {
     this.emit('state')
     this.emit('log', r.id)
     if (already && !visible) { if (quiet) return null }
-    else if (shown && !quiet) this.emit('notify', { kind: 'msg', friend: f, line: text ? plain(text) : noticeOf(photos), sound: 'msg', toast: !visible, hasFile: photos.some(a => a.kind === 'file'), at: t, mine: m.from_node === this.selfNode })
+    else if (shown && !quiet) this.emit('notify', { kind: 'msg', friend: f, line: text ? plain(text, { ai: true }) : noticeOf(photos), sound: 'msg', toast: !visible, hasFile: photos.some(a => a.kind === 'file'), at: t, mine: m.from_node === this.selfNode })
     if (nudge && !quiet && !(already && !visible)) this.emit('notify', { kind: 'nudge', friend: f, line: messageText('nudge_in_toast', { peer: peerName(f.nick) }), sound: 'nudge', toast: !visible, shake: visible })
     if (typeof m.fanout_id === 'string') void this.syncHistory(r.id, { force: true })
     return f
   }
 
-  // ---------- 寄信 ----------
-  // opts.voice＝true：語音通話中辨識出來的句子。寄信帶結構化旗標 voice（收信端的收發室據此提醒夥伴），本機記錄也標上，畫面顯示「語音」小標示
+  #inOrder = createSendOrder()
   async send(id, raw, opts = {}) {
     const voice = opts?.voice === true
     const f = this.friends.get(id)
@@ -464,7 +464,7 @@ export class AsnCore {
     if (text.length > MAX_BODY) return { ok: false, error: `內文超過 ${MAX_BODY} 字` }
     const payload = { to_node: f.node, to_agent: f.agent || undefined, body: text, reply_to: f.replyTo || undefined, from_agent: this.windowName, expects_reply: expectsReplyTo(f), ...this.#personFlag(f), ...(voice ? { voice: true } : {}) }
     let sent
-    try { sent = await this.transport.send(payload) } catch (e) { return this.#fail(id, e) }
+    try { sent = await this.#inOrder(id, () => this.transport.send(payload)) } catch (e) { return this.#fail(id, e) }
     const mid = typeof sent?.id === 'string' ? sent.id : null
     this.#pushMine(id, { k: 'me', text, t: this.now(), ...(mid ? { id: mid } : {}), ...(voice ? { voice: true } : {}) })
     f.waiting = expectsReplyTo(f)
@@ -632,22 +632,25 @@ export class AsnCore {
   }
 
   #markReplied(replyTo, at) {
-    let changed = false
-    for (const lg of this.logs.values()) {
+    const moved = new Set()
+    for (const [id, lg] of this.logs) {
       for (const m of lg) {
         if (m.k === 'me' && m.id === replyTo && !m.repliedAt) {
           m.repliedAt = at
-          changed = true
+          moved.add(id)
         }
       }
     }
-    if (changed) {
-      this.#scheduleSave()
-      this.emit('state')
-    }
+    this.#ticksMoved(moved)
   }
 
-  /** 批次查自己寄出訊息的 delivered_at／acked_at／replied_at */
+  #ticksMoved(ids) {
+    if (!ids.size) return
+    this.#scheduleSave()
+    this.emit('state')
+    for (const id of ids) this.emit('log', id)
+  }
+
   async refreshSentStatus(why = 'poll') {
     if (typeof this.transport.sentStatus !== 'function') return
     if (!STATUS_FORCE_WHY.has(why)) {
@@ -661,22 +664,19 @@ export class AsnCore {
         this.statusAgain = false
         const ids = collectPollIds(this.logs, this.now(), why === 'force' ? new Map() : this.#polledAt)
         if (!ids.length) break
-        let changed = false
+        const moved = new Set()
         for (const batch of chunkIds(ids)) {
           const rows = await this.transport.sentStatus(batch)
           if (!Array.isArray(rows)) continue
           const at = this.now()
           for (const id of batch) this.#polledAt.set(id, at)
           for (const row of rows) {
-            for (const lg of this.logs.values()) {
-              for (const m of lg) if (applyStatusRow(m, row)) changed = true
+            for (const [id, lg] of this.logs) {
+              for (const m of lg) if (applyStatusRow(m, row)) moved.add(id)
             }
           }
         }
-        if (changed) {
-          this.#scheduleSave()
-          this.emit('state')
-        }
+        this.#ticksMoved(moved)
       } while (this.statusAgain)
     } catch (e) { this.log(`sent_status failed (${why}): ${e.message}`) }
     finally {

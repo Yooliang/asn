@@ -2,12 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const RS = new URL('../../src-tauri/src/', import.meta.url).pathname
+const RS = fileURLToPath(new URL('../../src-tauri/src/', import.meta.url))
 const rustFiles = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? rustFiles(path.join(dir, e.name)) : e.name.endsWith('.rs') ? [path.join(dir, e.name)] : []))
 
 test('固定大小的小視窗都走 fixed：Linux 上「不能改大小」會讓視窗變成 200 高', () => {
-  const alone = rustFiles(RS).filter(f => /\.resizable\(false\)/.test(fs.readFileSync(f, 'utf8'))).map(f => path.relative(RS, f))
+  const alone = rustFiles(RS).filter(f => /\.resizable\(false\)/.test(fs.readFileSync(f, 'utf8'))).map(f => path.relative(RS, f).replaceAll('\\', '/'))
   assert.deepEqual(alone, ['media/shot.rs'], '截圖那扇開好後才設成整個螢幕大小，只有 Windows 有')
   const wins = fs.readFileSync(path.join(RS, 'shell/wins.rs'), 'utf8')
   assert.match(wins, /fixed\([^\n]*, \(PROG_W, PROG_H\)\)/)

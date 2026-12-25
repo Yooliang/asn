@@ -1,7 +1,7 @@
 import { headCallView } from '../call/head-call.mjs'
 import { isDisplayOnly } from '../partner/display-only.mjs'
 import { AsnDialog, closeUnlessBusy } from '../core/dialog.mjs'
-import { itemIcon, isDangerItem } from './line-icons.mjs'
+import { LineIcon, itemIcon, isDangerItem } from './line-icons.mjs'
 import { confirmText, copyManualCommand, createModelSwitcher, modelRecord, modelSwitchBlock, submitSwitch } from '../launch/model-switch.mjs'
 import { SUBAGENT_POLL_MS, subagentView } from '../tasks/subagents.mjs'
 import { idleCountOf, taskCountOf, taskView } from '../tasks/tasks.mjs'
@@ -260,12 +260,9 @@ export const OpsMenuButton = {
 </div>`,
 }
 
-/**
- * 現代外觀的「更多」圓鈕（#1421）：選單的外觀、定位與 OpsMenuButton 同一套（搬到 body、position:fixed、不被捲動容器裁掉），只是按鈕是圓形的。
- * 按鈕不用大按鈕區的樣式（現代外觀把大按鈕區整個藏起來）。
- */
 export const MoreMenuButton = {
   name: 'MoreMenuButton',
+  components: { LineIcon },
   props: { items: { type: Array, default: () => [] }, label: { type: String, default: '更多' } },
   emits: ['pick'],
   setup(props, { emit }) {
@@ -358,7 +355,7 @@ const WAKE_TIP = '叫醒這個夥伴，接回原本的對話'
 
 export const ActionBar = {
   name: 'ActionBar',
-  components: { AsnButton, AsnDialog, TakeoverDialog, PartnerOpDialog, PartnerOpStrip, OpsMenuButton, MoreMenuButton, OfflineMenuButton, AsnAvatar, AsnNote, AsnStatus },
+  components: { AsnButton, AsnDialog, TakeoverDialog, PartnerOpDialog, PartnerOpStrip, OpsMenuButton, MoreMenuButton, OfflineMenuButton, AsnAvatar, AsnNote, AsnStatus, LineIcon },
   props: {
     opSlot: { type: Object, default: null },
     opLine: { type: Boolean, default: false },
@@ -464,10 +461,10 @@ export const ActionBar = {
     let subTimer = null
     async function loadSubs() {
       const f = props.friend
-      if (!props.active || !showSubs.value || !f.partnerId) return   // 後台只認夥伴代號（#2900）：名單沒帶代號的不查，不拿名字猜
+      if (!props.active || !showSubs.value || !f.partnerId) return
       try {
         const q = await withTimeout(props.api.subagentsQuery({ partner_id: f.partnerId }), CONSOLE_QUERY_TIMEOUT_MS)
-        if (sameFriend(props.friend, f)) subs.q = q
+        if (sameFriend(props.friend, f)) subs.q = q ?? subs.q ?? { known: false }
       } catch (e) { console.info('[ASN] 子代理查詢', e.message) }
     }
     const opsRetry = createOpsRetry({ run: () => { if (props.friend) void loadOps() }, screen: props.screen, network: props.network })
