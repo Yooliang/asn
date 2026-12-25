@@ -120,7 +120,6 @@ fn 修補_不認得的欄位保留_null_刪欄() {
     assert_eq!(read(d.path(), "asn-onboard.json"), r#"{"version":1,"done":true}"#);
 }
 
-/// #2162 ⑦ 版本：me、onboard 是 1（chats 維持 0）；讀版本 0 的舊檔不改寫，第一次 patch 才補上 `version:1`（並留一份 .v0.bak）；patch 與整份存都不洗掉別人寫的 version
 #[test]
 fn 版本_舊檔讀不改寫_第一次patch才補_patch不能改_chats不加() {
     assert_eq!((MeDoc::VERSION, OnboardDoc::VERSION, ChatsDoc::VERSION, DraftsDoc::VERSION), (1, 1, 0, 0));
@@ -199,7 +198,6 @@ fn 讀取壞檔_回原文_不搬檔不改檔() {
 
 #[test]
 fn 整份存檔_舊檔是壞檔也直接蓋過去_不留備份() {
-    // 整份存的內容就是畫面的全部狀態，覆蓋就是正確結果；save_text 不讀舊檔、不判斷、不搬檔
     let d = tempfile::tempdir().unwrap();
     for (name, file) in [(RawName::Me, "asn-me.json"), (RawName::Onboard, "asn-onboard.json"), (RawName::Chats, "asn-chats.json"), (RawName::Drafts, "asn-chats-drafts.json")] {
         put(d.path(), file, "{壞掉");
@@ -213,7 +211,6 @@ fn 整份存檔_舊檔是壞檔也直接蓋過去_不留備份() {
 fn 整份存檔_舊檔含孤立_surrogate_連續存兩次_不產生備份() {
     let d = tempfile::tempdir().unwrap();
     let old = r#"{"keep":1,"s":"\ud83d"}"#;
-    // 舊檔 serde 讀不了（但其實是 JS 寫得出來的合法內容）：save_text 不讀舊檔，所以不會搬走它、也不會每次都記一行 log
     let mut results = vec![];
     for (name, file) in [(RawName::Me, "asn-me.json"), (RawName::Onboard, "asn-onboard.json"), (RawName::Chats, "asn-chats.json"), (RawName::Drafts, "asn-chats-drafts.json")] {
         put(d.path(), file, old);

@@ -1,13 +1,3 @@
-//! 前端經 `store_load`／`store_save` 讀寫整段文字，這裡讓那兩個指令改走共用設定層：
-//! 名稱用白名單、上限 8,000,000 位元組、每個檔一把鎖、原子寫入、整份存檔原文照寫（不讀舊檔、不搬檔）。
-//! 另有 `patch_json`（欄位級合併：只動指定的頂層欄位，其餘原樣保留）與 `me_flags`（Rust 端讀 `asn-me.json` 三個欄位的唯讀讀法）。
-//! 檔名與位置不變；格式也不變（單行 JSON）。
-//!
-//! 版本（#2162 第 7 張）：`asn-me.json`、`asn-onboard.json` 的 `VERSION = 1`（0→1 只是補上 `version` 欄位，遷移函式是空的）。
-//! 前端改走 `settings_patch` 之後不再整份覆寫，`version` 不會被洗掉；`patch` 不准改 `version`。
-//! 讀到版本 0 的舊檔照常讀、不改寫，第一次經共用層寫入（patch）才補上；整份 `store_save` 仍是原文照寫（不補、也不洗掉前端帶來的值）。
-//! `asn-chats.json` 仍整份存、不加 `version`（`VERSION = 0`）：它是從記憶體整份重組的可重建快取，前端不走 patch，沒有欄位會被洗掉的問題，
-//! 加了版本只會讓每次整份存檔的原文多一個前端不認得的欄位。
 use super::{atomic, CODE_MERGE, CODE_NAME, merge_in, path_in, save_raw_in, slot_of, Doc, Scope, SettingsError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -136,9 +126,6 @@ macro_rules! raw_like {
 }
 raw_like!(MeDoc, OnboardDoc, ChatsDoc, DraftsDoc);
 
-/// 存整份文字（`store_save`）：只檢查 [`MAX_BYTES`]，超過整筆拒絕、原檔不動；其餘**原文照寫**（不 parse、不重新序列化、不讀舊檔、不判斷壞檔、不搬檔：整份存的內容就是畫面的全部狀態，直接蓋過去；寫入失敗時原檔不動）。
-/// 畫面的 `JSON.stringify` 遇到孤立的 surrogate 會輸出 `"\ud83d"`（孤立的半個表情符號），serde_json 讀不了這種字串，
-/// 所以這條路一律不經 serde（以前的 `store_save` 也從不解析）。錯誤是固定的白話句，不含系統原文
 pub fn save_text(dir: &Path, name: RawName, text: &str) -> Result<(), String> {
     if text.len() > MAX_BYTES {
         return Err(TOO_BIG.into());
