@@ -148,6 +148,7 @@ pub async fn poll(client: &reqwest::Client, url: &str, device_code: &str) -> Res
         },
         410 => Ok(Poll::Expired),
         429 if code_of(&v) == "slow_down" => Ok(Poll::Pending),
+        500..=599 => Ok(Poll::Pending),
         _ => Err(error_text(code_of(&v))),
     }
 }
@@ -439,6 +440,20 @@ mod tests {
         assert!(out.contains("https://myasn.app/link/?code=ABCD-2345"), "login 要印出核准網址\n{out}");
         assert!(!out.contains("SECRETKEY_once_only") && !out.contains("DEVICECODE_secret"), "輸出不含金鑰與裝置碼");
         assert_eq!(seen.lock().unwrap().len(), 4);
+    }
+
+    #[tokio::test]
+    async fn 整個流程_等核准時後台一時出錯_繼續等_核准後照樣加入() {
+        let (url, _) = fake_server(vec![
+            (200, START_OK.into()),
+            (502, "<html>bad gateway</html>".into()),
+            (504, "timeout".into()),
+            (500, r#"{"error":"internal"}"#.into()),
+            (200, APPROVED.into()),
+        ]);
+        let d = tempfile::tempdir().unwrap();
+        assert_eq!(login(&reqwest::Client::new(), &url, d.path(), &|_| {}, &crate::key_bind::tests::plain_keys()).await.unwrap(), "t1-box");
+        assert_eq!(crate::secret_file::stored_node_key(d.path(), "t1-box"), "SECRETKEY_once_only");
     }
 
     #[tokio::test]
