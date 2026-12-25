@@ -133,8 +133,32 @@ fn 資料夾顯示名只取最後一段() {
     assert_eq!(folder_label("D:/work/order-plus"), "order-plus");
 }
 
+#[cfg(term_host)]
+#[allow(clippy::await_holding_lock)]
+#[tokio::test]
+async fn _6222_終端核准_門鈴與連線兩條路徑_叫醒後領取_內容對不上的不執行() {
+    use crate::link_run_tests::cmd::{wake_by, Way};
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    for way in Way::BOTH {
+        reset_for_test();
+        let d = TempDir::new().unwrap();
+        let id = "11111111-1111-1111-1111-111111111111";
+        let backend = crate::view_poll::tests::FakeBackend::answering("term_req_take", vec![vec![json!({ "id": id, "kind": "send", "term_id": "1", "body_hash": "b".repeat(64), "enter": false })]]);
+        let relay = crate::relay::Relay::new(backend.url.clone(), "k".into(), "W".into(), "W".into());
+        let terms = crate::launch::term::live_for_test(d.path());
+        register_fake_outgoing("1", id, "實際文字", false);
+        let wake = Arc::new(tokio::sync::Notify::new());
+        let _line = wake_by(way, "term_req", wake.clone()).await;
+        tokio::time::timeout(Duration::from_secs(5), wake.notified()).await.expect("秒級內叫醒");
+        poll_once(&relay, &terms, d.path()).await;
+        let results = backend.bodies("term_req_result");
+        assert_eq!(results.len(), 1, "{way:?}");
+        assert_eq!(results[0], json!({ "id": id, "status": "failed", "detail": "內容雜湊不符" }), "{way:?}：內容和本機等的不一樣就不執行");
+    }
+}
+
 #[cfg(feature = "gui")]
-#[allow(clippy::await_holding_lock)]   // SERIAL 就是要整個測試期間拿著，讓共用全域暫存的測試排隊跑
+#[allow(clippy::await_holding_lock)]
 mod gui_tests {
     use super::*;
     use crate::launch::term::TermSendReq;
