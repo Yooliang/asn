@@ -13,13 +13,13 @@ import { cleanedChatUrl, takeChatLink } from './web-chat-link.mjs'
 
 const hooks = {}
 const idle = typeof document === 'undefined' ? null : createIdleWatch({ session: webSession })
-const backend = createBackend({ base: config.RELAY_URL, session: webSession, prepare: async () => { await idle?.check(); await hooks.login?.prepare() }, onSignedOut: () => hooks.login?.expireFromBackend() })
+const backend = createBackend({ base: config.RELAY_URL, session: webSession, prepare: async () => { await idle?.check(); await hooks.login?.prepare() }, onSignedOut: () => hooks.login?.expireFromBackend(), uplink: () => hooks.services?.link.uplink() ?? null })
 const login = typeof document === 'undefined' ? null : createWebLogin({ session: webSession, base: config.RELAY_URL, anon: config.ANON_KEY, fetchFn: (...a) => globalThis.fetch(...a), page: browserPage(), backend, idle })
 hooks.login = login
 const host = createWebHost({ backend, auth: login, version: config.WEB_VERSION, base: config.RELAY_URL, releases: createSiteReleases({ base: config.RELAY_URL, anon: config.ANON_KEY }) })
 setHost(host)
 idle?.start({ readMinutes: () => host.invoke('auth_web_idle_get'), lock: login.lock })
-if (typeof document !== 'undefined') createWebServices({ backend, session: webSession, base: config.RELAY_URL, anon: config.ANON_KEY, version: config.WEB_VERSION, screen: pageScreen, emit: host.emit })
+if (typeof document !== 'undefined') hooks.services = createWebServices({ backend, session: webSession, base: config.RELAY_URL, anon: config.ANON_KEY, version: config.WEB_VERSION, screen: pageScreen, emit: host.emit })
 if (typeof document !== 'undefined') {
   const page = browserPage()
   takeChatLink({ search: page.search(), storage: page.session, replace: () => page.clean(cleanedChatUrl({ pathname: page.pathname(), search: page.search(), hash: page.hash() }), page.state()) })
