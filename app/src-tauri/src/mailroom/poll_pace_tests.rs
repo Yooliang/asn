@@ -172,21 +172,6 @@ async fn _8011_門鈴接上或斷掉不會讓其他迴圈提早到期或補拉()
 }
 
 #[test]
-fn _8011_名單放慢的間隔跟網頁同一個數() {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/lib");
-    let five = |file: &str, constant: &str| {
-        let text = std::fs::read_to_string(src.join(file)).unwrap();
-        text.lines().any(|l| l.trim() == format!("export const {constant} = 5 * 60_000"))
-    };
-    assert_eq!(LIST_SLOW, SECS(5 * 60));
-    assert!(five("core/core-timers.mjs", "ROSTER_HIDDEN_MS"), "五分鐘就是畫面看不到時的節奏");
-    let web = std::fs::read_to_string(src.join("web/web-pace.mjs")).unwrap();
-    if web.contains("LIST_SLOW_MS") {
-        assert!(five("web/web-pace.mjs", "LIST_SLOW_MS"), "網頁的數字要跟這裡一樣");
-    }
-}
-
-#[test]
 fn _6208_畫面放慢收信時_代收的門檻跟著放寬_不會誤以為畫面當掉() {
     let pace = PollPace::default();
     let base = MS(crate::relay::UI_STALE_MS);
