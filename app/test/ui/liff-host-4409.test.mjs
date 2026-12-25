@@ -170,7 +170,9 @@ test('#4409 LIFF 主機：會員動作照網頁的指令表打到同一個後台
   await host.invoke('relay_group', { action: 'group_invite_preview', body: { code: 'ABCDEFGH' } })
   assert.deepEqual(backend.seen.map(s => s.action), ['room_list', 'room_read', 'room_post', 'group_invite_preview'])
   assert.deepEqual(backend.seen[1].options.query.room, 'r1')
-  assert.deepEqual(backend.seen[2].options.body, { room: 'r1', body: '你好' })
+  const { client_id, ...post } = backend.seen[2].options.body
+  assert.deepEqual(post, { room: 'r1', body: '你好' })
+  assert.match(client_id, /^[0-9a-f-]{36}$/)
   assert.deepEqual(backend.seen[3].options.body, { code: 'ABCDEFGH' })
   for (const cmd of LIFF_BACKEND_COMMANDS) assert.deepEqual(Object.keys(WEB_BACKEND_COMMANDS[cmd]).filter(k => !['action', 'query', 'body'].includes(k)), [], `${cmd} 在網頁版多了回應改寫或錯誤對照，LINE 這邊也要接上`)
 })
