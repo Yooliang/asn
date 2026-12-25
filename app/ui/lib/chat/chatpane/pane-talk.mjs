@@ -1,8 +1,7 @@
-// 對話區（setup 後段）：表情、麥克風、回覆與跳轉、編號長按、念出訊息、通話、語音輸入、同名視窗、Esc、連結點擊。
-// 從 chatpane.mjs 的 setup() 切出來的一段組合函式（#2479 清債，只搬不改）：照原順序被 setup() 呼叫，要用的東西由外面傳進來、做出來的東西回傳。
 import { openLink } from '../../core/tauri.mjs'
 import { handleLinkClick } from '../markdown.mjs'
-import { autoAvatarDataUrl } from '../../avatar/avatar.mjs'
+import { autoAvatarDataUrl, avatarSrc } from '../../avatar/avatar.mjs'
+import { memberFace } from '../../rooms/groups.mjs'
 import { findQuoted, replyTarget, splitQuote } from '../reply-quote.mjs'
 import { keyDir } from '../../photo/photo-nav.mjs'
 import { canCallPartner } from '../../mobile/mobile-call.mjs'
@@ -150,10 +149,13 @@ export function usePaneTalk({
     const onRefMenu = ev => { if (refOf(ev?.target)) ev.preventDefault() }
     const onRefKey = ev => { const r = refOf(ev?.target); if (r) { ev.preventDefault(); openRef(r) } }
     watch(() => props.friend?.id, () => { replying.value = null })
-    const spkOf = m => props.friend?.spk?.[m.fk] ?? null   // 後台給的成員狀態 { vendor, off }；舊後台沒有就是 null（當在線、廠商不明）
+    const spkOf = m => props.friend?.spk?.[m.fk] ?? null
     const spkOff = m => spkOf(m)?.off === true
-    const spkVendorKey = m => String(spkOf(m)?.vendor ?? '') || 'other'   // 發言者的廠商鍵（舊後台沒帶就用通用圖）；圖示由 <asn-avatar> 換成內建固定字串
-    const speakerAv = m => autoAvatarDataUrl(m.av)   // 群組發言者的大頭貼：與個人名單同一套預設圖
+    const spkVendorKey = m => String(spkOf(m)?.vendor ?? '') || 'other'
+    const speakerAv = m => {
+      const face = memberFace(m.fk, props.friend?.partners?.[m.fk])
+      return face ? avatarSrc(face, { avatars: props.avatars }) : autoAvatarDataUrl(m.av)
+    }
     const msgKey = (m, i) => (m.id ? String(m.id) : `${m.t}:${i}`)
     const msgTier = m => tierOf(m)
     const msgStatusTip = m => statusTip(m)
