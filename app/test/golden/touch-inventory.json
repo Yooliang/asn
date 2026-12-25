@@ -1253,6 +1253,24 @@
    "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
+   "key": "title|ui/pages/list/list.html|<input class=\"ghost psm-input\" title=\"headLock ? headLock.psm : null\">",
+   "kind": "title",
+   "file": "ui/pages/list/list.html",
+   "anchor": "<input class=\"ghost psm-input\" title=\"headLock ? headLock.psm : null\">",
+   "status": "變灰說明",
+   "note": "網頁版輸入格變灰，格子裡直接寫「個人訊息請在手機或電腦寫」",
+   "test": "test/ui/web-me-head-7109.test.mjs"
+  },
+  {
+   "key": "title|ui/pages/list/list.html|<select class=\"ghost status-sel\" title=\"headLock ? headLock.status : null\">",
+   "kind": "title",
+   "file": "ui/pages/list/list.html",
+   "anchor": "<select class=\"ghost status-sel\" title=\"headLock ? headLock.status : null\">",
+   "status": "已有觸控替代",
+   "note": "設定「個人」頁的狀態下方有同一句可見文字",
+   "test": "test/ui/web-me-head-7109.test.mjs"
+  },
+  {
    "key": "title|ui/pages/list/list.html|<settings-panel title=\"panelTitle(k, ui.panel[k])\">",
    "kind": "title",
    "file": "ui/pages/list/list.html",

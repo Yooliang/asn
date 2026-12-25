@@ -47,8 +47,8 @@
     <asn-phone-tabs v-if="paneOnly !== ''" :tabs="phoneTabs" :cur="phoneCur" :indicator="phoneIndicator" :dragging="swipe.dragging" :label-of="phoneTabLabel" :icon-of="phoneTabIcon" :dot-of="phoneTabDot" @pick="pickPhoneTab"></asn-phone-tabs>
     <div class="me" v-if="paneOnly === ''">
       <div class="me-av">
-        <button class="dp me-dp" type="button" :class="'st-' + me.status" :style="{ '--h': 205 }" :disabled="avBusy" aria-label="點一下換大頭貼" data-tip="點一下換大頭貼" @click="avMenu = false; avFile.click()" v-bind="avPressOf()"><span><img :src="meAv" alt="我的大頭貼"></span></button>
-        <ul class="av-menu" v-if="avMenu" role="menu" @click.stop>
+        <button class="dp me-dp" type="button" :class="'st-' + me.status" :data-locked="headLock ? '' : null" :style="{ '--h': 205 }" :disabled="avBusy || !!headLock" :aria-label="headLock ? headLock.avatar : '點一下換大頭貼'" :data-tip="headLock ? headLock.avatar : '點一下換大頭貼'" @click="avMenu = false; avFile.click()" v-bind="avPressOf()"><span><img :src="meAv" alt="我的大頭貼"></span></button>
+        <ul class="av-menu" v-if="avMenu && !headLock" role="menu" @click.stop>
           <li><button type="button" role="menuitem" @click="avMenu = false; avFile.click()">換大頭貼…</button></li>
           <li><button type="button" role="menuitem" :disabled="!selfHasUpload" @click="avMenu = false; removeAvatar()">改回自動產生</button></li>
         </ul>
@@ -56,14 +56,13 @@
       <div class="me-info">
         <div class="me-row">
           <span class="ghost nick-input nick-ro" title="要改名請到「設定 → 設備」" aria-label="這台設備的名字">{{ selfDeviceName }}</span>
-          <select class="ghost status-sel" v-model="me.status" aria-label="我的狀態">
+          <select class="ghost status-sel" v-model="me.status" :title="headLock ? headLock.status : null" aria-label="我的狀態">
             <option v-for="(label, key) in MY_STATUS" :key="key" :value="key">({{ label }})</option>
           </select>
           <template v-if="caps.hostAgents"><span class="me-this">這台電腦</span></template>
         </div>
         <div class="me-psm-row">
-          <input class="ghost psm-input" v-model="me.psm" maxlength="60" placeholder="&lt;輸入個人訊息&gt;" aria-label="個人訊息">
-          <!-- 「＋」（#349）：新增夥伴、開終端／接手、等你回答的終端、建立／加入群組；有終端在等你回答時右上角紅點 -->
+          <input class="ghost psm-input" v-model="me.psm" maxlength="60" :disabled="!!headLock" :placeholder="headLock ? headLock.psmHint : '&lt;輸入個人訊息&gt;'" :title="headLock ? headLock.psm : null" aria-label="個人訊息">
           <button class="search-ic plus-btn" type="button" :title="termWaitCount ? `新增（${termWaitCount} 個終端等你回答）` : '新增'" :aria-label="termWaitCount ? `新增，${termWaitCount} 個終端等你回答` : '新增'" @click.stop="openLaunchPicker"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span class="term-badge" v-if="termWaitCount" aria-hidden="true">{{ termWaitCount }}</span></button>
         </div>
         <div class="me-np" v-if="nowPlayingText" role="status">{{ nowPlayingText }}</div>
@@ -279,6 +278,7 @@
         <asn-status v-if="peerVerify && peerVerify.chatNote()" kind="fail" :text="peerVerify.chatNote()"></asn-status>
         <asn-phone-ops-sheet v-if="narrow.opsOpen" :view="narrow.ops" @pick="narrow.pickOps" @close="narrow.closeOps"></asn-phone-ops-sheet>
       </template>
+      <asn-banner-host v-if="paneOnly === 'chat'" only="page_failed"></asn-banner-host>
       <asn-urls-drawer v-if="narrow.urlsOpen && narrow.urlsView" :view="narrow.urlsView" @pick="narrow.pickUrls" @close="narrow.closeUrls"></asn-urls-drawer>
       <asn-dialog v-if="narrow.usageOpen && narrow.usageView" layout="stack" class="m-body" :title="narrow.text.sheetTitle" @close="narrow.closeUsage">
         <usage-sheet :view="narrow.usageView" @since="narrow.sinceUsage"></usage-sheet>
