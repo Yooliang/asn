@@ -46,7 +46,7 @@ impl Core {
     fn tell_empty(&mut self, from: &str, h: &SendHead) {
         let to = Self::node_agent(&h.to_node, h.to_agent.as_deref().unwrap_or(""));
         self.log.line(&format!("mail from {from} to {to} not sent: empty body"));
-        self.tell_window(self.partner_at(from).as_ref(), &format!("[收發室] 你寄給 {to} 的信沒有寄出去：只有第一行抬頭，沒有內文。內文寫在抬頭下面，再傳一次。（這是系統通知，不用回覆。）"));
+        self.tell_window(self.partner_at(from).as_ref(), &format!("（收發室）你寄給 {to} 的信沒有寄出去：只有第一行抬頭，沒有內文。內文寫在抬頭下面，再傳一次。（這是系統通知，不用回覆。）"));
     }
 
     pub(super) fn refuse_send(&mut self, from: &str, h: &SendHead) {
