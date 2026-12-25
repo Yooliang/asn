@@ -129,7 +129,9 @@ export const AsnDialog = {
       opened.add(entry)
       document.addEventListener('keydown', onKey, true)
       entry.trigger = document.activeElement
-      ;(box.value?.querySelector(props.initialFocus || ':not(*)') ?? box.value)?.focus()
+      const first = box.value?.querySelector(props.initialFocus || ':not(*)')
+      ;(first ?? box.value)?.focus()
+      if (first?.matches('input')) first.select()
     })
     onBeforeUnmount(() => {
       gone = true
