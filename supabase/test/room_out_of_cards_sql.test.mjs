@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tools/schema-lib.mjs'
 
 closeAtEnd()
-const F = '20261224486000_room_out_of_cards.sql'
+const F = '20261224489100_room_out_of_cards.sql'
 const down = readMigration(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'

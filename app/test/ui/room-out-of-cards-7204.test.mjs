@@ -13,8 +13,8 @@ function rig(reply) {
     read: async () => ({ messages: [...msgs], last_seq: msgs.length }),
     post: async b => { msgs.push({ seq: msgs.length + 1, from: '~u:me', body: b.body, mentions: [], at: new Date(1_700_000_000_000).toISOString(), from_kind: 'human', trust: 'owner' }); return { seq: msgs.length, mentions: [], ...reply(b.body) } },
   }
-  let t = 1_700_000_000_000
-  return createRoomHub({ invoke: async () => ({}), roomApi, groupApi: { confirmList: async () => ({ confirms: [] }) }, selfNode: 'n1', windowName: '', now: () => ++t })
+  const t = 1_700_000_000_000
+  return createRoomHub({ invoke: async () => ({}), roomApi, groupApi: { confirmList: async () => ({ confirms: [] }) }, selfNode: 'n1', windowName: '', now: () => t })
 }
 const texts = hub => hub.view(ROOM).map(e => (e.k === 'sys' ? `（${e.text}）` : e.text))
 
