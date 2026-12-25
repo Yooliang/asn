@@ -93,6 +93,7 @@ impl Core {
         if let Err(e) = self.typed_book.follow(id, turn) {
             self.log.line(&format!("id={id} cannot note that it reached the window: {e}"));
         }
+        self.forget_cut(id);
         self.mark_injected(id).await;
     }
 

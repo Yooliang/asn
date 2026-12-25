@@ -460,6 +460,10 @@ impl Core {
         self.ledger.cut.insert(id.into(), self.now);
     }
 
+    pub(super) fn forget_cut(&mut self, id: &str) {
+        self.ledger.cut.remove(id);
+    }
+
     pub(super) fn cut_short(&self, id: &str) -> bool {
         self.ledger.cut.get(id).is_some_and(|at| self.now.saturating_sub(*at) < AWAIT_GRACE_MS)
     }
@@ -586,7 +590,6 @@ impl Core {
         if let Some(slip) = self.ledger.slips.get_mut(id) {
             slip.taken_at = Some(self.now);
         }
-        self.ledger.cut.remove(id);
         true
     }
 
@@ -606,6 +609,7 @@ impl Core {
                 continue;
             }
             self.ledger.slips.remove(id.as_str());
+            self.forget_cut(id);
             self.note_acked(std::slice::from_ref(id));
             self.ledger.owed.insert(slip.room, ());
         }
