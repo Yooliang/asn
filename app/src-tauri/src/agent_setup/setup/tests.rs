@@ -355,6 +355,18 @@ fn 重新登入_有失效證據或沒登入_才用手機登入_而且不安裝()
     assert_eq!(c.install.get(), 0);
 }
 
+#[cfg(unix)]
+#[test]
+fn _7701_不能用的那支_不拿來登入也不重裝_寫出原因() {
+    let refused = || Existing::Refused("請在這台電腦的終端機登入", "細節".into());
+    let ((d, _, c), _) = with_evidence(Some("x"), || run_relogin(refused(), LoginState::Out, Outcome::Verified, None));
+    assert_eq!(d.finish, Finish::NeedTerminal("請在這台電腦的終端機登入".into()));
+    assert_eq!((c.install.get(), c.login.get()), (0, 0));
+    let (d, _, c) = run_full(refused(), Ok("x"), LoginState::Out, Outcome::Verified);
+    assert_eq!(d.finish, Finish::NeedTerminal("請在這台電腦的終端機登入".into()));
+    assert_eq!((c.install.get(), c.login.get()), (0, 0));
+}
+
 #[test]
 fn 重新登入_看不出登入狀態就停下來_不蓋掉現有的登入() {
     let ((d, _, c), _) = with_evidence(Some("x"), || run_relogin(Existing::Healthy("2.1.316".into()), LoginState::Unknown("讀不到".into()), Outcome::Verified, None));
