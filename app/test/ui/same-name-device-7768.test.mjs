@@ -35,6 +35,14 @@ test('#7768 兩台各有一位同名夥伴：名字後面補設備名，沒有�
   assert.deepEqual(w.names(), ['小助手（客廳筆電）', '小助手（書房電腦）', '記帳員'].sort())
 })
 
+test('#7768 設備沒取名：寫「電腦（代號末 4 碼）」，兩台都沒名字也分得出來', async t => {
+  const w = await open(t, [{ ...PAIR[0], id: 'nq0000a1b2', name: '' }, { ...PAIR[1], id: 'nq0000c3d4', name: '' }])
+  const got = w.names().filter(n => n.startsWith('小助手'))
+  assert.deepEqual(got, [...new Set(got)])
+  assert.match(got.join(), /A1B2/i)
+  assert.match(got.join(), /C3D4/i)
+})
+
 test('#7768 其中一位改名、封存，或同名的兩位在同一台：只寫名字', async t => {
   const w = await open(t, PAIR)
   w.members = [PAIR[0], { ...PAIR[1], agents: [{ ...PAIR[1].agents[0], name: '小幫手' }] }]

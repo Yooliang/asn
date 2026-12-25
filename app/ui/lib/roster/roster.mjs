@@ -212,5 +212,5 @@ export function markTwins(friends, deviceOf) {
   const nodes = new Map()
   for (const f of rows) nodes.set(nameOf(f), (nodes.get(nameOf(f)) ?? new Set()).add(f.node))
   for (const f of friends) delete f.twinDevice
-  for (const f of rows) if (nodes.get(nameOf(f)).size > 1) f.twinDevice = deviceOf(f.node)
+  for (const f of rows) if (nodes.get(nameOf(f)).size > 1) f.twinDevice = deviceOf(f.node) || unnamedLabelOf(f.node, { friends })
 }
