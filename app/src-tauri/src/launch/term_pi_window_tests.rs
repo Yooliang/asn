@@ -110,3 +110,13 @@ fn _7855_終端服務裡的_pi_算進監看名單_沒有名字的_pi_面板不�
     assert!(matches!(rig.svc.relabel_partner("小皮", "小乙"), Relabel::Done { rows: 1 }));
     assert_eq!(rig.svc.mux_snapshot().unwrap().partners.iter().map(|m| m.label.as_str()).collect::<Vec<_>>(), ["小乙"]);
 }
+
+#[test]
+fn _7855_名字只算這次終端服務裡的夥伴列() {
+    let of = |live, mux, partner| live_partner_label(live, mux, partner, (7, Some(9)), "3", "ASN:3 小皮");
+    assert_eq!(of(Some((7, 9)), true, true), Some("小皮"));
+    assert_eq!(of(None, true, true), Some("小皮"));
+    assert_eq!(of(Some((7, 8)), true, true), None);
+    assert_eq!(of(Some((7, 9)), false, true), None);
+    assert_eq!(of(Some((7, 9)), true, false), None);
+}
