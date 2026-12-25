@@ -103,9 +103,10 @@ export function stripPhotoLines(text, n) {
   return lines.slice(cut).join('\n')
 }
 
+export const photoLines = photos => (photos ?? []).map(p => photoText(p.name, '', p.kind)).join('\n')
+
 export const isThumb = v => typeof v === 'string' && v.length <= THUMB_MAX_CHARS && THUMB_RE.test(v)
 
-// 信件的 attachments → 乾淨的清單：只留白名單欄位；編號不是 uuid 的丟掉；縮圖不是 webp data URL 就不用；最多 4 筆
 export function normalizePhotos(v) {
   if (!Array.isArray(v)) return []
   const num = x => (Number.isInteger(x) && x > 0 && x < 1e9 ? x : null)
@@ -216,9 +217,8 @@ export function friendlyPhotoError(msg) {
   return e || '照片沒有傳出去。'
 }
 
-// ---- 一次選多張（#1497）：依序一張一張送；一張失敗只記下來，接著送下一張 ----
-// items＝選到的檔；sendOne(item, i) 送一張（失敗丟錯或回 { ok: false, error }）；onStep(i, n) 開始第 i 張時呼叫
-// → { sent, failed: [{ name, error }], skipped }（skipped＝超過 PICK_MULTI_MAX 沒送的張數）
+const isPhotoItem = x => x?.kind === 'image' || /^image\//.test(String(x?.type ?? ''))
+
 export async function sendInOrder(items, sendOne, onStep = () => {}, max = PICK_MULTI_MAX) {
   const list = [...(items ?? [])].filter(Boolean)
   const todo = list.slice(0, max)
@@ -226,26 +226,28 @@ export async function sendInOrder(items, sendOne, onStep = () => {}, max = PICK_
   let sent = 0
   for (let i = 0; i < todo.length; i++) {
     onStep(i, todo.length)
+    let noted = false
     try {
       const r = await sendOne(todo[i], i)
+      noted = r?.noted === true
       if (r && r.ok === false) throw new Error(r.error || SEND_FAILED_TEXT)
       sent++
     } catch (e) {
-      failed.push({ name: String(todo[i]?.name ?? `第 ${i + 1} 張`), error: friendlyPhotoError(e?.message ?? e) })
+      failed.push({ name: String(todo[i]?.name ?? `第 ${i + 1} 張`), error: friendlyPhotoError(e?.message ?? e), noted })
     }
   }
-  return { sent, failed, skipped: list.length - todo.length }
+  return { sent, failed, skipped: list.length - todo.length, unit: list.every(isPhotoItem) ? '張' : '個' }
 }
 
-// 送到第幾張的提示
+export const allNoted = ({ failed, skipped }) => failed.length > 0 && !(skipped > 0) && failed.every(f => f.noted === true)
+
 export const queueStepText = (i, n) => (n > 1 ? `傳送中 ${i + 1}／${n}…` : '處理中…')
 
-// 送完的一句：全部成功回空字串（不留訊息）；一張的照舊只寫原因；多張寫幾張成功、哪幾張失敗、為什麼
-export function queueSummary({ sent, failed, skipped }) {
+export function queueSummary({ sent, failed, skipped, unit = '張' }) {
   const n = sent + failed.length
-  const more = skipped > 0 ? `一次最多 ${PICK_MULTI_MAX} 張，另外 ${skipped} 張沒有送出，請再選一次。` : ''
+  const more = skipped > 0 ? `一次最多 ${PICK_MULTI_MAX} ${unit}，另外 ${skipped} ${unit}沒有送出，請再選一次。` : ''
   if (!failed.length) return more
   if (n === 1) return failed[0].error + (more ? ' ' + more : '')
   const list = failed.map(f => `${f.name}（${f.error}）`).join('、')
-  return `${sent} 張已傳出，${failed.length} 張沒有傳出：${list}${more ? ' ' + more : ''}`
+  return `${sent ? `${sent} ${unit}已傳出，` : ''}${failed.length} ${unit}沒有傳出：${list}${more ? ' ' + more : ''}`
 }
