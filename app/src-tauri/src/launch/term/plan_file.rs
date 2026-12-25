@@ -21,18 +21,19 @@ fn plan_path<F: Fs>(fs: &F, shown: &str, home: &Path, config_env: Option<OsStrin
     (real.parent() == Some(plans.as_path()) && real.extension().is_some_and(|e| e == "md")).then_some(real)
 }
 
-/// 解析前先照字面核對：`~` 展開後要以 plans 資料夾開頭；兩個斜線開頭、含 `..` 的不收
 fn written_under(shown: &str, home: &Path, plans: &Path) -> Option<PathBuf> {
     let slashed = |s: &str| s.replace('\\', "/");
     let shown = slashed(shown);
     if shown.starts_with("//") || shown.split('/').any(|part| part == "..") {
         return None;
     }
-    let full = match shown.strip_prefix("~/") {
-        Some(rest) => format!("{}/{rest}", slashed(&home.to_string_lossy()).trim_end_matches('/')),
-        None => shown.clone(),
-    };
     let prefix = format!("{}/", slashed(&plans.to_string_lossy()).trim_end_matches('/'));
+    let from_cwd = shown.rfind('/').filter(|&at| prefix.ends_with(&format!("/{}", &shown[..=at])));
+    let full = match (shown.strip_prefix("~/"), from_cwd) {
+        (Some(rest), _) => format!("{}/{rest}", slashed(&home.to_string_lossy()).trim_end_matches('/')),
+        (None, Some(at)) => format!("{prefix}{}", &shown[at + 1..]),
+        (None, None) => shown.clone(),
+    };
     let path = PathBuf::from(&full);
     (full.starts_with(&prefix) && path.is_absolute()).then_some(path)
 }
