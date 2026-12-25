@@ -7,12 +7,25 @@ on:
       - 'app/**'
       - 'shared/**'
       - 'docs/release/**'
+      - 'docs/design/MAIL-HEADER.md'
+      - 'docs/設定值清單.md'
+      - 'docs/通知種類.md'
+      - 'site_official/public/ads.json'
+      - 'site_official/public/update/latest.json'
       - 'supabase/migrations/**'
       - 'supabase/rollback/**'
       - 'supabase/test/**'
       - 'supabase/tools/**'
       - 'ci/run-root-tests.mjs'
+      - 'supabase/functions/_shared/action_retry.json'
+      - 'supabase/functions/_shared/asn_presence.ts'
+      - 'supabase/functions/_shared/card_quota.ts'
+      - 'supabase/functions/_shared/groups.ts'
       - 'supabase/functions/_shared/login_domains.json'
+      - 'supabase/functions/_shared/login_link_cases.json'
+      - 'supabase/functions/_shared/reserved_sender_cases.json'
+      - 'supabase/functions/_shared/term_view_contract.json'
+      - 'supabase/functions/_shared/waiting_notice.ts'
       - 'supabase/functions/_shared/secret_remote.ts'
       - '.github/workflows/asn-linux-build.yml'
       - 'ci/retry-external.sh'
@@ -44,6 +57,7 @@ jobs:
       smoke: ${{ steps.s.outputs.smoke }}
       sql: ${{ steps.s.outputs.sql }}
       core: ${{ steps.s.outputs.core }}
+      rust: ${{ steps.s.outputs.rust }}
     steps:
       - if: github.event_name == 'pull_request'
         continue-on-error: true
@@ -61,17 +75,19 @@ jobs:
           EVENT: ${{ github.event_name }}
           PR: ${{ github.event.pull_request.number }}
           MERGE_SHA: ${{ github.sha }}
+          HEAD_REF: ${{ github.head_ref }}
         run: |
           set -u
-          win=true; adr=true; smk=true; sql=true; core=true
+          win=true; adr=true; smk=true; sql=true; core=true; rust=true
           if [ "$EVENT" = "pull_request" ]; then
             echo "本輪測的合併提交：pull/$PR/merge=$MERGE_SHA"
             if files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')" && [ -n "$files" ]; then
-              win=false; adr=false; smk=false; sql=false; core=false
+              win=false; adr=false; smk=false; sql=false; core=false; rust=false
               if ! scoped="$(printf '%s\n' "$files" | env -u GH_TOKEN node ci/scope.mjs --workflow .github/workflows/asn-linux-build.yml)" || [ "$scoped" != run=false ]; then core=true; fi
+              if [ "$core" = true ]; then if [[ "$HEAD_REF" == pack/* ]] || ! rusted="$(printf '%s\n' "$files" | env -u GH_TOKEN node ci/scope.mjs --rust)" || [ "$rusted" != rust=false ]; then rust=true; fi; fi
               if printf '%s\n' "$files" | grep -Ev '^app/src-tauri/gen/android/' | grep -Eq '^(app/src-tauri/|build/|ci/retry-external\.sh$|ci/rust-dead-code\.mjs$|app/test/golden/rust-dead-code-baseline-windows\.json$|\.github/workflows/asn-linux-build\.yml$)'; then win=true; fi
               if printf '%s\n' "$files" | grep -Eq '^(app/src-tauri/gen/android/|app/src-tauri/(Cargo\.toml|Cargo\.lock|build\.rs|tauri[^/]*\.json)$|\.github/workflows/asn-linux-build\.yml$)'; then adr=true; fi
-              if printf '%s\n' "$files" | grep -Eq '^(app/test/(helpers/tmp-dir\.mjs|golden/op-note-3163\.json)$|docs/(通知種類|design/USAGE-VENDORS)\.md$|release/(asn_cli|github_release|migration_risk|site_record_platforms|tmp_dir)\.mjs$|build/lib/root\.mjs$|ci/(run-root-tests\.mjs|retry-external\.sh)$|app/src-tauri/src/(inbox_mode|secret_remote/link|agent_setup/(device_login|claude_login)|device/device_relay)\.rs$|\.github/workflows/asn-linux-build\.yml$)' || printf '%s\n' "$files" | grep -Evq '^(app/(ui/(pages|parts|shells|themes|img)/|test/|src-tauri/|package(-lock)?\.json$)|docs/|site_official/|site_console/|site_demo/|site_download/|plugins/|deploy/|cloudflare/|archive/|patches/|tools/|release/|build/|ci/|\.github/|(README|AGENTS|CLAUDE|SECURITY|THIRD_PARTY_NOTICES)\.md$|LICENSE$)'; then sql=true; fi
+              if printf '%s\n' "$files" | grep -Eq '^(app/test/(helpers/tmp-dir\.mjs|golden/op-note-3163\.json)$|docs/(通知種類|design/USAGE-VENDORS)\.md$|cloudflare/relay-proxy/worker\.js$|release/(asn_cli|github_release|migration_risk|site_record_platforms|tmp_dir)\.mjs$|build/lib/root\.mjs$|ci/(run-root-tests\.mjs|retry-external\.sh)$|app/src-tauri/src/(inbox_mode|secret_remote/link|agent_setup/(device_login|claude_login)|device/device_relay)\.rs$|\.github/workflows/asn-linux-build\.yml$)' || printf '%s\n' "$files" | grep -Evq '^(app/(ui/(pages|parts|shells|themes|img)/|test/|src-tauri/|package(-lock)?\.json$)|docs/|site_official/|site_console/|site_demo/|site_download/|plugins/|deploy/|cloudflare/|archive/|patches/|tools/|release/|build/|ci/|\.github/|(README|AGENTS|CLAUDE|SECURITY|THIRD_PARTY_NOTICES)\.md$|LICENSE$)'; then sql=true; fi
               if printf '%s\n' "$files" | grep -Eq '^(app/ui/|app/test/smoke/|app/package\.json$|app/package-lock\.json$|build/|release/prep\.mjs$|shared/backend-config\.mjs$|\.github/workflows/asn-linux-build\.yml$)'; then smk=true; fi
               if [ "$core" = false ]; then win=false; adr=false; smk=false; if ! printf '%s\n' "$files" | grep -Eq '^(docs/(通知種類|design/USAGE-VENDORS)\.md$|supabase/)'; then sql=false; fi; fi
             fi
@@ -81,7 +97,8 @@ jobs:
           echo "smoke=$smk" >> "$GITHUB_OUTPUT"
           echo "sql=$sql" >> "$GITHUB_OUTPUT"
           echo "core=$core" >> "$GITHUB_OUTPUT"
-          echo "這一輪：core=$core、windows=$win、android=$adr、smoke=$smk、sql=$sql" >> "$GITHUB_STEP_SUMMARY"
+          echo "rust=$rust" >> "$GITHUB_OUTPUT"
+          echo "這一輪：core=$core、rust=$rust、windows=$win、android=$adr、smoke=$smk、sql=$sql" >> "$GITHUB_STEP_SUMMARY"
 
   sql-tests:
     needs: scope
@@ -117,7 +134,7 @@ jobs:
 
   bridge-check:
     needs: scope
-    if: ${{ needs.scope.outputs.core == 'true' }}
+    if: ${{ needs.scope.outputs.rust == 'true' }}
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -140,7 +157,7 @@ jobs:
 
   headless-test:
     needs: scope
-    if: ${{ needs.scope.outputs.core == 'true' }}
+    if: ${{ needs.scope.outputs.rust == 'true' }}
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -199,7 +216,7 @@ jobs:
 
   android-check:
     needs: scope
-    if: ${{ needs.scope.outputs.core == 'true' }}
+    if: ${{ needs.scope.outputs.rust == 'true' }}
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -546,7 +563,7 @@ jobs:
 
   rust-test:
     needs: scope
-    if: ${{ needs.scope.outputs.core == 'true' }}
+    if: ${{ needs.scope.outputs.rust == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     defaults:
