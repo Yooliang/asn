@@ -135,7 +135,8 @@ test('接線：list.js、m.js 的門鈴把內容交給 roomBells，不再直接�
     assert.ok(/core\.on\('relay-bell', p => \{[^\n]*roomBells\.ring\(p\)/.test(top), `${name} 要把門鈴內容交給 roomBells.ring`)
     assert.ok(!/refreshRooms\('bell'\)|roomsHook\.refresh/.test(top.split('//')[0]), `${name} 門鈴不能繞過分流直接重抓`)
   }
-  assert.ok(list.includes("createRoomBellGate({ refresh: () => void refreshRooms('bell'), take: rooms => void takeRooms(rooms), counter: roomPollCounter })"))
+  assert.ok(list.includes("createRoomBellGate({ refresh: () => refreshRooms('bell'), take: rooms => void takeRooms(rooms), counter: roomPollCounter })"))
+  assert.ok(list.includes("if (!whole || unloaded) roomBells.pull()"))
 })
 
 test('接線：每次重抓群組清單都先告訴 roomBells', () => {
