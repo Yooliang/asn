@@ -83,7 +83,7 @@ export function createTick({ id, db, fetch, readPem, now, sleep, log }) {
       },
       log,
     });
-    return { app: app.id, meter, github, packer, collector: createCollector({ github, meter, readMilestone, readRelease: createRelease({ github, log }), packer, log, conflicts: memo?.conflicts }) };
+    return { app: app.id, meter, github, packer, collector: createCollector({ github, meter, readMilestone, readRelease: createRelease({ github, log }), packer, log, conflicts: memo?.conflicts, ownMachines: memo?.ownMachines }) };
   }
 
 
@@ -115,7 +115,7 @@ export function createTick({ id, db, fetch, readPem, now, sleep, log }) {
   }
 
   async function remember(memo, patch) {
-    const kept = core ? { conflicts: core.collector.conflicts(), ...core.meter.memo() } : {};
+    const kept = core ? { conflicts: core.collector.conflicts(), ownMachines: core.collector.ownMachines(), ...core.meter.memo() } : {};
     await save(AT.memo, JSON.stringify({ ...(memo ?? {}), ...kept, ...patch, id }));
   }
 

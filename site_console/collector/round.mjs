@@ -1,4 +1,5 @@
 import { buildHour, buildMain, buildNow, buildPr, buildProgress, mentionedIssues, rollupChecks, toCheck, typicalSeconds } from './lib.mjs';
+import { createOwn } from './own.mjs';
 import { mergeReview } from './pack-rules.mjs';
 import { MAIN, OVERVIEW, REPO, SUITES } from './queries.mjs';
 
@@ -10,11 +11,12 @@ const slim = (r) => ({
   check_suite_node_id: r.check_suite_node_id, pull_requests: (r.pull_requests ?? []).slice(0, 1).map((p) => ({ number: p.number })),
 });
 
-export function createCollector({ github, meter, readMilestone, readRelease = async () => null, packer, log, conflicts: before = [] }) {
+export function createCollector({ github, meter, readMilestone, readRelease = async () => null, packer, log, conflicts: before = [], ownMachines = {} }) {
   let round = 0;
   let recent = { passed: [], failed: [] };
   let conflicts = before;
   let failedSuites = [];
+  const own = createOwn({ rest: github.rest, log, numbers: ownMachines });
 
   async function listRuns(query, maxPages = 1) {
     let all = [];
@@ -84,7 +86,7 @@ export function createCollector({ github, meter, readMilestone, readRelease = as
     const active = runs.map((r) => r.check_suite_node_id);
     const checks = await suiteChecks([...new Set([...active, ...hourFails.filter((id) => !known.has(id))])]);
     failedSuites = hourFails.map((id) => [id, checks.get(id) ?? known.get(id) ?? []]);
-    return { runs, checks };
+    return { runs, checks, spots: await own.look({ runs, checksBySuite: checks, now }) };
   }
 
   async function collect(now) {
@@ -106,7 +108,7 @@ export function createCollector({ github, meter, readMilestone, readRelease = as
     const [pack, progress, release] = await Promise.all([packer.look(overview), collectProgress({ prNodes, prs, commits, now }), collectRelease(now)]);
     return {
       ...must,
-      now: { slots: SLOTS, ...buildNow({ runs: checking.runs, checksBySuite: checking.checks, typical, ctx, now }) },
+      now: { slots: SLOTS, own: true, ...buildNow({ runs: checking.runs, checksBySuite: checking.checks, spots: checking.spots, typical, ctx, now }) },
       pack,
       hour: buildHour({ ...recent, checksBySuite: new Map(failedSuites), ctx, now }),
       ...progress,
@@ -114,7 +116,7 @@ export function createCollector({ github, meter, readMilestone, readRelease = as
     };
   }
 
-  return { collect, conflicts: () => conflicts };
+  return { collect, conflicts: () => conflicts, ownMachines: own.numbers };
 }
 
 

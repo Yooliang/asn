@@ -19,7 +19,7 @@
   </div>
   <p class="alarm" id="alarm" role="alert" hidden></p>
   <p class="headline" id="headline" hidden>
-    <span class="figure lit"><b id="n-run">0</b><span>台在跑</span></span>
+    <span class="figure lit"><b id="n-run">0</b><span>項在跑</span></span>
     <span class="figure"><b id="n-queue">0</b><span>項排隊</span></span>
     <span class="figure" id="left" hidden><b id="n-left">0</b><span id="left-label">張議題</span></span>
   </p>
@@ -37,8 +37,12 @@
     </section>
   </div>
   <div class="col">
+    <section id="s-own" class="sec own">
+      <header><h2>自己的機器</h2><p id="own-note"></p></header>
+      <div id="own"></div>
+    </section>
     <section id="s-machines" class="sec machines">
-      <header><h2>機器</h2><p id="machines-note"></p></header>
+      <header><h2>GitHub 的機器</h2><p id="machines-note"></p></header>
       <div class="berths" id="berths"></div>
     </section>
     <section id="s-queue" class="sec queue">
