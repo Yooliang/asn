@@ -6,6 +6,7 @@ import { FRAME_EVENT, END_EVENT, WARN_BEFORE_MS, REMOTE_TEXT, openTerm, drawRemo
 import { ENTER_DELAY_MS, createLineSender, pasteLines } from './term-line.mjs'
 import { KEYS_TEXT, droppedGrew, createKeyChain } from './term-keys.mjs'
 import { clearTermSelection, copyNoteInto } from './term-copy.mjs'
+import { PASTE_IMAGE, createAskFocus, takePaste } from './term-paste.mjs'
 import { AsnButton, AsnConfirm } from '../core/ui-kit.mjs'
 const { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } = globalThis.Vue ?? {}
 
@@ -74,12 +75,11 @@ export const RemoteInput = {
         return false
       })
     }
-    // 貼上：自己接，不讓 xterm 當成按鍵送；多行先問
     const onPaste = ev => {
-      const text = ev.clipboardData?.getData('text/plain') ?? ''
-      ev.preventDefault(); ev.stopPropagation()
+      const { text, image } = takePaste(ev)
+      if (image) warn.value = PASTE_IMAGE
       if (!text) return
-      yieldAsk()   // 輸入框那句還在等確認時又貼上別段：那句交還給輸入框
+      yieldAsk()
       if (pasteLines(text) > 1) askPaste.value = text
       else send(text, true)
     }
@@ -104,6 +104,8 @@ export const RemoteInput = {
     watch(phase, p => { if (p === 'typing') flush() })
     watch(phase, p => emit('phase', p), { immediate: true })
     watch(phase, p => { if (p === 'typing' && keyQueue.length) setTimeout(flushKeys, ENTER_DELAY_MS + 50) })
+    const askEl = ref(null), askFocus = createAskFocus({ host, askEl, nextTick, focusTerm: () => term?.focus?.() })
+    watch(() => !!askPaste.value, askFocus.shown)
     const pasteYes = () => { if (answer(true)) return; const t = askPaste.value; askPaste.value = null; send(t, true) }
     const pasteNo = () => { if (!answer(false)) askPaste.value = null }
     const cleanup = () => {
@@ -206,14 +208,14 @@ export const RemoteInput = {
       stop(); finish('')
     })
     onBeforeUnmount(() => { alive = false; stop(); cleanup(); const left = takeLeft(); if (left) emit('unsent', left); if (!props.barInline) emit('status', null) })
-    return { host, hostShown, phase, note, soon, warn, askPaste, again: start, stop, back, sendLine, sendKey, pasteYes, pasteNo, pasteLines, pasteSummary, PASTE_TEXT, TEXT: INPUT_TEXT }
+    return { askEl, host, hostShown, phase, note, soon, warn, askPaste, again: start, stop, back, sendLine, sendKey, pasteYes, pasteNo, pasteLines, pasteSummary, PASTE_TEXT, TEXT: INPUT_TEXT }
   },
   template: `
 <div class="term-view term-remote term-remote-input" :class="{ 'term-desk': !barInline }">
   <p class="term-view-ask" role="status" v-if="barInline && (phase === 'starting' || phase === 'waiting')">{{ TEXT.waiting }}</p>
   <p class="term-view-lost" role="status" v-if="barInline && soon && phase !== 'ended'">{{ TEXT.soon }}</p>
   <p class="term-view-lost" role="alert" v-if="barInline && warn">{{ warn }}</p>
-  <asn-confirm v-if="askPaste" :text="pasteSummary(askPaste, name)" :yes="PASTE_TEXT.yes" :no="PASTE_TEXT.no" @yes="pasteYes" @no="pasteNo"></asn-confirm>
+  <asn-confirm ref="askEl" v-if="askPaste" :text="pasteSummary(askPaste, name)" :yes="PASTE_TEXT.yes" :no="PASTE_TEXT.no" @yes="pasteYes" @no="pasteNo"></asn-confirm>
   <div class="term-wait-cover" role="status" v-if="snap !== null && (phase === 'starting' || phase === 'waiting')"><p class="term-wait-note">{{ TEXT.waitReply }}</p></div>
   <div class="term-view-screen" ref="host" aria-label="別台電腦上的畫面（可以打字）" v-show="hostShown"></div>
   <p class="term-view-lost" role="status" v-if="phase === 'ended'">{{ barInline ? note : '' }}
