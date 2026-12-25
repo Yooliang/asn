@@ -10,6 +10,7 @@
 
 use crate::bridge::core::{BridgeLog, InboxSelf};
 use crate::bridge::roster::{self, Window};
+use crate::poll_pace::{Poll, PollWatch};
 use crate::relay::Relay;
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -134,21 +135,23 @@ pub fn record_of(m: &Value, received_at: &str) -> Value {
     r
 }
 
-// ---- 收信 ---------------------------------------------------------------------------------------
 
-/// 後台 API 的最小介面（正式用 [`Relay`]，測試可換假的）
 pub trait MailApi: Send + Sync + 'static {
     fn call(&self, action: &str, body: Option<Value>) -> impl Future<Output = Result<Value, String>> + Send;
+    fn polls(&self) -> PollWatch {
+        PollWatch::still()
+    }
 }
 
 impl MailApi for Relay {
     fn call(&self, action: &str, body: Option<Value>) -> impl Future<Output = Result<Value, String>> + Send {
         self.api(action, body)
     }
+    fn polls(&self) -> PollWatch {
+        self.link.polls.watch()
+    }
 }
 
-/// 拉一次：新信先寫檔（fsync）才算數，之後才 ack（每批最多 100 封）。回傳這次 ack 的封數。
-/// 寫失敗的那封不 ack（信留在收發室信箱）；ack 失敗回錯誤（信已在檔案裡，下一輪補 ack，不會重複寫）。
 pub async fn pull_once<A: MailApi>(api: &A, store: &mut InboxStore, now_iso: &(dyn Fn() -> String + Sync), log: &(dyn Fn(&str) + Sync)) -> Result<usize, String> {
     let v = api.call("inbox", None).await?;
     let mut ack_ids: Vec<String> = vec![];
@@ -320,13 +323,14 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
     roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await;
     pull!("startup");
     let poll_dur = std::time::Duration::from_millis(cfg.poll_ms.max(10));
-    let mut next_poll = tokio::time::Instant::now() + poll_dur;
+    let mut polls = api.polls();
+    let mut pulled = std::time::Instant::now();
     loop {
         tokio::select! {
-            _ = wake.notified() => { pull!("bell"); next_poll = tokio::time::Instant::now() + poll_dur; }
-            _ = tokio::time::sleep_until(next_poll) => { pull!("poll"); next_poll = tokio::time::Instant::now() + poll_dur; }
+            _ = wake.notified() => { pull!("bell"); pulled = std::time::Instant::now(); }
+            _ = polls.due(Poll::Mail, poll_dur, pulled) => { pull!("poll"); pulled = std::time::Instant::now(); }
             _ = roster_t.tick() => roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await,
-            _ = tick.tick() => { if retry_at.map(|t| now_ms() >= t).unwrap_or(false) { pull!("retry"); next_poll = tokio::time::Instant::now() + poll_dur; } }
+            _ = tick.tick() => { if retry_at.map(|t| now_ms() >= t).unwrap_or(false) { pull!("retry"); pulled = std::time::Instant::now(); } }
             _ = shutdown.notified() => break,
         }
     }
