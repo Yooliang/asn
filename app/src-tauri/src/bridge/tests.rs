@@ -218,9 +218,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
             s.bridge_notices.push(body);
             (200, json!({"ok": true, "notify": "sent"}))
         }
-        "partner_op_pending" if s.op_pending.is_some() => { s.op_pending = s.op_pending.map(|n| n + 1); (200, json!({"ops": []})) }
-        "room_list" if s.room_list_down => { s.room_lists += 1; (503, json!({"error": "boom"})) }
-        "room_list" => { s.room_lists += 1;
+        "partner_op_pending" if s.op_pending.is_some() => { s.op_pending = s.op_pending.map(|n| n + 1); (200, json!({"ops": []})) } "room_list" if s.room_list_down => { s.room_lists += 1; (503, json!({"error": "boom"})) } "room_list" => { s.room_lists += 1;
             let rooms: Vec<Value> = s.rooms.iter().map(|r| json!({"id": r["id"], "name": r["name"], "last_seq": r["last_seq"], "created_at": r["created_at"], "mine": r["mine"]})).collect();
             (200, json!({"rooms": rooms}))
         }

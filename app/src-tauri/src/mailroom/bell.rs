@@ -663,7 +663,7 @@ pub(crate) mod tests {
             }
         }
         let lib = src(crate::settings::src_scan::module_source("lib.rs"));
-        assert_eq!(lib.matches("url, topic, move |ring| ").count(), 1, "lib.rs 只有主程式一個門鈴聽眾（多了要登記並走分流）");
+        assert_eq!(lib.lines().filter(|l| l.contains("url, topic, ") && l.contains("move |ring| ")).count(), 1, "lib.rs 只有主程式一個門鈴聽眾（多了要登記並走分流）");
     }
 
     #[test]
