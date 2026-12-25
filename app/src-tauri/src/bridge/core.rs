@@ -443,7 +443,6 @@ pub struct Core {
     channel_back: HashSet<MailId>,
     /// 重開後要補轉交的群組點名：游標鍵 → (重開前游標, 要補的項目編號)。游標退回後，這之前已處理過的其他點名不再轉交（#845）
     room_redo: HashMap<String, (u64, HashSet<String>)>,
-    /// 其中已經有一封回覆寄失敗的（不再寄後面的、也不 ack）
     reply_fail: HashSet<MailId>,
     reject_notified: HashSet<MailId>,
     room_trig: HashMap<MailId, RoomTrig>,

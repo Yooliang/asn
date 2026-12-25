@@ -15,6 +15,7 @@ pub(super) struct RoomReply {
     pub member: String,
     pub body: String,
     pub first_failed_at: u64,
+    pub client_id: String,
 }
 
 impl RoomReply {
@@ -66,7 +67,8 @@ impl RoomOutbox {
 impl Core {
     pub(super) async fn post_room_reply(&mut self, from: &str, id: &str, r: &RoomRef, text: &str) -> &'static str {
         let behind = self.room_outbox.waits_for(&r.id);
-        let posted = if behind { Err(String::new()) } else { self.post_room_why(r, text).await };
+        let client_id = crate::relay::new_client_id();
+        let posted = if behind { Err(String::new()) } else { self.post_room_as(r, text, &client_id).await };
         let err = match posted {
             Ok(()) => {
                 self.corr_note(self.partner_seen(from).as_ref(), Dir::Replied, from, &format!("群組 {}", r.id), id, text, &[]);
@@ -74,21 +76,21 @@ impl Core {
             }
             Err(e) => e,
         };
-        if (behind || crate::relay::never_sent(&err)) && self.hold_room_reply(from, id, r, text) {
+        if (behind || crate::relay::never_sent(&err)) && self.hold_room_reply(from, id, r, text, client_id) {
             return "queued";
         }
         self.tell_room_reply_failed(from, id, &err).await;
         "false"
     }
 
-    fn hold_room_reply(&mut self, from: &str, id: &str, r: &RoomRef, text: &str) -> bool {
+    fn hold_room_reply(&mut self, from: &str, id: &str, r: &RoomRef, text: &str, client_id: String) -> bool {
         if self.room_outbox.items.len() >= ROOM_OUTBOX_MAX {
             self.log.line(&format!("room reply outbox full, id={id} not kept"));
             return false;
         }
         self.room_outbox.items.push(RoomReply {
             id: id.to_string(), from: from.to_string(), room: r.id.clone(), seq: r.seq, window: r.window.clone(), member: r.member.clone(),
-            body: text.to_string(), first_failed_at: self.now,
+            body: text.to_string(), first_failed_at: self.now, client_id,
         });
         if let Err(e) = self.room_outbox.save() {
             self.room_outbox.items.pop();
@@ -108,7 +110,7 @@ impl Core {
             return;
         }
         while let Some(it) = self.room_outbox.items.first().cloned() {
-            let result = self.post_room_why(&it.room_ref(), &it.body).await;
+            let result = self.post_room_as(&it.room_ref(), &it.body, &it.client_id).await;
             if let Err(e) = &result {
                 if crate::relay::never_sent(e) && now.saturating_sub(it.first_failed_at) < ROOM_OUTBOX_GIVE_UP_MS {
                     self.room_outbox.attempts += 1;

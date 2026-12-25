@@ -51,6 +51,20 @@ async fn 群組回答時剛好斷線_網路回來後自己貼上_只貼一次_�
 }
 
 #[tokio::test]
+async fn 留著的回答每次重貼都用同一個編號() {
+    let (mut h, _) = asked(1).await;
+    let live = std::mem::replace(&mut h.core.relay, dead());
+    answer(&mut h, "只算一則", T0 + 2).await;
+    let saved = std::fs::read_to_string(h.work.path().join("room-reply-outbox.json")).unwrap();
+    let kept = serde_json::from_str::<Value>(&saved).unwrap()[0]["client_id"].as_str().unwrap().to_string();
+    h.core.relay = live;
+    h.core.room_outbox_tick(T0 + 20_000).await;
+    let sent = h.fr.st.lock().unwrap().room_posts[0]["client_id"].as_str().unwrap_or("").to_string();
+    assert!(!kept.is_empty());
+    assert_eq!(sent, kept);
+}
+
+#[tokio::test]
 async fn 前一則還在等時_後一則排在後面_貼上的順序不變() {
     let (mut h, _) = asked(2).await;
     let live = std::mem::replace(&mut h.core.relay, dead());
