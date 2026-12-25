@@ -55,3 +55,20 @@ test('#7878 在甲送出、換到乙才知道沒送到：提示留在甲，不�
   assert.equal(app.state.bar, null)
   assert.match(JSON.stringify(app.hub.view('r0')), /沒有送到/)
 })
+
+test('#7878 按了加入群組又返回：停在清單，加入後清單看得到那個群組', async () => {
+  let joined = false, accept
+  const hostCall = (cmd, args) => {
+    if (cmd === 'relay_rooms') return Promise.resolve({ rooms: joined ? rooms : [] })
+    if (args?.action === 'group_invite_accept') return new Promise(ok => { accept = () => { joined = true; ok({ room_id: 'r0' }) } })
+    return Promise.resolve({ room_name: '甲', inviter_name: '王' })
+  }
+  const app = createLiffApp({ hostCall, nav: () => {}, log: () => {}, every: () => 1 })
+  await app.open({ kind: 'invite', id: 'AbCdEf0123456789_-xyz' })
+  void app.join()
+  await app.open({ kind: 'list' })
+  accept()
+  await settle()
+  assert.equal(app.state.page, 'list')
+  assert.deepEqual(app.state.rooms.map(r => r.id), ['r0', 'r1'])
+})

@@ -178,7 +178,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     api,
     copy: async () => {},
     openRoom: id => void go({ kind: 'room', id }, { replace: true }),
-    refreshRooms: async () => {},
+    refreshRooms: async () => { if (state.page === 'list') await loadRooms() },
     getFriends: () => [],
     getRoom: () => null,
     logOf: () => [],
@@ -234,6 +234,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
   let openSeq = 0
   async function open(route) {
     const seq = ++openSeq
+    if (route?.kind !== 'invite') flow.close()
     if (state.page === 'unusable') return state.page
     if (needConsent) return openConsent(route)
     if (route?.kind === 'invite') {
