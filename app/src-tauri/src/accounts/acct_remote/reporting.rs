@@ -64,21 +64,51 @@ pub fn dropped_line(resp: &Value) -> Option<String> {
     Some(format!("帳號回報有 {n} 筆被後台略過（原因：{}），其餘照常收下", why.join("、")))
 }
 
-/// 定時回報：失敗也繼續，下一輪再試。紀錄在 tick 裡留
-pub async fn report_loop<F, Fut, T>(first: std::time::Duration, every: std::time::Duration, tick: F)
+pub async fn report_loop<F, Fut, T, C, Turned>(polls: crate::poll_pace::PollWatch, first: std::time::Duration, every: std::time::Duration, turned: C, tick: F)
 where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = Result<T, String>>,
+    C: Fn() -> Turned,
+    Turned: std::future::Future<Output = bool>,
 {
-    report_loop_with(&crate::claude_login::WAKE, first, every, tick).await
+    report_loop_on(&crate::claude_login::WAKE, polls, first, every, turned, tick).await
 }
 
-pub async fn report_loop_with<F, Fut, T>(wake: &tokio::sync::Notify, first: std::time::Duration, every: std::time::Duration, tick: F)
+#[cfg(test)]
+pub(crate) async fn report_loop_with<F, Fut, T>(wake: &tokio::sync::Notify, first: std::time::Duration, every: std::time::Duration, tick: F)
 where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = Result<T, String>>,
 {
-    report_loop_paced(wake, first, every, crate::poll_pace::PollWatch::still(), tick).await
+    report_loop_on(wake, crate::poll_pace::PollWatch::still(), first, every, || async { false }, tick).await
+}
+
+pub(super) fn report_due(polls: &crate::poll_pace::PollWatch, every: std::time::Duration, sent: bool, since: std::time::Duration) -> bool {
+    !sent || since >= polls.every(crate::poll_pace::Poll::Mail, every)
+}
+
+pub(crate) async fn report_loop_on<F, Fut, T, C, Turned>(wake: &tokio::sync::Notify, mut polls: crate::poll_pace::PollWatch, first: std::time::Duration, every: std::time::Duration, turned: C, mut tick: F)
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<T, String>>,
+    C: Fn() -> Turned,
+    Turned: std::future::Future<Output = bool>,
+{
+    tokio::time::sleep(first).await;
+    loop {
+        let sent = tick().await.is_ok();
+        let at = Instant::now();
+        loop {
+            let nudged = tokio::select! {
+                _ = polls.refill() => true,
+                _ = wake.notified() => true,
+                _ = tokio::time::sleep(every) => false,
+            };
+            if nudged || report_due(&polls, every, sent, at.elapsed()) || turned().await {
+                break;
+            }
+        }
+    }
 }
 
 pub(crate) async fn report_loop_paced<F, Fut, T>(wake: &tokio::sync::Notify, first: std::time::Duration, every: std::time::Duration, mut polls: crate::poll_pace::PollWatch, mut tick: F)
