@@ -249,3 +249,5 @@ export function queueSummary({ sent, failed, skipped }) {
   const list = failed.map(f => `${f.name}（${f.error}）`).join('、')
   return `${sent} 張已傳出，${failed.length} 張沒有傳出：${list}${more ? ' ' + more : ''}`
 }
+
+export const withFileName = (name, why) => (name ? `「${name}」${why}` : why)

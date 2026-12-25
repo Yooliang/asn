@@ -377,7 +377,7 @@ export const addBarRecord = e => {
 const attachOne = createSendAttachTo({ hub, getCore: () => core, afterRoomPost: pushLog })
 export const sendAttachTo = async (id, item, caption, done) => {
   const r = await attachOne(id, item, caption, done)
-  if (isRoomChat(id) && r?.ok === false) { hub.noteFail(roomIdOf(id), 'send_failed', r.error); pushLog(id) }
+  if (isRoomChat(id) && r?.ok === false) { hub.noteFail(roomIdOf(id), 'send_failed', r.line); pushLog(id) }
   return r
 }
 export const activateTab = id => { if (id !== ui.active && heldForKey(() => activateTab(id))) return; ui.active = id; if (id === panelTabId('setting') && ui.panel.setting === 'devices') { void replacePace.wake(); void launchersPace.wake() }; core.markRead(id); sync(); if (isRoomChat(id) && openedRooms.has(id)) { void hub.read(roomIdOf(id)).then(() => { pushLog(id); sync() }); void hub.loadCards(roomIdOf(id), 'activateTab') } }

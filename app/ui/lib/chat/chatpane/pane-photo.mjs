@@ -21,7 +21,7 @@ import { shotFileName } from '../../photo/shot.mjs'
 import { focusHold } from '../../core/dialog.mjs'
 import { clearAndFocus, focusCompose } from './focus.mjs'
 
-const { ref, onMounted, onBeforeUnmount, nextTick, reactive, computed, onUpdated, watch } = Vue
+const { getCurrentInstance, ref, onMounted, onBeforeUnmount, nextTick, reactive, computed, onUpdated, watch } = Vue
 const recentShown = shownPhotos
 
 export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen, msgsEl, composeEl, tell, untell, fid, scrollDown, followTail }) {
@@ -29,11 +29,16 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
     const failBar = (key, e, owner) => tell(key === 'save' ? 'save_failed' : 'photo_failed', { text: plainMessage(e) }, { friendId: owner })
     const withdrawFor = (owner, key) => { if (fid() === owner) untell(key === 'save' ? 'save_done' : 'photo_step') }
     const ATTACH_WAIT_MS = 180_000
-    const attachAndWait = (photo, caption) => new Promise(resolve => {
+    const self = getCurrentInstance()
+    const sayStep = (...a) => { if (!self.isUnmounted) tell(...a) }
+    const attachAndWait = (photo, caption, owner) => new Promise(resolve => {
       let over = false
       const done = r => { if (over) return; over = true; clearTimeout(t); resolve(r ?? { ok: true }) }
       const t = setTimeout(() => done({ ok: false, error: '等太久沒有結果，請看對話裡有沒有出現' }), ATTACH_WAIT_MS)
-      emit('attach', photo, caption, done)
+      t?.unref?.()
+      if (!self.isUnmounted) emit('attach', photo, caption, done, owner)
+      else if (self.vnode.props?.onAttach) void self.vnode.props.onAttach(photo, caption, done, owner)
+      else done({ ok: false, error: '對話已經關掉' })
     })
     const pending = usePanePending({ props, fid, attachAndWait, scrollDown, followTail, tell, untell, busy: photoBusy })
     const { pendingHere, pendAdd, pendDeliver, onPendAct, onPendNoPrev, onPendSize } = pending
@@ -50,9 +55,9 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
           const res = await pendDeliver(ids[i], caption)
           if (res?.ok !== false) caption = ''
           return res
-        }, (i, n) => { tell('photo_step', { text: queueStepText(i, n) }, { friendId: owner }) })
+        }, (i, n) => { sayStep('photo_step', { text: queueStepText(i, n) }, { friendId: owner }) })
         const summary = queueSummary(r)
-        if (summary) tell(r.failed.length ? 'photo_failed' : 'photo_done', { text: summary }, { friendId: owner })
+        if (summary) sayStep(r.failed.length ? 'photo_failed' : 'photo_done', { text: summary }, { friendId: owner })
         else withdrawFor(owner, 'photo')
         if (caption && !drafts.read(key)) drafts.write(key, caption)
       } finally { photoBusy.value = false }
