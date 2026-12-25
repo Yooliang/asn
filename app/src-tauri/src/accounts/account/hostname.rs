@@ -14,7 +14,7 @@ pub(super) fn read() -> Option<String> {
     None
 }
 
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg(any(test, target_os = "linux"))]
 fn first_label(raw: &str) -> Option<String> {
     let first = raw.trim().split('.').next().unwrap_or("").trim();
     let usable = !first.is_empty() && !first.eq_ignore_ascii_case("localhost") && first != "(none)";
