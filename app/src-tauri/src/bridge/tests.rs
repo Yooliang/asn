@@ -51,13 +51,12 @@ struct FState {
     partner_bad: bool,
     /// 節點信箱一次最多回幾封（0＝不限；真後台是 50，由舊到新）
     inbox_page: usize,
-    /// 新後台：認得 inbox 的 exclude 參數，不回寄給這些視窗名的信（舊後台＝false，參數被忽略）
     honor_exclude: bool,
     inbox_queries: Vec<String>,
     send_fail_reply_to: Vec<String>,
     misroute_notices: Vec<Value>,
-    wait_notices: Vec<Value>,         // 夥伴卡在框上的通知（waiting_notice）收到的請求
-    wait_notice_status: u16,          // 不為 0 就回這個狀態碼
+    wait_notices: Vec<Value>,
+    wait_notice_status: u16,
     wait_notice_reject_partner: bool, // 帶了夥伴代號的回 400（後台不認得那個代號）
     /// 終端服務中斷的通知（mux_down_notice）收到的請求；mux_notice_status 不為 0 就回這個狀態碼；mux_notice_notify 空字串＝sent
     mux_notices: Vec<Value>,
