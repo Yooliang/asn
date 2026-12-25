@@ -108,3 +108,40 @@ test('加入碼用過了：說明斷在半路時要先撤銷那一台', () => wi
     assert.match(r.stderr, /先在「設備」頁點開這一台、按「撤銷」/)
   } finally { await st.close() }
 }))
+
+for (const cut of [false, true]) test(`設備碼過期：${cut ? '等的時候斷過線，才說要先撤銷那一台' : '一直連得上，只叫人重跑'}`, () => withHome(async d => {
+  const st = await startFakeRelay({ node: 'cloudx' })
+  let open = true
+  try {
+    const env = cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url })
+    const run = (...a) => runNode([path.join(d, 'claim.mjs'), '--name', '小真', ...a], env)
+    st.approveAfter = 99
+    assert.equal((await run('--no-wait')).status, 6)
+    const file = fs.readdirSync(d).map(n => path.join(d, n)).find(f => f.endsWith('.json') && fs.readFileSync(f, 'utf8').includes('device-code-secret-123'))
+    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), expires_at: Date.now() + 3000 }))
+    if (cut) { open = false; await st.close() }
+    const r = await run()
+    assert.equal(r.status, 4, r.stderr)
+    assert.match(r.stderr, /設備碼過期了/)
+    assert.equal(/按「撤銷」/.test(r.stderr), cut)
+    assert.equal(fs.existsSync(file), false)
+  } finally { if (open) await st.close() }
+}))
+
+test('room.mjs read：用哪個名字、只看最後幾則，照實告訴後台', () => withHome(async d => {
+  const st = await startFakeRelay({ node: 'cloudx' })
+  try {
+    st.room('g1', ['cloudx~小真'])
+    st.room('g3', ['cloudx'])
+    const env = envOf(d, { ASN_RELAY_URL: st.url })
+    const asked = async (...a) => {
+      assert.equal((await runNode([path.join(d, 'room.mjs'), 'read', '--room', ...a], env)).status, 0)
+      const { room, as_agent, limit } = st.reqs.findLast(q => q.action === 'room_read').query
+      return [room, as_agent, limit]
+    }
+    assert.deepEqual(await asked('g1'), ['g1', '小真', undefined])
+    assert.deepEqual(await asked('g3', '--tail'), ['g3', undefined, '20'])
+    const no = await runNode([path.join(d, 'room.mjs'), 'read'], env)
+    assert.deepEqual([no.status, no.stderr.trim()], [1, '缺少 --room'])
+  } finally { await st.close() }
+}))
