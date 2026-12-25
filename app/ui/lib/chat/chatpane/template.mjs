@@ -163,7 +163,7 @@ export const CHATPANE_TEMPLATE = `
         <!-- LINE 外觀（#1449 第三張）：「＋」旁攤開一顆圖片鈕（同一個選檔 input 與 pickPhoto），表情鈕放在輸入框內右側（同一個 pickerOpen）；其他外觀不輸出 -->
         <button class="lc-more" type="button" v-if="isLine" @mousedown.prevent @click="openLcTools" aria-label="展開附件與更多" title="展開附件與更多" v-show="!termCompose"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <button class="lc-photo" type="button" v-if="isLine" @click="fileEl && fileEl.click()" :disabled="photoBusy" aria-label="傳照片" title="傳照片（也可以直接貼上圖片）" v-show="!termCompose"><line-icon name="photo"></line-icon></button>
-        <textarea ref="composeEl" v-model="draft" @focus="onComposeFocus" @blur="onComposeBlur" @input="onDraftInput" @click="onDraftInput" @keydown="onComposeKey" @keydown.enter.exact="onEnter" @paste="onPaste" :placeholder="composeHint" :title="composeTitle || undefined" aria-label="輸入訊息" :disabled="composeLocked"></textarea>
+        <live-part><textarea ref="composeEl" v-model="draft" @focus="onComposeFocus" @blur="onComposeBlur" @input="onDraftInput" @click="onDraftInput" @keydown="onComposeKey" @keydown.enter.exact="onEnter" @paste="onPaste" :placeholder="composeHint" :title="composeTitle || undefined" aria-label="輸入訊息" :disabled="composeLocked"></textarea></live-part>
         <button class="lc-emo" type="button" v-if="isLine" @click="plusOpen = false; pickerOpen = !pickerOpen" :aria-expanded="pickerOpen" :disabled="displayOnly" aria-label="表情符號" title="表情符號" v-show="!termCompose"><line-icon name="emoji"></line-icon></button>
         <div class="picker lc-picker" v-if="isLine && !lineRow && pickerOpen && !plusOpen" role="menu">
           <button v-for="[code, icon] in EMO" :key="code" type="button" :title="code" @click="insertEmo(code)" role="menuitem">{{ icon }}</button>
@@ -174,7 +174,7 @@ export const CHATPANE_TEMPLATE = `
         <button class="mc-dict mc-mic" :class="{ rec: voice && voice.state.mic.phase === 'recording', busy: voice && (voice.state.mic.phase === 'recognizing' || voice.state.mic.phase === 'starting') }" type="button" v-if="voice && !showDictBtn" @click="micClick" :aria-label="micTip" :aria-pressed="voice.state.mic.phase === 'recording'" :title="micTip">
           <line-icon name="mic"></line-icon>
         </button>
-        <asn-button level="primary" class="composer-send" type="submit" :aria-label="sendLabel" :disabled="composeLocked || !draft.trim()">{{ sendLabel }}</asn-button>
+        <live-part><asn-button level="primary" class="composer-send" type="submit" :aria-label="sendLabel" :disabled="composeLocked || !draft.trim()">{{ sendLabel }}</asn-button></live-part>
       </form>
     </div>
   </div>
