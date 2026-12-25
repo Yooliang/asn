@@ -227,11 +227,10 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
         }
         #[cfg(desktop)]
         if handle.state::<App>().shot.is_none() {
-            let (r6, wd6) = (r.clone(), work_dir.clone());
+            let (r6, r7, wd6) = (r.clone(), r.clone(), work_dir.clone());
             let every = std::time::Duration::from_secs(300);
-            tauri::async_runtime::spawn(acct_remote::report_loop(std::time::Duration::from_secs(5), every, move || report_accounts(r6.clone(), wd6.clone())));
+            tauri::async_runtime::spawn(acct_remote::report_loop(r.link.polls.watch(), std::time::Duration::from_secs(5), every, move || login_turned(r7.clone()), move || report_accounts(r6.clone(), wd6.clone())));
         }
-        // 別台送來的切換指令：背景取，畫面當掉也照樣收（asn#2723）；--shot 截圖模式不動
         #[cfg(desktop)]
         if handle.state::<App>().shot.is_none() {
             start_acct_incoming(handle.clone(), r.clone(), handle.state::<App>().data_dir.clone(), work_dir.clone());

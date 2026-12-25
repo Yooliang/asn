@@ -1,21 +1,14 @@
-// 念出訊息的播放器（不碰瀏覽器與 Tauri：取音檔與播放都由外面注入，好測）。
-//   fetchAudio(text) → Promise<{ mime, audio（base64） }>（金鑰與 HTTP 都在 Rust 端）
-//   createAudio(b64, mime) → { play(): Promise<void>, stop(), onended: fn 可設 }
-// 同一時間只播一則；再按同一則＝停止；按另一則＝換過去。自動念的信排隊（最多 3 則，超過丟掉最舊的）。
 import { BARE_URL } from '../chat/bare-url.mjs'
-import { EMO } from '../chat/text.mjs'
+import { mapFaces } from '../chat/text.mjs'
 import { speechSegments } from './speech-split.mjs'
 
-export const SPEAK_MAX = 900   // 一次最多念這麼多字（後台上限 1000）
+export const SPEAK_MAX = 900
 
-const EMO_CODES = EMO.map(([k]) => k)
-
-/** 訊息內文 → 適合念的文字：拿掉程式碼區塊、網址、表情代碼與排版符號，太長就在句子邊界截斷 */
 export function speakableText(raw, max = SPEAK_MAX) {
   let s = String(raw ?? '')
-  s = s.replace(/```[\s\S]*?```/g, ' ')                 // 程式碼區塊念出來沒意義
-  s = s.replace(new RegExp(BARE_URL.source, 'gi'), ' ')   // 網址
-  for (const c of EMO_CODES) s = s.split(c).join(' ')   // :) (L) 這類舊式表情代碼
+  s = s.replace(/```[\s\S]*?```/g, ' ')
+  s = s.replace(new RegExp(BARE_URL.source, 'gi'), ' ')
+  s = mapFaces(s, () => ' ', { ai: true })
   s = s.replace(/[`*_~#>|]+/g, ' ').replace(/^\s*[-+]\s+/gm, '')
   s = s.replace(/\s+/g, ' ').trim()
   const chars = [...s]
@@ -24,6 +17,8 @@ export function speakableText(raw, max = SPEAK_MAX) {
   const at = Math.max(cut.lastIndexOf('。'), cut.lastIndexOf('！'), cut.lastIndexOf('？'), cut.lastIndexOf('. '), cut.lastIndexOf('\n'))
   return (at > max * 0.5 ? cut.slice(0, at + 1) : cut).trim()
 }
+
+export const SPEAK_FAIL_TEXT = '念出訊息失敗。'
 
 export class TtsPlayer {
   constructor({ fetchAudio, createAudio, onChange = () => {} }) {
@@ -59,7 +54,7 @@ export class TtsPlayer {
   async #playSeg(key, segs, i, gen, pre) {
     let res
     try { res = await (pre ?? this.fetchAudio(segs[i])) }
-    catch (e) { return this.#fail(gen, e?.message || '念出訊息失敗。') }
+    catch (e) { return this.#fail(gen, e?.message || SPEAK_FAIL_TEXT) }
     if (gen !== this.gen) return false
     const nextP = i + 1 < segs.length ? this.fetchAudio(segs[i + 1]) : null
     nextP?.catch(() => {})

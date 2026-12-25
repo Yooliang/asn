@@ -110,7 +110,7 @@ html.toast-page,html.toast-page body{background:transparent}
 .list-pane-drag{display:none;flex:none;width:0;margin:0 -3px;position:relative;cursor:col-resize;touch-action:none;z-index:3}
 .list-pane-drag::after{content:"";position:absolute;top:0;bottom:0;left:-3px;width:6px;cursor:col-resize}
 .shell.merged:not(.only-list):not(.only-chat):not(.narrow-frame) > .list-pane-drag{display:block}
-.list-pane-drag:focus-visible{outline-width:2px;outline-style:solid;outline-offset:-2px}
+.list-pane-drag:focus-visible{outline:0}
 .shell.only-list > .chat-area,.shell.only-chat > .chat-area{display:flex;position:absolute;left:0;right:0;top:32px;bottom:0}
 .shell.only-list > .chat-area{visibility:hidden}
 .shell.only-chat > .chat-area{visibility:visible}
@@ -223,6 +223,7 @@ html.frame-native .titlebar,html.frame-native .rz{display:none}
 .login-avatar::after{content:"";position:absolute;left:5px;right:5px;top:5px;height:46%;border-radius:9px 9px 60% 60%/9px 9px 22% 22%;pointer-events:none}
 .login-h{margin:var(--sp-1) 0 0;font-size:20px}
 .login-sub{margin:0 0 var(--sp-2);text-wrap:balance;font-size:13px}
+.login-url{word-break:break-all;user-select:all}
 .login-card .asn-note,.login-card .asn-status{justify-content:center;text-align:center;text-wrap:balance}
 .login-cancel{align-self:center}
 .login-skip{align-self:center;margin-top:var(--sp-1);padding:2px var(--sp-1);border:0;font:inherit;font-size:12px;opacity:.85;text-decoration:underline;cursor:pointer}
@@ -269,4 +270,4 @@ html.frame-native .win{padding:6px;border:0}
 .g-code{margin:var(--sp-1) 0 6px 28px;padding:6px var(--sp-2);border-width:1px;border-style:solid;border-radius:3px;overflow-x:auto}
 .g-code code{font:12px/1.5 Consolas,"Cascadia Mono",monospace;white-space:pre;user-select:text}
 
-#web-login{position:fixed;inset:0;z-index:9000;display:flex;flex-direction:column}
+#web-login,#web-name{position:fixed;inset:0;z-index:9000;display:flex;flex-direction:column}
