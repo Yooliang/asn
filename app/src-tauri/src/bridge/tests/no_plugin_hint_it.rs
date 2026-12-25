@@ -36,9 +36,22 @@ async fn 沒有外掛狀態檔的視窗_備用轉交給照抄就能用的指令_
     assert!(note.contains("沒有載入 ASN 外掛") && note.contains(" send --to <回信位址> --body \"內文\" --no-reply"), "{note}");
     let reply = t.lines().find(|l| l.starts_with("【要回信】")).unwrap();
     let cli = crate::cli::cmd_prefix("send").unwrap();
-    assert!(cli.contains('/') && reply.contains(&format!("請用 {cli} --to u:3cda66252c34 --reply-to {} --no-reply --body \"內文\" 寄回", uid(1))), "照抄就能用，要有完整路徑：{reply}");
+    assert!(cli.contains(['/', '\\']) && reply.contains(&format!("請用 {cli} --to u:3cda66252c34 --reply-to {} --no-reply --body \"內文\" 寄回", uid(1))), "照抄就能用，要有完整路徑：{reply}");
     assert!(!reply.contains("asn_send"), "{reply}");
     assert!(!note.contains("回覆擁有者要用 ```asn"), "{note}");
+}
+
+#[tokio::test]
+async fn 久沒回的提醒_有外掛說_asn_send_沒外掛給同一條回信指令() {
+    for (status, plugin) in [(Some(json!({"state": "idle", "plugin": "asn@0.3.26", "at": T0 + 301_000})), true), (None, false)] {
+        let mut h = ready(status).await;
+        h.forward(own(1), T0).await;
+        h.core.tick(T0 + 301_000).await;
+        let said = h.said();
+        let t = said.iter().find(|x| x.contains("（收發室提醒）")).expect("五分鐘沒回要提醒");
+        let how = if plugin { "asn_send".into() } else { crate::bridge::mail::reply_cmd("u:3cda66252c34", &uid(1)) };
+        assert!(t.contains(&format!("若已處理完請用 {how} 寄回結果")), "{t}");
+    }
 }
 
 #[tokio::test]

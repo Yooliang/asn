@@ -215,6 +215,10 @@ fn send_cmd() -> String {
     crate::cli::cmd_prefix("send").unwrap_or_else(|| "asn-cli send".into())
 }
 
+pub fn reply_cmd(to: &str, id: &str) -> String {
+    format!("{} --to {to} --reply-to {id} --no-reply --body \"內文\"", send_cmd())
+}
+
 fn reply_line_for(m: &Mail, plugin: bool) -> Option<String> {
     if m.expects_reply != Some(true) {
         return None;
@@ -224,7 +228,7 @@ fn reply_line_for(m: &Mail, plugin: bool) -> Option<String> {
     let how = if plugin {
         format!("asn_send（to=回信位址、reply_to=信件編號）或 asn-cli send --to {a} --reply-to {id} --no-reply")
     } else {
-        format!("{} --to {a} --reply-to {id} --no-reply --body \"內文\"", send_cmd())
+        reply_cmd(&a, id)
     };
     Some(format!("【要回信】回信位址={a} 信件編號={id}：在視窗裡直接回答，對方看不到；請用 {how} 寄回。"))
 }
