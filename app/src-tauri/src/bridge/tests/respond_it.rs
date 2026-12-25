@@ -17,7 +17,14 @@ async fn respond_harness() -> H {
     H { core, fr, sink, work, sessions }
 }
 
-/// 轉交指令的（信件編號，收件視窗）
+#[tokio::test]
+async fn 自動回信模式_名單帶上不提供遠端管理的原因() {
+    let h = respond_harness().await;
+    let body = h.fr.st.lock().unwrap().rosters.last().cloned().unwrap();
+    assert_eq!(body["launcher"], Value::Null);
+    assert_eq!(body["launch_closed_reason"], json!(crate::bridge::launcher::CLOSED_RESPOND_MODE), "{body}");
+}
+
 fn heads(said: &[String]) -> Vec<(String, String)> {
     said.iter()
         .map(|t| {
