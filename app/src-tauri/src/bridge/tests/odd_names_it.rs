@@ -55,12 +55,13 @@ async fn 有空白的寄件人_要回信行和提醒裡的指令照抄就寄得�
 #[cfg(unix)]
 #[test]
 fn 特別的名字_回信指令交給殼拆開_收件人還是同一個字() {
+    use crate::nowin::NoWindow;
     for n in NAMES.into_iter().chain(["$HOME", "`id`", "a!b", "$(id)'\"", "W-政策"]) {
         let to = format!("W/{n}");
         let cmd = crate::bridge::mail::reply_cmd(&to, &uid(1));
         let args = cmd.split_once(" --to ").unwrap().1;
         for sh in ["sh", "bash"] {
-            let out = std::process::Command::new(sh).args(["-c", &format!("printf '%s|' {args}")]).output().unwrap();
+            let out = std::process::Command::new(sh).args(["-c", &format!("printf '%s|' {args}")]).no_window().output().unwrap();
             assert_eq!(String::from_utf8_lossy(&out.stdout), format!("{to}|--reply-to|{}|--no-reply|--body|內文|", uid(1)), "{cmd}");
         }
     }
