@@ -12,15 +12,14 @@ function world({ status = 200, body = '{"rev":3}', headers = { etag: '"r3"', 'ca
   const seconds = res => Number(/max-age=(\d+)/.exec(res.headers.get('cache-control') ?? '')?.[1] ?? 0)
   const cache = {
     match: async key => { const e = w.store.get(String(key)); return e && w.now < e.until ? e.res.clone() : undefined },
-    put: async (key, res) => { w.store.set(String(key), { until: w.now + seconds(res) * 1000, res }) },
+    put: async (key, res) => { if (w.full) throw new Error('full'); w.store.set(String(key), { until: w.now + seconds(res) * 1000, res }) },
   }
   w.call = async (path, init = {}) => {
-    const real = [globalThis.fetch, globalThis.caches], waits = []
+    const real = [globalThis.fetch, globalThis.caches]
     globalThis.fetch = async (target, options = {}) => { w.sent.push({ target, headers: options.headers ?? {} }); return new Response(w.body, { status: w.status, headers: w.headers }) }
     globalThis.caches = { default: cache }
     try {
-      const res = await worker.fetch(new Request(ENTRY + path, init), {}, { waitUntil: p => waits.push(p) })
-      await Promise.all(waits)
+      const res = await worker.fetch(new Request(ENTRY + path, init), {})
       return { status: res.status, body: await res.text(), h: n => res.headers.get(n) }
     } finally { [globalThis.fetch, globalThis.caches] = real }
   }
@@ -35,6 +34,14 @@ test('#7404 連續問一百次，後台只被打到一次；過了六十秒才�
   w.now = 60_000; w.body = '{"rev":4}'; w.headers = { ...w.headers, etag: '"r4"' }
   assert.equal((await w.call(CONTENT)).body, '{"rev":4}')
   assert.equal(w.sent.length, 2)
+})
+
+test('#7404 快取寫不進去時，內容和圖照樣給', async t => {
+  t.mock.method(console, 'warn', () => {})
+  const w = world()
+  w.full = true
+  for (const path of [CONTENT, IMG]) assert.deepEqual([(await w.call(path)).status, (await w.call(path)).body], [200, '{"rev":3}'], path)
+  assert.equal(console.warn.mock.callCount(), 4)
 })
 
 test('#7404 內容沒變時不重傳：帶上次的標記回 304、沒有內文；變了就給新的', async () => {

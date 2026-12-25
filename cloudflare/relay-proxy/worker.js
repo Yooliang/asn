@@ -476,11 +476,11 @@ const EXPLORE_IMAGE_TYPES = { webp: 'image/webp', png: 'image/png' }
 const EXPLORE_CORS = { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'etag' }
 const EXPLORE_YEAR = 'public, max-age=31536000, immutable'
 
-async function exploreCached(key, ctx, load) {
+async function exploreCached(key, load) {
   const hit = await caches.default.match(key)
   if (hit) return hit
   const res = await load()
-  if (res && res.status === 200) ctx.waitUntil(caches.default.put(key, res.clone()))
+  if (res && res.status === 200) await caches.default.put(key, res.clone()).catch(() => console.warn('explore cache put failed'))
   return res
 }
 
@@ -494,7 +494,7 @@ async function loadExploreContent() {
 async function loadExploreImage(name, type) {
   const res = await fetch(SUPABASE + '/storage/v1/object/public/explore/' + name, { redirect: 'manual' })
   if (res.status !== 200) return null
-  return new Response(res.body, { headers: { 'content-type': type, 'cache-control': EXPLORE_YEAR, etag: `"${name}"` } })
+  return new Response(await res.arrayBuffer(), { headers: { 'content-type': type, 'cache-control': EXPLORE_YEAR, etag: `"${name}"` } })
 }
 
 function etagMatches(req, etag) {
@@ -502,7 +502,7 @@ function etagMatches(req, etag) {
   return sent.includes(etag.replace(/^W\//, ''))
 }
 
-async function serveExplore(req, u, ctx, image) {
+async function serveExplore(req, u, image) {
   if (req.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: { ...EXPLORE_CORS, 'access-control-allow-methods': 'GET, HEAD', 'access-control-allow-headers': 'if-none-match', 'access-control-max-age': '86400' } })
   }
@@ -510,7 +510,7 @@ async function serveExplore(req, u, ctx, image) {
     return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD, OPTIONS' } })
   }
   const key = u.origin + u.pathname
-  const res = await exploreCached(key, ctx, () => (image ? loadExploreImage(image[1], EXPLORE_IMAGE_TYPES[image[2]]) : loadExploreContent()))
+  const res = await exploreCached(key, () => (image ? loadExploreImage(image[1], EXPLORE_IMAGE_TYPES[image[2]]) : loadExploreContent()))
   if (!res) return new Response(null, { status: image ? 404 : 503, headers: { ...EXPLORE_CORS, 'cache-control': 'no-store' } })
   const etag = res.headers.get('etag')
   const headers = { ...EXPLORE_CORS, 'cache-control': image ? EXPLORE_YEAR : 'no-cache', etag, 'x-content-type-options': 'nosniff' }
@@ -519,13 +519,13 @@ async function serveExplore(req, u, ctx, image) {
 }
 
 export default {
-  async fetch(req, env, ctx) {
+  async fetch(req, env) {
     const u = new URL(req.url)
     if (u.pathname === '/link') return forwardLink(req, env)
     if (u.pathname === LINK_INTERNAL_PATH) return forwardInternal(req, env)
     if (SITE_PATHS.has(u.pathname)) return forwardSite(req, u)
     const image = EXPLORE_IMAGE.exec(u.pathname)
-    if (image || u.pathname === EXPLORE_CONTENT) return serveExplore(req, u, ctx, image)
+    if (image || u.pathname === EXPLORE_CONTENT) return serveExplore(req, u, image)
     const path = u.pathname.startsWith('/v1/') ? u.pathname : '/v1/relay' + (u.pathname === '/' ? '' : u.pathname)
     const direct = /^\/(auth|realtime|storage|rest|graphql)\/v1(\/|$)/.test(u.pathname)
     const target = direct ? SUPABASE + u.pathname + u.search : SUPABASE + '/functions' + path + u.search
