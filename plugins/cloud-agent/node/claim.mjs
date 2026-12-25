@@ -105,7 +105,12 @@ async function reportChannels(file) {
   console.log(`CHANNELS_REPORTED count=${r.data.count ?? channels.length}`)
 }
 
-async function joinWithCode(code, rawName) {
+const engineLine = vendor => {
+  const v = String(vendor ?? '').trim().toLowerCase()
+  return VENDORS.includes(v) && !readEnvFile().ASN_CLOUD_ENGINE ? { ASN_CLOUD_ENGINE: v } : {}
+}
+
+async function joinWithCode(code, rawName, vendor) {
   if (relayKey() || fs.existsSync(cfg.keyFile)) bye(3, '這個頻道已經有節點金鑰了，不重新加入、也不覆蓋（見第 1 節「這台已經有節點時」）')
   const name = cleanName(rawName)
   if (!/^[A-Za-z0-9_-]{8,200}$/.test(code ?? '') || !name) bye(2, '用法：node claim.mjs --join <加入碼> --name <名字>（名字 1 到 40 個字）')
@@ -116,7 +121,7 @@ async function joinWithCode(code, rawName) {
     if (r.status === 200 && r.data.status === 'approved' && typeof r.data.key === 'string' && r.data.key) {
       writeAtomic(cfg.keyFile, r.data.key)
       try { fs.chmodSync(cfg.keyFile, 0o600) } catch {}
-      setEnvFile({ ASN_RELAY_URL: base, ASN_RELAY_ID: r.data.id, ...homePair, ASN_CLOUD_NAMES: name, ASN_CLOUD_JOINED: '1', ASN_CLOUD_VENDOR: null, ASN_CLOUD_ACCOUNT: null })
+      setEnvFile({ ASN_RELAY_URL: base, ASN_RELAY_ID: r.data.id, ...homePair, ASN_CLOUD_NAMES: name, ASN_CLOUD_JOINED: '1', ASN_CLOUD_VENDOR: null, ASN_CLOUD_ACCOUNT: null, ...engineLine(vendor) })
       console.log(`JOINED id=${r.data.id} owner=${r.data.owner_name ?? '（後台沒給）'}`)
       console.log(NEXT_STEP)
       return
@@ -130,7 +135,7 @@ async function joinWithCode(code, rawName) {
 
 async function main() {
   if (opt('--channels')) return reportChannels(opt('--channels'))
-  if (opt('--join')) return joinWithCode(opt('--join'), opt('--name'))
+  if (opt('--join')) return joinWithCode(opt('--join'), opt('--name'), opt('--vendor'))
   if (flag('--report')) {
     if (!relayKey()) bye(2, '還沒有節點金鑰：先跑 node claim.mjs --name <名字> 加入')
     const acct = savedAccount()
@@ -169,7 +174,7 @@ async function main() {
       writeAtomic(cfg.keyFile, r.data.key)
       try { fs.chmodSync(cfg.keyFile, 0o600) } catch {}
       const mine = accountFrom(r.data.account?.vendor, r.data.account?.email)
-      setEnvFile({ ASN_RELAY_URL: base, ASN_RELAY_ID: r.data.id, ...homePair, ...(mine ? {} : { ASN_CLOUD_VENDOR: null, ASN_CLOUD_ACCOUNT: null }), ...(readEnvFile().ASN_CLOUD_NAMES ? {} : { ASN_CLOUD_NAMES: c.name }) })
+      setEnvFile({ ASN_RELAY_URL: base, ASN_RELAY_ID: r.data.id, ...homePair, ...(mine ? {} : { ASN_CLOUD_VENDOR: null, ASN_CLOUD_ACCOUNT: null }), ...(readEnvFile().ASN_CLOUD_NAMES ? {} : { ASN_CLOUD_NAMES: c.name }), ...engineLine(mine?.vendor ?? c.claimed?.vendor) })
       fs.rmSync(cfg.claim, { force: true })
       console.log(`JOINED id=${r.data.id} owner=${r.data.owner_name ?? '（後台沒給）'}`)
       console.log(NEXT_STEP)

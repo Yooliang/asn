@@ -31,7 +31,7 @@ export const cfg = {
   node: env('RELAY_ID'),
   anonKey: env('RELAY_ANON_KEY'),
   names: (env('CLOUD_NAMES') || env('CLOUD_ROSTER_NAME') || 'Agent').split(',').map(s => s.trim()).filter(Boolean),
-  engine: env('CLOUD_ENGINE') || 'agent',
+  engine: env('CLOUD_ENGINE') || env('CLOUD_VENDOR') || 'agent',
   pollMs: Number(env('RECV_POLL_MS') || 120_000),
   inbox: path.join(HOME, 'inbox.jsonl'),
   done: path.join(HOME, 'done.jsonl'),
