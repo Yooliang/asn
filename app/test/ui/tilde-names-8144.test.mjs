@@ -85,16 +85,16 @@ test('後台沒給顯示名稱的舊資料：選單、成員清單、離線、�
 })
 
 test('名字裡塞節點代號、成員代號或 @：不會顯示成別人的名字，選單也不會指到別人', () => {
-  const real = [ME, human('x:aaaa1111', '小良'), ai('n9~小虎', '小虎', '小美', { mine: true, display_label: '小虎（家用機）' })]
-  const names = ['x~小良', '小良 x:0b9c8f3a-1111', 'n9~小虎', 'N9~小虎', 'x:aaaa1111', '小良@x']
+  const real = [ME, human('x:aaaa1111', '阿海'), ai('n9~小虎', '小虎', '小美', { mine: true, display_label: '小虎（家用機）' })]
+  const names = ['x~阿海', '阿海 x:0b9c8f3a-1111', 'n9~小虎', 'N9~小虎', 'x:aaaa1111', '阿海@x']
   names.forEach((name, i) => {
     const fake = human(`x:ffff000${i}`, name)
     for (const members of [[...real, fake], [fake, ...real]]) {
       assert.deepEqual(memberRows(members).filter(r => r.ref === fake.key).map(r => r.label), [name])
-      assert.deepEqual(memberRows(members).filter(r => r.label === '小良').map(r => r.ref), ['x:aaaa1111'])
+      assert.deepEqual(memberRows(members).filter(r => r.label === '阿海').map(r => r.ref), ['x:aaaa1111'])
       for (const { label } of mentionTargets(members)) assert.deepEqual(parseMentions(`@${label} 看`, members), [members.find(m => m.display_label === label).key], `${name} → ${label}`)
-      assert.ok(mentionTargets(members).some(t => t.label === '小良') && mentionTargets(members).some(t => t.label === '小虎（家用機）'))
+      assert.ok(mentionTargets(members).some(t => t.label === '阿海') && mentionTargets(members).some(t => t.label === '小虎（家用機）'))
     }
   })
-  assert.deepEqual(mentionTargets([...real, ...names.map((n, i) => human(`x:ffff000${i}`, n))]).map(t => t.label), ['小良', 'x~小良', '小良 x:0b9c8f3a-1111', '小虎（家用機）'])
+  assert.deepEqual(mentionTargets([...real, ...names.map((n, i) => human(`x:ffff000${i}`, n))]).map(t => t.label), ['阿海', 'x~阿海', '阿海 x:0b9c8f3a-1111', '小虎（家用機）'])
 })
