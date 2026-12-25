@@ -77,6 +77,16 @@ for (const [name, make] of [['poll.py', cloud], ['Muse', muse]]) {
     assert.equal((await at.poll()).new.length, 0, '沒有新信就不再叫醒')
   }))
 
+  test(`#5162 ${name} 打開那一輪還沒有任何對話：之後來的第一封就走帳本，不進舊信箱`, scene({}, async (w, at) => {
+    await at.poll()
+    w.pair('dm-1')
+    w.say('dm-1', '第一封')
+    await at.poll()
+    assert.deepEqual(linesOf(path.join(at.home, 'inbox.jsonl')), [])
+    assert.equal(w.seat('dm-1').cursor.acked_seq, 0, '還沒做，不能算處理完')
+    assert.equal(await at.count(), 1)
+  }))
+
   test(`#5162 ${name} 開關關著：照舊寫信箱、照舊確認，不建立帳本資料夾`, scene({ on: false }, async (w, at) => {
     w.pair('dm-1'); w.group('g1')
     await at.poll()

@@ -2985,6 +2985,7 @@ export class LedgerMail {
     if (!this.ledger.openWriter()) { this.say('writer', '本機帳本有別的程式在寫，這支照舊收信'); return false }
     const boot = ledgerBoot(this.ledger)
     if (boot.error || Object.keys(boot.broken).length) this.log(`ledger boot: ${JSON.stringify(boot.error ?? boot.broken)}`)
+    ensureDir(path.join(this.ledger.root, 'rooms'))
     this.serve()
     return true
   }
@@ -5708,6 +5709,7 @@ class LedgerMail:
         boot = files.ledger_boot(self.ledger)
         if boot.get("error") or boot.get("broken"):
             files.note(f"打開時有問題：{boot}")
+        files.make_dir(os.path.join(self.ledger.root, "rooms"))
         return "error" not in boot
 
     def local(self, act, *args, **more):

@@ -196,6 +196,7 @@ class LedgerMail:
         boot = files.ledger_boot(self.ledger)
         if boot.get("error") or boot.get("broken"):
             files.note(f"打開時有問題：{boot}")
+        files.make_dir(os.path.join(self.ledger.root, "rooms"))
         return "error" not in boot
 
     def local(self, act, *args, **more):

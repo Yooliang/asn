@@ -33,6 +33,7 @@ export class LedgerMail {
     if (!this.ledger.openWriter()) { this.say('writer', '本機帳本有別的程式在寫，這支照舊收信'); return false }
     const boot = ledgerBoot(this.ledger)
     if (boot.error || Object.keys(boot.broken).length) this.log(`ledger boot: ${JSON.stringify(boot.error ?? boot.broken)}`)
+    ensureDir(path.join(this.ledger.root, 'rooms'))
     this.serve()
     return true
   }
