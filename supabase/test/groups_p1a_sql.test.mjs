@@ -208,14 +208,11 @@ test('實跑：邀請——一人使用、24 小時、用掉／過期／撤銷�
   assert.equal((await rpc(db, 'asn_relay_group_invite_revoke', { p_user: U2, p_node: Q2, p_id: c.r.id })).error, 'not_found')
   assert.deepEqual(await rpc(db, 'asn_relay_group_invite_revoke', { p_user: U1, p_node: P1, p_id: c.r.id }), { ok: true })
   assert.equal((await accept(db, c.h)).error, 'invite_revoked')
-  // 碼錯誤：每人每小時 20 次
   for (let i = 0; i < 20; i++) assert.equal((await accept(db, sha('nope' + i), U3, R3)).error, 'invalid_invite')
   assert.equal((await accept(db, sha('nope-x'), U3, R3)).error, 'rate_limited')
-  // 產生邀請：每人每小時 10 組
   const db2 = await boot(); await seedConversation(db2, 2)
   for (let i = 0; i < 10; i++) assert.ok((await invite(db2, {})).r.id)
   assert.equal((await invite(db2, {})).r.error, 'invite_too_many')
-  // 不是自己的節點／不是自己的對話來源
   assert.equal((await invite(db2, { by: U2, node: P1 })).r.error, 'forbidden')
 })
 
