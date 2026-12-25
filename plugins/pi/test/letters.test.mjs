@@ -1,0 +1,175 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { registerHooks } from 'node:module'
+import { ackEntry, nextEntries } from '../inbox.mjs'
+import { claimLetter, createLetters } from '../letters.mjs'
+
+registerHooks({
+  resolve(spec, ctx, next) {
+    if (spec === 'typebox') return { url: 'data:text/javascript,export const Type = new Proxy({}, { get: () => () => ({}) })', shortCircuit: true }
+    return next(spec, ctx)
+  },
+})
+const { default: extension } = await import('../index.ts')
+const { pi: vector } = JSON.parse(fs.readFileSync(new URL('../../../shared/test-vectors/letter-report.json', import.meta.url), 'utf8'))
+const SID = vector.sid
+const [A, B] = [vector.id, '00000000-0000-0000-0000-000000000002']
+
+function temp(t) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-letters-'))
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }))
+  const inbox = path.join(home, '.asn', 'pi-inbox')
+  const at = (...rest) => path.join(inbox, SID, ...rest)
+  const read = file => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : undefined)
+  return {
+    home,
+    inbox,
+    put(id, entry) {
+      fs.mkdirSync(at(), { recursive: true })
+      fs.writeFileSync(at(`${id}.json`), JSON.stringify({ ...entry, id }))
+    },
+    receipt: id => read(at('done', `${id}.json`)),
+    spooled: id => fs.existsSync(at(`${id}.json`)),
+  }
+}
+
+function open(t, box, { throws = false } = {}) {
+  const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, set: globalThis.setInterval }
+  process.env.HOME = process.env.USERPROFILE = box.home
+  const ticks = []
+  globalThis.setInterval = fn => (ticks.push(fn), { unref() {} })
+  const handlers = new Map()
+  const sent = []
+  const state = { idle: true, throws }
+  const pi = {
+    on: (name, fn) => handlers.set(name, [...(handlers.get(name) ?? []), fn]),
+    registerTool: () => {},
+    getSessionName: () => undefined,
+    sendMessage: (message, how) => {
+      if (state.throws) throw new Error('pi 不收')
+      sent.push({ message, how })
+    },
+  }
+  const ctx = { mode: 'tui', cwd: box.home, hasUI: false, isIdle: () => state.idle, sessionManager: { getSessionId: () => SID, getEntries: () => [], getHeader: () => ({}) }, modelRegistry: { getAvailable: () => [], getAll: () => [] } }
+  const fire = async (name, event = {}) => {
+    for (const fn of handlers.get(name) ?? []) await fn(event, ctx)
+  }
+  t.after(() => {
+    globalThis.setInterval = saved.set
+    for (const k of ['HOME', 'USERPROFILE']) saved[k] === undefined ? delete process.env[k] : (process.env[k] = saved[k])
+  })
+  extension(pi)
+  return {
+    sent,
+    state,
+    fire,
+    start: () => fire('session_start'),
+    poll: () => ticks.forEach(fn => fn()),
+    run: async () => { state.idle = false; await fire('agent_start') },
+    settle: async () => { state.idle = true; await fire('agent_settled') },
+    ids: () => sent.map(s => s.message.details.id),
+  }
+}
+
+test('#5162 閒置時收到帳本的信：交進對話留收據，那一輪真的停下來才寫做完；收據不留內文', async t => {
+  const box = temp(t)
+  box.put(A, vector.spool.followed)
+  const pi = open(t, box)
+  await pi.start()
+  pi.poll()
+  assert.deepEqual(pi.ids(), [A])
+  assert.equal(box.spooled(A), false)
+  assert.deepEqual({ ...box.receipt(A), pid: 7, at: vector.receipts.waiting.at }, vector.receipts.waiting)
+  await pi.fire('agent_settled')
+  assert.equal(box.receipt(A).step, 'in', '還沒開始跑的那一次停下來不算')
+  await pi.run()
+  assert.deepEqual({ ...box.receipt(A), pid: 7, at: vector.receipts.running.at }, vector.receipts.running)
+  await pi.settle()
+  assert.deepEqual({ ...box.receipt(A), pid: 7, at: vector.receipts.over.at }, vector.receipts.over)
+  assert.equal(box.receipt(A).pid, process.pid)
+  pi.poll()
+  assert.deepEqual(pi.ids(), [A], '不再交一次')
+})
+
+test('#5162 忙碌時排在後面的信：這一輪停下來就算；還沒輪到它 pi 就關掉，退回去重給', async t => {
+  const box = temp(t)
+  const pi = open(t, box)
+  await pi.start()
+  await pi.run()
+  box.put(A, vector.spool.followed)
+  pi.poll()
+  assert.equal(pi.sent[0].how.deliverAs, 'followUp')
+  assert.deepEqual([box.receipt(A).step, box.receipt(A).ran], ['in', true])
+  box.put(B, vector.spool.followed)
+  pi.poll()
+  await pi.fire('message_start', { message: { role: 'custom', customType: 'asn-mail', details: { id: A } } })
+  await pi.fire('session_shutdown')
+  assert.deepEqual([box.receipt(A).step, box.receipt(B).step], ['over', 'back'], '輪到的算做完，還排著的退回')
+})
+
+test('#5162 pi 不收這一則：退回去，不當成已經交了；重給的同一封照樣收', async t => {
+  const box = temp(t)
+  box.put(A, vector.spool.followed)
+  const pi = open(t, box, { throws: true })
+  await pi.start()
+  pi.poll()
+  assert.deepEqual({ ...box.receipt(A), pid: 7, at: vector.receipts.back.at }, vector.receipts.back)
+  pi.state.throws = false
+  box.put(A, vector.spool.followed)
+  pi.poll()
+  assert.deepEqual([pi.ids(), box.receipt(A).step], [[A], 'in'])
+})
+
+test('#5162 上次當掉留下的收據不擋重給：帳本說還沒做完，橋再放一次就再收一次', async t => {
+  const box = temp(t)
+  fs.mkdirSync(path.join(box.inbox, SID, 'done'), { recursive: true })
+  fs.writeFileSync(path.join(box.inbox, SID, 'done', `${A}.json`), JSON.stringify(vector.receipts.running))
+  box.put(A, vector.spool.followed)
+  const pi = open(t, box)
+  await pi.start()
+  pi.poll()
+  assert.deepEqual(pi.ids(), [A])
+})
+
+test('#5162 舊橋給的信（沒有帳本欄位）照舊：整份移到 done/、內文還在、在 done/ 的不再收', async t => {
+  const box = temp(t)
+  box.put(A, vector.spool.plain)
+  const pi = open(t, box)
+  await pi.start()
+  pi.poll()
+  assert.deepEqual(box.receipt(A), vector.spool.plain)
+  await pi.run()
+  await pi.settle()
+  assert.deepEqual(box.receipt(A), vector.spool.plain, '不寫收據')
+  box.put(A, vector.spool.plain)
+  pi.poll()
+  assert.deepEqual([pi.ids(), box.spooled(A)], [[A], false])
+})
+
+test('#5162 橋先把信收回去了，這邊就不交；兩邊只有一邊拿得到', t => {
+  const box = temp(t)
+  box.put(A, vector.spool.followed)
+  const [entry] = nextEntries(box.inbox, SID, new Set())
+  assert.equal(entry.ledger, true)
+  fs.unlinkSync(path.join(box.inbox, SID, `${A}.json`))
+  assert.equal(claimLetter(box.inbox, SID, A), false)
+  assert.equal(claimLetter(box.inbox, SID, '../x'), false)
+  box.put(A, vector.spool.followed)
+  assert.equal(claimLetter(box.inbox, SID, A), true)
+  assert.equal(claimLetter(box.inbox, SID, A), false)
+})
+
+test('#5162 收據寫不進去要講出來，不當掉', t => {
+  const box = temp(t)
+  fs.mkdirSync(path.join(box.inbox, SID), { recursive: true })
+  fs.writeFileSync(path.join(box.inbox, SID, 'done'), '擋住')
+  const said = []
+  const book = createLetters({ inboxDir: box.inbox, sessionId: SID, pid: 7, log: text => said.push(text) })
+  book.enter(A, false)
+  assert.equal(said.length, 1)
+  assert.match(said[0], /記不下/)
+  ackEntry(box.inbox, SID, A)
+})
