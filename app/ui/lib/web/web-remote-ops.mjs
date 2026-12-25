@@ -1,4 +1,6 @@
 import { isValidModelId } from '../launch/model-id.mjs'
+import { isPartnerId } from '../partner-id.mjs'
+import { NOTE_MAX, OPS, OP_TEXT, REASON } from '../partner/partner-ops.mjs'
 import { CODE_TEXT, FIRST_MAX, NAME_RE, NAME_RULE_ERR } from '../mobile/mobile-launch.mjs'
 import { NODE_ID, UUID, bad } from './web-requests.mjs'
 
@@ -68,4 +70,67 @@ export function launchCancelBody({ id }) {
 export const phoneLikeError = action => e => {
   if (e?.status !== 429) return null
   throw Object.assign(new Error(`${action} HTTP 429 ${e.backendCode || 'rate_limited'}`), { status: 429, backendCode: e.backendCode })
+}
+
+export const PARTNER_NAME_CHARS = 80
+export const OPS_IDS_MAX = 20
+const MODEL_STR = /^[A-Za-z0-9._[\]-]{1,60}$/
+const nodeField = o => { const node = textOf(o, 'node'); if (!NODE_ID.test(node)) throw bad(`電腦代號格式不對：${node}`); return node }
+const okName = n => typeof n === 'string' && n !== '' && chars(n) <= PARTNER_NAME_CHARS && !CONTROL.test(n)
+
+function partnerIdField(o) {
+  const v = o.partner_id
+  if (absent(v) || v === '') return null
+  if (isPartnerId(v)) return v
+  throw bad('夥伴代號格式不對')
+}
+
+function who(pid, name) {
+  if (pid === null && name === null) throw bad('視窗名字不對')
+  return { ...(pid ? { partner_id: pid } : {}), ...(name ? { name } : {}) }
+}
+
+export function partnerOpBody({ body }) {
+  if (!isRecord(body)) throw bad('管理視窗的內容格式不對')
+  const node = nodeField(body)
+  const pid = partnerIdField(body)
+  const n = body.name
+  if (!absent(n) && n !== '' && !okName(n)) throw bad('視窗名字不對')
+  const ids = who(pid, okName(n) ? n : null)
+  const op = textOf(body, 'op')
+  if (!OPS.includes(op)) throw bad(OP_TEXT.unknownOp)
+  if (op === 'rename') throw bad(REASON.webRename)
+  const out = { node, op, ...ids }
+  if (op === 'model') {
+    const m = textOf(body, 'model')
+    if (!MODEL_STR.test(m)) throw bad('模型名稱不對')
+    out.model = m
+  }
+  if (op === 'handover' && !absent(body.note)) {
+    if (typeof body.note !== 'string') throw bad('補充的話格式不對')
+    const t = body.note.trim()
+    if (chars(t) > NOTE_MAX) throw bad(OP_TEXT.noteTooLong)
+    if (t) out.note = t
+  }
+  return out
+}
+
+export function partnerOpsBody({ ids }) {
+  if (Array.isArray(ids) && ids.length >= 1 && ids.length <= OPS_IDS_MAX && ids.every(i => typeof i === 'string' && UUID.test(i))) return { ids }
+  throw bad('要查的操作紀錄格式不對')
+}
+
+export function partnerArchiveBody({ body }) {
+  if (!isRecord(body)) throw bad('封存的內容格式不對')
+  const node = nodeField(body)
+  if (typeof body.archived !== 'boolean') throw bad('要說明是封存還是取消封存')
+  return { node, archived: body.archived, ...who(partnerIdField(body), okName(body.name) ? body.name : null) }
+}
+
+export function partnerUsageSinceBody({ body }) {
+  if (!isRecord(body)) throw bad('重新起算的內容格式不對')
+  const node = nodeField(body)
+  const pid = partnerIdField(body)
+  if (pid === null) throw bad('夥伴代號格式不對')
+  return { node, partner_id: pid }
 }

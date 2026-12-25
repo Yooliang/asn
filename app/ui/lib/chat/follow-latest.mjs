@@ -143,5 +143,7 @@ export function useFollowLatest(msgsEl) {
     else goLatest()
   }
 
-  return { showLatest, goLatest, followTail, noteAsk, noteScroll, noteSize, onLog }
+  const atLatest = () => pinned
+
+  return { showLatest, goLatest, followTail, atLatest, noteAsk, noteScroll, noteSize, onLog }
 }
