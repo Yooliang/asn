@@ -131,25 +131,6 @@ fn _7993_第一次用_claude_兩頁各按一次繼續_都只按_enter() {
 }
 
 #[test]
-fn _8004_專案附的_mcp_照選的那一項走_方向鍵加_enter() {
-    let page = |cursor: usize| {
-        let text = fixture("../claude-2.1.358/mcp-one.txt").replace("  ❯ Continue without", "    Continue without");
-        ["    Use this MCP server", "    Use this and all future", "    Continue without"].get(cursor).map(|l| text.replace(l, &l.replacen("    ", "  ❯ ", 1))).unwrap()
-    };
-    let rig = rig_with(page(2));
-    let o = offer(&rig).unwrap();
-    assert_eq!(labels(&o), vec![(1, "Use this MCP server"), (2, "Use this and all future MCP servers in this project"), (3, "Continue without using this MCP server")]);
-    then(&rig, checks(vec![page(2), page(1), page(0), AFTER.into()]));
-    assert_eq!(rig.svc.window_phone_answer("小乙", &o.hash, 1), Ok(()));
-    assert_eq!(sent(&rig), ["\u{1b}[A", "\u{1b}[A", ENTER]);
-    let many = rig_with(fixture("../claude-2.1.358/mcp-many.txt"));
-    let o = offer(&many).unwrap();
-    assert!(labels(&o).is_empty() && o.text.contains("請打開它的終端選"), "{}", o.text);
-    assert!(many.svc.window_phone_answer("小乙", &o.hash, 1).unwrap_err().contains("沒有這個選項"));
-    assert!(sent(&many).is_empty());
-}
-
-#[test]
 fn 框變了或選項不在_什麼都不送() {
     let rig = rig_with(trust());
     let o = offer(&rig).unwrap();
@@ -396,7 +377,7 @@ fn 守門_沒有夥伴代號的取框與送字只有遠端請求那一支叫得�
     walk(&root, &mut files);
     assert!(files.contains(&perm));
     let tests = root.join("launch/term_window_ask_tests.rs");
-    let code_tests = [root.join("view/perm_login_code_tests.rs"), root.join("launch/term_login_code_tests.rs")];
+    let code_tests = [root.join("view/perm_login_code_tests.rs"), root.join("launch/term_window_startup_tests.rs"), root.join("launch/term_login_code_tests.rs")];
     for f in files.iter().filter(|f| !f.starts_with(&term_dir) && **f != term_rs && **f != perm && **f != perm_code && **f != tests && !code_tests.contains(f)) {
         let text = std::fs::read_to_string(f).unwrap();
         for name in ["window_phone_offer", "window_phone_answer", "askable_window_notices", "login_command_send", "window_login_url", "window_login_code_send"] {
@@ -504,3 +485,5 @@ fn 守門_視窗名那條取框與送字都經程序核對() {
     assert!(body.contains("self.verify_window(&snap)?"), "取框與送字重查都走這一支，核對視窗的程序");
     assert!(body.find("self.verify_window(").unwrap() < body.find("self.screen_of_live_window(").unwrap(), "先核對程序再讀畫面");
 }
+
+mod startup_ask { include!("term_window_startup_tests.rs"); }
