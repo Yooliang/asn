@@ -12,6 +12,7 @@ const item = (f, ctx, key) => menuItems(f, ctx).find(i => i.key === key)
 
 const rs = srcModule('bridge/launcher.rs')
 const INBOX = rs.match(/pub const CLOSED_INBOX_MODE: &str = "([^"]*)";/)?.[1]
+const RESPOND = rs.match(/pub const CLOSED_RESPOND_MODE: &str = "([^"]*)";/)?.[1]
 
 test('#2863 橋上報的原因句與前端登記的是同一句', () => {
   assert.ok(INBOX)
@@ -50,4 +51,17 @@ test('#2863 選單簡短版不超過字數上限', () => {
   const short = briefWhy(INBOX)
   assert.equal(short, '那台是收件匣模式，不能管理')
   assert.ok([...short].length <= WHY_MAX)
+})
+
+test('自動回信模式的電腦：詳情變灰並說明，不送出去等逾時', () => {
+  assert.ok(RESPOND)
+  assert.equal(CLOSED_REASONS.respondMode, RESPOND)
+  const ctx = ctxOf({ launch_closed_reason: RESPOND })
+  for (const key of ['info', 'rename', 'model', 'close', 'handover']) {
+    const it = item(friend, ctx, key)
+    assert.equal(it.ok, false, key)
+    assert.equal(it.reason, RESPOND, key)
+  }
+  assert.equal(briefWhy(RESPOND), '那台是自動回信模式，不能管理')
+  assert.ok([...briefWhy(RESPOND)].length <= WHY_MAX)
 })

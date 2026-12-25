@@ -2,9 +2,9 @@ import { assert, assertEquals } from "jsr:@std/assert@1";
 import { sanitizeClaudeMod } from "./claude_mod.ts";
 
 Deno.test("sanitizeClaudeMod：合格的狀態收下，多餘欄位丟掉，空字串版本與原因當沒有", () => {
-  assertEquals(sanitizeClaudeMod({ state: "installed", version: "0.4.2", x: 1 }), { state: "installed", version: "0.4.2", reason: null });
-  assertEquals(sanitizeClaudeMod({ state: "failed", reason: "  安裝外掛失敗：網路\n不通 " }), { state: "failed", version: null, reason: "安裝外掛失敗：網路 不通" });
-  assertEquals(sanitizeClaudeMod({ state: "checking", version: "", reason: "   " }), { state: "checking", version: null, reason: null });
+  assertEquals(sanitizeClaudeMod({ state: "installed", version: "0.4.2", x: 1 }), { state: "installed", version: "0.4.2" });
+  assertEquals(sanitizeClaudeMod({ state: "failed", reason: "  安裝外掛失敗：網路\n不通 " }), { state: "failed", reason: "安裝外掛失敗：網路 不通" });
+  assertEquals(sanitizeClaudeMod({ state: "checking", version: "", reason: "   " }), { state: "checking" });
   for (const s of ["installed", "removed", "no_claude", "failed", "update_failed", "checking"]) assert(sanitizeClaudeMod({ state: s }));
 });
 
@@ -13,6 +13,12 @@ Deno.test("sanitizeClaudeMod：看不懂的整筆不收（回 null），原因�
     assertEquals(sanitizeClaudeMod(bad), null, JSON.stringify(bad));
   }
   assertEquals(sanitizeClaudeMod({ state: "failed", reason: "字".repeat(300) })!.reason!.length, 120);
+});
+
+Deno.test("沒有版本或原因就不帶那一欄：資料庫函式不收 null，帶了整筆被退回", () => {
+  for (const m of [{ state: "installed", version: "0.4.15" }, { state: "installed", version: "0.4.15", reason: null }, { state: "no_claude", version: null }, { state: "removed" }]) {
+    assertEquals(Object.values(sanitizeClaudeMod(m)!).filter((v) => typeof v !== "string"), [], JSON.stringify(m));
+  }
 });
 
 Deno.test("守門：relay 的 roster 動作在名單寫入之後才處理 mod，只呼叫 asn_relay_ 前綴函式、節點取自金鑰、失敗不擋名單", async () => {
