@@ -51,7 +51,6 @@ const MAX_MORE_MARKS: usize = 2;
 const OPTION_LOOKUP_LINES: usize = 8;
 /// 選單最多幾項：再多就不是認得的權限詢問
 const MAX_OPTIONS: usize = 9;
-/// 分隔線至少要有幾個線的字元
 const MIN_RULE_CHARS: usize = 10;
 const STATUS_LINE_MARKS: [&str; 6] = ["bypass permissions on", "auto mode on", "manual mode on", "accept edits on", "plan mode on", "? for shortcuts"];
 const FOOTER_PREFIXES: [&str; 5] = ["Tab to amend", "Esc to cancel", "Enter to confirm", "Enter to select", "Enter to continue"];

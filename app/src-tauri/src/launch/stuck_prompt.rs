@@ -633,7 +633,6 @@ mod tests {
         assert_eq!(excerpt_of(&plain.replace(" ❯ No", "   No")), None);
     }
 
-    /// 寄過一次並存檔，回存檔路徑與寄出的時間
     fn sent_and_saved(dir: &std::path::Path) -> (std::path::PathBuf, u64) {
         let file = dir.join(STATE_FILE);
         let mut w = StuckWatch::load(&file, T);
