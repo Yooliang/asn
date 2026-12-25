@@ -157,8 +157,9 @@ test('#4394 傳照片：先要上傳網址、傳上去、確認、再寄信；�
     await assert.rejects(() => none.host.invoke('relay_send_attachment', { payload }))
   }
   assert.equal(none.calls.length, 0)
-  const room = rig({ replies: { attach_init: { json: { id: UUID1, upload_url: `${BASE}/up` } }, room_post: { json: { seq: 7 } } } })
-  assert.deepEqual((await room.host.invoke('relay_send_attachment', { payload: { room: 'r1', name: 'a.webp', data: bytesBase64(WEBP) } })).seq, 7)
+  const room = rig({ replies: { attach_init: { json: { id: UUID1, upload_url: `${BASE}/up` } }, room_post: { json: { seq: 7, attachments_missing: [UUID1] } } } })
+  const lost = await room.host.invoke('relay_send_attachment', { payload: { room: 'r1', name: 'a.webp', data: bytesBase64(WEBP) } })
+  assert.deepEqual([lost.seq, lost.missing_note], [7, '訊息已送出，但 a.webp 沒附上，請再寄一次這個附件'])
 })
 
 test('#4394 看附件：換下載網址、只認後台主機與檔頭對得上的圖，回可直接顯示的資料網址；不能預覽的種類講白話', async () => {
