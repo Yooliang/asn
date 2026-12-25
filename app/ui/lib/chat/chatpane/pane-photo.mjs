@@ -3,7 +3,7 @@
 import { plainMessage } from '../../notice/plain-errors.mjs'
 import { fmtDate, plain } from '../text.mjs'
 import {
-  expiryMs, formatBytes, photoExpired, photoTitle, PICK_MULTI_MAX, queueStepText, queueSummary, sendInOrder, shownPhotos
+  expiryMs, formatBytes, photoExpired, photoTitle, PICK_MULTI_MAX, queueStepText, queueSummary, allNoted, sendInOrder, shownPhotos
 } from '../../photo/photo.mjs'
 import { imageFromBlob } from '../../photo/photo-canvas.mjs'
 import { pastedImage } from '../../photo/paste-image.mjs'
@@ -52,7 +52,7 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
           return res
         }, (i, n) => { tell('photo_step', { text: queueStepText(i, n) }, { friendId: owner }) })
         const summary = queueSummary(r)
-        if (summary) tell(r.failed.length ? 'photo_failed' : 'photo_done', { text: summary }, { friendId: owner })
+        if (summary) tell(r.failed.length ? 'photo_failed' : 'photo_done', { text: summary }, { friendId: owner, ...(allNoted(r) ? { record: false } : {}) })
         else withdrawFor(owner, 'photo')
         if (caption && !drafts.read(key)) drafts.write(key, caption)
       } finally { photoBusy.value = false }
