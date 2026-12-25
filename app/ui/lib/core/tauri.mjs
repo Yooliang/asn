@@ -203,6 +203,7 @@ export const makeWebSessionsApi = (call = invoke) => ({
   list: () => call('relay_device_web_sessions'),
   logout: node => call('relay_device_web_logout', { node }),
   logoutAll: () => call('relay_device_web_logout_all'),
+  setPin: (pin, old = null) => call('relay_device_web_pin_set', { pin, ...(old === null ? {} : { old }) }),
 })
 export const webSessionsApi = makeWebSessionsApi()
 export const cloudApi = {

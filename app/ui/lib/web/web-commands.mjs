@@ -1,3 +1,4 @@
+import { pinAnswer } from './web-pin.mjs'
 import { isPartnerId } from '../partner-id.mjs'
 import { CONNECT_FAILED } from '../notice/plain-errors.mjs'
 import { bad, nodeOf, idList, object, sendBody, historyBody, readSyncBody, roomReadQuery, roomPostBody, ACK_MAX, STATUS_MAX } from './web-requests.mjs'
@@ -33,6 +34,7 @@ export const WEB_BACKEND_COMMANDS = Object.freeze({
   relay_device_web_sessions: { action: 'web_sessions_list' },
   relay_device_web_logout: { action: 'web_logout_node', body: ({ node }) => ({ node: nodeOf(node) }) },
   relay_device_web_logout_all: { action: 'web_logout_all', body: () => ({}) },
+  relay_device_web_pin_set: { action: 'web_pin_set', body: ({ pin, old }) => ({ pin, old }), onError: pinAnswer },
   auth_account_info: { action: 'account_name', body: () => ({ fill_default: false }), reshape: v => ({ owner_name: typeof v?.name === 'string' ? v.name : '' }), onError: plainNameError(WEB_NAME_TEXT.readFailed) },
   auth_account_name_set: { action: 'account_name', body: ({ name }) => { if (typeof name !== 'string') throw bad('帳號名稱格式不對'); return { name } }, reshape: v => v?.name ?? '', onError: plainNameError(WEB_NAME_TEXT.saveFailed) },
   auth_web_idle_get: { action: 'account_settings', body: () => ({}), reshape: v => v?.web_idle_minutes ?? null },

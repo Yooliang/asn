@@ -78,6 +78,14 @@ impl Relay {
         self.signed_required("device_web_logout_all", Some(json!({})), Some(t), crate::err_code::signed_out("無法登出全部網頁")).await.map_err(|e| { elog!("device_web_logout_all failed: {e}"); device_web_error(&e) })
     }
 
+    pub async fn device_web_pin_set(&self, pin: &str, token: Option<&str>) -> Result<Value, String> {
+        if pin.len() != 6 || !pin.bytes().all(|b| b.is_ascii_digit()) {
+            return Err("PIN 要是 6 位數字。".into());
+        }
+        let Some(t) = token.filter(|t| !t.is_empty()) else { return Err(crate::err_code::signed_out("無法設網頁的 PIN")) };
+        self.signed_required("device_web_pin_set", Some(json!({ "pin": pin })), Some(t), crate::err_code::signed_out("無法設網頁的 PIN")).await.map_err(|e| { elog!("device_web_pin_set failed: {e}"); web_pin_error(&e) })
+    }
+
     pub async fn launch_signed(&self, body: &Value, token: Option<&str>) -> Result<Value, String> {
         let b = build_launch_body(body)?;
         self.signed_required("launch", Some(b), token, crate::err_code::signed_out("無法替電腦開新夥伴")).await
