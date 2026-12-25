@@ -1,7 +1,4 @@
 //! Linux：結束 ASN 開的終端（WezTerm）和它底下的行程樹（0.2.9）。Windows 照舊用 taskkill。
-//!
-//! 會殺行程，所以規則很嚴（asn真 親審）：
-//! 1. 根行程先核對：執行檔是 WezTerm 的那幾支、開始時間讀得到；之後每次送信號前都再核對一次開始時間（被重用就不動）。
 #![cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub use crate::heartbeat::running_in;
 use std::collections::HashMap;
