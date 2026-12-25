@@ -170,6 +170,10 @@ export const shotApi = {
     return bytes.length ? new Blob([bytes], { type: 'image/png' }) : null
   },
 }
+export const webPinApi = Object.freeze({
+  save: pin => invoke('web_pin_save', { pin }),
+  open: pin => invoke('web_pin_open', { pin }),
+})
 export const authApi = {
   status: () => invoke('auth_status'),
   login: provider => { shownPhotos.clear(); return invoke('auth_login', { provider }) },
@@ -187,8 +191,6 @@ export const authApi = {
   getChatPins: () => invoke('auth_chat_pins_get'),
   setChatPins: pins => invoke('auth_chat_pins_set', { pins }),
   setDevicePrefs: prefs => invoke('auth_device_prefs_set', { prefs }),
-  setPin: pin => invoke('auth_pin_set', { pin }),
-  openPin: pin => invoke('auth_pin_open', { pin }),
   bind: () => invoke('auth_bind'),
   setLastAvatar: avatar => invoke('last_login_set_avatar', { avatar }),
   skip: () => invoke('auth_skip_login'),
