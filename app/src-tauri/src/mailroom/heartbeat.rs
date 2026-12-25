@@ -314,7 +314,6 @@ mod tests {
         }
     }
 
-    /// 工作機實際踩到的：舊 ASN 已結束，但它的 handle 還被握著 → 不能算活著
     #[test]
     fn 已結束的程序即使handle還被握著也不算活著() {
         #[cfg(windows)]

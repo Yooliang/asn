@@ -158,7 +158,6 @@ impl Core {
         self.report_owed().await;
     }
 
-    /// 接上遠端管理夥伴視窗（詳情／改名／切換模型／關閉／轉交）。沒接＝不處理 partner_op_pending
     pub fn set_partner_ops(&mut self, p: Arc<PartnerOps>) {
         if let Some(a) = self.engines.as_ref().and_then(|e| e.acp_admin()) {
             p.set_acp(a);
