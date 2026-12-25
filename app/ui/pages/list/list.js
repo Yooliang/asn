@@ -301,7 +301,7 @@ const app = createApp({
     bindBanner(watch, 'update_available', () => ({ on: upd.phase === 'available', slots: { text: updateNoticeText(upd.info) } }), { onAction: installUpdate })
     bindBanner(watch, 'update_running', () => ({ on: upd.phase === 'installing', slots: { text: progressText(upd.done, upd.total) } }))
     bindBanner(watch, 'update_failed', () => ({ on: upd.phase === 'failed', slots: { text: upd.error } }), { onAction: installUpdate })
-    const cloudClaim = createCloudClaim({ api: cloudApi, reactive })
+    const cloudClaim = createCloudClaim({ api: cloudApi, reactive, cloudAdd: caps.cloudAdd })
     bindNarrowClaimBack({ flow: cloudClaim, sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate } })
     const addPick = useAddPick({ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
     const quotaWall = useQuotaWall({ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
