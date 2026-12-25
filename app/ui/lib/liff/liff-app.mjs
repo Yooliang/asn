@@ -45,6 +45,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
   const state = reactive({ page: 'loading', text: '', rooms: [], left: [], list: 'busy', room: '', bar: null, chat: 'busy', chatText: '', consent: { route: null, agree: false, busy: false, lead: '' } })
   let needConsent = false
   let stuck = false
+  let opening = 0
   const call = async (cmd, args) => {
     try { return await hostCall(cmd, args) } catch (e) {
       if (e?.code === LIFF_UNUSABLE_CODE) unusable(e.reason)
@@ -53,8 +54,9 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
   }
   const base = createGroupApi(call)
   const inviteCall = fn => async code => {
+    const mine = opening
     try { return await fn(code) } catch (e) {
-      if (deadInvite(e)) gone()
+      if (deadInvite(e) && mine === opening) gone()
       throw e
     }
   }
@@ -96,7 +98,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     listQuery.mark()
     await hub.refresh()
     if (hub.st.err) {
-      state.list = 'unreadable'
+      if (!quiet) state.list = 'unreadable'
       return
     }
     state.rooms = roomItems(hub.st.rooms)
@@ -191,6 +193,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
   })
   async function openConsent(route) {
     if (stuck) return state.page
+    const mine = ++opening
     needConsent = true
     if (!login || !['invite', 'list', 'room'].includes(route?.kind)) {
       gone()
@@ -204,7 +207,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     if (route.kind === 'invite') {
       state.page = 'loading'
       const p = await login.invitePreview(route.id)
-      if (state.page !== 'loading') return state.page
+      if (stuck || mine !== opening) return state.page
       if (!p.ok || !p.valid) {
         gone(p.ok ? '' : p.reason)
         return state.page
@@ -239,15 +242,16 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
   async function open(route) {
     if (stuck) return state.page
     if (needConsent) return openConsent(route)
+    const mine = ++opening
     if (route?.kind === 'invite') {
       state.page = 'loading'
       await flow.openJoin(route.id)
-      if (state.page === 'loading') state.page = 'invite'
+      if (mine === opening && state.page === 'loading') state.page = 'invite'
       return state.page
     }
     if (route?.kind === 'room') {
       await loadRooms()
-      if (stuck) return state.page
+      if (stuck || mine !== opening) return state.page
       if (state.list !== 'ready') state.page = 'list'
       else if (!state.rooms.some(r => r.id === route.id)) gone()
       else await enterRoom(route.id)

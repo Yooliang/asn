@@ -234,3 +234,167 @@ test('#7196 停在清單切出去再回來：離開超過 30 秒就重讀清單�
   await settle()
   assert.equal(roomsRead(w), 2, '停在清單不會自己定時重讀')
 })
+
+test('#7196 清單列出來後切出去再回來，那次重讀失敗：清單留著，點得進群組', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 })
+  const subs = []
+  let visible = true
+  const screen = { visible: () => visible, onVisibility: fn => subs.push(fn), onFocus() {} }
+  const w = changing()
+  const Vue = { reactive: x => x, createApp: () => ({ component() {}, mount() {} }) }
+  const m = mountLiff({ Vue, login: { boot: async () => ({ ok: true }) }, hostCall: w.hostCall, page: browser('/'), screen, log: () => {} })
+  await m.done
+  visible = false
+  subs[0]()
+  t.mock.timers.tick(60_000)
+  visible = true
+  w.fail = new Error('Failed to fetch')
+  subs[0]()
+  await settle()
+  assert.equal(roomsRead(w), 2, '切回來有重讀一次')
+  assert.deepEqual([m.app.state.page, m.app.state.list, m.app.state.rooms.map(r => r.id), m.app.state.left.map(r => r.id)], ['list', 'ready', ['r1', 'r2'], ['r9']])
+  w.fail = null
+  assert.equal(await m.app.go({ kind: 'room', id: 'r2' }), 'room')
+})
+
+test('#7196 第一次讀清單失敗、按重試又失敗：照樣寫讀不到', async () => {
+  const w = changing()
+  w.fail = new Error('Failed to fetch')
+  const m = boot(browser('/'), w.hostCall)
+  await m.done
+  assert.deepEqual([m.app.state.page, m.app.state.list], ['list', 'unreadable'])
+  await m.app.loadRooms()
+  assert.equal(m.app.state.list, 'unreadable')
+})
+
+const holding = (w, held) => {
+  const waits = []
+  return { waits, call: async (cmd, args) => { if (held(cmd, args)) await new Promise(r => waits.push(r)); return w.hostCall(cmd, args) } }
+}
+
+test('#7196 點「已移出」的群組，還在讀就按上一頁：停在清單，不會又跳回無法使用', async () => {
+  const page = browser('/')
+  const w = changing()
+  let hold = false
+  const h = holding(w, cmd => hold && cmd === 'relay_rooms')
+  const m = boot(page, h.call)
+  await m.done
+  hold = true
+  const opened = m.app.go({ kind: 'room', id: 'r9' })
+  await settle()
+  hold = false
+  page.back()
+  await settle()
+  assert.deepEqual([page.location.pathname, m.app.state.page], ['/', 'list'])
+  h.waits.forEach(go => go())
+  await opened
+  await settle()
+  assert.deepEqual([m.app.state.page, m.app.state.list], ['list', 'ready'])
+})
+
+test('#7196 點群組，還在讀就按上一頁：停在清單，不會又被帶進群組', async () => {
+  const page = browser('/')
+  const w = changing()
+  let hold = false
+  const h = holding(w, cmd => hold && cmd === 'relay_rooms')
+  const m = boot(page, h.call)
+  await m.done
+  hold = true
+  const opened = m.app.go({ kind: 'room', id: 'r2' })
+  await settle()
+  hold = false
+  page.back()
+  h.waits.forEach(go => go())
+  await opened
+  await settle()
+  assert.deepEqual([page.location.pathname, m.app.state.page, m.app.state.room], ['/', 'list', ''])
+})
+
+const dead = Object.assign(new Error('invite_expired'), { code: 'invite_expired' })
+const isPreview = (cmd, args) => cmd === 'relay_group' && args?.action === 'group_invite_preview'
+
+test('#7196 邀請已經失效：看到無法使用，按上一頁回到清單，點得進群組', async () => {
+  const page = browser(`/i/${CODE}`)
+  const w = changing()
+  const m = boot(page, async (cmd, args) => { if (isPreview(cmd, args)) throw dead; return w.hostCall(cmd, args) })
+  await m.done
+  assert.deepEqual([m.app.state.page, page.paths()], ['unusable', ['/', `/i/${CODE}`]])
+  page.back()
+  await settle()
+  assert.deepEqual([page.location.pathname, m.app.state.page, m.app.state.list], ['/', 'list', 'ready'])
+  assert.equal(await m.app.go({ kind: 'room', id: 'r1' }), 'room')
+})
+
+test('#7196 失效的邀請還在讀就按上一頁：停在清單，不會又跳回無法使用', async () => {
+  const page = browser('/')
+  const w = changing()
+  const h = holding({ hostCall: async (cmd, args) => { if (isPreview(cmd, args)) throw dead; return w.hostCall(cmd, args) } }, isPreview)
+  const m = boot(page, h.call)
+  await m.done
+  const opened = m.app.go({ kind: 'invite', id: CODE })
+  await settle()
+  page.back()
+  await settle()
+  assert.equal(m.app.state.page, 'list')
+  h.waits.forEach(go => go())
+  await opened
+  await settle()
+  assert.deepEqual([m.app.state.page, m.app.state.list], ['list', 'ready'])
+})
+
+test('#7196 還沒有帳號、邀請已經失效：看到無法使用，按上一頁是建立帳號，建好看得到清單', async () => {
+  const page = browser(`/i/${CODE}`)
+  const m = boot(page, relay(), { ...newcomer(), invitePreview: async () => ({ ok: true, valid: false }) })
+  await m.done
+  assert.deepEqual([m.app.state.page, page.paths()], ['unusable', ['/', `/i/${CODE}`]])
+  page.back()
+  await settle()
+  assert.deepEqual([page.location.pathname, m.app.state.page, m.app.state.consent.lead], ['/', 'consent', ''])
+  await agree(m)
+  assert.deepEqual([m.app.state.page, m.app.state.list], ['list', 'ready'])
+})
+
+test('#7196 還沒有帳號、邀請還在讀就按上一頁：停在建立帳號，不會又跳回無法使用', async () => {
+  const page = browser('/')
+  let answer
+  const m = boot(page, relay(), { ...newcomer(), invitePreview: () => new Promise(r => { answer = r }) })
+  await m.done
+  assert.equal(m.app.state.page, 'consent')
+  const opened = m.app.go({ kind: 'invite', id: CODE })
+  await settle()
+  page.back()
+  await settle()
+  answer({ ok: true, valid: false })
+  await opened
+  assert.deepEqual([page.location.pathname, m.app.state.page, m.app.state.consent.lead], ['/', 'consent', ''])
+})
+
+test('#7196 連開兩個邀請，第一個比較慢才回：畫面等第二個，不照第一個的結果換', async () => {
+  const CODE2 = `${CODE.slice(0, -1)}z`
+  const w = changing()
+  const waits = []
+  const m = boot(browser('/'), async (cmd, args) => { if (isPreview(cmd, args)) { await new Promise(r => waits.push(r)); if (waits.length === 2 && args.code === CODE) throw dead } return w.hostCall(cmd, args) })
+  await m.done
+  const first = m.app.go({ kind: 'invite', id: CODE })
+  const second = m.app.go({ kind: 'invite', id: CODE2 })
+  await settle()
+  waits[0]()
+  await first
+  assert.equal(m.app.state.page, 'loading')
+  waits[1]()
+  await second
+  assert.equal(m.app.state.page, 'invite')
+
+  const answers = []
+  const n = boot(browser('/'), relay(), { ...newcomer(), invitePreview: () => new Promise(r => answers.push(r)) })
+  await n.done
+  const a = n.app.go({ kind: 'invite', id: CODE })
+  const b = n.app.go({ kind: 'invite', id: CODE2 })
+  await settle()
+  answers[0]({ ok: true, valid: false })
+  await a
+  assert.equal(n.app.state.page, 'loading')
+  answers[1]({ ok: true, valid: true, inviter: '阿明', room: '案子' })
+  await b
+  assert.equal(n.app.state.page, 'consent')
+})
