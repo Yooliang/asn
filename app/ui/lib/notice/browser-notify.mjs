@@ -11,8 +11,10 @@ export const BROWSER_NOTIFY_TEXT = Object.freeze({
   fallbackTitle: 'ASN',
 })
 
-export function permissionOf(N = globalThis.Notification) {
-  if (typeof N !== 'function' || typeof N.requestPermission !== 'function') return 'unsupported'
+const androidChromium = ua => /\bAndroid\b/.test(ua) && /\bChrome\//.test(ua)
+
+export function permissionOf(N = globalThis.Notification, ua = globalThis.navigator?.userAgent ?? '') {
+  if (typeof N !== 'function' || typeof N.requestPermission !== 'function' || androidChromium(ua)) return 'unsupported'
   return N.permission === 'granted' || N.permission === 'denied' ? N.permission : 'default'
 }
 
