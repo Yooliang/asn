@@ -17,7 +17,7 @@ const SECRET = 'link-test-secret-' + 'k'.repeat(32)
 const ME = { id: 'wrk9b2', tenant_id: '0b6f3c1e-8d2a-4c57-9e41-5a7d2f90c3b8' }
 const envOf = m => k => m[k]
 const OPEN = { take: () => true }
-const deps = (over = {}) => ({ env: envOf({ [LINK_SECRET_ENV]: SECRET }), now: Date.now, limiter: OPEN, ...over })
+const deps = (over = {}) => ({ env: envOf({ [LINK_SECRET_ENV]: SECRET }), now: Date.now, limiter: OPEN, rpc: async () => assert.fail('節點金鑰領憑證不查網頁的帳號旗標'), ...over })
 const claimsOf = token => JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'))
 
 async function withLogs(fn) {
@@ -42,7 +42,7 @@ test('#6787 簽出的憑證：帳號與設備取自節點、用途 link、效期
   assert.deepEqual(Object.keys(body).sort(), ['expires_in', 'token'])
   assert.equal(body.expires_in, LINK_TOKEN_TTL_SECONDS)
   const c = claimsOf(body.token)
-  assert.deepEqual(Object.keys(c).sort(), ['asn_node', 'asn_scope', 'asn_tenant', 'exp', 'iat'])
+  assert.deepEqual(Object.keys(c).sort(), ['asn_node', 'asn_scope', 'asn_tenant', 'exp', 'iat', 'jti'])
   assert.equal(c.asn_scope, 'link')
   assert.equal(c.asn_tenant, ME.tenant_id)
   assert.equal(c.asn_node, ME.id)
@@ -66,7 +66,14 @@ test('#6787 網頁節點與沒有帳號的節點回 403，超過上限回 429，
 
 test('#6787 身分只取自節點：請求內容帶別的帳號無效（處理器不讀內容）', () => {
   assert.equal(handleLinkToken.length, 3)
-  assert.deepEqual(linkClaims({ id: 'n1', tenant_id: 't1' }, 1_800_000_000_000), { asn_scope: 'link', asn_tenant: 't1', asn_node: 'n1', iat: 1_800_000_000, exp: 1_800_000_000 + LINK_TOKEN_TTL_SECONDS })
+  assert.deepEqual(linkClaims({ id: 'n1', tenant_id: 't1' }, 1_800_000_000_000, 'j1'), { asn_scope: 'link', asn_tenant: 't1', asn_node: 'n1', jti: 'j1', iat: 1_800_000_000, exp: 1_800_000_000 + LINK_TOKEN_TTL_SECONDS })
+})
+
+test('#6843 登入有期限的節點：憑證帶上那個期限；沒有期限的節點不多欄位', async () => {
+  const ends_at = Math.floor(Date.now() / 1000) + 500
+  const claims = async me => claimsOf((await (await handleLinkToken(deps(), me, false)).json()).token)
+  assert.equal((await claims({ ...ME, ends_at })).asn_until, ends_at)
+  assert.equal('asn_until' in (await claims(ME)), false)
 })
 
 async function upgrade(token) {
@@ -101,18 +108,19 @@ test('#6787 index：沒設機密的 404 擋在金鑰驗證與資料庫呼叫之�
   const auth = src.indexOf('db.rpc("asn_relay_auth"')
   assert.ok(gate > 0 && auth > 0 && gate < auth)
   assert.match(src, /if \(action === "link_token"\) \{\n\s+if \(req\.method !== "POST"\) return json\(405/)
-  assert.match(src, /handleLinkToken\(\{ env: \(k\) => Deno\.env\.get\(k\), now: Date\.now, limiter: linkLimiter \}/)
+  assert.match(src, /handleLinkToken\(\{ env: \(k\) => Deno\.env\.get\(k\), now: Date\.now, limiter: linkLimiter, rpc: \(fn, args\) => db\.rpc\(fn, args\) \}/)
   assert.match(src, /const linkLimiter = new TtsLimiter\(LINK_PER_MINUTE, LINK_PER_HOUR\)/)
 })
 
-test('#6787 網頁級別：link_token 是 D，在禁止清單、不在放行清單', () => {
+test('#6214 網頁級別：link_token 是 B（發出憑證），在放行清單、不在禁止清單，兩邊各只列一次；忙閒憑證照舊不放', () => {
   const src = read(`${FN}/_shared/web_session.ts`)
   const denied = src.slice(src.indexOf('export const WEB_DENIED_ACTIONS'), src.indexOf('export const WEB_ACTION_LEVELS'))
   const levels = src.slice(src.indexOf('export const WEB_ACTION_LEVELS'))
   const allowed = src.slice(src.indexOf('export const WEB_ALLOWED_ACTIONS'), src.indexOf('export const DEVICE_WEB_ACTIONS'))
-  assert.ok(denied.includes('"link_token"'))
-  assert.ok(!allowed.includes('"link_token"'))
-  assert.ok(levels.slice(levels.indexOf('  D: ['), levels.indexOf('  待定:')).includes('"link_token"'))
+  assert.ok(!denied.includes('"link_token"') && denied.includes('"presence_token"'))
+  assert.equal(allowed.split('"link_token"').length - 1, 1)
+  assert.ok(!allowed.includes('"presence_token"'))
+  assert.ok(levels.slice(levels.indexOf('  B: ['), levels.indexOf('  C: [')).includes('"link_token"'))
   assert.equal(levels.split('"link_token"').length - 1, 1)
 })
 
