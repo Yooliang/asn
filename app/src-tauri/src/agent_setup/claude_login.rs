@@ -190,12 +190,17 @@ fn login_exe_here() -> Result<PathBuf, String> {
 
 #[cfg(unix)]
 fn login_exe_here() -> Result<PathBuf, String> {
+    super::claude_install::safe_exe_here().map_err(not_usable)
+}
+
+#[cfg(unix)]
+fn not_usable(e: super::claude_install::Existing) -> String {
     use super::claude_install::Existing;
-    super::claude_install::safe_exe_here().map_err(|e| match e {
+    match e {
         Existing::Refused(text, _) => text.to_string(),
         Existing::Missing => "還沒有安裝 Claude Code，請先安裝".to_string(),
         _ => "這台電腦的 Claude Code 跑不起來".to_string(),
-    })
+    }
 }
 
 pub fn login_here(phone: &dyn Phone, report: &dyn Fn(Step)) -> Outcome {

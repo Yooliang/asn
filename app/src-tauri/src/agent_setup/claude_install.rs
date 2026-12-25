@@ -177,11 +177,16 @@ pub fn safe_exe_here() -> Result<PathBuf, Existing> {
 }
 
 #[cfg(unix)]
-pub fn inspect_here() -> Existing {
-    match safe_exe_here() {
-        Ok(exe) => vi::by_version(&RealExec, &SPEC, &exe),
+pub fn inspect_found(found: Result<PathBuf, Existing>, exec: &dyn Exec) -> Existing {
+    match found {
+        Ok(exe) => vi::by_version(exec, &SPEC, &exe),
         Err(e) => e,
     }
+}
+
+#[cfg(unix)]
+pub fn inspect_here() -> Existing {
+    inspect_found(safe_exe_here(), &RealExec)
 }
 
 pub fn find_on_path_in(dirs: impl Iterator<Item = PathBuf>) -> Option<PathBuf> {

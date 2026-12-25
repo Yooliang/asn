@@ -1,6 +1,6 @@
-use super::super::claude_install::{safe_exe, Existing, NOT_NATIVE, NOT_SAFE};
+use super::super::claude_install::{inspect_found, safe_exe, Existing, NOT_NATIVE, NOT_SAFE};
 use super::super::login::{Ask, Secret};
-use super::super::verified_install::BrokenKind;
+use super::super::verified_install::{BrokenKind, Exec};
 use super::*;
 use crate::login_phone::binary::{self, Rules};
 use crate::login_phone::fake_claude::{self, GOOD_CODE, URL};
@@ -77,4 +77,36 @@ fn _7701_網址送到手機_貼回授權碼就登入好_碼錯了照實說() {
         assert!(fake.read("spawns.log").lines().all(|l| l == "auth login --claudeai"));
         assert!(!fake.read("login_cmdline").contains(code), "授權碼不放在命令列");
     }
+}
+
+#[test]
+fn _7701_不能登入時講得出是哪一種() {
+    assert_eq!(not_usable(Existing::Refused(NOT_NATIVE, "細節".into())), NOT_NATIVE);
+    assert!(not_usable(Existing::Missing).contains("還沒有安裝"));
+    assert!(not_usable(Existing::Broken(BrokenKind::CannotRun, "細節".into())).contains("跑不起來"));
+}
+
+struct Says(&'static str);
+impl Exec for Says {
+    fn run_installer(&self, _exe: &Path, _args: &[&str], _cwd: &Path, _timeout: Duration) -> Result<i32, String> {
+        unreachable!("只問版本，不安裝")
+    }
+    fn version_output(&self, _exe: &Path, _timeout: Duration) -> Result<String, String> {
+        Ok(self.0.to_string())
+    }
+}
+
+#[test]
+fn _7701_版本是真的問那支程式_不能用的原因照樣帶出來() {
+    let exe = || Ok(PathBuf::from("/x/claude"));
+    assert_eq!(inspect_found(exe(), &Says("2.1.358 (Claude Code)")), Existing::Healthy("2.1.358".into()));
+    assert!(matches!(inspect_found(exe(), &Says("???")), Existing::Broken(BrokenKind::CannotRun, _)));
+    assert_eq!(inspect_found(Err(Existing::Missing), &Says("2.1.358")), Existing::Missing);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn _7701_這台電腦的規則_系統的執行檔可以_腳本不行() {
+    assert!(binary::check_here(Some("/usr/bin/env".into())).is_ok());
+    assert_eq!(binary::check_here(Some("/usr/bin/ldd".into())).map(|_| ()).unwrap_err().0, binary::SCRIPT_INSTALL);
 }
