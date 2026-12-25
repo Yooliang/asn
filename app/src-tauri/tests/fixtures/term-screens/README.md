@@ -110,3 +110,14 @@
 |---|---|---|
 | claude-model-picker.txt | 打 `/model` 開的選型號清單：有編號、有游標，選項說明會折行；選項上方最近一行有字的是說明句、不是問句；選項下方另有一行調整思考深度 | 不通知（認不出的選單只在選項上方那一行是問句時才算；拿掉這條會紅的就是這張） |
 | claude-resume-picker.txt | 打 `/resume` 開的翻紀錄清單：沒有編號，每段對話兩行、中間空一行，游標在對話標題上；上方有搜尋框 | 不通知（沒有編號、相鄰的選項樣子行不到兩行，認不成選單） |
+
+## #7801 加的
+
+2026-12-24 在雲端 Linux 用 claude 2.1.358、120x40 的 WezTerm 窗格取樣（`wezterm cli get-text`），對面是本機的假模型，題目是取樣前自己寫的示意內容。只留最下面那個框，計畫檔的檔名換成 `<plan>`。
+
+| 檔案 | 內容 | 預期 |
+|---|---|---|
+| claude-ask-multi-submit.txt | 只有一題多選：選項和最底下那行說明中間多一行空白 | 「Submit」獨立一顆，要打字那一列不給按鈕 |
+| claude-ask-multi-next.txt | 兩題裡的第二題多選，游標停在要打字那一列；送出的位置寫「Next」 | 「Next」獨立一顆 |
+| claude-ask-long-question.txt | 題目折行、分兩段，每行左邊有一條直線 | 手機看得到整題，不帶直線 |
+| claude-plan-approval-short.txt | 計畫核准：問句只剩「Would you like to proceed?」，最底下多「esc to cancel」 | 認成計畫核准，兩個同意都要按住 |

@@ -35,6 +35,14 @@ node site_webapp/serve.mjs                  # 本機用站台設定的標頭開�
 
 建置時在 `list.html` 的標題後面加上分頁圖示、加到手機主畫面的圖示與名稱（ASN）。圖示檔跟官網同一份，從 `site_official/public/` 複製，這裡不另存。
 
+## 程式檔怎麼合起來（#7569）
+
+`build/lib/bundle-scripts.mjs` 用 esbuild 把啟動模組和 `pages/list/list.js` 連同它們載入的模組合成 `lib/web/bundle/` 底下幾個檔，`list.html` 改載那幾個。原本的小檔照樣留在輸出裡（`check.mjs` 會單獨載來檢查），頁面不再載它們。
+
+- `vendor/` 的第三方檔不合進來：大頭貼風格是要用才載。
+- 「啟動中…」在輸出裡移到 Vue 前面，電腦寬度也顯示。
+- 頁面上找不到要換的那一行就停止建置。
+
 ## 安全政策與檢查
 
 `firebase.json` 的安全政策：`script-src 'self' 'wasm-unsafe-eval'`（後者只給轉照片的編碼器，見 `app/ui/lib/photo/webp-canvas.mjs`；沒有 `unsafe-eval`）；`connect-src` 只有後台的 `https://` 與 `wss://` 主機（取自 `shared/backend-config.mjs`）；`img-src` 只有自己、`data:`、`blob:` 與後台主機；`frame-ancestors 'none'`、`object-src 'none'`、`base-uri 'self'`。測試 `app/test/tools/site-webapp-4395.test.mjs` 逐項比對。
