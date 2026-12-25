@@ -97,6 +97,10 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         }
         return Ok(if bad > 0 { 1 } else { 0 });
     }
+    let same = |pid, started: Option<u64>| (env.alive)(pid) && (env.is_asn)(pid) != Some(false) && (started.is_none() || (env.started)(pid) == started);
+    if let Some(t) = im::host_state::trouble(&env.relay_home, crate::heartbeat::now_ms(), same) {
+        io.errln(&t);
+    }
     let done = im::done_ids(&dir);
     let list: Vec<Value> = im::all_mails(&dir).into_iter().filter(|m| a.all || !done.contains(m["id"].as_str().unwrap_or(""))).collect();
     if a.json {
