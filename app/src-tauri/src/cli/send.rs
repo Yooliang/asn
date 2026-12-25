@@ -12,7 +12,7 @@ use super::caller::{backend, find_caller, identity, relay, whoami};
 use super::env::Env;
 use super::upload::{attachment_text, prepare_files, tall_image_hint, upload_items, EXIT_ATTACH_MISSING, MAX_FILES};
 use super::{Fail, Io, R};
-use crate::attach::{missing_attachment_names, missing_attachments_message};
+use crate::attach::{missing_attachment_names, missing_attachments_message, room_missing_message};
 use crate::bridge::core::sent_mark_name;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -144,6 +144,12 @@ pub fn mark_sent(work_dir: &Path, from: &str, to_node: &str, to_agent: &str, now
     }
 }
 
+fn body_from_file(f: &str) -> R<String> {
+    let raw = std::fs::read(f).map_err(|e| Fail::new(1, format!("讀不到 --body-file {f}：{e}")))?;
+    let text = String::from_utf8(raw).map_err(|_| Fail::new(1, format!("--body-file {f} 不是 UTF-8 文字檔，請另存成 UTF-8 再寄")))?;
+    Ok(text.strip_prefix('\u{feff}').map(String::from).unwrap_or(text))
+}
+
 fn read_stdin(io: &mut Io) -> String {
     let mut buf = vec![];
     let _ = io.stdin.read_to_end(&mut buf);
@@ -163,10 +169,9 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     if a.to.is_some() == a.room.is_some() {
         return Err(Fail::new(1, format!("--to 與 --room 要二選一\n{}", usage())));
     }
-    // 先檢查旗標，沒說就不讀內文、不寄
     let (expects_reply, note) = resolve_reply_flag(a.reply, a.no_reply, a.room.is_some())?;
     let mut body = match (&a.body_file, &a.body) {
-        (Some(f), _) => std::fs::read_to_string(f).map_err(|e| Fail::new(1, format!("讀不到 --body-file {f}：{e}")))?,
+        (Some(f), _) => body_from_file(f)?,
         (None, Some(b)) if b == "-" => read_stdin(io),
         (None, Some(b)) => b.clone(),
         (None, None) => String::new(),
@@ -213,9 +218,9 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     }
     let now = crate::heartbeat::now_ms();
     let rl = relay(&id, &me.name);
-    // 附件先傳完並確認；任何一個失敗就丟錯，下面不會寄信
     let attachment_ids = if items.is_empty() { None } else { Some(upload_items(&rl, &items).await?) };
-    let mut lack: Option<String> = None; // 後端回報有附件沒附上（只有 send 會回；舊後台沒有這欄＝照舊）
+    let names: Vec<String> = items.iter().map(|i| i.name.clone()).collect();
+    let lack: Option<String>;
     if let Some(room) = &a.room {
         let mut b = json!({ "room": room, "body": body, "from_agent": me.name });
         if let Some(ids) = &attachment_ids {
@@ -227,6 +232,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         if let Some(n) = unmatched_note(&r) {
             io.outln(&n);
         }
+        lack = room_missing_message(&missing_attachment_names(&names, attachment_ids.as_deref().unwrap_or(&[]), &r));
     } else {
         let mut b = json!({ "to_node": to_node, "body": body, "from_agent": me.name, "expects_reply": expects_reply });
         if !to_agent.is_empty() {
@@ -275,7 +281,6 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         if let Some(n) = quota_note(&r) {
             io.outln(&n);
         }
-        let names: Vec<String> = items.iter().map(|i| i.name.clone()).collect();
         lack = missing_attachments_message(&missing_attachment_names(&names, attachment_ids.as_deref().unwrap_or(&[]), &r));
     }
     if !note.is_empty() {

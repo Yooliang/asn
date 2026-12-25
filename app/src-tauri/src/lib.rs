@@ -233,8 +233,8 @@ mod voicecfg;
 #[cfg(desktop)]
 mod wins;
 #[path = "shell/webview_watch.rs"] #[cfg(any(feature = "gui", test))]
-#[cfg(desktop)]
-mod webview_watch;   // 畫面程序掛掉時在 ui.log 留一行（asn#2968）；沒有視窗的測試建置只編記錄那幾支純函式
+#[cfg(desktop)] mod webview_watch;
+#[path = "shell/input_method.rs"] #[cfg(all(target_os = "linux", any(feature = "gui", test)))] mod input_method;
 
 use relay::Relay;
 use serde::Serialize;
@@ -769,7 +769,7 @@ pub fn run() {
     let app = builder
         .build(tauri::generate_context!())
         .expect("ASN 啟動失敗");
-
+    #[cfg(target_os = "linux")] input_method::keep_off_xim();
     app.run(move |h, ev| {
         if let tauri::RunEvent::Exit = ev {
             #[cfg(desktop)]

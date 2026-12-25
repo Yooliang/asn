@@ -48,11 +48,21 @@ pub(in crate::launch) fn screen_tail(text: &str, nonce: &str) -> Vec<String> {
     lines.split_off(skip)
 }
 
-/// 夥伴一開就結束：窗格最後的畫面（原文，例如程式自己印的錯誤句）寫進 ui.log，回給使用者看的白話。畫面不放原文
+const ROOT_REFUSED: &str = "cannot be used with root/sudo privileges";
+pub(crate) const ROOT_REFUSED_TEXT: &str = "Claude 不讓 root 帳號開夥伴。請在那台電腦換成一般使用者，安裝並登入 ASN 之後再開";
+
 pub(in crate::launch) fn early_exit_failure(shown: &DisplayName, code: i32, screen: &str, nonce: &str) -> String {
     env_log(&format!("開「{shown}」：夥伴一開就結束（結束碼 {code}），窗格最後的畫面："));
     for l in screen_tail(screen, nonce) {
         env_log(&format!("    {l}"));
     }
+    let packed = |s: &str| s.split_whitespace().collect::<String>();
+    if packed(screen).contains(&packed(ROOT_REFUSED)) {
+        return ROOT_REFUSED_TEXT.into();
+    }
     early_exit_text(shown, code)
 }
+
+#[cfg(test)]
+#[path = "early_exit_tests.rs"]
+mod tests;
