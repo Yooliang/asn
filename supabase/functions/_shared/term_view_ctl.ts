@@ -1,11 +1,12 @@
 import { optionalPartnerId } from "./partners.ts";
 import { fail, type Json, type Reply, UUID_RE } from "./term_request.ts";
 import { rpcCall } from "./rpc_call.ts";
+import type { LinkRef } from "./link_push.ts";
 import { deviceKeyTrusted } from "./device_trust.ts";
 
 export type TermViewDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json | null; error: unknown }>;
-  ring: (topic: string) => Promise<void>;
+  ring: (topic: string, payload?: Record<string, unknown>, ref?: LinkRef) => Promise<void>;
 };
 
 const PUB_RE = /^[A-Za-z0-9_-]{43}$/;
@@ -65,7 +66,7 @@ export async function handleTermViewAction(deps: TermViewDeps, me: { id: string 
     const extra = partner ? { p_scope: scope, p_partner_id: partner } : scope === "view" ? {} : { p_scope: scope };
     const r = await call(deps, "asn_relay_term_view_start", { p_actor: me.id, p_signed_user: signedUser, p_id: id, p_to_node: to_node, p_window_name: window_name, p_d_eph_pub: d_eph_pub, p_d_sig: d_sig, p_expires_at: expires_at, ...extra });
     if (isReply(r)) return r;
-    if (typeof r.data.bell_topic === "string") await deps.ring(r.data.bell_topic);
+    if (typeof r.data.bell_topic === "string") await deps.ring(r.data.bell_topic, {}, { cmd: "view_req" });
     const to_signed = await deviceKeyTrusted(deps.rpc, me.id, to_node, r.data.to_pub);
     return { status: 200, body: { id: r.data.id, topic: r.data.topic, to_pub: r.data.to_pub, to_signed } };
   }
