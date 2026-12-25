@@ -220,14 +220,21 @@ fn list_asn(runner: &dyn Runner, claude: &Path) -> Result<Option<Listed>, String
     Ok(parse_listing(&listed.stdout))
 }
 
-/// 已安裝（含使用者停用的）→ 更新到安裝資料夾的版本。只跑 marketplace update 與 update，絕不 enable／disable。
-fn update_installed(runner: &dyn Runner, claude: &Path, scope: &str) -> Result<(), String> {
-    // 外掛來源是本機資料夾，先讓 Claude Code 重讀來源，update 才看得到新版
-    match runner.run(claude, &["plugin", "marketplace", "update", MARKETPLACE]) {
-        Ok(r) if r.code == Some(0) => {}
-        Ok(r) => return Err(fail_text("重新整理外掛來源", &r)),
-        Err(e) => return Err(e),
+fn reread_source(runner: &dyn Runner, claude: &Path, moved_to: Option<&Path>) -> Result<(), String> {
+    if let Some(dir) = moved_to {
+        if matches!(runner.run(claude, &["plugin", "marketplace", "add", &dir.to_string_lossy()]), Ok(r) if r.code == Some(0)) {
+            return Ok(());
+        }
     }
+    match runner.run(claude, &["plugin", "marketplace", "update", MARKETPLACE]) {
+        Ok(r) if r.code == Some(0) => Ok(()),
+        Ok(r) => Err(fail_text("重新整理外掛來源", &r)),
+        Err(e) => Err(e),
+    }
+}
+
+fn update_installed(runner: &dyn Runner, claude: &Path, moved_to: Option<&Path>, scope: &str) -> Result<(), String> {
+    reread_source(runner, claude, moved_to)?;
     match runner.run(claude, &["plugin", "update", PLUGIN_ID, "--scope", scope]) {
         Ok(r) if r.code == Some(0) => Ok(()),
         Ok(r) => Err(fail_text("更新外掛", &r)),
@@ -235,8 +242,7 @@ fn update_installed(runner: &dyn Runner, claude: &Path, scope: &str) -> Result<(
     }
 }
 
-/// 主流程（可用假的 Runner 測）。`claude` 是已找到的執行檔路徑。`first`＝沒有標記檔（第一次）。
-pub fn install_with(runner: &dyn Runner, claude: &Path, mod_dir: &Path, data_dir: &Path, now_secs: u64, first: bool) -> Outcome {
+pub fn install_with(runner: &dyn Runner, claude: &Path, mod_dir: &Path, data_dir: &Path, now_secs: u64, (first, moved): (bool, bool)) -> Outcome {
     let want = plugin_version(mod_dir).unwrap_or_default();
     let listed = match list_asn(runner, claude) {
         Ok(l) => l,
@@ -244,12 +250,11 @@ pub fn install_with(runner: &dyn Runner, claude: &Path, mod_dir: &Path, data_dir
     };
     match listed {
         Some(p) => {
-            // 第一次且版本已經一樣：只補標記
-            if first && p.version.as_deref() == Some(want.as_str()) {
+            if first && !moved && p.version.as_deref() == Some(want.as_str()) {
                 write_marker(data_dir, mod_dir, now_secs);
                 return Outcome::Installed(want);
             }
-            match update_installed(runner, claude, &p.scope) {
+            match update_installed(runner, claude, moved.then_some(mod_dir), &p.scope) {
                 Ok(()) => {
                     write_marker(data_dir, mod_dir, now_secs);
                     Outcome::Installed(want)
@@ -294,12 +299,15 @@ fn first_install(runner: &dyn Runner, claude: &Path, mod_dir: &Path, data_dir: &
     }
 }
 
-/// 入口：標記的版本和資料夾一致就不碰 Claude Code；沒標記＝第一次安裝；標記版本不同＝更新（或尊重解除安裝）。
-pub fn run(runner: &dyn Runner, path_var: &OsStr, extra: &[PathBuf], mod_dir: &Path, data_dir: &Path, now_secs: u64) -> Outcome {
+pub fn run(runner: &dyn Runner, path_var: &OsStr, extra: &[PathBuf], mod_dir: &Path, data_dir: &Path, now_secs: u64, again: bool) -> Outcome {
     let want = plugin_version(mod_dir);
     let marker = read_marker(data_dir);
-    if let (Some((mv, md)), Some(w)) = (&marker, &want) {
-        if mv == w && md.as_ref().map_or(true, |d| *d == mod_dir.to_string_lossy()) {
+    let moved = again || marker.as_ref().and_then(|(_, d)| d.as_ref()).is_some_and(|d| *d != mod_dir.to_string_lossy());
+    if again {
+        plugin_file::forget_marker(data_dir);
+    }
+    if let (Some((mv, _)), Some(w)) = (&marker, &want) {
+        if mv == w && !moved {
             return Outcome::Installed(w.clone());
         }
     }
@@ -311,7 +319,7 @@ pub fn run(runner: &dyn Runner, path_var: &OsStr, extra: &[PathBuf], mod_dir: &P
         elog!("[claude-mod] 安裝資料夾裡沒有外掛檔案：{}", mod_dir.display());
         return Outcome::Failed("安裝資料夾裡找不到外掛檔案".into());
     }
-    let out = install_with(runner, &claude, mod_dir, data_dir, now_secs, marker.is_none());
+    let out = install_with(runner, &claude, mod_dir, data_dir, now_secs, (again || marker.is_none(), moved));
     elog!("[claude-mod] {}", out.line());
     out
 }
@@ -395,15 +403,14 @@ pub fn bundled_dir() -> Option<PathBuf> {
     Some(std::env::current_exe().ok()?.parent()?.join("claude-mod"))
 }
 
-/// 背景執行的完整入口（阻塞，呼叫端放進 spawn_blocking）
-pub fn run_real(data_dir: &Path) -> Outcome {
+pub fn run_real(data_dir: &Path, again: bool) -> Outcome {
     let Some(mod_dir) = bundled_dir() else { return Outcome::Failed("找不到安裝資料夾".into()) };
     let runner = RealRunner { env: crate::launch::config::child_env(), timeout: CMD_TIMEOUT };
     let home = crate::identity::home_dir();
     let extra = [home.join(".local").join("bin")];
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    let out = run(&runner, &std::env::var_os("PATH").unwrap_or_default(), &extra, &mod_dir, data_dir, now);
-    // 新版確定裝好了（含標記一致）才清舊版快取
+    let out = run(&runner, &std::env::var_os("PATH").unwrap_or_default(), &extra, &mod_dir, data_dir, now, again);
+    let out = plugin_file::settle(out, plugin_file::listed(crate::compact_window::config_dir().as_deref()));
     if let Outcome::Installed(v) = &out {
         let gone = prune_plugin_cache(&plugin_cache_root(&home), v);
         if !gone.is_empty() {
@@ -413,26 +420,31 @@ pub fn run_real(data_dir: &Path) -> Outcome {
     out
 }
 
-/// 設定頁讀的外掛狀態（唯讀）：{state, version?, reason?}；還沒檢查或截圖模式＝null。畫面上的白話文字由前端依 state 組，reason 只進 log
 #[cfg(feature = "gui")]
 #[tauri::command]
 pub fn claude_mod_report() -> Option<serde_json::Value> {
-    current_report()
+    let was = current_report();
+    let now = plugin_file::seen(was.clone(), plugin_file::listed(crate::compact_window::config_dir().as_deref()));
+    if now != was {
+        set_report(now.clone());
+    }
+    now
 }
 
-/// 馬上在背景跑一次安裝檢查（跟啟動時同一條路；引導頁「連接你的 AI 工具」用），結果用 claude-mod-status 事件送回畫面，也直接回傳（引導頁照實顯示）
 #[cfg(feature = "gui")]
 #[tauri::command]
-pub async fn claude_mod_check(app: tauri::State<'_, crate::App>, handle: tauri::AppHandle) -> Result<serde_json::Value, String> {
+pub async fn claude_mod_check(app: tauri::State<'_, crate::App>, handle: tauri::AppHandle, again: Option<bool>) -> Result<serde_json::Value, String> {
     use tauri::Emitter;
     let dir = app.data_dir.clone();
-    let out = tauri::async_runtime::spawn_blocking(move || run_real(&dir)).await.unwrap_or_else(|_| Outcome::Failed("背景工作中斷".into()));
+    let out = tauri::async_runtime::spawn_blocking(move || run_real(&dir, again == Some(true))).await.unwrap_or_else(|_| Outcome::Failed("背景工作中斷".into()));
     let rep = out.report();
     set_report(Some(rep.clone()));
     let _ = handle.emit("claude-mod-status", rep.clone());
     Ok(rep)
 }
 
+#[path = "claude_mod/plugin_file.rs"]
+mod plugin_file;
 #[path = "claude_mod/tests.rs"]
 #[cfg(test)]
 mod tests;

@@ -167,7 +167,7 @@ pub fn config_dir_from(env: Option<OsString>, home: &Path) -> Option<PathBuf> {
     }
 }
 
-fn config_dir() -> Option<PathBuf> {
+pub(crate) fn config_dir() -> Option<PathBuf> {
     config_dir_from(std::env::var_os("CLAUDE_CONFIG_DIR"), &crate::claude_accounts::claude_home())
 }
 
