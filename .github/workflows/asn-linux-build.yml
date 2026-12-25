@@ -112,6 +112,9 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/ci/check-runner-tools.sh"
+
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
@@ -143,9 +146,12 @@ jobs:
       run:
         working-directory: app/src-tauri
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # 2026-10-16 的 toolchain: stable commit（當時 stable 分支頂端，分支之後已前進）；版本由 toolchain: stable 指定
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/ci/check-runner-tools.sh"
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
         with:
           toolchain: stable
 
@@ -166,9 +172,12 @@ jobs:
       run:
         working-directory: app/src-tauri
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # 2026-10-16 的 toolchain: stable commit（當時 stable 分支頂端，分支之後已前進）；版本由 toolchain: stable 指定
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/ci/check-runner-tools.sh"
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
         with:
           toolchain: stable
 
@@ -225,9 +234,12 @@ jobs:
       run:
         working-directory: app/src-tauri
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # 2026-10-16 的 toolchain: stable commit（當時 stable 分支頂端，分支之後已前進）；版本由 toolchain: stable 指定
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/ci/check-runner-tools.sh"
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
         with:
           toolchain: stable
           targets: aarch64-linux-android
@@ -258,12 +270,14 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
-      # 驗 gradle-wrapper.jar 的 SHA-256 是否為 Gradle 官方發布版（固定到完整 commit，對應 v6.4.1）
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/ci/check-runner-tools.sh"
+
       - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c
 
-      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
         with:
           distribution: temurin
           java-version: '17'
@@ -488,9 +502,12 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/ci/check-runner-tools.sh"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
           cache: npm
@@ -535,9 +552,12 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/ci/check-runner-tools.sh"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
 
@@ -570,12 +590,11 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
-      # apt 下載偶爾很慢（#1796：要抓約 95 MB／203 個套件，鏡像慢時逾時 exit 124）：
-      # 1) .deb 快取：key＝runner OS＋套件清單與安裝腳本的雜湊＋年週（每週重建一次，讓安全更新進得來）。
-      #    用 actions/cache（repo 已有且釘在 SHA），不新增第三方 action。
-      # 2) apt-install.sh 最多 3 輪、第 2、3 輪換 Azure／官方鏡像，每輪有 timeout；3) 整步上限 20 分鐘，卡住就失敗、不佔住機器
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/ci/check-runner-tools.sh"
+
       - name: 算 apt 快取 key
         id: aptkey
         run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
@@ -659,12 +678,11 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
-      # apt 下載偶爾很慢（#1796：要抓約 95 MB／203 個套件，鏡像慢時逾時 exit 124）：
-      # 1) .deb 快取：key＝runner OS＋套件清單與安裝腳本的雜湊＋年週（每週重建一次，讓安全更新進得來）。
-      #    用 actions/cache（repo 已有且釘在 SHA），不新增第三方 action。
-      # 2) apt-install.sh 最多 3 輪、第 2、3 輪換 Azure／官方鏡像，每輪有 timeout；3) 整步上限 20 分鐘，卡住就失敗、不佔住機器
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/ci/check-runner-tools.sh"
+
       - name: 算 apt 快取 key
         id: aptkey
         run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
