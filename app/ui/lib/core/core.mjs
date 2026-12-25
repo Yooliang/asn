@@ -1,9 +1,4 @@
-// ASN 狀態核心（瀏覽器與 node 都能跑）：好友、對話、未讀、收信、寄信、震動。
-// 不碰網路細節：transport 由外面注入（桌面版＝Rust 命令，金鑰留在 Rust；測試＝連本機假 relay）。
-//   transport: { list(), inbox(), ack(ids), send(payload), avatar?(node), partnerAvatar?(partnerId), setAvatar?(dataUrl|null), sendAttachment?(payload), history?(node, agent, partnerId) }
-//   store:     { load() → 物件|null, save(物件) }
-//   isChatVisible(id) → Promise<boolean>：該好友的對話視窗是否開著且沒最小化
-import { TIMED_OUT, isConnectFailed, isTimeout } from '../notice/plain-errors.mjs'
+import { TIMED_OUT } from '../notice/plain-errors.mjs'
 import { createEventHub } from './event-hub.mjs'
 import { createCoreTimers } from './core-timers.mjs'
 import { isAvatarDataUrl, partnerAvatarKey } from '../avatar/avatar.mjs'
@@ -28,8 +23,9 @@ import { takeChatNote } from '../chat/chat-note.mjs'
 import { createHandedMail } from './handed-mail.mjs'
 import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { applyStatusRow, chunkIds, collectPollIds } from '../chat/sent-status.mjs'
-import { OLDER_PAGE, firstHistory, hiddenStep, historyUnsupported, judgeOlder, mergeHistory, mergeMine, olderBeforeIso, olderCursor } from '../chat/history.mjs'
+import { OLDER_PAGE, firstHistory, hiddenStep, historySince, historyUnsupported, judgeOlder, lastTalkAt, mergeHistory, mergeMine, olderBeforeIso, olderCursor } from '../chat/history.mjs'
 import { READ_DEBOUNCE_MS, batchOf, cleanMarks, lastIncomingAt, readKey, readSyncSignedOut, readSyncUnsupported, unreadAfter } from '../chat/read-sync.mjs'
+import { connReason } from './conn-reason.mjs'
 
 export const MAX_BODY = 20000
 const LOG_KEEP = 2000
@@ -51,25 +47,10 @@ function withTimeout(p, ms, what) {
     Promise.resolve(p).then(v => { clearTimeout(t); resolve(v) }, e => { clearTimeout(t); reject(e) })
   })
 }
-
-// 連線中斷的簡短原因（給畫面顯示；原始錯誤只進 log）：分不出來就回空字串，畫面維持原本的說法
-export function connReason(e) {
-  const m = String(e?.message ?? e ?? '')
-  if (isTimeout(m)) return '請求逾時'
-  if (/HTTP 401|HTTP 403|unauthorized|forbidden/i.test(m)) return '憑證被拒（請重新登入或重新設定）'
-  if (/HTTP 5\d\d/.test(m)) return '後台暫時出錯'
-  if (/格式不對/.test(m)) return '本機送出的資料格式不對（詳見記錄）'
-  if (/HTTP 400/.test(m)) return '後台拒絕了這次請求'
-  if (isConnectFailed(m) || /network|dns|connect/i.test(m)) return '連不上後台（請檢查網路或代理）'
-  if (/save|儲存|寫入/i.test(m)) return '本機存檔失敗（磁碟滿了或檔案被占用？）'
-  return ''
-}
-const ACK_CHUNK = 100   // 一次 ack 最多 100 個編號（本機 relay.rs 的 build_ack_body 檢查：超過或有任何一個格式不對就整批不送）
+const ACK_CHUNK = 100
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const ITEM_RETRY_MAX = 3   // 同一封信處理失敗幾次後就先 ack 掉，不讓一封壞信擋住後面所有信
-// 一次收到超過這麼多封「Rust 代收的信」（畫面沒開時存下來的，m.spooled）就不逐封跳提示、只跳一則摘要（#339：曾一次湧進 437 封）
+const ITEM_RETRY_MAX = 3
 export const SPOOL_QUIET_OVER = 3
-// 手機積信時等已讀位置最多這麼久：等不到就照常收信，不能讓它卡住收信
 export const BACKLOG_READ_WAIT_MS = 5_000
 export const PHONE_BACKLOG_AFTER_MS = 5 * 60_000
 
@@ -157,12 +138,11 @@ export class AsnCore {
     const { friends: currentFriends, logs: savedLogs, moved, dropped, droppedLogs } = readSavedArchive(saved)
     if (moved > 0) this.log(`save: 把 ${moved} 筆舊格式的好友存檔搬成新格式（鍵改成節點/代號，往來記錄一併改鍵）`)
     if (dropped > 0 || droppedLogs > 0) this.log(`save: 丟掉 ${dropped} 筆沒有夥伴代號（或已併進別處）的舊格式好友存檔、${droppedLogs} 份對不到好友的往來記錄`)
-    // 存檔帶 localArchived 的是舊版「後台沒有這位、只在本機標已封存」的列（#2852 拿掉了那個做法）：不載進名單，往來記錄照載
-    for (const f of currentFriends) if (f.localArchived !== true) this.friends.set(f.id, this.#decorate({ ...restoredFriendOf(f), psm: cleanPsm(f.psm, f.node), status: 'offline', unread: 0, waiting: false, replyTo: null }))
+    for (const f of currentFriends) if (f.localArchived !== true) this.friends.set(f.id, this.#decorate({ historyTo: lastTalkAt(savedLogs.get(f.id)), ...restoredFriendOf(f), psm: cleanPsm(f.psm, f.node), status: 'offline', unread: 0, waiting: false, replyTo: null }))
     for (const [id, l] of savedLogs) this.logs.set(id, l)
-    if (moved > 0) this.#scheduleSave()   // 搬過就把新格式寫回存檔，下次啟動不用再搬
-    { const nf = this.friends.get(NOTICE_ID); if (nf) nf.status = 'none' }   // 通知對話沒有上線狀態（舊列的合併等名單載入、知道哪些節點是同帳號之後才做）
-    this.readDirty = cleanMarks(saved?.readDirty)   // 上次離線時沒送出的已讀位置，連線後補送
+    if (moved > 0) this.#scheduleSave()
+    { const nf = this.friends.get(NOTICE_ID); if (nf) nf.status = 'none' }
+    this.readDirty = cleanMarks(saved?.readDirty)
     this.emit('state')
     await this.refreshRoster()
     await this.pull('startup')
@@ -467,7 +447,7 @@ export class AsnCore {
     this.emit('state')
     this.emit('log', r.id)
     if (already && !visible) { if (quiet) return null }
-    else if (shown && !quiet) this.emit('notify', { kind: 'msg', friend: f, line: text ? plain(text) : noticeOf(photos), sound: 'msg', toast: !visible, hasFile: photos.some(a => a.kind === 'file'), at: t, mine: m.from_node === this.selfNode })
+    else if (shown && !quiet) this.emit('notify', { kind: 'msg', friend: f, line: text ? plain(text, { ai: true }) : noticeOf(photos), sound: 'msg', toast: !visible, hasFile: photos.some(a => a.kind === 'file'), at: t, mine: m.from_node === this.selfNode })
     if (nudge && !quiet && !(already && !visible)) this.emit('notify', { kind: 'nudge', friend: f, line: messageText('nudge_in_toast', { peer: peerName(f.nick) }), sound: 'nudge', toast: !visible, shake: visible })
     if (typeof m.fanout_id === 'string') void this.syncHistory(r.id, { force: true })
     return f
@@ -510,9 +490,9 @@ export class AsnCore {
     let r
     try { r = await this.transport.sendAttachment(payload) } catch (e) {
       const msg = friendlyPhotoError(e.message)
-      notify('send_failed', { text: msg }, this.#recordCtx(id))
+      notify('send_failed', { text: photo.name ? `${photo.name}（${msg}）` : msg }, this.#recordCtx(id))
       this.emit('log', id)
-      return { ok: false, error: msg }
+      return { ok: false, error: msg, noted: true }
     }
     const now = this.now()
     const isFile = photo.kind === 'file'
@@ -580,8 +560,9 @@ export class AsnCore {
     this.historyBusy.add(id)
     this.historyAt.set(id, this.now())
     try {
-      const r = await this.transport.history(f.node, f.agent || '', f.partnerId || null)
-      const { log, added } = mergeHistory(this.logOf(id), r?.messages, f.nick, { selfNode: this.selfNode, deviceOf: node => this.#deviceName(node) })
+      const { rows, to } = await historySince((...page) => this.transport.history(f.node, f.agent || '', f.partnerId || null, ...page), f.historyTo, e => this.log(`history catch up ${id} failed: ${e.message}`))
+      if (to !== null && to !== f.historyTo) { f.historyTo = to; this.#scheduleSave() }
+      const { log, added } = mergeHistory(this.logOf(id), rows, f.nick, { selfNode: this.selfNode, deviceOf: node => this.#deviceName(node) })
       if (!added) return 0
       this.logs.set(id, log)
       f.known = true
@@ -774,8 +755,8 @@ export class AsnCore {
     if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = null }
     const withLog = [...this.friends.values()].filter(f => this.logs.has(f.id) || f.known)
     const build = keep => ({
-      friends: withLog.map(savedFriendOf),
-      logs: Object.fromEntries([...this.logs].map(([id, l]) => [id, l.slice(-keep)])),   // 列已經不在名單的（forgetFriend、關掉的程序）記錄也留著；太大時下面從最久沒往來的丟
+      friends: withLog.map(f => ({ ...savedFriendOf(f), ...(Number.isFinite(f.historyTo) ? { historyTo: f.historyTo } : {}) })),
+      logs: Object.fromEntries([...this.logs].map(([id, l]) => [id, l.slice(-keep)])),
       ...(Object.keys(this.readDirty).length ? { readDirty: this.readDirty } : {}),
     })
     try {

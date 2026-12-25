@@ -17,8 +17,8 @@ const ICON = Object.freeze({
   share: '<path d="M12 15V3M8 7l4-4 4 4M5 12v9h14v-9"/>',
 })
 
-export function msgMenuItems({ room = false, targets = [], canShare = false } = {}) {
-  const keys = ['reply', ...(room && targets.length ? ['mention'] : []), 'copy', 'select', 'share']
+export function msgMenuItems({ room = false, targets = [], canShare = false, words = true } = {}) {
+  const keys = ['reply', ...(room && targets.length ? ['mention'] : []), ...(words ? ['copy', 'select', 'share'] : [])]
   return keys.map(key => ({ key, label: MSG_MENU_TEXT[key], icon: ICON[key], more: key === 'mention', why: key === 'share' && !canShare ? MSG_MENU_TEXT.noShare : '' }))
 }
 
@@ -65,7 +65,7 @@ export const MsgMenu = {
   name: 'MsgMenu',
   components: { AsnButton, MsgMembers },
   props: { state: { type: Object, required: true }, items: { type: Array, required: true }, targets: { type: Array, default: () => [] } },
-  emits: ['pick', 'tag', 'close'],
+  emits: ['pick', 'tag', 'close', 'body'],
   setup(props, { emit }) {
     const { ref, reactive, watch, nextTick, onMounted, onBeforeUnmount } = globalThis.Vue
     const panelEl = ref(null), subEl = ref(null), bubbleEl = ref(null)
@@ -141,7 +141,7 @@ export const MsgMenu = {
     <div class="msg msg-lift-ctx" :class="[state.align, { mine: state.mine, 'l-cont': state.cont }]">
       <div class="m-main msg-lift-ctx">
         <div class="msg-lift-ctx" :class="{ 'l-line': state.line }">
-          <div ref="bubbleEl" class="m-body md-on msg-lift" :class="[state.tone, { 'asn-selectable': state.selecting }]" :style="pos.bubble" v-html="state.html" @contextmenu.stop></div>
+          <div ref="bubbleEl" class="m-body md-on msg-lift" :class="[state.tone, { 'asn-selectable': state.selecting }]" :style="pos.bubble" v-html="state.html" @click="$emit('body', $event)" @contextmenu.stop></div>
         </div>
       </div>
     </div>

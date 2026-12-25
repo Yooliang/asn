@@ -32,7 +32,7 @@ test('畫面資料：幾個、各自在做什麼、超過列出數會提示、�
     const e = subagentView(bad)
     assert.equal(e.count, 0)
     assert.equal(e.label, '子代理')
-    assert.match(e.empty, /沒有子代理/)
+    assert.match(e.empty, bad ? /沒有子代理/ : /檢查中/)
   }
   for (const s of [v.tip, v.label, v.empty]) assert.match(s, /[一-鿿]/)
 })

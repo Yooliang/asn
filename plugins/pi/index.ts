@@ -94,9 +94,9 @@ function registerInbox(pi: ExtensionAPI) {
   let state: 'idle' | 'busy' = 'idle'
   let beat: () => void = () => {}
   const seen = new Set<string>()
+  const announced = new Set<string>()
   const seenControl = new Set<string>()
   let controlBusy = false
-  // ASN 改過的名字（0.2 A4）：開場時從對話檔找回；之後 ASN 改名、使用者在 pi 裡 /name 都即時更新（「最後一次改的為準」）
   let asnName: { name: string; sessionWins: boolean } | null = null
 
   const stop = () => {
@@ -126,14 +126,18 @@ function registerInbox(pi: ExtensionAPI) {
     }
     const poll = () => {
       try {
-        for (const e of nextEntries(inboxDir, id, seen, 5)) {
-          // 忙碌時排在整輪做完之後（followUp），不打斷進行中的工作；閒置時立刻開一輪
+        const note = (text: string) => ctx.hasUI && ctx.ui.notify(text, 'info')
+        if (!ctx.isIdle()) {
+          for (const e of nextEntries(inboxDir, id, announced, 5)) note(`ASN 來信 ${e.id.slice(0, 8)}，做完這一輪就處理`)
+          return
+        }
+        for (const e of nextEntries(inboxDir, id, seen, 1)) {
           pi.sendMessage(
             { customType: 'asn-mail', content: formatInjection(e), display: true, details: { id: e.id } },
-            { triggerTurn: true, deliverAs: ctx.isIdle() ? undefined : 'followUp' },
+            { triggerTurn: true },
           )
-          ackEntry(inboxDir, id, e.id) // 已交給 pi 才標記處理過
-          if (ctx.hasUI) ctx.ui.notify(`ASN 來信 ${e.id.slice(0, 8)}`, 'info')
+          ackEntry(inboxDir, id, e.id)
+          if (!announced.has(e.id)) note(`ASN 來信 ${e.id.slice(0, 8)}`)
         }
       } catch {}
     }

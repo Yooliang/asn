@@ -258,7 +258,9 @@ mod headless {
     fn _2937_拿不到收信鎖就不接終端服務() {
         use crate::bridge::lock::BridgeLock;
         let d = tempfile::tempdir().unwrap();
-        let other = std::os::unix::process::parent_id();
+        use crate::nowin::NoWindow;
+        let mut running = std::process::Command::new("sleep").no_window().arg("60").spawn().unwrap();
+        let other = running.id();
         let held = BridgeLock::acquire(d.path(), other, |_| true).ok().expect("先讓別人拿著鎖");
         let calls = std::cell::Cell::new(0);
         crate::headless::connect_terminal_with(d.path(), |_| calls.set(calls.get() + 1));
@@ -267,6 +269,8 @@ mod headless {
         crate::headless::connect_terminal_with(d.path(), |_| calls.set(calls.get() + 1));
         assert_eq!(calls.get(), 1, "拿得到鎖就接");
         assert!(BridgeLock::acquire(d.path(), other, |_| true).is_ok(), "接完把鎖還回去，start_with 才拿得到");
+        running.kill().unwrap();
+        running.wait().unwrap();
     }
 
     #[test]
