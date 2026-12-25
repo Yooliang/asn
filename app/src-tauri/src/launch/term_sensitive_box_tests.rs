@@ -195,3 +195,34 @@ fn 按下_enter_後讀不到計畫_不算成功() {
     then(&rig, vec![plan(), plan_on_manual(), plan().replace("p.md", "q.md")]);
     assert_eq!(answer(&rig, &o.hash, 2), Err(USAGE_UNSURE.into()));
 }
+
+fn plain_permission() -> String {
+    include_str!("../../tests/fixtures/plain-permission/claude-2.1.358-auto-mode.txt").replace("\r\n", "\n")
+}
+fn plain_permission_on_yes() -> String {
+    plain_permission().replace(" ❯ No", "   No").replace("   Yes", " ❯ Yes")
+}
+
+#[test]
+fn _8005_沒有編號的權限框_按同意走方向鍵_按拒絕直接_enter_都不送數字() {
+    let rig = rig_with(plain_permission());
+    let o = offer(&rig);
+    assert_eq!(labels(&o), vec![(1, "No"), (2, "Yes")]);
+    then(&rig, vec![plain_permission(), plain_permission_on_yes(), AFTER.into()]);
+    assert_eq!(answer(&rig, &o.hash, 2), Ok(()));
+    assert_eq!(sent(&rig), [DOWN, ENTER]);
+
+    let rig = rig_with(plain_permission());
+    then(&rig, vec![plain_permission(), AFTER.into()]);
+    assert_eq!(answer(&rig, &o.hash, 1), Ok(()));
+    assert_eq!(sent(&rig), [ENTER]);
+}
+
+#[test]
+fn _8005_沒有編號的權限框_走到一半指令換了_不按_enter() {
+    let rig = rig_with(plain_permission());
+    let o = offer(&rig);
+    then(&rig, vec![plain_permission(), plain_permission_on_yes().replace("touch", "rm -rf")]);
+    assert!(answer(&rig, &o.hash, 2).unwrap_err().contains("沒有按 Enter"));
+    assert_eq!(sent(&rig), [DOWN]);
+}
