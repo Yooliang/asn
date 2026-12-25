@@ -6,6 +6,7 @@ pub mod acp;
 pub mod aegis;
 pub mod acp_admin;
 pub mod acp_agy;
+pub mod acp_aside;
 pub mod acp_approvals;
 pub mod acp_client;
 pub mod acp_config;
@@ -65,6 +66,7 @@ pub enum EngineEvent {
     UpstreamFail { id: String, reason: String, retryable: bool },
     TurnOk { worker: String, id: String },
     Reply { from: String, text: String, mail_id: Option<String> },
+    Later { from: String, id: String, text: String },
     RosterChanged(&'static str),
     RosterRefreshed,
     Replied(String),
