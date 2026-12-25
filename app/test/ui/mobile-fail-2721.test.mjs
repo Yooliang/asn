@@ -24,8 +24,9 @@ async function toastOf(api, op) {
 test('_2721_送出當下被擋_結果句和電腦回報的失敗一樣帶沒有成功', async () => {
   await quiet(async () => {
     const dead = '這位是另外設定的，不能在這裡改名'
-    assert.equal(await toastOf(throwing(dead), 'rename'), `小文：沒有成功：${dead}`)   // 死路句：不接重試句
-    assert.match(await toastOf(throwing('partner_op HTTP 409 busy'), 'close'), /^小文：沒有成功：這個視窗還有一個操作在進行中.*，再按一次就會重試$/)
+    assert.equal(await toastOf(throwing(dead), 'rename'), `小文：沒有成功：${dead}`)
+    assert.match(await toastOf(throwing('partner_op HTTP 409 busy'), 'close'), /^小文：沒有成功：這個視窗還有一個操作在進行中.*可以改按「關閉視窗」$/)
+    assert.match(await toastOf(throwing('partner_op HTTP 500 internal'), 'close'), /^小文：沒有成功：.*，再按一次就會重試$/)
     assert.equal(await toastOf(throwing(`${UNKNOWN_PARTNER_HEAD}（測試）`), 'close'), `小文：沒有成功：${UNKNOWN_PARTNER_PLAIN}`)
     assert.equal(await toastOf({ partnerOp: async () => ({}), partnerOps: async () => ({ ops: [] }) }, 'close'), '小文：沒有成功：送出失敗，請稍後再試，再按一次就會重試')
   })

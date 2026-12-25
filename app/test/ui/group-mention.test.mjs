@@ -89,10 +89,9 @@ test('對話樣板：群組輸入框有 @ 選單，群組內文用標記後的�
   assert.match(tpl, /<ul class="mention-menu"[^>]*v-if="mention"[^>]*role="listbox"/)
   assert.match(tpl, /v-for="\(o, i\) in mention\.options"/)
   assert.match(tpl, /@input="onDraftInput"/)
-  assert.match(tpl, /v-html="bodyHtml\(shownBody\(m\)\.text\)"/)
-  assert.match(chatpane, /markMentions\(renderMarkdown\(text\), props\.friend\?\.mentionable/)
+  assert.match(tpl, /v-html="bodyHtml\(shownBody\(m\)\.text, m\)"/)
+  assert.match(chatpane, /markMentions\(renderMarkdown\(text, \{ ai: fromAi\(m\) \}\), props\.friend\?\.mentionable/)
   assert.doesNotMatch(tpl.slice(tpl.indexOf('mention-menu'), tpl.indexOf('mention-menu') + 600), /\.key|\.ref|member/)
-  // 手機的 Enter 是換行；選單開著時 Enter 一律是選人，不是送出也不是換行
   assert.match(chatpane, /function onEnter\(ev\) \{\s*if \(mention\.value\) \{ ev\.preventDefault\(\); pickMention\(\); return \}/)
 })
 
