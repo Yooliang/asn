@@ -6,7 +6,7 @@ import { createPhonePhotoApi } from '../pages/list/phone-photo.mjs'
 import { knownPeers, makeDeskPeerVerify } from '../lib/mobile/mobile-known-peers.mjs'
 
 export const TRANSPORT_METHODS = Object.freeze({
-  relay: ['list', 'inbox', 'ack', 'send', 'history', 'sentStatus', 'readSync', 'avatar', 'partnerAvatar', 'setAvatar', 'sendAttachment'],
+  relay: ['list', 'inbox', 'ack', 'send', 'history', 'sentStatus', 'readSync', 'avatar', 'partnerAvatar', 'setAvatar', 'sendAttachment', 'rooms', 'pair'],
   remoteView: ['available', 'start', 'pause', 'stop'],
   remoteInput: ['start', 'send', 'pause', 'stop'],
   partnerOps: ['partnerOp', 'partnerOps', 'partnerArchive', 'partnerUsageSince'],

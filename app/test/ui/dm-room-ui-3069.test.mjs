@@ -5,6 +5,12 @@ import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { createDmState, withPairs, inboxMail, historyRow, pairOfPartner } from '../../ui/lib/chat/pair-transport.mjs'
 import { WEB_CUSTOM_COMMANDS } from '../../ui/lib/web/web-commands.mjs'
 import { WEB_PAIR_ACTIONS, pairRequest } from '../../ui/lib/web/web-requests.mjs'
+import { createWebHost } from '../../ui/lib/web/web-host.mjs'
+import { host, setHost } from '../../ui/lib/core/host.mjs'
+import { transportsFor } from '../../ui/shells/transports.mjs'
+import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
+import { capsAndroid } from '../../ui/shells/caps-android.mjs'
+import { capsWeb } from '../../ui/shells/caps-web.mjs'
 import { startFakeRelay, U, fid } from '../fake-relay.mjs'
 import { httpTransport, memStore } from '../helpers.mjs'
 
@@ -138,6 +144,49 @@ test('寄信：照收件位址開（或找回）對話再寄；引用換成序�
   assert.deepEqual(calls.map(c => c[0]), ['send'])
 })
 
+test('寄信：引用的那封這次執行還沒記到序號，或記在別的對話，整封交給舊路徑，不默默拿掉引用', async () => {
+  const { base, calls } = fakeBase({
+    rooms: onList([{ room: ROOM, peer: peerW, pending: 1, cursor: { acked_seq: 0 } }]),
+    pair: { room_read: { messages: [msg(3)], peer: peerW }, pair_open: b => ({ room: b.node === 'X' ? ROOM2 : ROOM }), room_post: b => ({ room: b.room, seq: 9, id: U(900) }) },
+  })
+  const dm = createDmState(); dm.note(onList())
+  const t = withPairs(base, { dm, windowName: () => NAME })
+  const payload = { to_node: 'W', to_agent: 'W-政策', body: '回', reply_to: U(503), expects_reply: false, voice: true, as_person: true }
+  assert.deepEqual(await t.send(payload), { id: U(2) })
+  assert.deepEqual(calls, [['send', payload]], '沒記到就不開對話、不寄第二份')
+  await t.inbox()
+  calls.length = 0
+  const other = { ...payload, to_node: 'X', to_agent: 'X-助手' }
+  await t.send(other)
+  assert.deepEqual(calls, [['pair', 'pair_open', { node: 'X', agent: 'X-助手' }], ['send', other]])
+  calls.length = 0
+  await t.send(payload)
+  assert.deepEqual(calls.map(c => c[1]), ['pair_open', 'room_post'])
+  assert.equal(calls[1][2].reply_to, 3)
+})
+
+for (const [name, caps] of [['電腦', capsDesktop], ['手機', capsAndroid], ['網頁', capsWeb]]) {
+  test(`${name}的收送物件接得上兩人對話：開著走新路徑，關著只送舊的`, async () => {
+    const relay = transportsFor(caps).relay
+    assert.deepEqual([typeof relay.pair, typeof relay.rooms], ['function', 'function'])
+    const sent = [], orig = host
+    const answer = { relay_inbox: { messages: [] }, relay_rooms: onList(), relay_send: { id: U(2) } }
+    const pair = { pair_open: { room: ROOM }, room_post: { seq: 9, id: U(900) }, room_read: { messages: [], peer: peerW } }
+    const back = createWebHost({ backend: { call: async (action, { body } = {}) => { sent.push(action); return pair[action] ?? { room_list: onList(), inbox: { messages: [] }, send: { id: U(2) } }[action] ?? (() => { throw new Error(`${action} ${JSON.stringify(body)}`) })() } } })
+    const rust = { kind: 'fake', available: true, hasEvent: false, invoke: async (cmd, args) => { sent.push(cmd === 'relay_pair' ? args.action : { relay_rooms: 'room_list', relay_inbox: 'inbox', relay_send: 'send' }[cmd]); return cmd === 'relay_pair' ? pair[args.action] : answer[cmd] } }
+    setHost(caps === capsWeb ? back : rust)
+    try {
+      const dm = createDmState(), t = withPairs(relay, { dm, windowName: () => NAME })
+      await t.inbox(); await t.send({ to_node: 'n70d80d08', body: 'hi', expects_reply: false })
+      assert.deepEqual(sent, ['inbox', 'send'])
+      sent.length = 0
+      dm.note(onList())
+      await t.inbox(); await t.send({ to_node: 'n70d80d08', body: 'hi', expects_reply: false })
+      assert.deepEqual(sent, ['inbox', 'room_list', 'room_read', 'pair_open', 'room_post'])
+    } finally { setHost(orig) }
+  })
+}
+
 test('寄信：room_post 沒回合格的序號或代號就算寄失敗，不回空的代號', async () => {
   for (const bad of [{ ok: false }, { seq: 9 }, { seq: 0, id: U(900) }, { seq: 9, id: 'x' }, null]) {
     const { base } = fakeBase({ pair: { pair_open: { room: ROOM, peer: peerW }, room_post: () => bad } })
@@ -236,7 +285,7 @@ test('接線：名單頁的核心包上兩人對話，群組列表回來時順�
   assert.ok(roster.includes('transport: withPairs(transport, { dm,'))
   assert.ok(roster.includes('onRooms: r => { reloginWatch.noteRooms(r); dm.note(r) }'))
   const tauri = fs.readFileSync(new URL('../../ui/lib/core/tauri.mjs', import.meta.url), 'utf8')
-  assert.ok(tauri.includes("pair: (action, body) => invoke('relay_pair', { action, body })"))
+  assert.ok(tauri.includes("pair: (action, body) => call('relay_pair', { action, body })"))
   const lib = fs.readFileSync(new URL('../../src-tauri/src/lib.rs', import.meta.url), 'utf8')
   assert.equal(lib.split('relay_cmds::relay_pair,').length - 1, 2)
   assert.ok(WEB_CUSTOM_COMMANDS.includes('relay_pair'))
