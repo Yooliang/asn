@@ -116,3 +116,29 @@ async fn 斷線超過一天_放棄並告訴視窗() {
     assert_eq!(h.core.room_outbox_len(), 0);
     assert!(h.said()[before..].iter().any(|s| s.contains("回信沒有送出去")), "{:?}", h.said());
 }
+
+#[tokio::test]
+async fn 留太多則時一輪只貼十則_下一輪接著貼() {
+    let (mut h, _) = asked(1).await;
+    let kept: Vec<Value> = (0..13)
+        .map(|i| json!({"id": format!("i{i}"), "from": "T-視窗甲", "room": "r1", "seq": 2, "window": "T-視窗甲", "member": "T~T-視窗甲",
+            "body": format!("第{i}則"), "first_failed_at": T0, "client_id": format!("c{i}")}))
+        .collect();
+    std::fs::write(h.work.path().join("room-reply-outbox.json"), serde_json::to_string(&kept).unwrap()).unwrap();
+    h.core = new_core(&h.fr, h.work.path(), h.sessions.path(), h.sink.clone(), T0 + 5_000);
+    h.core.room_outbox_tick(T0 + 5_001).await;
+    assert_eq!((posted(&h).len(), h.core.room_outbox_len()), (10, 3));
+    h.core.room_outbox_tick(T0 + 5_002).await;
+    assert_eq!(posted(&h), (0..13).map(|i| format!("第{i}則")).collect::<Vec<_>>());
+}
+
+#[tokio::test]
+async fn 存檔壞掉時改名留著_之後的回答不會蓋掉它() {
+    let (mut h, _) = asked(1).await;
+    let file = h.work.path().join("room-reply-outbox.json");
+    std::fs::write(&file, "[{\"body\":\"只剩一半").unwrap();
+    h.core = new_core(&h.fr, h.work.path(), h.sessions.path(), h.sink.clone(), T0 + 5_000);
+    assert_eq!(h.core.room_outbox_len(), 0);
+    assert!(!file.exists());
+    assert_eq!(std::fs::read_to_string(h.work.path().join("room-reply-outbox.json.bad")).unwrap(), "[{\"body\":\"只剩一半");
+}

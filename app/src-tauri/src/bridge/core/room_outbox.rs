@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 
 pub(super) const ROOM_OUTBOX_FILE: &str = "room-reply-outbox.json";
 const ROOM_OUTBOX_MAX: usize = 200;
+const ROOM_OUTBOX_PER_TICK: usize = 10;
 const ROOM_OUTBOX_GIVE_UP_MS: u64 = 86_400_000;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -32,6 +33,14 @@ pub(super) struct RoomOutbox {
     next_at: u64,
 }
 
+fn set_aside(file: &std::path::Path, why: &str) -> String {
+    let bad = file.with_extension("json.bad");
+    match std::fs::rename(file, &bad) {
+        Ok(()) => format!("room reply outbox unreadable, kept as {ROOM_OUTBOX_FILE}.bad, starting empty: {why}"),
+        Err(e) => format!("room reply outbox unreadable and not set aside ({e}), starting empty: {why}"),
+    }
+}
+
 impl RoomOutbox {
     pub fn load(work_dir: &std::path::Path) -> (RoomOutbox, Option<String>) {
         let file = work_dir.join(ROOM_OUTBOX_FILE);
@@ -41,10 +50,10 @@ impl RoomOutbox {
                     let note = (!v.is_empty()).then(|| format!("room reply outbox restored: {} item(s)", v.len()));
                     (v, note)
                 }
-                Err(e) => (vec![], Some(format!("room reply outbox unreadable, starting empty: {e}"))),
+                Err(e) => (vec![], Some(set_aside(&file, &e.to_string()))),
             },
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => (vec![], None),
-            Err(e) => (vec![], Some(format!("room reply outbox unreadable, starting empty: {e}"))),
+            Err(e) => (vec![], Some(set_aside(&file, &e.to_string()))),
         };
         (RoomOutbox { file, items, attempts: 0, next_at: 0 }, note)
     }
@@ -109,7 +118,8 @@ impl Core {
         if self.room_outbox.items.is_empty() || now < self.room_outbox.next_at {
             return;
         }
-        while let Some(it) = self.room_outbox.items.first().cloned() {
+        for _ in 0..ROOM_OUTBOX_PER_TICK {
+            let Some(it) = self.room_outbox.items.first().cloned() else { break };
             let result = self.post_room_as(&it.room_ref(), &it.body, &it.client_id).await;
             if let Err(e) = &result {
                 if crate::relay::never_sent(e) && now.saturating_sub(it.first_failed_at) < ROOM_OUTBOX_GIVE_UP_MS {
