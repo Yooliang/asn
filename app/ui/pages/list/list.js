@@ -123,9 +123,9 @@ import { narrowPeerVerifyApi, peerVerifyApi } from './ops-transport.mjs'
 import { remoteSetupApi } from './ops-transport.mjs'
 import {
   asnMap, avOf, avatars,beingViewed, cloudOnline, conn,connWhy, core, dims, dismissNotSaved, dismissReloginBar,
-  askLocalNotice, cancelLocalNotice, confirmLocalNotice, dismissLocalNotice, friends, goLogin, hub, loadOlder, localConfirm, localNotices, logs, noticeD, wideLogs, lookNow, meAv, mineViewApi, nodeNames, openedRooms,
+  askLocalNotice, cancelLocalNotice, confirmLocalNotice, dismissLocalNotice, friends, goLogin, hub, linkReplaced, loadOlder, localConfirm, localNotices, logs, noticeD, wideLogs, lookNow, meAv, mineViewApi, nodeNames, openedRooms,
   partnerSync, pollOpenWindows, pushLog, refreshRooms, reloginBar, remoteBtn, deskRemoteInput,
-  requestRemoteUpdate, retryPartnerSync, pendingRows, retryRoster, retrySysAlert, roomFriends, roomRows, roomsNote,
+  requestRemoteUpdate, retryPartnerSync, pendingRows, retryLink, retryRoster, retrySysAlert, roomFriends, roomRows, roomsNote,
   narrowBack, narrowFourth, narrowFourthSt, narrowLeave, narrowLeaveSt, narrowSetSt, narrowSheetNav, narrowSheetGate, pushNarrowSheet, launchUnseen, rosterFail, sess, setLaunchGoRoster, setOnSignedIn, sizes, sync, sysAlert, ui, usageShare, rosterBusy, rosterMiss, rosterRetry, rosterUnread
 } from './core-roster.mjs'
 import { listScreen } from './list-screen.mjs'
@@ -183,6 +183,7 @@ import { useNarrowChat } from './use-narrow-chat.mjs'
 import { bindNarrowBoxBack, bindNarrowClaimBack, bindNarrowGroupBack } from './narrow-claim-back.mjs'
 import { useNarrowAsks } from './use-narrow-asks.mjs'
 import { useAddPick } from './use-add-pick.mjs'
+import { usePlusMenu } from './use-plus-menu.mjs'
 import { useQuotaWall } from './use-quota-wall.mjs'
 import { AsnAccountViewToggle } from '../../parts/account-view-toggle.mjs'
 import { accountViewState, pickAccountView } from '../../lib/account/account-view.mjs'
@@ -290,6 +291,7 @@ const app = createApp({
     bindBanner(watch, 'sys_alert_failed', () => ({ on: sysAlert.show, busy: sysAlert.retrying }), { onAction: retrySysAlert })
     bindBanner(watch, 'partner_sync_failed', () => ({ on: partnerSync.show, busy: partnerSync.retrying }), { onAction: retryPartnerSync })
     bindBanner(watch, 'partner_directory_failed', () => ({ on: partnerSync.directory }), { onAction: openLaunchLogFolder })
+    bindBanner(watch, 'link_replaced', () => ({ on: linkReplaced.show }), { onAction: retryLink })
     bindBanner(watch, 'update_available', () => ({ on: upd.phase === 'available', slots: { text: updateNoticeText(upd.info) } }), { onAction: installUpdate })
     bindBanner(watch, 'update_running', () => ({ on: upd.phase === 'installing', slots: { text: progressText(upd.done, upd.total) } }))
     bindBanner(watch, 'update_failed', () => ({ on: upd.phase === 'failed', slots: { text: upd.error } }), { onAction: installUpdate })
@@ -510,8 +512,8 @@ const app = createApp({
       if (advancedVendorOf(k)) void refreshCliStatus(false)
       if (k === SECURITY_KEY) void ensureLaunchPrefs()
       if (advancedVendorOf(k) === 'pi') void loadPiSetup()
-      if (k) void accounts.refreshQuota()
-      if (['devices', 'accounts'].includes(normalizeCatKey(k))) void accounts.refreshRoster()
+      if (['devices', 'accounts'].includes(normalizeCatKey(k))) { void accounts.refresh(); void accounts.refreshRoster() }
+      else if (k) void accounts.refreshQuota()
     }
     watch(() => ui.panel.setting, settingShown, { immediate: true })
     const narrowSet = reactive(useNarrowSettings({
@@ -545,11 +547,10 @@ const app = createApp({
     const phoneTabIcon = t => narrowPhoneIcon(t, fourthPage.value, narrowSet.acctTab)
     const phoneTabDot = t => narrowPhoneDot(t, { chats: chatsUnreadN.value, partners: partnersUnread.value, notice: noticeUnreadN.value + Number(launchUnseen.st.unseen), update: upd.phase === 'available' || playNew() })
     const pickPhoneTab = t => pickTop(deskTabOf(t))
-    const plusOpen = ref(false)
-    const pickPlus = op => { plusOpen.value = false; const pick = narrowPlusPick(op); if (pick === 'create') groupFlow.openCreate(); else if (pick === 'join') groupFlow.openJoin(); else if (pick === 'launch') openPartnerDlg() }
+    const plus = usePlusMenu({ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate }, op => { const pick = narrowPlusPick(op); if (pick === 'create') groupFlow.openCreate(); else if (pick === 'join') groupFlow.openJoin(); else if (pick === 'launch') openPartnerDlg() })
     const narrowHead = computed(() => narrowHeadKind({ paneOnly: paneOnly.value, fourthViewing: fourthViewing.value, isDevice: isDevice.value, tab: tab.value }))
     const narrowHeadSub = computed(() => (conn.value === 'on' ? MY_STATUS_OPTIONS[me.status] + (me.psm ? ' · ' + me.psm : '') : CONN_LABEL[conn.value]))
-    watch([paneOnly, narrowHead], () => { plusOpen.value = false })
+    watch([paneOnly, narrowHead], plus.close)
     const pickAvatarFile = file => uploadPicked(file)
     return {
       eventHub: core.hub,
@@ -590,7 +591,7 @@ const app = createApp({
       buddyModel, buddyModelOp, buddyModelLabel, buddyModelWhy, buddyMenuView, buddyWhyOf, pickBuddyModel, openModelConfirm, modelDlg, modelDlgText, closeModelDlg, submitModelDlg, copyModelManual,
       launchToolRows, launchPrefs, launchCwdMsg, saveLaunchPrefs,
       narrowLeave, narrowLeaveSt, fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, fourthHead, fourthTitle, narrowSet, authApi, accountAuthApi, listScreen, pageNetwork, cloudClaim, wideCloudKey, keepKey, addPick, quotaWall, acctView, pickAcctView: pickAccountView,
-      phoneTabs, phoneCur, phoneIndicator, phoneTabLabel, phoneTabIcon, phoneTabDot, pickPhoneTab, plusOpen, pickPlus, narrowHead, narrowHeadSub,
+      phoneTabs, phoneCur, phoneIndicator, phoneTabLabel, phoneTabIcon, phoneTabDot, pickPhoneTab, plus, narrowHead, narrowHeadSub,
     }
   },
 })
