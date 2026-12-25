@@ -3,8 +3,10 @@ use std::os::unix::fs::PermissionsExt;
 
 fn script(dir: &Path, file: &str, body: &str) -> PathBuf {
     let p = dir.join(file);
-    std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
-    std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let draft = dir.join(format!("{file}.draft"));
+    std::fs::write(&draft, format!("#!/bin/sh\n{body}\n")).unwrap();
+    std::fs::set_permissions(&draft, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(Command::new("cp").arg(&draft).arg(&p).status().unwrap().success());
     p
 }
 
