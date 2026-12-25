@@ -53,9 +53,9 @@ export function createTick({ id, db, fetch, readPem, now, sleep, log }) {
   };
   const config = {
     async read() {
-      const [board, mode] = await Promise.all([db.get(AT.board), db.get(AT.pack)]);
+      const [board, mode, releaser] = await Promise.all([db.get(AT.board), db.get(AT.pack), db.get(AT.releaser)]);
       if (mode === null || !['on', 'test'].includes(board)) return null;
-      return JSON.stringify({ mode: board === 'test' && mode === 'on' ? 'plan' : mode });
+      return JSON.stringify({ mode: board === 'test' && mode === 'on' ? 'plan' : mode, releaser });
     },
   };
 

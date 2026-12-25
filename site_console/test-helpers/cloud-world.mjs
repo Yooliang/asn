@@ -57,8 +57,8 @@ export function cloudWorld({ board = 'on', pack = 'plan', prs = [], main = [main
   async function graphql({ query, variables }) {
     if (query === OVERVIEW) {
       const history = c.main.map((m) => ({ committedDate: new Date(T0).toISOString(), associatedPullRequests: { nodes: [] }, ...m }));
-      const { pullRequests, labeled, packs } = overview(c.prs);
-      return { repository: { pullRequests: { nodes: pullRequests.nodes.map(gh.shelf.list) }, labeled, packs, ref: { target: { history: { nodes: history } } } } };
+      const { pullRequests, labeled, riding, packs } = overview(c.prs);
+      return { repository: { pullRequests: { nodes: pullRequests.nodes.map(gh.shelf.list) }, labeled, riding, packs, ref: { target: { history: { nodes: history } } } } };
     }
     if (query.includes('milestone(')) return { repository: { milestone, pullRequests: { pageInfo: { hasNextPage: false }, nodes: [] } } };
     if (query.includes('refs/tags/')) return { repository: { refs: { nodes: [{ name: 'v0.3.55', target: { oid: 'aaa' } }] }, line: { text: '{"floor":"0.4.0"}' } } };
