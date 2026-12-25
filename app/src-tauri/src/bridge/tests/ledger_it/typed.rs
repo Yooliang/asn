@@ -123,6 +123,38 @@ async fn _5162_視窗做到一半當掉_接回來後重給一次_重給的做完
 }
 
 #[tokio::test]
+async fn _5162_視窗做到一半當掉_還沒接回來時信先留著_跟寄件人說一次_不說找不到_一直沒回來才照舊退回() {
+    for back in [true, false] {
+        let (mut h, _) = typed_one("idle", SubmitOutcome::Resolved).await;
+        turn(&h, "busy", "t2", T0 + 6_000);
+        h.core.tick(T0 + 7_000).await;
+        std::fs::remove_file(h.sessions.path().join("5000.json")).unwrap();
+        put_session(h.sessions.path(), 5002, "T-丙", "idle", 100);
+        h.core.refresh_roster(T0 + MIN).await;
+        h.core.tick(T0 + MIN).await;
+        for i in 1..=20 {
+            h.core.pull("poll", T0 + MIN + i * 15_000).await;
+        }
+        let said = notices(&h);
+        assert_eq!((said.len(), acked(&h)), (1, json!(0)), "{said:?}");
+        assert!(said[0].contains("處理到一半視窗關了；這封先留著") && !said[0].contains("找不到"), "{said:?}");
+        if back {
+            std::fs::write(h.sessions.path().join("5001.json"), json!({"pid": 5001, "sessionId": SID, "name": "T-乙", "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 100}).to_string()).unwrap();
+            turn(&h, "idle", "", T0 + 10 * MIN);
+            h.core.refresh_roster(T0 + 10 * MIN).await;
+            let calls = submitter(&mut h, vec![SubmitOutcome::Resolved]);
+            h.core.pull("poll", T0 + 10 * MIN + 1).await;
+            assert_eq!((count(&calls), notices(&h).len(), steps(&h).last().unwrap().as_str()), (1, 1, "injected"));
+        } else {
+            h.core.pull("poll", T0 + 13 * 60 * MIN).await;
+            let said = notices(&h);
+            assert!(said.len() == 2 && said[1].contains("找不到名叫「T-乙」"), "{said:?}");
+            assert_eq!(acked(&h), 1);
+        }
+    }
+}
+
+#[tokio::test]
 async fn _5162_外掛事後說沒送進去_改由收發室轉交_不叫他重寄() {
     let (mut h, calls) = typed_one("busy", not_back_yet()).await;
     assert_eq!(steps(&h), ["claimed"], "還沒回報就只記領走");

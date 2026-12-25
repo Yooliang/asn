@@ -85,6 +85,7 @@ impl Core {
         if let Err(e) = self.typed_book.follow(id, turn) {
             self.log.line(&format!("id={id} cannot note that it reached the window: {e}"));
         }
+        self.forget_cut(id);
         self.mark_injected(id).await;
     }
 
@@ -108,6 +109,7 @@ impl Core {
             self.log.line(&format!("id={id} was answered before its turn was cut short, not given again"));
             self.finish_typed(id).await;
         } else {
+            self.note_cut(id);
             self.requeue_typed(id, CUT, false).await;
         }
     }

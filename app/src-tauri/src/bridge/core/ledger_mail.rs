@@ -44,6 +44,7 @@ pub(super) struct LedgerMail {
     rooms: crate::key_tables::RoomIdTable<Kind>,
     pub(super) titles: crate::key_tables::RoomIdTable<String>,
     pub(super) slips: HashMap<MailId, Slip>,
+    cut: HashMap<MailId, u64>,
     windows: crate::key_tables::SeatIdTable<String>,
     sweep_at: u64,
     trim_at: u64,
@@ -57,13 +58,14 @@ impl LedgerMail {
     pub(super) fn new(home: &std::path::Path) -> LedgerMail {
         let ledger = Ledger::at(home);
         let used = ledger.root.join("rooms").exists();
-        LedgerMail { ledger, writer: None, on: false, used, told_busy: false, rooms: HashMap::new(), titles: HashMap::new(), slips: HashMap::new(), windows: HashMap::new(), sweep_at: 0, trim_at: 0, refused: None, wiped: false, owed: HashMap::new(), more_coming: false }
+        LedgerMail { ledger, writer: None, on: false, used, told_busy: false, rooms: HashMap::new(), titles: HashMap::new(), slips: HashMap::new(), cut: HashMap::new(), windows: HashMap::new(), sweep_at: 0, trim_at: 0, refused: None, wiped: false, owed: HashMap::new(), more_coming: false }
     }
 
     fn off(&mut self) {
         self.on = false;
         self.rooms.clear();
         self.slips.clear();
+        self.cut.clear();
         self.owed.clear();
         self.writer = None;
     }
@@ -449,6 +451,18 @@ impl Core {
         self.ledger.slips.contains_key(id)
     }
 
+    pub(super) fn note_cut(&mut self, id: &str) {
+        self.ledger.cut.insert(id.into(), self.now);
+    }
+
+    pub(super) fn forget_cut(&mut self, id: &str) {
+        self.ledger.cut.remove(id);
+    }
+
+    pub(super) fn cut_short(&self, id: &str) -> bool {
+        self.ledger.cut.get(id).is_some_and(|at| self.now.saturating_sub(*at) < AWAIT_GRACE_MS)
+    }
+
     pub(super) fn follow_slip(&mut self, id: &str) {
         if let Some(slip) = self.ledger.slips.get_mut(id) {
             slip.typed = true;
@@ -590,6 +604,7 @@ impl Core {
                 continue;
             }
             self.ledger.slips.remove(id.as_str());
+            self.forget_cut(id);
             self.note_acked(std::slice::from_ref(id));
             self.ledger.owed.insert(slip.room, ());
         }
