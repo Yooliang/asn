@@ -1,7 +1,5 @@
-// 手機替電腦登入裝置碼型 CLI（#933 PR-5b，先做 Codex）的純邏輯：按鈕與確認字、狀態對應成畫面、倒數。
-// node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri。給人看的文字純繁體中文。
-// 網址與代碼只在顯示階段拿在記憶體：不寫進對話、不進通知、不存檔、不提供複製；離開畫面、App 進背景、到期就清掉。
 import { setupErrorText } from './mobile-setup.mjs'
+import { TEXT as KNOWN_TEXT } from '../device/known-peers.mjs'
 import { loginLinkHost } from '../notice/secret-ask.mjs'
 
 export const POLL_MS = 3000
@@ -29,7 +27,7 @@ export const LOGIN_TEXT = Object.freeze({
   pending: name => `還沒登入 ${name}`,
   confirmTitle: (label, name) => `要讓「${label}」登入 ${name} 嗎？`,
   confirmBody: name => `這台電腦會開始登入 ${name}，登入網址和代碼會加密送到這支手機，由你在手機上打開網址、輸入代碼並核准。`,
-  confirmNeed: '那台電腦要先在「設定 → 設備」，打開這支手機的「詳情」，勾選「允許替這台登入」，並且登入著同一個 ASN 帳號；你在電腦前也可以隨時取消。',
+  confirmNeed: `那台電腦要先在「設定 → 設備」，打開這支手機的「詳情」，開啟「${KNOWN_TEXT.loginOk}」，並且登入著同一個 ASN 帳號；你在電腦前也可以隨時取消。`,
   yes: '開始登入',
   no: '先不要',
   close: '關閉',
