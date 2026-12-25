@@ -1,4 +1,5 @@
 use std::future::pending;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::watch;
 
@@ -38,18 +39,25 @@ struct Tempo {
     refills: u64,
 }
 
-pub(crate) struct PollPace(watch::Sender<Tempo>);
+pub(crate) struct PollPace {
+    tempo: watch::Sender<Tempo>,
+    unpushed: AtomicBool,
+}
 
 impl Default for PollPace {
     fn default() -> PollPace {
-        PollPace(watch::channel(Tempo::default()).0)
+        PollPace { tempo: watch::channel(Tempo::default()).0, unpushed: AtomicBool::new(false) }
     }
 }
 
 impl PollPace {
+    pub(crate) fn note_push(&self, on: bool) {
+        self.unpushed.store(!on, Ordering::Relaxed);
+    }
+
     pub(crate) fn set(&self, health: Health, allowed: impl FnOnce() -> bool) -> Option<&'static str> {
-        let slow = health == Health::Well && allowed();
-        let turned = self.0.send_if_modified(|t| {
+        let slow = health == Health::Well && !self.unpushed.load(Ordering::Relaxed) && allowed();
+        let turned = self.tempo.send_if_modified(|t| {
             if t.slow == slow {
                 return false;
             }
@@ -61,11 +69,11 @@ impl PollPace {
     }
 
     pub(crate) fn watch(&self) -> PollWatch {
-        PollWatch::of(self.0.subscribe())
+        PollWatch::of(self.tempo.subscribe())
     }
 
     pub(crate) fn screen_stale(&self, base: Duration) -> Duration {
-        if self.0.borrow().slow { base + MAIL_SLOW } else { base }
+        if self.tempo.borrow().slow { base + MAIL_SLOW } else { base }
     }
 }
 

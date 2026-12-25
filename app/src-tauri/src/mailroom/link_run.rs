@@ -520,7 +520,13 @@ pub(crate) fn start_with(relay: Arc<Relay>, data_dir: &Path, pace: Pace) -> Opti
     let sinks = Sinks { ring: Arc::new(move |r| ring_to.link.ring(r)), health: Arc::new(health), log: Arc::new(move |l| log_to.log_line(l)) };
     let fetch = move || {
         let r = relay.clone();
-        async move { r.api_with("link_token", Some(json!({})), Duration::from_secs(15)).await }
+        async move {
+            let got = r.api_with("link_token", Some(json!({})), Duration::from_secs(15)).await;
+            if let Ok(body) = &got {
+                r.link.polls.note_push(body["push"] == true);
+            }
+            got
+        }
     };
     Some(crate::rt::spawn(async move {
         tokio::join!(refill(front.clone(), sinks.ring.clone()), run(url, fetch, pace, sinks, desk, front));
