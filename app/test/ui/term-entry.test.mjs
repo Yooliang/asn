@@ -238,7 +238,7 @@ test('聊天頁接線：離線入口例外；工具列下沒有常駐提示字�
 
 test('#2277 到終端怎麼選只有一份來源：前端的字由 screen_catalog 產出，選項字樣用畫面辨認的那一份', () => {
   assert.deepEqual(STUCK_NOTES, Object.fromEntries(STUCK_SCREENS.filter(s => s.terminal).map(s => [s.code, s.terminal])))
-  assert.deepEqual(Object.keys(STUCK_NOTES), ['trust', 'bypass_warning'])
+  assert.deepEqual(Object.keys(STUCK_NOTES), ['trust', 'bypass_warning', 'first_run'])
   const labels = /Yes, I trust this folder|Yes, I accept|No, exit/
   assert.ok(!labels.test(read('ui', 'lib', 'term', 'term-entry.mjs')), '前端不再自己寫一份選項字樣')
   assert.ok(!labels.test(read('ui', 'lib', 'partner', 'partner-launch-notify.mjs')), '開夥伴逾時提醒不自己寫一份')
