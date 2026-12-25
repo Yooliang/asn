@@ -8,7 +8,7 @@ const GUEST = { key: 'x:26a98925-430e-41ad-8a91-cafa64fa1e56', name: '乙', labe
 
 function setup() {
   const room = { v: { id: 'g1', name: '群', is_host: true, members: [HOST] } }
-  const flow = createGroupFlow({ api: {}, copy: async () => {}, openRoom: () => {}, refreshRooms: async () => {}, getFriends: () => [], getRoom: id => (room.v?.id === id ? room.v : null), logOf: () => [] })
+  const flow = createGroupFlow({ api: { rename: async () => {}, aiAdd: async () => {} }, copy: async () => {}, openRoom: () => {}, refreshRooms: async () => {}, getFriends: () => [], getRoom: id => (room.v?.id === id ? room.v : null), logOf: () => [] })
   const change = next => { room.v = next && { ...room.v, ...next }; flow.syncManage() }
   return { flow, change, labels: () => flow.state.members.map(m => m.label) }
 }
@@ -34,6 +34,22 @@ test('別的設備改了群組名稱：沒打字就跟著變，正在打的字�
   t.change({ name: '又改了' })
   assert.equal(t.flow.state.roomName, '又改了')
   assert.equal(t.flow.state.newName, '我正在打')
+})
+
+test('自己改完名、清單還沒跟上：名單更新或帶夥伴進來都不退回舊名；清單跟上後照清單', async () => {
+  const t = setup()
+  t.flow.openManage('g1')
+  t.flow.state.newName = '新名字'
+  await t.flow.rename()
+  t.change({ members: [HOST, GUEST] })
+  assert.deepEqual([t.flow.state.roomName, t.flow.state.newName], ['新名字', '新名字'])
+  await t.flow.addAi('n1~p01')
+  assert.equal(t.flow.state.roomName, '新名字')
+  t.change({ name: '新名字' })
+  t.change({ name: '別人又改' })
+  assert.deepEqual([t.flow.state.roomName, t.flow.state.newName], ['別人又改', '別人又改'])
+  t.flow.openManage('g1')
+  assert.equal(t.flow.state.roomName, '別人又改')
 })
 
 test('自己被移出群組：對話框關掉；別的對話框、正在送出時不動', () => {

@@ -6,7 +6,7 @@ const blank = () => ({
   name: '', picks: [], choices: [],
   target: null, seed: SEED_DEFAULT, lead: '', preview: [], step: '', link: null, copied: '', aiNote: '', sentNote: '', askCards: '', execCards: '', cardsNote: '', sentCards: null,
   input: '', code: '', join: null,
-  roomId: '', roomName: '', newName: '', members: [], addable: [], host: false, external: false, leaving: false, focusAdd: false, removing: '',
+  roomId: '', roomName: '', listName: '', newName: '', members: [], addable: [], host: false, external: false, leaving: false, focusAdd: false, removing: '',
 })
 
 export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends, getRoom, logOf, reactive = x => x, web = false }) {
@@ -119,7 +119,8 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
   function loadManage() {
     const r = getRoom(state.roomId)
     if (!r) { state.members = []; state.addable = []; return }
-    state.roomName = String(r.name || '未命名的群組')
+    const listed = String(r.name || '未命名的群組')
+    if (listed !== state.listName) state.roomName = state.listName = listed
     state.members = memberRows(r.members)
     state.addable = addableAi(getFriends(), r.members)
     state.host = r.is_host === true; state.external = r.external === true
