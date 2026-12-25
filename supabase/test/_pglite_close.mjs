@@ -31,6 +31,8 @@ async function dumpAfter(steps) {
 
 export function track(db) {
   perTest.push(db)
+  const open = perTest.filter(x => !x.closed).length
+  if (open > OPEN_MAX) throw new Error(`一項測試同時開著 ${open} 個資料庫，最多 ${OPEN_MAX} 個：迴圈裡逐個情境開的，改用 useThenClose(await world(…), fn)，用完就關（#7134）`)
   return db
 }
 
@@ -103,4 +105,16 @@ export async function fastPGlite() {
     }
   }
   return fastClass
+}
+
+const OPEN_MAX = 8
+
+export async function useThenClose(world, run) {
+  const db = world?.db ?? world
+  if (typeof db?.close !== 'function') throw new TypeError('useThenClose 要資料庫，或帶 db 的測試環境')
+  try { return await run(world) } finally {
+    const i = perTest.indexOf(db)
+    if (i >= 0) perTest.splice(i, 1)
+    if (!db.closed) await db.close()
+  }
 }

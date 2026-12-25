@@ -16,6 +16,7 @@ import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { useThenClose } from './_pglite_close.mjs'
 
 const DIR = new URL('../migrations/', import.meta.url)
 const MIG = '20261123120000_online_window.sql'
@@ -304,35 +305,33 @@ const SCENARIOS = { scenarioList, scenarioSend, scenarioSendPhone, scenarioSendW
 async function runAll(opts) {
   for (const [name, fn] of Object.entries(SCENARIOS)) {
     for (const [ago, on] of [[IN, true], [OUT, false]]) {
-      try { await fn(await world(opts), ago, on) } catch (e) { e.message = `${name}（${ago}）：${e.message}`; throw e }
+      try { await useThenClose(await world(opts), w => fn(w, ago, on)) } catch (e) { e.message = `${name}（${ago}）：${e.message}`; throw e }
     }
   }
 }
 
 test('行為：asn_relay_list 的 online／presence／agents／offline_agents／asn，4:58 在線、5:02 離線', { skip }, async () => {
-  for (const [ago, on] of [[IN, true], [OUT, false]]) await scenarioList(await world(), ago, on)
+  for (const [ago, on] of [[IN, true], [OUT, false]]) await useThenClose(await world(), w => scenarioList(w, ago, on))
 })
 test('行為：asn_relay_send_core——桌機在線分送、手機在線與離線、網頁車道、本人主節點保底（4:58／5:02）', { skip }, async () => {
   for (const [ago, on] of [[IN, true], [OUT, false]]) {
-    await scenarioSend(await world(), ago, on)
-    await scenarioSendPhone(await world(), ago, on)
-    await scenarioSendWeb(await world(), ago, on)
-    await scenarioSendOwnerNode(await world(), ago, on)
+    await useThenClose(await world(), w => scenarioSend(w, ago, on))
+    await useThenClose(await world(), w => scenarioSendPhone(w, ago, on))
+    await useThenClose(await world(), w => scenarioSendWeb(w, ago, on))
+    await useThenClose(await world(), w => scenarioSendOwnerNode(w, ago, on))
   }
 })
 test('行為：messages_resolve_partner——舊名字在線不轉寄、不在線真的轉寄給現名（4:58／5:02）', { skip }, async () => {
-  for (const [ago, on] of [[IN, true], [OUT, false]]) await scenarioResolve(await world(), ago, on)
+  for (const [ago, on] of [[IN, true], [OUT, false]]) await useThenClose(await world(), w => scenarioResolve(w, ago, on))
 })
 
 test('還原驗證：online_window() 被改成 0 秒或 1 小時，上面的行為測試每一條都會變紅', { skip }, async () => {
   for (const win of ['0 seconds', '1 hour']) {
     for (const [name, fn] of Object.entries(SCENARIOS)) {
-      // 0 秒：在線的案例變離線；1 小時：離線的案例變在線。各取會被打到的那一邊，必須讓斷言失敗
       const [ago, on] = win === '0 seconds' ? [IN, true] : [OUT, false]
-      await assert.rejects(async () => fn(await world({ window: win }), ago, on), e => e instanceof assert.AssertionError, `${name} 在 online_window＝${win} 時要因斷言變紅（不是別的錯誤）`)
+      await assert.rejects(async () => useThenClose(await world({ window: win }), w => fn(w, ago, on)), e => e instanceof assert.AssertionError, `${name} 在 online_window＝${win} 時要因斷言變紅（不是別的錯誤）`)
     }
   }
-  // 對照：不改壞時同一批案例是綠的（上面三個行為測試已證明，這裡再跑一次整批確認 runAll 本身可用）
   await runAll()
 })
 
