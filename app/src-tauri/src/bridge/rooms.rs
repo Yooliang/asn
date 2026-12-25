@@ -587,7 +587,9 @@ mod tests {
         }
         assert_eq!(more(&context_text("R1", &[file(false)], None)), "（要看更多：請到 ASN 的群組查看）");
         assert_eq!(more(&late_text(&[plain.clone(), file(false)], 3000)), "（這幾則的照片和檔案：下載指令也用上面「要看更多」那一行看）");
-        assert_eq!(more(&late_text(&[plain, file(true)], 3000)), "#2 甲：〔檔案〕報價.pdf 先放這裡");
+        assert_eq!(more(&late_text(&[plain.clone(), file(true)], 3000)), "#2 甲：〔檔案〕報價.pdf 先放這裡");
+        let old_file: Vec<Value> = std::iter::once(file(false)).chain(vec![plain; LATE_MAX]).collect();
+        assert_eq!(more(&late_text(&old_file, 3000)), "#3 甲：好了", "沒列出來的那則有檔案，不提");
     }
 
     #[test]
