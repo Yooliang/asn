@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   scope:
-    runs-on: ${{ ((github.event_name == 'pull_request' && startsWith(github.head_ref, 'pack/') && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -57,18 +57,19 @@ jobs:
   edge-functions-run:
     needs: scope
     if: ${{ needs.scope.outputs.edge == 'true' }}
-    runs-on: ${{ ((github.event_name == 'pull_request' && startsWith(github.head_ref, 'pack/') && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 15
     defaults:
       run:
         working-directory: supabase/functions
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
-      # setup-deno 從外部下載 deno，偶爾碰到 5xx：第一次失敗不讓整個工作停（continue-on-error），等 30 秒再試一次；
-      # 第二次仍失敗就照常紅（不放水）。版本照舊鎖 2.9.3，兩次用同一個 commit、同一個版本
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/ci/check-runner-tools.sh"
+
       - id: deno1
-        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
         continue-on-error: true
         with:
           deno-version: '2.9.3'
@@ -115,7 +116,7 @@ jobs:
     name: edge-functions
     needs: [scope, edge-functions-run]
     if: always()
-    runs-on: ${{ ((github.event_name == 'pull_request' && startsWith(github.head_ref, 'pack/') && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 5
     steps:
       - name: 依是否動到後端函式範圍判斷結果
@@ -141,10 +142,13 @@ jobs:
           fi
 
   cloud-skill-doc:
-    runs-on: ${{ ((github.event_name == 'pull_request' && startsWith(github.head_ref, 'pack/') && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/ci/check-runner-tools.sh"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -154,10 +158,13 @@ jobs:
         run: node --test --test-force-exit --test-timeout=120000 supabase/test/skill_doc.test.mjs plugins/cloud-agent/test/*.test.mjs
 
   owner-names-guard:
-    runs-on: ${{ ((github.event_name == 'pull_request' && startsWith(github.head_ref, 'pack/') && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/ci/check-runner-tools.sh"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:

@@ -128,8 +128,10 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn claude_remote_control(&self) -> crate::launch::remote_control::Reopen {
         crate::launch::remote_control::Reopen::Strip
     }
-    /// 本機啟動設定（profile、工作資料夾允許清單）；每次現讀。喚醒用它決定能不能在原資料夾開、怎麼開
     fn launch_config(&self) -> Result<LaunchConfig, String>;
+    fn launch_config_here(&self) -> Result<LaunchConfig, String> {
+        self.launch_config()
+    }
     fn known_names(&self) -> Option<crate::bridge::known::Known> {
         None
     }
@@ -259,6 +261,9 @@ impl OpsEnv for SystemOpsEnv {
     fn launch_config(&self) -> Result<LaunchConfig, String> {
         use super::launcher::LaunchEnv;
         super::launcher::SystemEnv::new(self.data_dir.clone()).config(true)
+    }
+    fn launch_config_here(&self) -> Result<LaunchConfig, String> {
+        super::launcher::SystemEnv::new(self.data_dir.clone()).config_here()
     }
     fn session_partners(&self, session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         #[cfg(desktop)]

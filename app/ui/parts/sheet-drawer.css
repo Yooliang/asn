@@ -1,6 +1,6 @@
 .m-ops.sheet{position:fixed;z-index:var(--z-mask);inset:0;display:flex;flex-direction:column;justify-content:flex-end;background:rgba(15,30,50,.45)}
 :where(.m-ops.sheet) > .m-ops-panel{display:flex;flex-direction:column;gap:var(--sp-2);box-sizing:border-box;width:100%;max-width:520px;margin-inline:auto;max-height:85dvh;overflow-y:auto;overscroll-behavior:contain;padding:var(--sp-4) var(--sp-4) calc(var(--sp-4) + env(safe-area-inset-bottom,0px));background:var(--panel);color:var(--fg);border-top:1px solid var(--line);border-radius:16px 16px 0 0}
-.m-ops.sheet > .m-ops-grip + .m-ops-panel{padding-top:22px}
+.m-ops.sheet > .m-ops-grip + .m-ops-panel{padding-top:var(--sp-5)}
 .m-ops.sheet > .m-ops-panel,.m-ops.sheet > .m-ops-grip{transform:translateY(var(--sheet-dy,0px))}
 .m-ops.sheet.is-settle > .m-ops-panel,.m-ops.sheet.is-settle > .m-ops-grip{transition:transform .28s cubic-bezier(.2,.8,.3,1)}
 .m-ops-grip{position:relative;z-index:1;flex:none;height:0;touch-action:none;user-select:none;-webkit-user-select:none}
