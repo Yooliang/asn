@@ -410,8 +410,7 @@ pub fn read_sessions_with(dirs: impl Into<crate::claude_dirs::Dirs>, alive: impl
         let Some(file_pid) = r.path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.parse::<u32>().ok()) else { continue };
         let Some(w) = parse_session(&r.value) else { continue };
         let started = r.value.get("startedAt").and_then(Value::as_u64).unwrap_or(0);
-        // 檔名的 pid 要和內容一致（identity.mjs 的 readSession 同），而且程序還活著、還是當初那個程序
-        if w.pid != file_pid || !alive(w.pid, started) || is_excluded(&w, exclude_pid, exclude_name) {
+        if naming::still_naming(&r.value, started, crate::heartbeat::now_ms()) || w.pid != file_pid || !alive(w.pid, started) || is_excluded(&w, exclude_pid, exclude_name) {
             continue;
         }
         out.push(w);
@@ -430,10 +429,8 @@ pub fn without_excluded(list: &[Window], exclude_pid: u32, exclude_name: &str) -
     list.iter().filter(|w| !is_excluded(w, exclude_pid, exclude_name)).cloned().collect()
 }
 
-/// 名單「有意義的變化」指紋：名字、狀態、說明三項（上下文百分比、at 心跳、pid 不算）。
-/// 外掛每 5 分鐘只更新 at 的心跳不會改變指紋，所以不會觸發額外回報。
 pub fn local_fingerprint(windows: &[Window]) -> String {
-    let mut v: Vec<String> = windows.iter().map(|w| format!("{}\u{1}{}\u{1}{}", w.name, w.status.as_deref().unwrap_or(""), w.detail.as_deref().unwrap_or(""))).collect();
+    let mut v: Vec<String> = windows.iter().map(|w| format!("{}\u{1}{}\u{1}{}\u{1}{}", w.pid, w.name, w.status.as_deref().unwrap_or(""), w.detail.as_deref().unwrap_or(""))).collect();
     v.sort();
     v.join("\u{2}")
 }
@@ -769,6 +766,7 @@ pub fn parse_partner_answer(resp: &Value) -> PartnerAnswer {
 }
 
 mod mod_gate;
+mod naming;
 pub use self::mod_gate::{mod_flight_view, mod_status_loaded, mod_submit_block, mod_submit_reason, mod_takes_submit, FlightView, SubmitBlock};
 
 #[cfg(test)]
@@ -791,6 +789,8 @@ mod tests_counts;
 mod tests_shell_status;
 #[cfg(test)]
 mod tests_waiting;
+#[cfg(test)]
+mod tests_naming;
 
 pub fn usage_pct(used: u64, limit: u64) -> Option<u8> {
     (limit > 0).then(|| ((used as u128 * 100 + limit as u128 / 2) / limit as u128).min(100) as u8)
