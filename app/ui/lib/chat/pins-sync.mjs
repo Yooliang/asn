@@ -1,5 +1,5 @@
-import { mergePins, normalizePins } from './chat-pins.mjs'
-import { createMergeSync, syncMergedOnce } from '../core/merge-sync.mjs'
+import { EMPTY_PINS, mergePins, normalizePins } from './chat-pins.mjs'
+import { createMergeSync, ownerChanged, syncMergedOnce } from '../core/merge-sync.mjs'
 
 const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 export const canonPins = s => {
@@ -17,4 +17,8 @@ const PINS = {
 }
 
 export const syncPinsOnce = o => syncMergedOnce({ ...o, kind: PINS })
-export const createPinsSync = ({ getPins, setPins, ...o }) => createMergeSync({ ...o, kind: PINS, getLocal: getPins, setLocal: setPins })
+export function createPinsSync({ getPins, setPins, getOwner, setOwner, api, ...o }) {
+  const changed = ownerChanged({ getOwner, setOwner, forget: () => setPins(normalizePins(EMPTY_PINS)) })
+  const get = async () => { const r = await api.get(); changed(r); return r }
+  return createMergeSync({ ...o, kind: PINS, api: { ...api, get }, getLocal: getPins, setLocal: setPins })
+}

@@ -121,7 +121,7 @@ export const ITEM_NEEDS = build(
   group([], 'open-link', 'open-update', 'open-guide'),
   group([], 'app.notice-levels'),
   group([], 'open-ui-log'),
-  group([], 'prefs.chatPins', 'file.me.chatPins'),
+  group([], 'prefs.chatPins', 'file.me.chatPins', 'file.me.chatPinsOwner'),
   group([], 'flag.LOG_REPORT_ROOM'),
   group([], 'app.guide-hidden', 'file.local.asnNewComputerGuideHidden'),
   group(['desktopWindow'], 'app.window-layout', 'file.me.dpCollapsed', 'file.me.pinnedChat', 'file.me.splitSize', 'file.me.mergedSize', 'file.me.guideSize', 'file.me.settingSize'),

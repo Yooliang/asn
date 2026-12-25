@@ -279,9 +279,6 @@ export async function handleAccountAction(
     return { status: 200, body: d?.stale === true ? { prefs: d.prefs ?? null, stale: true } : { prefs: d?.prefs ?? null } };
   }
 
-  // 對話釘選同步（migration 20261116100000_account_chat_pins.sql）：pins／unpinned／rev（遞增版本號）。
-  // body 帶 pins ＝寫（rev 必須是現有 rev＋1，否則不寫入、回現有的並帶 stale，由用戶端合併後重送）；沒帶＝讀（沒設過為 null）。
-  // 回應：{ pins, stale? }；rate_limited ＝ 429、too_large ＝ 413。一律要本人的登入憑證。
   if (action === "account_chat_pins") {
     const o = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
     let pins: Record<string, unknown> | null = null;
@@ -293,7 +290,7 @@ export async function handleAccountAction(
     if (error) { console.error("account_chat_pins", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
-    return { status: 200, body: d?.stale === true ? { pins: d.pins ?? null, stale: true } : { pins: d?.pins ?? null } };
+    return { status: 200, body: { pins: d?.pins ?? null, owner: user.id, ...(d?.stale === true && { stale: true }) } };
   }
 
   if (action === "account_projects") {

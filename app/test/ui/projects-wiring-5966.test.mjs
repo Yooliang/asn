@@ -31,7 +31,7 @@ const table = tableFor({ name: 'projects', page: 'pages/list/list.html', state: 
 Object.assign(table, {
   auth_status: { signed_in: true, email: 'a@b.c' },
   relay_rooms: { rooms: [room('g1', '產品小組', 1, 0), room('g2', '舊群組', 9, 2)] },
-  store_load: storeWithMe(table, { winMode: 'merged', tabDim: 'status', groupDim: 'project', groupPicked: true, projects: project, projectOrder: ['website001'] }),
+  store_load: storeWithMe(table, { winMode: 'merged', tabDim: 'status', groupDim: 'project', groupPicked: true, projects: project, projectOrder: ['website001'], chatPins: { pins: [{ id: 'room:g1', at: 5 }], unpinned: [], rev: 1 }, chatPinsOwner: 'account-a' }),
 })
 ;(0, eval)(injectSource(table))
 const tauri = globalThis.__TAURI__ ?? win.__TAURI__, { core } = tauri
@@ -40,6 +40,8 @@ const real = core.invoke, calls = [], answers = { owner: 'account-a' }
 core.invoke = async (cmd, args) => {
   calls.push([cmd, structuredClone(args ?? null)])
   if (cmd === 'auth_projects_get') return { projects: null, owner: answers.owner, same: false }
+  if (cmd === 'auth_chat_pins_get') return { pins: null, owner: answers.owner }
+  if (cmd === 'auth_chat_pins_set') return { pins: args.pins, stale: false, rate_limited: false }
   if (cmd === 'auth_projects_set') return { projects: { ...args.projects, at: 1 }, stale: false, rate_limited: false, too_large: false }
   return real(cmd, args)
 }
@@ -105,4 +107,14 @@ test('專案跟著帳號走：換了帳號，畫面和這台的存檔一起換�
   assert.deepEqual(prefs.projects.value.projects, [])
   assert.equal(await until(() => calls.some(c => c[0] === 'settings_patch' && c[1].patch.projectsOwner === 'account-b' && c[1].patch.projects.projects.length === 0)), true)
   assert.deepEqual(setCalls(), [])
+})
+
+test('釘選也跟著帳號走：換了帳號，畫面和這台的存檔都不留前一個帳號的，也不送上去', async () => {
+  assert.deepEqual(prefs.chatPins.value.pins.map(p => p.id), ['room:g1'])
+  calls.length = 0
+  prefs.togglePinChat('room:g2')
+  assert.equal(await until(() => prefs.chatPinsOwner.value === 'account-b'), true)
+  assert.deepEqual(prefs.chatPins.value.pins, [])
+  assert.equal(await until(() => calls.some(c => c[0] === 'settings_patch' && c[1].patch.chatPinsOwner === 'account-b' && c[1].patch.chatPins.pins.length === 0)), true)
+  assert.deepEqual(calls.filter(c => c[0] === 'auth_chat_pins_set'), [])
 })

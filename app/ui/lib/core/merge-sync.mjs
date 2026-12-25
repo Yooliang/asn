@@ -34,6 +34,15 @@ export async function syncMergedOnce({ kind, getLocal, api, wait, maxSend = MAX_
   return { status: 'gaveup', sent }
 }
 
+export const ownerChanged = ({ getOwner, setOwner, forget }) => r => {
+  if (typeof r?.owner !== 'string' || !r.owner) return false
+  const before = getOwner()
+  setOwner(r.owner)
+  if (!before || before === r.owner) return false
+  forget()
+  return true
+}
+
 export function createMergeSync({ kind, getLocal, setLocal, api, canSync = async () => true, schedule = setTimeout, clear = clearTimeout, wait = realWait(schedule), debounceMs = PUSH_DEBOUNCE_MS, everyMs = PULL_EVERY_MS, onError = () => {}, onResult = () => {}, shown = null, onVisible = () => {} }) {
   const { merge, canon } = kind
   let lastCanon = canon(getLocal()), busy = false, again = false

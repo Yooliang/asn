@@ -1,5 +1,5 @@
 import { EMPTY_PROJECTS, mergeProjects, normalizeProjects, projectOverText } from './projects.mjs'
-import { createMergeSync } from '../core/merge-sync.mjs'
+import { createMergeSync, ownerChanged } from '../core/merge-sync.mjs'
 
 export const PROJECTS_TOO_BIG_TEXT = '專案資料太多，請先刪掉一些專案。'
 
@@ -24,18 +24,11 @@ export function createProjectsSync({ getProjects, setProjects, getOwner, setOwne
     isEmpty: n => !n.projects.length && !n.removed.length && !n.members.length,
     toBody: (n, rev) => ({ projects: n.projects, removed: n.removed, members: n.members, rev }),
   }
+  const changed = ownerChanged({ getOwner, setOwner, forget: () => { setProjects(normalizeProjects(EMPTY_PROJECTS)); seen = null; refused = '' } })
   const wired = {
     async get() {
       const r = await api.get(seen?.at ?? null)
-      if (typeof r?.owner !== 'string' || !r.owner) return keep(r)
-      const before = getOwner()
-      setOwner(r.owner)
-      if (before && before !== r.owner) {
-        setProjects(normalizeProjects(EMPTY_PROJECTS))
-        seen = null
-        refused = ''
-        return r.same ? keep(await api.get(null)) : keep(r)
-      }
+      if (changed(r)) return r.same ? keep(await api.get(null)) : keep(r)
       return r.same && seen ? { projects: seen } : keep(r)
     },
     async set(body) {
