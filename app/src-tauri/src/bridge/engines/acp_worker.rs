@@ -52,12 +52,16 @@ pub trait Guard: Send + Sync {
 
 pub use super::acp_client::ContextRead;
 
-pub fn remember_context(last: &mut Option<(String, (u64, u64))>, sid: &str, read: ContextRead) -> Option<(u64, u64)> {
+pub type ContextUsage = (u64, Option<u64>);
+
+pub fn remember_context(last: &mut Option<(String, ContextUsage)>, sid: &str, read: ContextRead) -> Option<ContextUsage> {
+    let mut keep = |usage: ContextUsage| {
+        *last = (!sid.is_empty()).then(|| (sid.to_string(), usage));
+        Some(usage)
+    };
     match read {
-        ContextRead::Known(used, size) => {
-            *last = (!sid.is_empty()).then(|| (sid.to_string(), (used, size)));
-            Some((used, size))
-        }
+        ContextRead::Known(used, size) => keep((used, Some(size))),
+        ContextRead::UsedOnly(used) => keep((used, None)),
         ContextRead::Unknown => {
             *last = None;
             None
@@ -210,7 +214,7 @@ fn roster_status(admin_stopped: bool, health: Health, busy: bool) -> &'static st
 struct St {
     health: Health,
     health_reason: String,
-    last_context: Option<(String, (u64, u64))>,
+    last_context: Option<(String, ContextUsage)>,
     last_try_at: u64,
     starting: bool,
     running: bool,
@@ -347,7 +351,7 @@ impl Worker {
     pub fn pid(&self) -> u32 {
         self.st.lock().unwrap().driver.as_ref().filter(|d| d.alive()).map_or(0, |d| d.pid())
     }
-    pub fn context_usage(&self) -> Option<(u64, u64)> {
+    pub fn context_usage(&self) -> Option<ContextUsage> {
         let stored = self.session_id();
         let mut s = self.st.lock().unwrap();
         let (sid, read) = match s.driver.as_ref().filter(|d| d.alive()) {

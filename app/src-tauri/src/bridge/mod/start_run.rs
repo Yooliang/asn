@@ -149,12 +149,12 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
     let shutdown = Arc::new(Notify::new());
     let mut core = Core::new(cfg.clone(), relay.clone(), sink, &nonce, log.clone(), alive.clone(), crate::heartbeat::now_ms());
     let mut window_work: Vec<Arc<dyn Fn() -> bool + Send + Sync>> = vec![];
-    // 遠端開視窗：視窗名單（本機 session ＋ ASN 自己的視窗名）給「不重名」與「等它出現」用
     let launched_rx = launch_env.map(|env| {
         let (sessions, mailbox, r2, sink2, alive2, claude2) = (cfg.sessions_dir.clone(), cfg.mailbox_name.clone(), relay.clone(), core.sink(), alive.clone(), core.claude_check());
+        let pi_home = engines::want_pi(cfg.engines.as_deref()).then(|| cfg.home.clone());
         let names: Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync> = Arc::new(move || {
-            let ws = roster::read_sessions_with(&sessions, |p, _| alive2(p) && claude2(p), sink2.pid(), &mailbox)?;
-            Some(ws.into_iter().map(|w| w.name).chain(r2.active_names()).collect())
+            let ws = roster::read_sessions_with(&sessions, |p, _| alive2(p) && claude2(p), sink2.pid(), &mailbox);
+            launcher::open_titles(ws, r2.active_names(), pi_home.as_deref())
         });
         let (l, rx) = Launcher::new(relay.clone(), log.clone(), cfg.work_dir.clone(), env, names);
         core.set_launcher(l.clone());
@@ -240,6 +240,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
             let (w2, mw2, rw2, l2) = (wake, mail_wake, room_wake, log.clone());
             let view_wake = cfg.view_wake.clone();
             let perm_wake = cfg.perm_wake.clone();
+            let acct_wake = cfg.acct_wake;
             let rings = relay.link.subscribe();
             tasks.push(crate::rt::spawn(async move {
                 let topic = crate::bell::await_topic(|| relay.api("whoami", None), |e| l2.line(&format!("whoami failed: {e}"))).await;
@@ -249,6 +250,10 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
                     }
                     if let Some(p) = &perm_wake {
                         crate::bell::wake_perm(ring, p);
+                    }
+                    if acct_wake {
+                        crate::bell::wake_acct(ring, &crate::acct_remote::INCOMING_WAKE);
+                        crate::bell::wake_acct_report(ring, &crate::claude_login::WAKE);
                     }
                     match crate::bell::bridge_pull(ring) {
                         crate::bell::BridgePull::Full => w2.notify_one(),
@@ -292,21 +297,27 @@ pub async fn run_loop(mut core: Core, mut lines: mpsc::UnboundedReceiver<WorkerL
     core.refresh_roster(now()).await;
     core.pull("startup", now()).await;
     let poll_dur = std::time::Duration::from_millis(core.cfg.poll_ms.max(10));
-    let mut next_poll = tokio::time::Instant::now() + poll_dur;
+    let mut polls = core.relay.link.polls.watch();
+    let mut pace = core.relay.link.polls.watch();
+    let mut pulled = std::time::Instant::now();
+    let mut asked = pulled;
     loop {
+        let (slow, unpushed_at) = (polls.is_slow(), asked.max(pulled) + poll_dur);
         tokio::select! {
             Some(l) = lines.recv() => core.on_worker_line(l, now()).await,
             Some(ev) = launched.recv() => core.on_launched(ev, now()).await,
             Some(ev) = engine_events.recv() => core.on_engine_event(ev, now()).await,
-            _ = wake.notified() => { core.pull("bell", now()).await; next_poll = tokio::time::Instant::now() + poll_dur; }
+            _ = wake.notified() => { core.pull("bell", now()).await; pulled = std::time::Instant::now(); }
             _ = mail_wake.notified() => core.pull_mail("bell-mail", now()).await,
             _ = room_wake.notified() => core.pull_rooms(now()).await,
-            _ = tokio::time::sleep_until(next_poll) => { core.pull("poll", now()).await; next_poll = tokio::time::Instant::now() + poll_dur; }
+            _ = polls.due(crate::poll_pace::Poll::Mail, poll_dur, pulled) => { core.pull("poll", now()).await; pulled = std::time::Instant::now(); }
+            _ = pace.turned() => {}
+            _ = tokio::time::sleep_until(unpushed_at.into()), if slow => { core.pull_unpushed(now()).await; asked = std::time::Instant::now(); }
             _ = roster.tick() => core.refresh_roster(now()).await,
             _ = watch.tick(), if watch_on => { core.watch_local(now()).await; }
             _ = tick.tick() => {
                 core.tick(now()).await;
-                if core.retry_due(now()) { core.pull("retry", now()).await; next_poll = tokio::time::Instant::now() + poll_dur; }
+                if core.retry_due(now()) { core.pull("retry", now()).await; pulled = std::time::Instant::now(); }
             }
             _ = shutdown.notified() => break,
         }
