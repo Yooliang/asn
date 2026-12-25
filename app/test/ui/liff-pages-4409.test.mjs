@@ -238,7 +238,7 @@ test('#4409 畫出來：加入頁有標題、邀請說明、隱私說明與加�
   await l.app.open(liffRoute('/'))
   html = await render(l.app)
   assert.match(html, /<h1 class="liff-title">協作群組<\/h1>/)
-  assert.match(html, /class="room-btn"[\s\S]*案子[\s\S]*\(2 人\)[\s\S]*小明：好[\s\S]*<span class="unread">2<\/span>/)
+  assert.match(html, /class="room-btn"[\s\S]*案子[\s\S]*\(2 人\)[\s\S]*小明：好[\s\S]*<span class="unread" aria-label="2 則未讀">2<\/span>/)
   const e = world({ room_list: { body: { rooms: [] } } })
   await e.app.open(liffRoute('/'))
   assert.match(await render(e.app), /還沒有加入任何協作群組/)

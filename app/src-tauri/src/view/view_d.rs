@@ -122,11 +122,13 @@ async fn begin_on<B: ViewBackend>(b: &B, views: &RemoteViews, inputs: &RemoteInp
         }
     };
     let body = json!({ "id": id, "to_node": to_node, "window_name": partner, "d_eph_pub": eph.public_b64(), "d_sig": d_sig, "expires_at": iso_secs(s.expires_s * 1000), "scope": scope.as_str() });
-    let started = b.api("term_view_start", body, &token).await.ok();
+    let started = b.api("term_view_start", body, &token).await;
+    let clock_off = started.as_ref().is_err_and(|e| e.contains("clock_off"));
+    let started = started.ok();
     let field = |k: &str| started.as_ref().and_then(|v| v.get(k).and_then(Value::as_str).map(str::to_string));
     let (Some(topic), Some(to_pub)) = (field("topic"), field("to_pub")) else {
         release();
-        return Err("沒有發起成功，請稍後再試".into());
+        return Err(if clock_off { "這台設備的時間不準，所以看不了。請到系統設定打開「自動設定時間」，再試一次" } else { "沒有發起成功，請稍後再試" }.into());
     };
     if started.as_ref().and_then(|v| v.get("to_signed")).and_then(Value::as_bool) == Some(true) {
         b.trust_signed(&to_node, &machine, &to_pub);
@@ -369,6 +371,7 @@ mod tests {
     struct Fake {
         dir: tempfile::TempDir,
         started: Option<Value>,
+        start_err: &'static str,
         known: KnownPeers,
         calls: Mutex<Vec<(String, Value)>>,
         alerts: Mutex<Vec<(String, String)>>,
@@ -378,7 +381,7 @@ mod tests {
 
     impl Fake {
         fn new(started: Option<Value>, known: KnownPeers) -> Fake {
-            Fake { dir: tempfile::tempdir().unwrap(), started, known, calls: Mutex::new(vec![]), alerts: Mutex::new(vec![]), logs: Mutex::new(vec![]), trusted: Mutex::new(vec![]) }
+            Fake { dir: tempfile::tempdir().unwrap(), started, start_err: "壞了", known, calls: Mutex::new(vec![]), alerts: Mutex::new(vec![]), logs: Mutex::new(vec![]), trusted: Mutex::new(vec![]) }
         }
         fn actions(&self) -> Vec<String> {
             self.calls.lock().unwrap().iter().map(|c| c.0.clone()).collect()
@@ -395,7 +398,7 @@ mod tests {
         }
         fn api(&self, action: &str, body: Value, _token: &str) -> impl Future<Output = Result<Value, String>> + Send {
             self.calls.lock().unwrap().push((action.to_string(), body));
-            let out = if action == "term_view_start" { self.started.clone().ok_or_else(|| "壞了".to_string()) } else { Ok(json!({})) };
+            let out = if action == "term_view_start" { self.started.clone().ok_or_else(|| self.start_err.to_string()) } else { Ok(json!({})) };
             async move { out }
         }
         fn known(&self) -> Result<KnownPeers, String> {
@@ -644,6 +647,16 @@ mod tests {
         let v = RemoteViews::default();
         for _ in 0..(view_remote::MAX_OPEN + 1) {
             assert_eq!(run(start_view(&b, &v, &RemoteInputs::default(), "phone", "pc".into(), "夥伴".into(), None, None, NOW)).err().unwrap(), "沒有發起成功，請稍後再試", "失敗不佔名額");
+        }
+    }
+
+    #[test]
+    fn 這台時間不準_7415_後台說期限不對_發起失敗要說是時間() {
+        let b = Fake { start_err: "term_view_start HTTP 400 clock_off", ..Fake::new(None, KnownPeers::default()) };
+        let v = RemoteViews::default();
+        for _ in 0..(view_remote::MAX_OPEN + 1) {
+            let e = run(start_view(&b, &v, &RemoteInputs::default(), "phone", "pc".into(), "夥伴".into(), None, None, NOW)).err().unwrap();
+            assert_eq!(e, "這台設備的時間不準，所以看不了。請到系統設定打開「自動設定時間」，再試一次");
         }
     }
 

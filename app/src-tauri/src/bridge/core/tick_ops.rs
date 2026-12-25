@@ -2,10 +2,11 @@
 use super::*;
 
 impl Core {
-    // ---- 遠端開視窗 ----
-    /// 新視窗出現後：馬上刷新名單（別台看得到、也才轉交得到），有第一句話就當成 owner 的來信經收發室送進去（id＝launch id）
     pub async fn on_launched(&mut self, ev: Launched, now: u64) {
         self.now = now;
+        if let Some(e) = self.engines.clone() {
+            e.refresh_one("pi").await;
+        }
         self.refresh_roster(now).await;
         self.note_launched_id(&ev);
         if let Some(body) = ev.first_message {
@@ -149,8 +150,7 @@ impl Core {
                     self.remove(&id);
                     continue;
                 }
-                // 收發室沒回報，但對方已經回了這封（或已寄信給原寄件人）＝其實有轉到：不寄「轉交逾時」
-                if self.replied_directly(&id) || self.sent_to_sender(&p) {
+                if self.answered_anyway(&p) {
                     self.log.line(&format!("forward unconfirmed but {} already replied id={id}: no timeout notice", p.target));
                     self.ack_ids(&[id.clone()]).await;
                     self.remove(&id);

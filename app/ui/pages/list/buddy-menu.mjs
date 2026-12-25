@@ -13,7 +13,7 @@ import { winSize } from '../../lib/core/win-size.mjs'
 import { createOpRunner, loadOpsContext } from '../../lib/partner/partner-ops-ui.mjs'
 import { LAUNCH_TRACK_POLL_MS } from '../../lib/launch/launcher-poll.mjs'
 import { dialogWatching } from '../../lib/launch/launch-stage.mjs'
-import { initialOpsCtx, sharedWhy } from '../../lib/partner/partner-ops.mjs'
+import { initialOpsCtx, opNeverWorks, sharedWhy } from '../../lib/partner/partner-ops.mjs'
 import { archiveResultText, runArchive, setForgetter } from '../../lib/partner/archive.mjs'
 import {
   collectLaunchFailures, collectLaunchModelUsed, findInvisibleLaunchTimeouts,
@@ -113,7 +113,7 @@ export const buddyModel = reactive({ show: false, state: 'none', reason: '', cur
 function resetBuddyModel() { Object.assign(buddyModel, { show: false, state: 'none', reason: '', current: '', items: [], open: false, st: null }) }
 export const buddySlots = computed(() => {
   const c = buddyMenuFriend.value
-  if (!c || !buddyOpItems.value.length) return null
+  if (!c || !buddyOpItems.value.length || opNeverWorks('model', c)) return null
   const s = barSlots(c, { selfNode: info.node, api: true, ops: buddyOpsCtx.value, modelQuery: buddyModel.show ? buddyModel : null })
   return { model: s[2] }
 })
@@ -185,14 +185,14 @@ export function buddyMenuTogglePin() { if (buddyPin.value.ok) onBuddyMenuPick(c 
 export const roomMenu = ref(null)
 export const roomMenuPos = reactive({ x: 0, y: 0 })
 export const roomMenuEl = ref(null)
-export const roomMenuItems = computed(() => groupMenuItems({ room: true }))
+export const roomMenuItems = computed(() => groupMenuItems({ room: true, guest: roomMenu.value?.guest === true }))
 export const roomPin = computed(() => (roomMenu.value ? pinMenuItem(chatPins.value, roomMenu.value.chatId) : { label: '釘選', ok: true, why: '' }))
 export function closeRoomMenu() { roomMenu.value = null }
 export async function openRoomMenu(room, e) {
   closeBuddyMenu(); closeLaunchPicker()
   const origin = { x: e?.clientX ?? 0, y: e?.clientY ?? 0 }
   Object.assign(roomMenuPos, origin)
-  roomMenu.value = { chatId: room.chatId, name: room.name }
+  roomMenu.value = { chatId: room.chatId, name: room.name, guest: room.guest === true }
   await nextTick()
   const r = roomMenuEl.value?.getBoundingClientRect()
   if (r) Object.assign(roomMenuPos, placeMenu(origin, { w: r.width, h: r.height }, winSize()))

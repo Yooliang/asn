@@ -47,11 +47,9 @@ impl Holder<'_> {
         let img = self.image.as_deref()?;
         let file = img.rsplit(['\\', '/']).next().unwrap_or(img).to_ascii_lowercase();
         let stem = file.strip_suffix(".exe").unwrap_or(&file);
+        let stem = if stem.starts_with("asn-bridge_") { "asn-bridge" } else { stem };
         Some(self.images.contains(&stem))
     }
-    /// 程序剛開、還沒換成自己的名稱時（Linux 的 /proc/<pid>/comm 在執行檔替換的瞬間還是父程序執行緒的名字，#752），
-    /// 名稱會暫時對不上。對不上就重讀一次再下結論：真的是別的程序（編號被回收）重讀後還是對不上，判斷不變；
-    /// 只有「剛開」這種暫時的對不上會被修正。程序已經不在、或一開始就對得上，不重讀。
     fn rechecked(mut self, reread: impl FnOnce() -> Option<String>) -> Self {
         if self.alive && self.image_matches() == Some(false) {
             self.image = reread();
@@ -124,6 +122,10 @@ pub struct BridgeLock {
 }
 
 impl BridgeLock {
+    pub fn take(work_dir: &Path) -> Result<BridgeLock, LockError> {
+        Self::acquire(work_dir, std::process::id(), holder_alive(work_dir))
+    }
+
     pub fn acquire(work_dir: &Path, my_pid: u32, alive: impl Fn(u32) -> bool) -> Result<BridgeLock, LockError> {
         crate::private_fs::create_dir_all(work_dir).map_err(|e| LockError::Io(e.to_string()))?;
         if let Some(p) = foreign_holder(work_dir, my_pid, alive) {
@@ -299,6 +301,48 @@ mod tests {
         assert!(!r.may_kill(), "查不到絕不動手");
     }
 
+    #[cfg(target_os = "linux")]
+    fn child(program: &str, arg: &str) -> std::process::Child {
+        use crate::nowin::NoWindow;
+        std::process::Command::new(program).no_window().arg(arg).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null()).spawn().unwrap()
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn 編號被別的程式用走_照樣接手_真的收信程式在跑就不搶() {
+        let d = tempfile::tempdir().unwrap();
+        for (program, arg, free) in [("cat", "-", true), ("sleep", "60", false)] {
+            let mut c = child(program, arg);
+            std::fs::write(pid_file(d.path()), c.id().to_string()).unwrap();
+            let got = BridgeLock::take(d.path());
+            assert_eq!(got.as_ref().err(), (!free).then_some(&LockError::HeldBy(c.id())), "{program}");
+            c.kill().unwrap();
+            c.wait().unwrap();
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn 上一個已經結束只剩空殼_不算還在跑_照樣接手() {
+        let d = tempfile::tempdir().unwrap();
+        let mut c = child("sleep", "60");
+        std::fs::write(pid_file(d.path()), c.id().to_string()).unwrap();
+        c.kill().unwrap();
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while crate::heartbeat::pid_alive(c.id()) && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(Path::new(&format!("/proc/{}", c.id())).exists());
+        assert_eq!(BridgeLock::take(d.path()).err(), None);
+        c.wait().unwrap();
+    }
+
+    #[test]
+    fn 守門_無視窗主機拿鎖只走同一個入口() {
+        let src = crate::settings::src_scan::module_source("headless.rs");
+        assert!(src.contains("BridgeLock::take(") && !src.contains("BridgeLock::acquire(") && !src.contains("heartbeat::pid_alive"));
+    }
+
     #[test]
     fn 守門_拿鎖與結束舊橋都走_holder_alive() {
         let src = crate::settings::src_scan::module_source("bridge/mod.rs").replace("\r\n", "\n");
@@ -346,5 +390,51 @@ mod tests {
         assert_eq!(foreign_holder(d.path(), 7, |_| true), None);
         std::fs::write(pid_file(d.path()), "0").unwrap();
         assert_eq!(foreign_holder(d.path(), 7, |_| true), None);
+    }
+
+    #[test]
+    fn _7935_發版檔名直接跑的橋_算有人在收信_也可以結束() {
+        for img in ["asn-bridge_0.4.", "/opt/asn/asn-bridge_0.4.15_linux_x86_64", "asn-bridge_0.4.15_linux_aarch64", r"C:\A\ASN-BRIDGE_0.4.15.EXE"] {
+            let r = h(true, Some(W - 60_000), Some(W), Some(img));
+            assert!(r.counts() && r.may_kill(), "{img}");
+        }
+    }
+
+    #[test]
+    fn _7935_名稱只是像橋的別的程式_不算有人在收信() {
+        for img in ["asn-bridgehead", "my-asn-bridge_0.4", "/usr/bin/my-asn-bridge_0.4.15", "asn-bridge-helper", "xasn-bridge_1"] {
+            let r = h(true, Some(W - 60_000), Some(W), Some(img));
+            assert!(!r.counts() && !r.may_kill(), "{img}");
+        }
+        let m = Holder { images: &MAILBOX_IMAGES, ..h(true, Some(W - 60_000), Some(W), Some("asn-bridge_0.4.")) };
+        assert!(!m.counts() && !m.may_kill(), "收發室的記錄檔不認橋");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn _7935_真機_發版檔名跑的橋在收信_同一資料夾第二份拿不到鎖() {
+        use crate::nowin::NoWindow;
+        use std::os::unix::process::CommandExt;
+        let bin = tempfile::tempdir().unwrap();
+        let exe = bin.path().join("asn-bridge_0.4.15_linux_x86_64");
+        std::fs::copy("/bin/sleep", &exe).unwrap();
+        let mut c = std::process::Command::new(&exe).no_window().arg0("sleep").arg("30").stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap();
+        let pid = c.id();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while crate::heartbeat::process_image(pid).as_deref() != Some("asn-bridge_0.4.") && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let comm = crate::heartbeat::process_image(pid);
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(pid_file(d.path()), pid.to_string()).unwrap();
+        let alive = holder_alive(d.path())(pid);
+        let second = BridgeLock::acquire(d.path(), 7, holder_alive(d.path()));
+        let left = read_pid(&pid_file(d.path()));
+        c.kill().expect("結束假橋");
+        c.wait().expect("收掉假橋");
+        assert_eq!(comm.as_deref(), Some("asn-bridge_0.4."), "系統只記前 15 個字");
+        assert!(alive, "發版檔名的橋算有人在收信");
+        assert_eq!(second.unwrap_err(), LockError::HeldBy(pid));
+        assert_eq!(left, Some(pid), "不動它的記錄檔");
     }
 }
