@@ -1,7 +1,7 @@
 import type { Register } from 'claude-code'
 import { bashTargets, buildSendArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, type SendConfig, type StopLike } from './lib'
 import { createOutbox, createTurns, failedText, isOwner, MISSED_BODY, noticeBody, ownerNote, remindText, type Mail, type OutboxIo, type SegmentOutcome } from './turns'
-import { ABANDONED_NOTE, createControl, POLL_MS, SUBMIT_AS_USER, SUBMIT_WAIT } from './control'
+import { ABANDONED_NOTE, commandReply, createControl, POLL_MS, SUBMIT_AS_USER, SUBMIT_WAIT } from './control'
 import { agentsWithin, createStatus, effortOf, effortSaid, questionDetail, questionPrompt } from './status'
 
 const TOOL = 'mcp__asn__asn_send'
@@ -81,6 +81,11 @@ export const register: Register = (on, options) => {
       if (e.message.type === 'assistant') void outbox.row(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), e.uuid, text)
       return kept
     }
+    if (e.door === 'command') {
+      ctl.heard(text)
+      void st.setEffort(statusIo($), effortSaid(commandReply(text)))
+      return next(e)
+    }
     if (!queued && e.door !== 'prompt') return next(e)
     const box = queued && isForwarded(text)
       ? await mailbox(
@@ -110,9 +115,8 @@ export const register: Register = (on, options) => {
     try {
       ctlTimer?.cancel()
       ctlTimer = $.clock.every(POLL_MS, () => {
-        // 心跳：狀態沒變也定時重寫 at 與上下文用量（忙碌每 30 秒、其餘每 5 分鐘，見 status.ts heartbeat），讓收發室不把閒置視窗當成沒外掛，也看得到忙碌中途長到幾 %
         void st.heartbeat({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() })
-        void ctl.poll({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage(), run: (command, args) => $.command.run({ command, args }), submit: async (text, mail) => {
+        void ctl.poll({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage(), run: (command, args) => $.command.run({ command, args }), pause: ms => $.clock.sleep(ms).catch(() => undefined), submit: async (text, mail) => {
           const entry = mail ? turns.expect(text, mail) : undefined
           const unphone = turns.phone(text, mail)
           const forget = () => {

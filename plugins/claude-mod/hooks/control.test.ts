@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { CONTROL_MAX_AGE_MS, controlPath, createControl, parseControl, SUBMIT_MAX_BYTES, validSessionId, type ControlIo } from './control'
+import { CONTROL_MAX_AGE_MS, controlPath, createControl, parseControl, REPLY_LOOKS, SUBMIT_MAX_BYTES, validSessionId, type ControlIo } from './control'
 import { trackFromText } from './lib'
 import { contextOf, createStatus } from './status'
 
@@ -239,6 +239,79 @@ test('command：/model 換成了但 Claude 沒回文字，寫出換成哪個模�
   r.io.run = async () => { now = 'claude-haiku-5'; return {} }
   await r.ctl.poll(r.io)
   expect(r.last().control).toEqual({ id: 'c1', ok: true, detail: '已切換模型為 claude-haiku-5' })
+})
+
+const out = (text: string) => `<local-command-stdout>${text}</local-command-stdout>`
+const EFFORT = out('Set effort level to high (saved as your default for new sessions): Comprehensive')
+const typed = (command: string, args = '') => `<command-name>/${command}</command-name>\n            <command-message>${command}</command-message>\n            <command-args>${args}</command-args>`
+const slash = (control: string, reply: string, o: { result?: unknown; late?: boolean; model?: () => string } = {}) => {
+  const r = rig({ control })
+  let looks = 0
+  if (o.model) r.io.model = async () => o.model!()
+  r.io.run = async (command, args) => {
+    r.ctl.heard(typed(command, args))
+    if (!o.late) r.ctl.heard(reply)
+    return o.result ?? {}
+  }
+  r.io.pause = async () => {
+    if (++looks === 2 && o.late) r.ctl.heard(reply)
+  }
+  return { ...r, looks: () => looks }
+}
+
+test('#7884 command：回來是空的，拿 Claude 另外寫進對話的回話；晚一點才寫也等得到', async () => {
+  for (const late of [false, true]) {
+    const r = slash(cmd({ command: 'effort', args: 'high' }), EFFORT, { late })
+    await r.ctl.poll(r.io)
+    expect(r.last().control).toEqual({ id: 'c1', ok: true, detail: 'Set effort level to high (saved as your default for new sessions): Comprehensive' })
+  }
+})
+
+test('#7884 command：/context 拿給 AI 看的那份；回來有文字就不等、不換', async () => {
+  const ctx = slash(cmd({ command: 'context' }), '<local-command-stdout>\u001b[1mContext usage\u001b[22m ⛀ ⛀</local-command-stdout>', { result: { context: ['## Context Usage', '2.3k / 400k'] } })
+  await ctx.ctl.poll(ctx.io)
+  expect(ctx.last().control).toEqual({ id: 'c1', ok: true, detail: '## Context Usage\n\n2.3k / 400k' })
+  const own = slash(cmd(), '<local-command-stdout>別的</local-command-stdout>', { result: { text: 'Not enough messages to compact.' } })
+  await own.ctl.poll(own.io)
+  expect(own.last().control).toEqual({ id: 'c1', ok: true, detail: 'Not enough messages to compact.' })
+  expect(own.looks()).toBe(0)
+})
+
+test('#7884 command：什麼都沒回，等幾次就算了，照舊寫已執行', async () => {
+  const r = slash(cmd(), '')
+  await r.ctl.poll(r.io)
+  expect(r.last().control).toEqual({ id: 'c1', ok: true, detail: '已執行 /status' })
+  expect(r.looks()).toBe(REPLY_LOOKS)
+})
+
+test('#7884 切換模型沒成，帶上 Claude 說的原因；改名、換成功照舊寫中文', async () => {
+  const why = '<local-command-stdout>Unable to validate model: no access</local-command-stdout>'
+  for (const control of [req({ op: 'model', arg: 'haiku' }), cmd({ command: 'model', args: 'haiku' })]) {
+    const r = slash(control, why, { model: () => 'claude-opus-5' })
+    await r.ctl.poll(r.io)
+    expect(r.last().control).toMatchObject({ ok: false, detail: '沒有切換模型：Unable to validate model: no access' })
+  }
+  const named = slash(req(), out('Session renamed to: 新名字'), { result: { context: ['<system-reminder>\nThe user named this session\n</system-reminder>'] } })
+  await named.ctl.poll(named.io)
+  expect(named.last().control).toEqual({ id: 'r1', ok: true, detail: '已改名為「新名字」' })
+  let now = 'claude-opus-5'
+  const done = slash(cmd({ command: 'model', args: 'haiku' }), '<local-command-stdout>Set model to Haiku 5</local-command-stdout>', { model: () => now })
+  const run = done.io.run
+  done.io.run = async (c, a) => { now = 'claude-haiku-5'; return run(c, a) }
+  await done.ctl.poll(done.io)
+  expect(done.last().control).toEqual({ id: 'c1', ok: true, detail: '已切換模型為 claude-haiku-5' })
+})
+
+test('#7884 本人在視窗裡自己打的指令，回話不會被當成遠端那一筆的', async () => {
+  const r = rig({ control: cmd() })
+  r.io.pause = async () => undefined
+  r.io.run = async (command) => {
+    for (const row of [out('前一個指令的'), typed('effort', 'low'), out('本人自己打的'), typed(command)]) r.ctl.heard(row)
+    return {}
+  }
+  r.ctl.heard(out('更早的'))
+  await r.ctl.poll(r.io)
+  expect(r.last().control).toEqual({ id: 'c1', ok: true, detail: '已執行 /status' })
 })
 
 test('command：指令被拒（未知指令）→ ok:false 帶原因', async () => {
