@@ -299,6 +299,7 @@ fn run(o: RunOpts) -> i32 {
     cfg.view_wake = view_wake_for(&o);
     cfg.view_gate = Some(view_gate_for(&o));
     cfg.perm_wake = perm_wake_for(&o);
+    cfg.acct_wake = true;
     let view_wake = cfg.view_wake.clone();
     let perm_wake = cfg.perm_wake.clone();
     let (view_dir, view_node, view_url) = (work_dir.clone(), id.node.clone(), anon_url.clone());
@@ -325,8 +326,10 @@ fn run(o: RunOpts) -> i32 {
         let tracking = track_url.map(|url| crate::presence_run::start_quiet(relay.clone(), url, view_node.clone()));
         let view = view_wake.and_then(|wake| start_view(&relay, view_dir, view_node, view_url, wake));
         let perm = perm_wake.and_then(|wake| start_perm(&relay, work_dir.clone(), wake));
+        let key = view.is_none().then(|| crate::key_bind::spawn_publish(&relay, &work_dir));
         let code = wait_for_stop_or_update(&restart).await;
         acct.abort();
+        key.iter().for_each(|k| k.abort());
         say("asn-bridge：收到停止訊號，收尾中");
         presence.abort();
         if let Some(t) = tracking {
@@ -512,13 +515,14 @@ fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::Path
         let restart = agent.restart.clone();
         let presence = spawn_presence(&relay, agent, &work_dir);
         let main = crate::rt::spawn(crate::inbox_mode::run_loop(relay.clone(), store, cfg, log.clone(), wake, shutdown.clone()));
-        // 回報這台使用中的 Claude 帳號（#2856）：桌面版額度列的帳號信箱靠它
         let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), log.clone(), work_dir.clone()));
+        let key = crate::key_bind::spawn_publish(&relay, &work_dir);
         let code = wait_for_stop_or_update(&restart).await;
         say("asn-bridge：收到停止訊號，收尾中");
         shutdown.notify_one();
         let _ = tokio::time::timeout(std::time::Duration::from_secs(3), main).await;
         acct.abort();
+        key.abort();
         presence.abort();
         if let Some(b) = bell {
             b.abort();

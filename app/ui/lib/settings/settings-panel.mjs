@@ -19,6 +19,7 @@ import { deviceIdentity } from '../device/device-identity.mjs'
 import { modStatusLine } from './mod-line.mjs'
 import { accountLine, INCOMPLETE_LABEL, INCOMPLETE_REASON, loginIncomplete, usableAtText } from '../account/claude-accounts.mjs'
 import { catByKey, normalizeCatKey } from './settings-cats.mjs'
+import { notInstalledText } from '../launch/tool-status.mjs'
 import { ADVANCED_KEY, ADVANCED_TEXT, advancedKey, advancedToolHead, advancedTools, advancedVendorOf } from './advanced.mjs'
 import { SECURITY_KEY, SECURITY_TEXT, securityAside, trustedPhones } from './security.mjs'
 import { AsnAdvancedSettings } from '../../parts/advanced-settings.mjs'
@@ -71,7 +72,7 @@ import { QUOTA_TEXT, accountMenuItems, shareConfirmOf, shareKey } from '../accou
 import { TEXT as TM } from '../tasks/task-manager.mjs'
 import { TaskTree } from '../tasks/task-tree-view.mjs'
 import { TakeoverDialog } from '../partner/takeover.mjs'
-import { LAUNCH_MAX_NOTE } from '../launch/launch-prefs.mjs'
+import { LAUNCH_MAX_NOTE, maxPerHourInput } from '../launch/launch-prefs.mjs'
 import { UI_KIT } from '../core/ui-kit.mjs'
 import { AsnAuthEntry } from '../../parts/auth-entry.mjs'
 import { TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote, termFetchLine, termServerHelp, termServerStateLine, TERM_FIXED_NOTE, termFixedProblem } from '../term/term-server-setting.mjs'
@@ -199,6 +200,11 @@ export const SettingsPanel = {
       return out
     }
     const act = (op, value) => emit('act', op, value)
+    const setLaunchMax = el => {
+      const now = props.st.launch.maxPerHour, n = maxPerHourInput(el.value, now)
+      el.value = now
+      if (n !== now) act('launch-max', n)
+    }
     const about = computed(() => aboutView({ deviceName: props.st.deviceName }))
     const deviceListLayout = panelLayout
     const peerBlockedLayout = 'split'
@@ -212,7 +218,7 @@ export const SettingsPanel = {
     const notifyToggle = p => act('notify', p)
     const voiceList = voiceItems(caps), voiceLayout = panelLayout
     const lookList = lookItems(caps, props.phone ? LOOK_CUSTOM.mobile : LOOK_CUSTOM.desktop), lookLayout = panelLayout
-    const aboutLayout = panelLayout, aboutLogViewer = props.phone ? ABOUT_LOG_VIEWER.mobile : ABOUT_LOG_VIEWER.desktop
+    const aboutLayout = panelLayout, aboutLogViewer = ABOUT_LOG_VIEWER[props.phone ? 'mobile' : props.webLock ? 'web' : 'desktop']
     const rowState = computed(() => (props.st.accounts && props.st.accounts.rowSwitch) || {})
     const devRows = (vendor, a) => {
       const prefix = switchRowKey(vendor, a?.account, '')
@@ -308,14 +314,14 @@ export const SettingsPanel = {
     const { lay: windowLay } = useLayout(props)
     const closeOptions = CLOSE_CHOICES.map(value => ({ value, label: CLOSE_LABEL[value] }))
     const remoteGuide = useRemoteGuide({ dev: () => curDev.value, flow: () => props.remoteCli, installUi: () => props.installUi, unread: () => Boolean(props.st.rosterUnread), act, launch: v => emit('launch', v) })
-    return { remoteGuide, installPanel, renameFailOf, ADD_TEXT, add, addSt, askRevoke, revocable, revokeNow, startAdd, pairCloud, addCloud, addPc, addCancel, openVendors, keepOpen, panelLayout, detailLayout, deviceHead, peerBlockedLayout, renameTexts, PHONE_KNOWN_TEXT, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, curForgotten, blockedKey, knownReadError, retryKnown, forgetFailLine, deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, deskFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, phoneKnown, forgetBox, forget, gripKey, rowLine,
+    return { setLaunchMax, remoteGuide, installPanel, renameFailOf, ADD_TEXT, add, addSt, askRevoke, revocable, revokeNow, startAdd, pairCloud, addCloud, addPc, addCancel, openVendors, keepOpen, panelLayout, detailLayout, deviceHead, peerBlockedLayout, renameTexts, PHONE_KNOWN_TEXT, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, curForgotten, blockedKey, knownReadError, retryKnown, forgetFailLine, deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, deskFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, phoneKnown, forgetBox, forget, gripKey, rowLine,
       accountLayout, acctView, acctViewBar, pickAcctView: pickAccountView, wallCells, wallPartners, QUOTA_TEXT, shareKey, mmEmail, mmKey, mmOpen, addMinimax, devRows, cloudSlotOf, rowResult, pickMenu, pressShareYes, accountMenuItems, shareConfirmOf, loginLostOf, loginNotices, reloginHere, reloginAttrs, askLocalRelogin, localReloginRowOf, busyNow, pressDev,
       act, usageTab, profileLayout, updateList, updateLayout, updateReload, notifyList, notifyLayout, notifyValues, notifyToggle, voiceList, voiceLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerHelp, termServerStateLine, termFetchLine, TERM_SERVER_MISSING_NOTE, TERM_FIXED_NOTE, termFixedProblem, termServerWhyLine, keyProtectionNote,
       rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, gripDown, gripMove, gripUp, gripCancel, DEVICE_TEXT, canRemoveRow, NO_QUOTA_TEXT, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
       AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       lookList, lookLayout, caps, WEB_LOCK_TEXT, hostReady: () => host.available,
       closeOptions, windowLay,
-      ADVANCED_KEY, ADVANCED_TEXT, advancedKey, advancedToolHead, advancedTools, advVendor, isAdvanced, advancedLayout, AVATAR_STYLE_PAGE,
+      ADVANCED_KEY, ADVANCED_TEXT, advancedKey, advancedToolHead, advancedTools, notInstalledText, advVendor, isAdvanced, advancedLayout, AVATAR_STYLE_PAGE,
       SECURITY_KEY, SECURITY_TEXT, securityAside, phones,
     }
   },
@@ -380,7 +386,7 @@ export const SettingsPanel = {
                   <span class="launch-latest" :class="'k-' + t.view.latest.kind">{{ t.view.latest.text }}</span>
                   <span class="launch-login" :class="'k-' + t.view.login.kind">{{ t.view.login.text }}</span>
                 </template>
-                <asn-note class="launch-state" v-else>{{ t.installHint }}</asn-note>
+                <asn-note class="launch-state" v-else>{{ notInstalledText(t.installHint, st.launch.checking) }}</asn-note>
                 <asn-button :disabled="st.launch.checking" @click="act('launch-recheck')">{{ st.launch.checking ? '正在檢查…' : '重新檢查' }}</asn-button>
                 <template #under v-if="t.install">
                   <div class="launch-install-row" v-if="t.install.showButton"><asn-button level="primary" class="launch-act" @click="act('launch-install-ask', t.install.liveKind)">{{ t.install.label }}</asn-button></div>
@@ -395,7 +401,7 @@ export const SettingsPanel = {
         </template>
         <template #claude>
           <div class="asn-window-set" :class="windowLay">
-          <other-account-auto-panel :layout="advancedLayout"></other-account-auto-panel>
+          <other-account-auto-panel :layout="advancedLayout" :locked="webLock"></other-account-auto-panel>
           <template v-if="caps.bridge">
           <asn-setting-section :title="ADVANCED_TEXT.handoff" :aside="ADVANCED_TEXT.scopeLocal" aria-label="自動交接與提示">
             <template v-if="st.bridge">
@@ -562,6 +568,7 @@ export const SettingsPanel = {
                 <ul class="launch-cwd-list" v-if="st.launch.cwdList.length">
                   <li v-for="p in st.launch.cwdList" :key="p"><span class="launch-cwd-path">{{ p }}</span><asn-button :aria-label="'移除 ' + p" @click="act('launch-cwd-remove', p)">移除</asn-button></li>
                 </ul>
+                <asn-status v-else-if="st.launch.unread" kind="unreadable" :text="ADVANCED_TEXT.unread"></asn-status>
                 <asn-status v-else kind="empty" text="還沒有加入資料夾，按「加入資料夾…」選一個。"></asn-status>
                 <div class="launch-cwd-add"><asn-button @click="act('launch-cwd-add')">＋ 加入資料夾…</asn-button></div>
                 <ul class="launch-cwd-list suggest" v-if="st.launch.cwdSuggest.length">
@@ -571,7 +578,7 @@ export const SettingsPanel = {
               </section>
               <asn-status v-if="st.launch.msg" kind="fail" :text="st.launch.msg"></asn-status>
               <label class="launch-max">別的設備一小時最多替這台開
-                <input class="set-input" type="number" min="1" max="20" :value="st.launch.maxPerHour" @change="act('launch-max', Number($event.target.value))">
+                <input class="set-input" type="number" min="1" max="20" :value="st.launch.maxPerHour" @change="setLaunchMax($event.target)">
                 個新夥伴
               </label>
               <asn-note id="set-note-launch-max">{{ LAUNCH_MAX_NOTE }}</asn-note>
@@ -672,7 +679,7 @@ export const SettingsPanel = {
         <asn-release-log :log="st.log || []" :note="st.logNote" :retry="!!st.logRetry" :layout="updateLayout" @retry="act('releases-retry')"></asn-release-log>
       </template>
       <template v-if="catKey === 'collab'">
-        <asn-collab-panel v-if="hostReady()"></asn-collab-panel>
+        <asn-collab-panel v-if="hostReady()" :screen="screen"></asn-collab-panel>
       </template>
       <template v-if="catKey === 'about'">
         <asn-about-panel :about="about" :version="st.version" :layout="aboutLayout" :show-log-viewer="aboutLogViewer" :log-msg="st.uiLogMsg" @open-link="url => act('open-link', url)" @open-update="act('open-update')" @open-guide="act('open-guide')" @open-log="act('open-ui-log')"></asn-about-panel>
