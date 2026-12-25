@@ -55,11 +55,12 @@ export function useTabsPrefs() {
     let lastDevTab = isDevice.value ? tab.value : ''
     watch(tab, t => { if (topOf(t) === 'partners' && t) lastDevTab = t })
     const moreWrap = ref(null), morePop = ref(null), morePos = reactive({ x: 0, y: 0 })
-    const toggleMore = async () => {
+    const toggleMore = async e => {
       moreOpen.value = !moreOpen.value
       await nextTick()
       const pop = morePop.value?.getBoundingClientRect(), anchor = moreWrap.value?.getBoundingClientRect()
       if (pop && anchor) Object.assign(morePos, placeSubmenu(anchor, { w: pop.width, h: pop.height }, winSize()))
+      if (e?.detail === 0) morePop.value?.querySelector('button').focus()
     }
     const rail = ref(null)
     let railWatch = null
@@ -78,7 +79,11 @@ export function useTabsPrefs() {
     }, { flush: 'post' })
     watch(tab, () => { moreOpen.value = false })
     document.addEventListener('mousedown', e => { if (moreOpen.value && !moreWrap.value?.contains(e.target) && !morePop.value?.contains(e.target)) moreOpen.value = false }, true)
-    window.addEventListener('keydown', e => { if (e.key === 'Escape' && moreOpen.value) moreOpen.value = false })
+    window.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || !moreOpen.value) return
+      if (morePop.value?.contains(document.activeElement)) moreWrap.value?.querySelector('button').focus()
+      moreOpen.value = false
+    })
     window.addEventListener('blur', () => { moreOpen.value = false })
     window.addEventListener('resize', () => { moreOpen.value = false })
     function goTop(key) {

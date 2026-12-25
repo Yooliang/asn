@@ -29,6 +29,12 @@ export const devMoreProbeSource = () => `(async () => {
   if (!open()) return { ok: false, why: '第二次按「⋯」沒有打開' };
   await real({ key: 'Escape' });
   if (open()) return { ok: false, why: '按 Esc，小清單沒有收起來' };
+  // 拉視窗大小會收起
+  await real({ click: at(btn) });
+  if (!open()) return { ok: false, why: '拉視窗前沒有打開' };
+  window.dispatchEvent(new Event('resize'));
+  await sleep(100);
+  if (open()) return { ok: false, why: '拉視窗大小，小清單應該收起' };
   // 3. 再打開，點上面的分頁切到「設定」，再切回「夥伴」
   await real({ click: at(btn) });
   if (!open()) return { ok: false, why: '第三次按「⋯」沒有打開' };
