@@ -7,9 +7,16 @@ import { makeRawReferencesSheet } from '../helpers/sheet-live-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
 import { decodePct } from '../helpers/const-fold-2105.mjs'
+import { guardsImporting, strayLocals } from '../helpers/guard-scan-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
+const LOCAL_OK = []
+const PINNED = {
+  'token-spacing-mobile-page-2105': ["const referencesMobilePage = makeRawReferencesSheet(decodeRefs, decodePct, 'mobile-page.css', 'themes/base/mobile-page.css')", 'referencesMobilePage'],
+  'token-spacing-account-card-2105': ["const referencesAccountCard = makeRawReferencesSheet(decodeRefs, decodePct, 'account-card.css', 'parts/account-card.css')", 'referencesAccountCard'],
+}
+const creationOf = name => splitLines(fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')).flatMap(line => { const m = line.match(/^const (references[A-Z][\w$]*) = makeRawReferencesSheet\(decodeRefs, decodePct, '([\w.-]+\.css)', '((?:[\w-][\w.-]*\/)*([\w.-]+\.css))'\)$/); return m && m[4] === m[2] && fs.existsSync(path.join(here, '../../ui', m[3])) ? [[name, line, m[1]]] : [] })
 const decodeRefs = text => text.replaceAll('%2d', '-')
 const referencesMobilePage = makeRawReferencesSheet(decodeRefs, decodePct, 'mobile-page.css', 'themes/base/mobile-page.css')
 
@@ -29,15 +36,15 @@ test('#5657 makeRawReferencesSheet 共用工廠：單變體不拆註解、別的
   assert.equal(referencesMobilePage('pages/list/list.html', '<link rel="stylesheet" media="not all" disabled href="../../themes/base/other%2ecss">'), false)
 })
 
-test('#5657 已遷兩支 spacing 守門走共用工廠建立 references、本地定義不再存在', () => {
-  const migrated = [
-    ['token-spacing-mobile-page-2105', "const referencesMobilePage = makeRawReferencesSheet(decodeRefs, decodePct, 'mobile-page.css', 'themes/base/mobile-page.css')", 'referencesMobilePage'],
-    ['token-spacing-account-card-2105', "const referencesAccountCard = makeRawReferencesSheet(decodeRefs, decodePct, 'account-card.css', 'parts/account-card.css')", 'referencesAccountCard'],
-  ]
-  assert.equal(migrated.length, 2)
-  assert.equal(new Set(migrated.map(([name]) => name)).size, migrated.length)
-  const users = fs.readdirSync(here).filter(name => /^token-spacing-.*-2105\.test\.mjs$/.test(name) && fs.readFileSync(path.join(here, name), 'utf8').includes('makeRawReferencesSheet')).map(name => name.replace(/\.test\.mjs$/, '')).sort()
-  assert.deepEqual(users, migrated.map(([name]) => name).sort(), '用共用工廠的 spacing 守門恰為登記兩支，新增遷移要同步登記')
+test('#5657 已遷 spacing 守門走共用工廠建立 references、本地定義不再存在（#6847 自己掃，不列檔名）', () => {
+  const names = guardsImporting('makeRawReferencesSheet', 'sheet-live-2105')
+  assert.ok(names.length >= 2, `只掃到 ${names.length} 支走共用 makeRawReferencesSheet 的守門，至少要兩支`)
+  assert.deepEqual(strayLocals('makeRawReferencesSheet', LOCAL_OK), [], '守門不得自己定義 makeRawReferencesSheet')
+  assert.deepEqual(Object.keys(PINNED).filter(name => !names.includes(name)), [], '釘住建立行的守門不再走共用 makeRawReferencesSheet')
+  const migrated = names.map(name => PINNED[name] ? [name, ...PINNED[name]] : creationOf(name)[0] ?? [name])
+  assert.deepEqual(migrated.filter(entry => entry.length === 1).map(([name]) => name), [], '每支要有一行建立行：const references<名> = makeRawReferencesSheet(decodeRefs, decodePct, \'<sheet>.css\', \'<ui 下真的路徑>\')')
+  const users = fs.readdirSync(here).filter(name => /^token-.*-2105\.test\.mjs$/.test(name) && fs.readFileSync(path.join(here, name), 'utf8').includes('makeRawReferencesSheet')).map(name => name.replace(/\.test\.mjs$/, '')).sort()
+  assert.deepEqual(users, migrated.map(([name]) => name).sort(), '提到 makeRawReferencesSheet 的守門都要真匯入共用工廠')
   for (const [name, creation, fn] of migrated) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)

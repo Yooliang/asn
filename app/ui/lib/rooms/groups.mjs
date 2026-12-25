@@ -71,7 +71,9 @@ const ERR = {
   bad_member: '這位夥伴不在你的名單裡，帶不進來。',
   bad_kind: '不認得的危險操作類別。',
   id_taken: '群組代號重複，請再試一次。',
-  room_limit: '你建立或參加的群組已達上限。',
+  room_limit: '你的群組到上限了（自己建立的 20 個，全部 50 個）。先退出用不到的群組，再試一次。',
+  inviter_room_limit: '邀請你的人建立的群組已經滿了，暫時加不進去。請對方退出用不到的群組，你再打開同一條邀請。',
+  invite_too_many: '一小時最多發 10 條邀請，過一陣子再發。',
   member_limit: '群組人數已達上限。',
   rate_limited: '操作太頻繁，稍後再試。',
   cards_over_max: '補完會超過卡片上限，請少補一點。',
@@ -266,6 +268,11 @@ export function memberPartners(members) {
   const out = {}
   for (const m of Array.isArray(members) ? members : []) if (typeof m?.key === 'string' && windowNodeOf(m.key) && isPartnerId(m.partner_id)) out[m.key] = m.partner_id
   return out
+}
+export function memberFace(key, partnerId) {
+  const node = typeof key === 'string' ? windowNodeOf(key) : ''
+  const id = friendId(node, partnerId)
+  return id ? { id, node, partnerId, onRoster: true } : null
 }
 export function memberFriendId(key, partnerId, friends) {
   const id = typeof key === 'string' ? friendId(windowNodeOf(key), partnerId) : ''
