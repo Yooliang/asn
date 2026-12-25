@@ -1,10 +1,8 @@
-// 群組對話的資料中樞（電腦版與手機版共用）：群組列表、各群組的對話記錄、待主持人確認的卡片、發言與同意／拒絕。
-// 不碰 DOM；後台的呼叫經 invoke（Rust 指令）與 groupApi。發言與主持人確認都要本人簽章，由 Rust 端帶憑證，這裡拿不到。
-// reactive 由頁面帶進來（Vue 的 reactive），測試用預設的原物件。
 import { confirmCards } from './groups.mjs'
-import { ROOM_BACK_MAX, ROOM_FIRST_LOAD, ROOM_KEEP_MAX, ROOM_LOAD_FAIL_TEXT, applyReads, applyWakes, hasPendingReads, hasPendingWakes, mergeRoomLog, memberIdentity, needsRead, postError, readSince, roomErrorText, roomItems, roomLog } from '../mobile/mobile-rooms.mjs'
+import { ROOM_BACK_MAX, ROOM_FIRST_LOAD, ROOM_KEEP_MAX, ROOM_LOAD_FAIL_TEXT, applyReads, applyWakes, hasPendingReads, hasPendingWakes, mergeRoomLog, memberIdentity, needsRead, postError, readSince, roomAttachErrorText, roomErrorText, roomItems, roomLog } from '../mobile/mobile-rooms.mjs'
 import { groupErrorText } from './groups.mjs'
 import { offlineNames } from './group-offline.mjs'
+import { newClientId } from '../core/client-id.mjs'
 import { makeRoomApi } from '../core/tauri.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
 import { nextCardRequest, recallCards } from './card-submit.mjs'
@@ -12,13 +10,21 @@ import { nextCardRequest, recallCards } from './card-submit.mjs'
 const CARD_GONE = /\b(already_decided|expired|not_found|ai_left)\b/
 const CARD_STALE = /\bcard_empty\b/
 
+const cleanNames = list => (Array.isArray(list) ? list : []).map(n => (typeof n === 'string' ? n.trim() : '')).filter(Boolean)
+
 export function unmatchedNote(r) {
-  const names = (Array.isArray(r?.unmatched) ? r.unmatched : []).map(n => (typeof n === 'string' ? n.trim() : '')).filter(Boolean)
+  const names = cleanNames(r?.unmatched)
   if (!names.length) return null
   return { many: names.length > 1, names: names.join('、') }
 }
 
+export function outOfCardsNote(r) {
+  const names = cleanNames(r?.out_of_cards)
+  return names.length ? { outOfCards: true, names: names.join('、') } : null
+}
+
 export const RECEIPTS_BACKGROUND_MS = 300_000
+export const UNSENT_KEEP_MS = 600_000
 
 export function createCardGate({ counter = null } = {}) {
   let prev = new Map()
@@ -57,18 +63,57 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     counter?.hit('list:refresh')
     try {
       const r = await api.rooms()
-      st.rooms = Array.isArray(r?.rooms) ? r.rooms : []
+      const pushed = new Map(st.rooms.filter(x => x?.pushed === true).map(x => [x.id, x]))
+      st.rooms = (Array.isArray(r?.rooms) ? r.rooms : []).map(x => (pushed.get(x?.id)?.last_seq > x.last_seq ? pushed.get(x.id) : x))
       st.err = false; st.loaded = true
-      st.signed = r?.signed !== false   // 沒帶本人簽章（登入失效）：後台只回得出這台的群組，畫面要在原位說一句（#1764）
+      st.signed = r?.signed !== false
       try { onRooms(r) } catch { console.warn('[ASN]', '群組提醒條（onRooms）出錯，不影響群組本身') }
     } catch (e) { st.err = true; try { onFail(e) } catch { console.warn('[ASN]', '群組失敗回呼（onFail）出錯，群組維持失敗狀態') } }
     return st.rooms
   }
 
+  const inView = async id => (await Promise.resolve().then(() => visible(id)).catch(() => false)) === true
+
+  function absorb(room, r) {
+    const id = room.id
+    const mine = (room.mine ?? []).map(m => m?.member)
+    st.logs[id] = applyWakes(applyReads(mergeRoomLog(st.logs[id] ?? [], roomLog(r?.messages, mine, room.members, { photos })), r?.reads), r?.wakes, offlineKeysOf(room))
+    lastReceiptsAt[id] = now()
+    st.cardAsks[id] = Array.isArray(r?.my_card_requests) ? r.my_card_requests : []
+  }
+
+  function countIn(room, messages) {
+    const fresh = messages.filter(m => m.seq > (room.last_seq ?? 0))
+    const last = fresh.at(-1)
+    if (!last) return
+    for (const m of room.mine ?? []) m.unread = (m.unread ?? 0) + fresh.filter(x => x.from !== m.member && x.from_kind !== 'system' && x.is_seed !== true).length
+    Object.assign(room, { last_seq: last.seq, last_at: last.at, last_from: last.from, last_from_name: last.from_name, last_from_kind: last.from_kind, last_body: String(last.body ?? '').slice(0, 120), pushed: true })
+  }
+
+  async function take(list, onChange = () => {}) {
+    let whole = true
+    const taken = []
+    for (const r of list) {
+      const room = raw(r.room), log = st.logs[r.room], first = r.messages[0].seq
+      if (!room || reading.has(r.room) || (log && first > (log.at(-1)?.seq ?? 0) + 1)) { whole = false; continue }
+      if (first > (room.last_seq ?? 0) + 1 || r.messages.some(m => m.from_kind === 'system')) whole = false
+      if (log) absorb(room, r)
+      countIn(room, r.messages)
+      taken.push(r.room)
+    }
+    onChange(taken)
+    for (const id of taken) {
+      if (!st.logs[id]?.length || !(rowOf(id)?.unread > 0)) continue
+      if (!(await inView(id))) continue
+      await read(id)
+      onChange([id])
+    }
+    return whole
+  }
+
   let reading = new Set()
-  const lastReceiptsAt = {}   // 群組代號 → 上次問已讀的時間（一般讀取與補查都算）
+  const lastReceiptsAt = {}
   let noWakes = false
-  // 讀一個群組的新訊息（第一次讀最近 ROOM_FIRST_LOAD 則）；回 true＝有新資料
   async function read(id, { force = false, mark } = {}) {
     const room = raw(id), row = rowOf(id)
     if (!room || !row || reading.has(id)) return false
@@ -87,15 +132,11 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     }
     reading.add(id)
     try {
-      // mark:false＝背景讀進來（例如重開還原的分頁）；沒指定就問這個群組現在是不是正在看（背景分頁、視窗看不到都不標已讀）
-      const seen = typeof mark === 'boolean' ? mark : (await Promise.resolve().then(() => visible(id)).catch(() => false)) === true
-      // 後台只在讀到新訊息時才標已讀：未讀還在就多讀最後一則
+      const seen = typeof mark === 'boolean' ? mark : await inView(id)
       const since = unread && !first ? Math.max(0, readSince(log, row.lastSeq) - 1) : readSince(log, row.lastSeq)
       const r = await api.read({ room: id, agent: ident.agent || null, since, limit: first ? ROOM_FIRST_LOAD : 200, mark: seen })
-      const mine = (room.mine ?? []).map(m => m?.member)
-      st.logs[id] = applyWakes(applyReads(mergeRoomLog(st.logs[id] ?? [], roomLog(r?.messages, mine, room.members, { photos })), r?.reads), r?.wakes, offlineKeysOf(room))
-      lastReceiptsAt[id] = now()
-      st.cardAsks[id] = Array.isArray(r?.my_card_requests) ? r.my_card_requests : []
+      absorb(room, r)
+      st.myCards[id] = Array.isArray(r?.my_cards) ? r.my_cards : null
       if (seen) for (const m of room.mine ?? []) if (m.member === ident.key) m.unread = 0
       st.note = ''
       delete st.readErr[id]
@@ -163,27 +204,35 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     const ident = identityOf(id)
     const err = postError(text, { signedIn: true, identity: ident })
     if (err) { st.note = err; return false }
+    const reply = Number.isInteger(opts?.replySeq) && opts.replySeq > 0 ? { reply_to: opts.replySeq } : {}
+    const key = postKeyOf(id, text, reply)
     try {
-      const reply = Number.isInteger(opts?.replySeq) && opts.replySeq > 0 ? { reply_to: opts.replySeq } : {}
-      const r = await api.post({ room: id, body: text, ...(ident.agent ? { from_agent: ident.agent } : {}), ...reply })
+      const r = await api.post({ room: id, body: text, ...(ident.agent ? { from_agent: ident.agent } : {}), ...reply, client_id: key })
+      unsent.delete(id)
       st.note = ''
-      const warn = unmatchedNote(r)
-      if (warn) st.notices[id] = [...(st.notices[id] ?? []), { seq: Number.isInteger(r?.seq) ? r.seq : null, ...warn, t: now() }].slice(-20)
+      const warns = [unmatchedNote(r), outOfCardsNote(r)].filter(Boolean)
+      if (warns.length) st.notices[id] = [...(st.notices[id] ?? []), ...warns.map(w => ({ seq: Number.isInteger(r?.seq) ? r.seq : null, ...w, t: now() }))].slice(-20)
       await refresh(); await read(id, { force: true })
       return true
-    } catch (e) { st.note = roomErrorText(e); return false }
+    } catch (e) { unsent.set(id, { text, reply: reply.reply_to, key, t: now() }); st.note = roomErrorText(e); return false }
+  }
+
+  const unsent = new Map()
+  function postKeyOf(id, text, reply) {
+    const last = unsent.get(id)
+    return last && now() - last.t < UNSENT_KEEP_MS && last.text === text && last.reply === reply.reply_to ? last.key : newClientId()
   }
 
   let failSeq = 0
-  function noteFail(id, key, text) {
+  function noteFail(id, key, text, seq = null) {
     failSeq += 1
-    st.notices[id] = [...(st.notices[id] ?? []), { seq: null, fail: { key, text, n: failSeq }, t: now() }].slice(-20)
+    st.notices[id] = [...(st.notices[id] ?? []), { seq, fail: { key, text, n: failSeq }, t: now() }].slice(-20)
   }
 
   function view(id) {
     const log = st.logs[id] ?? [], notes = st.notices[id]
     if (!notes?.length) return log
-    const sys = n => (n.fail ? tableRecordRow(n.fail.key, { text: n.fail.text }, { t: n.t, id: `fail-${n.fail.n}` }) : tableRecordRow(n.many ? 'room_unmatched_many' : 'room_unmatched_one', { names: n.names }, { t: n.t, id: `unmatched-${n.t}` }))
+    const sys = n => (n.fail ? tableRecordRow(n.fail.key, { text: n.fail.text }, { t: n.t, id: `fail-${n.fail.n}` }) : n.outOfCards ? tableRecordRow('room_out_of_cards', { names: n.names }, { t: n.t, id: `cards-${n.t}` }) : tableRecordRow(n.many ? 'room_unmatched_many' : 'room_unmatched_one', { names: n.names }, { t: n.t, id: `unmatched-${n.t}` }))
     const seqs = new Set(log.map(e => e.seq))
     const tail = notes.filter(n => n.seq === null || !seqs.has(n.seq))
     return [...log.flatMap(e => [e, ...notes.filter(n => n.seq === e.seq).map(sys)]), ...tail.map(sys)]
@@ -196,14 +245,14 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     if (err) { st.note = err; return false }
     if (!item?.data) { st.note = '沒有內容'; return false }
     try {
-      await api.attach({ room: id, ...(ident.agent ? { from_agent: ident.agent } : {}), kind: item.kind === 'file' ? 'file' : 'image', caption: String(caption ?? '').trim(), name: item.name, data: item.data, width: item.width, height: item.height, thumb: item.thumb || undefined })
+      const sent = await api.attach({ room: id, ...(ident.agent ? { from_agent: ident.agent } : {}), kind: item.kind === 'file' ? 'file' : 'image', caption: String(caption ?? '').trim(), name: item.name, data: item.data, width: item.width, height: item.height, thumb: item.thumb || undefined, ...(item.client_id ? { client_id: item.client_id } : {}) })
+      if (typeof sent?.missing_note === 'string' && sent.missing_note) noteFail(id, 'attach_lack', sent.missing_note, Number.isInteger(sent.seq) ? sent.seq : null)
       st.note = ''
       await refresh(); await read(id, { force: true })
       return true
-    } catch (e) { st.note = roomErrorText(e); return false }
+    } catch (e) { st.note = roomAttachErrorText(e); return false }
   }
 
-  // 主持人按「同意」「拒絕」：後台用本人簽章核對，不是主持人或沒簽章會被擋
   async function decide(id, cardId, approve) {
     if (st.deciding) return false
     st.deciding = true
@@ -215,7 +264,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     } catch (e) { st.note = groupErrorText(e); await loadCards(id); return false } finally { st.deciding = false }
   }
 
-  Object.assign(st, { cardAsks: {}, cardSkip: {}, cardLater: {}, cardErr: {}, cardBusy: {} })
+  Object.assign(st, { cardAsks: {}, myCards: {}, cardSkip: {}, cardLater: {}, cardErr: {}, cardBusy: {} })
   const cardAskOf = id => nextCardRequest(st.cardAsks[id], new Set([...Object.keys(st.cardSkip), ...Object.keys(st.cardLater)]), now())
   function cardViewOf(id) {
     const request = cardAskOf(id)
@@ -258,5 +307,5 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     return { more: added > 0 && oldest() > 1, added }
   }
 
-  return { st, raw, rows, rowOf, identityOf, refresh, read, loadBack, loadOlder, loadCards, open, view, noteFail, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
+  return { st, raw, rows, rowOf, identityOf, refresh, read, take, loadBack, loadOlder, loadCards, open, view, noteFail, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
 }

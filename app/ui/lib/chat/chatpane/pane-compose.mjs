@@ -1,7 +1,6 @@
-// 對話區（setup 中段）：輸入框狀態與版面旗標、往上捲載入更舊的信、送進終端、送出、@ 點名、訊息裡的編號、輸入框高度、震動。
-// 從 chatpane.mjs 的 setup() 切出來的一段組合函式（#2479 清債，只搬不改）：照原順序被 setup() 呼叫，要用的東西由外面傳進來、做出來的東西回傳。
 import { openLink } from '../../core/tauri.mjs'
 import { renderMarkdown } from '../markdown.mjs'
+import { fromAi } from '../text.mjs'
 import {
   SEND_LABEL, SEND_LABEL_TERM, composeHintTitle, composePlaceholder, composeRemoteHint, composeTermHint
 } from '../compose.mjs'
@@ -12,7 +11,7 @@ import { KEYS_TEXT, joinWrapped, findLoginUrls, findNumberedOptions, numberKeys,
 import { loginNote, warnKind } from '../../call/head-tone.mjs'
 import { displayOnlyHint, isDisplayOnly, remoteComposeOn } from '../../partner/display-only.mjs'
 import { keepScroll, olderNote, rearmed, wantsOlder } from '../scrollback.mjs'
-import { composeFieldHeight, lineRows } from '../line-chat.mjs'
+import { DAY_CHECK_MS, composeFieldHeight, lineRows, sameDay } from '../line-chat.mjs'
 import { linkRefs, parseRepo, refRange } from '../msg-ref.mjs'
 import { withCodeCopy } from '../copy-actions.mjs'
 import { focusComposeNow } from './focus.mjs'
@@ -40,12 +39,10 @@ export function usePaneCompose({
     const reopenPartner = () => { abEl.value?.restartPartner?.() }
     const localCompose = computed(() => termShown.value && Boolean(props.termViewApi?.input) && !displayOnly.value)
     const termCompose = computed(() => remoteCompose.value || localCompose.value)
-    // 提示字上寫的「那台電腦」名：別台的終端才有（本機夥伴的 device 也會有值，是自己這台的名字，所以本機那一支不傳，見 composeHint）
     const termMachine = computed(() => props.friend?.device || props.friend?.machine || props.friend?.nodeName || '')
-    const composeHint = computed(() => (composeLocked.value ? displayOnlyHint(props.friend) : termCompose.value ? (remoteCompose.value ? (inputPhase.value !== 'typing' ? composeRemoteHint(termViewName.value, termMachine.value) : composeTermHint(termViewName.value, termMachine.value)) : composeTermHint(termViewName.value)) : composePlaceholder(props.winMode)))
+    const composeHint = computed(() => (composeLocked.value ? displayOnlyHint(props.friend) : termCompose.value ? (remoteCompose.value ? (inputPhase.value !== 'typing' ? composeRemoteHint(termViewName.value, termMachine.value) : composeTermHint(termViewName.value, termMachine.value)) : composeTermHint(termViewName.value)) : props.placeholder || composePlaceholder(props.winMode)))
     const composeTitle = computed(() => (composeLocked.value ? displayOnlyHint(props.friend) : termCompose.value ? '' : composeHintTitle(props.winMode)))
     const sendLabel = computed(() => (termCompose.value ? SEND_LABEL_TERM : SEND_LABEL))
-    // 終端模式（#1642）：輸入列只留輸入框、送出和麥克風，「＋」與表情、震動、傳照片、傳檔案、截圖都不顯示；切進終端時把已展開的選單收起來，切回對話照舊
     watch(termCompose, on => { if (on) { plusOpen.value = false; pickerOpen.value = false } })
     const collapsed = computed(() => isCollapsed(props.dpMode, props.dpCollapsed))
     const classes = computed(() => paneClasses({ dpMode: props.dpMode, bubble: props.bubble, collapsed: props.dpCollapsed, toolbar: props.toolbar }))
@@ -58,31 +55,36 @@ export function usePaneCompose({
     const foldLocked = computed(() => props.dpLocked && collapsed.value)
     const foldTip = computed(() => (foldLocked.value ? SIDE_FOLD_LOCK_TIP : collapsed.value ? '展開大頭貼' : '收起大頭貼'))
     const lay = k => msgLayout(k, { dpMode: props.dpMode, bubble: props.bubble })
-    // LINE 外觀：每則的「連續訊息／日期膠囊」旗標（lib/chat/line-chat.mjs）；其他外觀不算
     const isLine = computed(() => props.skin === 'line')
-    // LINE 電腦版（#1527）：工具列固定成輸入框上方的一排圖示（表情、附件／圖片、截圖、通話…），輸入框左邊不再有「＋」和圖片鈕，所以也不用「＞」收合
     const lineRow = computed(() => isLine.value && !props.noBar)
     const dayNow = ref(Date.now())
+    const turnDay = () => { const t = Date.now(); if (!sameDay(dayNow.value, t)) dayNow.value = t }
     let dayTimer = 0
-    const armDay = () => {
-      const n = new Date()
-      const next = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 0, 0, 1).getTime()
-      dayTimer = setTimeout(() => { dayNow.value = Date.now(); armDay() }, Math.max(1000, next - n.getTime()))
-    }
-    onMounted(armDay)
     let offDay = null
-    onMounted(() => { offDay = props.screen?.onVisibility(() => { if (props.screen.visible()) dayNow.value = Date.now() }) })
-    onBeforeUnmount(() => { clearTimeout(dayTimer); if (typeof offDay === 'function') offDay() })
+    onMounted(() => {
+      dayTimer = setInterval(turnDay, DAY_CHECK_MS)
+      offDay = props.screen?.onVisibility(() => { if (props.screen.visible()) turnDay() })
+    })
+    onBeforeUnmount(() => { clearInterval(dayTimer); if (typeof offDay === 'function') offDay() })
     const lrows = computed(() => lineRows(props.log, { now: dayNow.value, friendNick: props.friend?.nick }))
     const rkeys = computed(() => rowKeys(props.log))
     const follow = useFollowLatest(msgsEl)
     const scrollDown = follow.goLatest
     onUpdated(follow.noteAsk)
-    // ---- 往上捲自動載入更舊的信：捲到距頂端 120px 內就向樞紐要；載入後停在原本看的那一則 ----
-    const older = reactive({})   // 好友 id → 'loading'｜'done'（沒有更早的了）
-    let armed = true, keep = null, holdUntil = 0   // holdUntil：跳到某一則的捲動期間不自動載入更舊的（#1530）；armed：上次失敗後要先離開頂端才再試；keep：載入前的 scrollTop／scrollHeight（載入完成後補償）
-    const getKeep = () => keep, setKeep = v => { keep = v }, setHoldUntil = v => { holdUntil = v }   // 跳到某一則（jumpToSeq）要借用 keep、改 holdUntil：這三個變數留在這一段，別段只能透過這三支讀寫（#2479 清債，切檔才加）
+    const older = reactive({})
+    let armed = true, keep = null, holdUntil = 0
+    const getKeep = () => keep, setKeep = v => { keep = v }, setHoldUntil = v => { holdUntil = v }
     const noteText = computed(() => olderNote(older[props.friend?.id], props.log.length > 0))
+    const olderFailed = computed(() => older[props.friend?.id] === 'failed')
+    function retryOlder() { armed = true; void (props.log.length ? checkTop() : checkEmpty()) }
+    async function checkEmpty() {
+      const id = props.friend?.id
+      if (!id || !props.loadOlder || isRoom.value || displayOnly.value || props.friend.isNotice || props.log.length || older[id] === 'loading' || !msgsEl.value?.clientHeight) return
+      older[id] = 'loading'
+      let r
+      try { r = await props.loadOlder(id) } catch { r = { error: true } }
+      older[id] = r?.error && !r.signedOut ? 'failed' : undefined
+    }
     function applyKeep() {
       const el = msgsEl.value
       if (el && keep) el.scrollTop = keepScroll(keep.top, keep.h, el.scrollHeight)
@@ -98,19 +100,19 @@ export function usePaneCompose({
     async function checkTop() {
       const el = msgsEl.value, f = props.friend
       if (!el || !f || !props.loadOlder || keep || Date.now() < holdUntil) return
-      if (!wantsOlder({ top: el.scrollTop, state: older[f.id], armed, visible: el.clientHeight > 0, hasLog: props.log.length > 0 })) return
+      if (!wantsOlder({ top: el.scrollTop, state: olderFailed.value ? undefined : older[f.id], armed, visible: el.clientHeight > 0, hasLog: props.log.length > 0 })) return
       const id = f.id
       older[id] = 'loading'
-      await nextTick()   // 頂端的小字長出來之後再量高度
+      await nextTick()
       keep = { top: el.scrollTop, h: el.scrollHeight }
       let r
       try { r = await props.loadOlder(id) } catch { r = { more: true, added: 0, error: true } }
       if (r?.error) armed = false
       if (r?.added > 0) loadedMore = true
-      older[id] = r && r.more === false ? 'done' : undefined
+      older[id] = r?.error && !r.signedOut ? 'failed' : r && r.more === false ? 'done' : undefined
       await nextTick()
       applyKeep()
-      await checkTop()   // 補償後仍在頂端附近（例如這批很短）就接著載入下一批
+      await checkTop()
     }
     function onScroll() {
       const el = msgsEl.value
@@ -120,16 +122,19 @@ export function usePaneCompose({
       if (rearmed(el.scrollTop)) armed = true
       void checkTop()
     }
-    watch(() => props.log, (next, prev) => { follow.onLog(next, prev, Boolean(keep)); nextTick(checkTop) })
-    watch(() => props.friend?.id, () => { armed = true; scrollDown(); nextTick(checkTop) }, { flush: 'sync' })
-    // 切回這個分頁（asn#3005）：離開前正在用終端（打過字、貼過或點過它）才交回終端；在下方輸入框打字、或只是看著，照舊回輸入框。
-    // 不然切過去直接打一句話，字會一個一個送給夥伴，停在權限框時按到數字就等於選了
+    watch(() => props.log, (next, prev) => {
+      follow.onLog(next, prev, Boolean(keep))
+      if (next.length && !prev?.length && olderFailed.value) { armed = true; older[props.friend.id] = undefined }
+      nextTick(checkTop)
+    })
+    const checkShown = () => { void checkTop(); void checkEmpty() }
+    onMounted(() => nextTick(checkEmpty))
+    watch(() => props.friend?.id, () => { armed = true; scrollDown(); nextTick(checkShown) }, { flush: 'sync' })
     let usingTerm = false
     const onTermUsed = () => { usingTerm = true }
     watch(termShown, on => { if (!on) usingTerm = false })
     const focusBack = () => { if (!(termShown.value && usingTerm && tvEl.value?.takeFocus?.())) focusComposeNow(composeEl) }
-    watch(() => props.active, a => { if (a) { scrollDown(); nextTick(() => { focusBack(); checkTop() }) } })
-    // 終端畫面：整句打進那個終端。還沒在打字就先開始（第一次那台會跳確認框），字由打字元件排著、開始了才送
+    watch(() => props.active, a => { if (a) { scrollDown(); nextTick(() => { focusBack(); checkShown() }) } })
     let unsentKey = ''
     function sendToTerm(text) {
       unsentKey = draftKey.value
@@ -206,10 +211,9 @@ export function usePaneCompose({
       try { r = await props.agentApi.partnerRepo(f.partnerId) } catch (e) { console.info('[ASN] 讀不到夥伴的 GitHub 倉庫', String(e?.message ?? e)) }
       if (mine === repoSeq) partnerRepo.value = parseRepo(r) ? r : ''
     }
-    // 逐項比對值（名單每同步一次夥伴物件就整個換新，#3015）；關掉又開起來可能換了工作資料夾，所以離線與否也算
     watch([() => props.friend?.id, () => props.friend?.partnerId, () => props.friend?.node, () => props.selfNode, () => props.friend?.status === 'offline'], loadRepo, { immediate: true })
     const refCtx = computed(() => (isRoom.value ? { room: true, ...refRange(props.log, props.friend?.lastSeq) } : { room: false, repo: partnerRepo.value }))
-    const bodyHtml = text => withCodeCopy(linkRefs(isRoom.value ? markMentions(renderMarkdown(text), props.friend?.mentionable?.map(t => t.label)) : renderMarkdown(text), refCtx.value))
+    const bodyHtml = (text, m) => withCodeCopy(linkRefs(isRoom.value ? markMentions(renderMarkdown(text, { ai: fromAi(m) }), props.friend?.mentionable?.map(t => t.label)) : renderMarkdown(text, { ai: fromAi(m) }), refCtx.value))
     function fitCompose() {
       const el = composeEl.value
       if (!el) return
@@ -270,7 +274,7 @@ export function usePaneCompose({
     return {
       composeLocked, tvEl, onTermUsed, abEl, canReopen, reopenPartner, termCompose, composeHint, composeTitle, sendLabel,
       collapsed, classes, side, displayOnly, loginText, isNotice, warn, barArrow, foldLocked, foldTip, lay,
-      isLine, lineRow, lrows, rkeys, scrollDown, followTail: follow.followTail, showLatest: follow.showLatest, getKeep, setKeep, setHoldUntil, noteText, onScroll, onRemoteScreen,
+      isLine, lineRow, lrows, rkeys, scrollDown, followTail: follow.followTail, showLatest: follow.showLatest, getKeep, setKeep, setHoldUntil, noteText, olderFailed, retryOlder, onScroll, onRemoteScreen,
       keyRowShown, pendingTerm, keysUsable, pressKey, waitSnap, numberKeyList, urlRow, onUrlRow, copyNote, copyScreen, openLogin,
       restoreDraft, send, mention, menuEl, mentionMore, syncMore, bodyHtml, composeFocus, lcToolsOpen,
       lcTyping, openLcTools, onComposeFocus, onComposeBlur, onDraftInput, pickMention, onComposeKey, onEnter,

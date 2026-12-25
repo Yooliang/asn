@@ -18,6 +18,7 @@ mod has_metadata_4399_tests;
 mod image_hint_tests;
 mod inbox_tests;
 mod recv_tests;
+mod room_missing_tests;
 mod room_tests;
 mod secret_tests;
 mod send_name_tests;
@@ -29,6 +30,7 @@ mod who_tests;
 mod unattended_tests;
 mod unit_tests;
 mod usage_tests;
+mod plain_words_tests;
 
 pub const SELF_PID: u32 = 9001;
 pub const BASH_PID: u32 = 9002;

@@ -282,6 +282,12 @@ pub fn build_acct_list_body(node: &str) -> Result<Value, String> {
     if acct_node_ok(node) { Ok(json!({ "node": node })) } else { Err("設備代號不對".into()) }
 }
 
+pub fn build_acct_ask_body(node: &str) -> Result<Value, String> {
+    let mut body = build_acct_list_body(node)?;
+    body["ask"] = json!(true);
+    Ok(body)
+}
+
 pub fn build_acct_switch_body(node: &str, email: &str) -> Result<Value, String> {
     if !acct_node_ok(node) {
         return Err("設備代號不對".into());

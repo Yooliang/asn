@@ -4,7 +4,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { makeFontValueOk, makeFontValueOkAnyPxFallback } from '../helpers/token-font-scan-2105.mjs'
-import { bannedNamesOf, boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -45,7 +46,7 @@ test('#5657 makeFontValueOkAnyPxFallback 寬版工廠：備援任意 px、其餘
   for (const bad of ['14px', 'inherit', 'var(--fs-5)', 'var(--fs-2,1rem)', 'var(--fs-2,-12px)', 'var(--fs-2,var(--fs-5))', 'calc(var(--fs-2) * 2)']) assert.equal(wide({ value: bad }), false, bad)
   const expectedFactory = {
     'token-font-about-panel-2105': String.raw`const fontValueOk = makeFontValueOkAnyPxFallback([/^(?:inherit|initial|unset|revert|revert-layer)$/i])`,
-    'token-font-choice-card-2105': String.raw`const fontValueOk = makeFontValueOkAnyPxFallback([/^(?:inherit|initial|unset|revert|revert-layer)$/i, /^(?:12px|11px)$/])`,
+    'token-font-choice-card-2105': String.raw`const fontValueOk = makeFontValueOkAnyPxFallback([/^(?:inherit|initial|unset|revert|revert-layer)$/i])`,
   }
   for (const name of ['token-font-about-panel-2105', 'token-font-choice-card-2105']) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')

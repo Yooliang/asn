@@ -16,7 +16,7 @@ test('#3186 m2 久未回來不重複提醒：手機的名單頁（窄版）與�
   assert.equal(PHONE_BACKLOG_AFTER_MS, 5 * 60_000)
   const roster = read('../../ui/pages/list/core-roster.mjs')
   assert.match(roster, /new AsnCore\(\{[\s\S]*?backlogAfterMs: isPhone \|\| isWeb \? PHONE_BACKLOG_AFTER_MS : 0,/)
-  assert.match(roster, /import \{ caps, isPhone, isWeb, windowPorts as windowApi \} from '..\/..\/shells\/current-shell\.mjs'/)
+  assert.match(roster, /import \{[^}]*\bisPhone\b[^}]*\bisWeb\b[^}]*\} from '..\/..\/shells\/current-shell\.mjs'/)
 })
 
 test('#3186 m2 用這個門檻：超過 5 分鐘的舊信超過 3 封只跳一則提示、新信照常；門檻設 0（電腦）每封都跳', async () => {

@@ -11,6 +11,7 @@ import { createRemoteUpdateFlow } from '../../lib/update/remote-update-flow.mjs'
 import { isPhoneNode, platformOf } from '../../lib/device/node-platform.mjs'
 import { createGroupApi } from '../../lib/rooms/groups.mjs'
 import { createCardGate, createRoomHub } from '../../lib/rooms/room-hub.mjs'
+import { createRoomLeftWatch } from '../../lib/rooms/room-left.mjs'
 import { createRoomPollCounter } from '../../lib/rooms/room-poll-counter.mjs'
 import { createRoomBellGate } from '../../lib/rooms/bell-rooms.mjs'
 import { createPacedQuery, wakeOnForeground } from '../../lib/core/paced-query.mjs'
@@ -28,21 +29,22 @@ import { createWideKeyLeave } from '../../lib/roster/wide-key-leave.mjs'
 import { bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
 import { createHangUpOnBack } from '../../lib/mobile/phone-call.mjs'
 import { normalizeSession, snapshotSession } from '../../lib/chat/session.mjs'
-import { normalizePinned } from '../../lib/roster/ctabs.mjs'
+import { closeChatTab, normalizePinned } from '../../lib/roster/ctabs.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import {
-  authApi, bindRustEvents, bridgeApi, emit, invoke, updateApi, store
+  authApi, bindRustEvents, bridgeApi, emit, invoke, linkRetryApi, updateApi, store
 } from '../../lib/core/tauri.mjs'
 import { caps, isPhone, isWeb, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { transportsFor } from '../../shells/transports.mjs'
 import { createRosterFailWatch } from '../../lib/roster/roster-fail-bar.mjs'
 import { createSysAlertWatch } from '../../lib/notice/sys-alert-bar.mjs'
 import { createPartnerSyncWatch } from '../../lib/partner/partner-sync-bar.mjs'
+import { createLinkReplacedWatch } from '../../lib/link/link-replaced.mjs'
 import { createKeylessWatch, listedHere } from '../../lib/partner/keyless-watch.mjs'
 import { installNoticeD } from '../../lib/notice/notify-sinks.mjs'
 import { LAUNCH_KIND, buildLocalNotices, confirmOf, createLocalNoticeStore, runLocalConfirm } from '../../lib/notice/notice-local.mjs'
 import { createLaunchNotice } from '../../lib/launch/launch-notice.mjs'
-import { pageResult } from '../../lib/notice/notify.mjs'
+import { notify, pageResult } from '../../lib/notice/notify.mjs'
 import { createReloginWatch, roomsNoteText, rosterUnreadText } from '../../lib/account/relogin-bar.mjs'
 import { NOTICE_ID, NOTICE_TAB, withoutNoticeTabs } from '../../lib/notice/notice.mjs'
 import { waitsChoice } from '../../lib/notice/ask-box.mjs'
@@ -135,7 +137,7 @@ export const modeHere = v => modeFor(v, caps)
 export const ui = reactive({ mode: modeHere(savedMe.winMode),...normalizeLook(savedMe), tabs: [], active: '', pinnedChat, panel: { guide: '', setting: '' } })
 const viewWidth = () => window.innerWidth
 export const win = reactive({ width: viewWidth() })
-export const hidesOwnTab = () => isPhone && !isNarrow({ mode: ui.mode, width: win.width })
+export const hidesOwnTab = () => (isPhone || isWeb) && !isNarrow({ mode: ui.mode, width: win.width })
 window.addEventListener('resize', () => onDesktopResize({ win, pane, mode: ui.mode }, viewWidth()))
 const narrowNow = () => narrowShell({ mode: ui.mode, width: win.width, active: ui.active, hasTabs: ui.tabs.length > 0, showList: pane.showList })
 export const narrowColumn = () => narrowNow().column
@@ -215,6 +217,10 @@ export const core = new AsnCore({
 })
 bindRustEvents(core.hub)
 if (!info.shot) reloginWatch.attach(core.hub)
+const linkReplacedWatch = createLinkReplacedWatch({ read: linkRetryApi.replaced, retry: linkRetryApi.retry, reactive })
+export const linkReplaced = linkReplacedWatch.st
+export const retryLink = () => void linkReplacedWatch.retry()
+if (!info.shot && !isWeb) void linkReplacedWatch.start(core.hub)
 if (!info.shot) watchUpdateProgress(core.hub, { getUpd: () => upd, setUpd, withProgress })
 if (!info.shot) {
   void refreshRemoteUpd().then(scheduleRemoteUpd)
@@ -224,15 +230,20 @@ if (!info.shot) {
   })
 }
 
-// ---------- 群組（真人好友與群組）：群組在名單的「群組」分頁，點進去在對話分頁（整合）或對話視窗（分開）聊 ----------
-// 群組對話用「假夥伴」接上既有的對話窗：id 是 room:<群組代號>。發言、讀取、同意／拒絕都走 Rust 指令並帶本人簽章
-export const groupApi = createGroupApi(invoke)
-const roomPollCounter = createRoomPollCounter()   // 群組輪詢本機計數（#2161 F3）：每分鐘一行 [ASN] 群組輪詢計數 寫進 ui.log
-export const hub = createRoomHub({ counter: roomPollCounter, invoke, groupApi, selfNode: info.node, windowName: info.window_name, roomApi: roomsApi, photos: true, reactive, visible: rid => chatShownId(roomChatId(rid)), onRooms: r => reloginWatch.noteRooms(r), onFail: e => reloginWatch.noteError(e) })   // 只有正在看的群組才標已讀（背景分頁、視窗看不到都不標）
+const roomLeft = createRoomLeftWatch({
+  gone: ({ id, name, here }) => {
+    openedRooms.delete(roomChatId(id))
+    Object.assign(ui, closeChatTab(ui, roomChatId(id)))
+    if (!here) notify('room_left', { room: name })
+  },
+})
+export const groupApi = roomLeft.api(createGroupApi(invoke))
+const roomPollCounter = createRoomPollCounter()
+export const hub = createRoomHub({ counter: roomPollCounter, invoke, groupApi, selfNode: info.node, windowName: info.window_name, roomApi: roomsApi, photos: true, reactive, visible: rid => chatShownId(roomChatId(rid)), onRooms: r => { reloginWatch.noteRooms(r); roomLeft.note(r) }, onFail: e => reloginWatch.noteError(e) })
 export const roomRows = computed(() => hub.rows())
-export const roomsNote = computed(() => roomsNoteText(hub.st))   // 群組清單原位的說明（讀不到、或登入失效只列得出這台的群組）；正常時是空字串
+export const roomsNote = computed(() => roomsNoteText(hub.st))
 export const roomFriends = computed(() => roomRows.value.map(r => ({ ...roomPseudoFriend(r), unread: r.unread })))
-export const openedRooms = new Set()   // 開過的群組對話（整合模式的分頁、分開模式的視窗）：這些要持續讀新訊息
+export const openedRooms = new Set()
 let uncoveredUnwatched = false
 const readUncovered = () => {
   const id = ui.active
@@ -331,7 +342,7 @@ export const meAv = computed(() => selfAvatarSrc({ selfNode: info.node, windowNa
 core.on('state', sync)
 core.on('log', pushLog)
 const cardGate = createCardGate({ counter: roomPollCounter })
-export const roomBells = createRoomBellGate({ refresh: () => void refreshRooms('bell'), counter: roomPollCounter })
+export const roomBells = createRoomBellGate({ refresh: () => void refreshRooms('bell'), take: rooms => void takeRooms(rooms), counter: roomPollCounter })
 export const roomsPace = createPacedQuery({ run: () => refreshRooms('timer'), shown: async () => { await rosterScreen.refresh(); return rosterScreen.visible() }, shownMs: 60_000, hiddenMs: 5 * 60_000 })
 export async function refreshRooms(why = 'other') {
   roomsPace.mark()
@@ -348,4 +359,9 @@ export async function refreshRooms(why = 'other') {
     pushLog(id)
   }
   sync()
+}
+async function takeRooms(rooms) {
+  const whole = await hub.take(rooms, ids => { for (const id of ids.map(roomChatId)) if (openedRooms.has(id)) pushLog(id); sync() })
+  const unloaded = rooms.some(({ room }) => openedRooms.has(roomChatId(room)) && !hub.st.logs[room])
+  if (!whole || unloaded) await refreshRooms('bell')
 }

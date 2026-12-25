@@ -156,7 +156,8 @@ test('實跑：加入之前的訊息看不到——被引用的訊息在讀者�
 })
 
 test('還原驗證：拿掉自動 @ 或加入前不外洩的判斷，對應測試要變紅', { skip }, async () => {
-  const noAuto = await boot({ mutate: { [MIG]: s => s.replace(/-- AUTO_MENTION_START[\s\S]*?-- AUTO_MENTION_END/, ''), '20261222600000_card_wake_limit.sql': s => s.replace(/if v_reply_from is not null[\s\S]*?end if;/, '') } })
+  const dropAuto = s => s.replace(/if v_reply_from is not null[\s\S]*?end if;/, '')
+  const noAuto = await boot({ mutate: { [MIG]: s => s.replace(/-- AUTO_MENTION_START[\s\S]*?-- AUTO_MENTION_END/, ''), '20261222600000_card_wake_limit.sql': dropAuto, '20261224120500_room_post_client_id.sql': dropAuto } })
   const room = await room1(noAuto)
   const a = await ai(noAuto, room, '原話')
   const r = await human(noAuto, room, '好', { reply: a.seq })

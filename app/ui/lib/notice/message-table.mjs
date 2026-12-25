@@ -1,5 +1,5 @@
 import { ROSTER_FAIL_TEXT, ROSTER_FAIL_ACTION, ROSTER_FAIL_ACTION_BUSY } from '../roster/roster-fail-bar.mjs'
-import { BELL_DOWN_ACTION, BELL_DOWN_TEXT } from '../web/web-bell.mjs'
+import { BELL_DOWN_ACTION, BELL_DOWN_TEXT, LINK_DOWN_TEXT, LINK_REPLACED_TEXT } from '../web/web-bell.mjs'
 import { LOGIN_NOT_SAVED_ACTION, LOGIN_NOT_SAVED_TEXT, RELOGIN_BAR_ACTION } from '../account/login.mjs'
 import { SYS_ALERT_TEXT, SYS_ALERT_ACTION, SYS_ALERT_ACTION_BUSY } from './sys-alert-bar.mjs'
 import { PARTNER_SYNC_TEXT, PARTNER_SYNC_ACTION, PARTNER_SYNC_ACTION_BUSY, PARTNER_DIRECTORY_TEXT, PARTNER_DIRECTORY_ACTION } from '../partner/partner-sync-bar.mjs'
@@ -250,6 +250,13 @@ export const MESSAGES = Object.freeze([
     when: '名單、設定、手機各頁與對話視窗裡，剛做完的動作失敗（釘選滿、夥伴操作失敗、封存失敗、本機確認失敗、設備改名失敗、離開後清不掉金鑰）；這些頁面成功不說；白話一句，原文只進 log',
   }),
   Object.freeze({
+    key: 'room_left', group: 'room_left', tone: 'fail', record: false,
+    adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
+    level: 'warn', priority: P.failure, seconds: 'auto',
+    text: '你已經不在群組「{room}」了', slots: { room: '白話' }, action: ACK_ACTION,
+    when: '被主持人移出群組，或在自己的另一台設備退出；這台自己按退出的不說，重新打開時不補講',
+  }),
+  Object.freeze({
     key: 'roster_upload_failed',
     adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
     level: 'warn', priority: P.rosterFail, seconds: 0,
@@ -285,6 +292,20 @@ export const MESSAGES = Object.freeze([
     when: '網頁版的即時通知連續連不上、退避重連到上限後停下；按「重新連線」或回到前景再連，連上就撤回',
   }),
   Object.freeze({
+    key: 'web_link_down',
+    adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
+    level: 'warn', priority: P.failure, seconds: 0,
+    text: LINK_DOWN_TEXT, slots: {}, action: BELL_DOWN_ACTION,
+    when: '網頁版的常駐連線超過 5 分鐘沒接上，而且舊的即時通知也沒連著；背景會一直自己重連，接上並補完漏掉的信就撤回；按「重新連線」馬上再連',
+  }),
+  Object.freeze({
+    key: 'link_replaced',
+    adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
+    level: 'warn', priority: P.failure, seconds: 0,
+    text: LINK_REPLACED_TEXT, slots: {}, action: BELL_DOWN_ACTION,
+    when: '這台的即時連線被同一台的另一條新連線接走；舊的即時通知照常，新信照樣到；按「重新連線」馬上再連一次，剛按過又被接走就不再出現，等約 10 分鐘自己再連；開始重連就撤回',
+  }),
+  Object.freeze({
     key: 'sys_alert_failed',
     adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
     level: 'warn', priority: P.sysAlert, seconds: 0,
@@ -310,7 +331,7 @@ export const MESSAGES = Object.freeze([
     adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
     level: 'info', priority: P.updateAvailable, seconds: 0,
     text: '{text}', slots: { text: '白話' }, action: UPDATE_ACTION,
-    when: '有新版本；按「更新」才下載安裝；只有能自己更新的版本會出現',
+    when: '有新版本；電腦版按「更新」才下載安裝，網頁版按「更新」重新載入；手機由商店更新，不出現',
   }),
   Object.freeze({
     key: 'update_running',
@@ -402,6 +423,13 @@ export const MESSAGES = Object.freeze([
     level: 'plain', priority: P.other, seconds: 0,
     text: '{names} 不在這個群組，這則沒有點到他們。', slots: { names: '白話' },
     when: '在群組點名的好幾個人不在群組裡，只留在自己這台的畫面',
+  }),
+  Object.freeze({
+    key: 'room_out_of_cards',
+    adjustable: false, place: ['B'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 0,
+    text: '{names} 沒有收到這則，你的額度不夠了。請主人補，補好再傳一次。', slots: { names: '白話' },
+    when: '在群組點名別人的 AI，但自己對他的卡用完了，只留在自己這台的畫面',
   }),
   Object.freeze({
     key: 'send_failed',
