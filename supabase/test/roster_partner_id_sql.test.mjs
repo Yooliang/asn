@@ -5,6 +5,7 @@ import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { useThenClose } from './_pglite_close.mjs'
 
 const F = '20261130500000_roster_partner_id.sql'
 const DIR = new URL('../migrations/', import.meta.url)
@@ -340,12 +341,11 @@ test('用 session 認人的排序：還沒結束的優先、其次結束時間�
     ['同時結束：看更新時間', { endedAt: OLD, ...stale }, { endedAt: OLD, ...recent }, P(2), P(2)],
   ]
   for (const [label, first, second, previous, now] of cases) {
-    for (const [include, want] of [[f => f < F, previous], [f => f <= F, now]]) {
-      const db = await boot(include)
+    for (const [include, want] of [[f => f < F, previous], [f => f <= F, now]]) await useThenClose(await boot(include), async db => {
       await holding(db, P(1), '一', 1, first)
       if (second) await holding(db, P(2), '二', 1, second)
       assert.equal(idOf(await sync(db, [w('新名', 1)]), '新名'), want, label)
-    }
+    })
   }
 })
 
@@ -437,12 +437,11 @@ test('宣告不認（別台、同租戶別台、不存在、格式錯、型別�
     await partner(db, P(3), OTHER, '別', T2)
     await partner(db, P(4), PH, '手')
   }
-  const run = async windows => {
-    const db = await boot()
+  const run = async windows => useThenClose(await boot(), async db => {
     await setup(db)
     const r = await sync(db, windows)
     return normalize({ r, p: await rows(db, `select partner_id, node, current_name from relay.partners order by node, current_name nulls last`) })
-  }
+  })
   const plain = await run([w('乙', 2), w('丙', 3)])
   for (const [label, a, b] of [
     ['別帳號的', P(3), undefined], ['同帳號別台的', P(4), undefined], ['不存在', P(99), undefined],
