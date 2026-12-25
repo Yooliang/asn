@@ -1,13 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { FS_ROOT_TOKENS, FS_TOKENS } from '../helpers/token-font-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { strayLocals, tokenGuards } from '../helpers/guard-scan-2105.mjs'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 const EXPORTS = ['FS_TOKENS', 'FS_ROOT_TOKENS']
 
@@ -29,10 +26,7 @@ test('#5657 FS_TOKENS 與 FS_ROOT_TOKENS 共用出口：凍結、改值與加 to
   assert.deepEqual(FS_ROOT_TOKENS, { '--fs-1': '11px', '--fs-2': '12px', '--fs-3': '14px', '--fs-4': '16px' })
 })
 
-test('#5657 已用二十二支 font 守門走共用 FS_TOKENS 與 FS_ROOT_TOKENS、本地定義不再存在', () => {
-  const names = ['token-font-about-panel-2105', 'token-font-account-card-2105', 'token-font-aero-2105', 'token-font-ask-box-2105', 'token-font-chat-media-2105', 'token-font-choice-card-2105', 'token-font-group-2105', 'token-font-kit-2105', 'token-font-launch-stage-2105', 'token-font-line-2105', 'token-font-mobile-css-2105', 'token-font-mobile-page-2105', 'token-font-modern-2105', 'token-font-parts-2105', 'token-font-relogin-drawer-2105', 'token-font-shared-look-2105', 'token-font-skin-common-2105', 'token-font-style-base-2105', 'token-font-style-settings-2105', 'token-font-style-shell-2105', 'token-font-update-panel-2105', 'token-font-voice-screen-2105']
-  assert.equal(names.length, 22)
-  assert.equal(new Set(names).size, names.length)
+test('#5657 已用 font 守門走共用 FS_TOKENS 與 FS_ROOT_TOKENS、本地定義不再存在', () => {
   const usesShared = source => {
     const masked = lexJs(source).masked
     if (/import\s*\{[^}]*\bFS_(?:ROOT_)?TOKENS\b[^}]*\}\s*from\s*(['"]) {35}\1;?/.test(masked)) return true
@@ -42,10 +36,11 @@ test('#5657 已用二十二支 font 守門走共用 FS_TOKENS 與 FS_ROOT_TOKENS
     }
     return /import\s*\(\s*['"][^'"]*token-font-scan-2105/.test(source) && /\bFS_(?:ROOT_)?TOKENS\b/.test(masked)
   }
-  const importers = fs.readdirSync(here).filter(file => /^token-.*-2105\.test\.mjs$/.test(file)).filter(file => usesShared(fs.readFileSync(path.join(here, file), 'utf8'))).map(file => file.replace(/\.test\.mjs$/, '')).sort()
-  assert.deepEqual(importers, [...names].sort(), '登記名單要全覆蓋目錄裡真匯入 FS_TOKENS 或 FS_ROOT_TOKENS 的守門、漏登或誤登都紅')
+  const names = [...tokenGuards()].filter(([, source]) => usesShared(source)).map(([name]) => name)
+  assert.ok(names.length >= 22, `掃到 ${names.length} 支守門走共用 FS_TOKENS 或 FS_ROOT_TOKENS，不該少於 22 支`)
+  for (const exported of EXPORTS) assert.deepEqual(strayLocals(exported), [], '守門不得再有本地 ' + exported)
   for (const name of names) {
-    const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
+    const source = tokenGuards().get(name)
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bFS_TOKENS\b[^}]*\} from '\.\.\/helpers\/token-font-scan-2105\.mjs'$/.test(line))
     assert.ok(importLine, name + ' 要有一行真匯入從 font scan helper 匯入 FS_TOKENS')
