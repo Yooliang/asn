@@ -480,6 +480,7 @@ export const makeAccountsApi = (call = invoke, { roster = 'acct_roster', remoteL
   grokSwitch: email => call('grok_account_switch', { email }),
   remoteReport: () => call('acct_remote_report'),
   remoteList: node => call(remoteList, { node }),
+  remoteAsk: node => call(remoteList, { node, ask: true }),
   remoteRequest: (node, email, vendor) => call(remoteRequest, { node, email, vendor }),
   remoteStatus: ids => call(remoteStatus, { ids }),
   remotePending: () => call('acct_remote_pending'),
@@ -597,6 +598,11 @@ export const makeMobileStateApi = (call = invoke) => ({
   invitePeek: () => call('invite_peek'),
 })
 export const mobileStateApi = makeMobileStateApi()
+export const makeLinkRetryApi = (call = invoke) => ({
+  replaced: () => call('link_replaced'),
+  retry: () => call('link_retry'),
+})
+export const linkRetryApi = makeLinkRetryApi()
 export const makeMobileLaunchApi = (call = invoke) => ({
   launchers: ids => call('android_launchers', Array.isArray(ids) ? { ids } : {}),
   launch: body => call('android_launch', { body }),

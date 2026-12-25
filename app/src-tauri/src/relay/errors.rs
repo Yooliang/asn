@@ -136,10 +136,10 @@ pub(crate) fn new_client_id() -> String {
     crate::rand_id::uuid_v4()
 }
 
-pub(crate) fn with_client_id(action: &str, body: Option<Value>) -> (Option<Value>, bool) {
-    if action != "send" {
-        let idem = action == "room_post" && body.as_ref().is_some_and(|b| b["client_id"].is_string());
-        return (body, idem);
+pub(crate) fn with_client_id(action: &str, body: Option<Value>, rooms: bool) -> (Option<Value>, bool) {
+    let given = body.as_ref().is_some_and(|b| b["client_id"].is_string());
+    if action != "send" && !(action == "room_post" && (rooms || given)) {
+        return (body, false);
     }
     match body {
         Some(Value::Object(mut m)) => {

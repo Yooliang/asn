@@ -41,6 +41,7 @@ import { createAgentInstall } from '../../lib/launch/agent-install.mjs'
 import { agentInstallUiOn } from '../../lib/core/flags.mjs'
 import { createReloginFlow } from '../../lib/account/relogin-flow.mjs'
 import { createAuthPending } from '../../lib/account/auth-pending.mjs'
+import { createReportAsk } from '../../lib/account/ask-report.mjs'
 import { withDeviceBuddies } from '../../lib/device/device-buddies.mjs'
 import { buildDeviceTree } from '../../lib/device/device-tree.mjs'
 import {
@@ -401,14 +402,16 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     if (accountsLedger) keepAccountsLedger({ watch, computed, state: accounts.state, ledger: accountsLedger, devices: () => deviceTree.value, nodeLabel: () => nodeLabelOf(friends.value, { nodeNames: nodeNames.value }) })
     setDeviceShown(node => visibleRows(deviceTree.value).some(d => d.key === node))
     watch(deviceTree, rows => { const next = nextCloudNodes(cloudMem.value, rows); if (!sameNodes(next, cloudMem.value)) { cloudMem.value = next; saveCloudNodes(next) } })
-    watch([deviceTree, cliStatus, acctReady, () => partnerDlg.node], () => {
+    const loginAsk = createReportAsk({ reactive, ask: accounts.askReport, reload: node => accounts.loadReports([node]), read: node => accounts.state.reports[node] })
+    watch(() => (partnerDlg.open && partnerDlg.node !== info.node ? partnerDlg.node : ''), node => { if (node) void loginAsk.start(node); else loginAsk.stop() }, { immediate: true })
+    onBeforeUnmount(loginAsk.stop)
+    watch([deviceTree, cliStatus, acctReady, () => partnerDlg.node, () => loginAsk.confirmed(partnerDlg.node)], () => {
       const node = partnerDlg.node
       const states = vendorStatesOf(deviceTree.value.find(d => d.key === node))
       dlgLoginOut.value = !node ? {} : node === info.node
         ? { ...(acctReady.value ? loggedOutFromStates(states, ['grok']) : {}), ...loggedOutFromCli(cliStatus.value) }
-        : loggedOutFromStates(states)
+        : loginAsk.confirmed(node) ? loggedOutFromStates(states) : {}
     }, { immediate: true })
-    // 選著的廠牌變成不能選（剛查到沒登入）：改選第一個能選的，不停在反灰的卡片上
     watch(dlgVendors, rows => {
       if (!partnerDlg.open || !partnerDlg.node) return
       const cur = rows.find(m => m.id === partnerDlg.vendor)

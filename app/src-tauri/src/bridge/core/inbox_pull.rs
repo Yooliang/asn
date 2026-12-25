@@ -10,6 +10,21 @@ impl Core {
         self.pull_scoped(why, now, false).await;
     }
 
+    pub async fn pull_unpushed(&mut self, now: u64) {
+        self.now = now;
+        self.pull_orders().await;
+        self.pull_rooms(now).await;
+    }
+
+    async fn pull_orders(&self) {
+        if let Some(l) = self.launcher.clone() {
+            l.pull().await;
+        }
+        if let Some(p) = self.partner_ops.clone() {
+            p.pull().await;
+        }
+    }
+
     async fn pull_scoped(&mut self, why: &str, now: u64, full: bool) {
         self.now = now;
         self.retry_at = None;
@@ -25,12 +40,7 @@ impl Core {
         }
         self.ledger_answered(&r).await;
         if full {
-            if let Some(l) = self.launcher.clone() {
-                l.pull().await;
-            }
-            if let Some(p) = self.partner_ops.clone() {
-                p.pull().await;
-            }
+            self.pull_orders().await;
             match &early {
                 Some(Ok(list)) => self.pull_groups(list).await,
                 _ => self.pull_rooms(now).await,
