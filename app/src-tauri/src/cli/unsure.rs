@@ -30,6 +30,14 @@ fn read(file: &Path, now: u64) -> Option<(String, Vec<String>)> {
     fresh.then(|| (ids[0].clone(), ids[1..].to_vec()))
 }
 
+fn drop_mark(file: &Path) {
+    if let Err(e) = std::fs::remove_file(file) {
+        if e.kind() != std::io::ErrorKind::NotFound {
+            elog!("寄信記號檔刪不掉（{e}）：十分鐘內寄一模一樣的信，會被當成同一封");
+        }
+    }
+}
+
 impl Unsure {
     pub fn find(work_dir: &Path, mark: &str, now: u64) -> Self {
         let file = work_dir.join("unsure").join(mark);
@@ -44,7 +52,7 @@ impl Unsure {
         let Some(dir) = self.file.parent() else { return false };
         for old in std::fs::read_dir(dir).into_iter().flatten().flatten() {
             if read(&old.path(), now).is_none() {
-                let _ = std::fs::remove_file(old.path());
+                drop_mark(&old.path());
             }
         }
         let text = [&[now.to_string(), self.client_id.clone()], files].concat().join("\n");
@@ -52,7 +60,7 @@ impl Unsure {
     }
 
     pub fn done(&self) {
-        let _ = std::fs::remove_file(&self.file);
+        drop_mark(&self.file);
     }
 }
 
