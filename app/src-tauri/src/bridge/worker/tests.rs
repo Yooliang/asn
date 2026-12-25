@@ -321,7 +321,6 @@ fn 對方視窗扣住信的那一行_解析收件人_其他狀況只記_log() {
     }
     let r = p.feed(&line("Cross-session message parked somewhere (recipient: @T-甲)."));
     assert!(r.events.is_empty() && r.logs[0].starts_with("cross-session notice unrecognized"), "{:?}", r.logs);
-    // 別的 informational 不理；這幾行不算轉交成功
     let r = p.feed(&line("Something else"));
     assert!(r.events.is_empty() && r.logs.is_empty());
 }
