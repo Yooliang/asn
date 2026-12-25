@@ -87,7 +87,7 @@ use self::reporting::{REPORT_FAIL_LOG_EVERY, report_due, report_loop_paced, requ
 #[allow(unused_imports)]
 pub(crate) use self::reporting::report_loop_on;
 #[allow(unused_imports)]
-pub use self::reporting::{OtherLogins, ReportLog, decide, dropped_line, other_logins, other_logins_in, remote_list, remote_request, remote_status, report, report_loop, signin_prompt};
+pub use self::reporting::{LoginTold, OtherLogins, ReportLog, decide, dropped_line, other_logins, other_logins_in, remote_list, remote_request, remote_status, report, report_loop, signin_prompt};
 #[cfg(test)]
 pub(crate) use self::reporting::report_loop_with;
 #[allow(unused_imports)]
