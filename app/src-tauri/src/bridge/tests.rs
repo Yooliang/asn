@@ -92,7 +92,7 @@ struct FState {
     send_delay_ms: u64,
     sys_alerts: Vec<Value>,
     sys_alert_script: std::collections::VecDeque<(u16, String)>,
-    sys_alert_stall_from: usize,
+    sys_alert_stall_from: usize, room_lists: usize,
 }
 
 fn pct_decode(s: &str) -> String {
@@ -226,7 +226,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
             s.bridge_notices.push(body);
             (200, json!({"ok": true, "notify": "sent"}))
         }
-        "room_list" => {
+        "room_list" => { s.room_lists += 1;
             let rooms: Vec<Value> = s.rooms.iter().map(|r| json!({"id": r["id"], "name": r["name"], "last_seq": r["last_seq"], "mine": r["mine"]})).collect();
             (200, json!({"rooms": rooms}))
         }
@@ -2831,7 +2831,7 @@ mod rooms_launch; mod headless_handoff_it;
 mod self_pull_it; mod owner_alias_5671_it; mod mail_spool_it;
 mod elevated_it;
 mod awaiting_it; mod wake_mode_4814;
-mod rename_it; mod bell_pull_4927_it; mod link_ring_6221_it; mod roster_changed_3029_it; mod poll_offset_4927_it;
+mod rename_it; mod bell_pull_4927_it; mod link_ring_6221_it; mod roster_changed_3029_it; mod poll_offset_4927_it; mod slow_poll_6208_it;
 mod name_gate_it;
 mod directory_snapshot_it;
 mod close_known_it; mod archive_retry_5983_it; mod acp_admin_lazy_3952_it; mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it; mod launch_partner_id_it; mod launch_cancel_3891_it; mod rekey_followup_it; mod launch_guard_it; mod hold_forwards_it; mod launcher_reply_it; mod owner_replied_mark_it;
