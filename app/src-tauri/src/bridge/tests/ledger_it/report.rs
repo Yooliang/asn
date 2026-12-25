@@ -47,7 +47,8 @@ async fn _5162_送出的回報被下一筆蓋掉_看逐封那一欄就知道進�
 
 #[tokio::test]
 async fn _5162_交給外掛那一刻收發室當掉_重開看到外掛說進去了_不說不確定_等它做完() {
-    let h = window("idle").await;
+    let mut h = window("idle").await;
+    h.core.pull("startup", T0).await;
     std::fs::write(h.work.path().join("typed-mails.json"), json!({ (uid(1)): { "state": "typing", "at": T0 } }).to_string()).unwrap();
     says(&h, "busy", "t2", T0, "in");
     h.fr.say(1, own_letter(1));

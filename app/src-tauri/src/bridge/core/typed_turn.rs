@@ -133,9 +133,9 @@ impl Core {
         if !matches!(roster::mod_letter(&self.cfg.status_dir, &sid, &m.id), Ok(Some(_))) {
             return false;
         }
-        let turn = self.turn_before(m, &to, &sid);
+        let Some(turn) = self.turn_before(m, &to, &sid) else { return false };
         self.record_typed(&m.id, Stage::Sent);
-        self.follow_turn(&m.id, turn)
+        self.follow_turn(&m.id, Some(turn))
     }
 
     async fn watch_receipt(&mut self, id: &str, turn: &Turn) {

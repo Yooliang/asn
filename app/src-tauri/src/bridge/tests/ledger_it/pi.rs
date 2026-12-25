@@ -173,7 +173,7 @@ async fn _5162_舊的_pi_擴充配新的收發室_照舊放進收件匣就算做
     let mut d = Desk::new(3).await;
     d.say(T0 + 2).await;
     let spool = d.spool().unwrap();
-    assert_eq!(spool.as_object().unwrap().keys().collect::<Vec<_>>(), ["at", "id", "text", "to", "v"]);
+    assert_eq!(spool.as_object().unwrap().keys().collect::<Vec<_>>(), ["v", "id", "to", "text", "at"]);
     assert_eq!((d.steps().last().unwrap().as_str(), d.acked()), ("done", json!(1)));
     d.pull(T0 + MIN).await;
     assert!(!d.h.work.path().join("typed-mails.json").exists());
@@ -187,7 +187,7 @@ async fn _5162_開關關著_新的_pi_擴充也照舊_收件匣與確認都和�
     old.h.core.refresh_roster(T0).await;
     old.h.fr.put(letter(1, json!({ "to_agent": "pi-demo" })));
     old.pull(T0 + 2).await;
-    assert_eq!(old.spool().unwrap().as_object().unwrap().keys().collect::<Vec<_>>(), ["at", "id", "text", "to", "v"]);
+    assert_eq!(old.spool().unwrap().as_object().unwrap().keys().collect::<Vec<_>>(), ["v", "id", "to", "text", "at"]);
     assert_eq!(old.h.fr.acked(), [uid(1)]);
     assert!(!old.h.work.path().join("typed-mails.json").exists() && !old.h.work.path().join("ledger-home").exists());
 }
