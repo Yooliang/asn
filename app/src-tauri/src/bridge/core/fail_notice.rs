@@ -9,6 +9,10 @@ const ROOM_NOTICE_GAP_MS: u64 = 600_000;
 const WORKER_FAIL_WARN_AT: u32 = 3;
 const WORKER_FAIL_WARN_EVERY: u32 = 10;
 
+fn half_done(why: &str) -> Option<bool> {
+    why.contains(RECEIVED).then(|| why.contains("可能做了一半"))
+}
+
 fn room_fail_reason(why: &str) -> Option<&'static str> {
     let w = why.to_lowercase();
     let has = |k: &str| why.contains(k) || w.contains(k);
@@ -73,9 +77,9 @@ fn room_notice_text(seq: u64, shown: &DisplayName, skipped: u32, timed_out: bool
             return format!("{ROOM_NOTICE_HEAD}{seq} {name} 收到了，但 {v} 那邊暫時出錯（{code}），這一輪沒有處理，請稍後再點名。{more}");
         }
     }
-    if !reply_blocked && !timed_out && why.contains(RECEIVED) {
+    if let Some(half) = half_done(why).filter(|_| !reply_blocked && !timed_out) {
         let r = room_fail_reason(why).unwrap_or("這一輪出錯了");
-        let next = if why.contains("可能做了一半") { "這一輪可能做了一半，先看一下再重新點名。" } else { "需要它處理請重新點名。" };
+        let next = if half { "這一輪可能做了一半，先看一下再重新點名。" } else { "需要它處理請重新點名。" };
         return format!("{ROOM_NOTICE_HEAD}{seq} {name} {RECEIVED}沒有做完：{r}。{next}{more}");
     }
     let what = if reply_blocked {
@@ -129,6 +133,19 @@ mod notice_tests {
     /// 測試用：把一段字當顯示名
     fn dn(text: &str) -> DisplayName {
         DisplayName::new(text)
+    }
+
+    #[test]
+    fn 收到了但沒做完_寫為什麼停_可能做了一半的才提醒先看一下() {
+        for (why, want) in [
+            ("甲 收到了，但沒有做完：中途被停止。", "沒有做完：它被停止了。需要它處理請重新點名。"),
+            ("甲 收到了，但網路斷線", "沒有做完：網路斷線。需要它處理請重新點名。"),
+            ("甲 收到了，但程式中途結束，這一輪可能做了一半", "沒有做完：它的程式中途結束了。這一輪可能做了一半，先看一下再重新點名。"),
+        ] {
+            let t = room_notice_text(5, &dn("甲"), 0, false, false, why, None);
+            assert!(t.ends_with(want), "{t}");
+        }
+        assert!(!room_notice_text(5, &dn("甲"), 0, true, false, "甲 收到了，但網路斷線", None).contains("沒有做完"));
     }
 
     #[test]
