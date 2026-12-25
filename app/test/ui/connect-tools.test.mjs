@@ -2,7 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { CONNECT_TEXT, PI_DOC_URL, connectDefaults, runConnect } from '../../ui/lib/launch/connect-tools.mjs'
+import { mountComponent } from '../helpers/render.mjs'
+import { CONNECT_TEXT, ConnectStep, PI_DOC_URL, connectDefaults, runConnect } from '../../ui/lib/launch/connect-tools.mjs'
 
 function ops(opt = {}) {
   const fail = opt.fail ?? []
@@ -63,4 +64,23 @@ test('外掛結果照 Rust 實際回報顯示（和設定頁同一份文字）�
     assert.doesNotMatch(r.text, /已安裝|成功/)
   }
   assert.doesNotMatch(CONNECT_TEXT.modDesc, /自動安裝和更新|自動安裝或更新/)
+})
+
+test('#7199 按完成之後：沒有 pi 只留有連結的那一句；有 pi 沒勾、裝失敗照實寫', async () => {
+  const run = async ({ pi, pick = pi, fail = false }) => {
+    const api = { piSetupStatus: async () => ({ pi }), piInstall: async () => { if (fail) throw new Error('權限不足') }, modInstall: async () => null, openLink: async () => {}, piLogin: async () => {} }
+    const m = mountComponent({ components: { ConnectStep }, setup: () => ({ api }), template: '<connect-step :api="api"></connect-step>' })
+    try {
+      await new Promise(r => setTimeout(r, 0)); await m.nextTick()
+      if (pick !== pi) { const box = m.find('input'); box.checked = pick; box.dispatchEvent(new globalThis.Event('change')); await m.nextTick() }
+      m.findAll('button').at(-1).click()
+      await new Promise(r => setTimeout(r, 0)); await m.nextTick()
+      return m.find('.connect-card').textContent
+    } finally { m.unmount() }
+  }
+  const none = await run({ pi: false })
+  assert.equal(none.split(CONNECT_TEXT.piMissing).length - 1, 1)
+  assert.ok(none.includes(CONNECT_TEXT.piDoc))
+  assert.ok((await run({ pi: true, pick: false })).includes(CONNECT_TEXT.skipped))
+  assert.match(await run({ pi: true, fail: true }), /沒有成功：權限不足/)
 })
