@@ -18,19 +18,23 @@ export const AsnWebPinSet = {
   },
   template: `<div class="wp-box dv-installbox">
     <ul :class="stack ? 'm-dv-list' : 'dv-list'">
-      <asn-list-row :layout="layout" class="wp-row">
+      <asn-list-row :layout="layout">
         <strong class="dv-sectitle">{{ T.title }}</strong>
         <template #action><asn-button v-if="!state.open" class="wp-start" @click="flow.start()">{{ T.start }}</asn-button></template>
       </asn-list-row>
+      <template v-if="state.open">
+        <asn-list-row v-for="k in fields" :key="k" :layout="layout">{{ T[k] }}
+          <template #action><asn-text class="asn-select" type="password" inputmode="numeric" autocomplete="off" :maxlength="6" :model-value="state[k]" :disabled="state.busy" :label="T[k]" :placeholder="T.digits" @input="type(k, $event.target.value, $event)" @keydown.enter="flow.save()"></asn-text></template>
+        </asn-list-row>
+        <asn-list-row :layout="layout">
+          <template #action><asn-actions>
+            <asn-button class="wp-cancel" :disabled="state.busy" @click="flow.cancel()">{{ T.cancel }}</asn-button>
+            <asn-button class="wp-save" level="primary" :disabled="!flow.ready()" @click="flow.save()">{{ T.save }}</asn-button>
+          </asn-actions></template>
+        </asn-list-row>
+      </template>
     </ul>
     <p class="dv-fine">{{ T.note }}</p>
-    <div v-if="state.open" class="wp-form">
-      <asn-text v-for="k in fields" :key="k" type="password" inputmode="numeric" autocomplete="off" :maxlength="6" :model-value="state[k]" :disabled="state.busy" :label="T[k]" :placeholder="T[k] + '（' + T.digits + '）'" @input="type(k, $event.target.value, $event)" @keydown.enter="flow.save()"></asn-text>
-      <asn-actions>
-        <asn-button class="wp-save" level="primary" :disabled="!flow.ready()" @click="flow.save()">{{ T.save }}</asn-button>
-        <asn-button class="wp-cancel" :disabled="state.busy" @click="flow.cancel()">{{ T.cancel }}</asn-button>
-      </asn-actions>
-    </div>
     <asn-status v-if="state.error" kind="fail" role="alert" :text="state.error"></asn-status>
     <asn-status v-else-if="state.note" kind="ok" :text="state.note"></asn-status>
   </div>`,

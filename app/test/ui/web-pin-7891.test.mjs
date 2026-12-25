@@ -146,3 +146,12 @@ test('#7891 小工具：只收數字、全形也收；回答換成看得懂的�
   assert.deepEqual(pinAnswer({ backendCode: 'pin_wait', data: { seconds: 900 } }), { kind: 'wait', seconds: 900 })
   assert.deepEqual(pinAnswer({ backendCode: 'no_pin' }), { kind: 'create' }); assert.deepEqual(pinAnswer({ backendCode: 'pin_exists' }), { kind: 'enter' }); assert.equal(pinAnswer(new Error('x')), null)
 })
+
+test('#7891 走即時連線時被要求 PIN：改走 HTTPS 問清楚要建立還是輸入；PIN 自己的動作不走即時連線', async () => {
+  const asked = [], pins = [], session = createWebSession({ storage: box() }); session.setToken('a.b.c')
+  const line = { request: async () => { asked.push('連線'); return { status: 403, body: { error: 'web_pin' } } } }
+  const backend = createBackend({ base: 'https://x.test', session, log: () => {}, uplink: () => line, onPin: d => pins.push(d.pin), fetchFn: async url => { asked.push(new URL(url).searchParams.get('action')); return json(asked.at(-1) === 'web_lock' ? { ok: true } : { error: 'web_pin', pin: 'enter' }, asked.at(-1) === 'web_lock' ? 200 : 403) } })
+  await assert.rejects(backend.call('send', { body: {} }), { code: 'web:pin' })
+  assert.deepEqual(asked, ['連線', 'send']); assert.deepEqual(pins, ['enter'])
+  asked.length = 0; await backend.call('web_lock', { body: {}, token: 'x.y.z' }); assert.deepEqual(asked, ['web_lock'])
+})
