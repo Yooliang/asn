@@ -17,7 +17,7 @@ mod rekey_notices;
 mod stall;
 mod vet;
 mod withheld;
-pub use inbox_self::InboxSelf;
+pub use inbox_self::{InboxSelf, INBOX_WORKER_ID};
 pub(super) use vet::sent_codes;
 #[cfg(test)]
 mod probe;
