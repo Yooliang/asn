@@ -32,9 +32,25 @@ test('#7194 主畫面還沒接上通知，登入就先被清掉：接上時補�
   try {
     await mountWebLoginIfSignedOut({ auth: { status: async () => ({ signed_in: true }) }, mount })
     assertNoEl(env.document, '#web-login')
+    let mounts = 0
+    await mountWebLoginIfSignedOut({ auth, mount: async () => { mounts += 1 } })
+    assert.equal(mounts, 1)
     await Promise.all([mountWebLoginIfSignedOut({ auth, mount }), mount()])
     assert.equal(env.document.querySelectorAll('#web-login').length, 1)
     assert.ok(env.document.getElementById('web-login').textContent.includes(SIGNED_OUT_NOTICE))
   } finally { env.unmount() }
-  assert.match(fs.readFileSync(new URL('../../ui/pages/list/chat-open.mjs', import.meta.url), 'utf8'), /core\.hub\.on\('asn:web-signed-out'[^\n]+\n\s*void mountWebLoginIfSignedOut\(\)/)
+  assert.match(fs.readFileSync(new URL('../../ui/pages/list/chat-open.mjs', import.meta.url), 'utf8'), /\nif \(isWeb\) \{\n\s*core\.hub\.on\('asn:web-signed-out', \(\) => \{ void mountWebLogin\(\) \}\)\n\s*void mountWebLoginIfSignedOut\(\)\n\}/)
+})
+
+test('#7194 打開時只是連不上：登入留著，也通知畫面，不寫已登出', async () => {
+  const local = memory()
+  const session = createWebSession({ storage: local })
+  const store = createCredentialStore({ storage: local, now: () => 1000 })
+  store.save({ access: 'OLD', refresh: 'RT', expiresAt: 999 })
+  const page = { session: memory(), search: () => '', clean: () => {} }
+  const login = createWebLogin({ session, store, base: 'https://relay.example.test', anon: 'anon', fetchFn: async () => { throw new TypeError('Failed to fetch') }, page, locks: null, now: () => 1000, timers: { setTimeout: () => 1, clearTimeout: () => {} }, log: () => {} })
+  const seen = []
+  login.onChange(() => seen.push(login.status().signed_in))
+  await login.boot()
+  assert.deepEqual([login.status().signed_in, login.status().reason, session.token(), seen], [true, '', 'OLD', [true]])
 })
