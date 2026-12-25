@@ -222,12 +222,15 @@ test('#7366 獨立對話視窗關掉又馬上再開：一開就寫沒送成的�
   await open
   assert.deepEqual([v.asked, v.waits.length, v.said], [LEFT_CHECKS, 0, []])
   v.watch.reopened('M1/p1')
+  v.watch.arrived('M1/p1', [])
+  v.watch.reopened('M1/p1')
   assert.deepEqual(v.said, [])
 })
 
 test('#7366 接線：名單視窗每收到一個就記住後面有哪幾個，對話視窗重開或不在了就寫；網頁版沒有獨立視窗', () => {
   const list = jsSource('ui/pages/list/list.js')
   assert.match(list, /const sent = leftFiles\.arrived\(c\.id, c\.left\); await sendAttachTo\(c\.id, /)
+  assert.match(list, /token: c\.token, \.\.\.r \}\) \}\); void sent\(\) \}/)
   assert.match(list, /c\.op === 'hello'\) \{ leftFiles\.reopened\(c\.id\);/)
   assert.match(list, /isOpen: async id => \(await windowApi\.openWindows\(\)\)\[0\]\.includes\(id\)/)
   assert.match(list, /say: \(id, names\) => sendAttachTo\(id, \{ name: names, lost: LEFT_CLOSED_TEXT \}, ''\)/)
