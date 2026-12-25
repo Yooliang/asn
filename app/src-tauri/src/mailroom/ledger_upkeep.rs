@@ -122,7 +122,7 @@ pub(crate) fn ledger_wipe(w: &Writer, scope: Wipe) -> Value {
 }
 
 fn wipe(w: &Writer, scope: Wipe) -> Answer<Value> {
-    remove(&w.ledger.root.join("accounts.json"))?;
+    passed(w.ledger.accounts().clear())?;
     let member = match scope {
         Wipe::Account { member } => member,
         Wipe::Device => return wipe_all(&w.ledger),

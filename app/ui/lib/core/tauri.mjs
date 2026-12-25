@@ -463,6 +463,8 @@ export const updateApi = {
 export const PHONE_ACCOUNT_CMDS = Object.freeze({ roster: 'android_acct_roster', remoteList: 'android_acct_list', remoteRequest: 'android_acct_switch', remoteStatus: 'android_acct_status' })
 export const makeAccountsApi = (call = invoke, { roster = 'acct_roster', remoteList = 'acct_remote_list', remoteRequest = 'acct_remote_request', remoteStatus = 'acct_remote_status' } = {}) => ({
   roster: () => call(roster),
+  ledgerRead: () => call('accounts_ledger_read'),
+  ledgerSave: (rev, quota, partners) => call('accounts_ledger_save', { rev, quota, partners }),
   list: () => call('claude_accounts_list'),
   current: () => call('claude_account_current'),
   grokList: () => call('grok_accounts_list'),

@@ -170,6 +170,6 @@ test('接線：通知去處列的現況一律問 claudeLoginLostEither（設備�
   assert.match(list, /devices: deviceTree, roster: computed\(\(\) => \(accounts\.state\.rosterLive \? accounts\.state\.roster : null\)\)/, 'list.js 把設備樹與這次開啟後向後台讀成功的帳號列表交出去（快取不算）')
   assert.match(page, /watch\(shown, v => \{ if \(!v\) return; void refreshRoster\(\); void refreshReplace\?\.\(\); read\(\) \}, \{ immediate: true \}\)/, '進通知分頁補讀帳號列表')
   assert.match(list, /refreshRoster: \(\) => accounts\.refreshRoster\(\)/)
-  assert.match(jsSource('ui/lib/account/claude-accounts.mjs'), /live = rosterOk\(v\); return v \}, undefined, s\.roster\)\n\s*if \(live\) \{ saveRosterCache\(next\); s\.rosterLive = true \}/, 'refreshRoster 讀不到沿用上一次，讀成功才存快取並標已更新')
+  assert.match(jsSource('ui/lib/account/claude-accounts.mjs'), /live = rosterOk\(v\); return v \}, undefined, s\.roster\)\n\s*if \(live\) \{ keepCopy\(next\); s\.rosterLive = true \}/, 'refreshRoster 讀不到沿用上一次，讀成功才存（手機存快取，電腦交給額度帳本）並標已更新')
   assert.match(list, /reports: authPending\.mark\(accounts\.state\.reports\), roster: accounts\.state\.roster,/, '設備樹那邊也傳 roster（treeOf 與它一致）')
 })

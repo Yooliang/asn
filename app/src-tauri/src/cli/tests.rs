@@ -25,6 +25,7 @@ mod send_quota_tests;
 mod send_tests;
 mod site_tests;
 mod quota_chain_tests;
+mod quota_tests;
 mod who_tests;
 mod unattended_tests;
 mod unit_tests;

@@ -7,6 +7,7 @@ use std::path::Path;
 enum Want {
     Alone,
     Together,
+    #[cfg(test)]
     AloneNow,
 }
 
@@ -16,6 +17,7 @@ fn ask(file: &File, want: Want) -> Result<()> {
     let how = match want {
         Want::Alone => libc::LOCK_EX,
         Want::Together => libc::LOCK_SH,
+        #[cfg(test)]
         Want::AloneNow => libc::LOCK_EX | libc::LOCK_NB,
     };
     match unsafe { libc::flock(file.as_raw_fd(), how) } {
@@ -29,6 +31,7 @@ fn ask(file: &File, want: Want) -> Result<()> {
     match want {
         Want::Alone => file.lock(),
         Want::Together => file.lock_shared(),
+        #[cfg(test)]
         Want::AloneNow => file.try_lock().map_err(std::io::Error::from),
     }
 }
@@ -52,6 +55,7 @@ pub(crate) fn shared(path: &Path) -> Result<File> {
     open_locked(path, Want::Together)
 }
 
+#[cfg(test)]
 pub(crate) fn try_exclusive(path: &Path) -> Result<Option<File>> {
     match open_locked(path, Want::AloneNow) {
         Ok(file) => Ok(Some(file)),
