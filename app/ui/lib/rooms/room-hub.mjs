@@ -10,10 +10,17 @@ import { nextCardRequest, recallCards } from './card-submit.mjs'
 const CARD_GONE = /\b(already_decided|expired|not_found|ai_left)\b/
 const CARD_STALE = /\bcard_empty\b/
 
+const cleanNames = list => (Array.isArray(list) ? list : []).map(n => (typeof n === 'string' ? n.trim() : '')).filter(Boolean)
+
 export function unmatchedNote(r) {
-  const names = (Array.isArray(r?.unmatched) ? r.unmatched : []).map(n => (typeof n === 'string' ? n.trim() : '')).filter(Boolean)
+  const names = cleanNames(r?.unmatched)
   if (!names.length) return null
   return { many: names.length > 1, names: names.join('、') }
+}
+
+export function outOfCardsNote(r) {
+  const names = cleanNames(r?.out_of_cards)
+  return names.length ? { outOfCards: true, names: names.join('、') } : null
 }
 
 export const RECEIPTS_BACKGROUND_MS = 300_000
@@ -203,8 +210,8 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
       const r = await api.post({ room: id, body: text, ...(ident.agent ? { from_agent: ident.agent } : {}), ...reply, client_id: key })
       unsent.delete(id)
       st.note = ''
-      const warn = unmatchedNote(r)
-      if (warn) st.notices[id] = [...(st.notices[id] ?? []), { seq: Number.isInteger(r?.seq) ? r.seq : null, ...warn, t: now() }].slice(-20)
+      const warns = [unmatchedNote(r), outOfCardsNote(r)].filter(Boolean)
+      if (warns.length) st.notices[id] = [...(st.notices[id] ?? []), ...warns.map(w => ({ seq: Number.isInteger(r?.seq) ? r.seq : null, ...w, t: now() }))].slice(-20)
       await refresh(); await read(id, { force: true })
       return true
     } catch (e) { unsent.set(id, { text, reply: reply.reply_to, key, t: now() }); st.note = roomErrorText(e); return false }
@@ -217,15 +224,15 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   }
 
   let failSeq = 0
-  function noteFail(id, key, text) {
+  function noteFail(id, key, text, seq = null) {
     failSeq += 1
-    st.notices[id] = [...(st.notices[id] ?? []), { seq: null, fail: { key, text, n: failSeq }, t: now() }].slice(-20)
+    st.notices[id] = [...(st.notices[id] ?? []), { seq, fail: { key, text, n: failSeq }, t: now() }].slice(-20)
   }
 
   function view(id) {
     const log = st.logs[id] ?? [], notes = st.notices[id]
     if (!notes?.length) return log
-    const sys = n => (n.fail ? tableRecordRow(n.fail.key, { text: n.fail.text }, { t: n.t, id: `fail-${n.fail.n}` }) : tableRecordRow(n.many ? 'room_unmatched_many' : 'room_unmatched_one', { names: n.names }, { t: n.t, id: `unmatched-${n.t}` }))
+    const sys = n => (n.fail ? tableRecordRow(n.fail.key, { text: n.fail.text }, { t: n.t, id: `fail-${n.fail.n}` }) : n.outOfCards ? tableRecordRow('room_out_of_cards', { names: n.names }, { t: n.t, id: `cards-${n.t}` }) : tableRecordRow(n.many ? 'room_unmatched_many' : 'room_unmatched_one', { names: n.names }, { t: n.t, id: `unmatched-${n.t}` }))
     const seqs = new Set(log.map(e => e.seq))
     const tail = notes.filter(n => n.seq === null || !seqs.has(n.seq))
     return [...log.flatMap(e => [e, ...notes.filter(n => n.seq === e.seq).map(sys)]), ...tail.map(sys)]
@@ -238,7 +245,8 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     if (err) { st.note = err; return false }
     if (!item?.data) { st.note = '沒有內容'; return false }
     try {
-      await api.attach({ room: id, ...(ident.agent ? { from_agent: ident.agent } : {}), kind: item.kind === 'file' ? 'file' : 'image', caption: String(caption ?? '').trim(), name: item.name, data: item.data, width: item.width, height: item.height, thumb: item.thumb || undefined, ...(item.client_id ? { client_id: item.client_id } : {}) })
+      const sent = await api.attach({ room: id, ...(ident.agent ? { from_agent: ident.agent } : {}), kind: item.kind === 'file' ? 'file' : 'image', caption: String(caption ?? '').trim(), name: item.name, data: item.data, width: item.width, height: item.height, thumb: item.thumb || undefined, ...(item.client_id ? { client_id: item.client_id } : {}) })
+      if (typeof sent?.missing_note === 'string' && sent.missing_note) noteFail(id, 'attach_lack', sent.missing_note, Number.isInteger(sent.seq) ? sent.seq : null)
       st.note = ''
       await refresh(); await read(id, { force: true })
       return true

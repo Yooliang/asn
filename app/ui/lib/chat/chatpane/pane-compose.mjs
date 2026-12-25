@@ -1,7 +1,6 @@
-// 對話區（setup 中段）：輸入框狀態與版面旗標、往上捲載入更舊的信、送進終端、送出、@ 點名、訊息裡的編號、輸入框高度、震動。
-// 從 chatpane.mjs 的 setup() 切出來的一段組合函式（#2479 清債，只搬不改）：照原順序被 setup() 呼叫，要用的東西由外面傳進來、做出來的東西回傳。
 import { openLink } from '../../core/tauri.mjs'
 import { renderMarkdown } from '../markdown.mjs'
+import { fromAi } from '../text.mjs'
 import {
   SEND_LABEL, SEND_LABEL_TERM, composeHintTitle, composePlaceholder, composeRemoteHint, composeTermHint
 } from '../compose.mjs'
@@ -211,11 +210,9 @@ export function usePaneCompose({
       try { r = await props.agentApi.partnerRepo(f.partnerId) } catch (e) { console.info('[ASN] 讀不到夥伴的 GitHub 倉庫', String(e?.message ?? e)) }
       if (mine === repoSeq) partnerRepo.value = parseRepo(r) ? r : ''
     }
-    // 逐項比對值（名單每同步一次夥伴物件就整個換新，#3015）；關掉又開起來可能換了工作資料夾，所以離線與否也算
     watch([() => props.friend?.id, () => props.friend?.partnerId, () => props.friend?.node, () => props.selfNode, () => props.friend?.status === 'offline'], loadRepo, { immediate: true })
     const refCtx = computed(() => (isRoom.value ? { room: true, ...refRange(props.log, props.friend?.lastSeq) } : { room: false, repo: partnerRepo.value }))
-    const bodyHtml = text => withCodeCopy(linkRefs(isRoom.value ? markMentions(renderMarkdown(text), props.friend?.mentionable?.map(t => t.label)) : renderMarkdown(text), refCtx.value))
-    // LINE 外觀：輸入框隨字數變高，最多 6 行後內部捲動（算法在 line-chat.mjs 的 composeFieldHeight）；其他外觀不碰 style
+    const bodyHtml = (text, m) => withCodeCopy(linkRefs(isRoom.value ? markMentions(renderMarkdown(text, { ai: fromAi(m) }), props.friend?.mentionable?.map(t => t.label)) : renderMarkdown(text, { ai: fromAi(m) }), refCtx.value))
     function fitCompose() {
       const el = composeEl.value
       if (!el) return

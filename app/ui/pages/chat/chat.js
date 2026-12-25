@@ -1,5 +1,6 @@
 import { LineIcon } from '../../lib/chat/line-icons.mjs'
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
+import { guardBlankScreen } from '../../lib/core/blank-guard.mjs'
 import { guardImeKeys } from '../../lib/core/ime-keys.mjs'
 import { ChatPane } from '../../lib/chat/chatpane.mjs'
 import { avatarSrc, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
@@ -21,6 +22,9 @@ import { installBanner, installNoticeD } from '../../lib/notice/notify-sinks.mjs
 import { pendingHandover } from '../../lib/launch/open-wait.mjs'
 import { setForgetter } from '../../lib/partner/archive.mjs'
 import { AsnAskBox } from '../../parts/ask-box.mjs'
+import { AsnDropHint } from '../../parts/drop-hint.mjs'
+import { createPaneDrop } from '../../lib/chat/file-drop.mjs'
+import { pageResult } from '../../lib/notice/notify.mjs'
 import { pageNetwork, pageScreen, windowScreen } from '../../shells/page-screen.mjs'
 import { caps } from '../../shells/current-shell.mjs'
 import { transportsFor } from '../../shells/transports.mjs'
@@ -119,8 +123,10 @@ const app = createApp({
       selfNode: () => selfNode.value, signedIn: () => snap.value?.signedIn === true, screen: paneScreen, pane: () => paneEl.value,
       local: { offer: deskAskApi?.partnerAskOffer ?? (async () => null), choose: deskAskApi?.partnerAskChoose ?? (async () => null) }, remote: permAskApi, ops: chatBarApi, say: barRecord, hub: eventHub,
     })
+    const fileDrop = createPaneDrop({ target: window, shown: () => f.value, paneOf: () => paneEl.value, fail: text => pageResult(text, 'fail') })
     return {
       ...deskAsk,
+      fileDrop: fileDrop.state,
       ...roomCardBridge({ hub: eventHub, id, emit, ref }),
       paneScreen,
       pageNetwork,
@@ -141,9 +147,11 @@ const app = createApp({
 })
 app.component('chat-pane', ChatPane)
 app.component('asn-ask-box', AsnAskBox)
+app.component('AsnDropHint', AsnDropHint)
 installBanner(app)
 app.component('line-icon', LineIcon)
 await loadAvatarStyle(currentAvatarStyle())
 app.mount('#app')
+guardBlankScreen(document.getElementById('app'))
 blockContextMenu(document)
 guardImeKeys(window)
