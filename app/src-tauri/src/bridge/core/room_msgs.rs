@@ -371,7 +371,6 @@ impl Core {
         self.post_room_why(r, body).await.is_ok()
     }
 
-    /// 同 post_room，失敗時回後台的錯誤字串（#1135：群組回信貼不進去要告訴人，需要原因）
     pub(super) async fn post_room_why(&self, r: &RoomRef, body: &str) -> Result<(), String> {
         self.post_room_as(r, body, &crate::relay::new_client_id()).await
     }
