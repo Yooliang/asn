@@ -147,3 +147,11 @@ test('#7751 接 pi 失敗用失敗的樣子顯示，成功照舊是一般說明'
   const good = await render(piSetupView(S({ installed: true }), { msg: PI_SETUP_TEXT.installed }))
   assert.ok(good.includes(`<small role="status">${PI_SETUP_TEXT.installed}</small>`))
 })
+
+test('#7751 登入 pi、開說明頁沒成功，也用失敗的樣子', () => {
+  const src = fs.readFileSync(new URL('../../ui/pages/list/list.js', import.meta.url), 'utf8')
+  assert.match(src, /case 'pi-login': try \{ await cliLoginApi\.login\('pi'\); sayPiSetup\(CONNECT_TEXT\.piLoginNote\) \} catch \(e\) \{ sayPiSetup\(piSetupError\(e\), true\) \} break/)
+  assert.match(src, /if \(value === PI_DOC_URL\) sayPiSetup\(CONNECT_TEXT\.openFail, true\)/)
+  const state = fs.readFileSync(new URL('../../ui/pages/list/launch-state.mjs', import.meta.url), 'utf8')
+  assert.match(state, /sayPiSetup\(doneText\) \} catch \(e\) \{ sayPiSetup\(piSetupError\(e\), true\) \}/)
+})

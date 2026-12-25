@@ -112,7 +112,10 @@ pub(super) struct Term {
 }
 
 fn pick_linux_terminal() -> Option<Term> {
-    let path = std::env::var("PATH").unwrap_or_default();
+    pick_terminal_in(&std::env::var("PATH").unwrap_or_default())
+}
+
+fn pick_terminal_in(path: &str) -> Option<Term> {
     let tries: &[(&str, &[&str], &[&str])] = &[
         ("gnome-terminal", &[] as &[&str], &["--", "bash", "-lc"]),
         ("konsole", &[], &["-e", "bash", "-lc"]),
