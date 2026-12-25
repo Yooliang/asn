@@ -76,6 +76,7 @@ test('#6216 補漏還沒完成不放慢，補完再算 60 秒', async t => {
   w.sockets[0].drop(1006)
   await p.tab.time.pass(1500)
   hold = new Promise(r => { go = r })
+  t.after(() => go())
   await w.sockets[1].accept()
   await spin()
   await beat(70_000)
@@ -167,12 +168,18 @@ test('#6216 換手的通知也沒送到：期限到就自己回原節奏，不�
   assert.ok(got.inbox >= 5, `收信 ${got.inbox} 次`)
 })
 
-test('#6216 拿連線的分頁進背景滿十分鐘讓出名額：自己與別的分頁都回原節奏', async t => {
+test('#6216 拿連線的分頁進背景滿十分鐘讓出名額：自己與別的分頁都回原節奏；只有一個分頁也一樣', async t => {
   const w = await slowed(t, { tabs: 2 })
   w.tabs[0].show(false)
   await w.pass(LINK_HIDDEN_MS, 5000)
   await until(() => w.pages.every(p => !p.slow()))
   assert.deepEqual(w.pages.map(p => p.paces.at(-1)), [BACK, BACK])
+  w.end()
+  t.mock.timers.reset()
+  const alone = await slowed(t)
+  alone.tabs[0].show(false)
+  await alone.pass(LINK_HIDDEN_MS, 5000)
+  assert.deepEqual([alone.tabs[0].services.link.state(), alone.pages[0].paces.at(-1)], ['waiting', BACK])
 })
 
 test('#6216 剛打開、還沒排進名額的分頁不放慢，聽滿 60 秒才跟；瀏覽器做不到排名額的一直是原節奏', async t => {
