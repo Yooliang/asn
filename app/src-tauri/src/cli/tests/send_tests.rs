@@ -385,7 +385,7 @@ fn 不合格的附件全在本機擋下_不打後端_不寄信() {
     let nul = put_file(&f.home, "bin.txt", b"abc\0def");
     let cases: Vec<(Vec<String>, &str)> = vec![
         (vec![exe], "這種檔案不能寄"),
-        (vec![png], "照片只收 webp"),
+        (vec![png], "a.png：內容不是 png 或 jpg"),
         (vec![fake], "對不上"),
         (vec![empty], "檔案是空的"),
         (vec![big], "超過上限（照片至多 5 MB）"),

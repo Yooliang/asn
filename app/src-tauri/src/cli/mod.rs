@@ -15,6 +15,7 @@ mod claude_usage_cmd;
 mod gemini_quota_cmd;
 pub(crate) mod env;
 mod forward_gate_cmd;
+mod photo;
 mod recv;
 mod card;
 mod card_request;
