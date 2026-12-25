@@ -18,8 +18,23 @@ fn logged<T, E: std::fmt::Display>(what: &str, label: &str, r: Result<T, E>) {
     }
 }
 
+pub fn current(app: &AppHandle) -> f64 {
+    app.try_state::<UiScale>().map_or(1.0, |s| factor(s.0.load(Ordering::Relaxed)))
+}
+
+pub fn zoom_to(w: &WebviewWindow, k: f64) {
+    logged("套縮放", w.label(), w.set_zoom(k));
+}
+
+pub fn keeps_size(label: &str) -> bool {
+    label.starts_with("toast-") || label.starts_with("askpass-") || label == super::PROG_LABEL
+}
+
 fn fit(w: &WebviewWindow, pct: u32) {
-    logged("套縮放", w.label(), w.set_zoom(factor(pct)));
+    if keeps_size(w.label()) {
+        return;
+    }
+    zoom_to(w, factor(pct));
     let Some((min_w, min_h)) = scaled_min(w.label(), pct) else { return };
     logged("設最小尺寸", w.label(), w.set_min_size(Some(LogicalSize::new(min_w, min_h))));
     if let (Ok(size), Ok(sf)) = (w.inner_size(), w.scale_factor()) {
