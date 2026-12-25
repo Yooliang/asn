@@ -60,9 +60,6 @@
     "src/bridge/partner_ops.rs": {
       "by": 1
     },
-    "src/bridge/rooms.rs": {
-      "room_text": 1
-    },
     "src/bridge/roster.rs": {
       "context_pct": 1,
       "read_local": 1
