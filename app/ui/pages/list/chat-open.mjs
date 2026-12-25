@@ -18,6 +18,7 @@ import { avatarFor } from '../../lib/avatar/avatar.mjs'
 import { normalizeSize, sideAutoFolded, switchMode, toggleCollapsed } from '../../lib/roster/merge.mjs'
 import { narrowShell } from '../../lib/roster/narrow-shell.mjs'
 import { friendId } from '../../lib/partner-id.mjs'
+import { opShare } from '../../lib/partner/op-share.mjs'
 import { createViewedOpener, viewedBarShown } from '../../lib/term/term-viewed.mjs'
 import { trailingThrottle } from '../../lib/chat/session.mjs'
 import { closeChatTab, openChatTab, orderTabs } from '../../lib/roster/ctabs.mjs'
@@ -339,6 +340,7 @@ export async function retryRoom(id) {
   sync()
 }
 
+opShare.onTell = () => sync()
 core.hub.on('asn:cmd', async c => {
   if (c.op === 'hello') { sync(); emit('asn:avatars', avatars.value); core.trimOlder(c.id); pushLog(c.id); core.markRead(c.id) }
   else if (c.op === 'read') core.markRead(c.id)
@@ -354,6 +356,7 @@ core.hub.on('asn:cmd', async c => {
   else if (c.op === 'room-retry') { if (isRoomChat(c.id)) await retryRoom(c.id) }
   else if (c.op === 'nudge') { if (!isRoomChat(c.id)) await core.nudge(c.id) }
   else if (c.op === 'bar-record') addBarRecord({ friendId: c.id, text: c.text, rid: c.rid, look: c.look })
+  else if (c.op === 'op-going') { opShare.hear(c.going); sync() }
   else if (c.op === 'forget') core.forgetFriend({ id: c.id })
   else if (c.op === 'attach') await sendAttachTo(c.id, c.photo, c.caption, r => { if (c.token) emit('asn:attach-done', { id: c.id, token: c.token, ...r }) })
   else if (c.op === 'viewed-stop') { if (typeof c.id === 'string' && c.id) await stopBeingViewed(c.id) }
