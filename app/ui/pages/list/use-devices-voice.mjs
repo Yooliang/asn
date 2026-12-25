@@ -37,8 +37,10 @@ import { watchAccountEvents } from '../../lib/account/account-events.mjs'
 import { ROSTER_POLL_MS, rosterAccountCount, rosterView } from '../../lib/account/account-roster.mjs'
 import { codexLine, createAccountsUi } from '../../lib/account/claude-accounts.mjs'
 import { createAgentInstall } from '../../lib/launch/agent-install.mjs'
+import { agentInstallUiOn } from '../../lib/core/flags.mjs'
 import { createReloginFlow } from '../../lib/account/relogin-flow.mjs'
 import { createAuthPending } from '../../lib/account/auth-pending.mjs'
+import { createReportAsk } from '../../lib/account/ask-report.mjs'
 import { withDeviceBuddies } from '../../lib/device/device-buddies.mjs'
 import { buildDeviceTree } from '../../lib/device/device-tree.mjs'
 import {
@@ -47,13 +49,13 @@ import {
 import { DEVICE_TEXT, moveDevice, visibleRows } from '../../lib/device/device-order.mjs'
 import { narrowPageHead, narrowPageTitle } from '../../lib/roster/narrow-settings.mjs'
 import { createUsageUi } from '../../lib/account/usage.mjs'
-import { keepsVoiceCfg, normalizeCfg, sttStatusText } from '../../lib/voice/voice-prefs.mjs'
+import { keepsVoiceCfg, saveVoicePatch, sttStatusText } from '../../lib/voice/voice-prefs.mjs'
 import { reactive, ref, computed, watch, onBeforeUnmount } from './boot.mjs'
 import {
   autoCheck, autostart, chatPins, closeTo, devPrefs, frame, info, meStore, notifyPrefs, savedMe, showNowPlaying, skin, trayOk
 } from './startup-prefs.mjs'
 import {
-  asnLastMap, asnMap, cloudOnline, cloudStateMap, conn, core, dims, friends,friendsAct, hub, launchUnseen, narrowBack, narrowFourth, narrowFourthSt, narrowSetSt, narrowSheetGate, nodeFacts, nodeKinds, nodeNames, nodeOrder, pane, rosterReady,
+  asnLastMap, asnMap, cloudOnline, cloudStateMap, conn, core, dims, friends,friendsAct, hub, launchUnseen, narrowBack, narrowFourth, narrowFourthSt, narrowSetSt, narrowSheetGate, nodeFacts, nodeKinds, nodeNames, nodeOrder, pane, rosterMiss, rosterReady,
   tabFriend, ui, win
 } from './core-roster.mjs'
 import {
@@ -107,7 +109,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     watch(paneOnly, only => core.setViewBase(only !== '' ? NARROW_VIEW_BASE : VIEW_BASE), { immediate: true })
     watch(() => chatTab.target(), () => void chatTab.arrive())
     window.addEventListener('focus', () => void chatTab.arrive())
-    const chatHint = computed(() => chatTabHint({ last: lastChat.value, rosterReady: rosterReady.value, offline: conn.value === 'off', rooms: hub.st }))
+    const chatHint = computed(() => chatTabHint({ last: lastChat.value, rosterReady: rosterReady.value, offline: conn.value === 'off', miss: rosterMiss.value, rooms: hub.st }))
     const topShown = computed(() => (chatTab.showing() ? 'chats' : fourthViewing.value ? FOURTH_SLOT : topOf(tab.value)))
     const fourthPage = computed(() => narrowFourthSt.fourth?.page ?? null)
     const fourthBack = () => { narrowFourth.back() }
@@ -272,11 +274,9 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     }
     if (keepsVoiceCfg(caps)) void refreshVoice()
     const saveVoice = async patch => {
-      const next = normalizeCfg({ ...voiceCfg, ...patch })
-      try { await voiceApi.cfgSet(next); Object.assign(voiceCfg, next); voiceMsg.value = ''; void refreshVoice() }
+      try { Object.assign(voiceCfg, await saveVoicePatch(voiceApi, patch)); voiceMsg.value = ''; void refreshVoice() }
       catch (e) { voiceMsg.value = plainMessage(e) }
     }
-    // 設定頁「帳號」（檔案操作全在 Rust 端）：Claude 帳號庫、Codex 目前登入、遠端設備的 Claude 帳號切換
     const accounts = createAccountsUi({
       invoke, transport: accountSwitchApi, reactive,
       devices: () => launchDeviceRowsList.value.filter(d => d.key !== info.node && asnMap.value[d.key]),
@@ -285,7 +285,8 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       switchVendors: accountPhoneApi?.switchVendors() ?? null,
       nodeLabel: n => launchDeviceRowsList.value.find(d => d.key === n)?.label ?? n,
       local: caps.hostAgents,
-      rosterOn: caps.accountRoster,    })
+      rosterOn: caps.accountRoster,
+    })
     watch(() => accounts.state.mod, m => stateLog.claudeMod(m), { deep: true })
     const acctReady = ref(false)
     void accounts.refresh().finally(() => { acctReady.value = true })
@@ -310,8 +311,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       installed: Object.fromEntries(GUIDE_VENDORS.map(v => [v.key, cliInstalled(cliTools.value, v.tool)])),
       accounts: { claude: accounts.state.list, grok: accounts.state.grok, codex: accounts.state.codex ? [{ email: codexLine(accounts.state.codex, accounts.state.codexErr), current: true }] : [] },
     }))
-    const guideRowList = computed(() => guideRows({ states: guideStates.value, installAvail: Object.fromEntries(Object.entries(cliTools.value).map(([id, t]) => [id, t?.install_available === true])) }))
-    // 夥伴頁：這一頁沒有視窗、而且看的是這台電腦那一頁（或不分設備頁）才出現
+    const guideRowList = computed(() => guideRows({ states: guideStates.value, installUi: agentInstallUiOn(), installAvail: Object.fromEntries(Object.entries(cliTools.value).map(([id, t]) => [id, t?.install_available === true])) }))
     const guideHereTab = computed(() => dims.tabDim !== 'device' || skin.value === 'line' || tab.value === info.node)
     const guideOnPartners = computed(() => !shown.value.length && guideHereTab.value && guideVisible(guideCtx(query.value)))
     const guideOnChats = computed(() => !chatRowsPinned.value.length && guideVisible(guideCtx(chatQuery.value)))
@@ -400,15 +400,16 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     }), { friends: friends.value, selfNode: info.node, pins: chatPins.value }))
     setDeviceShown(node => visibleRows(deviceTree.value).some(d => d.key === node))
     watch(deviceTree, rows => { const next = nextCloudNodes(cloudMem.value, rows); if (!sameNodes(next, cloudMem.value)) { cloudMem.value = next; saveCloudNodes(next) } })
-    // 開新夥伴第 2 頁廠牌卡的「尚未登入」（#2354）：本機看偵測得到的登入（Claude、Codex）加帳號庫（Grok）；別台看它的帳號回報，回報沒收到、過期的不標。Gemini 偵測不到登入，永遠不標
-    watch([deviceTree, cliStatus, acctReady, () => partnerDlg.node], () => {
+    const loginAsk = createReportAsk({ reactive, ask: accounts.askReport, reload: node => accounts.loadReports([node]), read: node => accounts.state.reports[node] })
+    watch(() => (partnerDlg.open && partnerDlg.node !== info.node ? partnerDlg.node : ''), node => { if (node) void loginAsk.start(node); else loginAsk.stop() }, { immediate: true })
+    onBeforeUnmount(loginAsk.stop)
+    watch([deviceTree, cliStatus, acctReady, () => partnerDlg.node, () => loginAsk.confirmed(partnerDlg.node)], () => {
       const node = partnerDlg.node
       const states = vendorStatesOf(deviceTree.value.find(d => d.key === node))
       dlgLoginOut.value = !node ? {} : node === info.node
         ? { ...(acctReady.value ? loggedOutFromStates(states, ['grok']) : {}), ...loggedOutFromCli(cliStatus.value) }
-        : loggedOutFromStates(states)
+        : loginAsk.confirmed(node) ? loggedOutFromStates(states) : {}
     }, { immediate: true })
-    // 選著的廠牌變成不能選（剛查到沒登入）：改選第一個能選的，不停在反灰的卡片上
     watch(dlgVendors, rows => {
       if (!partnerDlg.open || !partnerDlg.node) return
       const cur = rows.find(m => m.id === partnerDlg.vendor)
