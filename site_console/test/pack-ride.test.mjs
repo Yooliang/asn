@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decide, describe } from '../collector/pack-lib.mjs';
+import { decide, describe, SIZE } from '../collector/pack-lib.mjs';
 import { RIDE_LABEL, rideNote } from '../collector/pack-rule.mjs';
 import { CAN_ALL, SYNC_FILES } from '../collector/pack-rules.mjs';
 import { LABEL, OVERVIEW } from '../collector/queries.mjs';
@@ -10,7 +10,8 @@ import { full, M0, mainCommit, overview, pass, pr, say, sha, world } from '../te
 
 const N = 'ASN Node 測試';
 const B = 'ASN 後端測試';
-const FIVE = [11, 12, 13, 14, 15];
+const PICKED = full().map((p) => p.number);
+const OPENS = new RegExp(`會開一包 ${SIZE} 張：${PICKED.map((n) => `#${n}`).join(' ')}，帶上版號合回 #40`);
 const TITLE = 'release: 0.4.16 版號合回主線';
 const BOT = 'OWNER';
 const CAN = { ...CAN_ALL, releaser: BOT };
@@ -28,24 +29,24 @@ async function opened(prs, opt = {}) {
   return { w, p, prs };
 }
 
-test('#7160 版號合回的 PR 搭包：第一個併，五張照舊，一起進主線', async () => {
+test('#7160 版號合回的 PR 搭包：第一個併，其他照舊，一起進主線', async () => {
   const { w, p, prs } = await opened([sync(), ...full()]);
-  assert.deepEqual(members(w), [40, ...FIVE]);
+  assert.deepEqual(members(w), [40, ...PICKED]);
   const merges = did(w, 'POST', /merges$/).map((c) => c.body);
   assert.equal(merges[0].head, sha('a'));
   assert.match(merges[0].commit_message, /^Merge pull request #40: release: 0\.4\.16 版號合回主線\n/);
   const [made] = did(w, 'POST', /\/pulls$/).map((c) => c.body);
-  assert.match(made.body, /- #40（`a{40}`）release: 0\.4\.16 版號合回主線（自動發版檢查過，搭這一包進主線，不算在五張裡）\n/);
+  assert.ok(made.body.includes(`- #40（\`${sha('a')}\`）${TITLE}（自動發版檢查過，搭這一包進主線，不算在 ${SIZE} 張裡）\n`));
   await p.round(overview([...prs, w.packNode()]));
   assert.equal(landed(w), 1);
 });
 
-test('#7160 沒有五張能進包：只有版號那張也不開包', async () => {
+test('#7160 湊不滿一包：只有版號那張也不開包', async () => {
   const { w } = await opened([sync(), ...full({ 15: null })]);
   assert.deepEqual([w.writes(), w.pulls.size], [[], 0]);
 });
 
-test('#7160 五張裡有一張衝突：版號那張不能拿來湊數，整包收掉', async () => {
+test('#7160 其中一張衝突：版號那張不能拿來湊數，整包收掉', async () => {
   const { w } = await opened([sync(), ...full()], { conflict: [sha(3)] });
   assert.deepEqual([w.pulls.size, w.refs.size, w.state.pack], [0, 0, null]);
 });
@@ -71,7 +72,7 @@ test('#7160 版號那張不能搭：包照開、不帶它，記錄寫原因', as
   ];
   for (const [over, why] of cases) {
     const { w } = await opened([sync(over), ...full()]);
-    assert.deepEqual(members(w), FIVE, String(why));
+    assert.deepEqual(members(w), PICKED, String(why));
     assert.ok(w.logs.some((l) => why.test(l)), `${why}\n${w.logs.join('\n')}`);
   }
 });
@@ -79,27 +80,27 @@ test('#7160 版號那張不能搭：包照開、不帶它，記錄寫原因', as
 test('#7160 發版帳號貼過標籤、別人拿掉再貼：看最後一次是誰貼的', async () => {
   const labeledBy = (...who) => ({ nodes: who.map((login) => ({ createdAt: null, label: { name: RIDE_LABEL }, actor: user(login), canWrite: true })) });
   const stolen = await opened([sync({ timelineItems: labeledBy(BOT, 'MEMBER') }), ...full()]);
-  assert.deepEqual(members(stolen.w), FIVE);
+  assert.deepEqual(members(stolen.w), PICKED);
   assert.ok(stolen.w.logs.some((l) => /跳過 #40：「搭合併包」不是發版帳號貼的$/m.test(l)));
   const back = await opened([sync({ timelineItems: labeledBy(BOT, 'MEMBER', BOT) }), ...full()]);
-  assert.deepEqual(members(back.w), [40, ...FIVE]);
+  assert.deepEqual(members(back.w), [40, ...PICKED]);
 });
 
 test('#7160 不是版號合回的分支、或從別的倉庫來的：貼了「搭合併包」也不搭', async () => {
   for (const over of [{ headRefName: 'work/40' }, { headRefName: 'release/0.4.16' }, { isCrossRepository: true }]) {
     const { w } = await opened([sync(over), ...full()]);
-    assert.deepEqual(members(w), FIVE);
+    assert.deepEqual(members(w), PICKED);
   }
 });
 
-test('#7160 版號那張貼的是「可合併」：不當成一般 PR 挑進五張', async () => {
+test('#7160 版號那張貼的是「可合併」：不當成一般 PR 挑進包', async () => {
   const { w } = await opened([sync({ label: LABEL, labelAt: 0, labelBy: 'MEMBER', comments: [pass(sha('a'), 'asn甲', 1), pass(sha('a'), 'asn乙', 2)] }), ...full()]);
-  assert.deepEqual(members(w), FIVE);
+  assert.deepEqual(members(w), PICKED);
 });
 
-test('#7160 版號那張併不進去：跳過它，五張照開；同一個版本不再試', async () => {
+test('#7160 版號那張併不進去：跳過它，其他照開；同一個版本不再試', async () => {
   const { w } = await opened([sync(), ...full()], { conflict: [sha('a')] });
-  assert.deepEqual(members(w), FIVE);
+  assert.deepEqual(members(w), PICKED);
   assert.deepEqual(w.state.conflicts, [{ n: 40, head: sha('a'), main: M0 }]);
   const d = decide({ prs: [sync(), ...full()], commits: [mainCommit(M0)] }, { conflicts: w.state.conflicts }, CAN);
   assert.equal(d.ride, undefined);
@@ -116,7 +117,7 @@ test('#7160 包開著時版號那張換版、改草稿、拿掉標籤、掛停�
   }
 });
 
-test('#7160 狀態檔不見：從包的分支認回六個合併，版號那張還認得出來', async () => {
+test('#7160 狀態檔不見：從包的分支認回全部的合併，版號那張還認得出來', async () => {
   const { w, prs } = await opened([sync(), ...full()]);
   const before = w.state.pack;
   w.state = null;
@@ -127,17 +128,18 @@ test('#7160 狀態檔不見：從包的分支認回六個合併，版號那張�
   assert.equal(landed(w), 1);
 });
 
-test('#7160 狀態檔不見、包裡沒有版號：只認五張，不會把主線最後那個合併也算進來', async () => {
+test('#7160 狀態檔不見、包裡沒有版號：只認一般那幾張，不會把主線最後那個合併也算進來', async () => {
   const { w, prs } = await opened(full());
   w.commits.set(M0, { message: 'Merge pull request #9: 早就在主線裡的', parents: [{ sha: sha(8) }, { sha: sha(9) }] });
   w.state = null;
   await w.boot().round(overview([...prs, w.packNode()]));
-  assert.deepEqual([w.state.pack.base, members(w)], [M0, FIVE]);
+  assert.deepEqual([w.state.pack.base, members(w)], [M0, PICKED]);
 });
 
 test('#7160 記錄寫得出有帶版號；主控台的包內清單不列版號那張', () => {
   const d = decide({ prs: [sync(), ...full()], commits: [mainCommit(M0)] }, null, CAN);
-  assert.match(describe(d), /^會開一包 5 張：#11 #12 #13 #14 #15，帶上版號合回 #40/);
+  assert.match(describe(d), OPENS);
+  assert.equal(PICKED.length, SIZE);
   const commit = (n, title) => ({ commit: { message: `Merge pull request #${n}: ${title}`, parents: { nodes: [{ oid: 'x' }, { oid: 'y' }] } } });
   const facts = packFacts({ number: 1, files: { totalCount: 1, nodes: [{ path: 'app/ui/a.mjs' }] }, commits: { nodes: [commit(40, TITLE), commit(11, '甲')] } });
   assert.deepEqual(facts.prs, [{ n: 11, title: '甲' }]);
@@ -154,10 +156,10 @@ test('#7160 版號那張改到的檔看不完整：不帶', () => {
   assert.ok(d.skipped.some((x) => x.n === 40 && x.why === '改到的檔看不完整'));
 });
 
-test('#7160 沒有設發版帳號：一律不帶版號那張，五張照開', async () => {
+test('#7160 沒有設發版帳號：一律不帶版號那張，其他照開', async () => {
   for (const mode of ['on', JSON.stringify({ mode: 'on', releaser: '' }), JSON.stringify({ mode: 'on', releaser: 7 })]) {
     const { w } = await opened([sync(), ...full()], { mode });
-    assert.deepEqual(members(w), FIVE);
+    assert.deepEqual(members(w), PICKED);
     assert.ok(w.logs.some((l) => /跳過 #40：沒有設發版帳號，不帶版號那張/.test(l)));
   }
 });
@@ -174,7 +176,7 @@ test('#7160 還在確認留言的人是不是自己人：這一輪先不帶', ()
 });
 
 test('#7160 線上版：發版帳號從資料庫的開關讀，設了才帶版號那張', async () => {
-  for (const [releaser, seen] of [[BOT, /會開一包 5 張：#11 #12 #13 #14 #15，帶上版號合回 #40/], [null, /跳過 #40：沒有設發版帳號/]]) {
+  for (const [releaser, seen] of [[BOT, OPENS], [null, /跳過 #40：沒有設發版帳號/]]) {
     const c = cloudWorld({ board: 'test', pack: 'on', prs: [sync(), ...full()], tree: { 'collector/control/releaser': releaser } });
     assert.equal(await c.boot()(), 'done');
     assert.ok(c.logs.some((l) => seen.test(l)), c.logs.join('\n'));

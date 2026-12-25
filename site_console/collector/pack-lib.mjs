@@ -211,7 +211,7 @@ export function packBody(prs) {
     '## 說明',
     '合併包：下面每張都已各自簽核、自己的檢查全綠，先併到這支分支整包檢查一次，全綠後一次合進主線。這裡只有合併提交，沒有另外改程式；審查與說明看各張 PR。',
     '',
-    ...prs.map((p) => `- #${p.n}（\`${p.head}\`）${plain(p.title)}${p.sync ? '（自動發版檢查過，搭這一包進主線，不算在五張裡）' : ''}`),
+    ...prs.map((p) => `- #${p.n}（\`${p.head}\`）${plain(p.title)}${p.sync ? `（自動發版檢查過，搭這一包進主線，不算在 ${SIZE} 張裡）` : ''}`),
     '',
     ...prs.flatMap((p) => p.closes).map((n) => `Closes #${n}`),
     '',
