@@ -335,8 +335,8 @@ const TOK = "acc.token.issued-0123456789abcdef";
 const gateInfo = (origin: string, action: string) => ({ action, origin, hasKey: false, device: DEVICE, userHeader: "Bearer " + TOK, userAgent: "ua" });
 
 Deno.test("#4386 LIFF 來源打帳號動作：每個動作的結果都跟網頁版一樣（放行清單照放、禁止清單一律拒）", async () => {
-  const liff = webRig(() => SID).deps;
-  const web = { ...webRig(() => SID).deps, origins: [WEB] };
+  const liff = { ...webRig(() => SID).deps, pin: true };
+  const web = { ...webRig(() => SID).deps, origins: [WEB], pin: true };
   const actions = [...WEB_ALLOWED_ACTIONS, ...WEB_DENIED_ACTIONS, "沒有這個動作"];
   assert(actions.length > 20);
   for (const a of actions) {

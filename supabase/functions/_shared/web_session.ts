@@ -1,3 +1,4 @@
+import { handleDeviceWebPin, handleWebPinAction, pinNeeded, WEB_LOCKED_ALLOWED, WEB_PIN_ACTIONS, WEB_PIN_REQUIRED } from "./web_pin.ts";
 import { type AuthUser, bearerToken, type DropLink, type Reply } from "./account.ts";
 import { SIGN_HEADER, signedUserId } from "./owner_sign.ts";
 import { pushNoticeIfDue } from "./notice_push.ts";
@@ -23,6 +24,7 @@ export const WEB_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   "web_logout_all",
   "web_logout",
   "web_logout_node",
+  "web_pin_set", "web_pin_open", "web_lock",
   "room_list", "room_read", "room_post", "room_pin_get", "group_confirm_list", "group_invite_preview",
   "group_create", "group_rename", "group_leave", "group_invite_revoke", "group_invite_accept", "group_ai_remove",
   "asn_presence",
@@ -51,10 +53,10 @@ export function webWriteBlocked(action: string, body: unknown): boolean {
   return !!fields && !!o && fields.some((k) => k in o);
 }
 
-export const DEVICE_WEB_ACTIONS: ReadonlySet<string> = new Set(["device_web_sessions", "device_web_logout", "device_web_logout_all"]);
+export const DEVICE_WEB_ACTIONS: ReadonlySet<string> = new Set(["device_web_sessions", "device_web_logout", "device_web_logout_all", "device_web_pin_set"]);
 
 export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
-  "device_web_sessions", "device_web_logout", "device_web_logout_all",
+  "device_web_sessions", "device_web_logout", "device_web_logout_all", "device_web_pin_set",
   "register", "reissue", "liff_login", "liff_invite_preview", "invite", "site_record_write", "node_create", "node_claim", "node_rotate_key", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "cloud_channel_list", "cloud_channel_invite", "cloud_channels_report",
   "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_device_key", "node_update_request", "node_update_status",
   "device_code_start", "device_code_poll", "device_code_approve", "device_code_peek", "device_key_publish", "device_key_alert", "device_key_bind_start", "device_rename", "leave",
@@ -93,6 +95,7 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
     "send", "sent_status", "attach_init", "attach_commit", "attach_url", "room_post", "asn_presence", "tts", "tts_voices",
     "group_create", "group_rename", "group_leave", "group_invite_accept", "group_invite_revoke", "group_ai_remove",
     "device_code_peek", "web_sessions_list", "web_logout_all", "web_logout", "web_logout_node",
+    "web_pin_set", "web_pin_open", "web_lock",
   ],
   B: [
     "term_req_list", "term_req_decide",
@@ -105,7 +108,7 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
   ],
   C: ["term_view_report", "group_invite_create"],
   D: [
-    "device_web_sessions", "device_web_logout", "device_web_logout_all",
+    "device_web_sessions", "device_web_logout", "device_web_logout_all", "device_web_pin_set",
     "register", "reissue", "liff_login", "liff_invite_preview", "invite", "leave", "node_create", "node_claim", "node_rotate_key", "node_device_key",
     "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_update_request", "node_update_status",
     "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "cloud_channel_list", "cloud_channel_invite", "cloud_channels_report",
@@ -241,6 +244,7 @@ export interface WebDeps {
   rpc: Rpc;
   sha256Hex: (s: string) => Promise<string>;
   origins: readonly string[];
+  pin?: boolean;
   dropLinks?: (tenant: string, nodes: string[]) => Promise<unknown>;
 }
 
@@ -260,7 +264,7 @@ export interface WebNotice {
 
 export type WebGate =
   | { kind: "none" }
-  | { kind: "reply"; status: number; body: Record<string, unknown> }
+  | { kind: "reply"; status: number; body: Record<string, unknown>; first?: { me: WebMe; notice: WebNotice } }
   | { kind: "web"; me: WebMe; user: AuthUser; sessionId: string; notice: WebNotice | null };
 
 export interface WebRequestInfo {
@@ -346,13 +350,12 @@ export async function gateWebRequest(deps: WebDeps, r: WebRequestInfo): Promise<
     console.error("web verifyJwt", String(e));
   }
   if (!user) return reply(401, "unauthorized");
-  // 網頁請求一定要有 session_id；沒有一律拒絕（不是網頁來源的缺值不在這裡處理）
   const sessionId = user.sessionId && UUID.test(user.sessionId) ? user.sessionId.toLowerCase() : null;
   if (!sessionId) return reply(401, "unauthorized");
-  const allowed = r.action !== null && WEB_ALLOWED_ACTIONS.has(r.action);
+  const allowed = r.action !== null && WEB_ALLOWED_ACTIONS.has(r.action) && (!!deps.pin || !WEB_PIN_ACTIONS.has(r.action));
   const { data, error } = await deps.rpc("asn_relay_web_touch", {
     p_user: user.id, p_session: sessionId, p_device_hash: await deps.sha256Hex("asn-web-device:" + r.device),
-    p_label: browserLabel(r.userAgent), p_create: allowed,
+    p_label: browserLabel(r.userAgent), p_create: allowed, ...(deps.pin ? { p_pin: true } : {}),
   });
   if (error) { console.error("web_touch", error); return reply(500, "internal"); }
   const d = asRecord(data);
@@ -370,14 +373,12 @@ export async function gateWebRequest(deps: WebDeps, r: WebRequestInfo): Promise<
   const me = parseMe(d.node);
   if (!me) return reply(500, "internal");
   if (!allowed) return reply(403, WEB_FORBIDDEN);
-  return { kind: "web", me, user, sessionId, notice: d.created === true && d.first === true ? parseNotice(d.notice) : null };
+  const notice = d.created === true && d.first === true ? parseNotice(d.notice) : null;
+  const need = deps.pin && !WEB_LOCKED_ALLOWED.has(r.action ?? "") ? pinNeeded(d) : null;
+  if (need) return { kind: "reply", status: 403, body: { error: WEB_PIN_REQUIRED, ...need }, ...(notice ? { first: { me, notice } } : {}) };
+  return { kind: "web", me, user, sessionId, notice };
 }
 
-/**
- * 網頁登入的憑證只能走網頁路線：不是網頁路線的請求若帶著網頁登入的憑證（登入憑證標頭，或帳號動作的 Authorization），
- * 一律擋下。回 "web"＝是網頁的憑證（呼叫端回 403）、"error"＝查不出來（呼叫端回 500，寧可擋）。
- * 憑證沒有 session_id（電腦與手機的舊憑證）就不是網頁的憑證。
- */
 export async function webCredentialCheck(
   deps: Pick<WebDeps, "verifyJwt" | "rpc">,
   tokens: readonly (string | null | undefined)[],
@@ -447,15 +448,16 @@ const nodeOfBody = (b: unknown): string | null => {
 };
 
 export async function handleWebAction(
-  deps: Pick<WebDeps, "rpc">,
+  deps: Pick<WebDeps, "rpc" | "pin">,
   action: string,
   who: { user: AuthUser; sessionId: string; me: { id: string } },
   body: () => Promise<unknown> = () => Promise.resolve(null),
 ): Promise<ActionReply | null> {
+  if (WEB_PIN_ACTIONS.has(action)) return await handleWebPinAction(deps.rpc, action, { userId: who.user.id, sessionId: who.sessionId }, await body());
   if (action === "web_sessions_list") {
     const { data, error } = await deps.rpc("asn_relay_web_sessions_list", { p_user: who.user.id, p_session: who.sessionId });
     if (error) { console.error("web_sessions_list", error); return { status: 500, body: { error: "internal" }, bellTopics: [] }; }
-    return { status: 200, body: { sessions: Array.isArray(data) ? data : [] }, bellTopics: [] };
+    return { status: 200, body: { sessions: Array.isArray(data) ? data : [], ...(deps.pin ? { pin: true } : {}) }, bellTopics: [] };
   }
   if (action === "web_logout_all") {
     const { data, error } = await deps.rpc("asn_relay_web_logout_all", { p_user: who.user.id });
@@ -473,7 +475,7 @@ export async function handleWebAction(
 }
 
 export async function handleDeviceWebAction(
-  deps: Pick<WebDeps, "rpc" | "verifyJwt">,
+  deps: Pick<WebDeps, "rpc" | "verifyJwt" | "pin">,
   me: { id: string },
   action: string,
   signHeader: string | null,
@@ -484,8 +486,9 @@ export async function handleDeviceWebAction(
   if (action === "device_web_sessions") {
     const r = await callRpc(deps, "asn_relay_device_web_sessions", { p_user: user, p_actor: me.id });
     if (!("data" in r)) return r;
-    return { status: 200, body: { sessions: Array.isArray(r.data.sessions) ? r.data.sessions : [] }, bellTopics: [] };
+    return { status: 200, body: { sessions: Array.isArray(r.data.sessions) ? r.data.sessions : [], ...(deps.pin ? { pin: true } : {}) }, bellTopics: [] };
   }
+  if (action === "device_web_pin_set" && deps.pin) return await handleDeviceWebPin(deps.rpc, me.id, user, body);
   const fn = "asn_relay_device_web_logout";
   let args: { p_node: string | null; p_all: boolean };
   if (action === "device_web_logout") {
