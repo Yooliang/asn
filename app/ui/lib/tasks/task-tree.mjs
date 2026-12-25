@@ -23,17 +23,13 @@ export const TREE_TEXT = Object.freeze({
   muxNone: '沒有在運行',
 })
 
-/** 重啟確認框的字。prefix 是別台設備才加的主詞（例如「某台電腦」的），這台自己不給。
- *  pending：上次重啟終端服務失敗、還沒接回的代理數。名單只放記憶體，重啟 ASN 就沒了，所以有人沒接回時整句換成提醒（確認鈕照樣能按，讓本人決定） */
 export const restartAsnText = (prefix = '', pending = 0) =>
   pending > 0
-    ? `重啟${prefix} ASN？還有 ${pending} 位代理沒接回，重啟 ASN 會讓這份名單遺失。請先在這台的工作管理員重按「重啟終端服務」把他們接回，再重啟 ASN。`
+    ? `重啟${prefix} ASN？還有 ${pending} 位代理沒接回，重啟 ASN 會讓這份名單遺失。請先在這台的工作管理員，按終端服務那一列的「${TREE_TEXT.restart}」把他們接回，再重啟 ASN。`
     : `重啟${prefix} ASN？收發室會暫時斷線，代理視窗不受影響，之後會自動連回。`
 export const restartMuxText = (n, prefix = '') => `重啟${prefix}終端服務？底下所有代理（${n} 個）會暫時斷線，之後會自動連回。`
-/** 終端服務沒有在跑時的確認字（n＝還沒接回的代理數） */
 export const restartMuxNoneText = (n, prefix = '') => (n > 0 ? `重啟${prefix}終端服務？還有 ${n} 位代理沒接回，重啟後會自動連回。` : `重啟${prefix}終端服務？目前沒有在運行，按下後會重新啟動。`)
 
-/** 沒有終端服務在跑時的佔位鍵與那一列（pid 0＝沒有程序） */
 export const MUX_NONE_KEY = 'mux:none'
 const muxNoneRow = () => ({ kind: 'mux', name: '終端服務', engine: '', pid: 0, memory_bytes: null, started_ms: null, status: null, detail: null, by_asn: true, cwd: '', session_id: null, term_id: null, live: false, inside: null, mux_pid: null })
 

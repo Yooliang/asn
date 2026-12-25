@@ -11,6 +11,7 @@ import { NODE_ID_RE as NODE_ID, ROOM_ID_RE as ROOM_ID, UUID_RE as UUID } from ".
 import { liffOrigins } from "./liff_login.ts";
 import { PARTNER_ID_RE } from "./partner_name.ts";
 import { ASK_CARDS_DEFAULT, CARDS_MAX, EXEC_CARDS_DEFAULT, withCardDefaults } from "./card_quota.ts";
+import { replySeq } from "./rooms.ts";
 
 export const GROUP_ACTIONS = new Set([
   "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",
@@ -28,6 +29,7 @@ export type GroupDeps = {
   newCode: () => string;
   web?: boolean;
   liffInviteBase?: string | null;
+  afterPost?: (room: string, seq: number | null) => void;
 };
 
 export const INVITE_LINK_BASE = "https://myasn.app/i/";
@@ -121,7 +123,6 @@ export function signedRpc(
 
 export const inviteLink = (code: string) => INVITE_LINK_BASE + code;
 
-export const MEMBER_PERM_MAX = "view";
 export const AI_NOTE_MAX = 50;
 export const CONSENT_VERSION = "2993-v9";
 export { ASK_CARDS_DEFAULT, CARDS_MAX, EXEC_CARDS_DEFAULT } from "./card_quota.ts";
@@ -166,7 +167,7 @@ export const CARD_FIND_MAX = 40;
 const cardCountOr = (v: unknown, fallback: number) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= CARDS_MAX ? v : fallback;
 
 export const inviteCaps = (liffBase: string | null, mine: { ask?: unknown; exec?: unknown } | null = null) => ({
-  line_invite: liffBase !== null, perm_max: MEMBER_PERM_MAX,
+  line_invite: liffBase !== null,
   ask_cards_default: cardCountOr(mine?.ask, ASK_CARDS_DEFAULT), exec_cards_default: cardCountOr(mine?.exec, EXEC_CARDS_DEFAULT),
 });
 
@@ -214,6 +215,10 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
     const out = { ...data };
     delete out.bell_topics;
     return { status: 200, body: shape ? shape(out) : out };
+  };
+  const posted = (r: Reply, room: unknown): Reply => {
+    if (r.status === 200 && typeof room === "string" && ROOM_ID.test(room)) deps.afterPost?.(room, replySeq(r.body?.seq));
+    return r;
   };
 
   switch (action) {
@@ -273,7 +278,8 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
     case "group_invite_accept": {
       if (typeof b.code !== "string" || !INVITE_CODE_RE.test(b.code)) return groupFail("bad_request");
       const fn = action === "group_invite_preview" ? "asn_relay_group_invite_preview" : "asn_relay_group_invite_accept";
-      return await run(fn, { ...base, p_code_hash: await deps.sha256Hex(b.code) });
+      const r = await run(fn, { ...base, p_code_hash: await deps.sha256Hex(b.code) });
+      return action === "group_invite_accept" && r.body?.joined !== true ? posted(r, r.body?.room_id) : r;
     }
     case "group_upgrade": {
       const node = b.node === undefined ? me.id : b.node;
@@ -285,30 +291,31 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
         || !extra || extra.length < 1 || seed === null || name === false || (typeof name === "string" && badGroupName(name))) {
         return groupFail("bad_request");
       }
-      return await run("asn_relay_group_upgrade", { ...base, p_src_node: node, p_src_agent: agent, p_seed: seed, p_name: name, p_extra: extra });
+      const r = await run("asn_relay_group_upgrade", { ...base, p_src_node: node, p_src_agent: agent, p_seed: seed, p_name: name, p_extra: extra });
+      return posted(r, r.body?.id);
     }
     case "group_rename": {
       const r = room(b.room);
       const name = typeof b.name === "string" ? b.name.trim() : "";
       if (!r || badGroupName(name)) return groupFail("bad_request");
-      return await run("asn_relay_group_rename", { ...base, p_room: r, p_title: name });
+      return posted(await run("asn_relay_group_rename", { ...base, p_room: r, p_title: name }), r);
     }
     case "group_leave": {
       const r = room(b.room);
       if (!r) return groupFail("bad_request");
-      return await run("asn_relay_group_leave", { ...base, p_room: r });
+      return posted(await run("asn_relay_group_leave", { ...base, p_room: r }), r);
     }
     case "group_ai_add": {
       const r = room(b.room);
       const keys = keyList(b.keys, 10);
       if (!r || !keys || keys.length < 1) return groupFail("bad_request");
-      return await run("asn_relay_group_ai_add", { ...base, p_room: r, p_keys: keys });
+      return posted(await run("asn_relay_group_ai_add", { ...base, p_room: r, p_keys: keys }), r);
     }
     case "group_member_remove": {
       const r = room(b.room);
       const m = typeof b.member === "string" ? /^x:(.+)$/.exec(b.member) : null;
       if (!r || !m || !UUID.test(m[1])) return groupFail("bad_request");
-      return await run("asn_relay_group_member_remove", { ...base, p_room: r, p_ref: m[1] });
+      return posted(await run("asn_relay_group_member_remove", { ...base, p_room: r, p_ref: m[1] }), r);
     }
     case "group_member_update": {
       const r = room(b.room);
@@ -321,7 +328,7 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
     case "group_ai_remove": {
       const r = room(b.room);
       if (!r || !validWindowKey(b.key)) return groupFail("bad_request");
-      return await run("asn_relay_group_ai_remove", { ...base, p_room: r, p_key: b.key });
+      return posted(await run("asn_relay_group_ai_remove", { ...base, p_room: r, p_key: b.key }), r);
     }
     case "group_allow_others": {
       const r = room(b.room);
@@ -331,7 +338,7 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
     case "group_confirm_decide": {
       const r = room(b.room);
       if (!r || typeof b.id !== "string" || !UUID.test(b.id) || typeof b.approve !== "boolean") return groupFail("bad_request");
-      return await run("asn_relay_group_confirm_decide", { ...base, p_room: r, p_id: b.id, p_approve: b.approve });
+      return posted(await run("asn_relay_group_confirm_decide", { ...base, p_room: r, p_id: b.id, p_approve: b.approve }), r);
     }
     case "group_confirm_list": {
       const r = room(b.room);
@@ -371,15 +378,15 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
       if (typeof b.ai !== "string" || !PARTNER_ID_RE.test(b.ai)) return groupFail("bad_request");
       const set = b.set === true;
       if (typeof n !== "number" || !Number.isInteger(n) || n < (set ? 0 : 1) || n > CARDS_MAX) return groupFail("bad_request");
-      return await run("asn_relay_group_card_grant", {
+      return posted(await run("asn_relay_group_card_grant", {
         ...base, p_room: r, p_member: b.member, p_ai_partner: b.ai, p_kind: b.kind, p_count: n, p_max: CARDS_MAX, p_set: set,
         p_ask_default: ASK_CARDS_DEFAULT, p_exec_default: EXEC_CARDS_DEFAULT,
-      });
+      }), r);
     }
     case "group_card_submit": {
       const r = room(b.room);
       if (!r || typeof b.id !== "string" || !UUID.test(b.id) || typeof b.submit !== "boolean") return groupFail("bad_request");
-      return await run("asn_relay_group_card_submit", { ...base, p_room: r, p_id: b.id, p_submit: b.submit, p_exec_default: EXEC_CARDS_DEFAULT });
+      return posted(await run("asn_relay_group_card_submit", { ...base, p_room: r, p_id: b.id, p_submit: b.submit, p_exec_default: EXEC_CARDS_DEFAULT }), r);
     }
   }
   return groupFail("not_found");
