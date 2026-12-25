@@ -48,6 +48,7 @@ import { createReloginWatch, roomsNoteText, rosterUnreadText } from '../../lib/a
 import { NOTICE_ID, NOTICE_TAB, withoutNoticeTabs } from '../../lib/notice/notice.mjs'
 import { waitsChoice } from '../../lib/notice/ask-box.mjs'
 import { withoutAsn } from '../../lib/roster/roster.mjs'
+import { createNameKeeper, createRowKeeper } from '../../lib/roster/keep-rows.mjs'
 import { watchUpdateProgress } from '../../lib/core/progress-events.mjs'
 import { pruneRemoved } from '../../lib/device/device-order.mjs'
 import { withProgress } from '../../lib/update/update.mjs'
@@ -229,15 +230,14 @@ if (!info.shot) {
   })
 }
 
-// ---------- 群組（真人好友與群組）：群組在名單的「群組」分頁，點進去在對話分頁（整合）或對話視窗（分開）聊 ----------
-// 群組對話用「假夥伴」接上既有的對話窗：id 是 room:<群組代號>。發言、讀取、同意／拒絕都走 Rust 指令並帶本人簽章
 export const groupApi = createGroupApi(invoke)
-const roomPollCounter = createRoomPollCounter()   // 群組輪詢本機計數（#2161 F3）：每分鐘一行 [ASN] 群組輪詢計數 寫進 ui.log
-export const hub = createRoomHub({ counter: roomPollCounter, invoke, groupApi, selfNode: info.node, windowName: info.window_name, roomApi: roomsApi, photos: true, reactive, visible: rid => chatShownId(roomChatId(rid)), onRooms: r => reloginWatch.noteRooms(r), onFail: e => reloginWatch.noteError(e) })   // 只有正在看的群組才標已讀（背景分頁、視窗看不到都不標）
+const roomPollCounter = createRoomPollCounter()
+export const hub = createRoomHub({ counter: roomPollCounter, invoke, groupApi, selfNode: info.node, windowName: info.window_name, roomApi: roomsApi, photos: true, reactive, visible: rid => chatShownId(roomChatId(rid)), onRooms: r => reloginWatch.noteRooms(r), onFail: e => reloginWatch.noteError(e) })
 export const roomRows = computed(() => hub.rows())
-export const roomsNote = computed(() => roomsNoteText(hub.st))   // 群組清單原位的說明（讀不到、或登入失效只列得出這台的群組）；正常時是空字串
-export const roomFriends = computed(() => roomRows.value.map(r => ({ ...roomPseudoFriend(r), unread: r.unread })))
-export const openedRooms = new Set()   // 開過的群組對話（整合模式的分頁、分開模式的視窗）：這些要持續讀新訊息
+export const roomsNote = computed(() => roomsNoteText(hub.st))
+const keepRooms = createRowKeeper()
+export const roomFriends = computed(() => keepRooms(roomRows.value.map(r => ({ ...roomPseudoFriend(r), unread: r.unread }))))
+export const openedRooms = new Set()
 let uncoveredUnwatched = false
 const readUncovered = () => {
   const id = ui.active
@@ -258,7 +258,11 @@ export async function rosterRetry() {
   try { await core.refreshRoster() } finally { rosterBusy.value = false }
 }
 
+const keepFriends = createRowKeeper()
+const keepNames = createNameKeeper()
 export const friends = ref([])
+const friendNames = computed(() => keepNames(friends.value))
+export const paneNames = f => (f.pending || f.entryKind === 'process' ? friends.value : friendNames.value)
 watch([() => friends.value, () => devPrefs.deviceRemoved], () => { const next = pruneRemoved(devPrefs.deviceRemoved, friends.value, { selfNode: info.node, cloudOnline: cloudOnline.value }); if (next.length !== devPrefs.deviceRemoved.length) devPrefs.deviceRemoved = next }, { deep: true })
 export const nodeOrder = ref([])
 export const asnBadge = node => deviceAsn(asnMap.value[node])
@@ -278,7 +282,7 @@ export const beingViewed = ref([])
 export const pendingRows = ref([])
 export const sync = () => {
   const s = core.snapshot()
-  friends.value = s.friends
+  friends.value = keepFriends(s.friends)
   nodeOrder.value = s.nodeOrder
   asnMap.value = s.asn ?? {}; asnLastMap.value = s.asnLast ?? {}; cloudOnline.value = s.cloudOnline ?? []; cloudStateMap.value = s.cloudState ?? {}
   nodeNames.value = s.nodeNames ?? {}
