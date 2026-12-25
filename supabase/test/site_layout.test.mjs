@@ -117,7 +117,7 @@ test('外部資源檢查：發版腳本改寫後的首頁仍符合；外部腳�
 
 test('頁尾連結各頁一致，用語不出現舊名詞', () => {
   const foot = files.filter(f => PAGES[f].parts.includes('footer')).map(f => section(pageHtml(f), 'footer'))
-  assert.equal(foot.length, 2)
+  assert.equal(foot.length, 3)
   for (const h of foot) assert.equal(h, foot[0])
   for (const f of files) assert.ok(!pageHtml(f).includes('收發室'), f)
   assert.ok(!read('site_official/make-layout.mjs').split('\n').some(l => l.includes('收發室') && !l.startsWith('//')))
@@ -199,4 +199,13 @@ test('所有子頁盤點：有自己 <header> 的頁面都在共用清單裡', (
     }
     if (/<header[\s>]/.test(fs.readFileSync(abs, 'utf8'))) assert.ok(PAGES[rel]?.parts.includes('header'), `${rel} 有自己的 <header>，請改用共用版面`)
   }
+})
+
+test('網址打錯時看到自己的中文頁：有回首頁和下載，不讓搜尋引擎收錄', () => {
+  const html = pageHtml('404.html')
+  const main = /<main[\s\S]*?<\/main>/.exec(html)[0]
+  assert.match(main, /找不到這一頁/)
+  for (const href of ['/', '/#download']) assert.ok(main.includes(`href="${href}"`), `要能走到 ${href}`)
+  assert.match(html, /<meta name="robots" content="noindex">/)
+  for (const m of html.matchAll(/(?:src|href)="([^"]*)"/g)) assert.ok(/^(?:\/|mailto:)/.test(m[1]), `${m[1]}：任何深度的網址都會看到這頁，不能用相對路徑`)
 })
