@@ -7,10 +7,7 @@ use serde_json::{json, Value};
 use std::path::Path;
 use tauri::{AppHandle, State};
 
-#[path = "account/computer_name.rs"]
-mod computer_name;
-pub use computer_name::{computer_name, this_computer_name};
-
+/// 後台回的錯誤碼 → 給人看的話
 pub fn error_text(code: &str) -> String {
     match code {
         "unauthorized" => "登入已失效，請重新登入",
@@ -128,8 +125,16 @@ pub fn claim_outcome(r: Result<Value, CallErr>) -> BindOutcome {
     }
 }
 
-
 pub const DEVICE_FALLBACK: &str = if cfg!(target_os = "android") { "我的手機" } else { "我的電腦" };
+
+#[path = "account/hostname.rs"]
+mod hostname;
+
+pub fn computer_name(env: impl Fn(&str) -> Option<String>) -> String {
+    let raw = env("COMPUTERNAME").or_else(|| env("HOSTNAME")).or_else(hostname::read).unwrap_or_default();
+    let clean: String = raw.chars().filter(|c| !c.is_control()).collect::<String>().trim().chars().take(40).collect();
+    if clean.is_empty() { DEVICE_FALLBACK.to_string() } else { clean }
+}
 
 pub fn load_or_create_device_id(data_dir: &Path) -> Result<String, String> {
     let f = data_dir.join("device_id");
@@ -583,7 +588,7 @@ pub async fn bind_this(app: &App, auth: &AuthState) -> Result<BindOutcome, Strin
         return Ok(claim_outcome(call(&c.client, &c.relay_url, &token, "node_claim", Some(&id.key), json!({})).await));
     }
     call(&c.client, &c.relay_url, &token, "account_bootstrap", None, json!({})).await?;
-    let name = this_computer_name();
+    let name = computer_name(|k| std::env::var(k).ok());
     let device_id = load_or_create_device_id(&app.data_dir)?;
     let v = call(&c.client, &c.relay_url, &token, "node_create", None, json!({ "name": name, "machine": name, "device_id": device_id })).await?;
     let id = v.get("id").and_then(Value::as_str).unwrap_or("");
