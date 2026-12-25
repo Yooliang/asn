@@ -236,7 +236,6 @@ fn 外來訊息的確認框_手機只有兩顆按鈕_文字不含位址_沒有�
     assert!(!t.text.contains("uds:") && !t.text.contains("pipe") && !t.text.contains("Deliver"), "{}", t.text);
     assert!(t.text.lines().any(|l| l.chars().count() == 20 && l.chars().all(|c| c == '─')), "有分隔線");
     assert_ne!(phone_text(&owned.replace("trust=member", "trust=other")).unwrap().text, t.text);
-    // 摘要看不到的地方不同（總字數）：摘要一樣，綁進雜湊的內文不同
     let at = owned.rfind(" chars total").expect("框裡有總字數");
     let other = format!("{}0{}", &owned[..at], &owned[at..]);
     assert_ne!(other, owned, "樣本要有總字數那一行");

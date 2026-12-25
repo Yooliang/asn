@@ -46,9 +46,7 @@ pub(super) fn held_options(text: &str) -> (Vec<ClaudeOption>, usize) {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct HeldView {
     pub sender: Option<String>,
-    /// 訊息前幾行
     pub body: Vec<String>,
-    /// 框裡寫的總行數（比顯示的多時，代表還有沒列出來的）
     pub more_lines: Option<u32>,
 }
 
