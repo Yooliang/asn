@@ -56,7 +56,7 @@ export const dnoticeProbeSource = ({ dnotice }) => `(async () => {
     if (document.querySelector('.asn-notice-feed.list, .nt-row, .asn-notice-detail')) return { ok: false, why: '窄視窗不該再有電腦版的通知清單或右邊內容' };
     const nChips = [...page().querySelectorAll('.nt-chips .nt-chip')].map(e => e.textContent.trim()).join('／');
     if (nChips !== '全部／卡住／登入／額度／安全／交接／其他') return { ok: false, why: '窄視窗通知頁的分類小籤不對：' + nChips };
-    if (!page().querySelector('.nt-chips > .nt-all:last-child')) return { ok: false, why: '窄視窗通知頁分類列最後面找不到「全部標為已讀」' };
+    if (page().querySelector('.nt-all')) return { ok: false, why: '窄視窗通知頁已自動標已讀，不該再有「全部標為已讀」' };
     if (bubbles().length !== 4) return { ok: false, why: '通知頁應有 4 則氣泡，實際 ' + bubbles().length };
     if (page().querySelector('.msg .m-body b') || !page().textContent.includes('<b>不認得</b>')) return { ok: false, why: '通知內容沒有用純文字顯示' };
     if (page().querySelector('textarea, .compose-row')) return { ok: false, why: '通知頁不該有輸入列' };

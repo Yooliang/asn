@@ -320,11 +320,10 @@ test('失敗後資料太舊的黃點與說明照舊保留（只有計算中才�
 
 test('獨立對話視窗接線：chat.html 也傳帳號查詢與交接次數上限，名單視窗把它們放進名單快照', () => {
   assert.match(read('ui/pages/chat/chat.html'), /:usage-api="usageApi" :usage-account="usageAccount" :compact-limit="compactLimit"/)
-  assert.match(read('ui/pages/chat/chat.js'), /usageAccountFromShare\(fr, snap\.value\?\.usageAccounts\)/); assert.doesNotMatch(read('ui/pages/chat/chat.js'), /snap\.value\?\.usageAccounts\?\.\[/, '不再直接讀快照（會漏掉本機旗標）'); assert.match(read('ui/pages/chat/chat.js'), /snap\.value\?\.compactLimit/)
+  assert.match(read('ui/pages/chat/chat.js'), /usageAccountFromShare\(fr, snap\.value\?\.usageAccounts, caps\.accountRoster\)/); assert.doesNotMatch(read('ui/pages/chat/chat.js'), /snap\.value\?\.usageAccounts\?\.\[/, '不再直接讀快照（會漏掉本機旗標）'); assert.match(read('ui/pages/chat/chat.js'), /snap\.value\?\.compactLimit/)
   assert.match(read('ui/pages/list/core-roster.mjs'), /usageAccounts: usageShare\.value\.accounts, compactLimit: usageShare\.value\.compactLimit/)
   const listJs = read('ui/pages/list/list.js')
-  assert.match(listJs, /const next = \{ accounts: Object\.fromEntries\(friends\.value\.map\(f => \[f\.id, usageAccountOf\(f, accounts\.state\.roster\)\]\)/)
-  // 無限迴圈守門：sync() 自己會重新指派 friends，監看 friends 的這段只能在算出來的內容真的變了才呼叫 sync（#2714 的 build 因此全部名單頁端到端逾時）
+  assert.match(listJs, /const next = \{ accounts: Object\.fromEntries\(friends\.value\.map\(f => \[f\.id, usageAccountOf\(f, accounts\.state\.roster, caps\.accountRoster\)\]\)/)
   const w = listJs.slice(listJs.indexOf('watch([friends, () => accounts.state.roster, compactLimit]'))
   const guard = w.indexOf('if (key === usageShareKey) return'), call = w.indexOf('sync()')
   assert.ok(guard > 0 && call > guard, '先比對內容沒變就 return，之後才 sync()')

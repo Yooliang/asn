@@ -1,8 +1,8 @@
 import type { Register } from 'claude-code'
 import { bashTargets, buildSendArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, type SendConfig, type StopLike } from './lib'
-import { createOutbox, createTurns, failedText, isOwner, MISSED_BODY, ownerNote, remindText, type Mail, type OutboxIo, type SegmentOutcome } from './turns'
+import { createOutbox, createTurns, failedText, isOwner, MISSED_BODY, noticeBody, ownerNote, remindText, type Mail, type OutboxIo, type SegmentOutcome } from './turns'
 import { ABANDONED_NOTE, createControl, POLL_MS, SUBMIT_AS_USER, SUBMIT_WAIT } from './control'
-import { agentsWithin, createStatus, questionDetail, questionPrompt } from './status'
+import { agentsWithin, createStatus, effortOf, effortSaid, questionDetail, questionPrompt } from './status'
 
 const TOOL = 'mcp__asn__asn_send'
 
@@ -177,7 +177,7 @@ export const register: Register = (on, options) => {
     }
     const to = (sent.to ?? '').trim()
     const outcome = e.agentId === undefined && to ? await outbox.tool(to, sent.body ?? '', (sent.reply_to ?? '').trim().toLowerCase(), run) : (await run()) ? 'sent' : 'failed'
-    if (outcome !== 'failed') turns.replied({ to: sent.to, replyTo: sent.reply_to })
+    if (outcome !== 'failed') turns.replied({ to: sent.to, replyTo: sent.reply_to }, e.agentId === undefined)
     if (outcome === 'duplicate') return { result: '已寄過：這一輪已經寄出同樣內容給同一位收件人，沒有重寄' } as never
     const ok = outcome === 'sent'
     const text = ok ? r.stdout.trim() : `asn_send 失敗（exit ${r.exitCode}）：${(r.stderr || r.stdout).trim()}`
@@ -189,7 +189,7 @@ export const register: Register = (on, options) => {
       const why = guardBash(e.command)
       if (why) return { deny: why }
       const r = await next(e)
-      if (!(r as { isError?: boolean } | undefined)?.isError) for (const t of bashTargets(e.command)) turns.replied(t)
+      if (!(r as { isError?: boolean } | undefined)?.isError) for (const t of bashTargets(e.command)) turns.replied(t, e.agentId === undefined)
       return r
     }).catch(($, e, next) => (next.called ? next(e) : { deny: 'asn 寄信守門發生內部錯誤' }))
   }
@@ -216,7 +216,7 @@ export const register: Register = (on, options) => {
 
   on('classic.Stop', async ($, e, next) => {
     stopSeen = { background_tasks: e.background_tasks, session_crons: e.session_crons }
-    // #1368：有背景工作時取子代理／teammate 的在跑／閒置（最多等 300ms；拿不到就退回只看 background_tasks）
+    void st.setEffort({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() }, effortOf(e.effort?.level))
     const agents = e.background_tasks?.length ? await agentsWithin(() => $.agent.list(), ms => $.clock.sleep(ms)) : undefined
     st.stop({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() }, { background_tasks: e.background_tasks, session_crons: e.session_crons, agents })
     return next(e)
@@ -246,12 +246,12 @@ export const register: Register = (on, options) => {
           if ('body' in plan) await send(out.auto, plan.body, plan.expects_reply)
         }
         const why = planAutoReply(e.reason, '', undefined, false)
-        for (const m of out.notices) await send(m, e.reason !== 'answer' && 'body' in why ? why.body : MISSED_BODY, false)
+        for (const m of out.notices) await send(m, noticeBody(e.reason !== 'answer' && 'body' in why ? why.body : MISSED_BODY, m.count), false)
         const asks = [...(out.remind.length > 0 ? [remindText(out.remind)] : []), ...(unsent.length > 0 ? [failedText(unsent)] : [])]
         if (asks.length > 0) {
           const missed = async () => {
             $.ui.log('asn 回信提醒送不出去，改寄通知給寄件人')
-            for (const m of turns.giveUp(out.remind)) await send(m, MISSED_BODY, false)
+            for (const m of turns.giveUp(out.remind)) await send(m, noticeBody(MISSED_BODY, m.count), false)
           }
           void Promise.resolve()
             .then(() => $.prompt.submit({ text: asks.join('\n\n') }))
@@ -305,10 +305,13 @@ export const register: Register = (on, options) => {
     }
   }).catch(($, e, next) => next(e))
 
-  // 控制檔排進去的指令真正執行前再確認一次：橋已逾時刪掉控制檔（或換了 id）就不執行（見 control.ts gate）
   on('command.run', async ($, e, next) => {
     const io = { home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: (p: string) => $.fs.read(p), write: (p: string, t: string) => $.fs.write(p, t), sid: () => $.session.id(), log: (t: string) => $.ui.log(t), root: $.plugin.root }
-    if (await ctl.gate(io, e)) return next(e)
+    if (await ctl.gate(io, e)) {
+      const ran = await next(e)
+      if (e.command === 'effort') void st.setEffort({ ...io, model: () => $.session.model(), usage: () => $.session.usage() }, effortSaid(ran?.text))
+      return ran
+    }
     return { text: `ASN ${ABANDONED_NOTE}，這個遠端指令沒有執行` }
   }).catch(($, e, next) => next(e))
 
