@@ -31,8 +31,8 @@ fn read(file: &Path, now: u64) -> Option<(String, Vec<String>)> {
 }
 
 impl Unsure {
-    pub fn find(work_dir: &Path, name: &str, now: u64) -> Self {
-        let file = work_dir.join("unsure").join(name);
+    pub fn find(work_dir: &Path, mark: &str, now: u64) -> Self {
+        let file = work_dir.join("unsure").join(mark);
         let (client_id, files) = match read(&file, now) {
             Some((id, files)) => (id, Some(files)),
             None => (crate::relay::new_client_id(), None),
