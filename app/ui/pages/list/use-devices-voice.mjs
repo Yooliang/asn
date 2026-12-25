@@ -27,7 +27,7 @@ import { NARROW_VIEW_BASE, VIEW_BASE } from '../../lib/core/core.mjs'
 import { authApi, cliLoginApi, invoke, linkApi, makeAccountsApi, mobileAccountApi, PHONE_ACCOUNT_CMDS, voiceApi } from '../../lib/core/tauri.mjs'
 import { accountSwitchApi } from './ops-transport.mjs'
 import { acctRowRun } from '../../lib/mobile/mobile-acct.mjs'
-import { caps, isPhone, shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
+import { caps, isPhone, isWeb, shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { cliInstalled } from '../../lib/partner/partner.mjs'
 import { submenuNext } from '../../lib/roster/menu-place.mjs'
 import { NOTICE_TAB, isNoticeFriend } from '../../lib/notice/notice.mjs'
@@ -48,6 +48,7 @@ import {
 } from '../../lib/device/new-computer-guide.mjs'
 import { DEVICE_TEXT, moveDevice, visibleRows } from '../../lib/device/device-order.mjs'
 import { narrowPageHead, narrowPageTitle } from '../../lib/roster/narrow-settings.mjs'
+import { withCloudKeys } from '../../lib/settings/wide-device.mjs'
 import { createUsageUi } from '../../lib/account/usage.mjs'
 import { keepsVoiceCfg, saveVoicePatch, sttStatusText } from '../../lib/voice/voice-prefs.mjs'
 import { reactive, ref, computed, watch, onBeforeUnmount } from './boot.mjs'
@@ -75,7 +76,7 @@ import { adI, ads, isTermTab, pageFail, termTabItem, terms } from './ads-terms.m
 
 const sortState = () => reactive({ key: '', over: '', after: false })
 
-export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPinned, shown, selfHasUpload, avMenu, playView }) {
+export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPinned, shown, selfHasUpload, avMenu, cloudClaim, playView }) {
     const catSub = key => catSummary(key, {
       devices: visibleRows(deviceTree.value),
       hasUpload: selfHasUpload.value, nowPlayingOn: showNowPlaying.value, accountCount: rosterAccountCount(rosterView(accounts.state.roster), accounts.state.list.length + accounts.state.grok.length + (accounts.state.codex ? 1 : 0)), accountCurrent: accounts.state.current?.email ?? '',
@@ -94,7 +95,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     if (caps.perfTrace) perf.install({ core, narrowBack }, { perfLog: phoneShell?.perfLog, context: () => paneOnly.value === 'chat' ? '對話頁' : `${paneOnly.value === 'list' ? '名單頁' : '寬版'}（${TOP_TABS.find(t => t.key === topOf(tab.value))?.label ?? '其他'}分頁）` })
     const fourthViewing = computed(() => narrowFourthSt.viewing && paneOnly.value === 'list')
     const fourthLabel = computed(() => (paneOnly.value === '' ? null : narrowFourthLabel(narrowFourthSt.fourth, narrowSetSt)))
-    const fourthHead = computed(() => narrowPageHead(narrowFourthSt.fourth?.page, { devices: deviceTree.value, hiddenTag: DEVICE_TEXT.hiddenTag }))
+    const fourthHead = computed(() => narrowPageHead(narrowFourthSt.fourth?.page, { devices: withCloudKeys(deviceTree.value, cloudClaim), hiddenTag: DEVICE_TEXT.hiddenTag }))
     const fourthTitle = computed(() => narrowPageTitle(narrowFourthSt.fourth?.page, { acctTab: narrowSetSt.acctTab }))
     const lastChat = ref(normalizeLastChat(savedMe.lastChat))
     const chatTab = createNarrowChatTab({
@@ -387,7 +388,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     watch(() => accounts.state.reports, () => authPending.settle(), { deep: true })
     const deviceTree = computed(() => withDeviceBuddies(buildDeviceTree({
       cloudNodes: cloudMem.value,
-      friends: friends.value, nodeNames: nodeNames.value, nodeFacts: nodeFacts.value, nodeKinds: nodeKinds.value, version: info.version ?? '', nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, selfNode: info.node, asn: asnMap.value, asnLast: asnLastMap.value, cloudOnline: cloudOnline.value, cloudState: cloudStateMap.value, launchers: {
+      friends: friends.value, nodeNames: nodeNames.value, nodeFacts: nodeFacts.value, nodeKinds: nodeKinds.value, selfIsWeb: isWeb, version: info.version ?? '', nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, selfNode: info.node, asn: asnMap.value, asnLast: asnLastMap.value, cloudOnline: cloudOnline.value, cloudState: cloudStateMap.value, launchers: {
         ...remoteLaunchers.value,
         [info.node]: { profiles: partnerModels.value.filter(m => m.installed).map(m => ({ id: m.profileId ?? m.id })), detected: Object.keys(cliTools.value).length > 0 },
       }, machines: remoteMachines.value,

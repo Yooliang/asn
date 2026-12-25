@@ -10,7 +10,7 @@ import { applyMention, markMentions, mentionOptions, mentionQuery } from '../men
 import { KEYS_TEXT, joinWrapped, findLoginUrls, findNumberedOptions, numberKeys, urlRowView } from '../../term/term-keys.mjs'
 import { loginNote, warnKind } from '../../call/head-tone.mjs'
 import { displayOnlyHint, isDisplayOnly, remoteComposeOn } from '../../partner/display-only.mjs'
-import { keepScroll, olderNote, rearmed, wantsOlder } from '../scrollback.mjs'
+import { keepScroll, olderNote, rearmed, startsLater, wantsOlder } from '../scrollback.mjs'
 import { DAY_CHECK_MS, composeFieldHeight, lineRows, sameDay } from '../line-chat.mjs'
 import { linkRefs, parseRepo, refRange } from '../msg-ref.mjs'
 import { withCodeCopy } from '../copy-actions.mjs'
@@ -86,9 +86,10 @@ export function usePaneCompose({
       older[id] = r?.error && !r.signedOut ? 'failed' : undefined
     }
     function applyKeep() {
-      const el = msgsEl.value
-      if (el && keep) el.scrollTop = keepScroll(keep.top, keep.h, el.scrollHeight)
+      const el = msgsEl.value, reading = !follow.atLatest()
+      if (reading && el && keep) el.scrollTop = keepScroll(keep.top, keep.h, el.scrollHeight)
       keep = null
+      if (!reading) return scrollDown()
     }
     let loadedMore = false
     function trimAtBottom(el) {
@@ -111,7 +112,7 @@ export function usePaneCompose({
       if (r?.added > 0) loadedMore = true
       older[id] = r?.error && !r.signedOut ? 'failed' : r && r.more === false ? 'done' : undefined
       await nextTick()
-      applyKeep()
+      await applyKeep()
       await checkTop()
     }
     function onScroll() {
@@ -123,6 +124,7 @@ export function usePaneCompose({
       void checkTop()
     }
     watch(() => props.log, (next, prev) => {
+      if (older[props.friend?.id] === 'done' && startsLater(next, prev)) older[props.friend.id] = undefined
       follow.onLog(next, prev, Boolean(keep))
       if (next.length && !prev?.length && olderFailed.value) { armed = true; older[props.friend.id] = undefined }
       nextTick(checkTop)
