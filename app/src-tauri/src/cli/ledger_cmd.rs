@@ -1,4 +1,4 @@
-use super::caller::{find_caller, identity};
+use super::caller::{find_caller, identity, partner_for_reading};
 use super::env::Env;
 use super::{Fail, Io, R};
 use crate::ledger_desk::{ledger_claim, ledger_list, ledger_mark, ledger_read};
@@ -25,6 +25,8 @@ pub struct Req {
     pub why: Option<String>,
     pub soon: bool,
 }
+
+const UNKNOWN_PARTNER: &str = "這台還認不出你是哪一位夥伴，查不到你的對話。ASN 沒有在跑就先打開它；剛開的話等一分鐘再試。";
 
 fn bad(why: &str) -> Fail {
     Fail::new(1, format!("{why}\n{USAGE}"))
@@ -116,8 +118,14 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     };
     let id = identity(env, false)?;
     let me = find_caller(env, "讀帳本")?;
-    let member = me.partner_id.as_ref().map_or_else(|| format!("n:{}/{}", id.node, me.name), |p| format!("p:{p}"));
-    for line in act(&Ledger::at(&env.relay_home), &member, &a, crate::heartbeat::now_ms() as i64)? {
+    let partner = partner_for_reading(env, &me);
+    let member = partner.as_ref().map_or_else(|| format!("n:{}/{}", id.node, me.name), |p| format!("p:{p}"));
+    let rows = act(&Ledger::at(&env.relay_home), &member, &a, crate::heartbeat::now_ms() as i64);
+    let nothing = rows.as_ref().map_or_else(|e| e.code == 3, Vec::is_empty);
+    if nothing && partner.is_none() {
+        return Err(Fail::new(2, UNKNOWN_PARTNER));
+    }
+    for line in rows? {
         io.outln(&line.to_string());
     }
     Ok(0)

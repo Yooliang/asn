@@ -8,12 +8,14 @@
 //! 輸出 `sent id=…`（或 `posted room=… seq=…`）；錯誤印到 stderr，結束碼：1 用法／內容、2 認不出呼叫者、4 後端錯誤、
 //! 5 信已寄出但有附件沒附上（#1205；stderr 說明缺哪幾個，不要重寄整封信，只再寄缺的附件）。
 //! 寄成功後在 ~/.asn/machine-<節點>/ 留記號給橋：`replied/<信件id>`（直接回信）、`sent/<sha1>`（曾寄給某節點／視窗）。
-use super::caller::{backend, find_caller, identity, relay, whoami};
+use super::caller::{backend, find_caller, identity, partner_for_reading, relay, whoami, Caller};
 use super::env::Env;
 use super::upload::{attachment_text, prepare_files, tall_image_hint, upload_items, EXIT_ATTACH_MISSING, MAX_FILES};
 use super::{Fail, Io, R};
 use crate::attach::{missing_attachment_names, missing_attachments_message};
 use crate::bridge::core::sent_mark_name;
+use crate::ledger_desk::ledger_answered;
+use crate::ledger_files::Ledger;
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -134,6 +136,11 @@ pub fn mark_replied(work_dir: &Path, mail_id: &str, now: u64) {
     if std::fs::create_dir_all(&d).is_ok() {
         let _ = std::fs::write(d.join(mail_id), now.to_string());
     }
+}
+
+fn note_answered(env: &Env, me: &Caller, mail_id: &str, now: i64) -> Option<String> {
+    let member = format!("p:{}", partner_for_reading(env, me)?);
+    ledger_answered(&Ledger::at(&env.relay_home), &member, mail_id, now)["error"].as_str().map(str::to_string)
 }
 
 /// 每次寄給某節點／視窗也留記號：橋計時到時，若收件視窗在轉交後曾寄信給原寄件人，就不再寄「沒有回覆」
@@ -269,6 +276,9 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         };
         if let Some(r) = &a.reply_to {
             mark_replied(&id.work_dir, r, now);
+            if let Some(why) = note_answered(env, &me, r, now as i64) {
+                io.errln(&format!("回信已經寄出，但這台的收信帳本沒有記到（{why}）；同一封再交給你時不用再回。"));
+            }
         }
         mark_sent(&id.work_dir, &me.name, &to_node, &to_agent, now);
         io.outln(&format!("sent id={} to={shown} from={}/{}", r.get("id").and_then(Value::as_str).unwrap_or("?"), id.node, me.name));

@@ -7,14 +7,22 @@ const ME: &str = "p_aaaaaaaaaaaaaaaaaaaa";
 const ROOM: &str = "dm-0123456789abcdef0123";
 
 fn desk(seat: &str) -> Fx {
-    let f = fx("http://127.0.0.1:9", Some("T-視窗甲"));
+    desk_at("http://127.0.0.1:9", seat)
+}
+
+fn letter(n: u32) -> String {
+    format!("00000000-0000-4000-8000-{n:012}")
+}
+
+fn desk_at(url: &str, seat: &str) -> Fx {
+    let f = fx(url, Some("T-視窗甲"));
     let e = Entry { pid: CLAUDE_PID, partner_id: ME.parse().unwrap(), bridge_pid: BRIDGE_PID, bridge_started: BRIDGE_ST, window_started: WIN_ST, acp_sender: None };
     directory_snapshot::sync(&f.work(), &[e]).unwrap();
     let w = Ledger::at(&f.env.relay_home).writer().unwrap();
     let book = json!({ "room": ROOM });
     let ok = |v: serde_json::Value| assert_eq!(v["ok"], true, "{v}");
     ok(ledger_sync(&w, &book, &json!({ "kind": "pair", "members": [{ "id": seat, "visible_from_seq": 0 }] }), 1));
-    let views: Vec<_> = (1..=2).map(|s| json!({ "seq": s, "at": "2026-12-24T00:00:00Z", "from": "u:1", "from_name": "小明", "body": format!("第{s}則"), "for_me": true })).collect();
+    let views: Vec<_> = (1..=2).map(|s| json!({ "seq": s, "at": "2026-12-24T00:00:00Z", "from": "u:1", "from_name": "小明", "body": format!("第{s}則"), "legacy_id": letter(s), "for_me": true })).collect();
     ok(ledger_accept(&w, &book, &json!({ "views": { seat: views }, "since": 0, "seen_from": 0, "last_seq": 2, "full": false })));
     f
 }
@@ -39,6 +47,41 @@ fn _5162_列出_領_標做完_一行一筆() {
     assert_eq!((c, err.contains("第 9 則沒有標成功（no_message）")), (3, true), "{err}");
     let (c, out, err) = run(&["ledger", "done", "--room", ROOM, "--by", &by, "--seq", "1", "--seq", "2"]);
     assert_eq!((c, lines(&out)[0]["acked_seq"].clone()), (0, json!(2)), "{err}");
+}
+
+#[test]
+fn _5162_程序建立時間不夠準的平台_照橋寫的對照認得出是哪一位_認不出就講出來() {
+    let mut f = desk(&format!("p:{ME}"));
+    f.env.started_confirm = false;
+    let (c, out, err) = go(&f.env, &["ledger", "list"], "");
+    assert_eq!((c, lines(&out).len()), (0, 1), "{err}");
+    f.env.started = Arc::new(|_| None);
+    for args in [vec!["ledger", "list"], vec!["ledger", "claim", "--room", ROOM]] {
+        let (c, out, err) = go(&f.env, &args, "");
+        assert_eq!((c, out.as_str(), err.contains("認不出你是哪一位夥伴")), (2, "", true), "{args:?} {err}");
+    }
+}
+
+#[test]
+fn _5162_回信寄成功_同一封在帳本記成做完並已回_沒寄成或不是帳本裡的不動() {
+    let b = Fake::start(|r, _| match r.action().as_str() {
+        "send" if r.json()["body"] == "寄不出去" => Resp::json(500, json!({ "error": "internal" })),
+        "send" => Resp::json(200, json!({ "id": letter(9) })),
+        _ => Resp::json(404, json!({ "error": "not_found" })),
+    });
+    let mut f = desk_at(&b.url(), &format!("p:{ME}"));
+    f.env.started_confirm = false;
+    let events = || std::fs::read_to_string(f.env.relay_home.join("ledger").join("rooms").join(format!("{ROOM}.ledger.jsonl"))).unwrap_or_default();
+    go(&f.env, &["ledger", "claim", "--room", ROOM, "--by", "a"], "");
+    let before = events();
+    assert_eq!(go(&f.env, &["send", "--to", "W/W-政策", "--body", "寄不出去", "--no-reply", "--reply-to", &letter(2)], "").0, 4);
+    let (c, _, err) = go(&f.env, &["send", "--to", "W/W-政策", "--body", "別封", "--no-reply", "--reply-to", &letter(7)], "");
+    assert_eq!((c, err.as_str()), (0, ""));
+    assert_eq!(events(), before);
+    let (c, _, err) = go(&f.env, &["send", "--to", "W/W-政策", "--body", "回", "--no-reply", "--reply-to", &letter(2)], "");
+    assert_eq!((c, err.as_str()), (0, ""));
+    let added: Vec<_> = lines(&events()[before.len()..]).iter().map(|e| json!([e["e"], e["seq"]])).collect();
+    assert_eq!(added, [json!(["done", 2]), json!(["replied", 2])]);
 }
 
 #[test]
