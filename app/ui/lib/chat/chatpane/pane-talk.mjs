@@ -142,9 +142,9 @@ export function usePaneTalk({
     const onRefMenu = ev => { if (refOf(ev?.target)) ev.preventDefault() }
     const onRefKey = ev => { const r = refOf(ev?.target); if (r) { ev.preventDefault(); openRef(r) } }
     watch(() => props.friend?.id, () => { replying.value = null })
-    const spkOf = m => props.friend?.spk?.[m.fk] ?? null   // 後台給的成員狀態 { vendor, off }；舊後台沒有就是 null（當在線、廠商不明）
+    const spkOf = m => props.friend?.spk?.[m.fk] ?? null
     const spkOff = m => spkOf(m)?.off === true
-    const spkVendorKey = m => String(spkOf(m)?.vendor ?? '') || 'other'   // 發言者的廠商鍵（舊後台沒帶就用通用圖）；圖示由 <asn-avatar> 換成內建固定字串
+    const spkVendorKey = m => String(spkOf(m)?.vendor ?? '') || 'other'
     const speakerAv = m => {
       const face = memberFace(m.fk, props.friend?.partners?.[m.fk])
       return face ? avatarSrc(face, { avatars: props.avatars }) : autoAvatarDataUrl(m.av)
