@@ -111,6 +111,20 @@ test('#2923 電腦 Claude 頁：換帳號開關、自動交接與提示三項、
   } finally { m.unmount() }
 })
 
+test('#8029 進階設定的數字框清空就離開：維持原本的數字，不送出；打超過範圍的照舊拉回範圍內', async () => {
+  for (const [label, op, was, over, kept] of [['壓縮幾次', 'bridge-compact-n', '4', '30', 10], ['總額度用到幾趴以前仍自動交接', 'bridge-compact-quota', '98', '7', 50]]) {
+    const m = desk('advanced:claude')
+    try {
+      const sent = () => (m.emitted('act') ?? []).filter(([k]) => k === op)
+      for (const blank of ['', '  ', was]) await m.trigger(boxOf(m, label), 'change', { value: blank })
+      assert.deepEqual(sent(), [], label)
+      assert.equal(boxOf(m, label).value, was, label)
+      await m.trigger(boxOf(m, label), 'change', { value: over })
+      assert.deepEqual(sent(), [[op, kept]], label)
+    } finally { m.unmount() }
+  }
+})
+
 test('#2923 電腦 Claude 頁：忙碌時變灰、失敗原因看得到；讀不到這台的設定要說，不能整塊不見', () => {
   const busy = desk('advanced:claude', { bridge: { ...BRIDGE, busy: true, error: '沒有存成功，請稍後再試' } })
   try {
