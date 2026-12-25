@@ -129,7 +129,7 @@ pub async fn serve<H: view_poll::ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, 
         if verdict.is_ok() {
             break;
         }
-        crate::view_wake::wait_next(std::time::Duration::from_secs(crate::view_wake::POLL_INTERVAL_SECS), &wake).await;
+        crate::view_wake::wait_next(std::time::Duration::from_secs(crate::view_wake::POLL_INTERVAL_SECS), &wake, &mut crate::poll_pace::PollWatch::still()).await;
     }
     let (r, d, h) = (relay.clone(), data_dir.clone(), host.clone());
     let publish = tokio::spawn(async move {
