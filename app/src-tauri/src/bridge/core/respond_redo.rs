@@ -21,6 +21,7 @@ impl Core {
             return;
         }
         channel_turns::clear(&self.cfg.work_dir, id);
+        self.redo_parts.remove(id);
         if let Some(i) = self.idx(id) {
             self.pending[i].redo = None;
             self.persist();
@@ -59,5 +60,15 @@ impl Core {
             self.log.line(&format!("id={id} unfinished: handed again"));
         }
         self.persist();
+    }
+
+    #[cfg(test)]
+    pub(in crate::bridge) async fn respond_parts_for_test(&mut self, id: &str, parts: &[&str]) {
+        let me = self.cfg.respond.clone().unwrap();
+        let o = Origin::of(&self.pending[self.idx(id).unwrap()]);
+        for part in parts {
+            self.send_reply(&me, &o, part, None).await;
+        }
+        self.respond_done(id);
     }
 }

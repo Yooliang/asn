@@ -530,6 +530,7 @@ pub struct Core {
     respond_left: HashSet<MailId>,
     respond_pause: Option<respond_pause::Pause>,
     respond_told: HashSet<SenderKey>,
+    redo_parts: HashMap<MailId, u32>,
     recent_forwards: Vec<held_notice::Forwarded>,
     held_open: Vec<held_notice::Forwarded>,
     hold_sent: Option<Option<u64>>,

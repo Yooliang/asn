@@ -148,3 +148,21 @@ async fn 答案寄到了才被關掉_重答的那封帶同一個編號_後台只
     assert_eq!(ids[0], ids[2]);
     assert_ne!(ids[0], ids[1]);
 }
+
+#[tokio::test]
+async fn 一個回答分好幾則寄_每則編號不同_重答時照樣對得上() {
+    let r = Rig::new();
+    let (mut a, _) = r.boot(T0).await;
+    r.fr.put(mail(1, json!({"to_agent": ME})));
+    a.pull("test", T0).await;
+    let f = r.work.path().join("pending.json");
+    let before = std::fs::read(&f).unwrap();
+    a.respond_parts_for_test(&uid(1), &["第一則", "第二則", "第三則"]).await;
+    drop(a);
+    std::fs::write(&f, before).unwrap();
+    let (mut b, _) = r.boot(T0 + 2_000).await;
+    b.respond_parts_for_test(&uid(1), &["第一則", "第二則"]).await;
+    let ids: Vec<String> = r.fr.sent().iter().map(|m| m["client_id"].as_str().unwrap().to_string()).collect();
+    assert_eq!(ids[..3].iter().collect::<std::collections::HashSet<_>>().len(), 3);
+    assert_eq!(ids[..2], ids[3..]);
+}
