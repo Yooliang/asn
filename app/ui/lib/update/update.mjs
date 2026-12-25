@@ -1,4 +1,13 @@
 export const CHECK_MS = 6 * 60 * 60 * 1000
+export const CHECK_RETRY_MS = Object.freeze([60_000, 300_000, 1_800_000])
+export function createCheckRetry({ run, schedule = setTimeout, clear = clearTimeout, waits = CHECK_RETRY_MS }) {
+  let timer = null, fails = 0
+  const stop = () => { if (timer !== null) clear(timer); timer = null }
+  return {
+    failed() { stop(); timer = schedule(() => { timer = null; run() }, waits[Math.min(fails++, waits.length - 1)]) },
+    ok() { stop(); fails = 0 },
+  }
+}
 
 export const parseVersion = v => {
   const m = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(String(v ?? '').trim())
