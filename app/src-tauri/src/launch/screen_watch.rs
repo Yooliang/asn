@@ -43,7 +43,6 @@ const BACKOFF_LOG_MS: u64 = 60_000;
 pub(super) const PAUSE_BELOW_BYTES: u64 = 3 * 1024 * 1024 * 1024;
 /// 多久寫一行開銷紀錄
 const REPORT_EVERY_MS: u64 = 600_000;
-/// 還沒有 session 檔的視窗，第一次看到後多久內還讀畫面：信任提示、略過權限警告、登入都出現在這段時間，之後就不再花這個開銷
 const EARLY_MS: u64 = 600_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,7 +104,6 @@ pub struct Schedule {
 }
 
 impl Schedule {
-    /// 還沒有 session 檔的視窗要不要讀：第一次看到後的一段時間內才讀。`current`＝現在表上所有的視窗，關掉的就忘記
     pub fn early(&mut self, id: &str, now: u64, current: &[&str]) -> bool {
         self.first_seen.retain(|k, _| current.contains(&k.as_str()));
         let first = *self.first_seen.entry(id.to_string()).or_insert(now);
@@ -128,7 +126,6 @@ impl Schedule {
         }
     }
 
-    /// 沒有 session 檔的視窗已經過了前期、這一輪不讀它：第一次回一行紀錄，之後回 None。`current`＝現在表上所有的視窗，關掉的就忘記
     pub fn early_stopped(&mut self, id: &str, current: &[&str]) -> Option<String> {
         self.early_stopped.retain(|k| current.contains(&k.as_str()));
         self.early_stopped.insert(id.to_string()).then(|| early_stop_line(id))

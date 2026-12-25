@@ -168,7 +168,6 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
             for (id, _) in &all {
                 match matched.iter().find(|(w, _)| w == id) {
                     Some((_, sid)) => windows.push((id.clone(), pace_of(mod_state_of(&status_dir, sid).as_deref()))),
-                    // 還沒有 session 檔：名單沒有這一列可標，只在剛開的一段時間內讀，結果只給本機畫面
                     None if schedule.early(id, now, &ids) => windows.push((id.clone(), schedule.early_pace(id, now))),
                     None => {
                         if let Some(line) = schedule.early_stopped(id, &ids) {
