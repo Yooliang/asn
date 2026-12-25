@@ -213,6 +213,13 @@ impl Tracker {
         }
     }
 
+    pub fn asked(&mut self, slot: &str, id: &str, now_ms: u64, quiet_accepted: Option<bool>) {
+        match quiet_accepted {
+            Some(accepted) => self.created_quiet(slot, id, now_ms, accepted),
+            None => self.created(slot, id, now_ms),
+        }
+    }
+
     pub fn created_quiet(&mut self, slot: &str, id: &str, now_ms: u64, accepted: bool) {
         self.created(slot, id, now_ms);
         if let Some(t) = self.tracks.get_mut(slot) {
@@ -276,6 +283,12 @@ impl Tracker {
     pub(crate) fn drop_stale_keys(&mut self) {
         let live: Vec<String> = self.tracks.values().filter_map(|t| t.id.clone()).collect();
         self.login_keys.keep_only(&live);
+    }
+}
+
+pub fn mark_quiet(body: &mut serde_json::Value, quiet: bool) {
+    if quiet {
+        body["quiet"] = serde_json::Value::Bool(true);
     }
 }
 
@@ -537,18 +550,12 @@ mod live {
                             continue;
                         }
                     };
-                    if quiet {
-                        body["quiet"] = json!(true);
-                    }
+                    mark_quiet(&mut body, quiet);
                     let sent = send_create(body, partner_id, |b| relay.api("perm_req_create", Some(b))).await;
                     match sent.as_ref().ok().and_then(|v| v.get("id").and_then(Value::as_str).map(str::to_string)) {
                         Some(id) => {
-                            if quiet {
-                                let accepted = sent.as_ref().is_ok_and(|v| v.get("quiet") == Some(&Value::Bool(true)));
-                                tracker.created_quiet(&name, &id, now, accepted);
-                            } else {
-                                tracker.created(&name, &id, now);
-                            }
+                            let accepted = sent.as_ref().is_ok_and(|v| v.get("quiet") == Some(&Value::Bool(true)));
+                            tracker.asked(&name, &id, now, quiet.then_some(accepted));
                             if let Some(key) = key {
                                 tracker.login_keys.insert(&id, key);
                             }

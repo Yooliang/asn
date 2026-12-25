@@ -251,6 +251,27 @@ fn 後台不認得不推播_到此為止_不會整晚一直響() {
 }
 
 #[test]
+fn 送出去的請求_不推播要寫明_照後台認不認得記下來() {
+    let body = |quiet: bool| {
+        let mut b = serde_json::json!({"name": "甲"});
+        mark_quiet(&mut b, quiet);
+        b
+    };
+    assert_eq!(body(false), serde_json::json!({"name": "甲"}));
+    assert_eq!(body(true), serde_json::json!({"name": "甲", "quiet": true}));
+    let every = |how: Option<bool>| {
+        let mut t = Tracker::default();
+        t.plan(&[offer("甲", "h1")], NOW);
+        t.asked("甲", "r1", NOW, how);
+        let every = t.take_every_secs();
+        (every, t.plan(&[offer("甲", "h1")], NOW + REQ_TTL_MS))
+    };
+    assert_eq!(every(None), (TAKE_FALLBACK_SECS, vec![create("甲", "h1")]));
+    assert_eq!(every(Some(true)), (TAKE_QUIET_SECS, vec![quiet("甲", "h1")]));
+    assert_eq!(every(Some(false)), (TAKE_FALLBACK_SECS, vec![]));
+}
+
+#[test]
 fn 按了沒送成_框還在就再給一次_不推播() {
     let mut t = Tracker::default();
     let o = [offer("甲", "h1")];
