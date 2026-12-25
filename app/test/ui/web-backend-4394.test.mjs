@@ -59,6 +59,7 @@ const ROWS = [
   ['auth_chat_pins_set', { pins: { pins: [], unpinned: [], rev: 1 } }, 'account_chat_pins', 'POST'],
   ['tts_voices', {}, 'tts_voices', 'GET'],
   ['relay_device_web_sessions', {}, 'web_sessions_list', 'GET'],
+  ['auth_other_account_auto_get', {}, 'account_settings', 'POST'],
   ['auth_web_idle_get', {}, 'account_settings', 'POST'],
   ['auth_account_security_get', {}, 'account_settings', 'POST'],
   ['auth_account_info', {}, 'account_name', 'POST'],
