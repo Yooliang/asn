@@ -28,6 +28,7 @@ import { patchWithFallback } from '../../lib/settings/settings-save.mjs'
 import { emit, invoke, linkApi, trayApi, voiceApi } from '../../lib/core/tauri.mjs'
 import { caps, isWeb, shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { mountWebLogin } from './web-login-mount.mjs'
+import { onEachGesture } from '../../shells/web-gesture.mjs'
 import { taskManagerApi } from './ops-transport.mjs'
 import { createTaskManager, initialState as initialTaskState } from '../../lib/tasks/task-manager.mjs'
 import { createPhoneDictApi } from '../../lib/mobile/phone-dictation.mjs'
@@ -40,7 +41,7 @@ import { chatStateIn } from '../../lib/notice/ask-box.mjs'
 import { contextRows, mergeNoticeRows, noticeRowAction } from '../../lib/notice/notice-context.mjs'
 import { notifyToast } from '../../lib/notice/toast-notify.mjs'
 import { createMic } from '../../lib/voice/mic.mjs'
-import { browserAudio } from '../../lib/voice/tts-player.mjs'
+import { browserAudio, primeAudio } from '../../lib/voice/tts-player.mjs'
 import { createVoiceUi } from '../../lib/voice/voice-ui.mjs'
 import { watchInvite, watchNowPlaying, watchBeingViewed } from '../../lib/notice/notice-events.mjs'
 import { createCallBeats } from '../../lib/call/call-beats.mjs'
@@ -51,7 +52,7 @@ import { dimsToSave } from '../../lib/roster/dims.mjs'
 import { keepsVoiceCfg, normalizeCfg, shouldAutoSpeak } from '../../lib/voice/voice-prefs.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
 import {
-  SOUNDS, autoAddClaude, autoCheck, browserNotify, chatPins, closeTo, devPrefs, frame, info, me, meStore, notifyPrefs,
+  SOUNDS, wakeSounds, autoAddClaude, autoCheck, browserNotify, chatPins, closeTo, devPrefs, frame, info, me, meStore, notifyPrefs,
   nowPlaying, savedMe, showNowPlaying, skin, tabTitleBase, uiScale
 } from './startup-prefs.mjs'
 import {
@@ -75,7 +76,7 @@ export function roomMenuPick(key) { const m = roomMenu.value; closeRoomMenu(); i
 export function buddyMenuOpenChat() { onBuddyMenuPick(c => { void openChat(c.id) }) }
 export const taskMgr = createTaskManager({ api: taskManagerApi, getFriends: () => friends.value, getSelfNode: () => info.node, getOpsCtx: () => buddyOpsCtx.value, refreshOps: refreshOpsCtx, openChat: id => void openChat(id), sendMail: (id, text) => core.send(id, text), state: reactive(initialTaskState()) })
 
-export const voice = createVoiceUi({ invoke, hub: core.hub, createMic, createAudio: browserAudio, reactive, listens: caps.localSpeech })
+export const voice = createVoiceUi({ invoke, hub: core.hub, createMic, createAudio: browserAudio, prime: isWeb ? primeAudio : undefined, reactive, listens: caps.localSpeech })
 bindShellEvents(window, core.hub)
 export const phoneShell = androidBridge(window)
 export const phonePrefs = reactive({ value: savedMe.mobilePrefs })
@@ -92,6 +93,7 @@ core.hub.on('asn:call', p => { callBeats.onBeat(p); callTick.value++ })
 if (isWeb) core.hub.on('asn:web-signed-out', () => { void mountWebLogin() })
 startCallPoll({ anyCall: () => callBeats.anyCall(), pull: why => core.pull(why) })
 export const voiceCfg = reactive(normalizeCfg(keepsVoiceCfg(caps) ? await voiceApi.cfgGet().catch(() => null) : null))
+if (isWeb) onEachGesture(document, () => { wakeSounds(); if (voiceCfg.tts_auto) void primeAudio() })
 core.on('notify', n => {
   const plan = notifyPlan(n, { caps, notifyPrefs: notifyPrefs.value, status: me.status, browserOn: browserNotify.isOn(), tabHidden: pageAway(document) })
   if (plan.sound) SOUNDS[plan.sound]?.()
