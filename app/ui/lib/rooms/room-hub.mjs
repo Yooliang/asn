@@ -156,18 +156,22 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     if (seq >= oldest) return { found: false }
     if (oldest - seq > ROOM_BACK_MAX) return { found: false, tooOld: true }
     const mine = (room.mine ?? []).map(m => m?.member)
+    const back = []
     let since = seq - 1
     try {
       while (since < oldest - 1) {
         const r = await api.read({ room: id, agent: ident.agent || null, since, limit: Math.min(200, oldest - 1 - since), mark: false })
         const got = roomLog(r?.messages, mine, room.members, { photos })
         if (!got.length) break
-        st.logs[id] = mergeRoomLog(st.logs[id] ?? [], got, ROOM_KEEP_MAX)
+        back.push(...got)
         const top = Math.max(...got.map(e => e.seq))
         if (!(top > since)) break
         since = top
       }
     } catch { return { found: has(), error: true } }
+    const cur = st.logs[id] ?? []
+    if (cur.length && cur[0].seq > oldest) return { found: has(), error: true }
+    if (back.length) st.logs[id] = mergeRoomLog(cur, back, ROOM_KEEP_MAX)
     return has() ? { found: true } : { found: false, tooOld: true }
   }
 
@@ -225,9 +229,9 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   }
 
   let failSeq = 0
-  function noteFail(id, key, text) {
+  function noteFail(id, key, text, seq = null) {
     failSeq += 1
-    st.notices[id] = [...(st.notices[id] ?? []), { seq: null, fail: { key, text, n: failSeq }, t: now() }].slice(-20)
+    st.notices[id] = [...(st.notices[id] ?? []), { seq, fail: { key, text, n: failSeq }, t: now() }].slice(-20)
   }
 
   function view(id) {
@@ -246,7 +250,8 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     if (err) { st.note = err; return false }
     if (!item?.data) { st.note = '沒有內容'; return false }
     try {
-      await api.attach({ room: id, ...(ident.agent ? { from_agent: ident.agent } : {}), kind: item.kind === 'file' ? 'file' : 'image', caption: String(caption ?? '').trim(), name: item.name, data: item.data, width: item.width, height: item.height, thumb: item.thumb || undefined, ...(item.client_id ? { client_id: item.client_id } : {}) })
+      const sent = await api.attach({ room: id, ...(ident.agent ? { from_agent: ident.agent } : {}), kind: item.kind === 'file' ? 'file' : 'image', caption: String(caption ?? '').trim(), name: item.name, data: item.data, width: item.width, height: item.height, thumb: item.thumb || undefined, ...(item.client_id ? { client_id: item.client_id } : {}) })
+      if (typeof sent?.missing_note === 'string' && sent.missing_note) noteFail(id, 'attach_lack', sent.missing_note, Number.isInteger(sent.seq) ? sent.seq : null)
       st.note = ''
       await refresh(); await read(id, { force: true })
       return true
