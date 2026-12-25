@@ -264,6 +264,14 @@ pub struct Codex {
 pub const CODEX_HOSTS: [&str; 1] = ["auth.openai.com"];
 const STATUS_TIMEOUT: Duration = Duration::from_secs(30);
 
+fn service_words(why: &str, before_status: &str, no_network: &'static str, busy: &'static str) -> Option<&'static str> {
+    if why.contains("error sending request") {
+        return Some(no_network);
+    }
+    let status = why.split_once(before_status)?.1;
+    (status.starts_with('5') || status.starts_with("429")).then_some(busy)
+}
+
 const CODEX_NO_NETWORK: &str = "這台電腦連不到 Codex 的登入服務，請確認這台電腦的網路，再試一次";
 const CODEX_BUSY: &str = "Codex 的登入服務現在忙不過來，請過幾分鐘再試一次";
 
@@ -282,12 +290,7 @@ impl DeviceEngine for Codex {
         code_shape(s, 4..=4, 5..=5)
     }
     fn failure_words(&self, line: &str) -> Option<&'static str> {
-        let why = line.strip_prefix("Error logging in: ")?;
-        if why.contains("error sending request") {
-            return Some(CODEX_NO_NETWORK);
-        }
-        let status = why.split_once("status ")?.1;
-        (status.starts_with('5') || status.starts_with("429")).then_some(CODEX_BUSY)
+        service_words(line.strip_prefix("Error logging in: ")?, "status ", CODEX_NO_NETWORK, CODEX_BUSY)
     }
     fn check_login(&self) -> Check {
         codex_status(run_capture(&self.exe, &["login", "status"], STATUS_TIMEOUT))
@@ -315,6 +318,10 @@ pub struct Grok {
 pub const GROK_HOSTS: [&str; 1] = ["accounts.x.ai"];
 pub const GROK_UNCONFIRMED: &str = "無法確認 Grok 已登入，請本人看那台電腦的畫面";
 
+const GROK_NO_NETWORK: &str = "這台電腦連不到 Grok 的登入服務，請確認這台電腦的網路，再試一次";
+const GROK_BUSY: &str = "Grok 的登入服務現在忙不過來，請過幾分鐘再試一次";
+const GROK_DENIED: &str = "授權頁上按了拒絕，沒有登入";
+
 impl DeviceEngine for Grok {
     fn exe(&self) -> PathBuf {
         self.exe.clone()
@@ -328,6 +335,13 @@ impl DeviceEngine for Grok {
     /// 實測 1.0.77 是 4＋4，收緊到實測的長度（格式改了寧可讀不到、請本人用終端機，也不放寬去猜）
     fn is_code(&self, s: &str) -> bool {
         code_shape(s, 4..=4, 4..=4)
+    }
+    fn failure_words(&self, line: &str) -> Option<&'static str> {
+        let why = line.strip_prefix("Error: ")?;
+        if why.starts_with("Authorization denied") {
+            return Some(GROK_DENIED);
+        }
+        service_words(why, "(HTTP ", GROK_NO_NETWORK, GROK_BUSY)
     }
     fn check_login(&self) -> Check {
         Check::Unknown(GROK_UNCONFIRMED.to_string())
@@ -494,6 +508,20 @@ mod tests {
         assert_eq!(run(true, "Error logging in: device auth failed with status 500 Internal Server Error"), Outcome::Failed(CODEX_BUSY.into()));
         assert_eq!(run(true, "Error logging in: device auth failed with status 400 Bad Request"), Outcome::Failed(crate::agent_setup::login::NOT_DONE.into()));
         assert!(matches!(run(false, "Error logging in: device code login is not enabled for this Codex server. Use the browser login or verify the server URL."), Outcome::NeedTerminal(_)));
+    }
+
+    #[test]
+    fn _7943_真的_grok_1_0_116_沒登入成功時的每一句() {
+        let grok = Grok { exe: PathBuf::new() };
+        for (said, want) in [
+            ("Error: error sending request for url (https://auth.x.ai/oauth2/device/code): client error (Connect): tunnel error: failed to create underlying connection: tcp connect error: Connection refused (os error 111)", Some(GROK_NO_NETWORK)),
+            ("Error: Device code request failed (HTTP 500 Internal Server Error): {}", Some(GROK_BUSY)),
+            ("Error: Authorization denied. The user rejected the request.", Some(GROK_DENIED)),
+            ("Error: error decoding response body: missing field `error` at line 1 column 2", None),
+            ("Waiting for authorization...", None),
+        ] {
+            assert_eq!(grok.failure_words(said), want, "{said}");
+        }
     }
 
     #[test]
