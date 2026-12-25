@@ -26,19 +26,19 @@ async function ringBell(kind) {
   const bell = createBell({
     backend: { call: async () => ({ bell_topic: 'relay-bell-x' }) },
     base: 'https://relay.example.test', anon: 'a',
-    emit: (evt, p) => { assert.equal(evt, 'relay-bell'); handler(p) },
+    emit: (evt, p) => { assert.equal(evt, 'relay-bell'); handler?.(p) },
     onDown: () => {}, makeSocket: u => new FakeSocket(u),
     setTimer: () => 1, clearTimer: () => {}, setBeat: () => 1, clearBeat: () => {}, log: () => {},
   })
   return {
     bell,
     async start(onBell) {
-      handler = onBell
       bell.start()
       assert.equal(await until(() => FakeSocket.all.length > 0), true, '門鈴連線沒建立')
       const s = FakeSocket.all[0]
       s.onopen()
       s.onmessage({ data: JSON.stringify({ event: 'phx_reply', topic: 'realtime:relay-bell-x', payload: { status: 'ok' } }) })
+      handler = onBell
       return () => s.onmessage({ data: JSON.stringify({ event: 'broadcast', topic: 'realtime:relay-bell-x', payload: { event: 'bell', payload: { kind } } }) })
     },
   }

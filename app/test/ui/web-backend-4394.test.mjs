@@ -299,7 +299,7 @@ test('#4394 門鈴：入群後送心跳、收到門鈴就叫收信，種類不�
   assert.deepEqual([ups.length, beats.length], [1, 1])
   msg({ event: 'broadcast', topic: 'realtime:relay-bell-x', payload: { event: 'bell', payload: { kind: 'mail' } } })
   msg({ event: 'broadcast', topic: 'realtime:relay-bell-x', payload: { event: 'bell', payload: { kind: 'BAD KIND' } } })
-  assert.deepEqual(rings, [['relay-bell', { kind: 'mail' }], ['relay-bell', { kind: null }]])
+  assert.deepEqual(rings, [['relay-bell', { kind: 'mail' }], ['relay-bell', { kind: 'mail' }], ['relay-bell', { kind: null }]], '第一則是連上當下補收')
   assert.equal(classify('不是 JSON', 't').kind, 'other')
   assert.equal(classify('{"event":"phx_close"}', 't').kind, 'down')
   bell.stop()
