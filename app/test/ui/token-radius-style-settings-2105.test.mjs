@@ -81,7 +81,7 @@ test('#2105 token 前提：kit.css 的 --radius-1 恰定義一處、在 :root �
   assert.match(maskCommentsAndStrings(read('ui/themes/shared/skin-common.css')), /--btn-radius[ \t\n\r\f]*:[ \t\n\r\f]*10px\b/, '--btn-radius 在 skin-common.css 覆寫為 10px，所以是語意 token、不是 --radius-1 的別名')
 })
 
-test('#2105 style-settings 圓角：宣告數恰釘（圓角 70 條、間距 341 條）、圓角屬性／值恰為實測、寫死 px 恰五十一處、等值 4px 寫死零處、token 用處恰 7、間距寫死恰三十處，新增寫死／非 px／間接引用都要更新守門', () => {
+test('#2105 style-settings 圓角：宣告數恰釘（圓角 70 條、間距 342 條）、圓角屬性／值恰為實測、寫死 px 恰五十一處、等值 4px 寫死零處、token 用處恰 7、間距寫死恰三十處，新增寫死／非 px／間接引用都要更新守門', () => {
   const css = read('ui/parts/style-settings.css')
   const found = scanRadius(css)
   assert.equal(found.decls.length, 412, `style-settings.css 圓角／間距宣告應恰為實測 412 條，掃到 ${found.decls.length} 條，新增宣告（非 px 圓角、scroll 間距都算）要在同一張 PR 更新這支守門`)
