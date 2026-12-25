@@ -15,7 +15,7 @@ export function mentionTargets(members) {
     if (!m) continue
     const kind = isAiMember(m) ? 'ai' : 'human'
     if (kind === 'human' && m.mine === true) continue
-    const label = safeLabel(m.display_label || m.label || m.name)
+    const label = memberMentionLabel(m)
     if (!label || /\s{2,}|[@\n]/.test(label) || seen.has(label)) continue
     seen.add(label); out.push({ label, kind })
   }
@@ -76,4 +76,12 @@ export function mentionNames(members) {
   const alone = short.filter(n => short.indexOf(n) === short.lastIndexOf(n))
   const names = [...list.flatMap(m => [m.display_label, m.label]), ...alone].map(safeLabel)
   return [...new Set(names)].filter(n => n && !/\s{2,}|[@\n]/.test(n))
+}
+
+export const memberMentionLabel = m => safeLabel(m?.display_label || m?.label || m?.name)
+
+export function mentionedIn(text, labels) {
+  const t = String(text ?? '')
+  if (!t.includes('@')) return []
+  return (Array.isArray(labels) ? labels : []).filter(n => typeof n === 'string' && n && new RegExp(`@${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}${BOUNDARY}`, 'iu').test(t))
 }
