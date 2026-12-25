@@ -11,7 +11,7 @@ import { browserPage } from '../../shells/web-page.mjs'
 import { cleanedChatUrl, takeChatLink } from './web-chat-link.mjs'
 
 const hooks = {}
-const backend = createBackend({ base: config.RELAY_URL, session: webSession, prepare: () => hooks.login?.prepare(), onSignedOut: () => hooks.login?.expireFromBackend(), uplink: () => hooks.services?.link.uplink() ?? null })
+const backend = createBackend({ base: config.RELAY_URL, session: webSession, prepare: () => hooks.login?.prepare(), onSignedOut: code => hooks.login?.expireFromBackend(code), uplink: () => hooks.services?.link.uplink() ?? null })
 const login = typeof document === 'undefined' ? null : createWebLogin({ session: webSession, base: config.RELAY_URL, anon: config.ANON_KEY, fetchFn: (...a) => globalThis.fetch(...a), page: browserPage(), backend })
 hooks.login = login
 const host = createWebHost({ backend, auth: login, version: config.WEB_VERSION, base: config.RELAY_URL, releases: createSiteReleases({ base: config.RELAY_URL, anon: config.ANON_KEY }) })

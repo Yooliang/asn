@@ -170,6 +170,8 @@ Deno.test("資料庫回的各種錯誤：名額滿 429、帳號停用 403、其�
     return g.kind === "reply" ? g.status : g.kind;
   };
   assertEquals(await code({ error: "too_many" }), 429);
+  const full = await gateWebRequest(fake({ touch: { error: "too_many" } }).deps, req());
+  assertEquals(full.kind === "reply" && (full.body as { error?: string }).error, "web_full", "跟一般的太頻繁分得開");
   assertEquals(await code({ error: "tenant_inactive" }), 403);
   assertEquals(await code({ error: "something_else" }), 400);
   assertEquals(await code({ error: "bad_request" }), 401);

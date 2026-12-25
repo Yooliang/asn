@@ -1,8 +1,10 @@
 import { startBrowserLogin, finishBrowserLogin } from '../account/browser-login.mjs'
 import { createCredentialStore, renewCredential, RENEW_MARGIN_MS } from '../account/browser-credential.mjs'
+import { WEB_FULL_CODE } from './web-backend.mjs'
 import { emailOfToken } from './web-session.mjs'
 
 export const SIGNED_OUT_NOTICE = '已登出，請重新登入'
+export const WEB_FULL_NOTICE = '這個帳號已經在 10 個瀏覽器登入了。請到其中一個瀏覽器的「設定」→「設備」，把用不到的「網頁登入」登出，再回來登入。'
 export const NOTICE_KEY = 'asnWebLoginNotice'
 export const LOGIN_FAILED_TEXT = {
   state: '登入沒有完成：這次登入的驗證對不上，請再登入一次',
@@ -89,7 +91,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
       }
       expire('')
     },
-    expireFromBackend: () => { if (session.signedIn()) expire(SIGNED_OUT_NOTICE) },
+    expireFromBackend: code => { if (session.signedIn()) expire(code === WEB_FULL_CODE ? WEB_FULL_NOTICE : SIGNED_OUT_NOTICE) },
     async prepare() {
       if (!session.signedIn()) return
       store.touch()
