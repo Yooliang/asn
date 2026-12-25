@@ -31,6 +31,7 @@ test('路徑外面的排版照舊：粗體、連結、表格、網址', () => {
   assert.equal(renderMarkdown('C:\\a**粗**'), '<p>C:\\a<strong>粗</strong></p>')
   assert.equal(renderMarkdown('~~C:\\a\\.b~~'), '<p><del>C:\\a\\.b</del></p>')
   assert.match(renderMarkdown('[C:\\a\\.b](https://a.tw/x)'), /<a href="https:\/\/a\.tw\/x"[^>]*>C:\\a\\\.b<\/a>/)
+  assert.match(renderMarkdown('C:\\a[說明](https://a.tw/x)'), /<p>C:\\a<a href="https:\/\/a\.tw\/x"[^>]*>說明<\/a>/)
   assert.match(renderMarkdown('C:\\a,https://a.tw/x'), /<a href="https:\/\/a\.tw\/x"/)
   assert.match(renderMarkdown('| 甲 | 乙 |\n|---|---|\n| C:\\a\\.b | 好 |'), /<td>C:\\a\\\.b<\/td><td>好<\/td>/)
 })
@@ -41,6 +42,12 @@ test('不是路徑的反斜線照舊是跳脫；路徑寫成雙反斜線照舊�
   assert.equal(show('結束.\\*註 100%\\*'), '結束.*註 100%*')
   assert.equal(show('C:\\\\Users\\\\it\\\\my\\_name'), 'C:\\Users\\it\\my_name')
   assert.equal(show('\\\\\\\\nas\\\\share'), '\\\\nas\\share')
+})
+
+test('路徑裡的特殊字有跳脫；選項代號後面的星號照舊是跳脫', () => {
+  assert.equal(renderMarkdown(`C:\\a&b\\it's`), '<p>C:\\a&amp;b\\it&#39;s</p>')
+  assert.equal(show('選項A:\\*必填\\*'), '選項A:*必填*')
+  assert.equal(show('C:\\*.txt 和 C:\\[舊]\\a'), 'C:\\*.txt 和 C:\\[舊]\\a')
 })
 
 test('程式裡的 __init__ 這類名字照原樣，__重點__ 照舊是粗體', () => {
