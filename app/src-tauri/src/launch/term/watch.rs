@@ -169,7 +169,7 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                 match matched.iter().find(|(w, _)| w == id) {
                     Some((_, sid)) => windows.push((id.clone(), pace_of(mod_state_of(&status_dir, sid).as_deref()))),
                     // 還沒有 session 檔：名單沒有這一列可標，只在剛開的一段時間內讀，結果只給本機畫面
-                    None if schedule.early(id, now, &ids) => windows.push((id.clone(), pace_of(None))),
+                    None if schedule.early(id, now, &ids) => windows.push((id.clone(), schedule.early_pace(id, now))),
                     None => {
                         if let Some(line) = schedule.early_stopped(id, &ids) {
                             note(now, &line);
@@ -231,6 +231,9 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                 let shown = all.iter().find(|(w, _)| *w == id).map(|(_, name)| name.as_str());
                 let partner_id = noticed.iter().find(|(row, _)| *row == id).map(|(_, partner)| partner.clone());
                 super::notices::record_notice(&mut notices, &mut attention_logged, &id, shown, code, partner_id, &|line| note(now, line));
+                if result.is_ok() {
+                    schedule.note_asking(&id, notices.get(&id).map(|n| n.code), now);
+                }
                 if let Some(line) = schedule.done(&id, pace, result.is_ok(), now) {
                     note(now, &line);
                 }
