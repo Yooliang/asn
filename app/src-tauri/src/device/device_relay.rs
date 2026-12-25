@@ -56,31 +56,22 @@ pub fn canon(pairs: &[(&str, Value)]) -> String {
     format!("{{{}}}", body.join(","))
 }
 
-pub const NOT_ALLOWED_TEXT: &str = "這台電腦沒有允許這支手機替它登入：請在這台電腦的「設定 → 設備」，打開這支手機的「詳情」，勾選「允許替這台登入」";
+pub const NOT_ALLOWED_TEXT: &str = "這台電腦沒有允許這支手機替它登入：請在這台電腦的「設定 → 設備」，打開這支手機的「詳情」，開啟「允許這支手機替這台登入（Codex 等）」";
 
-/// 拒絕的原因（給人看的固定句子；不帶網址、代碼、金鑰）
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refuse {
-    /// 本機不認得這支手機（從沒互看過）：一律拒絕
     UnknownPhone,
-    /// 認得，但本人沒在這台的設定頁允許它替這台登入
     NotAllowed,
-    /// 這支手機的設備金鑰和本機記住的不同
     KeyChanged,
-    /// 簽章驗不過
     BadSignature,
-    /// 內容不對（欄位、格式、對象、種類）
     Bad(&'static str),
-    /// 過期或到期時間太遠
     Expired,
-    /// 這個請求編號已經處理過
     Replayed,
 }
 
 impl Refuse {
     pub fn text(&self) -> &'static str {
         match self {
-            // 不認得、金鑰變了、沒允許：回同一句，真正的原因只記在這台的 log
             Refuse::UnknownPhone | Refuse::KeyChanged | Refuse::NotAllowed => NOT_ALLOWED_TEXT,
             Refuse::BadSignature => "要求的簽章驗不過，這台電腦沒有開始登入",
             Refuse::Bad(why) => why,
