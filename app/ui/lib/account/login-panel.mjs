@@ -1,6 +1,7 @@
 import { LOGOUT_CANCEL_LABEL, LOGOUT_DONE_TEXT, LOGOUT_NOTE, LOGOUT_ONLY_LABEL, LOGOUT_PHONE_NOTE, LOGOUT_STOP_AUTOSTART_NOTE, LOGOUT_STOP_DONE_TEXT, LOGOUT_STOP_LABEL, LOGOUT_STOP_NOTE, PROVIDERS, accountView, errorText } from './login.mjs'
 import { authApi, autostartApi } from '../core/tauri.mjs'
 import { isWeb } from '../../shells/current-shell.mjs'
+import { COPY_LOGIN_URL, NO_BROWSER_TEXT, createLoginUrl } from './login-url.mjs'
 import { clearRosterCache } from './roster-cache.mjs'
 import { checkName } from '../onboard/onboard.mjs'
 import { accountDisplayName } from '../mobile/mobile.mjs'
@@ -13,7 +14,9 @@ export const LoginPanel = {
   props: { locked: { type: Boolean, default: isWeb } },
   emits: ['changed'],
   setup(props, { emit }) {
-    const { ref, computed, onMounted } = globalThis.Vue
+    const { ref, reactive, computed, onMounted, onUnmounted } = globalThis.Vue
+    const { st: manual, clear: dropUrl, press: copyUrl, off } = createLoginUrl({ reactive })
+    onUnmounted(off)
     const status = ref(null), info = ref(null), busy = ref(false), msg = ref(''), waiting = ref(false)
     const nameText = ref(''), nameBusy = ref(false), nameMsg = ref('')
     const view = computed(() => accountView(status.value, info.value))
@@ -26,8 +29,8 @@ export const LoginPanel = {
     }
     const run = async (fn, ok = '') => {
       if (busy.value) return
-      busy.value = true; msg.value = ''
-      try { await fn(); if (ok) msg.value = ok } catch (e) { msg.value = errorText(e) } finally { busy.value = false; waiting.value = false }
+      busy.value = true; msg.value = ''; dropUrl()
+      try { await fn(); if (ok) msg.value = ok } catch (e) { msg.value = errorText(e) } finally { busy.value = false; waiting.value = false; dropUrl() }
       await refresh()
       emit('changed', msg.value)
     }
@@ -40,7 +43,7 @@ export const LoginPanel = {
       try { nameText.value = await authApi.setAccountName(c.name); nameMsg.value = '已儲存。' } catch (e) { nameMsg.value = errorText(e) } finally { nameBusy.value = false }
     }
     onMounted(refresh)
-    return { nameText, nameBusy, nameMsg, saveName, PROVIDERS, view, busy, msg, waiting, login, cancel: () => authApi.cancel() }
+    return { nameText, nameBusy, nameMsg, saveName, PROVIDERS, view, busy, msg, waiting, manual, copyUrl, COPY_LOGIN_URL, NO_BROWSER_TEXT, login, cancel: () => authApi.cancel() }
   },
   template: `<section class="set-card login-set" aria-label="登入狀態">
       <header class="vendor-h"><b>登入狀態</b><small>Google／GitHub</small></header>
@@ -48,6 +51,7 @@ export const LoginPanel = {
       <small>{{ view.detail }}</small>
       <div class="av-btns" v-if="!view.signedIn">
         <asn-button v-for="p in PROVIDERS" :key="p.key" :disabled="busy" @click="login(p.key)">{{ p.label }}</asn-button>
+        <asn-button v-if="manual.url" @click="copyUrl">{{ COPY_LOGIN_URL }}</asn-button>
         <asn-button v-if="waiting" @click="cancel">取消</asn-button>
       </div>
       <label class="login-name" v-if="view.signedIn">我的名字
@@ -55,7 +59,8 @@ export const LoginPanel = {
         <small>帳號的名字，所有設備共用。</small>
       </label>
       <small v-if="nameMsg" role="status">{{ nameMsg }}</small>
-      <small v-if="waiting" role="status">請在瀏覽器完成登入，完成後回到這裡。</small>
+      <small v-if="waiting" role="status">{{ manual.url ? NO_BROWSER_TEXT : '請在瀏覽器完成登入，完成後回到這裡。' }}</small>
+      <small v-if="manual.note" role="status">{{ manual.note }}</small>
       <small role="status">{{ msg }}</small>
     </section>`,
 }

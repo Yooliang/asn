@@ -49,6 +49,8 @@
       <asn-note v-if="stillRunning" role="status">{{ STILL_RUNNING_NOTE }}</asn-note>
       <asn-button v-for="p in PROVIDERS" :key="p.key" class="login-btn" level="primary" :disabled="!canStart(phase)" @click="start(p.key)">{{ p.label }}<span class="login-last" v-if="lastProvider === p.key">{{ LAST_USED_LABEL }}</span></asn-button>
       <asn-note v-if="note" role="status">{{ note }}</asn-note>
+      <asn-button class="login-cancel" level="secondary" v-if="manual.url" @click="copyUrl">{{ COPY_LOGIN_URL }}</asn-button>
+      <asn-note v-if="manual.note" role="status">{{ manual.note }}</asn-note>
       <asn-note v-if="inviteHeld" role="status">{{ INVITE_HELD_TEXT }}</asn-note>
       <asn-button class="login-cancel" level="secondary" v-if="phase === 'waiting'" @click="cancel">取消</asn-button>
       <asn-status kind="fail" v-if="phase === 'error' || phase === 'restart'" role="alert" :text="error"></asn-status>
