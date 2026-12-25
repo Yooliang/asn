@@ -34,7 +34,6 @@ export const CLOSED_REASONS = Object.freeze({
   headlessNoConsent: '到那台執行 asn-bridge remote on',
   headlessNoCwd: '到那台進要用的資料夾執行一次 claude 並按信任，約一分鐘後會自動更新',
   inboxMode: '收件匣模式不提供遠端管理，請改用 asn-bridge run',
-  respondMode: '自動回信模式不提供遠端管理，請改用 asn-bridge run',
 })
 
 export const REASON = {
@@ -252,7 +251,7 @@ function gateReason(key, friend, ctx) {
   return ''
 }
 
-export const isInboxMachine = machine => [CLOSED_REASONS.inboxMode, CLOSED_REASONS.respondMode].includes(String(machine?.launch_closed_reason ?? '').trim())
+export const isInboxMachine = machine => typeof machine?.launch_closed_reason === 'string' && machine.launch_closed_reason.trim() === CLOSED_REASONS.inboxMode
 
 export function closedWhy(machine) {
   const r = typeof machine?.launch_closed_reason === 'string' ? modernPageNames(machine.launch_closed_reason.trim()) : ''

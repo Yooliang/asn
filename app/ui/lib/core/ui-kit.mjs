@@ -70,8 +70,6 @@ export const AsnActions = {
 }
 
 export const CONFIRM_NO_DEFAULT = '取消'
-export const keepInView = el => { el?.scrollIntoView?.({ block: 'nearest' }) }
-
 export const AsnConfirm = {
   name: 'AsnConfirm',
   components: { AsnButton, AsnActions },
@@ -88,7 +86,7 @@ export const AsnConfirm = {
     const { onMounted, onBeforeUnmount, ref } = globalThis.Vue
     const root = ref(null)
     let stop = null
-    onMounted(() => { stop = watchConfirmDismiss(root, () => props.busy, () => emit('no')); keepInView(root.value) })
+    onMounted(() => { stop = watchConfirmDismiss(root, () => props.busy, () => emit('no')) })
     onBeforeUnmount(() => stop?.())
     return { root }
   },

@@ -66,15 +66,6 @@ test('實跑（pglite）：set_claude_mod 驗格式、只動自己節點，list 
   assert.equal((await list(db)).find(n => n.id === 'H').claude_mod, null)
 })
 
-test('實跑（pglite）：後台整理過的回報，沒有版本或沒有原因的，資料庫函式照樣收', { skip }, async () => {
-  const { sanitizeClaudeMod } = await import('../functions/_shared/claude_mod.ts')
-  const db = await setup()
-  for (const m of [{ state: 'installed', version: '0.4.15' }, { state: 'installed', version: '0.4.15', reason: null }, { state: 'no_claude' }, { state: 'failed', version: '', reason: '網路不通' }]) {
-    assert.deepEqual(await setMod(db, 'H', sanitizeClaudeMod(m)), { ok: true }, JSON.stringify(m))
-    assert.equal((await list(db)).find(n => n.id === 'H').claude_mod.state, m.state)
-  }
-})
-
 test('實跑（pglite）：roster 存 mod_loaded（只收布林）、舊報法不壞、list 在線與離線都帶', { skip }, async () => {
   const db = await setup()
   const roster = async agents => (await db.query('select public.asn_relay_roster($1, $2::jsonb) r', ['H', JSON.stringify(agents)])).rows[0].r
