@@ -53,3 +53,51 @@ fn 手機_新版單選題_自由輸入列沒有句點_按數字送出_自由輸�
     rig.svc.phone_answer_with(&code_of("小乙"), &o.hash, 2, Some(SESSION_PID)).unwrap();
     assert_eq!(sent(&rig), vec!["2"]);
 }
+
+const UP: &str = "\u{1b}[A";
+
+const ON_FREE: &str = "────────\n  Ask · Which size?\n\n  Which size?\n    1. Small\n       小\n    2. Large\n       大\n  ❯ 3. Type something else\n\n  enter to submit · ctrl+g to edit in Vim · esc to cancel\n";
+
+type Seen = Result<Option<(usize, String)>, String>;
+
+fn seq(v: Vec<Seen>) -> Box<dyn FnMut() -> Seen> {
+    let mut it = v.into_iter();
+    Box::new(move || it.next().unwrap_or(Ok(None)))
+}
+
+fn at(c: usize, h: &str) -> Seen {
+    Ok(Some((c, h.to_string())))
+}
+
+#[test]
+fn 一次一格往上_到了選項才停_對不上就不再按() {
+    let rig = permission_rig();
+    let (snap, _) = rig.svc.partner_screen_checked(&code_of("小乙"), Some(SESSION_PID)).unwrap();
+    let step = |cursor, last, v, ups: usize| {
+        let before = sent(&rig).len();
+        let r = rig.svc.question_step_up(&snap, "h", cursor, last, &mut *seq(v), std::time::Duration::ZERO);
+        assert_eq!(sent(&rig)[before..].to_vec(), vec![UP.to_string(); ups]);
+        r
+    };
+    step(2, 1, vec![at(1, "h")], 1).unwrap();
+    step(2, 1, vec![at(2, "h"), at(2, "h"), at(1, "h")], 1).unwrap();
+    step(4, 2, vec![at(3, "h"), at(2, "h")], 2).unwrap();
+    step(1, 1, vec![], 0).unwrap();
+    for bad in [vec![at(1, "別的")], vec![Ok(None)], vec![Err("讀不到".into())], vec![at(2, "h"); USAGE_STEP_TRIES]] {
+        assert_eq!(step(2, 1, bad, 1).unwrap_err(), crate::launch::term::screen_actions::QUESTION_STUCK);
+    }
+}
+
+#[test]
+fn 游標在要打字那格_移不開就不送數字_已經在選項上就直接送() {
+    let rig = permission_rig();
+    *rig.runner.inner.screen.borrow_mut() = ON_FREE.into();
+    let o = rig.svc.phone_offer_with(&code_of("小乙"), Some(SESSION_PID)).unwrap();
+    assert_eq!(o.options.iter().map(|x| x.n).collect::<Vec<_>>(), vec![1, 2]);
+    assert_eq!(rig.svc.phone_answer_with(&code_of("小乙"), &o.hash, 1, Some(SESSION_PID)).unwrap_err(), crate::launch::term::screen_actions::QUESTION_STUCK);
+    assert_eq!(sent(&rig), vec![UP]);
+    let on_two = ON_FREE.replace("    2. Large", "  ❯ 2. Large").replace("  ❯ 3.", "    3.").replace("enter to submit · ctrl+g to edit in Vim", "enter to select");
+    *rig.runner.inner.screen.borrow_mut() = on_two;
+    rig.svc.phone_answer_with(&code_of("小乙"), &o.hash, 1, Some(SESSION_PID)).unwrap();
+    assert_eq!(sent(&rig)[1..].to_vec(), vec!["1"]);
+}
