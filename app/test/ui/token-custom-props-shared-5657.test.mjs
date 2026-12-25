@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { customProps } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { strayLocals, tokenGuards } from '../helpers/guard-scan-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -29,10 +30,7 @@ test('#5657 customProps 共用出口：註解與字串裡的假定義不列、�
   assert.deepEqual([...customProps(String.raw`.a{--p\61 d:8px;--Pad:4px}`).entries()], [['--pad', ['8px']], ['--Pad', ['4px']]])
 })
 
-test('#5657 已用二十三支守門走共用 customProps、本地定義不再存在', () => {
-  const names = ['token-radius-aero-2105', 'token-radius-choice-card-2105', 'token-radius-relogin-drawer-2105', 'token-spacing-about-panel-2105', 'token-spacing-account-card-2105', 'token-spacing-aero-2105', 'token-spacing-ask-box-2105', 'token-spacing-chat-media-2105', 'token-spacing-group-2105', 'token-spacing-kit-2105', 'token-spacing-launch-stage-2105', 'token-spacing-line-2105', 'token-spacing-mobile-css-2105', 'token-spacing-modern-2105', 'token-spacing-open-wait-2105', 'token-spacing-relogin-drawer-2105', 'token-spacing-shared-look-2105', 'token-spacing-skin-common-2105', 'token-spacing-style-base-2105', 'token-spacing-style-settings-2105', 'token-spacing-style-shell-2105', 'token-spacing-update-panel-2105', 'token-spacing-voice-screen-2105']
-  assert.equal(names.length, 23)
-  assert.equal(new Set(names).size, names.length)
+test('#5657 已用守門走共用 customProps、本地定義不再存在（#6847 自己掃，不列檔名）', () => {
   const importOnly = ['token-spacing-open-wait-2105']
   const usesShared = source => {
     const masked = lexJs(source).masked
@@ -43,8 +41,9 @@ test('#5657 已用二十三支守門走共用 customProps、本地定義不再�
     }
     return /import\s*\(\s*['"][^'"]*token-spacing-relogin-drawer-scan-2105/.test(source) && /\bcustomProps\s*\(/.test(masked)
   }
-  const importers = fs.readdirSync(here).filter(file => /^token-.*-2105\.test\.mjs$/.test(file)).filter(file => usesShared(fs.readFileSync(path.join(here, file), 'utf8'))).map(file => file.replace(/\.test\.mjs$/, '')).sort()
-  assert.deepEqual(importers, [...names].sort(), '登記名單要全覆蓋目錄裡真匯入 customProps 的守門、漏登或誤登都紅')
+  const names = [...tokenGuards()].filter(([, source]) => usesShared(source)).map(([name]) => name)
+  assert.deepEqual(strayLocals('customProps'), [], '沒走共用 customProps、自己又寫一份：改回本地定義，或新守門沒接共用出口')
+  assert.ok(names.length >= 23, `只掃到 ${names.length} 支匯入 customProps 的守門，至少要 23 支`)
   for (const name of names) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
