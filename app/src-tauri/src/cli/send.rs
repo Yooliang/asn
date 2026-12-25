@@ -269,6 +269,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         };
         if let Some(r) = &a.reply_to {
             mark_replied(&id.work_dir, r, now);
+            super::ledger_cmd::answered(env, &id.node, &me, r, io);
         }
         mark_sent(&id.work_dir, &me.name, &to_node, &to_agent, now);
         io.outln(&format!("sent id={} to={shown} from={}/{}", r.get("id").and_then(Value::as_str).unwrap_or("?"), id.node, me.name));

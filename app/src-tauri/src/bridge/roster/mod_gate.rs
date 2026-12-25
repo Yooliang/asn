@@ -132,6 +132,24 @@ pub fn mod_turn(dir: &Path, sid: &str) -> Result<Option<ModTurn>, Torn> {
     Ok(status_doc(dir, sid)?.map(|v| ModTurn { state: own(&v, "state"), turn: own(&v, "turnId"), at: v.get("at").and_then(Value::as_u64).unwrap_or(0), ended: has_ended(&v) }))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LetterStep {
+    In,
+    Over,
+    Lost,
+}
+
+pub fn mod_letter(dir: &Path, sid: &str, id: &str) -> Result<Option<LetterStep>, Torn> {
+    let Some(doc) = status_doc(dir, sid)? else { return Ok(None) };
+    let mark = doc.get("letters").and_then(Value::as_array).and_then(|l| l.iter().rev().find(|m| m.get("id").and_then(Value::as_str) == Some(id)).cloned());
+    Ok(mark.and_then(|m| match m.get("step").and_then(Value::as_str) {
+        Some("in") => Some(LetterStep::In),
+        Some("over") => Some(LetterStep::Over),
+        Some("lost") => Some(LetterStep::Lost),
+        _ => None,
+    }))
+}
+
 pub fn mod_flight_view(dir: &Path, sid: &str, id: &str) -> FlightView {
     let v = match status_doc(dir, sid) {
         Err(Torn) => return FlightView::Torn,

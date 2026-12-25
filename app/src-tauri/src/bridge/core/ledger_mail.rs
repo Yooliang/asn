@@ -2,12 +2,11 @@ use super::*;
 use crate::ledger_cloud::{ledger_accept, ledger_boot, ledger_report, ledger_reported, ledger_sync};
 use crate::ledger_desk::{ledger_mark, ledger_read};
 use crate::ledger_files::{Ledger, Writer};
-use crate::ledger_hand::{ledger_take, ledger_waiting};
+use crate::ledger_hand::{ledger_take, ledger_waiting, BRIDGE as BY};
 use crate::ledger_pace::{REFUSED_MS, REFUSED_TIMES, RENEW_MS, SWEEP_MS, TRIM_MS};
 use crate::ledger_upkeep::{ledger_adopt, ledger_purge, ledger_sweep, ledger_trim, ledger_wipe};
 use crate::relay::{refusal_of, Refusal};
 
-const BY: &str = "bridge";
 const PAGE: u64 = 100;
 const PAGES: usize = 50;
 const GAVE_UP: &str = "交出去四次都沒有做完，不再重試";
@@ -20,6 +19,7 @@ pub(super) struct Slip {
     pub(super) taken_at: Option<u64>,
     pub(super) seen_at: u64,
     pub(super) nudged: bool,
+    pub(super) rest: Option<u64>,
     handed: bool,
     typed: bool,
 }
@@ -289,7 +289,7 @@ impl Core {
     }
 
     fn slip(&mut self, id: &str, room: &str, member: &str, seq: i64) {
-        self.ledger.slips.entry(id.into()).or_insert(Slip { room: room.to_string(), member: member.to_string(), seq, taken_at: None, seen_at: self.now, nudged: false, handed: false, typed: false });
+        self.ledger.slips.entry(id.into()).or_insert(Slip { room: room.to_string(), member: member.to_string(), seq, taken_at: None, seen_at: self.now, nudged: false, rest: None, handed: false, typed: false });
     }
 
     fn drop_stale_slips(&mut self, room: &str, member: &str, waiting: &Value) {
@@ -445,6 +445,10 @@ impl Core {
 
     pub(super) fn ledger_slip(&self, id: &str) -> bool {
         self.ledger.slips.contains_key(id)
+    }
+
+    pub(super) fn ledger_slip_mut(&mut self, id: &str) -> Option<&mut Slip> {
+        self.ledger.slips.get_mut(id)
     }
 
     pub(super) fn follow_slip(&mut self, id: &str) {

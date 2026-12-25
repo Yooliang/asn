@@ -24,6 +24,7 @@ pub mod grok_adopt;
 pub mod mail_notes;
 pub mod partner_queue;
 pub mod pi;
+pub mod pi_letters;
 #[allow(dead_code)]
 pub mod pi_control;
 #[allow(dead_code)]
@@ -68,6 +69,13 @@ pub enum EngineEvent {
     RosterRefreshed,
     Replied(String),
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LetterSeen {
+    Queued,
+    Entered { ran: bool },
+    Over,
+    Cut,
+}
 pub type EventTx = mpsc::UnboundedSender<EngineEvent>;
 
 /// 引擎要主動寄的信（授權詢問、登入通知）
@@ -99,6 +107,12 @@ pub trait Engine: Send + Sync {
     /// 目前視窗名單；None＝這次讀不到（沿用上次的）
     fn list(&self) -> BoxFut<'_, Option<Vec<Window>>>;
     fn deliver(&self, id: &str, to: &str, text: &str) -> Result<(), String>;
+    fn deliver_followed(&self, id: &str, to: &str, text: &str) -> Result<Option<(String, u32)>, String> {
+        self.deliver(id, to, text).map(|()| None)
+    }
+    fn letter_seen(&self, _sid: &str, _id: &str) -> Option<LetterSeen> {
+        None
+    }
     /// 在 tokio 執行環境裡呼叫：啟動長駐的工作者／偵測
     fn start(&self);
     fn stop(&self);
@@ -397,6 +411,15 @@ impl EngineSet {
             Some(e) => e.deliver(id, to, text),
             None => Err(format!("沒有載入「{engine}」引擎")),
         }
+    }
+    pub fn deliver_followed(&self, engine: &str, id: &str, to: &str, text: &str) -> Result<Option<(String, u32)>, String> {
+        match self.engines.iter().find(|e| e.id() == engine) {
+            Some(e) => e.deliver_followed(id, to, text),
+            None => Err(format!("沒有載入「{engine}」引擎")),
+        }
+    }
+    pub fn letter_seen(&self, sid: &str, id: &str) -> Option<LetterSeen> {
+        self.engines.iter().find_map(|e| e.letter_seen(sid, id))
     }
     pub fn spawn_refresher(self: &Arc<Self>, every_ms: u64) -> crate::rt::JoinHandle<()> {
         let me = self.clone();
