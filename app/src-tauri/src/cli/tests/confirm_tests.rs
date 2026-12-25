@@ -188,3 +188,16 @@ fn 記下的編號_超過兩天就清掉() {
     go(&f.env, &["room", "confirm-request", "--room", "財務小組", "--kind", "deploy", "--summary", "部署"], "");
     assert_eq!((old.exists(), new.exists(), dir.join(CID).exists()), (false, true, true));
 }
+
+#[test]
+fn 後台回的編號不是完整編號時_不拿來當檔名() {
+    let b = Fake::start(|req: &Req, _| match req.action().as_str() {
+        "room_list" => Resp::ok(json!({"rooms": [{"id": "g1", "name": "財務小組", "mine": [{"member": "T~T-視窗甲"}]}]})),
+        _ => Resp::ok(json!({"id": "../0b9c8f3a", "short": "0b9c8f3a", "seq": 7, "status": "pending"})),
+    });
+    let f = fx(&b.url(), Some("T-視窗甲"));
+    let (c, _, err) = go(&f.env, &["room", "confirm-request", "--room", "財務小組", "--kind", "deploy", "--summary", "部署"], "");
+    assert_eq!(c, 0, "{err}");
+    let work = crate::identity::work_dir(&f.env.relay_home, "T");
+    assert!(!work.join("0b9c8f3a").exists() && !work.join("confirms").exists());
+}
