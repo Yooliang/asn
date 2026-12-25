@@ -14,7 +14,7 @@
 | 換班接手（op 仍叫 `handover`；2026-10-22 擁有者裁示取代「轉交下一任」） | 見下方「換班接手流程」：先請前任自己寫交接，再關掉前任，用**同一個名字**開新 session（不帶 `--resume`／`--continue`） | 名字相同、session 換了＝同一位夥伴換 session（規則 2），不需要 `partner_succeed` |
 | 喚醒（op＝`resume`，擁有者 2026-10-22 追加） | 夥伴離線（視窗已關）但那台電腦的 ASN 開著：在原本的工作資料夾用 `claude --resume <sessionId> -n <原名字>` 重開，同一段對話接回來。見下方「喚醒流程」 | 同 session 自動延續（規則 1），夥伴 ID 不變 |
 
-| 切換模型（10-22 擁有者追加） | 優先「不重開」：內建收發室寫控制檔 `~/.asn/control/<sessionId>.json`，視窗裡的 ASN mod（plugins/claude-mod）讀到後以 `$.command.run({ command: 'model', … })` 執行 /model（引擎排隊到閒置才跑，不重開、不搶輸入）；視窗忙碌時外掛排隊等到閒置，橋最多等 10 分鐘（期間回報 `stage:queued`，畫面顯示「排隊中，等它忙完」）；沒有 mod 的視窗（Codex、未裝 mod）或 mod 真的沒回應（狀態檔過期、已結束）才退回 `model_switch_run`（關掉後 `--resume` 同 session 換 `--model`，它規定閒置，忙碌就回失敗「對話進行中，等它閒置再切換」） | 同 session，不變 |
+| 切換模型（10-22 擁有者追加） | 優先「不重開」：內建收發室寫控制檔 `~/.asn/control/<sessionId>.json`，視窗裡的 ASN mod（plugins/claude-mod）讀到後以 `$.command.run({ command: 'model', … })` 執行 /model（不重開、不搶輸入）；視窗忙碌時外掛排隊等到閒置，橋最多等 10 分鐘（期間回報 `stage:queued`，畫面顯示「排隊中，等它忙完」）；沒有 mod 的視窗（Codex、未裝 mod）或 mod 真的沒回應（狀態檔過期、已結束）才退回 `model_switch_run`（關掉後 `--resume` 同 session 換 `--model`，它規定閒置，忙碌就回失敗「對話進行中，等它閒置再切換」） | 同 session，不變 |
 
 改名同理：有 mod 的視窗由 mod 執行 `/rename <新名字>`，不重開；沒有才走上表的重開。mod 執行後把結果寫回狀態檔（`~/.asn/status/<sessionId>.json` 已有），內建收發室據此回報 `ok`／`failed`。plugins/claude-mod 歸家用正見，這段開 PR 給他審（或請他實作），控制檔格式先在本文件定案。
 
