@@ -192,9 +192,9 @@ export function createControl(st: Writer, startedAt?: number) {
 
   const heard = (row: string): void => {
     if (!pending) return
-    const name = /<command-name>\/?([^<]*)<\/command-name>/.exec(row)?.[1].trim()
+    const typed = /<command-name>\/?([^<]*)<\/command-name>/.exec(row)?.[1].trim()
     const args = /<command-args>([\s\S]*?)<\/command-args>/.exec(row)?.[1].trim() ?? ''
-    if (name !== undefined) pending.running = name === pending.command && args === pending.args
+    if (typed !== undefined) pending.running = typed === pending.command && args === pending.args
     const reply = commandReply(row)
     if (pending.running && reply) pending.heard = reply
   }
