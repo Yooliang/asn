@@ -1,7 +1,7 @@
 {
   "lib/roster/narrow-chat-view.mjs": 8,
   "pages/list/ads-terms.mjs": 3,
-  "pages/list/core-roster.mjs": 7,
+  "pages/list/core-roster.mjs": 6,
   "pages/list/launch-state.mjs": 8,
   "pages/list/list.js": 10,
   "pages/list/use-devices-voice.mjs": 5,

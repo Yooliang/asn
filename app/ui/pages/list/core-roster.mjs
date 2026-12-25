@@ -33,7 +33,7 @@ import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import {
   authApi, bindRustEvents, bridgeApi, emit, invoke, updateApi, store
 } from '../../lib/core/tauri.mjs'
-import { caps, isPhone, isWeb, windowPorts as windowApi } from '../../shells/current-shell.mjs'
+import { caps, isPhone, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { transportsFor } from '../../shells/transports.mjs'
 import { createRosterFailWatch } from '../../lib/roster/roster-fail-bar.mjs'
 import { createSysAlertWatch } from '../../lib/notice/sys-alert-bar.mjs'
@@ -210,7 +210,7 @@ export const core = new AsnCore({
   transport, store: store('chats'), selfNode: info.node, windowName: info.window_name,
   isChatVisible: chatShownId, isActive: () => rosterScreen.visible(), screen: rosterScreen, network: pageNetwork,
   aliases: info.old_names,
-  pollMs: info.poll_ms, rosterMs: info.roster_ms, backlogAfterMs: isPhone || isWeb ? PHONE_BACKLOG_AFTER_MS : 0,
+  pollMs: info.poll_ms, rosterMs: info.roster_ms, backlogAfterMs: PHONE_BACKLOG_AFTER_MS,
   log: m => console.info('[ASN]', m),
 })
 bindRustEvents(core.hub)
