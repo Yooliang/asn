@@ -67,6 +67,6 @@ Deno.test("群組發言的寄件視窗名：as_agent 優先，其次 from_agent�
 Deno.test("接線：send 與 room_post 成功後都呼叫，節點用 me.id", async () => {
   const src = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
   assert(src.includes("await touchActive(rpc, me.id, str(b.from_agent))"));
-  assert(src.includes('if (action === "room_post" && r.status === 200) await touchActive(rpc, me.id, roomPostAgent(params))'));
+  assert(src.includes('if (action === "room_post" && r.status === 200 && !r.duplicate) await touchActive(rpc, me.id, roomPostAgent(params))'));
   assert(!src.includes("touchActive(rpc, b.") && !src.includes("touchActive(rpc, params."), "節點不從請求內容取");
 });
