@@ -70,6 +70,7 @@ import { notify, pageResult, setForeground } from '../../lib/notice/notify.mjs'
 import { openChatLinkWhenReady } from '../../lib/web/web-chat-link.mjs'
 import { sessionStore } from '../../lib/settings/local-prefs.mjs'
 import { isWeb } from '../../shells/current-shell.mjs'
+import { WEB_LOCK_TEXT } from '../../lib/settings/web-lock.mjs'
 import { ASK_KIND, AsnNoticeList } from '../../lib/notice/notice-local.mjs'
 import { reloginBarText } from '../../lib/account/relogin-bar.mjs'
 import { PI_SETUP_TEXT, piSetupError, piSetupView } from '../../lib/launch/pi-setup.mjs'
@@ -566,7 +567,7 @@ const app = createApp({
       upd, autoCheck, checkUpdate, installUpdate,
       reloginBar, localNotices, localConfirm, dismissLocalNotice, actLocalNotice, askLocalNotice, cancelLocalNotice, confirmLocalNotice, roomsNote, refreshRooms,
       frame, FRAMES, FRAME_LABEL, setFrame, closeTo, CLOSE_CHOICES, CLOSE_LABEL, setCloseTo, trayOk, autostart, setAutostart, RESIZE_DIRS, resizeFrom, avMenu,
-      contextLabel, avOf, elevatedBadge, meAv, avBusy, avMsg, avFile, selfHasUpload, pickAvatar, removeAvatar,
+      contextLabel, avOf, elevatedBadge, meAv, headLock: isWeb ? WEB_LOCK_TEXT : null, avBusy, avMsg, avFile, selfHasUpload, pickAvatar, removeAvatar,
       openMember, ui, MODES, MODE_LABEL, setMode, tabItems, mergedTabs, logs, wideLogs, sendTo: sendMsg, nudgeTo, addBarRecord, sendAttachTo, loadOlder, photoApi, shotApi, usageApi: phoneUsageApi ?? usageApi, usageAccount,compactLimit, activateTab, closeChatTab: closeOneChatTab, toggleDp, plain,
       chatTabMenu, chatTabMenuPanel, chatTabMenuPos, openChatTabMenu, closeChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, menuCloseIdle, hasIdleTabs, setPaneCall, menuTogglePin, isChatTabPinned,
       tabSort, tabDragClass,
