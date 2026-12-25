@@ -56,7 +56,7 @@ test('#7582 交接失敗：視窗頂端寫原因；成功開始就不說，馬�
 test('#7582 按「喚醒」：做的時候那一位標成喚醒中；沒成功在視窗頂端寫原因，成功不說', async () => {
   const off = friend({ status: 'offline' })
   let answer
-  const { tm, top } = await open({ runOp: () => new Promise(r => { answer = r }) }, off)
+  const { tm, top } = await open({ api: { taskManagerList: async () => ({ rows: [], known: [{ name: '小牧二', engine: 'claude', partner_id: ID }] }) }, runOp: () => new Promise(r => { answer = r }) }, off)
   const doing = () => tm.view().known[0].doing
   assert.equal(doing(), false)
   let going = tm.wake(ID)
