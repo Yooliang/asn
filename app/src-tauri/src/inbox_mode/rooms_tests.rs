@@ -18,6 +18,10 @@ fn say(seq: u64, body: &str, for_me: bool) -> Value {
 }
 
 fn room_with(read_seq: u64, created_at: &'static str) -> Room {
+    room_of(ME, 0, read_seq, created_at)
+}
+
+fn room_of(member: &'static str, tail: u64, read_seq: u64, created_at: &'static str) -> Room {
     let msgs: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(vec![]));
     let m2 = msgs.clone();
     let down = Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -27,10 +31,10 @@ fn room_with(read_seq: u64, created_at: &'static str) -> Room {
             return Resp::json(500, json!({"error": "internal"}));
         }
         let all = m2.lock().unwrap();
-        let last = all.last().map(|m| m["seq"].as_u64().unwrap()).unwrap_or(0);
+        let last = tail.max(all.last().map(|m| m["seq"].as_u64().unwrap()).unwrap_or(0));
         match req.action().as_str() {
             "inbox" => Resp::ok(json!({"messages": []})),
-            "room_list" => Resp::ok(json!({"rooms": [{"id": "g1", "name": "對帳群", "last_seq": last, "created_at": created_at, "mine": [{"member": ME, "read_seq": read_seq}]}]})),
+            "room_list" => Resp::ok(json!({"rooms": [{"id": "g1", "name": "對帳群", "last_seq": last, "created_at": created_at, "mine": [{"member": member, "read_seq": read_seq}]}]})),
             "room_read" => {
                 let n = |k: &str| req.param(k).unwrap().parse::<u64>().unwrap();
                 let page: Vec<Value> = all.iter().filter(|m| m["seq"].as_u64().unwrap() > n("since")).take(n("limit") as usize).cloned().collect();
@@ -196,4 +200,18 @@ fn 自己是哪一位夥伴_從收件匣的名單讀() {
     assert_eq!(own_partner(d.path()).map(|p| p.to_string()).as_deref(), Some(id));
     put(json!([]));
     assert_eq!(own_partner(d.path()), None);
+}
+
+#[tokio::test]
+async fn 沒有視窗名的成員_收件人留空_不滿一頁只問一次() {
+    let r = room_of("T", 9, 1, "2026-10-26T00:00:00Z");
+    r.msgs.lock().unwrap().extend([say(2, "@T 對一下帳", true), say(3, "閒聊", false)]);
+    let mut b = open(tempfile::tempdir().unwrap());
+    assert_eq!(pull(&r, &mut b).await, Ok(1));
+    let m = &all_mails(&b.dir)[0];
+    assert_eq!((m["id"].as_str(), &m["to_agent"]), (Some(room_uuid("g1", 2, "T").as_str()), &Value::Null));
+    let reads = r.fake.of("room_read");
+    assert_eq!((reads.len(), reads[0].param("as_agent")), (1, None));
+    assert_eq!(pull(&r, &mut b).await, Ok(0));
+    assert_eq!(r.fake.of("room_read").len(), 1);
 }
