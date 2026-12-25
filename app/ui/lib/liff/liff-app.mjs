@@ -231,7 +231,9 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     if (flow.state.code) await flow.acceptInvite()
     return state.page
   }
+  let openSeq = 0
   async function open(route) {
+    const seq = ++openSeq
     if (state.page === 'unusable') return state.page
     if (needConsent) return openConsent(route)
     if (route?.kind === 'invite') {
@@ -242,6 +244,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     }
     if (route?.kind === 'room') {
       await loadRooms()
+      if (seq !== openSeq) return state.page
       if (state.page === 'unusable') return state.page
       if (state.list !== 'ready') state.page = 'list'
       else if (!state.rooms.some(r => r.id === route.id)) unusable()
