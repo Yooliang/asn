@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BAR_KEYS, barSlots } from '../../ui/lib/chat/actionbar.mjs'
-import { TERM_BAR_WHY, TERM_CLOSE_KEY, closeTermRun, termBarBlocked, termCloseTitle, termFriends, termManageItems } from '../../ui/lib/term/term-chat.mjs'
+import { TERM_BAR_WHY, TERM_CLOSE_KEY, TERM_RELEASE_KEY, closeTermRun, termBarBlocked, termCloseTitle, termFriends, termManageItems } from '../../ui/lib/term/term-chat.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -37,7 +37,7 @@ test('終端分頁：上方掛和夥伴對話同一個功能列，自己開的�
   const slotsOf = row => {
     const f = termFriends([row], { selfNode: 'H' })[0]
     const items = termManageItems(row).map(i => ({ ...i, ok: true, reason: '' }))
-    const blocked = termBarBlocked(row)
+    const blocked = termBarBlocked()
     return barSlots(f, { selfNode: 'H', api: true, manageCount: items.length }).map(s => (blocked[s.key] ? { ...s, ok: false, reason: blocked[s.key] } : s))
   }
   const mine = slotsOf(own)
@@ -47,17 +47,16 @@ test('終端分頁：上方掛和夥伴對話同一個功能列，自己開的�
     assert.equal(s.ok, false, s.key); assert.match(s.reason, /[一-鿿]/, s.key)
   }
   const adopted = slotsOf({ ...own, adopted: true })
-  for (const s of adopted) { assert.equal(s.ok, false, s.key); assert.match(s.reason, /[一-鿿]/, s.key) }
-  assert.match(adopted.find(s => s.key === 'manage').reason, /解除接手/, '接手窗格的管理說明指向「解除接手」')
+  for (const s of adopted) { assert.equal(s.ok, s.key === 'manage', s.key); if (!s.ok) assert.match(s.reason, /[一-鿿]/, s.key) }
   assert.deepEqual(Object.keys(TERM_BAR_WHY).sort(), [...BAR_KEYS].sort())
   assert.match(TERM_BAR_WHY.call, /不支援通話/)
   const bar = read('ui/lib/chat/actionbar.mjs')
   assert.ok(bar.includes('props.blocked?.[s.key]') && bar.includes('lite.value'), '簡版不向後端查詢')
 })
 
-test('#910 管理選單：自己開的分頁有「關閉終端」，接手窗格沒有', () => {
+test('#910 #7593 管理選單：自己開的分頁是「關閉終端」，接手窗格是「解除接手」', () => {
   assert.deepEqual(termManageItems({ id: '4', title: 'agy #4' }).map(i => i.key), [TERM_CLOSE_KEY])
-  assert.equal(termManageItems({ id: '4', adopted: true }).length, 0)
+  assert.deepEqual(termManageItems({ id: '4', adopted: true }).map(i => [i.key, i.label]), [[TERM_RELEASE_KEY, '解除接手']])
   assert.equal(termManageItems(null).length, 0)
 })
 

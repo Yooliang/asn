@@ -2,7 +2,7 @@ import { ADS, DEVICE_TAB_MAX, normalizeTab, pickAds } from '../../lib/roster/tab
 import { pageTabs, rosterPick } from '../../lib/roster/dims.mjs'
 import { closeChatTab, openChatTab } from '../../lib/roster/ctabs.mjs'
 import {
-  TERM_CLOSE_KEY, closeTermRun, termBarBlocked, termCloseTitle, termManageItems, composerView,
+  TERM_CLOSE_KEY, TERM_RELEASE_KEY, closeTermRun, releaseTermRun, termBarBlocked, termCloseTitle, termManageItems, composerView,
   screenText, termFriendId, termFriends, termIdOf, timelineAdd, timelineSet
 } from '../../lib/term/term-chat.mjs'
 import { createPartnerNoticePoller, noticeStillFor } from '../../lib/partner/partner-notice.mjs'
@@ -15,6 +15,7 @@ import {
   sendDraftView, sendRequest, sentText, trackHeld, unlockRequest, willSendText
 } from '../../lib/term/term-panel.mjs'
 import { plainMessage, termRemoteErrorText } from '../../lib/notice/plain-errors.mjs'
+import { pageResult } from '../../lib/notice/notify.mjs'
 import { termRemoteApi, trayApi, shellApi } from '../../lib/core/tauri.mjs'
 import { MODEL_CATALOG, pendingFriend, withLaunchId } from '../../lib/partner/partner.mjs'
 import { bumpRecentCwd } from '../../lib/launch/launch-prefs.mjs'
@@ -346,13 +347,13 @@ export function openWaitingTerm() {
   const r = terms.rows.find(x => x.state === 'waiting_user')
   if (r) void openTermTab(r.id)
 }
-// 終端分頁上方的功能列（#904）：把終端列組成和夥伴一樣的物件；簡版功能列不向後端查詢，所以 api 給空物件即可
 export const termPaneFriend = computed(() => termFriends(termPaneRow.value ? [termPaneRow.value] : [], { selfNode: info.node })[0] ?? null)
 export const termBarApi = Object.freeze({})
-export const termBarBlockedView = computed(() => termBarBlocked(termPaneRow.value))
+export const termBarBlockedView = termBarBlocked()
 export const termBarOps = computed(() => termManageItems(termPaneRow.value))
 export const termClose = reactive({ open: false, id: '', title: '', busy: false, error: '' })
 export function onTermBarOp(key) {
+  if (key === TERM_RELEASE_KEY) return void adoptRelease(termPaneRow.value).then(error => { if (error) pageResult(error, 'fail') })
   if (key !== TERM_CLOSE_KEY || !termPaneRow.value || termPaneRow.value.adopted) return
   Object.assign(termClose, { open: true, id: termPaneRow.value.id, title: termCloseTitle(termPaneRow.value), busy: false, error: '' })
 }
@@ -392,10 +393,14 @@ export async function adoptDo(row) {
     adopt.rows = candidateRows(await localTermApi.termAdoptCandidates())
   } catch (e) { adopt.error = String(e?.message ?? e) } finally { adopt.busy = '' }
 }
-export async function adoptRelease(row) {   // 解除接手：後端只是忘掉它，不結束那個程式
-  if (!row?.adopted || adopt.busy) return
-  adopt.busy = row.id; adopt.error = ''
-  try { await localTermApi.termStop({ id: row.id }); adopt.note = '已解除接手（那個視窗沒有被關掉）'; void termPoller?.tickNow() } catch (e) { adopt.error = String(e?.message ?? e) } finally { adopt.busy = '' }
+export async function adoptRelease(row) {
+  if (!row?.adopted || adopt.busy) return ''
+  adopt.busy = row.id
+  const r = await releaseTermRun(localTermApi, row)
+  adopt.busy = ''
+  adopt.error = r.error
+  if (r.ok) { adopt.note = '已解除接手（那個視窗沒有被關掉）'; void termPoller?.tickNow() }
+  return r.error
 }
 export function adoptUnlockAsk(row, kind) { adopt.unlockAsk = unlockRequest(row, kind) ? { id: row.id, kind, text: UNLOCK_TEXT[kind].ask, title: row.title } : null; adopt.error = '' }
 export function adoptUnlockCancel() { adopt.unlockAsk = null }
