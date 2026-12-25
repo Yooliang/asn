@@ -1,5 +1,5 @@
 use super::{settle, InboxStore, MailApi};
-use crate::bell::{wakes_mail, Ring};
+use crate::bell::{bridge_pull, BridgePull, Ring};
 use crate::bridge::core::BridgeLog;
 use crate::link_run::Pace;
 use crate::relay::Relay;
@@ -43,7 +43,7 @@ impl Inflow {
 
     pub(super) fn arrive(&self, ring: &Ring, frame: &Value) {
         let mails = mails_of(frame);
-        if mails.is_none() && !wakes_mail(ring) {
+        if mails.is_none() && bridge_pull(ring) == BridgePull::None {
             return;
         }
         let mut waiting = self.waiting();
