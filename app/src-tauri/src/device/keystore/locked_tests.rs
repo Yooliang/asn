@@ -53,6 +53,25 @@ fn 登入檔_鎖著或暫時沒回應回錯_金鑰不見當作沒登入() {
 }
 
 #[test]
+fn 金鑰庫沒有回應_登入收在裡面才等它_沒有登入就讓人登入() {
+    let s = Safe::default();
+    let d = tempfile::tempdir().unwrap();
+    let open = || FileStore { path: d.path().join("login.bin"), prot: wrap(&s) };
+    let set = |e: Option<StoreErr>| *s.fail.lock().unwrap() = e;
+    set(Some(StoreErr::Other(STORE_TIMEOUT.into())));
+    assert!(!open().locked(), "沒有登入檔：不能卡在解鎖畫面");
+    std::fs::write(d.path().join("login.bin"), br#"{"refresh_token":"R"}"#).unwrap();
+    assert!(!open().locked(), "舊的明文檔照舊讀得到");
+    set(Some(StoreErr::Locked));
+    std::fs::remove_file(d.path().join("login.bin")).unwrap();
+    assert!(open().locked(), "真的鎖著：先解鎖，登入才存得下來");
+    set(None);
+    open().save(&StoredLogin { refresh_token: "R".into(), email: None }).unwrap();
+    set(Some(StoreErr::Other(STORE_TIMEOUT.into())));
+    assert!(open().locked(), "登入收在金鑰庫裡：等它回來接著用");
+}
+
+#[test]
 fn 解鎖視窗按取消不算錯_其他原因照報() {
     let s = Safe::default();
     *s.fail.lock().unwrap() = Some(StoreErr::Locked);
@@ -90,12 +109,12 @@ impl Protector for Lockable {
         self.unprotect(plain)
     }
     fn unprotect(&self, sealed: &[u8]) -> Result<Vec<u8>, String> {
-        if self.locked() { Err(LOCKED.into()) } else { Ok(sealed.to_vec()) }
+        if self.locked(true) { Err(LOCKED.into()) } else { Ok(sealed.to_vec()) }
     }
     fn try_later(&self, err: &str) -> bool {
         err == LOCKED
     }
-    fn locked(&self) -> bool {
+    fn locked(&self, _: bool) -> bool {
         self.0.load(Ordering::SeqCst)
     }
     fn unlock(&self) -> Result<(), String> {

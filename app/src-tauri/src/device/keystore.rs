@@ -50,8 +50,11 @@ pub trait SecretStore: Send + Sync {
     fn get(&self, attrs: &[(String, String)]) -> Result<Option<Zeroizing<Vec<u8>>>, StoreErr>;
     fn create(&self, attrs: &[(String, String)], secret: &[u8]) -> Result<(), StoreErr>;
     fn ready(&self) -> Result<(), StoreErr>;
-    fn locked(&self, attrs: &[(String, String)]) -> bool {
-        matches!(self.get(attrs), Err(StoreErr::Locked))
+    fn locked(&self, attrs: &[(String, String)]) -> Result<bool, StoreErr> {
+        match self.get(attrs) {
+            Err(StoreErr::Locked) => Ok(true),
+            r => r.map(|_| false),
+        }
     }
     fn unlock(&self, _attrs: &[(String, String)]) -> Result<(), StoreErr> {
         Ok(())
@@ -167,8 +170,8 @@ impl<S: SecretStore> crate::auth::Protector for SecretWrap<S> {
     fn try_later(&self, err: &str) -> bool {
         err == LOCKED || err == NOT_NOW
     }
-    fn locked(&self) -> bool {
-        self.store.locked(&self.attrs)
+    fn locked(&self, kept: bool) -> bool {
+        self.store.locked(&self.attrs).unwrap_or_else(|e| kept && !unusable(&e))
     }
     fn unlock(&self) -> Result<(), String> {
         match self.store.unlock(&self.attrs) {
@@ -407,14 +410,14 @@ pub mod linux {
         fn ready(&self) -> Result<(), StoreErr> {
             off_runtime(ready_now)
         }
-        fn locked(&self, attrs: &[(String, String)]) -> bool {
+        fn locked(&self, attrs: &[(String, String)]) -> Result<bool, StoreErr> {
             let a = attrs.to_vec();
-            match off_runtime(move || super::linux_lock::locked_now(&a)) {
-                Ok(l) => l,
-                Err(e) => !super::unusable(&e),
-            }
+            off_runtime(move || super::linux_lock::locked_now(&a))
         }
         fn unlock(&self, attrs: &[(String, String)]) -> Result<(), StoreErr> {
+            if !self.locked(attrs)? {
+                return Ok(());
+            }
             let a = attrs.to_vec();
             std::thread::spawn(move || super::linux_lock::unlock_now(&a)).join().unwrap_or_else(|_| Err(StoreErr::Other("解鎖中斷".to_string())))
         }

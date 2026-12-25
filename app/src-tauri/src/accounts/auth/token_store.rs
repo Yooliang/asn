@@ -54,7 +54,7 @@ pub trait Protector: Send + Sync {
     fn try_later(&self, _err: &str) -> bool {
         false
     }
-    fn locked(&self) -> bool {
+    fn locked(&self, _kept: bool) -> bool {
         false
     }
     fn unlock(&self) -> Result<(), String> {
@@ -224,7 +224,7 @@ impl<P: Protector> TokenStore for FileStore<P> {
         }
     }
     fn locked(&self) -> bool {
-        self.prot.locked()
+        self.prot.locked(std::fs::read(&self.path).is_ok_and(|b| self.prot.wrapped(&b)))
     }
     fn unlock(&self) -> Result<(), String> {
         self.prot.unlock()
