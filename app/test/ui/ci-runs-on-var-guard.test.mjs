@@ -5,6 +5,7 @@ import { PACK_VAR, packRunsOn } from '../helpers/pack-runs-on.mjs'
 
 const DIR = new URL('../../../.github/workflows/', import.meta.url)
 const VAR = PACK_VAR
+const EVT = ['github', 'event_name'].join('.')
 const expr = packRunsOn
 
 export const MOVABLE = Object.freeze({
@@ -48,7 +49,7 @@ export const runsOnProblems = files => {
       const where = `${file} 的 ${name}`
       if (usesVar && !movable.includes(name)) p.push(`${where} 不在可以搬到自架機器的名單上，runs-on 不准讀 ${VAR}`)
       if (usesVar && SECRET_OR_WRITE.test(t)) p.push(`${where} 用到密鑰或寫入權限，不准搬到自架機器`)
-      if (usesVar && !(ro.includes("github.event_name == 'pull_request'") && ro.includes("startsWith(github.head_ref, 'pack/')") && ro.includes('!github.event.pull_request.head.repo.fork'))) p.push(`${where} 少了「只有合併包的 PR、且不是 fork」的條件，其餘一律用 GitHub 機器`)
+      if (usesVar && !(ro.includes(`${EVT} == 'pull_request'`) && ro.includes("startsWith(github.head_ref, 'pack/')") && ro.includes('!github.event.pull_request.head.repo.fork'))) p.push(`${where} 少了「只有合併包的 PR、且不是 fork」的條件，其餘一律用 GitHub 機器`)
       if (usesVar) {
         const label = /\|\| fromJSON\('"([\w.-]+)"'\) \}\}$/.exec(ro)?.[1]
         if (!label || ro !== expr(label)) p.push(`${where} 的 runs-on 寫法不是固定的那一句（兩個退路的標籤要一致）`)
@@ -82,7 +83,7 @@ test('#6972 守門自我測試：改壞任一條都要紅（改的是記憶體�
   assert.ok(broken('asn-node-tests.yml', ub, 'ubuntu-24.04') > 0, '拿掉變數')
   assert.ok(broken('asn-node-tests.yml', ub, ub.replace("startsWith(github.head_ref, 'pack/') && ", '')) > 0, '拿掉「合併包」條件')
   assert.ok(broken('asn-node-tests.yml', ub, ub.replace('!github.event.pull_request.head.repo.fork && ', '')) > 0, '拿掉 fork 退路')
-  assert.ok(broken('asn-node-tests.yml', ub, ub.replace("github.event_name == 'pull_request' && ", '')) > 0, '拿掉事件條件')
+  assert.ok(broken('asn-node-tests.yml', ub, ub.replace(`${EVT} == 'pull_request' && `, '')) > 0, '拿掉事件條件')
   assert.ok(broken('asn-node-tests.yml', ub, ub.replace("'\"ubuntu-24.04\"') }}", "'\"ubuntu-22.04\"') }}")) > 0, '退路標籤不一致')
   const moved = (file, name, ro) => runsOnProblems({ ...FILES, [file]: FILES[file].replace(jobsOf(FILES[file])[name], jobsOf(FILES[file])[name].replace(/^ {4}runs-on: .*$/m, `    runs-on: ${ro}`)) }).length
   assert.ok(broken('asn-linux-build.yml', 'vars.PACK_SQL_PARALLEL', 'vars.OTHER') > 0, '資料庫測試同時跑的份數不讀變數')
