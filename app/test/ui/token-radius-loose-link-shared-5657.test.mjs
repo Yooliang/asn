@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { decodeEntLoose, decodeHrefLoose, looseLinkHtml } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { guardsImporting, strayLocals } from '../helpers/guard-scan-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r?\n/)
@@ -30,10 +31,10 @@ test('#5657 looseLink 共用出口：link／base 只留 rel 與 href，alternate
   assert.equal(looseLinkHtml('<p>不是 link</p>'), '<p>不是 link</p>')
 })
 
-test('#5657 radius looseLink 已遷兩支守門走共用出口、本地定義不再存在', () => {
-  const migrated = ['token-radius-group-2105', 'token-radius-shared-look-2105']
-  assert.equal(migrated.length, 2)
-  assert.equal(new Set(migrated).size, migrated.length)
+test('#5657 radius looseLink 已遷守門走共用出口、本地定義不再存在', () => {
+  const migrated = guardsImporting('looseLinkHtml', 'token-radius-scan-2105')
+  assert.ok(migrated.length >= 2, `已遷守門至少 2 支，只掃到 ${migrated.length} 支`)
+  for (const fn of ['decodeEntLoose', 'decodeHrefLoose', 'looseLinkHtml']) assert.deepEqual(strayLocals(fn), [], '守門不得自己寫一份 ' + fn + '，要走共用')
   for (const name of migrated) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)

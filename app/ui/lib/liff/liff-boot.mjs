@@ -33,16 +33,15 @@ export function mountLiff({ Vue, login, hostCall, page, parts = {}, screen = nul
         if (phase === 'unusable') {
           app.showUnusable(text)
           mount()
-        } else if (phase === 'ready') {
-          landed = app.open(liffRoute(page.location.pathname)).then(listBelow).then(mount)
-        } else if (phase === 'consent') {
+        } else if (phase === 'ready' || phase === 'consent') {
           const to = liffRoute(page.location.pathname)
-          landed = app.openConsent(to).then(shown => listBelow(shown === 'consent' ? to?.kind : shown)).then(mount)
+          const opened = phase === 'ready' ? app.open(to) : app.openConsent(to)
+          landed = opened.then(shown => listBelow(shown === 'consent' || (shown === 'unusable' && !app.stuck()) ? to?.kind : shown)).then(mount)
         }
       },
     },
   })
   page.addEventListener('popstate', () => { void app.open(liffRoute(page.location.pathname)) })
-  if (screen) wakeOnForeground(screen, [app.poll])
+  if (screen) wakeOnForeground(screen, [app.poll, app.listQuery])
   return { app, done: entry.done.then(() => landed).then(() => mounted) }
 }

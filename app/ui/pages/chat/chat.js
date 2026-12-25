@@ -1,5 +1,6 @@
 import { LineIcon } from '../../lib/chat/line-icons.mjs'
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
+import { guardBlankScreen } from '../../lib/core/blank-guard.mjs'
 import { guardImeKeys } from '../../lib/core/ime-keys.mjs'
 import { ChatPane } from '../../lib/chat/chatpane.mjs'
 import { avatarSrc, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
@@ -89,7 +90,7 @@ const app = createApp({
     const loadOlder = (fid, opts) => new Promise(resolve => {
       let off = () => {}, timer = null, over = false
       const done = r => { if (over) return; over = true; clearTimeout(timer); off(); resolve(r) }
-      off = eventHub.subscribe('asn:older', r => { if (r?.id === fid) done(r) })
+      off = eventHub.subscribe('asn:older', r => { if (r?.id === fid && r.toSeq === opts?.toSeq) done(r) })
       timer = setTimeout(() => done({ more: true, added: 0, error: true }), 60_000)
       void (async () => {
         try { await eventHub.readyFor(['asn:older']) } catch (e) { console.warn(`[ASN] 事件 asn:older 沒掛好，照送：${e?.message ?? e}`) }
@@ -151,5 +152,6 @@ installBanner(app)
 app.component('line-icon', LineIcon)
 await loadAvatarStyle(currentAvatarStyle())
 app.mount('#app')
+guardBlankScreen(document.getElementById('app'))
 blockContextMenu(document)
 guardImeKeys(window)
