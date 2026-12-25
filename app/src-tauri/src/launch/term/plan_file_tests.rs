@@ -85,7 +85,6 @@ fn 不照寫法的路徑_不拿去解析() {
         unasked(shown, &home);
     }
     unasked("//host/share/.claude/plans/a.md", Path::new("//host/share"));
-    // 照寫法的兩種：`~` 開頭、完整的 plans 路徑
     for shown in ["~/.claude/plans/a.md".to_string(), format!("{}/.claude/plans/a.md", home.display())] {
         let fs = Asked::default();
         assert!(plan_prompt(&fs, &screen_with(&shown), &home, None).is_some(), "{shown}");
