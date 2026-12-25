@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 #[derive(Default)]
 pub struct RosterHealth {
     failing: AtomicBool,
+    listed: AtomicBool,
     retrying: AtomicBool,
     retry_req: AtomicBool,
 }
@@ -23,6 +24,14 @@ pub type DirectoryHealth = RosterHealth;
 impl RosterHealth {
     pub fn failing(&self) -> bool {
         self.failing.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn mark_listed(&self) {
+        self.listed.store(true, Ordering::SeqCst);
+    }
+
+    pub fn listed(&self) -> bool {
+        self.listed.load(Ordering::SeqCst)
     }
 
     pub fn retrying(&self) -> bool {
