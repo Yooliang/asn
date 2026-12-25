@@ -173,13 +173,15 @@ async fn _7919_改了名字_馬上寫進存檔_重開_asn_還認得新名字() {
 
 #[tokio::test]
 async fn _7919_夥伴一回來就再收一次_群組替它留著的也不用等() {
-    let mut h = closed().await;
-    h.core.pull("test", T0 + 2_000).await;
-    h.core.refresh_roster(T0 + HOUR).await;
-    assert!(!h.core.retry_due(T0 + 2 * HOUR), "沒有人回來就照原本的節奏");
-    wake(&mut h, T0 + 2 * HOUR).await;
-    assert!(h.core.retry_due(T0 + 2 * HOUR + 3_000));
-    h.core.pull("retry", T0 + 2 * HOUR + 3_000).await;
-    h.core.refresh_roster(T0 + 2 * HOUR + 60_000).await;
-    assert!(!h.core.retry_due(T0 + 3 * HOUR), "同一位一直開著不會一直重收");
+    for (back, what) in [(T0 + 20_000, "關一下就回來"), (T0 + 2 * HOUR, "關很久才回來")] {
+        let mut h = closed().await;
+        h.core.pull("test", T0 + 2_000).await;
+        h.core.refresh_roster(back - 10_000).await;
+        assert!(!h.core.retry_due(back), "{what}：沒有人回來就照原本的節奏");
+        wake(&mut h, back).await;
+        assert!(h.core.retry_due(back + 3_000), "{what}");
+        h.core.pull("retry", back + 3_000).await;
+        h.core.refresh_roster(back + 60_000).await;
+        assert!(!h.core.retry_due(back + HOUR), "{what}：同一位一直開著不會一直重收");
+    }
 }
