@@ -41,7 +41,7 @@ const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const U1 = '11111111-1111-1111-1111-111111111111', U2 = '22222222-2222-2222-2222-222222222222'
 const T1 = 'aaaaaaaa-0000-0000-0000-000000000001', T2 = 'bbbbbbbb-0000-0000-0000-000000000002'
-const PC = 'wrk9b2', PH = 'phn1a1', OTHER = 'qqq3c4', FOREIGN = 'frn3c4', GONE = 'gon5e5'
+const PC = 'wrk9b2', PH = 'phn1a1', OTHER = 'qqq3c4', FOREIGN = 'frn3c4', LOOSE = 'lse6f6', GONE = 'gon5e5'
 
 async function boot(include = f => f <= F) {
   const db = track(new PGlite())
@@ -63,6 +63,7 @@ async function boot(include = f => f <= F) {
       ('${PH}', '手機', 'k2', 'bell-ph', 'member', '${T1}', '${U1}', 'active', '手機', 'android'),
       ('${OTHER}', '別人的電腦', 'k4', 'bell-q', 'member', '${T2}', '${U2}', 'active', '電腦', 'windows'),
       ('${FOREIGN}', '外部成員', 'k5', 'bell-f', 'member', '${T1}', '${U2}', 'active', '電腦', 'windows'),
+      ('${LOOSE}', '沒主人', 'k6', 'bell-l', 'member', '${T1}', null, 'active', '電腦', 'windows'),
       ('${GONE}', '停用的', 'k7', 'bell-g', 'member', '${T1}', '${U1}', 'disabled', '電腦', 'windows');`)
   return db
 }
@@ -85,7 +86,7 @@ test('#5998 帳號層：沒設過是空的（由後台補起始值）；改了�
   assert.deepEqual((await settings(db, U1, { keep_photo_location: false })).security, { keep_photo_location: false, other_key: false })
   assert.deepEqual((await settings(db, U2)).security, {}, '別的帳號不受影響')
   assert.deepEqual((await flags(db, OTHER)).security, {})
-  assert.deepEqual((await flags(db, FOREIGN)).security, {}, '別人掛在本人帳號的節點拿不到本人的設定')
+  for (const node of [FOREIGN, LOOSE]) assert.deepEqual(await flags(db, node), { other_account_auto: false }, `${node} 不是帳號主人的節點：不帶安全性設定，電腦照原值、不當成讀到`)
   assert.deepEqual(await flags(db, GONE), { error: 'forbidden' })
   assert.equal((await one(db, `${SETTINGS}($1, $2)`, [U1, 40])).ai_wake_limit, 40, '舊的兩個參數呼叫照常')
 })
