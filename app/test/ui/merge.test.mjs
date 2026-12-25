@@ -109,10 +109,10 @@ test('整合視窗拉得到窄版：最小寬度低於窄版門檻、窄的大�
   assert.equal(MIN_SIZE.merged.w, 360)
   assert.deepEqual(normalizeSize({ w: 360, h: 640 }, 'merged'), { w: 360, h: 640 })
   assert.equal(singlePane({ mode: 'merged', width: MIN_SIZE.merged.w, hasTabs: false, showList: false }), 'list')
-  const rust = fs.readFileSync(path.join(UI, '..', 'src-tauri', 'src', 'shell', 'wins.rs'), 'utf8')
-  const m = rust.match(/let \(mw, mh\) = if merged \{ \(([\d.]+), ([\d.]+)\) \} else \{ \(([\d.]+), ([\d.]+)\) \};/)
-  assert.ok(m, '找不到 main_layout 的最小尺寸那一行')
-  assert.deepEqual(m.slice(1).map(Number), [MIN_SIZE.merged.w, MIN_SIZE.merged.h, MIN_SIZE.split.w, MIN_SIZE.split.h])
+  const rust = fs.readFileSync(path.join(UI, '..', 'src-tauri', 'src', 'settings', 'ui_scale.rs'), 'utf8')
+  const m = rust.match(/const LIST_MIN: \(f64, f64\) = \(([\d.]+), ([\d.]+)\);\s*pub const MERGED_MIN: \(f64, f64\) = \(([\d.]+), ([\d.]+)\);/)
+  assert.ok(m, '找不到主視窗兩種模式的最小尺寸')
+  assert.deepEqual(m.slice(1).map(Number), [MIN_SIZE.split.w, MIN_SIZE.split.h, MIN_SIZE.merged.w, MIN_SIZE.merged.h])
 })
 
 test('三個外觀設定的預設值：視窗模式分離、頭像模式左、文字底色透明、側欄展開；壞值一律退回預設', () => {
