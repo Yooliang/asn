@@ -34,9 +34,9 @@ export function createLetters({ inboxDir, sessionId, pid, now = Date.now, log = 
     receipt(id, step, ran)
   }
   return {
-    enter(id, busy) {
-      open.set(id, { ran: busy, queued: busy })
-      receipt(id, 'in', busy)
+    enter(id) {
+      open.set(id, { ran: false })
+      receipt(id, 'in', false)
     },
     refused(id) {
       close(id, 'back')
@@ -48,15 +48,11 @@ export function createLetters({ inboxDir, sessionId, pid, now = Date.now, log = 
         receipt(id, 'in', true)
       }
     },
-    read(id) {
-      const letter = open.get(id)
-      if (letter) letter.queued = false
-    },
     settled() {
       for (const [id, letter] of [...open]) if (letter.ran) close(id, 'over')
     },
     leave() {
-      for (const [id, letter] of [...open]) close(id, letter.ran && !letter.queued ? 'over' : 'back')
+      for (const [id, letter] of [...open]) close(id, letter.ran ? 'over' : 'back')
     },
   }
 }

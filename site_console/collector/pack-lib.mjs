@@ -1,7 +1,7 @@
 import { BY_HAND, CAN_ALL, EVERY_TIME, hasLabel, headChecks, labelProblem, mainState, reviewProblems, tipOf, whyNot } from './pack-rules.mjs';
 import { LABEL } from './queries.mjs';
 
-export const SIZE = 5;
+export const SIZE = 10;
 export const WATCH = 25;
 export const PREFIX = 'pack/';
 export const OWN_PREFIX = 'pack/auto-';

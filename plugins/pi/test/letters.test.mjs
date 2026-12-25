@@ -43,6 +43,7 @@ function open(t, box, { throws = false } = {}) {
   globalThis.setInterval = fn => (ticks.push(fn), { unref() {} })
   const handlers = new Map()
   const sent = []
+  const notes = []
   const state = { idle: true, throws }
   const pi = {
     on: (name, fn) => handlers.set(name, [...(handlers.get(name) ?? []), fn]),
@@ -53,7 +54,7 @@ function open(t, box, { throws = false } = {}) {
       sent.push({ message, how })
     },
   }
-  const ctx = { mode: 'tui', cwd: box.home, hasUI: false, isIdle: () => state.idle, sessionManager: { getSessionId: () => SID, getEntries: () => [], getHeader: () => ({}) }, modelRegistry: { getAvailable: () => [], getAll: () => [] } }
+  const ctx = { mode: 'tui', cwd: box.home, hasUI: true, ui: { notify: text => notes.push(text), setStatus: () => {} }, isIdle: () => state.idle, sessionManager: { getSessionId: () => SID, getEntries: () => [], getHeader: () => ({}) }, modelRegistry: { getAvailable: () => [], getAll: () => [] } }
   const fire = async (name, event = {}) => {
     for (const fn of handlers.get(name) ?? []) await fn(event, ctx)
   }
@@ -64,6 +65,7 @@ function open(t, box, { throws = false } = {}) {
   extension(pi)
   return {
     sent,
+    notes,
     state,
     fire,
     start: () => fire('session_start'),
@@ -94,20 +96,29 @@ test('#5162 閒置時收到帳本的信：交進對話留收據，那一輪真�
   assert.deepEqual(pi.ids(), [A], '不再交一次')
 })
 
-test('#5162 忙碌時排在後面的信：這一輪停下來就算；還沒輪到它 pi 就關掉，退回去重給', async t => {
+test('#5162 忙碌時帳本的信留在收件匣、不寫收據、只提示一次；閒下來一次領一封，做到一半關掉的算交過、還沒開始的退回', async t => {
   const box = temp(t)
   const pi = open(t, box)
   await pi.start()
   await pi.run()
-  box.put(A, vector.spool.followed)
+  box.put(A, { ...vector.spool.followed, at: 1 })
+  box.put(B, { ...vector.spool.followed, at: 2 })
   pi.poll()
-  assert.equal(pi.sent[0].how.deliverAs, 'followUp')
-  assert.deepEqual([box.receipt(A).step, box.receipt(A).ran], ['in', true])
-  box.put(B, vector.spool.followed)
   pi.poll()
-  await pi.fire('message_start', { message: { role: 'custom', customType: 'asn-mail', details: { id: A } } })
+  assert.deepEqual([pi.ids(), box.spooled(A), box.spooled(B), box.receipt(A)], [[], true, true, undefined])
+  assert.deepEqual(pi.notes, [A, B].map(id => `ASN 來信 ${id.slice(0, 8)}，做完這一輪就處理`))
+  await pi.settle()
+  pi.poll()
+  assert.deepEqual([pi.ids(), box.spooled(B), pi.sent[0].how], [[A], true, { triggerTurn: true }])
+  await pi.run()
+  pi.poll()
+  assert.deepEqual([pi.ids(), box.receipt(A).ran], [[A], true])
+  await pi.settle()
+  assert.equal(box.receipt(A).step, 'over')
+  pi.poll()
+  assert.deepEqual([pi.ids(), pi.notes.length], [[A, B], 2])
   await pi.fire('session_shutdown')
-  assert.deepEqual([box.receipt(A).step, box.receipt(B).step], ['over', 'back'], '輪到的算做完，還排著的退回')
+  assert.equal(box.receipt(B).step, 'back')
 })
 
 test('#5162 pi 不收這一則：退回去，不當成已經交了；重給的同一封照樣收', async t => {
@@ -182,7 +193,7 @@ test('#5162 收據寫不進去要講出來，不當掉', t => {
   fs.writeFileSync(path.join(box.inbox, SID, 'done'), '擋住')
   const said = []
   const book = createLetters({ inboxDir: box.inbox, sessionId: SID, pid: 7, log: text => said.push(text) })
-  book.enter(A, false)
+  book.enter(A)
   assert.equal(said.length, 1)
   assert.match(said[0], /記不下/)
   ackEntry(box.inbox, SID, A)
