@@ -63,7 +63,7 @@ fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bo
     if name.is_empty() {
         return None;
     }
-    let status = if v.get("state").and_then(Value::as_str) == Some("busy") { "busy" } else { "idle" };
+    let status = if v.get("state").and_then(Value::as_str) == Some("busy") { "busy" } else { super::pi_fail::status_of(&v).unwrap_or("idle") };
     let cwd = v.get("cwd").and_then(Value::as_str).unwrap_or("");
     let (context_pct, context_used, context_limit) = context_fields(&v);
     Some(Window {
@@ -154,8 +154,7 @@ pub fn read_windows(dir: &Path, now_ms: u64, alive: impl Fn(u32) -> bool) -> Vec
     out
 }
 
-/// 信件編號當檔名用：只收一般字元
-fn valid_mail_id(id: &str) -> bool {
+pub(super) fn valid_mail_id(id: &str) -> bool {
     valid_sid(id)
 }
 
@@ -221,12 +220,13 @@ pub fn cleanup(home: &Path, now_ms: u64, alive: impl Fn(u32) -> bool) -> usize {
 pub struct PiEngine {
     ctx: EngineCtx,
     home: PathBuf,
+    told: std::sync::Mutex<std::collections::HashSet<crate::bridge::mail_id::MailId>>,
 }
 
 impl PiEngine {
     pub fn new(ctx: EngineCtx) -> PiEngine {
         let home = ctx.home.clone();
-        PiEngine { ctx, home }
+        PiEngine { ctx, home, told: Default::default() }
     }
     fn now() -> u64 {
         crate::heartbeat::now_ms()
@@ -246,7 +246,7 @@ impl Engine for PiEngine {
     fn list(&self) -> BoxFut<'_, Option<Vec<Window>>> {
         let home = self.home.clone();
         Box::pin(async move {
-            tokio::task::spawn_blocking(move || {
+            let ws = tokio::task::spawn_blocking(move || {
                 let now = PiEngine::now();
                 cleanup(&home, now, crate::heartbeat::pid_alive);
                 let ws = read_windows(&windows_dir(&home), now, crate::heartbeat::pid_alive);
@@ -255,10 +255,18 @@ impl Engine for PiEngine {
                 ws
             })
             .await
-            .ok()
+            .ok()?;
+            let dir = windows_dir(&self.home);
+            let failed = super::pi_fail::fresh(&ws, |w| read_record(&dir.join(format!("{}.json", w.session_id.as_deref()?))), &mut self.told.lock().unwrap());
+            for (id, why) in failed {
+                self.ctx.log(format!("pi: turn failed for mail id={id}"));
+                if self.ctx.events.send(EngineEvent::Fail(id, why)).is_err() {
+                    break;
+                }
+            }
+            Some(ws)
         })
     }
-    /// 同步寫進收件匣；寫成功就回報已轉交（核心才 ack 並開始等回信）。窗口不在線或寫入失敗＝信留在信箱
     fn deliver(&self, id: &str, to: &str, text: &str) -> Result<(), String> {
         let now = PiEngine::now();
         let ws = read_windows(&windows_dir(&self.home), now, crate::heartbeat::pid_alive);
