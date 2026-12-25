@@ -16,7 +16,7 @@ use crate::attach::{missing_attachment_names, missing_attachments_message};
 use crate::bridge::core::sent_mark_name;
 use serde_json::{json, Value};
 use std::path::Path;
-use super::unsure::{mark_name, maybe_posted, no_answer, Unsure, MAYBE_SENT};
+use super::unsure::{mark_name, no_answer, Unsure, MAYBE_POSTED, MAYBE_SENT};
 
 const MAX_BODY: usize = 20000;
 
@@ -220,38 +220,37 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     }
     let now = crate::heartbeat::now_ms();
     let rl = relay(&id, &me.name);
-    let again = a.to.as_deref().map(|to| {
-        let name = mark_name(&[&me.name, to, &body, a.reply_to.as_deref().unwrap_or(""), if expects_reply == Some(true) { "1" } else { "0" }], &items);
-        Unsure::find(&id.work_dir, &name, now)
-    });
-    let uploaded = again.as_ref().and_then(|u| u.files.clone()).filter(|f| f.len() == items.len());
+    let room = a.room.as_deref().unwrap_or("");
+    let mark = mark_name(&[&me.name, a.to.as_deref().unwrap_or(""), room, &body, a.reply_to.as_deref().unwrap_or(""), if expects_reply == Some(true) { "1" } else { "0" }], &items);
+    let again = Unsure::find(&id.work_dir, &mark, now);
+    let uploaded = again.files.clone().filter(|f| f.len() == items.len());
     let attachment_ids = if items.is_empty() { None } else if uploaded.is_some() { uploaded } else { Some(upload_items(&rl, &items).await?) };
-    let unsent = |e: String| match &again {
-        Some(u) if no_answer(&e) && u.keep(attachment_ids.as_deref().unwrap_or(&[]), now) => explain(e, MAYBE_SENT),
-        _ => backend(e),
+    let unsent = |e: String| {
+        if no_answer(&e) && again.keep(attachment_ids.as_deref().unwrap_or(&[]), now) {
+            return explain(e, if room.is_empty() { MAYBE_SENT } else { MAYBE_POSTED });
+        }
+        backend(e)
     };
     let mut lack: Option<String> = None;
     if let Some(room) = &a.room {
-        let mut b = json!({ "room": room, "body": body, "from_agent": me.name });
+        let mut b = json!({ "room": room, "body": body, "from_agent": me.name, "client_id": again.client_id });
         if let Some(ids) = &attachment_ids {
             b["attachment_ids"] = json!(ids);
         }
-        let r = rl.api("room_post", Some(b)).await.map_err(|e| if no_answer(&e) { explain(e, &maybe_posted(room)) } else { backend(e) })?;
+        let r = rl.api("room_post", Some(b)).await.map_err(&unsent)?;
+        again.done();
         let seq = r.get("seq").and_then(Value::as_i64).map(|s| format!(" seq={s}")).unwrap_or_default();
         io.outln(&format!("posted room={room}{seq} from={}/{}", id.node, me.name));
         if let Some(n) = unmatched_note(&r) {
             io.outln(&n);
         }
     } else {
-        let mut b = json!({ "to_node": to_node, "body": body, "from_agent": me.name, "expects_reply": expects_reply });
+        let mut b = json!({ "to_node": to_node, "body": body, "from_agent": me.name, "expects_reply": expects_reply, "client_id": again.client_id });
         if !to_agent.is_empty() {
             b["to_agent"] = json!(to_agent);
         }
         if let Some(r) = &a.reply_to {
             b["reply_to"] = json!(r);
-        }
-        if let Some(u) = &again {
-            b["client_id"] = json!(u.client_id);
         }
         if let Some(ids) = &attachment_ids {
             b["attachment_ids"] = json!(ids);
@@ -285,9 +284,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
             }
             Err(e) => return Err(unsent(e)),
         };
-        if let Some(u) = &again {
-            u.done();
-        }
+        again.done();
         if let Some(r) = &a.reply_to {
             mark_replied(&id.work_dir, r, now);
         }

@@ -152,6 +152,19 @@ async fn 呼叫端自己帶了client_id就沿用_不同次寄信用不同的id()
     assert_ne!(b1.unwrap()["client_id"], b2.unwrap()["client_id"]);
 }
 
+#[tokio::test]
+async fn 群組發言_帶了編號就用同一個編號重試_沒帶照舊只送一次() {
+    let mine = "11111111-2222-4333-8444-555555555555";
+    for (body, times) in [(json!({"room": "g", "body": "y", "client_id": mine}), 2), (json!({"room": "g", "body": "y"}), 1)] {
+        let (port, seen) = flaky_server(Some(503));
+        let r = Relay::new(format!("http://127.0.0.1:{port}/relay"), "k".into(), "n".into(), "w".into()).with_connect_retry(&FAST_RETRY);
+        assert_eq!(r.api("room_post", Some(body.clone())).await.is_ok(), times == 2, "{body}");
+        let g = seen.lock().unwrap();
+        assert_eq!(g.len(), times);
+        assert!(g.iter().all(|q| client_id_of(q).as_deref() == body["client_id"].as_str()));
+    }
+}
+
 /// 假後端：每個連線都宣告 content-length 11 卻只送 4 個位元組就斷線（回應讀到一半斷了），記下連線數
 fn truncating_server() -> (u16, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
     let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));

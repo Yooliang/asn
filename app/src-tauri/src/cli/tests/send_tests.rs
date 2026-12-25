@@ -157,7 +157,9 @@ fn 群組_stdin_body_file_後端錯誤_節點自動判定() {
     let (c, out, _) = go(&f.env, &["send", "--room", "g36", "--body", "群組回報"], "");
     assert_eq!(c, 0);
     assert!(out.starts_with("posted room=g36 seq=12 from=T/T-視窗甲"), "{out}");
-    assert_eq!(b.of("room_post")[0].json(), json!({"room": "g36", "body": "群組回報", "from_agent": "T-視窗甲"}));
+    let mut posted = b.of("room_post")[0].json();
+    assert!(crate::attach::is_uuid(posted["client_id"].take().as_str().unwrap()));
+    assert_eq!(posted, json!({"room": "g36", "body": "群組回報", "from_agent": "T-視窗甲", "client_id": null}));
     let (c, _, _) = go(&f.env, &["send", "--to", "PC1", "--body", "-", "--no-reply"], "從 stdin 來的內文\n");
     assert_eq!(c, 0);
     assert_eq!(b.of("send")[0].json()["body"], "從 stdin 來的內文");

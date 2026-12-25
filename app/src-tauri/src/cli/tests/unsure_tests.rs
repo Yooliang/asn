@@ -22,7 +22,11 @@ fn flaky(action: &'static str, fails: usize, status: u16) -> Fake {
 }
 
 fn ids(b: &Fake) -> Vec<String> {
-    b.of("send").iter().map(|r| body_of(r)["client_id"].as_str().unwrap().to_string()).collect()
+    ids_of(b, "send")
+}
+
+fn ids_of(b: &Fake, action: &str) -> Vec<String> {
+    b.of(action).iter().map(|r| body_of(r)["client_id"].as_str().unwrap().to_string()).collect()
 }
 
 fn marks(f: &Fx) -> Vec<String> {
@@ -76,12 +80,19 @@ fn 後台明確拒絕不說可能送到_過了十分鐘用新編號() {
 }
 
 #[test]
-fn 群組發言沒等到回應_請先看過再重貼_不留編號() {
-    let b = flaky("room_post", 1, 502);
+fn 群組發言沒等到回應_說可能貼出去了_照原樣再跑用同一個編號_成功就忘掉() {
+    let b = flaky("room_post", 1, 500);
     let f = fx(&b.url(), Some("T-視窗甲"));
-    let (c, _, err) = go(&f.env, &["send", "--room", "r1", "--body", "x"], "");
+    let args = ["send", "--room", "r1", "--body", "x"];
+    let (c, _, err) = go(&f.env, &args, "");
     assert_eq!(c, 4);
-    assert!(err.contains("asn room --room-read r1 --last 5"), "{err}");
+    assert!(err.contains("可能已經貼出去") && err.contains("只會有一則"), "{err}");
+    assert_eq!(marks(&f).len(), 1);
+    assert_eq!(go(&f.env, &["send", "--room", "r2", "--body", "x"], "").0, 0);
+    assert_eq!(go(&f.env, &args, "").0, 0);
+    let posted = ids_of(&b, "room_post");
+    assert_eq!((posted.len(), &posted[0] == &posted[2], &posted[0] == &posted[1]), (3, true, false));
     assert!(marks(&f).is_empty());
-    assert_eq!(b.of("room_post").len(), 1);
+    assert_eq!(go(&f.env, &args, "").0, 0);
+    assert_ne!(ids_of(&b, "room_post")[3], posted[0], "貼出去之後再貼一樣的話是新的一則");
 }

@@ -4,10 +4,7 @@ use std::path::{Path, PathBuf};
 
 pub const KEEP_MS: u64 = 10 * 60 * 1000;
 pub const MAYBE_SENT: &str = "這封信可能已經送到了。要重寄的話，十分鐘內照原樣再跑一次同一個指令，對方只會收到一份。";
-
-pub fn maybe_posted(room: &str) -> String {
-    format!("這則可能已經貼出去了。先用 asn room --room-read {room} --last 5 看一下，沒有再重貼。")
-}
+pub const MAYBE_POSTED: &str = "這則可能已經貼出去了。要重貼的話，十分鐘內照原樣再跑一次同一個指令，群組裡只會有一則。";
 
 pub struct Unsure {
     file: PathBuf,
