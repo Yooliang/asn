@@ -253,7 +253,7 @@ fn 節點直接回手機的句子_全都以能做的事結尾_也沒有登入字
     all.extend([agent::NOT_MANAGED_TEXT, agent::NO_KEY_TEXT, verify::NEED_PAIR, verify::OLD_KEY, binary::SCRIPT_INSTALL, run::GONE_TEXT, crate::device_relay::Refuse::Expired.text()]);
     for t in all {
         assert!(!t.contains("登入") && !t.contains("結束碼"), "{t}");
-        let acts = ["請按重來", "，再按重來", "請在手機", "asn-bridge remote", "請先在那台安裝", "請用服務帳號", "請改用官方安裝方式", "請在手機上重新發起"];
+        let acts = ["請按重來", "，再按重來", "請在手機", "asn-bridge remote", "請先在那台安裝", "請用服務帳號", "請改用官方安裝方式", "請在手機上重新發起", "的「設定 → 安全性」打開"];
         assert!(acts.iter().any(|a| t.contains(a)), "沒有能做的事：{t}");
     }
 }

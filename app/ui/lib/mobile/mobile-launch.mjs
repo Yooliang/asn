@@ -1,6 +1,4 @@
-// 手機版「幫電腦開新夥伴」（遠端開視窗）的純邏輯：哪些電腦能開、為什麼不能、表單檢查、請求內容、進度文字、錯誤翻成中文。
-// 視窗開在那台電腦上，手機只是下指令（後台 relay 的 launch／launchers，要本人簽章）。node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri。
-import { CLOUD_CLOSED, CLOUD_OFFLINE, closedReasonOf, remoteModelRows, remoteTermProfile } from '../partner/partner-launch-ui.mjs'
+import { CLOUD_CLOSED, CLOUD_OFFLINE, closedReasonOf, modernPageNames, remoteModelRows, remoteTermProfile } from '../partner/partner-launch-ui.mjs'
 import { isCloudAgentDevice } from '../device/presence.mjs'
 import { deviceFriends, isDeviceOnline, launchDeviceEntries } from '../device/device-order.mjs'
 import { unnamedLabelOf } from '../device/device-known.mjs'
@@ -237,11 +235,8 @@ function launchProgressBase(row, appeared, name = '', model = '', { used = '', p
     default: return { phase: 'sending', text: '正在發送指令…' }
   }
 }
-const friendlyDetail = d => String(d ?? '').trim().slice(0, 200) || '沒有說明原因'
+const friendlyDetail = d => modernPageNames(String(d ?? '').trim()).slice(0, 200) || '沒有說明原因'
 
-// 新視窗在名單上回報的模型（還沒出現或沒回報＝空字串）
-// 剛開的新夥伴是使用者打的名字：經 partner-id.mjs 換成名單上那一位（打字入口）
 export const appearedModel = (friends, node, name) => resolveTyped(friends, node, name, { live: true })?.model ?? ''
 
-// 新視窗出現在名單上了沒（線上的才算）
 export const appearedIn = (friends, node, name) => resolveTyped(friends, node, name, { live: true }) !== null

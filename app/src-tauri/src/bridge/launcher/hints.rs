@@ -44,7 +44,7 @@ pub const CLOSED_NO_PROFILE: &str = "那台還找不到 Claude，裝好後約一
 
 pub const CLOSED_NO_CWD: &str = "到那台的 設定 → 安全性，在「可以開新夥伴的資料夾」加上資料夾";
 
-pub const HEADLESS_CLOSED_NO_CONSENT: &str = "到那台執行 asn-bridge remote on";
+pub const HEADLESS_CLOSED_NO_CONSENT: &str = headless_on_hint!();
 
 pub const HEADLESS_CLOSED_NO_CWD: &str = "到那台進要用的資料夾執行一次 claude 並按信任，約一分鐘後會自動更新";
 
@@ -61,9 +61,8 @@ pub fn headless_closed_reason(r: &'static str) -> &'static str {
     }
 }
 
-// ---- 沒有視窗版：叫人「打開終端／到電腦前」的句子換成在那台做得到的事（#2863 (4)） ----
 
-pub const HEADLESS_NO_CONFIG: &str = "這台還沒有開啟遠端管理，請到那台執行 asn-bridge remote on 後再試";
+pub const HEADLESS_NO_CONFIG: &str = concat!("這台還沒有開啟遠端管理，請", headless_on_hint!(), "後再試");
 
 pub static HEADLESS_TRUST_HINT: LazyLock<String> = LazyLock::new(|| format!("視窗已開，但 60 秒內沒出現在名單上：可能卡在 Claude 第一次的確認畫面（例如「是否信任這個資料夾」）。請從手機或另一台電腦的 ASN 看這個夥伴的終端畫面，看清楚後自己選（直接按 Enter 會選到預設的「{TRUST_NO}」）"));
 
@@ -133,7 +132,7 @@ mod tests {
     fn _2863_4_啟動設定讀不出來_沒有視窗版講怎麼辦() {
         for e in ["", NO_CONFIG] {
             assert_eq!(setup_error(true, e), HEADLESS_NO_CONFIG);
-            assert!(setup_error(true, e).contains("asn-bridge remote on"));
+            assert!(setup_error(true, e).contains("「設定 → 安全性」") && !setup_error(true, e).contains("remote on"));
             assert_eq!(setup_error(false, e), NO_CONFIG, "視窗版不變");
         }
         assert_eq!(setup_error(true, NO_CWD), NO_CWD, "別的原因原樣");

@@ -16,7 +16,7 @@ export const ENTRY_TEXT = Object.freeze({
   anotherButton: '授權另一個帳號',
   rowButton: '重新授權',
   desktop: '請改用手機授權',
-  noCaps: '那台需要更新，或還沒開遠端管理（請到那台執行 asn-bridge remote on）',
+  noCaps: '那台需要更新，或還沒開遠端管理（請到電腦版 ASN 的「設定 → 安全性」打開「允許我的其他設備替這台開新夥伴」）',
   offline: '那台的 ASN 現在沒有開著，等它上線再試',
   notInstalled: '那台還沒安裝 Claude Code，請先在那台安裝',
 })
