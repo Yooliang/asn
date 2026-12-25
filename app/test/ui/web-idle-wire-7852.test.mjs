@@ -19,7 +19,7 @@ const fakes = {
   localStorage: box(), sessionStorage: box(),
   location: { search: '', hash: '', origin: 'https://app.example.test', pathname: '/', assign() {}, reload() { reloads += 1 } },
   history: { state: null, replaceState() {} },
-  document: { body: { inert: false, style: { display: '', setProperty(k, v) { this[k] = v } } }, visibilityState: 'visible', addEventListener() {}, removeEventListener() {}, querySelector: () => null },
+  document: { body: { inert: false, style: { display: '' } }, visibilityState: 'visible', addEventListener() {}, removeEventListener() {}, querySelector: () => null },
   addEventListener: listen, removeEventListener() {},
   fetch: async url => { const a = new URL(url).searchParams.get('action'); asked.push(a); return new Response(JSON.stringify(a === 'account_settings' ? { web_idle_minutes: 60 } : {})) },
 }
