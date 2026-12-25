@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { makeRedefinesToken } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -34,8 +35,8 @@ test('#5657 makeRedefinesToken 已遷三支 radius 守門走共用工廠、本�
     assert.ok(importLine, name + ' 要有一行真匯入從 token-radius-scan 匯入 makeRedefinesToken')
     const names = importLine.slice(importLine.indexOf('{') + 1, importLine.indexOf('}')).split(',').map(part => part.trim())
     assert.ok(names.includes('makeRedefinesToken'), name + ' 匯入清單要有裸名 makeRedefinesToken、不准別名頂替')
-    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
-    assert.ok(bannedLine && bannedLine.includes("'makeRedefinesToken'"), name + ' 的 BANNED_NAMES 那行要釘住 makeRedefinesToken')
+    const banned = bannedNamesOf(lines.join('\n')) ?? []
+    assert.ok(banned.includes('makeRedefinesToken'), name + ' 的 BANNED_NAMES 那行要釘住 makeRedefinesToken')
     const factoryLines = lines.filter(line => line === 'const redefinesToken = makeRedefinesToken(decodeRefs)')
     assert.equal(factoryLines.length, 1, name + ' 只能用工廠建立一次 redefinesToken、且傳自己的 decodeRefs')
     const rest = lines.filter(line => line !== importLine && line !== factoryLines[0]).join('\n')

@@ -136,7 +136,7 @@ test('發言帶上引用的序號：群組中樞把 reply_to 放進送給 Rust �
   await hub.post('g1', '壞的引用', { replySeq: -1 })
   const posts = calls.filter(c => c[0] === 'relay_room_post').map(c => c[1].body)
   assert.deepEqual(posts.map(b => b.reply_to), [7, undefined, undefined])
-  assert.deepEqual(Object.keys(posts[1]).sort(), ['body', 'room'])
+  assert.deepEqual(Object.keys(posts[1]).sort(), ['body', 'client_id', 'room'])
 })
 
 test('對話樣板：每則訊息能叫出有「回覆」的選單、輸入框上方有回覆列、引用顯示在內文上方並可點；樣板能編譯；連結 aria 文字都是純中文', () => {
@@ -165,6 +165,7 @@ test('樣式：訊息選單、引用列與跳回後的閃一下都在 group.css�
 
 test('三個送出入口都把引用序號接到群組發言：電腦版分頁、電腦版分開視窗、手機', () => {
   const list = jsSource('ui/pages/list/list.js'), chat = read('ui', 'pages/chat/chat.js')
-  assert.match(list, /hub\.post\(roomIdOf\(id\), text, \{ replySeq: opts\?\.replySeq \}\)/)
-  assert.match(list, /hub\.post\(roomIdOf\(c\.id\), c\.text, \{ replySeq: c\.replySeq \}\)/)
+  assert.match(list, /await roomSend\(id, text, opts\?\.replySeq\)/)
+  assert.match(list, /await roomSend\(c\.id, c\.text, c\.replySeq\)/)
+  assert.match(list, /await hub\.post\(rid, text, \{ replySeq \}\)/)
 })
