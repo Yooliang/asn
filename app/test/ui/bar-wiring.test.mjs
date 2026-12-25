@@ -4,6 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
+import { fakeFive } from '../helpers/fake-five.mjs'
 import { setNote } from '../../ui/lib/voice/voice-note.mjs'
 
 const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
@@ -22,17 +23,6 @@ const SAVED = 'D:\\work\\asn阿藍\\Downloads\\ASN\\十二月電費單.pdf'
 const bar = m => m.find('.typing')
 const barText = m => bar(m).textContent.replace(/\s+/g, ' ').trim()
 
-// 假時鐘：條自己排的倒數（成功類預設 5 秒、失敗 6～12 秒）收進 pending，測試決定何時到期；夥伴操作自己的 4 秒不收
-function fakeFive() {
-  const real = { st: globalThis.setTimeout, ct: globalThis.clearTimeout }
-  const pending = new Map(), armed = []; let seq = 0
-  globalThis.setTimeout = (f, ms, ...a) => { if (ms > 4000 && ms <= 12000) { const id = `five-${++seq}`; pending.set(id, f); armed.push(ms); return id } return real.st(f, ms, ...a) }
-  globalThis.clearTimeout = id => { if (typeof id === 'string' && pending.has(id)) pending.delete(id); else real.ct(id) }
-  return { pending, armed, fire() { const fs = [...pending.values()]; pending.clear(); fs.forEach(f => f()) }, restore() { globalThis.setTimeout = real.st; globalThis.clearTimeout = real.ct } }
-}
-
-// 看別台畫面時，遠端狀態由子元件經 setRemoteBar 回報；用外殼元件拿到實例直接呼叫。
-// 外殼不轉發 emit，留記錄的事件（bar-record）由外殼傳 onBarRecord 收進 records
 let cp = null
 const records = []
 const Shell = { inheritAttrs: false, render() { return globalThis.Vue.h(ChatPane, { ...this.$attrs, onBarRecord: e => records.push(e), ref: el => { cp = el } }) } }
