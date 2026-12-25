@@ -50,7 +50,7 @@ pub trait Guard: Send + Sync {
     fn check_tool(&self, info: &Req, state: &str, full_access: bool, brain: Option<&std::path::Path>) -> Result<(), String>;
 }
 
-pub use super::acp_client::ContextRead;
+pub use super::acp_client::{ContextRead, Spent};
 
 pub fn remember_context(last: &mut Option<(String, (u64, u64))>, sid: &str, read: ContextRead) -> Option<(u64, u64)> {
     match read {
@@ -94,6 +94,9 @@ pub trait Driver: Send + Sync {
     }
     fn context_read(&self) -> ContextRead {
         ContextRead::Unheard
+    }
+    fn take_spent(&self) -> Option<Spent> {
+        None
     }
     fn set_model(&self, _model: String) -> BoxFut<'_, Result<(), String>> {
         Box::pin(async { Err("這類工作者沒有原生的切換模型".to_string()) })
@@ -346,6 +349,10 @@ impl Worker {
     }
     pub fn pid(&self) -> u32 {
         self.st.lock().unwrap().driver.as_ref().filter(|d| d.alive()).map_or(0, |d| d.pid())
+    }
+    #[cfg(all(feature = "gui", desktop))]
+    pub fn spent(&self) -> Option<(String, Spent)> {
+        self.i.store.spent(&self.i.cfg)
     }
     pub fn context_usage(&self) -> Option<(u64, u64)> {
         let stored = self.session_id();

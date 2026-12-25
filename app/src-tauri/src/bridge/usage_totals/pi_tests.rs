@@ -66,7 +66,7 @@ fn 巡檢_pi_視窗記進用量帳_新送出含寫入快取_快取讀取另列_�
 
     let (rows, logs) = crate::elog::capture(|| refresh_all_from(d.path(), &[], &Default::default(), &table(Some(ft(10, 2, 0, 5))), &t, 6_000));
     assert_eq!((rows[0].new_tokens, rows[0].output_tokens, rows[0].cache_read_tokens), (150, 20, 1000), "讀到比帳上少：各欄取較大，合計不倒退");
-    assert!(logs.iter().any(|l| l.contains("pi 累積用量比帳上少（合計 12 / 170，快取讀取 5 / 1000）")), "變少不悄悄吞掉，要寫 log：{logs:?}");
+    assert!(logs.iter().any(|l| l.contains("夥伴自己算的累積用量比帳上少（合計 12 / 170，快取讀取 5 / 1000）")), "變少不悄悄吞掉，要寫 log：{logs:?}");
     let (_, logs) = crate::elog::capture(|| refresh_all_from(d.path(), &[], &Default::default(), &table(Some(ft(10, 2, 0, 5))), &t, 6_500));
     assert!(!logs.iter().any(|l| l.contains("比帳上少")), "同一個視窗一直比帳上少，只記第一次：{logs:?}");
 }
@@ -135,7 +135,7 @@ fn 守門_pi_名單把累積量交給巡檢_巡檢與校準都接上() {
     assert!(body.contains("let ws = read_windows(&windows_dir(&home), now, crate::heartbeat::pid_alive);\n                #[cfg(all(feature = \"gui\", desktop))]\n                crate::bridge::usage_totals::pi::set_totals(usage_totals(&windows_dir(&home), &ws));\n                ws"), "pi 名單每輪要把累積量交給用量巡檢");
     assert!(src("bridge/usage_totals/pi.rs").contains("forget_closed(told, totals.as_ref(), &table);"), "名單換新時要比對前一份名單，只忘掉剛離開的視窗");
     let totals = src("bridge/usage_totals.rs");
-    assert!(totals.contains("refresh_all_from(&dir, &crate::claude_dirs::read_roots(), &codex::rollouts(), &pi::totals(), &targets, now_ms)"), "巡檢要帶 pi 的累積量");
+    assert!(totals.contains("refresh_all_from(&dir, &crate::claude_dirs::read_roots(), &codex::rollouts(), &told_totals(), &targets, now_ms)"), "巡檢要帶 pi 的累積量");
     let cmds = src("lib/usage_cmds.rs");
-    assert!(cmds.contains("usage_totals::pi::totals().remove(&session)") && cmds.contains("usage_totals::recalc_pi("), "校準數字對 pi 夥伴要用名單帶來的累積量");
+    assert!(cmds.contains("usage_totals::told_totals().remove(&session)") && cmds.contains("usage_totals::recalc_pi("), "校準數字對 pi 夥伴要用名單帶來的累積量");
 }

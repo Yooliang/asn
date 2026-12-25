@@ -190,6 +190,9 @@ impl AcpClient {
         let told = self.usage.lock().unwrap().get(sid).copied();
         told.unwrap_or_else(|| self.turns.lock().unwrap().of(sid))
     }
+    pub fn take_spent(&self) -> Option<Spent> {
+        self.turns.lock().unwrap().take_spent()
+    }
     fn keep_only(&self, sid: &str) {
         self.chunks.lock().unwrap().retain(|k, _| k == sid);
         self.usage.lock().unwrap().retain(|k, _| k == sid);
@@ -201,5 +204,6 @@ impl AcpClient {
 }
 
 mod turn_usage;
+pub use turn_usage::Spent;
 #[cfg(test)]
 mod usage_tests;

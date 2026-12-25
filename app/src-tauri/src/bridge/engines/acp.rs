@@ -8,7 +8,7 @@ use super::acp_admin::{holding, names_clash, Slot};
 use super::acp_client::{AcpClient, AcpOpts};
 use super::acp_config::{load_workers_config, WorkerCfg, WorkerKey};
 use super::acp_policy::{describe_acp_request, no_path_note, WorkerError};
-use super::acp_worker::{ContextRead, Denied, Driver, DriverArgs, Job, MakeDriver, Store, TurnResult, Worker, WorkerHandle, WorkerInit, SESSIONS_FILE};
+use super::acp_worker::{ContextRead, Denied, Driver, DriverArgs, Job, MakeDriver, Spent, Store, TurnResult, Worker, WorkerHandle, WorkerInit, SESSIONS_FILE};
 use super::rpc::RpcError;
 use super::{acp_clean_env, new_worker_id, BoxFut, Engine, EngineCtx, EngineEvent, KeylessList};
 use crate::bridge::mail::{head_reply, wants_reply};
@@ -122,6 +122,9 @@ impl Driver for AcpDriver {
     fn context_read(&self) -> ContextRead {
         let sid = self.session_id();
         self.sh.client.lock().unwrap().as_ref().filter(|c| c.alive()).map_or(ContextRead::Unheard, |c| c.context_read(&sid))
+    }
+    fn take_spent(&self) -> Option<Spent> {
+        self.sh.client.lock().unwrap().as_ref().and_then(|c| c.take_spent())
     }
     fn set_model(&self, model: String) -> BoxFut<'_, Result<(), String>> {
         Box::pin(async move {
@@ -707,6 +710,8 @@ impl Engine for AcpEngine {
             for w in &ws {
                 w.maybe_revive();
             }
+            #[cfg(all(feature = "gui", desktop))]
+            crate::bridge::usage_totals::acp::set_totals(ws.iter().filter_map(|w| w.spent()));
             Some(ws.iter().filter(|w| w.listed()).map(|w| Self::window_of(w)).collect())
         })
     }

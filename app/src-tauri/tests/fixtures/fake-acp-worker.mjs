@@ -93,5 +93,7 @@ async function prompt(m) {
   if (usage.length === 2 && usage.every(Number.isFinite)) out({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'usage_update', used: usage[0], size: usage[1] } } })
   out({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: reply } } } })
   const turnTokens = process.env.FAKE_ACP_TURN_TOKENS
-  out({ id: m.id, result: { stopReason: 'end_turn', ...(turnTokens ? { _meta: { totalTokens: Number(turnTokens) } } : {}) } })
+  const turnUsage = process.env.FAKE_ACP_TURN_USAGE
+  const meta = { ...(turnTokens ? { totalTokens: Number(turnTokens) } : {}), ...(turnUsage ? { usage: JSON.parse(turnUsage) } : {}) }
+  out({ id: m.id, result: { stopReason: /@@CANCELLED/.test(body) ? 'cancelled' : 'end_turn', ...(Object.keys(meta).length ? { _meta: meta } : {}) } })
 }
