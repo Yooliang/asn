@@ -682,8 +682,7 @@ pub fn start(terms: std::sync::Arc<super::term::LiveTerms>, work_dir: &Path, dat
                 return;
             }
             let Some(o) = terms.mux_snapshot() else {
-                let idle = terms.mux_program_missing() && w.never_used(terms.partner_term_counts());
-                if let Some(reason) = terms.mux_blind_reason().filter(|_| !idle) {
+                if let Some(reason) = w.unseen(terms.mux_blind_reason(), terms.mux_program_missing(), terms.partner_term_counts()) {
                     if blind.step(false) == BlindEvent::Became {
                         let now = crate::heartbeat::now_ms();
                         let line = blind_line(&reason);

@@ -106,6 +106,10 @@ pub fn clear_notice(work_dir: &Path) {
 }
 
 impl Watch {
+    pub fn unseen(&self, reason: Option<String>, program_missing: bool, counts: (usize, usize)) -> Option<String> {
+        reason.filter(|_| !(program_missing && self.never_used(counts)))
+    }
+
     pub fn never_used(&self, counts: (usize, usize)) -> bool {
         self.seen.is_none() && !self.dropped_by_reboot && self.lost.is_empty() && counts == (0, 0)
     }
