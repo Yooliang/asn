@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
+import { packRunsOn } from '../helpers/pack-runs-on.mjs'
 import { SCENARIOS } from '../smoke/smoke-lib.mjs'
 import { parseShotArgs, shotScenarios, UNSTABLE_SCENARIOS } from '../smoke/shots/ui-shots-lib.mjs'
 import { applyRepeatProbe, diffStats, exactScenarios, formatRepeatReport, parseProbeName, parseRepeatCount, repeatProbeSource, repeatStateSource, summarizeRounds } from '../smoke/shots/ui-shots-repeat.mjs'
@@ -42,6 +43,8 @@ export const repeatWorkflowProblems = src => {
   if (!/^permissions:\n  contents: read$/m.test(src)) p.push('權限要最小化')
   return p
 }
+
+const RUNS_ON = packRunsOn('ubuntu-24.04')
 
 test('精確比對：list-msg-ref 只命中一個，不命中 -modern、-line；子串寫法仍命中三個（舊行為不變）', () => {
   const pool = shotScenarios(SCENARIOS, [], {})
@@ -121,7 +124,7 @@ test('workflow 守門自我測試：拿掉任一條件都要紅（改記憶體�
   const broken = (from, to) => { assert.ok(WF.includes(from), `找不到：${from}`); return repeatWorkflowProblems(WF.replace(from, to)).length }
   assert.ok(broken(`    if: ${EVT} == 'workflow_dispatch'\n`, '') > 0, '連跑 job 拿掉 if')
   assert.ok(broken('--exact "$ONLY"', '--only "$ONLY"') > 0, '改回子字串')
-  assert.ok(broken(`if: needs.changes.outputs.run == 'true' && ${EVT} == 'pull_request'\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    steps:`, "if: needs.changes.outputs.run == 'true'\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    steps:") > 0, '報告 job 在手動觸發也跑')
+  assert.ok(broken(`if: needs.changes.outputs.run == 'true' && ${EVT} == 'pull_request'\n    runs-on: ${RUNS_ON}\n    timeout-minutes: 45\n    steps:`, "if: needs.changes.outputs.run == 'true'\n    runs-on: " + RUNS_ON + "\n    timeout-minutes: 45\n    steps:") > 0, '報告 job 在手動觸發也跑')
   assert.ok(broken(`needs: [changes, ui-shots-mobile]\n    if: always() && ${EVT} == 'pull_request'\n`, 'needs: [changes, ui-shots-mobile]\n    if: always()\n') > 0, '彙總在手動觸發也跑')
   assert.ok(broken("        default: '20'", "        default: '1'") > 0, '預設輪數')
   assert.ok(broken('        default: none', '        default: blur') > 0, '預設探針')
