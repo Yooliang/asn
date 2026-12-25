@@ -403,22 +403,14 @@ pub fn final_path(chosen: &Path, mime: &str) -> Result<PathBuf, String> {
     Ok(dir.join(name))
 }
 
-fn write_saved(path: &Path, write: impl FnOnce(&Path) -> std::io::Result<()>) -> Result<(), String> {
-    let had = path.exists();
-    write(path).map_err(|e| {
-        elog!("save as: write failed: {e}");
-        if !had {
-            if let Err(e) = std::fs::remove_file(path) {
-                elog!("save as: remove partial failed: {e}");
-            }
-        }
-        match e.kind() {
-            std::io::ErrorKind::StorageFull => "存檔失敗：空間不夠，清出空間或換一個位置再存",
-            std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ReadOnlyFilesystem => "存檔失敗：這個位置不能存，換一個位置再試",
-            _ => "存檔失敗：請換一個位置再試一次",
-        }
-        .to_string()
-    })
+const SAVED: crate::settings::atomic::Opts = crate::settings::atomic::Opts { fsync: false, private: false, create_dirs: false };
+
+fn save_failed(kind: std::io::ErrorKind) -> &'static str {
+    match kind {
+        std::io::ErrorKind::StorageFull => "存檔失敗：空間不夠，清出空間或換一個位置再存",
+        std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ReadOnlyFilesystem => "存檔失敗：這個位置不能存，換一個位置再試",
+        _ => "存檔失敗：請換一個位置再試一次",
+    }
 }
 
 pub async fn save_as(
@@ -436,7 +428,10 @@ pub async fn save_as(
     let Some(chosen) = pick(&name, filter_ext(&name)) else { return Ok(None) };
     let d = crate::attach_cache::fetch(cache, relay, http, id, None).await?;
     let path = final_path(&chosen, &d.mime)?;
-    write_saved(&path, |_| std::fs::write(&path, &d.bytes))?;
+    crate::settings::atomic::write(&path, &d.bytes, SAVED).map_err(|e| {
+        elog!("save as: write failed: {e}");
+        save_failed(e.kind()).to_string()
+    })?;
     crate::download_mark::mark_after_save(&path, &|m| elog!("{m}"));
     Ok(Some(path))
 }

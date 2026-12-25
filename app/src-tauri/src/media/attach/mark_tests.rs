@@ -70,25 +70,31 @@ async fn 另存_覆蓋存同一個路徑_標記補回來() {
 }
 
 #[test]
-fn 存到一半空間滿了_講白話_不留半個檔_原本就有的不刪() {
-    use std::io::{Error, ErrorKind};
-    let dir = tempfile::tempdir().unwrap();
-    let half = |kind: ErrorKind| {
-        move |p: &std::path::Path| {
-            std::fs::write(p, b"half").unwrap();
-            Err(Error::new(kind, "No space left on device (os error 28)"))
-        }
-    };
-    let fresh = dir.path().join("新的.pdf");
-    assert_eq!(super::write_saved(&fresh, half(ErrorKind::StorageFull)).unwrap_err(), "存檔失敗：空間不夠，清出空間或換一個位置再存");
-    assert!(!fresh.exists(), "沒存完的那個檔打不開，不能留著");
-    for kind in [ErrorKind::PermissionDenied, ErrorKind::ReadOnlyFilesystem] {
-        assert_eq!(super::write_saved(&fresh, half(kind)).unwrap_err(), "存檔失敗：這個位置不能存，換一個位置再試");
+fn 存不進去時講得出下一步() {
+    use std::io::ErrorKind::*;
+    assert_eq!(save_failed(StorageFull), "存檔失敗：空間不夠，清出空間或換一個位置再存");
+    for kind in [PermissionDenied, ReadOnlyFilesystem] {
+        assert_eq!(save_failed(kind), "存檔失敗：這個位置不能存，換一個位置再試");
     }
-    let old = dir.path().join("舊的.pdf");
-    std::fs::write(&old, b"old").unwrap();
-    super::write_saved(&old, half(ErrorKind::StorageFull)).unwrap_err();
-    assert!(old.exists(), "本來就在的檔不能刪掉");
-    super::write_saved(&fresh, |p| std::fs::write(p, b"ok")).unwrap();
-    assert_eq!(std::fs::read(&fresh).unwrap(), b"ok");
+    assert_eq!(save_failed(Other), "存檔失敗：請換一個位置再試一次");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn 蓋掉舊檔_整份寫好才換上_中途失敗舊的還在() {
+    use std::io::Read;
+    let dir = tempfile::tempdir().unwrap();
+    let chosen = dir.path().join("報告.pdf");
+    std::fs::write(&chosen, b"old").unwrap();
+    let mut before = std::fs::File::open(&chosen).unwrap();
+    save_pdf(Some(chosen.clone())).await.unwrap();
+    let mut kept = Vec::new();
+    before.read_to_end(&mut kept).unwrap();
+    assert_eq!(kept, b"old", "不在舊檔上面直接寫");
+    assert_eq!(std::fs::read(&chosen).unwrap(), PDF);
+
+    let taken = dir.path().join("資料夾.pdf");
+    std::fs::create_dir(&taken).unwrap();
+    assert!(save_pdf(Some(taken)).await.unwrap_err().starts_with("存檔失敗："));
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2, "沒存成不留半個檔");
 }
