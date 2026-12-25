@@ -66,9 +66,9 @@ test('喚醒遇到名單存檔是較新版本寫的：失敗、一行字、標�
   }
 })
 
-test('只對喚醒生效：別的動作不帶不可重試；別的失敗句不算較新版本', () => {
+test('要先更新才能做的：每個動作都不接重試句；別的失敗句不算較新版本', () => {
   const text = rustSentence('DIRECTORY_TOO_NEW')
-  assert.equal(opProgressView({ status: 'failed', detail: text }, { op: 'handover' }).noRetry, undefined)
+  assert.equal(opProgressView({ status: 'failed', detail: text }, { op: 'handover' }).noRetry, true)
   assert.equal(isDirectoryTooNew(rustSentence()), false)
   assert.equal(isDirectoryTooNew(''), false)
 })
