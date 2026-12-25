@@ -68,6 +68,7 @@ Deno.test("#5998 account_flags：同一個帳號的每台設備問到同一份�
     assertEquals(await handleAccountFlags({ rpc: rpc({ other_account_auto: true, security: { keep_photo_location: true } }) }, node), { status: 200, body: { other_account_auto: true, security: { ...START, keep_photo_location: true } } });
   }
   assertEquals((await handleAccountFlags({ rpc: rpc({ other_account_auto: false, security: "x" }) }, "n")).body, { other_account_auto: false });
+  assertEquals((await handleAccountFlags({ rpc: rpc({ other_account_auto: false }) }, "n")).body, { other_account_auto: false }, "不是帳號主人的節點後台不帶這一項，也不補起始值");
   assertEquals(await keepPhotoLocation({ rpc: rpc({ security: { keep_photo_location: true } }) }, "n"), true);
   for (const data of [{ security: {} }, { security: { keep_photo_location: false } }, { error: "forbidden" }, null]) {
     assertEquals(await keepPhotoLocation({ rpc: rpc(data) }, "n"), false, JSON.stringify(data));
