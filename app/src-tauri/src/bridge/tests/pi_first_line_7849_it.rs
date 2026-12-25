@@ -16,13 +16,13 @@ impl LaunchEnv for FakePi {
         profiles.insert("pi".to_string(), Profile { label: "pi（互動視窗）".into(), command: "/fake/pi".into(), args: vec![], engine: "pi".into(), mode: LaunchMode::Window, disabled: false, disabled_reason: String::new() });
         Ok(LaunchConfig { profiles, cwd_allow: vec![canonical_launch_cwd(&self.allow.to_string_lossy()).unwrap()], max_per_hour: 6 })
     }
-    fn start(&self, _c: &LaunchConfig, _p: &str, name: &str, _cwd: &str, _a: &[String], _m: Option<&str>) -> Result<u32, String> {
-        let (home, name) = (self.home.clone(), name.to_string());
+    fn start(&self, _c: &LaunchConfig, _p: &str, title: &str, _cwd: &str, _a: &[String], _m: Option<&str>) -> Result<u32, String> {
+        let (home, title) = (self.home.clone(), title.to_string());
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(1500));
             let dir = crate::bridge::engines::pi::windows_dir(&home);
             std::fs::create_dir_all(&dir).unwrap();
-            let row = json!({ "v": 1, "engine": "pi", "sessionId": SID, "name": name, "pid": std::process::id(), "cwd": "/x", "state": "idle", "at": crate::heartbeat::now_ms() });
+            let row = json!({ "v": 1, "engine": "pi", "sessionId": SID, "name": title, "pid": std::process::id(), "cwd": "/x", "state": "idle", "at": crate::heartbeat::now_ms() });
             std::fs::write(dir.join(format!("{SID}.json")), row.to_string()).unwrap();
         });
         Ok(std::process::id())
