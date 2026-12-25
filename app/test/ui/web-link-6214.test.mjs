@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { AccountLink } from '../../../cloudflare/relay-proxy/worker.js'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { bellJobs } from '../../ui/lib/rooms/bell-rooms.mjs'
-import { LINK_CURSOR_KEY, LINK_HIDDEN_MS, LINK_MAX_FAILURES, LINK_PROTOCOL, LINK_RENEW_MS, LINK_RENEW_RETRY_MS, LINK_REST_MS, createCursorStore, linkUrl, seatName } from '../../ui/lib/web/web-link.mjs'
+import { LINK_MAX_FAILURES, LINK_PROTOCOL, LINK_RENEW_MS, LINK_RENEW_RETRY_MS, LINK_REST_MS, linkUrl } from '../../ui/lib/link/link-line.mjs'
+import { LINK_CURSOR_KEY, LINK_HIDDEN_MS, createCursorStore, seatName } from '../../ui/lib/web/web-link.mjs'
 import { memStore } from '../helpers.mjs'
 import { linkWorld, ME, memory, SECRET, settle, until } from '../helpers/web-link-rig.mjs'
 
@@ -51,7 +52,7 @@ run('#6214 旗標開：拿網頁節點自己的憑證連 /link，憑證只放子
   assert.deepEqual([claims.asn_tenant, claims.asn_node], [ME.tenant_id, ME.id])
   assert.deepEqual(w.tenants, [ME.tenant_id])
   assert.equal(w.tabs[0].services.link.state(), 'connected')
-  assert.deepEqual(s.sent, [{ v: 1, t: 'resume', cursor: 0 }])
+  assert.deepEqual(s.sent, [{ v: 1, t: 'hello', kind: 'web', ver: '0.4.1' }, { v: 1, t: 'resume', cursor: 0 }])
   assert.equal(w.bells.length, 1)
   assert.ok(!w.bells[0].closed)
   s.push('不是 JSON ' + w.issued[0])

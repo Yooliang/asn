@@ -106,7 +106,8 @@ async fn _6222_6223_6224_每種指令從連線來只叫醒自己那個迴圈_不
             texts.push(t);
         }
     }
-    assert_eq!(texts, vec![r#"{"v":1,"t":"resume","cursor":0}"#.to_string(), PING.to_string()], "沒帶序號的指令不算跳號，不多要一次補漏");
+    assert_eq!(Seen::Text(texts[0].clone()), hello("app"));
+    assert_eq!(texts.split_off(1), vec![r#"{"v":1,"t":"resume","cursor":0}"#.to_string(), PING.to_string()], "沒帶序號的指令不算跳號，不多要一次補漏");
 }
 
 #[tokio::test]

@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { LINK_LATE_MS, LINK_REST_MS, LINK_SPREAD_MS } from '../../ui/lib/web/web-link.mjs'
+import { LINK_REST_MS } from '../../ui/lib/link/link-line.mjs'
+import { LINK_LATE_MS, LINK_SPREAD_MS } from '../../ui/lib/web/web-link.mjs'
 import { BELL_DOWN_TEXT, BELL_MAX_FAILURES, LINK_DOWN_TEXT } from '../../ui/lib/web/web-bell.mjs'
 import { MESSAGES } from '../../ui/lib/notice/message-table.mjs'
 import { linkWorld, settle, spin, until } from '../helpers/web-link-rig.mjs'
