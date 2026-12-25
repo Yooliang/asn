@@ -3,6 +3,7 @@ import { ROOM_BACK_MAX, ROOM_FIRST_LOAD, ROOM_KEEP_MAX, ROOM_LOAD_FAIL_TEXT, ROO
 import { groupErrorText } from './groups.mjs'
 import { offlineNames } from './group-offline.mjs'
 import { newClientId } from '../core/client-id.mjs'
+import { createSendOrder } from '../chat/send-order.mjs'
 import { makeRoomApi } from '../core/tauri.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
 import { nextCardRequest, recallCards } from './card-submit.mjs'
@@ -194,6 +195,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
 
   async function open(id, { mark } = {}) { await refresh(); await Promise.all([read(id, { force: true, mark }), loadCards(id)]); recallCards(st, id) }
 
+  const inOrder = createSendOrder()
   async function post(id, text, opts = {}) {
     const ident = identityOf(id)
     const err = postError(text, { signedIn: true, identity: ident })
@@ -201,7 +203,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     const reply = Number.isInteger(opts?.replySeq) && opts.replySeq > 0 ? { reply_to: opts.replySeq } : {}
     const key = postKeyOf(id, text, reply)
     try {
-      const r = await api.post({ room: id, body: text, ...(ident.agent ? { from_agent: ident.agent } : {}), ...reply, client_id: key })
+      const r = await inOrder(id, () => api.post({ room: id, body: text, ...(ident.agent ? { from_agent: ident.agent } : {}), ...reply, client_id: key }))
       unsent.delete(id)
       st.note = ''
       const warn = unmatchedNote(r)

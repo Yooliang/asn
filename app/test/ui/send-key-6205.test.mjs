@@ -63,10 +63,8 @@ test('#6205 一對一傳附件：畫面給的鍵經過收發核心還在', async
 
 test('#6205 前一則還在送、又送一則一模一樣的：是兩則，鍵不同', async () => {
   const keys = []
-  const gates = []
-  const { hub } = await hubWith(b => { keys.push(b.client_id); return new Promise(res => { gates.push(() => res({ seq: keys.length })) }) })
+  const { hub } = await hubWith(async b => { keys.push(b.client_id); await new Promise(setImmediate); return { seq: keys.length } })
   const both = [hub.post('g1', '好'), hub.post('g1', '好')]
-  for (const go of gates) go()
   assert.deepEqual(await Promise.all(both), [true, true])
   assert.notEqual(keys[0], keys[1])
 })
