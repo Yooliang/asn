@@ -53,6 +53,8 @@ test('#7181 表情選單：按 Esc 收起來，不再往外傳；選字中的 Es
     try {
       key(m.find('textarea'), 'Escape', { isComposing: true })
       assert.equal(await shown(), true, '輸入法選字中不收')
+      key(m.find('textarea'), 'a')
+      assert.equal(await shown(), true, '按別的鍵不收')
       leaked = 0
       const e = key(m.find('textarea'), 'Escape')
       assert.equal(await shown(), false, 'Esc 要收')
