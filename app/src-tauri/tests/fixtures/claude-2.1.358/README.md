@@ -12,3 +12,6 @@
 | login-expired-box.ansi.txt | 輸入框的淡色提示，第一個字在游標上 | 算空的 |
 | login-typed.ansi.txt | 打了 `/login`，下面列出指令清單 | 指令打進去了 |
 | usage-auto-continue.txt、usage-menu.txt、idle.txt | 額度用完、額度選單、閒著 | UsageLimit、UsageMenu、沒有 |
+| wez-login-expired.txt、wez-login-expired-box.ansi.txt | 同一個畫面，改在 ASN 自己建的 WezTerm（80x24，`get-text`、`get-text --escapes`）裡取 | Login；輸入框算空的 |
+| wez-login-typed.ansi.txt | 同上，打了 `/login`；80 格寬時指令說明會折行 | 指令打進去了 |
+| wez-login-code-rejected.txt | 同上，授權碼沒被接受，那句話折成三行 | Login，一顆登入 |

@@ -5,6 +5,7 @@ const RUNNING_MARKS: [&str; 2] = ["esc to interrupt", "queued messages"];
 const RUNNING_LOOKBACK: usize = 12;
 const BYPASS_HEAD: &str = "⏵⏵ bypass permissions on";
 const MAX_FOOTER_ROWS: usize = 4;
+const SUGGESTION_WRAP_INDENT: usize = 20;
 const PASTE_PLACEHOLDER_HEAD: &str = "[Pastedtext#";
 
 #[derive(Clone, Copy, Default)]
@@ -108,9 +109,10 @@ fn is_running_row(line: &str) -> bool {
     is_spinner_row(line) || RUNNING_MARKS.iter().any(|m| line.contains(m))
 }
 
-fn is_login_suggestions(footer: &[&str]) -> bool {
-    let picked = footer.first().and_then(|l| l.strip_prefix(CURSOR)).is_some_and(|l| l.split_whitespace().next() == Some(super::LOGIN_COMMAND));
-    picked && footer[1..].iter().all(|l| l.starts_with('/'))
+fn is_login_suggestions(below: &[String]) -> bool {
+    let Some((first, rest)) = below.split_first() else { return false };
+    let picked = first.trim_start().strip_prefix(CURSOR).is_some_and(|l| l.split_whitespace().next() == Some(super::LOGIN_COMMAND));
+    picked && rest.iter().all(|l| l.trim_start().starts_with('/') || super::indent_of(l) >= SUGGESTION_WRAP_INDENT)
 }
 
 fn input_frame(lines: &[String], need_status_mark: bool, under_login: bool) -> Option<Frame> {
@@ -124,7 +126,7 @@ fn input_frame(lines: &[String], need_status_mark: bool, under_login: bool) -> O
         return None;
     }
     let footer: Vec<&str> = lines[bottom + 1..end].iter().map(|l| l.trim()).filter(|l| !l.is_empty() && !is_agent_row(l)).collect();
-    let suggested = under_login && is_login_suggestions(&footer);
+    let suggested = under_login && is_login_suggestions(&lines[bottom + 1..end]);
     let (footer, shown) = if suggested { (Vec::new(), &lines[..=bottom]) } else { (footer, lines) };
     let blocked = footer.len() > MAX_FOOTER_ROWS
         || footer.iter().any(|l| l.starts_with(CURSOR) || l.contains("-- NORMAL") || is_footer_line(l));

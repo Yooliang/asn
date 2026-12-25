@@ -14,21 +14,24 @@ const NOT_LOGGED_IN: &str = shot!("not-logged-in");
 const CANCELLED: &str = shot!("login-cancelled");
 const REJECTED: &str = shot!("login-code-rejected");
 const REJECTED_FIRST_RUN: &str = shot!("first-run-code-rejected");
+const WEZ_REJECTED: &str = shot!("wez-login-code-rejected");
 const FINISHING: &str = shot!("login-finishing");
 const EXPIRED_BOX: &str = shot!("login-expired-box.ansi");
 const TYPED: &str = shot!("login-typed.ansi");
+const WEZ_BOX: &str = shot!("wez-login-expired-box.ansi");
+const WEZ_TYPED: &str = shot!("wez-login-typed.ansi");
 
 fn kind(text: &str) -> Option<ClaudeScreenKind> {
     classify(text).map(|s| s.kind)
 }
 
 fn prompt_row(escaped: &str) -> i64 {
-    escaped.lines().position(|l| l.contains("nce fixed")).unwrap() as i64
+    escaped.lines().position(|l| l.contains("\u{1b}[0;2mnce")).unwrap() as i64
 }
 
 #[test]
 fn _7806_真畫面的四種登入失效都認得_給一顆登入_標明要送指令() {
-    for (name, text) in [("過期", EXPIRED), ("401", EXPIRED_401), ("作廢", REVOKED), ("沒登入", NOT_LOGGED_IN), ("按掉登入之後", CANCELLED)] {
+    for (name, text) in [("過期", EXPIRED), ("401", EXPIRED_401), ("作廢", REVOKED), ("沒登入", NOT_LOGGED_IN), ("按掉登入之後", CANCELLED), ("內建終端", shot!("wez-login-expired"))] {
         let s = classify(text).unwrap_or_else(|| panic!("{name} 認不出來"));
         assert_eq!(s.kind, ClaudeScreenKind::Login, "{name}");
         assert!(login_needs_command(&s), "{name}");
@@ -64,6 +67,7 @@ fn _7806_回覆和工具輸出裡的同一句話不算() {
 
 #[test]
 fn _7806_輸入框的淡色提示不算有字_真的打了字才算() {
+    assert!(empty_prompt_under_login(WEZ_BOX, 2, prompt_row(WEZ_BOX)));
     let row = prompt_row(EXPIRED_BOX);
     assert!(empty_prompt_under_login(EXPIRED_BOX, 2, row));
     assert!(!empty_prompt_under_login(EXPIRED_BOX, 3, row), "游標不在開頭");
@@ -76,7 +80,12 @@ fn _7806_輸入框的淡色提示不算有字_真的打了字才算() {
 
 #[test]
 fn _7806_打了登入指令_下面跳出指令清單也認得() {
-    assert!(login_typed(TYPED) && !login_released(TYPED));
+    for typed in [TYPED, WEZ_TYPED] {
+        assert!(login_typed(typed) && !login_released(typed));
+    }
+    let wrapped = WEZ_TYPED.lines().position(|l| l.contains("plugin-authoring")).unwrap() + 1;
+    let answer = WEZ_TYPED.lines().enumerate().map(|(i, l)| if i == wrapped { "    1. Yes" } else { l }).collect::<Vec<_>>().join("\n");
+    assert!(!login_typed(&answer), "縮排不夠深的不是說明折下來的字");
     let other = TYPED.replace("/\u{1b}[1mlogin\u{1b}[0m", "/\u{1b}[1mlogin\u{1b}[0m-other");
     assert_ne!(other, TYPED);
     assert!(!login_typed(&other), "清單選到別的指令，按 Enter 會送出別的");
@@ -88,7 +97,7 @@ fn _7806_打了登入指令_下面跳出指令清單也認得() {
 #[test]
 fn _7806_授權碼沒被接受的那一頁_給一顆登入_不當成要打指令() {
     let menu = phone_text(include_str!("../../../tests/fixtures/term-screens/claude-login-method.txt")).unwrap();
-    for text in [REJECTED, REJECTED_FIRST_RUN] {
+    for text in [REJECTED, REJECTED_FIRST_RUN, WEZ_REJECTED] {
         let s = classify(text).unwrap();
         assert_eq!(s.kind, ClaudeScreenKind::Login);
         assert!(login_rejected(&s) && !login_needs_command(&s));
