@@ -2,6 +2,7 @@ import { AVATAR_STYLES } from '../../app/ui/lib/avatar/avatar-styles.mjs'
 
 export const RELAY_URL_FILE = 'relay-url.mjs'
 export const LIFF_VENDOR_FILE = 'liff.mjs'
+export const WEBP_ENCODER_FILE = 'webp-encoder.mjs'
 
 export const VENDOR_FILES = Object.freeze([
   'vue.global.prod.js',
@@ -11,4 +12,5 @@ export const VENDOR_FILES = Object.freeze([
   'xterm.js',
   'xterm.css',
   LIFF_VENDOR_FILE,
+  WEBP_ENCODER_FILE,
 ])
