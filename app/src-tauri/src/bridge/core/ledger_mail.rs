@@ -4,19 +4,23 @@ use crate::ledger_desk::{ledger_mark, ledger_read};
 use crate::ledger_files::{Ledger, Writer};
 use crate::ledger_hand::{ledger_take, ledger_waiting, BRIDGE as BY};
 use crate::ledger_pace::{REFUSED_MS, REFUSED_TIMES, RENEW_MS, SWEEP_MS, TRIM_MS};
-use crate::ledger_upkeep::{ledger_purge, ledger_sweep, ledger_trim, ledger_wipe};
+use crate::ledger_upkeep::{ledger_adopt, ledger_purge, ledger_sweep, ledger_trim, ledger_wipe};
+use crate::relay::{refusal_of, Refusal};
 
 const PAGE: u64 = 100;
 const PAGES: usize = 50;
 const GAVE_UP: &str = "交出去四次都沒有做完，不再重試";
 
 #[derive(Clone)]
-struct Slip {
-    room: String,
-    member: String,
-    seq: i64,
-    taken_at: Option<u64>,
+pub(super) struct Slip {
+    pub(super) room: String,
+    pub(super) member: String,
+    pub(super) seq: i64,
+    pub(super) taken_at: Option<u64>,
+    pub(super) seen_at: u64,
+    pub(super) nudged: bool,
     handed: bool,
+    typed: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -38,11 +42,13 @@ pub(super) struct LedgerMail {
     used: bool,
     told_busy: bool,
     rooms: crate::key_tables::RoomIdTable<Kind>,
-    slips: HashMap<MailId, Slip>,
+    pub(super) titles: crate::key_tables::RoomIdTable<String>,
+    pub(super) slips: HashMap<MailId, Slip>,
     windows: crate::key_tables::SeatIdTable<String>,
     sweep_at: u64,
     trim_at: u64,
     refused: Option<(u64, u32)>,
+    wiped: bool,
     owed: crate::key_tables::RoomIdTable<()>,
     more_coming: bool,
 }
@@ -51,7 +57,7 @@ impl LedgerMail {
     pub(super) fn new(home: &std::path::Path) -> LedgerMail {
         let ledger = Ledger::at(home);
         let used = ledger.root.join("rooms").exists();
-        LedgerMail { ledger, writer: None, on: false, used, told_busy: false, rooms: HashMap::new(), slips: HashMap::new(), windows: HashMap::new(), sweep_at: 0, trim_at: 0, refused: None, owed: HashMap::new(), more_coming: false }
+        LedgerMail { ledger, writer: None, on: false, used, told_busy: false, rooms: HashMap::new(), titles: HashMap::new(), slips: HashMap::new(), windows: HashMap::new(), sweep_at: 0, trim_at: 0, refused: None, wiped: false, owed: HashMap::new(), more_coming: false }
     }
 
     fn off(&mut self) {
@@ -67,7 +73,7 @@ fn book(room: &str) -> Value {
     json!({ "room": room })
 }
 
-fn failed(v: &Value) -> Option<&str> {
+pub(super) fn failed(v: &Value) -> Option<&str> {
     v["error"].as_str()
 }
 
@@ -139,7 +145,7 @@ fn room_msg_of(letter: &Value) -> Value {
 }
 
 impl Core {
-    async fn ledger_do(&self, act: impl FnOnce(&Writer) -> Value + Send + 'static) -> Value {
+    pub(super) async fn ledger_do(&self, act: impl FnOnce(&Writer) -> Value + Send + 'static) -> Value {
         let Some(w) = self.ledger.writer.clone() else { return json!({ "error": "not_writer" }) };
         tokio::task::spawn_blocking(move || act(&w)).await.unwrap_or_else(|e| json!({ "error": e.to_string() }))
     }
@@ -154,7 +160,9 @@ impl Core {
 
     pub(super) async fn ledger_follow(&mut self, list: &Value) -> bool {
         if list["dm_rooms"] != true {
-            self.ledger.used = false;
+            if std::mem::take(&mut self.ledger.used) && !self.ledger.on {
+                self.own_old_ledger().await;
+            }
             if self.ledger.on {
                 self.log.line("ledger: two-person rooms are off, back to the inbox");
                 self.ledger.off();
@@ -164,16 +172,23 @@ impl Core {
         if self.ledger.on {
             return true;
         }
-        let home = self.ledger.ledger.clone();
+        let (home, node) = (self.ledger.ledger.clone(), self.cfg.node.clone());
         let opened = tokio::task::spawn_blocking(move || {
-            home.writer().map(|w| {
+            home.writer().and_then(|w| {
+                let owned = ledger_adopt(&w, &node);
+                if owned["ok"] != true {
+                    return Err(owned);
+                }
                 let boot = ledger_boot(&w);
-                (w, boot)
+                Ok((w, boot, owned["cleared"] == true))
             })
         })
         .await;
         match opened {
-            Ok(Ok((w, boot))) => {
+            Ok(Ok((w, boot, cleared))) => {
+                if cleared {
+                    self.log.line("ledger: the letters here belonged to another device id, cleared");
+                }
                 self.log.line(&format!("ledger: writing here, {} rooms on disk{}", boot["rooms"].as_object().map_or(0, |r| r.len()), if boot["broken"].as_object().is_some_and(|b| !b.is_empty()) { format!(", broken {}", boot["broken"]) } else { String::new() }));
                 self.ledger.writer = Some(Arc::new(w));
                 self.ledger.on = true;
@@ -195,7 +210,15 @@ impl Core {
         self.ledger.on
     }
 
-    fn ledger_agent(&self, member: &str) -> Option<String> {
+    async fn own_old_ledger(&self) {
+        let (home, node) = (self.ledger.ledger.clone(), self.cfg.node.clone());
+        let owned = tokio::task::spawn_blocking(move || home.writer().map_or_else(|e| e, |w| ledger_adopt(&w, &node))).await.unwrap_or_else(|e| json!({ "error": e.to_string() }));
+        if owned["cleared"] != false {
+            self.log.line(&format!("ledger: the letters here belonged to another device id: {owned}"));
+        }
+    }
+
+    pub(super) fn ledger_agent(&self, member: &str) -> Option<String> {
         if let Some(at) = member.strip_prefix("n:") {
             return Some(at.split_once('/').map(|(_, w)| w.to_string()).unwrap_or_default());
         }
@@ -268,7 +291,12 @@ impl Core {
     }
 
     fn slip(&mut self, id: &str, room: &str, member: &str, seq: i64) {
-        self.ledger.slips.entry(id.into()).or_insert(Slip { room: room.to_string(), member: member.to_string(), seq, taken_at: None, handed: false });
+        self.ledger.slips.entry(id.into()).or_insert(Slip { room: room.to_string(), member: member.to_string(), seq, taken_at: None, seen_at: self.now, nudged: false, handed: false, typed: false });
+    }
+
+    fn drop_stale_slips(&mut self, room: &str, member: &str, waiting: &Value) {
+        let open: Vec<i64> = waiting["letters"].as_array().into_iter().flatten().filter_map(|l| l["seq"].as_i64()).collect();
+        self.ledger.slips.retain(|_, s| s.taken_at.is_some() || s.room != room || s.member != member || open.contains(&s.seq));
     }
 
     async fn pull_pair(&mut self, room: &str, seats: &[&Value]) -> Result<Vec<Value>, String> {
@@ -277,6 +305,7 @@ impl Core {
         let mut mails = Vec::new();
         for member in seats.iter().filter_map(|s| s["key"].as_str()) {
             let waiting = self.waiting_for(room, member).await?;
+            self.drop_stale_slips(room, member, &waiting);
             let to = self.ledger_agent(member);
             for letter in waiting["letters"].as_array().into_iter().flatten() {
                 match mail_of(room, letter, to.as_deref()) {
@@ -304,6 +333,7 @@ impl Core {
         match self.pull_group_seats(id, room, &mine).await {
             Ok(()) => {
                 self.ledger.rooms.insert(id.to_string(), Kind::Group);
+                self.ledger.titles.insert(id.to_string(), room["name"].as_str().unwrap_or_default().to_string());
                 self.report_room(id).await;
                 true
             }
@@ -362,6 +392,7 @@ impl Core {
             return Ok(());
         }
         let waiting = self.waiting_for(id, who).await?;
+        self.drop_stale_slips(id, who, &waiting);
         let msgs: Vec<Value> = waiting["letters"].as_array().into_iter().flatten().map(room_msg_of).collect();
         for msg in &msgs {
             let seq = json_u64(msg.get("seq"));
@@ -403,9 +434,65 @@ impl Core {
     }
 
     async fn mark_done(&self, slip: &Slip) -> Result<(), String> {
-        let (book, member, seq, now) = (book(&slip.room), slip.member.clone(), slip.seq, self.now as i64);
-        let got = self.ledger_do(move |w| ledger_mark(&w.ledger, &book, &member, &json!({ "step": "done", "by": BY, "seqs": [seq] }), now)).await;
-        failed(&got).map_or(Ok(()), |e| Err(e.to_string()))
+        self.mark_step(slip, json!({ "step": "done" })).await.map(drop)
+    }
+
+    async fn mark_step(&self, slip: &Slip, mut mark: Value) -> Result<Value, String> {
+        mark["by"] = json!(BY);
+        mark["seqs"] = json!([slip.seq]);
+        let (book, member, now) = (book(&slip.room), slip.member.clone(), self.now as i64);
+        let got = self.ledger_do(move |w| ledger_mark(&w.ledger, &book, &member, &mark, now)).await;
+        failed(&got).map_or(Ok(got.clone()), |e| Err(e.to_string()))
+    }
+
+    pub(super) fn ledger_slip(&self, id: &str) -> bool {
+        self.ledger.slips.contains_key(id)
+    }
+
+    pub(super) fn follow_slip(&mut self, id: &str) {
+        if let Some(slip) = self.ledger.slips.get_mut(id) {
+            slip.typed = true;
+        }
+    }
+
+    pub(super) fn typed_slips(&self) -> Vec<String> {
+        self.ledger.slips.iter().filter(|(_, s)| s.typed).map(|(id, _)| id.to_string()).collect()
+    }
+
+    pub(super) async fn mark_injected(&self, id: &str) {
+        let Some(slip) = self.ledger.slips.get(id) else { return };
+        if let Err(why) = self.mark_step(slip, json!({ "step": "injected" })).await {
+            self.log.line(&format!("id={id} cannot be marked as in the window in the ledger: {why}"));
+        }
+    }
+
+    pub(super) async fn settle_typed_letter(&mut self, id: &str, replied: bool) {
+        if replied {
+            if let Some(slip) = self.ledger.slips.get(id) {
+                if let Err(why) = self.mark_step(slip, json!({ "step": "replied" })).await {
+                    self.log.line(&format!("id={id} cannot be marked replied in the ledger: {why}"));
+                }
+            }
+        }
+        self.ack_ids(&[id.to_string()]).await;
+    }
+
+    pub(super) async fn fail_letter(&mut self, id: &str, why: &str) -> bool {
+        let Some(slip) = self.ledger.slips.get(id).cloned() else { return false };
+        match self.mark_step(&slip, json!({ "step": "failed", "soon": true, "why": why })).await {
+            Ok(got) => {
+                self.ledger.slips.remove(id);
+                if got["gave_up"].as_array().is_some_and(|g| !g.is_empty()) {
+                    self.tell_gave_up(&slip.room, &slip.member, slip.seq).await;
+                    self.report_room(&slip.room).await;
+                }
+                true
+            }
+            Err(why) => {
+                self.log.line(&format!("id={id} cannot be put back in the ledger: {why}"));
+                false
+            }
+        }
     }
 
     pub(super) async fn ledger_context(&self, room: &str, key: &str, seq: u64, n: u64) -> Option<Vec<Value>> {
@@ -490,6 +577,9 @@ impl Core {
     pub(super) async fn settle_letters(&mut self, ids: &[String]) -> Vec<String> {
         let mut rest = Vec::new();
         for id in ids {
+            if self.hold_for_turn(id).await {
+                continue;
+            }
             let Some(slip) = self.ledger.slips.get(id.as_str()).cloned() else {
                 rest.push(id.clone());
                 continue;
@@ -574,6 +664,8 @@ impl Core {
 
     pub(super) async fn ledger_tick(&mut self) {
         self.settle_handed().await;
+        self.watch_turns().await;
+        self.nudge_unclaimed().await;
         let due: Vec<String> = self.ledger.slips.iter().filter(|(_, s)| s.taken_at.is_some_and(|t| self.now.saturating_sub(t) >= RENEW_MS)).map(|(id, _)| id.to_string()).collect();
         for id in due {
             self.take_letter(&id).await;
@@ -581,6 +673,8 @@ impl Core {
         if self.ledger.on && self.now >= self.ledger.sweep_at {
             self.ledger.sweep_at = self.now + SWEEP_MS;
             self.sweep_ledger().await;
+            self.tell_owner_undone().await;
+            self.tell_owner_unanswered().await;
         }
         if self.ledger.on && self.now >= self.ledger.trim_at {
             self.ledger.trim_at = self.now + TRIM_MS;
@@ -629,18 +723,32 @@ impl Core {
     }
 
     pub(super) async fn ledger_answered(&mut self, inbox: &Result<(), String>) {
-        let refused = inbox.as_ref().err().is_some_and(|e| e.contains(crate::key_bind::UNAUTHORIZED_MARK) && e.contains("unauthorized"));
-        if inbox.is_ok() || !self.ledger_expected() {
-            self.ledger.refused = None;
+        let Err(why) = inbox else { return };
+        let gone = match refusal_of(why) {
+            Some(Refusal::Revoked) => !self.ledger.wiped && self.ledger.ledger.root.exists(),
+            Some(Refusal::Unsaid) if self.ledger_expected() => self.refused_for_long(),
+            _ => {
+                self.ledger.refused = self.ledger.refused.filter(|_| refusal_of(why).is_none() && self.ledger_expected());
+                false
+            }
+        };
+        if gone {
+            self.wipe_ledger(why).await;
         }
-        if !refused || !self.ledger_expected() {
-            return;
-        }
+    }
+
+    pub(super) fn ledger_accepted(&mut self) {
+        self.ledger.refused = None;
+        self.ledger.wiped = false;
+    }
+
+    fn refused_for_long(&mut self) -> bool {
         let (since, times) = self.ledger.refused.map_or((self.now, 1), |(t, n)| (t, n + 1));
         self.ledger.refused = Some((since, times));
-        if times < REFUSED_TIMES || self.now.saturating_sub(since) < REFUSED_MS {
-            return;
-        }
+        times >= REFUSED_TIMES && self.now.saturating_sub(since) >= REFUSED_MS
+    }
+
+    async fn wipe_ledger(&mut self, why: &str) {
         let (held, home) = (self.ledger.writer.clone(), self.ledger.ledger.clone());
         let wiped = tokio::task::spawn_blocking(move || match held {
             Some(w) => ledger_wipe(&w),
@@ -648,11 +756,12 @@ impl Core {
         })
         .await
         .unwrap_or_else(|e| json!({ "error": e.to_string() }));
-        self.log.line(&format!("ledger: this device was removed (refused {times} times since {since}), its letters were cleared: {wiped}"));
+        self.log.line(&format!("ledger: this device was removed ({why}), its letters were cleared: {wiped}"));
         if failed(&wiped).is_none() {
             self.ledger.off();
             self.ledger.used = false;
             self.ledger.refused = None;
+            self.ledger.wiped = true;
         }
     }
 }

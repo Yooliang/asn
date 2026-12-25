@@ -528,5 +528,5 @@ fn api_result(action: &str, status: u16, data: Value) -> Result<Value, String> {
         Some(scope) => format!("{err}:{scope}"),
         None => err.to_string(),
     };
-    Err(format!("{action} HTTP {status} {err}").trim().to_string())
+    Err(format!("{action} HTTP {status} {err}{}", refusal_note(status, Some(&data))).trim().to_string())
 }

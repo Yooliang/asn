@@ -101,8 +101,7 @@ impl Core {
         let mut p = Pending::new(&m.id, &m.from_node, &from_agent, &target, self.now, no_reply);
         p.sender_desc = mail::sender_line(&m).trim_start_matches("寄件人：").to_string();
         p.target_id = to.clone();
-        // 重開後夥伴視窗還沒接回來：信留在後台信箱（不退回、不 ack），等它接回來再照順序送；等太久或留太多才退回
-        // 沒有在線的夥伴：看目錄裡這個位址對得到的那幾位（離線、重開後還沒接回來的）
+        p.letter = self.ledger_slip(&m.id);
         let offline = if to.is_none() { self.partners_seen(&target) } else { Vec::new() };
         if to.is_none() && self.awaiting_return(&offline) && self.hold_for_return(&offline, &m.id) {
             self.tell_sender_waiting(&m, &offline).await;

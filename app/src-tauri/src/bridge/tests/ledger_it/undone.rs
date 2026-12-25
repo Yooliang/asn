@@ -1,0 +1,175 @@
+use super::super::owner_submit_it::MIN;
+use super::*;
+
+fn told(h: &H) -> Vec<Value> {
+    h.fr.calls("mail_undone_notice")
+}
+
+async fn paired() -> H {
+    let mut h = harness(&TWO).await;
+    h.fr.pair(&[(HER, "T-乙")]);
+    h.core.pull("startup", T0).await;
+    h
+}
+
+#[tokio::test]
+async fn _5162_沒領的滿三十分鐘提醒一次_合成一則_不重講() {
+    let mut h = paired().await;
+    h.core.cfg.one_per_turn = true;
+    for seq in 1..=4 {
+        h.fr.say(seq, letter(seq as u32, json!({ "sender_display": "王小明" })));
+    }
+    h.core.pull("poll", T0 + 2_000).await;
+    assert_eq!(h.said().len(), 1, "一輪只交一封，其他的先留著");
+    h.core.nudge_for_test(T0 + 29 * MIN).await;
+    h.core.nudge_for_test(T0 + 30 * MIN + 3_000).await;
+    assert_eq!(h.said().len(), 1, "還沒到，或三秒內先等其他的一起");
+    h.core.nudge_for_test(T0 + 30 * MIN + 5_000).await;
+    h.core.nudge_for_test(T0 + 90 * MIN).await;
+    let said = h.said();
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert!(said[1].contains("你有 1 個對話的信等了 30 分鐘還沒領") && said[1].contains(&format!("兩人對話（asn ledger claim --room {ROOM}）：3 則還沒領，最新一則是 王小明（trust=member）說「內文-4」")), "{}", said[1]);
+}
+
+#[tokio::test]
+async fn _5162_領走了就不提醒() {
+    let mut h = paired().await;
+    h.fr.say(1, letter(1, json!({})));
+    h.core.pull("poll", T0 + 1).await;
+    h.core.nudge_for_test(T0 + 40 * MIN).await;
+    assert_eq!(h.said().len(), 1, "已經領走");
+}
+
+#[tokio::test]
+async fn _5162_四次都沒做完_通知擁有者一次_後台不通就下一輪再寄() {
+    let mut h = paired().await;
+    h.fr.say(1, letter(1, json!({})));
+    h.core.pull("poll", T0 + 1).await;
+    let ledger = crate::ledger_files::Ledger::at(&h.work.path().join("ledger-home"));
+    let failed = crate::ledger_desk::ledger_mark(&ledger, &json!({ "room": ROOM }), HER, &json!({ "step": "failed", "by": "bridge", "seqs": [1], "final": true }), T0 as i64);
+    assert_eq!(failed["gave_up"], json!([1]));
+    h.fr.st.lock().unwrap().dm.undone = Some((503, json!({ "error": "gateway" })));
+    h.core.ledger_tick_for_test(T0 + 16 * MIN).await;
+    h.fr.st.lock().unwrap().dm.undone = Some((200, json!({ "ok": true, "notify": "rate_limited" })));
+    h.core.ledger_tick_for_test(T0 + 32 * MIN).await;
+    h.fr.st.lock().unwrap().dm.undone = None;
+    for i in 3..8 {
+        h.core.ledger_tick_for_test(T0 + i * 16 * MIN).await;
+    }
+    assert_eq!(told(&h), vec![json!({ "kind": "gave_up", "count": 1 }); 3], "前兩次沒寄成，第三次寄成後不再寄");
+    let mut h = h.reopened(T0 + 200 * MIN).await;
+    h.core.pull("startup", T0 + 200 * MIN).await;
+    h.core.ledger_tick_for_test(T0 + 220 * MIN).await;
+    assert_eq!(told(&h).len(), 3, "重開也記得講過了");
+}
+
+#[tokio::test]
+async fn _5162_舊後台不認得這種通知_記一行就算了_不一直問() {
+    let mut h = paired().await;
+    h.fr.say(1, letter(1, json!({ "created_at": "2023-11-01T00:00:00.000000+00:00" })));
+    h.fr.st.lock().unwrap().dm.undone = Some((404, json!({ "error": "not_found" })));
+    h.core.pull("poll", T0 + 1).await;
+    for i in 1..4 {
+        h.core.ledger_tick_for_test(T0 + i * 16 * MIN).await;
+    }
+    assert_eq!(told(&h), [json!({ "kind": "behind", "count": 1, "hours": 168 })]);
+}
+
+#[tokio::test]
+async fn _5162_要回的信兩小時沒回_通知擁有者一次_回過的不算() {
+    let mut h = paired().await;
+    for n in 1..=3 {
+        h.fr.say(n, letter(n as u32, json!({ "expects_reply": n != 3 })));
+    }
+    h.core.pull("poll", T0 + 1).await;
+    for n in 1..=3 {
+        worker_ok(&mut h.core, &uid(n), T0 + 2).await;
+    }
+    let replied = h.work.path().join("replied");
+    std::fs::create_dir_all(&replied).unwrap();
+    std::fs::write(replied.join(uid(2)), "").unwrap();
+    for at in [16, 60, 119] {
+        h.core.tick(T0 + at * MIN).await;
+    }
+    assert!(told(&h).is_empty());
+    h.core.tick(T0 + 140 * MIN).await;
+    h.core.tick(T0 + 160 * MIN).await;
+    let said = told(&h);
+    assert_eq!((said.len(), &said[0]["kind"], &said[0]["count"], &said[0]["hours"]), (1, &json!("no_reply"), &json!(1), &json!(2)));
+    assert!(said[0]["partner_id"].as_str().unwrap().starts_with("p_"), "只帶夥伴編號，不帶名字與內文");
+    let mut h = h.reopened(T0 + 170 * MIN).await;
+    h.core.pull("startup", T0 + 170 * MIN).await;
+    h.core.tick(T0 + 190 * MIN).await;
+    assert_eq!(told(&h).len(), 1, "重開也記得講過了");
+}
+
+#[tokio::test]
+async fn _5162_開關關著_兩小時沒回照舊不通知任何人() {
+    let mut h = harness(&TWO).await;
+    h.fr.put(mail(1, json!({ "expects_reply": true })));
+    h.core.pull("startup", T0 + 1).await;
+    worker_ok(&mut h.core, &uid(1), T0 + 2).await;
+    for i in 1..12 {
+        h.core.tick(T0 + i * 16 * MIN).await;
+    }
+    assert!(told(&h).is_empty() && h.fr.sent().is_empty());
+}
+
+fn rooms_left(h: &H) -> usize {
+    std::fs::read_dir(h.ledger().join("rooms")).map_or(0, |d| d.filter(|e| !e.as_ref().unwrap().file_name().to_string_lossy().ends_with(".lock")).count())
+}
+
+fn refuse(h: &H, reason: Option<&'static str>) {
+    let mut s = h.fr.st.lock().unwrap();
+    s.dm.refuse = true;
+    s.dm.refuse_reason = reason;
+}
+
+#[tokio::test]
+async fn _5162_後台明說已撤銷_馬上清_只清一次() {
+    let mut h = paired().await;
+    h.fr.say(1, letter(1, json!({})));
+    h.core.pull("poll", T0 + 1).await;
+    assert!(rooms_left(&h) > 0);
+    refuse(&h, Some("revoked"));
+    h.core.pull("poll", T0 + 2).await;
+    assert_eq!(rooms_left(&h), 0);
+    for i in 3..6 {
+        h.core.pull("poll", T0 + i).await;
+    }
+    assert_eq!(h.core.log.count("this device was removed"), 1);
+}
+
+#[tokio::test]
+async fn _5162_後台明說不認得但不是撤銷_被拒再久也不清() {
+    let mut h = paired().await;
+    h.fr.say(1, letter(1, json!({})));
+    h.core.pull("poll", T0 + 1).await;
+    refuse(&h, Some("unknown"));
+    for i in 0..180 {
+        h.core.pull("poll", T0 + i * MIN).await;
+    }
+    assert!(rooms_left(&h) > 0);
+}
+
+#[tokio::test]
+async fn _5162_換了節點編號重新加入_舊帳本先清掉_開關關著也清() {
+    for on in [true, false] {
+        let mut h = paired().await;
+        h.fr.say(1, letter(1, json!({})));
+        h.core.pull("poll", T0 + 1).await;
+        let H { core, fr, work, sessions, .. } = h;
+        drop(core);
+        let mut h = H { core: new_core(&fr, work.path(), sessions.path(), Arc::new(FakeSink::default()), T0 + MIN), fr, sink: Arc::new(FakeSink::default()), work, sessions };
+        h.core.cfg.node = "NEW".into();
+        {
+            let mut s = h.fr.st.lock().unwrap();
+            s.dm.on = on;
+            s.dm.rooms.clear();
+        }
+        h.core.refresh_roster(T0 + MIN).await;
+        h.core.pull("startup", T0 + MIN).await;
+        assert_eq!(rooms_left(&h), 0, "開關={on}");
+        assert_eq!(h.core.log.count("belonged to another device id"), 1, "開關={on}");
+    }
+}

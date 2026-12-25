@@ -148,7 +148,7 @@ pub(crate) fn sync_dir(_: &Path) -> IoResult<()> {
     Ok(())
 }
 
-fn read_text(path: &Path) -> IoResult<Option<String>> {
+pub(crate) fn read_text(path: &Path) -> IoResult<Option<String>> {
     match std::fs::read(path) {
         Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),

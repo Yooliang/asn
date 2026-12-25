@@ -2,10 +2,12 @@ use super::inbox_ledger::{count, ledger_cut, ledger_letter_phase, ledger_letter_
 use super::ledger_cloud::{each_room, files_by_room, missing_of, remove};
 #[cfg(any(test, feature = "gui"))]
 use super::ledger_desk::is_person;
-use super::ledger_files::{failed, file_names, flat, lines_of, number, passed, read_rows, sync_dir, Access, Answer, Ledger, Room, Span, Writer};
+use super::ledger_files::{failed, file_names, flat, lines_of, number, passed, read_rows, read_text, sync_dir, Access, Answer, Ledger, Room, Span, Writer};
 use super::private_fs;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
+
+const OWNER: &str = "node.json";
 
 impl Room {
     fn save_for_good(&mut self) -> Answer<()> {
@@ -118,6 +120,24 @@ pub(crate) fn ledger_wipe(w: &Writer) -> Value {
     flat(passed(w.ledger.accounts().clear()).and_then(|_| wipe_all(&w.ledger)))
 }
 
+pub(crate) fn ledger_adopt(w: &Writer, node: &str) -> Value {
+    flat(adopt(w, node))
+}
+
+fn adopt(w: &Writer, node: &str) -> Answer<Value> {
+    let path = w.ledger.root.join(OWNER);
+    let noted = read_text(&path).map_err(|e| failed("cannot read whose ledger this is", e))?;
+    let owner = noted.map(|text| serde_json::from_str::<Value>(&text).unwrap_or_default()["node"].take());
+    if owner.as_ref().is_some_and(|o| o == node) {
+        return Ok(json!({"ok": true, "cleared": false}));
+    }
+    if owner.is_some() {
+        wipe_all(&w.ledger)?;
+    }
+    private_fs::write_private(&path, json!({"v": LEDGER_VERSION, "node": node}).to_string().as_bytes()).map_err(|e| failed("cannot note whose ledger this is", e))?;
+    Ok(json!({"ok": true, "cleared": owner.is_some()}))
+}
+
 #[cfg(any(test, feature = "gui"))]
 pub(crate) fn ledger_forget(ledger: &Ledger) -> Value {
     flat(passed(ledger.accounts().clear()).and_then(|_| {
@@ -142,6 +162,7 @@ pub(crate) fn forget_on_login_change(home: std::path::PathBuf) -> Box<dyn Fn() +
 }
 
 fn wipe_all(ledger: &Ledger) -> Answer<Value> {
+    remove(&ledger.root.join("undone.json"))?;
     let mut files = files_by_room(ledger, |name| !name.ends_with(".lock"))?;
     files.sort_by_key(|(_, path)| !path.to_string_lossy().ends_with(".state.json"));
     let mut left = 0;
@@ -152,5 +173,9 @@ fn wipe_all(ledger: &Ledger) -> Answer<Value> {
     for id in file_names(&ledger.root.join("archive"))? {
         left += usize::from(std::fs::remove_dir(ledger.archive_dir(&id)).is_err());
     }
-    if left == 0 { Ok(json!({"ok": true})) } else { Err(json!({"error": "io", "left": left})) }
+    if left > 0 {
+        return Err(json!({"error": "io", "left": left}));
+    }
+    remove(&ledger.root.join(OWNER))?;
+    Ok(json!({"ok": true}))
 }

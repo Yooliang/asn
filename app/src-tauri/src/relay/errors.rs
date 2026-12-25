@@ -11,7 +11,26 @@ pub fn ui_seen_text(now: u64, last_ui_ms: u64) -> String {
     if last_ui_ms == 0 { "畫面端本次啟動以來從未收過信".into() } else { format!("畫面端 {} 秒前收過信", now.saturating_sub(last_ui_ms) / 1000) }
 }
 
-/// 與 JS encodeURIComponent 相同：只留 A-Za-z0-9 -_.!~*'()
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    Revoked,
+    Unknown,
+    Unsaid,
+}
+
+const REFUSAL_NOTES: [(&str, &str, Refusal); 2] = [("revoked", " key=revoked", Refusal::Revoked), ("unknown", " key=unknown", Refusal::Unknown)];
+
+pub fn refusal_note(status: u16, data: Option<&Value>) -> &'static str {
+    let said = data.filter(|_| status == 401).and_then(|d| d.get("reason")).and_then(Value::as_str);
+    REFUSAL_NOTES.iter().find(|(reason, _, _)| said == Some(*reason)).map_or("", |(_, note, _)| note)
+}
+
+pub fn refusal_of(err: &str) -> Option<Refusal> {
+    let (_, rest) = err.split_once(crate::key_bind::UNAUTHORIZED_MARK)?;
+    let note = rest.trim_start().strip_prefix("unauthorized")?;
+    Some(REFUSAL_NOTES.iter().find(|(_, n, _)| *n == note).map_or(Refusal::Unsaid, |(_, _, refusal)| *refusal))
+}
+
 pub fn encode_component(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {

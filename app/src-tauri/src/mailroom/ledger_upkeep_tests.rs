@@ -146,6 +146,24 @@ fn 清除_整台清到只剩鎖檔_只清本人就別人照舊() {
 }
 
 #[test]
+fn 換了節點編號_舊帳本整個清掉_同一個編號不動_沒記過是誰的先認下來() {
+    let d = desk();
+    let w = d.writer();
+    d.with_letters(&w, 3);
+    std::fs::write(d.ledger.root.join("accounts.json"), "{}").unwrap();
+    assert_eq!(ok(ledger_adopt(&w, "nA"))["cleared"], false);
+    assert_eq!(ok(ledger_adopt(&w, "nA"))["cleared"], false);
+    assert!(d.file("jsonl").exists());
+    assert_eq!(ok(ledger_adopt(&w, "nB"))["cleared"], true);
+    assert!(!d.file("jsonl").exists() && !d.file("state.json").exists() && d.file("lock").exists());
+    assert!(d.ledger.root.join("accounts.json").exists(), "額度跟著登入清，不跟著節點");
+    assert_eq!(ok(ledger_adopt(&w, "nB"))["cleared"], false);
+    std::fs::write(d.ledger.root.join("node.json"), "寫到一半").unwrap();
+    d.with_letters(&w, 1);
+    assert_eq!(ok(ledger_adopt(&w, "nB"))["cleared"], true, "看不出是誰的就清");
+}
+
+#[test]
 fn 只登出_程式還拿著寫者鎖也清得掉() {
     let d = desk();
     let _w = d.writer();

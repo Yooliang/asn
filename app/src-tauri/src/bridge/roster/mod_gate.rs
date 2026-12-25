@@ -96,24 +96,72 @@ pub enum FlightView {
     Gone,
 }
 
-pub fn mod_flight_view(dir: &Path, sid: &str, id: &str) -> FlightView {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Torn;
+
+fn status_doc(dir: &Path, sid: &str) -> Result<Option<Value>, Torn> {
     if !valid_sid(sid) {
-        return FlightView::Gone;
+        return Ok(None);
     }
     let path = dir.join(format!("{sid}.json"));
     let text = match std::fs::read_to_string(&path) {
         Ok(t) => t,
-        Err(_) => return if path.exists() { FlightView::Torn } else { FlightView::Gone },
+        Err(_) => return if path.exists() { Err(Torn) } else { Ok(None) },
     };
     if text.len() as u64 > MOD_STATUS_MAX_BYTES {
-        return FlightView::Gone;
+        return Ok(None);
     }
-    let Ok(v) = serde_json::from_str::<Value>(&text) else { return FlightView::Torn };
-    if v.get("sessionId").and_then(Value::as_str) != Some(sid) || v.get("detail").and_then(Value::as_str).map(str::trim) == Some(MOD_ENDED_DETAIL) {
-        return FlightView::Gone;
-    }
+    let v = serde_json::from_str::<Value>(&text).map_err(|_| Torn)?;
+    Ok(Some(v).filter(|v| v.get("sessionId").and_then(Value::as_str) == Some(sid)))
+}
+
+fn has_ended(v: &Value) -> bool {
+    v.get("detail").and_then(Value::as_str).map(str::trim) == Some(MOD_ENDED_DETAIL)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModTurn {
+    pub state: String,
+    pub turn: String,
+    pub at: u64,
+    pub ended: bool,
+}
+
+pub fn mod_turn(dir: &Path, sid: &str) -> Result<Option<ModTurn>, Torn> {
+    let own = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or("").to_string();
+    Ok(status_doc(dir, sid)?.map(|v| ModTurn { state: own(&v, "state"), turn: own(&v, "turnId"), at: v.get("at").and_then(Value::as_u64).unwrap_or(0), ended: has_ended(&v) }))
+}
+
+pub fn mod_flight_view(dir: &Path, sid: &str, id: &str) -> FlightView {
+    let v = match status_doc(dir, sid) {
+        Err(Torn) => return FlightView::Torn,
+        Ok(Some(v)) if !has_ended(&v) => v,
+        Ok(_) => return FlightView::Gone,
+    };
     match v.get("control").filter(|c| c.get("id").and_then(Value::as_str) == Some(id)) {
         Some(c) => FlightView::Answered(c.get("ok").and_then(Value::as_bool).unwrap_or(false), c.get("detail").and_then(Value::as_str).unwrap_or("").to_string()),
         None => FlightView::Waiting(v.get("state").and_then(Value::as_str).unwrap_or("").to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn 這一輪是哪一輪_讀不到與讀到一半分開講_別的視窗的檔不算() {
+        let dir = tempfile::tempdir().unwrap();
+        let put = |sid: &str, text: String| std::fs::write(dir.path().join(format!("{sid}.json")), text).unwrap();
+        put("s1", json!({ "sessionId": "s1", "state": "idle", "turnId": "t2", "at": 9, "detail": "" }).to_string());
+        put("s2", json!({ "sessionId": "s2", "state": "idle", "at": 9, "detail": MOD_ENDED_DETAIL }).to_string());
+        put("s3", json!({ "sessionId": "s1", "state": "idle", "turnId": "t2", "at": 9 }).to_string());
+        put("s4", "{\"sessionId\":\"s4\",".into());
+        let of = |sid: &str| mod_turn(dir.path(), sid);
+        assert_eq!(of("s1"), Ok(Some(ModTurn { state: "idle".into(), turn: "t2".into(), at: 9, ended: false })));
+        assert_eq!(of("s2"), Ok(Some(ModTurn { state: "idle".into(), turn: String::new(), at: 9, ended: true })));
+        assert_eq!(of("s3"), Ok(None));
+        assert!(of("s4").is_err());
+        assert_eq!((of("s5"), of("../s1")), (Ok(None), Ok(None)));
     }
 }

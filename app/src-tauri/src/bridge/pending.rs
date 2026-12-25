@@ -45,7 +45,6 @@ pub struct Pending {
     pub from_node: String,
     pub from_agent: String,
     pub target: String,
-    /// 收件夥伴的代號：改名後 `target` 照它換成現在的名字（收件人不在名單上時還沒有）
     pub target_id: Option<PartnerId>,
     pub state: State,
     pub t0: u64,
@@ -53,21 +52,19 @@ pub struct Pending {
     pub no_reply: bool,
     pub replied: bool,
     pub notified_at: Option<u64>,
-    /// 已提醒過收件視窗（只提醒一次；存檔，重啟不重提醒）
     pub nudged: bool,
-    /// 寄件人說明（給收件視窗提醒用；不存檔，沒有時退回寄件視窗名）
     pub sender_desc: String,
-    /// 群組訊息（沒有就是一般來信）
     pub room: Option<RoomRef>,
-    /// 交給內建通道、這一輪結束才 ack 的信：重開後要重新拉（#828）
     pub channel: bool,
+    pub letter: bool,
+    pub chased: bool,
 }
 
 impl Pending {
     pub fn new(id: &str, from_node: &str, from_agent: &str, target: &str, now: u64, no_reply: bool) -> Pending {
         Pending {
             id: id.into(), from_node: from_node.into(), from_agent: from_agent.into(), target: target.into(),
-            target_id: None, state: State::Forwarding, t0: now, t: now, no_reply, replied: false, notified_at: None, nudged: false, sender_desc: String::new(), room: None, channel: false,
+            target_id: None, state: State::Forwarding, t0: now, t: now, no_reply, replied: false, notified_at: None, nudged: false, sender_desc: String::new(), room: None, channel: false, letter: false, chased: false,
         }
     }
 }
@@ -81,15 +78,18 @@ pub struct LastReq {
 }
 
 pub fn to_record(p: &Pending) -> Value {
-    json!({
+    let mut record = json!({
         "id": p.id, "from_node": p.from_node, "from_agent": p.from_agent, "target": p.target, "target_id": p.target_id,
         "state": p.state.name(), "t0": p.t0, "t": p.t, "noReply": p.no_reply, "replied": p.replied,
         "notifiedAt": p.notified_at, "nudged": p.nudged, "channel": p.channel,
         "room": p.room.as_ref().map(|r| json!({ "id": r.id, "seq": r.seq, "window": if r.window.is_empty() { Value::Null } else { json!(r.window) }, "member": if r.member.is_empty() { Value::Null } else { json!(r.member) } })),
-    })
+    });
+    for (key, _) in [("letter", p.letter), ("chased", p.chased)].into_iter().filter(|(_, on)| *on) {
+        record[key] = json!(true);
+    }
+    record
 }
 
-/// 快照：只含 waiting／notified／held（forwarding 重啟後由 inbox 重送；done 不用留）
 pub fn snapshot(pending: &[Pending], last: &HashMap<PartnerId, LastReq>) -> Value {
     let items: Vec<Value> = pending.iter().filter(|p| matches!(p.state, State::Waiting | State::Notified | State::Held)).map(to_record).collect();
     let mut lr = Map::new();
@@ -127,7 +127,7 @@ fn from_record(r: &Value) -> Option<Pending> {
         id: id.into(), from_node: s("from_node").unwrap_or("").into(), from_agent: s("from_agent").unwrap_or("").into(), target: target.into(),
         target_id: s("target_id").and_then(|i| i.parse().ok()),
         state, t0, t, no_reply: r.get("noReply").and_then(Value::as_bool).unwrap_or(false), replied: r.get("replied").and_then(Value::as_bool).unwrap_or(false),
-        notified_at: if state == State::Notified { notified_at } else { None }, nudged: r.get("nudged").and_then(Value::as_bool).unwrap_or(false), channel: r.get("channel").and_then(Value::as_bool).unwrap_or(false), sender_desc: String::new(), room,
+        notified_at: if state == State::Notified { notified_at } else { None }, nudged: r.get("nudged").and_then(Value::as_bool).unwrap_or(false), channel: r.get("channel").and_then(Value::as_bool).unwrap_or(false), letter: r["letter"] == true, chased: r["chased"] == true, sender_desc: String::new(), room,
     })
 }
 
