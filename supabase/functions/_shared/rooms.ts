@@ -33,10 +33,13 @@ export type RoomMessage = {
 
 export const keyOf = (node: string, agent?: string | null) => (agent ? `${node}${WINDOW_SEP}${agent}` : node);
 
-// 從內文找 @名字，對應成員 key。名字可含空白與中文（例如「@牧陽 Aegis」），最長的名字優先；
-// 英數結尾的名字後面不能再接英數（@H-主線 不會誤中 @H-主線-3 的前半）。成員可用顯示名或 key 被點名；
-// 帳號擁有者（~owner）的顯示名取租戶的帳號名稱，另可用通用的「主人」被點名；舊租戶的角色節點只能用名稱或 key 被點名。最多 MAX_MENTIONS 位，不含重複
 const MENTION_END = /[\s\p{P}\p{S}]/u;
+const QUOTE_LINE = /^↩ 回覆 [^：\n]+：[^\n]*(?:\n|$)/u;
+const LINK_BEFORE = /(?:https?:\/\/|www\.)[^\s<>")\]\u3000-\u303f\uff00-\uffef]*$/;
+const insideAddress = (s: string, at: number, end: number) =>
+  LINK_BEFORE.test(s.slice(Math.max(0, at - 300), at)) || (/[a-z0-9._%+-]/.test(s.slice(Math.max(0, at - 1), at)) && /^\.[a-z]/.test(s.slice(end, end + 2)));
+const charAt = (s: string, i: number) => (i < s.length ? String.fromCodePoint(s.codePointAt(i)!) : "");
+export const withoutQuote = (body: string) => body.replace(QUOTE_LINE, "");
 
 export function parseMentions(body: string, members: RoomMember[], max = MAX_MENTIONS): string[] {
   const cands: { text: string; key: string }[] = [];
@@ -52,15 +55,14 @@ export function parseMentions(body: string, members: RoomMember[], max = MAX_MEN
     for (const n of names) if (n) cands.push({ text: n.toLowerCase(), key: m.key });
   }
   cands.sort((a, b) => b.text.length - a.text.length);
-  const lower = body.toLowerCase();
+  const lower = body.replaceAll("＠", "@").toLowerCase();
   const found: string[] = [];
   for (let i = lower.indexOf("@"); i >= 0; i = lower.indexOf("@", i + 1)) {
     for (const c of cands) {
       if (!lower.startsWith(c.text, i + 1)) continue;
-      // 名字必須完全相同：後面只能是結尾、空白或標點（含全形），不做子字串／前綴比對（@I-Irori 不會點到 I-Irori-2）
-      const next = lower[i + 1 + c.text.length];
-      if (next !== undefined && (!MENTION_END.test(next) || next === "-" || next === "_")) continue;
-      if (!found.includes(c.key)) found.push(c.key);
+      const next = charAt(lower, i + 1 + c.text.length);
+      if (next !== "" && (!MENTION_END.test(next) || next === "-" || next === "_")) continue;
+      if (!found.includes(c.key) && !insideAddress(lower, i, i + 1 + c.text.length)) found.push(c.key);
       break;
     }
     if (found.length >= max) break;
@@ -68,16 +70,15 @@ export function parseMentions(body: string, members: RoomMember[], max = MAX_MEN
   return found.slice(0, max);
 }
 
-// #898：內文裡「@名字」對不到任何成員的那些名字（給發言者看「某某不在這個群組」）。
-// 只認開頭或空白、標點後面的 @（a@b.com 這種不算）；名字取到空白或句讀為止，最長 PARTNER_NAME_MAX 字；最多回 MAX_MENTIONS 個、不重複。
-const MENTION_START_OK = /[\s\p{P}\p{S}]/u;
+const NOT_MENTION_START = /[A-Za-z0-9._%+\-/@]/;
 const MENTION_TAIL_PUNCT = /[，。、；：！？,.;:!?]+$/u;
 export function unmatchedMentions(body: string, members: RoomMember[], max = MAX_MENTIONS): string[] {
   const out: string[] = [];
-  for (let i = body.indexOf("@"); i >= 0; i = body.indexOf("@", i + 1)) {
-    if (i > 0 && !MENTION_START_OK.test(body[i - 1])) continue;
-    const rest = body.slice(i + 1);
-    let end = rest.search(/[\s，。、；：！？,;!?]/u); // 名字到空白或句讀為止（全形括號照留，例如「名字（設備）」）
+  const text = body.replaceAll("＠", "@");
+  for (let i = text.indexOf("@"); i >= 0; i = text.indexOf("@", i + 1)) {
+    if (i > 0 && NOT_MENTION_START.test(text[i - 1])) continue;
+    const rest = text.slice(i + 1);
+    let end = rest.search(/[\s，。、；：！？,;!?]/u);
     if (end < 0) end = rest.length;
     const name = rest.slice(0, Math.min(end, PARTNER_NAME_MAX)).replace(MENTION_TAIL_PUNCT, "");
     if (!name) continue;
@@ -197,15 +198,10 @@ export function wakeInfoOf(msg: WakeMsg, members: RoomMember[], selfKey: string,
   return [...passers.map((m, i) => ent(m, i + 1, false)), ...held.sort(labelCmp).map((m) => ent(m, 0, true)), ...offline.map((m) => ({ key: m.key, rank: 0, hold: true }))];
 }
 
-// ── AI 發的、沒有 @ 任何人的訊息（#230）：交給排序判斷（Jev）對「發言者以外的 AI 成員」打分，≥ 門檻的才叫醒 ──
-// 安全規則：判斷失敗／逾時／沒設定、存入失敗，一律誰都不叫醒（不退回固定順位）；不套用全員低分的保底；
-// 結果以第一次存下的 wake_info 為準；#3539 起沒有輪數上限，不再產生 lim 標記。
 type StoredWake = { key: string; label?: string; rank: number; hold: boolean }[];
-/** 這則是不是「AI 發的、沒點名任何人」的訊息（開頭紀錄、系統訊息、真人訊息都不是） */
 export function isSilentAiMsg(msg: { from: string; body?: string; mentions?: string[]; is_seed?: boolean; from_kind?: string }, members: RoomMember[]): boolean {
   if ((msg.mentions ?? []).length || msg.is_seed || msg.from_kind === "system" || msg.from_kind === "human") return false;
-  // #898：有寫 @名字 卻對不到成員，是要找某一位、只是不在群組裡；不能當成沒點名去叫醒別人（交給別人等於送錯人）
-  if (typeof msg.body === "string" && unmatchedMentions(msg.body, members, 1).length) return false;
+  if (typeof msg.body === "string" && unmatchedMentions(withoutQuote(msg.body), members, 1).length) return false;
   if (msg.from_kind === "ai") return true;
   const s = members.find((m) => m.key === msg.from);
   return !!s && isAiMember(s);
@@ -286,8 +282,9 @@ export async function postMessage(
   const who3 = { p_node: who.node, p_agent: who.agent ?? null, p_room: room, p_owner: Boolean(who.owner) };
   const mem = await call(deps, "asn_relay_room_members", who3);
   if (isReply(mem)) return mem;
-  const mentions = parseMentions(body, mem.data.members ?? []);
-  const unmatched = unmatchedMentions(body, mem.data.members ?? []);
+  const said = withoutQuote(body);
+  const mentions = parseMentions(said, mem.data.members ?? []);
+  const unmatched = unmatchedMentions(said, mem.data.members ?? []);
   const reply = { mentions, ...(unmatched.length ? { unmatched } : {}) };
   const args = {
     ...who3, p_body: body, p_mentions: mentions, ...(replyTo ? { p_reply_to_seq: replyTo } : {}), p_ask_default: ASK_CARDS_DEFAULT, p_exec_default: EXEC_CARDS_DEFAULT,

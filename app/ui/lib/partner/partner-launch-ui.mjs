@@ -23,18 +23,22 @@ export function closedReasonOf(machine, fallback) {
   return fallback
 }
 export const OFFLINE_REASON = '這台設備目前離線，開機並打開 ASN 後才能在上面開夥伴'
-// friends／asn：跟設定「設備」頁籤同一份在線判斷（isDeviceOnline）；沒傳 friends 的舊呼叫端不做在線檢查
-export function launchDisableReason(nodeKey, { selfNode, partnerModels, remoteLaunchers, remoteMachines = {}, friends, asn = {}, cloudOnline = [], hosts = true }) {
+export const LAUNCH_DEVICES_TEXT = Object.freeze({
+  none: '還沒有電腦。先在電腦安裝 ASN，用同一個帳號登入，它就會出現在這裡。',
+  loading: '正在查這台的啟動設定…',
+  failed: '暫時查不到這台的啟動設定，請稍後再試',
+  missing: '這台設備尚未回報啟動設定',
+})
+export function launchDisableReason(nodeKey, { selfNode, partnerModels, remoteLaunchers, remoteMachines = {}, friends, asn = {}, cloudOnline = [], hosts = true, launchersSeen = 'ok' }) {
   if (nodeKey === selfNode) {
     if (hosts !== true) return '手機不能開夥伴'
     if (!partnerModels.some(m => m.installed)) return '這台電腦尚未偵測到可開視窗的 AI 指令'
     return ''
   }
-  // 那台最後一次回報的啟動設定關機後還留著，不能當作設備在線
   if (Array.isArray(friends) && !isDeviceOnline(nodeKey, friends, { selfNode, asn, cloudOnline })) return isCloudAgentDevice(nodeKey, friends, cloudOnline) ? CLOUD_OFFLINE : OFFLINE_REASON
   const remote = remoteLaunchers[nodeKey]
-  if (!remote) return isCloudAgentDevice(nodeKey, friends, cloudOnline) ? CLOUD_CLOSED : closedReasonOf(remoteMachines[nodeKey], '這台設備尚未回報啟動設定')
-  if (!remote.profiles?.length) return '這台設備尚未回報啟動設定'
+  if (!remote) return isCloudAgentDevice(nodeKey, friends, cloudOnline) ? CLOUD_CLOSED : closedReasonOf(remoteMachines[nodeKey], LAUNCH_DEVICES_TEXT[launchersSeen] ?? LAUNCH_DEVICES_TEXT.missing)
+  if (!remote.profiles?.length) return LAUNCH_DEVICES_TEXT.missing
   return ''
 }
 
