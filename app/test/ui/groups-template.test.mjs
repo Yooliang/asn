@@ -56,10 +56,10 @@ test('畫面不顯示成員鍵與代號：樣板的插值裡沒有 key／ref／m
 
 test('入口：手機群組分組永遠顯示並有建立／加入；電腦「對話」分頁的群組可點進對話；對話標頭有邀請', () => {
   const plus = read('ui', 'parts/phone-frame.mjs')
-  assert.match(read('ui', 'pages/list/list.html'), /<asn-phone-plus :open="plusOpen" :badge="termWaitCount" @toggle="plusOpen = !plusOpen" @close="plusOpen = false" @pick="pickPlus">/)
+  assert.match(read('ui', 'pages/list/list.html'), /<asn-phone-plus :open="plus\.open" :badge="termWaitCount" @toggle="plus\.toggle" @close="plus\.close" @pick="plus\.pick">/)
   assert.match(plus, /\$emit\('pick', 'create'\)/); assert.match(plus, /\$emit\('pick', 'join'\)/); assert.match(plus, /\$emit\('pick', 'launch'\)/)
   assert.match(plus, /建立群組/); assert.match(plus, /加入群組／貼邀請碼/); assert.match(plus, /開新夥伴/)
-  assert.match(jsSource('ui/pages/list/list.js'), /pickPlus = op => \{[^}]*groupFlow\.openCreate\(\)[^}]*groupFlow\.openJoin\(\)[^}]*openPartnerDlg\(\)/)
+  assert.match(jsSource('ui/pages/list/list.js'), /plus = usePlusMenu\([^\n]*op => \{[^}]*groupFlow\.openCreate\(\)[^}]*groupFlow\.openJoin\(\)[^}]*openPartnerDlg\(\)/)
   const lj = jsSource('ui/pages/list/list.js')
   assert.match(read('ui', 'lib', 'roster/narrow-chat-view.mjs'), /groups: chatGroupItems\(friend\)/); assert.match(read('ui', 'lib', 'chat/actionbar.mjs'), /label: INVITE_MENU_LABEL, note: INVITE_MENU_NOTE/, '手機的邀請項目由共用的 chatGroupItems 提供（#1421）'); assert.match(sheet, /invite: INVITE_MENU_LABEL/)
   assert.match(lj, /watchInvite\(core\.hub, onInviteCode\)/)
