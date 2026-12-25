@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { emo, plain } from '../../ui/lib/chat/text.mjs'
 import { renderMarkdown } from '../../ui/lib/chat/markdown.mjs'
 
@@ -18,6 +19,10 @@ test('真的哭臉照舊換：後面沒有括號收尾、隔著空格、換行�
   assert.equal(plain(':(好累\n1) 先睡'), '🙁好累\n1) 先睡')
   assert.equal(plain(':(剛剛難過，現在好了:)'), '🙁剛剛難過，現在好了🙂')
   assert.equal(plain(':(先這樣(晚點說)'), '🙁先這樣(晚點說)')
+})
+
+test('iOS 16.4 以前的 Safari 讀得進來：不用往前看的寫法', () => {
+  assert.doesNotMatch(fs.readFileSync(new URL('../../ui/lib/chat/text.mjs', import.meta.url), 'utf8'), /\(\?<[=!]/)
 })
 
 test('一長串冒號加括號不會變慢', () => {
