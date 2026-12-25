@@ -63,6 +63,7 @@ pub(crate) fn extract_engine(tar_path: &Path, dest: &Path) -> Result<usize, Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::nowin::NoWindow;
 
     #[test]
     fn half_unpacked_engine_from_before_is_not_usable() {
@@ -102,7 +103,7 @@ mod tests {
             &[("libwhisper.so.1", "libwhisper.so.1.9.5"), ("libwhisper.so", "libwhisper.so.1"), ("libggml.so", "libggml.so.0"), ("libggml.so.0", "libggml.so.0.26.0")],
         );
         assert_eq!(extract_engine(&tp, &dest).unwrap(), 7);
-        let out = std::process::Command::new(dest.join("whisper-cli")).output().unwrap();
+        let out = std::process::Command::new(dest.join("whisper-cli")).no_window().output().unwrap();
         assert_eq!((out.status.success(), out.stdout.as_slice()), (true, &b"real libraryreal library"[..]));
         assert!(!dest.join("whisper-server").exists() && !dest.join("sub").exists());
     }
