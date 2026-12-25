@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import fcntl
+import hashlib
 import json
 import math
 import os
@@ -20,15 +21,16 @@ MAX_LIMIT = 50
 PREVIEW_CHARS = 80
 MAX_ATTACHMENTS_SHOWN = 4
 CLAIM_TTL_SECS = 600
-ID_PATTERN = re.compile(r"^[A-Za-z0-9][^\s/\\]*$")
+ID_PATTERN = re.compile(r"^[A-Za-z0-9]")
+PLAIN_FILE_ID = re.compile(r"^[^\s/\\]+$")
 
 
 def valid_id(mail_id):
     return (isinstance(mail_id, str) and bool(ID_PATTERN.match(mail_id))
-            and ".." not in mail_id
             and all(unicodedata.category(ch)
-                    not in ("Cc", "Cf", "Cs", "Zl", "Zp") for ch in mail_id)
-            and 0 < len(mail_id.encode("utf-8")) <= 200)
+                    not in ("Cc", "Cf", "Cs", "Zl", "Zp")
+                    or ch == "\u200d" for ch in mail_id)
+            and 0 < len(mail_id.encode("utf-8")) <= 400)
 
 
 def parse_time(value):
@@ -131,7 +133,11 @@ class claim_lock:
 
 
 def claim_path(state_dir, mail_id):
-    return os.path.join(state_dir, "processing", mail_id)
+    name = mail_id
+    if (not PLAIN_FILE_ID.match(name) or ".." in name
+            or len(name.encode("utf-8")) > 200):
+        name = "id-" + hashlib.sha256(mail_id.encode("utf-8")).hexdigest()
+    return os.path.join(state_dir, "processing", name)
 
 
 def claim_age(state_dir, mail_id, now=None):
@@ -201,13 +207,18 @@ def present(state_dir, mail, done, with_body, now=None):
         "preview": body[:PREVIEW_CHARS],
         "external": True,
     }
+    if mail.get("room"):
+        item["room"] = scalar(mail.get("room"))
+        item["seq"] = scalar(mail.get("seq"))
     attachments = mail.get("attachments")
     if isinstance(attachments, list) and attachments:
         item["attachments"] = [
-            {key: scalar(att[key]) for key in ("name", "mime", "bytes", "size")
+            {key: scalar(att[key]) for key in ("id", "name", "mime", "bytes", "size", "expired")
              if isinstance(att, dict) and key in att}
             for att in attachments[:MAX_ATTACHMENTS_SHOWN]]
         item["attachments_total"] = len(attachments)
+        if any(isinstance(att, dict) and att.get("id") for att in attachments):
+            item["attachments_hint"] = "python3 attach.py --id <附件編號>"
     if with_body:
         item["body"] = body
     return item
@@ -280,24 +291,6 @@ def claim_locked(state_dir, mails, done, want, now=None):
     raise ValueError("這封信已被認領（含自己先前認領）")
 
 
-def seal_partial_line(path):
-    try:
-        with open(path, "rb") as f:
-            f.seek(0, os.SEEK_END)
-            if f.tell() == 0:
-                return
-            f.seek(-1, os.SEEK_END)
-            if f.read(1) == b"\n":
-                return
-    except FileNotFoundError:
-        return
-    fd = os.open(path, os.O_WRONLY | os.O_APPEND, 0o600)
-    with os.fdopen(fd, "ab") as f:
-        f.write(b"\n")
-        f.flush()
-        os.fsync(f.fileno())
-
-
 def mark_done(state_dir, mails, done, wants, token=None):
     with claim_lock(state_dir):
         fresh_mails, fresh_done, problems = read_records(state_dir)
@@ -316,7 +309,7 @@ def mark_done_locked(state_dir, mails, done, wants, token=None):
     for mail_id in mail_ids:
         if mail_id not in done:
             done_path = os.path.join(state_dir, "done.jsonl")
-            seal_partial_line(done_path)
+            poll.seal_partial_line(done_path)
             poll.append_durable(
                 done_path,
                 {"id": mail_id,
