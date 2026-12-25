@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { boundNames, lexJs, stripLineComments } from '../helpers/js-import-guard-2105.mjs'
 import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { guardsImporting, strayLocals } from '../helpers/guard-scan-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -16,8 +17,11 @@ test('#5657 stripLineComments 共用出口：行註釋拿掉、網址的雙斜�
   assert.equal(stripLineComments('a /* block */ b'), 'a /* block */ b')
 })
 
-test('#5657 stripLineComments 已遷四支 radius 守門走共用出口、本地定義不再存在', () => {
-  for (const name of ['token-radius-choice-card-2105', 'token-radius-kit-2105', 'token-radius-relogin-drawer-2105', 'token-radius-style-shell-2105']) {
+test('#5657 stripLineComments 已遷守門走共用出口、本地定義不再存在（#6847 自己掃，不列檔名）', () => {
+  const guards = guardsImporting('stripLineComments', 'js-import-guard-2105')
+  assert.deepEqual(strayLocals('stripLineComments'), [], '沒走共用 stripLineComments、自己又寫一份：改回本地定義，或新守門沒接共用出口')
+  assert.ok(guards.length >= 4, `只掃到 ${guards.length} 支匯入 stripLineComments 的守門，至少要 4 支`)
+  for (const name of guards) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bstripLineComments\b[^}]*\} from '\.\.\/helpers\/js-import-guard-2105\.mjs'$/.test(line))
