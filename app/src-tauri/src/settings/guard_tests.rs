@@ -241,7 +241,7 @@ fn 私有檔與私有資料夾的權限位只准在出口與例外清單內且�
 // 甲組（已搬進共用層）的檔案不准留在清單裡，也不准在別處偷偷複製一份私有讀寫
 #[test]
 fn 已搬進共用層的甲組檔案不在清單且計數為零() {
-    let moved = ["launch-prefs", "bridge", "voice", "acct-prefs", "agent-setup-prefs", "quota-readers", "pi-auto", "asn-me", "asn-onboard", "asn-chats"];
+    let moved = ["launch-prefs", "bridge", "voice", "acct-prefs", "agent-setup-prefs", "quota-readers", "pi-auto", "asn-me", "asn-onboard", "asn-chats", "asn-chats-drafts"];
     let json_pending: Vec<&str> = PENDING_JSON.iter().map(|(f, _)| *f).collect();
     // 注意 settings.json 這個檔名 pi／Claude 也有，所以不用檔名掃；改查「甲組檔案的擁有者」不在清單
     // （launch/cwds.rs、launch/pi_setup.rs 在清單裡，只因為它們另外唯讀外部程式的檔，已在清單註明）

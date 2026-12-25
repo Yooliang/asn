@@ -383,6 +383,7 @@ mod tests {
         let r = include_str!("raw.rs");
         assert_eq!(r.matches("atomic::STATE").count(), 1, "只有 asn-chats（快取）可以用 STATE");
         assert!(r.contains(r#"ChatsDoc, "asn-chats", 0, true, atomic::STATE, false"#));
+        assert!(r.contains(r#"DraftsDoc, "asn-chats-drafts", 0, true, atomic::SETTINGS, false"#), "打到一半的字後台沒有，要用會落地的寫法");
         assert!(r.contains(r#"MeDoc, "asn-me", 1, true, atomic::SETTINGS, true"#) && r.contains(r#"OnboardDoc, "asn-onboard", 1, true, atomic::SETTINGS, true"#));
         // 這幾處不准再有舊的 STATE 包裝呼叫（同檔其他處留給 2b，所以只查這幾處的檔案路徑）
         for (src, bad) in [

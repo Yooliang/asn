@@ -47,6 +47,7 @@ import {
 import { planRestore, sameSession } from '../../lib/chat/session.mjs'
 import { draftsOf } from '../../lib/chat/draft-store.mjs'
 import { keepWindowDrafts } from '../../lib/chat/window-drafts.mjs'
+import { DRAFT_FILE, keepDraftFile } from '../../lib/chat/draft-file.mjs'
 import { orderTabs } from '../../lib/roster/ctabs.mjs'
 import { nowPlayingLine } from '../../lib/roster/now-playing.mjs'
 import { CLOSE_CHOICES, CLOSE_LABEL, FRAMES, FRAME_LABEL, notifyWith } from '../../lib/settings/prefs.mjs'
@@ -131,7 +132,7 @@ import {
   narrowBack, narrowFourth, narrowFourthSt, narrowLeave, narrowLeaveSt, narrowSetSt, narrowSheetNav, narrowSheetGate, pushNarrowSheet, launchUnseen, rosterFail, sess, setLaunchGoRoster, setOnSignedIn, sizes, sync, sysAlert, ui, usageShare, rosterBusy, rosterMiss, rosterRetry, rosterUnread
 } from './core-roster.mjs'
 import { listScreen } from './list-screen.mjs'
-import { pageNetwork } from '../../shells/page-screen.mjs'
+import { pageNetwork, pageScreen } from '../../shells/page-screen.mjs'
 import { PANE_TELL } from '../../lib/chat/chatpane/pane-bar.mjs'
 import { NOTICE_API } from '../../lib/settings/notice-prefs.mjs'
 import { TAKEOVER_API } from '../../lib/partner/takeover.mjs'
@@ -663,6 +664,7 @@ app.component('asn-group-head', AsnGroupHead)
 await loadAvatarStyle(currentAvatarStyle())
 app.provide(NOTICE_API, authApi)
 app.provide(TAKEOVER_API, taskManagerApi)
+if (!isWeb && !info.shot) await keepDraftFile({ store: store(DRAFT_FILE), drafts: draftsOf(app), watch, screen: pageScreen })
 keepWindowDrafts({ hub: core.hub, emit, drafts: draftsOf(app) })
 app.provide(PANE_TELL, termTell.api)
 const root = app.mount('#app')

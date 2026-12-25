@@ -5,6 +5,7 @@ export const draftKeyOf = friend => friend?.partnerId || friend?.id || ''
 function makeStore() {
   const all = Vue.ref({})
   return {
+    all: () => all.value,
     read: key => all.value[key] ?? '',
     write(key, text) {
       const { [key]: old, ...rest } = all.value
