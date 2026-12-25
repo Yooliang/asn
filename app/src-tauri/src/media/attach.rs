@@ -7,6 +7,10 @@ use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+#[path = "attach/again.rs"]
+mod again;
+use again::UPLOADED;
+
 /// 照片（ASN 在前端壓成 webp）上限 5 MB；一般檔案不壓縮不轉檔，上限 25 MB
 pub const MAX_BYTES: usize = 5 * 1024 * 1024;
 pub const MAX_FILE_BYTES: usize = 25 * 1024 * 1024;
@@ -279,7 +283,35 @@ pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, paylo
         crate::relay::build_send_body(&Value::Object(send), &relay.window_name())?
     };
 
-    let init = relay.signed_optional("attach_init", Some(init_body(&photo)), token).await.map_err(|e| explain(&e))?;
+    let key = payload.get("client_id").and_then(Value::as_str).filter(|k| is_uuid(k));
+    let id = match key.and_then(|k| UPLOADED.of(k)) {
+        Some(id) => id,
+        None => upload(relay, http, &photo, token).await?,
+    };
+    if let Some(k) = key {
+        UPLOADED.keep(k, &id);
+        body["client_id"] = json!(k);
+    }
+    body["attachment_ids"] = json!([id]);
+    if room.is_some() {
+        let sent = UPLOADED.settle(key, relay.signed_optional("room_post", Some(body), token).await).map_err(|e| explain(&e))?;
+        let mut out = json!({ "seq": sent.get("seq"), "attachment_id": id, "name": photo.name, "bytes": photo.bytes.len() });
+        if let Some(msg) = room_missing_message(&missing_attachment_names(&[photo.name.clone()], &[id.clone()], &sent)) {
+            out["missing_note"] = json!(msg);
+        }
+        return Ok(out);
+    }
+    let body = if signed { body } else { crate::relay::without_person(body) };
+    let sent = UPLOADED.settle(key, relay.signed_optional("send", Some(body), token).await).map_err(|e| explain(&e))?;
+    let mut out = json!({ "id": sent.get("id"), "attachment_id": id, "name": photo.name, "bytes": photo.bytes.len() });
+    if let Some(msg) = missing_attachments_message(&missing_attachment_names(&[photo.name.clone()], &[id.clone()], &sent)) {
+        out["missing_note"] = json!(msg);
+    }
+    Ok(out)
+}
+
+async fn upload(relay: &Relay, http: &reqwest::Client, photo: &Photo, token: Option<&str>) -> Result<String, String> {
+    let init = relay.signed_optional("attach_init", Some(init_body(photo)), token).await.map_err(|e| explain(&e))?;
     let id = init.get("id").and_then(Value::as_str).filter(|s| is_uuid(s)).ok_or("ASN 沒有給附件編號")?.to_string();
     let url = init.get("upload_url").and_then(Value::as_str).ok_or("ASN 沒有給上傳網址")?;
     if !same_host(url, relay.base()) {
@@ -297,24 +329,7 @@ pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, paylo
         return Err(format!("照片上傳失敗（HTTP {}）", put.status().as_u16()));
     }
     relay.api("attach_commit", Some(json!({ "id": id }))).await.map_err(|e| explain(&e))?;
-    if let Value::Object(m) = &mut body {
-        m.insert("attachment_ids".into(), json!([id]));
-    }
-    if room.is_some() {
-        let sent = relay.signed_optional("room_post", Some(body), token).await.map_err(|e| explain(&e))?;
-        let mut out = json!({ "seq": sent.get("seq"), "attachment_id": id, "name": photo.name, "bytes": photo.bytes.len() });
-        if let Some(msg) = room_missing_message(&missing_attachment_names(&[photo.name.clone()], &[id.clone()], &sent)) {
-            out["missing_note"] = json!(msg);
-        }
-        return Ok(out);
-    }
-    let body = if signed { body } else { crate::relay::without_person(body) };
-    let sent = relay.signed_optional("send", Some(body), token).await.map_err(|e| explain(&e))?;
-    let mut out = json!({ "id": sent.get("id"), "attachment_id": id, "name": photo.name, "bytes": photo.bytes.len() });
-    if let Some(msg) = missing_attachments_message(&missing_attachment_names(&[photo.name.clone()], &[id.clone()], &sent)) {
-        out["missing_note"] = json!(msg);
-    }
-    Ok(out)
+    Ok(id)
 }
 
 /// 後端錯誤代碼 → 給人看的白話（relay.api 的錯誤形如「attach_init HTTP 413 quota_exceeded」）
@@ -456,3 +471,6 @@ mod host_tests;
 #[path = "attach/mark_tests.rs"]
 #[cfg(test)]
 mod mark_tests;
+#[path = "attach/again_tests.rs"]
+#[cfg(test)]
+mod again_tests;

@@ -13,7 +13,7 @@ fn webp(n: usize) -> Vec<u8> {
     v
 }
 fn thumb() -> String { format!("{THUMB_PREFIX}{}", STANDARD.encode(webp(40))) }
-fn payload(extra: Value) -> Value {
+pub(super) fn payload(extra: Value) -> Value {
     let mut m = json!({ "to_node": "W", "to_agent": "W-政策", "name": "貓(1).webp", "data": STANDARD.encode(webp(100)), "width": 640, "height": 480, "thumb": thumb(), "caption": "看這隻" });
     for (k, v) in extra.as_object().unwrap() { m[k] = v.clone(); }
     m
@@ -303,7 +303,7 @@ fn 另存_實際路徑_副檔名對齊型別_控制字元去掉_可執行檔擋�
 // ---- 整段流程對本機假伺服器（只聽 127.0.0.1，不碰真實後端） ----
 
 #[derive(Debug, Clone)]
-pub(super) struct Req { method: String, pub(super) path: String, key: Option<String>, user: Option<String>, ctype: Option<String>, body: Vec<u8> }
+pub(super) struct Req { method: String, pub(super) path: String, key: Option<String>, user: Option<String>, ctype: Option<String>, pub(super) body: Vec<u8> }
 
 /// 極簡 HTTP 假伺服器：每個連線讀一個請求、回一個回應；handler 決定內容
 pub(super) fn serve(handler: impl Fn(&Req, u16) -> (u16, Vec<u8>, &'static str) + Send + Sync + 'static) -> (u16, Arc<Mutex<Vec<Req>>>) {

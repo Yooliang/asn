@@ -407,6 +407,9 @@ pub fn build_room_post_body(raw: &Value) -> Result<Value, String> {
     if let Some(n) = o.get("reply_to").and_then(Value::as_u64).filter(|n| (1..1_000_000_000_000_000).contains(n)) {
         b["reply_to"] = json!(n);
     }
+    if let Some(c) = o.get("client_id").and_then(Value::as_str).filter(|c| is_uuid_str(c)) {
+        b["client_id"] = json!(c);
+    }
     Ok(b)
 }
 
