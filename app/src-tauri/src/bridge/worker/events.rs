@@ -53,11 +53,9 @@ pub(super) fn quota_of_info(info: &serde_json::Value, now_ms: u64) -> Option<Wor
 #[derive(Debug, Default)]
 pub struct Parsed {
     pub events: Vec<WorkerEvent>,
-    /// worker 沿用了訊息內文裡的假編號：要重啟 worker（fail-closed）
     pub restart: bool,
     pub logs: Vec<String>,
-    /// 這一輪有輸出文字（重啟退避歸零用）
     pub got_text: bool,
-    /// 收到 worker 一輪的結果（`result` 事件）＝這一輪結束了（自動回信模式的忙碌／閒置判斷用）
     pub turn_done: bool,
+    pub unsent: Vec<String>,
 }
