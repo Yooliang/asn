@@ -141,9 +141,8 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
         let partners = {
             let g = self.inner.lock().unwrap();
-            // 現行的 mux 還活著時只算屬於它的夥伴（換掉的舊 mux 留下的列不算）；認人看列上的代號，同一位只留一筆，還沒認到代號的列不算
             super::mux_watch::first_of_each(g.sessions.iter().filter_map(|s| {
-                live_partner_label(live, s.window.mux, &s.kind, (s.window.gui_pid, s.window.started_ms), &s.id, &s.title)?;
+                live_partner_label(live, s.window.mux, super::open_wait::is_partner_window(&s.profile, &s.kind), (s.window.gui_pid, s.window.started_ms), &s.id, &s.title)?;
                 row_member(s.partner_id.as_ref(), &s.id, &s.title)
             }))
         };
