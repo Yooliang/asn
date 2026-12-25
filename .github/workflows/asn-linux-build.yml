@@ -733,7 +733,9 @@ jobs:
           ASN_SHIPPING_BUILD: '1'
         run: bash "$GITHUB_WORKSPACE/ci/retry-external.sh" "建置 deb 與 AppImage" --before 'rm -rf "$GITHUB_WORKSPACE/app/src-tauri/target/release/bundle/appimage" "$HOME/.cache/tauri"' -- npm run build
 
-      # rust-test 的 npm test 沒有成品，需要成品的幾支會略過；#652 改欄位後過期就是這樣沒人發現（#719），所以要在這裡建置後補跑
+      - name: 檢查 AppImage 帶齊要用的檔
+        run: bash "$GITHUB_WORKSPACE/ci/check-appimage.sh" src-tauri/target/release/bundle/appimage/ASN.AppDir
+
       - name: 需要成品的測試（端到端）
         timeout-minutes: 15
         env:

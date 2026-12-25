@@ -192,6 +192,9 @@ jobs:
           set -euo pipefail
           bash "$GITHUB_WORKSPACE/ci/retry-external.sh" "建置 deb 與 AppImage" --before 'rm -rf "$GITHUB_WORKSPACE/app/src-tauri/target/release/bundle/appimage" "$HOME/.cache/tauri"' -- npm run build
 
+      - name: 檢查 AppImage 帶齊要用的檔
+        run: bash "$GITHUB_WORKSPACE/ci/check-appimage.sh" src-tauri/target/release/bundle/appimage/ASN.AppDir
+
       - name: 需要成品的測試（端到端）
         timeout-minutes: 15
         env:
