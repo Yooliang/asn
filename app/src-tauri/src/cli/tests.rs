@@ -20,6 +20,7 @@ mod inbox_tests;
 #[cfg(target_os = "linux")]
 mod linux_partner_tests;
 mod recv_tests;
+mod room_missing_tests;
 mod room_tests;
 mod secret_tests;
 mod send_name_tests;

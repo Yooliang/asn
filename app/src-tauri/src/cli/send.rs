@@ -2,7 +2,7 @@ use super::caller::{backend, find_caller, identity, relay, whoami};
 use super::env::Env;
 use super::upload::{attachment_text, prepare_files, tall_image_hint, upload_items, EXIT_ATTACH_MISSING, MAX_FILES};
 use super::{Fail, Io, R};
-use crate::attach::{missing_attachment_names, missing_attachments_message};
+use crate::attach::{missing_attachment_names, missing_attachments_message, room_missing_message};
 use crate::bridge::core::sent_mark_name;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -225,7 +225,8 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let now = crate::heartbeat::now_ms();
     let rl = relay(&id, &me.name);
     let attachment_ids = if items.is_empty() { None } else { Some(upload_items(&rl, &items).await?) };
-    let mut lack: Option<String> = None;
+    let names: Vec<String> = items.iter().map(|i| i.name.clone()).collect();
+    let lack: Option<String>;
     if let Some(want) = &a.room {
         let mut b = json!({ "body": body, "from_agent": me.name });
         if let Some(ids) = &attachment_ids {
@@ -237,6 +238,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         if let Some(n) = unmatched_note(&r) {
             io.outln(&n);
         }
+        lack = room_missing_message(&missing_attachment_names(&names, attachment_ids.as_deref().unwrap_or(&[]), &r));
     } else {
         let mut b = json!({ "to_node": to_node, "body": body, "from_agent": me.name, "expects_reply": expects_reply });
         if !to_agent.is_empty() {
@@ -285,7 +287,6 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         if let Some(n) = quota_note(&r) {
             io.outln(&n);
         }
-        let names: Vec<String> = items.iter().map(|i| i.name.clone()).collect();
         lack = missing_attachments_message(&missing_attachment_names(&names, attachment_ids.as_deref().unwrap_or(&[]), &r));
     }
     if !note.is_empty() {

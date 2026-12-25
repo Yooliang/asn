@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { bannedNamesOf, boundNames, lexJs, stripCodeComments, stripHtmlComments, stripJsComments } from '../helpers/js-import-guard-2105.mjs'
+import { boundNames, lexJs, stripCodeComments, stripHtmlComments, stripJsComments } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
