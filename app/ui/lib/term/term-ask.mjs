@@ -69,6 +69,7 @@ export const TEXT = {
   termLabel: '哪個終端',
   folderLabel: '資料夾',
   previewLabel: '要送的字',
+  askLabel: '終端問的',
   optionLabel: '選項',
   enterYes: '送完後會再按一次 Enter',
   enterNo: '只把字打進去，不按 Enter',
