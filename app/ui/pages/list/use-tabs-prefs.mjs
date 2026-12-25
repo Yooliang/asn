@@ -133,9 +133,12 @@ export function useTabsPrefs() {
     const avMenu = ref(false)
     async function removeAvatar() {
       avBusy.value = true
-      try { say((await removeAvatarUpload(avApi)).message); setLastSyncedAvatar(''); void authApi.setLastAvatar(null).catch(() => {}) } finally { avBusy.value = false }
+      try {
+        const r = await removeAvatarUpload(avApi)
+        say(r.message)
+        if (r.ok) { setLastSyncedAvatar(''); void authApi.setLastAvatar(null).catch(() => {}) }
+      } finally { avBusy.value = false }
     }
-    // 設定頁改「視窗外框」：Rust 端立刻改所有視窗的外框並通知各視窗的頁面換樣式
     const setFrame = async v => {
       frame.value = normalizeFrame(v)
       try { await settingsApi.setFrame(frame.value === 'native') } catch (e) { say(plainMessage(e)) }

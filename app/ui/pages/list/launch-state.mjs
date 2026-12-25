@@ -26,6 +26,7 @@ import { toastSink } from '../../lib/notice/notify-sinks.mjs'
 import { usedModelLabel } from '../../lib/launch/remote-launch-models.mjs'
 import { ONBOARD_STORE } from '../../lib/onboard/onboard.mjs'
 import { resolveTyped } from '../../lib/partner-id.mjs'
+import { noticeStillFor, waitingChatId } from '../../lib/partner/partner-notice.mjs'
 import { singleFlight } from '../../lib/device/new-computer-guide.mjs'
 import { splitMachines } from '../../lib/device/remote-machines.mjs'
 import { platformOf, setNodePlatforms } from '../../lib/device/node-platform.mjs'
@@ -52,11 +53,18 @@ export const remoteMachines = ref({})
 watch(remoteMachines, m => setNodePlatforms(m, { node: info.node, phone: isPhone, platform: info.platform }), { immediate: true })
 export const launchPending = ref([])
 export const launchTrack = ref([])
-export const launchNotice = reactive({ open: false, title: '', body: '', logPath: '' })
+export const launchNotice = reactive({ open: false, title: '', body: '', logPath: '', goId: '' })
 const launchLogPaths = reactive({ bridgeLog: '', machineDir: '' })
 if (caps.bridge) void logViewApi.relayLogPaths().then(p => { if (p) Object.assign(launchLogPaths, p) }).catch(e => console.warn('[ASN] 讀不到記錄路徑', String(e?.message ?? e)))
 export function showLaunchNotice(notice) {
-  Object.assign(launchNotice, { open: true, logPath: launchNoticeLogPath(notice, launchLogPaths.bridgeLog), title: notice.title, body: notice.body })
+  Object.assign(launchNotice, { open: true, logPath: launchNoticeLogPath(notice, launchLogPaths.bridgeLog), title: notice.title, body: notice.body, goId: '' })
+}
+export function showPartnerWaiting(notice) {
+  showLaunchNotice(notice)
+  launchNotice.goId = waitingChatId(notice.pid, info.node, core.friends)
+}
+export function fillPartnerWaiting(item) {
+  if (launchNotice.open && noticeStillFor(item, launchNotice.body)) launchNotice.goId = waitingChatId(item.partner_id, info.node, core.friends)
 }
 export function closeLaunchNotice() { launchNotice.open = false }
 registerSink('F', toastSink(windowApi, { isOn: () => caps.desktopToast && notifyPrefs.value.toast !== false }))
@@ -224,7 +232,9 @@ export async function saveLaunchPrefs(change) {
     console.info('[ASN] launch prefs', e.message)
     Object.assign(launchPrefs, before)
     launchMsg.value = `安全性沒有存成功：${plainMessage(e)}`
+    return
   }
+  await loadLaunchPrefs()
 }
 export const cwdReason = rawMessage
 export async function addLaunchCwd() {

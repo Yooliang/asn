@@ -35,6 +35,7 @@ export const CLOSED_REASONS = Object.freeze({
   headlessNoConsent: '到那台執行 asn-bridge remote on',
   headlessNoCwd: '到那台進要用的資料夾執行一次 claude 並按信任，約一分鐘後會自動更新',
   inboxMode: '收件匣模式不提供遠端管理，請改用 asn-bridge run',
+  respondMode: '自動回信模式不提供遠端管理，請改用 asn-bridge run',
 })
 
 export const REASON = {
@@ -245,15 +246,16 @@ function gateReason(key, friend, ctx) {
   if (ctx.supported === false) return REASON.unsupported
   const machine = ctx.machines?.[friend.node]
   if (machine && machine.online === false) return REASON.offline
-  if (isInboxMachine(machine)) return closedWhy(machine)
+  if (isNoManageMode(machine)) return closedWhy(machine)
   if (key !== 'info') {
-    if (!ctx.loaded) return loadBlock(ctx)   // 沒查到設定時也不能確定開放了沒
+    if (!ctx.loaded) return loadBlock(ctx)
     if (!machine?.launcher) return closedWhy(machine)
   }
   return ''
 }
 
-export const isInboxMachine = machine => typeof machine?.launch_closed_reason === 'string' && machine.launch_closed_reason.trim() === CLOSED_REASONS.inboxMode
+const NO_MANAGE_MODES = [CLOSED_REASONS.inboxMode, CLOSED_REASONS.respondMode]
+export const isNoManageMode = machine => typeof machine?.launch_closed_reason === 'string' && NO_MANAGE_MODES.includes(machine.launch_closed_reason.trim())
 
 export function closedWhy(machine) {
   const r = typeof machine?.launch_closed_reason === 'string' ? modernPageNames(machine.launch_closed_reason.trim()) : ''
@@ -467,6 +469,7 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
         return v
       }
       if (op === 'close' && row.result?.kind === 'acp') { v.text = '已關閉，名單上顯示「已停止」，按「重開」可恢復'; v.log = ['關閉內建通道工作者：只結束這次執行的程序，設定檔沒改；按「重開」或重啟 ASN 後會恢復'] }
+      if (op === 'resume' && row.result?.fresh === true) v.text = '已喚醒。之前沒有對話紀錄，從頭開始。'
       if (op === 'model' && row.result?.saved === false) v.text = '已切換模型，但重開 ASN 後會回到原本的模型。'
       if (op === 'handover') { const l = handoverLog(row.result); if (l.length) v.log = l }
       return v

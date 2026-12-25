@@ -111,6 +111,26 @@ fn 信任資料夾按同意_照夥伴那條同一套_游標到位才按_enter() 
 }
 
 #[test]
+fn _7993_第一次用_claude_兩頁各按一次繼續_都只按_enter() {
+    let page = |file: &str| fixture(&format!("../claude-2.1.358/{file}.txt"));
+    let (theme, notes, bypass) = (page("first-run-theme"), page("first-run-notes"), page("bypass-warning"));
+    let rig = rig_with(theme.clone());
+    let first = offer(&rig).unwrap();
+    assert_eq!(labels(&first), vec![(1, "繼續")]);
+    then(&rig, checks(vec![theme, notes.clone()]));
+    assert_eq!(rig.svc.window_phone_answer("小乙", &first.hash, 1), Ok(()));
+    assert_eq!(sent(&rig), [ENTER]);
+    then(&rig, vec![]);
+    *rig.runner.inner.screen.borrow_mut() = notes.clone();
+    assert!(rig.svc.window_phone_answer("小乙", &first.hash, 1).unwrap_err().contains("變了"), "舊的那一框不能按到下一頁");
+    let second = offer(&rig).unwrap();
+    assert!(second.hash != first.hash && second.text.contains("Security notes:"));
+    then(&rig, checks(vec![notes, bypass]));
+    assert_eq!(rig.svc.window_phone_answer("小乙", &second.hash, 1), Ok(()));
+    assert_eq!(sent(&rig), [ENTER, ENTER], "略過權限警告那頁不會跟著被按");
+}
+
+#[test]
 fn 框變了或選項不在_什麼都不送() {
     let rig = rig_with(trust());
     let o = offer(&rig).unwrap();
@@ -295,7 +315,7 @@ fn 守門_名單上的夥伴只用一份名單_進定時請求要過能力閘門
 }
 
 #[test]
-fn 對話框要問的視窗_只有沒進名單的三種() {
+fn 對話框要問的視窗_只有沒進名單的四種() {
     let notice = |code, label: &str, id: Option<crate::partner::id::PartnerId>| PartnerNotice { name: label.into(), code, partner_id: id };
     let got = askable_windows(&[
         notice("trust", "甲", None),
@@ -304,8 +324,9 @@ fn 對話框要問的視窗_只有沒進名單的三種() {
         notice("permission", "丁", None),
         notice("trust", "戊", Some(code_of("戊"))),
         notice("usage_menu", "己", None),
+        notice("first_run", "庚", None),
     ]);
-    assert_eq!(got.iter().map(|n| n.name.as_str()).collect::<Vec<_>>(), vec!["甲", "乙", "丙"]);
+    assert_eq!(got.iter().map(|n| n.name.as_str()).collect::<Vec<_>>(), vec!["甲", "乙", "丙", "庚"]);
 }
 
 #[test]
