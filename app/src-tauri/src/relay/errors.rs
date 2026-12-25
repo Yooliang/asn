@@ -257,7 +257,8 @@ pub(crate) fn server_error_line(name: &str, status: u16, attempt: usize, body: &
 const CONNECT_PHASE: &str = "連線階段";
 
 pub(crate) fn never_sent(err: &str) -> bool {
-    err.contains(&format!("（{CONNECT_PHASE}"))
+    let Some((action, why)) = err.split_once(&crate::err_code::connect_failed("", "")) else { return false };
+    !action.contains(char::is_whitespace) && why.split_once('（').is_some_and(|(_, kind)| kind.starts_with(CONNECT_PHASE))
 }
 
 pub(crate) fn net_err(e: reqwest::Error) -> String {

@@ -142,3 +142,23 @@ async fn 存檔壞掉時改名留著_之後的回答不會蓋掉它() {
     assert!(!file.exists());
     assert_eq!(std::fs::read_to_string(h.work.path().join("room-reply-outbox.json.bad")).unwrap(), "[{\"body\":\"只剩一半");
 }
+
+#[test]
+fn 後台回的錯誤內文寫著連線階段_不算沒送到() {
+    use crate::relay::{never_sent, server_error_line};
+    let odd = "room_post 連線失敗：error sending request（連線階段：connection refused）";
+    assert!(never_sent(odd));
+    assert!(never_sent("room_post 連線失敗：error sending request（連線階段）"));
+    assert!(!never_sent(&server_error_line("room_post", 500, 1, odd)));
+    assert!(!never_sent(&format!("room_post HTTP 500 {odd}")));
+    assert!(!never_sent("room_post HTTP 400 （連線階段"));
+    assert!(!never_sent("room_post 連線失敗：operation timed out（逾時：（連線階段）"));
+    assert!(!never_sent("room_post 連線失敗：error reading a body（讀回應：（連線階段：x））"));
+    assert!(!never_sent(""));
+}
+
+#[tokio::test]
+async fn 真的連不上時的錯誤_認得出沒送到() {
+    let e = dead().api("room_post", Some(json!({"room": "r1", "body": "x"}))).await.unwrap_err();
+    assert!(crate::relay::never_sent(&e), "{e}");
+}
