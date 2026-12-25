@@ -84,6 +84,9 @@ pub trait DeviceEngine {
     fn failure_words(&self, _line: &str) -> Option<&'static str> {
         None
     }
+    fn says_signed_in(&self, _line: &str) -> bool {
+        false
+    }
     fn kill_whole_tree(&self) -> bool {
         true
     }
@@ -222,10 +225,12 @@ pub fn run_device_login_with(take: &dyn Fn() -> Option<Box<dyn std::any::Any>>, 
     drop(dc);
     report(Step::Shown);
 
+    let mut signed_in = false;
     let mut hear = |proc: &mut dyn LoginProc, wait: u64| {
         while let ReadLine::Line(raw) = proc.read_line(Duration::from_millis(wait)) {
             let clean = strip_ansi(&raw);
             said = said.or_else(|| eng.failure_words(clean.trim()));
+            signed_in |= eng.says_signed_in(clean.trim());
             wipe(clean);
             wipe(raw);
         }
@@ -253,6 +258,7 @@ pub fn run_device_login_with(take: &dyn Fn() -> Option<Box<dyn std::any::Any>>, 
     match eng.check_login() {
         Check::Yes => Outcome::Verified,
         Check::No => Outcome::Failed("登入程序結束了，但確認不到已登入".to_string()),
+        Check::Unknown(_) if signed_in => Outcome::Verified,
         Check::Unknown(m) => Outcome::Unconfirmed(m),
     }
 }
@@ -342,6 +348,9 @@ impl DeviceEngine for Grok {
             return Some(GROK_DENIED);
         }
         service_words(why, "(HTTP ", GROK_NO_NETWORK, GROK_BUSY)
+    }
+    fn says_signed_in(&self, line: &str) -> bool {
+        line.starts_with("✓ Signed in as ")
     }
     fn check_login(&self) -> Check {
         Check::Unknown(GROK_UNCONFIRMED.to_string())
@@ -522,6 +531,24 @@ mod tests {
         ] {
             assert_eq!(grok.failure_words(said), want, "{said}");
         }
+    }
+
+    #[test]
+    fn _7972_grok_自己說登入好了而且正常結束_就算登入好() {
+        const SHOWN: [&str; 2] = ["  https://accounts.x.ai/device?user_code=AB12-C3DE", "  AB12-C3DE"];
+        let run = |said: &str, exit: i32| {
+            let lines: Vec<&str> = SHOWN.iter().copied().chain([said]).collect();
+            let (sp, _) = spawner(&lines, Some((1, exit)));
+            run_device_login_with(&free, &Grok { exe: PathBuf::new() }, &sp, &FakeShow::default(), &LIM, &|_| {})
+        };
+        let done = "\r\u{1b}[K✓ Signed in as a@example.com";
+        assert_eq!(run(done, 0), Outcome::Verified);
+        assert_eq!(run(done, 1), Outcome::Failed(crate::agent_setup::login::NOT_DONE.into()), "不是正常結束就不算");
+        for other in ["Waiting for authorization...", "Signed in as a@example.com?", "Not ✓ Signed in as a@example.com"] {
+            assert_eq!(run(other, 0), Outcome::Unconfirmed(GROK_UNCONFIRMED.into()), "{other}");
+        }
+        let (sp, _) = spawner(&CODEX_OUT.iter().copied().chain([done]).collect::<Vec<_>>(), Some((1, 0)));
+        assert_eq!(run_device_login_with(&free, &Eng(Check::Unknown("x".into())), &sp, &FakeShow::default(), &LIM, &|_| {}), Outcome::Unconfirmed("x".into()), "別家不看這一行");
     }
 
     #[test]
