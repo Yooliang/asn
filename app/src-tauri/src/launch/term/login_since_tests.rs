@@ -159,3 +159,22 @@ fn _7526_守門_兩條監看都把畫面交給它() {
         assert!(mark < publish);
     }
 }
+
+#[test]
+fn _7526_關掉的視窗和認不得的畫面_不留舊的記號() {
+    let mut l = LoginSince::default();
+    l.mark("a", &chat(&["❯ 繼續", EXPIRED]));
+    l.mark("b", &chat(&["❯ 繼續", EXPIRED]));
+    l.mark("a", "別的畫面\n");
+    assert_eq!((l.marks.get("a").is_some(), l.marks.get("b").is_some()), (false, true));
+    seen(&mut l, &[("a", "login")], T0);
+    assert!(l.marks.get("b").is_none(), "視窗關了，記號跟著丟");
+}
+
+#[test]
+fn _7526_空的提示字元不算一句話_前面那句換了就是又錯一次() {
+    let mut l = LoginSince::default();
+    watch(&mut l, &chat(&["❯ 繼續", "❯", EXPIRED]), T0);
+    watch(&mut l, &chat(&["❯ 再試一次", "❯", EXPIRED]), T0 + 50_000);
+    assert!(l.still_needed(&logged_in_at(T0 + 30_000)));
+}
