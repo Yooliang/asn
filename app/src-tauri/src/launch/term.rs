@@ -240,6 +240,7 @@ pub const MAX_TITLE_CHARS: usize = crate::names::PARTNER_NAME_MAX;
 const STORE_VERSION: u32 = 1;
 const WINDOW_GONE: &str = "這個終端的視窗已經結束了（已從清單移除）";
 const MUX_GONE: &str = "終端服務重新啟動過，這個窗格已經跟著舊的服務結束了；請重新開";
+const PANE_GONE: &str = "這個窗格已經不在了";
 pub(crate) const VIEW_IN_APP: &str = "在對話裡按「終端」看這位夥伴";
 const TRUNC_MARK: &str = "…（已截斷）";
 const GROK_INPUT_MARK: &str = "│ ❯";

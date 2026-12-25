@@ -31,6 +31,7 @@ struct Fake {
     calls: Vec<String>,
     notify_err: bool,
     unknown_window: bool,
+    gone: bool,
     now: u64,
     frames: Vec<Result<Frame, String>>,
     ctl: Vec<Result<Ctl, String>>,
@@ -54,6 +55,9 @@ impl TPort for Fake {
     fn window_ok(&mut self) -> bool {
         self.calls.push("window_ok".into());
         !self.unknown_window
+    }
+    fn window_gone(&mut self) -> bool {
+        self.gone
     }
     fn notify(&mut self) -> Result<(), String> {
         self.calls.push("notify".into());
@@ -113,35 +117,12 @@ impl TPort for Fake {
     }
 }
 
-/// D 那邊讀結束訊號：回原因代碼
 fn end_code(f: &Fake, b: SessionKey) -> Option<String> {
     assert_eq!(f.ends.len(), 1, "結束只告訴 D 一次");
     DReceiver::new(b, "s1").receive_end(&f.ends[0])
 }
 
-#[test]
-fn 讀不到窗格而結束_結束原因送給手機_2518() {
-    let (a, b) = pair();
-    let mut f = Fake { frames: vec![Err(SECRET.into())], ..fake() };
-    assert_eq!(run_t(&session(), a, &mut f), End::Failed);
-    assert_eq!(end_code(&f, b).as_deref(), Some("read_failed"));
-    assert!(f.logs.iter().any(|l| l.contains("end read_failed")), "原本的紀錄照舊");
-    assert!(f.ends.iter().all(|w| !w.contains(SECRET)), "結束訊號不帶畫面");
-}
-
-#[test]
-fn 結束訊號的序號比送過的畫面新_d_收得下來_2518() {
-    let (a, b) = pair();
-    // 先正常送幾幅，再讀不到
-    let mut f = Fake { frames: vec![Ok(frame("甲")), Ok(frame("乙")), Err("x".into())], ..fake() };
-    run_t(&session(), a, &mut f);
-    let mut r = DReceiver::new(b, "s1");
-    for w in &f.sent {
-        assert!(matches!(r.receive(w), Received::Frame(..)));
-    }
-    assert_eq!(r.receive_end(&f.ends[0]).as_deref(), Some("read_failed"));
-    assert_eq!(r.receive_end(&f.ends[0]), None, "重放不算");
-}
+mod ends_tests;
 
 #[test]
 fn 其他結束原因也送_手機已經不在的不送_2518() {
@@ -651,6 +632,9 @@ fn 打字_收到的字依序交出_確認放進下一幅_出錯就結束() {
     impl TPort for Typing {
         fn window_ok(&mut self) -> bool {
             self.inner.window_ok()
+        }
+        fn window_gone(&mut self) -> bool {
+            self.inner.window_gone()
         }
         fn notify(&mut self) -> Result<(), String> {
             self.inner.notify()

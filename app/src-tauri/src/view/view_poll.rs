@@ -309,6 +309,9 @@ pub(crate) mod tests {
         fn window_ok(&mut self) -> bool {
             false
         }
+        fn window_gone(&mut self) -> bool {
+            false
+        }
         fn notify(&mut self) -> Result<(), String> {
             Ok(())
         }
