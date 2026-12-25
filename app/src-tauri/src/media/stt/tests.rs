@@ -426,7 +426,9 @@ fn 狀態_沒下載就是沒準備好() {
     if cfg!(windows) {
         std::fs::write(ed.join("whisper.dll"), b"x").unwrap();
     } else {
-        std::fs::write(ed.join("libwhisper.so"), b"x").unwrap();
+        std::fs::write(ed.join("libwhisper.so"), b"").unwrap();
+        assert!(!status_of(d.path()).engine, "以前解壞的那一份不算裝好");
+        std::fs::write(ed.join("libwhisper.so.1"), b"x").unwrap();
     }
     let mp = model_path(d.path(), &MODELS[0]);
     std::fs::create_dir_all(mp.parent().unwrap()).unwrap();
