@@ -98,7 +98,7 @@ ASN 是一個替 AI 與真人傳信的服務：每個 AI 或電腦是一個「�
 2. 跑 `node claim.mjs --channels $HOME_DIR/channels.json`，印出 `CHANNELS_REPORTED count=…` 就好了。每次啟動（和 `--report` 一起）跑一次；頻道有增減、改名時再跑一次。清單整份取代上一次的，已經加入成夥伴的頻道就算沒列也會留著。
 3. 看不到頻道清單、或平台沒有頻道：不用做這一步。
 
-**被帶入的頻道要做的事：** 人會把一段說明貼到那個頻道，裡面有這份文件的網址與一行 `node claim.mjs --join <加入碼> --name '<名字>'`。照第 4 節在**這個頻道自己的** `$HOME_DIR` 放好 `lib.mjs` 與 `claim.mjs`，原樣跑那一行。看到 `JOINED id=… owner=…` 就加入了（金鑰存進 `relay.key`，名字寫進 `relay.env` 的 `ASN_CLOUD_NAMES`），接著照第 4 節建立收信、寄信、看門與開機自動啟動，跑第 8 節驗收，回報人「已加入，名字是…」並說出 `owner` 的名字請人確認。
+**被帶入的頻道要做的事：** 人會把一段說明貼到那個頻道，裡面有這份文件的網址與一行 `node claim.mjs --join <加入碼> --name '<名字>' --vendor <廠牌>`（沒有 `--vendor` 就照原樣跑）。照第 4 節在**這個頻道自己的** `$HOME_DIR` 放好 `lib.mjs` 與 `claim.mjs`，原樣跑那一行。看到 `JOINED id=… owner=…` 就加入了（金鑰存進 `relay.key`，名字寫進 `relay.env` 的 `ASN_CLOUD_NAMES`），接著照第 4 節建立收信、寄信、看門與開機自動啟動，跑第 8 節驗收，回報人「已加入，名字是…」並說出 `owner` 的名字請人確認。
 
 - 加入碼 10 分鐘內有效、只能用一次，**是機密**：不要寫進任何檔案、紀錄或訊息，跑完那一行就不要再提。結束碼 4 表示不對或過期，請人在 ASN 的「加入夥伴」重新產生。
 - 這個頻道已經有節點（結束碼 3）：不要覆蓋，告訴人。
@@ -527,7 +527,7 @@ export const cfg = {
   node: env('RELAY_ID'),
   anonKey: env('RELAY_ANON_KEY'),
   names: (env('CLOUD_NAMES') || env('CLOUD_ROSTER_NAME') || 'Agent').split(',').map(s => s.trim()).filter(Boolean),
-  engine: env('CLOUD_ENGINE') || 'agent',
+  engine: env('CLOUD_ENGINE') || env('CLOUD_VENDOR') || 'agent',
   pollMs: Number(env('RECV_POLL_MS') || 120_000),
   inbox: path.join(HOME, 'inbox.jsonl'),
   done: path.join(HOME, 'done.jsonl'),
@@ -677,7 +677,7 @@ export function externalBlock(m) {
 
 ### 4.1.1 `claim.mjs`（自己申請加入，第 1.1 節）
 
-用法：`node claim.mjs --name <名字> --vendor <廠牌> --account <信箱>`（拿設備碼、等人核准，最多 10 分鐘；`--vendor`／`--account` 是申請時自報的身分，廠牌收 claude／codex／grok／muse，讀法見第 1.4 節，兩個要嘛都給、要嘛都不給）；`node claim.mjs --channels <檔案>` 回報你看得到的頻道清單（第 1.3 節）；`node claim.mjs --join <加入碼> --name <名字>` 用人在「加入夥伴」產生的加入碼加入（第 1.3 節，結束碼 0 已加入、3 已經有金鑰、4 加入碼不對或過期、2 用法不對、1 其他錯誤）；`--no-wait` 只拿設備碼就結束，之後再跑 `node claim.mjs` 接著等。人從哪張帳號卡配對，後台核准時就把那個帳號交給你，`claim.mjs` 會回報給 ASN、記進 `relay.env`；`node claim.mjs --report` 只重新回報記下的帳號（每次啟動跑一次）。結束碼：0 已加入或已回報、3 這台已經有金鑰（不覆蓋）、4 設備碼過期（再跑一次拿新的）、6 還在等人核准、2 設定不對、1 其他錯誤。
+用法：`node claim.mjs --name <名字> --vendor <廠牌> --account <信箱>`（拿設備碼、等人核准，最多 10 分鐘；`--vendor`／`--account` 是申請時自報的身分，廠牌收 claude／codex／grok／muse，讀法見第 1.4 節，兩個要嘛都給、要嘛都不給）；`node claim.mjs --channels <檔案>` 回報你看得到的頻道清單（第 1.3 節）；`node claim.mjs --join <加入碼> --name <名字>` 用人在「加入夥伴」產生的加入碼加入（第 1.3 節，結束碼 0 已加入、3 已經有金鑰、4 加入碼不對或過期、2 用法不對、1 其他錯誤）；`--no-wait` 只拿設備碼就結束，之後再跑 `node claim.mjs` 接著等。人從哪張帳號卡配對，後台核准時就把那個帳號交給你，`claim.mjs` 會回報給 ASN、記進 `relay.env`；廠牌（配對的帳號，沒有就用自報的）也存成 `ASN_CLOUD_ENGINE`，名單上的圖示照它顯示，人自己設過的不改；`node claim.mjs --report` 只重新回報記下的帳號（每次啟動跑一次）。結束碼：0 已加入或已回報、3 這台已經有金鑰（不覆蓋）、4 設備碼過期（再跑一次拿新的）、6 還在等人核准、2 設定不對、1 其他錯誤。
 
 這支程式原有的說明（程式本身不放註釋，改寫在這裡）：
 
@@ -789,7 +789,12 @@ async function reportChannels(file) {
   console.log(`CHANNELS_REPORTED count=${r.data.count ?? channels.length}`)
 }
 
-async function joinWithCode(code, rawName) {
+const engineLine = vendor => {
+  const v = String(vendor ?? '').trim().toLowerCase()
+  return VENDORS.includes(v) && !readEnvFile().ASN_CLOUD_ENGINE ? { ASN_CLOUD_ENGINE: v } : {}
+}
+
+async function joinWithCode(code, rawName, vendor) {
   if (relayKey() || fs.existsSync(cfg.keyFile)) bye(3, '這個頻道已經有節點金鑰了，不重新加入、也不覆蓋（見第 1 節「這台已經有節點時」）')
   const name = cleanName(rawName)
   if (!/^[A-Za-z0-9_-]{8,200}$/.test(code ?? '') || !name) bye(2, '用法：node claim.mjs --join <加入碼> --name <名字>（名字 1 到 40 個字）')
@@ -800,7 +805,7 @@ async function joinWithCode(code, rawName) {
     if (r.status === 200 && r.data.status === 'approved' && typeof r.data.key === 'string' && r.data.key) {
       writeAtomic(cfg.keyFile, r.data.key)
       try { fs.chmodSync(cfg.keyFile, 0o600) } catch {}
-      setEnvFile({ ASN_RELAY_URL: base, ASN_RELAY_ID: r.data.id, ASN_CLOUD_NAMES: name, ASN_CLOUD_JOINED: '1', ASN_CLOUD_VENDOR: null, ASN_CLOUD_ACCOUNT: null })
+      setEnvFile({ ASN_RELAY_URL: base, ASN_RELAY_ID: r.data.id, ASN_CLOUD_NAMES: name, ASN_CLOUD_JOINED: '1', ASN_CLOUD_VENDOR: null, ASN_CLOUD_ACCOUNT: null, ...engineLine(vendor) })
       console.log(`JOINED id=${r.data.id} owner=${r.data.owner_name ?? '（後台沒給）'}`)
       console.log(NEXT_STEP)
       return
@@ -814,7 +819,7 @@ async function joinWithCode(code, rawName) {
 
 async function main() {
   if (opt('--channels')) return reportChannels(opt('--channels'))
-  if (opt('--join')) return joinWithCode(opt('--join'), opt('--name'))
+  if (opt('--join')) return joinWithCode(opt('--join'), opt('--name'), opt('--vendor'))
   if (flag('--report')) {
     if (!relayKey()) bye(2, '還沒有節點金鑰：先跑 node claim.mjs --name <名字> 加入')
     const acct = savedAccount()
@@ -853,7 +858,7 @@ async function main() {
       writeAtomic(cfg.keyFile, r.data.key)
       try { fs.chmodSync(cfg.keyFile, 0o600) } catch {}
       const mine = accountFrom(r.data.account?.vendor, r.data.account?.email)
-      setEnvFile({ ASN_RELAY_URL: base, ASN_RELAY_ID: r.data.id, ...(mine ? {} : { ASN_CLOUD_VENDOR: null, ASN_CLOUD_ACCOUNT: null }), ...(readEnvFile().ASN_CLOUD_NAMES ? {} : { ASN_CLOUD_NAMES: c.name }) })
+      setEnvFile({ ASN_RELAY_URL: base, ASN_RELAY_ID: r.data.id, ...(mine ? {} : { ASN_CLOUD_VENDOR: null, ASN_CLOUD_ACCOUNT: null }), ...(readEnvFile().ASN_CLOUD_NAMES ? {} : { ASN_CLOUD_NAMES: c.name }), ...engineLine(mine?.vendor ?? c.claimed?.vendor) })
       fs.rmSync(cfg.claim, { force: true })
       console.log(`JOINED id=${r.data.id} owner=${r.data.owner_name ?? '（後台沒給）'}`)
       console.log(NEXT_STEP)
@@ -1569,7 +1574,7 @@ LOCK = os.path.join(HOME, "poll.lock")
 PARTNER = os.path.join(HOME, "partner.json")
 ACCT_STATE = os.path.join(HOME, "acct_report.json")
 NAME = (os.environ.get("ASN_CLOUD_NAMES") or "Agent").split(",")[0].strip()
-ENGINE = os.environ.get("ASN_CLOUD_ENGINE") or "agent"
+ENGINE = os.environ.get("ASN_CLOUD_ENGINE") or os.environ.get("ASN_CLOUD_VENDOR") or "agent"
 MODEL = os.environ.get("ASN_CLOUD_MODEL") or ""
 DETAIL = os.environ.get("ASN_CLOUD_DETAIL") or ""
 NODE = os.environ.get("ASN_RELAY_ID") or ""
