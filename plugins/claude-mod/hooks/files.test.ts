@@ -16,7 +16,7 @@ test('沒內文也沒檔案、超過四個：不寄', () => {
 })
 
 test('同樣的話附不同的圖，兩封都寄；少附一個算寄出，說明照給', { options: { asn_cli_path: 'C:/ASN/asn-cli.exe' } }, async ($, on) => {
-  const ran: { argv: string[]; timeoutMs?: number }[] = []
+  const ran: { argv: string[] }[] = []
   const said = { exitCode: 0, stdout: 'sent id=1\n', stderr: '' }
   on('tool.register', () => ({ value: { tool: 'mcp__asn__asn_send' } }) as never)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -36,4 +36,30 @@ test('同樣的話附不同的圖，兩封都寄；少附一個算寄出，說�
   expect(part).toContain('沒附上')
   expect(part).not.toContain('isError')
   expect(JSON.stringify(await send(['/t/3.png']))).toContain('已寄過')
+})
+
+test('寄不出去：說原因、算沒寄過，同樣的檔案再寄一次照寄；寄到群組也一樣；帶檔案的等久一點', { options: { asn_cli_path: 'C:/ASN/asn-cli.exe' } }, async ($, on) => {
+  const ran: { argv: string[]; init?: { timeoutMs?: number } }[] = []
+  const said = { exitCode: 1, stdout: '印在這裡的', stderr: '' }
+  on('tool.register', () => ({ value: { tool: 'mcp__asn__asn_send' } }) as never)
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('process.run', (_, e) => {
+    ran.push(e as never)
+    return { value: { ...said } } as never
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const send = async (where: object, files: string[]) => JSON.stringify(await $.tool.call({ tool: 'mcp__asn__asn_send', ...where, files } as never))
+  const owner = { to: 'u:aaaaaaaaaaaa', body: '看圖', expects_reply: false }
+  expect(await send(owner, ['/t/1.png'])).toContain('asn_send 失敗（exit 1）：印在這裡的')
+  said.stderr = '檔案太大'
+  const again = await send(owner, ['/t/1.png'])
+  expect(again).toContain('檔案太大')
+  expect(again).toContain('isError')
+  expect(await send({ room: 'g1' }, ['/t/1.png'])).toContain('檔案太大')
+  Object.assign(said, { exitCode: 0, stdout: 'sent id=9', stderr: '不必說的' })
+  const ok = await send({ room: 'g1' }, ['/t/1.png'])
+  expect(ok).toContain('sent id=9')
+  expect(ok).not.toContain('不必說的')
+  await send({ room: 'g1', body: '沒有檔案' }, [])
+  expect(ran.map(r => r.init?.timeoutMs)).toEqual([300000, 300000, 300000, 300000, 60000])
 })
