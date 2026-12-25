@@ -13,7 +13,7 @@ fn 群組可以寫名字_中文與英文名都寄得到_找不到時講白話() 
     });
     let f = fx(&b.url(), Some("T-視窗甲"));
     let send = |room: &str| go(&f.env, &["send", "--room", room, "--body", "好了"], "");
-    for (room, id) in [("客服群", "g1"), (" 客服群 ", "g1"), ("ops", "g2"), ("g1", "g1")] {
+    for (room, id) in [("客服群", "g1"), (" 客服群 ", "g1"), ("ops", "g2"), ("g1", "g1"), (" g1 ", "g1")] {
         let (c, out, err) = send(room);
         assert_eq!((c, out.trim()), (0, format!("posted room={id} seq=7 from=T/T-視窗甲").as_str()), "{room}：{err}");
     }

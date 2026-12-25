@@ -142,20 +142,15 @@ fn read_stdin(io: &mut Io) -> String {
 
 async fn post_room(rl: &crate::relay::Relay, node: &str, me: &super::caller::Caller, want: &str, mut b: Value) -> R<(String, Value)> {
     let want = want.trim();
-    let first = if crate::relay::valid_room_id(want) {
+    if crate::relay::valid_room_id(want) {
         b["room"] = json!(want);
         match rl.api("room_post", Some(b.clone())).await {
             Ok(r) => return Ok((want.to_string(), r)),
-            Err(e) if e.contains("not_member") => Some(e),
+            Err(e) if e.contains("not_member") => {}
             Err(e) => return Err(backend(e)),
         }
-    } else {
-        None
-    };
-    let room = super::room::my_room_id(rl, &format!("{node}~{}", me.name), me, want).await?;
-    if let Some(e) = first.filter(|_| room == want) {
-        return Err(backend(e));
     }
+    let room = super::room::my_room_id(rl, &format!("{node}~{}", me.name), me, want).await?;
     b["room"] = json!(room);
     let r = rl.api("room_post", Some(b)).await.map_err(backend)?;
     Ok((room, r))
