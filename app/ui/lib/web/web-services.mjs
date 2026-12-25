@@ -1,21 +1,49 @@
 import { notify, withdraw } from '../notice/notify.mjs'
-import { createBell } from './web-bell.mjs'
+import { BELL_MAX_FAILURES, createBell } from './web-bell.mjs'
+import { createWebLink } from './web-link.mjs'
 import { createPresence } from './web-presence.mjs'
 
-const defaultNotice = { show: ctx => notify('web_bell_down', {}, ctx), hide: () => withdraw('web_bell_down') }
+const NOTICES = Object.freeze({
+  web_bell_down: ctx => notify('web_bell_down', {}, ctx),
+  web_link_down: ctx => notify('web_link_down', {}, ctx),
+  link_replaced: ctx => notify('link_replaced', {}, ctx),
+})
+const defaultNotice = { show: (ctx, key) => NOTICES[key](ctx), hide: () => { for (const key of Object.keys(NOTICES)) withdraw(key) } }
 
-export function createWebServices({ backend, session, base, anon, version, screen, emit, win = globalThis, bellDeps = {}, notice = defaultNotice }) {
+export function createWebServices({ backend, session, base, anon, version, screen, emit, win = globalThis, bellDeps = {}, linkDeps = {}, notice = defaultNotice }) {
+  let linked = 'off'
+  let shown = ''
+  const hide = () => { shown = ''; notice.hide() }
+  const reconnect = () => { bell.reconnect(); link.retry(); hide() }
+  const wanted = () => {
+    if (linked === 'up') return ''
+    const lost = bell.failures() >= BELL_MAX_FAILURES
+    if (linked === 'replaced' && !lost) return 'link_replaced'
+    if (bell.joined()) return ''
+    if (linked === 'down') return 'web_link_down'
+    return lost ? 'web_bell_down' : ''
+  }
+  const tell = () => {
+    const key = wanted()
+    if (key === 'link_replaced' && shown === key) return
+    hide()
+    shown = key
+    if (key) notice.show({ onAction: reconnect }, key)
+  }
+  const link = createWebLink({ backend, base, emit, screen, ...linkDeps, onState: state => { linked = state; tell() } })
   const bell = createBell({
     backend, base, anon, emit, ...bellDeps,
-    onDown: () => notice.show({ onAction: () => { notice.hide(); bell.reconnect() } }),
-    onUp: () => notice.hide(),
+    onWho: who => link.configure(who),
+    onDown: tell,
+    onUp: () => { hide(); if (linked === 'replaced') tell() },
   })
   const presence = createPresence({ backend, session, version, screen, win })
   const sync = signedIn => {
-    if (signedIn) { presence.start(); bell.start() } else { presence.stop(); bell.stop(); notice.hide() }
+    if (signedIn) { presence.start(); bell.start() } else { presence.stop(); bell.stop(); link.stop(); hide() }
   }
   screen.onVisibility(() => { if (screen.visible() && session.signedIn()) bell.reconnect() })
+  win.addEventListener('online', () => { if (session.signedIn()) { bell.online(); link.wake() } })
   session.onChange(sync)
   sync(session.signedIn())
-  return { bell, presence, sync }
+  return { bell, link, presence, sync }
 }

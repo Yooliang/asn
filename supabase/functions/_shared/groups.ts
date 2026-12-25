@@ -57,7 +57,7 @@ const ERROR_TEXT: Record<string, string> = {
   own_invite: "不能接受自己發出的邀請",
   already_member: "你已經在這個群組裡了",
   no_account: "請先登入 ASN 並建立帳號",
-  host_must_transfer: "你是主持人，群組裡還有其他真人，請先請他們離開或封存群組",
+  host_must_transfer: "你是主持人，群組裡還有其他真人，要先把他們移出群組，才能退出",
   already_decided: "這個請求已經處理過了",
   expired: "這個請求已過期",
   no_host: "這個群組找不到主持人",
@@ -123,7 +123,6 @@ export function signedRpc(
 
 export const inviteLink = (code: string) => INVITE_LINK_BASE + code;
 
-export const MEMBER_PERM_MAX = "view";
 export const AI_NOTE_MAX = 50;
 export const CONSENT_VERSION = "2993-v9";
 export { ASK_CARDS_DEFAULT, CARDS_MAX, EXEC_CARDS_DEFAULT } from "./card_quota.ts";
@@ -168,7 +167,7 @@ export const CARD_FIND_MAX = 40;
 const cardCountOr = (v: unknown, fallback: number) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= CARDS_MAX ? v : fallback;
 
 export const inviteCaps = (liffBase: string | null, mine: { ask?: unknown; exec?: unknown } | null = null) => ({
-  line_invite: liffBase !== null, perm_max: MEMBER_PERM_MAX,
+  line_invite: liffBase !== null,
   ask_cards_default: cardCountOr(mine?.ask, ASK_CARDS_DEFAULT), exec_cards_default: cardCountOr(mine?.exec, EXEC_CARDS_DEFAULT),
 });
 

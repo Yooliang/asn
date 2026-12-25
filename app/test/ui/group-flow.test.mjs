@@ -133,7 +133,7 @@ test('成員與設定：帶自己的 AI 進出、接受別人點名開關、退�
   await t.flow.removeAi('x:r2'); assert.equal(t.calls.length, n, '別人的 AI 不能移（不是我的成員，不打後台）')
   await t.flow.removeAi('T~財務'); assert.deepEqual(t.calls.at(-1)[1], { action: 'group_ai_remove', body: { room: 'g1', key: 'T~財務' } })
   t.flow.askLeave(); assert.equal(s.leaving, true)
-  await t.flow.leave(); assert.match(s.error, /轉讓|離開或封存/); assert.equal(s.view, 'manage', '主持人退不出去，對話框不關')
+  await t.flow.leave(); assert.match(s.error, /移出群組，才能退出/); assert.equal(s.view, 'manage', '主持人退不出去，對話框不關')
 })
 
 test('成員與設定：一般成員退出後關閉對話框並重抓列表', async () => {
@@ -179,12 +179,14 @@ test('群組對話：用本人的真人身分簽章讀取（不帶視窗名）�
   assert.equal(hub.rowOf('g1').unread, 0, '讀過就把自己的未讀清掉')
 })
 
-test('群組發言：走 relay_room_post，內容只有群組、內文（真人身分不帶 from_agent）；空內容不送', async () => {
+test('群組發言：走 relay_room_post，內容只有群組、內文與去重編號（真人身分不帶 from_agent）；空內容不送', async () => {
   const { hub, calls } = hubSetup()
   await hub.refresh()
   assert.equal(await hub.post('g1', '   '), false); assert.match(hub.st.note, /輸入內容/)
   assert.equal(await hub.post('g1', '收到，請繼續'), true)
-  assert.deepEqual(calls.find(([c]) => c === 'relay_room_post')[1], { body: { room: 'g1', body: '收到，請繼續' } })
+  const { client_id, ...body } = calls.find(([c]) => c === 'relay_room_post')[1].body
+  assert.deepEqual(body, { room: 'g1', body: '收到，請繼續' })
+  assert.match(client_id, /^[0-9a-f-]{36}$/)
 })
 
 test('群組發言 @ 到不在群組的人：後台回 unmatched 就在對話裡多一則本機提示（不寄出）；沒有或舊後台不出', async () => {

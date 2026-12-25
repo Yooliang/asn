@@ -26,19 +26,19 @@ async function ringBell(kind) {
   const bell = createBell({
     backend: { call: async () => ({ bell_topic: 'relay-bell-x' }) },
     base: 'https://relay.example.test', anon: 'a',
-    emit: (evt, p) => { assert.equal(evt, 'relay-bell'); handler(p) },
+    emit: (evt, p) => { assert.equal(evt, 'relay-bell'); handler?.(p) },
     onDown: () => {}, makeSocket: u => new FakeSocket(u),
     setTimer: () => 1, clearTimer: () => {}, setBeat: () => 1, clearBeat: () => {}, log: () => {},
   })
   return {
     bell,
     async start(onBell) {
-      handler = onBell
       bell.start()
       assert.equal(await until(() => FakeSocket.all.length > 0), true, '門鈴連線沒建立')
       const s = FakeSocket.all[0]
       s.onopen()
       s.onmessage({ data: JSON.stringify({ event: 'phx_reply', topic: 'realtime:relay-bell-x', payload: { status: 'ok' } }) })
+      handler = onBell
       return () => s.onmessage({ data: JSON.stringify({ event: 'broadcast', topic: 'realtime:relay-bell-x', payload: { event: 'bell', payload: { kind } } }) })
     },
   }
@@ -62,7 +62,7 @@ test('#6866 停在同一個對話：真門鈴響（mail）→ 收信核心拉信
     await core.start()
     pushLog(id)
     assert.deepEqual(pane[id].map(m => m.text), ['第一則'])
-    const ring = await start(p => { const j = bellJobs(p); if (j.mail) void core.pull('bell'); roomBells.ring(p) })
+    const ring = await start(p => { const j = bellJobs(p); if (j.mail) void core.pull('bell', p?.mail ?? null); roomBells.ring(p) })
     relay.mail(2, { body: '門鈴後的新信' })
     assert.deepEqual(pane[id].map(m => m.text), ['第一則'], '門鈴還沒響，窗格不該先多一則')
     const inboxBefore = relay.reqs.filter(r => r.action === 'inbox').length
@@ -118,7 +118,7 @@ test('#6866 接線：畫面門鈴照 bellJobs 拉信並交給 roomBells，拉完
   const list = jsSource('ui/pages/list/list.js')
   const top = list.split('\n').find(l => /^\s*core\.on\('relay-bell'/.test(l))
   assert.ok(top, '頂層門鈴接收處不見了')
-  assert.ok(top.includes("if (j.mail) void core.pull('bell')"), '拿掉「響了去拉信」這支要紅')
+  assert.ok(top.includes("if (j.mail) void core.pull('bell', p?.mail ?? null)"), '拿掉「響了去拉信」這支要紅')
   assert.ok(top.includes('roomBells.ring(p)'), '群組門鈴要交給 roomBells')
   assert.ok(list.includes("core.on('log', pushLog)"), '拿掉「拉完重畫」這支要紅')
   assert.ok(/export const pushLog = id => \{[\s\S]*?logs\[id\] = l/.test(list), 'pushLog 要把新記錄寫進窗格的 logs')
