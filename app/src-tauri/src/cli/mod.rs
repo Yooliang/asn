@@ -11,6 +11,7 @@ mod avatar_cmd;
 mod inbox_cmd;
 mod ledger_cmd;
 mod caller;
+mod quota;
 mod quota_cmd;
 mod claude_usage_cmd;
 mod gemini_quota_cmd;
@@ -68,7 +69,7 @@ impl Io<'_> {
     }
 }
 
-pub const SUBCOMMANDS: [&str; 15] = ["send", "recv", "room", "ledger", "attach", "avatar", "secret", "usage", "inbox", "claude-quota", "claude-usage", "gemini-quota", "who", "site", "forward-gate"];
+pub const SUBCOMMANDS: [&str; 16] = ["send", "recv", "room", "ledger", "attach", "avatar", "secret", "usage", "inbox", "claude-quota", "claude-usage", "gemini-quota", "quota", "who", "site", "forward-gate"];
 
 pub fn is_subcommand(args: &[String]) -> bool {
     args.first().map(|a| SUBCOMMANDS.contains(&a.as_str())).unwrap_or(false)
@@ -79,6 +80,7 @@ const TOP_USAGE: &str = "用法：
   asn send   --room <群組id> --body \"<內文>\"
   asn send   --whoami
   asn who    [名字片段] [--json]   （列出所有夥伴的完整收件位址「節點/視窗名」；不確定 --to 怎麼寫先查這個）
+  asn quota  [關鍵字] [--json]   （各帳號的額度剩多少、何時重置、哪些夥伴在用；讀這台電腦存的那一份帳號列表）
   asn recv   --once | --watch | --peek [--count-only]
   asn room   --rooms | --room-read <群組id|群組名> [--last N | --since SEQ] [--json]
   asn room   confirm-request --room <群組id|群組名> --kind <類別> --summary \"<一句話>\"   （危險操作前請主持人確認）
@@ -127,6 +129,7 @@ pub fn run(args: &[String], env: &Env, io: &mut Io) -> i32 {
             "claude-quota" => quota_cmd::main(rest, env, io).await,
             "claude-usage" => claude_usage_cmd::main(rest, env, io).await,
             "gemini-quota" => gemini_quota_cmd::main(rest, env, io).await,
+            "quota" => quota::main(rest, env, io).await,
             "who" => who::main(rest, env, io).await,
             "site" => site_cmd::main(rest, env, io).await,
             "forward-gate" => forward_gate_cmd::main(rest, env, io).await,

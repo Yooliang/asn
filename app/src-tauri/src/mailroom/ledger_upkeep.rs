@@ -1,6 +1,6 @@
 use super::inbox_ledger::{count, ledger_cut, ledger_letter_phase, ledger_letter_step, ledger_old_days, row_end, seq_of, LEDGER_VERSION};
 use super::ledger_cloud::{each_room, files_by_room, missing_of, remove};
-#[cfg(test)]
+#[cfg(any(test, feature = "gui"))]
 use super::ledger_desk::is_person;
 use super::ledger_files::{failed, file_names, flat, lines_of, number, passed, read_rows, read_text, sync_dir, Access, Answer, Ledger, Room, Span, Writer};
 use super::private_fs;
@@ -117,7 +117,7 @@ pub(crate) fn ledger_sweep(w: &Writer, now: i64) -> Value {
 }
 
 pub(crate) fn ledger_wipe(w: &Writer) -> Value {
-    flat(remove(&w.ledger.root.join("accounts.json")).and_then(|()| wipe_all(&w.ledger)))
+    flat(passed(w.ledger.accounts().clear()).and_then(|_| wipe_all(&w.ledger)))
 }
 
 pub(crate) fn ledger_adopt(w: &Writer, node: &str) -> Value {
@@ -138,9 +138,9 @@ fn adopt(w: &Writer, node: &str) -> Answer<Value> {
     Ok(json!({"ok": true, "cleared": owner.is_some()}))
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "gui"))]
 pub(crate) fn ledger_forget(ledger: &Ledger) -> Value {
-    flat(remove(&ledger.root.join("accounts.json")).and_then(|()| {
+    flat(passed(ledger.accounts().clear()).and_then(|_| {
         each_room(ledger, |_, book| {
             let mut room = ledger.room(book, Access::Make)?;
             room.seats.retain(|member, _| !is_person(member));
@@ -149,6 +149,16 @@ pub(crate) fn ledger_forget(ledger: &Ledger) -> Value {
             Ok(None)
         })
     }))
+}
+
+#[cfg(any(test, feature = "gui"))]
+pub(crate) fn forget_on_login_change(home: std::path::PathBuf) -> Box<dyn Fn() + Send + Sync> {
+    Box::new(move || {
+        let done = ledger_forget(&Ledger::at(&home));
+        if done["ok"] != true || done["broken"].as_object().is_some_and(|b| !b.is_empty()) {
+            elog!("[ledger] something of the last login stayed on this computer: {} {}", done["error"], done["broken"]);
+        }
+    })
 }
 
 fn wipe_all(ledger: &Ledger) -> Answer<Value> {

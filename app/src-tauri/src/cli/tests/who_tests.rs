@@ -42,7 +42,7 @@ fn who_指令_印位址_json_與參數錯誤() {
     let (c, out, _) = go(&f.env, &["who", "政策", "--json"], "");
     assert_eq!(c, 0);
     let v: Value = serde_json::from_str(out.trim()).unwrap();
-    assert_eq!(v, json!([{"address": "W/W-政策", "node": "W", "name": "W-政策", "online": true, "device": "公司機", "receivable": true, "background": false, "here": false}]));
+    assert_eq!(v, json!([{"address": "W/W-政策", "node": "W", "name": "W-政策", "online": true, "device": "公司機", "receivable": true, "background": false, "here": false, "account": null}]));
     let (c, out, _) = go(&f.env, &["who", "藏起來"], "");
     assert_eq!((c, out.trim()), (0, "T/藏起來\t在線、背景運行\t家用機（本機）"), "背景運行的也查得到位址");
     let (c, out, _) = go(&f.env, &["who", "沒有這個"], "");

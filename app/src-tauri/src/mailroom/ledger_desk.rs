@@ -74,6 +74,9 @@ pub(crate) fn ledger_read(ledger: &Ledger, book: &Value, member: &str, range: &V
 }
 
 fn read(ledger: &Ledger, book: &Value, member: &str, range: &Value) -> Answer<Value> {
+    if *book == "accounts" {
+        return passed(ledger.accounts().read());
+    }
     let room = ledger.room(book, Access::Look)?;
     let visible = number(&room.seat(member)?["visible_from_seq"]);
     let (Some(from), Some(to)) = (count(&range["from"]), count(&range["to"])) else { return Err(refuse("bad_request")) };
