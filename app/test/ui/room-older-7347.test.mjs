@@ -101,6 +101,29 @@ test('#7347 群組：往前讀失敗不說到頂，離開頂端再捲上來會�
   } finally { p.m.unmount() }
 })
 
+test('往前讀失敗寫在最上面，按重試就接著載，不用先離開頂端', async () => {
+  const b = backend({ last: 130 })
+  const p = await open(b)
+  const retry = () => p.m.find('.msgs .older-note .asn-status-retry')
+  try {
+    b.down = true
+    await p.s.toTop()
+    assert.match(p.s.texts(), /更早的訊息載不到。/)
+    assert.ok(retry())
+    const n = b.reads.length
+    retry().click()
+    await p.s.settle()
+    assert.ok(b.reads.length > n)
+    assert.ok(retry(), '還是失敗就留著')
+    b.down = false
+    retry().click()
+    await p.s.settle()
+    assert.equal(p.s.rows(), 100)
+    assert.ok(!retry())
+    assert.equal(p.s.texts().includes('載不到'), false)
+  } finally { p.m.unmount() }
+})
+
 test('#7347 往前載的同時讀到新訊息，載回來的不會被蓋掉', async () => {
   const b = backend({ last: 130 })
   const hub = hubOf(b)
