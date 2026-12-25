@@ -2,6 +2,7 @@ import { parseUrl } from '../core/parse-url.mjs'
 import { getLocal, setLocal } from '../settings/local-prefs.mjs'
 import { WEB_BACKEND_COMMANDS, WEB_LOCAL_COMMANDS, WEB_SUPPORTED_COMMANDS } from './web-commands.mjs'
 import { webUnsupported, webUnsupportedError } from './web-errors.mjs'
+import { isNewer } from '../update/update.mjs'
 import { groupRequest } from './web-requests.mjs'
 import { bytesBase64, downloadAttachment, fetchAttachment, sendAttachment, triggerDownload } from './web-attach.mjs'
 import { sendBody } from './web-requests.mjs'
@@ -73,7 +74,7 @@ export const webStartupInfo = ({ signedIn, version }) => ({
   version,
 })
 
-export function createWebHost({ storage = undefined, openTab = openInNewTab, backend = null, base = '', fetchFn = undefined, releases = null, auth = null, version = '', download = triggerDownload } = {}) {
+export function createWebHost({ storage = undefined, openTab = openInNewTab, backend = null, base = '', fetchFn = undefined, releases = null, auth = null, version = '', latest = async () => version, reload = () => {}, download = triggerDownload } = {}) {
   const listeners = new Map()
   const on = (evt, fn) => {
     if (!listeners.has(evt)) listeners.set(evt, new Set())
@@ -98,6 +99,8 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
       writeStore(storage, { ...readStore(storage), [WEB_VOICE_STORE]: normalizeCfg(cfg) })
     },
     update_feed: () => null,
+    update_check: async () => { const now = await latest(); return isNewer(now, version) ? { version: now, notes: '' } : null },
+    update_install: () => reload(),
     settings_patch: ({ name, patch }) => { const all = readStore(storage); writeStore(storage, { ...all, [name]: mergePatch(hasOwn(all, name) ? all[name] : undefined, patch) }) },
   }
   const toBackend = async (cmd, args) => {

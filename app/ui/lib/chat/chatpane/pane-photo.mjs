@@ -5,6 +5,7 @@ import { fmtDate, plain } from '../text.mjs'
 import {
   expiryMs, formatBytes, photoExpired, photoTitle, PICK_MULTI_MAX, queueStepText, queueSummary, allNoted, sendInOrder, shownPhotos
 } from '../../photo/photo.mjs'
+import { clipboardImage, emptyPaste } from '../../photo/clipboard-image.mjs'
 import { imageFromBlob } from '../../photo/photo-canvas.mjs'
 import { pastedImage } from '../../photo/paste-image.mjs'
 import { usePanePending } from './pane-pending.mjs'
@@ -86,6 +87,10 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
     function onPaste(ev) {
       const file = pastedImage(ev.clipboardData)
       if (file) { ev.preventDefault(); openAnnot(file, 'paste') }
+      else if (emptyPaste(ev.clipboardData)) void pasteFromClipboard(fid())
+    }
+    async function pasteFromClipboard(owner) {
+      try { const blob = await clipboardImage(); if (fid() === owner) openAnnot(blob, 'paste') } catch (e) { console.info('[ASN] 剪貼簿的圖片讀不到', String(e?.message ?? e)) }
     }
     const shotOk = ref(false), annot = ref(null)
     const dropWhy = () => (props.friend?.isNotice === true ? DROP_TEXT.notice : termCompose.value ? DROP_TEXT.term : photoBusy.value ? DROP_TEXT.busy : '')

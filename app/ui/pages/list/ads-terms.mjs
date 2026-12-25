@@ -138,7 +138,7 @@ function followPartnerLaunch(t, api) {
     onUpdate: v => {
       if (showing()) partnerDlg.progress = { ...withReached(partnerDlg.progress, v), id: partnerDlg.progress.id }
       stopped = v.stopped === true
-      if (v.vphase === 'cancelled') dropCancelledLaunch(t.id, t.pendingId)
+      if (v.vphase === 'cancelled' || (v.vphase === 'failed' && showing())) dropCancelledLaunch(t.id, t.pendingId)
       else if (showing() && isFinalLaunch(v.vphase)) launchTrack.value = launchTrack.value.filter(x => x.id !== t.id)
     },
   }).then(appeared => {
