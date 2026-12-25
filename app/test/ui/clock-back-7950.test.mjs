@@ -77,7 +77,7 @@ function web() {
   const now = () => c.t
   const store = createCredentialStore({ storage: local, now })
   const session = createWebSession({ storage: local })
-  const fetchFn = async () => ({ status: 200, json: async () => ({ access_token: 'AT' + ++c.asked, refresh_token: 'RT', expires_in: 3600 }) })
+  const fetchFn = async () => c.down ? Promise.reject(new Error('offline')) : ({ status: 200, json: async () => ({ access_token: 'AT' + ++c.asked, refresh_token: 'RT', expires_in: 3600 }) })
   const page = { session: sess, search: () => '', clean() {} }
   const login = createWebLogin({ session, store, base: 'https://relay.example.test', anon: 'a', fetchFn, page, locks: null, now, timers: { setTimeout: (f, ms) => timers.push({ f, ms }), clearTimeout() {} }, log() {} })
   createCredentialStore({ storage: local, now }).save({ access: 'AT0', refresh: 'RT', expiresAt: START + HOUR })
@@ -122,4 +122,21 @@ test('網頁版：只往回調半小時，倒數到了一樣換；別的分頁�
   assert.equal(w.session.token(), 'AT1')
   const out = await renewCredential({ base: '', anon: '', store: w.store, fetchFn: w.fetchFn, locks: null, now: w.now, due: 'AT0' })
   assert.deepEqual([out.access, out.renewed, w.asked], ['AT1', false, 1])
+})
+
+test('網頁版：換憑證時連不上，時間又往回調，恢復後下一個請求就再試', async () => {
+  for (const back of [8 * HOUR, HOUR / 2]) {
+    const w = web()
+    await w.login.boot()
+    w.t += 59 * 60_000 - (back < HOUR ? back : 0)
+    w.down = true
+    w.timers[0].f()
+    await w.settle()
+    if (back > HOUR) w.t -= back
+    else w.t += 5_000
+    w.down = false
+    await w.login.prepare()
+    assert.equal(w.asked, 1)
+    assert.equal(w.session.token(), 'AT1')
+  }
 })

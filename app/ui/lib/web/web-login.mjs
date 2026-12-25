@@ -1,8 +1,13 @@
 import { startBrowserLogin, finishBrowserLogin } from '../account/browser-login.mjs'
-import { createCredentialStore, renewCredential, RENEW_MARGIN_MS } from '../account/browser-credential.mjs'
-import { emailOfToken } from './web-session.mjs'
+import { createCredentialStore, renewCredential, CREDENTIAL_KEY, RENEW_MARGIN_MS } from '../account/browser-credential.mjs'
+import { CONNECT_FAILED, OFFLINE_TEXT } from '../notice/plain-errors.mjs'
+import { accountOfToken, emailOfToken } from './web-session.mjs'
+import { sinceMs } from '../core/paced-query.mjs'
+import { signedOutError } from './web-backend.mjs'
 
 export const SIGNED_OUT_NOTICE = '已登出，請重新登入'
+export const RENEW_TIMEOUT_MS = 8_000
+export const RENEW_RETRY_MS = 5_000
 export const NOTICE_KEY = 'asnWebLoginNotice'
 export const LOGIN_FAILED_TEXT = {
   state: '登入沒有完成：這次登入的驗證對不上，請再登入一次',
@@ -19,9 +24,12 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
   const emailNow = () => { try { return emailOfToken(session.token()) } catch (e) { log('[ASN]', `登入憑證裡讀不到帳號信箱：${String(e?.message ?? e)}`); return '' } }
   let failure = ''
   let timer = null
+  let due = ''
   const watchers = new Set()
   const changed = () => { for (const fn of [...watchers]) fn() }
   const stopTimer = () => { if (timer !== null) { timers.clearTimeout(timer); timer = null } }
+  const accountOf = token => { try { return accountOfToken(token) } catch (e) { log('[ASN]', `登入憑證裡讀不到帳號：${String(e?.message ?? e)}`); return '' } }
+  const otherAccount = access => session.signedIn() && accountOf(access) !== accountOf(session.token())
   const expire = why => {
     stopTimer()
     store.clear()
@@ -34,12 +42,22 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     stopTimer()
     const c = store.load()
     if (!c) return
-    timer = timers.setTimeout(() => { void renew(c.access) }, Math.max(1000, c.expiresAt - now() - RENEW_MARGIN_MS))
+    timer = timers.setTimeout(() => { due = c.access; void renew() }, Math.max(1000, c.expiresAt - now() - RENEW_MARGIN_MS))
   }
-  async function renew(due = '') {
-    const out = await renewCredential({ base, anon, store, fetchFn, locks, now, due })
-    if (out.ok) { session.setToken(out.access); arm(); return true }
+  const boundedFetch = (url, init) => fetchFn(url, { ...init, signal: AbortSignal.timeout(RENEW_TIMEOUT_MS) })
+  let renewing = null
+  let failedAt = -Infinity
+  const renew = () => (renewing ??= renewOnce().finally(() => { renewing = null }))
+  async function renewOnce() {
+    const out = await renewCredential({ base, anon, store, fetchFn: boundedFetch, locks, now, due })
+    if (out.ok) {
+      if (otherAccount(out.access)) { page.reload(); return false }
+      session.setToken(out.access)
+      arm()
+      return true
+    }
     if (out.code === 'signed_out') { if (session.signedIn()) expire(SIGNED_OUT_NOTICE); return false }
+    failedAt = now()
     log('[ASN]', `網頁登入續期沒成功：${out.code}`)
     return false
   }
@@ -66,7 +84,11 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     }
     const c = store.load()
     if (!c) return
-    if (store.needsRenew(c)) { await renew(); return }
+    if (store.needsRenew(c)) {
+      if (await renew()) return
+      if (store.load()) { session.setToken(c.access); changed() }
+      return
+    }
     session.setToken(c.access)
     arm()
     changed()
@@ -95,7 +117,20 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
       store.touch()
       const c = store.load()
       if (!c) { expire(SIGNED_OUT_NOTICE); return }
-      if (store.needsRenew(c)) await renew()
+      if (otherAccount(c.access)) { page.reload(); throw signedOutError() }
+      if (c.access !== due && !store.needsRenew(c)) return
+      if (sinceMs(failedAt, now()) >= RENEW_RETRY_MS && await renew()) return
+      if (session.signedIn() && c.expiresAt <= now()) throw new Error(`${CONNECT_FAILED}：${OFFLINE_TEXT}`)
+    },
+    networkBack() { failedAt = -Infinity },
+    storageChanged({ key, newValue }) {
+      if (key !== CREDENTIAL_KEY && key !== null) return
+      const c = newValue ? store.load() : null
+      if (!c) { if (session.signedIn()) expire(SIGNED_OUT_NOTICE); return }
+      if (!session.signedIn() || otherAccount(c.access)) { page.reload(); return }
+      if (c.access === session.token()) return
+      session.setToken(c.access)
+      arm()
     },
   }
 }
