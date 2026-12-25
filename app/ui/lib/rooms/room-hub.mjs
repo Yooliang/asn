@@ -129,6 +129,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
       const since = unread && !first ? Math.max(0, readSince(log, row.lastSeq) - 1) : readSince(log, row.lastSeq)
       const r = await api.read({ room: id, agent: ident.agent || null, since, limit: first ? ROOM_FIRST_LOAD : 200, mark: seen })
       absorb(room, r)
+      st.myCards[id] = Array.isArray(r?.my_cards) ? r.my_cards : null
       if (seen) for (const m of room.mine ?? []) if (m.member === ident.key) m.unread = 0
       st.note = ''
       delete st.readErr[id]
@@ -255,7 +256,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     } catch (e) { st.note = groupErrorText(e); await loadCards(id); return false } finally { st.deciding = false }
   }
 
-  Object.assign(st, { cardAsks: {}, cardSkip: {}, cardLater: {}, cardErr: {}, cardBusy: {} })
+  Object.assign(st, { cardAsks: {}, myCards: {}, cardSkip: {}, cardLater: {}, cardErr: {}, cardBusy: {} })
   const cardAskOf = id => nextCardRequest(st.cardAsks[id], new Set([...Object.keys(st.cardSkip), ...Object.keys(st.cardLater)]), now())
   function cardViewOf(id) {
     const request = cardAskOf(id)
