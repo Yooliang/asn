@@ -10,17 +10,18 @@ const INVITE = '/i/Ab3dEf9hIjKlMn0pQrStUv'
 const START = Date.UTC(2026, 11, 26)
 const shelf = () => { const kept = new Map(); return { getItem: k => kept.get(k) ?? null, setItem: (k, v) => { kept.set(k, v) } } }
 
-function world({ inClient = false, skew = 0, forgets = false, trips = shelf() } = {}) {
-  const w = { at: START, path: INVITE, code: false, line: 0, reloads: 0, exchanged: 0, logs: [], broken: '' }
+function world({ inClient = false, stale = false, forgets = false, trips = shelf() } = {}) {
+  const w = { at: START, path: INVITE, code: false, line: 0, reloads: 0, logs: [], broken: '' }
   let kept = null
   let verifier = false
   let left = false
+  const issue = () => ({ accessEnds: w.at + 12 * HOUR, exp: Math.floor((stale ? w.at - HOUR : w.at + HOUR) / 1000) })
   const leave = path => { left = true; w.path = path }
   const sdk = {
     init: async () => {
       if (w.broken) throw new Error(w.broken)
       if (kept && kept.accessEnds <= w.at) { kept = null; verifier = false }
-      if (w.code && !kept && verifier) { kept = { accessEnds: w.at + 12 * HOUR, exp: Math.floor((w.at + HOUR) / 1000) }; verifier = false }
+      if (w.code && !kept && verifier) { kept = issue(); verifier = false }
       if (forgets) kept = null
     },
     isLoggedIn: () => kept !== null,
@@ -33,13 +34,13 @@ function world({ inClient = false, skew = 0, forgets = false, trips = shelf() } 
   let token = ''
   const session = { deviceId: () => 'D', setToken: t => { token = t }, clearToken: () => { token = '' }, signedIn: () => token !== '' }
   w.sdk = sdk
-  w.signIn = () => { kept = { accessEnds: w.at + 12 * HOUR, exp: Math.floor((w.at + HOUR) / 1000) } }
+  w.signIn = () => { kept = issue() }
   w.page = () => {
     left = false
     return createLiffLogin({
       sdk, liffId: 'x', base: 'https://relay.example.test', session, trips,
-      fetchFn: async () => { w.exchanged += 1; return { ok: true, status: 200, json: async () => ({ access_token: 'T' }) } },
-      now: () => w.at + skew, here: () => `https://line.example.test${w.path}`, reload: () => { w.reloads += 1; leave(w.path) }, log: (...a) => w.logs.push(a.join(' ')),
+      fetchFn: async () => (kept && kept.exp * 1000 > w.at ? { ok: true, status: 200, json: async () => ({ access_token: 'T' }) } : { ok: false, status: 401, json: async () => ({ error: 'invalid_id_token' }) }),
+      now: () => w.at, here: () => `https://line.example.test${w.path}`, reload: () => { w.reloads += 1; leave(w.path) }, log: (...a) => w.logs.push(a.join(' ')),
     })
   }
   w.settle = async (login = w.page(), out = null) => {
@@ -87,7 +88,7 @@ test('#8043 第一次打開：去 LINE 登入一次就進得去；幾小時後�
 })
 
 test('#8043 從 LINE 回來還是沒登入：停下來，不再自動跳；按「重新登入」才再去一次，停留的頁面不變', async () => {
-  for (const [why, w] of [['這台的時間快了兩小時', world({ skew: 2 * HOUR })], ['瀏覽器留不住登入', world({ forgets: true })]]) {
+  for (const [why, w] of [['LINE 給的還是過期的', world({ stale: true })], ['瀏覽器留不住登入', world({ forgets: true })]]) {
     const first = await w.settle()
     assert.deepEqual([first.got, first.still, w.line, w.path], [{ ok: false, reason: LIFF_AGAIN_REASON }, false, 1, INVITE], why)
     assert.equal(first.login.failure(), LIFF_AGAIN_REASON, why)
@@ -165,7 +166,7 @@ const show = async app => {
 }
 
 test('#8043 停下來的畫面寫清楚原因、有一顆「重新登入」；其他用不了的畫面沒有這顆', async () => {
-  const w = world({ skew: 2 * HOUR })
+  const w = world({ stale: true })
   const { login, got } = await w.settle()
   const app = createLiffApp({ hostCall: async () => ({}), nav: () => {}, login, log: () => {} })
   app.unusable(got.reason)
@@ -180,7 +181,7 @@ test('#8043 停下來的畫面寫清楚原因、有一顆「重新登入」；�
 })
 
 test('#8043 用到一半停下來：群組畫面換成同一句話和「重新登入」', async () => {
-  const w = world({ skew: 2 * HOUR })
+  const w = world({ stale: true })
   const { login } = await w.settle()
   const signedOut = Object.assign(new Error('x'), { code: (await import('../../ui/lib/web/web-backend.mjs')).SIGNED_OUT_CODE })
   const host = createLiffHost({ backend: { call: async () => { throw signedOut } }, login })
