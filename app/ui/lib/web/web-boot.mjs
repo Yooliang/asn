@@ -9,6 +9,7 @@ import { createWebServices } from './web-services.mjs'
 import { createWebLogin } from './web-login.mjs'
 import { browserPage } from '../../shells/web-page.mjs'
 import { cleanedChatUrl, takeChatLink } from './web-chat-link.mjs'
+import { takeOpenedOutside } from './in-app-browser.mjs'
 
 const hooks = {}
 const backend = createBackend({ base: config.RELAY_URL, session: webSession, prepare: () => hooks.login?.prepare(), onSignedOut: () => hooks.login?.expireFromBackend(), uplink: () => hooks.services?.link.uplink() ?? null })
@@ -21,4 +22,5 @@ if (typeof document !== 'undefined') hooks.services = createWebServices({ backen
 if (typeof document !== 'undefined') {
   const page = browserPage()
   takeChatLink({ search: page.search(), storage: page.session, replace: () => page.clean(cleanedChatUrl({ pathname: page.pathname(), search: page.search(), hash: page.hash() }), page.state()) })
+  takeOpenedOutside({ search: page.search(), storage: page.session, replace: rest => page.clean(`${page.pathname()}${rest}${page.hash()}`, page.state()) })
 }
