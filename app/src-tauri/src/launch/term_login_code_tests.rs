@@ -66,6 +66,17 @@ fn _3867_取框只給固定句子_雜湊不隨輸入列的字或貼錯的提示�
 }
 
 #[test]
+fn _8042_全新的電腦貼授權碼_送得出去() {
+    let (page, filled) = (shot("claude-login-code-first-start.txt"), shot("../claude-2.1.358/first-start-code-typed.txt"));
+    let rig = rig_with(page.clone());
+    let hash = want(&rig);
+    *rig.runner.inner.screen.borrow_mut() = GONE.into();
+    then(&rig, [twice(vec![page]), twice(vec![filled.clone()]), vec![filled, GONE.into(), GONE.into()]].concat());
+    assert_eq!(go(&rig, &hash), Ok(()));
+    assert_eq!(sent(&rig), [CODE, ENTER_KEY]);
+}
+
+#[test]
 fn _3867_取網址_雜湊對得上才給_換了一頁就不給() {
     let rig = rig_with(fresh());
     let hash = want(&rig);
@@ -229,6 +240,33 @@ fn _3867_送字檔只有這一處送授權碼_不寫_log_不碰網址() {
 
 fn real_screen(file: &str) -> String {
     std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(file)).unwrap().replace(LF, "\n")
+}
+
+#[test]
+fn _8042_登入成功那一頁替他按過去_夥伴接著開始() {
+    for (page, done) in [("login-code/claude-login-code-go-back.txt", "claude-2.1.358/login-done.txt"), ("login-code/claude-login-code-first-start.txt", "claude-2.1.358/first-start-login-done.txt")] {
+        let (page, done) = (real_screen(page), real_screen(done));
+        let filled = page.replacen("> \n", "> FAKECODE#FAKESTATE\n", 1);
+        let rig = rig_with(page.clone());
+        let hash = want(&rig);
+        *rig.runner.inner.screen.borrow_mut() = GONE.into();
+        then(&rig, [twice(vec![page]), twice(vec![filled.clone()]), vec![filled, done.clone(), done.clone(), done]].concat());
+        assert_eq!(go(&rig, &hash), Ok(()));
+        assert_eq!(sent(&rig), [CODE, ENTER_KEY, ENTER_KEY]);
+    }
+}
+
+#[test]
+fn _8042_登入成功那一頁按不過去_照實說登入好了_只按一次() {
+    let done = real_screen("claude-2.1.358/login-done.txt");
+    let rig = rig_with(fresh());
+    let hash = want(&rig);
+    *rig.runner.inner.screen.borrow_mut() = done;
+    then(&rig, [twice(vec![fresh()]), twice(vec![typed()]), vec![typed()]].concat());
+    let err = go(&rig, &hash).unwrap_err();
+    assert!(err.starts_with("登入好了") && err.contains("按 Enter"), "{err}");
+    leak_free(&err);
+    assert_eq!(sent(&rig), [CODE, ENTER_KEY, ENTER_KEY]);
 }
 
 #[test]

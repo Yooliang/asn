@@ -709,7 +709,7 @@ mod countdown;
 mod login_code;
 pub use self::login_code::{login_code_page, LoginCodePage};
 #[cfg(any(term_host, test))]
-pub(crate) use self::{login_code::finishing_login, phone::login_rejected};
+pub(crate) use self::{login_code::{finishing_login, login_done}, phone::login_rejected};
 #[cfg(test)]
 mod login_code_tests;
 #[cfg(test)]
