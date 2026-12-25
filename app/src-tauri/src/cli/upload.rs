@@ -10,7 +10,6 @@ use crate::relay::Relay;
 use serde_json::json;
 use std::path::Path;
 
-/// 後端一封信至多 4 個附件
 pub const MAX_FILES: usize = 4;
 const WHITELIST_TEXT: &str = "webp 照片，或 pdf、txt、md、json、csv、zip、docx、xlsx、pptx";
 const IMAGE_EXTS: [&str; 11] = ["png", "jpg", "jpeg", "gif", "bmp", "heic", "heif", "tif", "tiff", "svg", "avif"];
