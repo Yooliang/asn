@@ -112,7 +112,7 @@ impl Env {
             is_claude: Arc::new(crate::launch::live_process::real_is_claude),
             started: real_started(),
             started_confirm: started_confirm_supported(),
-            is_asn: Arc::new(crate::heartbeat::is_asn_process),
+            is_asn: Arc::new(crate::heartbeat::runs_bridge),
             poll_ms: num("ASN_RECV_POLL_MS", 120_000),
             secret_poll_ms: 2_000,
             heartbeat_ms: crate::heartbeat::heartbeat_ms(),

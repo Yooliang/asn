@@ -226,13 +226,20 @@ pub fn process_image(pid: u32) -> Option<String> {
     Some(fs::read_to_string(format!("/proc/{pid}/comm")).ok()?.trim().to_string())
 }
 
-/// 執行檔名（不分大小寫、不看路徑）是 asn 或 asn.exe
 pub fn image_is_asn(path: &str) -> bool {
     let file = path.rsplit(['\\', '/']).next().unwrap_or(path).to_ascii_lowercase();
     file == "asn" || file == "asn.exe"
 }
 
-/// 心跳是否新鮮且 pid 還活著（同 selfRecvAlive）
+pub fn image_runs_bridge(path: &str) -> bool {
+    let file = path.rsplit(['\\', '/']).next().unwrap_or(path).to_ascii_lowercase();
+    image_is_asn(&file) || file == "asn-bridge" || file == "asn-bridge.exe"
+}
+
+pub fn runs_bridge(pid: u32) -> Option<bool> {
+    process_image(pid).map(|image| image_runs_bridge(image.trim()))
+}
+
 pub fn alive_fresh(h: &Heartbeat, now: u64, stale: u64, alive: impl Fn(u32) -> bool) -> bool {
     now.saturating_sub(h.t) <= stale && h.t.saturating_sub(now) < stale && alive(h.pid)
 }
@@ -302,6 +309,9 @@ mod tests {
         assert!(image_is_asn("/opt/asn/asn"));
         assert!(!image_is_asn(r"C:\Windows\System32\PING.EXE"));
         assert!(!image_is_asn("asn-cli.exe"));
+        for (image, yes) in [("asn", true), ("asn-bridge", true), (r"C:\ASN\asn.exe", true), ("asn-cli", false), ("asn-bridge-x", false)] {
+            assert_eq!(image_runs_bridge(image), yes, "{image}");
+        }
     }
 
     /// 工作機實際踩到的：舊 ASN 已結束，但它的 handle 還被握著 → 不能算活著

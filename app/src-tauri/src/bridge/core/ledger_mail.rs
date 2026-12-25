@@ -50,7 +50,7 @@ pub(super) struct LedgerMail {
     trim_at: u64,
     refused: Option<(u64, u32)>,
     wiped: bool,
-    owed: HashSet<String>,
+    owed: crate::key_tables::RoomIdTable<()>,
     more_coming: bool,
 }
 
@@ -58,7 +58,7 @@ impl LedgerMail {
     pub(super) fn new(home: &std::path::Path) -> LedgerMail {
         let ledger = Ledger::at(home);
         let used = ledger.root.join("rooms").exists();
-        LedgerMail { ledger, writer: None, on: false, used, told_busy: false, rooms: HashMap::new(), titles: HashMap::new(), slips: HashMap::new(), windows: HashMap::new(), sweep_at: 0, trim_at: 0, refused: None, wiped: false, owed: HashSet::new(), more_coming: false }
+        LedgerMail { ledger, writer: None, on: false, used, told_busy: false, rooms: HashMap::new(), titles: HashMap::new(), slips: HashMap::new(), windows: HashMap::new(), sweep_at: 0, trim_at: 0, refused: None, wiped: false, owed: HashMap::new(), more_coming: false }
     }
 
     fn off(&mut self) {
@@ -592,7 +592,7 @@ impl Core {
             }
             self.ledger.slips.remove(id.as_str());
             self.note_acked(std::slice::from_ref(id));
-            self.ledger.owed.insert(slip.room);
+            self.ledger.owed.insert(slip.room, ());
         }
         self.report_owed().await;
         rest
@@ -606,7 +606,7 @@ impl Core {
         if self.ledger.more_coming {
             return;
         }
-        for room in std::mem::take(&mut self.ledger.owed) {
+        for room in std::mem::take(&mut self.ledger.owed).into_keys() {
             self.report_room(&room).await;
         }
     }
