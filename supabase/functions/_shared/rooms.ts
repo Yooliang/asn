@@ -8,6 +8,8 @@ import { isReservedSender } from "./reserved_sender.ts";
 import { PARTNER_ID_RE, PARTNER_NAME_MAX } from "./partner_name.ts";
 import { ROOM_ID_RE, UUID_RE } from "./id_format.ts";
 import { ASK_CARDS_DEFAULT, EXEC_CARDS_DEFAULT, withCardDefaults } from "./card_quota.ts";
+import type { LinkRef } from "./link_push.ts";
+import { rpcMissing } from "./account_me.ts";
 import { NOT_ONE_LINE } from "./groups.ts";
 
 export const OWNER_KEY = "~owner";
@@ -232,18 +234,18 @@ export function wakeFromStored(info: StoredWake, selfKey: string): { for_me: boo
 
 export type RoomDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json; error: unknown }>;
-  ring: (topic: string, payload?: Record<string, unknown>) => Promise<void>;
+  ring: (topic: string, payload?: Record<string, unknown>, ref?: LinkRef) => Promise<void>;
   rosterHas: (node: string, agent: string) => Promise<boolean>;
   beforeRing?: (seq: number) => Promise<void>;
   afterPost?: (room: string, seq: number | null) => void;
   rank?: RoomRank | null;
+  clientId?: string | null;
 };
-export type Reply = { status: number; body: Json };
+export type Reply = { status: number; body: Json; duplicate?: true };
 
 const err = (status: number, error: string, extra: Json = {}): Reply => ({ status, body: { error, ...extra } });
-const num = (v: unknown): number | null => (typeof v === "string" && /^\d{1,15}$/.test(v) ? Number(v) : typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null);
+export const num = (v: unknown): number | null => (typeof v === "string" && /^\d{1,15}$/.test(v) ? Number(v) : typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null);
 
-// 回覆的序號：正整數（或純數字字串）才算，其餘當沒有引用
 export function replySeq(v: unknown): number | null {
   const n = typeof v === "string" && /^\d{1,15}$/.test(v) ? Number(v) : typeof v === "number" ? v : null;
   return n !== null && Number.isInteger(n) && n > 0 ? n : null;
@@ -255,7 +257,7 @@ export function statusOfError(e: string): number {
     case "rate_limited": return 429;
     case "forbidden": case "not_member": case "unknown_agent": case "view_only": return 403;
     case "not_found": return 404;
-    case "id_taken": case "version_conflict": case "no_host": case "card_empty": case "already_requested": return 409;
+    case "id_taken": case "version_conflict": case "no_host": case "card_empty": case "already_requested": case "no_owner": return 409;
     default: return 400;
   }
 }
@@ -268,14 +270,24 @@ export function askWithoutPermCap<T extends { from_perm?: string; for_me: boolea
 }
 
 async function call(deps: RoomDeps, fn: string, args: Record<string, unknown>): Promise<{ data: Json } | Reply> {
-  const { data, error } = await deps.rpc(fn, args);
+  return settle(fn, await deps.rpc(fn, args));
+}
+function settle(fn: string, { data, error }: { data: Json; error: unknown }): { data: Json } | Reply {
   if (error) { console.error(fn, error); return err(500, "internal"); }
   if (data?.error) return err(statusOfError(data.error), data.error, data.version !== undefined ? { version: data.version } : {});
   return { data };
 }
 const isReply = (r: { data: Json } | Reply): r is Reply => "status" in r;
 
-// 發言（節點與帳號擁有者共用）：先查成員名單解析 @點名，再寫入，最後對每個成員節點敲門鈴
+const replayOf = (d: Json): Reply => ({ status: 200, body: { seq: d.seq, ...d.reply }, duplicate: true });
+
+export async function findRoomPost(rpc: RoomDeps["rpc"], node: string, room: string, clientId: string | null): Promise<Reply | null> {
+  if (!clientId) return null;
+  const { data, error } = await rpc("asn_relay_room_post_lookup", { p_node: node, p_room: room, p_client_id: clientId });
+  if (error && !rpcMissing(error)) console.error("asn_relay_room_post_lookup", error);
+  return typeof data?.seq === "number" ? replayOf(data) : null;
+}
+
 export async function postMessage(
   deps: RoomDeps, who: { node: string; agent?: string | null; owner?: boolean }, room: string, body: string, replyTo: number | null = null,
 ): Promise<Reply> {
@@ -283,19 +295,24 @@ export async function postMessage(
   const mem = await call(deps, "asn_relay_room_members", who3);
   if (isReply(mem)) return mem;
   const mentions = parseMentions(body, mem.data.members ?? []);
-  const cardDefaults = { p_ask_default: ASK_CARDS_DEFAULT, p_exec_default: EXEC_CARDS_DEFAULT };
-  const res = replyTo
-    ? await call(deps, "asn_relay_room_post_reply", { ...who3, p_body: body, p_mentions: mentions, p_reply_to_seq: replyTo, ...cardDefaults })
-    : await call(deps, "asn_relay_room_post", { ...who3, p_body: body, p_mentions: mentions, ...cardDefaults });
+  const unmatched = unmatchedMentions(body, mem.data.members ?? []);
+  const reply = { mentions, ...(unmatched.length ? { unmatched } : {}) };
+  const args = {
+    ...who3, p_body: body, p_mentions: mentions, ...(replyTo ? { p_reply_to_seq: replyTo } : {}), p_ask_default: ASK_CARDS_DEFAULT, p_exec_default: EXEC_CARDS_DEFAULT,
+  };
+  const keyed = deps.clientId ? await deps.rpc("asn_relay_room_post_reply", { ...args, p_client_id: deps.clientId, p_reply: reply }) : null;
+  const res = keyed && !rpcMissing(keyed.error)
+    ? settle("asn_relay_room_post_reply", keyed)
+    : await call(deps, replyTo ? "asn_relay_room_post_reply" : "asn_relay_room_post", args);
   if (isReply(res)) return res;
   if (deps.beforeRing) await deps.beforeRing(res.data.seq);
-  await Promise.all((res.data.bell_topics ?? []).map((t: string) => deps.ring(t, { kind: "room" })));
+  if (res.data.duplicate === true) return replayOf(res.data);
+  const topics: string[] = res.data.bell_topics ?? [];
+  await Promise.all(topics.map((t, i) => deps.ring(t, { kind: "room" }, i === 0 ? { room, seq: res.data.seq, topics } : undefined)));
   deps.afterPost?.(room, res.data.seq);
-  const unmatched = unmatchedMentions(body, mem.data.members ?? []);
-  return { status: 200, body: { seq: res.data.seq, mentions, ...(unmatched.length ? { unmatched } : {}) } };
+  return { status: 200, body: { seq: res.data.seq, ...reply } };
 }
 
-// 無 @ 的 AI 訊息的叫醒結果。任何一步失敗都回「不叫醒」
 async function silentAiWake(
   deps: RoomDeps, node: string, agent: string | null, room: string, m: RoomMessage, members: RoomMember[], selfKey: string, before: RoomMessage[],
 ): Promise<{ for_me: boolean; wake?: Wake }> {
@@ -468,7 +485,6 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
   if (action === "room_post") {
     const body = params.body;
     if (typeof body !== "string" || body.length < 1 || body.length > BODY_MAX) return err(400, "bad_body");
-    // 視窗代發：視窗名要在該節點的 roster 內（SQL 也會再擋一次）
     if (agent && !(await deps.rosterHas(me.id, agent))) return err(403, "unknown_agent");
     return await postMessage(deps, { node: me.id, agent }, room, body, replySeq(params.reply_to));
   }
