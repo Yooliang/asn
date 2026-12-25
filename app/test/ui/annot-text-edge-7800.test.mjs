@@ -12,11 +12,11 @@ const W = 28 * 21, H = 400
 const sizeOf = font => Number(font.match(/(\d+(?:\.\d+)?)px/)[1])
 const wide = (text, px) => [...text].length * px
 
-async function typeAt(x, text, { send = false } = {}) {
+async function typeAt(x, text, { send = false, k = 1 } = {}) {
   let drawn = [], font = ''
   const ctx = new Proxy({}, {
-    get: (_, k) => k === 'font' ? font : k === 'measureText' ? t => ({ width: wide(t, sizeOf(font)) }) : k === 'fillText' ? (t, tx, ty) => drawn.push({ t, x: tx, y: ty, px: sizeOf(font) }) : k === 'clearRect' ? () => { drawn = [] } : () => {},
-    set: (_, k, v) => { if (k === 'font') font = v; return true },
+    get: (_, p) => p === 'font' ? font : p === 'measureText' ? t => ({ width: wide(t, sizeOf(font)) * k }) : p === 'fillText' ? (t, tx, ty, room) => drawn.push({ t, x: tx, y: ty, px: sizeOf(font), room }) : p === 'clearRect' ? () => { drawn = [] } : () => {},
+    set: (_, p, v) => { if (p === 'font') font = v; return true },
   })
   const saved = { getContext: Canvas.prototype.getContext, toBlob: Canvas.prototype.toBlob }
   Object.assign(Canvas.prototype, { getContext: () => ctx, toBlob(cb) { cb({ size: 1 }) } })
@@ -75,4 +75,19 @@ test('#7800 能打的字數加上自動換行，不會超過存得下的長度',
   assert.ok(wrapText('字'.repeat(TEXT_TYPE_MAX), 1, t => wide(t, 44)).length <= TEXT_MAX)
   assert.equal(wrapText('👍👍👍', 25, t => wide(t, 10)), '👍👍\n👍')
   assert.equal(wrapText('一二', 0, () => 99), '一二')
+})
+
+test('#7800 字寬帶小數：每打一個字，框裡都裝得下整行，不會折到看不見的第二行', async () => {
+  for (const k of [0.9713, 0.988, 1.0391]) for (const n of [6, 13, 20, 40]) {
+    const r = await typeAt(480, '欄'.repeat(n), { k })
+    for (const row of r.drawn) assert.ok(W - r.left - r.pad > wide(row.t, row.px) * k + 0.5, `${k} ${n}`)
+  }
+})
+
+test('#7800 換行處是空白時留在上一行；畫的時候給最大寬度，兩邊字級取整不同也不會被切', async () => {
+  assert.equal(wrapText('ab cd', 20, t => wide(t, 10)), 'ab \ncd')
+  assert.equal(wrapText('ab  cd', 20, t => wide(t, 10)), 'ab  \ncd')
+  const r = await typeAt(300, `${'電'.repeat(20)} 量 `)
+  assert.deepEqual(r.drawn.map(d => d.t), ['電'.repeat(20), '量'])
+  for (const d of r.drawn) assert.equal(d.room, W - d.x)
 })

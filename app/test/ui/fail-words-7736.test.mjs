@@ -50,7 +50,9 @@ test('#7736 網頁版念出等得比後台久，其他動作照舊', async t => 
   assert.ok(SPEAK_WAIT_MS > Number(server.match(/TTS_TIMEOUT_MS = ([\d_]+)/)[1].replaceAll('_', '')))
 })
 
-test('#7736 打開附件與另存失敗：代碼不給人看，有白話原因的照原樣', async () => {
+test('#7736 打開附件與另存失敗：代碼不給人看，有白話原因的照原樣，原文留在記錄檔', async t => {
+  const info = []
+  t.mock.method(console, 'info', (...a) => { info.push(a.join(' ')) })
   const doc = file('88888888-8888-4888-8888-888888888888', '說明.md', { mime: 'text/markdown', bytes: 2_000 })
   const CODE = 'attach_url HTTP 500 internal'
   const said = async (att, api, act) => {
@@ -73,6 +75,7 @@ test('#7736 打開附件與另存失敗：代碼不給人看，有白話原因�
     const text = await said(att, fails(att, CODE), act)
     assert.ok(text.includes(TEXT.openFail), text)
     assert.ok(!text.includes('HTTP'), text)
+    assert.ok(info.splice(0).some(l => l.includes('附件打不開') && l.includes(CODE)))
     assert.ok((await said(att, fails(att, '這個附件已經過期'), act)).includes('這個附件已經過期'))
   }
   const read = { fetch: async () => ({ name: 'x.md', mime: 'text/markdown', data_url: `data:text/markdown;base64,${Buffer.from('字').toString('base64')}` }), save: async () => { throw new Error(CODE) } }

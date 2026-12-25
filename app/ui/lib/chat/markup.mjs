@@ -33,7 +33,7 @@ export function wrapText(text, maxW, measure) {
     const rows = ['']
     for (const c of line) {
       const at = rows.length - 1
-      if (maxW > 0 && rows[at] && measure(rows[at] + c) > maxW) rows.push(c)
+      if (maxW > 0 && c !== ' ' && rows[at] && measure(rows[at] + c) > maxW) rows.push(c)
       else rows[at] += c
     }
     return rows.join('\n')
@@ -177,7 +177,10 @@ export function drawOp(ctx, op, base, makeCanvas) {
         ctx.fillStyle = op.color; ctx.font = textFont(op.size); ctx.textBaseline = 'top'
         ctx.lineWidth = Math.max(2, op.size / 8); ctx.lineJoin = 'round'
         ctx.strokeStyle = textStroke(op.color)
-        op.text.split('\n').forEach((line, i) => { ctx.strokeText(line, op.x, op.y + i * op.size * 1.25); ctx.fillText(line, op.x, op.y + i * op.size * 1.25) })
+        op.text.split('\n').forEach((row, i) => {
+          const at = [row.trimEnd(), op.x, op.y + i * op.size * 1.25, Math.max(1, base.width - op.x)]
+          ctx.strokeText(...at); ctx.fillText(...at)
+        })
         break
       }
       case 'mosaic': {

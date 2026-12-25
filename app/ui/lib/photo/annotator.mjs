@@ -3,6 +3,7 @@ import { AsnActions, AsnButton } from '../core/ui-kit.mjs'
 import { COLORS, COLOR_LABEL, SIZES, SIZE_LABEL, TOOLS, TOOL_LABEL, TEXT_TYPE_MAX, createMarkup, drawOp, exportPlan, fitView, mosaicCell, rectOf, placeTextBox, renderAll, strokeWidth, textBackdrop, textFont, textPad, textSize, textStroke, toImagePoint, wrapText } from '../chat/markup.mjs'
 
 const { ref, computed, reactive, onMounted, onBeforeUnmount, nextTick } = Vue
+const TEXT_SPARE = 1
 const ICON = {
   pen: { d: 'M4 20l1-4L16.5 4.5a2 2 0 0 1 3 3L8 19z' },
   marker: { d: 'M5 19h6M9 15l7-9 3 2.4-7 9L8 17z M3 21.5h18' },
@@ -103,9 +104,9 @@ export const Annotator = {
     const textPx = () => textSize(size.value, state.w) * viewScale()
     const pen = makeCanvas(1, 1).getContext?.('2d')
     const widthOf = t => { if (!pen) return 0; pen.font = textFont(textPx()); return pen.measureText(t).width }
-    const wrapped = computed(() => wrapText(text.value, state.view.w - textPad(textPx()), widthOf))
+    const wrapped = computed(() => wrapText(text.value, state.view.w - textPad(textPx()) - TEXT_SPARE, widthOf))
     const textRows = () => wrapped.value.split('\n').length
-    const textW = () => Math.max(...wrapped.value.split('\n').map(widthOf)) + textPad(textPx())
+    const textW = () => Math.max(...wrapped.value.split('\n').map(widthOf)) + textPad(textPx()) + TEXT_SPARE
     const textBox = computed(() => placeTextBox(text.px, text.py, textRows() * textPx() * 1.25, state.view.w, state.view.h, Math.max(160, textW())))
     const textStyle = computed(() => {
       const b = textBox.value, px = textPx(), c = color.value, st = textStroke(c), o = Math.max(1, px / 14)
