@@ -53,7 +53,7 @@ export const AsnPhonePlus = {
     badge: { type: Number, default: 0 },
   },
   emits: ['toggle', 'close', 'pick'],
-  template: `<div class="m-plus-wrap">
+  template: `<div class="m-plus-wrap" @keydown.esc="open && $emit('close')">
     <button class="m-icon-btn" type="button" :aria-label="badge ? '新增，' + badge + ' 個終端等你回答' : '新增'" :title="badge ? '新增（' + badge + ' 個終端等你回答）' : null" aria-haspopup="menu" :aria-expanded="open" @click="$emit('toggle')"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M12 4.5v15M4.5 12h15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg><span class="term-badge" v-if="badge" aria-hidden="true">{{ badge }}</span></button>
     <div class="m-plus-back" v-if="open" @click="$emit('close')"></div>
     <div class="m-plus-menu" v-if="open" role="menu">
@@ -107,7 +107,7 @@ export const PHONE_OPS_TEMPLATE = `
     <button v-if="pin" type="button" class="m-ops-item" @click="$emit('pin')"><line-icon class="mi-ic" name="pin"></line-icon><span class="m-opt-t">{{ pin.label }}</span></button>
     <asn-note v-for="n in view.notes" :key="n">{{ n }}</asn-note>
     <button v-for="i in view.rows" :key="i.key" type="button" class="m-ops-item" :class="{ off: !i.ok }" :aria-disabled="i.ok ? 'false' : 'true'" :aria-describedby="i.ok ? null : 'ops-why-' + i.key" @click="pickRow(i)"><line-icon class="mi-ic" :class="{ danger: isDangerItem(i) }" :name="itemIcon(i)"></line-icon><span class="m-opt-t">{{ i.label }}</span><small class="asn-why" :id="'ops-why-' + i.key" v-if="!i.ok && i.why">{{ i.why }}</small></button>
-    <button v-for="g in view.groups" :key="g.key" type="button" class="m-ops-item" @click="$emit('pick', { kind: 'group', key: g.key })"><line-icon class="mi-ic" :name="itemIcon(g)"></line-icon><span class="m-opt-t">{{ g.label }}</span><small class="m-opt-desc" v-if="g.note">{{ g.note }}</small></button>
+    <button v-for="g in view.groups" :key="g.key" type="button" class="m-ops-item" :class="{ off: g.ok === false }" :aria-disabled="g.ok === false ? 'true' : 'false'" :aria-describedby="g.ok === false ? 'ops-why-' + g.key : null" @click="g.ok === false || $emit('pick', { kind: 'group', key: g.key })"><line-icon class="mi-ic" :name="itemIcon(g)"></line-icon><span class="m-opt-t">{{ g.label }}</span><small class="asn-why" :id="'ops-why-' + g.key" v-if="g.ok === false">{{ g.reason }}</small><small class="m-opt-desc" v-else-if="g.note">{{ g.note }}</small></button>
     <asn-button class="m-ops-cancel" @click="$emit('close')">取消</asn-button>
     </template>
     <slot v-else></slot>

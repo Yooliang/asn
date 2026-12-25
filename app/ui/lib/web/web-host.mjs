@@ -1,10 +1,12 @@
+import { parseUrl } from '../core/parse-url.mjs'
 import { getLocal, setLocal } from '../settings/local-prefs.mjs'
 import { WEB_BACKEND_COMMANDS, WEB_LOCAL_COMMANDS, WEB_SUPPORTED_COMMANDS } from './web-commands.mjs'
 import { webUnsupported, webUnsupportedError } from './web-errors.mjs'
+import { isNewer } from '../update/update.mjs'
 import { groupRequest } from './web-requests.mjs'
 import { bytesBase64, downloadAttachment, fetchAttachment, sendAttachment, triggerDownload } from './web-attach.mjs'
 import { sendBody } from './web-requests.mjs'
-import { WEB_WINDOW_NAME } from './web-presence.mjs'
+import { WEB_MAIL_AGENT, WEB_WINDOW_NAME } from './web-presence.mjs'
 import { normalizeCfg } from '../voice/voice-prefs.mjs'
 
 export const WEB_STORE_KEY = 'asnWebStore'
@@ -13,17 +15,17 @@ const VOICE_BAD = '念出設定的格式不對，沒有存'
 
 
 export const LINK_MAX_LENGTH = 2000
-const LINK_REFUSED = '這個網址不能開'
-const POPUP_BLOCKED = '瀏覽器擋下了新分頁，請允許這個網站開啟新視窗後再試一次'
+export const LINK_REFUSED = '這個網址不能開'
+export const POPUP_BLOCKED = '瀏覽器擋下了新分頁，請允許這個網站開啟新視窗後再試一次'
 
 export const linkAllowed = url => {
   if (typeof url !== 'string' || !url || url.length > LINK_MAX_LENGTH || /[\s\u0000-\u001f\u007f-\u009f]/u.test(url)) return false
-  if (!URL.canParse(url)) return false
-  const parsed = new URL(url)
+  const parsed = parseUrl(url)
+  if (!parsed) return false
   return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.hostname !== '' && parsed.username === '' && parsed.password === ''
 }
 
-const openInNewTab = url => {
+export const openInNewTab = url => {
   const tab = globalThis.open?.(url, '_blank')
   if (tab) tab.opener = null
   return tab
@@ -61,7 +63,7 @@ export const webStartupInfo = ({ signedIn, version }) => ({
   node: '',
   window_name: WEB_WINDOW_NAME,
   window_name_custom: false,
-  old_names: [],
+  old_names: [WEB_MAIL_AGENT],
   error: null,
   needs_login: !signedIn,
   can_skip_login: false,
@@ -72,7 +74,7 @@ export const webStartupInfo = ({ signedIn, version }) => ({
   version,
 })
 
-export function createWebHost({ storage = undefined, openTab = openInNewTab, backend = null, base = '', fetchFn = undefined, releases = null, auth = null, version = '', download = triggerDownload } = {}) {
+export function createWebHost({ storage = undefined, openTab = openInNewTab, backend = null, base = '', fetchFn = undefined, releases = null, auth = null, version = '', latest = async () => version, reload = () => {}, download = triggerDownload } = {}) {
   const listeners = new Map()
   const on = (evt, fn) => {
     if (!listeners.has(evt)) listeners.set(evt, new Set())
@@ -97,6 +99,8 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
       writeStore(storage, { ...readStore(storage), [WEB_VOICE_STORE]: normalizeCfg(cfg) })
     },
     update_feed: () => null,
+    update_check: async () => { const now = await latest(); return isNewer(now, version) ? { version: now, notes: '' } : null },
+    update_install: () => reload(),
     settings_patch: ({ name, patch }) => { const all = readStore(storage); writeStore(storage, { ...all, [name]: mergePatch(hasOwn(all, name) ? all[name] : undefined, patch) }) },
   }
   const toBackend = async (cmd, args) => {
