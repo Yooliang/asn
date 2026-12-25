@@ -1,12 +1,3 @@
-// 視窗狀態檔（#134 寫檔那半）：~/.asn/status/<sessionId>.json。
-// 只看主迴圈；hook 在 register.ts 登記（引擎只認 register.ts 裡直接寫的 on(...)），全部純觀察、一律 next(e)；
-// 這支只放狀態與寫檔，寫檔失敗吞掉。
-// 引擎沒有 $.fs 刪除／改名：直接覆蓋（讀的一方讀到半份當沒有），session.end 寫 state:idle＋「已結束」。
-//
-// classic.Stop 與 turn.complete 的先後型別檔沒保證，所以不依賴順序：
-// - turn.start 清空本輪暫存；classic.Stop 記下 background_tasks／session_crons；
-// - turn.complete 立刻依「目前已收到的 Stop 資料」寫一次；之後若 Stop 才到（且該輪正常結束），重算再寫一次覆蓋。
-
 import { carriedMarks, mergeMarks, type LetterMark } from './letters'
 
 export type WinState = 'busy' | 'idle' | 'waiting_user' | 'background' | 'scheduled'

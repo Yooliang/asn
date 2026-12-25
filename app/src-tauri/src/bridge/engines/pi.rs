@@ -1,11 +1,3 @@
-//! pi 引擎（#135 第二期）：把「裝了 ASN 擴充的互動 pi」變成名單上可收信的視窗。
-//! 對應 plugins/pi/（inbox.mjs 是另一半，檔案約定兩邊一致）。
-//!
-//! - 名單：讀 `~/.asn/pi-windows/<sessionId>.json`（擴充每 60 秒寫一次心跳）。只收：檔名＝sessionId、檔案不大、
-//!   `at` 在有效期內、pid 還活著；名字重複的後面加 `-pid`，免得一個名字對到兩個收件者。
-//! - 投遞：把信（橋已組好的全文，含信頭與內文跳脫）原子寫成 `~/.asn/pi-inbox/<sessionId>/<信件編號>.json`，
-//!   寫成功就回報「已轉交」；擴充注入對話後把檔移到 done/。同編號重投是覆蓋，不會變兩封。
-//! - 不開任何子程序、不碰金鑰；回信由 pi 自己用 asn_send（reply_to 帶編號）寄，核心照 Claude 視窗的方式認直接回覆。
 use super::pi_letters::{letter_seen, reports_letters, spool_letter};
 use super::{BoxFut, Engine, EngineCtx, EngineEvent, LetterSeen};
 use crate::bridge::roster::{valid_sid, Window};
@@ -184,7 +176,6 @@ pub(super) fn write_inbox_file(home: &Path, sid: &str, id: &str, size: usize, en
     crate::settings::atomic::write(&target, entry.to_string().as_bytes(), crate::settings::atomic::QUEUE).map_err(|e| format!("寫入收件匣失敗：{e}"))
 }
 
-/// 順手清理：登記檔 pid 已死且超過一天沒更新的刪掉；沒有對應登記檔、超過 7 天沒動的收件匣整個刪掉。回傳刪了幾項
 pub fn cleanup(home: &Path, now_ms: u64, alive: impl Fn(u32) -> bool) -> usize {
     let (wd, ib) = (windows_dir(home), inbox_dir(home));
     let mut n = 0;
@@ -233,7 +224,7 @@ impl PiEngine {
     fn now() -> u64 {
         crate::heartbeat::now_ms()
     }
-    fn open_window(&self, to: &str) -> Result<(String, u32), String> {
+    fn named_window(&self, to: &str) -> Result<(String, u32), String> {
         let ws = read_windows(&windows_dir(&self.home), PiEngine::now(), crate::heartbeat::pid_alive);
         let w = ws.iter().find(|w| w.name == to).ok_or_else(|| format!("pi 視窗「{to}」不在線"))?;
         Ok((w.session_id.clone().ok_or("pi 視窗還沒準備好收信")?, w.pid))
@@ -272,13 +263,13 @@ impl Engine for PiEngine {
         })
     }
     fn deliver(&self, id: &str, to: &str, text: &str) -> Result<(), String> {
-        let sid = self.open_window(to)?.0;
+        let sid = self.named_window(to)?.0;
         write_inbox(&self.home, &sid, id, to, text, PiEngine::now())?;
         self.handed(id, to);
         Ok(())
     }
     fn deliver_followed(&self, id: &str, to: &str, text: &str) -> Result<Option<(String, u32)>, String> {
-        let (sid, pid) = self.open_window(to)?;
+        let (sid, pid) = self.named_window(to)?;
         if !reports_letters(&self.home, &sid) {
             return self.deliver(id, to, text).map(|()| None);
         }

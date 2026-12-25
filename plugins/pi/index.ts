@@ -11,7 +11,6 @@ import { claimLetter, createLetters } from './letters.mjs'
 import { nextRequests, pickModel, pruneControl, writeResult } from './control.mjs'
 import { buildSendArgv, guardAsnSendInput, guardBash, resolveConfig, runSend } from './lib.mjs'
 
-// 第二期的時間常數（見 README「資料流」）：登記心跳 60 秒、掃收件匣 2 秒、done/ 保留 7 天
 const MAIL_TYPE = 'asn-mail'
 const HEARTBEAT_MS = 60_000
 const POLL_MS = 2_000

@@ -59,7 +59,7 @@ function disk(t) {
 }
 
 const { id, text, mail } = vector.submit.followed
-const marksOf = name => vector.marks.find(m => m.reads === name && m.letters).letters
+const marksOf = step => vector.marks.find(m => m.reads === step && m.letters).letters
 const reply = { tool: 'mcp__asn__asn_send', to: mail.from, body: '好了', expects_reply: false, reply_to: id }
 
 test('#5162 橋寫的控制檔，外掛照著回報：狀態檔的那一欄和橋讀的樣本逐字相同', async t => {

@@ -111,18 +111,18 @@ impl Core {
         true
     }
 
-    pub(super) fn deliver_followed(&mut self, m: &Mail, to: &PartnerId, name: &str, text: &str) -> Result<(), String> {
-        let eng = self.engine_of(Some(to));
+    pub(super) fn deliver_followed(&mut self, m: &Mail, partner: &PartnerId, to: &str, text: &str) -> Result<(), String> {
+        let eng = self.engine_of(Some(partner));
         let Some(engines) = self.engines.clone().filter(|_| eng != "claude" && self.ledger_slip(&m.id)) else {
-            return self.deliver_at(&m.id, Some(to), name, text);
+            return self.deliver_at(&m.id, Some(partner), to, text);
         };
-        let Some((sid, pid)) = engines.deliver_followed(&eng, &m.id, name, text)? else {
-            self.active.insert(to.clone(), self.now);
+        let Some((sid, pid)) = engines.deliver_followed(&eng, &m.id, to, text)? else {
+            self.active.insert(partner.clone(), self.now);
             return Ok(());
         };
-        self.active.insert(to.clone(), self.now);
+        self.active.insert(partner.clone(), self.now);
         self.record_typed(&m.id, Stage::Sent);
-        let turn = Turn { sid, pid, before: String::new(), busy: false, landed: None, from: (m.from_node.clone(), m.from_agent.clone().unwrap_or_default()), name: name.to_string(), receipt: true };
+        let turn = Turn { sid, pid, before: String::new(), busy: false, landed: None, from: (m.from_node.clone(), m.from_agent.clone().unwrap_or_default()), name: to.to_string(), receipt: true };
         self.follow_turn(&m.id, Some(turn));
         Ok(())
     }
