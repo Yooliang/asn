@@ -203,7 +203,7 @@ impl PartnerOps {
         if target.cwd.is_empty() || !cwd.is_dir() {
             return Err(refuse(format!("工作資料夾（{shown}）不存在了，原本的視窗沒有關閉")));
         }
-        let config = self.env.launch_config().map_err(|e| refuse(format!("讀不到這台的啟動設定，原本的視窗沒有關閉。{e}")))?;
+        let config = self.env.launch_config_here().map_err(|e| refuse(format!("讀不到這台的啟動設定，原本的視窗沒有關閉。{e}")))?;
         let command = claude_command(&config).ok_or_else(|| refuse(NO_PROFILE))?;
         if !canonical_launch_cwd(&shown).is_ok_and(|c| config.cwd_allow.contains(&c)) {
             return Err(refuse(format!("工作資料夾（{shown}）不在這台電腦允許的清單內，原本的視窗沒有關閉。請到這台的 設定 → 安全性，在「可以開新夥伴的資料夾」加上它，再按一次接手")));
