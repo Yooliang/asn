@@ -53,3 +53,12 @@ test('#7526 打開設備與帳號就重讀，開著時每 15 秒再讀', () => {
   assert.match(src, /watch\(devicesOpen, on => \{ if \(on\) void accounts\.refreshLogin\(\) \}\)/)
   assert.match(src, /setInterval\(\(\) => \{ if \(devicesOpen\(\) && listSeen\(\)\) void accounts\.refreshLogin\(\) \}, NOTICE_POLL_MS\)/)
 })
+
+test('#7526 整份重讀時登入狀態一起重讀：重新登入好了，按重讀就收掉', async () => {
+  const { st, ui } = machine({ failed: true })
+  await ui.refresh()
+  assert.deepEqual(rowOf(ui.state), ['relogin', 'local'])
+  st.failed = false
+  await ui.refresh()
+  assert.deepEqual(rowOf(ui.state), ['current', undefined])
+})
