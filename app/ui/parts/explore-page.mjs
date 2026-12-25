@@ -2,7 +2,7 @@ import { LineIcon } from '../lib/chat/line-icons.mjs'
 import { AsnButton, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { t } from '../lib/i18n/t.mjs'
 import {
-  EXPLORE_ALL, HOME_GOODS, LEAD_ROWS, exploreCats, exploreNote, goodsIcon, goodsOf, hasAffiliate, isOwnSource, newsIcon, newsMeta, newsOf, priceText,
+  EXPLORE_ALL, HOME_GOODS, LEAD_ROWS, exploreCats, exploreNote, goodsIcon, goodsOf, hasAffiliate, isOwnSource, newsIcon, newsMeta, exploreNews, priceText,
 } from '../lib/explore/explore-view.mjs'
 import { createSeen } from '../lib/explore/explore-seen.mjs'
 
@@ -115,7 +115,7 @@ export const AsnExplorePage = {
     const now = ref(props.clock())
     const data = computed(() => props.st.data)
     const cats = computed(() => exploreCats(data.value))
-    const news = computed(() => newsOf(data.value, props.cat))
+    const news = computed(() => exploreNews(data.value, props.cat))
     const rows = computed(() => (more.value ? news.value.slice(1) : news.value.slice(1, 1 + LEAD_ROWS[props.wide ? 'wide' : 'phone'])))
     const canMore = computed(() => !more.value && news.value.length > 1 + rows.value.length)
     const goods = computed(() => (props.cat === EXPLORE_ALL ? goodsOf(data.value, goodsCat.value).slice(0, HOME_GOODS) : []))
