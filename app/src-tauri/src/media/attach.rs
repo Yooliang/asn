@@ -319,7 +319,6 @@ fn room_sent(sent: &Value, id: &str, photo: &Photo) -> Value {
     out
 }
 
-/// 後端錯誤代碼 → 給人看的白話（relay.api 的錯誤形如「attach_init HTTP 413 quota_exceeded」）
 pub fn explain(e: &str) -> String {
     let pick = |code: &str, msg: &str| if e.contains(code) { Some(msg.to_string()) } else { None };
     pick("quota_exceeded:agent", "AI 視窗傳的附件已經佔滿它的空間（保存 30 天後自動清掉），先等舊的過期或請它少傳一些")
