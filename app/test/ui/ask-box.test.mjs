@@ -72,7 +72,7 @@ test('頂端那一條：代號查得到、但手機名單不列的（ASN 自己�
 })
 
 test('名單上看得出停著等人選：固定句或第一次開啟的確認；登入、額度在等、離線、群組不算', () => {
-  for (const code of ['permission', 'trust', 'bypass_warning', 'usage_menu', 'other_account', 'plan_approval', 'question', 'question_view', 'held_message', 'attention', 'switch_model', 'first_run']) {
+  for (const code of ['permission', 'trust', 'bypass_warning', 'usage_menu', 'other_account', 'plan_approval', 'question', 'question_view', 'held_message', 'attention', 'switch_model', 'first_run', 'startup_ask']) {
     assert.equal(waitsChoice(friend({ psm: `背景工作 1 件・${label(code)}` })), true, code)
   }
   for (const code of ['login', 'usage_limit']) assert.equal(waitsChoice(friend({ psm: label(code) })), false, code)
