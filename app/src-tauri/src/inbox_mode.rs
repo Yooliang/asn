@@ -297,6 +297,7 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
         i.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         i
     };
+    let mut host = host_state::HostState::begin(&cfg.dir);
     let (mut roster_t, mut tick) = (every(cfg.roster_ms), every(250));
     roster_t.tick().await;
     tick.tick().await;
@@ -304,7 +305,6 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
     let mut own = InboxSelf::new(&cfg.dir);
     let mut cursors = crate::bridge::rooms::Cursors::load(&cfg.dir);
     let (mut step, mut retry_at): (usize, Option<u64>) = (0, None);
-    let mut host = host_state::HostState::begin(&cfg.dir);
     macro_rules! pull {
         ($why:expr) => {{
             let mail = pull_once(&*api, &mut store, &iso, &lg).await;
