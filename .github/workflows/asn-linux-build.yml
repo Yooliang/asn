@@ -585,7 +585,7 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/apt-cache
-          key: apt-cache-${{ runner.os }}-${{ hashFiles('ci/apt-build-packages.txt', 'ci/apt-install.sh') }}-${{ steps.aptkey.outputs.week }}
+          key: apt-cache-${{ runner.os }}-${{ runner.environment }}-${{ hashFiles('ci/apt-build-packages.txt', 'ci/apt-install.sh') }}-${{ steps.aptkey.outputs.week }}
 
       - name: 安裝系統依賴
         id: aptinstall
@@ -674,7 +674,7 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/apt-cache
-          key: apt-cache-${{ runner.os }}-${{ hashFiles('ci/apt-build-packages.txt', 'ci/apt-install.sh') }}-${{ steps.aptkey.outputs.week }}
+          key: apt-cache-${{ runner.os }}-${{ runner.environment }}-${{ hashFiles('ci/apt-build-packages.txt', 'ci/apt-install.sh') }}-${{ steps.aptkey.outputs.week }}
 
       - name: 安裝系統依賴
         id: aptinstall
