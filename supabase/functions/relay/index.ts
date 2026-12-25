@@ -1126,13 +1126,14 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
       }
     }
     if (action === "room_post") {
+      const { rpc } = deps;
       const roomId = typeof params.room === "string" ? params.room : "";
       const cid = parseClientId(params.client_id);
       if (!cid.ok) return json(400, { error: "bad_client_id" });
       deps.clientId = cid.id;
       const bind = async (ids: string[], seq: number) => { await bindAttachments({ rpc }, me.id, ids, { room: roomId, seq }); };
       const replay = async () => {
-        const dup = await findRoomPost(deps.rpc, me.id, roomId, cid.id);
+        const dup = await findRoomPost(rpc, me.id, roomId, cid.id);
         if (dup) await bind(parseAttachmentIds(params.attachment_ids) ?? [], dup.body.seq);
         return dup;
       };
