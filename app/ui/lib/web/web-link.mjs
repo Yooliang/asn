@@ -1,7 +1,7 @@
 import { createLinkLine, LINK_REST_MS, LINK_STEADY_MS } from '../link/link-line.mjs'
 import { getLocal, sessionStore, setLocal } from '../settings/local-prefs.mjs'
 import { BELL_EVENT } from './web-bell.mjs'
-import { createWebPace, PACE_EVENT } from './web-pace.mjs'
+import { createWebPace, PACE_EVENT, withList } from './web-pace.mjs'
 import { createResume, createResumeGate, createResumeStore, newsOf, newsOfFrame } from './web-resume.mjs'
 import { createTabSeat } from './web-tab.mjs'
 import { incoming, LINK_TOKEN_ACTION, outgoing } from './web-uplink.mjs'
@@ -30,7 +30,7 @@ export function createWebLink({
   makeChannel = typeof globalThis.BroadcastChannel === 'function' ? name => new globalThis.BroadcastChannel(name) : null,
   makeSocket,
   storage = sessionStore(),
-  setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = id => clearTimeout(id), now = () => Date.now(), random, onState = () => {}, log = console.warn,
+  setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = id => clearTimeout(id), now = () => Date.now(), random, onState = () => {}, bellUp = () => false, log = console.warn,
 }) {
   let node = ''
   let seat = null
@@ -63,7 +63,7 @@ export function createWebLink({
     log('[ASN]', again ? '剛重新連線，常駐連線又換到別處，過一陣子再自己連' : '常駐連線換到別處，先只用門鈴，過一陣子再自己連')
     settle(again ? 'off' : 'replaced')
   }
-  const pace = createWebPace({ steadyMs: LINK_STEADY_MS, now, show: p => { void emit(PACE_EVENT, p) }, tell: p => seat?.tell({ pace: p }) })
+  const pace = createWebPace({ steadyMs: LINK_STEADY_MS, now, show: p => { void emit(PACE_EVENT, withList(p, bellUp())) }, tell: p => seat?.tell({ pace: p }) })
   const ring = news => { void emit(BELL_EVENT, news) }
   const take = news => { ring(news); if (news.rooms) kept?.advance(news.rooms) }
   const announce = news => { take(news); seat?.tell(news) }
@@ -150,6 +150,7 @@ export function createWebLink({
     wake() { if (link && link.state() !== 'connected' && shown !== 'replaced') { closeLink(); openLink() } },
     retry() { if (link && link.state() !== 'connected') { closeLink(); pressedAt = now(); openLink() } },
     uplink: () => (uplinkOn && now() >= quietUntil && link?.state() === 'connected' ? { request: ask } : null),
+    bellLost: () => pace.retell(),
     state: () => link?.state() ?? (seat ? 'waiting' : 'off'),
   }
 }
