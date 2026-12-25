@@ -117,4 +117,42 @@ mod tests {
             assert!(!dest.exists() && !d.path().join("engine.tmp").exists(), "{to}");
         }
     }
+
+    #[test]
+    fn linux_engine_skips_entries_outside_the_folder() {
+        let d = tempfile::tempdir().unwrap();
+        let (tp, dest) = (d.path().join("e.tgz"), d.path().join("engine"));
+        make_tar(&tp, &[("whisper-cli", b"x"), ("libwhisper.so.1", b"x"), ("libsub/x.so", b"x"), ("lib..so", b"x"), ("libc:x.so", b"x")], &[]);
+        assert_eq!(extract_engine(&tp, &d.path().join("half"), &dest).unwrap(), 2);
+        let mut got: Vec<String> = std::fs::read_dir(&dest).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        got.sort();
+        assert_eq!(got, ["libwhisper.so.1", "whisper-cli"]);
+    }
+
+    #[test]
+    fn linux_engine_with_a_huge_file_is_refused() {
+        let d = tempfile::tempdir().unwrap();
+        let (tp, dest) = (d.path().join("e.tgz"), d.path().join("engine"));
+        let mut t = tar::Builder::new(flate2::write::GzEncoder::new(std::fs::File::create(&tp).unwrap(), flate2::Compression::fast()));
+        let mut h = tar::Header::new_gnu();
+        h.set_path("whisper-bin-ubuntu-x64/libbig.so").unwrap();
+        h.set_size(64 * 1024 * 1024 + 1);
+        h.set_cksum();
+        t.append(&h, &b"x"[..]).unwrap();
+        t.into_inner().unwrap().finish().unwrap();
+        assert!(extract_engine(&tp, &d.path().join("half"), &dest).unwrap_err().contains("異常大"));
+        assert!(!dest.exists() && !d.path().join("half").exists());
+    }
+
+    #[test]
+    fn linux_engine_without_the_program_keeps_the_one_already_there() {
+        let d = tempfile::tempdir().unwrap();
+        let (tp, dest) = (d.path().join("e.tgz"), d.path().join("engine"));
+        std::fs::create_dir_all(&dest).unwrap();
+        std::fs::write(dest.join("whisper-cli"), b"old").unwrap();
+        make_tar(&tp, &[("libwhisper.so.1", b"x")], &[]);
+        assert!(extract_engine(&tp, &d.path().join("half"), &dest).unwrap_err().contains("找不到辨識引擎"));
+        assert_eq!(std::fs::read(dest.join("whisper-cli")).unwrap(), b"old");
+        assert!(!d.path().join("half").exists());
+    }
 }
