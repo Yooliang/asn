@@ -16,7 +16,7 @@ export const SECURITY_TEXT = Object.freeze({
   launchHead: '開新夥伴',
   remoteLaunchPhone: '允許我的其他設備替你的電腦開新夥伴',
   remoteLaunchOff: '從這支手機關掉後，這支手機也不能再替電腦開新夥伴；要用時在這裡打開。',
-  remoteLaunchNote: '打開後，你自己的其他設備（手機、別台電腦）可以替你的電腦開新夥伴、看畫面。改一次，你所有的電腦都照這個做。',
+  remoteLaunchNote: '打開後，你自己的其他設備（手機、別台電腦）可以替你的電腦開新夥伴、看畫面。改一次，同一個帳號、已更新到新版 ASN 的電腦都照這個做。',
   limitsHead: '開新夥伴的資料夾與次數',
   webIdleHead: WEB_IDLE_TEXT.title,
   viewHead: '遠端查看與操作',

@@ -134,7 +134,8 @@ pub fn execute(data_dir: &Path, cmd: RemoteCmd) -> Result<String, String> {
                 PHONES_UNREADABLE.to_string()
             });
             let key_line = crate::key_bind::status_line(crate::key_bind::read_state(data_dir));
-            Ok(format!("{}\n{key_line}\n{phones}", status_text(&bridge::read_settings(data_dir))))
+            let pending = crate::settings::account_security::pending_note(crate::settings::account_security::known(data_dir)).map(|n| format!("{n}\n")).unwrap_or_default();
+            Ok(format!("{pending}{}\n{key_line}\n{phones}", status_text(&bridge::read_settings(data_dir))))
         }
         RemoteCmd::ForgetPhone(who) => forget_phone(data_dir, &who),
         RemoteCmd::Pair(_) => Err(PAIR_NEEDS_BACKEND.to_string()),
@@ -226,7 +227,10 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         bridge::update_settings(d.path(), |s| { s.allow_remote_launch = false; s.mobile_view_off = true; s.perm_phone_off = true; }).unwrap();
         let t = execute(d.path(), RemoteCmd::Status).unwrap();
-        assert!(t.contains("遠端管理（全帳號）：開") && t.contains("手機可看（全帳號）：開") && t.contains("選項框傳到手機（全帳號）：開"), "沒有帳號值照起始值，不看這台舊的設定：{t}");
+        assert!(t.starts_with("還沒從帳號讀到安全性設定") && t.contains("遠端管理（全帳號）：關") && t.contains("手機可看（全帳號）：關") && t.contains("選項框傳到手機（全帳號）：關"), "還沒讀到帳號值，這台原本關著的不打開，並說明還沒讀到：{t}");
+        assert!(crate::settings::account_security::save_from(d.path(), &serde_json::json!({ "security": {} })));
+        let t = execute(d.path(), RemoteCmd::Status).unwrap();
+        assert!(!t.contains("還沒從帳號讀到") && t.contains("遠端管理（全帳號）：開") && t.contains("手機可看（全帳號）：開") && t.contains("選項框傳到手機（全帳號）：開"), "讀到帳號值照帳號值，不看這台舊的設定：{t}");
         crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
         crate::settings::account_security::put(d.path(), "mobile_view", false).unwrap();
         let t = execute(d.path(), RemoteCmd::Status).unwrap();
@@ -253,6 +257,7 @@ mod tests {
         assert!(execute(d.path(), RemoteCmd::Status).unwrap().ends_with(NO_PHONES));
         device_id::live::pair_phone(d.path(), "P1", "甲的手機", "pkA", 1_765_526_400_000).unwrap();
         device_id::live::see(d.path(), "P2", "只看過", "pkB", 1_765_526_400_000).unwrap();
+        crate::settings::account_security::put(d.path(), "remote_launch", true).unwrap();
         let t = execute(d.path(), RemoteCmd::Status).unwrap();
         assert!(t.contains("遠端管理（全帳號）：開"), "{t}");
         assert!(t.contains("已配對的手機（1 支；要忘記一支：asn-bridge remote forget-phone"), "{t}");

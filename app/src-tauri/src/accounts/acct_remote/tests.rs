@@ -726,16 +726,16 @@ async fn 沒允許切換帳號_別台送來的一律拒絕_回報原因_不交�
 }
 
 #[test]
-fn _5998_允許切換帳號_照帳號值_沒有帳號值照起始值開_這台舊的設定不再讀() {
+fn _5998_允許切換帳號_照帳號值_還沒讀到不比這台原本的寬_讀到後這台舊的設定不再讀() {
     let d = tempfile::tempdir().unwrap();
-    assert!(allow_switch(d.path()), "沒有帳號值＝起始值（開）");
-    set_allow_switch(d.path(), false).unwrap();
-    set_trust_signed(d.path(), false).unwrap();
-    assert!(allow_switch(d.path()), "這台舊的設定不再讀");
-    crate::settings::account_security::put(d.path(), "allow_switch", false).unwrap();
-    assert!(!allow_switch(d.path()));
-    crate::settings::account_security::put(d.path(), "allow_switch", true).unwrap();
-    assert!(allow_switch(d.path()));
+    assert!(allow_switch(d.path()), "還沒讀到帳號值、這台原本也允許：照起始值（開）");
+    (set_allow_switch(d.path(), false).unwrap(), set_trust_signed(d.path(), false).unwrap());
+    assert!(!allow_switch(d.path()), "還沒讀到帳號值：這台原本關著就不打開");
+    assert!(std::fs::write(crate::settings::account_security::cache_path(d.path()), "{壞").is_ok() && !allow_switch(d.path()), "副本壞了一樣不放寬");
+    for on in [true, false, true] {
+        crate::settings::account_security::put(d.path(), "allow_switch", on).unwrap();
+        assert_eq!(allow_switch(d.path()), on, "讀到帳號值後，這台舊的設定不再讀");
+    }
 }
 
 #[tokio::test]

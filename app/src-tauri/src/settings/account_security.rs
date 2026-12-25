@@ -1,5 +1,6 @@
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const START_JSON: &str = include_str!("../../../../supabase/functions/_shared/account_security_start.json");
 pub const CACHE_FILE: &str = "account-security.json";
@@ -11,6 +12,12 @@ pub struct AccountSecurity {
     pub perm_phone: bool,
     pub remote_control: bool,
     pub allow_switch: bool,
+}
+
+impl AccountSecurity {
+    pub const fn all(on: bool) -> Self {
+        Self { remote_launch: on, mobile_view: on, perm_phone: on, remote_control: on, allow_switch: on }
+    }
 }
 
 fn start_map() -> Map<String, Value> {
@@ -27,6 +34,15 @@ pub fn start() -> AccountSecurity {
     resolve(&Map::new())
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Known {
+    Read,
+    NotYet,
+    Unreadable,
+}
+
+static BROKEN_LOGGED: AtomicBool = AtomicBool::new(false);
+
 pub fn security_in(v: &Value) -> Option<Map<String, Value>> {
     v.get("security").and_then(Value::as_object).filter(|m| m.values().all(Value::is_boolean)).cloned()
 }
@@ -37,7 +53,7 @@ pub fn cache_path(data_dir: &Path) -> PathBuf {
 
 pub fn save(data_dir: &Path, security: &Map<String, Value>) -> Result<(), String> {
     let text = Value::Object(security.clone()).to_string();
-    super::atomic::write(&cache_path(data_dir), text.as_bytes(), super::atomic::STATE).map_err(|e| {
+    super::atomic::write(&cache_path(data_dir), text.as_bytes(), super::atomic::STATE).map(|()| BROKEN_LOGGED.store(false, Ordering::SeqCst)).map_err(|e| {
         elog!("[ASN] 帳號安全性設定存不進這台（{e}）");
         "帳號的安全性設定存不進這台電腦".to_string()
     })
@@ -58,11 +74,49 @@ pub fn forget(data_dir: &Path) -> Result<(), String> {
     }
 }
 
+pub fn read(data_dir: &Path) -> (AccountSecurity, Known) {
+    let text = match std::fs::read_to_string(cache_path(data_dir)) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (start(), Known::NotYet),
+        Err(e) => return broken(&e.to_string()),
+    };
+    match serde_json::from_str::<Value>(&text).ok().as_ref().and_then(Value::as_object) {
+        Some(m) if m.values().all(Value::is_boolean) => (resolve(m), Known::Read),
+        _ => broken("格式不對"),
+    }
+}
+
+fn broken(why: &str) -> (AccountSecurity, Known) {
+    if !BROKEN_LOGGED.swap(true, Ordering::SeqCst) {
+        elog!("[ASN] 帳號安全性設定的副本讀不出來（{why}），先照這台原本的設定、不放寬，等向後台讀到再照帳號值");
+    }
+    (start(), Known::Unreadable)
+}
+
+#[cfg(test)]
 pub fn current(data_dir: &Path) -> AccountSecurity {
-    let cached = std::fs::read_to_string(cache_path(data_dir)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
-    match cached.as_ref().and_then(Value::as_object) {
-        Some(m) if m.values().all(Value::is_boolean) => resolve(m),
-        _ => start(),
+    read(data_dir).0
+}
+
+pub fn no_looser(read: (AccountSecurity, Known), local: AccountSecurity) -> AccountSecurity {
+    let (a, k) = read;
+    if k == Known::Read {
+        return a;
+    }
+    AccountSecurity { remote_launch: a.remote_launch && local.remote_launch, mobile_view: a.mobile_view && local.mobile_view, perm_phone: a.perm_phone && local.perm_phone, remote_control: a.remote_control && local.remote_control, allow_switch: a.allow_switch && local.allow_switch }
+}
+
+pub const LOCAL_ALL_ON: AccountSecurity = AccountSecurity::all(true);
+
+pub fn known(data_dir: &Path) -> Known {
+    read(data_dir).1
+}
+
+pub fn pending_note(k: Known) -> Option<&'static str> {
+    match k {
+        Known::Read => None,
+        Known::NotYet => Some("還沒從帳號讀到安全性設定，這幾項先照這台原本的設定，原本關著的不會打開，連上後台讀到就照帳號的值。"),
+        Known::Unreadable => Some("這台存的帳號安全性設定讀不出來，這幾項先照這台原本的設定，原本關著的不會打開，向後台重新讀到就照帳號的值。"),
     }
 }
 

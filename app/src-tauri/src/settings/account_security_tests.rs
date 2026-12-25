@@ -9,11 +9,29 @@ fn 起始值只讀後台那一份檔_遠端控制關_開新夥伴查看終端權
 }
 
 #[test]
-fn 沒有帳號值時用起始值_不看這台舊的設定檔() {
+fn 三種情況分開_沒有副本是還沒讀到_副本壞了是讀不出來_後台回空的照起始值且算讀到() {
     let d = tempfile::tempdir().unwrap();
-    std::fs::write(d.path().join("bridge.json"), r#"{"allow_remote_launch":false,"mobile_view_off":true,"perm_phone_off":true}"#).unwrap();
-    assert_eq!(current(d.path()), start());
+    assert_eq!(read(d.path()), (start(), Known::NotYet));
+    std::fs::write(cache_path(d.path()), "{壞").unwrap();
+    assert_eq!(read(d.path()), (start(), Known::Unreadable));
+    assert!(save_from(d.path(), &json!({ "security": {} })));
+    assert_eq!(read(d.path()), (start(), Known::Read));
+    assert!(pending_note(Known::Read).is_none());
+    for k in [Known::NotYet, Known::Unreadable] {
+        assert!(pending_note(k).is_some_and(|n| n.contains("原本關著的不會打開")), "{k:?}");
+    }
 }
+
+#[test]
+fn 還沒讀到時不比這台原本的寬_讀到後只照帳號值() {
+    let local = AccountSecurity { remote_launch: false, mobile_view: true, perm_phone: false, remote_control: true, allow_switch: true };
+    let s = start();
+    for k in [Known::NotYet, Known::Unreadable] {
+        assert_eq!(no_looser((s, k), local), AccountSecurity { remote_launch: false, mobile_view: true, perm_phone: false, remote_control: false, allow_switch: true }, "{k:?}");
+    }
+    assert_eq!(no_looser((s, Known::Read), local), s);
+}
+
 
 #[test]
 fn 存下後台回的帳號值_之後照帳號值_缺的鍵補起始值() {
@@ -31,9 +49,9 @@ fn 後台回的格式不對就不存_壞掉的快取當沒有() {
     }
     assert!(!cache_path(d.path()).exists());
     std::fs::write(cache_path(d.path()), "{壞").unwrap();
-    assert_eq!(current(d.path()), start());
+    assert_eq!(known(d.path()), Known::Unreadable);
     std::fs::write(cache_path(d.path()), r#"{"remote_launch":1}"#).unwrap();
-    assert_eq!(current(d.path()), start());
+    assert_eq!(known(d.path()), Known::Unreadable);
 }
 
 #[test]
@@ -42,7 +60,7 @@ fn 換帳號不沿用上一個帳號的值_清掉副本後照起始值() {
     assert!(save_from(d.path(), &json!({ "security": { "remote_control": true, "remote_launch": false } })));
     assert_ne!(current(d.path()), start());
     forget(d.path()).unwrap();
-    assert_eq!(current(d.path()), start());
+    assert_eq!(read(d.path()), (start(), Known::NotYet));
     forget(d.path()).unwrap();
     std::fs::create_dir(cache_path(d.path())).unwrap();
     assert!(forget(d.path()).is_err(), "清不掉要回錯，不能當成清好了");

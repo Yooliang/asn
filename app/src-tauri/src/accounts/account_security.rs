@@ -38,14 +38,15 @@ pub async fn auth_account_security_get(app: State<'_, crate::App>, auth: State<'
 #[tauri::command]
 pub async fn auth_account_security_set(app: State<'_, crate::App>, auth: State<'_, AuthState>, key: String, on: bool) -> Result<Value, String> {
     if !security_key_ok(&key) {
-        return Err("沒有這個設定，請重新整理再試".into());
+        return Err("沒有這個設定，請關掉這一頁再打開一次".into());
     }
     let c = ctx()?;
     let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     let v = call(&c.client, &c.relay_url, &token, "account_settings", None, json!({ "security": { key.as_str(): on } })).await?;
     let m = saved_as(&v, &key, on)?;
     crate::settings::account_security::save_from(&app.data_dir, &v);
-    crate::perm_remote::set_user_off(!crate::settings::account_security::current(&app.data_dir).perm_phone);
+    #[cfg(desktop)]
+    crate::bridge::refresh_perm_phone(&app.data_dir);
     Ok(Value::Object(m))
 }
 
