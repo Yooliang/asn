@@ -13,7 +13,10 @@ const KEEP_CHARS = 200_000
 const keptOpts = ({ voice, replySeq, clientId } = {}) => ({ ...(voice === true ? { voice } : {}), ...(Number.isInteger(replySeq) ? { replySeq } : {}), ...(typeof clientId === 'string' && clientId ? { clientId } : {}) })
 
 export const createPostText = ({ hub, getCore }) => async (id, text, opts) => {
-  if (isRoomChat(id)) return (await hub.post(roomIdOf(id), text, { replySeq: opts?.replySeq, clientId: opts?.clientId, sent: opts?.sent })) ? { ok: true } : { ok: false, error: hub.st.note }
+  if (isRoomChat(id)) {
+    opts?.after?.(hub.raw(roomIdOf(id))?.last_seq)
+    return (await hub.post(roomIdOf(id), text, { replySeq: opts?.replySeq, clientId: opts?.clientId, sent: opts?.sent })) ? { ok: true } : { ok: false, error: hub.st.note }
+  }
   const r = await getCore().send(id, text, { ...opts, keep: true })
   if (r.ok) return r
   console.info('[ASN] send failed', r.error)
@@ -21,16 +24,35 @@ export const createPostText = ({ hub, getCore }) => async (id, text, opts) => {
 }
 
 export function createUnsent({ post, changed = () => {}, now = () => Date.now(), newId = () => globalThis.crypto?.randomUUID?.() }) {
-  const kept = new Map()
+  const kept = new Map(), confirmed = new Map()
   let last = 0
-  const rows = (id, log = []) => (kept.get(id) ?? []).filter(e => !e.seq || !log.some(m => m.seq === e.seq)).map(({ n, text, why, busy, first, t }) => ({ k: 'unsent', id: `unsent-${n}`, n, text, why, busy, first, t }))
+  const confirmedOf = id => confirmed.get(id) ?? confirmed.set(id, new Set()).get(id)
+  function noteArrived(id, log) {
+    const list = kept.get(id) ?? []
+    const taken = new Set([...confirmedOf(id), ...list.map(e => e.back)])
+    for (const e of list) {
+      if (e.back || e.seq || !Number.isInteger(e.after)) continue
+      e.back = log.find(m => m.k === 'me' && m.seq > e.after && m.text === e.text && !taken.has(m.seq))?.seq
+      taken.add(e.back)
+    }
+  }
+  function rows(id, log = []) {
+    noteArrived(id, log)
+    return (kept.get(id) ?? []).filter(e => !e.back && !log.some(m => e.seq && m.seq === e.seq)).map(({ n, text, why, busy, first, t }) => ({ k: 'unsent', id: `unsent-${n}`, n, text, why, busy, first, t }))
+  }
   const find = (id, n) => kept.get(id)?.find(e => e.n === n)
   const drop = (id, n) => kept.set(id, (kept.get(id) ?? []).filter(e => e.n !== n))
   async function attempt(id, e) {
     e.busy = true
     changed(id)
-    const sent = seq => { if (Number.isInteger(seq)) e.seq = seq; else drop(id, e.n) }
-    const r = await post(id, e.text, { ...e.opts, sent })
+    const sent = seq => {
+      if (!Number.isInteger(seq)) return drop(id, e.n)
+      e.seq = seq
+      confirmedOf(id).add(seq)
+      for (const other of kept.get(id)) if (other !== e && other.back === seq) other.back = undefined
+    }
+    const after = seq => { if (Number.isInteger(seq)) e.after ??= seq }
+    const r = await post(id, e.text, { ...e.opts, sent, after })
     const ok = r?.ok !== false
     e.busy = e.first = false
     if (ok) drop(id, e.n)
@@ -54,16 +76,17 @@ export function createUnsent({ post, changed = () => {}, now = () => Date.now(),
   }
   function saved() {
     let left = KEEP_CHARS
-    const all = [...kept].flatMap(([id, l]) => l.filter(e => !e.seq).map(({ text, opts, why, busy, t }) => ({ id, text, opts: keptOpts(opts), why: busy ? '' : why, t })))
+    const all = [...kept].flatMap(([id, l]) => l.filter(e => !e.seq && !e.back).map(({ text, opts, why, busy, t, after }) => ({ id, text, opts: keptOpts(opts), why: busy ? '' : why, t, ...(after >= 0 && { after, confirmed: [...confirmedOf(id), ...l.flatMap(e => e.back ?? [])].filter(seq => seq > after) }) })))
     const unsent = all.sort((a, b) => b.t - a.t).slice(0, KEEP_ROWS).filter(e => (left -= e.text.length) >= 0).reverse()
     return unsent.length ? { unsent } : {}
   }
   function restore(list) {
     const good = (Array.isArray(list) ? list : []).filter(e => e && typeof e.id === 'string' && e.id && typeof e.text === 'string' && e.text)
     const back = new Map()
-    for (const { id, text, opts, why, t } of good) {
+    for (const { id, text, opts, why, t, after, confirmed: known } of good) {
       last += 1
-      const e = { n: last, text, opts: { clientId: newId(), ...keptOpts(opts ?? {}) }, why: typeof why === 'string' && why ? why : UNSENT_TEXT.cut, busy: false, first: false, t: Number.isFinite(t) ? t : now() }
+      for (const seq of Array.isArray(known) ? known : []) confirmedOf(id).add(seq)
+      const e = { n: last, text, opts: { clientId: newId(), ...keptOpts(opts ?? {}) }, why: typeof why === 'string' && why ? why : UNSENT_TEXT.cut, busy: false, first: false, t: Number.isFinite(t) ? t : now(), after: Number.isInteger(after) ? after : undefined }
       back.set(id, [...(back.get(id) ?? []), e])
     }
     for (const [id, l] of back) { kept.set(id, [...l, ...(kept.get(id) ?? [])]); changed(id) }
