@@ -50,10 +50,10 @@ export function remotePiModelsFor(node) {
   const pm = remoteLaunchers.value[node]?.pi_models
   return Array.isArray(pm) && pm.length ? async () => pm : null
 }
-export const remoteMachines = ref({})   // node → { platform, launch_closed_reason }（0.2 H2：沒開放時說明怎麼開，或那台自己寫的原因）
-watch(remoteMachines, m => setNodePlatforms(m, { node: info.node, phone: isPhone }), { immediate: true })   // 手機還是電腦只有 node-platform.mjs 一份判斷（#1829）
-export const launchPending = ref([])     // 啟動中列
-export const launchTrack = ref([])       // { id, node, name, profile } 遠端 launch uuid
+export const remoteMachines = ref({})
+watch(remoteMachines, m => setNodePlatforms(m, { node: info.node, phone: isPhone }), { immediate: true })
+export const launchPending = ref([])
+export const launchTrack = ref([])
 export const launchNotice = reactive({ open: false, title: '', body: '', logPath: '', goId: '' })
 const launchLogPaths = reactive({ bridgeLog: '', machineDir: '' })
 if (caps.bridge) void logViewApi.relayLogPaths().then(p => { if (p) Object.assign(launchLogPaths, p) }).catch(e => console.warn('[ASN] 讀不到記錄路徑', String(e?.message ?? e)))
