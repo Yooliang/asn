@@ -42,7 +42,7 @@ test('打包機的清單裝了這兩個模組', () => {
 test('平常建置和發版，打完包的下一步就檢查', () => {
   for (const [name, job] of [['asn-linux-build.yml', 'build'], ['asn-release-linux.yml', 'linux']]) {
     const steps = stepsOf(jobsOf(fs.readFileSync(path.join(root, '.github/workflows', name), 'utf8'))[job])
-    const built = steps.findIndex(s => /retry-external\.sh.* npm run build$/m.test(s.run ?? ''))
+    const built = steps.findIndex(s => /retry-external\.sh.* npm run build -- --verbose$/m.test(s.run ?? ''))
     assert.ok(built >= 0, name)
     assert.match(steps[built + 1].run, /ci\/check-appimage\.sh/, name)
   }
