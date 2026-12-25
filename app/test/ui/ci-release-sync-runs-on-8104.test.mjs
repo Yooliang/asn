@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
+import { SAME_REPO } from '../helpers/pack-runs-on.mjs'
 
 const DIR = new URL('../../../.github/workflows/', import.meta.url)
 const SELF = ['self-hosted', 'gcp-trial']
@@ -42,6 +43,7 @@ const CASES = [
   ['push 到 main', { event: 'push', ref: 'refs/heads/main' }, true],
   ['push 到 release/sync-*', { event: 'push', ref: 'refs/heads/release/sync-0.4.16' }, false],
   ['手動觸發', { event: 'workflow_dispatch', ref: 'refs/heads/main' }, false],
+  ['pull_request_target 事件', { event: 'pull_request_target', head: 'pack/auto-1', headRepo: REPO, ref: 'refs/heads/main' }, false],
 ]
 
 const problemsOf = files => {
@@ -86,6 +88,6 @@ test('#8104 守門本身會紅：退回只放行合併包、放寬成所有 rele
   assert.ok(bad(RELEASE, '') > 0, '退回只放行合併包')
   assert.ok(bad("'release/sync-'", "'release/'") > 0, '放寬成所有 release/')
   assert.ok(bad("'release/sync-'", "'sync-'") > 0, '縮成 sync-')
-  assert.ok(bad(' && github.event.pull_request.head.repo.full_name == github.repository', '') > 0, '拿掉只認本倉庫')
+  assert.ok(bad(SAME_REPO, '') > 0, '拿掉只認本倉庫')
   assert.ok(bad("github.ref == 'refs/heads/main'", "startsWith(github.ref, 'refs/heads/')") > 0, '主線條件放寬成任何分支的 push')
 })
