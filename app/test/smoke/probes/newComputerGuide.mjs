@@ -92,7 +92,9 @@ export const newComputerGuideProbeSource = ({ kind = 'blank', page = 'partners' 
     await real({ click: at(rowOf('codex').querySelector('button')) }, 400);
     const lg = calls('ai_cli_login');
     if (lg.length !== b0 + 1 || !lg[lg.length - 1][1] || lg[lg.length - 1][1].toolId !== 'codex') return { ok: false, why: '按 Codex 的「登入」應該呼叫 ai_cli_login（toolId codex）：' + JSON.stringify(lg.slice(b0)) };
-    // 開一個視窗：Claude、Gemini 各一次
+    globalThis.__smokeOverride = { codex_account_current: { email: 'codex@example.com', plan: 'plus' } };
+    await real({ click: at([...card().querySelectorAll('.ng-recheck')].find(vis)) }, 300);
+    if ((bad = await expectRow('codex', ['開一個視窗']))) return { ok: false, why: 'Codex 登入好、按「重新檢查」之後沒有變成可開視窗：' + bad };
     ${CLICK_CLAUDE_ROW_500_JS}
     ${CHECK_DLG_CLAUDE_GUARD_JS}
     await real({ click: at(rowOf('gemini').querySelector('button')) }, 500);
