@@ -46,6 +46,7 @@ impl Core {
             } else {
                 self.known.note_mode(&session, &perm);
             }
+            self.known.note_home(&session, &id, &cwd);
             self.known.set_facts(&id, super::known::WindowFacts { session, cwd, asn_opened, perm, hidden });
         }
     }

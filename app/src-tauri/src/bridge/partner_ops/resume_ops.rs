@@ -58,14 +58,14 @@ impl PartnerOps {
                 .collect();
             return failed(crate::launch::stuck_resume::resume_block_hint(os, &self.env.session_partners(sid), &live, sid, self.env.now_ms()));
         }
-        // 有 Claude 資料夾讀不開、這段對話可能正開在那邊：不開第二個（asn#3061）
-        if crate::claude_dirs::may_be_open_unseen(&self.dirs.sessions, sid) && find_transcript_cwd(&self.dirs.projects, sid).is_some() {
+        let recorded = find_transcript_cwd(&self.dirs.projects, sid);
+        let fresh = recorded.is_none();
+        let from = recorded.or_else(|| self.never_talked_cwd(&partner, sid));
+        if from.is_some() && crate::claude_dirs::may_be_open_unseen(&self.dirs.sessions, sid) {
             self.log.line(&format!("resume refused: session={sid}, a Claude sessions folder is unreadable"));
             return failed(crate::claude_dirs::UNSEEN_REFUSAL);
         }
-        let recorded = find_transcript_cwd(&self.dirs.projects, sid);
-        let fresh = recorded.is_none();
-        let Some(cwd) = recorded.or_else(|| self.never_talked_cwd(&partner, sid)) else {
+        let Some(cwd) = from else {
             if let Some(found) = self.find_pi_session(sid) {
                 if let Some(refused) = self.refuse_foreign_session(&partner, inherit.as_ref()) {
                     return refused;
@@ -203,8 +203,7 @@ impl PartnerOps {
         if crate::launch::resume::has_transcript(&self.dirs.projects, sid, None) {
             return None;
         }
-        let me = self.env.known_names()?.entries().into_iter().find(|e| e.id.as_ref() == Some(id) && e.engine == "claude" && e.facts.session == sid)?;
-        Some(me.facts.cwd).filter(|cwd| !cwd.trim().is_empty())
+        self.env.known_names()?.home_of(sid, id)
     }
 
     pub(super) fn pi_no_record_reason(&self, sid: &str) -> Option<&'static str> {
