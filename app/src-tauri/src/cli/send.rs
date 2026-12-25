@@ -1,11 +1,9 @@
-use super::caller::{backend, find_caller, identity, partner_for_reading, relay, whoami, Caller};
+use super::caller::{backend, find_caller, identity, relay, whoami, Caller};
 use super::env::Env;
 use super::upload::{attachment_text, prepare_files, tall_image_hint, upload_items, EXIT_ATTACH_MISSING, MAX_FILES};
 use super::{Fail, Io, R};
 use crate::attach::{missing_attachment_names, missing_attachments_message};
 use crate::bridge::core::sent_mark_name;
-use crate::ledger_desk::ledger_answered;
-use crate::ledger_files::Ledger;
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -126,11 +124,6 @@ pub fn mark_replied(work_dir: &Path, mail_id: &str, now: u64) {
     if std::fs::create_dir_all(&d).is_ok() {
         let _ = std::fs::write(d.join(mail_id), now.to_string());
     }
-}
-
-fn note_answered(env: &Env, me: &Caller, mail_id: &str, now: i64) -> Option<String> {
-    let member = format!("p:{}", partner_for_reading(env, me)?);
-    ledger_answered(&Ledger::at(&env.relay_home), &member, mail_id, now)["error"].as_str().map(str::to_string)
 }
 
 pub fn mark_sent(work_dir: &Path, from: &str, to_node: &str, to_agent: &str, now: u64) {
@@ -270,9 +263,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         };
         if let Some(r) = &a.reply_to {
             mark_replied(&id.work_dir, r, now);
-            if let Some(why) = note_answered(env, &me, r, now as i64) {
-                io.errln(&format!("回信已經寄出，但這台的收信帳本沒有記到（{why}）；同一封再交給你時不用再回。"));
-            }
+            super::ledger_cmd::answered(env, &id.node, &me, r, io);
         }
         mark_sent(&id.work_dir, &me.name, &to_node, &to_agent, now);
         io.outln(&format!("sent id={} to={shown} from={}/{}", r.get("id").and_then(Value::as_str).unwrap_or("?"), id.node, me.name));

@@ -1,6 +1,7 @@
 import type { Register } from 'claude-code'
 import { bashTargets, buildSendArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, type SendConfig, type StopLike } from './lib'
 import { createOutbox, createTurns, failedText, isOwner, MISSED_BODY, noticeBody, ownerNote, remindText, type Mail, type OutboxIo, type SegmentOutcome } from './turns'
+import { createLetters } from './letters'
 import { ABANDONED_NOTE, createControl, POLL_MS, SUBMIT_AS_USER, SUBMIT_WAIT } from './control'
 import { agentsWithin, createStatus, effortOf, effortSaid, questionDetail, questionPrompt } from './status'
 
@@ -34,6 +35,7 @@ export const register: Register = (on, options) => {
   let ctlTimer: { cancel: () => void } | undefined
   const turns = createTurns()
   const outbox = createOutbox(turns)
+  const letters = createLetters(turns.where)
   let stopSeen: StopLike | undefined
   const cfg = () => ({ asnCliPath: str('asn_cli_path') })
   let mailboxSeen: string | undefined
@@ -96,6 +98,7 @@ export const register: Register = (on, options) => {
     const ownerMail = forwarded !== undefined ? ownerMailFromText(forwarded) : queued ? undefined : ownerMailFromText(text)
     const owners = phoned ? ownerNote(phoned.mail) : relayed && isOwner(relayed.from) ? ownerNote(relayed) : ownerMail ? ownerNote(ownerMail) : undefined
     const merged = turns.appended(text, queued, forwarded === undefined ? undefined : trackFromText(forwarded, ''))
+    void st.setLetters(statusIo($), letters.moved())
     const note = [owners, merged].filter(Boolean).join('\n\n')
     if (queued || ownerMail) await outbox.remember(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), ownerMail?.from ?? turns.lastOwner()?.from)
     const last = blocks.map(b => b.type).lastIndexOf('text')
@@ -114,6 +117,7 @@ export const register: Register = (on, options) => {
         void st.heartbeat({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() })
         void ctl.poll({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage(), run: (command, args) => $.command.run({ command, args }), submit: async (text, mail) => {
           const entry = mail ? turns.expect(text, mail) : undefined
+          if (entry && mail?.track) letters.follow(mail.id)
           const unphone = turns.phone(text, mail)
           const forget = () => {
             unphone()
@@ -211,6 +215,7 @@ export const register: Register = (on, options) => {
       await outbox.remember(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), ownerMailFromText(unwrapDelivery(e.text, box))?.from ?? turns.lastOwner()?.from)
     }
     if (e.agentId === undefined) st.turnStart({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() }, e.turnId)
+    if (e.agentId === undefined) void st.setLetters(statusIo($), letters.moved())
     return next(e)
   }).catch(($, e, next) => next(e))
 
@@ -226,7 +231,9 @@ export const register: Register = (on, options) => {
     if (e.agentId === undefined) st.turnComplete({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() }, e.reason)
     const failed = e.agentId === undefined && outbox.busy(e.turnId) ? await outbox.end(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), e.turnId) : []
     const closed = e.agentId === undefined ? turns.close(e.turnId) : undefined
+    const entered = letters.entered(closed?.here.map(i => i.id) ?? [])
     const unsent = e.reason === 'answer' ? failed : []
+    void st.setLetters(statusIo($), entered)
     if (closed || unsent.length > 0) {
       const send = async (t: Mail, body: string, expectsReply: boolean) => {
         const c = await resolveCli(cfg(), () => $.env.get('LOCALAPPDATA'), p => $.fs.stat(p) as never)
@@ -252,6 +259,7 @@ export const register: Register = (on, options) => {
           const missed = async () => {
             $.ui.log('asn 回信提醒送不出去，改寄通知給寄件人')
             for (const m of turns.giveUp(out.remind)) await send(m, noticeBody(MISSED_BODY, m.count), false)
+            void st.setLetters(statusIo($), letters.moved())
           }
           void Promise.resolve()
             .then(() => $.prompt.submit({ text: asks.join('\n\n') }))
@@ -265,6 +273,7 @@ export const register: Register = (on, options) => {
         } catch {}
       }
     }
+    if (e.agentId === undefined) void st.setLetters(statusIo($), letters.moved())
     return next(e)
   }).catch(($, e, next) => next(e))
 

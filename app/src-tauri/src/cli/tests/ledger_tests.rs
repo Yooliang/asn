@@ -123,3 +123,57 @@ fn _5162_參數不對講出來() {
     }
     assert_eq!(go(&f.env, &["ledger", "--help"], "").0, 0);
 }
+
+fn answered(seat: &str, by: Option<&str>) -> (Fx, Vec<String>, serde_json::Value) {
+    let mut f = desk(seat);
+    let back = backend(200);
+    f.env.relay_url = Some(back.url());
+    let ledger = Ledger::at(&f.env.relay_home);
+    let (w, book, now) = (ledger.writer().unwrap(), json!({ "room": ROOM }), crate::heartbeat::now_ms() as i64);
+    let third = json!([{ "seq": 3, "at": "2026-12-24T00:00:00Z", "from": "u:1", "from_name": "小明", "body": "回我", "for_me": true, "legacy_id": LETTER }]);
+    let got = ledger_accept(&w, &book, &json!({ "views": { seat: third }, "since": 2, "seen_from": 0, "last_seq": 3, "full": false }));
+    assert_eq!(got["ok"], true, "{got}");
+    if let Some(by) = by {
+        assert_eq!(crate::ledger_hand::ledger_take(&ledger, &book, seat, 3, by, now)["ok"], true);
+    }
+    let (c, _, err) = go(&f.env, &["send", "--to", "PC1", "--body", "好了", "--reply-to", &LETTER.to_uppercase(), "--no-reply"], "");
+    assert_eq!((c, err.as_str()), (0, ""));
+    let rooms = ledger.root.join("rooms");
+    let log = std::fs::read_to_string(rooms.join(format!("{ROOM}.ledger.jsonl"))).unwrap_or_default();
+    let events = lines(&log).iter().map(|e| e["e"].as_str().unwrap().to_string()).collect();
+    let state = serde_json::from_str(&std::fs::read_to_string(rooms.join(format!("{ROOM}.state.json"))).unwrap()).unwrap();
+    (f, events, state)
+}
+
+const LETTER: &str = "0000000a-0000-0000-0000-000000000003";
+
+#[test]
+fn _5162_自己領的信_用寄信指令回了就記做完_不用再下一次指令_先記做完再記回了() {
+    let seat = format!("p:{ME}");
+    let (_f, events, state) = answered(&seat, Some("cli-1"));
+    assert_eq!(events, ["claimed", "done", "replied"]);
+    assert_eq!(state["seats"][&seat]["cursor"]["acked_ahead"], json!([[3, 3]]));
+    let (_f, events, _) = answered(&seat, None);
+    assert_eq!(events, ["done", "replied"], "沒領就先回的也算");
+}
+
+#[test]
+fn _5162_收發室正拿著的那封_回信時不搶著記做完_由收發室等那一輪() {
+    let (_f, events, _) = answered(&format!("p:{ME}"), Some(crate::ledger_hand::BRIDGE));
+    assert_eq!(events, ["claimed"]);
+}
+
+#[test]
+fn _5162_不是自己的信_回信不會動到別人的帳() {
+    let (_f, events, _) = answered("p:p_bbbbbbbbbbbbbbbbbbbb", Some("cli-1"));
+    assert_eq!(events, ["claimed"]);
+}
+
+#[test]
+fn _5162_這台沒有帳本_回信照舊_不會生出帳本資料夾() {
+    let back = backend(200);
+    let f = fx(&back.url(), Some("T-視窗甲"));
+    let (c, _, err) = go(&f.env, &["send", "--to", "PC1", "--body", "好了", "--reply-to", LETTER, "--no-reply"], "");
+    assert_eq!((c, err.as_str()), (0, ""));
+    assert!(!f.env.relay_home.join("ledger").exists());
+}

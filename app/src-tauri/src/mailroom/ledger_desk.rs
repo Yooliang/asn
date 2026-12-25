@@ -1,5 +1,6 @@
 use super::inbox_ledger::{count, is_msg, ledger_letter_phase, ledger_letter_step, ledger_window, row_end, seq_of, text, CLAIM_MS, LEDGER_VERSION};
 use super::ledger_files::{flat, number, passed, refuse, Access, Answer, Ledger, Room};
+use super::ledger_hand::BRIDGE;
 use super::text_clip::clip_chars;
 use serde_json::{json, Value};
 
@@ -188,6 +189,10 @@ fn answered(ledger: &Ledger, member: &str, mail_id: &str, now: i64) -> Answer<Va
             continue;
         }
         if let Some(seq) = room.hot.iter().find(|r| is_msg(r) && r["msg"]["legacy_id"] == mail_id).map(seq_of) {
+            let letter = &room.letters(member)[seq.to_string()];
+            if letter["by"] == BRIDGE && letter["end"].is_null() {
+                return Ok(json!({"ok": true, "left": true}));
+            }
             drop(room);
             return passed(ledger_mark(ledger, &book, member, &json!({"step": "done", "replied": true, "by": "reply", "seqs": [seq]}), now));
         }

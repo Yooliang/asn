@@ -218,7 +218,7 @@ impl Core {
                 if direct.is_some() {
                     self.log.line(&format!("id={} to={target}: another window has a name Claude treats as the same, sent to this window's messaging address", m.id));
                 }
-                self.deliver_at(&m.id, Some(&to), direct.as_deref().unwrap_or(&target), &text)
+                self.deliver_followed(&m, &to, direct.as_deref().unwrap_or(&target), &text)
             }
             Typed::Unsure(why) => {
                 self.log.line(&format!("id={} typed mail unconfirmed in {target}: {why}", m.id));

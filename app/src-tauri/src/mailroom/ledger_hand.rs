@@ -4,6 +4,7 @@ use super::ledger_desk::{is_person, shown};
 use super::ledger_files::{flat, number, refuse, Access, Answer, Ledger, Room};
 use serde_json::{json, Value};
 
+pub(crate) const BRIDGE: &str = "bridge";
 const RENEW_MS: i64 = CLAIM_MS / 2;
 
 struct Hand {

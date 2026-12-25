@@ -24,6 +24,7 @@ pub mod grok_adopt;
 pub mod mail_notes;
 pub mod partner_queue;
 pub mod pi;
+pub mod pi_letters;
 #[allow(dead_code)]
 pub mod pi_control;
 #[allow(dead_code)]
@@ -68,9 +69,15 @@ pub enum EngineEvent {
     RosterRefreshed,
     Replied(String),
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LetterSeen {
+    Queued,
+    Entered { ran: bool },
+    Over,
+    Cut,
+}
 pub type EventTx = mpsc::UnboundedSender<EngineEvent>;
 
-/// 引擎要主動寄的信（授權詢問、登入通知）
 #[derive(Clone, Debug)]
 pub struct Notice {
     pub to_node: String,
@@ -90,21 +97,21 @@ pub struct KeylessList {
     pub same_name: Vec<String>,
 }
 
-/// 引擎不支援補編號時 [`Engine::fill_keyless`] 回的記號（引擎集合看到它就略過這個引擎）
 const FILL_UNSUPPORTED: &str = "這類夥伴不能補設定";
 
-/// 一個引擎。deliver 同步失敗＝引擎沒起來（核心把信留在 inbox 不 ack）；其餘結果經事件通道非同步回來
 pub trait Engine: Send + Sync {
     fn id(&self) -> &'static str;
-    /// 目前視窗名單；None＝這次讀不到（沿用上次的）
     fn list(&self) -> BoxFut<'_, Option<Vec<Window>>>;
     fn deliver(&self, id: &str, to: &str, text: &str) -> Result<(), String>;
-    /// 在 tokio 執行環境裡呼叫：啟動長駐的工作者／偵測
+    fn deliver_followed(&self, id: &str, to: &str, text: &str) -> Result<Option<(String, u32)>, String> {
+        self.deliver(id, to, text).map(|()| None)
+    }
+    fn letter_seen(&self, _sid: &str, _id: &str) -> Option<LetterSeen> {
+        None
+    }
     fn start(&self);
     fn stop(&self);
-    /// 橋的定時檢查（每幾秒一次）呼叫：引擎順手處理自己的待辦（ACP：消化「開新夥伴」寫下的背景工作者請求）。預設什麼都不做
     fn poll(&self) {}
-    /// 缺固定編號鍵、沒載入的舊筆（只有 ACP 有，#2479）：只給主畫面的提示，不進名單
     fn keyless(&self) -> KeylessList {
         KeylessList::default()
     }
@@ -397,6 +404,15 @@ impl EngineSet {
             Some(e) => e.deliver(id, to, text),
             None => Err(format!("沒有載入「{engine}」引擎")),
         }
+    }
+    pub fn deliver_followed(&self, engine: &str, id: &str, to: &str, text: &str) -> Result<Option<(String, u32)>, String> {
+        match self.engines.iter().find(|e| e.id() == engine) {
+            Some(e) => e.deliver_followed(id, to, text),
+            None => Err(format!("沒有載入「{engine}」引擎")),
+        }
+    }
+    pub fn letter_seen(&self, sid: &str, id: &str) -> Option<LetterSeen> {
+        self.engines.iter().find_map(|e| e.letter_seen(sid, id))
     }
     pub fn spawn_refresher(self: &Arc<Self>, every_ms: u64) -> crate::rt::JoinHandle<()> {
         let me = self.clone();
