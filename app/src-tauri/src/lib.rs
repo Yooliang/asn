@@ -427,7 +427,7 @@ fn startup_info(app: State<'_, App>, auth: State<'_, auth::AuthState>) -> Startu
         window_name_custom: read_settings_name(&app.data_dir).is_some(),
         old_names: app.relay.as_ref().map(|r| r.active_names().into_iter().skip(1).collect()).unwrap_or_default(),
         error: app.init_error.clone(),
-        needs_login: account::needs_login(app.relay.is_some(), auth.status().signed_in || account::shot_without_login(&app.data_dir, app.shot.is_some())) || account::switch::blocked(&app.data_dir),
+        needs_login: account::needs_login(app.relay.is_some(), auth.status().signed_in || account::shot_without_login(&app.data_dir, app.shot.is_some())) || account::switch::held(&app.data_dir, &auth),
         has_node: app.relay.is_some(),
         last_login: lastlogin::view(&app.data_dir),
         shot: app.shot.is_some(),

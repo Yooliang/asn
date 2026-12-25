@@ -15,7 +15,7 @@ test('這台是另一個帳號的：停在選擇，不進名單', () => {
   assert.deepEqual(bindNext({ state: 'other_account', note: 'x' }), { action: 'choose' })
   assert.equal(canStart('other'), false)
   const lib = read('src-tauri/src/lib.rs')
-  assert.match(lib, /needs_login: [^\n]+ \|\| account::switch::blocked\(&app\.data_dir\),/)
+  assert.match(lib, /needs_login: [^\n]+ \|\| account::switch::held\(&app\.data_dir, &auth\),/)
 })
 
 test('說明：先講會刪掉什麼、刪了回不來，手機和電腦各用自己的說法', () => {
@@ -117,6 +117,6 @@ test('網頁版接線：先問完才讀個人設定、開始同步；電腦和�
 
 test('已經停在選擇畫面時，開機不再自己綁一次、不會一直重開', () => {
   const rs = read('src-tauri/src/accounts/account/account_switch.rs')
-  assert.match(rs, /pub async fn bind_at_startup\([^{]*{\s*if blocked\(&app\.data_dir\) {\s*return;\s*}\s*if bind_this\(/)
+  assert.match(rs, /pub async fn bind_at_startup\([^{]*{\s*if held\(&app\.data_dir, auth\) {\s*return;\s*}\s*if bind_this\(/)
   assert.match(read('ui/pages/login/login.js'), /const resumed = \(await authApi\.status\(\)[^\n]*signed_in \? vm\.finish\(\)/)
 })
