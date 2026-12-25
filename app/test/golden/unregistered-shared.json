@@ -110,8 +110,6 @@
     ]
   },
   "notShared": {
-    "app/ui/lib/settings/notice-prefs.mjs#NOTICE_API": "通知設定元件的注入代號，只有兩個頁面 provide、元件本身 inject，不是行為出口",
-    "app/ui/lib/settings/compact-handoff.mjs#clampCompactN": "把自動交接的次數夾在允許範圍內的小工具，只有自動交接這一項設定用到，不是行為出口",
-    "app/ui/lib/settings/compact-handoff.mjs#clampCompactQuota": "把自動交接的額度百分比夾在允許範圍內的小工具，只有自動交接這一項設定用到，不是行為出口"
+    "app/ui/lib/settings/notice-prefs.mjs#NOTICE_API": "通知設定元件的注入代號，只有兩個頁面 provide、元件本身 inject，不是行為出口"
   }
 }
