@@ -79,7 +79,7 @@ const GROUP: &str = "group-one";
 fn group(last: u64, mine: &[&str], for_whom: &[(u64, &str)]) -> Value {
     let msgs: Vec<Value> = (1..=last).map(|s| {
         let me: serde_json::Map<String, Value> = for_whom.iter().filter(|(q, _)| *q == s).map(|(_, w)| (w.to_string(), json!(true))).collect();
-        json!({ "seq": s, "from": "W~W-政策", "from_name": "政策", "from_label": "政策（小良）", "from_kind": "ai", "relation": "mine_ai", "trust": "member", "body": format!("群組第 {s} 則"), "mentions": [], "at": format!("2023-11-14T22:13:{:02}.000000+00:00", s % 60), "forMe": me })
+        json!({ "seq": s, "from": "W~W-政策", "from_name": "政策", "from_label": "政策（王小明）", "from_kind": "ai", "relation": "mine_ai", "trust": "member", "body": format!("群組第 {s} 則"), "mentions": [], "at": format!("2023-11-14T22:13:{:02}.000000+00:00", s % 60), "forMe": me })
     }).collect();
     json!({ "id": GROUP, "name": "專案群", "last_seq": last, "mine": mine.iter().map(|m| json!({ "member": m, "read_seq": 1 })).collect::<Vec<_>>(), "messages": msgs })
 }
@@ -98,7 +98,7 @@ const TWO: [(&str, &str); 2] = [("T-甲", "idle"), ("T-乙", "idle")];
 
 #[tokio::test]
 async fn _5162_開關打開_交給收發室的全文和舊路逐字相同() {
-    let kinds = [json!({}), json!({ "expects_reply": false }), json!({ "voice": true }), json!({ "trust": "owner", "from_agent": "u:0123456789ab", "sender_display": "小良" }), json!({ "attachments": [{ "id": uid(77), "name": "圖.png", "mime": "image/png", "bytes": 12 }] })];
+    let kinds = [json!({}), json!({ "expects_reply": false }), json!({ "voice": true }), json!({ "trust": "owner", "from_agent": "u:0123456789ab", "sender_display": "王小明" }), json!({ "attachments": [{ "id": uid(77), "name": "圖.png", "mime": "image/png", "bytes": 12 }] })];
     let (mut old, mut new) = (harness(&TWO).await, harness(&TWO).await);
     new.fr.pair(&[(HER, "T-乙")]);
     new.core.pull("startup", T0 + 1).await;
