@@ -22,7 +22,7 @@ const reasonOf = status => (status === 408 || status === 429 || status >= 500 ? 
 const SDK_UNKNOWN = 'UNKNOWN'
 const initReason = e => (e?.name === 'TypeError' ? 'offline' : e?.code === SDK_UNKNOWN ? 'busy' : reasonOf(Number(e?.code)))
 
-export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) => globalThis.fetch(...a), now = () => Date.now(), reload = () => globalThis.location.reload(), log = console.warn }) {
+export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) => globalThis.fetch(...a), now = () => Date.now(), reload = () => globalThis.location.reload(), here = () => globalThis.location.origin + globalThis.location.pathname, log = console.warn }) {
   let ready = null
   let renewing = null
   let failure = ''
@@ -41,7 +41,7 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
   }
   const relogin = () => {
     if (sdk.isInClient?.()) reload()
-    else sdk.login()
+    else sdk.login({ redirectUri: here() })
     return { ok: false, reason: 'redirecting' }
   }
   const post = async (action, body) => {
@@ -78,7 +78,7 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
   async function bootOnce() {
     try { await sdk.init({ liffId }) } catch (e) { return fail(initReason(e), `初始化失敗 ${String(e?.message ?? e)}`) }
     if (!sdk.isLoggedIn()) {
-      sdk.login()
+      sdk.login({ redirectUri: here() })
       return { ok: false, reason: 'redirecting' }
     }
     if (!tokenFresh()) return sdk.isInClient?.() ? fail('noToken', 'LINE 給的 ID token 已過期') : relogin()

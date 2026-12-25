@@ -3,6 +3,7 @@ import { createLiffApp, LiffApp } from './liff-app.mjs'
 import { createBackLayer } from './liff-layer.mjs'
 import { liffPath, liffRoute } from './liff-route.mjs'
 import { wakeOnForeground } from '../core/paced-query.mjs'
+import { guardImeKeys } from '../core/ime-keys.mjs'
 
 export const LIFF_HISTORY_MARK = 'asnLiff'
 export const LIFF_LIST_BELOW = Object.freeze(['room', 'invite'])
@@ -43,6 +44,7 @@ export function mountLiff({ Vue, login, hostCall, page, parts = {}, screen = nul
       },
     },
   })
+  guardImeKeys(page)
   page.addEventListener('popstate', () => { if (!layer.popped()) void app.open(liffRoute(page.location.pathname)) })
   if (screen) wakeOnForeground(screen, [app.poll, app.listQuery])
   return { app, done: entry.done.then(() => landed).then(() => mounted) }
