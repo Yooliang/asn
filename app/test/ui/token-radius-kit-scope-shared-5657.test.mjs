@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { kitScopeDefs } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r?\n/)
@@ -29,8 +30,8 @@ test('#5657 radius kitScopeDefs 已遷二十二支守門走共用出口、本地
     const importLine = lines.find(line => /^import \{[^}]*\bkitScopeDefs\b[^}]*\} from '\.\.\/helpers\/token-radius-scan-2105\.mjs'$/.test(line))
     assert.ok(importLine, name + ' 要有一行真匯入從 token-radius-scan 匯入 kitScopeDefs')
     assert.ok(importLine.match(/\{([^}]+)\}/)[1].split(',').map(s => s.trim()).includes('kitScopeDefs'), name + ' 匯入清單要有裸名 kitScopeDefs、不准別名頂替')
-    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
-    assert.ok(bannedLine && bannedLine.includes("'kitScopeDefs'"), name + ' 的 BANNED_NAMES 那行要釘住 kitScopeDefs')
+    const banned = bannedNamesOf(lines.join('\n')) ?? []
+    assert.ok(banned.includes('kitScopeDefs'), name + ' 的 BANNED_NAMES 那行要釘住 kitScopeDefs')
     const rest = lines.filter(line => line !== importLine).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('kitScopeDefs'), name + ' 不得在匯入行之外綁定 kitScopeDefs')
   }

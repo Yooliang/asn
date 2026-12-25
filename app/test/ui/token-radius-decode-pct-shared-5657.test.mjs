@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { decodePct } from '../helpers/const-fold-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r?\n/)
@@ -33,8 +34,8 @@ test('#5657 已遷十七支 radius 守門走共用 decodePct、本地定義不�
     const lines = splitLines(source)
     const importLine = lines.find(line => line === "import { decodePct } from '../helpers/const-fold-2105.mjs'")
     assert.ok(importLine, name + ' 要有一行真匯入從 const-fold 匯入 decodePct')
-    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
-    assert.ok(bannedLine && bannedLine.includes("'decodePct'"), name + ' 的 BANNED_NAMES 那行要釘住 decodePct')
+    const banned = bannedNamesOf(lines.join('\n')) ?? []
+    assert.ok(banned.includes('decodePct'), name + ' 的 BANNED_NAMES 那行要釘住 decodePct')
     const rest = lines.filter(line => line !== importLine).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('decodePct'), name + ' 不得在匯入行之外綁定 decodePct')
   }
