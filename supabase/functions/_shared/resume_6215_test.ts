@@ -217,3 +217,18 @@ Deno.test("#6215 relay/index.ts：resume 只收 POST、身分用金鑰或網頁�
   assert(block.includes("room.rpc = signedRpc("));
   assert(block.includes("handleResume({ rpc, room, signed }, me,"));
 });
+
+Deno.test("#7698 查附件失敗：這次補漏算失敗，不推游標，下次連附件一起拿", async () => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  const run = (which: "p_room" | "p_message_ids") => {
+    const rpc = (fn: string, args: Record<string, unknown>) => {
+      if (fn === "asn_relay_room_list") return Promise.resolve({ data: { rooms: [{ id: "r1", last_seq: 2, mine: [{ member: "H" }] }] }, error: null });
+      if (fn === "asn_relay_room_read") return Promise.resolve({ data: { messages: [{ seq: 2, from: "x:o", body: "b", mentions: [], from_kind: "system" }], last_seq: 2, key: "H" }, error: null });
+      if (fn === "asn_relay_inbox") return Promise.resolve({ data: [{ id, created_at: "2026-12-24T00:00:00Z", body: "信" }], error: null });
+      return Promise.resolve(fn === "asn_relay_attach_for" && args[which] ? { data: null, error: { code: "57014" } } : { data: [], error: null });
+    };
+    const room: RoomDeps = { rpc, ring: () => Promise.resolve(), rosterHas: () => Promise.resolve(true) };
+    return handleResume({ rpc, room, signed: null }, { id: "H" }, {});
+  };
+  for (const which of ["p_room", "p_message_ids"] as const) assertEquals(await run(which), { status: 500, body: { error: "internal" } });
+});
