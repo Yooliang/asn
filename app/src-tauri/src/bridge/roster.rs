@@ -414,7 +414,7 @@ pub fn read_sessions_with(dirs: impl Into<crate::claude_dirs::Dirs>, alive: impl
         let Some(file_pid) = r.path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.parse::<u32>().ok()) else { continue };
         let Some(w) = parse_session(&r.value) else { continue };
         let started = r.value.get("startedAt").and_then(Value::as_u64).unwrap_or(0);
-        if still_naming(&r.value, started, crate::heartbeat::now_ms()) || w.pid != file_pid || !alive(w.pid, started) || is_excluded(&w, exclude_pid, exclude_name) {
+        if naming::still_naming(&r.value, started, crate::heartbeat::now_ms()) || w.pid != file_pid || !alive(w.pid, started) || is_excluded(&w, exclude_pid, exclude_name) {
             continue;
         }
         out.push(w);
@@ -431,12 +431,6 @@ fn is_excluded(w: &Window, exclude_pid: u32, exclude_name: &str) -> bool {
 /// 從「不排除任何視窗」讀到的清單裡拿掉收發室，回新的一份；結果和讀的時候就帶排除條件相同（#2498 H4c）
 pub fn without_excluded(list: &[Window], exclude_pid: u32, exclude_name: &str) -> Vec<Window> {
     list.iter().filter(|w| !is_excluded(w, exclude_pid, exclude_name)).cloned().collect()
-}
-
-const NAMING_MS: u64 = 2_000;
-
-fn still_naming(v: &Value, started: u64, now: u64) -> bool {
-    v.get("nameSource").and_then(Value::as_str) == Some("derived") && now.checked_sub(started).is_some_and(|t| t < NAMING_MS)
 }
 
 pub fn local_fingerprint(windows: &[Window]) -> String {
@@ -776,6 +770,7 @@ pub fn parse_partner_answer(resp: &Value) -> PartnerAnswer {
 }
 
 mod mod_gate;
+mod naming;
 pub use self::mod_gate::{mod_flight_view, mod_status_loaded, mod_submit_block, mod_submit_reason, mod_takes_submit, FlightView, SubmitBlock};
 
 #[cfg(test)]
