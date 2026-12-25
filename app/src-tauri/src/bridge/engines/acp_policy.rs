@@ -10,6 +10,8 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 mod agy_steps;
+mod grok_tools;
+use grok_tools::grok_helper;
 pub use agy_steps::{agy_internal_read, agy_internal_write, agy_own_step_output};
 
 pub const CATEGORIES: [&str; 5] = ["read", "write", "execute", "network", "other"];
@@ -553,6 +555,8 @@ pub fn describe_acp_request(params: &Value) -> Req {
     let tc = params.get("toolCall").cloned().unwrap_or(Value::Null);
     let category = category_of_acp_kind(tc.get("kind").and_then(Value::as_str).unwrap_or(""));
     let mut paths: Vec<String> = tc.get("locations").and_then(Value::as_array).into_iter().flatten().filter_map(|l| l.get("path").and_then(Value::as_str)).map(String::from).collect();
+    let helper = grok_helper(&tc);
+    let category = if helper.is_some() { "execute" } else { category };
     for k in ["path", "file_path", "filePath"] {
         if let Some(p) = tc.pointer(&format!("/rawInput/{k}")).and_then(Value::as_str) {
             paths.push(p.to_string());
@@ -580,7 +584,9 @@ pub fn describe_acp_request(params: &Value) -> Req {
     };
     let title = tc.get("title").and_then(Value::as_str).unwrap_or("");
     let paths = uniq(paths);
-    let what = if !cmd.is_empty() {
+    let what = if let Some(h) = helper {
+        h
+    } else if !cmd.is_empty() {
         format!("指令：{}", clip(&cmd, 160))
     } else if let Some(p) = paths.first() {
         format!("檔案：{}", clip(p, 160))
@@ -773,5 +779,7 @@ mod tests_win;
 mod tests_url;
 #[cfg(test)]
 mod tests_abs;
+#[cfg(test)]
+mod tests_grok;
 #[cfg(test)]
 mod tests_steps;

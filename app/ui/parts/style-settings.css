@@ -347,7 +347,7 @@ section.launch-set{padding:0 var(--sp-4)}
 .tm-fold-gap{flex:none;width:var(--sp-5)}
 .tm-restart-confirm{flex:1 1 100%}
 .tm-restart-line{flex:1 1 100%;text-align:right}
-.tm-main{flex:1 1 0;display:flex;flex-direction:column;gap:var(--sp-1);min-width:0}
+.tm-main{flex:1 1 0;align-self:center;display:flex;flex-direction:column;gap:var(--sp-1);min-width:0}
 .tm-title{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}
 .tm-state{font-size:var(--fs-1)}
 .tm-node{cursor:pointer}

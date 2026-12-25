@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   scope:
-    runs-on: ${{ ((github.event_name == 'pull_request' && startsWith(github.head_ref, 'pack/') && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -60,13 +60,17 @@ jobs:
   webapp-dryrun:
     needs: scope
     if: ${{ needs.scope.outputs.core == 'true' }}
-    runs-on: ${{ ((github.event_name == 'pull_request' && startsWith(github.head_ref, 'pack/') && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: 開跑前檢查機器工具
+        if: ${{ github.event_name != 'workflow_run' }}
+        run: bash "$GITHUB_WORKSPACE/ci/check-runner-tools.sh"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -192,7 +196,7 @@ jobs:
       - scope
       - webapp-dryrun
     if: ${{ always() && github.event_name == 'pull_request' }}
-    runs-on: ${{ ((github.event_name == 'pull_request' && startsWith(github.head_ref, 'pack/') && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 5
     permissions:
       contents: read

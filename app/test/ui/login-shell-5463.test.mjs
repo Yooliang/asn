@@ -50,7 +50,7 @@ test('#5463 守門：登入頁與引導頁的外框只剩元件一處，兩頁�
     assert.ok(read(js).includes("app.component('asn-login-shell', AsnLoginShell)"), `${js} 有註冊`)
   }
   assert.ok(read('pages/login/login.html').includes('<asn-login-shell :phone="isPhone" heading="歡迎使用 ASN" :avatar="lastAvatar">'), '登入頁 heading／phone／avatar 接線釘住')
-  assert.ok(read('pages/onboard/onboard.html').includes('<asn-login-shell :phone="isPhone" :heading="TEXT.title" :show-card="steps.length > 0 || !!failed" :show-avatar="steps.length > 0">'), '引導頁 heading／phone／show-card／show-avatar 接線釘住')
+  assert.ok(read('pages/onboard/onboard.html').includes('<asn-login-shell :phone="isPhone" :heading="TEXT.title" :show-card="steps.length > 0">'), '引導頁 heading／phone／show-card 接線釘住')
   const shell = read('parts/login-shell.mjs')
   for (const cls of ['login-pane', 'login-card', 'login-avatar', 'login-h']) {
     assert.equal(shell.split(`class="`).filter(part => part.startsWith(cls) || part.includes(` ${cls}"`)).length, 1, `${cls} 只在元件出現一次`)

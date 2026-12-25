@@ -41,7 +41,7 @@
     "src-tauri/src/settings/moved_tests.rs": 534,
     "src-tauri/src/vendors/claude/claude_accounts/tests.rs": 954,
     "src-tauri/src/vendors/claude/claude_quota/tests.rs": 673,
-    "src-tauri/src/view/view_stream/tests.rs": 810,
+    "src-tauri/src/view/view_stream/tests.rs": 794,
     "test/logic/auto-publish-daemon.test.mjs": 1072,
     "test/logic/post-pending-cmd.test.mjs": 759,
     "test/logic/post-pending.test.mjs": 564,
@@ -51,7 +51,7 @@
     "test/ui/account-roster.test.mjs": 530,
     "test/ui/event-gate.test.mjs": 558,
     "test/ui/name-key-guard.test.mjs": 772,
-    "test/ui/photo.test.mjs": 518,
+    "test/ui/photo.test.mjs": 513,
     "test/ui/pr-checklist.test.mjs": 783
   }
 }
