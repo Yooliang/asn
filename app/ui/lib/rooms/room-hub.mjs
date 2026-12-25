@@ -226,8 +226,8 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     if (!notes?.length) return log
     const sys = n => (n.fail ? tableRecordRow(n.fail.key, { text: n.fail.text }, { t: n.t, id: `fail-${n.fail.n}` }) : tableRecordRow(n.many ? 'room_unmatched_many' : 'room_unmatched_one', { names: n.names }, { t: n.t, id: `unmatched-${n.t}` }))
     const before = (e, n) => ((n.seq ?? n.after) ? e.seq <= (n.seq ?? n.after) : e.t <= n.t)
-    const slot = n => log.filter(e => before(e, n)).length
-    const at = i => notes.filter(n => slot(n) === i).map(sys)
+    const placed = notes.map(n => [log.filter(e => before(e, n)).length, n])
+    const at = i => placed.filter(([slot]) => slot === i).map(([, n]) => sys(n))
     return [...at(0), ...log.flatMap((e, i) => [e, ...at(i + 1)])]
   }
 

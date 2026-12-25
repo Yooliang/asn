@@ -56,3 +56,14 @@ test('點名對不到人的那一行：那則訊息還沒讀到時排在最後�
   await h.read()
   assert.deepEqual(h.texts(), ['一', '二', 'X', '三'])
 })
+
+test('訊息很多、又有好幾行沒有傳出去：每一行的位置只算一次', () => {
+  const h = boot([])
+  let looks = 0
+  h.hub.st.logs.g1 = Array.from({ length: 300 }, (_, i) => ({ k: 'msg', text: `第 ${i + 1} 則`, t: NOW, get seq() { looks += 1; return i + 1 } }))
+  h.hub.st.notices.g1 = Array.from({ length: 5 }, (_, i) => ({ seq: null, after: (i + 1) * 50, fail: { key: 'send_failed', text: '空間滿了', n: i + 1 }, t: NOW }))
+  const rows = h.hub.view('g1')
+  assert.equal(rows.length, 305)
+  assert.equal(rows[50].k, 'sys')
+  assert.ok(looks <= 300 * 5, `看了 ${looks} 次`)
+})
