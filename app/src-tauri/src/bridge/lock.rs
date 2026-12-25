@@ -124,6 +124,10 @@ pub struct BridgeLock {
 }
 
 impl BridgeLock {
+    pub fn take(work_dir: &Path) -> Result<BridgeLock, LockError> {
+        Self::acquire(work_dir, std::process::id(), holder_alive(work_dir))
+    }
+
     pub fn acquire(work_dir: &Path, my_pid: u32, alive: impl Fn(u32) -> bool) -> Result<BridgeLock, LockError> {
         crate::private_fs::create_dir_all(work_dir).map_err(|e| LockError::Io(e.to_string()))?;
         if let Some(p) = foreign_holder(work_dir, my_pid, alive) {
@@ -297,6 +301,48 @@ mod tests {
         let r = holder(true, Some("chrome")).rechecked(|| None);
         assert!(r.counts(), "查不到就維持算，寧可不接手也不搶別人的");
         assert!(!r.may_kill(), "查不到絕不動手");
+    }
+
+    #[cfg(target_os = "linux")]
+    fn child(program: &str, arg: &str) -> std::process::Child {
+        use crate::nowin::NoWindow;
+        std::process::Command::new(program).no_window().arg(arg).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null()).spawn().unwrap()
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn 編號被別的程式用走_照樣接手_真的收信程式在跑就不搶() {
+        let d = tempfile::tempdir().unwrap();
+        for (program, arg, free) in [("cat", "-", true), ("sleep", "60", false)] {
+            let mut c = child(program, arg);
+            std::fs::write(pid_file(d.path()), c.id().to_string()).unwrap();
+            let got = BridgeLock::take(d.path());
+            assert_eq!(got.as_ref().err(), (!free).then_some(&LockError::HeldBy(c.id())), "{program}");
+            c.kill().unwrap();
+            c.wait().unwrap();
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn 上一個已經結束只剩空殼_不算還在跑_照樣接手() {
+        let d = tempfile::tempdir().unwrap();
+        let mut c = child("sleep", "60");
+        std::fs::write(pid_file(d.path()), c.id().to_string()).unwrap();
+        c.kill().unwrap();
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while crate::heartbeat::pid_alive(c.id()) && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(Path::new(&format!("/proc/{}", c.id())).exists());
+        assert_eq!(BridgeLock::take(d.path()).err(), None);
+        c.wait().unwrap();
+    }
+
+    #[test]
+    fn 守門_無視窗主機拿鎖只走同一個入口() {
+        let src = crate::settings::src_scan::module_source("headless.rs");
+        assert!(src.contains("BridgeLock::take(") && !src.contains("BridgeLock::acquire(") && !src.contains("heartbeat::pid_alive"));
     }
 
     #[test]
