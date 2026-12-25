@@ -467,11 +467,7 @@ mod sys {
         super::task_name(&std::env::var("USERNAME").unwrap_or_default())
     }
     fn user_id() -> String {
-        let user = std::env::var("USERNAME").unwrap_or_default();
-        match std::env::var("USERDOMAIN") {
-            Ok(d) if !d.is_empty() => format!(r"{d}\{user}"),
-            _ => user,
-        }
+        crate::private_fs::windows_account().unwrap_or_default()
     }
     pub fn exists() -> bool {
         Command::new("schtasks").no_window().args(super::query_args(&name())).output().map(|o| o.status.success()).unwrap_or(false)
