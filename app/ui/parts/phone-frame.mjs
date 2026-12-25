@@ -53,7 +53,7 @@ export const AsnPhonePlus = {
     badge: { type: Number, default: 0 },
   },
   emits: ['toggle', 'close', 'pick'],
-  template: `<div class="m-plus-wrap">
+  template: `<div class="m-plus-wrap" @keydown.esc="open && $emit('close')">
     <button class="m-icon-btn" type="button" :aria-label="badge ? '新增，' + badge + ' 個終端等你回答' : '新增'" :title="badge ? '新增（' + badge + ' 個終端等你回答）' : null" aria-haspopup="menu" :aria-expanded="open" @click="$emit('toggle')"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M12 4.5v15M4.5 12h15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg><span class="term-badge" v-if="badge" aria-hidden="true">{{ badge }}</span></button>
     <div class="m-plus-back" v-if="open" @click="$emit('close')"></div>
     <div class="m-plus-menu" v-if="open" role="menu">
