@@ -33,8 +33,10 @@ const put = async (db, fn, text) => {
   const def = await one(db, 'select pg_get_functiondef($1::regprocedure)', [fn])
   await db.exec(def.replace(await body(db, fn), () => text))
 }
+const WATCH_OPEN = ['relay.mail_waiting(r.id) q\n                     where (q', 'relay.messages q where q.to_node = r.id and q.acked_at is null\n                       and (q', 2]
 const without = (fn, text) => {
-  for (const [now, was = '', times = 1] of ADDED[fn]) {
+  for (const step of ADDED[fn]) {
+    const [now, was = '', times = 1] = fn === WATCH && step[2] && text.includes(WATCH_OPEN[0]) ? WATCH_OPEN : step
     const parts = text.replaceAll("r0.kind = 'group' and ", "r.kind = 'group' and ").split(now)
     assert.equal(parts.length, times + 1, `${fn} ${now}`)
     text = parts.join(was)
@@ -46,10 +48,14 @@ const mainScan = `from relay.rooms r
   left join lateral (`, ownScan = `from (select r0.* from relay.rooms r0 where r0.archived_at is null and r0.id in (select relay.member_room_ids(p_node, p_owner, v_u, v_t)) offset 0) r
   left join lateral (`
 const swap = (s, a, b) => { assert.equal(s.split(a).length, 2, a); return s.replace(a, () => b) }
+const NO_NOTICE = "            and coalesce(r.kind, '') not like 'notice:%'\n"
 const other = (s, fn) => {
   if (fn === LIST && s.includes(mainScan)) return swap(swap(s, mainScan, ownScan), /on true\n  where r\.archived_at is null\n[^;]+?\n    \);\n/.exec(s)[0], 'on true;\n')
+  if (fn === WATCH && !s.includes('q.acked_at is null')) return s.replaceAll(' where to_node = r.id and acked_at is null group by to_agent) u', ` q where q.to_node = r.id and q.acked_at is null
+                       and (q.to_partner_id is null or exists (select 1 from relay.roster w where w.node = r.id and w.partner_id = q.to_partner_id))
+                     group by to_agent) u`)
   if (fn === WATCH && s.includes("v_mins || ' 分鐘。")) return s.replaceAll("v_mins || ' 分鐘。", "relay.wait_text(v_mins) || '。")
-  if (fn === STATUS) return swap(s, 'where r.reply_to = m.id\n', "where r.reply_to = m.id\n            and coalesce(r.kind, '') not like 'notice:%'\n")
+  if (fn === STATUS) return s.includes(NO_NOTICE) ? swap(s, NO_NOTICE, '') : swap(s, 'where r.reply_to = m.id\n', `where r.reply_to = m.id\n${NO_NOTICE}`)
   return swap(s, '\nbegin\n', '\nbegin\n  perform 1;\n')
 }
 
@@ -88,7 +94,7 @@ for (const [fn, from, to] of [
   [ACK, 'get diagnostics v_n = row_count;', 'v_n := 0;'],
   [UPGRADE, 'if v_n > 0 then', 'if v_n >= 1 then'],
   [LIST, ') x)) end;', ')x)) end;'],
-  [WATCH, 'group by to_agent) u', 'group by to_agent ) u'],
+  [WATCH, 'acked_at is null', 'acked_at isnull'],
   [STATUS, 'min(r.created_at)', 'max(r.created_at)'],
 ]) {
   test(`#3069 接不上去時整支停下，不會默默漏掉：${fn.replace(/\(.*/, '')}`, { skip }, async () => {
