@@ -20,7 +20,7 @@
 node site_webapp/build.mjs                  # 目前分支（只收 git 追蹤的檔，含尚未提交的修改）
 node site_webapp/build.mjs --with <分支>    # 目前分支的最新提交＋那支分支
 node site_webapp/check.mjs                  # 無頭瀏覽器打開建好的頁面
-node site_webapp/serve.mjs 5060             # 本機用站台設定的標頭開起來看
+node site_webapp/serve.mjs                  # 本機用站台設定的標頭開起來看，http://127.0.0.1:5070/
 ```
 
 輸出在 `site_webapp/dist/`（不進版控）。共用的暫存、換名、掃描走 `build/lib/site-build.mjs`；樣板預先編譯在 `build/lib/precompile-templates.mjs`。
