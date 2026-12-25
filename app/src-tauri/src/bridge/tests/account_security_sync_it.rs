@@ -34,6 +34,17 @@ async fn 每分鐘同步_存下帳號值並更新權限框開關_後台沒帶或
     h.core.account_security_tick(far + 3 * SYNC_GAP + 10_000).await;
     assert!(!current(data.path()).perm_phone, "登入、換帳號清掉副本後，十秒內就再讀，不等下一分鐘");
     assert_eq!(applied.lock().unwrap().len(), 3);
+    use crate::settings::account_security::{known, Known};
+    let t = far + 3 * SYNC_GAP + 20_000;
+    crate::settings::account_security::forget(data.path()).unwrap();
+    h.fr.st.lock().unwrap().account_flags = Some(json!({ "other_account_auto": false }));
+    h.core.account_security_tick(t).await;
+    assert_eq!(known(data.path()), Known::NotYet, "不是帳號主人的電腦：後台有回、沒帶安全性設定，不算讀到");
+    h.fr.st.lock().unwrap().account_flags = Some(flags(true));
+    h.core.account_security_tick(t + 10_000).await;
+    assert_eq!(known(data.path()), Known::NotYet, "有回但沒帶就退回一分鐘一次，不再十秒一問");
+    h.core.account_security_tick(t + SYNC_GAP).await;
+    assert_eq!(known(data.path()), Known::Read);
 }
 
 #[test]
