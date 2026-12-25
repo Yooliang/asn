@@ -80,7 +80,10 @@ pub fn pid_alive(pid: u32) -> bool {
 }
 #[cfg(not(windows))]
 pub fn pid_alive(pid: u32) -> bool {
-    Path::new(&format!("/proc/{pid}")).exists()
+    match fs::read_to_string(format!("/proc/{pid}/stat")) {
+        Ok(stat) => crate::launch::proc_tree::running_in(&stat),
+        Err(_) => Path::new(&format!("/proc/{pid}")).exists(),
+    }
 }
 
 /// 程序的建立時間（Unix 毫秒）；查不到（沒權限、程序已不在、非 Windows）回 None
