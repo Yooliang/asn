@@ -230,10 +230,6 @@
       "lib/photo/doc-preview.mjs",
       "lib/photo/photo-canvas.mjs"
     ],
-    "這個版本不提供自動檢查": [
-      "lib/mobile/mobile-settings.mjs",
-      "lib/settings/settings-cats.mjs"
-    ],
     "這個終端沒有工作資料夾紀錄，不能代送": [
       "lib/term/term-chat.mjs",
       "lib/term/term-panel.mjs"
