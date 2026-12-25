@@ -85,7 +85,6 @@ const readClaim = () => { try { return JSON.parse(fs.readFileSync(cfg.claim, 'ut
 
 function tell(c) {
   console.log(`DEVICE_CODE ${c.user_code} expires_at=${new Date(c.expires_at).toISOString()}`)
-  if (c.verify_url) console.log(`VERIFY_URL ${c.verify_url}`)
   console.log('請把設備碼告訴叫你加入的人：在 ASN 打開「帳號」頁，在這個雲端環境登入的那個帳號卡片上，「雲端」欄按「配對」（已配過是「再配一個」），還沒有這個帳號就按該廠商框右上角的「＋」；貼上設備碼，核對你的名稱與自報帳號後按「完成」（舊版 ASN 是「加入」）才完成。')
 }
 
@@ -152,7 +151,7 @@ async function main() {
     const claimed = claimedArg
     const r = await call(base, 'device_code_start', { kind: 'cloud', name, ...(claimed ? { account: { vendor: claimed.vendor, email: claimed.account } } : {}) })
     if (r.status !== 200 || !r.data.user_code || !r.data.device_code) bye(1, `申請設備碼失敗（HTTP ${r.status} ${r.data.error ?? ''}）；請稍後再試`)
-    c = { base, name, user_code: r.data.user_code, device_code: r.data.device_code, verify_url: r.data.verify_url ?? null, interval: r.data.interval ?? 5, expires_at: Date.now() + (r.data.expires_in ?? 600) * 1000, ...(claimed ? { claimed } : {}) }
+    c = { base, name, user_code: r.data.user_code, device_code: r.data.device_code, interval: r.data.interval ?? 5, expires_at: Date.now() + (r.data.expires_in ?? 600) * 1000, ...(claimed ? { claimed } : {}) }
     writeAtomic(cfg.claim, JSON.stringify(c))
   }
   tell(c)
