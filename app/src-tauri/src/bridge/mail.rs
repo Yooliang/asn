@@ -1,6 +1,11 @@
 //! 信件格式（純函式）；規格見 docs/design/MAIL-HEADER.md。
 //! 來信抬頭、「要不要回信」判斷、視窗代寄抬頭 `[RELAY 寄信]`、視窗自己加的 `[回覆 id=… → …]` 抬頭。
 //! 沒有用規則運算式套件，全部手寫解析，行為逐項照原本的正則。
+mod reply;
+pub use reply::{reply_cmd, reply_line_for, responsive_note_with};
+#[cfg(test)]
+pub use reply::{reply_line, responsive_note_for};
+
 use serde_json::Value;
 
 /// 欄位值 → true／false／null。接受布林，也接受字串 yes／no
@@ -206,33 +211,6 @@ pub fn sender_line(m: &Mail) -> String {
     }
 }
 
-/// reply=yes 的信在寄件人說明後面多一行明確指示（地址與信件 id 直接填好，AI 照抄）。其他信回 None
-pub fn reply_line(m: &Mail) -> Option<String> {
-    reply_line_for(m, true)
-}
-
-fn send_cmd() -> String {
-    crate::cli::cmd_prefix("send").unwrap_or_else(|| "asn-cli send".into())
-}
-
-pub fn reply_cmd(to: &str, id: &str) -> String {
-    format!("{} --to {to} --reply-to {id} --no-reply --body \"內文\"", send_cmd())
-}
-
-fn reply_line_for(m: &Mail, plugin: bool) -> Option<String> {
-    if m.expects_reply != Some(true) {
-        return None;
-    }
-    let a = from_address(m);
-    let id = &m.id;
-    let how = if plugin {
-        format!("asn_send（to=回信位址、reply_to=信件編號）或 asn-cli send --to {a} --reply-to {id} --no-reply")
-    } else {
-        reply_cmd(&a, id)
-    };
-    Some(format!("【要回信】回信位址={a} 信件編號={id}：在視窗裡直接回答，對方看不到；請用 {how} 寄回。"))
-}
-
 /// 語音通話標記的固定文字（規格見 docs/design/MAIL-HEADER.md）。由收發室依後台的結構化欄位 voice=true 加在寄件人說明行後面；
 /// 內文行首以「（語音通話：」開頭的行會被 escape_body 跳脫，所以內文冒充無效
 pub const VOICE_NOTE: &str = "（語音通話：這封是語音辨識的文字，可能有錯字或同音字（夥伴名稱尤其容易，例如「正見」變「政見」）；意思不確定請先複述確認，做了收不回來的事先問過再做）";
@@ -247,21 +225,6 @@ pub fn owner_ask_note(engine_id: &str) -> Option<&'static str> {
 }
 
 pub fn responsive_note(engine_id: &str) -> String { format!("{RESPONSIVE_HEAD}{}{RESPONSIVE_TAIL}", owner_ask_note(engine_id).unwrap_or_default()) }
-
-pub fn responsive_note_for(engine_id: &str, plugin: bool) -> String {
-    responsive_note_with(engine_id, plugin, None)
-}
-
-pub fn responsive_note_with(engine_id: &str, plugin: bool, room_id: Option<&str>) -> String {
-    if engine_id != "claude" || plugin {
-        return responsive_note(engine_id);
-    }
-    let how = match room_id {
-        Some(room) => format!("回這個群組：{} --room {room} --body \"內文\"。", send_cmd()),
-        None => format!("寄信：{} --to <回信位址> --body \"內文\" --no-reply。", send_cmd()),
-    };
-    format!("{RESPONSIVE_HEAD}{}{how}{RESPONSIVE_TAIL}", super::claude_mail::owner_ask_note_no_mod())
-}
 
 pub fn sends_own_mail(engine_id: &str) -> bool {
     matches!(engine_id, "claude" | "pi")
@@ -287,7 +250,7 @@ pub fn preamble_late_kind(m: &Mail, engine_id: &str, late: Option<u64>, auth: bo
             out += &r;
             out.push('\n');
         }
-        out += &responsive_note_for(engine_id, plugin);
+        out += &responsive_note_with(engine_id, plugin, None);
         out.push('\n');
     }
     out
