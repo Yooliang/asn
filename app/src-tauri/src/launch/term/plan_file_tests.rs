@@ -43,7 +43,6 @@ fn 真的檔案_在_plans_裡才讀() {
     for outside in ["~/.claude/plans/../secret.md", "~/.claude/secret.md", "~/.claude/plans/a.txt", "~/.claude/plans/sub/b.md", "~/.claude/plans/none.md"] {
         assert_eq!(read(outside), None, "{outside}");
     }
-    // 換了設定資料夾：舊資料夾裡的檔不算
     assert_eq!(plan_prompt(&RealFs, &screen_with("~/.claude/plans/a.md"), tmp.path(), Some(tmp.path().join("other").into())), None);
 }
 
@@ -85,7 +84,6 @@ fn 不照寫法的路徑_不拿去解析() {
     for shown in ["//host/share/.claude/plans/a.md", r"\\host\share\a.md", "~//host/share/a.md", "~/.claude/plans/../a.md", "~/other/a.md", "D:/elsewhere/a.md"] {
         unasked(shown, &home);
     }
-    // 就算和 plans 的字面對得上，兩個斜線開頭的也不收
     unasked("//host/share/.claude/plans/a.md", Path::new("//host/share"));
     // 照寫法的兩種：`~` 開頭、完整的 plans 路徑
     for shown in ["~/.claude/plans/a.md".to_string(), format!("{}/.claude/plans/a.md", home.display())] {
