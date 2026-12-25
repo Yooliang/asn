@@ -58,6 +58,8 @@ export function emptyRowView(r, now = Date.now(), i = 0) {
   }
 }
 
+export const COLLAB_POLL_MS = 60_000
+
 export const newCollabState = () => ({
   loaded: false, error: '', listError: '',
   ask: null, exec: null, saved: null, saving: false, saveMsg: '', saveError: '', defaultError: '',
@@ -69,13 +71,18 @@ export const newCollabState = () => ({
 const grantDefault = (state, kind) => Math.max(1, count(state.saved?.[kind]) ?? 1)
 
 export function createCollab({ state, api = makeGroupActApi(), now = () => Date.now(), log = console.info }) {
-  let findSeq = 0
+  let findSeq = 0, changed = 0
 
-  async function load({ refresh = false } = {}) {
-    if (!refresh) state.error = ''
-    state.listError = ''
+  async function load({ refresh = false, quiet = false } = {}) {
+    if (quiet && (!state.loaded || state.grant || state.saving)) return
+    const since = changed
+    if (!refresh && !quiet) { state.error = ''; state.loaded = false }
+    if (!quiet) state.listError = ''
     try {
       const r = await api.act('group_card_empty_list', {})
+      if (quiet && (state.grant || since !== changed)) return
+      state.error = ''
+      state.listError = ''
       state.rows = (Array.isArray(r?.rows) ? r.rows : []).map((x, i) => emptyRowView(x, now(), i))
       const d = r?.defaults ?? {}
       const ask = count(d.ask), exec = count(d.exec)
@@ -84,6 +91,7 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
       if (!keep) { state.ask = ask; state.exec = exec }
     } catch (e) {
       log('[ASN] 讀不到協作清單', msgOf(e))
+      if (quiet) return
       const t = groupErrorText(e)
       if (refresh && state.loaded) state.listError = COLLAB_TEXT.refreshFailed
       else state.error = t === GROUP_FAIL_TEXT ? COLLAB_TEXT.readFailed : t
@@ -99,7 +107,11 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
     const n = Number(text)
     state.saveMsg = ''
     state.saveError = ''
-    if (!text || count(n) === null) { state.defaultError = COLLAB_TEXT.badDefault; return false }
+    if (!text || count(n) === null) {
+      state.defaultError = COLLAB_TEXT.badDefault
+      if (state.saved) state[kind] = state.saved[kind]
+      return false
+    }
     state.defaultError = ''
     state[kind] = n
     return true
@@ -107,6 +119,7 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
 
   async function saveDefaults() {
     if (state.saving || count(state.ask) === null || count(state.exec) === null) return false
+    changed++
     state.saving = true; state.saveMsg = ''; state.saveError = ''
     try {
       const r = await api.act('group_card_default_set', { ask: state.ask, exec: state.exec })
@@ -170,6 +183,8 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
     if (field === 'count') state.grant.count = Number(String(v ?? '').trim() || NaN)
     state.grant.error = ''
   }
+  const typeDefault = (kind, raw) => { if (count(Number(String(raw ?? '').trim() || NaN)) !== null) setDefault(kind, raw) }
+  const typeGrant = raw => { if (Number(raw) >= 1 && Number.isInteger(Number(raw))) setGrant('count', raw) }
   const closeGrant = () => { state.grant = null }
 
   async function submitGrant() {
@@ -178,6 +193,7 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
     if (!g.row.room) { g.error = COLLAB_TEXT.noRoom; return false }
     const n = g.count
     if (!Number.isInteger(n) || n < 1) { g.error = COLLAB_TEXT.badCount; return false }
+    changed++
     g.busy = true; g.error = ''
     try {
       await api.act('group_card_grant', { room: g.row.room, member: g.row.member, ai: g.row.partner, kind: g.kind, count: n })
@@ -195,5 +211,5 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
     }
   }
 
-  return { load, dirty, setDefault, saveDefaults, find, openGrant, setGrant, closeGrant, submitGrant }
+  return { load, dirty, setDefault, typeDefault, saveDefaults, find, openGrant, setGrant, typeGrant, closeGrant, submitGrant }
 }

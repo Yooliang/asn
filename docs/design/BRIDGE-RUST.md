@@ -40,7 +40,7 @@ issue #12 第二期。目標：打開 ASN ＝ 這台設備的收發室就上線�
 | 逾時通知：timeout／window-closed／busy-idle-grace／busy-max、30 分鐘合併、`replied/`、`sent/` 記號 | `core.rs` `judge_timeout`／`notice_no_reply`／`tick`（記號檔名 sha1 與 `sent-mark.mjs` 位元組一致，測試用 Node 算出的向量鎖住） | 已搬 |
 | 遲到回覆保留期與筆數上限 | `core.rs` `tick`／`evict_notified` | 已搬 |
 | `pending.json` 跨重啟（`pending-store.mjs`） | `pending.rs`，檔案格式相同（新舊橋換手對應表接得上；群組項目本段略過） | 已搬 |
-| self-recv 心跳（`self-recv.mjs`） | 沿用 `heartbeat.rs`（ASN 本來就寫同格式心跳）；`handle_mail` 心跳新鮮且 pid 活著就跳過、不 ack | 已搬 |
+| self-recv 心跳（`self-recv.mjs`） | 沿用 `heartbeat.rs`（ASN 本來就寫同格式心跳）；`handle_mail` 心跳新鮮且 pid 活著就跳過、不 ack。`asn recv --watch` 每 30 秒寫一次；結束碼：1 用法、2 認不出視窗、3 這個視窗已有另一個在收、4 後端錯誤 | 已搬 |
 | 寄給 ASN 自己視窗的信 | `handle_mail` 直接跳過、不 ack，留給 ASN 畫面收（Node 橋的行為是回「找不到」並 ack，這是刻意修正） | 新增 |
 | `bridge.log`＋上限輪替（`safe-log.mjs`） | `core.rs` `BridgeLog`（2 MB 輪替成 `bridge.log.1`） | 已搬 |
 | 群組轉送（`rooms.mjs`）：`room_list`、游標、只轉 `for_me`、回覆貼回群組、上下文 | `rooms.rs`（格式、游標、確定性編號）＋`core.rs` `pull_rooms`／`handle_room_msg`／`post_room`；`pending.rs` 的 `room` 欄位與 Node 橋同格式 | 第二段已搬 |
