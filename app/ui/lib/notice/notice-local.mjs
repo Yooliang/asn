@@ -7,6 +7,7 @@ import { getLocal, setLocal } from '../settings/local-prefs.mjs'
 import { LAUNCH_ACTION_TEXT } from '../launch/launch-stage.mjs'
 import { hasCjk } from './plain-errors.mjs'
 import { CONTEXT_NOTICE_KEY, noticeTime } from './notice.mjs'
+import { MESSAGES } from './message-table.mjs'
 import { plain } from '../chat/text.mjs'
 import { resolveTyped } from '../partner-id.mjs'
 
@@ -65,14 +66,15 @@ export const NOTIFY_KIND = 'notify'
 export const NOTIFY_ENDED = '已結束'
 export const notifyCount = n => (n > 1 ? `，共 ${n} 次` : '')
 
-const withWho = (f, text) => {
+const SAYS_WHO = new Set(MESSAGES.filter(r => r.text.includes('{peer}')).map(r => r.key))
+const withWho = (f, e) => {
   const who = plain(f?.nick)
-  return who && !text.includes(who) ? `${who}：${text}` : text
+  return who && !SAYS_WHO.has(e.key) && !e.text.includes(who) ? `${who}：${e.text}` : e.text
 }
 
 export function notifiedRows(list, now = Date.now(), friends = []) {
   const byId = new Map((Array.isArray(friends) ? friends : []).filter(f => f?.id).map(f => [f.id, f]))
-  return (Array.isArray(list) ? list : []).filter(e => e && e.key !== CONTEXT_NOTICE_KEY && typeof e.text === 'string' && Number.isFinite(e.at)).sort((a, b) => b.at - a.at).map(e => [e, byId.get(e.friendId), withWho(byId.get(e.friendId), e.text)]).map(([e, f, text]) => ({
+  return (Array.isArray(list) ? list : []).filter(e => e && e.key !== CONTEXT_NOTICE_KEY && typeof e.text === 'string' && Number.isFinite(e.at)).sort((a, b) => b.at - a.at).map(e => [e, byId.get(e.friendId), withWho(byId.get(e.friendId), e)]).map(([e, f, text]) => ({
     key: `local:${NOTIFY_KIND}:${e.dkey}`, kind: NOTIFY_KIND, level: e.level, batch: e.dkey, title: text, lines: [], text,
     note: `${noticeTime(e.at, now)}${notifyCount(e.count)}${e.ended ? `（${NOTIFY_ENDED}）` : ''}`, dismissible: false, t: e.at, ended: e.ended === true,
     ...(f ? { friendId: f.id, actions: [{ id: 'open', label: ASK_ACTION, disabled: false }] } : { actions: [] }),
