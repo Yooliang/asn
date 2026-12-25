@@ -13,6 +13,7 @@ const hadVue = Object.getOwnPropertyDescriptor(globalThis, 'Vue')
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
 globalThis.Vue = probe.Vue
 const { ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')
+const { USAGE_TICK_MS } = await import('../../ui/lib/chat/chatpane/pane-usage.mjs')
 probe.unmount()
 if (hadVue) Object.defineProperty(globalThis, 'Vue', hadVue); else delete globalThis.Vue
 
@@ -143,6 +144,29 @@ test('換夥伴：對上一位的「再按一次確認」不會帶給下一位�
     props.friend = F({ id: 'M1/p2', partnerId: PID2 }); await settle(m); props.friend = F(); await settle(m)
     assertNoEl(m, '.usage-pop-since-btn.is-stale', '離開再回來（3 秒內）也是歸零，不是還在等確認'); await click(m, '.usage-pop-since-btn'); assert.equal(calls.length, 0, '回來後第一次按仍只是確認')
   } finally { m.unmount() }
+})
+
+test('連不上之後名單沒有變：過一分鐘也能再按；卸載就清掉', async () => {
+  const realSet = globalThis.setTimeout, realClear = globalThis.clearTimeout, open = new Map()
+  globalThis.setTimeout = (fn, ms, ...x) => { if (ms !== USAGE_TICK_MS) return realSet(fn, ms, ...x); const h = Symbol('tick'); open.set(h, fn); return h }
+  globalThis.clearTimeout = h => { if (!open.delete(h)) realClear(h) }
+  const api = { partnerUsageSince: async () => { throw new Error('連線失敗：dns error') } }
+  let m
+  try {
+    m = await mountPane(V => V.reactive({ friend: F(), log: [], noBar: true, usageApi: api }))
+    const press = () => quiet(async () => { await click(m, '.usage-pop-since-btn'); await click(m, '.usage-pop-since-btn') })
+    await press()
+    assert.ok(m.find('.usage-pop-since-btn.is-blocked'))
+    assert.equal(open.size, 1)
+    for (const fn of [...open.values()]) fn()
+    open.clear()
+    await settle(m)
+    assertNoEl(m, '.usage-pop-since-btn.is-blocked')
+    await press()
+    assert.equal(open.size, 1)
+    m.unmount()
+    assert.equal(open.size, 0)
+  } finally { m?.unmount(); globalThis.setTimeout = realSet; globalThis.clearTimeout = realClear }
 })
 
 test('卸載時清掉等確認的計時器，不留下沒關的計時器（測試行程才結束得了）', async () => {
