@@ -15,6 +15,8 @@ test('#6205 可重送與帶鍵才可重送的每個動作都有實跑證據；�
   assert.deepEqual(Object.keys(EVIDENCE).filter(a => !listed.includes(a)), [], '有證據卻沒列進清單')
 })
 
+const secondLater = body => JSON.parse(JSON.stringify(body), (k, v) => (k === 'seconds_left' ? v - 1 : v))
+
 const BY_WINDOW = [
   ['inbox', { ...EVIDENCE.inbox, req: () => get(pc, { agent: 'p01' }), has: b => b.messages.length === 1, form: '（指定視窗）' }],
   ['ack', { ...EVIDENCE.ack, req: () => ({ ...post(pc, { ids: [id(1)] }), query: { agent: 'p01' } }), form: '（指定視窗）' }],
@@ -36,8 +38,9 @@ for (const [action, e] of [...Object.entries(EVIDENCE), ...BY_WINDOW]) {
     assert.equal(again.status, 200, JSON.stringify(again.body))
     assert.deepEqual(changedTables(once, await snapshot(w.db)), [], '第二次不改任何資料')
     assert.deepEqual(again.sent, [], '第二次不敲門鈴、不推播、不連外')
-    if (e.second) e.second(again.body, first.body)
-    else assert.deepEqual(again.body, first.body, '第二次的回應與第一次相同')
+    const later = secondLater(again.body)
+    if (e.second) e.second(later, first.body)
+    else assert.deepEqual(later, first.body, '第二次的回應與第一次相同；差在剩餘秒數的，比對要用 second 拿掉')
   })
 }
 
