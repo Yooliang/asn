@@ -28,6 +28,7 @@ test('#7891 鎖住：打滿 6 位就送出，不用按鈕；輸錯清掉並說�
     await g.type(0, '48291'); assert.deepEqual(g.asked, [])
     await g.type(0, '482913'); assert.deepEqual(g.asked, [['open', '482913']])
     assert.match(g.text(), /還可以試 4 次/); assert.equal(g.boxes()[0].value, '')
+    assert.ok(g.text().indexOf('還可以試 4 次') < g.text().indexOf('解鎖'), '原因寫在輸入框上面，手機鍵盤蓋不到')
   } finally { g.close() }
 })
 
