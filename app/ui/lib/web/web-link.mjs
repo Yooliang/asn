@@ -1,6 +1,7 @@
 import { makeLink } from '../link/link-core.mjs'
 import { getLocal, sessionStore, setLocal } from '../settings/local-prefs.mjs'
 import { BELL_EVENT, socketOrigin } from './web-bell.mjs'
+import { createWebPace, PACE_EVENT } from './web-pace.mjs'
 import { createResume, createResumeGate, createResumeStore, newsOf, newsOfFrame } from './web-resume.mjs'
 import { createTabSeat } from './web-tab.mjs'
 import { incoming, LINK_TOKEN_ACTION, outgoing } from './web-uplink.mjs'
@@ -146,6 +147,7 @@ export function createWebLink({
     log('[ASN]', again ? '剛重新連線，常駐連線又換到別處，過一陣子再自己連' : '常駐連線換到別處，先只用門鈴，過一陣子再自己連')
     settle(again ? 'off' : 'replaced')
   }
+  const pace = createWebPace({ steadyMs: LINK_STEADY_MS, now, show: p => { void emit(PACE_EVENT, p) }, tell: p => seat?.tell({ pace: p }) })
   const ring = news => { void emit(BELL_EVENT, news) }
   const take = news => { ring(news); if (news.rooms) kept?.advance(news.rooms) }
   const announce = news => { take(news); seat?.tell(news) }
@@ -155,6 +157,7 @@ export function createWebLink({
     return token
   }
   const closeLink = () => {
+    pace.lost()
     if (rest !== null) clearTimer(rest)
     rest = null
     const old = link
@@ -186,20 +189,22 @@ export function createWebLink({
       transport, sink,
       store: createCursorStore({ node, storage }),
       clock: { now, after: (ms, fn) => setTimer(fn, ms), cancel: clearTimer },
-      onFallback: reason => { if (reason === 'replaced') replaced() },
+      onFallback: reason => { pace.lost(); if (reason === 'replaced') replaced() },
     })
-    const { open, onopen, onclose } = transport
+    const { open, onopen, onclose, send } = transport
     gate = createResumeGate({
       resume: createResume({ backend, store: kept, deliver: announce }),
       pass: transport.onmessage,
       resynced: seq => link?.resynced(seq),
       onFail: e => { log('[ASN]', `常駐連線補漏失敗，改用原本的拉信：${String(e?.message ?? e)}`); announce(newsOf(null)) },
-      onReady: () => settle('up'),
+      onReady: () => { pace.ready(); settle('up') },
     })
     transport.open = () => { waiting(); return open() }
-    transport.onmessage = gate.receive
+    const { receive } = gate
+    transport.onmessage = frame => { receive(frame); pace.heard(frame) }
+    transport.send = frame => { pace.sent(frame); send(frame) }
     transport.onopen = () => { quietUntil = 0; onopen(); void gate?.start() }
-    transport.onclose = code => { gate?.reset(); onclose(code) }
+    transport.onclose = code => { pace.lost(); gate?.reset(); onclose(code) }
     link.start()
   }
   const ask = async (action, parts, retry) => {
@@ -211,7 +216,8 @@ export function createWebLink({
     if (screen.visible()) seat.queue()
     else hide = setTimer(() => { hide = null; seat?.leave() }, LINK_HIDDEN_MS)
   }
-  const stop = () => {
+  const stop = (pull = false) => {
+    pace.lost(pull)
     node = ''
     if (hide !== null) clearTimer(hide)
     hide = null
@@ -227,13 +233,14 @@ export function createWebLink({
       uplinkOn = who?.web_uplink === true
       const next = who?.web_link === true && typeof who.node === 'string' ? who.node : ''
       if (next === node) return
-      stop()
+      stop(true)
       if (!next) return
       if (!locks || !makeChannel) { log('[ASN]', '這個瀏覽器做不到只留一個分頁連線，照舊只用門鈴'); return }
       node = next
       kept = createResumeStore({ node, storage, log })
+      pace.joined()
       try {
-        seat = createTabSeat({ name: seatName(node), locks, makeChannel, onTaken: openLink, onLeft: closeLink, onNews: news => take(newsOf(news)), log })
+        seat = createTabSeat({ name: seatName(node), locks, makeChannel, onTaken: () => { pace.taken(); openLink() }, onLeft: closeLink, onNews: news => (news?.pace ? pace.hear(news.pace) : take(newsOf(news))), log })
         unwatch = screen.onVisibility(watch)
         seat.queue()
         watch()
@@ -242,7 +249,7 @@ export function createWebLink({
         stop()
       }
     },
-    stop,
+    stop: () => stop(),
     wake() { if (link && link.state() !== 'connected' && shown !== 'replaced') { closeLink(); openLink() } },
     retry() { if (link && link.state() !== 'connected') { closeLink(); pressedAt = now(); openLink() } },
     uplink: () => (uplinkOn && now() >= quietUntil && link?.state() === 'connected' ? { request: ask } : null),
