@@ -279,6 +279,7 @@
         <asn-status v-if="peerVerify && peerVerify.chatNote()" kind="fail" :text="peerVerify.chatNote()"></asn-status>
         <asn-phone-ops-sheet v-if="narrow.opsOpen" :view="narrow.ops" @pick="narrow.pickOps" @close="narrow.closeOps"></asn-phone-ops-sheet>
       </template>
+      <asn-banner-host v-if="paneOnly === 'chat'" only="page_failed"></asn-banner-host>
       <asn-urls-drawer v-if="narrow.urlsOpen && narrow.urlsView" :view="narrow.urlsView" @pick="narrow.pickUrls" @close="narrow.closeUrls"></asn-urls-drawer>
       <asn-dialog v-if="narrow.usageOpen && narrow.usageView" layout="stack" class="m-body" :title="narrow.text.sheetTitle" @close="narrow.closeUsage">
         <usage-sheet :view="narrow.usageView" @since="narrow.sinceUsage"></usage-sheet>
