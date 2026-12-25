@@ -140,9 +140,9 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     try {
       const seen = typeof mark === 'boolean' ? mark : await inView(id)
       const behind = !first && row.lastSeq - readSince(log, row.lastSeq) > ROOM_READ_MAX
-      const since = behind ? row.lastSeq - ROOM_READ_MAX : unread && !first ? Math.max(0, readSince(log, row.lastSeq) - 1) : readSince(log, row.lastSeq)
+      const since = behind ? row.lastSeq - ROOM_READ_MAX : unread && !first && row.lastSeq - readSince(log, row.lastSeq) < ROOM_READ_MAX ? Math.max(0, readSince(log, row.lastSeq) - 1) : readSince(log, row.lastSeq)
       const r = await api.read({ room: id, agent: ident.agent || null, since, limit: first ? ROOM_FIRST_LOAD : ROOM_READ_MAX, mark: seen })
-      if (behind) st.logs[id] = []
+      if (behind && r?.messages?.length) st.logs[id] = []
       absorb(room, r)
       st.myCards[id] = Array.isArray(r?.my_cards) ? r.my_cards : null
       if (seen) for (const m of room.mine ?? []) if (m.member === ident.key) m.unread = 0
