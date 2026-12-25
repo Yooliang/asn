@@ -28,7 +28,9 @@ export const VOICE_PANEL_TEXT = Object.freeze({
   micGranted: '語音輸入和通話都能用。',
   micAsk: '還沒有麥克風權限，語音輸入和通話都不能用。',
   micSettings: '到系統設定開啟',
-  loadingVoices: '正在讀聲音清單…',
+  loadingVoices: '正在讀這支手機的聲音清單…',
+  loadingAny: '正在讀聲音清單…',
+  noneAny: '現在沒有聲音可以選；自動念仍可改，念出訊息時用預設的聲音。',
   noVoices: '這支手機沒有中文聲音可以選；自動念仍可改，念出訊息時用系統預設的聲音。',
   voicesUnread: '聲音清單暫時讀不到，關掉這一頁再打開會重讀；現在選的聲音照用。',
   voiceKept: '現在選的聲音',
@@ -95,14 +97,14 @@ export const AsnVoicePanel = {
     const { lay } = useLayout(props)
     const has = kind => props.items.some(i => i.kind === kind)
     const local = computed(() => has('install'))
+    const onPhone = computed(() => has('preview'))
     const voicesLoaded = computed(() => Array.isArray(props.voices))
     const voiceList = computed(() => (Array.isArray(props.voices) ? props.voices : []))
-    const shell = computed(() => props.preview !== null)
     const voiceKept = computed(() => !voiceList.value.length && (props.voicesFailed || !voicesLoaded.value) && !!props.cfg.tts_voice)
     const phoneNoVoices = computed(() => !local.value && !props.voicesFailed && voicesLoaded.value && !voiceList.value.length)
     const sttLangs = computed(() => (local.value ? STT_LANGS : PHONE_STT_LANGS))
     const sttLangLabel = l => (local.value ? STT_LANG_LABEL[l] : PHONE_STT_LANG_LABEL[l])
-    return { lay, has, local, voicesLoaded, voiceList, shell, voiceKept, phoneNoVoices, sttLangs, sttLangLabel, STT_MODELS, STT_MODEL_LABEL, VOICE_PANEL_TEXT }
+    return { lay, has, local, onPhone, voicesLoaded, voiceList, voiceKept, phoneNoVoices, sttLangs, sttLangLabel, STT_MODELS, STT_MODEL_LABEL, VOICE_PANEL_TEXT }
   },
   template: `<div class="voice-set asn-voice" :class="lay">
     <asn-setting-section v-if="has('auto') || has('voice')" :title="VOICE_PANEL_TEXT.readTitle">
@@ -118,9 +120,9 @@ export const AsnVoicePanel = {
           <option v-for="v in voiceList" :key="v.id" :value="v.id">{{ v.label || v.name || v.id }}</option>
         </select>
         <template #under>
-          <small v-if="voicesFailed && !voiceList.length" role="status">{{ shell ? VOICE_PANEL_TEXT.voicesFailed : VOICE_PANEL_TEXT.voicesUnread }}</small>
-          <small v-else-if="!voicesLoaded" role="status">{{ VOICE_PANEL_TEXT.loadingVoices }}</small>
-          <small v-else-if="phoneNoVoices" role="status">{{ VOICE_PANEL_TEXT.noVoices }}</small>
+          <small v-if="voicesFailed && !voiceList.length" role="status">{{ onPhone ? VOICE_PANEL_TEXT.voicesFailed : VOICE_PANEL_TEXT.voicesUnread }}</small>
+          <small v-else-if="enabled && !voicesLoaded" role="status">{{ onPhone ? VOICE_PANEL_TEXT.loadingVoices : VOICE_PANEL_TEXT.loadingAny }}</small>
+          <small v-else-if="enabled && phoneNoVoices" role="status">{{ onPhone ? VOICE_PANEL_TEXT.noVoices : VOICE_PANEL_TEXT.noneAny }}</small>
         </template>
       </asn-setting-row>
     </asn-setting-section>
