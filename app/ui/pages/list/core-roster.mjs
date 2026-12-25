@@ -258,6 +258,8 @@ window.addEventListener('focus', () => { if (uncoveredUnwatched) readUncovered()
 export const rosterUnread = ref(false)
 export const rosterMiss = ref('')
 export const rosterBusy = ref(false)
+const rosterWhy = ref('')
+export const rosterGap = computed(() => (rosterReady.value ? null : rosterBusy.value || !rosterUnread.value ? { kind: 'busy', text: '' } : { kind: 'unreadable', text: rosterWhy.value }))
 export async function rosterRetry() {
   if (rosterBusy.value) return
   rosterBusy.value = true
@@ -293,7 +295,8 @@ export const sync = () => {
   conn.value = s.conn
   rosterReady.value = core.rosterLoaded === true
   rosterUnread.value = core.listFailed === true && core.rosterLoaded !== true
-  rosterMiss.value = rosterUnread.value && core.inboxOk ? rosterUnreadText(core.listFailWhy) : ''
+  rosterWhy.value = rosterUnread.value ? rosterUnreadText(core.listFailWhy) : ''
+  rosterMiss.value = core.inboxOk ? rosterWhy.value : ''
   connWhy.value = s.connWhy ?? ''
   unnumberedList.value = core.rosterLoaded === true ? (s.unnumberedList ?? []) : null
   localDismiss.prune({ keyless: keyless.loaded ? keyless : null, unnumberedList: unnumberedList.value })
