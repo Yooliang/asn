@@ -101,17 +101,15 @@ pub(super) fn mod_state_of(status_dir: &Path, sid: &str) -> Option<String> {
     v.get("state").and_then(|s| s.as_str()).map(String::from)
 }
 
-/// 寫判斷結果（只有 session、固定代號與時間）；沒有提示就刪掉，名單馬上回到原本的說明
 #[cfg(feature = "gui")]
-pub(super) fn write_screen_code(dir: &Path, sid: &str, code: Option<&str>, now: u64) {
+pub(super) fn write_screen_code(dir: &Path, sid: &str, code: Option<&str>, plan: bool, now: u64) {
     let path = dir.join(format!("{sid}.json"));
-    let Some(code) = code else {
+    if code.is_none() && !plan {
         let _ = std::fs::remove_file(&path);
         return;
-    };
+    }
     let _ = std::fs::create_dir_all(dir);
-    let body = serde_json::json!({ "sessionId": sid, "code": code, "at": now }).to_string();
-    // 畫面判斷結果，幾秒就重算：純狀態
+    let body = serde_json::json!({ "sessionId": sid, "code": code, "plan": plan, "at": now }).to_string();
     let _ = crate::settings::atomic::write(&path, body.as_bytes(), crate::settings::atomic::STATE);
 }
 
@@ -220,13 +218,14 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                 } else {
                     unknown_menus.remove(&id);
                 }
+                let plan = matches!(&view, Ok(Some((_, text))) if super::claude_screen::in_plan_mode(text));
                 let result: Result<Option<&'static str>, String> = view.map(|v| v.and_then(|(code, _)| code));
                 let code = result.as_ref().ok().copied().flatten().filter(|code| {
                     let other_account = super::claude_screen::status_code(super::claude_screen::ClaudeScreenKind::OtherAccount);
                     *code != other_account || !(auto_pressed || account.pending(&id, now))
                 });
                 if let Some((_, sid)) = matched.iter().find(|(w, _)| *w == id) {
-                    write_screen_code(&screen_dir, sid, code, now);
+                    write_screen_code(&screen_dir, sid, code, plan, now);
                 }
                 let shown = all.iter().find(|(w, _)| *w == id).map(|(_, name)| name.as_str());
                 let partner_id = noticed.iter().find(|(row, _)| *row == id).map(|(_, partner)| partner.clone());
@@ -357,4 +356,21 @@ pub(super) fn live_with(data_dir: &Path, mux_base: Option<PathBuf>, background: 
         }
     }
     svc
+}
+
+#[cfg(all(test, feature = "gui"))]
+mod screen_mark_tests {
+    use super::write_screen_code;
+
+    #[test]
+    fn _8036_計畫模式寫進畫面檔_離開後照舊刪掉() {
+        let dir = tempfile::tempdir().unwrap();
+        let read = || std::fs::read_to_string(dir.path().join("s1.json")).ok().map(|t| serde_json::from_str::<serde_json::Value>(&t).unwrap());
+        write_screen_code(dir.path(), "s1", None, true, 7);
+        assert_eq!(read().unwrap(), serde_json::json!({ "sessionId": "s1", "code": null, "plan": true, "at": 7 }));
+        write_screen_code(dir.path(), "s1", Some("permission"), false, 8);
+        assert_eq!(read().unwrap(), serde_json::json!({ "sessionId": "s1", "code": "permission", "plan": false, "at": 8 }));
+        write_screen_code(dir.path(), "s1", None, false, 9);
+        assert_eq!(read(), None);
+    }
 }

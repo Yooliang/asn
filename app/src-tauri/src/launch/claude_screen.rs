@@ -53,6 +53,7 @@ const OPTION_LOOKUP_LINES: usize = 8;
 const MAX_OPTIONS: usize = 9;
 /// 分隔線至少要有幾個線的字元
 const MIN_RULE_CHARS: usize = 10;
+const PLAN_MODE_LINE: &str = "⏸ plan mode on";
 const STATUS_LINE_MARKS: [&str; 6] = ["bypass permissions on", "auto mode on", "manual mode on", "accept edits on", "plan mode on", "? for shortcuts"];
 const FOOTER_PREFIXES: [&str; 4] = ["Esc to cancel", "Enter to confirm", "Enter to select", "Enter to continue"];
 const QUESTION_FOOTER: &str = "Enter to select";
@@ -233,6 +234,10 @@ fn input_box_at_bottom(lines: &[&str]) -> bool {
         }
         is_input_row(lines, i)
     })
+}
+
+pub(crate) fn in_plan_mode(text: &str) -> bool {
+    text.lines().rev().map(str::trim).filter(|l| !l.is_empty()).take(MAX_FOOTER_LINES).any(|l| l.starts_with(PLAN_MODE_LINE))
 }
 
 /// 一般輸入列：分隔線下面接 ❯，後面不是編號（編號的是選單）
@@ -680,6 +685,9 @@ mod tests;
 
 #[cfg(test)]
 mod phone_option_tests;
+
+#[cfg(test)]
+mod plan_mode_tests;
 
 #[cfg(test)]
 mod question_box_tests;
