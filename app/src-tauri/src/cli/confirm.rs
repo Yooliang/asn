@@ -32,9 +32,11 @@ const USAGE: &str = "用法：
   asn room confirm-request --room <群組id|群組名> --kind <類別> --summary \"<一句話說明要做什麼>\"
     類別：data_change（修改或刪除既有資料）、deploy（部署）、spend（花錢或付款）、external_send（對外寄送）、account_config（動到帳號或設定）、install_software（安裝軟體）、other（其他不可回復的操作）
     --summary 一行、500 字內；會在群組點名主持人，主持人確認前一律不要執行
-  asn room confirm-status <id> [--peek]   id 給整串，或群組裡看到的 #開頭那 8 碼
+  asn room confirm-status <id> [--peek]   id 給整串，或群組裡看到的那 8 碼（不要帶 #）
     approved＝可以做（放行只能用一次，查詢就會用掉；--peek 只看不用掉）；pending 等待中；denied 被拒絕；used 已用過；expired 過期
 結束碼：0 可以執行／請求已送出、10 等待中、11 被拒絕、12 過期或已用掉、3 不是成員、4 後端錯誤。";
+
+const NO_ID: &str = "沒有收到編號。群組裡看到的 #e81cbae3 要打成 e81cbae3：# 後面的字會被命令列當成註解丟掉，把 # 拿掉，或整個用引號包起來。";
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Req {
@@ -97,7 +99,7 @@ pub fn parse_args(sub: &str, argv: &[String]) -> R<Req> {
             return Err(Fail::new(1, format!("--room／--kind／--summary 只用在 confirm-request\n{}", USAGE)));
         }
         if !a.id.as_deref().is_some_and(|v| is_uuid(v) || short_of(v).is_some()) {
-            return Err(Fail::new(1, format!("請給請求的編號（confirm-request 印出的 id）\n{}", USAGE)));
+            return Err(Fail::new(1, format!("{}\n{}", if a.id.is_none() { NO_ID } else { "請給請求的編號（confirm-request 印出的 id）" }, USAGE)));
         }
     }
     Ok(a)

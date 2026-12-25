@@ -40,7 +40,7 @@ fn 參數檢查() {
         ("confirm-request", vec!["--room", "g", "--kind", "spend", "--summary", "付款\u{2028}三萬"], "只能一行"),
         ("confirm-request", vec!["--room", "g", "--kind", "spend", "--summary", "付款\u{2029}三萬"], "只能一行"),
         ("confirm-request", vec!["--room", "g", "--kind", "spend", "--summary", "x", "--peek"], "只用在 confirm-status"),
-        ("confirm-status", vec![], "編號"),
+        ("confirm-status", vec![], "把 # 拿掉"),
         ("confirm-status", vec!["不是編號"], "編號"),
         ("confirm-status", vec![CID, "--room", "g"], "只用在 confirm-request"),
         ("confirm-status", vec![CID, "--zzz"], "不認得的參數"),
@@ -167,6 +167,14 @@ fn 查放行_群組裡看到的短編號也可以_這台沒送過就說清楚() 
     for id in ["#0b9c8f3a", "0b9c8f3a", "0B9C8F3A"] {
         assert_eq!(ask(id).0, 0, "{id}");
         assert_eq!(b.of("room_confirm_status").pop().unwrap().json()["id"].as_str(), Some(CID));
+    }
+    #[cfg(unix)]
+    for (typed, code, says) in [("#0b9c8f3a", 1, "沒有收到編號。群組裡看到的 #e81cbae3 要打成 e81cbae3"), ("'#0b9c8f3a'", 0, ""), ("0b9c8f3a", 0, "")] {
+        use crate::nowin::NoWindow;
+        let out = std::process::Command::new("sh").args(["-c", &format!("printf '%s\\n' room confirm-status {typed}")]).no_window().output().unwrap();
+        let line = String::from_utf8(out.stdout).unwrap();
+        let (c, _, err) = go(&f.env, &line.lines().collect::<Vec<_>>(), "");
+        assert!(c == code && err.starts_with(says), "{typed}: {c} {err}");
     }
     std::fs::write(dir.join(CID.replace("1111", "2222")), "").unwrap();
     assert_eq!(ask("0b9c8f3a").0, 3, "兩筆同開頭就不猜");

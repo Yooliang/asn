@@ -160,6 +160,10 @@ const asksBack = async ($: any, turnId: string, from: string, body: string, answ
   await $.turn.start({ text: `${head({ from })}\n${body}`, turnId })
   await done($, answer, 'answer', turnId)
 }
+const answered = async ($: any, turnId: string, from: string) => {
+  await $.turn.start({ text: `${head({ from, reply: 'no' })}\n做好了`, turnId })
+  await done($, '收到', 'answer', turnId)
+}
 const replies = (ran: string[][]) => ran.map(a => [a[3], a[5]?.split('\n')[0], a.includes('--reply')])
 
 test('兩邊的回答結尾都是問句：自動問到第三次，第四次照寄但不再要對方回；另外寄一封來就重新算', OPT, async ($, on) => {
@@ -170,8 +174,23 @@ test('兩邊的回答結尾都是問句：自動問到第三次，第四次照�
   await asksBack($, 't7', 'W/甲', '換一件事', '要用 A 還是 B？')
   const more = ['W/甲', '（對方在問）還有別的事嗎？', true]
   const stop = ['W/甲', '（自動來回好幾次了，先停在這裡。要繼續請再寄一封。）', false]
-  expect(replies(r.ran)).toEqual([more, more, more, stop, stop, ['W/乙', '（對方在問）你那邊呢？', true], ['W/甲', '（對方在問）要用 A 還是 B？', true]])
+  expect(replies(r.ran)).toEqual([more, more, more, stop, more, ['W/乙', '（對方在問）你那邊呢？', true], ['W/甲', '（對方在問）要用 A 還是 B？', true]])
   expect(r.ran[3]?.[5]).toContain('還有別的事嗎？')
+})
+
+test('每件事各反問一次、對方都答了：不算一直來回，第四件以後照樣問得出去', OPT, async ($, on) => {
+  const r = await rig($, on)
+  for (const n of [1, 2, 3, 4, 5]) {
+    await asksBack($, `a${n}`, 'W/甲', '（對方在問）這件要用哪個版本？', '哪一個比較新？')
+    await answered($, `b${n}`, 'W/甲')
+  }
+  expect(replies(r.ran)).toEqual(Array(5).fill(['W/甲', '（對方在問）哪一個比較新？', true]))
+})
+
+test('停下來以後對方再寄一封：次數重新算，又問得到第三次', OPT, async ($, on) => {
+  const r = await rig($, on)
+  for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) await asksBack($, `t${n}`, 'W/甲', '（對方在問）還要我做什麼嗎？', '還有別的事嗎？')
+  expect(replies(r.ran).map(x => x[2])).toEqual([true, true, true, false, true, true, true, false])
 })
 
 test('對方一直問、這邊都直接回答：不算來回，之後要問照樣問得出去', OPT, async ($, on) => {

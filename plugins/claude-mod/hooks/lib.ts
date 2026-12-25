@@ -231,14 +231,21 @@ export function replyBody(text: string): { body: string; expects_reply: boolean 
 export function createPace() {
   const asked = new Map<string, number>()
   return {
-    heard(text: string, from: string | undefined) {
-      if (from && !(parseRelayHead(text)?.body ?? '').split('\n').some(l => l.startsWith(ASKING))) asked.delete(from)
+    heard(text: string) {
+      const head = parseRelayHead(text)
+      if (!head || head.body.split('\n').some(l => l.startsWith(ASKING))) return
+      asked.delete(head.from)
+      asked.delete(head.replyLine?.to ?? head.from)
     },
     reply(from: string, answer: string, plan: { body: string; expects_reply: boolean }): { body: string; expects_reply: boolean } {
       if (!plan.expects_reply) return plan
       const n = (asked.get(from) ?? 0) + 1
-      asked.set(from, n)
-      return n > ASK_LIMIT ? { body: capBody(`${PAUSED}\n${answer.trim()}`), expects_reply: false } : plan
+      if (n <= ASK_LIMIT) {
+        asked.set(from, n)
+        return plan
+      }
+      asked.delete(from)
+      return { body: capBody(`${PAUSED}\n${answer.trim()}`), expects_reply: false }
     },
   }
 }

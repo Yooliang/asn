@@ -213,7 +213,7 @@ export const register: Register = (on, options) => {
         : undefined
       const letter = unwrapDelivery(e.text, box)
       const track = trackFromText(letter, e.turnId)
-      pace.heard(letter, track?.from)
+      pace.heard(letter)
       turns.start(e.turnId, e.text, track)
       outbox.begin(e.turnId, e.text)
       await outbox.remember(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), ownerMailFromText(letter)?.from ?? turns.lastOwner()?.from)
