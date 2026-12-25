@@ -6,6 +6,7 @@
 import { TIMED_OUT, isConnectFailed, isTimeout } from '../notice/plain-errors.mjs'
 import { createEventHub } from './event-hub.mjs'
 import { createCoreTimers } from './core-timers.mjs'
+import { sinceMs } from './paced-query.mjs'
 import { isAvatarDataUrl, partnerAvatarKey } from '../avatar/avatar.mjs'
 import { renamedInfo } from '../partner/rename.mjs'
 import { asnByNode, asnLastByNode, cloudOnlineNodes, cloudStateByNode } from '../device/presence.mjs'
@@ -576,7 +577,7 @@ export class AsnCore {
     const f = this.friends.get(id)
     if (!f || !this.transport.history || this.historyOff || this.historyBusy.has(id)) return 0
     const last = this.historyAt.get(id) ?? 0
-    if (!force && this.now() - last < HISTORY_MIN_GAP_MS) return 0
+    if (!force && sinceMs(last, this.now()) < HISTORY_MIN_GAP_MS) return 0
     this.historyBusy.add(id)
     this.historyAt.set(id, this.now())
     try {
