@@ -4,6 +4,7 @@ import { createLiffLogin, LIFF_TEXT } from '../../ui/lib/liff/liff-login.mjs'
 import { createLiffHost, LIFF_UNUSABLE_CODE, LIFF_UNUSABLE_EVENT } from '../../ui/lib/liff/liff-host.mjs'
 import { createLiffApp, LiffApp } from '../../ui/lib/liff/liff-app.mjs'
 import { mountLiff } from '../../ui/lib/liff/liff-boot.mjs'
+import { CONNECT_FAILED } from '../../ui/lib/notice/plain-errors.mjs'
 import { signedOutError } from '../../ui/lib/web/web-backend.mjs'
 import { assertNoEl, mountComponent } from '../helpers/render.mjs'
 
@@ -21,6 +22,7 @@ const login = ({ init, fetchFn = async () => reply(200, { access_token: 'tok' })
 test('#7571 打開時 LINE 那邊連不上：說檢查網路，不叫人去聯絡邀請的人；LINE 太忙說稍後再試；設定錯才是無法使用', async () => {
   const cases = [
     [Object.assign(new Error('Load failed'), { name: 'TypeError' }), 'offline'],
+    [Object.assign(new Error('x'), { code: '0' }), 'offline'],
     [Object.assign(new Error('x'), { code: '500' }), 'busy'],
     [Object.assign(new Error('x'), { code: '429' }), 'busy'],
     [Object.assign(new Error('x'), { code: 'UNKNOWN' }), 'busy'],
@@ -32,6 +34,7 @@ test('#7571 打開時 LINE 那邊連不上：說檢查網路，不叫人去聯�
 
 test('#7571 後台一時出錯（408、500、502、504）算太忙，不說無法使用', async () => {
   for (const status of [408, 500, 502, 504]) assert.deepEqual(await login({ fetchFn: async () => reply(status) }).boot(), { ok: false, reason: 'busy' }, String(status))
+  assert.deepEqual(await login({ fetchFn: async () => reply(503, { valid: true }) }).invitePreview('code'), { ok: false, reason: 'busy' }, '看邀請')
 })
 
 test('#7571 內容讀到一半斷線、或回來的是 Wi-Fi 登入頁：算連不上；真的回了沒有憑證的內容才是無法使用', async () => {
@@ -94,7 +97,7 @@ const signedInHost = async down => {
   return { host, events, expire: () => { expired = true } }
 }
 
-for (const [name, how, text] of [['斷線', netDown, LIFF_TEXT.offline], ['太忙', () => reply(503), LIFF_TEXT.busy]]) {
+for (const [name, how, text] of [['斷線', netDown, `${CONNECT_FAILED}：${LIFF_TEXT.offline}`], ['太忙', () => reply(503), LIFF_TEXT.busy]]) {
   test(`#7571 用到一半登入到期、換新的時候剛好${name}：只有這一次失敗，畫面不收掉，下一次自己接回來`, async () => {
     const down = { on: false, how }
     const { host, events, expire } = await signedInHost(down)
@@ -103,7 +106,7 @@ for (const [name, how, text] of [['斷線', netDown, LIFF_TEXT.offline], ['太�
     assert.equal(app.state.list, 'ready')
     expire()
     down.on = true
-    await assert.rejects(host.invoke('relay_rooms'), e => e.message.endsWith(text) && e.code !== LIFF_UNUSABLE_CODE)
+    await assert.rejects(host.invoke('relay_rooms'), e => e.message === text && e.code !== LIFF_UNUSABLE_CODE)
     await app.loadRooms()
     assert.equal(app.state.page, 'list', '不換成打不開的畫面')
     assert.deepEqual(events, [])
