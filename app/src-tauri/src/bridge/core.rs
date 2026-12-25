@@ -177,6 +177,7 @@ pub struct Config {
     pub view_gate: Option<fn(&std::path::Path) -> bool>,
     pub view_wake: Option<std::sync::Arc<tokio::sync::Notify>>,
     pub perm_wake: Option<std::sync::Arc<tokio::sync::Notify>>,
+    pub acct_wake: bool,
 }
 
 impl Config {
@@ -237,6 +238,7 @@ impl Config {
             view_gate: None,
             view_wake: None,
             perm_wake: None,
+            acct_wake: false,
             engines_pi_added: engines.pi_added,
             engine_env: std::env::vars().collect(),
             agents_file: if cfg!(test) { work_dir_agents } else { crate::envc::get_os("ASN_AGENTS_FILE").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| crate::identity::relay_home().join("agents.json")) },

@@ -1,0 +1,166 @@
+use crate::poll_pace::*;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+const SECS: fn(u64) -> Duration = Duration::from_secs;
+const MS: fn(u64) -> Duration = Duration::from_millis;
+
+fn yes() -> bool {
+    true
+}
+
+async fn within(ms: u64, f: impl std::future::Future<Output = ()>) -> bool {
+    tokio::time::timeout(MS(ms), f).await.is_ok()
+}
+
+#[test]
+fn _6208_倍數只在一處定_收信十分鐘_指令兩倍_沒放慢時原樣() {
+    for base in [SECS(10), SECS(30), SECS(60), SECS(120)] {
+        assert_eq!((Poll::Mail.every(base, false), Poll::Command.every(base, false)), (base, base));
+        assert_eq!((Poll::Mail.every(base, true), Poll::Command.every(base, true)), (SECS(600), base * 2));
+    }
+    assert_eq!(Poll::Mail.every(SECS(900), true), SECS(900), "本來就比十分鐘慢的不會反而變快");
+}
+
+#[cfg(term_host)]
+#[test]
+fn _6208_放慢後的指令保底_在後台的有效期內至少還領得到一次() {
+    let slow = |s| Poll::Command.every(SECS(s), true);
+    assert!(Poll::Command.every(crate::acct_remote::INCOMING_EVERY, true) < SECS(180), "帳號切換三分鐘沒人取就作廢");
+    assert!(slow(crate::perm_remote::TAKE_FALLBACK_SECS) * 6 <= SECS(120), "權限回答有效期兩分鐘");
+    assert!(slow(60) < SECS(crate::secret_remote::wire::TTL_DEFAULT), "遠端密碼預設三分鐘");
+    assert!(slow(crate::term_remote::POLL_INTERVAL_SECS) * 6 <= SECS(120), "終端核准有效期兩分鐘");
+    assert!(slow(crate::view_wake::POLL_INTERVAL_SECS) * 10 <= SECS(600), "看畫面請求有效期十分鐘");
+}
+
+#[tokio::test]
+async fn _6208_放慢與回復各給一句固定的話_沒變就不重複_旗標關著永遠不放慢() {
+    let pace = PollPace::default();
+    assert_eq!(pace.set(Health::Lost, yes), None);
+    assert_eq!(pace.set(Health::Well, || false), None);
+    assert_eq!(pace.set(Health::Well, yes), Some(SLOWED));
+    assert_eq!(pace.set(Health::Well, yes), None);
+    assert_eq!(pace.set(Health::Well, || false), Some(RESTORED), "用到一半關掉旗標也回原節奏");
+    assert_eq!(pace.set(Health::Well, yes), Some(SLOWED));
+    assert_eq!(pace.set(Health::Lost, yes), Some(RESTORED));
+    assert_eq!(pace.set(Health::Lost, yes), None);
+}
+
+#[tokio::test]
+async fn _6208_沒放慢時照原間隔_放慢後照長間隔_都從上一次收完起算() {
+    let pace = PollPace::default();
+    let mut polls = pace.watch();
+    let from = Instant::now();
+    assert!(within(1000, polls.due(Poll::Command, MS(150), from)).await);
+    let early = from.elapsed();
+    assert!(early >= MS(150) && early < MS(300), "{early:?}");
+    pace.set(Health::Well, yes);
+    let from = Instant::now();
+    tokio::time::sleep(MS(100)).await;
+    assert!(within(1000, polls.due(Poll::Command, MS(200), from)).await);
+    let late = from.elapsed();
+    assert!(late >= MS(400) && late < MS(490), "忙掉的時間算在內：{late:?}");
+    assert!(!within(200, polls.due(Poll::Mail, MS(50), Instant::now())).await, "收信要等到十分鐘");
+}
+
+#[tokio::test]
+async fn _6208_等到一半才放慢就改等長間隔_恢復時立刻補拉一次而且只補一次() {
+    let pace = Arc::new(PollPace::default());
+    let mut polls = pace.watch();
+    let turn = pace.clone();
+    let slowing = tokio::spawn(async move {
+        tokio::time::sleep(MS(30)).await;
+        turn.set(Health::Well, yes);
+    });
+    let from = Instant::now();
+    assert!(!within(400, polls.due(Poll::Mail, MS(150), from)).await, "等到一半放慢，原本的時點不該再拉");
+    slowing.await.unwrap();
+    pace.set(Health::Lost, yes);
+    assert!(within(100, polls.due(Poll::Mail, SECS(120), Instant::now())).await, "恢復要立刻補拉");
+    assert!(!within(100, polls.due(Poll::Mail, SECS(120), Instant::now())).await, "只補一次");
+}
+
+#[tokio::test]
+async fn _6208_正在忙的迴圈錯過恢復那一刻_忙完照樣補拉_很快又放慢也不吃掉() {
+    let pace = PollPace::default();
+    let mut polls = pace.watch();
+    pace.set(Health::Well, yes);
+    pace.set(Health::Lost, yes);
+    pace.set(Health::Well, yes);
+    assert!(within(100, polls.due(Poll::Command, SECS(60), Instant::now())).await);
+    assert!(!within(50, polls.refill()).await);
+}
+
+#[tokio::test]
+async fn _6208_手機進背景只回原節奏_不多拉一次() {
+    let pace = PollPace::default();
+    let mut polls = pace.watch();
+    pace.set(Health::Well, yes);
+    assert_eq!(pace.set(Health::Away, yes), Some(RESTORED));
+    assert_eq!(pace.set(Health::Lost, yes), None);
+    assert!(!within(100, polls.due(Poll::Mail, SECS(120), Instant::now())).await);
+    assert!(within(500, polls.due(Poll::Mail, MS(100), Instant::now())).await);
+}
+
+#[tokio::test]
+async fn _6208_沒有接連線的迴圈永遠照原間隔() {
+    let mut polls = PollWatch::still();
+    assert!(!within(100, polls.due(Poll::Mail, SECS(120), Instant::now())).await);
+    assert!(within(200, polls.due(Poll::Mail, MS(50), Instant::now())).await);
+}
+
+#[tokio::test]
+async fn _6208_告訴畫面_放慢才開口_恢復說一次要不要補拉_沒放慢過就不出聲() {
+    let pace = PollPace::default();
+    let said = Arc::new(Mutex::new(vec![]));
+    let to = said.clone();
+    let task = tokio::spawn(pace.watch().tell(move |v| to.lock().unwrap().push(v)));
+    let mut turns = vec![];
+    for health in [Health::Lost, Health::Well, Health::Lost, Health::Well, Health::Away] {
+        pace.set(health, yes);
+        tokio::time::sleep(MS(50)).await;
+        turns.append(&mut said.lock().unwrap());
+    }
+    task.abort();
+    let slow = serde_json::json!({"mail_ms": 600_000, "for_ms": 150_000, "pull": false});
+    let back = |pull: bool| serde_json::json!({"mail_ms": null, "for_ms": 0, "pull": pull});
+    assert_eq!(turns, vec![slow.clone(), back(true), slow, back(false)]);
+    assert!(TELL_EVERY * 2 < TELL_GOOD_FOR, "漏一次通知不會讓畫面先跳回原節奏");
+}
+
+#[test]
+fn _6208_畫面放慢收信時_代收的門檻跟著放寬_不會誤以為畫面當掉() {
+    let pace = PollPace::default();
+    let base = MS(crate::relay::UI_STALE_MS);
+    assert_eq!(pace.screen_stale(base), base);
+    pace.set(Health::Well, yes);
+    let now = 10_000_000;
+    let due = |since: Duration| crate::relay::fallback_due(now, now - since.as_millis() as u64, 0, pace.screen_stale(base).as_millis() as u64);
+    assert!(!due(MAIL_SLOW + SECS(10)));
+    assert!(due(MAIL_SLOW + base));
+}
+
+#[test]
+fn _6208_守門_每個有後援輪詢的迴圈都問同一份節奏_在線與名單回報不問() {
+    let read = |p: &str| std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(p)).unwrap();
+    for (file, fragment) in [
+        ("bridge/mod/start_run.rs", "polls.due(crate::poll_pace::Poll::Mail, poll_dur, pulled)"),
+        ("bridge/mod/start_run.rs", "if slow => { core.pull_unpushed(now()).await;"),
+        ("inbox_mode.rs", "polls.due(Poll::Mail, poll_dur, pulled)"),
+        ("accounts/acct_remote/incoming.rs", "report_loop_paced(&INCOMING_WAKE, Duration::from_secs(5), INCOMING_EVERY, polls,"),
+        ("secret_remote/desktop.rs", "polls.due(Poll::Command, Duration::from_secs(60), Instant::now())"),
+        ("lib/term_cmds.rs", "polls.due(poll_pace::Poll::Command, gap, std::time::Instant::now())"),
+        ("view/perm_remote.rs", "polls.every(crate::poll_pace::Poll::Command, std::time::Duration::from_secs(TAKE_FALLBACK_SECS))"),
+        ("view/view_poll.rs", "&wake, &mut polls)"),
+        ("device/fp_show.rs", "polls.due(Poll::Command, Duration::from_secs(OPEN_POLL_SECS), Instant::now())"),
+        ("lib/setup.rs", "r.link.polls.screen_stale(stale)"),
+        ("lib/setup.rs", "r.link.polls.watch().tell("),
+    ] {
+        assert!(read(file).contains(fragment), "{file} 要走共用的節奏：{fragment}");
+    }
+    for (file, fragment) in [("relay/presence_loop.rs", "poll_pace"), ("relay/presence_loop.rs", "polls."), ("bridge/mod/start_run.rs", "polls.due(crate::poll_pace::Poll::Mail, roster")] {
+        assert!(!read(file).contains(fragment), "{file} 不能跟著放慢");
+    }
+    assert!(read("bridge/mod/start_run.rs").contains("_ = roster.tick() => core.refresh_roster(now()).await"));
+    assert!(read("inbox_mode.rs").contains("_ = roster_t.tick() => roster_once("));
+}

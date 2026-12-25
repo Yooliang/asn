@@ -117,10 +117,8 @@ pub(crate) fn new_client_id() -> String {
     crate::rand_id::uuid_v4()
 }
 
-/// 寄信（動作 send）的內文補上 client_id（沒帶才補；呼叫端自己帶了就沿用）。回（內文, 這次是不是帶 client_id 的寄信）。
-/// 其他動作原樣不動
-pub(crate) fn with_client_id(name: &str, body: Option<Value>) -> (Option<Value>, bool) {
-    if name != "send" {
+pub(crate) fn with_client_id(action: &str, body: Option<Value>, rooms: bool) -> (Option<Value>, bool) {
+    if action != "send" && !(rooms && action == "room_post") {
         return (body, false);
     }
     match body {
