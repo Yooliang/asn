@@ -430,6 +430,7 @@ impl Relay {
     pub(super) async fn api_inner(&self, action: &str, body: Option<Value>, timeout: Duration, user_token: Option<&str>) -> Result<Value, String> {
         let name = action.split('&').next().unwrap_or(action);
         let (body, idem) = with_client_id(name, body, self.link.door.is_open());
+        let idem = idem || ATTACH_STEPS.contains(&name);
         if let Some(done) = self.by_link(action, body.as_ref(), timeout, user_token).await {
             let (status, v) = done?;
             return api_result(name, status, v);
@@ -496,6 +497,10 @@ impl Relay {
             }
         };
         api_result(name, status.as_u16(), serde_json::from_str(&text).unwrap_or(Value::Null))
+    }
+
+    pub(crate) fn retry_waits(&self) -> &'static [u64] {
+        self.connect_retry_ms
     }
 
     pub async fn api_bytes(&self, action: &str, body: Value, max: usize, timeout: Duration) -> Result<(Vec<u8>, String), String> {

@@ -117,6 +117,8 @@ pub(crate) fn new_client_id() -> String {
     crate::rand_id::uuid_v4()
 }
 
+pub(super) const ATTACH_STEPS: [&str; 2] = ["attach_init", "attach_commit"];
+
 pub(crate) fn with_client_id(action: &str, body: Option<Value>, rooms: bool) -> (Option<Value>, bool) {
     if action != "send" && !(rooms && action == "room_post") {
         return (body, false);

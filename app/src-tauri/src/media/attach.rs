@@ -10,6 +10,8 @@ use std::time::Duration;
 #[path = "attach/again.rs"]
 mod again;
 use again::UPLOADED;
+#[path = "attach/put.rs"]
+pub mod put;
 
 pub const MAX_BYTES: usize = 5 * 1024 * 1024;
 pub const MAX_FILE_BYTES: usize = 25 * 1024 * 1024;
@@ -316,17 +318,7 @@ async fn upload(relay: &Relay, http: &reqwest::Client, photo: &Photo, token: Opt
     if !same_host(url, relay.base()) {
         return Err("上傳網址不在 ASN 的主機上，已取消".into());
     }
-    let put = http
-        .put(url)
-        .header("content-type", photo.mime)
-        .timeout(Duration::from_secs(120))
-        .body(photo.bytes.clone())
-        .send()
-        .await
-        .map_err(|e| format!("照片上傳失敗：{}", e.without_url()))?;
-    if !put.status().is_success() {
-        return Err(format!("照片上傳失敗（HTTP {}）", put.status().as_u16()));
-    }
+    put::put(http, url, photo.mime, &photo.bytes, relay.retry_waits()).await?;
     relay.api("attach_commit", Some(json!({ "id": id }))).await.map_err(|e| explain(&e))?;
     Ok(id)
 }
@@ -472,3 +464,6 @@ mod mark_tests;
 #[path = "attach/again_tests.rs"]
 #[cfg(test)]
 mod again_tests;
+#[path = "attach/put_tests.rs"]
+#[cfg(test)]
+mod put_tests;

@@ -9,7 +9,6 @@ use crate::bridge::attach::safe_text;
 use crate::relay::Relay;
 use serde_json::json;
 use std::path::Path;
-use std::time::Duration;
 
 /// 後端一封信至多 4 個附件
 pub const MAX_FILES: usize = 4;
@@ -131,18 +130,7 @@ pub async fn upload_items(relay: &Relay, items: &[Item]) -> R<Vec<String>> {
         if !same_host(url, relay.base()) {
             return Err(Fail::new(4, format!("{}：上傳網址不在 ASN 的主機上，已取消", it.name)));
         }
-        // 網址是一次性簽名，不放進訊息
-        let res = http
-            .put(url)
-            .header("content-type", &it.mime)
-            .timeout(Duration::from_secs(120))
-            .body(it.bytes.clone())
-            .send()
-            .await
-            .map_err(|e| Fail::new(4, format!("{}：上傳失敗（{}）", it.name, e.without_url())))?;
-        if !res.status().is_success() {
-            return Err(Fail::new(4, format!("{}：上傳失敗（HTTP {}）", it.name, res.status().as_u16())));
-        }
+        crate::attach::put::put(&http, url, &it.mime, &it.bytes, relay.retry_waits()).await.map_err(|e| Fail::new(4, format!("{}：{e}", it.name)))?;
         relay.api("attach_commit", Some(json!({ "id": id }))).await.map_err(|e| Fail::new(4, format!("{}：{}", it.name, explain_upload_error(&e))))?;
         ids.push(id);
     }
