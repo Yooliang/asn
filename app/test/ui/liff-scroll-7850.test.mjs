@@ -38,3 +38,7 @@ test('#7850 點進群組再回清單：停在離開時的位置', async () => {
     assert.equal(m.find('section.liff-list').scrollTop, 1200)
   } finally { m.unmount() }
 })
+
+test('#7875 抬頭的群組名只有一行，放不下用「…」，不折成兩行被切一半', () => {
+  for (const d of ['min-width:0', 'overflow:hidden', 'text-overflow:ellipsis', 'white-space:nowrap']) assert.ok(rule('.liff-title').includes(d), d)
+})
