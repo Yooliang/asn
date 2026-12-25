@@ -111,6 +111,9 @@ Deno.test("handleChatHistory：節點取自金鑰（me.id）、使用者取自�
   const r = await handleChatHistory(deps(rpc), { id: "H" }, "Bearer tok-1234567890abcdef", { node: "M", agent: "小文", p_user: "evil", user: "evil" });
   assertEquals(r.status, 200);
   assertEquals(r.body, { messages: [{ id: "u1", dir: "me", body: "嗨", attachments: [] }] });
+  const lost = await handleChatHistory({ ...deps(rpc), withAttachments: () => Promise.resolve(null) }, { id: "H" }, "Bearer tok-1234567890abcdef", { node: "M", agent: "小文" });
+  assertEquals([lost.status, lost.body], [500, { error: "internal" }], "查附件失敗不當成沒有附件");
+  calls.splice(1);
   assertEquals(calls[0], ["asn_chat_history", { p_user: UID, p_node: "H", p_partner_node: "M", p_partner_agent: "小文", p_limit: 100 }]);
 
   const mkr = (data: unknown, error: unknown): RpcFn => () => Promise.resolve({ data, error });

@@ -26,12 +26,13 @@
       <button class="tb close" @click="quit" aria-label="關閉並結束" title="關閉"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.6 2.6l6.8 6.8M9.4 2.6l-6.8 6.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </span>
   </header>
-  <asn-login-shell :phone="isPhone" :heading="TEXT.title" :show-card="steps.length > 0 || !!failed" :show-avatar="steps.length > 0">
-    <template v-if="steps.length">
-      <connect-step v-if="connect" :api="connectApi" @done="finish"></connect-step>
-      <onboard-card v-else :steps="steps" :device-default="deviceDefault" :api="api" @done="named"></onboard-card>
+  <asn-login-shell :phone="isPhone" :heading="TEXT.title" :show-card="steps.length > 0">
+    <template v-if="failed">
+      <asn-status kind="fail" role="alert" :text="failed"></asn-status>
+      <asn-button level="primary" :disabled="saving" @click="finish">{{ saving ? TEXT.saving : TEXT.retry }}</asn-button>
     </template>
-    <asn-status v-else-if="failed" kind="fail" role="alert" :text="failed"></asn-status>
+    <connect-step v-else-if="connect" :api="connectApi" @done="finish"></connect-step>
+    <onboard-card v-else :steps="steps" :device-default="deviceDefault" :api="api" @done="named"></onboard-card>
   </asn-login-shell>
 </div>
 <script src="../../vendor/vue.global.prod.js"></script>

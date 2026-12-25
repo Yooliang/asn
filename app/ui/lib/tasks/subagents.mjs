@@ -13,7 +13,6 @@ export function canOfferSubagents(friend, { selfNode, engine }) {
   return friend.node === selfNode
 }
 
-/** 把後端結果整理成畫面要的樣子；查不到一律當作 0 個，不報錯。 */
 export function subagentView(q) {
   const items = Array.isArray(q?.items) ? q.items.map(it => ({
     id: String(it?.id ?? ''),
@@ -27,6 +26,6 @@ export function subagentView(q) {
     more: Math.max(0, count - items.length),
     label: count > 0 ? `子代理 ${count}` : '子代理',
     tip: count > 0 ? `這個代理正在跑 ${count} 個子代理，按一下看各自在做什麼` : '看這個代理有沒有子代理正在跑',
-    empty: '目前沒有子代理在執行',
+    empty: !q ? '檢查中…' : q.known === false ? '現在看不到子代理' : '目前沒有子代理在執行',
   }
 }

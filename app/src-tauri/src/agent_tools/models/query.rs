@@ -1,11 +1,6 @@
-//! 本機畫面直接讀型號清單的入口（#2355 P2）：Tauri 命令 `agent_models` 的核心。
-//! 回應形狀與 launch 摘要裡的 `models` 每一家相同（`{vendor,status,code?,stale?,age_s?,models}`），外面包一層 `{ "models": [...] }`，
-//! 好讓前端對「本機的回應」與「別台的 launcher」用同一個取法。`reason` 不序列化（`VendorModels` 的 `#[serde(skip)]`），原因原文只進 ui.log。
-//! 回報上限（`limit_for_report` 的 24000 位元組總量）不套：那是給上雲的摘要省流量用的，本機畫面不需要；但每家筆數仍有上限（`LOCAL_MAX_MODELS`）。
-use super::{probe, snapshot, Vendor, VendorModels, PI_REPORT_MAX_MODELS};
+use super::{probe, share_models, snapshot, Vendor, VendorModels, PI_REPORT_MAX_MODELS};
 use serde_json::{json, Value};
 
-/// 本機畫面每家最多給幾筆（與 pi 的回報上限、`pi_models` 的 200 筆一致）
 pub const LOCAL_MAX_MODELS: usize = PI_REPORT_MAX_MODELS;
 
 impl Vendor {
@@ -29,7 +24,7 @@ pub fn cap_local(list: Vec<VendorModels>) -> Vec<VendorModels> {
         .map(|mut v| {
             let total = v.models.len();
             if total > LOCAL_MAX_MODELS {
-                v.models.truncate(LOCAL_MAX_MODELS);
+                v.models = share_models(v.models, LOCAL_MAX_MODELS);
                 v.reason = format!("畫面只留前 {LOCAL_MAX_MODELS} 筆（共 {total} 筆）");
             }
             v

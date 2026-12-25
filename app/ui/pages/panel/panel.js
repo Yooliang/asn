@@ -30,6 +30,7 @@ import { AsnButton, AsnStatus } from '../../lib/core/ui-kit.mjs'
 import { capsDesktop } from '../../shells/caps-desktop.mjs'
 export const caps = capsDesktop
 import { ATTRS_DESKTOP, applyPlatformAttrs } from '../../shells/platform-attrs.mjs'
+import { guardBlankScreen } from '../../lib/core/blank-guard.mjs'
 applyPlatformAttrs(document.documentElement, ATTRS_DESKTOP)
 installUiLog({ source: 'panel' })
 
@@ -122,4 +123,5 @@ await loadAvatarStyle(currentAvatarStyle())
 app.provide(NOTICE_API, authApi)
 app.provide(TAKEOVER_API, takeoverApi)
 app.mount('#app')
+guardBlankScreen(document.getElementById('app'))
 blockContextMenu(document)
