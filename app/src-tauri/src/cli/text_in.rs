@@ -17,6 +17,6 @@ pub(super) fn text_of(bytes: &[u8]) -> R<String> {
 }
 
 pub(super) fn text_file(path: &str) -> R<String> {
-    let bytes = std::fs::read(path).map_err(|e| Fail::new(1, format!("讀不到 {path}：{e}")))?;
+    let bytes = std::fs::read(path).map_err(|e| Fail::new(1, format!("讀不到 --body-file {path}：{e}")))?;
     text_of(&bytes).map_err(|e| Fail::new(e.code, format!("{path}：{}", e.msg)))
 }
