@@ -171,7 +171,7 @@ fn 登入失效_輸入框空的才有登入鈕_按了先打指令_核對後才�
 #[test]
 fn _7806_真畫面從頭走一次_淡色提示不擋_跳出指令清單照樣按_enter() {
     for from in ["", "wez-"] {
-        let shot = |name: &str| fixture(&format!("../claude-2.1.358/{from}{name}.txt"));
+        let shot = |page: &str| fixture(&format!("../claude-2.1.358/{from}{page}.txt"));
         let (plain, boxed, typed) = (shot("login-expired"), shot("login-expired-box.ansi"), shot("login-typed.ansi"));
         let row = boxed.lines().position(|l| l.contains("\u{1b}[0;2mnce")).unwrap();
         let rig = rig_with(plain.clone());
