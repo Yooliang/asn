@@ -78,7 +78,7 @@ test('#7680 分頁的互通範圍：瀏覽器代號加登入的帳號；沒登�
   assert.equal(tabScope(of(jwt({ sub: 'u1' })), log), 'n1/u1')
   assert.notEqual(tabScope(of(jwt({ sub: 'u1' })), log), tabScope(of(jwt({ sub: 'u2' })), log))
   assert.notEqual(tabScope(of(jwt({ sub: 'u1' })), log), tabScope(of(jwt({ sub: 'u1' }), 'n2'), log))
-  assert.deepEqual([tabScope(of(''), log), tabScope(of(jwt({ email: 'a@b.c' })), log)], ['', ''])
+  assert.deepEqual([tabScope(of(''), log), tabScope(of(jwt({ email: 'a@b.c' })), log)], ['', 'n1/a@b.c'])
   assert.deepEqual(logs, [])
   assert.equal(tabScope(of(jwt('not json')), log), '')
   assert.equal(logs.length, 1)

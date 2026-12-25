@@ -12,7 +12,7 @@ import { COMMIT_PATHS, FILES, nextPatch, SKIPPED_NOTE, readVersions, taipeiDate,
 import { LINE_FLOOR, nextVersion } from './version_line.mjs'
 import { checkText, LIMITS } from './site_record_check.mjs'
 import { capNotes, splitInternal } from './release_notes_tidy.mjs'
-import { abandonedRef, lineTitleOf, taggedVersions } from './release_line.mjs'
+import { abandonedRef, isSyncTitle, lineTitleOf, taggedVersions } from './release_line.mjs'
 import { OPEN_PR_FULL, OPEN_PR_LIMIT, openListFull } from './line_check.mjs'
 import { DEFAULT_REPO } from './tag_check.mjs'
 
@@ -59,6 +59,7 @@ export function membersSince(git, from, to) {
   const log = git(['log', '--reverse', '--merges', '--format=%H%x00%s%x00%b%x01', `${from}..${to}`])
   const found = new Map()
   const listed = new Set()
+  const synced = new Set()
   for (const record of log.split('\x01')) {
     const [commit = '', subject = '', body = ''] = record.replace(/^\s+/, '').split('\0')
     const firstLine = body.split('\n').map(l => l.trim()).find(Boolean) ?? ''
@@ -70,11 +71,12 @@ export function membersSince(git, from, to) {
     const branch = member ? null : BRANCH_MERGE.exec(subject)
     if (!member && (!branch || branch[2].startsWith('release/'))) continue
     const number = Number((member ?? branch)[1])
+    if (member && isSyncTitle(member[2])) { synced.add(number); continue }
     const title = member ? member[2] : firstLine || branch[2]
     const files = git(['diff', '--name-only', '--no-renames', '-z', `${commit}^1`, commit]).split('\0').filter(Boolean)
     found.set(number, { number, title, files: [...new Set([...(found.get(number)?.files ?? []), ...files])] })
   }
-  return { members: [...found.values()], missing: [...listed].filter(n => !found.has(n)) }
+  return { members: [...found.values()], missing: [...listed].filter(n => !found.has(n) && !synced.has(n)) }
 }
 
 const refs = numbers => numbers.map(n => `#${n}`).join('、')
