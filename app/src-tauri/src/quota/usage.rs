@@ -20,12 +20,9 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-/// 價目表的來源與抓取日期（介面與說明用）
 pub const PRICE_SOURCE: &str = "https://platform.claude.com/docs/en/about-claude/pricing";
 pub const PRICE_DATE: &str = "2026-12-25";
 
-/// 一列價目：每百萬 token 的美元。`minor` 為 None 表示該主版本只有一種。
-/// 比對規則見 `price_for`；同家族（family）取版本完全相同的那列。
 struct Price {
     family: &'static str,
     major: u32,
@@ -106,8 +103,6 @@ fn is_borrowed_price(model: &str) -> bool {
     }
 }
 
-// ---------- 時間 ----------
-// 時間換算（西曆／天數／ISO 8601）搬到不分版本的 timeutil，無畫面版的收發室也要用
 use crate::timeutil::days_from_civil;
 pub(crate) use crate::timeutil::{civil_from_days, parse_ts_ms};
 
