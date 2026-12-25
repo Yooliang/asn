@@ -96,3 +96,9 @@ Deno.test("建立成功（新增一筆）才通知推播一次；busy／錯誤�
   assertEquals((await handleTermReqAction({ ...m.deps, onCreated: (id: string) => ids.push(id) }, { id: "W" }, "term_req_create", {} as never)).status, 400);
   assertEquals(ids, [ID]);
 });
+
+Deno.test("#7698 資料庫失敗回 500 與白話，不當成要求寫錯", async () => {
+  const deps = { ...mk({}).deps, rpc: () => Promise.resolve({ data: null, error: { code: "57014" } }) } as TermReqDeps;
+  const r = await handleTermReqAction(deps, { id: "W" }, "term_req_create", ok as never);
+  assertEquals([r.status, r.body], [500, { error: "internal", detail: "伺服器暫時有問題，請稍後再試" }]);
+});
