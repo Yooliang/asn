@@ -131,6 +131,22 @@ async fn 寄信_回應讀失敗_沿用同一個client_id重試_收到第一次�
 }
 
 #[tokio::test]
+async fn 兩人對話帶了編號_回應讀失敗或閘道503_同一個編號再送一次_沒帶就只送一次() {
+    let mine = "11111111-2222-4333-8444-555555555555";
+    for first in [None, Some(503)] {
+        let (port, seen) = flaky_server(first);
+        let r = Relay::new(format!("http://127.0.0.1:{port}/relay"), "k".into(), "n".into(), "w".into()).with_connect_retry(&FAST_RETRY);
+        assert_eq!(r.api("room_post", Some(json!({"room": "x", "body": "y", "client_id": mine}))).await, Ok(json!({"id": "m1"})));
+        let g = seen.lock().unwrap();
+        assert_eq!(g.iter().map(|q| client_id_of(q)).collect::<Vec<_>>(), vec![Some(mine.to_string()); 2]);
+    }
+    let (port, seen) = flaky_server(None);
+    let r = Relay::new(format!("http://127.0.0.1:{port}/relay"), "k".into(), "n".into(), "w".into()).with_connect_retry(&FAST_RETRY);
+    assert!(r.api("room_post", Some(json!({"room": "x", "body": "y"}))).await.is_err());
+    assert_eq!(seen.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn 寄信_閘道503_沿用同一個client_id重試() {
     let (port, seen) = flaky_server(Some(503));
     let r = Relay::new(format!("http://127.0.0.1:{port}/relay"), "k".into(), "n".into(), "w".into()).with_connect_retry(&FAST_RETRY);

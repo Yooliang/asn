@@ -12,8 +12,13 @@ const { skip, world } = await compatWorlds()
 const SHELLS = [['電腦', PC, PC_WIN], ['手機', PHN, PHONE_WIN], ['網頁', WEB, null]]
 
 function shell(w, node, win) {
-  const sent = []
-  const hit = (action, body, query = '') => { sent.push(action); return w.ok(w.e.call(node, U1, action + query, body)) }
+  const sent = [], out = { sent, lose: null }
+  const hit = async (action, body, query = '') => {
+    sent.push(action)
+    const r = await w.ok(w.e.call(node, U1, action + query, body))
+    if (out.lose === action) throw new Error(`${action} 連線失敗：逾時`)
+    return r
+  }
   const agent = win === null ? '' : `&agent=${encodeURIComponent(win)}`
   const app = {
     relay_inbox: () => hit('inbox', undefined, agent),
@@ -21,12 +26,13 @@ function shell(w, node, win) {
     relay_send: ({ payload }) => hit('send', payload),
     relay_chat_history: ({ node: n, agent: a, partnerId }) => hit('chat_history', { node: n, agent: a, partner_id: partnerId }),
     relay_rooms: () => hit('room_list'),
+    relay_read_sync: ({ body }) => hit('read_sync', body),
     relay_pair: ({ action, body }) => hit(action, body),
   }
   const web = createWebHost({ backend: { call: (action, { query, body } = {}) => hit(action, body, Object.entries(query ?? {}).map(([k, v]) => `&${k}=${encodeURIComponent(v)}`).join('')) } })
   const api = makeRelayApi(win === null ? web.invoke : (cmd, args) => app[cmd](args ?? {}))
-  const start = () => { const dm = createDmState(); return { dm, t: withPairs(api, { dm, windowName: () => win ?? '' }) } }
-  return { api, sent, start }
+  const start = () => { const dm = createDmState(); return { dm, t: withPairs(api, { dm }) } }
+  return Object.assign(out, { api, start })
 }
 
 const mailTo = async (w, body) => {
@@ -40,6 +46,8 @@ const quoted = async (w, root, ids) => {
   const status = await w.ai1.status([root])
   return { ok: ids.includes(m.reply_to), body: m.body, replied: !!status[0]?.replied_at }
 }
+
+const unread = w => one(w.db, `select count(*)::int from relay.room_messages m join relay.room_members k on k.room_id = m.room_id and k.identity = 'u:${U1}' where m.seq > k.read_seq and m.from_identity <> k.identity`)
 
 for (const [name, node, win] of SHELLS) {
   test(`#3069 ${name}：回還沒記到序號的信，引用照樣在、對方那封算已回`, { skip }, async () => {
@@ -74,7 +82,7 @@ for (const [name, node, win] of SHELLS) {
     assert.deepEqual(await quoted(again, r3, [r3, m3.id]), { ok: true, body: '回三', replied: true })
   })
 
-  test(`#3069 ${name}：開關打開後開對話、寄、收、確認都走兩人對話；關著時一個新動作都不送`, { skip }, async () => {
+  test(`#3069 ${name}：開關打開後收、寄、確認、記錄、已讀都對到同一段兩人對話，不多問一次；關著時一個新動作都不送`, { skip }, async () => {
     const w = await world({ on: false })
     const s = shell(w, node, win), { dm, t } = s.start()
     dm.note(await s.api.rooms())
@@ -95,17 +103,38 @@ for (const [name, node, win] of SHELLS) {
     assert.equal(ask.body, '你好')
     await w.w1.ack([ask.id])
     const root = await mailTo(w, '在')
-    const got = (await t.inbox()).messages.filter(m => m.body === '在')
-    assert.ok(got.length >= 1)
+    s.sent.length = 0
+    const got = (await t.inbox()).messages
+    assert.deepEqual([got.map(m => m.body), s.sent], [['在'], ['inbox']], '只問一次，那封只有一份')
     s.sent.length = 0
     await t.send(reply('收到', got[0].id))
     assert.deepEqual(s.sent, ['pair_open', 'room_post'], '這次執行收過的信照舊直接帶序號')
     assert.deepEqual(await quoted(w, root, [root, got[0].id]), { ok: true, body: '收到', replied: true })
     s.sent.length = 0
-    await t.ack([...new Set(got.map(m => m.id))])
-    assert.deepEqual(s.sent, ['room_ack'])
+    await t.ack(got.map(m => m.id))
     assert.deepEqual((await t.inbox()).messages, [])
     assert.deepEqual((await t.history(W1, 'p01', P1)).messages.map(m => m.body).slice(-3), ['你好', '在', '收到'])
+    await mailTo(w, '看過')
+    assert.equal(await unread(w), 2)
+    await t.readSync({ marks: [{ key: P1, at: Date.parse((await t.inbox()).messages[0].created_at) + 1 }] })
+    assert.equal(await unread(w), 0)
+    assert.deepEqual(s.sent, ['ack', 'inbox', 'chat_history', 'inbox', 'read_sync'], '開著也只打舊的動作，每件事一次')
     assert.equal(await w.stored(), stored, '舊表沒有多寫')
+  })
+
+  test(`#3069 ${name}：寄出去了但回應沒回來，再按一次只有一則；寄成功後再說同一句是兩則`, { skip }, async () => {
+    const w = await world()
+    const s = shell(w, node, win), { dm, t } = s.start()
+    dm.note(await s.api.rooms())
+    s.lose = 'room_post'
+    await assert.rejects(t.send(reply('好', undefined)), /逾時/)
+    await assert.rejects(t.send(reply('好', undefined)), /逾時/)
+    s.lose = null
+    const { id } = await t.send(reply('好', undefined))
+    const seen = () => w.w1.pull().then(l => l.map(m => m.body))
+    assert.deepEqual(await seen(), ['好'])
+    assert.equal(await one(w.db, 'select legacy_id from relay.room_messages'), id)
+    await t.send(reply('好', undefined))
+    assert.deepEqual(await seen(), ['好', '好'])
   })
 }
