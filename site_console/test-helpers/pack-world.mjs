@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createPack } from '../collector/pack.mjs';
 import { createPeople } from '../collector/people.mjs';
+import { RIDE_LABEL } from '../collector/pack-rule.mjs';
 import { BODIES } from '../collector/queries.mjs';
 
 const ROLES = { OWNER: 'admin', MEMBER: 'write', COLLABORATOR: 'write' };
@@ -75,7 +76,8 @@ export function overview(prs, main = [mainCommit(M0)], older = []) {
   const packs = all.filter((p) => p.headRefName.startsWith('pack/') && !p.isCrossRepository);
   return {
     pullRequests: { nodes: prs },
-    labeled: { nodes: all.filter((p) => p.labels.nodes.length).map((p) => ({ number: p.number })) },
+    labeled: { nodes: all.filter((p) => p.labels.nodes.some((l) => l.name !== RIDE_LABEL)).map((p) => ({ number: p.number })) },
+    riding: { nodes: all.filter((p) => p.labels.nodes.some((l) => l.name === RIDE_LABEL)).map((p) => ({ number: p.number })) },
     packs: { nodes: packs.map((p) => ({ associatedPullRequests: { nodes: [{ number: p.number }] } })) },
     all,
     main,
