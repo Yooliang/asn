@@ -1,5 +1,6 @@
 // CI 的守門：第三方 action 一律鎖到完整 commit；Android 的 WRY 參數不寫死，和 tauri.conf.json／Cargo.toml／Kotlin 套件路徑一致
 import test from 'node:test'
+import { packRunsOn } from '../helpers/pack-runs-on.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -231,9 +232,9 @@ test('#1977 守門本身會紅：拿掉 rust-test、串起兩個 job、少一步
   const rust = jobText(src, 'rust-test')
   assert.ok(rust)
   assert.ok(splitJobProblems(src.replace(`  rust-test:\n${rust}`, '')).some(p => /沒有 rust-test job/.test(p)))
-  const buildHead = `  build:\n${PR_SKIP_HEAD}    runs-on: ubuntu-24.04\n`
+  const buildHead = `  build:\n${PR_SKIP_HEAD}    runs-on: ${packRunsOn('ubuntu-24.04')}\n`
   assert.ok(src.includes(buildHead), '找不到 build 開頭，壞例子無從替換')
-  assert.ok(splitJobProblems(src.replace(buildHead, `  build:\n    needs: rust-test\n${PR_SKIP_HEAD}    runs-on: ubuntu-24.04\n`)).some(p => /needs/.test(p)))
+  assert.ok(splitJobProblems(src.replace(buildHead, `  build:\n    needs: rust-test\n${PR_SKIP_HEAD}    runs-on: ${packRunsOn('ubuntu-24.04')}\n`)).some(p => /needs/.test(p)))
   assert.ok(splitJobProblems(src.replace(PR_SKIP_HEAD, '    if: ${{ github.ref != \'refs/heads/main\' }}\n')).some(p => /只准是「PR 不跑」/.test(p)), '整套 job 的 if: 被改成別的條件')
   assert.ok(splitJobProblems(src.replace("needs.scope.outputs.windows == 'true'", "needs.scope.outputs.android == 'true'")).some(p => /windows-check job 層級/.test(p)), 'windows-check 讀錯 scope 輸出')
   assert.ok(splitJobProblems(src.replace('win=true; adr=true; smk=true', 'win=false; adr=false; smk=false')).some(p => /scope 預設/.test(p)), 'scope 預設被改成 false')
@@ -256,7 +257,7 @@ test('#1977 守門本身會紅：拿掉 rust-test、串起兩個 job、少一步
   const dup = src.replace('      - name: 建置 deb 與 AppImage', '      - name: 重複的 Rust 測試\n        run: npm run test:rust\n\n      - name: 建置 deb 與 AppImage')
   assert.ok(splitJobProblems(dup).some(p => /build 不該再跑單元測試/.test(p)))
   assert.ok(splitJobProblems(src.replace('        run: npm run build\n', '        run: echo\n').replace(/npm run build/g, 'echo')).some(p => /build 沒有打包/.test(p)))
-  const head = "  rust-test:\n    needs: scope\n    if: ${{ needs.scope.outputs.rust == 'true' }}\n    runs-on: ubuntu-24.04\n"
+  const head = "  rust-test:\n    needs: scope\n    if: ${{ needs.scope.outputs.rust == 'true' }}\n    runs-on: " + packRunsOn('ubuntu-24.04') + "\n"
   assert.ok(src.includes(head), '找不到 rust-test 開頭，壞例子無從替換')
   assert.ok(splitJobProblems(src.replace(head, head.replace('needs: scope', 'needs: [scope, build]'))).some(p => /rust-test job 不能 needs/.test(p)), 'rust-test 等 build')
   for (const j of ['bridge-check', 'headless-test', 'android-check', 'rust-test']) {
@@ -272,7 +273,7 @@ test('#1977 守門本身會紅：拿掉 rust-test、串起兩個 job、少一步
   assert.ok(splitJobProblems(src.replace('sql=true; core=true', 'sql=true; core=false')).some(p => /scope 預設/.test(p)), 'scope 的 core 預設被改成 false')
   assert.ok(splitJobProblems(src.replace("then sql=false; fi; fi", 'then true; fi; fi')).some(p => /通知種類/.test(p)), 'core 是 false 且沒動到通知種類與 supabase/ 時 sql 沒跟著關')
   assert.ok(splitJobProblems(src.replace(head, head + '    continue-on-error: true\n')).some(p => /rust-test job 不准有 continue-on-error/.test(p)), 'rust-test job 層級 continue-on-error')
-  assert.ok(splitJobProblems(src.replace(buildHead, `  build:\n    continue-on-error: true\n${PR_SKIP_HEAD}    runs-on: ubuntu-24.04\n`)).some(p => /build job 不准有 continue-on-error/.test(p)), 'build job 層級 continue-on-error')
+  assert.ok(splitJobProblems(src.replace(buildHead, `  build:\n    continue-on-error: true\n${PR_SKIP_HEAD}    runs-on: ${packRunsOn('ubuntu-24.04')}\n`)).some(p => /build job 不准有 continue-on-error/.test(p)), 'build job 層級 continue-on-error')
   const viaRust = (from, to) => { assert.ok(rust.includes(from), `rust-test 裡找不到：${from.trim()}`); return src.replace(rust, rust.replace(from, () => to)) }
   for (const cmd of ['        run: npm test\n', '        run: npm run test:rust\n']) {
     assert.ok(splitJobProblems(viaRust(cmd, cmd + '        continue-on-error: true\n')).some(p => /步驟不准 continue-on-error/.test(p)), `${cmd.trim()} 加 continue-on-error`)

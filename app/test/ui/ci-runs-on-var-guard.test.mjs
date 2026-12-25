@@ -1,20 +1,23 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
+import { PACK_VAR, packRunsOn } from '../helpers/pack-runs-on.mjs'
 
 const DIR = new URL('../../../.github/workflows/', import.meta.url)
-const VAR = 'UI_SHOTS_RUNS_ON'
-const expr = label => `\${{ (github.event.pull_request.head.repo.fork && fromJSON('"${label}"')) || fromJSON(vars.${VAR} || '"${label}"') }}`
+const VAR = PACK_VAR
+const expr = packRunsOn
 
 export const MOVABLE = Object.freeze({
-  'asn-linux-build.yml': ['sql-tests', 'bridge-check', 'headless-test', 'android-check', 'android-kotlin', 'smoke-ui', 'rust-test', 'build'],
-  'asn-backend-tests.yml': ['edge-functions-run'],
-  'asn-node-tests.yml': ['node-test-run', 'plugin-tests', 'console-tests'],
-  'asn-ui-shots.yml': ['ui-shots', 'web-preview', 'web-app', 'ui-shots-effects', 'ui-shots-repeat', 'ui-shots-mobile'],
+  'asn-backend-tests.yml': ['scope', 'edge-functions-run', 'edge-functions-gate', 'cloud-skill-doc', 'owner-names-guard'],
+  'asn-linux-build.yml': ['scope', 'sql-tests', 'bridge-check', 'headless-test', 'android-check', 'android-kotlin', 'smoke-ui', 'smoke-ui-gate', 'rust-test', 'build', 'linux-build-gate'],
   'asn-linux-desktop-check.yml': ['desktop-check'],
-  'site-deploy.yml': ['site-dryrun'],
-  'console-deploy.yml': ['console-dryrun'],
-  'webapp-deploy.yml': ['webapp-dryrun'],
+  'asn-node-tests.yml': ['scope', 'node-test-run', 'plugin-tests', 'console-tests', 'node-test-gate'],
+  'asn-pr-checklist.yml': ['pr-checklist'],
+  'asn-ui-shots.yml': ['changes', 'ui-shots', 'web-preview', 'web-app', 'web-preview-gate', 'ui-shots-effects', 'ui-shots-effects-merge', 'ui-shots-mobile', 'ui-shots-mobile-gate', 'ui-shots-repeat'],
+  'console-deploy.yml': ['scope', 'console-dryrun', 'console-gate'],
+  'site-deploy.yml': ['scope', 'site-dryrun', 'site-gate'],
+  'webapp-deploy.yml': ['scope', 'webapp-dryrun', 'webapp-gate'],
+  'wezterm-build.yml': ['scope', 'wezterm-gate'],
 })
 
 const read = file => fs.readFileSync(new URL(file, DIR), 'utf8').replace(/\r\n/g, '\n')
@@ -45,10 +48,10 @@ export const runsOnProblems = files => {
       const where = `${file} 的 ${name}`
       if (usesVar && !movable.includes(name)) p.push(`${where} 不在可以搬到自架機器的名單上，runs-on 不准讀 ${VAR}`)
       if (usesVar && SECRET_OR_WRITE.test(t)) p.push(`${where} 用到密鑰或寫入權限，不准搬到自架機器`)
-      if (usesVar && /\bgithub\.event\.pull_request\.head\.repo\.fork\b/.test(ro) === false) p.push(`${where} 少了 fork 的 PR 一律用 GitHub 機器的退路`)
+      if (usesVar && !(ro.includes("github.event_name == 'pull_request'") && ro.includes("startsWith(github.head_ref, 'pack/')") && ro.includes('!github.event.pull_request.head.repo.fork'))) p.push(`${where} 少了「只有合併包的 PR、且不是 fork」的條件，其餘一律用 GitHub 機器`)
       if (usesVar) {
-        const label = /fromJSON\('"([\w.-]+)"'\)\)/.exec(ro)?.[1]
-        if (!label || ro !== expr(label)) p.push(`${where} 的 runs-on 寫法不是固定的那一句（fork 退路與變數退路的標籤要一致）`)
+        const label = /\|\| fromJSON\('"([\w.-]+)"'\) \}\}$/.exec(ro)?.[1]
+        if (!label || ro !== expr(label)) p.push(`${where} 的 runs-on 寫法不是固定的那一句（兩個退路的標籤要一致）`)
       }
     }
     for (const name of movable) {
@@ -58,6 +61,8 @@ export const runsOnProblems = files => {
       if (/worktree add/.test(active(t)) && !/find "\$GITHUB_WORKSPACE" -mindepth 1 -delete/.test(active(t))) p.push(`${file} 的 ${name} 要先清掉自架機器上留下的工作目錄`)
     }
   }
+  const sql = jobsOf(files['asn-linux-build.yml'] ?? '')['sql-tests'] ?? ''
+  if (!/^ {6}max-parallel: .*startsWith\(github\.head_ref, 'pack\/'\).*vars\.PACK_SQL_PARALLEL \|\| '4'.*\|\| 4 \}\}$/m.test(active(sql))) p.push('asn-linux-build.yml 的 sql-tests 要有 max-parallel：合併包讀 PACK_SQL_PARALLEL，沒設或其他 PR 一律 4')
   return p
 }
 
@@ -75,10 +80,16 @@ test('#6972 守門自我測試：改壞任一條都要紅（改的是記憶體�
   const ub = expr('ubuntu-24.04')
   assert.ok(broken('asn-node-tests.yml', ub, 'self-hosted') > 0, '寫死 self-hosted')
   assert.ok(broken('asn-node-tests.yml', ub, 'ubuntu-24.04') > 0, '拿掉變數')
-  assert.ok(broken('asn-node-tests.yml', ub, `\${{ fromJSON(vars.${VAR} || '"ubuntu-24.04"') }}`) > 0, '拿掉 fork 退路')
+  assert.ok(broken('asn-node-tests.yml', ub, ub.replace("startsWith(github.head_ref, 'pack/') && ", '')) > 0, '拿掉「合併包」條件')
+  assert.ok(broken('asn-node-tests.yml', ub, ub.replace('!github.event.pull_request.head.repo.fork && ', '')) > 0, '拿掉 fork 退路')
+  assert.ok(broken('asn-node-tests.yml', ub, ub.replace("github.event_name == 'pull_request' && ", '')) > 0, '拿掉事件條件')
   assert.ok(broken('asn-node-tests.yml', ub, ub.replace("'\"ubuntu-24.04\"') }}", "'\"ubuntu-22.04\"') }}")) > 0, '退路標籤不一致')
   const moved = (file, name, ro) => runsOnProblems({ ...FILES, [file]: FILES[file].replace(jobsOf(FILES[file])[name], jobsOf(FILES[file])[name].replace(/^ {4}runs-on: .*$/m, `    runs-on: ${ro}`)) }).length
+  assert.ok(broken('asn-linux-build.yml', 'vars.PACK_SQL_PARALLEL', 'vars.OTHER') > 0, '資料庫測試同時跑的份數不讀變數')
+  assert.ok(broken('asn-linux-build.yml', '      max-parallel:', '      max-parallel-off:') > 0, '拿掉資料庫測試同時跑的份數')
   assert.ok(moved('asn-release.yml', 'attest', ub) > 0, '發版的工作搬走')
+  assert.ok(moved('asn-linux-build.yml', 'windows-check', expr('windows-latest')) > 0, 'Windows 的檢查搬走')
+  assert.ok(moved('wezterm-build.yml', 'cycle-test', ub) > 0, 'ubuntu-22.04 的工作搬走')
   assert.ok(moved('console-deploy.yml', 'console-deploy', expr('ubuntu-latest')) > 0, '有密鑰的部署工作搬走')
   assert.ok(moved('asn-issue-status.yml', 'merged', ub) > 0, '單的狀態自動換搬走')
   assert.ok(broken('asn-node-tests.yml', '  plugin-tests:\n', '  plugin-tests:\n    env:\n      K: ${{ secrets.SOMETHING }}\n') > 0, '搬走的工作用到密鑰')
