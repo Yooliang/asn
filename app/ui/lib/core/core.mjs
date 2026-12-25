@@ -28,7 +28,7 @@ import { takeChatNote } from '../chat/chat-note.mjs'
 import { createHandedMail } from './handed-mail.mjs'
 import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { applyStatusRow, chunkIds, collectPollIds } from '../chat/sent-status.mjs'
-import { OLDER_PAGE, hiddenStep, historyUnsupported, judgeOlder, mergeHistory, mergeMine, olderBeforeIso, olderCursor } from '../chat/history.mjs'
+import { OLDER_PAGE, firstHistory, hiddenStep, historyUnsupported, judgeOlder, mergeHistory, mergeMine, olderBeforeIso, olderCursor } from '../chat/history.mjs'
 import { READ_DEBOUNCE_MS, batchOf, cleanMarks, lastIncomingAt, readKey, readSyncSignedOut, readSyncUnsupported, unreadAfter } from '../chat/read-sync.mjs'
 
 export const MAX_BODY = 20000
@@ -510,9 +510,9 @@ export class AsnCore {
     let r
     try { r = await this.transport.sendAttachment(payload) } catch (e) {
       const msg = friendlyPhotoError(e.message)
-      notify('send_failed', { text: msg }, this.#recordCtx(id))
+      notify('send_failed', { text: photo.name ? `${photo.name}（${msg}）` : msg }, this.#recordCtx(id))
       this.emit('log', id)
-      return { ok: false, error: msg }
+      return { ok: false, error: msg, noted: true }
     }
     const now = this.now()
     const isFile = photo.kind === 'file'
@@ -592,7 +592,7 @@ export class AsnCore {
       this.emit('log', id)
       return added
     } catch (e) {
-      if (historyUnsupported(e.message)) this.historyOff = true
+      if (historyUnsupported(e.message)) this.historyOff = true; else if (!readSyncSignedOut(e)) this.historyAt.delete(id)
       this.log(`history ${id} failed: ${e.message}`)
       return 0
     } finally { this.historyBusy.delete(id) }
@@ -612,9 +612,9 @@ export class AsnCore {
     if (this.olderBusy.has(id)) return { more: true, added: 0, busy: true }
     this.olderBusy.add(id)
     try {
-      for (let i = 0; i < 100 && this.historyBusy.has(id); i++) await new Promise(r => setTimeout(r, 100))   // 打開對話時的那次補記錄還在跑：等它先完成，錨點才準
+      for (let i = 0; i < 100 && this.historyBusy.has(id); i++) await new Promise(r => setTimeout(r, 100))
       const cursor = olderCursor(this.logOf(id))
-      if (cursor === null) return { more: false, added: 0 }
+      if (cursor === null) return await firstHistory({ asked: () => this.historyAt.has(id) || this.historyOff, sync: () => this.syncHistory(id, { force: true }) })
       const r = await this.transport.history(f.node, f.agent || '', f.partnerId || null, olderBeforeIso(cursor), OLDER_PAGE)
       const verdict = judgeOlder(r?.messages, cursor, OLDER_PAGE)
       if (!verdict.supported) { this.olderDone.add(id); this.log(`history older ${id}: 後台忽略 before，停止往上載入`); return { more: false, added: 0 } }
@@ -631,7 +631,7 @@ export class AsnCore {
     } catch (e) {
       this.log(`history older ${id} failed: ${e.message}`)
       if (historyUnsupported(e.message)) { this.olderDone.add(id); return { more: false, added: 0 } }
-      return { more: true, added: 0, error: true }
+      return { more: true, added: 0, error: true, ...(readSyncSignedOut(e) ? { signedOut: true } : {}) }
     } finally { this.olderBusy.delete(id) }
   }
 
