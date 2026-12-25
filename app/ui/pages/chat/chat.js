@@ -90,7 +90,7 @@ const app = createApp({
     const loadOlder = (fid, opts) => new Promise(resolve => {
       let off = () => {}, timer = null, over = false
       const done = r => { if (over) return; over = true; clearTimeout(timer); off(); resolve(r) }
-      off = eventHub.subscribe('asn:older', r => { if (r?.id === fid) done(r) })
+      off = eventHub.subscribe('asn:older', r => { if (r?.id === fid && r.toSeq === opts?.toSeq) done(r) })
       timer = setTimeout(() => done({ more: true, added: 0, error: true }), 60_000)
       void (async () => {
         try { await eventHub.readyFor(['asn:older']) } catch (e) { console.warn(`[ASN] 事件 asn:older 沒掛好，照送：${e?.message ?? e}`) }
