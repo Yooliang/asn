@@ -337,7 +337,6 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       }
       if (row.action === 'install') { await agentInstall.ask(); await narrowGoto.panel('setting', 'devices') }
     }
-    // 官網：用系統瀏覽器開（open_link 只放行 http／https）；只開引導卡列出的那四個網址
     function guideSite(site) {
       if (!GUIDE_VENDORS.some(v => v.url === site?.url)) return
       linkApi.openLink(site.url).catch(e => console.info('[ASN] 開啟官網失敗', String(e?.message ?? e)))
