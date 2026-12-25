@@ -1,11 +1,7 @@
-//! 在線回報迴圈：電腦版（lib/setup.rs）與無視窗版（headless.rs）共用同一份（#2865）。
-//! 迴圈本身不掛 gui；每次回報成功後做什麼（電腦版接更新與安裝請求、無視窗版一律回報「不能」）由呼叫端傳進來。
 use super::*;
 
-/// 沒有環境變數時每隔多久回報一次（毫秒）；ASN_PRESENCE_MS 可改
 pub const PRESENCE_EVERY_MS: u64 = 60_000;
 
-/// 後台回 404／400 時，間隔拉成幾倍（預設 60 秒 → 5 分鐘，固定不再加長：恢復後最多 5 分鐘就接回來）
 const PRESENCE_SLOW_FACTOR: u32 = 5;
 
 pub async fn presence_loop<F, Fut>(r: &Relay, version: &str, first: Duration, every: Duration, mut on_ok: F)
@@ -127,7 +123,6 @@ mod tests {
         h.abort();
     }
 
-    /// 假後端：回應的狀態碼可以中途改（模擬部署中暫時 404），hits 數收到幾次請求
     fn switchable_server(code: Arc<AtomicUsize>, hits: Arc<AtomicUsize>) -> String {
         use std::io::{Read, Write};
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
