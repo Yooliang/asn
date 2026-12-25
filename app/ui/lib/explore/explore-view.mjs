@@ -34,7 +34,7 @@ export const newsMeta = (x, cats, now) => [cats.find(c => c.key === x.category)?
 
 export const exploreCats = data => [{ key: EXPLORE_ALL, label: t('explore.all'), sub: t('explore.all_sub'), icon: 'tiles' }, ...(data?.newsCats ?? []).map(c => ({ ...c, icon: newsIcon(c.key) }))]
 
-export const newsOf = (data, cat) => (data?.news ?? []).filter(x => cat === EXPLORE_ALL || x.category === cat)
+export const exploreNews = (data, cat) => (data?.news ?? []).filter(x => cat === EXPLORE_ALL || x.category === cat)
 export const goodsOf = (data, cat = '') => (data?.products ?? []).filter(x => !cat || x.category === cat)
 export const hasAffiliate = list => list.some(x => x.affiliate)
 
