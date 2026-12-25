@@ -210,15 +210,12 @@ fn map_mod_state(state: &str) -> Option<(&'static str, Option<&'static str>)> {
     })
 }
 
-/// 讀 `<dir>/<sessionId>.json`（Claude Code 外掛寫的狀態檔），合進視窗的狀態與說明。
-/// 檔案不存在、讀到半份、JSON 壞、過期、sessionId 不符、state 不認得：整個忽略，維持 sessions/<pid>.json 給的 status。永遠不回錯。
 pub fn apply_mod_status(windows: &mut [Window], dir: &Path, now_ms: u64) {
     for w in windows.iter_mut() {
         if w.engine != "claude" {
             continue;
         }
         let Some(sid) = w.session_id.clone() else { continue };
-        // sessionId 要當檔名用：只收一般字元，擋掉路徑分隔與 ..
         if !valid_sid(&sid) {
             continue;
         }
