@@ -36,6 +36,7 @@ for (const [action, e] of [...Object.entries(EVIDENCE), ...BY_WINDOW]) {
     assert.equal(again.status, 200, JSON.stringify(again.body))
     assert.deepEqual(changedTables(once, await snapshot(w.db)), [], '第二次不改任何資料')
     assert.deepEqual(again.sent, [], '第二次不敲門鈴、不推播、不連外')
+    if (JSON.stringify(first.body).includes('"seconds_left"')) assert.ok(e.second, '回應帶剩餘秒數，跨過一秒就不同，比對要用 second 拿掉秒數')
     if (e.second) e.second(again.body, first.body)
     else assert.deepEqual(again.body, first.body, '第二次的回應與第一次相同')
   })
