@@ -18,6 +18,23 @@ pub fn parse_feed(body: &Value) -> Option<Value> {
     Some(json!({ "version": version, "linux": linux }))
 }
 
+pub enum CheckMiss {
+    NoPlatform(Vec<String>),
+    Failed(String),
+}
+
+pub fn no_platform_note(targets: &[String]) -> String {
+    format!("官網最新版沒有這個系統的檔（{}），當作已是最新版", targets.join("、"))
+}
+
+pub fn settle_check<T>(r: Result<Option<T>, CheckMiss>) -> Result<(Option<T>, Option<String>), String> {
+    match r {
+        Ok(found) => Ok((found, None)),
+        Err(CheckMiss::NoPlatform(targets)) => Ok((None, Some(no_platform_note(&targets)))),
+        Err(CheckMiss::Failed(e)) => Err(format!("檢查更新失敗：{e}")),
+    }
+}
+
 async fn fetch() -> Result<Value, String> {
     let res = reqwest::Client::new()
         .get(feed_url()?)
@@ -107,6 +124,36 @@ mod tests {
     #[test]
     fn 網址與無視窗版自我更新讀的是同一份() {
         assert_eq!(feed_url().unwrap(), crate::self_update::Source::official().unwrap().latest_url);
+    }
+
+    #[test]
+    fn 官網最新版沒有這個系統的檔_當作已是最新版並記一行_8017() {
+        let r = settle_check::<&str>(Err(CheckMiss::NoPlatform(vec![LINUX_KEY.to_string()])));
+        assert_eq!(r, Ok((None, Some("官網最新版沒有這個系統的檔（linux-x86_64），當作已是最新版".to_string()))));
+        let two = settle_check::<&str>(Err(CheckMiss::NoPlatform(vec!["linux-x86_64-appimage".into(), LINUX_KEY.into()])));
+        assert_eq!(two.unwrap().1.unwrap(), "官網最新版沒有這個系統的檔（linux-x86_64-appimage、linux-x86_64），當作已是最新版");
+    }
+
+    #[test]
+    fn 之後那一版有這個系統的檔_照舊提示新版_8017() {
+        assert_eq!(settle_check(Ok(Some("0.4.17"))), Ok((Some("0.4.17"), None)));
+        assert_eq!(settle_check::<&str>(Ok(None)), Ok((None, None)));
+    }
+
+    #[test]
+    fn 沒網路等其他錯誤_照舊說檢查失敗_8017() {
+        let r = settle_check::<&str>(Err(CheckMiss::Failed("error sending request".into())));
+        assert_eq!(r, Err("檢查更新失敗：error sending request".to_string()));
+    }
+
+    #[test]
+    fn 有視窗版與無視窗版自我更新_沒有這個系統的檔_走同一個出口_8017() {
+        let gui = include_str!("../shell/updater.rs");
+        assert!(gui.contains("update_feed::settle_check(updater.check().await.map_err(check_miss))"));
+        assert!(gui.contains("Error::TargetNotFound(t) => CheckMiss::NoPlatform(vec![t])"));
+        assert!(gui.contains("Error::TargetsNotFound(ts) => CheckMiss::NoPlatform(ts)"));
+        let headless = include_str!("../shell/self_update.rs");
+        assert!(headless.contains("update_feed::no_platform_note(&[LINUX_SITE_KEY.to_string()])"));
     }
 
     #[test]
