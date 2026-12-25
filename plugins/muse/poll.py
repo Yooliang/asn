@@ -174,6 +174,7 @@ def main(argv=None):
     except Exception:
         cursors = {}
     dirty = False
+    rooms_moved = False
     rooms = run_helper(args.config, "room_list")
     if rooms.get("status") == 401:
         asn.write_recv_halt(state_dir)
@@ -184,6 +185,9 @@ def main(argv=None):
                 if key not in cursors:
                     cursors[key] = max(0, (room.get("last_seq") or 0) - 200)
                     dirty = True
+                last_seq = room.get("last_seq")
+                if isinstance(last_seq, int) and last_seq <= cursors[key]:
+                    continue
                 member = mine.get("member", "")
                 agent = member.split("~", 1)[1] if "~" in member else config.agent_name
                 result = run_helper(args.config, "room_read", "--room", str(room.get("id")),
@@ -211,6 +215,7 @@ def main(argv=None):
                 if room_messages:
                     cursors[key] = room_messages[-1]["seq"]
                     dirty = True
+                    rooms_moved = True
     if dirty:
         write_json_durable(rooms_path, cursors)
     if new:
@@ -228,6 +233,7 @@ def main(argv=None):
         "roster": roster.get("result", {}),
         "acct_report": acct_report.get("result", {}) if acct_report else None,
         "inbox_count": len(messages),
+        "rooms_moved": rooms_moved,
         "new": new,
     }, ensure_ascii=False))
     return 0 if rooms.get("status") == 200 else 5
