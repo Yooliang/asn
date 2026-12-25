@@ -89,7 +89,7 @@ async fn 送到後台才失敗的不在這裡重試_只送一次() {
 }
 
 /// 假後端：第一個連線收完請求就掐斷（請求已送達、回應讀失敗），之後的連線回 200 {"id":"m1"}；回傳每個連線收到的請求原文
-fn flaky_server(first_status: Option<u16>) -> (u16, std::sync::Arc<Mutex<Vec<String>>>) {
+pub(super) fn flaky_server(first_status: Option<u16>) -> (u16, std::sync::Arc<Mutex<Vec<String>>>) {
     let seen = std::sync::Arc::new(Mutex::new(Vec::<String>::new()));
     let s2 = seen.clone();
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -111,11 +111,11 @@ fn flaky_server(first_status: Option<u16>) -> (u16, std::sync::Arc<Mutex<Vec<Str
     });
     (port, seen)
 }
-fn client_id_of(req: &str) -> Option<String> {
+pub(super) fn client_id_of(req: &str) -> Option<String> {
     let i = req.find("\"client_id\":\"")? + 13;
     Some(req[i..i + 36].to_string())
 }
-static FAST_RETRY: [u64; 3] = [10, 10, 10];
+pub(super) static FAST_RETRY: [u64; 3] = [10, 10, 10];
 
 #[tokio::test]
 async fn 寄信_回應讀失敗_沿用同一個client_id重試_收到第一次的結果() {
@@ -150,19 +150,6 @@ async fn 呼叫端自己帶了client_id就沿用_不同次寄信用不同的id()
     let (b1, _) = with_client_id("send", Some(json!({"body": "y"})), false);
     let (b2, _) = with_client_id("send", Some(json!({"body": "y"})), false);
     assert_ne!(b1.unwrap()["client_id"], b2.unwrap()["client_id"]);
-}
-
-#[tokio::test]
-async fn 群組發言_帶了編號就用同一個編號重試_沒帶照舊只送一次() {
-    let mine = "11111111-2222-4333-8444-555555555555";
-    for (body, times) in [(json!({"room": "g", "body": "y", "client_id": mine}), 2), (json!({"room": "g", "body": "y"}), 1)] {
-        let (port, seen) = flaky_server(Some(503));
-        let r = Relay::new(format!("http://127.0.0.1:{port}/relay"), "k".into(), "n".into(), "w".into()).with_connect_retry(&FAST_RETRY);
-        assert_eq!(r.api("room_post", Some(body.clone())).await.is_ok(), times == 2, "{body}");
-        let g = seen.lock().unwrap();
-        assert_eq!(g.len(), times);
-        assert!(g.iter().all(|q| client_id_of(q).as_deref() == body["client_id"].as_str()));
-    }
 }
 
 fn truncating_server() -> (u16, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
