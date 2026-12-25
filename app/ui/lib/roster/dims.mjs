@@ -27,6 +27,7 @@ export const sortByUsedBy = ({ tabDim, groupDim }) => (tabDim === 'status' ? '�
 export const sortByChoices = used => SORT_BYS.map(d => ({ value: d.key, label: d.label, disabled: d.key === 'status' && used !== '', title: d.key === 'status' && used ? `已用在${used}` : '' }))
 
 export const groupOptions = (tabDim, skin) => (skin === 'line' ? GROUP_DIMS : GROUP_DIMS.filter(d => d.key === NO_DIM || d.key !== tabDim))
+const firstDimBeside = tabDim => DIMS.find(d => d.key !== tabDim).key
 
 export const NO_PROJECT_KEY = 'project:'
 export const projectGroupKey = id => `project:${id}`
@@ -42,7 +43,7 @@ export function normalizeDims({ tabDim, groupDim, skin, groupOrder, groupPicked,
   const t = TAB_KEYS.includes(tabDim) ? tabDim : DEFAULT_DIMS.tabDim
   const opts = groupOptions(t, skin).map(d => d.key)
   const picked = groupPicked === true && GROUP_KEYS.includes(groupDim)
-  const g = picked || opts.includes(groupDim) ? groupDim : opts.includes(DEFAULT_DIMS.groupDim) ? DEFAULT_DIMS.groupDim : DIMS.find(d => d.key !== t).key
+  const g = picked || opts.includes(groupDim) ? groupDim : opts.includes(DEFAULT_DIMS.groupDim) ? DEFAULT_DIMS.groupDim : firstDimBeside(t)
   const order = uniqueStrings(groupOrder)
   const sort = normalizeSortBy(sortBy)
   return { tabDim: t, groupDim: g, ...(picked && { groupPicked: true }), ...(order.length && { groupOrder: order }), ...(sort !== DEFAULT_SORT_BY && { sortBy: sort }) }
@@ -60,7 +61,7 @@ export function loadDims(saved) {
   if (s.tabDim || s.groupDim) return normalizeDims(s)
   return normalizeDims({ tabDim: 'device', groupDim: s.groupMode === 'engine' ? 'engine' : 'status' })
 }
-const steppedAside = cur => cur?.groupPicked !== true && cur?.tabDim === DEFAULT_DIMS.groupDim && cur?.groupDim === groupOptions(cur.tabDim)[0].key
+const steppedAside = cur => cur?.groupPicked !== true && cur?.tabDim === DEFAULT_DIMS.groupDim && cur?.groupDim === firstDimBeside(cur.tabDim)
 export const withTabDim = (cur, tabDim, skin) => {
   const next = normalizeDims({ ...cur, ...(steppedAside(cur) && { groupDim: DEFAULT_DIMS.groupDim }), tabDim, skin, groupPicked: false })
   return cur?.groupPicked === true ? { ...next, groupPicked: true } : next
