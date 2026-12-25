@@ -15,6 +15,8 @@ import { clampCompactN, clampCompactQuota } from '../../lib/settings/compact-han
 import { ONBOARD_STORE, markOnboarded, planOnboarding } from '../../lib/onboard/onboard.mjs'
 import { isPinned as chatIsPinned, normalizePins, togglePin } from '../../lib/chat/chat-pins.mjs'
 import { createPinsSync } from '../../lib/chat/pins-sync.mjs'
+import { createListPace } from '../../lib/core/paced-query.mjs'
+import { SYNC_SLOW_MS } from '../../lib/core/sync-loop.mjs'
 import { loadMovedMe } from '../../lib/mobile/legacy-phone-prefs.mjs'
 import { createDeviceSync } from '../../lib/device/device-sync.mjs'
 import { deviceFieldsFromSaved } from '../../lib/device/device-order.mjs'
@@ -100,12 +102,15 @@ export function togglePinChat(id) {
   if (r.ok) chatPins.value = r.state
   else notify('page_failed', { text: r.text })
 }
-export const devSync = createDeviceSync({ prefs: devPrefs, api: { get: authApi.getDevicePrefs, set: authApi.setDevicePrefs }, canSync: async () => (await authApi.status().catch(() => null))?.signed_in === true, shown: listVisible, onVisible: listScreen.onVisibility })
+export const listPace = createListPace()
+const syncPace = ms => listPace.ms(ms, SYNC_SLOW_MS)
+export const devSync = createDeviceSync({ prefs: devPrefs, api: { get: authApi.getDevicePrefs, set: authApi.setDevicePrefs }, canSync: async () => (await authApi.status().catch(() => null))?.signed_in === true, paceMs: syncPace, shown: listVisible, onVisible: listScreen.onVisibility })
 watch(devPrefs, () => devSync.noteLocal(), { deep: true })
 if (!info.shot) devSync.start()
-const pinsSync = createPinsSync({ getPins: () => chatPins.value, setPins: s => { chatPins.value = s }, api: { get: authApi.getChatPins, set: authApi.setChatPins }, canSync: async () => (await authApi.status().catch(() => null))?.signed_in === true, shown: listVisible, onVisible: listScreen.onVisibility })
+const pinsSync = createPinsSync({ getPins: () => chatPins.value, setPins: s => { chatPins.value = s }, api: { get: authApi.getChatPins, set: authApi.setChatPins }, canSync: async () => (await authApi.status().catch(() => null))?.signed_in === true, paceMs: syncPace, shown: listVisible, onVisible: listScreen.onVisibility })
 watch(chatPins, () => pinsSync.noteLocal(), { deep: true })
 if (!info.shot) pinsSync.start()
+listPace.onTurn(() => { devSync.wake(); pinsSync.wake() })
 export const me = reactive({ psm: '', status: 'online', ...savedMe.me, nick: info.window_name })
 export const notifyPrefs = ref(notifyFromSaved(savedMe))
 export const browserNotify = createBrowserNotify({ reactive })

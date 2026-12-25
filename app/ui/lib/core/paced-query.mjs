@@ -11,7 +11,7 @@ export function createPacedQuery({ run, shown = () => true, shownMs = 0, hiddenM
     async tick() {
       const t = now()
       const seen = await shown()
-      const every = msOf(!online() ? offlineMs : seen ? shownMs : hiddenMs)
+      const every = await msOf(!online() ? offlineMs : seen ? shownMs : hiddenMs)
       if (at >= t) return false
       if (t - at < every - TICK_SLACK_MS) return false
       await go()
@@ -21,7 +21,24 @@ export function createPacedQuery({ run, shown = () => true, shownMs = 0, hiddenM
   }
 }
 
-/** 回到前景立刻補查。screen：shells/page-screen.mjs；取得焦點一定是看得到（視窗藏起來再叫回來時網頁的可見狀態不一定會變） */
+export function createListPace({ now = () => Date.now() } = {}) {
+  let slowMs = 0, until = 0
+  const pulls = []
+  const slowed = () => slowMs > 0 && now() < until
+  return {
+    set(p) {
+      const ms = Number(p?.list_ms), span = Number(p?.for_ms)
+      const slow = ms > 0 && span > 0
+      const turned = slow ? !slowed() : slowMs > 0 && (p?.mail_ms > 0 || p?.pull === true)
+      slowMs = slow ? ms : 0
+      until = slow ? now() + span : 0
+      if (turned) for (const fn of pulls) fn()
+    },
+    ms: (base, slow = slowMs) => (slowed() ? Math.max(base, slow) : base),
+    onTurn(fn) { pulls.push(fn) },
+  }
+}
+
 export function wakeOnForeground(screen, queries) {
   const wake = () => { for (const q of queries) void q.wake() }
   screen.onFocus(wake)

@@ -25,7 +25,7 @@ export function classify(text, topic) {
   return { kind: 'other' }
 }
 
-export function createBell({ backend, base, anon, emit, onDown, onUp = () => {}, onWho = () => {}, makeSocket = url => new globalThis.WebSocket(url), setTimer = setTimeout, clearTimer = clearTimeout, setBeat = setInterval, clearBeat = clearInterval, log = console.warn }) {
+export function createBell({ backend, base, anon, emit, onDown, onUp = () => {}, onLost = () => {}, onWho = () => {}, makeSocket = url => new globalThis.WebSocket(url), setTimer = setTimeout, clearTimer = clearTimeout, setBeat = setInterval, clearBeat = clearInterval, log = console.warn }) {
   let failures = 0
   let socket = null
   let retry = null
@@ -45,8 +45,10 @@ export function createBell({ backend, base, anon, emit, onDown, onUp = () => {},
     if (s) { s.onclose = null; s.onerror = null; s.onmessage = null; try { s.close() } catch (e) { log('[ASN]', `關門鈴連線失敗：${String(e?.message ?? e)}`) } }
   }
   const fail = () => {
+    const joined = beat !== null
     close()
     if (!running) return
+    if (joined) onLost()
     failures += 1
     if (failures >= BELL_MAX_FAILURES) { running = false; onDown(failures); return }
     retry = setTimer(() => { retry = null; void connect() }, bellRetryDelay(failures))

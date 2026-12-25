@@ -66,12 +66,12 @@ test('帳號層同步：沒給畫面時照舊每輪都拉', async () => {
 
 test('設備順序同步有交進畫面', () => {
   assert.match(read('pages/list/startup-prefs.mjs'), /createDeviceSync\(\{[^\n]*shown: listVisible, onVisible: listScreen\.onVisibility \}\)/)
-  assert.match(read('lib/device/device-sync.mjs'), /createSyncLoop\(\{ schedule, clear, everyMs, pull, shown, onVisible \}\)/)
+  assert.match(read('lib/device/device-sync.mjs'), /createSyncLoop\(\{ schedule, clear, everyMs, paceMs, now, pull, shown, onVisible \}\)/)
 })
 
 test('對話釘選同步有交進畫面', () => {
   assert.match(read('pages/list/startup-prefs.mjs'), /createPinsSync\(\{[^\n]*shown: listVisible, onVisible: listScreen\.onVisibility \}\)/)
-  assert.match(read('lib/chat/pins-sync.mjs'), /createSyncLoop\(\{ schedule, clear, everyMs, pull: run, shown, onVisible \}\)/)
+  assert.match(read('lib/chat/pins-sync.mjs'), /createSyncLoop\(\{ schedule, clear, everyMs, paceMs, now, pull: run, shown, onVisible \}\)/)
 })
 
 test('清單頁的畫面只在 list-screen.mjs 定義一份，launch-state 沿用同一個', () => {

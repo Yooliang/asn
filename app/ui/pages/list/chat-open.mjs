@@ -54,7 +54,7 @@ import { dimsToSave } from '../../lib/roster/dims.mjs'
 import { keepsVoiceCfg, normalizeCfg, shouldAutoSpeak } from '../../lib/voice/voice-prefs.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
 import {
-  SOUNDS, wakeSounds, autoAddClaude, autoCheck, browserNotify, chatPins, closeTo, devPrefs, frame, info, me, meStore, notifyPrefs,
+  SOUNDS, wakeSounds, autoAddClaude, autoCheck, browserNotify, chatPins, closeTo, devPrefs, frame, info, listPace, me, meStore, notifyPrefs,
   nowPlaying, savedMe, showNowPlaying, skin, tabTitleBase, uiScale
 } from './startup-prefs.mjs'
 import {
@@ -453,7 +453,7 @@ async function barPaneShown() {
 export const bellTaps = []
 core.on('relay-bell', p => { const j = bellJobs(p); if (j.mail) void core.pull('bell', p?.mail ?? null); if (j.roster) core.refreshRosterSoon(); roomBells.ring(p); if (j.rest) { refreshLaunchersOnBell(); for (const tap of bellTaps) tap() } })
 core.on('relay-presence', p => core.setPresence(p))
-core.on('relay-pace', p => core.paced.setPace(p))
+core.on('relay-pace', p => { core.paced.setPace(p); listPace.set(p) })
 core.on('window-spool', () => void core.pull('spool'))
 window.addEventListener('focus', () => core.refreshRosterSoon())
 core.on('asn:open', c => void openChat(c.cid))

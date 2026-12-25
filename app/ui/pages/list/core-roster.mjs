@@ -55,7 +55,7 @@ import { watchUpdateProgress } from '../../lib/core/progress-events.mjs'
 import { pruneRemoved } from '../../lib/device/device-order.mjs'
 import { withProgress } from '../../lib/update/update.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
-import { devPrefs, info, installUpdate, me, refreshReleases, releases, savedMe, setUpd, skin, upd, updateFeed } from './startup-prefs.mjs'
+import { devPrefs, info, installUpdate, listPace, me, refreshReleases, releases, savedMe, setUpd, skin, upd, updateFeed } from './startup-prefs.mjs'
 
 let onSignedIn = () => {}
 export function setOnSignedIn(f) { onSignedIn = f }
@@ -207,7 +207,7 @@ const chatShownId = async id => (id === NOTICE_ID && noticeOnScreen() ? Boolean(
 const rosterScreen = windowScreen({ ...pageScreen, visible: () => true }, async () => (await windowApi.mainVisible()) !== false || sess.wins.length > 0 || sess.panelWins.length > 0)
 export const core = new AsnCore({
   transport, store: store('chats'), selfNode: info.node, windowName: info.window_name,
-  isChatVisible: chatShownId, isActive: () => rosterScreen.visible(), screen: rosterScreen, network: pageNetwork,
+  isChatVisible: chatShownId, isActive: () => rosterScreen.visible(), screen: rosterScreen, network: pageNetwork, listPace,
   aliases: info.old_names,
   pollMs: info.poll_ms, rosterMs: info.roster_ms, backlogAfterMs: isPhone || isWeb ? PHONE_BACKLOG_AFTER_MS : 0,
   log: m => console.info('[ASN]', m),
@@ -348,7 +348,8 @@ core.on('state', sync)
 core.on('log', pushLog)
 const cardGate = createCardGate({ counter: roomPollCounter })
 export const roomBells = createRoomBellGate({ refresh: () => refreshRooms('bell'), take: rooms => void takeRooms(rooms), counter: roomPollCounter })
-export const roomsPace = createPacedQuery({ run: () => refreshRooms('timer'), shown: async () => { await rosterScreen.refresh(); return rosterScreen.visible() }, shownMs: 60_000, hiddenMs: 5 * 60_000 })
+export const roomsPace = createPacedQuery({ run: () => refreshRooms('timer'), shown: async () => { await rosterScreen.refresh(); return rosterScreen.visible() }, shownMs: async () => { const ms = listPace.ms(60_000); return ms > 60_000 && await hub.awaitingReads() ? 60_000 : ms }, hiddenMs: 5 * 60_000 })
+listPace.onTurn(() => void roomsPace.wake(true))
 export async function refreshRooms(why = 'other') {
   roomsPace.mark()
   roomPollCounter.hit(`list:refreshRooms:${why}`)
