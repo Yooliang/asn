@@ -204,12 +204,13 @@ let railTabNow = () => ''   // 名單頁籤的 ref 在下面才建立，建立�
 export function setRailTabNow(f) { railTabNow = f }
 const coveredByList = () => narrowColumn() === 'list'
 const noticeOnScreen = () => railTabNow() === 'notice' || (ui.mode === 'merged' && ui.active === NOTICE_TAB && !coveredByList())
-const chatShownId = async id => (id === NOTICE_ID && noticeOnScreen() ? Boolean(await windowApi.mainVisible()) : chatShown(ui, id, { mainVisible: () => windowApi.mainVisible(), chatVisible: cid => windowApi.chatVisible(cid), listOnly: coveredByList }))
-// 名單定時查詢看不看得到（#2161）：問視窗本身（縮到系統匣、最小化時網頁的可見狀態不一定會變）；分開模式開著對話、指引或設定視窗也算看得到（它們吃同一份名單）
+const chatSeenBy = (mainSeen, chatSeen) => async id => (id === NOTICE_ID && noticeOnScreen() ? Boolean(await mainSeen()) : chatShown(ui, id, { mainVisible: mainSeen, chatVisible: chatSeen, listOnly: coveredByList }))
+const chatShownId = chatSeenBy(() => windowApi.mainVisible(), id => windowApi.chatVisible(id))
+const chatWatchedId = chatSeenBy(() => windowApi.mainWatched(), id => windowApi.chatWatched(id))
 const rosterScreen = windowScreen({ ...pageScreen, visible: () => true }, async () => (await windowApi.mainVisible()) !== false || sess.wins.length > 0 || sess.panelWins.length > 0)
 export const core = new AsnCore({
   transport, store: store('chats'), selfNode: info.node, windowName: info.window_name,
-  isChatVisible: chatShownId, isActive: () => rosterScreen.visible(), screen: rosterScreen, network: pageNetwork,
+  isChatVisible: chatShownId, isChatWatched: chatWatchedId, isActive: () => rosterScreen.visible(), screen: rosterScreen, network: pageNetwork,
   aliases: info.old_names,
   pollMs: info.poll_ms, rosterMs: info.roster_ms, backlogAfterMs: isPhone || isWeb ? PHONE_BACKLOG_AFTER_MS : 0,
   log: m => console.info('[ASN]', m),
@@ -229,26 +230,20 @@ if (!info.shot) {
   })
 }
 
-// ---------- 群組（真人好友與群組）：群組在名單的「群組」分頁，點進去在對話分頁（整合）或對話視窗（分開）聊 ----------
-// 群組對話用「假夥伴」接上既有的對話窗：id 是 room:<群組代號>。發言、讀取、同意／拒絕都走 Rust 指令並帶本人簽章
 export const groupApi = createGroupApi(invoke)
-const roomPollCounter = createRoomPollCounter()   // 群組輪詢本機計數（#2161 F3）：每分鐘一行 [ASN] 群組輪詢計數 寫進 ui.log
-export const hub = createRoomHub({ counter: roomPollCounter, invoke, groupApi, selfNode: info.node, windowName: info.window_name, roomApi: roomsApi, photos: true, reactive, visible: rid => chatShownId(roomChatId(rid)), onRooms: r => reloginWatch.noteRooms(r), onFail: e => reloginWatch.noteError(e) })   // 只有正在看的群組才標已讀（背景分頁、視窗看不到都不標）
+const roomPollCounter = createRoomPollCounter()
+export const hub = createRoomHub({ counter: roomPollCounter, invoke, groupApi, selfNode: info.node, windowName: info.window_name, roomApi: roomsApi, photos: true, reactive, visible: rid => chatShownId(roomChatId(rid)), watched: rid => chatWatchedId(roomChatId(rid)), onRooms: r => reloginWatch.noteRooms(r), onFail: e => reloginWatch.noteError(e) })
 export const roomRows = computed(() => hub.rows())
-export const roomsNote = computed(() => roomsNoteText(hub.st))   // 群組清單原位的說明（讀不到、或登入失效只列得出這台的群組）；正常時是空字串
+export const roomsNote = computed(() => roomsNoteText(hub.st))
 export const roomFriends = computed(() => roomRows.value.map(r => ({ ...roomPseudoFriend(r), unread: r.unread })))
-export const openedRooms = new Set()   // 開過的群組對話（整合模式的分頁、分開模式的視窗）：這些要持續讀新訊息
-let uncoveredUnwatched = false
-const readUncovered = () => {
-  const id = ui.active
-  if (coveredByList() || !id) return
-  uncoveredUnwatched = !document.hasFocus()
-  if (uncoveredUnwatched) return
+export const openedRooms = new Set()
+export const readNow = id => {
   core.markRead(id === NOTICE_TAB ? NOTICE_ID : id)
-  if (openedRooms.has(id)) void hub.read(roomIdOf(id)).then(() => { pushLog(id); sync() })
+  if (openedRooms.has(id)) void hub.read(roomIdOf(id), { mark: true }).then(() => { pushLog(id); sync() })
 }
-watch(coveredByList, readUncovered)
-window.addEventListener('focus', () => { if (uncoveredUnwatched) readUncovered() })
+const readActive = () => { if (!coveredByList() && ui.active && document.hasFocus()) readNow(ui.active) }
+watch(coveredByList, readActive)
+window.addEventListener('focus', readActive)
 export const rosterUnread = ref(false)
 export const rosterMiss = ref('')
 export const rosterBusy = ref(false)

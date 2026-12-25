@@ -40,6 +40,7 @@ export const fakeTable = ({ signedIn = true, needsLogin = false } = {}) => ({
   autostart_get: false,
   main_visible: true,
   chat_visible: false,
+  window_watched: true,
   main_layout: null,
   invite_pending: null,
   invite_peek: null,
