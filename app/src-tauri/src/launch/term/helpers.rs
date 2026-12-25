@@ -128,11 +128,9 @@ pub(super) fn row_member(partner: Option<&PartnerId>, id: &str, title: &str) -> 
     Some(super::mux_watch::Member { id: partner?.clone(), label: partner_label(id, title)?.to_string() })
 }
 
-/// 監看快照認哪些列是現行服務裡的夥伴（對照表與暫時接不回的列共用，#2578）：開在 mux、有種類、
-/// 屬於現行服務（`live` 是 None 就全收；`owner`＝列記著的服務程序編號與建立時間）。符合就回標題上的夥伴名
-pub(super) fn live_partner_label<'a>(live: Option<(u32, u64)>, mux: bool, kind: &str, owner: (u32, Option<u64>), id: &str, title: &'a str) -> Option<&'a str> {
+pub(super) fn live_partner_label<'a>(live: Option<(u32, u64)>, mux: bool, (profile, kind): (&str, &str), owner: (u32, Option<u64>), id: &str, title: &'a str) -> Option<&'a str> {
     let current = live.map_or(true, |(p, b)| owner == (p, Some(b)));
-    if !mux || kind.is_empty() || !current {
+    if !mux || !super::open_wait::is_partner_window(profile, kind) || !current {
         return None;
     }
     partner_label(id, title)

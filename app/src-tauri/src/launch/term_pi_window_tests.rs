@@ -1,6 +1,8 @@
 use super::*;
 use crate::launch::win_term::WinOpenError;
 
+mod mux_down { include!("term_pi_mux_down_tests.rs"); }
+
 const NONCE: &str = "n0nce";
 
 fn pi_env() -> EnvVars {
