@@ -282,6 +282,12 @@ pub fn build_acct_list_body(node: &str) -> Result<Value, String> {
     if acct_node_ok(node) { Ok(json!({ "node": node })) } else { Err("設備代號不對".into()) }
 }
 
+pub fn build_acct_ask_body(node: &str) -> Result<Value, String> {
+    let mut body = build_acct_list_body(node)?;
+    body["ask"] = json!(true);
+    Ok(body)
+}
+
 pub fn build_acct_switch_body(node: &str, email: &str) -> Result<Value, String> {
     if !acct_node_ok(node) {
         return Err("設備代號不對".into());
@@ -479,10 +485,9 @@ pub(super) fn group_seed(o: &serde_json::Map<String, Value>, b: &mut Value) -> R
 }
 
 fn group_name(v: &Value) -> Option<&str> {
-    v.as_str().map(str::trim).filter(|n| !n.is_empty() && n.chars().count() <= 60 && !n.chars().any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')))
+    v.as_str().map(str::trim).filter(|n| !n.is_empty() && n.chars().count() <= 60 && crate::one_line::is_one_line(n))
 }
 
-/// 前端交來的群組動作內容 → 送給後台的 body。只放行每個動作需要的欄位，格式先在這裡擋（金鑰與憑證都不在這裡）
 pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
     if !GROUP_ACTIONS.contains(&action) {
         return Err("不認得的群組動作".into());
