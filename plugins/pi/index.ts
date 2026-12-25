@@ -11,7 +11,6 @@ import { claimLetter, createLetters } from './letters.mjs'
 import { nextRequests, pickModel, pruneControl, writeResult } from './control.mjs'
 import { buildSendArgv, guardAsnSendInput, guardBash, resolveConfig, runSend } from './lib.mjs'
 
-const MAIL_TYPE = 'asn-mail'
 const HEARTBEAT_MS = 60_000
 const POLL_MS = 2_000
 const DONE_KEEP_MS = 7 * 24 * 3600 * 1000
@@ -96,9 +95,9 @@ function registerInbox(pi: ExtensionAPI) {
   let beat: () => void = () => {}
   let letters: ReturnType<typeof createLetters> | null = null
   const seen = new Set<string>()
+  const announced = new Set<string>()
   const seenControl = new Set<string>()
   let controlBusy = false
-  // ASN 改過的名字（0.2 A4）：開場時從對話檔找回；之後 ASN 改名、使用者在 pi 裡 /name 都即時更新（「最後一次改的為準」）
   let asnName: { name: string; sessionWins: boolean } | null = null
 
   const stop = () => {
@@ -132,22 +131,30 @@ function registerInbox(pi: ExtensionAPI) {
     letters = book
     const poll = () => {
       try {
-        for (const e of nextEntries(inboxDir, id, seen, 5)) {
+        const note = (text: string) => ctx.hasUI && ctx.ui.notify(text, 'info')
+        if (!ctx.isIdle()) {
+          for (const e of nextEntries(inboxDir, id, announced, 5)) {
+            if (e.ledger === true && announced.has(e.id)) continue
+            announced.add(e.id)
+            note(`ASN 來信 ${e.id.slice(0, 8)}，做完這一輪就處理`)
+          }
+          return
+        }
+        for (const e of nextEntries(inboxDir, id, seen, 1)) {
           const followed = e.ledger === true
-          const idle = ctx.isIdle()
           if (followed && !claimLetter(inboxDir, id, e.id)) continue
-          if (followed) book.enter(e.id, !idle)
+          if (followed) book.enter(e.id)
           try {
             pi.sendMessage(
-              { customType: MAIL_TYPE, content: formatInjection(e), display: true, details: { id: e.id } },
-              { triggerTurn: true, deliverAs: idle ? undefined : 'followUp' },
+              { customType: 'asn-mail', content: formatInjection(e), display: true, details: { id: e.id } },
+              { triggerTurn: true },
             )
           } catch (err) {
             if (followed) book.refused(e.id)
             throw err
           }
           if (!followed) ackEntry(inboxDir, id, e.id)
-          if (ctx.hasUI) ctx.ui.notify(`ASN 來信 ${e.id.slice(0, 8)}`, 'info')
+          if (!announced.has(e.id)) note(`ASN 來信 ${e.id.slice(0, 8)}`)
         }
       } catch {}
     }
@@ -208,10 +215,6 @@ function registerInbox(pi: ExtensionAPI) {
     state = 'busy'
     letters?.started()
     beat()
-  })
-  pi.on('message_start', async (event) => {
-    const message = event.message as { customType?: string; details?: { id?: string } }
-    if (message?.customType === MAIL_TYPE && message.details?.id) letters?.read(message.details.id)
   })
   pi.on('agent_settled', async () => {
     state = 'idle'
