@@ -436,6 +436,9 @@ mod view_tests;
 #[path = "attach/tests.rs"]
 #[cfg(test)]
 mod tests;
+#[path = "attach/reply_file_8141_tests.rs"]
+#[cfg(test)]
+mod reply_file_8141_tests;
 #[path = "attach/host_tests.rs"]
 #[cfg(test)]
 mod host_tests;
