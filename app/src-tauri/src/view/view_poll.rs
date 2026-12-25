@@ -441,7 +441,7 @@ pub(crate) mod tests {
     async fn _6224_觀看請求_門鈴與連線兩條路徑_能看才秒級查_不能看或遠端管理關著整輪不查() {
         use crate::link_run_tests::cmd::{wake_by, Way};
         for way in Way::BOTH {
-            for (passes, remote, asked) in [(usize::MAX, true, true), (1, true, false), (usize::MAX, false, false)] {
+            for (passes, remote, asked) in [(usize::MAX, true, true), (0, true, false), (usize::MAX, false, false)] {
                 let (_dd, d) = d_key();
                 let rig = start_counting(vec![vec![request(&d, Scope::View)]], passes);
                 bridge::update_settings(rig.dir.path(), |s| s.allow_remote_launch = remote).unwrap();
