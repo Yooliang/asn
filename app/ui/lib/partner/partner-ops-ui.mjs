@@ -13,12 +13,13 @@ import { switchModelsFor } from '../launch/model-catalog.mjs'
 import { createModelSwitcher } from '../launch/model-switch.mjs'
 import { createModelLoader } from '../launch/local-models.mjs'
 import { TakeoverElsewhere, showTakeoverElsewhere } from './takeover.mjs'
+import { isWeb } from '../../shells/current-shell.mjs'
 
 const errText = e => String(e?.message ?? e ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || '原因不明'
 const rawText = e => String(e?.message ?? e ?? '').trim() || '原因不明'
 
 export async function loadOpsContext(api) {
-  const out = { machines: {}, loaded: false, signedIn: null, checking: false, authError: '', loadError: '' }
+  const out = { machines: {}, loaded: false, signedIn: null, checking: false, authError: '', loadError: '', webShell: isWeb }
   try {
     const st = await api.authStatus?.()
     if (st && typeof st.signed_in === 'boolean') out.signedIn = st.signed_in
