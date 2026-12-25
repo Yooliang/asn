@@ -1,4 +1,4 @@
-import { closeAtEnd, fastPGlite, track } from './_pglite_close.mjs'
+import { closeAtEnd, fastPGlite, track, useThenClose } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
@@ -124,7 +124,7 @@ async function run(sql, red = []) {
   const got = []
   for (const [title, fn] of Object.entries(scenarios)) {
     const w = await world(sql)
-    try { await fn(w) } catch (e) {
+    try { await useThenClose(w, fn) } catch (e) {
       if (!red.includes(title)) { e.message = `${title}：${e.message}`; throw e }
       got.push(title)
     }
