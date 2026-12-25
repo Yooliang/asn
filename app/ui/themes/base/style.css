@@ -178,7 +178,7 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .to-latest-btn{position:absolute;right:22px;bottom:10px;width:42px;height:42px;padding:0;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--panel);color:var(--accent);border:1px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.25);cursor:pointer}
 .to-latest-btn i{position:absolute;top:3px;right:3px;width:10px;height:10px;border-radius:50%;background:var(--busy);border:2px solid var(--panel)}
 .msg .who{font-size:12px}
-.msg .who time{margin-left:6px;opacity:.75;font-variant-numeric:tabular-nums}
+.msg .who time{margin-left:6px;font-variant-numeric:tabular-nums}
 .msg .who .from-dev{margin-left:6px;font-size:11px;opacity:.75}
 .msg .who .voice-tag{margin-left:6px;font-size:11px;opacity:.75}
 .msg .m-body{max-width:100%;padding-left:var(--sp-3);white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
