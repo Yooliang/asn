@@ -109,12 +109,12 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       a.busy = true; a.msg = ''
       try {
         const photo = await imageFromBlob(blob, a.name)
-        const sentCaption = caption || draft.value.trim()
         const key = draftKey.value
-        void pendDeliver(pendAdd(blob, photo), sentCaption).then(res => {
-          if (res?.ok === false && sentCaption && !drafts.read(key)) drafts.write(key, sentCaption)
+        void pendDeliver(pendAdd(blob, photo), caption).then(res => {
+          if (res?.ok === false && caption && !drafts.read(key)) drafts.write(key, caption)
         })
-        draft.value = ''; annot.value = null
+        if (caption) draft.value = ''
+        annot.value = null
         focusCompose(composeEl)
       } catch (e) { a.msg = plainMessage(e); a.busy = false }
     }
