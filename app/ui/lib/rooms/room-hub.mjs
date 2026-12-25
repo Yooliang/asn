@@ -1,8 +1,9 @@
 import { confirmCards } from './groups.mjs'
-import { ROOM_BACK_MAX, ROOM_FIRST_LOAD, ROOM_KEEP_MAX, ROOM_LOAD_FAIL_TEXT, applyReads, applyWakes, hasPendingReads, hasPendingWakes, mergeRoomLog, memberIdentity, needsRead, postError, readSince, roomAttachErrorText, roomErrorText, roomItems, roomLog, roomTopSeq } from '../mobile/mobile-rooms.mjs'
+import { ROOM_BACK_MAX, ROOM_FIRST_LOAD, ROOM_KEEP_MAX, ROOM_LOAD_FAIL_TEXT, ROOM_READ_MAX, applyReads, applyWakes, hasPendingReads, hasPendingWakes, mergeRoomLog, memberIdentity, needsRead, postError, readSince, roomAttachErrorText, roomErrorText, roomItems, roomLog } from '../mobile/mobile-rooms.mjs'
 import { groupErrorText } from './groups.mjs'
 import { offlineNames } from './group-offline.mjs'
 import { newClientId } from '../core/client-id.mjs'
+import { createSendOrder } from '../chat/send-order.mjs'
 import { makeRoomApi } from '../core/tauri.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
 import { nextCardRequest, recallCards } from './card-submit.mjs'
@@ -133,8 +134,10 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     reading.add(id)
     try {
       const seen = typeof mark === 'boolean' ? mark : await inView(id)
-      const since = unread && !first ? Math.max(0, readSince(log, row.lastSeq) - 1) : readSince(log, row.lastSeq)
-      const r = await api.read({ room: id, agent: ident.agent || null, since, limit: first ? ROOM_FIRST_LOAD : 200, mark: seen })
+      const behind = !first && row.lastSeq - readSince(log, row.lastSeq) > ROOM_READ_MAX
+      const since = behind ? row.lastSeq - ROOM_READ_MAX : unread && !first ? Math.max(0, readSince(log, row.lastSeq) - 1) : readSince(log, row.lastSeq)
+      const r = await api.read({ room: id, agent: ident.agent || null, since, limit: first ? ROOM_FIRST_LOAD : ROOM_READ_MAX, mark: seen })
+      if (behind) st.logs[id] = []
       absorb(room, r)
       st.myCards[id] = Array.isArray(r?.my_cards) ? r.my_cards : null
       if (seen) for (const m of room.mine ?? []) if (m.member === ident.key) m.unread = 0
@@ -156,18 +159,22 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     if (seq >= oldest) return { found: false }
     if (oldest - seq > ROOM_BACK_MAX) return { found: false, tooOld: true }
     const mine = (room.mine ?? []).map(m => m?.member)
+    const back = []
     let since = seq - 1
     try {
       while (since < oldest - 1) {
-        const r = await api.read({ room: id, agent: ident.agent || null, since, limit: Math.min(200, oldest - 1 - since), mark: false })
+        const r = await api.read({ room: id, agent: ident.agent || null, since, limit: Math.min(ROOM_READ_MAX, oldest - 1 - since), mark: false })
         const got = roomLog(r?.messages, mine, room.members, { photos })
         if (!got.length) break
-        st.logs[id] = mergeRoomLog(st.logs[id] ?? [], got, ROOM_KEEP_MAX)
+        back.push(...got)
         const top = Math.max(...got.map(e => e.seq))
         if (!(top > since)) break
         since = top
       }
     } catch { return { found: has(), error: true } }
+    const cur = st.logs[id] ?? []
+    if (cur.length && cur[0].seq > oldest) return { found: has(), error: true }
+    if (back.length) st.logs[id] = mergeRoomLog(cur, back, ROOM_KEEP_MAX)
     return has() ? { found: true } : { found: false, tooOld: true }
   }
 
@@ -200,6 +207,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
 
   async function open(id, { mark } = {}) { await refresh(); await Promise.all([read(id, { force: true, mark }), loadCards(id)]); recallCards(st, id) }
 
+  const inOrder = createSendOrder()
   async function post(id, text, opts = {}) {
     const ident = identityOf(id)
     const err = postError(text, { signedIn: true, identity: ident })
@@ -207,7 +215,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     const reply = Number.isInteger(opts?.replySeq) && opts.replySeq > 0 ? { reply_to: opts.replySeq } : {}
     const key = postKeyOf(id, text, reply)
     try {
-      const r = await api.post({ room: id, body: text, ...(ident.agent ? { from_agent: ident.agent } : {}), ...reply, client_id: key })
+      const r = await inOrder(id, () => api.post({ room: id, body: text, ...(ident.agent ? { from_agent: ident.agent } : {}), ...reply, client_id: key }))
       unsent.delete(id)
       st.note = ''
       const warns = [unmatchedNote(r), outOfCardsNote(r)].filter(Boolean)
@@ -226,17 +234,16 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   let failSeq = 0
   function noteFail(id, key, text, seq = null) {
     failSeq += 1
-    st.notices[id] = [...(st.notices[id] ?? []), { seq, after: roomTopSeq(st.logs[id]), fail: { key, text, n: failSeq }, t: now() }].slice(-20)
+    st.notices[id] = [...(st.notices[id] ?? []), { seq, after: seq ?? st.logs[id]?.at(-1)?.seq ?? raw(id)?.last_seq ?? 0, fail: { key, text, n: failSeq }, t: now() }].slice(-20)
   }
 
   function view(id) {
     const log = st.logs[id] ?? [], notes = st.notices[id]
     if (!notes?.length) return log
     const sys = n => (n.fail ? tableRecordRow(n.fail.key, { text: n.fail.text }, { t: n.t, id: `fail-${n.fail.n}` }) : n.outOfCards ? tableRecordRow('room_out_of_cards', { names: n.names }, { t: n.t, id: `cards-${n.t}` }) : tableRecordRow(n.many ? 'room_unmatched_many' : 'room_unmatched_one', { names: n.names }, { t: n.t, id: `unmatched-${n.t}` }))
-    const before = (e, n) => ((n.seq ?? n.after) ? e.seq <= (n.seq ?? n.after) : e.t <= n.t)
-    const placed = notes.map(n => [log.filter(e => before(e, n)).length, n])
-    const at = i => placed.filter(([slot]) => slot === i).map(([, n]) => sys(n))
-    return [...at(0), ...log.flatMap((e, i) => [e, ...at(i + 1)])]
+    const placed = notes.map(n => ({ fail: Boolean(n.fail), row: sys(n), at: n.fail ? log.findLastIndex(e => e.seq <= n.after) : log.findIndex(e => e.seq === n.seq) }))
+    const rows = keep => placed.filter(keep).map(p => p.row)
+    return [...rows(p => p.at < 0 && p.fail), ...log.flatMap((e, i) => [e, ...rows(p => p.at === i)]), ...rows(p => p.at < 0 && !p.fail)]
   }
 
   async function postAttachment(id, item, caption = '') {

@@ -232,6 +232,7 @@ impl Known {
             self.dirty = true;
         }
         self.rekey_archived_workers(from, to);
+        self.rekey_homes(from, to);
         if self.archived.remove(from) {
             self.archived.insert(to.clone());
             self.forget(to);

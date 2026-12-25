@@ -35,12 +35,14 @@ test('沒有傳出去那一行留在當時的位置，之後的訊息排在它�
   assert.deepEqual(h.texts(), ['一', '二', 'X', '三', 'X', '四'])
 })
 
-test('當時還沒讀到任何訊息：之後讀到了照時間排', async () => {
-  const h = boot([msg(1, '一', 1), msg(2, '二', 2), msg(5, '五', 5)])
+test('當時還沒讀到任何訊息：之後讀到了排在當時最後一則下面', async () => {
+  const messages = [msg(1, '一'), msg(2, '二')]
+  const h = boot(messages)
   h.down(true)
   await h.read()
   h.hub.noteFail('g1', 'send_lost', '連不上')
   assert.deepEqual(h.texts(), ['X'])
+  messages.push(msg(5, '五'))
   h.down(false)
   await h.read()
   assert.deepEqual(h.texts(), ['一', '二', 'X', '五'])
