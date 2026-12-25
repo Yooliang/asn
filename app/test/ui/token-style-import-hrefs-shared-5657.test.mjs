@@ -5,7 +5,7 @@ import path from 'node:path'
 import vm from 'node:vm'
 import { fileURLToPath } from 'node:url'
 import { styleImportHrefs } from '../helpers/token-radius-scan-2105.mjs'
-import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf, boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -107,13 +107,8 @@ test('#5657 styleImportHrefs 已遷十二支守門走共用出口、本地定義
     assert.ok(importLine.match(/\{([^}]+)\}/)[1].split(',').map(s => s.trim()).includes('styleImportHrefs'), name + ' 匯入清單要有裸名 styleImportHrefs、不准別名頂替')
     const maskedLines = splitLines(lexJs(source).masked)
     assert.ok(maskedLines.some(line => /^import \{[^}]*\bstyleImportHrefs\b[^}]*\} from /.test(line)), name + ' 匯入要是真語句、不是註解或字串裡的同形行')
-    const bannedLines = maskedLines.map((line, i) => [line, i]).filter(([line]) => line.startsWith('const BANNED_NAMES ='))
-    assert.equal(bannedLines.length, 1, name + ' BANNED_NAMES 真宣告恰一處、shadow 宣告不算')
-    const bannedAt = bannedLines[0][1]
-    assert.ok(/^const BANNED_NAMES = (?:Object\.freeze\()?\[[^\]]*\]\)?;?$/.test(maskedLines[bannedAt]), name + ' BANNED_NAMES 要是陣列宣告、字串或同行第二宣告不算釘住')
-    const rawNames = [...lines[bannedAt].matchAll(/'([^']*)'/g)].map(m => m[1])
-    const maskedNames = [...maskedLines[bannedAt].matchAll(/'([^']*)'/g)].map(m => m[1])
-    assert.ok(rawNames.length === maskedNames.length && rawNames.includes('styleImportHrefs') && maskedNames[rawNames.indexOf('styleImportHrefs')].trim() === '', name + ' 的 BANNED_NAMES 陣列裡要真釘住 styleImportHrefs、尾註假釘不算')
+    const banned = bannedNamesOf(lines.join('\n')) ?? []
+    assert.ok(banned.includes('styleImportHrefs'), name + ' 的 BANNED_NAMES 那行要釘住 styleImportHrefs')
     const rest = lines.filter(line => line !== importLine).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('styleImportHrefs'), name + ' 不得在匯入行之外綁定 styleImportHrefs')
   }
