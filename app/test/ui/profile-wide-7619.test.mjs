@@ -7,10 +7,10 @@ const rule = (text, selector) => text.split('\n').find(l => l.startsWith(`${sele
 
 test('個人頁三塊在寬版也有排版：自己排直的、留間距，大頭貼沒有按鈕的灰底', () => {
   const s = css('parts/style-settings.css')
-  assert.match(rule(s, '.m-card-av,.m-form'), /display:flex;flex-direction:column;gap:var\(--sp-2\);padding:var\(--sp-2\) 0/)
+  assert.match(rule(s, '.m-card-av,:where(.m-card).m-form'), /display:flex;flex-direction:column;gap:var\(--sp-2\);padding:var\(--sp-2\) 0/)
   assert.match(rule(s, '.m-av-big'), /border:0;padding:0/)
   assert.match(rule(css('themes/base/style.css'), '.m-av-big'), /background:none/)
-  assert.match(rule(s, '.m-form label'), /display:flex;flex-direction:column/)
+  assert.match(rule(s, ':where(.m-card).m-form label'), /display:flex;flex-direction:column/)
 })
 
 test('現代、清新外觀寬版：有外框的那三塊裡面留白、跟別塊一樣寬；窄版不套', () => {
