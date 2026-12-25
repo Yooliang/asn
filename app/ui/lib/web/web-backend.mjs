@@ -1,4 +1,5 @@
 import { CONNECT_FAILED, OFFLINE_TEXT } from '../notice/plain-errors.mjs'
+import { createUplink } from './web-uplink.mjs'
 
 export const WEB_USER_HEADER = 'x-asn-user'
 export const WEB_DEVICE_HEADER = 'x-asn-web'
@@ -17,10 +18,10 @@ const sameLetter = (action, options) => action === 'send' && typeof options?.bod
 const mayHaveArrived = e => e?.lost === true || (e?.status >= 502 && e?.status <= 504)
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
 
-const urlOf = (base, action, query) => {
-  const rows = Object.entries(query ?? {}).filter(([, v]) => v !== undefined && v !== null && v !== '')
-  return `${base.replace(/\/+$/, '')}?action=${encodeURIComponent(action)}${rows.map(([k, v]) => `&${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('')}`
-}
+const queryOf = query => Object.fromEntries(Object.entries(query ?? {}).filter(([, v]) => v !== undefined && v !== null && v !== ''))
+
+const urlOf = (base, action, query) =>
+  `${base.replace(/\/+$/, '')}?action=${encodeURIComponent(action)}${Object.entries(queryOf(query)).map(([k, v]) => `&${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('')}`
 
 const failure = (action, status, code, log) => {
   log('[ASN]', `網頁後台 ${action} 回 ${status} ${code}`)
@@ -30,10 +31,14 @@ const failure = (action, status, code, log) => {
   return Object.assign(new Error(`${action} HTTP ${status} ${code}`.trim()), { status, backendCode: code })
 }
 
-export function createBackend({ base, session, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn, timeoutMs = REQUEST_TIMEOUT_MS, prepare = null, onSignedOut = null, resendWaitsMs = RESEND_WAITS_MS }) {
-  async function send(action, { query, body, keepalive = false } = {}) {
+export function createBackend({ base, session, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn, timeoutMs = REQUEST_TIMEOUT_MS, prepare = null, onSignedOut = null, uplink = () => null, resendWaitsMs = RESEND_WAITS_MS }) {
+  const askLink = createUplink({ find: () => uplink(), log })
+  const enter = async () => {
     if (prepare) await prepare()
     if (!session.signedIn()) throw signedOutError()
+  }
+  async function send(action, { query, body, keepalive = false } = {}) {
+    await enter()
     const init = {
       method: body === undefined ? 'GET' : 'POST',
       headers: { [WEB_USER_HEADER]: `Bearer ${session.token()}`, [WEB_DEVICE_HEADER]: session.deviceId(), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
@@ -54,7 +59,17 @@ export function createBackend({ base, session, fetchFn = (...a) => globalThis.fe
     }
     return res
   }
+  async function viaLink(action, { query, body, keepalive = false } = {}) {
+    if (keepalive || !uplink()) return null
+    await enter()
+    const got = await askLink(action, { q: queryOf(query), b: body ?? null, s: session.token(), d: session.deviceId() })
+    if (got.go === 'refused') throw failure(action, got.status, got.code, log)
+    if (got.go === 'lost') throw lost()
+    return got.go === 'done' ? got : null
+  }
   async function once(action, options) {
+    const linked = await viaLink(action, options)
+    if (linked) return linked.body
     const res = await send(action, options)
     let text
     try { text = await res.text() } catch (e) {
@@ -83,6 +98,6 @@ export function createBackend({ base, session, fetchFn = (...a) => globalThis.fe
       const res = await send(action, options)
       return { mime: res.headers.get('content-type') ?? '', data: new Uint8Array(await res.arrayBuffer()) }
     },
-    ping: (action, options) => send(action, options).then(() => undefined),
+    async ping(action, options) { if (!await viaLink(action, options)) await send(action, options) },
   }
 }
