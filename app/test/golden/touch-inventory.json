@@ -1244,6 +1244,15 @@
    "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
+   "key": "title|ui/pages/list/list.html|<div class=\"ctab\" title=\"plain(t.nick)\">",
+   "kind": "title",
+   "file": "ui/pages/list/list.html",
+   "anchor": "<div class=\"ctab\" title=\"plain(t.nick)\">",
+   "status": "例外",
+   "note": "title 重複分頁上看得到的名字，aria-label 多念狀態與未讀",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
    "key": "title|ui/pages/list/list.html|<iframe class=\"hero-page\" title=\"a.title\">",
    "kind": "title",
    "file": "ui/pages/list/list.html",
