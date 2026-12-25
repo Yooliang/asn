@@ -298,7 +298,7 @@ pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, paylo
     }
     if room.is_some() {
         let sent = relay.signed_optional("room_post", Some(body), token).await.map_err(|e| explain(&e))?;
-        return Ok(json!({ "seq": sent.get("seq"), "attachment_id": id, "name": photo.name, "bytes": photo.bytes.len() }));
+        return Ok(room_sent(&sent, &id, &photo));
     }
     let body = if signed { body } else { crate::relay::without_person(body) };
     let sent = relay.signed_optional("send", Some(body), token).await.map_err(|e| explain(&e))?;
@@ -307,6 +307,16 @@ pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, paylo
         out["missing_note"] = json!(msg);
     }
     Ok(out)
+}
+
+fn room_sent(sent: &Value, id: &str, photo: &Photo) -> Value {
+    let mut out = json!({ "seq": sent.get("seq"), "attachment_id": id, "name": photo.name, "bytes": photo.bytes.len() });
+    for key in ["unmatched", "out_of_cards"] {
+        if let Some(names) = sent.get(key) {
+            out[key] = names.clone();
+        }
+    }
+    out
 }
 
 /// 後端錯誤代碼 → 給人看的白話（relay.api 的錯誤形如「attach_init HTTP 413 quota_exceeded」）
