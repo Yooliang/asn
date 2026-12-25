@@ -44,7 +44,6 @@ impl Holder<'_> {
         let stem = file.strip_suffix(".exe").unwrap_or(&file);
         Some(self.images.contains(&stem) || (self.images.contains(&BRIDGE) && stem.strip_prefix(BRIDGE).is_some_and(|v| v.starts_with('_'))))
     }
-    /// 只有「剛開」這種暫時的對不上會被修正。程序已經不在、或一開始就對得上，不重讀。
     fn rechecked(mut self, reread: impl FnOnce() -> Option<String>) -> Self {
         if self.alive && self.image_matches() == Some(false) {
             self.image = reread();
