@@ -140,6 +140,12 @@ pub fn mark_sent(work_dir: &Path, from: &str, to_node: &str, to_agent: &str, now
     }
 }
 
+fn body_from_file(f: &str) -> R<String> {
+    let raw = std::fs::read(f).map_err(|e| Fail::new(1, format!("讀不到 --body-file {f}：{e}")))?;
+    let text = String::from_utf8(raw).map_err(|_| Fail::new(1, format!("--body-file {f} 不是 UTF-8 文字檔，請另存成 UTF-8 再寄")))?;
+    Ok(text.strip_prefix('\u{feff}').map(String::from).unwrap_or(text))
+}
+
 fn read_stdin(io: &mut Io) -> String {
     let mut buf = vec![];
     let _ = io.stdin.read_to_end(&mut buf);
@@ -159,10 +165,9 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     if a.to.is_some() == a.room.is_some() {
         return Err(Fail::new(1, format!("--to 與 --room 要二選一\n{}", usage())));
     }
-    // 先檢查旗標，沒說就不讀內文、不寄
     let (expects_reply, note) = resolve_reply_flag(a.reply, a.no_reply, a.room.is_some())?;
     let mut body = match (&a.body_file, &a.body) {
-        (Some(f), _) => std::fs::read_to_string(f).map_err(|e| Fail::new(1, format!("讀不到 --body-file {f}：{e}")))?,
+        (Some(f), _) => body_from_file(f)?,
         (None, Some(b)) if b == "-" => read_stdin(io),
         (None, Some(b)) => b.clone(),
         (None, None) => String::new(),
