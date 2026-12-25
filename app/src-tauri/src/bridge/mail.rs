@@ -350,8 +350,18 @@ fn is_uuidish(c: char) -> bool {
     c.is_ascii_digit() || ('a'..='f').contains(&c) || c == '-'
 }
 
-/// `[RELAY 寄信] to=<節點>[/<視窗>] [re=<信件id>] reply=yes|no`（`[RELAY 回信]` 同義；re 與 reply 順序不拘）。
-/// 同一行抬頭後面若還接著別的字，當成內文開頭。
+fn agent_len(r: &str) -> usize {
+    let line = &r[..r.find(['\r', '\n']).unwrap_or(r.len())];
+    let spaces = || line.char_indices().filter(|(_, c)| is_hspace(*c)).map(|(i, _)| i);
+    spaces()
+        .find(|&i| {
+            let next = line[i..].trim_start_matches(is_hspace);
+            next.starts_with("re=") || next.starts_with("reply=")
+        })
+        .or_else(|| spaces().next())
+        .unwrap_or(line.len())
+}
+
 pub fn parse_send_head(text: &str) -> Option<SendHead> {
     let mut rest = text.trim_start();
     rest = rest.strip_prefix("[RELAY ")?;
@@ -367,7 +377,7 @@ pub fn parse_send_head(text: &str) -> Option<SendHead> {
     rest = &rest[n..];
     let mut to_agent = None;
     if let Some(r) = rest.strip_prefix('/') {
-        let n = r.find(char::is_whitespace).unwrap_or(r.len());
+        let n = agent_len(r);
         if n > 0 {
             to_agent = Some(r[..n].to_string());
             rest = &r[n..];
@@ -375,7 +385,6 @@ pub fn parse_send_head(text: &str) -> Option<SendHead> {
     }
     let (mut re, mut reply) = (None, None);
     loop {
-        // 選項一：\s+re=<36 個 uuid 字元>
         let t = rest.trim_start_matches(char::is_whitespace);
         if t.len() < rest.len() {
             if let Some(r) = t.strip_prefix("re=") {
@@ -387,7 +396,6 @@ pub fn parse_send_head(text: &str) -> Option<SendHead> {
                 }
             }
         }
-        // 選項二：非換行空白+ reply=yes|no，後面必須接空白或結尾
         let t = rest.trim_start_matches(is_hspace);
         if t.len() < rest.len() {
             if let Some(r) = t.strip_prefix("reply=") {
@@ -599,6 +607,12 @@ mod tests {
         let h = parse_send_head("[RELAY 寄信] to=W reply=maybe\n內文").unwrap();
         assert_eq!(h.reply, None);
         assert!(h.body.starts_with("reply=maybe"));
+        for head in [format!("[RELAY 寄信] to=W/my partner reply=yes re={ID}"), format!("[RELAY 寄信] to=W/my partner re={ID}  reply=yes")] {
+            let h = parse_send_head(&format!("{head}\nto=X reply=no 是內文")).unwrap();
+            assert_eq!((h.to_agent.as_deref(), h.reply.as_deref(), h.re.as_deref(), h.body.as_str()), (Some("my partner"), Some("yes"), Some(ID), "to=X reply=no 是內文"), "{head}");
+        }
+        let h = parse_send_head("[RELAY 寄信] to=W/政策 你好\nreply=yes").unwrap();
+        assert_eq!((h.to_agent.as_deref(), h.reply.as_deref(), h.body.as_str()), (Some("政策"), None, "你好\nreply=yes"));
         // 抬頭後同一行還有字：當內文開頭
         let h = parse_send_head("[RELAY 寄信] to=W reply=no 順便說").unwrap();
         assert_eq!(h.body, "順便說");

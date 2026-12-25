@@ -44,6 +44,16 @@ hi`)?.reply).toBe('')
 內文`)?.replyLine).toBeUndefined()
 })
 
+test('夥伴名字有空白：回信位址整個拿到，做完自動回的那封才寄得到人', () => {
+  const from = 'W/my partner'
+  expect(parseRelayHead(`${head({ from })}
+內文`)).toMatchObject({ from, replyLine: { to: from, id: ID }, body: '內文' })
+  const t = trackFromText(`${head({ from })}
+做事`, 't1')
+  expect(t).toEqual({ turnId: 't1', from, id: ID })
+  expect(t && bashRepliedTo('asn-cli send --to "W/my partner" --body hi --no-reply', t)).toBe(true)
+})
+
 test('記不記：reply=yes 才記（第三行為準）；no／舊信 ?／收發室／系統信／非 member 不記', () => {
   expect(trackFromText(`${head()}
 做事`, 't1')).toEqual({ turnId: 't1', from: 'W/W-政策', id: ID })
