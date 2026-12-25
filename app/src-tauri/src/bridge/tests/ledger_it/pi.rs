@@ -137,6 +137,29 @@ async fn _5162_pi_做到一半當掉_接回來重給一次_沒拿走的先收回
 }
 
 #[tokio::test]
+async fn _5162_pi_做到一半當掉_重給時才發現它不在_信先留著_回來再給一次() {
+    let mut d = Desk::new(4).await;
+    d.say(T0 + 2).await;
+    d.pi_says("in", true, GONE);
+    let dir = engines::pi::windows_dir(d.home.path()).join(format!("{SID}.json"));
+    std::fs::remove_file(dir).unwrap();
+    d.set.refresh_all().await;
+    d.h.core.tick(T0 + MIN).await;
+    d.pull(T0 + MIN + 1).await;
+    assert!(d.spool().is_none(), "名單還有它，視窗其實已經不在");
+    d.h.core.refresh_roster(T0 + MIN + 15_000).await;
+    for i in 1..=4 {
+        d.pull(T0 + MIN + i * 15_000).await;
+    }
+    let said: Vec<String> = d.h.fr.calls("bridge_notice").iter().map(|b| b["body"].as_str().unwrap_or_default().to_string()).collect();
+    assert!(said.len() == 1 && said[0].contains("處理到一半視窗關了；這封先留著"), "{said:?}");
+    assert_eq!(d.acked(), json!(0));
+    d.window(4, std::process::id()).await;
+    d.pull(T0 + 5 * MIN).await;
+    assert!(d.spool().is_some(), "回來了就再給一次");
+}
+
+#[tokio::test]
 async fn _5162_pi_做到一半收發室重開_不重給_沒開著時做完的補記() {
     let mut d = Desk::new(4).await;
     d.say(T0 + 2).await;

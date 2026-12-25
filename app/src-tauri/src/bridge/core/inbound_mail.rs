@@ -103,7 +103,7 @@ impl Core {
         p.target_id = to.clone();
         p.letter = self.ledger_slip(&m.id);
         let offline = if to.is_none() { self.partners_seen(&target) } else { Vec::new() };
-        if to.is_none() && self.awaiting_return(&offline) && self.hold_for_return(&offline, &m.id) {
+        if to.is_none() && (self.awaiting_return(&offline) || self.cut_short(&m.id)) && self.hold_for_return(&offline, &m.id) {
             self.tell_sender_waiting(&m, &offline).await;
             return Some(target);
         }
