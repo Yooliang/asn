@@ -7,7 +7,7 @@
 
 import { createAvatar } from '../../vendor/dicebear.mjs'
 import { currentAvatarStyle, drawableStyle } from './avatar-style.mjs'
-import { plainMessage, isConnectFailed } from '../notice/plain-errors.mjs'
+import { isConnectFailed, plainChineseError, plainMessage } from '../notice/plain-errors.mjs'
 import { isPartnerId } from '../partner-id.mjs'
 
 export const AVATAR_PX = 96
@@ -104,19 +104,16 @@ export const avatarSrcOf = a => (a.kind === 'upload' ? a.src : autoAvatarDataUrl
 export const avatarSrc = (friend, ctx) => avatarSrcOf(avatarFor(friend, ctx))
 export const selfAvatarSrc = ctx => avatarSrcOf(selfAvatarFor(ctx))
 
-// 上傳失敗的訊息（Rust 端與後端的代碼）→ 白話中文
-export function friendlyAvatarError(message) {
+export function friendlyAvatarError(message, what = '上傳') {
   const m = String(message ?? '')
   if (/avatar_too_large|太大|超過/.test(m)) return '圖片太大了，請換一張（處理後要在 32 KB 以內）。'
   if (/bad_avatar|avatar_bad|不是有效|對不上|只接受/.test(m)) return '這個圖片格式不能用，請選 png、jpg 或 webp。'
   if (/HTTP 404|not_found/.test(m)) return 'ASN 服務還不支援大頭貼，請稍後再試。'
   if (/HTTP 401|unauthorized/.test(m)) return 'ASN 不認得這台設備的金鑰。'
   if (isConnectFailed(m)) return '連不上 ASN，請稍後再試。'
-  return `上傳沒有成功：${m}`
+  return `${what}沒有成功：${plainChineseError(m, '請稍後再試。')}`
 }
 
-// ---------- 換大頭貼的流程（設定頁與名單最上面自己的大頭貼共用） ----------
-// 選到圖 → toDataUrl（裁正方形、縮 96×96、≤ 32 KB）→ setAvatar（上傳）；回 { ok, message }，message 是給人看的中文
 export async function uploadAvatarFile(file, { toDataUrl, setAvatar }) {
   if (!file) return { ok: false, message: '' }
   try {
@@ -129,6 +126,6 @@ export async function uploadAvatarFile(file, { toDataUrl, setAvatar }) {
 export async function removeAvatarUpload({ setAvatar }) {
   try {
     const r = await setAvatar(null)
-    return r.ok ? { ok: true, message: '已移除，改回自動產生。' } : { ok: false, message: friendlyAvatarError(r.error) }
+    return r.ok ? { ok: true, message: '已移除，改回自動產生。' } : { ok: false, message: friendlyAvatarError(r.error, '移除') }
   } catch (e) { return { ok: false, message: plainMessage(e) } }
 }
