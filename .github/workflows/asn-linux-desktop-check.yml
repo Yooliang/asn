@@ -47,6 +47,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/ci/check-runner-tools.sh"
+
       - name: 取得要檢查的那一版
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:

@@ -180,7 +180,8 @@ test('回復檔：套上之後，函式、欄位、約束、權限都和沒有 #
   const RETIRED = '20261218100000_web_session_retired.sql'
   const IDLE = '20261221545000_web_idle_choice.sql'
   const ENDED = '20261224380000_web_ended_nodes.sql'
-  const before = await boot({ skip: [MIG, WEB, BELL, PID, ASK, LOGIN, LIFE, RETIRED, IDLE, ENDED] })
+  const OFFLINE = '20261224497000_web_offline_mail.sql'
+  const before = await boot({ skip: [MIG, WEB, BELL, PID, ASK, LOGIN, LIFE, RETIRED, IDLE, ENDED, OFFLINE] })
   const db = await boot({ skip: [PID, ASK, LOGIN] })
   const pend = await create9(db)
   const done = await create9(db, { p_window_name: '小丙' })
