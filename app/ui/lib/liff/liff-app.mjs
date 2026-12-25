@@ -273,8 +273,13 @@ export const LiffApp = {
     const j = props.app.flow.state
     const c = s.consent
     const room = globalThis.Vue.computed(() => props.app.roomView())
+    const listEl = globalThis.Vue.ref(null)
+    const listShown = () => s.page === 'list' && s.list === 'ready'
+    let listTop = 0
+    globalThis.Vue.watch(listShown, on => { if (!on) listTop = listEl.value?.scrollTop ?? 0 })
+    globalThis.Vue.watch(listShown, on => { if (on && listEl.value) listEl.value.scrollTop = listTop }, { flush: 'post' })
     const loadOlder = (id, opts) => (opts?.trim ? Promise.resolve({ more: true, added: 0 }) : props.app.hub.loadOlder(s.room))
-    return { s, j, c, room, loadOlder, LIFF_TITLE, LIFF_LIST_EMPTY, LIFF_LIST_FAIL, LIFF_LEFT_TAG, LIFF_PANE_PROPS, LIFF_CONSENT_TEXT, PRIVACY_NOTE, PRIVACY_POLICY_URL }
+    return { s, j, c, room, listEl, loadOlder, LIFF_TITLE, LIFF_LIST_EMPTY, LIFF_LIST_FAIL, LIFF_LEFT_TAG, LIFF_PANE_PROPS, LIFF_CONSENT_TEXT, PRIVACY_NOTE, PRIVACY_POLICY_URL }
   },
   template: `<main class="liff" :class="'liff-' + s.page">
   <div class="liff-g" v-if="s.page === 'unusable'"><asn-status :text="s.text"></asn-status></div>
@@ -303,7 +308,7 @@ export const LiffApp = {
   </template>
   <template v-else-if="s.page === 'list'">
     <header class="liff-bar"><h1 class="liff-title">{{ LIFF_TITLE.list }}</h1></header>
-    <section class="liff-body liff-list">
+    <section class="liff-body liff-list" ref="listEl">
       <asn-status v-if="s.list === 'busy'" kind="busy"></asn-status>
       <div class="liff-g" v-else-if="s.list === 'unreadable'"><asn-status kind="unreadable" :text="LIFF_LIST_FAIL" retry @retry="app.loadRooms()"></asn-status></div>
       <div class="liff-g" v-else-if="!s.rooms.length && !s.left.length"><asn-status :text="LIFF_LIST_EMPTY"></asn-status></div>
