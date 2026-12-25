@@ -712,7 +712,10 @@ impl Engine for AcpEngine {
         })
     }
 
-    /// 轉交一封信給工作者。授權回覆（寫給這個工作者、來自被問的人）在這裡攔下，不送進模型
+    fn down_reply(&self, asked: &str) -> Option<String> {
+        self.workers.lock().unwrap().iter().find(|s| names_clash(&s.name, asked))?.handle.down_reply()
+    }
+
     fn deliver(&self, id: &str, to: &str, text: &str) -> Result<(), String> {
         let Some(w) = holding(&self.workers.lock().unwrap(), to).map(|s| s.handle.clone()) else { return Err(format!("沒有名叫 {to} 的 acp 工作者")) };
         let (node, agent, body) = parse_mail_text(text);

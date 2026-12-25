@@ -6,12 +6,12 @@ impl Worker {
     pub(super) fn explain(&self, e: &WorkerError) -> String {
         let cfg = &self.i.cfg;
         let name = &cfg.name;
-        let how = if cfg.protocol == "agy-stream" { "請在終端機執行 agy 完成 Google 瀏覽器登入".to_string() } else { format!("請登入 {}", cfg.command) };
+        let how = if cfg.protocol == "agy-stream" { "請在終端機執行 agy 完成 Google 瀏覽器登入".to_string() } else { format!("請在那台電腦登入 {}", crate::bridge::engines::rpc::command_name(&cfg.command)) };
         let safe = redact(&e.message);
         let clip = |n: usize| safe.chars().take(n).collect::<String>();
         match e.code {
-            "auth" => format!("{name} 需要登入：帳號登入失效或還沒登入。{how}，好了再寄一次。（錯誤：{}）", clip(160)),
-            "quota" => format!("{name} 的額度用完了（或被限流），請稍後再試。（錯誤：{}）", clip(160)),
+            "auth" => format!("{name} 需要登入：帳號登入失效或還沒登入。{how}，好了再寄一次。"),
+            "quota" => format!("{name} 的額度用完了（或被限流），請稍後再試。"),
             "timeout" => format!("{name} 處理這封信太久沒有動靜（超過 {} 分鐘），已中止這一輪。", (cfg.turn_timeout_ms as f64 / 60000.0).round() as u64),
             "turn-too-long" => format!("{name} 處理這封信超過整輪上限（{} 分鐘），已中止這一輪。事情太長的話，請拆小一點再寄。", (cfg.turn_max_ms as f64 / 60000.0).round() as u64),
             "violation" => format!("{name} 想做不被允許的事：{}（{}）。已立刻中止這一輪；若是寫檔，檔案可能已經被寫入。", redact(&e.summary.clone().unwrap_or_default()), redact(&e.message)),
