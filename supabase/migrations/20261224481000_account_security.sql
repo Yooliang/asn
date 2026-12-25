@@ -11,7 +11,7 @@ begin
   if p_user is null then
     return jsonb_build_object('error', 'bad_request');
   end if;
-  select * into v_t from relay.tenants where owner_user = p_user;
+  select * into v_t from relay.tenants where owner_user = p_user for update;
   if not found then
     return jsonb_build_object('error', 'not_found');
   end if;

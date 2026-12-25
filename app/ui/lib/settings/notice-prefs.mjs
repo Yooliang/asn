@@ -9,12 +9,11 @@ export const NOTICE_LEVELS = Object.freeze([
 export const NOTICE_TEXT = Object.freeze({
   signedOut: '登入帳號後才能調整通知，到「個人」登入。',
   unreadable: '通知設定暫時讀不到，請稍後再試',
-  pending: '這一種還沒開始寄',
   fixedTitle: '一定會通知',
   fixedValue: '不能調整',
 })
 
-const row = (topic, label, help, pending = false) => Object.freeze({ topic, label, help, pending })
+const row = (topic, label, help) => Object.freeze({ topic, label, help })
 
 export const NOTICE_GROUPS = Object.freeze([
   Object.freeze({
@@ -25,7 +24,7 @@ export const NOTICE_GROUPS = Object.freeze([
       row('mux_blind', '看不到終端服務', 'ASN 大約 5 分鐘看不到終端服務的狀態。'),
       row('app_crash', 'ASN 意外關閉後重開', '電腦上的 ASN 意外關閉後重新開啟，同一台每小時最多 2 則。'),
       row('misroute', '信轉交錯視窗', '收發室把信轉交錯了視窗。'),
-      row('inbox_watch', '給設備的信沒送到（還沒開始寄）', '設備在線上，寄給它的信卻一直沒送到。這一種還沒開始寄，所以先不能調。', true),
+      row('inbox_watch', '給設備的信沒送到', '設備在線上，寄給它的信卻一直沒送到：卡住、還卡著、恢復了各寄一則。'),
     ]),
   }),
   Object.freeze({
@@ -66,11 +65,7 @@ export const NOTICE_FIXED = Object.freeze([
 export const noticeFixedLabel = () => `要你動手與安全類共 ${NOTICE_FIXED.length} 種`
 export const noticeFixedHelp = () => NOTICE_FIXED.map(([, name]) => name).join('、') + '。'
 
-export const noticeOptions = (row, busy) => NOTICE_LEVELS.map(o => ({
-  ...o,
-  disabled: row.pending || busy,
-  title: row.pending ? NOTICE_TEXT.pending : '',
-}))
+export const noticeOptions = (row, busy) => NOTICE_LEVELS.map(o => ({ ...o, disabled: !!busy, title: '' }))
 
 export function noticePrefsState(ref, api) {
   const levels = ref(null), busy = ref(''), failed = ref(''), msg = ref('')

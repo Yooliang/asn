@@ -12,7 +12,7 @@ export const SECURITY_TEXT = Object.freeze({
   photoLocation: '傳圖時保留位置',
   photoLocationNote: '打開後，你傳出的照片會保留拍攝地點，收到的人和 AI 都看得出照片在哪裡拍的。關掉時照片照樣傳出，只是先拿掉拍攝地點。改一次，你所有的設備都照這個做。有些手機選照片時就會先拿掉拍攝地點，這種照片打開了也不會有。',
   launchHead: '開新夥伴',
-  remoteLaunchNote: '打開後，你自己的其他設備（手機、別台電腦）可以替你的電腦開新夥伴、看畫面。改一次，你所有的電腦都照這個做。',
+  remoteLaunchNote: '打開後，你自己的其他設備（手機、別台電腦）可以替你的電腦開新夥伴、看畫面。改一次，同一個帳號、已更新到新版 ASN 的電腦都照這個做。',
   limitsHead: '開新夥伴的資料夾與次數',
   webIdleHead: WEB_IDLE_TEXT.title,
   viewHead: '遠端查看與操作',

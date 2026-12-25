@@ -221,7 +221,9 @@ pub async fn launch_prefs_get(data_dir: PathBuf) -> Result<Value, String> {
     blocking_timeout(move || {
         let prefs = launch_prefs_get_sync(&data_dir)?;
         let mut p = with_effective_max(prefs, config::file_max_per_hour(&config::launcher_config_path()));
-        p[remote_control::PREF_KEY] = serde_json::json!(crate::settings::account_security::current(&data_dir).remote_control);
+        let read = crate::settings::account_security::read(&data_dir);
+        p[remote_control::PREF_KEY] = serde_json::json!(remote_control::on_with(&data_dir, read));
+        p["accountSecurityPending"] = serde_json::json!(crate::settings::account_security::pending_note(read.1));
         Ok(p)
     })
     .await

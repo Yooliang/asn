@@ -67,7 +67,9 @@ fn 測試b_已裝過的機器_login_再_run_不會被動到() {
     assert_eq!(fs::read(work.join("bridge.json")).unwrap(), before, "bridge.json 一個位元組都不能動");
     assert!(!crate::bridge::read_settings_file(&work).allow_remote_launch);
     assert_eq!(marker_kind(&work), "existing");
-    assert!(login_hint(&h.primary, NODE).starts_with("遠端管理已開啟（全帳號）"), "#5998 這台舊的關不再算，照帳號值");
+    assert!(login_hint(&h.primary, NODE).starts_with("還沒從帳號讀到遠端管理的設定"), "#5998 還沒讀到帳號值，不說成開或關");
+    crate::settings::account_security::put(&work, "remote_launch", true).unwrap();
+    assert!(login_hint(&h.primary, NODE).starts_with("遠端管理已開啟（全帳號）"), "#5998 讀到帳號值後，這台舊的關不再算");
 }
 
 #[test]

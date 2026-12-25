@@ -140,7 +140,7 @@ pub fn quarantine(path: &Path, reason: &str) -> Result<(), String> {
     r
 }
 
-#[cfg(test)]
+/// 這個檔隔離過（旁邊留著 `.bad-` 副本）、之後沒有再存出一份
 pub fn is_set_aside(path: &Path) -> bool {
     if path.exists() {
         return false;

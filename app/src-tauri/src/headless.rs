@@ -217,6 +217,9 @@ fn prepare_work_dir(home: &crate::home::HomeInfo, node: &str, work_dir: &std::pa
 
 fn login_hint(dir: &std::path::Path, id: &str) -> String {
     let work_dir = crate::identity::work_dir(dir, id);
+    if crate::settings::account_security::known(&work_dir) != crate::settings::account_security::Known::Read {
+        return "還沒從帳號讀到遠端管理的設定，橋跑起來連上後台就照帳號的值；要改請到電腦版 ASN 的「設定 → 安全性」".into();
+    }
     if crate::bridge::remote_management_on(&work_dir) {
         return "遠端管理已開啟（全帳號）；要關閉請到電腦版 ASN 的「設定 → 安全性」改".into();
     }
@@ -294,6 +297,7 @@ fn run(o: RunOpts) -> i32 {
     cfg.view_wake = view_wake_for(&o);
     cfg.view_gate = Some(view_gate_for(&o));
     cfg.perm_wake = perm_wake_for(&o);
+    cfg.acct_wake = true;
     let view_wake = cfg.view_wake.clone();
     let perm_wake = cfg.perm_wake.clone();
     let (view_dir, view_node, view_url) = (work_dir.clone(), id.node.clone(), anon_url.clone());
@@ -382,18 +386,21 @@ fn perm_wake_for(o: &RunOpts) -> Option<Arc<tokio::sync::Notify>> {
 }
 
 pub(crate) fn perm_off(dir: &std::path::Path) -> bool {
-    crate::bridge::read_settings(dir).perm_phone_off || !crate::bridge::remote_management_on(dir)
+    crate::bridge::perm_phone_off(dir, true)
 }
 
 #[cfg(headless_term)]
 fn init_perm_switch(wanted: bool, dir: &std::path::Path) {
+    crate::bridge::perm_needs_management();
     if wanted {
         crate::perm_remote::set_user_off(perm_off(dir));
     }
 }
 
 #[cfg(not(headless_term))]
-fn init_perm_switch(_wanted: bool, _dir: &std::path::Path) {}
+fn init_perm_switch(_wanted: bool, _dir: &std::path::Path) {
+    crate::bridge::perm_needs_management();
+}
 
 #[cfg(headless_term)]
 fn start_perm(relay: &Arc<crate::relay::Relay>, work_dir: std::path::PathBuf, wake: Arc<tokio::sync::Notify>) -> Option<crate::rt::JoinHandle<()>> {
