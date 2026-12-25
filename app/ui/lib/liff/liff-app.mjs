@@ -287,7 +287,10 @@ export const LiffApp = {
     const c = s.consent
     const room = globalThis.Vue.computed(() => props.app.roomView())
     const warnOf = draft => cardWarn(draft, room.value?.cards)
-    const loadOlder = (id, opts) => (opts?.trim ? Promise.resolve({ more: true, added: 0 }) : props.app.hub.loadOlder(s.room))
+    const loadOlder = (id, opts) => {
+      if (opts?.trim) return Promise.resolve({ more: true, added: 0 })
+      return Number.isInteger(opts?.toSeq) ? props.app.hub.loadBack(s.room, opts.toSeq) : props.app.hub.loadOlder(s.room)
+    }
     return { s, j, c, room, warnOf, loadOlder, LIFF_TITLE, LIFF_LIST_EMPTY, LIFF_LIST_FAIL, LIFF_LEFT_TAG, LIFF_PANE_PROPS, LIFF_CONSENT_TEXT, PRIVACY_NOTE, PRIVACY_POLICY_URL }
   },
   template: `<main class="liff" :class="'liff-' + s.page">
