@@ -30,7 +30,7 @@
   1. 不是 Windows（Windows 永遠要視窗驗證；在 Windows 上建資料夾加環境變數也繞不過）；
   2. 執行 `asn-cli` 的環境有 `ASN_CLI_UNATTENDED=1`（也認 true／yes／on）。注意是 **cli 這一側**的環境（cron 的 crontab、腳本的 export、代理的環境），不是 systemd 單元的環境；
   3. `<ASN_HOME>/inbox` 資料夾存在（跑過 `asn-bridge run --inbox` 才有，代表這台確實是收件匣節點）。
-  - 放行範圍：`asn-cli send`（`--to`、`--room` 兩種，群組發言就是 `send --room`）與 `asn-cli room`（查群組）。`recv` 不開放（免得和橋搶信，收信用 `asn-cli inbox` 讀本機檔案）。
+  - 放行範圍：`asn-cli send`（`--to`、`--room` 兩種，群組發言就是 `send --room`）與 `asn-cli room`（查群組、`confirm-request`／`confirm-status` 請主持人確認與查放行）。`recv` 不開放（免得和橋搶信，收信用 `asn-cli inbox` 讀本機檔案）。
   - 寄件視窗名：只取 `ASN_INBOX_NAME`，沒設就是節點代號；命令列沒有任何參數能改（`--from-agent` 照舊是不認得的參數）。若行程鏈上找得到 Claude 視窗，仍以該視窗為準，不會被收件匣名蓋掉。
   - 其餘規則不變：信頭由後端依金鑰與 `from_agent` 帶出、信任一律 member；寄給成員仍要 `--reply`／`--no-reply`；寄信不限次數（#3539 拿掉每小時上限）；不能寄給自己這個視窗名。
   - 範例：`ASN_CLI_UNATTENDED=1 asn-cli send --room <群組id> --body "大家好，我是 <節點代號>"`。測試在 `cli/tests/unattended_tests.rs`。
