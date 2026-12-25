@@ -34,25 +34,27 @@ async function open() {
   const root = document.createElement('div')
   document.body.appendChild(root)
   const page = browser(`/c/${G}`)
-  let vm = null
+  let vm = null, reads = 0
   const Vue = { ...shell.Vue, createApp: (...a) => (vm = shell.Vue.createApp(...a)) }
-  const hostCall = async cmd => cmd === 'relay_rooms' ? { rooms: [row], left_rooms: [] } : cmd === 'relay_room_read' ? { messages: [message], last_seq: 1 } : {}
+  const hostCall = async cmd => cmd === 'relay_rooms' ? { rooms: [row], left_rooms: [] } : cmd === 'relay_room_read' ? (reads += 1, { messages: [message], last_seq: 1 }) : {}
   const m = mountLiff({ Vue, login: { boot: async () => ({ ok: true }) }, hostCall, page, parts: { 'chat-pane': ChatPane }, el: root, log: () => {},
     photoApi: { fetch: async () => ({ data_url: 'data:image/webp;base64,UklGRg==' }), save: async () => {} } })
   await m.done
   await settle()
   const tapPhoto = async () => { root.querySelector(`[data-att="${PIC}"]`).click(); await settle() }
   const back = async () => { page.history.back(); await settle() }
-  return { root, page, app: m.app, tapPhoto, back, close: () => { vm.unmount(); root.remove() } }
+  return { root, page, app: m.app, tapPhoto, back, reads: () => reads, close: () => { vm.unmount(); root.remove() } }
 }
 
 test('#7373 LINE 入口看照片時按返回：只關照片，人還在群組；再按才回清單', async () => {
   const p = await open()
   try {
     assert.equal(p.page.at, 1)
+    const reads = p.reads()
     await p.tapPhoto()
     assert.ok(document.querySelector('.photo-viewer'))
     await p.back()
+    assert.equal(p.reads(), reads, '不重開群組')
     assertNoEl(document, '.photo-viewer')
     assert.equal(p.app.state.page, 'room')
     await p.tapPhoto()
@@ -66,13 +68,17 @@ test('#7373 LINE 入口看照片時按返回：只關照片，人還在群組；
 test('#7373 用關閉鈕關照片：多的那筆歷程一起拿掉，按一次返回就回清單', async () => {
   const p = await open()
   try {
-    await p.tapPhoto()
-    assert.equal(p.page.at, 2)
-    document.querySelector('.photo-viewer [aria-label^="關"]').click()
-    await settle()
-    assertNoEl(document, '.photo-viewer')
-    assert.equal(p.page.at, 1)
-    assert.equal(p.app.state.page, 'room')
+    const reads = p.reads()
+    for (const time of ['第一次', '第二次']) {
+      await p.tapPhoto()
+      assert.equal(p.page.at, 2, time)
+      document.querySelector('.photo-viewer [aria-label^="關"]').click()
+      await settle()
+      assertNoEl(document, '.photo-viewer')
+      assert.equal(p.page.at, 1, time)
+      assert.equal(p.app.state.page, 'room')
+    }
+    assert.equal(p.reads(), reads, '不重開群組')
     await p.back()
     assert.equal(p.app.state.page, 'list')
   } finally { p.close() }
