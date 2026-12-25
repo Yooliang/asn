@@ -40,6 +40,7 @@ import { createAgentInstall } from '../../lib/launch/agent-install.mjs'
 import { agentInstallUiOn } from '../../lib/core/flags.mjs'
 import { createReloginFlow } from '../../lib/account/relogin-flow.mjs'
 import { createAuthPending } from '../../lib/account/auth-pending.mjs'
+import { createReportAsk } from '../../lib/account/ask-report.mjs'
 import { withDeviceBuddies } from '../../lib/device/device-buddies.mjs'
 import { buildDeviceTree } from '../../lib/device/device-tree.mjs'
 import {
@@ -62,7 +63,7 @@ import {
   stateLog
 } from './launch-state.mjs'
 import {
-  closeLaunchPicker, dlgLoginOut, dlgModels, dlgVendors, launchDeviceRowsList, launchPicker,
+  closeLaunchPicker, dlgLoginOut, dlgModels, dlgVendors, launchDeviceRowsList, launchPicker, launchPickerKey,
   openPartnerDlg, partnerDlg, partnerModels, pickPartnerModel
 } from './partner-dialog.mjs'
 import { buddyMenu, buddyModel, closeBuddyMenu, closeRoomMenu, roomMenu } from './buddy-menu.mjs'
@@ -218,8 +219,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       if (deviceMenu.value && !el?.closest('.device-menu')) closeDeviceMenu()
       if (avMenu.value && !el?.closest('.me-av')) avMenu.value = false
     }, true)
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && chatTabMenu.value) closeChatTabMenu(); if (e.key === 'Escape' && roomMenu.value) closeRoomMenu(); if (e.key === 'Escape') avMenu.value = false })
-    // Esc：先收二級選單，再按一次才關主選單
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && chatTabMenu.value) closeChatTabMenu(); if (e.key === 'Escape' && roomMenu.value) closeRoomMenu(); if (e.key === 'Escape' && deviceMenu.value) closeDeviceMenu(); if (e.key === 'Escape') avMenu.value = false; launchPickerKey(e) })
     document.addEventListener('keydown', e => {
       if (e.key !== 'Escape' || !buddyMenu.value) return
       const r = submenuNext({ open: buddyModel.open }, 'escape')
@@ -315,10 +315,8 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const guideOnChats = computed(() => !chatRowsPinned.value.length && guideVisible(guideCtx(chatQuery.value)))
     const guideReshowPartners = computed(() => !shown.value.length && guideHereTab.value && guideReshowVisible(guideCtx(query.value)))
     const guideReshowChats = computed(() => !chatRowsPinned.value.length && guideReshowVisible(guideCtx(chatQuery.value)))
-    // 「重新檢查」：重新偵測這台裝了哪些 AI（不用重開 ASN）；偵測期間鈕反灰、寫「正在檢查…」
     const guideRechecking = ref(false)
-    const guideRecheck = async () => { guideRechecking.value = true; try { await refreshCliTools() } finally { guideRechecking.value = false } }
-    // 「開一個視窗」：直接開「開新夥伴」對話框，選好這台電腦與那一家（本機偵測還沒好、不能開時停在第 1 頁）
+    const guideRecheck = async () => { guideRechecking.value = true; try { await Promise.all([refreshCliTools(), accounts.refresh()]) } finally { guideRechecking.value = false } }
     function openGuideWindow(vendor) {
       openPartnerDlg(info.node)
       if (partnerDlg.node !== info.node) return
@@ -398,15 +396,16 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     }), { friends: friends.value, selfNode: info.node, pins: chatPins.value }))
     setDeviceShown(node => visibleRows(deviceTree.value).some(d => d.key === node))
     watch(deviceTree, rows => { const next = nextCloudNodes(cloudMem.value, rows); if (!sameNodes(next, cloudMem.value)) { cloudMem.value = next; saveCloudNodes(next) } })
-    // 開新夥伴第 2 頁廠牌卡的「尚未登入」（#2354）：本機看偵測得到的登入（Claude、Codex）加帳號庫（Grok）；別台看它的帳號回報，回報沒收到、過期的不標。Gemini 偵測不到登入，永遠不標
-    watch([deviceTree, cliStatus, acctReady, () => partnerDlg.node], () => {
+    const loginAsk = createReportAsk({ reactive, ask: accounts.askReport, reload: node => accounts.loadReports([node]), read: node => accounts.state.reports[node] })
+    watch(() => (partnerDlg.open && partnerDlg.node !== info.node ? partnerDlg.node : ''), node => { if (node) void loginAsk.start(node); else loginAsk.stop() }, { immediate: true })
+    onBeforeUnmount(loginAsk.stop)
+    watch([deviceTree, cliStatus, acctReady, () => partnerDlg.node, () => loginAsk.confirmed(partnerDlg.node)], () => {
       const node = partnerDlg.node
       const states = vendorStatesOf(deviceTree.value.find(d => d.key === node))
       dlgLoginOut.value = !node ? {} : node === info.node
         ? { ...(acctReady.value ? loggedOutFromStates(states, ['grok']) : {}), ...loggedOutFromCli(cliStatus.value) }
-        : loggedOutFromStates(states)
+        : loginAsk.confirmed(node) ? loggedOutFromStates(states) : {}
     }, { immediate: true })
-    // 選著的廠牌變成不能選（剛查到沒登入）：改選第一個能選的，不停在反灰的卡片上
     watch(dlgVendors, rows => {
       if (!partnerDlg.open || !partnerDlg.node) return
       const cur = rows.find(m => m.id === partnerDlg.vendor)
