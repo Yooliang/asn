@@ -255,7 +255,7 @@ pub(super) async fn report_accounts(relay: Arc<Relay>, work_dir: std::path::Path
 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
-static LOGIN_FAILED_TOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static LOGIN_FAILED_TOLD: acct_remote::LoginTold = acct_remote::LoginTold::new();
 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
@@ -272,7 +272,7 @@ async fn login_failed_now(relay: &Arc<Relay>, list: &[claude_accounts::AccountIn
 #[cfg(desktop)]
 pub(super) async fn login_turned(relay: Arc<Relay>) -> bool {
     match tauri::async_runtime::spawn_blocking(claude_accounts::local_list).await {
-        Ok(list) => login_failed_now(&relay, &list).await != LOGIN_FAILED_TOLD.load(std::sync::atomic::Ordering::Relaxed),
+        Ok(list) => LOGIN_FAILED_TOLD.differs(login_failed_now(&relay, &list).await),
         Err(_) => true,
     }
 }
@@ -295,7 +295,6 @@ pub(super) async fn collect_and_report(relay: Arc<Relay>, work_dir: std::path::P
     let quotas = tauri::async_runtime::spawn_blocking(|| claude_quota::report_windows(&claude_accounts::claude_home(), crate::claude_dirs::env_value(), heartbeat::now_ms() as i64)).await.unwrap_or_default();
     let gemini = tauri::async_runtime::spawn_blocking(|| gemini_quota::report_rows(&gemini_quota::load_all(&identity::home_dir()), heartbeat::now_ms() as i64)).await.unwrap_or_default();
     let login_failed = login_failed_now(&relay, &list).await;
-    LOGIN_FAILED_TOLD.store(login_failed, std::sync::atomic::Ordering::Relaxed);
     let sub = tauri::async_runtime::spawn_blocking(|| {
         let home = claude_accounts::claude_home();
         let cfg_env = crate::claude_dirs::env_value();
@@ -304,5 +303,6 @@ pub(super) async fn collect_and_report(relay: Arc<Relay>, work_dir: std::path::P
     .await
     .unwrap_or((None, claude_accounts::Sub::Unknown));
     let quota_fail = tauri::async_runtime::spawn_blocking(|| claude_quota::report_fail(&claude_accounts::claude_home(), crate::claude_dirs::env_value(), heartbeat::now_ms() as i64)).await.unwrap_or(None);
-    acct_remote::report(relay.as_ref(), &list, others.codex.as_ref(), &quotas, &others.grok, &others.codex_windows, &gemini, login_failed, sub, quota_fail.as_ref(), write).await
+    let sending = acct_remote::report(relay.as_ref(), &list, others.codex.as_ref(), &quotas, &others.grok, &others.codex_windows, &gemini, login_failed, sub, quota_fail.as_ref(), write);
+    LOGIN_FAILED_TOLD.send(login_failed, sending).await
 }

@@ -64,6 +64,25 @@ pub fn dropped_line(resp: &Value) -> Option<String> {
     Some(format!("帳號回報有 {n} 筆被後台略過（原因：{}），其餘照常收下", why.join("、")))
 }
 
+#[derive(Default)]
+pub struct LoginTold(std::sync::atomic::AtomicBool);
+
+impl LoginTold {
+    pub const fn new() -> Self {
+        LoginTold(std::sync::atomic::AtomicBool::new(false))
+    }
+
+    pub fn differs(&self, failed: bool) -> bool {
+        self.0.load(std::sync::atomic::Ordering::Relaxed) != failed
+    }
+
+    pub async fn send<T>(&self, failed: bool, report: impl std::future::Future<Output = Result<T, String>>) -> Result<T, String> {
+        let sent = report.await?;
+        self.0.store(failed, std::sync::atomic::Ordering::Relaxed);
+        Ok(sent)
+    }
+}
+
 pub async fn report_loop<F, Fut, T, C, Turned>(polls: crate::poll_pace::PollWatch, first: std::time::Duration, every: std::time::Duration, turned: C, tick: F)
 where
     F: FnMut() -> Fut,
