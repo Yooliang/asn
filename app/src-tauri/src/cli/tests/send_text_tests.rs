@@ -1,3 +1,4 @@
+use crate::cli::args_text;
 use super::*;
 
 fn utf16_file(text: &str, big: bool) -> Vec<u8> {
@@ -37,4 +38,14 @@ fn 內文用哪種方式存成檔案_對方收到的都一樣() {
     assert_eq!(b.of("send").len(), 8);
     std::fs::remove_file(&file).unwrap();
     assert!(go(&f.env, &by_file, "").2.contains("讀不到"));
+}
+
+#[cfg(unix)]
+#[test]
+fn 指令裡有不是_utf8_的字時_說清楚是哪一個_不當掉() {
+    use std::os::unix::ffi::OsStringExt;
+    let os = |b: &[u8]| std::ffi::OsString::from_vec(b.to_vec());
+    assert_eq!(args_text([os(b"send"), os("早安".as_bytes())].into_iter()), Ok(vec!["send".to_string(), "早安".to_string()]));
+    let why = args_text([os(b"send"), os(b"scan-\xA4\xA4.png")].into_iter()).unwrap_err();
+    assert!(why.contains("「scan-") && why.contains("UTF-8") && why.contains("--body-file"), "{why}");
 }

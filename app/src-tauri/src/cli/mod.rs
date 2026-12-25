@@ -35,6 +35,7 @@ mod tests;
 pub use caller::process_table;
 pub use recv::iso;
 pub use env::{Env, ProcTable};
+pub use text_in::args_text;
 
 use std::io::{Read, Write};
 
