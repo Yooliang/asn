@@ -9,14 +9,16 @@ import { TOKENS, customProps, decodeRefs, maskCommentsAndStrings, scan, spDefini
 import { scanRadius } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, lexJs, stripCodeComments, stripHtmlComments, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'
 import { decodePct } from '../helpers/const-fold-2105.mjs'
+import { pathsOf } from '../helpers/sheet-pages-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 const referencesSharedLook = makeReferencesSheet(decodeRefs, stripHtmlComments, decodePct, 'shared-look.css', 'themes/base/shared-look.css', [h => h.replace(/\/\*[\s\S]*?\*\//g, ' ')])
 
 const SCANNER_IMPORT = "import { TOKENS, customProps, decodeRefs, maskCommentsAndStrings, scan, spDefinitions, spacingTokenClasses, usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"; const RADIUS_IMPORT = "import { scanRadius } from '../helpers/token-radius-scan-2105.mjs'"
-const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"; const SHEET_IMPORT = "import { makeReferencesSheet, sheetLive } from '../helpers/sheet-live-2105.mjs'"; const GUARD_IMPORT = "import { boundNames, lexJs, stripCodeComments, stripHtmlComments, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"; const FOLD_IMPORT = "import { decodePct } from '../helpers/const-fold-2105.mjs'"; const EXACT_IMPORTS = [SCANNER_IMPORT, RADIUS_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, FOLD_IMPORT]
-const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'scanRadius', 'radiusDecls', 'RADIUS_TOKENS', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'stripComments', 'maskCommentsAndStrings', 'customProps', 'spacingDecls', 'varSpans', 'hardcodedPx', 'cssTrim', 'boundNames', 'lexJs', 'stripCodeComments', 'stripHtmlComments', 'stripJsComments', 'decodePct', 'decodeRefs', 'makeReferencesSheet', 'makeImportViolations']
+const PAGES_IMPORT = "import { pathsOf } from '../helpers/sheet-pages-2105.mjs'"
+const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"; const SHEET_IMPORT = "import { makeReferencesSheet, sheetLive } from '../helpers/sheet-live-2105.mjs'"; const GUARD_IMPORT = "import { boundNames, lexJs, stripCodeComments, stripHtmlComments, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"; const FOLD_IMPORT = "import { decodePct } from '../helpers/const-fold-2105.mjs'"; const EXACT_IMPORTS = [SCANNER_IMPORT, RADIUS_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, FOLD_IMPORT, PAGES_IMPORT]
+const BANNED_NAMES = ['TOKENS', 'scan', 'spDefinitions', 'spacingTokenClasses', 'usesClass', 'scanRadius', 'radiusDecls', 'RADIUS_TOKENS', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'stripComments', 'maskCommentsAndStrings', 'customProps', 'spacingDecls', 'varSpans', 'hardcodedPx', 'cssTrim', 'boundNames', 'lexJs', 'stripCodeComments', 'stripHtmlComments', 'stripJsComments', 'decodePct', 'decodeRefs', 'makeReferencesSheet', 'makeImportViolations', 'pathsOf']
 const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 test('#2105 token 前提：kit.css 的間距變數值與畫面規範第五節一致，ui 全樹 CSS、頁面內嵌 style 與 JS setProperty 都不重定義', () => {
   const kit = read('ui/themes/base/kit.css'); const defs = spDefinitions(kit)
@@ -223,7 +225,7 @@ test('#2105 載入 shared-look 的頁面都有載入定義 token 的 kit.css（s
   const pages = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).filter(f => /\.html$/i.test(String(f))).map(f => String(f).split(path.sep).join('/'))
   assert.ok(pages.length >= 5, `只掃到 ${pages.length} 支 ui 頁面，引用清單可能是空的`)
   const referencing = pages.filter(f => referencesSharedLook(f, read(`ui/${f}`))).sort()
-  assert.deepEqual(referencing, ['pages/askpass/askpass.html', 'pages/chat/chat.html', 'pages/liff/liff.html', 'pages/list/list.html', 'pages/login/login.html', 'pages/onboard/onboard.html', 'pages/panel/panel.html', 'pages/setup-progress/setup-progress.html', 'pages/toast/toast.html'], '引用 shared-look.css 的頁面清單變了（編碼、反斜線、base 相對路徑都算引用），新增頁面要確認有載入 kit.css 並更新這支守門')
+  assert.deepEqual(referencing, pathsOf('themes/base/shared-look.css'), '引用 shared-look.css 的頁面清單變了（編碼、反斜線、base 相對路徑都算引用），新增頁面要確認有載入 kit.css 並更新這支守門')
   for (const f of referencing) { assert.ok(loadsKitCss(read(`ui/${f}`)) && sheetLive(f, read(`ui/${f}`), 'themes/base/kit.css'), `${f} 引用 shared-look.css 卻沒以啟用中的 link 載入定義 token 的 kit.css，shared-look 新增間距 token 前要先載入`); assert.ok(sheetLive(f, read(`ui/${f}`), 'themes/base/shared-look.css'), `${f} 的 shared-look.css link 應是啟用中的真 link（外觀切換在執行期改 media），藏進 template／noscript／script 字串或改成 media=not all 都要在同一張 PR 更新這支守門`) }
   assert.equal(referencesSharedLook('pages/chat/chat.html', '<link rel="stylesheet" media="not all" href="%2e%2e/%2e%2e/themes/base/shared-look.css">'), true, '編碼 href 的新頁面引用要被抓進清單')
   assert.equal(referencesSharedLook('pages/chat/chat.html', '<base href="../../themes/base/"><link rel="stylesheet" disabled href="shared-look.css">'), true, 'base 相對路徑加 disabled 的引用要被抓進清單')
@@ -277,7 +279,7 @@ test('#2105 kit.css 載入判定、間距掃描器與共用圓角掃描器只有
   assert.deepEqual(TOKENS, { '--sp-1': '4px', '--sp-2': '8px', '--sp-3': '12px', '--sp-4': '16px', '--sp-5': '24px' })
   assert.throws(() => { TOKENS['--sp-2'] = '9px' }, TypeError, '改 TOKENS 的值要丟錯')
   assert.equal(TOKENS['--sp-2'], '8px')
-  const exactImports = SCANNER_IMPORT + '\n' + RADIUS_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + FOLD_IMPORT
+  const exactImports = SCANNER_IMPORT + '\n' + RADIUS_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + FOLD_IMPORT + '\n' + PAGES_IMPORT
   assert.deepEqual(importViolations(text), [], 'shared-look 守門要完整匯入共用間距掃描器、共用圓角掃描器、loadsKitCss、sheetLive 與共用註解剝除且不准本地遮蔽')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過')
   for (const exact of EXACT_IMPORTS) {

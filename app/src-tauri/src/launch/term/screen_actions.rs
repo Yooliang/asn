@@ -238,9 +238,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if super::claude_screen::login_needs_command(screen) {
             return self.login_command_send(snap, &offer.hash, check);
         }
-        // 額度選單、信任資料夾、略過權限警告、換帳號、計畫核准（#1512、#2439）：不送數字鍵（有的沒編號，有的數字對到哪一項看版本），
-        // 走 `usage_send_with` 那一套：方向鍵一格一格走、每格重讀，內容沒變而且游標到位才按 Enter
-        if matches!(kind, K::UsageMenu | K::TrustFolder | K::BypassWarning | K::OtherAccount | K::PlanApproval | K::Login) {
+        if matches!(kind, K::UsageMenu | K::TrustFolder | K::BypassWarning | K::OtherAccount | K::PlanApproval | K::Login | K::FirstRun) {
             let target = screen.options.iter().position(|o| o.n == n).ok_or("這個提示沒有這個選項")?;
             let mut recheck = || -> Result<Option<(usize, String)>, String> {
                 match check() {

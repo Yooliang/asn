@@ -224,6 +224,7 @@ html.frame-native .titlebar,html.frame-native .rz{display:none}
 .login-avatar::after{content:"";position:absolute;left:5px;right:5px;top:5px;height:46%;border-radius:9px 9px 60% 60%/9px 9px 22% 22%;pointer-events:none}
 .login-h{margin:var(--sp-1) 0 0;font-size:20px}
 .login-sub{margin:0 0 var(--sp-2);text-wrap:balance;font-size:13px}
+.login-url{word-break:break-all;user-select:all}
 .login-card .asn-note,.login-card .asn-status{justify-content:center;text-align:center;text-wrap:balance}
 .login-cancel{align-self:center}
 .login-skip{align-self:center;margin-top:var(--sp-1);padding:2px var(--sp-1);border:0;font:inherit;font-size:12px;opacity:.85;text-decoration:underline;cursor:pointer}
