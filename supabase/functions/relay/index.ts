@@ -659,7 +659,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     const p = parseMailUndoneNotice(await req.json().catch(() => null));
     if (!p) return json(400, { error: "bad_request" });
     const { data, error } = await db.rpc("asn_relay_mail_undone_notice", { p_node: me.id, p_kind: p.kind, p_count: p.count, p_hours: p.hours, p_partner_id: p.partnerId });
-    if (error) { console.error(error); return json(500, { error: "internal" }); }
+    if (error) { console.error("mail_undone_notice failed", me.id); return json(500, { error: "internal" }); }
     if (data?.error === "forbidden") return json(403, { error: "forbidden" });
     if (data?.error) return json(400, { error: data.error });
     for (const t of new Set<string>((Array.isArray(data?.bell_topics) ? data.bell_topics : []).filter((t: unknown): t is string => typeof t === "string" && t.length > 0))) await ring(t);

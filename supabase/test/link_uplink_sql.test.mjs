@@ -36,7 +36,9 @@ for (const [name, [status, action, req, before]] of Object.entries(REFUSED)) {
   test(`#6205 兩個入口都擋：${name}`, { skip }, async t => {
     const [https, link] = await both(t, action, req, before)
     assert.equal(https.status, status, JSON.stringify(https.body))
-    assert.deepEqual(link, https)
+    const { reason, ...said } = https.body
+    if (reason !== undefined) assert.deepEqual([https.status, reason], [401, 'unknown'], '原因只有金鑰認不得時才帶，連線被拒的會改走 HTTPS 再問一次')
+    assert.deepEqual(link, { ...https, body: said })
     assert.deepEqual(link.tables, [])
   })
 }
