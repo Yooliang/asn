@@ -1,6 +1,7 @@
 import { closeAtEnd } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { destructiveParts } from '../../release/migration_risk.mjs'
 import { readMigration } from '../tools/schema-lib.mjs'
 import { one, U1, U2, T1, PHN, W1, W2, Q2, P1, ME, AI1 } from './_dm_fixture.mjs'
@@ -10,7 +11,7 @@ closeAtEnd()
 const FILE = '20261226470000_node_read.sql'
 const mig = readMigration(FILE), down = readMigration(`../rollback/${FILE.replace('.sql', '_down.sql')}`)
 const { skip, world } = await compatWorlds()
-const LOOSE = `n:${W1}/loose`
+const LOOSE = 'n:wrk9b2/loose'
 const READ = 'public.asn_relay_node_read(text, uuid, text, bigint, integer)'
 
 async function group(opts) {
@@ -96,22 +97,43 @@ test('#5162 兩人對話照節點讀：兩邊都在這台時各有一格，帶�
   assert.deepEqual(listed.pairs.map(p => [p.key, p.visible_from_seq]).sort(), [[LOOSE, 0], [AI1, 0]].sort())
 })
 
-test('#5162 兩人對話的每一封待處理信，帶的寄件資料拼起來和舊的收信動作逐字相同', { skip }, async () => {
+async function letters() {
   const w = await pair()
   const meet = await w.rpc('asn_relay_pair_open', { p_node: PHN, p_label: null, p_signed_user: U1, p_peer_person: false, p_peer_partner: P1, p_peer_node: null, p_peer_label: null })
   await w.ok(w.e.call(PHN, U1, 'room_post', { room: meet.room, body: '本人說的', expects_reply: true }))
   await w.ok(w.e.call(PHN, U1, 'room_post', { room: meet.room, body: '講電話說的', voice: true, expects_reply: false }))
-  const old = (await w.ok(w.e.call(W1, null, 'inbox'))).messages
-  const made = []
-  for (const room of [w.room, meet.room]) {
-    const out = await byNode(w, 0, { room })
-    for (const v of out.views) for (const m of seenBy(out, v.id).filter(x => x.for_me)) {
-      made.push({ ...m.letter, id: m.legacy_id, to_node: W1, body: m.body, created_at: m.at, expects_reply: m.expects_reply, fanout_id: null, voice: m.voice, room, seq: m.seq })
-    }
-  }
-  const bySeq = list => Object.fromEntries(list.map(m => [m.id, m]))
-  assert.equal(old.length, 5)
-  assert.deepEqual(bySeq(made), bySeq(old))
+  const { pairs } = await w.ok(w.e.call(W1, null, 'room_list'))
+  const inbox = (await w.ok(w.e.call(W1, null, 'inbox'))).messages
+  const reads = []
+  for (const room of [w.room, meet.room]) reads.push(await byNode(w, 0, { room }))
+  return { pairs, inbox, reads }
+}
+
+const steady = v => {
+  const seen = { id: new Map(), at: new Map(), room: new Map() }
+  const nth = (kind, raw, name) => { if (!seen[kind].has(raw)) seen[kind].set(raw, name(seen[kind].size + 1)); return seen[kind].get(raw) }
+  const order = JSON.stringify([v.reads, v.inbox, v.pairs])
+  const stamps = [...new Set(order.match(/\d{4}-\d\d-\d\dT[\d:.]+\+00:00/g))].sort()
+  return JSON.parse(`{"reads":${JSON.stringify(v.reads)},"inbox":${JSON.stringify(v.inbox)},"pairs":${JSON.stringify(v.pairs)}}`
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}/g, m => nth('id', m, n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`))
+    .replace(/dm-[0-9a-f]{20}/g, m => nth('room', m, n => `dm-${String(n).padStart(20, '0')}`))
+    .replace(/\d{4}-\d\d-\d\dT[\d:.]+\+00:00/g, m => `2026-12-24T00:00:${String(stamps.indexOf(m)).padStart(2, '0')}.5+00:00`))
+}
+
+test('#5162 兩人對話的每一封待處理信，帶的寄件資料拼起來和舊的收信動作逐字相同', { skip }, async () => {
+  const { inbox, reads } = await letters()
+  const made = reads.flatMap(out => out.views.flatMap(v => seenBy(out, v.id).filter(m => m.for_me).map(m => (
+    { ...m.letter, id: m.legacy_id, to_node: W1, body: m.body, created_at: m.at, expects_reply: m.expects_reply, fanout_id: null, voice: m.voice, room: out.room, seq: m.seq }))))
+  const byId = list => Object.fromEntries(list.map(m => [m.id, m]))
+  assert.equal(inbox.length, 5)
+  assert.deepEqual(byId(made), byId(inbox))
+})
+
+test('#5162 橋的測試吃的那一份就是後台現在真的回的（shared/test-vectors/node-read.json）', { skip }, async () => {
+  const vector = JSON.parse(fs.readFileSync(new URL('../../shared/test-vectors/node-read.json', import.meta.url), 'utf8'))
+  const now = steady(await letters())
+  const sorted = v => ({ ...v, pairs: [...v.pairs].sort((a, b) => (a.room + a.key).localeCompare(b.room + b.key)) })
+  assert.deepEqual(sorted(now), sorted(vector), '後台的回應改了，這一份要一起換，橋的測試才是拿真資料')
 })
 
 test('#5162 照節點讀不動任何人的已讀，也不回本人那一格，除非帶本人的簽章', { skip }, async () => {
