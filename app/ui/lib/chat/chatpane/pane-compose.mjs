@@ -1,7 +1,6 @@
-// 對話區（setup 中段）：輸入框狀態與版面旗標、往上捲載入更舊的信、送進終端、送出、@ 點名、訊息裡的編號、輸入框高度、震動。
-// 從 chatpane.mjs 的 setup() 切出來的一段組合函式（#2479 清債，只搬不改）：照原順序被 setup() 呼叫，要用的東西由外面傳進來、做出來的東西回傳。
 import { openLink } from '../../core/tauri.mjs'
 import { renderMarkdown } from '../markdown.mjs'
+import { fromAi } from '../text.mjs'
 import {
   SEND_LABEL, SEND_LABEL_TERM, composeHintTitle, composePlaceholder, composeRemoteHint, composeTermHint
 } from '../compose.mjs'
@@ -12,7 +11,7 @@ import { KEYS_TEXT, joinWrapped, findLoginUrls, findNumberedOptions, numberKeys,
 import { loginNote, warnKind } from '../../call/head-tone.mjs'
 import { displayOnlyHint, isDisplayOnly, remoteComposeOn } from '../../partner/display-only.mjs'
 import { keepScroll, olderNote, rearmed, wantsOlder } from '../scrollback.mjs'
-import { composeFieldHeight, lineRows } from '../line-chat.mjs'
+import { DAY_CHECK_MS, composeFieldHeight, lineRows, sameDay } from '../line-chat.mjs'
 import { linkRefs, parseRepo, refRange } from '../msg-ref.mjs'
 import { withCodeCopy } from '../copy-actions.mjs'
 import { focusComposeNow } from './focus.mjs'
@@ -40,12 +39,10 @@ export function usePaneCompose({
     const reopenPartner = () => { abEl.value?.restartPartner?.() }
     const localCompose = computed(() => termShown.value && Boolean(props.termViewApi?.input) && !displayOnly.value)
     const termCompose = computed(() => remoteCompose.value || localCompose.value)
-    // 提示字上寫的「那台電腦」名：別台的終端才有（本機夥伴的 device 也會有值，是自己這台的名字，所以本機那一支不傳，見 composeHint）
     const termMachine = computed(() => props.friend?.device || props.friend?.machine || props.friend?.nodeName || '')
-    const composeHint = computed(() => (composeLocked.value ? displayOnlyHint(props.friend) : termCompose.value ? (remoteCompose.value ? (inputPhase.value !== 'typing' ? composeRemoteHint(termViewName.value, termMachine.value) : composeTermHint(termViewName.value, termMachine.value)) : composeTermHint(termViewName.value)) : composePlaceholder(props.winMode)))
+    const composeHint = computed(() => (composeLocked.value ? displayOnlyHint(props.friend) : termCompose.value ? (remoteCompose.value ? (inputPhase.value !== 'typing' ? composeRemoteHint(termViewName.value, termMachine.value) : composeTermHint(termViewName.value, termMachine.value)) : composeTermHint(termViewName.value)) : props.placeholder || composePlaceholder(props.winMode)))
     const composeTitle = computed(() => (composeLocked.value ? displayOnlyHint(props.friend) : termCompose.value ? '' : composeHintTitle(props.winMode)))
     const sendLabel = computed(() => (termCompose.value ? SEND_LABEL_TERM : SEND_LABEL))
-    // 終端模式（#1642）：輸入列只留輸入框、送出和麥克風，「＋」與表情、震動、傳照片、傳檔案、截圖都不顯示；切進終端時把已展開的選單收起來，切回對話照舊
     watch(termCompose, on => { if (on) { plusOpen.value = false; pickerOpen.value = false } })
     const collapsed = computed(() => isCollapsed(props.dpMode, props.dpCollapsed))
     const classes = computed(() => paneClasses({ dpMode: props.dpMode, bubble: props.bubble, collapsed: props.dpCollapsed, toolbar: props.toolbar }))
@@ -58,21 +55,17 @@ export function usePaneCompose({
     const foldLocked = computed(() => props.dpLocked && collapsed.value)
     const foldTip = computed(() => (foldLocked.value ? SIDE_FOLD_LOCK_TIP : collapsed.value ? '展開大頭貼' : '收起大頭貼'))
     const lay = k => msgLayout(k, { dpMode: props.dpMode, bubble: props.bubble })
-    // LINE 外觀：每則的「連續訊息／日期膠囊」旗標（lib/chat/line-chat.mjs）；其他外觀不算
     const isLine = computed(() => props.skin === 'line')
-    // LINE 電腦版（#1527）：工具列固定成輸入框上方的一排圖示（表情、附件／圖片、截圖、通話…），輸入框左邊不再有「＋」和圖片鈕，所以也不用「＞」收合
     const lineRow = computed(() => isLine.value && !props.noBar)
     const dayNow = ref(Date.now())
+    const turnDay = () => { const t = Date.now(); if (!sameDay(dayNow.value, t)) dayNow.value = t }
     let dayTimer = 0
-    const armDay = () => {
-      const n = new Date()
-      const next = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 0, 0, 1).getTime()
-      dayTimer = setTimeout(() => { dayNow.value = Date.now(); armDay() }, Math.max(1000, next - n.getTime()))
-    }
-    onMounted(armDay)
     let offDay = null
-    onMounted(() => { offDay = props.screen?.onVisibility(() => { if (props.screen.visible()) dayNow.value = Date.now() }) })
-    onBeforeUnmount(() => { clearTimeout(dayTimer); if (typeof offDay === 'function') offDay() })
+    onMounted(() => {
+      dayTimer = setInterval(turnDay, DAY_CHECK_MS)
+      offDay = props.screen?.onVisibility(() => { if (props.screen.visible()) turnDay() })
+    })
+    onBeforeUnmount(() => { clearInterval(dayTimer); if (typeof offDay === 'function') offDay() })
     const lrows = computed(() => lineRows(props.log, { now: dayNow.value, friendNick: props.friend?.nick }))
     const rkeys = computed(() => rowKeys(props.log))
     const follow = useFollowLatest(msgsEl)
@@ -218,11 +211,9 @@ export function usePaneCompose({
       try { r = await props.agentApi.partnerRepo(f.partnerId) } catch (e) { console.info('[ASN] 讀不到夥伴的 GitHub 倉庫', String(e?.message ?? e)) }
       if (mine === repoSeq) partnerRepo.value = parseRepo(r) ? r : ''
     }
-    // 逐項比對值（名單每同步一次夥伴物件就整個換新，#3015）；關掉又開起來可能換了工作資料夾，所以離線與否也算
     watch([() => props.friend?.id, () => props.friend?.partnerId, () => props.friend?.node, () => props.selfNode, () => props.friend?.status === 'offline'], loadRepo, { immediate: true })
     const refCtx = computed(() => (isRoom.value ? { room: true, ...refRange(props.log, props.friend?.lastSeq) } : { room: false, repo: partnerRepo.value }))
-    const bodyHtml = text => withCodeCopy(linkRefs(isRoom.value ? markMentions(renderMarkdown(text), props.friend?.mentionable?.map(t => t.label)) : renderMarkdown(text), refCtx.value))
-    // LINE 外觀：輸入框隨字數變高，最多 6 行後內部捲動（算法在 line-chat.mjs 的 composeFieldHeight）；其他外觀不碰 style
+    const bodyHtml = (text, m) => withCodeCopy(linkRefs(isRoom.value ? markMentions(renderMarkdown(text, { ai: fromAi(m) }), props.friend?.mentionable?.map(t => t.label)) : renderMarkdown(text, { ai: fromAi(m) }), refCtx.value))
     function fitCompose() {
       const el = composeEl.value
       if (!el) return

@@ -34,6 +34,7 @@ export const CHATPANE_PROPS = {
     loadOlder: { type: Function, default: null },
     hintNames: { type: Array, default: () => [] },
     enterSends: { type: Boolean, default: true },
+    placeholder: { type: String, default: '' },
     roomCards: { type: Array, default: () => [] },
     roomCard: { type: Object, default: null },
     roomCardLayout: { type: String, default: 'split' },
