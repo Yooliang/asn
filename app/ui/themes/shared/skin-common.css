@@ -165,6 +165,7 @@
 :root[data-skin="modern"] .toolbar .tool:hover:not(:disabled),:root[data-skin="line"] .toolbar .tool:hover:not(:disabled){color:var(--fg)}
 :root[data-skin="modern"] .toolbar .tool[aria-expanded="true"],:root[data-skin="line"] .toolbar .tool[aria-expanded="true"],:root[data-skin="modern"] .toolbar .tool[aria-pressed="true"],:root[data-skin="line"] .toolbar .tool[aria-pressed="true"]{color:var(--accent)}
 :root[data-skin="modern"] .toolbar .tool.dict.rec,:root[data-skin="line"] .toolbar .tool.dict.rec,:root[data-skin="modern"] .toolbar .tool.mic.rec,:root[data-skin="line"] .toolbar .tool.mic.rec{color:#b3261e}
+:root[data-skin="modern"] .dv-tabs .asn-btn[aria-pressed="true"],:root[data-skin="line"] .dv-tabs .asn-btn[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 16%,var(--panel));color:var(--accent);box-shadow:none}
 :root[data-skin="modern"] .more-menu button,:root[data-skin="line"] .more-menu button{display:grid;grid-template-columns:18px minmax(0,1fr);column-gap:var(--sp-2);align-items:center}
 :root[data-skin="modern"] .mi-ic,:root[data-skin="line"] .mi-ic{color:var(--muted)}
 :root[data-skin="modern"] .mi-ic.danger,:root[data-skin="line"] .mi-ic.danger{color:#b3261e}

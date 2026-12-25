@@ -5,17 +5,17 @@ import { mountComponent } from '../helpers/render.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
 
 const calls = []
-const DEFAULTS = Object.freeze({ signedIn: true, email: 'me@example.com', ownerName: '小明', failName: false, mine: true, restartFail: '', failInfo: false })
+const DEFAULTS = Object.freeze({ signedIn: true, email: 'me@example.com', ownerName: '小明', failName: false, mine: true, restartFail: '', failInfo: false, infoGate: null })
 const backend = { ...DEFAULTS }
 globalThis.__TAURI__ = {
   core: {
     invoke: async (cmd, args) => {
       calls.push([cmd, args])
       if (cmd === 'auth_status') return { signed_in: backend.signedIn, email: backend.email }
-      if (cmd === 'auth_account_info') { if (backend.failInfo) throw new Error('連線逾時'); return { email: backend.email, owner_name: backend.ownerName, node_count: 2, this_node_mine: backend.mine } }
+      if (cmd === 'auth_account_info') { await backend.infoGate; if (backend.failInfo) throw new Error('連線逾時'); return { email: backend.email, owner_name: backend.ownerName, node_count: 2, this_node_mine: backend.mine } }
       if (cmd === 'auth_login') { backend.signedIn = true; backend.email = 'me@example.com'; return null }
       if (cmd === 'auth_bind') return backend.restartFail ? { restart_failed: backend.restartFail } : { state: 'bound' }
-      if (cmd === 'auth_account_name_set') { if (backend.failName) throw new Error('連線逾時'); return args.name }
+      if (cmd === 'auth_account_name_set') { if (backend.failName) throw new Error('連線逾時'); return args.name.trim() }
       if (cmd === 'autostart_get') return false
       if (cmd === 'auth_logout') { backend.signedIn = false; backend.email = ''; return null }
       return null
@@ -295,4 +295,30 @@ test('名單頁接得住新指令：me-status 只收有的狀態、me-psm 最長
   assert.match(js, /case 'me-status': if \(Object\.hasOwn\(MY_STATUS_OPTIONS, value\)\) me\.status = value; break/)
   assert.match(js, /case 'me-psm': me\.psm = typeof value === 'string' \? value\.slice\(0, 60\) : me\.psm; break/)
   assert.match(js, /status: me\.status, psm: me\.psm,/)
+})
+
+test('個人頁：名字打到一半，帳號資料才讀回來，打的字還在、存的是打的那個', async () => {
+  let open
+  await page({ infoGate: new Promise(r => { open = r }) }, async m => {
+    await shows(m, '已登入：me@example.com')
+    const input = field(m, '我的名字')
+    input.value = '小華'
+    await m.trigger(input, 'input')
+    open()
+    await shows(m, '共有 2 台電腦')
+    assert.equal(field(m, '我的名字').value, '小華')
+    await m.trigger(input, 'change')
+    await waitFor(() => count('auth_account_name_set') === 1, { what: '送出改名' })
+    assert.deepEqual(calls.find(c => c[0] === 'auth_account_name_set')[1], { name: '小華' })
+  })
+})
+
+test('個人頁：沒動過名字，帳號資料讀回來就換成帳號的名字', async () => {
+  let open
+  await page({ infoGate: new Promise(r => { open = r }) }, async m => {
+    await shows(m, '已登入：me@example.com')
+    assert.equal(field(m, '我的名字').value, 'me')
+    open()
+    await waitFor(() => field(m, '我的名字').value === '小明', { what: '換成帳號的名字' })
+  })
 })

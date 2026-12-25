@@ -5,6 +5,7 @@ import { fmtDate, plain } from '../text.mjs'
 import {
   expiryMs, formatBytes, photoExpired, photoTitle, PICK_MULTI_MAX, queueStepText, queueSummary, allNoted, sendInOrder, shownPhotos
 } from '../../photo/photo.mjs'
+import { clipboardImage, emptyPaste } from '../../photo/clipboard-image.mjs'
 import { imageFromBlob } from '../../photo/photo-canvas.mjs'
 import { pastedImage } from '../../photo/paste-image.mjs'
 import { usePanePending } from './pane-pending.mjs'
@@ -20,11 +21,12 @@ import { fetchLogLine, locate, navState, photoSeq, stepIndex, stepLogLine, swipe
 import { shotFileName } from '../../photo/shot.mjs'
 import { focusHold } from '../../core/dialog.mjs'
 import { clearAndFocus, focusCompose } from './focus.mjs'
+import { DROP_TEXT } from '../file-drop.mjs'
 
 const { ref, onMounted, onBeforeUnmount, nextTick, reactive, computed, onUpdated, watch } = Vue
 const recentShown = shownPhotos
 
-export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen, msgsEl, composeEl, tell, untell, fid, scrollDown, followTail }) {
+export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen, msgsEl, composeEl, tell, untell, fid, termCompose, scrollDown, followTail }) {
     const fileEl = ref(null), photoBusy = ref(false)
     const failBar = (key, e, owner) => tell(key === 'save' ? 'save_failed' : 'photo_failed', { text: plainMessage(e) }, { friendId: owner })
     const withdrawFor = (owner, key) => { if (fid() === owner) untell(key === 'save' ? 'save_done' : 'photo_step') }
@@ -85,8 +87,14 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
     function onPaste(ev) {
       const file = pastedImage(ev.clipboardData)
       if (file) { ev.preventDefault(); openAnnot(file, 'paste') }
+      else if (emptyPaste(ev.clipboardData)) void pasteFromClipboard(fid())
+    }
+    async function pasteFromClipboard(owner) {
+      try { const blob = await clipboardImage(); if (fid() === owner) openAnnot(blob, 'paste') } catch (e) { console.info('[ASN] 剪貼簿的圖片讀不到', String(e?.message ?? e)) }
     }
     const shotOk = ref(false), annot = ref(null)
+    const dropWhy = () => (props.friend?.isNotice === true ? DROP_TEXT.notice : termCompose.value ? DROP_TEXT.term : photoBusy.value ? DROP_TEXT.busy : '')
+    function dropFiles(files) { if (!dropWhy()) void sendFiles(files) }
     function openAnnot(blob, from) {
       if (!blob || annot.value) return
       if (photoBusy.value) { tell('photo_busy'); return }
@@ -351,7 +359,7 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       fileEl, photoBusy, pickPhoto, camEl, openCamera, pickCamera, cameraMissed, cameraCancelled, onPaste, shotOk,
       annot, startShot, annotDone, annotCancel, viewer, viewerHere, viewerOpen, zoom, zoomer, pvStyle, pvTall, onPvLoad, expired, revealSaved, openSaved,
       wantInline, imgsOf, filesOf, picState, picSrc, picBox, picActs, picNote, picBig, gridCellPx, attItems, fileItems, fileHint,
-      actPhoto, openPhoto, stepViewer, swipeDown, swipeUp, swipeCancel, saveViewer, closeViewer, holdViewer,
+      actPhoto, openPhoto, stepViewer, swipeDown, swipeUp, swipeCancel, saveViewer, closeViewer, holdViewer, dropWhy, dropFiles,
       pendingHere, onPendAct, onPendNoPrev, onPendSize
     }
 }
