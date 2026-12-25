@@ -23,6 +23,7 @@ import { AsnCloudClaim } from '../../parts/cloud-claim.mjs'
 import { createCloudClaim } from '../../lib/account/cloud-claim.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
+import { guardImeKeys } from '../../lib/core/ime-keys.mjs'
 import { pageScreen } from '../../shells/page-screen.mjs'
 import { FpQrCanvas, QR_TEXT, normalizeQr } from '../../lib/device/fp-qr.mjs'
 import { FP_SHOW_TEXT, FP_SHOW_WINDOW_MS, applyFpShow, groupFp16 } from '../../lib/device/fp-show.mjs'
@@ -123,3 +124,4 @@ app.provide(NOTICE_API, authApi)
 app.provide(TAKEOVER_API, takeoverApi)
 app.mount('#app')
 blockContextMenu(document)
+guardImeKeys(window)
