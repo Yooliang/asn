@@ -59,3 +59,15 @@ test('#4041 查到之前就換開別人的選單：舊的查詢結果不套到�
   held = null
 })
 
+
+test('#8048 名單右鍵：別台的 Claude 夥伴走夥伴管理那條，不查這台；這台自己的照舊', async () => {
+  const far = { ...row('p-甲'), node: 'W1' }
+  await menu.openBuddyMenu(far, { clientX: 1, clientY: 1 }); await settle()
+  assert.equal(menu.buddyModelOp.value, true)
+  assert.equal(menu.buddyModel.show, false)
+  assert.equal(menu.buddySlots.value.model.ok, false)
+  assert.notEqual(menu.buddySlots.value.model.reason, '視窗在另一台電腦上')
+  await menu.openBuddyMenu(row('p-甲'), { clientX: 1, clientY: 1 }); await settle()
+  assert.equal(menu.buddyModelOp.value, false)
+  menu.closeBuddyMenu()
+})

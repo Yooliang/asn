@@ -117,7 +117,7 @@ export const buddySlots = computed(() => {
   const s = barSlots(c, { selfNode: info.node, api: true, ops: buddyOpsCtx.value, modelQuery: buddyModel.show ? buddyModel : null })
   return { model: s[2] }
 })
-export const buddyModelOp = computed(() => modelViaPartnerOp(buddyMenuFriend.value))
+export const buddyModelOp = computed(() => modelViaPartnerOp(buddyMenuFriend.value, info.node))
 export const buddySubEnabled = computed(() => Boolean(buddySlots.value?.model.ok) && !buddyModelOp.value && buddyModel.items.length > 0)
 let buddySubTimer = null
 watch([() => buddyOpItems.value.length, () => buddyModel.show], () => { if (buddyMenu.value) void placeBuddyMenu() })
