@@ -455,7 +455,7 @@ mod child_env_tests {
         let env = super::super::win_term::term_env(base, &[]);
         let mut keys: Vec<_> = env.keys().cloned().collect();
         keys.sort();
-        assert_eq!(keys, ["CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN", "PATH"]);
+        assert_eq!(keys, ["CLAUDE_CODE_DISABLE_AGENT_VIEW", "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN", "PATH"]);
     }
 
     #[test]
