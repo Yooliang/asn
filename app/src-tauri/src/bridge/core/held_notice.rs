@@ -1,14 +1,8 @@
-//! 對方視窗沒收下信（#773）：寄件端工具回成功，信其實還沒進去。CLI 串流只給收件人名字，沒有信件編號，
-//! 所以用「收件人＋最近轉交」對回去，通知寫「可能」。只通知與記 log：不重送、不撤回 ack。
-//! 對回：held／refused 對回最新一封還沒通知過的；denied 對回最早一封卡住中的（人按拒絕可能很久以後），released 只把它拿掉。
-//! 本人那邊走 #784：確認框上的視窗 session 檔是 waiting／permission prompt，wait_notice_tick 會通知。
 use super::*;
 
-/// 扣住的通知通常一秒內就到；超過這麼久的轉交不對回去
 const HELD_MATCH_WINDOW_MS: u64 = 300_000;
 const RECENT_FORWARDS_MAX: usize = 50;
-const HELD_OPEN_MAX: usize = 50;
-/// 卡住中的信放這麼久：視窗關掉就等不到結果，不能留著對到之後的信
+const HELD_OPEN_MAX: usize = 500;
 const HELD_OPEN_TTL_MS: u64 = 86_400_000;
 
 #[derive(Clone)]

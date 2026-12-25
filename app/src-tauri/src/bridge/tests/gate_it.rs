@@ -447,3 +447,15 @@ async fn _7968_群組訊息的確認框沒人按_群組裡講沒送進去_不被
     assert_eq!(posts.len(), 2, "{posts:?}");
     assert!(posts[1].contains("#2 沒有送進 T-視窗甲") && posts[1].contains("重新點名") && !posts[1].contains('@'), "{posts:?}");
 }
+
+#[tokio::test]
+async fn _7968_五分鐘內扣住很多則_到期的還是對回最早那一則() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    for n in 1..=60u32 {
+        let now = T0 + u64::from(n) * 5_000;
+        forward_from(&mut h, n, if n == 1 { "W-甲" } else { "W-丙" }, now).await;
+        h.core.on_worker_line(held_line("T-乙"), now + 2).await;
+    }
+    h.core.on_worker_line(expired_line("T-乙"), T0 + 305_002).await;
+    assert_eq!((told(&h, "W-甲", "太久沒有人按"), told(&h, "W-丙", "太久沒有人按")), (1, 0));
+}
