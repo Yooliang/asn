@@ -24,20 +24,18 @@ test('電腦窄版⋯_本機 Claude 視窗沒開遠端管理也能切模型；�
 })
 
 const claude = node => ({ id: `${node}/claude`, partnerId: 'p_00000000000000000008', node, agent: 'claude', nick: 'asn阿藍', engine: 'claude', status: 'idle' })
-const answer = over => ({ ok: true, canSwitch: true, idle: true, model: 'opus', pid: 220, sessionId: 'sid-1', ...over })
 
-async function open(node, query) {
-  const asked = []
+async function open(node) {
   const friend = claude(node)
-  const m = mountComponent(PartnerOpDialog, { friend, op: 'model', selfNode: 'P', api: { modelSwitchQuery: async req => { asked.push(req); return query } } })
+  const m = mountComponent(PartnerOpDialog, { friend, op: 'model', selfNode: 'P', api: {} })
   for (let i = 0; i < 4; i++) { await new Promise(done => setTimeout(done, 0)); await m.nextTick() }
   const choices = () => [...m.document.querySelectorAll('button[data-model]')]
   const choice = label => choices().find(b => b.textContent.includes(label))
-  return { m, friend, asked, choices, choice, text: () => m.document.body.textContent }
+  return { m, choices, choice, text: () => m.document.body.textContent }
 }
 
 test('切換模型對話框_別台的 Claude 視窗_列四個別名，點了照手機送遠端', async () => {
-  const d = await open('Q', null)
+  const d = await open('Q')
   try {
     assert.deepEqual(d.choices().map(b => b.textContent.trim()), CLAUDE_ALIAS_MODELS.map(x => x.label))
     assert.ok(!d.m.document.querySelector('input'), 'Claude 視窗不該出現手打欄位')
@@ -47,45 +45,12 @@ test('切換模型對話框_別台的 Claude 視窗_列四個別名，點了照�
     const [[run]] = d.m.emitted('run')
     assert.equal(run.op, 'model')
     assert.equal(run.input.model, CLAUDE_ALIAS_MODELS.find(x => x.label === 'Sonnet').id)
-    assert.equal(d.asked.length, 0)
   } finally { d.m.unmount() }
 })
 
-test('切換模型對話框_本機的 Claude 視窗_查現況、目前型號打勾，選了交給寬版同一個確認框', async () => {
-  const d = await open('P', answer())
-  try {
-    assert.deepEqual(d.asked, [{ partner_id: d.friend.partnerId }])
-    assert.equal(d.choices().length, CLAUDE_ALIAS_MODELS.length)
-    assert.match(d.choice('Opus').textContent, /✓/)
-    assert.equal(d.choice('Opus').disabled, true)
-    await d.m.trigger(d.choice('Sonnet'), 'click')
-    const [[picked]] = d.m.emitted('pick-model')
-    assert.equal(picked.item.label, 'Sonnet')
-    assert.equal(picked.st.raw.sessionId, 'sid-1')
-    assert.equal(picked.friend.partnerId, d.friend.partnerId)
-    assert.equal(d.m.emitted('run').length, 0)
-    assert.equal(d.m.emitted('close').length, 1)
-  } finally { d.m.unmount() }
-})
-
-test('切換模型對話框_本機視窗對話進行中_選項反灰並寫原因', async () => {
-  const d = await open('P', answer({ idle: false, model: 'haiku', reason: '對話進行中，等它閒置再切換' }))
-  try {
-    assert.ok(d.choices().length && d.choices().every(b => b.disabled))
-    assert.match(d.text(), /對話進行中，等它閒置再切換/)
-  } finally { d.m.unmount() }
-})
-
-test('切換模型對話框_本機查不到可切的視窗_寫原因、不列選項', async () => {
-  const d = await open('P', { ok: true, canSwitch: false, reason: '找不到這個夥伴的 Claude 視窗' })
-  try {
-    assert.equal(d.choices().length, 0)
-    assert.match(d.text(), /找不到這個夥伴的 Claude 視窗/)
-  } finally { d.m.unmount() }
-})
-
-test('接線_對話框選好的型號接到名單頁的確認框；窄版拿得到這台電腦的代號', () => {
+test('接線_名單頁的切換模型：窄版開成抽屜、返回鍵收得掉；窄版拿得到這台電腦的代號', () => {
   const read = p => readFileSync(new URL(`../../ui/${p}`, import.meta.url), 'utf8')
-  assert.match(read('pages/list/list.html'), /<partner-op-dialog [^>]*@pick-model="openModelConfirm"/)
+  assert.match(read('pages/list/list.html'), /<asn-model-picker v-if="modelPick\.open" [^>]*:layout="paneOnly \? 'stack' : 'split'"/)
+  assert.match(read('pages/list/list.js'), /bindNarrowBoxBack\('model-pick', \{ state: modelPick, hide: closeModelPick \}/)
   assert.match(read('pages/list/list.js'), /useNarrowChat\(\{[^\n]*selfNode: \(\) => info\.node/)
 })

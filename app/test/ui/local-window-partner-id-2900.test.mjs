@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { ActionBar } from '../../ui/lib/chat/actionbar.mjs'
-import { createModelSwitcher, MODEL_SWITCHING_PLUGIN_TEXT, MODEL_SWITCHING_TEXT } from '../../ui/lib/launch/model-switch.mjs'
+import { createModelSwitcher } from '../../ui/lib/launch/model-switch.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
 
@@ -70,51 +70,42 @@ test('功能列：子代理與工作項目的查詢帶夥伴代號，清單出�
   } finally { m.unmount() }
 })
 
-test('功能列：切換模型查得到、確認後執行，兩次都帶同一位的夥伴代號', async () => {
+const chip = (m, id) => m.find(`[data-pick="model"] [data-value="${id}"]`, m.document.body)
+const go = m => m.findAll('.dlg button', m.document.body).find(b => b.textContent.trim() === '切換')
+
+test('功能列：切換模型開對話框，選好按「切換」才執行，兩次都帶同一位的夥伴代號', async () => {
   const sent = []
   const m = await bar(friend(), api(sent))
   try {
     await click(m, m.find('[data-slot="model"]'))
-    await click(m, m.findByText('Sonnet'))
-    await click(m, m.findByText('關掉並切換', 'button', m.document.body))   // 確認框掛在元件容器外
+    await click(m, chip(m, 'sonnet'))
+    assert.deepEqual(sentOf(sent, 'run'), [])
+    await click(m, go(m))
     assert.deepEqual(sentOf(sent, 'query'), [{ partner_id: PID }])
     assert.deepEqual(sentOf(sent, 'run'), [{ partner_id: PID, pid: 220, sessionId: 'sid-1', model: 'sonnet' }])
+    assert.deepEqual(m.emitted('op-record').map(([e]) => [e.friendId, e.op, e.tone]), [[friend().id, 'model', 'ok']])
   } finally { m.unmount() }
 })
 
-test('#1763 功能列的切換模型框：切換中的句子跟清單頁那一框同一句', async () => {
+test('功能列：切換途中換到別的夥伴，對話框還是原本那一位、切換中關不掉、記錄也記在原本那一位', async () => {
   let release
-  const m = await bar(friend(), { ...api([]), modelSwitchRun: () => new Promise(done => { release = done }) })
+  let props
+  const m = mountComponent(ActionBar, Vue => (props = Vue.reactive({ friend: friend(), selfNode: 'M1', skin: 'line', api: { ...api([]), modelSwitchRun: () => new Promise(done => { release = done }) }, callable: true })))
+  await settle(m)
   try {
     await click(m, m.find('[data-slot="model"]'))
-    await click(m, m.findByText('Sonnet'))
-    await click(m, m.findByText('關掉並切換', 'button', m.document.body))
-    assert.ok(m.document.body.textContent.includes(MODEL_SWITCHING_TEXT), '切換中顯示共用的那一句')
-  } finally {
-    release?.({ ok: true })
+    await click(m, chip(m, 'sonnet'))
+    await click(m, go(m))
+    props.friend = friend({ id: 'M1/other', partnerId: 'p_other', agent: '別人', nick: '別人' })
     await settle(m)
-    m.unmount()
-  }
-})
-
-test('#4126 功能列：有外掛的夥伴切換中，進度那一句不說會關窗', async () => {
-  let release
-  const sent = []
-  const a = { ...api(sent), modelSwitchQuery: command('query', sent, { ...QUERY_REPLY, viaPlugin: true }), modelSwitchRun: () => new Promise(done => { release = done }) }
-  const m = await bar(friend(), a)
-  try {
-    await click(m, m.find('[data-slot="model"]'))
-    await click(m, m.findByText('Sonnet'))
-    await click(m, m.findAll('.dlg button', m.document.body).find(b => b.textContent.trim() === '切換'))
-    const text = m.document.body.textContent
-    assert.ok(text.includes(MODEL_SWITCHING_PLUGIN_TEXT), '切換中顯示不關窗的那一句')
-    assert.ok(!text.includes(MODEL_SWITCHING_TEXT))
-    assert.ok(!text.includes('舊視窗關掉'))
-  } finally {
-    release?.({ ok: true })
+    await click(m, m.find('.dlg-x', m.document.body))
+    assert.ok(m.find('.dlg', m.document.body), '切換中關不掉')
+    release({ ok: true })
     await settle(m)
-    m.unmount()
-  }
+    assert.deepEqual(m.emitted('op-record').map(([e]) => [e.friendId, e.text]), [[friend().id, '小牧：已切換為 Sonnet 5.6']])
+    await click(m, m.findAll('.dlg button', m.document.body).find(b => b.textContent.trim() === '關閉'))
+    assert.ok(!m.find('.dlg', m.document.body))
+  } finally { m.unmount() }
 })
 
 test('名單沒帶夥伴代號的條目：四個指令都不送（不退回拿名字猜）', async () => {
@@ -127,14 +118,7 @@ test('名單沒帶夥伴代號的條目：四個指令都不送（不退回拿�
     assert.deepEqual(sent, [])
   } finally { m.unmount() }
   const sw = createModelSwitcher({ transport: api(sent) })
-  const r = await sw.run({ raw: QUERY_REPLY }, 'sonnet')
+  const r = await sw.run({ raw: QUERY_REPLY }, { model: 'sonnet' })
   assert.equal(r.ok, false)
   assert.deepEqual(sent, [])
-})
-
-test('名單右鍵的切換模型用同一個控制器，送出前先存查詢結果與目標型號（切換途中換對象也不串），run 傳存好的那一份', () => {
-  const js = jsSource('ui/pages/list/list.js')
-  assert.match(js, /modelSwitcher\.query\(c\.partnerId\)/)
-  assert.match(js, /const \{ friendId, name, st \} = modelDlg, targetId = modelDlg\.target\.id/)
-  assert.match(js, /modelSwitcher\.run\(st, targetId\)/)
 })

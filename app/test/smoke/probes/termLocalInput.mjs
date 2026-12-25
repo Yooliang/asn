@@ -41,7 +41,7 @@ export const termLocalInputProbeSource = ({ kind }) => `(async () => {
   await sleep(200);
   if (kind === 'busy') compose().focus();
   if (kind === 'menu') {
-    const trigger = vis('.chatpane .actionbar button[aria-haspopup]')[0];
+    const trigger = vis('.chatpane .actionbar button[aria-haspopup="true"]')[0];
     if (!trigger) return bad('功能列沒有會開選單的按鈕');
     trigger.click();
     if (!(await wait(() => vis('[role="menu"]').length > 0))) return bad('選單開不起來');

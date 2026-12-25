@@ -92,13 +92,10 @@ test('別台電腦、沒有 transport、沒選到夥伴', () => {
   assert.ok(barSlots(null).every(s => !s.ok && s.reason === '沒有選到夥伴'))
 })
 
-test('子代理那一格與 canOfferSubagents 一致；切換模型帶查詢結果時照查詢', () => {
+test('子代理那一格與 canOfferSubagents 一致', () => {
   for (const f of [F(), F({ node: 'W' }), F({ engine: 'gemini' }), F({ engine: 'codex' }), F({ pending: true })]) {
     assert.equal(view(f).subs.ok, canOfferSubagents(f, { selfNode: 'H', engine: f.engine }), JSON.stringify(f))
   }
-  assert.equal(view(F(), { ...CTX, modelQuery: { state: 'checking', items: [] } }).model.reason, '檢查中…')
-  assert.equal(view(F(), { ...CTX, modelQuery: { state: 'ready', items: [{ id: 'x' }] } }).model.ok, true)
-  assert.equal(view(F(), { ...CTX, modelQuery: { state: 'ready', items: [] } }).model.reason, '查不到可切換的模型')
 })
 
 test('長原因縮成 20 字內：認得的換短說法，其餘截斷', () => {
@@ -112,7 +109,7 @@ test('長原因縮成 20 字內：認得的換短說法，其餘截斷', () => {
 
 test('接線：名單右鍵用 barSlots 的第 3 格與 partnerMenuItems；ACP／pi 的切換模型開夥伴管理對話框', () => {
   const js = jsSource('ui/pages/list/list.js'), html = read('ui/pages/list/list.html'), bar = read('ui/lib/chat/actionbar.mjs')
-  assert.match(js, /const s = barSlots\(c, \{ selfNode: info\.node, api: true, ops: buddyOpsCtx\.value, modelQuery: buddyModel\.show \? buddyModel : null \}\)/)
+  assert.match(js, /const s = barSlots\(c, \{ selfNode: info\.node, api: true, ops: buddyOpsCtx\.value \}\)/)
   assert.doesNotMatch(js, /it\.key === 'adopt'/, '#1557：右鍵沒有納入管理（搬到工作管理員）')
   assert.doesNotMatch(bar + js + read('ui/lib/launch/model-switch.mjs') + read('ui/lib/tasks/subagents.mjs'), /friend\.engine === 'acp'|c\.engine === 'acp'/, 'ACP 一律看 partnerEngine')
 })

@@ -1,7 +1,3 @@
-// 冒煙探測「電腦版切換模型的型號清單」（probe.switchModels，#2355 P3）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-// agy：對話上方功能列「切換模型」開夥伴管理的對話框，清單向本機讀（agent_models，假資料用 agy 實機樣本 src-tauri/tests/fixtures/agy-models/sample.txt）；
-//      讀不到時退回輸入框，並寫白話原因加「重新讀取」。
-// Claude：功能列「切換模型」的選單只有別名（Fable／Opus／Sonnet），目前用的完整名稱 claude-opus-5-5 要認得是 Opus（打勾）。
 import { ARGON_HIGH_GUARD_JS, AT_JS, CALLS_JS, CATCH_FAIL_END_JS, FAIL_JS, NOTE_ON_FAIL_GUARD_JS, NOTE_READY_GUARD_JS, SLEEP_JS, TXT_JS, VIS_JS, pollMsJs, realJs } from '../smoke-probe-js.mjs'
 import { GEM_GONE, GEM_OK, agyModels } from '../smoke-agy.mjs'
 import { deskMe, storeWithMe } from '../smoke-me.mjs'
@@ -27,12 +23,22 @@ export const dlswProbeSource = ({ kase, closed = false }) => `(async () => {
     if (!btn) return fail('找不到功能列的「切換模型」');
     await real({ click: at(btn) }, 500);
     if (kase === 'claude') {
-      const items = await waitFor(() => { const m = [...document.querySelectorAll('.ab-menu')].find(vis); const its = m ? [...m.querySelectorAll('[role="menuitem"], [role="menuitemradio"], button, li')].filter(vis) : []; return its.length ? its : null }, 40);
-      if (!items) return fail('點了切換模型沒有出現選單');
-      const all = items.map(txt).join('|');
-      for (const w of ['Fable', 'Opus', 'Sonnet', 'Haiku']) if (!all.includes(w)) return fail('選單少了 ' + w + '：' + all);
-      const checked = [...document.querySelectorAll('.ab-menu [aria-checked="true"], .ab-menu .on, .ab-menu .checked')].filter(vis).map(txt).join('|');
-      if (!checked.includes('Opus')) return fail('目前用 claude-opus-5-5，Opus 應該打勾：「' + checked + '」');
+      const box = await waitFor(() => { const b = [...document.querySelectorAll('.dlg [data-pick="model"]')].find(vis); return b ? b.closest('.dlg') : null }, 60);
+      if (!box) return fail('點了切換模型沒有出現對話框');
+      const names = key => [...box.querySelectorAll('[data-pick="' + key + '"] button')].filter(vis);
+      for (const [key, want] of [['model', 'fable|opus|sonnet|haiku'], ['version', '5.6|5.5|5'], ['effort', 'low|medium|high|xhigh|max']]) {
+        const got = names(key).map(b => b.dataset.value).join('|');
+        if (got !== want) return fail(key + ' 的選項不對：' + got);
+        const on = names(key).filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.value).join('|');
+        const now = { model: 'opus', version: '5.5', effort: 'medium' }[key];
+        if (on !== now) return fail(key + ' 應該停在目前用的 ' + now + '：' + on);
+        const wide = names(key).find(b => b.scrollWidth > b.clientWidth + 1);
+        if (wide) return fail(key + ' 的字放不下：' + txt(wide));
+      }
+      const go = [...box.querySelectorAll('.asn-actions button')].find(b => txt(b) === '切換');
+      if (!go || !go.disabled) return fail('跟目前一樣時「切換」不能按');
+      await real({ click: at(names('version')[0]) }, 300);
+      if (go.disabled) return fail('選了別的版本「切換」要能按');
       if (calls('agent_models').length) return fail('Claude 不該向本機讀清單');
       return { ok: true, why: '' };
     }
@@ -117,7 +123,7 @@ export default {
     const gem = k === 'agy-unavailable' ? GEM_GONE : GEM_OK
     return {
       agent_models: { by: 'vendor', values: { gemini: { models: [gem] } }, fallback: { models: [] } },
-      model_switch_query: { ok: true, canSwitch: true, idle: true, model: 'claude-opus-5-5', pid: 4242, sessionId: 's-1' },
+      model_switch_query: { ok: true, canSwitch: true, idle: true, model: 'claude-opus-5-5', effort: 'medium', viaPlugin: true, pid: 4242, sessionId: 's-1' },
     }
   },
 }

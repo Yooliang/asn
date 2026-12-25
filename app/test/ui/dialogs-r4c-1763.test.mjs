@@ -4,8 +4,7 @@ import fs from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
 import { AsnTermClose } from '../../ui/parts/term-dialogs.mjs'
 import { AsnAcctDone, AsnAcctIncoming, AsnDeviceAcct } from '../../ui/parts/account-dialogs.mjs'
-import { AsnLaunchNotice, AsnModelDlg } from '../../ui/parts/launch-dialogs.mjs'
-import { MODEL_SWITCHING_PLUGIN_TEXT, MODEL_SWITCHING_TEXT, confirmText } from '../../ui/lib/launch/model-switch.mjs'
+import { AsnLaunchNotice } from '../../ui/parts/launch-dialogs.mjs'
 import { PartnerOpDialog, opStatusKind } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { OP_POLL_MS } from '../../ui/lib/partner/partner-ops.mjs'
 import { dialogView } from '../../ui/lib/device/device-acct-dialog.mjs'
@@ -40,10 +39,10 @@ const using = (component, props, run) => async () => {
 
 const closing = { title: '要關閉『agy #4』嗎？', busy: false, error: '' }
 
-test('#1763 R4c 清單頁的六個框都有掛上也都有註冊', () => {
+test('#1763 R4c 清單頁的五個框都有掛上也都有註冊', () => {
   const read = name => fs.readFileSync(new URL(`../../ui/pages/list/${name}`, import.meta.url), 'utf8')
   const html = read('list.html'), js = read('list.js')
-  for (const [tag, component] of [['asn-term-close', 'AsnTermClose'], ['asn-model-dlg', 'AsnModelDlg'], ['asn-device-acct', 'AsnDeviceAcct'], ['asn-acct-incoming', 'AsnAcctIncoming'], ['asn-acct-done', 'AsnAcctDone'], ['asn-launch-notice', 'AsnLaunchNotice']]) {
+  for (const [tag, component] of [['asn-term-close', 'AsnTermClose'], ['asn-device-acct', 'AsnDeviceAcct'], ['asn-acct-incoming', 'AsnAcctIncoming'], ['asn-acct-done', 'AsnAcctDone'], ['asn-launch-notice', 'AsnLaunchNotice']]) {
     assert.ok(html.includes(`<${tag} `), `${tag} 有掛上`)
     assert.ok(js.includes(`app.component('${tag}', ${component})`), `${tag} 有註冊`)
   }
@@ -67,52 +66,6 @@ test('#1763 R4c 關閉終端確認框：關閉中兩顆鈕鎖住；失敗用狀�
   assert.deepEqual(labels(m), ['取消', '關閉中…'])
   assert.ok(buttons(m).every(b => b.disabled))
   assert.equal(box(m).querySelector('.asn-status.k-fail').textContent.trim(), '沒有關掉')
-}))
-
-const modelText = { title: '切換「小格」的模型', lead: '要換成 Opus 嗎？', points: ['視窗會重開'], busy: MODEL_SWITCHING_TEXT, cancel: '先不要', ok: '切換' }
-const modelState = { busy: false, done: '', error: '', manual: '', copied: false }
-
-test('#1763 R4c 切換模型框：確認前有說明與兩顆鈕', using(AsnModelDlg, { dlg: modelState, text: modelText }, async m => {
-  assert.equal(box(m).querySelector('p.asn-lead')?.textContent.trim(), '要換成 Opus 嗎？', '問句是主句')
-  assert.equal(all(m, '.asn-note').length, 0)
-  assert.deepEqual(all(m, '.model-points li').map(li => li.textContent), ['視窗會重開'])
-  assert.deepEqual(labels(m), ['先不要', '切換'])
-  await press(m, buttons(m)[1])
-  assert.deepEqual(m.emitted('submit'), [[]])
-  await press(m, buttons(m)[0])
-  assert.equal(m.emitted('close').length, 1)
-}))
-
-test('#1763 R4c 切換模型框：切換中是忙碌狀態行、兩顆鈕鎖住', using(AsnModelDlg, { dlg: { ...modelState, busy: true }, text: modelText }, async m => {
-  const status = box(m).querySelector('.asn-status.k-busy')
-  assert.equal(status.textContent.trim(), MODEL_SWITCHING_TEXT)
-  assert.ok(status.querySelector('.asn-spin'))
-  assert.ok(buttons(m).every(b => b.disabled))
-}))
-
-test('#4126 清單頁切換模型框：有外掛不關窗，切換中的那一句也不說關窗；沒外掛照舊', async () => {
-  const shown = async viaPlugin => {
-    const m = mountComponent(AsnModelDlg, { dlg: { ...modelState, busy: true }, text: confirmText('小格', 'Sonnet', 'Haiku', { viaPlugin }) })
-    await m.nextTick()
-    try { return box(m).querySelector('.asn-status.k-busy').textContent.trim() } finally { m.unmount() }
-  }
-  const plugin = await shown(true)
-  assert.equal(plugin, MODEL_SWITCHING_PLUGIN_TEXT)
-  assert.ok(!/關掉|關窗|新視窗/.test(plugin.replace('不會關掉視窗', '')), plugin)
-  assert.equal(await shown(false), MODEL_SWITCHING_TEXT)
-})
-
-test('#1763 R4c 切換模型框：成功只剩「關閉」', using(AsnModelDlg, { dlg: { ...modelState, done: '已換成 Opus' }, text: modelText }, async m => {
-  assert.equal(box(m).querySelector('.asn-status.k-ok').textContent.trim(), '已換成 Opus')
-  assert.deepEqual(labels(m), ['關閉'])
-}))
-
-test('#1763 R4c 切換模型框：失敗附手動指令時可以複製', using(AsnModelDlg, { dlg: { ...modelState, error: '沒有換成', manual: 'claude --resume x', copied: false }, text: modelText }, async m => {
-  assert.equal(box(m).querySelector('.asn-status.k-fail').textContent.trim(), '沒有換成')
-  assert.equal(box(m).querySelector('textarea.model-manual').value, 'claude --resume x')
-  assert.deepEqual(labels(m), ['複製指令', '關閉'])
-  await press(m, buttons(m)[0])
-  assert.deepEqual(m.emitted('copy'), [[]])
 }))
 
 test('#1763 R4c 啟動通知：有記錄檔時可以開資料夾', using(AsnLaunchNotice, { notice: { title: '開新夥伴失敗', body: '「小格」沒有成功啟動。\n原因不明', logPath: 'C:\\logs\\bridge.log' } }, async m => {

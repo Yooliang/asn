@@ -8,7 +8,7 @@ import { scanUi } from '../helpers/ui-class-scan.mjs'
 const APP = fileURLToPath(new URL('../../', import.meta.url))
 const GOLDEN = path.join(APP, 'test/golden/m-ops-shells.json')
 const SHELL = 'ui/lib/core/dialog.mjs'
-const SHARED_DRAWERS = { 'ui/parts/relogin-drawer.mjs': 'relogin', 'ui/parts/add-pick-drawer.mjs': 'add-pick', 'ui/parts/quota-wall-drawer.mjs': 'quota-wall', 'ui/parts/urls-drawer.mjs': 'linkpick', 'ui/parts/secret-sheet.mjs': 'secret-ask', 'ui/parts/term-req-sheet.mjs': 'term-ask', 'ui/parts/leave-ask.mjs': 'narrow-leave', 'ui/parts/card-submit.mjs': 'card-submit', 'ui/parts/phone-frame.mjs': 'ops', 'ui/pages/list/list.html': 'usage', 'ui/parts/known-peers.mjs': 'peer-verify' }
+const SHARED_DRAWERS = { 'ui/lib/launch/model-picker.mjs': 'model-pick', 'ui/parts/relogin-drawer.mjs': 'relogin', 'ui/parts/add-pick-drawer.mjs': 'add-pick', 'ui/parts/quota-wall-drawer.mjs': 'quota-wall', 'ui/parts/urls-drawer.mjs': 'linkpick', 'ui/parts/secret-sheet.mjs': 'secret-ask', 'ui/parts/term-req-sheet.mjs': 'term-ask', 'ui/parts/leave-ask.mjs': 'narrow-leave', 'ui/parts/card-submit.mjs': 'card-submit', 'ui/parts/phone-frame.mjs': 'ops', 'ui/pages/list/list.html': 'usage', 'ui/parts/known-peers.mjs': 'peer-verify' }
 const UNUSED_DRAWERS = []
 const FIXED_LAYERS = {
   '.m-ops.sheet': '共用抽屜外殼（dialog.mjs 的 stack 版型）',

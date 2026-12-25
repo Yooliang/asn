@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { CLAUDE_ALIAS_MODELS, launchModelChoices, switchModelsFor } from '../../ui/lib/launch/model-catalog.mjs'
 import { CLAUDE_ALIAS_LABEL } from '../../ui/lib/launch/remote-models.mjs'
-import { createModelSwitcher } from '../../ui/lib/launch/model-switch.mjs'
+import { CLAUDE_MODELS } from '../../ui/lib/launch/model-choices.mjs'
 import { acpSwitchChoices, opDialogText } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import * as mobileOps from '../../ui/lib/mobile/mobile-ops.mjs'
 import { ACP_ONLY_OPS, PHONE_LEAD_OPS, phoneOpApplies, phoneOpsRows } from '../../ui/lib/mobile/mobile-ops.mjs'
@@ -27,7 +27,7 @@ test('switchModelsFor：Claude 只有別名（fable、opus、sonnet、haiku）�
 })
 
 test('手機切換模型跟電腦版同一套（#2355 P4）：Claude 四個別名、Gemini 讀摘要；手機自己的清單（PHONE_*）已拿掉', () => {
-  assert.deepEqual(createModelSwitcher({ transport: {} }).models, switchModelsFor('claude'))
+  assert.deepEqual(CLAUDE_MODELS.map(x => x.id), switchModelsFor('claude').map(x => x.id))
   assert.deepEqual(switchModelsFor('claude').map(x => x.id), ['fable', 'opus', 'sonnet', 'haiku'])
   for (const k of ['PHONE_CLAUDE_MODELS', 'PHONE_GEMINI_MODELS', 'phoneModels', 'phoneAcpList']) {
     assert.equal(k in mobileOps, false, `mobile-ops 不該再有 ${k}`)
