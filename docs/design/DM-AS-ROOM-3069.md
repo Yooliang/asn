@@ -84,9 +84,10 @@
 | `pair_open` | 三選一：`person: true`（本人）、`partner_id`、`node`＋`agent` | `room`、`key`（自己的身分）、`peer`（對方的身分、名字、夥伴編號、所在設備） |
 | `room_post` | `body`、`reply_to`（編號）、`expects_reply`、`client_id`、`voice`、`attachment_ids` | `room`、`seq`、`id`（舊格式編號）；重送時多 `duplicate`；附件沒綁上時多 `attachments_missing` |
 | `room_read` | `since`、`limit`、`tail`、`mark`；`pending: 1` 只拿待處理清單 | `kind: "pair"`、`messages`、`last_seq`、`read_seq`、`cursor`（這台處理到哪）、`peer`、`reads`（自己最近寄出的送達、已讀、已回覆時間） |
+| `room_read` 帶 `by_node: true` | `since`（必填）、`limit`；群組也能用 | 這台每位成員各自的 `for_me` 一次拿齊，內文只回一份，不動已讀；形狀見 [INBOX-LEDGER-5162.md](INBOX-LEDGER-5162.md) 第 9.4 節（#5162） |
 | `room_delivered` | `upto` | 這台的書籤 |
 | `room_ack` | `seqs`、`upto` | 這台的書籤；格式壞的編號只丟那一筆，回 `dropped` |
-| `room_list` | 照舊 | 開關開著時多 `dm_rooms: true` 與 `pairs`（每個對話的 `last_seq`、`read_seq`、`unread`、`pending`；這台還沒拉過的 `pending` 是空的，代表要拉一次） |
+| `room_list` | 照舊 | 開關開著時，群組的 `mine` 每一位多 `visible_from_seq`（比這個號碼大的才看得到，#5162），另外多 `dm_rooms: true` 與 `pairs`（每個對話的 `last_seq`、`read_seq`、`visible_from_seq`、`unread`、`pending`；這台還沒拉過的 `pending` 是空的，代表要拉一次） |
 
 - 兩人對話的編號固定是 `dm-` 加二十個十六進位字，後台建對話一律走 `relay.pair_room`。
 - 在線回報的回應在開關開著時多 `dm_rooms: true`。
