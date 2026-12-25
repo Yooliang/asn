@@ -144,16 +144,10 @@ pub fn mark_sent(work_dir: &Path, from: &str, to_node: &str, to_agent: &str, now
     }
 }
 
-fn body_from_file(f: &str) -> R<String> {
-    let raw = std::fs::read(f).map_err(|e| Fail::new(1, format!("讀不到 --body-file {f}：{e}")))?;
-    let text = String::from_utf8(raw).map_err(|_| Fail::new(1, format!("--body-file {f} 不是 UTF-8 文字檔，請另存成 UTF-8 再寄")))?;
-    Ok(text.strip_prefix('\u{feff}').map(String::from).unwrap_or(text))
-}
-
-fn read_stdin(io: &mut Io) -> String {
+fn read_stdin(io: &mut Io) -> R<String> {
     let mut buf = vec![];
     let _ = io.stdin.read_to_end(&mut buf);
-    String::from_utf8_lossy(&buf).to_string()
+    super::text_in::text_of(&buf)
 }
 
 pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
@@ -171,8 +165,8 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     }
     let (expects_reply, note) = resolve_reply_flag(a.reply, a.no_reply, a.room.is_some())?;
     let mut body = match (&a.body_file, &a.body) {
-        (Some(f), _) => body_from_file(f)?,
-        (None, Some(b)) if b == "-" => read_stdin(io),
+        (Some(f), _) => super::text_in::text_file(f)?,
+        (None, Some(b)) if b == "-" => read_stdin(io)?,
         (None, Some(b)) => b.clone(),
         (None, None) => String::new(),
     };

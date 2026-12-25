@@ -24,6 +24,7 @@ mod room;
 mod secret;
 mod send;
 mod site_cmd;
+mod text_in;
 mod upload;
 mod usage_cmd;
 mod who;
@@ -35,6 +36,7 @@ mod tests;
 pub use caller::process_table;
 pub use recv::iso;
 pub use env::{Env, ProcTable};
+pub use text_in::args_text;
 
 use std::io::{Read, Write};
 
