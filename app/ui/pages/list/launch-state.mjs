@@ -221,7 +221,9 @@ export async function saveLaunchPrefs(change) {
     console.info('[ASN] launch prefs', e.message)
     Object.assign(launchPrefs, before)
     launchMsg.value = `安全性沒有存成功：${plainMessage(e)}`
+    return
   }
+  await loadLaunchPrefs()
 }
 export const cwdReason = rawMessage
 export async function addLaunchCwd() {

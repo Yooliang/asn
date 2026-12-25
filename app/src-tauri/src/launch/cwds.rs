@@ -28,7 +28,7 @@ pub fn norm_path(s: &str) -> Option<String> {
     Some(t)
 }
 
-fn dedupe_key(p: &str) -> String {
+pub(super) fn dedupe_key(p: &str) -> String {
     if cfg!(windows) {
         p.to_lowercase()
     } else {
@@ -98,7 +98,7 @@ fn trusted_dirs_in(home: &Path, env_roots: &[PathBuf]) -> Vec<String> {
     out
 }
 
-fn str_list(v: &Value, key: &str) -> Vec<String> {
+pub(super) fn str_list(v: &Value, key: &str) -> Vec<String> {
     v.get(key)
         .and_then(Value::as_array)
         .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())

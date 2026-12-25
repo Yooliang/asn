@@ -71,5 +71,70 @@ pub fn launch_prefs_try_update<R, E>(data_dir: &Path, f: impl FnOnce(&mut Value)
     }
 }
 
+pub(super) fn keep_saved_cwds(saved: &Value, incoming: &mut Value) {
+    use super::cwds::{dedupe_key, norm_path, str_list};
+    if incoming.get("cwdAllow").is_none() {
+        return;
+    }
+    let key = |s: &String| norm_path(s).map(|p| dedupe_key(&p));
+    let mut all = str_list(incoming, "cwdAllow");
+    let have: crate::key_tables::PathKeySet = all.iter().filter_map(key).collect();
+    all.extend(str_list(saved, "cwdAllow").into_iter().filter(|s| key(s).is_none_or(|k| !have.contains(&k))));
+    incoming["cwdAllow"] = serde_json::json!(all);
+}
+
+#[cfg(test)]
+mod keep_saved_cwds_7703 {
+    use super::*;
+    use serde_json::json;
+
+    fn saved(prefs: Value) -> (tempfile::TempDir, String, String) {
+        let d = tempfile::tempdir().unwrap();
+        let dir = |n: &str| {
+            let p = d.path().join(n);
+            std::fs::create_dir(&p).unwrap();
+            super::super::cwds::norm_path(&p.to_string_lossy()).unwrap()
+        };
+        let (a, b) = (dir("my proj"), dir("other"));
+        launch_prefs_set_sync(d.path(), prefs).unwrap();
+        super::super::cwds::add_to_prefs_allow(d.path(), &a).unwrap();
+        (d, a, b)
+    }
+    fn allow(d: &tempfile::TempDir) -> Value {
+        launch_prefs_get_sync(d.path()).unwrap()["cwdAllow"].clone()
+    }
+    fn set(d: &tempfile::TempDir, prefs: Value) {
+        crate::launch::launch_prefs_set_checked(d.path(), prefs).unwrap();
+    }
+
+    #[test]
+    fn _7703_畫面拿舊清單整份存檔時_剛同意的資料夾還在() {
+        let (d, a, b) = saved(json!({}));
+        set(&d, json!({ "recentCwd": [a.clone()], "cwdAllow": [] }));
+        assert_eq!(allow(&d), json!([a.clone()]));
+        set(&d, json!({ "cwdAllow": [b.clone()] }));
+        assert_eq!(allow(&d), json!([b.clone(), a.clone()]));
+        set(&d, json!({ "cwdAllow": [a.clone(), b.clone()] }));
+        assert_eq!(allow(&d), json!([a, b]));
+    }
+
+    #[test]
+    fn _7703_按移除拿掉的不會被帶回來() {
+        let (d, a, _) = saved(json!({}));
+        assert!(super::super::cwds::remove_from_prefs_allow(d.path(), &a).unwrap().is_empty());
+        set(&d, json!({ "cwdAllow": [] }));
+        assert_eq!(allow(&d), json!([]));
+    }
+
+    #[test]
+    fn _7703_重開後接得回_剛同意的資料夾算允許() {
+        let (d, a, _) = saved(json!({}));
+        set(&d, json!({ "cwdAllow": [] }));
+        let mut c = crate::launch::config::LaunchConfig { profiles: Default::default(), cwd_allow: vec![], max_per_hour: 6 };
+        super::super::cwds::allow_consented(&mut c, &a, d.path());
+        assert_eq!(c.cwd_allow, vec![crate::launch::config::canonical_launch_cwd(&a).unwrap()]);
+    }
+}
+
 #[cfg(test)]
 mod tests;
