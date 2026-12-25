@@ -11,10 +11,10 @@ import { browserPage } from '../../shells/web-page.mjs'
 import { cleanedChatUrl, takeChatLink } from './web-chat-link.mjs'
 
 const hooks = {}
-const latestWebVersion = async () => (await import(`/vendor/web-config.mjs?at=${Date.now()}`)).WEB_VERSION
 const backend = createBackend({ base: config.RELAY_URL, session: webSession, prepare: () => hooks.login?.prepare(), onSignedOut: () => hooks.login?.expireFromBackend() })
 const login = typeof document === 'undefined' ? null : createWebLogin({ session: webSession, base: config.RELAY_URL, anon: config.ANON_KEY, fetchFn: (...a) => globalThis.fetch(...a), page: browserPage(), backend })
 hooks.login = login
+const latestWebVersion = async () => (await import(`/vendor/web-config.mjs?at=${Date.now()}`)).WEB_VERSION
 const host = createWebHost({ backend, auth: login, version: config.WEB_VERSION, latest: latestWebVersion, reload: () => globalThis.location.reload(), base: config.RELAY_URL, releases: createSiteReleases({ base: config.RELAY_URL, anon: config.ANON_KEY }) })
 setHost(host)
 if (typeof document !== 'undefined') createWebServices({ backend, session: webSession, base: config.RELAY_URL, anon: config.ANON_KEY, version: config.WEB_VERSION, screen: pageScreen, emit: host.emit })
