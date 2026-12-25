@@ -129,6 +129,7 @@ test('#6049 失敗：留在那則上、寫白話原因與重送、刪除；不�
   await w.press('retry')
   await waitFor(() => w.calls.length === 2, { what: '重送再發一次' })
   assert.equal(w.calls[1].photo, w.calls[0].photo, '重送用同一份已處理的內容，不重新處理')
+  assert.match(w.calls[0].photo.client_id, /^[0-9a-f-]{36}$/)
   assert.equal(w.calls[1].caption, '')
   assert.deepEqual(w.states(), ['busy'])
   w.P().log = [mineRow('att-9', 'a.txt')]
