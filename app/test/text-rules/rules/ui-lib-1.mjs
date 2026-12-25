@@ -265,7 +265,7 @@ export default {
     { op: 'match', pat: /接回原本的對話。權限和原本相同，收到信就會繼續工作，也會用到額度。/, why: '設定頁的說明也寫實際行為：收到信才工作，不寫重新開始工作', from: 'auto-resume.test.mjs:17' },
     { op: 'notMatch', pat: /重新開始工作/, why: '設定頁的說明也寫實際行為：收到信才工作，不寫重新開始工作', from: 'auto-resume.test.mjs:18' },
     { op: 'match', pat: /dv-set/, why: '接線守門：設定頁有這一塊、Rust 指令有註冊、前端不碰權杖', from: 'claude-accounts.test.mjs:164' },
-    { op: 'match', pat: /<input class="set-input num" type="number" min="2" max="10"[^\n]*aria-label="壓縮幾次" \/><span>次自動交接<\/span><\/span>\n\s*<asn-toggle [^\n]*aria-label="壓縮" @change="v => act\('bridge-compact', v\)"><\/asn-toggle>/, why: '設定頁：開關與次數同一列，次數在前、開關靠右（#6284 同提醒與聲音的列樣式）', from: 'compact-handoff.test.mjs:114', lf: true },
+    { op: 'match', pat: /<asn-number class="num" min="2" max="10"[^\n]*aria-label="壓縮幾次"><\/asn-number><span>次自動交接<\/span><\/span>\n\s*<asn-toggle [^\n]*aria-label="壓縮" @change="v => act\('bridge-compact', v\)"><\/asn-toggle>/, why: '設定頁：開關與次數同一列，次數在前、開關靠右（#6284 同提醒與聲音的列樣式）', from: 'compact-handoff.test.mjs:114', lf: true },
     { op: 'match', pat: /<span>次自動交接<\/span>/, why: '設定頁：開關與次數放在「電腦重開後自動接回夥伴」之後、「夥伴共用同一個終端服務」之前，文字照設計稿', from: 'compact-handoff.test.mjs:115', lf: true },
     { op: 'match', pat: /用量到 80% 時，如果這個 Claude 視窗已經壓縮過「數字減 1」次、5 小時與每週總額度又還沒用到上面填的百分比，就趕在下一次壓縮之前自動交給新視窗。例如填 2：壓縮過 1 次之後，用量再到 80% 就交接。額度用超過填的百分比、或讀不到額度，就只寄信提醒。關掉也只寄信提醒，不會自動交接。/, why: '設定頁：開關與次數放在「電腦重開後自動接回夥伴」之後、「夥伴共用同一個終端服務」之前，文字照設計稿', from: 'compact-handoff.test.mjs:116', lf: true },
     { op: 'match', pat: /@change="v => act\('bridge-compact', v\)"/, why: '設定頁：開關與次數放在「電腦重開後自動接回夥伴」之後、「夥伴共用同一個終端服務」之前，文字照設計稿', from: 'compact-handoff.test.mjs:118', lf: true },

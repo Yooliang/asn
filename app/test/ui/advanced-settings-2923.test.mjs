@@ -125,6 +125,26 @@ test('#8029 進階設定的數字框清空就離開：維持原本的數字，�
   }
 })
 
+test('#8029 進階設定的數字框打到一半，背景更新重畫，打的字還在；離開才存', async () => {
+  let st
+  const m = mountComponent(SettingsPanel, V => ({ st: st = V.reactive(stOf()), catKey: 'advanced:claude', meAv: '' }))
+  const again = over => { st.bridge = { ...BRIDGE, ...over }; return m.nextTick() }
+  try {
+    const box = () => boxOf(m, '總額度用到幾趴以前仍自動交接')
+    await m.trigger(box(), 'input', { value: '8' })
+    await again({ screenWatch: true })
+    assert.equal(box().value, '8')
+    await again({ compactQuotaPct: 70 })
+    assert.equal(box().value, '8')
+    await m.trigger(box(), 'change', { value: '88' })
+    assert.deepEqual((m.emitted('act') ?? []).filter(([k]) => k === 'bridge-compact-quota'), [['bridge-compact-quota', 88]])
+    assert.equal(box().value, '70')
+    await m.trigger(box(), 'input', { value: '9' })
+    await m.trigger(box(), 'blur')
+    assert.equal(box().value, '70')
+  } finally { m.unmount() }
+})
+
 test('#2923 電腦 Claude 頁：忙碌時變灰、失敗原因看得到；讀不到這台的設定要說，不能整塊不見', () => {
   const busy = desk('advanced:claude', { bridge: { ...BRIDGE, busy: true, error: '沒有存成功，請稍後再試' } })
   try {

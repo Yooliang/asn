@@ -71,3 +71,20 @@ export const AsnText = {
   },
   template: `<input class="asn-text" :type="type" :value="modelValue" :placeholder="placeholder || null" :inputmode="inputmode || null" :enterkeyhint="enterkeyhint || null" :maxlength="maxlength > 0 ? maxlength : null" :disabled="disabled" :aria-label="label || null" @input="onInput" @change="onChange" @keydown.enter="onEnter">`,
 }
+
+export const AsnNumber = {
+  name: 'AsnNumber',
+  props: { value: { type: Number, default: 0 }, read: { type: Function, required: true } },
+  emits: ['pick'],
+  setup(props, { emit }) {
+    const draft = globalThis.Vue.ref(null)
+    const onChange = e => {
+      const n = props.read(e.target.value, props.value)
+      draft.value = null
+      e.target.value = props.value
+      if (n !== props.value) emit('pick', n)
+    }
+    return { draft, onChange }
+  },
+  template: `<input class="set-input" type="number" :value="draft ?? value" @input="draft = $event.target.value" @change="onChange" @blur="draft = null">`,
+}
