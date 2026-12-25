@@ -49,7 +49,6 @@ struct FState {
     partner_fail: bool, claims: claim_it::ClaimFake, // 夥伴編號的發放（partner_claim，#2903）
     /// partner_sync 回 400（這一批內容被後台擋下；#2505：不能當成「後台不支援」）
     partner_bad: bool,
-    /// 節點信箱一次最多回幾封（0＝不限；真後台是 50，由舊到新）
     inbox_page: usize,
     honor_exclude: bool,
     inbox_queries: Vec<String>,
@@ -57,8 +56,7 @@ struct FState {
     misroute_notices: Vec<Value>,
     wait_notices: Vec<Value>,
     wait_notice_status: u16,
-    wait_notice_reject_partner: bool, // 帶了夥伴代號的回 400（後台不認得那個代號）
-    /// 終端服務中斷的通知（mux_down_notice）收到的請求；mux_notice_status 不為 0 就回這個狀態碼；mux_notice_notify 空字串＝sent
+    wait_notice_reject_partner: bool,
     mux_notices: Vec<Value>,
     mux_notice_status: u16,
     mux_notice_notify: String,
