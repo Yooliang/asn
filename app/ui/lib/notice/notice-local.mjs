@@ -66,7 +66,7 @@ export const NOTIFY_KIND = 'notify'
 export const NOTIFY_ENDED = '已結束'
 export const notifyCount = n => (n > 1 ? `，共 ${n} 次` : '')
 
-const SAYS_WHO = new Set(MESSAGES.filter(r => r.text.includes('{peer}')).map(r => r.key))
+const SAYS_WHO = new Set(['op_working', 'op_done', 'op_failed', ...MESSAGES.filter(r => r.text.includes('{peer}')).map(r => r.key)])
 const withWho = (f, e) => {
   const who = plain(f?.nick)
   return who && !SAYS_WHO.has(e.key) && !e.text.includes(who) ? `${who}：${e.text}` : e.text
