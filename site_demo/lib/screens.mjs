@@ -59,6 +59,7 @@ const opening = (id, title, steps) => ({ ...shot(DESK, id, title, { dlaunch: tru
 
 const OFFICE = { id: 'Q', name: '辦公室', agents: [agent('demo')] }
 const OFFICE_LAUNCHER = { node: 'Q', online: true, platform: 'windows', launcher: { profiles: [{ id: 'claude', label: 'Claude', engine: 'claude', mode: 'window' }], cwd_allow: ['D:/work'] } }
+const PHONE_LAUNCHERS = ['M1', 'M2'].map(node => ({ node, platform: 'android', launcher: null }))
 const OFFICE_OPEN = [
   { click: '.ttab-partners, .m-tabs [data-tab="list"]' },
   { click: '.search-plus, .search-ic.plus-btn, .m-icon-btn[aria-label="新增"]' },
@@ -135,7 +136,7 @@ const LIFF_TABLE = {
 const LIFF_INVITE_CODE = 'Demo1234Invite5678'
 const liff = (id, title, route, wait, text = '') => ({ ...shot(LIFF, id, title, {}, [{ wait, text }], LIFF_TABLE), route })
 
-export const DEMO = Object.freeze(shot({ ...DESK, me: { ...DESK.me, session: null } }, 'home', '示範', { ...D_SET('accounts'), drelogin: 'healthy' }, [], { relay_list: { members: MEMBERS_WITH_ASN }, ...NOW_ACCT }))
+export const DEMO = Object.freeze(shot({ ...DESK, me: { ...DESK.me, session: null } }, 'home', '示範', { ...D_SET('accounts'), drelogin: 'healthy', dlaunch: true }, [], { relay_list: { members: MEMBERS_WITH_ASN }, relay_launchers: { machines: [OFFICE_LAUNCHER, ...PHONE_LAUNCHERS] }, ...NOW_ACCT }))
 
 export const SCREENS = Object.freeze([
   { id: 'd-list', title: '清單', states: [

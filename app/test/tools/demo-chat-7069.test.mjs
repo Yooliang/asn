@@ -1,32 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import vm from 'node:vm'
-import { AsnCore } from '../../ui/lib/core/core.mjs'
-import { makeRelayApi } from '../../ui/lib/core/tauri.mjs'
 import { DEMO_CHATS } from '../../../site_demo/lib/demo-backend.mjs'
-import { pageShimSource } from '../../../site_demo/lib/page-shim.mjs'
-import { DEFAULT_TABLE, DEMO } from '../../../site_demo/lib/screens.mjs'
-import { tableAt } from '../smoke/lib/scenario-page.mjs'
-import { injectSource } from '../smoke/smoke-inject.mjs'
-import { fid, withTableCodes } from '../smoke/smoke-codes.mjs'
-
-const demoInvoke = scenario => {
-  const table = withTableCodes({ ...DEFAULT_TABLE, ...tableAt({ name: 'demo-home', state: DEMO.state, page: DEMO.page }), ...DEMO.patch })
-  const storage = { getItem: () => null, setItem() {}, removeItem() {} }
-  const ctx = vm.createContext({
-    console, setTimeout, setInterval, clearInterval, URLSearchParams, URL, location: { search: '', href: 'http://demo/', origin: 'http://demo' }, localStorage: storage, sessionStorage: storage,
-    addEventListener() {}, document: { addEventListener() {}, documentElement: { dataset: {} } }, HTMLElement: class {}, Element: class {},
-  })
-  vm.runInContext(`globalThis.window = globalThis; window.parent = window;${pageShimSource({ backend: injectSource(table), steps: [], skins: ['aero'], scenario })}`, ctx)
-  return async (cmd, args) => { const r = await ctx.__TAURI__.core.invoke(cmd, args); return r === undefined ? r : JSON.parse(JSON.stringify(r)) }
-}
-
-const demoCore = async () => {
-  const core = new AsnCore({ transport: makeRelayApi(demoInvoke(true)), store: { load: async () => null, save: async () => {} }, selfNode: 'P', windowName: '測試機-ASN', pollMs: 1e9, rosterMs: 1e9, statusPollMs: 1e9, log: () => {} })
-  await core.refreshRoster()
-  const friend = (node, name) => core.friends.get(fid(node, name))
-  return { core, friend }
-}
+import { demoCore, demoInvoke } from '../helpers/demo-home.mjs'
 
 test('#7069 示範站首頁：三位夥伴的對話打開都有內容，順序是舊的在前', async () => {
   const { core, friend } = await demoCore()
