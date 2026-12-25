@@ -261,7 +261,7 @@ test('接線：電腦版對話名單依釘選排序、右鍵一對一與群組�
   assert.match(js, /sortPinned\(\[\.\.\.chatRows\.value, \.\.\.pinnedExtra\.value\], chatPins\.value\)/)
   assert.match(js, /pinnedTargets\(chatPins\.value/, '釘選對得到的對話（含群組）從夥伴與群組清單補')
   assert.doesNotMatch(js, /unpinChat\(chatPins/, '找不到的對話不動釘選紀錄')
-  assert.match(js, /groupMenuItems\(\{ room: true \}\)/, '群組那三項')
+  assert.match(js, /groupMenuItems\(\{ room: true, guest: roomMenu\.value\?\.guest === true \}\)/, '群組那三項')
   assert.doesNotMatch(js, /renamedPinId|renamedChatId/, '改名不換鍵，釘選不用跟著搬')
 })
 test('接線：徽章三種外觀都有樣式，徽章元件兩個頁面都註冊', () => {

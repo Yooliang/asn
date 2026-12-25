@@ -310,14 +310,10 @@ test('電腦版「對話」分頁（0.2.18）：活動中的對話＋所有群�
   const html = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   assert.match(js, /chatListRows\(\{ friends: activeFriends\(friendsAct\.value\)\.filter\(f => !isNoticeFriend\(f\) && !isMergedAway\(f\)\), logOf: id => core\.viewOf\(id\) \?\? \[\], rooms: roomRows\.value/, '不含已封存、通知、已併進通知的舊列；群組全部列出（chatListRows）')
   assert.match(js, /filterChatRows\(chatAll\.value, normalizeSearchQuery\(chatQuery\.value\), \(f, q\) => friendMatchesQuery\(f, q, plain\)\)/)
-  assert.match(js, /function goTop\(key\) \{[\s\S]*?keys\.includes\(lastDevTab\) \? lastDevTab : keys\[0\]/, '點夥伴回到上次看的設備頁籤')
-  // 畫面：上方四個分頁；左邊直排只有設備頁籤（只在夥伴裡）；設定最後一列是使用指引，指引上方有「‹ 設定」
-  // 建立／加入群組只在「＋」選單裡（#1531 拿掉對話分頁搜尋框下面重複的兩顆鈕）
+  assert.match(js, /function goTop\(key\) \{[\s\S]*?keys\.includes\(lastDevTab\) \? lastDevTab : firstTabKey\(/, '點夥伴回到上次看的設備頁籤')
   const chatsTpl = html.match(/<div class="list chat-list" v-else-if="tab === 'chats'">[\s\S]*?v-for="x in chatRowsPinned"/)?.[0] ?? ''
   assert.ok(chatsTpl && !chatsTpl.includes('groupFlow.openCreate') && !chatsTpl.includes('groupFlow.openJoin') && !chatsTpl.includes('gl-actions'), '對話分頁搜尋框下面不再有建立／加入群組鈕')
-  // 「夥伴」的放大鏡在搜尋框裡，點了一樣是把游標放進搜尋框（#1531）
   assert.match(js, /function focusSearch\(\) \{ searchInput\.value\?\.focus\?\.\(\) \}/)
-  // 「＋」選單右邊放不下就往左展開、夾在視窗內（#1531：選單成了建立／加入群組唯一的入口）
   assert.match(js, /async function openLaunchPicker\(e\) \{[\s\S]*?placeMenu\(origin, \{ w: m\.width, h: m\.height \}, winSize\(\)\)/)
 })
 
@@ -327,7 +323,7 @@ test('電腦版設定的「使用指引」列和手機用同一組字（GUIDE_EN
   const { GUIDES } = await import('../../ui/lib/settings/guides.mjs')
   const all = JSON.stringify(GUIDES)
   assert.doesNotMatch(all, /左邊的「群組」|「群組」頁籤/, '群組頁籤已併進對話分頁')
-  assert.match(all, /上方的「對話」分頁，最上面有「建立群組」「加入群組」/)
+  assert.match(all, /按名單上方的「＋」，選「建立群組」/)
   assert.doesNotMatch(all, /「設定」頁可調通知/, '設定分類叫「提醒與聲音」')
 })
 

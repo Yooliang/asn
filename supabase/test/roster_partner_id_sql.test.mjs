@@ -5,6 +5,7 @@ import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { useThenClose } from './_pglite_close.mjs'
 
 const F = '20261130500000_roster_partner_id.sql'
 const DIR = new URL('../migrations/', import.meta.url)
@@ -60,8 +61,7 @@ const P = n => `p_${String(n).padStart(20, '0')}`
 const S = n => `sess-${String(n).padStart(4, '0')}-aaaa`
 
 async function boot(include = f => f <= F) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema auth;
+  const db = track(await PGlite.after([`create role service_role; create role anon; create role authenticated; create schema auth;
     create table auth.users(id uuid primary key, email text, created_at timestamptz default now());
     create schema storage;
     create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
@@ -69,8 +69,7 @@ async function boot(include = f => f <= F) {
     alter default privileges in schema public grant execute on functions to anon, authenticated;
     create schema cron; create table cron.job(jobid serial, jobname text, schedule text, command text);
     create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job(jobname,schedule,command) values (n,s,c) returning jobid::bigint $$;
-    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`)
-  for (const f of files.filter(include)) await db.exec(read(f).replace(/create extension if not exists \w+[^;]*;/g, ''))
+    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`, ...files.filter(include).map(f => read(f).replace(/create extension if not exists \w+[^;]*;/g, ''))]))
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y');
     insert into relay.tenants(id, owner_user, owner_name) values ('${T1}', '${U1}', '擁有者'), ('${T2}', '${U2}', '財務員');
@@ -342,12 +341,11 @@ test('用 session 認人的排序：還沒結束的優先、其次結束時間�
     ['同時結束：看更新時間', { endedAt: OLD, ...stale }, { endedAt: OLD, ...recent }, P(2), P(2)],
   ]
   for (const [label, first, second, previous, now] of cases) {
-    for (const [include, want] of [[f => f < F, previous], [f => f <= F, now]]) {
-      const db = await boot(include)
+    for (const [include, want] of [[f => f < F, previous], [f => f <= F, now]]) await useThenClose(await boot(include), async db => {
       await holding(db, P(1), '一', 1, first)
       if (second) await holding(db, P(2), '二', 1, second)
       assert.equal(idOf(await sync(db, [w('新名', 1)]), '新名'), want, label)
-    }
+    })
   }
 })
 
@@ -439,12 +437,11 @@ test('宣告不認（別台、同租戶別台、不存在、格式錯、型別�
     await partner(db, P(3), OTHER, '別', T2)
     await partner(db, P(4), PH, '手')
   }
-  const run = async windows => {
-    const db = await boot()
+  const run = async windows => useThenClose(await boot(), async db => {
     await setup(db)
     const r = await sync(db, windows)
     return normalize({ r, p: await rows(db, `select partner_id, node, current_name from relay.partners order by node, current_name nulls last`) })
-  }
+  })
   const plain = await run([w('乙', 2), w('丙', 3)])
   for (const [label, a, b] of [
     ['別帳號的', P(3), undefined], ['同帳號別台的', P(4), undefined], ['不存在', P(99), undefined],
