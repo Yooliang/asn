@@ -57,7 +57,7 @@ mod name_notice;
 mod claude_same_notice;
 mod names;
 mod identity;
-pub use identity::InboxSelf;
+pub use identity::{InboxSelf, INBOX_WORKER_ID};
 mod partner_round;
 mod term_note;
 mod typed_mail;
@@ -74,10 +74,9 @@ pub mod short_fwd;
 mod inbound_mail;
 mod worker_events;
 mod reply_notices;
-mod room_msgs;
+pub(crate) mod room_msgs;
 mod tick_ops;
 
-// 子模組裡原樣保留的 `super::X::…` 路徑（搬檔前這裡的 super 就是下面這些）
 use super::engines;
 use super::forward_gate;
 use super::known;
