@@ -279,8 +279,7 @@ pub fn live(data_dir: &Path) -> LiveTerms {
     live_with(data_dir, super::mux::default_base(), !cfg!(test), std::sync::Arc::new(super::watch_ledger::WatchLedger::new()))
 }
 
-/// 測試專用：mux 資料夾固定用新的暫存位置、不開任何背景工作、不改整個程序共用的開關。測試一律走這個，不直接呼叫 `live`（有原始碼守衛測試把關）
-#[cfg(all(test, feature = "gui"))]
+#[cfg(all(test, term_host))]
 pub fn live_for_test(data_dir: &Path) -> LiveTerms {
     live_with(data_dir, Some(crate::test_guard::mux_base()), false, std::sync::Arc::new(super::watch_ledger::WatchLedger::new()))
 }

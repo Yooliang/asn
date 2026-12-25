@@ -8,8 +8,9 @@ export const CONT_GAP_MS = 10 * 60 * 1000
 const WEEK = ['日', '一', '二', '三', '四', '五', '六']
 const num = t => (typeof t === 'number' ? t : Date.parse(t))
 const dayKey = t => { const d = new Date(num(t)); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate() }
+export const sameDay = (a, b) => dayKey(a) === dayKey(b)
+export const DAY_CHECK_MS = 60_000
 
-/** 「下午 3:52」：中午十二點起算下午，零點是上午 12:00 */
 export function clockLabel(t) {
   const d = new Date(num(t))
   if (Number.isNaN(d.getTime())) return ''

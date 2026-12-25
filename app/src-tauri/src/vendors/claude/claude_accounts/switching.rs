@@ -172,6 +172,31 @@ pub(crate) fn lock_for_test(who: &'static str) -> (LockGuard<'static>, std::sync
     (lock_on_queued(&LOCK, who, true), q)
 }
 
+fn timed_out(cred: &[u8]) -> bool {
+    crate::claude_quota::expires_at_ms(cred).is_some_and(|e| e <= crate::auth::now_ms() as i64)
+}
+
+fn unproven(l: &Lookup, cred: &[u8]) -> bool {
+    match l {
+        Lookup::Account { .. } => false,
+        Lookup::Unauthorized => timed_out(cred),
+        Lookup::Timeout | Lookup::Failed => true,
+    }
+}
+
+pub(super) fn newer(a: &[u8], b: &[u8]) -> bool {
+    matches!((crate::claude_quota::expires_at_ms(a), crate::claude_quota::expires_at_ms(b)), (Some(a), Some(b)) if a > b)
+}
+
+fn give_to_owner(home: &Path, l: &Lookup, cred: &[u8]) -> R<Option<String>> {
+    let Lookup::Account { uuid, email } = l else { return Ok(None) };
+    let real = saved_accounts(home).into_iter().find(|s| (!uuid.is_empty() && &s.uuid == uuid) || &s.email == email);
+    let Some(real) = real.filter(|s| has_refresh_token(cred) && std::fs::read(s.dir.join(CRED)).is_ok_and(|old| newer(cred, &old))) else { return Ok(None) };
+    atomic::write(&real.dir.join(CRED), cred, atomic::SECRET_SETTINGS)?;
+    mark_verified(&real.dir, cred);
+    Ok(Some(real.email))
+}
+
 pub(super) fn write_back_current(home: &Path, who: &dyn Fn(&[u8]) -> Lookup, old_cred: &Option<Vec<u8>>, cur: &Option<(String, String)>) -> R<()> {
     match (old_cred, cur) {
         (Some(c), Some((frag, uuid))) => {
@@ -182,14 +207,21 @@ pub(super) fn write_back_current(home: &Path, who: &dyn Fn(&[u8]) -> Lookup, old
             if ok {
                 atomic::write(&owner.dir.join(CRED), c, atomic::SECRET_SETTINGS)?;
                 atomic::write(&owner.dir.join(FRAG), frag.as_bytes(), atomic::SETTINGS)?;
-                let _ = std::fs::remove_file(owner.dir.join(QUAR));
-                let _ = write_usable_at(&owner.dir, crate::auth::now_ms() as i64);
+                mark_verified(&owner.dir, c);
                 elog!("切走前核對 {}：{what}，已回存", owner.email);
-            } else if matches!(l, Lookup::Timeout | Lookup::Failed) {
-                atomic::write(&owner.dir.join(QUAR), c, atomic::SECRET_SETTINGS)?;
+            } else if unproven(&l, c) && std::fs::read(owner.dir.join(CRED)).is_ok_and(|old| &old == c) {
+                elog!("切走前核對 {}：{what}，跟存的那份一樣，不用再存", owner.email);
+            } else if unproven(&l, c) {
+                keep_unverified(&owner.dir, c)?;
                 elog!("切走前核對 {}：{what}，先存成隔離檔，切回時再核對", owner.email);
             } else {
-                elog!("切走前核對 {}：{what}，這次不回存", owner.email);
+                if matches!(l, Lookup::Account { .. }) {
+                    drop_unverified_in_use(&owner.dir);
+                }
+                match give_to_owner(home, &l, c)? {
+                    Some(real) => elog!("切走前核對 {}：{what}，存回 {real} 名下", owner.email),
+                    None => elog!("切走前核對 {}：{what}，這次不回存", owner.email),
+                }
             }
             Ok(())
         }
@@ -198,7 +230,6 @@ pub(super) fn write_back_current(home: &Path, who: &dyn Fn(&[u8]) -> Lookup, old
     }
 }
 
-/// `who`：查這份權杖是哪個帳號（正式是 `profile_lookup`，測試傳假的）。查不到或對不上只是「不回存」，切換照常
 pub fn switch_impl(home: &Path, email: &str, fault: Fault, who: &dyn Fn(&[u8]) -> Lookup) -> R<SwitchOutcome> {
     let email = normalize_email(email).ok_or(AccErr::BadEmail)?;
     migrate_legacy(home);
@@ -213,25 +244,29 @@ pub fn switch_impl(home: &Path, email: &str, fault: Fault, who: &dyn Fn(&[u8]) -
         return Err(AccErr::IncompleteLogin);
     }
 
-    // 1. 先把目前的權杖回存到它所屬的帳號（權杖會自動換新，庫裡的舊副本可能已失效）。
-    //    回存前先查這份權杖真的是那個帳號：登入檔可能被別的程式換過（10-31 Orca 事故），對不上或查不到就不存
     let old_cred = read_cred(home)?;
     let old_cj = std::fs::read_to_string(cj_path(home)).ok();
     let cur = current_fragment(home)?;
     write_back_current(home, who, &old_cred, &cur)?;
 
-    // 1b. 要切去的帳號有隔離檔：切回這一刻查一次。相符就改用它（切換成功後才轉正）；不符或 401 刪掉；查不到留著下次再查
-    let mut tgt_cred = tgt_cred;
-    let mut quar_done: Option<bool> = None; // Some(true)＝轉正、Some(false)＝刪掉
+    let mut tgt_cred = std::fs::read(dir.join(CRED)).ok().filter(|c| has_refresh_token(c)).unwrap_or(tgt_cred);
+    let mut quar_done: Option<bool> = None;
+    let mut trying = false;
     if let Ok(q) = std::fs::read(dir.join(QUAR)) {
         let tgt_uuid = uuid_of_fragment(&tgt_frag).unwrap_or_default();
-        let l = if has_refresh_token(&q) { who(&q) } else { Lookup::Unauthorized };
+        let whole = has_refresh_token(&q);
+        let l = if whole { who(&q) } else { Lookup::Unauthorized };
+        let unproven = whole && unproven(&l, &q);
         let (ok, what) = verdict(&l, &tgt_uuid, &email);
         if ok {
             tgt_cred = q;
             quar_done = Some(true);
             elog!("切回 {email} 前核對隔離檔：{what}，改用隔離檔");
-        } else if matches!(l, Lookup::Timeout | Lookup::Failed) {
+        } else if unproven && timed_out(&q) && newer(&q, &tgt_cred) {
+            tgt_cred = q;
+            trying = true;
+            elog!("切回 {email} 前核對隔離檔：{what}，過期了查不出來，但比存的新，先用它，下次切走再核對");
+        } else if unproven {
             elog!("切回 {email} 前核對隔離檔：{what}，留著下次再查");
         } else {
             quar_done = Some(false);
@@ -245,12 +280,9 @@ pub fn switch_impl(home: &Path, email: &str, fault: Fault, who: &dyn Fn(&[u8]) -
         None => format!("{{\n  \"{KEY}\": {}\n}}\n", tgt_frag.split('\n').collect::<Vec<_>>().join("\n  ")),
     };
 
-    // 3. 備份（記憶體一份、磁碟一份；磁碟那份在只給本人的資料夾）
     ensure_store(home);
     let bk = backup_dir(home);
-    if !bk.exists() {
-        restrict_dir(&bk);
-    }
+    ensure_private(&bk);
     for f in ["credentials.json", "claude.json", ABSENT_CRED, ABSENT_CJ] {
         let _ = std::fs::remove_file(bk.join(f));
     }
@@ -295,12 +327,12 @@ pub fn switch_impl(home: &Path, email: &str, fault: Fault, who: &dyn Fn(&[u8]) -
     match quar_done {
         Some(true) => {
             atomic::write(&dir.join(CRED), &tgt_cred, atomic::SECRET_SETTINGS)?;
-            let _ = std::fs::remove_file(dir.join(QUAR));
+            clear_unverified(&dir);
         }
         Some(false) => {
-            let _ = std::fs::remove_file(dir.join(QUAR));
+            clear_unverified(&dir);
         }
-        None => {}
+        None => unverified_in_use(&dir, trying),
     }
     mark_own_write(home);
     Ok(SwitchOutcome { email, notice: "切換好了，開著的 Claude 視窗不用重開。".into() })
