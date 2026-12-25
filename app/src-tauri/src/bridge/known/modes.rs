@@ -76,7 +76,7 @@ impl Known {
             let seen = m.get("seen").and_then(Value::as_u64).unwrap_or(0);
             let perm: Option<Vec<String>> = m.get("perm").and_then(Value::as_array).map(|p| p.iter().filter_map(Value::as_str).map(String::from).collect());
             let text = |key: &str| m.get(key).and_then(Value::as_str);
-            let home = text("id").and_then(|id| id.parse().ok()).zip(text("cwd").map(String::from));
+            let home = text("id").and_then(|id| id.parse().ok()).zip(text("cwd").map(String::from)).filter(|_| now.saturating_sub(seen) < KEEP_MS);
             if (perm.is_some() || home.is_some()) && now.saturating_sub(seen) < MODE_KEEP_MS {
                 self.modes.insert(session.clone(), Mode { perm, home, seen, fresh: false });
             }
@@ -202,7 +202,7 @@ mod tests {
         k.save_if_dirty(&f, NOW).unwrap();
         k.forget(&me);
         k.save_if_dirty(&f, NOW).unwrap();
-        let mut back = Known::load(&f, NOW + 29 * DAY);
+        let mut back = Known::load(&f, NOW + 6 * DAY);
         assert!(back.entries().is_empty(), "自動接回看的那一列照舊沒有了");
         assert_eq!(back.home_of("sid-1", &me).as_deref(), Some("D:/w"));
         assert_eq!(back.mode_of("sid-1"), None, "讀不到權限旗標的，不會變成記得沒帶旗標");
@@ -212,7 +212,7 @@ mod tests {
         assert_eq!((back.home_of("sid-1", &me), back.home_of("sid-1", &renamed).as_deref()), (None, Some("D:/w")), "換號跟著換");
         back.set_archived([renamed.clone()].into());
         assert_eq!(back.home_of("sid-1", &renamed), None, "封存的不給");
-        assert_eq!(Known::load(&f, NOW + 31 * DAY).home_of("sid-1", &me), None);
+        assert_eq!(Known::load(&f, NOW + 7 * DAY).home_of("sid-1", &me), None, "七天沒看到就不給：可能講過話、對話檔被清掉了");
     }
 
     #[test]

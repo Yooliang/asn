@@ -4,6 +4,7 @@ use crate::bridge::partner_ops::{Op, OpResult, PartnerOps};
 use crate::launch::auto_resume::pick;
 
 const FAR_BOOT: u64 = 100_000_000_000;
+const GONE_MS: u64 = 300_000;
 
 fn ok() -> OpResult {
     OpResult { status: "ok", detail: String::new(), result: None }
@@ -51,8 +52,8 @@ async fn _7892_關掉或自己結束的夥伴_自動接回不看_喚醒還查得
     std::fs::remove_file(h.sessions.path().join("5000.json")).unwrap();
     std::fs::remove_file(h.sessions.path().join("5001.json")).unwrap();
     h.core.refresh_roster(T0 + 3_000).await;
-    h.core.refresh_roster(T0 + 3_000 + FORGET_AFTER_MS).await;
-    let later = T0 + 4_000 + FORGET_AFTER_MS;
+    h.core.refresh_roster(T0 + 3_000 + GONE_MS).await;
+    let later = T0 + 4_000 + GONE_MS;
     assert!(picked(h.work.path(), later).is_empty(), "一位按關閉、一位自己結束，都不自動接回");
     let k = Known::load(&h.work.path().join(KNOWN_FILE), later);
     assert!(k.entries().is_empty());
