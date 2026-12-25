@@ -24,3 +24,19 @@ fn 群組可以寫名字_中文與英文名都寄得到_找不到時講白話() 
         assert!(err.contains(&format!("找不到「{room}」")), "{err}");
     }
 }
+
+#[test]
+fn 群組寫代號時_後台出錯就照實說_不當成沒這個群組再找一次() {
+    let b = Fake::start(|req: &Req, _| match req.action().as_str() {
+        "room_list" => Resp::ok(json!({"rooms": []})),
+        _ => Resp::json(400, json!({"error": "bad_request"})),
+    });
+    let f = fx(&b.url(), Some("T-視窗甲"));
+    let (c, _, err) = go(&f.env, &["send", "--room", "g1", "--body", "好了"], "");
+    assert!(c == 4 && !err.contains("找不到"), "{c} {err}");
+    assert_eq!((b.of("room_post").len(), b.of("room_list").len()), (1, 0));
+
+    let (c, _, err) = go(&f.env, &["send", "--room", "客服群", "--body", "好了"], "");
+    assert!(c == 3 && err.contains("找不到「客服群」"), "{c} {err}");
+    assert_eq!(b.of("room_post").len(), 1, "群組名不是代號，不先拿去貼");
+}
