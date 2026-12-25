@@ -33,28 +33,29 @@ pub(super) struct RoomOutbox {
     next_at: u64,
 }
 
-fn set_aside(file: &std::path::Path, why: &str) -> String {
-    let bad = file.with_extension("json.bad");
-    match std::fs::rename(file, &bad) {
-        Ok(()) => format!("room reply outbox unreadable, kept as {ROOM_OUTBOX_FILE}.bad, starting empty: {why}"),
-        Err(e) => format!("room reply outbox unreadable and not set aside ({e}), starting empty: {why}"),
-    }
+fn read_items(file: &std::path::Path) -> (Vec<RoomReply>, Option<String>) {
+    let read = std::fs::read_to_string(file).map(|t| serde_json::from_str::<Vec<RoomReply>>(&t));
+    let why = match read {
+        Ok(Ok(v)) if v.is_empty() => return (v, None),
+        Ok(Ok(v)) => {
+            let note = format!("room reply outbox restored: {} item(s)", v.len());
+            return (v, Some(note));
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (vec![], None),
+        Ok(Err(e)) => e.to_string(),
+        Err(e) => e.to_string(),
+    };
+    let kept = match std::fs::rename(file, file.with_extension("json.bad")) {
+        Ok(()) => "kept as .bad".to_string(),
+        Err(e) => format!("not set aside: {e}"),
+    };
+    (vec![], Some(format!("room reply outbox unreadable, starting empty ({kept}): {why}")))
 }
 
 impl RoomOutbox {
     pub fn load(work_dir: &std::path::Path) -> (RoomOutbox, Option<String>) {
         let file = work_dir.join(ROOM_OUTBOX_FILE);
-        let (items, note) = match std::fs::read_to_string(&file) {
-            Ok(t) => match serde_json::from_str::<Vec<RoomReply>>(&t) {
-                Ok(v) => {
-                    let note = (!v.is_empty()).then(|| format!("room reply outbox restored: {} item(s)", v.len()));
-                    (v, note)
-                }
-                Err(e) => (vec![], Some(set_aside(&file, &e.to_string()))),
-            },
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (vec![], None),
-            Err(e) => (vec![], Some(set_aside(&file, &e.to_string()))),
-        };
+        let (items, note) = read_items(&file);
         (RoomOutbox { file, items, attempts: 0, next_at: 0 }, note)
     }
 

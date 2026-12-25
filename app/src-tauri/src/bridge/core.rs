@@ -432,16 +432,11 @@ pub struct Core {
     pub last_requester: HashMap<PartnerId, LastReq>,
     notice_ids: HashMap<MailId, u64>,
     notice_windows: HashMap<PartnerId, u64>,
-    /// 改名類的通知：（程序編號, 內文），等這一輪名單認完人再送（改名偵測跑在認人之前）
     window_tells: Vec<(u32, String)>,
     self_handled: HashSet<MailId>,
-    /// 「寄回成功才 ack」的引擎（Aegis）：還在等回覆的信編號 → 這一輪已經回了幾段（回信的 client_id 用，#2212）
     ack_wait: HashMap<MailId, u32>,
-    /// 內建通道的信（ack_wait 的子集）：寄回失敗也 ack，不然每次拉信都重跑一輪（#828）
     channel_wait: HashSet<MailId>,
-    /// 重開前交給內建通道、還沒結束的信：重新拉到時決定重送或放棄（#828）
     channel_back: HashSet<MailId>,
-    /// 重開後要補轉交的群組點名：游標鍵 → (重開前游標, 要補的項目編號)。游標退回後，這之前已處理過的其他點名不再轉交（#845）
     room_redo: HashMap<String, (u64, HashSet<String>)>,
     reply_fail: HashSet<MailId>,
     reject_notified: HashSet<MailId>,
