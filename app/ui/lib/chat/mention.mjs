@@ -1,22 +1,19 @@
-// 群組裡的 @ 點名（#226）的純邏輯：輸入時的成員選單、選好後寫回輸入框、訊息裡 @名字 變成小標記。
-// 後台本來就會從內文解析「@名字」（supabase/functions/_shared/rooms.ts 的 parseMentions），所以這裡只負責輸入與顯示，不另送欄位。
-// 名字一律用成員的完整標示（真人＝帳號名、自己的 AI＝「夥伴名（設備名）」、別人帳號的 AI＝「夥伴名（主人名）」，後台的 display_label，舊後台退回 label），與後台解析用的名字同一份；不顯示任何成員鍵。
-import { KIND_BADGE, isAiMember, safeLabel } from '../rooms/groups.mjs'
+import { KIND_BADGE, givenLabel, isAiMember, safeLabel } from '../rooms/groups.mjs'
 import { esc } from './text.mjs'
 
 export const MENTION_MAX_QUERY = 20
-// 選單不截人數：全部列出、自己捲動；列太多時用這句提示還能往下滑（畫面上只在還沒滑到底時顯示）
 export const MENTION_MORE_HINT = '還有更多，往下滑'
 
-// 可以被點名的成員（只給畫面用的 { label, kind }）：自己（本人）不用點；沒有名字的略過；同名只留一個（後台也只認得第一個）
 export function mentionTargets(members) {
   const seen = new Set(), out = []
-  for (const m of Array.isArray(members) ? members : []) {
+  const list = Array.isArray(members) ? members : []
+  const isKeyOfOther = (label, m) => list.some(o => o && o !== m && String(o.key ?? '').toLowerCase() === label.toLowerCase())
+  for (const m of list) {
     if (!m) continue
     const kind = isAiMember(m) ? 'ai' : 'human'
     if (kind === 'human' && m.mine === true) continue
     const label = memberMentionLabel(m)
-    if (!label || /\s{2,}|[@\n]/.test(label) || seen.has(label)) continue
+    if (!label || /\s{2,}|[@\n]/.test(label) || seen.has(label) || isKeyOfOther(label, m)) continue
     seen.add(label); out.push({ label, kind })
   }
   return out.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'human' ? -1 : 1))
@@ -70,7 +67,7 @@ export function markMentions(html, labels) {
   }).join('')
 }
 
-export const memberMentionLabel = m => safeLabel(m?.display_label || m?.label || m?.name)
+export const memberMentionLabel = m => givenLabel(m?.display_label) || safeLabel(m?.label || m?.name)
 
 export function mentionedIn(text, labels) {
   const t = String(text ?? '')
