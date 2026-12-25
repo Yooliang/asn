@@ -121,7 +121,7 @@ pub fn room_text_for_window(group: &str, room_id: &str, msg: &Value, attach_cmd:
     let card = card_hint(room_id, msg).map(|c| format!("{c}\n")).unwrap_or_default();
     let rank_line = wake_of(msg).filter(|w| w.total >= 2).map(|w| format!("{}\n", wake_line(&w, waited_ms))).unwrap_or_default();
     let note = if super::mail::sends_own_mail(engine_id) {
-        format!("{}\n", super::mail::responsive_note_for(engine_id, plugin))
+        format!("{}\n", super::mail::responsive_note_with(engine_id, plugin, Some(room_id)))
     } else if engine_id == "acp" {
         format!("{}\n", if card.is_empty() { ACP_ROOM_NOTE } else { ACP_CARD_NOTE })
     } else {
