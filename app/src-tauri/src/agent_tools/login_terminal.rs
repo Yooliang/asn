@@ -24,7 +24,7 @@ pub(super) fn open(program: &str, args: &[String]) -> Result<(), String> {
 
 fn by_hand(program: &str, args: &[String]) -> String {
     let file = Path::new(program).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| program.to_string());
-    let line = std::iter::once(file).chain(args.iter().cloned()).collect::<Vec<_>>().join(" ");
+    let line = super::install::unix_login_line(&file, args);
     format!("ASN 開不了這台電腦的終端機。請自己開一個終端機，輸入「{line}」登入。")
 }
 
@@ -40,6 +40,7 @@ fn open_with(terminals: impl Iterator<Item = (PathBuf, &'static str)>, program: 
 
 fn stays_open(terminal: &Path, run: &str, program: &str, args: &[String]) -> Result<(), String> {
     let mut child = Command::new(terminal)
+        .current_dir(crate::identity::home_dir())
         .args([run, "bash", "-lc", RUN, "asn-login", program])
         .args(args)
         .stdin(Stdio::null())
