@@ -437,7 +437,7 @@ pub fn movable(minimized: bool, maximized: bool, fullscreen: bool) -> bool {
 pub fn shake(app: AppHandle, id: String, main: Option<bool>) {
     let label = if main == Some(true) { "list".to_string() } else { chat_label(&id) };
     let Some(w) = app.get_webview_window(&label) else { return };
-    if !movable(w.is_minimized().unwrap_or(false), w.is_maximized().unwrap_or(false), w.is_fullscreen().unwrap_or(false)) {
+    if !movable(w.is_minimized().unwrap_or(true), w.is_maximized().unwrap_or(true), w.is_fullscreen().unwrap_or(true)) {
         return;
     }
     if !SHAKING.begin(&label) {

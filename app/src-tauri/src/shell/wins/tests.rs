@@ -234,9 +234,6 @@ fn 震動_最大化和全螢幕的視窗不搬() {
     for (min, max, full) in [(true, false, false), (false, true, false), (false, false, true)] {
         assert!(!movable(min, max, full));
     }
-    let src = crate::settings::src_scan::prod_source(include_str!("../wins.rs"));
-    let body = src.split("pub fn shake(").nth(1).unwrap().split("pub struct Toast").next().unwrap();
-    assert!(body.find("is_maximized()").unwrap() < body.find("outer_position()").unwrap(), "先看能不能搬，再記位置");
 }
 
 #[test]
@@ -247,4 +244,19 @@ fn 震動_還在抖的時候不重來_不然回不到原位() {
     assert!(s.begin("chat-1"), "別扇不受影響");
     s.end("list");
     assert!(s.begin("list"));
+}
+
+#[test]
+fn 震動_真的照這兩個判斷做_放回原位才放行下一次() {
+    let src = crate::settings::src_scan::prod_source(include_str!("../wins.rs"));
+    let body: String = src.split("pub fn shake(").nth(1).unwrap().split("\n}").next().unwrap().split_whitespace().collect();
+    let steps = [
+        "if!movable(w.is_minimized().unwrap_or(true),w.is_maximized().unwrap_or(true),w.is_fullscreen().unwrap_or(true)){return;}",
+        "if!SHAKING.begin(&label){return;}",
+        "letOk(origin)=w.outer_position()else{returnSHAKING.end(&label)};",
+        "std::thread::spawn(",
+        "w.set_position(origin);SHAKING.end(&label);",
+    ];
+    let at: Vec<_> = steps.iter().map(|s| body.find(s).unwrap_or_else(|| panic!("少了「{s}」：{body}"))).collect();
+    assert!(at.is_sorted(), "順序要是：能不能搬、是不是還在抖、記位置、開始抖、放回原位再放行");
 }
