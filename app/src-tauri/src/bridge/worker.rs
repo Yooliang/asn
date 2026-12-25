@@ -718,10 +718,8 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
             if let Ok(st) = tokio::time::timeout(std::time::Duration::from_secs(5), c.wait()).await {
                 code = st.ok().and_then(|s| s.code());
             }
-            if !asked {
-                if tokio::time::timeout(std::time::Duration::from_millis(500), &mut err_task).await.is_err() {
-                    log("mailbox worker stderr still open after exit".into());
-                }
+            if !asked && tokio::time::timeout(std::time::Duration::from_millis(500), &mut err_task).await.is_err() {
+                log("mailbox worker stderr still open after exit".into());
             }
             err_task.abort();
             sh.pid.store(0, Ordering::SeqCst);
