@@ -300,6 +300,7 @@ fn run(o: RunOpts) -> i32 {
     cfg.view_wake = view_wake_for(&o);
     cfg.view_gate = Some(view_gate_for(&o));
     cfg.perm_wake = perm_wake_for(&o);
+    cfg.acct_wake = true;
     let view_wake = cfg.view_wake.clone();
     let perm_wake = cfg.perm_wake.clone();
     let (view_dir, view_node, view_url) = (work_dir.clone(), id.node.clone(), anon_url.clone());
