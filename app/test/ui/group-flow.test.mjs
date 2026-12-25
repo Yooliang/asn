@@ -1,5 +1,3 @@
-// 群組各個對話框怎麼走（建立、邀請、加入、成員與設定）與群組對話的資料中樞（讀、發言、主持人同意／拒絕）。
-// 全用假後台：確認呼叫的動作與內容、錯誤變中文、危險操作只經過 group_confirm_decide（本人簽章）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
