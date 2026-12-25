@@ -13,6 +13,7 @@ export function pinState(v) {
   return { kind: v.pin, seconds: Number.isFinite(v.seconds) && v.seconds > 0 ? Math.ceil(v.seconds) : 0 }
 }
 
+export const pinField = (css = globalThis.CSS) => (css?.supports?.('-webkit-text-security', 'disc') ? { type: 'text', class: 'pin-mask' } : { type: 'password' })
 export const pinDigits = text => String(text ?? '').normalize('NFKC').replace(/[^0-9]/g, '').slice(0, PIN_DIGITS)
 
 export const waitText = seconds => `錯太多次了，${Math.max(1, Math.ceil(seconds / 60))} 分鐘後再試`

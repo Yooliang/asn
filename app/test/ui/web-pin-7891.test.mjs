@@ -6,7 +6,7 @@ import { createCredentialStore, CREDENTIAL_KEY } from '../../ui/lib/account/brow
 import { createWebSession } from '../../ui/lib/web/web-session.mjs'
 import { createBackend } from '../../ui/lib/web/web-backend.mjs'
 import { createWebHost } from '../../ui/lib/web/web-host.mjs'
-import { pinAnswer, pinDigits, pinState, waitText } from '../../ui/lib/web/web-pin.mjs'
+import { pinAnswer, pinDigits, pinField, pinState, waitText } from '../../ui/lib/web/web-pin.mjs'
 
 const HOUR = 3_600_000
 const box = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) } }
@@ -154,4 +154,10 @@ test('#7891 走即時連線時被要求 PIN：改走 HTTPS 問清楚要建立還
   await assert.rejects(backend.call('send', { body: {} }), { code: 'web:pin' })
   assert.deepEqual(asked, ['連線', 'send']); assert.deepEqual(pins, ['enter'])
   asked.length = 0; await backend.call('web_lock', { body: {}, token: 'x.y.z' }); assert.deepEqual(asked, ['web_lock'])
+})
+
+test('#7891 PIN 的格子不是密碼欄，瀏覽器才不會存起來自動填；遮不住字的瀏覽器才退回密碼欄', () => {
+  assert.deepEqual(pinField({ supports: (k, v) => k === '-webkit-text-security' && v === 'disc' }), { type: 'text', class: 'pin-mask' })
+  assert.deepEqual(pinField({ supports: () => false }), { type: 'password' })
+  assert.deepEqual(pinField(undefined), { type: 'password' })
 })

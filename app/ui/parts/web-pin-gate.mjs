@@ -3,7 +3,7 @@ import { AsnText } from './setting-parts.mjs'
 import { AsnLoginShell } from './login-shell.mjs'
 import { errorText } from '../lib/account/login.mjs'
 import { LOCK_TITLE } from '../lib/web/web-login.mjs'
-import { PIN_DIGITS, PIN_TEXT, pinDigits, waitText } from '../lib/web/web-pin.mjs'
+import { PIN_DIGITS, PIN_TEXT, pinDigits, pinField, waitText } from '../lib/web/web-pin.mjs'
 
 const PIN_GATE_TEXT = Object.freeze({
   create: { title: '建立 PIN', sub: '畫面鎖住時，用這 6 位數字打開。換瀏覽器登入，也是輸入這一組。', button: '建立' },
@@ -65,14 +65,14 @@ export const AsnWebPinGate = {
     const leave = () => run(() => props.leave())
     onMounted(focus)
     onBeforeUnmount(() => clearInterval(timer))
-    return { PIN_GATE_TEXT, PIN_DIGITS, text, creating, pin, again, busy, error, box, waiting, waitLine: computed(() => waitText((until.value - now.value) / 1000)), ready, submit, type, leave }
+    return { PIN_GATE_TEXT, PIN_DIGITS, mask: pinField(), text, creating, pin, again, busy, error, box, waiting, waitLine: computed(() => waitText((until.value - now.value) / 1000)), ready, submit, type, leave }
   },
   template: `<asn-login-shell :heading="text.title">
     <p class="login-sub">{{ text.sub }}</p>
     <asn-status kind="fail" v-if="waiting || error" role="alert" :text="waiting ? waitLine : error"></asn-status>
     <div ref="box" class="login-pin">
-      <asn-text type="password" inputmode="numeric" enterkeyhint="go" autocomplete="off" :maxlength="PIN_DIGITS" :model-value="pin" :disabled="busy || waiting" label="PIN" :placeholder="PIN_DIGITS + ' 位數字'" @update:model-value="type(0, $event)" @keydown.enter="submit"></asn-text>
-      <asn-text v-if="creating" type="password" inputmode="numeric" enterkeyhint="go" autocomplete="off" :maxlength="PIN_DIGITS" :model-value="again" :disabled="busy || waiting" label="再輸入一次 PIN" placeholder="再輸入一次" @update:model-value="type(1, $event)" @keydown.enter="submit"></asn-text>
+      <asn-text v-bind="mask" inputmode="numeric" enterkeyhint="go" autocomplete="off" :maxlength="PIN_DIGITS" :model-value="pin" :disabled="busy || waiting" label="PIN" :placeholder="PIN_DIGITS + ' 位數字'" @update:model-value="type(0, $event)" @keydown.enter="submit"></asn-text>
+      <asn-text v-if="creating" v-bind="mask" inputmode="numeric" enterkeyhint="go" autocomplete="off" :maxlength="PIN_DIGITS" :model-value="again" :disabled="busy || waiting" label="再輸入一次 PIN" placeholder="再輸入一次" @update:model-value="type(1, $event)" @keydown.enter="submit"></asn-text>
     </div>
     <asn-button class="login-btn" level="primary" :disabled="!ready" @click="submit">{{ text.button }}</asn-button>
     <asn-note v-if="!creating">{{ PIN_GATE_TEXT.forgot }}</asn-note>
