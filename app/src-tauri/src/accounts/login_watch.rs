@@ -488,12 +488,6 @@ pub fn record_worker_recovered(now_ms: i64) {
 pub fn worker_recoveries_since(since_ms: i64) -> usize {
     WORKER_REPLIES.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|&&t| t >= since_ms).count()
 }
-/// Claude 登入檔（任一個真實設定資料夾）的修改時間比 `since_ms` 新＝這之後重新登入過（只看修改時間，不讀內容）
-pub fn credentials_updated_since(since_ms: u64) -> bool {
-    crate::usage::real_roots().iter().any(|r| std::fs::metadata(r.join(CRED_FILE)).ok().is_some_and(|m| crate::usage::mtime_ms(&m) > since_ms as i64))
-}
-
-/// （給測試看）這個時間之後記了幾筆還沒被判定拿走的 worker 登入錯誤
 #[cfg(test)]
 pub fn worker_errors_since(since_ms: i64) -> usize {
     WORKER_ERRORS.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|&&t| t >= since_ms).count()
