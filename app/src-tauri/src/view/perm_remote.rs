@@ -47,7 +47,6 @@ pub const ASK_SERVE_CAP: &str = "ask_serve";
 pub const ASK_SERVE_VERSION: u32 = 1;
 #[cfg(any(term_host, test))]
 pub use crate::ask_show_cap::{show_caps, ASK_SHOW_CAP, ASK_SHOW_VERSION};
-#[cfg(any(term_host, test))]
 pub const WINDOW_KEY: &str = "win:";
 
 #[cfg(any(term_host, test))]
@@ -185,7 +184,10 @@ impl Tracker {
                 *track = Track::new(hash);
             }
             if track.id.is_some() && now_ms >= track.next_try_ms {
-                track.id = None; // 到期了，後台那筆已經過期
+                track.id = None;
+                if name.starts_with(WINDOW_KEY) {
+                    track.sends = 1;
+                }
             }
             if track.id.is_none() && track.sends < MAX_SENDS && now_ms >= track.next_try_ms {
                 out.push(Action::Create { name: name.clone(), hash: hash.clone() });
