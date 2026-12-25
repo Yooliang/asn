@@ -2,19 +2,19 @@ use super::super::owner_submit_it::{book as typed_book, count, notices, own, pen
 use super::*;
 use crate::bridge::partner_ops::SubmitOutcome;
 
-const NEW: &str = "asn@0.3.26";
+pub(super) const NEW: &str = "asn@0.3.26";
 
-async fn window(state: &str) -> H {
+pub(super) async fn window(state: &str) -> H {
     let h = ready_with(state, NEW).await;
     h.fr.pair(&[(HER, "T-乙")]);
     h
 }
 
-fn turn(h: &H, state: &str, id: &str, at: u64) {
+pub(super) fn turn(h: &H, state: &str, id: &str, at: u64) {
     put_status(h, json!({ "state": state, "plugin": NEW, "turnId": id, "at": at }));
 }
 
-async fn typed_one(state: &str, outcome: SubmitOutcome) -> (H, Calls) {
+pub(super) async fn typed_one(state: &str, outcome: SubmitOutcome) -> (H, Calls) {
     let mut h = window(state).await;
     let calls = submitter(&mut h, vec![outcome]);
     h.core.pull("startup", T0 + 1).await;
@@ -23,7 +23,7 @@ async fn typed_one(state: &str, outcome: SubmitOutcome) -> (H, Calls) {
     (h, calls)
 }
 
-fn own_letter(n: u32) -> Value {
+pub(super) fn own_letter(n: u32) -> Value {
     let mut l = letter(n, json!({}));
     for (k, v) in own(n, A, true).as_object().unwrap() {
         l[k] = v.clone();
@@ -31,16 +31,16 @@ fn own_letter(n: u32) -> Value {
     l
 }
 
-fn steps(h: &H) -> Vec<String> {
+pub(super) fn steps(h: &H) -> Vec<String> {
     h.events().into_iter().map(|(e, _)| e).collect()
 }
 
-fn acked(h: &H) -> Value {
+pub(super) fn acked(h: &H) -> Value {
     h.state()["seats"][HER]["cursor"]["acked_seq"].clone()
 }
 
 impl H {
-    async fn rebooted(self, now: u64) -> H {
+    pub(super) async fn rebooted(self, now: u64) -> H {
         self.reopened(now).await
     }
 }

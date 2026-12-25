@@ -49,7 +49,6 @@
     "app/src-tauri/src/bridge/engines/codex.rs": 3,
     "app/src-tauri/src/bridge/engines/mod.rs": 3,
     "app/src-tauri/src/bridge/engines/partner_queue.rs": 2,
-    "app/src-tauri/src/bridge/engines/pi.rs": 1,
     "app/src-tauri/src/bridge/engines/pi_control.rs": 1,
     "app/src-tauri/src/bridge/engines/rpc.rs": 11,
     "app/src-tauri/src/bridge/forward_gate.rs": 6,

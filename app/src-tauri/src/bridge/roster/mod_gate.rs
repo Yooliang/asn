@@ -132,6 +132,24 @@ pub fn mod_turn(dir: &Path, sid: &str) -> Result<Option<ModTurn>, Torn> {
     Ok(status_doc(dir, sid)?.map(|v| ModTurn { state: own(&v, "state"), turn: own(&v, "turnId"), at: v.get("at").and_then(Value::as_u64).unwrap_or(0), ended: has_ended(&v) }))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LetterStep {
+    In,
+    Over,
+    Lost,
+}
+
+pub fn mod_letter(dir: &Path, sid: &str, id: &str) -> Result<Option<LetterStep>, Torn> {
+    let Some(doc) = status_doc(dir, sid)? else { return Ok(None) };
+    let mark = doc.get("letters").and_then(Value::as_array).and_then(|l| l.iter().rev().find(|m| m.get("id").and_then(Value::as_str) == Some(id)).cloned());
+    Ok(mark.and_then(|m| match m.get("step").and_then(Value::as_str) {
+        Some("in") => Some(LetterStep::In),
+        Some("over") => Some(LetterStep::Over),
+        Some("lost") => Some(LetterStep::Lost),
+        _ => None,
+    }))
+}
+
 pub fn mod_flight_view(dir: &Path, sid: &str, id: &str) -> FlightView {
     let v = match status_doc(dir, sid) {
         Err(Torn) => return FlightView::Torn,
@@ -163,5 +181,30 @@ mod tests {
         assert_eq!(of("s3"), Ok(None));
         assert!(of("s4").is_err());
         assert_eq!((of("s5"), of("../s1")), (Ok(None), Ok(None)));
+    }
+
+    #[test]
+    fn _5162_外掛逐封說的那幾種_和外掛寫的是同一份樣本_讀到一半分開講() {
+        let vector: Value = serde_json::from_str(include_str!("../../../../../shared/test-vectors/letter-report.json")).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let (sid, id) = (vector["claude"]["sid"].as_str().unwrap(), vector["pi"]["id"].as_str().unwrap());
+        let put = |text: String| std::fs::write(dir.path().join(format!("{sid}.json")), text).unwrap();
+        for case in vector["claude"]["marks"].as_array().unwrap() {
+            let mut doc = json!({ "sessionId": sid, "state": "busy", "at": 9 });
+            if case["letters"].is_array() {
+                doc["letters"] = case["letters"].clone();
+            }
+            put(doc.to_string());
+            let want = match case["reads"].as_str() {
+                Some("in") => Some(LetterStep::In),
+                Some("over") => Some(LetterStep::Over),
+                Some("lost") => Some(LetterStep::Lost),
+                _ => None,
+            };
+            assert_eq!(mod_letter(dir.path(), sid, id), Ok(want), "{}", case["name"]);
+        }
+        put("{\"sessionId\":".into());
+        assert_eq!(mod_letter(dir.path(), sid, id), Err(Torn));
+        assert_eq!(mod_letter(dir.path(), "no-such", id), Ok(None));
     }
 }

@@ -448,6 +448,20 @@ enum Awaited {
     Timeout,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct MailFrom<'a> {
+    pub(crate) from: &'a str,
+    pub(crate) reply: bool,
+    pub(crate) track: bool,
+}
+
+#[cfg(test)]
+impl<'a> From<(&'a str, bool)> for MailFrom<'a> {
+    fn from((from, reply): (&'a str, bool)) -> MailFrom<'a> {
+        MailFrom { from, reply, track: false }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum SubmitOutcome {
     Resolved,

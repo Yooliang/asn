@@ -1,7 +1,8 @@
 use super::typed_mail::Stage;
 use super::*;
 use crate::ledger_pace::{TURN_SETTLE_MS, TURN_START_MS};
-use roster::ModTurn;
+use crate::bridge::engines::LetterSeen;
+use roster::{LetterStep, ModTurn};
 
 const CUT: &str = "視窗中途結束，這一輪沒有做完";
 const NOT_SENT: &str = "外掛沒有把它送進視窗";
@@ -15,11 +16,16 @@ pub(super) struct Turn {
     pub(super) landed: Option<u64>,
     pub(super) from: (String, String),
     pub(super) name: String,
+    pub(super) receipt: bool,
 }
 
 impl Turn {
     pub(super) fn save(&self) -> Value {
-        json!({ "sid": self.sid, "pid": self.pid, "before": self.before, "busy": self.busy, "landed": self.landed, "from": [self.from.0, self.from.1], "name": self.name })
+        let mut v = json!({ "sid": self.sid, "pid": self.pid, "before": self.before, "busy": self.busy, "landed": self.landed, "from": [self.from.0, self.from.1], "name": self.name });
+        if self.receipt {
+            v["receipt"] = json!(true);
+        }
+        v
     }
 
     pub(super) fn read(v: &Value) -> Option<Turn> {
@@ -32,6 +38,7 @@ impl Turn {
             landed: v["landed"].as_u64(),
             from: (own(&v["from"][0])?, own(&v["from"][1])?),
             name: own(&v["name"])?,
+            receipt: v["receipt"] == true,
         })
     }
 }
@@ -76,6 +83,7 @@ impl Core {
             landed: None,
             from: (m.from_node.clone(), m.from_agent.clone().unwrap_or_default()),
             name: w.name.clone(),
+            receipt: false,
         })
     }
 
@@ -103,6 +111,47 @@ impl Core {
         true
     }
 
+    pub(super) fn deliver_followed(&mut self, m: &Mail, partner: &PartnerId, to: &str, text: &str) -> Result<(), String> {
+        let eng = self.engine_of(Some(partner));
+        let Some(engines) = self.engines.clone().filter(|_| eng != "claude" && self.ledger_slip(&m.id)) else {
+            return self.deliver_at(&m.id, Some(partner), to, text);
+        };
+        let Some((sid, pid)) = engines.deliver_followed(&eng, &m.id, to, text)? else {
+            self.active.insert(partner.clone(), self.now);
+            return Ok(());
+        };
+        self.active.insert(partner.clone(), self.now);
+        self.record_typed(&m.id, Stage::Sent);
+        let turn = Turn { sid, pid, before: String::new(), busy: false, landed: None, from: (m.from_node.clone(), m.from_agent.clone().unwrap_or_default()), name: to.to_string(), receipt: true };
+        self.follow_turn(&m.id, Some(turn));
+        Ok(())
+    }
+
+    pub(super) fn typed_after_all(&mut self, m: &Mail) -> bool {
+        let Some(to) = m.to_agent.as_deref().and_then(|t| self.partner_at(t)) else { return false };
+        let Some(sid) = self.window(Some(&to)).and_then(|w| w.session_id.clone()) else { return false };
+        if !matches!(roster::mod_letter(&self.cfg.status_dir, &sid, &m.id), Ok(Some(_))) {
+            return false;
+        }
+        let Some(turn) = self.turn_before(m, &to, &sid) else { return false };
+        self.record_typed(&m.id, Stage::Sent);
+        self.follow_turn(&m.id, Some(turn))
+    }
+
+    async fn watch_receipt(&mut self, id: &str, turn: &Turn) {
+        let Some(seen) = self.engines.as_ref().and_then(|e| e.letter_seen(&turn.sid, id)) else { return };
+        if turn.landed.is_none() && matches!(seen, LetterSeen::Entered { .. } | LetterSeen::Over) {
+            self.turn_landed(id).await;
+        }
+        let waited = turn.landed.is_some_and(|t| self.now.saturating_sub(t) >= TURN_START_MS);
+        match seen {
+            LetterSeen::Over => self.finish_typed(id).await,
+            LetterSeen::Entered { ran: false } if waited => self.finish_typed(id).await,
+            LetterSeen::Queued | LetterSeen::Entered { .. } => {}
+            LetterSeen::Cut => self.cut_turn(id).await,
+        }
+    }
+
     async fn cut_turn(&mut self, id: &str) {
         if self.replied_directly(id) {
             self.log.line(&format!("id={id} was answered before its turn was cut short, not given again"));
@@ -121,13 +170,29 @@ impl Core {
                 self.finish_typed(&id).await;
                 continue;
             };
-            let Some(landed) = turn.landed else {
+            if turn.receipt {
+                self.watch_receipt(&id, &turn).await;
+                continue;
+            }
+            let Ok(step) = roster::mod_letter(&self.cfg.status_dir, &turn.sid, &id) else { continue };
+            if step.is_some() && turn.landed.is_none() {
+                self.turn_landed(&id).await;
+            }
+            let Some(landed) = turn.landed.or(step.map(|_| self.now)) else {
                 self.resume_flight(&id);
                 continue;
             };
             let Ok(doc) = roster::mod_turn(&self.cfg.status_dir, &turn.sid) else { continue };
             let alive = self.roster.iter().any(|w| w.pid == turn.pid && w.session_id.as_deref() == Some(turn.sid.as_str()));
-            match turn_end(doc.as_ref(), &turn, landed, alive, self.now) {
+            let guess = turn_end(doc.as_ref(), &turn, landed, alive, self.now);
+            let ended = doc.is_some_and(|d| d.ended);
+            let end = match step {
+                Some(LetterStep::Over) => TurnEnd::Over,
+                Some(LetterStep::In) if alive && !ended => self.rested(&id, guess),
+                Some(LetterStep::Lost) if alive && guess == TurnEnd::Cut => TurnEnd::Over,
+                _ => guess,
+            };
+            match end {
                 TurnEnd::Open => {}
                 TurnEnd::Over => {
                     self.log.line(&format!("id={id} the turn it was typed into is over"));
@@ -136,6 +201,17 @@ impl Core {
                 TurnEnd::Cut => self.cut_turn(&id).await,
             }
         }
+    }
+
+    fn rested(&mut self, id: &str, guess: TurnEnd) -> TurnEnd {
+        let now = self.now;
+        let Some(slip) = self.ledger_slip_mut(id) else { return guess };
+        if guess != TurnEnd::Over {
+            slip.rest = None;
+            return guess;
+        }
+        let since = *slip.rest.get_or_insert(now);
+        if now.saturating_sub(since) >= TURN_START_MS { TurnEnd::Over } else { TurnEnd::Open }
     }
 
     pub(super) async fn typed_refused(&mut self, id: &str) -> bool {
@@ -178,7 +254,7 @@ mod tests {
     const T: u64 = 1_700_000_000_000;
 
     fn hand(before: &str, busy: bool) -> Turn {
-        Turn { sid: "sess-1".into(), pid: 7, before: before.into(), busy, landed: Some(T), from: ("P".into(), "u:1".into()), name: "甲".into() }
+        Turn { sid: "sess-1".into(), pid: 7, before: before.into(), busy, landed: Some(T), from: ("P".into(), "u:1".into()), name: "甲".into(), receipt: false }
     }
 
     fn doc(state: &str, turn: &str, at: u64) -> ModTurn {

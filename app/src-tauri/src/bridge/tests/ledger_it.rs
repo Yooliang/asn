@@ -4,6 +4,8 @@ use fake::{DmRoom, DmSeat};
 mod burst;
 mod fake;
 mod groups;
+mod pi;
+mod report;
 mod typed;
 mod undone;
 
