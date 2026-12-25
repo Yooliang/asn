@@ -6,7 +6,9 @@ import { fileURLToPath } from 'node:url'
 import { spacingTokenClasses } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { guardsImporting, strayLocals } from '../helpers/guard-scan-2105.mjs'
 
+const LOCAL_OK = []
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 
@@ -23,10 +25,10 @@ test('#5657 spacingTokenClasses 共用出口：經自訂屬性間接用到、或
   assert.deepEqual(spacingTokenClasses('.a{padding:var(--x,var(--sp-3))} .b{padding:var(--x,8px)}'), ['a'])
 })
 
-test('#5657 已用二十三支 spacing 守門走共用 spacingTokenClasses、本地定義不再存在', () => {
-  const names = ['token-spacing-about-panel-2105', 'token-spacing-account-card-2105', 'token-spacing-aero-2105', 'token-spacing-ask-box-2105', 'token-spacing-chat-media-2105', 'token-spacing-choice-card-2105', 'token-spacing-group-2105', 'token-spacing-kit-2105', 'token-spacing-launch-stage-2105', 'token-spacing-line-2105', 'token-spacing-mobile-css-2105', 'token-spacing-mobile-page-2105', 'token-spacing-modern-2105', 'token-spacing-open-wait-2105', 'token-spacing-parts-2105', 'token-spacing-relogin-drawer-2105', 'token-spacing-shared-look-2105', 'token-spacing-skin-common-2105', 'token-spacing-style-base-2105', 'token-spacing-style-settings-2105', 'token-spacing-style-shell-2105', 'token-spacing-update-panel-2105', 'token-spacing-voice-screen-2105']
-  assert.equal(names.length, 23)
-  assert.equal(new Set(names).size, names.length)
+test('#5657 spacing 守門走共用 spacingTokenClasses、本地定義不再存在', () => {
+  const names = guardsImporting('spacingTokenClasses', 'token-spacing-relogin-drawer-scan-2105')
+  assert.ok(names.length >= 23, `只掃到 ${names.length} 支守門匯入 spacingTokenClasses`)
+  assert.deepEqual(strayLocals('spacingTokenClasses', LOCAL_OK), [], '沒列進 LOCAL_OK 的守門不得自己定義 spacingTokenClasses')
   const usesShared = source => {
     const masked = lexJs(source).masked
     if (/import\s*\{[^}]*\bspacingTokenClasses\b[^}]*\}\s*from\s*(['"]) {53}\1;?/.test(masked)) return true
