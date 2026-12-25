@@ -85,8 +85,10 @@ export async function submitPartnerDlg() {
       showPartnerProgress({ ...launchProgressView(null, false), canCancel: true }, r.id)
       followPartnerLaunch({ id: r.id, node: partnerDlg.node, name: partnerDlg.name.trim(), model: body.model ?? '', canCancel: true, pendingId: pend.id }, launchApi)
     }
-    if (partnerDlg.node === info.node) Object.assign(launchPrefs, bumpRecentCwd(launchPrefs, partnerDlg.cwd))
-    void saveLaunchPrefs()
+    if (partnerDlg.node === info.node) {
+      const cwd = partnerDlg.cwd
+      void saveLaunchPrefs(prefs => ({ recentCwd: bumpRecentCwd(prefs, cwd).recentCwd }))
+    }
     if (partnerDlg.node === info.node) {
       if (existingHit || noticed) closePartnerDlg()
       else {
@@ -103,8 +105,9 @@ export async function submitPartnerDlg() {
     }
   } catch (e) {
     launchPending.value = launchPending.value.filter(p => p.id !== pend.id)
-    if (partnerDlg.progress) showPartnerProgress({ phase: 'failed', text: `${FAIL_PREFIX}${plainMessage(e)}` })
-    else partnerDlg.error = plainMessage(e)
+    const why = partnerDlg.node === info.node ? plainMessage(e) : launchErrorText(e)
+    if (partnerDlg.progress) showPartnerProgress({ phase: 'failed', text: `${FAIL_PREFIX}${why}` })
+    else partnerDlg.error = why
     partnerDlg.open = true
   } finally { partnerDlg.busy = false }
 }
