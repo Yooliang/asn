@@ -41,7 +41,7 @@ const real = core.invoke, calls = [], answers = { owner: 'account-a' }
 core.invoke = async (cmd, args) => {
   calls.push([cmd, structuredClone(args ?? null)])
   if (gate && /^auth_(projects|chat_pins)_get$/.test(cmd)) await gate
-  if (cmd === 'store_load' && args?.name === 'me' && saved) return JSON.stringify(saved)
+  if (cmd === 'store_load' && Object.values(args ?? {}).includes('me') && saved) return JSON.stringify(saved)
   if (cmd === 'auth_projects_get') return { projects: null, owner: answers.owner, same: false }
   if (cmd === 'auth_chat_pins_get') return { pins: null, owner: answers.owner }
   if (cmd === 'auth_chat_pins_set') return { pins: args.pins, stale: false, rate_limited: false }
