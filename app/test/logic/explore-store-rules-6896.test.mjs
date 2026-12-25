@@ -1,12 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EXPLORE_CACHE_KEY, createExplore, createExploreImages, exploreCache, exploreState } from '../../ui/lib/explore/explore-store.mjs'
-import { EXPLORE_MAX_BYTES, textBytes } from '../../ui/lib/explore/explore-content.mjs'
+import { EXPLORE_MAX_BYTES, readExplore, textBytes } from '../../ui/lib/explore/explore-content.mjs'
 import { exploreImageUrl, fetchExplore } from '../../ui/lib/web/web-explore.mjs'
 import { EXPLORE_OPEN } from '../../ui/lib/core/flags.mjs'
 import { EXPLORE_PREVIEW_KEY, exploreOn, explorePreview } from '../../ui/lib/explore/explore-flag.mjs'
 
-const NOW = new Date(2026, 11, 24, 12, 0).getTime()
+const NOW = Date.UTC(2026, 11, 24, 8)
 const ad = (o = {}) => ({ key: 'a', lang: 'zh', start: '2026-12-01', end: '2026-12-31', title: '標題', sub: '說明', cta: '看', shop: '店', url: 'https://ad.test.tw/', ...o })
 const body = (rev, o = {}) => JSON.stringify({ version: 1, rev, published_at: '2026-12-24T00:00:00Z', news_categories: [], product_categories: [], news: [], products: [], ads: [ad()], ...o })
 const box = (first = {}) => { const m = new Map(Object.entries(first)); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) } }
@@ -44,9 +44,11 @@ test('上次存的只讀一次；它的標記拿去問有沒有變，沒變就�
 
 test('隔天再打開：不管有沒有變、有沒有網路，過期的都不再出現；剛抓過、不用上網時也一樣', async () => {
   const last = body(1, { ads: [ad({ end: '2026-12-24' })] })
+  let gone = NOW
+  while (readExplore(last, { now: gone }).ad) gone += 30_000
   for (const [name, wait, replies, asked] of [['沒變', 86400000, [{ same: true }], 2], ['沒網路', 86400000, [new Error('斷線')], 2], ['剛抓過', 60_000, [], 1]]) {
     const r = rig([{ same: false, etag: '', text: last }, ...replies])
-    r.clock.now = Date.parse('2026-12-24T23:59:30')
+    r.clock.now = gone - 30_000
     await r.x.open()
     assert.equal(r.st.data.ad?.key, 'a', name)
     r.clock.now += wait
