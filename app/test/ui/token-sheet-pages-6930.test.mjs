@@ -75,7 +75,7 @@ test('#6930 查表用的函式在每支守門裡都釘住：匯入行完整列�
     assert.ok(line && text.split('\n').includes(line), `${file} 沒有釘住對照表的匯入行`)
     assert.deepEqual(violations(text), [], file)
     for (const { fn, sheet } of lookups(text)) {
-      assert.ok(Object.hasOwn(SHEET_PAGES, sheet), `${file} 查了沒登記的 ${sheet}`)
+      assert.ok(Object.keys(SHEET_PAGES).includes(sheet), `${file} 查了沒登記的 ${sheet}`)
       assert.ok(new RegExp(`\\b${fn}\\b`).test(line), `${file} 沒有匯入 ${fn}`)
       assert.ok(banned.includes(fn), `${file} 的禁用名單少了 ${fn}`)
       assert.ok(replaced(text, fn), `${file} 偷換 ${fn} 沒被抓到`)
