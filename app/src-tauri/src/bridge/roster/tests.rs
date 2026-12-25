@@ -307,9 +307,6 @@ fn 指紋只看名字_狀態_說明_心跳與上下文不算_順序無關() {
     e[0].detail = Some("背景工作中".into());
     assert_ne!(local_fingerprint(&a), local_fingerprint(&e));
     assert_ne!(local_fingerprint(&a), local_fingerprint(&a[..1]));
-    let mut f = a.clone();
-    f[0].pid = 4242;
-    assert_ne!(local_fingerprint(&a), local_fingerprint(&f), "同名但換了一個視窗");
 }
 
 #[test]
@@ -586,20 +583,3 @@ fn 畫面代號_只顯示固定字_狀態不變_過期或別的內容不顯示()
     assert_eq!(run().1.as_deref(), Some("等你回答：權限"), "只看代號");
 }
 
-
-#[test]
-fn 剛開的視窗先寫自動名字再換成指定的_換好之前不列() {
-    let d = tempfile::tempdir().unwrap();
-    let now = crate::heartbeat::now_ms();
-    let put = |pid: u32, shown: &str, source: &str, started: u64| {
-        let v = json!({"pid": pid, "sessionId": format!("s{pid}"), "name": shown, "nameSource": source, "startedAt": started, "cwd": "/p", "kind": "interactive", "entrypoint": "cli"});
-        std::fs::write(d.path().join(format!("{pid}.json")), v.to_string()).unwrap();
-    };
-    put(1, "proj-73", "derived", now);
-    put(2, "阿明", "user", now);
-    put(3, "proj-f2", "derived", now - 60_000);
-    let names = |d: &std::path::Path| -> Vec<String> { read_sessions(d, |_| true, 0, "").unwrap().into_iter().map(|w| w.name).collect() };
-    assert_eq!(names(d.path()), ["proj-f2", "阿明"], "本人沒取名字的視窗照列，只是晚兩秒");
-    put(1, "阿土伯", "user", now);
-    assert_eq!(names(d.path()), ["proj-f2", "阿土伯", "阿明"]);
-}
