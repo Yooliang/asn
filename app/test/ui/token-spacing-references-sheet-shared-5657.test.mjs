@@ -4,7 +4,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { makeReferencesSheet } from '../helpers/sheet-live-2105.mjs'
-import { bannedNamesOf, boundNames, lexJs, stripHtmlComments } from '../helpers/js-import-guard-2105.mjs'
+import { boundNames, lexJs, stripHtmlComments } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
 import { decodePct } from '../helpers/const-fold-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
