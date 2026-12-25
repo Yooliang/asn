@@ -293,7 +293,12 @@ async fn _6217_看不懂的下行改成拉一次_不是信的不理() {
     }
     let inflow = Inflow::default();
     inflow.arrive(&Ring::Bell(BellKind::Scoped("room".into())), &with("a", json!("room_read")));
-    assert!(tokio::time::timeout(Duration::from_millis(50), inflow.take()).await.is_err(), "群組訊息在收件匣模式照舊不叫醒收信");
+    assert_eq!(tokio::time::timeout(Duration::from_millis(50), inflow.take()).await.ok(), Some(pull), "群組的下行只叫醒，內容由拉的那次存");
+    for other in ["roster", "perm_req"] {
+        let inflow = Inflow::default();
+        inflow.arrive(&Ring::Bell(BellKind::Scoped(other.into())), &with("a", json!("roster")));
+        assert!(tokio::time::timeout(Duration::from_millis(50), inflow.take()).await.is_err(), "{other} 不是信也不是群組，不叫醒");
+    }
 }
 
 #[tokio::test]

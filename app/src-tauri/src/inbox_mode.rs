@@ -293,6 +293,29 @@ async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut u6
     }
 }
 
+#[derive(Default)]
+struct Retry {
+    step: usize,
+    at: Option<u64>,
+}
+
+impl Retry {
+    fn settle(&mut self, what: &str, why: &str, done: Result<usize, String>, backoff_ms: &[u64], log: &(dyn Fn(&str) + Sync)) {
+        let Err(e) = done else {
+            *self = Retry::default();
+            return;
+        };
+        let wait = backoff_ms.get(self.step).or(backoff_ms.last()).copied().unwrap_or(5_000);
+        log(&format!("{what} failed ({why}): {e}; retry in {wait}ms"));
+        self.at = Some(now_ms() + wait);
+        self.step += 1;
+    }
+
+    fn due(&self) -> bool {
+        self.at.is_some_and(|t| now_ms() >= t)
+    }
+}
+
 pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: InboxCfg, log: Arc<BridgeLog>, wake: Arc<Notify>, shutdown: Arc<Notify>) {
     let lg = |m: &str| log.line(m);
     let iso = || crate::cli::iso(now_ms());
@@ -307,58 +330,53 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
     let (mut blocked, mut warned) = (0u64, false);
     let mut own = InboxSelf::new(&cfg.dir);
     let mut cursors = crate::bridge::rooms::Cursors::load(&cfg.dir);
-    let (mut step, mut retry_at): (usize, Option<u64>) = (0, None);
+    let (mut mail_retry, mut room_retry) = (Retry::default(), Retry::default());
+    let (mut pulled, mut asked);
+    macro_rules! mail {
+        ($why:expr) => {
+            mail_retry.settle("pull", $why, pull_once(&*api, &mut store, &iso, &lg).await, &cfg.backoff_ms, &lg);
+            pulled = std::time::Instant::now();
+        };
+    }
+    macro_rules! room {
+        ($why:expr) => {
+            room_retry.settle("room pull", $why, rooms::pull(&*api, &mut store, &mut cursors, now_ms(), &iso, &lg).await, &cfg.backoff_ms, &lg);
+            asked = std::time::Instant::now();
+        };
+    }
     macro_rules! pull {
         ($why:expr) => {
-            pull!($why, async {
-                let mail = pull_once(&*api, &mut store, &iso, &lg).await;
-                let room = rooms::pull(&*api, &mut store, &mut cursors, now_ms(), &iso, &lg).await;
-                mail.and(room)
-            })
+            mail!($why);
+            room!($why);
         };
-        ($why:expr, $work:expr) => {{
-            match $work.await {
-                Ok(_) => {
-                    step = 0;
-                    retry_at = None;
-                }
-                Err(e) => {
-                    let wait = cfg.backoff_ms.get(step).or(cfg.backoff_ms.last()).copied().unwrap_or(5_000);
-                    lg(&format!("pull failed ({}): {e}; retry in {}ms", $why, wait));
-                    retry_at = Some(now_ms() + wait);
-                    step += 1;
-                }
-            }
-        }};
     }
     roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await;
     pull!("startup");
     let poll_dur = std::time::Duration::from_millis(cfg.poll_ms.max(10));
     let mut polls = api.polls();
-    let mut pulled = std::time::Instant::now();
-    let mut asked = pulled;
     loop {
-        let (slow, rooms_at) = (polls.is_slow(), asked.max(pulled) + poll_dur);
+        let (slow, rooms_at) = (polls.is_slow(), asked + poll_dur);
         tokio::select! {
-            _ = wake.notified() => { pull!("bell"); pulled = std::time::Instant::now(); }
+            _ = wake.notified() => { pull!("bell"); }
             arrived = cfg.inflow.take() => {
                 if arrived.pull {
                     pull!("link");
-                    pulled = std::time::Instant::now();
                 }
-                if retry_at.is_none() {
-                    pull!("link mail", link::land(&*api, &mut store, arrived.mails, &iso, &lg));
+                if mail_retry.at.is_none() {
+                    mail_retry.settle("pull", "link mail", link::land(&*api, &mut store, arrived.mails, &iso, &lg).await, &cfg.backoff_ms, &lg);
                 }
             }
-            _ = polls.due(Poll::Mail, poll_dur, pulled) => { pull!("poll"); pulled = std::time::Instant::now(); }
-            _ = tokio::time::sleep_until(rooms_at.into()), if slow => {
-                if let Err(e) = rooms::pull(&*api, &mut store, &mut cursors, now_ms(), &iso, &lg).await {
-                    lg(&format!("room pull failed: {e}"));
-                }
-                asked = std::time::Instant::now();
-            }
+            _ = polls.due(Poll::Mail, poll_dur, pulled) => { pull!("poll"); }
+            _ = tokio::time::sleep_until(rooms_at.into()), if slow => { room!("poll"); }
             _ = roster_t.tick() => roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await,
-            _ = tick.tick() => { if retry_at.map(|t| now_ms() >= t).unwrap_or(false) { pull!("retry"); pulled = std::time::Instant::now(); } }
+            _ = tick.tick() => {
+                if mail_retry.due() {
+                    mail!("retry");
+                }
+                if room_retry.due() {
+                    room!("retry");
+                }
+            }
             _ = shutdown.notified() => break,
         }
     }
@@ -415,6 +433,9 @@ mod tests;
 
 #[cfg(test)]
 mod rooms_tests;
+
+#[cfg(test)]
+mod link_rooms_tests;
 
 #[cfg(test)]
 mod partner_tests;
