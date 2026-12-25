@@ -151,3 +151,13 @@ fn 守門_set_foreground_指令把前景狀態交給_relay() {
     assert!(body.contains("relay_of(&app)?"), "指令要取得這台的 relay：{body}");
     assert!(body.contains("relay.set_foreground(foreground);"), "指令要把前景狀態交給 relay，在線回報才帶得出 foreground：{body}");
 }
+
+#[test]
+fn 交給檔案總管的路徑一律加引號_逗號和等號不會把路徑切斷() {
+    use super::system_cmds::explorer_arg;
+    for p in [r"C:\Users\amy\Downloads\報價,最終.pdf", r"D:\a=b", r"D:\有 空白\x.txt"] {
+        assert_eq!(explorer_arg(Path::new(p)).to_str().unwrap(), format!("\"{p}\""));
+    }
+    let src = crate::settings::src_scan::prod_source(include_str!("system_cmds.rs"));
+    assert!(src.contains(".raw_arg(explorer_arg(path))"), "要用原樣傳，標準庫只有遇到空白才加引號");
+}

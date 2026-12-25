@@ -7,6 +7,8 @@ import { isMainScript } from '../build/lib/root.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
+export const DEFAULT_PORT = 5070
+
 export const HOSTING_FILE = path.join(here, 'firebase.json')
 export const readHosting = (file = HOSTING_FILE) => JSON.parse(fs.readFileSync(file, 'utf8')).hosting
 export const hostingHeaders = hosting => hosting.headers.filter(h => h.source === '**').flatMap(h => h.headers)
@@ -31,7 +33,7 @@ export const makeWebappServer = (dir = path.join(here, 'dist'), hosting = readHo
 }
 
 if (isMainScript(import.meta.url)) {
-  const port = Number(process.argv[2] ?? 5060)
+  const port = Number(process.argv[2] ?? DEFAULT_PORT)
   if (!fs.existsSync(path.join(here, 'dist', 'pages', 'list', 'list.html'))) {
     console.error('site_webapp/dist 還沒建：先跑 node site_webapp/build.mjs')
     process.exitCode = 1

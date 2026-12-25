@@ -78,6 +78,8 @@ impl Core {
                 }
                 if r.restart {
                     self.sink.kill();
+                } else {
+                    self.resend_unsent(r.unsent);
                 }
             }
         }
@@ -190,6 +192,13 @@ impl Core {
         self.reply_fail.remove(id);
         let Some(i) = self.idx(id) else { return };
         if self.pending[i].state == State::Done {
+            return;
+        }
+        let arrived = matches!(self.pending[i].state, State::Waiting | State::Notified);
+        if self.replied_directly(id) || (arrived && self.sent_to_sender(&self.pending[i])) {
+            self.log.line(&format!("forward failure notice not sent id={id}: {} already replied", self.pending[i].target));
+            self.ack_ids(&[id.to_string()]).await;
+            self.remove(id);
             return;
         }
         self.pending[i].state = State::Done;

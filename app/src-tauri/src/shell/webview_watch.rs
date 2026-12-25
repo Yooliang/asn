@@ -74,6 +74,9 @@ pub(crate) struct WatchState {
 #[cfg(any(windows, test))]
 #[path = "webview_rebuild.rs"]
 mod rebuild;
+#[cfg(target_os = "linux")]
+#[path = "webview_mic.rs"]
+mod mic;
 
 pub(crate) struct Loaded {
     pub(crate) toast: bool,
@@ -437,6 +440,7 @@ mod press_tip;
 fn hook(pw: tauri::webview::PlatformWebview, label: String, webview: tauri::Webview<tauri::Wry>, pending: Pending) {
     use webkit2gtk::WebViewExt;
     press_tip::hide_on_press(&pw.inner());
+    mic::answer(&pw.inner());
     let gate = std::sync::Mutex::new(ReloadGate::default());
     pw.inner().connect_web_process_terminated(move |_, reason| {
         let action = gate.lock().unwrap_or_else(|e| e.into_inner()).decide(true, std::time::Instant::now());
