@@ -682,6 +682,7 @@ use self::fail_notice::requester_for;
 mod turn_run;
 mod perm_guard;
 mod aside;
+pub use self::aside::OLD_TIMER;
 #[allow(unused_imports)]
 use self::perm_guard::{WorkerGuard};
 pub use self::perm_guard::{PLAN, PLAN_SUMMARY};

@@ -67,6 +67,10 @@ const running = (sessionId, runningPromptId, runningText = '') => out({ method: 
 async function background(sessionId, task, file) {
   out({ method: '_x.ai/task_backgrounded', params: { sessionId, update: { sessionUpdate: 'task_backgrounded', task_id: task } } })
   while (!fs.existsSync(file)) await new Promise(r => setTimeout(r, 20))
+  finished(sessionId, task)
+}
+const timer = (sessionId, kind, name, more = {}) => out({ method: `_x.ai/scheduled_task_${kind}`, params: { sessionId, update: { sessionUpdate: `scheduled_task_${kind}`, task_id: `定時-${name}`, ...more } } })
+function finished(sessionId, task) {
   const own = `task-completed-${task}`
   running(sessionId, own)
   say(sessionId, own, `${task}的`)
@@ -97,6 +101,15 @@ async function prompt(m) {
   if (/@@SLEEP/.test(body)) return
   const promptId = `own-${m.id}`
   const t0 = /@@(BG|LATE)\s/.test(body)
+  if ((t = /@@TIMER\s+(\S+)/.exec(body))) {
+    out({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'tool_call_update', toolCallId: `s${m.id}`, kind: 'other', rawInput: { variant: 'SchedulerCreate' } } } })
+    timer(sid, 'created', t[1])
+  }
+  if ((t = /@@UNTIMER\s+(\S+)/.exec(body))) timer(sid, 'deleted', t[1])
+  if ((t = /@@FIRE\s+(\S+)/.exec(body))) {
+    timer(sid, 'fired', t[1], { subagent_id: t[1] })
+    finished(sid, t[1])
+  }
   if ((t = /@@BG\s+([^\s=]+)=(\S+)/.exec(body))) {
     running(sid, promptId)
     void background(sid, t[1], t[2])

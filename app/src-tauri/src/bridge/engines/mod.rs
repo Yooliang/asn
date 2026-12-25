@@ -67,6 +67,7 @@ pub enum EngineEvent {
     TurnOk { worker: String, id: String },
     Reply { from: String, text: String, mail_id: Option<String> },
     Later { from: String, id: String, text: String },
+    Timer { task: String, asked_by: Option<String> },
     RosterChanged(&'static str),
     RosterRefreshed,
     Replied(String),

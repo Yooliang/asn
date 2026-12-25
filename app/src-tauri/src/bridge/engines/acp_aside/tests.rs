@@ -69,12 +69,18 @@ fn 背景裡再開背景_算在原來那件上_分身的父輪認得出來() {
 }
 
 #[test]
+#[test]
 fn 接回對話時重報的定時_不算在剛好來的那封信上() {
     let mut t = Talk::default();
     let created = json!({ "update": { "sessionUpdate": "scheduled_task_created", "task_id": "D1" } });
     running(&mut t, "own", "別人的信");
     assert_eq!(t.note("_x.ai/scheduled_task_created", &created), []);
     t.acted(&json!({ "sessionUpdate": "tool_call_update", "rawInput": { "variant": "SchedulerCreate" } }));
-    assert_eq!(t.note("_x.ai/scheduled_task_created", &created), started("D1", None));
+    assert_eq!(t.note("_x.ai/scheduled_task_created", &created), [started("D1", None), timer(true)].concat());
     assert_eq!(t.note("_x.ai/scheduled_task_created", &created), []);
+    assert_eq!(event(&mut t, json!({ "sessionUpdate": "scheduled_task_deleted", "task_id": "D1" })), timer(false));
+}
+
+fn timer(on: bool) -> Vec<Aside> {
+    vec![Aside::Timer { task: "D1".into(), on }]
 }

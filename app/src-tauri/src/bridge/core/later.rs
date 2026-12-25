@@ -1,6 +1,8 @@
 use super::*;
+use crate::bridge::engines::acp_worker::OLD_TIMER;
 
 const PAST_MAX: usize = 200;
+const TIMERS_MAX: usize = 200;
 
 impl Core {
     pub(super) fn keep_past(&mut self, id: &str) {
@@ -13,10 +15,13 @@ impl Core {
     }
 
     pub(super) async fn on_later(&mut self, from: &str, id: &str, text: &str) {
-        let Some(p) = self.pending.iter().chain(self.past.iter().rev()).find(|p| p.id == id).cloned() else {
+        let Some(p) = self.asked_by(id) else {
             self.log.line(&format!("later result from {from} id={id} dropped: the mail it belongs to is not known any more"));
             return;
         };
+        if p.no_reply {
+            return self.log.line(&format!("later result from {from} id={id} not sent: that mail needs no reply"));
+        }
         let o = Origin::of(&p);
         let who = self.partner_seen(from);
         let (to, sent) = match &p.room {
@@ -28,5 +33,32 @@ impl Core {
             self.corr_note(who.as_ref(), Dir::Replied, from, &to, &o.id, text, &[]);
         }
         self.log.line(&format!("later result from {from} id={id} sent={sent}"));
+    }
+
+    fn asked_by(&self, id: &str) -> Option<Pending> {
+        match id.strip_prefix(OLD_TIMER) {
+            Some(task) => self.timers.iter().find(|(t, _)| t == task).map(|(_, p)| p.clone()),
+            None => self.pending.iter().chain(self.past.iter().rev()).find(|p| p.id == id).cloned(),
+        }
+    }
+
+    pub(super) fn on_timer(&mut self, task: String, asked_by: Option<String>) {
+        let known = self.timers.iter().position(|(t, _)| *t == task);
+        match (known, asked_by) {
+            (None, Some(id)) => {
+                let Some(p) = self.asked_by(&id) else {
+                    return self.log.line(&format!("timer {task} id={id} not kept: that mail is not known any more"));
+                };
+                if self.timers.len() >= TIMERS_MAX {
+                    self.timers.remove(0);
+                }
+                self.timers.push((task, Pending { state: State::Waiting, ..p }));
+            }
+            (Some(i), None) => {
+                self.timers.remove(i);
+            }
+            _ => return,
+        }
+        self.persist();
     }
 }
