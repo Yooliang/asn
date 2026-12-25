@@ -490,3 +490,5 @@ fn _2479_l1_linux讀proc_注入根路徑() {
     }
     assert_eq!(os.started_ms(0), None);
 }
+
+mod pi { include!("term_ident_pi_tests.rs"); }

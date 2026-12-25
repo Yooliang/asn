@@ -207,8 +207,6 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         g.sessions.iter().find(|s| session_key(s).as_ref() == Some(term)).map(|s| s.id.clone())
     }
 
-    /// 這個程序在共用終端服務裡哪個夥伴窗格（回終端面板編號）。沒開共用終端模式、認不出、
-    /// 認到的是自己視窗的列或不是夥伴視窗的列（`kind` 空）：None
     #[cfg_attr(not(windows), allow(dead_code))]
     pub(crate) fn mux_row_of_process(&self, os: &dyn Os, pid: u32) -> Option<String> {
         if !self.use_mux {
@@ -216,10 +214,9 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
         let row = self.row_of_term(&self.term_of_process(os, pid)?)?;
         let g = self.inner.lock().unwrap();
-        g.sessions.iter().any(|s| s.id == row && s.window.mux && !s.kind.is_empty()).then_some(row)
+        g.sessions.iter().any(|s| s.id == row && s.window.mux && super::open_wait::is_partner_window(&s.profile, &s.kind)).then_some(row)
     }
 
-    /// 開窗時帶了這段對話的列（剛好一列才回）
     fn row_of_session(&self, session: &str) -> Option<String> {
         let g = self.inner.lock().unwrap();
         let mut hits = g.sessions.iter().filter(|s| s.session_id.as_deref() == Some(session));
