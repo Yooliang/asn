@@ -16,8 +16,19 @@ pub(crate) use partner_name_max;
 pub const PARTNER_NAME_MAX: usize = partner_name_max!();
 
 pub fn label_drops(c: char) -> bool {
-    "「」『』[]【】".contains(c)
-        || matches!(c, '\u{061C}' | '\u{200B}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
+    "「」『』[]【】".contains(c) || hidden_mark(c)
+}
+
+fn hidden_mark(c: char) -> bool {
+    matches!(c, '\u{061C}' | '\u{200B}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
+}
+
+pub fn visible_name(raw: &str) -> String {
+    let kept: String = raw.chars().filter(|c| !hidden_mark(*c)).collect();
+    let blank = |c: char| {
+        c.is_control() || c.is_whitespace() || matches!(c, '\u{00AD}' | '\u{115F}' | '\u{1160}' | '\u{200C}' | '\u{200D}' | '\u{2800}' | '\u{3164}' | '\u{FE00}'..='\u{FE0F}' | '\u{FFA0}')
+    };
+    if kept.chars().all(blank) { String::new() } else { kept.trim().to_string() }
 }
 
 /// ASN 自己的暱稱上限（和夥伴名字上限是兩回事）

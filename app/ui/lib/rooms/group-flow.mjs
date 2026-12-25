@@ -1,3 +1,4 @@
+import { visibleName } from '../partner/partner-name.mjs'
 import { INVITE_CARDS_REFUSED, INVITE_CARDS_UNREAD, INVITE_NOTE, MEMBER_REMOVE_TEXT, SEED_DEFAULT, addableAi, aiChoices, buildCreate, cardDefaultsOf, clampSeed, createError, groupErrorText, inviteBody, inviteCardsProblem, inviteCopyFailed, inviteLead, inviteNoteTooLong, inviteView, memberRows, parseInviteInput, previewView, seedPreview, sentCards } from './groups.mjs'
 
 export const VIEWS = ['create', 'invite', 'join', 'manage']
@@ -119,7 +120,7 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
   function loadManage() {
     const r = getRoom(state.roomId)
     if (!r) { state.members = []; state.addable = []; return }
-    state.roomName = String(r.name || '未命名的群組')
+    state.roomName = visibleName(r.name) || '未命名的群組'
     state.members = memberRows(r.members)
     state.addable = addableAi(getFriends(), r.members)
     state.host = r.is_host === true; state.external = r.external === true
@@ -131,12 +132,12 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
   }
   const afterChange = async () => { await refreshRooms(); loadManage() }
   const canRename = () => {
-    const n = state.newName.trim()
+    const n = visibleName(state.newName)
     return state.host && n !== '' && n !== state.roomName
   }
   const rename = () => guard(async () => {
     if (!canRename()) return
-    const id = state.roomId, name = state.newName.trim(), before = state.roomName
+    const id = state.roomId, name = visibleName(state.newName), before = state.roomName
     await api.rename(id, name)
     await afterChange()
     if (state.roomId === id) {

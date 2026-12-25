@@ -1,4 +1,5 @@
 import { WEB_DEVICE_HEADER } from '../web/web-backend.mjs'
+import { visibleName } from '../partner/partner-name.mjs'
 
 export const LIFF_LOGIN_ACTION = 'liff_login'
 export const LIFF_PREVIEW_ACTION = 'liff_invite_preview'
@@ -91,8 +92,7 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
     if (res.offline) return previewFail('offline', `連不上 ${res.offline}`)
     const body = await jsonOf(res, '看邀請')
     if (!res.ok || typeof body?.valid !== 'boolean') return previewFail(reasonOf(res.ok ? 500 : res.status), `${res.status} ${typeof body?.error === 'string' ? body.error : ''}`.trim())
-    const name = v => (typeof v === 'string' && v ? v : '')
-    return { ok: true, valid: body.valid, inviter: name(body.inviter_name), room: name(body.room_name) }
+    return { ok: true, valid: body.valid, inviter: visibleName(body.inviter_name), room: visibleName(body.room_name) }
   }
   return {
     boot: () => (ready ??= bootOnce()),

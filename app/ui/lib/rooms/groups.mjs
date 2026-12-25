@@ -4,6 +4,7 @@
 import { isAsnWindow, isRelayRoom } from '../roster/roster.mjs'
 import { makeGroupActApi } from '../core/tauri.mjs'
 import { STATUS_NOTE, STATUS_RANK } from '../partner/partner-status.mjs'
+import { visibleName } from '../partner/partner-name.mjs'
 import { friendId, isPartnerId } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 
@@ -140,13 +141,13 @@ export const INVITE_MENU_NOTE = 'ASN 使用者或 LINE 用戶都從這裡邀'
 export const canInviteFrom = f => Boolean(f && !f.room && windowKeyOf(f) && !isAsnWindow(f) && !String(f.id ?? '').startsWith('pending:'))
 
 export function createError(name, picks) {
-  const n = String(name ?? '').trim()
+  const n = visibleName(name)
   if (!n) return '請先幫群組取個名字。'
   if ([...n].length > GROUP_NAME_MAX) return `名字太長，最多 ${GROUP_NAME_MAX} 字。`
   if ((picks ?? []).length > 20) return '一次最多帶 20 位夥伴。'
   return ''
 }
-export const buildCreate = (name, picks) => ({ name: String(name ?? '').trim(), ai: [...new Set(picks ?? [])] })
+export const buildCreate = (name, picks) => ({ name: visibleName(name), ai: [...new Set(picks ?? [])] })
 
 // ---------- 邀請 ----------
 export const clampSeed = v => {
@@ -216,21 +217,21 @@ export function inviteView(res) {
   return { id: String(res?.id ?? ''), code, link, lineLink: lineInviteLink(res?.line_link, code), share: link || code, shareWhat: link ? '連結' : '邀請碼', note: INVITE_NOTE, expiresAt: Date.parse(res?.expires_at) || 0 }
 }
 export function previewView(p) {
-  const room = p?.kind === 'room'
+  const room = p?.kind === 'room', inviter = visibleName(p?.inviter_name) || '對方', title = visibleName(p?.room_name) || '群組'
   return {
     kind: room ? 'room' : 'conversation',
-    title: room ? String(p?.room_name || '群組') : '新群組',
-    inviter: String(p?.inviter_name || '對方'),
+    title: room ? title : '新群組',
+    inviter,
     lead: room
-      ? `${p?.inviter_name || '對方'} 邀請你加入群組「${p?.room_name || '群組'}」。加入後只看得到之後的新訊息。`
-      : `${p?.inviter_name || '對方'} 邀請你加入一個新群組。${Number.isInteger(p?.seed_count) && p.seed_count > 0 ? `你會看到他與 AI 夥伴最近 ${p.seed_count} 則對話當作開頭。` : '你會從空白的新群組開始。'}`,
+      ? `${inviter} 邀請你加入群組「${title}」。加入後只看得到之後的新訊息。`
+      : `${inviter} 邀請你加入一個新群組。${Number.isInteger(p?.seed_count) && p.seed_count > 0 ? `你會看到他與 AI 夥伴最近 ${p.seed_count} 則對話當作開頭。` : '你會從空白的新群組開始。'}`,
     seed: Number.isInteger(p?.seed_count) ? p.seed_count : 0,
     expiresAt: Date.parse(p?.expires_at) || 0,
   }
 }
 
 // ---------- 發言者標示 ----------
-const baseLabel = m => String(m?.from_display_label || m?.display_label || m?.from_label || m?.label || m?.from_name || m?.name || '').trim()
+const baseLabel = m => [m?.from_display_label, m?.display_label, m?.from_label, m?.label, m?.from_name, m?.name].map(visibleName).find(Boolean) ?? ''
 // 成員與訊息裡的每個發言者（以 from／key 區分）→ 顯示標示。同一個標示出現在不同發言者身上，第二位起加「（2）」「（3）」…
 export function speakerLabels(messages, members) {
   const seen = new Map()   // 標示 → 已經有幾位用了
@@ -279,7 +280,7 @@ export const kindOf = m => (m?.from_kind === 'ai' || m?.from_kind === 'human' ? 
 // 成員清單的一列是不是 AI（kindOf 看的是訊息，這支看的是成員）：後台給了 member_kind 就照它；舊後台沒給時看 kind
 export const isAiMember = m => m.member_kind === 'ai' || (m.member_kind !== 'human' && (m.kind === 'window' || m.kind === 'ai'))
 // 顯示用的名字只准這些字：避免後台資料夾帶節點代號格式（x: 代號、節點~視窗）
-export const safeLabel = s => String(s ?? '').replace(/\bx:[0-9a-f-]{8,}\b/gi, '').replace(/\S+~\S+/g, t => t.slice(t.indexOf('~') + 1)).trim()
+export const safeLabel = s => visibleName(String(s ?? '').replace(/\bx:[0-9a-f-]{8,}\b/gi, '').replace(/\S+~\S+/g, t => t.slice(t.indexOf('~') + 1)))
 
 // ---------- 附件 ----------
 

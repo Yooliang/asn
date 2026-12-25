@@ -22,7 +22,7 @@ import { mentionTargets } from '../chat/mention.mjs'
 import { normalizePhotos } from '../photo/photo.mjs'
 import { modelVendorKey } from '../roster/vendor-icons.mjs'
 import { offlineNames, quotaOutNames } from '../rooms/group-offline.mjs'
-import { LABEL_HIDDEN_MARKS } from '../partner/partner-name.mjs'
+import { LABEL_HIDDEN_MARKS, visibleName } from '../partner/partner-name.mjs'
 import { KIND_BADGE, isAiMember, kindOf, memberPartners, safeLabel, speakerAvatarSeed, speakerLabels } from '../rooms/groups.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
 import { OFFLINE_TEXT, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
@@ -54,12 +54,12 @@ export function roomItems(rooms, { query = '', plainText = s => s } = {}) {
   const rows = []
   for (const r of Array.isArray(rooms) ? rooms : []) {
     if (!r || typeof r.id !== 'string') continue
-    const name = String(r.name || '未命名的群組')
+    const name = visibleName(r.name) || '未命名的群組'
     if (q && !plainText(name).toLowerCase().includes(q)) continue
     const count = Array.isArray(r.members) ? r.members.length : memberList(r).length
     rows.push({
       id: r.id, chatId: roomChatId(r.id), name, count, unread: roomUnread(r), lastSeq: Number.isInteger(r.last_seq) ? r.last_seq : 0,
-      last: r.last_body ? `${r.last_from_name && r.last_from_kind !== 'system' ? `${r.last_from_name}：` : ''}${oneLine(r.last_from_kind === 'system' ? systemText(r.last_body) : r.last_body, 40)}` : '',
+      last: r.last_body ? `${r.last_from_name && r.last_from_kind !== 'system' ? `${visibleName(r.last_from_name) || '成員'}：` : ''}${oneLine(r.last_from_kind === 'system' ? systemText(r.last_body) : r.last_body, 40)}` : '',
       at: Date.parse(r.last_at ?? r.created_at) || 0,
       external: r.external === true, host: r.is_host === true, mentionable: mentionTargets(r.members), spk: speakerStates(r.members), offline: offlineNames(r.members), quotaOut: quotaOutNames(r.members), partners: memberPartners(r.members),
     })
