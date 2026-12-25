@@ -1,7 +1,7 @@
 import { headCallView } from '../call/head-call.mjs'
 import { isDisplayOnly } from '../partner/display-only.mjs'
 import { AsnDialog, closeUnlessBusy } from '../core/dialog.mjs'
-import { itemIcon, isDangerItem } from './line-icons.mjs'
+import { LineIcon, itemIcon, isDangerItem } from './line-icons.mjs'
 import { confirmText, copyManualCommand, createModelSwitcher, modelRecord, modelSwitchBlock, submitSwitch } from '../launch/model-switch.mjs'
 import { SUBAGENT_POLL_MS, subagentView } from '../tasks/subagents.mjs'
 import { idleCountOf, taskCountOf, taskView } from '../tasks/tasks.mjs'
@@ -260,12 +260,9 @@ export const OpsMenuButton = {
 </div>`,
 }
 
-/**
- * 現代外觀的「更多」圓鈕（#1421）：選單的外觀、定位與 OpsMenuButton 同一套（搬到 body、position:fixed、不被捲動容器裁掉），只是按鈕是圓形的。
- * 按鈕不用大按鈕區的樣式（現代外觀把大按鈕區整個藏起來）。
- */
 export const MoreMenuButton = {
   name: 'MoreMenuButton',
+  components: { LineIcon },
   props: { items: { type: Array, default: () => [] }, label: { type: String, default: '更多' } },
   emits: ['pick'],
   setup(props, { emit }) {
@@ -358,7 +355,7 @@ const WAKE_TIP = '叫醒這個夥伴，接回原本的對話'
 
 export const ActionBar = {
   name: 'ActionBar',
-  components: { AsnButton, AsnDialog, TakeoverDialog, PartnerOpDialog, PartnerOpStrip, OpsMenuButton, MoreMenuButton, OfflineMenuButton, AsnAvatar, AsnNote, AsnStatus },
+  components: { AsnButton, AsnDialog, TakeoverDialog, PartnerOpDialog, PartnerOpStrip, OpsMenuButton, MoreMenuButton, OfflineMenuButton, AsnAvatar, AsnNote, AsnStatus, LineIcon },
   props: {
     opSlot: { type: Object, default: null },
     opLine: { type: Boolean, default: false },
