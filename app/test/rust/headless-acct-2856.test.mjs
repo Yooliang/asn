@@ -27,7 +27,7 @@ test('無視窗橋兩種模式都啟動帳號回報迴圈，並寫進 bridge.log
 })
 
 test('#6956 無視窗橋也盯登入檔，回報內容跟電腦版同一份（Codex、Grok 一起帶）', () => {
-  const src = code(read('accounts/headless_acct.rs').split('#[cfg(test)]')[0])
+  const src = code(rustProd(read('accounts/headless_acct.rs')))
   assert.match(fnBody(src, 'pub async fn run('), /claude_login::spawn_watch\(/, '登入或登出當下就叫醒回報')
   const loop = fnBody(src, 'async fn report_loop(')
   assert.match(loop, /acct_remote::other_logins\(/)
