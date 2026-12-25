@@ -39,7 +39,7 @@ mod tests {
         });
         assert_eq!(said.len(), 4, "{said:?}");
         assert!(said[0].starts_with("連不上 ASN") && said[0].contains(down), "{said:?}");
-        assert!(said[1].contains("可能已經從帳號移除") && said[1].contains("asn-bridge login") && said[1].contains(gone), "{said:?}");
+        assert!(said[1].contains("可能已經從帳號移除") && said[1].contains(HOW) && said[1].contains(gone), "{said:?}");
         assert_eq!(said[2], "又連上 ASN 了");
         assert_eq!(said[3], said[1]);
     }

@@ -47,7 +47,9 @@ impl HostState {
             Some(Bad::Other) => "other",
         };
         let text = format!("{} {bad} {}", self.ok_at.unwrap_or(0), self.bad_since.unwrap_or(0));
-        let _ = crate::settings::atomic::write(&dir.join(HOST_FILE), text.as_bytes(), crate::settings::atomic::STATE);
+        if let Err(e) = crate::settings::atomic::write(&dir.join(HOST_FILE), text.as_bytes(), crate::settings::atomic::STATE) {
+            elog!("[ASN] 收件匣主機的狀況寫不進去：{e}");
+        }
     }
 }
 
