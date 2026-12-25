@@ -69,6 +69,13 @@ test('登入畫面說得出為什麼回來', () => {
   assert.equal(loginSubText('', '這支手機'), '登入後，這支手機會自動出現在你的名單裡。')
 })
 
+test('登入頁的副標接的是這一句，不是寫死的字', () => {
+  assert.match(read('pages/login/login.html'), /<p class="login-sub">\{\{ sub \}\}<\/p>/)
+  const js = read('pages/login/login.js')
+  assert.match(js, /const sub = loginSubText\(location\.search, deviceNoun\)/)
+  assert.match(js.slice(js.indexOf('return { INVITE_HELD_TEXT')).split('\n')[0], /[ ,]sub,/)
+})
+
 test('回登入畫面前先關掉分開的對話和面板視窗；網頁版走它自己的登入', () => {
   const src = read('pages/list/core-roster.mjs')
   const body = src.slice(src.indexOf('async function leaveToLogin'), src.indexOf('const rosterFailWatch'))
