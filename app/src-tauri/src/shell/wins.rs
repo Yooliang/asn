@@ -3,7 +3,7 @@
 use crate::hex_lower::hex_of;
 use crate::nowin::NoWindow;
 use crate::{App, BROWSER_ARGS};
-use crate::settings::ui_scale::{CHAT_MIN, FP_SHOW_MIN, PANEL_MIN};
+use crate::settings::ui_scale::{main_min, CHAT_MIN, FP_SHOW_MIN, PANEL_MIN};
 use serde::Deserialize;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -77,13 +77,12 @@ pub fn open_setup_progress(app: &AppHandle) -> Result<u64, String> {
         let (x, y) = progress_origin(wa.position.x, wa.position.y, wa.size.width as i32, wa.size.height as i32, sf);
         (x, y, sf)
     });
-    let mut builder = WebviewWindowBuilder::new(app, PROG_LABEL, WebviewUrl::App("pages/setup-progress/setup-progress.html".into()))
+    let progress = WebviewWindowBuilder::new(app, PROG_LABEL, WebviewUrl::App("pages/setup-progress/setup-progress.html".into()));
+    let mut builder = fixed(progress, (PROG_W, PROG_H))
         .title("ASN 安裝並登入")
-        .inner_size(PROG_W, PROG_H)
         .decorations(false)
         .transparent(true)
         .shadow(false)
-        .resizable(false)
         .always_on_top(true)
         .skip_taskbar(true)
         .focused(false)
@@ -312,9 +311,9 @@ pub async fn open_panel(app: AppHandle, frame: State<'_, Frame>, kind: String, t
         .decorations(frame.0.load(Ordering::Relaxed))
         .disable_drag_drop_handler()
         .additional_browser_args(BROWSER_ARGS);
-    // 指引錯開在左、設定在右，同時開著也不會疊在一起
     b = if kind == "guide" { b.position(140.0, 100.0) } else { b.position(200.0, 130.0) };
-    b.build().map_err(|e| e.to_string())?;
+    let win = b.build().map_err(|e| e.to_string())?;
+    fit_screen::place_on_screen(&win, (w, h), false);
     Ok(())
 }
 
@@ -402,17 +401,13 @@ pub fn show_main(app: AppHandle) {
     }
 }
 
-/// 套用視窗模式的大小：整合模式最小 360×480，分開模式最小 280×420；大小是前端記住的（CSS 像素）
 #[tauri::command]
-pub fn main_layout(app: AppHandle, merged: bool, w: f64, h: f64, recenter: bool) {
+pub fn main_layout(app: AppHandle, scale: State<'_, ui_scale_cmds::UiScale>, merged: bool, w: f64, h: f64, recenter: bool) {
     let Some(win) = app.get_webview_window("list") else { return };
-    let (mw, mh) = if merged { (360.0, 480.0) } else { (280.0, 420.0) };
+    let (mw, mh) = main_min(merged, scale.0.load(Ordering::Relaxed));
     let (w, h) = (w.clamp(mw, 8000.0), h.clamp(mh, 8000.0));
     let _ = win.set_min_size(Some(LogicalSize::new(mw, mh)));
-    let _ = win.set_size(LogicalSize::new(w, h));
-    if recenter {
-        let _ = win.center();
-    }
+    fit_screen::place_on_screen(&win, (w, h), recenter);
 }
 
 #[derive(Default)]
@@ -528,13 +523,11 @@ pub async fn show_toast(app: AppHandle, slots: State<'_, Slots>, state: State<'_
         let y = wa.position.y + wa.size.height as i32 - (th + gap) * (slot as i32 + 1);
         (x, y, sf)
     });
-    let mut builder = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(url.into()))
+    let mut builder = fixed(WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(url.into())), (TOAST_W, TOAST_H))
         .title("ASN 提示")
-        .inner_size(TOAST_W, TOAST_H)
         .decorations(false)
         .transparent(true)
         .shadow(false)
-        .resizable(false)
         .always_on_top(true)
         .skip_taskbar(true)
         .focused(false)
@@ -777,6 +770,12 @@ fn which_scrot() -> Option<String> {
     })
 }
 
+#[path = "wins/fit_screen.rs"]
+mod fit_screen;
+
+#[path = "wins/fixed.rs"]
+mod fixed_size;
+pub use fixed_size::fixed;
 #[path = "wins/ui_scale_cmds.rs"]
 pub mod ui_scale_cmds;
 

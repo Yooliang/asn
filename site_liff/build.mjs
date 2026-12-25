@@ -6,7 +6,7 @@ import { isMainScript, repoRoot } from '../build/lib/root.mjs'
 import { GENERIC_FORBIDDEN } from '../build/lib/scan-names.mjs'
 import { buildSite, readWithRef } from '../build/lib/site-build.mjs'
 import { assertAllCollected, collectUiTemplates, loadVueTools, TEMPLATE_FILE, templatesScript, uncollectedLiterals } from '../build/lib/precompile-templates.mjs'
-import { LIFF_VENDOR_FILE } from '../build/lib/vendor-files.mjs'
+import { LIFF_VENDOR_FILE, WEBP_ENCODER_FILE } from '../build/lib/vendor-files.mjs'
 import { WEB_CONFIG_FILE, webConfigSource } from '../build/lib/web-config.mjs'
 import { ANON_KEY, RELAY_URL } from '../shared/backend-config.mjs'
 
@@ -82,7 +82,7 @@ export const buildLiff = async ({ repo = repoRoot, out = DIST, ref = '', prep = 
     writeFileDeep(path.join(built, TEMPLATE_FILE), templatesScript({ compiler, templates }))
     writeFileDeep(path.join(built, VUE_FILE), fs.readFileSync(runtimeFile))
     writeFileDeep(path.join(built, 'vendor', LIFF_CONFIG_FILE), liffConfigSource(liffId))
-    writeFileDeep(path.join(built, 'vendor', LIFF_VENDOR_FILE), fs.readFileSync(path.join(ui, 'vendor', LIFF_VENDOR_FILE)))
+    for (const name of [LIFF_VENDOR_FILE, WEBP_ENCODER_FILE]) writeFileDeep(path.join(built, 'vendor', name), fs.readFileSync(path.join(ui, 'vendor', name)))
     writeFileDeep(path.join(built, 'vendor', WEB_CONFIG_FILE), webConfigSource({ relayUrl: RELAY_URL, anonKey: ANON_KEY, version: JSON.parse(fs.readFileSync(path.join(staging, 'app', 'package.json'), 'utf8')).version }))
     log(`LINE 入口：收了 ${modules.length} 個模組，預先編譯 ${templates.length} 份樣板`)
     return { modules: modules.length, templates: templates.length }

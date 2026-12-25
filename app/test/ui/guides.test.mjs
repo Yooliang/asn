@@ -1,8 +1,9 @@
-// 「指引」頁籤：說明資料完整、列表只列標題並開共用對話框（不再開右邊分頁）、守門（不放金鑰與內部網址、不用 v-html）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { GUIDES, GUIDE_KEYS, guideByKey, numbered } from '../../ui/lib/settings/guides.mjs'
+import { TOP_TABS } from '../../ui/lib/roster/tabs.mjs'
+import { BAR_LABEL, MoreMenuButton, groupMenuItems } from '../../ui/lib/chat/actionbar.mjs'
 
 test('指引清單：五篇、順序與鍵固定、每篇有標題與副標、內容有步驟', () => {
   assert.deepEqual(GUIDE_KEYS, ['start', 'bridge', 'cloud', 'groups', 'faq'])
@@ -32,7 +33,7 @@ test('指引內容的出處：各篇提到的關鍵步驟都在（對照 repo �
     for (const flag of args.filter(a => a.startsWith('--'))) assert.ok(skill.includes(flag), `官網技能沒有 ${file} 的參數 ${flag}`)
   }
   assert.ok(!/relay\/(machine|cloud-agent)|boot\.example/.test(text('cloud')), '不指向已刪除的舊腳本')
-  assert.ok(/asn-cli room --rooms/.test(text('groups')) && /--room-read/.test(text('groups')) && /唯讀|只讀|只能「看」/.test(text('groups')))
+  assert.ok(/asn-cli room --rooms/.test(text('groups')) && /--room-read/.test(text('groups')) && /只讀/.test(text('groups')))
   for (const w of ['沒回覆', '名字改了', '狀態燈', '震動']) assert.ok(guideByKey('faq').blocks.some(b => b.k === 'h' && b.t.includes(w)), w)
 })
 
@@ -47,10 +48,29 @@ test('守門：說明裡沒有金鑰、內部網址與後台網址、使用者�
   for (const g of GUIDES) for (const b of g.blocks) assert.ok(!/<[a-z/][^>]*>/i.test(b.t), `${g.key} 不放 HTML`)
 })
 
-test('步驟編號：連續的步驟從 1 數，遇到小標、指令或注意事項就重數；不改原資料', () => {
-  const rows = numbered([{ k: 'h', t: 'a' }, { k: 'li', t: 'x' }, { k: 'li', t: 'y' }, { k: 'code', t: 'c' }, { k: 'li', t: 'z' }, { k: 'p', t: 'p' }])
-  assert.deepEqual(rows.map(r => r.n), [0, 1, 2, 0, 1, 0])
+test('#7065 步驟編號：同一個小標底下一路往下數，中間夾指令或說明不歸零；遇到小標才重數；不改原資料', () => {
+  const rows = numbered([{ k: 'h', t: 'a' }, { k: 'li', t: 'x' }, { k: 'li', t: 'y' }, { k: 'code', t: 'c' }, { k: 'li', t: 'z' }, { k: 'p', t: 'p' }, { k: 'li', t: 'q' }, { k: 'h', t: 'b' }, { k: 'li', t: 'r' }])
+  assert.deepEqual(rows.map(r => r.n), [0, 1, 2, 0, 3, 0, 4, 0, 1])
   assert.equal(GUIDES[0].blocks.some(b => 'n' in b), false)
+  for (const g of GUIDES) {
+    let want = 0
+    for (const r of numbered(g.blocks)) {
+      if (r.k === 'h') want = 0
+      if (r.k === 'li') assert.equal(r.n, ++want, `${g.key}：${r.t}`)
+    }
+  }
+})
+
+test('#7065 「群組怎麼用」提到的按鈕、選單、分頁都是畫面上真的有的字；不再說 ASN 只能看', () => {
+  const read = f => fs.readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8')
+  const blocks = guideByKey('groups').blocks
+  const quoted = new Set(blocks.filter(b => b.k === 'li' && !/trust=/.test(b.t)).flatMap(b => [...b.t.matchAll(/「([^」]+)」/g)].map(m => m[1])))
+  const picker = [...read('pages/list/list.html').matchAll(/groupFlow\.open(?:Create|Join)\(\)">([^<…]+)…?</g)].map(m => m[1])
+  assert.deepEqual(picker, ['建立群組', '加入群組'])
+  const onScreen = new Set(['＋', ...picker, ...TOP_TABS.map(t => t.label), ...groupMenuItems({ room: true }).map(i => i.label), BAR_LABEL.manage, MoreMenuButton.props.label.default])
+  assert.deepEqual([...quoted].filter(q => !onScreen.has(q)), [])
+  for (const must of [...picker, ...groupMenuItems({ room: true }).map(i => i.label)]) assert.ok(quoted.has(must), `沒有提到「${must}」`)
+  assert.doesNotMatch(blocks.map(b => b.t).join('\n'), /只能「看」|都不在 ASN 裡做|「視窗」分類|寄信指令/)
 })
 
 test('守門：指引畫面一律用文字插值（沒有 v-html）；點一篇開聊天窗（整合＝右邊分頁、分離＝獨立視窗），不再彈對話框；沒有任何外部腳本', () => {

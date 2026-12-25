@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { boardOf, decide, describe, isOwnBranch, mails, memberOf, mergeMessage, newPack, numbersOf, OWN_PREFIX, packBody, packTitle, parseMode, refs, SIZE, toMember, toView, toWatch, withDefaults } from './pack-lib.mjs';
+import { boardOf, decide, describe, isFull, isOwnBranch, mails, memberOf, mergeMessage, newPack, numbersOf, OWN_PREFIX, packBody, packTitle, parseMode, refs, SIZE, toMember, toView, toWatch, withDefaults } from './pack-lib.mjs';
 import { CAN_ALL } from './pack-rules.mjs';
 import { OWNER, packQuery, REPO as FULL_NAME, REPO_NAME } from './queries.mjs';
 import { FREE_TURN } from './turn.mjs';
@@ -30,6 +30,7 @@ export function createPack({ github, config, store, notify, log, now, sleep, can
   let pausedUntil = 0;
   let said = '';
   let badConfig = '';
+  let releaser;
 
   const say = (msg) => {
     if (msg !== said) log('INFO', `合併包：${msg}`);
@@ -37,14 +38,15 @@ export function createPack({ github, config, store, notify, log, now, sleep, can
   };
 
   async function readMode() {
-    const { mode, error = '' } = parseMode(await config.read());
+    const { mode, error = '', ...rest } = parseMode(await config.read());
+    releaser = rest.releaser;
     if (error && error !== badConfig) log('ERROR', `合併包：${error}，先當關著`);
     badConfig = error;
     return mode;
   }
 
   const load = () => withDefaults(store.load());
-  const think = () => decide(view, load(), can);
+  const think = () => decide(view, load(), { ...can, releaser });
   const update = (patch) => store.save({ ...load(), ...patch });
 
   async function call(method, path, body, okay = [200, 201, 204]) {
@@ -126,7 +128,7 @@ export function createPack({ github, config, store, notify, log, now, sleep, can
     await call('POST', 'git/refs', { ref: `refs/heads/${start.branch}`, sha: base });
     const { pack, clashed } = await mergeAll(start, picked);
     const moved = pack.head !== start.head;
-    if (!moved || pack.prs.length < SIZE) {
+    if (!moved || !isFull(pack)) {
       await dropBranch(pack.branch);
       await update({ pack: null, conflicts: [...known, ...clashed] });
       log('INFO', moved ? `合併包：只併得進 ${pack.prs.length} 張（${refs(pack.prs)}），不滿 ${SIZE} 張，這一包收掉` : '合併包：這幾張併不出新東西，這一包收掉');
@@ -154,10 +156,10 @@ export function createPack({ github, config, store, notify, log, now, sleep, can
   async function adopt(node) {
     let sha = node.headRefOid;
     let prs = [];
-    for (let i = 0; i < SIZE; i += 1) {
+    for (let i = 0; i <= SIZE; i += 1) {
       const { data } = await call('GET', `git/commits/${sha}`);
       const member = memberOf(data);
-      if (!member) break;
+      if (!member || (!member.sync && isFull({ prs }))) break;
       prs = [member, ...prs];
       sha = data.parents[0].sha;
     }
@@ -195,7 +197,7 @@ export function createPack({ github, config, store, notify, log, now, sleep, can
   }
 
   async function merge(pack) {
-    const again = decide(await readDetails(github, numbersOf(pack)), load(), can);
+    const again = decide(await readDetails(github, numbersOf(pack)), load(), { ...can, releaser });
     if (again.act !== 'merge') return log('INFO', `合併包：動手前再看一次，先不合：${describe(again)}`);
     if ((await readMode()) !== 'on') return log('INFO', '合併包：動手前再看一次，開關已經關掉，先不合');
     const res = await call('PUT', `pulls/${pack.n}/merge`, { merge_method: 'merge', sha: pack.head }, [200, 403]);
@@ -214,7 +216,7 @@ export function createPack({ github, config, store, notify, log, now, sleep, can
   async function act(d, prNodes) {
     if (d.pack?.n && !load().pack.n) await update({ pack: d.pack });
     if (d.main.state === 'green' && load().sent.includes('main')) await update({ sent: load().sent.filter((k) => k !== 'main') });
-    if (d.act === 'open') return open(d.picked, prNodes);
+    if (d.act === 'open') return open(d.ride ? [d.ride, ...d.picked] : d.picked, prNodes);
     if (d.act === 'resume') return resume(d.pack, prNodes);
     if (d.act === 'adopt') return adopt(d.node);
     if (d.act === 'gone') return gone(d.pack);

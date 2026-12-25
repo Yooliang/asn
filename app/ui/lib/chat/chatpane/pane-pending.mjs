@@ -79,7 +79,7 @@ export function usePanePending({ props, fid, attachAndWait, scrollDown, followTa
       const e = list.value.find(x => x.id === id)
       console.info('[ASN] 附件沒有傳出去，留在對話裡等重送或刪除：', e?.name ?? '', String(res.error ?? ''))
       patch(id, { state: 'fail', error: pendFailText(res.error) })
-      return { ok: false, error: pendFailText(res.error) }
+      return { ok: false, error: pendFailText(res.error), noted: res.noted === true }
     }
     await waitFormal(seen)
     drop(id)
@@ -92,7 +92,7 @@ export function usePanePending({ props, fid, attachAndWait, scrollDown, followTa
     const owner = e.owner
     if (!busy.value) untell('photo_step', { friendId: owner })
     const r = await deliver(id, '')
-    if (r.ok === false && !busy.value) tell('photo_failed', { text: r.error }, { friendId: owner })
+    if (r.ok === false && !busy.value) tell('photo_failed', { text: r.error }, { friendId: owner, ...(r.noted ? { record: false } : {}) })
   }
 
   function onAct(id, key) {

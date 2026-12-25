@@ -15,7 +15,7 @@ export function mentionTargets(members) {
     if (!m) continue
     const kind = isAiMember(m) ? 'ai' : 'human'
     if (kind === 'human' && m.mine === true) continue
-    const label = safeLabel(m.display_label || m.label || m.name)
+    const label = memberMentionLabel(m)
     if (!label || /\s{2,}|[@\n]/.test(label) || seen.has(label)) continue
     seen.add(label); out.push({ label, kind })
   }
@@ -68,4 +68,12 @@ export function markMentions(html, labels) {
     }
     return skip ? seg : seg.replace(re, (all, name) => `<span class="mention">@${name}</span>`)
   }).join('')
+}
+
+export const memberMentionLabel = m => safeLabel(m?.display_label || m?.label || m?.name)
+
+export function mentionedIn(text, labels) {
+  const t = String(text ?? '')
+  if (!t.includes('@')) return []
+  return (Array.isArray(labels) ? labels : []).filter(n => typeof n === 'string' && n && new RegExp(`@${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}${BOUNDARY}`, 'iu').test(t))
 }
