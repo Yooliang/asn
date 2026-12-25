@@ -9,6 +9,6 @@ async fn _7550_提醒回信時寫出位址與指令_本人的信用本人代號(
         let said = h.said();
         let line = said.iter().flat_map(|t| t.lines()).find(|l| l.starts_with("（收發室提醒）") && l.contains(&uid(n))).unwrap_or_else(|| panic!("沒有提醒：{said:?}"));
         assert!(line.contains(&format!("asn_send（to={to}、reply_to={}）", uid(n))), "{line}");
-        assert!(line.contains(&format!("asn-cli send --to {to} --reply-to {} --no-reply", uid(n))), "{line}");
+        assert!(line.contains(&crate::bridge::mail::reply_cmd(to, &uid(n))), "{line}");
     }
 }
