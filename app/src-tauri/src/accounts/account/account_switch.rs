@@ -58,6 +58,17 @@ pub fn held(data_dir: &Path, auth: &AuthState) -> bool {
     blocked(data_dir) || (now.signed_in && last_is_other(data_dir, &crate::attach_cache::owner_key(now.email.as_deref())))
 }
 
+pub fn own(data_dir: &Path, auth: &AuthState) -> Result<(), String> {
+    if held(data_dir, auth) { Err(super::error_text("already_claimed")) } else { Ok(()) }
+}
+
+pub fn back_to_login(data_dir: &Path, auth: &AuthState, out: &Result<BindOutcome, String>) -> bool {
+    match out {
+        Ok(o) => o.state == "other_account",
+        Err(_) => held(data_dir, auth),
+    }
+}
+
 fn last_is_other(data_dir: &Path, who: &str) -> bool {
     matches!(read::<Owner>(&data_dir.join(OWNER_FILE)), Some(Owner::Mine { who: last }) if last != who)
 }
