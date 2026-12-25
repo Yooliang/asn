@@ -1,4 +1,5 @@
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
+import { guardImeKeys } from '../../lib/core/ime-keys.mjs'
 import { AsnButton, AsnStatus } from '../../lib/core/ui-kit.mjs'
 import { AsnLoginShell } from '../../parts/login-shell.mjs'
 import { OnboardCard } from '../../lib/onboard/onboard-card.mjs'
@@ -48,3 +49,4 @@ app.component('asn-status', AsnStatus)
 app.component('asn-button', AsnButton)
 app.mount('#app')
 blockContextMenu(document)
+guardImeKeys(window)
