@@ -9,6 +9,7 @@ type Json = any;
 import { isReservedSender } from "./reserved_sender.ts";
 import { isValidModelId } from "./model_id.ts";
 import { PARTNER_ID_RE, PARTNER_NAME_MAX } from "./partner_name.ts";
+import type { LinkRef } from "./link_push.ts";
 import { rpcCall } from "./rpc_call.ts";
 import { NODE_ID_RE, UUID_RE } from "./id_format.ts";
 import { type dbDropped, reasonCounts } from "./read_sync.ts";
@@ -18,7 +19,7 @@ export { NODE_ID_RE };
 
 export type LaunchDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json; error: unknown }>;
-  ring: (topic: string) => Promise<void>;
+  ring: (topic: string, payload?: Record<string, unknown>, ref?: LinkRef) => Promise<void>;
 };
 export type Reply = { status: number; body: Json };
 

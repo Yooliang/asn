@@ -22,7 +22,8 @@ export const CHATPANE_TEMPLATE = `
       <asn-note v-if="warn === 'stopped' && canReopen" kind="warn" banner action-label="重開" @action="reopenPartner">{{ plain(friend.nick) }} 已停止，寄來的信不會處理（會收到一則說明）。按「重開」就會恢復。</asn-note>
       <asn-note v-else-if="warn === 'stopped'" banner>{{ plain(friend.nick) }} 已停止，寄來的信不會處理（會收到一則說明）。要恢復請在夥伴管理按「重開」。</asn-note>
       <div class="msgs" ref="msgsEl" aria-live="polite" @scroll.passive="onScroll">
-        <div class="older-note" v-if="noteText">{{ noteText }}</div>
+        <asn-status v-if="olderFailed" class="older-note" kind="unreadable" :text="noteText" retry @retry="retryOlder"></asn-status>
+        <div class="older-note" v-else-if="noteText">{{ noteText }}</div>
         <asn-status v-if="isRoom && roomUnread && !log.length" kind="unreadable" :text="roomUnread" retry @retry="$emit('room-retry')"></asn-status>
         <template v-for="(m, i) in log" :key="rkeys[i]">
           <div class="l-day" v-if="lrows[i] && lrows[i].pill">{{ lrows[i].pill }}</div>
