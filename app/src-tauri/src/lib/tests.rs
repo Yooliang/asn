@@ -58,6 +58,23 @@ fn 視窗名預設值_新電腦用電腦名稱_不含節點代號() {
     assert_eq!(default_window_name_for("n1a2b3c4d", "  "), "我的電腦-ASN");
 }
 
+#[cfg(feature = "gui")]
+#[test]
+fn 沒取過名字的電腦換了預設名稱_先用一小時舊名收信() {
+    use super::window_name::start_names;
+    let d = tempfile::tempdir().unwrap();
+    let now = 100 * names::OLD_KEEP_MS;
+    let (name, old) = start_names(d.path(), "n1a2b3c4d", "mylaptop", now);
+    assert_eq!(name, "mylaptop-ASN");
+    assert_eq!(old.iter().map(|o| o.name.as_str()).collect::<Vec<_>>(), ["我的電腦-ASN"]);
+    assert_eq!(names::prune(&old, &name, now + 3500 * 1000).len(), 1);
+    assert!(names::prune(&old, &name, now + 3601 * 1000).is_empty());
+    assert!(start_names(d.path(), "n1a2b3c4d", "", now).1.is_empty());
+    assert_eq!(start_names(d.path(), "H", "mylaptop", now), ("H-ASN".to_string(), vec![]));
+    settings::update_in::<settings::NamesDoc, _>(d.path(), |x| x.window_name = Some("小明的筆電".into())).unwrap();
+    assert_eq!(start_names(d.path(), "n1a2b3c4d", "mylaptop", now), ("小明的筆電".to_string(), vec![]));
+}
+
 #[test]
 fn 設定檔讀寫_壞檔或不合格就當沒設() {
     let d = tempfile::tempdir().unwrap();

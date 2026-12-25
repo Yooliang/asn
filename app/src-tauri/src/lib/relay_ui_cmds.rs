@@ -262,8 +262,10 @@ pub(super) async fn relay_attachment_save(
     use tauri_plugin_dialog::DialogExt;
     let r = relay_of(&app)?;
     let start = dir_state.0.lock().ok().and_then(|g| g.clone()).filter(|d| d.is_dir()).unwrap_or_else(|| {
-        let d = identity::home_dir().join("Downloads").join("ASN");
-        let _ = std::fs::create_dir_all(&d);
+        let d = downloads(handle.path().download_dir().ok(), &identity::home_dir()).join("ASN");
+        if let Err(e) = std::fs::create_dir_all(&d) {
+            elog!("[另存] 建不了預設的存檔資料夾：{e}");
+        }
         d
     });
     let pick = |fname: &str, ext: Option<&'static str>| {
@@ -285,7 +287,26 @@ pub(super) async fn relay_attachment_save(
     }))
 }
 
-/// 存檔成功後記一筆「附件編號 → 存到哪」（#2746，只走 saved_loc 模組）。檔案已經存好了：記不下來只寫 log，不能讓存檔失敗
+#[cfg(all(feature = "gui", desktop))]
+fn downloads(system: Option<PathBuf>, home: &Path) -> PathBuf {
+    system.filter(|d| d.is_absolute() && d != home).unwrap_or_else(|| home.join("Downloads"))
+}
+
+#[cfg(all(test, feature = "gui", desktop))]
+mod downloads_tests {
+    use super::*;
+
+    #[test]
+    fn 用系統設定的下載資料夾_沒有設定才用_downloads() {
+        let home = Path::new(if cfg!(windows) { r"C:\Users\me" } else { "/home/me" });
+        let moved = home.join("下載");
+        assert_eq!(downloads(Some(moved.clone()), home), moved);
+        for none in [None, Some(home.to_path_buf()), Some(PathBuf::from("下載"))] {
+            assert_eq!(downloads(none, home), home.join("Downloads"));
+        }
+    }
+}
+
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 fn remember_saved(work_dir: &Path, id: &str, path: &Path) {

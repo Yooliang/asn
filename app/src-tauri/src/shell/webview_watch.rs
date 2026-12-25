@@ -430,8 +430,13 @@ fn restore(w: &tauri::WebviewWindow, s: &Snapshot) {
 }
 
 #[cfg(all(target_os = "linux", feature = "gui"))]
+#[path = "press_tip.rs"]
+mod press_tip;
+
+#[cfg(all(target_os = "linux", feature = "gui"))]
 fn hook(pw: tauri::webview::PlatformWebview, label: String, webview: tauri::Webview<tauri::Wry>, pending: Pending) {
     use webkit2gtk::WebViewExt;
+    press_tip::hide_on_press(&pw.inner());
     let gate = std::sync::Mutex::new(ReloadGate::default());
     pw.inner().connect_web_process_terminated(move |_, reason| {
         let action = gate.lock().unwrap_or_else(|e| e.into_inner()).decide(true, std::time::Instant::now());
