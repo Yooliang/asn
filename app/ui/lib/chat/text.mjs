@@ -41,7 +41,7 @@ export const NUDGE_TAG = '[震動]'   // 舊格式，只用於辨識
 export const NUDGE_HINT = '對方在呼叫你：先回一個震動（寄一封內文只有「（你的名字 傳送了一個震動）」的信）。再想一下有沒有需要向對方報告的事——目前進度、卡住的地方、等對方決定的事；有的話另外寄一封簡短的信，沒有就只回震動。'
 const LEGACY_NUDGE_HINT = '想回應的話，就回一個震動：寄一封內文只有「（你的名字 傳送了一個震動）」的信，不用另外回信。'   // 舊版 ASN 寄的提示，收信端仍要認得
 export const nudgeBody = name => `（${String(name ?? '').trim()} 傳送了一個震動）\n${NUDGE_HINT}`
-const NUDGE_RE = /^（[^（）\r\n]{1,80} 傳送了一個震動）$/
+const NUDGE_RE = /^（(?=.{1,80} 傳送了一個震動）$)(?:[^（）\r\n]|（[^（）\r\n]*）)+ 傳送了一個震動）$/
 // 拆開新格式：第一行是震動句才算；後面是空的或提示＝純震動（rest 為空），後面還有實質文字＝震動＋一段話（AI 回震動時順便報告）
 const splitNewNudge = body => {
   const [first = '', ...rest] = String(body ?? '').trim().split(/\r?\n/)
