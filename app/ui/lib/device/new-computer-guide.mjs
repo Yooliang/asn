@@ -84,14 +84,9 @@ export function localVendorStates({ detected = false, accountsReady = false, ins
   return out
 }
 
-/**
- * 四列。每列只有一個動作：
- *   { key, label, action: 'open'|'login'|'install'|null, checking, note?, site?: { before, name, after, url }, loginHere? }
- * states：localVendorStates 的結果，或手機設備卡的狀態。
- * isSelf：本機（電腦版）；false＝手機看別台電腦，這時 remote 帶這台能做的事：{ login: {codex:true…}, install: {claude:true…} }（來自設備卡的 login／action）
- * installUi：安裝入口（AGENT_INSTALL_UI，預設照它）；installAvail：{ 工具代號: true }（ai_cli_detect 的 install_available）
- */
-export function guideRows({ states = {}, isSelf = true, installUi = AGENT_INSTALL_UI, installAvail = {}, remote = {} } = {}) {
+const usesEdge = platform => !['linux', 'macos'].includes(platform)
+
+export function guideRows({ states = {}, isSelf = true, installUi = AGENT_INSTALL_UI, installAvail = {}, remote = {}, platform = '' } = {}) {
   return GUIDE_VENDORS.map(v => {
     const st = states[v.key] ?? null
     const base = { key: v.key, label: v.label, action: null, checking: false }
@@ -100,11 +95,9 @@ export function guideRows({ states = {}, isSelf = true, installUi = AGENT_INSTAL
     if (st === STATE.NOT_INSTALLED) {
       if (canInstall) return { ...base, action: 'install' }
       const note = (isSelf ? v.missing : v.missingRemote) ?? `還沒裝 ${v.label}，裝好後這裡會出現「開一個視窗」。`
-      return { ...base, note, site: { before: '到 ', name: v.siteName, after: ' 下載安裝', url: v.url } }
+      return { ...base, note, site: { before: '到 ', name: v.siteName, after: ' 下載安裝', url: v.url, edge: usesEdge(platform) } }
     }
-    // Gemini：ASN 偵測不到有沒有登入，裝了就直接開視窗
     if (v.key === 'gemini' || st === STATE.LOGGED_IN) return { ...base, action: 'open' }
-    // 已安裝但沒登入／登入失效
     if (isSelf) return { ...base, action: 'login' }
     if (canInstall) return { ...base, action: 'install' }
     if (remote.login?.[v.key] === true) return { ...base, action: 'login' }
