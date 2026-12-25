@@ -15,18 +15,13 @@ pub fn read_pid(file: &Path) -> Option<u32> {
     std::fs::read_to_string(file).ok()?.trim().parse::<u32>().ok().filter(|p| *p != 0)
 }
 
-/// 程序的建立時間與記錄檔的時間比對用的寬容值（兩者來自同一個時鐘，只防檔案系統的時間精度）
 const WRITTEN_SLACK_MS: u64 = 5_000;
 const BRIDGE: &str = "asn-bridge";
-/// bridge.pid 可能的主人：舊 Node 橋、獨立的橋、別的 ASN
 #[cfg(not(test))]
 const BRIDGE_IMAGES: [&str; 3] = ["node", BRIDGE, "asn"];
-/// 測試的假舊橋是自己開的 cmd／sleep（名單以外的情況另有測試：測試程序本身、NVIDIA 的路徑都不算）
 #[cfg(test)]
 const BRIDGE_IMAGES: [&str; 5] = ["node", BRIDGE, "asn", "cmd", "sleep"];
-/// 名稱和該有的對不上時，隔多久重讀一次再下結論（#752）
 const IMAGE_RECHECK_MS: u64 = 50;
-/// mailbox.pid 可能的主人：收發室 worker
 const MAILBOX_IMAGES: [&str; 2] = ["claude", "node"];
 
 /// 查得到的程序資訊。`images`＝這個記錄檔的主人該是哪些程式
