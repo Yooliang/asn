@@ -340,7 +340,10 @@ pub fn device_key_sealed(data_dir: &Path) -> bool {
     std::fs::read(data_dir.join("device_key.bin")).is_ok_and(|b| is_sealed_text(&b))
 }
 
-/// Linux：Secret Service（GNOME 金鑰圈、KWallet 等）。**不叫解鎖、不跳提示：** 鎖著就回 Locked
+#[cfg(target_os = "linux")]
+#[path = "keystore/linux_lock.rs"]
+mod linux_lock;
+
 #[cfg(target_os = "linux")]
 pub mod linux {
     use super::{SecretStore, StoreErr};
@@ -369,7 +372,7 @@ pub mod linux {
         r
     }
 
-    fn map(e: Error) -> StoreErr {
+    pub(super) fn map(e: Error) -> StoreErr {
         match e {
             Error::Unavailable => StoreErr::Unavailable,
             Error::Locked | Error::Prompt | Error::PromptDisconnected => StoreErr::Locked,
@@ -384,11 +387,11 @@ pub mod linux {
         text.starts_with("Failed to connect to address") && text.ends_with("(os error 2)")
     }
 
-    fn connect<'a>() -> Result<SecretService<'a>, StoreErr> {
+    pub(super) fn connect<'a>() -> Result<SecretService<'a>, StoreErr> {
         SecretService::connect(EncryptionType::Dh).map_err(map)
     }
 
-    fn same(found: &HashMap<String, String>, want: &[(String, String)]) -> bool {
+    pub(super) fn same(found: &HashMap<String, String>, want: &[(String, String)]) -> bool {
         super::attrs_match(found, want)
     }
 
@@ -406,37 +409,15 @@ pub mod linux {
         }
         fn locked(&self, attrs: &[(String, String)]) -> bool {
             let a = attrs.to_vec();
-            match off_runtime(move || locked_now(&a)) {
+            match off_runtime(move || super::linux_lock::locked_now(&a)) {
                 Ok(l) => l,
                 Err(e) => !super::unusable(&e),
             }
         }
         fn unlock(&self, attrs: &[(String, String)]) -> Result<(), StoreErr> {
             let a = attrs.to_vec();
-            std::thread::spawn(move || unlock_now(&a)).join().unwrap_or_else(|_| Err(StoreErr::Other("解鎖中斷".to_string())))
+            std::thread::spawn(move || super::linux_lock::unlock_now(&a)).join().unwrap_or_else(|_| Err(StoreErr::Other("解鎖中斷".to_string())))
         }
-    }
-
-    fn locked_now(attrs: &[(String, String)]) -> Result<bool, StoreErr> {
-        match get_now(attrs) {
-            Err(StoreErr::Locked) => return Ok(true),
-            Ok(Some(_)) => return Ok(false),
-            r => r?,
-        };
-        let ss = connect()?;
-        let locked = ss.get_default_collection().map_err(map)?.is_locked().map_err(map)?;
-        Ok(locked)
-    }
-
-    fn unlock_now(attrs: &[(String, String)]) -> Result<(), StoreErr> {
-        let ss = connect()?;
-        let q: HashMap<&str, &str> = attrs.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
-        let found = ss.search_items(q).map_err(map)?;
-        if let Some(item) = found.locked.iter().find(|i| i.get_attributes().is_ok_and(|a| same(&a, attrs))) {
-            return item.unlock().map_err(map);
-        }
-        let c = ss.get_default_collection().map_err(map)?;
-        c.unlock().map_err(map)
     }
 
     fn ready_now() -> Result<(), StoreErr> {
@@ -444,7 +425,7 @@ pub mod linux {
         ss.get_default_collection().map(|_| ()).map_err(map)
     }
 
-    fn get_now(attrs: &[(String, String)]) -> Result<Option<Zeroizing<Vec<u8>>>, StoreErr> {
+    pub(super) fn get_now(attrs: &[(String, String)]) -> Result<Option<Zeroizing<Vec<u8>>>, StoreErr> {
         {
             let ss = connect()?;
             let q: HashMap<&str, &str> = attrs.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
@@ -644,48 +625,6 @@ mod tests {
     }
 
     #[test]
-    fn 登入檔_鎖著或暫時沒回應回錯_金鑰不見或壞掉當作沒登入() {
-        use crate::auth::{FileStore, StoredLogin, TokenStore};
-        let s = FakeStore::default();
-        let d = tempfile::tempdir().unwrap();
-        let open = || FileStore { path: d.path().join("login.bin"), prot: wrap(&s, "/d", Purpose::AuthToken, "login.bin") };
-        open().save(&StoredLogin { refresh_token: "R".into(), email: None }).unwrap();
-        let set = |e: Option<StoreErr>| *s.state.lock().unwrap() = e;
-        set(Some(StoreErr::Locked));
-        assert_eq!(open().load().err().as_deref(), Some(LOCKED));
-        assert!(open().locked());
-        set(Some(StoreErr::Other(STORE_TIMEOUT.into())));
-        assert_eq!(open().load().err().as_deref(), Some(NOT_NOW));
-        set(None);
-        assert!(!open().locked());
-        assert_eq!(open().load().unwrap().unwrap().refresh_token, "R");
-        s.items.lock().unwrap().clear();
-        assert!(open().load().unwrap().is_none());
-    }
-
-    #[test]
-    fn 解鎖視窗按取消不算錯_其他原因照報() {
-        struct Prompt(StoreErr);
-        impl SecretStore for Prompt {
-            fn get(&self, _: &[(String, String)]) -> Result<Option<Zeroizing<Vec<u8>>>, StoreErr> {
-                Err(StoreErr::Locked)
-            }
-            fn create(&self, _: &[(String, String)], _: &[u8]) -> Result<(), StoreErr> {
-                Err(StoreErr::Locked)
-            }
-            fn ready(&self) -> Result<(), StoreErr> {
-                Ok(())
-            }
-            fn unlock(&self, _: &[(String, String)]) -> Result<(), StoreErr> {
-                Err(self.0.clone())
-            }
-        }
-        let w = |e| SecretWrap { store: Prompt(e), attrs: vec![], purpose: Purpose::AuthToken, file: "login.bin".into() };
-        assert_eq!(w(StoreErr::Locked).unlock(), Ok(()));
-        assert_eq!(w(StoreErr::Other("x".into())).unlock(), Err(NOT_NOW.to_string()));
-    }
-
-    #[test]
     fn 鎖著時不建立新的包裝金鑰_啟動時也一樣() {
         let s = FakeStore::default();
         *s.state.lock().unwrap() = Some(StoreErr::Locked);
@@ -854,3 +793,7 @@ mod without_secret_service_tests {
 #[cfg(test)]
 #[path = "keystore/label_cache_tests.rs"]
 mod label_cache_tests;
+
+#[cfg(test)]
+#[path = "keystore/locked_tests.rs"]
+mod locked_tests;

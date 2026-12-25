@@ -118,5 +118,5 @@ test('網頁版接線：先問完才讀個人設定、開始同步；電腦和�
 test('已經停在選擇畫面時，開機不再自己綁一次、不會一直重開', () => {
   const rs = read('src-tauri/src/accounts/account/account_switch.rs')
   assert.match(rs, /pub async fn bind_at_startup\([^{]*{\s*if held\(&app\.data_dir, auth\) {\s*return;\s*}\s*if bind_this\(/)
-  assert.match(read('ui/pages/login/login.js'), /const resumed = \(await authApi\.status\(\)[^\n]*signed_in \? vm\.finish\(\)/)
+  assert.match(read('ui/pages/login/login.js'), /const resumed = vm\.resume\(\)/)
 })
