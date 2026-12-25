@@ -2,12 +2,12 @@ use super::host_state::{trouble, HostState, HOST_FILE};
 use super::{inbox_dir, run_loop, tests::cfg_for, InboxStore};
 use crate::bridge::core::BridgeLog;
 use crate::cli::testsupport::{Fake, Req, Resp};
-use serde_json::{json, Value};
+use serde_json::json;
 use std::sync::Arc;
 use tokio::sync::Notify;
 
-fn file(dir: &std::path::Path) -> Value {
-    serde_json::from_slice(&std::fs::read(dir.join(HOST_FILE)).unwrap()).unwrap()
+fn file(dir: &std::path::Path) -> Vec<String> {
+    std::fs::read_to_string(dir.join(HOST_FILE)).unwrap().split(' ').map(String::from).collect()
 }
 
 #[test]
@@ -41,9 +41,9 @@ fn _7975_一直正常時最多三十秒寫一次檔() {
     let good: Result<usize, String> = Ok(0);
     let at = |h: &mut HostState, now| {
         h.note(home.path(), now, &good);
-        file(home.path())["ok_at"].as_u64()
+        file(home.path())[0].clone()
     };
-    assert_eq!([at(&mut h, 1_000), at(&mut h, 30_999), at(&mut h, 31_000)], [Some(1_000), Some(1_000), Some(31_000)]);
+    assert_eq!([at(&mut h, 1_000), at(&mut h, 30_999), at(&mut h, 31_000)], ["1000", "1000", "31000"]);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -53,7 +53,7 @@ async fn _7975_主機收信被拒就記成登入失效() {
     let (wake, shutdown) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
     let h = tokio::spawn(run_loop(super::tests::relay(&fake.url()), InboxStore::open(d.path()).unwrap(), cfg_for(d.path(), "T"), Arc::new(BridgeLog::new(None)), wake, shutdown.clone()));
     for _ in 0..200 {
-        if d.path().join(HOST_FILE).exists() && file(d.path())["bad"] == "login" {
+        if d.path().join(HOST_FILE).exists() && file(d.path())[1] == "login" {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
@@ -61,5 +61,5 @@ async fn _7975_主機收信被拒就記成登入失效() {
     let got = file(d.path());
     shutdown.notify_one();
     h.await.unwrap();
-    assert_eq!(got["bad"], "login");
+    assert_eq!(got[1], "login");
 }

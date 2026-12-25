@@ -1,25 +1,21 @@
 use super::inbox_dir;
-use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-pub(crate) const HOST_FILE: &str = "host.json";
+pub(crate) const HOST_FILE: &str = "host-state";
 const WRITE_EVERY_MS: u64 = 30_000;
 const TELL_AFTER_MS: u64 = 180_000;
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Bad {
     Login,
     Other,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct HostState {
     pub ok_at: Option<u64>,
     pub bad: Option<Bad>,
     pub bad_since: Option<u64>,
-    #[serde(skip)]
     written: Option<u64>,
 }
 
@@ -45,14 +41,28 @@ impl HostState {
     }
 
     fn write(&self, dir: &Path) {
-        if let Ok(text) = serde_json::to_vec(self) {
-            let _ = crate::settings::atomic::write(&dir.join(HOST_FILE), &text, crate::settings::atomic::STATE);
-        }
+        let bad = match self.bad {
+            None => "ok",
+            Some(Bad::Login) => "login",
+            Some(Bad::Other) => "other",
+        };
+        let text = format!("{} {bad} {}", self.ok_at.unwrap_or(0), self.bad_since.unwrap_or(0));
+        let _ = crate::settings::atomic::write(&dir.join(HOST_FILE), text.as_bytes(), crate::settings::atomic::STATE);
     }
 }
 
 fn read(dir: &Path) -> Option<HostState> {
-    serde_json::from_slice(&std::fs::read(dir.join(HOST_FILE)).ok()?).ok()
+    let text = std::fs::read_to_string(dir.join(HOST_FILE)).ok()?;
+    let mut parts = text.split_whitespace();
+    let at = |word: Option<&str>| word?.parse::<u64>().ok().map(|t| Some(t).filter(|t| *t > 0));
+    let ok_at = at(parts.next())?;
+    let bad = match parts.next()? {
+        "ok" => None,
+        "login" => Some(Bad::Login),
+        "other" => Some(Bad::Other),
+        _ => return None,
+    };
+    Some(HostState { ok_at, bad, bad_since: at(parts.next())?, written: None })
 }
 
 fn span(ms: u64) -> String {
