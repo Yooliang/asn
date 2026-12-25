@@ -17,6 +17,7 @@ import { codeOf, copyOut } from '../copy-actions.mjs'
 import { NOTICE_CHAT_LEAD, noticeChatBody, noticeScreen } from '../../notice/notice.mjs'
 import { createJumpLand } from '../jump-land.mjs'
 import { selfNameIn } from '../../mobile/mobile-rooms.mjs'
+import { keepScroll } from '../scrollback.mjs'
 
 const { nextTick, ref, watch, computed, onBeforeUnmount, onMounted } = Vue
 
@@ -78,9 +79,14 @@ export function usePaneTalk({
     const OLDER_TRIES = 8
     async function jumpTo(m, i) {
       const q = msgQuote(m)
+      if (isRoom.value) {
+        if (Number.isInteger(q?.seq)) return jumpToSeq(q.seq)
+        noteFor('找不到原訊息，可能在更早的紀錄。')
+        return
+      }
       const find = () => { const now = props.log.indexOf(m); return findQuoted(props.log, now >= 0 ? now : i, q, { meName: selfNameIn(props.friend, props.me) }) }
       let at = find()
-      if (at < 0 && !isRoom.value && props.loadOlder && props.friend) {
+      if (at < 0 && props.loadOlder && props.friend) {
         const owner = fid()
         const box = msgsEl.value, mine = !getKeep() && !!box
         if (mine) setKeep({ top: box.scrollTop, h: box.scrollHeight })
@@ -102,8 +108,9 @@ export function usePaneTalk({
     }
     const flashEl = el => landJump(el)
     const seqEl = n => { const at = props.log.findIndex(m => m?.seq === n); return at >= 0 ? msgsEl.value?.querySelector(`[data-i="${at}"]`) : null }
+    let jumpNo = 0
     async function jumpToSeq(n) {
-      const owner = fid()
+      const owner = fid(), mineNo = ++jumpNo
       let el = seqEl(n)
       if (el) { untell('jump_note'); flashEl(el); return }
       const { hi } = refRange(props.log, props.friend?.lastSeq)
@@ -111,13 +118,15 @@ export function usePaneTalk({
       if (!props.loadOlder || !props.friend) { noteFor('這則太舊，載不到。'); return }
       tell('jump_loading', { n })
       const box = msgsEl.value, mine = !getKeep() && !!box
-      if (mine) setKeep({ top: box.scrollTop, h: box.scrollHeight })
+      const was = mine ? { top: box.scrollTop, h: box.scrollHeight } : null
+      if (mine) setKeep(was)
       let r
       try { r = await props.loadOlder(props.friend.id, { toSeq: n }) } catch { r = { error: true } }
       await nextTick(); await new Promise(res => requestAnimationFrame(() => res()))
       if (mine) setKeep(null)
-      if (fid() !== owner) return
+      if (fid() !== owner || mineNo !== jumpNo) return
       el = seqEl(n)
+      if (mine && !el) box.scrollTop = keepScroll(was.top, was.h, box.scrollHeight)
       if (el) { untell('jump_note'); flashEl(el) } else noteFor(r?.error ? '載入失敗，請稍後再試。' : '這則太舊，載不到。')
     }
     const openRef = ref => {
@@ -260,8 +269,11 @@ export function usePaneTalk({
       emit('send', dupCloseText(w.pid))
     }
     const dupPressed = (m, i) => dupDone.value.has(msgKey(m, i))
+    const takeCompose = () => { if (props.active) focusComposeNow(composeEl) }
     onMounted(() => {
-      scrollDown(); if (props.active) focusComposeNow(composeEl)
+      scrollDown()
+      if (composeEl.value) takeCompose()
+      else { const later = watch(composeEl, el => { if (el) { later.stop(); takeCompose() } }, { flush: 'post' }) }
       if (props.shotApi) props.shotApi.supported().then(v => { shotOk.value = v === true }).catch(() => {})
       window.addEventListener('keydown', onKey)
     })
