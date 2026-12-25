@@ -62,3 +62,16 @@ async fn _7824_沒換班的_指定的對話載不進來_照舊說失敗_不開�
     assert_eq!(session_of(&h, &adopted_key(&h)), "sess-grok1");
     h.set.stop();
 }
+
+#[tokio::test]
+async fn _7824_沒換班的_對話帳本不見了_重開_asn_照名冊接回原本那一段() {
+    let state = tempfile::tempdir().unwrap();
+    let (mut h, admin, who) = rename_rig(&state, vec![]).await;
+    wait_pid(&admin, &who, |_| true).await;
+    std::fs::remove_file(h.work.path().join(engines::acp_worker::SESSIONS_FILE)).unwrap();
+    h.restart().await;
+    let got = ask(&mut h, 1, &who).await;
+    assert!(got.contains("[第3輪"), "{got}");
+    assert_eq!(session_of(&h, &adopted_key(&h)), "sess-grok1");
+    h.set.stop();
+}
