@@ -10,14 +10,33 @@ impl Guard for WorkerGuard {
         Box::pin(async move {
             let job = me.st.lock().unwrap().running_job.clone();
             let (mut verdict, reason) = decide(&me.cfg_now().permissions, &info, &me.i.cfg.cwd);
+            if info.category != "read" && info.category != "internal" && me.st.lock().unwrap().turn_grant.contains(PLAN_REFUSED) {
+                verdict = Verdict::Deny;
+            }
             if verdict == Verdict::Ask && me.st.lock().unwrap().turn_grant.contains(&info.category) {
                 verdict = Verdict::Allow;
             }
             if verdict == Verdict::Ask {
-                verdict = me.ask_human(job.as_ref(), &info.category, &info.summary).await;
+                verdict = me.ask_human(job.as_ref(), &info.category, &info.summary, "").await;
             }
             me.log(format!("權限請求 {} → {}（{reason}）", info.summary, verdict.name()));
             verdict == Verdict::Allow
+        })
+    }
+    fn ask_plan(&self, plan: String) -> BoxFut<'static, bool> {
+        let me = self.0.clone();
+        Box::pin(async move {
+            let (job, granted) = {
+                let s = me.st.lock().unwrap();
+                (s.running_job.clone(), s.turn_grant.contains(PLAN))
+            };
+            let detail = if plan.is_empty() { "（計畫是空的）".to_string() } else { format!("\n{}", crate::text_clip::clip_chars(&plan, PLAN_MAX)) };
+            let ok = granted || me.ask_human(job.as_ref(), PLAN, PLAN_SUMMARY, &detail).await == Verdict::Allow;
+            if !ok {
+                me.st.lock().unwrap().turn_grant.insert(PLAN_REFUSED.into());
+            }
+            me.log(format!("計畫核准 → {ok}"));
+            ok
         })
     }
     fn check_tool(&self, info: &Req, state: &str, full_access: bool, brain: Option<&std::path::Path>) -> Result<(), String> {
@@ -76,3 +95,8 @@ impl Guard for WorkerGuard {
         Err(format!("{}不被允許：{reason}", category_label(c)))
     }
 }
+
+pub const PLAN: &str = "plan";
+pub const PLAN_SUMMARY: &str = "照計畫動手";
+const PLAN_REFUSED: &str = "plan-refused";
+const PLAN_MAX: usize = 1500;

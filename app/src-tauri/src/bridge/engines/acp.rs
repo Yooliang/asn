@@ -8,7 +8,7 @@ use super::acp_admin::{holding, names_clash, Slot};
 use super::acp_client::{AcpClient, AcpOpts};
 use super::acp_config::{load_workers_config, WorkerCfg, WorkerKey};
 use super::acp_policy::{describe_acp_request, no_path_note, WorkerError};
-use super::acp_worker::{ContextRead, Denied, Driver, DriverArgs, Job, MakeDriver, Store, TurnResult, Worker, WorkerHandle, WorkerInit, SESSIONS_FILE};
+use super::acp_worker::{ContextRead, Denied, Driver, DriverArgs, Job, MakeDriver, Store, TurnResult, Worker, WorkerHandle, WorkerInit, PLAN, PLAN_SUMMARY, SESSIONS_FILE};
 use super::rpc::RpcError;
 use super::{acp_clean_env, new_worker_id, BoxFut, Engine, EngineCtx, EngineEvent, KeylessList};
 use crate::bridge::mail::{head_reply, wants_reply};
@@ -144,6 +144,7 @@ impl Driver for AcpDriver {
             let cfg = self.a.cfg.clone();
             let env = acp_clean_env(&self.a.env, &cfg.env_pass);
             let (sh_perm, guard) = (self.sh.clone(), self.a.guard.clone());
+            let (sh_plan, guard_plan) = (self.sh.clone(), self.a.guard.clone());
             let lg_perm = self.a.log.clone();
             let (sh_act, sh_exit, on_exit) = (self.sh.clone(), self.sh.clone(), self.a.on_exit.clone());
             let (pids, pid_cell) = (self.a.pids.clone(), Arc::new(AtomicU64::new(0)));
@@ -165,6 +166,18 @@ impl Driver for AcpDriver {
                         if !ok {
                             if let Some(d) = sh.denied.lock().unwrap().as_mut() {
                                 d.push(Denied { category: info.category.clone(), summary: info.summary.clone() });
+                            }
+                        }
+                        ok
+                    })
+                }),
+                on_plan: Arc::new(move |plan: String| {
+                    let (g, sh) = (guard_plan.clone(), sh_plan.clone());
+                    Box::pin(async move {
+                        let ok = g.ask_plan(plan).await;
+                        if !ok {
+                            if let Some(d) = sh.denied.lock().unwrap().as_mut() {
+                                d.push(Denied { category: PLAN.into(), summary: PLAN_SUMMARY.into() });
                             }
                         }
                         ok

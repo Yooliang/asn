@@ -61,6 +61,13 @@ const ask = (sessionId, toolCall) => new Promise(resolve => {
     { optionId: 'no', name: 'Reject', kind: 'reject_once' }] } })
 })
 
+let planning = false
+const askPlan = (sessionId, planContent) => new Promise(resolve => {
+  const id = nextReq++
+  waiters.set(id, resolve)
+  out({ id, method: '_x.ai/exit_plan_mode', params: { sessionId, toolCallId: `p${id}`, planContent } })
+})
+
 const introOf = text => {
   const who = /背景工作者「([^」]+)」/.exec(text)
   return who ? ` 〈名=${who[1]}〉${text.includes('名字改成了') ? '〈改名〉' : ''}` : ''
@@ -80,7 +87,15 @@ async function prompt(m) {
   if (/@@UP502/.test(body)) return out({ id: m.id, error: { code: -32603, message: 'API error (attempt 1): request failed (code 502): HTML response' } })
   if (/@@NET/.test(body)) return out({ id: m.id, error: { code: -32603, message: 'request failed: Post "https://example.googleapis.com/v1:stream": read tcp 192.168.0.101:5->1.2.3.4:443: wsarecv: A connection attempt failed' } })
   if ((t = /@@GATE\s+(\S+)/.exec(body))) while (!fs.existsSync(t[1])) await new Promise(r => setTimeout(r, 20))
-  if ((t = /@@EDIT\s+(\S+)/.exec(body))) await req('edit', { locations: [{ path: t[1] }] })
+  if ((t = /@@PLAN(?:[ \t]+(.+))?/.exec(body))) {
+    planning = true
+    const { outcome } = (await askPlan(sid, t[1] ?? null)) ?? {}
+    planning = !['approved', 'abandoned'].includes(outcome)
+    if (planning) return out({ id: m.id, result: { stopReason: 'cancelled' } })
+    results.push(`plan:${outcome}`)
+  }
+  if (planning && /@@EDIT/.test(body)) results.push('edit:plan-mode')
+  else if ((t = /@@EDIT\s+(\S+)/.exec(body))) await req('edit', { locations: [{ path: t[1] }] })
   if ((t = /@@READ\s+(\S+)/.exec(body))) await req('read', { locations: [{ path: t[1] }] })
   if ((t = /@@EXEC\s+(.+)/.exec(body))) await req('execute', { rawInput: { command: t[1].trim() } })
   if ((t = /@@FETCH\s+(\S+)/.exec(body))) await req('fetch', { rawInput: { url: t[1] } })
