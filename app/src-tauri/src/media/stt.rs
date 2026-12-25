@@ -19,8 +19,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
+
 #[cfg(not(windows))]
-use crate::voicecfg::unpack::extract_engine;
+pub fn extract_engine(tar_path: &Path, dest: &Path) -> Result<usize, String> {
+    crate::voicecfg::unpack::extract_engine(tar_path, &PathBuf::from(format!("{}.tmp", dest.display())), dest)
+}
 
 pub const ENGINE_TAG: &str = "b5454";
 #[cfg(windows)]

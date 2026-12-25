@@ -1,17 +1,16 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 pub(crate) fn usable(dir: &Path) -> bool {
     dir.join("whisper-cli").is_file() && dir.join("libwhisper.so.1").is_file()
 }
 
-pub(crate) fn extract_engine(tar_path: &Path, dest: &Path) -> Result<usize, String> {
+pub(crate) fn extract_engine(tar_path: &Path, tmp: &Path, dest: &Path) -> Result<usize, String> {
     const PREFIX: &str = "whisper-bin-ubuntu-x64/";
     let file = std::fs::File::open(tar_path).map_err(|e| format!("開啟壓縮檔失敗：{e}"))?;
     let dec = flate2::read::GzDecoder::new(file);
     let mut archive = tar::Archive::new(dec);
-    let tmp = PathBuf::from(format!("{}.tmp", dest.display()));
-    let _ = std::fs::remove_dir_all(&tmp);
-    std::fs::create_dir_all(&tmp).map_err(|e| format!("建立資料夾失敗：{e}"))?;
+    let _ = std::fs::remove_dir_all(tmp);
+    std::fs::create_dir_all(tmp).map_err(|e| format!("建立資料夾失敗：{e}"))?;
     let mut n = 0;
     let res = (|| -> Result<(), String> {
         for entry in archive.entries().map_err(|e| format!("讀壓縮檔失敗：{e}"))? {
@@ -43,18 +42,18 @@ pub(crate) fn extract_engine(tar_path: &Path, dest: &Path) -> Result<usize, Stri
             }
             n += 1;
         }
-        if !usable(&tmp) {
+        if !usable(tmp) {
             return Err("壓縮檔裡找不到辨識引擎。".into());
         }
         Ok(())
     })();
     if let Err(e) = res {
-        let _ = std::fs::remove_dir_all(&tmp);
+        let _ = std::fs::remove_dir_all(tmp);
         return Err(e);
     }
     let _ = std::fs::remove_dir_all(dest);
-    std::fs::rename(&tmp, dest).map_err(|e| {
-        let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::rename(tmp, dest).map_err(|e| {
+        let _ = std::fs::remove_dir_all(tmp);
         format!("安裝引擎失敗：{e}")
     })?;
     Ok(n)
@@ -102,7 +101,7 @@ mod tests {
             &[("whisper-cli", b"#!/bin/sh\ncat \"$(dirname \"$0\")/libwhisper.so.1\" \"$(dirname \"$0\")/libggml.so\""), ("libwhisper.so.1.9.5", lib), ("libggml.so.0.26.0", lib), ("whisper-server", b"x"), ("sub/libx.so", b"x")],
             &[("libwhisper.so.1", "libwhisper.so.1.9.5"), ("libwhisper.so", "libwhisper.so.1"), ("libggml.so", "libggml.so.0"), ("libggml.so.0", "libggml.so.0.26.0")],
         );
-        assert_eq!(extract_engine(&tp, &dest).unwrap(), 7);
+        assert_eq!(extract_engine(&tp, &d.path().join("half"), &dest).unwrap(), 7);
         let out = std::process::Command::new(dest.join("whisper-cli")).no_window().output().unwrap();
         assert_eq!((out.status.success(), out.stdout.as_slice()), (true, &b"real libraryreal library"[..]));
         assert!(!dest.join("whisper-server").exists() && !dest.join("sub").exists());
@@ -114,7 +113,7 @@ mod tests {
         let (tp, dest) = (d.path().join("e.tgz"), d.path().join("engine"));
         for to in ["/etc/passwd", "lib/../../x", "../x", "whisper-server"] {
             make_tar(&tp, &[("whisper-cli", b"x"), ("libwhisper.so.1", b"x")], &[("libggml.so", to)]);
-            assert!(extract_engine(&tp, &dest).is_err(), "{to}");
+            assert!(extract_engine(&tp, &d.path().join("half"), &dest).is_err(), "{to}");
             assert!(!dest.exists() && !d.path().join("engine.tmp").exists(), "{to}");
         }
     }
