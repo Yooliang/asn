@@ -263,7 +263,7 @@ async fn _2874_收件匣模式_已登記視窗的程序不再列第二次() {
     assert_eq!(names, vec!["家用-收件匣", "家-甲", "claude #1", "claude #4000000001"], "{body}");
 }
 
-async fn wait_until(mut f: impl FnMut() -> bool) -> bool {
+pub(super) async fn wait_until(mut f: impl FnMut() -> bool) -> bool {
     for _ in 0..200 {
         if f() {
             return true;

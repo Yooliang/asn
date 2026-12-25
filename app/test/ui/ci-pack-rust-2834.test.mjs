@@ -39,7 +39,7 @@ test('#2834 合併包與主線都跑 Rust 單元測試和金鑰庫整合測試�
 
 test('#2834 守門本身會紅：退回只在主線跑、換分支名、主線不跑、每張 PR 都跑', () => {
   const src = read()
-  const conds = src.split('\n').filter(l => l.includes(PACK_PART)).map(l => l.trim())
+  const conds = src.split('\n').filter(l => l.trim().startsWith('if:') && l.includes(PACK_PART)).map(l => l.trim())
   assert.equal(conds.length, 2, '找不到兩個步驟的條件，壞例子無從替換')
   assert.equal(conds[0], conds[1])
   const bad = to => problems(src.replaceAll(conds[0], () => to))

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { describe, decide } from '../collector/pack-lib.mjs';
 import { readView } from '../collector/pack.mjs';
-import { full, M0, mainCommit, overview, pass, pr, say, sha, world } from '../test-helpers/pack-world.mjs';
+import { full, M0, mainCommit, overview, pass, pr, say, sha, TEN, world } from '../test-helpers/pack-world.mjs';
 
 const FLOW = '.github/workflows/a.yml';
 const BY_HAND = /這張要人工合/;
@@ -17,8 +17,8 @@ async function opened(prs, opt) {
 }
 
 test('改到檢查流程的那張跳過並寫明要人工合，其他照常開包', async () => {
-  const { w } = await opened([...full({ 12: pr(12, { files: ['app/a.mjs', FLOW] }) }), pr(16)], { workflows: false });
-  assert.deepEqual(members(w), [11, 13, 14, 15, 16]);
+  const { w } = await opened([...full({ 12: pr(12, { files: ['app/a.mjs', FLOW] }) }), pr(21)], { workflows: false });
+  assert.deepEqual(members(w), [...TEN.filter((n) => n !== 12), 21]);
   assert.ok(w.logs.some((l) => l.includes('跳過 #12') && BY_HAND.test(l)));
 });
 
@@ -28,23 +28,23 @@ test('搬進來、刪掉檢查流程的檔案也算；檔案太多看不完整�
   const many = pr(13);
   const big = { ...many, files: { ...many.files, totalCount: 101 } };
   const elsewhere = pr(14, { files: [{ path: 'app/b.mjs', changeType: 'RENAMED' }] });
-  const rest = [pr(16), pr(17), pr(18), pr(19)];
+  const rest = [16, 17, 18, 19, 20, 21, 22, 23, 24].map((n) => pr(n));
   const { picked, skipped } = decide({ prs: [moved, deleted, big, elsewhere, ...rest], commits: [mainCommit(M0)] }, null, { workflows: false });
-  assert.deepEqual(picked.map((p) => p.number), [14, 16, 17, 18, 19]);
+  assert.deepEqual(picked.map((p) => p.number), [14, 16, 17, 18, 19, 20, 21, 22, 23, 24]);
   assert.equal(skipped.length, 3);
   for (const s of skipped) assert.match(s.why, BY_HAND);
 });
 
 test('工作機的身分不受影響：改到檢查流程的照樣進包', async () => {
   const { w } = await opened(full({ 12: pr(12, { files: [FLOW] }) }));
-  assert.deepEqual(members(w), [11, 12, 13, 14, 15]);
+  assert.deepEqual(members(w), TEN);
 });
 
 test('併的時候 GitHub 才說不准：只跳過那張，不停整包；主線動過也不再試，等它換版', async () => {
-  const six = [...full(), pr(16)];
-  const { w, p } = await opened(six, { workflows: false, deny: { [sha(2)]: DENIED } });
-  await p.round(overview(six));
-  assert.deepEqual(members(w), [11, 13, 14, 15, 16]);
+  const eleven = [...full(), pr(21)];
+  const { w, p } = await opened(eleven, { workflows: false, deny: { [sha(2)]: DENIED } });
+  await p.round(overview(eleven));
+  assert.deepEqual(members(w), [...TEN.filter((n) => n !== 12), 21]);
   assert.equal(w.logs.some((l) => l.startsWith('ERROR')), false);
   w.state = { ...w.state, pack: null };
   w.refs.clear();
@@ -73,10 +73,10 @@ test('最後合進主線時 GitHub 不准：停住並通知，不一直重試', 
 
 test('還有留言的人沒認完：不進包；已經在包裡的先不合', async () => {
   const flooded = (n, who, count) => pr(n, { comments: [pass(sha(n % 10), 'asn甲', 1), pass(sha(n % 10), 'asn乙', 2), ...Array.from({ length: count }, (_, i) => pass(sha(n % 10), 'x', 3, `${who}${i}`))] });
-  const { w, p } = await opened([...full({ 12: flooded(12, '路人', 12) }), pr(16)]);
-  assert.deepEqual(members(w), [11, 13, 14, 15, 16]);
+  const { w, p } = await opened([...full({ 12: flooded(12, '路人', 12) }), pr(21)]);
+  assert.deepEqual(members(w), [...TEN.filter((n) => n !== 12), 21]);
   assert.ok(w.logs.some((l) => /跳過 #12：還在確認/.test(l)));
-  const later = [flooded(11, '外人', 25), pr(13), pr(14), pr(15), pr(16), w.packNode()];
+  const later = [...full({ 11: flooded(11, '外人', 25), 12: null }), pr(21), w.packNode()];
   for (let i = 0; i < 2; i += 1) await p.round(overview(later));
   assert.equal(did(w, 'PUT', /merge$/).length, 0);
   await p.round(overview(later));
