@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { mountComponent } from '../helpers/render.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
-import { LAUNCH_PREFS_UNREAD, bumpRecentCwd, launchPrefsToSave, maxPerHourInput, normalizeLaunchPrefs } from '../../ui/lib/launch/launch-prefs.mjs'
+import { LAUNCH_PREFS_UNREAD, bumpRecentCwd, clampMaxPerHour, launchPrefsToSave, normalizeLaunchPrefs } from '../../ui/lib/launch/launch-prefs.mjs'
+import { numberBoxValue } from '../../ui/lib/settings/number-box.mjs'
 
 const src = fs.readFileSync(new URL('../../ui/pages/list/launch-state.mjs', import.meta.url), 'utf8')
 const cut = (from, to) => { const i = src.indexOf(from), j = src.indexOf(to, i); assert.ok(i >= 0 && j > i, `${from} … ${to}`); return src.slice(i, j).replaceAll('export ', '') }
@@ -79,7 +80,7 @@ test('#7390 設定檔壞掉照舊可以改；存失敗時畫面回到原本的�
 })
 
 test('#7390 每小時上限：超出範圍顯示實際存的、清空回原本的數字；讀不到時不寫「還沒有加入資料夾」', async t => {
-  assert.deepEqual(['99', '-3', '7.6', '', '  '].map(v => maxPerHourInput(v, 20)), [20, 1, 8, 20, 20])
+  assert.deepEqual(['99', '-3', '7.6', '', '  '].map(v => numberBoxValue(v, 20, clampMaxPerHour)), [20, 1, 8, 20, 20])
   const launch = { tools: [], cwdList: [], cwdSuggest: [], cwdMsg: '', msg: '', maxPerHour: 20, claudeRemoteControl: false, unread: true }
   let st = null
   const m = mountComponent(SettingsPanel, V => ({ catKey: 'security', caps: capsDesktop, st: st = V.reactive({ launch, bridge: null, accounts: null }) }))
