@@ -193,7 +193,7 @@ const GATE_ORIGINS = [...WEB_ORIGINS, ...LIFF_ORIGINS];
 const CONSOLE_ORIGINS = consoleOrigins((k) => Deno.env.get(k));
 const putExploreImage = async (name: string, bytes: Uint8Array, mime: string) => {
   const { error } = await db.storage.from("explore").upload(name, bytes, { contentType: mime, upsert: true });
-  if (error) console.error("explore image upload", error.message);
+  if (error) console.error("explore image upload failed");
   return !error;
 };
 

@@ -470,7 +470,6 @@ async function forwardSite(req, u) {
   return fetch(SITE + u.pathname + u.search, { method: req.method, headers, redirect: 'manual' })
 }
 
-const SUPABASE = 'https://etccgmkrosbzpltudlgt.supabase.co'
 const EXPLORE_CONTENT = '/explore/content.json'
 const EXPLORE_IMAGE = /^\/explore\/img\/([a-z0-9][a-z0-9_-]{0,60}\.(webp|png))$/
 const EXPLORE_IMAGE_TYPES = { webp: 'image/webp', png: 'image/png' }
