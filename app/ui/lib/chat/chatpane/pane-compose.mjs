@@ -11,7 +11,7 @@ import { KEYS_TEXT, joinWrapped, findLoginUrls, findNumberedOptions, numberKeys,
 import { loginNote, warnKind } from '../../call/head-tone.mjs'
 import { displayOnlyHint, isDisplayOnly, remoteComposeOn } from '../../partner/display-only.mjs'
 import { keepScroll, olderNote, rearmed, wantsOlder } from '../scrollback.mjs'
-import { composeFieldHeight, lineRows } from '../line-chat.mjs'
+import { DAY_CHECK_MS, composeFieldHeight, lineRows, sameDay } from '../line-chat.mjs'
 import { linkRefs, parseRepo, refRange } from '../msg-ref.mjs'
 import { withCodeCopy } from '../copy-actions.mjs'
 import { focusComposeNow } from './focus.mjs'
@@ -39,12 +39,10 @@ export function usePaneCompose({
     const reopenPartner = () => { abEl.value?.restartPartner?.() }
     const localCompose = computed(() => termShown.value && Boolean(props.termViewApi?.input) && !displayOnly.value)
     const termCompose = computed(() => remoteCompose.value || localCompose.value)
-    // 提示字上寫的「那台電腦」名：別台的終端才有（本機夥伴的 device 也會有值，是自己這台的名字，所以本機那一支不傳，見 composeHint）
     const termMachine = computed(() => props.friend?.device || props.friend?.machine || props.friend?.nodeName || '')
-    const composeHint = computed(() => (composeLocked.value ? displayOnlyHint(props.friend) : termCompose.value ? (remoteCompose.value ? (inputPhase.value !== 'typing' ? composeRemoteHint(termViewName.value, termMachine.value) : composeTermHint(termViewName.value, termMachine.value)) : composeTermHint(termViewName.value)) : composePlaceholder(props.winMode)))
+    const composeHint = computed(() => (composeLocked.value ? displayOnlyHint(props.friend) : termCompose.value ? (remoteCompose.value ? (inputPhase.value !== 'typing' ? composeRemoteHint(termViewName.value, termMachine.value) : composeTermHint(termViewName.value, termMachine.value)) : composeTermHint(termViewName.value)) : props.placeholder || composePlaceholder(props.winMode)))
     const composeTitle = computed(() => (composeLocked.value ? displayOnlyHint(props.friend) : termCompose.value ? '' : composeHintTitle(props.winMode)))
     const sendLabel = computed(() => (termCompose.value ? SEND_LABEL_TERM : SEND_LABEL))
-    // 終端模式（#1642）：輸入列只留輸入框、送出和麥克風，「＋」與表情、震動、傳照片、傳檔案、截圖都不顯示；切進終端時把已展開的選單收起來，切回對話照舊
     watch(termCompose, on => { if (on) { plusOpen.value = false; pickerOpen.value = false } })
     const collapsed = computed(() => isCollapsed(props.dpMode, props.dpCollapsed))
     const classes = computed(() => paneClasses({ dpMode: props.dpMode, bubble: props.bubble, collapsed: props.dpCollapsed, toolbar: props.toolbar }))
@@ -57,21 +55,17 @@ export function usePaneCompose({
     const foldLocked = computed(() => props.dpLocked && collapsed.value)
     const foldTip = computed(() => (foldLocked.value ? SIDE_FOLD_LOCK_TIP : collapsed.value ? '展開大頭貼' : '收起大頭貼'))
     const lay = k => msgLayout(k, { dpMode: props.dpMode, bubble: props.bubble })
-    // LINE 外觀：每則的「連續訊息／日期膠囊」旗標（lib/chat/line-chat.mjs）；其他外觀不算
     const isLine = computed(() => props.skin === 'line')
-    // LINE 電腦版（#1527）：工具列固定成輸入框上方的一排圖示（表情、附件／圖片、截圖、通話…），輸入框左邊不再有「＋」和圖片鈕，所以也不用「＞」收合
     const lineRow = computed(() => isLine.value && !props.noBar)
     const dayNow = ref(Date.now())
+    const turnDay = () => { const t = Date.now(); if (!sameDay(dayNow.value, t)) dayNow.value = t }
     let dayTimer = 0
-    const armDay = () => {
-      const n = new Date()
-      const next = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 0, 0, 1).getTime()
-      dayTimer = setTimeout(() => { dayNow.value = Date.now(); armDay() }, Math.max(1000, next - n.getTime()))
-    }
-    onMounted(armDay)
     let offDay = null
-    onMounted(() => { offDay = props.screen?.onVisibility(() => { if (props.screen.visible()) dayNow.value = Date.now() }) })
-    onBeforeUnmount(() => { clearTimeout(dayTimer); if (typeof offDay === 'function') offDay() })
+    onMounted(() => {
+      dayTimer = setInterval(turnDay, DAY_CHECK_MS)
+      offDay = props.screen?.onVisibility(() => { if (props.screen.visible()) turnDay() })
+    })
+    onBeforeUnmount(() => { clearInterval(dayTimer); if (typeof offDay === 'function') offDay() })
     const lrows = computed(() => lineRows(props.log, { now: dayNow.value, friendNick: props.friend?.nick }))
     const rkeys = computed(() => rowKeys(props.log))
     const follow = useFollowLatest(msgsEl)

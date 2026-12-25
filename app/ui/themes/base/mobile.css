@@ -209,6 +209,7 @@
 .m-chat .composer .composer-send{align-self:flex-end;min-width:68px;min-height:44px;border-radius:10px;font-size:16px}
 .m-chat .picker{grid-template-columns:repeat(6,1fr);left:8px;right:8px}
 .m-chat .picker button{height:44px;font-size:22px}
+.m-chat .toolbar:has(> .picker){overflow:visible}
 .m-body .photo-viewer .pv-btn{min-height:44px;padding:0 var(--sp-4)}
 .m-chat .filecard{min-height:44px}
 .m-chat .att-acts button{min-height:32px;padding:6px 10px}

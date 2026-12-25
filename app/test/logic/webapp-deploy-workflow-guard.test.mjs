@@ -142,7 +142,7 @@ test('#4412 接發版那支的名稱跟 asn-release.yml 的 name: 一字不差�
 test('#4412 PR 事件絕不進真部署：真部署只在發版成功或主線手動觸發、開關打開時跑，逐條拿掉或放寬會紅', () => {
   assert.ok(flagged(mutate("(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')", "(github.event_name == 'pull_request')"), /PR 事件絕不能進真部署|webapp-deploy 的 if/))
   assert.ok(flagged(mutate("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'", "github.event_name != 'workflow_run'"), /webapp-deploy 的 if/))
-  for (const cond of ["vars.ASN_WEBAPP_DEPLOY == 'on' && (", `${RUN}.conclusion == 'success' && `, `${RUN}.event == 'push' && `, ` && ${RUN}.head_repository.full_name == github.repository`, " && github.ref == 'refs/heads/main'"]) {
+  for (const cond of ["vars.ASN_WEBAPP_DEPLOY == 'on' && (", `${RUN}.conclusion == 'success' && `, `${RUN}.event == 'push' && `, ` && ${RUN}.head_repository.full_name == github.repository`, "'workflow_dispatch' && github.ref == 'refs/heads/main'"]) {
     const to = cond === "vars.ASN_WEBAPP_DEPLOY == 'on' && (" ? '(' : ''
     assert.ok(flagged(mutate(cond, to), /webapp-deploy 的 if/), cond)
   }
