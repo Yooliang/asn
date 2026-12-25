@@ -350,7 +350,23 @@ fn 移除_失敗情形() {
     assert!(f.read_marker().is_some(), "失敗不清記錄，使用者可以再試");
 }
 
-// ---- 真的執行器：輸出量與逾時（Gemini 審查指出：只輪詢 try_wait 不讀管線，輸出超過管線緩衝區子程序就卡死）----
+#[test]
+fn _7751_失敗時畫面只有白話_pi_的原文不帶出來() {
+    let f = FakeFiles::new(&[EXT], &[EXT]);
+    f.write_marker(EXT).unwrap();
+    let mut pi = pi_for(&f);
+    pi.fail_remove = true;
+    assert_eq!(remove_in_words(Path::new("pi"), Some(ext()), &pi, &f), Err(REMOVE_FAILED.to_string()));
+    let f = FakeFiles::new(&[], &[]);
+    let mut pi = pi_for(&f);
+    pi.fail_install = true;
+    assert_eq!(install_in_words(Path::new("pi"), ext(), false, &pi, &f), Err(INSTALL_FAILED.to_string()));
+    let mut liar = pi_for(&f);
+    liar.lie = true;
+    assert_eq!(install_in_words(Path::new("pi"), ext(), false, &liar, &f), Err(INSTALL_FAILED.to_string()), "資料夾位置也不帶出來");
+    assert_eq!(install_in_words(Path::new("pi"), ext(), false, &pi_for(&f), &f), Ok(()));
+}
+
 #[cfg(windows)]
 fn ps(script: &str) -> Vec<String> {
     vec!["-NoProfile".into(), "-Command".into(), script.into()]

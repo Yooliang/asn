@@ -51,8 +51,8 @@ export function piSetupView(raw, ui = {}) {
     lines,
     consent: confirm ? PI_SETUP_TEXT.consent : '',
     msg: typeof ui.msg === 'string' ? ui.msg : '',
+    failed: ui.failed === true,
     busy,
-    // 哪些按鈕要出現（畫面各自對應固定的指令，不用動態 op，守門測試才對得上）
     showAsk: !s.installed && !confirm && s.ext,
     showAgree: confirm && s.ext,
     showCancel: confirm,
