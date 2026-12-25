@@ -1,4 +1,3 @@
-//! 視窗窄、或游標停在要打字那一格時的提問框（#7801）。畫面取自真的 Claude Code 2.1.358（寬 40、60、80），只改了題目的字。
 use super::*;
 use ClaudeScreenKind as K;
 
@@ -6,7 +5,6 @@ fn nums(text: &str) -> Vec<u32> {
     phone_options_full(&classify(text).unwrap()).iter().map(|o| o.n).collect()
 }
 
-/// 題目裡的「Type something」都不能帶過去，也不能多出頁尾
 fn shown(text: &str) -> String {
     let t = phone_text(text).unwrap().text;
     assert!(!t.contains("Type something") && !t.contains("esc to cancel") && !t.contains("Vim"), "{t}");
