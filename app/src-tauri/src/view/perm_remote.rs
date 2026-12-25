@@ -485,11 +485,12 @@ mod live {
         let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + tick_every, tick_every);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut last_take = std::time::Instant::now();
+        let mut polls = relay.link.polls.watch();
         loop {
             tokio::select! {
                 _ = ticker.tick() => {
                     if signed_in() {
-                        let take_due = should_take(true, last_take.elapsed().as_secs(), tracker.take_every_secs(), false);
+                        let take_due = should_take(true, last_take.elapsed().as_secs(), polls.every(crate::poll_pace::Poll::Command, std::time::Duration::from_secs(tracker.take_every_secs())).as_secs(), false);
                         if tick(relay.as_ref(), &terms, &data_dir, &mut tracker, take_due).await {
                             last_take = std::time::Instant::now();
                         }
@@ -498,9 +499,9 @@ mod live {
                         publish_asked(Vec::new());
                     }
                 }
-                _ = wake.notified() => {
+                why = async { tokio::select! { _ = wake.notified() => "門鈴叫醒", _ = polls.refill() => "保底回到原節奏" } } => {
                     if signed_in() && should_take(tracker.has_active(), last_take.elapsed().as_secs(), tracker.take_every_secs(), true) {
-                        elog!("權限框：門鈴叫醒，立刻領取手機的決定");
+                        elog!("權限框：{why}，立刻領取手機的決定");
                         if take_step(relay.as_ref(), &terms, &data_dir, &mut tracker).await {
                             last_take = std::time::Instant::now();
                         } else {
