@@ -15,7 +15,6 @@ fn again(done: usize) -> String {
 }
 
 impl Core {
-    /// 視窗主動寄信（代寄）：寄件人是這個視窗
     pub(super) async fn send_new(&mut self, from: &str, h: &SendHead) {
         if h.body.is_empty() {
             self.log.line(&format!("new mail from {from} to {} dropped: empty body", h.to_node));
@@ -55,7 +54,6 @@ impl Core {
         self.engines.as_ref().is_some_and(|e| e.windows().iter().any(|w| w.name == name))
     }
 
-    /// 回信寄不出去的通知：收件人、回的是哪封信、怎麼重寄（#1135）
     pub(super) fn tell_reply_failed(&mut self, from: &str, o: &Origin, text: &str, done: usize) {
         let to = if o.from_agent.is_empty() { o.from_node.clone() } else { format!("{}/{}", o.from_node, o.from_agent) };
         let head = head_of(text);
@@ -63,9 +61,6 @@ impl Core {
         self.tell_window(self.partner_at(from).as_ref(), &format!("[收發室] 你剛才的回信沒有寄出去（寄送失敗）：收件人 {to}，回的是信件 {}。{}，第一行寫 [RELAY 寄信] to={to} re={} reply=no（要等對方回信就寫 reply=yes）。（這是系統通知，不用回覆。）內文開頭：{head}", o.id, again(done), o.id));
     }
 
-    /// 群組回信貼不進去（後台拒絕、寄太快 429、連線或後台出錯）：不默默丟掉，也不自動重貼（#1135）。
-    /// 一般視窗：告訴那個視窗，要重寄請再傳一次。引擎視窗（內建通道工作者）：通知觸發這則回覆的人，每則群組訊息只通知一次。
-    /// 觸發者只有真人帳號或查不到時，只記 log（沒有可寄的節點）
     pub(super) async fn tell_room_reply_failed(&mut self, from: &str, id: &str, err: &str, left: (usize, &str)) {
         let why = room_post_reason(err);
         if !self.is_engine_window(from) {
@@ -257,7 +252,6 @@ impl Core {
             let ok = posted.is_ok();
             match &posted {
                 Ok(()) => self.corr_note(self.partner_seen(from).as_ref(), Dir::Replied, from, &format!("群組 {}", r.id), &o.id, &text, &[]),
-                // 不能默默丟掉（#1135）：不自動重貼（後台沒有去重，可能貼兩次），只告訴人
                 Err(e) => self.tell_room_reply_failed(from, &o.id, e, (left.0, &left.1)).await,
             }
             self.log.line(&format!("room reply from {from} -> room={} #{} posted={ok}", r.id, r.seq));
@@ -290,8 +284,6 @@ impl Core {
             outbox::ReplyOutcome::Stored => {}
             outbox::ReplyOutcome::Failed => {
                 if !deferred && !self.is_engine_window(from) {
-                    // 後台明確拒絕：不能默默丟掉，告訴那個視窗，讓它自己決定要不要重寄（#1135）。
-                    // 寄回成功才 ack 的（Aegis、內建通道）信還留在信箱或另有處理，引擎視窗收到通知會白跑一輪，這兩種先不通知
                     self.tell_reply_failed(from, &o, &left.1, left.0);
                 }
             }
