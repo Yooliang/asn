@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { iconShapes } from '../../ui/lib/chat/line-icons.mjs'
-import { EXPLORE_ALL, exploreCats, exploreDay, exploreNote, goodsIcon, goodsOf, hasAffiliate, isOwnSource, newsIcon, newsMeta, newsOf, priceText } from '../../ui/lib/explore/explore-view.mjs'
+import { EXPLORE_ALL, exploreCats, exploreDay, exploreNote, goodsIcon, goodsOf, hasAffiliate, isOwnSource, newsIcon, newsMeta, exploreNews, priceText } from '../../ui/lib/explore/explore-view.mjs'
 
 const NOW = new Date(2026, 11, 24, 12, 0).getTime()
 
@@ -33,10 +33,10 @@ test('自己的來源不用再標看原文；沒有網址不會壞', () => {
 
 test('還沒有內容時，分類只有全部，消息和商品是空的', () => {
   assert.deepEqual(exploreCats(null).map(c => [c.key, c.icon]), [[EXPLORE_ALL, 'tiles']])
-  assert.deepEqual([newsOf(null, EXPLORE_ALL), goodsOf(null)], [[], []])
+  assert.deepEqual([exploreNews(null, EXPLORE_ALL), goodsOf(null)], [[], []])
   const data = { newsCats: [{ key: 'learn', label: '教學', sub: '' }], news: [{ category: 'ai' }, { category: 'learn' }], products: [{ category: 'food', affiliate: false }, { category: 'life', affiliate: true }] }
   assert.deepEqual(exploreCats(data)[1], { key: 'learn', label: '教學', sub: '', icon: 'guide' })
-  assert.deepEqual([newsOf(data, EXPLORE_ALL).length, newsOf(data, 'learn').length, goodsOf(data).length, goodsOf(data, 'food').length], [2, 1, 2, 1])
+  assert.deepEqual([exploreNews(data, EXPLORE_ALL).length, exploreNews(data, 'learn').length, goodsOf(data).length, goodsOf(data, 'food').length], [2, 1, 2, 1])
   assert.deepEqual([hasAffiliate(data.products), hasAffiliate(goodsOf(data, 'food'))], [true, false])
 })
 
