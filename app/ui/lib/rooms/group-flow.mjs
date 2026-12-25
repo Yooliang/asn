@@ -6,7 +6,7 @@ const blank = () => ({
   name: '', picks: [], choices: [],
   target: null, seed: SEED_DEFAULT, lead: '', preview: [], step: '', link: null, copied: '', aiNote: '', sentNote: '', askCards: '', execCards: '', cardsNote: '', sentCards: null,
   input: '', code: '', join: null,
-  roomId: '', roomName: '', newName: '', members: [], addable: [], host: false, external: false, leaving: false, focusAdd: false, removing: '',
+  roomId: '', roomName: '', listName: '', newName: '', members: [], addable: [], host: false, external: false, leaving: false, focusAdd: false, removing: '',
 })
 
 export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends, getRoom, logOf, reactive = x => x, web = false }) {
@@ -119,7 +119,8 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
   function loadManage() {
     const r = getRoom(state.roomId)
     if (!r) { state.members = []; state.addable = []; return }
-    state.roomName = String(r.name || '未命名的群組')
+    const listed = String(r.name || '未命名的群組')
+    if (listed !== state.listName) state.roomName = state.listName = listed
     state.members = memberRows(r.members)
     state.addable = addableAi(getFriends(), r.members)
     state.host = r.is_host === true; state.external = r.external === true
@@ -128,6 +129,14 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     reset({ view: 'manage', roomId, focusAdd })
     loadManage()
     state.newName = state.roomName
+  }
+  function syncManage() {
+    if (state.view !== 'manage' || state.busy) return
+    if (!getRoom(state.roomId)) { close(); return }
+    const { roomName: before, newName: typed } = state
+    loadManage()
+    if (typed === before) state.newName = state.roomName
+    if (state.removing && !state.members.some(m => m.ref === state.removing)) state.removing = ''
   }
   const afterChange = async () => { await refreshRooms(); loadManage() }
   const canRename = () => {
@@ -175,5 +184,5 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     close()
   })
 
-  return { state, close, openCreate, togglePick, createProblem, submitCreate, openInvite, setSeed, confirmInvite, copyLink, revokeInvite, openJoin, lookup, acceptInvite, openManage, canRename, rename, addAi, removeAi, setAllow, askLeave, cancelLeave, leave, canRemove, askRemove, cancelRemove, removeMember, web, INVITE_NOTE }
+  return { state, close, openCreate, togglePick, createProblem, submitCreate, openInvite, setSeed, confirmInvite, copyLink, revokeInvite, openJoin, lookup, acceptInvite, openManage, syncManage, canRename, rename, addAi, removeAi, setAllow, askLeave, cancelLeave, leave, canRemove, askRemove, cancelRemove, removeMember, web, INVITE_NOTE }
 }
