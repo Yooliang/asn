@@ -91,6 +91,7 @@ test('接線守門：算不算讀了問「在不在看」，回到視窗時兩�
   const l = jsSource('ui/pages/list/list.js')
   assert.ok(l.includes('isChatWatched: chatWatchedId'))
   assert.ok(l.includes('watched: rid => chatWatchedId(roomChatId(rid))'))
+  assert.ok(l.includes('chatWatchedId = chatSeenBy(() => windowApi.mainWatched(), id => windowApi.chatWatched(id))'), '整合問主視窗、分離問那段對話自己的視窗')
   assert.ok(l.includes("window.addEventListener('focus', readActive)"), '整合模式回到主視窗')
   assert.ok(l.includes("c.op === 'read') readNow(c.id)"), '分離的對話視窗回到前面')
   assert.match(fs.readFileSync(new URL('../../ui/pages/list/chat-open.mjs', import.meta.url), 'utf8'), /import \{[^}]*\breadNow\b[^}]*\} from '\.\/core-roster\.mjs'/)
