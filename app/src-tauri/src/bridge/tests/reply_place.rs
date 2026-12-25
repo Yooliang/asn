@@ -148,3 +148,15 @@ async fn 別的視窗引用了不是給它的那封_照舊回到它自己在等�
     h.core.on_worker_line(res(&reply_block("T-乙", &format!("[回覆 id={} → 對方]\n好了", uid(5)))), T0 + 2).await;
     assert_eq!(told(&h), [(uid(1), "好了".to_string())]);
 }
+
+#[tokio::test]
+async fn 不用回的信交給視窗後收發室重開_視窗才回_照樣寄給那封信的寄件人() {
+    let mut h = harness(&[("T-甲", "idle")]).await;
+    h.forward(mail(1, json!({"to_agent": "T-甲"})), T0).await;
+    h.forward(mail(5, json!({"to_agent": "T-甲", "from_agent": "W-會計", "expects_reply": false})), T0 + 1).await;
+    let mut again = new_core(&h.fr, h.work.path(), h.sessions.path(), Arc::new(FakeSink::default()), T0 + 60_000);
+    again.refresh_roster(T0 + 60_000).await;
+    again.on_worker_line(res(&reply_block("T-甲", &format!("[回覆 id={} → 對方]\n金額好像不對", uid(5)))), T0 + 60_001).await;
+    let s = h.fr.sent();
+    assert_eq!(s.iter().map(|m| (m["reply_to"].as_str().unwrap(), m["to_agent"].as_str().unwrap())).collect::<Vec<_>>(), [(uid(5).as_str(), "W-會計")]);
+}
