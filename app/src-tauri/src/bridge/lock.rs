@@ -183,12 +183,13 @@ mod tests {
     #[test]
     #[cfg(target_os = "linux")]
     fn 用發版檔名跑的橋還在_第二個拿不到位置() {
+        use crate::nowin::NoWindow;
         use std::os::unix::{fs::symlink, process::CommandExt};
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
         let exe = dir.join("asn-bridge_0.4.15_linux_x86_64");
         symlink("/bin/sleep", &exe).unwrap();
-        let mut held = std::process::Command::new(&exe).arg0("sleep").arg("60").spawn().unwrap();
+        let mut held = std::process::Command::new(&exe).arg0("sleep").arg("60").no_window().spawn().unwrap();
         std::fs::write(pid_file(dir), held.id().to_string()).unwrap();
         let got = BridgeLock::acquire(dir, std::process::id(), holder_alive(dir));
         let _ = held.kill();
