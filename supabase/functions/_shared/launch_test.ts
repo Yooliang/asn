@@ -246,6 +246,11 @@ Deno.test("#2353 sanitizePiModels：改用統一型號規則，a//b、a/.. 被�
   assertEquals(sanitizePiModels([{ provider: "a//b", model: "x" }, { provider: "p", model: "a/.." }, { provider: "openrouter", model: "meta/llama-3" }]), [{ provider: "openrouter", model: "meta/llama-3" }]);
 });
 
+Deno.test("#6999 sanitizePiModels：會不會思考照布林值留著，舊電腦沒帶就不補、別的型別丟掉", () => {
+  const m = { provider: "openai-codex", model: "gpt-6" };
+  assertEquals(sanitizePiModels([{ ...m, thinking: true }, { ...m, thinking: false }, m, { ...m, thinking: "yes" }, { ...m, thinking: 1, token: "x" }]), [{ ...m, thinking: true }, { ...m, thinking: false }, m, m, m]);
+});
+
 Deno.test("本人簽章：有簽章才帶 p_signed_user（launch、launchers）；沒簽章與以前完全相同（不多帶任何參數）", async () => {
   const USER = "22222222-2222-2222-2222-222222222222";
   const a = fakeDeps();
