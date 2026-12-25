@@ -270,8 +270,11 @@ export function usePaneTalk({
       emit('send', dupCloseText(w.pid))
     }
     const dupPressed = (m, i) => dupDone.value.has(msgKey(m, i))
+    const takeCompose = () => { if (props.active) focusComposeNow(composeEl) }
     onMounted(() => {
-      scrollDown(); if (props.active) focusComposeNow(composeEl)
+      scrollDown()
+      if (composeEl.value) takeCompose()
+      else { const later = watch(composeEl, el => { if (el) { later.stop(); takeCompose() } }, { flush: 'post' }) }
       if (props.shotApi) props.shotApi.supported().then(v => { shotOk.value = v === true }).catch(() => {})
       window.addEventListener('keydown', onKey)
     })
