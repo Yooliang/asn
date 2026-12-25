@@ -30,7 +30,7 @@ test('存檔補下載標記：attach::save_as 寫檔成功之後、回傳之前�
   const body = attach.slice(start, attach.indexOf('pub fn data_url(', start))
   assert.ok(body.length > 300, '切得到 save_as 本體')
   const fin = body.indexOf('let path = final_path(&chosen, &d.mime)?;')
-  const write = body.indexOf('std::fs::write(&path, &d.bytes)')
+  const write = body.indexOf('crate::settings::atomic::write(&path, &d.bytes, SAVED).map_err(')
   const mark = body.indexOf('crate::download_mark::mark_after_save(&path, &|m| elog!("{m}"));')
   const ret = body.indexOf('Ok(Some(path))')
   assert.ok(fin > 0 && write > fin, '先算出最終路徑、再寫檔')
