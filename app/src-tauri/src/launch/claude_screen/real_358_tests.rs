@@ -15,6 +15,7 @@ const CANCELLED: &str = shot!("login-cancelled");
 const REJECTED: &str = shot!("login-code-rejected");
 const REJECTED_FIRST_RUN: &str = shot!("first-run-code-rejected");
 const WEZ_REJECTED: &str = shot!("wez-login-code-rejected");
+const IDLE: &str = shot!("idle");
 const FINISHING: &str = shot!("login-finishing");
 const EXPIRED_BOX: &str = shot!("login-expired-box.ansi");
 const TYPED: &str = shot!("login-typed.ansi");
@@ -63,6 +64,16 @@ fn _7806_回覆和工具輸出裡的同一句話不算() {
         let text = EXPIRED.lines().map(|l| if l.starts_with('∷') { line } else { l }).collect::<Vec<_>>().join("\n");
         assert_eq!(kind(&text), None, "{line}");
     }
+    let done = IDLE.lines().position(|l| l.starts_with('✻')).unwrap();
+    let reply = IDLE.lines().position(|l| l.starts_with('●')).unwrap();
+    let with = |middle: &str| IDLE.lines().take(reply).chain(middle.lines()).chain(IDLE.lines().skip(done + 1)).collect::<Vec<_>>().join("\n");
+    for said in ["Not logged in · Please run /login", "Please run /login · API Error: 401 OAuth token has expired.", "Login reached its time limit · Please run /login"] {
+        let ran = format!("● Bash(claude -p 你好)\n  ⎿ \u{a0}{said}");
+        for tail in ["", "\n\n✢ Cogitating… (3s)", "\n  ⎿ \u{a0}Interrupted · What should Claude do instead?", "\n\n● 這台還沒登入"] {
+            assert_eq!(kind(&with(&format!("{ran}{tail}"))), None, "{said}{tail}");
+        }
+        assert_eq!(kind(&with(&format!("  ⎿ \u{a0}{said}"))), Some(ClaudeScreenKind::Login), "接在提問底下的是真的：{said}");
+    }
 }
 
 #[test]
@@ -107,6 +118,7 @@ fn _7806_授權碼沒被接受的那一頁_給一顆登入_不當成要打指令
         assert_ne!(shown.bind, menu.bind, "按下去會變成選登入方式：兩頁要分得開");
     }
     assert_eq!(kind(&REJECTED.replace("✘ OAuth error: ", "")), None);
+    assert_eq!(kind(&REJECTED.replace("✘ OAuth error: ", "✘ ")), None);
     assert_eq!(kind(&REJECTED.replace("Press Enter to retry", "Press Enter to continue")), None);
 }
 

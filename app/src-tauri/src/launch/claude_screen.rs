@@ -255,7 +255,7 @@ fn is_rule(line: &str) -> bool {
 
 fn notice_above_input(lines: &[&str]) -> Option<ClaudeScreen> {
     let start = lines.len().saturating_sub(NOTICE_LOOKBACK);
-    let login = (start..lines.len()).rev().find(|&i| is_login_notice(lines[i])).or_else(|| login_notice_row(lines));
+    let login = (start..lines.len()).rev().find(|&i| is_login_notice(lines, i)).or_else(|| login_notice_row(lines));
     let usage = usage_notice_row(lines);
     let kind = match (login, usage) {
         (None, None) => return None,
@@ -265,8 +265,12 @@ fn notice_above_input(lines: &[&str]) -> Option<ClaudeScreen> {
     Some(screen(kind, "", Vec::new(), 0, None, None))
 }
 
-fn is_login_notice(line: &str) -> bool {
+fn is_login_notice(lines: &[&str], i: usize) -> bool {
+    let line = lines[i];
     let t = line.trim_start();
+    if t.starts_with('⎿') && belongs_to_reply(lines, i) {
+        return false;
+    }
     let own = t.strip_prefix('⎿').or_else(|| line.strip_prefix(NOTICE_MARK));
     is_login_time_limit(t) || own.is_some_and(|body| is_login_error(body.trim_start()))
 }
@@ -277,7 +281,7 @@ fn input_row(lines: &[&str]) -> Option<usize> {
 
 fn login_notice_row(lines: &[&str]) -> Option<usize> {
     let above = &lines[..input_row(lines)? - 1];
-    (above.len().saturating_sub(LOGIN_LOOKBACK)..above.len()).rev().find(|&i| is_login_notice(above[i]) && !conversation_moved_on(&above[i + 1..]))
+    (above.len().saturating_sub(LOGIN_LOOKBACK)..above.len()).rev().find(|&i| is_login_notice(above, i) && !conversation_moved_on(&above[i + 1..]))
 }
 
 fn usage_notice_row(lines: &[&str]) -> Option<usize> {
