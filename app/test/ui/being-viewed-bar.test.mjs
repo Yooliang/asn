@@ -7,6 +7,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
+import { fakeFive } from '../helpers/fake-five.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
 import { BAR_PRIORITY, BAR_PRIORITY_MAX } from '../../ui/lib/status/bar-status.mjs'
 import { VIEWED_VERB, createViewedOpener, viewedBarLine, viewedBarShown, viewedIdsOf, viewedOpenTarget } from '../../ui/lib/term/term-viewed.mjs'
@@ -24,14 +25,6 @@ const F = (o = {}) => ({ id: 'M1/' + PID_A, node: 'M1', agent: 'a', nick: 'asn�
 const V = (o = {}) => ({ id: 'v1', who: '30家用（指紋 1a2b3c4d）', window: 'asn西川', input: false, partnerId: PID_A, ...o })
 const bar = m => m.find('.typing')
 const barText = m => bar(m).textContent.replace(/\s+/g, ' ').trim()
-
-function fakeFive() {
-  const real = { st: globalThis.setTimeout, ct: globalThis.clearTimeout }
-  const pending = new Map(), armed = []; let seq = 0
-  globalThis.setTimeout = (f, ms, ...a) => { if (ms > 4000 && ms <= 12000) { const id = `five-${++seq}`; pending.set(id, f); armed.push(ms); return id } return real.st(f, ms, ...a) }
-  globalThis.clearTimeout = id => { if (typeof id === 'string' && pending.has(id)) pending.delete(id); else real.ct(id) }
-  return { pending, armed, fire() { const fs = [...pending.values()]; pending.clear(); fs.forEach(f => f()) }, restore() { globalThis.setTimeout = real.st; globalThis.clearTimeout = real.ct } }
-}
 
 // 外殼：拿到 ChatPane 實例（直接呼叫 setRemoteBar、toggleTerm），收它發的 bar-record、viewed-stop
 let cp = null
