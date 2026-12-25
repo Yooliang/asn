@@ -171,8 +171,6 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             let screen = classify(&text);
             if screen.as_ref().is_some_and(login_rejected) {
                 verdict = Some(Err(LOGIN_CODE_REJECTED));
-            } else if login_done(&text) {
-                verdict = Some(Ok(()));
             } else if finishing_login(&text) {
                 gone = 0;
             } else if screen.is_some_and(|s| s.kind == ClaudeScreenKind::LoginCode) {
