@@ -140,6 +140,19 @@
    "split": null
   },
   {
+   "answer": "（佩佩（測試機） 傳送了一個震動）\n報告",
+   "name": "擁有者",
+   "split": {
+    "nudge": "（擁有者 傳送了一個震動）",
+    "rest": "報告"
+   }
+  },
+  {
+   "answer": "（甲）乙（丙 傳送了一個震動）",
+   "name": "擁有者",
+   "split": null
+  },
+  {
    "answer": "（小（良 傳送了一個震動）\nx",
    "name": "擁有者",
    "split": null
