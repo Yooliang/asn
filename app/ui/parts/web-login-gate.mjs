@@ -1,5 +1,6 @@
 import { AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { AsnLoginShell } from './login-shell.mjs'
+import { LOCK_NOTICE, LOCK_TITLE } from '../lib/web/web-login.mjs'
 import { PROVIDERS, WEB_LOGIN_GOING, WEB_LOGIN_SUB, errorText } from '../lib/account/login.mjs'
 
 export const AsnWebLoginGate = {
@@ -18,10 +19,10 @@ export const AsnWebLoginGate = {
       going.value = true; error.value = ''
       try { await props.start(key) } catch (e) { error.value = errorText(e); going.value = false }
     }
-    return { PROVIDERS, WEB_LOGIN_GOING, WEB_LOGIN_SUB, going, error, go }
+    return { locked: props.notice === LOCK_NOTICE, LOCK_TITLE, PROVIDERS, WEB_LOGIN_GOING, WEB_LOGIN_SUB, going, error, go }
   },
-  template: `<asn-login-shell heading="歡迎使用 ASN">
-    <p class="login-sub">{{ WEB_LOGIN_SUB }}</p>
+  template: `<asn-login-shell :heading="locked ? LOCK_TITLE : '歡迎使用 ASN'">
+    <p v-if="!locked" class="login-sub">{{ WEB_LOGIN_SUB }}</p>
     <asn-note v-if="notice" role="status">{{ notice }}</asn-note>
     <asn-button v-for="p in PROVIDERS" :key="p.key" class="login-btn" level="primary" :disabled="going" @click="go(p.key)">{{ p.label }}</asn-button>
     <asn-note v-if="going" role="status">{{ WEB_LOGIN_GOING }}</asn-note>
