@@ -12,7 +12,6 @@ pub enum WorkerEvent {
     Misrouted { id: String, expected: String, actual: String },
     /// Claude 額度用完（收發室 worker 自己的額度）。resets_at＝重置時間（秒，已驗過範圍；不明為 None），kind＝額度種類（只給 log）
     Quota { resets_at: Option<u64>, kind: String },
-    /// 收發室 worker 自己的 Claude 登入失效（result 是錯誤、文字是認證失敗）。這一輪沒有交出任何信：交辦中的信馬上回報失敗，並說明是登入失效
     AuthFailed,
     DeliveryProblem { kind: &'static str, recipient: String },
 }
