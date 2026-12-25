@@ -537,6 +537,8 @@ mod panel_service_tests;
 #[cfg(test)]
 mod remote_guard_tests;
 #[cfg(test)]
+mod asked_tests;
+#[cfg(test)]
 mod plan_file_tests;
 
 #[cfg(all(test, feature = "gui"))]
@@ -580,6 +582,8 @@ mod peek;
 pub use self::open_wait::OpenPane;
 mod mux_ops;
 mod status;
+mod asked;
+pub use self::asked::{Asked, Question};
 mod screen_actions;
 mod login_send;
 mod plan_file;
@@ -664,7 +668,7 @@ use self::watch::BACKGROUND_PARTNER_POLL_SECS;
 #[allow(unused_imports)]
 pub use self::watch::{BG_NONE, BG_UNKNOWN, background_partners_cached};
 #[allow(unused_imports)]
-#[cfg(all(test, feature = "gui"))]
+#[cfg(all(test, term_host))]
 pub use self::watch::{live_for_test};
 #[allow(unused_imports)]
 #[cfg(term_host)]
