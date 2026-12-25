@@ -135,9 +135,10 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
         let mut attention_logged: crate::key_tables::TermIdKeys = Default::default();
         let mut unknown_menus: crate::key_tables::TermIdKeys = Default::default();
         let mut stuck = super::stuck_prompt::StuckWatch::load(&log_dir.join(super::stuck_prompt::STATE_FILE), crate::heartbeat::now_ms());
-        use crate::launch::auto_continue as auto;
+        use crate::launch::{auto_continue as auto, progress};
         let mut account = super::account_watch::AccountWatch::default();
         let mut refresh_at = 0u64;
+        let mut stall = progress::StallWatch::default();
         loop {
             std::thread::sleep(std::time::Duration::from_millis(TICK_MS));
             let now = crate::heartbeat::now_ms();
@@ -165,10 +166,14 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                 .collect();
             let ids: Vec<&str> = all.iter().map(|(id, _)| id.as_str()).collect();
             let mut windows: Vec<(String, super::screen_watch::Pace)> = Vec::new();
+            let mut busy: crate::key_tables::TermIdTable<progress::BusyHint> = Default::default();
             for (id, _) in &all {
                 match matched.iter().find(|(w, _)| w == id) {
-                    Some((_, sid)) => windows.push((id.clone(), pace_of(mod_state_of(&status_dir, sid).as_deref()))),
-                    // 還沒有 session 檔：名單沒有這一列可標，只在剛開的一段時間內讀，結果只給本機畫面
+                    Some((_, sid)) => {
+                        let state = mod_state_of(&status_dir, sid);
+                        busy.extend(progress::busy_hint(state.as_deref()).filter(|_| prompts).map(|hint| (id.clone(), hint)));
+                        windows.push((id.clone(), pace_of(state.as_deref())));
+                    }
                     None if schedule.early(id, now, &ids) => windows.push((id.clone(), pace_of(None))),
                     None => {
                         if let Some(line) = schedule.early_stopped(id, &ids) {
@@ -177,6 +182,7 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                     }
                 }
             }
+            stall.sweep(&busy, now);
             notices.retain(|id, _| windows.iter().any(|(w, _)| w == id));
             unknown_menus.retain(|id| windows.iter().any(|(w, _)| w == id));
             let sid_of = |id: &str| matched.iter().find(|(w, _)| w == id).map(|(_, sid)| sid.as_str());
@@ -220,6 +226,15 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                 } else {
                     unknown_menus.remove(&id);
                 }
+                if let Some(hint) = busy.get(&id) {
+                    let asking = choosable || matches!(&view, Ok(Some((Some(_), _))));
+                    let read = match &view {
+                        Ok(Some((_, text))) => progress::ScreenRead::Seen(text),
+                        Ok(None) => progress::ScreenRead::Unsupported,
+                        Err(_) => progress::ScreenRead::Failed,
+                    };
+                    stall.see(&id, *hint, read, asking, now);
+                }
                 let result: Result<Option<&'static str>, String> = view.map(|v| v.and_then(|(code, _)| code));
                 let code = result.as_ref().ok().copied().flatten().filter(|code| {
                     let other_account = super::claude_screen::status_code(super::claude_screen::ClaudeScreenKind::OtherAccount);
@@ -236,6 +251,7 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                 }
             }
             super::notices::publish_notices(&notices, &unknown_menus, &noticed);
+            progress::publish_stalled(stall.by_session(sid_of));
             if schedule.take_wake(now) {
                 super::mux_watch::request_recheck();
                 note(now, "好幾扇視窗同時讀不到畫面，請終端服務監看馬上重看一次");

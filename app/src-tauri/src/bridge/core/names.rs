@@ -6,15 +6,13 @@ use super::*;
 use crate::bridge::directory_snapshot;
 
 impl Core {
-    /// 這一輪的本機視窗清單（不排除任何視窗，見 `roster::read_local_all`）。監看與名單回報每一輪各只呼叫一次，
-    /// 兩次讀檔之間的改名或寫到一半的檔不會讓兩邊對不起來。`mark_elevated` 為假就不查系統管理員標記
     pub(super) fn read_local_round(&self, mark_elevated: bool, now: u64) -> Option<Vec<Window>> {
         let (alive, is_claude) = (self.alive.clone(), self.claude_check.clone());
-        roster::read_local_all(&self.cfg.sessions_dir, &self.cfg.status_dir, |p, _| alive(p) && is_claude(p), &|p| mark_elevated && (self.elevated_check)(p), now)
+        let mut windows = roster::read_local_all(&self.cfg.sessions_dir, &self.cfg.status_dir, |p, _| alive(p) && is_claude(p), &|p| mark_elevated && (self.elevated_check)(p), now)?;
+        roster::apply_stalled(&mut windows, &(self.stalled_src)());
+        Some(windows)
     }
 
-    /// 把這一輪名單上「有代號、有程序編號」的視窗寫成給視窗裡 asn-cli 讀的目錄快照檔（唯一的寫入口在 `directory_snapshot::sync`）。
-    /// 視窗不在了的殘檔會被清掉。寫失敗只記 log（同一個原因記一次），不影響送達（asn-cli 認不到代號，照沒有代號的路走）
     pub(super) fn write_directory_snapshot(&mut self) {
         let created = self.created.clone();
         let bridge = directory_snapshot::Bridge::this_process(&*created);

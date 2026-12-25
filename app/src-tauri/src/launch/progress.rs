@@ -1,5 +1,10 @@
 use super::claude_screen::input::{is_spinner_row, SPINNER_GLYPHS};
 use super::claude_screen::{strip_unsafe, without_countdown};
+use crate::key_tables::{SessionIdTable, TermIdTable};
+use std::sync::Mutex;
+
+pub(crate) const MAYBE_STUCK_AFTER_MS: u64 = 10 * 60 * 1000;
+const SEEN_WITHIN_MS: u64 = 120_000;
 
 const STEADY_GLYPH: char = SPINNER_GLYPHS[0];
 const ELLIPSIS: char = '…';
@@ -12,6 +17,7 @@ pub(crate) enum ProgressVia {
 }
 
 impl ProgressVia {
+    #[cfg(test)]
     pub(crate) fn contract_via(self) -> Option<&'static str> {
         match self {
             ProgressVia::Engine => Some("engine"),
@@ -100,4 +106,73 @@ pub(crate) fn progress_step(engine_at: Option<u64>, read: ScreenRead<'_>, prev: 
         _ => UNKNOWN_PROGRESS,
     };
     ProgressStep { progress, mark }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BusyHint {
+    Plugin,
+    Spinner,
+}
+
+pub(crate) fn busy_hint(mod_state: Option<&str>) -> Option<BusyHint> {
+    match mod_state {
+        Some("busy") => Some(BusyHint::Plugin),
+        None => Some(BusyHint::Spinner),
+        _ => None,
+    }
+}
+
+fn shows_work(hint: BusyHint, text: &str) -> bool {
+    hint == BusyHint::Plugin || text.lines().any(is_spinner_row)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Stall {
+    since: u64,
+    seen_at: u64,
+}
+
+#[derive(Default)]
+pub(crate) struct StallWatch {
+    marks: TermIdTable<ScreenMark>,
+    stalls: TermIdTable<Stall>,
+}
+
+impl StallWatch {
+    pub(crate) fn sweep(&mut self, hints: &TermIdTable<BusyHint>, now: u64) {
+        self.marks.retain(|id, _| hints.contains_key(id));
+        self.stalls.retain(|id, s| hints.contains_key(id) && now.saturating_sub(s.seen_at) <= SEEN_WITHIN_MS);
+    }
+
+    pub(crate) fn see(&mut self, id: &str, hint: BusyHint, read: ScreenRead<'_>, asking: bool, now: u64) {
+        let read = match read {
+            ScreenRead::Seen(text) if asking || !shows_work(hint, text) => ScreenRead::Unsupported,
+            other => other,
+        };
+        let step = progress_step(None, read, self.marks.get(id), now);
+        match step.mark {
+            Some(mark) => self.marks.insert(id.to_string(), mark),
+            None => self.marks.remove(id),
+        };
+        match step.progress.last_progress_at.filter(|since| now.saturating_sub(*since) > MAYBE_STUCK_AFTER_MS) {
+            Some(since) => self.stalls.insert(id.to_string(), Stall { since, seen_at: now }),
+            None => self.stalls.remove(id),
+        };
+    }
+
+    pub(crate) fn by_session<'a>(&self, session_of: impl Fn(&str) -> Option<&'a str>) -> SessionIdTable<u64> {
+        self.stalls.iter().filter_map(|(id, s)| Some((session_of(id)?.to_string(), s.since))).collect()
+    }
+}
+
+static STALLED: Mutex<Option<SessionIdTable<u64>>> = Mutex::new(None);
+
+pub(crate) fn publish_stalled(stalled: SessionIdTable<u64>) {
+    if let Ok(mut g) = STALLED.lock() {
+        *g = Some(stalled);
+    }
+}
+
+pub(crate) fn stalled_sessions() -> SessionIdTable<u64> {
+    STALLED.lock().ok().and_then(|g| g.clone()).unwrap_or_default()
 }

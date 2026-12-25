@@ -13,38 +13,23 @@ pub struct Window {
     pub status: Option<String>,
     pub cwd: String,
     pub pid: u32,
-    /// 最後活動時間（毫秒）
     pub updated_at: u64,
-    /// Claude 的 session 編號（session 檔的 sessionId）；夥伴 ID 用它判斷「同一位夥伴換名或換 session」（#109）
     pub session_id: Option<String>,
-    /// 這個視窗由哪個引擎轉交：claude（預設）／acp／codex
     pub engine: String,
-    /// 名單上顯示的引擎名（例如 acp 工作者回報 gemini）；路由仍依 engine
     pub engine_label: Option<String>,
-    /// 沒指定收件人又找不到預設視窗時，不拿它當代收者（背景工作者）
     pub no_fallback: bool,
-    /// 名單上顯示的資料夾標籤（ACP 工作者用設定的 label，不用資料夾名）
     pub cwd_label_override: Option<String>,
-    /// Claude Code 外掛狀態檔給的補充說明（背景工作 2 件／等你回答…，最多 80 字）；沒有外掛或檔案無效就是 None，名單不帶這個欄位
     pub detail: Option<String>,
-    /// 外掛狀態檔 context.percent（上下文已用百分比，0～100 整數）；沒有或不合格就是 None，名單不帶這個欄位
     pub context_pct: Option<u8>,
     pub context_used: Option<u64>,
     pub context_limit: Option<u64>,
-    /// 這個視窗有載入 ASN 外掛（外掛狀態檔有效）；名單只在 true 時帶 mod_loaded
+    pub progress_at: Option<u64>,
     pub mod_loaded: bool,
-    /// 這個視窗背後實際用的模型（pi 視窗：「提供者/模型」，最多 60 字）；沒有就是 None，名單不帶這個欄位
     pub model: Option<String>,
-    /// 這個 CLI 視窗的主控台視窗是否隱藏（Windows 才有）：只在確定找到那個程序自己的視窗時才有值；找不到、屬別人（Windows Terminal 分頁）、非 Windows、沒有視窗的引擎都是 None，名單不帶
     pub hidden: Option<bool>,
-    /// 名單上的種類：只有本人接進收發室、只能自己收信的視窗是 Some("selfpull")（見 crate::self_windows）；其他都是 None，名單不帶
     pub kind: Option<String>,
-    /// 這個視窗是用比 ASN 更高的權限（系統管理員）開的：收發室 worker 轉不進去（Windows）；讀不到層級、非 Windows 都是 false。名單帶 elevated:true 只在 true 時
     pub elevated: bool,
-    /// 夥伴代號（#2479）：收發橋每輪名單交給夥伴目錄認人後填上；目錄存檔還沒讀成時是 None
     pub partner_id: Option<PartnerId>,
-    /// 引擎自己的穩定鍵（#2479）：夥伴目錄靠它認沒有對話、程序、終端可認的視窗。Aegis 是成員代號、自動回信視窗是固定常數，
-    /// 其他來源目前是 None。只在電腦端用，不上傳
     pub worker_id: Option<String>,
 }
 
@@ -63,7 +48,7 @@ impl Window {
             no_fallback: true,
             cwd_label_override: None,
             detail: Some(SELF_PULL_DETAIL.into()),
-            context_pct: None, context_used: None, context_limit: None,
+            context_pct: None, context_used: None, context_limit: None, progress_at: None,
             mod_loaded: false,
             model: None,
             hidden: None,
@@ -89,9 +74,8 @@ impl Window {
     pub fn label(&self) -> &str {
         self.engine_label.as_deref().unwrap_or(&self.engine)
     }
-    /// Claude 視窗（由 ~/.claude/sessions 讀出）
     pub fn claude(name: &str, status: Option<String>, cwd: &str, pid: u32, updated_at: u64, session_id: Option<String>) -> Window {
-        Window { name: name.into(), status, cwd: cwd.into(), pid, updated_at, session_id, engine: "claude".into(), engine_label: None, no_fallback: false, cwd_label_override: None, detail: None, context_pct: None, context_used: None, context_limit: None, mod_loaded: false, model: None, hidden: None, kind: None, elevated: false, partner_id: None, worker_id: None }
+        Window { name: name.into(), status, cwd: cwd.into(), pid, updated_at, session_id, engine: "claude".into(), engine_label: None, no_fallback: false, cwd_label_override: None, detail: None, context_pct: None, context_used: None, context_limit: None, progress_at: None, mod_loaded: false, model: None, hidden: None, kind: None, elevated: false, partner_id: None, worker_id: None }
     }
     pub fn cwd_label(&self) -> String {
         if let Some(l) = &self.cwd_label_override {
@@ -434,10 +418,8 @@ pub fn without_excluded(list: &[Window], exclude_pid: u32, exclude_name: &str) -
     list.iter().filter(|w| !is_excluded(w, exclude_pid, exclude_name)).cloned().collect()
 }
 
-/// 名單「有意義的變化」指紋：名字、狀態、說明三項（上下文百分比、at 心跳、pid 不算）。
-/// 外掛每 5 分鐘只更新 at 的心跳不會改變指紋，所以不會觸發額外回報。
 pub fn local_fingerprint(windows: &[Window]) -> String {
-    let mut v: Vec<String> = windows.iter().map(|w| format!("{}\u{1}{}\u{1}{}", w.name, w.status.as_deref().unwrap_or(""), w.detail.as_deref().unwrap_or(""))).collect();
+    let mut v: Vec<String> = windows.iter().map(|w| format!("{}\u{1}{}\u{1}{}\u{1}{}", w.name, w.status.as_deref().unwrap_or(""), w.detail.as_deref().unwrap_or(""), w.progress_at.unwrap_or(0))).collect();
     v.sort();
     v.join("\u{2}")
 }
@@ -592,6 +574,7 @@ pub fn roster_body_with_procs(windows: &[Window], asn_window: Option<&str>, laun
                 o["partner_id"] = json!(id);
             }
             if let Some(source) = super::engines::state_source_of(w) { o["state_source"] = json!(source); }
+            if let Some(at) = w.progress_at { o["progress_at"] = json!(at); }
             o
         })
         .collect();
@@ -785,6 +768,7 @@ mod tests_ctx;
 mod assemble;
 pub use self::assemble::{assemble_roster_body, RosterBodyParts, UploadMeta};
 mod presence_codes; pub use self::presence_codes::presence_states;
+mod stalled; pub use self::stalled::apply_stalled;
 
 #[cfg(test)]
 mod tests_assemble;
