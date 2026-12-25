@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn _2754_上傳名單_已用與上限兩欄都有才送_只有一欄兩欄都不送() {
+fn _2754_6492_上傳名單_沒有上限時只送已用_只有上限兩欄都不送() {
     let mut w = Window::claude("甲", Some("busy".into()), "/x", 1, 0, Some("s1".into()));
     w.context_used = Some(112_000);
     w.context_limit = Some(400_000);
@@ -10,7 +10,8 @@ fn _2754_上傳名單_已用與上限兩欄都有才送_只有一欄兩欄都不
     assert_eq!(a["context_limit"], json!(400_000));
     w.context_limit = None;
     let a = &roster_body(std::slice::from_ref(&w), None, Value::Null)["agents"][0];
-    assert!(a.get("context_used").is_none() && a.get("context_limit").is_none(), "只有已用：兩欄都不送");
+    assert_eq!(a["context_used"], json!(112_000));
+    assert!(a.get("context_limit").is_none() && a.get("context_pct").is_none(), "只有已用：不編上限與百分比");
     w.context_used = None;
     w.context_limit = Some(400_000);
     let a = &roster_body(std::slice::from_ref(&w), None, Value::Null)["agents"][0];

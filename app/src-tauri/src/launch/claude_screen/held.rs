@@ -1,14 +1,33 @@
-//! 「訊息被扣住」那一類畫面：標題判斷、可選的處置、整理成給手機看的內容。
 use super::*;
 
-/// 判斷畫面。回 None 代表沒有偵測到提示（包含閒置、執行中，以及認不出來的畫面）
-/// Claude Code 的「Held message from another session」確認框（#1254）：別的 session 塞進來的訊息被擋住，等本人決定要不要放行。
-/// 以畫面最底端的框為準：最後兩個非空行是兩個沒有編號的選項（Deny…、Deliver…），只有一個游標，上面不遠處有標題列。
-/// 對話記錄裡的「● Held peer message」在框收掉後還會留著，不能單獨當依據；對話內容剛好引用標題也不算（那時底端是輸入框）。
 pub const HELD_TITLE: &str = "Held message from another session";
 
+const HELD_HINT_LAST: &str = "esc to cancel";
+
+const HELD_HINT_ALWAYS: &str = " to always deliver";
+
+fn is_held_hint(line: &str) -> bool {
+    let t = line.trim();
+    if t.starts_with(CURSOR) {
+        return false;
+    }
+    let parts: Vec<&str> = t.split('·').map(str::trim).collect();
+    parts.len() >= 2
+        && parts.last().is_some_and(|p| p.eq_ignore_ascii_case(HELD_HINT_LAST))
+        && parts.iter().any(|p| contains_ci(p, HELD_HINT_ALWAYS))
+        && parts.iter().all(|p| p.contains(" to "))
+}
+
+fn held_lines(text: &str) -> Vec<&str> {
+    let mut lines: Vec<&str> = text.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).collect();
+    if lines.last().is_some_and(|l| is_held_hint(l)) {
+        lines.pop();
+    }
+    lines
+}
+
 pub fn is_held_message(text: &str) -> bool {
-    let lines: Vec<&str> = text.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).collect();
+    let lines = held_lines(text);
     let n = lines.len();
     if n < 3 {
         return false;
@@ -27,9 +46,8 @@ pub fn is_held_message(text: &str) -> bool {
     lines[n.saturating_sub(40)..n - 2].iter().any(|l| l.trim() == HELD_TITLE)
 }
 
-/// 外來訊息確認框底下兩個選項的原文與游標位置（0＝不放行、1＝放行）。只在 `is_held_message` 成立時呼叫
 pub(super) fn held_options(text: &str) -> (Vec<ClaudeOption>, usize) {
-    let lines: Vec<&str> = text.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).collect();
+    let lines = held_lines(text);
     let n = lines.len();
     let label = |l: &str| {
         let t = l.trim();
