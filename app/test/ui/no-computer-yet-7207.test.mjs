@@ -25,5 +25,5 @@ test('#7207 名單還沒讀到、或這台就是電腦：不說沒有電腦', ()
 
 test('#7207 接線：夥伴頁空的時候，沒有電腦就寫怎麼開始，用開新夥伴同一句', () => {
   const src = readFileSync(new URL('../../ui/pages/list/use-tabs-prefs.mjs', import.meta.url), 'utf8')
-  assert.match(src, /noComputerYet\(\{ hosts: caps\.hostAgents, rosterLoaded: rosterReady\.value, nodeKinds: nodeKinds\.value, nodeNames: nodeNames\.value \}\) \? LAUNCH_DEVICES_TEXT\.none : ROSTER_EMPTY_TEXT/)
+  assert.match(src, /conn\.value === 'off' \? ROSTER_LOAD_FAIL_TEXT : conn\.value !== 'on' \? ROSTER_CONNECTING_TEXT : onlyLabel\.value \? onlyEmptyText\(onlyLabel\.value\) : noComputerYet\(\{ hosts: caps\.hostAgents, rosterLoaded: rosterReady\.value, nodeKinds: nodeKinds\.value, nodeNames: nodeNames\.value \}\) \? LAUNCH_DEVICES_TEXT\.none : ROSTER_EMPTY_TEXT/)
 })
