@@ -5,10 +5,11 @@ import { roomListRow } from './unread-group.mjs'
 
 export const lastConversation = ({ active, last, tabs, isChat }) => [active, last, ...[...tabs].reverse()].find(id => Boolean(id) && isChat(id)) ?? ''
 
-export function chatTabHint({ last, rosterReady, offline, rooms }) {
+export function chatTabHint({ last, rosterReady, offline, miss = '', rooms }) {
   const id = normalizeLastChat(last)
   const room = isRoomChat(id)
   if (!id || (room ? rooms.loaded : rosterReady)) return EMPTY_CHAT_TEXT
+  if (!room && miss) return miss
   return offline || (room && rooms.err) ? ROSTER_LOAD_FAIL_TEXT : LOADING_CHAT_TEXT
 }
 
