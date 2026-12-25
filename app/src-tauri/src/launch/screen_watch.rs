@@ -1,4 +1,5 @@
 #![cfg_attr(not(test), allow(dead_code))]
+use super::claude_screen::{status_code, ClaudeScreenKind};
 use crate::key_tables::{TermIdSet, TermIdTable};
 
 pub const ENV_SCREEN_WATCH: &str = "ASN_SCREEN_WATCH";
@@ -61,7 +62,6 @@ impl Pace {
     }
 }
 
-/// 外掛回報的狀態 → 讀的頻率。閒置才放慢；沒有外掛、狀態不明都照一般頻率（信任提示與登入出現在外掛載入之前）
 pub fn pace_of(mod_state: Option<&str>) -> Pace {
     if mod_state == Some("idle") {
         Pace::Slow
@@ -70,7 +70,14 @@ pub fn pace_of(mod_state: Option<&str>) -> Pace {
     }
 }
 
-/// 連續失敗、下次要等很久時寫進紀錄的一行：只有視窗編號、次數、秒數，不含任何畫面內容
+pub fn window_pace(changing: bool, word: impl Fn(&str, &str) -> Option<String>) -> Pace {
+    if changing || word(crate::bridge::roster::SCREEN_DIR, "code").as_deref() == Some(status_code(ClaudeScreenKind::SwitchModel)) {
+        Pace::Frequent
+    } else {
+        pace_of(word("status", "state").as_deref())
+    }
+}
+
 pub fn backoff_line(id: &str, fails: u32, wait_ms: u64) -> String {
     format!("讀畫面 {id} 連續失敗 {fails} 次，下次在 {} 秒後", wait_ms / 1000)
 }
@@ -232,6 +239,23 @@ mod tests {
         assert!(check_allowed(false, false).is_err());
         assert!(check_allowed(true, true).is_err());
         assert!(check_allowed(false, true).is_err());
+    }
+
+    #[test]
+    fn _7904_閒置的視窗_切換還沒做完或停在切換模型那一問就照一般頻率讀() {
+        let pace = |changing: bool, state: Option<&str>, code: Option<&str>| {
+            window_pace(changing, |dir, key| match (dir, key) {
+                ("status", "state") => state.map(String::from),
+                (crate::bridge::roster::SCREEN_DIR, "code") => code.map(String::from),
+                other => panic!("{other:?}"),
+            })
+        };
+        assert_eq!(pace(false, None, None), Pace::Frequent, "沒有外掛狀態檔");
+        assert_eq!(pace(false, Some("idle"), None), Pace::Slow);
+        assert_eq!(pace(true, Some("idle"), None), Pace::Frequent, "Claude 可能停下來問");
+        assert_eq!(pace(false, Some("idle"), Some("switch_model")), Pace::Frequent, "回答之後名單要馬上跟著收");
+        assert_eq!(pace(false, Some("idle"), Some("usage_limit")), Pace::Slow, "額度用完會停很久，照舊慢慢讀");
+        assert_eq!(pace(false, Some("busy"), None), Pace::Frequent);
     }
 
     #[test]
