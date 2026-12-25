@@ -6,6 +6,7 @@
 //   2. 輸出再過一次白名單淨化（sanitize）：標籤、屬性、連結協定逐一檢查，有任何一項不合就整則退回「跳脫成純文字」。
 // 不支援圖片（避免外連追蹤）；連結只准 http／https／mailto，點擊由外層攔下、改用系統瀏覽器開。
 import { BARE_URL } from './bare-url.mjs'
+import { literalAt } from './literal-names.mjs'
 import { emo, esc } from './text.mjs'
 
 const MAX_LEN = 60000          // 超過就不做 Markdown（退回純文字），避免長訊息卡畫面
@@ -73,7 +74,8 @@ function inline(s, depth = 0) {
   const n = s.length
   while (i < n) {
     const c = s[i]
-    // 反斜線跳脫
+    const name = literalAt(s, i)
+    if (name) { flush(); out += esc(name); i += name.length; continue }
     if (c === '\\' && i + 1 < n && PUNCT.includes(s[i + 1])) { buf += s[i + 1]; i += 2; continue }
     // 行內程式碼：同樣長度的反引號包住；內容不換表情
     if (c === '`') {
