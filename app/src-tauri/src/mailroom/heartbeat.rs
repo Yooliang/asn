@@ -78,12 +78,19 @@ pub fn pid_alive(pid: u32) -> bool {
         !ok || code == STILL_ACTIVE
     }
 }
-#[cfg(not(windows))]
-pub fn pid_alive(pid: u32) -> bool {
-    Path::new(&format!("/proc/{pid}")).exists()
+pub fn running_in(stat: &str) -> bool {
+    let state = stat.rsplit_once(')').and_then(|x| x.1.split_whitespace().next()).unwrap_or("");
+    !state.is_empty() && !matches!(state, "Z" | "X")
 }
 
-/// 程序的建立時間（Unix 毫秒）；查不到（沒權限、程序已不在、非 Windows）回 None
+#[cfg(not(windows))]
+pub fn pid_alive(pid: u32) -> bool {
+    match fs::read_to_string(format!("/proc/{pid}/stat")) {
+        Ok(stat) => running_in(&stat),
+        Err(_) => Path::new(&format!("/proc/{pid}")).exists(),
+    }
+}
+
 #[cfg(windows)]
 pub fn process_started_ms(pid: u32) -> Option<u64> {
     use windows_sys::Win32::Foundation::{CloseHandle, FILETIME};
