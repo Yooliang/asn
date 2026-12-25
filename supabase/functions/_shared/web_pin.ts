@@ -29,10 +29,10 @@ export function pinNeeded(d: Record<string, unknown>): Record<string, unknown> |
   return { pin: d.pin, digits: WEB_PIN_DIGITS, ...(typeof d.seconds === "number" ? { seconds: d.seconds } : {}) };
 }
 
-type Reply = { status: number; body: Record<string, unknown>; bellTopics: string[]; dropLink?: DropLink };
+type Reply = { status: number; body: Record<string, unknown>; bellTopics: string[]; dropLink?: DropLink; told?: unknown };
 type Rpc = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
 
-const STATUS: Readonly<Record<string, number>> = { bad_request: 400, pin_weak: 400, not_owner: 403, pin_wrong: 403, not_found: 404, no_pin: 409, pin_exists: 409, pin_free: 409, pin_wait: 429 };
+const STATUS: Readonly<Record<string, number>> = { bad_request: 400, pin_weak: 400, not_owner: 403, pin_wrong: 403, not_found: 404, no_pin: 409, pin_exists: 409, pin_free: 409, pin_stale: 409, pin_wait: 429 };
 const fail = (error: string, extra: Record<string, unknown> = {}): Reply => ({ status: STATUS[error] ?? 500, body: { error: error in STATUS ? error : "internal", ...extra }, bellTopics: [] });
 
 async function run(rpc: Rpc, fn: string, args: Record<string, unknown>): Promise<Reply> {
@@ -44,7 +44,7 @@ async function run(rpc: Rpc, fn: string, args: Record<string, unknown>): Promise
   }
   const need = pinNeeded(d);
   const nodes = Array.isArray(d.nodes) ? d.nodes.filter((n): n is string => typeof n === "string") : [];
-  return { status: 200, body: { ...need, ok: true }, bellTopics: [], ...(nodes.length > 0 ? { dropLink: { nodes } } : {}) };
+  return { status: 200, body: { ...need, ok: true }, bellTopics: [], ...(nodes.length > 0 ? { dropLink: { nodes } } : {}), ...(d.notice ? { told: d.notice } : {}) };
 }
 
 const MESSAGE: Readonly<Record<string, string>> = {
@@ -61,7 +61,10 @@ export async function handleWebPinAction(rpc: Rpc, action: string, who: { userId
   const old = given === undefined || given === null ? null : pinText(given);
   if (!pin || (given !== undefined && given !== null && !old)) return fail("bad_request");
   if (action === "web_pin_open") return await run(rpc, "asn_relay_web_pin", { ...base, p_op: "open", p_hash: await pinHash(who.userId, pin) });
+  const forgot = field(body, "forgot") === true;
+  if (forgot && old) return fail("bad_request");
   if (weakPin(pin)) return fail("pin_weak");
+  if (forgot) return await run(rpc, "asn_relay_web_pin", { ...base, p_op: "forgot", p_hash: await pinHash(who.userId, pin) });
   return await run(rpc, "asn_relay_web_pin", { ...base, p_op: "set", p_hash: await pinHash(who.userId, pin), p_old: old ? await pinHash(who.userId, old) : null });
 }
 

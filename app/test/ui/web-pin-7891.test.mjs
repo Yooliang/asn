@@ -23,7 +23,7 @@ function server({ pin = null } = {}) {
     if (s.off) return ['web_lock', 'web_pin_set', 'web_pin_open'].includes(action) ? json({ error: 'web_forbidden' }, 403) : json({})
     if (action === 'web_lock') { s.open.delete(token); return json({ ok: true, ...state(token) }) }
     if (action === 'web_logout') return json({ ok: true })
-    if (action === 'web_pin_set') { if (s.pin !== null) return json({ error: 'pin_exists' }, 409); s.pin = body.pin; s.open.add(token); return json({ ok: true }) }
+    if (action === 'web_pin_set') { if (body.forgot && s.pin !== null && s.stale) return json({ error: 'pin_stale' }, 409); if (s.pin !== null && !body.forgot) return json({ error: 'pin_exists' }, 409); s.pin = body.pin; s.open.add(token); return json({ ok: true }) }
     if (action === 'web_pin_open') { if (s.pin === null) return json({ error: 'no_pin' }, 409); if (body.pin !== s.pin) return json({ error: 'pin_wrong', left: 4 - s.wrong++ }, 403); s.open.add(token); return json({ ok: true }) }
     const need = state(token)
     return need.pin ? json({ error: 'web_pin', ...need }, 403) : json({ sessions: [] })
@@ -31,9 +31,9 @@ function server({ pin = null } = {}) {
   return s
 }
 
-function tab(srv, { storage = box(), clock = { t: 1e12 }, signedIn = true, search = '' } = {}) {
-  const heard = {}, waits = [], sess = box()
-  const w = { storage, clock, reloads: 0 }
+function tab(srv, { storage = box(), clock = { t: 1e12 }, signedIn = true, search = '', sess = box() } = {}) {
+  const heard = {}, waits = []
+  const w = { storage, clock, sess, reloads: 0 }
   const now = () => clock.t
   const store = createCredentialStore({ storage, now })
   if (signedIn && !storage.getItem(CREDENTIAL_KEY)) store.save({ access: 'a.b.c', refresh: 'r', expiresAt: clock.t + 1000 * HOUR })
@@ -42,7 +42,7 @@ function tab(srv, { storage = box(), clock = { t: 1e12 }, signedIn = true, searc
   const idle = createIdleWatch({ session, storage, now, timers, win: { addEventListener: (e, fn) => { (heard[e] ??= []).push(fn) } }, log: () => {} })
   let login = null
   const backend = createBackend({ base: 'https://x.test', session, log: () => {}, fetchFn: srv.fetch, prepare: async action => { await idle.check(); await login.prepare(action) }, onSignedOut: () => login.expireFromBackend(), onPin: d => login.pinFromBackend(d) })
-  login = createWebLogin({ session, store, base: 'https://x.test', anon: 'k', fetchFn: async () => json({ access_token: 'n.e.w', refresh_token: 'r', expires_in: 3600 }), page: { session: sess, search: () => search, clean: () => {}, reload: () => { w.reloads++ }, cover: () => { w.covered = (w.covered ?? 0) + 1 }, assign: () => {}, origin: () => 'https://w.test', pathname: () => '/' }, backend, idle, locks: null, now, timers, log: () => {} })
+  login = createWebLogin({ session, store, base: 'https://x.test', anon: 'k', fetchFn: async () => json({ access_token: 'n.e.w', refresh_token: 'r', expires_in: 3600 }), page: { session: sess, search: () => search, clean: () => {}, reload: () => { w.reloads++ }, cover: () => { w.covered = (w.covered ?? 0) + 1 }, assign: url => { w.went = url }, origin: () => 'https://w.test', pathname: () => '/' }, backend, idle, locks: null, now, timers, log: () => {} })
   idle.start({ readMinutes: async () => 240, lock: login.lock, opened: login.pinOpened })
   return Object.assign(w, {
     session, backend, login, idle, host: createWebHost({ backend, auth: login, storage }),
@@ -164,4 +164,38 @@ test('#7891 PIN 的格子不是密碼欄，瀏覽器才不會存起來自動填�
 
 test('#7891 用 LINE 登入的帳號設 PIN：後台不收，畫面講白話', () => {
   assert.deepEqual(pinAnswer({ backendCode: 'pin_free' }), { text: '用 LINE 登入的帳號不用設 PIN' })
+})
+
+const signBack = async (w, srv) => {
+  const at = await w.again({ sess: w.sess }); assert.equal('pin' in at.login.status(), false)
+  await at.login.login('google')
+  const search = new URL(new URL(at.went).searchParams.get('redirect_to')).search + '&code=abc'
+  return { at, back: await w.again({ sess: w.sess, search }) }
+}
+
+test('#7891 忘記 PIN：按了就登出、回登入頁說明；重新登入後設新的，舊的不能用；說明只留到設好', async () => {
+  const srv = server({ pin: '482913' }); srv.open.add('a.b.c')
+  const w = tab(srv); await w.boot(); await w.pass(4 * HOUR)
+  const gate = await w.again({ sess: w.sess }); srv.asked.length = 0
+  await gate.host.invoke('web_pin_forgot')
+  assert.deepEqual(srv.asked, ['web_logout']); assert.equal(w.storage.getItem(CREDENTIAL_KEY), null); assert.equal(gate.reloads, 1)
+  const { at, back } = await signBack(w, srv)
+  assert.equal(at.reloads, 0); assert.equal(back.session.signedIn(), false); assert.equal(back.login.status().pin.kind, 'forgot')
+  assert.equal((await w.again({ sess: w.sess })).login.status().pin.kind, 'forgot', '重新整理還是停在設新的')
+  assert.equal((await w.again()).login.status().pin.kind, 'enter', '別的分頁照舊要輸入')
+  await back.host.invoke('web_pin_save', { pin: '739156' })
+  assert.equal(srv.pin, '739156'); assert.equal((await w.again({ sess: w.sess })).session.signedIn(), true)
+  srv.open.clear(); const late = await w.again({ sess: w.sess }); await assert.rejects(late.backend.call('web_sessions_list'), { code: 'web:pin' })
+  assert.equal((await w.again({ sess: w.sess })).login.status().pin.kind, 'enter', '下次鎖住是輸入，不是再設一次')
+})
+
+test('#7891 忘記 PIN：登入後隔太久，後台不收就退回輸入；改按登出就不再算忘記；按之前先看得到說明', async () => {
+  const srv = server({ pin: '482913' }); const w = tab(srv); await w.boot(); await w.pass(4 * HOUR)
+  await (await w.again({ sess: w.sess })).login.forgotPin()
+  assert.match((await w.again({ sess: w.sess })).login.status().reason, /重新登入後，就能設一組新的 PIN/)
+  const { back } = await signBack(w, srv); srv.stale = true
+  const said = await back.host.invoke('web_pin_save', { pin: '739156' }); assert.equal(said.kind, 'enter'); assert.match(said.text, /忘記 PIN/); assert.equal(srv.pin, '482913')
+  assert.equal((await w.again({ sess: w.sess })).login.status().pin.kind, 'enter')
+  await (await w.again({ sess: w.sess })).login.forgotPin(); const two = (await signBack(w, srv)).back; assert.equal(two.login.status().pin.kind, 'forgot')
+  await two.host.invoke('auth_logout'); assert.equal((await signBack(w, srv)).back.login.status().pin.kind, 'enter')
 })

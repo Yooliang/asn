@@ -105,6 +105,21 @@ Deno.test("資料庫的回答照實轉出去：錯了剩幾次、要等幾秒、
   assertEquals((await act(fake({ answer: { ok: true, nodes: [] } }).deps, "web_lock", null))?.dropLink, undefined);
 });
 
+Deno.test("忘記 PIN：重新登入後帶 forgot 設新的，不能同時帶舊的；太好猜照擋；登入太久回 409；重設的通知交出來、不寫進回應", async () => {
+  const f = fake({ answer: { ok: true, nodes: ["w2"], notice: NOTICE } });
+  const r = await act(f.deps, "web_pin_set", { pin: "482913", forgot: true });
+  assertEquals(r, { status: 200, body: { ok: true }, bellTopics: [], dropLink: { nodes: ["w2"] }, notice: NOTICE });
+  assertEquals(f.calls[0].args, { p_user: USER, p_session: SID, p_op: "forgot", p_hash: await pinHash(USER, "482913") });
+  assertEquals((await act(f.deps, "web_pin_set", { pin: "482913", old: "111222", forgot: true }))?.body.error, "bad_request");
+  assertEquals((await act(f.deps, "web_pin_set", { pin: "123456", forgot: true }))?.body.error, "pin_weak");
+  assertEquals(f.calls.length, 1);
+  await act(f.deps, "web_pin_set", { pin: "482913", forgot: "1" });
+  assertEquals(f.calls[1].args.p_op, "set");
+  const stale = await act(fake({ answer: { error: "pin_stale" } }).deps, "web_pin_set", { pin: "482913", forgot: true });
+  assertEquals([stale?.status, stale?.body], [409, { error: "pin_stale" }]);
+  assertEquals((await act(fake().deps, "web_pin_set", { pin: "482913" }))?.notice, undefined);
+});
+
 Deno.test("網頁自己的登入清單也說有沒有 PIN 可改；沒打開就跟原本一樣", async () => {
   assertEquals((await act(fake({ answer: [] }).deps, "web_sessions_list", null))?.body, { sessions: [], pin: true });
   assertEquals((await act(fake({ pin: false, answer: [] }).deps, "web_sessions_list", null))?.body, { sessions: [] });

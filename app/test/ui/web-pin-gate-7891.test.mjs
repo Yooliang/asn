@@ -9,7 +9,7 @@ async function gate(pin, answer = async () => null) {
   const env = mountComponent({ render: () => null }), doc = env.document, asked = []
   doc.body.innerHTML = '<div id="app" class="win" v-cloak></div>'
   const say = name => async v => { asked.push([name, v]); return answer(name, v) }
-  const app = await mountWebLogin({ vue: env.Vue, auth: { status: async () => ({ notice: '', failure: '', pin }), login: say('login'), logout: say('logout') }, pins: { save: say('save'), open: say('open') } })
+  const app = await mountWebLogin({ vue: env.Vue, auth: { status: async () => ({ notice: '', failure: '', pin }), login: say('login'), logout: say('logout') }, pins: { save: say('save'), open: say('open'), forgot: say('forgot') } })
   await settle()
   const g = {
     asked, text: () => doc.querySelector('#web-login').textContent.replace(/\s+/g, ' '),
@@ -55,4 +55,19 @@ test('#7891 連不上時照原話講，可以再試；按登出會送登出', as
     await g.type(0, '482913'); assert.match(g.text(), /連不上 ASN/); await g.type(0, '482913'); assert.equal(g.asked.length, 2)
     await g.click('登出'); assert.deepEqual(g.asked.at(-1), ['logout', undefined])
   } finally { g.close() }
+})
+
+test('#7891 忘記 PIN：輸入畫面有一顆按鈕，按了送出；登入回來是設新的，兩次一樣才送；隔太久退回輸入並說原因', async () => {
+  const g = await gate({ kind: 'enter', seconds: 0 })
+  try { await g.click('忘記 PIN'); assert.deepEqual(g.asked, [['forgot', undefined]]) } finally { g.close() }
+  const w = await gate({ kind: 'wait', seconds: 900 })
+  try { await w.click('忘記 PIN'); assert.equal(w.asked.length, 1, '錯太多次在等的時候也能按') } finally { w.close() }
+  const f = await gate({ kind: 'forgot', seconds: 0 }, async () => ({ kind: 'enter', text: '登入後隔太久了' }))
+  try {
+    assert.match(f.text(), /設新的 PIN/); assert.equal(f.boxes().length, 2); assert.equal(f.buttons().some(b => b.textContent.trim() === '忘記 PIN'), false)
+    await f.type(0, '482913'); await f.type(1, '482913'); await f.click('儲存'); assert.deepEqual(f.asked, [['save', '482913']])
+    assert.match(f.text(), /隔太久/); assert.match(f.text(), /畫面已鎖住/); assert.equal(f.boxes().length, 1)
+  } finally { f.close() }
+  const c = await gate({ kind: 'create', seconds: 0 })
+  try { assert.equal(c.buttons().some(b => b.textContent.trim() === '忘記 PIN'), false) } finally { c.close() }
 })

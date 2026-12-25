@@ -92,6 +92,7 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
     auth_login: ({ provider }) => { if (!auth) throw webUnsupported(); return auth.login(provider) },
     web_pin_save: ({ pin }) => { if (!auth) throw webUnsupported(); return auth.setPin(pin) },
     web_pin_open: ({ pin }) => { if (!auth) throw webUnsupported(); return auth.openPin(pin) },
+    web_pin_forgot: () => { if (!auth) throw webUnsupported(); return auth.forgotPin() },
     auth_logout: () => { if (!auth) throw webUnsupported(); return auth.logout() },
     voice_cfg_get: () => { const all = readStore(storage); return normalizeCfg(hasOwn(all, WEB_VOICE_STORE) ? all[WEB_VOICE_STORE] : null) },
     voice_cfg_set: ({ cfg }) => {

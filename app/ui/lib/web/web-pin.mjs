@@ -5,6 +5,8 @@ export const PIN_TEXT = Object.freeze({
   weak: '這組太好猜，換一組，不要六個一樣或照順序',
   mismatch: '兩次輸入的不一樣，再輸入一次',
   free: '用 LINE 登入的帳號不用設 PIN',
+  again: '重新登入後，就能設一組新的 PIN',
+  stale: '登入後隔太久了，再按一次「忘記 PIN」重新登入',
 })
 
 const KINDS = Object.freeze(['create', 'enter', 'wait'])
@@ -24,6 +26,7 @@ export function pinAnswer(e) {
   if (e?.backendCode === 'pin_wait') return { kind: 'wait', seconds: Number(e.data?.seconds) || 60 }
   if (e?.backendCode === 'pin_weak') return { text: PIN_TEXT.weak }
   if (e?.backendCode === 'pin_free') return { text: PIN_TEXT.free }
+  if (e?.backendCode === 'pin_stale') return { kind: 'enter', text: PIN_TEXT.stale }
   if (e?.backendCode === 'no_pin') return { kind: 'create' }
   if (e?.backendCode === 'pin_exists') return { kind: 'enter' }
   return null

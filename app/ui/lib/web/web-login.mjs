@@ -2,10 +2,11 @@ import { startBrowserLogin, finishBrowserLogin } from '../account/browser-login.
 import { createCredentialStore, renewCredential, RENEW_MARGIN_MS } from '../account/browser-credential.mjs'
 import { emailOfToken } from './web-session.mjs'
 import { FORBIDDEN_CODE, SIGNED_OUT_CODE, signedOutError } from './web-backend.mjs'
-import { pinAnswer, pinState } from './web-pin.mjs'
+import { PIN_TEXT, pinAnswer, pinState } from './web-pin.mjs'
 
 export const SIGNED_OUT_NOTICE = '已登出，請重新登入'
 export const NOTICE_KEY = 'asnWebLoginNotice'
+export const FORGOT_KEY = 'asnWebPinForgot'
 export const LOGIN_FAILED_TEXT = {
   state: '登入沒有完成：這次登入的驗證對不上，請再登入一次',
   denied: '登入被取消了，請再登入一次',
@@ -19,8 +20,8 @@ export const LOCK_WAIT_MS = 2_000
 
 export function createWebLogin({ session, store = createCredentialStore(), base, anon, fetchFn, page, backend = null, idle = null, locks = globalThis.navigator?.locks, now = () => Date.now(), timers = globalThis, log = console.warn }) {
   let reason = '', locking = false
-  const remember = why => { try { if (why) page.session.setItem(NOTICE_KEY, why); else page.session.removeItem(NOTICE_KEY) } catch (e) { log('[ASN]', `網頁登入說明存不進分頁暫存：${String(e?.message ?? e)}`) } }
-  const recall = () => { try { return page.session.getItem(NOTICE_KEY) ?? '' } catch (e) { log('[ASN]', `網頁登入說明讀不到：${String(e?.message ?? e)}`); return '' } }
+  const remember = (why, key = NOTICE_KEY) => { try { if (why) page.session.setItem(key, why); else page.session.removeItem(key) } catch (e) { log('[ASN]', `網頁登入說明存不進分頁暫存：${String(e?.message ?? e)}`) } }
+  const recall = (key = NOTICE_KEY) => { try { return page.session.getItem(key) ?? '' } catch (e) { log('[ASN]', `網頁登入說明讀不到：${String(e?.message ?? e)}`); return '' } }
   const emailNow = () => { try { return emailOfToken(session.token()) } catch (e) { log('[ASN]', `登入憑證裡讀不到帳號信箱：${String(e?.message ?? e)}`); return '' } }
   let failure = ''
   let pin = null
@@ -75,25 +76,35 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     if (got) idle?.knowPin(got.gate ? (got.gate.kind === 'create' ? 'create' : 'enter') : '')
     const gate = got ? got.gate : idle?.pin() && store.load() ? { kind: idle.pin(), seconds: 0 } : null
     if (!gate) return false
-    pin = gate
+    pin = gate.kind !== 'create' && recall(FORGOT_KEY) ? { kind: 'forgot', seconds: 0 } : gate
     idle?.seal()
     stopTimer()
     session.clearToken()
     return true
   }
-  const pinCall = async (action, value) => {
+  const pinCall = async (action, value, extra = {}) => {
     const token = await freshToken()
     if (!token) { expire(SIGNED_OUT_NOTICE); page.reload(); return null }
-    try { await backend.call(action, { body: { pin: value }, token }) } catch (e) {
+    try { await backend.call(action, { body: { pin: value, ...extra }, token }) } catch (e) {
       if (e?.code === SIGNED_OUT_CODE) { expire(SIGNED_OUT_NOTICE); page.reload(); return null }
       const known = pinAnswer(e)
+      if (known?.kind) remember('', FORGOT_KEY)
       if (known) return known
       throw e
     }
+    remember('', FORGOT_KEY)
     idle?.knowPin('enter')
     idle?.begin()
     page.reload()
     return null
+  }
+  const leavePin = async why => {
+    const token = await freshToken()
+    try { if (token) await backend.ping('web_logout', { body: {}, token }) } catch (e) { log('[ASN]', `網頁登出通知後台失敗：${String(e?.message ?? e)}`) }
+    expire(why)
+    idle?.knowPin('')
+    idle?.begin()
+    page.reload()
   }
   const stillLocked = async () => {
     const c = store.load()
@@ -148,19 +159,20 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     },
     async logout() {
       if (pin) {
-        const token = await freshToken()
-        try { if (token) await backend.ping('web_logout', { body: {}, token }) } catch (e) { log('[ASN]', `網頁登出通知後台失敗：${String(e?.message ?? e)}`) }
-        expire('')
-        idle?.knowPin('')
-        idle?.begin()
-        page.reload()
+        remember('', FORGOT_KEY)
+        await leavePin('')
         return
       }
       await tellBackend()
       expire('')
     },
-    setPin: value => pinCall('web_pin_set', value),
+    setPin: value => pinCall('web_pin_set', value, pin?.kind === 'forgot' ? { forgot: true } : {}),
     openPin: value => pinCall('web_pin_open', value),
+    async forgotPin() {
+      if (!pin) return
+      remember('1', FORGOT_KEY)
+      await leavePin(PIN_TEXT.again)
+    },
     pinFromBackend(data) {
       if (!session.signedIn()) return
       page.cover()

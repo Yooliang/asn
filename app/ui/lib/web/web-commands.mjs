@@ -11,7 +11,7 @@ const plainNameError = text => e => {
   throw Object.assign(new Error(text), { cause: e })
 }
 
-export const WEB_LOCAL_COMMANDS = Object.freeze(['open_link', 'store_load', 'store_save', 'settings_patch', 'startup_info', 'auth_status', 'auth_login', 'auth_logout', 'web_pin_save', 'web_pin_open', 'voice_cfg_get', 'voice_cfg_set', 'update_feed'])
+export const WEB_LOCAL_COMMANDS = Object.freeze(['open_link', 'store_load', 'store_save', 'settings_patch', 'startup_info', 'auth_status', 'auth_login', 'auth_logout', 'web_pin_save', 'web_pin_open', 'web_pin_forgot', 'voice_cfg_get', 'voice_cfg_set', 'update_feed'])
 export const WEB_CUSTOM_COMMANDS = Object.freeze(['relay_group', 'relay_send_attachment', 'relay_attachment_fetch', 'relay_attachment_save', 'tts_speak', 'site_releases'])
 
 export const WEB_BACKEND_COMMANDS = Object.freeze({

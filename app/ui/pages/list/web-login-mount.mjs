@@ -11,7 +11,7 @@ export async function mountWebLogin({ vue = globalThis.Vue, auth = authApi, pins
   const root = globalThis.document.getElementById('app')
   if (root) root.style.display = 'none'
   const props = { notice: status?.notice ?? '', failure: status?.failure ?? '', start: key => auth.login(key) }
-  const pin = status?.pin ? { kind: status.pin.kind, seconds: status.pin.seconds, save: pins.save, open: pins.open, leave: () => auth.logout() } : null
+  const pin = status?.pin ? { kind: status.pin.kind, seconds: status.pin.seconds, save: pins.save, open: pins.open, forget: pins.forgot, leave: () => auth.logout() } : null
   const app = vue.createApp({ render: () => (pin ? vue.h(AsnWebPinGate, pin) : vue.h(AsnWebLoginGate, props)) })
   app.mount(host)
   if (root && host.firstElementChild) root.removeAttribute('v-cloak')

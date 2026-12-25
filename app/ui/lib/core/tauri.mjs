@@ -173,6 +173,7 @@ export const shotApi = {
 export const webPinApi = Object.freeze({
   save: pin => invoke('web_pin_save', { pin }),
   open: pin => invoke('web_pin_open', { pin }),
+  forgot: () => invoke('web_pin_forgot'),
 })
 export const authApi = {
   status: () => invoke('auth_status'),

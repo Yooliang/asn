@@ -8,7 +8,8 @@ import { PIN_DIGITS, PIN_TEXT, pinDigits, pinField, waitText } from '../lib/web/
 const PIN_GATE_TEXT = Object.freeze({
   create: { title: '建立 PIN', sub: '畫面鎖住時，用這 6 位數字打開。換瀏覽器登入，也是輸入這一組。', button: '建立' },
   enter: { title: LOCK_TITLE, sub: '輸入 PIN 就能接著用，夥伴照常工作。', button: '解鎖' },
-  forgot: '忘記 PIN，可以在手機或電腦的 ASN 重設：設定 → 設備 → 網頁登入。',
+  forgot: { title: '設新的 PIN', sub: '設好後，其他瀏覽器會鎖住，用新的這一組打開。', button: '儲存' },
+  help: '忘記 PIN，重新登入就能設一組新的。',
 })
 
 export const AsnWebPinGate = {
@@ -19,11 +20,12 @@ export const AsnWebPinGate = {
     seconds: { type: Number, default: 0 },
     save: { type: Function, required: true },
     open: { type: Function, required: true },
+    forget: { type: Function, required: true },
     leave: { type: Function, required: true },
   },
   setup(props) {
     const { computed, nextTick, onBeforeUnmount, onMounted, ref } = globalThis.Vue
-    const kind = ref(props.kind === 'create' ? 'create' : 'enter'), pin = ref(''), again = ref(''), busy = ref(false), error = ref(''), box = ref(null)
+    const kind = ref(props.kind === 'wait' ? 'enter' : props.kind), pin = ref(''), again = ref(''), busy = ref(false), error = ref(''), box = ref(null)
     const until = ref(0), now = ref(Date.now())
     const holdFor = seconds => { now.value = Date.now(); until.value = now.value + seconds * 1000 }
     if (props.kind === 'wait') holdFor(props.seconds || 60)
@@ -31,7 +33,7 @@ export const AsnWebPinGate = {
     const timer = setInterval(() => { now.value = Date.now() }, 1000)
     timer.unref?.()
     const text = computed(() => PIN_GATE_TEXT[kind.value])
-    const creating = computed(() => kind.value === 'create')
+    const creating = computed(() => kind.value !== 'enter')
     const ready = computed(() => !busy.value && !waiting.value && pin.value.length === PIN_DIGITS && (!creating.value || again.value.length === PIN_DIGITS))
     const focus = () => { void nextTick(() => inputs()[0]?.focus()) }
     const clear = () => { pin.value = ''; again.value = ''; focus() }
@@ -62,10 +64,10 @@ export const AsnWebPinGate = {
       if (!creating.value) void nextTick(submit)
       else if (!at && again.value === '') inputs()[1]?.focus()
     }
-    const leave = () => run(() => props.leave())
+    const leave = () => run(() => props.leave()), forget = () => run(() => props.forget())
     onMounted(focus)
     onBeforeUnmount(() => clearInterval(timer))
-    return { PIN_GATE_TEXT, PIN_DIGITS, mask: pinField(), text, creating, pin, again, busy, error, box, waiting, waitLine: computed(() => waitText((until.value - now.value) / 1000)), ready, submit, type, leave }
+    return { PIN_GATE_TEXT, PIN_DIGITS, mask: pinField(), text, creating, pin, again, busy, error, box, waiting, waitLine: computed(() => waitText((until.value - now.value) / 1000)), ready, submit, type, forget, leave }
   },
   template: `<asn-login-shell :heading="text.title">
     <p class="login-sub">{{ text.sub }}</p>
@@ -75,7 +77,10 @@ export const AsnWebPinGate = {
       <asn-text v-if="creating" v-bind="mask" inputmode="numeric" enterkeyhint="go" autocomplete="off" :maxlength="PIN_DIGITS" :model-value="again" :disabled="busy || waiting" label="再輸入一次 PIN" placeholder="再輸入一次" @update:model-value="type(1, $event)" @keydown.enter="submit"></asn-text>
     </div>
     <asn-button class="login-btn" level="primary" :disabled="!ready" @click="submit">{{ text.button }}</asn-button>
-    <asn-note v-if="!creating">{{ PIN_GATE_TEXT.forgot }}</asn-note>
+    <template v-if="!creating">
+      <asn-note>{{ PIN_GATE_TEXT.help }}</asn-note>
+      <asn-button class="login-btn" :disabled="busy" @click="forget">忘記 PIN</asn-button>
+    </template>
     <asn-button class="login-btn" :disabled="busy" @click="leave">登出</asn-button>
   </asn-login-shell>`,
 }

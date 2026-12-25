@@ -181,7 +181,8 @@ test('回復檔：套上之後，函式、欄位、約束、權限都和沒有 #
   const IDLE = '20261221545000_web_idle_choice.sql'
   const ENDED = '20261224380000_web_ended_nodes.sql'
   const PIN = '20261225310000_web_pin.sql'
-  const before = await boot({ skip: [MIG, WEB, BELL, PID, ASK, LOGIN, LIFE, RETIRED, IDLE, ENDED, PIN] })
+  const FORGOT = '20261225320000_web_pin_forgot.sql'
+  const before = await boot({ skip: [MIG, WEB, BELL, PID, ASK, LOGIN, LIFE, RETIRED, IDLE, ENDED, PIN, FORGOT] })
   const db = await boot({ skip: [PID, ASK, LOGIN] })
   const pend = await create9(db)
   const done = await create9(db, { p_window_name: '小丙' })
