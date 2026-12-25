@@ -311,7 +311,7 @@ for (const skin of ['aero', 'modern', 'line']) {
       assert.equal(hint.textContent.trim(), say)
       const chain = []
       for (let e = hint; e !== m.container; e = e.parentNode) chain.push(win.getComputedStyle(e))
-      assert.notEqual(chain.map(s => s.visibility).find(Boolean), 'hidden', `${cls} 提示被藏起來`)
+      assert.ok(chain.map(s => s.visibility).find(Boolean) !== 'hidden', `${cls} 提示被藏起來`)
       assert.ok(chain.every(s => s.display !== 'none'), `${cls} 提示外層不顯示`)
       fire(target, 'dragleave', FILES, { relatedTarget: null })
       await m.nextTick()
