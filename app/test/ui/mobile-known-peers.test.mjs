@@ -315,8 +315,7 @@ test('還原邏輯（模擬）：A 在看，從設定頁確認 B，成功、取�
 test('#1393 審查：改名沒拿到成功回覆要顯示失敗、名單沒讀到不全歸舊紀錄、提示字改新位置、像指紋的名字當未命名', async () => {
   assert.match(read('../../ui/lib/device/device-known.mjs'), /\(!list\.length \? \[\] : Array\.isArray\(peers\) \? peers : \[\]\)/, '名單沒讀到時，「已移除的設備」不把所有紀錄暫時列進去')
   const { LOGIN_TEXT } = await import('../../ui/lib/mobile/mobile-device-login.mjs')
-  const { SECURITY_TEXT } = await import('../../ui/lib/settings/security.mjs')
-  assert.ok(LOGIN_TEXT.confirmNeed.includes(`「設定 → ${SECURITY_TEXT.title}」，打開「${SECURITY_TEXT.loginHead}」底下`) && !LOGIN_TEXT.confirmNeed.includes('認得的電腦'))
+  assert.ok(LOGIN_TEXT.confirmNeed.includes('「設定 → 設備」') && !LOGIN_TEXT.confirmNeed.includes('認得的電腦'))
   const { normalizeList } = await import('../../ui/lib/mobile/mobile-known-peers.mjs')
   assert.equal(normalizeList({ peers: [{ node: 'pc', name: '工作機 a93cc519', confirmed: false }] })[0].label, '電腦（PC）')
 })
