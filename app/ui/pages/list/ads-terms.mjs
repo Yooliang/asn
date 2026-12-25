@@ -34,7 +34,7 @@ import {
 } from './core-roster.mjs'
 import {
   closeLaunchNotice, launchNotice, launchPending, launchPrefs, launchTrack, launchersPace, refreshKnown, remoteLaunchers, replacePace,
-  saveLaunchPrefs, showLaunchNotice
+  saveLaunchPrefs, showLaunchNotice, showPartnerWaiting
 } from './launch-state.mjs'
 import { listScreen } from './list-screen.mjs'
 import { wakeOnForeground } from '../../lib/core/paced-query.mjs'
@@ -408,7 +408,7 @@ function closeGoneNotice(item) {
   if (launchNotice.open && noticeStillFor(item, launchNotice.body)) closeLaunchNotice()
 }
 if (!info.shot) { void refreshKnown(); void replacePace.tick(); setInterval(() => { void refreshKnown(); void replacePace.tick() }, 60_000); wakeOnForeground(listScreen, [replacePace, launchersPace, roomsPace]) }
-if (!info.shot && partnerNoticeApi) createPartnerNoticePoller({ fetch: () => partnerNoticeApi.partnerNotices(), show: showLaunchNotice, onGone: closeGoneNotice }).start()
+if (!info.shot && partnerNoticeApi) createPartnerNoticePoller({ fetch: () => partnerNoticeApi.partnerNotices(), show: showPartnerWaiting, onGone: closeGoneNotice }).start()
 if (!info.shot && partnerNoticeApi?.autoResumeStatus) createAutoResumePoller({ fetch: () => partnerNoticeApi.autoResumeStatus(), show: showLaunchNotice, log: line => console.info('[ASN]', line) }).start()
 let termSince = {}
 const termPoller = info.shot || !localTermApi ? null : createTermPoller({

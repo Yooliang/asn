@@ -1,5 +1,6 @@
 import { STUCK_SCREENS } from '../launch/stuck-screens.mjs'
 import { fillName } from '../launch/stuck-where.mjs'
+import { friendId } from '../partner-id.mjs'
 export const NOTICE_POLL_MS = 15_000
 
 const NOTICES = new Map(STUCK_SCREENS.filter(s => s.notice).map(s => [s.code, s.notice]))
@@ -18,7 +19,7 @@ export function nextNotices(list, seen = new Set()) {
     const key = `${item.code}\n${item.name}`
     now.add(key)
     if (seen.has(key)) continue
-    fresh.push(text)
+    fresh.push({ ...text, pid: typeof item.partner_id === 'string' ? item.partner_id : '', hideLogPath: true })
   }
   const gone = [...seen].filter(k => !now.has(k)).map(k => {
     const i = k.indexOf('\n')
@@ -31,6 +32,11 @@ const VIEW_HINTS = new Map(STUCK_SCREENS.filter(s => s.hint).map(s => [s.code, s
 export function viewHint(list, name) {
   const hit = (Array.isArray(list) ? list : []).find(i => i?.name === name && VIEW_HINTS.has(i?.code))
   return hit ? VIEW_HINTS.get(hit.code) : ''
+}
+
+export const waitingChatId = (notice, node, friends) => {
+  const id = friendId(node, notice?.pid)
+  return friends.has(id) ? id : ''
 }
 
 export const noticeStillFor = (item, body) => noticeText(item)?.body === body
