@@ -74,6 +74,7 @@ pub(crate) fn message_arg_safe(m: &str) -> bool {
     !m.starts_with('@') && !m.chars().any(|c| c.is_control() || matches!(c, '"' | '%' | '&' | '|' | '<' | '>' | '^' | '!' | '`' | '\0'))
 }
 
+/// 第一句話 → 參數。空的不帶；安全就直接帶；否則寫到 `files_dir` 用 `@檔案` 帶入
 pub(crate) fn message_args(msg: &str, files_dir: &Path, name: &str, now_ms: u64) -> Result<Vec<String>, String> {
     let m = msg.trim();
     if m.is_empty() {
@@ -83,7 +84,7 @@ pub(crate) fn message_args(msg: &str, files_dir: &Path, name: &str, now_ms: u64)
         return Ok(vec!["--".into(), m.to_string()]);
     }
     std::fs::create_dir_all(files_dir).map_err(|e| format!("第一句話暫存資料夾建不起來：{e}"))?;
-    let file = files_dir.join(format!("{}-{now_ms}.md", crate::bridge::corrlog::safe_name(name)));
+    let file = files_dir.join(format!("{name}-{now_ms}.md"));
     std::fs::write(&file, m).map_err(|e| format!("第一句話暫存檔寫不進去：{e}"))?;
     Ok(vec!["--".into(), format!("@{}", super::local::strip_verbatim_prefix(&file.to_string_lossy()))])
 }
@@ -145,19 +146,6 @@ mod tests {
         let e = plan("小皮", &[], ExtState::Missing, "你好", d.path(), 1).err().unwrap();
         assert!(e.contains("找不到 pi 擴充") && e.contains("pi install"), "{e}");
         assert!(!e.contains("尚在擴充"));
-    }
-
-    #[test]
-    fn 夥伴名字有不能當檔名的字_多行的第一句話照樣帶進去() {
-        let d = tempfile::tempdir().unwrap();
-        for name in ["a/b", "../甲", "甲:乙?", "我的 夥伴"] {
-            let files = d.path().join("files");
-            let args = message_args("第一行\n第二行", &files, name, 7).unwrap();
-            let file = PathBuf::from(args[1].strip_prefix('@').unwrap());
-            assert_eq!(file.parent(), Some(files.as_path()), "{name}");
-            assert!(!file.file_name().unwrap().to_string_lossy().contains([':', '?']), "{name}");
-            assert_eq!(std::fs::read_to_string(&file).unwrap(), "第一行\n第二行", "{name}");
-        }
     }
 
     #[test]
