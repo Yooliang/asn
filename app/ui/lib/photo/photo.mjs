@@ -216,6 +216,8 @@ export function friendlyPhotoError(msg) {
   return plainFailText(e, UPLOAD_FAIL_TEXT)
 }
 
+const isPhotoItem = x => x?.kind === 'image' || /^image\//.test(String(x?.type ?? ''))
+
 export async function sendInOrder(items, sendOne, onStep = () => {}, max = PICK_MULTI_MAX) {
   const list = [...(items ?? [])].filter(Boolean)
   const todo = list.slice(0, max)
@@ -223,26 +225,28 @@ export async function sendInOrder(items, sendOne, onStep = () => {}, max = PICK_
   let sent = 0
   for (let i = 0; i < todo.length; i++) {
     onStep(i, todo.length)
+    let noted = false
     try {
       const r = await sendOne(todo[i], i)
+      noted = r?.noted === true
       if (r && r.ok === false) throw new Error(r.error || SEND_FAILED_TEXT)
       sent++
     } catch (e) {
-      failed.push({ name: String(todo[i]?.name ?? `第 ${i + 1} 張`), error: friendlyPhotoError(e?.message ?? e) })
+      failed.push({ name: String(todo[i]?.name ?? `第 ${i + 1} 張`), error: friendlyPhotoError(e?.message ?? e), noted })
     }
   }
-  return { sent, failed, skipped: list.length - todo.length }
+  return { sent, failed, skipped: list.length - todo.length, unit: list.every(isPhotoItem) ? '張' : '個' }
 }
 
-// 送到第幾張的提示
+export const allNoted = ({ failed, skipped }) => failed.length > 0 && !(skipped > 0) && failed.every(f => f.noted === true)
+
 export const queueStepText = (i, n) => (n > 1 ? `傳送中 ${i + 1}／${n}…` : '處理中…')
 
-// 送完的一句：全部成功回空字串（不留訊息）；一張的照舊只寫原因；多張寫幾張成功、哪幾張失敗、為什麼
-export function queueSummary({ sent, failed, skipped }) {
+export function queueSummary({ sent, failed, skipped, unit = '張' }) {
   const n = sent + failed.length
-  const more = skipped > 0 ? `一次最多 ${PICK_MULTI_MAX} 張，另外 ${skipped} 張沒有送出，請再選一次。` : ''
+  const more = skipped > 0 ? `一次最多 ${PICK_MULTI_MAX} ${unit}，另外 ${skipped} ${unit}沒有送出，請再選一次。` : ''
   if (!failed.length) return more
   if (n === 1) return failed[0].error + (more ? ' ' + more : '')
   const list = failed.map(f => `${f.name}（${f.error}）`).join('、')
-  return `${sent} 張已傳出，${failed.length} 張沒有傳出：${list}${more ? ' ' + more : ''}`
+  return `${sent ? `${sent} ${unit}已傳出，` : ''}${failed.length} ${unit}沒有傳出：${list}${more ? ' ' + more : ''}`
 }
