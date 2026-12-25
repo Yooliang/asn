@@ -10,7 +10,8 @@ const TITLE = { create: '建立群組', invite: INVITE_MENU_LABEL, join: '加入
 export const GroupSheet = {
   name: 'GroupSheet',
   components: { AsnActions, AsnButton, AsnConfirm, AsnDialog, AsnHelp, AsnNote, AsnStatus, InvitePreview },
-  props: { flow: { type: Object, required: true } },
+  props: { flow: { type: Object, required: true }, roster: { type: Object, default: null } },
+  emits: ['roster-retry'],
   setup(props) {
     const s = props.flow.state
     const title = computed(() => (s.view === 'manage' && s.roomName ? `${s.roomName}：成員與設定` : TITLE[s.view] ?? ''))
@@ -40,6 +41,7 @@ export const GroupSheet = {
             <span class="gs-pick-name">{{ c.label }}</span><small class="gs-sub" v-if="aiRowInfo(c).device">{{ aiRowInfo(c).device }}</small><small class="gs-sub off" v-if="aiRowInfo(c).offline">{{ aiRowInfo(c).offlineText }}</small>
           </label>
         </fieldset>
+        <asn-status v-else-if="roster" :kind="roster.kind" :text="roster.text" retry @retry="$emit('roster-retry')"></asn-status>
         <asn-note v-else>名單上還沒有你的夥伴，先建立空群組也可以，之後再邀請別人或帶夥伴進來。</asn-note>
         <asn-note>{{ PRIVACY_NOTE }}</asn-note>
       </template>
@@ -140,7 +142,8 @@ export const GroupSheet = {
         <h3 class="gs-h" ref="addHead" :class="{ 'gs-focus': s.focusAdd }">加我的另一個 AI</h3>
         <ul class="gs-members">
           <li v-for="a in s.addable" :key="a.key"><span class="gs-av ai" aria-hidden="true">{{ initial(a.label) }}</span><span class="gs-name">{{ a.label }}</span><small class="gs-sub" v-if="aiRowInfo(a).device">{{ aiRowInfo(a).device }}</small><small class="gs-sub off" v-if="aiRowInfo(a).offline">{{ aiRowInfo(a).offlineText }}</small><asn-button :disabled="s.busy" @click="flow.addAi(a.key)">帶進來</asn-button></li>
-          <li class="gs-empty" v-if="!s.addable.length">你名下沒有其他夥伴可以帶進來。</li>
+          <li v-if="!s.addable.length && roster"><asn-status :kind="roster.kind" :text="roster.text" retry @retry="$emit('roster-retry')"></asn-status></li>
+          <li class="gs-empty" v-else-if="!s.addable.length">你名下沒有其他夥伴可以帶進來。</li>
         </ul>
         <asn-note>{{ PRIVACY_NOTE }}</asn-note>
         <asn-status v-if="s.leaving" kind="warn" text="確定要退出這個群組嗎？你和你帶進來的夥伴都會一起退出。"></asn-status>
