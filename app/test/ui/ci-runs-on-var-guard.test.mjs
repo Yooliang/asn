@@ -63,7 +63,8 @@ export const runsOnProblems = files => {
     }
   }
   const sql = jobsOf(files['asn-linux-build.yml'] ?? '')['sql-tests'] ?? ''
-  if (!/^ {6}max-parallel: .*startsWith\(github\.head_ref, 'pack\/'\).*vars\.PACK_SQL_PARALLEL \|\| '4'.*\|\| 4 \}\}$/m.test(active(sql))) p.push('asn-linux-build.yml 的 sql-tests 要有 max-parallel：合併包讀 PACK_SQL_PARALLEL，沒設或其他 PR 一律 4')
+  if (!active(sql).includes(`      max-parallel: \${{ ${PACK_COND} && fromJSON(vars.PACK_SQL_PARALLEL || '4') || 4 }}`)) p.push('asn-linux-build.yml 的 sql-tests 要有 max-parallel：合併包與主線讀 PACK_SQL_PARALLEL，沒設或其他一律 4（條件與 runs-on 同一句）')
+  if (!active(sql).includes(`          ROOT_TESTS_JOBS: \${{ ${PACK_COND} && vars.PACK_SQL_JOBS || '' }}`)) p.push('asn-linux-build.yml 的 sql-tests 要帶 ROOT_TESTS_JOBS：合併包與主線讀 PACK_SQL_JOBS，沒設就空字串（條件與 runs-on 同一句）')
   return p
 }
 
@@ -89,6 +90,10 @@ test('#6972 守門自我測試：改壞任一條都要紅（改的是記憶體�
   assert.ok(broken('asn-node-tests.yml', ub, ub.replace("'\"ubuntu-24.04\"') }}", "'\"ubuntu-22.04\"') }}")) > 0, '退路標籤不一致')
   const moved = (file, name, ro) => runsOnProblems({ ...FILES, [file]: FILES[file].replace(jobsOf(FILES[file])[name], jobsOf(FILES[file])[name].replace(/^ {4}runs-on: .*$/m, `    runs-on: ${ro}`)) }).length
   assert.ok(broken('asn-linux-build.yml', 'vars.PACK_SQL_PARALLEL', 'vars.OTHER') > 0, '資料庫測試同時跑的份數不讀變數')
+  assert.ok(broken('asn-linux-build.yml', 'ROOT_TESTS_JOBS: ', 'ROOT_TESTS_OFF: ') > 0, '資料庫測試拿掉每份同時跑的支數')
+  assert.ok(broken('asn-linux-build.yml', 'vars.PACK_SQL_JOBS', 'vars.OTHER') > 0, '每份同時跑的支數不讀變數')
+  assert.ok(broken('asn-linux-build.yml', "vars.PACK_SQL_PARALLEL || '4') || 4", "vars.PACK_SQL_PARALLEL || '4') || 2") > 0, '其他一律 4 被改掉')
+  assert.ok(broken('asn-linux-build.yml', "      max-parallel: ${{ ((", "      max-parallel: ${{ (github.head_ref == 'x' && ((") > 0, '同時跑的份數條件和 runs-on 不是同一句')
   assert.ok(broken('asn-linux-build.yml', '      max-parallel:', '      max-parallel-off:') > 0, '拿掉資料庫測試同時跑的份數')
   assert.ok(moved('asn-release.yml', 'attest', ub) > 0, '發版的工作搬走')
   assert.ok(moved('asn-linux-build.yml', 'windows-check', expr('windows-latest')) > 0, 'Windows 的檢查搬走')
