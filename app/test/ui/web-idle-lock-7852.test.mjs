@@ -37,7 +37,7 @@ test('#7852 開著沒人碰：滿設定的時間就鎖住，憑證清掉、整�
   const w = open(); await w.boot()
   await w.pass(4 * HOUR - 1000); assert.equal(w.session.signedIn(), true)
   await w.pass(1000); assert.ok(w.locked())
-  assert.deepEqual(w.asked, ['web_logout'])
+  assert.deepEqual(w.asked, ['web_lock', 'web_logout'])
 })
 
 test('#7852 點、打字、捲動都算有人用；滿了以後才碰，就鎖住，不會重算', async () => {
@@ -75,13 +75,13 @@ test('#7852 電腦睡醒：切回來或要問後台之前先鎖，不會先收�
   }
   const w = open(); await w.boot(); w.clock.t += 6 * HOUR
   await assert.rejects(w.backend.call('mail_pull'), { code: 'auth:signed_out' })
-  assert.ok(w.locked()); assert.deepEqual(w.asked, ['web_logout'])
+  assert.ok(w.locked()); assert.deepEqual(w.asked, ['web_lock', 'web_logout'])
 })
 
 test('#7852 後台連不上、一直不回，也照樣鎖', async () => {
   const off = open({ answer: async () => { throw new Error('offline') } }); await off.boot(); await off.pass(4 * HOUR); assert.ok(off.locked())
   const hang = open({ answer: () => new Promise(() => {}) }); await hang.boot(); await hang.pass(4 * HOUR)
-  hang.late(); await settle(); assert.ok(hang.locked())
+  hang.late(); await settle(); hang.late(); await settle(); assert.ok(hang.locked())
 })
 
 test('#7852 時間照你選的；改了一小時內跟上；讀不到就照上次的', async () => {

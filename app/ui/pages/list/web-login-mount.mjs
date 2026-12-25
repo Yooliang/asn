@@ -1,4 +1,5 @@
 import { AsnWebLoginGate } from '../../parts/web-login-gate.mjs'
+import { AsnWebPinGate } from '../../parts/web-pin-gate.mjs'
 import { authApi } from '../../lib/core/tauri.mjs'
 
 export async function mountWebLogin({ vue = globalThis.Vue, auth = authApi } = {}) {
@@ -10,7 +11,8 @@ export async function mountWebLogin({ vue = globalThis.Vue, auth = authApi } = {
   const root = globalThis.document.getElementById('app')
   if (root) root.style.display = 'none'
   const props = { notice: status?.notice ?? '', failure: status?.failure ?? '', start: key => auth.login(key) }
-  const app = vue.createApp({ render: () => vue.h(AsnWebLoginGate, props) })
+  const pin = status?.pin ? { kind: status.pin.kind, seconds: status.pin.seconds, save: auth.setPin, open: auth.openPin, leave: () => auth.logout() } : null
+  const app = vue.createApp({ render: () => (pin ? vue.h(AsnWebPinGate, pin) : vue.h(AsnWebLoginGate, props)) })
   app.mount(host)
   if (root && host.firstElementChild) root.removeAttribute('v-cloak')
   else if (root) console.warn('[ASN] 登入卡片沒有畫出來，保留「畫面載入失敗」提示')
