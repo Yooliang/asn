@@ -110,3 +110,8 @@ test('名字子句前綴與上限要和 Rust 的 stt.rs 一致', async () => {
   assert.ok(rs.includes(`NAME_HINT_MAX_EACH: usize = ${NAME_HINT_MAX_EACH};`))
   assert.ok(rs.includes(`NAME_HINT_MAX_TOTAL: usize = ${NAME_HINT_MAX_TOTAL};`))
 })
+
+test('#7596 句子開頭剛好是「翻譯組」「字幕組」「後期製作」的真話，不當成雜訊丟掉', () => {
+  for (const s of ['翻譯組今天要開會', '字幕組的人來了沒有', '後期製作費用多少', '後期製作人是誰', '校對組下午開會', '翻譯人員收到了嗎', '字幕組還沒完成', '翻譯組請把報價給我']) assert.equal(normalize(s), s)
+  for (const s of ['字幕組貝爾', '字幕制作者', '后期制作', '時間軸製作：小明', '翻譯組 李宗盛']) assert.equal(normalize(s), '')
+})
