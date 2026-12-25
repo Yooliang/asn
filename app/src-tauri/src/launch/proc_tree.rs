@@ -8,6 +8,7 @@
 //!
 //! 先送 TERM（子孫先、根最後），等 [`GRACE`] 還在的再送 KILL。
 #![cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub use crate::heartbeat::running_in;
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -38,12 +39,6 @@ pub struct Row {
 /// /proc/<pid>/status 的 Uid 行：第一個數字是真實 uid
 pub fn parse_uid(status: &str) -> Option<u32> {
     status.lines().find_map(|l| l.strip_prefix("Uid:"))?.split_whitespace().next()?.parse().ok()
-}
-
-/// /proc/<pid>/stat 的狀態欄不是 Z（殭屍）或 X（已死）＝還在跑。comm 可能含空白與括號，從最後一個「)」切
-pub fn running_in(stat: &str) -> bool {
-    let state = stat.rsplit_once(')').and_then(|x| x.1.split_whitespace().next()).unwrap_or("");
-    !state.is_empty() && !matches!(state, "Z" | "X")
 }
 
 /// stat 內容是不是「在這個 process group、而且還在跑」。「)」之後依序是 state ppid pgrp

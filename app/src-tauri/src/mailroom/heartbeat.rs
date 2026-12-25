@@ -78,10 +78,16 @@ pub fn pid_alive(pid: u32) -> bool {
         !ok || code == STILL_ACTIVE
     }
 }
+#[cfg_attr(windows, allow(dead_code))]
+pub fn running_in(stat: &str) -> bool {
+    let state = stat.rsplit_once(')').and_then(|x| x.1.split_whitespace().next()).unwrap_or("");
+    !state.is_empty() && !matches!(state, "Z" | "X")
+}
+
 #[cfg(not(windows))]
 pub fn pid_alive(pid: u32) -> bool {
     match fs::read_to_string(format!("/proc/{pid}/stat")) {
-        Ok(stat) => crate::launch::proc_tree::running_in(&stat),
+        Ok(stat) => running_in(&stat),
         Err(_) => Path::new(&format!("/proc/{pid}")).exists(),
     }
 }
