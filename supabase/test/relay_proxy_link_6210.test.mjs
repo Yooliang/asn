@@ -90,7 +90,7 @@ test('#6210 旗標開但沒設驗證機密時回 503，不轉給物件、不放�
 
 test('#6210 物件接下連線：回 101 並只選協定名、不回憑證，附掛帳號與到期時間並排到期的鬧鐘', async () => {
   const state = fakeState()
-  const { res, client, server } = await accept(new AccountLink(state, { ASN_LINK_TOKEN_SECRET: SECRET }), inner())
+  const { res, client, server } = await accept(new AccountLink(state, { ASN_LINK_ENABLED: '1', ASN_LINK_TOKEN_SECRET: SECRET }), inner())
   assert.equal(res.status, 101)
   assert.equal(res.webSocket, client)
   assert.equal(res.headers.get('sec-websocket-protocol'), PROTO)
@@ -104,7 +104,7 @@ test('#6210 物件接下連線：回 101 並只選協定名、不回憑證，附
 test('#6210 物件不信沒有內部標頭或標頭不合規的請求', async () => {
   for (const headers of [{}, inner({ 'x-asn-link-tenant': 'a b' }), inner({ 'x-asn-link-node': '' }), inner({ 'x-asn-link-exp': 'abc' })]) {
     const state = fakeState()
-    const res = await new AccountLink(state, {}).fetch(new Request(ENTRY + '/link', { headers: { upgrade: 'websocket', ...headers } }))
+    const res = await new AccountLink(state, { ASN_LINK_ENABLED: '1' }).fetch(new Request(ENTRY + '/link', { headers: { upgrade: 'websocket', ...headers } }))
     assert.equal(res.status, 401, JSON.stringify(headers))
     assert.deepEqual(state.sockets, [])
   }
@@ -114,7 +114,7 @@ test('#6210 續期：新憑證同帳號同節點、到期更晚才延長，連�
   const exp0 = now() + 60
   const ws = fakeSocket({ tenant: TENANT, node: NODE, tokenExp: exp0, connExp: now() + 100 })
   const state = fakeState([ws])
-  const link = new AccountLink(state, { ASN_LINK_TOKEN_SECRET: SECRET })
+  const link = new AccountLink(state, { ASN_LINK_ENABLED: '1', ASN_LINK_TOKEN_SECRET: SECRET })
   await link.webSocketMessage(ws, JSON.stringify({ t: 'hello' }))
   await link.webSocketMessage(ws, 'not json')
   await link.webSocketMessage(ws, JSON.stringify({ t: 'renew', token: sign({ exp: exp0 + 30 }) }))
@@ -137,12 +137,13 @@ test('#6210 續期失敗一律斷線且不說原因：錯的憑證、別的帳�
   }
   for (const [name, message] of Object.entries(bad)) {
     const ws = fakeSocket({ tenant: TENANT, node: NODE, tokenExp: exp0, connExp: now() + 100 })
-    await new AccountLink(fakeState([ws]), { ASN_LINK_TOKEN_SECRET: SECRET }).webSocketMessage(ws, message)
+    await new AccountLink(fakeState([ws]), { ASN_LINK_ENABLED: '1', ASN_LINK_TOKEN_SECRET: SECRET }).webSocketMessage(ws, message)
     assert.deepEqual(ws.closes, [[4401, 'unauthorized']], name)
     assert.equal(ws.attachment.tokenExp, exp0, name)
+    assert.equal(ws.attachment.connExp, 0, `${name}：續期失敗的連線要退出登記`)
   }
   const big = fakeSocket({ tenant: TENANT, node: NODE, tokenExp: exp0, connExp: now() + 100 })
-  await new AccountLink(fakeState([big]), { ASN_LINK_TOKEN_SECRET: SECRET }).webSocketMessage(big, 'a'.repeat(5000))
+  await new AccountLink(fakeState([big]), { ASN_LINK_ENABLED: '1', ASN_LINK_TOKEN_SECRET: SECRET }).webSocketMessage(big, 'a'.repeat(5000))
   assert.deepEqual(big.closes, [[1009, 'too large']])
 })
 
@@ -150,7 +151,7 @@ test('#6210 到期未續就斷線：連線到期後來訊息、或鬧鐘響時�
   const expired = fakeSocket({ tenant: TENANT, node: NODE, tokenExp: now() - 10, connExp: now() - 1 })
   const alive = fakeSocket({ tenant: TENANT, node: 'wrk3c3', tokenExp: now() + 60, connExp: now() + 500 })
   const state = fakeState([expired, alive])
-  const link = new AccountLink(state, { ASN_LINK_TOKEN_SECRET: SECRET })
+  const link = new AccountLink(state, { ASN_LINK_ENABLED: '1', ASN_LINK_TOKEN_SECRET: SECRET })
   await link.alarm()
   assert.deepEqual(expired.closes, [[4401, 'expired']])
   assert.deepEqual(alive.closes, [])
@@ -166,5 +167,5 @@ test('#6210 關閉已斷開的連線時不拋例外（鬧鐘與續期共用的�
   dead.close = () => {
     throw new Error('already closed')
   }
-  await assert.doesNotReject(new AccountLink(fakeState([dead]), {}).alarm())
+  await assert.doesNotReject(new AccountLink(fakeState([dead]), { ASN_LINK_ENABLED: '1' }).alarm())
 })
