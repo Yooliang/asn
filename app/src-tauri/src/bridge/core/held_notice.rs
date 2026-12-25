@@ -63,10 +63,8 @@ impl Core {
     pub(super) async fn on_delivery_problem(&mut self, kind: &str, recipient: &str) {
         let now = self.now;
         self.held_open.retain(|f| now.saturating_sub(f.at) <= HELD_OPEN_TTL_MS);
-        // CLI 回報的收件人是視窗現名：用轉交時記下的現名對回那封信（#2498 3b-1）
         let hit = match kind {
-            "released" => self.take_held(recipient),
-            // 收發室重開過就沒有卡住中的紀錄，退回時間窗
+            "released" | "expired" => self.take_held(recipient),
             "denied" => match self.take_held(recipient) {
                 Some(f) => Some(f),
                 None => self.take_recent(recipient),
@@ -91,11 +89,11 @@ impl Core {
             self.room_delivery_notice(room, f.to.as_ref(), &f.target, kind).await;
             return;
         }
-        // 通知寫寄件人當初指定的那個名字（ASN 用的名字）；CLI 回報的是視窗現名，不能照抄
         let shown = f.target.trim_start_matches('@');
         let text = match kind {
             "denied" => format!("你寄給 {shown} 的這封信可能被對方視窗的使用者拒絕了，沒有送進去。收發室不會重送。"),
             "refused" => format!("你寄給 {shown} 的這封信可能沒送進去：對方視窗目前不接受其他視窗的信。收發室不會重送。"),
+            "expired" => format!("你寄給 {shown} 的這封信沒有送進去：對方視窗的確認框太久沒有人按，已經收掉了。收發室不會重送，要送請再寄一次。"),
             _ => format!("你寄給 {shown} 的這封信可能卡在對方視窗的確認框，對方還沒看到。需要有人在那台電腦上按確認；收發室不會重送。"),
         };
         self.send_back(&f.origin, &text, None, Some(false)).await;
