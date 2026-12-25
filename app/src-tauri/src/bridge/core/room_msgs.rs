@@ -27,10 +27,9 @@ impl Core {
         }
     }
 
-    /// 拉一次群組：room_list → 每個 mine 項目用本地游標 room_read(since) → 只處理後端標 for_me=true 的訊息 → 推進游標。
-    /// 游標不用 mark、不動後端已讀位置；轉交失敗（回 false）就停在那則前面，下次再來。
     pub async fn pull_rooms(&mut self, now: u64) {
         self.now = now;
+        self.rooms_behind = true;
         let list = match self.relay.api("room_list", None).await {
             Ok(v) => v.get("rooms").and_then(Value::as_array).cloned().unwrap_or_default(),
             Err(e) => {
@@ -38,6 +37,7 @@ impl Core {
                 return;
             }
         };
+        self.rooms_behind = false;
         for room in list {
             let Some(room_id) = room.get("id").and_then(Value::as_str).map(String::from) else { continue };
             let last_seq = json_u64(room.get("last_seq"));
@@ -62,6 +62,7 @@ impl Core {
                         Ok(r) => r,
                         Err(e) => {
                             self.log.line(&format!("room_read failed room={room_id} member={member}: {e}"));
+                            self.rooms_behind = true;
                             break;
                         }
                     };
@@ -77,6 +78,7 @@ impl Core {
                         if msg.get("for_me").and_then(Value::as_bool) == Some(true) && !skip && !self.handle_room_msg(&room, &member, msg).await {
                             self.room_dup_queue(&room_id, &member, seq, &msgs);
                             done = false;
+                            self.rooms_behind = true;
                             break;
                         }
                         self.room_dup_passed(&room_id, seq, &member);

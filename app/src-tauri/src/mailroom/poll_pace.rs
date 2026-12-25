@@ -3,6 +3,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::watch;
 
 pub(crate) const MAIL_SLOW: Duration = Duration::from_secs(600);
+pub(crate) const LIST_SLOW: Duration = Duration::from_secs(300);
 pub(crate) const COMMAND_SLOW_TIMES: u32 = 2;
 pub(crate) const TELL_EVERY: Duration = Duration::from_secs(60);
 pub(crate) const TELL_GOOD_FOR: Duration = Duration::from_secs(150);
@@ -35,6 +36,7 @@ impl Poll {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Tempo {
     slow: bool,
+    bell: bool,
     refills: u64,
 }
 
@@ -58,6 +60,10 @@ impl PollPace {
             true
         });
         turned.then_some(if slow { SLOWED } else { RESTORED })
+    }
+
+    pub(crate) fn bell(&self, up: bool) {
+        self.0.send_if_modified(|t| std::mem::replace(&mut t.bell, up) != up);
     }
 
     pub(crate) fn watch(&self) -> PollWatch {
@@ -84,10 +90,10 @@ impl PollWatch {
         PollWatch::of(watch::channel(Tempo::default()).1)
     }
 
-    fn look(&mut self) -> (bool, bool) {
+    fn look(&mut self) -> (Tempo, bool) {
         let now = *self.rx.borrow_and_update();
         let refill = std::mem::replace(&mut self.refills, now.refills) != now.refills;
-        (now.slow, refill)
+        (now, refill)
     }
 
     pub(crate) async fn turned(&mut self) {
@@ -112,12 +118,12 @@ impl PollWatch {
 
     pub(crate) async fn due(&mut self, poll: Poll, base: Duration, from: Instant) {
         loop {
-            let (slow, refill) = self.look();
+            let (now, refill) = self.look();
             if refill {
                 return;
             }
             tokio::select! {
-                _ = tokio::time::sleep_until((from + poll.every(base, slow)).into()) => return,
+                _ = tokio::time::sleep_until((from + poll.every(base, now.slow)).into()) => return,
                 _ = self.turned() => {}
             }
         }
@@ -126,9 +132,13 @@ impl PollWatch {
     pub(crate) async fn tell(mut self, screen: impl Fn(serde_json::Value)) {
         let mut told = false;
         loop {
-            let (slow, refill) = self.look();
+            let (Tempo { slow, bell, .. }, refill) = self.look();
             if slow {
-                screen(serde_json::json!({ "mail_ms": MAIL_SLOW.as_millis() as u64, "for_ms": TELL_GOOD_FOR.as_millis() as u64, "pull": false }));
+                let mut pace = serde_json::json!({ "mail_ms": MAIL_SLOW.as_millis() as u64, "for_ms": TELL_GOOD_FOR.as_millis() as u64, "pull": false });
+                if bell {
+                    pace["list_ms"] = serde_json::json!(LIST_SLOW.as_millis() as u64);
+                }
+                screen(pace);
             } else if told {
                 screen(serde_json::json!({ "mail_ms": null, "for_ms": 0, "pull": refill }));
             }

@@ -367,7 +367,7 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             }
             tauri::async_runtime::spawn(async move {
                 let topic = bell::await_topic(|| r.api("whoami", None), |_| {}).await;
-                link_run::hear(rings, url, topic, move |ring| {
+                link_run::hear_with_bell(rings, url, topic, move |up| r.link.polls.bell(up), move |ring| {
                     for act in bell::ring_actions(ring) {
                         match act {
                             bell::BellAction::EmitBell(kind) => {
