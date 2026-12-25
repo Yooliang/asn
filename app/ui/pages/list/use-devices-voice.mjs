@@ -301,7 +301,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     agentInstall.attach(core.hub)
     onBeforeUnmount(() => agentInstall.detach())
     const { guideHidden, setGuideHidden } = useGuideHidden(ref)
-    const guideMsg = ref('')
+    const guideMsg = ref(null)
     const localWindowCount = computed(() => activeFriends(friendsAct.value).filter(f => f.node === info.node && !isNoticeFriend(f) && !isMergedAway(f)).length + launchPending.value.filter(p => p.node === info.node).length)
     const guideCtx = q => ({ hosts: caps.hostAgents, conn: conn.value, rosterLoaded: rosterReady.value, query: q, localWindows: localWindowCount.value, hidden: guideHidden.value })
     const guideStates = computed(() => localVendorStates({
@@ -325,13 +325,14 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       partnerDlg.step = 2
     }
     async function guideAct(row) {
-      guideMsg.value = ''
+      guideMsg.value = null
       const v = GUIDE_VENDORS.find(x => x.key === row?.key)
       if (!v) return
+      const failed = text => { guideMsg.value = { key: v.key, kind: 'fail', text } }
       if (row.action === 'open') { openGuideWindow(v.key); return }
       if (row.action === 'login') {
-        if (v.key === 'claude') { guideMsg.value = await agentInstall.openTerminal(); return }
-        try { await cliLoginApi.login(v.tool) } catch (e) { guideMsg.value = String(e?.message ?? e) }
+        if (v.key === 'claude') { failed(await agentInstall.openTerminal()); return }
+        try { await cliLoginApi.login(v.tool) } catch (e) { failed(String(e?.message ?? e)) }
         return
       }
       if (row.action === 'install') { await agentInstall.ask(); await narrowGoto.panel('setting', 'devices') }   // 安裝並登入：跟設備頁同一個確認窗與進度

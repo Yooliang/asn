@@ -2,8 +2,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-const TERMINALS: [(&str, &str); 6] = [
+const TERMINALS: [(&str, &str); 7] = [
     ("x-terminal-emulator", "-e"),
+    ("ptyxis", "--"),
     ("gnome-terminal", "--"),
     ("konsole", "-e"),
     ("xfce4-terminal", "-x"),

@@ -27,7 +27,7 @@ fn _3052_每種終端機用它收得下的寫法() {
     let run = |terminal: &str| TERMINALS.iter().find(|(program, _)| *program == terminal).map(|(_, r)| *r);
     assert_eq!(run("xfce4-terminal"), Some("-x"), "它的 -e 只收一個字串，後面的會被當成看不懂的選項");
     assert_eq!(run("mate-terminal"), Some("-x"));
-    assert_eq!(run("gnome-terminal"), Some("--"));
+    assert_eq!((run("gnome-terminal"), run("ptyxis")), (Some("--"), Some("--")));
     for terminal in ["x-terminal-emulator", "konsole", "xterm"] {
         assert_eq!(run(terminal), Some("-e"), "{terminal}");
     }
