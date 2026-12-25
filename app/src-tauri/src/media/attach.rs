@@ -271,6 +271,9 @@ pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, paylo
         if let Some(g) = payload.get("from_agent") {
             rp["from_agent"] = g.clone();
         }
+        if let Some(n) = payload.get("reply_to") {
+            rp["reply_to"] = n.clone();
+        }
         crate::relay::build_room_post_body(&rp)?
     } else {
         let mut send = payload.as_object().cloned().unwrap_or_default();

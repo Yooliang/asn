@@ -26,7 +26,7 @@ import { DROP_TEXT } from '../file-drop.mjs'
 const { ref, onMounted, onBeforeUnmount, nextTick, reactive, computed, onUpdated, watch } = Vue
 const recentShown = shownPhotos
 
-export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen, msgsEl, composeEl, tell, untell, fid, termCompose, scrollDown, followTail }) {
+export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen, replying, msgsEl, composeEl, tell, untell, fid, termCompose, scrollDown, followTail }) {
     const fileEl = ref(null), photoBusy = ref(false)
     const failBar = (key, e, owner) => tell(key === 'save' ? 'save_failed' : 'photo_failed', { text: plainMessage(e) }, { friendId: owner })
     const withdrawFor = (owner, key) => { if (fid() === owner) untell(key === 'save' ? 'save_done' : 'photo_step') }
@@ -39,23 +39,33 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
     })
     const pending = usePanePending({ props, fid, attachAndWait, scrollDown, followTail, tell, untell, busy: photoBusy })
     const { pendingHere, pendAdd, pendDeliver, onPendAct, onPendNoPrev, onPendSize } = pending
+    function takeReply() {
+      const target = replying.value
+      replying.value = null
+      return target ? { target, sent: false } : null
+    }
+    function giveBackReply(reply, owner) {
+      if (reply && !reply.sent && !replying.value && fid() === owner) replying.value = reply.target
+    }
     async function sendFiles(files) {
       const list = [...(files ?? [])].filter(Boolean)
       if (!list.length || photoBusy.value) return
       photoBusy.value = true
       const owner = fid(), key = draftKey.value
+      const reply = takeReply()
       let caption = draft.value.trim()
       draft.value = ''; pickerOpen.value = false
       const ids = list.slice(0, PICK_MULTI_MAX).map(file => pendAdd(file, null))
       try {
         const r = await sendInOrder(list, async (file, i) => {
-          const res = await pendDeliver(ids[i], caption)
+          const res = await pendDeliver(ids[i], caption, reply)
           if (res?.ok !== false) caption = ''
           return res
         }, (i, n) => { tell('photo_step', { text: queueStepText(i, n) }, { friendId: owner }) })
         const summary = queueSummary(r)
         if (summary) tell(r.failed.length ? 'photo_failed' : 'photo_done', { text: summary }, { friendId: owner, ...(allNoted(r) ? { record: false } : {}) })
         else withdrawFor(owner, 'photo')
+        if (caption && !drafts.read(key)) giveBackReply(reply, owner)
         if (caption && !drafts.read(key)) drafts.write(key, caption)
       } finally { photoBusy.value = false }
     }
@@ -112,8 +122,9 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       a.busy = true; a.msg = ''
       try {
         const photo = await imageFromBlob(blob, a.name)
-        const key = draftKey.value
-        void pendDeliver(pendAdd(blob, photo), caption).then(res => {
+        const key = draftKey.value, owner = fid(), reply = takeReply()
+        void pendDeliver(pendAdd(blob, photo), caption, reply).then(res => {
+          if (res?.ok === false && caption && !drafts.read(key)) giveBackReply(reply, owner)
           if (res?.ok === false && caption && !drafts.read(key)) drafts.write(key, caption)
         })
         if (caption) draft.value = ''
