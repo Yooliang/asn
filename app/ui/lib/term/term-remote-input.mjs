@@ -4,8 +4,10 @@
 import { frameToWrite, loadXterm, xtermOptions, pasteSummary, PASTE_TEXT } from './term-view.mjs'
 import { FRAME_EVENT, END_EVENT, WARN_BEFORE_MS, REMOTE_TEXT, openTerm, drawRemoteFrame, pauseOnHidden, remoteBarState, startError } from './term-remote.mjs'
 import { ENTER_DELAY_MS, createLineSender, pasteLines } from './term-line.mjs'
+import { createCursorView } from './term-cursor-view.mjs'
 import { KEYS_TEXT, droppedGrew, createKeyChain } from './term-keys.mjs'
 import { clearTermSelection, copyNoteInto } from './term-copy.mjs'
+import { PASTE_IMAGE, createAskFocus, takePaste } from './term-paste.mjs'
 import { AsnButton, AsnConfirm } from '../core/ui-kit.mjs'
 const { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } = globalThis.Vue ?? {}
 
@@ -19,15 +21,17 @@ export const INPUT_TEXT = {
   waitReply: '正在連到那台電腦',
   refused: reason => (reason ? `沒有開始打字：${reason}` : '沒有開始打字，字已放回輸入框'),
   sendFailed: '這段沒有送出，請再試一次。',
+  ended: '打字已經結束。',
+  endedHint: '要再打字，直接在下面輸入就會重新連上；只想看，請按「只看畫面」。',
+  endedHintNoBox: '請先按「只看畫面」，就能繼續看；要再打字，接著按上面的「打字」。',
 }
 
-/** 可以打字的 xterm 設定：和本機看畫面一樣，只是不關輸入 */
+export const inputEndedView = ({ note, hasBox }) => ({ title: String(note ?? '').trim() || INPUT_TEXT.ended, hint: hasBox ? INPUT_TEXT.endedHint : INPUT_TEXT.endedHintNoBox })
+
 export const inputXtermOptions = size => ({ ...xtermOptions(size), disableStdin: false })
 
-/** 開始打字前本人取消了手機的本人驗證（生物辨識或螢幕鎖）：這次沒有開始，輸入框那句會放回去 */
 export const INPUT_NOT_VERIFIED = '沒有完成本人驗證，這次沒有開始打字'
 
-/** 打字沒開始的話：本人取消驗證另外講；其他照看畫面的說法（Rust 端回的已經是白話，空的用通用的） */
 export function inputStartError(e) {
   return e?.code === 'cancel' ? INPUT_NOT_VERIFIED : startError(e)
 }
@@ -47,39 +51,36 @@ export const RemoteInput = {
     name: { type: String, required: true },
     machine: { type: String, default: '' },
     active: { type: Boolean, default: true },
-    snap: { type: String, default: null },       // 送出後、連上那台前：最後一幅畫面的原文（帶顏色的跳脫序列）直接寫進這個 xterm 當底，上面疊「正在連到那台電腦」（#1647、#1762）；沒給＝不疊
-    barInline: { type: Boolean, default: true },  // 同 RemoteView：false＝狀態文字交給外層的狀態列（status 事件）。沒有「結束打字」「再開一次」的鈕：要結束或重來，用外層的「終端」切換（卸載時會通知那台結束）
+    snap: { type: String, default: null },
+    barInline: { type: Boolean, default: true },
   },
-  emits: ['back', 'status', 'unsent', 'screen', 'phase', 'refused'],   // unsent：輸入框送來的那句沒送出去（多行按了取消、還沒開始就結束），交還給外層；screen：最新一幅的字與欄數（複製畫面文字、找登入網址用）
+  emits: ['back', 'status', 'unsent', 'screen', 'phase', 'refused'],
   setup(props, { emit }) {
-    // 掛上時 active 就是 false：不啟動，停在「已結束」的樣子（有「只看畫面」鈕改回只能看；要再打字用外層的「終端」切換關掉再打開），不會一直顯示等待（#1760）
     const host = ref(null), phase = ref(props.active ? 'starting' : 'ended'), note = ref(''), soon = ref(false), warn = ref(''), askPaste = ref(null)
     const bar = computed(() => remoteBarState({ phase: phase.value, soon: soon.value, note: note.value, warn: warn.value, main: { waiting: INPUT_TEXT.waiting } }))
+    const endedView = computed(() => inputEndedView({ note: note.value, hasBox: !props.barInline }))
     watch(() => (bar.value ? bar.value.level + '|' + bar.value.text + '|' + phase.value : ''), () => { if (!props.barInline) emit('status', bar.value ? { ...bar.value } : null) }, { immediate: true })
     let id = '', term = null, offFrame = null, offEnd = null, warnTimer = 0, alive = true
-    // 收到畫面時 xterm 還沒建好：只留最新一幅（不排隊），建好立刻補畫（#1760）
     let pendingFrame = null
-    // 每次發起編一個號；收掉、重新發起、active 變 false 後，舊的那一次回來就不再往下做（#1760）
     let startGen = 0
-    // 按鍵列（#1512 B）：還沒開始打字就先排著，開始了才依序送；那台回報拿掉幾批按鍵的數字（變大就告訴本人）
     let keyQueue = [], lastDropped = 0
     const onVisible = pauseOnHidden(props, () => id)
-    // 回 Promise<boolean>：送出去了沒（沒在打字、沒東西也算沒送）
+    const cursor = createCursorView({ host, term: () => term })
     const send = (data, paste) => {
       if (!id || phase.value !== 'typing' || !data) return Promise.resolve(false)
-      clearTermSelection(term)   // 輸入框、按鍵列、貼上不經 xterm，選取留著畫面會一直停住（#3113）
+      clearTermSelection(term)
+      cursor.back()
       return props.api.send(id, data, paste).then(() => { warn.value = ''; return true }).catch(e => {
         console.info('[ASN] 別台打字沒送出', String(e?.message ?? e))
         warn.value = sendError(e)
         return false
       })
     }
-    // 貼上：自己接，不讓 xterm 當成按鍵送；多行先問
     const onPaste = ev => {
-      const text = ev.clipboardData?.getData('text/plain') ?? ''
-      ev.preventDefault(); ev.stopPropagation()
+      const { text, image } = takePaste(ev)
+      if (image) warn.value = PASTE_IMAGE
       if (!text) return
-      yieldAsk()   // 輸入框那句還在等確認時又貼上別段：那句交還給輸入框
+      yieldAsk()
       if (pasteLines(text) > 1) askPaste.value = text
       else send(text, true)
     }
@@ -104,6 +105,8 @@ export const RemoteInput = {
     watch(phase, p => { if (p === 'typing') flush() })
     watch(phase, p => emit('phase', p), { immediate: true })
     watch(phase, p => { if (p === 'typing' && keyQueue.length) setTimeout(flushKeys, ENTER_DELAY_MS + 50) })
+    const askEl = ref(null), askFocus = createAskFocus({ host, askEl, nextTick, focusTerm: () => term?.focus?.() })
+    watch(() => !!askPaste.value, askFocus.shown)
     const pasteYes = () => { if (answer(true)) return; const t = askPaste.value; askPaste.value = null; send(t, true) }
     const pasteNo = () => { if (!answer(false)) askPaste.value = null }
     const cleanup = () => {
@@ -112,28 +115,28 @@ export const RemoteInput = {
       offFrame?.(); offEnd?.(); offFrame = offEnd = null
       document.removeEventListener('visibilitychange', onVisible)
       host.value?.removeEventListener('paste', onPaste, true)
+      cursor.detach()
       term?.dispose?.(); term = null
     }
-    let reached = false   // 有沒有真的進過「可以打字」；沒進過就結束＝對方不允許、逾時或沒開始
+    let reached = false
     const finish = text => {
       cleanup(); phase.value = 'ended'; note.value = text; id = ''
       const left = takeLeft(); askPaste.value = null
       if (left) emit('unsent', left)
-      if (!reached && alive) emit('refused', text)   // 外層收到就回到只能看、寫明原因（#1647）
-      keyQueue = []; keyChain.cancel()   // 排著的、串著還沒送的按鍵都不留到下一次（按鍵不像整句可以放回輸入框）
+      if (!reached && alive) emit('refused', text)
+      keyQueue = []; keyChain.cancel()
     }
     const wireTerm = () => {
+      cursor.attach()
       term.onData(d => send(d, false))
       host.value?.addEventListener('paste', onPaste, true)
       document.addEventListener('visibilitychange', onVisible)
     }
-    // 畫面框：連上之前有底圖（snap）就顯示（彩色底圖寫在這個框裡）；沒有底圖照舊，要到等那台回覆才顯示
     const hostShown = computed(() => phase.value === 'waiting' || phase.value === 'typing' || (props.snap !== null && phase.value === 'starting'))
-    // 把一幅畫面畫上去（有 xterm 才會呼叫）
     const drawFrame = f => {
       if (phase.value !== 'typing') phase.value = 'typing'
-      reached = true   // 直接記，不等 phase 的監看（那是下一輪才跑，這幅畫面後馬上結束會被當成沒進過）
-      drawRemoteFrame(term, f)
+      reached = true
+      drawRemoteFrame(term, f, cursor.keep)
       emit('screen', { text: String(f.text ?? ''), cols: Number(f.meta?.cols) || 0 })
       if (droppedGrew(lastDropped, f.meta?.keys_dropped)) { lastDropped = Number(f.meta.keys_dropped); warn.value = KEYS_TEXT.dropped }
     }
@@ -206,18 +209,16 @@ export const RemoteInput = {
       stop(); finish('')
     })
     onBeforeUnmount(() => { alive = false; stop(); cleanup(); const left = takeLeft(); if (left) emit('unsent', left); if (!props.barInline) emit('status', null) })
-    return { host, hostShown, phase, note, soon, warn, askPaste, again: start, stop, back, sendLine, sendKey, pasteYes, pasteNo, pasteLines, pasteSummary, PASTE_TEXT, TEXT: INPUT_TEXT }
+    return { askEl, host, hostShown, phase, note, endedView, soon, warn, askPaste, again: start, stop, back, sendLine, sendKey, pasteYes, pasteNo, pasteLines, pasteSummary, PASTE_TEXT, TEXT: INPUT_TEXT }
   },
   template: `
 <div class="term-view term-remote term-remote-input" :class="{ 'term-desk': !barInline }">
   <p class="term-view-ask" role="status" v-if="barInline && (phase === 'starting' || phase === 'waiting')">{{ TEXT.waiting }}</p>
   <p class="term-view-lost" role="status" v-if="barInline && soon && phase !== 'ended'">{{ TEXT.soon }}</p>
   <p class="term-view-lost" role="alert" v-if="barInline && warn">{{ warn }}</p>
-  <asn-confirm v-if="askPaste" :text="pasteSummary(askPaste, name)" :yes="PASTE_TEXT.yes" :no="PASTE_TEXT.no" @yes="pasteYes" @no="pasteNo"></asn-confirm>
+  <asn-confirm ref="askEl" v-if="askPaste" :text="pasteSummary(askPaste, name)" :yes="PASTE_TEXT.yes" :no="PASTE_TEXT.no" @yes="pasteYes" @no="pasteNo"></asn-confirm>
   <div class="term-wait-cover" role="status" v-if="snap !== null && (phase === 'starting' || phase === 'waiting')"><p class="term-wait-note">{{ TEXT.waitReply }}</p></div>
   <div class="term-view-screen" ref="host" aria-label="別台電腦上的畫面（可以打字）" v-show="hostShown"></div>
-  <p class="term-view-lost" role="status" v-if="phase === 'ended'">{{ barInline ? note : '' }}
-    <asn-button @click="back">{{ TEXT.back }}</asn-button>
-  </p>
+  <p class="term-view-lost" role="status" v-if="phase === 'ended'">{{ endedView.title }}　{{ endedView.hint }}<asn-button @click="back">{{ TEXT.back }}</asn-button></p>
 </div>`,
 }
