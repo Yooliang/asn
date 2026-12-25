@@ -27,7 +27,7 @@ const DEPLOY_CMD = `npx --yes "firebase-tools@$FB_VER" deploy --only hosting:${W
 const JOBS = ['scope', 'webapp-dryrun', 'webapp-deploy', 'notify', 'webapp-gate']
 const JOB_PERMS = { scope: 'contents: read|pull-requests: read', notify: 'issues: write', 'webapp-gate': 'contents: read' }
 const DEPLOY_STEPS = ['checkout', 'setup-node', '安裝依賴', '產生 ui/vendor', '建網頁版並記下這次的提交', '部署前檢查（簽核全部簽完才放行）', '寫入部署憑證暫存檔', '部署到 Firebase Hosting', '線上核對', '刪除憑證暫存檔']
-const DRY_STEPS = ['checkout', 'setup-node', '部署前檢查（演練）', 'firebase-tools 抓得到、能執行']
+const DRY_STEPS = ['checkout', '開跑前檢查機器工具', 'setup-node', '部署前檢查（演練）', 'firebase-tools 抓得到、能執行']
 const stepKey = s => s.name ?? (/^actions\/checkout@/.test(s.uses ?? '') ? 'checkout' : /^actions\/setup-node@/.test(s.uses ?? '') ? 'setup-node' : String(s.uses ?? s.id))
 const lines = s => String(s ?? '').split('\n').map(l => l.trim())
 
