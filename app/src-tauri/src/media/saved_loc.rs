@@ -488,9 +488,11 @@ pub fn open_target(file: &Path, id: &str, log: &dyn Fn(&str)) -> Result<PathBuf,
     open_target_with(file, id, Arc::new(is_regular_file), default_marked(), CHECK_TIMEOUT, log)
 }
 
-pub fn first_save_dir(download: Option<PathBuf>, home: &Path) -> PathBuf {
+pub fn first_save_dir(download: Option<PathBuf>, home: &Path, log: &dyn Fn(&str)) -> PathBuf {
     let d = download.filter(|d| d.is_absolute()).unwrap_or_else(|| home.join("Downloads")).join("ASN");
-    let _ = std::fs::create_dir_all(&d);
+    if let Err(e) = std::fs::create_dir_all(&d) {
+        log(&format!("[存檔位置] 另存的預設資料夾建不起來：{e}"));
+    }
     d
 }
 
