@@ -12,6 +12,7 @@ import { LIFF_PARTS } from '../../lib/liff/liff-parts.mjs'
 import { makePhotoApi } from '../../lib/core/tauri.mjs'
 import { setNarrowPhoneCss } from '../../lib/settings/phone-css.mjs'
 import { pageScreen } from '../../shells/page-screen.mjs'
+import { stopIosFocusZoom } from '../../shells/ios-viewport.mjs'
 
 const backend = createBackend({ base: config.RELAY_URL, session: webSession })
 const login = createLiffLogin({ sdk: liff, liffId: LIFF_ID, base: config.RELAY_URL, session: webSession })
@@ -20,4 +21,5 @@ setHost(host)
 installUiLog({ source: 'liff' })
 const photo = makePhotoApi(host.invoke)
 setNarrowPhoneCss(true)
+stopIosFocusZoom()
 mountLiff({ Vue: globalThis.Vue, login, hostCall: host.invoke, page: globalThis, parts: LIFF_PARTS, screen: pageScreen, photoApi: Object.freeze({ fetch: photo.fetch, save: photo.save }) })
