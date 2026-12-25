@@ -104,14 +104,15 @@ test('#4412 簽核：空的是還沒簽、格式不對也不算，名字加日�
   assert.equal(kept.entries.at(-1).signed, '')
 })
 
-test('#4412 安全政策核對：要有 script-src \'self\'、沒有 unsafe-eval，connect-src 只有後台的 https 與 wss；多一個來源或加回 unsafe-eval 會紅', () => {
+test('#4412 安全政策核對：script-src 只有 \'self\' 與 wasm（#7128）、沒有 unsafe-eval，connect-src 只有後台的 https 與 wss；多一個來源或加回 unsafe-eval 會紅', () => {
   assert.deepEqual(policyProblems(CSP), [])
   assert.match(policyProblems(withConnect('https://evil.example.net')).join(), /connect-src 只能有/)
   assert.match(policyProblems(withConnect('wss://other.example.net')).join(), /connect-src 只能有/)
   assert.match(policyProblems(CSP.replace(`connect-src https://${host} `, 'connect-src ')).join(), /connect-src 只能有/)
   assert.match(policyProblems(CSP.replace("script-src 'self'", "script-src 'self' 'unsafe-eval'")).join(), /unsafe-eval/)
   assert.match(policyProblems(CSP.replace("script-src 'self'", "script-src 'self' https://cdn.example.net")).join(), /script-src 要只有/)
-  assert.match(policyProblems(CSP.replace("script-src 'self'; ", '')).join(), /script-src 要只有/)
+  assert.match(policyProblems(CSP.replace("script-src 'self' 'wasm-unsafe-eval'; ", '')).join(), /script-src 要只有/)
+  assert.match(policyProblems(CSP.replace(" 'wasm-unsafe-eval'", '')).join(), /script-src 要只有/)
   assert.match(policyProblems(`${CSP}; connect-src *`).join(), /寫了兩次/)
   assert.deepEqual(policyProblems(null), ['沒有安全政策'])
 })

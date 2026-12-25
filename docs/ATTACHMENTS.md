@@ -23,6 +23,7 @@
 ## 可重用的送出介面（給之後的截圖標註功能）
 
 - 前端：`photo-canvas.mjs` 的 `imageFromBlob(blob, name)`（任何圖片 Blob → 縮圖、轉 webp、附縮圖）、`fileFromBlob(blob, name)`、`attachmentFromFile(file)`；再交給 `core.sendAttachment(id, item, caption)`。截圖功能只要把標註後的 canvas 轉成 Blob 呼叫這兩步（已實作：`annotator.mjs` 輸出 PNG Blob → `imageFromBlob`，見 `app/README.md` 的「截圖與標註」）。
+- 瀏覽器自己不會輸出 webp 時（Safari、iPhone 上的所有瀏覽器與 LINE，#7128）：`webp-canvas.mjs` 改用自帶的編碼器（`ui/vendor/webp-encoder.mjs`，用到才下載），送出的格式不變。網頁版與 LINE 入口的安全政策因此多一個 `'wasm-unsafe-eval'`，只准跑 WebAssembly，不准 `eval`。
 - Rust：`relay_send_attachment`（payload 見 `attach.rs` 的 `parse_photo`）。
 
 ## 資料表與 bucket（migration `20261020000500_attachments.sql`）
