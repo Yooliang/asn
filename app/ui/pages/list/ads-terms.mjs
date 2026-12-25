@@ -85,8 +85,10 @@ export async function submitPartnerDlg() {
       showPartnerProgress({ ...launchProgressView(null, false), canCancel: true }, r.id)
       followPartnerLaunch({ id: r.id, node: partnerDlg.node, name: partnerDlg.name.trim(), model: body.model ?? '', canCancel: true, pendingId: pend.id }, launchApi)
     }
-    if (partnerDlg.node === info.node) Object.assign(launchPrefs, bumpRecentCwd(launchPrefs, partnerDlg.cwd))
-    void saveLaunchPrefs()
+    if (partnerDlg.node === info.node) {
+      const cwd = partnerDlg.cwd
+      void saveLaunchPrefs(prefs => ({ recentCwd: bumpRecentCwd(prefs, cwd).recentCwd }))
+    }
     if (partnerDlg.node === info.node) {
       if (existingHit || noticed) closePartnerDlg()
       else {
