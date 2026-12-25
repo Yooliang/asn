@@ -186,3 +186,20 @@ async fn _7919_夥伴一回來就再收一次_群組替它留著的也不用等(
         assert!(!h.core.retry_due(back + HOUR), "{what}：同一位一直開著不會一直重收");
     }
 }
+
+#[tokio::test]
+async fn _7919_等太久退回之後_位子讓出來_後面再打的照樣留著() {
+    let mut h = closed().await;
+    for n in 1..=20 {
+        h.fr.put(own(n, "T-丙", T0 + 2_000));
+    }
+    h.core.refresh_roster(T0 + 600_000).await;
+    h.core.pull("test", T0 + 600_000).await;
+    assert!(h.fr.acked().is_empty(), "20 則都留著");
+    h.core.refresh_roster(T0 + 13 * HOUR).await;
+    h.core.pull("test", T0 + 13 * HOUR).await;
+    assert_eq!((h.fr.acked().len(), notices(&h).len()), (20, 20));
+    h.fr.put(own(21, "T-丙", T0 + 13 * HOUR));
+    h.core.pull("test", T0 + 13 * HOUR + 1_000).await;
+    assert_eq!((h.fr.acked().len(), notices(&h).len()), (20, 20), "{:?}", notices(&h));
+}

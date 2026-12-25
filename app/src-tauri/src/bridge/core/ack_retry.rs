@@ -41,6 +41,10 @@ impl Core {
             self.held_first.remove(id);
             self.held_auth.remove(id);
         }
+        self.awaiting.retain(|_, held| {
+            held.retain(|id| !ids.iter().any(|i| i == id.as_str()));
+            !held.is_empty()
+        });
         if self.ack_retry.is_empty() {
             return;
         }
