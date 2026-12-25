@@ -42,6 +42,15 @@ pub enum Known {
 }
 
 static BROKEN_LOGGED: AtomicBool = AtomicBool::new(false);
+static ANSWERED_WITHOUT: AtomicBool = AtomicBool::new(false);
+
+pub fn answered_without() -> bool {
+    ANSWERED_WITHOUT.load(Ordering::SeqCst)
+}
+
+pub fn set_answered_without(on: bool) -> bool {
+    ANSWERED_WITHOUT.swap(on, Ordering::SeqCst)
+}
 
 pub fn security_in(v: &Value) -> Option<Map<String, Value>> {
     v.get("security").and_then(Value::as_object).filter(|m| m.values().all(Value::is_boolean)).cloned()
@@ -64,6 +73,7 @@ pub fn save_from(data_dir: &Path, reply: &Value) -> bool {
 }
 
 pub fn forget(data_dir: &Path) -> Result<(), String> {
+    set_answered_without(false);
     match std::fs::remove_file(cache_path(data_dir)) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
