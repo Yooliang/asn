@@ -37,8 +37,7 @@ test('提醒條：這台有金鑰、沒登入、還沒按「知道了」才出�
 test('接線守門：登入畫面只在這台有金鑰時講收發信照常；提醒條與按鈕接上；登出預設不停收發', () => {
   const html = read('ui/pages/login/login.html'), js = read('ui/pages/login/login.js')
   const list = read('ui/pages/list/list.html'), lj = jsSource('ui/pages/list/list.js')
-  // 提醒條抽成共用元件（#1764）：電腦與手機同一份，樣式與文字在 ui/lib/account/relogin-bar.mjs；細部守門在 relogin-bar.test.mjs
-  assert.match(lj, /createReloginWatch\(\{ status: \(\) => authApi\.status\(\), canSkipLogin: \(\) => info\.can_skip_login === true/)
+  assert.match(lj, /createReloginWatch\(\{ status: \(\) => authApi\.status\(\), hasNode: \(\) => info\.has_node === true/)
   assert.match(lj, /setInterval\(\(\) => void reloginWatch\.refresh\(\), 60_000\)/)
   assert.match(read('ui/lib/account/relogin-bar.mjs'), /if \(nowIn && !troubled\) dismissed = false/, '登入後又掉才會再提醒')
   assert.match(read('ui/lib/core/tauri.mjs'), /logout: \(stop = false\) => \{ shownPhotos\.clear\(\); return invoke\('auth_logout', \{ stop: stop === true \}\) \}/)

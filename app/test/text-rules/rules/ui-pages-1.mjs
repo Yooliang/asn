@@ -197,7 +197,7 @@ export default {
     { op: 'match', pat: /uiLogMsg: uiLogMsg\.value/, why: '按下去：送出 open-ui-log，樞紐接得住並交給 openUiLog', from: 'view-log.test.mjs:51', msg: '說明放進設定快照，分離模式的設定視窗也看得到', lf: true },
   ],
   'app/ui/pages/login/login.html': [
-    { op: 'match', pat: /v-if="canSkip"[^>]*>\{\{ STILL_RUNNING_NOTE \}\}/, why: '接線守門：登入畫面只在這台有金鑰時講收發信照常；提醒條與按鈕接上；登出預設不停收發', from: 'login-notice.test.mjs:39', msg: '新電腦（沒金鑰）不能說「還在收發信」', lf: true },
+    { op: 'match', pat: /v-if="stillRunning"[^>]*>\{\{ STILL_RUNNING_NOTE \}\}/, why: '接線守門：登入畫面只在這台有金鑰時講收發信照常；提醒條與按鈕接上；登出預設不停收發', from: 'login-notice.test.mjs:39', msg: '新電腦（沒金鑰）不能說「還在收發信」', lf: true },
     { op: 'has', pat: "phase === 'restart'", why: '#2204 綁定成功但重新啟動失敗：停在請自己重開的畫面，不進名單、不能再按登入', from: 'login.test.mjs:35', msg: '畫面要顯示提示', lf: true },
     { op: 'has', pat: ':avatar="lastAvatar"', why: '上次登入：頭像進大框、只有上次用的那顆按鈕有「上次使用」，預設用 ASN 自己的標誌原檔', from: 'login.test.mjs:146', msg: '沒登入過用專案裡的 logo 原檔', lf: true },
   ],

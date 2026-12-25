@@ -41,12 +41,11 @@
       <asn-other-account-choice v-if="phase === 'other'" :noun="deviceNoun" :back="back" :take="take"></asn-other-account-choice>
       <template v-else>
       <p class="login-sub">登入後，{{ deviceNoun }}會自動出現在你的名單裡。</p>
-      <asn-note v-if="canSkip" role="status">{{ STILL_RUNNING_NOTE }}</asn-note>
+      <asn-note v-if="stillRunning" role="status">{{ STILL_RUNNING_NOTE }}</asn-note>
       <asn-button v-for="p in PROVIDERS" :key="p.key" class="login-btn" level="primary" :disabled="!canStart(phase)" @click="start(p.key)">{{ p.label }}<span class="login-last" v-if="lastProvider === p.key">{{ LAST_USED_LABEL }}</span></asn-button>
       <asn-note v-if="note" role="status">{{ note }}</asn-note>
       <asn-note v-if="inviteHeld" role="status">{{ INVITE_HELD_TEXT }}</asn-note>
       <asn-button class="login-cancel" level="secondary" v-if="phase === 'waiting'" @click="cancel">取消</asn-button>
-      <button class="login-skip" type="button" v-if="showSkip(canSkip, phase)" @click="skip">{{ SKIP_LABEL }}</button>
       <asn-status kind="fail" v-if="phase === 'error' || phase === 'restart'" role="alert" :text="error"></asn-status>
       </template>
   </asn-login-shell>

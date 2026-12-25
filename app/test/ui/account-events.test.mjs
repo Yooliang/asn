@@ -65,7 +65,7 @@ test('帳號事件：背景取到別台的切換指令（acct-incoming）就讀�
 test('重新登入提醒：auth-signed-out 事件走 hub；attach 重複呼叫不疊訂閱；沒有通道不丟錯', async () => {
   const t = fakeTauri(), hub = createEventHub({ listen: t.listen })
   let checks = 0
-  const w = createReloginWatch({ status: async () => { checks++; return { signed_in: false } }, canSkipLogin: () => true })
+  const w = createReloginWatch({ status: async () => { checks++; return { signed_in: false } }, hasNode: () => true })
   w.attach(hub); w.attach(hub)
   await hub.ready()
   assert.equal(t.live(AUTH_LOST_EVENT), 1)
