@@ -40,17 +40,16 @@ export function createLiffHost({ backend, login, base = '', fetchFn = undefined,
     return liffUnusableError(reason)
   }
   async function renewing(action, options) {
-    try {
-      return await backend.call(action, options)
-    } catch (e) {
-      if (e?.code !== SIGNED_OUT_CODE) throw e
-      const again = await login.renew()
+    for (let own = false; ;) {
+      const used = login.turn?.()
+      try { return await backend.call(action, options) } catch (e) {
+        if (e?.code !== SIGNED_OUT_CODE) throw e
+        if (own) throw giveUp('unusable')
+      }
+      const again = await login.renew(used)
       if (again.reason === 'redirecting') throw liffUnusableError('redirecting')
       if (!again.ok) throw giveUp(again.reason)
-      try { return await backend.call(action, options) } catch (e2) {
-        if (e2?.code === SIGNED_OUT_CODE) throw giveUp('unusable')
-        throw e2
-      }
+      own = again.shared !== true
     }
   }
   const openOutside = url => {

@@ -1,3 +1,4 @@
+import { createLiffShare } from './liff-share.mjs'
 import { WEB_DEVICE_HEADER } from '../web/web-backend.mjs'
 
 export const LIFF_LOGIN_ACTION = 'liff_login'
@@ -16,10 +17,27 @@ export const LIFF_TEXT = Object.freeze({
 
 const reasonOf = status => (status === 429 || status === 503 ? 'busy' : status === 0 ? 'offline' : 'unusable')
 
-export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) => globalThis.fetch(...a), now = () => Date.now(), reload = () => globalThis.location.reload(), log = console.warn }) {
+export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) => globalThis.fetch(...a), now = () => Date.now(), reload = () => globalThis.location.reload(), log = console.warn, share = createLiffShare({ log }) }) {
   let ready = null
   let renewing = null
   let failure = ''
+  let held = { who: '', at: -Infinity }
+  let turn = 0
+  const whoNow = () => share.whoOf(sdk.getIDToken(), session.deviceId())
+  const keep = (token, next) => {
+    held = next
+    turn += 1
+    session.setToken(token)
+    failure = ''
+    share.offer(held.who, () => (session.signedIn() ? { token: session.token(), at: held.at } : null))
+  }
+  const together = own => share.inTurn(async () => {
+    const who = whoNow()
+    const got = await share.ask(who, held.at)
+    if (!got || whoNow() !== who) return own()
+    keep(got.token, { who, at: got.at })
+    return { ok: true, shared: true }
+  })
   const fail = (why, detail) => {
     failure = why
     log('[ASN]', `LINE 登入沒完成：${detail}`)
@@ -64,8 +82,7 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
     }
     if (!res.ok) return fail(reasonOf(res.status), `${res.status} ${typeof body?.error === 'string' ? body.error : ''}`.trim())
     if (typeof body?.access_token !== 'string' || !body.access_token) return fail('unusable', '回應沒有憑證')
-    session.setToken(body.access_token)
-    failure = ''
+    keep(body.access_token, { who: share.whoOf(idToken, session.deviceId()), at: now() })
     return { ok: true }
   }
   async function bootOnce() {
@@ -75,17 +92,17 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
       return { ok: false, reason: 'redirecting' }
     }
     if (!tokenFresh()) return sdk.isInClient?.() ? fail('noToken', 'LINE 給的 ID token 已過期') : relogin()
-    return exchange()
+    return together(() => exchange())
   }
   async function renewOnce() {
     session.clearToken()
-    if (!tokenFresh()) return relogin()
-    return exchange()
+    if (held.who && whoNow() !== held.who) {
+      reload()
+      return { ok: false, reason: 'redirecting' }
+    }
+    return together(() => (tokenFresh() ? exchange() : relogin()))
   }
-  async function signup() {
-    if (!tokenFresh()) return relogin()
-    return exchange(true)
-  }
+  const signup = () => together(() => (tokenFresh() ? exchange(true) : relogin()))
   async function invitePreview(code) {
     const res = await post(LIFF_PREVIEW_ACTION, { code })
     if (res.offline) return previewFail('offline', `連不上 ${res.offline}`)
@@ -96,7 +113,9 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
   }
   return {
     boot: () => (ready ??= bootOnce()),
-    renew() {
+    turn: () => turn,
+    renew(used = turn) {
+      if (used !== turn && session.signedIn()) return Promise.resolve({ ok: true, shared: true })
       renewing ??= renewOnce().finally(() => { renewing = null })
       return renewing
     },
