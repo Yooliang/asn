@@ -136,7 +136,7 @@ const roomDeps = (): RoomDeps => ({
   ring,
   rosterHas: async (node, agent) => {
     const { data, error } = await db.rpc("asn_relay_roster_has", { p_node: node, p_name: agent });
-    if (error) { console.error("roster_has", error); return null; }
+    if (error) { console.error("asn_relay_roster_has failed"); return null; }
     return data === true;
   },
 });

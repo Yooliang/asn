@@ -137,6 +137,8 @@ mod usage_since_tests;
 #[cfg(test)]
 mod room_key_tests;
 #[cfg(test)]
+mod room_again_tests;
+#[cfg(test)]
 mod signed_calls_1812_tests;
 #[cfg(test)]
 mod offline_3201_tests;
