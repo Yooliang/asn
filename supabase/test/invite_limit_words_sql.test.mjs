@@ -10,9 +10,9 @@ const CREATE = 'asn_relay_group_invite_create', ACCEPT = 'asn_relay_group_invite
 const mig = readMigration(F)
 const down = readMigration(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const files = migrationFiles().filter(f => f < F)
-const fnOf = (sql, name) => {
-  const i = sql.indexOf(`create or replace function public.${name}(`)
-  assert.ok(i >= 0, name)
+const fnOf = (sql, fn) => {
+  const i = sql.indexOf(`create or replace function public.${fn}(`)
+  assert.ok(i >= 0, fn)
   return sql.slice(i, sql.indexOf('$function$;', i) + '$function$;'.length)
 }
 const ADDED = [
@@ -25,12 +25,12 @@ const ADDED = [
 ]
 
 test('兩支函式以前一版為底，只多先檢查與換代碼；回復檔換回前一版', () => {
-  for (const name of [CREATE, ACCEPT]) {
-    const before = fnOf(readMigration(files.filter(f => readMigration(f).includes(`function public.${name}(`)).at(-1)), name)
-    let now = fnOf(mig, name)
-    if (name === CREATE) for (const a of ADDED) { assert.equal(now.split(a).length, 2, a); now = now.replace(a, '') }
+  for (const fn of [CREATE, ACCEPT]) {
+    const before = fnOf(readMigration(files.filter(f => readMigration(f).includes(`function public.${fn}(`)).at(-1)), fn)
+    let now = fnOf(mig, fn)
+    if (fn === CREATE) for (const a of ADDED) { assert.equal(now.split(a).length, 2, a); now = now.replace(a, '') }
     assert.equal(now.replace("'inviter_room_limit'", "'room_limit'").replace("'invite_too_many'", "'rate_limited'"), before)
-    assert.equal(fnOf(down, name), before)
+    assert.equal(fnOf(down, fn), before)
   }
   for (const sql of [mig, down]) { assert.match(sql, /^begin;$/m); assert.match(sql, /^commit;$/m) }
 })
