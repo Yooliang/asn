@@ -1,5 +1,6 @@
 import { LineIcon } from '../../lib/chat/line-icons.mjs'
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
+import { guardBlankScreen } from '../../lib/core/blank-guard.mjs'
 import { guardImeKeys } from '../../lib/core/ime-keys.mjs'
 import { ChatPane } from '../../lib/chat/chatpane.mjs'
 import { avatarSrc, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
@@ -151,5 +152,6 @@ installBanner(app)
 app.component('line-icon', LineIcon)
 await loadAvatarStyle(currentAvatarStyle())
 app.mount('#app')
+guardBlankScreen(document.getElementById('app'))
 blockContextMenu(document)
 guardImeKeys(window)
