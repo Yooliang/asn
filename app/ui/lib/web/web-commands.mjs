@@ -4,13 +4,14 @@ import { bad, nodeOf, idList, object, sendBody, historyBody, readSyncBody, roomR
 import { launchBody, launchCancelBody, launchersBody, phoneLikeError } from './web-remote-ops.mjs'
 
 export const WEB_NAME_TEXT = Object.freeze({ readFailed: '讀不到帳號名稱，請稍後再試。', saveFailed: '名字沒有存成功，請稍後再試。' })
+export const WEB_READ_TEXT = Object.freeze({ otherAccountAuto: '這項設定暫時讀不到，請稍後再試' })
 
 const plainNameError = text => e => {
   if (e?.code || e?.status === 429 || String(e?.message ?? '').startsWith(CONNECT_FAILED)) return null
   throw Object.assign(new Error(text), { cause: e })
 }
 
-export const WEB_LOCAL_COMMANDS = Object.freeze(['open_link', 'store_load', 'store_save', 'settings_patch', 'startup_info', 'auth_status', 'auth_login', 'auth_logout', 'voice_cfg_get', 'voice_cfg_set', 'update_feed'])
+export const WEB_LOCAL_COMMANDS = Object.freeze(['open_link', 'store_load', 'store_save', 'settings_patch', 'startup_info', 'auth_status', 'auth_login', 'auth_logout', 'voice_cfg_get', 'voice_cfg_set', 'update_feed', 'update_check', 'update_install'])
 export const WEB_CUSTOM_COMMANDS = Object.freeze(['relay_group', 'relay_send_attachment', 'relay_attachment_fetch', 'relay_attachment_save', 'tts_speak', 'site_releases'])
 
 export const WEB_BACKEND_COMMANDS = Object.freeze({
@@ -35,6 +36,7 @@ export const WEB_BACKEND_COMMANDS = Object.freeze({
   relay_device_web_logout_all: { action: 'web_logout_all', body: () => ({}) },
   auth_account_info: { action: 'account_name', body: () => ({ fill_default: false }), reshape: v => ({ owner_name: typeof v?.name === 'string' ? v.name : '' }), onError: plainNameError(WEB_NAME_TEXT.readFailed) },
   auth_account_name_set: { action: 'account_name', body: ({ name }) => { if (typeof name !== 'string') throw bad('帳號名稱格式不對'); return { name } }, reshape: v => v?.name ?? '', onError: plainNameError(WEB_NAME_TEXT.saveFailed) },
+  auth_other_account_auto_get: { action: 'account_settings', body: () => ({}), reshape: v => { if (typeof v?.other_account_auto !== 'boolean') throw new Error(WEB_READ_TEXT.otherAccountAuto); return v.other_account_auto } },
   auth_web_idle_get: { action: 'account_settings', body: () => ({}), reshape: v => v?.web_idle_minutes ?? null },
   tts_voices: { action: 'tts_voices' },
   android_launchers: { action: 'launchers', body: launchersBody, onError: phoneLikeError('launchers') },
@@ -52,7 +54,7 @@ export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'android_partner_archive', 'android_partner_op', 'android_partner_ops', 'android_partner_usage_since', 'android_push_register',
   'android_push_unregister', 'android_term_req_decide', 'android_term_req_list', 'askpass_answer', 'askpass_info',
   'auth_bind', 'auth_cancel', 'auth_notice_prefs_get',
-  'auth_notice_prefs_set', 'auth_other_account_auto_get', 'auth_other_account_auto_set', 'auth_skip_login', 'auth_web_idle_set', 'auto_resume_status', 'autostart_blocked',
+  'auth_notice_prefs_set', 'auth_other_account_auto_set', 'auth_skip_login', 'auth_web_idle_set', 'auto_resume_status', 'autostart_blocked',
   'autostart_get', 'autostart_note', 'autostart_set', 'autostart_supported', 'bridge_fill_keyless', 'bridge_remove_keyless', 'bridge_retry_partner_sync', 'bridge_retry_roster',
   'bridge_retry_sys_alert', 'bridge_retry_term_fetch', 'bridge_set_auto_resume', 'bridge_set_compact_handoff', 'bridge_set_mobile_view', 'bridge_set_perm_phone',
   'bridge_set_remote_launch', 'bridge_set_screen_watch', 'bridge_set_term_server', 'bridge_set_unaddressed_to', 'bridge_status', 'bridge_takeover', 'capture_ui_ready',
@@ -78,6 +80,6 @@ export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'term_remote_offer_send', 'term_remote_pending', 'term_remote_withdraw', 'term_send', 'term_status', 'term_stop', 'term_view_available', 'term_view_close',
   'term_view_history', 'term_view_input', 'term_view_open', 'term_view_pane', 'term_view_remote_available', 'term_view_remote_granted', 'term_view_remote_input',
   'term_view_remote_revoke', 'term_view_remote_set', 'term_view_remote_start', 'term_view_remote_stop', 'term_view_set', 'term_view_state', 'term_viewed_stop',
-  'toast_click', 'toast_painted', 'tray_available', 'ui_log', 'update_check', 'update_install', 'update_remote_request', 'update_remote_status',
+  'toast_click', 'toast_painted', 'tray_available', 'ui_log', 'update_remote_request', 'update_remote_status',
   'usage_get', 'usage_recalc', 'usage_summary', 'vibrate', 'win_ctl',
 ])
