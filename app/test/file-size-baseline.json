@@ -51,7 +51,7 @@
     "test/ui/account-roster.test.mjs": 530,
     "test/ui/event-gate.test.mjs": 558,
     "test/ui/name-key-guard.test.mjs": 772,
-    "test/ui/photo.test.mjs": 518,
+    "test/ui/photo.test.mjs": 513,
     "test/ui/pr-checklist.test.mjs": 783
   }
 }

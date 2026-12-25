@@ -1,17 +1,10 @@
-//! 寄附件：本機全部檢查完（不碰網路）→ 逐個 attach_init 要一次性上傳網址 →
-//! PUT 位元組 → attach_commit →（呼叫端）send 帶 attachment_ids。任何一個失敗就丟錯，呼叫端不寄信（已上傳的孤兒檔 30 天後由後端清掉）。
-//!
-//! 照片只收已經是 webp 的（檔頭 RIFF….WEBP、≤ 5 MB，位元組原樣上傳，不縮放、不帶縮圖）；png／jpg 等明確拒絕並說明先轉成 webp。
-//! 一般檔案：副檔名在白名單（pdf、txt、md、json、csv、zip、docx、xlsx、pptx）、內容檔頭對得上、≤ 25 MB；可執行檔、腳本一律擋。
 use super::{Fail, R};
-use crate::attach::{content_ok, file_mime, is_uuid, limit_of, same_host};
+use crate::attach::{content_ok, file_mime, limit_of, upload_one};
 use crate::bridge::attach::safe_text;
 use crate::relay::Relay;
 use serde_json::json;
 use std::path::Path;
-use std::time::Duration;
 
-/// 後端一封信至多 4 個附件
 pub const MAX_FILES: usize = 4;
 const WHITELIST_TEXT: &str = "webp 照片，或 pdf、txt、md、json、csv、zip、docx、xlsx、pptx";
 const IMAGE_EXTS: [&str; 11] = ["png", "jpg", "jpeg", "gif", "bmp", "heic", "heif", "tif", "tiff", "svg", "avif"];
@@ -117,33 +110,12 @@ pub fn explain_upload_error(msg: &str) -> String {
         .unwrap_or_else(|| msg.to_string())
 }
 
-/// 回附件編號陣列（順序同 items）。已上傳的不回收；任何一步失敗整個丟 Fail(4)，呼叫端不寄信
 pub async fn upload_items(relay: &Relay, items: &[Item]) -> R<Vec<String>> {
     let http = reqwest::Client::new();
     let mut ids = vec![];
     for it in items {
-        let init = relay
-            .api("attach_init", Some(json!({ "kind": it.kind, "mime": it.mime, "name": it.name, "bytes": it.bytes.len() })))
-            .await
-            .map_err(|e| Fail::new(4, format!("{}：{}", it.name, explain_upload_error(&e))))?;
-        let id = init.get("id").and_then(|v| v.as_str()).filter(|s| is_uuid(s)).ok_or_else(|| Fail::new(4, format!("{}：ASN 沒有給附件編號", it.name)))?.to_string();
-        let url = init.get("upload_url").and_then(|v| v.as_str()).filter(|u| reqwest::Url::parse(u).is_ok()).ok_or_else(|| Fail::new(4, format!("{}：ASN 沒有給上傳網址", it.name)))?;
-        if !same_host(url, relay.base()) {
-            return Err(Fail::new(4, format!("{}：上傳網址不在 ASN 的主機上，已取消", it.name)));
-        }
-        // 網址是一次性簽名，不放進訊息
-        let res = http
-            .put(url)
-            .header("content-type", &it.mime)
-            .timeout(Duration::from_secs(120))
-            .body(it.bytes.clone())
-            .send()
-            .await
-            .map_err(|e| Fail::new(4, format!("{}：上傳失敗（{}）", it.name, e.without_url())))?;
-        if !res.status().is_success() {
-            return Err(Fail::new(4, format!("{}：上傳失敗（HTTP {}）", it.name, res.status().as_u16())));
-        }
-        relay.api("attach_commit", Some(json!({ "id": id }))).await.map_err(|e| Fail::new(4, format!("{}：{}", it.name, explain_upload_error(&e))))?;
+        let init = json!({ "kind": it.kind, "mime": it.mime, "name": it.name, "bytes": it.bytes.len() });
+        let id = upload_one(relay, &http, init, &it.mime, &it.bytes, None).await.map_err(|f| Fail::new(4, format!("{}：{}", it.name, f.text(explain_upload_error, "上傳"))))?;
         ids.push(id);
     }
     Ok(ids)
