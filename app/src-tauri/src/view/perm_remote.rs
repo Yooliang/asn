@@ -15,12 +15,18 @@ pub(crate) mod ask_local;
 #[path = "perm_login_code.rs"]
 pub(crate) mod login_code_req;
 
+#[cfg(any(term_host, test))]
+#[path = "perm_kept.rs"]
+mod kept;
+
 const REQ_TTL_MS: u64 = 600_000;
 const MAX_SENDS: u32 = 6;
 const RETRY_MS: u64 = 60_000;
 pub const TICK_SECS: u64 = 3;
 pub const TAKE_FALLBACK_SECS: u64 = 10;
+pub const TAKE_QUIET_SECS: u64 = 30;
 const ABSENT_GRACE: u32 = 3;
+const RESTORE_GRACE: u32 = 20;
 const SWITCH_STABLE: u32 = 2;
 
 user_off_switch!();
@@ -116,7 +122,7 @@ pub fn plan_taken(key: &str, tracked_hash: &str, row: &serde_json::Value, launch
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Action {
-    Create { name: String, hash: String },
+    Create { name: String, hash: String, quiet: bool },
     Cancel { id: String },
 }
 
@@ -125,17 +131,19 @@ struct Track {
     hash: String,
     id: Option<String>,
     sends: u32,
+    quiet: bool,
+    quiet_refused: bool,
+    answered: bool,
     next_try_ms: u64,
-    /// 連續幾輪沒有看到這個框
     absent: u32,
-    /// 換題的候選：（新內容的雜湊, 連續看到幾輪）
+    restored: bool,
     cand: Option<(String, u32)>,
     fail: Option<String>,
 }
 
 impl Track {
     fn new(hash: &str) -> Self {
-        Track { hash: hash.to_string(), id: None, sends: 0, next_try_ms: 0, absent: 0, cand: None, fail: None }
+        Track { hash: hash.to_string(), id: None, sends: 0, quiet: false, quiet_refused: false, answered: false, next_try_ms: 0, absent: 0, restored: false, cand: None, fail: None }
     }
 }
 
@@ -143,21 +151,20 @@ impl Track {
 #[derive(Debug, Default)]
 pub struct Tracker {
     tracks: HashMap<String, Track>,
+    withdraw: Vec<String>,
     #[cfg(any(term_host, test))]
     pub(crate) login_keys: login_code_req::Keys,
 }
 
 impl Tracker {
-    /// offers＝現在畫面上的權限框（視窗名, 雜湊）。回這一輪要做的事
     pub fn plan(&mut self, offers: &[(String, String)], now_ms: u64) -> Vec<Action> {
-        let mut out = Vec::new();
+        let mut out: Vec<Action> = self.withdraw.drain(..).map(|id| Action::Cancel { id }).collect();
         let missing: Vec<String> = self.tracks.keys().filter(|k| !offers.iter().any(|(n, _)| n == *k)).cloned().collect();
         for name in missing {
-            // 撤回寬限：連續 ABSENT_GRACE 輪都沒有框才撤回；寬限期間視同請求還在
             let Some(track) = self.tracks.get_mut(&name) else { continue };
             track.absent += 1;
             track.cand = None;
-            if track.absent >= ABSENT_GRACE {
+            if track.absent >= if track.restored { RESTORE_GRACE } else { ABSENT_GRACE } {
                 if let Some(id) = self.tracks.remove(&name).and_then(|t| t.id) {
                     out.push(Action::Cancel { id });
                 }
@@ -166,6 +173,7 @@ impl Tracker {
         for (name, hash) in offers {
             let track = self.tracks.entry(name.clone()).or_insert_with(|| Track::new(hash));
             track.absent = 0;
+            track.restored = false;
             if track.hash == *hash {
                 track.cand = None;
             } else {
@@ -185,10 +193,11 @@ impl Tracker {
                 *track = Track::new(hash);
             }
             if track.id.is_some() && now_ms >= track.next_try_ms {
-                track.id = None; // 到期了，後台那筆已經過期
+                track.id = None;
             }
-            if track.id.is_none() && track.sends < MAX_SENDS && now_ms >= track.next_try_ms {
-                out.push(Action::Create { name: name.clone(), hash: hash.clone() });
+            let quiet = track.sends >= MAX_SENDS;
+            if track.id.is_none() && !track.answered && !(quiet && track.quiet_refused) && now_ms >= track.next_try_ms {
+                out.push(Action::Create { name: name.clone(), hash: hash.clone(), quiet });
             }
         }
         out
@@ -197,9 +206,26 @@ impl Tracker {
     pub fn created(&mut self, name: &str, id: &str, now_ms: u64) {
         if let Some(t) = self.tracks.get_mut(name) {
             t.id = Some(id.to_string());
+            t.quiet = false;
             t.sends += 1;
             t.next_try_ms = now_ms + REQ_TTL_MS;
             t.fail = None;
+        }
+    }
+
+    pub fn asked(&mut self, slot: &str, id: &str, now_ms: u64, quiet_accepted: Option<bool>) {
+        match quiet_accepted {
+            Some(accepted) => self.created_quiet(slot, id, now_ms, accepted),
+            None => self.created(slot, id, now_ms),
+        }
+    }
+
+    pub fn created_quiet(&mut self, slot: &str, id: &str, now_ms: u64, accepted: bool) {
+        self.created(slot, id, now_ms);
+        if let Some(t) = self.tracks.get_mut(slot) {
+            t.sends = MAX_SENDS;
+            t.quiet = accepted;
+            t.quiet_refused = !accepted;
         }
     }
 
@@ -222,16 +248,24 @@ impl Tracker {
         Some(name.clone())
     }
 
-    /// 手機決定了：拿走這筆（只能拿一次），回（視窗名, 雜湊）。同一個框不再發，換框或框不見才重來
     pub fn take(&mut self, id: &str) -> Option<(String, String)> {
         let (name, t) = self.tracks.iter_mut().find(|(_, t)| t.id.as_deref() == Some(id))?;
         t.id = None;
-        t.sends = MAX_SENDS;
+        t.answered = true;
         Some((name.clone(), t.hash.clone()))
+    }
+
+    pub fn retry(&mut self, slot: &str) {
+        if let Some(t) = self.tracks.get_mut(slot) {
+            t.answered = false;
+            t.sends = MAX_SENDS;
+            t.next_try_ms = 0;
+        }
     }
 
     pub fn reopen(&mut self, slot: &str) {
         if let Some(t) = self.tracks.get_mut(slot) {
+            t.answered = false;
             t.sends = 0;
             t.next_try_ms = 0;
         }
@@ -241,6 +275,10 @@ impl Tracker {
         self.tracks.values().any(|t| t.id.is_some())
     }
 
+    pub fn take_every_secs(&self) -> u64 {
+        if self.tracks.values().any(|t| t.id.is_some() && !t.quiet) { TAKE_FALLBACK_SECS } else { TAKE_QUIET_SECS }
+    }
+
     #[cfg(any(term_host, test))]
     pub(crate) fn drop_stale_keys(&mut self) {
         let live: Vec<String> = self.tracks.values().filter_map(|t| t.id.clone()).collect();
@@ -248,8 +286,14 @@ impl Tracker {
     }
 }
 
-pub fn should_take(has_active: bool, secs_since_last_take: u64, fallback_secs: u64, woken: bool) -> bool {
-    has_active && (woken || secs_since_last_take >= fallback_secs)
+pub fn mark_quiet(body: &mut serde_json::Value, quiet: bool) {
+    if quiet {
+        body["quiet"] = serde_json::Value::Bool(true);
+    }
+}
+
+pub fn should_take(has_active: bool, secs_since_last_take: u64, every_secs: u64, woken: bool) -> bool {
+    has_active && (woken || secs_since_last_take >= every_secs)
 }
 
 #[cfg(any(term_host, test))]
@@ -405,6 +449,7 @@ mod live {
             result(relay, data_dir, id, "failed", "-", GONE_TEXT).await;
             return;
         };
+        let slot = key.clone();
         let plan = plan_taken(&key, &tracked, row, &|n| crate::launch::window_launch::lookup(n));
         match plan {
             Err(why) => result(relay, data_dir, id, "failed", &tracked, why).await,
@@ -412,7 +457,10 @@ mod live {
                 None => result(relay, data_dir, id, "failed", &hash, GONE_TEXT).await,
                 Some(notice) => match answer_window(terms, notice, &hash, n).await {
                     Ok(()) => result(relay, data_dir, id, "done", &hash, "").await,
-                    Err(e) => result(relay, data_dir, id, "failed", &hash, &e).await,
+                    Err(e) => {
+                        result(relay, data_dir, id, "failed", &hash, &e).await;
+                        tracker.retry(&slot);
+                    }
                 },
             },
             Ok(Taken::Partner { partner, hash, n }) => {
@@ -420,7 +468,10 @@ mod live {
                 let sent = tokio::task::spawn_blocking(move || term::partner_phone_answer(&terms, &partner, &hash2, n)).await.unwrap_or_else(|e| Err(e.to_string()));
                 match sent {
                     Ok(code) => result(relay, data_dir, id, "done", &hash, if note_answer(relay, &who, code).await { "noted" } else { "" }).await,
-                    Err(e) => result(relay, data_dir, id, "failed", &hash, &e).await,
+                    Err(e) => {
+                        result(relay, data_dir, id, "failed", &hash, &e).await;
+                        tracker.retry(&slot);
+                    }
                 }
             }
         }
@@ -442,7 +493,7 @@ mod live {
     }
 
     pub async fn run_poller(relay: Arc<Relay>, terms: Arc<LiveTerms>, data_dir: std::path::PathBuf, wake: Arc<tokio::sync::Notify>, signed_in: impl Fn() -> bool) {
-        let mut tracker = Tracker::default();
+        let (mut kept, mut tracker) = kept::Kept::load(&data_dir);
         let tick_every = std::time::Duration::from_secs(TICK_SECS);
         let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + tick_every, tick_every);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -452,22 +503,24 @@ mod live {
             tokio::select! {
                 _ = ticker.tick() => {
                     if signed_in() {
-                        let take_due = should_take(true, last_take.elapsed().as_secs(), polls.every(crate::poll_pace::Poll::Command, std::time::Duration::from_secs(TAKE_FALLBACK_SECS)).as_secs(), false);
+                        let take_due = should_take(true, last_take.elapsed().as_secs(), polls.every(crate::poll_pace::Poll::Command, std::time::Duration::from_secs(tracker.take_every_secs())).as_secs(), false);
                         if tick(relay.as_ref(), &terms, &data_dir, &mut tracker, take_due).await {
                             last_take = std::time::Instant::now();
                         }
+                        kept.save(&tracker);
                     } else {
                         publish_asked(Vec::new());
                     }
                 }
                 why = async { tokio::select! { _ = wake.notified() => "門鈴叫醒", _ = polls.refill() => "保底回到原節奏" } } => {
-                    if signed_in() && should_take(tracker.has_active(), last_take.elapsed().as_secs(), TAKE_FALLBACK_SECS, true) {
+                    if signed_in() && should_take(tracker.has_active(), last_take.elapsed().as_secs(), tracker.take_every_secs(), true) {
                         elog!("權限框：{why}，立刻領取手機的決定");
                         if take_step(relay.as_ref(), &terms, &data_dir, &mut tracker).await {
                             last_take = std::time::Instant::now();
                         } else {
                             elog!("權限框：領取手機的決定失敗，等保底再試");
                         }
+                        kept.save(&tracker);
                     }
                 }
             }
@@ -481,7 +534,7 @@ mod live {
         for action in tracker.plan(&keys, now) {
             match action {
                 Action::Cancel { id } => result(relay, data_dir, &id, "cancelled", "-", "提示已經不在了").await,
-                Action::Create { name, hash } => {
+                Action::Create { name, hash, quiet } => {
                     let Some(e) = entries.iter().find(|e| e.key() == name && e.offer.hash == hash) else { continue };
                     let partner_id = match &e.origin {
                         Origin::Partner(p) => reportable(terms.directory().as_ref(), p),
@@ -497,10 +550,12 @@ mod live {
                             continue;
                         }
                     };
+                    mark_quiet(&mut body, quiet);
                     let sent = send_create(body, partner_id, |b| relay.api("perm_req_create", Some(b))).await;
                     match sent.as_ref().ok().and_then(|v| v.get("id").and_then(Value::as_str).map(str::to_string)) {
                         Some(id) => {
-                            tracker.created(&name, &id, now);
+                            let accepted = sent.as_ref().is_ok_and(|v| v.get("quiet") == Some(&Value::Bool(true)));
+                            tracker.asked(&name, &id, now, quiet.then_some(accepted));
                             if let Some(key) = key {
                                 tracker.login_keys.insert(&id, key);
                             }
@@ -538,263 +593,5 @@ mod ask_tests;
 mod login_code_tests;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const NOW: u64 = 1_000_000;
-    fn offer(name: &str, hash: &str) -> (String, String) {
-        (name.to_string(), hash.to_string())
-    }
-    fn create(name: &str, hash: &str) -> Action {
-        Action::Create { name: name.into(), hash: hash.into() }
-    }
-
-    #[test]
-    fn 領取判斷_真值表() {
-        for secs in [0, 5, TAKE_FALLBACK_SECS, 999] {
-            for woken in [false, true] {
-                assert!(!should_take(false, secs, TAKE_FALLBACK_SECS, woken), "沒有進行中的請求絕不領取（{secs} 秒、叫醒={woken}）");
-            }
-        }
-        assert!(!should_take(true, 0, TAKE_FALLBACK_SECS, false), "剛領過、沒叫醒：不領");
-        assert!(!should_take(true, TAKE_FALLBACK_SECS - 1, TAKE_FALLBACK_SECS, false), "未到保底：不領");
-        assert!(should_take(true, TAKE_FALLBACK_SECS, TAKE_FALLBACK_SECS, false), "到保底：領");
-        assert!(should_take(true, TAKE_FALLBACK_SECS + 30, TAKE_FALLBACK_SECS, false));
-        assert!(should_take(true, 0, TAKE_FALLBACK_SECS, true), "門鈴叫醒：立即領");
-    }
-
-    #[test]
-    fn 領取保底_常數守門() {
-        assert_eq!(TICK_SECS, 3, "golden 會寫進這個值");
-        assert_eq!(TAKE_FALLBACK_SECS, 10);
-        assert!(TAKE_FALLBACK_SECS > TICK_SECS, "保底比掃描輪慢才有意義");
-        assert!(TAKE_FALLBACK_SECS * 12 <= 120, "手機決定有效期 120 秒內至少領 12 次");
-    }
-
-    #[test]
-    fn 守門_輪詢叫醒只領取_不多跑掃描() {
-        let lib = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("lib.rs")).replace("\r\n", "\n");
-        let start = lib.find("fn start_perm_remote_poller(").expect("找不到 start_perm_remote_poller");
-        let caller = &lib[start..];
-        let caller = &caller[..caller.find("\n}\n").unwrap_or(caller.len())];
-        assert!(caller.contains("perm_wake") && caller.contains("run_poller("), "start_perm_remote_poller 要把叫醒訊號交給 run_poller");
-        let me = include_str!("perm_remote.rs").replace("\r\n", "\n");
-        let body = me.split("pub async fn run_poller(").nth(1).expect("找不到 run_poller");
-        let body = &body[..body.find("\n    }\n").unwrap_or(body.len())];
-        for need in ["wake", "last_take.elapsed()", "should_take(", "take_step("] {
-            assert!(body.contains(need), "run_poller 要用 {need}");
-        }
-        let wake_arm = body.split("wake.notified()").nth(1).expect("要等叫醒訊號");
-        assert!(!wake_arm.contains("tick("), "叫醒只領取，不跑掃描");
-    }
-
-    const PID: &str = "p_00000000000000000007";
-    const NOT_FOUND: &str = "perm_req_create HTTP 404 not_found";
-
-    /// 照 `replies` 的順序回應，記下每次實際送出的內容
-    async fn sent_with(partner_id: Option<&str>, replies: &[Result<(), &str>]) -> (Vec<serde_json::Value>, bool) {
-        let seen = std::sync::Mutex::new(Vec::new());
-        let mut left = replies.iter();
-        let out = send_create(serde_json::json!({ "window_name": "甲" }), partner_id.map(str::to_string), |b| {
-            seen.lock().unwrap().push(b);
-            let r = left.next().map_or(Err("多送了".to_string()), |r| (*r).map(|_| serde_json::json!({ "id": "r1" })).map_err(str::to_string));
-            async move { r }
-        })
-        .await;
-        (seen.into_inner().unwrap(), out.is_ok())
-    }
-
-    #[tokio::test]
-    async fn 帶夥伴代號_收下就只送一次() {
-        let (seen, ok) = sent_with(Some(PID), &[Ok(())]).await;
-        assert!(ok);
-        assert_eq!(seen, vec![serde_json::json!({ "window_name": "甲", "partner_id": PID })]);
-    }
-
-    #[tokio::test]
-    async fn 後台查不到那一位_不帶代號重送() {
-        let (seen, ok) = sent_with(Some(PID), &[Err(NOT_FOUND), Ok(())]).await;
-        assert!(ok);
-        assert_eq!(seen.len(), 2);
-        assert_eq!(seen[1], serde_json::json!({ "window_name": "甲" }), "第二次和以前一樣，只靠視窗名");
-    }
-
-    #[tokio::test]
-    async fn 重送只有一次_沒帶代號的與別的錯都不重送() {
-        let (seen, ok) = sent_with(Some(PID), &[Err(NOT_FOUND), Err(NOT_FOUND), Ok(())]).await;
-        assert_eq!((seen.len(), ok), (2, false), "不帶代號還是被退就算了");
-        let (seen, ok) = sent_with(None, &[Err(NOT_FOUND), Ok(())]).await;
-        assert_eq!((seen.len(), ok), (1, false), "本來就沒帶代號");
-        for e in ["perm_req_create HTTP 409 busy", "perm_req_create HTTP 400 bad_request", "perm_req_create HTTP 500", "perm_req_create 連線失敗：timed out"] {
-            let (seen, ok) = sent_with(Some(PID), &[Err(e), Ok(())]).await;
-            assert_eq!((seen.len(), ok), (1, false), "{e}");
-        }
-    }
-
-    #[test]
-    fn 暫時代號不帶_要到正式的才帶() {
-        use crate::bridge::core::DirectoryToken;
-        use crate::partner::directory::PartnerDirectory;
-        use crate::partner::id::{PartnerId, SourceName};
-        use crate::partner::record::{Engine, Observation, Presence};
-        let token = DirectoryToken::for_test();
-        let d = PartnerDirectory::new(&token);
-        let gen = d.claim_generation(&token);
-        let work = tempfile::tempdir().unwrap();
-        d.load(&token, gen, work.path(), 0);
-        let window = Observation { name: SourceName::from("甲".to_string()), engine: Engine("claude".into()), presence: Presence::Online, session: Some("sess-0001".parse().unwrap()), process: None, terminal: None, worker_id: None };
-        let temp = d.ingest(&token, gen, vec![window], 10).expect("寫得進目錄").remove(0);
-        assert!(d.is_pending(&temp), "前提：新視窗拿到的是暫時代號");
-        assert_eq!(reportable(Some(&d), &temp), None);
-        let real: PartnerId = PID.parse().unwrap();
-        d.claimed(&token, gen, &temp, &real);
-        assert!(!d.is_pending(&real));
-        assert_eq!(reportable(Some(&d), &real).as_deref(), Some(PID));
-        assert_eq!(reportable(None, &real), None, "沒有目錄就不帶");
-    }
-
-    #[test]
-    fn 守門_建請求走代號篩選與重送出口() {
-        let src = include_str!("perm_remote.rs").replace("\r\n", "\n");
-        let src = src.split("#[cfg(test)]\nmod tests").next().unwrap().to_string();
-        let tick = &src[src.find("pub async fn tick(").expect("找不到 tick")..];
-        let tick = &tick[..tick.find("\n    }\n").expect("tick 的結尾")];
-        assert!(tick.contains("reportable(terms.directory().as_ref(), p)"), "代號要先過暫時代號那一關");
-        assert!(tick.contains("let mut body = e.body();") && tick.contains("send_create(body, partner_id,"), "建請求走 send_create");
-        assert!(!tick.contains(r#"relay.api("perm_req_create", Some(body))"#), "不能繞過去直接送");
-        assert_eq!(src.matches(r#"relay.api("perm_req_create""#).count(), 1, "整個檔案只有一處送 perm_req_create");
-        assert!(tick.contains("Origin::Window { .. } => None"), "沒進名單的視窗不帶夥伴代號");
-    }
-
-    #[test]
-    fn 新的框建一筆_建好後不重複建() {
-        let mut t = Tracker::default();
-        let o = [offer("甲", "h1")];
-        assert_eq!(t.plan(&o, NOW), vec![create("甲", "h1")]);
-        t.created("甲", "r1", NOW);
-        assert_eq!(t.plan(&o, NOW + 3000), vec![]);
-        assert!(t.has_active());
-    }
-
-    #[test]
-    fn 連續三輪沒有框才撤回() {
-        let mut t = Tracker::default();
-        t.plan(&[offer("甲", "h1")], NOW);
-        t.created("甲", "r1", NOW);
-        assert_eq!(t.plan(&[], NOW + 3000), vec![], "第 1 輪沒有框：寬限");
-        assert_eq!(t.plan(&[], NOW + 6000), vec![], "第 2 輪沒有框：寬限");
-        assert!(t.has_active(), "寬限期間視同請求還在");
-        assert_eq!(t.plan(&[], NOW + 9000), vec![Action::Cancel { id: "r1".into() }], "第 3 輪才撤回");
-        assert!(!t.has_active());
-        assert_eq!(t.plan(&[], NOW + 12000), vec![]);
-    }
-
-    #[test]
-    fn 框消失一兩輪又回來_不撤回也不重建() {
-        let mut t = Tracker::default();
-        let o = [offer("甲", "h1")];
-        t.plan(&o, NOW);
-        t.created("甲", "r1", NOW);
-        // 消失一輪又回來
-        assert_eq!(t.plan(&[], NOW + 3000), vec![]);
-        assert_eq!(t.plan(&o, NOW + 6000), vec![]);
-        // 消失兩輪又回來
-        assert_eq!(t.plan(&[], NOW + 9000), vec![]);
-        assert_eq!(t.plan(&[], NOW + 12000), vec![]);
-        assert_eq!(t.plan(&o, NOW + 15000), vec![]);
-        // 回來之後計數歸零：再空兩輪還是不撤回
-        assert_eq!(t.plan(&[], NOW + 18000), vec![]);
-        assert_eq!(t.plan(&[], NOW + 21000), vec![]);
-        assert!(t.has_active());
-        assert_eq!(t.take("r1"), Some(("甲".to_string(), "h1".to_string())), "還是原來那一筆");
-    }
-
-    #[test]
-    fn 換題中間畫面每輪都變_不建() {
-        let mut t = Tracker::default();
-        t.plan(&[offer("甲", "h1")], NOW);
-        t.created("甲", "r1", NOW);
-        for (i, h) in ["x1", "x2", "x3", "x4"].iter().enumerate() {
-            assert_eq!(t.plan(&[offer("甲", h)], NOW + 3000 * (i as u64 + 1)), vec![], "過渡畫面 {h}");
-        }
-        assert!(t.has_active(), "舊的那筆沒動");
-        // 中間夾回原來的框：候選作廢，之後要重新數
-        assert_eq!(t.plan(&[offer("甲", "h1")], NOW + 20000), vec![]);
-        assert_eq!(t.plan(&[offer("甲", "h2")], NOW + 23000), vec![]);
-    }
-
-    #[test]
-    fn 換了一個框_穩定兩輪才撤舊建新() {
-        let mut t = Tracker::default();
-        t.plan(&[offer("甲", "h1")], NOW);
-        t.created("甲", "r1", NOW);
-        assert_eq!(t.plan(&[offer("甲", "h2")], NOW + 3000), vec![], "第 1 輪：候選");
-        assert_eq!(t.plan(&[offer("甲", "h2")], NOW + 6000), vec![Action::Cancel { id: "r1".into() }, create("甲", "h2")], "第 2 輪：換定了");
-    }
-
-    #[test]
-    fn 候選在過渡中改變就重數() {
-        let mut t = Tracker::default();
-        t.plan(&[offer("甲", "h1")], NOW);
-        t.created("甲", "r1", NOW);
-        assert_eq!(t.plan(&[offer("甲", "h2")], NOW + 3000), vec![]);
-        assert_eq!(t.plan(&[offer("甲", "h3")], NOW + 6000), vec![], "候選改了，從 1 重數");
-        assert_eq!(t.plan(&[offer("甲", "h3")], NOW + 9000), vec![Action::Cancel { id: "r1".into() }, create("甲", "h3")]);
-    }
-
-    #[test]
-    fn 過期了框還在就重發_最多六次() {
-        let mut t = Tracker::default();
-        let o = [offer("甲", "h1")];
-        let mut now = NOW;
-        for i in 0..MAX_SENDS {
-            assert_eq!(t.plan(&o, now), vec![create("甲", "h1")], "第 {i} 次");
-            t.created("甲", &format!("r{i}"), now);
-            assert_eq!(t.plan(&o, now + REQ_TTL_MS - 1), vec![], "到期前不重發");
-            now += REQ_TTL_MS;
-        }
-        assert_eq!(t.plan(&o, now), vec![], "六次之後不再發");
-        assert!(!t.has_active());
-        // 框結束後再出現同樣的內容，是新的一個框
-        for i in 0..ABSENT_GRACE {
-            assert_eq!(t.plan(&[], now + 1000 * u64::from(i)), vec![]);
-        }
-        assert_eq!(t.plan(&o, now + 5000), vec![create("甲", "h1")]);
-    }
-
-    #[test]
-    fn 建立失敗隔一分鐘再試() {
-        let mut t = Tracker::default();
-        let o = [offer("甲", "h1")];
-        t.plan(&o, NOW);
-        t.create_failed("甲", NOW, "busy");
-        assert_eq!(t.plan(&o, NOW + RETRY_MS - 1), vec![]);
-        assert_eq!(t.plan(&o, NOW + RETRY_MS), vec![create("甲", "h1")]);
-    }
-
-    #[test]
-    fn 決定只能拿一次_拿過後同一個框不再發() {
-        let mut t = Tracker::default();
-        let o = [offer("甲", "h1")];
-        t.plan(&o, NOW);
-        t.created("甲", "r1", NOW);
-        assert_eq!(t.take("別的"), None);
-        assert_eq!(t.take("r1"), Some(("甲".to_string(), "h1".to_string())));
-        assert_eq!(t.take("r1"), None, "重放");
-        assert_eq!(t.plan(&o, NOW + 3000), vec![], "框還沒消失也不再跳");
-        assert_eq!(t.plan(&[offer("甲", "h2")], NOW + 6000), vec![], "新內容要穩定才建");
-        assert_eq!(t.plan(&[offer("甲", "h2")], NOW + 9000), vec![create("甲", "h2")]);
-    }
-
-    #[test]
-    fn 兩扇視窗各算各的() {
-        let mut t = Tracker::default();
-        let o = [offer("甲", "h1"), offer("乙", "h1")];
-        assert_eq!(t.plan(&o, NOW).len(), 2);
-        t.created("甲", "r1", NOW);
-        t.created("乙", "r2", NOW);
-        assert_eq!(t.plan(&[offer("乙", "h1")], NOW + 3000), vec![]);
-        assert_eq!(t.plan(&[offer("乙", "h1")], NOW + 6000), vec![]);
-        assert_eq!(t.plan(&[offer("乙", "h1")], NOW + 9000), vec![Action::Cancel { id: "r1".into() }]);
-    }
-}
+#[path = "perm_remote_tests.rs"]
+mod tests;

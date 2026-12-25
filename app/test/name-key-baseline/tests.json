@@ -168,7 +168,6 @@
    "app/src-tauri/src/launch/watch_ledger.rs": 1,
    "app/src-tauri/src/mailroom/self_windows.rs": 1,
    "app/src-tauri/src/paths/datadir.rs": 1,
-   "app/src-tauri/src/view/perm_remote.rs": 2,
    "app/src-tauri/tests/cli_bin.rs": 1
   },
   "R6": {
