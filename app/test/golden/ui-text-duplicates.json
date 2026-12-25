@@ -36,10 +36,6 @@
       "lib/call/call-session.mjs",
       "lib/mobile/mobile-call.mjs"
     ],
-    "尚未登入，請先到「我」分頁登入。": [
-      "lib/account/acct-error.mjs",
-      "lib/account/switch-result.mjs"
-    ],
     "工作資料夾": [
       "lib/partner/partner-ops.mjs",
       "pages/askpass/askpass.html",
