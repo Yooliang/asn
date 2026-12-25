@@ -128,12 +128,12 @@ test('#4363 聽儲存事件只認自己的鍵：別的鍵不重讀，自己的�
   } finally { globalThis.addEventListener = real.add; globalThis.removeEventListener = real.remove }
 })
 
-test('#4362 名單頁接上：安裝 D 出口，並把寫進來的通知交給 buildLocalNotices', async () => {
+test('#4362 名單頁接上：安裝 D 出口，並把寫進來的通知和名單交給 buildLocalNotices', async () => {
   const fs = await import('node:fs')
   for (const f of ['../../ui/pages/list/core-roster.mjs']) {
     const src = fs.readFileSync(new URL(f, import.meta.url), 'utf8')
     assert.match(src, /installNoticeD\(\{ reactive \}\)/, f)
-    assert.match(src, /buildLocalNotices\(\{[^\n]*notified: \w*[nN]oticeD\.st\.list/, f)
+    assert.match(src, /buildLocalNotices\(\{[^\n]*notified: \w*[nN]oticeD\.st\.list, friends: friends\.value \}\)/, f)
   }
   const rows = buildLocalNotices({ launch: null, unnumberedList: [], notified: [entry({ at: 5 })], now: 5 })
   assert.deepEqual(rows.map(r => r.kind), ['notify'])
@@ -181,4 +181,19 @@ test('#4366 對話底部撤回只結束目前夥伴同組那則：untell 補上�
     const byKeyFriend = Object.fromEntries(st.st.list.map(e => [e.key + '/' + e.friendId, e.ended]))
     assert.deepEqual(byKeyFriend, { 'save_failed/p1': true, 'save_failed/p2': false, 'op_failed/p2': false })
   } finally { host.bar.dispose(); off() }
+})
+
+test('#7974 失敗通知寫得出是哪位夥伴、可以點過去；字裡有名字的不重複；不在名單上或跟對話無關的照舊', () => {
+  const friends = [{ id: 'p1', nick: '小甲' }, { id: 'g1', nick: '週會' }]
+  const list = [entry({ dkey: 'a', at: 5, text: '這個檔案是空的。' }), entry({ dkey: 'b', at: 4, text: '小甲：沒有成功' }), entry({ dkey: 'b2', at: 3.5, key: 'chat_note_event', text: '改名前：沒有成功' }), entry({ dkey: 'b3', at: 3.4, key: 'op_failed', text: '更早的名字：沒有成功：找不到原本的對話紀錄', friendId: 'p1' }), entry({ dkey: 'c', at: 3, friendId: 'g1', text: '照片沒有傳出去。' }), entry({ dkey: 'd', at: 2, friendId: 'gone', text: '存不進去' }), entry({ dkey: 'e', at: 1, friendId: '', text: '沒有網路' })]
+  const rows = buildLocalNotices({ notified: list, friends, now: 5 })
+  assert.deepEqual(rows.map(r => [r.title, r.text, r.friendId ?? '', r.actions.map(a => [a.id, a.label])]), [
+    ['小甲：這個檔案是空的。', '小甲：這個檔案是空的。', 'p1', [['open', '前往']]],
+    ['小甲：沒有成功', '小甲：沒有成功', 'p1', [['open', '前往']]],
+    ['改名前：沒有成功', '改名前：沒有成功', 'p1', [['open', '前往']]],
+    ['更早的名字：沒有成功：找不到原本的對話紀錄', '更早的名字：沒有成功：找不到原本的對話紀錄', 'p1', [['open', '前往']]],
+    ['週會：照片沒有傳出去。', '週會：照片沒有傳出去。', 'g1', [['open', '前往']]],
+    ['存不進去', '存不進去', '', []],
+    ['沒有網路', '沒有網路', '', []],
+  ])
 })
