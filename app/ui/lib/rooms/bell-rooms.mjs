@@ -8,20 +8,19 @@ export function bellJobs(payload) {
   return { mail: true, roster: true, rest: true }
 }
 
-export function createRoomBellGate({ refresh, counter = null, now = () => Date.now(), setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = t => clearTimeout(t) }) {
+export function createRoomBellGate({ refresh, take = refresh, counter = null, now = () => Date.now(), setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = t => clearTimeout(t) }) {
   let lastAt = -Infinity
   let pending = null
   const cancel = () => { if (pending !== null) { clearTimer(pending); pending = null } }
   return {
-    // 每次重抓群組清單開始時呼叫（不管什麼原因）：這次重抓已涵蓋還在等的名單門鈴
     noteRefresh() { lastAt = now(); cancel() },
-    // payload＝relay-bell 事件的內容 {kind}；舊門鈴 kind 是 null
     ring(payload) {
       const kind = typeof payload?.kind === 'string' ? payload.kind : ''
       counter?.hit(`bell:${kind || 'none'}`)
       if (kind === 'mail') return
+      if (kind === 'room' && Array.isArray(payload.rooms)) { take(payload.rooms); return }
       if (kind === 'roster') {
-        const wait = Math.min(lastAt + ROSTER_BELL_GAP_MS - now(), ROSTER_BELL_GAP_MS)   // 時鐘往回跳也最多等 30 秒
+        const wait = Math.min(lastAt + ROSTER_BELL_GAP_MS - now(), ROSTER_BELL_GAP_MS)
         if (wait > 0) {
           if (pending === null) pending = setTimer(() => { pending = null; refresh() }, wait)
           return

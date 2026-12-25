@@ -41,21 +41,24 @@ export function fakeDb(tree = {}) {
   return db;
 }
 
-export const reply = (status, body) => ({ status, ok: status < 300, text: async () => (body === undefined || body === null ? '' : JSON.stringify(body)) });
+export const reply = (status, body, headers = {}) => ({ status, ok: status < 300, headers: new Headers(headers), text: async () => (body === undefined || body === null ? '' : JSON.stringify(body)) });
 const milestone = { closed: { totalCount: 3 }, issues: { pageInfo: { hasNextPage: false }, nodes: [] } };
 const APP = { id: 77, slug: 'asn-console-yooliang' };
+
+const HOUR = 3600_000;
+export const rate = (kind, { limit = 5000, left, reset }) => ({ 'x-ratelimit-resource': kind, 'x-ratelimit-limit': String(limit), 'x-ratelimit-remaining': String(left), 'x-ratelimit-reset': String(Math.floor(reset / 1000)) });
 
 export function cloudWorld({ board = 'on', pack = 'plan', prs = [], main = [mainCommit(M0)], runs = [], app = APP, selection = 'selected', tree = {}, ...packOptions } = {}) {
   const gh = world(packOptions);
   const db = fakeDb({ 'collector/control/board': board, 'collector/control/pack': pack, 'collector/control/writer': 'MEMBER', ...(app ? { 'collector/app': app } : {}), ...tree });
-  const c = { gh, db, prs, main, runs, logs: [], requests: [], clock: T0, tokens: 0, roles: {}, slow: 0, secretReads: 0, down: false };
+  const c = { gh, db, prs, main, runs, logs: [], requests: [], clock: T0, tokens: 0, roles: {}, slow: 0, secretReads: 0, down: false, quota: { graphql: { left: 5000, reset: T0 + HOUR }, core: { left: 5000, reset: T0 + HOUR } } };
   db.now = () => c.clock;
 
   async function graphql({ query, variables }) {
     if (query === OVERVIEW) {
       const history = c.main.map((m) => ({ committedDate: new Date(T0).toISOString(), associatedPullRequests: { nodes: [] }, ...m }));
-      const { pullRequests, labeled, packs } = overview(c.prs);
-      return { repository: { pullRequests: { nodes: pullRequests.nodes.map(gh.shelf.list) }, labeled, packs, ref: { target: { history: { nodes: history } } } } };
+      const { pullRequests, labeled, riding, packs } = overview(c.prs);
+      return { repository: { pullRequests: { nodes: pullRequests.nodes.map(gh.shelf.list) }, labeled, riding, packs, ref: { target: { history: { nodes: history } } } } };
     }
     if (query.includes('milestone(')) return { repository: { milestone, pullRequests: { pageInfo: { hasNextPage: false }, nodes: [] } } };
     if (query.includes('refs/tags/')) return { repository: { refs: { nodes: [{ name: 'v0.3.55', target: { oid: 'aaa' } }] }, line: { text: '{"floor":"0.4.0"}' } } };
@@ -86,7 +89,12 @@ export function cloudWorld({ board = 'on', pack = 'plan', prs = [], main = [main
     c.requests.push({ host: at.host, path: at.pathname + at.search, method, headers, body: sent, at: c.clock });
     c.clock += c.slow;
     if (c.down) throw new Error('連不上');
-    return answer(at.pathname + at.search, method, sent);
+    const kind = at.pathname === '/graphql' ? 'graphql' : 'core';
+    if (c.quota[kind].reset <= c.clock) c.quota[kind] = { left: 5000, reset: c.clock + HOUR };
+    const res = await answer(at.pathname + at.search, method, sent);
+    if (/\/installation$|\/access_tokens$/.test(at.pathname)) return res;
+    c.quota[kind].left -= 1;
+    return { ...res, headers: new Headers(rate(kind, c.quota[kind])) };
   };
   c.did = (method, re) => c.requests.filter((r) => r.method === method && re.test(r.path));
   c.changed = () => c.requests.filter((r) => r.method !== 'GET' && !/graphql$|access_tokens$/.test(r.path));

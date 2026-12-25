@@ -73,7 +73,6 @@ test('#5721 網頁版使用說明：網頁不能做的不只 8 碼核准，每�
 test('#5721 網頁版使用說明：網頁還在做的每一類，網頁殼現在真的不支援', async () => {
   const list = pending()
   const rows = [
-    { says: /開新的 AI 視窗/, group: 'launch' },
     { says: /關掉或封存 AI 視窗/, group: 'partnerOps' },
     { says: /換模型/, group: 'models' },
     { says: /切換或登入 AI 的帳號/, group: 'accountAuth' },
@@ -86,4 +85,11 @@ test('#5721 網頁版使用說明：網頁還在做的每一類，網頁殼現�
   }
   for (const a of ['group_invite_create', 'group_ai_add']) assert.ok(WEB_GROUP_ACTIONS.includes(a), `網頁不能做 ${a} 了，說明要把群組邀請與帶 AI 寫回還在做的清單`)
   assert.ok(!/群組/.test(list), '網頁已經能邀請別人加入群組、把 AI 加進群組，還在做的清單不該寫到群組')
+})
+
+test('#6862 網頁版使用說明：網頁能替別台電腦開新夥伴，還在做的清單不再寫開新視窗', () => {
+  assert.equal(DEFAULT_IMPLS.web.launch, DEFAULT_IMPLS.phone.launch, '網頁殼開新夥伴走手機那一套')
+  assert.ok(!/開新的 AI 視窗/.test(pending()), '網頁已經能開新夥伴，還在做的清單要拿掉')
+  assert.match(doc(), /替你的其他電腦開新的 AI 視窗也能在網頁上做/)
+  assert.match(doc(), /只能開在別台電腦上/)
 })

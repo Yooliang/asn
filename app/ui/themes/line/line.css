@@ -198,6 +198,7 @@
 :root[data-skin="line"] .search-plus{position:absolute;z-index:5;right:16px;bottom:16px;width:52px;height:52px;border:0;background:var(--line-green);color:#fff;box-shadow:0 4px 12px rgba(0,0,0,.22)}
 :root[data-skin="line"] .search-plus:hover{background:#1c9a41}
 :root[data-skin="line"] .search-plus svg{width:22px;height:22px}
+:root[data-skin="line"] .content:has(.search-plus) .list::after{content:"";display:block;height:84px}
 
 :root[data-skin="line"] .empty-list{padding:56px var(--sp-4);font-size:14px;color:var(--muted)}
 :root[data-skin="line"] .empty-list::before{content:"";display:block;width:56px;height:56px;margin:0 auto var(--sp-3);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c3cad6' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5h16v11H9l-5 4z'/%3E%3C/svg%3E") center/contain no-repeat}

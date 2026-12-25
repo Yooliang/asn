@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { makeReferencesReloginDrawer } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -37,8 +38,8 @@ test('#5657 已遷三支 radius 守門走共用工廠建立 referencesReloginDra
     const importLine = lines.find(line => /^import \{[^}]*\bmakeReferencesReloginDrawer\b[^}]*\} from '\.\.\/helpers\/token-radius-scan-2105\.mjs'$/.test(line))
     assert.ok(importLine, name + ' 要有一行真匯入從 token-radius-scan 匯入 makeReferencesReloginDrawer')
     assert.ok(importLine.match(/\{([^}]+)\}/)[1].split(',').map(s => s.trim()).includes('makeReferencesReloginDrawer'), name + ' 匯入清單要有裸名 makeReferencesReloginDrawer、不准別名頂替')
-    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
-    assert.ok(bannedLine && bannedLine.includes("'makeReferencesReloginDrawer'"), name + ' 的 BANNED_NAMES 那行要釘住 makeReferencesReloginDrawer')
+    const banned = bannedNamesOf(lines.join('\n')) ?? []
+    assert.ok(banned.includes('makeReferencesReloginDrawer'), name + ' 的 BANNED_NAMES 那行要釘住 makeReferencesReloginDrawer')
     const creations = lines.filter(line => line === 'const referencesReloginDrawer = makeReferencesReloginDrawer(decodeRefs, stripLineComments)')
     assert.equal(creations.length, 1, name + ' 的 referencesReloginDrawer 只能由共用工廠建立一次、傳入自家 decodeRefs 與 stripLineComments')
     const rest = lines.filter(line => line !== importLine && line !== creations[0]).join('\n')

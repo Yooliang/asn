@@ -17,8 +17,8 @@ const ICON = Object.freeze({
   share: '<path d="M12 15V3M8 7l4-4 4 4M5 12v9h14v-9"/>',
 })
 
-export function msgMenuItems({ room = false, targets = [], canShare = false } = {}) {
-  const keys = ['reply', ...(room && targets.length ? ['mention'] : []), 'copy', 'select', 'share']
+export function msgMenuItems({ room = false, targets = [], canShare = false, words = true } = {}) {
+  const keys = ['reply', ...(room && targets.length ? ['mention'] : []), ...(words ? ['copy', 'select', 'share'] : [])]
   return keys.map(key => ({ key, label: MSG_MENU_TEXT[key], icon: ICON[key], more: key === 'mention', why: key === 'share' && !canShare ? MSG_MENU_TEXT.noShare : '' }))
 }
 

@@ -328,18 +328,30 @@ export async function closePanel(kind) {
   else await windowApi.closePanels(kind)
 }
 
+async function roomSend(id, text, replySeq) {
+  const rid = roomIdOf(id)
+  if (!(await hub.post(rid, text, { replySeq }))) hub.noteFail(rid, 'send_lost', hub.st.note)
+  pushLog(id)
+}
+export async function retryRoom(id) {
+  await hub.read(roomIdOf(id), { force: true })
+  pushLog(id)
+  sync()
+}
+
 core.hub.on('asn:cmd', async c => {
   if (c.op === 'hello') { sync(); emit('asn:avatars', avatars.value); core.trimOlder(c.id); pushLog(c.id); core.markRead(c.id) }
   else if (c.op === 'read') core.markRead(c.id)
   else if (c.op === 'dp') { if (sideAutoFolded({ mode: ui.mode, width: win.width, collapsed: ui.collapsed })) return; ui.collapsed = toggleCollapsed(ui.collapsed) }
   else if (c.op === 'send') {
-    if (isRoomChat(c.id)) { await hub.post(roomIdOf(c.id), c.text, { replySeq: c.replySeq }); pushLog(c.id) }
+    if (isRoomChat(c.id)) await roomSend(c.id, c.text, c.replySeq)
     else { const r = await core.send(c.id, c.text, { voice: c.voice === true }); if (!r.ok) console.info('[ASN] send failed', r.error) }
   }
   else if (c.op === 'group-menu') await openGroupMenu(c.id, c.what)
   else if (c.op === 'group-decide') await decideCard(c.id, c.cardId, c.approve === true)
   else if (c.op === 'group-card-submit') await submitCard(c.id, c.reqId, c.submit === true)
   else if (c.op === 'group-card-skip') skipCard(c.id, c.reqId)
+  else if (c.op === 'room-retry') { if (isRoomChat(c.id)) await retryRoom(c.id) }
   else if (c.op === 'nudge') { if (!isRoomChat(c.id)) await core.nudge(c.id) }
   else if (c.op === 'bar-record') addBarRecord({ friendId: c.id, text: c.text, rid: c.rid, look: c.look })
   else if (c.op === 'forget') core.forgetFriend({ id: c.id })
@@ -351,7 +363,7 @@ core.hub.on('asn:cmd', async c => {
 await core.hub.ready()
 const sendTo = async (id, text, opts) => { const r = await core.send(id, text, opts); if (!r.ok) console.info('[ASN] send failed', r.error) }
 export const sendMsg = async (id, text, opts) => {
-  if (isRoomChat(id)) { await hub.post(roomIdOf(id), text, { replySeq: opts?.replySeq }); pushLog(id); return }
+  if (isRoomChat(id)) { await roomSend(id, text, opts?.replySeq); return }
   await sendTo(id, text, opts)
 }
 export const nudgeTo = id => (isRoomChat(id) ? undefined : core.nudge(id))
@@ -362,7 +374,12 @@ export const addBarRecord = e => {
   if (pendingRows.value.some(p => p.id === e?.friendId)) { pendingRecords.hold(e.friendId, { text: e?.text, rid: e?.rid, look: e?.look }); return true }
   return core.addBarRecord(e?.friendId, e?.text, e?.rid, e?.look)
 }
-export const sendAttachTo = createSendAttachTo({ hub, getCore: () => core, afterRoomPost: pushLog })
+const attachOne = createSendAttachTo({ hub, getCore: () => core, afterRoomPost: pushLog })
+export const sendAttachTo = async (id, item, caption, done) => {
+  const r = await attachOne(id, item, caption, done)
+  if (isRoomChat(id) && r?.ok === false) { hub.noteFail(roomIdOf(id), 'send_failed', r.error); pushLog(id) }
+  return r
+}
 export const activateTab = id => { if (id !== ui.active && heldForKey(() => activateTab(id))) return; ui.active = id; if (id === panelTabId('setting') && ui.panel.setting === 'devices') { void replacePace.wake(); void launchersPace.wake() }; core.markRead(id); sync(); if (isRoomChat(id) && openedRooms.has(id)) { void hub.read(roomIdOf(id)).then(() => { pushLog(id); sync() }); void hub.loadCards(roomIdOf(id), 'activateTab') } }
 export const closeOneChatTab = id => { if (id === ui.active && heldForKey(() => closeOneChatTab(id))) return; Object.assign(ui, closeChatTab(ui, id)); if (ui.active) core.markRead(ui.active); sync() }
 export const applyChatTabClose = patch => { if ((patch.active ?? ui.active) !== ui.active && heldForKey(() => applyChatTabClose(patch))) return; Object.assign(ui, patch); if (ui.active) core.markRead(ui.active); sync() }
@@ -426,8 +443,9 @@ async function barPaneShown() {
   return viewedBarShown({ merged: false, chatsVisible: seen.filter(Boolean).length })
 }
 export const bellTaps = []
-core.on('relay-bell', p => { const j = bellJobs(p); if (j.mail) void core.pull('bell'); if (j.roster) core.refreshRosterSoon(); roomBells.ring(p); if (j.rest) { refreshLaunchersOnBell(); for (const tap of bellTaps) tap() } })
+core.on('relay-bell', p => { const j = bellJobs(p); if (j.mail) void core.pull('bell', p?.mail ?? null); if (j.roster) core.refreshRosterSoon(); roomBells.ring(p); if (j.rest) { refreshLaunchersOnBell(); for (const tap of bellTaps) tap() } })
 core.on('relay-presence', p => core.setPresence(p))
+core.on('relay-pace', p => core.paced.setPace(p))
 core.on('window-spool', () => void core.pull('spool'))
 window.addEventListener('focus', () => core.refreshRosterSoon())
 core.on('asn:open', c => void openChat(c.cid))

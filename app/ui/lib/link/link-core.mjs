@@ -173,7 +173,7 @@ export function createLinkCore(config = {}) {
   return { handle, snapshot, state }
 }
 
-export function makeLink({ transport, sink, store, clock, fallback }) {
+export function makeLink({ transport, sink, store, clock, fallback, onFallback }) {
   const core = createLinkCore({ cursor: store.load() })
   const waiting = new Map()
   let timer = null
@@ -202,6 +202,7 @@ export function makeLink({ transport, sink, store, clock, fallback }) {
       else if (action.t === 'send') transport.send(action.frame)
       else if (action.t === 'deliver') { try { sink(action.frame); store.save(action.seq) } catch (err) { failed.push({ seq: action.seq, err }) } }
       else if (action.t === 'bell') sink({ t: 'bell' })
+      else if (action.t === 'fallback') onFallback?.(action.reason)
       else if (action.t === 'resync') sink({ t: 'resync', cursor: action.cursor })
       else if (action.t === 'resolve') settle(action.id, (e) => action.ok ? e.resolve(action.b ?? null) : e.reject(Object.assign(new Error(String(action.err ?? 'link request failed')), { code: action.err })))
       else if (action.t === 'fail') settle(action.id, (e) => e.reject(Object.assign(new Error(action.reason), { code: action.reason })))

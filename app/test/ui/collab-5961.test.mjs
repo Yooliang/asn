@@ -361,3 +361,57 @@ test('協作頁打的每個動作，電腦版與手機的 Rust 那層都放行�
   const rust = [...block.matchAll(/"([a-z_]+)"/g)].map(m => m[1])
   for (const a of used) assert.ok(rust.includes(a), `${a} 沒有在 Rust 的 GROUP_ACTIONS`)
 })
+
+test('#6870 協作頁畫面：清單空的時候搜尋還在跑，只轉圈，不同時說「沒有人用完」；回來沒有人才說找不到', async () => {
+  const { api: base } = fakeApi({ list: { defaults: { ask: 10, exec: 3 }, rows: [] } })
+  let answer
+  const api = { act: (action, body) => action === 'group_card_find' ? new Promise(r => { answer = r }) : base.act(action, body) }
+  const m = mountComponent(AsnCollabPanel, { api })
+  try {
+    await settle(m)
+    assert.ok(m.container.textContent.includes(COLLAB_TEXT.noneEmpty))
+    await m.trigger(m.find('input[type=search]'), 'change', { value: '林' })
+    await settle(m)
+    assert.equal(m.findAll('.asn-status.k-busy').length, 1)
+    assert.ok(!m.container.textContent.includes(COLLAB_TEXT.noneEmpty))
+    assert.ok(!m.container.textContent.includes(COLLAB_TEXT.findNone))
+    answer({ people: [] })
+    await settle(m)
+    assert.equal(m.findAll('.asn-status.k-busy').length, 0)
+    assert.ok(m.container.textContent.includes(COLLAB_TEXT.findNone))
+    assert.ok(!m.container.textContent.includes(COLLAB_TEXT.noneEmpty))
+    await m.trigger(m.find('input[type=search]'), 'change', { value: '' })
+    await settle(m)
+    assert.ok(m.container.textContent.includes(COLLAB_TEXT.noneEmpty))
+    assert.ok(!m.container.textContent.includes(COLLAB_TEXT.findNone))
+  } finally { m.unmount() }
+})
+
+test('#6870 協作頁畫面：清單有人時搜尋還在跑或失敗，不把「用完了」名單當成搜尋結果列出來；清空搜尋框才回到名單', async () => {
+  const { api: base } = fakeApi()
+  let answer
+  let fail
+  const api = { act: (action, body) => action === 'group_card_find' ? new Promise((r, j) => { answer = r; fail = j }) : base.act(action, body) }
+  const m = mountComponent(AsnCollabPanel, { api })
+  try {
+    await settle(m)
+    assert.equal(m.findAll('[aria-label^="補卡："]').length, 2)
+    const search = m.find('input[type=search]')
+    await m.trigger(search, 'change', { value: '林' })
+    await settle(m)
+    assert.equal(m.findAll('.asn-status.k-busy').length, 1)
+    assert.equal(m.findAll('[aria-label^="補卡："]').length, 0)
+    fail(new Error('forbidden'))
+    await settle(m)
+    assert.equal(m.findAll('.asn-status.k-busy').length, 0)
+    assert.equal(m.findAll('[aria-label^="補卡："]').length, 0)
+    assert.ok(!m.container.textContent.includes(COLLAB_TEXT.noneEmpty))
+    await m.trigger(search, 'change', { value: '林' })
+    answer(FOUND)
+    await settle(m)
+    assert.deepEqual(m.findAll('[aria-label^="補卡："]').map(el => el.getAttribute('aria-label')), ['補卡：林經理 · 問「網站夥伴」'])
+    await m.trigger(search, 'change', { value: '' })
+    await settle(m)
+    assert.equal(m.findAll('[aria-label^="補卡："]').length, 2)
+  } finally { m.unmount() }
+})

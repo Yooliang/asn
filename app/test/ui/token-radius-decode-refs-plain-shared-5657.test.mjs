@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { decodeRefsPlain } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedLineOf, bannedNamesOf } from '../helpers/banned-names-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -51,14 +52,14 @@ test('#5657 radius decodeRefsPlain 已遷兩支守門走共用出口、本地定
     assert.ok(importLine.match(/\{([^}]+)\}/)[1].split(',').map(s => s.trim()).includes('decodeRefsPlain'), name + ' 匯入清單要有裸名 decodeRefsPlain、不准別名頂替')
     const maskedLines = splitLines(lexJs(source).masked)
     assert.ok(maskedLines.some(line => /^import \{[^}]*\bdecodeRefsPlain\b[^}]*\} from /.test(line)), name + ' 匯入要是真語句、不是註解或字串裡的同形行')
-    assert.ok(maskedLines.some(line => line.startsWith('const BANNED_NAMES =')), name + ' BANNED_NAMES 要是真宣告、不是註解或字串裡的同形行')
-    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
-    assert.ok(bannedLine && bannedLine.includes("'decodeRefs'") && bannedLine.includes("'decodeRefsPlain'"), name + ' 的 BANNED_NAMES 那行要釘住 decodeRefs 與 decodeRefsPlain')
+    assert.ok(bannedLineOf(source) >= 0, name + ' BANNED_NAMES 要是真宣告、不是註解或字串裡的同形行')
+    const bannedIndex = bannedLineOf(source), banned = bannedNamesOf(source) ?? []
+    assert.ok(banned.includes('decodeRefs') && banned.includes('decodeRefsPlain'), name + ' 的 BANNED_NAMES 那行要釘住 decodeRefs 與 decodeRefsPlain')
     const rest = lines.filter(line => line !== importLine).join('\n')
     const bound = boundNames(lexJs(rest).tokens)
     assert.ok(!bound.has('decodeRefsPlain'), name + ' 不得在匯入行之外綁定 decodeRefsPlain')
     assert.ok(!bound.has('decodeRefs'), name + ' 不得再綁定本地 decodeRefs')
-    const used = lines.filter(line => line !== importLine && line !== bannedLine).join('\n')
+    const used = lines.filter((line, index) => line !== importLine && index !== bannedIndex).join('\n')
     assert.ok(/\bdecodeRefsPlain\s*\(/.test(lexJs(used).masked), name + ' 要實際呼叫裸名 decodeRefsPlain、不是只匯入不用')
   }
 })

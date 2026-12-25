@@ -1,27 +1,79 @@
+import { RIDE_LABEL } from './pack-rule.mjs';
+
 export const OWNER = 'Yooliang';
 export const REPO_NAME = 'asn';
 export const REPO = `${OWNER}/${REPO_NAME}`;
 export const MAIN = 'main';
 
 
-const HOURLY_CAP = 560;
 const KEEP_FREE = 20;
+const FLOOR_SHARE = 0.1;
+const SAME_WINDOW_MS = 60_000;
 const HOUR = 3600_000;
+export const SLOW_MS = 180_000;
+const KINDS = { graphql: 'GraphQL', core: 'REST' };
+const hm = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false });
 
-export function createMeter({ seed = [], now = () => Date.now(), cap = HOURLY_CAP } = {}) {
+function quotaOf(header) {
+  const kind = header('x-ratelimit-resource');
+  const [limit, left, reset] = ['limit', 'remaining', 'reset'].map((k) => Number.parseInt(header(`x-ratelimit-${k}`), 10));
+  return Object.hasOwn(KINDS, kind) && [limit, left, reset].every(Number.isFinite) ? { kind, limit, left, reset: reset * 1000 } : null;
+}
+
+const sameWindow = (a, b) => Math.abs(a.reset - b.reset) < SAME_WINDOW_MS;
+function newer(old, next) {
+  if (!old) return next;
+  if (sameWindow(old, next)) return { limit: next.limit, left: Math.min(old.left, next.left), reset: Math.max(old.reset, next.reset) };
+  return next.reset > old.reset ? next : old;
+}
+
+export function createMeter({ seed = [], quota = {}, holdUntil = 0, now = () => Date.now() } = {}) {
   let calls = seed;
+  let held = quota;
+  let began = quota;
+  let hold = holdUntil;
+  const live = (kind) => (held[kind]?.reset > now() ? held[kind] : null);
+  const room = (q) => q.left - q.limit * FLOOR_SHARE;
   const lastHour = () => {
     calls = calls.filter((t) => t > now() - HOUR);
     return calls.length;
   };
+
+  function wanted(kind) {
+    const q = live(kind);
+    if (!q) return 0;
+    if (room(q) <= 0) return Infinity;
+    const was = began[kind];
+    if (!was) return 0;
+    const used = sameWindow(was, q) ? was.left - q.left : q.limit - q.left;
+    return (used * (q.reset - now())) / room(q);
+  }
+
   return {
     lastHour,
-    count() {
-      if (lastHour() >= cap) throw new Error(`過去一小時已打 ${cap} 次 GitHub，先停`);
+    count(kind) {
+      if (hold > now()) throw new Error(`GitHub 說問得太快，${hm.format(hold)} 之後再問`);
+      const q = live(kind);
+      if (q && q.left <= 0) throw new Error(`GitHub 的 ${KINDS[kind]} 額度用完了，${hm.format(q.reset)} 恢復，先停`);
       calls = [...calls, now()];
     },
-    memo: () => calls,
-    spare: () => cap - KEEP_FREE - lastHour(),
+    note(status, header) {
+      const found = quotaOf(header);
+      if (found) {
+        const { kind, ...next } = found;
+        held = { ...held, [kind]: newer(held[kind], next) };
+      }
+      const wait = Number.parseInt(header('retry-after'), 10);
+      if ([403, 429].includes(status) && wait > 0) hold = Math.max(hold, now() + wait * 1000);
+    },
+    begin() {
+      began = held;
+    },
+    pace: (base) => Math.min(Math.max(base, ...Object.keys(KINDS).map(wanted)), Math.max(base, SLOW_MS)),
+    shortUntil: () => Math.max(0, ...Object.keys(KINDS).map(live).filter((q) => q && room(q) <= 0).map((q) => q.reset)),
+    spare: (kind) => (live(kind)?.left ?? Infinity) - KEEP_FREE,
+    memo: () => ({ calls: foldCalls(calls), quota: held, holdUntil: hold }),
+    tell: () => `近一小時 GitHub ${lastHour()} 次，額度剩 ${Object.entries(KINDS).map(([kind, name]) => `${name} ${live(kind) ? `${live(kind).left}/${live(kind).limit}` : '還沒讀到'}`).join('、')}`,
   };
 }
 
@@ -44,12 +96,13 @@ export const OVERVIEW = `query{${IN_REPO}{
     number title isDraft headRefOid headRefName mergeable
     comments(last:60){nodes{${SAID}}} commits(last:1){nodes{commit{${ROLLUP}}}}}}
   labeled:pullRequests(states:OPEN,first:100,labels:["${LABEL}"],orderBy:{field:CREATED_AT,direction:ASC}){nodes{number}}
+  riding:pullRequests(states:OPEN,first:5,labels:["${RIDE_LABEL}"],orderBy:{field:CREATED_AT,direction:ASC}){nodes{number}}
   packs:refs(refPrefix:"refs/heads/pack/",first:20,orderBy:{field:ALPHABETICAL,direction:DESC}){nodes{associatedPullRequests(states:OPEN,first:2){nodes{number}}}}
   ref(qualifiedName:"refs/heads/${MAIN}"){target{... on Commit{history(first:8){nodes{
     messageHeadline committedDate associatedPullRequests(first:1){nodes{number title}} ${ROLLUP}}}}}}
 }}`;
 
-const FOR_PACK = `fragment ForPack on PullRequest{number title body state isDraft headRefOid headRefName baseRefName isCrossRepository mergeable
+const FOR_PACK = `fragment ForPack on PullRequest{number title body state author${WHO} isDraft headRefOid headRefName baseRefName isCrossRepository mergeable
   labels(first:30){nodes{name}} closingIssuesReferences(first:20){nodes{number repository{nameWithOwner}}}
   timelineItems(last:50,itemTypes:[LABELED_EVENT]){nodes{... on LabeledEvent{createdAt actor${WHO} label{name}}}}
   files(first:100){totalCount nodes{path changeType}}

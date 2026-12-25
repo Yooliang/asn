@@ -191,9 +191,9 @@ test('#2105 載入 parts 的頁面都有以啟用中的 link 載入定義 token 
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'parts/parts.css')).sort()
-  assert.deepEqual(loading, ["liff/liff.html", "list/list.html"], '載入 parts.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
+  assert.deepEqual(loading, ["liff/liff.html", "list/list.html", "panel/panel.html"], '載入 parts.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
   const referencing = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.html$/i.test(f) && /parts\.css/i.test(unescapeCss(decodeHtmlRefs(read(`ui/${f}`).replace(/<!--[\s\S]*?-->/g, ''))))).sort()
-  assert.deepEqual(referencing, ["pages/liff/liff.html", "pages/list/list.html"], '引用 parts.css 的 HTML（含 @import／preload／pages 外）恰為載入 2 頁，新增引用要確認 kit.css 並更新守門')
+  assert.deepEqual(referencing, ["pages/liff/liff.html", "pages/list/list.html", "pages/panel/panel.html"], '引用 parts.css 的 HTML（含 @import／preload／pages 外）恰為載入 3 頁，新增引用要確認 kit.css 並更新守門')
   for (const bad of ['<div style="--fs&#45;3:99px"></div>', '<div style="--fs&bsol;2d 3:99px"></div>', '<div style="--asn-fs&#58;99px"></div>', '<div style="--asn&hyphen;fs:99px"></div>']) assert.match(unescapeCss(decodeHtmlRefs(bad)), /--(?:(?:fs|sp)-[1-5]|asn-fs(?:-s)?)(?:\s|\/\*[\s\S]*?\*\/)*:/, bad)
   for (const bad of ['<style>@import "../../parts/part\\73.css";</style>', '<link rel="preload" href="../../parts/part%73.css">']) assert.match(unescapeCss(decodeHtmlRefs(bad)), /parts\.css/i, bad)
   for (const f of loading) {

@@ -1,11 +1,9 @@
-// 傳照片的純邏輯（瀏覽器與 node 測試都能跑）：尺寸、替代文字、來信附件整理、錯誤白話。
-// 畫布處理在 photo-canvas.mjs；檢查格式與大小、上傳、寄信在 Rust（src-tauri/src/media/attach.rs，金鑰也只在那裡）。
-// 規則與 supabase/functions/_shared/attachments.ts 一致；設計見 docs/ATTACHMENTS.md。
 import { subscribeTo } from '../core/subscribers.mjs'
+import { OFFLINE_TEXT, isOffline } from '../notice/plain-errors.mjs'
 
-export const PHOTO_MAX_EDGE = 2048          // 長邊上限（像素）
-export const PHOTO_MAX_BYTES = 5 * 1024 * 1024   // 壓縮後上限
-export const PHOTO_PICK_MAX = 30 * 1024 * 1024   // 選進來的原圖上限（太大的圖連解碼都不做）
+export const PHOTO_MAX_EDGE = 2048
+export const PHOTO_MAX_BYTES = 5 * 1024 * 1024
+export const PHOTO_PICK_MAX = 30 * 1024 * 1024
 export const THUMB_EDGE = 256
 export const THUMB_MAX_CHARS = 12000
 export const PHOTO_KEEP_DAYS = 30
@@ -74,14 +72,15 @@ export function photoPlan(w, h) {
   return out
 }
 
-// 檔名清理（同後端與 Rust）：控制字元、括號、引號、路徑與 shell 符號換成空白，至多 80 字
+const NAME_MAX = 80
 const BAD = new RegExp('[\\x00-\\x1f\\x7f-\\x9f' + [0x2028, 0x2029, 0x200b, 0x200c, 0x200d, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069].map(c => String.fromCharCode(c)).join('') + '〔〕［］【】「」『』()（）\\[\\]{}<>《》`\'"“”‘’\\\\/|:*?;&$%!#^~=,]', 'g')
+const cutWhole = (text, max) => text.slice(0, max).replace(/[\ud800-\udbff]$/, '').trim()
 export function cleanPhotoName(s, fallback = 'photo.webp') {
-  const out = String(s ?? '').replace(BAD, ' ').replace(/\s+/g, ' ').trim().replace(/^[.\s]+/, '').slice(0, 80).trim()
-  return out || fallback
+  const out = String(s ?? '').replace(BAD, ' ').replace(/\s+/g, ' ').trim().replace(/^[.\s]+/, '')
+  const ext = out.length > NAME_MAX ? /\.[A-Za-z0-9]{1,5}$/.exec(out)?.[0] ?? '' : ''
+  return cutWhole(out.slice(0, out.length - ext.length), NAME_MAX - ext.length) + ext || fallback
 }
 
-// 上傳用的檔名：原檔名換成 .webp 副檔名
 export function webpName(original) {
   const base = String(original ?? '').replace(/\.[A-Za-z0-9]{1,5}$/, '')
   return cleanPhotoName(`${base || 'photo'}.webp`)
@@ -103,9 +102,10 @@ export function stripPhotoLines(text, n) {
   return lines.slice(cut).join('\n')
 }
 
+export const photoLines = photos => (photos ?? []).map(p => photoText(p.name, '', p.kind)).join('\n')
+
 export const isThumb = v => typeof v === 'string' && v.length <= THUMB_MAX_CHARS && THUMB_RE.test(v)
 
-// 信件的 attachments → 乾淨的清單：只留白名單欄位；編號不是 uuid 的丟掉；縮圖不是 webp data URL 就不用；最多 4 筆
 export function normalizePhotos(v) {
   if (!Array.isArray(v)) return []
   const num = x => (Number.isInteger(x) && x > 0 && x < 1e9 ? x : null)
@@ -206,9 +206,9 @@ export const PHOTO_NOTICE = '傳來了一張照片'
 export const FILE_NOTICE = '傳來了一個檔案'
 export const noticeOf = list => (list.length && list.every(a => a.kind === 'file') ? FILE_NOTICE : PHOTO_NOTICE)
 
-// 後端／Rust 的錯誤 → 給人看的白話（Rust 端多半已經轉好，這裡補沒轉到的）
 export function friendlyPhotoError(msg) {
   const e = String(msg ?? '')
+  if (isOffline(e)) return `${OFFLINE_TEXT}。`
   if (/quota_exceeded/.test(e)) return '這台設備的照片空間滿了（照片保存 30 天後自動清掉），晚點再傳。'
   if (/file_too_large/.test(e)) return '檔案太大了（照片上限 5 MB、檔案上限 25 MB）。'
   if (/unsupported_type/.test(e)) return 'ASN 不收這種檔案。'
@@ -216,9 +216,8 @@ export function friendlyPhotoError(msg) {
   return e || '照片沒有傳出去。'
 }
 
-// ---- 一次選多張（#1497）：依序一張一張送；一張失敗只記下來，接著送下一張 ----
-// items＝選到的檔；sendOne(item, i) 送一張（失敗丟錯或回 { ok: false, error }）；onStep(i, n) 開始第 i 張時呼叫
-// → { sent, failed: [{ name, error }], skipped }（skipped＝超過 PICK_MULTI_MAX 沒送的張數）
+const isPhotoItem = x => x?.kind === 'image' || /^image\//.test(String(x?.type ?? ''))
+
 export async function sendInOrder(items, sendOne, onStep = () => {}, max = PICK_MULTI_MAX) {
   const list = [...(items ?? [])].filter(Boolean)
   const todo = list.slice(0, max)
@@ -226,26 +225,28 @@ export async function sendInOrder(items, sendOne, onStep = () => {}, max = PICK_
   let sent = 0
   for (let i = 0; i < todo.length; i++) {
     onStep(i, todo.length)
+    let noted = false
     try {
       const r = await sendOne(todo[i], i)
+      noted = r?.noted === true
       if (r && r.ok === false) throw new Error(r.error || SEND_FAILED_TEXT)
       sent++
     } catch (e) {
-      failed.push({ name: String(todo[i]?.name ?? `第 ${i + 1} 張`), error: friendlyPhotoError(e?.message ?? e) })
+      failed.push({ name: String(todo[i]?.name ?? `第 ${i + 1} 張`), error: friendlyPhotoError(e?.message ?? e), noted })
     }
   }
-  return { sent, failed, skipped: list.length - todo.length }
+  return { sent, failed, skipped: list.length - todo.length, unit: list.every(isPhotoItem) ? '張' : '個' }
 }
 
-// 送到第幾張的提示
+export const allNoted = ({ failed, skipped }) => failed.length > 0 && !(skipped > 0) && failed.every(f => f.noted === true)
+
 export const queueStepText = (i, n) => (n > 1 ? `傳送中 ${i + 1}／${n}…` : '處理中…')
 
-// 送完的一句：全部成功回空字串（不留訊息）；一張的照舊只寫原因；多張寫幾張成功、哪幾張失敗、為什麼
-export function queueSummary({ sent, failed, skipped }) {
+export function queueSummary({ sent, failed, skipped, unit = '張' }) {
   const n = sent + failed.length
-  const more = skipped > 0 ? `一次最多 ${PICK_MULTI_MAX} 張，另外 ${skipped} 張沒有送出，請再選一次。` : ''
+  const more = skipped > 0 ? `一次最多 ${PICK_MULTI_MAX} ${unit}，另外 ${skipped} ${unit}沒有送出，請再選一次。` : ''
   if (!failed.length) return more
   if (n === 1) return failed[0].error + (more ? ' ' + more : '')
   const list = failed.map(f => `${f.name}（${f.error}）`).join('、')
-  return `${sent} 張已傳出，${failed.length} 張沒有傳出：${list}${more ? ' ' + more : ''}`
+  return `${sent ? `${sent} ${unit}已傳出，` : ''}${failed.length} ${unit}沒有傳出：${list}${more ? ' ' + more : ''}`
 }

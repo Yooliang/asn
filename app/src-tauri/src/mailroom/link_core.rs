@@ -23,6 +23,7 @@ impl Default for LinkConfig {
 }
 
 impl LinkConfig {
+    #[cfg(test)]
     pub(crate) fn from_json(value: &Value) -> LinkConfig {
         let mut cfg = LinkConfig::default();
         let pick = |key: &str, slot: &mut i64| {

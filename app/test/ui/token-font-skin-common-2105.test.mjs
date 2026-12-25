@@ -24,7 +24,7 @@ const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', '
 const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 
 
-const fontValueOk = makeFontValueOk([/^(?:inherit|initial|unset|revert|revert-layer)$/i, /^(?:22px|14\.5px|10px|13\.5px|12px|13px|12\.5px|15px|14px|11\.5px|18px)$/])
+const fontValueOk = makeFontValueOk([/^(?:inherit|initial|unset|revert|revert-layer)$/i, /^(?:22px|10px|18px)$/])
 
 test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m-body）、間距變數恰定義在頂層 :root 一組、值與畫面規範第五節一致，全樹其他 CSS 不重定義（含無 initial-value 的 @property 註冊）', () => {
   const defs = fsDefinitions(read('ui/themes/base/kit.css'))
@@ -74,20 +74,20 @@ test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m
   assert.deepEqual(fsDefinitions('.a{content:"@property --fs-3{syntax:*}"}'), [])
 })
 
-test('#2105 skin-common 字級：宣告數恰釘（字級 21 條、間距 50 條）、字級值恰為實測 21 值、寫死 px 恰十七處、等值寫死恰七處、token 用處恰 1、間距寫死恰二十八處，新增寫死／間接引用都要更新守門', () => {
+test('#2105 skin-common 字級：宣告數恰釘（字級 22 條、間距 50 條）、字級值恰為實測 22 值、寫死 px 恰四處、等值寫死恰一處、token 用處恰 15、間距寫死恰三處，新增寫死／間接引用都要更新守門', () => {
   const css = read('ui/themes/shared/skin-common.css')
   const found = scanFont(css)
-  assert.equal(found.decls.length, 71, `skin-common.css 字級／間距宣告應恰 71 條，掃到 ${found.decls.length} 條`)
-  assert.equal(found.font.length, 21, `skin-common.css 應恰有 21 條 font-size／font 宣告，掃到 ${found.font.length} 條`)
+  assert.equal(found.decls.length, 72, `skin-common.css 字級／間距宣告應恰 72 條，掃到 ${found.decls.length} 條`)
+  assert.equal(found.font.length, 22, `skin-common.css 應恰有 22 條 font-size／font 宣告，掃到 ${found.font.length} 條`)
   assert.equal(found.spacing.length, 50, `skin-common.css 應恰有 50 條間距宣告，掃到 ${found.spacing.length} 條`)
-  assert.deepEqual(found.font.map(d => d.value), ['22px', '14.5px', '10px', '10px', '13.5px', '12px', 'inherit', '13px', 'inherit', '12.5px', 'var(--fs-1)', '15px', '12px', '13.5px', '12px', '12px', 'inherit', '14px', '11.5px', '14px', '18px'], 'skin-common 字級值恰釘實測 21 值，改值或新增都要更新守門')
-  assert.deepEqual(found.px.map(d => d.px), ['22px', '14.5px', '10px', '10px', '13.5px', '12px', '13px', '12.5px', '15px', '12px', '13.5px', '12px', '12px', '14px', '11.5px', '14px', '18px'], '字級寫死 px 恰十七處，新增寫死要改 var(--fs-1)～var(--fs-4)（畫面規範第五節）')
-  assert.deepEqual(found.exact.map(d => d.px), ['12px', '12px', '12px', '12px', '14px', '14px', '18px'], '等於字級 token 值的寫死恰七處')
-  assert.equal(found.tokenUses, 1, `字級 token 用處恰 1，掃到 ${found.tokenUses} 處`)
-  assert.deepEqual(found.spacingPx.map(d => d.px), ['6px', '6px', '10px', '14px', '14px', '18px', '10px', '11px', '10px', '14px', '9px', '10px', '14px', '14px', '5px', '14px', '6px', '1px', '3px', '3px', '6px', '10px', '6px', '14px', '5px', '6px', '10px', '5px'], '間距寫死 px 恰二十八處')
+  assert.deepEqual(found.font.map(d => d.value), ['22px', 'var(--fs-2)', '10px', '10px', 'var(--fs-3)', 'var(--fs-2)', 'inherit', 'var(--fs-3)', 'inherit', 'var(--fs-1)', 'var(--fs-1)', 'var(--fs-3)', 'var(--fs-2)', 'var(--fs-3)', 'var(--fs-2)', 'var(--fs-2)', 'inherit', 'var(--fs-2)', 'var(--fs-1)', 'var(--fs-3)', 'var(--fs-2)', '18px'], 'skin-common 字級值恰釘實測 22 值，改值或新增都要更新守門')
+  assert.deepEqual(found.px.map(d => d.px), ['22px', '10px', '10px', '18px'], '字級寫死 px 恰四處，新增寫死要改 var(--fs-1)～var(--fs-4)（畫面規範第五節）')
+  assert.deepEqual(found.exact.map(d => d.px), ['18px'], '等於字級 token 值的寫死恰一處')
+  assert.equal(found.tokenUses, 15, `字級 token 用處恰 15，掃到 ${found.tokenUses} 處`)
+  assert.deepEqual(found.spacingPx.map(d => d.px), ['1px', '3px', '3px'], '間距寫死 px 恰三處')
   assert.deepEqual(found.spacing.map(d => d.prop), ['padding', 'gap', 'gap', 'padding', 'padding', 'padding', 'gap', 'padding', 'margin', 'margin', 'padding', 'gap', 'padding', 'margin', 'padding', 'margin', 'padding', 'column-gap', 'gap', 'padding', 'gap', 'padding', 'padding', 'padding', 'padding', 'margin', 'padding', 'padding', 'margin-bottom', 'padding', 'margin', 'padding', 'gap', 'gap', 'padding', 'padding', 'margin', 'gap', 'padding', 'margin', 'gap', 'padding', 'gap', 'padding', 'gap', 'padding', 'padding', 'column-gap', 'column-gap', 'gap'], 'skin-common 間距屬性恰釘實測 50 條，新增或改屬性都要更新守門')
-  assert.deepEqual(found.spacing.map(d => d.value), ['6px var(--sp-2)', '6px', 'var(--sp-2)', 'var(--sp-2) 10px', '0 14px', '14px 18px', '10px', '11px var(--sp-4)', '0 var(--sp-2)', '10px var(--sp-3)', 'var(--sp-3) 14px', '9px', '10px 14px', '0', '0', '0', '0 var(--sp-4)', 'var(--sp-2)', 'var(--sp-2)', 'var(--sp-1) 14px var(--sp-1) 5px', 'var(--sp-2)', '0', 'var(--sp-2) 14px', '0 var(--sp-3)', '0 var(--sp-2)', '0', '0', 'var(--sp-3) var(--sp-4)', '0', '6px var(--sp-2) 0', '0', '0', '1px', '0 var(--sp-1)', '0 3px', '0 0 0 3px', '6px 10px var(--sp-2)', 'var(--sp-2)', '6px var(--sp-3)', '0', 'var(--sp-2)', 'var(--sp-1) 14px var(--sp-1) 5px', '0', '6px', 'var(--sp-3)', '0 var(--sp-3)', '0 var(--chat-gap) var(--chat-gap)', '10px', 'var(--sp-3)', '5px'], 'skin-common 間距值恰釘實測 50 值，改 rem／%／calc 放大或間接變數都要更新守門')
-  assert.deepEqual(fontVarRefs(css), ['--fs-1'], 'skin-common 字級宣告恰引用 --fs-1，新增引用只准 var(--fs-1)～var(--fs-4) 並更新守門')
+  assert.deepEqual(found.spacing.map(d => d.value), ['var(--sp-1) var(--sp-2)', 'var(--sp-2)', 'var(--sp-2)', 'var(--sp-2) var(--sp-3)', '0 var(--sp-4)', 'var(--sp-3) var(--sp-4)', 'var(--sp-2)', 'var(--sp-3) var(--sp-4)', '0 var(--sp-2)', 'var(--sp-2) var(--sp-3)', 'var(--sp-3) var(--sp-4)', 'var(--sp-2)', 'var(--sp-2) var(--sp-4)', '0', '0', '0', '0 var(--sp-4)', 'var(--sp-2)', 'var(--sp-2)', 'var(--sp-1) var(--sp-4) var(--sp-1) var(--sp-1)', 'var(--sp-2)', '0', 'var(--sp-2) var(--sp-4)', '0 var(--sp-3)', '0 var(--sp-2)', '0', '0', 'var(--sp-3) var(--sp-4)', '0', 'var(--sp-1) var(--sp-2) 0', '0', '0', '1px', '0 var(--sp-1)', '0 3px', '0 0 0 3px', 'var(--sp-1) var(--sp-3) var(--sp-2)', 'var(--sp-2)', 'var(--sp-1) var(--sp-3)', '0', 'var(--sp-2)', 'var(--sp-1) var(--sp-4) var(--sp-1) var(--sp-1)', '0', 'var(--sp-1)', 'var(--sp-3)', '0 var(--sp-3)', '0 var(--chat-gap) var(--chat-gap)', 'var(--sp-2)', 'var(--sp-3)', 'var(--sp-1)'], 'skin-common 間距值恰釘實測 50 值，改 rem／%／calc 放大或間接變數都要更新守門')
+  assert.deepEqual(fontVarRefs(css), ['--fs-2', '--fs-3', '--fs-2', '--fs-3', '--fs-1', '--fs-1', '--fs-3', '--fs-2', '--fs-3', '--fs-2', '--fs-2', '--fs-2', '--fs-1', '--fs-3', '--fs-2'], 'skin-common 字級宣告恰引用實測 15 處 --fs-1～--fs-3，新增引用只准 var(--fs-1)～var(--fs-4) 並更新守門')
   assert.deepEqual(fontVarRefs('.a{font-size:var(--brand-size)}'), ['--brand-size'])
   assert.deepEqual(fontVarRefs('.a{font-size:var(--fs-5)}'), ['--fs-5'])
   assert.deepEqual(fontVarRefs('.a{font-size:var(--sp-5,99px)}'), ['--sp-5'])
@@ -107,7 +107,7 @@ test('#2105 skin-common 字級：宣告數恰釘（字級 21 條、間距 50 條
   for (const bad of ['calc(var(--fs-3)*2)', '2rem', '150%', '12pt', '17px', 'large', 'attr(data-size)', 'var(--fs-3,calc(99px))', 'min(var(--fs-3),99px)', 'var(--brand-size)', 'var(--fs-3,99px)']) {
     assert.equal(fontValueOk({ prop: 'font-size', value: bad }), false, bad + ' 不在字級尺度內')
   }
-  for (const good of ['22px', '14.5px', 'var(--fs-1)', 'var(--fs-2,12px)', 'var(--fs-3,var(--fs-2,12px))', 'inherit']) assert.equal(fontValueOk({ prop: 'font-size', value: good }), true, good)
+  for (const good of ['22px', '18px', 'var(--fs-1)', 'var(--fs-2,12px)', 'var(--fs-3,var(--fs-2,12px))', 'inherit']) assert.equal(fontValueOk({ prop: 'font-size', value: good }), true, good)
 })
 test('#2105 字級掃描規則：大小寫、小數、科學記號與開頭小數正規化，只有真 var(--fs-1)～var(--fs-4)／var(--sp-1)～var(--sp-5) 的備援值不算寫死，其他 var() 備援與 calc() 裡的照算，font 簡寫與間距宣告含 grid-gap／scroll 間距、廠商前綴間距別名與 text-size-adjust 的 px 一併擋，自訂變數間接寫死追定義、假 var 不豁免', () => {
   assert.deepEqual(scanFont('.a{font-size:16px}').exact.map(d => d.px), ['16px'])

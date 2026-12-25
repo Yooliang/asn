@@ -242,16 +242,18 @@ export function usePaneTalk({
     const shownBody = m => {
       const b = m?.k === 'them' ? splitCallEnd(m.text) : { text: shownMine(m?.text), ends: false }
       const d = m?.k === 'them' && !isRoom.value ? splitDupMark(b.text) : { text: b.text, wins: [] }
-      const body = splitQuote(d.text).body   // 開頭的引用行改畫成引用列，不重複顯示在內文
-      // 要回某位夥伴對話按的通知（#3083）：加引導句，終端畫面收起來
+      const body = splitQuote(d.text).body
       const chat = isNotice.value ? noticeChatBody(m) : null
       if (chat) return { ...b, text: [chat.title, chat.rest, NOTICE_CHAT_LEAD].filter(Boolean).join('\n\n'), screen: chat.screen, dup: d.wins }
-      return { ...b, text: isNotice.value ? noticeScreen(body)?.markdown ?? body : body, screen: '', dup: d.wins }   // 系統通知裡的終端畫面原樣顯示（#2690）
+      return { ...b, text: isNotice.value ? noticeScreen(body)?.markdown ?? body : body, screen: '', dup: d.wins }
     }
-    const noting = computed(() => [props.voice?.state, call?.state, dict?.state].find(s => s?.note))   // 現在有話要說的那一個來源
-    const voiceNote = computed(() => noting.value?.note || spk.value?.state.tts.error || '')
-    const voiceFail = computed(() => (noting.value ? noting.value.noteFail === true : voiceNote.value !== ''))   // 念出的欄位叫 error，有就是失敗
-    // 同名兩個視窗的「關掉第 N 個」：本人按了才寄關閉指令（#584）
+    const noting = computed(() => [props.voice?.state, call?.state, dict?.state].find(s => s?.note))
+    const noted = computed(() => noting.value?.note || ''), readError = computed(() => spk.value?.state.tts.error || '')
+    const readLast = ref(!noted.value)
+    watch(readError, t => { if (t) readLast.value = true }, { flush: 'sync' })
+    watch(noted, t => { if (t) readLast.value = false }, { flush: 'sync' })
+    const voiceNote = computed(() => (readLast.value ? readError.value : noted.value))
+    const voiceFail = computed(() => (readLast.value ? readError.value !== '' : noting.value?.noteFail === true))
     const dupDone = ref(new Set())
     const closeDup = (m, i, w) => {
       if (displayOnly.value) return

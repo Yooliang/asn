@@ -147,8 +147,8 @@ async fn 呼叫端自己帶了client_id就沿用_不同次寄信用不同的id()
     let mine = "11111111-2222-4333-8444-555555555555";
     r.api("send", Some(json!({"to_node": "x", "body": "y", "client_id": mine}))).await.unwrap();
     assert!(seen.lock().unwrap().iter().all(|q| client_id_of(q).as_deref() == Some(mine)));
-    let (b1, _) = with_client_id("send", Some(json!({"body": "y"})));
-    let (b2, _) = with_client_id("send", Some(json!({"body": "y"})));
+    let (b1, _) = with_client_id("send", Some(json!({"body": "y"})), false);
+    let (b2, _) = with_client_id("send", Some(json!({"body": "y"})), false);
     assert_ne!(b1.unwrap()["client_id"], b2.unwrap()["client_id"]);
 }
 
@@ -215,8 +215,8 @@ async fn 其他動作_回應讀失敗不重試_也不帶client_id() {
     let g = seen.lock().unwrap();
     assert_eq!(g.len(), 1, "ack 不是寄信，維持原行為不重試");
     assert!(!g[0].contains("client_id"));
-    assert_eq!(with_client_id("ack", Some(json!({"ids": []}))), (Some(json!({"ids": []})), false));
-    assert_eq!(with_client_id("send", None), (None, false));
+    assert_eq!(with_client_id("ack", Some(json!({"ids": []})), true), (Some(json!({"ids": []})), false));
+    assert_eq!(with_client_id("send", None, false), (None, false));
 }
 
 #[tokio::test]

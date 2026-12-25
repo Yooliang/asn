@@ -1,6 +1,10 @@
 {
   "note": "吞掉錯誤而沒記 log 的處數（前端：空的 catch 與只回空值的 catch、.catch 或 .then 第二個參數回空的同類寫法；Rust：let _ = 或 _ = 丟掉呼叫結果）。files 是舊帳，只准減少。確實不用記的寫在 exempt：{ \"檔\": { \"count\": 處數, \"why\": \"原因\" } }。重新產生：node ci/swallowed-errors.mjs --update",
   "exempt": {
+    "app/ui/lib/core/parse-url.mjs": {
+      "count": 1,
+      "why": "解不開網址是要回報的結果（回 null，呼叫端照「不准」處理），不是失敗；訊息裡的網址每則都會走到，記下來會洗版"
+    },
     "app/ui/themes/skin-boot.js": {
       "count": 2,
       "why": "畫面出來之前就跑的純腳本，那時還沒有紀錄出口；讀不到或訂不到就維持預設外觀"
@@ -161,14 +165,14 @@
     "app/src-tauri/src/util/test_guard.rs": 2,
     "app/src-tauri/src/vendors/claude/claude_accounts/library.rs": 1,
     "app/src-tauri/src/vendors/claude/claude_accounts/store.rs": 1,
-    "app/src-tauri/src/vendors/claude/claude_accounts/switching.rs": 5,
+    "app/src-tauri/src/vendors/claude/claude_accounts/switching.rs": 1,
     "app/src-tauri/src/vendors/claude/claude_extra.rs": 3,
     "app/src-tauri/src/vendors/claude/claude_login.rs": 2,
     "app/src-tauri/src/vendors/claude/claude_mod.rs": 3,
     "app/src-tauri/src/vendors/gemini/gemini_quota.rs": 1,
     "app/src-tauri/src/vendors/gemini/gemini_quota/seen.rs": 2,
     "app/src-tauri/src/view/perm_remote.rs": 1,
-    "app/src-tauri/src/view/term_remote.rs": 14,
+    "app/src-tauri/src/view/term_remote.rs": 13,
     "app/src-tauri/src/view/view_d.rs": 1,
     "app/src-tauri/src/view/view_d_input.rs": 2,
     "app/src-tauri/src/view/view_poll.rs": 7,
@@ -188,11 +192,11 @@
     "app/ui/lib/device/device-rename.mjs": 4,
     "app/ui/lib/launch/agent-install.mjs": 1,
     "app/ui/lib/launch/auto-resume.mjs": 1,
-    "app/ui/lib/mobile/mobile-call.mjs": 4,
+    "app/ui/lib/mobile/mobile-call.mjs": 2,
     "app/ui/lib/mobile/mobile-dictation.mjs": 3,
     "app/ui/lib/mobile/mobile-push.mjs": 1,
     "app/ui/lib/mobile/mobile-saved.mjs": 3,
-    "app/ui/lib/mobile/mobile-speak.mjs": 3,
+    "app/ui/lib/mobile/mobile-speak.mjs": 2,
     "app/ui/lib/notice/ask-session.mjs": 3,
     "app/ui/lib/notice/env-notice.mjs": 1,
     "app/ui/lib/notice/hold-press.mjs": 1,
