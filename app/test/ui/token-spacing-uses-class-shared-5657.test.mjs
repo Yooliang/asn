@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { usesClass } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedLineOf, bannedNamesOf } from '../helpers/banned-names-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -42,9 +43,9 @@ test('#5657 已用二十三支 spacing 守門走共用 usesClass、本地定義�
     const importIndex = lines.findIndex((line, index) => /^import \{[^}]*\busesClass\b[^}]*\} from '\.\.\/helpers\/token-spacing-relogin-drawer-scan-2105\.mjs'$/.test(line) && /^import \{[^}]*\busesClass\b[^}]*\} from /.test(maskedLines[index] ?? ''))
     assert.ok(importIndex >= 0, name + ' 要有一行真匯入從 spacing scan helper 匯入 usesClass、不是註解或字串裡的同形行')
     assert.ok(lines[importIndex].match(/\{([^}]+)\}/)[1].split(',').map(s => s.trim()).includes('usesClass'), name + ' 匯入清單要有裸名 usesClass、不准別名頂替')
-    const bannedIndex = lines.findIndex((line, index) => line.startsWith('const BANNED_NAMES =') && (maskedLines[index] ?? '').startsWith('const BANNED_NAMES ='))
+    const bannedIndex = bannedLineOf(source)
     assert.ok(bannedIndex >= 0, name + ' BANNED_NAMES 要是真宣告、不是註解或字串裡的同形行')
-    assert.ok(lines[bannedIndex].includes("'usesClass'"), name + ' 的 BANNED_NAMES 那行要釘住 usesClass')
+    assert.ok((bannedNamesOf(source) ?? []).includes('usesClass'), name + ' 的 BANNED_NAMES 那行要釘住 usesClass')
     const rest = lines.filter((line, index) => index !== importIndex).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('usesClass'), name + ' 不得在匯入行之外綁定 usesClass')
     const used = lines.filter((line, index) => index !== importIndex && index !== bannedIndex).join('\n')

@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { makeVariantSheetMention, makeVariantSheetRef } from '../helpers/sheet-live-2105.mjs'
 import { boundNames, lexJs, stripHtmlComments, stripJsComments } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
 import { decodeRefs, stripCssComments } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { decodePct } from '../helpers/const-fold-2105.mjs'
 
@@ -48,10 +49,8 @@ test('#5657 已遷一支 spacing 守門走共用工廠建立 references／mentio
     assert.ok(importLine, name + ' 要有一行真匯入從 sheet-live-2105 匯入 makeVariantSheetRef')
     assert.ok(importLine.match(/\{([^}]+)\}/)[1].split(',').map(s => s.trim()).includes('makeVariantSheetRef'), name + ' 匯入清單要有裸名 makeVariantSheetRef、不准別名頂替')
     assert.ok(importLine.match(/\{([^}]+)\}/)[1].split(',').map(s => s.trim()).includes('makeVariantSheetMention'), name + ' 匯入清單要有裸名 makeVariantSheetMention、不准別名頂替')
-    const bannedAt = maskedLines.findIndex(line => line.startsWith('const BANNED_NAMES ='))
-    const bannedLine = bannedAt >= 0 ? lines[bannedAt] : undefined
-    const bannedInner = bannedLine && /^const BANNED_NAMES = \[((?:'[^']*'(?:, '[^']*')*)?)\]$/.exec(bannedLine)?.[1]
-    assert.ok(bannedInner && bannedInner.includes("'makeVariantSheetRef'") && bannedInner.includes("'makeVariantSheetMention'"), name + ' 的 BANNED_NAMES 括號內要釘住兩個工廠名（行尾註解不算）')
+    const banned = bannedNamesOf(lines.join('\n')) ?? []
+    assert.ok(banned.includes('makeVariantSheetRef') && banned.includes('makeVariantSheetMention'), name + ' 的 BANNED_NAMES 陣列裡要釘住兩個工廠名（行尾註解不算）')
     const creations = [
       "const referencesStyleSettings = makeVariantSheetRef(decodeRefs, stripHtmlComments, stripCssComments, stripJsComments, decodePct, 'style-settings.css', 'parts/style-settings.css')",
       "const mentionsStyleSettings = makeVariantSheetMention(decodeRefs, stripHtmlComments, stripCssComments, stripJsComments, 'style-settings.css')",

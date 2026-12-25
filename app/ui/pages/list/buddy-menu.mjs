@@ -33,12 +33,12 @@ import {
   showLaunchNotice, showLaunchOkToast
 } from './launch-state.mjs'
 import {
-  closeLaunchPicker, launchPicker, launchPickerEl, launchPickerPos, openPartnerDlg, partnerDlg
+  closeLaunchPicker, launchPicker, launchPickerEl, launchPickerFrom, launchPickerPos, openPartnerDlg, partnerDlg
 } from './partner-dialog.mjs'
 
-// ---- 從別處搬來的宣告（函式宣告會提升、位置不影響行為；放這裡是為了讓檔案之間的依賴只往前指）----
 export async function openLaunchPicker(e) {
   closeBuddyMenu()
+  launchPickerFrom.el = e?.currentTarget ?? null
   const r = e?.currentTarget?.getBoundingClientRect?.()
   const origin = { x: r ? r.right - 4 : (e?.clientX ?? 0), y: r ? r.bottom + 2 : (e?.clientY ?? 0) }
   Object.assign(launchPickerPos, origin)

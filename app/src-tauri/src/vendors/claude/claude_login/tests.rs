@@ -162,8 +162,11 @@ async fn 叫醒之後帳號回報立刻再跑一次_不等下一輪() {
 #[test]
 fn 帳號變了的通知接上回報與額度重查() {
     let src = include_str!("../claude_login.rs");
-    let body = src.split("pub fn spawn_watch").nth(1).unwrap();
-    assert!(body.contains("wake_report()") && body.contains("claude_quota::kick()"));
+    let body = src.split("pub fn on_login_change").nth(1).unwrap();
+    assert!(body.contains("wake_report)") && body.contains("claude_quota::kick()"));
+    for target in ["Target::claude(", "Target::codex(", "Target::grok("] {
+        assert!(body.contains(target), "開機就盯 {target}");
+    }
     let lib = crate::settings::src_scan::module_source("lib.rs");
     assert!(lib.contains("claude_login::spawn_watch("), "啟動時要開監看");
 }
