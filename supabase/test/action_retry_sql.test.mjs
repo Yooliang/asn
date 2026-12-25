@@ -41,6 +41,21 @@ for (const [action, e] of [...Object.entries(EVIDENCE), ...BY_WINDOW]) {
   })
 }
 
+for (const action of ['term_req_list', 'perm_req_list', 'secret_pending']) {
+  test(`#6205 兩次之間跨過一秒，只有剩幾秒不同，照樣算同一個結果：${action}`, { skip }, async t => {
+    const w = await world(), e = EVIDENCE[action], req = e.req(w)
+    const first = await w.call(action, req)
+    const real = Date.now
+    t.mock.method(Date, 'now', () => real() + 1000)
+    const again = await w.call(action, req)
+    assert.ok(again.body.requests[0].seconds_left < first.body.requests[0].seconds_left, '要真的跨過一秒')
+    const same = e.second ?? assert.deepEqual
+    same(again.body, first.body)
+    const changed = { ...again.body, requests: again.body.requests.map(r => ({ ...r, expires_at: '改過' })) }
+    for (const b of [changed, { ...again.body, recent: ['多一筆'] }]) assert.throws(() => same(b, first.body), '其他欄位變了要擋')
+  })
+}
+
 const twice = async (w, action, req) => [await w.call(action, req), await w.call(action, req)]
 
 test('#6205 對照：帶鍵的動作沒帶鍵，連送兩次就不同，所以不能重送', { skip }, async () => {
