@@ -133,7 +133,6 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     }
     r.loading = false
   }
-  // 設備分類：一次讀好幾台的帳號回報（讀不到就記錯誤、失敗時間與連續失敗次數；畫面只在連續失敗到門檻才說「讀不到」，見 device-state.mjs 的 deviceReportStatus）
   const reading = new Set()   // 正在讀的節點：同一台不重複送
   const loadReports = async nodes => {
     await Promise.all([...new Set(nodes)].filter(n => n && !reading.has(n)).map(async node => {
@@ -161,7 +160,6 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     await remoteLoad()
     if (run && running.get(remoteKey()) === run) r.msg = run.msg
   }
-  // 送出別台的切換並等結果（對話框與帳號卡的設備列共用）。onMsg 收每一步的白話、onNote 收設備列要寫的那句；回 { ok } 或 { ok: false, fail }（fail 給 switchFailReason）
   const switchRemoteCore = async (node, email, vendor, onMsg = () => {}, onNote = () => {}) => {
     try {
       const sent = await api.remoteRequest(node, email, vendor)
@@ -192,11 +190,10 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     running.delete(key)
     if (remoteKey() !== key) { await loadReports([node]); return }
     r.busy = false
-    await remoteLoad().catch(() => { /* remoteLoad 自己已把錯誤寫進 r.msg */ })   // 重抓對方的清單（使用中的帳號可能變了）；結果訊息不要被洗掉
+    await remoteLoad()
     if (remoteKey() === key && !r.msg) r.msg = run.msg
   }
-  // 本機這邊：別台送來的切換指令由 Rust 背景取（asn#2723），這裡只讀它手上的：要確認的跳框、免確認處理過的告訴使用者
-  const incomingRow = row => ({ id: row.id, email: row.email, from: row.requested_by, get fromLabel() { return nodeLabel(row.requested_by) }, vendor: row.vendor === 'grok' ? 'grok' : 'claude' })   // 剛開時名單可能還沒載到，名字顯示時才查
+  const incomingRow = row => ({ id: row.id, email: row.email, from: row.requested_by, get fromLabel() { return nodeLabel(row.requested_by) }, vendor: row.vendor === 'grok' ? 'grok' : 'claude' })
   const readIncoming = async () => {
     if (!local) return 0
     let box

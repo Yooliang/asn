@@ -80,7 +80,6 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
   }
   async function renewOnce() {
     session.clearToken()
-    if (!tokenFresh()) return relogin()
     return exchange({ onRefused: relogin })
   }
   const signup = () => exchange({ consent: true, onRefused: relogin })

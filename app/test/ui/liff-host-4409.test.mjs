@@ -92,7 +92,9 @@ test('#4409 LINE 登入：換不到憑證講白話、原文進記錄，憑證不
   assert.deepEqual(await broken.boot(), { ok: false, reason: 'unusable' })
 })
 
-test('#4409 LINE 登入：重新換證同時只跑一次；ID token 過期就交給 SDK 重新登入，不拿舊的去換', async () => {
+const REFUSED = { status: 401, body: { error: 'unauthorized' } }
+
+test('#4409 LINE 登入：重新換證同時只跑一次；後台說 ID token 過期就交給 SDK 重新登入', async () => {
   const f = fakeFetch([{ status: 200, body: { access_token: 'a' } }, { status: 200, body: { access_token: 'b' } }])
   const session = fakeSession()
   const login = createLiffLogin({ sdk: fakeSdk(), liffId: 'x', base: BASE, session, fetchFn: f.fn, log: quiet })
@@ -103,28 +105,26 @@ test('#4409 LINE 登入：重新換證同時只跑一次；ID token 過期就交
   assert.equal(f.seen.length, 2)
   assert.equal(session.token(), 'b')
   const old = fakeSdk({ exp: 1 })
-  const g = fakeFetch([{ status: 200, body: { access_token: 'a' } }])
+  const g = fakeFetch([{ status: 200, body: { access_token: 'a' } }, REFUSED])
   let clock = 0
   const late = createLiffLogin({ sdk: old, liffId: 'x', base: BASE, session: fakeSession(), fetchFn: g.fn, now: () => clock, log: quiet })
   await late.boot()
   clock = 5000
   assert.deepEqual(await late.renew(), { ok: false, reason: 'redirecting' })
-  assert.equal(g.seen.length, 1)
+  assert.equal(g.seen.length, 2)
   assert.ok(old.calls.some(c => c[0] === 'login'))
 })
 
-const REFUSED = { status: 401, body: { error: 'unauthorized' } }
-
 test('#4409 LINE 登入：在 LINE 裡 ID token 過期時重新載入頁面拿新的，不呼叫 SDK 登入（LINE 裡不能用）；開機就過期不重載', async () => {
   const sdk = fakeSdk({ exp: 1, inClient: true })
-  const f = fakeFetch([REFUSED])
+  const f = fakeFetch([REFUSED, REFUSED])
   let reloads = 0
   const login = createLiffLogin({ sdk, liffId: 'x', base: BASE, session: fakeSession(), fetchFn: f.fn, now: () => 5000, reload: () => { reloads++ }, log: quiet })
   assert.deepEqual(await login.boot(), { ok: false, reason: 'noToken' })
   assert.equal(reloads, 0)
   assert.deepEqual(await login.renew(), { ok: false, reason: 'redirecting' })
   assert.equal(reloads, 1)
-  assert.equal(f.seen.length, 1)
+  assert.equal(f.seen.length, 2)
   assert.ok(!sdk.calls.some(c => c[0] === 'login'))
   const outside = fakeSdk({ exp: 1 })
   const g = fakeFetch([REFUSED])

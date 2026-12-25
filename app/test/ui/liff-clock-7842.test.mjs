@@ -30,7 +30,8 @@ test('#7842 手機時間快或慢多少都進得去：過不過期由後台說�
     const w = world({ skew, inClient })
     assert.deepEqual(await w.login.boot(), { ok: true }, `差 ${skew / HOUR} 小時`)
     assert.equal(w.seen.length, 1)
-    assert.deepEqual(w.moves, [])
+    assert.deepEqual(await w.login.renew(), { ok: true }, '開著的時候重新換證也不看手機時間')
+    assert.deepEqual([w.seen.length, w.moves], [2, []])
   }
 })
 
