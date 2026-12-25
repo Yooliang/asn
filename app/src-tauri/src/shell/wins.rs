@@ -77,13 +77,12 @@ pub fn open_setup_progress(app: &AppHandle) -> Result<u64, String> {
         let (x, y) = progress_origin(wa.position.x, wa.position.y, wa.size.width as i32, wa.size.height as i32, sf);
         (x, y, sf)
     });
-    let mut builder = WebviewWindowBuilder::new(app, PROG_LABEL, WebviewUrl::App("pages/setup-progress/setup-progress.html".into()))
+    let progress = WebviewWindowBuilder::new(app, PROG_LABEL, WebviewUrl::App("pages/setup-progress/setup-progress.html".into()));
+    let mut builder = fixed(progress, (PROG_W, PROG_H))
         .title("ASN 安裝並登入")
-        .inner_size(PROG_W, PROG_H)
         .decorations(false)
         .transparent(true)
         .shadow(false)
-        .resizable(false)
         .always_on_top(true)
         .skip_taskbar(true)
         .focused(false)
@@ -505,13 +504,11 @@ pub async fn show_toast(app: AppHandle, slots: State<'_, Slots>, state: State<'_
         let y = wa.position.y + wa.size.height as i32 - (th + gap) * (slot as i32 + 1);
         (x, y, sf)
     });
-    let mut builder = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(url.into()))
+    let mut builder = fixed(WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(url.into())), (TOAST_W, TOAST_H))
         .title("ASN 提示")
-        .inner_size(TOAST_W, TOAST_H)
         .decorations(false)
         .transparent(true)
         .shadow(false)
-        .resizable(false)
         .always_on_top(true)
         .skip_taskbar(true)
         .focused(false)
@@ -754,6 +751,9 @@ fn which_scrot() -> Option<String> {
     })
 }
 
+#[path = "wins/fixed.rs"]
+mod fixed_size;
+pub use fixed_size::fixed;
 #[path = "wins/ui_scale_cmds.rs"]
 pub mod ui_scale_cmds;
 

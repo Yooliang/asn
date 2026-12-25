@@ -1,6 +1,6 @@
 import { createRowPress } from '../../roster/row-press.mjs'
 import { shellShareText } from '../../../shells/android-bridge.mjs'
-import { replyTarget } from '../reply-quote.mjs'
+import { quotable, replyTarget } from '../reply-quote.mjs'
 import { draftWithMention, msgMenuItems, selectAll } from '../msg-menu.mjs'
 
 export const PANE_MENU_PROPS = Object.freeze({ menuHold: { type: Function, default: null } })
@@ -12,7 +12,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
   const msgMenu = shallowRef(null)
   const share = shellShareText(globalThis.window) ?? webShare()
   const menuTargets = computed(() => (isRoom.value ? props.friend?.mentionable ?? [] : []))
-  const menuItems = computed(() => msgMenuItems({ room: isRoom.value, targets: menuTargets.value, canShare: !!share }))
+  const menuItems = computed(() => msgMenuItems({ room: isRoom.value, targets: menuTargets.value, canShare: !!share, words: !msgMenu.value || !!shownBody(msgMenu.value.m).text }))
   let pointer = '', bubble = null, release = null, returnFocus = null
   const roving = shallowRef(null)
 
@@ -24,18 +24,22 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
     if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true })
     returnFocus = null
   }
-  const hasMenu = m => canReply(m) && !!shownBody(m).text
+  const hasMenu = m => canReply(m) && !!(shownBody(m).text || m.photos?.length)
+  const bubbleIn = row => row?.querySelector('.m-body') ?? row?.querySelector('.photos .att-frame, .photos .filecard') ?? null
   const tabMsg = computed(() => (roving.value && props.log.includes(roving.value) && hasMenu(roving.value) ? roving.value : [...props.log].reverse().find(hasMenu) ?? null))
   const menuTab = m => (hasMenu(m) ? (m === tabMsg.value ? 0 : -1) : null)
   const menuFocus = (m, e) => { if (e.target === e.currentTarget && hasMenu(m)) roving.value = m }
-  const bubbleOf = target => (target?.closest?.('.msg-ref, .md-copy') ? null : target?.closest?.('.m-body') ?? null)
+  const bubbleOf = target => {
+    if (target?.closest?.('.msg-ref, .md-copy')) return null
+    return target?.closest?.('.m-body') ?? bubbleIn(target?.closest?.('.att-frame, .filecard')?.closest('.msg'))
+  }
   function open(m, at) {
     if (!bubble?.isConnected || !hasMenu(m)) return
     const { left, top, width, height } = bubble.getBoundingClientRect()
     const touch = pointer === 'touch' || pointer === 'pen'
     closeMenu()
     if (touch) globalThis.getSelection?.()?.removeAllRanges()
-    msgMenu.value = { m, mode: touch ? 'touch' : 'mouse', at: { x: at.clientX, y: at.clientY }, rect: { left, top, width, height }, align: `al-${lay(m.k).align}`, tone: `tone-${lay(m.k).tone}`, mine: m.k === 'me', cont: !!bubble.closest('.msg')?.classList.contains('l-cont'), line: isLine.value, html: bodyHtml(shownBody(m).text), selecting: false }
+    msgMenu.value = { m, mode: touch ? 'touch' : 'mouse', at: { x: at.clientX, y: at.clientY }, rect: { left, top, width, height }, align: `al-${lay(m.k).align}`, tone: `tone-${lay(m.k).tone}`, mine: m.k === 'me', cont: !!bubble.closest('.msg')?.classList.contains('l-cont'), line: isLine.value, html: bodyHtml(shownBody(m).text || quotable(m), m), selecting: false }
     release = props.menuHold?.(closeMenu) ?? null
   }
   const press = createRowPress({ onLong: ({ m }, at) => open(m, at) })
@@ -67,7 +71,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
       return
     }
     if (e.key !== 'Enter' && e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return
-    const el = e.currentTarget.querySelector('.m-body')
+    const el = bubbleIn(e.currentTarget)
     if (!el || !hasMenu(m)) return
     e.preventDefault()
     bubble = el

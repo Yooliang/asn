@@ -371,6 +371,21 @@ async fn 補核准與上傳都不改寫設備金鑰檔() {
     assert_eq!(names, want);
 }
 
+#[tokio::test]
+async fn 收件匣與自動回信模式也會上傳公鑰_狀態查得到答案() {
+    let api = FakeApi::start();
+    api.on("device_key_publish", 200, SIGNED);
+    let d = tempfile::tempdir().unwrap();
+    let relay = std::sync::Arc::new(relay_of(&api));
+    tokio::time::timeout(Duration::from_secs(20), spawn_publish(&relay, d.path())).await.expect("後台有回就結束").unwrap();
+    assert_eq!(read_state(d.path()), Some(KeyState::Signed));
+    assert!(log_is_bind_only(&d.path().join("bridge.log")));
+    let run = crate::settings::src_scan::prod_source(include_str!("../headless.rs"));
+    let (normal, inbox) = run.split_once("fn run_inbox(").unwrap();
+    assert!(normal.contains("view.is_none().then(|| crate::key_bind::spawn_publish(&relay, &work_dir))"), "看畫面那一條自己會上傳，沒有它才在這裡上傳");
+    assert!(inbox.contains("let key = crate::key_bind::spawn_publish(&relay, &work_dir);") && inbox.contains("key.abort();"));
+}
+
 #[test]
 fn 狀態檔_來回與壞檔() {
     let d = tempfile::tempdir().unwrap();

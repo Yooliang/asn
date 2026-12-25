@@ -41,10 +41,9 @@ bindPanelWins(() => sess.panelWins.length > 0)
 export const listSeen = () => listScreen.visible() || sess.panelWins.length > 0
 const listShown = async () => { await listScreen.refresh(); return listSeen() }
 
-// ---------- 開新夥伴 ----------
 export const cliTools = ref({})
-export const remoteLaunchers = ref({})   // node → launcher 摘要
-// 別台電腦回報的 pi 模型清單（#443／#444）：有就給「切換模型」的下拉選單，沒有回 null（對話框退回輸入框）
+export const remoteLaunchers = ref({})
+export const launchersSeen = ref('loading')
 export function remotePiModelsFor(node) {
   const pm = remoteLaunchers.value[node]?.pi_models
   return Array.isArray(pm) && pm.length ? async () => pm : null
@@ -162,9 +161,13 @@ const loadLaunchers = latestCall({
     const { launchers: map, machines: mach } = splitMachines(body)
     remoteLaunchers.value = map
     remoteMachines.value = mach
+    launchersSeen.value = 'ok'
     noteLaunchers(null)
   },
-  fail: noteLaunchers,
+  fail: err => {
+    if (launchersSeen.value !== 'ok') launchersSeen.value = 'failed'
+    noteLaunchers(err)
+  },
 })
 export async function refreshLaunchers() {
   launchersPace.mark()

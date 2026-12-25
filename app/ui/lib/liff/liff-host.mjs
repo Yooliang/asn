@@ -2,13 +2,14 @@ import { WEB_BACKEND_COMMANDS } from '../web/web-commands.mjs'
 import { SIGNED_OUT_CODE } from '../web/web-backend.mjs'
 import { webUnsupported } from '../web/web-errors.mjs'
 import { groupRequest } from '../web/web-requests.mjs'
-import { downloadAttachment, fetchAttachment, sendAttachment, triggerDownload } from '../web/web-attach.mjs'
+import { LINK_REFUSED, POPUP_BLOCKED, linkAllowed, openInNewTab } from '../web/web-host.mjs'
+import { attachmentInfo, downloadAttachment, fetchAttachment, sendAttachment, triggerDownload } from '../web/web-attach.mjs'
 import { LIFF_TEXT } from './liff-login.mjs'
 
 export const LIFF_GROUP_ACTIONS = Object.freeze(['group_invite_preview', 'group_invite_accept', 'group_card_submit'])
 export const LIFF_BACKEND_COMMANDS = Object.freeze(['relay_rooms', 'relay_room_read', 'relay_room_post'])
 export const LIFF_ATTACH_COMMANDS = Object.freeze(['relay_send_attachment', 'relay_attachment_fetch', 'relay_attachment_save'])
-export const LIFF_COMMANDS = Object.freeze([...LIFF_BACKEND_COMMANDS, 'relay_group', ...LIFF_ATTACH_COMMANDS])
+export const LIFF_COMMANDS = Object.freeze([...LIFF_BACKEND_COMMANDS, 'relay_group', ...LIFF_ATTACH_COMMANDS, 'open_link'])
 export const LIFF_UNUSABLE_EVENT = 'asn:liff-unusable'
 export const LIFF_UNUSABLE_CODE = 'liff:unusable'
 
@@ -26,7 +27,7 @@ const backendCall = (cmd, args) => {
   return { action: spec.action, options: { query: spec.query?.(args), body: spec.body ? spec.body(args) : undefined } }
 }
 
-export function createLiffHost({ backend, login, base = '', fetchFn = undefined, download = triggerDownload }) {
+export function createLiffHost({ backend, login, base = '', fetchFn = undefined, download = triggerDownload, sdk = null, openTab = openInNewTab }) {
   const listeners = new Map()
   const on = (evt, fn) => {
     if (!listeners.has(evt)) listeners.set(evt, new Set())
@@ -52,6 +53,15 @@ export function createLiffHost({ backend, login, base = '', fetchFn = undefined,
       }
     }
   }
+  const openOutside = url => {
+    if (sdk?.isInClient?.()) return sdk.openWindow({ url, external: true })
+    if (!openTab(url)) throw new Error(POPUP_BLOCKED)
+  }
+  const saveAttachment = async id => {
+    if (!sdk?.isInClient?.()) return downloadAttachment(deps, id, { download })
+    openOutside((await attachmentInfo(deps, id)).url)
+    return ''
+  }
   const deps = { backend: { call: renewing }, base, fetchFn }
   const attach = {
     relay_send_attachment: args => {
@@ -59,10 +69,14 @@ export function createLiffHost({ backend, login, base = '', fetchFn = undefined,
       return sendAttachment(deps, args.payload, { sendBody: () => { throw webUnsupported() } })
     },
     relay_attachment_fetch: args => fetchAttachment(deps, args.id),
-    relay_attachment_save: args => downloadAttachment(deps, args.id, { download }),
+    relay_attachment_save: args => saveAttachment(args.id),
   }
   async function call(cmd, args) {
     if (attach[cmd]) return attach[cmd](args)
+    if (cmd === 'open_link') {
+      if (!linkAllowed(args.url)) throw new Error(LINK_REFUSED)
+      return openOutside(args.url)
+    }
     const { action, options } = backendCall(cmd, args)
     return renewing(action, options)
   }
