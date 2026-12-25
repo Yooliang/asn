@@ -1,5 +1,3 @@
-// 密碼請求確認窗：內容由 Rust 端（askpass_info）給；按確定把輸入交給 Rust 端（askpass_answer）後立刻清空輸入欄。
-// 輸入的字只存在這個畫面的 secret 變數：不寫進瀏覽器儲存、不放網址、不印出來、不碰剪貼簿。
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { askpassApi, holdPageOnReloadKeys } from '../../lib/core/tauri.mjs'
 import { viewModel, countdownText, parseId } from '../../lib/notice/askpass-dialog.mjs'

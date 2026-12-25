@@ -1,4 +1,3 @@
-// 安裝並登入的常駐進度小窗：內容全來自 Rust 端的事件（固定句子）；按「取消」只是請 Rust 端在這一步做完後停下。
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { setupProgressApi, createWindowHub, ctl, holdPageOnReloadKeys } from '../../lib/core/tauri.mjs'
 import { CANCEL_LABEL, CLOSE_LABEL, applyEvent, canCancel, initialView, requestCancel, statusLines } from '../../lib/onboard/setup-progress.mjs'

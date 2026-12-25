@@ -41,3 +41,9 @@ test('#7918 網頁版與手機不攔：在瀏覽器重新整理照舊', async ()
 test('#7918 不走共用起手式的兩扇小視窗自己接', () => {
   for (const f of ['askpass', 'setup-progress']) assert.match(readFileSync(new URL(`../../ui/pages/${f}/${f}.js`, import.meta.url), 'utf8'), /^holdPageOnReloadKeys\(\)$/m, f)
 })
+
+test('密碼視窗：輸入的字只交給後台，不寫進儲存、網址、記錄、剪貼簿', () => {
+  const page = readFileSync(new URL('../../ui/pages/askpass/askpass.js', import.meta.url), 'utf8')
+  assert.doesNotMatch(page, /localStorage|sessionStorage|indexedDB|clipboard|history\.|location\.(?!search)|console\./)
+  assert.match(page, /askpassApi\.answer\(id, payload\)/)
+})
