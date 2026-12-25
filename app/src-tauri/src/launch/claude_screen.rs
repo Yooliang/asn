@@ -736,6 +736,8 @@ mod plan;
 mod plan_tests;
 #[cfg(test)]
 mod new_ask_tests;
+#[cfg(test)]
+mod narrow_ask_tests;
 #[allow(unused_imports)]
 pub use self::plan::{PlanScreen, plan_screen, plan_text};
 #[cfg(test)]
@@ -747,6 +749,6 @@ pub use self::held::{HELD_TITLE, HeldView, held_bind, held_view, is_held_message
 #[allow(unused_imports)]
 use self::phone::{FULL_LABEL_MAX, hide_cursor, usage_phone_label};
 #[allow(unused_imports)]
-pub use self::phone::{FullOption, OptionKind, PHONE_ALLOW_ONCE, PHONE_DENY, PHONE_HELD_DELIVER, PHONE_HELD_DENY, PHONE_USAGE_STOP, PHONE_USAGE_WAIT, LOGIN_ASKABLE, LOGIN_BUTTON, LOGIN_CODE_KIND, LOGIN_CODE_PHONE_TEXT, LOGIN_COMMAND, LOGIN_PHONE_TEXT, goes_to_phone, goes_to_window_ask, login_needs_command, option_kind_code, phone_options, phone_options_full, phone_text};
+pub use self::phone::{FullOption, OptionKind, PHONE_ALLOW_ONCE, PHONE_DENY, PHONE_HELD_DELIVER, PHONE_HELD_DENY, PHONE_USAGE_STOP, PHONE_USAGE_WAIT, LOGIN_ASKABLE, LOGIN_BUTTON, LOGIN_CODE_KIND, LOGIN_CODE_PHONE_TEXT, LOGIN_COMMAND, LOGIN_PHONE_TEXT, goes_to_phone, goes_to_window_ask, login_needs_command, option_kind_code, phone_options, phone_options_full, phone_text, question_digit_rows};
 #[allow(unused_imports)]
 use self::question::{QuestionBox, is_free_input_row, multi_question, question_box, question_row, without_bar};
