@@ -3,6 +3,7 @@ use serde_json::json;
 
 const ROOM: &str = "dm-0123456789abcdef0123";
 const PID: &str = "p_0123456789abcdef0123";
+const CID: &str = "11111111-2222-4333-8444-555555555555";
 
 #[test]
 fn 開對話_夥伴代號或設備加視窗名_二選一_多塞的不送() {
@@ -37,6 +38,10 @@ fn 寄_只放行內文引用要回信語音() {
     let b = build_pair_body("room_post", &json!({ "room": ROOM, "body": "嗨", "reply_to": 3, "expects_reply": true, "voice": true, "from_agent": "偷", "to_node": "x" })).unwrap();
     assert_eq!(b, json!({ "room": ROOM, "body": "嗨", "reply_to": 3, "expects_reply": true, "voice": true }));
     assert_eq!(build_pair_body("room_post", &json!({ "room": ROOM, "body": "嗨", "reply_to": 0 })).unwrap(), json!({ "room": ROOM, "body": "嗨" }));
+    assert_eq!(build_pair_body("room_post", &json!({ "room": ROOM, "body": "嗨", "client_id": CID })).unwrap(), json!({ "room": ROOM, "body": "嗨", "client_id": CID }));
+    for bad in [json!("x"), json!(3), json!("")] {
+        assert!(build_pair_body("room_post", &json!({ "room": ROOM, "body": "嗨", "client_id": bad })).is_err());
+    }
     assert!(build_pair_body("room_post", &json!({ "room": ROOM, "body": "  " })).is_err());
     assert!(build_pair_body("room_post", &json!({ "room": ROOM, "body": "x".repeat(20_001) })).is_err());
 }

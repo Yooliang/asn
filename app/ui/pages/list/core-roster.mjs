@@ -208,7 +208,7 @@ const chatShownId = async id => (id === NOTICE_ID && noticeOnScreen() ? Boolean(
 const rosterScreen = windowScreen({ ...pageScreen, visible: () => true }, async () => (await windowApi.mainVisible()) !== false || sess.wins.length > 0 || sess.panelWins.length > 0)
 export const dm = createDmState()
 export const core = new AsnCore({
-  transport: withPairs(transport, { dm, windowName: () => core.windowName, log: m => console.info('[ASN]', m) }), store: store('chats'), selfNode: info.node, windowName: info.window_name,
+  transport: withPairs(transport, { dm }), store: store('chats'), selfNode: info.node, windowName: info.window_name,
   isChatVisible: chatShownId, isActive: () => rosterScreen.visible(), screen: rosterScreen, network: pageNetwork,
   aliases: info.old_names,
   pollMs: info.poll_ms, rosterMs: info.roster_ms, backlogAfterMs: isPhone || isWeb ? PHONE_BACKLOG_AFTER_MS : 0,

@@ -77,6 +77,11 @@ pub fn build_pair_body(action: &str, raw: &Value) -> Result<Value, String> {
             if flag(o, "voice")? {
                 b["voice"] = json!(true);
             }
+            match o.get("client_id") {
+                None | Some(Value::Null) => {}
+                Some(Value::String(id)) if super::builders::is_uuid_str(id) => b["client_id"] = json!(id),
+                Some(_) => return Err("訊息代碼格式不對".into()),
+            }
         }
         "room_delivered" => {
             b["upto"] = json!(seq_field(o, "upto")?.ok_or("要帶收到哪一則")?);
