@@ -29,7 +29,7 @@ fn _7995_做到一半停在認不得的詢問畫面_名單說需要人工確認_
 
 #[test]
 fn _7995_真的在忙或閒著的_不說需要人工確認() {
-    for (claude, state, want) in [("busy", "busy", ("busy", None)), ("waiting", "idle", ("idle", None)), ("waiting", "background", ("busy", Some("背景工作中"))), ("waiting", "waiting_user", ("waiting", Some("等你回答")))] {
+    for (claude, state, want) in [("busy", "busy", ("busy", None)), ("waiting", "idle", ("waiting", Some("開著一個畫面，關掉才會處理來信"))), ("waiting", "background", ("busy", Some("背景工作中"))), ("waiting", "waiting_user", ("waiting", Some("等你回答")))] {
         let got = listed(claude, json!({ "state": state }), None);
         assert_eq!(got, (Some(want.0.into()), want.1.map(String::from)), "{claude} {state}");
     }
