@@ -70,6 +70,8 @@ export const runsOnProblems = files => {
       if (/key: apt-cache-/.test(line) && !line.includes('${{ runner.environment }}')) p.push(`${file} 的系統套件快取鍵要帶 runner.environment，自家機器與 GitHub 機器的快取不能混用：${line.trim()}`)
     }
   }
+  const rel = jobsOf(files['asn-release-linux.yml'] ?? '').linux ?? ''
+  if (!/uses: actions\/cache\/save@[0-9a-f]{40}[^\n]*\n\s+with:\n\s+path: \$\{\{ runner\.temp \}\}\/apt-cache\n\s+key: \$\{\{ steps\.aptcache\.outputs\.cache-primary-key \}\}/.test(active(rel))) p.push('asn-release-linux.yml 的 linux 要存系統套件快取（GitHub 機器那一份），不然發版永遠是冷的')
   return p
 }
 
@@ -97,6 +99,7 @@ test('#6972 守門自我測試：改壞任一條都要紅（改的是記憶體�
   assert.ok(broken('asn-linux-build.yml', 'vars.PACK_SQL_PARALLEL', 'vars.OTHER') > 0, '資料庫測試同時跑的份數不讀變數')
   assert.ok(broken('asn-linux-build.yml', 'apt-cache-${{ runner.os }}-${{ runner.environment }}-', 'apt-cache-${{ runner.os }}-') > 0, '系統套件快取鍵沒分開機器種類')
   assert.ok(broken('asn-release-linux.yml', 'apt-cache-${{ runner.os }}-${{ runner.environment }}-', 'apt-cache-${{ runner.os }}-') > 0, '發版還原的快取鍵沒分開機器種類')
+  assert.ok(broken('asn-release-linux.yml', 'actions/cache/save@', 'actions/cache/restore@') > 0, '發版沒存系統套件快取')
   assert.ok(broken('asn-linux-build.yml', 'ROOT_TESTS_JOBS: ', 'ROOT_TESTS_OFF: ') > 0, '資料庫測試拿掉每份同時跑的支數')
   assert.ok(broken('asn-linux-build.yml', 'vars.PACK_SQL_JOBS', 'vars.OTHER') > 0, '每份同時跑的支數不讀變數')
   assert.ok(broken('asn-linux-build.yml', "vars.PACK_SQL_PARALLEL || '4') || 4", "vars.PACK_SQL_PARALLEL || '4') || 2") > 0, '其他一律 4 被改掉')
