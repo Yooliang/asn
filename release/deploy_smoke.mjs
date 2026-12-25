@@ -29,14 +29,15 @@ const sameCodeLink = (link, code) => typeof link === 'string' && typeof code ===
 export function makeChecks(stamp) {
   return [
     {
-      row: 4392, title: 'whoami 帶 perm_max 與 line_invite',
-      plan: 'whoami：看回應有沒有 perm_max（字串）與 line_invite（真假值）',
+      row: 4392, title: 'whoami 帶 line_invite；perm_max 有沒有看是哪一版',
+      plan: 'whoami：line_invite 要是真假值；perm_max 是字串算 #4392 版過，沒有這一欄算 #6914 版過',
       async run(ctx) {
         const r = await ctx.call('whoami')
         if (!r.ok || !isObj(r.body)) return fail(`whoami ${brief(r)}`)
         ctx.lineInvite = r.body.line_invite === true
-        const okPerm = typeof r.body.perm_max === 'string', okLine = typeof r.body.line_invite === 'boolean'
-        const basis = `perm_max ${okPerm ? `＝${r.body.perm_max}` : '缺'}；line_invite ${okLine ? `＝${r.body.line_invite}` : '缺'}`
+        const perm = r.body.perm_max, gone = perm === undefined
+        const okPerm = gone || typeof perm === 'string', okLine = typeof r.body.line_invite === 'boolean'
+        const basis = `perm_max ${gone ? '沒有：線上是 #6914 版' : okPerm ? `＝${perm}：線上是 #4392 版` : '不是字串'}；line_invite ${okLine ? `＝${r.body.line_invite}` : '缺'}`
         return okPerm && okLine ? pass(basis) : fail(basis)
       },
     },

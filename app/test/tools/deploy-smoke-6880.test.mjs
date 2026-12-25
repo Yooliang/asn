@@ -1,8 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MANUAL_ROWS, runSmoke, SMOKE_GROUP_PREFIX } from '../../../release/deploy_smoke.mjs'
-import { loginFromJson, main, parseArgs, webCall, withSiteOrigin } from '../../../release/deploy_smoke_run.mjs'
+import { loginFromJson, main, parseArgs, webCall, WEBAPP_ORIGIN, withWebappOrigin } from '../../../release/deploy_smoke_run.mjs'
 import { SITE_ORIGIN } from '../../../shared/backend-config.mjs'
+import { WEBAPP_BASES } from '../../../site_webapp/deploy.mjs'
 
 const SECRET_CODE = 'Zq9-secretInviteCode-777'
 const SECRET_TOKEN = 'eyJ.fake-access-token.sig'
@@ -96,6 +97,23 @@ test('#6880 --dry-run 只印計畫，一次都不打後台', async () => {
   assert.equal(await main({ argv: ['--dry-run'], log: l => lines.push(l), fetchFn: () => { throw new Error('不該連線') }, readFile: () => { throw new Error('不該讀檔') } }), 0)
 })
 
+test('#6880 #4392 whoami：#6914 版沒有 perm_max 也算過；perm_max 不是字串、line_invite 缺，都沒過', async () => {
+  const first = async body => {
+    const f = fakeRelay({ whoami: () => ({ ok: true, status: 200, code: '', body }) })
+    return (await runSmoke({ call: f.call, log: () => {}, stamp: 'T0', logout: false })).results[0]
+  }
+  const old = await first({ perm_max: 'view', line_invite: true }), now = await first({ line_invite: true })
+  assert.deepEqual([old.pass, now.pass], [true, true])
+  assert.match(old.basis, /#4392 版/)
+  assert.match(now.basis, /#6914 版/)
+  for (const body of [{ perm_max: null, line_invite: true }, { perm_max: 'view' }, {}]) assert.equal((await first(body)).pass, false, JSON.stringify(body))
+})
+
+test('#6880 送出的來源是網頁版的網域，不是官網', () => {
+  assert.ok(WEBAPP_BASES.includes(WEBAPP_ORIGIN))
+  assert.notEqual(WEBAPP_ORIGIN, SITE_ORIGIN)
+})
+
 test('#6880 #4392 權限：#6006 版建得起來也算過，並把那張邀請撤掉', async () => {
   const f = fakeRelay({ group_invite_create: b => (b.ask_cards === 100 ? { ok: false, status: 409, code: 'cards_over_max' } : b.ask_cards === -1 ? { ok: false, status: 400, code: 'bad_request' } : { ok: true, status: 200, code: '', body: { id: b.perm ? 'inv-perm' : 'inv-a', code: SECRET_CODE, link: `x/${SECRET_CODE}`, line_link: `y/${SECRET_CODE}` } }) }), o = collect()
   const out = await runSmoke({ call: f.call, log: o.log, stamp: 'T6', logout: false })
@@ -165,8 +183,8 @@ test('#6880 執行檔：參數、登入檔、錯誤對照、帶上網站來源',
   assert.deepEqual(await mapped('y'), { ok: false, status: 403, code: 'web_forbidden', body: null })
   assert.deepEqual(await mapped('z'), { ok: false, status: 409, code: 'cards_over_max', body: null })
   let seen = null
-  await withSiteOrigin(async (u, init) => { seen = init })('u', { headers: { a: '1' } })
-  assert.deepEqual(seen.headers, { a: '1', origin: SITE_ORIGIN })
+  await withWebappOrigin(async (u, init) => { seen = init })('u', { headers: { a: '1' } })
+  assert.deepEqual(seen.headers, { a: '1', origin: WEBAPP_ORIGIN })
 })
 
 test('#6880 執行檔整段走一次：用登入檔的憑證、帶網站來源，輸出不含憑證', async () => {
@@ -184,9 +202,22 @@ test('#6880 執行檔整段走一次：用登入檔的憑證、帶網站來源�
   const rc = await main({ argv: ['--login-file', 'f.json'], readFile: () => login, fetchFn, log: l => lines.push(String(l)), now: () => new Date('2026-12-24T07:00:00Z') })
   assert.equal(rc, 0, lines.join('\n'))
   assert.ok(seen.length > 10)
-  assert.ok(seen.every(s => s.headers['x-asn-user'] === `Bearer ${SECRET_TOKEN}` && s.headers['x-asn-web'] === device && s.headers.origin === SITE_ORIGIN))
+  assert.ok(seen.every(s => s.headers['x-asn-user'] === `Bearer ${SECRET_TOKEN}` && s.headers['x-asn-web'] === device && s.headers.origin === WEBAPP_ORIGIN))
   const all = lines.join('\n')
   assert.ok(!all.includes(SECRET_TOKEN) && !all.includes(SECRET_CODE) && !all.includes(device))
+})
+
+test('#6880 執行檔：有一項沒過、或收尾沒收乾淨，結束碼是 1', async () => {
+  const login = JSON.stringify({ asnBrowserCredential: JSON.stringify({ access: SECRET_TOKEN }), asnWebDevice: 'C'.repeat(32) })
+  for (const over of [{ whoami: () => ({ ok: true, status: 200, code: '', body: { perm_max: 1, line_invite: true } }) }, { group_leave: () => ({ ok: false, status: 500, code: 'internal' }) }]) {
+    const f = fakeRelay(over), lines = []
+    const fetchFn = async (url, init) => {
+      const r = await f.call(new URL(url).searchParams.get('action'), init.body ? JSON.parse(init.body) : undefined)
+      return new Response(JSON.stringify(r.ok ? r.body : { error: r.code }), { status: r.ok ? 200 : r.status })
+    }
+    assert.equal(await main({ argv: ['--login-file', 'f.json', '--keep-login'], readFile: () => login, fetchFn, log: l => lines.push(String(l)) }), 1)
+    assert.ok(lines.some(l => l.includes('有 1 項沒過或沒收乾淨')), lines.join('\n'))
+  }
 })
 
 test('#6880 整個流程被打斷（寫輸出就出錯）時也一定收尾', async () => {

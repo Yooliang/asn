@@ -1,10 +1,13 @@
 import fs from 'node:fs'
 import { isMainScript } from '../build/lib/root.mjs'
-import { RELAY_URL, SITE_ORIGIN } from '../shared/backend-config.mjs'
+import { RELAY_URL } from '../shared/backend-config.mjs'
 import { createBackend, FORBIDDEN_CODE, SIGNED_OUT_CODE } from '../app/ui/lib/web/web-backend.mjs'
 import { CREDENTIAL_KEY } from '../app/ui/lib/account/browser-credential.mjs'
 import { WEB_DEVICE_KEY, WEB_DEVICE_PATTERN } from '../app/ui/lib/web/web-session.mjs'
+import { WEBAPP_BASES } from '../site_webapp/deploy.mjs'
 import { runSmoke } from './deploy_smoke.mjs'
+
+export const WEBAPP_ORIGIN = WEBAPP_BASES.at(-1)
 
 export const USAGE = [
   '用法：node release/deploy_smoke_run.mjs --login-file <檔案> [--keep-login] [--dry-run]',
@@ -50,7 +53,7 @@ export function webCall(backend) {
   }
 }
 
-export const withSiteOrigin = fetchFn => (url, init = {}) => fetchFn(url, { ...init, headers: { ...(init.headers ?? {}), origin: SITE_ORIGIN } })
+export const withWebappOrigin = fetchFn => (url, init = {}) => fetchFn(url, { ...init, headers: { ...(init.headers ?? {}), origin: WEBAPP_ORIGIN } })
 
 export const stampOf = d => d.toISOString().replace(/\D/g, '').slice(2, 12)
 
@@ -62,7 +65,7 @@ export async function main({ argv = process.argv.slice(2), readFile = p => fs.re
   const login = loginFromJson(readFile(args.loginFile))
   if (login.error) { log(`登入檔讀不懂：${login.error}`); return 2 }
   const session = { signedIn: () => true, token: () => login.access, deviceId: () => login.device }
-  const backend = createBackend({ base: RELAY_URL, session, fetchFn: withSiteOrigin(fetchFn), log: () => {} })
+  const backend = createBackend({ base: RELAY_URL, session, fetchFn: withWebappOrigin(fetchFn), log: () => {} })
   const out = await runSmoke({ call: webCall(backend), log, stamp, logout: !args.keepLogin })
   const bad = out.results.filter(r => !r.pass).length + out.cleanup.filter(c => !c.ok).length
   log(bad ? `有 ${bad} 項沒過或沒收乾淨` : '自動查的都過了，手動那幾行照文件做')
