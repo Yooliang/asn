@@ -2,9 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mountComponent } from '../helpers/render.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
-import { TERM_FETCH_READ_MS, watchTermFetch } from '../../ui/lib/term/term-fetch-watch.mjs'
+import { TERM_FETCH_READ_MS, shownSettingCat, watchTermFetch } from '../../ui/lib/term/term-fetch-watch.mjs'
 
-const rig = async (first, fn) => {
+const rig = async (first, fn, isOpen = page => page.open) => {
   const waits = [], seen = { reads: 0 }
   let state, page, answer = async () => {}
   const m = mountComponent({
@@ -12,7 +12,7 @@ const rig = async (first, fn) => {
       const { reactive, watch, onBeforeUnmount } = globalThis.Vue
       state = reactive({ termFetch: first })
       page = reactive({ open: false })
-      watchTermFetch({ watch, onBeforeUnmount, state, open: () => page.open, read: async () => { seen.reads++; await answer() }, wait: (f, ms) => waits.push({ f, ms, on: true }), stopWait: id => { if (id) waits[id - 1].on = false } })
+      watchTermFetch({ watch, onBeforeUnmount, state, open: () => isOpen(page), read: async () => { seen.reads++; await answer() }, wait: (f, ms) => waits.push({ f, ms, on: true }), stopWait: id => { if (id) waits[id - 1].on = false } })
       return () => null
     },
   })
@@ -56,9 +56,35 @@ test('打開「視窗與系統匣」先讀一次；上次失敗的話，開著�
   assert.equal(seen.reads, 1)
 }))
 
+const TAB = 'panel:setting'
+const merged = { mode: 'merged', panelWins: [], paneOnly: '', view: 'chat', active: TAB, tabId: TAB, cat: 'window', narrowPanel: null }
+
+test('寬版：切到別的分頁或關掉設定分頁就停，再回到同一類會重讀，不用先點別的類別', () => rig('failed', async ({ m, page, live, seen }) => {
+  Object.assign(page, merged)
+  await m.nextTick()
+  assert.equal(seen.reads, 1)
+  assert.equal(live().length, 1)
+  page.active = 'chat:a'
+  await m.nextTick()
+  assert.equal(live().length, 0, '離開後不再每 5 秒讀')
+  assert.equal(page.cat, 'window', '上次看的類別還記著')
+  page.active = TAB
+  await m.nextTick()
+  assert.equal(seen.reads, 2, '回來就重讀')
+}, page => page.mode !== undefined && shownSettingCat(page) === 'window'))
+
+test('設定頁開著哪一類：分開視窗看設定視窗在不在，窄版看窄版那頁', () => {
+  assert.equal(shownSettingCat(merged), 'window')
+  assert.equal(shownSettingCat({ ...merged, view: 'home' }), '')
+  assert.equal(shownSettingCat({ ...merged, mode: 'split', active: '', panelWins: ['setting'] }), 'window')
+  assert.equal(shownSettingCat({ ...merged, mode: 'split', active: TAB, panelWins: ['guide'] }), '')
+  assert.equal(shownSettingCat({ ...merged, paneOnly: 'list', narrowPanel: { catKey: 'window' }, cat: '' }), 'window')
+  assert.equal(shownSettingCat({ ...merged, paneOnly: 'chat' }), '')
+})
+
 test('接線：名單頁掛上重讀，寬版、窄版的「視窗與系統匣」都算；本人正在改設定時不蓋掉', () => {
   const src = jsSource('ui/pages/list/list.js')
-  assert.ok(src.includes("watchTermFetch({ watch, onBeforeUnmount, state: bridge, open: () => [ui.panel.setting, narrowSet.panel?.catKey].some(k => normalizeCatKey(k) === 'window'), read: readBridge })"))
+  assert.ok(src.includes("watchTermFetch({ watch, onBeforeUnmount, state: bridge, open: () => normalizeCatKey(shownSettingCat({ mode: ui.mode, panelWins: sess.panelWins, paneOnly: paneOnly.value, view: view.value, active: ui.active, tabId: panelTabId('setting'), cat: ui.panel.setting, narrowPanel: narrowSet.panel })) === 'window', read: readBridge })"))
   assert.match(src, /import \{[^}]*\bonBeforeUnmount\b[^}]*\} from '\.\/boot\.mjs'/)
   assert.match(src, /if \(!caps\.bridge \|\| bridge\.busy\) return\n\s*try \{ const now = await bridgeApi\.status\(\); if \(!bridge\.busy\) applyBridgeStatus\(now\)/)
 })

@@ -23,7 +23,7 @@ import { AsnDialog } from '../../lib/core/dialog.mjs'
 import { toolStatusView } from '../../lib/launch/tool-status.mjs'
 import { installRowView } from '../../lib/launch/tool-install.mjs'
 import { launchInstallOn } from '../../lib/core/flags.mjs'
-import { watchTermFetch } from '../../lib/term/term-fetch-watch.mjs'
+import { shownSettingCat, watchTermFetch } from '../../lib/term/term-fetch-watch.mjs'
 import { normalizeCatKey } from '../../lib/settings/settings-cats.mjs'
 import { SECURITY_KEY } from '../../lib/settings/security.mjs'
 import { peerVerifyPanel, widePhonePanelProps, wideSettingCats } from '../../lib/roster/narrow-settings.mjs'
@@ -533,7 +533,7 @@ const app = createApp({
     const narrowDevice = useDevicePane({ panel: computed(() => narrowSet.panel), viewing: fourthViewing, deviceTree, openChat, rel: releases, feed: updateFeed, loadRel: reloadReleases, playView: phonePlay.view, openPlay: phonePlay.open })
     const wideDevice = useDevicePane({ panel: computed(() => ({ catKey: 'devices', dev: wideDev.value })), viewing: wideDeviceShown, deviceTree, openChat, rel: releases, feed: updateFeed, loadRel: reloadReleases, playView: phonePlay.view, openPlay: phonePlay.open })
     watch(() => narrowSet.panel?.catKey, k => { if (k) settingShown(k) })
-    watchTermFetch({ watch, onBeforeUnmount, state: bridge, open: () => [ui.panel.setting, narrowSet.panel?.catKey].some(k => normalizeCatKey(k) === 'window'), read: readBridge })
+    watchTermFetch({ watch, onBeforeUnmount, state: bridge, open: () => normalizeCatKey(shownSettingCat({ mode: ui.mode, panelWins: sess.panelWins, paneOnly: paneOnly.value, view: view.value, active: ui.active, tabId: panelTabId('setting'), cat: ui.panel.setting, narrowPanel: narrowSet.panel })) === 'window', read: readBridge })
     carryPanelToFourth({ watch, column: () => paneOnly.value, ui, toList: narrowBack.back, openCat: narrowSet.openCat, openGuides: narrowSet.openGuides })
     const pushSettings = () => { if (ui.mode === 'split') emit('asn:settings', settingsState.value) }
     watch(settingsState, pushSettings, { deep: true })

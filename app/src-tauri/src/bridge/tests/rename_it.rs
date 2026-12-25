@@ -422,12 +422,29 @@ async fn 沒指定收件人的信_設定的夥伴關掉_設定留著() {
 #[tokio::test]
 async fn 設定的名字現在有沒有夥伴開著() {
     let mut r = rig(&[(5000, "T-丁", SID_A)]).await;
-    let open = r.h.core.directory_handle();
-    assert!(r.h.core.roster_health().listed() && !crate::bridge::roster_health::RosterHealth::default().listed(), "讀過名單才判斷");
-    assert!(!open.nobody_open("T-丁") && !open.nobody_open(" t-丁 "), "大小寫、前後空白照收發室認名字的方式");
-    assert!(open.nobody_open("T-打錯"));
-    assert!(!open.nobody_open(""), "留空＝交給本人，沒有打錯的問題");
+    let (dir, seats) = (r.h.core.directory_handle(), r.h.core.roster_health());
+    let missing = |name: &str| seats.nobody_at(&dir, name);
+    assert!(!crate::bridge::roster_health::RosterHealth::default().nobody_at(&dir, "T-打錯"), "讀過名單才判斷");
+    assert!(!missing("T-丁") && !missing(" t-丁 "), "大小寫、前後空白照收發室認名字的方式");
+    assert!(missing("T-打錯"));
+    assert!(!missing(""), "留空＝交給本人，沒有打錯的問題");
     std::fs::remove_file(r.h.sessions.path().join("5000.json")).unwrap();
     r.h.core.refresh_roster(T0 + 500).await;
-    assert!(open.nobody_open("T-丁"), "關掉了");
+    assert!(missing("T-丁"), "關掉了");
+}
+
+#[tokio::test]
+async fn 設定填名單上轉好的名字_信交得到_就不說沒有這位() {
+    let mut r = rig(&[(5000, "my partner", SID_A)]).await;
+    let (dir, seats) = (r.h.core.directory_handle(), r.h.core.roster_health());
+    let _data = point_unaddressed(&mut r, "my-partner");
+    r.h.core.refresh_roster(T0 + 300).await;
+    assert!(!seats.nobody_at(&dir, "my-partner") && !seats.nobody_at(&dir, "my partner"));
+    assert!(seats.nobody_at(&dir, "my-partnr"));
+    r.h.fr.put(mail(1, json!({ "to_agent": null })));
+    r.h.core.pull("test", T0 + 500).await;
+    assert!(r.h.said().iter().any(|t| t.contains("這封信沒有指定收件視窗")), "{:?}", r.h.said());
+    std::fs::remove_file(r.h.sessions.path().join("5000.json")).unwrap();
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    assert!(seats.nobody_at(&dir, "my-partner"), "關掉了");
 }

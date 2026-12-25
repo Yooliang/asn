@@ -6,8 +6,12 @@ pub(super) struct Followed {
 }
 
 impl Core {
+    pub(super) fn note_seats(&self) {
+        let ids = self.roster.iter().filter_map(|w| w.partner_id.clone());
+        self.roster_health.set_seats(ids.map(|id| (id.clone(), self.known.alias_of(&id))).collect());
+    }
+
     pub(super) fn follow_unaddressed(&mut self) {
-        self.roster_health.mark_listed();
         let Some(dir) = self.cfg.data_dir.clone() else { return };
         let set = crate::bridge::read_settings(&dir).unaddressed_to;
         let kept = self.unaddressed_id.take().filter(|f| f.setting == set && self.window(Some(&f.id)).is_some()).map(|f| f.id);

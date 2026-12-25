@@ -21,10 +21,7 @@ pub enum Resolve {
 }
 
 impl PartnerDirectory {
-    pub fn nobody_open(&self, input: &str) -> bool {
-        !input.trim().is_empty() && !self.named(input).iter().any(|(_, p)| !matches!(p, Presence::Offline { .. }))
-    }
-
+    /// 打字入口：現名或顯示名對得上就算。不分在線與否
     pub fn resolve_typed(&self, input: &str) -> Resolve {
         verdict(self.named(input).into_iter().map(|(id, _)| id).collect())
     }

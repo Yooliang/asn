@@ -11,7 +11,7 @@ const FETCHING: &str = "內建終端需要的 WezTerm 還在下載中，這次�
 const FETCH_FAILED: &str = if cfg!(feature = "gui") {
     "內建終端需要的 WezTerm 下載失敗，這次沒有開窗。請到這台的設定「視窗與系統匣」看原因和怎麼辦，或用套件管理員安裝 wezterm"
 } else {
-    "內建終端需要的 WezTerm 下載失敗，這次沒有開窗。原因在這台的 bridge.log；排除後隔一天重新啟動 asn-bridge run 會再試，或自行安裝 wezterm"
+    "內建終端需要的 WezTerm 下載失敗，這次沒有開窗。原因在這台的 bridge.log；排除後過一分鐘再開一次夥伴會重新下載，或自行安裝 wezterm"
 };
 const FETCH_RETRYING: &str = if cfg!(feature = "gui") {
     "內建終端需要的 WezTerm 之前沒有下載成功，正在重新下載，這次沒有開窗。請過幾分鐘再試一次；一直不行的話，請到這台的設定「視窗與系統匣」看原因"

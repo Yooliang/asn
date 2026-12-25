@@ -1,3 +1,5 @@
+import { peerVerifyPanel } from '../roster/narrow-settings.mjs'
+
 export const TERM_FETCH_READ_MS = 5000
 
 export function watchTermFetch({ watch, onBeforeUnmount, state, open, read, wait = setTimeout, stopWait = clearTimeout }) {
@@ -10,4 +12,9 @@ export function watchTermFetch({ watch, onBeforeUnmount, state, open, read, wait
   watch(due, next, { immediate: true })
   watch(open, on => { if (on) void read() })
   onBeforeUnmount(() => { alive = false; stopWait(timer) })
+}
+
+export const shownSettingCat = ({ mode, panelWins, cat, narrowPanel, ...wide }) => {
+  if (mode === 'split') return panelWins.includes('setting') ? cat : ''
+  return peerVerifyPanel({ ...wide, cat, narrowPanel })?.catKey ?? ''
 }

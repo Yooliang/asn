@@ -101,6 +101,7 @@ impl Core {
         let live: Vec<String> = self.roster.iter().map(|w| w.name.clone()).collect();
         self.known.assign_all(&live);
         self.note_window_facts();
+        self.note_seats();
         if let Err(e) = self.known.save_if_dirty(&self.cfg.work_dir.join(super::known::KNOWN_FILE), now) {
             self.log.line(&format!("known-partners.json save failed: {e}"));
         } else if let Some(ops) = &self.partner_ops {
