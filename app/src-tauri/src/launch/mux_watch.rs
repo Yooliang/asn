@@ -339,10 +339,9 @@ impl Watch {
     }
 
     fn tick_with(&mut self, o: &Observed, now: u64, confirmed_gone: bool) -> Option<Incident> {
-        // 同一位又開起來了：不再算已結束。記太久的也拿掉
-        self.exited.retain(|(m, at)| !o.partners.contains(m) && now.saturating_sub(*at) <= LOST_KEEP_MS);
-        // 已經回來的（又出現在 mux 裡）、或等太久的，不再算還沒接回
-        self.lost.retain(|m| !o.partners.contains(m));
+        let back: &[Member] = if o.live.is_some() { &o.partners } else { &[] };
+        self.exited.retain(|(m, at)| !back.contains(m) && now.saturating_sub(*at) <= LOST_KEEP_MS);
+        self.lost.retain(|m| !back.contains(m));
         if self.lost_at > 0 && now.saturating_sub(self.lost_at) > LOST_KEEP_MS {
             self.lost.clear();
         }
@@ -710,6 +709,8 @@ pub fn start(terms: std::sync::Arc<super::term::LiveTerms>, work_dir: &Path, dat
 mod tests;
 #[cfg(test)]
 mod signal_tests;
+#[cfg(test)]
+mod down_tests;
 
 mod blind_notice;
 mod recheck_quit;
