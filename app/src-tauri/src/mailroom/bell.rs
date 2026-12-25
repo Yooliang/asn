@@ -42,6 +42,7 @@ pub enum BellAction {
     WakeView,
     WakeFpShow,
     WakeAcctSwitch,
+    WakeAcctReport,
 }
 
 fn valid_kind(s: &str) -> bool {
@@ -64,16 +65,27 @@ pub fn bell_kind(payload: &Value) -> BellKind {
     }
 }
 
+fn command_action(kind: &str) -> Option<BellAction> {
+    Some(match kind {
+        "perm_req" => BellAction::WakePerm,
+        "term_req" => BellAction::WakeTerm,
+        "fp_show" => BellAction::WakeFpShow,
+        "secret_req" => BellAction::WakeSecret,
+        "acct_switch" => BellAction::WakeAcctSwitch,
+        "acct_ask" => BellAction::WakeAcctReport,
+        "view_req" => BellAction::WakeView,
+        _ => return None,
+    })
+}
+
 pub fn ring_actions(ring: &Ring) -> Vec<BellAction> {
     let all = |kind: Option<&str>| vec![BellAction::EmitBell(kind.map(str::to_string)), BellAction::WakeSecret, BellAction::WakePerm, BellAction::WakeTerm, BellAction::WakeView, BellAction::WakeAcctSwitch];
     match ring {
         Ring::Joined | Ring::Bell(BellKind::Legacy) => all(None),
-        Ring::Bell(BellKind::Scoped(k)) => match k.as_str() {
-            "perm_req" => vec![BellAction::WakePerm],
-            "term_req" => vec![BellAction::WakeTerm],
-            "fp_show" => vec![BellAction::WakeFpShow],
-            "mail" | "roster" | "room" => vec![BellAction::EmitBell(Some(k.clone()))],
-            other => all(Some(other)),
+        Ring::Bell(BellKind::Scoped(k)) => match (command_action(k), k.as_str()) {
+            (Some(wake), _) => vec![wake],
+            (None, "mail" | "roster" | "room") => vec![BellAction::EmitBell(Some(k.clone()))],
+            (None, other) => all(Some(other)),
         },
         Ring::Bell(BellKind::Report { .. }) => vec![],
         Ring::Down => vec![],
@@ -85,7 +97,7 @@ pub fn ring_actions(ring: &Ring) -> Vec<BellAction> {
 pub fn wakes_mail(ring: &Ring) -> bool {
     match ring {
         Ring::Bell(BellKind::Report { .. }) => false,
-        Ring::Bell(BellKind::Scoped(k)) => !matches!(k.as_str(), "perm_req" | "term_req" | "fp_show" | "roster" | "room"),
+        Ring::Bell(BellKind::Scoped(k)) => command_action(k).is_none() && !matches!(k.as_str(), "roster" | "room"),
         _ => true,
     }
 }
@@ -205,6 +217,20 @@ pub fn wake_view(ring: &Ring, wake: &tokio::sync::Notify) {
 
 pub fn wake_perm(ring: &Ring, wake: &tokio::sync::Notify) {
     wake_on(ring, wake, |a| matches!(a, BellAction::WakePerm));
+}
+
+pub fn wake_acct(ring: &Ring, wake: &tokio::sync::Notify) {
+    wake_only(ring, wake, BellAction::WakeAcctSwitch);
+}
+
+pub fn wake_acct_report(ring: &Ring, wake: &tokio::sync::Notify) {
+    wake_only(ring, wake, BellAction::WakeAcctReport);
+}
+
+fn wake_only(ring: &Ring, wake: &tokio::sync::Notify, only: BellAction) {
+    if ring_actions(ring) == [only] {
+        wake.notify_one();
+    }
 }
 
 fn wake_on(ring: &Ring, wake: &tokio::sync::Notify, want: fn(&BellAction) -> bool) {
