@@ -15,9 +15,10 @@ for (const k of ['setInterval', 'setTimeout']) {
 for (const k of ['window', 'document', 'navigator']) Object.defineProperty(globalThis, k, { value: k === 'window' ? win : win[k], configurable: true, writable: true })
 globalThis.Vue = Vue
 const sent = []
-globalThis.__TAURI__ = win.__TAURI__ = { core: { invoke: async (cmd, args) => { sent.push([cmd, args]); return cmd === 'device_known_list' ? reply : cmd === 'startup_info' ? { node: 'self', version: 'test' } : null } } }
+globalThis.__TAURI__ = win.__TAURI__ = { core: { invoke: async (cmd, args) => { sent.push([cmd, args]); return cmd === 'device_known_login_ok' ? await loginOk() : cmd === 'device_known_list' ? reply : cmd === 'startup_info' ? { node: 'self', version: 'test' } : null } } }
 
-const { known, refreshKnown, restoreKnown } = await import('../../ui/pages/list/launch-state.mjs')
+let loginOk = () => null
+const { known, refreshKnown, restoreKnown, setKnownLoginOk } = await import('../../ui/pages/list/launch-state.mjs')
 
 test('#4072 電腦版：按重新記住會叫後端、之後重讀名單', async () => {
   reply = { peers: [], forgotten: ['old'] }
@@ -57,4 +58,17 @@ test('#4072 電腦版：忘記過的節點傳到設定面板，重新記住後�
   assert.deepEqual(known.forgotten, [])
   const list = fs.readFileSync(new URL('../../ui/pages/list/list.js', import.meta.url), 'utf8')
   assert.match(list, /known: known\.shown \? \{[^}]*forgotten: known\.forgotten[^}]*\} : null/)
+})
+
+test('#7227 電腦版：「手機替這台登入」沒改成，記下是哪一台、為什麼；再按一次先清掉', async () => {
+  reply = { peers: [] }
+  loginOk = () => { throw new Error('boom') }
+  await setKnownLoginOk('P1', true)
+  assert.deepEqual({ ...known.loginFail }, { id: 'P1', text: '操作沒有成功，請稍後再試。' })
+  let during = 'x'
+  loginOk = () => { during = known.loginFail; return null }
+  await setKnownLoginOk('P1', true)
+  assert.deepEqual([during, known.loginFail], [null, null])
+  const list = fs.readFileSync(new URL('../../ui/pages/list/list.js', import.meta.url), 'utf8')
+  assert.match(list, /known: known\.shown \? \{[^}]*loginFail: known\.loginFail[^}]*\} : null/)
 })
