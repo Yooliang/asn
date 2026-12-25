@@ -42,6 +42,20 @@ pub fn valid_window_name(s: &str) -> bool {
 }
 
 pub fn read_settings_name(data_dir: &Path) -> Option<String> {
-    // 走共用設定層（#2162）；合不合法在 NamesDoc::normalize 判斷
     settings::load_in::<settings::NamesDoc>(data_dir).value.window_name
+}
+
+#[cfg(feature = "gui")]
+const OLD_DEFAULT_KEEP_MS: u64 = 3600 * 1000;
+
+#[cfg(feature = "gui")]
+pub(super) fn start_names(data_dir: &Path, node: &str, computer: &str, now: u64) -> (String, Vec<names::OldName>) {
+    let mut old = names::read_old_names(data_dir);
+    let name = read_settings_name(data_dir).unwrap_or_else(|| {
+        let before = default_window_name_for(node, account::DEVICE_FALLBACK);
+        old.push(names::OldName { name: before, t: now.saturating_sub(names::OLD_KEEP_MS - OLD_DEFAULT_KEEP_MS) });
+        default_window_name_for(node, computer)
+    });
+    let old = names::prune(&old, &name, now);
+    (name, old)
 }
