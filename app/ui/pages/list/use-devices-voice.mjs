@@ -48,6 +48,7 @@ import {
 } from '../../lib/device/new-computer-guide.mjs'
 import { DEVICE_TEXT, moveDevice, visibleRows } from '../../lib/device/device-order.mjs'
 import { narrowPageHead, narrowPageTitle } from '../../lib/roster/narrow-settings.mjs'
+import { withCloudKeys } from '../../lib/settings/wide-device.mjs'
 import { createUsageUi } from '../../lib/account/usage.mjs'
 import { keepsVoiceCfg, saveVoicePatch, sttStatusText } from '../../lib/voice/voice-prefs.mjs'
 import { reactive, ref, computed, watch, onBeforeUnmount } from './boot.mjs'
@@ -75,7 +76,7 @@ import { adI, ads, isTermTab, pageFail, termTabItem, terms } from './ads-terms.m
 
 const sortState = () => reactive({ key: '', over: '', after: false })
 
-export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPinned, shown, selfHasUpload, avMenu, playView }) {
+export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPinned, shown, selfHasUpload, avMenu, cloudClaim, playView }) {
     const catSub = key => catSummary(key, {
       devices: visibleRows(deviceTree.value),
       hasUpload: selfHasUpload.value, nowPlayingOn: showNowPlaying.value, accountCount: rosterAccountCount(rosterView(accounts.state.roster), accounts.state.list.length + accounts.state.grok.length + (accounts.state.codex ? 1 : 0)), accountCurrent: accounts.state.current?.email ?? '',
@@ -94,7 +95,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     if (caps.perfTrace) perf.install({ core, narrowBack }, { perfLog: phoneShell?.perfLog, context: () => paneOnly.value === 'chat' ? '對話頁' : `${paneOnly.value === 'list' ? '名單頁' : '寬版'}（${TOP_TABS.find(t => t.key === topOf(tab.value))?.label ?? '其他'}分頁）` })
     const fourthViewing = computed(() => narrowFourthSt.viewing && paneOnly.value === 'list')
     const fourthLabel = computed(() => (paneOnly.value === '' ? null : narrowFourthLabel(narrowFourthSt.fourth, narrowSetSt)))
-    const fourthHead = computed(() => narrowPageHead(narrowFourthSt.fourth?.page, { devices: deviceTree.value, hiddenTag: DEVICE_TEXT.hiddenTag }))
+    const fourthHead = computed(() => narrowPageHead(narrowFourthSt.fourth?.page, { devices: withCloudKeys(deviceTree.value, cloudClaim), hiddenTag: DEVICE_TEXT.hiddenTag }))
     const fourthTitle = computed(() => narrowPageTitle(narrowFourthSt.fourth?.page, { acctTab: narrowSetSt.acctTab }))
     const lastChat = ref(normalizeLastChat(savedMe.lastChat))
     const chatTab = createNarrowChatTab({
