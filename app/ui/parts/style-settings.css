@@ -101,8 +101,6 @@ section.launch-set{padding:0 var(--sp-4)}
 .dv-plain{min-height:48px}
 .dv-plain>.asn-select,.dv-plain>.wi-value,.dv-plain>.asn-actions,.m-dv-plain>.asn-select,.m-dv-plain>.wi-value,.m-dv-plain>.asn-actions{flex:none}
 .ws-box{margin-top:var(--sp-4)}
-.wp-form{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-2);margin:var(--sp-2) 0 var(--sp-3)}
-.wp-form .asn-text{width:100%;max-width:calc(var(--sp-5)*9)}
 .rtab.dev-dragging{opacity:.4}
 .rtab.dev:focus-visible{outline-width:2px;outline-style:solid;outline-offset:1px}
 .dv-tag.me{border-width:1px;border-style:solid}
