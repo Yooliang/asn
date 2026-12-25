@@ -1,5 +1,7 @@
 #![cfg_attr(not(test), allow(dead_code))]
+use super::claude_screen::{status_code, ClaudeScreenKind};
 use crate::key_tables::{TermIdSet, TermIdTable};
+use std::path::Path;
 
 pub const ENV_SCREEN_WATCH: &str = "ASN_SCREEN_WATCH";
 user_off_switch!();
@@ -61,7 +63,6 @@ impl Pace {
     }
 }
 
-/// 外掛回報的狀態 → 讀的頻率。閒置才放慢；沒有外掛、狀態不明都照一般頻率（信任提示與登入出現在外掛載入之前）
 pub fn pace_of(mod_state: Option<&str>) -> Pace {
     if mod_state == Some("idle") {
         Pace::Slow
@@ -70,7 +71,17 @@ pub fn pace_of(mod_state: Option<&str>) -> Pace {
     }
 }
 
-/// 連續失敗、下次要等很久時寫進紀錄的一行：只有視窗編號、次數、秒數，不含任何畫面內容
+pub fn window_pace(asn_dir: &Path, sid: &str) -> Pace {
+    let text = |dir: &str| std::fs::read_to_string(asn_dir.join(dir).join(format!("{sid}.json"))).ok();
+    let word = |dir: &str, key: &str| text(dir).and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()).and_then(|v| v.get(key)?.as_str().map(String::from));
+    let switching = text("control").is_some() || word(crate::bridge::roster::SCREEN_DIR, "code").as_deref() == Some(status_code(ClaudeScreenKind::SwitchModel));
+    if switching {
+        Pace::Frequent
+    } else {
+        pace_of(word("status", "state").as_deref())
+    }
+}
+
 pub fn backoff_line(id: &str, fails: u32, wait_ms: u64) -> String {
     format!("讀畫面 {id} 連續失敗 {fails} 次，下次在 {} 秒後", wait_ms / 1000)
 }
@@ -232,6 +243,31 @@ mod tests {
         assert!(check_allowed(false, false).is_err());
         assert!(check_allowed(true, true).is_err());
         assert!(check_allowed(false, true).is_err());
+    }
+
+    #[test]
+    fn _7904_閒置的視窗_切換還沒做完或停在切換模型那一問就照一般頻率讀() {
+        let home = tempfile::tempdir().unwrap();
+        let put = |dir: &str, sid: &str, body: &str| {
+            std::fs::create_dir_all(home.path().join(dir)).unwrap();
+            std::fs::write(home.path().join(dir).join(format!("{sid}.json")), body).unwrap();
+        };
+        let pace = || window_pace(home.path(), "s1");
+        assert_eq!(pace(), Pace::Frequent, "沒有外掛狀態檔");
+        put("status", "s1", r#"{"state":"idle"}"#);
+        assert_eq!(pace(), Pace::Slow);
+        put("control", "s2", r#"{"op":"model"}"#);
+        assert_eq!(pace(), Pace::Slow, "別扇視窗的操作不算");
+        put("control", "s1", r#"{"op":"model"}"#);
+        assert_eq!(pace(), Pace::Frequent, "Claude 可能停下來問");
+        std::fs::remove_file(home.path().join("control/s1.json")).unwrap();
+        assert_eq!(pace(), Pace::Slow);
+        put(crate::bridge::roster::SCREEN_DIR, "s1", r#"{"code":"switch_model"}"#);
+        assert_eq!(pace(), Pace::Frequent, "回答之後名單要馬上跟著收");
+        put(crate::bridge::roster::SCREEN_DIR, "s1", r#"{"code":"usage_limit"}"#);
+        assert_eq!(pace(), Pace::Slow, "額度用完會停很久，照舊慢慢讀");
+        put("status", "s1", r#"{"state":"busy"}"#);
+        assert_eq!(pace(), Pace::Frequent);
     }
 
     #[test]
