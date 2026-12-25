@@ -423,7 +423,7 @@ async fn 沒指定收件人的信_設定的夥伴關掉_設定留著() {
 async fn 設定的名字現在有沒有夥伴開著() {
     let mut r = rig(&[(5000, "T-丁", SID_A)]).await;
     let (dir, seats) = (r.h.core.directory_handle(), r.h.core.roster_health());
-    let missing = |name: &str| seats.nobody_at(&dir, name);
+    let missing = |typed: &str| seats.nobody_at(&dir, typed);
     assert!(!crate::bridge::roster_health::RosterHealth::default().nobody_at(&dir, "T-打錯"), "讀過名單才判斷");
     assert!(!missing("T-丁") && !missing(" t-丁 "), "大小寫、前後空白照收發室認名字的方式");
     assert!(missing("T-打錯"));
