@@ -344,7 +344,11 @@ impl Core {
         let who = self.partner_seen(from);
         let redo = self.idx(mail).is_some_and(|i| self.pending[i].redo.is_some());
         match (self.ack_wait.get_mut(mail), who) {
-            (None, Some(who)) if redo => crate::rand_id::derived_uuid(&format!("asn-reply\n{mail}\n{who}\n0")),
+            (None, Some(who)) if redo => {
+                let part = self.redo_parts.entry(mail.into()).or_default();
+                *part += 1;
+                crate::rand_id::derived_uuid(&format!("asn-reply\n{mail}\n{who}\n{}", *part - 1))
+            }
             (Some(part), Some(who)) => {
                 let id = crate::rand_id::derived_uuid(&format!("asn-reply\n{mail}\n{who}\n{part}"));
                 *part += 1;

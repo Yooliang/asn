@@ -527,6 +527,7 @@ pub struct Core {
     fwd_origin: HashMap<MailId, Origin>,
     told_only: HashMap<MailId, (Option<PartnerId>, Option<Origin>)>,
     respond_left: HashSet<MailId>,
+    redo_parts: HashMap<MailId, u32>,
     recent_forwards: Vec<held_notice::Forwarded>,
     held_open: Vec<held_notice::Forwarded>,
     hold_sent: Option<Option<u64>>,
