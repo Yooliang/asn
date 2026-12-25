@@ -92,3 +92,14 @@ test('#7719 換到另一位、切回這個分頁：空的對話照樣會問', as
     assert.deepEqual(p.asked, ['W~a', 'W~b', 'W~b'])
   } finally { p.m.unmount() }
 })
+
+test('第一次打開、記錄補回來不滿一個畫面：接著問更早的，到底了就寫沒有更早', async () => {
+  let answer
+  const held = new Promise(r => { answer = r })
+  const p = await open({ reply: async props => { if (!props.log.length) { props.log = [msg(1)]; await held; return { more: true, added: 0 } } return { more: false, added: 0 } } })
+  try {
+    answer(); await p.settle()
+    assert.equal(p.asked.length, 2)
+    assert.match(p.text(), /沒有更早的訊息了/)
+  } finally { p.m.unmount() }
+})
