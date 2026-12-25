@@ -215,5 +215,11 @@ export function focusSearch() { searchInput.value?.focus?.() }
 export const launchPicker = ref(false)
 export const launchPickerPos = reactive({ x: 0, y: 0 })
 export const launchPickerEl = ref(null)
-export const termOpSlotEl = ref(null)   // 終端分頁最下面放夥伴操作狀態列的一格（#1907）
+export const termOpSlotEl = ref(null)
+export const launchPickerFrom = { el: null }
 export function closeLaunchPicker() { launchPicker.value = false }
+export function launchPickerKey(e) {
+  if (e.key !== 'Escape' || !launchPicker.value) return
+  closeLaunchPicker()
+  launchPickerFrom.el?.focus?.()
+}

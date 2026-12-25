@@ -40,13 +40,8 @@ pub fn parse_uid(status: &str) -> Option<u32> {
     status.lines().find_map(|l| l.strip_prefix("Uid:"))?.split_whitespace().next()?.parse().ok()
 }
 
-/// /proc/<pid>/stat 的狀態欄不是 Z（殭屍）或 X（已死）＝還在跑。comm 可能含空白與括號，從最後一個「)」切
-pub fn running_in(stat: &str) -> bool {
-    let state = stat.rsplit_once(')').and_then(|x| x.1.split_whitespace().next()).unwrap_or("");
-    !state.is_empty() && !matches!(state, "Z" | "X")
-}
+pub use crate::heartbeat::running_in;
 
-/// stat 內容是不是「在這個 process group、而且還在跑」。「)」之後依序是 state ppid pgrp
 pub fn running_in_group(stat: &str, pgrp: i32) -> bool {
     let group = stat.rsplit_once(')').and_then(|x| x.1.split_whitespace().nth(2)).and_then(|g| g.parse::<i32>().ok());
     group == Some(pgrp) && running_in(stat)
