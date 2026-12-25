@@ -89,6 +89,32 @@ test('#6216 補漏還沒完成不放慢，補完再算 60 秒', async t => {
   assert.deepEqual(p.paces, [PACE_SLOW])
 })
 
+test('#6216 補漏還沒回來就斷線：晚到的回應不算接好，下一條連線補完才開始算', async t => {
+  let go = () => {}
+  let hold = null
+  const w = await open(t, { api: async action => { if (action === 'resume') await hold; return null } })
+  const [p] = w.pages
+  const block = () => { hold = new Promise(r => { go = r }) }
+  t.after(() => go())
+  w.sockets[0].drop(1006)
+  await p.tab.time.pass(1500)
+  block()
+  await w.sockets[1].accept()
+  await spin()
+  w.sockets[1].drop(1006)
+  const late = go
+  block()
+  late()
+  await settle()
+  await p.tab.time.pass(5000)
+  await w.sockets[2].accept()
+  await spin()
+  p.tab.time.jump(70_000)
+  w.sockets[2].push({ v: 1, t: 'pong' })
+  await spin()
+  assert.deepEqual(p.paces, [])
+})
+
 const breaks = {
   '連線斷掉': w => w.sockets[0].drop(1006),
   '後台請網頁退回門鈴': w => w.sockets[0].push({ v: 1, t: 'fallback' }),
