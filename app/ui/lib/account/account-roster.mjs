@@ -202,7 +202,6 @@ export function unreportedLogins(roster, node, { list, grok, codex } = {}) {
   return [...inUse('claude', list), ...inUse('grok', grok), ...inUse('codex', codex ? [{ email: codex.email, current: true }] : [])]
 }
 
-/** 某廠牌某帳號的額度顯示；列表裡沒有就回 undefined（呼叫端退回舊的顯示） */
 export function rosterQuotaFor(roster, vendor, account, opts = {}) {
   const e = rosterLookup(roster)(vendor, account)
   return e ? rosterQuota(e, opts) : undefined
