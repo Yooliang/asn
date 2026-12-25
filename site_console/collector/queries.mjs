@@ -1,3 +1,5 @@
+import { RIDE_LABEL } from './pack-rule.mjs';
+
 export const OWNER = 'Yooliang';
 export const REPO_NAME = 'asn';
 export const REPO = `${OWNER}/${REPO_NAME}`;
@@ -94,12 +96,13 @@ export const OVERVIEW = `query{${IN_REPO}{
     number title isDraft headRefOid headRefName mergeable
     comments(last:60){nodes{${SAID}}} commits(last:1){nodes{commit{${ROLLUP}}}}}}
   labeled:pullRequests(states:OPEN,first:100,labels:["${LABEL}"],orderBy:{field:CREATED_AT,direction:ASC}){nodes{number}}
+  riding:pullRequests(states:OPEN,first:5,labels:["${RIDE_LABEL}"],orderBy:{field:CREATED_AT,direction:ASC}){nodes{number}}
   packs:refs(refPrefix:"refs/heads/pack/",first:20,orderBy:{field:ALPHABETICAL,direction:DESC}){nodes{associatedPullRequests(states:OPEN,first:2){nodes{number}}}}
   ref(qualifiedName:"refs/heads/${MAIN}"){target{... on Commit{history(first:8){nodes{
     messageHeadline committedDate associatedPullRequests(first:1){nodes{number title}} ${ROLLUP}}}}}}
 }}`;
 
-const FOR_PACK = `fragment ForPack on PullRequest{number title body state isDraft headRefOid headRefName baseRefName isCrossRepository mergeable
+const FOR_PACK = `fragment ForPack on PullRequest{number title body state author${WHO} isDraft headRefOid headRefName baseRefName isCrossRepository mergeable
   labels(first:30){nodes{name}} closingIssuesReferences(first:20){nodes{number repository{nameWithOwner}}}
   timelineItems(last:50,itemTypes:[LABELED_EVENT]){nodes{... on LabeledEvent{createdAt actor${WHO} label{name}}}}
   files(first:100){totalCount nodes{path changeType}}

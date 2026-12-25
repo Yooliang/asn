@@ -1,0 +1,23 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+
+const RS = new URL('../../src-tauri/src/', import.meta.url).pathname
+const rustFiles = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? rustFiles(path.join(dir, e.name)) : e.name.endsWith('.rs') ? [path.join(dir, e.name)] : []))
+
+test('固定大小的小視窗都走 fixed：Linux 上「不能改大小」會讓視窗變成 200 高', () => {
+  const alone = rustFiles(RS).filter(f => /\.resizable\(false\)/.test(fs.readFileSync(f, 'utf8'))).map(f => path.relative(RS, f))
+  assert.deepEqual(alone, ['media/shot.rs'], '截圖那扇開好後才設成整個螢幕大小，只有 Windows 有')
+  const wins = fs.readFileSync(path.join(RS, 'shell/wins.rs'), 'utf8')
+  assert.match(wins, /fixed\([^\n]*, \(PROG_W, PROG_H\)\)/)
+  assert.match(wins, /fixed\([^\n]*, \(TOAST_W, TOAST_H\)\)/)
+  assert.match(fs.readFileSync(path.join(RS, 'askpass/dialog.rs'), 'utf8'), /crate::wins::fixed\(ask, \(460\.0, 400\.0\)\)/)
+})
+
+test('fixed：Linux 改用最小、最大都一樣來固定，其他平台照舊鎖住', () => {
+  const src = fs.readFileSync(path.join(RS, 'shell/wins/fixed.rs'), 'utf8')
+  assert.match(src, /const LOCK_SHRINKS: bool = cfg!\(target_os = "linux"\);/)
+  assert.match(src, /inner_size\(w, h\)\.resizable\(LOCK_SHRINKS\)/)
+  assert.match(src, /if LOCK_SHRINKS \{ b\.min_inner_size\(w, h\)\.max_inner_size\(w, h\) \} else \{ b \}/)
+})
