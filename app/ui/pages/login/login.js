@@ -2,7 +2,8 @@ import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { AsnButton, AsnNote, AsnStatus } from '../../lib/core/ui-kit.mjs'
 import { AsnLoginShell } from '../../parts/login-shell.mjs'
 import { AsnOtherAccountChoice } from '../../parts/other-account-choice.mjs'
-import { LAST_USED_LABEL, bindNext, PROVIDERS, STILL_RUNNING_NOTE, canStart, errorText, otherAccountText, phaseText } from '../../lib/account/login.mjs'
+import { LAST_USED_LABEL, bindNext, PROVIDERS, STILL_RUNNING_NOTE, UNLOCK_LABEL, canStart, errorText, isLocked, otherAccountText, phaseText } from '../../lib/account/login.mjs'
+import { createKeyringLock } from '../../lib/account/keyring-lock.mjs'
 import { clearRosterCache } from '../../lib/account/roster-cache.mjs'
 import { forgetAccountLocals } from '../../lib/settings/local-prefs.mjs'
 import { RESIZE_DIRS, authApi, createWindowHub, ctl, mobileStateApi, resizeFrom, shellApi } from '../../lib/core/tauri.mjs'
@@ -48,10 +49,28 @@ const app = createApp({
     const heading = computed(() => (phase.value === 'other' ? otherAccountText(deviceNoun).title : '歡迎使用 ASN'))
     const back = async () => { clearRosterCache(); await authApi.logout(false); location.reload() }
     const take = async () => { const out = await authApi.takeOver(); forgetAccountLocals(); go(out) }
+    const lock = createKeyringLock({
+      api: authApi,
+      onLocked: () => { error.value = ''; phase.value = 'locked' },
+      onOpen: async () => {
+        error.value = ''
+        if (!await resume()) phase.value = 'idle'
+      },
+    })
+    const resume = async () => {
+      if (await lock.check()) return true
+      if (!(await authApi.status().catch(() => null))?.signed_in) return false
+      await finish()
+      return true
+    }
+    const unlock = async () => {
+      error.value = ''; phase.value = 'unlocking'
+      try { if (!await lock.unlock()) phase.value = 'locked' } catch (e) { error.value = errorText(e); if (phase.value === 'unlocking') phase.value = 'locked' }
+    }
     const start = async key => {
       if (!canStart(phase.value)) return
       provider.value = key; error.value = ''; phase.value = 'waiting'
-      try { clearRosterCache(); await authApi.login(key) } catch (e) { error.value = errorText(e); phase.value = 'error'; return }
+      try { clearRosterCache(); await authApi.login(key) } catch (e) { error.value = errorText(e); phase.value = 'error'; await lock.check(); return }
       await finish()
     }
     const inviteHold = createInviteHold({ reactive, isMain: () => false, open: () => {}, takePending: () => mobileStateApi.invitePending(), log: m => console.info('[ASN]', m) })
@@ -61,7 +80,7 @@ const app = createApp({
       void mobileStateApi.invitePeek().then(inviteHold.receive).catch(e => console.info('[ASN] 邀請碼只讀查詢失敗', String(e?.message ?? e)))
     }
     const inviteHeld = computed(() => inviteHold.st.held)
-    return { INVITE_HELD_TEXT, inviteHeld, isPhone, deviceNoun, STILL_RUNNING_NOTE, LAST_USED_LABEL, lastProvider, lastAvatar, PROVIDERS, RESIZE_DIRS, resizeFrom, ctl, phase, error, note, canStart, stillRunning, start, finish, heading, back, take, cancel: () => authApi.cancel(), quit: () => shellApi.quitApp() }
+    return { INVITE_HELD_TEXT, inviteHeld, isPhone, deviceNoun, STILL_RUNNING_NOTE, LAST_USED_LABEL, lastProvider, lastAvatar, PROVIDERS, RESIZE_DIRS, resizeFrom, ctl, phase, error, note, canStart, stillRunning, start, resume, isLocked, unlock, UNLOCK_LABEL, heading, back, take, cancel: () => authApi.cancel(), quit: () => shellApi.quitApp() }
   },
 })
 app.component('asn-login-shell', AsnLoginShell)
@@ -70,7 +89,7 @@ app.component('asn-button', AsnButton)
 app.component('asn-note', AsnNote)
 app.component('asn-status', AsnStatus)
 const vm = app.mount('#app')
-const resumed = (await authApi.status().catch(() => null))?.signed_in ? vm.finish() : null
+const resumed = vm.resume()
 blockContextMenu(document)
 
 if (info.shot) {

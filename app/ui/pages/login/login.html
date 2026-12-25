@@ -39,6 +39,11 @@
       </svg>
     </div></template>
       <asn-other-account-choice v-if="phase === 'other'" :noun="deviceNoun" :back="back" :take="take"></asn-other-account-choice>
+      <template v-else-if="isLocked(phase)">
+      <asn-note role="status">{{ note }}</asn-note>
+      <asn-button class="login-btn" level="primary" :disabled="phase === 'unlocking'" @click="unlock">{{ UNLOCK_LABEL }}</asn-button>
+      <asn-status kind="fail" v-if="error" role="alert" :text="error"></asn-status>
+      </template>
       <template v-else>
       <p class="login-sub">登入後，{{ deviceNoun }}會自動出現在你的名單裡。</p>
       <asn-note v-if="stillRunning" role="status">{{ STILL_RUNNING_NOTE }}</asn-note>

@@ -6,13 +6,18 @@ export const PROVIDERS = [
 ]
 export const providerKeys = () => PROVIDERS.map(p => p.key)
 
-export const PHASES = ['idle', 'waiting', 'setting', 'error', 'restart', 'other']
+export const KEYRING_LOCKED_TEXT = '這台電腦的登入由系統金鑰庫保管，金鑰庫現在鎖著。解鎖後會自動接下去。'
+export const UNLOCK_LABEL = '解鎖'
+
+export const PHASES = ['idle', 'waiting', 'setting', 'error', 'restart', 'other', 'locked', 'unlocking']
 
 export function phaseText(phase, provider = '', device = '') {
   const name = PROVIDERS.find(p => p.key === provider)?.name ?? ''
   const phone = device === 'phone'
   switch (phase) {
     case 'waiting': return `請在瀏覽器完成${name ? ` ${name} ` : ''}登入，完成後回到這裡。${phone ? '（瀏覽器登入完會自動回到 ASN；沒有回來的話，請自己切回來。）' : ''}`
+    case 'locked': return KEYRING_LOCKED_TEXT
+    case 'unlocking': return '請在跳出來的視窗輸入密碼。'
     case 'setting': return `登入完成，正在設定${phone ? '這支手機' : '這台電腦'}…`
     default: return ''
   }
@@ -43,6 +48,8 @@ export const otherAccountText = noun => ({
   yes: '刪掉，改成我的',
   no: '先不要',
 })
+
+export const isLocked = phase => phase === 'locked' || phase === 'unlocking'
 
 export const canStart = phase => phase === 'idle' || phase === 'error'
 

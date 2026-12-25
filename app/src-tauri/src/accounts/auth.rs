@@ -233,12 +233,9 @@ pub async fn refresh(client: &reqwest::Client, auth_base: &str, anon: &str, refr
 pub const ERR_NOT_SIGNED_IN: &str = "還沒有登入";
 pub const ERR_LOGIN_EXPIRED: &str = "登入已過期，請重新登入";
 
-/// 登入服務暫時失敗後，等這麼久才再試：畫面每 15 秒會查一次遠端更新，斷線時不該跟著每 15 秒打登入服務
 const RETRY_WAIT_MS: i64 = 60_000;
 
-/// 進行中的憑證輪替：背景工作回傳「用哪一把換的」和結果
-/// 第三欄：換到新憑證時，存檔成功了沒有
-type RefreshTask = tokio::task::JoinHandle<(String, Result<Session, AuthFail>, bool)>;
+type RefreshTask = tokio::task::JoinHandle<(String, Result<Session, AuthFail>, bool, u64)>;
 
 pub struct AuthState {
     pub store: Arc<dyn TokenStore>,
@@ -405,10 +402,12 @@ impl AuthState {
             let Some(task) = slot.as_mut() else { continue };
             let joined = task.await;
             *slot = None;
-            let (used, res, saved) = joined.map_err(|e| format!("背景工作失敗：{e}"))?;
-            let current = self.store.load()?;
+            let (used, res, saved, epoch) = joined.map_err(|e| format!("背景工作失敗：{e}"))?;
+            let current = match self.store.load() {
+                Err(_) if res.is_ok() && self.gate.epoch() == epoch => Some(StoredLogin { refresh_token: used.clone(), email: None }),
+                r => r?,
+            };
             let pending_rt = self.pending().map(|l| l.refresh_token);
-            // 「這把還是現在的登入」：存檔裡是它，或它就是存檔失敗而留在記憶體的那把
             let still_current = |cur: &Option<StoredLogin>| cur.as_ref().is_some_and(|l| l.refresh_token == used) || pending_rt.as_deref() == Some(used.as_str());
             match res {
                 Ok(s) => {
@@ -488,7 +487,7 @@ impl AuthState {
                     saved = save_with_retry(&store, &StoredLogin { refresh_token: s.refresh_token.clone(), email: s.email.clone() }, &note, &gate, epoch).await;
                 }
             }
-            (used, res, saved)
+            (used, res, saved, epoch)
         })
     }
 
