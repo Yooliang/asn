@@ -540,6 +540,7 @@ export const SettingsPanel = {
               </table>
             </section>
             <small v-if="st.usage.data.unpriced">{{ st.usage.data.unpriced }}</small>
+            <small v-if="st.usage.data.borrowed">{{ st.usage.data.borrowed }}</small>
             <small>{{ st.usage.data.priceLine }}</small>
           </template>
         </div>

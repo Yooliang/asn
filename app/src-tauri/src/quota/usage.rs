@@ -20,12 +20,9 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-/// 價目表的來源與抓取日期（介面與說明用）
 pub const PRICE_SOURCE: &str = "https://platform.claude.com/docs/en/about-claude/pricing";
-pub const PRICE_DATE: &str = "2026-10-22";
+pub const PRICE_DATE: &str = "2026-12-25";
 
-/// 一列價目：每百萬 token 的美元。`minor` 為 None 表示該主版本只有一種。
-/// 比對規則見 `price_for`；同家族（family）取版本完全相同的那列。
 struct Price {
     family: &'static str,
     major: u32,
@@ -40,8 +37,10 @@ const fn p(family: &'static str, major: u32, minor: u32, input: f64, write_5m: f
     Price { family, major, minor, input, write_5m, write_1h, read, output }
 }
 const PRICES: &[Price] = &[
+    p("fable", 5, 2, 8.0, 10.0, 16.0, 0.2, 40.0),
     p("fable", 5, 1, 10.0, 12.5, 20.0, 0.25, 50.0),
     p("fable", 5, 0, 10.0, 12.5, 20.0, 1.0, 50.0),
+    p("mythos", 5, 2, 8.0, 10.0, 16.0, 0.2, 40.0),
     p("mythos", 5, 1, 10.0, 12.5, 20.0, 0.25, 50.0),
     p("mythos", 5, 0, 10.0, 12.5, 20.0, 1.0, 50.0),
     p("opus", 5, 5, 4.0, 5.0, 8.0, 0.2, 20.0),
@@ -52,6 +51,7 @@ const PRICES: &[Price] = &[
     p("opus", 4, 5, 5.0, 6.25, 10.0, 0.5, 25.0),
     p("opus", 4, 1, 15.0, 18.75, 30.0, 1.5, 75.0),
     p("opus", 4, 0, 15.0, 18.75, 30.0, 1.5, 75.0),
+    p("sonnet", 5, 6, 2.0, 2.5, 4.0, 0.1, 10.0),
     p("sonnet", 5, 5, 2.0, 2.5, 4.0, 0.1, 10.0),
     p("sonnet", 5, 0, 2.0, 2.5, 4.0, 0.2, 10.0),
     p("sonnet", 4, 6, 3.0, 3.75, 6.0, 0.3, 15.0),
@@ -91,14 +91,18 @@ pub fn parse_model(model: &str) -> Option<(&'static str, u32, u32)> {
 
 fn price_for(model: &str, prompt_tokens: u64) -> Option<&'static Price> {
     let (family, major, minor) = parse_model(model)?;
-    if family == "haiku" && major == 5 && minor == 5 && prompt_tokens > HAIKU55_LIMIT {
-        return Some(&HAIKU55_LONG);
-    }
-    PRICES.iter().find(|r| r.family == family && r.major == major && r.minor == minor)
+    let row = PRICES.iter().filter(|r| r.family == family && r.major == major && r.minor <= minor).max_by_key(|r| r.minor)?;
+    let long = row.family == "haiku" && row.major == 5 && row.minor == 5 && prompt_tokens > HAIKU55_LIMIT;
+    Some(if long { &HAIKU55_LONG } else { row })
 }
 
-// ---------- 時間 ----------
-// 時間換算（西曆／天數／ISO 8601）搬到不分版本的 timeutil，無畫面版的收發室也要用
+fn is_borrowed_price(model: &str) -> bool {
+    match (parse_model(model), price_for(model, 0)) {
+        (Some((_, _, minor)), Some(row)) => row.minor != minor,
+        _ => false,
+    }
+}
+
 use crate::timeutil::days_from_civil;
 pub(crate) use crate::timeutil::{civil_from_days, parse_ts_ms};
 
@@ -304,12 +308,15 @@ impl Scanner {
         let h5_from = now_ms - 5 * 3600 * 1000;
         let mut periods: Vec<PeriodAcc> = vec![PeriodAcc::new("today", "今天"), PeriodAcc::new("week", "近 7 天"), PeriodAcc::new("month", "本月"), PeriodAcc::new("hours5", "近 5 小時")];
         let mut unpriced: std::collections::BTreeSet<String> = Default::default();
+        let mut borrowed: std::collections::BTreeSet<String> = Default::default();
         for r in all {
             let bucket_ms = r.bucket * BUCKET_MS;
             let day = local_day(bucket_ms, tz_offset_min);
             let (cost, priced) = cost_of(r);
             if !priced {
                 unpriced.insert(r.model.to_string());
+            } else if is_borrowed_price(&r.model) {
+                borrowed.insert(r.model.to_string());
             }
             let hit = [day == today, day >= week_start && day <= today, day >= month_start && day <= today, bucket_ms + BUCKET_MS > h5_from && bucket_ms <= now_ms];
             for (acc, h) in periods.iter_mut().zip(hit) {
@@ -324,6 +331,7 @@ impl Scanner {
             files: found.len(),
             periods: periods.into_iter().map(PeriodAcc::finish).collect(),
             unpriced_models: unpriced.into_iter().collect(),
+            borrowed_models: borrowed.into_iter().collect(),
             price_source: PRICE_SOURCE,
             price_date: PRICE_DATE,
         }
@@ -375,6 +383,7 @@ pub struct Summary {
     pub files: usize,
     pub periods: Vec<Period>,
     pub unpriced_models: Vec<String>,
+    pub borrowed_models: Vec<String>,
     pub price_source: &'static str,
     pub price_date: &'static str,
 }
@@ -683,6 +692,25 @@ mod tests {
         assert_eq!(p.totals.cost_usd, 0.0);
         assert_eq!(p.totals.output, 1000);
         assert!(!p.models[0].priced);
+    }
+
+    #[test]
+    fn 比價目表新的版本先用同系列前一版的價格() {
+        let row = |m: &str, n: u64| price_for(m, n).map(|r| (r.major, r.minor, r.output));
+        assert_eq!(row("claude-fable-5-2", 0), Some((5, 2, 40.0)));
+        assert_eq!(row("claude-sonnet-5-6", 0), Some((5, 6, 10.0)));
+        assert_eq!(row("claude-opus-5-9", 0), Some((5, 5, 20.0)));
+        assert_eq!(row("claude-opus-4-3", 0), Some((4, 1, 75.0)));
+        assert_eq!(row("claude-haiku-5-9", 200_000), Some((5, 5, 2.5)));
+        assert_eq!(row("claude-haiku-3-0", 0), None);
+        assert_eq!(row("claude-opus-9-9", 0), None);
+        let t = tempfile::tempdir().unwrap();
+        let ts = "2026-10-22T09:00:00Z";
+        write(t.path(), "p/a.jsonl", &[line(ts, "a", "claude-opus-5-9", 0, 1_000_000, 0, 0), line(ts, "b", "claude-opus-5-5", 0, 1_000_000, 0, 0), line(ts, "c", "claude-opus-9-9", 0, 1, 0, 0)]);
+        let v = serde_json::to_value(Scanner::default().summarize(&[t.path().to_path_buf()], now(), 0)).unwrap();
+        assert_eq!(v["borrowedModels"], serde_json::json!(["claude-opus-5-9"]));
+        assert_eq!(v["unpricedModels"], serde_json::json!(["claude-opus-9-9"]));
+        assert_eq!(v["periods"][0]["costUsd"], 40.0);
     }
 
     #[test]
