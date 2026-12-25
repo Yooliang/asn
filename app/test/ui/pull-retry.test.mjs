@@ -74,6 +74,16 @@ test('收得到但一直確認不了：一樣越問越慢，那則訊息只出�
   assert.equal(h.st.at.length, 30)
 })
 
+test('收信一直失敗時，連線送來一封成功的，不會把越問越慢的節奏改回兩分鐘', async t => {
+  const h = await boot(t)
+  h.st.down = true
+  await h.core.pull('bell')
+  await h.core.pull('link', [mail])
+  await h.pass(10)
+  assert.deepEqual(h.texts(), ['剛好那次失敗'])
+  assert.equal(h.st.at.length, 2)
+})
+
 test('群組：清單或開著的群組讀不到就算失敗，讀到了就不算；自己不在的群組不算', async () => {
   const st = { list: false, read: false }
   const invoke = async cmd => {
