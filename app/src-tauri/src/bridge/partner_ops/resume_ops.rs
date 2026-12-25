@@ -200,12 +200,11 @@ impl PartnerOps {
         }
     }
 
-    fn never_talked_cwd(&self, partner: &PartnerId, sid: &str) -> Option<String> {
+    fn never_talked_cwd(&self, id: &PartnerId, sid: &str) -> Option<String> {
         if crate::launch::resume::has_transcript(&self.dirs.projects, sid, None) {
             return None;
         }
-        let known = self.env.known_names()?.entries();
-        let me = known.into_iter().find(|e| e.id.as_ref() == Some(partner) && e.engine == "claude" && e.facts.session == sid)?;
+        let me = self.env.known_names()?.entries().into_iter().find(|e| e.id.as_ref() == Some(id) && e.engine == "claude" && e.facts.session == sid)?;
         Some(me.facts.cwd).filter(|cwd| !cwd.trim().is_empty())
     }
 
