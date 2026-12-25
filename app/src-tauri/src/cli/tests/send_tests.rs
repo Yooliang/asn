@@ -155,9 +155,9 @@ fn 群組_stdin_body_file_後端錯誤_節點自動判定() {
     let b = backend(200);
     let f = fx(&b.url(), Some("T-視窗甲"));
     let (c, out, _) = go(&f.env, &["send", "--room", "g36", "--body", "群組回報"], "");
-    assert_eq!(c, 0);
-    assert!(out.starts_with("posted room=g36 seq=12 from=T/T-視窗甲"), "{out}");
-    assert_eq!(b.of("room_post")[0].json(), json!({"room": "g36", "body": "群組回報", "from_agent": "T-視窗甲"}));
+    assert!(c == 0 && out.starts_with("posted room=g36 seq=12 from=T/T-視窗甲"), "{out}");
+    let posted = b.of("room_post")[0].json();
+    assert_eq!(posted, json!({"room": "g36", "body": "群組回報", "from_agent": "T-視窗甲", "client_id": posted["client_id"]}));
     let (c, _, _) = go(&f.env, &["send", "--to", "PC1", "--body", "-", "--no-reply"], "從 stdin 來的內文\n");
     assert_eq!(c, 0);
     assert_eq!(b.of("send")[0].json()["body"], "從 stdin 來的內文");
