@@ -4,11 +4,8 @@
 pub enum WorkerEvent {
     Sent(String),
     Fail(String, String),
-    /// 收發室的 SendMessage 被轉交閘門擋下（#2146 ③）：只帶原因分類，不帶理由文字
     GateDenied(super::forward_gate::DenyKind),
     Reply { from: String, text: String },
-    /// 核對轉交對象：worker 帶著這封的編號呼叫 SendMessage 並且成功，但收件人不是橋指定的（expected）。
-    /// 對方的收件匣已經收到那封信（可能已被讀取）；不算轉交成功
     Misrouted { id: String, expected: String, actual: String },
     Quota { resets_at: Option<u64>, kind: String },
     AuthFailed,
