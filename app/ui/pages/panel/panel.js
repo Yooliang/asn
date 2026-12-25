@@ -4,6 +4,7 @@
 // 設定值、金鑰、存檔都不在這扇視窗；唯一在這裡做的事是把選的圖裁成大頭貼（純畫面運算），裁好再交給樞紐上傳。
 import { LineIcon } from '../../lib/chat/line-icons.mjs'
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
+import { guardImeKeys } from '../../lib/core/ime-keys.mjs'
 import { GuideDoc } from '../../lib/settings/guide-doc.mjs'
 import { SettingsPanel } from '../../lib/settings/settings-panel.mjs'
 import { PANEL_KINDS, panelItem, panelTitle } from '../../lib/settings/panels.mjs'
@@ -123,3 +124,4 @@ app.provide(NOTICE_API, authApi)
 app.provide(TAKEOVER_API, takeoverApi)
 app.mount('#app')
 blockContextMenu(document)
+guardImeKeys(window)
