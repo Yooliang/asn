@@ -159,6 +159,7 @@ export function openPartnerDlg(nodeKey = '') {
   partnerDlg.firstMessage = ''
   const pre = [nodeKey, info.node].find(k => k && !launchDisableReasonFor(k))
   if (pre) pickPartnerDevice(pre)
+  if (!partnerDlg.node || partnerDlg.node === info.node) void refreshLaunchers()
 }
 export function pickPartnerDevice(nodeKey) {
   if (launchDisableReasonFor(nodeKey) || nodeKey === partnerDlg.node) return
