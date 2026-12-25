@@ -90,7 +90,7 @@ impl PollWatch {
         (now.slow, refill)
     }
 
-    async fn turned(&mut self) {
+    pub(crate) async fn turned(&mut self) {
         if self.rx.changed().await.is_err() {
             pending().await
         }
