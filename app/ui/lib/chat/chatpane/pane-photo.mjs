@@ -30,7 +30,6 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
     const withdrawFor = (owner, key) => { if (fid() === owner) untell(key === 'save' ? 'save_done' : 'photo_step') }
     const ATTACH_WAIT_MS = 180_000
     const self = getCurrentInstance()
-    const sayStep = (...a) => { if (!self.isUnmounted) tell(...a) }
     const attachAndWait = (photo, caption, owner, left = []) => new Promise(resolve => {
       let over = false
       const done = r => { if (over) return; over = true; clearTimeout(t); resolve(r ?? { ok: true }) }
@@ -55,9 +54,10 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
           const res = await pendDeliver(ids[i], caption)
           if (res?.ok !== false) caption = ''
           return res
-        }, (i, n) => { sayStep('photo_step', { text: queueStepText(i, n) }, { friendId: owner }) })
+        }, (i, n) => { if (!self.isUnmounted) tell('photo_step', { text: queueStepText(i, n) }, { friendId: owner }) })
         const summary = queueSummary(r)
-        if (summary) sayStep(r.failed.length ? 'photo_failed' : 'photo_done', { text: summary }, { friendId: owner, ...(allNoted(r) ? { record: false } : {}) })
+        if (self.isUnmounted) console.info('[ASN] 對話關掉以後，剩下的檔案都處理完了')
+        else if (summary) tell(r.failed.length ? 'photo_failed' : 'photo_done', { text: summary }, { friendId: owner, ...(allNoted(r) ? { record: false } : {}) })
         else withdrawFor(owner, 'photo')
         if (caption && !drafts.read(key)) drafts.write(key, caption)
       } finally { photoBusy.value = false }
