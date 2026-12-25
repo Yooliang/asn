@@ -339,7 +339,6 @@ export async function gateWebRequest(deps: WebDeps, r: WebRequestInfo): Promise<
     console.error("web verifyJwt", String(e));
   }
   if (!user) return reply(401, "unauthorized");
-  // 網頁請求一定要有 session_id；沒有一律拒絕（不是網頁來源的缺值不在這裡處理）
   const sessionId = user.sessionId && UUID.test(user.sessionId) ? user.sessionId.toLowerCase() : null;
   if (!sessionId) return reply(401, "unauthorized");
   const allowed = r.action !== null && WEB_ALLOWED_ACTIONS.has(r.action) && (!!deps.pin || !WEB_PIN_ACTIONS.has(r.action));
@@ -367,11 +366,6 @@ export async function gateWebRequest(deps: WebDeps, r: WebRequestInfo): Promise<
   return { kind: "web", me, user, sessionId, notice };
 }
 
-/**
- * 網頁登入的憑證只能走網頁路線：不是網頁路線的請求若帶著網頁登入的憑證（登入憑證標頭，或帳號動作的 Authorization），
- * 一律擋下。回 "web"＝是網頁的憑證（呼叫端回 403）、"error"＝查不出來（呼叫端回 500，寧可擋）。
- * 憑證沒有 session_id（電腦與手機的舊憑證）就不是網頁的憑證。
- */
 export async function webCredentialCheck(
   deps: Pick<WebDeps, "verifyJwt" | "rpc">,
   tokens: readonly (string | null | undefined)[],
