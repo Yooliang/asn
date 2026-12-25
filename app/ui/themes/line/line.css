@@ -179,6 +179,7 @@
 :root[data-skin="line"] .b-nick{font-size:15px;font-weight:600;color:var(--fg)}
 :root[data-skin="line"] .buddy.offline .b-nick{color:var(--muted)}
 :root[data-skin="line"] .b-psm{font-size:13px;color:var(--muted)}
+:root[data-skin="line"] .room-btn .b-line{flex-wrap:wrap;height:20px;overflow:hidden}
 :root[data-skin="line"] .m-av-wrap,:root[data-skin="line"] .m-av-wrap .dp{width:48px;height:48px}
 :root[data-skin="line"] .m-buddy{gap:var(--sp-3)}
 :root[data-skin="line"] .buddy,:root[data-skin="line"] .room-btn,:root[data-skin="line"] .m-buddy{position:relative}
