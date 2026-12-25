@@ -19,7 +19,7 @@ export const isRoomChat = id => typeof id === 'string' && id.startsWith(ROOM_PRE
 export const roomIdOf = chatId => (isRoomChat(chatId) ? chatId.slice(ROOM_PREFIX.length) : '')
 
 import { mentionNames, mentionTargets } from '../chat/mention.mjs'
-import { normalizePhotos } from '../photo/photo.mjs'
+import { normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { modelVendorKey } from '../roster/vendor-icons.mjs'
 import { offlineNames, quotaOutNames } from '../rooms/group-offline.mjs'
 import { LABEL_HIDDEN_MARKS } from '../partner/partner-name.mjs'
@@ -171,7 +171,7 @@ export function roomLog(messages, myKeys, members, { photos = false } = {}) {
   for (const m of list) {
     const pics = photos ? normalizePhotos(m.attachments) : []
     const att = photos || !Array.isArray(m.attachments) ? [] : m.attachments.map(a => String(a?.name ?? '').trim()).filter(Boolean)
-    const text = [String(m.body ?? ''), ...att.map(n => `（附件：${n}，請用電腦版查看）`)].filter(Boolean).join('\n')
+    const text = [stripPhotoLines(m.body, pics.length), ...att.map(n => `（附件：${n}，請用電腦版查看）`)].filter(Boolean).join('\n')
     const t = Date.parse(m.at) || 0, id = `room-${m.seq}`
     if (m.from_kind === 'system' || m.relation === 'system') { out.push(tableRecordRow('room_system', { text: systemText(text) }, { t, id, seq: m.seq })); continue }
     const isMe = m.relation ? m.relation === 'mine' : mine.has(m.from)

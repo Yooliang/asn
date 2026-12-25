@@ -31,7 +31,7 @@ test('迴圈：取指令、通知畫面、沒人讀就放棄；60 秒一次、�
   for (const must of ['acct_remote::run_incoming(', 'emit("acct-incoming"']) assert.ok(body.includes(must), `少了 ${must}`)
   assert.doesNotMatch(body, /take_incoming\(|give_up_unread\(|report_loop_with\(/, '電腦版不再自己寫一份迴圈')
   const incoming = code('accounts/acct_remote/incoming.rs')
-  for (const must of ['report_loop_with(&INCOMING_WAKE', 'INCOMING_EVERY', 'take_incoming(', 'tokio::time::sleep(ask.wait)', 'give_up_unread(', 'notify()']) assert.ok(incoming.includes(must), `incoming.rs 少了 ${must}`)
+  for (const must of ['report_loop_paced(&INCOMING_WAKE', 'INCOMING_EVERY', 'take_incoming(', 'tokio::time::sleep(ask.wait)', 'give_up_unread(', 'notify()']) assert.ok(incoming.includes(must), `incoming.rs 少了 ${must}`)
   assert.match(incoming, /INCOMING_EVERY: Duration = Duration::from_secs\(60\);/, '後台 3 分鐘沒人取就作廢，60 秒保底有 3 倍餘裕')
   assert.match(incoming, /ASK_WAIT: Duration = Duration::from_secs\(30\);/)
 })
