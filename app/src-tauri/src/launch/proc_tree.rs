@@ -1,4 +1,3 @@
-//! Linux：結束 ASN 開的終端（WezTerm）和它底下的行程樹（0.2.9）。Windows 照舊用 taskkill。
 #![cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub use crate::heartbeat::running_in;
 use std::collections::HashMap;
