@@ -19,6 +19,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         })
     }
 
+    pub fn mux_program_missing(&self) -> bool {
+        self.dir().is_err()
+    }
+
     pub fn mux_snapshot(&self) -> Option<super::mux_watch::Observed> {
         self.mux_snapshot_at(Instant::now())
     }

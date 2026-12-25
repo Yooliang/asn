@@ -116,16 +116,11 @@ const remoteFlow = createRemoteUpdateFlow({
 })
 const refreshRemoteUpd = remoteFlow.refresh
 const scheduleRemoteUpd = remoteFlow.schedule
-// 傳輸依這個入口的能力表挑（#3185）：名單收寄信給 AsnCore、看別台畫面、別台打字，都從 transportsFor 取
 const { relay: transport, remoteView: remoteViewApi, remoteInput: remoteInputApi, rooms: roomsApi } = transportsFor(caps)
 export { remoteInputApi as deskRemoteInput }
-// 看別台畫面（#597）：只有本人帳號底下的設備才有入口（兩台不是同一個本人時後台也會擋）
 export const mineViewApi = {
   ...remoteViewApi,
-  available: async node => {
-    if (!Object.keys(remoteMine.value).length) await refreshRemoteUpd()
-    return Object.hasOwn(remoteMine.value, node) ? remoteViewApi.available(node) : false
-  },
+  available: async node => await remoteFlow.owns(node) && remoteViewApi.available(node),
 }
 export const remoteBtn = node => remoteUpdateButton({ mine: remoteMine.value, node, version: asnBadge(node)?.version, releases, platform: platformOf(node), self: node === info.node, phone: isPhoneNode(node, { friends: friends.value }), localErr: remoteErr[node], feed: updateFeed.value, local: upd })
 export const requestRemoteUpdate = node => (node === info.node ? installUpdate() : remoteFlow.request(node))
