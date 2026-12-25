@@ -106,6 +106,7 @@ export function togglePinChat(id) {
 export const projects = ref(normalizeProjects(savedMe.projects))
 export const projectsOwner = ref(trimmed(savedMe.projectsOwner))
 export const projectOrder = ref(uniqueStrings(savedMe.projectOrder))
+export const setProjectOrder = list => { projectOrder.value = uniqueStrings(list) }
 export const projectsShown = computed(() => projectView(projects.value, projectOrder.value))
 const signedIn = async () => (await authApi.status().catch(() => null))?.signed_in === true
 export const devSync = createDeviceSync({ prefs: devPrefs, api: { get: authApi.getDevicePrefs, set: authApi.setDevicePrefs }, canSync: signedIn, shown: listVisible, onVisible: listScreen.onVisibility })
