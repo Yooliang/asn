@@ -267,6 +267,11 @@ export function memberPartners(members) {
   for (const m of Array.isArray(members) ? members : []) if (typeof m?.key === 'string' && windowNodeOf(m.key) && isPartnerId(m.partner_id)) out[m.key] = m.partner_id
   return out
 }
+export function memberFace(key, partnerId) {
+  const node = typeof key === 'string' ? windowNodeOf(key) : ''
+  const id = friendId(node, partnerId)
+  return id ? { id, node, partnerId, onRoster: true } : null
+}
 export function memberFriendId(key, partnerId, friends) {
   const id = typeof key === 'string' ? friendId(windowNodeOf(key), partnerId) : ''
   if (!id) return null
