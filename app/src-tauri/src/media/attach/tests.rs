@@ -13,7 +13,7 @@ fn webp(n: usize) -> Vec<u8> {
     v
 }
 fn thumb() -> String { format!("{THUMB_PREFIX}{}", STANDARD.encode(webp(40))) }
-fn payload(extra: Value) -> Value {
+pub(super) fn payload(extra: Value) -> Value {
     let mut m = json!({ "to_node": "W", "to_agent": "W-政策", "name": "貓(1).webp", "data": STANDARD.encode(webp(100)), "width": 640, "height": 480, "thumb": thumb(), "caption": "看這隻" });
     for (k, v) in extra.as_object().unwrap() { m[k] = v.clone(); }
     m

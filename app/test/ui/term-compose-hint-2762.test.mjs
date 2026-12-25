@@ -120,5 +120,5 @@ test('接線：機器名在 pane-compose.mjs 只取一份（termMachine），看
   assert.equal((inCompose.match(take) || []).length, 1, 'pane-compose 裡只有一份取機器名的寫法')
   assert.match(inCompose, /composeRemoteHint\(termViewName\.value, termMachine\.value\)/)
   assert.match(inCompose, /composeTermHint\(termViewName\.value, termMachine\.value\)/, '別台打字中那句帶機器名')
-  assert.match(inCompose, /: composeTermHint\(termViewName\.value\)\) : composePlaceholder/, '本機那句不傳機器名')
+  assert.match(inCompose, /: composeTermHint\(termViewName\.value\)\) : props\.placeholder \|\| composePlaceholder/, '本機那句不傳機器名')
 })
