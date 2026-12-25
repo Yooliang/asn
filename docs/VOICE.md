@@ -131,15 +131,20 @@ Irori 移植過來的部分（各有測試，位置 `app/test/`）：
 
 ### 首次使用與下載
 
-引擎與模型都**不進 git**，第一次按麥克風時，輸入框上方會出現「下載」提示（設定頁「提醒與聲音」的「語音輸入」段也有按鈕），使用者按了才下載，存在 `%APPDATA%\tw.yooliang.asn\stt\`：
+引擎與模型都**不進 git**，第一次按麥克風時，輸入框上方會出現「下載」提示（設定頁「提醒與聲音」的「語音輸入」段也有按鈕），使用者按了才下載，存在 `%APPDATA%\tw.yooliang.asn\stt\`（Linux 在 ASN 自己的資料夾底下的 `stt/`）：
 
 | 項目 | 來源 | 大小 | 驗證 |
 |---|---|---|---|
 | 辨識引擎 | whisper.cpp 官方 release `b5454` 的 `whisper-bin-x64.zip` | 約 8.9 MB | SHA-256 寫死在 `stt.rs`（`6ba69e34…`），不符就丟掉；只解出 `Release/` 底下的 `whisper-cli.exe` 與 `.dll`，其餘與路徑穿越一律略過 |
+| 辨識引擎（Linux） | 同一版的 `whisper-bin-ubuntu-x64.tar.gz` | 約 10 MB | SHA-256 寫死，不符就丟掉；解出 `whisper-cli` 和所有 `lib*.so*`，壓縮檔裡的捷徑照原樣建（只准指到同一個資料夾的 `lib…`），檔案設成可執行 |
 | 模型（預設「較準」） | Hugging Face `ggerganov/whisper.cpp` 的 `ggml-small-q5_1.bin` | 約 190 MB | SHA-256 寫死，邊下載邊算，不符就刪掉 |
 | 模型（「較快」） | 同上 `ggml-base-q5_1.bin` | 約 60 MB | 同上 |
 
 設定頁可選語音輸入的語言（中文、自動判斷、英文）與模型。中文會帶「以下是繁體中文的句子」的提示讓辨識偏繁體。升級引擎版本：改 `stt.rs` 的 `ENGINE_TAG`、`ENGINE_URL`、`ENGINE_SHA256`、`ENGINE_BYTES`（資料夾名含版本號，會自動重新下載）。
+
+### Linux 的麥克風授權
+
+WebKitGTK 沒有自己的授權視窗，程式沒回答就一律不准。`app/src-tauri/src/shell/webview_mic.rs` 只准 ASN 自己的畫面（`tauri://localhost`）用麥克風；攝影機、分享螢幕、別的網頁都不准。
 
 ### 需要真機驗證（本期沒能在沙盒內測的）
 

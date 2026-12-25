@@ -149,6 +149,7 @@ export const groupFlow = createGroupFlow({
   openRoom: rid => afterSheetRecord(narrowSheetNav, 'group', () => void openChat(`room:${rid}`)),
   refreshRooms: () => refreshRooms('groupFlow'),
   getFriends: () => friends.value,
+  onFriends: f => watch(friends, f),
   getRoom: rid => hub.raw(rid),
   logOf: f => core.viewOf(f.id),
   web: isWeb,
