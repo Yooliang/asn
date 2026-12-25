@@ -21,6 +21,10 @@
 | claude-trust-folder-yes-selected.txt | 同上，游標移到 Yes | 代答前核對游標位置用 |
 | claude-external-imports.txt | 卡「允許 CLAUDE.md 匯入資料夾外的檔」 | claude 2.1.352，80x24，由鹹酥雞在做 #5058 時實機取樣（#5128），全文抄自議題；路徑是取樣用的暫存資料夾。「Allow external CLAUDE.md file imports?」，兩個選項沒有編號：**預設選項是 No, disable external imports**；只通知、不代答 |
 | claude-firstrun-theme.txt | 第一次執行：選主題 | 「Choose the text style」 |
+| ../claude-2.1.358/first-run-theme.txt、first-run-theme-short.txt | 同上，2.1.358（110x44、60x20） | 視窗矮的時候「Let's get started.」會捲出去，改看頁尾「enter to continue」 |
+| ../claude-2.1.358/first-run-notes.txt | 第一次執行：安全說明 | 「Security notes:」開頭，最後一行「Press Enter to continue」 |
+| ../claude-2.1.358/theme-command.txt | 自己打 `/theme` | 標題一樣，但沒有「Let's get started.」，頁尾是「enter to select」：不算第一次執行 |
+| ../claude-2.1.358/bypass-warning.txt | 卡略過權限警告（2.1.358 真畫面） | 兩個選項沒有編號 |
 | claude-login-method.txt | 未登入：選登入方式 | 「Select login method」 |
 | claude-login-method-2.1.346.txt | 未登入：選登入方式（2.1.346 實機，含上方文字藝術橫幅；DGX 獨立設定資料夾取樣） | 「Select login method」、第 1 項「Claude account with subscription · Individual, Team, or Enterprise」 |
 | claude-login-expired.synthetic.txt | 登入失效（合成） | 「Please run /login」 |
