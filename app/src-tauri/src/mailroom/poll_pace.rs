@@ -104,6 +104,12 @@ impl PollWatch {
         self.rx.borrow().slow
     }
 
+    pub(crate) async fn turned_from(&mut self, slow: bool) {
+        while self.rx.borrow_and_update().slow == slow {
+            self.turned().await;
+        }
+    }
+
     pub(crate) async fn refill(&mut self) {
         while !self.look().1 {
             self.turned().await;
