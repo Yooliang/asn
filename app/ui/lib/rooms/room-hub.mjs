@@ -1,8 +1,5 @@
-// 群組對話的資料中樞（電腦版與手機版共用）：群組列表、各群組的對話記錄、待主持人確認的卡片、發言與同意／拒絕。
-// 不碰 DOM；後台的呼叫經 invoke（Rust 指令）與 groupApi。發言與主持人確認都要本人簽章，由 Rust 端帶憑證，這裡拿不到。
-// reactive 由頁面帶進來（Vue 的 reactive），測試用預設的原物件。
 import { confirmCards } from './groups.mjs'
-import { ROOM_BACK_MAX, ROOM_FIRST_LOAD, ROOM_KEEP_MAX, ROOM_LOAD_FAIL_TEXT, applyReads, applyWakes, hasPendingReads, hasPendingWakes, mergeRoomLog, memberIdentity, needsRead, postError, readSince, roomErrorText, roomItems, roomLog } from '../mobile/mobile-rooms.mjs'
+import { ROOM_BACK_MAX, ROOM_FIRST_LOAD, ROOM_KEEP_MAX, ROOM_LOAD_FAIL_TEXT, applyReads, applyWakes, hasPendingReads, hasPendingWakes, mergeRoomLog, memberIdentity, needsRead, postError, readSince, roomErrorText, roomItems, roomLog, roomTopSeq } from '../mobile/mobile-rooms.mjs'
 import { groupErrorText } from './groups.mjs'
 import { offlineNames } from './group-offline.mjs'
 import { newClientId } from '../core/client-id.mjs'
@@ -221,19 +218,19 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   let failSeq = 0
   function noteFail(id, key, text) {
     failSeq += 1
-    st.notices[id] = [...(st.notices[id] ?? []), { seq: null, fail: { key, text, n: failSeq }, t: now() }].slice(-20)
+    st.notices[id] = [...(st.notices[id] ?? []), { seq: null, after: roomTopSeq(st.logs[id]), fail: { key, text, n: failSeq }, t: now() }].slice(-20)
   }
 
   function view(id) {
     const log = st.logs[id] ?? [], notes = st.notices[id]
     if (!notes?.length) return log
     const sys = n => (n.fail ? tableRecordRow(n.fail.key, { text: n.fail.text }, { t: n.t, id: `fail-${n.fail.n}` }) : tableRecordRow(n.many ? 'room_unmatched_many' : 'room_unmatched_one', { names: n.names }, { t: n.t, id: `unmatched-${n.t}` }))
-    const seqs = new Set(log.map(e => e.seq))
-    const tail = notes.filter(n => n.seq === null || !seqs.has(n.seq))
-    return [...log.flatMap(e => [e, ...notes.filter(n => n.seq === e.seq).map(sys)]), ...tail.map(sys)]
+    const before = (e, n) => ((n.seq ?? n.after) ? e.seq <= (n.seq ?? n.after) : e.t <= n.t)
+    const slot = n => log.filter(e => before(e, n)).length
+    const at = i => notes.filter(n => slot(n) === i).map(sys)
+    return [...at(0), ...log.flatMap((e, i) => [e, ...at(i + 1)])]
   }
 
-  // 在群組傳照片或檔案：Rust 端上傳後以本人簽章發言（附件編號由 Rust 填，前端不能自填）
   async function postAttachment(id, item, caption = '') {
     const ident = identityOf(id)
     const err = postError('附件', { signedIn: true, identity: ident })
