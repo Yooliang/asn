@@ -1,15 +1,15 @@
 import { latestCall } from '../core/latest-call.mjs'
 import { cardsLoadFailedText, grantBody, grantDoneText, grantProblem, memberCards, withAiLabels } from './member-cards.mjs'
-import { INVITE_NOTE, MEMBER_REMOVE_TEXT, SEED_DEFAULT, addableAi, aiChoices, buildCreate, clampSeed, createError, groupErrorText, inviteBody, inviteCopyFailed, inviteLead, inviteNoteTooLong, inviteView, memberRows, parseInviteInput, previewView, seedPreview } from './groups.mjs'
+import { INVITE_CARDS_REFUSED, INVITE_CARDS_UNREAD, INVITE_NOTE, MEMBER_REMOVE_TEXT, SEED_DEFAULT, addableAi, aiChoices, buildCreate, cardDefaultsOf, clampSeed, createError, groupErrorText, inviteBody, inviteCardsProblem, inviteCopyFailed, inviteLead, inviteNoteTooLong, inviteView, memberRows, parseInviteInput, previewView, seedPreview, sentCards } from './groups.mjs'
 
 export const VIEWS = ['create', 'invite', 'join', 'manage']
 const blank = () => ({
   view: '', busy: false, error: '', note: '',
   name: '', picks: [], choices: [],
-  target: null, seed: SEED_DEFAULT, lead: '', preview: [], step: '', link: null, copied: '', aiNote: '', sentNote: '',
+  target: null, seed: SEED_DEFAULT, lead: '', preview: [], step: '', link: null, copied: '', aiNote: '', sentNote: '', askCards: '', execCards: '', cardsNote: '', sentCards: null,
   input: '', code: '', join: null,
   roomId: '', roomName: '', newName: '', members: [], addable: [], host: false, external: false, leaving: false, focusAdd: false, removing: '',
-  cards: {}, cardsNote: '', grant: null,
+  cards: {}, grant: null,
 })
 
 export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends, getRoom, logOf, reactive = x => x, web = false }) {
@@ -46,17 +46,34 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     state.lead = inviteLead(t)
     state.preview = t?.type === 'friend' ? seedPreview(logOf(t.friend), t.friend?.nick, state.seed) : []
   }
+  let cardsSeq = 0
+  async function loadCardDefaults() {
+    const seq = ++cardsSeq
+    let d = null
+    try { d = cardDefaultsOf(await api.cardDefaults()) } catch (e) { console.info('[ASN] 讀不到邀請預設張數', String(e?.message ?? e)) }
+    if (seq !== cardsSeq || state.view !== 'invite' || state.step !== 'confirm') return
+    if (!d) { state.cardsNote = INVITE_CARDS_UNREAD; return }
+    if (state.askCards === '') state.askCards = d.ask
+    if (state.execCards === '') state.execCards = d.exec
+  }
   function openInvite(target) {
     reset({ view: 'invite', target, step: 'confirm', seed: SEED_DEFAULT })
     refreshPreview()
+    return loadCardDefaults()
   }
   function setSeed(v) { state.seed = clampSeed(v); refreshPreview() }
   const confirmInvite = () => guard(async () => {
-    if (inviteNoteTooLong(state.aiNote)) return
-    const body = inviteBody(state.target, state.seed, state.aiNote)
-    const res = await api.inviteCreate(body)
+    if (inviteNoteTooLong(state.aiNote) || inviteCardsProblem(state.askCards, state.execCards)) return
+    const body = inviteBody(state.target, state.seed, state.aiNote, { ask: state.askCards, exec: state.execCards })
+    let res
+    try { res = await api.inviteCreate(body) } catch (e) {
+      if ((body.ask_cards ?? body.exec_cards) !== undefined && /\bbad_request\b/.test(String(e?.message ?? e))) { state.error = INVITE_CARDS_REFUSED; return }
+      throw e
+    }
+    cardsSeq++
     state.link = inviteView(res)
     state.sentNote = body.ai_note ?? ''
+    state.sentCards = sentCards(body)
     state.step = 'link'; state.copied = ''
   })
   async function copyLink(which = 'asn') {
@@ -141,7 +158,11 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     const g = state.grant
     const id = state.roomId
     if (!g || grantProblem(g)) return
-    const res = await api.cardGrant(grantBody(id, g))
+    let res
+    try { res = await api.cardGrant(grantBody(id, g)) } catch (e) {
+      if (/\bbad_request\b|張數不對/.test(String(e?.message ?? e))) { state.error = INVITE_CARDS_REFUSED; return }
+      throw e
+    }
     if (!onManage(id) || state.grant !== g) { console.info('[ASN] 補卡完成時畫面已換掉', id); return }
     state.grant = null
     state.note = grantDoneText(g, res)

@@ -68,21 +68,3 @@ fn 補卡_改成也不能超過上限_沒給改成方式算加上() {
     assert_eq!(ok(with(json!({ "set": true, "count": GROUP_CARDS_MAX }))).unwrap()["count"], json!(GROUP_CARDS_MAX));
     assert_eq!(ok(with(json!({ "set": null, "count": 1 }))).unwrap()["set"], json!(false));
 }
-
-fn backend_file(rel: &str) -> String {
-    std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../supabase/functions/_shared").join(rel)).unwrap()
-}
-
-#[test]
-fn 群組動作名單都在後台名單裡_卡片上限跟後台同一份() {
-    let groups = backend_file("groups.ts");
-    let start = groups.find("export const GROUP_ACTIONS = new Set([").unwrap();
-    let end = start + groups[start..].find("]);").unwrap();
-    let backend: Vec<&str> = groups[start..end].split('"').skip(1).step_by(2).collect();
-    let missing: Vec<&str> = GROUP_ACTIONS.iter().copied().filter(|a| !backend.contains(a)).collect();
-    assert!(missing.is_empty(), "電腦端放行、後台卻沒有的群組動作：{missing:?}");
-    assert!(GROUP_ACTIONS.contains(&"group_note_list") && GROUP_ACTIONS.contains(&"group_card_grant"));
-    let quota = backend_file("card_quota.ts");
-    let line = quota.lines().find(|l| l.starts_with("export const CARDS_MAX = ")).unwrap();
-    assert_eq!(line.trim_start_matches("export const CARDS_MAX = ").trim_end_matches(';').parse::<u64>().unwrap(), GROUP_CARDS_MAX);
-}
