@@ -139,3 +139,17 @@ fn _3681_監看的事故行都交給注入的記錄函式_電腦版與無頭機�
     let both = src.split("fn note_both(").nth(1).unwrap().split("\n}\n").next().unwrap().to_string();
     assert!(both.contains("log(line);"), "{both}");
 }
+
+#[test]
+fn _7855_終端服務還沒回來_對照表留著舊列_寄來的信繼續留著_真的回來才放掉() {
+    let (old, new) = ((100, 20_000_000), (200, 30_000_000));
+    let seen = |live| Observed { live, partners: vec!["甲".into()], ..Default::default() };
+    let mut w = Watch::default();
+    w.tick(&seen(Some(old)), 0);
+    w.tick(&seen(None), TICK_MS);
+    assert!(w.tick(&seen(None), 2 * TICK_MS).is_some());
+    w.tick(&seen(None), 3 * TICK_MS);
+    assert_eq!(w.lost, [Member::from("甲")]);
+    w.tick(&seen(Some(new)), 4 * TICK_MS);
+    assert!(w.lost.is_empty());
+}

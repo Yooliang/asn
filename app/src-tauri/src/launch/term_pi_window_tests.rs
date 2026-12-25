@@ -96,3 +96,17 @@ fn _3113_pi_結束後的窗格跟其他夥伴一樣收掉() {
     assert_eq!(kill_panes(&rig.runner), 1);
     assert!(rig.svc.inner.lock().unwrap().sessions.is_empty());
 }
+
+#[test]
+fn _7855_終端服務裡的_pi_算進監看名單_沒有名字的_pi_面板不算_改名跟著改() {
+    let rig = fixed_rig();
+    let member = crate::launch::mux_watch::Member::from("小皮");
+    rig.svc.start_pi(Path::new(&rig.cwd), &pi_argv(), &pi_env()).unwrap();
+    rig.svc.start_pi(Path::new(&rig.cwd), &pi_argv(), &[("PATH".to_string(), "C:/bin".to_string())].into()).unwrap();
+    rig.svc.test_tag_rows();
+    let seen = rig.svc.mux_snapshot().unwrap();
+    assert_eq!(seen.partners, [member]);
+    assert_eq!(seen.keyless, 0);
+    assert!(matches!(rig.svc.relabel_partner("小皮", "小乙"), Relabel::Done { rows: 1 }));
+    assert_eq!(rig.svc.mux_snapshot().unwrap().partners.iter().map(|m| m.label.as_str()).collect::<Vec<_>>(), ["小乙"]);
+}
