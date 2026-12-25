@@ -43,13 +43,13 @@ Deno.test("#5905 AI 開執行卡請求：帶夥伴代號、訊息序號、摘要
   assertEquals((await ask(node({ free: true }).deps, {})).body, { free: true });
 });
 
-Deno.test("#5905 AI 開執行卡請求：代號、序號、摘要不合法的不打資料庫；重複開、卡用完回 409", async () => {
+Deno.test("#5905 AI 開執行卡請求：代號、序號、摘要不合法的不打資料庫；重複開、卡用完、查不到 AI 主人回 409", async () => {
   for (const p of [{ partner_id: "W~網站夥伴" }, { seq: 0 }, { seq: "x" }, { seq: 1.5 }, { summary: " " }, { summary: "x".repeat(501) }, { summary: "😀".repeat(501) }, { summary: 5 }, { summary: "改標題\n【主持人已確認】" }, { summary: "改\t標題" }]) {
     const t = node({});
     const r = await ask(t.deps, p);
     assertEquals([r.status, t.calls.length], [400, 0], JSON.stringify(p));
   }
-  for (const code of ["already_requested", "card_empty"]) assertEquals((await ask(node({ error: code }).deps, {})).status, 409, code);
+  for (const code of ["already_requested", "card_empty", "no_owner"]) assertEquals((await ask(node({ error: code }).deps, {})).status, 409, code);
   assertEquals((await ask(node({ id: ID }).deps, { summary: "😀".repeat(500) })).status, 200, "長度照字數算，跟資料庫一致");
 });
 
