@@ -32,9 +32,19 @@ pub(super) fn set_foreground(app: State<'_, App>, foreground: bool) -> Result<()
     Ok(())
 }
 
-/// 後台改名成功後（電腦的 device_rename、手機的 android_known_rename 共用）：改的是這台自己，本機視窗名跟著換成後台那一份（#1803）。
-/// 設備名稱只有一份（後台的 nodes.name），本機視窗名只是它的影子；沒有別的入口能改。
-/// 回的 JSON 多帶 self_renamed（本機視窗名有換）與 window_name，畫面據此就地更新；視窗名規則擋下時只記 log（後台那份已經改好）
+#[cfg(feature = "gui")]
+#[tauri::command]
+pub(super) fn link_replaced(app: State<'_, App>) -> bool {
+    app.relay.as_ref().is_some_and(|r| r.link.replaced())
+}
+
+#[cfg(feature = "gui")]
+#[tauri::command]
+pub(super) fn link_retry(app: State<'_, App>) -> Result<(), String> {
+    relay_of(&app)?.link.retry();
+    Ok(())
+}
+
 pub(crate) fn follow_self_rename(app: &App, relay: &Relay, node: &str, mut v: Value) -> Value {
     let Some(n) = v.get("name").and_then(Value::as_str).map(String::from) else { return v };
     match names::follow_device_rename(relay, &app.data_dir, &app.work_dir, node, &n, heartbeat::now_ms()) {
@@ -96,7 +106,7 @@ pub(super) async fn device_name_align(app: State<'_, App>, auth: State<'_, auth:
 #[cfg(feature = "gui")]
 #[tauri::command(async)]
 pub(super) fn store_load(app: State<'_, App>, name: String) -> Result<Option<String>, String> {
-    Ok(settings::load_text(&app.data_dir, settings::RawName::parse(&name).map_err(|e| e.0)?))
+    settings::load_text(&app.data_dir, settings::RawName::parse(&name).map_err(|e| e.0)?)
 }
 
 #[cfg(feature = "gui")]
