@@ -109,6 +109,13 @@ fn 認領的結果都先對過上次是誰_四個帳號設定指令先看是不�
 }
 
 #[test]
+fn 登入畫面的接線_安卓重開不了就重新載入() {
+    let reopen = include_str!("account_switch.rs");
+    let reopen = &reopen[reopen.find("pub async fn reopen_at_login(").unwrap()..];
+    assert!(reopen.contains("filter(|_| failed || cfg!(target_os = \"android\"))"));
+}
+
+#[test]
 fn 登出不忘記上次是誰() {
     let body = body_of("auth_logout");
     assert!(!body.contains("switch::"), "登出後別的帳號登入時，連不上後台也要認得出不是同一位");
