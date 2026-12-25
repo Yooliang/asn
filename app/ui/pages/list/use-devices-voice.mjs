@@ -27,7 +27,7 @@ import { NARROW_VIEW_BASE, VIEW_BASE } from '../../lib/core/core.mjs'
 import { authApi, cliLoginApi, invoke, linkApi, makeAccountsApi, mobileAccountApi, PHONE_ACCOUNT_CMDS, voiceApi } from '../../lib/core/tauri.mjs'
 import { accountSwitchApi } from './ops-transport.mjs'
 import { acctRowRun } from '../../lib/mobile/mobile-acct.mjs'
-import { caps, isPhone, shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
+import { caps, isPhone, isWeb, shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { cliInstalled } from '../../lib/partner/partner.mjs'
 import { submenuNext } from '../../lib/roster/menu-place.mjs'
 import { NOTICE_TAB, isNoticeFriend } from '../../lib/notice/notice.mjs'
@@ -386,7 +386,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     watch(() => accounts.state.reports, () => authPending.settle(), { deep: true })
     const deviceTree = computed(() => withDeviceBuddies(buildDeviceTree({
       cloudNodes: cloudMem.value,
-      friends: friends.value, nodeNames: nodeNames.value, nodeFacts: nodeFacts.value, nodeKinds: nodeKinds.value, version: info.version ?? '', nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, selfNode: info.node, asn: asnMap.value, asnLast: asnLastMap.value, cloudOnline: cloudOnline.value, cloudState: cloudStateMap.value, launchers: {
+      friends: friends.value, nodeNames: nodeNames.value, nodeFacts: nodeFacts.value, nodeKinds: nodeKinds.value, selfIsWeb: isWeb, version: info.version ?? '', nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, selfNode: info.node, asn: asnMap.value, asnLast: asnLastMap.value, cloudOnline: cloudOnline.value, cloudState: cloudStateMap.value, launchers: {
         ...remoteLaunchers.value,
         [info.node]: { profiles: partnerModels.value.filter(m => m.installed).map(m => ({ id: m.profileId ?? m.id })), detected: Object.keys(cliTools.value).length > 0 },
       }, machines: remoteMachines.value,
