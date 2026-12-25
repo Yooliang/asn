@@ -30,8 +30,7 @@ impl Guard for WorkerGuard {
                 let s = me.st.lock().unwrap();
                 (s.running_job.clone(), s.turn_grant.contains(PLAN))
             };
-            let detail = if plan.is_empty() { "（計畫是空的）".to_string() } else { format!("\n{}", crate::text_clip::clip_chars(&plan, PLAN_MAX)) };
-            let ok = granted || me.ask_human(job.as_ref(), PLAN, PLAN_SUMMARY, &detail).await == Verdict::Allow;
+            let ok = granted || me.ask_human(job.as_ref(), PLAN, PLAN_SUMMARY, &plan_detail(&plan)).await == Verdict::Allow;
             if !ok {
                 me.st.lock().unwrap().turn_grant.insert(PLAN_REFUSED.into());
             }
@@ -100,3 +99,20 @@ pub const PLAN: &str = "plan";
 pub const PLAN_SUMMARY: &str = "照計畫動手";
 const PLAN_REFUSED: &str = "plan-refused";
 const PLAN_MAX: usize = 1500;
+
+fn plan_detail(plan: &str) -> String {
+    if plan.is_empty() { "（計畫是空的）".to_string() } else { format!("\n{}", crate::text_clip::clip_chars(&redact(plan), PLAN_MAX)) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn 計畫先遮再截_換行照留() {
+        assert_eq!(plan_detail("一、先寫檔\n二、再看一次"), "\n一、先寫檔\n二、再看一次");
+        let shown = plan_detail(&format!("{}\nAuthorization: Bearer abcdef0123456789abcdef", "字".repeat(PLAN_MAX - 32)));
+        assert!(shown.contains("［已遮蔽］") && !shown.contains("abcd"), "{shown}");
+        assert!(shown.chars().count() <= PLAN_MAX + 1);
+    }
+}
