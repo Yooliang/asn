@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buildPr, reviewStatus } from '../collector/lib.mjs';
 import { decide, mergeMessage, packBody, plain, toWatch, WATCH } from '../collector/pack-lib.mjs';
 import { mergeReview } from '../collector/pack-rules.mjs';
-import { full, M0, mainCommit, overview, pass, pr, say, sha, vouchFor, world } from '../test-helpers/pack-world.mjs';
+import { full, M0, mainCommit, overview, pass, pr, say, sha, TEN, vouchFor, world } from '../test-helpers/pack-world.mjs';
 
 const main = [mainCommit(M0)];
 const did = (w, method, re) => w.calls.filter((c) => c.method === method && re.test(c.path));
@@ -23,13 +23,13 @@ test('簽核看寫入權，不看 GitHub 上的身分：成員沒有寫入權，
   assert.equal(no.w.state, null);
   assert.ok(no.w.logs.some((l) => l.includes('簽核只有 1 位')));
   const yes = await opened(full({ 11: pr(11, { comments }) }), { roles: { MEMBER2: 'write' } });
-  assert.equal(yes.w.state.pack.prs.length, 5);
+  assert.equal(yes.w.state.pack.prs.length, TEN.length);
 });
 
 test('沒有寫入權的人寫退回：不算', async () => {
   const head = sha(1);
   const { w } = await opened(full({ 11: pr(11, { comments: [pass(head, 'asn甲', 1), pass(head, 'asn乙', 2), say(`${head}：退回，亂寫的`, 3, '路人')] }) }));
-  assert.equal(w.state.pack.prs.length, 5);
+  assert.equal(w.state.pack.prs.length, TEN.length);
 });
 
 test('機器人或已刪除的帳號寫的退回：擋住並寫原因，看板也算退回；進包之後才出現就作廢', async () => {
@@ -50,13 +50,13 @@ test('機器人或已刪除的帳號寫的退回：擋住並寫原因，看板�
   }
   for (const fine of [by(bot, `${sha('e')}：退回`), by(bot, '退回'), by(null, `${head}：通過`)]) {
     const { w } = await opened(full({ 11: pr(11, { comments: [...good, fine] }) }));
-    assert.equal(w.state.pack.prs.length, 5);
+    assert.equal(w.state.pack.prs.length, TEN.length);
   }
 });
 
 test('「可合併」要由有寫入權的人貼；看不到是誰貼的也不行；進包之後被換掉也作廢', async () => {
-  const { w } = await opened([...full({ 11: pr(11, { labelBy: '路人' }), 12: pr(12, { labelBy: null }) }), pr(16), pr(17)]);
-  assert.deepEqual(w.state.pack.prs.map((p) => p.n), [13, 14, 15, 16, 17]);
+  const { w } = await opened([...full({ 11: pr(11, { labelBy: '路人' }), 12: pr(12, { labelBy: null }) }), pr(21), pr(22)]);
+  assert.deepEqual(w.state.pack.prs.map((p) => p.n), [...TEN.slice(2), 21, 22]);
   assert.ok(w.logs.some((l) => /跳過 #11：貼「可合併」的人沒有寫入權/.test(l) && /跳過 #12：看不到是誰貼的「可合併」/.test(l)));
 
   const b = await opened();
@@ -149,7 +149,7 @@ test('fork 的 pack/ 分支不查；貼了標籤的舊 PR 排在 60 張以外也
     await it.boot().round(overview(forks, main, full()));
     return { w: it };
   })();
-  assert.deepEqual(w.state.pack.prs.map((p) => p.n), [11, 12, 13, 14, 15]);
+  assert.deepEqual(w.state.pack.prs.map((p) => p.n), TEN);
 });
 
 test('一次最多問固定張數：自己的包一定問到，其餘輪流，不會有人一直輪不到', () => {
@@ -255,7 +255,7 @@ test('輪不到的時候：照看、照記，不動手；輪到才動，做完�
   assert.equal(w.logs.filter((l) => l.includes('線上的合併包開著')).length, 1);
   busy = '';
   await p.round(overview(full()));
-  assert.equal(w.state.pack.prs.length, 5);
+  assert.equal(w.state.pack.prs.length, TEN.length);
   assert.deepEqual(events, ['take', 'take', 'take', 'done']);
 });
 

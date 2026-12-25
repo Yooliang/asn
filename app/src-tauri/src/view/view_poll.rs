@@ -65,9 +65,9 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
         return;
     }
     let rt = tokio::runtime::Handle::current();
+    let mut polls = relay.link.polls.watch();
     loop {
-        // 門鈴一響（後台建了看畫面／打字的要求會敲這台的門鈴）就馬上查；門鈴斷了或沒響，每 30 秒照常查（#1762、#2161 3b）
-        let _ = view_wake::wait_next(std::time::Duration::from_secs(view_wake::POLL_INTERVAL_SECS), &wake).await;
+        let _ = view_wake::wait_next(std::time::Duration::from_secs(view_wake::POLL_INTERVAL_SECS), &wake, &mut polls).await;
         let verdict = can_view(&data_dir);
         host.gate_result(&data_dir, &verdict);
         if verdict.is_err() {
@@ -259,6 +259,9 @@ pub(crate) mod tests {
     }
     impl FakeBackend {
         pub(crate) fn start(batches: Vec<Vec<Value>>) -> FakeBackend {
+            FakeBackend::answering("term_view_pending", batches)
+        }
+        pub(crate) fn answering(answered: &'static str, batches: Vec<Vec<Value>>) -> FakeBackend {
             let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             let url = format!("http://127.0.0.1:{}/relay", l.local_addr().unwrap().port());
             let seen: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
@@ -286,7 +289,7 @@ pub(crate) mod tests {
                     let text = String::from_utf8_lossy(&buf).to_string();
                     let action = text.split("action=").nth(1).and_then(|r| r.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).next()).unwrap_or("").to_string();
                     let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
-                    let reply = if action == "term_view_pending" {
+                    let reply = if action == answered {
                         json!({ "requests": q.lock().unwrap().pop_front().unwrap_or_default(), "active": [] }).to_string()
                     } else {
                         r#"{"ok":true}"#.to_string()
@@ -437,6 +440,45 @@ pub(crate) mod tests {
         }
         assert_eq!(rig.backend.count("term_view_pending") + rig.backend.count("term_view_accept"), 0);
         rig.task.abort();
+    }
+
+    #[tokio::test]
+    async fn _6224_觀看請求_門鈴與連線兩條路徑_能看才秒級查_不能看或遠端管理關著整輪不查() {
+        use crate::link_run_tests::cmd::{wake_by, Way};
+        for way in Way::BOTH {
+            for (passes, remote, asked) in [(usize::MAX, true, true), (1, true, false), (usize::MAX, false, false)] {
+                let (_dd, d) = d_key();
+                let rig = start_counting(vec![vec![request(&d, Scope::View)]], passes);
+                bridge::update_settings(rig.dir.path(), |s| s.allow_remote_launch = remote).unwrap();
+                let _line = wake_by(way, "view_req", rig.wake.clone()).await;
+                if asked {
+                    until("查觀看請求並接受", || rig.backend.count("term_view_accept") == 1).await;
+                } else {
+                    tokio::time::sleep(Duration::from_millis(400)).await;
+                    assert_eq!(rig.backend.count("term_view_pending") + rig.backend.count("term_view_accept"), 0, "{way:?} can_view 次數={passes} 遠端管理={remote}");
+                }
+                rig.task.abort();
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn _6208_看畫面請求_連線不健康就立刻補查一次_不等保底() {
+        use crate::poll_pace::Health;
+        let dir = tempfile::tempdir().unwrap();
+        bridge::update_settings(dir.path(), |s| s.allow_remote_launch = true).unwrap();
+        let backend = FakeBackend::start(vec![]);
+        let relay = Arc::new(Relay::new(backend.url.clone(), "k".into(), "t".into(), "w".into()));
+        let task = tokio::spawn(run_view_poller(Arc::new(FakeHost::default()), relay.clone(), dir.path().to_path_buf(), "t".into(), Arc::new(tokio::sync::Notify::new()), |_| Ok(())));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        relay.link.polls.set(Health::Well, || true);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(backend.count("term_view_pending"), 0);
+        relay.link.polls.set(Health::Lost, || true);
+        until("立刻補查", || backend.count("term_view_pending") == 1).await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(backend.count("term_view_pending"), 1, "只補一次");
+        task.abort();
     }
 
     #[tokio::test]

@@ -14,7 +14,7 @@ export const AsnTermReqSheet = {
         <dt>{{ T.deviceLabel }}</dt><dd>{{ flow.tq.cur.deviceName }}</dd>
         <dt>{{ T.termLabel }}</dt><dd>{{ flow.tq.cur.term }}</dd>
         <template v-if="flow.tq.cur.folder"><dt>{{ T.folderLabel }}</dt><dd>{{ flow.tq.cur.folder }}</dd></template>
-        <dt>{{ T.previewLabel }}</dt><dd class="m-term-preview">{{ flow.tq.cur.preview }}</dd>
+        <dt>{{ flow.tq.cur.kind === 'answer' ? T.askLabel : T.previewLabel }}</dt><dd class="m-term-preview">{{ flow.tq.cur.preview }}</dd>
       </dl>
       <div class="m-term-opts" role="group" :aria-label="T.optionLabel" v-if="flow.tq.cur.kind === 'answer'">
         <asn-button v-for="o in flow.tq.cur.options" :key="o.n" class="m-term-opt" :class="{ on: flow.tq.choice === o.n }" :aria-pressed="flow.tq.choice === o.n" :disabled="flow.tq.busy" @click="flow.tq.choice = o.n">{{ o.label }}</asn-button>
