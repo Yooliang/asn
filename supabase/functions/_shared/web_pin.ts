@@ -32,7 +32,7 @@ export function pinNeeded(d: Record<string, unknown>): Record<string, unknown> |
 type Reply = { status: number; body: Record<string, unknown>; bellTopics: string[]; dropLink?: DropLink };
 type Rpc = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
 
-const STATUS: Readonly<Record<string, number>> = { bad_request: 400, pin_weak: 400, not_owner: 403, pin_wrong: 403, not_found: 404, no_pin: 409, pin_exists: 409, pin_wait: 429 };
+const STATUS: Readonly<Record<string, number>> = { bad_request: 400, pin_weak: 400, not_owner: 403, pin_wrong: 403, not_found: 404, no_pin: 409, pin_exists: 409, pin_free: 409, pin_wait: 429 };
 const fail = (error: string, extra: Record<string, unknown> = {}): Reply => ({ status: STATUS[error] ?? 500, body: { error: error in STATUS ? error : "internal", ...extra }, bellTopics: [] });
 
 async function run(rpc: Rpc, fn: string, args: Record<string, unknown>): Promise<Reply> {
@@ -48,7 +48,7 @@ async function run(rpc: Rpc, fn: string, args: Record<string, unknown>): Promise
 }
 
 const MESSAGE: Readonly<Record<string, string>> = {
-  bad_request: "PIN 要是 6 位數字。", pin_weak: "這組太好猜，換一組，不要全部一樣或照順序。", not_owner: "這台設備不能設這個帳號的 PIN，請重新登入 ASN 再試。",
+  bad_request: "PIN 要是 6 位數字。", pin_weak: "這組太好猜，換一組，不要全部一樣或照順序。", not_owner: "這台設備不能設這個帳號的 PIN，請重新登入 ASN 再試。", pin_free: "用 LINE 登入的帳號不用設 PIN。",
 };
 
 const field = (body: unknown, k: string): unknown => (body && typeof body === "object" ? (body as Record<string, unknown>)[k] : undefined);

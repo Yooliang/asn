@@ -224,7 +224,8 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
   - `web_pin_set`（本文 `{ pin, old? }`）：第一次建立不用 `old`；已經有 PIN 要帶對的 `old` 才能改，改完其他網頁都鎖住。六位全一樣或照順序的回 400 `pin_weak`。`web_pin_open`（本文 `{ pin }`）：輸入對了，這筆登入就能用。`web_lock`：把這筆登入鎖住，不登出，常駐層的連線一起關掉，回 `pin`（同上三種）；不用 PIN 的帳號沒有這個欄位。
   - 錯了回 403 `pin_wrong`，`left` 是還剩幾次；連錯 5 次（`relay.web_pin_tries()`）要等 15 分鐘（`relay.web_pin_wait()`），回 429 `pin_wait`。次數照帳號算，換瀏覽器或重新登入都不會重算。
   - 有 PIN 的帳號，閒置只鎖住、不登出；總時長 14 天照舊要重新登入，登入後再輸入 PIN。網頁登入滿 10 個時，先收掉閒置的。
-  - 從 LINE 進來的帳號（`relay.line_identities` 裡有的）不用 PIN。
+  - 從 LINE 進來的帳號（`relay.line_identities` 裡有的）不用 PIN，也不能設：`web_pin_set`、`device_web_pin_set` 回 409 `pin_free`；閒置照原本的規則登出。先設了 PIN 才連上 LINE 的帳號也一樣。
+  - 把 `ASN_WEB_PIN` 拿掉以後，閒置的網頁下一次用到就登出，跟原本一樣；但設過 PIN 又沒再打開的那幾筆，設備頁與排程清理要到總時長 14 天才算登出。要馬上照舊就清空 `relay.web_pins`。
   - 忘記 PIN：到手機或電腦的設備頁設一組新的（`device_web_pin_set`，本文 `{ pin }`，跟其他設備頁動作同一條路線），設完所有網頁都鎖住，用新的 PIN 打開。`device_web_sessions` 與 `web_sessions_list` 帶 `pin: true` 表示後台有打開。
   - 後台只存雜湊（`_shared/web_pin.ts` 的 `pinHash`），不存、不記 PIN。
 - 電腦與手機的設備頁（一般路線：節點金鑰加本人簽章 `x-asn-user`）：`device_web_sessions`（清單）、`device_web_logout`（本文 `{ node }`，登出一筆）、`device_web_logout_all`（登出全部，不看本文）。後台函式 `asn_relay_device_web_logout(使用者, 送請求的節點, 節點, 是否全部)`：登出一筆要給節點、是否全部為否；登出全部不給節點、是否全部為是，兩者對不上回 bad_request，不會把登出一筆當成登出全部。送請求的節點必須是本人的、不是網頁節點，不然回 403 `not_owner`；網頁打設備頁的動作一律 403，網頁的憑證拿來當一般路線的簽章也一律 403。

@@ -149,6 +149,7 @@ drop function if exists relay.web_pin_try(uuid, text);
 drop function if exists relay.web_lock_sessions(uuid, uuid, boolean);
 drop function if exists relay.web_pin_state(uuid, timestamptz);
 drop function if exists relay.web_pin_held(uuid);
+drop function if exists relay.web_pin_free(uuid);
 drop function if exists relay.web_pin_wait();
 drop function if exists relay.web_pin_tries();
 alter table relay.web_sessions drop column if exists opened_at;

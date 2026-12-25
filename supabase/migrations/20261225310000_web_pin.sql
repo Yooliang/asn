@@ -25,10 +25,16 @@ as $function$
   select interval '15 minutes';
 $function$;
 
+create or replace function relay.web_pin_free(p_user uuid) returns boolean
+ language sql stable set search_path to ''
+as $function$
+  select exists (select 1 from relay.line_identities where user_id = p_user);
+$function$;
+
 create or replace function relay.web_pin_held(p_user uuid) returns boolean
  language sql stable set search_path to ''
 as $function$
-  select exists (select 1 from relay.web_pins where user_id = p_user);
+  select exists (select 1 from relay.web_pins where user_id = p_user) and not relay.web_pin_free(p_user);
 $function$;
 
 create or replace function relay.web_pin_state(p_user uuid, p_opened timestamptz) returns jsonb
@@ -36,7 +42,7 @@ create or replace function relay.web_pin_state(p_user uuid, p_opened timestamptz
 as $function$
 declare v_p relay.web_pins%rowtype;
 begin
-  if exists (select 1 from relay.line_identities where user_id = p_user) then
+  if relay.web_pin_free(p_user) then
     return '{}'::jsonb;
   end if;
   select * into v_p from relay.web_pins where user_id = p_user;
@@ -97,8 +103,8 @@ begin
 end;
 $function$;
 
-revoke all on function relay.web_pin_tries(), relay.web_pin_wait(), relay.web_pin_held(uuid), relay.web_pin_state(uuid, timestamptz), relay.web_pin_try(uuid, text), relay.web_lock_sessions(uuid, uuid, boolean) from public, anon, authenticated;
-grant execute on function relay.web_pin_tries(), relay.web_pin_wait(), relay.web_pin_held(uuid), relay.web_pin_state(uuid, timestamptz), relay.web_pin_try(uuid, text), relay.web_lock_sessions(uuid, uuid, boolean) to service_role;
+revoke all on function relay.web_pin_tries(), relay.web_pin_wait(), relay.web_pin_free(uuid), relay.web_pin_held(uuid), relay.web_pin_state(uuid, timestamptz), relay.web_pin_try(uuid, text), relay.web_lock_sessions(uuid, uuid, boolean) from public, anon, authenticated;
+grant execute on function relay.web_pin_tries(), relay.web_pin_wait(), relay.web_pin_free(uuid), relay.web_pin_held(uuid), relay.web_pin_state(uuid, timestamptz), relay.web_pin_try(uuid, text), relay.web_lock_sessions(uuid, uuid, boolean) to service_role;
 
 create or replace function public.asn_relay_web_pin(p_user uuid, p_session uuid, p_op text, p_hash text default null, p_old text default null)
  returns jsonb language plpgsql security definer set search_path to ''
@@ -127,6 +133,9 @@ begin
     end if;
     update relay.web_sessions set opened_at = now(), last_seen_at = now() where id = v_s.id;
     return v_r;
+  end if;
+  if relay.web_pin_free(p_user) then
+    return jsonb_build_object('error', 'pin_free');
   end if;
   if relay.web_pin_held(p_user) then
     if p_old is null then
@@ -159,6 +168,9 @@ begin
   end if;
   if not public.asn_user_owns_node(p_user, p_actor) or exists (select 1 from relay.nodes where id = p_actor and kind = 'web') then
     return jsonb_build_object('error', 'not_owner');
+  end if;
+  if relay.web_pin_free(p_user) then
+    return jsonb_build_object('error', 'pin_free');
   end if;
   perform pg_advisory_xact_lock(hashtext('web_touch:' || p_user::text));
   insert into relay.web_pins (user_id, pin_hash) values (p_user, p_hash)

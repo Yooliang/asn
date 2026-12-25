@@ -140,6 +140,25 @@ test('#7891 實跑：從 LINE 進來的帳號不用 PIN；別人的登入、登�
   assert.deepEqual(await b.op(S(1), 'set', PIN), { error: 'not_found' })
 })
 
+test('#7891 實跑：LINE 的帳號不能設 PIN，閒置照舊登出；先設好 PIN 才連上 LINE 的也一樣', { skip }, async () => {
+  const b = await boot()
+  const line = (u, c) => b.db.query(`insert into relay.line_identities(line_user_id, user_id, auth_email) values ($1, $2, $3)`, ['U' + c.repeat(32), u, `${c}@line.invalid`])
+  await line(U2, 'a')
+  assert.equal(await b.pinOf(S(9), H(9), U2), 'open')
+  assert.deepEqual(await b.op(S(9), 'set', PIN, null, U2), { error: 'pin_free' })
+  assert.deepEqual(await b.device(PIN, 'npc2', U2), { error: 'pin_free' })
+  assert.equal((await b.db.query('select 1 from relay.web_pins')).rows.length, 0)
+  await b.touch(S(1)); await b.op(S(1), 'set', PIN)
+  await line(U1, 'b')
+  assert.equal(await b.pinOf(S(1)), 'open')
+  assert.deepEqual(await b.op(S(1), 'set', NEW, PIN), { error: 'pin_free' })
+  for (const [s, h, u] of [[S(9), H(9), U2], [S(1), H(1), U1]]) {
+    await b.idle(s, '8 days')
+    assert.ok((await b.one(`public.asn_relay_web_sessions_list($1::uuid, $2::uuid)`, [u, s]))[0].signed_out_at)
+    assert.equal(await b.pinOf(s, h, u), 'signed_out')
+  }
+})
+
 test('#7891 實跑：後台沒打開時跟原本一樣：不回 PIN、閒置就登出；舊版後台少帶一個參數也照常', { skip }, async () => {
   const b = await boot()
   await b.device(PIN)

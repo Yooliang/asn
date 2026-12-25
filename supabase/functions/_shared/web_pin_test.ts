@@ -121,5 +121,7 @@ Deno.test("設備頁：清單說有沒有 PIN 可設；本人簽章才能設新�
   assertEquals((await dev(g.deps, "device_web_pin_set", { pin: "482913" }, null)).status, 401);
   assertEquals((await dev(g.deps, "device_web_pin_set", { pin: "111111" })).body.error, "pin_weak");
   assertEquals((await dev(g.deps, "device_web_pin_set", {})).status, 400);
+  const free = await dev(fake({ answer: { error: "pin_free" } }).deps, "device_web_pin_set", { pin: "482913" });
+  assertEquals([free.status, free.body.error, free.body.message], [409, "pin_free", "用 LINE 登入的帳號不用設 PIN。"]);
   assertEquals((await dev(fake({ pin: false }).deps, "device_web_pin_set", { pin: "482913" })).status, 400);
 });
