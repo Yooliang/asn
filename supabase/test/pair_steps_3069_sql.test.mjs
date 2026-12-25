@@ -14,7 +14,8 @@ const { open, skip, world } = await compatWorlds()
 const CLAIM = 'public.asn_relay_line_push_claim(text, bigint, integer)', CAPS = 'public.asn_relay_set_node_caps(text, jsonb)'
 const ACK = 'public.asn_relay_ack(text, uuid[])', UPGRADE = 'relay.group_build_upgrade(uuid, text, text, integer, text, text[])'
 const LIST = 'public.asn_relay_group_list(text, boolean, uuid)', WATCH = 'public.asn_relay_inbox_watch(boolean)'
-const FNS = [CLAIM, CAPS, ACK, UPGRADE, LIST, WATCH]
+const STATUS = 'public.asn_relay_sent_status(text, uuid[])'
+const FNS = [CLAIM, CAPS, ACK, UPGRADE, LIST, WATCH, STATUS]
 const ADDED = {
   [CLAIM]: [[" and rr.kind = 'group'"]],
   [CAPS]: [[", 'dm_sync'"]],
@@ -23,6 +24,8 @@ const ADDED = {
   [LIST]: [["r.kind = 'group' and "], [" and r.kind = 'group'"], ["\n    || case when p_owner then '{}'::jsonb else relay.pair_list_part(p_node, v_u) end"]],
   [WATCH]: [['relay.mail_waiting(r.id)', 'relay.messages where to_node = r.id and acked_at is null', 2], ['greatest((select max(', '(select max('],
     [', relay.pair_last_ack(r.id, u.to_agent)) as', ' as'], ['(exists (select', 'exists (select'], ['\n                   or relay.pair_last_ack(r.id, u.to_agent) is not null)']],
+  [STATUS]: [["'replied_at', least((", "'replied_at', ("], ['), relay.dm_replied(m.id))', ')'], [' || relay.pair_sent_status(p_node, p_ids)'],
+    ['\n    and not (relay.dm_rooms_on_node(p_node) and exists (select 1 from relay.dm_legacy_ids l where l.legacy_id = m.id))']],
 }
 const body = (db, fn) => one(db, 'select prosrc from pg_proc where oid = $1::regprocedure', [fn])
 const bodies = async db => Object.fromEntries(await Promise.all(FNS.map(async fn => [fn, await body(db, fn)])))
@@ -46,10 +49,11 @@ const swap = (s, a, b) => { assert.equal(s.split(a).length, 2, a); return s.repl
 const other = (s, fn) => {
   if (fn === LIST && s.includes(mainScan)) return swap(swap(s, mainScan, ownScan), /on true\n  where r\.archived_at is null\n[^;]+?\n    \);\n/.exec(s)[0], 'on true;\n')
   if (fn === WATCH && s.includes("v_mins || ' 分鐘。")) return s.replaceAll("v_mins || ' 分鐘。", "relay.wait_text(v_mins) || '。")
+  if (fn === STATUS) return swap(s, 'where r.reply_to = m.id\n', "where r.reply_to = m.id\n            and coalesce(r.kind, '') not like 'notice:%'\n")
   return swap(s, '\nbegin\n', '\nbegin\n  perform 1;\n')
 }
 
-test('#3069 六支既有函式在現有那一版上各多一步：別張先改過的原樣留著、重跑不再加、回復檔只拿掉自己加的、換行是 CRLF 也接得上', { skip }, async () => {
+test('#3069 七支既有函式在現有那一版上各多一步：別張先改過的原樣留著、重跑不再加、回復檔只拿掉自己加的、換行是 CRLF 也接得上', { skip }, async () => {
   const { db } = await open({ upto: STEPS })
   const before = await bodies(db)
   await db.exec(up)
@@ -85,6 +89,7 @@ for (const [fn, from, to] of [
   [UPGRADE, 'if v_n > 0 then', 'if v_n >= 1 then'],
   [LIST, ') x)) end;', ')x)) end;'],
   [WATCH, 'group by to_agent) u', 'group by to_agent ) u'],
+  [STATUS, 'min(r.created_at)', 'max(r.created_at)'],
 ]) {
   test(`#3069 接不上去時整支停下，不會默默漏掉：${fn.replace(/\(.*/, '')}`, { skip }, async () => {
     const { db } = await open({ upto: STEPS })

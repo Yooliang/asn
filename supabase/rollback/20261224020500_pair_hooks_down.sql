@@ -2,32 +2,6 @@ begin;
 
 set local lock_timeout = '5s';
 
-create or replace function public.asn_relay_sent_status(p_node text, p_ids uuid[])
-returns jsonb
-language sql
-security definer
-set search_path = ''
-as $function$
-  select coalesce(
-    jsonb_agg(
-      jsonb_build_object(
-        'id', m.id,
-        'delivered_at', m.delivered_at,
-        'acked_at', m.acked_at,
-        'replied_at', (
-          select min(r.created_at)
-          from relay.messages r
-          where r.reply_to = m.id
-        )
-      )
-    ),
-    '[]'::jsonb
-  )
-  from relay.messages m
-  where m.from_node = p_node
-    and m.id = any(coalesce(p_ids, array[]::uuid[]));
-$function$;
-
 create or replace function public.asn_relay_attach_access(p_node text, p_id uuid)
  returns jsonb
  language plpgsql

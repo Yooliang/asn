@@ -9,7 +9,7 @@ import { dmFixture, rpcOf, one, all, U1, U2, T1, PHN, PC, W1, W2, P1, P2 } from 
 closeAtEnd()
 const HOOKS = '20261224020500_pair_hooks.sql'
 const FIRST = '20261224020000_dm_identity.sql'
-const SUCCEED = '20261224476000_pair_succeed.sql', STEPS = '20261226030000_pair_steps.sql'
+const SUCCEED = '20261224476000_pair_succeed.sql', COMPAT = '20261226010000_pair_compat.sql', STEPS = '20261226030000_pair_steps.sql'
 const STACK_END = '20261224030000'
 const downOf = f => readMigration(`../rollback/${f.replace('.sql', '_down.sql')}`)
 const mig = readMigration(HOOKS), down = downOf(HOOKS)
@@ -17,9 +17,6 @@ const succeed = readMigration(SUCCEED), succeedDown = downOf(SUCCEED)
 const { open, skip } = await dmFixture()
 
 const EDITS = {
-  'public.asn_relay_sent_status': [
-    [' || relay.pair_sent_status(p_node, p_ids)', ''],
-    ['\n    and not (relay.dm_rooms_on_node(p_node) and exists (select 1 from relay.dm_legacy_ids l where l.legacy_id = m.id))', '']],
   'public.asn_relay_attach_access': [['  if not v_ok and a.message_id is null and a.room_id is not null and a.tenant_id is not distinct from v_t then\n    v_ok := relay.pair_attach_ok(p_node, a.room_id);\n  end if;\n', '']],
   'public.asn_relay_asn_presence_set': [[' || relay.dm_state(p_node);', ';']],
 }
@@ -37,7 +34,7 @@ function lastBody(name) {
   }
 }
 
-test('#3069 靜態：三支既有函式以最後一版為底，只多兩人對話的分支；回復檔換回上一版', () => {
+test('#3069 靜態：兩支既有函式以最後一版為底，只多兩人對話的分支；回復檔換回上一版', () => {
   assert.equal([...mig.matchAll(/create or replace function/gi)].length, Object.keys(EDITS).length)
   for (const [name, cuts] of Object.entries(EDITS)) {
     let now = fnOf(mig, name)
@@ -100,7 +97,7 @@ async function world(db) {
 
 test('#3069 開關關著：寄讀群組、一對一、附件、送達狀態、在線回報、接班、撤銷的結果和套用前逐字相同', { skip }, async () => {
   const old = await open({ upto: FIRST }), now = await open({ upto: STACK_END })
-  for (const sql of [succeed, readMigration(STEPS)]) await now.db.exec(sql)
+  for (const sql of [succeed, readMigration(COMPAT), readMigration(STEPS)]) await now.db.exec(sql)
   const a = await world(old.db), b = await world(now.db)
   assert.ok(a.length > 3000)
   assert.equal(b, a)
@@ -115,9 +112,9 @@ test('#3069 還原驗證：在線回報與群組列表不看開關 → 上面那
 })
 
 test('#3069 開關打開：送達狀態新舊兩邊都查得到、同一則不重複', { skip }, async () => {
-  const { db, rpc } = await open({ upto: '20261224020600' })
-  await rpc('asn_relay_dm_rooms_set', { p_user: U1, p_on: true })
+  const { db, rpc } = await open()
   const old = await rpc('asn_relay_send', { p_from_node: W1, p_from_agent: 'p01', p_to_node: W2, p_to_agent: 'p02', p_body: '舊路徑', p_reply_to: null })
+  await rpc('asn_relay_dm_rooms_set', { p_user: U1, p_on: true })
   const { room } = await rpc('asn_relay_pair_open', { p_node: W1, p_label: 'p01', p_signed_user: null, p_peer_person: true, p_peer_partner: null, p_peer_node: null, p_peer_label: null })
   const s = await rpc('asn_relay_pair_post', { p_node: W1, p_label: 'p01', p_signed_user: null, p_room: room, p_body: '新路徑' })
   const ids = async () => (await rpc('asn_relay_sent_status', { p_node: W1, p_ids: [old.id, s.id] })).map(x => x.id).sort()

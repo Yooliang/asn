@@ -9,7 +9,7 @@ import { bare, compatWorlds, fnOf, lastBody, PC_WIN, PHONE_WIN, rowIds, tick } f
 import { one, all, U1, U2, T1, PHN, PC, W1, W2, WEB, CLD, Q2, QW, P1, P2, ME, AI1, AI2 } from './_dm_fixture.mjs'
 
 closeAtEnd()
-const BASE = '20261226010000_pair_compat.sql', IDX = '20261226010100_room_messages_reply_legacy_idx.sql', HOOKS = '20261226010200_pair_compat_hooks.sql'
+const BASE = '20261226010000_pair_compat.sql', IDX = '20261226010100_room_messages_reply_legacy_idx.sql', HOOKS = '20261226010200_pair_compat_hooks.sql', STEPS = '20261226030000_pair_steps.sql'
 const downOf = f => readMigration(`../rollback/${f.replace('.sql', '_down.sql')}`)
 const { open, skip, world } = await compatWorlds()
 const uuid = () => crypto.randomUUID()
@@ -460,12 +460,12 @@ for (const [what, file, from, to, reds] of [
   ['只看不收', HOOKS, 'if relay.dm_rooms_on_node(p_node) then\n    return relay.dm_peek', 'if true then\n    return relay.dm_peek', ['只看不收']],
   ['往來記錄', HOOKS, 'v_on boolean := relay.dm_rooms_on_node(p_node);', 'v_on boolean := true;', ['往來記錄']],
   ['確認數', BASE, 'return case when relay.dm_rooms_on_node(p_node) then v_n else 0 end;', 'return v_n;', ['整台確認數', '指定視窗確認數']],
-  ['送達狀態', HOOKS, 'and not (relay.dm_rooms_on_node(p_node) and exists (select 1 from relay.dm_legacy_ids l where l.legacy_id = m.id));', 'and not exists (select 1 from relay.dm_legacy_ids l where l.legacy_id = m.id);', ['送達狀態']],
+  ['送達狀態', STEPS, 'and not (relay.dm_rooms_on_node(p_node) and exists (select 1 from relay.dm_legacy_ids l where l.legacy_id = m.id));', 'and not exists (select 1 from relay.dm_legacy_ids l where l.legacy_id = m.id);', ['送達狀態']],
 ]) {
   test(`#3069 還原驗證：${what}不看開關 → 上面對應的幾項要紅`, { skip }, async () => {
     const mutate = { [file]: s => {
       assert.equal(s.split(from).length, 2, what)
-      return s.replace(from, () => to).replace(/alter table relay\.room_messages add column [^;]+;/, '')
+      return (file === STEPS ? downOf(STEPS) : '') + s.replace(from, () => to).replace(/alter table relay\.room_messages add column [^;]+;/, '')
     } }
     for (const name of reds) {
       const w = await world({ on: false, mutate })
@@ -561,12 +561,12 @@ test('#3069 還原驗證：不看開關就走新路 → 上面那項要紅', { s
 })
 
 const REDEFINED = ['asn_chat_history', ...['ack_agent', 'attach_bind', 'attach_for', 'attach_missing', 'chat_note', 'inbox', 'inbox_agent', 'inbox_peek', 'push_recipient_mail',
-  'send', 'send_idem', 'send_lookup', 'send_voice', 'sent_quota', 'sent_status'].map(n => `asn_relay_${n}`)]
+  'send', 'send_idem', 'send_lookup', 'send_voice', 'sent_quota'].map(n => `asn_relay_${n}`)]
 const CHANGED_LINES = [
-  "  select jsonb_build_object('id', m.id)", '   limit 1;', '      where a.id = s.x and a.owner_node = p_node and a.message_id = p_message_id', "        'replied_at', (", '        )',
+  "  select jsonb_build_object('id', m.id)", '   limit 1;', '      where a.id = s.x and a.owner_node = p_node and a.message_id = p_message_id',
   "          and created_at > now() - interval '1 hour') >= 20 then"]
 
-test('#3069 靜態：舊動作的函式以最後一版為底只加行，改掉的只有六行；回復檔換回上一版', () => {
+test('#3069 靜態：舊動作的函式以最後一版為底只加行，改掉的只有四行；回復檔換回上一版', () => {
   const mig = readMigration(HOOKS), down = downOf(HOOKS), gone = []
   assert.deepEqual([...mig.matchAll(/create or replace function public\.(\w+)\(/gi)].map(m => m[1]).sort(), REDEFINED)
   for (const n of REDEFINED) {

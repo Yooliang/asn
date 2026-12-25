@@ -346,33 +346,6 @@ begin
 end;
 $function$;
 
-create or replace function public.asn_relay_sent_status(p_node text, p_ids uuid[])
-returns jsonb
-language sql
-security definer
-set search_path = ''
-as $function$
-  select coalesce(
-    jsonb_agg(
-      jsonb_build_object(
-        'id', m.id,
-        'delivered_at', m.delivered_at,
-        'acked_at', m.acked_at,
-        'replied_at', (
-          select min(r.created_at)
-          from relay.messages r
-          where r.reply_to = m.id
-        )
-      )
-    ),
-    '[]'::jsonb
-  ) || relay.pair_sent_status(p_node, p_ids)
-  from relay.messages m
-  where m.from_node = p_node
-    and m.id = any(coalesce(p_ids, array[]::uuid[]))
-    and not (relay.dm_rooms_on_node(p_node) and exists (select 1 from relay.dm_legacy_ids l where l.legacy_id = m.id));
-$function$;
-
 create or replace function public.asn_chat_history(p_user uuid, p_node text, p_partner_node text, p_partner_agent text, p_limit integer default 100, p_partner_id text default null::text, p_before timestamptz default null)
  returns jsonb
  language plpgsql

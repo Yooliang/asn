@@ -32,14 +32,23 @@ begin
         array[E'\n      ) x)) end;\n'],
         array[E'\n      ) x)) end\n    || case when p_owner then ''{}''::jsonb else relay.pair_list_part(p_node, v_u) end;\n']),
       ('public.asn_relay_inbox_watch(boolean)', 'relay.mail_waiting(', 2,
-        array[E' from relay.messages where to_node = r.id and acked_at is null group by to_agent) u\n'],
-        array[E' from relay.mail_waiting(r.id) group by to_agent) u\n']),
+        array[E' from relay.messages where to_node = r.id and acked_at is null group by to_agent) u\n', E' from relay.messages q where q.to_node = r.id and q.acked_at is null\n                       and (q.to_partner_id is null'],
+        array[E' from relay.mail_waiting(r.id) group by to_agent) u\n', E' from relay.mail_waiting(r.id) q\n                     where (q.to_partner_id is null']),
       ('public.asn_relay_inbox_watch(boolean)', ', relay.pair_last_ack(r.id, u.to_agent)) as last_ack', 1,
         array[E' (select max(m.acked_at) from relay.messages m\n                   where m.to_node = r.id and m.acked_at > now() - interval ''7 days'' and m.to_agent is not distinct from u.to_agent) as last_ack\n'],
         array[E' greatest((select max(m.acked_at) from relay.messages m\n                   where m.to_node = r.id and m.acked_at > now() - interval ''7 days'' and m.to_agent is not distinct from u.to_agent), relay.pair_last_ack(r.id, u.to_agent)) as last_ack\n']),
       ('public.asn_relay_inbox_watch(boolean)', 'relay.pair_last_ack(r.id, u.to_agent) is not null', 1,
         array[E' and exists (select 1 from relay.messages m\n                              where m.to_node = r.id and m.acked_at > now() - interval ''7 days'' and m.to_agent is not distinct from u.to_agent)\n'],
-        array[E' and (exists (select 1 from relay.messages m\n                              where m.to_node = r.id and m.acked_at > now() - interval ''7 days'' and m.to_agent is not distinct from u.to_agent)\n                   or relay.pair_last_ack(r.id, u.to_agent) is not null)\n'])
+        array[E' and (exists (select 1 from relay.messages m\n                              where m.to_node = r.id and m.acked_at > now() - interval ''7 days'' and m.to_agent is not distinct from u.to_agent)\n                   or relay.pair_last_ack(r.id, u.to_agent) is not null)\n']),
+      ('public.asn_relay_sent_status(text, uuid[])', 'relay.dm_replied(', 1,
+        array[E'        ''replied_at'', (\n          select min(r.created_at)\n          from relay.messages r\n          where r.reply_to = m.id\n        )\n', E'        ''replied_at'', (\n          select min(r.created_at)\n          from relay.messages r\n          where r.reply_to = m.id\n            and coalesce(r.kind, '''') not like ''notice:%''\n        )\n'],
+        array[E'        ''replied_at'', least((\n          select min(r.created_at)\n          from relay.messages r\n          where r.reply_to = m.id\n        ), relay.dm_replied(m.id))\n', E'        ''replied_at'', least((\n          select min(r.created_at)\n          from relay.messages r\n          where r.reply_to = m.id\n            and coalesce(r.kind, '''') not like ''notice:%''\n        ), relay.dm_replied(m.id))\n']),
+      ('public.asn_relay_sent_status(text, uuid[])', 'relay.pair_sent_status(', 1,
+        array[E'\n  )\n  from relay.messages m\n'],
+        array[E'\n  ) || relay.pair_sent_status(p_node, p_ids)\n  from relay.messages m\n']),
+      ('public.asn_relay_sent_status(text, uuid[])', 'relay.dm_legacy_ids', 1,
+        array[E' and m.id = any(coalesce(p_ids, array[]::uuid[]));\n'],
+        array[E' and m.id = any(coalesce(p_ids, array[]::uuid[]))\n    and not (relay.dm_rooms_on_node(p_node) and exists (select 1 from relay.dm_legacy_ids l where l.legacy_id = m.id));\n'])
     ) s(fn, mark, times, was, now_is)
   loop
     v_def := replace(pg_catalog.pg_get_functiondef(r.fn::regprocedure), E'\r', '');
