@@ -68,6 +68,10 @@ jobs:
           persist-credentials: false
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
+      - name: 開跑前檢查機器工具
+        if: ${{ github.event_name != 'workflow_run' }}
+        run: bash "$GITHUB_WORKSPACE/ci/check-runner-tools.sh"
+
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'

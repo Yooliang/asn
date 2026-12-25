@@ -78,3 +78,26 @@ test('#6827 兩個外殼都接上：合併分頁與分開視窗都把讀不到�
   assert.match(open, /c\.op === 'room-retry'\) \{ if \(isRoomChat\(c\.id\)\) await retryRoom\(c\.id\) \}/)
   assert.match(open, /export async function retryRoom\(id\) \{\n  await hub\.read\(roomIdOf\(id\), \{ force: true \}\)\n  pushLog\(id\)/)
 })
+
+test('#7760 沒傳出去的那一行留在當時的位置，之後的訊息排在它下面', () => {
+  const hub = hubOf()
+  const row = (seq, text) => ({ k: 'them', seq, text })
+  hub.noteFail('g1', 'send_failed', '一')
+  assert.equal(hub.view('g1').length, 1, '還沒有訊息時也看得到')
+  hub.st.logs.g1 = [row(4, '早安')]
+  hub.noteFail('g1', 'send_failed', '二')
+  assert.match(hub.view('g1').at(-1).text, /二/)
+  hub.st.logs.g1 = [row(4, '早安'), row(5, '收到'), row(6, '好')]
+  const order = hub.view('g1').map(e => e.seq ?? (/一/.test(e.text) ? 'fail-1' : 'fail-2'))
+  assert.deepEqual(order, ['fail-1', 4, 'fail-2', 5, 6])
+})
+
+test('#7760 還沒讀進來的群組：失敗那一行排在原本的最後一則後面，不會跑到最上面', async () => {
+  const hub = hubOf({ readFail: 1 })
+  await hub.refresh()
+  const last = hub.raw('g1').last_seq
+  assert.ok(last > 0)
+  hub.noteFail('g1', 'send_failed', '一')
+  hub.st.logs.g1 = [{ k: 'them', seq: last, text: '早安' }, { k: 'them', seq: last + 1, text: '好' }]
+  assert.deepEqual(hub.view('g1').map(e => e.seq ?? 'fail'), [last, 'fail', last + 1])
+})

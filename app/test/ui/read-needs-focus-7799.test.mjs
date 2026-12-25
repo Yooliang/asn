@@ -93,7 +93,7 @@ test('接線守門：算不算讀了問「在不在看」，回到視窗時兩�
   assert.ok(l.includes('watched: rid => chatWatchedId(roomChatId(rid))'))
   assert.ok(l.includes('chatWatchedId = chatSeenBy(() => windowApi.mainWatched(), id => windowApi.chatWatched(id))'), '整合問主視窗、分離問那段對話自己的視窗')
   assert.ok(l.includes("window.addEventListener('focus', readActive)"), '整合模式回到主視窗')
-  assert.ok(l.includes("c.op === 'read') readNow(c.id)"), '分離的對話視窗回到前面')
+  assert.ok(l.includes("c.op === 'read') { readNow(c.id); "), '分離的對話視窗回到前面')
   assert.match(fs.readFileSync(new URL('../../ui/pages/list/chat-open.mjs', import.meta.url), 'utf8'), /import \{[^}]*\breadNow\b[^}]*\} from '\.\/core-roster\.mjs'/)
   assert.ok(/readNow = id => \{[^}]*core\.markRead\([^}]*hub\.read\(roomIdOf\(id\), \{ mark: true \}/s.test(l), '一對一和群組都標')
 })
