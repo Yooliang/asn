@@ -18,7 +18,7 @@ pub(super) fn login(home: &Path, uuid: &str, email: &str, tag: &str) {
 pub(super) fn setup() -> tempfile::TempDir {
     tempfile::tempdir().unwrap()
 }
-fn read(p: PathBuf) -> String {
+pub(super) fn read(p: PathBuf) -> String {
     fs::read_to_string(p).unwrap()
 }
 pub(super) fn dir_of(h: &Path, email: &str) -> PathBuf {
@@ -34,7 +34,7 @@ pub(super) fn fake_who(c: &[u8]) -> Lookup {
         None => Lookup::Failed,
     }
 }
-fn sw(h: &Path, email: &str) -> R<SwitchOutcome> {
+pub(super) fn sw(h: &Path, email: &str) -> R<SwitchOutcome> {
     switch_impl(h, email, Fault::None, &fake_who)
 }
 pub(super) fn emails(h: &Path) -> Vec<String> {
@@ -628,7 +628,7 @@ fn away_with(h: &Path, away: Lookup) {
 fn back_with(h: &Path, back: Lookup) -> R<SwitchOutcome> {
     switch_impl(h, "a@x.test", Fault::None, &|c| if tag_of(c) == "A2" { back.clone() } else { fake_who(c) })
 }
-fn quar(h: &Path) -> PathBuf {
+pub(super) fn quar(h: &Path) -> PathBuf {
     dir_of(h, "a@x.test").join(QUAR)
 }
 fn acct_a() -> Lookup {
@@ -649,13 +649,11 @@ fn 隔離檔_切走查詢逾時或失敗_存成隔離檔_正式那份不動() {
 }
 
 #[test]
-fn 隔離檔_切走時_401_或不符_不存隔離檔() {
-    for l in [Lookup::Unauthorized, Lookup::Account { uuid: "u-b".into(), email: "b@x.test".into() }] {
-        let d = setup();
-        let h = d.path();
-        away_with(h, l);
-        assert!(!quar(h).exists());
-    }
+fn 隔離檔_切走時不符_不存隔離檔() {
+    let d = setup();
+    let h = d.path();
+    away_with(h, Lookup::Account { uuid: "u-b".into(), email: "b@x.test".into() });
+    assert!(!quar(h).exists());
 }
 
 #[test]
@@ -670,15 +668,13 @@ fn 隔離檔_切回時相符_改用隔離檔並轉正() {
 }
 
 #[test]
-fn 隔離檔_切回時不符或_401_刪掉_用正式那份() {
-    for l in [Lookup::Account { uuid: "u-b".into(), email: "b@x.test".into() }, Lookup::Unauthorized] {
-        let d = setup();
-        let h = d.path();
-        away_with(h, Lookup::Timeout);
-        back_with(h, l).unwrap();
-        assert_eq!(read(cred_path(h)), cred("A1"));
-        assert!(!quar(h).exists(), "查到不符就刪掉");
-    }
+fn 隔離檔_切回時不符_刪掉_用正式那份() {
+    let d = setup();
+    let h = d.path();
+    away_with(h, Lookup::Timeout);
+    back_with(h, Lookup::Account { uuid: "u-b".into(), email: "b@x.test".into() }).unwrap();
+    assert_eq!(read(cred_path(h)), cred("A1"));
+    assert!(!quar(h).exists(), "查到不符就刪掉");
 }
 
 #[test]

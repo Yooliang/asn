@@ -57,7 +57,7 @@ const ERROR_TEXT: Record<string, string> = {
   own_invite: "不能接受自己發出的邀請",
   already_member: "你已經在這個群組裡了",
   no_account: "請先登入 ASN 並建立帳號",
-  host_must_transfer: "你是主持人，群組裡還有其他真人，請先請他們離開或封存群組",
+  host_must_transfer: "你是主持人，群組裡還有其他真人，要先把他們移出群組，才能退出",
   already_decided: "這個請求已經處理過了",
   expired: "這個請求已過期",
   no_host: "這個群組找不到主持人",

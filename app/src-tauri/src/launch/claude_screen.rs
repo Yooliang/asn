@@ -23,6 +23,7 @@ pub enum ClaudeScreenKind {
     HeldMessage,
     SwitchModel,
     LoginCode,
+    FirstRun,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,6 +65,7 @@ pub(crate) const TRUST_NO: &str = "No, exit";
 pub(crate) const TRUST_YES: &str = "Yes, I trust this folder";
 pub(crate) const BYPASS_YES: &str = "Yes, I accept";
 pub(crate) const TRUST_QUESTION: &str = "Quick safety check";
+const TRUST_TITLE: &str = "Trust this folder?";
 pub(crate) const BYPASS_QUESTION: &str = "Bypass Permissions mode";
 const EXTERNAL_TITLE: &str = "Allow external CLAUDE.md file imports?";
 const EXTERNAL_NO: &str = "No, disable external imports";
@@ -207,6 +209,9 @@ pub fn classify(text: &str) -> Option<ClaudeScreen> {
     }
     if input_box_at_bottom(lines) {
         return notice_above_input(lines);
+    }
+    if first_run(text).is_some() {
+        return Some(screen(ClaudeScreenKind::FirstRun, "", vec![ClaudeOption { n: 1, label: FIRST_RUN_BUTTON.to_string() }], 0, None, None));
     }
     if let Some(p) = plan_screen(text) {
         return Some(screen(ClaudeScreenKind::PlanApproval, "", p.options, p.cursor, None, None));
@@ -541,7 +546,7 @@ fn judge(m: Menu, single_cursor: bool, context: &str, confirm_footer: bool) -> C
     if !single_cursor {
         return attention(m);
     }
-    if !m.numbered && labels.len() == 2 && labels.contains(&TRUST_NO) && labels.contains(&TRUST_YES) && context.contains(TRUST_QUESTION) {
+    if !m.numbered && labels.len() == 2 && labels.contains(&TRUST_NO) && labels.contains(&TRUST_YES) && (context.contains(TRUST_QUESTION) || context.lines().any(|l| l.trim() == TRUST_TITLE)) {
         let (allow, deny) = (n_of(TRUST_YES), n_of(TRUST_NO));
         return screen(ClaudeScreenKind::TrustFolder, &m.question, m.options, m.cursor, allow, deny);
     }
@@ -721,11 +726,20 @@ mod other_account_tests;
 #[allow(unused_imports)]
 pub use self::other_account::{OtherAccountMenu, OtherAccountScreen, other_account_menu, other_account_screen, other_account_unseen};
 use self::other_account::{OTHER_ACCOUNT_HEADS, other_account_choices};
+mod first_run;
+#[cfg(test)]
+mod first_run_tests;
+pub use self::first_run::FIRST_RUN_BUTTON;
+use self::first_run::{first_run, first_run_text};
 mod plan;
 #[cfg(test)]
 mod plan_tests;
+#[cfg(test)]
+mod new_ask_tests;
 #[allow(unused_imports)]
 pub use self::plan::{PlanScreen, plan_screen, plan_text};
+#[cfg(test)]
+mod held_hint_tests;
 #[allow(unused_imports)]
 use self::held::{HELD_BODY_HEAD, HELD_BODY_LINE_MAX, HELD_BODY_MAX_LINES, HELD_CLAIMS, HELD_RULE, HELD_SENDER_MAX, HELD_TOTAL_TAIL, cap_chars, held_options, held_phone_text, held_total_lines};
 #[allow(unused_imports)]
@@ -735,4 +749,4 @@ use self::phone::{FULL_LABEL_MAX, hide_cursor, usage_phone_label};
 #[allow(unused_imports)]
 pub use self::phone::{FullOption, OptionKind, PHONE_ALLOW_ONCE, PHONE_DENY, PHONE_HELD_DELIVER, PHONE_HELD_DENY, PHONE_USAGE_STOP, PHONE_USAGE_WAIT, LOGIN_ASKABLE, LOGIN_BUTTON, LOGIN_CODE_KIND, LOGIN_CODE_PHONE_TEXT, LOGIN_COMMAND, LOGIN_PHONE_TEXT, goes_to_phone, goes_to_window_ask, login_needs_command, option_kind_code, phone_options, phone_options_full, phone_text};
 #[allow(unused_imports)]
-use self::question::{QuestionBox, is_free_input_row, multi_question, question_box, question_row};
+use self::question::{QuestionBox, is_free_input_row, multi_question, question_box, question_row, without_bar};
