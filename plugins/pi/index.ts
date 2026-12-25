@@ -5,7 +5,7 @@ import { dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
-import { ASN_NAME_ENTRY, ackEntry, asnNameFrom, formatInjection, nextEntries, pruneDone, removeWindow, resolveWindowName, usageTotalsOf, validSessionId, windowRecord, writeWindow } from './inbox.mjs'
+import { ASN_NAME_ENTRY, ackEntry, asnNameFrom, formatInjection, nextEntries, pruneDone, removeWindow, resolveWindowName, turnError, usageTotalsOf, validSessionId, windowRecord, writeWindow } from './inbox.mjs'
 import { nextRequests, pickModel, pruneControl, writeResult } from './control.mjs'
 import { buildSendArgv, guardAsnSendInput, guardBash, resolveConfig, runSend } from './lib.mjs'
 
@@ -104,6 +104,9 @@ function registerInbox(pi: ExtensionAPI) {
   const seen = new Set<string>()
   const announced = new Set<string>()
   const seenControl = new Set<string>()
+  let mail = ''
+  let error = ''
+  let failedMails: { mail: string; error: string }[] = []
   let controlBusy = false
   let asnName: { name: string; sessionWins: boolean } | null = null
 
@@ -129,7 +132,7 @@ function registerInbox(pi: ExtensionAPI) {
     beat = () => {
       try {
         const name = resolveWindowName({ env: process.env, sessionName: pi.getSessionName(), cwd: ctx.cwd, asn: asnName })
-        writeWindow(windowsDir, windowRecord({ sessionId: id, name, pid: process.pid, cwd: ctx.cwd, state, model: ctx.model?.id, provider: ctx.model?.provider, context: contextOf(ctx), totals: totalsOf(ctx), at: Date.now() }))
+        writeWindow(windowsDir, windowRecord({ sessionId: id, name, pid: process.pid, cwd: ctx.cwd, state, model: ctx.model?.id, provider: ctx.model?.provider, context: contextOf(ctx), totals: totalsOf(ctx), error, failedMails, at: Date.now() }))
       } catch {}
     }
     const poll = () => {
@@ -144,6 +147,7 @@ function registerInbox(pi: ExtensionAPI) {
             { customType: 'asn-mail', content: formatInjection(e), display: true, details: { id: e.id } },
             { triggerTurn: true },
           )
+          mail = e.id
           ackEntry(inboxDir, id, e.id)
           if (!announced.has(e.id)) note(`ASN 來信 ${e.id.slice(0, 8)}`)
         }
@@ -204,10 +208,16 @@ function registerInbox(pi: ExtensionAPI) {
 
   pi.on('agent_start', async () => {
     state = 'busy'
+    error = ''
     beat()
+  })
+  pi.on('agent_end', async (event) => {
+    error = turnError(event.messages)
   })
   pi.on('agent_settled', async () => {
     state = 'idle'
+    if (error && mail) failedMails = [...failedMails, { mail, error }].slice(-10)
+    mail = ''
     beat()
   })
   pi.on('session_shutdown', async () => stop())
