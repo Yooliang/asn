@@ -45,3 +45,24 @@ fn _7846_本人打的字裡有一樣的標記不算做完() {
     let text = REAL.lines().take(third).map(str::to_string).chain([typed.to_string()]).collect::<Vec<_>>().join("\n");
     assert_eq!(running_subagents(&text, 0).len(), 3);
 }
+
+#[test]
+fn _7846_同一行記了兩次_同一個只列一次() {
+    let third = line_of("a2493d8a9e2e6edcf", 0);
+    let once: Vec<&str> = REAL.lines().take(third).collect();
+    let started: Vec<&str> = once.iter().copied().filter(|l| l.contains("\"tool_use\"")).collect();
+    assert!(!started.is_empty());
+    let twice = started.iter().copied().chain(once.iter().copied()).collect::<Vec<_>>().join("\n");
+    assert_eq!(running_subagents(&twice, 0).len(), 3);
+    let resumed = line_of("resumedAgentId", 0);
+    let again = REAL.lines().take(resumed).chain(REAL.lines().nth(resumed - 1)).collect::<Vec<_>>().join("\n");
+    assert_eq!(running_subagents(&again, 0).len(), 1);
+}
+
+#[test]
+fn _7846_做完的通知直接記成一則訊息也算做完() {
+    let third = line_of("a2493d8a9e2e6edcf", 0);
+    let told = json!({ "type": "user", "origin": { "kind": "task-notification" }, "message": { "content": "<task-notification>\n<task-id>a81988d88491499c0</task-id>" } });
+    let text = REAL.lines().take(third).map(str::to_string).chain([told.to_string()]).collect::<Vec<_>>().join("\n");
+    assert_eq!(running_subagents(&text, 0).into_iter().map(|r| r.description).collect::<Vec<_>>(), ["Check part 2", "Check part 3"]);
+}
