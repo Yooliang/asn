@@ -8,6 +8,8 @@ import { launchFailedNoticeText } from '../../ui/lib/partner/partner-launch-noti
 import { remoteUpdateView } from '../../ui/lib/update/remote-update.mjs'
 import { fetchView } from '../../ui/lib/mobile/mobile-device-login.mjs'
 import { ENTRY_TEXT } from '../../ui/lib/account/auth-words.mjs'
+import { opProgressView } from '../../ui/lib/partner/partner-ops.mjs'
+import { launchProgressView, FAIL_PREFIX } from '../../ui/lib/mobile/mobile-launch.mjs'
 
 const root = new URL('../../../', import.meta.url).pathname
 const read = rel => fs.readFileSync(root + rel, 'utf8').replace(/\r\n/g, '\n')
@@ -56,12 +58,14 @@ test('#7028 沒有句子再叫人執行 asn-bridge remote on 打開遠端管理�
   assert.deepEqual(hits, [])
 })
 
-test('#7028 舊版那台送來的四種舊句子，新版畫面都換成新句子：不開放原因、開夥伴失敗、更新結果、手機授權', () => {
+test('#7028 舊版那台送來的四種舊句子，新版畫面都換成新句子：不開放原因、開夥伴失敗、更新結果、手機授權、重開恢復失敗、開新夥伴進度', () => {
   assert.equal(closedReasonOf({ launch_closed_reason: OLD.closedNoConsent }), `這台設備不開放開新夥伴：${HEADLESS_ON_HINT}`)
   assert.equal(launchFailedNoticeText('甲', OLD.noConfig).body, `「甲」沒有成功啟動。\n${NEW.noConfig}\n詳細原因可以看記錄檔。`)
   assert.equal(launchFailedNoticeText('甲', OLD.noWezterm).body, `「甲」沒有成功啟動。\n${NEW.noWezterm}\n詳細原因可以看記錄檔。`)
   assert.equal(remoteUpdateView({ N: { state: 'failed', detail: OLD.notManaged } }, 'N', true).title, NEW.notManaged)
   assert.equal(fetchView({ state: 'waiting', status: 'failed', detail: OLD.notManagedText }, 'claude').text, NEW.notManagedText)
+  for (const op of ['restart', 'resume']) assert.equal(opProgressView({ op, status: 'failed', detail: OLD.noConfig }, { op }).text, `沒有成功：${NEW.noConfig}`)
+  assert.equal(launchProgressView({ status: 'failed', detail: OLD.noConfig }, false).text, `${FAIL_PREFIX}${NEW.noConfig}`)
 })
 
 test('#7028 新句子原樣顯示；選單短句新舊兩種都是「那台沒開遠端管理」', () => {
