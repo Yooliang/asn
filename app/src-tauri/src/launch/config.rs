@@ -37,7 +37,7 @@ pub fn valid_partner_name(name: &str) -> bool {
 }
 
 pub fn canonical_launch_cwd(p: &str) -> Result<PathBuf, String> {
-    let resolved = PathBuf::from(p);
+    let resolved = PathBuf::from(super::local::strip_verbatim_prefix(p));
     let resolved = if resolved.is_absolute() {
         resolved
     } else {
