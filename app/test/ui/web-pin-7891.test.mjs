@@ -161,3 +161,7 @@ test('#7891 PIN 的格子不是密碼欄，瀏覽器才不會存起來自動填�
   assert.deepEqual(pinField({ supports: () => false }), { type: 'password' })
   assert.deepEqual(pinField(undefined), { type: 'password' })
 })
+
+test('#7891 用 LINE 登入的帳號設 PIN：後台不收，畫面講白話', () => {
+  assert.deepEqual(pinAnswer({ backendCode: 'pin_free' }), { text: '用 LINE 登入的帳號不用設 PIN' })
+})
