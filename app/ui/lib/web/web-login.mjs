@@ -1,7 +1,7 @@
 import { startBrowserLogin, finishBrowserLogin } from '../account/browser-login.mjs'
 import { createCredentialStore, renewCredential, RENEW_MARGIN_MS } from '../account/browser-credential.mjs'
 import { emailOfToken } from './web-session.mjs'
-import { FORBIDDEN_CODE, SIGNED_OUT_CODE } from './web-backend.mjs'
+import { FORBIDDEN_CODE, SIGNED_OUT_CODE, signedOutError } from './web-backend.mjs'
 import { pinAnswer, pinState } from './web-pin.mjs'
 
 export const SIGNED_OUT_NOTICE = '已登出，請重新登入'
@@ -18,7 +18,7 @@ export const LOCK_TITLE = '畫面已鎖住'
 export const LOCK_WAIT_MS = 2_000
 
 export function createWebLogin({ session, store = createCredentialStore(), base, anon, fetchFn, page, backend = null, idle = null, locks = globalThis.navigator?.locks, now = () => Date.now(), timers = globalThis, log = console.warn }) {
-  let reason = ''
+  let reason = '', locking = false
   const remember = why => { try { if (why) page.session.setItem(NOTICE_KEY, why); else page.session.removeItem(NOTICE_KEY) } catch (e) { log('[ASN]', `網頁登入說明存不進分頁暫存：${String(e?.message ?? e)}`) } }
   const recall = () => { try { return page.session.getItem(NOTICE_KEY) ?? '' } catch (e) { log('[ASN]', `網頁登入說明讀不到：${String(e?.message ?? e)}`); return '' } }
   const emailNow = () => { try { return emailOfToken(session.token()) } catch (e) { log('[ASN]', `登入憑證裡讀不到帳號信箱：${String(e?.message ?? e)}`); return '' } }
@@ -96,9 +96,10 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     return null
   }
   const stillLocked = async () => {
-    if (!idle?.over() || !(idle.sealed() || store.load())) return false
+    const c = store.load()
+    if (!idle?.over(c?.lastUsedAt) || !(idle.sealed() || c)) return false
     idle.seal()
-    if (store.load() && await pinGate()) return true
+    if (c && await pinGate()) return true
     expire(LOCK_NOTICE)
     return true
   }
@@ -162,6 +163,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     openPin: value => pinCall('web_pin_open', value),
     pinFromBackend(data) {
       if (!session.signedIn()) return
+      page.cover()
       idle?.knowPin(pinState(data)?.kind === 'create' ? 'create' : 'enter')
       idle?.seal()
       session.clearToken()
@@ -169,14 +171,17 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     },
     pinOpened() { if (pin && idle && !idle.sealed()) page.reload() },
     async lock() {
+      locking = true
+      page.cover()
       if (await pinGate()) { page.reload(); return }
       await within(tellBackend())
       expire(LOCK_NOTICE)
       page.reload()
     },
     expireFromBackend: () => { if (session.signedIn()) expire(SIGNED_OUT_NOTICE) },
-    async prepare() {
+    async prepare(action) {
       if (!session.signedIn()) return
+      if (locking && action !== 'web_logout') throw signedOutError()
       store.touch()
       const c = store.load()
       if (!c) { expire(SIGNED_OUT_NOTICE); return }

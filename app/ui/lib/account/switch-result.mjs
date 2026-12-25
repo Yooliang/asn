@@ -27,10 +27,9 @@ export const SWITCH_CANCEL_TEXT = Object.freeze({
   fail: why => `沒有取消成功：${why}`,
 })
 
-// 那台回 denied 有兩種：使用者按了不同意；那台沒打開「允許別台設備替這台切換帳號」（原因欄是 Rust 的 NOT_ALLOWED 那一句，守門測試比對兩邊一致）
+export const NOT_SIGNED_IN_TEXT = '尚未登入，請先到「設定 → 個人」登入。'
 export const SWITCH_NOT_ALLOWED_DETAIL = '這台沒有允許切換帳號'
 export const SWITCH_NOT_ALLOWED_TEXT = '那台沒有允許切換帳號，請到那台的「設定 → 設備」打開。'
-/** 那台沒打開設定時要講的那句；其他回空字串 */
 export const notAllowedText = st => (st?.status === 'denied' && st.detail === SWITCH_NOT_ALLOWED_DETAIL ? SWITCH_NOT_ALLOWED_TEXT : '')
 
 export const SWITCH_RESULT_TEXT = Object.freeze({
@@ -76,7 +75,7 @@ export function switchFailReason(f) {
   if (m) {
     if (CODE_REASON[m[2]]) return CODE_REASON[m[2]]
     if (m[1] === '404') return '後台還沒支援切換帳號，請等後台更新後再試。'
-    if (m[1] === '401') return '尚未登入，請先到「我」分頁登入。'
+    if (m[1] === '401') return NOT_SIGNED_IN_TEXT
     return '後台暫時回不來，請稍後再試。'
   }
   if (isOffline(raw)) return `${OFFLINE_TEXT}。`
