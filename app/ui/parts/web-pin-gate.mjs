@@ -69,12 +69,12 @@ export const AsnWebPinGate = {
   },
   template: `<asn-login-shell :heading="text.title">
     <p class="login-sub">{{ text.sub }}</p>
+    <asn-status kind="fail" v-if="waiting || error" role="alert" :text="waiting ? waitLine : error"></asn-status>
     <div ref="box" class="login-pin">
       <asn-text type="password" inputmode="numeric" enterkeyhint="go" autocomplete="off" :maxlength="PIN_DIGITS" :model-value="pin" :disabled="busy || waiting" label="PIN" :placeholder="PIN_DIGITS + ' 位數字'" @update:model-value="type(0, $event)" @keydown.enter="submit"></asn-text>
       <asn-text v-if="creating" type="password" inputmode="numeric" enterkeyhint="go" autocomplete="off" :maxlength="PIN_DIGITS" :model-value="again" :disabled="busy || waiting" label="再輸入一次 PIN" placeholder="再輸入一次" @update:model-value="type(1, $event)" @keydown.enter="submit"></asn-text>
     </div>
     <asn-button class="login-btn" level="primary" :disabled="!ready" @click="submit">{{ text.button }}</asn-button>
-    <asn-status kind="fail" v-if="waiting || error" role="alert" :text="waiting ? waitLine : error"></asn-status>
     <asn-note v-if="!creating">{{ PIN_GATE_TEXT.forgot }}</asn-note>
     <asn-button class="login-btn" :disabled="busy" @click="leave">登出</asn-button>
   </asn-login-shell>`,
