@@ -78,7 +78,11 @@ pub fn pid_alive(pid: u32) -> bool {
         !ok || code == STILL_ACTIVE
     }
 }
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+pub fn pid_alive(pid: u32) -> bool {
+    fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|s| crate::launch::proc_tree::running_in(&s))
+}
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn pid_alive(pid: u32) -> bool {
     Path::new(&format!("/proc/{pid}")).exists()
 }
