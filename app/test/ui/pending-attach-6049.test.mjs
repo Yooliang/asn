@@ -82,6 +82,13 @@ test('#6049 一次選好幾個：每個一則，輪到的傳送中、還沒輪�
   await waitFor(() => w.calls.length === 2, { what: '第二個接著送' })
   await settle(w.m)
   assert.deepEqual(w.states(), ['fail', 'busy', 'wait'])
+  await w.answer(1, { ok: false, error: '傳不出去' })
+  await waitFor(() => w.calls.length === 3, { what: '第三個接著送' })
+  await settle(w.m)
+  assert.deepEqual(w.states(), ['fail', 'fail', 'busy'])
+  await w.answer(2, { ok: false, error: '傳不出去' })
+  await settle(w.m)
+  assert.deepEqual(w.states(), ['fail', 'fail', 'fail'])
 })
 
 test('#6049 成功：正式那則先進了記錄，暫存那則就移掉，只剩一則', async t => {

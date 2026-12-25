@@ -2,9 +2,42 @@ import { newClientId } from '../../core/client-id.mjs'
 import { attachmentFromFile } from '../../photo/photo-canvas.mjs'
 import { pendFailText, pendKind, makePreviewUrl, releasePreviewUrl, SENT_HOLD_MS, SENT_POLL_MS } from '../../photo/pending-attach.mjs'
 
-const { ref, computed, nextTick, onBeforeUnmount } = Vue
+const { ref, computed, nextTick, onBeforeUnmount, watch } = Vue
 
 let seq = 0
+const PEND_KEEP_MAX = 30
+const byApp = new WeakMap()
+
+function storeForApp() {
+  const app = Vue.getCurrentInstance()?.appContext.app
+  let store = app && byApp.get(app)
+  if (!store) {
+    store = { list: ref([]), held: new Map(), panes: new Set(), waiters: new Set() }
+    if (app) byApp.set(app, store)
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('pagehide', () => {
+        for (const e of store.list.value) releasePreviewUrl(e.preview)
+        store.held.clear()
+        store.list.value = []
+        wake(store)
+      })
+    }
+  }
+  return store
+}
+
+function wake(store) {
+  for (const resolve of store.waiters) resolve()
+  store.waiters.clear()
+}
+
+async function paneFor(store, owner) {
+  for (;;) {
+    if (!store.list.value.some(e => e.owner === owner)) return null
+    for (const pane of store.panes) if (pane.fid() === owner) return pane
+    await new Promise(resolve => store.waiters.add(resolve))
+  }
+}
 
 export const mineAttachIds = log => {
   const ids = new Set()
@@ -16,8 +49,13 @@ export const mineAttachIds = log => {
 }
 
 export function usePanePending({ props, fid, attachAndWait, scrollDown, followTail, tell, untell, busy }) {
-  const list = ref([])
-  const held = new Map()
+  const store = storeForApp()
+  const { list, held } = store
+  const pane = { props, fid, attachAndWait }
+  store.panes.add(pane)
+  wake(store)
+  watch(() => fid(), () => wake(store))
+  onBeforeUnmount(() => { store.panes.delete(pane); wake(store) })
   const here = computed(() => list.value.filter(e => e.owner === fid()))
 
   const patch = (id, changes) => {
@@ -35,6 +73,12 @@ export function usePanePending({ props, fid, attachAndWait, scrollDown, followTa
       preview: makePreviewUrl(source, kind), noPrev: false, state: 'wait', error: '',
     }
     list.value = [...list.value, entry]
+    while (list.value.length > PEND_KEEP_MAX) {
+      const old = list.value.find(e => e.state === 'fail' && e.id !== id)
+      if (!old) break
+      console.info('[ASN] 暫存附件保留已滿，移掉最舊的失敗那則並釋放預覽網址：', old.name)
+      drop(old.id)
+    }
     void nextTick(() => scrollDown())
     return id
   }
@@ -44,14 +88,19 @@ export function usePanePending({ props, fid, attachAndWait, scrollDown, followTa
     if (e) releasePreviewUrl(e.preview)
     held.delete(id)
     list.value = list.value.filter(x => x.id !== id)
+    wake(store)
   }
 
-  const hasNewMine = seen => { for (const id of mineAttachIds(props.log)) if (!seen.has(id)) return true; return false }
+  const hasNewMine = (seen, owner, target) => {
+    const logs = [target.props.log, ...[...store.panes].filter(pane => pane.fid() === owner).map(pane => pane.props.log)]
+    for (const log of logs) for (const id of mineAttachIds(log)) if (!seen.has(id)) return true
+    return false
+  }
 
-  async function waitFormal(seen) {
+  async function waitFormal(seen, owner, target) {
     const until = Date.now() + SENT_HOLD_MS
     await nextTick()
-    while (!hasNewMine(seen)) {
+    while (!hasNewMine(seen, owner, target)) {
       if (Date.now() >= until) {
         console.info('[ASN] 正式那則沒有在時限內出現在記錄裡，先移掉暫存那則')
         return
@@ -63,7 +112,10 @@ export function usePanePending({ props, fid, attachAndWait, scrollDown, followTa
   async function deliver(id, caption = '') {
     const h = held.get(id)
     if (!h) return { ok: false, error: '這個附件已經不在了' }
-    const seen = mineAttachIds(props.log)
+    const entry = list.value.find(x => x.id === id)
+    const target = entry ? await paneFor(store, entry.owner) : null
+    if (!target || held.get(id) !== h) return { ok: false, error: '這個附件已經不在了' }
+    const seen = mineAttachIds(target.props.log)
     patch(id, { state: 'busy', error: '' })
     let res
     try {
@@ -71,7 +123,7 @@ export function usePanePending({ props, fid, attachAndWait, scrollDown, followTa
         h.photo = { ...await attachmentFromFile(h.source), client_id: newClientId() }
         patch(id, { width: Number(h.photo.width) || 0, height: Number(h.photo.height) || 0 })
       }
-      res = await attachAndWait(h.photo, caption)
+      res = await target.attachAndWait(h.photo, caption)
     } catch (e) {
       res = { ok: false, error: e?.message ?? e }
     }
@@ -81,7 +133,7 @@ export function usePanePending({ props, fid, attachAndWait, scrollDown, followTa
       patch(id, { state: 'fail', error: pendFailText(res.error) })
       return { ok: false, error: pendFailText(res.error), noted: res.noted === true }
     }
-    await waitFormal(seen)
+    await waitFormal(seen, entry.owner, target)
     drop(id)
     return res
   }
@@ -105,12 +157,6 @@ export function usePanePending({ props, fid, attachAndWait, scrollDown, followTa
     const e = list.value.find(x => x.id === id)
     if (e && !(e.width > 0) && size.width > 0 && size.height > 0) patch(id, size)
   }
-
-  onBeforeUnmount(() => {
-    for (const e of list.value) releasePreviewUrl(e.preview)
-    held.clear()
-    list.value = []
-  })
 
   return { pendingHere: here, pendAdd: add, pendDeliver: deliver, pendDrop: drop, onPendAct: onAct, onPendNoPrev: onNoPrev, onPendSize: onSize }
 }
