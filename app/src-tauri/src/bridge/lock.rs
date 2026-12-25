@@ -24,7 +24,6 @@ const BRIDGE_IMAGES: [&str; 5] = ["node", BRIDGE, "asn", "cmd", "sleep"];
 const IMAGE_RECHECK_MS: u64 = 50;
 const MAILBOX_IMAGES: [&str; 2] = ["claude", "node"];
 
-/// 查得到的程序資訊。`images`＝這個記錄檔的主人該是哪些程式
 #[derive(Debug, Clone)]
 pub struct Holder<'a> {
     pub alive: bool,
@@ -45,8 +44,6 @@ impl Holder<'_> {
         let stem = file.strip_suffix(".exe").unwrap_or(&file);
         Some(self.images.contains(&stem) || (self.images.contains(&BRIDGE) && stem.strip_prefix(BRIDGE).is_some_and(|v| v.starts_with('_'))))
     }
-    /// 程序剛開、還沒換成自己的名稱時（Linux 的 /proc/<pid>/comm 在執行檔替換的瞬間還是父程序執行緒的名字，#752），
-    /// 名稱會暫時對不上。對不上就重讀一次再下結論：真的是別的程序（編號被回收）重讀後還是對不上，判斷不變；
     /// 只有「剛開」這種暫時的對不上會被修正。程序已經不在、或一開始就對得上，不重讀。
     fn rechecked(mut self, reread: impl FnOnce() -> Option<String>) -> Self {
         if self.alive && self.image_matches() == Some(false) {
