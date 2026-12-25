@@ -1,9 +1,4 @@
-// ASN 狀態核心（瀏覽器與 node 都能跑）：好友、對話、未讀、收信、寄信、震動。
-// 不碰網路細節：transport 由外面注入（桌面版＝Rust 命令，金鑰留在 Rust；測試＝連本機假 relay）。
-//   transport: { list(), inbox(), ack(ids), send(payload), avatar?(node), partnerAvatar?(partnerId), setAvatar?(dataUrl|null), sendAttachment?(payload), history?(node, agent, partnerId) }
-//   store:     { load() → 物件|null, save(物件) }
-//   isChatVisible(id) → Promise<boolean>：該好友的對話視窗是否開著且沒最小化
-import { TIMED_OUT, isConnectFailed, isTimeout } from '../notice/plain-errors.mjs'
+import { TIMED_OUT } from '../notice/plain-errors.mjs'
 import { createEventHub } from './event-hub.mjs'
 import { createCoreTimers } from './core-timers.mjs'
 import { isAvatarDataUrl, partnerAvatarKey } from '../avatar/avatar.mjs'
@@ -29,8 +24,9 @@ import { takeChatNote } from '../chat/chat-note.mjs'
 import { createHandedMail } from './handed-mail.mjs'
 import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { applyStatusRow, chunkIds, collectPollIds } from '../chat/sent-status.mjs'
-import { OLDER_PAGE, hiddenStep, historyUnsupported, judgeOlder, mergeHistory, mergeMine, olderBeforeIso, olderCursor } from '../chat/history.mjs'
+import { OLDER_PAGE, firstHistory, hiddenStep, historyUnsupported, judgeOlder, mergeHistory, mergeMine, olderBeforeIso, olderCursor } from '../chat/history.mjs'
 import { READ_DEBOUNCE_MS, batchOf, cleanMarks, lastIncomingAt, readKey, readSyncSignedOut, readSyncUnsupported, unreadAfter } from '../chat/read-sync.mjs'
+import { connReason } from './conn-reason.mjs'
 
 export const MAX_BODY = 20000
 const LOG_KEEP = 2000
@@ -51,19 +47,6 @@ function withTimeout(p, ms, what) {
     const t = setTimeout(() => reject(new Error(`${what} ${TIMED_OUT}`)), ms)
     Promise.resolve(p).then(v => { clearTimeout(t); resolve(v) }, e => { clearTimeout(t); reject(e) })
   })
-}
-
-// 連線中斷的簡短原因（給畫面顯示；原始錯誤只進 log）：分不出來就回空字串，畫面維持原本的說法
-export function connReason(e) {
-  const m = String(e?.message ?? e ?? '')
-  if (isTimeout(m)) return '請求逾時'
-  if (/HTTP 401|HTTP 403|unauthorized|forbidden/i.test(m)) return '憑證被拒（請重新登入或重新設定）'
-  if (/HTTP 5\d\d/.test(m)) return '後台暫時出錯'
-  if (/格式不對/.test(m)) return '本機送出的資料格式不對（詳見記錄）'
-  if (/HTTP 400/.test(m)) return '後台拒絕了這次請求'
-  if (isConnectFailed(m) || /network|dns|connect/i.test(m)) return '連不上後台（請檢查網路或代理）'
-  if (/save|儲存|寫入/i.test(m)) return '本機存檔失敗（磁碟滿了或檔案被占用？）'
-  return ''
 }
 const ACK_CHUNK = 100
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -509,9 +492,9 @@ export class AsnCore {
     let r
     try { r = await this.transport.sendAttachment(payload) } catch (e) {
       const msg = friendlyPhotoError(e.message)
-      notify('send_failed', { text: msg }, this.#recordCtx(id))
+      notify('send_failed', { text: photo.name ? `${photo.name}（${msg}）` : msg }, this.#recordCtx(id))
       this.emit('log', id)
-      return { ok: false, error: msg }
+      return { ok: false, error: msg, noted: true }
     }
     const now = this.now()
     const isFile = photo.kind === 'file'
@@ -591,7 +574,7 @@ export class AsnCore {
       this.emit('log', id)
       return added
     } catch (e) {
-      if (historyUnsupported(e.message)) this.historyOff = true
+      if (historyUnsupported(e.message)) this.historyOff = true; else if (!readSyncSignedOut(e)) this.historyAt.delete(id)
       this.log(`history ${id} failed: ${e.message}`)
       return 0
     } finally { this.historyBusy.delete(id) }
@@ -611,9 +594,9 @@ export class AsnCore {
     if (this.olderBusy.has(id)) return { more: true, added: 0, busy: true }
     this.olderBusy.add(id)
     try {
-      for (let i = 0; i < 100 && this.historyBusy.has(id); i++) await new Promise(r => setTimeout(r, 100))   // 打開對話時的那次補記錄還在跑：等它先完成，錨點才準
+      for (let i = 0; i < 100 && this.historyBusy.has(id); i++) await new Promise(r => setTimeout(r, 100))
       const cursor = olderCursor(this.logOf(id))
-      if (cursor === null) return { more: false, added: 0 }
+      if (cursor === null) return await firstHistory({ asked: () => this.historyAt.has(id) || this.historyOff, sync: () => this.syncHistory(id, { force: true }) })
       const r = await this.transport.history(f.node, f.agent || '', f.partnerId || null, olderBeforeIso(cursor), OLDER_PAGE)
       const verdict = judgeOlder(r?.messages, cursor, OLDER_PAGE)
       if (!verdict.supported) { this.olderDone.add(id); this.log(`history older ${id}: 後台忽略 before，停止往上載入`); return { more: false, added: 0 } }
@@ -630,7 +613,7 @@ export class AsnCore {
     } catch (e) {
       this.log(`history older ${id} failed: ${e.message}`)
       if (historyUnsupported(e.message)) { this.olderDone.add(id); return { more: false, added: 0 } }
-      return { more: true, added: 0, error: true }
+      return { more: true, added: 0, error: true, ...(readSyncSignedOut(e) ? { signedOut: true } : {}) }
     } finally { this.olderBusy.delete(id) }
   }
 

@@ -324,8 +324,7 @@ test('未指定收件人的信（橋交給本人）：對話先顯示「XX 寄�
   await relay.close()
 })
 
-// ---- #339：一封壞信、ack 超過 100 個、連線原因 ----
-import { connReason } from '../../ui/lib/core/core.mjs'
+import { connReason } from '../../ui/lib/core/conn-reason.mjs'
 
 test('連線中斷的簡短原因：逾時、憑證、後台出錯、連不上、存檔失敗各自說清楚；認不得的留空', () => {
   assert.equal(connReason(new Error('inbox 逾時')), '請求逾時')

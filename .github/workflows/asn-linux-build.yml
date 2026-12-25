@@ -447,6 +447,9 @@ jobs:
       - name: 跑 Windows 才有的測試與收發室連線重試測試（統一寫入重試、金鑰憑證守門、讀寫政策的路徑判定與接合點、連線被拒與退避重試）
         run: "cargo test --locked --lib -j 2 -- settings:: quota_readers:: bridge::engines::acp_ download_mark:: saved_loc:: attach::mark_tests bridge::orphans::group::job:: relay::tests::連線階段失敗 relay::tests::送到後台才失敗 relay::tests::寄信_ relay::tests::呼叫端自己帶了 relay::tests::其他動作_ relay::tests::假後端的埠 relay::tests::暫時性錯誤 relay::tests::連線失敗的說明 relay::tests::t1778_ relay::tests::關閉時後台連不上 relay::entry_tests:: relay::offline_3201_tests:: relay::closed_port_3031_tests::"
 
+      - name: 真的工作排程（建臨時排程、停用、刪掉後判定不存在）
+        run: "cargo test --locked --lib bridge::handoff::real_schtasks_tests:: -- --ignored --test-threads=1 --nocapture"
+
       - name: Windows 取得 WezTerm（自建 release、核對雜湊）
         shell: bash
         env:
@@ -730,7 +733,9 @@ jobs:
           ASN_SHIPPING_BUILD: '1'
         run: bash "$GITHUB_WORKSPACE/ci/retry-external.sh" "建置 deb 與 AppImage" --before 'rm -rf "$GITHUB_WORKSPACE/app/src-tauri/target/release/bundle/appimage" "$HOME/.cache/tauri"' -- npm run build
 
-      # rust-test 的 npm test 沒有成品，需要成品的幾支會略過；#652 改欄位後過期就是這樣沒人發現（#719），所以要在這裡建置後補跑
+      - name: 檢查 AppImage 帶齊要用的檔
+        run: bash "$GITHUB_WORKSPACE/ci/check-appimage.sh" src-tauri/target/release/bundle/appimage/ASN.AppDir
+
       - name: 需要成品的測試（端到端）
         timeout-minutes: 15
         env:
