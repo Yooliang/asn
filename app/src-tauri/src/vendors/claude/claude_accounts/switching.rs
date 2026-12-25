@@ -245,7 +245,6 @@ pub fn switch_impl(home: &Path, email: &str, fault: Fault, who: &dyn Fn(&[u8]) -
         None => format!("{{\n  \"{KEY}\": {}\n}}\n", tgt_frag.split('\n').collect::<Vec<_>>().join("\n  ")),
     };
 
-    // 3. 備份（記憶體一份、磁碟一份；磁碟那份在只給本人的資料夾）
     ensure_store(home);
     let bk = backup_dir(home);
     ensure_private(&bk);
