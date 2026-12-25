@@ -96,3 +96,21 @@ fn 群組發言沒等到回應_說可能貼出去了_照原樣再跑用同一個
     assert_eq!(go(&f.env, &args, "").0, 0);
     assert_ne!(ids_of(&b, "room_post")[3], posted[0], "貼出去之後再貼一樣的話是新的一則");
 }
+
+#[test]
+fn 兩封都沒等到回應_各用各的編號_過了十分鐘的才清掉() {
+    use crate::cli::unsure::{Unsure, KEEP_MS};
+    let d = tempfile::tempdir().unwrap();
+    let id = |mark: &str, now| Unsure::find(d.path(), mark, now).client_id;
+    let keep = |mark: &str, now| {
+        let u = Unsure::find(d.path(), mark, now);
+        assert!(u.keep(&[], now));
+        u.client_id
+    };
+    let (a, b) = (keep("a", 0), keep("b", 1_000));
+    assert_eq!((id("a", 1_001), id("b", 1_001)), (a, b.clone()));
+    keep("c", KEEP_MS + 1);
+    let mut left: Vec<String> = std::fs::read_dir(d.path().join("unsure")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+    left.sort();
+    assert_eq!((left, id("b", KEEP_MS + 1)), (vec!["b".to_string(), "c".to_string()], b));
+}
