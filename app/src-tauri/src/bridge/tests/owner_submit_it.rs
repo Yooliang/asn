@@ -433,3 +433,7 @@ async fn 狀態檔一直讀不了超過寬限才當外掛沒了_中途讀得到�
     assert_eq!(told.len(), 1);
     assert!(told[0].contains("可能排在選單或這一輪之後"), "{}", told[0]);
 }
+
+pub(super) fn uid_step(n: u32, step: &str) -> Value {
+    json!([{ "id": uid(n), "step": step }])
+}

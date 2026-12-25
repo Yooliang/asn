@@ -182,4 +182,29 @@ mod tests {
         assert!(of("s4").is_err());
         assert_eq!((of("s5"), of("../s1")), (Ok(None), Ok(None)));
     }
+
+    #[test]
+    fn _5162_外掛逐封說的那幾種_和外掛寫的是同一份樣本_讀到一半分開講() {
+        let vector: Value = serde_json::from_str(include_str!("../../../../../shared/test-vectors/letter-report.json")).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let (sid, id) = (vector["claude"]["sid"].as_str().unwrap(), vector["pi"]["id"].as_str().unwrap());
+        let put = |text: String| std::fs::write(dir.path().join(format!("{sid}.json")), text).unwrap();
+        for case in vector["claude"]["marks"].as_array().unwrap() {
+            let mut doc = json!({ "sessionId": sid, "state": "busy", "at": 9 });
+            if case["letters"].is_array() {
+                doc["letters"] = case["letters"].clone();
+            }
+            put(doc.to_string());
+            let want = match case["reads"].as_str() {
+                Some("in") => Some(LetterStep::In),
+                Some("over") => Some(LetterStep::Over),
+                Some("lost") => Some(LetterStep::Lost),
+                _ => None,
+            };
+            assert_eq!(mod_letter(dir.path(), sid, id), Ok(want), "{}", case["name"]);
+        }
+        put("{\"sessionId\":".into());
+        assert_eq!(mod_letter(dir.path(), sid, id), Err(Torn));
+        assert_eq!(mod_letter(dir.path(), "no-such", id), Ok(None));
+    }
 }

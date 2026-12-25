@@ -3,6 +3,8 @@ use fake::{DmRoom, DmSeat};
 
 mod fake;
 mod groups;
+mod pi;
+mod report;
 mod typed;
 mod undone;
 
@@ -62,6 +64,12 @@ impl H {
 
     fn state(&self) -> Value {
         serde_json::from_str(&std::fs::read_to_string(self.ledger().join("rooms").join(format!("{ROOM}.state.json"))).unwrap()).unwrap()
+    }
+
+    fn answered_directly(&self, n: u32) {
+        let dir = self.work.path().join("replied");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(uid(n)), T0.to_string()).unwrap();
     }
 
     async fn reopened(self, now: u64) -> H {
