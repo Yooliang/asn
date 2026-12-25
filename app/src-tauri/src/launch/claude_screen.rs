@@ -49,9 +49,10 @@ const MAX_FOOTER_LINES: usize = 3;
 /// 選項區底下「↑／↓ N more lines」最多認幾行（#2256）
 const MAX_MORE_MARKS: usize = 2;
 const OPTION_LOOKUP_LINES: usize = 8;
+/// 選單最多幾項：再多就不是認得的權限詢問
 const MAX_OPTIONS: usize = 9;
+/// 分隔線至少要有幾個線的字元
 const MIN_RULE_CHARS: usize = 10;
-const PLAN_MODE_LINE: &str = "⏸ plan mode on";
 const STATUS_LINE_MARKS: [&str; 6] = ["bypass permissions on", "auto mode on", "manual mode on", "accept edits on", "plan mode on", "? for shortcuts"];
 const FOOTER_PREFIXES: [&str; 4] = ["Esc to cancel", "Enter to confirm", "Enter to select", "Enter to continue"];
 const QUESTION_FOOTER: &str = "Enter to select";
@@ -235,7 +236,7 @@ fn input_box_at_bottom(lines: &[&str]) -> bool {
 }
 
 pub(crate) fn in_plan_mode(text: &str) -> bool {
-    text.lines().rev().map(str::trim).filter(|l| !l.is_empty()).take(MAX_FOOTER_LINES).any(|l| l.starts_with(PLAN_MODE_LINE))
+    text.lines().rev().map(str::trim).filter(|l| !l.is_empty()).take(MAX_FOOTER_LINES).any(|l| l.starts_with("⏸ plan mode on"))
 }
 
 fn is_input_row(lines: &[&str], i: usize) -> bool {
