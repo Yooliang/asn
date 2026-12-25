@@ -1,9 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { LIFF_AGAIN_REASON, LIFF_TEXT, LIFF_TRIP_MS, createLiffLogin } from '../../ui/lib/liff/liff-login.mjs'
-import { LIFF_AGAIN_ACTION, LiffApp, createLiffApp } from '../../ui/lib/liff/liff-app.mjs'
+import { LiffApp, createLiffApp } from '../../ui/lib/liff/liff-app.mjs'
 import { createLiffHost } from '../../ui/lib/liff/liff-host.mjs'
 
+const AGAIN = '重新登入'
 const HOUR = 3_600_000
 const INVITE = '/i/Ab3dEf9hIjKlMn0pQrStUv'
 const START = Date.UTC(2026, 11, 26)
@@ -170,12 +171,12 @@ test('#8043 停下來的畫面寫清楚原因、有一顆「重新登入」；�
   app.unusable(got.reason)
   const html = await show(app)
   assert.ok(html.includes(LIFF_TEXT[LIFF_AGAIN_REASON]))
-  assert.match(html, new RegExp(`<button[^>]*>[^<]*(<[^/][^>]*>)*${LIFF_AGAIN_ACTION}`))
+  assert.match(html, new RegExp(`<button[^>]*>[^<]*(<[^/][^>]*>)*${AGAIN}`))
   app.loginAgain()
   assert.equal(w.line, 2)
-  const other = createLiffApp({ hostCall: async () => ({}), nav: () => {}, login: { failure: () => 'busy' }, log: () => {} })
+  const other = createLiffApp({ hostCall: async () => ({}), nav: () => {}, login: { failure: () => 'busy', stopped: () => false }, log: () => {} })
   other.unusable('busy')
-  assert.ok(!(await show(other)).includes(LIFF_AGAIN_ACTION))
+  assert.ok(!(await show(other)).includes(AGAIN))
 })
 
 test('#8043 用到一半停下來：群組畫面換成同一句話和「重新登入」', async () => {

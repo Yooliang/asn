@@ -1,5 +1,5 @@
-import { sessionStore } from '../settings/local-prefs.mjs'
 import { WEB_DEVICE_HEADER } from '../web/web-backend.mjs'
+import { sessionStore } from '../settings/local-prefs.mjs'
 
 export const LIFF_LOGIN_ACTION = 'liff_login'
 export const LIFF_PREVIEW_ACTION = 'liff_invite_preview'
@@ -14,9 +14,9 @@ export const LIFF_TEXT = Object.freeze({
   noToken: '讀不到 LINE 的登入資料，請關掉再從 LINE 打開一次',
   busy: 'ASN 現在太忙，請稍後再從 LINE 打開一次',
   offline: '連不上 ASN，請檢查網路後再從 LINE 打開一次',
-  again: '已經去過 LINE 登入，回來還是沒登入成功。請按「重新登入」再試一次，還是不行就檢查這台的日期和時間',
   redirecting: 'LINE 要重新登入一次，畫面會自己重新打開',
   consent: '要先同意 ASN 的隱私權政策才能建立帳號，請關掉再從 LINE 打開一次',
+  again: '已經去過 LINE 登入，回來還是沒登入成功。請按「重新登入」再試一次，還是不行就檢查這台的日期和時間',
 })
 
 const reasonOf = status => (status === 429 || status === 503 ? 'busy' : status === 0 ? 'offline' : 'unusable')
@@ -129,6 +129,7 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
     again,
     invitePreview,
     failure: () => failure,
+    stopped: () => failure === LIFF_AGAIN_REASON,
     signedIn: () => session.signedIn(),
   }
 }
