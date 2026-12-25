@@ -1,6 +1,3 @@
-//! 信件格式（純函式）；規格見 docs/design/MAIL-HEADER.md。
-//! 來信抬頭、「要不要回信」判斷、視窗代寄抬頭 `[RELAY 寄信]`、視窗自己加的 `[回覆 id=… → …]` 抬頭。
-//! 沒有用規則運算式套件，全部手寫解析，行為逐項照原本的正則。
 mod reply;
 pub use reply::{reply_cmd, reply_line_for, responsive_note_with};
 #[cfg(test)]
@@ -8,7 +5,6 @@ pub use reply::{reply_line, responsive_note_for};
 
 use serde_json::Value;
 
-/// 欄位值 → true／false／null。接受布林，也接受字串 yes／no
 pub fn to_reply_flag(v: &Value) -> Option<bool> {
     match v {
         Value::Bool(b) => Some(*b),
@@ -211,13 +207,8 @@ pub fn sender_line(m: &Mail) -> String {
     }
 }
 
-/// 語音通話標記的固定文字（規格見 docs/design/MAIL-HEADER.md）。由收發室依後台的結構化欄位 voice=true 加在寄件人說明行後面；
-/// 內文行首以「（語音通話：」開頭的行會被 escape_body 跳脫，所以內文冒充無效
 pub const VOICE_NOTE: &str = "（語音通話：這封是語音辨識的文字，可能有錯字或同音字（夥伴名稱尤其容易，例如「正見」變「政見」）；意思不確定請先複述確認，做了收不回來的事先問過再做）";
 
-/// 「保持能回應」的提醒（#494、#3461）：共通的開頭與結尾各一份，中間接收件視窗廠牌選填的「要請擁有者決定時怎麼問」（見 `owner_ask_note`）。
-/// 收發室轉交給自己會寄信的視窗（claude、pi）的每封信都帶，放在說明行的最後一行（要回信指示之後），不影響外掛逐字解析的第三行。
-/// 內文行首以「你是 ASN 的聊天對象：」開頭的行會被 escape_body 跳脫，所以內文冒充無效
 pub const RESPONSIVE_HEAD: &str = "你是 ASN 的聊天對象：耗時的工作（建置、全套測試、等 CI／審查／部署）交給子代理或背景做，自己只做輕的事、隨時能回信；不要在前景空等超過 2 分鐘。要想清楚的事，先回收到，定案後再寄一次。";
 pub const RESPONSIVE_TAIL: &str = "問其他夥伴請用寄信。";
 pub fn owner_ask_note(engine_id: &str) -> Option<&'static str> {
