@@ -43,26 +43,18 @@ struct FState {
     launches: Vec<Value>,
     launch_results: Vec<Value>, launch_cancels: Vec<Value>, launch_cancel_results: Vec<Value>,
     launch_pending_calls: usize,
-    /// 夥伴 ID（#109）：收到的 partner_sync 請求；partner_resp 為 None＝後台沒這個動作（404）；partner_fail＝回 500
     partner_posts: Vec<Value>,
     partner_resp: Option<Value>,
-    partner_fail: bool, claims: claim_it::ClaimFake, // 夥伴編號的發放（partner_claim，#2903）
-    /// partner_sync 回 400（這一批內容被後台擋下；#2505：不能當成「後台不支援」）
+    partner_fail: bool, claims: claim_it::ClaimFake,
     partner_bad: bool,
-    /// 節點信箱一次最多回幾封（0＝不限；真後台是 50，由舊到新）
     inbox_page: usize,
-    /// 新後台：認得 inbox 的 exclude 參數，不回寄給這些視窗名的信（舊後台＝false，參數被忽略）
     honor_exclude: bool,
-    /// 每次 inbox 請求的完整請求行
     inbox_queries: Vec<String>,
-    /// send 的 reply_to 在這份名單內（或內文含名單裡的字，room_post 也算）就回 400（模擬後台明確拒絕；Aegis 引擎測「寄回成功才 ack」用）。不用 500：500 起算暫時性錯誤，會進寄件匣（#1135）
     send_fail_reply_to: Vec<String>,
-    /// 核對轉交對象：本人通知（misroute_notice）收到的請求；misroute_status 不為 0 就回這個狀態碼（模擬後台沒這個動作或壞了）
     misroute_notices: Vec<Value>,
-    wait_notices: Vec<Value>,         // 夥伴卡在框上的通知（waiting_notice）收到的請求
-    wait_notice_status: u16,          // 不為 0 就回這個狀態碼
-    wait_notice_reject_partner: bool, // 帶了夥伴代號的回 400（後台不認得那個代號）
-    /// 終端服務中斷的通知（mux_down_notice）收到的請求；mux_notice_status 不為 0 就回這個狀態碼；mux_notice_notify 空字串＝sent
+    wait_notices: Vec<Value>,
+    wait_notice_status: u16,
+    wait_notice_reject_partner: bool,
     mux_notices: Vec<Value>,
     mux_notice_status: u16,
     mux_notice_notify: String,
