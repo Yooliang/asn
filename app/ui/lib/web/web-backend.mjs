@@ -20,7 +20,7 @@ const urlOf = (base, action, query) =>
 
 const failure = (action, status, code, log) => {
   log('[ASN]', `網頁後台 ${action} 回 ${status} ${code}`)
-  if (status === 401) return signedOutError()
+  if (status === 401 && code) return signedOutError()
   if (status === 403 && code === 'web_forbidden') return Object.assign(new Error(FORBIDDEN_TEXT), { code: FORBIDDEN_CODE })
   if (status === 429) return Object.assign(new Error(TOO_MANY_TEXT), { status, backendCode: code })
   return Object.assign(new Error(`${action} HTTP ${status} ${code}`.trim()), { status, backendCode: code })
@@ -49,7 +49,7 @@ export function createBackend({ base, session, fetchFn = (...a) => globalThis.fe
     if (!res.ok) {
       let code = ''
       try { const parsed = await res.json(); code = typeof parsed?.error === 'string' ? parsed.error : '' } catch (e) { log('[ASN]', `網頁後台 ${action} 的錯誤回應不是 JSON：${String(e?.message ?? e)}`) }
-      if (res.status === 401 && onSignedOut) onSignedOut()
+      if (res.status === 401 && code && onSignedOut) onSignedOut()
       throw failure(action, res.status, code, log)
     }
     return res
