@@ -36,7 +36,7 @@ const { FIRST_LIST_RETRY_MS, createCoreTimers } = await import('../../ui/lib/cor
 
 const html = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const emptyBlock = rows => {
-  const end = html.indexOf('\n', html.indexOf(`<div class="empty-list" v-else-if="!${rows}.length">`))
+  const end = html.indexOf('\n', html.indexOf(`<div class="empty-list" v-else-if="!${rows}.length`))
   const from = html.lastIndexOf(`<new-guide-card`, end)
   return html.slice(html.indexOf('\n', from) + 1, end).replace('v-else-if', 'v-if')
 }
@@ -46,7 +46,7 @@ function mount(q = '') {
   const box = win.document.createElement('div')
   const app = Vue.createApp({
     components: { 'asn-status': AsnStatus },
-    setup: () => ({ ...roster, shown: [], chatRowsPinned: [], query: q, chatQuery: q, emptyText: '這一頁目前沒有視窗。' }),
+    setup: () => ({ ...roster, shown: [], termRows: [], chatRowsPinned: [], query: q, chatQuery: q, emptyText: '這一頁目前沒有視窗。' }),
     template: `<div><section class="p">${emptyBlock('shown')}</section><section class="c">${emptyBlock('chatRowsPinned')}</section></div>`,
   })
   app.mount(box)
