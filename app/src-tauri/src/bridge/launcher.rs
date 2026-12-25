@@ -221,6 +221,9 @@ impl SystemEnv {
     pub fn new(data_dir: PathBuf) -> SystemEnv {
         SystemEnv { data_dir, file: crate::launch::config::launcher_config_path(), cache: Mutex::new(None) }
     }
+    pub(crate) fn config_here(&self) -> Result<LaunchConfig, String> {
+        self.build(true)
+    }
     fn build(&self, consent: bool) -> Result<LaunchConfig, String> {
         self.build_from(self.file.clone(), consent)
     }
@@ -762,8 +765,11 @@ impl Launcher {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod here_7443;
 pub(crate) mod cancel;
 mod fresh;
+mod open_titles; pub use open_titles::open_titles;
 mod late;
 mod self_verify;
 mod remember;
