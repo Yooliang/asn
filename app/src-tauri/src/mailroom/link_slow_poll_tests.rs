@@ -87,6 +87,24 @@ async fn _6208_旗標沒開_連線再健康也照原節奏_不記也不補拉() 
 }
 
 #[tokio::test]
+async fn _6187_後台說這個帳號不推下行_連線再健康也照原節奏() {
+    let mut far = far_with(vec![no_push("tok-1")], slow_on(), false, quick()).await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(far.polls.every(Poll::Mail, BASE), BASE);
+    assert!(!far.refilled().await && far.said().is_empty());
+}
+
+#[tokio::test]
+async fn _6187_用到一半帳號不推了_續期拿到的憑證沒帶推送_就回原節奏並補拉() {
+    let pace = Pace { life: Duration::from_millis(600), ..quick() };
+    let mut far = far_with(vec![token("tok-1"), no_push("tok-2"), no_push("tok-3"), no_push("tok-4")], slow_on(), false, pace).await;
+    far.until(SLOW).await;
+    far.until(BASE).await;
+    assert!(far.refilled().await);
+    far.heard(&[SLOWED, RESTORED], "").await;
+}
+
+#[tokio::test]
 async fn _6208_連線接上且心跳連續正常才放慢_剛接上還不算() {
     let far = far(slow_on(), false, Pace { steady: Duration::from_millis(700), ..quick() }).await;
     tokio::time::sleep(Duration::from_millis(400)).await;
@@ -157,22 +175,4 @@ async fn _6208_手機進背景回原節奏但不補拉_回前景由原本的補�
     assert_eq!(next(&mut rings).await, Ring::Joined, "回前景先補漏");
     far.until(SLOW).await;
     far.heard(&[SLOWED, RESTORED, SLOWED], "").await;
-}
-
-#[tokio::test]
-async fn _6187_後台說這個帳號不推下行_連線再健康也照原節奏() {
-    let mut far = far_with(vec![no_push("tok-1")], slow_on(), false, quick()).await;
-    tokio::time::sleep(Duration::from_millis(400)).await;
-    assert_eq!(far.polls.every(Poll::Mail, BASE), BASE);
-    assert!(!far.refilled().await && far.said().is_empty());
-}
-
-#[tokio::test]
-async fn _6187_用到一半帳號不推了_續期拿到的憑證沒帶推送_就回原節奏並補拉() {
-    let pace = Pace { life: Duration::from_millis(600), ..quick() };
-    let mut far = far_with(vec![token("tok-1"), no_push("tok-2"), no_push("tok-3"), no_push("tok-4")], slow_on(), false, pace).await;
-    far.until(SLOW).await;
-    far.until(BASE).await;
-    assert!(far.refilled().await);
-    far.heard(&[SLOWED, RESTORED], "").await;
 }
