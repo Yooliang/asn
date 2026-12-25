@@ -28,6 +28,7 @@ async fn _6208_電腦與無畫面共用的收信迴圈_放慢只放信_開新夥
     let count = || inbox_query_count(&fr);
     assert!(grew(count, 0, 10_000).await, "啟動先收一次");
     assert!(grew(count, 1, 5_000).await, "沒放慢照原間隔收");
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     relay.link.polls.set(Health::Well, || true);
     let rooms = || fr.st.lock().unwrap().room_lists;
     assert!(grew(rooms, rooms() + 1, 10_000).await, "放慢後常駐層不會叫醒的那幾樣還是要查");
