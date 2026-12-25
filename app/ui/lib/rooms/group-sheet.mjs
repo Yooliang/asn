@@ -1,4 +1,4 @@
-import { ASK_CARDS_LABEL, EXEC_CARDS_LABEL, INVITE_CARDS_BLANK, INVITE_CARDS_EACH, INVITE_CARDS_HINT, INVITE_CARDS_LABEL, inviteCardsProblem, inviteCardsText, AI_NOTE_HINT, AI_NOTE_LABEL, AI_NOTE_MAX, AI_NOTE_PLACEHOLDER, AI_NOTE_TOO_LONG, INVITE_COPIED, INVITE_COPY, INVITE_DONE, INVITE_FOR_ASN, INVITE_FOR_LINE, INVITE_INPUT_HINT, INVITE_LINE_UNAVAILABLE, INVITE_MENU_LABEL, INVITE_NOTE, INVITE_USED_UP, MEMBER_REMOVE_TEXT, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX, aiRowInfo, inviteLinkLead, inviteNoteLength } from './groups.mjs'
+import { ASK_CARDS_LABEL, EXEC_CARDS_LABEL, INVITE_CARDS_BLANK, INVITE_CARDS_EACH, INVITE_CARDS_HINT, INVITE_CARDS_LABEL, inviteCardsProblem, inviteCardsText, AI_NOTE_HINT, AI_NOTE_LABEL, AI_NOTE_MAX, AI_NOTE_PLACEHOLDER, AI_NOTE_TOO_LONG, INVITE_COPIED, INVITE_COPY, INVITE_DONE, INVITE_SPENT, INVITE_FOR_ASN, INVITE_FOR_LINE, INVITE_INPUT_HINT, INVITE_LINE_UNAVAILABLE, INVITE_MENU_LABEL, INVITE_NOTE, INVITE_USED_UP, MEMBER_REMOVE_TEXT, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX, aiRowInfo, inviteLinkLead, inviteNoteLength } from './groups.mjs'
 import { AsnActions, AsnButton, AsnConfirm, AsnHelp, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 import { AsnDialog } from '../core/dialog.mjs'
 import { InvitePreview, inviteTime } from './invite-preview.mjs'
@@ -22,7 +22,7 @@ export const GroupSheet = {
     watch(() => [s.view, s.focusAdd], ([view, focusAdd]) => {
       if (view === 'manage' && focusAdd) nextTick(() => addHead.value?.scrollIntoView({ block: 'start' }))
     })
-    return { s, title, fmtTime, onSeed, noteLen, noteLong, cardsWhy, addHead, inviteCardsText, ASK_CARDS_LABEL, EXEC_CARDS_LABEL, INVITE_CARDS_BLANK, INVITE_CARDS_EACH, INVITE_CARDS_HINT, INVITE_CARDS_LABEL, aiRowInfo, inviteLinkLead, AI_NOTE_HINT, AI_NOTE_LABEL, AI_NOTE_MAX, AI_NOTE_PLACEHOLDER, AI_NOTE_TOO_LONG, INVITE_COPIED, INVITE_COPY, INVITE_DONE, INVITE_FOR_ASN, INVITE_FOR_LINE, INVITE_INPUT_HINT, INVITE_LINE_UNAVAILABLE, INVITE_NOTE, INVITE_USED_UP, MEMBER_REMOVE_TEXT, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX }
+    return { INVITE_SPENT, s, title, fmtTime, onSeed, noteLen, noteLong, cardsWhy, addHead, inviteCardsText, ASK_CARDS_LABEL, EXEC_CARDS_LABEL, INVITE_CARDS_BLANK, INVITE_CARDS_EACH, INVITE_CARDS_HINT, INVITE_CARDS_LABEL, aiRowInfo, inviteLinkLead, AI_NOTE_HINT, AI_NOTE_LABEL, AI_NOTE_MAX, AI_NOTE_PLACEHOLDER, AI_NOTE_TOO_LONG, INVITE_COPIED, INVITE_COPY, INVITE_DONE, INVITE_FOR_ASN, INVITE_FOR_LINE, INVITE_INPUT_HINT, INVITE_LINE_UNAVAILABLE, INVITE_NOTE, INVITE_USED_UP, MEMBER_REMOVE_TEXT, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX }
   },
   template: `
 <asn-dialog v-if="s.view" class="gs-panel" :title="title" @close="flow.close()">
@@ -100,6 +100,7 @@ export const GroupSheet = {
           <asn-note><b>{{ INVITE_NOTE }}</b>{{ INVITE_USED_UP }}<template v-if="s.link.expiresAt">到期：{{ fmtTime(s.link.expiresAt) }}。</template><template v-if="s.link.link">也可以直接傳邀請碼：<code class="gs-code">{{ s.link.code }}</code></template></asn-note>
         </template>
         <p class="gs-lead" v-else-if="s.step === 'revoked'">邀請已撤銷，這個邀請不能再用了。</p>
+        <p class="gs-lead" v-else-if="s.step === 'spent'">{{ INVITE_SPENT }}</p>
       </template>
 
       <template v-else-if="s.view === 'join'">
