@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { stripCssComments } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
-import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf, boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r?\n/)
@@ -35,8 +35,8 @@ test('#5657 已用十一支守門走共用 stripCssComments、本地定義不再
     const maskedLines = splitLines(lexJs(source).masked)
     assert.ok(maskedLines.some(line => /^import \{[^}]*\bstripCssComments\b[^}]*\} from /.test(line)), name + ' 匯入要是真語句、不是註解或字串裡的同形行')
     assert.ok(maskedLines.some(line => line.startsWith('const BANNED_NAMES =')), name + ' BANNED_NAMES 要是真宣告、不是註解或字串裡的同形行')
-    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
-    assert.ok(bannedLine && bannedLine.includes("'stripCssComments'"), name + ' 的 BANNED_NAMES 那行要釘住 stripCssComments')
+    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES =')), banned = bannedNamesOf(lines.join('\n')) ?? []
+    assert.ok(banned.includes('stripCssComments'), name + ' 的 BANNED_NAMES 那行要釘住 stripCssComments')
     const rest = lines.filter(line => line !== importLine).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('stripCssComments'), name + ' 不得在匯入行之外綁定 stripCssComments')
     const used = lines.filter(line => line !== importLine && line !== bannedLine).join('\n')
