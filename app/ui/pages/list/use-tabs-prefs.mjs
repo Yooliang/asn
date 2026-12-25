@@ -26,14 +26,15 @@ import {
   savedMe, skin, uiScale
 } from './startup-prefs.mjs'
 import {
-  activityTick, avatars, conn, core, dims, friendsAct, hidesOwnTab, hub, nodeNames, refreshRooms, roomRows, roomsPace, rosterReady,
+  activityTick, avatars, conn, core, dims, friendsAct, hidesOwnTab, hub, nodeKinds, nodeNames, refreshRooms, roomRows, roomsPace, rosterReady,
   setLastSyncedAvatar, ui, win
 } from './core-roster.mjs'
 import { isNarrow } from '../../lib/roster/merge.mjs'
 import { withRoomsGroup } from '../../lib/roster/narrow-chat-tab.mjs'
-import { keepOnlyView, narrowRosterPlan, onlyEmptyText, onlyViewOptions, searchEmptyText } from '../../lib/roster/narrow-phone-frame.mjs'
+import { ROSTER_EMPTY_TEXT, keepOnlyView, narrowRosterPlan, noComputerYet, onlyEmptyText, onlyViewOptions, searchEmptyText } from '../../lib/roster/narrow-phone-frame.mjs'
+import { LAUNCH_DEVICES_TEXT } from '../../lib/partner/partner-launch-ui.mjs'
+import { caps, isWeb } from '../../shells/current-shell.mjs'
 import { launchPending } from './launch-state.mjs'
-import { isWeb } from '../../shells/current-shell.mjs'
 import { adI, ads, pages, railMax, selfDeviceName, shotTab } from './ads-terms.mjs'
 
 export function useTabsPrefs() {
@@ -131,7 +132,7 @@ export function useTabsPrefs() {
       return isDevice.value ? placedGroups() : []
     })
     const onlyLabel = computed(() => onlyOptions.value.find(o => o.value && o.value === onlyView.value)?.label ?? '')
-    const emptyText = computed(() => (normalizeSearchQuery(query.value) ? searchEmptyText(onlyLabel.value) : conn.value === 'off' ? ROSTER_LOAD_FAIL_TEXT : conn.value !== 'on' ? ROSTER_CONNECTING_TEXT : onlyLabel.value ? onlyEmptyText(onlyLabel.value) : '這一頁目前沒有視窗。'))
+    const emptyText = computed(() => (normalizeSearchQuery(query.value) ? searchEmptyText(onlyLabel.value) : conn.value === 'off' ? ROSTER_LOAD_FAIL_TEXT : conn.value !== 'on' ? ROSTER_CONNECTING_TEXT : onlyLabel.value ? onlyEmptyText(onlyLabel.value) : noComputerYet({ hosts: caps.hostAgents, rosterLoaded: rosterReady.value, nodeKinds: nodeKinds.value, nodeNames: nodeNames.value }) ? LAUNCH_DEVICES_TEXT.none : ROSTER_EMPTY_TEXT))
     const openAd = a => openAdWith(a, url => void linkApi.openUrl(url))
     const { avBusy, avMsg, say, avApi, pickAvatar, uploadPicked } = useAvatarPick(ref, v => core.setSelfAvatar(v))
     const avFile = ref(null)
