@@ -1,0 +1,152 @@
+use super::*;
+use crate::poll_pace::{Poll, PollWatch, RESTORED, SLOWED};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
+
+const BASE: Duration = Duration::from_secs(120);
+const SLOW: Duration = Duration::from_secs(600);
+
+fn slow_on() -> Option<Value> {
+    Some(json!({"version": 1, "link_enabled": true, "link_slow_poll": true}))
+}
+
+fn quick() -> Pace {
+    Pace { core: LinkConfig { ping_ms: 60, ..pace().core }, steady: Duration::from_millis(100), rest: |_, _| Duration::from_secs(60), ..pace() }
+}
+
+fn pongs(answer: Arc<AtomicBool>, code: Arc<Mutex<Option<u16>>>) -> impl Fn(usize, Option<&str>) -> Vec<Do> {
+    move |_, heard| {
+        if heard != Some(PING) {
+            return vec![];
+        }
+        if let Some(code) = code.lock().unwrap().take() {
+            return vec![Do::Close(code)];
+        }
+        if answer.load(Ordering::SeqCst) { vec![Do::Say(json!({"v": 1, "t": "pong"}))] } else { vec![] }
+    }
+}
+
+struct Far {
+    answer: Arc<AtomicBool>,
+    code: Arc<Mutex<Option<u16>>>,
+    _server: Server,
+    rig: Rig,
+    polls: PollWatch,
+}
+
+async fn far(settings: Option<Value>, on_phone: bool, pace: Pace) -> Far {
+    let (answer, code) = (Arc::new(AtomicBool::new(true)), Arc::new(Mutex::new(None)));
+    let server = server(vec![token("tok-1"), token("tok-2")], pongs(answer.clone(), code.clone())).await;
+    let rig = if on_phone { phone(&server.base, settings, pace) } else { rig(&server.base, settings, pace) };
+    let polls = rig.relay.link.polls.watch();
+    Far { answer, code, _server: server, rig, polls }
+}
+
+impl Far {
+    async fn until(&self, every: Duration) {
+        let t0 = Instant::now();
+        while self.polls.every(Poll::Mail, BASE) != every {
+            assert!(t0.elapsed() < Duration::from_secs(5), "五秒內要變成 {every:?}");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+
+    async fn refilled(&mut self) -> bool {
+        tokio::time::timeout(Duration::from_millis(300), self.polls.refill()).await.is_ok()
+    }
+
+    async fn heard(&self, lines: &[&str], why: &str) {
+        let t0 = Instant::now();
+        while self.said() != lines && t0.elapsed() < Duration::from_secs(2) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(self.said(), lines, "{why}");
+    }
+
+    fn said(&self) -> Vec<String> {
+        self.rig.logs.lock().unwrap().iter().filter(|l| *l == SLOWED || *l == RESTORED).cloned().collect()
+    }
+}
+
+#[tokio::test]
+async fn _6208_旗標沒開_連線再健康也照原節奏_不記也不補拉() {
+    for settings in [on(), None, Some(json!({"version": 1, "link_slow_poll": true})), Some(json!({"link_enabled": true, "link_slow_poll": "true"}))] {
+        let mut far = far(settings.clone(), false, quick()).await;
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert_eq!(far.polls.every(Poll::Mail, BASE), BASE, "{settings:?}");
+        assert!(!far.refilled().await && far.said().is_empty(), "{settings:?}");
+    }
+}
+
+#[tokio::test]
+async fn _6208_連線接上且心跳連續正常才放慢_剛接上還不算() {
+    let far = far(slow_on(), false, Pace { steady: Duration::from_millis(700), ..quick() }).await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(far.polls.every(Poll::Mail, BASE), BASE, "心跳有回，但還沒穩定夠久");
+    far.until(SLOW).await;
+    assert_eq!(far.polls.every(Poll::Command, Duration::from_secs(60)), Duration::from_secs(120));
+    far.heard(&[SLOWED], "").await;
+}
+
+#[tokio::test]
+async fn _6208_心跳漏一次就算不健康_還沒斷線就先回原節奏並補拉_穩定後再放慢() {
+    let mut far = far(slow_on(), false, Pace { core: LinkConfig { ping_misses: 1000, ..quick().core }, ..quick() }).await;
+    far.until(SLOW).await;
+    far.answer.store(false, Ordering::SeqCst);
+    far.until(BASE).await;
+    assert!(far.refilled().await);
+    far.heard(&[SLOWED, RESTORED], "放慢再回原節奏").await;
+    assert_eq!(far.rig.logs.lock().unwrap().clone(), [SLOWED, RESTORED], "連線還在，沒有斷線的記錄");
+    far.answer.store(true, Ordering::SeqCst);
+    far.until(SLOW).await;
+    far.heard(&[SLOWED, RESTORED, SLOWED], "").await;
+}
+
+#[tokio::test]
+async fn _6208_斷線_被取代_被撤銷都立刻回原節奏並補拉一次() {
+    for code in [1000, 4409, 4403] {
+        let mut far = far(slow_on(), false, quick()).await;
+        far.until(SLOW).await;
+        *far.code.lock().unwrap() = Some(code);
+        far.until(BASE).await;
+        assert!(far.refilled().await, "{code}");
+        assert!(!far.refilled().await, "{code}：只補一次");
+        far.heard(&[SLOWED, RESTORED], &code.to_string()).await;
+    }
+}
+
+#[tokio::test]
+async fn _6208_用到一半把旗標關掉_不必重開_下一次心跳就回原節奏並補拉() {
+    let mut far = far(slow_on(), false, quick()).await;
+    far.until(SLOW).await;
+    save_settings(far.rig._dir.path(), &on().unwrap());
+    far.until(BASE).await;
+    assert!(far.refilled().await);
+}
+
+#[tokio::test]
+async fn _6208_連線的背景工作被收掉_不會停在放慢() {
+    let far = far(slow_on(), false, quick()).await;
+    far.until(SLOW).await;
+    far.rig.task.as_ref().unwrap().abort();
+    far.until(BASE).await;
+}
+
+#[tokio::test]
+async fn _6208_手機進背景回原節奏但不補拉_回前景由原本的補漏接手再放慢() {
+    let mut far = far(slow_on(), true, quick()).await;
+    let mut rings = listen(&far.rig);
+    quiet(&mut rings, 200).await;
+    assert_eq!(far.polls.every(Poll::Mail, BASE), BASE, "沒進過前景不連線，也不放慢");
+    far.rig.relay.set_foreground(true);
+    assert_eq!(next(&mut rings).await, Ring::Joined);
+    far.until(SLOW).await;
+    far.rig.relay.set_foreground(false);
+    far.until(BASE).await;
+    assert!(!far.refilled().await, "進背景不多拉");
+    quiet(&mut rings, 50).await;
+    far.rig.relay.set_foreground(true);
+    assert_eq!(next(&mut rings).await, Ring::Joined, "回前景先補漏");
+    far.until(SLOW).await;
+    far.heard(&[SLOWED, RESTORED, SLOWED], "").await;
+}
