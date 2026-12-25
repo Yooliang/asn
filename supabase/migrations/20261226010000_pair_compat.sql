@@ -259,7 +259,7 @@ $function$;
 
 create or replace function relay.dm_waiting(p_node text, p_label text, p_partner_id text, p_exclude text[])
  returns table (at timestamptz, id uuid, stored boolean, room_id text, seq bigint, identity text, desk text)
- language sql stable security definer set search_path to ''
+ language sql stable security definer set search_path to '' set jit to off
 as $function$
   select m.created_at, m.id, true, l.room_id, l.seq, k.identity, m.to_agent
     from relay.messages m
@@ -276,8 +276,8 @@ as $function$
   select m.at, m.legacy_id, false, m.room_id, m.seq, d.identity, d.desk
     from relay.pair_desks(p_node, p_label, p_partner_id) d
     left join relay.room_cursors c on c.room_id = d.room_id and c.identity = d.identity and c.node = p_node
-    join relay.room_messages m on m.room_id = d.room_id and m.seq > coalesce(c.acked_seq, 0)
-   where coalesce(d.desk, '') <> all (coalesce(p_exclude, '{}')) and m.legacy_id is not null and m.from_identity is distinct from d.identity
+    cross join lateral (select x.* from relay.room_messages x where x.room_id = d.room_id and x.seq > coalesce(c.acked_seq, 0) offset 0) m
+   where d.last_seq > coalesce(c.acked_seq, 0) and coalesce(d.desk, '') <> all (coalesce(p_exclude, '{}')) and m.legacy_id is not null and m.from_identity is distinct from d.identity
      and case when m.from_kind is distinct from 'system' then not (m.seq <@ coalesce(c.acked_ahead, '{}'))
               else d.identity like 'u:%' and coalesce(p_label, p_partner_id) is not null and m.seq > coalesce(c.delivered_seq, 0) end
      and (c.room_id is not null or not relay.pair_done(m.room_id, d.identity, p_node, m.seq, m.at))
