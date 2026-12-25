@@ -210,21 +210,19 @@ fn map_mod_state(state: &str) -> Option<(&'static str, Option<&'static str>)> {
     })
 }
 
-/// 讀 `<dir>/<sessionId>.json`（Claude Code 外掛寫的狀態檔），合進視窗的狀態與說明。
-/// 檔案不存在、讀到半份、JSON 壞、過期、sessionId 不符、state 不認得：整個忽略，維持 sessions/<pid>.json 給的 status。永遠不回錯。
 pub fn apply_mod_status(windows: &mut [Window], dir: &Path, now_ms: u64) {
     for w in windows.iter_mut() {
         if w.engine != "claude" {
             continue;
         }
         let Some(sid) = w.session_id.clone() else { continue };
-        // sessionId 要當檔名用：只收一般字元，擋掉路徑分隔與 ..
         if !valid_sid(&sid) {
             continue;
         }
         if let Some((status, detail, ctx, _, used, limit)) = read_mod_status(&dir.join(format!("{sid}.json")), &sid, now_ms) {
+            let asking = w.status.as_deref() == Some("waiting") && status == "busy";
             w.status = Some(status);
-            w.detail = detail;
+            w.detail = detail.or_else(|| screen_label("attention").filter(|_| asking).map(String::from));
             w.context_pct = ctx;
             w.context_used = used;
             w.context_limit = limit;
@@ -793,6 +791,8 @@ mod tests_usage;
 
 #[cfg(test)]
 mod tests_counts;
+#[cfg(test)]
+mod tests_waiting;
 
 pub fn usage_pct(used: u64, limit: u64) -> Option<u8> {
     (limit > 0).then(|| ((used as u128 * 100 + limit as u128 / 2) / limit as u128).min(100) as u8)
