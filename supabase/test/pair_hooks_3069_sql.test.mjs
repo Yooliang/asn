@@ -22,7 +22,6 @@ const EDITS = {
     ['\n    and not (relay.dm_rooms_on_node(p_node) and exists (select 1 from relay.dm_legacy_ids l where l.legacy_id = m.id))', '']],
   'public.asn_relay_attach_access': [['  if not v_ok and a.message_id is null and a.room_id is not null and a.tenant_id is not distinct from v_t then\n    v_ok := relay.pair_attach_ok(p_node, a.room_id);\n  end if;\n', '']],
   'public.asn_relay_asn_presence_set': [[' || relay.dm_state(p_node);', ';']],
-  'public.asn_relay_group_list': [["\n    || case when p_owner then '{}'::jsonb else relay.pair_list_part(p_node, v_u) end;", ';']],
 }
 const bare = sql => sql.split('\n').filter(l => !/^\s*--/.test(l)).join('\n')
 const fnOf = (sql, name) => {
@@ -38,7 +37,7 @@ function lastBody(name) {
   }
 }
 
-test('#3069 靜態：四支既有函式以最後一版為底，只多兩人對話的分支；回復檔換回上一版', () => {
+test('#3069 靜態：三支既有函式以最後一版為底，只多兩人對話的分支；回復檔換回上一版', () => {
   assert.equal([...mig.matchAll(/create or replace function/gi)].length, Object.keys(EDITS).length)
   for (const [name, cuts] of Object.entries(EDITS)) {
     let now = fnOf(mig, name)

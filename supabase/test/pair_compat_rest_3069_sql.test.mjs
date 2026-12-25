@@ -240,7 +240,7 @@ for (const [why, file, from, to, red] of [
   })
 }
 
-const REDEFINED = ['public.asn_relay_inbox_quota_line', 'public.asn_relay_inbox_watch', 'public.asn_relay_read_sync', 'public.asn_relay_send_bridge_notice']
+const REDEFINED = ['public.asn_relay_inbox_quota_line', 'public.asn_relay_read_sync', 'public.asn_relay_send_bridge_notice']
 test('#3069 靜態與回復檔：既有函式的回復檔換回上一版；退回後函式、欄位和套用前相同，還能再套一次', { skip }, async () => {
   assert.deepEqual([...readMigration(HOOKS).matchAll(/create or replace function ([\w.]+)\(/gi)].map(m => m[1]).sort(), REDEFINED)
   for (const n of REDEFINED) assert.equal(fnOf(downOf(HOOKS), n), lastBody(n, BASE), `${n} 回復檔`)

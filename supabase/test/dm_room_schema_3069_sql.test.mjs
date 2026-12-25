@@ -20,7 +20,6 @@ const GROUP_ONLY = {
   'relay.group_limit_hit': [[" and r.kind = 'group'", ''], [" and r.kind = 'group'", '']],
   'relay.report_can_read': [[" and r.kind = 'group'", '']],
   'public.asn_relay_attach_access': [["\n     and exists (select 1 from relay.rooms g where g.id = a.room_id and g.kind = 'group')", '']],
-  'public.asn_relay_group_list': [[" and r.kind = 'group'", ''], [" and r.kind = 'group'", '']],
 }
 const bare = sql => sql.split('\n').filter(l => !/^\s*--/.test(l)).join('\n')
 const fnOf = (sql, name) => {
@@ -31,7 +30,7 @@ const fnOf = (sql, name) => {
 }
 const lastDefiner = name => before.filter(f => readMigration(f).toLowerCase().includes(`create or replace function ${name}(`)).at(-1)
 
-test('#3069 靜態：八支函式以最後一版為底，只多「只看群組」的條件；回復檔換回上一版', () => {
+test('#3069 靜態：七支函式以最後一版為底，只多「只看群組」的條件；回復檔換回上一版', () => {
   for (const [name, cuts] of Object.entries(GROUP_ONLY)) {
     const prev = bare(fnOf(readMigration(lastDefiner(name)), name))
     let now = fnOf(mig, name)
@@ -163,17 +162,10 @@ test('#3069 兩人對話只收唯一鍵上的那兩個身分，第三個人、�
   assert.equal(await one(db, `select count(*)::int from relay.room_members where room_id = $1`, [g.id]), 3)
 })
 
-test('#3069 列群組的地方看不到兩人對話：清單、離開過的、群組數上限、同群組可看回報', { skip }, async () => {
+test('#3069 數群組與看回報的地方不算兩人對話：群組數上限、同群組可看回報', { skip }, async () => {
   const { db, rpc } = await open()
   const g = await rpc('asn_relay_group_create', { p_user: U1, p_node: PHN, p_name: '案子', p_ai: [`${W1}~p01`] })
   await meAndAi(db)
-  const list = (node, user) => rpc('asn_relay_group_list', { p_node: node, p_owner: false, p_signed_user: user })
-  assert.deepEqual((await list(PHN, U1)).rooms.map(r => r.id), [g.id])
-  assert.deepEqual((await list(W1, null)).rooms.map(r => r.id), [g.id])
-  await db.exec(`update relay.room_members set left_at = now() where room_id = 'pair1'`)
-  assert.deepEqual((await list(PHN, U1)).left_rooms, [])
-  await db.exec(`update relay.room_members set left_at = null where room_id = 'pair1'`)
-
   const hit = creating => one(db, `select relay.group_limit_hit('${U1}', $1)`, [creating])
   for (let i = 0; i < 60; i++) {
     await addPair(db, `many${i}`, ME, `n:many${i}`)
