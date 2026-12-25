@@ -161,7 +161,7 @@ test('清單列：最後時間只在 LINE 才輸出，來源是既有的 lastAt�
   assert.equal(linesWith(list, /:unread="(c|x\.room|x\.friend)\.unread"/).length, 3, '電腦清單的未讀徽章沒被改')
   const row = read('ui/parts/roster-row.mjs')
   assert.match(row, /<span class="l-time" v-if="time">/)
-  assert.match(row, /<span class="unread" v-if="unread">/)
+  assert.match(row, /<span class="unread" v-if="unread" :aria-label="unread \+ ' 則未讀'">/)
 })
 
 test('標題列人數：電腦與手機都顯示同一份 psm（「N 位成員」），離線人數兩邊都走 offlineView', () => {

@@ -51,7 +51,7 @@ export const LoginPanel = {
         <asn-button v-if="waiting" @click="cancel">取消</asn-button>
       </div>
       <label class="login-name" v-if="view.signedIn">我的名字
-        <span class="login-name-row"><input class="set-input" type="text" maxlength="40" v-model="nameText" :disabled="nameBusy" placeholder="例如：擁有者" aria-label="帳號名稱" @keydown.enter.prevent="saveName"><asn-button :disabled="nameBusy" @click="saveName">儲存</asn-button></span>
+        <span class="login-name-row"><input class="set-input" type="text" maxlength="40" v-model="nameText" :disabled="nameBusy" placeholder="例如：小明" aria-label="帳號名稱" @keydown.enter.prevent="saveName"><asn-button :disabled="nameBusy" @click="saveName">儲存</asn-button></span>
         <small>帳號的名字，所有設備共用。</small>
       </label>
       <small v-if="nameMsg" role="status">{{ nameMsg }}</small>
@@ -62,7 +62,7 @@ export const LoginPanel = {
 
 export const OtherAccountAutoPanel = {
   components: { AsnOtherAccountAuto },
-  props: { layout: { type: String, default: 'split' } },
+  props: { layout: { type: String, default: 'split' }, locked: { type: Boolean, default: false } },
   setup() {
     const { ref, onMounted } = globalThis.Vue
     const shown = ref(false)
@@ -76,17 +76,16 @@ export const OtherAccountAutoPanel = {
     })
     return { shown, on: auto.on, busy: auto.busy, msg: auto.msg, toggle: auto.toggle }
   },
-  template: `<asn-other-account-auto v-if="shown" :layout="layout" :value="on" :busy="busy" :msg="msg" @toggle="toggle"></asn-other-account-auto>`,
+  template: `<asn-other-account-auto v-if="shown" :layout="layout" :locked="locked" :value="on" :busy="busy" :msg="msg" @toggle="toggle"></asn-other-account-auto>`,
 }
 
-// 登出鈕：獨立放在設定第一頁最下面，與其他項目隔開；只在已登入時出現
 export const LogoutPanel = {
   components: { ...UI_KIT },
   props: { autostart: { type: Boolean, default: true }, beforeLogout: { type: Function, default: null } },
   emits: ['changed'],
   setup(props, { emit }) {
-    const { ref, computed, onMounted } = globalThis.Vue
-    const signedIn = ref(false), busy = ref(false), msg = ref(''), asking = ref(false), autostartOn = ref(false)
+    const { ref, computed, onMounted, watch, nextTick } = globalThis.Vue
+    const signedIn = ref(false), busy = ref(false), msg = ref(''), asking = ref(false), autostartOn = ref(false), askEl = ref(null)
     const phone = computed(() => !props.autostart)
     const refresh = async () => { try { signedIn.value = !!(await authApi.status())?.signed_in } catch (e) { msg.value = errorText(e) } }
     const ask = () => {
@@ -94,6 +93,7 @@ export const LogoutPanel = {
       asking.value = true; msg.value = ''
     }
     const cancel = () => { asking.value = false }
+    watch(asking, on => { if (on) nextTick(() => askEl.value?.scrollIntoView?.({ block: 'nearest' })) })
     const logout = async stop => {
       if (busy.value) return
       busy.value = true; msg.value = ''; asking.value = false
@@ -110,12 +110,12 @@ export const LogoutPanel = {
     }
     const loadAutostart = async () => { if (!props.autostart) return; try { autostartOn.value = (await autostartApi.get()) === true } catch { autostartOn.value = false } }
     onMounted(() => { void refresh(); void loadAutostart() })
-    return { signedIn, busy, msg, asking, autostartOn, phone, ask, cancel, logout, LOGOUT_NOTE, LOGOUT_PHONE_NOTE, LOGOUT_ONLY_LABEL, LOGOUT_STOP_LABEL, LOGOUT_STOP_NOTE, LOGOUT_STOP_AUTOSTART_NOTE, LOGOUT_CANCEL_LABEL }
+    return { signedIn, busy, msg, asking, autostartOn, askEl, phone, ask, cancel, logout, LOGOUT_NOTE, LOGOUT_PHONE_NOTE, LOGOUT_ONLY_LABEL, LOGOUT_STOP_LABEL, LOGOUT_STOP_NOTE, LOGOUT_STOP_AUTOSTART_NOTE, LOGOUT_CANCEL_LABEL }
   },
   template: `<div class="logout-set" v-if="signedIn || msg">
       <div class="av-btns" v-if="signedIn && !asking"><asn-button state="danger" :disabled="busy" @click="ask">登出</asn-button></div>
       <asn-confirm v-if="signedIn && asking && phone" danger :text="LOGOUT_PHONE_NOTE" yes="登出" :no="LOGOUT_CANCEL_LABEL" :busy="busy" @yes="logout(false)" @no="cancel"></asn-confirm>
-      <div class="logout-ask" v-if="signedIn && asking && !phone" role="alertdialog" aria-label="確認登出">
+      <div class="logout-ask" ref="askEl" v-if="signedIn && asking && !phone" role="alertdialog" aria-label="確認登出">
         <small>{{ LOGOUT_NOTE }}</small>
         <small>{{ LOGOUT_STOP_NOTE }}<template v-if="autostartOn"> {{ LOGOUT_STOP_AUTOSTART_NOTE }}</template></small>
         <asn-actions>

@@ -5,8 +5,7 @@ import { machinesByNode } from '../mobile/mobile-launch.mjs'
 import { createPollMemory } from './poll-trouble.mjs'
 import { PARTNER_NAME_MAX } from './partner-name.mjs'
 import { launchersErrorText } from '../launch/launcher-poll.mjs'
-import { isBadRequest } from '../notice/plain-errors.mjs'
-import { NO_RECORD_CODE, isUnknownPartner, isNoPartnerTarget, ACP_NEWCONV_LABEL, ADOPT_ACK, PI_ADOPT_ACK, LOST_TEXT, OP_LABEL,OP_POLL_MS, OP_PROGRESS_TEXT, PI_MODEL_PICK_ERR, PI_MODEL_REMOTE_NOTE, SELF_PULL_LABEL, buildOpRequest, dialogEngine, infoRows, opErrorText, opFormError, opProgressView, piModelChoices, selfPullPid } from './partner-ops.mjs'
+import { ACP_NEWCONV_LABEL, ADOPT_ACK, PI_ADOPT_ACK, LOST_TEXT, OP_LABEL,OP_POLL_MS, OP_PROGRESS_TEXT, PI_MODEL_PICK_ERR, PI_MODEL_REMOTE_NOTE, SELF_PULL_LABEL, buildOpRequest, dialogEngine, infoRows, isRetryUseless, opErrorText, opFormError, opProgressView, piModelChoices, selfPullPid } from './partner-ops.mjs'
 import { cleanPiModels } from '../launch/pi-models.mjs'
 import { runArchive } from './archive.mjs'
 import { MODEL_NOTE, clearRun, moveRun, opLineNote, runBanner, runFor, setRun } from '../mobile/mobile-ops.mjs'
@@ -14,12 +13,13 @@ import { switchModelsFor } from '../launch/model-catalog.mjs'
 import { createModelSwitcher } from '../launch/model-switch.mjs'
 import { createModelLoader } from '../launch/local-models.mjs'
 import { TakeoverElsewhere, showTakeoverElsewhere } from './takeover.mjs'
+import { isWeb } from '../../shells/current-shell.mjs'
 
 const errText = e => String(e?.message ?? e ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || '原因不明'
 const rawText = e => String(e?.message ?? e ?? '').trim() || '原因不明'
 
 export async function loadOpsContext(api) {
-  const out = { machines: {}, loaded: false, signedIn: null, checking: false, authError: '', loadError: '' }
+  const out = { machines: {}, loaded: false, signedIn: null, checking: false, authError: '', loadError: '', webShell: isWeb }
   try {
     const st = await api.authStatus?.()
     if (st && typeof st.signed_in === 'boolean') out.signedIn = st.signed_in
@@ -39,10 +39,9 @@ export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}
   const sentAt = now()
   let id = ''
   try { id = (await api.partnerOp(buildOpRequest(friend, op, input)))?.id ?? '' } catch (e) {
-    console.info('[ASN] 夥伴操作送出失敗', op, rawText(e))   // 原文進 log，畫面只講白話
-    // 後台在送出時就回 no_session（這位夥伴沒有可接回的對話紀錄）：opErrorText 已寫成白話；#1907 狀態列不放按鈕，所以不再附「開新夥伴」
+    console.info('[ASN] 夥伴操作送出失敗', op, rawText(e))
     const v = failView(opErrorText(e))
-    if (String(e?.message ?? '').includes(NO_RECORD_CODE) || isUnknownPartner(e?.message) || isNoPartnerTarget(e?.message) || isBadRequest(e?.message)) v.noRetry = true   // 沒有對話紀錄、認不得這位夥伴、送出的內容不合格：再按一次也沒用，不接重試句
+    if (isRetryUseless(e)) v.noRetry = true
     onUpdate(v); return v
   }
   if (!id) { const v = failView('送出失敗，請稍後再試'); onUpdate(v); return v }
@@ -98,6 +97,8 @@ export function createOpRunner({ api, state, onDone = () => {}, onRecord = () =>
   const token = new Map()
   let current = null
   const holding = new Set()
+  const inFlight = new Map()
+  let serial = 0
   const dropTimer = id => { if (timers.has(id)) { clearTimer(timers.get(id)); timers.delete(id) } due.delete(id) }
   const arm = (id, ms) => {
     if (holding.has(id)) { due.set(id, { at: now() + ms, held: ms }); return }
@@ -105,14 +106,38 @@ export function createOpRunner({ api, state, onDone = () => {}, onRecord = () =>
   }
   async function start(friend, op, input) {
     const id = friend.id
+    const doing = inFlight.get(id) ?? inFlight.set(id, new Map()).get(id)
+    const same = doing.get(op)
+    if (same) {
+      showOnly(id)
+      dropTimer(id)
+      token.set(id, same.mine)
+      reqs.set(id, same.req)
+      if (same.last) state.runs = setRun(state.runs, id, same.last)
+      return same.done
+    }
+    const flight = { mine: ++serial, last: null, req: { friend, op, input: { ...input } } }
+    doing.set(op, flight)
+    flight.done = go(friend, op, input, flight)
+    try { return await flight.done } finally { doing.delete(op) }
+  }
+  function showOnly(id) {
     for (const other of Object.keys(state.runs ?? {})) if (other !== id) { dropTimer(other); holding.delete(other); state.runs = clearRun(state.runs, other) }
     current = id
-    reqs.set(id, { friend, op, input: { ...input } })
+  }
+  async function go(friend, op, input, flight) {
+    const id = friend.id
+    showOnly(id)
+    reqs.set(id, flight.req)
     dropTimer(id)
-    const mine = (token.get(id) ?? 0) + 1
+    const mine = flight.mine
     token.set(id, mine)
     const name = friend.nick || friend.agent || ''
-    const put = view => { if (view?.phase !== 'failed' && token.get(id) === mine && current === id) state.runs = setRun(state.runs, id, { op, name, view, seq: mine }) }
+    const put = view => {
+      if (view?.phase === 'failed') return
+      flight.last = { op, name, view, seq: mine }
+      if (token.get(id) === mine && current === id) state.runs = setRun(state.runs, id, flight.last)
+    }
     put(opProgressView(null, { op }))
     if (op === 'handover') bumpHanding(id, 1, state.handing)
     let v
@@ -141,9 +166,8 @@ export function createOpRunner({ api, state, onDone = () => {}, onRecord = () =>
     }
     return v
   }
-  function dismiss(id) { holding.delete(id); dropTimer(id); token.set(id, (token.get(id) ?? 0) + 1); state.runs = clearRun(state.runs, id) }
+  function dismiss(id) { holding.delete(id); dropTimer(id); token.set(id, ++serial); state.runs = clearRun(state.runs, id) }
   const retry = id => { const r = reqs.get(id); return r ? start(r.friend, r.op, r.input) : Promise.resolve(null) }
-  // 暫停倒數：滑鼠停在狀態列上、手指按著時。沒有在倒數的（進行中）什麼都不做
   function hold(id) {
     holding.add(id)
     const d = due.get(id)
