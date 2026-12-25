@@ -11,6 +11,7 @@ const jobText = (src, key) => {
   const m = src.match(new RegExp(`^  ${key}:\\n([\\s\\S]*?)(?=^  [\\w-]+:\\n|(?![\\s\\S]))`, 'm'))
   return m ? m[0] : ''
 }
+export const RUNS_ON = "${{ (github.event.pull_request.head.repo.fork && fromJSON('\"ubuntu-24.04\"')) || fromJSON(vars.UI_SHOTS_RUNS_ON || '\"ubuntu-24.04\"') }}"
 const activeLines = t => t.split('\n').filter(l => !/^\s*#/.test(l)).join('\n')
 
 export const mobileGateProblems = src => {
@@ -18,6 +19,9 @@ export const mobileGateProblems = src => {
   const mobile = activeLines(jobText(src, 'ui-shots-mobile')), gate = activeLines(jobText(src, 'ui-shots-mobile-gate'))
   if (!mobile) return ['找不到 ui-shots-mobile job']
   if (/continue-on-error/.test(mobile)) p.push('手機組不准 continue-on-error')
+  if (!mobile.includes(`    runs-on: ${RUNS_ON}\n`)) p.push('手機組的 runs-on 一定要讀 repo 變數 UI_SHOTS_RUNS_ON、沒設就用 GitHub 機器（不准寫死 self-hosted，機器出事要能刪變數退回）')
+  if (/self-hosted/.test(mobile)) p.push('手機組不准寫死 self-hosted')
+  if (!/find "\$GITHUB_WORKSPACE" -mindepth 1 -delete/.test(mobile) || !/rm -rf "\$RUNNER_TEMP\/ui-shots"/.test(mobile)) p.push('手機組第一步要清掉自架機器上留下的工作目錄與暫存')
   const cmd = mobile.split('\n').find(l => /ui-shots\.mjs/.test(l)) ?? ''
   for (const [re, why] of [[/--strict/, '--strict'], [/--mobile-tolerance(\s|$)/, '--mobile-tolerance（容差常數）'], [/^(?!.*--(pixel|color)-tolerance)/, '手機組不准在 workflow 寫死容許值數字'], [/--page list --max-width 500(\s|$)/, '--page list --max-width 500（清單頁窄版）'], [/--shard \$\{\{ matrix\.shard \}\}\/6/, '--shard 分片'], [/^(?!.*--limit)/, '不准 --limit（要全跑）']]) {
     if (!re.test(cmd)) p.push(`手機組的指令缺少 ${why}`)
@@ -67,6 +71,11 @@ test('#3251 守門自我測試：拿掉或改鬆任一條件都要紅（改的�
   const broken = (from, to) => { assert.ok(WF.includes(from), `找不到要改的段落：${from}`); return mobileGateProblems(WF.replace(from, to)).length }
   const M = '--page list --max-width 500 --shard ${{ matrix.shard }}/6 --strict --mobile-tolerance'
   assert.ok(broken(' --strict --mobile-tolerance', ' --mobile-tolerance') > 0, '拿掉 --strict')
+  assert.ok(broken(RUNS_ON, 'self-hosted') > 0, 'runs-on 寫死 self-hosted')
+  assert.ok(broken(RUNS_ON, "${{ fromJSON(vars.UI_SHOTS_RUNS_ON || '\"ubuntu-24.04\"') }}") > 0, 'runs-on 拿掉 fork 的 PR 一律用 GitHub 機器的退路')
+  assert.ok(broken(RUNS_ON, '[self-hosted, gcp-trial]') > 0, 'runs-on 寫死 gcp-trial')
+  assert.ok(broken(RUNS_ON, 'ubuntu-24.04') > 0, 'runs-on 拿掉變數退路')
+  assert.ok(broken('find "$GITHUB_WORKSPACE" -mindepth 1 -delete', 'true') > 0, '拿掉工作目錄清理')
   assert.ok(broken('--mobile-tolerance\n', '--pixel-tolerance 0.001\n') > 0, '容許值放寬且不用常數')
   assert.ok(broken('--mobile-tolerance\n', '--pixel-tolerance 0\n') > 0, '改回寫死的容許值')
   assert.ok(broken(M, M + ' --limit 60') > 0, '加 --limit')
@@ -96,8 +105,8 @@ test('#3251 守門自我測試：拿掉或改鬆任一條件都要紅（改的�
 
   const PR = ` && ${EVT} == 'pull_request'`
   assert.ok(broken(`    needs: changes\n    if: needs.changes.outputs.run == 'true'${PR}\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    steps:`, '    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    steps:') > 0, '報告 job 沒 needs changes')
-  assert.ok(broken('    name: 手機畫面比對 ${{ matrix.shard }}/6\n    needs: changes\n    if: needs.changes.outputs.run == \'true\'' + PR + '\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    strategy:', '    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    strategy:') > 0, '分片沒 needs changes')
-  assert.ok(broken('手機畫面比對 ${{ matrix.shard }}/6\n    needs: changes\n    if: needs.changes.outputs.run == \'true\'' + PR + '\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    strategy:', "runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    strategy:") > 0, '分片沒 if')
+  assert.ok(broken('    name: 手機畫面比對 ${{ matrix.shard }}/6\n    needs: changes\n    if: needs.changes.outputs.run == \'true\'' + PR + '\n    runs-on: ' + RUNS_ON + '\n    timeout-minutes: 45\n    strategy:', '    runs-on: ' + RUNS_ON + '\n    timeout-minutes: 45\n    strategy:') > 0, '分片沒 needs changes')
+  assert.ok(broken('手機畫面比對 ${{ matrix.shard }}/6\n    needs: changes\n    if: needs.changes.outputs.run == \'true\'' + PR + '\n    runs-on: ' + RUNS_ON + '\n    timeout-minutes: 45\n    strategy:', "runs-on: " + RUNS_ON + "\n    timeout-minutes: 45\n    strategy:") > 0, '分片沒 if')
   assert.ok(broken('emit true "git diff 失敗，寧可多跑"', 'emit false "git diff 失敗"') > 0, 'git 出錯當 false')
   assert.ok(broken('emit true "不是 pull_request 事件，一律跑"', 'emit false "x"') > 0, '手動觸發不跑')
   assert.ok(broken('fetch-depth: 2\n\n      - uses: actions/setup-node', 'fetch-depth: 1\n\n      - uses: actions/setup-node') > 0, 'changes 淺 checkout')
