@@ -140,24 +140,18 @@ pub fn load_or_create_device_id(data_dir: &Path) -> Result<String, String> {
     Ok(id)
 }
 
-/// 檔案權限只給本人（Windows 用 icacls 拿掉繼承、只授權目前使用者；其他系統 0600）。回是否成功
 fn restrict_file(path: &Path) -> bool {
     #[cfg(windows)]
     {
         use crate::nowin::NoWindow;
-        let user = std::env::var("USERNAME").unwrap_or_default();
-        if user.is_empty() {
+        let Some(who) = crate::private_fs::windows_account() else {
             return false;
-        }
-        let who = match std::env::var("USERDOMAIN") {
-            Ok(d) if !d.is_empty() => format!("{d}\\{user}:F"),
-            _ => format!("{user}:F"),
         };
         std::process::Command::new("icacls")
             .no_window()
             .arg(path)
             .args(["/inheritance:r", "/grant:r"])
-            .arg(who)
+            .arg(format!("{who}:F"))
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .status()
@@ -492,15 +486,15 @@ async fn account_setting_get(auth: &AuthState, action: &str, key: &str) -> Resul
     Ok(json!({ key: v.get(key).cloned().unwrap_or(Value::Null) }))
 }
 
-/// 讀帳號層的設備順序設定（後台 account_device_prefs 動作，要本人登入憑證）；後台沒設過回 null
 #[tauri::command]
-pub async fn auth_device_prefs_get(auth: State<'_, AuthState>) -> Result<Value, String> {
+pub async fn auth_device_prefs_get(app: State<'_, App>, auth: State<'_, AuthState>) -> Result<Value, String> {
+    switch::own(&app.data_dir, &auth)?;
     account_setting_get(&auth, "account_device_prefs", "prefs").await
 }
 
-/// 寫帳號層的設備順序設定：回 { prefs, stale? }；stale＝後台那份比較新、沒有覆蓋，前端要改採用回來的 prefs
 #[tauri::command]
-pub async fn auth_device_prefs_set(auth: State<'_, AuthState>, prefs: Value) -> Result<Value, String> {
+pub async fn auth_device_prefs_set(app: State<'_, App>, auth: State<'_, AuthState>, prefs: Value) -> Result<Value, String> {
+    switch::own(&app.data_dir, &auth)?;
     let prefs = clean_device_prefs(&prefs)?;
     let c = ctx()?;
     let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
@@ -531,16 +525,15 @@ pub fn clean_chat_pins(v: &Value) -> Result<Value, String> {
     Ok(json!({ "pins": list(v.get("pins"), 50)?, "unpinned": list(v.get("unpinned"), 200)?, "rev": rev }))
 }
 
-/// 讀帳號層的對話釘選（後台 account_chat_pins 動作，要本人登入憑證）；後台沒設過回 null
 #[tauri::command]
-pub async fn auth_chat_pins_get(auth: State<'_, AuthState>) -> Result<Value, String> {
+pub async fn auth_chat_pins_get(app: State<'_, App>, auth: State<'_, AuthState>) -> Result<Value, String> {
+    switch::own(&app.data_dir, &auth)?;
     account_setting_get(&auth, "account_chat_pins", "pins").await
 }
 
-/// 寫帳號層的對話釘選：回 { pins, stale, rate_limited }；stale＝rev 不是後台現有的＋1、沒有寫入，pins 是後台現有那份（前端合併後以它的 rev＋1 重送）；
-/// rate_limited＝兩秒內剛寫過，前端稍後再試（不當成錯誤）
 #[tauri::command]
-pub async fn auth_chat_pins_set(auth: State<'_, AuthState>, pins: Value) -> Result<Value, String> {
+pub async fn auth_chat_pins_set(app: State<'_, App>, auth: State<'_, AuthState>, pins: Value) -> Result<Value, String> {
+    switch::own(&app.data_dir, &auth)?;
     let pins = clean_chat_pins(&pins)?;
     let c = ctx()?;
     let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
@@ -617,10 +610,8 @@ pub async fn update_remote_status(app: State<'_, App>, auth: State<'_, AuthState
 
 #[tauri::command]
 pub async fn auth_bind(app: State<'_, App>, auth: State<'_, AuthState>, handle: AppHandle, reopen: Option<bool>) -> Result<BindOutcome, String> {
-    let out = bind_this(&app, &auth).await?;
-    if out.state == "other_account" && reopen == Some(true) {
-        switch::reopen_at_login(&app, &handle).await;
-    }
+    let bound = bind_this(&app, &auth).await;
+    let out = switch::settle(&app.data_dir, &auth, bound, reopen, || switch::reopen_at_login(&app, &handle)).await?;
     if out.state != "created" {
         return Ok(out);
     }

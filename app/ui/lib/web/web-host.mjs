@@ -1,3 +1,4 @@
+import { parseUrl } from '../core/parse-url.mjs'
 import { getLocal, setLocal } from '../settings/local-prefs.mjs'
 import { WEB_BACKEND_COMMANDS, WEB_LOCAL_COMMANDS, WEB_SUPPORTED_COMMANDS } from './web-commands.mjs'
 import { webUnsupported, webUnsupportedError } from './web-errors.mjs'
@@ -13,17 +14,17 @@ const VOICE_BAD = '念出設定的格式不對，沒有存'
 
 
 export const LINK_MAX_LENGTH = 2000
-const LINK_REFUSED = '這個網址不能開'
-const POPUP_BLOCKED = '瀏覽器擋下了新分頁，請允許這個網站開啟新視窗後再試一次'
+export const LINK_REFUSED = '這個網址不能開'
+export const POPUP_BLOCKED = '瀏覽器擋下了新分頁，請允許這個網站開啟新視窗後再試一次'
 
 export const linkAllowed = url => {
   if (typeof url !== 'string' || !url || url.length > LINK_MAX_LENGTH || /[\s\u0000-\u001f\u007f-\u009f]/u.test(url)) return false
-  if (!URL.canParse(url)) return false
-  const parsed = new URL(url)
+  const parsed = parseUrl(url)
+  if (!parsed) return false
   return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.hostname !== '' && parsed.username === '' && parsed.password === ''
 }
 
-const openInNewTab = url => {
+export const openInNewTab = url => {
   const tab = globalThis.open?.(url, '_blank')
   if (tab) tab.opener = null
   return tab

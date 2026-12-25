@@ -139,7 +139,7 @@ export const modeHere = v => modeFor(v, caps)
 export const ui = reactive({ mode: modeHere(savedMe.winMode),...normalizeLook(savedMe), tabs: [], active: '', pinnedChat, panel: { guide: '', setting: '' } })
 const viewWidth = () => window.innerWidth
 export const win = reactive({ width: viewWidth() })
-export const hidesOwnTab = () => isPhone && !isNarrow({ mode: ui.mode, width: win.width })
+export const hidesOwnTab = () => (isPhone || isWeb) && !isNarrow({ mode: ui.mode, width: win.width })
 window.addEventListener('resize', () => onDesktopResize({ win, pane, mode: ui.mode }, viewWidth()))
 const narrowNow = () => narrowShell({ mode: ui.mode, width: win.width, active: ui.active, hasTabs: ui.tabs.length > 0, showList: pane.showList })
 export const narrowColumn = () => narrowNow().column

@@ -45,11 +45,72 @@ fn 登入的不是上次那位_還沒對過就先留在登入畫面() {
     assert!(!last_is_other(d, "乙"));
 }
 
+fn signed_in(d: &Path, email: &str) -> AuthState {
+    let auth = AuthState::new(crate::auth::default_store(d));
+    auth.seed_shot_session(email);
+    auth
+}
+fn body_of(cmd: &str) -> &'static str {
+    let src = include_str!("../account.rs");
+    let body = &src[src.find(&format!("pub async fn {cmd}(")).unwrap()..];
+    &body[..body.find("\n}").unwrap()]
+}
+
+#[test]
+fn 登入的是別人_還沒認領成功_帳號設定不讀不寫_也要回登入畫面() {
+    let d = tempfile::tempdir().unwrap();
+    let d = d.path();
+    let (a, b) = (signed_in(d, "a@example.com"), signed_in(d, "b@example.com"));
+    let nobody = AuthState::new(crate::auth::default_store(d));
+    let net = |auth: &AuthState| after_claim(d, &owner_of(auth), offline());
+    assert!(!held(d, &b) && !back_to_login(d, &b, &net(&b)), "沒有紀錄的舊安裝照舊");
+    after_claim(d, &owner_of(&a), Ok(json!({}))).unwrap();
+    assert!(!held(d, &a) && !held(d, &nobody));
+    assert!(own(d, &a).is_ok() && !back_to_login(d, &a, &net(&a)), "本人斷線照常用");
+    assert!(held(d, &b));
+    assert!(own(d, &b).is_err() && back_to_login(d, &b, &net(&b)));
+    let other = after_claim(d, &owner_of(&b), refused("already_claimed"));
+    assert!(back_to_login(d, &b, &other));
+    assert!(held(d, &nobody) && own(d, &nobody).is_err());
+}
+
+#[test]
+fn 認領出錯_不是本人就先回登入畫面_錯誤照樣回報() {
+    let d = tempfile::tempdir().unwrap();
+    let d = d.path();
+    let (a, b) = (signed_in(d, "a@example.com"), signed_in(d, "b@example.com"));
+    after_claim(d, &owner_of(&a), Ok(json!({}))).unwrap();
+    let run = |auth: &AuthState, bound: Result<BindOutcome, String>, reopen| {
+        let went = std::cell::Cell::new(false);
+        let out = tauri::async_runtime::block_on(settle(d, auth, bound, reopen, || async { went.set(true) }));
+        (went.get(), out.map(|o| o.state))
+    };
+    fn err<T>() -> Result<T, String> {
+        Err("連不上".into())
+    }
+    assert_eq!(run(&b, err(), Some(true)), (true, err()));
+    assert_eq!(run(&a, err(), Some(true)), (false, err()), "本人斷線：只報錯，不回登入畫面");
+    assert_eq!(run(&b, err(), None), (false, err()));
+    let claimed = |state| Ok(BindOutcome { state, note: String::new(), restart_failed: None });
+    assert_eq!(run(&a, claimed("other_account"), Some(true)), (true, Ok("other_account")));
+    assert_eq!(run(&a, claimed("claimed"), Some(true)), (false, Ok("claimed")));
+}
+
+#[test]
+fn 認領的結果都先對過上次是誰_四個帳號設定指令先看是不是本人() {
+    let bind = body_of("bind_this");
+    assert!(bind.contains("switch::after_claim(") && !bind.contains("claim_outcome("));
+    let entry = body_of("auth_bind");
+    assert!(entry.contains("let bound = bind_this(&app, &auth).await;"), "認領的錯誤要交給 settle，不能先回報");
+    assert!(entry.contains("switch::settle(&app.data_dir, &auth, bound, reopen, || switch::reopen_at_login(&app, &handle))"));
+    for cmd in ["auth_device_prefs_get", "auth_device_prefs_set", "auth_chat_pins_get", "auth_chat_pins_set"] {
+        assert_eq!(body_of(cmd).lines().nth(1).unwrap().trim(), "switch::own(&app.data_dir, &auth)?;", "{cmd}");
+    }
+}
+
 #[test]
 fn 登出不忘記上次是誰() {
-    let src = include_str!("../account.rs");
-    let body = &src[src.find("pub async fn auth_logout").unwrap()..];
-    let body = &body[..body.find("\n}").unwrap()];
+    let body = body_of("auth_logout");
     assert!(!body.contains("switch::"), "登出後別的帳號登入時，連不上後台也要認得出不是同一位");
 }
 

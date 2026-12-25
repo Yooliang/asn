@@ -4,6 +4,7 @@ use crate::{identity, App};
 use crate::settings::atomic;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
@@ -56,6 +57,24 @@ fn forget(data_dir: &Path) -> Result<(), String> {
 pub fn held(data_dir: &Path, auth: &AuthState) -> bool {
     let now = auth.status();
     blocked(data_dir) || (now.signed_in && last_is_other(data_dir, &crate::attach_cache::owner_key(now.email.as_deref())))
+}
+
+pub fn own(data_dir: &Path, auth: &AuthState) -> Result<(), String> {
+    if held(data_dir, auth) { Err(super::error_text("already_claimed")) } else { Ok(()) }
+}
+
+pub fn back_to_login(data_dir: &Path, auth: &AuthState, out: &Result<BindOutcome, String>) -> bool {
+    match out {
+        Ok(o) => o.state == "other_account",
+        Err(_) => held(data_dir, auth),
+    }
+}
+
+pub async fn settle<F: Future<Output = ()>>(data_dir: &Path, auth: &AuthState, bound: Result<BindOutcome, String>, reopen: Option<bool>, reopen_at_login: impl FnOnce() -> F) -> Result<BindOutcome, String> {
+    if reopen == Some(true) && back_to_login(data_dir, auth, &bound) {
+        reopen_at_login().await;
+    }
+    bound
 }
 
 fn last_is_other(data_dir: &Path, who: &str) -> bool {
