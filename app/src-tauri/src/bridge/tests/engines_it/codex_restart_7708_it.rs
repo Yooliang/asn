@@ -25,3 +25,17 @@ async fn 信還在做的時候_asn_重開_做完以後回覆照常寄回() {
     }
     assert_eq!(h.fr.sent().len(), 1, "回過的不會再回一次");
 }
+
+#[tokio::test]
+async fn 等回覆的紀錄壞掉_記一行照常收信_沒有紀錄不出聲() {
+    const SAYS: &str = "等 Codex 回覆的信讀不回來";
+    let d = tempfile::tempdir().unwrap();
+    let cx = codex_fx(d.path(), threads(), &OPEN, true, false, &[("FAKE_CODEX_TURN", "never")]);
+    let mut h = codex_eh(&cx, &[]).await;
+    assert!(!h.log_text().contains(SAYS), "{}", h.log_text());
+    std::fs::write(h.work.path().join("codex-outstanding.json"), "{壞").unwrap();
+    h.restart().await;
+    h.put_pull(to_agent(1, "視窗甲", "x")).await;
+    h.wait("已轉交", |h| h.fr.acked() == vec![uid(1)]).await;
+    assert!(h.log_text().contains(SAYS), "{}", h.log_text());
+}
