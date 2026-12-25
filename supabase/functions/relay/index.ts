@@ -70,6 +70,7 @@ import {
   ACTIONS as ATTACH_ACTIONS, bindRoomAttachments, handleAttachAction, parseAttachmentIds, prepareAttachments, reconcileAttachments, sendReply, type StorageDeps, withAttachments,
   withRoomAttachments,
 } from "../_shared/attachments.ts";
+import { createSweepTick } from "../_shared/attachments_sweep_tick.ts";
 import { SIGN_HEADER, signedArgs, sigStateOf, signedUserId } from "../_shared/owner_sign.ts";
 import { ENTRY_HOST_HEADER, signedUrlForEntry } from "../_shared/attachment_url.ts";
 import { recordRoleOnly } from "../_shared/auth_observe.ts";
@@ -175,6 +176,7 @@ const storageFor = (entryHost: string | null): StorageDeps => ({
   },
 });
 const rpc = async (fn: string, args: Record<string, unknown>) => await db.rpc(fn, args);
+const sweepTick = createSweepTick({ rpc, storage: storageFor(null) }, { now: Date.now, background: signal.background });
 const pushNotice = (nodeId: string, kind: "waiting" | "owner_mail" = "waiting", messageId: string | null = null) =>
   signal.background(pushNoticeIfDue({ rpc, fcm }, nodeId, kind, messageId));
 
@@ -506,6 +508,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     const ringRoster = (t: string) => ring(t, ROSTER_BELL);
     for (const t of rosterBellTopics(data)) await ringRoster(t);
     scheduleRosterBellFlush({ rpc: async (fn, args) => await db.rpc(fn, args), ring: ringRoster, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), background: signal.background }, me.id, data);
+    sweepTick();
     let launcherExtra: Record<string, unknown> = {};
     if ("launcher" in b) {
       const applied = await applyLauncher(async (fn, args) => await db.rpc(fn, args), me.id, b.launcher);
