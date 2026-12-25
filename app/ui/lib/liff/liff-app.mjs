@@ -13,7 +13,7 @@ import { AsnButton, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 import { AsnRosterRow } from '../../parts/roster-row.mjs'
 import { AsnRoomCards, ROOM_CARDS_TEXT, cardWarn, roomCardRows, withCardNotes } from '../rooms/room-cards.mjs'
 import { AsnToggle } from '../../parts/setting-parts.mjs'
-import { LIFF_TEXT } from './liff-login.mjs'
+import { LIFF_AGAIN_REASON, LIFF_TEXT } from './liff-login.mjs'
 import { LIFF_UNUSABLE_CODE } from './liff-host.mjs'
 import { liffPath } from './liff-route.mjs'
 
@@ -31,6 +31,7 @@ export const consentLead = p => (p?.room ? `${p.inviter || '對方'} 邀請你�
 export const LIFF_LIST_EMPTY = '還沒有加入任何協作群組'
 export const LIFF_LIST_FAIL = '讀不到協作群組'
 export const LIFF_LEFT_TAG = '已移出'
+export const LIFF_AGAIN_ACTION = '重新登入'
 export const LIFF_ROOM_POLL_MS = ROOM_POLL_MS
 export const LIFF_PANE_PROPS = Object.freeze({ ...NARROW_CHAT_PANE_PROPS, enterSends: false, active: false, usageBar: false, placeholder: ROOM_CARDS_TEXT.hint })
 export const LIFF_DEAD_INVITE = Object.freeze(['invalid_invite', 'invite_used', 'invite_expired', 'invite_revoked', 'not_found'])
@@ -274,7 +275,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     return open(route)
   }
   const join = () => (flow.state.code ? flow.acceptInvite() : undefined)
-  return { state, flow, hub, open, openConsent, signup, go, join, loadRooms, unusable, showUnusable, stuck: () => stuck, poll, listQuery, send, attach, cardSubmit, cardSkip, roomView, retryRoom, photoApi }
+  return { state, flow, hub, open, openConsent, signup, go, join, loadRooms, unusable, showUnusable, stuck: () => stuck, poll, listQuery, send, attach, cardSubmit, cardSkip, roomView, retryRoom, needLogin: () => login?.failure?.() === LIFF_AGAIN_REASON, loginAgain: () => login.again(), photoApi }
 }
 
 export const LiffApp = {
@@ -291,10 +292,13 @@ export const LiffApp = {
       if (opts?.trim) return Promise.resolve({ more: true, added: 0 })
       return Number.isInteger(opts?.toSeq) ? props.app.hub.loadBack(s.room, opts.toSeq) : props.app.hub.loadOlder(s.room)
     }
-    return { s, j, c, room, warnOf, loadOlder, LIFF_TITLE, LIFF_LIST_EMPTY, LIFF_LIST_FAIL, LIFF_LEFT_TAG, LIFF_PANE_PROPS, LIFF_CONSENT_TEXT, PRIVACY_NOTE, PRIVACY_POLICY_URL }
+    return { s, j, c, room, warnOf, loadOlder, LIFF_TITLE, LIFF_LIST_EMPTY, LIFF_LIST_FAIL, LIFF_LEFT_TAG, LIFF_AGAIN_ACTION, LIFF_PANE_PROPS, LIFF_CONSENT_TEXT, PRIVACY_NOTE, PRIVACY_POLICY_URL }
   },
   template: `<main class="liff" :class="'liff-' + s.page">
-  <div class="liff-g" v-if="s.page === 'unusable'"><asn-status :text="s.text"></asn-status></div>
+  <template v-if="s.page === 'unusable'">
+    <div class="liff-g"><asn-status :text="s.text"></asn-status></div>
+    <footer class="liff-foot" v-if="app.needLogin()"><asn-button level="primary" @click="app.loginAgain()">{{ LIFF_AGAIN_ACTION }}</asn-button></footer>
+  </template>
   <template v-else-if="s.page === 'consent'">
     <header class="liff-bar"><h1 class="liff-title">{{ c.lead ? LIFF_TITLE.invite : LIFF_TITLE.signup }}</h1></header>
     <section class="liff-body">

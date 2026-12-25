@@ -1,3 +1,4 @@
+import { sessionStore } from '../settings/local-prefs.mjs'
 import { WEB_DEVICE_HEADER } from '../web/web-backend.mjs'
 
 export const LIFF_LOGIN_ACTION = 'liff_login'
@@ -5,18 +6,22 @@ export const LIFF_PREVIEW_ACTION = 'liff_invite_preview'
 export const LIFF_SIGNUP_CONSENT_VERSION = '4409-v1'
 const SIGNUP_CONSENT_REQUIRED = 'signup_consent_required'
 export const LIFF_CONSENT_REASON = 'consent'
+export const LIFF_AGAIN_REASON = 'again'
+export const LIFF_TRIP_KEY = 'asnLiffLoginAt'
+export const LIFF_TRIP_MS = 120_000
 export const LIFF_TEXT = Object.freeze({
   unusable: '無法使用，請聯絡邀請你的人',
   noToken: '讀不到 LINE 的登入資料，請關掉再從 LINE 打開一次',
   busy: 'ASN 現在太忙，請稍後再從 LINE 打開一次',
   offline: '連不上 ASN，請檢查網路後再從 LINE 打開一次',
+  again: '已經去過 LINE 登入，回來還是沒登入成功。請按「重新登入」再試一次，還是不行就檢查這台的日期和時間',
   redirecting: 'LINE 要重新登入一次，畫面會自己重新打開',
   consent: '要先同意 ASN 的隱私權政策才能建立帳號，請關掉再從 LINE 打開一次',
 })
 
 const reasonOf = status => (status === 429 || status === 503 ? 'busy' : status === 0 ? 'offline' : 'unusable')
 
-export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) => globalThis.fetch(...a), now = () => Date.now(), reload = () => globalThis.location.reload(), here = () => globalThis.location.origin + globalThis.location.pathname, log = console.warn }) {
+export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) => globalThis.fetch(...a), now = () => Date.now(), reload = () => globalThis.location.reload(), here = () => globalThis.location.origin + globalThis.location.pathname, trips = sessionStore(), log = console.warn }) {
   let ready = null
   let renewing = null
   let failure = ''
@@ -29,13 +34,27 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
     log('[ASN]', `看邀請沒完成：${detail}`)
     return { ok: false, reason: why }
   }
+  const tripFail = (what, e) => log('[ASN]', `去過 LINE 登入的時間${what}：${String(e?.message ?? e)}`)
+  const readTrip = () => {
+    try { return Number(trips?.getItem(LIFF_TRIP_KEY) ?? NaN) } catch (e) { tripFail('讀不到', e); return NaN }
+  }
+  const lastTrip = readTrip()
+  const cameBack = () => now() >= lastTrip && now() - lastTrip < LIFF_TRIP_MS
+  const again = () => {
+    try { trips?.setItem(LIFF_TRIP_KEY, String(now())) } catch (e) { tripFail('存不進去', e) }
+    if (sdk.isLoggedIn()) sdk.logout()
+    sdk.login({ redirectUri: here() })
+    return { ok: false, reason: 'redirecting' }
+  }
+  const goLine = () => (cameBack() ? fail(LIFF_AGAIN_REASON, '剛去過 LINE，回來還是沒有登入') : again())
   const tokenFresh = () => {
+    if (!sdk.isInClient?.() && !sdk.isLoggedIn()) return false
     const exp = Number(sdk.getDecodedIDToken?.()?.exp)
     return !Number.isFinite(exp) || exp * 1000 > now()
   }
   const relogin = () => {
-    if (sdk.isInClient?.()) reload()
-    else sdk.login({ redirectUri: here() })
+    if (!sdk.isInClient?.()) return goLine()
+    reload()
     return { ok: false, reason: 'redirecting' }
   }
   const post = async (action, body) => {
@@ -69,11 +88,8 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
     return { ok: true }
   }
   async function bootOnce() {
-    try { await sdk.init({ liffId }) } catch (e) { return fail('unusable', `初始化失敗 ${String(e?.message ?? e)}`) }
-    if (!sdk.isLoggedIn()) {
-      sdk.login({ redirectUri: here() })
-      return { ok: false, reason: 'redirecting' }
-    }
+    try { await sdk.init({ liffId }) } catch (e) { return fail(cameBack() ? LIFF_AGAIN_REASON : 'unusable', `初始化失敗 ${String(e?.message ?? e)}`) }
+    if (!sdk.isLoggedIn()) return goLine()
     if (!tokenFresh()) return sdk.isInClient?.() ? fail('noToken', 'LINE 給的 ID token 已過期') : relogin()
     return exchange()
   }
@@ -101,6 +117,7 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
       return renewing
     },
     signup,
+    again,
     invitePreview,
     failure: () => failure,
     signedIn: () => session.signedIn(),
