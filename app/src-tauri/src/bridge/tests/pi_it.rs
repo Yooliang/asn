@@ -121,6 +121,22 @@ async fn pi_這一輪出錯_寄件人收到原因_只說一次_名單標出來_�
         assert_eq!(sent[n]["reply_to"], json!(uid(n as u32 + 1)));
         assert_eq!(sent[n]["body"], json!(format!("[收發室] 轉交給 小派 失敗：{says}")));
     }
+    for n in [4, 5] {
+        fr.put(mail(n, json!({"to_agent": "小派", "expects_reply": true, "body": "幫我看"})));
+        core.pull("test", now()).await;
+        let (dir, name) = if n == 4 { (work.path().join("replied"), uid(n)) } else { (work.path().join("sent"), crate::bridge::core::sent_mark_name("小派", "W", "W-政策")) };
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(name), (now() + 1_000).to_string()).unwrap();
+        put("429 quota", json!([{ "mail": uid(n), "error": "429 quota" }]));
+        set.refresh_all().await;
+        let mut fails = 0;
+        while let Ok(ev) = rx.try_recv() {
+            fails += usize::from(matches!(ev, EngineEvent::Fail(..)));
+            core.on_engine_event(ev, now()).await;
+        }
+        assert_eq!(fails, 1);
+        assert_eq!(fr.sent().len(), 3, "已經回過信，同一輪後面才出錯，不再說失敗：{n}");
+    }
     put("429 quota", json!([{ "mail": "../x", "error": "429 quota" }]));
     set.refresh_all().await;
     assert!(!std::iter::from_fn(|| rx.try_recv().ok()).any(|e| matches!(e, EngineEvent::Fail(..))), "編號不對的不理");
