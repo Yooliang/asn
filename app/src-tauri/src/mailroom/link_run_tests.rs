@@ -25,6 +25,8 @@ mod retry;
 mod slow_poll;
 #[path = "link_uplink_tests.rs"]
 mod uplink;
+#[path = "link_version_tests.rs"]
+mod version;
 #[cfg(term_host)]
 #[path = "link_cmd_tests.rs"]
 pub(crate) mod cmd;
@@ -34,23 +36,23 @@ const PING: &str = r#"{"v":1,"t":"ping"}"#;
 const REJECTED: &str = "tok-rejected";
 
 #[derive(Debug, PartialEq)]
-enum Seen {
+pub(crate) enum Seen {
     Token(String),
     Open { path: String, offer: String },
     Text(String),
     Http(String),
 }
 
-enum Do {
+pub(crate) enum Do {
     Say(Value),
     Close(u16),
 }
 
 type Say = Box<dyn Fn(usize, Option<&str>) -> Vec<Do> + Send + Sync>;
 
-struct Server {
-    base: String,
-    seen: mpsc::UnboundedReceiver<Seen>,
+pub(crate) struct Server {
+    pub(crate) base: String,
+    pub(crate) seen: mpsc::UnboundedReceiver<Seen>,
     gone: mpsc::UnboundedReceiver<usize>,
     mail: Arc<Mutex<Value>>,
 }
@@ -65,7 +67,7 @@ struct Script {
     mail: Arc<Mutex<Value>>,
 }
 
-fn token(text: &str) -> (u16, Value) {
+pub(crate) fn token(text: &str) -> (u16, Value) {
     (200, json!({"token": text, "expires_in": 90}))
 }
 
@@ -152,7 +154,7 @@ async fn answer_link(sock: TcpStream, script: &Script) {
     }
 }
 
-async fn server(tokens: Vec<(u16, Value)>, say: impl Fn(usize, Option<&str>) -> Vec<Do> + Send + Sync + 'static) -> Server {
+pub(crate) async fn server(tokens: Vec<(u16, Value)>, say: impl Fn(usize, Option<&str>) -> Vec<Do> + Send + Sync + 'static) -> Server {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}/relay", listener.local_addr().unwrap());
     let (tx, seen) = mpsc::unbounded_channel();
@@ -178,7 +180,7 @@ async fn server(tokens: Vec<(u16, Value)>, say: impl Fn(usize, Option<&str>) -> 
     Server { base, seen, gone, mail }
 }
 
-fn pace() -> Pace {
+pub(crate) fn pace() -> Pace {
     Pace { core: LinkConfig { backoff_ms: 20, backoff_max_ms: 40, ..LinkConfig::default() }, rest: |_, _| Duration::from_millis(30), ..Pace::default() }
 }
 
@@ -248,8 +250,16 @@ fn scoped(kind: &str) -> Ring {
     Ring::Bell(BellKind::Scoped(kind.into()))
 }
 
+pub(crate) fn resumed(heard: Option<&str>) -> bool {
+    heard.is_some_and(|t| t.contains("resume"))
+}
+
+pub(crate) fn hello(kind: &str) -> Seen {
+    Seen::Text(format!(r#"{{"v":1,"t":"hello","kind":"{kind}","ver":"{}"}}"#, env!("CARGO_PKG_VERSION")))
+}
+
 fn once(first: Vec<Value>) -> impl Fn(usize, Option<&str>) -> Vec<Do> {
-    move |nth, heard| if nth == 1 && heard.is_some_and(|t| t.contains("resume")) { first.iter().cloned().map(Do::Say).collect() } else { vec![] }
+    move |nth, heard| if nth == 1 && resumed(heard) { first.iter().cloned().map(Do::Say).collect() } else { vec![] }
 }
 
 #[tokio::test]
@@ -317,6 +327,7 @@ async fn _6221_換憑證後用子協定帶憑證_網址不帶_心跳一字不差
     let Seen::Token(line) = next(&mut s.seen).await else { panic!("先換憑證") };
     assert!(line.starts_with("POST /relay?action=link_token "), "{line}");
     assert_eq!(next(&mut s.seen).await, Seen::Open { path: "/link".into(), offer: "asn-link.v1, tok-1".into() });
+    assert_eq!(next(&mut s.seen).await, hello("app"));
     assert_eq!(next(&mut s.seen).await, Seen::Text(r#"{"v":1,"t":"resume","cursor":0}"#.into()));
     assert_eq!(next(&mut s.seen).await, Seen::Text(PING.into()));
 }
@@ -340,7 +351,7 @@ async fn _6221_後台沒開放_當作沒有這個功能_只問一次只記一行
 
 #[tokio::test]
 async fn _6221_斷線後重連再補拉_每次連線都換一張新憑證() {
-    let mut s = server(vec![token("tok-1"), token("tok-2")], |nth, heard| if nth == 1 && heard.is_some() { vec![Do::Close(1000)] } else { vec![] }).await;
+    let mut s = server(vec![token("tok-1"), token("tok-2")], |nth, heard| if nth == 1 && resumed(heard) { vec![Do::Close(1000)] } else { vec![] }).await;
     let rig = rig(&s.base, on(), pace());
     let mut rings = listen(&rig);
     assert_eq!(next(&mut rings).await, Ring::Joined);
@@ -357,7 +368,7 @@ async fn _6221_斷線後重連再補拉_每次連線都換一張新憑證() {
 
 #[tokio::test]
 async fn _6221_憑證到期被關_換一張新的再連() {
-    let mut s = server(vec![token("tok-1"), token("tok-2")], |nth, heard| if nth == 1 && heard.is_some() { vec![Do::Close(4401)] } else { vec![] }).await;
+    let mut s = server(vec![token("tok-1"), token("tok-2")], |nth, heard| if nth == 1 && resumed(heard) { vec![Do::Close(4401)] } else { vec![] }).await;
     let _rig = rig(&s.base, on(), pace());
     let mut opens = vec![];
     while opens.len() < 2 {
@@ -371,9 +382,9 @@ async fn _6221_憑證到期被關_換一張新的再連() {
 #[tokio::test]
 async fn _6221_被取代或被撤銷_隔久一點才再連_不跟另一條搶() {
     for code in [4409, 4403] {
-        let mut s = server(vec![token("tok-1"), token("tok-2")], move |_, heard| if heard.is_some() { vec![Do::Close(code)] } else { vec![] }).await;
+        let mut s = server(vec![token("tok-1"), token("tok-2")], move |_, heard| if resumed(heard) { vec![Do::Close(code)] } else { vec![] }).await;
         let rig = rig(&s.base, on(), Pace { rest: Pace::default().rest, ..pace() });
-        for _ in 0..3 {
+        for _ in 0..4 {
             next(&mut s.seen).await;
         }
         quiet(&mut s.seen, 400).await;
@@ -386,7 +397,7 @@ async fn _6221_被取代或被撤銷_隔久一點才再連_不跟另一條搶() 
 #[tokio::test]
 async fn _6221_接上就斷的伺服器_退避逐次拉長_不會每秒狂連() {
     static ASKED: Mutex<Vec<u32>> = Mutex::new(vec![]);
-    let s = server(tokens(9), |_, heard| if heard.is_some() { vec![Do::Close(1000)] } else { vec![] }).await;
+    let s = server(tokens(9), |_, heard| if resumed(heard) { vec![Do::Close(1000)] } else { vec![] }).await;
     let _rig = rig(
         &s.base,
         on(),
@@ -414,7 +425,7 @@ async fn _6221_到期前續期_續期回覆不叫醒任何人() {
     let rig = rig(&s.base, on(), Pace { life: Duration::from_millis(300), jitter: || 10, ..pace() });
     let mut rings = listen(&rig);
     assert_eq!(next(&mut rings).await, Ring::Joined);
-    for _ in 0..4 {
+    for _ in 0..5 {
         next(&mut s.seen).await;
     }
     assert_eq!(next(&mut s.seen).await, Seen::Text(r#"{"t":"renew","token":"tok-2"}"#.into()));
