@@ -267,6 +267,8 @@ function settle(fn: string, { data, error }: { data: Json; error: unknown }): { 
 }
 const isReply = (r: { data: Json } | Reply): r is Reply => "status" in r;
 
+type Actor = { node: string; agent?: string | null; owner?: boolean };
+const actorArgs = (who: Actor, room: string) => ({ p_node: who.node, p_agent: who.agent ?? null, p_room: room, p_owner: Boolean(who.owner) });
 type Posted = { from?: unknown; suppressed?: unknown };
 async function outOfCards(rpc: RoomDeps["rpc"], room: string, posted: Posted, membersOf: () => RoomMember[] | Promise<RoomMember[]>): Promise<{ out_of_cards?: string[] }> {
   const missed = Array.isArray(posted.suppressed) ? posted.suppressed : [];
@@ -291,15 +293,15 @@ export async function findRoomPost(rpc: RoomDeps["rpc"], node: string, room: str
   if (error && !rpcMissing(error)) console.error("asn_relay_room_post_lookup", error);
   if (typeof data?.seq !== "number") return null;
   return await replayOf(rpc, room, data, async () => {
-    const mem = await rpc("asn_relay_room_members", { p_node: node, p_agent: null, p_room: room, p_owner: false });
+    const mem = await rpc("asn_relay_room_members", actorArgs({ node }, room));
     return Array.isArray(mem.data?.members) ? mem.data.members : [];
   });
 }
 
 export async function postMessage(
-  deps: RoomDeps, who: { node: string; agent?: string | null; owner?: boolean }, room: string, body: string, replyTo: number | null = null,
+  deps: RoomDeps, who: Actor, room: string, body: string, replyTo: number | null = null,
 ): Promise<Reply> {
-  const who3 = { p_node: who.node, p_agent: who.agent ?? null, p_room: room, p_owner: Boolean(who.owner) };
+  const who3 = actorArgs(who, room);
   const mem = await call(deps, "asn_relay_room_members", who3);
   if (isReply(mem)) return mem;
   const said = withoutQuote(body);
