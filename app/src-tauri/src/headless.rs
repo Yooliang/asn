@@ -527,9 +527,7 @@ fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::Path
         acct.abort();
         key.abort();
         presence.abort();
-        for task in [bell, link].into_iter().flatten() {
-            task.abort();
-        }
+        [bell, link].into_iter().flatten().for_each(|task| task.abort());
         lock.release();
         code
     })
