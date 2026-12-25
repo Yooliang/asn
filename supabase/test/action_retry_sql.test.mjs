@@ -41,6 +41,15 @@ for (const [action, e] of [...Object.entries(EVIDENCE), ...BY_WINDOW]) {
   })
 }
 
+test('#6205 測試用的資料庫底稿放了十分鐘才用到，還沒處理的請求照樣沒過期', { skip }, async t => {
+  await world()
+  const real = Date.now
+  t.mock.method(Date, 'now', () => real() + 600_000)
+  const w = await world()
+  for (const action of ['term_req_list', 'perm_req_list', 'secret_pending']) assert.equal((await w.ok(action, post(phone))).requests.length, 1, action)
+  assert.equal((await w.ok('partner_op_pending', post(pc))).ops.length, 1)
+})
+
 const twice = async (w, action, req) => [await w.call(action, req), await w.call(action, req)]
 
 test('#6205 對照：帶鍵的動作沒帶鍵，連送兩次就不同，所以不能重送', { skip }, async () => {
