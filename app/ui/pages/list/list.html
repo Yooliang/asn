@@ -389,7 +389,7 @@
     <li><button type="button" role="menuitem" @click="closeLaunchPicker(); groupFlow.openJoin()">加入群組…</button></li>
   </ul>
 
-  <asn-launch-notice v-if="launchNotice.open" :notice="launchNotice" @close="closeLaunchNotice" @open-log="openLaunchLogFolder"></asn-launch-notice>
+  <asn-launch-notice v-if="launchNotice.open" :notice="launchNotice" @close="closeLaunchNotice" @open-log="openLaunchLogFolder" @go="id => { closeLaunchNotice(); openChat(id) }"></asn-launch-notice>
   <asn-dialog v-if="partnerDlg.open" class="partner-dlg" title="開新夥伴" @close="dismissPartnerDlg">
       <p class="partner-node" v-if="partnerDlg.step > 1 &amp;&amp; partnerDlg.node &amp;&amp; partnerDlg.node !== selfNode &amp;&amp; partnerDlg.deviceLabel">設備：{{ partnerDlg.deviceLabel }}</p>
       <asn-launch-stage :form-step="partnerDlg.step" :picked="!!partnerDlg.node" :progress="partnerDlg.progress" :can-view="true" :chips="partnerChips"></asn-launch-stage>
