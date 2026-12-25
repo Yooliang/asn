@@ -1,4 +1,5 @@
 export const ROSTER_BELL_GAP_MS = 30_000
+export const REFRESH_STUCK_MS = 5_000
 
 export function bellJobs(payload) {
   const kind = typeof payload?.kind === 'string' ? payload.kind : ''
@@ -8,25 +9,38 @@ export function bellJobs(payload) {
   return { mail: true, roster: true, rest: true }
 }
 
-export function createRoomBellGate({ refresh, take = refresh, counter = null, now = () => Date.now(), setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = t => clearTimeout(t) }) {
+export function createRoomBellGate({ refresh, take = null, counter = null, now = () => Date.now(), setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = t => clearTimeout(t) }) {
   let lastAt = -Infinity
   let pending = null
+  let running = null
+  const pull = () => {
+    if (running !== null && now() - running.at < REFRESH_STUCK_MS) { running.again = true; return }
+    const mine = { at: now(), again: false }
+    const done = refresh()
+    if (typeof done?.finally !== 'function') return
+    running = mine
+    void done.finally(() => {
+      if (running === mine) running = null
+      if (mine.again) pull()
+    })
+  }
   const cancel = () => { if (pending !== null) { clearTimer(pending); pending = null } }
   return {
+    pull,
     noteRefresh() { lastAt = now(); cancel() },
     ring(payload) {
       const kind = typeof payload?.kind === 'string' ? payload.kind : ''
       counter?.hit(`bell:${kind || 'none'}`)
       if (kind === 'mail') return
-      if (kind === 'room' && Array.isArray(payload.rooms)) { take(payload.rooms); return }
+      if (kind === 'room' && take !== null && Array.isArray(payload.rooms)) { take(payload.rooms); return }
       if (kind === 'roster') {
         const wait = Math.min(lastAt + ROSTER_BELL_GAP_MS - now(), ROSTER_BELL_GAP_MS)
         if (wait > 0) {
-          if (pending === null) pending = setTimer(() => { pending = null; refresh() }, wait)
+          if (pending === null) pending = setTimer(() => { pending = null; pull() }, wait)
           return
         }
       }
-      refresh()
+      pull()
     },
   }
 }
