@@ -29,7 +29,7 @@
     "src-tauri/src/launch/local/tests.rs": 602,
     "src-tauri/src/launch/mux/tests.rs": 1466,
     "src-tauri/src/launch/mux_watch/tests.rs": 852,
-    "src-tauri/src/launch/switch/tests.rs": 1057,
+    "src-tauri/src/launch/switch/tests.rs": 1056,
     "src-tauri/src/launch/taskmgr/tests.rs": 708,
     "src-tauri/src/launch/term/tests.rs": 4803,
     "src-tauri/src/launch/wezterm/tests.rs": 742,
@@ -51,7 +51,7 @@
     "test/ui/account-roster.test.mjs": 530,
     "test/ui/event-gate.test.mjs": 558,
     "test/ui/name-key-guard.test.mjs": 772,
-    "test/ui/photo.test.mjs": 524,
+    "test/ui/photo.test.mjs": 518,
     "test/ui/pr-checklist.test.mjs": 783
   }
 }

@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { cssUnescaped } from '../helpers/token-font-page-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -24,8 +25,8 @@ test('#5657 cssUnescaped 已遷兩支 font 守門走共用出口、本地定義�
     const lines = splitLines(source)
     const importLine = lines.find(line => line === exactImport)
     assert.ok(importLine, name + ' 要有一行真匯入從 token-font-page 匯入 cssUnescaped')
-    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
-    assert.ok(bannedLine && bannedLine.includes("'cssUnescaped'"), name + ' 的 BANNED_NAMES 那行要釘住 cssUnescaped')
+    const banned = bannedNamesOf(lines.join('\n')) ?? []
+    assert.ok(banned.includes('cssUnescaped'), name + ' 的 BANNED_NAMES 那行要釘住 cssUnescaped')
     const rest = lines.filter(line => line !== importLine).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('cssUnescaped'), name + ' 不得在匯入行之外綁定 cssUnescaped')
   }

@@ -59,6 +59,7 @@ const ROWS = [
   ['auth_chat_pins_set', { pins: { pins: [], unpinned: [], rev: 1 } }, 'account_chat_pins', 'POST'],
   ['tts_voices', {}, 'tts_voices', 'GET'],
   ['relay_device_web_sessions', {}, 'web_sessions_list', 'GET'],
+  ['auth_other_account_auto_get', {}, 'account_settings', 'POST'],
   ['auth_web_idle_get', {}, 'account_settings', 'POST'],
   ['auth_account_info', {}, 'account_name', 'POST'],
   ['auth_account_name_set', { name: '小明' }, 'account_name', 'POST'],
@@ -67,6 +68,9 @@ const ROWS = [
   ['relay_group', { action: 'group_create', body: { name: 'x', ai: [] } }, 'group_create', 'POST'],
   ['tts_speak', { text: '你好' }, 'tts', 'POST'],
   ['relay_attachment_fetch', { id: UUID1 }, 'attach_url', 'GET'],
+  ['android_launchers', {}, 'launchers', 'POST'],
+  ['android_launch', { body: { node: NODE, profile: 'claude', name: '夥伴-1', cwd: 'D:\\Work' } }, 'launch', 'POST'],
+  ['android_launch_cancel', { id: UUID1 }, 'launch_cancel', 'POST'],
 ]
 
 test('#4394 指令對照表：每個「對到後台」的指令打對動作名與方法，一律帶登入與瀏覽器代號、不帶節點金鑰', async () => {

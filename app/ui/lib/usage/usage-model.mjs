@@ -13,6 +13,7 @@ import { CONTEXT_SHOW_PCT, CONTEXT_WARN_PCT, isCompactHot, pctOf } from '../acco
 import { countOf, formatTokenCount } from './usage-format.mjs'
 import { sinceBar, sincePoint, sinceRows, sinceViewOf } from './usage-since-view.mjs'
 import { trimmed as nameOf } from '../core/value.mjs'
+import { ADVANCED_TEXT } from '../settings/advanced.mjs'
 
 import { USAGE_STALE_MS } from '../core/freshness.mjs'
 export { USAGE_STALE_MS } from '../core/freshness.mjs'
@@ -42,13 +43,14 @@ export const USAGE_TEXT = Object.freeze({
   ctxLine: (used, limit) => `已用 ${used}／${limit}`, ctxLinePct: pct => `已用掉上限的 ${pct}%`, ctxNone: '目前讀不到這個視窗的內容用量',
   ctxTipLines: ['內容用量：此刻這個視窗的對話佔了多少。上限是這個視窗會自動壓縮的大小，滿了會被壓縮，壓縮後會掉下來。', '70% 以下寬裕　70～79% 快滿了　80% 以上快要壓縮了', '和下面的「本視窗」不同：內容用量是此刻佔住的大小，會升降；本視窗累積 token 是這個視窗整段期間送出與回答的總量，只增不減。'],
   compactLine: (n, limit, remain) => limit === null ? `已壓縮 ${n} 次・自動交接未開啟` : `已壓縮 ${n} 次・設定 ${limit} 次交接・${remain > 0 ? `還差 ${remain} 次` : '已到交接輪'}`,
-  compactTipLines: limit => ['壓縮：內容快滿時，模型把前面的對話整理成摘要再繼續，舊對話的細節會變少。數字是這個視窗已壓縮幾次。', limit === null ? '自動交接沒有開，或這位夥伴的電腦版本較舊；要開，到設定的「壓縮幾次自動交接」。' : `壓縮到第 ${limit} 輪（已壓縮 ${limit - 1} 次）、而且內容用量達 80%，就會請夥伴交接給新的視窗。`],
+  compactTipLines: limit => ['壓縮：內容快滿時，模型把前面的對話整理成摘要再繼續，舊對話的細節會變少。數字是這個視窗已壓縮幾次。', limit === null ? `自動交接沒有開，或這位夥伴的電腦版本較舊；要開，到那台電腦的 設定 → 進階設定 → Claude，打開「${ADVANCED_TEXT.handoff}」裡的「壓縮」。` : `壓縮到第 ${limit} 輪（已壓縮 ${limit - 1} 次）、而且內容用量達 80%，就會請夥伴交接給新的視窗。`],
   tokensTipLines: hasCache => [`累積 token：這個視窗整段期間新送出的內容${hasCache ? '（含寫入快取）' : ''}加模型回答的總量，只增不減${hasCache ? '，不含快取讀取' : ''}；和上面的內容用量（此刻佔住的大小）不同。`, ...(hasCache ? ['快取讀取：每次對話重複讀回已存內容的快取，數字很大，但不計入累積。'] : []), '本視窗＝現在這個視窗；之前的視窗＝這位夥伴其他視窗的合計。'],
   metaLine: (device, age) => `${device || '不明'}・${age}更新`,
-  stale: (age, device) => `資料是 ${age}的${device ? `（${device}）` : ''}，可在明細裡校準`,   // 小黃點的說明
-  staleNote: (age, device) => `資料是 ${age}的${device ? `（${device}）` : ''}`,   // 明細裡「校準數字」旁邊那一行
+  stale: (age, device) => `資料是 ${age}的${device ? `（${device}）` : ''}，可在明細裡校準`,
+  staleNote: (age, device) => `資料是 ${age}的${device ? `（${device}）` : ''}`,
   recalcRemote: '要在這位夥伴所在的電腦上才能校準',
-  failNoApi: USAGE_RECALC_TEXT.failNoApi,   // 失敗的白話句統一放在 notice/plain-errors.mjs
+  recalcClosed: USAGE_RECALC_TEXT.closed,
+  failNoApi: USAGE_RECALC_TEXT.failNoApi,
   failNoPartner: USAGE_RECALC_TEXT.failNoPartner,
 })
 
@@ -79,28 +81,21 @@ export function mergeLocalUsage(synced, local) {
   const here = countOf(local.here)
   const before = Math.max(countOf(local.before) ?? 0, countOf(st?.before) ?? 0)
   const tokens = { total: Math.max(local.total, (here ?? 0) + before), here, before, sub: countOf(local.sub), cacheRead: countOf(local.cache_read) }
-  const customConfig = typeof local.custom_config === 'boolean' ? local.custom_config : typeof base.customConfig === 'boolean' ? base.customConfig : null   // 本機視窗是否用自訂設定資料夾；本機缺或非布林就沿用後台的，兩邊都沒有＝不明
-  return { ...base, has: true, tokens, customConfig, ageSec: countOf(local.age_s) ?? base.ageSec ?? null, keptOld: local.kept_old === true }
+  const customConfig = typeof local.custom_config === 'boolean' ? local.custom_config : typeof base.customConfig === 'boolean' ? base.customConfig : null
+  const syncedTotal = countOf(st?.total), since = countOf(base.sinceTotal)
+  const sinceTotal = since === null || syncedTotal === null ? since : since + Math.max(0, tokens.total - syncedTotal)
+  return { ...base, has: true, tokens, sinceTotal, customConfig, ageSec: countOf(local.age_s) ?? base.ageSec ?? null, keptOld: local.kept_old === true }
 }
 
-/**
- * 一位夥伴的用量列要畫什麼。
- * friend：名單上的夥伴（要有 usage、contextPct；沒有 usage ＝ 舊後台或沒有資料 → 走「無用量資料」）。
- * local：{ running, error } 這支畫面自己剛按了校準數字的狀態，優先於後台給的 calc。
- * account：{ vendor, email } 從既有帳號對照查到的目前帳號，查不到就不給。
- * isLocal：這位夥伴是不是在這台電腦上；校準數字只算夥伴所在那台，不在這台就變灰並說明（重新起算不受限，任何一台都能按）。
- * since：{ phase: 'idle'|'confirming'|'busy', offline, failText } 這支畫面自己「重新起算」的操作狀態（usage-since.mjs 的狀態機給）。
- * now：現在的毫秒時間（算「今天／今年」的寫法；測試不用真時鐘）。
- */
 export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, account = null, isLocal = true, compactLimit = null, since = null, now = Date.now() } = {}) {
   const u = friend?.usage && typeof friend.usage === 'object' ? friend.usage : null
-  const acct = account?.unknown === true ? { vendor: nameOf(account.vendor), email: USAGE_TEXT.acctUnknown, unknown: true }
+  const acct = account === false ? null : account?.unknown === true ? { vendor: nameOf(account.vendor), email: USAGE_TEXT.acctUnknown, unknown: true }
     : account && nameOf(account.email) ? { vendor: nameOf(account.vendor), email: nameOf(account.email) } : null
   const pct = pctOf(friend?.contextPct ?? u?.ctxPct)
   const t0 = u?.tokens && typeof u.tokens === 'object' && countOf(u.tokens.total) !== null ? u.tokens : null
   const ctxPresent = pct !== null || (u !== null && ('ctxPct' in u || 'ctxUsed' in u || 'ctxLimit' in u))
   const compactPresent = u !== null && ('compact' in u || 'compactLimit' in u)
-  if (!ctxPresent && !compactPresent && t0 === null && u?.has !== true) return { mode: 'none', account: acct ?? (friend ? { vendor: nameOf(friend.engine) || 'unknown', email: USAGE_TEXT.acctUnknown, unknown: true } : null), none: USAGE_TEXT.none, ctx: null, compact: null, tokens: null, ctxDetail: null, compactDetail: null, device: '', calc: 'idle', recalc: null, stale: null, since: null }
+  if (!ctxPresent && !compactPresent && t0 === null && u?.has !== true) return { mode: 'none', account: acct ?? (friend && account !== false ? { vendor: nameOf(friend.engine) || 'unknown', email: USAGE_TEXT.acctUnknown, unknown: true } : null), none: USAGE_TEXT.none, ctx: null, compact: null, tokens: null, ctxDetail: null, compactDetail: null, device: '', calc: 'idle', recalc: null, stale: null, since: null }
   const uu = u ?? { has: true, compact: undefined, compactLimit: undefined, tokens: null, device: '', calc: 'idle', calcError: '', ageSec: null }
   const ctx = pct === null ? null : { pct, text: `${pct}%`, tone: ctxTone(pct), title: USAGE_TEXT.ctxTip(pct) }
   const ctxUsed = countOf(friend.contextUsed ?? uu.ctxUsed), ctxLimit = countOf(friend.contextLimit ?? uu.ctxLimit)
@@ -126,12 +121,11 @@ export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, acco
     tipLines: USAGE_TEXT.tokensTipLines(countOf(t.cacheRead) !== null),
     meta: stale ? '' : USAGE_TEXT.metaLine(device, ageMs === null ? '剛剛' : ageMs < 120000 ? '剛剛' : ageText(ageMs)),
   }
-  // 校準數字鈕：notes＝鈕旁邊的說明（資料多舊、不在這台的原因、用途），一行一句；hint＝按一下變灰的鈕要說的那一句（走結果提示）：
-  // 計算中是進度、不在這台是這一版的限制，都不是出錯，一律用一般提示色（ok）；紅邊（fail）只留給真的失敗。資料太舊不讓鈕變色，只留說明字與條上的小黃點
+  const cannot = !isLocal ? USAGE_TEXT.recalcRemote : friend?.status === 'offline' ? USAGE_TEXT.recalcClosed : ''
   let recalc
   if (!t && calc !== 'running') recalc = null
   else   if (calc === 'running') recalc = { disabled: true, busy: true, stale: false, blocked: false, notes: [USAGE_TEXT.recalcBusy], hint: { kind: 'ok', text: USAGE_TEXT.recalcBusy } }
-  else if (!isLocal) recalc = { disabled: true, busy: false, stale: stale !== null, blocked: true, notes: [...(stale ? [stale.note] : []), USAGE_TEXT.recalcRemote], hint: { kind: 'ok', text: USAGE_TEXT.recalcRemote } }
+  else if (cannot) recalc = { disabled: true, busy: false, stale: stale !== null, blocked: true, notes: [...(stale ? [stale.note] : []), cannot], hint: { kind: 'ok', text: cannot } }
   else recalc = { disabled: false, busy: false, stale: stale !== null, blocked: false, notes: [stale ? stale.note : USAGE_TEXT.recalcTip], hint: null }
   return { mode: 'data', account: acct, none: '', ctx, compact, tokens, ctxDetail, compactDetail, device, calc, failText, recalc, stale, since: t ? sinceViewOf(pt, since ?? {}, now) : null }
 }

@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { boundNames, cssEscapeDecode, cssUnescapeStrict, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -13,8 +14,8 @@ const migrated = (name, helper) => {
   assert.ok(importLine, name + ' 要有一行真匯入從 js-import-guard 匯入 ' + helper)
   const bare = importLine.slice(importLine.indexOf('{') + 1, importLine.indexOf('}')).split(',').map(part => part.trim())
   assert.ok(bare.includes(helper), name + ' 匯入清單要有裸名 ' + helper + '、不准別名頂替')
-  const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
-  assert.ok(bannedLine && bannedLine.includes(`'${helper}'`), name + ' 的 BANNED_NAMES 那行要釘住 ' + helper)
+  const banned = bannedNamesOf(lines.join('\n')) ?? []
+  assert.ok(banned.includes(helper), name + ' 的 BANNED_NAMES 那行要釘住 ' + helper)
   const rest = lines.filter(line => line !== importLine).join('\n')
   assert.ok(!boundNames(lexJs(rest).tokens).has(helper), name + ' 不得在匯入行之外綁定 ' + helper)
 }
