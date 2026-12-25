@@ -10,7 +10,7 @@ import { jobsOf, stepsOf } from '../helpers/workflow-model.mjs'
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const script = path.join(root, 'ci/check-appimage.sh')
 const IMS = ['ibus', 'fcitx5']
-const SOUND = ['coreelements', 'app', 'playback', 'audioconvert', 'audioresample', 'autodetect', 'pulseaudio', 'wavparse', 'mpg123']
+const SOUND = ['coreelements', 'app', 'playback', 'audioconvert', 'audioresample', 'autodetect', 'pulseaudio', 'wavparse', 'audioparsers', 'mpg123']
 
 const appDir = (t, { cached = IMS, files = IMS, sound = SOUND, scanner = true } = {}) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-im-'))

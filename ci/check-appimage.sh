@@ -10,7 +10,7 @@ for im in ibus fcitx5; do
   fi
 done
 gst="$dir/usr/lib/gstreamer-1.0"
-for part in coreelements app playback audioconvert audioresample autodetect pulseaudio wavparse mpg123; do
+for part in coreelements app playback audioconvert audioresample autodetect pulseaudio wavparse audioparsers mpg123; do
   if [ ! -e "$gst/libgst$part.so" ]; then
     echo "::error::AppImage 裡沒有播聲音要用的 libgst$part.so，提示音會不響。看 tauri.conf.json 的 bundleMediaFramework 和 ci/apt-build-packages.txt" >&2
     bad=1
