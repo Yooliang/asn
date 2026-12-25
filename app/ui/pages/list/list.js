@@ -9,7 +9,7 @@ import { guardImeKeys } from '../../lib/core/ime-keys.mjs'
 import { createListPaneDrag } from '../../lib/roster/list-pane-drag.mjs'
 import { normalizeSkin } from '../../lib/settings/skin.mjs'
 import { GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB } from '../../lib/mobile/mobile-guides.mjs'
-import { FIXED_TABS, TOP_TABS, TOP_TABS_LINE, groupHeading, groupUnread, adImageSrc, statusNote } from '../../lib/roster/tabs.mjs'
+import { FIXED_TABS, TOP_TABS, TOP_TABS_LINE, groupHeading, groupUnread, adImageSrc, lampSay, statusNote, tabSay } from '../../lib/roster/tabs.mjs'
 import { GUIDES } from '../../lib/settings/guides.mjs'
 import { GuideDoc } from '../../lib/settings/guide-doc.mjs'
 import { buildLogView } from '../../lib/update/changelog.mjs'
@@ -58,6 +58,8 @@ import { useNarrowSettings } from '../../lib/roster/narrow-settings-view.mjs'
 import { createRemoteCli } from '../../lib/mobile/remote-cli.mjs'
 import { AsnCloudClaim } from '../../parts/cloud-claim.mjs'
 import { AsnLeaveAsk } from '../../parts/leave-ask.mjs'
+import { AsnDropHint } from '../../parts/drop-hint.mjs'
+import { useFileDrop } from './use-file-drop.mjs'
 import { AsnNarrowAsks } from '../../parts/narrow-asks.mjs'
 import { AsnPeerVerify } from '../../parts/known-peers.mjs'
 import { createCloudClaim } from '../../lib/account/cloud-claim.mjs'
@@ -70,6 +72,7 @@ import { notify, pageResult, setForeground } from '../../lib/notice/notify.mjs'
 import { openChatLinkWhenReady } from '../../lib/web/web-chat-link.mjs'
 import { sessionStore } from '../../lib/settings/local-prefs.mjs'
 import { isWeb } from '../../shells/current-shell.mjs'
+import { WEB_LOCK_TEXT } from '../../lib/settings/web-lock.mjs'
 import { ASK_KIND, AsnNoticeList } from '../../lib/notice/notice-local.mjs'
 import { reloginBarText } from '../../lib/account/relogin-bar.mjs'
 import { PI_SETUP_TEXT, piSetupError, piSetupView } from '../../lib/launch/pi-setup.mjs'
@@ -183,6 +186,7 @@ import { useNarrowChat } from './use-narrow-chat.mjs'
 import { bindNarrowBoxBack, bindNarrowClaimBack, bindNarrowGroupBack } from './narrow-claim-back.mjs'
 import { useNarrowAsks } from './use-narrow-asks.mjs'
 import { useAddPick } from './use-add-pick.mjs'
+import { usePlusMenu } from './use-plus-menu.mjs'
 import { useQuotaWall } from './use-quota-wall.mjs'
 import { AsnAccountViewToggle } from '../../parts/account-view-toggle.mjs'
 import { accountViewState, pickAccountView } from '../../lib/account/account-view.mjs'
@@ -319,6 +323,7 @@ const app = createApp({
     }))
     const narrowAccountAuth = Object.freeze({ ...accountAuthApi, authorize: pick => narrowAsks.openRelogin(pick) })
     const narrowRemoteCli = remoteSetupApi ? createRemoteCli({ api: remoteSetupApi, reactive, openLink: linkApi.openLink, screen: listScreen }) : null
+    const fileDrop = useFileDrop({ target: window, view, ui, paneOnly, tabs: () => mergedTabs.value, paneOf: deskAsk.paneOf, fail: text => pageResult(text, 'fail') })
     const narrow = reactive(useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox: deskAsk.askBox, paneOf: deskAsk.paneOf, opsCtx: buddyOpsCtx, refreshOpsCtx, runOp: openPartnerOpFor, openGroup: openGroupMenu, voice: readAloud, caps, isPhone, sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate }, extraPhoneCss: () => paneOnly.value !== '', deviceCss: () => isPhone || wideDeviceShown.value,dict: phoneDict, call: phoneCall, barApi: phoneBarApi, open: openChat, cardView: id => (isRoomChat(id) ? hub.cardViewOf(roomIdOf(id)) : null), skipCard, selfNode: () => info.node }))
     core.on('notify', n => { if (n.shake) narrow.shakeFor(n.friend.id) })
     core.on('notify', narrow.onNotice)
@@ -546,14 +551,14 @@ const app = createApp({
     const phoneTabIcon = t => narrowPhoneIcon(t, fourthPage.value, narrowSet.acctTab)
     const phoneTabDot = t => narrowPhoneDot(t, { chats: chatsUnreadN.value, partners: partnersUnread.value, notice: noticeUnreadN.value + Number(launchUnseen.st.unseen), update: upd.phase === 'available' || playNew() })
     const pickPhoneTab = t => pickTop(deskTabOf(t))
-    const plusOpen = ref(false)
-    const pickPlus = op => { plusOpen.value = false; const pick = narrowPlusPick(op); if (pick === 'create') groupFlow.openCreate(); else if (pick === 'join') groupFlow.openJoin(); else if (pick === 'launch') openPartnerDlg() }
+    const plus = usePlusMenu({ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate }, op => { const pick = narrowPlusPick(op); if (pick === 'create') groupFlow.openCreate(); else if (pick === 'join') groupFlow.openJoin(); else if (pick === 'launch') openPartnerDlg() })
     const narrowHead = computed(() => narrowHeadKind({ paneOnly: paneOnly.value, fourthViewing: fourthViewing.value, isDevice: isDevice.value, tab: tab.value }))
     const narrowHeadSub = computed(() => (conn.value === 'on' ? MY_STATUS_OPTIONS[me.status] + (me.psm ? ' · ' + me.psm : '') : CONN_LABEL[conn.value]))
-    watch([paneOnly, narrowHead], () => { plusOpen.value = false })
+    watch([paneOnly, narrowHead], plus.close)
     const pickAvatarFile = file => uploadPicked(file)
     return {
       eventHub: core.hub,
+      fileDrop: fileDrop.state,
       askBox: deskAsk.askBox, askBody: deskAsk.askBody, rowAskBox: deskAsk.rowAskBox, rowAskBody: deskAsk.rowAskBody, openAskTerm: deskAsk.openAskTerm, handOf: deskAsk.handOf, setPane: deskAsk.setPane, paneRef: deskAsk.paneRef,
       narrow,
       narrowAsks, narrowAccountAuth,
@@ -566,14 +571,14 @@ const app = createApp({
       upd, autoCheck, checkUpdate, installUpdate,
       reloginBar, localNotices, localConfirm, dismissLocalNotice, actLocalNotice, askLocalNotice, cancelLocalNotice, confirmLocalNotice, roomsNote, refreshRooms,
       frame, FRAMES, FRAME_LABEL, setFrame, closeTo, CLOSE_CHOICES, CLOSE_LABEL, setCloseTo, trayOk, autostart, setAutostart, RESIZE_DIRS, resizeFrom, avMenu,
-      contextLabel, avOf, elevatedBadge, meAv, avBusy, avMsg, avFile, selfHasUpload, pickAvatar, removeAvatar,
+      contextLabel, avOf, elevatedBadge, meAv, headLock: isWeb ? WEB_LOCK_TEXT : null, avBusy, avMsg, avFile, selfHasUpload, pickAvatar, removeAvatar,
       openMember, ui, MODES, MODE_LABEL, setMode, tabItems, mergedTabs, logs, wideLogs, sendTo: sendMsg, nudgeTo, addBarRecord, sendAttachTo, loadOlder, photoApi, shotApi, usageApi: phoneUsageApi ?? usageApi, usageAccount,compactLimit, activateTab, closeChatTab: closeOneChatTab, toggleDp, plain,
       chatTabMenu, chatTabMenuPanel, chatTabMenuPos, openChatTabMenu, closeChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, menuCloseIdle, hasIdleTabs, setPaneCall, menuTogglePin, isChatTabPinned,
       tabSort, tabDragClass,
       caps, MY_STATUS: MY_STATUS_OPTIONS, selfDeviceName, CONN_LABEL, connWhy, rosterMiss, rosterBusy, rosterRetry, TOP_TABS_LINE, FIXED_TABS, TOP_TABS, top, goTop, chatRows, chatQuery, chatsUnreadN, partnersUnread, listTimeText, chatRowsPinned, isChatPinned, buddyMenuTitle, buddyPin, buddyMenuTogglePin, roomMenu, roomMenuPos, roomMenuEl, roomMenuItems, roomPin, openRoomMenu, listRowPressOf, roomMenuTogglePin, roomMenuPick, onPartnerOpDone, GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB, ads, adImageSrc, pageSrc, pageDone, pageBroken, DIMS, dims, setTabDim, groupOptions, dev, dimTab: computed(() => dims.tabDim), isDevice, moreOn, moreOpen, moreWrap, rail, moreUnreadN, me, nowPlayingText: computed(() => nowPlayingLine(nowPlaying.value)), notifyPrefs, friends, conn, shown, query, onlyView, onlyOptions, ONLY_VIEW_ARIA, collapsed,
       deviceDrag, deviceDrop, deviceSort, onDeviceTabKey,
       GUIDE_TEXT, guideRechecking, guideRecheck, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, setGuideHidden, guideAct, guideSite,
-      tab, adI, hub, roomRows, groupFlow, openGroupMenu, decideCard, submitCard, skipCard, retryRoom, partnerGroups, emptyText, openAd, stepAd, jumpAd, groupHeading, groupUnread, statusNote, remoteBtn, requestRemoteUpdate,
+      tab, adI, hub, roomRows, groupFlow, openGroupMenu, decideCard, submitCard, skipCard, retryRoom, partnerGroups, emptyText, openAd, stepAd, jumpAd, groupHeading, groupUnread, lampSay, statusNote, tabSay, remoteBtn, requestRemoteUpdate,
       narrowDevice, wideDev, wideDevice,
       GUIDES, view, settingCats: wideSettingCats({ phone: isPhone }), widePanel: widePhonePanelProps({ phone: isPhone, peerVerify, caps }), catSub, PANEL_KINDS, panelTabId, panelGuide, panelTitle, openPanel, closePanel, settingsState, applySetting, pickAvatarFile,
       selfNode: info.node, opDialogApi, chatBarApi, piLocalApi, remotePiModelsFor, emo, initial, openChat, ctl, vendorIcon: vendorIconSvg,
@@ -591,7 +596,7 @@ const app = createApp({
       buddyModel, buddyModelOp, buddyModelLabel, buddyModelWhy, buddyMenuView, buddyWhyOf, pickBuddyModel, openModelConfirm, modelDlg, modelDlgText, closeModelDlg, submitModelDlg, copyModelManual,
       launchToolRows, launchPrefs, launchCwdMsg, saveLaunchPrefs,
       narrowLeave, narrowLeaveSt, fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, fourthHead, fourthTitle, narrowSet, authApi, accountAuthApi, listScreen, pageNetwork, cloudClaim, wideCloudKey, keepKey, addPick, quotaWall, acctView, pickAcctView: pickAccountView,
-      phoneTabs, phoneCur, phoneIndicator, phoneTabLabel, phoneTabIcon, phoneTabDot, pickPhoneTab, plusOpen, pickPlus, narrowHead, narrowHeadSub,
+      phoneTabs, phoneCur, phoneIndicator, phoneTabLabel, phoneTabIcon, phoneTabDot, pickPhoneTab, plus, narrowHead, narrowHeadSub,
     }
   },
 })
@@ -599,6 +604,7 @@ app.component('AsnCloudClaim', AsnCloudClaim)
 installBanner(app)
 setForeground(() => document.visibilityState !== 'hidden')
 app.component('AsnLeaveAsk', AsnLeaveAsk)
+app.component('AsnDropHint', AsnDropHint)
 app.component('AsnNarrowAsks', AsnNarrowAsks)
 app.component('AsnPeerVerify', AsnPeerVerify)
 app.component('chat-pane', ChatPane)

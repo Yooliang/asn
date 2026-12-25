@@ -401,8 +401,8 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
     const r = await call(deps, "asn_relay_room_list", { p_node: me.id, p_owner: false });
     if (isReply(r)) return r;
     if (params.brief !== "1" || !Array.isArray(r.data?.rooms)) return { status: 200, body: r.data };
-    return { status: 200, body: { ...r.data, rooms: r.data.rooms.map(({ id, name, last_seq, mine }: Json) => ({
-      id, name, last_seq, mine: (mine ?? []).map((m: Json) => ({ member: m.member, read_seq: m.read_seq })),
+    return { status: 200, body: { ...r.data, rooms: r.data.rooms.map(({ id, name, created_at, last_seq, mine }: Json) => ({
+      id, name, created_at, last_seq, mine: (mine ?? []).map((m: Json) => ({ member: m.member, read_seq: m.read_seq })),
     })) } };
   }
   if (action === "room_pin_get") {

@@ -172,14 +172,14 @@ Deno.test("收發室要精簡版時，讀群組只回訊息和它會用到的欄
 });
 
 Deno.test("收發室要精簡版時，群組清單不附成員名單和最後一則內文（#7650）", async () => {
-  const room = { id: "r1", name: "專案群", last_seq: 9, last_body: "很長的內文", members: AIS, mine: [{ member: "w02", read_seq: 4, unread: 5, partner_id: "p_1" }] };
-  const { deps } = fake({ asn_relay_room_list: () => ({ rooms: [room, { id: "r2", name: "空", last_seq: 0 }] }) });
+  const room = { id: "r1", name: "專案群", created_at: "2026-12-25T00:00:00Z", last_seq: 9, last_body: "很長的內文", members: AIS, mine: [{ member: "w02", read_seq: 4, unread: 5, partner_id: "p_1" }] };
+  const { deps } = fake({ asn_relay_room_list: () => ({ rooms: [room, { id: "r2", name: "空", created_at: "2026-12-24T00:00:00Z", last_seq: 0 }] }) });
   const full = await handleNodeRoomAction(deps, ME, "room_list", {});
   assertEquals(full.body.rooms[0], room);
   const brief = await handleNodeRoomAction(deps, ME, "room_list", { brief: "1" });
   assertEquals(brief.body, { rooms: [
-    { id: "r1", name: "專案群", last_seq: 9, mine: [{ member: "w02", read_seq: 4 }] },
-    { id: "r2", name: "空", last_seq: 0, mine: [] },
+    { id: "r1", name: "專案群", created_at: "2026-12-25T00:00:00Z", last_seq: 9, mine: [{ member: "w02", read_seq: 4 }] },
+    { id: "r2", name: "空", created_at: "2026-12-24T00:00:00Z", last_seq: 0, mine: [] },
   ] });
 });
 

@@ -324,7 +324,7 @@ export const MESSAGES = Object.freeze([
     adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
     level: 'info', priority: P.updateAvailable, seconds: 0,
     text: '{text}', slots: { text: '白話' }, action: UPDATE_ACTION,
-    when: '有新版本；按「更新」才下載安裝；只有能自己更新的版本會出現',
+    when: '有新版本；電腦版按「更新」才下載安裝，網頁版按「更新」重新載入；手機由商店更新，不出現',
   }),
   Object.freeze({
     key: 'update_running',
