@@ -194,6 +194,13 @@ impl Core {
         if self.pending[i].state == State::Done {
             return;
         }
+        let arrived = matches!(self.pending[i].state, State::Waiting | State::Notified);
+        if self.replied_directly(id) || (arrived && self.sent_to_sender(&self.pending[i])) {
+            self.log.line(&format!("forward failure notice not sent id={id}: {} already replied", self.pending[i].target));
+            self.ack_ids(&[id.to_string()]).await;
+            self.remove(id);
+            return;
+        }
         self.pending[i].state = State::Done;
         let (o, target, from_agent) = (Origin::of(&self.pending[i]), self.pending[i].target.clone(), self.pending[i].from_agent.clone());
         let target_id = self.pending[i].target_id.clone();
