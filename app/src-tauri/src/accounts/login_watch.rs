@@ -488,7 +488,6 @@ pub fn record_worker_recovered(now_ms: i64) {
 pub fn worker_recoveries_since(since_ms: i64) -> usize {
     WORKER_REPLIES.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|&&t| t >= since_ms).count()
 }
-/// （給測試看）這個時間之後記了幾筆還沒被判定拿走的 worker 登入錯誤
 #[cfg(test)]
 pub fn worker_errors_since(since_ms: i64) -> usize {
     WORKER_ERRORS.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|&&t| t >= since_ms).count()

@@ -88,7 +88,6 @@ impl Core {
         cfg!(not(test)).then(|| Arc::new(crate::claude_dirs::logged_in_since) as Arc<dyn Fn(u64) -> bool + Send + Sync>)
     }
 
-    /// 叫醒帳號回報的預設做法：走既有出口 claude_login::wake_report（只有電腦版才有，測試不用）
     pub(super) fn default_wake_report() -> Option<Arc<dyn Fn() + Send + Sync>> {
         #[cfg(all(feature = "gui", desktop, not(test)))]
         return Some(Arc::new(crate::claude_login::wake_report));
