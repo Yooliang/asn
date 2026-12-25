@@ -5,6 +5,7 @@ import { caps, isPhone } from '../../shells/current-shell.mjs'
 export { caps } from '../../shells/current-shell.mjs'
 import { listTimeText } from '../../lib/chat/line-chat.mjs'
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
+import { guardBlankScreen } from '../../lib/core/blank-guard.mjs'
 import { guardImeKeys } from '../../lib/core/ime-keys.mjs'
 import { createListPaneDrag } from '../../lib/roster/list-pane-drag.mjs'
 import { normalizeSkin } from '../../lib/settings/skin.mjs'
@@ -87,6 +88,7 @@ import {
   NOTICE_CATS, NOTICE_CAT_ICON, NOTICE_ID, NOTICE_TAB, withoutNoticeTabs
 } from '../../lib/notice/notice.mjs'
 import { termServiceTrustNoticeText } from '../../lib/partner/partner-launch-notify.mjs'
+import { LAUNCH_DEVICES_TEXT } from '../../lib/partner/partner-launch-ui.mjs'
 import { ONBOARD_STORE } from '../../lib/onboard/onboard.mjs'
 import { PinDot } from '../../lib/chat/pin-dot.mjs'
 import { vendorIconSvg } from '../../lib/roster/vendor-icons.mjs'
@@ -584,7 +586,7 @@ const app = createApp({
       narrowDevice, wideDev, wideDevice,
       GUIDES, view, settingCats: wideSettingCats({ phone: isPhone }), widePanel: widePhonePanelProps({ phone: isPhone, peerVerify, caps }), catSub, PANEL_KINDS, panelTabId, panelGuide, panelTitle, openPanel, closePanel, settingsState, applySetting, pickAvatarFile,
       selfNode: info.node, opDialogApi, chatBarApi, piLocalApi, remotePiModelsFor, emo, initial, openChat, ctl, vendorIcon: vendorIconSvg,
-      searchInput, focusSearch, launchPicker, launchPickerPos, launchPickerEl, openLaunchPicker, closeLaunchPicker, launchDeviceRows: launchDeviceRowsList, launchDisableReason: launchDisableReasonFor, pickPartnerDevice, partnerDevKey, partnerCanNext, partnerNext,
+      searchInput, focusSearch, launchPicker, launchPickerPos, launchPickerEl, openLaunchPicker, closeLaunchPicker, LAUNCH_DEVICES_TEXT, launchDeviceRows: launchDeviceRowsList, launchDisableReason: launchDisableReasonFor, pickPartnerDevice, partnerDevKey, partnerCanNext, partnerNext,
       termBarMsg, terms, termPrompt, termWill, termPick, termConfirm, termDismiss,
       termSend, termSendRow, termSendDraft, termSendConfirmView, termSendOpen, termsClose, termSendAsk, termSendPhone, termSendBack, termSendConfirm,
       beingViewed, stopBeingViewed, termViewApi, remoteViewApi: mineViewApi, remoteInputApi: deskRemoteInput, termPane, termPaneRow, termPaneFriend, termBarApi, termBarBlocked: termBarBlockedView, termBarOps, onTermBarOp, termClose, termCloseCancel, termCloseConfirm,termPaneActive, termRoster, termComposer, openTermTab, termPaneAnswer, termTimeline, entryLabel,
@@ -672,6 +674,7 @@ app.provide(TAKEOVER_API, taskManagerApi)
 app.provide(PANE_TELL, termTell.api)
 const root = app.mount('#app')
 if (isHeldStore(meStore)) notify('settings_unread')
+guardBlankScreen(document.getElementById('app'))
 
 await core.start()
 phonePush?.start()
