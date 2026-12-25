@@ -20,6 +20,7 @@ const REFUSED = {
   '網頁換節點金鑰以外的禁止動作': [403, 'secret_pending', () => post(browser)],
   '網頁寫唯讀欄位': [403, 'account_settings', () => post(browser, { ai_wake_limit: 9 })],
   '節點已撤銷': [401, 'whoami', () => get(pc), off('nodes', `id = '${PC}'`)],
+  '設備已移除': [401, 'whoami', () => get(pc), w => w.db.exec(`select public.asn_relay_leave(p_node => '${PC}')`)],
   '帳號停用': [401, 'whoami', () => get(pc), off('tenants', `owner_user = '${U1}'`)],
   '換過金鑰，舊的沒有寬限': [401, 'whoami', () => get(pc), w => w.db.exec(`update relay.nodes set key_hash = '${sha('key-pc-2')}', prev_key_hash = null where id = '${PC}'`)],
   '換過金鑰，寬限已過': [401, 'whoami', () => get(pc), w => w.db.exec(`update relay.nodes set prev_key_hash = key_hash, prev_key_until = now() - interval '1 second', key_hash = '${sha('key-pc-2')}' where id = '${PC}'`)],
@@ -32,11 +33,14 @@ const REFUSED = {
   '沒有這個動作': [404, 'no_such_action', () => post(pc)],
 }
 
+const REASON = { '設備已移除': 'revoked', '節點已撤銷': 'unknown', '帳號停用': 'unknown', '換過金鑰，舊的沒有寬限': 'unknown', '換過金鑰，寬限已過': 'unknown' }
 for (const [name, [status, action, req, before]] of Object.entries(REFUSED)) {
   test(`#6205 兩個入口都擋：${name}`, { skip }, async t => {
     const [https, link] = await both(t, action, req, before)
     assert.equal(https.status, status, JSON.stringify(https.body))
-    assert.deepEqual(link, https)
+    const { reason, ...said } = https.body
+    assert.equal(reason, REASON[name], '金鑰被拒才說原因；連線被拒的改走 HTTPS 再問一次就拿得到')
+    assert.deepEqual(link, { ...https, body: said })
     assert.deepEqual(link.tables, [])
   })
 }

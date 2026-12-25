@@ -107,7 +107,7 @@ export const NOTICE_CATS = [
 export const NOTICE_CAT_LABEL = Object.fromEntries(NOTICE_CATS.map(c => [c.key, c.label]))
 const TOPIC_CAT = {
   inbox_watch: 'stuck', waiting: 'stuck', mux_down: 'stuck', mux_blind: 'stuck', misroute: 'stuck', no_plugin: 'stuck',
-  app_crash: 'stuck',
+  app_crash: 'stuck', mail_undone: 'stuck',
   login: 'login', waiting_login: 'login',
   subscription: 'login',
   quota: 'quota',
