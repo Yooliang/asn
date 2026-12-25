@@ -212,7 +212,6 @@ export async function handleDeviceCodeAction(
   if (action === "device_code_poll") {
     const b = asObj(req.body);
     if (typeof b.device_code !== "string" || b.device_code.length < 8 || b.device_code.length > 200) return { status: 400, body: { error: "bad_request" } };
-    // 金鑰在這裡當場產生；只有「核准後第一次輪詢」會被資料庫採用，其餘情形直接丟掉
     const { key } = deps.newSecrets();
     const { data, error } = await deps.rpc("asn_device_code_poll", {
       p_device_hash: await deviceHash(deps, b.device_code), p_key_hash: await deps.sha256Hex(key),
