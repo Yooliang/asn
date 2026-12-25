@@ -492,14 +492,12 @@ async fn account_setting_get(auth: &AuthState, action: &str, key: &str) -> Resul
     Ok(json!({ key: v.get(key).cloned().unwrap_or(Value::Null) }))
 }
 
-/// 讀帳號層的設備順序設定（後台 account_device_prefs 動作，要本人登入憑證）；後台沒設過回 null
 #[tauri::command]
 pub async fn auth_device_prefs_get(app: State<'_, App>, auth: State<'_, AuthState>) -> Result<Value, String> {
     switch::own(&app.data_dir, &auth)?;
     account_setting_get(&auth, "account_device_prefs", "prefs").await
 }
 
-/// 寫帳號層的設備順序設定：回 { prefs, stale? }；stale＝後台那份比較新、沒有覆蓋，前端要改採用回來的 prefs
 #[tauri::command]
 pub async fn auth_device_prefs_set(app: State<'_, App>, auth: State<'_, AuthState>, prefs: Value) -> Result<Value, String> {
     switch::own(&app.data_dir, &auth)?;
@@ -533,15 +531,12 @@ pub fn clean_chat_pins(v: &Value) -> Result<Value, String> {
     Ok(json!({ "pins": list(v.get("pins"), 50)?, "unpinned": list(v.get("unpinned"), 200)?, "rev": rev }))
 }
 
-/// 讀帳號層的對話釘選（後台 account_chat_pins 動作，要本人登入憑證）；後台沒設過回 null
 #[tauri::command]
 pub async fn auth_chat_pins_get(app: State<'_, App>, auth: State<'_, AuthState>) -> Result<Value, String> {
     switch::own(&app.data_dir, &auth)?;
     account_setting_get(&auth, "account_chat_pins", "pins").await
 }
 
-/// 寫帳號層的對話釘選：回 { pins, stale, rate_limited }；stale＝rev 不是後台現有的＋1、沒有寫入，pins 是後台現有那份（前端合併後以它的 rev＋1 重送）；
-/// rate_limited＝兩秒內剛寫過，前端稍後再試（不當成錯誤）
 #[tauri::command]
 pub async fn auth_chat_pins_set(app: State<'_, App>, auth: State<'_, AuthState>, pins: Value) -> Result<Value, String> {
     switch::own(&app.data_dir, &auth)?;
