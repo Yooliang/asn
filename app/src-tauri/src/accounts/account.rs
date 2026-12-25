@@ -404,9 +404,7 @@ pub fn auth_skip_login(app: State<'_, App>, auth: State<'_, AuthState>) -> Resul
     if app.relay.is_none() {
         return Err("這台電腦還沒有 ASN 金鑰，需要先登入".into());
     }
-    if switch::held(&app.data_dir, &auth) {
-        return Err(error_text("already_claimed"));
-    }
+    switch::own(&app.data_dir, &auth)?;
     set_login_skipped(&app.data_dir, true)
 }
 
@@ -514,13 +512,15 @@ async fn account_setting_get(auth: &AuthState, action: &str, key: &str) -> Resul
 
 /// 讀帳號層的設備順序設定（後台 account_device_prefs 動作，要本人登入憑證）；後台沒設過回 null
 #[tauri::command]
-pub async fn auth_device_prefs_get(auth: State<'_, AuthState>) -> Result<Value, String> {
+pub async fn auth_device_prefs_get(app: State<'_, App>, auth: State<'_, AuthState>) -> Result<Value, String> {
+    switch::own(&app.data_dir, &auth)?;
     account_setting_get(&auth, "account_device_prefs", "prefs").await
 }
 
 /// 寫帳號層的設備順序設定：回 { prefs, stale? }；stale＝後台那份比較新、沒有覆蓋，前端要改採用回來的 prefs
 #[tauri::command]
-pub async fn auth_device_prefs_set(auth: State<'_, AuthState>, prefs: Value) -> Result<Value, String> {
+pub async fn auth_device_prefs_set(app: State<'_, App>, auth: State<'_, AuthState>, prefs: Value) -> Result<Value, String> {
+    switch::own(&app.data_dir, &auth)?;
     let prefs = clean_device_prefs(&prefs)?;
     let c = ctx()?;
     let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
@@ -553,14 +553,16 @@ pub fn clean_chat_pins(v: &Value) -> Result<Value, String> {
 
 /// 讀帳號層的對話釘選（後台 account_chat_pins 動作，要本人登入憑證）；後台沒設過回 null
 #[tauri::command]
-pub async fn auth_chat_pins_get(auth: State<'_, AuthState>) -> Result<Value, String> {
+pub async fn auth_chat_pins_get(app: State<'_, App>, auth: State<'_, AuthState>) -> Result<Value, String> {
+    switch::own(&app.data_dir, &auth)?;
     account_setting_get(&auth, "account_chat_pins", "pins").await
 }
 
 /// 寫帳號層的對話釘選：回 { pins, stale, rate_limited }；stale＝rev 不是後台現有的＋1、沒有寫入，pins 是後台現有那份（前端合併後以它的 rev＋1 重送）；
 /// rate_limited＝兩秒內剛寫過，前端稍後再試（不當成錯誤）
 #[tauri::command]
-pub async fn auth_chat_pins_set(auth: State<'_, AuthState>, pins: Value) -> Result<Value, String> {
+pub async fn auth_chat_pins_set(app: State<'_, App>, auth: State<'_, AuthState>, pins: Value) -> Result<Value, String> {
+    switch::own(&app.data_dir, &auth)?;
     let pins = clean_chat_pins(&pins)?;
     let c = ctx()?;
     let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
@@ -637,10 +639,11 @@ pub async fn update_remote_status(app: State<'_, App>, auth: State<'_, AuthState
 
 #[tauri::command]
 pub async fn auth_bind(app: State<'_, App>, auth: State<'_, AuthState>, handle: AppHandle, reopen: Option<bool>) -> Result<BindOutcome, String> {
-    let out = bind_this(&app, &auth).await?;
-    if out.state == "other_account" && reopen == Some(true) {
+    let out = bind_this(&app, &auth).await;
+    if reopen == Some(true) && switch::back_to_login(&app.data_dir, &auth, &out) {
         switch::reopen_at_login(&app, &handle).await;
     }
+    let out = out?;
     if out.state != "created" {
         return Ok(out);
     }

@@ -45,11 +45,50 @@ fn 登入的不是上次那位_還沒對過就先留在登入畫面() {
     assert!(!last_is_other(d, "乙"));
 }
 
+fn signed_in(d: &Path, email: &str) -> AuthState {
+    let auth = AuthState::new(crate::auth::default_store(d));
+    auth.seed_shot_session(email);
+    auth
+}
+fn body_of(cmd: &str) -> &'static str {
+    let src = include_str!("../account.rs");
+    let body = &src[src.find(&format!("pub async fn {cmd}(")).unwrap()..];
+    &body[..body.find("\n}").unwrap()]
+}
+
+#[test]
+fn 登入的是別人_還沒認領成功_帳號設定不讀不寫_也要回登入畫面() {
+    let d = tempfile::tempdir().unwrap();
+    let d = d.path();
+    let (a, b) = (signed_in(d, "a@example.com"), signed_in(d, "b@example.com"));
+    let nobody = AuthState::new(crate::auth::default_store(d));
+    let net = |auth: &AuthState| after_claim(d, &owner_of(auth), offline());
+    assert!(!held(d, &b) && !back_to_login(d, &b, &net(&b)), "沒有紀錄的舊安裝照舊");
+    after_claim(d, &owner_of(&a), Ok(json!({}))).unwrap();
+    assert!(!held(d, &a) && !held(d, &nobody));
+    assert!(own(d, &a).is_ok() && !back_to_login(d, &a, &net(&a)), "本人斷線照常用");
+    assert!(held(d, &b));
+    assert!(own(d, &b).is_err() && back_to_login(d, &b, &net(&b)));
+    let other = after_claim(d, &owner_of(&b), refused("already_claimed"));
+    assert!(back_to_login(d, &b, &other));
+    assert!(held(d, &nobody) && own(d, &nobody).is_err());
+}
+
+#[test]
+fn 認領的結果都先對過上次是誰_四個帳號設定指令先看是不是本人() {
+    let bind = body_of("bind_this");
+    assert!(bind.contains("switch::after_claim(") && !bind.contains("claim_outcome("));
+    let entry = body_of("auth_bind");
+    assert!(entry.contains("reopen == Some(true) && switch::back_to_login(&app.data_dir, &auth, &out)"));
+    assert!(entry.find("switch::reopen_at_login(").unwrap() < entry.find("out?").unwrap(), "先回登入畫面再報錯");
+    for cmd in ["auth_device_prefs_get", "auth_device_prefs_set", "auth_chat_pins_get", "auth_chat_pins_set"] {
+        assert_eq!(body_of(cmd).lines().nth(1).unwrap().trim(), "switch::own(&app.data_dir, &auth)?;", "{cmd}");
+    }
+}
+
 #[test]
 fn 登出不忘記上次是誰() {
-    let src = include_str!("../account.rs");
-    let body = &src[src.find("pub async fn auth_logout").unwrap()..];
-    let body = &body[..body.find("\n}").unwrap()];
+    let body = body_of("auth_logout");
     assert!(!body.contains("switch::"), "登出後別的帳號登入時，連不上後台也要認得出不是同一位");
 }
 
