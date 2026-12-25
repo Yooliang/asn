@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { decodeRefs } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -67,8 +68,7 @@ test('#5657 已遷三支 radius 守門走共用 decodeRefs、本地定義不再�
     const maskedLines = splitLines(lexJs(source).masked)
     const importIdx = maskedLines.findIndex((line, idx) => /^import \{[^}]*\} from ' +'$/.test(line) && line.slice(line.indexOf('{') + 1, line.indexOf('}')).split(',').map(part => part.trim()).includes('decodeRefs') && lines[idx].includes("'../helpers/token-radius-scan-2105.mjs'"))
     assert.ok(importIdx >= 0, name + ' 要有一行真匯入以裸名從 token-radius-scan 匯入 decodeRefs')
-    const bannedIdx = maskedLines.findIndex(line => line.startsWith('const BANNED_NAMES ='))
-    const banned = bannedIdx >= 0 ? lines[bannedIdx].slice(lines[bannedIdx].indexOf('[') + 1, lines[bannedIdx].indexOf(']')).split(',').map(part => part.trim().replace(/^['"]|['"]$/g, '')) : []
+    const banned = bannedNamesOf(lines.join('\n')) ?? []
     assert.ok(banned.includes('decodeRefs'), name + ' 的 BANNED_NAMES 陣列裡要釘住 decodeRefs')
     const rest = lines.filter((_, idx) => idx !== importIdx).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('decodeRefs'), name + ' 不得在匯入行之外綁定 decodeRefs')

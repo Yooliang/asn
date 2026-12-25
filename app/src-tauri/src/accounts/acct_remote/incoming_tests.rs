@@ -297,3 +297,80 @@ async fn 這一輪不取時_不碰網路_不切_打開後下一輪就切() {
     assert!(creds(home.path()).contains("FAKE-B"), "打開後下一輪就切（待辦沒有被關著的那輪吃掉）");
     inbox();
 }
+
+#[cfg(term_host)]
+#[allow(clippy::await_holding_lock)]
+#[tokio::test]
+async fn _6223_帳號切換_連線叫醒秒級收到_斷線照輪詢_沒確認的不切_總開關關著整輪不取() {
+    use crate::link_run_tests::cmd::{command, Way, ACCT_WAKE};
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let _turn = ACCT_WAKE.lock().await;
+    let data = tempfile::tempdir().unwrap();
+    let remote = |on: bool| crate::bridge::update_settings(data.path(), |s| s.allow_remote_launch = on).unwrap();
+    remote(true);
+    let row = |n: u8| json!({ "id": format!("66666666-6223-4333-8444-00000000000{n}"), "requested_by": "H", "vendor": "claude", "email": "b@x.test" });
+    let (url, seen) = fake_server(vec![row(1), row(2), row(3), row(4)]);
+    let relay = std::sync::Arc::new(Relay::new(url, "k".into(), "W".into(), "W-ASN".into()));
+    let task = tokio::spawn(run_incoming_gated(relay, data.path().to_path_buf(), ASK_NO_SCREEN, |_| {}, || {}, crate::headless_acct::gate_of(data.path().to_path_buf(), |_| {})));
+    let of = |action: &str| seen.lock().unwrap().iter().filter(|r| r.starts_with(&format!("POST /relay?action={action}"))).cloned().collect::<Vec<_>>();
+    let refused = |want: usize| {
+        let of = &of;
+        async move {
+            let t0 = Instant::now();
+            while of("acct_switch_result").len() < want && t0.elapsed() < Duration::from_secs(10) {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            let results = of("acct_switch_result");
+            assert_eq!(results.len(), want);
+            assert!(results.iter().all(|r| r.contains(HEADLESS_NO_CONFIRM) && r.contains(r#""status":"failed""#)), "沒有本人簽章、也沒人確認：不切，回報失敗");
+        }
+    };
+    refused(1).await;
+    let _link = command(Way::Link, "acct_switch", |ring| crate::bell::wake_acct(ring, &INCOMING_WAKE)).await;
+    refused(2).await;
+    let wakes = |ring: &crate::bell::Ring| {
+        if crate::bell::ring_actions(ring).contains(&crate::bell::BellAction::WakeAcctSwitch) {
+            INCOMING_WAKE.notify_one();
+        }
+    };
+    let _bell = command(Way::Bell, "acct_switch", wakes).await;
+    refused(3).await;
+    remote(false);
+    for way in Way::BOTH {
+        let _line = command(way, "acct_switch", wakes).await;
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert_eq!((of("acct_switch_pending").len(), of("acct_switch_result").len()), (3, 3), "{way:?}：總開關關著整輪不取");
+    }
+    task.abort();
+}
+
+#[tokio::test]
+async fn _6208_指令迴圈_放慢後照兩倍間隔_恢復立刻補取_另一個不放慢的迴圈不受影響() {
+    use crate::poll_pace::{Health, PollPace};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let pace = PollPace::default();
+    let (slowed, plain) = (std::sync::Arc::new(AtomicUsize::new(0)), std::sync::Arc::new(AtomicUsize::new(0)));
+    let counting = |n: &std::sync::Arc<AtomicUsize>| {
+        let n = n.clone();
+        move || {
+            n.fetch_add(1, Ordering::SeqCst);
+            async { Ok::<(), String>(()) }
+        }
+    };
+    pace.set(Health::Well, || true);
+    let (a, b, polls) = (counting(&slowed), counting(&plain), pace.watch());
+    let every = Duration::from_millis(400);
+    let first = Duration::from_millis(1);
+    let tasks = [
+        tokio::spawn(async move { report_loop_paced(&tokio::sync::Notify::new(), first, every, polls, a).await }),
+        tokio::spawn(async move { report_loop_with(&tokio::sync::Notify::new(), first, every, b).await }),
+    ];
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert_eq!((slowed.load(Ordering::SeqCst), plain.load(Ordering::SeqCst)), (1, 2));
+    pace.set(Health::Lost, || true);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!((slowed.load(Ordering::SeqCst), plain.load(Ordering::SeqCst)), (2, 2), "恢復立刻補取");
+    for t in tasks {
+        t.abort();
+    }
+}

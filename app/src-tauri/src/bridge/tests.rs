@@ -92,7 +92,7 @@ struct FState {
     send_delay_ms: u64,
     sys_alerts: Vec<Value>,
     sys_alert_script: std::collections::VecDeque<(u16, String)>,
-    sys_alert_stall_from: usize,
+    sys_alert_stall_from: usize, room_lists: usize,
 }
 
 fn pct_decode(s: &str) -> String {
@@ -226,8 +226,8 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
             s.bridge_notices.push(body);
             (200, json!({"ok": true, "notify": "sent"}))
         }
-        "room_list" => {
-            let rooms: Vec<Value> = s.rooms.iter().map(|r| json!({"id": r["id"], "name": r["name"], "last_seq": r["last_seq"], "mine": r["mine"]})).collect();
+        "room_list" => { s.room_lists += 1;
+            let rooms: Vec<Value> = s.rooms.iter().map(|r| json!({"id": r["id"], "name": r["name"], "last_seq": r["last_seq"], "created_at": r["created_at"], "mine": r["mine"]})).collect();
             (200, json!({"rooms": rooms}))
         }
         "room_read" => {
@@ -238,7 +238,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
             match s.rooms.iter().find(|r| r["id"] == room.as_str()) {
                 None => (404, json!({"error": "not_found"})),
                 Some(r) => {
-                    let msgs: Vec<Value> = r["messages"].as_array().cloned().unwrap_or_default().into_iter().filter(|m| m["seq"].as_u64().unwrap_or(0) > since).map(|mut m| {
+                    let msgs: Vec<Value> = r["messages"].as_array().cloned().unwrap_or_default().into_iter().filter(|m| m["seq"].as_u64().unwrap_or(0) > since || m["again"] == true).take(q.get("limit").and_then(|v| v.parse().ok()).unwrap_or(50)).map(|mut m| {
                         let for_me = m["forMe"].get(as_key.as_str()).and_then(Value::as_bool).unwrap_or(false);
                         m.as_object_mut().unwrap().remove("forMe");
                         m["for_me"] = json!(for_me);
@@ -2822,16 +2822,16 @@ mod quota_it; mod quota_jitter_1938_it;
 mod exact_it;
 mod e2e_real;
 mod gate_it;
-mod rotate_it; mod forward_full_it; mod forward_short_it; mod forward_norm_it; mod forward_fail_it; mod forward_exact_default_it; mod forward_reselftest_it; mod forward_notapplied_it;
+mod rotate_it; mod forward_full_it; mod forward_short_it; mod forward_norm_it; mod forward_fail_it; mod unsent_it; mod forward_exact_default_it; mod forward_reselftest_it; mod forward_notapplied_it;
 mod mux_it; mod claude_dirs_it; mod presence_it;
 mod wait_it;
 mod stuck_prompt_it; mod auto_continue_it; mod owner_submit_it; mod no_plugin_hint_it; mod no_plugin_notice_it;
 mod respond_it;
-mod rooms_launch; mod headless_handoff_it;
+mod rooms_launch; mod room_backlog; mod headless_handoff_it;
 mod self_pull_it; mod owner_alias_5671_it;
 mod elevated_it;
 mod awaiting_it; mod wake_mode_4814;
-mod rename_it; mod bell_pull_4927_it; mod link_ring_6221_it; mod roster_changed_3029_it; mod poll_offset_4927_it;
+mod rename_it; mod bell_pull_4927_it; mod link_ring_6221_it; mod roster_changed_3029_it; mod poll_offset_4927_it; mod slow_poll_6208_it;
 mod name_gate_it;
 mod directory_snapshot_it;
 mod close_known_it; mod archive_retry_5983_it; mod acp_admin_lazy_3952_it; mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it; mod launch_partner_id_it; mod launch_cancel_3891_it; mod rekey_followup_it; mod launch_guard_it; mod hold_forwards_it; mod launcher_reply_it; mod owner_replied_mark_it;

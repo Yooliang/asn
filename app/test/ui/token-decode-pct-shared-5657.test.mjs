@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { decodePct } from '../helpers/const-fold-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r?\n/)
@@ -33,8 +34,8 @@ test('#5657 已遷二十三支守門（二十二支 spacing＋font modern）走�
     const lines = splitLines(source)
     const importLine = lines.find(line => line === "import { decodePct } from '../helpers/const-fold-2105.mjs'")
     assert.ok(importLine, guard + ' 要有一行真匯入從 const-fold 匯入 decodePct')
-    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
-    assert.ok(bannedLine && bannedLine.includes("'decodePct'"), guard + ' 的 BANNED_NAMES 那行要釘住 decodePct')
+    const banned = bannedNamesOf(lines.join('\n')) ?? []
+    assert.ok(banned.includes('decodePct'), guard + ' 的 BANNED_NAMES 那行要釘住 decodePct')
     const rest = lines.filter(line => line !== importLine).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('decodePct'), guard + ' 不得在匯入行之外綁定 decodePct')
     if (guard === 'token-font-modern-2105') assert.ok(!boundNames(lexJs(rest).tokens).has('percentDecode'), guard + ' 不得再綁定本地 percentDecode')

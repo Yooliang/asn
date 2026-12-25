@@ -267,18 +267,9 @@ pub(super) async fn collect_and_report(relay: Arc<Relay>, work_dir: std::path::P
             }
         }
     }
-    // Codex 目前登入（只有 email／方案）；讀不到或沒登入就不放，不影響 Claude 的回報
-    let codex = tauri::async_runtime::spawn_blocking(codex_accounts::codex_account_current).await.ok().and_then(|r| r.ok()).flatten();
-    // 這台目前登入的 Claude 帳號剛向 Claude 查到的額度窗（查不到就是空的，帳號本身仍照常回報）
+    let others = tauri::async_runtime::spawn_blocking(move || acct_remote::other_logins(&work_dir)).await.unwrap_or_default();
     let quotas = tauri::async_runtime::spawn_blocking(|| claude_quota::report_windows(&claude_accounts::claude_home(), crate::claude_dirs::env_value(), heartbeat::now_ms() as i64)).await.unwrap_or_default();
-    // Grok 帳號庫（email 與是否使用中）；沒有就是空的
-    let grok = tauri::async_runtime::spawn_blocking(grok_accounts::local_list).await.unwrap_or_default();
-    // Codex 的額度窗：橋的 Codex 引擎存在工作資料夾；帳號跟目前登入對得上才帶（沒開 Codex 橋接就沒有）
-    let login = codex.as_ref().filter(|c| c.mode == "chatgpt").map(|c| c.email.clone());
-    let codex_windows = tauri::async_runtime::spawn_blocking(move || login.map(|e| codex_quota::windows_for(&work_dir, &e, heartbeat::now_ms() as i64)).unwrap_or_default()).await.unwrap_or_default();
-    // Gemini：ASN 開的 agy 視窗狀態列記下的帳號與額度（沒開過就是空的）
     let gemini = tauri::async_runtime::spawn_blocking(|| gemini_quota::report_rows(&gemini_quota::load_all(&identity::home_dir()), heartbeat::now_ms() as i64)).await.unwrap_or_default();
-    // 登入失效（對話紀錄判定，見 login_watch.rs）：隨帳號回報帶 login_failed；判定為失效時用節點金鑰呼叫後台 acct_login_alert 通知本人
     let ctx = login_watch::NoticeCtx {
         email: list.iter().find(|a| a.current).map(|a| a.email.clone()).unwrap_or_default(),
     };
@@ -294,7 +285,6 @@ pub(super) async fn collect_and_report(relay: Arc<Relay>, work_dir: std::path::P
     })
     .await
     .unwrap_or((None, claude_accounts::Sub::Unknown));
-    // 額度讀不到的原因與最後成功時間（#3196）：讀得到就是 None，回報跟以前一樣；手機帳號頁據此對這一台寫白話原因
     let quota_fail = tauri::async_runtime::spawn_blocking(|| claude_quota::report_fail(&claude_accounts::claude_home(), crate::claude_dirs::env_value(), heartbeat::now_ms() as i64)).await.unwrap_or(None);
-    acct_remote::report(relay.as_ref(), &list, codex.as_ref(), &quotas, &grok, &codex_windows, &gemini, login_failed, sub, quota_fail.as_ref(), write).await
+    acct_remote::report(relay.as_ref(), &list, others.codex.as_ref(), &quotas, &others.grok, &others.codex_windows, &gemini, login_failed, sub, quota_fail.as_ref(), write).await
 }

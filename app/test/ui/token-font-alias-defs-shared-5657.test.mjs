@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { aliasDefs, aliasProperty } from '../helpers/token-font-page-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -35,9 +36,9 @@ test('#5657 已遷一支 font 守門走共用 aliasDefs／aliasProperty、本地
     const imported = importLine.match(/\{([^}]+)\}/)[1].split(',').map(s => s.trim())
     assert.ok(imported.includes('aliasDefs'), name + ' 匯入清單要有裸名 aliasDefs、不准別名頂替')
     assert.ok(imported.includes('aliasProperty'), name + ' 匯入清單要有裸名 aliasProperty、不准別名頂替')
-    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
-    assert.ok(bannedLine && bannedLine.includes("'aliasDefs'"), name + ' 的 BANNED_NAMES 那行要釘住 aliasDefs')
-    assert.ok(bannedLine && bannedLine.includes("'aliasProperty'"), name + ' 的 BANNED_NAMES 那行要釘住 aliasProperty')
+    const banned = bannedNamesOf(lines.join('\n')) ?? []
+    assert.ok(banned.includes('aliasDefs'), name + ' 的 BANNED_NAMES 那行要釘住 aliasDefs')
+    assert.ok(banned.includes('aliasProperty'), name + ' 的 BANNED_NAMES 那行要釘住 aliasProperty')
     const rest = lines.filter(line => line !== importLine).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('aliasDefs'), name + ' 不得在匯入行之外綁定 aliasDefs')
     assert.ok(!boundNames(lexJs(rest).tokens).has('aliasProperty'), name + ' 不得在匯入行之外綁定 aliasProperty')

@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { makeFontValueOk, makeFontValueOkAnyPxFallback } from '../helpers/token-font-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -26,8 +27,8 @@ test('#5657 makeFontValueOk 已遷十八支 font 守門走共用工廠、本地�
     assert.ok(importLine, name + ' 要有一行真匯入從 token-font-scan 匯入 makeFontValueOk')
     const names = importLine.slice(importLine.indexOf('{') + 1, importLine.indexOf('}')).split(',').map(part => part.trim())
     assert.ok(names.includes('makeFontValueOk'), name + ' 匯入清單要有裸名 makeFontValueOk、不准別名頂替')
-    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
-    assert.ok(bannedLine && bannedLine.includes("'makeFontValueOk'"), name + ' 的 BANNED_NAMES 那行要釘住 makeFontValueOk')
+    const banned = bannedNamesOf(lines.join('\n')) ?? []
+    assert.ok(banned.includes('makeFontValueOk'), name + ' 的 BANNED_NAMES 那行要釘住 makeFontValueOk')
     const rest = lines.filter(line => line !== importLine).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('makeFontValueOk'), name + ' 不得在匯入行之外綁定 makeFontValueOk')
     const factoryLines = lines.filter(line => /^const fontValueOk = makeFontValueOk\((?:\[.*\])?\)$/.test(line))
@@ -45,7 +46,7 @@ test('#5657 makeFontValueOkAnyPxFallback 寬版工廠：備援任意 px、其餘
   for (const bad of ['14px', 'inherit', 'var(--fs-5)', 'var(--fs-2,1rem)', 'var(--fs-2,-12px)', 'var(--fs-2,var(--fs-5))', 'calc(var(--fs-2) * 2)']) assert.equal(wide({ value: bad }), false, bad)
   const expectedFactory = {
     'token-font-about-panel-2105': String.raw`const fontValueOk = makeFontValueOkAnyPxFallback([/^(?:inherit|initial|unset|revert|revert-layer)$/i])`,
-    'token-font-choice-card-2105': String.raw`const fontValueOk = makeFontValueOkAnyPxFallback([/^(?:inherit|initial|unset|revert|revert-layer)$/i, /^(?:12px|11px)$/])`,
+    'token-font-choice-card-2105': String.raw`const fontValueOk = makeFontValueOkAnyPxFallback([/^(?:inherit|initial|unset|revert|revert-layer)$/i])`,
   }
   for (const name of ['token-font-about-panel-2105', 'token-font-choice-card-2105']) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
@@ -54,8 +55,8 @@ test('#5657 makeFontValueOkAnyPxFallback 寬版工廠：備援任意 px、其餘
     assert.ok(importLine, name + ' 要有一行真匯入從 token-font-scan 匯入 makeFontValueOkAnyPxFallback')
     const names = importLine.slice(importLine.indexOf('{') + 1, importLine.indexOf('}')).split(',').map(part => part.trim())
     assert.ok(names.includes('makeFontValueOkAnyPxFallback'), name + ' 匯入清單要有裸名 makeFontValueOkAnyPxFallback、不准別名頂替')
-    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
-    assert.ok(bannedLine && bannedLine.includes("'makeFontValueOkAnyPxFallback'"), name + ' 的 BANNED_NAMES 那行要釘住 makeFontValueOkAnyPxFallback')
+    const banned = bannedNamesOf(lines.join('\n')) ?? []
+    assert.ok(banned.includes('makeFontValueOkAnyPxFallback'), name + ' 的 BANNED_NAMES 那行要釘住 makeFontValueOkAnyPxFallback')
     const rest = lines.filter(line => line !== importLine).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('makeFontValueOkAnyPxFallback'), name + ' 不得在匯入行之外綁定 makeFontValueOkAnyPxFallback')
     const factoryLines = lines.filter(line => /^const fontValueOk = makeFontValueOkAnyPxFallback\((?:\[.*\])?\)$/.test(line))

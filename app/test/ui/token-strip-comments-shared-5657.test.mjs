@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { boundNames, lexJs, stripCodeComments, stripHtmlComments, stripJsComments } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -27,8 +28,8 @@ const checkMigrated = (sym, names, count) => {
     const lines = source.split('\n')
     const importLine = lines.find(line => new RegExp(`^import \\{[^}]*\\b${sym}\\b[^}]*\\} from '\\.\\./helpers/js-import-guard-2105\\.mjs'$`).test(line))
     assert.ok(importLine, name + ' 要有一行真匯入從 js-import-guard 匯入 ' + sym)
-    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
-    assert.ok(bannedLine && bannedLine.includes(`'${sym}'`), name + ' 的 BANNED_NAMES 那行要釘住 ' + sym)
+    const banned = bannedNamesOf(lines.join('\n')) ?? []
+    assert.ok(banned.includes(sym), name + ' 的 BANNED_NAMES 那行要釘住 ' + sym)
     const rest = lines.filter(line => line !== importLine).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has(sym), name + ' 不得在匯入行之外綁定 ' + sym)
   }

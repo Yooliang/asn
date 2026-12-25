@@ -47,11 +47,9 @@ pub enum Finish {
     Failed(String),
 }
 
-/// 重新登入的固定句子（#1592）。回報到手機，不帶路徑、帳號、網址
 pub const LOGIN_HEALTHY: &str = "這台電腦的 Claude 目前已經授權，不需要再授權";
-pub const REFUSE_NOT_INSTALLED: &str = "這台電腦還沒安裝 Claude Code，重新登入不會替你安裝；要安裝請在這台電腦打開「允許從手機安裝並登入」";
+pub const REFUSE_NOT_INSTALLED: &str = "這台電腦還沒安裝 Claude Code，重新登入不會替你安裝；請先在這台電腦安裝，再按重來";
 pub const REFUSE_BROKEN: &str = "這台電腦的 Claude Code 看起來壞了，重新登入不會替你重新安裝；請在這台電腦上處理";
-/// 現有的 Claude Code 版本沒能確認（#3238）：不是壞了，所以不重裝、不動現有的檔案；安裝並登入與重新登入都停在這一句
 pub const UNKNOWN_TEXT: &str = "暫時無法確認這台電腦上的 Claude Code，請稍後再試";
 
 impl Finish {

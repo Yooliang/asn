@@ -88,12 +88,12 @@ pub fn build_launchers_body(ids: Option<&[String]>) -> Result<Value, String> {
     match ids {
         None => Ok(json!({})),
         Some(l) if l.len() <= 20 && l.iter().all(|i| is_uuid_str(i)) => Ok(json!({ "ids": l })),
-        Some(_) => Err("查詢的編號格式不對".into()),
+        Some(_) => Err("要查的開窗紀錄格式不對".into()),
     }
 }
 
 pub fn build_launch_cancel_body(id: &str) -> Result<Value, String> {
-    if is_uuid_str(id) { Ok(json!({ "id": id })) } else { Err("這次開窗的編號格式不對".into()) }
+    if is_uuid_str(id) { Ok(json!({ "id": id })) } else { Err("這次開窗的紀錄格式不對".into()) }
 }
 
 pub const PARTNER_OPS: [&str; 8] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"];
@@ -280,6 +280,12 @@ pub(crate) fn acct_email(s: &str) -> Option<String> {
 
 pub fn build_acct_list_body(node: &str) -> Result<Value, String> {
     if acct_node_ok(node) { Ok(json!({ "node": node })) } else { Err("設備代號不對".into()) }
+}
+
+pub fn build_acct_ask_body(node: &str) -> Result<Value, String> {
+    let mut body = build_acct_list_body(node)?;
+    body["ask"] = json!(true);
+    Ok(body)
 }
 
 pub fn build_acct_switch_body(node: &str, email: &str) -> Result<Value, String> {
@@ -480,10 +486,9 @@ pub(super) fn group_seed(o: &serde_json::Map<String, Value>, b: &mut Value) -> R
 }
 
 fn group_name(v: &Value) -> Option<&str> {
-    v.as_str().map(str::trim).filter(|n| !n.is_empty() && n.chars().count() <= 60 && !n.chars().any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')))
+    v.as_str().map(str::trim).filter(|n| !n.is_empty() && n.chars().count() <= 60 && crate::one_line::is_one_line(n))
 }
 
-/// 前端交來的群組動作內容 → 送給後台的 body。只放行每個動作需要的欄位，格式先在這裡擋（金鑰與憑證都不在這裡）
 pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
     if !GROUP_ACTIONS.contains(&action) {
         return Err("不認得的群組動作".into());

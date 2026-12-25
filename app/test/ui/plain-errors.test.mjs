@@ -40,7 +40,7 @@ const LIST_PART1 = [
   ['const autostart = reactive', 'export const autoCheck = ref('],
   ['const checkUpdate =', 'setInterval(() => { void refreshReleases(); if (autoCheck.value) void checkUpdate() }, CHECK_MS)'], ['let onSignedIn', '// 看別台畫面（#597）'],
   ['const setFrame = async', 'const panelGuide = computed'],
-  ['const ttsVoices = ref', '// 設定頁「帳號」'],
+  ['const ttsVoices = ref', 'const accounts = createAccountsUi('],
 ]
 test('list.js 第一批搬過的區段：沒有沒註解的空 catch、畫面不直接放 e.message', () => {
   const s = jsSource('ui/pages/list/list.js')

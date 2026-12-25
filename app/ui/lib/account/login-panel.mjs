@@ -51,7 +51,7 @@ export const LoginPanel = {
         <asn-button v-if="waiting" @click="cancel">取消</asn-button>
       </div>
       <label class="login-name" v-if="view.signedIn">我的名字
-        <span class="login-name-row"><input class="set-input" type="text" maxlength="40" v-model="nameText" :disabled="nameBusy" placeholder="例如：擁有者" aria-label="帳號名稱" @keydown.enter.prevent="saveName"><asn-button :disabled="nameBusy" @click="saveName">儲存</asn-button></span>
+        <span class="login-name-row"><input class="set-input" type="text" maxlength="40" v-model="nameText" :disabled="nameBusy" placeholder="例如：小明" aria-label="帳號名稱" @keydown.enter.prevent="saveName"><asn-button :disabled="nameBusy" @click="saveName">儲存</asn-button></span>
         <small>帳號的名字，所有設備共用。</small>
       </label>
       <small v-if="nameMsg" role="status">{{ nameMsg }}</small>
@@ -62,7 +62,7 @@ export const LoginPanel = {
 
 export const OtherAccountAutoPanel = {
   components: { AsnOtherAccountAuto },
-  props: { layout: { type: String, default: 'split' } },
+  props: { layout: { type: String, default: 'split' }, locked: { type: Boolean, default: false } },
   setup() {
     const { ref, onMounted } = globalThis.Vue
     const shown = ref(false)
@@ -76,7 +76,7 @@ export const OtherAccountAutoPanel = {
     })
     return { shown, on: auto.on, busy: auto.busy, msg: auto.msg, toggle: auto.toggle }
   },
-  template: `<asn-other-account-auto v-if="shown" :layout="layout" :value="on" :busy="busy" :msg="msg" @toggle="toggle"></asn-other-account-auto>`,
+  template: `<asn-other-account-auto v-if="shown" :layout="layout" :locked="locked" :value="on" :busy="busy" :msg="msg" @toggle="toggle"></asn-other-account-auto>`,
 }
 
 export const LogoutPanel = {

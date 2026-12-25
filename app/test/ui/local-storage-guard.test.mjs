@@ -37,7 +37,7 @@ test('呼叫 store(\'xxx\') 的名稱只准是 me、onboard、chats（對應後�
   const ok = new Set(['me', 'onboard', 'chats'])
   const seen = []
   for (const f of files) for (const m of src(f).matchAll(/(?<![\w.$])store\(\s*(['"`])([^'"`]*)\1/g)) seen.push([rel(f), m[2]])
-  assert.ok(seen.length >= 4, '掃得到 store( 呼叫')
+  assert.deepEqual([...new Set(seen.map(([, n]) => n))].sort(), [...ok].sort(), '掃得到 store( 呼叫：三個名稱都至少有一處真的呼叫')
   const bad = seen.filter(([, n]) => !ok.has(n)).map(([f, n]) => `${f}：${n}`)
   assert.deepEqual(bad, [], `store 名稱不在白名單：${bad.join('；')}`)
 })

@@ -1,9 +1,9 @@
-//! Relay：建構、在線與推播回報、設定結果回報、簽章呼叫與底層請求。
 use super::*;
+use crate::link_uplink::Answer;
 
-/// 關閉時回報離線的請求逾時
+const CALL_TIMEOUT: Duration = Duration::from_secs(20);
+
 pub(super) const OFFLINE_REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
-/// 請求逾時之外多給的寬限：連線失敗的重試、卡住的工作都不准拖住關閉（#3201）
 pub(super) const OFFLINE_GRACE: Duration = Duration::from_secs(2);
 
 impl Relay {
@@ -61,28 +61,35 @@ impl Relay {
         self.presence_wake.notify_one();
     }
 
-    /// 手機版：App 進前景／進背景。狀態有變就叫醒回報迴圈，立刻回報一次（不等下一輪 60 秒）；沒變就不動作
     pub fn set_foreground(&self, fg: bool) {
         self.set_foreground_at(fg, crate::heartbeat::now_ms());
     }
 
-    /// 同上，時間由呼叫端給（測試用）。true＝記下時間（續命也走這裡，狀態沒變不叫醒）；false＝立刻清掉
-    pub(super) fn set_foreground_at(&self, fg: bool, now_ms: u64) {
+    pub(crate) fn set_foreground_at(&self, fg: bool, now_ms: u64) {
         let was = self.foreground_at(now_ms);
-        // 時間至少記 1，避免剛好 0 被當成沒有
         self.foreground_ms.store(if fg { now_ms.max(1) } else { 0 }, Ordering::SeqCst);
         if was != fg {
             self.presence_wake.notify_one();
+            self.link.foreground_turned();
         }
     }
 
-    /// 現在算不算前景：最後一次前景告知在 [FG_TTL_MS] 之內
+    pub(crate) fn foreground_left(&self) -> Option<Duration> {
+        if !self.reports_foreground {
+            return None;
+        }
+        let left = match self.foreground_ms.load(Ordering::SeqCst) {
+            0 => 0,
+            t => (t + FG_TTL_MS + 1).saturating_sub(crate::heartbeat::now_ms()).min(FG_TTL_MS + 1),
+        };
+        Some(Duration::from_millis(left))
+    }
+
     pub(super) fn foreground_at(&self, now_ms: u64) -> bool {
         let t = self.foreground_ms.load(Ordering::SeqCst);
         t != 0 && now_ms.saturating_sub(t) <= FG_TTL_MS
     }
 
-    /// 這一次在線回報要帶的 foreground：手機版帶目前狀態，電腦版不帶
     pub(super) fn presence_foreground(&self) -> Option<bool> {
         self.presence_foreground_at(crate::heartbeat::now_ms())
     }
@@ -321,22 +328,35 @@ impl Relay {
     }
 
     pub async fn api(&self, action: &str, body: Option<Value>) -> Result<Value, String> {
-        self.api_with(action, body, Duration::from_secs(20)).await
+        self.api_with(action, body, CALL_TIMEOUT).await
     }
 
     pub async fn api_with(&self, action: &str, body: Option<Value>, timeout: Duration) -> Result<Value, String> {
         self.api_inner(action, body, timeout, None).await
     }
 
-    /// 本人簽章版：另外帶登入憑證（標頭 x-asn-user，值是 Bearer 憑證）。**只有 ASN 視窗的寄信指令會用**；
-    /// 橋、asn-cli 一律走 api／api_with（不帶憑證）。憑證不進 log、不進錯誤訊息。
     pub async fn api_signed(&self, action: &str, body: Option<Value>, token: Option<&str>) -> Result<Value, String> {
-        self.api_inner(action, body, Duration::from_secs(20), token).await
+        self.api_inner(action, body, CALL_TIMEOUT, token).await
     }
 
-    /// 不把非 2xx 當錯誤：回（HTTP 狀態碼, 回應 JSON）。給需要後台中文說明（detail、field）的指令用（asn-cli site）。
-    /// 只有連線失敗才回 Err；錯誤訊息只含動作名，不含金鑰。
+    async fn by_link(&self, action: &str, body: Option<&Value>, timeout: Duration, user_token: Option<&str>) -> Option<Result<(u16, Value), String>> {
+        let name = action.split('&').next().unwrap_or(action);
+        match self.link.door.ask(action, body, user_token, timeout).await {
+            Answer::Https => None,
+            Answer::Lost => Some(Err(crate::err_code::connect_failed(name, crate::err_code::TIMED_OUT))),
+            Answer::Done(status, v) => {
+                if status >= 500 {
+                    self.log_server_error(name, status, 1, &v.to_string());
+                }
+                Some(Ok((status, v)))
+            }
+        }
+    }
+
     pub async fn api_status(&self, action: &str, body: Value) -> Result<(u16, Value), String> {
+        if let Some(done) = self.by_link(action, Some(&body), CALL_TIMEOUT, None).await {
+            return done;
+        }
         self.call_with_key(&self.key(), action, Some(body)).await
     }
 
@@ -385,7 +405,7 @@ impl Relay {
                 Some(b) => self.client.post(&url).json(b),
                 None => self.client.get(&url),
             };
-            let res = match req.header("x-relay-key", key).timeout(Duration::from_secs(20)).send().await {
+            let res = match req.header("x-relay-key", key).timeout(CALL_TIMEOUT).send().await {
                 Ok(r) => r,
                 Err(e) => {
                     if (e.is_connect() || e.is_timeout()) && self.entry_resend(&url, name, None, "", e.is_connect(), &mut switched) {
@@ -409,7 +429,11 @@ impl Relay {
 
     pub(super) async fn api_inner(&self, action: &str, body: Option<Value>, timeout: Duration, user_token: Option<&str>) -> Result<Value, String> {
         let name = action.split('&').next().unwrap_or(action);
-        let (body, idem) = with_client_id(name, body);
+        let (body, idem) = with_client_id(name, body, self.link.door.is_open());
+        if let Some(done) = self.by_link(action, body.as_ref(), timeout, user_token).await {
+            let (status, v) = done?;
+            return api_result(name, status, v);
+        }
         let mut attempt = 0;
         let mut gw_attempt = 0;
         let mut switched = false;
@@ -455,13 +479,10 @@ impl Relay {
                     };
                     match text_res {
                         Ok(t) => break (status, t),
-                        // 回應讀到一半斷了：後台可能已經寄出。有 client_id 就重送同一個，後台回第一次那封的 id
                         Err(_) if idem && wait.is_some() => {
                             tokio::time::sleep(Duration::from_millis(wait.unwrap_or(0))).await;
                             attempt += 1;
                         }
-                        // 重試用盡仍讀不到回應：帶 client_id 的寄信不能當成功（後台有沒有收下不知道），回暫時性錯誤，
-                        // 由呼叫端用同一個 client_id 再寄（後台去重）。其餘動作維持原行為
                         Err(_) if idem => return Err(crate::err_code::connect_failed(name, crate::err_code::READ_BROKEN)),
                         Err(_) => break (status, String::new()),
                     }
@@ -474,18 +495,7 @@ impl Relay {
                 Err(e) => return Err(crate::err_code::connect_failed(name, &net_err(e))),
             }
         };
-        let data: Option<Value> = serde_json::from_str(&text).ok();
-        if !status.is_success() {
-            let err = data.as_ref().and_then(|d| d.get("error")).and_then(Value::as_str).unwrap_or("");
-            // 後台有分範圍的錯誤（例如附件額度的 scope）：接在代碼後面「代碼:範圍」，其餘錯誤照舊
-            let scope = data.as_ref().and_then(|d| d.get("scope")).and_then(Value::as_str).filter(|s| !s.is_empty() && !err.is_empty());
-            let err = match scope {
-                Some(s) => format!("{err}:{s}"),
-                None => err.to_string(),
-            };
-            return Err(format!("{name} HTTP {} {err}", status.as_u16()).trim().to_string());
-        }
-        Ok(data.unwrap_or(Value::Null))
+        api_result(name, status.as_u16(), serde_json::from_str(&text).unwrap_or(Value::Null))
     }
 
     pub async fn api_bytes(&self, action: &str, body: Value, max: usize, timeout: Duration) -> Result<(Vec<u8>, String), String> {
@@ -507,4 +517,16 @@ impl Relay {
         }
         Ok((bytes.to_vec(), mime))
     }
+}
+
+fn api_result(action: &str, status: u16, data: Value) -> Result<Value, String> {
+    if (200..300).contains(&status) {
+        return Ok(data);
+    }
+    let err = data.get("error").and_then(Value::as_str).unwrap_or("");
+    let err = match data.get("scope").and_then(Value::as_str).filter(|s| !s.is_empty() && !err.is_empty()) {
+        Some(scope) => format!("{err}:{scope}"),
+        None => err.to_string(),
+    };
+    Err(format!("{action} HTTP {status} {err}").trim().to_string())
 }

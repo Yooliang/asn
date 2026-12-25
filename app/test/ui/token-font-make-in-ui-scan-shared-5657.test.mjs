@@ -5,21 +5,12 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { makeInUiScan } from '../helpers/token-font-page-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 const migrated = ['token-font-mobile-page-2105']
-const bannedNamesPinned = (source, pinned) => {
-  const lines = splitLines(source)
-  const maskedLines = splitLines(lexJs(source).masked)
-  const bannedLines = maskedLines.map((line, i) => [line, i]).filter(([line]) => line.startsWith('const BANNED_NAMES ='))
-  if (bannedLines.length !== 1) return false
-  const bannedAt = bannedLines[0][1]
-  if (!/^const BANNED_NAMES = (?:Object\.freeze\()?\[[^\]]*\]\)?;?$/.test(maskedLines[bannedAt])) return false
-  const rawNames = [...lines[bannedAt].matchAll(/'([^']*)'/g)].map(m => m[1])
-  const maskedNames = [...maskedLines[bannedAt].matchAll(/'([^']*)'/g)].map(m => m[1])
-  return rawNames.length === maskedNames.length && rawNames.includes(pinned) && maskedNames[rawNames.indexOf(pinned)].trim() === ''
-}
+const bannedNamesPinned = (source, pinned) => (bannedNamesOf(source) ?? []).includes(pinned)
 
 test('#5657 makeInUiScan 共用工廠：只略過已登記 vendor 檔，未登記的 vendor 檔仍要掃', () => {
   const inUiScan = makeInUiScan(['xterm.js', 'xterm.css'])

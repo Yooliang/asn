@@ -95,6 +95,7 @@
 
 一個信封，文字 JSON，欄位：`v`（協定版本）、`t`（種類）、`id`（請求與回應對應用）、`seq`（下行順序）、`a`（動作名）、`q`／`b`（查詢與內文，與現在 HTTPS 的 query、body 同形）、`ok`／`err`（回應）。
 
+- 上行請求另有兩個選填欄位：`s`（登入憑證，等於 `x-asn-user`）與 `d`（網頁設備代號，等於 `x-asn-web`），要本人簽章的動作與網頁節點才用；回應另帶 `status`（HTTPS 的狀態碼）。
 - 上行請求的動作名**直接沿用 `?action=` 的名字**。後台寫一個派發函式，WebSocket 與 HTTPS 兩個入口都呼叫它：兩條路徑行為一定相同，備援切換時不會出現「走 WebSocket 能做、走 HTTPS 不能做」。依 [唯一出口.md](../唯一出口.md)，這是新增一類共用出口，實作時要登記。
 - 下行種類：`msg`（房間訊息，帶內文，見 3.6）、`cmd`（本機指令，取代 R3、R9～R13 的領取輪詢；只下發給電腦、手機、無畫面這類有本機動作的端）、`bell`（沿用，只給舊用戶端，新常駐層不再需要它）、`ping`／`pong`。
 - 每個種類的未知欄位一律忽略，未知種類一律當作 `bell`（保守叫醒去拉），與現在 `bell_kind` 的保守規則一致。
@@ -103,7 +104,7 @@
 
 | 問題 | 做法 |
 |---|---|
-| 對方收到怎麼確認 | 兩層。傳輸層：每個上行請求等對應 `id` 的回應，逾時（初定 8 秒）只對「已證實可安全重送」的動作重送一次、再改走 HTTPS，其餘動作逾時不自動重送、直接回報失敗給畫面（白話）；目前程式裡只有 `send` 有 `client_id` 冪等（`supabase/functions/_shared/send_client_id.ts`，#1135），每個動作能不能重送見 3.5。應用層：收件確認仍是現在的 `ack`，蓋 `delivered_at`／`acked_at`，不改 |
+| 對方收到怎麼確認 | 兩層。傳輸層：每個上行請求等對應 `id` 的回應，逾時（初定 8 秒）只對「已證實可安全重送」的動作重送一次、再改走 HTTPS，其餘動作逾時不自動重送、直接回報失敗給畫面（白話）；每個動作能不能重送見 3.5。應用層：收件確認仍是現在的 `ack`，蓋 `delivered_at`／`acked_at`，不改 |
 | 順序怎麼保證 | 後台是唯一的序號來源：群組訊息已有群組內的 `seq`；一對一信用「收件節點＋寫入時間＋編號」的固定排序（現在的 `inbox` 就是舊到新）；#3069 做完後一對一也是房間序號，這一列就只剩一種。下行帶 `seq`，端只收比游標新的；發現跳號就整批重拉，不自己補洞 |
 | 斷線重連怎麼補漏 | 重連後第一件事是 `resume`：帶游標，後台回游標之後所有未確認的信，等於做一次現在的 `inbox` ＋ `room_read`。補完才開始處理新的下行，避免新舊交錯。因此補漏不依賴任何「中間漏了哪幾則」的記憶，漏多少都能補 |
 | 靜默漏推 | 連線活著但沒推到（後台異常、頻道換主）：保底輪詢留著，頻率從 2 分鐘降到 10 分鐘（降頻要等步驟 7，且用旗標逐台放） |
@@ -111,18 +112,34 @@
 
 ### 3.5 上行逾時重送：哪些動作可以重送
 
-規則：**逾時預設不自動重送；只有列入白名單的動作才重送一次再改走 HTTPS。** 白名單的條件是「重送一次的結果與送一次完全相同」，要有一支測試證明（同一請求連送兩次，資料庫結果與只送一次相同）。現況：程式裡只有 `send` 有冪等鍵（`client_id`，`supabase/functions/_shared/send_client_id.ts`）；`room_post` 沒有（`supabase/functions/relay/index.ts` 的 `room_post` 分支沒有去重參數）。
+規則：**逾時預設不自動重送；只有證明過「重送一次的結果與送一次完全相同」的動作，才重送一次再改走 HTTPS。** 沒有證據的一律列「不重送」。
 
-下表依動作的性質歸類，**我沒有逐一讀完每個動作的程式**，所以「性質」是推斷，不是已證實；實作單 #6205 的第一件事是逐一核對並用測試把證據補上，補上之前一律按「不重送」處理。動作清單取自 `supabase/functions/relay/index.ts` 目前的動作名稱。
+清單只有一份：`supabase/functions/_shared/action_retry.json`（`safe` 是可重送，`keyed` 是帶鍵才可重送與它認的欄位），判斷用同資料夾 `action_retry.ts` 的 `retryRuleOf`、`canResend`。動作總表沿用 `web_session.ts` 的放行與禁止清單，不另抄一份：總表裡有、這份沒列的就是「不重送」；總表沒登記的新動作沒有類別，而且 `web_session_test.ts` 會紅。
 
-| 類別 | 動作 | 逾時處理 | 加入白名單要補什麼 |
+證據在 `supabase/test/action_retry_sql.test.mjs`：把線上的進入點 `relay/index.ts` 整支載入，接上套完全部 migration 的 PGlite，同一請求連送兩次，逐表比對資料庫。每個動作要同時成立：第一次真的有結果（寫入類真的寫到該寫的表）；第二次不改任何一張表（唯一例外是每個請求驗金鑰都會更新的 `nodes.last_seen_at`）；第二次不敲門鈴、不推播、不連外；第二次的回應與第一次相同，不同的欄位逐一寫在測試裡。清單多列一個沒有證據的動作，測試就紅。
+
+逐一讀過程式與它呼叫的資料庫函式之後的現況（2026-12-24）：
+
+| 類別 | 動作 | 逾時處理 | 證據與理由 |
 |---|---|---|---|
-| 已有冪等鍵 | `send`（帶 `client_id`） | 可重送一次，沿用同一個 `client_id` | 已有；不帶 `client_id` 的舊式 `send` 不重送 |
-| 純讀取 | `whoami`、`list`、`inbox_peek`、`sent_status`、`chat_history`、`room_list`、`room_read`、`avatar`、`partner_list`、`partner_ops`、`launchers`、`acct_list`、`report_get`、`tts_voices`、`secret_pending`、`device_replace_candidates`、`presence_token` | 可重送（讀不改變資料；`inbox` 會蓋 `delivered_at`，另列） | 逐一確認沒有副作用，各一支測試 |
-| 覆蓋式寫入 | `roster`、`asn_presence`、`read_sync`（只往前不往後）、`report`、`usage_report`、`account_flags`、`set_name`、`set_avatar`、`set_partner_avatar`、`device_rename`、`window_rename`、`cloud_channels_report`、`ack` | 推斷可重送（同一內容寫兩次結果相同） | 逐一證明「寫兩次等於寫一次」，各一支測試；`ack` 與 `inbox` 的 `delivered_at` 另證 |
-| 追加式或有副作用 | `room_post`、`chat_note`、`system_alert`、各種 `*_notice`（`app_crash_notice`、`bridge_notice`、`compact_notice`、`misroute_notice`、`mux_*_notice`、`no_plugin_notice`、`node_mismatch_notice`、`outbox_bad_notice`、`waiting_notice`）、`invite`、`register`、`reissue`、`leave`、`launch`、`launch_cancel`、`partner_op`、`partner_claim`、`partner_succeed`、`partner_archive`、`secret_request`、`secret_reply`、`attach_init`、`acct_switch`、`device_replace`、`device_replace_dismiss`、`tts`、`liff_login`、`jev_pair`、`asn_setup_*`、`asn_update_result`、`site_record_write` | **不自動重送**：逾時直接回報失敗，由使用者決定要不要再送 | 要先補冪等鍵（比照 `send` 的 `client_id`，重送時沿用）、後台去重、重送測試，才能升進白名單；`room_post` 優先（群組發言最常用） |
+| 可重送：純讀取 | `whoami`、`list`、`account_flags`、`avatar`、`partner_avatar`、`tts_voices`、`inbox_peek`、`sent_status`、`chat_history`、`room_list`、`room_pin_get`、`group_confirm_list`、`group_note_list`、`group_card_empty_list`、`group_card_find`、`partner_list`、`partner_ops`、`launchers`、`report_get`、`usage_list`、`acct_roster`、`device_replace_candidates`、`device_web_sessions`、`web_sessions_list`、`cloud_node_list`、`node_setup_status`、`node_update_status`、`node_device_key`、`attach_url` | 重送一次 | 實跑：一次、兩次都不改任何表 |
+| 可重送：讀取時順便把過期的收掉 | `acct_switch_status`、`term_req_list`、`perm_req_list`、`fp_show_status`、`secret_pending`、`cloud_channel_list` | 重送一次 | 實跑：第一次把過期的標掉，第二次沒有東西可標（`cloud_channel_list` 那支順便清的是過期的邀請碼） |
+| 可重送：只往前、第二次不再動的寫入 | `inbox`（`delivered_at` 只在空的時候蓋）、`resume`（游標在請求裡，信與群組都照游標讀；信的 `delivered_at` 只在空的時候蓋，群組帶 `since` 不推進已讀）、`ack`（`acked_at` 只在空的時候蓋；第二次回 `acked: 0`）、`read_sync`（取較大的）、`room_card_use`（同一則同一種卡只扣一次；第二次多帶 `repeat: true`）、`attach_commit`（已就緒就直接回成功） | 重送一次 | 實跑：第二次不改任何表。中間夾了別的寫入也不會被蓋回去 |
+| 帶鍵才可重送 | `send`（`client_id`）、`room_post`（`client_id`，2026-12-24 補上）、`partner_claim`（`claim_key`）、`room_read`（`since`） | 帶了那個欄位才重送一次，重送沿用同一個值；沒帶就不重送 | 實跑。`room_post` 重送回第一次的序號、點名與對不到的名字，不敲門鈴、不記叫醒、不推 LINE、不動卡片，另有一支專測（`supabase/test/room_post_client_id_sql.test.mjs`）。`room_read` 的 `since` 沒帶、或不是後台認得的非負整數，都會推進已讀，第一次的回應丟了就讀不回來，也有對照測試 |
+| 不重送：覆蓋式寫入 | `set_name`、`set_avatar`、`set_partner_avatar`、`device_rename`、`window_rename`、`cloud_node_rename`、`group_rename`、`group_allow_others`、`group_member_update`、`group_card_default_set`、`account_name`、`account_settings`、`account_device_prefs`、`account_chat_pins`、`account_notice_prefs`、`partner_archive`、`partner_usage_since`、`push_register`、`push_unregister`、`device_key_publish`、`roster`、`report`、`usage_report`、`cloud_channels_report`、`acct_report`、`partner_sync` | 直接回報失敗 | 寫的是整份新值，中間夾一次新的寫入，重送的舊內容就會把新的蓋掉（對照測試用 `set_name`）；其中改名類還會多留一筆群組小字或帳號紀錄。定時回報的那幾個下一輪本來就會再送，不需要重送 |
+| 不重送：領取類 | `asn_presence`（回應順便把「安裝並登入」的要求交出去）、`launch_pending`、`partner_op_pending`、`acct_switch_pending`、`term_req_take`、`perm_req_take`、`fp_show_take`、`term_view_pending`、`secret_fetch`、`node_setup_code_fetch`、`device_code_poll`、`room_confirm_status` | 直接回報失敗 | 多數一領就標成已取走，第二次拿不到（對照測試用 `term_req_take`）；`fp_show_take`、`term_view_pending` 讀起來不會取走，但沒有證據測試，先照預設 |
+| 不重送：回報結果與做決定 | `acct_switch_result`、`launch_result`、`launch_cancel_result`、`partner_op_result`、`partner_op_progress`、`term_req_result`、`perm_req_result`、`fp_show_ack`、`fp_show_end`、`asn_setup_result`、`asn_setup_code_put`、`asn_update_result`、`term_view_accept`、`term_view_stop`、`term_view_report`、`term_req_decide`、`perm_req_decide`、`perm_req_reply`、`secret_reply`、`group_confirm_decide`、`group_card_submit`、`device_code_approve`、`acct_switch_cancel`、`launch_cancel` | 直接回報失敗 | 資料多半不會重複，但第二次常回「找不到」或「已處理」，用戶端會把成功當失敗（對照測試用 `partner_op_result`） |
+| 不重送：計次與限流 | `acct_list`（名字像讀取，每次多記一筆通過方式）、`quota_read`、`device_code_peek`、`group_invite_preview`、`presence_token`、`link_token`、`tts`、`jev_pair` | 直接回報失敗 | 第二次會多算一次額度或多記一筆（對照測試用 `acct_list`） |
+| 不重送：新增一筆、發通知、換金鑰、移除 | `chat_note`、`system_alert`、各種 `*_notice`、`acct_login_alert`、`device_key_alert`、`invite`、`register`、`reissue`、`leave`、`liff_login`、`launch`、`partner_op`、`partner_succeed`、`secret_request`、`term_req_create`、`perm_req_create`、`fp_show_request`、`term_view_start`、`term_view_notice`、`attach_init`、`attach_sweep`、`acct_switch`、`acct_share_create`、`acct_share_revoke`、`device_replace`、`device_replace_dismiss`、`device_code_start`、`device_key_bind_start`、`node_create`、`node_claim`、`node_rotate_key`、`node_setup_request`、`node_update_request`、`cloud_node_create`、`cloud_node_revoke`、`cloud_channel_invite`、`account_bootstrap`、`group_create`、`group_upgrade`、`group_leave`、`group_ai_add`、`group_ai_remove`、`group_member_remove`、`group_invite_create`、`group_invite_accept`、`group_invite_revoke`、`group_card_grant`、`room_confirm_request`、`room_card_request`、`device_web_logout`、`device_web_logout_all`、`web_logout`、`web_logout_all`、`web_logout_node`、`site_*` | 直接回報失敗，由使用者決定要不要再送 | 第二次會多一筆、多寄一次、換掉剛發的金鑰，或回「找不到」。要升級得先補鍵、後台去重、加證據測試，做法比照 `send` 與 `room_post` |
+| 不重送：節點金鑰本來就不准做 | `room_create`、`room_add`、`room_remove`、`room_pin_set` | 直接回報失敗 | 後台一律回 403 |
 
-結果：第一版上行只對「已有冪等鍵」與（核對後的）「純讀取」重送；其餘動作逾時就失敗，行為與現在 HTTPS 逾時相同，不會比現在更糟。
+結果：上行只對有證據的動作重送一次；其餘逾時就失敗，行為與現在 HTTPS 逾時相同。
+
+後台與常駐層那一半（#6205 第三片）：物件等後台 15 秒，比用戶端的 8 秒長，用戶端重送時第一次的回應晚到也收得到；同一條連線上同編號還在途，重送的那一個不再送進後台。`timeout`、`unreachable` 這兩種回應代表「不知道有沒有做成」，用戶端要當成逾時，照上表決定能不能重送。只走 HTTPS 的動作回 `https_only`，用戶端直接改走 HTTPS（後台什麼都還沒做，任何動作都可以改走）。
+
+網頁那一半（#6205 第四片）：清單由 `node ci/gen-action-retry.mjs` 產生 `app/ui/lib/web/action-retry.mjs`（只留網頁能用的動作），兩份對不上測試會紅。一次沒回應，五分鐘內不再用連線送上行（重新接上就恢復），避免常駐層那邊關掉時每個動作都等到逾時。
+
+電腦與手機那一半（#6205）：兩者同一份 Rust。連線接上不代表常駐層開了上行，所以每次接上先送一個 `whoami` 問候，有回才把請求改走連線；沒回就照舊走 HTTPS。後台還沒動手就退回的（`https_only`、401、`too_large`、`busy`）任何動作都改走 HTTPS。等不到結果一次，先停用、再問候一次。逾時沿用呼叫端原本的上限：短於 8 秒的（關閉時回報離線、取消推播）與長於 20 秒的不走連線。
 
 ### 3.6 和 #3069、#5162 怎麼接
 
