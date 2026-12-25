@@ -14,7 +14,7 @@ export function splitSentences(text) {
     const c = chars[i]
     if (c === '\n') { if (cur.trim()) out.push(cur.trim()); cur = ''; continue }
     cur += c
-    if ('。！？!?；'.includes(c) || (c === '.' && !/(?:^|\s)\d+\.$/.test(cur) && (chars[i + 1] === undefined || /\s/.test(chars[i + 1])))) {
+    if ('。！？!?；'.includes(c) || (c === '.' && !/(?:^|[\s，])\d+\.$/.test(cur) && (chars[i + 1] === undefined || /\s/.test(chars[i + 1])))) {
       while ('」』）)”"'.includes(chars[i + 1] ?? 'x')) cur += chars[++i]
       if (cur.trim()) out.push(cur.trim())
       cur = ''

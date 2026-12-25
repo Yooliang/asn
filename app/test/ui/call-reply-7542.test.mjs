@@ -43,7 +43,7 @@ async function phone() {
 
 const CASES = [
   ['引用的舊話不念、不上字幕', { text: '↩ 回覆 我：明天早上九點開會\n好，記下了' }, '好，記下了', '好，記下了', ''],
-  ['沒有排版符號；編號跟著字；連結只留文字', { text: '**重點**：看 [說明](https://a.example/b_(c)) 與 `npm test`\n\n1. 甲\n2. 乙\n\n| 項目 | 數量 |\n|---|:-:|\n| 甲 | 3 |' }, '重點：看 說明 與 npm test 1. 甲 2. 乙 項目 數量 甲 3', '重點：看 說明 與 npm test 1. 甲 2. 乙 項目 數量 甲 3', ''],
+  ['沒有排版符號；編號跟著字；連結只留文字', { text: '**重點**：看 [說明](https://a.example/b_(c)) 與 `npm test`\n\n1. 甲\n2. 乙\n\n| 項目 | 數量 |\n|---|:-:|\n| 甲 | 3 |' }, '重點：看 說明 與 npm test，1. 甲，2. 乙，項目 數量，甲 3', '重點：看 說明 與 npm test，1. 甲，2. 乙，項目 數量，甲 3', ''],
   ['只有程式碼', { text: '```\nnpm test\n```' }, '', '', '對方傳來程式碼，掛斷後在對話裡看。'],
   ['只傳照片', { text: '', photos: [{ id: 'a' }] }, '', '', '對方傳來照片或檔案，掛斷後在對話裡看。'],
 ]
@@ -74,6 +74,6 @@ for (const [where, open] of [['電腦', desk], ['手機', phone]]) test(`#7542 $
 
 test('#7542 按喇叭念也一樣：連結、粗體、表格線；算式和單獨的符號照舊', () => {
   assert.equal(speakableText('看 [說明](https://a.example/b) 這頁，**重點**在這'), '看 說明 這頁，重點在這')
-  assert.equal(speakableText('---\n結論\n| 甲 | 乙 |\n| :-- | --: |'), '結論 甲 乙')
-  assert.equal(speakableText('2 * 3 [備註] (甲)'), '2 3 [備註] (甲)')
+  assert.equal(speakableText('---\n結論\n| 甲 | 乙 |\n| :-- | --: |'), '結論，甲 乙')
+  assert.equal(speakableText('2 * 3 [備註] (甲)'), '2乘3 [備註] (甲)')
 })
