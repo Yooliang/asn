@@ -248,8 +248,8 @@ impl Tracker {
     }
 }
 
-pub fn should_take(has_active: bool, secs_since_last_take: u64, woken: bool) -> bool {
-    has_active && (woken || secs_since_last_take >= TAKE_FALLBACK_SECS)
+pub fn should_take(has_active: bool, secs_since_last_take: u64, fallback_secs: u64, woken: bool) -> bool {
+    has_active && (woken || secs_since_last_take >= fallback_secs)
 }
 
 #[cfg(any(term_host, test))]
@@ -447,11 +447,12 @@ mod live {
         let mut ticker = tokio::time::interval_at(tokio::time::Instant::now() + tick_every, tick_every);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut last_take = std::time::Instant::now();
+        let mut polls = relay.link.polls.watch();
         loop {
             tokio::select! {
                 _ = ticker.tick() => {
                     if signed_in() {
-                        let take_due = should_take(true, last_take.elapsed().as_secs(), false);
+                        let take_due = should_take(true, last_take.elapsed().as_secs(), polls.every(crate::poll_pace::Poll::Command, std::time::Duration::from_secs(TAKE_FALLBACK_SECS)).as_secs(), false);
                         if tick(relay.as_ref(), &terms, &data_dir, &mut tracker, take_due).await {
                             last_take = std::time::Instant::now();
                         }
@@ -459,9 +460,9 @@ mod live {
                         publish_asked(Vec::new());
                     }
                 }
-                _ = wake.notified() => {
-                    if signed_in() && should_take(tracker.has_active(), last_take.elapsed().as_secs(), true) {
-                        elog!("權限框：門鈴叫醒，立刻領取手機的決定");
+                why = async { tokio::select! { _ = wake.notified() => "門鈴叫醒", _ = polls.refill() => "保底回到原節奏" } } => {
+                    if signed_in() && should_take(tracker.has_active(), last_take.elapsed().as_secs(), TAKE_FALLBACK_SECS, true) {
+                        elog!("權限框：{why}，立刻領取手機的決定");
                         if take_step(relay.as_ref(), &terms, &data_dir, &mut tracker).await {
                             last_take = std::time::Instant::now();
                         } else {
@@ -552,14 +553,14 @@ mod tests {
     fn 領取判斷_真值表() {
         for secs in [0, 5, TAKE_FALLBACK_SECS, 999] {
             for woken in [false, true] {
-                assert!(!should_take(false, secs, woken), "沒有進行中的請求絕不領取（{secs} 秒、叫醒={woken}）");
+                assert!(!should_take(false, secs, TAKE_FALLBACK_SECS, woken), "沒有進行中的請求絕不領取（{secs} 秒、叫醒={woken}）");
             }
         }
-        assert!(!should_take(true, 0, false), "剛領過、沒叫醒：不領");
-        assert!(!should_take(true, TAKE_FALLBACK_SECS - 1, false), "未到保底：不領");
-        assert!(should_take(true, TAKE_FALLBACK_SECS, false), "到保底：領");
-        assert!(should_take(true, TAKE_FALLBACK_SECS + 30, false));
-        assert!(should_take(true, 0, true), "門鈴叫醒：立即領");
+        assert!(!should_take(true, 0, TAKE_FALLBACK_SECS, false), "剛領過、沒叫醒：不領");
+        assert!(!should_take(true, TAKE_FALLBACK_SECS - 1, TAKE_FALLBACK_SECS, false), "未到保底：不領");
+        assert!(should_take(true, TAKE_FALLBACK_SECS, TAKE_FALLBACK_SECS, false), "到保底：領");
+        assert!(should_take(true, TAKE_FALLBACK_SECS + 30, TAKE_FALLBACK_SECS, false));
+        assert!(should_take(true, 0, TAKE_FALLBACK_SECS, true), "門鈴叫醒：立即領");
     }
 
     #[test]

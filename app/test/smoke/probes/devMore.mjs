@@ -1,17 +1,17 @@
-// 冒煙探測「設備「更多」收起檢查」（probe.devMore）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-import { AT_JS, CATCH_PROBE_JS, SLEEP_JS, realRetJs } from '../smoke-probe-js.mjs'
+import { AT_JS, CATCH_PROBE_JS, SLEEP_JS, pollJs, realRetJs } from '../smoke-probe-js.mjs'
 
 export const devMoreProbeSource = () => `(async () => {
   try {
   ${SLEEP_JS}
   ${realRetJs(350)}
   ${AT_JS}
+  ${pollJs('until', 20)}
   let btn = null;
   for (let i = 0; i < 60 && !btn; i++) { btn = document.querySelector('.rail .more-wrap > .rtab'); if (!btn) await sleep(100) }
   if (!btn) return { ok: false, why: '設備多於 6 台，左邊應該有「⋯」' };
   const open = () => !!document.querySelector('.rail .more-pop');
   await real({ click: at(btn) });
-  if (!open()) return { ok: false, why: '按「⋯」沒有打開小清單' };
+  if (!await until(open)) return { ok: false, why: '按「⋯」沒有打開小清單' };
   if (document.querySelectorAll('.rail .more-pop li').length < 1) return { ok: false, why: '小清單是空的' };
   // 1. 點旁邊（名單區）
   const pane = document.querySelector('.content');
@@ -20,12 +20,12 @@ export const devMoreProbeSource = () => `(async () => {
   if (open()) return { ok: false, why: '點旁邊，小清單沒有收起來' };
   // 2. 再打開，按 Esc
   await real({ click: at(btn) });
-  if (!open()) return { ok: false, why: '第二次按「⋯」沒有打開' };
+  if (!await until(open)) return { ok: false, why: '第二次按「⋯」沒有打開' };
   await real({ key: 'Escape' });
   if (open()) return { ok: false, why: '按 Esc，小清單沒有收起來' };
   // 3. 再打開，點上面的分頁切到「設定」，再切回「夥伴」
   await real({ click: at(btn) });
-  if (!open()) return { ok: false, why: '第三次按「⋯」沒有打開' };
+  if (!await until(open)) return { ok: false, why: '第三次按「⋯」沒有打開' };
   const tabs = [...document.querySelectorAll('.top-tabs .ttab')];
   await real({ click: at(tabs.find(t => t.textContent.trim() === '設定')) });
   await real({ click: at(tabs.find(t => t.textContent.trim() === '夥伴')) });
