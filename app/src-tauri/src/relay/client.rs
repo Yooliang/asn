@@ -35,6 +35,11 @@ impl Relay {
         self.log_line(&server_error_line(name, status, attempt, body));
     }
 
+    fn log_not_backend(&self, action: &str, status: u16, attempt: usize, body: &str) {
+        let shown = if body.trim_start().starts_with('<') { body } else { "（不是網頁，內容不記）" };
+        self.log_server_error(action, status, attempt, shown);
+    }
+
     pub(crate) fn log_line(&self, line: &str) {
         elog!("{line}");
         let sink = self.log_sink.lock().unwrap_or_else(|p| p.into_inner()).clone();
@@ -415,16 +420,24 @@ impl Relay {
                 }
             };
             let status = res.status().as_u16();
-            let text = res.text().await.unwrap_or_default();
-            if self.entry_resend(&url, name, Some(status), &text, entry::never_reached_backend(status, &text), &mut switched) {
+            let text = res.text().await.ok();
+            let seen = text.as_deref().unwrap_or("");
+            if self.entry_resend(&url, name, Some(status), seen, entry::never_reached_backend(status, seen), &mut switched) {
                 continue;
             }
             break (status, text);
         };
         if status >= 500 {
-            self.log_server_error(name, status, 1, &text);
+            self.log_server_error(name, status, 1, text.as_deref().unwrap_or(""));
         }
-        Ok((status, serde_json::from_str(&text).unwrap_or(Value::Null)))
+        let Some(text) = text else { return Ok((status, Value::Null)) };
+        match reply_json(status, &text) {
+            Some(v) => Ok((status, v)),
+            None => {
+                self.log_not_backend(name, status, 1, &text);
+                Err(crate::err_code::connect_failed(name, crate::err_code::NOT_BACKEND))
+            }
+        }
     }
 
     pub(super) async fn api_inner(&self, action: &str, body: Option<Value>, timeout: Duration, user_token: Option<&str>) -> Result<Value, String> {
@@ -437,7 +450,7 @@ impl Relay {
         let mut attempt = 0;
         let mut gw_attempt = 0;
         let mut switched = false;
-        let (status, text) = loop {
+        let (status, v) = loop {
             let url = format!("{}?action={}", self.base_now(), action);
             let mut req = if let Some(b) = &body { self.client.post(&url).json(b) } else { self.client.get(&url) };
             if let Some(t) = user_token.filter(|t| !t.is_empty()) {
@@ -477,14 +490,24 @@ impl Relay {
                         Some(t) => t,
                         None => r.take().expect("沒讀過內容").text().await,
                     };
-                    match text_res {
-                        Ok(t) => break (status, t),
-                        Err(_) if idem && wait.is_some() => {
-                            tokio::time::sleep(Duration::from_millis(wait.unwrap_or(0))).await;
+                    let status = status.as_u16();
+                    let why = match text_res {
+                        Ok(t) => match reply_json(status, &t) {
+                            Some(v) => break (status, v),
+                            None => {
+                                self.log_not_backend(name, status, attempt + gw_attempt + 1, &t);
+                                crate::err_code::NOT_BACKEND
+                            }
+                        },
+                        Err(_) if idem => crate::err_code::READ_BROKEN,
+                        Err(_) => break (status, Value::Null),
+                    };
+                    match wait {
+                        Some(ms) if idem => {
+                            tokio::time::sleep(Duration::from_millis(ms)).await;
                             attempt += 1;
                         }
-                        Err(_) if idem => return Err(crate::err_code::connect_failed(name, crate::err_code::READ_BROKEN)),
-                        Err(_) => break (status, String::new()),
+                        _ => return Err(crate::err_code::connect_failed(name, why)),
                     }
                 }
                 Err(e) if (e.is_connect() || e.is_timeout()) && self.entry_resend(&url, name, None, "", e.is_connect() || idem || is_safe_read(name), &mut switched) => {}
@@ -495,7 +518,7 @@ impl Relay {
                 Err(e) => return Err(crate::err_code::connect_failed(name, &net_err(e))),
             }
         };
-        api_result(name, status.as_u16(), serde_json::from_str(&text).unwrap_or(Value::Null))
+        api_result(name, status, v)
     }
 
     pub async fn api_bytes(&self, action: &str, body: Value, max: usize, timeout: Duration) -> Result<(Vec<u8>, String), String> {
@@ -516,6 +539,14 @@ impl Relay {
             return Err(format!("{name} 回應太大"));
         }
         Ok((bytes.to_vec(), mime))
+    }
+}
+
+fn reply_json(status: u16, text: &str) -> Option<Value> {
+    match serde_json::from_str(text) {
+        Ok(v) => Some(v),
+        Err(_) if (200..300).contains(&status) => None,
+        Err(_) => Some(Value::Null),
     }
 }
 
