@@ -91,6 +91,7 @@ mod tests {
     fn 真畫面_信任資料夾_提問_計畫_停滿五分鐘各通知一次() {
         for ((text, name), code, label, option) in [
             (fx!("claude-trust-folder"), "trust", "等你回答：信任資料夾", "Yes, I trust this folder"),
+            (fx!("../claude-2.1.358/trust-folder"), "trust", "等你回答：信任資料夾", "Yes, I trust this folder"),
             (fx!("claude-trust-folder-yes-selected"), "trust", "等你回答：信任資料夾", "No, exit"),
             (fx!("claude-ask-user-question"), "question", "等你回答：問題", "藍色"),
             (fx!("claude-plan-approval"), "plan_approval", "等你回答：計畫", "Yes, manually approve edits"),

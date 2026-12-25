@@ -165,7 +165,7 @@
     "app/src-tauri/src/util/test_guard.rs": 2,
     "app/src-tauri/src/vendors/claude/claude_accounts/library.rs": 1,
     "app/src-tauri/src/vendors/claude/claude_accounts/store.rs": 1,
-    "app/src-tauri/src/vendors/claude/claude_accounts/switching.rs": 5,
+    "app/src-tauri/src/vendors/claude/claude_accounts/switching.rs": 1,
     "app/src-tauri/src/vendors/claude/claude_extra.rs": 3,
     "app/src-tauri/src/vendors/claude/claude_login.rs": 2,
     "app/src-tauri/src/vendors/claude/claude_mod.rs": 3,

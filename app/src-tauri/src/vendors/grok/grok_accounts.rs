@@ -145,12 +145,12 @@ pub fn switch_to(home: &Path, email: &str) -> Result<SwitchOutcome, String> {
         return Err("帳號庫裡的登入資料與 email 對不上，不切換".into());
     }
     if let Some(cur) = read_auth(home) {
-        if cur == want {
-            return Ok(SwitchOutcome { email, notice: "目前就是這個帳號".into() });
-        }
-        // 目前登入先留住：看得出 email 的先回存（沒存過就等於加入），再備份一份
-        if email_of_auth(&cur).is_some() {
+        let now = email_of_auth(&cur);
+        if now.is_some() {
             save_current(home)?;
+        }
+        if now.as_ref() == Some(&email) {
+            return Ok(SwitchOutcome { email, notice: "目前就是這個帳號".into() });
         }
         write_bytes(&backup_path(home), &cur)?;
     }
@@ -311,6 +311,19 @@ mod tests {
         switch_to(h, "b@x.test").unwrap();
         assert!(cur_tok(h).contains("TB"));
         assert_eq!(switch_to(h, "b@x.test").unwrap().notice, "目前就是這個帳號");
+    }
+
+    #[test]
+    fn _7644_切到目前這個帳號_剛換新的登入不被庫裡舊的蓋掉() {
+        let d = tempfile::tempdir().unwrap();
+        let h = d.path();
+        login(h, "a@x.test", "T1");
+        auto_sync(h).unwrap();
+        login(h, "a@x.test", "T2");
+        assert_eq!(switch_to(h, "a@x.test").unwrap().notice, "目前就是這個帳號");
+        assert!(cur_tok(h).contains("\"T2\""), "{}", cur_tok(h));
+        assert!(std::fs::read_to_string(store_root(h).join("a@x.test").join(AUTH)).unwrap().contains("\"T2\""), "庫裡也換成新的");
+        assert!(!backup_path(h).exists(), "沒有切換就不動備份");
     }
 
     #[test]
