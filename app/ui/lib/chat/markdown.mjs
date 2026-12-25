@@ -1,18 +1,12 @@
-// 訊息內文的 Markdown 渲染（純函式，電腦版與手機版共用；issue #169）。
-// 安全設計（兩道）：
-//   1. 自寫小型渲染器、不 vendor 第三方函式庫：輸出的每一個標籤都由這裡的程式碼自己寫出，
-//      內文只會以 esc() 跳脫後的「文字」進場——原文中的 <script>、<img onerror>、<iframe>、&#x6A; 這類實體一律只是顯示出來的字，
-//      沒有任何一條路徑能把原文的 HTML 原樣帶進輸出。
-//   2. 輸出再過一次白名單淨化（sanitize）：標籤、屬性、連結協定逐一檢查，有任何一項不合就整則退回「跳脫成純文字」。
-// 不支援圖片（避免外連追蹤）；連結只准 http／https／mailto，點擊由外層攔下、改用系統瀏覽器開。
 import { BARE_URL } from './bare-url.mjs'
+import { literalAt } from './literal-names.mjs'
 import { emo, esc } from './text.mjs'
 
-const MAX_LEN = 60000          // 超過就不做 Markdown（退回純文字），避免長訊息卡畫面
+const MAX_LEN = 60000
 const CACHE_MAX = 400
-const MAX_DEPTH = 6            // 清單／引用巢狀上限，超過的部分當一般文字
-const MAX_CELLS = 20000        // 一則內容的表格格數上限，超過就整則退回純文字，避免卡畫面
-const DOC_BUDGET_MS = 2000     // 文件預覽排版最多花這麼久，超過就整份原樣顯示
+const MAX_DEPTH = 6
+const MAX_CELLS = 20000
+const DOC_BUDGET_MS = 2000
 
 export const MD_TAGS = {
   p: [], br: [], hr: [], strong: [], em: [], del: [], code: [], pre: ['class'],
@@ -75,9 +69,9 @@ function inline(s, depth = 0, inCell = false) {
   const n = s.length
   while (i < n) {
     const c = s[i]
-    // 反斜線跳脫
+    const name = literalAt(s, i)
+    if (name) { flush(); out += esc(name); i += name.length; continue }
     if (c === '\\' && i + 1 < n && PUNCT.includes(s[i + 1])) { buf += s[i + 1]; i += 2; continue }
-    // 行內程式碼：同樣長度的反引號包住；內容不換表情
     if (c === '`') {
       let j = i; while (s[j] === '`') j++
       const run = s.slice(i, j)
