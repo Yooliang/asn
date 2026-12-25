@@ -33,7 +33,6 @@ const WAKE_WINDOWS: usize = 2;
 const WAKE_WITHIN_MS: u64 = 60_000;
 /// 叫醒過之後，至少隔這麼久才再叫一次（監看一輪本來就 30 秒）
 const WAKE_COOLDOWN_MS: u64 = 60_000;
-/// 讀失敗的退避上限
 const MAX_BACKOFF_MS: u64 = 300_000;
 const SKIP_RETRY_MS: u64 = 10_000;
 const BACKOFF_LOG_MS: u64 = 60_000;
