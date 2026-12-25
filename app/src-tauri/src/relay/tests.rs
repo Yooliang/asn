@@ -88,7 +88,6 @@ async fn 送到後台才失敗的不在這裡重試_只送一次() {
     assert_eq!(hits.load(Ordering::SeqCst), 1);
 }
 
-/// 假後端：第一個連線收完請求就掐斷（請求已送達、回應讀失敗），之後的連線回 200 {"id":"m1"}；回傳每個連線收到的請求原文
 pub(super) fn flaky_server(first_status: Option<u16>) -> (u16, std::sync::Arc<Mutex<Vec<String>>>) {
     let seen = std::sync::Arc::new(Mutex::new(Vec::<String>::new()));
     let s2 = seen.clone();
