@@ -23,7 +23,7 @@ function withFakeHost(fn) {
 }
 
 test('#5006 手機專屬那一格：清單只有遠端裝 CLI 五個方法，手機的實作組跟清單一組不多一組不少，就是 mobileSetupApi', () => {
-  assert.deepEqual(PHONE_ONLY_METHODS, { remoteSetup: FIVE })
+  assert.deepEqual(PHONE_ONLY_METHODS, { remoteSetup: FIVE, accountPhone: ['run', 'switchVendors'] })
   assert.deepEqual(Object.keys(DEFAULT_IMPLS.phone.phoneOnly), Object.keys(PHONE_ONLY_METHODS))
   assert.equal(DEFAULT_IMPLS.phone.phoneOnly.remoteSetup, mobileSetupApi)
   assert.equal(transportsFor(capsAndroid).phoneOnly.remoteSetup, mobileSetupApi)
@@ -77,8 +77,8 @@ test('#5006 原始碼：名單頁的遠端裝 CLI 不再用 isPhone 挑、不自
   assert.doesNotMatch(js, /isPhone \? createRemoteCli/)
   assert.match(js, /^import \{ remoteSetupApi \} from '\.\/ops-transport\.mjs'$/m)
   assert.match(js, /const narrowRemoteCli = remoteSetupApi \? createRemoteCli\(\{ api: remoteSetupApi,/)
-  assert.match(read('shells/transports.mjs'), /phoneOnly: Object\.freeze\(\{ remoteSetup: mobileSetupApi \}\)/)
-  assert.match(read('pages/list/ops-transport.mjs'), /remoteSetup: remoteSetupApi \} = picked\.phoneOnly \?\? \{\}/)
+  assert.match(read('shells/transports.mjs'), /phoneOnly: Object\.freeze\(\{ remoteSetup: mobileSetupApi, /)
+  assert.match(read('pages/list/ops-transport.mjs'), /remoteSetup: remoteSetupApi, accountPhone: accountPhoneApi \} = picked\.phoneOnly \?\? \{\}/)
   const doc = read('../../docs/唯一出口.md').split('\n').find(l => l.startsWith('| 依平台能力挑傳輸'))
   assert.ok(doc.includes('PHONE_ONLY_METHODS'))
   for (const name of FIVE) assert.ok(doc.includes(`\`${name}\``), name)

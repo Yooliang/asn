@@ -24,9 +24,9 @@ import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { playUpdateSummary } from '../../lib/update/play-update.mjs'
 import { reloadOnly } from '../../parts/update-panel.mjs'
 import { NARROW_VIEW_BASE, VIEW_BASE } from '../../lib/core/core.mjs'
-import { authApi, cliLoginApi, invoke, linkApi, makeAccountsApi, mobileAccountApi, PHONE_ACCOUNT_CMDS, voiceApi } from '../../lib/core/tauri.mjs'
+import { authApi, cliLoginApi, invoke, linkApi, voiceApi } from '../../lib/core/tauri.mjs'
 import { accountSwitchApi } from './ops-transport.mjs'
-import { acctRowRun } from '../../lib/mobile/mobile-acct.mjs'
+import { accountPhoneApi, accountsApi } from './ops-transport.mjs'
 import { caps, isPhone, shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { cliInstalled } from '../../lib/partner/partner.mjs'
 import { submenuNext } from '../../lib/roster/menu-place.mjs'
@@ -279,11 +279,12 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const accounts = createAccountsUi({
       invoke, transport: accountSwitchApi, reactive,
       devices: () => launchDeviceRowsList.value.filter(d => d.key !== info.node && asnMap.value[d.key]),
-      remoteRun: isPhone ? acctRowRun(mobileAccountApi) : null,
+      api: accountsApi,
+      remoteRun: accountPhoneApi?.run ?? null,
+      switchVendors: accountPhoneApi?.switchVendors() ?? null,
       nodeLabel: n => launchDeviceRowsList.value.find(d => d.key === n)?.label ?? n,
       local: caps.hostAgents,
       rosterOn: caps.accountRoster,
-      ...(isPhone ? { api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS), switchVendors: ['claude'] } : {}),
     })
     watch(() => accounts.state.mod, m => stateLog.claudeMod(m), { deep: true })
     const acctReady = ref(false)
