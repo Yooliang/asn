@@ -424,10 +424,8 @@ impl Worker {
         };
         let timeout = self.i.cfg.ask.timeout_ms;
         let (id, mut rx) = self.i.approvals.ask(&key, summary, targets.clone(), timeout);
-        let requester = job.filter(|j| !j.sender_node.is_empty()).map(|j| format!("{}/{}", j.sender_node, j.sender_agent)).unwrap_or_default();
-        let body = ask_text(&name, &id, summary, &requester, timeout);
         for t in &targets {
-            self.send_notice(t, body.clone());
+            self.send_notice(t, ask_text(&name, &id, summary, &requester_for(job, t), timeout));
         }
         self.log(format!("等授權 {id}：{summary}"));
         let mut keep = tokio::time::interval_at(tokio::time::Instant::now() + std::time::Duration::from_millis(KEEPALIVE_MS), std::time::Duration::from_millis(KEEPALIVE_MS));
@@ -678,7 +676,12 @@ mod stop_during_start_tests;
 mod context_tests;
 
 mod fail_notice;
+pub use self::fail_notice::half_done;
+pub(in crate::bridge) use self::fail_notice::RECEIVED;
+use self::fail_notice::requester_for;
 mod turn_run;
 mod perm_guard;
 #[allow(unused_imports)]
 use self::perm_guard::{WorkerGuard};
+#[cfg(test)]
+mod fail_notice_tests;
