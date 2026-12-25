@@ -162,9 +162,6 @@ fn mux_target_in(
     alive: &dyn Fn(u32) -> bool,
     row_of: &dyn Fn(u32) -> Option<String>,
 ) -> Option<(u32, String)> {
-    if req.engine.trim().eq_ignore_ascii_case("pi") {
-        return None;
-    }
     let pid = resolve_console_pid(req, src, alive).ok()?;
     Some((pid, row_of(pid)?))
 }

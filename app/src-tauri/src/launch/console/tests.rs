@@ -150,14 +150,7 @@ fn _2479_主控台_共用終端窗格照程序認() {
     assert_eq!(mux_target_in(&req, &src, &|_| false, &row_of), None, "程序已經不在");
 }
 
-#[test]
-fn _7886_pi_的顯示視窗照舊找得到程序_不走共用終端() {
-    let src = super::super::console_resolve::Sources { pi_windows: vec![("小派".into(), 5000)], ..Default::default() };
-    let req = PartnerConsoleReq { engine: "pi".into(), name: "小派".into(), ..Default::default() };
-    assert_eq!(resolve_console_pid(&req, &src, &|_| true), Ok(5000));
-    assert_eq!(mux_target_in(&req, &src, &|_| true, &|_| Some("term-1".into())), None);
-}
-
+/// `mux_target`、`query_console` 兩處都要經 `resolve_console_pid`、不能各自組 Ask（拿掉任何一處會紅）
 #[test]
 fn h4b_主控台_兩個入口都經同一個找程序函式() {
     let src = include_str!("../console.rs").replace("\r\n", "\n");
