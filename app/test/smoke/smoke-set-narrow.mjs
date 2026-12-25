@@ -1,4 +1,4 @@
-import { LIST_SHOWN_JS, NO_SCROLL_JS, SHOWN_JS } from './smoke-probe-js.mjs'
+import { LIST_SHOWN_JS, NO_SCROLL_JS, PAGER_STILL_JS, SHOWN_JS } from './smoke-probe-js.mjs'
 
 export const SET_NARROW_W = 360
 
@@ -16,6 +16,7 @@ export const SET_NARROW_JS = `
   ${LIST_SHOWN_JS}
   const W = window.innerWidth;
   ${NO_SCROLL_JS}
+  ${PAGER_STILL_JS}
   const list = document.querySelector('.shell > .list-pane'), chat = document.querySelector('.shell > .chat-area');
   if (!list || !chat) return { ok: false, why: '找不到名單或對話窗格' };
   const describe = e => e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\\s+/).slice(0, 2).join('.') : '') + '「' + (e.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 14) + '」';
@@ -43,25 +44,26 @@ export const SET_NARROW_JS = `
   const where = '寬 ' + W + ' 設定「' + key + '」';
   if (!listShown(list) || shown(chat)) return { ok: false, why: where + '開著時應落在名單欄的窄版頁（右窗格不露出）' };
   if (!noScroll()) return { ok: false, why: where + '出現橫向捲動：' + document.documentElement.scrollWidth };
+  await pagerStill();
   const c1 = cut(root, false);
   if (c1) return { ok: false, why: where + '：' + c1 };
   const up = root.querySelector('.m-head button[aria-label="返回"]');
   if (!shown(up) || up.disabled) return { ok: false, why: where + '沒有可按的返回鈕' };
-  up.click(); await sleep(500);
+  up.click(); await sleep(500); await pagerStill();
   if (list.querySelector('.nf-host') || !shown(list.querySelector('.nf-home'))) return { ok: false, why: where + '按返回後應回到設定清單' };
   if (!noScroll()) return { ok: false, why: where + '返回後出現橫向捲動：' + document.documentElement.scrollWidth };
   const c2 = cut(list, false);
   if (c2) return { ok: false, why: where + '返回後的名單：' + c2 };
   const setTab = list.querySelector('.m-tabs button[data-tab="me"]');
   if (!setTab) return { ok: false, why: where + '名單上方找不到「設定」分頁' };
-  setTab.click(); await sleep(400);
+  setTab.click(); await sleep(400); await pagerStill();
   const title = heading.replace(/^設定：/, '');
   const row = [...list.querySelectorAll('.nf-home .m-set-list .m-row-btn')].find(e => (e.querySelector('b')?.textContent ?? '').trim() === title);
   if (!row) return { ok: false, why: where + '：設定清單裡找不到「' + title + '」那一列' };
   if (!noScroll()) return { ok: false, why: where + '設定清單出現橫向捲動：' + document.documentElement.scrollWidth };
   const c3 = cut(list, false);
   if (c3) return { ok: false, why: where + '設定清單：' + c3 };
-  row.click(); await sleep(700);
+  row.click(); await sleep(700); await pagerStill();
   const host = list.querySelector('.nf-host');
   if (!listShown(list) || shown(chat) || !host || !shown(host)) return { ok: false, why: where + '：從設定清單點進去後應在名單欄開內頁' };
   const lit = (list.querySelector('.m-tabs button.on span')?.textContent ?? '').trim();
@@ -77,13 +79,13 @@ export const SET_NARROW_JS = `
   if (key === 'devices') {
     const more = [...host.querySelectorAll('button')].find(b => b.textContent.trim() === '詳情');
     if (!more) return { ok: false, why: where + '內頁：找不到「詳情」' };
-    more.click(); await sleep(900);
+    more.click(); await sleep(900); await pagerStill();
     const c5 = cut(host, false);
     if (c5) return { ok: false, why: where + '設備詳情：' + c5 };
     if (!host.querySelector('.m-dv-node') || host.textContent.includes('這台是哪一台')) return { ok: false, why: where + '設備詳情：應該是跟手機同一頁' };
-    host.querySelector('.m-head button[aria-label="返回"]').click(); await sleep(500);
+    host.querySelector('.m-head button[aria-label="返回"]').click(); await sleep(500); await pagerStill();
   }
-  host.querySelector('.m-head button[aria-label="返回"]').click(); await sleep(500);
+  host.querySelector('.m-head button[aria-label="返回"]').click(); await sleep(500); await pagerStill();
   if (list.querySelector('.nf-host') || !shown(list.querySelector('.nf-home'))) return { ok: false, why: where + '：內頁按返回後應回到設定清單' };
   ${SET_NARROW_REOPEN_JS}
 `
