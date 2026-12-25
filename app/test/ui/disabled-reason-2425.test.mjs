@@ -28,6 +28,6 @@ test('#2425 P8 反灰原因：樣式只在 kit.css 定義一次，12px、灰色�
 test('#2425 P8 反灰原因：電腦選單、功能列「更多」、設備選卡、手機選卡與窄版「⋯」選單都走 asn-why，原因行在項目名稱後面', () => {
   const where = f => (read(path.join(UI, f)).match(/<small class="asn-why"/g) ?? []).length
   assert.equal(where('lib/chat/actionbar.mjs'), 2)
-  assert.equal(where('parts/phone-frame.mjs'), 1)
-  assert.equal(where('pages/list/list.html'), 6)
+  assert.equal(where('parts/phone-frame.mjs'), 2)
+  assert.equal(where('pages/list/list.html'), 7)
 })
