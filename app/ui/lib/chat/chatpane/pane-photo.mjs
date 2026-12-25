@@ -31,12 +31,12 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
     const ATTACH_WAIT_MS = 180_000
     const self = getCurrentInstance()
     const sayStep = (...a) => { if (!self.isUnmounted) tell(...a) }
-    const attachAndWait = (photo, caption, owner) => new Promise(resolve => {
+    const attachAndWait = (photo, caption, owner, left = []) => new Promise(resolve => {
       let over = false
       const done = r => { if (over) return; over = true; clearTimeout(t); resolve(r ?? { ok: true }) }
       const t = setTimeout(() => done({ ok: false, error: '等太久沒有結果，請看對話裡有沒有出現' }), ATTACH_WAIT_MS)
       t?.unref?.()
-      if (!self.isUnmounted) emit('attach', photo, caption, done, owner)
+      if (!self.isUnmounted) emit('attach', photo, caption, done, owner, left)
       else if (self.vnode.props?.onAttach) void self.vnode.props.onAttach(photo, caption, done, owner)
       else done({ ok: false, error: '對話已經關掉' })
     })

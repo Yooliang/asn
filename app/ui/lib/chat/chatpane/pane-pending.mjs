@@ -76,7 +76,7 @@ export function usePanePending({ props, fid, attachAndWait, scrollDown, followTa
         h.photo = { ...await attachmentFromFile(h.source), client_id: newClientId() }
         patch(id, { width: Number(h.photo.width) || 0, height: Number(h.photo.height) || 0 })
       }
-      res = await attachAndWait(h.photo, caption, owner)
+      res = await attachAndWait(h.photo, caption, owner, list.value.filter(x => x.owner === owner && x.state === 'wait').map(x => x.name))
     } catch (e) {
       res = { ok: false, error: e?.message ?? e }
       const lost = { owner, item: { name, lost: pendFailText(res.error) } }

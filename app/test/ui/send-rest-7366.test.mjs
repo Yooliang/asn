@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { assertNoEl, mountComponent } from '../helpers/render.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
 import '../helpers/saved-loc-pane.mjs'
+import { LEFT_CHECKS, LEFT_CHECK_MS, LEFT_CLOSED_TEXT, createLeftWatch } from '../../ui/lib/photo/attach-left.mjs'
 import { createSendAttachTo } from '../../ui/lib/photo/attach-send.mjs'
 import { LiffApp, createLiffApp } from '../../ui/lib/liff/liff-app.mjs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
@@ -23,7 +24,7 @@ async function open(t) {
   const Wrap = {
     components: { ChatPane },
     props: { s: Object },
-    setup: () => ({ onAttach: (photo, caption, done, owner) => { calls.push({ photo, caption, done, owner }) } }),
+    setup: () => ({ onAttach: (photo, caption, done, owner, left) => { calls.push({ photo, caption, done, owner, left }) } }),
     template: '<chat-pane v-if="s.show" :friend="s.friend" :log="s.log" :no-bar="true" :active="true" @attach="onAttach"></chat-pane>',
   }
   const m = mountComponent(Wrap, V => ({ s: (S = V.reactive({ show: true, friend, log: [] })) }))
@@ -55,6 +56,7 @@ test('#7366 選三個檔案，第 1 個傳送中把對話關掉：另外兩個�
   const w = await open(t)
   await w.pick([fileOf('a.txt'), fileOf('b.txt'), fileOf('c.txt')])
   await w.reach(1)
+  assert.deepEqual(w.calls[0].left, ['b.txt', 'c.txt'], '交代後面還有哪幾個')
   await w.close()
   assert.equal(w.calls.length, 1, '上一個還沒好不搶著送')
   const t0 = Date.now()
@@ -166,4 +168,68 @@ test('#7366 LINE 入口：傳到一半回清單、再開別的群組，後面的
   assert.match(app.roomView().log.at(-1).text, /^沒有傳出去：c\.pdf（/)
   assert.equal(await app.attach({ name: 'd.pdf', kind: 'file', data: 'eA==' }, '', () => {}), false)
   assert.match(app.state.bar.text, /^沒有傳出去：d\.pdf（/)
+})
+
+const watcher = () => {
+  const w = { open: true, said: [], waits: [], asked: 0 }
+  w.watch = createLeftWatch({
+    isOpen: async () => { w.asked += 1; return w.open },
+    say: (id, names) => { w.said.push([id, names]) },
+    wait: ms => new Promise(resolve => w.waits.push({ ms, go: resolve })),
+  })
+  w.step = async () => { w.waits.splice(0).forEach(x => { assert.equal(x.ms, LEFT_CHECK_MS); x.go() }); for (let i = 0; i < 5; i++) await null }
+  return w
+}
+
+test('#7366 獨立對話視窗傳到一半關掉：這一個送完後發現視窗不在了，把後面幾個的檔名寫進對話，只寫一次', async () => {
+  const w = watcher()
+  const end = w.watch.arrived('M1/p1', ['乙.txt', '丙.txt'])()
+  await w.step()
+  assert.deepEqual([w.said, w.asked], [[], 1], '視窗還開著：在準備下一個')
+  w.open = false
+  await w.step()
+  await end
+  await w.step()
+  assert.deepEqual(w.said, [['M1/p1', '乙.txt、丙.txt']])
+  w.watch.reopened('M1/p1')
+  assert.equal(w.said.length, 1)
+})
+
+test('#7366 獨立對話視窗：下一個來了、或已經是最後一個，就不寫；別的對話不受影響', async () => {
+  const w = watcher()
+  const first = w.watch.arrived('M1/p1', ['乙.txt'])()
+  const other = w.watch.arrived('M1/p2', ['x.txt'])()
+  const last = w.watch.arrived('M1/p1', [])()
+  w.open = false
+  await w.step()
+  await Promise.all([first, other, last])
+  assert.deepEqual(w.said, [['M1/p2', 'x.txt']])
+})
+
+test('#7366 獨立對話視窗關掉又馬上再開：一開就寫沒送成的那幾個；視窗一直開著就不再問', async () => {
+  const w = watcher()
+  const done = w.watch.arrived('M1/p1', ['乙.txt'])
+  w.watch.reopened('M1/p1')
+  assert.deepEqual(w.said, [['M1/p1', '乙.txt']])
+  const end = done()
+  await w.step()
+  await end
+  assert.equal(w.said.length, 1)
+
+  const v = watcher()
+  const open = v.watch.arrived('M1/p1', ['乙.txt'])()
+  for (let i = 0; i < LEFT_CHECKS; i++) await v.step()
+  await open
+  assert.deepEqual([v.asked, v.waits.length, v.said], [LEFT_CHECKS, 0, []])
+  v.watch.reopened('M1/p1')
+  assert.deepEqual(v.said, [])
+})
+
+test('#7366 接線：名單視窗每收到一個就記住後面有哪幾個，對話視窗重開或不在了就寫；網頁版沒有獨立視窗', () => {
+  const list = jsSource('ui/pages/list/list.js')
+  assert.match(list, /const sent = leftFiles\.arrived\(c\.id, c\.left\); await sendAttachTo\(c\.id, /)
+  assert.match(list, /c\.op === 'hello'\) \{ leftFiles\.reopened\(c\.id\);/)
+  assert.match(list, /isOpen: async id => \(await windowApi\.openWindows\(\)\)\[0\]\.includes\(id\)/)
+  assert.match(list, /say: \(id, names\) => sendAttachTo\(id, \{ name: names, lost: LEFT_CLOSED_TEXT \}, ''\)/)
+  assert.ok(LEFT_CLOSED_TEXT)
 })
