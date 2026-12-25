@@ -46,6 +46,7 @@ export function createTurns() {
   let mixed = false
   let waiting: Entry[] = []
   let owed: Item[] = []
+  let closing: Item[] = []
   let phoned: { probe: string; mail?: Mail }[] = []
 
   const whole = (e: Entry, flat: string) => (e.probe.length >= SHORT_TYPED ? flat.includes(e.probe) : flat === e.probe)
@@ -159,6 +160,11 @@ export function createTurns() {
       return found
     },
 
+    where(id: string): 'waiting' | 'here' | 'gone' {
+      if ([...items, ...closing, ...owed].some(i => i.id === id)) return 'here'
+      return waiting.some(e => e.mail?.id === id) ? 'waiting' : 'gone'
+    },
+
     find(id: string): Mail | undefined {
       return [...items, ...owed].find(i => i.id === id) ?? waiting.find(e => e.mail?.id === id)?.mail
     },
@@ -195,6 +201,7 @@ export function createTurns() {
       if (id !== turnId) return undefined
       for (const e of waiting.filter(w => w.toolAfter)) merge(e)
       const closed = { here: items, mixed }
+      closing = items
       turnId = undefined
       items = []
       mixed = false
@@ -203,6 +210,7 @@ export function createTurns() {
 
     settle(closed: Closed, reason: string, background: boolean): Outcome {
       const { here } = closed
+      closing = []
       const first = closed.mixed ? undefined : here[0]
       const auto = first && !isOwner(first.from) ? first : undefined
       if (closed.mixed) owed.push(...here)
