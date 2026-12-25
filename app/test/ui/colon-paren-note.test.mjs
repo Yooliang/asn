@@ -21,6 +21,19 @@ test('真的哭臉照舊換：後面沒有括號收尾、隔著空格、換行�
   assert.equal(plain(':(先這樣(晚點說)'), '🙁先這樣(晚點說)')
 })
 
+test('括號字母緊接著排也算選項：「尺寸(S)(M)(L)」照原樣，全是表情的照舊換', () => {
+  for (const s of ['尺寸(S)(M)(L)', '(S)(M)', '(C)(D)']) { assert.equal(plain(s), s); assert.equal(renderMarkdown(s), `<p>${s}</p>`) }
+  assert.equal(plain('讚(Y)(Y)(F)'), '讚👍👍🌹')
+  assert.equal(plain('f(x) 很好(Y)'), 'f(x) 很好👍')
+})
+
+test('價錢隔著空格也照原樣：「單價 :$50」「總計:$ 1,200」', () => {
+  for (const s of ['單價 :$50', '總計:$ 1,200', '總計:$　800', ':$5']) { assert.equal(plain(s), s); assert.equal(emo(s), s) }
+  assert.equal(plain('好害羞:$'), '好害羞😳')
+  assert.equal(plain('害羞:$ 你別看，我才 5 歲'), '害羞😳 你別看，我才 5 歲')
+  assert.equal(plain(':$  3 點見'), '😳  3 點見')
+})
+
 test('iOS 16.4 以前的 Safari 讀得進來：不用往前看的寫法', () => {
   assert.doesNotMatch(fs.readFileSync(new URL('../../ui/lib/chat/text.mjs', import.meta.url), 'utf8'), /\(\?<[=!]/)
 })
