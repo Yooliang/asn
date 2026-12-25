@@ -370,25 +370,23 @@ fn parse_session(v: &Value) -> Option<Window> {
     if name.is_empty() {
         return None;
     }
-    Some(Window::claude(
+    let raw = v.get("status").and_then(Value::as_str);
+    let shell = map_mod_state("background").filter(|_| raw == Some("shell"));
+    let mut w = Window::claude(
         &name,
-        v.get("status").and_then(Value::as_str).map(String::from),
+        shell.map(|(s, _)| s).or(raw).map(String::from),
         v.get("cwd").and_then(Value::as_str).unwrap_or(""),
         pid,
         v.get("updatedAt").and_then(Value::as_u64).unwrap_or(0),
         v.get("sessionId").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(String::from),
-    ))
+    );
+    w.detail = shell.and_then(|(_, d)| d).map(String::from);
+    Some(w)
 }
 
-/// session 檔的 startedAt（毫秒）早於這個值就不是毫秒時間戳（缺欄位、秒、亂值）：不拿來判斷程序身分
 const MIN_EPOCH_MS: u64 = 100_000_000_000;
-/// 程序建立時間可以比 session 檔的 startedAt 晚多少仍算同一個程序（時鐘與寫檔順序的誤差）
 pub const SAME_PROC_TOLERANCE_MS: u64 = 60_000;
 
-/// pid 對到的程序是不是 session 檔當初記錄的那個：程序是在 session 開始之後才建立的，就是 pid 被別的程序重用了。
-/// 只在「確定不是」時回 false；查不到建立時間、startedAt 不可信一律當同一個（寧可多列一個，也不誤砍活著的視窗）。
-/// 注意：正式程式已不用它判活（名單、夥伴操作、命令列呼叫者都改用 live_process::live_claude_pid）；
-/// 目前只剩它自己的單元測試與讀名單的測試引用，保留作為舊規則的對照。
 pub fn same_process(started_at_ms: u64, created_ms: Option<u64>) -> bool {
     match created_ms {
         Some(c) if started_at_ms >= MIN_EPOCH_MS => c <= started_at_ms.saturating_add(SAME_PROC_TOLERANCE_MS),
@@ -396,8 +394,6 @@ pub fn same_process(started_at_ms: u64, created_ms: Option<u64>) -> bool {
     }
 }
 
-/// 什麼都讀不到（資料夾存在卻讀不了、也沒有舊內容）回 None，呼叫端沿用舊名單；資料夾不存在＝沒有任何視窗。
-/// 只有部分資料夾讀不開時照常回名單（見 `claude_dirs::records`）
 pub fn read_sessions(dir: impl Into<crate::claude_dirs::Dirs>, alive: impl Fn(u32) -> bool, exclude_pid: u32, exclude_name: &str) -> Option<Vec<Window>> {
     read_sessions_with(dir, |p, _| alive(p), exclude_pid, exclude_name)
 }
@@ -787,12 +783,12 @@ mod presence_codes; pub use self::presence_codes::presence_states;
 
 #[cfg(test)]
 mod tests_assemble;
-
 #[cfg(test)]
 mod tests_usage;
-
 #[cfg(test)]
 mod tests_counts;
+#[cfg(test)]
+mod tests_shell_status;
 #[cfg(test)]
 mod tests_waiting;
 
