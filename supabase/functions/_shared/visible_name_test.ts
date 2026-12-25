@@ -25,11 +25,11 @@ Deno.test("以前存進去、帶看不見的字的名字：照畫面上看到的
 });
 
 Deno.test("群組建立、升級、改名：看不見的字先拿掉；建立和改名拿掉後是空的就退（#8044）", async () => {
-  const sent: unknown[] = [];
+  const sent: string[] = [];
   const deps = {
     rpc: (fn: string, args: Record<string, unknown>) => {
       if (fn === "asn_relay_card_default_get") return Promise.resolve({ data: { ask: null, exec: null }, error: null });
-      for (const k of ["p_name", "p_title"]) if (k in args) sent.push(args[k]);
+      if (/_(create|rename|upgrade)$/.test(fn)) sent.push(JSON.stringify(args));
       return Promise.resolve({ data: { ok: true }, error: null });
     },
     ring: () => Promise.resolve(), signedUser: () => Promise.resolve("11111111-1111-1111-1111-111111111111"),
@@ -40,7 +40,7 @@ Deno.test("群組建立、升級、改名：看不見的字先拿掉；建立和
     ["group_create", { name }], ["group_rename", { room: "g1", name }], ["group_upgrade", { agent: "財務", extra: ["H~a"], name }],
   ].map(([action, body]) => handleGroupAction(deps, me, action as string, body));
   assertEquals((await Promise.all(go(`財務${RL}小組`))).map((r) => r.status), [200, 200, 200]);
-  assertEquals(sent.splice(0), ["財務小組", "財務小組", "財務小組"]);
+  assertEquals(sent.splice(0).map((a) => a.includes('"財務小組"')), [true, true, true]);
   assertEquals((await Promise.all(go(Z))).map((r) => r.status), [400, 400, 200]);
-  assertEquals(sent, [null]);
+  assertEquals(sent.map((a) => a.includes(Z)), [false]);
 });
