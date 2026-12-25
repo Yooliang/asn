@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { EXPLORE_GAP_MS, createExplore, createExploreImages, exploreCache, exploreState } from '../../ui/lib/explore/explore-store.mjs'
 import { EXPLORE_URL, exploreImageUrl, fetchExplore } from '../../ui/lib/web/web-explore.mjs'
 
-const START = new Date(2026, 11, 24, 12, 0).getTime()
+const START = Date.UTC(2026, 11, 24, 8)
 const text = (rev, end) => JSON.stringify({ version: 1, rev, published_at: '2026-12-24T00:00:00Z', news_categories: [], product_categories: [], news: [], products: [], ads: [{ key: 'a', lang: 'zh', start: '2026-12-01', end, title: `第 ${rev} 版`, sub: '說明', cta: '看', shop: '店', url: 'https://ad.test.tw/' }] })
 const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) } }
 const rig = ({ replies, storage = memory(), at = START }) => {
