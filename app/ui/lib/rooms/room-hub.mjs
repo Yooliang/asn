@@ -1,5 +1,5 @@
 import { confirmCards } from './groups.mjs'
-import { ROOM_BACK_MAX, ROOM_FIRST_LOAD, ROOM_KEEP_MAX, ROOM_LOAD_FAIL_TEXT, applyReads, applyWakes, hasPendingReads, hasPendingWakes, mergeRoomLog, memberIdentity, needsRead, postError, readSince, roomAttachErrorText, roomErrorText, roomItems, roomLog } from '../mobile/mobile-rooms.mjs'
+import { ROOM_BACK_MAX, ROOM_FIRST_LOAD, ROOM_KEEP_MAX, ROOM_LOAD_FAIL_TEXT, ROOM_READ_MAX, applyReads, applyWakes, hasPendingReads, hasPendingWakes, mergeRoomLog, memberIdentity, needsRead, postError, readSince, roomAttachErrorText, roomErrorText, roomItems, roomLog } from '../mobile/mobile-rooms.mjs'
 import { groupErrorText } from './groups.mjs'
 import { offlineNames } from './group-offline.mjs'
 import { newClientId } from '../core/client-id.mjs'
@@ -126,8 +126,10 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     reading.add(id)
     try {
       const seen = typeof mark === 'boolean' ? mark : await inView(id)
-      const since = unread && !first ? Math.max(0, readSince(log, row.lastSeq) - 1) : readSince(log, row.lastSeq)
-      const r = await api.read({ room: id, agent: ident.agent || null, since, limit: first ? ROOM_FIRST_LOAD : 200, mark: seen })
+      const behind = !first && row.lastSeq - readSince(log, row.lastSeq) > ROOM_READ_MAX
+      const since = behind ? row.lastSeq - ROOM_READ_MAX : unread && !first ? Math.max(0, readSince(log, row.lastSeq) - 1) : readSince(log, row.lastSeq)
+      const r = await api.read({ room: id, agent: ident.agent || null, since, limit: first ? ROOM_FIRST_LOAD : ROOM_READ_MAX, mark: seen })
+      if (behind) st.logs[id] = []
       absorb(room, r)
       if (seen) for (const m of room.mine ?? []) if (m.member === ident.key) m.unread = 0
       st.note = ''
@@ -151,7 +153,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     let since = seq - 1
     try {
       while (since < oldest - 1) {
-        const r = await api.read({ room: id, agent: ident.agent || null, since, limit: Math.min(200, oldest - 1 - since), mark: false })
+        const r = await api.read({ room: id, agent: ident.agent || null, since, limit: Math.min(ROOM_READ_MAX, oldest - 1 - since), mark: false })
         const got = roomLog(r?.messages, mine, room.members, { photos })
         if (!got.length) break
         st.logs[id] = mergeRoomLog(st.logs[id] ?? [], got, ROOM_KEEP_MAX)
