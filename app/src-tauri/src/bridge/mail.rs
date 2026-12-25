@@ -615,10 +615,8 @@ mod tests {
         assert_eq!((h.to_agent.as_deref(), h.reply.as_deref(), h.body.as_str()), (Some("政策"), None, "你好\nreply=yes"));
         let h = parse_send_head("[RELAY 寄信] to=W reply=no 順便說").unwrap();
         assert_eq!(h.body, "順便說");
-        // 不是抬頭
         assert!(parse_send_head("普通回覆").is_none());
         assert!(parse_send_head("[RELAY 寄信] to=").is_none());
-        // 前面有空白、換行也可
         assert!(parse_send_head("\n  [RELAY 寄信] to=W reply=yes\nx").is_some());
     }
 
