@@ -115,3 +115,19 @@ async fn 補轉交清單_補到底才清掉_清掉後新的點名照收() {
     h.core.pull("test", T0 + 30).await;
     assert_eq!((seqs(&h), cursor(&h), file.exists()), (vec![150, 255], Some(260), false));
 }
+
+#[tokio::test]
+async fn _8011_積太多一次讀不完_放慢時照原間隔接著讀_讀完就不再每輪查() {
+    let mut h = harness(&[("T-視窗甲", "idle")]).await;
+    let page = crate::bridge::core::room_msgs::ROOM_PAGE as u64;
+    let once = page * crate::bridge::core::room_msgs::ROOM_PAGES as u64;
+    set_rooms(&h, vec![room(backlog(once + 50, &[once + 40]), json!([{"member": WHO, "read_seq": 1}]))]);
+    let lists = |h: &H| h.fr.st.lock().unwrap().room_lists;
+    h.core.pull("bell", T0).await;
+    assert_eq!((seqs(&h), cursor(&h)), (vec![], Some(once + 1)));
+    let was = lists(&h);
+    h.core.pull_unpushed(T0 + 1).await;
+    assert_eq!((seqs(&h), cursor(&h), lists(&h)), (vec![once + 40], Some(once + 50), was + 1));
+    h.core.pull_unpushed(T0 + 2).await;
+    assert_eq!(lists(&h), was + 1);
+}

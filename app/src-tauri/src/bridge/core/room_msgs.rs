@@ -54,7 +54,7 @@ impl Core {
                 };
                 let window = rooms::member_window(&member);
                 let as_agent = if window.is_empty() { String::new() } else { format!("&as_agent={}", crate::relay::encode_component(&window)) };
-                for _ in 0..ROOM_PAGES {
+                for page in 1..=ROOM_PAGES {
                     if last_seq <= cur {
                         break;
                     }
@@ -99,6 +99,7 @@ impl Core {
                         }
                         break;
                     }
+                    self.rooms_behind |= page == ROOM_PAGES && last_seq > cur;
                 }
             }
         }
