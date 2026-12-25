@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { host, setHost } from '../../ui/lib/core/host.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
@@ -38,8 +38,19 @@ test('#7918 網頁版與手機不攔：在瀏覽器重新整理照舊', async ()
   for (const caps of [capsWeb, capsAndroid]) assert.equal((await openWindow(caps))({ key: 'F5' }).held, false)
 })
 
-test('#7918 不走共用起手式的兩扇小視窗自己接', () => {
-  for (const f of ['askpass', 'setup-progress']) assert.match(readFileSync(new URL(`../../ui/pages/${f}/${f}.js`, import.meta.url), 'utf8'), /^holdPageOnReloadKeys\(\)$/m, f)
+const PAGES = new URL('../../ui/pages/', import.meta.url)
+function pageCode(file, seen = new Map()) {
+  if (seen.has(file.href)) return seen
+  const js = readFileSync(file, 'utf8')
+  seen.set(file.href, js)
+  for (const [, to] of js.matchAll(/(?:from|import) '(\.[^']+)'/g)) { const next = new URL(to, file); if (next.href.startsWith(PAGES.href)) pageCode(next, seen) }
+  return seen
+}
+
+test('#7918 電腦版每一種視窗都有接：走共用起手式，不走的自己接', () => {
+  const own = readdirSync(PAGES).filter(p => p !== 'liff').filter(p => ![...pageCode(new URL(`${p}/${p}.js`, PAGES)).values()].some(js => js.includes('await initFrame(')))
+  assert.deepEqual(own.sort(), ['askpass', 'setup-progress', 'shot', 'toast'])
+  for (const p of own) assert.match(readFileSync(new URL(`${p}/${p}.js`, PAGES), 'utf8'), /^holdPageOnReloadKeys\(\)$/m, p)
 })
 
 test('密碼視窗：輸入的字只交給後台，不寫進儲存、網址、記錄、剪貼簿', () => {
