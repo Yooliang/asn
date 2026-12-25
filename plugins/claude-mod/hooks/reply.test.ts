@@ -146,6 +146,24 @@ test('答案是問句：--reply 並加「（對方在問）」', OPT, async ($, 
   expect(r.ran).toEqual([[CLI, 'send', '--to', 'W/W-政策', '--body', '（對方在問）要用 A 還是 B？', '--reply', '--reply-to', ID]])
 })
 
+const asksBack = async ($: any, turnId: string, from: string, body: string, answer: string) => {
+  await $.turn.start({ text: `${head({ from })}\n${body}`, turnId })
+  await done($, answer, 'answer', turnId)
+}
+const replies = (ran: string[][]) => ran.map(a => [a[3], a[5]?.split('\n')[0], a.includes('--reply')])
+
+test('兩邊的回答結尾都是問句：自動問到第三次，第四次照寄但不再要對方回；另外寄一封來就重新算', OPT, async ($, on) => {
+  const r = await rig($, on)
+  await asksBack($, 't1', 'W/甲', '請處理', '還有別的事嗎？')
+  for (const n of [2, 3, 4, 5]) await asksBack($, `t${n}`, 'W/甲', '你是 ASN 的聊天對象：說明\n（對方在問）還要我做什麼嗎？', '還有別的事嗎？')
+  await asksBack($, 't6', 'W/乙', '（對方在問）好了嗎？', '你那邊呢？')
+  await asksBack($, 't7', 'W/甲', '換一件事', '要用 A 還是 B？')
+  const more = ['W/甲', '（對方在問）還有別的事嗎？', true]
+  const stop = ['W/甲', '（自動來回好幾次了，先停在這裡。要繼續請再寄一封。）', false]
+  expect(replies(r.ran)).toEqual([more, more, more, stop, stop, ['W/乙', '（對方在問）你那邊呢？', true], ['W/甲', '（對方在問）要用 A 還是 B？', true]])
+  expect(r.ran[3]?.[5]).toContain('還有別的事嗎？')
+})
+
 test('新版第三行：寄到行內位址、帶行內 id', OPT, async ($, on) => {
   const r = await rig($, on)
   await $.turn.start({ text: `[RELAY 來信] trust=member from=A/B to=C id=${ID} engine=claude reply=yes
