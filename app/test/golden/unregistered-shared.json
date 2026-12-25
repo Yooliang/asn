@@ -106,6 +106,7 @@
     ]
   },
   "notShared": {
-    "app/ui/lib/settings/notice-prefs.mjs#NOTICE_API": "通知設定元件的注入代號，只有兩個頁面 provide、元件本身 inject，不是行為出口"
+    "app/ui/lib/settings/notice-prefs.mjs#NOTICE_API": "通知設定元件的注入代號，只有兩個頁面 provide、元件本身 inject，不是行為出口",
+    "app/ui/lib/account/login-url.mjs#LOGIN_URL_HUB": "登入網址元件的注入代號，兩個頁面 provide 事件接收器、登入區塊 inject，不是行為出口"
   }
 }
