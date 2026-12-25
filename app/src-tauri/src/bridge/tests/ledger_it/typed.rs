@@ -180,3 +180,19 @@ async fn _5162_開關關著_記在本機的那一筆和以前一模一樣() {
     let waiting = std::fs::read_to_string(h.work.path().join("pending.json")).unwrap();
     assert!(!waiting.contains("letter") && !waiting.contains("chased"));
 }
+
+#[tokio::test]
+async fn _5162_做到一半當掉_可是已經回過那封了_不再給一次() {
+    for (replied, want) in [(true, vec!["claimed", "injected", "replied", "done"]), (false, vec!["claimed", "injected", "failed"])] {
+        let (mut h, _) = typed_one("idle", SubmitOutcome::Resolved).await;
+        turn(&h, "busy", "t2", T0 + 6_000);
+        if replied {
+            h.answered_directly(1);
+        }
+        std::fs::remove_file(h.sessions.path().join("5000.json")).unwrap();
+        put_session(h.sessions.path(), 5001, "T-丙", "idle", 100);
+        h.core.refresh_roster(T0 + MIN).await;
+        h.core.tick(T0 + MIN).await;
+        assert_eq!(steps(&h), want, "{replied}");
+    }
+}
