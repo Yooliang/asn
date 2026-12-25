@@ -754,10 +754,7 @@ mod tests {
             "relaunch.rs",
             "fp_show.rs",
             "guard.rs",
-            "ask_local.rs",
-            "webview_watch.rs",
-            "ui_scale_cmds.rs", "fixed.rs",
-            "fit_screen.rs",
+            "ask_local.rs", "webview_watch.rs", "ui_scale_cmds.rs", "fixed.rs", "fit_screen.rs",
         ];
         fn walk(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
             for e in std::fs::read_dir(dir).unwrap().flatten() {
