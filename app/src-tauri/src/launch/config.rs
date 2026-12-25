@@ -266,9 +266,9 @@ pub fn env_filtered_out(name: &str) -> bool {
 
 pub fn child_env_from(vars: impl Iterator<Item = (String, String)>) -> ChildEnv {
     let mut out: ChildEnv = vars.filter(|(k, _)| !env_filtered_out(k) && !k.to_ascii_uppercase().starts_with("WEZTERM_")).collect();
-    for name in CLAUDE_SET {
-        if !out.keys().any(|k| k.eq_ignore_ascii_case(name)) {
-            out.insert(name.into(), "1".into());
+    for var in CLAUDE_SET {
+        if !out.keys().any(|k| k.eq_ignore_ascii_case(var)) {
+            out.insert(var.into(), "1".into());
         }
     }
     crate::envc::mirror(&mut out);
