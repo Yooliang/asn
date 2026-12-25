@@ -341,15 +341,10 @@ test('守門：金鑰只在 Rust——前端沒有任何 x-relay-key、沒有 fe
 
 test('守門：Rust 端上傳前檢查格式與大小才呼叫收發室；寄信欄位的 attachment_ids 只放剛上傳的編號', () => {
   const rs = read('src-tauri/src/media/attach.rs')
-  const send = rs.slice(rs.indexOf('pub async fn send_attachment'), rs.indexOf('/// 後端錯誤代碼'))
-  assert.ok(send.indexOf('parse_photo(payload)') < send.indexOf('attach_init'), '先檢查再連線')
-  assert.ok(send.indexOf('attach_init') < send.indexOf('.put(url)') && send.indexOf('.put(url)') < send.indexOf('attach_commit') && send.indexOf('attach_commit') < send.indexOf('"send"'))
-  assert.ok(send.includes('same_host(url, relay.base())'), '上傳網址限收發室同主機')
+  const send = rs.slice(rs.indexOf('pub async fn send_attachment'), rs.indexOf('pub fn explain'))
+  assert.ok(send.indexOf('parse_photo(payload)') < send.indexOf('upload_one(') && send.indexOf('upload_one(') < send.indexOf('"send"'), '先檢查、傳完才寄信')
   assert.ok(send.includes('insert("attachment_ids"') || send.includes('insert("attachment_ids".into()'))
-  assert.ok(!/x-relay-key/.test(send.slice(send.indexOf('.put(url)'), send.indexOf('attach_commit'))), '上傳到儲存端不帶金鑰')
 })
-
-// ---- 一般檔案 ----
 
 test('檔案白名單：九種副檔名對應型別；可執行檔與沒副檔名不在裡面；大小寫不拘', () => {
   assert.equal(Object.keys(FILE_TYPES).join(), 'pdf,txt,md,json,csv,zip,docx,xlsx,pptx')

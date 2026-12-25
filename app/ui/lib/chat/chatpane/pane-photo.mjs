@@ -109,7 +109,9 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       if (!props.shotApi || photoBusy.value || annot.value) return
       photoBusy.value = true; untell('photo_step')
       const owner = fid()
-      try { openAnnot(await props.shotApi.capture(), 'shot') } catch (e) { failBar('photo', e, owner) } finally { photoBusy.value = false }
+      let shot = null
+      try { shot = await props.shotApi.capture() } catch (e) { failBar('photo', e, owner) } finally { photoBusy.value = false }
+      openAnnot(shot, 'shot')
     }
     async function annotDone({ blob, caption }) {
       const a = annot.value; if (!a || a.busy) return
