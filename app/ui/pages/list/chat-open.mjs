@@ -61,7 +61,7 @@ import {
 } from './core-roster.mjs'
 import { afterSheetRecord } from '../../lib/mobile/sheet-back.mjs'
 import { createNarrowGoto } from '../../lib/roster/narrow-goto.mjs'
-import { winSize } from '../../lib/core/win-size.mjs'
+import { winSize, winSizeAt } from '../../lib/core/win-size.mjs'
 import { launchPending, launchersPace, refreshLaunchersOnBell, replacePace, stopBeingViewed } from './launch-state.mjs'
 import { createPendingRecordCarry, pendingHandover } from '../../lib/launch/open-wait.mjs'
 import { authWant, createPanelAim } from '../../lib/device/auth-jump.mjs'
@@ -359,7 +359,7 @@ core.hub.on('asn:cmd', async c => {
   else if (c.op === 'mine-view') emit('asn:mine-view', { node: c.node, ok: await mineViewApi.available(c.node).catch(e => { console.info('[ASN] 查不到能不能看那台的畫面', String(e?.message ?? e)); return null }) })
   else if (c.op === 'viewed-stop') { if (typeof c.id === 'string' && c.id) await stopBeingViewed(c.id) }
   else if (c.op === 'open-chat') { if (typeof c.id === 'string' && core.friends.has(c.id)) await openChat(c.id) }
-  else if (c.op === 'older') { const r = await loadOlder(c.id, Number.isInteger(c.toSeq) ? { toSeq: c.toSeq } : c.trim === true ? { trim: true } : undefined); emit('asn:older', { id: c.id, ...r }) }
+  else if (c.op === 'older') { const r = await loadOlder(c.id, Number.isInteger(c.toSeq) ? { toSeq: c.toSeq } : c.trim === true ? { trim: true } : undefined); emit('asn:older', { id: c.id, toSeq: c.toSeq, ...r }) }
 })
 await core.hub.ready()
 const sendTo = async (id, text, opts) => { const r = await core.send(id, text, opts); if (!r.ok) console.info('[ASN] send failed', r.error) }
@@ -385,17 +385,16 @@ export const activateTab = id => { if (id !== ui.active && heldForKey(() => acti
 export const closeOneChatTab = id => { if (id === ui.active && heldForKey(() => closeOneChatTab(id))) return; Object.assign(ui, closeChatTab(ui, id)); if (ui.active) core.markRead(ui.active); sync() }
 export const applyChatTabClose = patch => { if ((patch.active ?? ui.active) !== ui.active && heldForKey(() => applyChatTabClose(patch))) return; Object.assign(ui, patch); if (ui.active) core.markRead(ui.active); sync() }
 
+const keepSize = mode => { sizes[mode] = normalizeSize(winSizeAt(winSize(), uiScale.value), mode, sizes[mode]) }
 export async function setMode(to) {
   to = modeHere(to)
   const from = ui.mode
   if (to === from || switching) return
   switching = true
   try {
-    sizes[from] = normalizeSize(winSize(), from)
+    keepSize(from)
     const closed = from === 'split' ? await windowApi.closeChats() : []
-    const closedPanels = from === 'split' ? (await windowApi.closeAllPanels()).filter(k => PANEL_KINDS.includes(k)) : []   // 開著的指引、設定視窗
-    // 指引、設定也跟著轉：分離→整合＝視窗變分頁；整合→分開＝分頁開成視窗。好友的對話照舊交給 switchMode
-    // 「通知」不跟著轉成分頁或視窗（它只從「通知」分頁打開）
+    const closedPanels = from === 'split' ? (await windowApi.closeAllPanels()).filter(k => PANEL_KINDS.includes(k)) : []
     const { chats: chatTabs, panels: panelTabs } = splitTabs(withoutNoticeTabs(ui.tabs))
     const plan = switchMode(from, to, { tabs: chatTabs, active: isPanelTab(ui.active) || ui.active === NOTICE_TAB ? '' : ui.active, windowIds: withoutNoticeTabs(closed) })
     ui.mode = to
@@ -408,17 +407,13 @@ export async function setMode(to) {
     sync()
   } finally { switching = false }
 }
-// 視窗大小記住：每種模式各記各的（拖到邊界 resize 事件很多，停下來才存）
 let sizeTimer = null
 window.addEventListener('resize', () => {
   clearTimeout(sizeTimer)
-  sizeTimer = setTimeout(() => { if (!switching) sizes[ui.mode] = normalizeSize(winSize(), ui.mode) }, 400)
+  sizeTimer = setTimeout(() => { if (!switching) keepSize(ui.mode) }, 400)
 })
-if (ui.mode === 'merged') await windowApi.mainLayout(true, sizes.merged.w, sizes.merged.h, true)
+await windowApi.mainLayout(ui.mode === 'merged', sizes[ui.mode].w, sizes[ui.mode].h, true)
 
-// 這台沒有任何對話窗格看得到底部訊息列（名單首頁、通知頁、設定頁、主視窗最小化、窄視窗停在名單，或分開模式沒開著對話視窗）：連線來的當下把被連的那位夥伴的對話打開，紅字才看得到。
-// 照從名單點進去一樣開（整合模式開分頁、分開模式開那位的視窗）；找不到那位夥伴（沒帶代號、不在名單）就不開，紅字照常在已開的窗格上。
-// 流程與守則（已經看得到就不開、同一位正在開不重複開、等視窗回答時連線結束就不開）寫在 createViewedOpener，有測試真的執行它
 const openViewedChat = createViewedOpener({
   current: () => beingViewed.value,
   friendIdOf: pid => { const fid = friendId(info.node, pid); return fid && core.friends.has(fid) ? fid : '' },

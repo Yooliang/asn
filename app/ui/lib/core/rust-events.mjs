@@ -32,7 +32,7 @@ export const RUST_EVENTS = Object.freeze({
   'asn:room': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ id, cards, note }', from: 'list', to: 'chat' },
   'asn:avatars': { origin: 'js', scope: 'all', platform: 'desktop', shape: '節點→data URL 的物件', from: 'list', to: 'chat,panel' },
   'asn:avatar-style': { origin: 'js', scope: 'all', platform: 'desktop', shape: '頭像風格代號', from: 'list', to: 'chat,panel' },
-  'asn:older': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ id, more, added, error? }', from: 'list', to: 'chat（一次性）' },
+  'asn:older': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ id, more, added, error?, toSeq? }', from: 'list', to: 'chat（一次性）' },
   'asn:mine-view': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ node, ok }', from: 'list', to: 'chat（一次性）' },
   'asn:attach-done': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ id, token, ok?, error? }', from: 'list', to: 'chat（一次性）' },
   'asn:panel': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ kind, key }', from: 'list', to: 'panel' },
