@@ -17,13 +17,17 @@ function makeStore() {
   }
 }
 
-export function usePerChatDraft(friendOf) {
-  const app = Vue.getCurrentInstance()?.appContext.app
+export function draftsOf(app) {
   let drafts = app && byApp.get(app)
   if (!drafts) {
     drafts = makeStore()
     if (app) byApp.set(app, drafts)
   }
+  return drafts
+}
+
+export function usePerChatDraft(friendOf) {
+  const drafts = draftsOf(Vue.getCurrentInstance()?.appContext.app)
   const draftKey = Vue.computed(() => draftKeyOf(friendOf()))
   const draft = Vue.computed({ get: () => drafts.read(draftKey.value), set: text => drafts.write(draftKey.value, text) })
   Vue.watch(() => [friendOf()?.id, draftKey.value], ([id, key], [wasId, wasKey]) => {
