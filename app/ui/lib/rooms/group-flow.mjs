@@ -9,7 +9,7 @@ const blank = () => ({
   roomId: '', roomName: '', listName: '', newName: '', members: [], addable: [], host: false, external: false, leaving: false, focusAdd: false, removing: '',
 })
 
-export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends, getRoom, logOf, reactive = x => x, web = false }) {
+export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends, getRoom, logOf, reactive = x => x, web = false, onFriends = () => {} }) {
   const state = reactive(blank())
   const reset = (over = {}) => { Object.assign(state, blank(), over) }
   const fail = e => { state.error = groupErrorText(e, [...state.choices, ...state.addable]); state.busy = false }
@@ -26,6 +26,17 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     const i = state.picks.indexOf(key)
     if (i >= 0) state.picks.splice(i, 1); else state.picks.push(key)
   }
+  const refill = (old, fresh, keep = []) => {
+    const left = new Map(fresh.map(c => [c.key, c]))
+    const kept = old.map(c => left.get(c.key) ?? (keep.includes(c.key) ? c : null)).filter(Boolean)
+    for (const c of kept) left.delete(c.key)
+    return [...kept, ...left.values()]
+  }
+  onFriends(() => {
+    const room = state.view === 'manage' ? getRoom(state.roomId) : null
+    if (state.view === 'create') state.choices = refill(state.choices, aiChoices(getFriends()), state.picks)
+    if (room) state.addable = refill(state.addable, addableAi(getFriends(), room.members))
+  })
   const createProblem = () => createError(state.name, state.picks)
   const submitCreate = () => guard(async () => {
     const err = createProblem()
