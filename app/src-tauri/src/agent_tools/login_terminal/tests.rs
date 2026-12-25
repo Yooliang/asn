@@ -1,4 +1,5 @@
 use super::*;
+use crate::nowin::NoWindow;
 use std::os::unix::fs::PermissionsExt;
 
 fn script(dir: &Path, file: &str, body: &str) -> PathBuf {
@@ -6,7 +7,7 @@ fn script(dir: &Path, file: &str, body: &str) -> PathBuf {
     let draft = dir.join(format!("{file}.draft"));
     std::fs::write(&draft, format!("#!/bin/sh\n{body}\n")).unwrap();
     std::fs::set_permissions(&draft, std::fs::Permissions::from_mode(0o755)).unwrap();
-    assert!(Command::new("cp").arg(&draft).arg(&p).status().unwrap().success());
+    assert!(Command::new("cp").arg(&draft).arg(&p).no_window().status().unwrap().success());
     p
 }
 
