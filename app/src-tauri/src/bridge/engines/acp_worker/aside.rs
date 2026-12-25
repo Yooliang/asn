@@ -2,6 +2,7 @@ use super::*;
 use crate::bridge::engines::acp_aside::Aside;
 
 const TASKS_MAX: usize = 200;
+pub const OLD_TIMER: &str = "timer:";
 
 #[derive(Default)]
 pub struct Asides {
@@ -30,7 +31,7 @@ impl Worker {
         match a {
             Aside::Started { task, during } => {
                 let job = match during {
-                    Some(t) => s.asides.asked(&t),
+                    Some(t) => s.asides.asked(&t).or_else(|| Some(Job { id: format!("{OLD_TIMER}{t}"), text: String::new(), sender_node: String::new(), sender_agent: String::new(), no_reply: false, room: false })),
                     None => s.running_job.clone(),
                 };
                 let Some(job) = job.filter(|_| s.asides.asked(&task).is_none()) else { return };
@@ -43,7 +44,16 @@ impl Worker {
                 if task.is_none() && !s.running {
                     s.turn_grant.clear();
                 }
-                s.asides.now = task.and_then(|t| s.asides.asked(&t));
+                s.asides.now = task.and_then(|t| s.asides.asked(&t)).filter(|j| !j.id.starts_with(OLD_TIMER));
+            }
+            Aside::Timer { task, on } => {
+                let asked_by = s.asides.asked(&task).map(|j| j.id).filter(|_| on);
+                if on && asked_by.is_none() {
+                    return;
+                }
+                if self.i.events.send(EngineEvent::Timer { task, asked_by }).is_err() {
+                    self.log("定時工作是誰交代的沒有記到");
+                }
             }
             Aside::Said { task, text } => {
                 let job = s.asides.asked(&task);

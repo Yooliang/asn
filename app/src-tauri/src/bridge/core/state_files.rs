@@ -41,6 +41,7 @@ impl Core {
         if let Some(e) = &st.error {
             self.log.line(&format!("pending.json unreadable, ignored: {e}"));
         }
+        self.timers = pending::load_timers(&self.pending_file());
         let n = st.pending.iter().filter(|p| p.state == State::Notified).count();
         if !st.pending.is_empty() || !st.last.is_empty() || st.dropped > 0 {
             self.log.line(&format!("pending restored: {} (waiting {}, notified {}), lastRequester {}, expired/invalid dropped {}", st.pending.len(), st.pending.len() - n, n, st.last.len(), st.dropped));
@@ -148,6 +149,9 @@ impl Core {
                 let ids: Vec<&String> = self.pending.iter().filter(|p| p.state == State::Held && self.held_auth.contains(&p.id)).map(|p| &p.id).collect();
                 snap["heldAuth"] = json!(ids);
             }
+        }
+        if !self.timers.is_empty() {
+            snap["timers"] = self.timers.iter().map(|(t, p)| json!({ "task": t, "mail": pending::to_record(p) })).collect();
         }
         if !self.ack_retry.is_empty() {
             snap["ackRetry"] = json!(self.ack_retry);

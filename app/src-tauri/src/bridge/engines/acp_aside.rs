@@ -3,6 +3,7 @@ use serde_json::Value;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Aside {
     Started { task: String, during: Option<String> },
+    Timer { task: String, on: bool },
     Running(Option<String>),
     Said { task: String, text: String },
 }
@@ -77,7 +78,12 @@ impl Talk {
                 vec![Aside::Running(task)]
             }
             (_, "scheduled_task_created") if !std::mem::take(&mut self.scheduling) => vec![],
-            (_, "task_backgrounded" | "scheduled_task_created") => started(str_at(params, "/update/task_id"), self.turn_task(&self.now)),
+            (_, "scheduled_task_created") if !str_at(params, "/update/task_id").is_empty() => {
+                let task = str_at(params, "/update/task_id");
+                [started(task, self.turn_task(&self.now)), vec![Aside::Timer { task: task.into(), on: true }]].concat()
+            }
+            (_, "scheduled_task_deleted") => vec![Aside::Timer { task: str_at(params, "/update/task_id").into(), on: false }],
+            (_, "task_backgrounded") => started(str_at(params, "/update/task_id"), self.turn_task(&self.now)),
             (_, "scheduled_task_fired") => started(str_at(params, "/update/subagent_id"), Some(str_at(params, "/update/task_id").into())),
             (_, "subagent_spawned") => match str_at(params, "/update/parent_prompt_id") {
                 "" => vec![],

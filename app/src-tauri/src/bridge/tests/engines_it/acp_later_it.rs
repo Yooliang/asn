@@ -38,3 +38,25 @@ async fn _7971_群組交代的_結果貼回群組_不用回的信_結果也不�
     h.wait("收完", |_| true).await;
     assert!(replies_to(&h, 3).is_empty(), "{:?}", h.fr.sent());
 }
+
+#[tokio::test]
+async fn _8000_定時是誰交代的_重開後還記得_不用回的不寄_取消的刪掉() {
+    let (mut h, _dir) = grok("Gemini").await;
+    h.put_pull(to_agent(1, "Gemini", "@@TIMER 每日")).await;
+    h.put_pull(mail(2, json!({"to_agent": "Gemini", "expects_reply": false, "body": "@@TIMER 悄悄"}))).await;
+    h.put_pull(to_agent(3, "Gemini", "@@TIMER 取消掉")).await;
+    room_for(&h, vec![(2, "@@TIMER 群組的")]);
+    h.core.pull_rooms(now()).await;
+    h.wait("都排好了", |h| replies_to(h, 1).len() == 1 && replies_to(h, 3).len() == 1 && room_bodies(h).len() == 1).await;
+    h.put_pull(to_agent(4, "Gemini", "@@UNTIMER 取消掉")).await;
+    h.wait("取消了", |h| replies_to(h, 4).len() == 1).await;
+    h.restart().await;
+    for (n, what) in [(5, "每日"), (6, "悄悄"), (7, "取消掉"), (8, "群組的")] {
+        h.put_pull(mail(n, json!({"to_agent": "Gemini", "from_node": "PC9", "from_agent": "別人", "expects_reply": true, "body": format!("@@FIRE {what}")}))).await;
+    }
+    h.wait("四次都跑完", |h| (5..9).all(|n| replies_to(h, n).len() == 1) && room_bodies(h).len() == 2).await;
+    assert_eq!(replies_to(&h, 1).len(), 2, "{:?}", h.fr.sent());
+    assert!(replies_to(&h, 1)[1].ends_with("每日的結果"), "{:?}", replies_to(&h, 1));
+    assert_eq!(room_bodies(&h)[1], "群組的的結果");
+    assert!(replies_to(&h, 2).is_empty() && replies_to(&h, 3).len() == 1, "{:?}", h.fr.sent());
+}

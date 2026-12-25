@@ -202,6 +202,11 @@ pub fn load_state(file: &Path, now: u64, keep_ms: u64) -> Loaded {
     out
 }
 
+pub fn load_timers(file: &Path) -> Vec<(String, Pending)> {
+    let data: Value = std::fs::read(file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    data["timers"].as_array().into_iter().flatten().filter_map(|r| Some((r["task"].as_str()?.to_string(), from_record(&r["mail"])?))).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
