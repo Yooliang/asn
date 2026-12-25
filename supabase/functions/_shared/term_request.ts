@@ -16,6 +16,7 @@ export const HASH_RE = /^[0-9a-f]{64}$/;
 const TERM_ID_RE = /^[A-Za-z0-9_-]{1,16}$/;
 
 const ERROR_TEXT: Record<string, string> = {
+  internal: "伺服器暫時有問題，請稍後再試",
   forbidden: "只有使用者本人（簽章）能確認終端請求",
   not_found: "找不到這筆請求（已處理、已過期或不是你的）",
   bad_request: "資料格式不對",
@@ -27,8 +28,9 @@ const ERROR_TEXT: Record<string, string> = {
   no_viewer: "目前沒有能顯示這種提示的設備在線",
   bad_cipher: "密文格式不對",
   already_answered: "這筆請求已經回覆過了",
+  clock_off: "這台設備的時間不準",
 };
-const STATUS: Record<string, number> = { forbidden: 403, not_found: 404, bad_request: 400, bad_choice: 400, hash_mismatch: 409, busy: 409, rate_limited: 429, unsupported: 409, no_viewer: 409, already_answered: 409 };
+const STATUS: Record<string, number> = { internal: 500, forbidden: 403, not_found: 404, bad_request: 400, bad_choice: 400, hash_mismatch: 409, busy: 409, rate_limited: 429, unsupported: 409, no_viewer: 409, already_answered: 409 };
 export const fail = (code: string): Reply => ({ status: STATUS[code] ?? 400, body: { error: code, detail: ERROR_TEXT[code] ?? code } });
 
 const call = rpcCall(fail, true);
