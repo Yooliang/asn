@@ -164,6 +164,14 @@ test('兩邊的回答結尾都是問句：自動問到第三次，第四次照�
   expect(r.ran[3]?.[5]).toContain('還有別的事嗎？')
 })
 
+test('對方一直問、這邊都直接回答：不算來回，之後要問照樣問得出去', OPT, async ($, on) => {
+  const r = await rig($, on)
+  for (const n of [1, 2, 3, 4]) await asksBack($, `t${n}`, 'W/甲', '（對方在問）這樣可以嗎？', '可以')
+  await asksBack($, 't5', 'W/甲', '（對方在問）這樣可以嗎？', '要用 A 還是 B？')
+  expect(replies(r.ran).map(x => x[2])).toEqual([false, false, false, false, true])
+  expect(r.ran.map(a => a[5]).join('')).not.toContain('先停在這裡')
+})
+
 test('新版第三行：寄到行內位址、帶行內 id', OPT, async ($, on) => {
   const r = await rig($, on)
   await $.turn.start({ text: `[RELAY 來信] trust=member from=A/B to=C id=${ID} engine=claude reply=yes
