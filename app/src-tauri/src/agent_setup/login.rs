@@ -67,7 +67,6 @@ pub trait Phone {
 pub trait LoginEngine {
     fn exe(&self) -> PathBuf;
     fn args(&self) -> Vec<&'static str>;
-    /// 這一行輸出裡的登入網址（必須是官方網域的 https）
     fn find_url(&self, line: &str) -> Option<String>;
     fn invalid_code_hint(&self, line: &str) -> bool;
     fn failure_words(&self, _line: &str) -> Option<&'static str> {
@@ -262,12 +261,10 @@ fn one_round(eng: &dyn LoginEngine, sp: &dyn Spawner, phone: &dyn Phone, lim: &L
         return Round::Done(Outcome::NeedTerminal("辨認不到登入網址，請在這台電腦上登入".to_string()));
     };
 
-    // 2. 把網址送到手機，等本人貼回授權碼。授權碼不完整時（#2954）登入程序不會結束，回到這一步用同一個網址再要一次
     report(Step::UrlSent);
     let mut said = Said::default();
     let mut tries = 0;
     let code = loop {
-        // 整個登入不超過 total：給手機的時間要預留寫入授權碼後等程序結束的那一段
         let remaining = lim.total.saturating_sub(started.elapsed()).saturating_sub(lim.exit_wait);
         if remaining.is_zero() {
             proc.kill_tree();
@@ -304,7 +301,6 @@ fn one_round(eng: &dyn LoginEngine, sp: &dyn Spawner, phone: &dyn Phone, lim: &L
         }
         report(Step::CodeSent);
 
-        // 4. 等它結束
         match wait_after_code(eng, proc.as_mut(), lim, &mut said) {
             Waited::Exited(code) => break code,
             Waited::Incomplete { original, chars } => {
@@ -365,7 +361,6 @@ enum Waited {
     TimedOut,
 }
 
-/// 寫完授權碼後等結果：一邊收輸出一邊等，因為「授權碼不完整」那句之後程序不會結束
 fn wait_after_code(eng: &dyn LoginEngine, proc: &mut dyn LoginProc, lim: &Limits, said: &mut Said) -> Waited {
     let deadline = Instant::now() + lim.exit_wait;
     loop {
