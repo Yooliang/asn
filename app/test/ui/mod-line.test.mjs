@@ -19,7 +19,7 @@ test('各 state 的畫面文字', () => {
   assert.equal(modStatusLine({ state: 'installed', version: 'v1.2.3' }), '已安裝 v1.2.3，ASN 更新時會一起更新', '版本已帶 v 不重複')
   assert.equal(modStatusLine({ state: 'checking' }), '正在檢查…')
   assert.equal(modStatusLine({ state: 'no_claude' }), '這台電腦沒有 Claude，裝好 Claude 後重新開啟 ASN 會自動安裝')
-  assert.equal(modStatusLine({ state: 'removed' }), '外掛已被移除，ASN 不會自動重裝。沒有它，夥伴的回答可能送不到手機和對話視窗')
+  assert.equal(modStatusLine({ state: 'removed' }), '外掛已被移除，夥伴的回答可能送不到手機和對話視窗')
   assert.equal(modStatusLine({ state: 'failed', reason: 'spawn ENOENT' }), '安裝沒有成功，重新開啟 ASN 會再試一次')
   assert.equal(modStatusLine({ state: 'update_failed', reason: 'x' }), '更新沒有成功，重新開啟 ASN 會再試一次')
 })

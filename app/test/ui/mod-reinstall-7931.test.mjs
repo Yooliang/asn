@@ -38,7 +38,7 @@ test('按「裝回來」：先寫正在安裝，裝好說開著的夥伴要重�
   assert.deepEqual(calls.filter(c => c[0] === 'claude_mod_check'), [['claude_mod_check', { again: true }]], '連按只裝一次')
   done({ state: 'installed', version: '1.2.3' })
   await going
-  assert.equal(line(), '已安裝 v1.2.3，ASN 更新時會一起更新。開著的夥伴要重開視窗才會接上')
+  assert.equal(line(), '已安裝 v1.2.3。開著的夥伴要重開視窗才會接上')
   await acc.refreshMod()
   assert.match(line(), /外掛已被移除/, '再打開設定頁，照電腦端當下的答案')
 })
