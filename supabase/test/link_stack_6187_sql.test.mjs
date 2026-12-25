@@ -94,3 +94,18 @@ test('#6187 整疊：旗標全關時，憑證動作回 404、身分回應不多�
   await w.ok('web_logout_all', post(browser))
   assert.deepEqual(inner, [])
 })
+
+test('#5162 兩人對話開著：信寫在對話裡、下行沒有內文可推，連線照樣敲一聲叫電腦來收，寄信與發言兩條路都有；旗標沒開就不敲', { skip }, async t => {
+  const { w, join } = await stack(t)
+  await w.db.query(`select public.asn_relay_dm_rooms_set(p_user => '${U1}', p_on => true)`)
+  const [ph, desk] = [await join(phone), await join(pc)]
+  const bells = ws => said(ws, 'bell').map(f => f.kind)
+  await w.ok('send', post(phone, { to_node: PC, to_agent: 'p01', body: '寄一封', as_person: true, expects_reply: false }))
+  assert.deepEqual([bells(desk), said(desk, 'msg'), bells(ph)], [['mail'], [], []])
+  const { room } = await w.ok('pair_open', post(phone, { node: PC, agent: 'p01' }))
+  await w.ok('room_post', post(phone, { room, body: '說一句' }))
+  assert.deepEqual([bells(desk), bells(ph)], [['mail', 'mail'], []])
+  await w.db.exec(`update relay.tenants set features = features - 'link_push' where owner_user = '${U1}'`)
+  await w.ok('room_post', post(phone, { room, body: '再一句' }))
+  assert.deepEqual(bells(desk), ['mail', 'mail'])
+})

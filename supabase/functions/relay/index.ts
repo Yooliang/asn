@@ -83,7 +83,7 @@ import { CLOUD_CHANNEL_ACCOUNT_ACTIONS, handleCloudChannelAccountAction, handleC
 import { handleTts, TtsLimiter, ttsVoicesResponse } from "../_shared/tts.ts";
 import { type LinkInternalDeps, linkInternalEnabled, revokeLink, revokeLinks } from "../_shared/link_internal.ts";
 import { type LinkCaller, linkCallerRejected, serveRelay } from "../_shared/link_uplink.ts";
-import { askNode, linkCommandOf, linkPushWanted, type LinkRef, pushCommand, pushDownlink } from "../_shared/link_push.ts";
+import { askNode, linkBellOnly, linkCommandOf, linkPushWanted, type LinkRef, pushCommand, pushDownlink, pushMailBell } from "../_shared/link_push.ts";
 import { handleLinkToken, LINK_PER_HOUR, LINK_PER_MINUTE, linkDisabledResponse, linkEnabled } from "../_shared/link_token.ts";
 import { handlePresenceToken, PRESENCE_PER_HOUR, PRESENCE_PER_MINUTE, presenceDisabledResponse, presenceEnabled } from "../_shared/presence_token.ts";
 import { announceWebLogin, DEVICE_WEB_ACTIONS, gateWebRequest, handleDeviceWebAction, handleWebAction, memoVerify, registerWebLogin, sessionIdOfToken, WEB_FORBIDDEN, WEB_HEADER, webCredentialCheck, webCredentialTokens, webOrigins, webPreflight, webRequestInfo, webWriteBlocked, type WebDeps, withWebCors } from "../_shared/web_session.ts";
@@ -115,6 +115,7 @@ async function ring(topic: string, payload: Record<string, unknown> = {}, ref?: 
   if (linkInternalEnabled(linkDeps.env) && linkPushWanted(payload, ref)) signal.background(pushDownlink({ room: roomDeps(), link: linkDeps }, topic, ref));
   const cmd = linkCommandOf(payload, ref);
   if (cmd && linkInternalEnabled(linkDeps.env)) signal.background(pushCommand({ rpc, link: linkDeps }, topic, cmd));
+  if (linkInternalEnabled(linkDeps.env) && linkBellOnly(payload, ref)) signal.background(pushMailBell({ rpc, link: linkDeps }, topic));
 }
 
 // deno-lint-ignore no-explicit-any
