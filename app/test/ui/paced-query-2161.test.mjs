@@ -51,7 +51,7 @@ async function boot({ visible = true, launchersFail = null } = {}) {
     sess, ui, info: { shot: false }, setInterval: add(true), setTimeout: add(false),
     refreshKnown: async () => {}, replaceFlow: { load: async () => { n.candidates++ } },
     launchApi: { launchers: async () => { n.launchers++; if (launchersFail?.on) throw new Error('launchers HTTP 403 forbidden'); return {} } },
-    splitMachines: () => ({ launchers: {}, machines: {} }), remoteLaunchers: {}, remoteMachines: {},
+    splitMachines: () => ({ launchers: {}, machines: {} }), remoteLaunchers: {}, remoteMachines: {}, launchersSeen: {},
     roomPollCounter: { hit() {} }, roomBells: { noteRefresh() {} }, hub: { refresh: async () => { n.rooms++ }, read: async () => {} },
     cardGate: async () => new Set(), openedRooms: new Set(), chatShownId: async () => false, sync() {}, pushLog() {},
     panelItem: () => true, normalizeCatKey: k => k, panelTabId: k => `panel:${k}`, openChatTab: () => ({}), enterChatPane: () => {}, pane: {}, heldForKey: () => false,

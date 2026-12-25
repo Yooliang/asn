@@ -10,17 +10,22 @@ import { createWebLogin } from './web-login.mjs'
 import { createIdleWatch } from './web-idle-watch.mjs'
 import { browserPage } from '../../shells/web-page.mjs'
 import { cleanedChatUrl, takeChatLink } from './web-chat-link.mjs'
+import { takeOpenedOutside } from './in-app-browser.mjs'
 
 const hooks = {}
 const idle = typeof document === 'undefined' ? null : createIdleWatch({ session: webSession })
 const backend = createBackend({ base: config.RELAY_URL, session: webSession, prepare: async action => { await idle?.check(); await hooks.login?.prepare(action) }, onSignedOut: () => hooks.login?.expireFromBackend(), onPin: data => hooks.login?.pinFromBackend(data), uplink: () => hooks.services?.link.uplink() ?? null })
 const login = typeof document === 'undefined' ? null : createWebLogin({ session: webSession, base: config.RELAY_URL, anon: config.ANON_KEY, fetchFn: (...a) => globalThis.fetch(...a), page: browserPage(), backend, idle })
 hooks.login = login
-const host = createWebHost({ backend, auth: login, version: config.WEB_VERSION, base: config.RELAY_URL, releases: createSiteReleases({ base: config.RELAY_URL, anon: config.ANON_KEY }) })
+const latestWebVersion = async () => (await import(`/vendor/web-config.mjs?at=${Date.now()}`)).WEB_VERSION
+const host = createWebHost({ backend, auth: login, version: config.WEB_VERSION, latest: latestWebVersion, reload: () => globalThis.location.reload(), base: config.RELAY_URL, releases: createSiteReleases({ base: config.RELAY_URL, anon: config.ANON_KEY }) })
 setHost(host)
 idle?.start({ readMinutes: () => host.invoke('auth_web_idle_get'), lock: login.lock, opened: login.pinOpened })
 if (typeof document !== 'undefined') hooks.services = createWebServices({ backend, session: webSession, base: config.RELAY_URL, anon: config.ANON_KEY, version: config.WEB_VERSION, screen: pageScreen, emit: host.emit })
 if (typeof document !== 'undefined') {
   const page = browserPage()
+  page.onStorage(login.storageChanged)
+  page.onOnline(login.networkBack)
   takeChatLink({ search: page.search(), storage: page.session, replace: () => page.clean(cleanedChatUrl({ pathname: page.pathname(), search: page.search(), hash: page.hash() }), page.state()) })
+  takeOpenedOutside({ search: page.search(), storage: page.session, replace: rest => page.clean(`${page.pathname()}${rest}${page.hash()}`, page.state()) })
 }

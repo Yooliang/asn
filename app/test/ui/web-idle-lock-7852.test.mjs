@@ -94,6 +94,14 @@ test('#7852 後台回得慢：時間一到先遮住畫面，等的時候什麼�
   w.late(); await settle(); w.late(); await settle(); assert.ok(w.locked())
 })
 
+test('#7852 鎖的途中別的分頁先清掉登入：照樣停在「已鎖住」，不會變成「已登出」', async () => {
+  const w = open({ answer: () => new Promise(() => {}) }); await w.boot(); w.clock.t += 5 * HOUR
+  w.fire('pointerdown'); await settle()
+  w.storage.removeItem(CREDENTIAL_KEY); w.login.storageChanged({ key: CREDENTIAL_KEY, newValue: null })
+  assert.equal(w.login.status().reason, ''); assert.equal(w.reloads, 0)
+  w.late(); await settle(); assert.ok(w.locked()); assert.equal(w.login.status().reason, LOCK_NOTICE)
+})
+
 test('#7852 沒有上次使用的紀錄時，看憑證上次用到什麼時候：太久就鎖，不久就放行', async () => {
   const at = async hours => { const w = open(); await w.boot(); w.storage.removeItem(WEB_USED_KEY); w.clock.t += hours * HOUR; const next = open({ storage: w.storage, clock: w.clock, signedIn: false }); await next.boot(); return next }
   const old = await at(5); assert.equal(old.session.signedIn(), false); assert.equal(old.login.status().reason, LOCK_NOTICE)
