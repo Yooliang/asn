@@ -201,7 +201,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     const err = postError(text, { signedIn: true, identity: ident })
     if (err) { st.note = err; return false }
     const reply = Number.isInteger(opts?.replySeq) && opts.replySeq > 0 ? { reply_to: opts.replySeq } : {}
-    const key = postKeyOf(id, text, reply)
+    const key = opts?.clientId ?? postKeyOf(id, text, reply)
     try {
       const r = await api.post({ room: id, body: text, ...(ident.agent ? { from_agent: ident.agent } : {}), ...reply, client_id: key })
       unsent.delete(id)

@@ -9,7 +9,7 @@ const [RETRY, REMOVE] = PEND_ACTS
 export const UNSENT_ACTS = Object.freeze([RETRY, Object.freeze({ key: 'edit', label: '修改' }), REMOVE])
 
 export const createPostText = ({ hub, getCore }) => async (id, text, opts) => {
-  if (isRoomChat(id)) return (await hub.post(roomIdOf(id), text, { replySeq: opts?.replySeq })) ? { ok: true } : { ok: false, error: hub.st.note }
+  if (isRoomChat(id)) return (await hub.post(roomIdOf(id), text, { replySeq: opts?.replySeq, clientId: opts?.clientId })) ? { ok: true } : { ok: false, error: hub.st.note }
   const r = await getCore().send(id, text, { ...opts, keep: true })
   if (r.ok) return r
   console.info('[ASN] send failed', r.error)
