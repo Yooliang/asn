@@ -26,7 +26,7 @@ pub fn grok_home() -> PathBuf {
     crate::envc::get_os("ASN_GROK_HOME").map(PathBuf::from).unwrap_or_else(crate::identity::home_dir)
 }
 fn auth_path(home: &Path) -> PathBuf {
-    home.join(".grok").join(AUTH)
+    login_dir(home).join(AUTH)
 }
 fn store_root(home: &Path) -> PathBuf {
     home.join(".asn").join("grok-accounts")
@@ -88,7 +88,29 @@ pub fn current_login(home: &Path) -> Option<GrokAccount> {
     Some(GrokAccount { email, current: true, saved })
 }
 
-/// 把目前登入整檔存進帳號庫（已在庫就覆蓋成最新）
+pub fn login_dir(home: &Path) -> PathBuf {
+    home.join(".grok")
+}
+
+pub fn login_state(home: &Path) -> crate::claude_login::Login {
+    use crate::claude_login::Login;
+    let bytes = match std::fs::read(auth_path(home)) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Login::NotLoggedIn,
+        Err(e) => return Login::Unreadable(format!("打不開（{}）", e.kind())),
+    };
+    match email_of_auth(&bytes) {
+        Some(email) => Login::In(email),
+        None if serde_json::from_slice::<serde_json::Map<String, Value>>(&bytes).is_ok() => Login::NotLoggedIn,
+        None => Login::Unreadable("檔案格式不對".into()),
+    }
+}
+
+pub fn list_with_login(home: &Path) -> Vec<GrokAccount> {
+    let unsaved = current_login(home).filter(|a| !a.saved);
+    unsaved.into_iter().chain(list(home)).collect()
+}
+
 pub fn save_current(home: &Path) -> Result<GrokAccount, String> {
     let bytes = read_auth(home).ok_or("Grok 目前沒有登入")?;
     let email = email_of_auth(&bytes).ok_or("目前登入的資料裡沒有 email，無法加入")?;
@@ -189,7 +211,10 @@ pub fn local_list() -> Vec<GrokAccount> {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     list(&grok_home())
 }
-/// 遠端切換用
+pub fn report_list() -> Vec<GrokAccount> {
+    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    list_with_login(&grok_home())
+}
 pub fn local_switch(email: &str) -> Result<SwitchOutcome, String> {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     switch_to(&grok_home(), email)
