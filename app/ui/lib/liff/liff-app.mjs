@@ -6,6 +6,7 @@ import { createRoomHub } from '../rooms/room-hub.mjs'
 import { recallCards } from '../rooms/card-submit.mjs'
 import { createPacedQuery } from '../core/paced-query.mjs'
 import { createSendAttachTo } from '../photo/attach-send.mjs'
+import { failWithName } from '../photo/photo.mjs'
 import { messageText } from '../notice/notify.mjs'
 import { NARROW_CHAT_PANE_PROPS } from '../roster/narrow-chat-view.mjs'
 import { AsnButton, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
@@ -163,7 +164,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     const id = state.room
     state.bar = null
     const r = await attachTo(roomChatId(id), item, caption, done)
-    if (r?.ok === false) fail(id, 'send_failed', r.error)
+    if (r?.ok === false) fail(id, 'send_failed', failWithName(item?.name, r.error))
     return r?.ok !== false
   }
   const cardSubmit = (reqId, submit) => hub.cardSubmit(state.room, reqId, submit === true)

@@ -238,6 +238,8 @@ export async function sendInOrder(items, sendOne, onStep = () => {}, max = PICK_
   return { sent, failed, skipped: list.length - todo.length, unit: list.every(isPhotoItem) ? '張' : '個' }
 }
 
+export const failWithName = (name, error) => (name ? `${name}（${error}）` : error)
+
 export const allNoted = ({ failed, skipped }) => failed.length > 0 && !(skipped > 0) && failed.every(f => f.noted === true)
 
 export const queueStepText = (i, n) => (n > 1 ? `傳送中 ${i + 1}／${n}…` : '處理中…')
@@ -247,6 +249,6 @@ export function queueSummary({ sent, failed, skipped, unit = '張' }) {
   const more = skipped > 0 ? `一次最多 ${PICK_MULTI_MAX} ${unit}，另外 ${skipped} ${unit}沒有送出，請再選一次。` : ''
   if (!failed.length) return more
   if (n === 1) return failed[0].error + (more ? ' ' + more : '')
-  const list = failed.map(f => `${f.name}（${f.error}）`).join('、')
+  const list = failed.map(f => failWithName(f.name, f.error)).join('、')
   return `${sent ? `${sent} ${unit}已傳出，` : ''}${failed.length} ${unit}沒有傳出：${list}${more ? ' ' + more : ''}`
 }
