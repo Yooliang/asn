@@ -764,6 +764,7 @@ impl Launcher {
 mod tests;
 pub(crate) mod cancel;
 mod fresh;
+mod open_titles; pub use open_titles::open_titles;
 mod late;
 mod self_verify;
 mod remember;
