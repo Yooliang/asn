@@ -26,7 +26,7 @@ function forge(secret, claims = {}) {
   const iat = now()
   const b64u = v => Buffer.from(JSON.stringify(v)).toString('base64url')
   const head = b64u({ alg: 'HS256', typ: 'JWT' })
-  const body = b64u({ asn_scope: 'link', asn_tenant: ME.tenant_id, asn_node: ME.id, iat, exp: iat + 60, ...claims })
+  const body = b64u({ asn_scope: 'link', asn_tenant: ME.tenant_id, asn_node: ME.id, jti: crypto.randomUUID(), iat, exp: iat + 60, ...claims })
   const sig = crypto.createHmac('sha256', secret).update(head + '.' + body).digest('base64url')
   return `${head}.${body}.${sig}`
 }
@@ -49,7 +49,7 @@ async function upgrade(secrets, token) {
 
 async function renew(secrets, token) {
   const ws = fakeSocket({ tenant: ME.tenant_id, node: ME.id, tokenExp: now() + 10, connExp: now() + 100 })
-  await new AccountLink(fakeState([ws]), secrets).webSocketMessage(ws, JSON.stringify({ t: 'renew', token }))
+  await new AccountLink(fakeState([ws]), workerEnv(secrets).env).webSocketMessage(ws, JSON.stringify({ t: 'renew', token }))
   return { closes: ws.closes, sent: ws.sent.map(m => JSON.parse(m).t) }
 }
 
