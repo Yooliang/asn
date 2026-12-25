@@ -23,6 +23,7 @@ pub enum RawName {
     Me,
     Onboard,
     Chats,
+    Drafts,
 }
 
 impl RawName {
@@ -31,6 +32,7 @@ impl RawName {
             "me" => Ok(RawName::Me),
             "onboard" => Ok(RawName::Onboard),
             "chats" => Ok(RawName::Chats),
+            "drafts" => Ok(RawName::Drafts),
             _ => Err(SettingsError(format!("{CODE_NAME} 存檔名稱不合格"))),
         }
     }
@@ -40,6 +42,7 @@ impl RawName {
             RawName::Me => path_in::<MeDoc>(dir),
             RawName::Onboard => path_in::<OnboardDoc>(dir),
             RawName::Chats => path_in::<ChatsDoc>(dir),
+            RawName::Drafts => path_in::<DraftsDoc>(dir),
         }
     }
 }
@@ -76,9 +79,9 @@ raw_doc!(
     OnboardDoc, "asn-onboard", 1, true, atomic::SETTINGS, true
 );
 raw_doc!(
-    /// asn-chats.json：對話快取（可從後台重建）。不 fsync；壞了退回空的、不留 `.bad-`
     ChatsDoc, "asn-chats", 0, true, atomic::STATE, false
 );
+raw_doc!(DraftsDoc, "asn-chats-drafts", 0, true, atomic::SETTINGS, false);
 
 fn bare(e: SettingsError) -> String {
     e.0
@@ -133,11 +136,8 @@ trait RawLike {
 macro_rules! raw_like {
     ($($t:ty),*) => {$(impl RawLike for $t { fn extra_mut(&mut self) -> &mut Map<String, Value> { &mut self.extra } })*};
 }
-raw_like!(MeDoc, OnboardDoc, ChatsDoc);
+raw_like!(MeDoc, OnboardDoc, ChatsDoc, DraftsDoc);
 
-/// 存整份文字（`store_save`）：只檢查 [`MAX_BYTES`]，超過整筆拒絕、原檔不動；其餘**原文照寫**（不 parse、不重新序列化、不讀舊檔、不判斷壞檔、不搬檔：整份存的內容就是畫面的全部狀態，直接蓋過去；寫入失敗時原檔不動）。
-/// 畫面的 `JSON.stringify` 遇到孤立的 surrogate 會輸出 `"\ud83d"`（孤立的半個表情符號），serde_json 讀不了這種字串，
-/// 所以這條路一律不經 serde（以前的 `store_save` 也從不解析）。錯誤是固定的白話句，不含系統原文
 pub fn save_text(dir: &Path, name: RawName, text: &str) -> Result<(), String> {
     if text.len() > MAX_BYTES {
         return Err(TOO_BIG.into());
@@ -146,6 +146,7 @@ pub fn save_text(dir: &Path, name: RawName, text: &str) -> Result<(), String> {
         RawName::Me => save_raw_in::<MeDoc>(dir, text),
         RawName::Onboard => save_raw_in::<OnboardDoc>(dir, text),
         RawName::Chats => save_raw_in::<ChatsDoc>(dir, text),
+        RawName::Drafts => save_raw_in::<DraftsDoc>(dir, text),
     }
     .map_err(bare)
 }
@@ -161,6 +162,7 @@ pub fn patch_json(dir: &Path, name: RawName, patch: Map<String, Value>) -> Resul
         RawName::Me => merge::<MeDoc>(dir, patch),
         RawName::Onboard => merge::<OnboardDoc>(dir, patch),
         RawName::Chats => merge::<ChatsDoc>(dir, patch),
+        RawName::Drafts => merge::<DraftsDoc>(dir, patch),
     }
     .map_err(bare)
 }
