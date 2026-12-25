@@ -5,7 +5,7 @@ import { parseMentions, unmatchedMentions } from "./rooms.ts";
 import { visibleName } from "./visible_name.ts";
 
 const RL = "\u202e", Z = "\u200b";
-const PROBES: { blank: string[]; same: string[] } = JSON.parse(Deno.readTextFileSync(new URL("../../../app/test/fixtures/visible-names.json", import.meta.url)));
+const PROBES: { blank: string[]; same: string[] } = JSON.parse(Deno.readTextFileSync(new URL("./visible_name_cases.json", import.meta.url)));
 
 Deno.test("看不見的字：拿掉後是空的就當沒填；表情與從右往左的文字照原樣（#8044）", () => {
   for (const n of PROBES.blank) {

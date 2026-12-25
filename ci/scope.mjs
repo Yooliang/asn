@@ -97,6 +97,7 @@ export const RUST_READS = [
   'supabase/functions/_shared/login_link_cases.json',
   'supabase/functions/_shared/reserved_sender_cases.json',
   'supabase/functions/_shared/term_view_contract.json',
+  'supabase/functions/_shared/visible_name_cases.json',
   'supabase/functions/_shared/waiting_notice.ts',
   'supabase/migrations/20261107110000_term_views.sql',
   'supabase/migrations/20261215080000_perm_req_window_ask.sql',

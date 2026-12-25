@@ -147,7 +147,7 @@ mod tests {
 
     #[test]
     fn 看不見的字_拿掉後是空的就當沒有_跟畫面和後台同一組() {
-        let probes: serde_json::Value = serde_json::from_str(include_str!("../../../test/fixtures/visible-names.json")).unwrap();
+        let probes: serde_json::Value = serde_json::from_str(include_str!("../../../../supabase/functions/_shared/visible_name_cases.json")).unwrap();
         for n in probes["blank"].as_array().unwrap() {
             assert_eq!(visible_name(n.as_str().unwrap()), "", "{n}");
         }

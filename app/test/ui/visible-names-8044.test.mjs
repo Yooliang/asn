@@ -9,7 +9,7 @@ import { emptyRowView } from '../../ui/lib/rooms/collab.mjs'
 import { checkName } from '../../ui/lib/onboard/onboard.mjs'
 import { mentionTargets } from '../../ui/lib/chat/mention.mjs'
 
-const RL = '\u202e', Z = '\u200b', PROBES = JSON.parse(fs.readFileSync(new URL('../fixtures/visible-names.json', import.meta.url), 'utf8')), BLANK = PROBES.blank
+const RL = '\u202e', Z = '\u200b', PROBES = JSON.parse(fs.readFileSync(new URL('../../../supabase/functions/_shared/visible_name_cases.json', import.meta.url), 'utf8')), BLANK = PROBES.blank
 
 test('#8044：看不見的字先拿掉，拿掉後是空的就當沒有名字', () => {
   assert.equal(visibleName(`王小明${RL}abc`), '王小明abc')
