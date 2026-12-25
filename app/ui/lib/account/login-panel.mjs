@@ -62,7 +62,7 @@ export const LoginPanel = {
 
 export const OtherAccountAutoPanel = {
   components: { AsnOtherAccountAuto },
-  props: { layout: { type: String, default: 'split' } },
+  props: { layout: { type: String, default: 'split' }, locked: { type: Boolean, default: false } },
   setup() {
     const { ref, onMounted } = globalThis.Vue
     const shown = ref(false)
@@ -76,10 +76,9 @@ export const OtherAccountAutoPanel = {
     })
     return { shown, on: auto.on, busy: auto.busy, msg: auto.msg, toggle: auto.toggle }
   },
-  template: `<asn-other-account-auto v-if="shown" :layout="layout" :value="on" :busy="busy" :msg="msg" @toggle="toggle"></asn-other-account-auto>`,
+  template: `<asn-other-account-auto v-if="shown" :layout="layout" :locked="locked" :value="on" :busy="busy" :msg="msg" @toggle="toggle"></asn-other-account-auto>`,
 }
 
-// 登出鈕：獨立放在設定第一頁最下面，與其他項目隔開；只在已登入時出現
 export const LogoutPanel = {
   components: { ...UI_KIT },
   props: { autostart: { type: Boolean, default: true }, beforeLogout: { type: Function, default: null } },

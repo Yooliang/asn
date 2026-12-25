@@ -75,12 +75,34 @@ fn 登入的是別人_還沒認領成功_帳號設定不讀不寫_也要回登�
 }
 
 #[test]
+fn 認領出錯_不是本人就先回登入畫面_錯誤照樣回報() {
+    let d = tempfile::tempdir().unwrap();
+    let d = d.path();
+    let (a, b) = (signed_in(d, "a@example.com"), signed_in(d, "b@example.com"));
+    after_claim(d, &owner_of(&a), Ok(json!({}))).unwrap();
+    let run = |auth: &AuthState, bound: Result<BindOutcome, String>, reopen| {
+        let went = std::cell::Cell::new(false);
+        let out = tauri::async_runtime::block_on(settle(d, auth, bound, reopen, || async { went.set(true) }));
+        (went.get(), out.map(|o| o.state))
+    };
+    fn err<T>() -> Result<T, String> {
+        Err("連不上".into())
+    }
+    assert_eq!(run(&b, err(), Some(true)), (true, err()));
+    assert_eq!(run(&a, err(), Some(true)), (false, err()), "本人斷線：只報錯，不回登入畫面");
+    assert_eq!(run(&b, err(), None), (false, err()));
+    let claimed = |state| Ok(BindOutcome { state, note: String::new(), restart_failed: None });
+    assert_eq!(run(&a, claimed("other_account"), Some(true)), (true, Ok("other_account")));
+    assert_eq!(run(&a, claimed("claimed"), Some(true)), (false, Ok("claimed")));
+}
+
+#[test]
 fn 認領的結果都先對過上次是誰_四個帳號設定指令先看是不是本人() {
     let bind = body_of("bind_this");
     assert!(bind.contains("switch::after_claim(") && !bind.contains("claim_outcome("));
     let entry = body_of("auth_bind");
-    assert!(entry.contains("reopen == Some(true) && switch::back_to_login(&app.data_dir, &auth, &out)"));
-    assert!(entry.find("switch::reopen_at_login(").unwrap() < entry.find("out?").unwrap(), "先回登入畫面再報錯");
+    assert!(entry.contains("let bound = bind_this(&app, &auth).await;"), "認領的錯誤要交給 settle，不能先回報");
+    assert!(entry.contains("switch::settle(&app.data_dir, &auth, bound, reopen, || switch::reopen_at_login(&app, &handle))"));
     for cmd in ["auth_device_prefs_get", "auth_device_prefs_set", "auth_chat_pins_get", "auth_chat_pins_set"] {
         assert_eq!(body_of(cmd).lines().nth(1).unwrap().trim(), "switch::own(&app.data_dir, &auth)?;", "{cmd}");
     }

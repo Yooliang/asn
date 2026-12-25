@@ -221,6 +221,24 @@ test('#6049 標註完按傳送失敗：輸入框已經有新打的字就不蓋�
   assert.equal(vm.draft, '', '成功就不把說明還回輸入框')
 })
 
+test('#7457 標註時把說明清掉：只送圖，輸入框的字留著；沒清掉就跟著圖送出、輸入框清空', async t => {
+  const w = await open(t)
+  t.after(stubCanvas(w.m))
+  const vm = w.m.container._vnode.component.subTree.component.proxy
+  const blob = new Blob(['x'], { type: 'image/png' })
+  vm.draft = '這句不要當說明'
+  vm.annot = { blob, name: 'shot.png', busy: false, msg: '' }
+  await vm.annotDone({ blob, caption: '' })
+  await waitFor(() => w.calls.length === 1, { what: '圖發出去' })
+  assert.equal(w.calls[0].caption, '')
+  assert.equal(vm.draft, '這句不要當說明')
+  vm.annot = { blob, name: 'shot2.png', busy: false, msg: '' }
+  await vm.annotDone({ blob, caption: '這句不要當說明' })
+  await waitFor(() => w.calls.length === 2, { what: '第二張發出去' })
+  assert.equal(w.calls[1].caption, '這句不要當說明')
+  assert.equal(vm.draft, '')
+})
+
 test('#6049 傳到一半換到別的對話：別人的對話看不到這則，換回來還在', async t => {
   const w = await open(t)
   await w.pick([fileOf('給一號.txt')])

@@ -30,7 +30,7 @@
   1. 不是 Windows（Windows 永遠要視窗驗證；在 Windows 上建資料夾加環境變數也繞不過）；
   2. 執行 `asn-cli` 的環境有 `ASN_CLI_UNATTENDED=1`（也認 true／yes／on）。注意是 **cli 這一側**的環境（cron 的 crontab、腳本的 export、代理的環境），不是 systemd 單元的環境；
   3. `<ASN_HOME>/inbox` 資料夾存在（跑過 `asn-bridge run --inbox` 才有，代表這台確實是收件匣節點）。
-  - 放行範圍：`asn-cli send`（`--to`、`--room` 兩種，群組發言就是 `send --room`）與 `asn-cli room`（查群組）。`recv` 不開放（免得和橋搶信，收信用 `asn-cli inbox` 讀本機檔案）。
+  - 放行範圍：`asn-cli send`（`--to`、`--room` 兩種，群組發言就是 `send --room`）與 `asn-cli room`（查群組、`confirm-request`／`confirm-status` 請主持人確認與查放行）。`recv` 不開放（免得和橋搶信，收信用 `asn-cli inbox` 讀本機檔案）。
   - 寄件視窗名：只取 `ASN_INBOX_NAME`，沒設就是節點代號；命令列沒有任何參數能改（`--from-agent` 照舊是不認得的參數）。若行程鏈上找得到 Claude 視窗，仍以該視窗為準，不會被收件匣名蓋掉。
   - 其餘規則不變：信頭由後端依金鑰與 `from_agent` 帶出、信任一律 member；寄給成員仍要 `--reply`／`--no-reply`；寄信不限次數（#3539 拿掉每小時上限）；不能寄給自己這個視窗名。
   - 範例：`ASN_CLI_UNATTENDED=1 asn-cli send --room <群組id> --body "大家好，我是 <節點代號>"`。測試在 `cli/tests/unattended_tests.rs`。
@@ -534,6 +534,8 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 新裝預設：全新的無視窗機器第一次 `run`（含 `--inbox`、`--respond`）時，遠端管理自動打開，與電腦版同一份判斷與標記（`first_run.rs`，沒有文件資料夾白名單那一半）。
 無視窗版是先 `login` 才 `run`，`login` 會把金鑰檔與節點代號檔寫進家目錄，所以判斷「全新」時把 `login` 自己寫的檔（`device_login::saved_names`）和工作資料夾本身排除；家目錄或工作資料夾裡有任何別的東西、標記壞掉、讀不到資料夾，一律當舊機器、不動設定。舊機器升級上來也不會被改。標記寫過一次就不再套，所以之後關掉的不會被再打開。
 `asn-bridge login` 成功後會多印一行提示（只提示、不改設定）：新機器提示「第一次 run 時會自動開啟」，已開啟的提示怎麼關，其餘提示怎麼開。
+已經登入過的主機再 `login` 一次：核准前先說會多一台、之後改用新的節點代號，核准後把 `node` 檔改成新的（前面「裝置授權登入」寫的「沒有 `node` 檔時順便寫入」以這句為準），舊金鑰檔留著。
+收件匣模式（`--inbox`）與自動回信模式（`--respond`）不能被看畫面，但啟動時一樣會上傳公鑰、記下狀態，所以 `remote status` 的設備金鑰那行查得到答案。
 
 看畫面與打字的接線見下面「無視窗版接上看畫面與遠端打字」；`remote off` 對「已經在看」的連線的說明，依據共用的看畫面迴圈（每 15 秒重讀一次設定）。
 
