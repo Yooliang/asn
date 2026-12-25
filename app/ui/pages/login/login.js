@@ -2,7 +2,7 @@ import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { AsnButton, AsnNote, AsnStatus } from '../../lib/core/ui-kit.mjs'
 import { AsnLoginShell } from '../../parts/login-shell.mjs'
 import { AsnOtherAccountChoice } from '../../parts/other-account-choice.mjs'
-import { LAST_USED_LABEL, bindNext, PROVIDERS, STILL_RUNNING_NOTE, canStart, errorText, otherAccountText, phaseText } from '../../lib/account/login.mjs'
+import { LAST_USED_LABEL, bindNext, loginSubText, PROVIDERS, STILL_RUNNING_NOTE, canStart, errorText, otherAccountText, phaseText } from '../../lib/account/login.mjs'
 import { clearRosterCache } from '../../lib/account/roster-cache.mjs'
 import { forgetAccountLocals } from '../../lib/settings/local-prefs.mjs'
 import { RESIZE_DIRS, authApi, createWindowHub, ctl, mobileStateApi, resizeFrom, shellApi } from '../../lib/core/tauri.mjs'
@@ -24,6 +24,7 @@ const app = createApp({
     const phase = ref('idle'), provider = ref(''), error = ref('')
     const note = computed(() => phaseText(phase.value, provider.value, isPhone ? 'phone' : ''))
     const deviceNoun = isPhone ? '這支手機' : '這台電腦'
+    const sub = loginSubText(location.search, deviceNoun)
     const stillRunning = !isPhone && info.has_node === true
     const lastProvider = info.last_login?.provider || ''
     const lastAvatar = info.last_login?.avatar || ''
@@ -61,7 +62,7 @@ const app = createApp({
       void mobileStateApi.invitePeek().then(inviteHold.receive).catch(e => console.info('[ASN] 邀請碼只讀查詢失敗', String(e?.message ?? e)))
     }
     const inviteHeld = computed(() => inviteHold.st.held)
-    return { INVITE_HELD_TEXT, inviteHeld, isPhone, deviceNoun, STILL_RUNNING_NOTE, LAST_USED_LABEL, lastProvider, lastAvatar, PROVIDERS, RESIZE_DIRS, resizeFrom, ctl, phase, error, note, canStart, stillRunning, start, finish, heading, back, take, cancel: () => authApi.cancel(), quit: () => shellApi.quitApp() }
+    return { INVITE_HELD_TEXT, inviteHeld, isPhone, deviceNoun, sub, STILL_RUNNING_NOTE, LAST_USED_LABEL, lastProvider, lastAvatar, PROVIDERS, RESIZE_DIRS, resizeFrom, ctl, phase, error, note, canStart, stillRunning, start, finish, heading, back, take, cancel: () => authApi.cancel(), quit: () => shellApi.quitApp() }
   },
 })
 app.component('asn-login-shell', AsnLoginShell)

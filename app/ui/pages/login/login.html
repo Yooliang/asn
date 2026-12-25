@@ -40,7 +40,7 @@
     </div></template>
       <asn-other-account-choice v-if="phase === 'other'" :noun="deviceNoun" :back="back" :take="take"></asn-other-account-choice>
       <template v-else>
-      <p class="login-sub">登入後，{{ deviceNoun }}會自動出現在你的名單裡。</p>
+      <p class="login-sub">{{ sub }}</p>
       <asn-note v-if="stillRunning" role="status">{{ STILL_RUNNING_NOTE }}</asn-note>
       <asn-button v-for="p in PROVIDERS" :key="p.key" class="login-btn" level="primary" :disabled="!canStart(phase)" @click="start(p.key)">{{ p.label }}<span class="login-last" v-if="lastProvider === p.key">{{ LAST_USED_LABEL }}</span></asn-button>
       <asn-note v-if="note" role="status">{{ note }}</asn-note>

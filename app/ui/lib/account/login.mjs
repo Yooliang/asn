@@ -65,6 +65,8 @@ export function accountView(status, info) {
 
 export const needsDeviceSetup = (hasNode, status) => !hasNode && status?.signed_in === true
 
+export const LOGIN_OUT_URL = '../login/login.html?out=1'
+export const loginSubText = (search, noun) => (new URLSearchParams(search).has('out') ? '登入過期了，請重新登入。' : `登入後，${noun}會自動出現在你的名單裡。`)
 export const STILL_RUNNING_NOTE = '這台電腦還在收發信，夥伴照常工作；登入後才能在這裡打字和管理。'
 export const RELOGIN_BAR_TEXT = '這台電腦還沒登入，收發信照常。'
 export const RELOGIN_BAR_HINT = '收發信和夥伴照常工作，但切換帳號暫停。請重新登入。'
