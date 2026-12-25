@@ -46,8 +46,7 @@ struct FState {
     /// 夥伴 ID（#109）：收到的 partner_sync 請求；partner_resp 為 None＝後台沒這個動作（404）；partner_fail＝回 500
     partner_posts: Vec<Value>,
     partner_resp: Option<Value>,
-    partner_fail: bool, claims: claim_it::ClaimFake, // 夥伴編號的發放（partner_claim，#2903）
-    /// partner_sync 回 400（這一批內容被後台擋下；#2505：不能當成「後台不支援」）
+    partner_fail: bool, claims: claim_it::ClaimFake,
     partner_bad: bool,
     inbox_page: usize,
     honor_exclude: bool,
