@@ -1,6 +1,6 @@
 [package]
 name = "asn"
-version = "0.4.15"
+version = "0.4.17"
 description = "ASN 即時通：懷舊風格的桌面介面"
 edition = "2021"
 publish = false
@@ -28,11 +28,8 @@ name = "asn-bridge"
 path = "src/bin/asn_bridge.rs"
 
 [features]
-# gui（預設開）＝ Tauri 視窗版（電腦版與安卓版）。關掉（--no-default-features）就只剩收發室核心，供 asn-bridge 使用，不連 webkit／gtk
 default = ["gui"]
-gui = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:tauri-plugin-updater", "dep:tauri-plugin-opener", "dep:tauri-plugin-deep-link", "dep:webview2-com", "dep:webkit2gtk"]
-# 測試掛鉤（#2163 PR-3a）：開了才讓正式建置也讀「測試／CI／除錯」類的環境變數（見 src/flags/test_var.rs）。
-# 預設不開；發版建置絕不能帶。e2e 專用的建置由 PR-3b 處理
+gui = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:tauri-plugin-updater", "dep:tauri-plugin-opener", "dep:tauri-plugin-deep-link", "dep:webview2-com", "dep:webkit2gtk", "dep:gtk"]
 test-hooks = []
 
 [lib]
@@ -87,12 +84,10 @@ tauri = { version = "2", features = ["tray-icon"], optional = true }
 tauri-plugin-updater = { version = "=2.14.0", optional = true }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-webpki-roots"] }
 tokio-tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots"] }
-# 讀開機後時間（boottime.rs）
 libc = "0.2"
-# 畫面程序掛掉時寫記錄（shell/webview_watch.rs，asn#2968）：版本跟著 tauri 本來就帶的那一份；只有視窗版才編
 webkit2gtk = { version = "2.0", features = ["v2_20"], optional = true }
+gtk = { version = "0.18", optional = true }
 
-# 結束自己開的子程序群組（bridge/orphans/group.rs）
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
 

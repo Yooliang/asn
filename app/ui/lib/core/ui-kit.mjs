@@ -200,15 +200,19 @@ export const AsnMoreMenu = {
   props: { items: { type: Array, default: () => [] }, label: { type: String, default: MORE_MENU_LABEL }, disabled: { type: Boolean, default: false } },
   emits: ['pick'],
   setup(props, { emit }) {
-    const { ref, computed } = globalThis.Vue
+    const { ref, computed, watch, onBeforeUnmount } = globalThis.Vue
     const open = ref(false)
     const list = computed(() => moreMenuItems(props.items))
     const toggle = () => { if (!props.disabled) open.value = !open.value }
     const close = () => { open.value = false }
     const pick = it => { open.value = false; emit('pick', it.key) }
+    const onKey = e => { if (e.key === 'Escape') { close(); e.preventDefault(); e.stopPropagation() } }
+    const quiet = () => globalThis.window?.removeEventListener('keydown', onKey, true)
+    watch(open, on => { quiet(); if (on) globalThis.window?.addEventListener('keydown', onKey, true) }, { flush: 'sync' })
+    onBeforeUnmount(quiet)
     return { open, list, toggle, close, pick }
   },
-  template: `<span class="asn-more" v-if="list.length" @keydown.esc="close">
+  template: `<span class="asn-more" v-if="list.length">
     <button type="button" class="asn-more-btn" aria-haspopup="menu" :aria-expanded="open ? 'true' : 'false'" :aria-label="label" :disabled="disabled" @click="toggle">⋯</button>
     <span class="asn-more-back" v-if="open" @click="close"></span>
     <ul class="asn-more-list" role="menu" v-if="open"><li v-for="it in list" :key="it.key" role="none"><button type="button" role="menuitem" :class="['asn-more-item', { danger: it.danger }]" @click="pick(it)">{{ it.label }}</button></li></ul>

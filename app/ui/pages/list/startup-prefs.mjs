@@ -22,6 +22,7 @@ import {
   CHECK_MS, autoCheckFromSaved, initialUpdateState, manualResultText, updateErrorText, withAvailable, withFailure,
   withHidden, withInstalling
 } from '../../lib/update/update.mjs'
+import { reloadOnly } from '../../parts/update-panel.mjs'
 import { siteApi } from './ops-transport.mjs'
 import { mountWebLogin } from './web-login-mount.mjs'
 import { mountWebName } from './web-name-mount.mjs'
@@ -145,7 +146,7 @@ export const { releases, reload: reloadReleases } = createReleasesLoader(f => si
 export const updateFeed = createUpdateFeed(() => siteApi.updateFeed(), releases, () => info.shot)
 export const setUpd = next => Object.assign(upd, next)
 export const checkUpdate = async (manual = false) => {
-  if (!caps.shellSelfUpdate) return
+  if (!caps.shellSelfUpdate && !reloadOnly(caps)) return
   if (info.shot || upd.checking || upd.phase === 'installing') return
   upd.checking = true
   if (manual) upd.manual = '檢查中…'
@@ -161,6 +162,7 @@ export const checkUpdate = async (manual = false) => {
 }
 export const installUpdate = async () => {
   if (upd.phase === 'installing') return
+  if (reloadOnly(caps)) return void await updateApi.install()
   setUpd(withInstalling(upd))
   try { await updateApi.install() } catch (e) { setUpd(withFailure(upd, updateErrorText(plainMessage(e)))) }
 }

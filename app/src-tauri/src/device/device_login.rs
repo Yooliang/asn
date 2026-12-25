@@ -185,12 +185,19 @@ pub fn save_key_with(dir: &Path, id: &str, key: &str, aead: Option<&dyn crate::a
     if back.trim() != key {
         return Err("金鑰存到這台電腦後讀回不一致，請帳號擁有者重新核准一次".into());
     }
-    // 這台電腦自己的節點代號：還沒有才寫（已經有就不動，同 register.mjs）
-    let node_file = dir.join("node");
-    if !node_file.exists() {
-        std::fs::write(&node_file, id).map_err(|e| format!("存不了節點代號：{e}"))?;
-    }
-    Ok(())
+    crate::settings::atomic::write(&dir.join("node"), id.as_bytes(), crate::settings::atomic::SETTINGS).map_err(|e| format!("存不了節點代號：{e}"))
+}
+
+fn current_node(dir: &Path) -> Option<String> {
+    std::fs::read_to_string(dir.join("node")).ok().map(|s| s.trim().to_string()).filter(|s| crate::identity::valid_id(s))
+}
+
+pub fn relogin_notice(old: &str) -> String {
+    format!("這台已經登入過（節點代號 {old}）。只是要啟動的話，按 Ctrl+C 取消，直接執行 asn-bridge run。繼續核准的話，這台會改用新的節點代號，在 ASN 裡會多一台。")
+}
+
+pub fn switched_text(old: &str, id: &str) -> String {
+    format!("這台原本是 {old}，之後改用 {id}。asn-bridge run 如果還在執行，請重新啟動它；原本那台不用了，可以在 ASN 的設備清單移除。")
 }
 
 pub const APPROVE_PAGE: &str = "https://myasn.app/link/";
@@ -250,6 +257,10 @@ async fn adopt_device_key(url: &str, dir: &Path, id: &str, node_key: &str, pendi
 pub async fn login(client: &reqwest::Client, url: &str, dir: &Path, say: &dyn Fn(&str), keys: &Keys) -> Result<String, String> {
     let pending = crate::device_id::generate_pending()?;
     let st = start_with_pub(client, url, Some(pending.public_b64())).await?;
+    let old = current_node(dir);
+    if let Some(old) = &old {
+        say(&relogin_notice(old));
+    }
     for line in instructions(&st.user_code, st.expires_in) {
         say(&line);
     }
@@ -268,6 +279,9 @@ pub async fn login(client: &reqwest::Client, url: &str, dir: &Path, say: &dyn Fn
                     return Err(unsaved_key_text(&e, crate::relay::Relay::retire_unsaved_node(url, &id, &key).await));
                 }
                 say(&format!("已核准：節點代號 {id}，金鑰已存進 {}（沒有顯示）。接著執行 asn-bridge run。", dir.join(format!("{id}.key")).display()));
+                if let Some(old) = old.as_deref().filter(|o| *o != id) {
+                    say(&switched_text(old, &id));
+                }
                 adopt_device_key(url, dir, &id, &key, &pending, keys, say).await;
                 return Ok(id);
             }
@@ -380,9 +394,9 @@ mod tests {
             save_key(d.path(), "t1-box", "SECRETKEY_two").unwrap();
             assert_eq!(std::fs::metadata(d.path().join("t1-box.key")).unwrap().permissions().mode() & 0o777, 0o600);
         }
-        // 已有節點代號就不動
         save_key(d.path(), "other", "K2").unwrap();
-        assert_eq!(std::fs::read_to_string(d.path().join("node")).unwrap(), "t1-box");
+        assert_eq!(std::fs::read_to_string(d.path().join("node")).unwrap(), "other");
+        assert!(d.path().join("t1-box.key").exists());
         assert!(save_key(d.path(), "../evil", "K").is_err());
         assert!(!d.path().join("../evil.key").exists());
     }

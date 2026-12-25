@@ -150,7 +150,7 @@ const fakeLogin = results => ({ calls: 0, renew() { this.calls++; return Promise
 test('#4409 LIFF 主機：只放會員動作，其他指令一律回不支援、不碰後台', async () => {
   const backend = fakeBackend([])
   const host = createLiffHost({ backend, login: fakeLogin([]) })
-  assert.deepEqual([...LIFF_COMMANDS].sort(), ['relay_attachment_fetch', 'relay_attachment_save', 'relay_group', 'relay_room_post', 'relay_room_read', 'relay_rooms', 'relay_send_attachment'])
+  assert.deepEqual([...LIFF_COMMANDS].sort(), ['open_link', 'relay_attachment_fetch', 'relay_attachment_save', 'relay_group', 'relay_room_post', 'relay_room_read', 'relay_rooms', 'relay_send_attachment'])
   const others = [...WEB_SUPPORTED_COMMANDS, ...WEB_UNSUPPORTED_COMMANDS].filter(c => !LIFF_COMMANDS.includes(c))
   assert.ok(others.length > 100)
   for (const cmd of others) await assert.rejects(host.invoke(cmd, {}), e => e.message.includes(WEB_UNSUPPORTED_CODE), cmd)

@@ -4,8 +4,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { kitlessClassViolations } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
-import { bannedNamesOf, boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { guardsImporting, strayLocals } from '../helpers/guard-scan-2105.mjs'
 
+const LOCAL_OK = []
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 
@@ -19,10 +22,10 @@ test('#5657 kitlessClassViolations 共用出口：與各守門原本地定義逐
   assert.deepEqual(kitlessClassViolations('', [{ file: 'ui/a.js', text: 'asn-x asn-y' }, { file: 'ui/b.js', text: 'asn-y' }], ['asn-x', 'asn-y']), ['ui/a.js 用到 asn-x', 'ui/a.js 用到 asn-y', 'ui/b.js 用到 asn-y'])
 })
 
-test('#5657 已遷十七支 spacing 守門走共用 kitlessClassViolations、本地定義不再存在', () => {
-  const migrated = ['token-spacing-about-panel-2105', 'token-spacing-account-card-2105', 'token-spacing-ask-box-2105', 'token-spacing-chat-media-2105', 'token-spacing-group-2105', 'token-spacing-launch-stage-2105', 'token-spacing-line-2105', 'token-spacing-mobile-css-2105', 'token-spacing-modern-2105', 'token-spacing-parts-2105', 'token-spacing-relogin-drawer-2105', 'token-spacing-skin-common-2105', 'token-spacing-style-base-2105', 'token-spacing-style-settings-2105', 'token-spacing-style-shell-2105', 'token-spacing-update-panel-2105', 'token-spacing-voice-screen-2105']
-  assert.equal(migrated.length, 17)
-  assert.equal(new Set(migrated).size, migrated.length)
+test('#5657 已遷 spacing 守門走共用 kitlessClassViolations、本地定義不再存在', () => {
+  const migrated = guardsImporting('kitlessClassViolations', 'token-spacing-relogin-drawer-scan-2105')
+  assert.ok(migrated.length >= 17, `只掃到 ${migrated.length} 支守門匯入 kitlessClassViolations`)
+  assert.deepEqual(strayLocals('kitlessClassViolations', LOCAL_OK), [], '沒列進 LOCAL_OK 的守門不得自己定義 kitlessClassViolations')
   for (const name of migrated) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)

@@ -300,10 +300,13 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
     tick.tick().await;
     let (mut blocked, mut warned) = (0u64, false);
     let mut own = InboxSelf::new(&cfg.dir);
+    let mut cursors = crate::bridge::rooms::Cursors::load(&cfg.dir);
     let (mut step, mut retry_at): (usize, Option<u64>) = (0, None);
     macro_rules! pull {
         ($why:expr) => {{
-            match pull_once(&*api, &mut store, &iso, &lg).await {
+            let mail = pull_once(&*api, &mut store, &iso, &lg).await;
+            let room = rooms::pull(&*api, &mut store, &mut cursors, now_ms(), &iso, &lg).await;
+            match mail.and(room) {
                 Ok(_) => {
                     step = 0;
                     retry_at = None;
@@ -322,10 +325,18 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
     let poll_dur = std::time::Duration::from_millis(cfg.poll_ms.max(10));
     let mut polls = api.polls();
     let mut pulled = std::time::Instant::now();
+    let mut asked = pulled;
     loop {
+        let (slow, rooms_at) = (polls.is_slow(), asked.max(pulled) + poll_dur);
         tokio::select! {
             _ = wake.notified() => { pull!("bell"); pulled = std::time::Instant::now(); }
             _ = polls.due(Poll::Mail, poll_dur, pulled) => { pull!("poll"); pulled = std::time::Instant::now(); }
+            _ = tokio::time::sleep_until(rooms_at.into()), if slow => {
+                if let Err(e) = rooms::pull(&*api, &mut store, &mut cursors, now_ms(), &iso, &lg).await {
+                    lg(&format!("room pull failed: {e}"));
+                }
+                asked = std::time::Instant::now();
+            }
             _ = roster_t.tick() => roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await,
             _ = tick.tick() => { if retry_at.map(|t| now_ms() >= t).unwrap_or(false) { pull!("retry"); pulled = std::time::Instant::now(); } }
             _ = shutdown.notified() => break,
@@ -337,13 +348,14 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
 pub fn spawn_bell(relay: Arc<Relay>, url: String, wake: Arc<Notify>, log: Arc<BridgeLog>) -> crate::rt::JoinHandle<()> {
     crate::rt::spawn(async move {
         let topic = crate::bell::await_topic(|| relay.api("whoami", None), |e| log.line(&format!("whoami failed: {e}"))).await;
-        crate::bell::run(url, topic, move |ring| if crate::bell::wakes_mail(ring) { wake.notify_one() }).await;
+        crate::bell::run(url, topic, move |ring| if crate::bell::bridge_pull(ring) != crate::bell::BridgePull::None { wake.notify_one() }).await;
     })
 }
 
-// ---- 給 asn-cli inbox 用 ---------------------------------------------------------------------------
+pub fn own_partner(dir: &Path) -> Option<crate::partner::id::PartnerId> {
+    crate::partner::store::worker_partner(dir, crate::bridge::core::INBOX_WORKER_ID)
+}
 
-/// 已處理的信件 id
 pub fn done_ids(dir: &Path) -> HashSet<String> {
     read_jsonl(&dir.join(DONE_FILE)).iter().filter_map(|d| d.get("id").and_then(Value::as_str).map(String::from)).collect()
 }
@@ -371,8 +383,13 @@ pub fn mark_done(dir: &Path, want: &str, now_iso: &str) -> Result<Option<String>
     Ok(Some(id))
 }
 
+pub mod rooms;
+
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod rooms_tests;
 
 #[cfg(test)]
 mod partner_tests;
