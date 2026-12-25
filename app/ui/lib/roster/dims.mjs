@@ -48,8 +48,9 @@ export function loadDims(saved) {
   if (s.tabDim || s.groupDim) return normalizeDims(s)
   return normalizeDims({ tabDim: 'device', groupDim: s.groupMode === 'engine' ? 'engine' : 'status' })
 }
+const steppedAside = cur => cur?.groupPicked !== true && cur?.tabDim === DEFAULT_DIMS.groupDim && cur?.groupDim === groupOptions(cur.tabDim)[0].key
 export const withTabDim = (cur, tabDim, skin) => {
-  const next = normalizeDims({ ...cur, tabDim, skin, groupPicked: false })
+  const next = normalizeDims({ ...cur, ...(steppedAside(cur) && { groupDim: DEFAULT_DIMS.groupDim }), tabDim, skin, groupPicked: false })
   return cur?.groupPicked === true ? { ...next, groupPicked: true } : next
 }
 export const ROSTER_KEYS = Object.freeze(['tabDim', 'groupDim', 'sortBy', 'groupOrder'])

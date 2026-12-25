@@ -279,24 +279,7 @@ pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, paylo
         crate::relay::build_send_body(&Value::Object(send), &relay.window_name())?
     };
 
-    let init = relay.signed_optional("attach_init", Some(init_body(&photo)), token).await.map_err(|e| explain(&e))?;
-    let id = init.get("id").and_then(Value::as_str).filter(|s| is_uuid(s)).ok_or("ASN 沒有給附件編號")?.to_string();
-    let url = init.get("upload_url").and_then(Value::as_str).ok_or("ASN 沒有給上傳網址")?;
-    if !same_host(url, relay.base()) {
-        return Err("上傳網址不在 ASN 的主機上，已取消".into());
-    }
-    let put = http
-        .put(url)
-        .header("content-type", photo.mime)
-        .timeout(Duration::from_secs(120))
-        .body(photo.bytes.clone())
-        .send()
-        .await
-        .map_err(|e| crate::err_code::connect_failed("照片上傳", &crate::relay::net_err(e)))?;
-    if !put.status().is_success() {
-        return Err(format!("照片上傳失敗（HTTP {}）", put.status().as_u16()));
-    }
-    relay.api("attach_commit", Some(json!({ "id": id }))).await.map_err(|e| explain(&e))?;
+    let id = upload_one(relay, http, init_body(&photo), photo.mime, &photo.bytes, token).await.map_err(|f| f.text(explain, "照片上傳"))?;
     if let Value::Object(m) = &mut body {
         m.insert("attachment_ids".into(), json!([id]));
     }
@@ -459,3 +442,6 @@ mod mark_tests;
 #[path = "attach/upload_tests.rs"]
 #[cfg(test)]
 mod upload_tests;
+#[path = "attach/upload.rs"]
+mod upload;
+pub use upload::upload_one;
