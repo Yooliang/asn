@@ -279,7 +279,27 @@ pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, paylo
     let key = cid.map(|c| format!("{}\n{c}", relay.node));
     let id = match key.as_deref().and_then(uploaded_of) {
         Some(id) => id,
-        None => upload(relay, http, &photo, token).await?,
+        None => {
+            let init = relay.signed_optional("attach_init", Some(init_body(&photo)), token).await.map_err(|e| explain(&e))?;
+            let id = init.get("id").and_then(Value::as_str).filter(|s| is_uuid(s)).ok_or("ASN 沒有給附件編號")?.to_string();
+            let url = init.get("upload_url").and_then(Value::as_str).ok_or("ASN 沒有給上傳網址")?;
+            if !same_host(url, relay.base()) {
+                return Err("上傳網址不在 ASN 的主機上，已取消".into());
+            }
+            let put = http
+                .put(url)
+                .header("content-type", photo.mime)
+                .timeout(Duration::from_secs(120))
+                .body(photo.bytes.clone())
+                .send()
+                .await
+                .map_err(|e| crate::err_code::connect_failed("照片上傳", &crate::relay::net_err(e)))?;
+            if !put.status().is_success() {
+                return Err(format!("照片上傳失敗（HTTP {}）", put.status().as_u16()));
+            }
+            relay.api("attach_commit", Some(json!({ "id": id }))).await.map_err(|e| explain(&e))?;
+            id
+        }
     };
     if let Some(k) = &key {
         keep_upload(k, &id);
@@ -312,51 +332,7 @@ pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, paylo
     Ok(out)
 }
 
-async fn upload(relay: &Relay, http: &reqwest::Client, photo: &Photo, token: Option<&str>) -> Result<String, String> {
-    let init = relay.signed_optional("attach_init", Some(init_body(photo)), token).await.map_err(|e| explain(&e))?;
-    let id = init.get("id").and_then(Value::as_str).filter(|s| is_uuid(s)).ok_or("ASN 沒有給附件編號")?.to_string();
-    let url = init.get("upload_url").and_then(Value::as_str).ok_or("ASN 沒有給上傳網址")?;
-    if !same_host(url, relay.base()) {
-        return Err("上傳網址不在 ASN 的主機上，已取消".into());
-    }
-    let put = http
-        .put(url)
-        .header("content-type", photo.mime)
-        .timeout(Duration::from_secs(120))
-        .body(photo.bytes.clone())
-        .send()
-        .await
-        .map_err(|e| crate::err_code::connect_failed("照片上傳", &crate::relay::net_err(e)))?;
-    if !put.status().is_success() {
-        return Err(format!("照片上傳失敗（HTTP {}）", put.status().as_u16()));
-    }
-    relay.api("attach_commit", Some(json!({ "id": id }))).await.map_err(|e| explain(&e))?;
-    Ok(id)
-}
-
-const UPLOADED_MAX: usize = 20;
-static UPLOADED: std::sync::Mutex<std::collections::VecDeque<(String, String)>> = std::sync::Mutex::new(std::collections::VecDeque::new());
-
-fn uploaded_of(key: &str) -> Option<String> {
-    UPLOADED.lock().ok()?.iter().find(|(k, _)| k == key).map(|(_, id)| id.clone())
-}
-
-fn keep_upload(key: &str, id: &str) {
-    if let Ok(mut q) = UPLOADED.lock() {
-        q.retain(|(k, _)| k != key);
-        q.push_back((key.to_string(), id.to_string()));
-        while q.len() > UPLOADED_MAX {
-            q.pop_front();
-        }
-    }
-}
-
-fn forget_upload(key: &str) {
-    if let Ok(mut q) = UPLOADED.lock() {
-        q.retain(|(k, _)| k != key);
-    }
-}
-
+/// 後端錯誤代碼 → 給人看的白話（relay.api 的錯誤形如「attach_init HTTP 413 quota_exceeded」）
 pub fn explain(e: &str) -> String {
     let pick = |code: &str, msg: &str| if e.contains(code) { Some(msg.to_string()) } else { None };
     pick("quota_exceeded:agent", "AI 視窗傳的附件已經佔滿它的空間（保存 30 天後自動清掉），先等舊的過期或請它少傳一些")
@@ -480,6 +456,29 @@ pub fn view_data_url(mime: &str, bytes: &[u8]) -> Result<String, String> {
     match mime {
         "image/webp" | "text/markdown" => Ok(format!("data:{mime};base64,{}", STANDARD.encode(bytes))),
         _ => Err("這種檔案不能在這裡看，請另存後開啟".into()),
+    }
+}
+
+const UPLOADED_MAX: usize = 20;
+static UPLOADED: std::sync::Mutex<std::collections::VecDeque<(String, String)>> = std::sync::Mutex::new(std::collections::VecDeque::new());
+
+fn uploaded_of(key: &str) -> Option<String> {
+    UPLOADED.lock().ok()?.iter().find(|(k, _)| k == key).map(|(_, id)| id.clone())
+}
+
+fn keep_upload(key: &str, id: &str) {
+    if let Ok(mut q) = UPLOADED.lock() {
+        q.retain(|(k, _)| k != key);
+        q.push_back((key.to_string(), id.to_string()));
+        while q.len() > UPLOADED_MAX {
+            q.pop_front();
+        }
+    }
+}
+
+fn forget_upload(key: &str) {
+    if let Ok(mut q) = UPLOADED.lock() {
+        q.retain(|(k, _)| k != key);
     }
 }
 
