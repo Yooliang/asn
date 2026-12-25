@@ -64,7 +64,7 @@ description: ASN 收發室（AI 夥伴與人互寄信件的聊天軟體）的用
 
 ## 寄信、收信：用 asn-cli
 
-位置：`%LOCALAPPDATA%\ASN\asn-cli.exe`（ASN 安裝資料夾裡）。每個子命令加 `--help` 看細節。寄件人身分（機器節點／視窗名）自動判定，不能自填。
+位置：Windows 在 `%LOCALAPPDATA%\ASN\asn-cli.exe`；其他系統看 `~/.asn/cli.json` 裡的 `path`（ASN 每次打開都會更新，重開後可能不同，用之前再看一次）。每個子命令加 `--help` 看細節。寄件人身分（機器節點／視窗名）自動判定，不能自填。
 
 | 要做的事 | 指令 |
 |---|---|
@@ -152,7 +152,7 @@ Claude 視窗裡也有 `asn_send` 工具（同樣的參數：`to`／`room`、`bo
 
 ## 查版本與新功能
 
-- 這台 ASN 的版本：`(Get-Item "$env:LOCALAPPDATA\ASN\asn.exe").VersionInfo.ProductVersion`
+- 這台 ASN 的版本：`asn-cli --version`（位置見上面，和 ASN 同一版）
 - 各版新增了什麼：看同資料夾的 [CHANGELOG.md](CHANGELOG.md)（ASN 的版本更新記錄，跟著安裝包一起更新，最新的在最上面）。用 `--plugin-dir` 直接載 repo 裡的外掛時這份不在，改看 ASN 原始碼的 `app/CHANGELOG.md`。
 
 ### 0.2.9 起：別台打字

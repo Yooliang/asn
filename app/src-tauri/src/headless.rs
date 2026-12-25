@@ -261,6 +261,7 @@ fn run(o: RunOpts) -> i32 {
     let window = crate::default_window_name(&id.node);
     let relay = Arc::new(crate::relay::Relay::new(id.base_url.clone(), id.key.clone(), id.node.clone(), window));
     relay.set_owner_dir(work_dir.clone());
+    crate::cli::note::note_here();
     let anon_url = id.anon.as_deref().and_then(|a| crate::bell::ws_url(relay.base(), a));
     if o.inbox {
         return run_inbox(&id.node, &home.primary, work_dir, relay, anon_url, install);

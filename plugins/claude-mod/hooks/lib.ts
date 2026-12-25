@@ -28,7 +28,7 @@ export function buildSendArgv(i: SendInput, c: SendConfig): BuildResult {
   if (!!to === !!room) return { error: 'to 與 room 要二選一' }
   if (to && typeof i.expects_reply !== 'boolean') return { error: 'expects_reply 必填（true＝等回信、false＝只是告知）' }
   const cli = (c.asnCliPath ?? '').trim()
-  if (!cli) return { error: '尚未設定 asn_cli_path，也找不到預設的 %LOCALAPPDATA%\\ASN\\asn-cli.exe（/plugin 設定頁）' }
+  if (!cli) return { error: '尚未設定 asn_cli_path，也找不到 ASN 的 asn-cli。先把這台的 ASN 打開，還是不行就到 /plugin 設定頁填 asn-cli 的完整路徑' }
 
   const argv = [cli, 'send']
   if (to) argv.push('--to', to)
@@ -381,16 +381,20 @@ export function planAutoReply(reason: string, answer: string, stop: StopLike | u
   return { skip: 'reason' }
 }
 
-// 沒設 asn_cli_path 時找安裝器的預設位置（存在才用）
 export async function resolveCli(
   c: SendConfig,
-  env: () => Promise<string | undefined>,
+  appData: () => Promise<string | undefined>,
+  homeDir: () => Promise<string | undefined>,
   stat: (p: string) => Promise<{ kind: string } | undefined>,
+  read: (p: string) => Promise<string>,
 ): Promise<SendConfig> {
   if ((c.asnCliPath ?? '').trim()) return c
-  const base = await env()
-  if (!base) return c
-  const guess = `${base.replace(/[\\/]+$/, '')}\\ASN\\asn-cli.exe`
-  const st = await stat(guess).catch(() => undefined)
-  return st && st.kind === 'file' ? { ...c, asnCliPath: guess } : c
+  const isFile = async (p: string) => (await stat(p).catch(() => undefined))?.kind === 'file'
+  const base = await appData()
+  const guess = base ? `${base.replace(/[\\/]+$/, '')}\\ASN\\asn-cli.exe` : ''
+  if (guess && (await isFile(guess))) return { ...c, asnCliPath: guess }
+  const home = await homeDir()
+  if (!home) return c
+  const noted = await read(`${home.replace(/[\\/]+$/, '')}/.asn/cli.json`).then(t => (JSON.parse(t) as { path?: unknown } | null)?.path).catch(() => undefined)
+  return typeof noted === 'string' && /^(\/|[A-Za-z]:[\\/])/.test(noted) && (await isFile(noted)) ? { ...c, asnCliPath: noted } : c
 }

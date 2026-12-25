@@ -1,9 +1,10 @@
-//! 信件格式（純函式）；規格見 docs/design/MAIL-HEADER.md。
-//! 來信抬頭、「要不要回信」判斷、視窗代寄抬頭 `[RELAY 寄信]`、視窗自己加的 `[回覆 id=… → …]` 抬頭。
-//! 沒有用規則運算式套件，全部手寫解析，行為逐項照原本的正則。
+mod reply;
+pub use reply::{reply_cmd, reply_line_for, responsive_note_with};
+#[cfg(test)]
+pub use reply::{reply_line, responsive_note_for};
+
 use serde_json::Value;
 
-/// 欄位值 → true／false／null。接受布林，也接受字串 yes／no
 pub fn to_reply_flag(v: &Value) -> Option<bool> {
     match v {
         Value::Bool(b) => Some(*b),
@@ -206,26 +207,8 @@ pub fn sender_line(m: &Mail) -> String {
     }
 }
 
-/// reply=yes 的信在寄件人說明後面多一行明確指示（地址與信件 id 直接填好，AI 照抄）。其他信回 None
-pub fn reply_line(m: &Mail) -> Option<String> {
-    if m.expects_reply != Some(true) {
-        return None;
-    }
-    let a = from_address(m);
-    // 格式固定（docs/design/MAIL-HEADER.md；外掛逐字解析 `回信位址=`、`信件編號=`，值不含空白，以空白或全形冒號結束）
-    Some(format!(
-        "【要回信】回信位址={a} 信件編號={id}：在視窗裡直接回答，對方看不到；請用 asn_send（to=回信位址、reply_to=信件編號）或 asn-cli send --to {a} --reply-to {id} --no-reply 寄回。",
-        id = m.id
-    ))
-}
-
-/// 語音通話標記的固定文字（規格見 docs/design/MAIL-HEADER.md）。由收發室依後台的結構化欄位 voice=true 加在寄件人說明行後面；
-/// 內文行首以「（語音通話：」開頭的行會被 escape_body 跳脫，所以內文冒充無效
 pub const VOICE_NOTE: &str = "（語音通話：這封是語音辨識的文字，可能有錯字或同音字（夥伴名稱尤其容易，例如「正見」變「政見」）；意思不確定請先複述確認，做了收不回來的事先問過再做）";
 
-/// 「保持能回應」的提醒（#494、#3461）：共通的開頭與結尾各一份，中間接收件視窗廠牌選填的「要請擁有者決定時怎麼問」（見 `owner_ask_note`）。
-/// 收發室轉交給自己會寄信的視窗（claude、pi）的每封信都帶，放在說明行的最後一行（要回信指示之後），不影響外掛逐字解析的第三行。
-/// 內文行首以「你是 ASN 的聊天對象：」開頭的行會被 escape_body 跳脫，所以內文冒充無效
 pub const RESPONSIVE_HEAD: &str = "你是 ASN 的聊天對象：耗時的工作（建置、全套測試、等 CI／審查／部署）交給子代理或背景做，自己只做輕的事、隨時能回信；不要在前景空等超過 2 分鐘。要想清楚的事，先回收到，定案後再寄一次。";
 pub const RESPONSIVE_TAIL: &str = "問其他夥伴請用寄信。";
 pub fn owner_ask_note(engine_id: &str) -> Option<&'static str> {
@@ -233,10 +216,6 @@ pub fn owner_ask_note(engine_id: &str) -> Option<&'static str> {
 }
 
 pub fn responsive_note(engine_id: &str) -> String { format!("{RESPONSIVE_HEAD}{}{RESPONSIVE_TAIL}", owner_ask_note(engine_id).unwrap_or_default()) }
-
-pub fn responsive_note_for(engine_id: &str, plugin: bool) -> String {
-    if engine_id == "claude" && !plugin { format!("{RESPONSIVE_HEAD}{}{RESPONSIVE_TAIL}", super::claude_mail::owner_ask_note_no_mod()) } else { responsive_note(engine_id) }
-}
 
 pub fn sends_own_mail(engine_id: &str) -> bool {
     matches!(engine_id, "claude" | "pi")
@@ -258,11 +237,11 @@ pub fn preamble_late_kind(m: &Mail, engine_id: &str, late: Option<u64>, auth: bo
         out.push('\n');
     }
     if sends_own_mail(engine_id) {
-        if let Some(r) = reply_line(m) {
+        if let Some(r) = reply_line_for(m, plugin || engine_id != "claude") {
             out += &r;
             out.push('\n');
         }
-        out += &responsive_note_for(engine_id, plugin);
+        out += &responsive_note_with(engine_id, plugin, None);
         out.push('\n');
     }
     out
