@@ -80,7 +80,7 @@ test('#2105 token 前提：kit.css 的 --radius-1 恰定義一處、在 :root �
   assert.deepEqual(radiusDefinitions('@property --radius\\-1{initial\\-value:9px}'), [{ token: '--radius-1', value: '9px' }]); assert.deepEqual(radiusDefinitions('@propert\\79 --radius-1{initial-value:9px}'), [{ token: '--radius-1', value: '9px' }])
 })
 
-test('#2105 launch-stage 圓角：宣告數恰釘（圓角 3 條、間距 13 條）、圓角值恰為實測 50%／50%／999px、寫死 px 恰一處、等值 4px 寫死零處、非 px 白名單恰 50% 兩處、間距寫死恰四處，新增寫死／非 px／間接引用都要更新守門', () => {
+test('#2105 launch-stage 圓角：宣告數恰釘（圓角 3 條、間距 13 條）、圓角值恰為實測 50%／50%／999px、寫死 px 恰一處、等值 4px 寫死零處、非 px 白名單恰 50% 兩處、間距寫死恰兩處，新增寫死／非 px／間接引用都要更新守門', () => {
   const css = read('ui/parts/launch-stage.css')
   const found = scanRadius(css)
   assert.equal(found.decls.length, 16, `launch-stage.css 圓角／間距宣告應恰為實測 16 條，掃到 ${found.decls.length} 條，新增宣告（非 px 圓角、scroll 間距都算）要在同一張 PR 更新這支守門`)
@@ -92,8 +92,8 @@ test('#2105 launch-stage 圓角：宣告數恰釘（圓角 3 條、間距 13 條
   assert.deepEqual(found.exact, [], '等於 --radius-1 的寫死 4px 應恰為零處，新增的要改 var(--radius-1)')
   assert.equal(found.tokenUses, 0, `圓角 token 用處應恰為實測 0 處，掃到 ${found.tokenUses} 處，遷移時要在同一張 PR 更新這支守門`)
   assert.deepEqual(found.radius.map(d => d.value).filter(v => !/px/i.test(v)), ['50%', '50%'], 'launch-stage.css 非 px 圓角白名單應恰為實測 50% 兩處，新增 rem／%／關鍵字圓角要在同一張 PR 更新這支守門')
-  assert.deepEqual(found.spacingPx.map(d => d.px), ['6px', '2px', '6px', '3px'], 'launch-stage.css 間距寫死 px 應恰為實測四處，換值、換成非 px 單位或新增都要在同一張 PR 更新這支守門')
-  assert.deepEqual(found.spacing.map(d => `${d.prop}:${d.value}`), ['margin:0', 'padding:6px 0 var(--sp-1)', 'gap:var(--sp-1)', 'margin:0', 'padding:var(--sp-1) var(--sp-3) 0', 'margin:2px 0 0', 'padding:0 var(--sp-3)', 'gap:6px', 'margin:var(--sp-2) 0 0', 'padding:0 var(--sp-3)', 'padding:3px var(--sp-3)', 'margin:var(--sp-2) 0 0', 'padding:0 var(--sp-3)'], 'launch-stage.css 間距宣告屬性與值應恰為實測十三處，換成非 px 值、calc 縮放、引用其他變數或換屬性（clip-path／scroll 間距）都要在同一張 PR 更新這支守門')
+  assert.deepEqual(found.spacingPx.map(d => d.px), ['2px', '3px'], 'launch-stage.css 間距寫死 px 應恰為實測兩處，換值、換成非 px 單位或新增都要在同一張 PR 更新這支守門')
+  assert.deepEqual(found.spacing.map(d => `${d.prop}:${d.value}`), ['margin:0', 'padding:var(--sp-1) 0', 'gap:var(--sp-1)', 'margin:0', 'padding:var(--sp-1) var(--sp-3) 0', 'margin:2px 0 0', 'padding:0 var(--sp-3)', 'gap:var(--sp-2)', 'margin:var(--sp-2) 0 0', 'padding:0 var(--sp-3)', 'padding:3px var(--sp-3)', 'margin:var(--sp-2) 0 0', 'padding:0 var(--sp-3)'], 'launch-stage.css 間距宣告屬性與值應恰為實測十三處，換成非 px 值、calc 縮放、引用其他變數或換屬性（clip-path／scroll 間距）都要在同一張 PR 更新這支守門')
   assert.doesNotMatch(maskCommentsAndStrings(css), /@import(?![\w-])/i, 'launch-stage.css 不應以 @import 帶入未掃的樣式')
   assert.deepEqual(allCornerShapeProps(css), [], 'launch-stage.css all／corner-shape 宣告應恰為實測零處（all:unset 會清掉圓角、corner-shape 會改圓角形狀），新增要在同一張 PR 更新這支守門')
   assert.deepEqual(allCornerShapeProps('.a{all:unset}'), ['all']); assert.deepEqual(allCornerShapeProps('.a{corner-shape:squircle}'), ['corner-shape']); assert.deepEqual(allCornerShapeProps('.a{corner-top-left-shape:bevel}'), ['corner-top-left-shape'])

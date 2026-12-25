@@ -9,7 +9,7 @@
 mod attach_cmd;
 mod avatar_cmd;
 mod inbox_cmd;
-mod caller;
+pub(crate) mod caller;
 mod quota_cmd;
 mod claude_usage_cmd;
 mod gemini_quota_cmd;
