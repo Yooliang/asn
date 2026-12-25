@@ -44,7 +44,6 @@ pub struct ClaudeScreen {
 }
 
 const CURSOR: char = '❯';
-/// 選單最後一項到畫面底部之間，最多容許的頁尾行數
 const MAX_FOOTER_LINES: usize = 3;
 const MAX_MORE_MARKS: usize = 2;
 const OPTION_LOOKUP_LINES: usize = 8;
