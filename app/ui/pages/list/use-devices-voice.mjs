@@ -63,7 +63,7 @@ import {
   stateLog
 } from './launch-state.mjs'
 import {
-  closeLaunchPicker, dlgLoginOut, dlgModels, dlgVendors, launchDeviceRowsList, launchPicker,
+  closeLaunchPicker, dlgLoginOut, dlgModels, dlgVendors, launchDeviceRowsList, launchPicker, launchPickerKey,
   openPartnerDlg, partnerDlg, partnerModels, pickPartnerModel
 } from './partner-dialog.mjs'
 import { buddyMenu, buddyModel, closeBuddyMenu, closeRoomMenu, roomMenu } from './buddy-menu.mjs'
@@ -219,8 +219,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       if (deviceMenu.value && !el?.closest('.device-menu')) closeDeviceMenu()
       if (avMenu.value && !el?.closest('.me-av')) avMenu.value = false
     }, true)
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && chatTabMenu.value) closeChatTabMenu(); if (e.key === 'Escape' && roomMenu.value) closeRoomMenu(); if (e.key === 'Escape') avMenu.value = false })
-    // Esc：先收二級選單，再按一次才關主選單
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && chatTabMenu.value) closeChatTabMenu(); if (e.key === 'Escape' && roomMenu.value) closeRoomMenu(); if (e.key === 'Escape' && deviceMenu.value) closeDeviceMenu(); if (e.key === 'Escape') avMenu.value = false; launchPickerKey(e) })
     document.addEventListener('keydown', e => {
       if (e.key !== 'Escape' || !buddyMenu.value) return
       const r = submenuNext({ open: buddyModel.open }, 'escape')
