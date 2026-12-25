@@ -100,7 +100,6 @@ impl PartnerOps {
                 return failed(why);
             }
         }
-        // 5. 用啟動設定的第一個 Claude 視窗型 profile（只拿指令與固定參數，名字與對話編號由我們補）
         let (argv, rn) = match resume_argv(&cfg, &self.dirs.projects, Some(&cwd), name, sid) {
             Ok(x) => x,
             Err(why) => {
@@ -208,9 +207,6 @@ impl PartnerOps {
         Some(me.facts.cwd).filter(|cwd| !cwd.trim().is_empty())
     }
 
-    /// 找不到對話檔時，pi 的兩種情況要分開講（#593）：pi 要等對話裡有第一句話才會存檔，所以「還沒講過話」不是壞掉；
-    /// 設定資料夾不在就是另一回事。對話編號不像 pi 的（不是 UUIDv7），或 pi 確實有這個編號的檔但接不回（檔頭不符、不只一個），
-    /// 回 None，照舊說「找不到原本的對話紀錄」。只看資料夾與檔名，不讀內容
     pub(super) fn pi_no_record_reason(&self, sid: &str) -> Option<&'static str> {
         use super::engines::pi_adopt as pa;
         if !looks_like_pi_sid(sid) {

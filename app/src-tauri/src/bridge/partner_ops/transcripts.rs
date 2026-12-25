@@ -50,11 +50,6 @@ pub(super) fn pick_handover_model(recorded: Option<String>, launched: Option<Str
     }
 }
 
-/// 喚醒用的啟動參數（含程式本身）：第一個 Claude 視窗型 profile（claude 優先），固定參數照啟動設定，
-/// 名字與 `--resume <sessionId>` 由這裡補（舊的 -n／--resume／--model 之外的旗標原樣保留，模型沿用設定裡的）。
-/// 名字（#2493）：`name` 是手機名單的副本、可能是舊名，不直接拿來組 -n；問 `resume_name` 出口，
-/// 對話有名字就不帶 -n、`--remote-control` 用現名。回 (參數, 名字結果)：等上線、登記都要用名字結果的 `name`。
-/// `projects`＝Claude 的 projects 資料夾；`cwd`＝對話檔記的資料夾
 pub(crate) fn resume_argv(cfg: &LaunchConfig, projects: impl Into<crate::claude_dirs::Dirs>, cwd: Option<&str>, name: &str, sid: &str) -> Result<(Vec<String>, crate::launch::resume_name::ResumeName), String> {
     let id = crate::launch::auto_resume::claude_profile(cfg).ok_or_else(|| "這台電腦沒有可用的 Claude 啟動設定".to_string())?;
     let projects: crate::claude_dirs::Dirs = projects.into();
