@@ -4,7 +4,7 @@ import { isWeb } from '../../shells/current-shell.mjs'
 import { clearRosterCache } from './roster-cache.mjs'
 import { checkName } from '../onboard/onboard.mjs'
 import { accountDisplayName } from '../mobile/mobile.mjs'
-import { UI_KIT, revealNearest } from '../core/ui-kit.mjs'
+import { UI_KIT } from '../core/ui-kit.mjs'
 import { otherAccountAutoState } from '../settings/other-account-auto.mjs'
 import { AsnOtherAccountAuto } from '../../parts/other-account-auto.mjs'
 
@@ -94,7 +94,7 @@ export const LogoutPanel = {
       asking.value = true; msg.value = ''
     }
     const cancel = () => { asking.value = false }
-    watch(asking, on => { if (on) nextTick(() => revealNearest(askEl.value)) })
+    watch(asking, on => { if (on) nextTick(() => askEl.value?.scrollIntoView?.({ block: 'nearest' })) })
     const logout = async stop => {
       if (busy.value) return
       busy.value = true; msg.value = ''; asking.value = false
