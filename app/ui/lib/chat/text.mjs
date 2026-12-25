@@ -14,10 +14,12 @@ const emoRe = new RegExp(EMO.map(([k]) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&
 const isAscii = c => /[A-Za-z0-9_]/.test(c ?? '')
 export const keepsLetters = (s, ai = false) => ai || [...String(s ?? '').matchAll(/(^|[^A-Za-z0-9_])(\([A-Za-z0-9]\))/g)].some(([, , k]) => !emoMap[k.toLowerCase()])
 const isNumbered = (before, code, after) => /\d/.test(code) && (before === '第' || /[月日號項條點章節頁期款次個]/.test(after ?? ''))
+const opensNote = after => /^[^\s()][^()\n]{0,79}(?<![:;'])\)/.test(after)
 export function mapFaces(s, face, { ai = false, asIs = keepsLetters(s, ai) } = {}) {
   return s.replace(emoRe, (m, off) => {
     const before = s[off - 1], after = s[off + m.length]
     if (m[0] === '(') return isAscii(before) || (asIs && isAscii(m[1])) || isNumbered(before, m[1], after) ? m : face(m, emoMap[m.toLowerCase()])
+    if (m === ':(' && opensNote(s.slice(off + 2, off + 84))) return m
     if (m === ':@' && /[\p{L}\p{N}_]/u.test(after ?? '')) return m
     return m !== ':)' && m !== ';)' && isAscii(after) && (ai || /\S/.test(before ?? ' ')) ? m : face(m, emoMap[m.toLowerCase()])
   })
