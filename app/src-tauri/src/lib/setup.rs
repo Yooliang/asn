@@ -97,12 +97,12 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
     if handle.state::<App>().shot.is_none() {
         let h = handle.clone();
         let every = std::time::Duration::from_millis(env_ms("ASN_WINDOW_FALLBACK_MS", 30_000));
-        let stale = env_ms("ASN_WINDOW_STALE_MS", relay::UI_STALE_MS);
+        let stale = std::time::Duration::from_millis(env_ms("ASN_WINDOW_STALE_MS", relay::UI_STALE_MS));
         tauri::async_runtime::spawn(async move {
             loop {
                 tokio::time::sleep(every).await;
                 let Some(r) = h.state::<App>().relay.clone() else { return };
-                match r.fallback_tick(heartbeat::now_ms(), stale).await {
+                match r.fallback_tick(heartbeat::now_ms(), r.link.polls.screen_stale(stale).as_millis() as u64).await {
                     Ok(n) if n > 0 => {
                         elog!("window fallback: took {n} mail(s) for ASN window, spool={}", r.spool_len());
                         tray::set_tray_unread(h.clone(), r.spool_len() as u32);
@@ -352,8 +352,19 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             #[cfg(desktop)]
             let fp_wake_bell = fp_notify.clone();
             let rings = r.link.subscribe();
+            let tell = handle.clone();
             if handle.state::<App>().shot.is_none() {
-                link_run::start(r.clone(), &handle.state::<App>().data_dir);
+                link_run::start(r.clone(), &handle.state::<App>().data_dir, move |on| {
+                    if let Err(e) = tell.emit(link_run::REPLACED_EVENT, serde_json::json!({ "on": on })) {
+                        elog!("link-replaced emit failed: {e}");
+                    }
+                });
+                let h = handle.clone();
+                tauri::async_runtime::spawn(r.link.polls.watch().tell(move |pace| {
+                    if let Err(e) = h.emit("relay-pace", pace) {
+                        elog!("relay-pace emit failed: {e}");
+                    }
+                }));
             }
             tauri::async_runtime::spawn(async move {
                 let topic = bell::await_topic(|| r.api("whoami", None), |_| {}).await;
@@ -367,6 +378,8 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
                             bell::BellAction::WakeAcctSwitch => {
                                 acct_remote::INCOMING_WAKE.notify_one();
                             }
+                            #[cfg(desktop)]
+                            bell::BellAction::WakeAcctReport => claude_login::wake_report(),
                             #[cfg(desktop)]
                             bell::BellAction::WakeSecret => {
                                 if let Some(w) = &secret_wake {
