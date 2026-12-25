@@ -218,11 +218,15 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
       const r = await inOrder(id, () => api.post({ room: id, body: text, ...(ident.agent ? { from_agent: ident.agent } : {}), ...reply, client_id: key }))
       unsent.delete(id)
       st.note = ''
-      const warns = [unmatchedNote(r), outOfCardsNote(r)].filter(Boolean)
-      if (warns.length) st.notices[id] = [...(st.notices[id] ?? []), ...warns.map(w => ({ seq: Number.isInteger(r?.seq) ? r.seq : null, ...w, t: now() }))].slice(-20)
+      noteMissed(id, r)
       await refresh(); await read(id, { force: true })
       return true
     } catch (e) { unsent.set(id, { text, reply: reply.reply_to, key, t: now() }); st.note = roomErrorText(e); return false }
+  }
+
+  function noteMissed(id, r) {
+    const warns = [unmatchedNote(r), outOfCardsNote(r)].filter(Boolean)
+    if (warns.length) st.notices[id] = [...(st.notices[id] ?? []), ...warns.map(w => ({ seq: Number.isInteger(r?.seq) ? r.seq : null, ...w, t: now() }))].slice(-20)
   }
 
   const unsent = new Map()
@@ -255,6 +259,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
       const sent = await api.attach({ room: id, ...(ident.agent ? { from_agent: ident.agent } : {}), kind: item.kind === 'file' ? 'file' : 'image', caption: String(caption ?? '').trim(), name: item.name, data: item.data, width: item.width, height: item.height, thumb: item.thumb || undefined, ...(item.client_id ? { client_id: item.client_id } : {}) })
       if (typeof sent?.missing_note === 'string' && sent.missing_note) noteFail(id, 'attach_lack', sent.missing_note, Number.isInteger(sent.seq) ? sent.seq : null)
       st.note = ''
+      noteMissed(id, sent)
       await refresh(); await read(id, { force: true })
       return true
     } catch (e) { st.note = roomAttachErrorText(e); return false }
