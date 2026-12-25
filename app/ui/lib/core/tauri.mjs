@@ -174,6 +174,8 @@ export const authApi = {
   status: () => invoke('auth_status'),
   login: provider => { shownPhotos.clear(); return invoke('auth_login', { provider }) },
   cancel: () => invoke('auth_cancel'),
+  locked: () => invoke('auth_locked'),
+  unlock: () => invoke('auth_unlock'),
   logout: (stop = false) => { shownPhotos.clear(); return invoke('auth_logout', { stop: stop === true }) },
   accountInfo: () => invoke('auth_account_info'),
   setAccountName: name => invoke('auth_account_name_set', { name }),

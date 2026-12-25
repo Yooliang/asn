@@ -14,6 +14,12 @@ pub trait TokenStore: Send + Sync {
     fn load(&self) -> Result<Option<StoredLogin>, String>;
     fn save(&self, login: &StoredLogin) -> Result<(), String>;
     fn clear(&self) -> Result<(), String>;
+    fn locked(&self) -> bool {
+        false
+    }
+    fn unlock(&self) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 pub(crate) fn encode_login(l: &StoredLogin) -> Vec<u8> {
@@ -45,9 +51,17 @@ pub trait Protector: Send + Sync {
     fn key_lost(&self, _err: &str) -> bool {
         false
     }
+    fn try_later(&self, _err: &str) -> bool {
+        false
+    }
+    fn locked(&self) -> bool {
+        false
+    }
+    fn unlock(&self) -> Result<(), String> {
+        Ok(())
+    }
 }
 
-/// 登入時 Windows 沒辦法保存登入資料，畫面上看到的話：要讓人看得懂、能照著做；詳細原因只進 ui.log
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) const SAVE_FAIL_TEXT: &str = "這台電腦的 Windows 沒辦法保存登入資料。請用平常的方式登入 Windows 再開 ASN（不要用系統管理員或排程啟動）；如果最近被重設過 Windows 密碼，請先用舊密碼登入一次";
 
@@ -180,9 +194,11 @@ impl<P: Protector> TokenStore for FileStore<P> {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(format!("讀不到登入存檔：{e}")),
         };
-        // 解不開或格式壞掉＝當作沒登入（不丟內容）
-        let login = self.prot.unprotect(&sealed).ok().and_then(|p| decode_login(&p));
-        // 舊的明文檔、這次有系統金鑰庫：讀到的同時升級成包過的（失敗就維持原樣，不影響使用）
+        let login = match self.prot.unprotect(&sealed) {
+            Ok(p) => decode_login(&p),
+            Err(e) if self.prot.try_later(&e) => return Err(e),
+            Err(_) => None,
+        };
         if let Some(l) = &login {
             if self.prot.seals() && !self.prot.wrapped(&sealed) {
                 if let Err(e) = self.save(l) {
@@ -206,6 +222,12 @@ impl<P: Protector> TokenStore for FileStore<P> {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(e) => Err(format!("刪不掉登入存檔：{e}")),
         }
+    }
+    fn locked(&self) -> bool {
+        self.prot.locked()
+    }
+    fn unlock(&self) -> Result<(), String> {
+        self.prot.unlock()
     }
 }
 

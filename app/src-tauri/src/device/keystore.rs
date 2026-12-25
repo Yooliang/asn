@@ -18,8 +18,8 @@ pub const PREFIX: &[u8] = b"ss1:";
 pub const LOCKED: &str = "系統金鑰庫鎖著，請解鎖後再試";
 pub const NOT_FOUND: &str = "系統金鑰庫裡找不到這台的金鑰，需要重新登入或重新配對";
 pub const BROKEN: &str = "存檔解不開";
+pub const NOT_NOW: &str = "系統金鑰庫暫時用不了";
 
-/// 檔案的用途（寫進 AAD）
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Purpose {
     AuthToken,
@@ -50,9 +50,14 @@ pub trait SecretStore: Send + Sync {
     fn get(&self, attrs: &[(String, String)]) -> Result<Option<Zeroizing<Vec<u8>>>, StoreErr>;
     fn create(&self, attrs: &[(String, String)], secret: &[u8]) -> Result<(), StoreErr>;
     fn ready(&self) -> Result<(), StoreErr>;
+    fn locked(&self, attrs: &[(String, String)]) -> bool {
+        matches!(self.get(attrs), Err(StoreErr::Locked))
+    }
+    fn unlock(&self, _attrs: &[(String, String)]) -> Result<(), StoreErr> {
+        Ok(())
+    }
 }
 
-/// 包裝金鑰的屬性：app、用途、這個資料夾（雜湊，不把路徑寫進金鑰庫）
 pub fn attrs(data_dir: &Path) -> Vec<(String, String)> {
     let dir = data_dir.to_string_lossy();
     let h = Sha256::digest(format!("asn-wrap-dir-v1\n{dir}").as_bytes());
@@ -146,11 +151,11 @@ fn store_text(e: StoreErr) -> String {
         StoreErr::Unavailable => "這台沒有系統金鑰庫".to_string(),
         StoreErr::NoDefault => {
             elog!("[ASN] 系統金鑰庫錯誤：服務在，但沒有可用的預設集合（result not returned from SS API）");
-            "系統金鑰庫暫時用不了".to_string()
+            NOT_NOW.to_string()
         }
         StoreErr::Other(s) => {
             elog!("[ASN] 系統金鑰庫錯誤：{s}");
-            "系統金鑰庫暫時用不了".to_string()
+            NOT_NOW.to_string()
         }
     }
 }
@@ -158,6 +163,18 @@ fn store_text(e: StoreErr) -> String {
 impl<S: SecretStore> crate::auth::Protector for SecretWrap<S> {
     fn seals(&self) -> bool {
         true
+    }
+    fn try_later(&self, err: &str) -> bool {
+        err == LOCKED || err == NOT_NOW
+    }
+    fn locked(&self) -> bool {
+        self.store.locked(&self.attrs)
+    }
+    fn unlock(&self) -> Result<(), String> {
+        match self.store.unlock(&self.attrs) {
+            Err(StoreErr::Locked) => Ok(()),
+            r => r.map_err(store_text),
+        }
     }
     fn protect(&self, plain: &[u8]) -> Result<Vec<u8>, String> {
         seal(&self.wrap_key(true)?, self.purpose, &self.file, plain)
@@ -387,6 +404,39 @@ pub mod linux {
         fn ready(&self) -> Result<(), StoreErr> {
             off_runtime(ready_now)
         }
+        fn locked(&self, attrs: &[(String, String)]) -> bool {
+            let a = attrs.to_vec();
+            match off_runtime(move || locked_now(&a)) {
+                Ok(l) => l,
+                Err(e) => !super::unusable(&e),
+            }
+        }
+        fn unlock(&self, attrs: &[(String, String)]) -> Result<(), StoreErr> {
+            let a = attrs.to_vec();
+            std::thread::spawn(move || unlock_now(&a)).join().unwrap_or_else(|_| Err(StoreErr::Other("解鎖中斷".to_string())))
+        }
+    }
+
+    fn locked_now(attrs: &[(String, String)]) -> Result<bool, StoreErr> {
+        match get_now(attrs) {
+            Err(StoreErr::Locked) => return Ok(true),
+            Ok(Some(_)) => return Ok(false),
+            r => r?,
+        };
+        let ss = connect()?;
+        let locked = ss.get_default_collection().map_err(map)?.is_locked().map_err(map)?;
+        Ok(locked)
+    }
+
+    fn unlock_now(attrs: &[(String, String)]) -> Result<(), StoreErr> {
+        let ss = connect()?;
+        let q: HashMap<&str, &str> = attrs.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+        let found = ss.search_items(q).map_err(map)?;
+        if let Some(item) = found.locked.iter().find(|i| i.get_attributes().is_ok_and(|a| same(&a, attrs))) {
+            return item.unlock().map_err(map);
+        }
+        let c = ss.get_default_collection().map_err(map)?;
+        c.unlock().map_err(map)
     }
 
     fn ready_now() -> Result<(), StoreErr> {
@@ -591,6 +641,48 @@ mod tests {
         *s.state.lock().unwrap() = None;
         s.items.lock().unwrap().clear();
         assert_eq!(t.unprotect(&sealed).unwrap_err(), NOT_FOUND, "金鑰庫被清掉：錯誤，不是空的也不是明文");
+    }
+
+    #[test]
+    fn 登入檔_鎖著或暫時沒回應回錯_金鑰不見或壞掉當作沒登入() {
+        use crate::auth::{FileStore, StoredLogin, TokenStore};
+        let s = FakeStore::default();
+        let d = tempfile::tempdir().unwrap();
+        let open = || FileStore { path: d.path().join("login.bin"), prot: wrap(&s, "/d", Purpose::AuthToken, "login.bin") };
+        open().save(&StoredLogin { refresh_token: "R".into(), email: None }).unwrap();
+        let set = |e: Option<StoreErr>| *s.state.lock().unwrap() = e;
+        set(Some(StoreErr::Locked));
+        assert_eq!(open().load().err().as_deref(), Some(LOCKED));
+        assert!(open().locked());
+        set(Some(StoreErr::Other(STORE_TIMEOUT.into())));
+        assert_eq!(open().load().err().as_deref(), Some(NOT_NOW));
+        set(None);
+        assert!(!open().locked());
+        assert_eq!(open().load().unwrap().unwrap().refresh_token, "R");
+        s.items.lock().unwrap().clear();
+        assert!(open().load().unwrap().is_none());
+    }
+
+    #[test]
+    fn 解鎖視窗按取消不算錯_其他原因照報() {
+        struct Prompt(StoreErr);
+        impl SecretStore for Prompt {
+            fn get(&self, _: &[(String, String)]) -> Result<Option<Zeroizing<Vec<u8>>>, StoreErr> {
+                Err(StoreErr::Locked)
+            }
+            fn create(&self, _: &[(String, String)], _: &[u8]) -> Result<(), StoreErr> {
+                Err(StoreErr::Locked)
+            }
+            fn ready(&self) -> Result<(), StoreErr> {
+                Ok(())
+            }
+            fn unlock(&self, _: &[(String, String)]) -> Result<(), StoreErr> {
+                Err(self.0.clone())
+            }
+        }
+        let w = |e| SecretWrap { store: Prompt(e), attrs: vec![], purpose: Purpose::AuthToken, file: "login.bin".into() };
+        assert_eq!(w(StoreErr::Locked).unlock(), Ok(()));
+        assert_eq!(w(StoreErr::Other("x".into())).unlock(), Err(NOT_NOW.to_string()));
     }
 
     #[test]

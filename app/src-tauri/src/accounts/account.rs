@@ -278,7 +278,18 @@ pub fn auth_status(auth: State<'_, AuthState>) -> AuthStatus {
     auth.status()
 }
 
-/// 開瀏覽器登入並等回呼（最多 5 分鐘）。provider＝google 或 github
+#[tauri::command]
+pub async fn auth_locked(auth: State<'_, AuthState>) -> Result<bool, String> {
+    let store = auth.store.clone();
+    tauri::async_runtime::spawn_blocking(move || store.locked()).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn auth_unlock(auth: State<'_, AuthState>) -> Result<(), String> {
+    let store = auth.store.clone();
+    tauri::async_runtime::spawn_blocking(move || store.unlock()).await.map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub async fn auth_login(app: State<'_, App>, auth: State<'_, AuthState>, handle: AppHandle, provider: String) -> Result<AuthStatus, String> {
     let c = ctx()?;
