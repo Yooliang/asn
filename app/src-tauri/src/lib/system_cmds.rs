@@ -210,8 +210,9 @@ pub(crate) fn spawn_browser(url: &str) -> Result<(), String> {
 
 #[cfg(all(not(windows), desktop))]
 fn open_with(program: &str, url: &str, wait: std::time::Duration) -> Result<(), String> {
+    use crate::nowin::NoWindow;
     let mut cmd = std::process::Command::new(program);
-    let mut child = crate::appimage::clean(&mut cmd).arg(url).spawn().map_err(|e| e.to_string())?;
+    let mut child = crate::appimage::clean(&mut cmd).arg(url).no_window().spawn().map_err(|e| e.to_string())?;
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || tx.send(child.wait()));
     match rx.recv_timeout(wait) {
