@@ -5,9 +5,8 @@ use crate::{identity, App};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::Path;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Emitter, State};
 
-/// 後台回的錯誤碼 → 給人看的話
 pub fn error_text(code: &str) -> String {
     match code {
         "unauthorized" => "登入已失效，請重新登入",
@@ -293,7 +292,7 @@ pub async fn auth_unlock(auth: State<'_, AuthState>) -> Result<(), String> {
 #[tauri::command]
 pub async fn auth_login(app: State<'_, App>, auth: State<'_, AuthState>, handle: AppHandle, provider: String) -> Result<AuthStatus, String> {
     let c = ctx()?;
-    let st = auth.login(&c.client, &c.auth_base(), &c.anon, &provider, |u| crate::open_in_browser(&handle, u)).await?;
+    let st = auth.login(&c.client, &c.auth_base(), &c.anon, &provider, |u| crate::open_in_browser(&handle, u).or_else(|_| handle.emit("auth-login-url", u).map_err(|e| e.to_string()))).await?;
     crate::clear_attach_cache(&handle);
     let avatar = match auth.session_avatar_url() {
         Some(u) => crate::lastlogin::fetch_avatar(&c.client, &u).await,

@@ -13,6 +13,7 @@ export const RUST_EVENTS = Object.freeze({
   'claude-account-auto': { scope: 'all', platform: 'desktop', shape: '物件' },
   'grok-account-auto': { scope: 'all', platform: 'desktop', shape: '物件' },
   'acct-incoming': { scope: 'all', platform: 'desktop', shape: '無（畫面收到後讀 acct_remote_pending）' },
+  'auth-login-url': { scope: 'all', platform: 'both', shape: '字串：登入網址' },
   'auth-signed-out': { scope: 'all', platform: 'both', shape: '無' },
   'attach-cache-cleared': { scope: 'all', platform: 'both', shape: '無' },
   'relay-bell': { scope: 'all', platform: 'both', shape: '{kind, mail?, rooms?}（mail／roster 等；沒帶種類＝null；網頁的常駐連線會多帶信或群組訊息的內容，欄位同 inbox／room_read）' },
@@ -54,4 +55,4 @@ export const rustEventNames = () => Object.keys(RUST_EVENTS).filter(k => !isJsEv
 export const jsEventNames = () => Object.keys(RUST_EVENTS).filter(isJsEvent)
 export const shellEventNames = () => Object.keys(RUST_EVENTS).filter(isShellEvent)
 
-export const HUB_MIGRATED = Object.freeze(['agent-setup', 'agent-setup-remote', 'asn:frame', 'asn:ui-scale', 'asn:open', 'update-progress','asn:stt-progress', 'claude-mod-status', 'claude-account-auto', 'grok-account-auto', 'acct-incoming', 'auth-signed-out', 'attach-cache-cleared', 'asn:invite', 'asn:now-playing', 'term-being-viewed', 'relay-bell', 'relay-pace', 'relay-presence', 'link-replaced', 'window-spool', 'term-view-frame', 'term-view-closed', 'term-view-input-error', 'term-view-remote-frame', 'term-view-remote-end', 'asn:fpshow', 'asn:state', 'asn:log', 'asn:room', 'asn:avatars', 'asn:avatar-style','asn:older', 'asn:attach-done', 'asn:panel', 'asn:settings', 'asn:call', 'asn:cmd', 'asn:set', 'asn:web-signed-out'])
+export const HUB_MIGRATED = Object.freeze(['agent-setup', 'agent-setup-remote', 'asn:frame', 'asn:ui-scale', 'asn:open', 'update-progress','asn:stt-progress', 'claude-mod-status', 'claude-account-auto', 'grok-account-auto', 'acct-incoming', 'auth-login-url', 'auth-signed-out', 'attach-cache-cleared', 'asn:invite', 'asn:now-playing', 'term-being-viewed', 'relay-bell', 'relay-pace', 'relay-presence', 'link-replaced', 'window-spool', 'term-view-frame', 'term-view-closed', 'term-view-input-error', 'term-view-remote-frame', 'term-view-remote-end', 'asn:fpshow', 'asn:state', 'asn:log', 'asn:room', 'asn:avatars', 'asn:avatar-style','asn:older', 'asn:attach-done', 'asn:panel', 'asn:settings', 'asn:call', 'asn:cmd', 'asn:set', 'asn:web-signed-out'])
