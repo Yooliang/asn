@@ -271,3 +271,18 @@ async fn 主動寄的信寄不出去_告訴那個視窗_不默默丟掉() {
     assert_eq!(h.fr.sent().len(), 1);
     only_the_rest(told(&h.said()[before..], "你寄給 W 的信沒有寄出去"));
 }
+
+#[tokio::test]
+async fn 只有抬頭沒有內文_不寄也不把抬頭寄出去_告訴那個視窗() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    let id = mail(1, json!({}))["id"].as_str().unwrap().to_string();
+    h.forward(mail(1, json!({})), T0).await;
+    for (n, head) in ["to=W/W-政策 reply=no".to_string(), format!("to=W/W-政策 re={id} reply=no")].iter().enumerate() {
+        let before = h.said().len();
+        h.core.on_worker_line(res(&reply_block("T-乙", &format!("[RELAY 寄信] {head}\n"))), T0 + 3_000 + n as u64).await;
+        assert!(h.fr.sent().is_empty(), "{head}");
+        assert!(told(&h.said()[before..], "你寄給 W/W-政策 的信沒有寄出去").contains("沒有內文"), "{head}");
+    }
+    h.core.on_worker_line(res(&reply_block("T-乙", &format!("[RELAY 寄信] to=W/W-政策 re={id} reply=no\n好"))), T0 + 3_009).await;
+    assert_eq!(h.fr.sent().len(), 1, "補上內文就照常寄");
+}
