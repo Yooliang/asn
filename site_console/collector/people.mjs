@@ -1,7 +1,8 @@
 import { createBodies } from './bodies.mjs';
 import { isUser } from './lib.mjs';
-import { counts, labelEvents } from './pack-rules.mjs';
-import { REPO } from './queries.mjs';
+import { RIDE_LABEL } from './pack-rule.mjs';
+import { counts, isSync, labelEvents } from './pack-rules.mjs';
+import { LABEL, REPO } from './queries.mjs';
 
 const ASK_PER_ROUND = 10;
 const YES_MS = 10 * 60_000;
@@ -35,7 +36,7 @@ export function createPeople({ rest, graphql, now, spare = () => Infinity, log =
     const waiting = [...logins].sort((a, b) => rank(a) - rank(b) || until(a) - until(b));
     const left = ASK_PER_HOUR - asked.length;
     const writers = waiting.filter((l) => rank(l) === 0).slice(0, Math.min(ASK_PER_ROUND, left));
-    const room = Math.min(left - writers.length, STRANGERS_PER_HOUR - asked.filter((a) => a.stranger).length, spare());
+    const room = Math.min(left - writers.length, STRANGERS_PER_HOUR - asked.filter((a) => a.stranger).length, spare('core'));
     const strangers = waiting.filter((l) => rank(l) !== 0).slice(0, Math.max(0, Math.min(ASK_PER_ROUND - writers.length, room)));
     const chosen = [...writers, ...strangers];
     if (chosen.length < Math.min(ASK_PER_ROUND, waiting.length) && at >= quietUntil) {
@@ -46,7 +47,7 @@ export function createPeople({ rest, graphql, now, spare = () => Infinity, log =
     return chosen;
   }
 
-  const voices = (pr) => [...pr.comments.nodes.map((c) => c.author), labelEvents(pr).at(-1)?.actor].filter(isUser);
+  const voices = (pr) => [...pr.comments.nodes.map((c) => c.author), labelEvents(pr, isSync(pr) ? RIDE_LABEL : LABEL).at(-1)?.actor].filter(isUser);
 
   return async function vouch(prs) {
     const at = now();

@@ -19,6 +19,7 @@ export const RAW_STATUS = Object.freeze({
   away: { to: 'away', text: '等你回應', origin: 'external' },
   blocked: { to: 'away', text: '等你回應', origin: 'external' },
   paused: { to: 'away', text: '暫停', origin: 'external' },
+  unknown: { to: 'unknown', text: '狀態不明', origin: 'bridge' },
   stopped: { to: 'stopped', text: '已停止', origin: 'bridge' },
   'login-required': { to: 'login-required', text: '要重新登入', origin: 'bridge' },
   quota: { to: 'quota', text: '額度用完', origin: 'bridge' },

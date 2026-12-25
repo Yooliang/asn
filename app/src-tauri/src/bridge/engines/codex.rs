@@ -1,4 +1,4 @@
-use super::codex_state::{is_full_access, locked_thread_ids, read_context_usage, read_name_index, read_policy, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES};
+use super::codex_state::{held_since_ms, is_full_access, locked_thread_ids, read_context_usage, read_name_index, read_policy, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES};
 use super::rpc::{Rpc, SpawnOpts};
 use super::{codex_child_env, env_get, BoxFut, Engine, EngineCtx, EngineEvent};
 use crate::bridge::roster::Window;
@@ -10,6 +10,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 pub const TESTED_VERSION: &str = "0.154.0";
+pub const ENGINE_ID: &str = "codex";
+pub const STATE_SOURCE: &str = "codex-app-server";
+const TURN_OPEN_STATUS: &str = "busy";
+const TURN_CLOSED_STATUS: &str = "idle";
+const TURN_UNREAD_STATUS: &str = "unknown";
 const MIN_MINOR: u64 = 154;
 
 pub fn codex_home(env: &[(String, String)], home: &std::path::Path) -> PathBuf {
@@ -127,6 +132,18 @@ async fn run_codex(bin: &CodexBin, args: &[String], env: &[(String, String)], cw
 fn turn_open(t: &Value) -> bool {
     !t.is_null() && t.get("completedAt").map(Value::is_null).unwrap_or(true) && !matches!(t.get("status").and_then(Value::as_str), Some("completed") | Some("failed"))
 }
+fn cut_off(t: &Value, held_since: Option<u64>) -> bool {
+    let after_start = t.get("startedAt").and_then(Value::as_u64).map(|s| (s + 1) * 1000);
+    turn_open(t) && held_since.is_none_or(|held| after_start.is_some_and(|s| s <= held))
+}
+fn turn_status(listed: &Result<Value, String>, held_since: Option<u64>) -> &'static str {
+    match listed.as_ref().ok().and_then(|r| r.get("data")).and_then(Value::as_array) {
+        Some(turns) if turns.first().is_some_and(|t| cut_off(t, held_since)) => TURN_CLOSED_STATUS,
+        Some(turns) if turns.first().is_some_and(turn_open) => TURN_OPEN_STATUS,
+        Some(_) => TURN_CLOSED_STATUS,
+        None => TURN_UNREAD_STATUS,
+    }
+}
 fn user_text_of(t: &Value) -> String {
     t.get("items")
         .and_then(Value::as_array)
@@ -163,7 +180,7 @@ fn turn_failure(t: &Value) -> String {
     if key == "unauthorized" {
         return "Codex 的 ChatGPT 登入失效了，請在這台電腦重新登入".into();
     }
-    if t.get("status").and_then(Value::as_str) == Some("interrupted") {
+    if matches!(t.get("status").and_then(Value::as_str), Some("interrupted") | Some("inProgress")) {
         return "Codex 這一輪被中斷了".into();
     }
     let why = t.pointer("/error/message").and_then(Value::as_str).or_else(|| t.get("status").and_then(Value::as_str)).unwrap_or("原因不明");
@@ -248,8 +265,8 @@ impl CodexEngine {
             health_ttl_ms: num(&env, "ASN_CODEX_HEALTH_TTL_MS", 30_000),
             outstanding_max_ms: num(&env, "ASN_CODEX_OUTSTANDING_MAX_MS", 3_600_000),
             drain_warn_ms: num(&env, "ASN_CODEX_DRAIN_WARN_MS", 180_000),
-            max_mail_chars: num(&env, "ASN_CODEX_MAX_MAIL_CHARS", 12_000) as usize, // codex queue 只能走命令列參數，Windows 命令列上限約 32k 個字元
-            exists_only: flag("ASN_CODEX_LOCK_MODE").as_deref() == Some("exists") || !cfg!(windows),
+            max_mail_chars: num(&env, "ASN_CODEX_MAX_MAIL_CHARS", 12_000) as usize,
+            exists_only: flag("ASN_CODEX_LOCK_MODE").as_deref() == Some("exists"),
             allow_full_access: flag("ASN_CODEX_ALLOW_FULL_ACCESS").as_deref() == Some("1"),
             reply_note: flag("ASN_CODEX_REPLY_NOTE").as_deref() != Some("0"),
             skip_version: flag("ASN_CODEX_SKIP_VERSION_CHECK").as_deref() == Some("1"),
@@ -437,10 +454,10 @@ impl Inner {
             if th.is_null() || th.get("ephemeral").and_then(Value::as_bool) == Some(true) || th.get("parentThreadId").map(|v| !v.is_null()).unwrap_or(false) || th.get("agentRole").map(|v| !v.is_null()).unwrap_or(false) {
                 continue;
             }
-            let busy = match self.request("thread/turns/list", json!({ "threadId": id, "limit": 1, "sortDirection": "desc" })).await {
-                Ok(r) => turn_open(r.pointer("/data/0").unwrap_or(&Value::Null)),
-                Err(_) => false,
-            };
+            let listed = self.request("thread/turns/list", json!({ "threadId": id, "limit": 1, "sortDirection": "desc" })).await;
+            if let Err(e) = &listed {
+                self.once(&format!("turns-{id}"), format!("讀不到 Codex thread {}… 的 turn，名單標狀態不明：{e}", id.chars().take(8).collect::<String>()));
+            }
             let (context_pct, context_used, context_limit) = match th.get("path").and_then(Value::as_str).and_then(|p| read_context_usage(std::path::Path::new(p), ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES)) {
                 Some((pct, used, limit)) => (Some(pct), Some(used), Some(limit)),
                 None => (None, None, None),
@@ -450,12 +467,12 @@ impl Inner {
             wins.push((
                 Window {
                     name: name.clone(),
-                    status: Some(if busy { "busy" } else { "idle" }.into()),
+                    status: Some(turn_status(&listed, held_since_ms(&self.home, id, self.exists_only)).into()),
                     cwd: cwd.clone(),
                     pid: 0,
                     updated_at: updated,
                     session_id: Some(id.clone()),
-                    engine: "codex".into(),
+                    engine: ENGINE_ID.into(),
                     engine_label: None,
                     no_fallback: false,
                     cwd_label_override: Some(cwd_label(&cwd)),
@@ -578,6 +595,7 @@ impl Inner {
                     continue;
                 }
             };
+            let held_since = held_since_ms(&self.home, &thread_id, self.exists_only);
             for id in ids {
                 let name = match self.outstanding.lock().unwrap().get(&id) {
                     Some(o) => o.name.clone(),
@@ -593,11 +611,12 @@ impl Inner {
                     }
                     continue;
                 };
-                if turn_open(t) {
+                let cut = cut_off(t, held_since);
+                if turn_open(t) && !cut {
                     continue;
                 }
                 self.outstanding.lock().unwrap().remove(&id);
-                if matches!(t.get("status").and_then(Value::as_str), Some("failed") | Some("interrupted")) {
+                if cut || matches!(t.get("status").and_then(Value::as_str), Some("failed") | Some("interrupted")) {
                     self.fail(&id, turn_failure(t));
                     continue;
                 }
@@ -633,7 +652,7 @@ impl Inner {
 
 impl Engine for CodexEngine {
     fn id(&self) -> &'static str {
-        "codex"
+        ENGINE_ID
     }
     fn start(&self) {
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(String, String, String)>();
@@ -724,6 +743,34 @@ mod tests {
         assert_eq!(reset_text(Some(1_000 + 61), 1_000), "，約 2 分後重置");
         assert_eq!(reset_text(Some(900), 1_000), "");
         assert_eq!(reset_text(None, 1_000), "");
+    }
+
+    #[test]
+    fn turns_list_讀不到或格式不對是狀態不明_明確沒有進行中才算閒置_4488() {
+        let open = json!({ "data": [{ "id": "t", "status": "inProgress", "completedAt": null }] });
+        let done = json!({ "data": [{ "id": "t", "status": "completed", "completedAt": 9 }] });
+        assert_eq!(turn_status(&Ok(open), Some(0)), "busy");
+        assert_eq!(turn_status(&Ok(done), Some(0)), "idle");
+        assert_eq!(turn_status(&Ok(json!({ "data": [] })), Some(0)), "idle");
+        assert_eq!(turn_status(&Err("no rollout found".into()), Some(0)), "unknown");
+        assert_eq!(turn_status(&Ok(json!({})), Some(0)), "unknown");
+        assert_eq!(turn_status(&Ok(json!({ "data": null })), Some(0)), "unknown");
+    }
+
+    #[test]
+    fn 名單來源_codex_帶_codex_app_server_claude_以外的其他引擎不帶_4488() {
+        let of = |engine: &str, mod_loaded: bool| {
+            let mut w = crate::bridge::roster::Window::claude("x", None, "", 0, 0, None);
+            w.engine = engine.into();
+            w.mod_loaded = mod_loaded;
+            super::super::state_source_of(&w)
+        };
+        assert_eq!(of(ENGINE_ID, false), Some("codex-app-server"));
+        assert_eq!(of(ENGINE_ID, true), Some("codex-app-server"));
+        for other in ["acp", "pi", "agy", "asn", ""] {
+            assert_eq!(of(other, false), None, "{other}");
+            assert_eq!(of(other, true), None, "{other}");
+        }
     }
 
     #[test]

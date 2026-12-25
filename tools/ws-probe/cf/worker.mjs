@@ -35,7 +35,11 @@ export class ProbeRoom extends DurableObject {
   }
 
   webSocketClose(ws, code) {
-    ws.close(code === 1005 ? 1000 : code, 'closed')
+    try {
+      ws.close(code === 1005 || code === 1006 ? 1000 : code, 'closed')
+    } catch {
+      return
+    }
   }
 }
 

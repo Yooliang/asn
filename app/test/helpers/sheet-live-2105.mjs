@@ -119,7 +119,16 @@ export const makeReferencesSheet = (decodeRefs, stripHtmlComments, decodePct, sh
   const pattern = new RegExp(sheetName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
   return (page, html) => [html, stripHtmlComments(html, s => s), ...extraVariants.map(v => v(html))].some(h => pattern.test(decodeRefs(h).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, ''))) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), want)
 }
-
+const sheetRefVariants = (stripHtmlComments, stripCssComments, stripJsComments, text, js) => [text, stripHtmlComments(text, stripCssComments), stripCssComments(text), ...(js ? [stripJsComments(text)] : []), text.replace(/&#0*10;?|&#x0*a;?/gi, '\n').replace(/\/\/[^\n\r]*/g, ' '), text.replace(/%0[ad]/gi, '\n').replace(/\/\/[^\n\r]*/g, ' ')]
+const sheetNamePattern = sheetName => new RegExp(sheetName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+export const makeVariantSheetRef = (decodeRefs, stripHtmlComments, stripCssComments, stripJsComments, decodePct, sheetName, want) => {
+  const pattern = sheetNamePattern(sheetName)
+  return (page, html) => sheetRefVariants(stripHtmlComments, stripCssComments, stripJsComments, html, false).some(h => pattern.test(decodeRefs(h).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, ''))) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), want)
+}
+export const makeVariantSheetMention = (decodeRefs, stripHtmlComments, stripCssComments, stripJsComments, sheetName) => {
+  const pattern = sheetNamePattern(sheetName)
+  return text => sheetRefVariants(stripHtmlComments, stripCssComments, stripJsComments, text, true).some(t => pattern.test(decodeRefs(t).replace(/['"`+$\s{}]/g, '')))
+}
 export const makeRawReferencesSheet = (decodeRefs, decodePct, sheetName, want) => {
   const pattern = new RegExp(sheetName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
   return (page, html) => pattern.test(decodeRefs(html).replace(/\\/g, '/').replace(/['"`+$\s{}]/g, '')) || sheetLive(page, decodePct(html).replace(/\smedia\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').replace(/\sdisabled(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*))?(?=[\s/>])/gi, ''), want)

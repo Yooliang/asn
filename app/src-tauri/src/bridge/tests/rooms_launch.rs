@@ -1,4 +1,4 @@
-use super::*; mod headless_2863; mod stuck_3786; mod late_3815; mod self_verify_3816; mod claude_same_2498;
+use super::*; mod headless_2863; mod stuck_3786; mod late_3815; mod self_verify_3816; mod claude_same_2498; mod from_note_4404;
 use crate::nowin::NoWindow;
 use crate::bridge::launcher::{self, LaunchEnv, Launched, Launcher};
 use crate::bridge::rooms::{room_uuid, ROOM_HINT};
@@ -44,8 +44,7 @@ fn posts(h: &H) -> Vec<Value> {
 fn cursor_file(h: &H) -> Value {
     serde_json::from_str(&std::fs::read_to_string(h.work.path().join("rooms-cursor.json")).unwrap_or_else(|_| "{}".into())).unwrap()
 }
-/// 重新建一個核心（模擬橋重啟），同一個工作資料夾
-async fn restart(h: &mut H, now: u64) {
+pub(super) async fn restart(h: &mut H, now: u64) {
     h.core = new_core(&h.fr, h.work.path(), h.sessions.path(), h.sink.clone(), now);
     h.core.refresh_roster(now).await;
 }

@@ -116,6 +116,7 @@ if (argv[0] === '--version') {
       case 'thread/read': { const t = find(m.params.threadId); return t ? reply(m.id, { thread: summary(t) }) : error(m.id, 'no rollout found') }
       case 'thread/turns/list': {
         const t = find(m.params.threadId); if (!t) return error(m.id, 'no rollout found')
+        if (t.turnsError) return error(m.id, t.turnsError)
         const data = [...t.turns].reverse().slice(0, m.params.limit ?? 20).map(({ completeAt, willFail, ...x }) => x)
         return reply(m.id, { data, nextCursor: null })
       }

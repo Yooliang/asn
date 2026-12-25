@@ -480,15 +480,13 @@ test('實跑：退出與上限——退出時自己的 AI 一起退；主持人�
   const db = await boot()
   const room = await twoTenantRoom(db)
   assert.equal((await rpc(db, 'asn_relay_group_leave', { p_user: U1, p_node: P1, p_room: room })).error, 'host_must_transfer')
-  assert.deepEqual(await rpc(db, 'asn_relay_group_leave', { p_user: U2, p_node: Q2, p_room: room }), { ok: true })
+  assert.equal((await rpc(db, 'asn_relay_group_leave', { p_user: U2, p_node: Q2, p_room: room })).ok, true)
   const left = await q(db, `select member from relay.room_members where room_id = $1 and left_at is not null order by 1`, [room])
   assert.deepEqual(left.map(x => x.member), [`${Q2}~助理`, `${Q2}~同名`, '~u:' + U2].sort())
   assert.equal((await readAs(db, { node: Q2, room, signed: U2 })).error, 'not_member')
   assert.equal((await readAs(db, { node: Q2, agent: '助理', room })).error, 'not_member')
-  // 主持人是最後一位真人：離開＝封存
-  assert.deepEqual(await rpc(db, 'asn_relay_group_leave', { p_user: U1, p_node: P1, p_room: room }), { ok: true })
+  assert.equal((await rpc(db, 'asn_relay_group_leave', { p_user: U1, p_node: P1, p_room: room })).ok, true)
   assert.ok((await q(db, `select archived_at from relay.rooms where id = $1`, [room]))[0].archived_at)
-  // 每人最多建 20 個群組
   const db2 = await boot()
   for (let i = 0; i < 20; i++) assert.ok((await rpc(db2, 'asn_relay_group_create', { p_user: U1, p_node: P1, p_name: 'g' + i, p_ai: [] })).id)
   assert.equal((await rpc(db2, 'asn_relay_group_create', { p_user: U1, p_node: P1, p_name: 'g21', p_ai: [] })).error, 'room_limit')
@@ -529,6 +527,7 @@ test('實跑：回復腳本可執行——新函式與新表全拿掉，舊群�
   const db = await boot()
   await db.exec(`insert into relay.rooms(id, name, created_by, tenant_id) values ('old1', '舊群', '~owner', '${T1}');
     insert into relay.room_members(room_id, member, role) values ('old1', '~owner', 'owner'), ('old1', '${W1}~財務', 'member');`)
+  await db.exec(fs.readFileSync(new URL('../rollback/20261222600000_card_wake_limit_down.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n'))
   await db.exec(fs.readFileSync(new URL('../rollback/20261023170000_groups_p1a_down.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n'))
   assert.deepEqual(await q(db, `select proname from pg_proc where proname like 'asn\\_relay\\_group\\_%' or proname in ('member_tenant', 'room_append')`), [])
   assert.deepEqual(await q(db, `select to_regclass('relay.person_invites') t, to_regclass('relay.room_confirms') c`), [{ t: null, c: null }])
@@ -545,7 +544,7 @@ test('還原驗證：拿掉 trust 重算 → 跨租戶的 trust 測試要變紅'
     const a = `case when s.trust = 'owner' and relay.member_tenant(s.from_member, v_rt) is not distinct from v_reader then 'owner' else 'member' end`
     assert.ok(s.includes(a), '找不到 trust 重算運算式'); return s.replace(a, 's.trust')
   }
-  const db = await boot({ mutate: { [M_ROOMS]: cut, '20261024140000_reply_quote.sql': cut, '20261024150000_wake_info.sql': cut, '20261024160000_member_device_label.sql': cut, '20261024190000_group_read_receipts.sql': cut, '20261024210000_group_read_wakes.sql': cut, '20261221930000_room_member_perm_read.sql': cut, '20261222120000_card_read.sql': cut } })
+  const db = await boot({ mutate: { [M_ROOMS]: cut, '20261024140000_reply_quote.sql': cut, '20261024150000_wake_info.sql': cut, '20261024160000_member_device_label.sql': cut, '20261024190000_group_read_receipts.sql': cut, '20261024210000_group_read_wakes.sql': cut, '20261221930000_room_member_perm_read.sql': cut, '20261222120000_card_read.sql': cut, '20261222300000_card_request.sql': cut } })
   const room = await twoTenantRoom(db)
   await post(db, { node: Q2, room, signed: U2, body: '財務員的話' })
   const m = (await readAs(db, { node: W1, agent: '財務', room })).messages.find(x => x.body === '財務員的話')

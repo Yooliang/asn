@@ -48,8 +48,8 @@ test('#1548 還沒回來：檢查中；查失敗（沒有資料）：兩格都�
 
 test('#1548 畫面與接線：重新檢查鈕（動作說法、靠右）、打開啟動設定才查、重新檢查略過快取', () => {
   assert.ok(SETTING_OPS.includes('launch-recheck'))
-  assert.match(styleCss(), /\.launch-set \.sec-head>\.asn-btn\{margin-left:auto\}/, '窄版按鈕靠右')
-  assert.match(styleCss(), /\.launch-tools \.launch-login\{flex:none;margin-left:auto/, '登入狀態靠右、窄版換行後也靠右')
+  assert.match(rd('ui/parts/parts.css'), /\.asn-row-ctl\{[^}]*margin-left:auto/, '窄版按鈕靠右')
+  assert.match(styleCss(), /\.launch-set \.launch-login\{flex:none;margin-left:auto/, '登入狀態靠右、窄版換行後也靠右')
   assert.match(rd('ui/lib/core/tauri.mjs'), /cliStatus: force => invoke\('ai_cli_status', \{ force: force === true \}\)/)
 })
 

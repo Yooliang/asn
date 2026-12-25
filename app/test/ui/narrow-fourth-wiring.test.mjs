@@ -31,7 +31,7 @@ test('分頁列：第 4 格的字與亮的那一格、點它都走內頁接縫',
 test('計時與通知：3 分鐘收起、有新通知讓回、程式直接換分頁要先退掉內頁', () => {
   const v = voice()
   assert.match(v, /setInterval\(\(\) => narrowFourth\.check\(\), FOURTH_CHECK_MS\)/)
-  assert.match(v, /const fourthVisible = \(\) => \{ if \(document\.visibilityState === 'visible'\) narrowFourth\.check\(\) \}/, '回到前景要檢查一次')
+  assert.match(v, /const fourthVisible = \(\) => \{ if \(document\.visibilityState === 'visible'\) \{ perf\.foreground\(\); narrowFourth\.check\(\) \} \}/, '回到前景要量畫出時間、也要檢查一次')
   assert.match(v, /document\.addEventListener\('visibilitychange', fourthVisible\)/)
   assert.match(v, /document\.removeEventListener\('visibilitychange', fourthVisible\)/, '離開頁面要拆掉監聽')
   assert.match(v, /watch\(tab, t => \{[\s\S]*?if \(narrowFourthSt\.viewing\) narrowFourth\.leave\(/)

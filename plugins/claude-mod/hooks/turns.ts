@@ -5,7 +5,8 @@ export type Target = { to?: string; replyTo?: string }
 export type Item = Mail & { replied: boolean; reminded: boolean }
 export type Entry = { probe: string; mail?: Mail; replied: boolean; toolAfter: boolean; arrived: boolean }
 export type Closed = { here: Item[]; mixed: boolean }
-export type Outcome = { auto?: Item; notices: Mail[]; remind: Mail[] }
+export type Notice = Mail & { count: number }
+export type Outcome = { auto?: Item; notices: Notice[]; remind: Mail[] }
 
 export const REMIND_MARK = '〔ASN 回信提醒〕'
 export const MISSED_BODY = '這封信是在忙別的工作時插進來的，AI 沒有逐封回覆。需要回覆請再問一次，或到那個視窗查看。'
@@ -18,6 +19,12 @@ const squash = (text: string): string => text.replace(/<\/?pasted_content[^>]*>/
 const list = (mails: readonly Mail[]): string => mails.map(m => `- to=${m.from} reply_to=${m.id}`).join('\n')
 
 export const isOwner = (from: string): boolean => from.startsWith('u:')
+
+const oncePerSender = (mails: readonly Item[]): Notice[] =>
+  [...new Map(mails.map(m => [m.from, m])).values()].map(({ from, id }) => ({ from, id, count: new Set(mails.filter(m => m.from === from).map(m => m.id)).size }))
+
+export const noticeBody = (body: string, count: number): string =>
+  count > 1 ? body.replace(/^這封信/, `你傳來的 ${count} 封信`) : body
 
 export const ownerNote = (mail?: Mail): string =>
   `〔ASN〕這句是擁有者從 ASN（手機）傳來的，他看不到終端。要給他的回覆用 \`\`\`asn${mail ? ` ${mail.id}` : ''} 區段包起來，包住的部分才會寄到他手機；沒包的不寄。`
@@ -161,7 +168,7 @@ export function createTurns() {
       return [...items, ...merged].filter(m => isOwner(m.from)).pop()
     },
 
-    replied(target: Target) {
+    replied(target: Target, main = true) {
       const to = (target.to ?? '').trim()
       const rid = (target.replyTo ?? '').trim().toLowerCase()
       const queued = waiting.find(e => e.mail && e.mail.id === rid)
@@ -176,6 +183,12 @@ export function createTurns() {
           if (hit) hit.replied = true
         }
       }
+      if (!main || !to) return
+      const known = [...items, ...owed]
+      const pointed = known.find(i => i.id === rid)?.from ?? queued?.mail?.from
+      if (rid && pointed !== to) return
+      for (const item of known) if (item.from === to) item.replied = true
+      for (const e of waiting) if (e.toolAfter && e.mail?.from === to) e.replied = true
     },
 
     close(id: string): Closed | undefined {
@@ -206,13 +219,13 @@ export function createTurns() {
         for (const i of remind) i.reminded = true
       }
       owed = owed.filter(i => !notices.includes(i))
-      return { ...(auto ? { auto } : {}), notices, remind }
+      return { ...(auto ? { auto } : {}), notices: oncePerSender(notices), remind }
     },
 
-    giveUp(mails: readonly Mail[]): Mail[] {
+    giveUp(mails: readonly Mail[]): Notice[] {
       const gone = owed.filter(i => mails.some(m => m.id === i.id))
       owed = owed.filter(i => !gone.includes(i))
-      return gone
+      return oncePerSender(gone.filter(i => !i.replied))
     },
   }
 }

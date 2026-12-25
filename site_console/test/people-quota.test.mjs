@@ -80,9 +80,10 @@ test('沒問過的排在說過沒有的前面：新來的自己人不會一直�
   assert.ok(d.times('自己人') > 0);
 });
 
-test('整支程式的次數快到上限：先不問外人，把次數留給看板；自己人照問', async () => {
-  const meter = createMeter({ seed: Array.from({ length: 515 }, () => MINUTE), now: () => MINUTE });
-  assert.equal(meter.spare(), 25);
+test('整支程式的額度快用完：先不問外人，把額度留給看板；自己人照問', async () => {
+  const meter = createMeter({ quota: { core: { limit: 5000, left: 45, reset: 2 * MINUTE } }, now: () => MINUTE });
+  assert.equal(meter.spare('core'), 25);
+  assert.equal(meter.spare('graphql'), Infinity);
   let left = Infinity;
   const d = desk({ spare: () => left });
   const mine = pr(11, { head, label: null, comments: good() });

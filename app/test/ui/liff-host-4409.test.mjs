@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createLiffLogin, LIFF_LOGIN_ACTION, LIFF_TEXT } from '../../ui/lib/liff/liff-login.mjs'
-import { createLiffHost, LIFF_COMMANDS, LIFF_GROUP_ACTIONS, LIFF_UNUSABLE_EVENT } from '../../ui/lib/liff/liff-host.mjs'
+import { createLiffHost, LIFF_BACKEND_COMMANDS, LIFF_COMMANDS, LIFF_GROUP_ACTIONS, LIFF_UNUSABLE_EVENT } from '../../ui/lib/liff/liff-host.mjs'
 import { WEB_DEVICE_HEADER, signedOutError } from '../../ui/lib/web/web-backend.mjs'
 import { WEB_BACKEND_COMMANDS, WEB_SUPPORTED_COMMANDS, WEB_UNSUPPORTED_COMMANDS } from '../../ui/lib/web/web-commands.mjs'
 import { WEB_UNSUPPORTED_CODE } from '../../ui/lib/web/web-errors.mjs'
@@ -150,7 +150,7 @@ const fakeLogin = results => ({ calls: 0, renew() { this.calls++; return Promise
 test('#4409 LIFF 主機：只放會員動作，其他指令一律回不支援、不碰後台', async () => {
   const backend = fakeBackend([])
   const host = createLiffHost({ backend, login: fakeLogin([]) })
-  assert.deepEqual([...LIFF_COMMANDS].sort(), ['relay_group', 'relay_room_post', 'relay_room_read', 'relay_rooms'])
+  assert.deepEqual([...LIFF_COMMANDS].sort(), ['open_link', 'relay_attachment_fetch', 'relay_attachment_save', 'relay_group', 'relay_room_post', 'relay_room_read', 'relay_rooms', 'relay_send_attachment'])
   const others = [...WEB_SUPPORTED_COMMANDS, ...WEB_UNSUPPORTED_COMMANDS].filter(c => !LIFF_COMMANDS.includes(c))
   assert.ok(others.length > 100)
   for (const cmd of others) await assert.rejects(host.invoke(cmd, {}), e => e.message.includes(WEB_UNSUPPORTED_CODE), cmd)
@@ -158,7 +158,7 @@ test('#4409 LIFF 主機：只放會員動作，其他指令一律回不支援、
     await assert.rejects(host.invoke('relay_group', { action, body: {} }), e => e.message.includes(WEB_UNSUPPORTED_CODE), action)
   }
   assert.equal(backend.seen.length, 0)
-  assert.deepEqual([...LIFF_GROUP_ACTIONS], ['group_invite_preview', 'group_invite_accept'])
+  assert.deepEqual([...LIFF_GROUP_ACTIONS], ['group_invite_preview', 'group_invite_accept', 'group_card_submit'])
 })
 
 test('#4409 LIFF 主機：會員動作照網頁的指令表打到同一個後台動作', async () => {
@@ -170,9 +170,11 @@ test('#4409 LIFF 主機：會員動作照網頁的指令表打到同一個後台
   await host.invoke('relay_group', { action: 'group_invite_preview', body: { code: 'ABCDEFGH' } })
   assert.deepEqual(backend.seen.map(s => s.action), ['room_list', 'room_read', 'room_post', 'group_invite_preview'])
   assert.deepEqual(backend.seen[1].options.query.room, 'r1')
-  assert.deepEqual(backend.seen[2].options.body, { room: 'r1', body: '你好' })
+  const { client_id, ...post } = backend.seen[2].options.body
+  assert.deepEqual(post, { room: 'r1', body: '你好' })
+  assert.match(client_id, /^[0-9a-f-]{36}$/)
   assert.deepEqual(backend.seen[3].options.body, { code: 'ABCDEFGH' })
-  for (const cmd of LIFF_COMMANDS.filter(c => c !== 'relay_group')) assert.deepEqual(Object.keys(WEB_BACKEND_COMMANDS[cmd]).filter(k => !['action', 'query', 'body'].includes(k)), [], `${cmd} 在網頁版多了回應改寫或錯誤對照，LINE 這邊也要接上`)
+  for (const cmd of LIFF_BACKEND_COMMANDS) assert.deepEqual(Object.keys(WEB_BACKEND_COMMANDS[cmd]).filter(k => !['action', 'query', 'body'].includes(k)), [], `${cmd} 在網頁版多了回應改寫或錯誤對照，LINE 這邊也要接上`)
 })
 
 test('#4409 LIFF 主機：憑證過期先重新換證再試一次；換不到才宣告無法使用，不無限重試', async () => {

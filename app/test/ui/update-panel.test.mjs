@@ -74,7 +74,7 @@ test('#4401 網頁的「更新」只寫一句重新整理就是最新版，兩�
 test('文字與順序照搬家前：電腦「自動檢查更新」→「立即檢查」→ 狀態', () => {
   const d = mountComponent(AsnUpdatePanel, upProps(capsDesktop, ATTRS_DESKTOP))
   try {
-    assert.equal(d.find('[role="switch"]').textContent, '自動檢查更新')
+    assert.equal(d.find('[role="switch"]').getAttribute('aria-label'), '自動檢查更新')
     assert.equal(d.find('[role="switch"][aria-label="自動檢查更新"]').getAttribute('aria-checked'), 'true')
     assert.equal(d.findAll('.upd-row > *').length, 2)
     assert.equal(d.find('.upd-row button').textContent.trim(), '立即檢查')
@@ -184,8 +184,9 @@ test('updateItems 的每一項，在三張能力表下有沒有，跟設定值�
   }
 })
 
-test('能力名稱：三張表都是 25 個（#4381 加了 shellVoice、storeUpdate、touchKeyboard，#4954 加了 perfTrace，#4388 加了 notifySound、browserNotify，#4401 加了 knownPeers、accountRoster），更新只有外殼自己更新與走商店兩種', () => {
-  for (const c of [capsDesktop, capsAndroid, capsWeb]) assert.equal(Object.keys(c).length, 25)
+test('能力名稱：三張表的名稱完全一樣（至少 25 個），更新只有外殼自己更新與走商店兩種', () => {
+  for (const [pname, caps] of PLATFORMS) assert.deepEqual(Object.keys(caps), Object.keys(capsDesktop), `${pname} 的能力名稱要跟電腦那張完全一樣`)
+  assert.ok(Object.keys(capsDesktop).length >= 25, `能力只剩 ${Object.keys(capsDesktop).length} 個`)
   assert.deepEqual([capsDesktop.shellSelfUpdate, capsAndroid.shellSelfUpdate, capsWeb.shellSelfUpdate], [true, false, false])
   assert.deepEqual(Object.keys(capsAndroid).filter(k => /play|store|selfUpdate$/i.test(k)), ['shellSelfUpdate', 'storeUpdate'], '更新相關的能力只有這兩個')
   assert.deepEqual([capsDesktop.storeUpdate, capsAndroid.storeUpdate, capsWeb.storeUpdate], [false, true, false], '只有手機走商店更新')

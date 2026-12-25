@@ -65,13 +65,13 @@ export const AsnProfilePanel = {
       <asn-status v-if="accountError" kind="unreadable" :text="accountError"></asn-status>
     </div>
     <div class="m-card m-form">
-      <label>狀態<select class="set-sel" v-model="statusModel"><option v-for="(label, key) in statusOptions" :key="key" :value="key">{{ label }}</option></select></label>
+      <label>狀態<select class="set-sel" v-model="statusModel"><option v-for="(label, key) in statusOptions" :key="key" :value="key">{{ label }}</option></select><small v-if="locked" class="m-fine">{{ WEB_LOCK_TEXT.status }}</small></label>
       <label>個人訊息<input class="set-input" v-model="psmModel" maxlength="60" :disabled="locked" placeholder="輸入個人訊息" enterkeyhint="done" @keydown.enter="$event.target.blur()"><small v-if="locked" class="m-fine">{{ WEB_LOCK_TEXT.psm }}</small></label>
     </div>
     <div v-if="nowPlayingRow" class="asn-notify-card is-stack">
       <asn-setting-section>
         <asn-setting-row :label="NOW_PLAYING_TEXT.label" :help="locked ? WEB_LOCK_TEXT.nowPlaying : NOW_PLAYING_TEXT.note">
-          <asn-toggle :model-value="nowPlaying" :label="NOW_PLAYING_TEXT.label" :disabled="locked" @change="v => $emit('now-playing', v)"></asn-toggle>
+          <asn-toggle :model-value="nowPlaying" :aria-label="NOW_PLAYING_TEXT.label" :disabled="locked" @change="v => $emit('now-playing', v)"></asn-toggle>
         </asn-setting-row>
       </asn-setting-section>
     </div>

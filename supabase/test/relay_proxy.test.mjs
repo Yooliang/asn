@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import worker from '../../cloudflare/relay-proxy/worker.js'
+import worker, { AccountLink } from '../../cloudflare/relay-proxy/worker.js'
 
 const SUPABASE = 'https://etccgmkrosbzpltudlgt.supabase.co'
 const ENTRY = 'https://relay.myasn.app'
@@ -208,8 +208,114 @@ test('只有轉給後台函式的請求帶轉發金鑰，後台自己的路徑�
   assert.equal(fn.headers.get('x-asn-proxy-key'), KEY)
 })
 
-test('四處限流都走同一個取址函式，入口檔不自己讀位址標頭', () => {
+test('五處限流都走同一個取址函式，入口檔不自己讀位址標頭', () => {
   const src = fs.readFileSync(new URL('../functions/relay/index.ts', import.meta.url), 'utf8')
-  assert.equal(src.split('clientIp(req.headers, Deno.env.get("ASN_PROXY_KEY"))').length - 1, 4)
+  assert.equal(src.split('clientIp(req.headers, Deno.env.get("ASN_PROXY_KEY"))').length - 1, 5)
   assert.equal(/x-forwarded-for/i.test(src), false)
+})
+
+function linkEnv(overrides = {}) {
+  const seen = { names: [], requests: [] }
+  const env = {
+    ASN_LINK_ENABLED: '1',
+    ASN_LINK_TOKEN_SECRET: 'x'.repeat(40),
+    ASN_LINK: {
+      idFromName(name) {
+        seen.names.push(name)
+        return name
+      },
+      get(id) {
+        return {
+          async fetch(req) {
+            seen.requests.push({ id, url: req.url, upgrade: req.headers.get('upgrade') })
+            return new Response(null, { status: 204 })
+          },
+        }
+      },
+    },
+    ...overrides,
+  }
+  return { env, seen }
+}
+
+test('#6209 旗標關時 /link 回 404、不碰物件、也不轉去後台', async () => {
+  for (const env of [undefined, {}, { ASN_LINK_ENABLED: '' }, { ASN_LINK_ENABLED: '0' }, { ASN_LINK_ENABLED: 'true' }]) {
+    const real = globalThis.fetch
+    let called = false
+    globalThis.fetch = async () => {
+      called = true
+      return new Response('ok')
+    }
+    try {
+      const res = await worker.fetch(new Request(ENTRY + '/link', { headers: { upgrade: 'websocket' } }), env)
+      assert.equal(res.status, 404, JSON.stringify(env))
+      assert.equal(called, false, JSON.stringify(env))
+    } finally {
+      globalThis.fetch = real
+    }
+  }
+  const { env, seen } = linkEnv({ ASN_LINK_ENABLED: '0' })
+  const res = await worker.fetch(new Request(ENTRY + '/link', { headers: { upgrade: 'websocket' } }), env)
+  assert.equal(res.status, 404)
+  assert.deepEqual(seen.names, [])
+  assert.deepEqual(seen.requests, [])
+})
+
+test('#6209 旗標開但不是 WebSocket 升級時回 426、不碰物件', async () => {
+  const { env, seen } = linkEnv()
+  for (const init of [{}, { method: 'POST', body: 'x' }, { method: 'POST', body: 'x', headers: { upgrade: 'websocket' } }, { headers: { upgrade: 'h2c' } }]) {
+    const res = await worker.fetch(new Request(ENTRY + '/link', init), env)
+    assert.equal(res.status, 426)
+    assert.equal(res.headers.get('upgrade'), 'websocket')
+  }
+  assert.deepEqual(seen.names, [])
+})
+
+test('#6209 旗標開但物件綁定沒設時回 503，不靜默轉去後台', async () => {
+  const real = globalThis.fetch
+  let called = false
+  globalThis.fetch = async () => {
+    called = true
+    return new Response('ok')
+  }
+  try {
+    const res = await worker.fetch(
+      new Request(ENTRY + '/link', { headers: { upgrade: 'websocket' } }),
+      { ASN_LINK_ENABLED: '1' },
+    )
+    assert.equal(res.status, 503)
+    assert.equal(called, false)
+  } finally {
+    globalThis.fetch = real
+  }
+})
+
+test('#6209 只有 /link 恰好這一條進常駐層，鄰近路徑照舊', async () => {
+  const { env, seen } = linkEnv()
+  const cases = [
+    ['/link/', `${SUPABASE}/functions/v1/relay/link/`],
+    ['/link/other', `${SUPABASE}/functions/v1/relay/link/other`],
+    ['/link/config.mjs', `${SITE}/link/config.mjs`],
+    ['/realtime/v1/websocket', `${SUPABASE}/realtime/v1/websocket`],
+  ]
+  for (const [path, target] of cases) {
+    const sent = await forward(path, { headers: { upgrade: 'websocket' } }, env)
+    assert.equal(sent.target, target, path)
+  }
+  assert.deepEqual(seen.names, [])
+})
+
+test('#6209 斷線時只用合法的關閉碼回送', () => {
+  const link = new AccountLink({ acceptWebSocket() {} }, {})
+  for (const [code, sent] of [[1000, 1000], [1001, 1000], [1005, 1000], [1006, 1000], [1012, 1000], [3000, 3000], [4999, 4999], [5000, 1000]]) {
+    const closes = []
+    link.webSocketClose({ close(c, reason) { closes.push([c, reason]) } }, code)
+    assert.deepEqual(closes, [[sent, 'closed']], String(code))
+  }
+})
+
+test('#6790 連線已經斷掉時關閉不拋例外', () => {
+  const link = new AccountLink({ acceptWebSocket() {} }, {})
+  const dead = { close() { throw new TypeError('Can not close a WebSocket that is already closed') } }
+  for (const code of [1000, 1005, 1006, 3000, 4999, 5000]) assert.doesNotThrow(() => link.webSocketClose(dead, code), String(code))
 })

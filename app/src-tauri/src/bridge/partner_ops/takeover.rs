@@ -64,8 +64,8 @@ const ALREADY_ASN: &str = "這扇視窗本來就是 ASN 開的，不用接手，
 const STILL_WORKING: &str = "這位夥伴還在忙（或讀不到它忙不忙），原本的視窗沒有關閉。等它做完再按一次接手";
 const NOTHING_TO_RESUME: &str = "這位夥伴還沒講過話，沒有對話可以接著開，原本的視窗沒有關閉。講一句話之後再接手";
 const OTHER_RECORD_PLACE: &str = "重開後讀不到原本的對話（它用的是另一個 Claude 設定資料夾，或是在別的工作資料夾開始的），原本的視窗沒有關閉";
-const NO_PROFILE: &str = "這台電腦的啟動設定裡沒有可用的 Claude，原本的視窗沒有關閉。請到這台的 設定 → 啟動設定 加上 Claude 再按一次";
-const NO_PROGRAM: &str = "找不到啟動 Claude 要用的程式，重開一定會失敗，原本的視窗沒有關閉。請到這台的 設定 → 啟動設定 確認 Claude 的位置";
+const NO_PROFILE: &str = "這台電腦還沒有可用的 Claude，原本的視窗沒有關閉。請到這台的 設定 → 進階設定 → Claude 確認安裝與登入狀態，再按一次";
+const NO_PROGRAM: &str = "找不到啟動 Claude 要用的程式，重開一定會失敗，原本的視窗沒有關閉。請到這台的 設定 → 進階設定 → Claude 確認安裝狀態";
 const SECOND_WINDOW: &str = "這段對話還有另一個視窗開著，原本的視窗沒有關閉。請先關掉另一個再接手";
 const FLAGS_WITHOUT_VALUE: [&str; 28] = [
     "--dangerously-skip-permissions", "--allow-dangerously-skip-permissions", "--verbose", "--continue", "-c", "--fork-session", "--chrome", "--no-chrome", "--ide", "--bare", "--brief", "--safe-mode", "--restricted", "--strict-mcp-config", "--disable-slash-commands", "--exclude-dynamic-system-prompt-sections", "--ax-screen-reader", "--allow-account-switch", "--bg", "--background", "--desktop", "--forward-subagent-text", "--include-hook-events", "--include-partial-messages", "--no-session-persistence", "--print", "-p", "--replay-user-messages",
@@ -203,7 +203,7 @@ impl PartnerOps {
         if target.cwd.is_empty() || !cwd.is_dir() {
             return Err(refuse(format!("工作資料夾（{shown}）不存在了，原本的視窗沒有關閉")));
         }
-        let config = self.env.launch_config().map_err(|e| refuse(format!("讀不到這台的啟動設定，原本的視窗沒有關閉。{e}")))?;
+        let config = self.env.launch_config_here().map_err(|e| refuse(format!("讀不到這台的啟動設定，原本的視窗沒有關閉。{e}")))?;
         let command = claude_command(&config).ok_or_else(|| refuse(NO_PROFILE))?;
         if !canonical_launch_cwd(&shown).is_ok_and(|c| config.cwd_allow.contains(&c)) {
             return Err(refuse(format!("工作資料夾（{shown}）不在這台電腦允許的清單內，原本的視窗沒有關閉。請到這台的 設定 → 安全性，在「可以開新夥伴的資料夾」加上它，再按一次接手")));

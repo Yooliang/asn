@@ -8,7 +8,7 @@ import { scanUi } from '../helpers/ui-class-scan.mjs'
 const APP = fileURLToPath(new URL('../../', import.meta.url))
 const GOLDEN = path.join(APP, 'test/golden/m-ops-shells.json')
 const SHELL = 'ui/lib/core/dialog.mjs'
-const SHARED_DRAWERS = { 'ui/parts/relogin-drawer.mjs': 'relogin', 'ui/parts/add-pick-drawer.mjs': 'add-pick', 'ui/parts/quota-wall-drawer.mjs': 'quota-wall', 'ui/parts/urls-drawer.mjs': 'linkpick', 'ui/parts/secret-sheet.mjs': 'secret-ask', 'ui/parts/term-req-sheet.mjs': 'term-ask', 'ui/parts/leave-ask.mjs': 'narrow-leave', 'ui/parts/phone-frame.mjs': 'ops', 'ui/pages/list/list.html': 'usage', 'ui/parts/known-peers.mjs': 'peer-verify' }
+const SHARED_DRAWERS = { 'ui/parts/relogin-drawer.mjs': 'relogin', 'ui/parts/add-pick-drawer.mjs': 'add-pick', 'ui/parts/quota-wall-drawer.mjs': 'quota-wall', 'ui/parts/urls-drawer.mjs': 'linkpick', 'ui/parts/secret-sheet.mjs': 'secret-ask', 'ui/parts/term-req-sheet.mjs': 'term-ask', 'ui/parts/leave-ask.mjs': 'narrow-leave', 'ui/parts/card-submit.mjs': 'card-submit', 'ui/parts/phone-frame.mjs': 'ops', 'ui/pages/list/list.html': 'usage', 'ui/parts/known-peers.mjs': 'peer-verify' }
 const UNUSED_DRAWERS = []
 const FIXED_LAYERS = {
   '.m-ops.sheet': '共用抽屜外殼（dialog.mjs 的 stack 版型）',
@@ -17,6 +17,7 @@ const FIXED_LAYERS = {
   '.dlg-back': '共用對話框外殼的遮罩（dialog.mjs 的 split 版型）',
   '.photo-viewer': '看圖全螢幕，不是抽屜',
   '.annot': '標註全螢幕，不是抽屜',
+  '.drop-hint': '拖檔案進視窗時整個視窗的放開提示，只在拖著檔案時出現、不吃滑鼠事件，不是抽屜',
   '.voice-screen': '語音通話全螢幕，不是抽屜',
   '.msg-menu-layer': '訊息長按選單的整層遮罩，不是抽屜',
   '.msg-menu-layer .msg-menu-done': '訊息選單的「完成」鈕，貼在選單層裡',

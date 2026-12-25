@@ -55,13 +55,13 @@ export default {
     { op: 'match', pat: /v-for="t in head\.tags"/, why: '#1707 同一份資料，手機和電腦的種類標籤都是「雲端」（同一個判斷函式，手機詳情頁頭也讀它）', from: 'device-cloud-1707.test.mjs:50', msg: '頁頭元件畫的是 acctHeadView 的標籤，手機與電腦窄版共用（#3494）' },
   ],
   'app/ui/parts/device-desk.mjs': [
-    { op: 'match', pat: /<div class="set-card" v-if="loginOkShown\(dev, known\)">\s*<h3 class="set-h">信任<\/h3>\s*<asn-toggle :model-value="known\.loginOk"/, why: '「允許替這台登入」：是手機、或已經開過（不論是不是手機）都要顯示，開過的一定取消得掉（判斷在 loginOkShown，#5998）', from: 'device-known.test.mjs:33' },
+    { op: 'match', pat: /<div class="set-card" v-if="loginOkShown\(dev, known\)">\s*<h3 class="set-h">信任<\/h3>\s*<asn-setting-row :label="KNOWN\.loginOk">\s*<asn-toggle :model-value="known\.loginOk"/, why: '「允許替這台登入」：是手機、或已經開過（不論是不是手機）都要顯示，開過的一定取消得掉（判斷在 loginOkShown，#5998）', from: 'device-known.test.mjs:33' },
     { op: 'match', pat: /@change="v => act\('known-login-ok', \{ node: known\.id, on: v \}\)"/, why: '詳情的開關：受控元件停在目前的值（按「先不要」不殘留開啟，#1367）', from: 'device-known.test.mjs:74' },
     { op: 'notMatch', pat: /known-input-no-ask|inputNoAsk/, why: '詳情的開關：受控元件停在目前的值（按「先不要」不殘留開啟，#1367）', from: 'device-known.test.mjs:75', msg: '打字不再問本人（#1745），那顆勾選框已經拿掉' },
     { op: 'notMatch', pat: /type="checkbox"[^>]*known\.loginOk/, why: '詳情的開關：受控元件停在目前的值（按「先不要」不殘留開啟，#1367）', from: 'device-known.test.mjs:76', msg: '允許登入改用開關元件，不留勾選框' },
     { op: 'match', pat: /act\('known-login-ok', \{ node: known\.id, on: v \}\)/, why: '設定頁：開關在手機的詳情頁，送 known-login-ok（手機才能開；已經開過的不論哪一台都看得到、取消得掉）', from: 'device-login-ok.test.mjs:31' },
-    { op: 'match', pat: /<div class="set-card" v-if="loginOkShown\(dev, known\)">\s*<h3 class="set-h">信任<\/h3>\s*<asn-toggle :model-value="known\.loginOk"/, why: '設定頁：開關在手機的詳情頁，送 known-login-ok（手機才能開；已經開過的不論哪一台都看得到、取消得掉）', from: 'device-login-ok.test.mjs:32' },
-    { op: 'match', pat: /:model-value="known\.loginOk" :disabled="knownSt\.busy" :label="KNOWN\.loginOk"/, why: '設定頁：開關受控停在目前存的狀態，確認框按「先不要」後不會留著開啟（要按允許、重讀後才開啟）', from: 'device-login-ok.test.mjs:37' },
+    { op: 'match', pat: /<div class="set-card" v-if="loginOkShown\(dev, known\)">\s*<h3 class="set-h">信任<\/h3>\s*<asn-setting-row :label="KNOWN\.loginOk">\s*<asn-toggle :model-value="known\.loginOk"/, why: '設定頁：開關在手機的詳情頁，送 known-login-ok（手機才能開；已經開過的不論哪一台都看得到、取消得掉）', from: 'device-login-ok.test.mjs:32' },
+    { op: 'match', pat: /:model-value="known\.loginOk" :disabled="knownSt\.busy" :aria-label="KNOWN\.loginOk"/, why: '設定頁：開關受控停在目前存的狀態，確認框按「先不要」後不會留著開啟（要按允許、重讀後才開啟）', from: 'device-login-ok.test.mjs:37' },
   ],
   'app/ui/parts/device-list.mjs': [
     { op: 'notMatch', pat: /asn-device-(list|row)["' ]*class|class="asn-device/, why: '元件只畫與發事件：沒有 invoke、儲存、剪貼簿、v-html、行內樣式 px；沒有寫死的 CSS；不新增 class', from: 'device-list.test.mjs:255', msg: '根元素不加新 class（沒有 CSS 要配）', lf: true },
@@ -90,7 +90,7 @@ export default {
   ],
   'app/ui/parts/update-panel.mjs': [
     { op: 'match', pat: /PLAY_BUTTON_LABEL/, why: '畫面接線：更新頁、設定列、分頁紅點', from: 'play-update.test.mjs:64' },
-    { op: 'match', pat: /<asn-toggle v-if="has\('toggle'\)" :model-value="autoCheck" label="自動檢查更新" @change="v => \$emit\('toggle', v\)">/, why: '接線：設定頁開關與立即檢查、存檔欄位、--shot 不檢查、Rust 指令註冊', from: 'update.test.mjs:120' },
+    { op: 'match', pat: /<asn-setting-row v-if="has\('toggle'\)" label="自動檢查更新">\s*<asn-toggle :model-value="autoCheck" aria-label="自動檢查更新" @change="v => \$emit\('toggle', v\)">/, why: '接線：設定頁開關與立即檢查、存檔欄位、--shot 不檢查、Rust 指令註冊', from: 'update.test.mjs:120' },
     { op: 'match', pat: /@click="\$emit\('check'\)"[^>]*>立即檢查</, why: '接線：設定頁開關與立即檢查、存檔欄位、--shot 不檢查、Rust 指令註冊', from: 'update.test.mjs:121' },
   ],
   'app/ui/parts/phone-frame.mjs': [
@@ -98,7 +98,7 @@ export default {
     { op: 'match', pat: /<li v-for="it in view\.offline\.items"[^>]*:role="it\.key \? 'button' : null"[^>]*@click="\$emit\('pick-offline', it\)"/, why: '「N 人離線」名單：能點的列（有成員鍵）有 role、aria-label、Enter／空白鍵；點了先收起名單再交給上層', from: 'group-member-jump.test.mjs:28' },
     { op: 'match', pat: /v-if="view\.more"/, why: '入口：手機群組分組永遠顯示並有建立／加入；電腦「對話」分頁的群組可點進對話；對話標頭有邀請', from: 'groups-template.test.mjs:72', msg: '一對一與群組對話的「⋯」', lf: true },
     { op: 'match', pat: /@click="pickRow\(i\)"><line-icon class="mi-ic"[^>]*:name="itemIcon\(i\)"/, why: '電腦「更多」與手機「⋯」的範本都用 itemIcon 畫圖示（同一個 key 對到同一個圖）', from: 'line-icons.test.mjs:73', lf: true },
-    { op: 'match', pat: /@click="\$emit\('pick', \{ kind: 'group', key: g\.key \}\)"><line-icon class="mi-ic" :name="itemIcon\(g\)"/, why: '電腦「更多」與手機「⋯」的範本都用 itemIcon 畫圖示（同一個 key 對到同一個圖）', from: 'line-icons.test.mjs:74', lf: true },
+    { op: 'match', pat: /@click="g\.ok === false \|\| \$emit\('pick', \{ kind: 'group', key: g\.key \}\)"><line-icon class="mi-ic" :name="itemIcon\(g\)"/, why: '電腦「更多」與手機「⋯」的範本都用 itemIcon 畫圖示（同一個 key 對到同一個圖）', from: 'line-icons.test.mjs:74', lf: true },
     { op: 'match', pat: /v-for="i in view\.rows"/, why: '接線：三處選單都用 aria-disabled＋說明小字，不靠隱藏；點反灰項目不送出也不收起選單', from: 'menu-fixed.test.mjs:96', lf: true },
     { op: 'match', pat: /<button class="m-icon-btn m-head-more" type="button" :aria-label="MORE_ARIA" v-if="view\.more" @click="\$emit\('more'\)">/, why: '接線：對話分頁直接就是最後那一則（#1438，回到 0.2.17）、沒有最後一則時顯示提示；「⋯」只在有選單項目時出現；選單在分頁外層、觸控目標 ≥ 44px', from: 'mobile-ops.test.mjs:142', msg: '只有選單有項目（夥伴管理或邀請別人）才顯示「⋯」', lf: true },
     { op: 'match', pat: /m-head-more[\s\S]*?<circle[\s\S]*?<circle[\s\S]*?<circle/, why: '接線：對話分頁直接就是最後那一則（#1438，回到 0.2.17）、沒有最後一則時顯示提示；「⋯」只在有選單項目時出現；選單在分頁外層、觸控目標 ≥ 44px', from: 'mobile-ops.test.mjs:143', msg: '「⋯」是三個點的 SVG（與其他圖示按鈕同一套）', lf: true },

@@ -34,8 +34,11 @@ const sample: Record<string, unknown> = {
   group_ai_remove: { room: "g1", key: "H~a" }, group_allow_others: { room: "g1", key: "H~a", allow: false },
   group_confirm_decide: { room: "g1", id: ID, approve: true }, group_confirm_list: { room: "g1" }, group_rename: { room: "g1", name: "新名字" }, group_note_list: { room: "g1" },
   group_card_grant: { room: "g1", member: "~u:11111111-1111-1111-1111-111111111111", ai: "p_0123456789abcdef0123", kind: "ask", count: 5 },
+  group_card_submit: { room: "g1", id: ID, submit: true },
   group_card_default_set: { ask: 4, exec: 0 },
   group_card_empty_list: {}, group_card_find: { q: "小美" },
+  group_member_remove: { room: "g1", member: "x:22222222-2222-2222-2222-222222222222" },
+  group_member_update: { room: "g1", member: "x:22222222-2222-2222-2222-222222222222", ai_note: "案主" },
 };
 
 Deno.test("沒有本人簽章：每個人的動作都 401，而且完全不碰資料庫（AI 只有節點金鑰）", async () => {
@@ -53,10 +56,11 @@ Deno.test("有簽章：每個動作都打對應的資料庫函式，帶的是簽
     const t = mk();
     const r = await handleGroupAction(t.deps, me, action, sample[action]);
     assertEquals(r.status, 200, action + JSON.stringify(r.body));
-    assertEquals(t.calls.length, 1);
-    assertEquals(t.calls[0].fn.startsWith("asn_relay_group_"), true, t.calls[0].fn);
-    assertEquals(t.calls[0].args.p_user, U);
-    assertEquals(t.calls[0].args.p_node, "H", "節點一律是金鑰所屬的，body 不能指定");
+    const g = t.calls.filter((c) => c.fn.startsWith("asn_relay_group_"));
+    assertEquals(g.length, 1, action);
+    assertEquals(t.calls.filter((c) => !c.fn.startsWith("asn_relay_group_")).every((c) => c.fn === "asn_relay_card_default_get" && c.args.p_node === "H"), true, action);
+    assertEquals(g[0].args.p_user, U);
+    assertEquals(g[0].args.p_node, "H", "節點一律是金鑰所屬的，body 不能指定");
   }
 });
 

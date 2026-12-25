@@ -73,7 +73,10 @@ test('#4382 隱私說明只有一個常數：建立、邀請「？」、加入�
   assert.equal(said.length, 1, 'groups.mjs 只有一句隱私說明')
   const sheet = read('../../ui/lib/rooms/group-sheet.mjs')
   assert.doesNotMatch(sheet, /INVITE_HELP|看得到你在群組說的話/)
-  assert.equal((sheet.match(/PRIVACY_NOTE/g) ?? []).length, 7, '匯入一次、交給樣板一次、樣板裡五處')
+  assert.equal((sheet.match(/PRIVACY_NOTE/g) ?? []).length, 6, '匯入一次、交給樣板一次、樣板裡四處；加入那一處在共用的邀請說明（#4409）')
+  const preview = read('../../ui/lib/rooms/invite-preview.mjs')
+  assert.doesNotMatch(preview, /看得到你在群組說的話/)
+  assert.equal((preview.match(/PRIVACY_NOTE/g) ?? []).length, 3, '邀請說明：匯入、交給樣板、樣板裡一處')
 
   const t = mountSheet()
   const notes = () => [...t.m.document.body.querySelectorAll('.gs-body .asn-note')].map(n => n.textContent.trim())

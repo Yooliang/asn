@@ -8,7 +8,7 @@ import { sheetLive } from '../helpers/sheet-live-2105.mjs'
 import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, makeFontValueOk, scanFont } from '../helpers/token-font-scan-2105.mjs'
 import { boundNames, cssUnescape as unescapeCss, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
-import { decodeHtmlRefs, fontVarRefs, inUiScan } from '../helpers/token-font-page-2105.mjs'
+import { decodeHtmlRefs, fontInjects, fontVarRefs, inUiScan } from '../helpers/token-font-page-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
@@ -17,13 +17,13 @@ const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
 const GUARD_IMPORT = "import { boundNames, cssUnescape as unescapeCss, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
-const PAGE_IMPORT = "import { decodeHtmlRefs, fontVarRefs, inUiScan } from '../helpers/token-font-page-2105.mjs'"
+const PAGE_IMPORT = "import { decodeHtmlRefs, fontInjects, fontVarRefs, inUiScan } from '../helpers/token-font-page-2105.mjs'"
 const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT, PAGE_IMPORT])
-const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'kitScopeDefs', 'unescapeCss', 'fontVarRefs', 'decodeHtmlRefs', 'ASCII_ENTITIES', 'inUiScan', 'makeImportViolations', 'makeFontValueOk'])
+const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'kitScopeDefs', 'unescapeCss', 'fontVarRefs', 'decodeHtmlRefs', 'fontInjects', 'ASCII_ENTITIES', 'inUiScan', 'makeImportViolations', 'makeFontValueOk'])
 const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 
 
-const fontValueOk = makeFontValueOk([/^(?:inherit|initial|unset|revert|revert-layer)$/i, /^(?:18px|20px|14px|16px|30px)$/])
+const fontValueOk = makeFontValueOk([/^(?:inherit|initial|unset|revert|revert-layer)$/i, /^(?:20px|30px)$/])
 
 test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m-body）、間距變數恰定義在頂層 :root 一組、值與畫面規範第五節一致，全樹其他 CSS 不重定義（含無 initial-value 的 @property 註冊）', () => {
   const defs = fsDefinitions(read('ui/themes/base/kit.css'))
@@ -73,20 +73,20 @@ test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m
   assert.deepEqual(fsDefinitions('.a{content:"@property --fs-3{syntax:*}"}'), [])
 })
 
-test('#2105 relogin-drawer 字級：宣告數恰釘（字級 8 條、間距 9 條）、字級值恰為實測八值、寫死 px 恰八處、等值寫死恰六處、token 用處恰 0、間距寫死恰七處，新增寫死／間接引用都要更新守門', () => {
+test('#2105 relogin-drawer 字級：宣告數恰釘（字級 8 條、間距 9 條）、字級值恰為實測八值、寫死 px 恰兩處、等值寫死恰零處、token 用處恰 6、間距寫死恰兩處，新增寫死／間接引用都要更新守門', () => {
   const css = read('ui/parts/relogin-drawer.css')
   const found = scanFont(css)
   assert.equal(found.decls.length, 17, `relogin-drawer.css 字級／間距宣告應恰 17 條，掃到 ${found.decls.length} 條`)
   assert.equal(found.font.length, 8, `relogin-drawer.css 應恰有 8 條 font-size／font 宣告，掃到 ${found.font.length} 條`)
   assert.equal(found.spacing.length, 9, `relogin-drawer.css 應恰有 9 條間距宣告，掃到 ${found.spacing.length} 條`)
-  assert.deepEqual(found.font.map(d => d.value), ['18px', '20px', '14px', '18px', '16px', '30px', '16px', '16px'], 'relogin-drawer 字級值恰釘實測八值，改值或新增都要更新守門')
-  assert.deepEqual(found.px.map(d => d.px), ['18px', '20px', '14px', '18px', '16px', '30px', '16px', '16px'], '字級寫死 px 恰八處，新增寫死要改 var(--fs-1)～var(--fs-4)（畫面規範第五節）')
-  assert.deepEqual(found.exact.map(d => d.px), ['18px', '14px', '18px', '16px', '16px', '16px'], '等於字級 token 值的寫死恰六處')
-  assert.equal(found.tokenUses, 0, `字級 token 用處恰 0，掃到 ${found.tokenUses} 處`)
-  assert.deepEqual(found.spacingPx.map(d => d.px), ['20px', '20px', '0px', '6px', '14px', '10px', '10px'], '間距寫死 px 恰七處')
+  assert.deepEqual(found.font.map(d => d.value), ['var(--fs-4)', '20px', 'var(--fs-3)', 'var(--fs-4)', 'var(--fs-4)', '30px', 'var(--fs-4)', 'var(--fs-4)'], 'relogin-drawer 字級值恰釘實測八值，改值或新增都要更新守門')
+  assert.deepEqual(found.px.map(d => d.px), ['20px', '30px'], '字級寫死 px 恰兩處，新增寫死要改 var(--fs-1)～var(--fs-4)（畫面規範第五節）')
+  assert.deepEqual(found.exact.map(d => d.px), [], '等於字級 token 值的寫死恰零處')
+  assert.equal(found.tokenUses, 6, `字級 token 用處恰 0，掃到 ${found.tokenUses} 處`)
+  assert.deepEqual(found.spacingPx.map(d => d.px), ['20px', '0px'], '間距寫死 px 恰兩處')
   assert.deepEqual(found.spacing.map(d => d.prop), ['margin-inline', 'gap', 'padding', 'gap', 'gap', 'margin', 'margin', 'gap', 'gap'], 'relogin-drawer 間距屬性恰釘實測 9 條，新增或改屬性都要更新守門')
-  assert.deepEqual(found.spacing.map(d => d.value), ['auto', 'var(--sp-4)', 'var(--sp-3) 20px calc(20px + env(safe-area-inset-bottom,0px))', '6px', '14px', '0', '0', '10px', '10px'], 'relogin-drawer 間距值恰釘實測 9 值，改 rem／%／calc 放大或間接變數都要更新守門')
-  assert.deepEqual(fontVarRefs(css), [], 'relogin-drawer 字級宣告恰不引用任何變數，新增引用只准 var(--fs-1)～var(--fs-4) 並更新守門')
+  assert.deepEqual(found.spacing.map(d => d.value), ['auto', 'var(--sp-4)', 'var(--sp-3) var(--sp-5) calc(20px + env(safe-area-inset-bottom,0px))', 'var(--sp-2)', 'var(--sp-3)', '0', '0', 'var(--sp-2)', 'var(--sp-2)'], 'relogin-drawer 間距值恰釘實測 9 值，改 rem／%／calc 放大或間接變數都要更新守門')
+  assert.deepEqual(fontVarRefs(css), ['--fs-4', '--fs-3', '--fs-4', '--fs-4', '--fs-4', '--fs-4'], 'relogin-drawer 字級宣告引用恰為實測六處，新增引用只准 var(--fs-1)～var(--fs-4) 並更新守門')
   assert.deepEqual(fontVarRefs('.a{font-size:var(--brand-size)}'), ['--brand-size'])
   assert.deepEqual(fontVarRefs('.a{font-size:var(--fs-5)}'), ['--fs-5'])
   assert.deepEqual(fontVarRefs('.a{font-size:var(--sp-5,99px)}'), ['--sp-5'])
@@ -103,10 +103,10 @@ test('#2105 relogin-drawer 字級：宣告數恰釘（字級 8 條、間距 9 �
   assert.doesNotMatch(unescapeCss(maskCommentsAndStrings(css)), /(?:^|[;{}])[ \t\n\r\f]*text-indent[ \t\n\r\f]*:/i, 'relogin-drawer.css 目前無 text-indent，新增要在同一張 PR 更新守門')
   assert.deepEqual([...unescapeCss(maskCommentsAndStrings(css)).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(?:-[a-z]+-)?(?:transform|scale)[ \t\n\r\f]*:([^;}]+)/gi)].map(m => m[1].trim()), ['rotate(360deg)'], 'transform 恰釘轉圈動畫一值且無 scale，縮放文字的新增寫法要在同一張 PR 更新守門')
   assert.deepEqual(found.font.filter(d => !fontValueOk(d)), [], 'relogin-drawer 字級宣告形狀只准實測值、var(--fs-1)～var(--fs-4)（備援只准 token 值或同白名單 var）或 inherit 等關鍵字，calc 放大與 rem／%／pt 等尺度外單位都算寫死')
-  for (const bad of ['calc(var(--fs-3)*2)', '2rem', '150%', '12pt', '12px', '15px', 'large', 'attr(data-size)', 'var(--fs-3,calc(99px))', 'min(var(--fs-3),99px)', 'var(--brand-size)', 'var(--fs-3,99px)']) {
+  for (const bad of ['calc(var(--fs-3)*2)', '2rem', '150%', '12pt', '12px', '14px', '15px', '16px', '18px', 'large', 'attr(data-size)', 'var(--fs-3,calc(99px))', 'min(var(--fs-3),99px)', 'var(--brand-size)', 'var(--fs-3,99px)']) {
     assert.equal(fontValueOk({ prop: 'font-size', value: bad }), false, bad + ' 不在字級尺度內')
   }
-  for (const good of ['18px', '30px', 'var(--fs-1)', 'var(--fs-2,12px)', 'var(--fs-3,var(--fs-2,12px))', 'inherit']) assert.equal(fontValueOk({ prop: 'font-size', value: good }), true, good)
+  for (const good of ['20px', '30px', 'var(--fs-1)', 'var(--fs-2,12px)', 'var(--fs-3,var(--fs-2,12px))', 'inherit']) assert.equal(fontValueOk({ prop: 'font-size', value: good }), true, good)
 })
 test('#2105 字級掃描規則：大小寫、小數、科學記號與開頭小數正規化，只有真 var(--fs-1)～var(--fs-4)／var(--sp-1)～var(--sp-5) 的備援值不算寫死，其他 var() 備援與 calc() 裡的照算，font 簡寫與間距宣告含 grid-gap／scroll 間距、廠商前綴間距別名與 text-size-adjust 的 px 一併擋，自訂變數間接寫死追定義、假 var 不豁免', () => {
   assert.deepEqual(scanFont('.a{font-size:16px}').exact.map(d => d.px), ['16px'])
@@ -193,7 +193,7 @@ test('#2105 載入 relogin-drawer 的頁面都有以啟用中的 link 載入定�
   for (const bad of ['<div style="--fs&#45;3:99px"></div>', '<div style="--fs&bsol;2d 3:99px"></div>', '<div style="--fs-3&#58;99px"></div>', '<div style="--fs&hyphen;3:99px"></div>']) assert.match(unescapeCss(decodeHtmlRefs(bad)), /--(?:fs|sp)-[1-5](?:\s|\/\*[\s\S]*?\*\/)*:/, bad); for (const bad of ['<style>@import "../../relogin-drawe\\72.css";</style>', '<link rel="preload" href="../../relogin-drawe%72.css"">', "load('relogin-d' + 'rawer.css')"]) assert.match(unescapeCss(decodeHtmlRefs(bad.replace(/['"`]\s*\+\s*['"`]/g, ''))), /relogin-drawer\.css/i, bad)
   assert.deepEqual(['vendor/xterm.js', 'vendor/xterm.css', 'vendorx/evil.js', 'pages/vendor/evil.js', 'vendor.js'].filter(inUiScan), ['vendorx/evil.js', 'pages/vendor/evil.js', 'vendor.js'], '掃描只略過 ui/vendor/ 這個 prep 產生的第三方資料夾，其他路徑照掃')
   assert.match(read('.gitignore'), /^ui\/vendor\/$/m, 'ui/vendor/ 要維持 git 忽略的 prep 產物，略過掃描才成立')
-  const injects = text => /setProperty\(\s*['"`](?:--(?:fs|sp)-[1-5]|font-size)['"`]|registerProperty\(\s*\{[^}]*name\s*:\s*['"`]--(?:fs|sp)-[1-5]['"`]|\.style\.fontSize\s*=|insertRule\([^;]*(?:--(?:fs|sp)-[1-5]\s*:|font-size\s*:)|cssText\s*=[^;]*(?:--(?:fs|sp)-[1-5]\s*:|font-size\s*:)/i.test(unescapeCss(decodeHtmlRefs(text.replace(/['"`]\s*\+\s*['"`]/g, '')))); for (const bad of ["el.style.setProperty('--fs-3', '99px')", "el.style.setProperty('--fs' + '-3', '99px')", "CSS.registerProperty({name:'--fs-3',syntax:'<length>',inherits:false})", 'el.style.fontSize = "99px"', "sheet.insertRule(':root{--fs-3:99px}')"]) assert.equal(injects(bad), true, bad); for (const f of fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => inUiScan(f) && /\.(?:html|js|mjs)$/i.test(f))) assert.equal(injects(read(`ui/${f}`)), false, `ui/${f} 不應以 JS 注入重定義字級／間距 token 或 font-size`)
+  for (const bad of ["el.style.setProperty('--fs-3', '99px')", "el.style.setProperty('--fs' + '-3', '99px')", "CSS.registerProperty({name:'--fs-3',syntax:'<length>',inherits:false})", 'el.style.fontSize = "99px"', "sheet.insertRule(':root{--fs-3:99px}')"]) assert.equal(fontInjects(bad), true, bad); for (const f of fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => inUiScan(f) && /\.(?:html|js|mjs)$/i.test(f))) assert.equal(fontInjects(read(`ui/${f}`)), false, `ui/${f} 不應以 JS 注入重定義字級／間距 token 或 font-size`)
   for (const f of fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => inUiScan(f) && f.endsWith('.css') && f !== 'parts/relogin-drawer.css')) assert.doesNotMatch(unescapeCss(maskCommentsAndStrings(read(`ui/${f}`))), /\.m-rl[\w-]*[^{}]*\{[^}]*(?:^|;)[ \t\n\r\f]*(?:font-size|font|all|zoom)[ \t\n\r\f]*:/i, `ui/${f} 不應覆寫 relogin-drawer 的 m-rl* 字級`)
   for (const f of loading) {
     const html = read(`ui/pages/${f}`)

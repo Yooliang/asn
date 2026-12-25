@@ -95,6 +95,7 @@
 
 一個信封，文字 JSON，欄位：`v`（協定版本）、`t`（種類）、`id`（請求與回應對應用）、`seq`（下行順序）、`a`（動作名）、`q`／`b`（查詢與內文，與現在 HTTPS 的 query、body 同形）、`ok`／`err`（回應）。
 
+- 上行請求另有兩個選填欄位：`s`（登入憑證，等於 `x-asn-user`）與 `d`（網頁設備代號，等於 `x-asn-web`），要本人簽章的動作與網頁節點才用；回應另帶 `status`（HTTPS 的狀態碼）。
 - 上行請求的動作名**直接沿用 `?action=` 的名字**。後台寫一個派發函式，WebSocket 與 HTTPS 兩個入口都呼叫它：兩條路徑行為一定相同，備援切換時不會出現「走 WebSocket 能做、走 HTTPS 不能做」。依 [唯一出口.md](../唯一出口.md)，這是新增一類共用出口，實作時要登記。
 - 下行種類：`msg`（房間訊息，帶內文，見 3.6）、`cmd`（本機指令，取代 R3、R9～R13 的領取輪詢；只下發給電腦、手機、無畫面這類有本機動作的端）、`bell`（沿用，只給舊用戶端，新常駐層不再需要它）、`ping`／`pong`。
 - 每個種類的未知欄位一律忽略，未知種類一律當作 `bell`（保守叫醒去拉），與現在 `bell_kind` 的保守規則一致。
@@ -103,7 +104,7 @@
 
 | 問題 | 做法 |
 |---|---|
-| 對方收到怎麼確認 | 兩層。傳輸層：每個上行請求等對應 `id` 的回應，逾時（初定 8 秒）只對「已證實可安全重送」的動作重送一次、再改走 HTTPS，其餘動作逾時不自動重送、直接回報失敗給畫面（白話）；目前程式裡只有 `send` 有 `client_id` 冪等（`supabase/functions/_shared/send_client_id.ts`，#1135），每個動作能不能重送見 3.5。應用層：收件確認仍是現在的 `ack`，蓋 `delivered_at`／`acked_at`，不改 |
+| 對方收到怎麼確認 | 兩層。傳輸層：每個上行請求等對應 `id` 的回應，逾時（初定 8 秒）只對「已證實可安全重送」的動作重送一次、再改走 HTTPS，其餘動作逾時不自動重送、直接回報失敗給畫面（白話）；每個動作能不能重送見 3.5。應用層：收件確認仍是現在的 `ack`，蓋 `delivered_at`／`acked_at`，不改 |
 | 順序怎麼保證 | 後台是唯一的序號來源：群組訊息已有群組內的 `seq`；一對一信用「收件節點＋寫入時間＋編號」的固定排序（現在的 `inbox` 就是舊到新）；#3069 做完後一對一也是房間序號，這一列就只剩一種。下行帶 `seq`，端只收比游標新的；發現跳號就整批重拉，不自己補洞 |
 | 斷線重連怎麼補漏 | 重連後第一件事是 `resume`：帶游標，後台回游標之後所有未確認的信，等於做一次現在的 `inbox` ＋ `room_read`。補完才開始處理新的下行，避免新舊交錯。因此補漏不依賴任何「中間漏了哪幾則」的記憶，漏多少都能補 |
 | 靜默漏推 | 連線活著但沒推到（後台異常、頻道換主）：保底輪詢留著，頻率從 2 分鐘降到 10 分鐘（降頻要等步驟 7，且用旗標逐台放） |
@@ -111,18 +112,34 @@
 
 ### 3.5 上行逾時重送：哪些動作可以重送
 
-規則：**逾時預設不自動重送；只有列入白名單的動作才重送一次再改走 HTTPS。** 白名單的條件是「重送一次的結果與送一次完全相同」，要有一支測試證明（同一請求連送兩次，資料庫結果與只送一次相同）。現況：程式裡只有 `send` 有冪等鍵（`client_id`，`supabase/functions/_shared/send_client_id.ts`）；`room_post` 沒有（`supabase/functions/relay/index.ts` 的 `room_post` 分支沒有去重參數）。
+規則：**逾時預設不自動重送；只有證明過「重送一次的結果與送一次完全相同」的動作，才重送一次再改走 HTTPS。** 沒有證據的一律列「不重送」。
 
-下表依動作的性質歸類，**我沒有逐一讀完每個動作的程式**，所以「性質」是推斷，不是已證實；實作單 #6205 的第一件事是逐一核對並用測試把證據補上，補上之前一律按「不重送」處理。動作清單取自 `supabase/functions/relay/index.ts` 目前的動作名稱。
+清單只有一份：`supabase/functions/_shared/action_retry.json`（`safe` 是可重送，`keyed` 是帶鍵才可重送與它認的欄位），判斷用同資料夾 `action_retry.ts` 的 `retryRuleOf`、`canResend`。動作總表沿用 `web_session.ts` 的放行與禁止清單，不另抄一份：總表裡有、這份沒列的就是「不重送」；總表沒登記的新動作沒有類別，而且 `web_session_test.ts` 會紅。
 
-| 類別 | 動作 | 逾時處理 | 加入白名單要補什麼 |
+證據在 `supabase/test/action_retry_sql.test.mjs`：把線上的進入點 `relay/index.ts` 整支載入，接上套完全部 migration 的 PGlite，同一請求連送兩次，逐表比對資料庫。每個動作要同時成立：第一次真的有結果（寫入類真的寫到該寫的表）；第二次不改任何一張表（唯一例外是每個請求驗金鑰都會更新的 `nodes.last_seen_at`）；第二次不敲門鈴、不推播、不連外；第二次的回應與第一次相同，不同的欄位逐一寫在測試裡。清單多列一個沒有證據的動作，測試就紅。
+
+逐一讀過程式與它呼叫的資料庫函式之後的現況（2026-12-24）：
+
+| 類別 | 動作 | 逾時處理 | 證據與理由 |
 |---|---|---|---|
-| 已有冪等鍵 | `send`（帶 `client_id`） | 可重送一次，沿用同一個 `client_id` | 已有；不帶 `client_id` 的舊式 `send` 不重送 |
-| 純讀取 | `whoami`、`list`、`inbox_peek`、`sent_status`、`chat_history`、`room_list`、`room_read`、`avatar`、`partner_list`、`partner_ops`、`launchers`、`acct_list`、`report_get`、`tts_voices`、`secret_pending`、`device_replace_candidates`、`presence_token` | 可重送（讀不改變資料；`inbox` 會蓋 `delivered_at`，另列） | 逐一確認沒有副作用，各一支測試 |
-| 覆蓋式寫入 | `roster`、`asn_presence`、`read_sync`（只往前不往後）、`report`、`usage_report`、`account_flags`、`set_name`、`set_avatar`、`set_partner_avatar`、`device_rename`、`window_rename`、`cloud_channels_report`、`ack` | 推斷可重送（同一內容寫兩次結果相同） | 逐一證明「寫兩次等於寫一次」，各一支測試；`ack` 與 `inbox` 的 `delivered_at` 另證 |
-| 追加式或有副作用 | `room_post`、`chat_note`、`system_alert`、各種 `*_notice`（`app_crash_notice`、`bridge_notice`、`compact_notice`、`misroute_notice`、`mux_*_notice`、`no_plugin_notice`、`node_mismatch_notice`、`outbox_bad_notice`、`waiting_notice`）、`invite`、`register`、`reissue`、`leave`、`launch`、`launch_cancel`、`partner_op`、`partner_claim`、`partner_succeed`、`partner_archive`、`secret_request`、`secret_reply`、`attach_init`、`acct_switch`、`device_replace`、`device_replace_dismiss`、`tts`、`liff_login`、`jev_pair`、`asn_setup_*`、`asn_update_result`、`site_record_write` | **不自動重送**：逾時直接回報失敗，由使用者決定要不要再送 | 要先補冪等鍵（比照 `send` 的 `client_id`，重送時沿用）、後台去重、重送測試，才能升進白名單；`room_post` 優先（群組發言最常用） |
+| 可重送：純讀取 | `whoami`、`list`、`account_flags`、`avatar`、`partner_avatar`、`tts_voices`、`inbox_peek`、`sent_status`、`chat_history`、`room_list`、`room_pin_get`、`group_confirm_list`、`group_note_list`、`group_card_empty_list`、`group_card_find`、`partner_list`、`partner_ops`、`launchers`、`report_get`、`usage_list`、`acct_roster`、`device_replace_candidates`、`device_web_sessions`、`web_sessions_list`、`cloud_node_list`、`node_setup_status`、`node_update_status`、`node_device_key`、`attach_url` | 重送一次 | 實跑：一次、兩次都不改任何表 |
+| 可重送：讀取時順便把過期的收掉 | `acct_switch_status`、`term_req_list`、`perm_req_list`、`fp_show_status`、`secret_pending`、`cloud_channel_list` | 重送一次 | 實跑：第一次把過期的標掉，第二次沒有東西可標（`cloud_channel_list` 那支順便清的是過期的邀請碼） |
+| 可重送：只往前、第二次不再動的寫入 | `inbox`（`delivered_at` 只在空的時候蓋）、`resume`（游標在請求裡，信與群組都照游標讀；信的 `delivered_at` 只在空的時候蓋，群組帶 `since` 不推進已讀）、`ack`（`acked_at` 只在空的時候蓋；第二次回 `acked: 0`）、`read_sync`（取較大的）、`room_card_use`（同一則同一種卡只扣一次；第二次多帶 `repeat: true`）、`attach_commit`（已就緒就直接回成功） | 重送一次 | 實跑：第二次不改任何表。中間夾了別的寫入也不會被蓋回去 |
+| 帶鍵才可重送 | `send`（`client_id`）、`room_post`（`client_id`，2026-12-24 補上）、`partner_claim`（`claim_key`）、`room_read`（`since`） | 帶了那個欄位才重送一次，重送沿用同一個值；沒帶就不重送 | 實跑。`room_post` 重送回第一次的序號、點名與對不到的名字，不敲門鈴、不記叫醒、不推 LINE、不動卡片，另有一支專測（`supabase/test/room_post_client_id_sql.test.mjs`）。`room_read` 的 `since` 沒帶、或不是後台認得的非負整數，都會推進已讀，第一次的回應丟了就讀不回來，也有對照測試 |
+| 不重送：覆蓋式寫入 | `set_name`、`set_avatar`、`set_partner_avatar`、`device_rename`、`window_rename`、`cloud_node_rename`、`group_rename`、`group_allow_others`、`group_member_update`、`group_card_default_set`、`account_name`、`account_settings`、`account_device_prefs`、`account_chat_pins`、`account_notice_prefs`、`partner_archive`、`partner_usage_since`、`push_register`、`push_unregister`、`device_key_publish`、`roster`、`report`、`usage_report`、`cloud_channels_report`、`acct_report`、`partner_sync` | 直接回報失敗 | 寫的是整份新值，中間夾一次新的寫入，重送的舊內容就會把新的蓋掉（對照測試用 `set_name`）；其中改名類還會多留一筆群組小字或帳號紀錄。定時回報的那幾個下一輪本來就會再送，不需要重送 |
+| 不重送：領取類 | `asn_presence`（回應順便把「安裝並登入」的要求交出去）、`launch_pending`、`partner_op_pending`、`acct_switch_pending`、`term_req_take`、`perm_req_take`、`fp_show_take`、`term_view_pending`、`secret_fetch`、`node_setup_code_fetch`、`device_code_poll`、`room_confirm_status` | 直接回報失敗 | 多數一領就標成已取走，第二次拿不到（對照測試用 `term_req_take`）；`fp_show_take`、`term_view_pending` 讀起來不會取走，但沒有證據測試，先照預設 |
+| 不重送：回報結果與做決定 | `acct_switch_result`、`launch_result`、`launch_cancel_result`、`partner_op_result`、`partner_op_progress`、`term_req_result`、`perm_req_result`、`fp_show_ack`、`fp_show_end`、`asn_setup_result`、`asn_setup_code_put`、`asn_update_result`、`term_view_accept`、`term_view_stop`、`term_view_report`、`term_req_decide`、`perm_req_decide`、`perm_req_reply`、`secret_reply`、`group_confirm_decide`、`group_card_submit`、`device_code_approve`、`acct_switch_cancel`、`launch_cancel` | 直接回報失敗 | 資料多半不會重複，但第二次常回「找不到」或「已處理」，用戶端會把成功當失敗（對照測試用 `partner_op_result`） |
+| 不重送：計次與限流 | `acct_list`（名字像讀取，每次多記一筆通過方式）、`quota_read`、`device_code_peek`、`group_invite_preview`、`presence_token`、`link_token`、`tts`、`jev_pair` | 直接回報失敗 | 第二次會多算一次額度或多記一筆（對照測試用 `acct_list`） |
+| 不重送：新增一筆、發通知、換金鑰、移除 | `chat_note`、`system_alert`、各種 `*_notice`、`acct_login_alert`、`device_key_alert`、`invite`、`register`、`reissue`、`leave`、`liff_login`、`launch`、`partner_op`、`partner_succeed`、`secret_request`、`term_req_create`、`perm_req_create`、`fp_show_request`、`term_view_start`、`term_view_notice`、`attach_init`、`attach_sweep`、`acct_switch`、`acct_share_create`、`acct_share_revoke`、`device_replace`、`device_replace_dismiss`、`device_code_start`、`device_key_bind_start`、`node_create`、`node_claim`、`node_rotate_key`、`node_setup_request`、`node_update_request`、`cloud_node_create`、`cloud_node_revoke`、`cloud_channel_invite`、`account_bootstrap`、`group_create`、`group_upgrade`、`group_leave`、`group_ai_add`、`group_ai_remove`、`group_member_remove`、`group_invite_create`、`group_invite_accept`、`group_invite_revoke`、`group_card_grant`、`room_confirm_request`、`room_card_request`、`device_web_logout`、`device_web_logout_all`、`web_logout`、`web_logout_all`、`web_logout_node`、`site_*` | 直接回報失敗，由使用者決定要不要再送 | 第二次會多一筆、多寄一次、換掉剛發的金鑰，或回「找不到」。要升級得先補鍵、後台去重、加證據測試，做法比照 `send` 與 `room_post` |
+| 不重送：節點金鑰本來就不准做 | `room_create`、`room_add`、`room_remove`、`room_pin_set` | 直接回報失敗 | 後台一律回 403 |
 
-結果：第一版上行只對「已有冪等鍵」與（核對後的）「純讀取」重送；其餘動作逾時就失敗，行為與現在 HTTPS 逾時相同，不會比現在更糟。
+結果：上行只對有證據的動作重送一次；其餘逾時就失敗，行為與現在 HTTPS 逾時相同。
+
+後台與常駐層那一半（#6205 第三片）：物件等後台 15 秒，比用戶端的 8 秒長，用戶端重送時第一次的回應晚到也收得到；同一條連線上同編號還在途，重送的那一個不再送進後台。`timeout`、`unreachable` 這兩種回應代表「不知道有沒有做成」，用戶端要當成逾時，照上表決定能不能重送。只走 HTTPS 的動作回 `https_only`，用戶端直接改走 HTTPS（後台什麼都還沒做，任何動作都可以改走）。
+
+網頁那一半（#6205 第四片）：清單由 `node ci/gen-action-retry.mjs` 產生 `app/ui/lib/web/action-retry.mjs`（只留網頁能用的動作），兩份對不上測試會紅。一次沒回應，五分鐘內不再用連線送上行（重新接上就恢復），避免常駐層那邊關掉時每個動作都等到逾時。
+
+電腦與手機那一半（#6205）：兩者同一份 Rust。連線接上不代表常駐層開了上行，所以每次接上先送一個 `whoami` 問候，有回才把請求改走連線；沒回就照舊走 HTTPS。後台還沒動手就退回的（`https_only`、401、`too_large`、`busy`）任何動作都改走 HTTPS。等不到結果一次，先停用、再問候一次。逾時沿用呼叫端原本的上限：短於 8 秒的（關閉時回報離線、取消推播）與長於 20 秒的不走連線。
 
 ### 3.6 和 #3069、#5162 怎麼接
 
@@ -218,6 +235,32 @@
 
 **費用估算（假設都標明，數字只是量級；單價已對 5.1 表的原文核對）：** 假設 10 萬個物件、每物件 3 條連線共 30 萬條，每條每天 4 則上行訊息、重連 1 次，每人每天收 5 封信，每次喚醒活躍 100 毫秒、以 128 MB 計。請求合計約 2,580 萬次，扣掉含的額度約 2,480 萬次，每百萬 0.15 美元約 3.7 美元；時長約 75 萬 GB 秒，扣掉含的額度後約 4.4 美元；前置 Worker 約 2,400 萬次請求，扣掉含的額度後約 4.2 美元；加每月 5 美元基本費，合計每月約 17 美元，合理範圍 10～30 美元。敏感的假設：每次喚醒活躍時間抓 1 秒，時長費約 50 美元；行動網路頻繁重連會拉高連線請求；心跳若算請求如上所述。
 
+#### 5.2 實測結果（#6201，2026-12-23）
+
+做法：在現有 relay 的 Cloudflare 帳號另開一支測試 Worker（名稱 `asn-ws-probe-` 開頭，只含一個休眠式 WebSocket 的 Durable Object，程式在 `tools/ws-probe/cf/`），由 DGX 上的 `tools/ws-probe/load.mjs`、`fanout.mjs` 加壓；部署、讀用量、刪除由工作機用已登入的後台做，DGX 這邊沒有任何 Cloudflare 憑證。讀數取自 Cloudflare 的 GraphQL 分析（`durableObjectsInvocationsAdaptiveGroups`、`durableObjectsPeriodicGroups`、`workersInvocationsAdaptive`）。花費上限：擁有者定的上限是 20 美元；帳單頁的「支出上限（測試版）」可以分開設 Workers 與 Durable Objects，第一段小量實測（1,000 條、10 分鐘）之後、放大之前，由工作機把 Durable Objects 設成 10 美元（2026-12-23 台北 12:53，記在 #6201 的留言；第一段是在設上限之前跑的；Workers 沒設，因為正式 relay 也算在裡面），後面各段都在這個上限之下，沒有碰到。
+
+| 實驗 | 設定 | 結果（DGX 端量到的） | 結果（Cloudflare 端讀到的） |
+|---|---|---|---|
+| 單物件連線數 | 同一房間，心跳用自動回應，每條每 5 秒一次 | 1,000／10,000（兩個行程各 5,000）／20,000（四個行程各 5,000）條都全部連上，期間被關的只有 1～3 條；連線建立 p50 約 450、p95 約 530 毫秒；往返 p50 約 160～170、p95 約 400～480 毫秒（20,000 條時其中一個行程較慢，p95 744 毫秒） | 最大連線 1,000／10,000／20,000；記憶體約 2.6／15／24.6 MB（約每條 1.2 KB）；CPU 與記憶體超限 0、內部錯誤 0。沒有找到上限：DGX 本機連接埠上限（約 2.8 萬）先到了 |
+| 心跳計不計請求 | 1,000 條、10 分鐘，三種 | 協定層 ping 與自動回應的往返都是 p50 約 140～157 毫秒；應用層訊息（要物件處理）p50 259、p95 379 毫秒 | 協定層 ping 與自動回應：物件休眠，每分鐘只有連上與斷開幾列資料，`duration` 約 0.07～0.1 GB 秒；Worker 請求 994～1,014 次＝每條連線 1 次升級請求，心跳沒有增加請求。應用層訊息：每則訊息叫醒物件一次（119,000 則＝119,000 次呼叫），`duration` 2.11 GB 秒（約每則 1.8×10⁻⁵ GB 秒，處理函式是空的，真的處理要加上 I/O 時間） |
+| 單物件廣播 | 100 條接收者，目標每秒 1、10、50 則（每秒則數是目標值，本機量 50 則實際約 48 則，所以每秒約 4,800 則送達） | 全部送達、0 遺失；最後一條收到的 p50 約 176～200、p95 約 224～328 毫秒（含到美西的往返約 150 毫秒） | 最大記憶體約 19.7 MB，CPU 與記憶體超限 0 |
+| 跨物件呼叫 | 一個物件呼叫另一個物件推給 100 條，每秒 1、10 則 | 全部送達、0 遺失；最後一條 p50 約 188～199、p95 約 397～493 毫秒（兩個物件在同一地區附近，沒有量到跨區） | 呼叫紀錄有 334 次 `jsrpc` 成功，沒有錯誤 |
+| 區域與往返 | 從 DGX 連到測試 Worker | 導到美西資料中心（cf-ray 為 LAX、SJC），TCP 連線約 132 毫秒、握手後首位元組約 445 毫秒 | 物件的實際位置從紀錄看不出來；往返與美西一致 |
+
+由實測得到的判斷：
+- **單物件一次掛幾萬條沒有問題**：20,000 條時記憶體只有約 25 MB、CPU 超限為 0。單物件連線數不是瓶頸；仍要守的是官方寫的「每秒約 1,000 個請求」軟限制與單執行緒（大群組廣播要注意，見 5.2 的廣播列：每秒約 4,800 則送達仍全部送達）。
+- **心跳一定要走協定層 ping 或應用層自動回應，不能走要物件處理的訊息**：前兩種物件休眠、不增加請求、時長趨近 0；應用層訊息每則都叫醒物件，量大時請求與時長都會變成主要費用。這項證實了上面「心跳算不算一次請求」那列的判斷，並把「應用層自動回應也不算請求」從待查變成已量到。
+- **連線的存在成本趨近 0，成本主要來自事件**：每條連線一生要 1 次升級請求，加上關閉時 1 次呼叫；20,000 條的 10 分鐘全部時長只有 1.7 GB 秒（約每條 8.7×10⁻⁵ GB 秒），所以第五節的費用估算裡「每次喚醒活躍 100 毫秒」是偏保守的假設（空的處理函式量到的是遠低於 1 毫秒），實際值取決於真正的處理程式，要在步驟 2 之後用真的處理程式再量一次。
+- **「物件醒著不休眠」才是花錢的情況**：若物件一直有未完成的非同步工作而不能休眠，時長以 128 MB 計約每秒 0.125 GB 秒，一個月約 32 萬 GB 秒；10 萬個物件都不休眠的話約 3.2×10¹⁰ GB 秒，費用會是天文數字。因此上線時要有一個測試守住「閒置時物件能休眠」。
+
+這次實測沒量到、仍待查：
+- **每帳號多個物件的隱性總上限**：只量了單一物件 2 萬條，沒有量 500 個物件各掛 20 條；
+- **跨區與台灣使用者**：DGX 被導到美西，物件位置看不到；要用台灣的使用者網路另外量，或用區域提示再驗；
+- **真的處理程式的時長**：這次的處理函式是空的；
+- **心跳間隔**：這次是 5 秒，正式的間隔（30 秒）只會讓數字更小，沒有另外量；
+- **客戶端本機限制**：單一 Node 行程在 8,000 條以上開始大量被關與延遲變大（兩個行程各 5,000 條就沒事），所以這個量測工具要多行程才量得到大數字；這不是 Cloudflare 的限制。
+- 「錯誤」欄：Cloudflare 把長連線的升級請求記成 `clientDisconnected` 並計入錯誤數，這是紀錄方式，不是真的錯誤；讀用量時不要拿它當錯誤率。
+
 超過承載怎麼辦，由輕到重：
 1. 網頁每個瀏覽器只留一條（上面已算進去）。
 2. 隱藏分頁超過 10 分鐘就主動斷線、回前景再連，隱藏期間靠保底輪詢；手機進背景本來就會被系統斷線，推播補。
@@ -274,7 +317,7 @@
 擁有者已決定（2026-12-22）：Supabase 是付費方案；下行、上行一起做、一開始就建常駐層、Supabase 只當資料庫；下行直接帶內文；網頁第一個接上；容量目標 10 萬個使用者；#3069、#5162 提前到 0.4 一起做。
 
 仍待查（第一張實作單處理）：
-1. 常駐層實測：單物件連線數上限、心跳是否計請求、每帳號同時連線總數的隱性上限、大群組的延遲、跨物件呼叫成本、區域放置。
+1. 常駐層實測（#6201 已量完單物件連線數、心跳計費、廣播、跨物件，結果見 5.2）；仍待查：每帳號多個物件的隱性總上限、台灣使用者的區域放置、真的處理程式的時長。
 2. #3069 的資料模型定案時程，決定步驟 3 的訊息格式何時能定稿；連線層先做不依賴內容的部分。
 3. #5162 的寄信入口：初稿沒有明列，要與連線層的上行 `send` 對齊。
 4. 帶內文後的資安要求（內文不存在常駐層、不進記錄、私有連線授權），見私下附件，要隨擁有者的第 3 項決定更新。

@@ -59,6 +59,7 @@ const ROWS = [
   ['auth_chat_pins_set', { pins: { pins: [], unpinned: [], rev: 1 } }, 'account_chat_pins', 'POST'],
   ['tts_voices', {}, 'tts_voices', 'GET'],
   ['relay_device_web_sessions', {}, 'web_sessions_list', 'GET'],
+  ['auth_other_account_auto_get', {}, 'account_settings', 'POST'],
   ['auth_web_idle_get', {}, 'account_settings', 'POST'],
   ['auth_account_info', {}, 'account_name', 'POST'],
   ['auth_account_name_set', { name: '小明' }, 'account_name', 'POST'],
@@ -67,6 +68,13 @@ const ROWS = [
   ['relay_group', { action: 'group_create', body: { name: 'x', ai: [] } }, 'group_create', 'POST'],
   ['tts_speak', { text: '你好' }, 'tts', 'POST'],
   ['relay_attachment_fetch', { id: UUID1 }, 'attach_url', 'GET'],
+  ['android_launchers', {}, 'launchers', 'POST'],
+  ['android_launch', { body: { node: NODE, profile: 'claude', name: '夥伴-1', cwd: 'D:\\Work' } }, 'launch', 'POST'],
+  ['android_launch_cancel', { id: UUID1 }, 'launch_cancel', 'POST'],
+  ['android_partner_op', { body: { node: NODE, partner_id: 'p_0123456789abcdef0123', op: 'close' } }, 'partner_op', 'POST'],
+  ['android_partner_ops', { ids: [UUID1] }, 'partner_ops', 'POST'],
+  ['android_partner_archive', { body: { node: NODE, partner_id: 'p_0123456789abcdef0123', archived: true } }, 'partner_archive', 'POST'],
+  ['android_partner_usage_since', { body: { node: NODE, partner_id: 'p_0123456789abcdef0123' } }, 'partner_usage_since', 'POST'],
 ]
 
 test('#4394 指令對照表：每個「對到後台」的指令打對動作名與方法，一律帶登入與瀏覽器代號、不帶節點金鑰', async () => {
@@ -99,11 +107,13 @@ test('#4394 寄信帶本人標記與去重編號、不帶寄件視窗名；內�
   assert.equal(r.calls.length, 1)
 })
 
-test('#4406 轉發群組動作放後台 A、B、C 級的 group_*（丁版登入後直接做）：D 級與沒聽過的名字不打後台、回不支援；清單與後台分級對得上', async () => {
+test('#4406 轉發群組動作放後台 A、B、C 級的 group_*（丁版登入後直接做）：D 級與沒聽過的名字不打後台、回不支援；清單與後台分級、放行清單都對得上（#6737）', async () => {
   const ts = fs.readFileSync(fileURLToPath(new URL('../../../supabase/functions/_shared/web_session.ts', import.meta.url)), 'utf8')
   const level = k => new Set([...ts.slice(ts.indexOf(`  ${k}: [`), ts.indexOf('],', ts.indexOf(`  ${k}: [`))).matchAll(/"(group_[a-z_]+)"/g)].map(m => m[1]))
   const allowed = new Set([...level('A'), ...level('B'), ...level('C')])
   assert.deepEqual([...WEB_GROUP_ACTIONS].sort(), [...allowed].sort())
+  const opened = ts.slice(ts.indexOf('export const WEB_ALLOWED_ACTIONS'), ts.indexOf(']);', ts.indexOf('export const WEB_ALLOWED_ACTIONS')))
+  assert.deepEqual([...WEB_GROUP_ACTIONS].sort(), [...opened.matchAll(/"(group_[a-z_]+)"/g)].map(m => m[1]).sort())
   for (const action of ['group_confirm_decide', 'group_ai_add', 'group_allow_others', 'group_invite_create']) assert.ok(WEB_GROUP_ACTIONS.includes(action), action)
   const r = rig()
   for (const action of [...level('D')].filter(x => x.startsWith('group_')).concat(['group_upgrade', 'room_create', 'send'])) {
@@ -151,8 +161,9 @@ test('#4394 傳照片：先要上傳網址、傳上去、確認、再寄信；�
     await assert.rejects(() => none.host.invoke('relay_send_attachment', { payload }))
   }
   assert.equal(none.calls.length, 0)
-  const room = rig({ replies: { attach_init: { json: { id: UUID1, upload_url: `${BASE}/up` } }, room_post: { json: { seq: 7 } } } })
-  assert.deepEqual((await room.host.invoke('relay_send_attachment', { payload: { room: 'r1', name: 'a.webp', data: bytesBase64(WEBP) } })).seq, 7)
+  const room = rig({ replies: { attach_init: { json: { id: UUID1, upload_url: `${BASE}/up` } }, room_post: { json: { seq: 7, attachments_missing: [UUID1] } } } })
+  const lost = await room.host.invoke('relay_send_attachment', { payload: { room: 'r1', name: 'a.webp', data: bytesBase64(WEBP) } })
+  assert.deepEqual([lost.seq, lost.missing_note], [7, '訊息已送出，但 a.webp 沒附上，請再寄一次這個附件'])
 })
 
 test('#4394 看附件：換下載網址、只認後台主機與檔頭對得上的圖，回可直接顯示的資料網址；不能預覽的種類講白話', async () => {
@@ -288,7 +299,7 @@ test('#4394 門鈴：入群後送心跳、收到門鈴就叫收信，種類不�
   assert.deepEqual([ups.length, beats.length], [1, 1])
   msg({ event: 'broadcast', topic: 'realtime:relay-bell-x', payload: { event: 'bell', payload: { kind: 'mail' } } })
   msg({ event: 'broadcast', topic: 'realtime:relay-bell-x', payload: { event: 'bell', payload: { kind: 'BAD KIND' } } })
-  assert.deepEqual(rings, [['relay-bell', { kind: 'mail' }], ['relay-bell', { kind: null }]])
+  assert.deepEqual(rings, [['relay-bell', { kind: 'mail' }], ['relay-bell', { kind: 'mail' }], ['relay-bell', { kind: null }]], '第一則是連上當下補收')
   assert.equal(classify('不是 JSON', 't').kind, 'other')
   assert.equal(classify('{"event":"phx_close"}', 't').kind, 'down')
   bell.stop()

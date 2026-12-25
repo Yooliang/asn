@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { loadsKitCss } from '../helpers/kit-css-load.mjs'
 import { sheetLive } from '../helpers/sheet-live-2105.mjs'
 import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, makeFontValueOk, scanFont } from '../helpers/token-font-scan-2105.mjs'
-import { boundNames, cssUnescape, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { boundNames, cssUnescape, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'
 import { cssEscapeDecode } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { cssUnescaped, decodeHtmlRefs, fontVarRefs, spacingVarRefs } from '../helpers/token-font-page-2105.mjs'
@@ -17,23 +17,13 @@ const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 const SCANNER_IMPORT = "import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, makeFontValueOk, scanFont } from '../helpers/token-font-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
-const GUARD_IMPORT = "import { boundNames, cssUnescape, lexJs } from '../helpers/js-import-guard-2105.mjs'"
+const GUARD_IMPORT = "import { boundNames, cssUnescape, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
 const GUARD_STRONG_IMPORT = "import { cssEscapeDecode } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
 const PAGE_IMPORT = "import { cssUnescaped, decodeHtmlRefs, fontVarRefs, spacingVarRefs } from '../helpers/token-font-page-2105.mjs'"
 const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, GUARD_STRONG_IMPORT, SPACING_IMPORT, PAGE_IMPORT])
-const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'cssUnescape', 'cssEscapeDecode', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'kitScopeDefs', 'makeFontValueOk', 'fontVarRefs', 'decodeHtmlRefs', 'cssUnescaped', 'ASCII_ENTITIES', 'entityDecode', 'spacingVarRefs', 'varRefsOf'])
-const importViolations = source => {
-  const { masked, tokens } = lexJs(source)
-  const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
-  const skeleton = line => line.replace(/'[^']*'/, m => "'" + ' '.repeat(m.length - 2) + "'")
-  const exactLines = new Set()
-  maskedLines.forEach((line, idx) => { if (EXACT_IMPORTS.some(exact => skeleton(exact) === line && sourceLines[idx] === exact)) exactLines.add(idx) })
-  const violations = EXACT_IMPORTS.filter(exact => !maskedLines.some((line, idx) => skeleton(exact) === line && sourceLines[idx] === exact)).map(exact => 'missing exact import: ' + exact)
-  const bound = boundNames(tokens.filter(token => !exactLines.has(token.line)))
-  for (const name of BANNED_NAMES) if (bound.has(name)) violations.push('local redefinition: ' + name)
-  return violations
-}
+const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'cssUnescape', 'cssEscapeDecode', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'kitScopeDefs', 'fontVarRefs', 'decodeHtmlRefs', 'cssUnescaped', 'ASCII_ENTITIES', 'entityDecode', 'spacingVarRefs', 'varRefsOf', 'makeFontValueOk', 'makeImportViolations'])
+const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 const htmlRefsLaunchStage = html => /launch-stage\.css/i.test(cssEscapeDecode(decodeHtmlRefs(html).replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))).replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/[\t\r\n]/g, ''))
 const inlineRedefine = html => /--(?:fs-[1-4]|sp-[1-5])(?:[ \t\r\n\f]|\/\*[\s\S]*?\*\/)*:/.test(cssEscapeDecode(decodeHtmlRefs(html)))
 const transformValues = css => [...cssUnescaped(css).matchAll(/transform[ \t\n\r\f]*:([^;}]+)/gi)].map(m => m[1].trim())
@@ -78,7 +68,7 @@ test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m
   assert.deepEqual(fsDefinitions('.a{content:"@property --fs-3{syntax:*}"}'), [])
 })
 
-test('#2105 launch-stage 字級：宣告數恰釘（字級 4 條、間距 13 條）、字級值恰為實測四值、間距值恰釘實測十三條、transform 值恰釘實測五十四值、寫死 px 恰零處、等值寫死恰零處、token 用處恰 4、間距寫死恰四處，新增寫死／間接引用都要更新守門', () => {
+test('#2105 launch-stage 字級：宣告數恰釘（字級 4 條、間距 13 條）、字級值恰為實測四值、間距值恰釘實測十三條、transform 值恰釘實測五十四值、寫死 px 恰零處、等值寫死恰零處、token 用處恰 4、間距寫死恰兩處，新增寫死／間接引用都要更新守門', () => {
   const css = read('ui/parts/launch-stage.css')
   const found = scanFont(css)
   assert.equal(found.decls.length, 17, `launch-stage.css 字級／間距宣告應恰 17 條，掃到 ${found.decls.length} 條`)
@@ -88,8 +78,8 @@ test('#2105 launch-stage 字級：宣告數恰釘（字級 4 條、間距 13 條
   assert.deepEqual(found.px, [], '字級寫死 px 恰零處，新增寫死要改 var(--fs-1)～var(--fs-4)（畫面規範第五節）')
   assert.deepEqual(found.exact, [], '等於字級 token 值的寫死恰零處')
   assert.equal(found.tokenUses, 4, `字級 token 用處恰 4，掃到 ${found.tokenUses} 處`)
-  assert.deepEqual(found.spacingPx.map(d => d.px), ['6px', '2px', '6px', '3px'], '間距寫死 px 恰四處')
-  assert.deepEqual(found.spacing.map(d => [d.prop, d.value]), [['margin', '0'], ['padding', '6px 0 var(--sp-1)'], ['gap', 'var(--sp-1)'], ['margin', '0'], ['padding', 'var(--sp-1) var(--sp-3) 0'], ['margin', '2px 0 0'], ['padding', '0 var(--sp-3)'], ['gap', '6px'], ['margin', 'var(--sp-2) 0 0'], ['padding', '0 var(--sp-3)'], ['padding', '3px var(--sp-3)'], ['margin', 'var(--sp-2) 0 0'], ['padding', '0 var(--sp-3)']], 'launch-stage 間距宣告值恰釘實測十三條，em／calc 放大／中段寫死改值都要更新守門')
+  assert.deepEqual(found.spacingPx.map(d => d.px), ['2px', '3px'], '間距寫死 px 恰兩處')
+  assert.deepEqual(found.spacing.map(d => [d.prop, d.value]), [['margin', '0'], ['padding', 'var(--sp-1) 0'], ['gap', 'var(--sp-1)'], ['margin', '0'], ['padding', 'var(--sp-1) var(--sp-3) 0'], ['margin', '2px 0 0'], ['padding', '0 var(--sp-3)'], ['gap', 'var(--sp-2)'], ['margin', 'var(--sp-2) 0 0'], ['padding', '0 var(--sp-3)'], ['padding', '3px var(--sp-3)'], ['margin', 'var(--sp-2) 0 0'], ['padding', '0 var(--sp-3)']], 'launch-stage 間距宣告值恰釘實測十三條，em／calc 放大／中段寫死改值都要更新守門')
   assert.deepEqual(scanFont('.a{margin:99em}').spacing.map(d => [d.prop, d.value]), [['margin', '99em']], 'margin 改 em 值要進間距恰釘比對，不靠 px 掃描')
   assert.deepEqual(scanFont('.a{gap:calc(var(--sp-1)*10)}').spacing.map(d => [d.prop, d.value]), [['gap', 'calc(var(--sp-1)*10)']], 'gap 用 calc 放大 token 要進間距恰釘比對')
   assert.deepEqual(scanFont('.a{padding:0 99em 0}').spacing.map(d => [d.prop, d.value]), [['padding', '0 99em 0']], 'padding 中段寫死 em 要進間距恰釘比對')
@@ -97,7 +87,7 @@ test('#2105 launch-stage 字級：宣告數恰釘（字級 4 條、間距 13 條
   assert.deepEqual(fontVarRefs('.a{font-size:var(--brand-size)}'), ['--brand-size']); assert.deepEqual(fontVarRefs('.a{font-size:var(--fs-5)}'), ['--fs-5'])
   assert.deepEqual(fontVarRefs('.a{font-size:var(--sp-5,99px)}'), ['--sp-5']); assert.deepEqual(fontVarRefs('.a{--x:var(--sp-5);font-size:var(--x)}'), ['--x'])
   assert.deepEqual(fontVarRefs('.a{font-size:var(--fs\\-3)}'), ['--fs-3']); assert.deepEqual(fontVarRefs('.a{font-size:xvar(--brand-size)}'), [])
-  assert.deepEqual(spacingVarRefs(css), ['--sp-1', '--sp-1', '--sp-1', '--sp-3', '--sp-3', '--sp-2', '--sp-3', '--sp-3', '--sp-2', '--sp-3'], 'launch-stage 間距宣告引用恰釘實測十個 --sp-1～--sp-3，跨檔定義的間接引用不准混入')
+  assert.deepEqual(spacingVarRefs(css), ['--sp-1', '--sp-1', '--sp-1', '--sp-3', '--sp-3', '--sp-2', '--sp-2', '--sp-3', '--sp-3', '--sp-2', '--sp-3'], 'launch-stage 間距宣告引用恰釘實測十一個 --sp-1～--sp-3，跨檔定義的間接引用不准混入')
   assert.deepEqual(spacingVarRefs('.a{margin:var(--brand,42px);padding:var(--sp-6,9px)}'), ['--brand', '--sp-6'])
   const bannedDecl = /@import\b|(?:^|[;{])[ \t\n\r\f]*(?:zoom|all|size-adjust|font-size-adjust)[ \t\n\r\f]*:/i
   assert.doesNotMatch(cssUnescaped(css), bannedDecl, 'launch-stage.css 不准 @import 外部樣式、zoom／all 重置／size-adjust／font-size-adjust 縮放文字，這些不在字級掃描白名單內')

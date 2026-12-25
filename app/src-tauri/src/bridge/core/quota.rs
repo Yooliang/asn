@@ -353,7 +353,7 @@ impl Core {
         }
         let keep = self.cfg.late_keep_ms;
         let mail = self.pending.iter().enumerate().filter(|(_, p)| p.state == State::Held && self.held_items.contains_key(&p.id)).map(|(i, p)| (p.t0, i, p.id.clone())).min();
-        let room = self.held.items().iter().filter(|h| h.held_at > 0 && now.saturating_sub(h.held_at) <= keep).min_by_key(|h| h.held_at).cloned();
+        let room = self.held.items().iter().filter(|h| h.held_at > 0 && now.saturating_sub(h.held_at) <= keep && !self.room_dup_waiting(&h.room_id, h.seq, &h.member)).min_by_key(|h| h.held_at).cloned();
         let pick_mail = match (&mail, &room) {
             (Some(m), Some(r)) => m.0 <= r.held_at,
             (Some(_), None) => true,

@@ -1,0 +1,25 @@
+{
+  "reason": "#6287 設定「安全性」頁：拿掉最上面那句說明；「僅限這台電腦」從每個項目底下另起一行，改成標在每個區段標題的右邊（沿用設定頁區段標題右側小字的既有樣式）。手機與網頁版那一頁只剩「請到那台電腦的設定裡改」一句。",
+  "scenarios": [
+    "list-set-security-aero",
+    "list-set-security-modern",
+    "list-set-security-line",
+    "list-set-narrow-security-aero",
+    "list-set-narrow-security-modern",
+    "list-set-narrow-security-line",
+    "m-set-security-aero",
+    "m-set-security-modern",
+    "m-set-security-line",
+    "list-launch-set",
+    "list-launch-set-line",
+    "list-launch-set-modern",
+    "list-launch-set-narrow",
+    "list-launch-set-line-narrow",
+    "list-launch-set-modern-narrow",
+    "list-launch-set-err",
+    "list-launch-set-modfail",
+    "list-launch-set-nomod",
+    "list-launch-set-out",
+    "list-launch-set-statusfail"
+  ]
+}

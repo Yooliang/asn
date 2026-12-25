@@ -280,7 +280,7 @@ test('「點一下換大頭貼」提示不被左側頁籤與名單蓋住：.me �
 test('換大頭貼只出現一個提示：有自訂 data-tip 就不再加原生 title', () => {
   const html = fs.readFileSync(path.join(UI, 'pages/list/list.html'), 'utf8')
   const btn = html.split(/\r?\n/).find(l => l.includes('class="dp me-dp"'))
-  assert.ok(btn.includes('data-tip="點一下換大頭貼"'))
+  assert.match(btn, /:data-tip="headLock \? headLock\.avatar : '點一下換大頭貼'"/)
   assert.ok(!/\stitle="/.test(btn), '不能同時有 title（會出現兩個提示）')
 })
 
@@ -362,5 +362,5 @@ test('守門：style.css 寫死的寬度跟 merge.mjs 常數一致（大頭貼�
   const xl = Number(css.match(/\.dp-side\{--dp-xl:(\d+)px;[^}]*width:calc\(var\(--dp-xl\) \+ (\d+)px\)/)?.slice(1).map(Number).reduce((a, b) => a + b))
   assert.equal(xl, SIDE_OPEN_W)
   assert.equal(Number(css.match(/\.dp-collapsed \.dp-side\{width:(\d+)px\}/)?.[1]), SIDE_FOLDED_W)
-  assert.equal(Number(css.match(/\.shell\.merged > \.list-pane\{flex:none;width:(\d+)px\}/)?.[1]), LIST_PANE_W)
+  assert.equal(Number(css.match(/\.shell\.merged > \.list-pane\{flex:none;width:var\(--list-pane-w,(\d+)px\)\}/)?.[1]), LIST_PANE_W)
 })
