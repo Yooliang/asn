@@ -41,7 +41,6 @@ const SKIP_RETRY_MS: u64 = 10_000;
 const BACKOFF_LOG_MS: u64 = 60_000;
 /// 空記憶體低於這個值就暫停
 pub(super) const PAUSE_BELOW_BYTES: u64 = 3 * 1024 * 1024 * 1024;
-/// 多久寫一行開銷紀錄
 const REPORT_EVERY_MS: u64 = 600_000;
 const EARLY_MS: u64 = 600_000;
 
