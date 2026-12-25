@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { boundNames, lexJs, makeIsVendorPrep } from '../helpers/js-import-guard-2105.mjs'
 import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { guardsImporting, strayLocals } from '../helpers/guard-scan-2105.mjs'
 import { VENDOR_FILES } from '../../../build/lib/vendor-files.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -19,8 +20,11 @@ test('#5657 makeIsVendorPrep 共用工廠：vendor 前綴且在清單內才算',
   assert.ok(!isVendorPrep('vue.global.prod.js'))
 })
 
-test('#5657 isVendorPrep 已遷二支守門走共用工廠、本地判定不再存在', () => {
-  for (const name of ['token-font-account-card-2105', 'token-radius-style-base-2105']) {
+test('#5657 isVendorPrep 已遷守門走共用工廠、本地判定不再存在（#6847 自己掃，不列檔名）', () => {
+  const guards = guardsImporting('makeIsVendorPrep', 'js-import-guard-2105')
+  assert.deepEqual([...strayLocals('makeIsVendorPrep'), ...strayLocals('isVendorPrep', guards)], [], '沒走共用工廠、自己又寫一份 isVendorPrep：改回本地判定，或新守門沒接共用工廠')
+  assert.ok(guards.length >= 2, `只掃到 ${guards.length} 支匯入 makeIsVendorPrep 的守門，至少要 2 支`)
+  for (const name of guards) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bmakeIsVendorPrep\b[^}]*\} from '\.\.\/helpers\/js-import-guard-2105\.mjs'$/.test(line))
