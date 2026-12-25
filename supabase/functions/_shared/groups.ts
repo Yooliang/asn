@@ -47,7 +47,9 @@ const ERROR_TEXT: Record<string, string> = {
   bad_member: "這位夥伴不在你的名單裡，帶不進來",
   bad_kind: "不認得的危險操作類別",
   id_taken: "群組代號重複，請再試一次",
-  room_limit: "你建立或參加的群組已達上限",
+  room_limit: "你的群組到上限了（自己建立的 20 個，全部 50 個）。先退出用不到的群組，再試一次",
+  inviter_room_limit: "邀請你的人建立的群組已經滿了，暫時加不進去。請對方退出用不到的群組，你再打開同一條邀請",
+  invite_too_many: "一小時最多發 10 條邀請，過一陣子再發",
   member_limit: "群組人數已達上限",
   rate_limited: "操作太頻繁，稍後再試",
   invalid_invite: "邀請碼不正確",
@@ -75,7 +77,7 @@ export const groupErrorText = (code: string) => ERROR_TEXT[code] ?? "操作失�
 const STATUS: Record<string, number> = {
   unauthorized: 401, forbidden: 403, not_member: 403, view_only: 403, not_found: 404, invalid_invite: 404,
   invite_used: 410, invite_expired: 410, invite_revoked: 410, expired: 410,
-  id_taken: 409, room_limit: 409, member_limit: 409, already_member: 409, no_account: 409, host_must_transfer: 409,
+  id_taken: 409, room_limit: 409, inviter_room_limit: 409, invite_too_many: 409, member_limit: 409, already_member: 409, no_account: 409, host_must_transfer: 409,
   already_decided: 409, no_host: 409, not_host: 403, not_host_remove: 403, not_inviter: 403, rate_limited: 429, internal: 500,
   line_invite_off: 409, consent_required: 400, cards_over_max: 409, card_empty: 409, ai_left: 409,
 };
