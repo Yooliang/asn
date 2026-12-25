@@ -14,7 +14,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
   const share = shellShareText(globalThis.window) ?? webShare()
   const menuTargets = computed(() => (isRoom.value ? props.friend?.mentionable ?? [] : []))
   const menuItems = computed(() => msgMenuItems({ room: isRoom.value, targets: menuTargets.value, canShare: !!share }))
-  let pointer = '', bubble = null, release = null, returnFocus = null
+  let pointer = '', picked = '', bubble = null, release = null, returnFocus = null
   const roving = shallowRef(null)
 
   function closeMenu() {
@@ -36,8 +36,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
     const touch = pointer === 'touch' || pointer === 'pen'
     closeMenu()
     if (touch) globalThis.getSelection?.()?.removeAllRanges()
-    const picked = touch ? '' : selectedIn(bubble)
-    msgMenu.value = { m, picked, mode: touch ? 'touch' : 'mouse', at: { x: at.clientX, y: at.clientY }, rect: { left, top, width, height }, align: `al-${lay(m.k).align}`, tone: `tone-${lay(m.k).tone}`, mine: m.k === 'me', cont: !!bubble.closest('.msg')?.classList.contains('l-cont'), line: isLine.value, html: bodyHtml(shownBody(m).text), selecting: false }
+    msgMenu.value = { m, picked: touch ? '' : picked, mode: touch ? 'touch' : 'mouse', at: { x: at.clientX, y: at.clientY }, rect: { left, top, width, height }, align: `al-${lay(m.k).align}`, tone: `tone-${lay(m.k).tone}`, mine: m.k === 'me', cont: !!bubble.closest('.msg')?.classList.contains('l-cont'), line: isLine.value, html: bodyHtml(shownBody(m).text), selecting: false }
     release = props.menuHold?.(closeMenu) ?? null
   }
   const press = createRowPress({ onLong: ({ m }, at) => open(m, at) })
@@ -45,6 +44,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
   function menuDown(m, e) {
     pointer = e.pointerType
     const el = bubbleOf(e.target)
+    picked = el ? selectedIn(el) : ''
     if (!el || !hasMenu(m)) return
     bubble = el
     press.down({ m }, e)
@@ -74,6 +74,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
     e.preventDefault()
     bubble = el
     pointer = 'mouse'
+    picked = selectedIn(el)
     returnFocus = e.currentTarget
     const r = el.getBoundingClientRect()
     open(m, { clientX: r.left, clientY: r.bottom })

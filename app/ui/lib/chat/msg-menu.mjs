@@ -38,13 +38,15 @@ export function liftLayout({ rect, menu, view, mine = false, gap = 8, edge = 8 }
   }
 }
 
+const bare = v => String(v).replace(/\s+/g, '')
+
 export function selectedIn(el, win = globalThis.window) {
   const s = win?.getSelection?.()
   if (!s || s.isCollapsed || !s.rangeCount) return ''
   const all = s.getRangeAt(0), own = all.cloneRange()
   if (!el.contains(all.startContainer)) own.setStart(el, 0)
   if (!el.contains(all.endContainer)) own.setEnd(el, el.childNodes.length)
-  return own.toString() === all.toString() ? String(s).replace(/\n+$/, '') : ''
+  return own.toString() === all.toString() || bare(own) === bare(s) ? String(s).replace(/\n+$/, '') : ''
 }
 
 export const selectAll = (el, win = globalThis.window) => { if (el) win?.getSelection?.()?.selectAllChildren(el) }

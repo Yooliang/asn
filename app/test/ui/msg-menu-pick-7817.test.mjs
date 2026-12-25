@@ -27,16 +27,25 @@ function open(t) {
     r.setStart(...a); r.setEnd(...b)
     m.window.getSelection().removeAllRanges(); m.window.getSelection().addRange(r)
   }
-  const copy = async (i, kind = 'mouse') => {
+  const copy = async (i, kind = 'mouse', between = () => {}) => {
     const el = bodies[i]
     el.dispatchEvent(Object.assign(new m.window.MouseEvent('pointerdown', { bubbles: true, button: kind === 'mouse' ? 2 : 0 }), { pointerType: kind, pointerId: 1, isPrimary: true }))
+    between()
     el.dispatchEvent(new m.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 10, clientY: 10 }))
     await m.nextTick()
     await m.trigger(m.document.querySelector('.msg-menu-item[data-key="copy"]'), 'click')
     await new Promise(r => setTimeout(r, 0))
     return copied.at(-1)
   }
-  return { m, bodies, textOf, select, copy }
+  const key = async i => {
+    const row = bodies[i].closest('.msg')
+    row.dispatchEvent(new m.window.KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true, cancelable: true }))
+    await m.nextTick()
+    await m.trigger(m.document.querySelector('.msg-menu-item[data-key="copy"]'), 'click')
+    await new Promise(r => setTimeout(r, 0))
+    return copied.at(-1)
+  }
+  return { m, bodies, textOf, select, copy, key }
 }
 
 test('#7817 選了這則裡的幾個字：右鍵「複製」只複製那幾個字', async t => {
@@ -65,6 +74,39 @@ test('#7817 瀏覽器連按三下會在尾巴多帶空行：複製時去掉', t 
   const range = w.m.window.getSelection().getRangeAt(0)
   const selection = { isCollapsed: false, rangeCount: 1, getRangeAt: () => range, toString: () => '說明\n\n' }
   assert.equal(selectedIn(w.bodies[0], { getSelection: () => selection }), '說明')
+})
+
+test('#7817 連按三下選最後一段，尾巴落在下一則內文的開頭：中間的名字沒有被選到，還是只複製那一段', t => {
+  const w = open(t)
+  const [n, at] = w.textOf(w.bodies[0], '說明'), [b] = w.textOf(w.bodies[1], '第二則的前半')
+  w.select([n, at], [b, 0])
+  const range = w.m.window.getSelection().getRangeAt(0)
+  assert.notEqual(range.toString().trim(), '說明文字', '範圍裡夾著下一則的名字與時間')
+  const seen = text => selectedIn(w.bodies[0], { getSelection: () => ({ isCollapsed: false, rangeCount: 1, getRangeAt: () => range, toString: () => text }) })
+  assert.equal(seen('說明文字\n\n'), '說明文字')
+  assert.equal(seen('說明文字\n\n第二則'), '')
+  const inside = w.m.document.createRange()
+  inside.selectNodeContents(w.bodies[1])
+  assert.equal(selectedIn(w.bodies[1], { getSelection: () => ({ isCollapsed: false, rangeCount: 1, getRangeAt: () => inside, toString: () => '第二則的前半' }) }), '第二則的前半', '都在這則裡，夾著選不到的字（像程式碼的複製鈕）也算')
+})
+
+test('#7817 Mac 按右鍵時瀏覽器自己選起一個詞：按下去之前沒選字，照舊複製整則', async t => {
+  const w = open(t)
+  const [n, at] = w.textOf(w.bodies[0], '說明')
+  const word = () => w.select([n, at], [n, at + 2])
+  assert.equal(await w.copy(0, 'mouse', word), LOG[0].text)
+  assert.equal(await w.copy(0), '說明', '按下去之前就選好的照樣只複製那幾個字')
+  w.m.window.getSelection().removeAllRanges()
+  assert.equal(await w.copy(1), LOG[1].text)
+})
+
+test('#7817 用鍵盤開選單：也只複製選到的字', async t => {
+  const w = open(t)
+  const [n, at] = w.textOf(w.bodies[0], '說明')
+  w.select([n, at], [n, at + 2])
+  assert.equal(await w.key(0), '說明')
+  w.m.window.getSelection().removeAllRanges()
+  assert.equal(await w.key(0), LOG[0].text)
 })
 
 test('#7817 沒有選字、選到別則、跨到兩則、手機長按：照舊複製整則', async t => {
