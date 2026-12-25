@@ -20,8 +20,7 @@ pub const PHONE_USAGE_STOP: &str = "停下來，等額度恢復";
 
 pub const PHONE_USAGE_WAIT: &str = "在這裡等，額度恢復後自動繼續";
 
-/// 信任資料夾、略過權限警告框裡一定有的開頭句：給本人看原文時從這裡開始
-const TRUST_HEAD: &str = "Accessing workspace:";
+const TRUST_HEADS: [&str; 2] = ["Accessing workspace:", TRUST_TITLE];
 const BYPASS_HEAD: &str = "WARNING: Claude Code running in Bypass Permissions mode";
 
 pub const LOGIN_ASKABLE: bool = true;
@@ -263,7 +262,7 @@ pub fn phone_text(screen: &str) -> Option<PromptText> {
         ClaudeScreenKind::Permission => permission_text(screen),
         ClaudeScreenKind::HeldMessage => Some(PromptText { text: held_phone_text(&held_view(screen)), complete: true, bind: held_bind(screen), countdown_allowed: false }),
         ClaudeScreenKind::UsageMenu => usage_menu_bind(screen).map(plain_prompt),
-        ClaudeScreenKind::TrustFolder => whole_box(screen, &[TRUST_HEAD]),
+        ClaudeScreenKind::TrustFolder => whole_box(screen, &TRUST_HEADS),
         ClaudeScreenKind::BypassWarning => whole_box(screen, &[BYPASS_HEAD]),
         ClaudeScreenKind::OtherAccount => whole_box(screen, &OTHER_ACCOUNT_HEADS),
         ClaudeScreenKind::Login => {
@@ -278,7 +277,7 @@ pub fn phone_text(screen: &str) -> Option<PromptText> {
             let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
             let end = lines.iter().rposition(|l| !l.trim().is_empty())? + 1;
             if let Some(m) = multi_question(&lines[..end]) {
-                let kept: Vec<String> = (m.top..=m.bottom).filter(|&k| k != m.free).map(|k| hide_cursor(&clean_prompt_line(lines[k]))).collect();
+                let kept: Vec<String> = (m.top..=m.bottom).filter(|&k| k != m.free).map(|k| hide_cursor(&clean_prompt_line(without_bar(lines[k])))).collect();
                 let complete = kept.len() <= PROMPT_TEXT_MAX_LINES;
                 return Some(PromptText { text: kept.join("\n").trim().to_string(), complete, bind: String::new(), countdown_allowed: false });
             }
