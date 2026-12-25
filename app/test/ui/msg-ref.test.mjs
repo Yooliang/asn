@@ -72,6 +72,12 @@ test('群組：單獨 #N 照舊是群組訊息編號（範圍內、「回 #N」�
   assert.match(render('看 #3923 跟 #1512', room), /跟 #1512/, '範圍外的 #1512 維持普通文字')
 })
 
+test('#7792 收發室說「群組訊息 #N 沒有轉交」：那一則還沒載入也點得到', () => {
+  const head = /ROOM_NOTICE_HEAD: &str = "([^"]+)"/.exec(fs.readFileSync(new URL('../../src-tauri/src/bridge/core/fail_notice.rs', import.meta.url), 'utf8'))[1]
+  assert.deepEqual(refs(render(`${head}39 沒有轉交給 小明，對方還沒看到。`, room)).map(r => [r.kind, r.n]), [['group', 39]])
+  assert.deepEqual(refs(render(`${head}39 沒有轉交給 小明，對方還沒看到。`, oneNoRepo)), [])
+})
+
 test('一對一：「回 #N」等群組提示字不影響（一對一沒有群組訊息編號）', () => {
   assert.deepEqual(refs(render('回 #3923', oneNoRepo)), [])
   assert.deepEqual(refs(render('回 #3923', one)).map(r => [r.kind, r.n]), [['github', 3923]])

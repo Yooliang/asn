@@ -218,19 +218,18 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   let failSeq = 0
   function noteFail(id, key, text) {
     failSeq += 1
-    st.notices[id] = [...(st.notices[id] ?? []), { seq: null, fail: { key, text, n: failSeq }, t: now() }].slice(-20)
+    st.notices[id] = [...(st.notices[id] ?? []), { seq: null, after: st.logs[id]?.at(-1)?.seq ?? raw(id)?.last_seq ?? 0, fail: { key, text, n: failSeq }, t: now() }].slice(-20)
   }
 
   function view(id) {
     const log = st.logs[id] ?? [], notes = st.notices[id]
     if (!notes?.length) return log
     const sys = n => (n.fail ? tableRecordRow(n.fail.key, { text: n.fail.text }, { t: n.t, id: `fail-${n.fail.n}` }) : tableRecordRow(n.many ? 'room_unmatched_many' : 'room_unmatched_one', { names: n.names }, { t: n.t, id: `unmatched-${n.t}` }))
-    const seqs = new Set(log.map(e => e.seq))
-    const tail = notes.filter(n => n.seq === null || !seqs.has(n.seq))
-    return [...log.flatMap(e => [e, ...notes.filter(n => n.seq === e.seq).map(sys)]), ...tail.map(sys)]
+    const placed = notes.map(n => ({ fail: Boolean(n.fail), row: sys(n), at: n.fail ? log.findLastIndex(e => e.seq <= n.after) : log.findIndex(e => e.seq === n.seq) }))
+    const rows = keep => placed.filter(keep).map(p => p.row)
+    return [...rows(p => p.at < 0 && p.fail), ...log.flatMap((e, i) => [e, ...rows(p => p.at === i)]), ...rows(p => p.at < 0 && !p.fail)]
   }
 
-  // 在群組傳照片或檔案：Rust 端上傳後以本人簽章發言（附件編號由 Rust 填，前端不能自填）
   async function postAttachment(id, item, caption = '') {
     const ident = identityOf(id)
     const err = postError('附件', { signedIn: true, identity: ident })

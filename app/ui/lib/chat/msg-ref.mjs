@@ -29,8 +29,7 @@ export function githubUrl(full, n) {
   return p && seqOk(n) && n <= MAX_REF ? `https://github.com/${p.owner}/${p.repo}/issues/${n}` : null
 }
 
-// 「回 #N」「回覆 #N」：#N 前面緊接著這些字；「#N 則」：#N 後面緊接著「則」
-const CUE_BEFORE = /(?:回覆|回)[ \t　]*$/u
+const CUE_BEFORE = /(?:回覆|回|群組訊息)[ \t　]*$/u
 const CUE_AFTER = /^[ \t　]*則/u
 export const groupCue = (before, after) => CUE_BEFORE.test(String(before ?? '')) || CUE_AFTER.test(String(after ?? ''))
 
