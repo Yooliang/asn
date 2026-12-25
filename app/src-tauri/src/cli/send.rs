@@ -53,7 +53,7 @@ const USAGE: &str = "用法：
                      結果以欄位送給後端，不會在內文加標記。--room 群組本來就不計時，給了會忽略（印一行說明）。
   --body-file <檔>   內文從檔案讀；--body -  內文從 stdin 讀
   --file <路徑>      附件，可重複，一封至多 {MAX_FILES} 個（--to、--room 都能用；內文可省略，只有附件時內文就是附件清單）。
-                     照片只收已是 webp 的（5 MB；本程式不轉檔，png／jpg 請先轉 webp，或用 ASN 電腦版寄）；
+                     照片收 png、jpg、webp（png、jpg 會自動轉成 webp、太大會縮小；webp 原檔寄出，至多 5 MB）；
                      一般檔案收 pdf、txt、md、json、csv、zip、docx、xlsx、pptx（25 MB），可執行檔、腳本一律擋。
                      檢查全在本機先做，任何一個不合格或上傳失敗都不寄信。收的人用 asn attach --id <編號> 下載。
   --whoami           不寄信，印出父行程鏈、session 對照、節點判定（除錯用）

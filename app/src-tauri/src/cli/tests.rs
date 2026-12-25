@@ -17,6 +17,7 @@ mod confirm_tests;
 mod has_metadata_4399_tests;
 mod image_hint_tests;
 mod inbox_tests;
+mod photo_tests;
 mod recv_tests;
 mod room_tests;
 mod secret_tests;
