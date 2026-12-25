@@ -103,7 +103,8 @@ async fn 群組讀不到_連線帶來的信照樣馬上存() {
     r.started().await;
     r.inflow.arrive(&ring("mail"), &mail_frame());
     assert!(r.stores(&["直接來的信"]).await, "群組還在等重試，信不必一起等");
-    assert_eq!((r.asked("ack"), r.asked("inbox")), (1, 1), "回了收據，也沒有多拉一次");
+    assert!(tests::wait_until(|| r.asked("ack") == 1).await, "存好才回收據");
+    assert_eq!(r.asked("inbox"), 1, "沒有多拉一次");
 }
 
 #[tokio::test]
