@@ -1,8 +1,5 @@
-// 群組對話的資料中樞（電腦版與手機版共用）：群組列表、各群組的對話記錄、待主持人確認的卡片、發言與同意／拒絕。
-// 不碰 DOM；後台的呼叫經 invoke（Rust 指令）與 groupApi。發言與主持人確認都要本人簽章，由 Rust 端帶憑證，這裡拿不到。
-// reactive 由頁面帶進來（Vue 的 reactive），測試用預設的原物件。
 import { confirmCards } from './groups.mjs'
-import { ROOM_BACK_MAX, ROOM_FIRST_LOAD, ROOM_KEEP_MAX, ROOM_LOAD_FAIL_TEXT, applyReads, applyWakes, hasPendingReads, hasPendingWakes, mergeRoomLog, memberIdentity, needsRead, postError, readSince, roomErrorText, roomItems, roomLog } from '../mobile/mobile-rooms.mjs'
+import { ROOM_BACK_MAX, ROOM_FIRST_LOAD, ROOM_KEEP_MAX, ROOM_LOAD_FAIL_TEXT, WAKE_WAIT_MS, applyReads, applyWakes, hasPendingReads, hasPendingWakes, mergeRoomLog, memberIdentity, needsRead, postError, readSince, roomErrorText, roomItems, roomLog } from '../mobile/mobile-rooms.mjs'
 import { groupErrorText } from './groups.mjs'
 import { offlineNames } from './group-offline.mjs'
 import { newClientId } from '../core/client-id.mjs'
@@ -186,6 +183,12 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     return false
   }
 
+  async function awaitingReads() {
+    const since = now() - WAKE_WAIT_MS
+    for (const [id, log] of Object.entries(st.logs)) if (raw(id) && hasPendingReads(log.filter(e => e?.t > since)) && await inView(id)) return true
+    return false
+  }
+
   async function loadCards(id, why = 'other') {
     if (!raw(id)) return
     counter?.hit(`cards:${why}`, id)
@@ -302,5 +305,5 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     return { more: added > 0 && oldest() > 1, added }
   }
 
-  return { st, raw, rows, rowOf, identityOf, refresh, read, take, loadBack, loadOlder, loadCards, open, view, noteFail, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
+  return { st, raw, rows, rowOf, identityOf, refresh, read, awaitingReads, take, loadBack, loadOlder, loadCards, open, view, noteFail, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
 }

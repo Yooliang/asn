@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
+import { createCoreTimers } from '../../ui/lib/core/core-timers.mjs'
+import { createListPace } from '../../ui/lib/core/paced-query.mjs'
 
 const MIN = 60_000
 const HOUR = 60 * MIN
@@ -74,7 +76,29 @@ test('#6208 內容不對的通知當作沒放慢；本來就更慢的不會變�
   assert.equal(h.n.inbox, before)
 })
 
-test('#6208 接線：電腦與手機共用的清單頁收到 relay-pace 就交給核心', () => {
+test('#6208 接線：電腦與手機共用的清單頁收到 relay-pace 就交給核心與名單等五樣的節奏', () => {
   const src = fs.readFileSync(new URL('../../ui/pages/list/chat-open.mjs', import.meta.url), 'utf8')
-  assert.match(src, /core\.on\('relay-pace', p => core\.paced\.setPace\(p\)\)/)
+  assert.match(src, /core\.on\('relay-pace', p => \{ core\.paced\.setPace\(p\); listPace\.set\(p\) \}\)/)
+})
+
+test('#8010 名單放慢時有紅點等別台已讀：看得到也照每分鐘只同步已讀；沒紅點或沒放慢就不多問', async t => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: 1_000_000 })
+  const n = { list: 0, reads: 0 }
+  const due = { on: true }
+  const listPace = createListPace()
+  const core = createCoreTimers({ refreshList: async () => { n.list++; if (due.on) n.reads++ }, pullInbox: async () => {}, syncReads: async () => { n.reads++ }, readsDue: () => due.on, failing: () => false, listPace })
+  core.list.mark()
+  const timers = core.start(MIN, 2 * MIN)
+  t.after(() => { timers.forEach(clearInterval); core.stop() })
+  const during = async (ms, told = () => {}) => {
+    const from = { ...n }
+    for (let i = 0; i < ms / 10_000; i++) { if (i % 6 === 0) told(); t.mock.timers.tick(10_000); await settle() }
+    return { list: n.list - from.list, reads: n.reads - from.reads }
+  }
+  assert.deepEqual(await during(HOUR), { list: 60, reads: 60 })
+  const slow = () => listPace.set({ ...SLOW, list_ms: 5 * MIN })
+  await during(5 * MIN, slow)
+  assert.deepEqual(await during(HOUR, slow), { list: 12, reads: 60 })
+  due.on = false
+  assert.deepEqual(await during(HOUR, slow), { list: 12, reads: 0 })
 })

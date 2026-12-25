@@ -180,10 +180,7 @@ fn _8011_名單放慢的間隔跟網頁同一個數() {
     };
     assert_eq!(LIST_SLOW, SECS(5 * 60));
     assert!(five("core/core-timers.mjs", "ROSTER_HIDDEN_MS"), "五分鐘就是畫面看不到時的節奏");
-    let web = std::fs::read_to_string(src.join("web/web-pace.mjs")).unwrap();
-    if web.contains("LIST_SLOW_MS") {
-        assert!(five("web/web-pace.mjs", "LIST_SLOW_MS"), "網頁的數字要跟這裡一樣");
-    }
+    assert!(five("web/web-pace.mjs", "LIST_SLOW_MS"), "網頁的數字要跟這裡一樣");
 }
 
 #[test]

@@ -56,13 +56,9 @@ export async function syncPinsOnce({ getLocal, api, wait, maxSend = MAX_SEND, co
   return { status: 'gaveup', sent }
 }
 
-/**
- * 同步控制器。getPins()／setPins(state)＝讀寫本機那份（電腦版是 chatPins ref，手機版是 prefs.chatPins）；
- * api＝{ get, set }；canSync()＝有登入才同步。schedule／clear／wait 可注入（測試用）。
- */
-export function createPinsSync({ getPins, setPins, api, canSync = async () => true, schedule = setTimeout, clear = clearTimeout, wait = ms => new Promise(r => schedule(r, ms)), debounceMs = PUSH_DEBOUNCE_MS, everyMs = PULL_EVERY_MS, onError = () => {}, shown = null, onVisible = () => {} }) {
+export function createPinsSync({ getPins, setPins, api, canSync = async () => true, schedule = setTimeout, clear = clearTimeout, wait = ms => new Promise(r => schedule(r, ms)), debounceMs = PUSH_DEBOUNCE_MS, everyMs = PULL_EVERY_MS, paceMs, now, onError = () => {}, shown = null, onVisible = () => {} }) {
   let lastCanon = canonPins(getPins()), busy = false, again = false
-  const { st, start, stop } = createSyncLoop({ schedule, clear, everyMs, pull: run, shown, onVisible })   // st.stopped／st.timer（排隊中的同步）／st.poll（定時看別台）；start／stop 跟設備順序同步共用
+  const { st, start, stop, wake } = createSyncLoop({ schedule, clear, everyMs, paceMs, now, pull: run, shown, onVisible })
   async function run() {
     if (st.stopped) return
     if (busy) { again = true; return }
@@ -96,5 +92,5 @@ export function createPinsSync({ getPins, setPins, api, canSync = async () => tr
     lastCanon = c
     requestPush()
   }
-  return { start, stop, run, noteLocal, requestPush }
+  return { start, stop, wake, run, noteLocal, requestPush }
 }
