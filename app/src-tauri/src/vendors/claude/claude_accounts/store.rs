@@ -72,18 +72,15 @@ pub(super) fn account_dir(home: &Path, email: &str) -> R<PathBuf> {
     Ok(d)
 }
 
-/// 資料夾權限只給本人。Windows 用 icacls 拿掉繼承、只授權目前使用者；其他系統用 0700。
-/// 盡力而為（失敗只印固定字串，不影響功能；帳號庫本來就在家目錄底下，不是共享位置）。
 pub(super) fn restrict_dir(dir: &Path) {
     let _ = std::fs::create_dir_all(dir);
     #[cfg(windows)]
     {
-        if let Some(user) = std::env::var_os("USERNAME") {
-            let who = format!("{}:(OI)(CI)F", user.to_string_lossy());
+        if let Some(who) = crate::private_fs::windows_account() {
             let ok = std::process::Command::new("icacls").no_window()
                 .arg(dir)
                 .args(["/inheritance:r", "/grant:r"])
-                .arg(who)
+                .arg(format!("{who}:(OI)(CI)F"))
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
                 .status()
@@ -97,9 +94,35 @@ pub(super) fn restrict_dir(dir: &Path) {
     crate::private_fs::restrict_dir(dir);
 }
 
+pub(super) fn ensure_private(dir: &Path) {
+    let locked_out = matches!(std::fs::read_dir(dir), Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied);
+    if !dir.exists() || locked_out {
+        restrict_dir(dir);
+    }
+}
+
 pub(super) fn ensure_store(home: &Path) {
-    let root = store_root(home);
-    if !root.exists() {
-        restrict_dir(&root);
+    ensure_private(&store_root(home));
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt as _;
+
+    #[test]
+    fn 帳號庫和備份資料夾被鎖住_用到時自己開回來() {
+        let d = tempfile::tempdir().unwrap();
+        for dir in [store_root(d.path()), backup_dir(d.path())] {
+            fs::create_dir_all(&dir).unwrap();
+            fs::set_permissions(&dir, fs::Permissions::from_mode(0o000)).unwrap();
+            let locked = fs::read_dir(&dir).is_err();
+            ensure_private(&dir);
+            if locked {
+                assert_eq!(fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
+            }
+            fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+        }
     }
 }

@@ -248,9 +248,7 @@ pub fn switch_impl(home: &Path, email: &str, fault: Fault, who: &dyn Fn(&[u8]) -
     // 3. 備份（記憶體一份、磁碟一份；磁碟那份在只給本人的資料夾）
     ensure_store(home);
     let bk = backup_dir(home);
-    if !bk.exists() {
-        restrict_dir(&bk);
-    }
+    ensure_private(&bk);
     for f in ["credentials.json", "claude.json", ABSENT_CRED, ABSENT_CJ] {
         let _ = std::fs::remove_file(bk.join(f));
     }
