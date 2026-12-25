@@ -51,8 +51,7 @@ pub(super) fn startup_ask(text: &str) -> Option<StartupAsk> {
         kept.push(TICK_AT_TERMINAL.to_string());
     }
     let body = page.iter().rposition(|l| !l.trim().is_empty())? + 1;
-    let menu = if many { None } else { parse_options(&page[..body]) };
-    let known = menu.filter(|m| CHOICES.iter().any(|c| m.options.iter().map(|o| o.label.as_str()).eq(c.iter().copied())));
+    let known = parse_options(&page[..body]).filter(|m| CHOICES.iter().any(|c| m.options.iter().map(|o| o.label.as_str()).eq(c.iter().copied())));
     let (options, cursor) = known.map_or((Vec::new(), 0), |m| (m.options, m.cursor));
     Some(StartupAsk { options, cursor, text: kept.join("\n").trim().to_string() })
 }
