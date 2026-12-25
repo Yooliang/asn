@@ -22,7 +22,7 @@ test('Windows 路徑照原樣顯示，反斜線一個都不少', () => {
 })
 
 test('路徑裡的括號、星號、底線不變成表情、粗體、斜體', () => {
-  same(['D:\\(備份)\\a', 'C:\\(Y)\\a', 'C:\\src\\**\\*.js', '搬 C:\\a\\*.txt 到 D:\\b\\*.txt', 'C:\\a\\__x__\\b'])
+  same(['D:\\(備份)\\a', 'C:\\(Y)\\a', 'C:\\src\\**\\*.js', 'C:\\**\\_a 和 D:\\**\\_b', '搬 C:\\a\\*.txt 到 D:\\b\\*.txt', 'C:\\a\\__x__\\b'])
   assert.doesNotMatch(renderMarkdown('D:\\(備份)\\a'), /emo/)
 })
 
@@ -39,6 +39,7 @@ test('路徑外面的排版照舊：粗體、連結、表格、網址', () => {
 test('不是路徑的反斜線照舊是跳脫；路徑寫成雙反斜線照舊顯示一個', () => {
   assert.equal(show('\\*不是斜體\\*'), '*不是斜體*')
   assert.equal(show('foo\\_bar 1\\*2 3\\. 項'), 'foo_bar 1*2 3. 項')
+  assert.equal(show('第1\\.a 項'), '第1.a 項')
   assert.equal(show('結束.\\*註 100%\\*'), '結束.*註 100%*')
   assert.equal(show('C:\\\\Users\\\\it\\\\my\\_name'), 'C:\\Users\\it\\my_name')
   assert.equal(show('\\\\\\\\nas\\\\share'), '\\\\nas\\share')
@@ -62,6 +63,10 @@ test('貼上的程式碼縮排、對齊用的空格留著，不擠成一格', ()
   const css = fs.readFileSync(new URL('../../ui/themes/base/style.css', import.meta.url), 'utf8')
   assert.match(css, /^\.m-body\.md-on :is\(p,li\)\{white-space:pre-wrap\}$/m)
   assert.doesNotMatch(renderMarkdown('1. 甲\n   - 乙\n2. 丙\n\n   丁'), /[ \n](?=<)|(?<=>)[ \n]/, '清單標籤之間不能有空白，不然會多出空行')
+})
+
+test('iOS 16.4 以前的 Safari 讀得進來：不用往前看的寫法', () => {
+  for (const f of ['literal-names.mjs', 'markdown.mjs', 'text.mjs']) assert.doesNotMatch(fs.readFileSync(new URL(`../../ui/lib/chat/${f}`, import.meta.url), 'utf8'), /\(\?<[=!]/, f)
 })
 
 test('很長、一直重複的內容不會卡住畫面', () => {
