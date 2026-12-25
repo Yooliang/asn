@@ -128,6 +128,13 @@ test('#7891 兩個分頁：一個鎖了另一個跟著鎖；一個輸入 PIN，�
   await a2.login.openPin('482913'); b2.fire('storage', { key: WEB_USED_KEY }); assert.equal(b2.reloads, 1)
 })
 
+test('#7891 停在 PIN 時別的分頁換了憑證：不重開，打到一半的數字還在；別的分頁登出了才跟著回登入頁', async () => {
+  const srv = server({ pin: '482913' }); const w = tab(srv); await w.boot(); await w.pass(4 * HOUR); const gate = await w.again()
+  gate.login.storageChanged({ key: CREDENTIAL_KEY, newValue: gate.storage.getItem(CREDENTIAL_KEY) }); assert.equal(gate.reloads, 0)
+  gate.storage.removeItem(CREDENTIAL_KEY); gate.login.storageChanged({ key: CREDENTIAL_KEY, newValue: null }); assert.equal(gate.reloads, 1)
+  assert.equal('pin' in (await gate.again()).login.status(), false)
+})
+
 test('#7891 停在 PIN 時按登出：告訴後台、憑證清掉、回登入頁；登入被別台登出了，輸入 PIN 也回登入頁', async () => {
   const srv = server({ pin: '482913' }); const w = tab(srv); await w.boot(); await w.pass(4 * HOUR)
   const gate = await w.again(); await gate.host.invoke('auth_logout')
