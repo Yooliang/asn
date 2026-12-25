@@ -38,10 +38,10 @@ test('#7386 群組開著、離開很久累積 600 則：回來一次就看到最
   b.reads.length = 0
   await hub.refresh()
   await hub.read('g')
-  assert.deepEqual(seqs(), range(651, 700))
+  assert.deepEqual(seqs(), range(501, 700))
   assert.equal(b.reads.length, 1)
   await hub.loadOlder('g')
-  assert.deepEqual(seqs(), range(601, 700))
+  assert.deepEqual(seqs(), range(451, 700))
 })
 
 test('#7386 落後不到 200 則：照舊接著讀，原來載入的都留著', async () => {
@@ -93,10 +93,10 @@ test('#7386 正在往上載的時候換成最新的：不接上舊的那段，�
   await hub.read('g')
   release()
   assert.equal((await older).more, true)
-  assert.deepEqual(seqs(), range(651, 700))
+  assert.deepEqual(seqs(), range(501, 700))
   b.late = async () => {}
   await hub.loadOlder('g')
-  assert.deepEqual(seqs(), range(601, 700))
+  assert.deepEqual(seqs(), range(451, 700))
 })
 
 test('#7386 往上看到一半時換成最新的：畫面停在最新那一則', async () => {
@@ -118,7 +118,7 @@ test('#7386 往上看到一半時換成最新的：畫面停在最新那一則',
     await hub.read('g')
     props.log = hub.view('g')
     for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r)); await m.nextTick() }
-    assert.equal(props.log.length, 50)
+    assert.equal(props.log.length, 200)
     assert.equal(top, high() - 300)
   } finally { m.unmount() }
 })
