@@ -113,7 +113,7 @@ fn 截圖本身比照片上限大_先轉小再寄() {
     let b = backend(200);
     let f = fx(&b.url(), Some("T-視窗甲"));
     let mut big = bytes_of(&left_red(800, 600), ImageFormat::Png);
-    big.resize(crate::media::attach::MAX_BYTES + 1, 0);
+    big.resize(crate::attach::MAX_BYTES + 1, 0);
     let p = put_file(&f.home, "大截圖.png", &big);
     let (c, err) = send(&f, &p);
     assert_eq!(c, 0, "{err}");
