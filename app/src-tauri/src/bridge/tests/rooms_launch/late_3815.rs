@@ -93,6 +93,25 @@ async fn _3815_放棄等待後才按確認_沒說過話_補送第一句話一次
 }
 
 #[tokio::test]
+async fn _8021_放棄等待後才開好_一樣忘掉開窗編號_同名又開的那扇不動() {
+    use crate::launch::window_launch;
+    let mut p = lharness(true).await;
+    launch(&mut p, "T-晚忘", json!({"partner_id": PID})).await;
+    assert_eq!(window_launch::lookup("T-晚忘"), Some(uid(1)), "還沒開好，框要接得到那一扇");
+    *p.env.late.lock().unwrap() = Some(false);
+    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    assert_eq!(results(&p.h).last().unwrap()["status"], "ok");
+    assert_eq!(window_launch::lookup("T-晚忘"), None, "開好了就不再用開窗編號，之後在電腦上另開的同名視窗不算這次開的");
+    let mut q = lharness(true).await;
+    launch(&mut q, "T-晚又開", json!({"partner_id": PID})).await;
+    window_launch::bind("T-晚又開", &uid(2));
+    *q.env.late.lock().unwrap() = Some(false);
+    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    assert_eq!(results(&q.h).last().unwrap()["status"], "ok");
+    assert_eq!(window_launch::lookup("T-晚又開"), Some(uid(2)), "後來又開的同名視窗還在等，編號不能一起忘掉");
+}
+
+#[tokio::test]
 async fn _3815_晚按確認前已在視窗裡說過話_不再送第一句話() {
     let mut p = lharness(true).await;
     launch(&mut p, "T-晚2", json!({"partner_id": PID, "first_message": "幫我看一下"})).await;
