@@ -19,6 +19,7 @@ import {
   closeAllChatTabs, closeIdleChatTabs, idleTabIds, withCallState,
   closeChatTab, closeOtherChatTabs, closeRightChatTabs, isPinned, toggleChatPin
 } from '../../lib/roster/ctabs.mjs'
+import { createPageMenuKeys } from '../../lib/roster/page-menu-keys.mjs'
 import { createTabKeys } from '../../lib/roster/tab-keys.mjs'
 import { termIdOf } from '../../lib/term/term-chat.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
@@ -67,7 +68,7 @@ import {
   closeLaunchPicker, dlgLoginOut, dlgModels, dlgVendors, launchDeviceRowsList, launchPicker, launchPickerKey,
   openPartnerDlg, partnerDlg, partnerModels, pickPartnerModel
 } from './partner-dialog.mjs'
-import { buddyMenu, buddyModel, closeBuddyMenu, closeRoomMenu, roomMenu } from './buddy-menu.mjs'
+import { buddyMenu, buddyModel, buddyModelBtn, closeBuddyMenu, closeRoomMenu, roomMenu } from './buddy-menu.mjs'
 import { createRowPress, rowPressBind } from '../../lib/roster/row-press.mjs'
 import { createPointerSort } from '../../lib/core/pointer-sort.mjs'
 import { chatTabSortOptions, deviceTabSortOptions } from '../../lib/roster/tab-sort.mjs'
@@ -366,10 +367,19 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       deviceMenu.value = g.node
     }
     const closeDeviceMenu = () => { deviceMenu.value = '' }
+    const pageMenus = createPageMenuKeys([
+      { at: '.av-menu.buddy-subpop', open: () => Boolean(buddyMenu.value) && buddyModel.open, opener: () => buddyModelBtn.value, shut: () => { buddyModel.open = false } },
+      { at: '.av-menu.room-menu', open: () => roomMenu.value, shut: closeRoomMenu },
+      { at: '.av-menu.buddy-menu', open: () => buddyMenu.value, shut: closeBuddyMenu },
+      { at: '.av-menu.ctab-menu', open: () => chatTabMenu.value, shut: closeChatTabMenu },
+      { at: '.av-menu.device-menu', open: () => deviceMenu.value, shut: closeDeviceMenu },
+      { at: '.me-av .av-menu', open: () => avMenu.value, shut: () => { avMenu.value = false } },
+    ], at => document.querySelector(at))
+    document.addEventListener('keydown', pageMenus)
     const headTabPress = createRowPress({ onLong: (t, at) => (t.avatar ? (avMenu.value = !avMenu.value) : t.tab ? openChatTabMenu(t.tab, at) : openDeviceMenu(t.group, at)) })
     const groupHeadPressOf = g => (g.kind === 'archived' ? { onContextmenu: e => e.preventDefault() } : rowPressBind(headTabPress, { group: g }))
     const tabKeys = createTabKeys({ ids: () => tabItems.value.map(t => t.id), active: () => ui.active, open: id => activateTab(id), close: id => closeOneChatTab(id), canClose: id => !isChatTabPinned(id) })
-    const chatTabPressOf = id => ({ ...rowPressBind(headTabPress, { tab: id }), ...tabKeys.bind(id) })
+    const chatTabPressOf = id => tabKeys.over(id, rowPressBind(headTabPress, { tab: id }))
     const chatTabCloseIndex = tabKeys.indexOf
     const avPressOf = () => rowPressBind(headTabPress, { avatar: true })
     const openDeviceAcct = async (node, email = '', vendor = 'claude') => {

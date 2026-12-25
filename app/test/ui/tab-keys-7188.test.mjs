@@ -78,7 +78,7 @@ test('#7188 清單頁的對話分頁真的接上：長按、拖曳與鍵盤同�
   assert.ok(row.includes('v-bind="chatTabPressOf(t.id)"'))
   assert.ok(cross.includes(':tabindex="chatTabCloseIndex(t.id)"'))
   const page = read('pages/list/use-devices-voice.mjs')
-  assert.match(page, /const chatTabPressOf = id => \(\{ \.\.\.rowPressBind\(headTabPress, \{ tab: id \}\), \.\.\.tabKeys\.bind\(id\) \}\)/)
+  assert.match(page, /const chatTabPressOf = id => tabKeys\.over\(id, rowPressBind\(headTabPress, \{ tab: id \}\)\)/)
   assert.match(page, /createTabKeys\(\{[^\n]*open: id => activateTab\(id\), close: id => closeOneChatTab\(id\), canClose: id => !isChatTabPinned\(id\) \}\)/)
   assert.ok(read('parts/style-shell.css').includes('.ctab:focus-visible{outline-offset:-2px}'), '分頁列會裁掉外圍，焦點框要畫在裡面')
 })

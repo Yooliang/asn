@@ -40,5 +40,6 @@ export function createTabKeys({ ids, active, open, close, canClose }) {
     onFocus: () => { held.value = id },
     onBlur: () => { if (held.value === id) held.value = '' },
   })
-  return { bind, indexOf }
+  const over = (id, base) => { const own = bind(id); return { ...base, ...own, onKeydown: e => { base.onKeydown(e); if (!e.defaultPrevented) own.onKeydown(e) } } }
+  return { bind, over, indexOf }
 }
