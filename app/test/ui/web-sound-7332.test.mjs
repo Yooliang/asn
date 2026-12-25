@@ -10,6 +10,7 @@ let gesture = false
 globalThis.Audio = class {
   constructor() { this.unlocked = false; this.src = ''; this.played = []; made.push(this) }
   async play() {
+    if (!this.src) throw Object.assign(new Error('no source'), { name: 'NotSupportedError' })
     if (gesture) this.unlocked = true
     if (!this.unlocked) throw Object.assign(new Error('blocked'), { name: 'NotAllowedError' })
     this.played.push(this.src)
@@ -33,8 +34,11 @@ test('#7332 瀏覽器只讓「按過」的那一個播放器出聲：沒按過�
   assert.equal(v.state.tts.error, '無法播放聲音。')
   await primeAudio()
   gesture = true
+  const before = made.length
+  await Promise.all([primeAudio(), primeAudio()])
   await primeAudio()
   gesture = false
+  assert.equal(made.length, before + 1, '連按幾下只準備一個')
   const one = made.at(-1)
   v.speakAuto('m2', '第二封')
   await settle()
