@@ -27,7 +27,6 @@ pub fn inbox_dir(relay_home: &Path) -> PathBuf {
     relay_home.join("inbox")
 }
 
-// ---- 檔案 ---------------------------------------------------------------------------------------
 
 pub fn read_jsonl(path: &Path) -> Vec<Value> {
     let Ok(raw) = std::fs::read(path) else { return vec![] };
