@@ -428,6 +428,16 @@ test('#4533 窄版返回鍵：從哪一頁進來的新增頁就退回哪一頁�
     assert.equal(stepBack(), true)
     assert.equal(flow.left, 1)
     assert.equal(setSt.acctTab, 'accounts')
+    flow.state = { page: 'pc', vendor: '', bind: { vendor: 'claude' } }
+    assert.equal(stepBack(), false, '在帳號分頁時照原本退')
+    setSt.acctTab = 'devices'
+    st.fourth = { page: { kind: 'acct', node: 'M2' } }
+    await Promise.resolve()
+    assert.equal(stepBack(), false, '在某一台的詳情頁時照原本退')
+    st.fourth = { page: { kind: 'acct', node: '' } }
+    await Promise.resolve()
+    assert.equal(stepBack(), true)
+    assert.deepEqual([flow.left, setSt.acctTab], [2, 'accounts'], '幫帳號找設備進來的也退回帳號')
   } finally { host.unmount() }
 })
 
