@@ -484,8 +484,7 @@ async fn 寄照片到群組_走群組發言_要本人簽章_沒簽章完全不�
     assert!(e.contains("尚未登入"), "{e}");
     assert!(log.lock().unwrap().is_empty(), "沒簽章時完全沒有打後台");
     let r = send_attachment_signed(&relay, &reqwest::Client::new(), &p, Some("tok-1")).await.unwrap();
-    assert_eq!(json!([r["seq"], r["unmatched"], r["out_of_cards"]]), json!([7, ["小丙"], ["p01（甲）"]]));
-    assert_eq!((&r["seq"], &r["missing_note"]), (&json!(7), &json!("訊息已送出，但 貓 1 .webp 沒附上，請再寄一次這個附件")));
+    assert_eq!(json!([r["seq"], r["missing_note"], r["unmatched"], r["out_of_cards"]]), json!([7, "訊息已送出，但 貓 1 .webp 沒附上，請再寄一次這個附件", ["小丙"], ["p01（甲）"]]));
     let g = log.lock().unwrap();
     let order: Vec<String> = g.iter().map(|q| q.path.split('&').next().unwrap().to_string()).collect();
     assert_eq!(order, ["/relay?action=attach_init", "/storage/up?token=t", "/relay?action=attach_commit", "/relay?action=room_post"]);
