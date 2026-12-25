@@ -453,7 +453,7 @@ mod tests {
         let sites: [(&str, &str, &str, &str, usize); 32] = [
             ("partner_queue 名冊 forget／rename", include_str!("../bridge/engines/partner_queue.rs"), "atomic::write(file, v.to_string()", "SETTINGS", 3),
             ("upstream_retry 補送名單", include_str!("../bridge/core/upstream_retry.rs"), "atomic::write(&file, t.as_bytes()", "QUEUE", 1),
-            ("pi.rs 收件匣", include_str!("../bridge/engines/pi.rs"), "atomic::write(&target, body.as_bytes()", "QUEUE", 1),
+            ("pi.rs 收件匣", include_str!("../bridge/engines/pi.rs"), "atomic::write(&target, entry.to_string()", "QUEUE", 1),
             ("grok_accounts write_bytes（帳號 auth，只有本人可讀）", include_str!("../vendors/grok/grok_accounts.rs"), "atomic::write(path, bytes", "SECRET_SETTINGS", 1),
             ("watch_ledger 監看狀態", include_str!("../launch/watch_ledger.rs"), "atomic::write(file, t.as_bytes()", "STATE", 1),
             ("account 節點代號檔", include_str!("../accounts/account.rs"), "atomic::write(&relay_home.join(\"node\")", "SETTINGS", 1),
