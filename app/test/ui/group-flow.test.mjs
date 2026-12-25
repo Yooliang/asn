@@ -243,6 +243,16 @@ test('群組傳附件：走 relay_send_attachment 帶 room（編號由 Rust 填�
   assert.equal(p.room, 'g1'); assert.equal(p.kind, 'file'); assert.equal(p.caption, '看一下'); assert.equal(p.name, 'a.pdf')
   assert.ok(!('attachment_ids' in p) && !('from_agent' in p), '真人身分不帶視窗名，也不帶自填編號')
 })
+test('群組的附件沒附上（#7698）：對話裡在那一則下面寫缺哪個；沒缺就不寫', async () => {
+  const lines = async note => {
+    const h = createRoomHub({ invoke: async c => (c === 'relay_rooms' ? { rooms: [JSON.parse(JSON.stringify(ROOM))] } : c === 'relay_send_attachment' ? { seq: 4, ...(note ? { missing_note: note } : {}) } : c === 'relay_room_read' ? { messages: [], last_seq: 4 } : {}), groupApi: createGroupApi(async () => ({})), selfNode: 'T', windowName: 'w' })
+    await h.refresh()
+    assert.equal(await h.postAttachment('g1', { kind: 'file', name: 'a.pdf', data: 'QUJD' }, ''), true)
+    return h.view('g1').map(e => e.text)
+  }
+  assert.deepEqual(await lines('訊息已送出，但 a.pdf 沒附上，請再寄一次這個附件'), ['訊息已送出，但 a.pdf 沒附上，請再寄一次這個附件'])
+  assert.deepEqual(await lines(''), [])
+})
 
 test('加我的另一個 AI：⋯ 選單（電腦版與手機版）有入口，開成員與設定並聚焦「加」區塊', async () => {
   const room = { id: 'g1', name: '財務小組', is_host: true, members: [{ key: '~u:me', label: '牧陽', member_kind: 'human', role: 'owner', mine: true }] }

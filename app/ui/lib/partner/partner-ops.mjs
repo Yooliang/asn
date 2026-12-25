@@ -595,3 +595,9 @@ export function infoRows(result, friend = null) {
   }
   return rows
 }
+
+const OTHER_STEP_CODES = ['unauthorized', 'forbidden', 'no_launcher', 'bad_name', 'bad_model', 'bad_note', 'bad_request', 'name_taken', 'busy', 'rate_limited', 'protected', 'already_online', 'not_claude']
+export function isRetryUseless(e) {
+  const m = msgOf(e)
+  return isUnknownPartner(m) || isNoPartnerTarget(m) || isSignedOut(e) || m.includes(NO_RECORD_CODE) || OTHER_STEP_CODES.includes(/HTTP \d+\s*(\w*)/.exec(m)?.[1])
+}

@@ -11,22 +11,29 @@ export const EMO = [
 const emoMap = Object.fromEntries(EMO.map(([k, v]) => [k.toLowerCase(), v]))
 const emoRe = new RegExp(EMO.map(([k]) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'gi')
 
+const isAscii = c => /[A-Za-z0-9_]/.test(c ?? '')
+export const keepsLetters = (s, ai = false) => ai || [...String(s ?? '').matchAll(/(^|[^A-Za-z0-9_])(\([A-Za-z0-9]\))/g)].some(([, , k]) => !emoMap[k.toLowerCase()])
+const isNumbered = (before, code, after) => /\d/.test(code) && (before === '第' || /[月日號項條點章節頁期款次個]/.test(after ?? ''))
+export function mapFaces(s, face, { ai = false, asIs = keepsLetters(s, ai) } = {}) {
+  return s.replace(emoRe, (m, off) => {
+    const before = s[off - 1], after = s[off + m.length]
+    if (m[0] === '(') return isAscii(before) || (asIs && isAscii(m[1])) || isNumbered(before, m[1], after) ? m : face(m, emoMap[m.toLowerCase()])
+    if (m === ':@' && /[\p{L}\p{N}_]/u.test(after ?? '')) return m
+    return m !== ':)' && m !== ';)' && isAscii(after) && (ai || /\S/.test(before ?? ' ')) ? m : face(m, emoMap[m.toLowerCase()])
+  })
+}
+
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 
-// 跳脫後把表情代碼換成圖示；輸出可安全給 v-html
-export function emo(s = '') {
-  s = String(s ?? '')
-  let out = '', last = 0
-  s.replace(emoRe, (m, off) => {
-    out += esc(s.slice(last, off)) + `<span class="emo" title="${esc(m)}">${emoMap[m.toLowerCase()]}</span>`
-    last = off + m.length
-    return m
-  })
-  return out + esc(s.slice(last))
+export const fromAi = m => m?.k === 'them' && m.kind !== 'human'
+
+export function emo(s = '', opts) {
+  const marks = []
+  const text = mapFaces(String(s ?? '').replace(/\uE000/g, ''), (m, icon) => { marks.push(`<span class="emo" title="${esc(m)}">${icon}</span>`); return '\uE000' }, opts)
+  return esc(text).replace(/\uE000/g, () => marks.shift())
 }
-export const plain = (s = '') => String(s ?? '').replace(emoRe, m => emoMap[m.toLowerCase()])
+export const plain = (s = '', opts) => mapFaces(String(s ?? ''), (_, icon) => icon, opts)
 export const initial = s => (plain(s).match(/\p{Script=Han}|\p{L}|\p{N}/u) || ['?'])[0]
-/** 換行與連續空白壓成一個空格、去頭尾：狀態列與終端查看條共用這一份（#2785）。要截斷字數的版本另有（手機聊天室列），不是同一個函式 */
 export const oneLine = s => String(s ?? '').replace(/\s+/g, ' ').trim()
 
 const pad = n => String(n).padStart(2, '0')
