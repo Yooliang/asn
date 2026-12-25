@@ -149,7 +149,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
   const fail = (id, key, text) => {
     failSeq += 1
     hub.noteFail(id, key, text)
-    state.bar = { phase: 'failed', text: messageText(key, { text }), seq: failSeq }
+    if (state.room === id) state.bar = { phase: 'failed', text: messageText(key, { text }), seq: failSeq }
   }
   async function send(text, opts) {
     const id = state.room

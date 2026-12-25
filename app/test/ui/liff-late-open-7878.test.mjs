@@ -41,3 +41,17 @@ test('#7878 只點一次照常進群組', async () => {
   await flush()
   assert.deepEqual([app.state.page, app.state.room], ['room', 'r0'])
 })
+
+test('#7878 在甲送出、換到乙才知道沒送到：提示留在甲，不出現在乙', async () => {
+  let lose
+  const hostCall = cmd => (cmd === 'relay_rooms' ? Promise.resolve({ rooms }) : cmd === 'relay_room_read' ? Promise.resolve({ messages: [] }) : new Promise((_, no) => { lose = () => no(new Error('offline')) }))
+  const app = createLiffApp({ hostCall, nav: () => {}, log: () => {}, every: () => 1 })
+  await app.open({ kind: 'list' })
+  await app.go({ kind: 'room', id: 'r0' })
+  const sent = app.send('給甲的話')
+  await app.go({ kind: 'room', id: 'r1' })
+  lose()
+  assert.equal(await sent, false)
+  assert.equal(app.state.bar, null)
+  assert.match(JSON.stringify(app.hub.view('r0')), /沒有送到/)
+})
