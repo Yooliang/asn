@@ -232,10 +232,9 @@ fn 外來訊息的確認框_手機只有兩顆按鈕_文字不含位址_沒有�
     let t = phone_text(&owned).expect("有摘要");
     assert!(t.complete);
     assert!(t.text.contains("對方自稱：n678feaac-"), "{}", t.text);
-    assert!(t.text.contains("還有 5 行，放行後會整封送進去"), "{}", t.text);
+    assert!(t.text.contains("共 5 行，放行後會整封送進去"), "{}", t.text);
     assert!(!t.text.contains("uds:") && !t.text.contains("pipe") && !t.text.contains("Deliver"), "{}", t.text);
     assert!(t.text.lines().any(|l| l.chars().count() == 20 && l.chars().all(|c| c == '─')), "有分隔線");
-    // 內容不同、手機文字就不同（雜湊跟著變）
     assert_ne!(phone_text(&owned.replace("trust=member", "trust=other")).unwrap().text, t.text);
     // 摘要看不到的地方不同（總字數）：摘要一樣，綁進雜湊的內文不同
     let at = owned.rfind(" chars total").expect("框裡有總字數");

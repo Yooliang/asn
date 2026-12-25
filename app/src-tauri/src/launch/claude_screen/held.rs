@@ -145,7 +145,7 @@ pub(super) fn held_phone_text(v: &HeldView) -> String {
     lines.extend(v.body.iter().map(|l| format!("│ {l}")));
     lines.push(HELD_RULE.to_string());
     if let Some(n) = v.more_lines {
-        lines.push(format!("還有 {n} 行，放行後會整封送進去"));
+        lines.push(format!("共 {n} 行，放行後會整封送進去"));
     }
     lines.join("\n")
 }

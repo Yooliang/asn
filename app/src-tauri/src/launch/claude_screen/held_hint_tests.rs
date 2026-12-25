@@ -17,7 +17,7 @@ fn _7828_選項下面多一行按鍵說明也認得出來_摘要與選項照舊(
     assert_eq!(v.more_lines, Some(6));
     assert!(v.body.iter().any(|l| l == "bash: zz-made2"), "{:?}", v.body);
     let p = phone_text(&t).expect("有摘要");
-    assert!(p.text.contains("對方自稱：n678feaac-") && !p.text.contains("esc to cancel"), "{}", p.text);
+    assert!(p.text.contains("對方自稱：n678feaac-") && p.text.ends_with("\n共 6 行，放行後會整封送進去") && !p.text.contains("esc to cancel"), "{}", p.text);
 }
 
 #[test]
