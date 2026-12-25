@@ -3,6 +3,8 @@
   "scenarios": [
     "list-390-device-line",
     "list-390-device-modern",
+    "list-taskmgr-modern",
+    "list-tm-adopt-modern",
     "panel-device-line",
     "panel-device-modern"
   ]
