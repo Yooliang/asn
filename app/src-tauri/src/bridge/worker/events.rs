@@ -10,7 +10,6 @@ pub enum WorkerEvent {
     /// 核對轉交對象：worker 帶著這封的編號呼叫 SendMessage 並且成功，但收件人不是橋指定的（expected）。
     /// 對方的收件匣已經收到那封信（可能已被讀取）；不算轉交成功
     Misrouted { id: String, expected: String, actual: String },
-    /// Claude 額度用完（收發室 worker 自己的額度）。resets_at＝重置時間（秒，已驗過範圍；不明為 None），kind＝額度種類（只給 log）
     Quota { resets_at: Option<u64>, kind: String },
     AuthFailed,
     DeliveryProblem { kind: &'static str, recipient: String },
