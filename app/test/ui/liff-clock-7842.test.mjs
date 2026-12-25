@@ -20,7 +20,7 @@ const world = ({ skew = 0, issued = REAL, inClient = true, account = true } = {}
       if (!account && body.consent !== LIFF_SIGNUP_CONSENT_VERSION) return reply(409, { error: 'signup_consent_required' })
       return reply(200, { access_token: 'tok' })
     },
-    now: () => REAL + skew, reload: () => { moves.push('reload') }, log: () => {},
+    now: () => REAL + skew, reload: () => { moves.push('reload') }, here: () => 'https://line.example.test/', log: () => {},
   })
   return { login, seen, moves }
 }
