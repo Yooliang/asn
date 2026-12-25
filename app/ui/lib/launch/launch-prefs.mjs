@@ -16,11 +16,11 @@ export function normalizeLaunchPrefs(raw) {
   const cwdAllow = Array.isArray(o.cwdAllow) ? o.cwdAllow.filter(p => typeof p === 'string') : []
   const maxPerHourSet = maxPerHourOf(o.maxPerHourSet)
   const maxPerHour = maxPerHourSet ?? maxPerHourOf(o.maxPerHourEffective) ?? 6
-  return { recentCwd: recent, cwdAllow, maxPerHour, maxPerHourSet, showAdvanced: Boolean(o.showAdvanced), claudeRemoteControl: o.claudeRemoteControl === true }
+  return { recentCwd: recent, cwdAllow, maxPerHour, maxPerHourSet, showAdvanced: Boolean(o.showAdvanced), claudeRemoteControl: o.claudeRemoteControl === true, accountSecurityPending: typeof o.accountSecurityPending === 'string' ? o.accountSecurityPending : '' }
 }
 
 export function launchPrefsToSave(p) {
-  const { maxPerHour, maxPerHourSet, ...rest } = p
+  const { maxPerHour, maxPerHourSet, accountSecurityPending, ...rest } = p
   return { ...rest, cwdAllow: [...(p.cwdAllow ?? [])], ...(maxPerHourOf(maxPerHourSet) ? { maxPerHourSet } : {}) }
 }
 
@@ -87,3 +87,6 @@ export function withPickedCwd(list, picked) {
   if (!x) return list
   return mergeCwdLists([[x], list])
 }
+
+export const LAUNCH_PREFS_UNREAD = '這台電腦的啟動設定讀不到，這次沒有存，請稍後再試。'
+export const maxPerHourInput = (raw, now) => (String(raw ?? '').trim() === '' ? now : clampMaxPerHour(raw))

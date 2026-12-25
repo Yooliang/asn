@@ -43,10 +43,10 @@ pub fn set_trust_signed(data_dir: &Path, on: bool) -> Result<(), String> {
 }
 
 pub fn allow_switch(data_dir: &Path) -> bool {
-    crate::settings::account_security::current(data_dir).allow_switch
+    let local = crate::settings::account_security::AccountSecurity { allow_switch: allow_switch_file(data_dir), ..crate::settings::account_security::LOCAL_ALL_ON };
+    crate::settings::account_security::no_looser(crate::settings::account_security::read(data_dir), local).allow_switch
 }
 
-#[cfg(test)]
 pub fn allow_switch_file(data_dir: &Path) -> bool {
     let p = prefs(data_dir);
     if crate::settings::is_set_aside_in::<crate::settings::AcctPrefsDoc>(data_dir) {

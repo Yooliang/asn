@@ -1,6 +1,7 @@
 export const GPS_IFD_TAG = 0x8825
 const TYPE_SIZE = Object.freeze({ 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8 })
 const MAX_GPS_ENTRIES = 64
+const PLACE_TAGS = new Set([0, 1, 2, 3, 4, 5, 6, 18])
 const EXIF_HEAD = [0x45, 0x78, 0x69, 0x66, 0, 0]
 const VP8X_EXIF = 0x08
 const VP8X_ALPHA = 0x10
@@ -79,11 +80,13 @@ export function gpsExif(bytes) {
     const e = gps + 2 + k * 12
     const tag = r.u16(e), type = r.u16(e + 2), count = r.u32(e + 4)
     if (tag === null || count === null || !TYPE_SIZE[type]) return null
+    if (!PLACE_TAGS.has(tag)) continue
     const size = TYPE_SIZE[type] * count
     const from = size <= 4 ? e + 8 : r.u32(e + 8)
     if (from === null || from + size > t.length) return null
     entries.push({ tag, type, count, value: t.slice(from, from + size) })
   }
+  if (!entries.some(e => e.tag === 2) || !entries.some(e => e.tag === 4)) return null
   return buildTiff(r.le, entries.sort((a, b) => a.tag - b.tag))
 }
 

@@ -195,3 +195,14 @@ fn _2426_守門_開新夥伴與開機接回都照開關() {
     let at = resume.find("    fn launch(&self, e: &KnownEntry)").expect("有開機接回的開窗");
     assert!(resume[at..at + 400].contains("super::remote_control::apply(&mut config, super::remote_control::pref_on(&self.data_dir));"));
 }
+
+#[tokio::test]
+async fn _5998_啟動設定帶出的遠端控制是帳號的值_改了下次讀就跟著變() {
+    crate::test_guard::isolate_launcher_file();
+    let d = tempfile::tempdir().unwrap();
+    for on in [true, false, true] {
+        crate::settings::account_security::put(d.path(), "remote_control", on).unwrap();
+        let p = crate::launch::launch_prefs_get(d.path().to_path_buf()).await.unwrap();
+        assert_eq!(p[PREF_KEY], json!(on), "{p}");
+    }
+}

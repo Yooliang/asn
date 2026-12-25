@@ -136,8 +136,23 @@ fn term_fetch_status() -> crate::launch::wezterm_fetch::FetchStatus {
     crate::launch::mux::default_base().map_or(none, |b| crate::launch::wezterm_fetch::status_with_fallback(&b, crate::launch::wezterm::locate(&crate::launch::wezterm::RealFs).is_ok()))
 }
 
+static PERM_NEEDS_MANAGEMENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn perm_needs_management() {
+    PERM_NEEDS_MANAGEMENT.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+pub fn perm_phone_off(data_dir: &Path, needs_management: bool) -> bool {
+    let s = read_settings(data_dir);
+    s.perm_phone_off || (needs_management && !s.allow_remote_launch)
+}
+pub fn refresh_perm_phone(data_dir: &Path) {
+    crate::perm_remote::set_user_off(perm_phone_off(data_dir, PERM_NEEDS_MANAGEMENT.load(std::sync::atomic::Ordering::SeqCst)));
+}
+
 pub fn read_settings(data_dir: &Path) -> BridgeSettings {
-    with_account(read_settings_file(data_dir), crate::settings::account_security::current(data_dir))
+    let file = read_settings_file(data_dir);
+    let local = crate::settings::account_security::AccountSecurity { remote_launch: file.allow_remote_launch, mobile_view: !file.mobile_view_off, perm_phone: !file.perm_phone_off, ..crate::settings::account_security::LOCAL_ALL_ON };
+    let a = crate::settings::account_security::no_looser(crate::settings::account_security::read(data_dir), local);
+    with_account(file, a)
 }
 pub fn read_settings_file(data_dir: &Path) -> BridgeSettings {
     doc_to_settings(&crate::settings::peek_in::<crate::settings::BridgeDoc>(data_dir).value)

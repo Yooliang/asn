@@ -292,17 +292,11 @@
     "src/vendors/claude/claude_json.rs": {
       "windows_key": 1
     },
-    "src/vendors/claude/claude_login.rs": {
-      "start": 1
-    },
     "src/vendors/gemini/gemini_quota.rs": {
       "hook": 1
     },
     "src/vendors/gemini/gemini_session.rs": {
       "prepare_with": 1
-    },
-    "src/view/term_remote.rs": {
-      "options": 1
     },
     "src/view/view_d.rs": {
       "END_EVENT": 1,
@@ -554,9 +548,6 @@
     },
     "src/vendors/claude/claude_accounts.rs": {
       "allow dead_code": 2
-    },
-    "src/vendors/claude/claude_login.rs": {
-      "allow dead_code": 1
     },
     "src/view/headless_view.rs": {
       "allow dead_code": 1

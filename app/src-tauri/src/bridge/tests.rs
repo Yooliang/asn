@@ -68,7 +68,7 @@ struct FState {
     mux_notice_notify: String,
     mux_resume_notices: Vec<Value>,
     mux_resume_status: u16,
-    ack_status: u16,
+    ack_status: u16, account_flags: Option<Value>,
     wait_notice_notify: String,
     misroute_status: u16,
     outbox_bad_notices: Vec<Value>,
@@ -92,7 +92,7 @@ struct FState {
     send_delay_ms: u64,
     sys_alerts: Vec<Value>,
     sys_alert_script: std::collections::VecDeque<(u16, String)>,
-    sys_alert_stall_from: usize,
+    sys_alert_stall_from: usize, room_lists: usize,
 }
 
 fn pct_decode(s: &str) -> String {
@@ -226,7 +226,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
             s.bridge_notices.push(body);
             (200, json!({"ok": true, "notify": "sent"}))
         }
-        "room_list" => {
+        "room_list" => { s.room_lists += 1;
             let rooms: Vec<Value> = s.rooms.iter().map(|r| json!({"id": r["id"], "name": r["name"], "last_seq": r["last_seq"], "mine": r["mine"]})).collect();
             (200, json!({"rooms": rooms}))
         }
@@ -260,7 +260,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
             s.launch_results.push(body.clone());
             (200, json!({"ok": true}))
         }
-        "whoami" => (200, json!({"node": "T", "bell_topic": "bell-test"})),
+        "whoami" => (200, json!({"node": "T", "bell_topic": "bell-test"})), "account_flags" if s.account_flags.is_some() => (200, s.account_flags.clone().unwrap_or_default()),
         "inbox" => {
             if s.fail_inbox > 0 {
                 s.fail_inbox -= 1;
@@ -2826,12 +2826,12 @@ mod rotate_it; mod forward_full_it; mod forward_short_it; mod forward_norm_it; m
 mod mux_it; mod claude_dirs_it; mod presence_it;
 mod wait_it;
 mod stuck_prompt_it; mod auto_continue_it; mod owner_submit_it; mod no_plugin_hint_it; mod no_plugin_notice_it;
-mod respond_it;
+mod respond_it; mod account_security_sync_it;
 mod rooms_launch; mod headless_handoff_it;
 mod self_pull_it; mod owner_alias_5671_it;
 mod elevated_it;
 mod awaiting_it; mod wake_mode_4814;
-mod rename_it; mod bell_pull_4927_it; mod link_ring_6221_it; mod roster_changed_3029_it; mod poll_offset_4927_it;
+mod rename_it; mod bell_pull_4927_it; mod link_ring_6221_it; mod roster_changed_3029_it; mod poll_offset_4927_it; mod slow_poll_6208_it;
 mod name_gate_it;
 mod directory_snapshot_it;
 mod close_known_it; mod archive_retry_5983_it; mod acp_admin_lazy_3952_it; mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it; mod launch_partner_id_it; mod launch_cancel_3891_it; mod rekey_followup_it; mod launch_guard_it; mod hold_forwards_it; mod launcher_reply_it; mod owner_replied_mark_it;
@@ -3428,15 +3428,15 @@ fn 伺服器終端設定_被系統設定固定時拒絕改_不寫檔() {
 static TERM_SERVER_STATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[test]
-fn _5998_允許移動設備查看終端_照帳號值_沒有帳號值照起始值開_這台舊的設定不再讀() {
+fn _5998_允許移動設備查看終端_照帳號值_還沒讀到不比這台原本的寬_讀到後這台舊的設定不再讀() {
     let data = tempfile::tempdir().unwrap();
     std::fs::write(super::settings_path(data.path()), r#"{"allow_remote_launch":false,"mobile_view_off":true,"perm_phone_off":true}"#).unwrap();
     let s = super::read_settings(data.path());
-    assert!(s.allow_remote_launch && !s.mobile_view_off && !s.perm_phone_off, "沒有帳號值照起始值：開新夥伴開、查看終端開、權限框開");
-    assert!(super::read_settings_file(data.path()).mobile_view_off, "舊的本機鍵還在檔裡，只是不讀");
+    assert!(!s.allow_remote_launch && s.mobile_view_off && s.perm_phone_off && super::read_settings_file(data.path()).mobile_view_off, "還沒讀到帳號值：這台原本關著的不打開；舊的本機鍵還在檔裡");
+    let s = crate::settings::account_security::put(data.path(), "perm_phone", true).map(|()| super::read_settings(data.path())).unwrap();
+    assert!(s.allow_remote_launch && !s.perm_phone_off, "讀到帳號值後照帳號值，沒設過的照起始值，這台舊的不再讀");
     crate::settings::account_security::put(data.path(), "remote_launch", true).unwrap();
-    crate::settings::account_security::put(data.path(), "mobile_view", false).unwrap();
-    let s = super::read_settings(data.path());
+    let s = crate::settings::account_security::put(data.path(), "mobile_view", false).map(|()| super::read_settings(data.path())).unwrap();
     assert!(s.view_allowed(false), "電腦照常可以看");
     assert!(!s.view_allowed(true), "移動設備不行");
     let off = super::BridgeSettings { allow_remote_launch: false, ..Default::default() };
