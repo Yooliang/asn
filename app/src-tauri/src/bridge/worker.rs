@@ -613,6 +613,10 @@ pub enum WorkerLine {
     CannotStart(CannotStart),
 }
 
+fn tell(to: &mpsc::UnboundedSender<WorkerLine>, line: WorkerLine) {
+    let _ = to.send(line);
+}
+
 async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSender<WorkerLine>, log: Arc<dyn Fn(String) + Send + Sync>) {
     let mut restarts = 0u32;
     while !sh.stop.load(Ordering::SeqCst) {
@@ -644,7 +648,7 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
                 Ok(c) => child = Some(c),
                 Err(e) => {
                     log(format!("mailbox worker spawn failed: {e}"));
-                    let _ = line_tx.send(WorkerLine::CannotStart(CannotStart::of_spawn(&e)));
+                    tell(&line_tx, WorkerLine::CannotStart(CannotStart::of_spawn(&e)));
                 }
             }
         }
@@ -715,7 +719,9 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
                 code = st.ok().and_then(|s| s.code());
             }
             if !asked {
-                let _ = tokio::time::timeout(std::time::Duration::from_millis(500), &mut err_task).await;
+                if tokio::time::timeout(std::time::Duration::from_millis(500), &mut err_task).await.is_err() {
+                    log("mailbox worker stderr still open after exit".into());
+                }
             }
             err_task.abort();
             sh.pid.store(0, Ordering::SeqCst);
@@ -724,9 +730,9 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
                 let _ = std::fs::remove_file(f);
             }
             log(format!("mailbox worker exited code={}", code.map(|c| c.to_string()).unwrap_or_else(|| "?".into())));
-            let _ = line_tx.send(WorkerLine::Exited(code));
+            tell(&line_tx, WorkerLine::Exited(code));
             if let Some(w) = refused.verdict(born.elapsed(), got_line, asked) {
-                let _ = line_tx.send(WorkerLine::CannotStart(w));
+                tell(&line_tx, WorkerLine::CannotStart(w));
             }
         }
         if sh.stop.load(Ordering::SeqCst) {
