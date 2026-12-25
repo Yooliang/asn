@@ -19,7 +19,6 @@ pub fn require_enabled(value: Option<&str>) -> Result<(), String> {
     check_allowed(enabled(value), user_off())
 }
 
-/// 一輪的間隔
 pub const TICK_MS: u64 = 5_000;
 const FREQUENT_MS: u64 = 5_000;
 const SLOW_MS: u64 = 60_000;
