@@ -103,3 +103,22 @@ test('第一次打開、記錄補回來不滿一個畫面：接著問更早的�
     assert.match(p.text(), /沒有更早的訊息了/)
   } finally { p.m.unmount() }
 })
+
+test('還沒載完就換到另一位：前一位載完時，不替現在這位多問', async () => {
+  let answer
+  const held = new Promise(r => { answer = r })
+  const p = await open({ reply: async () => { await held; return { more: true, added: 0 } } })
+  try {
+    p.props.friend = friend({ id: 'W~b', agent: 'b' }); p.props.log = []; await p.settle()
+    assert.deepEqual(p.asked, ['W~a', 'W~b'])
+    p.props.log = [msg(1)]
+    p.props.loadOlder = id => { p.asked.push(id); return { more: false, added: 0 } }
+    p.props.friend = friend({ id: 'W~c', agent: 'c' })
+    Object.defineProperty(p.m.find('.msgs'), 'clientHeight', { configurable: true, get: () => 0 })
+    await p.settle()
+    const before = p.asked.length
+    Object.defineProperty(p.m.find('.msgs'), 'clientHeight', { configurable: true, get: () => 300 })
+    answer(); await p.settle()
+    assert.equal(p.asked.length, before)
+  } finally { p.m.unmount() }
+})

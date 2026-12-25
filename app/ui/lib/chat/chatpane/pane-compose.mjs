@@ -92,7 +92,7 @@ export function usePaneCompose({
       try { r = await props.loadOlder(id) } catch { r = { error: true } }
       older[id] = r?.error && !r.signedOut ? 'failed' : undefined
       await nextTick()
-      await checkTop()
+      if (props.friend?.id === id) await checkTop()
     }
     function applyKeep() {
       const el = msgsEl.value
