@@ -81,6 +81,34 @@ export function mergeMine(log, entry) {
   return log.map((x, i) => i === at ? merged : x)
 }
 
+const CATCH_UP_ROWS = 200
+const CATCH_UP_PAGES = 10
+
+function rowSpan(rows) {
+  const times = (Array.isArray(rows) ? rows : []).map(cleanRow).filter(Boolean).map(r => r.t)
+  return times.length ? { oldest: Math.min(...times), newest: Math.max(...times) } : { oldest: null, newest: null }
+}
+
+export const lastTalkAt = log => (log ?? []).filter(m => m?.k === 'me' || m?.k === 'them').at(-1)?.t
+
+export async function historySince(ask, seen, onFail) {
+  let rows = (await ask())?.messages ?? []
+  const to = rowSpan(rows).newest
+  for (let i = 0; i < CATCH_UP_PAGES; i++) {
+    const { oldest } = rowSpan(rows)
+    if (!Number.isFinite(seen) || oldest === null || oldest <= seen) break
+    let more
+    try { more = (await ask(olderBeforeIso(oldest), CATCH_UP_ROWS))?.messages } catch (e) {
+      onFail(e)
+      return { rows, to: null }
+    }
+    const got = rowSpan(more).oldest
+    if (got === null || got >= oldest) break
+    rows = [...more, ...rows]
+  }
+  return { rows, to }
+}
+
 export const OLDER_PAGE = 50
 export const hiddenStep = (held, shown) => Math.min(OLDER_PAGE, Math.max(0, held - shown))
 
@@ -107,5 +135,10 @@ export function judgeOlder(rows, cursorMs, page = OLDER_PAGE) {
   return { supported: true, more: list.length >= page }
 }
 
-// 後台不支援（還沒部署）的錯誤：之後這次執行不再問。沒登入／連不上不算，下次打開對話再試
 export const historyUnsupported = msg => /HTTP (404|400)\b/.test(String(msg ?? ''))
+
+export async function firstHistory({ asked, sync }) {
+  if (asked()) return { more: false, added: 0 }
+  const added = await sync()
+  return asked() ? { more: added > 0, added } : { more: true, added: 0, error: true }
+}

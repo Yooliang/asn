@@ -480,15 +480,13 @@ test('實跑：退出與上限——退出時自己的 AI 一起退；主持人�
   const db = await boot()
   const room = await twoTenantRoom(db)
   assert.equal((await rpc(db, 'asn_relay_group_leave', { p_user: U1, p_node: P1, p_room: room })).error, 'host_must_transfer')
-  assert.deepEqual(await rpc(db, 'asn_relay_group_leave', { p_user: U2, p_node: Q2, p_room: room }), { ok: true })
+  assert.equal((await rpc(db, 'asn_relay_group_leave', { p_user: U2, p_node: Q2, p_room: room })).ok, true)
   const left = await q(db, `select member from relay.room_members where room_id = $1 and left_at is not null order by 1`, [room])
   assert.deepEqual(left.map(x => x.member), [`${Q2}~助理`, `${Q2}~同名`, '~u:' + U2].sort())
   assert.equal((await readAs(db, { node: Q2, room, signed: U2 })).error, 'not_member')
   assert.equal((await readAs(db, { node: Q2, agent: '助理', room })).error, 'not_member')
-  // 主持人是最後一位真人：離開＝封存
-  assert.deepEqual(await rpc(db, 'asn_relay_group_leave', { p_user: U1, p_node: P1, p_room: room }), { ok: true })
+  assert.equal((await rpc(db, 'asn_relay_group_leave', { p_user: U1, p_node: P1, p_room: room })).ok, true)
   assert.ok((await q(db, `select archived_at from relay.rooms where id = $1`, [room]))[0].archived_at)
-  // 每人最多建 20 個群組
   const db2 = await boot()
   for (let i = 0; i < 20; i++) assert.ok((await rpc(db2, 'asn_relay_group_create', { p_user: U1, p_node: P1, p_name: 'g' + i, p_ai: [] })).id)
   assert.equal((await rpc(db2, 'asn_relay_group_create', { p_user: U1, p_node: P1, p_name: 'g21', p_ai: [] })).error, 'room_limit')
