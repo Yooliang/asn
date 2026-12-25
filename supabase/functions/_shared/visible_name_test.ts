@@ -1,5 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import { cleanDisplayName } from "./account.ts";
+import { type GroupDeps, handleGroupAction } from "./groups.ts";
 import { parseMentions, unmatchedMentions } from "./rooms.ts";
 import { visibleName } from "./visible_name.ts";
 
@@ -21,4 +22,25 @@ Deno.test("以前存進去、帶看不見的字的名字：照畫面上看到的
   assertEquals(parseMentions(`@小華${RL} 看一下`, [a, b]), ["~u:a"]);
   assertEquals(unmatchedMentions("@小華 看一下", [a, b]), []);
   assertEquals(parseMentions("@小明 看一下", [b, c]), []);
+});
+
+Deno.test("群組建立、升級、改名：看不見的字先拿掉；建立和改名拿掉後是空的就退（#8044）", async () => {
+  const sent: unknown[] = [];
+  const deps = {
+    rpc: (fn: string, args: Record<string, unknown>) => {
+      if (fn === "asn_relay_card_default_get") return Promise.resolve({ data: { ask: null, exec: null }, error: null });
+      for (const k of ["p_name", "p_title"]) if (k in args) sent.push(args[k]);
+      return Promise.resolve({ data: { ok: true }, error: null });
+    },
+    ring: () => Promise.resolve(), signedUser: () => Promise.resolve("11111111-1111-1111-1111-111111111111"),
+    sha256Hex: () => Promise.resolve("0".repeat(64)), newCode: () => "abcdefghijklmnopqrstuvwx",
+  } as unknown as GroupDeps;
+  const me = { id: "H" } as unknown as Parameters<typeof handleGroupAction>[1];
+  const go = (name: string) => [
+    ["group_create", { name }], ["group_rename", { room: "g1", name }], ["group_upgrade", { agent: "財務", extra: ["H~a"], name }],
+  ].map(([action, body]) => handleGroupAction(deps, me, action as string, body));
+  assertEquals((await Promise.all(go(`財務${RL}小組`))).map((r) => r.status), [200, 200, 200]);
+  assertEquals(sent.splice(0), ["財務小組", "財務小組", "財務小組"]);
+  assertEquals((await Promise.all(go(Z))).map((r) => r.status), [400, 400, 200]);
+  assertEquals(sent, [null]);
 });
