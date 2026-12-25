@@ -712,9 +712,6 @@ if (!info.shot) {
   setInterval(() => void pollOpenWindows(), 3000)
 }
 
-// ---------- --shot 模式：開一個對話、寄一封信＋一個震動、彈一則提示，然後截圖並結束 ----------
-// 設定檔（asn-me.json）可帶：winMode（'merged' 才是整合模式，欄位名就是 winMode，不是 mode）、shotNoTabs（true＝不拍逐頁籤，只驗請求的測試用，#1991）、shotNoChat（true＝不開任何對話，
-// 整合模式停在「開始」大幅廣告）、shotAd（固定停在第幾則廣告）、shotTab（起始頁籤）、shotSetting（逐頁籤截圖時設定聊天窗顯示哪一類，預設 look）、shotSettingSet（[{ op, value }…]：在設定窗裡改值的模擬）、shotLaunchNotice（true＝只拍背景逾時通知對話框）、shotPartnerDlg（true＝只拍開新夥伴對話框）。
 if (info.shot) {
   const sleep = ms => new Promise(r => setTimeout(r, ms))
   const waitPaint = async (frames = 3) => {
