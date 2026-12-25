@@ -223,8 +223,7 @@ pub fn apply_mod_status(windows: &mut [Window], dir: &Path, now_ms: u64) {
             continue;
         }
         if let Some((status, detail, ctx, _, used, limit)) = read_mod_status(&dir.join(format!("{sid}.json")), &sid, now_ms) {
-            w.status = Some(status);
-            w.detail = detail;
+            (w.status, w.detail) = mod_gate::merge_state(w.status.take(), status, detail);
             w.context_pct = ctx;
             w.context_used = used;
             w.context_limit = limit;
