@@ -70,7 +70,7 @@ async function withLogs(fn) {
   }
 }
 
-test('#6212 旗標關或沒設內部機密：回 404，不碰物件、也不轉去後台', async () => {
+test('#6212 旗標關或沒設內部機密：回 404，不轉去後台；沒設內部機密時連物件都不碰', async () => {
   const body = JSON.stringify({ v: 1, op: 'revoke' })
   const realFetch = globalThis.fetch
   globalThis.fetch = () => assert.fail('不該轉去後台')
@@ -79,7 +79,7 @@ test('#6212 旗標關或沒設內部機密：回 404，不碰物件、也不轉�
       const w = world(overrides)
       const res = await worker.fetch(post(body, `Bearer ${credential(body)}`), w.env)
       assert.equal(res.status, 404, JSON.stringify(overrides))
-      assert.deepEqual(w.names, [])
+      assert.deepEqual(w.names, 'ASN_LINK_ENABLED' in overrides ? [TENANT] : [], JSON.stringify(overrides))
     }
   } finally {
     globalThis.fetch = realFetch
@@ -220,6 +220,8 @@ test('#6212 撤銷後拿撤銷前簽的憑證重連被拒（休眠醒來也一�
 test('#6212 升級時把憑證的簽發時間帶給物件：真的憑證走完整路徑，撤銷後同一張被拒、用戶端自帶的標頭無效', async () => {
   const w = world()
   const token = sign()
+  const first = await accept({ fetch: (req) => worker.fetch(new Request('https://relay.myasn.app/link', { headers: req.headers }), w.env) }, { 'sec-websocket-protocol': `${PROTO}, ${token}` })
+  assert.equal(first.res.status, 101)
   await revokeLink(w.backend, TENANT, NODE)
   const res = await worker.fetch(new Request('https://relay.myasn.app/link', {
     headers: { upgrade: 'websocket', 'sec-websocket-protocol': `${PROTO}, ${token}`, 'x-asn-link-iat': String(now() + 50) },
@@ -252,6 +254,33 @@ test('#6212 續期正在驗憑證時被撤銷：連線不會被續回來', async
   assert.deepEqual(link.connections(), [])
   assert.deepEqual(server.sent, [])
   assert.deepEqual(server.closes, [[4401, 'unauthorized']])
+})
+
+test('#6940 同一個撤銷再來一次：撤銷之後才簽的憑證連上或續期的那條不關，更早的與看不出簽發時間的照關；新的撤銷照樣全關', async () => {
+  for (const node of [NODE, undefined]) {
+    const w = world()
+    const again = JSON.stringify({ v: 1, op: 'revoke', node })
+    const auth = `Bearer ${credential(again)}`
+    const send = async (authorization = auth) => (await (await worker.fetch(post(again, authorization), w.env)).json()).closed
+    const before = await connect(w)
+    assert.equal(await send(), 1)
+    assert.deepEqual(before.server.closes, [[4401, 'unauthorized']])
+    const back = await connect(w, { iat: now() + 10 })
+    assert.equal(back.status, 101)
+    const unknown = fakeSocket({ tenant: TENANT, node: NODE, conn: 'x', tokenExp: now() + 60, connExp: now() + 900 })
+    w.stateOf(TENANT).sockets.push(unknown)
+    assert.equal(await send(), 1)
+    assert.deepEqual([back.server.closes, unknown.closes.length], [[], 1])
+    assert.equal(await send(`Bearer ${credential(again, { iat: now() + 20, exp: now() + 50 })}`), 1)
+    assert.deepEqual(back.server.closes, [[4401, 'unauthorized']])
+  }
+
+  const w = world()
+  const { server } = await connect(w)
+  await w.object(TENANT).webSocketMessage(server, JSON.stringify({ t: 'renew', token: sign({ iat: now() + 20, exp: now() + 100 }) }))
+  assert.equal(server.attachment.tokenIat >= now() + 18, true)
+  assert.equal(await revokeLink(w.backend, TENANT, NODE), 0)
+  assert.deepEqual(server.closes, [])
 })
 
 test('#6212 後台呼叫：沒設機密或網址、沒有帳號、沒有對象就安靜略過，不連線、不記錄', async () => {
