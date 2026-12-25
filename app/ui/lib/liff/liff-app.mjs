@@ -11,7 +11,7 @@ import { NARROW_CHAT_PANE_PROPS } from '../roster/narrow-chat-view.mjs'
 import { AsnButton, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 import { AsnRosterRow } from '../../parts/roster-row.mjs'
 import { AsnToggle } from '../../parts/setting-parts.mjs'
-import { LIFF_TEXT } from './liff-login.mjs'
+import { canRetry, LIFF_TEXT } from './liff-login.mjs'
 import { LIFF_UNUSABLE_CODE } from './liff-host.mjs'
 import { liffPath } from './liff-route.mjs'
 
@@ -41,8 +41,8 @@ export const deadInvite = e => e != null && DEAD_TEXT.has(groupErrorText(e))
 const SHOWN = Object.freeze({ visible: () => true })
 const LIFF_READ_CMD = 'relay_room_read'
 
-export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, log = console.warn, every = (fn, ms) => { const t = setInterval(fn, ms); t?.unref?.(); return t }, screen = SHOWN, now = () => Date.now(), photoApi = null }) {
-  const state = reactive({ page: 'loading', text: '', rooms: [], left: [], list: 'busy', room: '', bar: null, chat: 'busy', chatText: '', consent: { route: null, agree: false, busy: false, lead: '' } })
+export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, log = console.warn, every = (fn, ms) => { const t = setInterval(fn, ms); t?.unref?.(); return t }, screen = SHOWN, now = () => Date.now(), photoApi = null, restart = () => {} }) {
+  const state = reactive({ page: 'loading', text: '', retry: false, rooms: [], left: [], list: 'busy', room: '', bar: null, chat: 'busy', chatText: '', consent: { route: null, agree: false, busy: false, lead: '' } })
   let needConsent = false
   let stuck = false
   let opening = 0
@@ -61,13 +61,14 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     }
   }
   const api = { ...base, invitePreview: inviteCall(base.invitePreview), inviteAccept: inviteCall(base.inviteAccept) }
-  const showUnusable = (text, { back = false } = {}) => {
+  const showUnusable = (text, { back = false, retry = false } = {}) => {
     if (!back) stuck = true
     state.page = 'unusable'
     state.text = text || LIFF_TEXT.unusable
+    state.retry = retry
   }
-  const unusable = reason => showUnusable(LIFF_TEXT[reason])
-  const gone = reason => showUnusable(LIFF_TEXT[reason], { back: true })
+  const unusable = reason => showUnusable(LIFF_TEXT[reason], { retry: canRetry(reason) })
+  const gone = reason => showUnusable(LIFF_TEXT[reason], { back: true, retry: canRetry(reason) })
   let leftRaw = []
   const readErr = {}
   const hubCall = async (cmd, args) => {
@@ -270,7 +271,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     return open(route)
   }
   const join = () => (flow.state.code ? flow.acceptInvite() : undefined)
-  return { state, flow, hub, open, openConsent, signup, go, join, loadRooms, unusable, showUnusable, stuck: () => stuck, poll, listQuery, send, attach, cardSubmit, cardSkip, roomView, retryRoom, photoApi }
+  return { state, flow, hub, open, openConsent, signup, go, join, loadRooms, unusable, showUnusable, stuck: () => stuck, poll, listQuery, send, attach, cardSubmit, cardSkip, roomView, retryRoom, restart, photoApi }
 }
 
 export const LiffApp = {
@@ -286,7 +287,7 @@ export const LiffApp = {
     return { s, j, c, room, loadOlder, LIFF_TITLE, LIFF_LIST_EMPTY, LIFF_LIST_FAIL, LIFF_LEFT_TAG, LIFF_PANE_PROPS, LIFF_CONSENT_TEXT, PRIVACY_NOTE, PRIVACY_POLICY_URL }
   },
   template: `<main class="liff" :class="'liff-' + s.page">
-  <div class="liff-g" v-if="s.page === 'unusable'"><asn-status :text="s.text"></asn-status></div>
+  <div class="liff-g" v-if="s.page === 'unusable'"><asn-status :kind="s.retry ? 'unreadable' : 'empty'" :text="s.text" :retry="s.retry" @retry="app.restart()"></asn-status></div>
   <template v-else-if="s.page === 'consent'">
     <header class="liff-bar"><h1 class="liff-title">{{ c.lead ? LIFF_TITLE.invite : LIFF_TITLE.signup }}</h1></header>
     <section class="liff-body">
