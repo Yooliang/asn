@@ -161,7 +161,7 @@ test('#1975 冒煙分片守門：matrix 4 片、fail-fast: false、每片上傳�
 
 // #2834 分層：整套放主線層。唯一准許的條件寫法（PR 層不跑；push main 照跑）
 const PR_SKIP = /^\s+if: \$\{\{ github\.event_name != 'pull_request' \}\}\s*(#.*)?$/
-const PR_SKIP_HEAD = "    if: ${{ github.event_name != 'pull_request' }}   # #2834：整套放主線層，PR 層不跑\n"
+const PR_SKIP_HEAD = "    if: ${{ github.event_name != 'pull_request' }}\n"
 
 const splitJobProblems = src => {
   const problems = []
@@ -233,13 +233,13 @@ test('#1977 守門本身會紅：拿掉 rust-test、串起兩個 job、少一步
   const buildHead = `  build:\n${PR_SKIP_HEAD}    runs-on: ${packRunsOn('ubuntu-24.04')}\n`
   assert.ok(src.includes(buildHead), '找不到 build 開頭，壞例子無從替換')
   assert.ok(splitJobProblems(src.replace(buildHead, `  build:\n    needs: rust-test\n${PR_SKIP_HEAD}    runs-on: ${packRunsOn('ubuntu-24.04')}\n`)).some(p => /needs/.test(p)))
-  assert.ok(splitJobProblems(src.replace(PR_SKIP_HEAD, '    if: ${{ github.ref != \'refs/heads/main\' }}\n')).some(p => /只准是「PR 不跑」/.test(p)), '整套 job 的 if: 被改成別的條件')
+  assert.ok(splitJobProblems(src.replace(buildHead, buildHead.replace(PR_SKIP_HEAD, '    if: ${{ github.ref != \'refs/heads/main\' }}\n'))).some(p => /只准是「PR 不跑」/.test(p)), '整套 job 的 if: 被改成別的條件')
   assert.ok(splitJobProblems(src.replace("needs.scope.outputs.windows == 'true'", "needs.scope.outputs.android == 'true'")).some(p => /windows-check job 層級/.test(p)), 'windows-check 讀錯 scope 輸出')
   assert.ok(splitJobProblems(src.replace('win=true; adr=true; smk=true', 'win=false; adr=false; smk=false')).some(p => /scope 預設/.test(p)), 'scope 預設被改成 false')
   assert.ok(splitJobProblems(src.replace("if ! printf '%s\\n' \"$files\" | grep -Eq '^(docs/(通知種類|design/USAGE-VENDORS)\\.md$|supabase/)'; then sql=false; fi; ", 'sql=false; ')).some(p => /通知種類/.test(p)), 'core 不跑時把 sql 一併關掉、拿掉通知種類與 supabase/ 保留要被抓到')
   assert.ok(splitJobProblems(src.replace('|supabase/', '')).some(p => /通知種類/.test(p)), 'core 覆寫拿掉 supabase/ 保留要被抓到（只改後台函式 sql 會被誤關）')
   assert.ok(splitJobProblems(src.replace('(通知種類|design/USAGE-VENDORS)\\.md$|supabase/', '通知種類\\.md$|supabase/')).some(p => /通知種類/.test(p)), 'core 覆寫拿掉用量供應商文件保留要被抓到（只改該文件 sql 會被誤關）')
-  assert.ok(splitJobProblems(src.replace("needs.scope.outputs.smoke == 'true' }}   # #2834：push main 一律跑", "needs.scope.outputs.windows == 'true' }}   # #2834：push main 一律跑")).some(p => /smoke-ui job 層級/.test(p)), 'smoke-ui 條件寫錯')
+  assert.ok(splitJobProblems(src.replace("if: ${{ needs.scope.outputs.smoke == 'true' }}", "if: ${{ needs.scope.outputs.windows == 'true' }}")).some(p => /smoke-ui job 層級/.test(p)), 'smoke-ui 條件寫錯')
   assert.ok(splitJobProblems(src.replace('    needs: scope\n    if: ${{ needs.scope.outputs.smoke', '    if: ${{ needs.scope.outputs.smoke')).some(p => /smoke-ui 要 needs: scope/.test(p)), 'smoke-ui 沒有 needs: scope')
   assert.ok(splitJobProblems(src.replace('    needs: scope\n    if: ${{ needs.scope.outputs.android', '    if: ${{ needs.scope.outputs.android')).some(p => /android-kotlin 要 needs: scope/.test(p)), 'android-kotlin 沒有 needs: scope')
   assert.ok(splitJobProblems(src.replace("needs.scope.outputs.sql == 'true'", "needs.scope.outputs.windows == 'true'")).some(p => /sql-tests job 層級/.test(p)), 'sql-tests 讀錯 scope 輸出')
