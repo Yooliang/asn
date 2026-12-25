@@ -162,8 +162,7 @@ impl Core {
                     self.remove(&id);
                     continue;
                 }
-                // 收發室沒回報，但對方已經回了這封（或已寄信給原寄件人）＝其實有轉到：不寄「轉交逾時」
-                if self.replied_directly(&id) || self.sent_to_sender(&p) {
+                if self.answered_anyway(&p) {
                     self.log.line(&format!("forward unconfirmed but {} already replied id={id}: no timeout notice", p.target));
                     self.ack_ids(&[id.clone()]).await;
                     self.remove(&id);

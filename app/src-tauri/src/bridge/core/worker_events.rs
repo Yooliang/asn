@@ -78,6 +78,8 @@ impl Core {
                 }
                 if r.restart {
                     self.sink.kill();
+                } else {
+                    self.resend_unsent(r.unsent);
                 }
             }
         }

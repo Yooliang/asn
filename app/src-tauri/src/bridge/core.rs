@@ -69,6 +69,7 @@ mod send_back_ops;
 mod roster_upload;
 mod inbox_pull;
 mod forward_ops;
+mod unsent;
 pub mod short_fwd;
 mod inbound_mail;
 mod worker_events;
@@ -572,6 +573,7 @@ pub struct Core {
     selftest_next_at: u64,
     selftest_src: selftest::SelftestFn,
     not_applied_once: HashSet<MailId>,
+    unsent_once: HashSet<MailId>,
     probing: bool,
     self_pull_first: HashMap<MailId, u64>,
     self_pull_told: HashSet<(SenderKey, PartnerId)>,
