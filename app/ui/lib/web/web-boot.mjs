@@ -13,7 +13,7 @@ import { cleanedChatUrl, takeChatLink } from './web-chat-link.mjs'
 
 const hooks = {}
 const idle = typeof document === 'undefined' ? null : createIdleWatch({ session: webSession })
-const backend = createBackend({ base: config.RELAY_URL, session: webSession, prepare: async () => { await idle?.check(); await hooks.login?.prepare() }, onSignedOut: () => hooks.login?.expireFromBackend(), uplink: () => hooks.services?.link.uplink() ?? null })
+const backend = createBackend({ base: config.RELAY_URL, session: webSession, prepare: async action => { await idle?.check(); await hooks.login?.prepare(action) }, onSignedOut: () => hooks.login?.expireFromBackend(), uplink: () => hooks.services?.link.uplink() ?? null })
 const login = typeof document === 'undefined' ? null : createWebLogin({ session: webSession, base: config.RELAY_URL, anon: config.ANON_KEY, fetchFn: (...a) => globalThis.fetch(...a), page: browserPage(), backend, idle })
 hooks.login = login
 const host = createWebHost({ backend, auth: login, version: config.WEB_VERSION, base: config.RELAY_URL, releases: createSiteReleases({ base: config.RELAY_URL, anon: config.ANON_KEY }) })

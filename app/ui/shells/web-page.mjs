@@ -11,5 +11,6 @@ export function browserPage(win = globalThis) {
     state: () => win.history.state,
     hash: () => win.location.hash,
     reload: () => win.location.reload(),
+    cover: () => { win.document.body.inert = true; win.document.body.style.setProperty('display', 'none', 'important') },
   }
 }

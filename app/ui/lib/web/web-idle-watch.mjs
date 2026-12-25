@@ -19,7 +19,7 @@ export function createIdleWatch({ session, storage = undefined, win = globalThis
   }
   const write = v => setLocal(WEB_USED_KEY, JSON.stringify(v), storage)
   const minutesNow = () => read()?.minutes ?? DEFAULT_MINUTES
-  const over = () => { const v = read(); return v !== null && now() - v.at >= v.minutes * 60_000 }
+  const over = seenAt => { const v = read() ?? (Number.isFinite(seenAt) ? { at: seenAt, minutes: DEFAULT_MINUTES } : null); return v !== null && now() - v.at >= v.minutes * 60_000 }
   const seal = () => write({ at: 0, minutes: minutesNow() })
   const begin = () => write({ at: now(), minutes: minutesNow() })
   const mark = () => { const v = read(); if (v === null || Math.abs(now() - v.at) >= MARK_MS) begin() }

@@ -19,7 +19,7 @@ const fakes = {
   localStorage: box(), sessionStorage: box(),
   location: { search: '', hash: '', origin: 'https://app.example.test', pathname: '/', assign() {}, reload() { reloads += 1 } },
   history: { state: null, replaceState() {} },
-  document: { visibilityState: 'visible', addEventListener() {}, removeEventListener() {}, querySelector: () => null },
+  document: { body: { inert: false, style: { display: '', setProperty(k, v) { this[k] = v } } }, visibilityState: 'visible', addEventListener() {}, removeEventListener() {}, querySelector: () => null },
   addEventListener: listen, removeEventListener() {},
   fetch: async url => { const a = new URL(url).searchParams.get('action'); asked.push(a); return new Response(JSON.stringify(a === 'account_settings' ? { web_idle_minutes: 60 } : {})) },
 }
@@ -42,7 +42,9 @@ test('#7852 網頁啟動時真的接上：讀你選的時間；時間到，問�
   assert.equal(webSession.signedIn(), false)
   assert.equal(localStorage.getItem(CREDENTIAL_KEY), null)
   assert.equal(reloads, 1)
+  assert.deepEqual([document.body.inert, document.body.style.display], [true, 'none'])
   assert.equal(asked.includes('list'), false)
+  assert.ok(asked.includes('web_logout'), '鎖的時候要告訴後台')
   signIn()
   await import('../../ui/lib/web/web-boot.mjs?again')
   assert.equal((await invoke('startup_info', {})).needs_login, true)

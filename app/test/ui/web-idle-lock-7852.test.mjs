@@ -12,7 +12,7 @@ const settle = async () => { for (let i = 0; i < 12; i++) await new Promise(r =>
 
 function open({ storage = box(), clock = { t: 1e12 }, minutes = 240, signedIn = true, answer = async () => new Response('{}'), others = [] } = {}) {
   const heard = {}, asked = [], sess = box(), waits = []
-  const w = { storage, clock, minutes, reloads: 0, asked, sess }
+  const w = { storage, clock, minutes, reloads: 0, covered: 0, asked, sess }
   const now = () => clock.t
   const store = createCredentialStore({ storage, now })
   if (signedIn) store.save({ access: 'a.b.c', refresh: 'r', expiresAt: clock.t + 1000 * HOUR })
@@ -21,8 +21,8 @@ function open({ storage = box(), clock = { t: 1e12 }, minutes = 240, signedIn = 
   const win = { addEventListener: (e, fn) => { (heard[e] ??= []).push(fn) } }
   const idle = createIdleWatch({ session, storage, now, timers, win, log: () => {} })
   let login = null
-  const backend = createBackend({ base: 'https://x.test', session, log: () => {}, fetchFn: async url => { asked.push(new URL(url).searchParams.get('action')); return answer(url) }, prepare: async () => { await idle.check(); await login.prepare() }, onSignedOut: () => login.expireFromBackend() })
-  login = createWebLogin({ session, store, base: 'https://x.test', anon: 'k', page: { session: sess, search: () => '', reload: () => { w.reloads++ } }, backend, idle, locks: null, now, timers, log: () => {} })
+  const backend = createBackend({ base: 'https://x.test', session, log: () => {}, fetchFn: async url => { asked.push(new URL(url).searchParams.get('action')); return answer(url) }, prepare: async action => { await idle.check(); await login.prepare(action) }, onSignedOut: () => login.expireFromBackend() })
+  login = createWebLogin({ session, store, base: 'https://x.test', anon: 'k', page: { session: sess, search: () => '', reload: () => { w.reloads++ }, cover: () => { w.covered++ } }, backend, idle, locks: null, now, timers, log: () => {} })
   idle.start({ readMinutes: async () => { if (w.minutes instanceof Error) throw w.minutes; return w.minutes }, lock: login.lock })
   const fire = (e, ev = {}) => { for (const fn of heard[e] ?? []) fn(ev) }
   return Object.assign(w, {
@@ -82,6 +82,22 @@ test('#7852 後台連不上、一直不回，也照樣鎖', async () => {
   const off = open({ answer: async () => { throw new Error('offline') } }); await off.boot(); await off.pass(4 * HOUR); assert.ok(off.locked())
   const hang = open({ answer: () => new Promise(() => {}) }); await hang.boot(); await hang.pass(4 * HOUR)
   hang.late(); await settle(); assert.ok(hang.locked())
+})
+
+test('#7852 後台回得慢：時間一到先遮住畫面，等的時候什麼都送不出去', async () => {
+  const w = open({ answer: () => new Promise(() => {}) }); await w.boot(); w.clock.t += 5 * HOUR
+  w.fire('pointerdown'); await settle()
+  assert.equal(w.covered, 1); assert.equal(w.reloads, 0)
+  await assert.rejects(w.backend.call('send', { body: {} }), { code: 'auth:signed_out' })
+  await assert.rejects(w.backend.call('room_read'), { code: 'auth:signed_out' })
+  assert.deepEqual(w.asked, ['web_logout'])
+  w.late(); await settle(); assert.ok(w.locked())
+})
+
+test('#7852 沒有上次使用的紀錄時，看憑證上次用到什麼時候：太久就鎖，不久就放行', async () => {
+  const at = async hours => { const w = open(); await w.boot(); w.storage.removeItem(WEB_USED_KEY); w.clock.t += hours * HOUR; const next = open({ storage: w.storage, clock: w.clock, signedIn: false }); await next.boot(); return next }
+  const old = await at(5); assert.equal(old.session.signedIn(), false); assert.equal(old.login.status().reason, LOCK_NOTICE)
+  const fresh = await at(1); assert.equal(fresh.session.signedIn(), true)
 })
 
 test('#7852 時間照你選的；改了一小時內跟上；讀不到就照上次的', async () => {
