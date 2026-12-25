@@ -87,6 +87,16 @@ async fn 授權到了別的家目錄_不算成功() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn _7943_那台沒網路_手機說的是網路_不叫人重貼授權碼() {
+    let rig = Rig::new();
+    rig.pair_phone();
+    rig.fake.set("mode", "offline");
+    let (_, ask) = rig.request(None);
+    rig.agent.handle(ask).await;
+    assert_eq!(rig.last_result(), (false, super::words::NO_NETWORK_TEXT.to_string()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn 結束後輪詢登入狀態_第三次才好也算成功_五次都沒好就失敗() {
     let rig = Rig::new();
     rig.pair_phone();
