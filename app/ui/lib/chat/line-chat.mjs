@@ -69,7 +69,7 @@ export function lineRows(log, { now = Date.now(), friendNick = '' } = {}) {
   for (const m of Array.isArray(log) ? log : []) {
     if (!m || m.k === 'sys' || m.k === 'local') { out.push(m && timed(m.t) ? { pill: pillFor(m.t) } : {}); prev = null; continue }
     const sameDay = prev && Number.isFinite(num(m.t)) && dayKey(prev.t) === dayKey(m.t)
-    const cont = Boolean(sameDay && prev.k === m.k && speakerOf(prev, friendNick) === speakerOf(m, friendNick)
+    const cont = Boolean(sameDay && prev.k === m.k && speakerOf(prev, friendNick) === speakerOf(m, friendNick) && (prev.from ?? '') === (m.from ?? '')
       && Math.abs(num(m.t) - num(prev.t)) <= CONT_GAP_MS)
     out.push({ cont, pill: pillFor(m.t) })
     prev = m
