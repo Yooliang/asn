@@ -25,7 +25,6 @@ pub const TICK_MS: u64 = 5_000;
 const FREQUENT_MS: u64 = 5_000;
 /// 閒置的視窗多久讀一次：權限提示只在一輪進行中出現，但登入失效、額度用完是停在閒置畫面
 const SLOW_MS: u64 = 60_000;
-/// 所有視窗加起來，一分鐘最多讀幾次
 const MAX_READS_PER_MIN: u32 = 30;
 const MINUTE_MS: u64 = 60_000;
 const WAKE_WINDOWS: usize = 2;
