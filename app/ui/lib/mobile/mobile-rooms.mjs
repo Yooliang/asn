@@ -7,13 +7,13 @@ export const ROOM_GROUP_KEY = 'rooms'
 export const ROOM_GROUP_LABEL = '群組對話'
 export const ROOM_EMPTY_HINT = '還沒有群組。你可以自己建立一個，或貼上別人給你的邀請連結加入。'
 export const ROOM_POLL_MS = 60_000
-export const ROOM_FIRST_LOAD = 50        // 第一次打開一個群組，讀最近幾則
-export const ROOM_KEEP = 300             // 畫面上最多留幾則
-export const ROOM_BACK_MAX = 1000        // 點群組訊息編號（#1530）時最多往前補載幾則；更舊的就說載不到
-export const ROOM_KEEP_MAX = ROOM_KEEP + ROOM_BACK_MAX   // 往前補載過之後，畫面上最多留幾則（重開群組才回到 ROOM_KEEP）
+export const ROOM_FIRST_LOAD = 50
+export const ROOM_READ_MAX = 200
+export const ROOM_KEEP = 300
+export const ROOM_BACK_MAX = 1000
+export const ROOM_KEEP_MAX = ROOM_KEEP + ROOM_BACK_MAX
 export const ROOM_BODY_MAX = 20_000
 
-// 對話分頁記的「最後使用」可以是夥伴 id，也可以是 room:<群組代號>
 export const roomChatId = id => `${ROOM_PREFIX}${id}`
 export const isRoomChat = id => typeof id === 'string' && id.startsWith(ROOM_PREFIX) && id.length > ROOM_PREFIX.length
 export const roomIdOf = chatId => (isRoomChat(chatId) ? chatId.slice(ROOM_PREFIX.length) : '')

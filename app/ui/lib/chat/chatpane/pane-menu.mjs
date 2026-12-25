@@ -32,7 +32,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
   const menuFocus = (m, e) => { if (e.target === e.currentTarget && hasMenu(m)) roving.value = m }
   const bubbleOf = target => {
     if (target?.closest?.('.msg-ref, .md-copy')) return null
-    return target?.closest?.('.m-body') ?? bubbleIn(target?.closest?.('.att-frame, .filecard')?.closest('.msg'))
+    return target?.closest?.('.msg .m-body') ?? bubbleIn(target?.closest?.('.att-frame, .filecard')?.closest('.msg'))
   }
   function open(m, at) {
     if (!bubble?.isConnected || !hasMenu(m)) return
