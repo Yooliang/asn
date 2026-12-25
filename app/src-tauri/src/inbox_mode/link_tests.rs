@@ -316,8 +316,8 @@ fn _6217_兩種模式都接上連線層_關閉時一起收掉() {
     let src = crate::settings::src_scan::prod_source(include_str!("../headless.rs")).replace("\r\n", "\n");
     let (normal, inbox) = src.split_once("fn run_inbox(").expect("有收件匣模式");
     let at = |text: &str, needle: &str| text.find(needle).unwrap_or_else(|| panic!("少了 {needle}"));
-    assert!(at(normal, "crate::bridge::start_with(cfg, relay.clone(), anon_url, launch)") < at(normal, "crate::link_run::start_logged(relay.clone(), &work_dir, Default::default(), Arc::new(move |l| link_log.line(l)))"), "橋先聽，再連線");
-    assert!(at(normal, "BridgeLog::new(Some(work_dir.join(\"bridge.log\")))") < at(normal, "let link_log = acct_log.clone();"), "連線的狀況記在 bridge.log");
+    assert!(at(normal, "crate::bridge::start_with(cfg, relay.clone(), anon_url, launch)") < at(normal, "crate::link_run::start_logged(relay.clone(), &work_dir, Default::default(), Arc::new({ let log = acct_log.clone(); move |l| log.line(l) }))"), "橋先聽，再連線");
+    assert!(at(normal, "BridgeLog::new(Some(work_dir.join(\"bridge.log\")))") < at(normal, "crate::link_run::start_logged("), "連線的狀況記在 bridge.log");
     assert!(normal.contains("link.into_iter().for_each(|l| l.abort());"));
     assert!(at(inbox, "inbox_mode::link::start_link(relay.clone(), &work_dir, cfg.inflow.clone(), log.clone())") < at(inbox, "inbox_mode::run_loop("));
     assert!(inbox.contains("[bell, link].into_iter().flatten()"));
