@@ -55,6 +55,16 @@ async fn 久沒回的提醒_有外掛說_asn_send_沒外掛給同一條回信指
 }
 
 #[tokio::test]
+async fn 久沒回的提醒_寄件人是夥伴時_指令裡的收件人是節點和名字() {
+    let mut h = ready(None).await;
+    h.forward(mail(1, json!({"expects_reply": true})), T0).await;
+    h.core.tick(T0 + 301_000).await;
+    let said = h.said();
+    let t = said.iter().find(|x| x.contains("（收發室提醒）")).expect("五分鐘沒回要提醒");
+    assert!(t.contains(&format!("請用 {} 寄回結果", crate::bridge::mail::reply_cmd("W/W-政策", &uid(1)))), "{t}");
+}
+
+#[tokio::test]
 async fn 外掛有載入的視窗_說明維持原本那句() {
     let mut h = ready(Some(json!({"state": "idle", "plugin": "asn@0.3.26"}))).await;
     h.forward(own(1), T0).await;
