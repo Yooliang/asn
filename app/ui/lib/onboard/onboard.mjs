@@ -16,6 +16,7 @@ export const TEXT = {
   next: '下一步',
   done: '完成',
   saving: '儲存中…',
+  retry: '再試一次',
   settingsNote: '之後可以在設定裡修改。',
   skip: '先跳過，之後在設定裡取名字',
 }
@@ -57,8 +58,17 @@ export async function planOnboarding({ store, status, accountInfo, startup, devi
   return { steps, accountName }
 }
 
-// 只送自己的欄位（done），不認得的欄位由後端保留（#2162 ⑦）。壞檔退回整份存、被占用等 3 秒再試（見 settings-save.mjs）；還是存不下來就丟錯，引導畫面會說「沒完成」
 export const markOnboarded = async store => {
   const saved = (await store.load().catch(() => null)) ?? {}
   if (!(await patchWithFallback(store, { done: true }, { ...saved, done: true }))) throw new Error('設定檔暫時讀不到，這次沒有存，請稍後再試')
+}
+
+export function onboardFinish({ ref, save, leave, errorText }) {
+  const failed = ref(''), saving = ref(false)
+  const finish = async () => {
+    if (saving.value) return
+    saving.value = true
+    try { await save(); leave() } catch (e) { failed.value = errorText(e) } finally { saving.value = false }
+  }
+  return { failed, saving, finish }
 }
