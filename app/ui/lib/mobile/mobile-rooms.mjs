@@ -7,13 +7,13 @@ export const ROOM_GROUP_KEY = 'rooms'
 export const ROOM_GROUP_LABEL = '群組對話'
 export const ROOM_EMPTY_HINT = '還沒有群組。你可以自己建立一個，或貼上別人給你的邀請連結加入。'
 export const ROOM_POLL_MS = 60_000
-export const ROOM_FIRST_LOAD = 50        // 第一次打開一個群組，讀最近幾則
-export const ROOM_KEEP = 300             // 畫面上最多留幾則
-export const ROOM_BACK_MAX = 1000        // 點群組訊息編號（#1530）時最多往前補載幾則；更舊的就說載不到
-export const ROOM_KEEP_MAX = ROOM_KEEP + ROOM_BACK_MAX   // 往前補載過之後，畫面上最多留幾則（重開群組才回到 ROOM_KEEP）
+export const ROOM_FIRST_LOAD = 50
+export const ROOM_READ_MAX = 200
+export const ROOM_KEEP = 300
+export const ROOM_BACK_MAX = 1000
+export const ROOM_KEEP_MAX = ROOM_KEEP + ROOM_BACK_MAX
 export const ROOM_BODY_MAX = 20_000
 
-// 對話分頁記的「最後使用」可以是夥伴 id，也可以是 room:<群組代號>
 export const roomChatId = id => `${ROOM_PREFIX}${id}`
 export const isRoomChat = id => typeof id === 'string' && id.startsWith(ROOM_PREFIX) && id.length > ROOM_PREFIX.length
 export const roomIdOf = chatId => (isRoomChat(chatId) ? chatId.slice(ROOM_PREFIX.length) : '')
@@ -23,9 +23,9 @@ import { normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { modelVendorKey } from '../roster/vendor-icons.mjs'
 import { offlineNames, quotaOutNames } from '../rooms/group-offline.mjs'
 import { LABEL_HIDDEN_MARKS } from '../partner/partner-name.mjs'
-import { KIND_BADGE, isAiMember, kindOf, memberPartners, safeLabel, speakerAvatarSeed, speakerLabels } from '../rooms/groups.mjs'
+import { KIND_BADGE, isAiMember, isGuestRoom, kindOf, memberPartners, safeLabel, speakerAvatarSeed, speakerLabels } from '../rooms/groups.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
-import { OFFLINE_TEXT, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
+import { OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 
 const oneLine = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
 const systemText = s => String(s ?? '').replace(LABEL_HIDDEN_MARKS, '')
@@ -60,8 +60,9 @@ export function roomItems(rooms, { query = '', plainText = s => s } = {}) {
     rows.push({
       id: r.id, chatId: roomChatId(r.id), name, count, unread: roomUnread(r), lastSeq: Number.isInteger(r.last_seq) ? r.last_seq : 0,
       last: r.last_body ? `${r.last_from_name && r.last_from_kind !== 'system' ? `${r.last_from_name}：` : ''}${oneLine(r.last_from_kind === 'system' ? systemText(r.last_body) : r.last_body, 40)}` : '',
+      lastAi: r.last_from_kind === 'ai',
       at: Date.parse(r.last_at ?? r.created_at) || 0,
-      external: r.external === true, host: r.is_host === true, mentionable: mentionTargets(r.members), spk: speakerStates(r.members), offline: offlineNames(r.members), quotaOut: quotaOutNames(r.members), partners: memberPartners(r.members),
+      external: r.external === true, host: r.is_host === true, guest: isGuestRoom(r), mentionable: mentionTargets(r.members), spk: speakerStates(r.members), offline: offlineNames(r.members), quotaOut: quotaOutNames(r.members), partners: memberPartners(r.members),
     })
   }
   return rows.sort((a, b) => b.at - a.at)
@@ -84,7 +85,7 @@ export function memberIdentity(room, selfNode, windowName) {
 }
 
 export function roomPseudoFriend(row) {
-  return { id: row.chatId, nick: row.name, psm: `${row.count} 位成員`, status: 'online', room: true, group: true, node: '', device: '', agent: '', hue: 205, dp: row.name.slice(0, 1), unread: 0, external: row.external === true, host: row.host === true, mentionable: row.mentionable ?? [], spk: row.spk ?? {}, offline: row.offline ?? [], quotaOut: row.quotaOut ?? [], partners: row.partners ?? {}, lastSeq: Number.isInteger(row.lastSeq) ? row.lastSeq : 0 }
+  return { id: row.chatId, nick: row.name, psm: `${row.count} 位成員`, status: 'online', room: true, group: true, node: '', device: '', agent: '', hue: 205, dp: row.name.slice(0, 1), unread: 0, external: row.external === true, host: row.host === true, guest: row.guest === true, mentionable: row.mentionable ?? [], spk: row.spk ?? {}, offline: row.offline ?? [], quotaOut: row.quotaOut ?? [], partners: row.partners ?? {}, lastSeq: Number.isInteger(row.lastSeq) ? row.lastSeq : 0 }
 }
 
 const fromLabel = m => {
@@ -211,6 +212,10 @@ export function roomErrorText(msg) {
   if (/HTTP 404|not_found/.test(s)) return '找不到這個群組。'
   if (isOffline(s)) return `${OFFLINE_TEXT}。`
   return '群組暫時無法使用，晚點再試。'
+}
+export const roomAttachErrorText = e => {
+  const s = msgOf(e)
+  return isSignedOut(e) || isOffline(s) || !hasCjk(s) ? roomErrorText(e) : s
 }
 export const ROOM_EMPTY_TEXT = '目前不在任何群組。'
 export const ROOM_GONE_TEXT = '你已經不在這個群組了。'

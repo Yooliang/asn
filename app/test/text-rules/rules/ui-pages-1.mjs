@@ -47,7 +47,7 @@ export default {
     { op: 'notMatch', pat: /prefers-color-scheme/, why: '畫面：時間同一行的小字（不增加行高）、只對自己的群組訊息、桌面有 title；深色模式有覆寫', from: 'read-receipts.test.mjs:100', msg: 'ASN 只有亮色外觀，不跟著系統深色走（#2189）' },
     { op: 'match', pat: /\.wake-tags\{[^}]*font-size:11px/, why: '畫面：ChatPane 在訊息下方畫標籤（桌面與手機共用）；樣式是淺色小字且深色模式有覆寫', from: 'wake-tags.test.mjs:44' },
     { op: 'match', pat: /\.wake-tag\{[^}]*background:rgba\(107,123,140/, why: '畫面：ChatPane 在訊息下方畫標籤（桌面與手機共用）；樣式是淺色小字且深色模式有覆寫', from: 'wake-tags.test.mjs:45', msg: '每個名字都有淡底色，被略過的也有' },
-    { op: 'match', pat: /\.wake-tag\.off\{color:#a9b4c0;background:rgba\(169,180,192,\.12\)\}/, why: '畫面：ChatPane 在訊息下方畫標籤（桌面與手機共用）；樣式是淺色小字且深色模式有覆寫', from: 'wake-tags.test.mjs:46' },
+    { op: 'match', pat: /\.wake-tag\.off\{color:var\(--muted\);background:none;box-shadow:inset 0 0 0 1px/, why: '畫面：ChatPane 在訊息下方畫標籤（桌面與手機共用）；樣式是淺色小字且深色模式有覆寫', from: 'wake-tags.test.mjs:46' },
     { op: 'notMatch', pat: /prefers-color-scheme/, why: '畫面：ChatPane 在訊息下方畫標籤（桌面與手機共用）；樣式是淺色小字且深色模式有覆寫', from: 'wake-tags.test.mjs:47', msg: 'ASN 只有亮色外觀，不跟著系統深色走（#2189）' },
   ],
   'app/ui/themes/base/kit.css': [
@@ -109,7 +109,7 @@ export default {
     { op: 'notMatch', pat: /<li v-if="buddyModel\.show"/, why: '接線：三處選單都用 aria-disabled＋說明小字，不靠隱藏；點反灰項目不送出也不收起選單', from: 'menu-fixed.test.mjs:87', msg: '切換模型不再看狀態隱藏', lf: true },
     { op: 'notMatch', pat: /<button[^>]*role="menuitem"[^>]*:disabled="!it\.ok"/, why: '接線：三處選單都用 aria-disabled＋說明小字，不靠隱藏；點反灰項目不送出也不收起選單', from: 'menu-fixed.test.mjs:88', msg: '右鍵項目不用原生 disabled', lf: true },
     { op: 'has', pat: `class="dot big" :class="'lv-' + d.dot"`, why: '活躍度頁籤：活躍綠、閒置黃、離線一定是紅（用 lv-，不跟上線狀態的 st-offline 灰共用）', from: 'menu-layer.test.mjs:28', msg: '頁籤的燈用 lv-' },
-    { op: 'has', pat: `<asn-avatar v-else :src="avOf(c)" :friend="c" :status="g.kind === 'archived' ? 'offline' : c.status" :off="c.status === 'offline'" :pinned="isChatPinned(c.id)">`, why: '名單「已封存」群組裡的夥伴燈號一律灰，不管實際在不在線', from: 'menu-layer.test.mjs:33' },
+    { op: 'has', pat: `<asn-avatar v-else :src="avOf(c)" :friend="c" :status="g.kind === 'archived' ? 'offline' : c.status" :off="c.status === 'offline'" :say="lampSay(c.status)" :pinned="isChatPinned(c.id)">`, why: '名單「已封存」群組裡的夥伴燈號一律灰，不管實際在不在線', from: 'menu-layer.test.mjs:33' },
     { op: 'match', pat: /<li v-if="!buddyModelOp" class="model-sub">\s*<button[^>]*@mouseenter="subEvent\('hover'\)"[^>]*@click="subEvent\('click'\)"[^>]*@keydown\.right\.prevent="subEvent\('right'\)"/, why: 'list.html：主選單與二級選單都是最外層的 fixed 元素，不放在 .tabbar／可捲動容器裡；二級選單被點到不會關主選單', from: 'menu-place.test.mjs:68', msg: '滑過、點一下、鍵盤右鍵都會開', lf: true },
     { op: 'has', pat: 'v-bind="chatTabPressOf(t.id)"', why: '守門：元件依 paneClasses／msgLayout／foldArrow 排版；樞紐用 switchMode／chatShown 並存三個設定', from: 'merge.test.mjs:193' },
     { op: 'has', pat: 'isChatTabPinned', why: '守門：元件依 paneClasses／msgLayout／foldArrow 排版；樞紐用 switchMode／chatShown 並存三個設定', from: 'merge.test.mjs:219' },
