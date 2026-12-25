@@ -386,7 +386,7 @@ export class AsnCore {
         for (const m of messages) {
           if (!forMe(m)) continue
           try {
-            if (!this.seen.has(m.id)) {
+            if (!this.seen.has(m.id) && !this.handed.again(m)) {
               this.seen.add(m.id)
               if (!takeChatNote(m, { friends: this.friends, logOf: id => this.#log(id), changed: id => { this.#scheduleSave(); this.emit('log', id) }, log: s => this.log(s), now: () => this.now() })) {
                 const q = quiet && backlog(m)

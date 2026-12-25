@@ -219,6 +219,42 @@ test('#7680 別頁交來的信：進對話、算未讀，不再響一次也不�
   assert.deepEqual(notes, ['第 6 封'])
 })
 
+test('#7680 常駐連線送到每一頁、別頁又從後台拉到同一封交過來：每一頁都只算一則未讀', async t => {
+  const from = withCodes({ id: 'w1', name: '書房電腦', kind: 'claude', agents: [{ name: '小助手', status: 'idle', engine: 'claude', detail: null }], offline_agents: [], archived_keys: [] })
+  const letter = n => ({ id: `00000000-0000-4000-8000-00000000000${n}`, from_node: 'w1', from_agent: '小助手', from_partner_id: from.agents[0].partner_id, to_agent: '網頁', body: `第 ${n} 封`, created_at: new Date().toISOString() })
+  const join = hall(), sent = letter(1)
+  let box = [sent], hold = null
+  const acked = []
+  const page = async () => {
+    const tabs = createWebTabs({ channel: join(), scope: () => 'n1' })
+    const read = async () => { const messages = [...box]; await hold; return { messages } }
+    const core = new AsnCore({ transport: { list: async () => ({ members: [from] }), inbox: () => tabs.inbox(read), ack: ids => tabs.ack(ids, async own => { acked.push(...own); box = box.filter(m => !own.includes(m.id)) }) }, store: memStore(), selfNode: 'n1', windowName: '網頁', isChatVisible: async () => false, log: () => {} })
+    t.after(() => core.stop())
+    const rang = []
+    tabs.onMail(() => rang.push(core.pull('bell')))
+    await core.refreshRoster()
+    return { core, rang, unread: () => core.friends.get(fid('w1', '小助手')).unread, texts: () => core.logs.get(fid('w1', '小助手')).filter(l => l.text?.startsWith('第')).length }
+  }
+  const back = await page(), front = await page()
+  let go
+  hold = new Promise(r => { go = r })
+  const pulling = front.core.pull('bell')
+  await back.core.pull('link', [sent])
+  await front.core.pull('link', [sent])
+  assert.equal(back.unread(), 1)
+  go()
+  await pulling
+  assert.equal(back.rang.length, 1, '前景那頁真的把同一封交過來了')
+  await Promise.all(back.rang)
+  assert.deepEqual([back.unread(), front.unread()], [1, 1])
+  hold = null
+  box = [letter(2)]
+  await front.core.pull('bell')
+  await Promise.all(back.rang)
+  assert.deepEqual([back.unread(), front.unread()], [2, 2], '連線沒送到的那封照樣收別頁交來的')
+  assert.deepEqual([...new Set(acked)], [sent.id, letter(2).id])
+})
+
 test('#7680 關掉其中一個分頁：還開著的那一頁馬上再回報在線，三秒後再補一次', async () => {
   const join = hall(), sent = [], timers = []
   const open = name => {
