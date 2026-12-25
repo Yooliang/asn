@@ -36,6 +36,7 @@ pub(super) fn dedupe_key(p: &str) -> String {
     }
 }
 
+mod own;
 mod root;
 pub use root::{in_prefs_allow, is_disk_root, resolved_is_disk_root};
 
@@ -114,8 +115,8 @@ pub fn candidates(home: &Path, data_dir: &Path, launcher_allow: &[PathBuf]) -> V
     let prefs = launch_prefs_get_sync(data_dir).unwrap_or(Value::Null);
     let sources = vec![
         str_list(&prefs, "recentCwd"),
-        read_session_cwds(home),
-        read_trusted_dirs(home),
+        own::without_receiver(read_session_cwds(home)),
+        own::without_receiver(read_trusted_dirs(home)),
         str_list(&prefs, "cwdAllow"),
         paths_to_strings(launcher_allow),
     ];
