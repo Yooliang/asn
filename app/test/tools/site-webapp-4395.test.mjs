@@ -120,10 +120,10 @@ test('#4395 根畫面與清單腳本的接法：頁面找不到根、找不到 V
   assert.throws(() => prepareListScript('const app = createApp({\nconst app = createApp({'), /根元件宣告/)
 })
 
-test('#4395 網頁版安全政策：script-src 只有自己、沒有 unsafe-eval，connect-src 與 img-src 只認後台主機', () => {
+test('#4395 網頁版安全政策：script-src 只有自己加 wasm（轉照片用，#7128）、沒有 unsafe-eval，connect-src 與 img-src 只認後台主機', () => {
   const p = policy()
   const host = new URL(RELAY_URL).host
-  assert.deepEqual(p['script-src'], ["'self'"])
+  assert.deepEqual(p['script-src'], ["'self'", "'wasm-unsafe-eval'"])
   assert.deepEqual(p['connect-src'], [`https://${host}`, `wss://${host}`])
   assert.deepEqual(p['img-src'], ["'self'", 'data:', 'blob:', `https://${host}`])
   assert.deepEqual(p['frame-ancestors'], ["'none'"])
@@ -133,7 +133,7 @@ test('#4395 網頁版安全政策：script-src 只有自己、沒有 unsafe-eval
   assert.deepEqual(p['media-src'], ["'self'", 'blob:'])
   assert.deepEqual(p['form-action'], ["'none'"])
   assert.deepEqual(p['style-src'], ["'self'", "'unsafe-inline'"])
-  assert.ok(!JSON.stringify(p).includes('unsafe-eval'))
+  assert.ok(!JSON.stringify(p).includes("'unsafe-eval'"))
   assert.ok(!Object.values(p).flat().includes('*') && !Object.values(p).flat().some(v => /^https?:$/.test(v)))
   const hosting = readHosting()
   assert.equal(hosting.site, 'asn-message')
