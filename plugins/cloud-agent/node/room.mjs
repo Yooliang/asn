@@ -1,5 +1,5 @@
 import fs from 'node:fs'
-import { api, cfg, Fail, need, externalBlock } from './lib.mjs'
+import { api, cfg, Fail, need, externalBlock, postOnce } from './lib.mjs'
 
 async function main(argv) {
   const [cmd, ...rest] = argv
@@ -22,8 +22,10 @@ async function main(argv) {
     if (!a.room) throw new Fail(1, '缺少 --room')
     const body = ((a.body === '-' ? fs.readFileSync(0, 'utf8') : a.body) ?? '').replace(/\s+$/, '')
     if (!body || body.length > 20000) throw new Fail(1, '內文空白或超過 20000 字')
-    const r = await api('room_post', { method: 'POST', body: { room: a.room, body, ...(a.as ? { as_agent: a.as } : {}) } })
+    const r = await postOnce('room_post', { room: a.room, body, ...(a.as ? { as_agent: a.as } : {}) }, x => Number.isInteger(x.seq))
+      .catch(e => { throw e.unsure ? new Fail(4, `不確定這則有沒有貼出去，先問群組裡的人有沒有看到再重貼（${e.message}）`) : e })
     console.log(`posted seq=${r.seq} mentions=${(r.mentions ?? []).join(',')}`)
+    if (r.unmatched?.length) console.log(`提醒：這則已貼出，但沒有點到 ${r.unmatched.map(n => `@${n}`).join('、')}，群組裡沒有這個名字。`)
   } else throw new Fail(1, '用法：node room.mjs list | read --room X [--as 名字] | post --room X --body "…" [--as 名字]')
 }
 main(process.argv.slice(2)).then(() => {}, e => { console.error(e instanceof Fail ? e.message : `錯誤：${e.message}`); process.exitCode = e instanceof Fail ? e.code : 4 })

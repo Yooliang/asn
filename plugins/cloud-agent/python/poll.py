@@ -15,6 +15,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from datetime import datetime, timedelta, timezone
 
 HOME = os.environ.get("ASN_CLOUD_HOME") or os.path.expanduser("~/asn-relay")
@@ -29,7 +30,7 @@ ENGINE = os.environ.get("ASN_CLOUD_ENGINE") or "agent"
 MODEL = os.environ.get("ASN_CLOUD_MODEL") or ""
 DETAIL = os.environ.get("ASN_CLOUD_DETAIL") or ""
 NODE = os.environ.get("ASN_RELAY_ID") or ""
-ASN_VERSION = "0.3.52"
+ASN_VERSION = "0.4.16"
 LEGACY_RELAY_HOST = "etccgmkrosbzpltudlgt.supabase.co"
 LEGACY_RELAY_URL = f"https://{LEGACY_RELAY_HOST}/functions/v1/relay"
 NEW_RELAY_URL = "https://relay.myasn.app"
@@ -158,21 +159,29 @@ def seen_ids():
 
 
 def register_partner():
-    if os.path.exists(PARTNER):
+    saved = read_json(PARTNER, {})
+    saved = saved if isinstance(saved, dict) else {}
+    partner_id = saved.get("partner_id") if saved.get("node", NODE) == NODE else None
+    if partner_id and (saved.get("node"), saved.get("name"), saved.get("engine")) == (NODE, NAME, ENGINE):
         return True
     try:
-        claim_key = hashlib.sha256(f"{NODE}/{NAME}".encode()).hexdigest()[:32]
-        status, out = api("partner_claim", "POST", {"claim_key": claim_key, "engine": ENGINE})
-        if status != 200 or not out.get("partner_id"):
-            return False
-        windows = [{"name": NAME, "partner_id": out["partner_id"], "engine": ENGINE}]
-        status, out = api("partner_sync", "POST", {"windows": windows})
-        if status != 200 or out.get("dropped") or out.get("refused"):
-            return False
+        for known in ([partner_id, None] if partner_id else [None]):
+            if not known:
+                claim_key = hashlib.sha256(f"{NODE}/{NAME}".encode()).hexdigest()[:32]
+                status, out = api("partner_claim", "POST", {"claim_key": claim_key, "engine": ENGINE})
+                known = out.get("partner_id")
+                if status != 200 or not known:
+                    return False
+            window = {"name": NAME, "partner_id": known, "engine": ENGINE}
+            status, out = api("partner_sync", "POST", {"windows": [window]})
+            if status != 200 or out.get("dropped"):
+                return False
+            if not out.get("refused"):
+                write_json(PARTNER, {**window, "node": NODE})
+                return True
     except Exception:
-        return False
-    write_json(PARTNER, windows[0])
-    return True
+        pass
+    return False
 
 
 def presence():
@@ -344,17 +353,80 @@ def poll():
         os.close(lock_fd)
 
 
+RESEND_SECS = (0.5, 1.5, 4)
+MAX_BODY = 20000
+
+
+def post_once(action, body, answer):
+    text = body["body"].rstrip()
+    if not text:
+        raise ValueError("內文是空的，沒有送出")
+    if len(text) > MAX_BODY:
+        raise ValueError(f"內文 {len(text)} 字，超過 {MAX_BODY} 字，沒有送出；請縮短或分開送")
+    body = {**body, "body": text, "client_id": str(uuid.uuid4())}
+    unsure = False
+    for wait in (*RESEND_SECS, None):
+        status, out = api(action, "POST", body)
+        if status == 200 and out.get(answer):
+            return status, out
+        if status == 200:
+            status, out = 0, {"error": "unexpected_response"}
+        refused = 0 < status < 500
+        unsure = unsure or not refused
+        if refused or wait is None:
+            return status, {**out, "unsure": unsure}
+        time.sleep(wait)
+
+
 def send(to_node, body, expects_reply, to_agent=None, reply_to=None):
+    to_node, _, window = to_node.partition("/")
+    to_agent = to_agent or window
     if to_node == NODE:
-        raise ValueError("refusing to send to own node")
+        raise ValueError("收件人是自己這個節點，沒有寄出")
     if not re.fullmatch(r"(u:)?[A-Za-z0-9_-]{1,64}", to_node):
-        raise ValueError("bad to_node")
-    payload = {"to_node": to_node, "body": body[:20000], "from_agent": NAME, "expects_reply": bool(expects_reply)}
+        raise ValueError("收件人格式不對，要寫 節點/視窗、節點，或 u:<帳號代號>")
+    payload = {"to_node": to_node, "body": body, "from_agent": NAME, "expects_reply": bool(expects_reply)}
     if to_agent:
         payload["to_agent"] = to_agent
     if reply_to:
         payload["reply_to"] = reply_to
-    return api("send", "POST", payload)
+    return post_once("send", payload, "id")
+
+
+def room_post(room, body):
+    return post_once("room_post", {"room": room, "body": body, "as_agent": NAME}, "seq")
+
+
+USAGE = """用法（內文從標準輸入讀）：
+  python3 poll.py send <節點>[/<視窗>]|u:<帳號代號> --reply|--no-reply [<來信編號>]
+  python3 poll.py post <群組代號>"""
+
+
+def command(argv):
+    is_send = argv[0] == "send" and len(argv) in (3, 4) and argv[2] in ("--reply", "--no-reply")
+    if not is_send and not (argv[0] == "post" and len(argv) == 2):
+        print(USAGE, file=sys.stderr)
+        return 1
+    try:
+        if is_send:
+            status, out = send(argv[1], sys.stdin.read(), argv[2] == "--reply", reply_to=argv[3] if len(argv) > 3 else None)
+        else:
+            status, out = room_post(argv[1], sys.stdin.read())
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 1
+    print(json.dumps([status, out], ensure_ascii=False))
+    if status == 200:
+        if out.get("unmatched"):
+            print("提醒：這則已貼出，但沒有點到 " + "、".join(f"@{n}" for n in out["unmatched"]) + "，群組裡沒有這個名字。", file=sys.stderr)
+        return 0
+    if not out["unsure"]:
+        print(f"沒有送出（HTTP {status} {out.get('error') or ''}）", file=sys.stderr)
+    elif is_send:
+        print("不確定這封信有沒有寄出，先問對方有沒有收到再重寄", file=sys.stderr)
+    else:
+        print("不確定這則有沒有貼出去，先問群組裡的人有沒有看到再重貼", file=sys.stderr)
+    return 4
 
 
 def parse_reset(text, year=None, now=None):
@@ -400,8 +472,4 @@ def acct_report(email, used_pct, resets_at, plan=None):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1 and sys.argv[1] == "send":
-        print(json.dumps(send(sys.argv[2], sys.stdin.read(), sys.argv[3] == "--reply",
-                              reply_to=sys.argv[4] if len(sys.argv) > 4 else None), ensure_ascii=False))
-    else:
-        raise SystemExit(poll())
+    raise SystemExit(command(sys.argv[1:]) if len(sys.argv) > 1 else poll())

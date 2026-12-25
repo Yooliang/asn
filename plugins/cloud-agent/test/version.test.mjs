@@ -32,7 +32,8 @@ test('範本主版號不一致或比目前主版號新時，守門講得出來',
 test('發版改主版號（用發版腳本真正改版號的函式）：範本、文件與版本檔不用跟著動，守門仍綠', () => {
   const texts = Object.fromEntries(Object.entries(FILES).map(([k, rel]) => [k, read(rel)]))
   const before = buildAll()
-  for (const next of ['0.3.53', '0.4.0', '1.0.0']) {
+  const [major, minor, patch] = packageVersion().split('.').map(Number)
+  for (const next of [`${major}.${minor}.${patch + 1}`, `${major}.${minor + 1}.0`, `${major + 1}.0.0`]) {
     const bumped = writeVersions(texts, next)
     assert.equal(JSON.parse(bumped.packageJson).version, next)
     assert.deepEqual(versionProblems(templateTexts(), JSON.parse(bumped.packageJson).version), [], next)

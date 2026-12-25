@@ -102,7 +102,7 @@ function presence() {
   } catch {}
   return { status: 'idle' }
 }
-const ASN_VERSION = '0.3.52'
+const ASN_VERSION = '0.4.16'
 let latestVersion = null, presenceWarned = false
 const verParts = v => /^\d+\.\d+\.\d+$/.test(v ?? '') ? v.split('.').map(Number) : null
 async function asnPresence() {
@@ -130,19 +130,27 @@ async function roster() {
   await register(agents)
 }
 
+const partnerFile = path.join(cfg.home, 'partner.json')
+function savedPartnerId() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(partnerFile, 'utf8'))
+    return saved.node === cfg.node ? saved.partner_id : null
+  } catch { return null }
+}
 let registered = false, registerWarned = false
 async function register(agents) {
   if (registered) return
   try {
-    const windows = []
+    const windows = [], known = agents.length === 1 ? savedPartnerId() : null
     for (const { name, engine } of agents) {
       const claim_key = crypto.createHash('sha256').update(`${cfg.node}/${name}`).digest('hex').slice(0, 32)
-      const { partner_id } = await api('partner_claim', { method: 'POST', body: { claim_key, engine } })
+      const { partner_id } = known ? { partner_id: known } : await api('partner_claim', { method: 'POST', body: { claim_key, engine } })
       windows.push({ name, partner_id, engine })
     }
     const res = await api('partner_sync', { method: 'POST', body: { windows } })
     registered = true
     const bad = [...(res?.dropped ?? []), ...(res?.refused ?? [])]
+    if (!res.dropped?.length) writeAtomic(partnerFile, JSON.stringify({ node: cfg.node, partner_id: windows.length === 1 && !res.refused?.length ? windows[0].partner_id : null }))
     log(bad.length ? `partner register rejected（名單上不會出現，請告訴人）: ${JSON.stringify(bad)}` : `partner ids ready: ${windows.map(w => w.name).join('、')}`)
   } catch (e) {
     if (!registerWarned) log(`partner register failed: ${e.message}`)
