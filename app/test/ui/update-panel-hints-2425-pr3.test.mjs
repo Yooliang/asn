@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import { AsnReleaseLog, AsnUpdatePanel, PLAY_ITEMS, updateItems } from '../../ui/parts/update-panel.mjs'
 import { GuideDoc } from '../../ui/lib/settings/guide-doc.mjs'
 import { LOADING_TEXT, UNREADABLE_TEXT } from '../../ui/lib/update/releases.mjs'
-import { PLAY_LATEST_TEXT, PLAY_NOTICE_NOT_AUTO } from '../../ui/lib/update/play-update.mjs'
+import { PLAY_LATEST_TEXT, PLAY_UNKNOWN_TEXT } from '../../ui/lib/update/play-update.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 
@@ -43,7 +43,7 @@ test('#2425 手機的 Play 更新提示：最新走 ok、其餘說明走 AsnNote
   const m = mountComponent(AsnUpdatePanel, { items: PLAY_ITEMS, layout: 'stack', play: { kind: 'latest' } })
   try { assert.equal(m.find('p.asn-status.k-ok').textContent, PLAY_LATEST_TEXT) } finally { m.unmount() }
   const n = mountComponent(AsnUpdatePanel, { items: PLAY_ITEMS, layout: 'stack', play: { kind: 'unknown' } })
-  try { assert.equal(n.find('p.asn-note').textContent, PLAY_NOTICE_NOT_AUTO) } finally { n.unmount() }
+  try { assert.equal(n.find('p.asn-note').textContent, PLAY_UNKNOWN_TEXT) } finally { n.unmount() }
 })
 
 test('#2425 指引文件的提醒區塊走 AsnNote，舊的 g-note 規則已清掉', () => {
