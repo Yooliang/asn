@@ -201,13 +201,9 @@ pub struct SysAlertState {
     dirty: bool,
     save_warned: bool,
     last_read: Option<u64>,
-    /// 上次讀成功時告警檔的（修改時間, 大小）；沒變就不重讀
     last_sig: Option<(Option<std::time::SystemTime>, u64)>,
-    /// 後台回 429 後，到這個時間前不再送
-    hold_until: u64,
-    /// 最近一小時內送出的時間（本機限速用）
-    sent_at: Vec<u64>,
-    /// 每一則 log 只記一次的鍵（記憶體）
+    pub(super) hold_until: u64,
+    pub(super) sent_at: Vec<u64>,
     told: AlertKeySet,
     health: Arc<SysAlertHealth>,
 }
