@@ -140,24 +140,18 @@ pub fn load_or_create_device_id(data_dir: &Path) -> Result<String, String> {
     Ok(id)
 }
 
-/// 檔案權限只給本人（Windows 用 icacls 拿掉繼承、只授權目前使用者；其他系統 0600）。回是否成功
 fn restrict_file(path: &Path) -> bool {
     #[cfg(windows)]
     {
         use crate::nowin::NoWindow;
-        let user = std::env::var("USERNAME").unwrap_or_default();
-        if user.is_empty() {
+        let Some(who) = crate::private_fs::windows_account() else {
             return false;
-        }
-        let who = match std::env::var("USERDOMAIN") {
-            Ok(d) if !d.is_empty() => format!("{d}\\{user}:F"),
-            _ => format!("{user}:F"),
         };
         std::process::Command::new("icacls")
             .no_window()
             .arg(path)
             .args(["/inheritance:r", "/grant:r"])
-            .arg(who)
+            .arg(format!("{who}:F"))
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .status()
@@ -616,11 +610,8 @@ pub async fn update_remote_status(app: State<'_, App>, auth: State<'_, AuthState
 
 #[tauri::command]
 pub async fn auth_bind(app: State<'_, App>, auth: State<'_, AuthState>, handle: AppHandle, reopen: Option<bool>) -> Result<BindOutcome, String> {
-    let out = bind_this(&app, &auth).await;
-    if reopen == Some(true) && switch::back_to_login(&app.data_dir, &auth, &out) {
-        switch::reopen_at_login(&app, &handle).await;
-    }
-    let out = out?;
+    let bound = bind_this(&app, &auth).await;
+    let out = switch::settle(&app.data_dir, &auth, bound, reopen, || switch::reopen_at_login(&app, &handle)).await?;
     if out.state != "created" {
         return Ok(out);
     }

@@ -4,6 +4,7 @@ use crate::{identity, App};
 use crate::settings::atomic;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
@@ -67,6 +68,13 @@ pub fn back_to_login(data_dir: &Path, auth: &AuthState, out: &Result<BindOutcome
         Ok(o) => o.state == "other_account",
         Err(_) => held(data_dir, auth),
     }
+}
+
+pub async fn settle<F: Future<Output = ()>>(data_dir: &Path, auth: &AuthState, bound: Result<BindOutcome, String>, reopen: Option<bool>, reopen_at_login: impl FnOnce() -> F) -> Result<BindOutcome, String> {
+    if reopen == Some(true) && back_to_login(data_dir, auth, &bound) {
+        reopen_at_login().await;
+    }
+    bound
 }
 
 fn last_is_other(data_dir: &Path, who: &str) -> bool {
