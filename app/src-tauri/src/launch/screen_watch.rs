@@ -28,7 +28,6 @@ const SLOW_MS: u64 = 60_000;
 /// 所有視窗加起來，一分鐘最多讀幾次
 const MAX_READS_PER_MIN: u32 = 30;
 const MINUTE_MS: u64 = 60_000;
-/// 幾扇視窗在這段時間內都讀失敗，就請終端服務監看馬上重看一次（#1887）：一扇失敗常是那扇自己的事，兩扇以上多半是服務出問題
 const WAKE_WINDOWS: usize = 2;
 const WAKE_WITHIN_MS: u64 = 60_000;
 const WAKE_COOLDOWN_MS: u64 = 60_000;
