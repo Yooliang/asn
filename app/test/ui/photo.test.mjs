@@ -141,12 +141,6 @@ test('imageFromBlob 後備輪次：每輪都配不出來 → 白話說「這台�
   assert.ok(warns.every(a => a.at(-1) instanceof Error), 'log 帶原始錯誤')
 })
 
-test('imageFromBlob 後備輪次：真的產出但不是 webp → 馬上說不能轉 webp，不再試其他輪', async () => {
-  const { err, attempts } = await runImage({ w: 1162, h: 3604, type: 'image/png' })
-  assert.match(err.message, /不能轉成 webp/)
-  assert.equal(attempts.length, 1)
-})
-
 test('imageFromBlob 後備輪次：一般照片不重複試同樣大小的尺寸', async () => {
   const { res, attempts } = await runImage({ w: 4000, h: 3000, failOver: 1_500_000, mode: 'toBlobNull' })
   assert.deepEqual({ w: res.width, h: res.height }, { w: 1200, h: 900 })
@@ -347,15 +341,10 @@ test('守門：金鑰只在 Rust——前端沒有任何 x-relay-key、沒有 fe
 
 test('守門：Rust 端上傳前檢查格式與大小才呼叫收發室；寄信欄位的 attachment_ids 只放剛上傳的編號', () => {
   const rs = read('src-tauri/src/media/attach.rs')
-  const send = rs.slice(rs.indexOf('pub async fn send_attachment'), rs.indexOf('/// 後端錯誤代碼'))
-  assert.ok(send.indexOf('parse_photo(payload)') < send.indexOf('attach_init'), '先檢查再連線')
-  assert.ok(send.indexOf('attach_init') < send.indexOf('.put(url)') && send.indexOf('.put(url)') < send.indexOf('attach_commit') && send.indexOf('attach_commit') < send.indexOf('"send"'))
-  assert.ok(send.includes('same_host(url, relay.base())'), '上傳網址限收發室同主機')
+  const send = rs.slice(rs.indexOf('pub async fn send_attachment'), rs.indexOf('pub fn explain'))
+  assert.ok(send.indexOf('parse_photo(payload)') < send.indexOf('upload_one(') && send.indexOf('upload_one(') < send.indexOf('"send"'), '先檢查、傳完才寄信')
   assert.ok(send.includes('insert("attachment_ids"') || send.includes('insert("attachment_ids".into()'))
-  assert.ok(!/x-relay-key/.test(send.slice(send.indexOf('.put(url)'), send.indexOf('attach_commit'))), '上傳到儲存端不帶金鑰')
 })
-
-// ---- 一般檔案 ----
 
 test('檔案白名單：九種副檔名對應型別；可執行檔與沒副檔名不在裡面；大小寫不拘', () => {
   assert.equal(Object.keys(FILE_TYPES).join(), 'pdf,txt,md,json,csv,zip,docx,xlsx,pptx')

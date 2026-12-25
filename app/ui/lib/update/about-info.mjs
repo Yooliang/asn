@@ -18,7 +18,7 @@ export const ABOUT_ITEMS = [
 export const ABOUT_LINKS = ABOUT_ITEMS.filter(i => i.kind === 'link')
 export const ABOUT_URLS = ABOUT_LINKS.map(l => l.url)
 
-export const ABOUT_LOG_VIEWER = Object.freeze({ desktop: true, mobile: false })
+export const ABOUT_LOG_VIEWER = Object.freeze({ desktop: true, mobile: false, web: false })
 
 export const isAboutUrl = url => ABOUT_URLS.includes(url) || ABOUT_URLS.some(u => url === u.replace(SITE, 'https://asnmessenger.web.app'))
 

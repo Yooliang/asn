@@ -67,12 +67,21 @@ pub(super) fn open_in_file_manager(path: &Path) -> Result<(), String> {
     open_with_system(path)
 }
 
+#[cfg(any(windows, test))]
+pub(super) fn explorer_arg(path: &Path) -> std::ffi::OsString {
+    let mut quoted = std::ffi::OsString::from("\"");
+    quoted.push(path);
+    quoted.push("\"");
+    quoted
+}
+
 #[cfg(desktop)]
 pub(super) fn open_with_system(path: &Path) -> Result<(), String> {
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt as _;
         std::process::Command::new("explorer")
-            .arg(path)
+            .raw_arg(explorer_arg(path))
             .spawn()
             .map(|_| ())
             .map_err(|e| e.to_string())

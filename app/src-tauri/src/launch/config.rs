@@ -37,7 +37,7 @@ pub fn valid_partner_name(name: &str) -> bool {
 }
 
 pub fn canonical_launch_cwd(p: &str) -> Result<PathBuf, String> {
-    let resolved = PathBuf::from(p);
+    let resolved = PathBuf::from(super::local::strip_verbatim_prefix(p));
     let resolved = if resolved.is_absolute() {
         resolved
     } else {
@@ -256,7 +256,8 @@ pub fn child_env() -> ChildEnv {
     child_env_from(crate::appimage::vars().into_iter())
 }
 
-const CLAUDE_KEPT: [&str; 3] = ["CLAUDE_CONFIG_DIR", crate::compact_window::ENV_NAME, "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN"];
+const CLAUDE_SET: [&str; 2] = ["CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN", "CLAUDE_CODE_DISABLE_AGENT_VIEW"];
+const CLAUDE_KEPT: [&str; 4] = ["CLAUDE_CONFIG_DIR", crate::compact_window::ENV_NAME, CLAUDE_SET[0], CLAUDE_SET[1]];
 
 pub fn env_filtered_out(name: &str) -> bool {
     let u = name.to_ascii_uppercase();
@@ -265,8 +266,10 @@ pub fn env_filtered_out(name: &str) -> bool {
 
 pub fn child_env_from(vars: impl Iterator<Item = (String, String)>) -> ChildEnv {
     let mut out: ChildEnv = vars.filter(|(k, _)| !env_filtered_out(k) && !k.to_ascii_uppercase().starts_with("WEZTERM_")).collect();
-    if !out.keys().any(|k| k.eq_ignore_ascii_case("CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN")) {
-        out.insert("CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN".into(), "1".into());
+    for var in CLAUDE_SET {
+        if !out.keys().any(|k| k.eq_ignore_ascii_case(var)) {
+            out.insert(var.into(), "1".into());
+        }
     }
     crate::envc::mirror(&mut out);
     out
@@ -369,7 +372,7 @@ mod child_env_tests {
         let env = child_env_from(vars.iter().map(|(k, v)| (k.to_string(), v.to_string())));
         let mut keys: Vec<_> = env.keys().cloned().collect();
         keys.sort();
-        assert_eq!(keys, ["CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN", "CLAUDE_CONFIG_DIR", "PATH", "WT_SESSION", "claude_code_auto_compact_window"]);
+        assert_eq!(keys, ["CLAUDE_CODE_DISABLE_AGENT_VIEW", "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN", "CLAUDE_CONFIG_DIR", "PATH", "WT_SESSION", "claude_code_auto_compact_window"]);
         assert!(!env_filtered_out(crate::compact_window::ENV_NAME));
     }
 
@@ -379,7 +382,7 @@ mod child_env_tests {
         let env = child_env_from(vars.iter().map(|(k, v)| (k.to_string(), v.to_string())));
         let mut keys: Vec<_> = env.keys().cloned().collect();
         keys.sort();
-        assert_eq!(keys, ["ASN_RELAY_ID", "ASN_RELAY_URL", "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN", "IRORI_RELAY_ID", "IRORI_RELAY_URL", "PATH"]);
+        assert_eq!(keys, ["ASN_RELAY_ID", "ASN_RELAY_URL", "CLAUDE_CODE_DISABLE_AGENT_VIEW", "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN", "IRORI_RELAY_ID", "IRORI_RELAY_URL", "PATH"]);
         assert_eq!(env["IRORI_RELAY_ID"], "N");
         assert_eq!(env["ASN_RELAY_URL"], "http://127.0.0.1:1");
     }
@@ -392,6 +395,13 @@ mod child_env_tests {
         let env = child_env_from(vars.iter().map(|(k, v)| (k.to_string(), v.to_string())));
         assert_eq!(env["claude_code_disable_alternate_screen"], "0");
         assert!(!env.contains_key("CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN"));
+    }
+
+    #[test]
+    fn 按向左鍵不會把整段對話搬到背景_使用者自己設的值照留() {
+        let of = |vars: &[(&str, &str)]| child_env_from(vars.iter().map(|(k, v)| (k.to_string(), v.to_string())));
+        assert_eq!(of(&[("PATH", "p")])["CLAUDE_CODE_DISABLE_AGENT_VIEW"], "1");
+        assert_eq!(of(&[("CLAUDE_CODE_DISABLE_AGENT_VIEW", "0")])["CLAUDE_CODE_DISABLE_AGENT_VIEW"], "0");
     }
 
     #[test]
@@ -445,7 +455,7 @@ mod child_env_tests {
         let env = super::super::win_term::term_env(base, &[]);
         let mut keys: Vec<_> = env.keys().cloned().collect();
         keys.sort();
-        assert_eq!(keys, ["CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN", "PATH"]);
+        assert_eq!(keys, ["CLAUDE_CODE_DISABLE_AGENT_VIEW", "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN", "PATH"]);
     }
 
     #[test]

@@ -210,7 +210,7 @@ fn apply_real_inner(args: &mut Vec<String>, command: &str, name: &str, cwd: &str
     let candidates = crate::bridge::engines::codex_state::read_name_index_checked(&home)
         .map(|(_, by_name)| by_name.get(name).cloned().unwrap_or_default())
         .map_err(|e| e.to_string());
-    let locked = crate::bridge::engines::codex_state::locked_thread_ids(&home, !cfg!(windows));
+    let locked = crate::bridge::engines::codex_state::locked_thread_ids(&home, false);
     let log = |m: String| elog!("{m}");
     let mut open = || -> Result<Box<dyn Server>, String> {
         let l = real_launch(env, cwd)?;

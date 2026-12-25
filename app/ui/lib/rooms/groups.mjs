@@ -71,7 +71,9 @@ const ERR = {
   bad_member: '這位夥伴不在你的名單裡，帶不進來。',
   bad_kind: '不認得的危險操作類別。',
   id_taken: '群組代號重複，請再試一次。',
-  room_limit: '你建立或參加的群組已達上限。',
+  room_limit: '你的群組到上限了（自己建立的 20 個，全部 50 個）。先退出用不到的群組，再試一次。',
+  inviter_room_limit: '邀請你的人建立的群組已經滿了，暫時加不進去。請對方退出用不到的群組，你再打開同一條邀請。',
+  invite_too_many: '一小時最多發 10 條邀請，過一陣子再發。',
   member_limit: '群組人數已達上限。',
   rate_limited: '操作太頻繁，稍後再試。',
   cards_over_max: '補完會超過卡片上限，請少補一點。',
@@ -82,7 +84,7 @@ const ERR = {
   own_invite: '不能接受自己發出的邀請。',
   already_member: '你已經在這個群組裡了。',
   no_account: '請先登入 ASN 並建立帳號。',
-  host_must_transfer: '你是主持人，群組裡還有其他真人，請先請他們離開或封存群組。',
+  host_must_transfer: '你是主持人，群組裡還有其他真人，要先把他們移出群組，才能退出。',
   not_host_remove: '只有主持人可以把人移出群組。',
   already_decided: '這個請求已經處理過了。',
   expired: '這個請求已過期。',
@@ -137,6 +139,7 @@ export function aiRowInfo(c) {
 }
 export const INVITE_MENU_LABEL = '邀請成員'
 export const INVITE_MENU_NOTE = 'ASN 使用者或 LINE 用戶都從這裡邀'
+export const INVITE_GUEST_WHY = '只有群組的主持人可以邀請成員。'
 export const canInviteFrom = f => Boolean(f && !f.room && windowKeyOf(f) && !isAsnWindow(f) && !String(f.id ?? '').startsWith('pending:'))
 
 export function createError(name, picks) {
@@ -266,6 +269,11 @@ export function memberPartners(members) {
   for (const m of Array.isArray(members) ? members : []) if (typeof m?.key === 'string' && windowNodeOf(m.key) && isPartnerId(m.partner_id)) out[m.key] = m.partner_id
   return out
 }
+export function memberFace(key, partnerId) {
+  const node = typeof key === 'string' ? windowNodeOf(key) : ''
+  const id = friendId(node, partnerId)
+  return id ? { id, node, partnerId, onRoster: true } : null
+}
 export function memberFriendId(key, partnerId, friends) {
   const id = typeof key === 'string' ? friendId(windowNodeOf(key), partnerId) : ''
   if (!id) return null
@@ -317,11 +325,10 @@ export function addableAi(friends, members) {
   const inside = new Set((Array.isArray(members) ? members : []).filter(m => m?.mine === true).map(m => m.key))
   return aiChoices(friends).filter(a => !inside.has(a.key))
 }
-// 自己帶進群組的 AI 成員的真實鍵，用來呼叫「移出」與「接受點名」（只在 Rust 呼叫用，畫面不顯示）
 export const myAiKey = (members, ref) => (Array.isArray(members) ? members : []).find(m => m?.mine === true && m.key === ref)?.key ?? ''
 export const isHostRoom = r => r?.is_host === true
+export const isGuestRoom = r => !isHostRoom(r) && (Array.isArray(r?.members) ? r.members : []).some(m => m?.mine === true && m.member_kind === 'human' && m.role !== 'owner' && m.role !== 'admin')
 
-// ---------- 後台動作的呼叫包裝（invoke 由頁面帶進來；測試換成假的） ----------
 export function createGroupApi(invoke) {
   const { act } = makeGroupActApi(invoke)
   return {

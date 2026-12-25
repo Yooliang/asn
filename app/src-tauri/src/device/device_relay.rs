@@ -75,7 +75,7 @@ impl Refuse {
             Refuse::UnknownPhone | Refuse::KeyChanged | Refuse::NotAllowed => NOT_ALLOWED_TEXT,
             Refuse::BadSignature => "要求的簽章驗不過，這台電腦沒有開始登入",
             Refuse::Bad(why) => why,
-            Refuse::Expired => "要求已經過期，請在手機上重新發起",
+            Refuse::Expired => "要求已經過期，請在手機上重新發起。重來還是這樣，就是手機或這台電腦的時間不準，請打開系統設定的「自動設定時間」",
             Refuse::Replayed => "這個要求已經處理過了",
         }
     }
