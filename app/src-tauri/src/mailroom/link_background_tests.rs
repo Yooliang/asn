@@ -121,7 +121,7 @@ async fn _6225_手機_回前景換新憑證立刻重連_補漏排在新的下行
     rig.relay.set_foreground(false);
     next(&mut s.gone).await;
     rig.relay.set_foreground(true);
-    assert_eq!(opened(&mut s).await, "asn-link.v1, tok-2", "凍住時計時不準，舊憑證不沿用");
+    assert_eq!(opened(&mut s).await, "asn-link.v1, tok-2", "回前景換一張新憑證");
     let mut got = vec![];
     while got.last() != Some(&scoped("mail")) {
         got.push(next(&mut rings).await);
@@ -181,7 +181,7 @@ fn _6225_斷線重連的等待有抖動_一百台散開_後台沒開放的不提
 
 #[tokio::test]
 async fn _6225_穩定連線斷掉_真的照抖動後的時間才重連() {
-    let mut s = server(vec![token("tok-1")], |nth, heard| if nth == 1 && heard.is_some() { vec![Do::Close(1001)] } else { vec![] }).await;
+    let mut s = server(tokens(3), |nth, heard| if nth == 1 && heard.is_some() { vec![Do::Close(1001)] } else { vec![] }).await;
     let _rig = rig(&s.base, on(), Pace { steady: Duration::ZERO, dropped: Duration::from_millis(800), jitter: || 50, ..pace() });
     opened(&mut s).await;
     let t0 = std::time::Instant::now();

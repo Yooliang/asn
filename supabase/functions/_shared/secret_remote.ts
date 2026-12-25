@@ -112,7 +112,7 @@ export async function handleSecretAction(deps: LaunchDeps, me: { id: string }, a
         p_node: me.id, p_pub: req.pub, p_program: req.program, p_purpose: req.purpose, p_ttl_seconds: req.ttl,
       });
     if (isReply(r)) return r;
-    for (const t of Array.isArray(r.data?.bell_topics) ? r.data.bell_topics : []) if (typeof t === "string") await deps.ring(t);
+    for (const t of Array.isArray(r.data?.bell_topics) ? r.data.bell_topics : []) if (typeof t === "string") await deps.ring(t, {}, { cmd: "secret_req" });
     return { status: 200, body: { id: r.data.id, expires_at: r.data.expires_at, seconds_left: r.data.seconds_left } };
   }
   if (action === "secret_fetch") {
