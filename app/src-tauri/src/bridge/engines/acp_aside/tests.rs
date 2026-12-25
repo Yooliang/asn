@@ -1,0 +1,80 @@
+use super::*;
+use serde_json::json;
+
+fn say(t: &mut Talk, prompt: &str, text: &str) {
+    t.heard(&json!({ "update": { "content": { "text": text } }, "_meta": { "promptId": prompt } }));
+}
+fn running(t: &mut Talk, prompt: &str, text: &str) -> Vec<Aside> {
+    t.note("_x.ai/queue/changed", &json!({ "runningPromptId": prompt, "runningText": text }))
+}
+fn event(t: &mut Talk, v: Value) -> Vec<Aside> {
+    t.note("_x.ai/session_notification", &json!({ "update": v }))
+}
+fn done(t: &mut Talk, prompt: &str) -> Vec<Aside> {
+    event(t, json!({ "sessionUpdate": "turn_completed", "prompt_id": prompt }))
+}
+fn started(task: &str, during: Option<&str>) -> Vec<Aside> {
+    vec![Aside::Started { task: task.into(), during: during.map(String::from) }]
+}
+
+#[test]
+fn 三種自己開的輪_都認得是哪件背景工作() {
+    for (prompt, text) in [("task-completed-T1", ""), ("subagent-completed-T1", ""), ("notifications-x", "<monitor-event task_id=\"T1\">\n[盯] 第一行")] {
+        let mut t = Talk::default();
+        assert_eq!(running(&mut t, prompt, text), [Aside::Running(Some("T1".into()))]);
+        assert_eq!(running(&mut t, prompt, text), [], "同一輪重複通知不算");
+        say(&mut t, prompt, "做完");
+        say(&mut t, prompt, "了");
+        assert_eq!(done(&mut t, prompt), [Aside::Said { task: "T1".into(), text: "做完了".into() }, Aside::Running(None)]);
+        assert_eq!(done(&mut t, prompt), []);
+    }
+}
+
+#[test]
+fn 自己送的那一輪只拿自己的字_插話的留給它結束時() {
+    let mut t = Talk::default();
+    running(&mut t, "task-completed-T1", "");
+    say(&mut t, "task-completed-T1", "插話");
+    t.begin();
+    running(&mut t, "own", "問");
+    say(&mut t, "own", "答");
+    assert_eq!(done(&mut t, "own"), []);
+    assert_eq!(t.take_own(Some("own")), "答");
+    assert_eq!(done(&mut t, "task-completed-T1")[0], Aside::Said { task: "T1".into(), text: "插話".into() });
+}
+
+#[test]
+fn 沒帶編號的程式_照舊整段拿_上一輪沒拿的不留到下一輪() {
+    let mut t = Talk::default();
+    say(&mut t, "", "前一輪");
+    t.begin();
+    say(&mut t, "", "甲");
+    say(&mut t, "", "乙");
+    assert_eq!(t.take_own(None), "甲乙");
+    say(&mut t, "", "丙");
+    assert_eq!(t.take_own(Some("own")), "丙");
+}
+
+#[test]
+fn 背景裡再開背景_算在原來那件上_分身的父輪認得出來() {
+    let mut t = Talk::default();
+    running(&mut t, "own", "問");
+    assert_eq!(t.note("_x.ai/task_backgrounded", &json!({ "update": { "sessionUpdate": "task_backgrounded", "task_id": "T1" } })), started("T1", None));
+    assert_eq!(event(&mut t, json!({ "sessionUpdate": "subagent_spawned", "subagent_id": "S1", "parent_prompt_id": "own" })), started("S1", None));
+    assert_eq!(event(&mut t, json!({ "sessionUpdate": "subagent_spawned", "subagent_id": "S2" })), []);
+    running(&mut t, "task-completed-T1", "");
+    assert_eq!(t.note("_x.ai/task_backgrounded", &json!({ "update": { "sessionUpdate": "task_backgrounded", "task_id": "T2" } })), started("T2", Some("T1")));
+    assert_eq!(event(&mut t, json!({ "sessionUpdate": "subagent_spawned", "subagent_id": "S3", "parent_prompt_id": "task-completed-T1" })), started("S3", Some("T1")));
+    assert_eq!(t.note("_x.ai/scheduled_task_fired", &json!({ "update": { "sessionUpdate": "scheduled_task_fired", "task_id": "D1", "subagent_id": "S4" } })), started("S4", Some("D1")));
+}
+
+#[test]
+fn 接回對話時重報的定時_不算在剛好來的那封信上() {
+    let mut t = Talk::default();
+    let created = json!({ "update": { "sessionUpdate": "scheduled_task_created", "task_id": "D1" } });
+    running(&mut t, "own", "別人的信");
+    assert_eq!(t.note("_x.ai/scheduled_task_created", &created), []);
+    t.acted(&json!({ "sessionUpdate": "tool_call_update", "rawInput": { "variant": "SchedulerCreate" } }));
+    assert_eq!(t.note("_x.ai/scheduled_task_created", &created), started("D1", None));
+    assert_eq!(t.note("_x.ai/scheduled_task_created", &created), []);
+}

@@ -62,6 +62,17 @@ const ask = (sessionId, toolCall) => new Promise(resolve => {
 })
 
 let planning = false
+const say = (sessionId, promptId, text) => out({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }, _meta: { promptId } } })
+const running = (sessionId, runningPromptId, runningText = '') => out({ method: '_x.ai/queue/changed', params: { sessionId, entries: [], runningPromptId, runningText } })
+async function background(sessionId, task, file) {
+  out({ method: '_x.ai/task_backgrounded', params: { sessionId, update: { sessionUpdate: 'task_backgrounded', task_id: task } } })
+  while (!fs.existsSync(file)) await new Promise(r => setTimeout(r, 20))
+  const own = `task-completed-${task}`
+  running(sessionId, own)
+  say(sessionId, own, `${task}的`)
+  say(sessionId, own, '結果')
+  out({ method: '_x.ai/session_notification', params: { sessionId, update: { sessionUpdate: 'turn_completed', prompt_id: own } } })
+}
 const askPlan = (sessionId, planContent) => new Promise(resolve => {
   const id = nextReq++
   waiters.set(id, resolve)
@@ -84,6 +95,12 @@ async function prompt(m) {
   }
   let t
   if (/@@SLEEP/.test(body)) return
+  const promptId = `own-${m.id}`
+  const t0 = /@@(BG|LATE)\s/.test(body)
+  if ((t = /@@BG\s+([^\s=]+)=(\S+)/.exec(body))) {
+    running(sid, promptId)
+    void background(sid, t[1], t[2])
+  }
   if (/@@UP502/.test(body)) return out({ id: m.id, error: { code: -32603, message: 'API error (attempt 1): request failed (code 502): HTML response' } })
   if (/@@NET/.test(body)) return out({ id: m.id, error: { code: -32603, message: 'request failed: Post "https://example.googleapis.com/v1:stream": read tcp 192.168.0.101:5->1.2.3.4:443: wsarecv: A connection attempt failed' } })
   if ((t = /@@GATE\s+(\S+)/.exec(body))) while (!fs.existsSync(t[1])) await new Promise(r => setTimeout(r, 20))
@@ -105,6 +122,8 @@ async function prompt(m) {
   const reply = `收到：${body.replace(/^\[RELAY 來信\][^\n]*\n?/, '').replace(/^寄件人：[^\n]*\n?/, '').replace(/^【要回信】[^\n]*\n?/, '').trim().slice(0, 60)} [${[`第${n}輪`, results.join(','), text.includes('背景工作者') ? '含說明' : '', text.includes('下一任') ? '接班' : '', curModel ? `模型=${curModel}` : ''].filter(Boolean).join(' ')}]${introOf(text)}`
   const usage = (process.env.FAKE_ACP_USAGE || '').split(',').map(Number)
   if (usage.length === 2 && usage.every(Number.isFinite)) out({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'usage_update', used: usage[0], size: usage[1] } } })
-  out({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: reply } } } })
-  out({ id: m.id, result: { stopReason: 'end_turn' } })
+  if (/@@LATE\s/.test(body)) await new Promise(r => setTimeout(r, 600))
+  if (t0) say(sid, promptId, reply)
+  else out({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: reply } } } })
+  out({ id: m.id, result: { stopReason: 'end_turn', ...(t0 ? { _meta: { promptId } } : {}) } })
 }

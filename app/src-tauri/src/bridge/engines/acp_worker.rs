@@ -45,6 +45,7 @@ pub trait Guard: Send + Sync {
     fn ask_permission(&self, info: Req) -> BoxFut<'static, bool>;
     fn check_tool(&self, info: &Req, state: &str, full_access: bool, brain: Option<&std::path::Path>) -> Result<(), String>;
     fn ask_plan(&self, plan: String) -> BoxFut<'static, bool>;
+    fn aside(&self, a: super::acp_aside::Aside);
 }
 
 pub use super::acp_client::ContextRead;
@@ -212,6 +213,7 @@ struct St {
     starting: bool,
     running: bool,
     running_job: Option<Job>,
+    asides: aside::Asides,
     queue: VecDeque<Job>,
     need_preamble: bool,
     stopping: bool,
@@ -292,6 +294,7 @@ impl Worker {
                 starting: false,
                 running: false,
                 running_job: None,
+                asides: Default::default(),
                 queue: VecDeque::new(),
                 need_preamble: need,
                 stopping: false,
@@ -676,6 +679,7 @@ mod context_tests;
 mod fail_notice;
 mod turn_run;
 mod perm_guard;
+mod aside;
 #[allow(unused_imports)]
 use self::perm_guard::{WorkerGuard};
 pub use self::perm_guard::{PLAN, PLAN_SUMMARY};
