@@ -88,8 +88,7 @@ async fn 送到後台才失敗的不在這裡重試_只送一次() {
     assert_eq!(hits.load(Ordering::SeqCst), 1);
 }
 
-/// 假後端：第一個連線收完請求就掐斷（請求已送達、回應讀失敗），之後的連線回 200 {"id":"m1"}；回傳每個連線收到的請求原文
-fn flaky_server(first_status: Option<u16>) -> (u16, std::sync::Arc<Mutex<Vec<String>>>) {
+pub(super) fn flaky_server(first_status: Option<u16>) -> (u16, std::sync::Arc<Mutex<Vec<String>>>) {
     let seen = std::sync::Arc::new(Mutex::new(Vec::<String>::new()));
     let s2 = seen.clone();
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -111,11 +110,11 @@ fn flaky_server(first_status: Option<u16>) -> (u16, std::sync::Arc<Mutex<Vec<Str
     });
     (port, seen)
 }
-fn client_id_of(req: &str) -> Option<String> {
+pub(super) fn client_id_of(req: &str) -> Option<String> {
     let i = req.find("\"client_id\":\"")? + 13;
     Some(req[i..i + 36].to_string())
 }
-static FAST_RETRY: [u64; 3] = [10, 10, 10];
+pub(super) static FAST_RETRY: [u64; 3] = [10, 10, 10];
 
 #[tokio::test]
 async fn 寄信_回應讀失敗_沿用同一個client_id重試_收到第一次的結果() {
@@ -128,22 +127,6 @@ async fn 寄信_回應讀失敗_沿用同一個client_id重試_收到第一次�
     assert_eq!(a, b, "同一次寄信的重試沿用同一個 client_id");
     assert_eq!(a.len(), 36);
     assert_eq!(a.as_bytes()[14], b'4', "第 4 版 UUID");
-}
-
-#[tokio::test]
-async fn 兩人對話帶了編號_回應讀失敗或閘道503_同一個編號再送一次_沒帶就只送一次() {
-    let mine = "11111111-2222-4333-8444-555555555555";
-    for first in [None, Some(503)] {
-        let (port, seen) = flaky_server(first);
-        let r = Relay::new(format!("http://127.0.0.1:{port}/relay"), "k".into(), "n".into(), "w".into()).with_connect_retry(&FAST_RETRY);
-        assert_eq!(r.api("room_post", Some(json!({"room": "x", "body": "y", "client_id": mine}))).await, Ok(json!({"id": "m1"})));
-        let g = seen.lock().unwrap();
-        assert_eq!(g.iter().map(|q| client_id_of(q)).collect::<Vec<_>>(), vec![Some(mine.to_string()); 2]);
-    }
-    let (port, seen) = flaky_server(None);
-    let r = Relay::new(format!("http://127.0.0.1:{port}/relay"), "k".into(), "n".into(), "w".into()).with_connect_retry(&FAST_RETRY);
-    assert!(r.api("room_post", Some(json!({"room": "x", "body": "y"}))).await.is_err());
-    assert_eq!(seen.lock().unwrap().len(), 1);
 }
 
 #[tokio::test]

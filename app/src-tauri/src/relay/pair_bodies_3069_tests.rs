@@ -1,3 +1,4 @@
+use super::tests::{FAST_RETRY, client_id_of, flaky_server};
 use super::*;
 use serde_json::json;
 
@@ -56,4 +57,19 @@ fn 收下與處理完_要帶編號_一批最多一百() {
     assert!(build_pair_body("room_ack", &json!({ "room": ROOM, "seqs": [0] })).is_err());
     assert!(build_pair_body("room_ack", &json!({ "room": ROOM, "seqs": (1..=PAIR_ACK_MAX as u64 + 1).collect::<Vec<_>>() })).is_err());
     assert!(PAIR_ACTIONS.contains(&"room_ack") && PAIR_ACTIONS.len() == 5);
+}
+
+#[tokio::test]
+async fn 兩人對話帶了編號_回應讀失敗或閘道503_同一個編號再送一次_沒帶就只送一次() {
+    for first in [None, Some(503)] {
+        let (port, seen) = flaky_server(first);
+        let r = Relay::new(format!("http://127.0.0.1:{port}/relay"), "k".into(), "n".into(), "w".into()).with_connect_retry(&FAST_RETRY);
+        assert_eq!(r.api("room_post", Some(json!({"room": "x", "body": "y", "client_id": CID}))).await, Ok(json!({"id": "m1"})));
+        let g = seen.lock().unwrap();
+        assert_eq!(g.iter().map(|q| client_id_of(q)).collect::<Vec<_>>(), vec![Some(CID.to_string()); 2]);
+    }
+    let (port, seen) = flaky_server(None);
+    let r = Relay::new(format!("http://127.0.0.1:{port}/relay"), "k".into(), "n".into(), "w".into()).with_connect_retry(&FAST_RETRY);
+    assert!(r.api("room_post", Some(json!({"room": "x", "body": "y"}))).await.is_err());
+    assert_eq!(seen.lock().unwrap().len(), 1);
 }
