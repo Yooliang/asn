@@ -87,7 +87,7 @@ test('#2105 token 前提：kit.css 的 --radius-1 恰定義一處、在 :root �
   assert.deepEqual(propertyInitialValues('@propert\\79 --x{initial-value:4px}'), [{ name: '--x', value: '4px' }])
 })
 
-test('#2105 update-panel 圓角：宣告數恰釘（圓角 2 條、間距 15 條）、圓角值恰為 var(--radius-1)／8px、寫死 px 恰一處 8px、等值 4px 寫死零處、token 用處恰 1 處、間距寫死恰九處，新增寫死／非 px／間接引用都要更新守門', () => {
+test('#2105 update-panel 圓角：宣告數恰釘（圓角 2 條、間距 15 條）、圓角值恰為 var(--radius-1)／8px、寫死 px 恰一處 8px、等值 4px 寫死零處、token 用處恰 1 處、間距寫死恰兩處，新增寫死／非 px／間接引用都要更新守門', () => {
   const css = read('ui/parts/update-panel.css')
   const found = scanRadius(css)
   assert.equal(found.decls.length, 17, `update-panel.css 圓角／間距宣告應恰為實測 17 條，掃到 ${found.decls.length} 條，新增宣告（非 px 圓角、scroll 間距都算）要在同一張 PR 更新這支守門`)
@@ -99,8 +99,8 @@ test('#2105 update-panel 圓角：宣告數恰釘（圓角 2 條、間距 15 條
   assert.deepEqual(found.exact, [], '等於 --radius-1 的寫死 4px 應恰為零處，新增的要改 var(--radius-1)')
   assert.equal(found.tokenUses, 1, `圓角 token 直接用處應恰為實測 1 處，掃到 ${found.tokenUses} 處，改法要在同一張 PR 更新這支守門`)
   assert.deepEqual(found.radius.map(d => d.value).filter(v => !/px/i.test(v)), ['var(--radius-1)'], 'update-panel.css 非 px 圓角白名單應恰為實測一處 token 引用，新增 rem／%／關鍵字圓角要在同一張 PR 更新這支守門')
-  assert.deepEqual(found.spacingPx.map(d => [d.px, d.via ?? null]), [['6px', null], ['5px', null], ['6px', null], ['5px', null], ['3px', null], ['18px', null], ['1px', null], ['6px', null], ['18px', null]], 'update-panel.css 間距寫死 px 應恰為實測九處，換值、換成非 px 單位或新增都要在同一張 PR 更新這支守門')
-  assert.deepEqual(found.spacing.map(d => `${d.prop}:${d.value}`), ['gap:6px','margin-top:var(--sp-2)','padding-top:var(--sp-2)','padding:5px var(--sp-2)','gap:6px','margin-left:auto','padding:0 5px','margin:3px 0 0','padding-left:18px','gap:1px','gap:var(--sp-2)','padding-top:6px','gap:var(--sp-2)','margin:var(--sp-1) 0 0','padding-left:18px'], 'update-panel.css 間距宣告屬性與值應恰為實測 15 處，換成非 px 值、calc 縮放、引用其他變數或換屬性（clip-path／scroll 間距）都要在同一張 PR 更新這支守門')
+  assert.deepEqual(found.spacingPx.map(d => [d.px, d.via ?? null]), [['3px', null], ['1px', null]], 'update-panel.css 間距寫死 px 應恰為實測兩處，換值、換成非 px 單位或新增都要在同一張 PR 更新這支守門')
+  assert.deepEqual(found.spacing.map(d => `${d.prop}:${d.value}`), ['gap:var(--sp-1)','margin-top:var(--sp-2)','padding-top:var(--sp-2)','padding:var(--sp-1) var(--sp-2)','gap:var(--sp-2)','margin-left:auto','padding:0 var(--sp-1)','margin:3px 0 0','padding-left:var(--sp-4)','gap:1px','gap:var(--sp-2)','padding-top:var(--sp-1)','gap:var(--sp-2)','margin:var(--sp-1) 0 0','padding-left:var(--sp-4)'], 'update-panel.css 間距宣告屬性與值應恰為實測 15 處，換成非 px 值、calc 縮放、引用其他變數或換屬性（clip-path／scroll 間距）都要在同一張 PR 更新這支守門')
   assert.equal(hasImport(css), false, 'update-panel.css 不應以 @import（含跳脫寫法）帶入未掃的樣式')
   assert.deepEqual(radiusVarRefs(css), ['--radius-1'], 'update-panel 圓角宣告只准引用 --radius-1，引用其他變數（跨檔定義的自訂變數、間距 --sp-*、字級 --fs-*）都算繞過圓角尺度')
   assert.deepEqual(radiusVarRefs('.a{border-radius:var(--brand-radius)}'), ['--brand-radius'])

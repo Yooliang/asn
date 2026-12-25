@@ -24,6 +24,8 @@ export const gofflineSwipeProbeSource = () => `(async () => {
     await real({ gesture: [x, y, 0, -Math.round((bottom - top) * 0.7)] }, 500);
   }
   if (!inView()) { const r = last.getBoundingClientRect(), b = menu.getBoundingClientRect(); return { ok: false, why: '手指往上滑八次，最後一列仍看不到：列上緣 ' + Math.round(r.top) + '、下緣 ' + Math.round(r.bottom) + '、名單下緣 ' + Math.round(b.bottom) + '、視窗高 ' + innerHeight + '、名單捲動 ' + menu.scrollTop } }
+  let seen = menu.scrollTop, still = 0;
+  await waitFor(() => { still = menu.scrollTop === seen ? still + 1 : 0; seen = menu.scrollTop; return still >= 3 });
   const [x, y] = at(last);
   const hit = document.elementFromPoint(x, y);
   if (!hit || !last.contains(hit)) return { ok: false, why: '最後一列的中心點被別的東西蓋住：' + (hit ? hit.tagName + '.' + hit.className : '無') };
@@ -31,7 +33,7 @@ export const gofflineSwipeProbeSource = () => `(async () => {
   let tapped = 0;
   last.addEventListener('click', () => { tapped++ }, { capture: true });
   await real({ hold: [x, y, 40] });
-  if (!tapped) return { ok: false, why: '手指點最後一列沒有點到它' };
+  if (!(await waitFor(() => tapped, 20))) return { ok: false, why: '手指點最後一列沒有點到它：點的位置 ' + x + ',' + y + '，點之前捲到 ' + Math.round(seen) + '、點之後 ' + Math.round(menu.scrollTop) };
   return { ok: true, why: note };
   ${CATCH_END_JS}`
 
