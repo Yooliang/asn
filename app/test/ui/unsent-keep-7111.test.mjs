@@ -18,7 +18,7 @@ const CARD = { id: 'c1', kind: 'delete', kind_label: '刪除', status: 'pending'
 const src = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')
 
 function roomWorld() {
-  const w = { fail: '', posts: [], msgs: [FIRST], decide: '', hold: null, noCards: false }
+  const w = { fail: '', posts: [], msgs: [FIRST], decide: '', hold: null, noCards: false, dropped: false }
   const invoke = async (cmd, args) => {
     if (cmd === 'relay_rooms') return { rooms: [JSON.parse(JSON.stringify(ROOM))] }
     if (cmd === 'relay_room_read' && w.slowRead) await w.slowRead
@@ -30,7 +30,10 @@ function roomWorld() {
     w.posts.push(args.body)
     if (w.hold) await w.hold
     if (w.fail) throw new Error(w.fail)
-    w.msgs.push({ seq: w.msgs.length + 1, from: '~u:u1', relation: 'mine', from_kind: 'human', from_label: '測試者', body: args.body.body, at: '2026-10-23T10:01:00Z' })
+    const had = w.msgs.find(m => m.key === args.body.client_id)
+    if (had) return { seq: had.seq }
+    w.msgs.push({ key: args.body.client_id, seq: w.msgs.length + 1, from: '~u:u1', relation: 'mine', from_kind: 'human', from_label: '測試者', body: args.body.body, at: '2026-10-23T10:01:00Z' })
+    if (w.dropped) throw new Error('relay_room_post 連線失敗')
     return { seq: w.msgs.length }
   }
   w.hub = createRoomHub({ invoke, groupApi: createGroupApi(invoke), selfNode: 'T', windowName: '我的電腦' })
@@ -231,22 +234,6 @@ test('#7111 三個外殼都接上：合併分頁、分開視窗、LINE 對話頁
 
 const gate = () => { let open; return [new Promise(ok => { open = ok }), () => open()] }
 
-test('#7111 群組連兩則沒送到，先重送前面那一則：用回它原本的編號，後台不會收成兩份', async () => {
-  const { w, p, out } = await roomPane()
-  try {
-    w.fail = 'relay_room_post 連線失敗'
-    await out.send('room:g1', '第一句')
-    await out.send('room:g1', '第二句')
-    w.fail = ''
-    const [first, second] = out.rows('room:g1')
-    await out.act('room:g1', first.n, 'retry')
-    await out.act('room:g1', second.n, 'retry')
-    const ids = w.posts.map(b => b.client_id)
-    assert.deepEqual([ids[2], ids[3]], [ids[0], ids[1]])
-    assert.notEqual(ids[0], ids[1])
-  } finally { p.m.unmount() }
-})
-
 test('#7111 群組按下傳送就看得到那一則，寫傳送中、沒有按鈕；送到了換成正常的一則，只有一則', async () => {
   const { w, p } = await roomPane()
   const said = () => p.m.findAll('.msgs .m-body').filter(e => e.textContent.trim() === '明天十點開會').length
@@ -310,4 +297,21 @@ test('#7111 一對一：後台慢時按下去就看得到；收下的那一刻�
     assert.deepEqual(p.rows()[0].acts, ['重送', '修改', '刪除'], '沒送到才出現按鈕')
     assert.match(p.rows()[0].note, /^訊息沒有送到：/)
   } finally { p.m.unmount(); core.stop?.(); await relay.close() }
+})
+
+test('#7111 群組：後台收下了、只是回應掉了，兩則都留著，各自重送，大家都只看到一則；隔多久都一樣', async t => {
+  const { w, p, out } = await roomPane()
+  try {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+    w.dropped = true
+    await out.send('room:g1', '第一句')
+    await out.send('room:g1', '第二句')
+    w.dropped = false
+    t.mock.timers.tick(11 * 60_000)
+    for (const { n } of out.rows('room:g1')) await out.act('room:g1', n, 'retry')
+    assert.deepEqual(w.msgs.slice(1).map(m => m.body), ['第一句', '第二句'])
+    assert.equal(out.rows('room:g1').length, 0)
+    await out.send('room:g1', '第一句')
+    assert.equal(w.msgs.length, 4, '再打一次是新的一則')
+  } finally { p.m.unmount() }
 })
