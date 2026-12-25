@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
@@ -26,7 +26,7 @@ function loadFileConfig(): Record<string, string> {
 function notedCli() {
   try {
     const { path } = JSON.parse(readFileSync(join(homedir(), '.asn', 'cli.json'), 'utf8'))
-    return typeof path === 'string' && existsSync(path) ? path : ''
+    return typeof path === 'string' && isAbsolute(path) && existsSync(path) ? path : ''
   } catch {
     return ''
   }
@@ -70,7 +70,7 @@ export default function (pi: ExtensionAPI) {
       const fail = (text: string) => ({ content: [{ type: 'text' as const, text }], details: {}, isError: true })
       const why = guardAsnSendInput(params)
       if (why) return fail(why)
-      const built = buildSendArgv(params, resolveConfig(process.env, loadFileConfig(), process.platform, notedCli()))
+      const built = buildSendArgv(params, resolveConfig(process.env, loadFileConfig(), process.platform, notedCli(), existsSync))
       if ('error' in built) return fail(`asn_send 失敗：${built.error}`)
       const r = await runSend(built.argv, execFile, { signal })
       if (!r.ok) return fail(r.text)

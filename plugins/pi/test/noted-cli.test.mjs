@@ -31,10 +31,12 @@ async function send(t, note) {
 
 test('#7750 pi 寄信用 ASN 記下的位置；沒記、那裡沒有檔案、記的不是文字，都說先打開 ASN', { skip: process.platform === 'win32' }, async t => {
   assert.match(await send(t, cli => cli), /sent send --to PC1 --body hi --no-reply/)
-  for (const note of [undefined, cli => `${cli}-gone`, cli => [cli]]) assert.match(await send(t, note), /先把這台的 ASN 打開/)
+  for (const note of [undefined, cli => `${cli}-gone`, cli => [cli], cli => path.relative(process.cwd(), cli)]) assert.match(await send(t, note), /先把這台的 ASN 打開/)
 })
 
 test('#7750 只有 Windows 才用 LOCALAPPDATA；Windows 沒有它就用記下的位置', () => {
   assert.equal(resolveConfig({ LOCALAPPDATA: '/x' }, {}, 'linux', '/opt/asn-cli').asnCliPath, '/opt/asn-cli')
   assert.equal(resolveConfig({}, {}, 'win32', 'D:/asn-cli.exe').asnCliPath, 'D:/asn-cli.exe')
+  const at = there => resolveConfig({ LOCALAPPDATA: 'C:\\x' }, {}, 'win32', 'D:/asn-cli.exe', () => there).asnCliPath
+  assert.deepEqual([at(true), at(false)], ['C:\\x\\ASN\\asn-cli.exe', 'D:/asn-cli.exe'])
 })
