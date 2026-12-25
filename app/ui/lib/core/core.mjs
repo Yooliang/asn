@@ -25,9 +25,10 @@ import { notify, messageText } from '../notice/notify.mjs'
 import { peerName } from '../notice/toast-notify.mjs'
 import { clipRecordLine, recordRow, recordSink } from '../notice/notify-sinks.mjs'
 import { takeChatNote } from '../chat/chat-note.mjs'
+import { createHandedMail } from './handed-mail.mjs'
 import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { applyStatusRow, chunkIds, collectPollIds } from '../chat/sent-status.mjs'
-import { OLDER_PAGE, hiddenStep, historyUnsupported, judgeOlder, mergeHistory, mergeMine, olderBeforeIso, olderCursor } from '../chat/history.mjs'
+import { OLDER_PAGE, firstHistory, hiddenStep, historyUnsupported, judgeOlder, mergeHistory, mergeMine, olderBeforeIso, olderCursor } from '../chat/history.mjs'
 import { READ_DEBOUNCE_MS, batchOf, cleanMarks, lastIncomingAt, readKey, readSyncSignedOut, readSyncUnsupported, unreadAfter } from '../chat/read-sync.mjs'
 
 export const MAX_BODY = 20000
@@ -125,7 +126,7 @@ export class AsnCore {
     this.presence = null
     this.timers = []
     this.paced = createCoreTimers({ screen, network, now, refreshList: () => this.refreshRoster(), pullInbox: () => this.pull('poll'), syncReads: () => this.syncReads(), failing: () => this.conn === 'off', firstListFails: () => (this.rosterLoaded ? 0 : this.listFails), readsDue: () => this.#readsDue(), rosterMs, pollMs: this.pollMs })
-    this.pulling = this.again = false
+    this.pulling = this.again = false; this.handed = createHandedMail()
     this.statusPulling = false
     this.statusAgain = false
     this.saveTimer = null
@@ -366,24 +367,24 @@ export class AsnCore {
   #setConn(c, why = '') { if (c === 'on' && this.conn === 'off') this.readSynced = false; if (c === 'on') this.paced.reached(); if (this.conn !== c || this.connWhy !== why) { this.conn = c; this.connWhy = c === 'off' ? why : ''; this.emit('state') } }
   #decorate(f) { return { ...f, hue: hueOf(f.id), dp: initial(f.nick) } }
 
-  async pull(why = 'poll') {
-    if (this.pulling) { this.again = true; return }
-    this.pulling = true; this.paced.inbox.mark()
+  async #readInbox() { this.again = false; const got = await this.transport.inbox(); this.inboxOk = true; this.#setConn('on'); return got }
+
+  async pull(why = 'poll', given = null) {
+    const forMe = m => m.to_agent === this.windowName || this.aliases.has(m.to_agent)
+    if (given) this.handed.add(given)
+    if (!given || given.some(m => !forMe(m))) this.again = true
+    if (this.pulling) return
+    this.pulling = true; if (!given) this.paced.inbox.mark()
     try {
-      do {
-        this.again = false
-        const { messages = [] } = (await this.transport.inbox()) ?? {}
-        this.inboxOk = true; this.#setConn('on')
-        const ids = []
-        let itemErr = null
-        const forMe = m => m.to_agent === this.windowName || this.aliases.has(m.to_agent)
+      while (this.again || this.handed.waiting()) {
+        const { messages = [] } = this.handed.take() ?? (await this.#readInbox()) ?? {}
+        const ids = []; let itemErr = null
         const backlog = m => m?.spooled === true || (this.backlogAfterMs > 0 && this.now() - (Date.parse(m?.created_at) || this.now()) > this.backlogAfterMs)
         const fresh = messages.filter(m => backlog(m) && forMe(m) && !this.seen.has(m.id))
         if (this.backlogAfterMs > 0 && fresh.length) await withTimeout(this.syncReads(true), Math.min(this.stepMs, BACKLOG_READ_WAIT_MS), 'readSync').catch(e => this.log(`read_sync skipped: ${e.message}`))
-        const quiet = fresh.length > SPOOL_QUIET_OVER
-        let quietN = 0, quietLast = null
+        const quiet = fresh.length > SPOOL_QUIET_OVER; let quietN = 0, quietLast = null
         for (const m of messages) {
-          if (!forMe(m)) continue   // 不是寄給本視窗（或還沒過期的舊名）的絕不處理、不 ack
+          if (!forMe(m)) continue
           try {
             if (!this.seen.has(m.id)) {
               this.seen.add(m.id)
@@ -410,18 +411,17 @@ export class AsnCore {
         }
         if (ids.length) {
           await this.flush()
-          // 不是 UUID 的編號會讓整批 ack 永遠失敗：先濾掉、寫 log（那封信在後台不會被確認收到，但不再擋住其他信）
           const bad = ids.filter(i => !UUID_RE.test(String(i)))
           if (bad.length) { this.log(`ack skipped ${bad.length} bad id(s): ${bad.slice(0, 3).map(i => String(i).slice(0, 12)).join(',')}`); ids.splice(0, ids.length, ...ids.filter(i => UUID_RE.test(String(i)))) }
-          for (let i = 0; i < ids.length; i += ACK_CHUNK) await this.transport.ack(ids.slice(i, i + ACK_CHUNK))   // 分批 ack，一批最多 100 個
-          ids.forEach(i => this.seen.delete(i))
+          for (let i = 0; i < ids.length; i += ACK_CHUNK) await this.transport.ack(ids.slice(i, i + ACK_CHUNK))
+          ids.forEach(i => this.seen.delete(i)); this.handed.settled(ids)
         }
         if (quietN) {
           this.log(`spool delivered ${quietN} message(s) quietly`)
           this.emit('notify', { kind: 'msg', friend: quietLast, line: messageText('digest_msgs', { peer: peerName(quietLast.nick), n: quietN }), count: quietN, sound: 'msg', toast: true, digest: true })
         }
         if (itemErr) this.#setConn('off', '有信件處理失敗（已跳過，詳見記錄）')
-      } while (this.again)
+      }
     } catch (e) { this.log(`pull failed (${why}): ${e.message}`); const had = this.inboxOk; this.inboxOk = false; this.#setConn('off', connReason(e)); if (had) this.emit('state') }
     finally { this.pulling = false }
     void this.refreshSentStatus(why)
@@ -506,13 +506,13 @@ export class AsnCore {
     const cap = String(caption ?? '').trim()
     if (cap.length > MAX_BODY - 200) return { ok: false, error: `說明文字超過 ${MAX_BODY - 200} 字` }
     if (typeof this.transport.sendAttachment !== "function") return { ok: false, error: "這個版本不能傳照片或檔案" }
-    const payload = { ...this.#personFlag(f), kind: photo.kind === 'file' ? 'file' : 'image', to_node: f.node, to_agent: f.agent || undefined, reply_to: f.replyTo || undefined, caption: cap, name: photo.name, data: photo.data, width: photo.width, height: photo.height, thumb: photo.thumb || undefined }
+    const payload = { ...this.#personFlag(f), kind: photo.kind === 'file' ? 'file' : 'image', to_node: f.node, to_agent: f.agent || undefined, reply_to: f.replyTo || undefined, caption: cap, name: photo.name, data: photo.data, width: photo.width, height: photo.height, thumb: photo.thumb || undefined, ...(photo.client_id ? { client_id: photo.client_id } : {}) }
     let r
     try { r = await this.transport.sendAttachment(payload) } catch (e) {
       const msg = friendlyPhotoError(e.message)
-      notify('send_failed', { text: msg }, this.#recordCtx(id))
+      notify('send_failed', { text: photo.name ? `${photo.name}（${msg}）` : msg }, this.#recordCtx(id))
       this.emit('log', id)
-      return { ok: false, error: msg }
+      return { ok: false, error: msg, noted: true }
     }
     const now = this.now()
     const isFile = photo.kind === 'file'
@@ -592,7 +592,7 @@ export class AsnCore {
       this.emit('log', id)
       return added
     } catch (e) {
-      if (historyUnsupported(e.message)) this.historyOff = true
+      if (historyUnsupported(e.message)) this.historyOff = true; else if (!readSyncSignedOut(e)) this.historyAt.delete(id)
       this.log(`history ${id} failed: ${e.message}`)
       return 0
     } finally { this.historyBusy.delete(id) }
@@ -612,9 +612,9 @@ export class AsnCore {
     if (this.olderBusy.has(id)) return { more: true, added: 0, busy: true }
     this.olderBusy.add(id)
     try {
-      for (let i = 0; i < 100 && this.historyBusy.has(id); i++) await new Promise(r => setTimeout(r, 100))   // 打開對話時的那次補記錄還在跑：等它先完成，錨點才準
+      for (let i = 0; i < 100 && this.historyBusy.has(id); i++) await new Promise(r => setTimeout(r, 100))
       const cursor = olderCursor(this.logOf(id))
-      if (cursor === null) return { more: false, added: 0 }
+      if (cursor === null) return await firstHistory({ asked: () => this.historyAt.has(id) || this.historyOff, sync: () => this.syncHistory(id, { force: true }) })
       const r = await this.transport.history(f.node, f.agent || '', f.partnerId || null, olderBeforeIso(cursor), OLDER_PAGE)
       const verdict = judgeOlder(r?.messages, cursor, OLDER_PAGE)
       if (!verdict.supported) { this.olderDone.add(id); this.log(`history older ${id}: 後台忽略 before，停止往上載入`); return { more: false, added: 0 } }
@@ -631,7 +631,7 @@ export class AsnCore {
     } catch (e) {
       this.log(`history older ${id} failed: ${e.message}`)
       if (historyUnsupported(e.message)) { this.olderDone.add(id); return { more: false, added: 0 } }
-      return { more: true, added: 0, error: true }
+      return { more: true, added: 0, error: true, ...(readSyncSignedOut(e) ? { signedOut: true } : {}) }
     } finally { this.olderBusy.delete(id) }
   }
 
