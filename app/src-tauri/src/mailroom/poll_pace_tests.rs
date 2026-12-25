@@ -174,9 +174,9 @@ async fn _8011_門鈴接上或斷掉不會讓其他迴圈提早到期或補拉()
 #[test]
 fn _8011_名單放慢的間隔跟網頁同一個數() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/lib");
-    let five = |file: &str, name: &str| {
+    let five = |file: &str, constant: &str| {
         let text = std::fs::read_to_string(src.join(file)).unwrap();
-        text.lines().any(|l| l.trim() == format!("export const {name} = 5 * 60_000"))
+        text.lines().any(|l| l.trim() == format!("export const {constant} = 5 * 60_000"))
     };
     assert_eq!(LIST_SLOW, SECS(5 * 60));
     assert!(five("core/core-timers.mjs", "ROSTER_HIDDEN_MS"), "五分鐘就是畫面看不到時的節奏");
