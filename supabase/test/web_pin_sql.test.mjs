@@ -52,6 +52,7 @@ test('#7891 靜態：新函式只給後台；回復檔把三個改過的函式�
 test('#7891 實跑：還沒設 PIN 的登入要先建立；建立後這一筆就能用，別的瀏覽器要輸入', { skip }, async () => {
   const b = await boot()
   assert.equal(await b.pinOf(S(1)), 'create')
+  assert.deepEqual(await b.op(S(1), 'lock'), { ok: true, pin: 'create' })
   assert.deepEqual(await b.op(S(1), 'set', PIN), { ok: true })
   assert.equal(await b.pinOf(S(1)), 'open')
   assert.equal(await b.pinOf(S(2), H(2)), 'enter')
@@ -63,7 +64,7 @@ test('#7891 實跑：還沒設 PIN 的登入要先建立；建立後這一筆就
 test('#7891 實跑：鎖住後要重新輸入；重新登入也一樣要輸入，不會變成重新建立', { skip }, async () => {
   const b = await boot()
   await b.touch(S(1)); await b.op(S(1), 'set', PIN)
-  assert.deepEqual(await b.op(S(1), 'lock'), { ok: true })
+  assert.deepEqual(await b.op(S(1), 'lock'), { ok: true, pin: 'enter' })
   assert.equal(await b.pinOf(S(1)), 'enter')
   assert.equal(await b.pinOf(S(3)), 'enter')
   assert.deepEqual(await b.op(S(3), 'set', NEW), { error: 'pin_exists' })
@@ -126,6 +127,7 @@ test('#7891 實跑：從 LINE 進來的帳號不用 PIN；別人的登入、登�
   const b = await boot()
   await b.db.query(`insert into relay.line_identities(line_user_id, user_id, auth_email) values ($1, $2, 'l@line.invalid')`, ['U' + 'a'.repeat(32), U2])
   assert.equal(await b.pinOf(S(9), H(9), U2), 'open')
+  assert.deepEqual(await b.op(S(9), 'lock', null, null, U2), { ok: true })
   await b.touch(S(1))
   assert.deepEqual(await b.op(S(1), 'set', PIN, null, U2), { error: 'not_found' })
   assert.deepEqual(await b.op(S(8), 'set', PIN), { error: 'not_found' })

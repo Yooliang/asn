@@ -103,7 +103,7 @@ begin
   end if;
   if p_op = 'lock' then
     update relay.web_sessions set opened_at = null where id = v_s.id;
-    return jsonb_build_object('ok', true);
+    return jsonb_build_object('ok', true) || relay.web_pin_state(p_user, null);
   end if;
   if p_op = 'open' then
     v_r := relay.web_pin_try(p_user, p_hash);

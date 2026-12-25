@@ -99,7 +99,8 @@ Deno.test("資料庫的回答照實轉出去：錯了剩幾次、要等幾秒、
     const r = await act(fake({ answer }).deps, "web_pin_open", { pin: "482913" });
     assertEquals([r?.status, r?.body], [status, body]);
   }
-  assertEquals((await act(fake().deps, "web_lock", null))?.status, 200);
+  assertEquals((await act(fake({ answer: { ok: true, pin: "wait", seconds: 60 } }).deps, "web_lock", null))?.body, { ok: true, pin: "wait", digits: WEB_PIN_DIGITS, seconds: 60 });
+  assertEquals((await act(fake().deps, "web_lock", null))?.body, { ok: true });
 });
 
 Deno.test("設備頁：清單說有沒有 PIN 可設；本人簽章才能設新的；沒打開就不收", async () => {

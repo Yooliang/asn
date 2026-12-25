@@ -24,7 +24,7 @@ export async function pinHash(userId: string, pin: string): Promise<string> {
 
 export function pinNeeded(d: Record<string, unknown>): Record<string, unknown> | null {
   if (d.pin !== "create" && d.pin !== "enter" && d.pin !== "wait") return null;
-  return { error: WEB_PIN_REQUIRED, pin: d.pin, digits: WEB_PIN_DIGITS, ...(typeof d.seconds === "number" ? { seconds: d.seconds } : {}) };
+  return { pin: d.pin, digits: WEB_PIN_DIGITS, ...(typeof d.seconds === "number" ? { seconds: d.seconds } : {}) };
 }
 
 type Reply = { status: number; body: Record<string, unknown>; bellTopics: string[] };
@@ -40,7 +40,8 @@ async function run(rpc: Rpc, fn: string, args: Record<string, unknown>): Promise
   if (typeof d.error === "string") {
     return fail(d.error, { ...(typeof d.left === "number" ? { left: d.left } : {}), ...(typeof d.seconds === "number" ? { seconds: d.seconds } : {}) });
   }
-  return { status: 200, body: { ok: true }, bellTopics: [] };
+  const need = pinNeeded(d);
+  return { status: 200, body: { ...need, ok: true }, bellTopics: [] };
 }
 
 const MESSAGE: Readonly<Record<string, string>> = {

@@ -1,4 +1,4 @@
-import { handleDeviceWebPin, handleWebPinAction, pinNeeded, WEB_LOCKED_ALLOWED, WEB_PIN_ACTIONS } from "./web_pin.ts";
+import { handleDeviceWebPin, handleWebPinAction, pinNeeded, WEB_LOCKED_ALLOWED, WEB_PIN_ACTIONS, WEB_PIN_REQUIRED } from "./web_pin.ts";
 import { type AuthUser, bearerToken, type Reply } from "./account.ts";
 import { SIGN_HEADER, signedUserId } from "./owner_sign.ts";
 import { pushNoticeIfDue } from "./notice_push.ts";
@@ -363,7 +363,7 @@ export async function gateWebRequest(deps: WebDeps, r: WebRequestInfo): Promise<
   if (!allowed) return reply(403, WEB_FORBIDDEN);
   const notice = d.created === true && d.first === true ? parseNotice(d.notice) : null;
   const need = deps.pin && !WEB_LOCKED_ALLOWED.has(r.action ?? "") ? pinNeeded(d) : null;
-  if (need) return { kind: "reply", status: 403, body: need, ...(notice ? { first: { me, notice } } : {}) };
+  if (need) return { kind: "reply", status: 403, body: { error: WEB_PIN_REQUIRED, ...need }, ...(notice ? { first: { me, notice } } : {}) };
   return { kind: "web", me, user, sessionId, notice };
 }
 
