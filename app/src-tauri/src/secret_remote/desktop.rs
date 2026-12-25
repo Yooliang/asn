@@ -1,10 +1,9 @@
-//! 電腦 ASN 的確認端常駐工作：收到門鈴（或每 60 秒保底）就向後台查有沒有待確認的密碼請求，有就用第一期的確認窗讓本人看清楚並輸入。
-//! 沒登入就什麼都不做（不打後台）。確認窗沿用 `askpass::dialog::TauriConfirmer`，多顯示「請求設備」與「公鑰指紋」。
 use super::confirm::{run_round, Seen};
 use crate::askpass::dialog::{DialogState, TauriConfirmer};
+use crate::poll_pace::Poll;
 use crate::relay::Relay;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 use tokio::sync::Notify;
 
@@ -16,6 +15,7 @@ pub fn start(app: &AppHandle, relay: Arc<Relay>) -> Arc<Notify> {
     let (app2, wake2, seen) = (app.clone(), wake.clone(), Arc::new(Seen::default()));
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_secs(5)).await;
+        let mut polls = relay.link.polls.watch();
         loop {
             let auth = app2.state::<crate::auth::AuthState>();
             if let Some(token) = crate::account::signing_token(&auth).await {
@@ -33,7 +33,7 @@ pub fn start(app: &AppHandle, relay: Arc<Relay>) -> Arc<Notify> {
                 }
             }
             tokio::select! {
-                _ = tokio::time::sleep(Duration::from_secs(60)) => {}
+                _ = polls.due(Poll::Command, Duration::from_secs(60), Instant::now()) => {}
                 _ = wake2.notified() => {}
             }
         }

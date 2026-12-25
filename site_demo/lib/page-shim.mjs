@@ -1,4 +1,5 @@
 import { DEFAULT_SCENARIO, SCENARIOS, SCENARIO_KEY, scenarioOf } from './scenarios.mjs'
+import { liffRouteJs } from './liff-page.mjs'
 
 const STORAGE_JS = `(() => {
   const make = () => {
@@ -140,4 +141,4 @@ export const SCENARIO_JS = `(() => {
   addEventListener('storage', e => { if (e.key === KEY && pick(location.search, e.newValue) !== window.__demoScenario) location.reload() });
 })();`
 
-export const pageShimSource = ({ backend, steps, skins, scenario = false }) => [...(scenario ? [SCENARIO_JS] : []), STORAGE_JS, LINKS_JS, FRAMED_JS, backend, FRAME_JS, skinJs(skins), stepsJs(steps)].join('\n')
+export const pageShimSource = ({ backend, steps, skins, scenario = false, route = null }) => [...(scenario ? [SCENARIO_JS] : []), STORAGE_JS, LINKS_JS, FRAMED_JS, backend, FRAME_JS, ...(route === null ? [] : [liffRouteJs(route)]), skinJs(skins), stepsJs(steps)].join('\n')
