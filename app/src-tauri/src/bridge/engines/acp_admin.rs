@@ -150,8 +150,18 @@ fn rename_adopted(file: &Path, key: &WorkerKey, to: &str) -> Result<(), String> 
     })
 }
 
-/// 把一筆記進接手名冊。讓位的舊筆：同一個固定編號鍵的（同一位），以及同名而沒有固定編號鍵的（認不出是誰、不會載入）。
-/// 有自己的鍵的別位就算同名也原樣留著
+fn mark_handed_over(file: &Path, key: &WorkerKey) -> Result<(), String> {
+    edit_adopted(file, |arr| {
+        arr.iter_mut().filter(|e| key.is_row(e)).for_each(|e| e["handed_over"] = json!(true));
+        Ok(())
+    })
+}
+
+pub fn is_handed_over(file: &Path, key: &WorkerKey) -> bool {
+    let rows = std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
+    rows.as_ref().and_then(|v| v["adopted"].as_array()).is_some_and(|a| a.iter().any(|e| key.is_row(e) && e["handed_over"] == true))
+}
+
 fn remember_adopted(file: &Path, row: Value) -> Result<(), String> {
     edit_adopted(file, |arr| {
         let key = WorkerKey::of_row(&row);
@@ -450,6 +460,13 @@ impl AcpAdmin for AcpAdminImpl {
     fn handover(&self, key: &WorkerKey, note: &str) -> Result<Value, String> {
         let w = self.find(key).ok_or_else(|| self.missing(key))?;
         let pid = w.admin_handover(note)?;
+        if w.cfg().adopted {
+            if let Err(e) = mark_handed_over(&self.adopted_file, key) {
+                if let Some(env) = (self.adopt)() {
+                    env.store.note(format!("acp: 換班後接手名冊沒有更新，重開 ASN 可能接回換班前的對話：{e}"));
+                }
+            }
+        }
         Ok(json!({ "kind": "acp", "pid": pid, "handoff_done": false }))
     }
 
@@ -484,7 +501,7 @@ impl AcpAdmin for AcpAdminImpl {
                 return Err("已經有同名的專屬工作者在用別的對話，沒辦法再開".into());
             }
         }
-        let cfg = Arc::new(super::grok_adopt::adopted_cfg(&base, &name, cwd));
+        let cfg = Arc::new(super::grok_adopt::adopted_cfg(&base, &name, cwd, session_id));
         env.store.set(&cfg, session_id);
         let w = (env.make)(cfg.clone());
         let slot = Slot::of(w.clone()).ok_or("這個工作者的設定不完整，沒辦法開起來")?;

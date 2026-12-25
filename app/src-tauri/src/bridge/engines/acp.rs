@@ -201,8 +201,7 @@ impl Driver for AcpDriver {
                 let cwd = cfg.cwd.to_string_lossy().to_string();
                 let mut sid = self.sh.sid.lock().unwrap().clone();
                 let mut resp: Option<Value> = None;
-                if cfg.adopted {
-                    // 接手別人的對話：一定要載入指定的那一段，載不進來就失敗，不偷偷開新對話
+                if cfg.adopted && sid == cfg.adopted_session {
                     if sid.is_empty() || !can_load {
                         return Err(RpcError { message: "這個 agent 沒有宣告能載入既有的對話，沒辦法接手".into(), code: None });
                     }
