@@ -94,6 +94,12 @@ pub(crate) fn mem_available_bytes(meminfo: &str) -> Option<u64> {
 }
 
 #[cfg(feature = "gui")]
+fn session_word(dir: &Path, sid: &str, key: &str) -> Option<String> {
+    let text = std::fs::read_to_string(dir.join(format!("{sid}.json"))).ok()?;
+    serde_json::from_str::<serde_json::Value>(&text).ok()?.get(key)?.as_str().map(String::from)
+}
+
+#[cfg(feature = "gui")]
 pub(super) fn write_screen_code(dir: &Path, sid: &str, code: Option<&str>, now: u64) {
     let path = dir.join(format!("{sid}.json"));
     let Some(code) = code else {
@@ -113,7 +119,8 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
         return;
     }
     let asn_dir = crate::identity::home_dir().join(".asn");
-    let screen_dir = asn_dir.join(crate::bridge::roster::SCREEN_DIR);
+    let (screen_dir, control_dir) = (asn_dir.join(crate::bridge::roster::SCREEN_DIR), asn_dir.join("control"));
+    let changing = move |sid: &str| control_dir.join(format!("{sid}.json")).exists();
     let log_dir = work_dir.to_path_buf();
     let spawned = std::thread::Builder::new().name("asn-screen-watch".into()).spawn(move || {
         let mut schedule = Schedule::default();
@@ -157,7 +164,7 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
             let mut windows: Vec<(String, super::screen_watch::Pace)> = Vec::new();
             for (id, _) in &all {
                 match matched.iter().find(|(w, _)| w == id) {
-                    Some((_, sid)) => windows.push((id.clone(), window_pace(&asn_dir, sid))),
+                    Some((_, sid)) => windows.push((id.clone(), window_pace(changing(sid), |dir, key| session_word(&asn_dir.join(dir), sid, key)))),
                     None if schedule.early(id, now, &ids) => windows.push((id.clone(), pace_of(None))),
                     None => {
                         if let Some(line) = schedule.early_stopped(id, &ids) {
