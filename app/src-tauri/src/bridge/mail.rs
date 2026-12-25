@@ -613,7 +613,6 @@ mod tests {
         }
         let h = parse_send_head("[RELAY 寄信] to=W/政策 你好\nreply=yes").unwrap();
         assert_eq!((h.to_agent.as_deref(), h.reply.as_deref(), h.body.as_str()), (Some("政策"), None, "你好\nreply=yes"));
-        // 抬頭後同一行還有字：當內文開頭
         let h = parse_send_head("[RELAY 寄信] to=W reply=no 順便說").unwrap();
         assert_eq!(h.body, "順便說");
         // 不是抬頭
