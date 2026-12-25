@@ -7,7 +7,7 @@ const SLOTS = 60;
 const HOUR = 3600_000;
 
 const slim = (r) => ({
-  id: r.id, name: r.name, event: r.event, status: r.status, head_branch: r.head_branch, head_sha: r.head_sha, created_at: r.created_at, updated_at: r.updated_at,
+  id: r.id, name: r.name, event: r.event, status: r.status, head_branch: r.head_branch, from: r.head_repository?.full_name, head_sha: r.head_sha, created_at: r.created_at, updated_at: r.updated_at,
   check_suite_node_id: r.check_suite_node_id, pull_requests: (r.pull_requests ?? []).slice(0, 1).map((p) => ({ number: p.number })),
 });
 

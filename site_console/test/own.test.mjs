@@ -9,7 +9,7 @@ import { M0 } from '../test-helpers/pack-world.mjs';
 const OWN = ['self-hosted', 'x'];
 const job = (id, runner_name = '', labels = OWN) => ({ id, runner_name, labels });
 const check = (id, state = 'run') => ({ id, state, name: `n${id}`, workflow: 'ASN Node 測試', startedAt: new Date(T0).toISOString() });
-const run = (id, over = {}) => ({ id, name: 'ASN Node 測試', event: 'pull_request', status: 'in_progress', head_branch: 'pack/a', head_sha: M0, created_at: new Date(T0).toISOString(), check_suite_node_id: `s${id}`, ...over });
+const run = (id, over = {}) => ({ id, name: 'ASN Node 測試', event: 'pull_request', status: 'in_progress', head_branch: 'pack/a', from: 'Yooliang/asn', head_sha: M0, created_at: new Date(T0).toISOString(), check_suite_node_id: `s${id}`, ...over });
 
 function setup(jobsByRun, numbers) {
   const asked = [];
@@ -42,9 +42,10 @@ test('問過的不再問：只有新開始的檢查才再問那一組', async ()
   assert.deepEqual(asked, [1, 1]);
 });
 
-test('一般 PR 的檢查不會多問，也不會標成自己的機器', async () => {
+test('一般 PR、外面儲存庫、沒有分支名的檢查不會多問，也不會標成自己的機器', async () => {
   const { asked, own } = setup({});
-  assert.deepEqual(await look(own, [run(1, { head_branch: 'fix/a' }), run(2, { event: 'push', head_branch: 'v1' })], { s1: [check(11)], s2: [check(21)] }), {});
+  const others = [run(1, { head_branch: 'fix/a' }), run(2, { event: 'push', head_branch: 'v1' }), run(3, { from: 'other/asn' }), run(4, { from: undefined }), run(5, { head_branch: null })];
+  assert.deepEqual(await look(own, others, Object.fromEntries(others.map((r) => [r.check_suite_node_id, [check(r.id * 10)]]))), {});
   assert.deepEqual(asked, []);
 });
 
@@ -87,6 +88,15 @@ test('送上看板的只有編號：機器名字不進資料庫；換一個程�
   c.later(2);
   assert.equal(await c.boot('two')(), 'done');
   assert.deepEqual(c.db.data.get('console').now.running.map((j) => j.own), [7]);
+});
+
+test('合併包的檢查看得到在哪一台；有一筆沒有分支名、外面儲存庫取同樣的名字，看板照送、只問自己的', async () => {
+  const listed = (id, over) => ({ ...run(id), from: undefined, head_repository: { full_name: 'Yooliang/asn' }, ...over });
+  const runs = [listed(1), listed(2, { head_repository: { full_name: 'other/asn' } }), listed(3, { head_branch: null, head_repository: null })];
+  const c = cloudWorld({ runs, jobs: [job(9, 'host-a-1-1')] });
+  assert.equal(await c.boot()(), 'done');
+  assert.deepEqual(c.did('GET', /\/jobs\?/).map((r) => r.path.match(/runs\/(\d+)/)[1]), ['1']);
+  assert.ok(c.db.data.get('console').now.running.some((j) => j.own === 1));
 });
 
 test('問不到機器資料：看板其他部分照送', async () => {
