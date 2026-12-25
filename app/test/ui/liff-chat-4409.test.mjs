@@ -81,7 +81,9 @@ test('#4409 對話頁：發言用本人身分打 room_post，送完重讀；失�
   await w.app.open(liffRoute('/c/r1'))
   assert.equal(await w.app.send('收到', { replySeq: 2 }), true)
   const post = w.seen.find(s => s.action === 'room_post')
-  assert.deepEqual(post.body, { room: 'r1', body: '收到', reply_to: 2 })
+  const { client_id, ...sent } = post.body
+  assert.deepEqual(sent, { room: 'r1', body: '收到', reply_to: 2 })
+  assert.match(client_id, /^[0-9a-f-]{36}$/)
   assert.equal(w.app.roomView().bar, null)
   assert.equal(await w.app.send('再一次'), false)
   const v = w.app.roomView()
@@ -114,7 +116,9 @@ test('#4409 對話頁：傳照片走附件上傳再用本人身分發言；失�
     assert.deepEqual(actions(w).slice(2, 5), ['attach_init', 'attach_commit', 'room_post'])
     assert.deepEqual(puts, ['https://relay.example/storage/v1/upload/x'])
     const post = w.seen.find(s => s.action === 'room_post')
-    assert.deepEqual(post.body, { room: 'r1', body: post.body.body, attachment_ids: [ATT] })
+    const { client_id, ...sent } = post.body
+    assert.deepEqual(sent, { room: 'r1', body: post.body.body, attachment_ids: [ATT] })
+    assert.match(client_id, /^[0-9a-f-]{36}$/)
     assert.equal(await w.app.attach({ kind: 'image', name: 'a.webp', data: '' }, '', r => done.push(r)), false)
     assert.equal(done[1].ok, false)
     assert.match(w.app.roomView().bar.text, /^沒有傳出去：/)
