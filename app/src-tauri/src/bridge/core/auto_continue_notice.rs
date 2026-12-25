@@ -11,7 +11,7 @@ const TODO_MAX: usize = 50;
 #[derive(Default)]
 pub(super) struct AutoNotices {
     todo: Vec<(auto::Notice, u64)>,
-    retry_at: u64,
+    pub(super) retry_at: u64,
 }
 
 impl Core {

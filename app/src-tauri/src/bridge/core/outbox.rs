@@ -8,24 +8,14 @@ use serde::{Deserialize, Serialize};
 use crate::key_tables::{MailIdMap, MailIdSet};
 
 pub(super) const OUTBOX_FILE: &str = "reply-outbox.json";
-/// 寄件匣最多幾筆「待送」項目／序列化後最多幾位元組（含待通知項）；超過就把最舊那封信放棄並通知
 const OUTBOX_MAX_ITEMS: usize = 200;
 const OUTBOX_MAX_BYTES: usize = 2 * 1024 * 1024;
-/// 「待通知」項（已放棄、只欠一則通知）最多幾筆。體積很小，不計入上面的 200 筆；
-/// 超過（通知一直寄不出去）才丟最舊的待通知項，只記 log
 const OUTBOX_MAX_PENDING: usize = 100;
-/// 每個 tick 最多做幾次「實際送出嘗試」（重寄回信或寄放棄通知）；任一次暫時性失敗就結束這一輪
 const OUTBOX_TICK_MAX: usize = 10;
-/// 從第一次失敗起超過這麼久就放棄
 const OUTBOX_GIVE_UP_MS: u64 = 86_400_000;
-/// 第 N 次失敗後多久再寄：15 秒、1、2、5、10、30 分鐘，之後每 30 分鐘
-const RETRY_GAPS_MS: [u64; 6] = [15_000, 60_000, 120_000, 300_000, 600_000, 1_800_000];
-/// 壞檔通知：失敗後隔多久再試／從啟動起超過多久放棄
+pub(super) const RETRY_GAPS_MS: [u64; 6] = [15_000, 60_000, 120_000, 300_000, 600_000, 1_800_000];
 const OUTBOX_BAD_RETRY_MS: u64 = 60_000;
 const OUTBOX_BAD_GIVE_UP_MS: u64 = 3_600_000;
-/// 橋寄回信時單次請求的逾時。回信寄不出去本來就會進寄件匣、之後用同一個 client_id 重寄（後台去重），
-/// 所以不必在內層乾等：20 秒 × 4 次最壞約 82 秒會卡住收信；改 8 秒後最壞約 34 秒。
-/// 只有橋的回信（send_reply、寄件匣重寄）用，其他請求的逾時不動。測試用短值，免得假的不回應伺服器要等整整一輪
 #[cfg(not(test))]
 const REPLY_SEND_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(8);
 #[cfg(test)]
@@ -297,8 +287,7 @@ impl Outbox {
         Ok(())
     }
 
-    /// 存檔（失敗只回說明，由呼叫端決定怎麼辦）
-    fn persist(&mut self) -> Result<(), String> {
+    pub(super) fn persist(&mut self) -> Result<(), String> {
         let items = self.items.clone();
         self.save(&items).map_err(|e| e.to_string())
     }

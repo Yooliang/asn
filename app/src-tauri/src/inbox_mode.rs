@@ -18,6 +18,7 @@ use std::future::Future;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 
 pub const INBOX_FILE: &str = "inbox.jsonl";
@@ -237,8 +238,8 @@ impl InboxCfg {
 
 use crate::heartbeat::now_ms;
 
-async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut u64, warned: &mut bool, own: &mut InboxSelf, log: &(dyn Fn(&str) + Sync)) {
-    if now_ms() < *blocked_until {
+async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut Option<Instant>, warned: &mut bool, own: &mut InboxSelf, log: &(dyn Fn(&str) + Sync)) {
+    if blocked_until.is_some_and(|t| Instant::now() < t) {
         return;
     }
     let (name, engine, sd, st) = (cfg.name.clone(), cfg.engine.clone(), cfg.sessions_dir.clone(), cfg.status_dir.clone());
@@ -275,7 +276,7 @@ async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut u6
         }
         Err(e) => {
             if e.contains("403") {
-                *blocked_until = now_ms() + cfg.roster_403_retry_ms;
+                *blocked_until = Some(Instant::now() + Duration::from_millis(cfg.roster_403_retry_ms));
                 if !*warned {
                     log("roster forbidden (403): 這個節點沒有 can_roster；不再轟炸，每小時才重試一次");
                 }
@@ -291,16 +292,16 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
     let lg = |m: &str| log.line(m);
     let iso = || crate::cli::iso(now_ms());
     let every = |ms: u64| {
-        let mut i = tokio::time::interval(std::time::Duration::from_millis(ms.max(10)));
+        let mut i = tokio::time::interval(Duration::from_millis(ms.max(10)));
         i.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         i
     };
     let (mut roster_t, mut tick) = (every(cfg.roster_ms), every(250));
     roster_t.tick().await;
     tick.tick().await;
-    let (mut blocked, mut warned) = (0u64, false);
+    let (mut blocked, mut warned) = (None, false);
     let mut own = InboxSelf::new(&cfg.dir);
-    let (mut step, mut retry_at): (usize, Option<u64>) = (0, None);
+    let (mut step, mut retry_at): (usize, Option<Instant>) = (0, None);
     macro_rules! pull {
         ($why:expr) => {{
             match pull_once(&*api, &mut store, &iso, &lg).await {
@@ -311,7 +312,7 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
                 Err(e) => {
                     let wait = cfg.backoff_ms.get(step).or(cfg.backoff_ms.last()).copied().unwrap_or(5_000);
                     lg(&format!("pull failed ({}): {e}; retry in {}ms", $why, wait));
-                    retry_at = Some(now_ms() + wait);
+                    retry_at = Some(Instant::now() + Duration::from_millis(wait));
                     step += 1;
                 }
             }
@@ -319,15 +320,15 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
     }
     roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await;
     pull!("startup");
-    let poll_dur = std::time::Duration::from_millis(cfg.poll_ms.max(10));
+    let poll_dur = Duration::from_millis(cfg.poll_ms.max(10));
     let mut polls = api.polls();
-    let mut pulled = std::time::Instant::now();
+    let mut pulled = Instant::now();
     loop {
         tokio::select! {
-            _ = wake.notified() => { pull!("bell"); pulled = std::time::Instant::now(); }
-            _ = polls.due(Poll::Mail, poll_dur, pulled) => { pull!("poll"); pulled = std::time::Instant::now(); }
+            _ = wake.notified() => { pull!("bell"); pulled = Instant::now(); }
+            _ = polls.due(Poll::Mail, poll_dur, pulled) => { pull!("poll"); pulled = Instant::now(); }
             _ = roster_t.tick() => roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await,
-            _ = tick.tick() => { if retry_at.map(|t| now_ms() >= t).unwrap_or(false) { pull!("retry"); pulled = std::time::Instant::now(); } }
+            _ = tick.tick() => { if retry_at.is_some_and(|t| Instant::now() >= t) { pull!("retry"); pulled = Instant::now(); } }
             _ = shutdown.notified() => break,
         }
     }
