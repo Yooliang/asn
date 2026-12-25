@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CLOSED_REASONS, menuItems, opFormError, isInboxMachine } from '../../ui/lib/partner/partner-ops.mjs'
+import { CLOSED_REASONS, menuItems, opFormError, isNoManageMode } from '../../ui/lib/partner/partner-ops.mjs'
 import { WHY_MAX, briefWhy } from '../../ui/lib/partner/partner-menu.mjs'
 import { machinesByNode } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
@@ -27,7 +27,7 @@ test('#2863 收件匣模式的電腦：詳情變灰並說明，不送出去等�
     assert.equal(info.reason, INBOX)
     assert.equal(opFormError(f, 'info', {}, info), INBOX)
   }
-  assert.equal(isInboxMachine(ctx.machines.P), true)
+  assert.equal(isNoManageMode(ctx.machines.P), true)
 })
 
 test('#2863 同一台的其他項目也講同一句，不再說「到電腦設定勾允許」', () => {
