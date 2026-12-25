@@ -72,14 +72,15 @@ export function photoPlan(w, h) {
   return out
 }
 
-// 檔名清理（同後端與 Rust）：控制字元、括號、引號、路徑與 shell 符號換成空白，至多 80 字
+const NAME_MAX = 80
 const BAD = new RegExp('[\\x00-\\x1f\\x7f-\\x9f' + [0x2028, 0x2029, 0x200b, 0x200c, 0x200d, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069].map(c => String.fromCharCode(c)).join('') + '〔〕［］【】「」『』()（）\\[\\]{}<>《》`\'"“”‘’\\\\/|:*?;&$%!#^~=,]', 'g')
+const cutWhole = (text, max) => text.slice(0, max).replace(/[\ud800-\udbff]$/, '').trim()
 export function cleanPhotoName(s, fallback = 'photo.webp') {
-  const out = String(s ?? '').replace(BAD, ' ').replace(/\s+/g, ' ').trim().replace(/^[.\s]+/, '').slice(0, 80).trim()
-  return out || fallback
+  const out = String(s ?? '').replace(BAD, ' ').replace(/\s+/g, ' ').trim().replace(/^[.\s]+/, '')
+  const ext = out.length > NAME_MAX ? /\.[A-Za-z0-9]{1,5}$/.exec(out)?.[0] ?? '' : ''
+  return cutWhole(out.slice(0, out.length - ext.length), NAME_MAX - ext.length) + ext || fallback
 }
 
-// 上傳用的檔名：原檔名換成 .webp 副檔名
 export function webpName(original) {
   const base = String(original ?? '').replace(/\.[A-Za-z0-9]{1,5}$/, '')
   return cleanPhotoName(`${base || 'photo'}.webp`)

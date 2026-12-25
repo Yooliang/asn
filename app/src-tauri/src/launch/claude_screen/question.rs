@@ -105,7 +105,21 @@ pub(super) struct MultiQuestion {
     pub(super) free: usize,
 }
 
-const MULTI_SUBMIT: &str = "Submit";
+const MULTI_SUBMITS: [&str; 2] = ["Submit", "Next"];
+
+const ASK_HEADERS: [&str; 2] = ["Ask · ", "Ask  "];
+
+fn question_lines(lines: &[&str], end: usize) -> Option<(usize, usize)> {
+    let text = |k: usize| !lines[k].trim().is_empty() && !is_rule(lines[k]);
+    let last = (0..end).rev().find(|&k| text(k))?;
+    let header = (0..last).rev().take_while(|&k| !is_rule(lines[k])).find(|&k| ASK_HEADERS.iter().any(|h| lines[k].trim_start().starts_with(h)));
+    let first = header.and_then(|h| (h + 1..=last).find(|&k| text(k))).unwrap_or(last);
+    Some((first, last))
+}
+
+pub(super) fn without_bar(line: &str) -> &str {
+    line.trim_start().strip_prefix('│').map_or(line, |rest| rest.strip_prefix(' ').unwrap_or(rest))
+}
 
 fn multi_footer(line: &str) -> bool {
     let t = line.trim();
@@ -122,10 +136,12 @@ pub(super) fn multi_question(lines: &[&str]) -> Option<MultiQuestion> {
         return None;
     }
     let footer_at = lines.len() - 1;
-    let tail = lines.get(footer_at.checked_sub(1)?)?.trim_start();
-    let has_submit = tail.strip_prefix(CURSOR).unwrap_or(tail).trim() == MULTI_SUBMIT;
+    let last = lines[..footer_at].iter().rposition(|l| !l.trim().is_empty())?;
+    let tail = lines[last].trim_start();
+    let word = tail.strip_prefix(CURSOR).unwrap_or(tail).trim();
+    let has_submit = MULTI_SUBMITS.contains(&word);
     let submit_cursor = has_submit && tail.starts_with(CURSOR);
-    let submit_at = if has_submit { footer_at - 1 } else { footer_at };
+    let submit_at = if has_submit { last } else { last + 1 };
     let num_col = |l: &str| {
         let t = l.trim_start();
         let t = t.strip_prefix(CURSOR).map_or(t, str::trim_start);
@@ -187,21 +203,20 @@ pub(super) fn multi_question(lines: &[&str]) -> Option<MultiQuestion> {
     if boxes.iter().all(checked) != has_submit || (!has_submit && boxes.iter().any(|r| r.1.starts_with('['))) {
         return None;
     }
+    let (q_at, q_last) = question_lines(lines, question_at)?;
+    let question = lines[q_at..=q_last].iter().map(|l| without_bar(l).trim()).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
     if !has_submit {
         let on_free = rows.last().is_some_and(|r| r.2);
         let kind = if on_free { ClaudeScreenKind::QuestionView } else { ClaudeScreenKind::Question };
         let options: Vec<ClaudeOption> = boxes.iter().map(|r| ClaudeOption { n: r.0, label: r.1.clone() }).collect();
         let cursor = rows.iter().position(|r| r.2)?;
-        let q_at = (0..question_at).rev().find(|&k| !lines[k].trim().is_empty() && !is_rule(lines[k]))?;
-        let screen = screen(kind, lines[q_at].trim(), options, cursor, None, None);
+        let screen = screen(kind, &question, options, cursor, None, None);
         return Some(MultiQuestion { screen, top: q_at, bottom: submit_at - 1, free: free_at });
     }
-    let q_at = (0..question_at).rev().find(|&k| !lines[k].trim().is_empty() && !is_rule(lines[k]))?;
-    let question = lines[q_at].trim();
     let submit_n = free_n + 1;
     let mut options: Vec<ClaudeOption> = rows.iter().map(|r| ClaudeOption { n: r.0, label: r.1.clone() }).collect();
-    options.push(ClaudeOption { n: submit_n, label: MULTI_SUBMIT.to_string() });
+    options.push(ClaudeOption { n: submit_n, label: word.to_string() });
     let cursor = if submit_cursor { options.len() - 1 } else { rows.iter().position(|r| r.2)? };
-    let screen = ClaudeScreen { submit: Some(submit_n), ..screen(ClaudeScreenKind::Question, question, options, cursor, None, None) };
+    let screen = ClaudeScreen { submit: Some(submit_n), ..screen(ClaudeScreenKind::Question, &question, options, cursor, None, None) };
     Some(MultiQuestion { screen, top: q_at, bottom: submit_at, free: free_at })
 }
