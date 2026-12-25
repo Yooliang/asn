@@ -1,4 +1,3 @@
-// 截圖標註：操作清單（堆疊／復原／重做／清除）、整理規則、幾何、輸出尺寸、畫圖（記錄用假 ctx）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { COLORS, TEXT_MAX, arrowHead, createMarkup, drawOp, exportPlan, exportSize, fitView, mosaicCell, normalizeOp, renderAll, layoutText, strokeScale, strokeWidth, textBackdrop, textSize, textStroke, toImagePoint } from '../../ui/lib/chat/markup.mjs'

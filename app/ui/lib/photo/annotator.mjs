@@ -3,7 +3,7 @@ import { AsnActions, AsnButton } from '../core/ui-kit.mjs'
 import { COLORS, COLOR_LABEL, SIZES, SIZE_LABEL, TOOLS, TOOL_LABEL, TEXT_MAX, createMarkup, drawOp, exportPlan, fitView, layoutText, mosaicCell, rectOf, renderAll, strokeWidth, textBackdrop, textFont, textPad, textSize, textStroke, toImagePoint } from '../chat/markup.mjs'
 
 const { ref, computed, reactive, onMounted, onBeforeUnmount, nextTick } = Vue
-const ICON = {   // 每個圖示一條路徑；fill＝實心
+const ICON = {
   pen: { d: 'M4 20l1-4L16.5 4.5a2 2 0 0 1 3 3L8 19z' },
   marker: { d: 'M5 19h6M9 15l7-9 3 2.4-7 9L8 17z M3 21.5h18' },
   rect: { d: 'M4 6h16v12H4z' },
