@@ -65,10 +65,17 @@ export const NOTIFY_KIND = 'notify'
 export const NOTIFY_ENDED = '已結束'
 export const notifyCount = n => (n > 1 ? `，共 ${n} 次` : '')
 
-export function notifiedRows(list, now = Date.now()) {
-  return (Array.isArray(list) ? list : []).filter(e => e && e.key !== CONTEXT_NOTICE_KEY && typeof e.text === 'string' && Number.isFinite(e.at)).sort((a, b) => b.at - a.at).map(e => ({
-    key: `local:${NOTIFY_KIND}:${e.dkey}`, kind: NOTIFY_KIND, level: e.level, batch: e.dkey, title: e.text, lines: [], text: e.text,
-    note: `${noticeTime(e.at, now)}${notifyCount(e.count)}${e.ended ? `（${NOTIFY_ENDED}）` : ''}`, actions: [], dismissible: false, t: e.at, ended: e.ended === true,
+const withWho = (f, text) => {
+  const who = plain(f?.nick)
+  return who && !text.includes(who) ? `${who}：${text}` : text
+}
+
+export function notifiedRows(list, now = Date.now(), friends = []) {
+  const byId = new Map((Array.isArray(friends) ? friends : []).filter(f => f?.id).map(f => [f.id, f]))
+  return (Array.isArray(list) ? list : []).filter(e => e && e.key !== CONTEXT_NOTICE_KEY && typeof e.text === 'string' && Number.isFinite(e.at)).sort((a, b) => b.at - a.at).map(e => [e, byId.get(e.friendId), withWho(byId.get(e.friendId), e.text)]).map(([e, f, text]) => ({
+    key: `local:${NOTIFY_KIND}:${e.dkey}`, kind: NOTIFY_KIND, level: e.level, batch: e.dkey, title: text, lines: [], text,
+    note: `${noticeTime(e.at, now)}${notifyCount(e.count)}${e.ended ? `（${NOTIFY_ENDED}）` : ''}`, dismissible: false, t: e.at, ended: e.ended === true,
+    ...(f ? { friendId: f.id, actions: [{ id: 'open', label: ASK_ACTION, disabled: false }] } : { actions: [] }),
   }))
 }
 
@@ -82,7 +89,7 @@ const askRow = f => {
   return { key: `local:${ASK_KIND}:${f.id}`, kind: ASK_KIND, level: 'A', batch: f.id, title, lines: [], text: title, note: '', actions: [{ id: 'open', label: ASK_ACTION, disabled: false }], dismissible: false, friendId: f.id }
 }
 
-export function buildLocalNotices({ asks = [], launch = null, keyless = null, unnumberedList = [], nodeNames = {}, dismissed = {}, notified = [], now = Date.now() } = {}) {
+export function buildLocalNotices({ asks = [], launch = null, keyless = null, unnumberedList = [], nodeNames = {}, dismissed = {}, notified = [], friends = [], now = Date.now() } = {}) {
   const seenAsk = new Set()
   const askList = (Array.isArray(asks) ? asks : []).filter(f => f && f.id)
   const rows = [...askList.filter(f => (f.pending !== true || !resolveTyped(askList, f.node, f.agent)) && !seenAsk.has(f.id) && seenAsk.add(f.id)).map(askRow), ...(launch ? [launchRow(launch)] : [])]
@@ -126,7 +133,7 @@ export function buildLocalNotices({ asks = [], launch = null, keyless = null, un
       })
     }
   }
-  return [...rows, ...notifiedRows(notified, now)]
+  return [...rows, ...notifiedRows(notified, now, friends)]
 }
 
 export function pruneDismissed(dismissed, { keyless = null, unnumberedList = null } = {}) {
