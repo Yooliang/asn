@@ -6,7 +6,7 @@ test('念出前整理文字：程式碼區塊、網址、表情代碼、排版�
   assert.equal(speakableText('你好 :) 世界'), '你好 世界')
   assert.equal(speakableText('看這個 https://example.com/a?b=1 就好'), '看這個 就好')
   assert.equal(speakableText('先這樣：\n```js\nconsole.log(1)\n```\n然後呢'), '先這樣： 然後呢')
-  assert.equal(speakableText('## 標題\n- 項目一\n- **項目二**'), '標題 項目一 項目二')
+  assert.equal(speakableText('## 標題\n- 項目一\n- **項目二**'), '標題，項目一，項目二')
   assert.equal(speakableText('   \n '), '')
   assert.equal(speakableText(null), '')
 })
@@ -102,4 +102,21 @@ test('自動念：忙碌中排隊，播完接著念；最多排 3 則，滿了�
 test('#3145：念訊息拿掉網址時，緊接在後面的中文要留下', async () => {
   const { speakableText: clean } = await import('../../ui/lib/voice/tts-player.mjs')
   assert.match(clean('看 https://a.dev（胡某的機器）'), /胡某的機器/)
+})
+
+test('#7885：數字中間的 ~ 念「到」、* 念「乘」；語氣的 ~ 照舊拿掉', () => {
+  assert.equal(speakableText('大概要 3~5 天，20 ～ 25 度'), '大概要 3到5 天，20到25 度')
+  assert.equal(speakableText('8:00~10:00，3天~5天，$1,000~$2,000'), '8:00到10:00，3天到5天，$1,000到$2,000')
+  assert.equal(speakableText('2*3=6，3 * 4'), '2乘3=6，3乘4')
+  assert.equal(speakableText('好喔~ 明天見~謝謝，我要 5~ 個'), '好喔 明天見 謝謝，我要 5 個')
+})
+
+test('#7885：換行前沒有標點就補逗號，有標點、最後一行不補', () => {
+  assert.equal(speakableText('今天做的事：\n- 修好登入\n- 補測試（全過）\n\n接下來 80%\n收工。\n明天見\n'), '今天做的事： 修好登入，補測試（全過），接下來 80%，收工。 明天見')
+  assert.equal(speakableText('| 蘋果 | 3 |\n| 橘子 | 5 |'), '蘋果 3，橘子 5')
+})
+
+test('#7885：<br> 當換行，<b> 這類排版標記不念', () => {
+  assert.equal(speakableText('第一行<br>第二行<BR/>第三行'), '第一行，第二行，第三行')
+  assert.equal(speakableText('這是 <b>重點</b>'), '這是 重點')
 })
