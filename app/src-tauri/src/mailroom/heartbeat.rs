@@ -78,7 +78,6 @@ pub fn pid_alive(pid: u32) -> bool {
         !ok || code == STILL_ACTIVE
     }
 }
-#[cfg_attr(windows, allow(dead_code))]
 pub fn running_in(stat: &str) -> bool {
     let state = stat.rsplit_once(')').and_then(|x| x.1.split_whitespace().next()).unwrap_or("");
     !state.is_empty() && !matches!(state, "Z" | "X")
