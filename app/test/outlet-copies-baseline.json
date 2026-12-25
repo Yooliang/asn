@@ -38,6 +38,7 @@
  "app/ui/lib/partner/partner-ops-ui.mjs": 1,
  "app/ui/lib/settings/settings-panel.mjs": 1,
  "app/ui/lib/tasks/task-manager.mjs": 1,
+ "app/ui/lib/web/web-attach.mjs": 1,
  "app/ui/pages/list/list.html": 2,
  "app/ui/parts/account-card.mjs": 1,
  "app/ui/parts/known-peers.mjs": 1,

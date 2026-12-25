@@ -332,11 +332,19 @@ impl Relay {
     }
 
     pub async fn api_with(&self, action: &str, body: Option<Value>, timeout: Duration) -> Result<Value, String> {
-        self.api_inner(action, body, timeout, None).await
+        self.api_inner(action, body, timeout, None, false).await
     }
 
     pub async fn api_signed(&self, action: &str, body: Option<Value>, token: Option<&str>) -> Result<Value, String> {
-        self.api_inner(action, body, CALL_TIMEOUT, token).await
+        self.api_inner(action, body, CALL_TIMEOUT, token, false).await
+    }
+
+    pub async fn api_resend(&self, action: &str, body: Option<Value>, token: Option<&str>) -> Result<Value, String> {
+        self.api_inner(action, body, CALL_TIMEOUT, token.filter(|t| !t.is_empty()), true).await
+    }
+
+    pub fn send_backoff_ms(&self) -> &'static [u64] {
+        self.connect_retry_ms
     }
 
     async fn by_link(&self, action: &str, body: Option<&Value>, timeout: Duration, user_token: Option<&str>) -> Option<Result<(u16, Value), String>> {
@@ -427,9 +435,10 @@ impl Relay {
         Ok((status, serde_json::from_str(&text).unwrap_or(Value::Null)))
     }
 
-    pub(super) async fn api_inner(&self, action: &str, body: Option<Value>, timeout: Duration, user_token: Option<&str>) -> Result<Value, String> {
+    pub(super) async fn api_inner(&self, action: &str, body: Option<Value>, timeout: Duration, user_token: Option<&str>, resend: bool) -> Result<Value, String> {
         let name = action.split('&').next().unwrap_or(action);
-        let (body, idem) = with_client_id(name, body, self.link.door.is_open());
+        let (body, keyed) = with_client_id(name, body, self.link.door.is_open());
+        let idem = keyed || resend;
         if let Some(done) = self.by_link(action, body.as_ref(), timeout, user_token).await {
             let (status, v) = done?;
             return api_result(name, status, v);
