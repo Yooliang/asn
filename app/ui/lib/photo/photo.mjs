@@ -1,5 +1,5 @@
 import { subscribeTo } from '../core/subscribers.mjs'
-import { plainFailText } from '../notice/plain-errors.mjs'
+import { OFFLINE_TEXT, isOffline, plainFailText } from '../notice/plain-errors.mjs'
 
 export const PHOTO_MAX_EDGE = 2048
 export const PHOTO_MAX_BYTES = 5 * 1024 * 1024
@@ -101,9 +101,10 @@ export function stripPhotoLines(text, n) {
   return lines.slice(cut).join('\n')
 }
 
+export const photoLines = photos => (photos ?? []).map(p => photoText(p.name, '', p.kind)).join('\n')
+
 export const isThumb = v => typeof v === 'string' && v.length <= THUMB_MAX_CHARS && THUMB_RE.test(v)
 
-// 信件的 attachments → 乾淨的清單：只留白名單欄位；編號不是 uuid 的丟掉；縮圖不是 webp data URL 就不用；最多 4 筆
 export function normalizePhotos(v) {
   if (!Array.isArray(v)) return []
   const num = x => (Number.isInteger(x) && x > 0 && x < 1e9 ? x : null)
@@ -204,9 +205,9 @@ export const PHOTO_NOTICE = '傳來了一張照片'
 export const FILE_NOTICE = '傳來了一個檔案'
 export const noticeOf = list => (list.length && list.every(a => a.kind === 'file') ? FILE_NOTICE : PHOTO_NOTICE)
 
-// 後端／Rust 的錯誤 → 給人看的白話（Rust 端多半已經轉好，這裡補沒轉到的）
 export function friendlyPhotoError(msg) {
   const e = String(msg ?? '')
+  if (isOffline(e)) return `${OFFLINE_TEXT}。`
   if (/quota_exceeded/.test(e)) return '這台設備的照片空間滿了（照片保存 30 天後自動清掉），晚點再傳。'
   if (/file_too_large/.test(e)) return '檔案太大了（照片上限 5 MB、檔案上限 25 MB）。'
   if (/unsupported_type/.test(e)) return 'ASN 不收這種檔案。'

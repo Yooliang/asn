@@ -204,6 +204,12 @@ export function managePanelItems(friend, ctx = {}, extra = []) {
 
 const MANAGE_TIP = '詳情、改名、邀請成員等管理動作'
 
+const openMenu = { shut: null }
+function takeMenuTurn(shut) {
+  if (openMenu.shut !== shut) openMenu.shut?.()
+  openMenu.shut = shut
+}
+
 function usePopover({ emit, anchorOf, blocked = () => false, canPick = it => it.ok !== false, focusBack = false }) {
   const { ref, reactive, nextTick, onMounted, onBeforeUnmount } = globalThis.Vue
   const open = ref(false)
@@ -215,8 +221,8 @@ function usePopover({ emit, anchorOf, blocked = () => false, canPick = it => it.
     const p = placeMenu(anchorOf(btn.value.getBoundingClientRect()), { w: pop.value.offsetWidth, h: pop.value.offsetHeight }, winSize())
     Object.assign(pos, { x: p.x, y: p.y, ready: true })
   }
-  function toggle() { if (blocked()) return; open.value = !open.value; pos.ready = false; if (open.value) void place() }
-  // 不能用的項目只是「看起來反灰」還不夠：點了不送出任何動作（選單也不收起，使用者可以接著讀說明）
+  const shut = () => { open.value = false }
+  function toggle() { if (blocked()) return; if (!open.value) takeMenuTurn(shut); open.value = !open.value; pos.ready = false; if (open.value) void place() }
   function pick(it) { if (!canPick(it)) return; open.value = false; emit('pick', it.key) }
   const onDoc = e => { if (open.value && !btn.value?.contains(e.target) && !pop.value?.contains(e.target)) open.value = false }
   const onKey = e => { if (e.key === 'Escape' && open.value) { open.value = false; if (focusBack) btn.value?.focus() } }
@@ -499,13 +505,15 @@ export const ActionBar = {
       void loadSubs()
       subTimer = setInterval(() => { if (props.active) void loadSubs() }, SUBAGENT_POLL_MS)
     }
-    function toggleSubs() { if (!slot.value.subs.ok) return; subs.open = !subs.open; model.open = false; tasks.open = false; if (subs.open) void loadSubs() }
+    const shutMenus = () => { model.open = false; subs.open = false; tasks.open = false }
+    function toggleSubs() { if (!slot.value.subs.ok) return; takeMenuTurn(shutMenus); subs.open = !subs.open; model.open = false; tasks.open = false; if (subs.open) void loadSubs() }
     function onModel() {
       if (!slot.value.model.ok) return
       if (props.phone || modelViaPartnerOp(props.friend)) { model.open = false; subs.open = false; Object.assign(opDlg, { open: true, item: { key: 'model', ok: true, reason: '' } }); return }
       void toggleModelMenu()
     }
     async function toggleModelMenu() {
+      takeMenuTurn(shutMenus)
       subs.open = false; tasks.open = false
       if (model.open) { model.open = false; return }
       model.open = true
@@ -537,13 +545,16 @@ export const ActionBar = {
     }
     function onTasks() {
       if (!slot.value.tasks.ok) return
+      takeMenuTurn(shutMenus)
       model.open = false; subs.open = false
       tasks.open = !tasks.open
       if (tasks.open) { tasks.q = null; void loadTasks() }
     }
-    const onDoc = e => { if ((model.open || subs.open || tasks.open) && root.value && !root.value.contains(e.target)) { model.open = false; subs.open = false; tasks.open = false } }
-    onMounted(() => { document.addEventListener('mousedown', onDoc, true); startSubs(); void loadOps() })
-    onBeforeUnmount(() => { document.removeEventListener('mousedown', onDoc, true); stopSubs(); opsRetry.stop() })
+    const menuOpen = () => model.open || subs.open || tasks.open
+    const onDoc = e => { if (menuOpen() && root.value && !root.value.contains(e.target)) shutMenus() }
+    const onEsc = e => { if (e.key === 'Escape' && menuOpen()) shutMenus() }
+    onMounted(() => { document.addEventListener('mousedown', onDoc, true); window.addEventListener('keydown', onEsc); startSubs(); void loadOps() })
+    onBeforeUnmount(() => { document.removeEventListener('mousedown', onDoc, true); window.removeEventListener('keydown', onEsc); stopSubs(); opsRetry.stop() })
     watch(() => props.active, a => { if (a) { void loadSubs(); void loadOps() } })
     watch(() => props.friend?.id, () => { model.open = false; subs.open = false; tasks.open = false; tasks.q = null; opDlg.open = false; opsRetry.ok(); startSubs(); void loadOps() })
     watch(() => props.friend?.status, () => { void loadOps() })
