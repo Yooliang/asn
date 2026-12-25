@@ -1,7 +1,7 @@
 import type { Register } from 'claude-code'
 import { bashTargets, buildSendArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, type SendConfig, type StopLike } from './lib'
 import { createOutbox, createTurns, failedText, isOwner, MISSED_BODY, noticeBody, ownerNote, remindText, type Mail, type OutboxIo, type SegmentOutcome } from './turns'
-import { ABANDONED_NOTE, commandReply, createControl, POLL_MS, SUBMIT_AS_USER, SUBMIT_WAIT } from './control'
+import { commandReply, createControl, POLL_MS, SUBMIT_AS_USER, SUBMIT_WAIT } from './control'
 import { agentsWithin, createStatus, effortOf, effortSaid, questionDetail, questionPrompt } from './status'
 
 const TOOL = 'mcp__asn__asn_send'
@@ -32,6 +32,7 @@ export const register: Register = (on, options) => {
   const st = createStatus()
   const ctl = createControl(st, Date.now())
   let ctlTimer: { cancel: () => void } | undefined
+  let pollControl: (() => void) | undefined
   const turns = createTurns()
   const outbox = createOutbox(turns)
   let stopSeen: StopLike | undefined
@@ -111,29 +112,29 @@ export const register: Register = (on, options) => {
 
   on('session.start', async ($, e, next) => {
     st.sessionStart({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() })
-    // 控制檔輪詢：每 POLL_MS 看一次 ~/.asn/control/<sessionId>.json；重載時先停舊的
     try {
       ctlTimer?.cancel()
       ctlTimer = $.clock.every(POLL_MS, () => {
         void st.heartbeat({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() })
-        void ctl.poll({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage(), run: (command, args) => $.command.run({ command, args }), pause: ms => $.clock.sleep(ms).catch(() => undefined), submit: async (text, mail) => {
-          const entry = mail ? turns.expect(text, mail) : undefined
-          const unphone = turns.phone(text, mail)
-          const forget = () => {
-            unphone()
-            if (entry) turns.forget(entry)
-          }
-          await outbox.remember(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), mail?.from)
-          try {
-            const r = await $.prompt.submit({ text, wait: SUBMIT_WAIT, asUser: SUBMIT_AS_USER })
-            if (r.drop !== undefined) forget()
-            return r
-          } catch (err) {
-            forget()
-            throw err
-          }
-        }, now: () => Date.now() })
+        pollControl?.()
       })
+      pollControl = () => void ctl.poll({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage(), run: (command, args) => $.command.run({ command, args }), pause: ms => $.clock.sleep(ms).catch(() => undefined), submit: async (text, mail) => {
+        const entry = mail ? turns.expect(text, mail) : undefined
+        const unphone = turns.phone(text, mail)
+        const forget = () => {
+          unphone()
+          if (entry) turns.forget(entry)
+        }
+        await outbox.remember(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), mail?.from)
+        try {
+          const r = await $.prompt.submit({ text, wait: SUBMIT_WAIT, asUser: SUBMIT_AS_USER })
+          if (r.drop !== undefined) forget()
+          return r
+        } catch (err) {
+          forget()
+          throw err
+        }
+      }, now: () => Date.now() })
     } catch (err) {
       $.ui.log(`asn 控制檔輪詢啟動失敗：${err instanceof Error ? err.message : String(err)}`)
     }
@@ -269,6 +270,7 @@ export const register: Register = (on, options) => {
         } catch {}
       }
     }
+    if (e.agentId === undefined) pollControl?.()
     return next(e)
   }).catch(($, e, next) => next(e))
 
@@ -311,12 +313,9 @@ export const register: Register = (on, options) => {
 
   on('command.run', async ($, e, next) => {
     const io = { home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: (p: string) => $.fs.read(p), write: (p: string, t: string) => $.fs.write(p, t), sid: () => $.session.id(), log: (t: string) => $.ui.log(t), root: $.plugin.root }
-    if (await ctl.gate(io, e)) {
-      const ran = await next(e)
-      if (e.command === 'effort') void st.setEffort({ ...io, model: () => $.session.model(), usage: () => $.session.usage() }, effortSaid(ran?.text))
-      return ran
-    }
-    return { text: `ASN ${ABANDONED_NOTE}，這個遠端指令沒有執行` }
+    const ran = await next(e)
+    if (e.command === 'effort') void st.setEffort({ ...io, model: () => $.session.model(), usage: () => $.session.usage() }, effortSaid(ran?.text))
+    return ran
   }).catch(($, e, next) => next(e))
 
   on('session.end', async ($, e, next) => {
