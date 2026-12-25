@@ -72,3 +72,10 @@ test('#7869 清新外觀電腦版的群組列：放不下時先收人數，名�
   const css = read('../../ui/themes/line/line.css')
   assert.match(css, /:root\[data-skin="line"\] \.room-btn \.b-line\{flex-wrap:wrap;height:20px;overflow:hidden\}/)
 })
+
+test('#7869 設備很多時，「更多」選單往上開、放不下就能捲，最下面那幾台按得到', () => {
+  const pop = read('../../ui/parts/style-shell.css').match(/\.more-pop\{[^}]*\}/)[0]
+  assert.match(pop, /;bottom:0;/)
+  assert.match(pop, /;max-height:60vh;overflow-y:auto;/)
+  assert.doesNotMatch(pop, /;top:/)
+})
