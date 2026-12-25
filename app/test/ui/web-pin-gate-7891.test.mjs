@@ -49,7 +49,7 @@ test('#7891 錯太多次：說要等幾分鐘，等的時候不能打；別的�
 })
 
 test('#7891 連不上時照原話講，可以再試；按登出會送登出', async () => {
-  const g = await gate({ kind: 'enter', seconds: 0 }, async name => { if (name === 'open') throw new Error('連不上 ASN') })
+  const g = await gate({ kind: 'enter', seconds: 0 }, async step => { if (step === 'open') throw new Error('連不上 ASN') })
   try {
     await g.type(0, '482913'); assert.match(g.text(), /連不上 ASN/); await g.type(0, '482913'); assert.equal(g.asked.length, 2)
     await g.click('登出'); assert.deepEqual(g.asked.at(-1), ['logout', undefined])
