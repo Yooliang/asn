@@ -51,10 +51,7 @@ pub trait SecretStore: Send + Sync {
     fn create(&self, attrs: &[(String, String)], secret: &[u8]) -> Result<(), StoreErr>;
     fn ready(&self) -> Result<(), StoreErr>;
     fn locked(&self, attrs: &[(String, String)]) -> Result<bool, StoreErr> {
-        match self.get(attrs) {
-            Err(StoreErr::Locked) => Ok(true),
-            r => r.map(|_| false),
-        }
+        self.get(attrs).map(|_| false).or_else(|e| if e == StoreErr::Locked { Ok(true) } else { Err(e) })
     }
     fn unlock(&self, _attrs: &[(String, String)]) -> Result<(), StoreErr> {
         Ok(())
