@@ -88,7 +88,10 @@ const bumpHanding = (id, delta, handing) => {
   else { handingCounts.delete(id); delete handing[id] }
 }
 
-export function createOpRunner({ api, state, onDone = () => {}, onRecord = () => {}, failInBar = null, run = runPartnerOp, setTimer = (f, ms) => setTimeout(f, ms), clearTimer = t => clearTimeout(t), now = Date.now } = {}) {
+export const pageFlights = new Map()
+let flightSerial = 0
+
+export function createOpRunner({ api, state, flights = new Map(), onDone = () => {}, onRecord = () => {}, failInBar = null, run = runPartnerOp, setTimer = (f, ms) => setTimeout(f, ms), clearTimer = t => clearTimeout(t), now = Date.now } = {}) {
   if (state) state.handing = sharedHanding
   const barOk = (friend, op) => typeof failInBar === 'function' && !PAGE_ONLY_OPS.includes(op) && failInBar(friend, op) === true
   const reqs = new Map()
@@ -97,26 +100,39 @@ export function createOpRunner({ api, state, onDone = () => {}, onRecord = () =>
   const token = new Map()
   let current = null
   const holding = new Set()
-  const inFlight = new Map()
-  let serial = 0
   const dropTimer = id => { if (timers.has(id)) { clearTimer(timers.get(id)); timers.delete(id) } due.delete(id) }
   const arm = (id, ms) => {
     if (holding.has(id)) { due.set(id, { at: now() + ms, held: ms }); return }
     due.set(id, { at: now() + ms, held: null }); timers.set(id, setTimer(() => { timers.delete(id); due.delete(id); dismiss(id) }, ms))
   }
+  const shows = flight => token.get(flight.id) === flight.mine && current === flight.id
+  const viewer = {
+    put: flight => { if (flight.last && shows(flight)) state.runs = setRun(state.runs, flight.id, flight.last) },
+    hide: (flight, view) => { const ms = runBanner({ view }).hideMs; if (shows(flight) && ms > 0) arm(flight.id, ms) },
+    fail: (flight, view) => {
+      if (!shows(flight)) return false
+      const { friend, op } = flight.req
+      if (!barOk(friend, op)) { state.runs = clearRun(state.runs, flight.id); return false }
+      state.runs = setRun(state.runs, flight.id, { ...flight.last, view })
+      viewer.hide(flight, view)
+      return true
+    },
+    done: (flight, view) => { viewer.hide(flight, view); if (view.phase === 'done') onDone({ op: flight.req.op, view, friend: flight.req.friend, input: flight.req.input }) },
+  }
+  function watchFlight(flight) {
+    flight.viewers.add(viewer)
+    showOnly(flight.id)
+    dropTimer(flight.id)
+    token.set(flight.id, flight.mine)
+    reqs.set(flight.id, flight.req)
+    viewer.put(flight)
+  }
   async function start(friend, op, input) {
     const id = friend.id
-    const doing = inFlight.get(id) ?? inFlight.set(id, new Map()).get(id)
+    const doing = flights.get(id) ?? flights.set(id, new Map()).get(id)
     const same = doing.get(op)
-    if (same) {
-      showOnly(id)
-      dropTimer(id)
-      token.set(id, same.mine)
-      reqs.set(id, same.req)
-      if (same.last) state.runs = setRun(state.runs, id, same.last)
-      return same.done
-    }
-    const flight = { mine: ++serial, last: null, req: { friend, op, input: { ...input } } }
+    if (same) { watchFlight(same); return same.done }
+    const flight = { id, mine: ++flightSerial, last: null, viewers: new Set(), req: { friend, op, input: { ...input } } }
     doing.set(op, flight)
     flight.done = go(friend, op, input, flight)
     try { return await flight.done } finally { doing.delete(op) }
@@ -127,46 +143,31 @@ export function createOpRunner({ api, state, onDone = () => {}, onRecord = () =>
   }
   async function go(friend, op, input, flight) {
     const id = friend.id
-    showOnly(id)
-    reqs.set(id, flight.req)
-    dropTimer(id)
-    const mine = flight.mine
-    token.set(id, mine)
+    watchFlight(flight)
+    const seq = flight.mine
     const name = friend.nick || friend.agent || ''
     const put = view => {
       if (view?.phase === 'failed') return
-      flight.last = { op, name, view, seq: mine }
-      if (token.get(id) === mine && current === id) state.runs = setRun(state.runs, id, flight.last)
+      flight.last = { op, name, view, seq }
+      for (const w of flight.viewers) w.put(flight)
     }
     put(opProgressView(null, { op }))
     if (op === 'handover') bumpHanding(id, 1, state.handing)
     let v
     try { v = await run(api, friend, op, input, { onUpdate: put }) } finally { if (op === 'handover') bumpHanding(id, -1, state.handing) }
     if (!v) return v
-    const live = token.get(id) === mine
-    const rec = opLineNote({ op, name, seq: mine, view: v })
+    const rec = opLineNote({ op, name, seq, view: v })
     if (rec?.record === true) onRecord({ friendId: id, text: rec.recText ?? rec.text, tone: v.phase === 'failed' ? 'fail' : 'ok', key: 'op', look: 'event', ...(rec.rid ? { rid: rec.rid } : {}) })
     if (v.phase === 'failed') {
-      // 對話開著、底部那一條看得到：失敗那一行留在狀態列並依字數排 6～12 秒退回額度列（#3827），不跳提示
-      if (live && current === id && barOk(friend, op)) {
-        state.runs = setRun(state.runs, id, { op, name, view: v, seq: mine })
-        const ms = runBanner({ view: v }).hideMs
-        if (ms > 0) arm(id, ms)
-        return v
-      }
-      if (live && current === id) state.runs = clearRun(state.runs, id)
+      if ([...flight.viewers].map(w => w.fail(flight, v)).some(Boolean)) return v
       const b = runBanner({ view: v })
       notify('page_failed', { text: name ? `${name}：${b.text}` : b.text })
       return v
     }
-    const ms = runBanner({ view: v }).hideMs
-    if (live && ms > 0 && current === id) arm(id, ms)
-    if (v.phase === 'done') {
-      onDone({ op, view: v, friend, input })
-    }
+    for (const w of flight.viewers) w.done(flight, v)
     return v
   }
-  function dismiss(id) { holding.delete(id); dropTimer(id); token.set(id, ++serial); state.runs = clearRun(state.runs, id) }
+  function dismiss(id) { holding.delete(id); dropTimer(id); token.set(id, ++flightSerial); state.runs = clearRun(state.runs, id) }
   const retry = id => { const r = reqs.get(id); return r ? start(r.friend, r.op, r.input) : Promise.resolve(null) }
   function hold(id) {
     holding.add(id)

@@ -285,7 +285,7 @@ pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, paylo
     }
     if room.is_some() {
         let sent = relay.signed_optional("room_post", Some(body), token).await.map_err(|e| explain(&e))?;
-        let mut out = json!({ "seq": sent.get("seq"), "attachment_id": id, "name": photo.name, "bytes": photo.bytes.len() });
+        let mut out = room_sent(&sent, &id, &photo);
         if let Some(msg) = room_missing_message(&missing_attachment_names(&[photo.name.clone()], &[id.clone()], &sent)) {
             out["missing_note"] = json!(msg);
         }
@@ -300,7 +300,16 @@ pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, paylo
     Ok(out)
 }
 
-/// 後端錯誤代碼 → 給人看的白話（relay.api 的錯誤形如「attach_init HTTP 413 quota_exceeded」）
+fn room_sent(sent: &Value, id: &str, photo: &Photo) -> Value {
+    let mut out = json!({ "seq": sent.get("seq"), "attachment_id": id, "name": photo.name, "bytes": photo.bytes.len() });
+    for key in ["unmatched", "out_of_cards"] {
+        if let Some(names) = sent.get(key) {
+            out[key] = names.clone();
+        }
+    }
+    out
+}
+
 pub fn explain(e: &str) -> String {
     let pick = |code: &str, msg: &str| if e.contains(code) { Some(msg.to_string()) } else { None };
     pick("quota_exceeded:agent", "AI 視窗傳的附件已經佔滿它的空間（保存 30 天後自動清掉），先等舊的過期或請它少傳一些")
