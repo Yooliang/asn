@@ -223,8 +223,9 @@ pub fn apply_mod_status(windows: &mut [Window], dir: &Path, now_ms: u64) {
             continue;
         }
         if let Some((status, detail, ctx, _, used, limit)) = read_mod_status(&dir.join(format!("{sid}.json")), &sid, now_ms) {
+            let asking = w.status.as_deref() == Some("waiting") && status == "busy";
             w.status = Some(status);
-            w.detail = detail;
+            w.detail = detail.or_else(|| screen_label("attention").filter(|_| asking).map(String::from));
             w.context_pct = ctx;
             w.context_used = used;
             w.context_limit = limit;
@@ -793,6 +794,8 @@ mod tests_usage;
 
 #[cfg(test)]
 mod tests_counts;
+#[cfg(test)]
+mod tests_waiting;
 
 pub fn usage_pct(used: u64, limit: u64) -> Option<u8> {
     (limit > 0).then(|| ((used as u128 * 100 + limit as u128 / 2) / limit as u128).min(100) as u8)
