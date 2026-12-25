@@ -1,10 +1,7 @@
-//! 把 asn-cli 的位置記在 `~/.asn/cli.json`，給 Claude 外掛與 pi 擴充找（它們在別的程式裡跑，問不到 ASN 裝在哪）。
-//! AppImage 每次打開的位置都不同，所以 ASN 每次啟動都要記一次。
 use std::path::Path;
 
 pub const FILE: &str = "cli.json";
 
-/// 啟動時叫一次。測試不得呼叫（會寫進真的家目錄）
 pub fn note_here() {
     let Some(cli) = super::cli_exe() else { return };
     if let Err(e) = note_in(&crate::identity::home_dir().join(crate::home::NEW_NAME), &cli) {
