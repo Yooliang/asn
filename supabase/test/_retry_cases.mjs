@@ -53,4 +53,4 @@ export const EVIDENCE = {
 const withoutNow = ({ now, ...b }) => b
 const withoutSeen = b => b.members.map(({ last_seen_at, ...m }) => m)
 const withoutReceipts = ({ wakes, reads, messages, ...b }) => ({ ...b, messages: messages.map(({ wake_info, read_count, ...m }) => m) })
-const withoutClock = b => ({ requests: b.requests.map(({ seconds_left, ...r }) => r) })
+const withoutClock = ({ requests, ...b }) => ({ ...b, requests: requests.map(({ seconds_left, ...r }) => r) })
