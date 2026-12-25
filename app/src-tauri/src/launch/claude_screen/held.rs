@@ -1,4 +1,3 @@
-//! 「訊息被扣住」那一類畫面：標題判斷、可選的處置、整理成給手機看的內容。
 use super::*;
 
 pub const HELD_TITLE: &str = "Held message from another session";
