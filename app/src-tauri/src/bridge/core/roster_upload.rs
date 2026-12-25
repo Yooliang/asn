@@ -103,7 +103,6 @@ impl Core {
         self.note_terms(&awaiting, &awaiting_ids, now).await;
         self.flush_window_tells();
         self.persist();
-        // 收件人照代號認：目錄存檔還沒讀成、名單上沒有代號的時候，信與群組訊息先留著（不退回、不 ack）
         self.roster_ok = self.roster.iter().all(|w| w.partner_id.is_some());
         self.note_known_windows(now);
         let (launcher, closed_reason) = match self.launcher.clone() {
