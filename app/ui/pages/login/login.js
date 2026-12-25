@@ -24,7 +24,8 @@ document.title = `Agent Sync Network Messenger (${info.version})`
 const app = createApp({
   setup() {
     const phase = ref('idle'), provider = ref(''), error = ref('')
-    const { st: manual, clear: dropUrl, press: copyUrl } = createLoginUrl({ reactive })
+    const urlHub = createWindowHub()
+    const { st: manual, clear: dropUrl, press: copyUrl } = createLoginUrl({ reactive, hub: urlHub })
     const note = computed(() => (manual.url ? NO_BROWSER_TEXT : '') || phaseText(phase.value, provider.value, isPhone ? 'phone' : ''))
     const deviceNoun = isPhone ? '這支手機' : '這台電腦'
     const stillRunning = !isPhone && info.has_node === true

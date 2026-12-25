@@ -1,7 +1,7 @@
 import { LOGOUT_CANCEL_LABEL, LOGOUT_DONE_TEXT, LOGOUT_NOTE, LOGOUT_ONLY_LABEL, LOGOUT_PHONE_NOTE, LOGOUT_STOP_AUTOSTART_NOTE, LOGOUT_STOP_DONE_TEXT, LOGOUT_STOP_LABEL, LOGOUT_STOP_NOTE, PROVIDERS, accountView, errorText } from './login.mjs'
 import { authApi, autostartApi } from '../core/tauri.mjs'
 import { isWeb } from '../../shells/current-shell.mjs'
-import { COPY_LOGIN_URL, NO_BROWSER_TEXT, createLoginUrl } from './login-url.mjs'
+import { COPY_LOGIN_URL, LOGIN_URL_HUB, NO_BROWSER_TEXT, createLoginUrl } from './login-url.mjs'
 import { clearRosterCache } from './roster-cache.mjs'
 import { checkName } from '../onboard/onboard.mjs'
 import { accountDisplayName } from '../mobile/mobile.mjs'
@@ -14,8 +14,8 @@ export const LoginPanel = {
   props: { locked: { type: Boolean, default: isWeb } },
   emits: ['changed'],
   setup(props, { emit }) {
-    const { ref, reactive, computed, onMounted, onUnmounted } = globalThis.Vue
-    const { st: manual, clear: dropUrl, press: copyUrl, off } = createLoginUrl({ reactive })
+    const { ref, reactive, computed, inject, onMounted, onUnmounted } = globalThis.Vue
+    const { st: manual, clear: dropUrl, press: copyUrl, off } = createLoginUrl({ reactive, hub: inject(LOGIN_URL_HUB, null) })
     onUnmounted(off)
     const status = ref(null), info = ref(null), busy = ref(false), msg = ref(''), waiting = ref(false)
     const nameText = ref(''), nameBusy = ref(false), nameMsg = ref('')
