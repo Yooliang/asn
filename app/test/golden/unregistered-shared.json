@@ -12,8 +12,7 @@
       "loginIncomplete"
     ],
     "app/ui/lib/call/call-end.mjs": [
-      "CALL_END_NOTE",
-      "splitCallEnd"
+      "CALL_END_NOTE"
     ],
     "app/ui/lib/chat/line-icons.mjs": [
       "LineIcon"
@@ -101,9 +100,6 @@
     ],
     "app/ui/lib/voice/stt-text.mjs": [
       "normalize"
-    ],
-    "app/ui/lib/voice/tts-player.mjs": [
-      "speakableText"
     ]
   },
   "notShared": {
