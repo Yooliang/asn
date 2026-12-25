@@ -149,7 +149,6 @@ export function createError(name, picks) {
 }
 export const buildCreate = (name, picks) => ({ name: visibleName(name), ai: [...new Set(picks ?? [])] })
 
-// ---------- 邀請 ----------
 export const clampSeed = v => {
   const n = Math.trunc(Number(v))
   return Number.isFinite(n) ? Math.min(Math.max(n, 0), SEED_MAX) : SEED_DEFAULT
@@ -230,12 +229,10 @@ export function previewView(p) {
   }
 }
 
-// ---------- 發言者標示 ----------
 const baseLabel = m => [m?.from_display_label, m?.display_label, m?.from_label, m?.label, m?.from_name, m?.name].map(visibleName).find(Boolean) ?? ''
-// 成員與訊息裡的每個發言者（以 from／key 區分）→ 顯示標示。同一個標示出現在不同發言者身上，第二位起加「（2）」「（3）」…
 export function speakerLabels(messages, members) {
-  const seen = new Map()   // 標示 → 已經有幾位用了
-  const out = new Map()    // 發言者鍵 → 最後顯示的標示
+  const seen = new Map()
+  const out = new Map()
   const add = (key, label) => {
     if (typeof key !== 'string' || !key || out.has(key) || !label) return
     const base = label
@@ -277,14 +274,10 @@ export function memberFriendId(key, partnerId, friends) {
 }
 export const KIND_BADGE ={ human: '真人', ai: 'AI' }
 export const kindOf = m => (m?.from_kind === 'ai' || m?.from_kind === 'human' ? m.from_kind : '')
-// 成員清單的一列是不是 AI（kindOf 看的是訊息，這支看的是成員）：後台給了 member_kind 就照它；舊後台沒給時看 kind
 export const isAiMember = m => m.member_kind === 'ai' || (m.member_kind !== 'human' && (m.kind === 'window' || m.kind === 'ai'))
-// 顯示用的名字只准這些字：避免後台資料夾帶節點代號格式（x: 代號、節點~視窗）
 export const safeLabel = s => visibleName(String(s ?? '').replace(/\bx:[0-9a-f-]{8,}\b/gi, '').replace(/\S+~\S+/g, t => t.slice(t.indexOf('~') + 1)))
 
-// ---------- 附件 ----------
 
-// ---------- 主持人確認 ----------
 export const CONFIRM_STATUS_TEXT = { pending: '等待主持人確認', approved: '主持人已同意', denied: '主持人已拒絕', expired: '已過期' }
 export function confirmCards(list) {
   const rows = (Array.isArray(list) ? list : []).filter(c => c && typeof c.id === 'string').map(c => {

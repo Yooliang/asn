@@ -41,15 +41,14 @@ const MENTION_END = /[\s\p{P}\p{S}]/u;
 
 export function parseMentions(body: string, members: RoomMember[], max = MAX_MENTIONS): string[] {
   const cands: { text: string; key: string }[] = [];
-  // 同名的成員（例如兩位主人各有一個同名 AI）：只認完整標示（label，例如「H-主線（牧陽）」）與成員鍵，不吃只打夥伴名的點名
   const nameCount = new Map<string, number>();
   for (const m of members) nameCount.set(visibleName(m.name), (nameCount.get(visibleName(m.name)) ?? 0) + 1);
   for (const m of members) {
     const names = new Set([m.key]);
     if (m.name && (nameCount.get(visibleName(m.name)) ?? 0) < 2) names.add(m.name);
     if (m.label) names.add(m.label);
-    if (m.display_label) names.add(m.display_label); // 夥伴名（設備名）；舊標示 label 仍認，所以舊版用戶端打的點名照樣解析
-    if (m.key === OWNER_KEY) names.add("主人"); // 顯示名來自租戶的帳號名稱（m.name）；「主人」是通用的備用叫法
+    if (m.display_label) names.add(m.display_label);
+    if (m.key === OWNER_KEY) names.add("主人");
     for (const n of [...names]) names.add(visibleName(n));
     for (const n of names) if (n) cands.push({ text: n.toLowerCase(), key: m.key });
   }

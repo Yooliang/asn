@@ -44,13 +44,12 @@ export function bearerToken(header: string | null | undefined): string | null {
   return m ? m[1] : null;
 }
 
-/** 顯示用的名字：去控制字元、限長；取不到就回 null */
 export function cleanDisplayName(v: unknown): string | null {
   if (typeof v !== "string") return null;
   const s = visibleName(v.replace(/[\u0000-\u001f\u007f-\u009f]/g, ""));
   if (!s) return null;
   const t = Array.from(s).slice(0, 40).join("");
-  return isReservedSender(s) || isReservedSender(t) ? null : t; // 寄件名保留字檢查（見 reserved_sender.ts）：帳號名、雲端代理名、登入帶來的名字都不能是系統通知的名字
+  return isReservedSender(s) || isReservedSender(t) ? null : t;
 }
 
 export interface NodeCreateInput {

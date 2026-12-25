@@ -31,7 +31,6 @@ pub fn visible_name(raw: &str) -> String {
     if kept.chars().all(blank) { String::new() } else { kept.trim().to_string() }
 }
 
-/// ASN 自己的暱稱上限（和夥伴名字上限是兩回事）
 pub const NAME_MAX_CHARS: usize = 40;
 pub const OLD_MAX: usize = 5;
 pub const OLD_KEEP_MS: u64 = 7 * 24 * 3600 * 1000;
