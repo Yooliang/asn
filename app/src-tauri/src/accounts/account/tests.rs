@@ -67,7 +67,7 @@ fn 守門_手機替電腦登入_那台要是這支手機確認過指紋的才取
 fn 帳號名稱驗證() {
     assert_eq!(clean_account_name("  擁有者 ").unwrap(), "擁有者");
     assert!(clean_account_name("").is_err() && clean_account_name("   ").is_err());
-    for blank in ["\u{200b}\u{200b}", "\u{3164}", "\u{2800}", "\u{200d}", "\u{ad}", "\u{202e}", " \u{feff} "] {
+    for blank in ["\u{200b}\u{200b}", "\u{3164}", "\u{2800}", "\u{200d}", "\u{ad}", "\u{202e}", " \u{feff} ", "\u{206a}", "\u{301}", "\u{e0100}"] {
         assert_eq!(clean_account_name(blank).unwrap_err(), "名字不能是空的", "{blank:?}");
     }
     assert_eq!(clean_account_name("王小明\u{202e}abc").unwrap(), "王小明abc");

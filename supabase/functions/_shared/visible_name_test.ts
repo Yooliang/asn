@@ -5,13 +5,14 @@ import { parseMentions, unmatchedMentions } from "./rooms.ts";
 import { visibleName } from "./visible_name.ts";
 
 const RL = "\u202e", Z = "\u200b";
+const PROBES: { blank: string[]; same: string[] } = JSON.parse(Deno.readTextFileSync(new URL("../../../app/test/fixtures/visible-names.json", import.meta.url)));
 
 Deno.test("看不見的字：拿掉後是空的就當沒填；表情與從右往左的文字照原樣（#8044）", () => {
-  for (const n of [Z, "\u3164", "\u2800", "\u200d", "\u00ad", RL, " \ufeff "]) {
+  for (const n of PROBES.blank) {
     assertEquals(visibleName(n), "");
     assertEquals(cleanDisplayName(n), null);
   }
-  for (const n of ["👨‍👩‍👧", "👍🏽", "❤️", "مرحبا", "שלום", "王"]) assertEquals(cleanDisplayName(n), n);
+  for (const n of PROBES.same) assertEquals(cleanDisplayName(n), n);
   assertEquals(cleanDisplayName(`王小明${RL}abc`), "王小明abc");
 });
 

@@ -9,7 +9,7 @@ import { emptyRowView } from '../../ui/lib/rooms/collab.mjs'
 import { checkName } from '../../ui/lib/onboard/onboard.mjs'
 import { mentionTargets } from '../../ui/lib/chat/mention.mjs'
 
-const RL = '\u202e', Z = '\u200b', BLANK = [Z + Z, '\u3164', '\u2800', '\u200d', '\u00ad', RL, ' \ufeff ', '\ufe0f']
+const RL = '\u202e', Z = '\u200b', PROBES = JSON.parse(fs.readFileSync(new URL('../fixtures/visible-names.json', import.meta.url), 'utf8')), BLANK = PROBES.blank
 
 test('#8044：看不見的字先拿掉，拿掉後是空的就當沒有名字', () => {
   assert.equal(visibleName(`王小明${RL}abc`), '王小明abc')
@@ -19,7 +19,8 @@ test('#8044：看不見的字先拿掉，拿掉後是空的就當沒有名字', 
 })
 
 test('#8044：表情、阿拉伯文、希伯來文、一個字的名字都照原樣', () => {
-  for (const n of ['👨‍👩‍👧', '👍🏽', '❤️', '🇹🇼', 'مرحبا', 'שלום', '王', 'é', '·', '7', '王 小明']) assert.equal(visibleName(n), n)
+  for (const n of PROBES.same) assert.equal(visibleName(n), n)
+  for (const [raw, want] of PROBES.cleaned) assert.equal(visibleName(raw), want)
 })
 
 test('#8044：群組名字和自己的名字：打看不見的字等於沒填，夾在裡面的拿掉', () => {
@@ -69,7 +70,10 @@ test('#8044：畫面、後台、電腦程式三份規則一樣', () => {
   const one = (s, re) => re.exec(s)?.[1]
   assert.equal(one(ts, /HIDDEN = (\/.*\/g);/), one(js, /LABEL_HIDDEN_MARKS = (\/.*\/g)/))
   assert.equal(one(ts, /SEEN = (\/.*\/u);/), one(js, /SEEN = (\/.*\/u)/))
-  const rust = one(read('../../src-tauri/src/mailroom/names.rs'), /fn label_drops[\s\S]*?matches!\(c, (.*)\)/)
+  const names = read('../../src-tauri/src/mailroom/names.rs')
+  const slashU = t => t.replace(/\\u\{([0-9a-f]+)\}/g, '\\u$1')
+  assert.equal(`/${slashU(one(names, /SEEN\.get_or_init\(\|\| regex::Regex::new\(r"(.*?)"\)/))}/u`, one(js, /SEEN = (\/.*\/u)/))
+  const rust = one(names, /fn label_drops[\s\S]*?matches!\(c, (.*)\)/)
   const list = rust.replace(/'\\u\{([0-9A-F]+)\}'/g, (_, h) => `\\u${h.toLowerCase()}`).replaceAll('..=', '-').replaceAll(' | ', '')
   assert.equal(`/[${list}]/g`, one(js, /LABEL_HIDDEN_MARKS = (\/.*\/g)/))
 })
