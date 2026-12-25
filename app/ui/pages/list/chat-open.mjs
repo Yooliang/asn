@@ -73,11 +73,9 @@ import {
 let switching = false
 export function roomMenuPick(key) { const m = roomMenu.value; closeRoomMenu(); if (m) void openGroupMenu(m.chatId, key) }
 export function buddyMenuOpenChat() { onBuddyMenuPick(c => { void openChat(c.id) }) }
-// 工作管理員（設定 → 設備 → 這台電腦）：清單只在頁面開著時每 5 秒更新；「停止」走既有的關閉流程（lib/tasks/task-manager.mjs）
 export const taskMgr = createTaskManager({ api: taskManagerApi, getFriends: () => friends.value, getSelfNode: () => info.node, getOpsCtx: () => buddyOpsCtx.value, refreshOps: refreshOpsCtx, openChat: id => void openChat(id), sendMail: (id, text) => core.send(id, text), state: reactive(initialTaskState()) })
 
-// 語音：整合模式的對話分頁用這一份；設定存在 Rust 端的 voice.json（對話視窗也讀同一份）
-export const voice = createVoiceUi({ invoke, hub: core.hub, createMic, createAudio: browserAudio, reactive })
+export const voice = createVoiceUi({ invoke, hub: core.hub, createMic, createAudio: browserAudio, reactive, listens: caps.localSpeech })
 bindShellEvents(window, core.hub)
 export const phoneShell = androidBridge(window)
 export const phonePrefs = reactive({ value: savedMe.mobilePrefs })
@@ -155,6 +153,7 @@ export const groupFlow = createGroupFlow({
   logOf: f => core.viewOf(f.id),
   web: isWeb,
 })
+watch(() => [hub.raw(groupFlow.state.roomId), friends.value], () => groupFlow.syncManage())
 const inviteHold = createInviteHold({
   reactive, isMain: () => true,
   open: code => { void shellApi.showMain().catch(() => {}); groupFlow.openJoin(code) },
@@ -341,7 +340,7 @@ export async function retryRoom(id) {
 
 core.hub.on('asn:cmd', async c => {
   if (c.op === 'hello') { sync(); emit('asn:avatars', avatars.value); core.trimOlder(c.id); pushLog(c.id); core.markRead(c.id) }
-  else if (c.op === 'read') core.markRead(c.id)
+  else if (c.op === 'read') { core.markRead(c.id); if (!isRoomChat(c.id)) void core.syncHistory(c.id) }
   else if (c.op === 'dp') { if (sideAutoFolded({ mode: ui.mode, width: win.width, collapsed: ui.collapsed })) return; ui.collapsed = toggleCollapsed(ui.collapsed) }
   else if (c.op === 'send') {
     if (isRoomChat(c.id)) await roomSend(c.id, c.text, c.replySeq)
