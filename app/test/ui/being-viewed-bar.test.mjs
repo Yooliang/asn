@@ -26,7 +26,6 @@ const V = (o = {}) => ({ id: 'v1', who: '30家用（指紋 1a2b3c4d）', window:
 const bar = m => m.find('.typing')
 const barText = m => bar(m).textContent.replace(/\s+/g, ' ').trim()
 
-// 外殼：拿到 ChatPane 實例（直接呼叫 setRemoteBar、toggleTerm），收它發的 bar-record、viewed-stop
 let cp = null
 const records = [], stops = []
 const Shell = { inheritAttrs: false, render() { return globalThis.Vue.h(ChatPane, { ...this.$attrs, onBarRecord: e => records.push(e), onViewedStop: id => stops.push(id), ref: el => { cp = el } }) } }

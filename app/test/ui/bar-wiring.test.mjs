@@ -23,8 +23,6 @@ const SAVED = 'D:\\work\\asn阿藍\\Downloads\\ASN\\十二月電費單.pdf'
 const bar = m => m.find('.typing')
 const barText = m => bar(m).textContent.replace(/\s+/g, ' ').trim()
 
-// 看別台畫面時，遠端狀態由子元件經 setRemoteBar 回報；用外殼元件拿到實例直接呼叫。
-// 外殼不轉發 emit，留記錄的事件（bar-record）由外殼傳 onBarRecord 收進 records
 let cp = null
 const records = []
 const Shell = { inheritAttrs: false, render() { return globalThis.Vue.h(ChatPane, { ...this.$attrs, onBarRecord: e => records.push(e), ref: el => { cp = el } }) } }
