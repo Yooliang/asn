@@ -637,6 +637,7 @@ impl Launcher {
                 return self.report(&l, "failed", &format!("開不起來：{e}")).await;
             }
             self.record(&l, "queued", "");
+            self.note_opened(&l, None);
             let me = self.clone();
             tokio::spawn(async move {
                 me.wait_for_background(l, since, bg_model).await;

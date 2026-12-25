@@ -87,7 +87,6 @@ import { elevatedBadge } from '../../lib/partner/elevated.mjs'
 import {
   NOTICE_CATS, NOTICE_CAT_ICON, NOTICE_ID, NOTICE_TAB, withoutNoticeTabs
 } from '../../lib/notice/notice.mjs'
-import { termServiceTrustNoticeText } from '../../lib/partner/partner-launch-notify.mjs'
 import { LAUNCH_DEVICES_TEXT } from '../../lib/partner/partner-launch-ui.mjs'
 import { ONBOARD_STORE } from '../../lib/onboard/onboard.mjs'
 import { PinDot } from '../../lib/chat/pin-dot.mjs'
@@ -119,6 +118,7 @@ import {
   devPrefs, frame, guard, info, installUpdate, isChatPinned, me, meStore,
   notifyPrefs, nowPlaying, releases, reloadReleases, savedMe, showNowPlaying, skin, trayOk, uiScale, upd, updateFeed
 } from './startup-prefs.mjs'
+import { runShots } from './shot-run.mjs'
 import { isHeldStore } from '../../lib/settings/settings-load.mjs'
 import { createPhonePush } from './phone-push.mjs'
 import { createPhoneVibrate } from './phone-vibrate.mjs'
@@ -145,7 +145,7 @@ import {
   addLaunchCwd, addSuggestedCwd, cliStatus, cliStatusBusy, cliTools, closeLaunchNotice,
   forgetKnown, restoreKnown, known, launchCwdMsg,launchMsg, launchNotice, launchPrefs, loadPiSetup, openLaunchLogFolder, piSetup,
   refreshCliStatus, refreshCliTools, refreshKnown, remotePiModelsFor, removeLaunchCwd, renameDevice, replaceFlow,
-  ensureLaunchPrefs, launchPrefsUnread, listSeen, replacePace, replaceSt, runPiSetup, saveLaunchPrefs, setKnownLoginOk, setRemoteControl, showLaunchNotice, stopBeingViewed,
+  ensureLaunchPrefs, launchPrefsUnread, listSeen, replacePace, replaceSt, runPiSetup, saveLaunchPrefs, setKnownLoginOk, setRemoteControl, stopBeingViewed,
   toolInstall, uiLogMsg
 } from './launch-state.mjs'
 import {
@@ -153,7 +153,7 @@ import {
   dlgVendors, focusSearch, launchDeviceRowsList, launchDisableReasonFor, launchModel, launchPicker,
   launchPickerEl, launchPickerPos, launchToolRows, openPartnerDlg, openPartnerDlgOn, partnerActions, partnerCanNext, partnerCanRun,
   partnerChips, partnerCwdChoices, partnerDevKey, partnerDlg,
-  partnerFgOnly, partnerModels, partnerNext, piChoice, pickPartnerDevice, pickPartnerModel, refreshCwdCandidates,
+  partnerFgOnly, partnerModels, partnerNext, piChoice, pickPartnerDevice, pickPartnerModel,
   reloadLaunchModels, searchInput, termOpSlotEl
 } from './partner-dialog.mjs'
 import {
@@ -174,8 +174,8 @@ import {
 import {
   adI, adopt, adoptClose, adoptDo, adoptLoad, adoptRelease, adoptUnlockAsk, adoptUnlockCancel,
   adoptUnlockConfirm, ads, onTermBarOp, openTermTab,
-  openWaitingTerm, pages,
-  partnerAct, selfDeviceName, setTabDim, shotTab, submitPartnerDlg, termBarApi,
+  openWaitingTerm,
+  partnerAct, selfDeviceName, setTabDim, submitPartnerDlg, termBarApi,
   termBarBlockedView, termBarOps, termClose, termCloseCancel, termCloseConfirm, termComposer,
   termConfirm, termDismiss, termPane, termPaneActive, termPaneAnswer, termPaneFriend, termPaneRow,
   termPick, termPrompt, termRoster, termSend, termSendAsk, termSendBack, termSendConfirm,
@@ -720,78 +720,6 @@ if (!info.shot) {
   setInterval(() => void pollOpenWindows(), 3000)
 }
 
-// ---------- --shot 模式：開一個對話、寄一封信＋一個震動、彈一則提示，然後截圖並結束 ----------
-// 設定檔（asn-me.json）可帶：winMode（'merged' 才是整合模式，欄位名就是 winMode，不是 mode）、shotNoTabs（true＝不拍逐頁籤，只驗請求的測試用，#1991）、shotNoChat（true＝不開任何對話，
-// 整合模式停在「開始」大幅廣告）、shotAd（固定停在第幾則廣告）、shotTab（起始頁籤）、shotSetting（逐頁籤截圖時設定聊天窗顯示哪一類，預設 look）、shotSettingSet（[{ op, value }…]：在設定窗裡改值的模擬）、shotLaunchNotice（true＝只拍背景逾時通知對話框）、shotPartnerDlg（true＝只拍開新夥伴對話框）。
-if (info.shot) {
-  const sleep = ms => new Promise(r => setTimeout(r, ms))
-  const waitPaint = async (frames = 3) => {
-    for (let i = 0; i < frames; i++) await new Promise(r => requestAnimationFrame(r))
-    await sleep(350)
-  }
-  if (savedMe.shotPartnerDlg) {
-    // 開新夥伴對話框：三頁各拍一張，設備先選本機、不能開就選第一台能開的（候選來自 Rust 端的真實合併；截圖用暫存家目錄）
-    const shotNode = [info.node, ...launchDeviceRowsList.value.map(d => d.key)].find(k => k && !launchDisableReasonFor(k)) ?? ''
-    openPartnerDlg(shotNode)
-    await refreshCwdCandidates()
-    if (!partnerDlg.cwd) partnerDlg.cwd = partnerCwdChoices.value[0] ?? ''
-    await waitPaint()
-    await shellApi.showMain().catch(() => {})
-    await waitPaint()
-    await sleep(900)
-    await shellApi.captureUiReady('partner-dlg-ready')
-    await shellApi.takeShot('partner-dlg')   // 第 1 頁：設備
-    // 沒有能開的設備就不硬切到第 2、3 頁（會拍出空白的設備與灰掉的按鈕），只在記錄寫原因
-    if (partnerDlg.node) for (const n of [2, 3]) { partnerDlg.step = n; await waitPaint(); await shellApi.takeShot(`partner-dlg-${n}`) }
-    else console.info('[ASN] 截圖：沒有能開新夥伴的設備，只拍第 1 頁', launchDeviceRowsList.value.map(d => [d.key, launchDisableReasonFor(d.key)]))
-    closePartnerDlg()
-  } else if (savedMe.shotLaunchNotice) {
-    showLaunchNotice(termServiceTrustNoticeText('夥伴-7', 'claude'))
-    await waitPaint()
-    await shellApi.showMain().catch(() => {})
-    await waitPaint()
-    await shellApi.captureUiReady('launch-notice-ready')
-    await shellApi.takeShot('launch-notice')
-    closeLaunchNotice()
-  } else {
-  const all = core.snapshot().friends
-  const target = savedMe.shotNoChat ? null : (all.find(f => f.unread > 0) ?? all.find(f => f.status !== 'offline') ?? all[0])
-  if (target) {
-    await openChat(target.id)
-    if (ui.mode === 'merged') { const other = all.find(f => f.id !== target.id && f.status !== 'offline'); if (other) await openChat(other.id); await openChat(target.id) }
-    await sleep(600)
-    await core.send(target.id, '收到！我晚點看一下 :)')
-    await core.nudge(target.id)
-    await sleep(400)
-    core.emit('notify', { kind: 'login', friend: core.friends.get(target.id), line: '已經登入', toast: true })
-  }
-  await sleep(1500)
-  await shellApi.takeShot()
-  // 沒開對話的整合模式：再各拍一張別則大幅廣告（政見追蹤、招租＝按鈕不可點）
-  if (savedMe.shotNoChat && ui.mode === 'merged') {
-    for (const [name, i] of [['ad-policy', Math.max(0, ads.value.findIndex(a => a.key === 'policy'))], ['ad-rent', ads.value.length - 1]]) { adI.value = i; await sleep(700); await shellApi.takeShot(name) }
-    adI.value = Number.isInteger(savedMe.shotAd) ? savedMe.shotAd : 0
-  }
-  // 逐頁籤截圖：本機、第二台設備、對話（含群組）、使用指引（清單與一篇內容）、設定
-  const p = pages.value.all
-  // 指引、設定各拍一張「清單」與一張「點了一項之後的聊天窗」：整合模式＝右邊的分頁（拍名單視窗就看得到）；分離模式＝獨立視窗（另存 panel-*.png）
-  for (const [name, key] of savedMe.shotNoTabs ? [] : [['local', p[0]?.key], ['device', p[1]?.key], ['last', p.at(-1)?.key], ['chats', 'chats'], ['guide', 'guide'], ['guide-doc', 'guide'], ['settings', 'settings'], ['settings-doc', 'settings']]) {
-    if (!key) continue
-    shotTab.value = key
-    if (name === 'guide-doc') await root.openPanel('guide', 'bridge')
-    if (name === 'settings-doc') {
-      await root.openPanel('setting', savedMe.shotSetting || 'look')
-      // shotSettingSet：[{ op, value }…]，模擬在設定窗裡改值——走跟分離視窗一樣的 asn:set 事件（整合模式也一樣），驗證改了馬上生效、也寫進存檔
-      if (Array.isArray(savedMe.shotSettingSet)) for (const c of savedMe.shotSettingSet) { emit('asn:set', c); await sleep(400) }
-    }
-    await sleep(name.endsWith('-doc') ? 900 : 500)
-    await shellApi.takeShot(name)
-    if (name === 'guide-doc') await root.closePanel('guide')
-    if (name === 'settings-doc') await root.closePanel('setting')
-  }
-  }
-  await core.stop()
-  await shellApi.quitApp()
-}
+if (info.shot) await runShots(root)
 blockContextMenu(document)
 guardImeKeys(window)

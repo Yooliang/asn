@@ -32,8 +32,8 @@ export const EVIDENCE = {
   usage_list: { kind: READ, req: () => post(pc), has: b => JSON.stringify(b).includes('tasks_ok') },
   acct_roster: { kind: READ, req: () => post(phone), has: b => JSON.stringify(b).includes('a@x.y'), second: (b, a) => assert.deepEqual(withoutNow(b), withoutNow(a)) },
   acct_switch_status: { kind: WRITE, req: () => post(phone, { ids: [id(4)] }), has: b => b.switches[0].status === 'failed', writes: ['relay.account_switches'] },
-  term_req_list: { kind: WRITE, req: () => post(phone), has: b => b.requests.length === 1, writes: ['relay.term_requests'] },
-  perm_req_list: { kind: WRITE, req: () => post(phone), has: b => b.requests.length === 1, writes: ['relay.perm_requests'] },
+  term_req_list: { kind: WRITE, req: () => post(phone), has: b => b.requests.length === 1, writes: ['relay.term_requests'], second: (b, a) => assert.deepEqual(withoutClock(b), withoutClock(a)) },
+  perm_req_list: { kind: WRITE, req: () => post(phone), has: b => b.requests.length === 1, writes: ['relay.perm_requests'], second: (b, a) => assert.deepEqual(withoutClock(b), withoutClock(a)) },
   fp_show_status: { kind: WRITE, req: () => post(phone, { id: id(11) }), has: b => b.status === 'expired', writes: ['relay.fp_show_requests'] },
   secret_pending: { kind: WRITE, req: () => post(phone), has: b => b.requests.length === 1, writes: ['relay.secret_requests'], second: (b, a) => assert.deepEqual(withoutClock(b), withoutClock(a)) },
   device_replace_candidates: { kind: READ, req: () => post(phone), has: b => !b.error },
@@ -53,4 +53,4 @@ export const EVIDENCE = {
 const withoutNow = ({ now, ...b }) => b
 const withoutSeen = b => b.members.map(({ last_seen_at, ...m }) => m)
 const withoutReceipts = ({ wakes, reads, messages, ...b }) => ({ ...b, messages: messages.map(({ wake_info, read_count, ...m }) => m) })
-const withoutClock = b => ({ requests: b.requests.map(({ seconds_left, ...r }) => r) })
+const withoutClock = ({ requests, ...b }) => ({ ...b, requests: requests.map(({ seconds_left, ...r }) => r) })
