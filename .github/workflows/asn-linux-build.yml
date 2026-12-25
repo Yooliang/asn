@@ -253,7 +253,6 @@ jobs:
   # 手機版 Kotlin/Gradle 編譯檢查：android-check 只編 Rust，Kotlin 與 gradle 設定出包才會知道編不編得過。
   # 只編 Kotlin（:app:compileUniversalDebugKotlin），不編 Rust 的 .so、不簽章、不上傳成品、不碰 secrets；權限只讀。
   # Tauri 的 gradle 檔（tauri.settings.gradle / tauri.build.gradle.kts）是 tauri-build 在 cargo 建置時產生的，不進 repo，
-  # 所以先跑一次 cargo check（沿用 android-check 的快取）讓它產生；compileKotlin 不依賴 rustBuild* 任務，gradle 不會呼叫 npm / tauri。
   android-kotlin:
     needs: scope
     if: ${{ needs.scope.outputs.android == 'true' }}
@@ -527,7 +526,6 @@ jobs:
           if-no-files-found: warn
 
   # 冒煙分片的總數守門（#1975）：四片加起來要剛好是全部情境，無重複、無遺漏、四片都有回報。
-  # if: always()：分片紅、被取消也照跑；分片本身不是 success 就讓這個 job 也紅，整體不會因為「清單看起來對」就綠。
   smoke-ui-gate:
     needs: [scope, smoke-ui]
     if: ${{ always() && needs.scope.outputs.smoke == 'true' }}
