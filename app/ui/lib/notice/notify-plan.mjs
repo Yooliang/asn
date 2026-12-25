@@ -6,7 +6,7 @@ export const DEFAULT_VIBRATE_PREFS = Object.freeze({ vibrateMsg: false, vibrateN
 
 const QUIET = Object.freeze({ sound: null, toast: false, banner: null, shake: false, vibrate: 0, browser: null })
 
-const bannerOf = n => ({ id: n.friend.id, nick: n.friend.nick, line: n.kind === 'msg' && !n.digest ? markdownPlainText(n.line) : String(n.line ?? ''), status: n.friend.status, hue: n.friend.hue })
+const bannerOf = n => ({ id: n.friend.id, nick: n.friend.nick, line: n.kind === 'msg' && !n.digest ? markdownPlainText(n.line, { ai: true }) : String(n.line ?? ''), status: n.friend.status, hue: n.friend.hue })
 
 function soundOf(n, notifyPrefs, status) {
   const key = n?.sound === 'nudge' ? 'nudge' : (n?.hasFile ? 'file' : 'msg')

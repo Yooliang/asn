@@ -393,11 +393,11 @@ export function handleLinkClick(ev, open) {
 
 const PLAIN_BLOCK = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'pre', 'blockquote', 'tr', 'br', 'hr'])
 const PLAIN_ENTITY = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&amp;': '&' }
-export function markdownPlainText(src) {
+export function markdownPlainText(src, opts) {
   const text = String(src ?? '')
   const stack = []
   let out = ''
-  for (const m of renderMarkdown(text).matchAll(/<(\/?)([a-z][a-z0-9]*)[^>]*>|([^<]+)/g)) {
+  for (const m of renderMarkdown(text, opts).matchAll(/<(\/?)([a-z][a-z0-9]*)[^>]*>|([^<]+)/g)) {
     if (m[3] !== undefined) { out += m[3]; continue }
     const close = m[1] === '/', tag = m[2]
     if (!close && (tag === 'ol' || tag === 'ul')) stack.push({ tag, n: Number(/ start="(\d+)"/.exec(m[0])?.[1] ?? 1) - 1 })

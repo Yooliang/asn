@@ -58,3 +58,21 @@ test('#7453 三種新訊息通知顯示排版後文字，自動念出仍拿原�
   assert.equal(n.line, RAW)
   assert.equal(speakableText('先看\n```js\nconst secret = 1\n```\n再說'), '先看 再說')
 })
+
+test('#7453 夥伴訊息的選項代號 (A)/(C) 在名單與通知原樣，不變表情（#7716 轉傳）', async () => {
+  const OPTS = '選 (A) 或 (C)'
+  assert.equal(markdownPlainText(OPTS, { ai: true }), OPTS)
+  assert.equal(lastWords([{ k: 'them', kind: 'ai', text: OPTS }]), OPTS)
+  assert.equal(lastWords([{ k: 'them', kind: 'human', text: OPTS }]), '選 😇 或 ☕')
+  const rows = roomItems([{ id: 'r1', name: '群', members: [], last_body: OPTS, last_from_name: '甲', last_from_kind: 'ai', last_at: '2026-12-25T00:00:00Z' }])
+  assert.equal(rows[0].last, `甲：${OPTS}`)
+  const n = { kind: 'msg', friend, line: OPTS, sound: 'msg', toast: true }
+  assert.equal(notifyPlan(n, { caps: capsAndroid }).banner.line, OPTS)
+  const calls = []
+  const off = registerSink('F', toastSink({ showToast: async t => { calls.push(t) } }))
+  try {
+    notifyToast(n, { hue: 10, dp: '甲', av: null })
+    await new Promise(r => setImmediate(r))
+    assert.equal(calls[0].line, OPTS)
+  } finally { off() }
+})

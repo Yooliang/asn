@@ -13,7 +13,7 @@ export function notifyToast(n, look, more = {}) {
   if (n.kind === 'nudge') return notify('nudge_in_toast', { peer }, ctx)
   if (n.kind === 'login') return notify('login_ok', { peer }, ctx)
   if (n.kind === 'context') return notify('context_near_full', { peer, pct: n.pct }, ctx)
-  return notify('new_msg', { peer, line: markdownPlainText(n.line) }, ctx)
+  return notify('new_msg', { peer, line: markdownPlainText(n.line, { ai: true }) }, ctx)
 }
 
 export const notifyLaunchOk = (name, label, toast) => notify('launch_ok', launchOkSlots(name, label), { friendId: toast.cid, toast })
