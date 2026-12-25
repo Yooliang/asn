@@ -510,9 +510,9 @@ export class AsnCore {
     let r
     try { r = await this.transport.sendAttachment(payload) } catch (e) {
       const msg = friendlyPhotoError(e.message)
-      notify('send_failed', { text: msg }, this.#recordCtx(id))
+      notify('send_failed', { text: photo.name ? `${photo.name}（${msg}）` : msg }, this.#recordCtx(id))
       this.emit('log', id)
-      return { ok: false, error: msg }
+      return { ok: false, error: msg, noted: true }
     }
     const now = this.now()
     const isFile = photo.kind === 'file'
