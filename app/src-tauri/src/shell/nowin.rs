@@ -40,8 +40,6 @@ impl NoWindow for tokio::process::Command {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    /// 刻意要開視窗的位置（檔案相對 src 的路徑, 該處 Command::new 那一行含有的字串；空字串＝整個檔案）。
-    /// 其餘每個 `Command::new` 都必須在同一段陳述式內呼叫 `.no_window()`（或 creation_flags）。
     const INTENDED_WINDOW: &[(&str, &str)] = &[
         ("launch/local.rs", ""),
         ("launch/local/sh_wrap_tests.rs", ""),
