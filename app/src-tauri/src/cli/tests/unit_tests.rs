@@ -1,4 +1,3 @@
-//! 命令列外圍：子命令分派、指令路徑寫法
 use super::*;
 use crate::cli::{cli_beside, command_path, is_subcommand};
 use std::path::Path;
