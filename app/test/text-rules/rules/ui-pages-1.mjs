@@ -47,7 +47,7 @@ export default {
     { op: 'notMatch', pat: /prefers-color-scheme/, why: '畫面：時間同一行的小字（不增加行高）、只對自己的群組訊息、桌面有 title；深色模式有覆寫', from: 'read-receipts.test.mjs:100', msg: 'ASN 只有亮色外觀，不跟著系統深色走（#2189）' },
     { op: 'match', pat: /\.wake-tags\{[^}]*font-size:11px/, why: '畫面：ChatPane 在訊息下方畫標籤（桌面與手機共用）；樣式是淺色小字且深色模式有覆寫', from: 'wake-tags.test.mjs:44' },
     { op: 'match', pat: /\.wake-tag\{[^}]*background:rgba\(107,123,140/, why: '畫面：ChatPane 在訊息下方畫標籤（桌面與手機共用）；樣式是淺色小字且深色模式有覆寫', from: 'wake-tags.test.mjs:45', msg: '每個名字都有淡底色，被略過的也有' },
-    { op: 'match', pat: /\.wake-tag\.off\{color:#a9b4c0;background:rgba\(169,180,192,\.12\)\}/, why: '畫面：ChatPane 在訊息下方畫標籤（桌面與手機共用）；樣式是淺色小字且深色模式有覆寫', from: 'wake-tags.test.mjs:46' },
+    { op: 'match', pat: /\.wake-tag\.off\{color:var\(--muted\);background:none;box-shadow:inset 0 0 0 1px/, why: '畫面：ChatPane 在訊息下方畫標籤（桌面與手機共用）；樣式是淺色小字且深色模式有覆寫', from: 'wake-tags.test.mjs:46' },
     { op: 'notMatch', pat: /prefers-color-scheme/, why: '畫面：ChatPane 在訊息下方畫標籤（桌面與手機共用）；樣式是淺色小字且深色模式有覆寫', from: 'wake-tags.test.mjs:47', msg: 'ASN 只有亮色外觀，不跟著系統深色走（#2189）' },
   ],
   'app/ui/themes/base/kit.css': [
