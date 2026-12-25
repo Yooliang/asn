@@ -426,8 +426,8 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 後端（migration 20261024110000_roster_kind.sql、20261024120000_device_code.sql；Edge Function `_shared/device_code.ts`）：
 
 - 名單條目多 `kind`（預設 window）、`receivable`（預設 true）、`model`（選填，60 字）。舊用戶端不帶＝預設值。list 的 agents／offline_agents 都帶。投遞（`asn_relay_send`）到 `receivable=false` 的條目回 `not_receivable`（HTTP 409），不寫信；視窗類與沒登記的名字照舊。實作是把原 send 改名 `asn_relay_send_core`，同簽章薄包裝擋拒收（voice 版與舊名包裝自動套用）；日後若有人重寫 `asn_relay_send`，要記得保留這層檢查。
-- 裝置授權：`device_code_start`（無需金鑰，每網路位址每小時 100 次）→ `device_code_approve`（登入憑證＋短碼＋顯示名＋可選代號；代號規則同 register；每帳號輸錯 5 次鎖 15 分鐘）→ `device_code_poll`（核准後第一次輪詢才由 Edge Function 當場產生金鑰、資料庫只存雜湊，回應只此一次；之後與到期都是 410）。節點 `created_via='device-code'`，核准到領取之間金鑰雜湊是不可用的 `pending:` 值；核准後沒領取就到期的節點在下次 start／poll 時作廢。
-- 領取回應若在網路上遺失，金鑰就拿不到了（資料庫沒有明文）：請擁有者撤銷該節點後重新 login。
+- 裝置授權：`device_code_start`（無需金鑰，每網路位址每小時 100 次）→ `device_code_approve`（登入憑證＋短碼＋顯示名＋可選代號；代號規則同 register；每帳號輸錯 5 次鎖 15 分鐘）→ `device_code_poll`（核准後第一次輪詢才由 Edge Function 當場產生金鑰、資料庫只存雜湊，回應只此一次，網路上遺失時例外見下一條；之後與到期都是 410）。節點 `created_via='device-code'`，核准到領取之間金鑰雜湊是不可用的 `pending:` 值；核准後沒領取就到期的節點在下次 start／poll 時作廢。
+- 領取回應在網路上遺失：主機照常再輪詢一次，一分鐘內而且那把金鑰還沒用過，就換一把新的給它，節點不變；用過、超過一分鐘或節點已撤銷就回過期。等核准時後台回 5xx 也繼續等（#8013）。雲端代理的加入碼照舊只能領一次。
 
 用戶端：`asn-bridge login [--url] [--home]` 印短碼、輪詢、把金鑰寫到 `<ASN_HOME>/<代號>.key`（600、讀回比對、不印金鑰），沒有 `node` 檔時順便寫入。電腦版設定頁「雲端代理」區塊多一個「輸入短碼核准主機」入口（Tauri 指令 `cloud_agent_approve`）。手機端暫無入口（沿用同一指令集，安卓版未開放這個區塊）。
 
