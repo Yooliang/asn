@@ -52,27 +52,26 @@ export class TtsPlayer {
   async #playSeg(key, segs, i, gen, pre) {
     let res
     try { res = await (pre ?? this.fetchAudio(segs[i])) }
-    catch (e) { if (gen === this.gen) this.#set('', 'idle', e?.message || '念出訊息失敗。'); return false }
+    catch (e) { return this.#fail(gen, e?.message || '念出訊息失敗。') }
     if (gen !== this.gen) return false
-    const nextP = i + 1 < segs.length ? this.fetchAudio(segs[i + 1]) : null   // 現在這段開始念時，下一段同時在合成
+    const nextP = i + 1 < segs.length ? this.fetchAudio(segs[i + 1]) : null
     nextP?.catch(() => {})
     let audio
-    try { audio = this.createAudio(res.audio, res.mime) } catch { this.#set('', 'idle', '無法播放聲音。'); return false }
+    try { audio = this.createAudio(res.audio, res.mime) } catch { return this.#fail(gen, '無法播放聲音。') }
     this.audio = audio
     audio.onended = () => {
       if (gen !== this.gen) return
-      if (nextP) { this.#halt(); void this.#playSeg(key, segs, i + 1, gen, nextP) }   // 段與段之間維持「念出中」，不回 idle
+      if (nextP) { this.#halt(); void this.#playSeg(key, segs, i + 1, gen, nextP) }
       else this.#finish()
     }
-    try { await audio.play() } catch { if (gen === this.gen) { this.#halt(); this.#set('', 'idle', '無法播放聲音。') } return false }
+    try { await audio.play() } catch { return this.#fail(gen, '無法播放聲音。') }
     if (gen === this.gen) this.#set(key, 'playing')
     return true
   }
 
-  /** 自動念：忙碌中就排隊（最多 3 則，滿了丟最舊的） */
   enqueue(key, text, opts = {}) {
-    if (this.phase === 'idle') { void this.play(key, text, opts); return }
     this.queue.push({ key, text, opts })
+    if (this.phase === 'idle') { this.#next(); return }
     while (this.queue.length > 3) this.queue.shift()
   }
 
@@ -82,9 +81,21 @@ export class TtsPlayer {
 
   #finish() {
     this.#halt()
-    const next = this.queue.shift()
     this.#set('', 'idle')
-    if (next) void this.play(next.key, next.text, next.opts)
+    this.#next()
+  }
+
+  #fail(gen, error) {
+    if (gen !== this.gen) return false
+    this.#halt()
+    this.#set('', 'idle', error)
+    this.#next()
+    return false
+  }
+
+  #next() {
+    let next
+    while ((next = this.queue.shift())) if (speakableText(next.text, next.opts.max)) { void this.play(next.key, next.text, next.opts); return }
   }
 }
 
