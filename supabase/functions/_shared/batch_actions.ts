@@ -48,12 +48,11 @@ export const BATCH_SITES: readonly BatchSite[] = [
   { file: "_shared/launch.ts", expr: "!Array.isArray(l.cwd_allow)", times: 1, action: "roster", label: "啟動設定摘要（cwd_allow）", rule: "drop_one", note: "某一個資料夾不是字串或超過 260 字只丟那一個，超過 50 個或整份超過 16000 位元組從後面丟，回 launcher_dropped（#2506）" },
   { file: "_shared/legacy_env.ts", expr: "!Array.isArray(v)", times: 1, action: "roster", label: "還在用的舊環境變數名", rule: "drop_one", note: "不合格的名字略過" },
   { file: "_shared/cloud_channels.ts", expr: "!Array.isArray(list)", times: 1, action: "cloud_channels_report", label: "雲端代理回報的頻道清單", rule: "keep_whole", note: "評估後維持（#3534）：清單是整份取代，沒回報的頻道會從清單拿掉；只丟壞的那一筆等於把那個頻道從清單刪掉，整批 400 讓代理修好再報，每批最多 50" },
-  // ---- 信件與確認框
   { file: "_shared/attachments.ts", expr: "!Array.isArray(v)", times: 1, action: "send", label: "寄信附件編號", rule: "single_request", note: "同一封信的附件，壞編號整封信退回" },
   { file: "_shared/attachments.ts", expr: "!Array.isArray(messages)", times: 2, action: null, label: "整理要回傳的信件", rule: "not_input", note: "內部資料" },
-  { file: "_shared/attachments.ts", expr: "!Array.isArray(data)", times: 2, action: null, label: "解析資料庫回的附件", rule: "not_input", note: "資料庫回應" },
   { file: "_shared/agent_inbox.ts", expr: "!Array.isArray(ids)", times: 1, action: "ack", label: "確認收信編號（單一視窗）", rule: "keep_whole", note: "評估後維持（#2506）：編號是後台自己發的，用戶端只回送領到的編號、每批最多 100；壞一個代表用戶端有錯，整批 400" },
   { file: "relay/index.ts", expr: "!Array.isArray(ids)", times: 2, action: "ack", label: "確認收信編號", rule: "keep_whole", note: "評估後維持（#2506）：同上（節點版）" },
+  { file: "_shared/seconds_left.ts", expr: "!Array.isArray(rows)", times: 1, action: null, label: "替詢問清單補剩餘秒數", rule: "not_input", note: "資料庫回應" },
   { file: "_shared/perm_request.ts", expr: "!Array.isArray(options)", times: 1, action: "perm_req_create", label: "權限框選項", rule: "single_request", note: "同一個確認框的選項" },
   { file: "_shared/perm_request.ts", expr: "!Array.isArray(of)", times: 1, action: "perm_req_create", label: "權限框完整選項", rule: "single_request", note: "同上" },
   { file: "_shared/term_request.ts", expr: "!Array.isArray(b.options)", times: 1, action: "term_req_create", label: "終端代答選項", rule: "single_request", note: "同一個代答請求的選項" },

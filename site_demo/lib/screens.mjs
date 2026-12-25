@@ -15,7 +15,7 @@ const SAY = {
   rejected: '無法正常建立：開立被拒絕了',
   invite: '邀請別人加入群組：先定好給對方幾張詢問卡、執行卡', cardSubmit: 'AI 想動手，請你送出執行卡', collab: '別人用你的 AI：預設給幾張卡、誰的卡用完了',
   stuckTrust: '別台的夥伴在等你按信任這個資料夾', stuckLogin: '別台的夥伴要先登入', stuckUnknown: '別台的夥伴停在一個看不出來的畫面',
-  liffList: '協作群組清單：有一個已移出的群組', liffRoom: '從推播的群組網址打開對話', liffInvite: '收到邀請，打開加入群組頁', liffGone: '網址失效或已被移出：無法使用',
+  liffList: '協作群組清單：有一個已移出的群組', liffRoom: '從推播的群組網址打開對話', liffNoCard: 'AI 想動手，但執行卡用完了', liffInvite: '收到邀請，打開加入群組頁', liffGone: '網址失效或已被移出：無法使用',
   opened: '可以正常開立：夥伴剛開啟，等它起來', slow: '無法正常建立：等了超過 1 分鐘還沒起來', term: '無法正常建立：打開終端機看它卡在哪',
 }
 
@@ -132,8 +132,9 @@ const LIFF_TABLE = {
   relay_room_post: { seq: 4 },
   relay_group: { by: 'action', values: { group_invite_preview: { kind: 'room', room_name: '週末讀書會', inviter_name: '阿明', expires_at: '2026-12-31T00:00:00Z' } }, fallback: null },
 }
+const liffCardTable = exec => ({ ...LIFF_TABLE, relay_room_read: { messages: LIFF_MSGS, my_card_requests: [{ ...DEMO_CARD_REQUEST, summary: '把三段重點整理成一頁，寄給讀書會的每個人', ai: 'P~助理', ai_name: '助理', exec }] } })
 const LIFF_INVITE_CODE = 'Demo1234Invite5678'
-const liff = (id, title, route, wait, text = '') => ({ ...shot(LIFF, id, title, {}, [{ wait, text }], LIFF_TABLE), route })
+const liff = (id, title, route, wait, text = '', table = LIFF_TABLE) => ({ ...shot(LIFF, id, title, {}, [{ wait, text }], table), route })
 
 export const DEMO = Object.freeze(shot({ ...DESK, me: { ...DESK.me, session: null } }, 'home', '示範', { ...D_SET('accounts'), drelogin: 'healthy' }, [], { relay_list: { members: MEMBERS_WITH_ASN }, ...NOW_ACCT }))
 
@@ -187,6 +188,8 @@ export const SCREENS = Object.freeze([
   { id: 'liff', title: 'LINE 入口', needs: 'lib/liff/liff-boot.mjs', states: [
     liff('list', SAY.liffList, liffPath({ kind: 'list' }), '.liff-list .liff-left', '已移出'),
     liff('room', SAY.liffRoom, liffPath({ kind: 'room', id: 'g1' }), '.liff-chat', '下週六'),
+    liff('card', SAY.cardSubmit, liffPath({ kind: 'room', id: 'g1' }), '.m-card-submit .m-card-summary', '三段重點', liffCardTable(2)),
+    liff('nocard', SAY.liffNoCard, liffPath({ kind: 'room', id: 'g1' }), '.m-card-submit', '執行卡用完了', liffCardTable(0)),
     liff('invite', SAY.liffInvite, liffPath({ kind: 'invite', id: LIFF_INVITE_CODE }), '.liff-foot .asn-btn', '加入群組'),
     liff('gone', SAY.liffGone, liffPath({ kind: 'room', id: 'g9' }), '.liff-unusable .asn-status', '無法使用'),
   ] },
