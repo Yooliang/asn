@@ -227,3 +227,24 @@ fn _2968_外框收回照目前設定_只有名單對話面板照設定() {
     assert!(!decorations_for("setup-progress", true));
     assert!(!decorations_for("toast-0-1", true));
 }
+
+#[test]
+fn 震動_最大化和全螢幕的視窗不搬() {
+    assert!(movable(false, false, false));
+    for (min, max, full) in [(true, false, false), (false, true, false), (false, false, true)] {
+        assert!(!movable(min, max, full));
+    }
+    let src = crate::settings::src_scan::prod_source(include_str!("../wins.rs"));
+    let body = src.split("pub fn shake(").nth(1).unwrap().split("pub struct Toast").next().unwrap();
+    assert!(body.find("is_maximized()").unwrap() < body.find("outer_position()").unwrap(), "先看能不能搬，再記位置");
+}
+
+#[test]
+fn 震動_還在抖的時候不重來_不然回不到原位() {
+    let s = Shaking::default();
+    assert!(s.begin("list"));
+    assert!(!s.begin("list"));
+    assert!(s.begin("chat-1"), "別扇不受影響");
+    s.end("list");
+    assert!(s.begin("list"));
+}
