@@ -162,6 +162,20 @@ test('#5162 橋先把信收回去了，這邊就不交；兩邊只有一邊拿�
   assert.equal(claimLetter(box.inbox, SID, A), false)
 })
 
+test('#5162 正要拿走時橋剛好收回去：不交進對話、不留收據', async t => {
+  const box = temp(t)
+  const pi = open(t, box)
+  await pi.start()
+  box.put(A, vector.spool.followed)
+  const real = fs.renameSync
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    if (from.endsWith(`${A}.json`)) fs.unlinkSync(from)
+    return real(from, to)
+  })
+  pi.poll()
+  assert.deepEqual([pi.ids(), box.receipt(A)], [[], undefined])
+})
+
 test('#5162 收據寫不進去要講出來，不當掉', t => {
   const box = temp(t)
   fs.mkdirSync(path.join(box.inbox, SID), { recursive: true })

@@ -38,9 +38,6 @@ export function createLetters(where: (id: string) => LetterPlace) {
     follow(id: string) {
       if (!followed.has(id)) followed.set(id, 'sent')
     },
-    forget(id: string) {
-      followed.delete(id)
-    },
     entered(ids: readonly string[]): LetterMark[] {
       return ids.flatMap(enter)
     },

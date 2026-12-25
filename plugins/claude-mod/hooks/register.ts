@@ -122,7 +122,6 @@ export const register: Register = (on, options) => {
           const forget = () => {
             unphone()
             if (entry) turns.forget(entry)
-            if (mail) letters.forget(mail.id)
           }
           await outbox.remember(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), mail?.from)
           try {
