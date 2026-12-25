@@ -466,6 +466,7 @@ pub struct Core {
     persist_failed: bool,
     pruned_at: u64,
     fail_step: usize,
+    rooms_behind: bool,
     pub retry_at: Option<u64>,
     cursors: Cursors,
     held: HeldStore,
