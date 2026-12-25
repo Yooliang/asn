@@ -2,9 +2,6 @@
 //!
 //! 會殺行程，所以規則很嚴（asn真 親審）：
 //! 1. 根行程先核對：執行檔是 WezTerm 的那幾支、開始時間讀得到；之後每次送信號前都再核對一次開始時間（被重用就不動）。
-//!    「是不是當初開的那一個」由呼叫端先用記下的建立時間核對過（`started_ms(pid) == 記下的`）才會叫到這裡。
-//! 2. 整棵樹只收和根行程同一個使用者（uid）、而且就是這個 ASN 使用者的行程；送 KILL 前每支再核對開始時間。
-//! 3. 絕不對 pid 0、1、ASN 自己、ASN 本體（執行檔是 asn）送信號。
 #![cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub use crate::heartbeat::running_in;
 use std::collections::HashMap;
