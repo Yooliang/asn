@@ -86,7 +86,7 @@ export const AsnConfirm = {
     const { onMounted, onBeforeUnmount, ref } = globalThis.Vue
     const root = ref(null)
     let stop = null
-    onMounted(() => { stop = watchConfirmDismiss(root, () => props.busy, () => emit('no')) })
+    onMounted(() => { stop = watchConfirmDismiss(root, () => props.busy, () => emit('no')); root.value?.scrollIntoView?.({ block: 'nearest' }) })
     onBeforeUnmount(() => stop?.())
     return { root }
   },
