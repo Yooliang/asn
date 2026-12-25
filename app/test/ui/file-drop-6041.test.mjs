@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { assertNoEl, mountComponent } from '../helpers/render.mjs'
 import { rigHub } from '../helpers/rig-hub.mjs'
+import { styleCss } from '../helpers/ui-css.mjs'
 import { waitFor } from '../helpers/wait-for.mjs'
 
 const NodeEvent = globalThis.Event
@@ -272,3 +273,49 @@ test('#6041 提示的樣式不擋操作；兩個頁面都掛了同一個提示�
   assert.match(read('list/list.js'), /useFileDrop\(\{ target: window,/)
   assert.match(read('chat/chat.js'), /createPaneDrop\(\{ target: window,/)
 })
+
+const hintShell = doc => {
+  const box = doc.createElement('div')
+  box.innerHTML = /<div id="app"[^>]*>([\s\S]*)<\/div>\s*<script src="\.\.\/\.\.\/vendor\//.exec(fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8'))[1]
+  const hint = box.querySelector('asn-drop-hint'), shell = box.querySelector('.shell')
+  const keep = new Set([shell, hint])
+  for (let e = hint; e !== box; e = e.parentNode) keep.add(e)
+  const trim = e => { for (const c of [...e.childNodes]) { if (keep.has(c)) trim(c); else c.remove() } }
+  trim(box)
+  return box.innerHTML
+}
+
+for (const skin of ['aero', 'modern', 'line']) {
+  test(`#6041 名單頁真的樣板加真的樣式：窄版停在對話、停在名單、寬版，拖著檔案都看得到放開提示（${skin}）`, async t => {
+    const { Vue: V, document: doc, window: win } = mountPane(t).m
+    const css = doc.createElement('style')
+    css.textContent = styleCss() + ['themes/modern/modern.css', 'themes/line/line.css'].map(f => fs.readFileSync(new URL('../../ui/' + f, import.meta.url), 'utf8')).join('\n')
+    doc.head.appendChild(css)
+    const oldSkin = doc.documentElement.dataset.skin ?? ''
+    doc.documentElement.dataset.skin = skin
+    t.after(() => { css.remove(); doc.documentElement.dataset.skin = oldSkin })
+    const view = V.ref('chat'), paneOnly = V.ref(''), ui = V.reactive({ mode: 'merged', active: LOCAL.id }), target = new EventTarget()
+    const ctl = useFileDrop({ target, view, ui, paneOnly, tabs: () => [LOCAL], paneOf: () => cp, fail: () => {} })
+    const off = () => {}
+    const m = mountComponent({
+      components: { AsnDropHint }, template: hintShell(doc),
+      setup: () => ({ fileDrop: ctl.state, ui, paneOnly, view, skin, narrow: { on: true, friend: LOCAL }, swipe: { dragging: false, moving: false }, chatPeek: false, chatPeekStyle: null, shellStyle: null, shellEl: null, swipeStart: off, swipeMove: off, swipeEnd: off }),
+    })
+    t.after(() => { ctl.stop(); m.unmount() })
+    for (const [only, cls, say] of [['chat', '.only-chat', '放開，把檔案傳給「demo」'], ['list', '.only-list', DROP_TEXT.noChat], ['', '.merged:not(.narrow-frame)', '放開，把檔案傳給「demo」']]) {
+      paneOnly.value = only
+      fire(target, 'dragenter', FILES)
+      await m.nextTick()
+      assert.ok(m.find('.shell' + cls), `外框是 ${cls}`)
+      const hint = m.find('.drop-hint')
+      assert.equal(hint.textContent.trim(), say)
+      const chain = []
+      for (let e = hint; e !== m.container; e = e.parentNode) chain.push(win.getComputedStyle(e))
+      assert.ok(chain.map(s => s.visibility).find(Boolean) !== 'hidden', `${cls} 提示被藏起來`)
+      assert.ok(chain.every(s => s.display !== 'none'), `${cls} 提示外層不顯示`)
+      fire(target, 'dragleave', FILES, { relatedTarget: null })
+      await m.nextTick()
+      assertNoEl(m, '.drop-hint', '拖出視窗後')
+    }
+  })
+}
