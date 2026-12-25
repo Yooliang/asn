@@ -17,7 +17,7 @@ function setup() {
       cardDefaults: async () => ({}), create: slow('create'), inviteCreate: slow('inviteCreate'), inviteRevoke: slow('inviteRevoke'), invitePreview: slow('invitePreview'),
       inviteAccept: slow('inviteAccept'), rename: slow('rename'), aiAdd: slow('aiAdd'), aiRemove: slow('aiRemove'), allowOthers: slow('allowOthers'), leave: slow('leave'), removeMember: slow('removeMember'),
     },
-    copy: async () => {}, openRoom: id => opened.push(id), refreshRooms: async () => { refreshed++; onRefresh?.() }, getFriends: () => [], getRoom: id => rooms[id], logOf: () => [],
+    copy: slow('copy'), openRoom: id => opened.push(id), refreshRooms: async () => { refreshed++; onRefresh?.() }, getFriends: () => [], getRoom: id => rooms[id], logOf: () => [],
   })
   const answer = async v => { const w = waiting.shift(); if (v instanceof Error) w.no(v); else w.ok(v); await settle() }
   return { flow, s: flow.state, opened, done, rooms, answer, refreshed: () => refreshed, atRefresh: fn => { onRefresh = fn } }
@@ -106,5 +106,19 @@ test('#7881 撤銷、改名、帶進來、移出、開關晚回來（成功或�
       await t.answer(reply)
       assert.deepEqual(shot(t.s), now, name)
     }
+  }
+})
+
+test('#7881 複製晚完成（成功或失敗）：提示不寫在後來的視窗；沒換視窗照舊', async () => {
+  for (const reply of [undefined, new Error('NotAllowedError')]) {
+    const t = setup()
+    const linked = async room => { await t.flow.openInvite(invite(room)); void t.flow.confirmInvite(); await t.answer({ id: 'i1', code: 'AbCdEf0123456789_-xyz' }); void t.flow.copyLink() }
+    await linked('甲')
+    const now = await other(t)
+    await t.answer(reply)
+    assert.deepEqual(shot(t.s), now)
+    await linked('甲')
+    await t.answer(reply)
+    assert.deepEqual([t.s.copied, t.s.note !== ''], reply ? ['', true] : ['asn', false])
   }
 })

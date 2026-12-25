@@ -81,11 +81,16 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     const line = which === 'line'
     const text = line ? state.link?.lineLink : state.link?.share
     if (!text) return
+    const mine = turn, shareWhat = state.link.shareWhat
     state.copied = ''
-    try { await copy(text); state.copied = line ? 'line' : 'asn'; state.note = '' } catch (e) {
+    let note = ''
+    try { await copy(text) } catch (e) {
       console.info('[ASN] 複製邀請連結失敗', line ? 'LINE' : 'ASN', String(e?.message ?? e))
-      state.note = inviteCopyFailed(line ? 'LINE 連結' : state.link.shareWhat)
+      note = inviteCopyFailed(line ? 'LINE 連結' : shareWhat)
     }
+    if (mine !== turn) return
+    state.copied = note ? '' : line ? 'line' : 'asn'
+    state.note = note
   }
   const revokeInvite = () => guard(async live => {
     if (!state.link?.id) return
