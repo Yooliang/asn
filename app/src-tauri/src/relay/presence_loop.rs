@@ -1,22 +1,20 @@
-//! 在線回報迴圈：電腦版（lib/setup.rs）與無視窗版（headless.rs）共用同一份（#2865）。
-//! 迴圈本身不掛 gui；每次回報成功後做什麼（電腦版接更新與安裝請求、無視窗版一律回報「不能」）由呼叫端傳進來。
 use super::*;
 
-/// 沒有環境變數時每隔多久回報一次（毫秒）；ASN_PRESENCE_MS 可改
 pub const PRESENCE_EVERY_MS: u64 = 60_000;
 
-/// 後台回 404／400 時，間隔拉成幾倍（預設 60 秒 → 5 分鐘，固定不再加長：恢復後最多 5 分鐘就接回來）
 const PRESENCE_SLOW_FACTOR: u32 = 5;
 
-/// 等 `first` 之後開始回報，每次回報後呼叫 `on_ok`（只有成功的回應會留下請求給它取），再等 `every` 或被 `presence_wake` 叫醒（前端改狀態會叫醒立刻回報）。
-/// 放慢中（404／400）固定等滿 `every` 的 5 倍、不理叫醒，壞掉的後台不會被連打。`report_presence` 回 false（已送過離線）才結束
 pub async fn presence_loop<F, Fut>(r: &Relay, version: &str, first: Duration, every: Duration, mut on_ok: F)
 where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = ()>,
 {
     tokio::time::sleep(first).await;
-    while r.report_presence(version, Duration::from_secs(10)).await {
+    loop {
+        if !r.report_presence(version, Duration::from_secs(10)).await {
+            r.presence_wake.notified().await;
+            continue;
+        }
         on_ok().await;
         if r.presence_slowed() {
             tokio::time::sleep(every * PRESENCE_SLOW_FACTOR).await;
@@ -99,7 +97,32 @@ mod tests {
         h.abort();
     }
 
-    /// 假後端：回應的狀態碼可以中途改（模擬部署中暫時 404），hits 數收到幾次請求
+    #[tokio::test]
+    async fn 送過離線之後_安裝沒成功_叫回來就接著回報在線() {
+        let (url, seen) = fake_server(200);
+        let r = Arc::new(Relay::new(url, "k".into(), "H".into(), "H-ASN".into()));
+        let n = Arc::new(AtomicUsize::new(0));
+        let (r2, n2) = (r.clone(), n.clone());
+        let h = tokio::spawn(async move {
+            presence_loop(&r2, "0.1.13", Duration::from_millis(1), Duration::from_millis(30), move || {
+                n2.fetch_add(1, Ordering::SeqCst);
+                async {}
+            })
+            .await
+        });
+        assert!(wait_for(&n, 1).await);
+        let r3 = r.clone();
+        tokio::task::spawn_blocking(move || r3.report_offline_blocking("0.1.13")).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let quiet = n.load(Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        assert_eq!(n.load(Ordering::SeqCst), quiet, "送過離線就安靜");
+        r.resume_presence();
+        assert!(wait_for(&n, quiet + 2).await, "叫回來之後照舊一輪一輪回報");
+        assert!(seen.lock().unwrap().last().unwrap().contains(r#""status":"online""#));
+        h.abort();
+    }
+
     fn switchable_server(code: Arc<AtomicUsize>, hits: Arc<AtomicUsize>) -> String {
         use std::io::{Read, Write};
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
