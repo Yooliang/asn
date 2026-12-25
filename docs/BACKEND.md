@@ -45,6 +45,7 @@ supabase/
 - Edge Function `relay` 不驗 JWT（`verify_jwt = false`），自己用節點金鑰驗證；用 service role 呼叫上述函式。
 - 動作一覽（`?action=`）：`register`、`whoami`、`list`、`roster`、`set_avatar`、`avatar`、`leave`、`update`、`invite`、`reissue`、`inbox`、`ack`、`resume`、`sent_status`、`send`、啟動器（`launch_*`）、群組（`room_list／room_read／room_post／room_pin_get` 等）。誰能用哪個動作以 `index.ts` 與 `_shared/` 為準。
 - `send` 與 `room_post` 可帶 `client_id`（UUID，選填）：同一個節點重送時沿用同一個值，後台只收一次、回第一次的結果，不再敲門鈴、不再叫醒、不再推播。`room_post` 的鍵以「群組＋節點」為範圍，跟第一次的回應一起存在 `relay.room_messages` 的 `client_node`、`client_id`、`client_reply`（migration `20261224120500_room_post_client_id.sql`，#6205）；格式不對回 400 `bad_client_id`，沒帶就照舊每次一則。部署順序：先套 migration 再部署 Edge，反過來也送得出去，只是還不會去重。
+- `group_card_grant`（補卡）也可帶 `client_id`（UUID，選填；#8149）：同一個人在同一個群組重送時沿用同一個值，後台只加一次，記在 relay.room_card_log 的 `client_id`；重送時回第一次的 `remaining`，多帶 `repeat: true` 與第一次的 `kind`、`count`，不敲門鈴、不推播、群組不多一行。沒帶就照舊每次都加，格式不對回 400。部署順序：先套 migration，再發 relay 函式；要退回時先退 relay 函式，再套 `supabase/rollback/20261226491000_card_grant_once_down.sql`。
 
 ### 斷線補漏（`resume`，#6215）
 

@@ -147,6 +147,8 @@ mod group_cards_5961_tests;
 #[cfg(test)]
 mod group_member_remove_4407_tests;
 #[cfg(test)]
+mod card_grant_once_8149_tests;
+#[cfg(test)]
 mod group_invite_note_6062_tests;
 #[cfg(test)]
 mod launch_body_6862_tests;
