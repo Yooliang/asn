@@ -106,14 +106,16 @@ async fn pi_這一輪出錯_寄件人收到原因_只說一次_名單標出來_�
         fr.put(mail(n as u32 + 1, json!({"to_agent": "小派", "expects_reply": true, "body": "幫我看"})));
         core.pull("test", now()).await;
         put(error, json!([{ "mail": uid(n as u32 + 1), "error": error }]));
+        let mut told = 0;
         for _ in 0..3 {
             set.refresh_all().await;
             while let Ok(ev) = rx.try_recv() {
+                told += usize::from(matches!(ev, EngineEvent::Fail(..)));
                 core.on_engine_event(ev, now()).await;
             }
             core.refresh_roster(now()).await;
         }
-        assert_eq!(fr.rosters().last().unwrap()["agents"][0]["status"], status);
+        assert_eq!((told, fr.rosters().last().unwrap()["agents"][0]["status"].as_str().unwrap()), (1, status));
         let sent = fr.sent();
         assert_eq!(sent.len(), n + 1, "一封只說一次：{sent:?}");
         assert_eq!(sent[n]["reply_to"], json!(uid(n as u32 + 1)));
