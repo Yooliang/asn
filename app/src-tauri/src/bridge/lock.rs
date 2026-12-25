@@ -367,11 +367,12 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn _7935_真機_發版檔名跑的橋在收信_同一資料夾第二份拿不到鎖() {
+        use crate::nowin::NoWindow;
         use std::os::unix::process::CommandExt;
         let bin = tempfile::tempdir().unwrap();
         let exe = bin.path().join("asn-bridge_0.4.15_linux_x86_64");
         std::fs::copy("/bin/sleep", &exe).unwrap();
-        let mut c = std::process::Command::new(&exe).arg0("sleep").arg("30").stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap();
+        let mut c = std::process::Command::new(&exe).no_window().arg0("sleep").arg("30").stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap();
         let pid = c.id();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while crate::heartbeat::process_image(pid).as_deref() != Some("asn-bridge_0.4.") && std::time::Instant::now() < deadline {
