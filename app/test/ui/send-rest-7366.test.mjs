@@ -118,9 +118,9 @@ test('#7366 群組沒傳出去的那一行寫得出是哪個檔案；讀不出�
   const got = []
   const send = createSendAttachTo({ hub, getCore: () => null, afterRoomPost: () => {} })
   const r = await send('room:r1', { name: 'b.pdf', data: 'x' }, '', x => got.push(x))
-  assert.deepEqual([r.line, got], ['「b.pdf」網路不穩', [{ ok: false, error: '網路不穩' }]])
+  assert.deepEqual([r.line, got], ['b.pdf（網路不穩）', [{ ok: false, error: '網路不穩' }]])
   hub.postAttachment = async () => { throw new Error('讀不出來的不該上傳') }
-  assert.equal((await send('room:r1', { name: '壞圖.png', lost: '讀不出來' }, '')).line, '「壞圖.png」讀不出來')
+  assert.equal((await send('room:r1', { name: '壞圖.png', lost: '讀不出來' }, '')).line, '壞圖.png（讀不出來）')
   hub.postAttachment = async () => true
   assert.equal((await send('room:r1', { name: 'b.pdf', data: 'x' }, '')).line, undefined)
   assert.match(jsSource('ui/pages/list/list.js'), /hub\.noteFail\(roomIdOf\(id\), 'send_failed', r\.line\)/)
@@ -134,9 +134,9 @@ test('#7366 一對一：傳到一半失敗和讀不出來的，對話裡各留�
   t.after(async () => { await core.stop(); await relay.close() })
   await core.start()
   const id = fid('W', 'W-政策')
-  assert.deepEqual(await core.sendAttachment(id, { name: 'b.pdf', data: 'UklG' }), { ok: false, error: '網路不穩' })
-  assert.deepEqual(await core.sendAttachment(id, { name: '壞圖.png', lost: '讀不出來' }), { ok: false, error: '讀不出來' })
-  assert.deepEqual(core.logOf(id).slice(-2).map(m => m.text), ['沒有傳出去：「b.pdf」網路不穩', '沒有傳出去：「壞圖.png」讀不出來'])
+  assert.deepEqual(await core.sendAttachment(id, { name: 'b.pdf', data: 'UklG' }), { ok: false, error: '網路不穩', noted: true })
+  assert.deepEqual(await core.sendAttachment(id, { name: '壞圖.png', lost: '讀不出來' }), { ok: false, error: '讀不出來', noted: true })
+  assert.deepEqual(core.logOf(id).slice(-2).map(m => m.text), ['沒有傳出去：b.pdf（網路不穩）', '沒有傳出去：壞圖.png（讀不出來）'])
   assert.deepEqual(sent, ['b.pdf'])
 })
 
@@ -163,7 +163,7 @@ test('#7366 LINE 入口：傳到一半回清單、再開別的群組，後面的
   assert.deepEqual(sent, ['r1', 'r1'])
   assert.deepEqual([app.state.room, app.state.bar, app.roomView().log.length], ['r2', null, 0])
   await app.go({ kind: 'room', id: 'r1' })
-  assert.match(app.roomView().log.at(-1).text, /^沒有傳出去：「c\.pdf」/)
+  assert.match(app.roomView().log.at(-1).text, /^沒有傳出去：c\.pdf（/)
   assert.equal(await app.attach({ name: 'd.pdf', kind: 'file', data: 'eA==' }, '', () => {}), false)
-  assert.match(app.state.bar.text, /^沒有傳出去：「d\.pdf」/)
+  assert.match(app.state.bar.text, /^沒有傳出去：d\.pdf（/)
 })

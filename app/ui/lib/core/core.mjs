@@ -510,7 +510,7 @@ export class AsnCore {
       const msg = friendlyPhotoError(e.message)
       notify('send_failed', { text: withFileName(photo.name, msg) }, this.#recordCtx(id))
       this.emit('log', id)
-      return { ok: false, error: msg }
+      return { ok: false, error: msg, noted: true }
     }
     const now = this.now()
     const isFile = photo.kind === 'file'
