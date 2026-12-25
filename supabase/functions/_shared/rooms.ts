@@ -382,7 +382,7 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
     });
     if (isReply(r)) return r;
     if (r.data.free === true) return { status: 200, body: { free: true } };
-    return { status: 200, body: { remaining: r.data.remaining, ...(r.data.repeat === true ? { repeat: true } : {}) } };
+    return { status: 200, body: { remaining: r.data.remaining, ...(r.data.repeat === true ? { repeat: true } : {}), ...(r.data.refunded === true ? { refunded: true } : {}) } };
   }
   if (action === "room_card_request") {
     const partner = params.partner_id;

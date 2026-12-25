@@ -81,6 +81,7 @@
   { "file": "supabase/migrations/20261222120000_card_read.sql", "fn": "public.asn_relay_group_read", "count": 2, "reason": "重定義：受邀者本人讀群組時多帶自己對每個 AI 的卡片張數（#5898）；認讀者沿用前一版（20261221930000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261222140000_view_can_post.sql", "fn": "public.asn_relay_room_post", "count": 5, "reason": "重定義：拿掉只看的成員不能發言那段（#5967）；認發言者與成員檢查沿用前一版（20261221930000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261222300000_card_request.sql", "fn": "public.asn_relay_group_read", "count": 2, "reason": "重定義：受邀者本人讀群組時多帶自己待送出的執行卡請求（#5905）；認讀者沿用前一版（20261222120000），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261224480000_card_ledger.sql", "fn": "public.asn_relay_group_read", "count": 2, "reason": "重定義：AI 讀群組時每則多帶帳本扣卡的結果 card_state（#5980）；認讀者沿用前一版（20261222300000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261222600000_card_wake_limit.sql", "fn": "public.asn_relay_room_post", "count": 5, "reason": "重定義：先拿掉舊簽名，同名建回多兩個非名字參數（系統預設詢問卡、執行卡張數，皆有預設值，舊呼叫照常；#5926）；認發言者與成員檢查沿用前一版（20261222140000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261222600000_card_wake_limit.sql", "fn": "public.asn_relay_room_post_reply", "count": 3, "reason": "重定義：先拿掉舊簽名，同名建回多兩個非名字參數（系統預設詢問卡、執行卡張數，皆有預設值，舊呼叫照常；#5926）；認發言者沿用前一版（20261024140000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261223600000_ip_limits_x10.sql", "fn": "public.asn_relay_register", "count": 4, "reason": "重定義：只把每 IP 註冊限流 10 改 100（#6714）；p_name 是節點顯示名，參數與寫入沿用前一版（20261020000200 經 20261023040000 改名），處數不增加", "task": "E2" },

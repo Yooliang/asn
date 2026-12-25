@@ -173,7 +173,7 @@ test('實跑：舊欄位都還在（只多 wakes）', { skip }, async () => {
 
 test('還原驗證：拿掉「已有 wake_info」過濾、wake_view、最近 40 則，對應測試要變紅', { skip }, async () => {
   const cut = fn => s => { const t = fn(s); assert.notEqual(t, s, '突變要真的改到'); return t }
-  const mut = fn => boot({ mutate: { [MIG]: cut(fn), '20261221930000_room_member_perm_read.sql': cut(fn), '20261222120000_card_read.sql': cut(fn), '20261222300000_card_request.sql': cut(fn) } })
+  const mut = fn => boot({ mutate: { [MIG]: cut(fn), '20261221930000_room_member_perm_read.sql': cut(fn), '20261222120000_card_read.sql': cut(fn), '20261222300000_card_request.sql': cut(fn), '20261224480000_card_ledger.sql': cut(fn) } })
   let db = await mut(s => s.replace("and m.wake_info is not null and jsonb_typeof(m.wake_info) = 'array'", ''))
   let room = await room3(db); let h = await human(db, room, '一')
   assert.notDeepEqual((await peek(db, room, h.seq)).wakes, [], '拿掉過濾：沒存的也被帶出來＝「存之前是空的」測試會紅')
