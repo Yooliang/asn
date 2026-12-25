@@ -57,7 +57,10 @@ test('停在探索頁換過一次之後就不再重畫；正在抓的時候不�
   const item = (key, start) => ({ key, category: 'ai', lang: 'zh', start, title: key, summary: '摘要', source: '來源', source_lang: 'zh', source_date: '', url: 'https://news.test.tw/' })
   const doc = JSON.parse(text(1, '2026-12-31'))
   const news = [item('n1', '2026-12-20'), item('n2', '2026-12-25')]
-  const day = rig({ replies: [{ same: false, etag: '', text: JSON.stringify({ ...doc, news_categories: [{ key: 'ai', label: 'AI' }], news }) }], at: Date.parse('2026-12-24T23:50:00') })
+  const both = JSON.stringify({ ...doc, news_categories: [{ key: 'ai', label: 'AI' }], news })
+  let turn = START
+  while (readExplore(both, { now: turn }).news.length < 2) turn += 60_000
+  const day = rig({ replies: [{ same: false, etag: '', text: both }], at: turn - 10 * 60_000 })
   await day.x.open()
   assert.deepEqual(day.st.data.news.map(x => x.key), ['n1'])
   day.clock.now += 20 * 60_000; day.x.stay()
