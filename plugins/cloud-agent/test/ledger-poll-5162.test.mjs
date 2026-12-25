@@ -1,0 +1,212 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { spawn } from 'node:child_process'
+import { FAKE_KEY } from '../../../supabase/test/_skill_fake_relay.mjs'
+import { sourceText } from '../build.mjs'
+import { cleanEnv, pollSource, repoDir, runNode, runPython, tmp } from './_helpers.mjs'
+import { linesOf, NODE, SAMPLE, stateOf, world } from './_ledger-world.mjs'
+
+const MUSE = path.join(repoDir, 'plugins/muse')
+const PY = ['ledger_rules.py', 'ledger_files.py', 'ledger_mail.py']
+
+function cloud(w) {
+  const home = w.home()
+  fs.writeFileSync(path.join(home, 'poll.py'), pollSource().replace(/raise RuntimeError\("wire relay_key[^\n]*/, `return ${JSON.stringify(FAKE_KEY)}`) + '\n')
+  for (const f of PY) fs.writeFileSync(path.join(home, f), sourceText(`muse/${f}`))
+  const env = w.env(home)
+  const cli = async (...args) => { const r = await runNode([path.join(home, 'inbox.mjs'), ...args], env); return { ...r, text: r.stdout.trim() } }
+  return {
+    home, env,
+    poll: async () => { const r = await runPython([path.join(home, 'poll.py')], env); return { code: r.status, err: r.stderr, ...JSON.parse(r.stdout.trim().split('\n').at(-1)) } },
+    list: async () => (await cli('--json')).stdout.split('\n').filter(Boolean).map(l => JSON.parse(l)),
+    count: async () => (await cli('--json')).stdout.split('\n').filter(Boolean).length,
+    claim: async id => (await cli('--claim', id)).status === 0,
+    done: async id => (await cli('--done', id)).status === 0,
+    reply: id => new Promise(res => { const c = spawn('python3', [path.join(home, 'poll.py'), 'send', 'W', '--no-reply', id], { env, stdio: ['pipe', 'ignore', 'inherit'] }); c.on('close', status => res({ status })); c.stdin.end('回') }),
+  }
+}
+
+function muse(w) {
+  const home = tmp()
+  const env = cleanEnv({ ASN_STATE_DIR: home, ASN_RELAY_URL: w.st.url, ASN_NODE_ID: NODE, ASN_AGENT_NAME: '小真', ASN_RELAY_KEY: FAKE_KEY })
+  const cli = async (...args) => { const r = await runPython([path.join(MUSE, 'inbox.py'), ...args], env); return JSON.parse(r.stdout) }
+  const tokens = new Map()
+  return {
+    home, env, cli,
+    poll: async () => { const r = await runPython([path.join(MUSE, 'poll.py'), '--fast'], env); return { code: r.status, err: r.stderr, ...JSON.parse(r.stdout) } },
+    list: async () => (await cli('list', '--body', '--limit', '50')).result.messages,
+    count: async () => (await cli('list')).result.undone_total,
+    claim: async id => { const r = await cli('claim', id); if (r.status === 200) tokens.set(id, r.result.token); return r.status === 200 },
+    done: async id => (await cli('done', id, '--token', tokens.get(id) ?? 'x')).status === 200,
+    reply: id => runPython([path.join(MUSE, 'asn.py'), 'send', '--to-node', 'W', '--body', '回', '--expects-reply', 'false', '--reply-to', id], env),
+  }
+}
+
+for (const [name, make] of [['poll.py', cloud], ['Muse', muse]]) {
+  const scene = (opts, act) => async () => {
+    const w = await world(opts), at = make(w)
+    try { await act(w, at) } finally { await w.st.close(); fs.rmSync(at.home, { recursive: true, force: true }) }
+  }
+
+  test(`#5162 ${name} 開關打開：帳本收、認領、標完成，已讀與做到哪下一輪回報`, scene({}, async (w, at) => {
+    w.pair('dm-1'); w.group('g1')
+    assert.equal((await at.poll()).code, 0)
+    w.say('dm-1', '第一封'); w.say('dm-1', '第二封'); w.say('g1', '閒聊', { to: null }); w.say('g1', '@小真 幫忙')
+    const got = await at.poll()
+    assert.equal(got.code, 0, got.err)
+    assert.equal(got.new.length, 3)
+    assert.deepEqual(linesOf(path.join(at.home, 'inbox.jsonl')), [], '不再另存一份舊信箱')
+    assert.equal(w.seat('dm-1').cursor.delivered_seq, 2)
+    const mails = await at.list()
+    assert.deepEqual(mails.map(m => m.body), ['第一封', '第二封', '@小真 幫忙'])
+    assert.equal(await at.claim(mails[1].id), true)
+    assert.equal(await at.claim(mails[1].id), false, '認領過的不能再認領')
+    assert.equal(await at.claim(mails[0].id), true)
+    await at.poll()
+    assert.equal(w.seat('dm-1').read_seq, 2)
+    assert.equal(w.seat('dm-1').cursor.acked_seq, 0, '領了還沒做完，不推處理書籤')
+    assert.equal(await at.done(mails[1].id), true)
+    await at.poll()
+    assert.deepEqual(w.seat('dm-1').cursor.acked_ahead, [[2, 2]])
+    assert.equal((await at.reply(mails[0].id)).status, 0)
+    await at.poll()
+    assert.equal(w.seat('dm-1').cursor.acked_seq, 2, '回信寄出就算處理完')
+    assert.deepEqual((await at.list()).map(m => m.body), ['@小真 幫忙'])
+    assert.equal((await at.poll()).new.length, 0, '沒有新信就不再叫醒')
+  }))
+
+  test(`#5162 ${name} 開關關著：照舊寫信箱、照舊確認，不建立帳本資料夾`, scene({ on: false }, async (w, at) => {
+    w.pair('dm-1'); w.group('g1')
+    await at.poll()
+    w.say('dm-1', '舊路'); w.say('g1', '@小真 舊路')
+    w.calls.length = 0
+    assert.equal((await at.poll()).new.length, 2)
+    assert.equal(linesOf(path.join(at.home, 'inbox.jsonl')).length, 2)
+    assert.deepEqual(w.calls.map(([a]) => a), ['inbox', 'ack', 'room_list', 'room_read'])
+    assert.equal(fs.existsSync(path.join(at.home, 'ledger')), false)
+  }))
+
+  test(`#5162 ${name} 回報失敗、後台一時不通、開關關回去再打開：不漏不重複`, scene({}, async (w, at) => {
+    w.pair('dm-1'); w.group('g1')
+    await at.poll()
+    for (let i = 1; i <= 120; i++) w.say('dm-1', `信${i}`)
+    w.down.add('room_read')
+    assert.notEqual((await at.poll()).code, 0, '後台不通要講得出來')
+    w.down.clear()
+    assert.equal((await at.poll()).new.length, 120)
+    assert.deepEqual(linesOf(path.join(at.home, 'ledger/rooms/dm-1.jsonl')).map(r => r.seq), Array.from({ length: 120 }, (_, i) => i + 1))
+    const first = w.rooms.get('dm-1').messages[0].legacy, second = w.rooms.get('dm-1').messages[1].legacy
+    w.down.add('room_ack')
+    await at.done(first)
+    await at.poll()
+    assert.equal(w.seat('dm-1').cursor.acked_seq, 0)
+    w.down.clear()
+    w.on = false
+    w.say('g1', '@小真 關著時')
+    await at.poll()
+    const stored = linesOf(path.join(at.home, 'inbox.jsonl')).map(m => m.id)
+    assert.equal(stored.includes(first), false, '做完的只確認、不重收')
+    assert.equal(stored.length, 120, '沒做完的照舊存一份，加上群組那則')
+    assert.equal(await at.done(second), true)
+    assert.equal(await at.done(`room:g1:1:${NODE}~小真`), true)
+    w.on = true
+    await at.poll()
+    assert.deepEqual(linesOf(path.join(at.home, 'done.jsonl')).map(d => d.id), [second, `room:g1:1:${NODE}~小真`])
+    assert.equal(await at.count(), 118)
+    assert.equal(stateOf(at.home, 'g1').seats['p:p_1'].cursor.acked_seq, 1, '關著時做完的，帳本也補記')
+    const legacy = () => w.rooms.get('dm-1').messages.at(-1).legacy
+    w.say('dm-1', '最後一封')
+    await at.poll()
+    w.down.add('room_ack')
+    assert.equal(await at.done(legacy()), true)
+    await at.poll()
+    assert.deepEqual(w.seat('dm-1').cursor.acked_ahead, [])
+    w.down.clear()
+    await at.poll()
+    assert.deepEqual(w.seat('dm-1').cursor.acked_ahead, [[121, 121]], '上一輪沒回報成的，下一輪補')
+  }))
+
+  test(`#5162 ${name} 吃後台真的回的那一份：交出來的信和舊信箱逐欄相同`, scene({}, async (w, at) => {
+    const zero = { read_seq: 0, cursor: { delivered_seq: 0, acked_seq: 0, acked_ahead: [] } }
+    w.st.extra = (action, p) => {
+      if (action === 'inbox') return [200, { messages: SAMPLE.inbox }]
+      if (action === 'room_list') return [200, { dm_rooms: true, rooms: [], pairs: SAMPLE.reads.flatMap(r => r.views.map(v => ({ room: r.room, key: v.id, last_seq: r.last_seq, visible_from_seq: 0, ...zero }))) }]
+      if (action === 'room_read' && p.by_node) { const r = SAMPLE.reads.find(x => x.room === p.room); return [200, { ...r, views: r.views.map(v => ({ ...v, ...zero })) }] }
+      return action.startsWith('room_') || action === 'ack' ? [200, { ok: true }] : null
+    }
+    fs.mkdirSync(path.join(at.home, 'ledger/rooms'), { recursive: true })
+    await at.poll()
+    const same = ['id', 'body', 'trust', 'reply_to', 'to_agent', 'from_node', 'created_at', 'from_agent', 'expects_reply']
+    const slim = m => Object.fromEntries(same.map(k => [k, m[k] ?? null]))
+    const byId = (a, b) => a.id.localeCompare(b.id)
+    assert.deepEqual((await at.list()).map(slim).sort(byId), SAMPLE.inbox.map(slim).sort(byId))
+  }))
+
+  test(`#5162 ${name} 金鑰失效：連續滿一小時、至少十次不被接受才清掉本機的信，中間通過一次就重算`, scene({}, async (w, at) => {
+    w.pair('dm-1')
+    await at.poll()
+    w.say('dm-1', '一封')
+    await at.poll()
+    const real = w.st.extra, times = path.join(at.home, 'ledger/times.json')
+    const letters = () => fs.existsSync(path.join(at.home, 'ledger/rooms/dm-1.jsonl'))
+    const change = act => { const t = JSON.parse(fs.readFileSync(times, 'utf8')); act(t.refused); fs.writeFileSync(times, JSON.stringify(t)) }
+    const older = ms => change(r => { r.since -= ms; r.at -= ms })
+    fs.writeFileSync(path.join(at.home, 'recv.halt'), 'x')
+    let refused = 0
+    w.st.extra = action => (action === 'whoami' ? (refused++, [401, { error: 'unauthorized' }]) : [500, {}])
+    await at.poll(); await at.poll()
+    assert.equal(refused, 0, '隔不到六分鐘不再問')
+    for (let i = 0; i < 5; i++) { older(400_000); await at.poll() }
+    assert.equal(refused, 5)
+    w.st.extra = real
+    older(400_000); await at.poll()
+    assert.equal(JSON.parse(fs.readFileSync(times, 'utf8')).refused, undefined)
+    w.st.extra = action => (action === 'whoami' ? [401, { error: 'unauthorized' }] : [500, {}])
+    await at.poll()
+    change(r => { r.since -= 7_200_000; r.at -= 400_000; r.times = 8 }); await at.poll()
+    assert.equal(letters(), true, '滿一小時但次數不夠，不清')
+    change(r => { r.since += 7_200_000; r.at -= 400_000; r.times = 20 }); await at.poll()
+    assert.equal(letters(), true, '次數夠但不滿一小時，不清')
+    change(r => { r.times = 1 })
+    for (let i = 0; i < 8; i++) { older(400_000); await at.poll() }
+    assert.equal(letters(), true, '第九次還不清')
+    older(400_000); await at.poll()
+    assert.equal(letters(), false)
+  }))
+}
+
+test('#5162 poll.py 少放帳本那幾支檔：照舊收信，不漏', async () => {
+  const w = await world(), at = cloud(w)
+  try {
+    for (const f of PY) fs.rmSync(path.join(at.home, f))
+    w.pair('dm-1')
+    w.say('dm-1', '一封')
+    const got = await at.poll()
+    assert.equal(got.code, 0)
+    assert.match(got.err, /本機帳本打不開，照舊收信/)
+    assert.equal(linesOf(path.join(at.home, 'inbox.jsonl')).length, 1)
+  } finally { await w.st.close(); fs.rmSync(at.home, { recursive: true, force: true }) }
+})
+
+test('#5162 Muse 累積 61 封時預設只回 5 封清單；認領要帶對的 token 才能標完成；做不成的可以退回', async () => {
+  const w = await world(), at = muse(w)
+  try {
+    w.pair('dm-1')
+    await at.poll()
+    for (let i = 1; i <= 61; i++) w.say('dm-1', `信${i}`)
+    await at.poll()
+    const { result } = await at.cli()
+    assert.deepEqual([result.undone_total, result.shown, result.messages[0].body], [61, 5, undefined])
+    const { id } = result.messages[0]
+    const { token } = (await at.cli('claim', id)).result
+    assert.equal((await at.cli('list', '--id', id)).result.messages[0].claimed, true)
+    assert.match((await at.cli('done', id, '--token', 'wrong')).result.error, /--token/)
+    assert.equal((await at.cli('fail', id, '--token', token, '--why', '沒做成')).status, 200)
+    assert.match((await at.cli('claim', id)).result.error, /還沒到可以再試/)
+    assert.equal((await at.cli('done', id)).status, 200)
+    assert.match((await at.cli('claim', id)).result.error, /已處理過/)
+    assert.equal(stateOf(at.home, 'dm-1').seats['p:p_1'].label, '小真')
+  } finally { await w.st.close(); fs.rmSync(at.home, { recursive: true, force: true }) }
+})

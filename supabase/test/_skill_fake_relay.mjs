@@ -49,6 +49,8 @@ export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck 
     }
     const k = req.headers['x-relay-key']
     if (k !== FAKE_KEY && k !== ISSUED_KEY) return out(401, { error: 'unauthorized' })
+    const own = st.extra?.(action, { ...Object.fromEntries(u.searchParams), ...body })
+    if (own) return out(own[0], own[1])
     if (action === 'whoami') return out(200, { node, bell_topic: 'bell-test', ...(st.latestVersion ? { latest_version: st.latestVersion } : {}) })
     if (action === 'asn_presence') { st.presences.push(body); return out(st.presenceStatus, st.presenceStatus === 200 ? { ok: true } : { error: 'not_found' }) }
     if (action === 'cloud_channels_report') { st.channelReports.push(body); return out(200, { ok: true, count: Array.isArray(body?.channels) ? body.channels.length : 0 }) }

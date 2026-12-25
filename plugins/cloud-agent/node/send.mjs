@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import path from 'node:path'
 import { api, cfg, Fail, ID_RE, need, UUID_RE } from './lib.mjs'
 
 const MAX_BODY = 20000
@@ -44,6 +45,9 @@ async function main(argv) {
   console.log(`sent id=${r?.id} to=${a.to} from=${cfg.node}/${from}`)
   const note = quotaNote(r)
   if (note) console.log(note)
+  if (!a.replyTo || !fs.existsSync(path.join(cfg.home, 'ledger', 'rooms'))) return
+  const left = await import('./ledger-local.mjs').then(m => m.noteReplied(a.replyTo.toLowerCase())).catch(e => `信寄出了，但本機帳本記不到（${e.message}）`)
+  if (left) console.error(left)
 }
 
 main(process.argv.slice(2)).then(() => {}, e => { console.error(e instanceof Fail ? e.message : `錯誤：${e.message}`); process.exitCode = e instanceof Fail ? e.code : 4 })

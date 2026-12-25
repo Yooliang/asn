@@ -37,7 +37,7 @@ jobs:
           if [ "$EVENT" = "pull_request" ]; then
             if files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')" && [ -n "$files" ] && [ "$(printf '%s\n' "$files" | wc -l)" -lt 3000 ]; then
               plugins=false; console=false
-              if printf '%s\n' "$files" | grep -Eq '^(plugins/(muse|claude-mod)/|\.github/workflows/asn-node-tests\.yml$|\.github/actions/asn-node-setup/)'; then plugins=true; fi
+              if printf '%s\n' "$files" | grep -Eq '^(plugins/(muse|claude-mod)/|shared/test-vectors/(inbox-ledger|ledger-files|room-cursor)\.json$|\.github/workflows/asn-node-tests\.yml$|\.github/actions/asn-node-setup/)'; then plugins=true; fi
               if printf '%s\n' "$files" | grep -Eq '^(site_console/|\.github/workflows/asn-node-tests\.yml$|\.github/actions/asn-node-setup/)'; then console=true; fi
             fi
           fi

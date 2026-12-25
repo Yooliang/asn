@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import path from 'node:path'
 import { appendDurable, cfg, ensureDir, env, lock, makeLog, readJsonl, safeText } from './lib.mjs'
 
 ensureDir(cfg.home)
@@ -11,10 +12,21 @@ log(`watch starting; wake configured: ${wakeUrl ? 'yes' : 'no'}`)
 const RISKY = /NAS|伺服器|server|刪除|刪檔|rm\s+-|delete|對外寄|寄信給|發信|email|付款|轉帳/i
 const announced = new Set(readJsonl(cfg.announced).map(x => x?.id))
 
+const ledgerRooms = path.join(cfg.home, 'ledger', 'rooms')
+let ledgerWatch = null
+async function ledgerMails() {
+  if (!fs.existsSync(ledgerRooms)) return []
+  if (!ledgerWatch) try { ledgerWatch = fs.watch(ledgerRooms, () => kick()) } catch (e) { log(`fs.watch unavailable: ${e.code}`) }
+  try {
+    const { localMails } = await import('./ledger-local.mjs')
+    return localMails()?.mails.filter(m => m.phase === 'open') ?? []
+  } catch (e) { log(`ledger read failed: ${e.code ?? e.message}`); return [] }
+}
+
 async function tick() {
   const done = new Set(readJsonl(cfg.done).map(d => d?.id))
   const batch = []
-  for (const m of readJsonl(cfg.inbox)) {
+  for (const m of [...readJsonl(cfg.inbox), ...await ledgerMails()]) {
     if (!m?.id || done.has(m.id) || announced.has(m.id)) continue
     const to = m.to_agent && cfg.names.includes(m.to_agent) ? m.to_agent : cfg.names[0]
     const risky = RISKY.test(String(m.body ?? ''))

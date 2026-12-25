@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import asn
+import ledger_mail
 import poll
 
 DEFAULT_LIMIT = 5
@@ -178,7 +179,59 @@ def clean_text(value):
                    for ch in value)
 
 
-def present(state_dir, mail, done, with_body, now=None):
+class LedgerBook:
+    def __init__(self, state_dir):
+        self.ledger = ledger_mail.ledger_at(state_dir)
+        self.letters = {}
+        self.mails = {}
+        for mail, letter in (ledger_mail.letters_of(self.ledger, True)
+                             if self.ledger else []):
+            self.letters[mail["id"]] = letter
+            self.mails[mail["id"]] = mail
+
+    def join(self, mails, done):
+        self.stored = {m["id"] for m in mails}
+        fresh = [m for i, m in self.mails.items() if i not in self.stored]
+        over = {m["id"] for m in fresh
+                if self.letters[m["id"]]["phase"] in ("done", "failed")}
+        return mails + fresh, done | over
+
+    def owns(self, mail_id):
+        return mail_id in self.letters and mail_id not in self.stored
+
+    def held(self, mail_id):
+        return self.owns(mail_id) and self.letters[mail_id]["phase"] == "held"
+
+    def claim(self, mail_id):
+        return ledger_mail.claim_letter(self.ledger, self.letters[mail_id])
+
+    def check(self, mail_id, tokens):
+        if self.held(mail_id) and self.letters[mail_id]["by"] not in tokens:
+            raise ValueError("這封信正被認領，標記完成要帶認領時給的 --token")
+
+    def mark(self, mail_id, step, tokens=(), **more):
+        letter = self.letters[mail_id]
+        if letter["by"] in tokens:
+            more["by"] = letter["by"]
+        return ledger_mail.mark_letter(self.ledger, letter, step, **more)
+
+
+def mark_all_done(state_dir, book, mails, done, wants, tokens):
+    ids = [resolve(mails, want) for want in wants]
+    mine = [i for i in ids if book.owns(i)]
+    rest = [i for i in ids if not book.owns(i)]
+    for mail_id in mine:
+        book.check(mail_id, tokens)
+    problems = []
+    if rest:
+        _, problems = mark_done(state_dir, mails, done, rest, token=tokens)
+    for mail_id in ids:
+        if mail_id in book.letters:
+            book.mark(mail_id, "done", tokens)
+    return ids, problems
+
+
+def present(state_dir, mail, done, with_body, now=None, held=False):
     body = clean_text(mail["body"]) if isinstance(mail.get("body"), str) else ""
     def scalar(value):
         if isinstance(value, str):
@@ -196,7 +249,7 @@ def present(state_dir, mail, done, with_body, now=None):
         "expects_reply": scalar(mail.get("expects_reply")),
         "reply_to": scalar(mail.get("reply_to")),
         "done": mail["id"] in done,
-        "claimed": is_claimed(state_dir, mail["id"], now=now),
+        "claimed": held or is_claimed(state_dir, mail["id"], now=now),
         "body_chars": len(body),
         "preview": body[:PREVIEW_CHARS],
         "external": True,
@@ -345,6 +398,10 @@ def build_parser():
     p = sub.add_parser("done")
     p.add_argument("ids", nargs="+")
     p.add_argument("--token", action="append", default=[])
+    p = sub.add_parser("fail")
+    p.add_argument("id")
+    p.add_argument("--token", action="append", default=[])
+    p.add_argument("--why", default=None)
     return parser
 
 
@@ -357,13 +414,29 @@ def main(argv=None):
     state_dir = config.resolved_state_dir()
     try:
         mails, done, problems = read_records(state_dir)
+        book = LedgerBook(state_dir)
+        mails, done = book.join(mails, done)
+        if args.cmd == "claim" and book.owns(resolve(mails, args.id)):
+            mail_id = resolve(mails, args.id)
+            if mail_id in done:
+                raise ValueError("這封信已處理過")
+            return asn.emit(200, {"claimed": mail_id,
+                                  "token": book.claim(mail_id),
+                                  **skipped_fields(problems)})
+        if args.cmd == "fail":
+            mail_id = resolve(mails, args.id)
+            if not book.owns(mail_id):
+                raise ValueError("這封在舊信箱，放著 10 分鐘就能再認領")
+            book.mark(mail_id, "failed", args.token, why=args.why)
+            return asn.emit(200, {"failed": mail_id,
+                                  **skipped_fields(problems)})
         if args.cmd == "claim":
             mail_id, token, problems = claim(state_dir, mails, done, args.id)
             return asn.emit(200, {"claimed": mail_id, "token": token,
                                   **skipped_fields(problems)})
         if args.cmd == "done":
-            marked, problems = mark_done(
-                state_dir, mails, done, args.ids, token=args.token)
+            marked, problems = mark_all_done(
+                state_dir, book, mails, done, args.ids, args.token)
             return asn.emit(200, {"done": marked,
                                   **skipped_fields(problems)})
         since = None
@@ -391,7 +464,8 @@ def main(argv=None):
             "matched": total,
             "shown": len(picked),
             **skipped_fields(problems),
-            "messages": [present(state_dir, m, done, with_body) for m in picked],
+            "messages": [present(state_dir, m, done, with_body,
+                                 held=book.held(m["id"])) for m in picked],
         })
     except ValueError as exc:
         return asn.emit(400, {"error": str(exc)})
