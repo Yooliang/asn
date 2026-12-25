@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { renderMarkdown } from '../../ui/lib/chat/markdown.mjs'
 
 const show = s => renderMarkdown(s).replace(/<br>/g, '\n').replace(/<[^>]+>/g, '')
@@ -46,6 +47,14 @@ test('程式裡的 __init__ 這類名字照原樣，__重點__ 照舊是粗體',
   same(['__init__.py 和 app/__init__.py', '跑 __tests__ 裡的', '__enter__() 會先跑', 'src/__helpers__/a.js', '看 src/__helpers__ 裡的', '__my_plugin__/index.js', 'super().__init__()'])
   assert.equal(renderMarkdown('__重點__ __note__'), '<p><strong>重點</strong> <strong>note</strong></p>')
   assert.equal(renderMarkdown('這是 __note__.'), '<p>這是 <strong>note</strong>.</p>')
+})
+
+test('貼上的程式碼縮排、對齊用的空格留著，不擠成一格', () => {
+  const code = 'def total(rows):\n    s = 0\n    return s'
+  assert.equal(renderMarkdown(code), `<p>${code.replace(/\n/g, '<br>')}</p>`)
+  const css = fs.readFileSync(new URL('../../ui/themes/base/style.css', import.meta.url), 'utf8')
+  assert.match(css, /^\.m-body\.md-on :is\(p,li\)\{white-space:pre-wrap\}$/m)
+  assert.doesNotMatch(renderMarkdown('1. 甲\n   - 乙\n2. 丙\n\n   丁'), /[ \n](?=<)|(?<=>)[ \n]/, '清單標籤之間不能有空白，不然會多出空行')
 })
 
 test('很長、一直重複的內容不會卡住畫面', () => {
