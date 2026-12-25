@@ -5,10 +5,11 @@ import { TEXT, createFetchQueue, failTexts } from '../../ui/lib/photo/photo-inli
 import { ATTACH_TEXT } from '../../ui/lib/web/web-attach.mjs'
 
 test('#7541 照片沒載入成功：寫真正的原因；斷線、認不出的錯照舊', () => {
-  for (const t of [ATTACH_TEXT.expired, ATTACH_TEXT.missing, '檔案大小不符，已取消', '下載失敗（HTTP 403）']) {
+  for (const t of [ATTACH_TEXT.expired, ATTACH_TEXT.missing, '檔案大小不符，已取消']) {
     assert.deepEqual(failTexts(new Error(t)), { failHint: t })
     assert.deepEqual(failTexts(t), { failHint: t }, '電腦版丟出來的是字串')
   }
+  assert.deepEqual(failTexts('下載失敗（HTTP 403）'), { failHint: '下載失敗' }, '代碼不印在畫面上')
   for (const e of [new TypeError('Failed to fetch'), new Error('下載失敗，請檢查網路後再試'), new Error('internal'), undefined, '']) assert.equal(failTexts(e), null)
   assert.equal(TEXT.failHint, '網路不穩，照片還在')
 })

@@ -59,7 +59,7 @@ export function inlineState(p, ctx = {}) {
 }
 
 export function failTexts(e) {
-  const why = e ? plainMessage(e) : ''
+  const why = (e ? plainMessage(e) : '').replace(/（HTTP \d+）/, '')
   return !hasCjk(why) || isOffline(why) || why.includes('請檢查網路') ? null : { failHint: why }
 }
 
