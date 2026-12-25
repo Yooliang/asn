@@ -61,6 +61,17 @@ pub fn content_ok(mime: &str, b: &[u8]) -> bool {
     }
 }
 
+pub fn mismatch_text(mime: &str, b: &[u8]) -> &'static str {
+    let text = matches!(mime, "text/plain" | "text/markdown" | "application/json" | "text/csv");
+    if b.starts_with(&[0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]) && mime.contains(".openxmlformats-") {
+        "這個檔案有加密碼，或其實是舊版的 Word、Excel，傳不了。請拿掉密碼另存一份，或先壓縮成 zip 再傳"
+    } else if text && (b.starts_with(&[0xff, 0xfe]) || b.starts_with(&[0xfe, 0xff])) {
+        "這個檔案存成 Unicode（UTF-16），傳不了。請另存成 UTF-8，或先壓縮成 zip 再傳"
+    } else {
+        "檔案內容跟副檔名對不上，已取消"
+    }
+}
+
 pub fn limit_of(mime: &str) -> usize {
     if mime == "image/webp" { MAX_BYTES } else { MAX_FILE_BYTES }
 }
@@ -154,10 +165,9 @@ pub fn parse_photo(payload: &Value) -> Result<Photo, String> {
     }
     let name = clean_name_or(o.get("name").and_then(Value::as_str).unwrap_or(""), if is_file { "file" } else { "photo.webp" });
     let mime = if is_file {
-        // 副檔名在白名單內才收（exe、bat、ps1、sh、js 等一律不收）；內容也要跟型別對得上，不能改個副檔名就混進來
         let m = file_mime(&name).ok_or("這種檔案不能傳（可傳：pdf、txt、md、json、csv、zip、docx、xlsx、pptx）")?;
         if !content_ok(m, &bytes) {
-            return Err("檔案內容跟副檔名對不上，已取消".into());
+            return Err(mismatch_text(m, &bytes).into());
         }
         m
     } else {
@@ -452,6 +462,9 @@ mod tests;
 #[path = "attach/utf16_7966_tests.rs"]
 #[cfg(test)]
 mod utf16_7966_tests;
+#[path = "attach/mismatch_tests.rs"]
+#[cfg(test)]
+mod mismatch_tests;
 #[path = "attach/host_tests.rs"]
 #[cfg(test)]
 mod host_tests;

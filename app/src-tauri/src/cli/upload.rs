@@ -1,5 +1,5 @@
 use super::{Fail, R};
-use crate::attach::{content_ok, file_mime, is_uuid, limit_of, same_host, MAX_FILE_BYTES};
+use crate::attach::{content_ok, file_mime, is_uuid, limit_of, mismatch_text, same_host, MAX_FILE_BYTES};
 use crate::bridge::attach::safe_text;
 use crate::relay::Relay;
 use serde_json::json;
@@ -71,7 +71,7 @@ pub fn prepare_file(file: &str) -> R<Item> {
         return Ok(Item { kind: "image", mime: mime.to_string(), name: clean_upload_name(file, "webp"), bytes });
     }
     if !content_ok(mime, &bytes) {
-        return Err(Fail::new(1, format!("{shown}：檔案內容跟副檔名 .{ext} 對不上，已取消")));
+        return Err(Fail::new(1, format!("{shown}：{}", mismatch_text(mime, &bytes))));
     }
     Ok(Item { kind: if is_image { "image" } else { "file" }, mime: mime.to_string(), name: clean_upload_name(file, &ext), bytes })
 }
