@@ -85,19 +85,19 @@ test('「記錄」卡：showLogViewer 為 true 才顯示，按了送 open-log，
   try { assertNoEl(noMsg, '[role="status"]') } finally { noMsg.unmount() }
 })
 
-// ---- 「檢視記錄」有沒有，照設定值清單 ----
-test('設定值清單 open-ui-log 那一列：電腦欄「有」、手機欄「無（未做）」；殼傳的 ABOUT_LOG_VIEWER 要跟清單一致', () => {
+test('設定值清單 open-ui-log 那一列：電腦欄「有」、手機與網頁欄「無（未做）」；殼傳的 ABOUT_LOG_VIEWER 要跟清單一致', () => {
   const row = parseList(read('../../../docs/設定值清單.md')).find(r => r.tokens.includes('open-ui-log'))
   assert.ok(row, '清單裡找不到 open-ui-log')
-  const desk = parsePlatform(colOf(row, COLS.desktop)), mob = parsePlatform(colOf(row, COLS.mobile))
-  assert.ok(desk.ok && mob.ok)
+  const desk = parsePlatform(colOf(row, COLS.desktop)), mob = parsePlatform(colOf(row, COLS.mobile)), web = parsePlatform(colOf(row, COLS.web))
+  assert.ok(desk.ok && mob.ok && web.ok)
   assert.equal(ABOUT_LOG_VIEWER.desktop, desk.has, '電腦：清單寫有，就要傳 true')
   assert.equal(ABOUT_LOG_VIEWER.mobile, mob.has, '手機：清單寫無（未做），就要傳 false；清單改成有，這裡也要改')
+  assert.equal(ABOUT_LOG_VIEWER.web, web.has, '網頁：清單寫無（未做），就要傳 false')
   assert.equal(mob.kind, 'todo', '手機沒有是「未做」不是「平台做不到」，所以不放 caps')
 })
 
 test('兩個殼都把 ABOUT_LOG_VIEWER 的值傳給元件（不寫死、不看 caps）', () => {
-  assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /aboutLogViewer = props\.phone \? ABOUT_LOG_VIEWER\.mobile : ABOUT_LOG_VIEWER\.desktop/)
+  assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /aboutLogViewer = ABOUT_LOG_VIEWER\[props\.phone \? 'mobile' : props\.webLock \? 'web' : 'desktop'\]/)
   assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /:show-log-viewer="aboutLogViewer"/)
   assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /@open-log="act\('open-ui-log'\)"/)
   assert.ok(!/logViewer/.test(read('../../ui/shells/caps-desktop.mjs') + read('../../ui/shells/caps-android.mjs') + read('../../ui/shells/caps-web.mjs')), 'logViewer 不是能力')
