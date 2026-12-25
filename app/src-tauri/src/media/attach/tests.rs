@@ -303,7 +303,7 @@ fn 另存_實際路徑_副檔名對齊型別_控制字元去掉_可執行檔擋�
 // ---- 整段流程對本機假伺服器（只聽 127.0.0.1，不碰真實後端） ----
 
 #[derive(Debug, Clone)]
-pub(super) struct Req { method: String, pub(super) path: String, key: Option<String>, user: Option<String>, ctype: Option<String>, body: Vec<u8> }
+pub(super) struct Req { method: String, pub(super) path: String, key: Option<String>, user: Option<String>, ctype: Option<String>, pub(super) body: Vec<u8> }
 
 /// 極簡 HTTP 假伺服器：每個連線讀一個請求、回一個回應；handler 決定內容
 pub(super) fn serve(handler: impl Fn(&Req, u16) -> (u16, Vec<u8>, &'static str) + Send + Sync + 'static) -> (u16, Arc<Mutex<Vec<Req>>>) {
@@ -493,8 +493,7 @@ async fn 寄照片到群組_走群組發言_要本人簽章_沒簽章完全不�
     assert_eq!(post["body"], "〔照片〕貓 1 .webp\n看這隻");
     assert_eq!(post["attachment_ids"], json!([ID]), "前端自填的編號不算");
     assert_eq!(post["from_agent"], "T-ASN");
-    assert!(post.get("to_node").is_none());
-    assert!(post.get("reply_to").is_none());
+    assert!(post.get("to_node").is_none() && post.get("reply_to").is_none());
 }
 
 #[tokio::test]
