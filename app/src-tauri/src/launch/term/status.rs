@@ -193,14 +193,18 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         Ok(())
     }
 
+    /// 夥伴改名後同步終端對照表（#2471）：把夥伴視窗列（kind 非空）裡名字是 `old` 的標題改成 `ASN:{編號} {new}`、
+    /// 同步分頁標題、存檔。暫時接不回的列（parked）只改存檔的標題。回傳改了幾列。
+    /// 分頁標題設不成（窗格不在、指令失敗）仍然改表，原因記 log，不靜默。
     pub fn relabel_partner(&self, old: &str, new: &str) -> Relabel {
+        // 先看有沒有對應的終端列：手開、不在終端清單的視窗沒有列，不管新名字是什麼都回 NoRows（沒有什麼要同步，也就不會被拒）
         let live: Vec<(String, u64, PathBuf)> = {
             let g = self.inner.lock().unwrap();
-            g.sessions.iter().filter(|s| super::open_wait::is_partner_window(&s.profile, &s.kind) && partner_label(&s.id, &s.title) == Some(old)).map(|s| (s.id.clone(), s.pane_id, s.window.sock.clone())).collect()
+            g.sessions.iter().filter(|s| !s.kind.is_empty() && partner_label(&s.id, &s.title) == Some(old)).map(|s| (s.id.clone(), s.pane_id, s.window.sock.clone())).collect()
         };
         let parked_n = {
             let g = self.inner.lock().unwrap();
-            g.parked.iter().filter(|t| super::open_wait::is_partner_window(&t.profile, &t.kind) && partner_label(&t.id, &t.title) == Some(old)).count()
+            g.parked.iter().filter(|t| !t.kind.is_empty() && partner_label(&t.id, &t.title) == Some(old)).count()
         };
         if live.is_empty() && parked_n == 0 {
             return Relabel::NoRows;
@@ -231,7 +235,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
         {
             let mut g = self.inner.lock().unwrap();
-            for t in g.parked.iter_mut().filter(|t| super::open_wait::is_partner_window(&t.profile, &t.kind) && partner_label(&t.id, &t.title) == Some(old)) {
+            for t in g.parked.iter_mut().filter(|t| !t.kind.is_empty() && partner_label(&t.id, &t.title) == Some(old)) {
                 t.title = format!("ASN:{} {new}", t.id);
                 done += 1;
             }
@@ -247,8 +251,8 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     pub fn partner_title_names(&self) -> Vec<String> {
         let g = self.inner.lock().unwrap();
         let mut out: Vec<String> = Vec::new();
-        let live = g.sessions.iter().filter(|s| super::open_wait::is_partner_window(&s.profile, &s.kind)).filter_map(|s| partner_label(&s.id, &s.title));
-        let parked = g.parked.iter().filter(|t| super::open_wait::is_partner_window(&t.profile, &t.kind)).filter_map(|t| partner_label(&t.id, &t.title));
+        let live = g.sessions.iter().filter(|s| !s.kind.is_empty()).filter_map(|s| partner_label(&s.id, &s.title));
+        let parked = g.parked.iter().filter(|t| !t.kind.is_empty()).filter_map(|t| partner_label(&t.id, &t.title));
         for n in live.chain(parked) {
             if !out.iter().any(|o| o == n) {
                 out.push(n.to_string());

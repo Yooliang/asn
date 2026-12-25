@@ -339,9 +339,10 @@ impl Watch {
     }
 
     fn tick_with(&mut self, o: &Observed, now: u64, confirmed_gone: bool) -> Option<Incident> {
-        let is_back = |m: &Member| o.live.is_some() && o.partners.contains(m);
-        self.exited.retain(|(m, at)| !is_back(m) && now.saturating_sub(*at) <= LOST_KEEP_MS);
-        self.lost.retain(|m| !is_back(m));
+        // 同一位又開起來了：不再算已結束。記太久的也拿掉
+        self.exited.retain(|(m, at)| !o.partners.contains(m) && now.saturating_sub(*at) <= LOST_KEEP_MS);
+        // 已經回來的（又出現在 mux 裡）、或等太久的，不再算還沒接回
+        self.lost.retain(|m| !o.partners.contains(m));
         if self.lost_at > 0 && now.saturating_sub(self.lost_at) > LOST_KEEP_MS {
             self.lost.clear();
         }
