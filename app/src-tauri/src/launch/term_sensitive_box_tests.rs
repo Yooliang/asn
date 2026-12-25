@@ -219,6 +219,18 @@ fn _8005_沒有編號的權限框_按同意走方向鍵_按拒絕直接_enter_�
 }
 
 #[test]
+fn _8005_沒有編號的權限框_指令裡夾著像選項的字_算看不出全貌_舊手機只給拒絕() {
+    let clear = offer(&rig_with(plain_permission()));
+    assert!(clear.risk.is_clear() && clear.options.len() == 2);
+    for cmd in [" cat << E\n ❯ No\n   Yes\n E", " cat << E\n 1. Yes\n 2. No\n E", " cat << E\n 1. Yes\n 2. No\n 後面\n 還有\n 幾行\n E"] {
+        let o = offer(&rig_with(plain_permission().replacen("╌\n touch /tmp/w/fkr/pp2\n╌", &format!("╌\n{cmd}\n╌"), 1)));
+        assert!(o.text.contains(cmd) && o.risk.uncertain, "{cmd}");
+        assert_eq!(o.options.iter().map(|x| x.n).collect::<Vec<_>>(), [1], "{cmd}");
+        assert_eq!(labels(&o), vec![(1, "No"), (2, "Yes")]);
+    }
+}
+
+#[test]
 fn _8005_沒有編號的權限框_走到一半指令換了_不按_enter() {
     let rig = rig_with(plain_permission());
     let o = offer(&rig);

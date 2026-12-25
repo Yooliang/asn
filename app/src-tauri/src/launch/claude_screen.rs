@@ -159,13 +159,15 @@ pub(crate) fn needs_arrows(screen: &ClaudeScreen) -> bool {
 
 pub fn permission_text(screen: &str) -> Option<PromptText> {
     let found = classify(screen).filter(|s| s.kind == ClaudeScreenKind::Permission)?;
-    let shown = |l: &&str| if needs_arrows(&found) { hide_cursor(&clean_prompt_line(l)) } else { clean_prompt_line(l) };
     let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
     let end = lines.iter().rposition(|l| !l.trim().is_empty() && !is_rule(l))? + 1;
     let cursor = lines[..end].iter().rposition(|l| l.trim_start().starts_with(CURSOR))?;
     let top = lines[..cursor].iter().rposition(|l| is_rule(l) && l.trim().starts_with('─'));
     let start = top.map_or(0, |t| t + 1);
-    let kept: Vec<String> = lines[start..end].iter().map(shown).collect();
+    let mut kept: Vec<String> = lines[start..end].iter().map(|l| clean_prompt_line(l)).collect();
+    if needs_arrows(&found) {
+        kept[cursor - start] = hide_cursor(&kept[cursor - start]);
+    }
     let elided = kept.iter().any(|l| is_elision_line(l));
     let complete = top.is_some() && kept.len() <= PROMPT_TEXT_MAX_LINES && !elided;
     Some(PromptText { text: kept.join("\n"), complete, bind: String::new(), countdown_allowed: true })
@@ -437,7 +439,7 @@ fn hangs_below_options(lines: &[&str], idx: usize) -> bool {
         return false;
     }
     let indent = line.chars().count() - t.chars().count();
-    lines[..idx].iter().rev().take(OPTION_LOOKUP_LINES).find_map(|l| option_text_column(l)).is_some_and(|column| indent < column)
+    lines[..idx].iter().rev().take(OPTION_LOOKUP_LINES).take_while(|l| !is_rule(l)).find_map(|l| option_text_column(l)).is_some_and(|column| indent < column)
 }
 
 fn menu_at_bottom(lines: &[&str]) -> Option<ClaudeScreen> {

@@ -52,3 +52,30 @@ fn _8005_不是剛好這兩項_或上面不是在問要不要做_不當權限框
         assert!(permission_text(&other).is_none());
     }
 }
+
+fn running(cmd: &str) -> String {
+    PLAIN.replacen("╌\n touch /tmp/w/fkr/pp2\n╌", &format!("╌\n{cmd}\n╌"), 1)
+}
+
+#[test]
+fn _8005_指令尾端有編號清單_框照樣認得() {
+    for cmd in [
+        " cat > notes.md << 'EOF'\n 1. 改名單\n 2. 改提示\n EOF",
+        " gh pr create --body \"做了：\n 1. 改名單\n 2. 改提示\"",
+        " cat > notes.md << 'EOF'\n     1. 改名單\n     2. 改提示\n EOF",
+    ] {
+        let text = running(cmd);
+        assert!(text.contains(cmd), "樣本換到了指令");
+        let s = classify(&text).expect("認得出來");
+        assert_eq!((s.kind, s.allow_once, s.deny), (K::Permission, Some(2), Some(1)), "{cmd}");
+        assert!(permission_text(&text).unwrap().text.contains("1. 改名單"));
+    }
+}
+
+#[test]
+fn _8005_指令裡自己的游標照原樣給_只拿掉選單那一行的() {
+    let text = running(" cat << E\n ❯ No\n   Yes\n E");
+    let shown = permission_text(&text).unwrap().text;
+    assert_eq!(shown.matches('❯').count(), 1, "{shown}");
+    assert!(shown.contains(" cat << E\n ❯ No\n   Yes\n E"));
+}
