@@ -19,6 +19,7 @@ import { SettingsPanel } from '../../lib/settings/settings-panel.mjs'
 import { openUiLog } from '../../lib/settings/view-log.mjs'
 import { isAboutUrl } from '../../lib/update/about-info.mjs'
 import { PANEL_KINDS, isPanelTab, normalizePanelSize, panelTabId, panelTitle } from '../../lib/settings/panels.mjs'
+import { winSizeAt } from '../../lib/core/win-size.mjs'
 import { AsnDialog } from '../../lib/core/dialog.mjs'
 import { toolStatusView } from '../../lib/launch/tool-status.mjs'
 import { installRowView } from '../../lib/launch/tool-install.mjs'
@@ -544,7 +545,7 @@ const app = createApp({
       emit('asn:avatars', avatars.value)
     })
     core.hub.on('asn:set', c => {
-      if (c.op === 'panel-size') { if (PANEL_KINDS.includes(c.kind)) sizes[c.kind] = normalizePanelSize({ w: c.w, h: c.h }) }
+      if (c.op === 'panel-size') { if (PANEL_KINDS.includes(c.kind)) sizes[c.kind] = normalizePanelSize(winSizeAt(c, uiScale.value), sizes[c.kind]) }
       else void applySetting(c.op, c.value)
     })
     const phoneTabs = computed(() => narrowPhoneTabs(narrowFourthSt.fourth))
