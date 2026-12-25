@@ -30,6 +30,8 @@ fn _7700_一開就結束才算起不來_有輸出_活得久_自己叫停都不�
     assert_eq!(r.verdict(short, true, false), None);
     assert_eq!(r.verdict(short, false, true), None);
     assert_eq!(r.verdict(QUICK, false, false), None);
+    r.note("另一行不相干的警告");
+    assert_eq!(r.verdict(short, false, false), Some(CannotStart::Other));
     r.note(REAL);
     assert_eq!(r.verdict(short, false, false), Some(CannotStart::Root));
 }
@@ -39,4 +41,37 @@ fn _7700_找不到程式講找不到_其他原因照實() {
     use std::io::{Error, ErrorKind};
     assert_eq!(CannotStart::of_spawn(&Error::from(ErrorKind::NotFound)), CannotStart::Missing);
     assert_eq!(CannotStart::of_spawn(&Error::from(ErrorKind::PermissionDenied)), CannotStart::Other);
+}
+
+#[cfg(unix)]
+async fn first_run(script: &str) -> (Vec<super::super::WorkerLine>, tempfile::TempDir) {
+    use super::super::{ProcWorker, WorkerLine, WorkerSpec};
+    let d = tempfile::tempdir().unwrap();
+    let sh = d.path().join("claude.sh");
+    std::fs::write(&sh, script.replace("OUT", &d.path().join("args").display().to_string())).unwrap();
+    let spec = WorkerSpec { bin: "sh".into(), pre_args: vec![sh.display().to_string()], mailbox_name: "T-收發室".into(), model: "haiku".into(), work_dir: d.path().join("work"), nonce: "abcdef0123456789".into(), extra_env: vec![], respond: None };
+    let (w, mut rx) = ProcWorker::spawn(spec, |_| {});
+    let mut seen = vec![];
+    while !matches!(seen.last(), Some(WorkerLine::CannotStart(_))) {
+        seen.push(tokio::time::timeout(Duration::from_secs(20), rx.recv()).await.expect("沒有等到起不來的說明").unwrap());
+    }
+    w.stop();
+    (seen, d)
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn _7700_真的開一次_root_被擋的那句認得出來() {
+    let (seen, _d) = first_run(&format!("echo '{REAL}' >&2\nexit 1\n")).await;
+    assert!(matches!(seen.last(), Some(super::super::WorkerLine::CannotStart(CannotStart::Root))), "{seen:?}");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn _7700_真的開一次_只有會被擋的帳號才拿掉略過權限() {
+    let (seen, d) = first_run("printf '%s\\n' \"$@\" > 'OUT'\nexit 1\n").await;
+    assert!(matches!(seen.last(), Some(super::super::WorkerLine::CannotStart(CannotStart::Other))), "{seen:?}");
+    let args = std::fs::read_to_string(d.path().join("args")).unwrap();
+    let has = |x: &str| args.lines().any(|a| a == x);
+    assert_eq!((has(SKIP), has("--allowedTools")), (!here_refuses_skip(), here_refuses_skip()), "{args}");
 }

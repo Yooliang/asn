@@ -203,3 +203,21 @@ async fn 引擎視窗的群組回信貼不進去_通知觸發的人一次_不含
     r.core.on_reply("pi-demo", SECRET, None).await;
     assert_eq!(r.fr.sent().len(), 1, "每則群組訊息只通知一次");
 }
+
+#[tokio::test]
+async fn 收發室的_claude_起不來時_pi_夥伴的信送不進去_不怪那台的_claude() {
+    let mut r = rig().await;
+    for i in 0..3 {
+        r.core.on_worker_line(WorkerLine::CannotStart(crate::bridge::worker::CannotStart::Missing), now() + i).await;
+    }
+    std::fs::write(r._home.path().join(".asn").join("pi-inbox"), "").unwrap();
+    r.fr.put(mail(1, json!({"to_agent": "pi-demo"})));
+    use super::rooms_launch::{rmsg, room};
+    r.fr.st.lock().unwrap().rooms = vec![room(vec![rmsg(2, json!({"forMe": {"pi-demo": true}}))], json!([{"member": "T~pi-demo", "read_seq": 1}]))];
+    r.core.pull("test", now()).await;
+    r.drain().await;
+    assert!(r.core.log.has("cannot hand id="), "這封要真的送不進去");
+    assert!(r.core.log.has("cannot hand room="), "群組那則也要真的送不進去");
+    assert!(r.fr.sent().is_empty(), "{:?}", r.fr.sent());
+    assert!(r.fr.st.lock().unwrap().room_posts.is_empty());
+}
