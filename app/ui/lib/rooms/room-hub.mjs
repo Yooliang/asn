@@ -156,18 +156,22 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     if (seq >= oldest) return { found: false }
     if (oldest - seq > ROOM_BACK_MAX) return { found: false, tooOld: true }
     const mine = (room.mine ?? []).map(m => m?.member)
+    const back = []
     let since = seq - 1
     try {
       while (since < oldest - 1) {
         const r = await api.read({ room: id, agent: ident.agent || null, since, limit: Math.min(200, oldest - 1 - since), mark: false })
         const got = roomLog(r?.messages, mine, room.members, { photos })
         if (!got.length) break
-        st.logs[id] = mergeRoomLog(st.logs[id] ?? [], got, ROOM_KEEP_MAX)
+        back.push(...got)
         const top = Math.max(...got.map(e => e.seq))
         if (!(top > since)) break
         since = top
       }
     } catch { return { found: has(), error: true } }
+    const cur = st.logs[id] ?? []
+    if (cur.length && cur[0].seq > oldest) return { found: has(), error: true }
+    if (back.length) st.logs[id] = mergeRoomLog(cur, back, ROOM_KEEP_MAX)
     return has() ? { found: true } : { found: false, tooOld: true }
   }
 
