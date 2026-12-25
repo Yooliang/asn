@@ -63,10 +63,9 @@ export const AsnDeviceDetail = {
     const mmKey = computed({ get: () => props.mmKeyModel, set: v => emit('update:mmKeyModel', v) })
     const curCanRemove = computed(() => canRemoveRow(props.dev))
     const curCanShowBack = computed(() => canShowBackRow(props.dev))
-    const renameBox = ref(null), askBox = ref(null)
+    const renameBox = ref(null)
     const show = el => el?.scrollIntoView?.({ block: 'nearest' })
     watch(() => props.renaming, on => { if (on) void nextTick(() => { const box = renameBox.value; box?.focus(); box?.select(); show(box?.form) }) })
-    watch(() => props.askRemove || props.askRevoke, on => { if (on) void nextTick(() => show(askBox.value?.$el)) })
     const dnBad = computed(() => deviceNameError(props.nameModel))
     const asnShown = computed(() => true)
     const buddiesShown = computed(() => Boolean(props.dev.buddies) && !(props.guided && !props.dev.buddies.length))
@@ -84,7 +83,7 @@ export const AsnDeviceDetail = {
     const want = authWant()
     watch(() => [want.wantedDevice, props.dev.key, authShown.value], () => { if (takeAuthWant(want, props.dev.key, authShown.value)) pick('auth') }, { immediate: true })
     const shownBuddies = computed(() => (allShown.value ? props.dev.buddies ?? [] : (props.dev.buddies ?? []).slice(0, DETAIL_BUDDIES_SHOWN)))
-    return { ADD_TEXT, renameBox, askBox, stack, act, renameText, mmOpen, mmEmail, mmKey, curCanRemove, curCanShowBack, dnBad, asnShown, buddiesShown, fingerShown, allShown, shownBuddies, authShown, current, pick, BUDDIES_SHOWN: DETAIL_BUDDIES_SHOWN, IDENTITY_TEXT, ACTION_TEXT, DEVICE_DETAIL_TEXT, DEVICE_TEXT, NAME_MAX, deviceNameError }
+    return { ADD_TEXT, renameBox, stack, act, renameText, mmOpen, mmEmail, mmKey, curCanRemove, curCanShowBack, dnBad, asnShown, buddiesShown, fingerShown, allShown, shownBuddies, authShown, current, pick, BUDDIES_SHOWN: DETAIL_BUDDIES_SHOWN, IDENTITY_TEXT, ACTION_TEXT, DEVICE_DETAIL_TEXT, DEVICE_TEXT, NAME_MAX, deviceNameError }
   },
   template: `<section class="dv-dev" v-if="!stack" :aria-label="dev.identity.title">
       <div class="dv-dev-h">
@@ -124,9 +123,9 @@ export const AsnDeviceDetail = {
             </template>
           </div>
           <asn-note v-if="!dev.self && !dev.cloudOnly && !curCanRemove">{{ ACTION_TEXT.removeOnline }}</asn-note>
-          <asn-confirm ref="askBox" v-if="revocable && askRevoke" danger :text="ADD_TEXT.revokeConfirm(dev.identity.title)" :yes="ADD_TEXT.revoke" :no="ADD_TEXT.cancel" :busy="revokeBusy" @yes="$emit('revoke-yes')" @no="$emit('revoke-no')"></asn-confirm>
+          <asn-confirm v-if="revocable && askRevoke" danger :text="ADD_TEXT.revokeConfirm(dev.identity.title)" :yes="ADD_TEXT.revoke" :no="ADD_TEXT.cancel" :busy="revokeBusy" @yes="$emit('revoke-yes')" @no="$emit('revoke-no')"></asn-confirm>
           <asn-status v-if="revocable && revokeNote" :kind="revokeKind" :text="revokeNote"></asn-status>
-          <asn-confirm ref="askBox" v-if="askRemove" danger :text="DEVICE_TEXT.confirmRemove(dev.identity.title) + (revocable ? ADD_TEXT.removeKeeps : '')" :yes="DEVICE_TEXT.removeYes" :yes-off="!curCanRemove" :no="DEVICE_TEXT.cancel" @yes="$emit('remove-yes')" @no="$emit('remove-no')"></asn-confirm>
+          <asn-confirm v-if="askRemove" danger :text="DEVICE_TEXT.confirmRemove(dev.identity.title) + (revocable ? ADD_TEXT.removeKeeps : '')" :yes="DEVICE_TEXT.removeYes" :yes-off="!curCanRemove" :no="DEVICE_TEXT.cancel" @yes="$emit('remove-yes')" @no="$emit('remove-no')"></asn-confirm>
           <asn-status kind="fail" v-if="error" :text="error"></asn-status>
         </div>
       </div>
@@ -187,8 +186,8 @@ export const AsnDeviceDetail = {
             <asn-button state="danger" class="dv-revoke" v-if="revocable && !askRevoke" :disabled="revokeBusy" @click="$emit('revoke-ask')">{{ ADD_TEXT.revoke }}</asn-button>
             <asn-help v-if="!dev.self && !dev.cloudOnly && !curCanRemove" :key="dev.key" :text="ACTION_TEXT.removeAfterOffline"></asn-help>
           </div>
-          <asn-confirm ref="askBox" v-if="askRemove" danger :text="DEVICE_TEXT.confirmRemove(dev.identity.title) + (revocable ? ADD_TEXT.removeKeeps : '')" :yes="DEVICE_TEXT.removeYes" :yes-off="!curCanRemove" :no="DEVICE_TEXT.cancel" @yes="$emit('remove-yes')" @no="$emit('remove-no')"></asn-confirm>
-          <asn-confirm ref="askBox" v-if="revocable && askRevoke" danger :text="ADD_TEXT.revokeConfirm(dev.identity.title)" :yes="ADD_TEXT.revoke" :no="ADD_TEXT.cancel" :busy="revokeBusy" @yes="$emit('revoke-yes')" @no="$emit('revoke-no')"></asn-confirm>
+          <asn-confirm v-if="askRemove" danger :text="DEVICE_TEXT.confirmRemove(dev.identity.title) + (revocable ? ADD_TEXT.removeKeeps : '')" :yes="DEVICE_TEXT.removeYes" :yes-off="!curCanRemove" :no="DEVICE_TEXT.cancel" @yes="$emit('remove-yes')" @no="$emit('remove-no')"></asn-confirm>
+          <asn-confirm v-if="revocable && askRevoke" danger :text="ADD_TEXT.revokeConfirm(dev.identity.title)" :yes="ADD_TEXT.revoke" :no="ADD_TEXT.cancel" :busy="revokeBusy" @yes="$emit('revoke-yes')" @no="$emit('revoke-no')"></asn-confirm>
           <asn-status v-if="revocable && revokeNote" :kind="revokeKind" :text="revokeNote"></asn-status>
           <asn-status kind="fail" v-if="error && !(fingerShown && !known && error === knownError)" :text="error"></asn-status>
         </div>

@@ -16,6 +16,7 @@ import { AttPhoto } from '../photo/att-photo.mjs'
 import { AttPending } from '../photo/att-pending.mjs'
 import { Annotator } from '../photo/annotator.mjs'
 import { ActionBar } from './actionbar.mjs'
+import { LineIcon } from './line-icons.mjs'
 import { TermView } from '../term/term-view.mjs'
 import { RemoteView } from '../term/term-remote.mjs'
 import { RemoteInput, INPUT_LABEL, INPUT_TIP } from '../term/term-remote-input.mjs'
@@ -54,7 +55,7 @@ const STATUS = STATUS_LABEL
 
 export const ChatPane = {
   name: 'ChatPane',
-  components: { ...UI_KIT, UsageBar, Annotator, ActionBar, CallView, ConfirmCards, AsnCardSubmit, AsnAvatar, AsnAskBox, AsnHandoverCard, TermView, RemoteView, RemoteInput, AttActions, AttPhoto, AttPending, OpenWaitPane, TermKeyArea, VoiceScreen, MsgMenu },
+  components: { ...UI_KIT, UsageBar, Annotator, ActionBar, CallView, ConfirmCards, AsnCardSubmit, AsnAvatar, AsnAskBox, AsnHandoverCard, TermView, RemoteView, RemoteInput, AttActions, AttPhoto, AttPending, OpenWaitPane, TermKeyArea, VoiceScreen, MsgMenu, LineIcon },
   props: { ...CHATPANE_PROPS, ...PANE_MENU_PROPS, askBox: { type: Object, default: null }, askBody: { type: Object, default: null }, handover: { type: Function, default: null }, handoverBusy: { type: Boolean, default: false } },
   emits: ['send', 'nudge', 'toggle-dp', 'attach', 'call-state', 'group-decide', 'group-card-submit', 'group-card-skip', 'group-menu', 'room-retry', 'remote-started', 'remote-ended', 'back', 'op-hold', 'op-release', 'usage-open', 'urls-open', 'bar-record', 'viewed-stop', 'ask-open', 'viewer'],
   setup(props, { emit }) {
