@@ -1,5 +1,5 @@
-//! 自動發佈系統告警代寄（#2440）：讀告警檔 → 寄 system_alert → 去重、失敗處理、限速、畫面狀態。假後端、假時間。
 use super::*;
+mod clock_7950;
 use crate::bridge::core::sys_alert::{code_of, CODE_TABLE, SENT_FILE};
 use std::path::{Path, PathBuf};
 
@@ -506,38 +506,6 @@ async fn 原因文字改了但_first_at_沒變_不重寄_舊版去重檔也讀�
     c.cfg.data_dir = Some(r2.dd.path().to_path_buf());
     c.tick(T0 + 5_000).await;
     assert!(reqs(&r2).is_empty(), "舊版去重檔記著已寄：不重寄");
-}
-
-#[tokio::test]
-async fn 時間往回調_沒寄成的告警馬上再寄_新的告警馬上讀到() {
-    const H8: u64 = 8 * HOUR;
-    let mut r = rig("room_1").await;
-    write_alerts(&r.alert, json!({ "daemon-dead": entry("x", T0 - 60_000, "active", 1) }));
-    script(&r, &[(500, "")]);
-    r.h.core.tick(T0 + H8).await;
-    assert_eq!(reqs(&r).len(), 1);
-    r.h.core.clock_back(H8, T0);
-    r.h.core.tick(T0 + 1_000).await;
-    assert_eq!(reqs(&r).len(), 2);
-    write_alerts(&r.alert, json!({ "daemon-dead": entry("x", T0 - 60_000, "active", 1), "post-failed": entry("x", T0, "active", 1) }));
-    r.h.core.tick(T0 + H8).await;
-    assert_eq!(reqs(&r).len(), 3);
-    write_alerts(&r.alert, json!({ "prep-failed": entry("x", T0, "active", 1) }));
-    r.h.core.clock_back(H8, T0);
-    r.h.core.tick(T0 + 2_000).await;
-    assert_eq!(reqs(&r).len(), 4);
-}
-
-#[tokio::test]
-async fn 重開時_告警等太久的馬上再寄_正常的間隔不動() {
-    for (wait, sent) in [(8 * HOUR, 1), (HOUR, 0)] {
-        let mut r = rig("room_1").await;
-        write_alerts(&r.alert, json!({ "daemon-dead": entry("x", T0 - 60_000, "active", 1) }));
-        let saved = json!({ "v": 1, "items": { "daemon-dead": { "first_at": iso(T0 - 60_000), "first_ms": T0 - 60_000, "state": "pending", "tries": 4, "next_try_at": T0 + wait, "first_try_at": T0, "sent_at": 0, "room": "", "cleared": false } } });
-        std::fs::write(r.h.work.path().join(SENT_FILE), saved.to_string()).unwrap();
-        r.h.core.tick(T0).await;
-        assert_eq!(reqs(&r).len(), sent, "{wait}");
-    }
 }
 
 // ---- 守門 ----

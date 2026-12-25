@@ -226,7 +226,6 @@ impl SysAlertState {
 }
 
 impl Core {
-    /// 給管理端／畫面共用的「系統告警寄不出去」狀態
     pub fn sys_alert_health(&self) -> Arc<SysAlertHealth> {
         self.sys_alert.health.clone()
     }
