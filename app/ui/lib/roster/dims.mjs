@@ -9,7 +9,7 @@ import { UNREAD_GROUP_KEY, UNREAD_GROUP_LABEL } from './recent.mjs'
 import { ROOM_GROUP_KEY, ROOM_GROUP_LABEL } from '../mobile/mobile-rooms.mjs'
 import { DEVICE_TAB_MAX, ENGINE_GROUP_KEYS, deviceTabs, displayVendorKey, engineKey, engineLabel, engineRank, groupInDevice, shortOf } from './tabs.mjs'
 
-export const DIMS = [{ key: 'status', label: '活躍度' }, { key: 'engine', label: '廠商' }, { key: 'device', label: '設備' }]
+export const DIMS = [{ key: 'status', label: '狀態' }, { key: 'engine', label: '廠商' }, { key: 'device', label: '設備' }]
 export const DEFAULT_DIMS = { tabDim: 'device', groupDim: 'status' }
 export const NO_DIM = 'none'
 export const NARROW_GROUP_DIM = 'device'

@@ -568,9 +568,10 @@ pub fn roster_body_with_procs(windows: &[Window], asn_window: Option<&str>, laun
             if let Some(p) = w.context_pct {
                 o["context_pct"] = json!(p);
             }
-            if let (Some(u), Some(l)) = (w.context_used, w.context_limit) {
-                o["context_used"] = json!(u);
-                o["context_limit"] = json!(l);
+            for (key, tokens) in [("context_used", w.context_used), ("context_limit", w.context_used.and(w.context_limit))] {
+                if let Some(n) = tokens {
+                    o[key] = json!(n);
+                }
             }
             if w.mod_loaded {
                 o["mod_loaded"] = json!(true);
@@ -590,7 +591,7 @@ pub fn roster_body_with_procs(windows: &[Window], asn_window: Option<&str>, laun
             if let Some(id) = &w.partner_id {
                 o["partner_id"] = json!(id);
             }
-            if let Some(source) = super::engines::state_source_of(&w.engine) { o["state_source"] = json!(source); }
+            if let Some(source) = super::engines::state_source_of(w) { o["state_source"] = json!(source); }
             o
         })
         .collect();

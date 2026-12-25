@@ -80,9 +80,9 @@ use self::outbox::{OUTBOX_MAX, OUTBOX_MAX_AGE_MS, RESULT_RETRY_DELAYS_MS, Result
 #[allow(unused_imports)]
 pub use self::outbox::{flush_outbox};
 #[allow(unused_imports)]
-use self::reporting::{REPORT_FAIL_LOG_EVERY, require_token};
+use self::reporting::{REPORT_FAIL_LOG_EVERY, report_loop_paced, require_token};
 #[allow(unused_imports)]
-pub use self::reporting::{ReportLog, decide, dropped_line, remote_list, remote_request, remote_status, report, report_loop, report_loop_with, signin_prompt};
+pub use self::reporting::{OtherLogins, ReportLog, decide, dropped_line, other_logins, other_logins_in, remote_list, remote_request, remote_status, report, report_loop, report_loop_with, signin_prompt};
 #[allow(unused_imports)]
 use self::taken::{AUTO_MAX_PER_HOUR, AUTO_WINDOW_MS, LOG_MAX_BYTES, auto_path, auto_record, auto_times, is_signed, log_event, log_path, row_vendor, set_meta, set_vendor, taken_path, taken_persist, taken_restore, vendor_of, with_taken};
 #[allow(unused_imports)]

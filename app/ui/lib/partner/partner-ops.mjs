@@ -14,6 +14,7 @@ export const ACP_OPS = ['info', 'rename', 'model', 'close', 'restart', 'handover
 export const ACP_STOPPED_OPS = ['info', 'restart']
 export const OP_LABEL = { info: '詳情', rename: '改名', model: '切換模型', close: '關閉視窗', handover: '換班接手', resume: '喚醒', restart: '重開' }
 export const NOTE_MAX = 1000
+export const OP_TEXT = Object.freeze({ unknownOp: '不認得這個操作', noteTooLong: `補充的話最多 ${NOTE_MAX} 字` })
 export const OP_PROGRESS_TEXT = Object.freeze({
   retry: '重試',
   dismiss: '關閉',
@@ -49,6 +50,7 @@ export const REASON = {
   otherEngine: '這位夥伴用的引擎尚未實機驗證，暫不開放從這裡管理視窗',
   alreadyOnline: '這個視窗在線上，不需要喚醒',
   restartOnlyAcp: '「重開」只用在 ASN 內建通道的工作者；一般視窗請用「換班接手」',
+  webRename: '網頁不能改視窗的名字，請在手機或電腦上改',
 }
 const ACP_WHY = {
   resume: '這個夥伴由 ASN 內建通道執行，不需要喚醒；要重新啟動請用「重開」',
@@ -190,6 +192,7 @@ export function isManageable(friend, ctx = {}) {
 }
 
 export const MENU_KEYS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart']
+export const opNeverWorks = (key, friend) => MENU_KEYS.includes(key) && !isProcessEntry(friend) && isAiPartner(friend) && !isManageable(friend)
 export function menuItems(friend, ctx = {}) {
   if (!isAiPartner(friend, ctx)) return []
   const engine = partnerEngine(friend)
@@ -236,8 +239,8 @@ function unpairedReason(key, friend, ctx) {
   return ONLINE_OPS.includes(key) && !friend.partnerId ? notPairedYetText(ctx) : ''
 }
 
-// 在線夥伴的共同條件：要登入、後台支援、電腦在線；詳情是唯讀，不需要那台電腦開放遠端管理，其餘要開放（launcher 不為空）
 function gateReason(key, friend, ctx) {
+  if (key === 'rename' && ctx.webShell === true) return REASON.webRename
   if (loginBlock(ctx)) return loginBlock(ctx)
   if (ctx.supported === false) return REASON.unsupported
   const machine = ctx.machines?.[friend.node]
@@ -270,11 +273,9 @@ function resumeReason(friend, ctx) {
   return ''
 }
 
-// ---------- 請求 ----------
 
-// 送出前的檢查（不通過回中文原因，通過回空字串）。input：{ newName, model, note }
 export function opFormError(friend, op, input = {}, item = null) {
-  if (!OPS.includes(op)) return '不認得這個操作'
+  if (!OPS.includes(op)) return OP_TEXT.unknownOp
   if (item && !item.ok) return item.reason || REASON.unknown
   if (op === 'rename') {
     const n = String(input.newName ?? '').trim()
@@ -286,7 +287,7 @@ export function opFormError(friend, op, input = {}, item = null) {
   else if (op === 'model' && !MODEL_RE.test(String(input.model ?? '').trim())) return '請選一個模型（只能用英數與 . _ [ ] -）'
   if (op === 'handover' && isGrokAdoptable(friend) && input.ack !== true) return '請先勾選確認：接手後要先關掉終端機那個 grok'
   if (op === 'handover' && isPiAdoptable(friend) && input.ack !== true) return '請先勾選確認：會先關掉原本的 pi'
-  if (op === 'handover' && String(input.note ?? '').trim().length > NOTE_MAX) return `補充的話最多 ${NOTE_MAX} 字`
+  if (op === 'handover' && String(input.note ?? '').trim().length > NOTE_MAX) return OP_TEXT.noteTooLong
   return ''
 }
 
@@ -338,7 +339,7 @@ const CODE_TEXT = {
   no_launcher: REASON.closed,
   bad_name: NAME_RULE_ERR,
   bad_model: '模型名稱只能用英數與 . _ [ ] -，1～60 字',
-  bad_note: `補充的話最多 ${NOTE_MAX} 字`,
+  bad_note: OP_TEXT.noteTooLong,
   name_taken: '電腦上已經有同名的視窗，換個名字',
   busy: '這個視窗還有一個操作在進行中，等它完成再試；如果是換班卡住了，可以改按「關閉視窗」',
   rate_limited: '這台電腦這個小時管理太多次了，稍後再試',
@@ -593,4 +594,10 @@ export function infoRows(result, friend = null) {
     add('對話接續', !r.has_session ? '還沒有對話紀錄' : r.load_session === true ? '重開後接續上次的對話' : r.load_session === false ? '重開後會開新的對話' : '')
   }
   return rows
+}
+
+const OTHER_STEP_CODES = ['unauthorized', 'forbidden', 'no_launcher', 'bad_name', 'bad_model', 'bad_note', 'bad_request', 'name_taken', 'busy', 'rate_limited', 'protected', 'already_online', 'not_claude']
+export function isRetryUseless(e) {
+  const m = msgOf(e)
+  return isUnknownPartner(m) || isNoPartnerTarget(m) || isSignedOut(e) || m.includes(NO_RECORD_CODE) || OTHER_STEP_CODES.includes(/HTTP \d+\s*(\w*)/.exec(m)?.[1])
 }

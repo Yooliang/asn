@@ -73,14 +73,10 @@ export function nodeLabelOf(friends = [], { nodeNames = null } = {}) {
   return node => deviceNameOf(node, { nodeNames, friends }) || unnamedLabelOf(node, { friends })
 }
 
-// 沒有 5 小時窗的帳號（Ultra 等，#1736）：Claude 狀態列只送每週，後台還留著改方案前最後一筆 5 小時。
-// 判斷：方案是 Ultra，或同一台電腦後來又讀到每週、但那條 5 小時比每週舊了超過 1 小時（有 5 小時窗的帳號兩條會一起更新；1 小時內仍照舊標舊，#1688）→ 那條 5 小時已經沒有在送，不列、也不拿它算過期。
-// 不同電腦讀的不算（那是換帳號前的舊視窗，#1688，照舊標舊）；只動 Claude
 const fiveGone = (entry, w, all) => entry?.vendor === 'claude' && (w.name === 'five_hour') && (
   /ultra/i.test(String(entry?.plan ?? '')) ||
   all.some(o => o.name === 'weekly' && o.node === w.node && o.read - w.read > FIVE_GONE_MS))
 
-// 一個帳號可用的額度窗（壞掉的窗略過），照 5 小時、每週、其他由短到長排
 function cleanWindows(entry, keepGone = false) {
   if (!Array.isArray(entry?.windows)) return []
   return entry.windows
@@ -90,20 +86,28 @@ function cleanWindows(entry, keepGone = false) {
     .sort((a, b) => windowRank(a.name) - windowRank(b.name) || windowMinutes(a.name) - windowMinutes(b.name))
 }
 
-/**
- * 一個帳號的額度顯示（設備卡的樣板直接用）：
- *   { known, text, parts, meta, listMeta, resetText, stale, exhausted, gone }
- *   parts：「我的帳號」區逐窗一句，各窗標自己的讀取時間與哪台讀的（「5 小時剩 40%・2 天前・某台電腦」）；
- *     重置時間已經過了的窗寫「5 小時已重置，待更新」（那個百分比已經不代表現在）
- *   text＋meta：設備卡、切換對話框的一行版。只接 5 小時、每週兩窗，跳過已重置的窗；
- *     兩窗讀取時間不同時，meta 標**較舊**的那個（「2 天前・某台電腦」），stale 也看較舊的——舊數字不能看起來像新的（#527 審查）
- *   listMeta：「我的帳號」區那一行後面的括號：有窗時只寫哪台讀的（時間各窗自己標了，最多兩台）；沒有任何窗時同 meta（最後一次回報）
- *   目前沒有任何一台還在回報的，時間寫成「3 天前讀的」
- *   bars（#374）：一行版那幾窗的額度條，每條自己寫重置時間（重置時間已過的那一窗不列）；過期（stale）時畫面把額度區改淡色，不另寫「舊資料」字樣（#2111）
- */
+const isoSecs = ms => new Date(ms).toISOString().replace(/\.\d+Z$/, 'Z')
+const windowOver = (w, now) => w.reset != null && w.reset <= now
+const windowOld = (w, now) => now - w.read > staleMsOf(w.name)
+const oldestRead = list => list.reduce((o, w) => (!o || w.read < o.read ? w : o), null)
+const lineWindows = wins => {
+  const main = wins.filter(w => ['5 小時', '每週'].includes(windowLabel(w.name)))
+  return main.length ? main : wins.slice(0, 1)
+}
+const outWindow = (wins, now) => wins.filter(w => w.pct === 0 && w.reset != null && w.reset > now).sort((a, b) => b.reset - a.reset)[0]
+const zeroWithoutReset = wins => wins.some(w => w.pct === 0 && w.reset == null)
+
+export function quotaStateOf(entry, { now = Date.now() } = {}) {
+  const wins = cleanWindows(entry)
+  const out = outWindow(wins, now)
+  if (out) return { state: windowOld(out, now) ? 'stale' : 'exhausted', window: out.name, resets_at: isoSecs(out.reset), read_at: isoSecs(out.read) }
+  const live = lineWindows(wins).filter(w => !windowOver(w, now))
+  if (!live.length || zeroWithoutReset(wins)) return { state: 'unknown', window: null, resets_at: null, read_at: null }
+  return { state: live.some(w => windowOld(w, now)) ? 'stale' : 'ok', window: null, resets_at: null, read_at: isoSecs(oldestRead(live).read) }
+}
+
 export function rosterQuota(entry, opts = {}) {
   const q = rosterQuotaInner(entry, opts)
-  // 5 小時那條停了、被拿掉時，畫面在原位寫一行灰字說明，不是默默不見（#1736）
   const fiveNote = cleanWindows(entry, true).length !== cleanWindows(entry).length
   return fiveNote ? { ...q, fiveNote: FIVE_ONLY_WEEKLY_TEXT } : q
 }
@@ -124,35 +128,28 @@ function rosterQuotaInner(entry, { nodeLabel = node => unnamedLabelOf(node), now
     const meta = stamp(time(entry?.seen_at), seenNode)
     return { known: false, text, parts: [text], meta, listMeta: meta, ageLabel: agoOf(time(entry?.seen_at)), readNodes: seenNode ? [seenNode] : [], resetText: '', bars: [], stale: true, exhausted: false, gone }
   }
-  const expired = w => w.reset != null && w.reset <= now
+  const expired = w => windowOver(w, now)
   const parts = wins.map(w => (expired(w)
     ? `${windowLabel(w.name)}${ROSTER_TEXT.resetPending}`
     : [`${windowLabel(w.name)}剩 ${w.pct}%`, stamp(w.read, '')].filter(Boolean).join('・')))
-  // 「我的帳號」區括號裡只寫哪台讀的（時間已在各窗自己標了）；不同台讀的最多列兩台，免得超過 20 字
   const devices = [...new Set(wins.filter(w => w.node).map(w => shortDevice(nodeLabel(w.node), DEVICE_MAX, w.node)))].slice(0, 2)
   const listMeta = devices.join('、')
-  // 接成一行的 text 只放 5 小時、每週兩窗，才不會超過 20 字；其他窗只在「我的帳號」區逐窗列出（parts）。
-  // 只有其他長度的窗時（目前不會發生），放最短的那一窗，不讓這一行變成空白
-  const main = wins.filter(w => ['5 小時', '每週'].includes(windowLabel(w.name)))
-  const inLine = main.length ? main : wins.slice(0, 1)
+  const inLine = lineWindows(wins)
   const live = inLine.filter(w => !expired(w))
-  const oldestOf = list => list.reduce((o, w) => (!o || w.read < o.read ? w : o), null)
-  const out = wins.filter(w => w.pct === 0 && w.reset != null && w.reset > now).sort((a, b) => b.reset - a.reset)[0]
+  const out = outWindow(wins, now)
   const resetText = out ? resetIn(new Date(out.reset).toISOString(), now, `${windowLabel(out.name)}額度`) : ''
   const bars = inLine.filter(w => !expired(w)).map(w => quotaBar(w.name, windowLabel(w.name), w.pct, w.reset != null ? new Date(w.reset).toISOString() : undefined, now))
   if (!live.length) {
-    // 這一行該放的窗都已經重置過了：數字不代表現在，不列，寫「已重置，待更新」
-    const o = oldestOf(inLine)
+    const o = oldestRead(inLine)
     return { known: false, text: ROSTER_TEXT.resetPending, parts, meta: stamp(o.read, o.node), listMeta, ageLabel: agoOf(o.read), readNodes: readNodesOf(inLine), resetText, bars, stale: true, exhausted: Boolean(out), gone }
   }
-  const oldest = oldestOf(live)
-  const staleWins = live.filter(w => now - w.read > staleMsOf(w.name))
+  const oldest = oldestRead(live)
+  const staleWins = live.filter(w => windowOld(w, now))
   const stale = staleWins.length > 0
-  const shown = stale ? oldestOf(staleWins) : oldest   // 括號裡的時間寫「舊的那一窗」的，免得新的那窗把舊的蓋掉
+  const shown = stale ? oldestRead(staleWins) : oldest
   return {
     known: true, text: live.map(w => `${windowLabel(w.name)}剩 ${w.pct}%`).join('、'), parts,
-    meta: stamp(oldest.read, oldest.node), listMeta,   // 手機與設備卡的時間照舊標「兩窗裡最舊的」（#527 審查）；只有電腦「我的帳號」括號的 ageLabel 寫過期那一窗的
-    // 「我的帳號」卡片的新排法：時間放在帳號後面的括號，讀這筆額度的那台只標在它的設備按鈕上；meta 留給手機與設備卡
+    meta: stamp(oldest.read, oldest.node), listMeta,
     ageLabel: agoOf(shown.read), readNodes: readNodesOf(live),
     resetText, bars,
     stale, exhausted: Boolean(out), gone,
@@ -475,19 +472,13 @@ export function claudeLoginLostFromRoster(roster, node) {
   return mine.some(n => n.login_failed === true)
 }
 
-/**
- * 那台電腦正在用的 Claude 帳號，額度是不是還用完（#2690，手機通知分頁底部的去處列用）；since＝那則額度通知的時間（毫秒）。
- * true＝額度用完（和帳號卡同一條判斷，rosterQuota 的 exhausted）；false＝每一窗都是通知之後讀到的、或通知之後重置過了，而且沒有用完；
- * undefined＝不知道（列表不能用、列表裡沒有那台正在用的帳號、沒有額度資料、有一窗 0% 但沒給重置時間、
- * 或還有通知之前的舊數字——缺資料與舊數字都不能說「已恢復」）。
- */
 export function claudeQuotaOutFromRoster(roster, node, { since = 0, now = Date.now() } = {}) {
   if (!rosterOk(roster) || !node) return undefined
   const entry = roster.accounts.find(e => String(e?.vendor ?? '').toLowerCase() === 'claude' && Array.isArray(e.nodes) && e.nodes.some(n => n?.node === node && n.current === true))
   const wins = cleanWindows(entry)
   if (!wins.length) return undefined
-  if (rosterQuota(entry, { now }).exhausted) return true
-  if (wins.some(w => w.pct === 0 && w.reset == null)) return undefined
+  if (quotaStateOf(entry, { now }).window) return true
+  if (zeroWithoutReset(wins)) return undefined
   const resetSince = w => w.reset != null && w.reset > since && w.reset <= now
   return wins.every(w => w.read > since || resetSince(w)) ? false : undefined
 }

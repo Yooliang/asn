@@ -9,7 +9,7 @@
 - 只有寄件節點與收件節點（群組信＝群組成員）能換到下載網址，短效（5 分鐘）；拿到編號的別人打不開。
 - 預設保存 30 天，之後檔案與縮圖都刪；信的文字仍依訊息規則保存 90 天。每台設備有總量上限。
 - 金鑰只在各端的程式裡（ASN 的 Rust、`send/recv` 腳本）；網頁介面與模型拿不到。
-- 照片不帶拍攝資訊（#4399）：ASN 電腦版、手機與網頁選圖後用畫布重畫成 webp，原圖的 EXIF（含拍攝位置）不會跟過去；後台在 `attach_commit` 再讀回整個檔，先確認檔頭真的是 webp（不是就刪檔、回 `unsupported_type`），再確認沒有 `EXIF`／`XMP ` 區塊，`attach_init` 的縮圖也一樣檢查，有就退回。自己上傳 webp 的命令列與外掛（`asn-cli`、Muse）遇到帶拍攝資訊的檔會被退回，要先去掉再寄。
+- 照片不帶拍攝資訊（#4399、#5998）：ASN 電腦版、手機與網頁選圖後用畫布重畫成 webp，原圖的 EXIF（含拍攝位置）不會跟過去；後台在 `attach_commit` 再讀回整個檔，先確認檔頭真的是 webp（不是就刪檔、回 `unsupported_type`），再把 `EXIF`／`XMP ` 區塊拿掉（同時改 RIFF 長度、清掉 VP8X 的 EXIF／XMP 旗標，影像區塊不動）寫回原路徑，照片照收、不退回；`attach_init` 的縮圖也一樣清掉再存。自己上傳 webp 的命令列與外掛（`asn-cli`、Muse）不用先去掉。清掉之後存下的檔變小，資料庫記的大小改成存檔大小、申報的 sha256 作廢（設成空值），下載端照常用記下的大小比對。「傳圖時保留位置」開關還沒做，現在一律清掉（#5998）。
 - 型別用白名單：照片只收 webp（5 MB）；一般檔案收 pdf、txt、md、json、csv、zip、docx、xlsx、pptx（25 MB，不壓縮、不轉檔），可執行檔一律擋。新增型別只要加白名單一列，不改流程。
 
 ## 一般檔案（kind=file）
@@ -23,6 +23,7 @@
 ## 可重用的送出介面（給之後的截圖標註功能）
 
 - 前端：`photo-canvas.mjs` 的 `imageFromBlob(blob, name)`（任何圖片 Blob → 縮圖、轉 webp、附縮圖）、`fileFromBlob(blob, name)`、`attachmentFromFile(file)`；再交給 `core.sendAttachment(id, item, caption)`。截圖功能只要把標註後的 canvas 轉成 Blob 呼叫這兩步（已實作：`annotator.mjs` 輸出 PNG Blob → `imageFromBlob`，見 `app/README.md` 的「截圖與標註」）。
+- 瀏覽器自己不會輸出 webp 時（Safari、iPhone 上的所有瀏覽器與 LINE，#7128）：`webp-canvas.mjs` 改用自帶的編碼器（`ui/vendor/webp-encoder.mjs`，用到才下載），送出的格式不變。網頁版與 LINE 入口的安全政策因此多一個 `'wasm-unsafe-eval'`，只准跑 WebAssembly，不准 `eval`。
 - Rust：`relay_send_attachment`（payload 見 `attach.rs` 的 `parse_photo`）。
 
 ## 資料表與 bucket（migration `20261020000500_attachments.sql`）
@@ -53,7 +54,7 @@ bucket `attachments`：**私有**、單檔上限 25 MB、`allowed_mime_types` �
 | 動作 | 說明 |
 |---|---|
 | `POST attach_init` | 要上傳網址。body：`kind`（image）、`mime`、`name`、`bytes`、`width`、`height`、`thumb`、`sha256`（可空）。檢查白名單、大小、縮圖格式、**每台設備總量**（未過期的附件合計 ≤ 500 MB 且 ≤ 50000 個）、每分鐘 30 次；另可帶標頭 `x-asn-user` 表示本人（見上，額度依寄件人分開算）。回 `{id, upload_url, expires_in, expires_at}`；`upload_url` 是 Storage 的一次性簽名網址，用 `PUT` 傳檔案位元組（`content-type: image/webp`）。 |
-| `POST attach_commit` | body：`id`。後端向 Storage 查實際大小與型別，一致才把 `pending` 改 `ready`；不一致刪檔並回 400。照片（webp）另外讀回整個檔，檔頭不是 webp 就刪檔並回 400 `unsupported_type`，帶 `EXIF` 或 `XMP ` 區塊（拍攝資訊，可能含拍攝位置）就刪檔並回 400 `has_metadata`；這兩種刪檔後也把那一筆作廢成 `expired`（`asn_relay_attach_reject`），不再佔額度，之後由清理收掉；後台還沒套用 `20261222410000_attach_reject.sql` 時照舊留在 `pending`、只寫 log（#5957）；讀不到檔回 500 `storage_unavailable`、不放行（#4399）。 |
+| `POST attach_commit` | body：`id`。後端向 Storage 查實際大小與型別，一致才把 `pending` 改 `ready`；不一致刪檔並回 400。照片（webp）另外讀回整個檔，檔頭不是 webp 就刪檔並回 400 `unsupported_type`；帶 `EXIF` 或 `XMP ` 區塊（拍攝資訊，可能含拍攝位置）就拿掉後寫回同一路徑，再以原檔大小比對申報、把清掉後的大小以 `p_stored_bytes` 交給 `asn_relay_attach_commit` 記下（同時把 sha256 設成空值），照常 `ready`；寫回失敗回 500 `storage_unavailable`、不放行，原檔還在，直接重試（#5998）。資料庫還沒套用 `20261223620000_attach_commit_stored_bytes.sql`（不認得 `p_stored_bytes`）時記不下新大小，照舊刪檔並回 400 `has_metadata`。`unsupported_type` 與這種 `has_metadata` 刪檔後也把那一筆作廢成 `expired`（`asn_relay_attach_reject`），不再佔額度，之後由清理收掉；後台還沒套用 `20261222410000_attach_reject.sql` 時照舊留在 `pending`、只寫 log（#5957）；讀不到檔回 500 `storage_unavailable`、不放行（#4399）。 |
 | `GET attach_url&id=<編號>` | 換下載網址。回 `{url, expires_in, name, mime, bytes}`；不是寄件人、收件人（群組＝成員）一律 404（不分「不存在」與「沒權限」），過期回 410。 |
 | `POST attach_sweep` | 只有 `owner` 角色節點能呼叫：把過期與放棄的上傳真的從 Storage 刪除。`attach_init` 也會順手清最多 20 筆。 |
 | `POST send`（既有） | 新增選填 `attachment_ids`（uuid 陣列，最多 4）。寄出前驗：每個都是自己上傳、`ready`、尚未綁定、未過期；寄出後綁定到這封信。 |

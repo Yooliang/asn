@@ -1,6 +1,4 @@
-// 截圖標註畫面（對話區裡的全區浮層）：畫筆、螢光筆、矩形、箭頭、文字、馬賽克、復原／重做、清除；確定後輸出 PNG 與說明文字。
-// 只顯示與發事件（done／cancel），不碰網路與 Tauri；規則與畫法在 markup.mjs（有單元測試）。
-// 兩層畫布：底層＝底圖＋已確定的標註（變動時才重畫），上層＝正在拖曳的那一筆（每次移動重畫，很輕）。
+import { focusHold } from '../core/dialog.mjs'
 import { AsnActions, AsnButton } from '../core/ui-kit.mjs'
 import { COLORS, COLOR_LABEL, SIZES, SIZE_LABEL, TOOLS, TOOL_LABEL, createMarkup, drawOp, exportPlan, fitView, mosaicCell, rectOf, placeTextBox, renderAll, strokeWidth, textBackdrop, textSize, textStroke, toImagePoint } from '../chat/markup.mjs'
 
@@ -165,10 +163,10 @@ export const Annotator = {
     })
     onBeforeUnmount(() => { window.removeEventListener('keydown', onKey, true); ro && ro.disconnect(); bmp && bmp.close && bmp.close() })
 
-    return { textStyle, textRows, baseEl, topEl, boxEl, textEl, capEl, tool, color, size, text, cap, note, state, canUndo, canRedo, hasMarks, TOOLS, TOOL_LABEL, COLORS, COLOR_LABEL, SIZES, SIZE_LABEL, ICON, down, move, up, commitText, cancelText, undo, redo, clearAll, finish, cancel }
+    return { hold: focusHold(), textStyle, textRows, baseEl, topEl, boxEl, textEl, capEl, tool, color, size, text, cap, note, state, canUndo, canRedo, hasMarks, TOOLS, TOOL_LABEL, COLORS, COLOR_LABEL, SIZES, SIZE_LABEL, ICON, down, move, up, commitText, cancelText, undo, redo, clearAll, finish, cancel }
   },
   template: `
-<div class="annot" role="dialog" aria-modal="true" aria-label="標註圖片">
+<div class="annot" :ref="hold" tabindex="-1" role="dialog" aria-modal="true" aria-label="標註圖片">
   <div class="an-bar">
     <span class="an-group" role="group" aria-label="工具">
       <button v-for="t in TOOLS" :key="t" type="button" class="an-btn" :class="{ on: tool === t }" :aria-pressed="tool === t" :aria-label="TOOL_LABEL[t]" :title="TOOL_LABEL[t]" @click="tool = t">

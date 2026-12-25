@@ -25,6 +25,14 @@ export const AI_NOTE_LABEL = '身分備註'
 export const AI_NOTE_PLACEHOLDER = '例如：這位是案主'
 export const AI_NOTE_HINT = '只給你自己的 AI 讀，讓它知道對方是誰。這不是保密，請不要寫密碼或私事。'
 export const AI_NOTE_TOO_LONG = `身分備註最多 ${AI_NOTE_MAX} 個字，請刪短一點。`
+export const INVITE_CARDS_LABEL = '給對方的卡片'
+export const INVITE_CARDS_EACH = '（你在群組裡的每個 AI 各一份）'
+export const ASK_CARDS_LABEL = '詢問卡'
+export const EXEC_CARDS_LABEL = '執行卡'
+export const INVITE_CARDS_HINT = '先帶你在「設定 > 協作」設的張數。有詢問卡就能問你的 AI，有執行卡就能請它動手；填 0 就是不能。對方已經有張數的話，這次的會加上去。'
+export const INVITE_CARDS_BLANK = '照你的預設'
+export const INVITE_CARDS_UNREAD = '目前讀不到你的預設張數；空著送出，就照你在「設定 > 協作」設的張數。'
+export const INVITE_CARDS_REFUSED = '卡片張數要是 0 以上、不超過卡片上限的整數，請改小一點再送。'
 export const INVITE_TWO_LINKS = '對方用哪一種，就傳哪一條。兩條是同一份邀請，只能有一個人用。'
 export const INVITE_FOR_ASN = '對方用 ASN'
 export const INVITE_FOR_LINE = '對方用 LINE'
@@ -74,7 +82,7 @@ const ERR = {
   own_invite: '不能接受自己發出的邀請。',
   already_member: '你已經在這個群組裡了。',
   no_account: '請先登入 ASN 並建立帳號。',
-  host_must_transfer: '你是主持人，群組裡還有其他真人，請先請他們離開或封存群組。',
+  host_must_transfer: '你是主持人，群組裡還有其他真人，要先把他們移出群組，才能退出。',
   not_host_remove: '只有主持人可以把人移出群組。',
   already_decided: '這個請求已經處理過了。',
   expired: '這個請求已過期。',
@@ -129,6 +137,7 @@ export function aiRowInfo(c) {
 }
 export const INVITE_MENU_LABEL = '邀請成員'
 export const INVITE_MENU_NOTE = 'ASN 使用者或 LINE 用戶都從這裡邀'
+export const INVITE_GUEST_WHY = '只有群組的主持人可以邀請成員。'
 export const canInviteFrom = f => Boolean(f && !f.room && windowKeyOf(f) && !isAsnWindow(f) && !String(f.id ?? '').startsWith('pending:'))
 
 export function createError(name, picks) {
@@ -163,9 +172,31 @@ const NOTE_STRIP = /[\p{Cc}\p{Zl}\p{Zp}]/gu
 export const cleanInviteNote = v => String(v ?? '').replace(NOTE_STRIP, '').trim()
 export const inviteNoteLength = v => [...cleanInviteNote(v)].length
 export const inviteNoteTooLong = v => inviteNoteLength(v) > AI_NOTE_MAX
-export function inviteBody(target, seed, note = '') {
+function readCardCount(v) {
+  if (typeof v === 'number') return Number.isInteger(v) && v >= 0 ? { n: v } : { bad: true }
+  const raw = String(v ?? '').trim()
+  if (!raw) return { n: null }
+  return /^[0-9]+$/.test(raw) ? { n: Number(raw) } : { bad: true }
+}
+export function inviteCardsProblem(ask, exec) {
+  for (const [v, label] of [[ask, ASK_CARDS_LABEL], [exec, EXEC_CARDS_LABEL]]) if (readCardCount(v).bad) return `${label}張數要填 0 以上的整數，或空著照你的預設。`
+  return ''
+}
+export const sentCards = body => ({ ask: body?.ask_cards ?? null, exec: body?.exec_cards ?? null })
+const cardPart = (label, n) => `${label.slice(0, 2)} ${Number.isInteger(n) ? `${n} 張` : INVITE_CARDS_BLANK}`
+export const inviteCardsText = c => `卡片：${cardPart(ASK_CARDS_LABEL, c?.ask)}、${cardPart(EXEC_CARDS_LABEL, c?.exec)}`
+export function cardDefaultsOf(r) {
+  const d = r?.defaults
+  const ok = v => Number.isInteger(v) && v >= 0
+  return d && ok(d.ask) && ok(d.exec) ? { ask: d.ask, exec: d.exec } : null
+}
+export function inviteBody(target, seed, note = '', cards = null) {
   const n = cleanInviteNote(note)
   const extra = n ? { ai_note: n } : {}
+  for (const [k, v] of [['ask_cards', cards?.ask], ['exec_cards', cards?.exec]]) {
+    const c = readCardCount(v)
+    if (Number.isInteger(c.n)) extra[k] = c.n
+  }
   if (target?.type === 'room') return { kind: 'room', room: target.roomId, ...extra }
   const f = target?.friend
   return { kind: 'conversation', node: f?.node, agent: f?.agent, seed: clampSeed(seed), ...extra }
@@ -287,16 +318,16 @@ export function addableAi(friends, members) {
   const inside = new Set((Array.isArray(members) ? members : []).filter(m => m?.mine === true).map(m => m.key))
   return aiChoices(friends).filter(a => !inside.has(a.key))
 }
-// 自己帶進群組的 AI 成員的真實鍵，用來呼叫「移出」與「接受點名」（只在 Rust 呼叫用，畫面不顯示）
 export const myAiKey = (members, ref) => (Array.isArray(members) ? members : []).find(m => m?.mine === true && m.key === ref)?.key ?? ''
 export const isHostRoom = r => r?.is_host === true
+export const isGuestRoom = r => !isHostRoom(r) && (Array.isArray(r?.members) ? r.members : []).some(m => m?.mine === true && m.member_kind === 'human' && m.role !== 'owner' && m.role !== 'admin')
 
-// ---------- 後台動作的呼叫包裝（invoke 由頁面帶進來；測試換成假的） ----------
 export function createGroupApi(invoke) {
   const { act } = makeGroupActApi(invoke)
   return {
     create: body => act('group_create', body),
     inviteCreate: body => act('group_invite_create', body),
+    cardDefaults: () => act('group_card_empty_list', {}),
     inviteRevoke: id => act('group_invite_revoke', { id }),
     invitePreview: code => act('group_invite_preview', { code }),
     inviteAccept: code => act('group_invite_accept', { code }),

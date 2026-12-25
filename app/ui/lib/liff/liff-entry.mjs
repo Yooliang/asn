@@ -1,7 +1,7 @@
-import { LIFF_TEXT } from './liff-login.mjs'
+import { LIFF_CONSENT_REASON, LIFF_TEXT } from './liff-login.mjs'
 import { STATUS_TEXT } from '../core/ui-kit.mjs'
 
-export const LIFF_PHASES = Object.freeze(['loading', 'ready', 'unusable'])
+export const LIFF_PHASES = Object.freeze(['loading', 'ready', 'consent', 'unusable'])
 
 export function startLiff({ login, view, log = console.warn }) {
   let phase = ''
@@ -14,6 +14,7 @@ export function startLiff({ login, view, log = console.warn }) {
   show('loading')
   const done = login.boot().then(out => {
     if (out.ok) show('ready')
+    else if (out.reason === LIFF_CONSENT_REASON) show('consent')
     else if (out.reason !== 'redirecting') show('unusable', out.reason)
     return phase
   }).catch(e => {

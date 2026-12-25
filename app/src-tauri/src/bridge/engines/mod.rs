@@ -32,6 +32,8 @@ pub mod pi_args;
 pub mod rpc;
 #[cfg(test)]
 mod golden;
+#[cfg(test)]
+mod claude_state_4487_tests;
 
 use super::roster::Window;
 use crate::hex_lower::hex_of;
@@ -44,8 +46,15 @@ use tokio::sync::mpsc;
 
 pub type BoxFut<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-pub fn state_source_of(engine: &str) -> Option<&'static str> {
-    (engine == codex::ENGINE_ID).then_some(codex::STATE_SOURCE)
+pub const CLAUDE_PLUGIN_SOURCE: &str = "claude-plugin";
+pub const CLAUDE_SESSION_SOURCE: &str = "claude-session";
+
+pub fn state_source_of(w: &Window) -> Option<&'static str> {
+    match w.engine.as_str() {
+        codex::ENGINE_ID => Some(codex::STATE_SOURCE),
+        "claude" if w.pid != 0 => Some(if w.mod_loaded { CLAUDE_PLUGIN_SOURCE } else { CLAUDE_SESSION_SOURCE }),
+        _ => None,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

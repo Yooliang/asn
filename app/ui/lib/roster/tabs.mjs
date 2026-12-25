@@ -4,11 +4,10 @@ import { deviceNameOf, unnamedLabelOf } from '../device/device-known.mjs'
 import { STATUS_GROUP_LEVELS, activityRank, levelOf, needsYouFirst, statusGroupOf } from './activity.mjs'
 import { applyDeviceOrder, deviceFriends, isDeviceHidden, isDeviceRemoved } from '../device/device-order.mjs'
 import { modelVendorKey } from './vendor-icons.mjs'
-import { STATUS_NOTE } from '../partner/partner-status.mjs'
+import { PLATE_LABEL, STATUS_NOTE } from '../partner/partner-status.mjs'
 import { isArchived } from '../partner/archive.mjs'
+import { currentLang } from '../i18n/lang.mjs'
 
-// 名單上方的四個大分頁（0.2.18，和手機同樣的字、同樣的順序；#1429 起順序是夥伴、對話、設定、通知）：對話＝活動中的對話（夥伴與群組）；夥伴＝依設備分組的全部夥伴（左邊直排的設備頁籤在這一頁裡）；
-// 通知＝系統通知（方案 A：不出現在名單與對話分頁）；設定＝設定分類（使用指引是其中一列）。
 export const TOP_TABS = [
   { key: 'partners', label: '夥伴' },
   { key: 'chats', label: '對話' },
@@ -27,6 +26,7 @@ export const FIXED_TABS = [
 ]
 const LEGACY_TABS = { groups: 'chats' }
 export const normalizeTab = (key, validKeys = []) => (LEGACY_TABS[key] ?? (FIXED_TABS.some(t => t.key === key) || validKeys.includes(key) ? key : ''))
+export const firstTabKey = (all, hidesSelf = false) => ((hidesSelf && all.find(t => t.total > 0)) || all[0])?.key ?? ''
 export const topOf = tab => (tab === 'guide' ? 'settings' : FIXED_TABS.some(t => t.key === tab) ? tab : 'partners')
 export const DEVICE_TAB_MAX = 6
 export const RAIL_MIN_SLOTS = 2
@@ -38,6 +38,9 @@ export const railSlots = ({ height, padding = 0, tabHeight, gap = 0 } = {}) => {
 export const MORE_KEY = 'more'
 
 export const statusNote = status => (Object.prototype.hasOwnProperty.call(STATUS_NOTE, status) ? `(${STATUS_NOTE[status]})` : '')
+const plateOf = status => (Object.hasOwn(PLATE_LABEL, status ?? '') && status !== 'online' ? PLATE_LABEL[status] : '')
+export const lampSay = status => (statusNote(status) ? '' : plateOf(status))
+export const tabSay = (name, { status = '', unread = 0, panel = null, room = null } = {}) => [name, panel || room ? '' : plateOf(status), unread ? `${unread} 則未讀` : ''].filter(Boolean).join('，')
 
 export function groupHeading(g) {
   const items = g?.items ?? []
@@ -74,11 +77,9 @@ export function deviceTabs(friends, { selfNode, selfName = '', nodeNames = null,
   const rank = new Map(nodeOrder.map((k, i) => [k, i]))
   const rest = [...by.values()].filter(t => t.key !== selfNode)
   const inRoster = rest.filter(t => rank.has(t.key)).sort((a, b) => rank.get(a.key) - rank.get(b.key))
-  const gone = rest.filter(t => !rank.has(t.key)).sort((a, b) => a.label.localeCompare(b.label, 'zh-Hant'))
-  // 本機第一；其餘有人在線的設備在前、整台都離線的排後面（各組內維持名單順序）；與設定的設備頁籤、手機同一個規則
-  const live = t => (t.online > 0 || cloudOnline.includes(t.key) ? 0 : 1)   // 在線的雲端代理也算有人在線（#3147）
+  const gone = rest.filter(t => !rank.has(t.key)).sort((a, b) => a.label.localeCompare(b.label, currentLang()))
+  const live = t => (t.online > 0 || cloudOnline.includes(t.key) ? 0 : 1)
   const ordered = [...inRoster, ...gone].map((t, i) => ({ t, i })).sort((a, b) => live(a.t) - live(b.t) || a.i - b.i).map(x => x.t)
-  // 手動順序（設定檔的 deviceOrder）蓋過上面的自動規則；沒排過的設備照自動規則接在後面。整台離線且夥伴全封存的設備不列（hidden），手動顯示過的除外
   const placed = applyDeviceOrder([by.get(selfNode), ...ordered], { selfNode, deviceOrder }).filter(t => !isDeviceRemoved(t.key, removed, { selfNode })).map(t => ({ ...t, short: shortOf(t.label) }))
   const hidden = placed.filter(t => isDeviceHidden(t.key, friends, { selfNode, shown, cloudOnline }))
   const all = placed.filter(t => !hidden.includes(t))
@@ -148,7 +149,7 @@ export function groupInDevice(items, mode = 'status', cmp = null) {
   if (mode === 'engine') {
     const by = new Map()
     for (const f of items) { const k = displayVendorKey(f); if (!by.has(k)) by.set(k, []); by.get(k).push(f) }
-    const keys = [...by.keys()].sort((a, b) => engineRank(a) - engineRank(b) || a.localeCompare(b))
+    const keys = [...by.keys()].sort((a, b) => engineRank(a) - engineRank(b) || a.localeCompare(b, currentLang()))
     const st = activityRank
     return keys.map(k => ({ key: `engine:${k}`, kind: 'engine', label: engineLabel(k),
       items: by.get(k).slice().sort((a, b) => needsYouFirst(a, b) || (cmp ?? ((x, y) => st(levelOf(x)) - st(levelOf(y))))(a, b)) }))

@@ -4,11 +4,28 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { makeReferencesSheet } from '../helpers/sheet-live-2105.mjs'
-import { stripHtmlComments, boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { boundNames, lexJs, stripHtmlComments } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { guardsImporting, strayLocals, tokenGuards } from '../helpers/guard-scan-2105.mjs'
 import { decodePct } from '../helpers/const-fold-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
+const PINNED = {
+  'token-spacing-about-panel-2105': ["referencesAboutPanel", "const referencesAboutPanel = makeReferencesSheet(decodeRefs, stripHtmlComments, decodePct, 'about-panel.css', 'parts/about-panel.css')"],
+  'token-spacing-aero-2105': ["referencesAero", "const referencesAero = makeReferencesSheet(decodeRefs, stripHtmlComments, decodePct, 'aero.css', 'themes/aero/aero.css', [h => h.replace(/\\/\\*[\\s\\S]*?\\*\\//g, ' ')])"],
+  'token-spacing-ask-box-2105': ["referencesAskBox", "const referencesAskBox = makeReferencesSheet(decodeRefs, stripHtmlComments, decodePct, 'ask-box.css', 'parts/ask-box.css')"],
+  'token-spacing-shared-look-2105': ["referencesSharedLook", "const referencesSharedLook = makeReferencesSheet(decodeRefs, stripHtmlComments, decodePct, 'shared-look.css', 'themes/base/shared-look.css', [h => h.replace(/\\/\\*[\\s\\S]*?\\*\\//g, ' ')])"],
+  'token-spacing-voice-screen-2105': ["referencesVoiceScreen", "const referencesVoiceScreen = makeReferencesSheet(decodeRefs, stripHtmlComments, decodePct, 'voice-screen.css', 'parts/voice-screen.css')"],
+}
+const CSS_COMMENT_VARIANT = ", [h => h.replace(/\\/\\*[\\s\\S]*?\\*\\//g, ' ')]"
+const creationOf = source => {
+  const found = splitLines(source).flatMap(line => {
+    const m = /^const (references[A-Z]\w*) = makeReferencesSheet\(decodeRefs, stripHtmlComments, decodePct, '([\w-]+\.css)', '((?:[\w-]+\/)+\2)'(.*)\)$/.exec(line)
+    return m && ['', CSS_COMMENT_VARIANT].includes(m[4]) && source.includes("read('ui/" + m[3] + "')") ? [[m[1], line]] : []
+  })
+  return found.length === 1 ? found[0] : undefined
+}
 const decodeRefs = text => text.replaceAll('%2d', '-')
 const referencesVoiceScreen = makeReferencesSheet(decodeRefs, stripHtmlComments, decodePct, 'voice-screen.css', 'parts/voice-screen.css')
 const referencesAero = makeReferencesSheet(decodeRefs, stripHtmlComments, decodePct, 'aero.css', 'themes/aero/aero.css', [h => h.replace(/\/\*[\s\S]*?\*\//g, ' ')])
@@ -37,27 +54,22 @@ test('#5657 makeReferencesSheet extraVariants：CSS 註解抹除變體才抓得�
   assert.equal(referencesAero('pages/chat/chat.html', '<link rel="stylesheet" href="../../themes/modern/modern.css">'), false)
 })
 
-test('#5657 已遷五支 spacing 守門走共用工廠建立 references 判定、本地定義不再存在', () => {
-  const migrated = ['token-spacing-about-panel-2105', 'token-spacing-aero-2105', 'token-spacing-ask-box-2105', 'token-spacing-shared-look-2105', 'token-spacing-voice-screen-2105']
-  assert.equal(migrated.length, 5)
-  assert.equal(new Set(migrated).size, migrated.length)
-  const users = fs.readdirSync(here).filter(name => /^token-spacing-.*-2105\.test\.mjs$/.test(name) && fs.readFileSync(path.join(here, name), 'utf8').includes('makeReferencesSheet')).map(name => name.replace(/\.test\.mjs$/, '')).sort()
-  assert.deepEqual(users, [...migrated].sort(), '用共用工廠的 spacing 守門恰為登記五支，新增遷移要同步登記')
+test('#5657 已遷 spacing 守門走共用工廠建立 references 判定、本地定義不再存在', () => {
+  const migrated = [...new Set([...guardsImporting('makeReferencesSheet', 'sheet-live-2105'), ...[...tokenGuards()].filter(([guard, source]) => guard.startsWith('token-spacing-') && source.includes('makeReferencesSheet')).map(([guard]) => guard)])].sort()
+  assert.ok(migrated.length >= 5, `已遷守門至少 5 支，只掃到 ${migrated.length} 支`)
+  assert.deepEqual(strayLocals('makeReferencesSheet'), [], '守門不得自己寫一份 makeReferencesSheet，要走共用')
+  assert.deepEqual(Object.keys(PINNED).filter(name => !migrated.includes(name)), [], '釘住建立行的守門都要掃得到')
   for (const name of migrated) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bmakeReferencesSheet\b[^}]*\} from '\.\.\/helpers\/sheet-live-2105\.mjs'$/.test(line))
     assert.ok(importLine, name + ' 要有一行真匯入從 sheet-live-2105 匯入 makeReferencesSheet')
     assert.ok(importLine.match(/\{([^}]+)\}/)[1].split(',').map(s => s.trim()).includes('makeReferencesSheet'), name + ' 匯入清單要有裸名 makeReferencesSheet、不准別名頂替')
-    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
-    assert.ok(bannedLine && bannedLine.includes("'makeReferencesSheet'"), name + ' 的 BANNED_NAMES 那行要釘住 makeReferencesSheet')
-    const expected = {
-      'token-spacing-about-panel-2105': ["referencesAboutPanel", "const referencesAboutPanel = makeReferencesSheet(decodeRefs, stripHtmlComments, decodePct, 'about-panel.css', 'parts/about-panel.css')"],
-      'token-spacing-aero-2105': ["referencesAero", "const referencesAero = makeReferencesSheet(decodeRefs, stripHtmlComments, decodePct, 'aero.css', 'themes/aero/aero.css', [h => h.replace(/\\/\\*[\\s\\S]*?\\*\\//g, ' ')])"],
-      'token-spacing-ask-box-2105': ["referencesAskBox", "const referencesAskBox = makeReferencesSheet(decodeRefs, stripHtmlComments, decodePct, 'ask-box.css', 'parts/ask-box.css')"],
-      'token-spacing-shared-look-2105': ["referencesSharedLook", "const referencesSharedLook = makeReferencesSheet(decodeRefs, stripHtmlComments, decodePct, 'shared-look.css', 'themes/base/shared-look.css', [h => h.replace(/\\/\\*[\\s\\S]*?\\*\\//g, ' ')])"],
-      'token-spacing-voice-screen-2105': ["referencesVoiceScreen", "const referencesVoiceScreen = makeReferencesSheet(decodeRefs, stripHtmlComments, decodePct, 'voice-screen.css', 'parts/voice-screen.css')"],
-    }[name]
+    const banned = bannedNamesOf(lines.join('\n')) ?? []
+    assert.ok(banned.includes('makeReferencesSheet'), name + ' 的 BANNED_NAMES 那行要釘住 makeReferencesSheet')
+    const expected = creationOf(source)
+    assert.ok(expected, name + ' 要恰有一行 references 由共用工廠建立，樣式表要是這支守門自己讀的那一張')
+    if (PINNED[name]) assert.deepEqual(expected, PINNED[name], name + ' 的建立行要逐字釘住')
     const creations = lines.filter(line => line === expected[1])
     assert.equal(creations.length, 1, name + ' 的 ' + expected[0] + ' 只能由共用工廠建立一次、傳入自家 decodeRefs／stripHtmlComments／decodePct 與 sheet 名／路徑')
     const rest = lines.filter(line => line !== importLine && line !== creations[0]).join('\n')

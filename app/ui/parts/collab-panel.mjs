@@ -1,22 +1,29 @@
 import { UI_KIT } from '../lib/core/ui-kit.mjs'
-import { COLLAB_TEXT, createCollab, newCollabState } from '../lib/rooms/collab.mjs'
+import { startCloudPoll } from '../lib/account/cloud-invite.mjs'
+import { COLLAB_POLL_MS, COLLAB_TEXT, createCollab, newCollabState } from '../lib/rooms/collab.mjs'
 
 export const AsnCollabPanel = {
   name: 'AsnCollabPanel',
   components: { ...UI_KIT },
-  props: { api: { type: Object, default: null } },
+  props: { api: { type: Object, default: null }, screen: { type: Object, default: null } },
   setup(props) {
-    const { reactive, onMounted, computed } = globalThis.Vue
-    const state = reactive(newCollabState())
+    const { reactive, onMounted, onBeforeUnmount, computed } = globalThis.Vue
+    const state = reactive(newCollabState()), typing = reactive({})
     const flow = createCollab({ state, ...(props.api ? { api: props.api } : {}) })
-    onMounted(() => { void flow.load() })
-    const list = computed(() => (state.q.trim() && state.found !== null ? state.found : state.rows))
+    let stopPoll = null
+    onMounted(() => {
+      void flow.load()
+      stopPoll = startCloudPoll({ load: () => flow.load({ quiet: true }), screen: props.screen, ms: COLLAB_POLL_MS })
+    })
+    onBeforeUnmount(() => stopPoll?.())
+    const searching = computed(() => Boolean(state.q.trim()))
+    const list = computed(() => (searching.value ? state.found ?? [] : state.rows))
     const kinds = [{ value: 'ask', label: COLLAB_TEXT.ask }, { value: 'exec', label: COLLAB_TEXT.exec }]
-    return { T: COLLAB_TEXT, state, flow, list, kinds }
+    return { T: COLLAB_TEXT, state, typing, flow, searching, list, kinds }
   },
   template: `<div class="launch-set collab-set m-form">
     <asn-status v-if="!state.loaded" kind="busy"></asn-status>
-    <asn-status v-else-if="state.error" kind="fail" :text="state.error"></asn-status>
+    <asn-status v-else-if="state.error" kind="unreadable" :text="state.error" retry @retry="flow.load()"></asn-status>
     <template v-else>
       <section class="set-card collab-defaults" :aria-label="T.defaultsTitle">
         <header class="vendor-h"><b>{{ T.defaultsTitle }}</b></header>
@@ -24,7 +31,7 @@ export const AsnCollabPanel = {
         <asn-note v-if="state.saved === null">{{ T.noDefaults }}</asn-note>
         <template v-else>
           <label class="launch-max" v-for="k in kinds" :key="k.value">{{ k.label }}
-            <input class="set-input" type="number" min="0" :value="state[k.value]" :disabled="state.saving" @change="flow.setDefault(k.value, $event.target.value) || ($event.target.value = state[k.value])">
+            <input class="set-input" type="number" min="0" :value="typing[k.value] ?? state[k.value]" :disabled="state.saving" @input="typing[k.value] = $event.target.value" @blur="delete typing[k.value]" @change="delete typing[k.value]; flow.setDefault(k.value, $event.target.value) || ($event.target.value = state[k.value])">
             張
           </label>
           <asn-status v-if="state.defaultError" kind="fail" :text="state.defaultError"></asn-status>
@@ -40,7 +47,7 @@ export const AsnCollabPanel = {
       <section class="set-card collab-need" :aria-label="T.emptyTitle">
         <header class="vendor-h"><b>{{ T.emptyTitle }}</b></header>
         <label class="launch-max">{{ T.findLabel }}
-          <input class="set-input" type="search" :placeholder="T.findPlaceholder" :value="state.q" @change="flow.find($event.target.value)">
+          <input class="set-input" type="search" :placeholder="T.findPlaceholder" :value="typing.q ?? state.q" @input="typing.q = $event.target.value" @blur="delete typing.q" @change="delete typing.q; flow.find($event.target.value)">
         </label>
         <asn-status v-if="state.finding" kind="busy"></asn-status>
         <asn-status v-else-if="state.findError" kind="fail" :text="state.findError"></asn-status>
@@ -50,8 +57,8 @@ export const AsnCollabPanel = {
             <asn-button :aria-label="T.grant + '：' + r.line" :disabled="!r.room || Boolean(state.grant)" :title="r.room ? null : T.noRoom" @click="flow.openGrant(r)">{{ T.grant }}</asn-button>
           </li>
         </ul>
-        <asn-status v-else-if="state.q.trim() && state.found !== null" kind="empty" :text="T.findNone"></asn-status>
-        <asn-status v-else-if="!state.findError" kind="empty" :text="T.noneEmpty"></asn-status>
+        <asn-status v-else-if="searching && state.found !== null" kind="empty" :text="T.findNone"></asn-status>
+        <asn-status v-else-if="!searching" kind="empty" :text="T.noneEmpty"></asn-status>
         <asn-note v-if="list.some(r => !r.room)">{{ T.noRoom }}</asn-note>
         <asn-status v-if="state.grantMsg" kind="ok" :text="state.grantMsg"></asn-status>
         <asn-status v-if="state.listError" kind="fail" :text="state.listError"></asn-status>
