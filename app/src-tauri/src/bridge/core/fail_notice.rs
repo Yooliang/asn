@@ -117,6 +117,7 @@ fn room_delivery_text(seq: u64, shown: &DisplayName, kind: &str, skipped: u32) -
     let what = match kind {
         "denied" => format!("可能被 {name} 視窗的使用者拒絕了，沒有送進去。"),
         "refused" => format!("可能沒送進 {name} 視窗：對方目前不接受其他視窗的信。"),
+        "expired" => format!("沒有送進 {name} 視窗：確認框太久沒有人按，已經收掉了。需要對方處理請重新點名。"),
         _ => format!("可能卡在 {name} 視窗的確認框，對方還沒看到。需要有人在那台電腦上按確認。"),
     };
     let more = if skipped > 0 { format!("這段時間另有 {skipped} 則情況相同。") } else { String::new() };

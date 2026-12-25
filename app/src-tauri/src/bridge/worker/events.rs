@@ -4,24 +4,17 @@
 pub enum WorkerEvent {
     Sent(String),
     Fail(String, String),
-    /// 收發室的 SendMessage 被轉交閘門擋下（#2146 ③）：只帶原因分類，不帶理由文字
     GateDenied(super::forward_gate::DenyKind),
     Reply { from: String, text: String },
-    /// 核對轉交對象：worker 帶著這封的編號呼叫 SendMessage 並且成功，但收件人不是橋指定的（expected）。
-    /// 對方的收件匣已經收到那封信（可能已被讀取）；不算轉交成功
     Misrouted { id: String, expected: String, actual: String },
-    /// Claude 額度用完（收發室 worker 自己的額度）。resets_at＝重置時間（秒，已驗過範圍；不明為 None），kind＝額度種類（只給 log）
     Quota { resets_at: Option<u64>, kind: String },
-    /// 收發室 worker 自己的 Claude 登入失效（result 是錯誤、文字是認證失敗）。這一輪沒有交出任何信：交辦中的信馬上回報失敗，並說明是登入失效
     AuthFailed,
-    /// SendMessage 回成功，但信沒進去（CLI 串流的 system／informational）：kind 是 held（等確認）、denied（按了拒絕）、refused（對方不收）。只有收件人名字，沒有信件編號
     DeliveryProblem { kind: &'static str, recipient: String },
 }
 
-/// CLI 回報跨視窗訊息狀況的那一行：回（種類, 收件人）；開頭是 `Cross-session message ` 但不認得的，種類是 None（CLI 改字時留紀錄）
 pub(super) fn cross_session_notice(content: &str) -> Option<(Option<&'static str>, Option<String>)> {
     let rest = content.strip_prefix("Cross-session message ")?;
-    let kind = [("held by the receiving session", "held"), ("released after approval", "released"), ("denied", "denied"), ("refused", "refused")]
+    let kind = [("held by the receiving session", "held"), ("released after approval", "released"), ("denied", "denied"), ("refused", "refused"), ("expired without approval", "expired")]
         .into_iter()
         .find(|(prefix, _)| rest.strip_prefix(prefix).is_some_and(|r| r.starts_with(" (recipient: @")))
         .map(|(_, kind)| kind);

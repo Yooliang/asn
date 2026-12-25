@@ -313,6 +313,7 @@ fn 對方視窗扣住信的那一行_解析收件人_其他狀況只記_log() {
     for (content, kind) in [
         ("Cross-session message denied (recipient: @T-甲). The recipient's user declined it; it was not delivered.", "denied"),
         ("Cross-session message refused (recipient: @T-甲). That session is not accepting cross-session messages; it was not delivered.", "refused"),
+        ("Cross-session message expired without approval (recipient: @T-甲). It was never approved, so it wasn't delivered and nothing is waiting in that session.", "expired"),
     ] {
         let r = p.feed(&line(content));
         assert_eq!(r.events, vec![WorkerEvent::DeliveryProblem { kind, recipient: "T-甲".into() }]);
