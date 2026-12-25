@@ -87,8 +87,10 @@ impl Core {
             if self.just_closed.contains(id) {
                 continue;
             }
-            self.missing.remove(id);
-            self.seen_run.insert(id.clone());
+            let returned = self.missing.remove(id).is_some();
+            if self.seen_run.insert(id.clone()) || returned {
+                self.retry_at = Some(now + RETURN_SETTLE_MS);
+            }
             if !self.identity.is_unreported(id) {
                 self.known.touch(id, n, e, now);
             }
@@ -96,9 +98,6 @@ impl Core {
         let workers: Vec<_> = self.roster.iter().filter(|w| w.engine == "acp").filter_map(|w| Some((crate::bridge::engines::acp_config::WorkerKey::new(w.worker_id.as_deref()?)?, w.partner_id.clone()?))).collect();
         self.known.note_acp_workers(workers, now);
         let back: Vec<PartnerId> = self.awaiting.keys().filter(|id| self.address_back(id, &here)).cloned().collect();
-        if !back.is_empty() {
-            self.retry_at = Some(now + RETURN_SETTLE_MS);
-        }
         for id in back {
             self.awaiting.remove(&id);
         }
