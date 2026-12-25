@@ -81,6 +81,7 @@ pub fn fx(url: &str, window: Option<&str>) -> Fx {
     let env = Env {
         relay_home: home.join(".asn"),
         relay_home_fallback: None,
+        pi_windows: crate::bridge::engines::pi::windows_dir(&home),
         sessions_dir: sessions.into(),
         self_pid: SELF_PID,
         relay_id: Some("T".into()),
