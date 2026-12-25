@@ -190,6 +190,26 @@ test('#7641 各位夥伴分開計時：一位讀到了，不影響另一位', ()
   assert.equal(timers.at(-1).ms, HISTORY_RETRY_MS[0], '讀到過一次就從頭算')
 })
 
+test('#7641 還沒到時間又失敗幾次（打開時多讀的、按重試的）：間隔不拉長，照同一級重新計時', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const ran = []
+  const retry = createHistoryRetry({ run: id => { ran.push(id); retry.failed(id) } })
+  for (let i = 0; i < 4; i++) { retry.failed('甲'); t.mock.timers.tick(1_000) }
+  t.mock.timers.tick(HISTORY_RETRY_MS[0] - 1_001)
+  assert.deepEqual(ran, [])
+  t.mock.timers.tick(1)
+  assert.deepEqual(ran, ['甲'], '最後一次失敗後 5 秒')
+  retry.failed('甲'); retry.failed('甲')
+  t.mock.timers.tick(HISTORY_RETRY_MS[1] - 1)
+  assert.equal(ran.length, 1)
+  t.mock.timers.tick(1)
+  assert.equal(ran.length, 2, '自己讀過一次才到下一級')
+  retry.failed('甲', { idle: true })
+  t.mock.timers.tick(HISTORY_RETRY_MS[0])
+  assert.equal(ran.length, 3)
+  retry.stop()
+})
+
 async function openEmpty(friend) {
   let props = null, asked = 0
   const m = mountComponent(ChatPane, V => (props = V.reactive({ friend, log: [], active: true, noBar: true, loadOlder: async () => { asked += 1; return { more: true, added: 0, error: true } } })))

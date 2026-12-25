@@ -5,9 +5,12 @@ export function createHistoryRetry({ run, delays = HISTORY_RETRY_MS, setTimer = 
   const drop = id => { clearTimer(waiting.get(id)?.timer); waiting.delete(id) }
   return {
     failed(id, { idle = false } = {}) {
-      const times = idle ? 0 : waiting.get(id)?.times ?? 0
+      const last = idle ? null : waiting.get(id)
+      const step = last ? last.step + (last.fired ? 1 : 0) : 0
       drop(id)
-      waiting.set(id, { times: times + 1, timer: setTimer(() => void run(id), delays[Math.min(times, delays.length - 1)]) })
+      const w = { step, fired: false }
+      w.timer = setTimer(() => { w.fired = true; void run(id) }, delays[Math.min(step, delays.length - 1)])
+      waiting.set(id, w)
     },
     done: drop,
     stop() { for (const id of [...waiting.keys()]) drop(id) },
