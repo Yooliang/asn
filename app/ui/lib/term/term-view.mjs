@@ -7,6 +7,7 @@ import { installWideChars } from './term-width.mjs'
 import { HISTORY_LINES, atBottom, createHistory, historyScrollTop, historyToWrite, scrollWantsHistory, wheelWantsHistory } from './term-history.mjs'
 import { createLineSender } from './term-line.mjs'
 import { attachTermCopy, copyNoteInto, clearTermSelection, drawUnlessSelecting, hasTermSelection } from './term-copy.mjs'
+import { PASTE_IMAGE, createAskFocus, takePaste } from './term-paste.mjs'
 import { AsnButton, AsnConfirm } from '../core/ui-kit.mjs'
 import { createFollow, followScrollTo, followTarget, latestVisible } from './term-follow.mjs'
 export const HINT_POLL_MS = 3_000
@@ -367,16 +368,12 @@ export const TermView = {
       catchUp()
       session.input(data, paste, ime)
     }
-    // 輸入法組字（#956）：組字中、或剛組完的那一筆標成 ime，只用來記紀錄（Rust 端只記數量，不記內容）
     const ime = imeTracker()
-    // 貼上一律由這裡接手（不讓 xterm 自己處理，它不知道窗格裡的程式有沒有開 bracketed paste）：
-    // 單行直接送，多行先問；太長請分段
     const onPaste = ev => {
-      const text = ev.clipboardData?.getData('text') ?? ''
-      ev.preventDefault()
-      ev.stopPropagation()
+      const { text, image } = takePaste(ev)
+      if (image) inputError.value = PASTE_IMAGE
       if (!text) return
-      lines.yieldAsk()   // 輸入框那句還在等確認時又貼上別段：那句交還給輸入框
+      lines.yieldAsk()
       if ([...text].length > PASTE_MAX_CHARS) { inputError.value = '一次貼太多了，請分段貼上。'; return }
       if (pasteNeedsConfirm(text)) { pendingPaste.value = text; pasteNote.value = pasteSummary(text, props.name); return }
       typed(text, true)
@@ -398,9 +395,9 @@ export const TermView = {
     const confirmPaste = () => { if (!lines.answer(true)) { const t = pendingPaste.value; pendingPaste.value = ''; typed(t, true) } xtermRef?.focus() }
     const cancelPaste = () => { if (!lines.answer(false)) pendingPaste.value = ''; xtermRef?.focus() }
     const focusTerm = () => { if (!xtermRef) return false; xtermRef.focus(); return true }
+    const askEl = ref(null), askFocus = createAskFocus({ host, askEl, nextTick, focusTerm })
+    watch(() => !!pendingPaste.value, askFocus.shown)
     const onScreenClick = () => { emit('used'); focusTerm() }
-    // 自動交鍵盤（不是本人點的，asn#3005）：有框或選單開著不搶。交過來之後、本人還沒按新的一下之前，
-    // 按住不放重複出來的 Enter 不送（多半是按「終端」那一下還沒放開，停在權限框時會直接選下去）
     let heldOver = false
     const takeFocus = () => {
       if ([...document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="menu"], [aria-modal="true"]')].some(el => el.getClientRects().length > 0)) return false
@@ -480,7 +477,7 @@ export const TermView = {
     })
     onMounted(() => { if (props.active || props.keep) start() })
     onBeforeUnmount(stop)
-    return { askHint, host, lostText, inputError, pendingPaste, pasteNote, onScroll, onPaste, confirmPaste, cancelPaste, sendLine, focusTerm, takeFocus, onScreenClick, onKeyDown, retry: start, behind, histLoading, histCut, histTop, jumpLatest, onPullUp, TERM_VIEW_LATEST, PASTE_TEXT }
+    return { askEl, askHint, host, lostText, inputError, pendingPaste, pasteNote, onScroll, onPaste, confirmPaste, cancelPaste, sendLine, focusTerm, takeFocus, onScreenClick, onKeyDown, retry: start, behind, histLoading, histCut, histTop, jumpLatest, onPullUp, TERM_VIEW_LATEST, PASTE_TEXT }
   },
   template: `
 <div class="term-view">
@@ -489,7 +486,7 @@ export const TermView = {
   <p class="term-view-loading" v-if="histLoading" role="status">讀取更早的內容…</p>
   <p class="term-view-loading" style="background:#222" v-if="histCut && histTop" role="status">內容太多，只顯示最近的一部分</p>
   <asn-button class="term-view-latest" v-if="behind && !pendingPaste" @click="jumpLatest">{{ TERM_VIEW_LATEST }}</asn-button>
-  <asn-confirm v-if="pendingPaste" :text="pasteNote" :yes="PASTE_TEXT.yes" :no="PASTE_TEXT.no" @yes="confirmPaste" @no="cancelPaste"></asn-confirm>
+  <asn-confirm ref="askEl" v-if="pendingPaste" :text="pasteNote" :yes="PASTE_TEXT.yes" :no="PASTE_TEXT.no" @yes="confirmPaste" @no="cancelPaste"></asn-confirm>
   <p class="term-view-lost" v-if="inputError" role="status">{{ inputError }}</p>
   <p class="term-view-lost" v-if="lostText" role="status">{{ lostText }}<asn-button @click="retry">重試</asn-button></p>
 </div>`,
