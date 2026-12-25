@@ -76,7 +76,7 @@ export default {
   ],
   'supabase/functions/relay/index.ts': [
     { op: 'has', pat: 'const ringRoster = (t: string) => ring(t, ROSTER_BELL);', why: '接線：後台寄信、名單、群組發言各一處帶種類；確認卡與群組管理不帶', from: 'bell-rooms-2161.test.mjs:148' },
-    { op: 'has', pat: 'for (const t of bellTopicsOf(sent)) await ring(t, MAIL_BELL);', why: '接線：後台寄信、名單、群組發言各一處帶種類；確認卡與群組管理不帶', from: 'bell-rooms-2161.test.mjs:149' },
+    { op: 'has', pat: 'for (const t of bellTopicsOf(sent)) await ring(t, MAIL_BELL, { mail: sent.id });', why: '接線：後台寄信、名單、群組發言各一處帶種類；確認卡與群組管理不帶', from: 'bell-rooms-2161.test.mjs:149' },
     { op: 'match', pat: /action === "read_sync"\) \{[\s\S]*?signedUserId\(accountDeps\.verifyJwt, req\.headers\.get\(SIGN_HEADER\)\)[\s\S]*?requestReadSync\(/, why: '守門：兩端 transport、Rust 指令（電腦與手機清單都有）、本人簽章、後台只對 read_sync 讀簽章', from: 'read-sync.test.mjs:206', lf: true },
   ],
   'supabase/migrations/20261021070000_asn_remote_update.sql': [
