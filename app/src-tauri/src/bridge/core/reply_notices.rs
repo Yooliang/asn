@@ -36,7 +36,7 @@ impl Core {
                 }
                 Err(e) => {
                     self.log.line(&format!("new mail from {from} -> {} failed: {e}", h.to_node));
-                    self.tell_window(self.partner_at(from).as_ref(), &format!("[收發室] 你寄給 {to} 的信沒有寄出去（{}）。{}。（這是系統通知，不用回覆。）內文開頭：{}", room_post_reason(&e), again(i), head_of(part)));
+                    self.tell_window(self.partner_at(from).as_ref(), &format!("（收發室）你寄給 {to} 的信沒有寄出去（{}）。{}。（這是系統通知，不用回覆。）內文開頭：{}", room_post_reason(&e), again(i), head_of(part)));
                     return;
                 }
             }
