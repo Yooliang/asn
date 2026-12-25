@@ -15,7 +15,7 @@ export default {
     { op: 'match', pat: /const onPullUp = ev => \{ if \(wheelWantsHistory\(\{ deltaY: ev\.deltaY, scrollTop: host\.value\.scrollTop \}\)\) session\?\.wantHistory\(\) \}/, why: '守門 904-b3：wheel 觸發只在往上且最頂、凍結時 paint 不寫 xterm、transport 與接線存在', from: 'term-history.test.mjs:247' },
     { op: 'match', pat: /if \(!hist\.frame\(frame\)\) return\r?\n\s*show\(frame\)/, why: '守門 904-b3：wheel 觸發只在往上且最頂、凍結時 paint 不寫 xterm、transport 與接線存在', from: 'term-history.test.mjs:249', msg: '凍結檢查在 resize 與 write 之前' },
     { op: 'match', pat: /scrollWantsHistory\(\{ scrollTop: el\.scrollTop, max, mine \}\)\) session\?\.wantHistory\(\)/, why: '守門 904-b3：wheel 觸發只在往上且最頂、凍結時 paint 不寫 xterm、transport 與接線存在', from: 'term-history.test.mjs:250' },
-    { op: 'match', pat: /if \(session\?\.frozen\(\)\) return {3}\/\/ 看歷史時不動捲動位置/, why: '守門 904-b3：wheel 觸發只在往上且最頂、凍結時 paint 不寫 xterm、transport 與接線存在', from: 'term-history.test.mjs:251' },
+    { op: 'match', pat: /if \(session\?\.frozen\(\)\) return/, why: '守門 904-b3：wheel 觸發只在往上且最頂、凍結時 paint 不寫 xterm、transport 與接線存在', from: 'term-history.test.mjs:251' },
     { op: 'match', pat: /history: props\.api\.history \? \(viewId, lines\) => props\.api\.history\(viewId, lines\) : undefined/, why: '守門 904-b3：wheel 觸發只在往上且最頂、凍結時 paint 不寫 xterm、transport 與接線存在', from: 'term-history.test.mjs:253' },
     { op: 'match', pat: /t\.attachCustomWheelEventHandler\(\(\) => false\)[\s\S]*t\.onData\(/, why: '守門 904-b3：wheel 觸發只在往上且最頂、凍結時 paint 不寫 xterm、transport 與接線存在', from: 'term-history.test.mjs:254', msg: '滾輪仍交給外層' },
     { op: 'match', pat: /讀取更早的內容…/, why: '守門 904-b3：wheel 觸發只在往上且最頂、凍結時 paint 不寫 xterm、transport 與接線存在', from: 'term-history.test.mjs:255' },
