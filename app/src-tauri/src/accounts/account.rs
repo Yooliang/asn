@@ -94,21 +94,16 @@ pub fn needs_login(has_node: bool, signed_in: bool, skipped: bool) -> bool {
     !has_node || (!signed_in && !skipped)
 }
 
-/// 綁定結果給前端的樣子
 #[derive(Serialize, Debug, PartialEq)]
 pub struct BindOutcome {
-    /// created＝新建節點（稍後重新啟動）；bound＝已綁到帳號；pending＝這台沒擋，但還沒綁到
     pub state: &'static str,
     pub note: String,
-    /// 綁定成功但自動重新啟動失敗時的白話提示（#2204）；平常不出現。畫面收到要顯示它、不能直接進名單（新金鑰還沒載入）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub restart_failed: Option<String>,
 }
 
-/// 綁定已成功（created）但重新啟動失敗給畫面的白話提示；原始錯誤在 relaunch_and_exit 已寫進 ui.log
 pub const BIND_RESTART_FAILED_TEXT: &str = "已經綁定好了，但 ASN 沒能自動重新開啟，請自己關閉後再重新開啟。";
 
-/// 綁定結果加上重新啟動的結果：created 且重啟失敗時，仍回 created（綁定已成功），另附提示，不把綁定結果吃掉
 pub fn with_restart_result(mut out: BindOutcome, restart: Result<(), String>) -> BindOutcome {
     if out.state == "created" && restart.is_err() {
         out.restart_failed = Some(BIND_RESTART_FAILED_TEXT.to_string());
@@ -116,11 +111,11 @@ pub fn with_restart_result(mut out: BindOutcome, restart: Result<(), String>) ->
     out
 }
 
-/// 有節點金鑰時 node_claim 的結果 → 綁定結果。任何失敗都不擋使用（tenant_not_yours＝舊租戶還沒被認領，之後每次啟動再試）
 pub fn claim_outcome(r: Result<Value, CallErr>) -> BindOutcome {
     match r {
         Ok(v) if v.get("already").and_then(Value::as_bool) == Some(true) => BindOutcome { state: "bound", note: "這台電腦本來就在你的帳號底下".into(), restart_failed: None },
         Ok(_) => BindOutcome { state: "bound", note: "已把這台電腦連到你的帳號".into(), restart_failed: None },
+        Err(e) if e.code == "already_claimed" => BindOutcome { state: "other_account", note: e.text, restart_failed: None },
         Err(e) => BindOutcome { state: "pending", note: if e.code == "tenant_not_yours" { "這台電腦尚未綁到你的帳號（認領後會自動完成）".into() } else { e.text }, restart_failed: None },
     }
 }
@@ -349,8 +344,6 @@ pub fn auth_cancel(auth: State<'_, AuthState>) {
     auth.cancel.store(true, std::sync::atomic::Ordering::SeqCst);
 }
 
-/// 登出：通知後台作廢這個登入（盡力而為），再清掉本機登入權杖與「暫時不登入」記號，重新啟動回到登入畫面（收發信照常）。不刪節點金鑰。
-/// `stop`＝本人在登出時選了「一併停止」：登出後不重新啟動，直接結束 ASN（停止這台的收發信）；沒選（或沒帶）就和以前一樣。
 #[tauri::command]
 pub async fn auth_logout(app: State<'_, App>, auth: State<'_, AuthState>, handle: AppHandle, stop: Option<bool>) -> Result<(), String> {
     if let Ok(c) = ctx() {
@@ -359,8 +352,9 @@ pub async fn auth_logout(app: State<'_, App>, auth: State<'_, AuthState>, handle
         }
     }
     auth.sign_out()?;
-    crate::clear_attach_cache(&handle);   // 附件快取整個清空（#1493）
+    crate::clear_attach_cache(&handle);
     set_login_skipped(&app.data_dir, false)?;
+    switch::forget(&app.data_dir)?;
     if stop == Some(true) {
         stop_soon(&app, handle);
     } else {
@@ -406,11 +400,13 @@ async fn restart_now(app: &App, handle: AppHandle) -> Result<(), String> {
     }
 }
 
-/// 登入畫面的「暫時不登入」：只有這台已有節點金鑰時才准（記住這個選擇，之後開機照舊進名單）
 #[tauri::command]
 pub fn auth_skip_login(app: State<'_, App>) -> Result<(), String> {
     if app.relay.is_none() {
         return Err("這台電腦還沒有 ASN 金鑰，需要先登入".into());
+    }
+    if switch::blocked(&app.data_dir) {
+        return Err(error_text("already_claimed"));
     }
     set_login_skipped(&app.data_dir, true)
 }
@@ -584,23 +580,35 @@ pub async fn bind_this(app: &App, auth: &AuthState) -> Result<BindOutcome, Strin
             Ok(i) => i,
             Err(t) => return Ok(BindOutcome { state: "pending", note: t, restart_failed: None }),
         };
-        if let Err(e) = call(&c.client, &c.relay_url, &token, "account_bootstrap", None, json!({})).await {
-            return Ok(claim_outcome(Err(e)));
-        }
-        return Ok(claim_outcome(call(&c.client, &c.relay_url, &token, "node_claim", Some(&id.key), json!({})).await));
+        let claimed = match call(&c.client, &c.relay_url, &token, "account_bootstrap", None, json!({})).await {
+            Ok(_) => call(&c.client, &c.relay_url, &token, "node_claim", Some(&id.key), json!({})).await,
+            Err(e) => Err(e),
+        };
+        return switch::after_claim(&app.data_dir, &switch::owner_of(auth), claimed);
     }
-    call(&c.client, &c.relay_url, &token, "account_bootstrap", None, json!({})).await?;
-    let name = computer_name(|k| std::env::var(k).ok());
-    let device_id = load_or_create_device_id(&app.data_dir)?;
-    let v = call(&c.client, &c.relay_url, &token, "node_create", None, json!({ "name": name, "machine": name, "device_id": device_id })).await?;
-    let id = v.get("id").and_then(Value::as_str).unwrap_or("");
-    let key = v.get("key").and_then(Value::as_str).unwrap_or("");
-    write_node_files(&identity::relay_home(), id, key, restrict_file)?;
-    Ok(BindOutcome { state: "created", note: "已替這台電腦建立節點".into(), restart_failed: None })
+    let (id, key) = create_node(app, &c, &token).await?;
+    write_node_files(&identity::relay_home(), &id, &key, restrict_file)?;
+    Ok(created())
 }
 
-/// 遠端更新：對自己帳號下的別台設備留一筆「更新」請求（後台只認登入憑證的本人，對別人的設備一律 not_found）。
-/// 那台 ASN 下次回報在線時讀到旗標，自己用內建更新器更新。→ { ok, already, state }
+fn created() -> BindOutcome {
+    BindOutcome { state: "created", note: "已替這台電腦建立節點".into(), restart_failed: None }
+}
+
+async fn create_node(app: &App, c: &Ctx, token: &str) -> Result<(String, String), String> {
+    call(&c.client, &c.relay_url, token, "account_bootstrap", None, json!({})).await?;
+    let name = computer_name(|k| std::env::var(k).ok());
+    let device_id = load_or_create_device_id(&app.data_dir)?;
+    let v = call(&c.client, &c.relay_url, token, "node_create", None, json!({ "name": name, "machine": name, "device_id": device_id })).await?;
+    let text = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+    Ok((text("id"), text("key")))
+}
+
+#[tauri::command]
+pub async fn auth_take_over(app: State<'_, App>, auth: State<'_, AuthState>, handle: AppHandle) -> Result<BindOutcome, String> {
+    switch::take_over(&app, &auth, handle).await
+}
+
 #[tauri::command]
 pub async fn update_remote_request(app: State<'_, App>, auth: State<'_, AuthState>, node: String) -> Result<Value, String> {
     if app.shot.is_some() {
@@ -629,18 +637,23 @@ pub async fn update_remote_status(app: State<'_, App>, auth: State<'_, AuthState
 }
 
 #[tauri::command]
-pub async fn auth_bind(app: State<'_, App>, auth: State<'_, AuthState>, handle: AppHandle) -> Result<BindOutcome, String> {
+pub async fn auth_bind(app: State<'_, App>, auth: State<'_, AuthState>, handle: AppHandle, reopen: Option<bool>) -> Result<BindOutcome, String> {
     let out = bind_this(&app, &auth).await?;
+    if out.state == "other_account" && reopen == Some(true) {
+        switch::reopen_at_login(&app, &handle).await;
+    }
     if out.state != "created" {
         return Ok(out);
     }
-    // 綁定已經成功：重新啟動失敗也不能把結果吃掉（否則重試時回 bound、不重啟，新金鑰沒載入就進名單）
     let restart = restart_now(&app, handle).await;
     Ok(with_restart_result(out, restart))
 }
 
 #[path = "account/claude_auth.rs"]
 pub mod claude_auth;
+
+#[path = "account/account_switch.rs"]
+pub mod switch;
 
 #[path = "account/tests.rs"]
 #[cfg(test)]

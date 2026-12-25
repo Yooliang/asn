@@ -6,8 +6,7 @@ export const PROVIDERS = [
 ]
 export const providerKeys = () => PROVIDERS.map(p => p.key)
 
-// 登入畫面的階段：idle（等你按）、waiting（瀏覽器開著，等回呼）、setting（登入完成，正在替這台電腦建立節點）、error
-export const PHASES = ['idle', 'waiting', 'setting', 'error', 'restart']   // restart＝已綁定好但沒能自動重新開啟，請使用者自己重開（不給再按登入）
+export const PHASES = ['idle', 'waiting', 'setting', 'error', 'restart', 'other']
 
 export function phaseText(phase, provider = '', device = '') {
   const name = PROVIDERS.find(p => p.key === provider)?.name ?? ''
@@ -25,6 +24,7 @@ export function bindNext(out) {
   const text = typeof out?.restart_failed === 'string' ? out.restart_failed.trim() : ''
   if (text) return { action: 'restart-needed', text }
   if (out?.state === 'created') return { action: 'wait' }
+  if (out?.state === 'other_account') return { action: 'choose' }
   return { action: 'enter' }
 }
 
@@ -34,14 +34,20 @@ export function errorText(e) {
   return s || '登入沒有完成，請再試一次'
 }
 
-// 登入畫面按鈕是否可按（等待中不可再按；按「取消」才能重來）
+export const otherAccountText = noun => ({
+  title: `${noun}是別的帳號的`,
+  sub: `你可以用回原本的帳號，或把${noun}改成你的。`,
+  back: '用回原本的帳號',
+  take: `把${noun}改成我的`,
+  confirm: `${noun}存的訊息、照片、名字和設定會刪掉，刪了回不來。${noun === '這台電腦' ? '夥伴資料夾裡的檔案不會動。' : ''}${noun === '這個瀏覽器' ? '' : `原本帳號的設備清單裡，${noun}會變成離線。`}`,
+  yes: '刪掉，改成我的',
+  no: '先不要',
+})
+
 export const canStart = phase => phase === 'idle' || phase === 'error'
 
-// 這台電腦還沒綁到帳號時的小字提示（舊租戶還沒被認領；登入後每次啟動會自動再試，不用按任何鈕）
 export const PENDING_HINT = '這台電腦尚未綁到你的帳號（認領後會自動完成）'
 
-// 設定頁「帳號登入」區塊：只顯示登入狀態（已登入的 email、登出；或尚未登入與登入鈕）
-//   status：{ signed_in, email }；info：{ node_count, this_node_mine } 或 null（還沒取到）
 export function accountView(status, info) {
   if (!status?.signed_in) {
     return { signedIn: false, title: '尚未登入', detail: '登入後，這台電腦會自動連到你的帳號，換電腦時也能用同一個帳號。', mine: false }

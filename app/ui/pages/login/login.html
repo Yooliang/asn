@@ -26,7 +26,7 @@
       <button class="tb close" @click="quit" aria-label="關閉並結束" title="關閉"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.6 2.6l6.8 6.8M9.4 2.6l-6.8 6.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </span>
   </header>
-  <asn-login-shell :phone="isPhone" heading="歡迎使用 ASN" :avatar="lastAvatar">
+  <asn-login-shell :phone="isPhone" :heading="heading" :avatar="lastAvatar">
     <template #sky><div class="login-sky" aria-hidden="true">
       <svg viewBox="0 0 360 300" preserveAspectRatio="none" focusable="false">
         <defs>
@@ -38,6 +38,8 @@
         <path d="M-20 215 C80 160 170 250 270 190 S350 170 390 200 L390 235 C320 215 250 270 160 240 S60 200 -20 250Z" fill="url(#lg-r1)" opacity=".8"/>
       </svg>
     </div></template>
+      <asn-other-account-choice v-if="phase === 'other'" :noun="deviceNoun" :back="back" :take="take"></asn-other-account-choice>
+      <template v-else>
       <p class="login-sub">登入後，{{ deviceNoun }}會自動出現在你的名單裡。</p>
       <asn-note v-if="canSkip" role="status">{{ STILL_RUNNING_NOTE }}</asn-note>
       <asn-button v-for="p in PROVIDERS" :key="p.key" class="login-btn" level="primary" :disabled="!canStart(phase)" @click="start(p.key)">{{ p.label }}<span class="login-last" v-if="lastProvider === p.key">{{ LAST_USED_LABEL }}</span></asn-button>
@@ -46,6 +48,7 @@
       <asn-button class="login-cancel" level="secondary" v-if="phase === 'waiting'" @click="cancel">取消</asn-button>
       <button class="login-skip" type="button" v-if="showSkip(canSkip, phase)" @click="skip">{{ SKIP_LABEL }}</button>
       <asn-status kind="fail" v-if="phase === 'error' || phase === 'restart'" role="alert" :text="error"></asn-status>
+      </template>
   </asn-login-shell>
 </div>
 <script src="../../vendor/vue.global.prod.js"></script>
