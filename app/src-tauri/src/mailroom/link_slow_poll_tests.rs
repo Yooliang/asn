@@ -3,6 +3,9 @@ use crate::poll_pace::{Poll, PollWatch, RESTORED, SLOWED};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Instant;
 
+#[path = "link_list_pace_tests.rs"]
+mod list_pace;
+
 const BASE: Duration = Duration::from_secs(120);
 const SLOW: Duration = Duration::from_secs(600);
 

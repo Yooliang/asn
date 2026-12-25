@@ -11,7 +11,7 @@ async fn grew(count: impl Fn() -> usize, from: usize, ms: u64) -> bool {
 }
 
 #[tokio::test]
-async fn _6208_電腦與無畫面共用的收信迴圈_放慢只放信_開新夥伴與群組這些照原間隔_恢復立刻補拉() {
+async fn _6208_電腦與無畫面共用的收信迴圈_放慢後不照原間隔收信_恢復立刻補拉() {
     let fr = FakeRelay::start();
     let (work, sessions) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     put_session(sessions.path(), 5000, "T-乙", "idle", 1);
@@ -30,12 +30,8 @@ async fn _6208_電腦與無畫面共用的收信迴圈_放慢只放信_開新夥
     assert!(grew(count, 1, 5_000).await, "沒放慢照原間隔收");
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     relay.link.polls.set(Health::Well, || true);
-    let rooms = || fr.st.lock().unwrap().room_lists;
-    assert!(grew(rooms, rooms() + 1, 10_000).await, "放慢後常駐層不會叫醒的那幾樣還是要查");
-    let (n, m, t0) = (count(), rooms(), std::time::Instant::now());
-    assert!(grew(rooms, m + 2, 10_000).await, "常駐層不會叫醒的那幾樣照原間隔查，只查了 {} 次", rooms() - m);
-    let (asked, most) = (rooms() - m, t0.elapsed().as_millis() as usize / 400 + 1);
-    assert!(asked <= most, "查得比原間隔密：{asked} 次，最多 {most} 次");
+    let n = count();
+    tokio::time::sleep(Duration::from_millis(1300)).await;
     assert_eq!(count(), n, "放慢後三個原間隔都不收信");
     relay.link.polls.set(Health::Lost, || true);
     assert!(grew(count, n, 5_000).await, "恢復立刻補拉");

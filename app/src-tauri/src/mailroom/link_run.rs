@@ -132,7 +132,11 @@ pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-pub(crate) async fn hear(mut rings: broadcast::Receiver<Ring>, url: String, topic: String, on_ring: impl Fn(&Ring) + Send + 'static) {
+pub(crate) async fn hear(rings: broadcast::Receiver<Ring>, url: String, topic: String, on_ring: impl Fn(&Ring) + Send + 'static) {
+    hear_with_bell(rings, url, topic, |_| {}, on_ring).await
+}
+
+pub(crate) async fn hear_with_bell(mut rings: broadcast::Receiver<Ring>, url: String, topic: String, bell: impl Fn(bool) + Send + 'static, on_ring: impl Fn(&Ring) + Send + 'static) {
     let on_ring = Arc::new(Mutex::new(on_ring));
     let by_bell = on_ring.clone();
     let by_link = async move {
@@ -144,7 +148,15 @@ pub(crate) async fn hear(mut rings: broadcast::Receiver<Ring>, url: String, topi
             }
         }
     };
-    tokio::join!(crate::bell::run(url, topic, move |ring| lock(&by_bell)(ring)), by_link);
+    let by_bell = move |ring: &Ring| {
+        match ring {
+            Ring::Down => return bell(false),
+            Ring::Joined => bell(true),
+            Ring::Bell(_) => {}
+        }
+        lock(&by_bell)(ring)
+    };
+    tokio::join!(crate::bell::run_with_down(url, topic, by_bell), by_link);
 }
 
 pub(crate) type RingTo = Arc<dyn Fn(Ring, &Value) + Send + Sync>;
