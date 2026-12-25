@@ -62,12 +62,16 @@ pub(super) async fn term_stop(terms: State<'_, Arc<launch::term::LiveTerms>>, re
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) async fn term_status(terms: State<'_, Arc<launch::term::LiveTerms>>, req: launch::term::TermStatusReq) -> Result<launch::term::TermStatus, String> {
+pub(super) async fn term_status(app: State<'_, App>, terms: State<'_, Arc<launch::term::LiveTerms>>, req: launch::term::TermStatusReq) -> Result<launch::term::TermStatus, String> {
     let terms = terms.inner().clone();
-    launch::blocking_timeout(move || terms.status(&req.id)).await
+    let id = req.id.clone();
+    let status = launch::blocking_timeout(move || terms.status(&req.id)).await?;
+    if let Ok(relay) = relay_of(&app) {
+        term_remote::follow_screen(relay.as_ref(), &app.data_dir, &id, &status).await;
+    }
+    Ok(status)
 }
 
-/// 改自己開的終端分頁標題。只收編號與標題，長度與字元由後端檢查。
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
@@ -167,14 +171,14 @@ pub(super) fn start_term_remote_poller(
     use tauri::Manager;
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        let mut polls = relay.link.polls.watch();
         loop {
             if app.state::<auth::AuthState>().status().signed_in {
                 term_remote::poll_once(relay.as_ref(), terms.as_ref(), &data_dir).await;
             }
-            // 有待處理請求才 2 秒輪詢，閒置 60 秒；新請求註冊時立刻叫醒（#2161 3c）
             let gap = term_remote::next_poll_gap(term_remote::has_pending());
             tokio::select! {
-                _ = tokio::time::sleep(gap) => {}
+                _ = polls.due(poll_pace::Poll::Command, gap, std::time::Instant::now()) => {}
                 _ = wake.notified() => {}
                 _ = term_remote::new_req_notify().notified() => {}
             }

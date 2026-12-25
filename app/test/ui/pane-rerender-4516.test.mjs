@@ -36,9 +36,9 @@ function openList() {
       const still = {
         me: {}, meAv: '', eventHub: {}, skin: 'aero', voice: null, friends: [], selfNode: 'n', lookNow: {}, paneOnly: '', sideFolded: false, sideLocked: false,
         chatBarApi: {}, termViewApi: {}, remoteViewApi: {}, remoteInputApi: {}, remotePiModelsFor: noop, beingViewed: [], listScreen: {}, peerVerify: null,
-        hub: reactive({ st: { cards: {} }, cardViewOf: () => null }), photoApi: {}, shotApi: {}, usageApi: {}, usageAccount: '', compactLimit: 0, opRunner: { hold: noop, release: noop },
+        hub: reactive({ st: { cards: {}, readErr: {} }, cardViewOf: () => null }), photoApi: {}, shotApi: {}, usageApi: {}, usageAccount: '', compactLimit: 0, opRunner: { hold: noop, release: noop },
         narrow: { viewActive: () => true, paneProps: {}, openUsage: noop, openUrls: noop, onViewer: noop },
-        openMember: noop, backToList: noop, stopBeingViewed: noop, opNoteOf: () => '', opRun: { handing: {} }, avOf: () => '', openGroupMenu: noop, decideCard: noop, submitCard: noop, skipCard: noop, loadOlder: noop,
+        openMember: noop, backToList: noop, stopBeingViewed: noop, opNoteOf: () => '', opRun: { handing: {} }, avOf: () => '', openGroupMenu: noop, decideCard: noop, submitCard: noop, skipCard: noop, retryRoom: noop, loadOlder: noop,
         setPaneCall: noop, sendTo: noop, nudgeTo: noop, addBarRecord: noop, sendAttachTo: noop, toggleDp: noop, openAskTerm: noop,
       }
       return { ...toRefs(s), ...still, wideLogs: reactive({}), mergedTabs: computed(() => tabs), paneRef: desk.paneRef }
