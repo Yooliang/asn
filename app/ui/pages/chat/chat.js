@@ -1,5 +1,6 @@
 import { LineIcon } from '../../lib/chat/line-icons.mjs'
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
+import { guardImeKeys } from '../../lib/core/ime-keys.mjs'
 import { ChatPane } from '../../lib/chat/chatpane.mjs'
 import { avatarSrc, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
 import { currentAvatarStyle, loadAvatarStyle, syncAvatarStyle } from '../../lib/avatar/avatar-style.mjs'
@@ -60,9 +61,9 @@ const app = createApp({
     eventHub.subscribe('asn:avatar-style', syncAvatarStyle)
     eventHub.subscribe('asn:state', s => { snap.value = s })
     eventHub.subscribe('asn:log', p => { if (p.id === id) log.value = p.log })
-    const cards = ref([])   // 群組：待主持人確認的卡片（名單視窗的樞紐讀好推來）
-    eventHub.subscribe('asn:room', p => { if (p.id === id) cards.value = p.cards ?? [] })
-    // 先等四個接收處都向橋註冊完再跟名單視窗打招呼，回的快照才不會比接收處早到；掛不起來就記一行、照送（跟以前一樣不擋）
+    const cards = ref([])
+    const roomUnread = ref('')
+    eventHub.subscribe('asn:room', p => { if (p.id === id) { cards.value = p.cards ?? []; roomUnread.value = typeof p.unreadable === 'string' ? p.unreadable : '' } })
     const sayHello = async () => {
       try { await eventHub.readyFor(['asn:avatars', 'asn:state', 'asn:log', 'asn:room']) } catch (e) { console.warn(`[ASN] 對話視窗的事件沒掛好（asn:avatars／asn:state／asn:log／asn:room），照送 hello：${e?.message ?? e}`) }
       emit('asn:cmd', { op: 'hello', id })
@@ -104,14 +105,13 @@ const app = createApp({
       const token = `${Date.now().toString(36)}-${++attachSeq}`
       let off = () => {}, timer = null, over = false
       const finish = r => { if (over) return; over = true; clearTimeout(timer); off(); if (typeof done === 'function') done(r) }
-      off = eventHub.subscribe('asn:attach-done', r => { if (r?.token === token) finish({ ok: r.ok !== false, error: r.error ?? '' }) })
+      off = eventHub.subscribe('asn:attach-done', r => { if (r?.token === token) finish({ ok: r.ok !== false, error: r.error ?? '', ...(r.noted === true ? { noted: true } : {}) }) })
       timer = setTimeout(() => finish({ ok: false, error: '等太久沒有結果，請看對話裡有沒有出現' }), 170_000)
       try { await eventHub.readyFor(['asn:attach-done']) } catch (e) { console.warn(`[ASN] 事件 asn:attach-done 沒掛好，照送（聽不到就只能等逾時）：${e?.message ?? e}`) }
-      if (over) return   // 等的期間已經逾時結束
-      emit('asn:cmd', { op: 'attach', id, photo, caption, token })   // 先掛好再送，回報不會比接收處早到
+      if (over) return
+      emit('asn:cmd', { op: 'attach', id, photo, caption, token })
     }
-    const barRecord = e => emit('asn:cmd', { op: 'bar-record', id: e?.friendId || id, text: e?.text, rid: e?.rid, look: e?.look })   // 底部那一條要留的記錄：請名單視窗寫進這位夥伴對話尾端
-    // 對話裡的選項框（asn#2439）：和名單視窗的合併模式同一份
+    const barRecord = e => emit('asn:cmd', { op: 'bar-record', id: e?.friendId || id, text: e?.text, rid: e?.rid, look: e?.look })
     const paneEl = ref(null)
     const paneScreen = windowScreen(pageScreen, () => windowApi.chatVisible(id))
     const deskAsk = createDeskAsk({
@@ -126,7 +126,7 @@ const app = createApp({
       pageNetwork,
       paneEl,
       openMember,
-      cards,
+      cards, roomUnread, roomRetry: () => emit('asn:cmd', { op: 'room-retry', id }),
       groupMenu: op => emit('asn:cmd', { op: 'group-menu', id, what: op }),
       groupDecide: (cardId, approve) => emit('asn:cmd', { op: 'group-decide', id, cardId, approve }),
       skin, termViewApi, eventHub, callState, f, roster, me, chatBarApi, selfNode, loadOlder, log, look, friendAv, meAv, voice, photoApi, shotApi, usageApi, usageAccount, compactLimit, beingViewed, plain, ctl, RESIZE_DIRS, resizeFrom,
@@ -146,3 +146,4 @@ app.component('line-icon', LineIcon)
 await loadAvatarStyle(currentAvatarStyle())
 app.mount('#app')
 blockContextMenu(document)
+guardImeKeys(window)
