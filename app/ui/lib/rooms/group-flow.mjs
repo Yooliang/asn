@@ -1,9 +1,9 @@
-import { INVITE_CARDS_REFUSED, INVITE_CARDS_UNREAD, INVITE_NOTE, MEMBER_REMOVE_TEXT, SEED_DEFAULT, addableAi, aiChoices, buildCreate, cardDefaultsOf, clampSeed, createError, groupErrorText, inviteBody, inviteCardsProblem, inviteCopyFailed, inviteLead, inviteNoteTooLong, inviteView, memberRows, parseInviteInput, previewView, seedPreview, sentCards } from './groups.mjs'
+import { INVITE_CARDS_REFUSED, INVITE_CARDS_UNREAD, INVITE_NOTE, MEMBER_REMOVE_TEXT, SEED_DEFAULT, addableAi, aiChoices, buildCreate, cardDefaultsOf, clampSeed, createError, groupErrorText, inviteBody, inviteCardsProblem, inviteCopyFailed, inviteLead, inviteNoteTooLong, inviteView, isIdTaken, isNotMember, memberRows, newGroupId, parseInviteInput, previewView, seedPreview, sentCards } from './groups.mjs'
 
 export const VIEWS = ['create', 'invite', 'join', 'manage']
 const blank = () => ({
   view: '', busy: false, error: '', note: '',
-  name: '', picks: [], choices: [],
+  name: '', picks: [], choices: [], newId: '', tried: false,
   target: null, seed: SEED_DEFAULT, lead: '', preview: [], step: '', link: null, copied: '', aiNote: '', sentNote: '', askCards: '', execCards: '', cardsNote: '', sentCards: null,
   input: '', code: '', join: null,
   roomId: '', roomName: '', newName: '', members: [], addable: [], host: false, external: false, leaving: false, focusAdd: false, removing: '',
@@ -20,8 +20,7 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
   }
   const close = () => reset()
 
-  // ---------- 建立群組 ----------
-  function openCreate() { reset({ view: 'create', choices: aiChoices(getFriends()) }) }
+  function openCreate() { reset({ view: 'create', choices: aiChoices(getFriends()), newId: newGroupId() }) }
   function togglePick(key) {
     const i = state.picks.indexOf(key)
     if (i >= 0) state.picks.splice(i, 1); else state.picks.push(key)
@@ -30,7 +29,13 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
   const submitCreate = () => guard(async () => {
     const err = createProblem()
     if (err) { state.error = err; return }
-    const r = await api.create(buildCreate(state.name, state.picks))
+    const again = state.tried
+    state.tried = true
+    const r = await api.create(buildCreate(state.name, state.picks, state.newId)).catch(e => {
+      if (isIdTaken(e) && again) return { id: state.newId }
+      if (isIdTaken(e)) Object.assign(state, { newId: newGroupId(), tried: false })
+      throw e
+    })
     const id = r?.id
     await refreshRooms()
     close()
@@ -170,7 +175,7 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     state.note = MEMBER_REMOVE_TEXT.done(m.label)
   })
   const leave = () => guard(async () => {
-    await api.leave(state.roomId)
+    await api.leave(state.roomId).catch(e => { if (!isNotMember(e)) throw e })
     await refreshRooms()
     close()
   })

@@ -141,6 +141,8 @@ mod offline_3201_tests;
 #[cfg(test)]
 mod group_rename_tests;
 #[cfg(test)]
+mod group_create_once_7838_tests;
+#[cfg(test)]
 mod group_cards_5904_tests;
 #[cfg(test)]
 mod group_cards_5961_tests;
