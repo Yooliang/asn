@@ -31,8 +31,12 @@ fn _登入說明只寫程式名_不帶路徑和副檔名() {
 }
 
 fn worker(protocol: &str) -> (Arc<Worker>, tempfile::TempDir) {
+    worker_with(protocol, "x")
+}
+
+fn worker_with(protocol: &str, command: &str) -> (Arc<Worker>, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
-    let cfg = crate::bridge::engines::acp_config::normalize_worker(&serde_json::json!({"name": "Gem", "engine": "acp", "command": "x", "protocol": protocol}), dir.path(), 0).unwrap().0;
+    let cfg = crate::bridge::engines::acp_config::normalize_worker(&serde_json::json!({"name": "Gem", "engine": "acp", "command": command, "protocol": protocol}), dir.path(), 0).unwrap().0;
     let w = Worker::new(WorkerInit {
         cfg: Arc::new(cfg),
         env: Arc::new(crate::bridge::engines::acp_sensitive::env_without_homes()),
@@ -60,4 +64,10 @@ async fn _這一輪出錯_確定沒動手才寫沒有動手做() {
         let want = if idle { "Gem 收到了，但這一輪出錯，沒有動手做：boom".to_string() } else { half_done("Gem", "這一輪出錯：boom。") };
         assert_eq!(w.explain(&e), want, "{protocol} {had_steps}");
     }
+}
+
+#[tokio::test]
+async fn _要登入的說明_真的只寫程式名_沒有路徑() {
+    let (w, _dir) = worker_with("acp", r"C:\Users\a\npm\gemini.cmd");
+    assert_eq!(w.explain(&WorkerError::new("auth", "401")), "Gem 需要登入：帳號登入失效或還沒登入。請登入 gemini，好了再寄一次。（錯誤：401）");
 }
