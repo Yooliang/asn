@@ -4,16 +4,43 @@ import path from 'node:path'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { isMainScript } from '../build/lib/root.mjs'
 import {
-  APP_ID, APP_NAME, CANARY_NAME, INSTALLED_MARK, MODES, assertCiRunner, composeResult, countChats, currentSetupProblems,
-  installCommand, judgeInstall, judgeLaunch, judgeUpgrade, pickPair, summaryMarkdown,
+  APP_ID, APP_NAME, CANARY_NAME, INSTALLED_MARK, MODES, UNINSTALL_BUDGET_MS, assertCiRunner, composeResult, countChats, currentSetupProblems,
+  guardTaskName, installCommand, judgeInstall, judgeLaunch, judgeUninstall, judgeUpgrade, pickPair, summaryMarkdown, uninstallCommand,
 } from './install_check.mjs'
 
 const DEFAULT_REPO = 'Yooliang/asn'
 const INSTALL_TIMEOUT_MS = 300_000
 const MARK_WAIT_MS = 60_000
+const UNINSTALL_TIMEOUT_MS = 60_000
+const GONE_WAIT_MS = 15_000
+const STEP_TIMEOUT_MS = 60_000
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
 export const parseJsonLines = text => String(text).split('\n').map(l => l.trim()).filter(Boolean).map(l => JSON.parse(l))
+
+export async function checkUninstall({ setup, dir, version, deps, now = Date.now }) {
+  const stages = [], startedAt = now()
+  const stage = (id, problems) => stages.push({ id, problems, reportOnly: true })
+  const inBudget = () => { if (now() - startedAt > UNINSTALL_BUDGET_MS) throw new Error('已經花掉太多時間，剩下的不跑，免得拖住發版') }
+  try {
+    for (const [id, mode] of [['uninstallUpdate', 'update'], ['uninstall', 'plain']]) {
+      if (mode === 'plain') {
+        const exitCode = await deps.install({ setup, dir, mode: 'plain', timeoutMs: STEP_TIMEOUT_MS })
+        const problems = judgeInstall({ exitCode, ...(await deps.observe(dir)) }, version)
+        if (problems.length) throw new Error(`更新用的解除安裝之後重裝不起來：${problems.join('；')}`)
+        inBudget()
+      }
+      const planted = await deps.plantCanaries()
+      await deps.plantTask(dir)
+      const before = await deps.traces(dir)
+      const exitCode = await deps.uninstall({ dir, mode })
+      const after = await deps.traces(dir)
+      stage(id, judgeUninstall({ mode, exitCode, before, after, canaries: await deps.readCanaries(planted) }))
+      inBudget()
+    }
+  } catch (e) { stage('uninstallRun', [String(e?.message ?? e)]) }
+  return stages
+}
 
 export async function runInstallCheck({ previous, current, mode, deps }) {
   const stages = []
@@ -51,6 +78,7 @@ export async function runInstallCheck({ previous, current, mode, deps }) {
     ...judgeUpgrade({ canaries, chatsBefore: before.chatCount, chatsAfter: after.chatCount }),
     ...judgeLaunch(after, current.version),
   ])
+  stages.push(...await checkUninstall({ setup: newSetup, dir: upgradeDir, version: current.version, deps }))
   return composeResult(stages)
 }
 
@@ -83,8 +111,8 @@ export function chooseVersions(args, releases, resolve = path.resolve) {
   return { previous: pair.previous, current: { version: args.version, setup: resolve(args.setup) } }
 }
 
-export function powershell(script, run = spawnSync) {
-  const r = run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', timeout: 60_000 })
+export function powershell(script, run = spawnSync, timeout = STEP_TIMEOUT_MS) {
+  const r = run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', timeout })
   if (r.error || r.status !== 0) {
     const why = String(r.error?.message ?? (r.stderr || r.stdout) ?? '').trim().slice(0, 800)
     throw new Error(`PowerShell 執行失敗（結束碼 ${r.status ?? '沒有'}）：${why}`)
@@ -112,6 +140,10 @@ function listFiles(dir) {
 function readVersions(dir) {
   const script = `$exe = Join-Path '${dir}' 'asn.exe'; $v = $null; if (Test-Path $exe) { $v = (Get-Item $exe).VersionInfo.ProductVersion }; $keys = Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq '${APP_NAME}' -or ($_.InstallLocation -and $_.InstallLocation.TrimEnd('\\') -eq '${dir}') } | Select-Object -First 1; [pscustomobject]@{ fileVersion = $v; registryVersion = $(if ($keys) { $keys.DisplayVersion } else { $null }); registryName = $(if ($keys) { $keys.PSChildName } else { $null }) } | ConvertTo-Json -Compress`
   return JSON.parse(powershell(script))
+}
+
+export function tracesScript(dir, task) {
+  return `$dir = '${dir}'; $shell = New-Object -ComObject WScript.Shell; $links = @([Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop') | Where-Object { $_ -and (Test-Path $_) } | ForEach-Object { Get-ChildItem $_ -Filter *.lnk -Recurse -ErrorAction SilentlyContinue } | Where-Object { $_.BaseName -eq '${APP_NAME}' -or $shell.CreateShortcut($_.FullName).TargetPath.StartsWith($dir + '\\', [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { $_.FullName }); $keys = @(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq '${APP_NAME}' } | ForEach-Object { '解除安裝清單的 ' + $_.PSChildName }); if (Test-Path 'HKCU:\\Software\\Classes\\asn') { $keys += 'asn 連結的登記' }; schtasks.exe /Query /TN '${task}' 2>$null | Out-Null; $found = $LASTEXITCODE -eq 0; $global:LASTEXITCODE = 0; [Console]::OutputEncoding = [Text.Encoding]::UTF8; [pscustomobject]@{ shortcuts = $links; registry = $keys; task = $found } | ConvertTo-Json -Compress; exit 0`
 }
 
 function canaryPlaces() {
@@ -160,9 +192,9 @@ export function realDeps({ work, repo, env = process.env }) {
       gh(['release', 'download', rel.tag, '-R', repo, '-p', rel.asset.name, '-D', dir, '--clobber'])
       return path.join(dir, rel.asset.name)
     },
-    async install({ setup, dir, mode }) {
+    async install({ setup, dir, mode, timeoutMs = INSTALL_TIMEOUT_MS }) {
       const cmd = installCommand(setup, dir, mode)
-      const r = spawnSync(cmd.file, cmd.args, { stdio: 'inherit', timeout: INSTALL_TIMEOUT_MS, windowsHide: true })
+      const r = spawnSync(cmd.file, cmd.args, { stdio: 'inherit', timeout: timeoutMs, windowsHide: true })
       if (r.status === 0) await waitForMark(dir)
       stopStrays(dir)
       return r.status ?? 'timeout'
@@ -172,6 +204,22 @@ export function realDeps({ work, repo, env = process.env }) {
       const files = listFiles(dir)
       console.log(`安裝後的狀態（${dir}）：${JSON.stringify({ ...versions, files })}`)
       return { files, fileVersion: versions.fileVersion, registryVersion: versions.registryVersion }
+    },
+    async plantTask(dir) {
+      execFileSync('schtasks.exe', ['/Create', '/TN', guardTaskName(env.USERNAME), '/TR', `${path.join(dir, 'asn.exe')} --guard`, '/SC', 'ONCE', '/SD', '01/01/2099', '/ST', '00:00', '/F'], { stdio: 'inherit', timeout: STEP_TIMEOUT_MS })
+    },
+    async uninstall({ dir, mode }) {
+      const cmd = uninstallCommand(dir, mode)
+      const script = `$p = Start-Process -FilePath '${cmd.file}' -ArgumentList ${cmd.args.map(a => `'${a}'`).join(',')} -Wait -PassThru; Write-Output $p.ExitCode; exit 0`
+      const exitCode = Number(powershell(script, spawnSync, UNINSTALL_TIMEOUT_MS))
+      const deadline = Date.now() + GONE_WAIT_MS
+      while (Date.now() < deadline && fs.existsSync(cmd.file)) await sleep(500)
+      return exitCode
+    },
+    async traces(dir) {
+      const seen = { files: listFiles(dir), ...JSON.parse(powershell(tracesScript(dir, guardTaskName(env.USERNAME)))) }
+      console.log(`解除安裝前後看到的（${dir}）：${JSON.stringify({ ...seen, files: seen.files.length > 20 ? `${seen.files.length} 個檔` : seen.files })}`)
+      return seen
     },
     async launch({ dir, carryFrom = null }) {
       const { runShot } = await import('../app/test/smoke/shots/shot.mjs')
@@ -214,6 +262,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   console.log(md)
   if (env.GITHUB_STEP_SUMMARY) fs.appendFileSync(env.GITHUB_STEP_SUMMARY, `${md}\n`)
   for (const f of result.failures) console.log(`::error::安裝檢查沒過（${f.label}）：${f.problems.join('；')}`)
+  for (const n of result.notes) console.log(`::warning::只報告不擋（${n.label}）：${n.problems.join('；')}`)
   return result.ok ? 0 : 1
 }
 
