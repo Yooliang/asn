@@ -1,6 +1,5 @@
 use super::*;
 
-
 #[tokio::test]
 async fn 時間往回調_沒寄成的告警馬上再寄_新的告警馬上讀到() {
     const H8: u64 = 8 * HOUR;
