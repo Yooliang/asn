@@ -96,3 +96,16 @@ fn _3113_pi_結束後的窗格跟其他夥伴一樣收掉() {
     assert_eq!(kill_panes(&rig.runner), 1);
     assert!(rig.svc.inner.lock().unwrap().sessions.is_empty());
 }
+
+#[test]
+fn _7886_關_pi_的窗格不推回去_換了終端服務以後舊列收掉_面板開的留著() {
+    let rig = fixed_rig();
+    let (id, _) = rig.svc.start_pi(Path::new(&rig.cwd), &pi_argv(), &pi_env()).unwrap();
+    rig.svc.stop_partner(&id).unwrap();
+    assert!(rig.svc.inner.lock().unwrap().sessions.is_empty());
+    rig.svc.start_pi(Path::new(&rig.cwd), &pi_argv(), &pi_env()).unwrap();
+    let (panel, _) = rig.svc.start_pi(Path::new(&rig.cwd), &pi_argv(), &[("PATH".to_string(), "C:/bin".to_string())].into()).unwrap();
+    let dir = rig.svc.dir().unwrap();
+    assert_eq!(rig.svc.sweep_missing(&dir, Some((MUX_PID + 1, 9_999)), false), 1);
+    assert_eq!(rig.svc.inner.lock().unwrap().sessions.iter().map(|s| s.id.clone()).collect::<Vec<_>>(), [panel]);
+}

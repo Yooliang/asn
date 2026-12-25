@@ -155,3 +155,13 @@ fn _3113_pi_開窗時把名字記到分頁標題() {
     assert!(open.contains("..super::open_wait::pi_extra(env) };"), "經 pi 開窗要記名字");
     assert_eq!(open.matches("&extra).inspect(|(id, _)| self.note_opened(id))").count(), 2, "經 pi 開窗與夥伴視窗都要記時間");
 }
+
+#[test]
+fn _7886_終端服務裡的_pi_認得是_asn_開的窗格() {
+    let (_d, mut svc) = service();
+    add_row(&svc, "1", "pi", "", "小皮", Some("aaaa"));
+    svc.set_use_mux(true);
+    let os = tree("aaaa", &PI_UNDER_CMD);
+    assert_eq!(svc.mux_row_of_process(&os, 301).as_deref(), Some("1"));
+    assert_eq!(svc.mux_row_of_process(&tree("zzzz", &PI_UNDER_CMD), 301), None);
+}
