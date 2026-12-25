@@ -185,9 +185,7 @@ impl Tracker {
             }
             if track.id.is_some() && now_ms >= track.next_try_ms {
                 track.id = None;
-                if name.starts_with(WINDOW_KEY) {
-                    track.sends = 1;
-                }
+                track.sends = if name.starts_with(WINDOW_KEY) { 1 } else { track.sends };
             }
             if track.id.is_none() && track.sends < MAX_SENDS && now_ms >= track.next_try_ms {
                 out.push(Action::Create { name: name.clone(), hash: hash.clone() });
