@@ -22,6 +22,9 @@ import { installBanner, installNoticeD } from '../../lib/notice/notify-sinks.mjs
 import { pendingHandover } from '../../lib/launch/open-wait.mjs'
 import { setForgetter } from '../../lib/partner/archive.mjs'
 import { AsnAskBox } from '../../parts/ask-box.mjs'
+import { AsnDropHint } from '../../parts/drop-hint.mjs'
+import { createPaneDrop } from '../../lib/chat/file-drop.mjs'
+import { pageResult } from '../../lib/notice/notify.mjs'
 import { pageNetwork, pageScreen, windowScreen } from '../../shells/page-screen.mjs'
 import { caps } from '../../shells/current-shell.mjs'
 import { transportsFor } from '../../shells/transports.mjs'
@@ -107,7 +110,7 @@ const app = createApp({
       const token = `${Date.now().toString(36)}-${++attachSeq}`
       let off = () => {}, timer = null, over = false
       const finish = r => { if (over) return; over = true; clearTimeout(timer); off(); if (typeof done === 'function') done(r) }
-      off = eventHub.subscribe('asn:attach-done', r => { if (r?.token === token) finish({ ok: r.ok !== false, error: r.error ?? '' }) })
+      off = eventHub.subscribe('asn:attach-done', r => { if (r?.token === token) finish({ ok: r.ok !== false, error: r.error ?? '', ...(r.noted === true ? { noted: true } : {}) }) })
       timer = setTimeout(() => finish({ ok: false, error: '等太久沒有結果，請看對話裡有沒有出現' }), 170_000)
       try { await eventHub.readyFor(['asn:attach-done']) } catch (e) { console.warn(`[ASN] 事件 asn:attach-done 沒掛好，照送（聽不到就只能等逾時）：${e?.message ?? e}`) }
       if (over) return
@@ -121,8 +124,10 @@ const app = createApp({
       selfNode: () => selfNode.value, signedIn: () => snap.value?.signedIn === true, screen: paneScreen, pane: () => paneEl.value,
       local: { offer: deskAskApi?.partnerAskOffer ?? (async () => null), choose: deskAskApi?.partnerAskChoose ?? (async () => null) }, remote: permAskApi, ops: chatBarApi, say: barRecord, hub: eventHub,
     })
+    const fileDrop = createPaneDrop({ target: window, shown: () => f.value, paneOf: () => paneEl.value, fail: text => pageResult(text, 'fail') })
     return {
       ...deskAsk,
+      fileDrop: fileDrop.state,
       ...roomCardBridge({ hub: eventHub, id, emit, ref }),
       paneScreen,
       ...splitPane({ id, remoteView, hub: eventHub, emit, snap: () => snap.value, bar: () => paneEl.value?.abEl, computed }), remoteInputApi,
@@ -144,6 +149,7 @@ const app = createApp({
 })
 app.component('chat-pane', ChatPane)
 app.component('asn-ask-box', AsnAskBox)
+app.component('AsnDropHint', AsnDropHint)
 installBanner(app)
 app.component('line-icon', LineIcon)
 await loadAvatarStyle(currentAvatarStyle())

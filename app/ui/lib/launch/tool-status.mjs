@@ -12,16 +12,13 @@ export const TOOL_STATUS_TEXT = Object.freeze({
   latestUnknown: '暫時查不到',
   loginUnknown: '登入狀態查不到',
   checking: '檢查中…',
+  detectUnknown: '暫時查不到，請按「重新檢查」。',
 })
 
-/** 已登入幾家（pi 可以同時登入好幾家；只有一家或不適用就只寫「已登入」） */
+export const notInstalledText = (hint, checking) => hint || (checking ? TOOL_STATUS_TEXT.checking : TOOL_STATUS_TEXT.detectUnknown)
+
 const loggedInText = n => (n > 1 ? `${SHORT_TEXT[STATE.LOGGED_IN]} ${n} 家` : SHORT_TEXT[STATE.LOGGED_IN])
 
-/**
- * 一列的「最新版」與「登入」兩格。
- * status：後端 ai_cli_status 的一列（沒有＝還沒回來或這台沒有這個指令）；loading：正在查
- * → { latest: { kind: 'ok'|'behind'|'unknown'|'wait', text }, login: { kind: 'in'|'out'|'unknown'|'wait', text } }
- */
 export function toolStatusView(status, loading = false) {
   if (!status) {
     const w = loading ? { kind: 'wait', text: TOOL_STATUS_TEXT.checking } : null
