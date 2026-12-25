@@ -75,6 +75,6 @@ test('#6827 兩個外殼都接上：合併分頁與分開視窗都把讀不到�
   assert.match(js, /roomRetry: \(\) => emit\('asn:cmd', \{ op: 'room-retry', id \}\)/)
   assert.match(src('ui/pages/list/core-roster.mjs'), /unreadable: hub\.st\.readErr\[roomIdOf\(id\)\] \?\? ''/)
   const open = src('ui/pages/list/chat-open.mjs')
-  assert.match(open, /c\.op === 'room-retry'\) await retryRoom\(c\.id\)/)
-  assert.match(open, /export async function retryRoom\(id\) \{\n  if \(!isRoomChat\(id\)\) return core\.syncHistory\(id, \{ force: true \}\)\n  await hub\.read\(roomIdOf\(id\), \{ force: true \}\)\n  pushLog\(id\)/)
+  assert.match(open, /c\.op === 'room-retry'\) \{ if \(isRoomChat\(c\.id\)\) await retryRoom\(c\.id\) \}/)
+  assert.match(open, /export async function retryRoom\(id\) \{\n  await hub\.read\(roomIdOf\(id\), \{ force: true \}\)\n  pushLog\(id\)/)
 })

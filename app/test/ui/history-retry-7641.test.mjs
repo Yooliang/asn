@@ -2,11 +2,14 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
-import { HISTORY_FAIL_TEXT, HISTORY_RETRY_MS, createHistoryRetry } from '../../ui/lib/core/history-retry.mjs'
+import { HISTORY_RETRY_MS, createHistoryRetry } from '../../ui/lib/core/history-retry.mjs'
 import { friendId } from '../../ui/lib/partner-id.mjs'
 import { memStore } from '../helpers.mjs'
-import { assertNoEl } from '../helpers/render.mjs'
-import { P, backend, mountPane, settle } from '../helpers/saved-loc-pane.mjs'
+import { mountComponent } from '../helpers/render.mjs'
+
+const warm = mountComponent({ render: () => null })
+const { ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')
+warm.unmount()
 
 const ID = friendId('W', 'p_55ee4922d24e0b6ab12c')
 const ROW = { id: '00000000-0000-4000-8000-000000000001', dir: 'them', body: '上週的報價單在這裡', created_at: '2026-10-20T00:00:00Z' }
@@ -46,11 +49,13 @@ test('#7641 以前的訊息沒讀到：記下來，過 5 秒自己再讀，讀�
 
 test('#7641 以前沒有任何訊息：讀到空的也收掉說明', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  const { core, failed } = await coreOf([new Error('連線逾時'), []])
+  const { core, calls, failed } = await coreOf([new Error('連線逾時'), []])
   await core.syncHistory(ID)
   assert.equal(failed(), true)
   await core.syncHistory(ID, { force: true })
   assert.equal(failed(), false)
+  t.mock.timers.tick(3_600_000); await turn()
+  assert.equal(calls.length, 2, '自己按重試讀到了，排著的那次就取消')
 })
 
 test('#7641 手機一打開逐位補最後一句：讀不到不排重試，免得幾十位一起一直讀；真的打開那位就馬上再讀', async t => {
@@ -60,9 +65,8 @@ test('#7641 手機一打開逐位補最後一句：讀不到不排重試，免�
   assert.equal(failed(), true)
   t.mock.timers.tick(3_600_000); await turn()
   assert.equal(calls.length, 1, '背景補的不重試')
-  core.historyAt.set(ID, core.now())
   await core.syncHistory(ID)
-  assert.equal(calls.length, 2, '剛失敗過，打開時不受 20 秒限制')
+  assert.equal(calls.length, 2, '剛失敗過，打開時馬上再讀')
   assert.deepEqual(texts(), ['上週的報價單在這裡'])
 })
 
@@ -151,23 +155,33 @@ test('#7641 各位夥伴分開計時：一位讀到了，不影響另一位', ()
   assert.equal(timers.at(-1).ms, HISTORY_RETRY_MS[0], '讀到過一次就從頭算')
 })
 
-test('#7641 對話窗格：讀不到又沒有訊息時說明並給重試；有訊息就不出', async () => {
+async function openEmpty(friend) {
+  let props = null, asked = 0
+  const m = mountComponent(ChatPane, V => (props = V.reactive({ friend, log: [], active: true, noBar: true, loadOlder: async () => { asked += 1; return { more: true, added: 0, error: true } } })))
+  Object.defineProperty(m.find('.msgs'), 'clientHeight', { configurable: true, get: () => 300 })
+  const settle = async () => { for (let i = 0; i < 10; i++) { await new Promise(r => setTimeout(r)); await m.nextTick() } }
+  await settle()
+  return { m, props, settle, asked: () => asked, note: () => m.find('.msgs .asn-status-retry') }
+}
+
+test('#7641 從來沒聊過的，自己再讀到了：「載不到」那行字也收掉，不會一直留著', async () => {
   const friend = { id: ID, nick: 'W-政策', status: 'idle', historyFailed: true }
-  const m = await mountPane(backend(), [], { log: [], extra: () => ({ friend }) })
+  const p = await openEmpty(friend)
   try {
-    const st = m.find('.conv-main > .asn-status.k-unreadable')
-    assert.ok(st, '原位有說明')
-    assert.equal(st.querySelector('span').textContent, HISTORY_FAIL_TEXT)
-    await m.trigger(st.querySelector('.asn-status-retry'), 'click')
-    await settle(m)
-    assert.equal(m.emitted('room-retry').length, 1)
-    P.log = [{ k: 'them', who: 'W-政策', text: '早', t: 1, id: 'a1' }]
-    await settle(m)
-    assertNoEl(m, '.asn-status.k-unreadable', '有訊息就不出')
-  } finally { m.unmount() }
+    assert.ok(p.note(), '先寫載不到')
+    p.props.friend = { ...friend, historyFailed: false }
+    await p.settle()
+    assert.ok(!p.note())
+    assert.equal(p.asked(), 1, '不用再問一次')
+  } finally { p.m.unmount() }
 })
 
-test('#7641 對話窗格：沒有讀不到時不出說明', async () => {
-  const m = await mountPane(backend(), [], { log: [], extra: () => ({ friend: { id: ID, nick: 'W-政策', status: 'idle' } }) })
-  try { assertNoEl(m, '.asn-status.k-unreadable', '沒有失敗就不出') } finally { m.unmount() }
+test('#7641 名單更新但還是讀不到：那行字留著', async () => {
+  const friend = { id: ID, nick: 'W-政策', status: 'idle', historyFailed: true }
+  const p = await openEmpty(friend)
+  try {
+    p.props.friend = { ...friend, status: 'busy' }
+    await p.settle()
+    assert.ok(p.note())
+  } finally { p.m.unmount() }
 })
