@@ -23,15 +23,16 @@ function setup() {
   return { flow, s: flow.state, opened, done, rooms, answer, refreshed: () => refreshed, atRefresh: fn => { onRefresh = fn } }
 }
 const shot = s => JSON.parse(JSON.stringify(s))
+const openAgreed = async (t, id) => { await t.flow.openInvite(invite(id)); t.s.consent = true }
 async function other(t) {
   t.flow.close()
-  await t.flow.openInvite(invite('乙'))
+  await openAgreed(t, '乙')
   return shot(t.s)
 }
 
 test('#7881 甲的邀請連結晚回來：不跑進乙的邀請視窗', async () => {
   const t = setup()
-  await t.flow.openInvite(invite('甲'))
+  await openAgreed(t, '甲')
   void t.flow.confirmInvite()
   const now = await other(t)
   await t.answer({ id: 'i1', code: 'AbCdEf0123456789_-xyz' })
@@ -66,7 +67,7 @@ test('#7881 已經在群組裡：重抓清單的時候關掉視窗，就不跳�
 
 test('#7881 甲的張數被後台退回：說明不寫在乙的邀請視窗', async () => {
   const t = setup()
-  await t.flow.openInvite(invite('甲'))
+  await openAgreed(t, '甲')
   t.s.askCards = 3
   void t.flow.confirmInvite()
   const now = await other(t)
@@ -87,7 +88,7 @@ test('#7881 先查甲再查乙：甲的內容晚回來不蓋掉乙，加入的�
 
 test('#7881 撤銷、改名、帶進來、移出、開關晚回來（成功或失敗）：後來的視窗一個字都不變', async () => {
   const starts = {
-    撤銷: async t => { await t.flow.openInvite(invite('甲')); void t.flow.confirmInvite(); await t.answer({ id: 'i1', code: 'AbCdEf0123456789_-xyz' }); void t.flow.revokeInvite() },
+    撤銷: async t => { await openAgreed(t, '甲'); void t.flow.confirmInvite(); await t.answer({ id: 'i1', code: 'AbCdEf0123456789_-xyz' }); void t.flow.revokeInvite() },
     改名: t => { t.flow.openManage('甲'); t.s.newName = '改了'; void t.flow.rename() },
     帶進來: t => { t.flow.openManage('甲'); void t.flow.addAi('T~報表') },
     移出夥伴: t => { t.flow.openManage('甲'); void t.flow.removeAi('T~財務') },
