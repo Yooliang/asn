@@ -18,7 +18,7 @@ impl Core {
     /// 視窗主動寄信（代寄）：寄件人是這個視窗
     pub(super) async fn send_new(&mut self, from: &str, h: &SendHead) {
         if h.body.is_empty() {
-            self.log.line(&format!("new mail from {from} to {} dropped: empty body", h.to_node));
+            self.tell_empty(from, h);
             return;
         }
         let to = Self::node_agent(&h.to_node, h.to_agent.as_deref().unwrap_or(""));
@@ -42,6 +42,12 @@ impl Core {
                 }
             }
         }
+    }
+
+    fn tell_empty(&mut self, from: &str, h: &SendHead) {
+        let to = Self::node_agent(&h.to_node, h.to_agent.as_deref().unwrap_or(""));
+        self.log.line(&format!("mail from {from} to {to} not sent: empty body"));
+        self.tell_window(self.partner_at(from).as_ref(), &format!("[收發室] 你寄給 {to} 的信沒有寄出去：只有第一行抬頭，沒有內文。內文寫在抬頭下面，再傳一次。（這是系統通知，不用回覆。）"));
     }
 
     pub(super) fn refuse_send(&mut self, from: &str, h: &SendHead) {
@@ -187,10 +193,12 @@ impl Core {
                     self.refuse_send(from, h);
                     return;
                 }
-                mail_id = Some(re.clone());
-                if !h.body.is_empty() {
-                    text = h.body.clone();
+                if h.body.is_empty() {
+                    self.tell_empty(from, h);
+                    return;
                 }
+                mail_id = Some(re.clone());
+                text = h.body.clone();
                 expects = Some(h.reply.as_deref() == Some("yes"));
             }
         }
