@@ -145,7 +145,9 @@ async fn _5162_pi_做到一半收發室重開_不重給_沒開著時做完的補
     d.pull(T0 + MIN).await;
     d.h.core.tick(T0 + MIN + 1).await;
     assert_eq!((d.spool().is_none(), d.acked()), (true, json!(0)));
-    std::fs::remove_file(d.h.work.path().join("typed-mails.json")).unwrap();
+    for file in ["typed-mails.json", "pending.json"] {
+        std::fs::remove_file(d.h.work.path().join(file)).unwrap();
+    }
     let mut d = d.rebooted(T0 + 2 * MIN).await;
     d.pull(T0 + 2 * MIN).await;
     assert!(d.spool().is_none(), "本機的紀錄沒了，看收據也知道已經交過");
