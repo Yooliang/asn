@@ -183,6 +183,29 @@ test('群組樞紐：讀群組記下給自己的請求，挑出要跳的那一�
   assert.equal(hub.cardViewOf('沒有這個群組'), null)
 })
 
+test('群組樞紐：關掉視窗的那一筆，定時更新時不再跳；再打開這個群組就回來，別的群組打開不影響', async () => {
+  const { hub } = await ready()
+  hub.skipCard(ROOM, REQ.id)
+  await hub.read(ROOM, { force: true })
+  assert.equal(hub.cardViewOf(ROOM), null)
+  await hub.open('別的群組')
+  assert.equal(hub.cardViewOf(ROOM), null)
+  await hub.open(ROOM)
+  assert.equal(hub.cardViewOf(ROOM).request.id, REQ.id)
+})
+
+test('群組樞紐：已失效、已送出的請求按過就不回來，再打開群組也一樣', async () => {
+  const dead = await ready({ keep: true, fail: { error: new Error('group_card_submit HTTP 409 ai_left') } })
+  await quiet(async () => assert.equal(await dead.hub.cardSubmit(ROOM, REQ.id, true), false))
+  dead.hub.skipCard(ROOM, REQ.id)
+  await dead.hub.open(ROOM)
+  assert.equal(dead.hub.cardViewOf(ROOM), null)
+  const sent = await ready({ keep: true })
+  assert.equal(await sent.hub.cardSubmit(ROOM, REQ.id, false), true)
+  await sent.hub.open(ROOM)
+  assert.equal(sent.hub.cardViewOf(ROOM), null)
+})
+
 test('群組樞紐：送出打 group_card_submit；成功後就算後台慢一拍還列著，也不再跳', async () => {
   const { hub, calls } = await ready({ keep: true })
   assert.equal(await hub.cardSubmit(ROOM, REQ.id, true), true)

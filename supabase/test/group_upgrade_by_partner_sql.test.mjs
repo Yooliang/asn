@@ -138,8 +138,8 @@ test('發出邀請後那位夥伴的名字被收掉：接受時說找不到，�
 
 test('rollback 換回套用前的那三份，欄位也拿掉', { skip }, async () => {
   const db = await boot()
-  await db.exec(fs.readFileSync(new URL('../rollback/20261224488000_group_upgrade_by_partner_down.sql', import.meta.url), 'utf8'))
-  for (const [fn, f] of [['relay.group_build_upgrade', '20261023170200_groups_p1a_actions.sql'], ['public.asn_relay_group_invite_create', '20261222100000_invite_cards.sql'], ['public.asn_relay_group_invite_accept', '20261222100000_invite_cards.sql']]) {
+  await db.exec(fs.readFileSync(new URL('../rollback/20261226488000_group_upgrade_by_partner_down.sql', import.meta.url), 'utf8'))
+  for (const [fn, f] of [['relay.group_build_upgrade', '20261023170200_groups_p1a_actions.sql'], ['public.asn_relay_group_invite_create', '20261225090000_invite_limit_words.sql'], ['public.asn_relay_group_invite_accept', '20261225090000_invite_limit_words.sql']]) {
     const was = read(f).split(`function ${fn}(`)[1].split('$function$')[1].replace(/ *--[^\n]*/g, '')
     assert.equal((await db.query(`select prosrc from pg_proc where proname = $1`, [fn.split('.')[1]])).rows[0].prosrc, was, fn)
   }

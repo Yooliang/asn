@@ -144,10 +144,9 @@ test('list.js 第一批：已搬的設定頁指令不再直接 invoke、走具�
     'tts_voices', 'stt_status', 'voice_cfg_']
   for (const c of moved) assert.ok(!s.includes(`'${c}`), `${c} 還在 list.js 直接呼叫`)
   assert.ok(!/invoke\('set_close_to_tray'/.test(s), 'set_close_to_tray 還在 list.js 直接呼叫')
-  for (const api of ['settingsApi.setFrame(', 'settingsApi.setCloseToTray(', 'bridgeApi.takeover()', 'updateApi.check()', 'autostartApi.set(on)', 'voiceApi.cfgSet(next)']) assert.ok(s.includes(api), api)
+  for (const api of ['settingsApi.setFrame(', 'settingsApi.setCloseToTray(', 'bridgeApi.takeover()', 'updateApi.check()', 'autostartApi.set(on)', 'saveVoicePatch(voiceApi, patch)']) assert.ok(s.includes(api), api)
 })
 
-// ---- ⑧：list.js 第二批（視窗開關、版面、啟動／--shot 截圖）的出口：指令名與參數形狀不變 ----
 test('視窗與啟動截圖出口：指令名與參數形狀不變', async () => {
   const calls = []
   const m = await load(async (cmd, args) => { calls.push([cmd, args]); return null })

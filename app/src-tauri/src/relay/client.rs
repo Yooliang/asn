@@ -1,9 +1,9 @@
-//! Relay：建構、在線與推播回報、設定結果回報、簽章呼叫與底層請求。
 use super::*;
+use crate::link_uplink::Answer;
 
-/// 關閉時回報離線的請求逾時
+const CALL_TIMEOUT: Duration = Duration::from_secs(20);
+
 pub(super) const OFFLINE_REQUEST_TIMEOUT: Duration = Duration::from_secs(3);
-/// 請求逾時之外多給的寬限：連線失敗的重試、卡住的工作都不准拖住關閉（#3201）
 pub(super) const OFFLINE_GRACE: Duration = Duration::from_secs(2);
 
 impl Relay {
@@ -328,22 +328,43 @@ impl Relay {
     }
 
     pub async fn api(&self, action: &str, body: Option<Value>) -> Result<Value, String> {
-        self.api_with(action, body, Duration::from_secs(20)).await
+        self.api_with(action, body, CALL_TIMEOUT).await
     }
 
     pub async fn api_with(&self, action: &str, body: Option<Value>, timeout: Duration) -> Result<Value, String> {
-        self.api_inner(action, body, timeout, None).await
+        self.api_inner(action, body, timeout, None, false).await
     }
 
-    /// 本人簽章版：另外帶登入憑證（標頭 x-asn-user，值是 Bearer 憑證）。**只有 ASN 視窗的寄信指令會用**；
-    /// 橋、asn-cli 一律走 api／api_with（不帶憑證）。憑證不進 log、不進錯誤訊息。
     pub async fn api_signed(&self, action: &str, body: Option<Value>, token: Option<&str>) -> Result<Value, String> {
-        self.api_inner(action, body, Duration::from_secs(20), token).await
+        self.api_inner(action, body, CALL_TIMEOUT, token, false).await
     }
 
-    /// 不把非 2xx 當錯誤：回（HTTP 狀態碼, 回應 JSON）。給需要後台中文說明（detail、field）的指令用（asn-cli site）。
-    /// 只有連線失敗才回 Err；錯誤訊息只含動作名，不含金鑰。
+    pub async fn api_resend(&self, action: &str, body: Option<Value>, token: Option<&str>) -> Result<Value, String> {
+        self.api_inner(action, body, CALL_TIMEOUT, token.filter(|t| !t.is_empty()), true).await
+    }
+
+    pub fn send_backoff_ms(&self) -> &'static [u64] {
+        self.connect_retry_ms
+    }
+
+    async fn by_link(&self, action: &str, body: Option<&Value>, timeout: Duration, user_token: Option<&str>) -> Option<Result<(u16, Value), String>> {
+        let name = action.split('&').next().unwrap_or(action);
+        match self.link.door.ask(action, body, user_token, timeout).await {
+            Answer::Https => None,
+            Answer::Lost => Some(Err(crate::err_code::connect_failed(name, crate::err_code::TIMED_OUT))),
+            Answer::Done(status, v) => {
+                if status >= 500 {
+                    self.log_server_error(name, status, 1, &v.to_string());
+                }
+                Some(Ok((status, v)))
+            }
+        }
+    }
+
     pub async fn api_status(&self, action: &str, body: Value) -> Result<(u16, Value), String> {
+        if let Some(done) = self.by_link(action, Some(&body), CALL_TIMEOUT, None).await {
+            return done;
+        }
         self.call_with_key(&self.key(), action, Some(body)).await
     }
 
@@ -392,7 +413,7 @@ impl Relay {
                 Some(b) => self.client.post(&url).json(b),
                 None => self.client.get(&url),
             };
-            let res = match req.header("x-relay-key", key).timeout(Duration::from_secs(20)).send().await {
+            let res = match req.header("x-relay-key", key).timeout(CALL_TIMEOUT).send().await {
                 Ok(r) => r,
                 Err(e) => {
                     if (e.is_connect() || e.is_timeout()) && self.entry_resend(&url, name, None, "", e.is_connect(), &mut switched) {
@@ -414,9 +435,14 @@ impl Relay {
         Ok((status, serde_json::from_str(&text).unwrap_or(Value::Null)))
     }
 
-    pub(super) async fn api_inner(&self, action: &str, body: Option<Value>, timeout: Duration, user_token: Option<&str>) -> Result<Value, String> {
+    pub(super) async fn api_inner(&self, action: &str, body: Option<Value>, timeout: Duration, user_token: Option<&str>, resend: bool) -> Result<Value, String> {
         let name = action.split('&').next().unwrap_or(action);
-        let (body, idem) = with_client_id(name, body);
+        let (body, keyed) = with_client_id(name, body, self.link.door.is_open());
+        let idem = keyed || resend;
+        if let Some(done) = self.by_link(action, body.as_ref(), timeout, user_token).await {
+            let (status, v) = done?;
+            return api_result(name, status, v);
+        }
         let mut attempt = 0;
         let mut gw_attempt = 0;
         let mut switched = false;
@@ -462,13 +488,10 @@ impl Relay {
                     };
                     match text_res {
                         Ok(t) => break (status, t),
-                        // 回應讀到一半斷了：後台可能已經寄出。有 client_id 就重送同一個，後台回第一次那封的 id
                         Err(_) if idem && wait.is_some() => {
                             tokio::time::sleep(Duration::from_millis(wait.unwrap_or(0))).await;
                             attempt += 1;
                         }
-                        // 重試用盡仍讀不到回應：帶 client_id 的寄信不能當成功（後台有沒有收下不知道），回暫時性錯誤，
-                        // 由呼叫端用同一個 client_id 再寄（後台去重）。其餘動作維持原行為
                         Err(_) if idem => return Err(crate::err_code::connect_failed(name, crate::err_code::READ_BROKEN)),
                         Err(_) => break (status, String::new()),
                     }
@@ -481,18 +504,7 @@ impl Relay {
                 Err(e) => return Err(crate::err_code::connect_failed(name, &net_err(e))),
             }
         };
-        let data: Option<Value> = serde_json::from_str(&text).ok();
-        if !status.is_success() {
-            let err = data.as_ref().and_then(|d| d.get("error")).and_then(Value::as_str).unwrap_or("");
-            // 後台有分範圍的錯誤（例如附件額度的 scope）：接在代碼後面「代碼:範圍」，其餘錯誤照舊
-            let scope = data.as_ref().and_then(|d| d.get("scope")).and_then(Value::as_str).filter(|s| !s.is_empty() && !err.is_empty());
-            let err = match scope {
-                Some(s) => format!("{err}:{s}"),
-                None => err.to_string(),
-            };
-            return Err(format!("{name} HTTP {} {err}", status.as_u16()).trim().to_string());
-        }
-        Ok(data.unwrap_or(Value::Null))
+        api_result(name, status.as_u16(), serde_json::from_str(&text).unwrap_or(Value::Null))
     }
 
     pub async fn api_bytes(&self, action: &str, body: Value, max: usize, timeout: Duration) -> Result<(Vec<u8>, String), String> {
@@ -514,4 +526,16 @@ impl Relay {
         }
         Ok((bytes.to_vec(), mime))
     }
+}
+
+fn api_result(action: &str, status: u16, data: Value) -> Result<Value, String> {
+    if (200..300).contains(&status) {
+        return Ok(data);
+    }
+    let err = data.get("error").and_then(Value::as_str).unwrap_or("");
+    let err = match data.get("scope").and_then(Value::as_str).filter(|s| !s.is_empty() && !err.is_empty()) {
+        Some(scope) => format!("{err}:{scope}"),
+        None => err.to_string(),
+    };
+    Err(format!("{action} HTTP {status} {err}").trim().to_string())
 }

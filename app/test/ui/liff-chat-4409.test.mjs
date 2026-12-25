@@ -8,7 +8,8 @@ import { createLiffHost } from '../../ui/lib/liff/liff-host.mjs'
 import { LIFF_TEXT } from '../../ui/lib/liff/liff-login.mjs'
 import { createBackend, signedOutError } from '../../ui/lib/web/web-backend.mjs'
 import { WEB_UNSUPPORTED_CODE } from '../../ui/lib/web/web-errors.mjs'
-import { ROOM_POLL_MS } from '../../ui/lib/mobile/mobile-rooms.mjs'
+import { ROOM_POLL_MS, roomLog } from '../../ui/lib/mobile/mobile-rooms.mjs'
+import { autoAvatarDataUrl } from '../../ui/lib/avatar/avatar.mjs'
 
 const BASE = 'https://relay.example/functions/v1/relay'
 const REQ = '11111111-2222-4333-8444-555555555555'
@@ -81,7 +82,9 @@ test('#4409 對話頁：發言用本人身分打 room_post，送完重讀；失�
   await w.app.open(liffRoute('/c/r1'))
   assert.equal(await w.app.send('收到', { replySeq: 2 }), true)
   const post = w.seen.find(s => s.action === 'room_post')
-  assert.deepEqual(post.body, { room: 'r1', body: '收到', reply_to: 2 })
+  const { client_id, ...sent } = post.body
+  assert.deepEqual(sent, { room: 'r1', body: '收到', reply_to: 2 })
+  assert.match(client_id, /^[0-9a-f-]{36}$/)
   assert.equal(w.app.roomView().bar, null)
   assert.equal(await w.app.send('再一次'), false)
   const v = w.app.roomView()
@@ -114,7 +117,9 @@ test('#4409 對話頁：傳照片走附件上傳再用本人身分發言；失�
     assert.deepEqual(actions(w).slice(2, 5), ['attach_init', 'attach_commit', 'room_post'])
     assert.deepEqual(puts, ['https://relay.example/storage/v1/upload/x'])
     const post = w.seen.find(s => s.action === 'room_post')
-    assert.deepEqual(post.body, { room: 'r1', body: post.body.body, attachment_ids: [ATT] })
+    const { client_id, ...sent } = post.body
+    assert.deepEqual(sent, { room: 'r1', body: post.body.body, attachment_ids: [ATT] })
+    assert.match(client_id, /^[0-9a-f-]{36}$/)
     assert.equal(await w.app.attach({ kind: 'image', name: 'a.webp', data: '' }, '', r => done.push(r)), false)
     assert.equal(done[1].ok, false)
     assert.match(w.app.roomView().bar.text, /^沒有傳出去：/)
@@ -156,6 +161,9 @@ test('#4409 對話頁：AI 要執行時跳出執行卡送出畫面；送出打 g
   await s.app.open(liffRoute('/c/r1'))
   s.app.cardSkip(REQ)
   assert.equal(s.app.roomView().card, null)
+  await s.app.open({ kind: 'list' })
+  await s.app.open(liffRoute('/c/r1'))
+  assert.equal(s.app.roomView().card.request.id, REQ, '關掉後再進來會再問一次')
   assert.ok(!actions(s).includes('group_card_submit'))
 })
 
@@ -220,7 +228,7 @@ test('#4409 對話頁畫面：用共用的對話窗格（手機窄版、Enter �
   assert.match(tpl, /@group-card-submit=/)
   assert.match(tpl, /:op-note="room\.bar"/)
   assert.doesNotMatch(tpl, /show-back|@back=/)
-  assert.match(ui('pages/liff/liff.js'), /parts: \{ 'chat-pane': ChatPane \}/)
+  assert.match(ui('pages/liff/liff.js'), /parts: LIFF_PARTS/)
   const html = ui('pages/liff/liff.html')
   for (const css of ['parts/style-shell.css', 'parts/style-chat-media.css', 'themes/base/mobile.css']) assert.ok(html.includes(`href="../../${css}"`), css)
   assert.match(html, /<link id="narrow-phone-css" rel="stylesheet" href="\.\.\/\.\.\/themes\/base\/mobile\.css" media="not all">/)
@@ -371,4 +379,14 @@ test('#4409 對話頁：讀訊息失敗後，就算沒有新訊息，下一輪�
   await w.app.poll.tick()
   assert.deepEqual(actions(w).slice(n), ['room_list', 'room_read'])
   assert.equal(w.app.roomView().bar, null)
+})
+
+test('#7548 自己說的話旁邊有大頭貼，跟別人看到我的是同一張', async () => {
+  const w = world({ room_list: { body: { rooms: [room()] } }, room_read: { body: { messages: MSGS } } })
+  await w.app.open(liffRoute('/c/r1'))
+  const seenByOthers = roomLog([{ ...MSGS[0], relation: 'member' }], [], [])[0].av
+  const { meAv } = w.app.roomView()
+  assert.match(meAv, /^data:image\/svg\+xml/)
+  assert.equal(meAv, autoAvatarDataUrl(seenByOthers))
+  assert.match(ui('lib/liff/liff-app.mjs'), /:me-av="room\.meAv"/)
 })

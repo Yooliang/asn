@@ -17,6 +17,7 @@ on:
       - 'supabase/test/**'
       - 'supabase/tools/**'
       - 'ci/run-root-tests.mjs'
+      - 'supabase/functions/_shared/action_retry.json'
       - 'supabase/functions/_shared/asn_presence.ts'
       - 'supabase/functions/_shared/card_quota.ts'
       - 'supabase/functions/_shared/groups.ts'
@@ -45,7 +46,7 @@ concurrency:
 
 jobs:
   scope:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -86,7 +87,7 @@ jobs:
               if [ "$core" = true ]; then if [[ "$HEAD_REF" == pack/* ]] || ! rusted="$(printf '%s\n' "$files" | env -u GH_TOKEN node ci/scope.mjs --rust)" || [ "$rusted" != rust=false ]; then rust=true; fi; fi
               if printf '%s\n' "$files" | grep -Ev '^app/src-tauri/gen/android/' | grep -Eq '^(app/src-tauri/|build/|ci/retry-external\.sh$|ci/rust-dead-code\.mjs$|app/test/golden/rust-dead-code-baseline-windows\.json$|\.github/workflows/asn-linux-build\.yml$)'; then win=true; fi
               if printf '%s\n' "$files" | grep -Eq '^(app/src-tauri/gen/android/|app/src-tauri/(Cargo\.toml|Cargo\.lock|build\.rs|tauri[^/]*\.json)$|\.github/workflows/asn-linux-build\.yml$)'; then adr=true; fi
-              if printf '%s\n' "$files" | grep -Eq '^(app/test/(helpers/tmp-dir\.mjs|golden/op-note-3163\.json)$|docs/(通知種類|design/USAGE-VENDORS)\.md$|release/(asn_cli|github_release|migration_risk|site_record_platforms|tmp_dir)\.mjs$|build/lib/root\.mjs$|ci/(run-root-tests\.mjs|retry-external\.sh)$|app/src-tauri/src/(inbox_mode|secret_remote/link|agent_setup/(device_login|claude_login)|device/device_relay)\.rs$|\.github/workflows/asn-linux-build\.yml$)' || printf '%s\n' "$files" | grep -Evq '^(app/(ui/(pages|parts|shells|themes|img)/|test/|src-tauri/|package(-lock)?\.json$)|docs/|site_official/|site_console/|site_demo/|site_download/|plugins/|deploy/|cloudflare/|archive/|patches/|tools/|release/|build/|ci/|\.github/|(README|AGENTS|CLAUDE|SECURITY|THIRD_PARTY_NOTICES)\.md$|LICENSE$)'; then sql=true; fi
+              if printf '%s\n' "$files" | grep -Eq '^(app/test/(helpers/tmp-dir\.mjs|golden/op-note-3163\.json)$|docs/(通知種類|design/USAGE-VENDORS)\.md$|cloudflare/relay-proxy/worker\.js$|release/(asn_cli|github_release|migration_risk|site_record_platforms|tmp_dir)\.mjs$|build/lib/root\.mjs$|ci/(run-root-tests\.mjs|retry-external\.sh)$|app/src-tauri/src/(inbox_mode|secret_remote/link|agent_setup/(device_login|claude_login)|device/device_relay)\.rs$|\.github/workflows/asn-linux-build\.yml$)' || printf '%s\n' "$files" | grep -Evq '^(app/(ui/(pages|parts|shells|themes|img)/|test/|src-tauri/|package(-lock)?\.json$)|docs/|site_official/|site_console/|site_demo/|site_download/|plugins/|deploy/|cloudflare/|archive/|patches/|tools/|release/|build/|ci/|\.github/|(README|AGENTS|CLAUDE|SECURITY|THIRD_PARTY_NOTICES)\.md$|LICENSE$)'; then sql=true; fi
               if printf '%s\n' "$files" | grep -Eq '^(app/ui/|app/test/smoke/|app/package\.json$|app/package-lock\.json$|build/|release/prep\.mjs$|shared/backend-config\.mjs$|\.github/workflows/asn-linux-build\.yml$)'; then smk=true; fi
               if [ "$core" = false ]; then win=false; adr=false; smk=false; if ! printf '%s\n' "$files" | grep -Eq '^(docs/(通知種類|design/USAGE-VENDORS)\.md$|supabase/)'; then sql=false; fi; fi
             fi
@@ -102,13 +103,17 @@ jobs:
   sql-tests:
     needs: scope
     if: ${{ needs.scope.outputs.sql == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     strategy:
       fail-fast: false
+      max-parallel: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_SQL_PARALLEL || '4') || 4 }}
       matrix:
         shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/ci/check-runner-tools.sh"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -128,20 +133,25 @@ jobs:
 
       - name: 根目錄 SQL 測試（pglite 實跑，有略過就失敗）＋登入網域清單的一致性測試
         timeout-minutes: 10
+        env:
+          ROOT_TESTS_JOBS: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && vars.PACK_SQL_JOBS || '' }}
         run: node ci/run-root-tests.mjs _sql login_domains --timeout=180 --require-pglite --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
 
   bridge-check:
     needs: scope
     if: ${{ needs.scope.outputs.rust == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     defaults:
       run:
         working-directory: app/src-tauri
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # 2026-10-16 的 toolchain: stable commit（當時 stable 分支頂端，分支之後已前進）；版本由 toolchain: stable 指定
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/ci/check-runner-tools.sh"
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
         with:
           toolchain: stable
 
@@ -157,14 +167,17 @@ jobs:
   headless-test:
     needs: scope
     if: ${{ needs.scope.outputs.rust == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     defaults:
       run:
         working-directory: app/src-tauri
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # 2026-10-16 的 toolchain: stable commit（當時 stable 分支頂端，分支之後已前進）；版本由 toolchain: stable 指定
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/ci/check-runner-tools.sh"
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
         with:
           toolchain: stable
 
@@ -216,14 +229,17 @@ jobs:
   android-check:
     needs: scope
     if: ${{ needs.scope.outputs.rust == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     defaults:
       run:
         working-directory: app/src-tauri
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # 2026-10-16 的 toolchain: stable commit（當時 stable 分支頂端，分支之後已前進）；版本由 toolchain: stable 指定
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/ci/check-runner-tools.sh"
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
         with:
           toolchain: stable
           targets: aarch64-linux-android
@@ -247,23 +263,21 @@ jobs:
       - name: 檢查手機版能編譯
         run: cargo check --locked --target aarch64-linux-android --lib
 
-  # 手機版 Kotlin/Gradle 編譯檢查：android-check 只編 Rust，Kotlin 與 gradle 設定出包才會知道編不編得過。
-  # 只編 Kotlin（:app:compileUniversalDebugKotlin），不編 Rust 的 .so、不簽章、不上傳成品、不碰 secrets；權限只讀。
-  # Tauri 的 gradle 檔（tauri.settings.gradle / tauri.build.gradle.kts）是 tauri-build 在 cargo 建置時產生的，不進 repo，
-  # 所以先跑一次 cargo check（沿用 android-check 的快取）讓它產生；compileKotlin 不依賴 rustBuild* 任務，gradle 不會呼叫 npm / tauri。
   android-kotlin:
     needs: scope
-    if: ${{ needs.scope.outputs.android == 'true' }}   # #2834：push main 一律跑；PR 只在動到手機專案時跑（scope 判斷）
-    runs-on: ubuntu-24.04
+    if: ${{ needs.scope.outputs.android == 'true' }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
-      # 驗 gradle-wrapper.jar 的 SHA-256 是否為 Gradle 官方發布版（固定到完整 commit，對應 v6.4.1）
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/ci/check-runner-tools.sh"
+
       - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c
 
-      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
         with:
           distribution: temurin
           java-version: '17'
@@ -446,6 +460,9 @@ jobs:
       - name: 跑 Windows 才有的測試與收發室連線重試測試（統一寫入重試、金鑰憑證守門、讀寫政策的路徑判定與接合點、連線被拒與退避重試）
         run: "cargo test --locked --lib -j 2 -- settings:: quota_readers:: bridge::engines::acp_ download_mark:: saved_loc:: attach::mark_tests bridge::orphans::group::job:: relay::tests::連線階段失敗 relay::tests::送到後台才失敗 relay::tests::寄信_ relay::tests::呼叫端自己帶了 relay::tests::其他動作_ relay::tests::假後端的埠 relay::tests::暫時性錯誤 relay::tests::連線失敗的說明 relay::tests::t1778_ relay::tests::關閉時後台連不上 relay::entry_tests:: relay::offline_3201_tests:: relay::closed_port_3031_tests::"
 
+      - name: 真的工作排程（建臨時排程、停用、刪掉後判定不存在）
+        run: "cargo test --locked --lib bridge::handoff::real_schtasks_tests:: -- --ignored --test-threads=1 --nocapture"
+
       - name: Windows 取得 WezTerm（自建 release、核對雜湊）
         shell: bash
         env:
@@ -474,8 +491,8 @@ jobs:
   smoke-ui:
     name: smoke-ui (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: scope
-    if: ${{ needs.scope.outputs.smoke == 'true' }}   # #2834：push main 一律跑；PR 只在動到畫面或冒煙工具時跑（scope 判斷）
-    runs-on: ubuntu-24.04
+    if: ${{ needs.scope.outputs.smoke == 'true' }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -485,9 +502,12 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/ci/check-runner-tools.sh"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
           cache: npm
@@ -523,20 +543,21 @@ jobs:
           path: ${{ runner.temp }}/smoke-manifest.json
           if-no-files-found: warn
 
-  # 冒煙分片的總數守門（#1975）：四片加起來要剛好是全部情境，無重複、無遺漏、四片都有回報。
-  # if: always()：分片紅、被取消也照跑；分片本身不是 success 就讓這個 job 也紅，整體不會因為「清單看起來對」就綠。
   smoke-ui-gate:
     needs: [scope, smoke-ui]
-    if: ${{ always() && needs.scope.outputs.smoke == 'true' }}   # #2834：冒煙不跑時這道閘跟著不跑；冒煙跑了就一定要檢查
-    runs-on: ubuntu-24.04
+    if: ${{ always() && needs.scope.outputs.smoke == 'true' }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 10
     defaults:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/ci/check-runner-tools.sh"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
 
@@ -563,28 +584,27 @@ jobs:
   rust-test:
     needs: scope
     if: ${{ needs.scope.outputs.rust == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 40
     defaults:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
-      # apt 下載偶爾很慢（#1796：要抓約 95 MB／203 個套件，鏡像慢時逾時 exit 124）：
-      # 1) .deb 快取：key＝runner OS＋套件清單與安裝腳本的雜湊＋年週（每週重建一次，讓安全更新進得來）。
-      #    用 actions/cache（repo 已有且釘在 SHA），不新增第三方 action。
-      # 2) apt-install.sh 最多 3 輪、第 2、3 輪換 Azure／官方鏡像，每輪有 timeout；3) 整步上限 20 分鐘，卡住就失敗、不佔住機器
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/ci/check-runner-tools.sh"
+
       - name: 算 apt 快取 key
         id: aptkey
         run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
 
       - name: 還原 apt 套件快取
         id: aptcache
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ${{ runner.temp }}/apt-cache
-          key: apt-cache-${{ runner.os }}-${{ hashFiles('ci/apt-build-packages.txt', 'ci/apt-install.sh') }}-${{ steps.aptkey.outputs.week }}
+          key: apt-cache-${{ runner.os }}-${{ runner.environment }}-${{ hashFiles('ci/apt-build-packages.txt', 'ci/apt-install.sh') }}-${{ steps.aptkey.outputs.week }}
 
       - name: 安裝系統依賴
         id: aptinstall
@@ -651,31 +671,28 @@ jobs:
         run: |
           dbus-run-session -- sh -ec 'printf asn-ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null; cargo test --locked --lib keystore::linux -- --ignored --test-threads=1'
 
-  # 建置 deb／AppImage＋需要成品的端到端＋上傳成品（#1977）。Rust 與 Node 單元測試在 rust-test job，與這個 job 並行。
-  # job id 維持 build：rust-cache 的快取鍵含 job 名（改名會讓 release 那份快取第一次全冷）、PR 檢查名稱也沿用。
   build:
-    if: ${{ github.event_name != 'pull_request' }}   # #2834：整套放主線層，PR 層不跑
-    runs-on: ubuntu-24.04
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     defaults:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
-      # apt 下載偶爾很慢（#1796：要抓約 95 MB／203 個套件，鏡像慢時逾時 exit 124）：
-      # 1) .deb 快取：key＝runner OS＋套件清單與安裝腳本的雜湊＋年週（每週重建一次，讓安全更新進得來）。
-      #    用 actions/cache（repo 已有且釘在 SHA），不新增第三方 action。
-      # 2) apt-install.sh 最多 3 輪、第 2、3 輪換 Azure／官方鏡像，每輪有 timeout；3) 整步上限 20 分鐘，卡住就失敗、不佔住機器
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/ci/check-runner-tools.sh"
+
       - name: 算 apt 快取 key
         id: aptkey
         run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
 
       - name: 還原 apt 套件快取
         id: aptcache
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ${{ runner.temp }}/apt-cache
-          key: apt-cache-${{ runner.os }}-${{ hashFiles('ci/apt-build-packages.txt', 'ci/apt-install.sh') }}-${{ steps.aptkey.outputs.week }}
+          key: apt-cache-${{ runner.os }}-${{ runner.environment }}-${{ hashFiles('ci/apt-build-packages.txt', 'ci/apt-install.sh') }}-${{ steps.aptkey.outputs.week }}
 
       - name: 安裝系統依賴
         id: aptinstall
@@ -729,7 +746,9 @@ jobs:
           ASN_SHIPPING_BUILD: '1'
         run: bash "$GITHUB_WORKSPACE/ci/retry-external.sh" "建置 deb 與 AppImage" --before 'rm -rf "$GITHUB_WORKSPACE/app/src-tauri/target/release/bundle/appimage" "$HOME/.cache/tauri"' -- npm run build
 
-      # rust-test 的 npm test 沒有成品，需要成品的幾支會略過；#652 改欄位後過期就是這樣沒人發現（#719），所以要在這裡建置後補跑
+      - name: 檢查 AppImage 帶齊要用的檔
+        run: bash "$GITHUB_WORKSPACE/ci/check-appimage.sh" src-tauri/target/release/bundle/appimage/ASN.AppDir
+
       - name: 需要成品的測試（端到端）
         timeout-minutes: 15
         env:
@@ -754,7 +773,7 @@ jobs:
   linux-build-gate:
     needs: [scope, sql-tests, bridge-check, headless-test, android-check, android-kotlin, windows-check, smoke-ui, smoke-ui-gate, rust-test]
     if: ${{ always() && github.event_name == 'pull_request' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 5
     permissions:
       contents: read

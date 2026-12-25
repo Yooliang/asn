@@ -9,11 +9,10 @@ export const modeFor = (saved, caps) => (caps?.desktopWindow === true ? normaliz
 export const DEFAULT_SIZE = { split: { w: 360, h: 660 }, merged: { w: 900, h: 640 } }
 export const MIN_SIZE = { split: { w: 280, h: 420 }, merged: { w: 360, h: 480 } }
 const MAX_SIDE = 8000
-// 讀回存檔的大小：不是數字、小於該模式的最小值或大到離譜就用預設（壞檔不會把視窗變成 1 像素）
-export function normalizeSize(raw, mode) {
-  const d = DEFAULT_SIZE[mode], m = MIN_SIZE[mode]
+export function normalizeSize(raw, mode, fallback = DEFAULT_SIZE[mode]) {
+  const m = MIN_SIZE[mode]
   const ok = (v, min) => Number.isFinite(v) && v >= min && v <= MAX_SIDE
-  return ok(raw?.w, m.w) && ok(raw?.h, m.h) ? { w: Math.round(raw.w), h: Math.round(raw.h) } : { ...d }
+  return ok(raw?.w, m.w) && ok(raw?.h, m.h) ? { w: Math.round(raw.w), h: Math.round(raw.h) } : { ...fallback }
 }
 
 export const LIST_PANE_W = 300

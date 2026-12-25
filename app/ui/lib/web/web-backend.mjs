@@ -1,4 +1,5 @@
 import { CONNECT_FAILED, OFFLINE_TEXT } from '../notice/plain-errors.mjs'
+import { createUplink } from './web-uplink.mjs'
 
 export const WEB_USER_HEADER = 'x-asn-user'
 export const WEB_DEVICE_HEADER = 'x-asn-web'
@@ -11,10 +12,11 @@ export const REQUEST_TIMEOUT_MS = 30_000
 
 export const signedOutError = () => Object.assign(new Error(SIGNED_OUT_TEXT), { code: SIGNED_OUT_CODE })
 
-const urlOf = (base, action, query) => {
-  const rows = Object.entries(query ?? {}).filter(([, v]) => v !== undefined && v !== null && v !== '')
-  return `${base.replace(/\/+$/, '')}?action=${encodeURIComponent(action)}${rows.map(([k, v]) => `&${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('')}`
-}
+const offline = () => new Error(`${CONNECT_FAILED}：${OFFLINE_TEXT}`)
+const queryOf = query => Object.fromEntries(Object.entries(query ?? {}).filter(([, v]) => v !== undefined && v !== null && v !== ''))
+
+const urlOf = (base, action, query) =>
+  `${base.replace(/\/+$/, '')}?action=${encodeURIComponent(action)}${Object.entries(queryOf(query)).map(([k, v]) => `&${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('')}`
 
 const failure = (action, status, code, log) => {
   log('[ASN]', `網頁後台 ${action} 回 ${status} ${code}`)
@@ -24,21 +26,25 @@ const failure = (action, status, code, log) => {
   return Object.assign(new Error(`${action} HTTP ${status} ${code}`.trim()), { status, backendCode: code })
 }
 
-export function createBackend({ base, session, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn, timeoutMs = REQUEST_TIMEOUT_MS, prepare = null, onSignedOut = null }) {
-  async function send(action, { query, body, keepalive = false } = {}) {
+export function createBackend({ base, session, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn, timeoutMs = REQUEST_TIMEOUT_MS, prepare = null, onSignedOut = null, uplink = () => null }) {
+  const askLink = createUplink({ find: () => uplink(), log })
+  const enter = async () => {
     if (prepare) await prepare()
     if (!session.signedIn()) throw signedOutError()
+  }
+  async function send(action, { query, body, keepalive = false, timeoutMs: waitMs = timeoutMs } = {}) {
+    await enter()
     const init = {
       method: body === undefined ? 'GET' : 'POST',
       headers: { [WEB_USER_HEADER]: `Bearer ${session.token()}`, [WEB_DEVICE_HEADER]: session.deviceId(), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       ...(keepalive ? { keepalive: true } : {}),
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: AbortSignal.timeout(waitMs),
     }
     let res
     try { res = await fetchFn(urlOf(base, action, query), init) } catch (e) {
       log('[ASN]', `網頁後台 ${action} 連不上：${e?.name ?? 'Error'}`)
-      throw new Error(`${CONNECT_FAILED}：${OFFLINE_TEXT}`)
+      throw offline()
     }
     if (!res.ok) {
       let code = ''
@@ -48,8 +54,18 @@ export function createBackend({ base, session, fetchFn = (...a) => globalThis.fe
     }
     return res
   }
+  async function viaLink(action, { query, body, keepalive = false } = {}) {
+    if (keepalive || !uplink()) return null
+    await enter()
+    const got = await askLink(action, { q: queryOf(query), b: body ?? null, s: session.token(), d: session.deviceId() })
+    if (got.go === 'refused') throw failure(action, got.status, got.code, log)
+    if (got.go === 'lost') throw offline()
+    return got.go === 'done' ? got : null
+  }
   return {
     async call(action, options) {
+      const linked = await viaLink(action, options)
+      if (linked) return linked.body
       const res = await send(action, options)
       const text = await res.text()
       if (!text) return null
@@ -62,6 +78,6 @@ export function createBackend({ base, session, fetchFn = (...a) => globalThis.fe
       const res = await send(action, options)
       return { mime: res.headers.get('content-type') ?? '', data: new Uint8Array(await res.arrayBuffer()) }
     },
-    ping: (action, options) => send(action, options).then(() => undefined),
+    async ping(action, options) { if (!await viaLink(action, options)) await send(action, options) },
   }
 }

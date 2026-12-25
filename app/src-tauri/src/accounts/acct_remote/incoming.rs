@@ -108,7 +108,8 @@ pub async fn run_incoming(relay: std::sync::Arc<Relay>, data_dir: std::path::Pat
 pub async fn run_incoming_gated(relay: std::sync::Arc<Relay>, data_dir: std::path::PathBuf, ask: AskPolicy, log: impl Fn(String) + Send + Sync + 'static, notify: impl Fn() + Send + Sync + 'static, gate: impl Fn() -> bool + Send + Sync + 'static) {
     let last_fail = std::sync::Arc::new(Mutex::new(String::new()));
     let (log, notify, gate) = (std::sync::Arc::new(log), std::sync::Arc::new(notify), std::sync::Arc::new(gate));
-    report_loop_with(&INCOMING_WAKE, Duration::from_secs(5), INCOMING_EVERY, move || {
+    let polls = relay.link.polls.watch();
+    report_loop_paced(&INCOMING_WAKE, Duration::from_secs(5), INCOMING_EVERY, polls, move || {
         let (relay, data_dir, last_fail, log, notify, gate) = (relay.clone(), data_dir.clone(), last_fail.clone(), log.clone(), notify.clone(), gate.clone());
         async move { incoming_round(&relay, &data_dir, local_switch_of, ask, &last_fail, &*log, &*notify, &*gate).await }
     })
