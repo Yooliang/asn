@@ -115,7 +115,7 @@ export const hiddenStep = (held, shown) => Math.min(OLDER_PAGE, Math.max(0, held
 export function olderCursor(log) {
   let min = null
   for (const m of Array.isArray(log) ? log : []) {
-    if ((m?.k === 'me' || m?.k === 'them') && Number.isFinite(m.t) && (min === null || m.t < min)) min = m.t
+    if ((m?.k === 'me' || m?.k === 'them' || m?.rid) && Number.isFinite(m.t) && (min === null || m.t < min)) min = m.t
   }
   return min
 }
