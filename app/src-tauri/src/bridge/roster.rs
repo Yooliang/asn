@@ -221,8 +221,10 @@ pub fn apply_mod_status(windows: &mut [Window], dir: &Path, now_ms: u64) {
         }
         if let Some((status, detail, ctx, _, used, limit)) = read_mod_status(&dir.join(format!("{sid}.json")), &sid, now_ms) {
             let asking = w.status.as_deref() == Some("waiting") && status == "busy";
-            w.status = Some(status);
-            w.detail = detail.or_else(|| screen_label("attention").filter(|_| asking).map(String::from));
+            (w.status, w.detail) = mod_gate::merge_state(w.status.take(), status, detail);
+            if asking {
+                w.detail = w.detail.take().or_else(|| screen_label("attention").map(String::from));
+            }
             w.context_pct = ctx;
             w.context_used = used;
             w.context_limit = limit;
