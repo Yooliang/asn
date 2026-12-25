@@ -128,12 +128,12 @@ test('#4363 聽儲存事件只認自己的鍵：別的鍵不重讀，自己的�
   } finally { globalThis.addEventListener = real.add; globalThis.removeEventListener = real.remove }
 })
 
-test('#4362 名單頁接上：安裝 D 出口，並把寫進來的通知交給 buildLocalNotices', async () => {
+test('#4362 名單頁接上：安裝 D 出口，並把寫進來的通知和名單交給 buildLocalNotices', async () => {
   const fs = await import('node:fs')
   for (const f of ['../../ui/pages/list/core-roster.mjs']) {
     const src = fs.readFileSync(new URL(f, import.meta.url), 'utf8')
     assert.match(src, /installNoticeD\(\{ reactive \}\)/, f)
-    assert.match(src, /buildLocalNotices\(\{[^\n]*notified: \w*[nN]oticeD\.st\.list/, f)
+    assert.match(src, /buildLocalNotices\(\{[^\n]*notified: \w*[nN]oticeD\.st\.list, friends: friends\.value \}\)/, f)
   }
   const rows = buildLocalNotices({ launch: null, unnumberedList: [], notified: [entry({ at: 5 })], now: 5 })
   assert.deepEqual(rows.map(r => r.kind), ['notify'])
