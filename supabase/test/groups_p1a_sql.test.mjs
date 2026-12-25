@@ -214,7 +214,7 @@ test('實跑：邀請——一人使用、24 小時、用掉／過期／撤銷�
   // 產生邀請：每人每小時 10 組
   const db2 = await boot(); await seedConversation(db2, 2)
   for (let i = 0; i < 10; i++) assert.ok((await invite(db2, {})).r.id)
-  assert.equal((await invite(db2, {})).r.error, 'rate_limited')
+  assert.equal((await invite(db2, {})).r.error, 'invite_too_many')
   // 不是自己的節點／不是自己的對話來源
   assert.equal((await invite(db2, { by: U2, node: P1 })).r.error, 'forbidden')
 })

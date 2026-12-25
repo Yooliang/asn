@@ -34,7 +34,7 @@ begin
     return jsonb_build_object('error', 'consent_required');
   end if;
   if (select count(*) from relay.person_invites i where i.created_by_user = p_user and i.created_at > now() - interval '1 hour') >= 10 then
-    return jsonb_build_object('error', 'rate_limited');
+    return jsonb_build_object('error', 'invite_too_many');
   end if;
   if p_kind = 'room' then
     v_hk := relay.room_human_member(p_room, p_user);

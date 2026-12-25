@@ -29,7 +29,7 @@ test('兩支函式以前一版為底，只多先檢查與換代碼；回復檔�
     const before = fnOf(readMigration(files.filter(f => readMigration(f).includes(`function public.${name}(`)).at(-1)), name)
     let now = fnOf(mig, name)
     if (name === CREATE) for (const a of ADDED) { assert.equal(now.split(a).length, 2, a); now = now.replace(a, '') }
-    assert.equal(now.replace("'inviter_room_limit'", "'room_limit'"), before)
+    assert.equal(now.replace("'inviter_room_limit'", "'room_limit'").replace("'invite_too_many'", "'rate_limited'"), before)
     assert.equal(fnOf(down, name), before)
   }
   for (const sql of [mig, down]) { assert.match(sql, /^begin;$/m); assert.match(sql, /^commit;$/m) }
@@ -86,6 +86,13 @@ test('群組人數滿了：發邀請當下就說，不等客人點了才擋；�
   assert.ok((await w.invite('有位子', id)).id)
   await w.db.query('update relay.rooms set member_cap = 1 where id = $1', [id])
   assert.deepEqual(await w.invite('沒位子', id), { error: 'member_limit' })
+})
+
+test('一小時發滿 10 條：說的是邀請發太多，不是籠統的太頻繁', { skip }, async () => {
+  const w = await world([mig])
+  const { id } = await w.make('案子')
+  for (let i = 0; i < 10; i++) assert.ok((await w.invite(`第${i}條`, id)).id)
+  assert.deepEqual(await w.invite('第十一條', id), { error: 'invite_too_many' })
 })
 
 test('退回後：又跟以前一樣，客人看到的是自己滿了', { skip }, async () => {
