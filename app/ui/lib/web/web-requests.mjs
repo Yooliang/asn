@@ -81,6 +81,13 @@ export function roomPostBody({ body }, newId = newClientId) {
   })
 }
 
+export const WEB_PAIR_ACTIONS = Object.freeze(['pair_open', 'room_read', 'room_post', 'room_delivered', 'room_ack'])
+
+export function pairRequest({ action, body }) {
+  if (!WEB_PAIR_ACTIONS.includes(action)) throw bad('不認得的兩人對話動作')
+  return { action, body: object(body ?? {}, '兩人對話的內容') }
+}
+
 export function groupRequest({ action, body }) {
   if (!WEB_GROUP_ACTIONS.includes(action)) throw webUnsupported()
   return { action, body: object(body ?? {}, '群組動作的內容') }

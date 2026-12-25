@@ -1,0 +1,41 @@
+begin;
+
+set local lock_timeout = '5s';
+
+drop trigger if exists room_cursors_node_gone on relay.nodes;
+drop trigger if exists room_cursors_partner_gone on relay.partners;
+drop function if exists relay.room_cursors_partner_gone();
+drop function if exists relay.room_cursors_node_gone();
+drop function if exists relay.pair_reident(text, text);
+drop function if exists relay.pair_attach_ok(text, text);
+drop function if exists relay.pair_sent_status(text, uuid[]);
+drop function if exists relay.pair_list_part(text, uuid);
+drop function if exists relay.pair_list(text, uuid);
+drop function if exists public.asn_relay_pair_take_push(text);
+drop function if exists public.asn_relay_room_ack(text, text, uuid, text, bigint[], bigint);
+drop function if exists public.asn_relay_room_delivered(text, text, uuid, text, bigint);
+drop function if exists relay.pair_read_bells(text, text, text);
+drop function if exists public.asn_relay_pair_read(text, text, uuid, text, bigint, integer, boolean, boolean, boolean);
+drop function if exists public.asn_relay_pair_sent(text, uuid, text, bigint, uuid[]);
+drop function if exists public.asn_relay_pair_post(text, text, uuid, text, text, bigint, boolean, uuid, boolean);
+drop function if exists public.asn_relay_pair_open(text, text, uuid, boolean, text, text, text);
+drop function if exists relay.pair_mark_read(text, text, bigint);
+drop function if exists relay.pair_sync_bells(text, text);
+drop function if exists relay.pair_wake_bells(text);
+drop function if exists relay.dm_nodes(text);
+drop function if exists relay.pair_status(text, bigint, text);
+drop function if exists relay.pair_cursor_view(relay.room_cursors);
+drop function if exists relay.pair_cursor(text, text, text);
+drop function if exists relay.pair_cursor_put(text, text, text, int8multirange, bigint);
+drop function if exists relay.pair_member_key(text);
+drop function if exists relay.pair_room(text, text, uuid, uuid);
+drop function if exists relay.dm_who(text);
+drop function if exists relay.dm_name(text);
+drop function if exists relay.dm_identity_has_node(text, text);
+drop function if exists relay.pair_actor(text, text, text, uuid);
+drop function if exists relay.dm_actor(text, text, uuid);
+drop function if exists relay.dm_state(text);
+drop function if exists relay.dm_rooms_on_node(text);
+alter table relay.rooms drop constraint if exists rooms_pair_id_check;
+
+commit;

@@ -60,6 +60,8 @@ export const makeRelayApi = (call = invoke) => ({
   partnerAvatar: partner => call('relay_partner_avatar', { partner }),
   setAvatar: avatar => call('relay_set_avatar', { avatar }),
   sendAttachment: payload => call('relay_send_attachment', { payload }),
+  rooms: () => call('relay_rooms'),
+  pair: (action, body) => call('relay_pair', { action, body }),
 })
 export const relayApi = makeRelayApi()
 
@@ -70,7 +72,6 @@ export const transport = {
   taskManagerRestartMux: (confirmed = false) => invoke('task_manager_restart_mux', { confirmed }),
   localWindows: () => invoke('local_windows'),
   partnerRepo: partnerId => invoke('partner_repo', { partnerId }),
-  rooms: () => invoke('relay_rooms'),
   partnerOp: body => invoke('relay_partner_op', { body }),
   selfWindowDefault: taken => invoke('self_window_default', { taken }),
   selfWindowRegister: req => invoke('self_window_register', req),

@@ -170,6 +170,11 @@ impl Relay {
         self.signed_required(action, Some(b), token, crate::err_code::signed_out("無法使用群組")).await
     }
 
+    pub async fn pair_signed(&self, action: &str, raw: &Value, token: Option<&str>) -> Result<Value, String> {
+        let b = build_pair_body(action, raw)?;
+        self.signed_required(action, Some(b), token, crate::err_code::signed_out("無法使用兩人對話")).await
+    }
+
     pub async fn room_post_signed(&self, body: &Value, token: Option<&str>) -> Result<Value, String> {
         let b = build_room_post_body(body)?;
         self.signed_required("room_post", Some(b), token, crate::err_code::signed_out("無法在群組發言")).await
