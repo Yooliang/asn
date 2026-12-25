@@ -136,6 +136,22 @@ run('#6218 寫檔失敗：不確認、游標不前進；寫得進去之後補回
   await w.until(() => w.cursor().cursor === SEQ + 1, '游標跟上')
 })
 
+run('#6218 前一封寫檔失敗、後一封寫成：只確認寫成的那一封', { env: { ...ON, ASN_RECV_POLL_MS: '1500' } }, async w => {
+  const conn = await settled(w)
+  fs.renameSync(w.file('inbox.jsonl'), w.file('inbox.keep'))
+  fs.mkdirSync(w.file('inbox.jsonl'))
+  conn.push(mailFrame(SEQ + 1, { ...w.st.mail(2), id: U(8) }))
+  await w.until(() => /即時連線：常駐連線收到的訊息沒處理成功/.test(w.log()), '寫失敗的紀錄')
+  fs.rmdirSync(w.file('inbox.jsonl'))
+  fs.renameSync(w.file('inbox.keep'), w.file('inbox.jsonl'))
+  await w.until(() => w.cursor().cursor === SEQ + 1, '補拉完成')
+  const pulls = w.count('inbox')
+  conn.push(mailFrame(SEQ + 2, w.st.mail(3)))
+  await w.until(() => w.st.acks.flat().includes(U(3)), '後一封確認')
+  assert.equal(w.count('inbox'), pulls)
+  assert.deepEqual([w.ackedBeforeStored, w.st.acks.flat().includes(U(8)), ids(w)], [[], false, [U(1), U(2), U(3)]])
+})
+
 run('#6218 沒有序號的通知、看不懂的格式、群組都當門鈴去拉；本機指令略過並記一行', { env: ON }, async w => {
   const conn = await settled(w)
   const pulled = async (frame, action) => {

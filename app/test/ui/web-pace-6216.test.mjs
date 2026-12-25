@@ -125,6 +125,36 @@ test('#6216 心跳漏回一次：連線還沒斷就先回原節奏並補拉；�
   assert.equal(p.slow(), true)
 })
 
+test('#6216 心跳還沒回就斷線：重連後重新算，照樣滿 60 秒就放慢，不把上一條連線沒回的算進來', async t => {
+  const w = await slowed(t)
+  const [p] = w.pages
+  w.pong = false
+  await w.pass(30_000)
+  assert.equal(w.sockets[0].sent.at(-1).t, 'ping')
+  w.sockets[0].drop(1006)
+  w.pong = true
+  await w.pass(2000)
+  await w.sockets[1].accept()
+  await settle()
+  await w.pass(59_000)
+  assert.equal(p.slow(), false)
+  await w.pass(2000)
+  assert.equal(p.slow(), true)
+})
+
+test('#6216 沒拿連線的分頁只聽「要不要放慢」：多久一次與期限用自己這一版的數字，不照單全收', async t => {
+  const names = new Map()
+  const other = data => (data?.pace?.mail_ms ? { pace: { mail_ms: 1000, for_ms: 24 * HOUR, pull: true } } : data)
+  const channel = name => {
+    const c = { onmessage: null, postMessage: data => { for (const o of names.get(name)) if (o !== c) o.onmessage?.({ data: other(data) }) }, close: () => names.get(name).delete(c) }
+    if (!names.has(name)) names.set(name, new Set())
+    names.get(name).add(c)
+    return c
+  }
+  const w = await slowed(t, { tabs: 2, channel })
+  assert.deepEqual(w.pages.map(p => p.paces.at(-1)), [PACE_SLOW, PACE_SLOW])
+})
+
 test('#6216 沒拿連線的分頁跟著放慢；連線斷掉時一起回原節奏、各補拉一次', async t => {
   const w = await slowed(t, { tabs: 3 })
   assert.equal(w.sockets.length, 1)
