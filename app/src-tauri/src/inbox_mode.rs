@@ -325,10 +325,18 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
     let poll_dur = std::time::Duration::from_millis(cfg.poll_ms.max(10));
     let mut polls = api.polls();
     let mut pulled = std::time::Instant::now();
+    let mut asked = pulled;
     loop {
+        let (slow, rooms_at) = (polls.is_slow(), asked.max(pulled) + poll_dur);
         tokio::select! {
             _ = wake.notified() => { pull!("bell"); pulled = std::time::Instant::now(); }
             _ = polls.due(Poll::Mail, poll_dur, pulled) => { pull!("poll"); pulled = std::time::Instant::now(); }
+            _ = tokio::time::sleep_until(rooms_at.into()), if slow => {
+                if let Err(e) = rooms::pull(&*api, &mut store, &mut cursors, now_ms(), &iso, &lg).await {
+                    lg(&format!("room pull failed: {e}"));
+                }
+                asked = std::time::Instant::now();
+            }
             _ = roster_t.tick() => roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await,
             _ = tick.tick() => { if retry_at.map(|t| now_ms() >= t).unwrap_or(false) { pull!("retry"); pulled = std::time::Instant::now(); } }
             _ = shutdown.notified() => break,

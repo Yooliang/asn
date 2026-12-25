@@ -160,6 +160,32 @@ async fn 主迴圈_門鈴響就收群組_讀不到會自己再試() {
     h.await.unwrap();
 }
 
+#[tokio::test]
+async fn 即時連線順_收信放慢時_群組照原間隔查() {
+    let r = room_with(0, "2026-10-26T00:00:00Z");
+    let d = tempfile::tempdir().unwrap();
+    let mut cfg = InboxCfg::from_env("T", d.path(), &crate::bridge::core::Config::from_env("T", d.path().to_path_buf()));
+    cfg.dir = d.path().to_path_buf();
+    cfg.poll_ms = 300;
+    cfg.scan = |_| vec![];
+    let shutdown = Arc::new(Notify::new());
+    let api = Arc::new(Relay::new(r.fake.url(), "k".into(), "T".into(), "T".into()));
+    let h = tokio::spawn(run_loop(api.clone(), InboxStore::open(d.path()).unwrap(), cfg, Arc::new(BridgeLog::new(None)), Arc::new(Notify::new()), shutdown.clone()));
+    let asked = |action: &str| r.fake.of(action).len();
+    assert!(tests::wait_until(|| asked("room_list") > 0).await);
+    api.link.polls.set(crate::poll_pace::Health::Well, || true);
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    let mails = asked("inbox");
+    r.msgs.lock().unwrap().push(say(1, "@T-收件匣 在嗎", true));
+    assert!(tests::wait_until(|| all_mails(d.path()).len() == 1).await, "門鈴沒響也收得到群組點名");
+    let lists = asked("room_list");
+    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+    assert!((1..=3).contains(&(asked("room_list") - lists)), "照原間隔查，沒有停也沒有查太密");
+    assert_eq!(asked("inbox"), mails, "個人的信照舊放慢");
+    shutdown.notify_one();
+    h.await.unwrap();
+}
+
 #[test]
 fn 自己是哪一位夥伴_從收件匣的名單讀() {
     let d = tempfile::tempdir().unwrap();
