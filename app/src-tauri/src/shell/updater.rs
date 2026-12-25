@@ -32,24 +32,14 @@ pub fn clean_notes(body: Option<&str>) -> String {
     body.unwrap_or("").trim().chars().take(2000).collect()
 }
 
-fn no_build_for_this_system(e: &tauri_plugin_updater::Error) -> bool {
-    use tauri_plugin_updater::Error::{TargetNotFound, TargetsNotFound};
-    matches!(e, TargetNotFound(_) | TargetsNotFound(_))
-}
-
+/// 前端的檢查：`--shot` 模式不檢查（不碰網路）；沒有新版回 null
 #[tauri::command]
 pub async fn update_check(app: AppHandle, st: State<'_, App>, pending: State<'_, Pending>) -> Result<Option<UpdateInfo>, String> {
     if st.shot.is_some() {
         return Ok(None);
     }
     let updater = app.updater().map_err(|e| format!("無法檢查更新：{e}"))?;
-    let found = match updater.check().await {
-        Err(e) if no_build_for_this_system(&e) => {
-            elog!("[ASN] 更新：官網最新那一版沒有這個系統的檔，當作沒有新版（{e}）");
-            None
-        }
-        r => r.map_err(|e| format!("檢查更新失敗：{e}"))?,
-    };
+    let found = updater.check().await.map_err(|e| format!("檢查更新失敗：{e}"))?;
     let info = found.as_ref().map(|u| UpdateInfo { version: u.version.clone(), notes: clean_notes(u.body.as_deref()) });
     *pending.update.lock().unwrap() = found;
     Ok(info)
@@ -163,18 +153,8 @@ mod tests {
     }
 
     #[test]
-    fn 最新那一版沒有這個系統的檔_當作沒有新版_其他錯誤照報() {
-        use tauri_plugin_updater::Error;
-        assert!(no_build_for_this_system(&Error::TargetsNotFound(vec!["linux-x86_64".into()])));
-        assert!(no_build_for_this_system(&Error::TargetNotFound("darwin-aarch64".into())));
-        assert!(!no_build_for_this_system(&Error::ReleaseNotFound));
-        let src = include_str!("updater.rs");
-        assert!(src.contains("Err(e) if no_build_for_this_system(&e) =>"));
-    }
-
-    #[test]
     fn 安裝時記一行_誰觸發_從哪版到哪版() {
-        let now = 1_794_276_711_000;
+        let now = 1_794_276_711_000; // 2026-11-10T02:11:51Z
         let l = install_log_line(now, Trigger::Local, "0.2.12", "0.2.13");
         assert_eq!(l, "2026-11-10T02:11:51Z info [ASN] 更新：開始下載並安裝（本機按「更新」），0.2.12 → 0.2.13");
         assert!(install_log_line(now, Trigger::Remote, "0.2.12", "0.2.13").contains("（別台交辦的遠端更新）"));

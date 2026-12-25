@@ -131,7 +131,15 @@ pub const DEVICE_FALLBACK: &str = if cfg!(target_os = "android") { "我的手機
 mod hostname;
 
 pub fn computer_name(env: impl Fn(&str) -> Option<String>) -> String {
-    let raw = env("COMPUTERNAME").or_else(|| env("HOSTNAME")).or_else(hostname::read).unwrap_or_default();
+    clean_name(env("COMPUTERNAME").or_else(|| env("HOSTNAME").and_then(|h| hostname::first_label(&h))).or_else(hostname::read))
+}
+
+pub fn computer_name_from_env(env: impl Fn(&str) -> Option<String>) -> String {
+    clean_name(env("COMPUTERNAME").or_else(|| env("HOSTNAME")))
+}
+
+fn clean_name(raw: Option<String>) -> String {
+    let raw = raw.unwrap_or_default();
     let clean: String = raw.chars().filter(|c| !c.is_control()).collect::<String>().trim().chars().take(40).collect();
     if clean.is_empty() { DEVICE_FALLBACK.to_string() } else { clean }
 }

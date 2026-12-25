@@ -34,6 +34,8 @@ mod names_doc {
         pub window_name: Option<String>,
         #[serde(deserialize_with = "lenient")]
         pub old_names: Vec<OldName>,
+        #[serde(deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+        pub default_title: Option<String>,
         #[serde(deserialize_with = "lenient", skip_serializing_if = "std::ops::Not::not")]
         pub link_enabled: bool,
         #[serde(deserialize_with = "lenient", skip_serializing_if = "std::ops::Not::not")]

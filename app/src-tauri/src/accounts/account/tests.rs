@@ -143,6 +143,10 @@ fn 電腦名稱清理() {
     assert_eq!(computer_name(env("")), "我的電腦");
     assert_eq!(computer_name(env("字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字")).chars().count(), 40);
     assert_eq!(computer_name(|k| if k == "HOSTNAME" { Some("linuxbox".into()) } else { None }), "linuxbox");
+    assert_eq!(computer_name(|k| (k == "HOSTNAME").then(|| "linuxbox.lan".into())), "linuxbox");
+    for none in ["localhost", "localhost.localdomain", ""] {
+        assert_eq!(computer_name(|k| (k == "HOSTNAME").then(|| none.into())), computer_name(|_| None), "{none}");
+    }
 }
 
 #[test]

@@ -528,7 +528,7 @@ pub fn run() {
     }
 
     let relay_obj = base.map(|(url, key)| {
-        let (name, old) = self::window_name::start_names(&data_dir, &node, &account::computer_name(|k| std::env::var(k).ok()), heartbeat::now_ms());
+        let (name, old) = self::window_name::start_names(&data_dir, &node, |k| std::env::var(k).ok(), heartbeat::now_ms());
         let r = Relay::new(url, key, node.clone(), name);
         r.set_old_names(old);
         Arc::new(r)
