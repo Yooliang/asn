@@ -49,8 +49,17 @@ pub fn blocked(data_dir: &Path) -> bool {
     read::<Owner>(&data_dir.join(OWNER_FILE)) == Some(Owner::Other)
 }
 
-pub fn forget(data_dir: &Path) -> Result<(), String> {
+fn forget(data_dir: &Path) -> Result<(), String> {
     drop_file(&data_dir.join(OWNER_FILE)).map_err(|e| format!("清不掉設定：{e}"))
+}
+
+pub fn held(data_dir: &Path, auth: &AuthState) -> bool {
+    let now = auth.status();
+    blocked(data_dir) || (now.signed_in && last_is_other(data_dir, &crate::attach_cache::owner_key(now.email.as_deref())))
+}
+
+fn last_is_other(data_dir: &Path, who: &str) -> bool {
+    matches!(read::<Owner>(&data_dir.join(OWNER_FILE)), Some(Owner::Mine { who: last }) if last != who)
 }
 
 pub fn after_claim(data_dir: &Path, who: &str, r: Result<Value, CallErr>) -> Result<BindOutcome, String> {
@@ -149,7 +158,7 @@ pub async fn take_over(app: &App, auth: &AuthState, handle: AppHandle) -> Result
 }
 
 pub async fn bind_at_startup(app: &App, auth: &AuthState, handle: &AppHandle) {
-    if blocked(&app.data_dir) {
+    if held(&app.data_dir, auth) {
         return;
     }
     if bind_this(app, auth).await.is_ok_and(|o| o.state == "other_account") {

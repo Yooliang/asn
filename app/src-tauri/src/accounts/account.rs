@@ -346,7 +346,6 @@ pub async fn auth_logout(app: State<'_, App>, auth: State<'_, AuthState>, handle
     }
     auth.sign_out()?;
     crate::clear_attach_cache(&handle);
-    switch::forget(&app.data_dir)?;
     if stop == Some(true) {
         stop_soon(&app, handle);
     } else {
