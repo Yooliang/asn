@@ -151,3 +151,53 @@ fn 查放行_別人的請求被擋_找不到請求() {
         assert!(c == code && err.contains(re), "{status}: {err}");
     }
 }
+#[test]
+fn 查放行_群組裡看到的短編號也可以_這台沒送過就說清楚() {
+    let b = confirm_backend("approved", true);
+    let f = fx(&b.url(), Some("T-視窗甲"));
+    let ask = |id: &str| go(&f.env, &["room", "confirm-status", id], "");
+    let (c, _, err) = ask("#0b9c8f3a");
+    assert!(c == 3 && err.contains("這台沒有送過 #0b9c8f3a 這個請求") && err.contains("重新請主持人確認"), "{err}");
+    assert!(b.of("room_confirm_status").is_empty());
+
+    let (c, _, err) = go(&f.env, &["room", "confirm-request", "--room", "財務小組", "--kind", "deploy", "--summary", "部署"], "");
+    assert_eq!(c, 0, "{err}");
+    let dir = crate::identity::work_dir(&f.env.relay_home, "T").join("confirms");
+    std::fs::write(dir.join("0b9c8f3a不是編號"), "").unwrap();
+    for id in ["#0b9c8f3a", "0b9c8f3a", "0B9C8F3A"] {
+        assert_eq!(ask(id).0, 0, "{id}");
+        assert_eq!(b.of("room_confirm_status").pop().unwrap().json()["id"].as_str(), Some(CID));
+    }
+    std::fs::write(dir.join(CID.replace("1111", "2222")), "").unwrap();
+    assert_eq!(ask("0b9c8f3a").0, 3, "兩筆同開頭就不猜");
+}
+
+#[test]
+fn 記下的編號_超過兩天就清掉() {
+    let b = confirm_backend("pending", false);
+    let f = fx(&b.url(), Some("T-視窗甲"));
+    let dir = crate::identity::work_dir(&f.env.relay_home, "T").join("confirms");
+    std::fs::create_dir_all(&dir).unwrap();
+    let ago = |cid: &str, hours: u64| {
+        let p = dir.join(cid);
+        let file = std::fs::File::create(&p).unwrap();
+        file.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(hours * 3600)).unwrap();
+        p
+    };
+    let (old, new) = (ago("aaaaaaaa-1111-4222-8333-444455556666", 49), ago("bbbbbbbb-1111-4222-8333-444455556666", 47));
+    go(&f.env, &["room", "confirm-request", "--room", "財務小組", "--kind", "deploy", "--summary", "部署"], "");
+    assert_eq!((old.exists(), new.exists(), dir.join(CID).exists()), (false, true, true));
+}
+
+#[test]
+fn 後台回的編號不是完整編號時_不拿來當檔名() {
+    let b = Fake::start(|req: &Req, _| match req.action().as_str() {
+        "room_list" => Resp::ok(json!({"rooms": [{"id": "g1", "name": "財務小組", "mine": [{"member": "T~T-視窗甲"}]}]})),
+        _ => Resp::ok(json!({"id": "../0b9c8f3a", "short": "0b9c8f3a", "seq": 7, "status": "pending"})),
+    });
+    let f = fx(&b.url(), Some("T-視窗甲"));
+    let (c, _, err) = go(&f.env, &["room", "confirm-request", "--room", "財務小組", "--kind", "deploy", "--summary", "部署"], "");
+    assert_eq!(c, 0, "{err}");
+    let work = crate::identity::work_dir(&f.env.relay_home, "T");
+    assert!(!work.join("0b9c8f3a").exists() && !work.join("confirms").exists());
+}
