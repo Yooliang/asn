@@ -66,3 +66,10 @@ async fn _7660_壓縮的內容壞掉_寄信不當成功() {
     let e = relay(&url).api("send", Some(body)).await.unwrap_err();
     assert!(e.contains(crate::err_code::READ_BROKEN), "{e}");
 }
+
+#[test]
+fn _7660_解開後超過上限就停_剛好在上限的照收() {
+    let small = packed(&"a".repeat(4000));
+    assert_eq!(gz::unpack(&small, 4000), Ok("a".repeat(4000)));
+    assert_eq!(gz::unpack(&small, 3999), Err(()));
+}

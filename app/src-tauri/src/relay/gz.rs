@@ -12,7 +12,7 @@ pub(super) async fn text(res: reqwest::Response) -> Result<String, ()> {
     unpack(&res.bytes().await.map_err(|_| ())?, MAX_TEXT)
 }
 
-fn unpack(b: &[u8], max: u64) -> Result<String, ()> {
+pub(super) fn unpack(b: &[u8], max: u64) -> Result<String, ()> {
     let mut out = Vec::new();
     flate2::read::GzDecoder::new(b).take(max + 1).read_to_end(&mut out).map_err(|_| ())?;
     if out.len() as u64 > max {
