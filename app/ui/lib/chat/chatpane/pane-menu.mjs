@@ -38,6 +38,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
     const { left, top, width, height } = bubble.getBoundingClientRect()
     const touch = pointer === 'touch' || pointer === 'pen'
     closeMenu()
+    held = touch
     if (touch) globalThis.getSelection?.()?.removeAllRanges()
     msgMenu.value = { m, mode: touch ? 'touch' : 'mouse', at: { x: at.clientX, y: at.clientY }, rect: { left, top, width, height }, align: `al-${lay(m.k).align}`, tone: `tone-${lay(m.k).tone}`, mine: m.k === 'me', cont: !!bubble.closest('.msg')?.classList.contains('l-cont'), line: isLine.value, html: bodyHtml(shownBody(m).text || quotable(m), m), selecting: false }
     release = props.menuHold?.(closeMenu) ?? null
@@ -80,6 +81,14 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
     const r = el.getBoundingClientRect()
     open(m, { clientX: r.left, clientY: r.bottom })
   }
+  let held = false
+  const menuTouched = () => { held = false }
+  const menuRelease = e => { if (held && e.detail > 0) menuSwallow(e) }
+  function menuBody(e, open) {
+    if (!e.target?.closest?.('a[href], .msg-ref')) return
+    open(e)
+    closeMenu()
+  }
   const menuSwallow = e => { if (press.swallowClick()) { e.stopImmediatePropagation(); e.preventDefault() } }
 
   async function shareOut(text) {
@@ -118,5 +127,5 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
   watch(() => props.viewActive ?? props.active, on => { if (!on) closeMenu() })
   onBeforeUnmount(closeMenu)
 
-  return { msgMenu, menuItems, menuTargets, hasMenu, menuDown, menuMove: e => press.move(e), menuUp: () => press.up(), menuContext, menuKey, menuTab, menuFocus, menuSwallow, menuPick, menuTag, closeMenu }
+  return { msgMenu, menuItems, menuTargets, hasMenu, menuDown, menuMove: e => press.move(e), menuUp: () => press.up(), menuContext, menuKey, menuTab, menuFocus, menuSwallow, menuTouched, menuRelease, menuBody, menuPick, menuTag, closeMenu }
 }
