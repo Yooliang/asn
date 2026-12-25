@@ -5,10 +5,16 @@ export const VIEWABLE_TYPES = Object.freeze(['image/webp', 'text/markdown'])
 const TEXT_TYPES = ['text/plain', 'text/markdown', 'application/json', 'text/csv']
 const startsWith = (bytes, ...codes) => codes.every((c, i) => bytes[i] === c)
 export const isWebp = b => b.length >= 12 && startsWith(b, 0x52, 0x49, 0x46, 0x46) && startsWith(b.subarray(8), 0x57, 0x45, 0x42, 0x50)
+const isUtf16 = b => startsWith(b, 0xff, 0xfe) || startsWith(b, 0xfe, 0xff)
+const textOk = b => {
+  const head = b.subarray(0, 8192)
+  if (!isUtf16(b)) return !head.includes(0)
+  return b.length % 2 === 0 && !head.some((v, i) => i % 2 === 0 && v === 0 && head[i + 1] === 0)
+}
 export const contentOk = (mime, b) => {
   if (mime === 'image/webp') return isWebp(b)
   if (mime === 'application/pdf') return startsWith(b, 0x25, 0x50, 0x44, 0x46, 0x2d)
-  if (TEXT_TYPES.includes(mime)) return !b.subarray(0, 8192).includes(0)
+  if (TEXT_TYPES.includes(mime)) return textOk(b)
   return b.length >= 4 && b[0] === 0x50 && b[1] === 0x4b && (b[2] === 3 || b[2] === 5)
 }
 export const limitOf = mime => (mime === 'image/webp' ? PHOTO_MAX_BYTES : FILE_MAX_BYTES)

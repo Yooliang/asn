@@ -43,12 +43,19 @@ pub fn ext_of(mime: &str) -> Option<&'static str> {
     FILE_TYPES.iter().find(|(_, m)| *m == mime).map(|(e, _)| *e)
 }
 
-/// 內容要跟型別對得上：webp＝RIFF….WEBP、pdf＝%PDF-、zip 系＝PK 檔頭、文字檔前 8 KB 不能有 NUL（排除偽裝的執行檔）
+fn text_ok(b: &[u8]) -> bool {
+    let head = &b[..b.len().min(8192)];
+    match head {
+        [0xFF, 0xFE, ..] | [0xFE, 0xFF, ..] => b.len() % 2 == 0 && !head.chunks_exact(2).any(|c| c == [0, 0]),
+        _ => !head.contains(&0),
+    }
+}
+
 pub fn content_ok(mime: &str, b: &[u8]) -> bool {
     match mime {
         "image/webp" => is_webp(b),
         "application/pdf" => b.starts_with(b"%PDF-"),
-        "text/plain" | "text/markdown" | "application/json" | "text/csv" => !b[..b.len().min(8192)].contains(&0),
+        "text/plain" | "text/markdown" | "application/json" | "text/csv" => text_ok(b),
         m if ext_of(m).is_some() => b.len() >= 4 && b[0] == 0x50 && b[1] == 0x4b && (b[2] == 3 || b[2] == 5),
         _ => false,
     }
@@ -442,6 +449,9 @@ mod view_tests;
 #[path = "attach/tests.rs"]
 #[cfg(test)]
 mod tests;
+#[path = "attach/utf16_7966_tests.rs"]
+#[cfg(test)]
+mod utf16_7966_tests;
 #[path = "attach/host_tests.rs"]
 #[cfg(test)]
 mod host_tests;

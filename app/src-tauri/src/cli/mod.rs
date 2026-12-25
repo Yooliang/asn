@@ -23,6 +23,7 @@ mod room;
 mod secret;
 mod send;
 mod site_cmd;
+mod text_in;
 mod upload;
 mod usage_cmd;
 mod who;

@@ -144,10 +144,10 @@ pub fn mark_sent(work_dir: &Path, from: &str, to_node: &str, to_agent: &str, now
     }
 }
 
-fn read_stdin(io: &mut Io) -> String {
+fn read_stdin(io: &mut Io) -> R<String> {
     let mut buf = vec![];
     let _ = io.stdin.read_to_end(&mut buf);
-    String::from_utf8_lossy(&buf).to_string()
+    super::text_in::text_of(&buf)
 }
 
 pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
@@ -163,11 +163,10 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     if a.to.is_some() == a.room.is_some() {
         return Err(Fail::new(1, format!("--to 與 --room 要二選一\n{}", usage())));
     }
-    // 先檢查旗標，沒說就不讀內文、不寄
     let (expects_reply, note) = resolve_reply_flag(a.reply, a.no_reply, a.room.is_some())?;
     let mut body = match (&a.body_file, &a.body) {
-        (Some(f), _) => std::fs::read_to_string(f).map_err(|e| Fail::new(1, format!("讀不到 --body-file {f}：{e}")))?,
-        (None, Some(b)) if b == "-" => read_stdin(io),
+        (Some(f), _) => super::text_in::text_file(f)?,
+        (None, Some(b)) if b == "-" => read_stdin(io)?,
         (None, Some(b)) => b.clone(),
         (None, None) => String::new(),
     };
