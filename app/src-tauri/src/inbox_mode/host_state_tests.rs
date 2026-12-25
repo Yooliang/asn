@@ -14,9 +14,9 @@ fn file(dir: &std::path::Path) -> Value {
 fn _7975_連不上從第一次失敗算起_通了就清掉_重開後記得上次成功的時間() {
     let home = tempfile::tempdir().unwrap();
     let dir = inbox_dir(home.path());
-    let down = |now| trouble(home.path(), now, |p, s| (p, s) == (7, Some(1)));
+    let down = |now| trouble(home.path(), now, true);
     let (good, net): (Result<usize, String>, Result<usize, String>) = (Ok(0), Err("inbox HTTP 502".into()));
-    let mut h = HostState::begin(&dir, 7, Some(1));
+    let mut h = HostState::begin(&dir);
     assert_eq!(down(1_000), None);
     h.note(&dir, 1_000, &good);
     h.note(&dir, 60_000, &net);
@@ -28,15 +28,16 @@ fn _7975_連不上從第一次失敗算起_通了就清掉_重開後記得上次
     assert!(down(241_000).unwrap().contains("登入已經失效"));
     h.note(&dir, 242_000, &good);
     assert_eq!(down(9_999_000), None);
-    HostState::begin(&dir, 8, None);
-    let t = down(302_000).unwrap();
+    HostState::begin(&dir);
+    assert_eq!(down(302_000), None);
+    let t = trouble(home.path(), 302_000, false).unwrap();
     assert!(t.contains("沒有在跑") && t.contains("最後一次收信成功是 1 分鐘前"), "{t}");
 }
 
 #[test]
 fn _7975_一直正常時最多三十秒寫一次檔() {
     let home = tempfile::tempdir().unwrap();
-    let mut h = HostState::begin(home.path(), 7, None);
+    let mut h = HostState::begin(home.path());
     let good: Result<usize, String> = Ok(0);
     let at = |h: &mut HostState, now| {
         h.note(home.path(), now, &good);
@@ -46,7 +47,7 @@ fn _7975_一直正常時最多三十秒寫一次檔() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn _7975_主機收信被拒就記成登入失效_帶自己的程序編號() {
+async fn _7975_主機收信被拒就記成登入失效() {
     let d = tempfile::tempdir().unwrap();
     let fake = Fake::start(|req: &Req, _| if req.action() == "inbox" { Resp::json(401, json!({"error": "unauthorized"})) } else { Resp::ok(json!({"ok": true})) });
     let (wake, shutdown) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
@@ -60,5 +61,5 @@ async fn _7975_主機收信被拒就記成登入失效_帶自己的程序編號(
     let got = file(d.path());
     shutdown.notify_one();
     h.await.unwrap();
-    assert_eq!((got["bad"].clone(), got["pid"].as_u64()), (json!("login"), Some(u64::from(std::process::id()))));
+    assert_eq!(got["bad"], "login");
 }

@@ -303,7 +303,7 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
     let (mut blocked, mut warned) = (0u64, false);
     let mut own = InboxSelf::new(&cfg.dir);
     let (mut step, mut retry_at): (usize, Option<u64>) = (0, None);
-    let mut host = host_state::HostState::begin(&cfg.dir, std::process::id(), crate::heartbeat::process_started_ms(std::process::id()));
+    let mut host = host_state::HostState::begin(&cfg.dir);
     macro_rules! pull {
         ($why:expr) => {{
             let got = pull_once(&*api, &mut store, &iso, &lg).await;

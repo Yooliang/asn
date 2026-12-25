@@ -8,6 +8,7 @@
 use super::env::Env;
 use super::{Fail, Io, R};
 use crate::bridge::attach::body_with_notes;
+use crate::bridge::lock;
 use crate::bridge::mail::{escape_body, is_person_mail, sender_line, Mail};
 use crate::inbox_mode as im;
 use serde_json::{json, Value};
@@ -97,8 +98,8 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         }
         return Ok(if bad > 0 { 1 } else { 0 });
     }
-    let same = |pid, started: Option<u64>| (env.alive)(pid) && (env.is_asn)(pid) != Some(false) && (started.is_none() || (env.started)(pid) == started);
-    if let Some(t) = im::host_state::trouble(&env.relay_home, crate::heartbeat::now_ms(), same) {
+    let running = super::caller::identity(env, false).map_or(true, |i| lock::foreign_holder(&i.work_dir, env.self_pid, lock::holder_alive(&i.work_dir)).is_some());
+    if let Some(t) = im::host_state::trouble(&env.relay_home, crate::heartbeat::now_ms(), running) {
         io.errln(&t);
     }
     let done = im::done_ids(&dir);
