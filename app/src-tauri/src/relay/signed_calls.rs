@@ -118,6 +118,14 @@ impl Relay {
         self.signed_required("acct_list", Some(b), token, crate::err_code::signed_out("無法查看電腦的帳號")).await
     }
 
+    pub async fn acct_ask_signed(&self, node: &str, token: Option<&str>) -> Result<Value, String> {
+        let b = build_acct_ask_body(node)?;
+        if !self.link.is_on() {
+            return Ok(Value::Null);
+        }
+        self.signed_required("acct_list", Some(b), token, crate::err_code::signed_out("無法查看電腦的帳號")).await
+    }
+
     pub async fn acct_roster_signed(&self, token: Option<&str>) -> Result<Value, String> {
         self.signed_required("acct_roster", Some(json!({})), token, crate::err_code::signed_out("無法查看帳號列表")).await
     }
