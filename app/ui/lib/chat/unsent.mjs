@@ -13,7 +13,7 @@ const KEEP_CHARS = 200_000
 const keptOpts = ({ voice, replySeq, clientId } = {}) => ({ ...(voice === true ? { voice } : {}), ...(Number.isInteger(replySeq) ? { replySeq } : {}), ...(typeof clientId === 'string' && clientId ? { clientId } : {}) })
 
 export const createPostText = ({ hub, getCore }) => async (id, text, opts) => {
-  if (isRoomChat(id)) return (await hub.post(roomIdOf(id), text, { replySeq: opts?.replySeq, sent: opts?.sent })) ? { ok: true } : { ok: false, error: hub.st.note }
+  if (isRoomChat(id)) return (await hub.post(roomIdOf(id), text, { replySeq: opts?.replySeq, clientId: opts?.clientId, sent: opts?.sent })) ? { ok: true } : { ok: false, error: hub.st.note }
   const r = await getCore().send(id, text, { ...opts, keep: true })
   if (r.ok) return r
   console.info('[ASN] send failed', r.error)

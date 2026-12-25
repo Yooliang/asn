@@ -231,6 +231,22 @@ test('#7111 三個外殼都接上：合併分頁、分開視窗、LINE 對話頁
 
 const gate = () => { let open; return [new Promise(ok => { open = ok }), () => open()] }
 
+test('#7111 群組連兩則沒送到，先重送前面那一則：用回它原本的編號，後台不會收成兩份', async () => {
+  const { w, p, out } = await roomPane()
+  try {
+    w.fail = 'relay_room_post 連線失敗'
+    await out.send('room:g1', '第一句')
+    await out.send('room:g1', '第二句')
+    w.fail = ''
+    const [first, second] = out.rows('room:g1')
+    await out.act('room:g1', first.n, 'retry')
+    await out.act('room:g1', second.n, 'retry')
+    const ids = w.posts.map(b => b.client_id)
+    assert.deepEqual([ids[2], ids[3]], [ids[0], ids[1]])
+    assert.notEqual(ids[0], ids[1])
+  } finally { p.m.unmount() }
+})
+
 test('#7111 群組按下傳送就看得到那一則，寫傳送中、沒有按鈕；送到了換成正常的一則，只有一則', async () => {
   const { w, p } = await roomPane()
   const said = () => p.m.findAll('.msgs .m-body').filter(e => e.textContent.trim() === '明天十點開會').length
