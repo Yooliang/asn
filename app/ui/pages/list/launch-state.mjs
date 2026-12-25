@@ -44,6 +44,7 @@ const listShown = async () => { await listScreen.refresh(); return listSeen() }
 
 export const cliTools = ref({})
 export const remoteLaunchers = ref({})
+export const launchersSeen = ref('loading')
 export function remotePiModelsFor(node) {
   const pm = remoteLaunchers.value[node]?.pi_models
   return Array.isArray(pm) && pm.length ? async () => pm : null
@@ -162,9 +163,13 @@ const loadLaunchers = latestCall({
     const { launchers: map, machines: mach } = splitMachines(body)
     remoteLaunchers.value = map
     remoteMachines.value = mach
+    launchersSeen.value = 'ok'
     noteLaunchers(null)
   },
-  fail: noteLaunchers,
+  fail: err => {
+    if (launchersSeen.value !== 'ok') launchersSeen.value = 'failed'
+    noteLaunchers(err)
+  },
 })
 export async function refreshLaunchers() {
   launchersPace.mark()
