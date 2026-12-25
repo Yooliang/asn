@@ -100,3 +100,10 @@ test('夥伴和群組兩份選單都有「移到專案」，通知和啟動中�
   assert.match(html, /v-if="isProjectChat\(roomMenu\.chatId\)"[^\n]*roomMenuProject/)
   assert.match(jsSource('ui/pages/list/list.js'), /t\.group\?\.kind === PROJECT_DIM \? t\.group\.project && openProjectHead\(t\.group\.project, at\)/)
 })
+
+test('清單頁有註冊專案的選單和框，設定裡改專案先後會記下來', () => {
+  const list = jsSource('ui/pages/list/list.js'), menu = jsSource('ui/pages/list/project-menu.mjs')
+  assert.ok(list.includes('addProjectParts(app)'))
+  assert.ok(menu.includes("app.component('asn-project-menu', AsnProjectMenu)") && menu.includes("app.component('asn-project-dlg', AsnProjectDlg)"))
+  assert.ok(list.includes("case 'projectOrder': setProjectOrder(value); break"))
+})
