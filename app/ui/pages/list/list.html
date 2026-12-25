@@ -70,6 +70,7 @@
       </div>
     </div>
     <asn-banner-host></asn-banner-host>
+    <asn-drop-hint :st="fileDrop"></asn-drop-hint>
     <nav class="top-tabs" role="tablist" aria-label="大分頁" v-if="paneOnly === ''">
       <button v-for="t in (skin === 'line' ? TOP_TABS_LINE : TOP_TABS)" :key="t.key" class="ttab" :class="['ttab-' + t.key, { on: topShown === t.key }]" type="button" role="tab" :aria-selected="topShown === t.key" :aria-label="(t.key === 'notice' && fourthLabel ? fourthLabel : t.label) + (t.key === 'notice' && noticeUnreadN ? '（' + noticeUnreadN + ' 則未讀）' : '')" :title="skin === 'line' ? t.label : null" @click="pickTop(t.key)">
         <line-icon class="ttab-ic" v-if="skin === 'line'" :name="t.key" :size="22"></line-icon>
