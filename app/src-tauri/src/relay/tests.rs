@@ -88,8 +88,7 @@ async fn 送到後台才失敗的不在這裡重試_只送一次() {
     assert_eq!(hits.load(Ordering::SeqCst), 1);
 }
 
-/// 假後端：第一個連線收完請求就掐斷（請求已送達、回應讀失敗），之後的連線回 200 {"id":"m1"}；回傳每個連線收到的請求原文
-fn flaky_server(first_status: Option<u16>) -> (u16, std::sync::Arc<Mutex<Vec<String>>>) {
+pub(super) fn flaky_server(first_status: Option<u16>) -> (u16, std::sync::Arc<Mutex<Vec<String>>>) {
     let seen = std::sync::Arc::new(Mutex::new(Vec::<String>::new()));
     let s2 = seen.clone();
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -111,11 +110,11 @@ fn flaky_server(first_status: Option<u16>) -> (u16, std::sync::Arc<Mutex<Vec<Str
     });
     (port, seen)
 }
-fn client_id_of(req: &str) -> Option<String> {
+pub(super) fn client_id_of(req: &str) -> Option<String> {
     let i = req.find("\"client_id\":\"")? + 13;
     Some(req[i..i + 36].to_string())
 }
-static FAST_RETRY: [u64; 3] = [10, 10, 10];
+pub(super) static FAST_RETRY: [u64; 3] = [10, 10, 10];
 
 #[tokio::test]
 async fn 寄信_回應讀失敗_沿用同一個client_id重試_收到第一次的結果() {

@@ -28,9 +28,10 @@ test('靜態：只加一個鍵、其餘逐字不動、回復檔還原上一版�
   }
 })
 
-test('靜態：Edge 的 CAPS_KEYS 與資料庫白名單鍵集合一致，只加一邊就紅', () => {
-  const latest = files.filter(f => /create or replace function public\.asn_relay_set_node_caps\(/i.test(read(f))).at(-1)
-  assert.deepEqual([...keysIn(read(latest))].sort(), [...edgeKeys()].sort(), latest)
+test('Edge 的 CAPS_KEYS 與全部 migration 套完的資料庫白名單鍵集合一致，只加一邊就紅', { skip }, async () => {
+  const db = await bootBase(() => true)
+  const def = (await db.query(`select pg_get_functiondef('public.asn_relay_set_node_caps(text, jsonb)'::regprocedure) d`)).rows[0].d
+  assert.deepEqual(keysIn(`${def.trim().toLowerCase()};`).sort(), [...edgeKeys()].sort())
 })
 
 test('實跑：cloud_presence 收得進來並存起來，舊三個鍵照常', { skip }, async () => {
