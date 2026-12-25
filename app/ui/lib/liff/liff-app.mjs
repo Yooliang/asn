@@ -281,7 +281,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
 export const LiffApp = {
   name: 'LiffApp',
   components: { AsnButton, AsnNote, AsnRosterRow, AsnStatus, AsnToggle, AsnRoomCards, InvitePreview },
-  props: { app: { type: Object, required: true } },
+  props: { app: { type: Object, required: true }, layer: { type: Object, default: null } },
   setup(props) {
     const s = props.app.state
     const j = props.app.flow.state
@@ -292,7 +292,13 @@ export const LiffApp = {
       if (opts?.trim) return Promise.resolve({ more: true, added: 0 })
       return Number.isInteger(opts?.toSeq) ? props.app.hub.loadBack(s.room, opts.toSeq) : props.app.hub.loadOlder(s.room)
     }
-    return { s, j, c, room, warnOf, loadOlder, LIFF_TITLE, LIFF_LIST_EMPTY, LIFF_LIST_FAIL, LIFF_LEFT_TAG, LIFF_PANE_PROPS, LIFF_CONSENT_TEXT, PRIVACY_NOTE, PRIVACY_POLICY_URL }
+    const pane = globalThis.Vue.ref(null)
+    const onViewer = open => (open ? props.layer?.open(() => pane.value?.closeViewer()) : props.layer?.closed())
+    const menuHold = close => {
+      props.layer?.open(close)
+      return () => props.layer?.closed()
+    }
+    return { s, j, c, room, warnOf, loadOlder, pane, onViewer, menuHold, LIFF_TITLE, LIFF_LIST_EMPTY, LIFF_LIST_FAIL, LIFF_LEFT_TAG, LIFF_PANE_PROPS, LIFF_CONSENT_TEXT, PRIVACY_NOTE, PRIVACY_POLICY_URL }
   },
   template: `<main class="liff" :class="'liff-' + s.page">
   <div class="liff-g" v-if="s.page === 'unusable'"><asn-status :kind="s.retry ? 'unreadable' : 'empty'" :text="s.text" :retry="s.retry" @retry="app.restart()"></asn-status></div>
@@ -336,7 +342,7 @@ export const LiffApp = {
     <section class="liff-body" v-if="room.chat === 'busy'"><asn-status kind="busy"></asn-status></section>
     <div class="liff-g" v-else-if="room.chat === 'unreadable'"><asn-status kind="unreadable" :text="room.note" retry @retry="app.retryRoom()"></asn-status></div>
     <div class="chat-stack m-chat is-room liff-chat" v-else>
-      <chat-pane :friend="room.friend" :log="room.log" v-bind="LIFF_PANE_PROPS" :me-av="room.meAv" :photo-api="app.photoApi" :load-older="loadOlder" :room-card="room.card" room-card-layout="stack" :op-note="room.bar" @send="(text, opts) => app.send(text, opts)" @attach="(p, cap, done) => app.attach(p, cap, done)" @group-card-submit="(rid, ok) => app.cardSubmit(rid, ok)" @group-card-skip="rid => app.cardSkip(rid)"><template #compose-top="top"><asn-room-cards v-if="room.cards" :rows="room.cards" :warn="warnOf(top.draft)"></asn-room-cards></template></chat-pane>
+      <chat-pane :friend="room.friend" :log="room.log" v-bind="LIFF_PANE_PROPS" :me-av="room.meAv" :photo-api="app.photoApi" :load-older="loadOlder" :room-card="room.card" room-card-layout="stack" :op-note="room.bar" ref="pane" :menu-hold="menuHold" @viewer="onViewer" @send="(text, opts) => app.send(text, opts)" @attach="(p, cap, done) => app.attach(p, cap, done)" @group-card-submit="(rid, ok) => app.cardSubmit(rid, ok)" @group-card-skip="rid => app.cardSkip(rid)"><template #compose-top="top"><asn-room-cards v-if="room.cards" :rows="room.cards" :warn="warnOf(top.draft)"></asn-room-cards></template></chat-pane>
     </div>
   </template>
 </main>`,
