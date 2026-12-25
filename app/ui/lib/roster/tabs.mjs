@@ -4,7 +4,7 @@ import { deviceNameOf, unnamedLabelOf } from '../device/device-known.mjs'
 import { STATUS_GROUP_LEVELS, activityRank, levelOf, needsYouFirst, statusGroupOf } from './activity.mjs'
 import { applyDeviceOrder, deviceFriends, isDeviceHidden, isDeviceRemoved } from '../device/device-order.mjs'
 import { modelVendorKey } from './vendor-icons.mjs'
-import { STATUS_NOTE } from '../partner/partner-status.mjs'
+import { PLATE_LABEL, STATUS_NOTE } from '../partner/partner-status.mjs'
 import { isArchived } from '../partner/archive.mjs'
 import { currentLang } from '../i18n/lang.mjs'
 
@@ -26,6 +26,7 @@ export const FIXED_TABS = [
 ]
 const LEGACY_TABS = { groups: 'chats' }
 export const normalizeTab = (key, validKeys = []) => (LEGACY_TABS[key] ?? (FIXED_TABS.some(t => t.key === key) || validKeys.includes(key) ? key : ''))
+export const firstTabKey = (all, hidesSelf = false) => ((hidesSelf && all.find(t => t.total > 0)) || all[0])?.key ?? ''
 export const topOf = tab => (tab === 'guide' ? 'settings' : FIXED_TABS.some(t => t.key === tab) ? tab : 'partners')
 export const DEVICE_TAB_MAX = 6
 export const RAIL_MIN_SLOTS = 2
@@ -37,6 +38,9 @@ export const railSlots = ({ height, padding = 0, tabHeight, gap = 0 } = {}) => {
 export const MORE_KEY = 'more'
 
 export const statusNote = status => (Object.prototype.hasOwnProperty.call(STATUS_NOTE, status) ? `(${STATUS_NOTE[status]})` : '')
+const plateOf = status => (Object.hasOwn(PLATE_LABEL, status ?? '') && status !== 'online' ? PLATE_LABEL[status] : '')
+export const lampSay = status => (statusNote(status) ? '' : plateOf(status))
+export const tabSay = (name, { status = '', unread = 0, panel = null, room = null } = {}) => [name, panel || room ? '' : plateOf(status), unread ? `${unread} 則未讀` : ''].filter(Boolean).join('，')
 
 export function groupHeading(g) {
   const items = g?.items ?? []

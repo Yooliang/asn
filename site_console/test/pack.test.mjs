@@ -1,19 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mergeMessage, packBody, parseMode } from '../collector/pack-lib.mjs';
-import { full, M0, mainCommit, overview, pass, pr, say, sha, world } from '../test-helpers/pack-world.mjs';
+import { full, M0, mainCommit, overview, pass, pr, say, sha, TEN, world } from '../test-helpers/pack-world.mjs';
 
 const N = 'ASN Node 測試';
 const B = 'ASN 後端測試';
-const five = full();
-const ALL = [11, 12, 13, 14, 15];
-const REFS = '#11 #12 #13 #14 #15';
+const ten = full();
+const REFS = '#11 #12 #13 #14 #15 #16 #17 #18 #19 #20';
 const members = (w) => w.state.pack?.prs.map((p) => p.n);
 const running = { checks: [[N, 'node-test', 'run'], [B, 'x', 'SUCCESS']] };
 const red = { checks: [[N, 'node-test', 'FAILURE'], [B, 'x', 'SUCCESS']] };
 const redMain = [mainCommit(M0, { [N]: 'FAILURE' })];
 
-async function opened(prs = five, opt = {}) {
+async function opened(prs = ten, opt = {}) {
   const w = world(opt);
   const p = w.boot();
   await p.round(overview(prs));
@@ -24,52 +23,53 @@ const landed = (w) => did(w, 'PUT', /merge$/).length;
 const errors = (w) => w.logs.filter((l) => l.startsWith('ERROR'));
 
 
-test('挑張：照貼標籤的先後，一包 5 張，沒貼的不挑', async () => {
-  const prs = [pr(16, { labelAt: 1 }), pr(15, { labelAt: 6 }), pr(14, { labelAt: 2 }), pr(13, { labelAt: 3 }), pr(12, { labelAt: 4 }), pr(11, { labelAt: 5 }), pr(17, { label: null })];
+test('挑張：照貼標籤的先後，一包 10 張，沒貼的不挑', async () => {
+  const prs = [pr(21, { labelAt: 1 }), ...TEN.map((n) => pr(n, { labelAt: 31 - n })), pr(22, { label: null })];
   const { w } = await opened(prs);
-  assert.deepEqual(w.state.pack.prs.map((p) => p.n), [16, 14, 13, 12, 11]);
+  assert.deepEqual(w.state.pack.prs.map((p) => p.n), [21, 20, 19, 18, 17, 16, 15, 14, 13, 12]);
 });
 
 test('挑張：拿不到貼標籤的時間就照編號由小到大', async () => {
-  const { w } = await opened([pr(13), pr(11), pr(15), pr(12), pr(14)]);
-  assert.deepEqual(members(w), ALL);
+  const { w } = await opened([...ten].reverse());
+  assert.deepEqual(members(w), TEN);
   assert.equal(did(w, 'POST', /\/pulls$/).length, 1);
 });
 
-test('湊滿 5 張才開包：4 張不開、不動 GitHub，記錄寫現在有幾張', async () => {
-  const { w } = await opened(full({ 15: null }));
+test('湊滿 10 張才開包：9 張不開、不動 GitHub，記錄寫現在有幾張', async () => {
+  const { w } = await opened(full({ 20: null }));
   assert.deepEqual([w.writes(), w.pulls.size], [[], 0]);
-  assert.ok(w.logs.some((l) => l.includes('湊滿 5 張才開包，現在能進包的只有 4 張：#11 #12 #13 #14')));
+  assert.ok(w.logs.some((l) => l.includes('湊滿 10 張才開包，現在能進包的只有 9 張：#11 #12 #13 #14 #15 #16 #17 #18 #19')));
 });
 
-test('第 5 張準備好就一次併 5 張，只開一個包 PR', async () => {
-  const { w, p } = await opened(full({ 15: null }));
-  await p.round(overview(five));
-  assert.deepEqual(members(w), ALL);
-  await p.round(overview([...five, w.packNode(running)]));
+test('第 10 張準備好就一次併 10 張，只開一個包 PR', async () => {
+  const { w, p } = await opened(full({ 20: null }));
+  await p.round(overview(ten));
+  assert.deepEqual(members(w), TEN);
+  await p.round(overview([...ten, w.packNode(running)]));
   assert.equal(did(w, 'POST', /\/pulls$/).length, 1);
 });
 
-test('第 6 張排到下一包；下一包一樣要湊滿 5 張', async () => {
-  const { w, p } = await opened([...five, pr(16)]);
-  assert.deepEqual(members(w), ALL);
-  assert.ok(w.logs.some((l) => l.includes('跳過 #16：這一包滿 5 張了，等下一包')));
-  await p.round(overview([...five, pr(16), w.packNode()]));
+test('第 11 張排到下一包；下一包一樣要湊滿 10 張', async () => {
+  const { w, p } = await opened([...ten, pr(21)]);
+  assert.deepEqual(members(w), TEN);
+  assert.ok(w.logs.some((l) => l.includes('跳過 #21：這一包滿 10 張了，等下一包')));
+  await p.round(overview([...ten, pr(21), w.packNode()]));
   assert.equal(landed(w), 1);
   w.clock += 60_000;
-  await p.round(overview([pr(16)]));
+  await p.round(overview([pr(21)]));
   assert.equal(w.state.pack, null);
-  await p.round(overview([pr(16), pr(17), pr(18), pr(19), pr(21)]));
-  assert.deepEqual(members(w), [16, 17, 18, 19, 21]);
+  const next = [21, 22, 23, 24, 25, 26, 27, 28, 29, 30];
+  await p.round(overview(next.map((n) => pr(n))));
+  assert.deepEqual(members(w), next);
 });
 
-test('併的時候有一張衝突、湊不滿 5 張：整包收掉不開；下一輪換一張湊滿', async () => {
-  const six = [...five, pr(16)];
-  const { w, p } = await opened(six, { conflict: [sha(3)] });
+test('併的時候有一張衝突、湊不滿 10 張：整包收掉不開；下一輪換一張湊滿', async () => {
+  const eleven = [...ten, pr(21)];
+  const { w, p } = await opened(eleven, { conflict: [sha(3)] });
   assert.deepEqual([w.pulls.size, w.refs.size, w.state.pack], [0, 0, null]);
   assert.deepEqual(w.state.conflicts, [{ n: 13, head: sha(3), main: M0 }]);
-  await p.round(overview(six));
-  assert.deepEqual(members(w), [11, 12, 14, 15, 16]);
+  await p.round(overview(eleven));
+  assert.deepEqual(members(w), [...TEN.filter((n) => n !== 13), 21]);
 });
 
 test('開包：從最新主線開分支、逐張併查過的那個 head、訊息與標題照原格式', async () => {
@@ -77,7 +77,7 @@ test('開包：從最新主線開分支、逐張併查過的那個 head、訊息
   const [ref] = did(w, 'POST', /git\/refs$/);
   assert.deepEqual(ref.body, { ref: 'refs/heads/pack/auto-20261212-200000', sha: M0 });
   const merges = did(w, 'POST', /merges$/).map((c) => c.body);
-  assert.deepEqual(merges.map((m) => [m.base, m.head]), [1, 2, 3, 4, 5].map((i) => ['pack/auto-20261212-200000', sha(i)]));
+  assert.deepEqual(merges.map((m) => [m.base, m.head]), ten.map((n) => ['pack/auto-20261212-200000', n.headRefOid]));
   assert.match(merges[0].commit_message, /^Merge pull request #11: 標題 11\n\nCo-Authored-By: .+$/);
   const [p] = did(w, 'POST', /\/pulls$/).map((c) => c.body);
   assert.equal(p.title, `合併包 auto-20261212-200000： ${REFS}`);
@@ -93,14 +93,14 @@ test('開包：衝突過的同一個 head 不再試，換 head 或主線動了�
     await x.boot().round(overview(list, [mainCommit(main)]));
     return did(x, 'POST', /merges$/).length;
   };
-  assert.equal(await tries(five), 0);
-  assert.equal(await tries(full({ 11: pr(11, { head: sha(7) }) })), 5);
-  assert.equal(await tries(five, sha(9)), 5);
+  assert.equal(await tries(ten), 0);
+  assert.equal(await tries(full({ 11: pr(11, { head: sha(7) }) })), 10);
+  assert.equal(await tries(ten, sha(9)), 10);
 });
 
 test('開包：全部衝突、或全部早就在主線裡，都不開 PR，分支也收掉', async () => {
-  for (const opt of [{ conflict: [1, 2, 3, 4, 5].map(sha) }, { contained: [1, 2, 3, 4, 5].map(sha) }]) {
-    const { w } = await opened(five, opt);
+  for (const opt of [{ conflict: ten.map((n) => n.headRefOid) }, { contained: ten.map((n) => n.headRefOid) }]) {
+    const { w } = await opened(ten, opt);
     assert.equal(did(w, 'POST', /\/pulls$/).length, 0);
     assert.equal(w.refs.size, 0);
     assert.equal(w.state.pack, null);
@@ -110,17 +110,17 @@ test('開包：全部衝突、或全部早就在主線裡，都不開 PR，分�
 test('開包：內容已經在裡面的也算一張，最舊那張也一樣，不會每輪開了又收', async () => {
   for (const contained of [[sha(2)], [sha(1)]]) {
     const { w } = await opened(undefined, { contained });
-    assert.deepEqual(members(w), ALL);
+    assert.deepEqual(members(w), TEN);
     assert.equal(w.pulls.size, 1);
   }
 });
 
 test('人工包開著就不開新包，也不碰它；別人的分支取一樣的名字也不會被當成自己的', async () => {
   const manual = pr(3600, { headRefName: 'pack/1212a', label: null });
-  assert.deepEqual((await opened([...five, manual])).w.writes(), []);
+  assert.deepEqual((await opened([...ten, manual])).w.writes(), []);
   const fork = pr(3601, { headRefName: 'pack/auto-20261212-100000', isCrossRepository: true, label: null });
   const w = world();
-  await w.boot().round(overview([...five, fork]));
+  await w.boot().round(overview([...ten, fork]));
   assert.equal(w.state.pack.prs.some((p) => p.n === 3601), false);
   assert.equal(w.pulls.size, 1);
 });
@@ -178,15 +178,15 @@ test('合包：主線還沒綠不合；紅了不合，只寄一次', async () =>
 });
 
 test('主線紅了不開新包，只寄一次；綠過之後再紅才再寄', async () => {
-  const { w, p } = await opened(five, {});
+  const { w, p } = await opened(ten, {});
   const x = world();
   const q = x.boot();
-  await q.round(overview(five, redMain));
-  await q.round(overview(five, redMain));
+  await q.round(overview(ten, redMain));
+  await q.round(overview(ten, redMain));
   assert.deepEqual(x.writes(), []);
   assert.equal(x.mails.length, 1);
   await q.round(overview([], [mainCommit(M0)]));
-  await q.round(overview(five, redMain));
+  await q.round(overview(ten, redMain));
   assert.equal(x.mails.length, 2);
   assert.ok(w.state.pack && p);
 });
@@ -198,7 +198,7 @@ test('合包：主線動過就作廢、在新主線上重開（主線要求併�
   await p.round(overview([...prs, w.packNode()], moved));
   assert.deepEqual([landed(w), w.state.pack, w.pulls.get(3701).state], [0, null, 'closed']);
   await p.round(overview(prs, moved));
-  assert.deepEqual([w.state.pack.base, w.state.pack.prs.length], [sha(9), 5]);
+  assert.deepEqual([w.state.pack.base, w.state.pack.prs.length], [sha(9), 10]);
 });
 
 test('合包：主線動過時檢查還沒跑完也直接作廢', async () => {
@@ -235,7 +235,7 @@ test('作廢：換 head、標籤拿掉、新退回、已經關掉；關包、刪
     assert.equal(w.refs.size, 0);
     assert.equal(w.state.pack, null);
     w.clock += 60_000;
-    await p.round(overview(five));
+    await p.round(overview(ten));
     assert.equal(w.state.pack.n, 3702);
   }
 });
@@ -246,7 +246,7 @@ test('包紅了：停住、不合、不開新包，只寄一次；人關掉就�
   await p.round(overview([...prs, w.packNode(red)]));
   assert.equal(landed(w), 0);
   assert.equal(w.mails.length, 1);
-  assert.match(w.mails[0], /#3701[^]*#11 #12 #13 #14 #15[^]*介面邏輯測試/);
+  assert.match(w.mails[0], new RegExp(`#3701[^]*${REFS}[^]*介面邏輯測試`));
   assert.equal(w.pulls.get(3701).state, 'open');
   await w.boot().round(overview([...prs, w.packNode(red)]));
   assert.equal(w.mails.length, 1);
@@ -305,7 +305,7 @@ test('寄信失敗下一輪再寄，最多三次', async () => {
 
 
 test('分支好了、PR 沒開成：重開後接著開同一包，不會有兩個', async () => {
-  const prs = five;
+  const prs = ten;
   const w = world({ failOn: (m, path) => m === 'POST' && /\/pulls$/.test(path) });
   await w.boot().round(overview(prs));
   assert.equal(w.pulls.size, 0);
@@ -325,7 +325,7 @@ test('PR 其實開成了但回覆斷掉：認回來，不會再開一張', async
 });
 
 test('併到一半斷掉：收掉那支分支，重新開一包', async () => {
-  const prs = five;
+  const prs = ten;
   let merges = 0;
   const w = world({ failOn: (m, path) => m === 'DELETE' || (m === 'POST' && /merges$/.test(path) && (merges += 1) === 2) });
   await w.boot().round(overview(prs));
@@ -336,7 +336,7 @@ test('併到一半斷掉：收掉那支分支，重新開一包', async () => {
   await again.round(overview(prs));
   await again.round(overview(prs));
   assert.equal(w.refs.size, 1);
-  assert.deepEqual(members(w), ALL);
+  assert.deepEqual(members(w), TEN);
   assert.equal(w.pulls.size, 1);
 });
 
@@ -348,6 +348,20 @@ test('狀態檔不見：從 GitHub 上開著的 pack/auto-* 認回包與裡面�
   await p.round(overview([...prs, w.packNode(running)]));
   assert.equal(w.pulls.size, 1);
   assert.deepEqual([w.state.pack.n, w.state.pack.base, w.state.pack.prs], [3701, M0, before.prs]);
+  await p.round(overview([...prs, w.packNode()]));
+  assert.equal(landed(w), 1);
+});
+
+test('狀態檔不見、開著的是改成 10 張以前的 5 張包：照樣認回、檢查過就合', async () => {
+  const { w, prs } = await opened();
+  let fifth = w.state.pack.head;
+  for (let i = 0; i < 4; i += 1) fifth = w.commits.get(fifth).parents[0].sha;
+  const cut = w.commits.get(fifth);
+  w.commits.set(fifth, { ...cut, parents: [{ sha: M0 }, cut.parents[1]] });
+  w.state = null;
+  const p = w.boot();
+  await p.round(overview([...prs, w.packNode(running)]));
+  assert.deepEqual([members(w), w.state.pack.base], [TEN.slice(5), M0]);
   await p.round(overview([...prs, w.packNode()]));
   assert.equal(landed(w), 1);
 });
@@ -366,7 +380,7 @@ test('狀態檔不見、認回來的分支上有不是合併來的提交：停�
 test('狀態檔不見、只剩沒開 PR 的分支：刪掉再開，最後只有一包；人工的 pack 分支不刪', async () => {
   const w = world();
   for (const b of ['pack/auto-20261211-010101', 'pack/1212a', 'pack/auto-manual']) w.refs.set(b, sha(5));
-  await w.boot().round(overview(five));
+  await w.boot().round(overview(ten));
   assert.deepEqual([...w.refs.keys()].sort(), ['pack/1212a', 'pack/auto-20261212-200000', 'pack/auto-manual']);
 });
 
@@ -390,10 +404,10 @@ test('剛合完、清單還沒更新：不會把已經合掉的包又認回來',
 test('出錯只記 log，不往外丟；連續出錯會隔久一點再試', async () => {
   const w = world({ failOn: () => true });
   const p = w.boot();
-  await p.round(overview(five));
+  await p.round(overview(ten));
   assert.equal(errors(w).length, 1);
   const n = w.calls.length;
-  await p.round(overview(five));
+  await p.round(overview(ten));
   assert.equal(w.calls.length, n);
   await world().boot().round(undefined);
 });
@@ -406,7 +420,7 @@ test('開關：檔案不在、off 都不動；壞掉當 off 並記 ERROR', async
     assert.ok(parseMode(bad).error, bad);
   }
   for (const mode of [null, 'off', '{壞掉']) {
-    const { w } = await opened(five, { mode });
+    const { w } = await opened(ten, { mode });
     assert.deepEqual([w.calls, w.mails, w.state], [[], [], null]);
     assert.equal(errors(w).length, mode === '{壞掉' ? 1 : 0);
   }
@@ -415,17 +429,17 @@ test('開關：檔案不在、off 都不動；壞掉當 off 並記 ERROR', async
 test('開關：每輪重讀，不用重開', async () => {
   const w = world({ mode: 'off' });
   const p = w.boot();
-  await p.round(overview(five));
+  await p.round(overview(ten));
   assert.equal(w.pulls.size, 0);
   w.mode = 'on';
-  await p.round(overview(five));
+  await p.round(overview(ten));
   assert.equal(w.pulls.size, 1);
 });
 
 test('plan：開包、合包、作廢、停住、主線紅、認回，全部只寫 log，什麼都不動', async () => {
   const { w, prs } = await opened();
   const cases = [
-    [null, overview([...full({ 12: pr(12, { isDraft: true }) }), pr(16)]), /會開[^]*#11[^]*#12[^]*草稿/],
+    [null, overview([...full({ 12: pr(12, { isDraft: true }) }), pr(21)]), /會開[^]*#11[^]*#12[^]*草稿/],
     [null, overview([pr(11)], redMain), /主線/],
     [w.state, overview([...prs, w.packNode()]), /會合/],
     [w.state, overview([pr(12), w.packNode()]), /作廢/],
@@ -447,7 +461,7 @@ test('看板：沒有包、關著都回空的；有包給名稱、編號、每�
   assert.equal(await world().boot().look(overview(prs)), null);
   const look = (over, main) => p.look(overview([...prs, w.packNode(over)], main));
   const before = w.writes().length;
-  assert.deepEqual(await look(running), { name: 'auto-20261212-200000', n: 3701, prs: ALL, state: 'checking', reason: '' });
+  assert.deepEqual(await look(running), { name: 'auto-20261212-200000', n: 3701, prs: TEN, state: 'checking', reason: '' });
   assert.equal((await look({}, [mainCommit(M0, { [N]: 'run' })])).state, 'main');
   assert.equal((await look({})).state, 'ready');
   const stopped = await look(red);

@@ -60,5 +60,6 @@
  "supabase/functions/_shared/secret_remote.ts": 1,
  "supabase/migrations/20261023010000_partner_archive.sql": 1,
  "supabase/migrations/20261130600000_partner_ops_partner_id.sql": 1,
- "supabase/migrations/20261216200000_bridge_notice_score.sql": 1
+ "supabase/migrations/20261216200000_bridge_notice_score.sql": 1,
+ "supabase/test": 1
 }

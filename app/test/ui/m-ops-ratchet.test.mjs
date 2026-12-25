@@ -17,6 +17,7 @@ const FIXED_LAYERS = {
   '.dlg-back': '共用對話框外殼的遮罩（dialog.mjs 的 split 版型）',
   '.photo-viewer': '看圖全螢幕，不是抽屜',
   '.annot': '標註全螢幕，不是抽屜',
+  '.drop-hint': '拖檔案進視窗時整個視窗的放開提示，只在拖著檔案時出現、不吃滑鼠事件，不是抽屜',
   '.voice-screen': '語音通話全螢幕，不是抽屜',
   '.msg-menu-layer': '訊息長按選單的整層遮罩，不是抽屜',
   '.msg-menu-layer .msg-menu-done': '訊息選單的「完成」鈕，貼在選單層裡',

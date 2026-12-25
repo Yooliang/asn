@@ -5,18 +5,11 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { FS_ROOT_TOKENS, FS_TOKENS } from '../helpers/token-font-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
-const BANNED_DECL = /^const BANNED_NAMES = (?:Object\.freeze\()?\[[^\]]*\]\)?;?$/
 const EXPORTS = ['FS_TOKENS', 'FS_ROOT_TOKENS']
-
-test('#5657 BANNED_NAMES 宣告形狀：同行第二宣告與巢狀陣列不算釘住', () => {
-  assert.ok(BANNED_DECL.test("const BANNED_NAMES = ['          ', '               ']"))
-  assert.ok(BANNED_DECL.test("const BANNED_NAMES = Object.freeze(['          ']);"))
-  assert.ok(!BANNED_DECL.test("const BANNED_NAMES = ['          ']; const Y = ['               ']"))
-  assert.ok(!BANNED_DECL.test("const BANNED_NAMES = ['          ', ['               ']]"))
-})
 
 test('#5657 FS_TOKENS 與 FS_ROOT_TOKENS 共用出口：四個 token、值逐一釘住', () => {
   assert.deepEqual(FS_TOKENS, { '--fs-1': '12px', '--fs-2': '14px', '--fs-3': '16px', '--fs-4': '18px' })
@@ -60,14 +53,7 @@ test('#5657 已用二十二支 font 守門走共用 FS_TOKENS 與 FS_ROOT_TOKENS
     for (const exported of EXPORTS) assert.ok(imported.includes(exported), name + ' 匯入清單要有裸名 ' + exported + '、不准別名頂替')
     const maskedLines = splitLines(lexJs(source).masked)
     assert.ok(maskedLines.some(line => /^import \{[^}]*\bFS_TOKENS\b[^}]*\} from /.test(line)), name + ' 匯入要是真語句、不是註解或字串裡的同形行')
-    const bannedLines = maskedLines.map((line, i) => [line, i]).filter(([line]) => line.startsWith('const BANNED_NAMES ='))
-    assert.equal(bannedLines.length, 1, name + ' BANNED_NAMES 真宣告恰一處、shadow 宣告不算')
-    const bannedAt = bannedLines[0][1]
-    assert.ok(BANNED_DECL.test(maskedLines[bannedAt]), name + ' BANNED_NAMES 要是陣列宣告、字串或同行第二宣告不算釘住')
-    const bannedLine = lines[bannedAt]
-    const rawNames = [...bannedLine.matchAll(/'([^']*)'/g)].map(m => m[1])
-    const maskedNames = [...maskedLines[bannedAt].matchAll(/'([^']*)'/g)].map(m => m[1])
-    for (const exported of EXPORTS) assert.ok(rawNames.length === maskedNames.length && rawNames.includes(exported) && maskedNames[rawNames.indexOf(exported)].trim() === '', name + ' 的 BANNED_NAMES 陣列裡要真釘住 ' + exported + '、尾註假釘不算')
+    for (const exported of EXPORTS) assert.ok((bannedNamesOf(source) ?? []).includes(exported), name + ' 的 BANNED_NAMES 陣列裡要真釘住 ' + exported + '、尾註假釘不算')
     const rest = lines.filter(line => line !== importLine).join('\n')
     const tokens = lexJs(rest).tokens
     for (const exported of EXPORTS) {
