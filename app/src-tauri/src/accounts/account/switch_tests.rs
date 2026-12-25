@@ -82,7 +82,7 @@ fn 認領出錯_不是本人就先回登入畫面_錯誤照樣回報() {
     after_claim(d, &owner_of(&a), Ok(json!({}))).unwrap();
     let run = |auth: &AuthState, bound: Result<BindOutcome, String>, reopen| {
         let went = std::cell::Cell::new(false);
-        let out = tauri::async_runtime::block_on(settle(d, auth, bound, reopen, || async { went.set(true) }));
+        let out = crate::rt::block_on_oneshot(settle(d, auth, bound, reopen, || async { went.set(true) })).unwrap();
         (went.get(), out.map(|o| o.state))
     };
     fn err<T>() -> Result<T, String> {
