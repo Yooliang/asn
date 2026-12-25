@@ -1,5 +1,5 @@
-use std::sync::Mutex;
-use webkit2gtk::glib::{prelude::*, signal::signal_stop_emission_by_name as stop_signal};
+use std::sync::{Arc, Mutex, MutexGuard};
+use webkit2gtk::glib::prelude::*;
 
 const STILL_PX: i32 = 24;
 
@@ -16,26 +16,37 @@ impl Press {
     }
 }
 
+fn at(args: &[webkit2gtk::glib::Value]) -> Option<(i32, i32)> {
+    let e = args.get(1).and_then(|a| a.get::<gtk::gdk::Event>().ok());
+    e.and_then(|e| e.coords()).map(|(x, y)| (x as i32, y as i32))
+}
+
 pub(crate) fn hide_on_press(view: &webkit2gtk::WebView) {
-    let press = std::sync::Arc::new(Mutex::new(Press::default()));
-    let down = press.clone();
+    let press = Arc::new(Mutex::new(Press::default()));
+    let (down, moved, shown) = (press.clone(), press.clone(), press);
     view.connect("button-press-event", false, move |args| {
-        let at = args.get(1).and_then(|a| a.get::<gtk::gdk::Event>().ok()).and_then(|e| e.coords());
-        down.lock().unwrap_or_else(|e| e.into_inner()).0 = at.map(|(x, y)| (x as i32, y as i32));
+        lock(&down).0 = at(args);
         if let Some(Ok(v)) = args.first().map(|a| a.get::<webkit2gtk::WebView>()) {
             v.set_property("has-tooltip", false);
         }
         Some(false.to_value())
     });
-    view.connect("query-tooltip", false, move |args| {
-        let at = |i: usize| args.get(i).and_then(|a| a.get::<i32>().ok()).unwrap_or(0);
-        if press.lock().unwrap_or_else(|e| e.into_inner()).hides(at(1), at(2)) {
-            if let Some(Ok(v)) = args.first().map(|a| a.get::<webkit2gtk::WebView>()) {
-                stop_signal(&v, "query-tooltip");
-            }
+    view.connect("motion-notify-event", false, move |args| {
+        if let Some((x, y)) = at(args) {
+            lock(&moved).hides(x, y);
         }
         Some(false.to_value())
     });
+    view.connect_notify(Some("has-tooltip"), move |v, _| {
+        let hide = lock(&shown).0.is_some();
+        if hide && v.property::<bool>("has-tooltip") {
+            v.set_property("has-tooltip", false);
+        }
+    });
+}
+
+fn lock(p: &Mutex<Press>) -> MutexGuard<'_, Press> {
+    p.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 #[cfg(test)]
