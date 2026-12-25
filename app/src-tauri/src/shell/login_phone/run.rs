@@ -183,6 +183,10 @@ impl LoginEngine for PhoneEngine {
         ClaudeLogin { exe: self.exe.clone(), runner: &Unused }.incomplete_code_hint(line)
     }
 
+    fn failure_words(&self, line: &str) -> Option<&'static str> {
+        ClaudeLogin { exe: self.exe.clone(), runner: &Unused }.failure_words(line)
+    }
+
     fn check_login(&self) -> Result<bool, String> {
         let runner = EnvCapture(self.env.clone());
         let mut seen_in = false;
