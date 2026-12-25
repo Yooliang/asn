@@ -436,3 +436,13 @@ fn 守門_入口在獨立執行緒裡跑_鎖在開執行緒之前() {
         assert!(e[..e.find("\n}\n").unwrap()].contains("spawn_round("), "{entry} 要走共用骨架（鎖與執行緒都在骨架裡）");
     }
 }
+
+#[test]
+fn _7691_重新登入送到手機的用途是重新登入_新電腦的是新電腦() {
+    let src = include_str!("../setup.rs").replace("\r\n", "\n");
+    let body = &crate::settings::src_scan::prod_source(&src);
+    let round = |entry: &str| body.split(entry).nth(1).unwrap().split("\n}\n").next().unwrap().to_string();
+    assert!(round("pub fn start_claude_relogin(").contains("purpose: PURPOSE_RELOGIN,"));
+    assert!(round("pub fn start_claude(").contains("purpose: PURPOSE,"));
+    assert!(round("fn spawn_round(").contains("SecretPhone { purpose: round.purpose,"));
+}
