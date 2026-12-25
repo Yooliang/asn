@@ -226,12 +226,13 @@ pub fn find_caller(env: &Env, what: &str) -> R<Caller> {
         }
         return Ok(hit);
     }
-    if env.unattended && matches!(what, "寄信" | "查群組" | "請主持人確認") {
+    if env.unattended && matches!(what, "寄信" | "查群組" | "請主持人確認" | "扣受邀者的卡" | "請對方送出執行卡") {
         let name = match env.inbox_name.clone() {
             Some(n) => n,
             None => identity(env, false)?.node,
         };
-        return Ok(Caller { pid: env.self_pid, name, partner_id: None, is_background: false });
+        let partner_id = crate::inbox_mode::own_partner(&crate::inbox_mode::inbox_dir(&env.relay_home));
+        return Ok(Caller { pid: env.self_pid, name, partner_id, is_background: false });
     }
     let why = ev.table_error.map(|e| format!("；讀行程表失敗：{e}")).unwrap_or_default();
     let look = env.prefix("send").unwrap_or_else(|| "asn send".into());
