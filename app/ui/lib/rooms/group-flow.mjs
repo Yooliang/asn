@@ -6,10 +6,10 @@ const blank = () => ({
   name: '', picks: [], choices: [],
   target: null, seed: SEED_DEFAULT, lead: '', preview: [], step: '', link: null, copied: '', aiNote: '', sentNote: '', askCards: '', execCards: '', cardsNote: '', sentCards: null,
   input: '', code: '', join: null,
-  roomId: '', roomName: '', newName: '', members: [], addable: [], host: false, external: false, leaving: false, focusAdd: false, removing: '',
+  roomId: '', roomName: '', listName: '', newName: '', members: [], addable: [], host: false, external: false, leaving: false, focusAdd: false, removing: '',
 })
 
-export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends, getRoom, logOf, reactive = x => x, web = false }) {
+export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends, getRoom, logOf, reactive = x => x, web = false, onFriends = () => {} }) {
   const state = reactive(blank())
   const reset = (over = {}) => { Object.assign(state, blank(), over) }
   const fail = e => { state.error = groupErrorText(e, [...state.choices, ...state.addable]); state.busy = false }
@@ -26,6 +26,17 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     const i = state.picks.indexOf(key)
     if (i >= 0) state.picks.splice(i, 1); else state.picks.push(key)
   }
+  const refill = (old, fresh, keep = []) => {
+    const left = new Map(fresh.map(c => [c.key, c]))
+    const kept = old.map(c => left.get(c.key) ?? (keep.includes(c.key) ? c : null)).filter(Boolean)
+    for (const c of kept) left.delete(c.key)
+    return [...kept, ...left.values()]
+  }
+  onFriends(() => {
+    const room = state.view === 'manage' ? getRoom(state.roomId) : null
+    if (state.view === 'create') state.choices = refill(state.choices, aiChoices(getFriends()), state.picks)
+    if (room) state.addable = refill(state.addable, addableAi(getFriends(), room.members))
+  })
   const createProblem = () => createError(state.name, state.picks)
   const submitCreate = () => guard(async () => {
     const err = createProblem()
@@ -119,7 +130,8 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
   function loadManage() {
     const r = getRoom(state.roomId)
     if (!r) { state.members = []; state.addable = []; return }
-    state.roomName = String(r.name || '未命名的群組')
+    const listed = String(r.name || '未命名的群組')
+    if (listed !== state.listName) state.roomName = state.listName = listed
     state.members = memberRows(r.members)
     state.addable = addableAi(getFriends(), r.members)
     state.host = r.is_host === true; state.external = r.external === true
@@ -128,6 +140,14 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     reset({ view: 'manage', roomId, focusAdd })
     loadManage()
     state.newName = state.roomName
+  }
+  function syncManage() {
+    if (state.view !== 'manage' || state.busy) return
+    if (!getRoom(state.roomId)) { close(); return }
+    const { roomName: before, newName: typed } = state
+    loadManage()
+    if (typed === before) state.newName = state.roomName
+    if (state.removing && !state.members.some(m => m.ref === state.removing)) state.removing = ''
   }
   const afterChange = async () => { await refreshRooms(); loadManage() }
   const canRename = () => {
@@ -175,5 +195,5 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     close()
   })
 
-  return { state, close, openCreate, togglePick, createProblem, submitCreate, openInvite, setSeed, confirmInvite, copyLink, revokeInvite, openJoin, lookup, acceptInvite, openManage, canRename, rename, addAi, removeAi, setAllow, askLeave, cancelLeave, leave, canRemove, askRemove, cancelRemove, removeMember, web, INVITE_NOTE }
+  return { state, close, openCreate, togglePick, createProblem, submitCreate, openInvite, setSeed, confirmInvite, copyLink, revokeInvite, openJoin, lookup, acceptInvite, openManage, syncManage, canRename, rename, addAi, removeAi, setAllow, askLeave, cancelLeave, leave, canRemove, askRemove, cancelRemove, removeMember, web, INVITE_NOTE }
 }
