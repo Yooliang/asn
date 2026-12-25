@@ -235,7 +235,14 @@ impl Core {
         }
     }
 
-    /// 寫給人看的目前名字：名單上的優先，沒有就用目錄記的顯示名
+    pub(super) fn partners_meant(&self, m: &Mail, address: &str) -> Vec<PartnerId> {
+        let seen = self.partners_seen(address);
+        if !seen.is_empty() {
+            return seen;
+        }
+        m.meant.iter().filter(|id| self.identity.directory.get(id).is_some()).cloned().collect()
+    }
+
     pub(super) fn shown_of(&self, id: &PartnerId) -> String {
         match self.window(Some(id)) {
             Some(w) => w.name.clone(),
