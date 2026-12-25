@@ -152,6 +152,11 @@ test('#5966 專案寫入被限流或太大時各回一個記號，不當錯誤�
   assert.deepEqual(JSON.parse(r.calls[0].body), { have: 55 })
 })
 
+test('#5966 讀釘選帶回是哪個帳號的', async () => {
+  const r = rig({ replies: { account_chat_pins: { json: { pins: null, owner: 'account-a' } } } })
+  assert.deepEqual(await r.host.invoke('auth_chat_pins_get', {}), { pins: null, owner: 'account-a' })
+})
+
 test('#4394 傳照片：先要上傳網址、傳上去、確認、再寄信；上傳網址不在後台主機就取消；大小與內容不對不打後台', async () => {
   const r = rig({ replies: { attach_init: { json: { id: UUID1, upload_url: `${BASE}/up` } }, send: { json: { id: 'm1' } } } })
   const out = await r.host.invoke('relay_send_attachment', { payload: { to_node: NODE, kind: 'image', name: 'a.webp', data: bytesBase64(WEBP), caption: '看' } })

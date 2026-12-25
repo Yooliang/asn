@@ -36,9 +36,12 @@ Object.assign(table, {
 ;(0, eval)(injectSource(table))
 const tauri = globalThis.__TAURI__ ?? win.__TAURI__, { core } = tauri
 globalThis.__TAURI__ = tauri
+let saved = null, gate = null
 const real = core.invoke, calls = [], answers = { owner: 'account-a' }
 core.invoke = async (cmd, args) => {
   calls.push([cmd, structuredClone(args ?? null)])
+  if (gate && /^auth_(projects|chat_pins)_get$/.test(cmd)) await gate
+  if (cmd === 'store_load' && args?.name === 'me' && saved) return JSON.stringify(saved)
   if (cmd === 'auth_projects_get') return { projects: null, owner: answers.owner, same: false }
   if (cmd === 'auth_chat_pins_get') return { pins: null, owner: answers.owner }
   if (cmd === 'auth_chat_pins_set') return { pins: args.pins, stale: false, rate_limited: false }
@@ -117,4 +120,19 @@ test('釘選也跟著帳號走：換了帳號，畫面和這台的存檔都不�
   assert.deepEqual(prefs.chatPins.value.pins, [])
   assert.equal(await until(() => calls.some(c => c[0] === 'settings_patch' && c[1].patch.chatPinsOwner === 'account-b' && c[1].patch.chatPins.pins.length === 0)), true)
   assert.deepEqual(calls.filter(c => c[0] === 'auth_chat_pins_set'), [])
+})
+
+test('重開頁：存檔裡記著是哪個帳號的，後台回別的帳號就把兩份都清空，也不送上去', async () => {
+  saved = { projects: project, projectsOwner: 'account-a', chatPins: { pins: [{ id: 'room:g1', at: 5 }], unpinned: [], rev: 1 }, chatPinsOwner: 'account-a' }
+  answers.owner = 'account-c'
+  calls.length = 0
+  let open
+  gate = new Promise(ok => { open = ok })
+  const again = await import('../../ui/pages/list/startup-prefs.mjs?reopen')
+  assert.deepEqual([again.projects.value.projects.length, again.chatPins.value.pins.length], [1, 1])
+  open()
+  assert.equal(await until(() => again.projectsOwner.value === 'account-c' && again.chatPinsOwner.value === 'account-c'), true)
+  await until(() => false, 300)
+  assert.deepEqual([again.projects.value.projects, again.chatPins.value.pins], [[], []])
+  assert.deepEqual(calls.filter(c => c[0] === 'auth_projects_set' || c[0] === 'auth_chat_pins_set'), [])
 })
