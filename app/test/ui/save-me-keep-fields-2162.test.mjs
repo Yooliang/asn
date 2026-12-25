@@ -8,7 +8,6 @@ import fs from 'node:fs'
 import { deviceFieldsToSave } from '../../ui/lib/device/device-order.mjs'
 import { dimsToSave } from '../../ui/lib/roster/dims.mjs'
 import { patchWithFallback } from '../../ui/lib/settings/settings-save.mjs'
-import { createSaveNotice, watchSave } from '../../ui/lib/settings/save-notice.mjs'
 import { memStore } from '../helpers.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const src = jsSource('ui/pages/list/list.js')
@@ -18,7 +17,7 @@ const m = /const saveMe = trailingThrottle\((\(\) => \{.*\}), 600\)/.exec(src)
 const runSave = (file, patch = {}, store = memStore(file)) => {
   const ref = v => ({ value: v })
   const scope = {
-    savedMe: file ?? {}, meStore: store, deviceFieldsToSave, dimsToSave, patchWithFallback, watchSave, settingsSaved: createSaveNotice({ text: '', show: () => {} }),
+    savedMe: file ?? {}, meStore: store, deviceFieldsToSave, dimsToSave, patchWithFallback,
     me: { nick: '本機', psm: '', status: 'online', ...patch.me }, devPrefs: {},
     chatPins: ref([]), showNowPlaying: ref(true), notifyPrefs: ref({}), skin: ref(patch.skin ?? 'aero'), frame: ref('x'), uiScale: ref(100), closeTo: ref('x'),
     autoAddClaude: ref(false), autoCheck: ref(true),
