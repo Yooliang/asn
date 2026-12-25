@@ -3,13 +3,13 @@
 
 // deno-lint-ignore no-explicit-any
 type Json = any;
+import { rpcMissing } from "./account_me.ts";
 import { noteHeld, type RankInput, type RoomRank } from "./wake_rank.ts";
 import { isReservedSender } from "./reserved_sender.ts";
 import { PARTNER_ID_RE, PARTNER_NAME_MAX } from "./partner_name.ts";
 import { ROOM_ID_RE, UUID_RE } from "./id_format.ts";
 import { ASK_CARDS_DEFAULT, EXEC_CARDS_DEFAULT, withCardDefaults } from "./card_quota.ts";
 import type { LinkRef } from "./link_push.ts";
-import { rpcMissing } from "./account_me.ts";
 import { NOT_ONE_LINE } from "./groups.ts";
 
 export const OWNER_KEY = "~owner";
@@ -267,6 +267,18 @@ function settle(fn: string, { data, error }: { data: Json; error: unknown }): { 
 }
 const isReply = (r: { data: Json } | Reply): r is Reply => "status" in r;
 
+async function outOfCardLabels(deps: RoomDeps, room: string, posted: { from?: unknown; suppressed?: unknown }, members: RoomMember[]): Promise<string[]> {
+  const missed = Array.isArray(posted.suppressed) ? posted.suppressed : [];
+  if (!missed.length || typeof posted.from !== "string" || !posted.from.startsWith("~u:")) return [];
+  const { data, error } = await deps.rpc("asn_relay_room_out_of_cards", { p_room: room, p_members: missed });
+  if (error) {
+    if (!rpcMissing(error)) console.error("out of cards lookup failed", error);
+    return [];
+  }
+  const refs = new Set(Array.isArray(data?.refs) ? data.refs : []);
+  return members.filter((m) => refs.has(m.key)).map((m) => m.display_label || m.label || m.name);
+}
+
 const replayOf = (d: Json): Reply => ({ status: 200, body: { seq: d.seq, ...d.reply }, duplicate: true });
 
 export async function findRoomPost(rpc: RoomDeps["rpc"], node: string, room: string, clientId: string | null): Promise<Reply | null> {
@@ -299,7 +311,8 @@ export async function postMessage(
   const topics: string[] = res.data.bell_topics ?? [];
   await Promise.all(topics.map((t, i) => deps.ring(t, { kind: "room" }, i === 0 ? { room, seq: res.data.seq, topics } : undefined)));
   deps.afterPost?.(room, res.data.seq);
-  return { status: 200, body: { seq: res.data.seq, ...reply } };
+  const outOfCards = await outOfCardLabels(deps, room, res.data, mem.data.members ?? []);
+  return { status: 200, body: { seq: res.data.seq, ...reply, ...(outOfCards.length ? { out_of_cards: outOfCards } : {}) } };
 }
 
 async function silentAiWake(

@@ -45,6 +45,8 @@ const LIFF_READ_CMD = 'relay_room_read'
 export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, log = console.warn, every = (fn, ms) => { const t = setInterval(fn, ms); t?.unref?.(); return t }, screen = SHOWN, now = () => Date.now(), photoApi = null }) {
   const state = reactive({ page: 'loading', text: '', rooms: [], left: [], list: 'busy', room: '', bar: null, chat: 'busy', chatText: '', consent: { route: null, agree: false, busy: false, lead: '' } })
   let needConsent = false
+  let stuck = false
+  let opening = 0
   const call = async (cmd, args) => {
     try { return await hostCall(cmd, args) } catch (e) {
       if (e?.code === LIFF_UNUSABLE_CODE) unusable(e.reason)
@@ -53,17 +55,20 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
   }
   const base = createGroupApi(call)
   const inviteCall = fn => async code => {
+    const mine = opening
     try { return await fn(code) } catch (e) {
-      if (deadInvite(e)) unusable()
+      if (deadInvite(e) && mine === opening) gone()
       throw e
     }
   }
   const api = { ...base, invitePreview: inviteCall(base.invitePreview), inviteAccept: inviteCall(base.inviteAccept) }
-  const showUnusable = text => {
+  const showUnusable = (text, { back = false } = {}) => {
+    if (!back) stuck = true
     state.page = 'unusable'
     state.text = text || LIFF_TEXT.unusable
   }
   const unusable = reason => showUnusable(LIFF_TEXT[reason])
+  const gone = reason => showUnusable(LIFF_TEXT[reason], { back: true })
   let leftRaw = []
   const readErr = {}
   const hubCall = async (cmd, args) => {
@@ -89,17 +94,19 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     onRooms: r => { leftRaw = r?.left_rooms },
     onFail: e => log('[ASN]', `LINE 入口讀不到群組清單：${String(e?.message ?? e)}`),
   })
-  async function loadRooms() {
-    state.list = 'busy'
+  async function loadRooms({ quiet = false } = {}) {
+    if (!quiet) state.list = 'busy'
+    listQuery.mark()
     await hub.refresh()
     if (hub.st.err) {
-      state.list = 'unreadable'
+      if (!quiet) state.list = 'unreadable'
       return
     }
     state.rooms = roomItems(hub.st.rooms)
     state.left = leftRows(leftRaw).filter(x => !state.rooms.some(a => a.id === x.id))
     state.list = 'ready'
   }
+  const listQuery = createPacedQuery({ run: () => (state.page === 'list' ? loadRooms({ quiet: state.list === 'ready' }) : undefined), shownMs: Infinity, now })
   let polling = null
   const poll = createPacedQuery({ run: () => refreshRoom(), shown: () => screen.visible(), shownMs: LIFF_ROOM_POLL_MS, hiddenMs: Infinity, now })
   async function refreshRoom() {
@@ -112,7 +119,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
       return
     }
     if (!hub.raw(id)) {
-      unusable()
+      gone()
       return
     }
     await hub.read(id, { force: id in readErr })
@@ -188,10 +195,11 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     reactive,
   })
   async function openConsent(route) {
-    if (state.page === 'unusable') return state.page
+    if (stuck) return state.page
+    const mine = ++opening
     needConsent = true
     if (!login || !['invite', 'list', 'room'].includes(route?.kind)) {
-      unusable()
+      gone()
       return state.page
     }
     const c = state.consent
@@ -202,9 +210,9 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     if (route.kind === 'invite') {
       state.page = 'loading'
       const p = await login.invitePreview(route.id)
-      if (state.page !== 'loading') return state.page
+      if (stuck || mine !== opening) return state.page
       if (!p.ok || !p.valid) {
-        unusable(p.ok ? '' : p.reason)
+        gone(p.ok ? '' : p.reason)
         return state.page
       }
       state.consent.lead = consentLead(p)
@@ -235,19 +243,20 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     return state.page
   }
   async function open(route) {
-    if (state.page === 'unusable') return state.page
+    if (stuck) return state.page
     if (needConsent) return openConsent(route)
+    const mine = ++opening
     if (route?.kind === 'invite') {
       state.page = 'loading'
       await flow.openJoin(route.id)
-      if (state.page === 'loading') state.page = 'invite'
+      if (mine === opening && state.page === 'loading') state.page = 'invite'
       return state.page
     }
     if (route?.kind === 'room') {
       await loadRooms()
-      if (state.page === 'unusable') return state.page
+      if (stuck || mine !== opening) return state.page
       if (state.list !== 'ready') state.page = 'list'
-      else if (!state.rooms.some(r => r.id === route.id)) unusable()
+      else if (!state.rooms.some(r => r.id === route.id)) gone()
       else await enterRoom(route.id)
       return state.page
     }
@@ -256,7 +265,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
       await loadRooms()
       return state.page
     }
-    unusable()
+    gone()
     return state.page
   }
   function go(route, { replace = false } = {}) {
@@ -264,7 +273,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     return open(route)
   }
   const join = () => (flow.state.code ? flow.acceptInvite() : undefined)
-  return { state, flow, hub, open, openConsent, signup, go, join, loadRooms, unusable, showUnusable, poll, send, attach, cardSubmit, cardSkip, roomView, retryRoom, photoApi }
+  return { state, flow, hub, open, openConsent, signup, go, join, loadRooms, unusable, showUnusable, stuck: () => stuck, poll, listQuery, send, attach, cardSubmit, cardSkip, roomView, retryRoom, photoApi }
 }
 
 export const LiffApp = {
