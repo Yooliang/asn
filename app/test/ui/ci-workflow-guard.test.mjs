@@ -1,4 +1,3 @@
-// CI 的守門：第三方 action 一律鎖到完整 commit；Android 的 WRY 參數不寫死，和 tauri.conf.json／Cargo.toml／Kotlin 套件路徑一致
 import test from 'node:test'; import { packRunsOn } from '../helpers/pack-runs-on.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'

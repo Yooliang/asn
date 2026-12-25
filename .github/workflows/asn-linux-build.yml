@@ -256,7 +256,7 @@ jobs:
   # 所以先跑一次 cargo check（沿用 android-check 的快取）讓它產生；compileKotlin 不依賴 rustBuild* 任務，gradle 不會呼叫 npm / tauri。
   android-kotlin:
     needs: scope
-    if: ${{ needs.scope.outputs.android == 'true' }}   # #2834：push main 一律跑；PR 只在動到手機專案時跑（scope 判斷）
+    if: ${{ needs.scope.outputs.android == 'true' }}
     runs-on: ${{ ((github.event_name == 'pull_request' && startsWith(github.head_ref, 'pack/') && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     permissions:
       contents: read
@@ -477,7 +477,7 @@ jobs:
   smoke-ui:
     name: smoke-ui (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: scope
-    if: ${{ needs.scope.outputs.smoke == 'true' }}   # #2834：push main 一律跑；PR 只在動到畫面或冒煙工具時跑（scope 判斷）
+    if: ${{ needs.scope.outputs.smoke == 'true' }}
     runs-on: ${{ ((github.event_name == 'pull_request' && startsWith(github.head_ref, 'pack/') && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 40
     strategy:
@@ -530,7 +530,7 @@ jobs:
   # if: always()：分片紅、被取消也照跑；分片本身不是 success 就讓這個 job 也紅，整體不會因為「清單看起來對」就綠。
   smoke-ui-gate:
     needs: [scope, smoke-ui]
-    if: ${{ always() && needs.scope.outputs.smoke == 'true' }}   # #2834：冒煙不跑時這道閘跟著不跑；冒煙跑了就一定要檢查
+    if: ${{ always() && needs.scope.outputs.smoke == 'true' }}
     runs-on: ${{ ((github.event_name == 'pull_request' && startsWith(github.head_ref, 'pack/') && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 10
     defaults:
@@ -654,9 +654,8 @@ jobs:
         run: |
           dbus-run-session -- sh -ec 'printf asn-ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null; cargo test --locked --lib keystore::linux -- --ignored --test-threads=1'
 
-  # 建置 deb／AppImage＋需要成品的端到端＋上傳成品（#1977）。Rust 與 Node 單元測試在 rust-test job，與這個 job 並行。
   build:
-    if: ${{ github.event_name != 'pull_request' }}   # #2834：整套放主線層，PR 層不跑
+    if: ${{ github.event_name != 'pull_request' }}
     runs-on: ${{ ((github.event_name == 'pull_request' && startsWith(github.head_ref, 'pack/') && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     defaults:
       run:
