@@ -2,6 +2,7 @@ import { startLiff } from './liff-entry.mjs'
 import { createLiffApp, LiffApp } from './liff-app.mjs'
 import { liffPath, liffRoute } from './liff-route.mjs'
 import { wakeOnForeground } from '../core/paced-query.mjs'
+import { guardImeKeys } from '../core/ime-keys.mjs'
 
 export const LIFF_HISTORY_MARK = 'asnLiff'
 export const LIFF_LIST_BELOW = Object.freeze(['room', 'invite'])
@@ -33,16 +34,16 @@ export function mountLiff({ Vue, login, hostCall, page, parts = {}, screen = nul
         if (phase === 'unusable') {
           app.showUnusable(text)
           mount()
-        } else if (phase === 'ready') {
-          landed = app.open(liffRoute(page.location.pathname)).then(listBelow).then(mount)
-        } else if (phase === 'consent') {
+        } else if (phase === 'ready' || phase === 'consent') {
           const to = liffRoute(page.location.pathname)
-          landed = app.openConsent(to).then(shown => listBelow(shown === 'consent' ? to?.kind : shown)).then(mount)
+          const opened = phase === 'ready' ? app.open(to) : app.openConsent(to)
+          landed = opened.then(shown => listBelow(shown === 'consent' || (shown === 'unusable' && !app.stuck()) ? to?.kind : shown)).then(mount)
         }
       },
     },
   })
+  guardImeKeys(page)
   page.addEventListener('popstate', () => { void app.open(liffRoute(page.location.pathname)) })
-  if (screen) wakeOnForeground(screen, [app.poll])
+  if (screen) wakeOnForeground(screen, [app.poll, app.listQuery])
   return { app, done: entry.done.then(() => landed).then(() => mounted) }
 }

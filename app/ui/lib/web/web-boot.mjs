@@ -8,7 +8,9 @@ import { createSiteReleases } from './web-site.mjs'
 import { createWebServices } from './web-services.mjs'
 import { createWebLogin } from './web-login.mjs'
 import { browserPage } from '../../shells/web-page.mjs'
+import { stopIosFocusZoom } from '../../shells/ios-viewport.mjs'
 import { cleanedChatUrl, takeChatLink } from './web-chat-link.mjs'
+import { takeOpenedOutside } from './in-app-browser.mjs'
 
 const hooks = {}
 const backend = createBackend({ base: config.RELAY_URL, session: webSession, prepare: () => hooks.login?.prepare(), onSignedOut: () => hooks.login?.expireFromBackend(), uplink: () => hooks.services?.link.uplink() ?? null })
@@ -19,6 +21,10 @@ const host = createWebHost({ backend, auth: login, version: config.WEB_VERSION, 
 setHost(host)
 if (typeof document !== 'undefined') hooks.services = createWebServices({ backend, session: webSession, base: config.RELAY_URL, anon: config.ANON_KEY, version: config.WEB_VERSION, screen: pageScreen, emit: host.emit })
 if (typeof document !== 'undefined') {
+  stopIosFocusZoom()
   const page = browserPage()
+  page.onStorage(login.storageChanged)
+  page.onOnline(login.networkBack)
   takeChatLink({ search: page.search(), storage: page.session, replace: () => page.clean(cleanedChatUrl({ pathname: page.pathname(), search: page.search(), hash: page.hash() }), page.state()) })
+  takeOpenedOutside({ search: page.search(), storage: page.session, replace: rest => page.clean(`${page.pathname()}${rest}${page.hash()}`, page.state()) })
 }
