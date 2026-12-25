@@ -7,6 +7,7 @@ import { roomPseudoFriend } from '../../ui/lib/mobile/mobile-rooms.mjs'
 
 const warm = mountComponent({ render: () => null })
 const { ChatPane } = await import('../../ui/lib/chat/chatpane.mjs')
+const { useFollowLatest } = await import('../../ui/lib/chat/follow-latest.mjs')
 warm.unmount()
 
 const me = { key: '~u:u1', label: '我', member_kind: 'human', mine: true }
@@ -120,4 +121,25 @@ test('#7386 往上看到一半時換成最新的：畫面停在最新那一則',
     assert.equal(props.log.length, 50)
     assert.equal(top, high() - 300)
   } finally { m.unmount() }
+})
+
+test('#7386 只有整段換掉或自己說話才跳到最新：別人說話、往上載、第一次讀到、清空都留在原位', async () => {
+  const line = (id, k = 'them') => ({ id, k, t: id * 1000, text: `第 ${id} 則` })
+  const run = async ({ next, prev, busy = false, up = true, ask = null }) => {
+    const box = { scrollHeight: 1000, clientHeight: 300, scrollTop: 700, getBoundingClientRect: () => ({ top: 0, bottom: 300 }), querySelectorAll: () => [] }
+    box.querySelector = () => (ask === null ? null : { getBoundingClientRect: () => ({ top: ask, bottom: ask + 40 }) })
+    const follow = useFollowLatest({ value: box })
+    follow.noteScroll()
+    if (up) { box.scrollTop = 200; follow.noteScroll() }
+    follow.onLog(next, prev, busy)
+    await new Promise(r => setTimeout(r, 5))
+    return [box.scrollTop, follow.showLatest.value]
+  }
+  const old = [line(1), line(2)]
+  assert.deepEqual(await run({ prev: old, next: [...old, line(3)] }), [200, true], '別人說話')
+  assert.deepEqual(await run({ prev: old, next: [...old, line(3, 'me')] }), [1000, false], '自己說話')
+  assert.deepEqual(await run({ prev: [line(1)], next: [line(9)] }), [1000, false], '整段換掉')
+  assert.deepEqual(await run({ prev: [line(1)], next: [line(9)], busy: true }), [200, true], '正在往上載')
+  assert.deepEqual(await run({ prev: old, next: [] }), [200, false], '清空')
+  assert.deepEqual(await run({ prev: [], next: old, up: false, ask: 50 }), [700, false], '第一次讀到，詢問框已經看得到')
 })
