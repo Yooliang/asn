@@ -300,10 +300,15 @@ def build_acct_body(text, config, now=None, email=None, plan=None, node_id=None)
     if reset and reset[0] in MONTHS and reset[2] is not None:
         hour = int(reset[2]) % 12 + (12 if reset[4] == "PM" else 0)
         tz = reset_timezone(reset[5], config)
-        moment = datetime(now.year, MONTHS[reset[0]], int(reset[1]), hour, int(reset[3]), tzinfo=tz)
-        if moment < now:
-            moment = moment.replace(year=now.year + 1)
-        resets_at = moment.isoformat()
+        half_year = timedelta(days=183)
+        for year in (now.year, now.year + 1, now.year - 1):
+            try:
+                moment = datetime(year, MONTHS[reset[0]], int(reset[1]), hour, int(reset[3]), tzinfo=tz)
+            except ValueError:
+                continue
+            if now - half_year <= moment <= now + half_year:
+                resets_at = moment.isoformat()
+                break
     resolved_email = email or config.account_email
     if not resolved_email:
         resolved_node = node_id or config.node_id

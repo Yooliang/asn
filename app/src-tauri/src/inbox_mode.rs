@@ -28,15 +28,12 @@ pub fn inbox_dir(relay_home: &Path) -> PathBuf {
     relay_home.join("inbox")
 }
 
-// ---- 檔案 ---------------------------------------------------------------------------------------
 
-/// 讀 JSONL：壞行（寫到一半被砍斷的最後一行等）直接略過
 pub fn read_jsonl(path: &Path) -> Vec<Value> {
-    let Ok(text) = std::fs::read_to_string(path) else { return vec![] };
-    text.lines().filter_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).collect()
+    let Ok(raw) = std::fs::read(path) else { return vec![] };
+    String::from_utf8_lossy(&raw).lines().filter_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).collect()
 }
 
-/// 附加一行並 fsync（成功回傳才代表資料已落到磁碟）。檔案不是以換行結尾（上次寫到一半）時先補一個換行，免得黏在壞行後面
 pub fn append_line_durable(path: &Path, line: &str) -> std::io::Result<()> {
     let mut opts = std::fs::OpenOptions::new();
     opts.create(true).append(true);
