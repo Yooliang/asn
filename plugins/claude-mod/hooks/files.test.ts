@@ -13,6 +13,7 @@ test('要傳的檔案跟在後面，一個一個給', () => {
 test('沒內文也沒檔案、超過四個：不寄', () => {
   expect(JSON.stringify(buildSendArgv({ to: 'PC1', body: '', expects_reply: false, files: [] }, CLI))).toContain('body 必填')
   expect(JSON.stringify(buildSendArgv({ to: 'PC1', body: 'x', expects_reply: false, files: ['1', '2', '3', '4', '5'] }, CLI))).toContain('最多傳 4 個')
+  expect(JSON.stringify(buildSendArgv({ to: 'PC1', body: 'x', expects_reply: false, files: ['1', '2', '3', '4', undefined as never] }, CLI))).toContain('"--file","4"]')
 })
 
 test('同樣的話附不同的圖，兩封都寄；少附一個算寄出，說明照給', { options: { asn_cli_path: 'C:/ASN/asn-cli.exe' } }, async ($, on) => {

@@ -112,6 +112,8 @@ test('要傳的檔案：跟在後面一個一個給、可以沒有內文、最�
   assert.equal(guardAsnSendInput(only), undefined)
   assert.match(buildSendArgv({ room: 'r1', files: [] }, CLI).error, /body 必填/)
   assert.match(buildSendArgv({ room: 'r1', files: [1, 2, 3, 4, 5] }, CLI).error, /最多傳 4 個/)
+  assert.equal(buildSendArgv({ room: 'r1', files: [1, 2, 3, 4, undefined] }, CLI).argv.at(-1), '4')
+  assert.equal(guardAsnSendInput(undefined), undefined)
 })
 
 test('帶檔案的信給足時間；少附一個算寄出，說明照給', async () => {
