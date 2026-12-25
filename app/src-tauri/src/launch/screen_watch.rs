@@ -35,7 +35,6 @@ const WAKE_WITHIN_MS: u64 = 60_000;
 const WAKE_COOLDOWN_MS: u64 = 60_000;
 /// 讀失敗的退避上限
 const MAX_BACKOFF_MS: u64 = 300_000;
-/// 讀畫面被暫停略過後，多久再排一次
 const SKIP_RETRY_MS: u64 = 10_000;
 const BACKOFF_LOG_MS: u64 = 60_000;
 pub(super) const PAUSE_BELOW_BYTES: u64 = 3 * 1024 * 1024 * 1024;
