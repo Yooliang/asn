@@ -86,6 +86,7 @@ import {
   NOTICE_CATS, NOTICE_CAT_ICON, NOTICE_ID, NOTICE_TAB, withoutNoticeTabs
 } from '../../lib/notice/notice.mjs'
 import { termServiceTrustNoticeText } from '../../lib/partner/partner-launch-notify.mjs'
+import { LAUNCH_DEVICES_TEXT } from '../../lib/partner/partner-launch-ui.mjs'
 import { ONBOARD_STORE } from '../../lib/onboard/onboard.mjs'
 import { PinDot } from '../../lib/chat/pin-dot.mjs'
 import { vendorIconSvg } from '../../lib/roster/vendor-icons.mjs'
@@ -582,7 +583,7 @@ const app = createApp({
       narrowDevice, wideDev, wideDevice,
       GUIDES, view, settingCats: wideSettingCats({ phone: isPhone }), widePanel: widePhonePanelProps({ phone: isPhone, peerVerify, caps }), catSub, PANEL_KINDS, panelTabId, panelGuide, panelTitle, openPanel, closePanel, settingsState, applySetting, pickAvatarFile,
       selfNode: info.node, opDialogApi, chatBarApi, piLocalApi, remotePiModelsFor, emo, initial, openChat, ctl, vendorIcon: vendorIconSvg,
-      searchInput, focusSearch, launchPicker, launchPickerPos, launchPickerEl, openLaunchPicker, closeLaunchPicker, launchDeviceRows: launchDeviceRowsList, launchDisableReason: launchDisableReasonFor, pickPartnerDevice, partnerDevKey, partnerCanNext, partnerNext,
+      searchInput, focusSearch, launchPicker, launchPickerPos, launchPickerEl, openLaunchPicker, closeLaunchPicker, LAUNCH_DEVICES_TEXT, launchDeviceRows: launchDeviceRowsList, launchDisableReason: launchDisableReasonFor, pickPartnerDevice, partnerDevKey, partnerCanNext, partnerNext,
       termBarMsg, terms, termPrompt, termWill, termPick, termConfirm, termDismiss,
       termSend, termSendRow, termSendDraft, termSendConfirmView, termSendOpen, termsClose, termSendAsk, termSendPhone, termSendBack, termSendConfirm,
       beingViewed, stopBeingViewed, termViewApi, remoteViewApi: mineViewApi, remoteInputApi: deskRemoteInput, termPane, termPaneRow, termPaneFriend, termBarApi, termBarBlocked: termBarBlockedView, termBarOps, onTermBarOp, termClose, termCloseCancel, termCloseConfirm,termPaneActive, termRoster, termComposer, openTermTab, termPaneAnswer, termTimeline, entryLabel,
