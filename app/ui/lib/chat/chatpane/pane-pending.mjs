@@ -1,3 +1,4 @@
+import { newClientId } from '../../core/client-id.mjs'
 import { attachmentFromFile } from '../../photo/photo-canvas.mjs'
 import { pendFailText, pendKind, makePreviewUrl, releasePreviewUrl, SENT_HOLD_MS, SENT_POLL_MS } from '../../photo/pending-attach.mjs'
 
@@ -27,7 +28,7 @@ export function usePanePending({ props, fid, attachAndWait, scrollDown, followTa
   function add(source, photo) {
     const id = `pend-${++seq}`
     const kind = pendKind(source ?? photo)
-    held.set(id, { source, photo })
+    held.set(id, { source, photo: photo && { ...photo, client_id: newClientId() } })
     const entry = {
       id, owner: fid(), kind, name: String(source?.name || photo?.name || ''), bytes: Number(source?.size) || 0,
       width: Number(photo?.width) || 0, height: Number(photo?.height) || 0,
@@ -67,7 +68,7 @@ export function usePanePending({ props, fid, attachAndWait, scrollDown, followTa
     let res
     try {
       if (!h.photo) {
-        h.photo = await attachmentFromFile(h.source)
+        h.photo = { ...await attachmentFromFile(h.source), client_id: newClientId() }
         patch(id, { width: Number(h.photo.width) || 0, height: Number(h.photo.height) || 0 })
       }
       res = await attachAndWait(h.photo, caption)
