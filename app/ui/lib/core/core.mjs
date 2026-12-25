@@ -23,7 +23,7 @@ import { takeChatNote } from '../chat/chat-note.mjs'
 import { createHandedMail } from './handed-mail.mjs'
 import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { applyStatusRow, chunkIds, collectPollIds } from '../chat/sent-status.mjs'
-import { OLDER_PAGE, firstHistory, hiddenStep, historyUnsupported, judgeOlder, mergeHistory, mergeMine, olderBeforeIso, olderCursor } from '../chat/history.mjs'
+import { OLDER_PAGE, firstHistory, hiddenStep, historySince, historyUnsupported, judgeOlder, lastTalkAt, mergeHistory, mergeMine, olderBeforeIso, olderCursor } from '../chat/history.mjs'
 import { READ_DEBOUNCE_MS, batchOf, cleanMarks, lastIncomingAt, readKey, readSyncSignedOut, readSyncUnsupported, savedUnread, unreadAfter } from '../chat/read-sync.mjs'
 import { connReason } from './conn-reason.mjs'
 
@@ -135,7 +135,7 @@ export class AsnCore {
     const { friends: currentFriends, logs: savedLogs, moved, dropped, droppedLogs } = readSavedArchive(saved)
     if (moved > 0) this.log(`save: 把 ${moved} 筆舊格式的好友存檔搬成新格式（鍵改成節點/代號，往來記錄一併改鍵）`)
     if (dropped > 0 || droppedLogs > 0) this.log(`save: 丟掉 ${dropped} 筆沒有夥伴代號（或已併進別處）的舊格式好友存檔、${droppedLogs} 份對不到好友的往來記錄`)
-    for (const f of currentFriends) if (f.localArchived !== true) this.friends.set(f.id, this.#decorate({ ...restoredFriendOf(f), psm: cleanPsm(f.psm, f.node), status: 'offline', unread: savedUnread(f), waiting: false, replyTo: null }))
+    for (const f of currentFriends) if (f.localArchived !== true) this.friends.set(f.id, this.#decorate({ historyTo: lastTalkAt(savedLogs.get(f.id)), ...restoredFriendOf(f), psm: cleanPsm(f.psm, f.node), status: 'offline', unread: savedUnread(f), waiting: false, replyTo: null }))
     for (const [id, l] of savedLogs) this.logs.set(id, l)
     if (moved > 0) this.#scheduleSave()
     { const nf = this.friends.get(NOTICE_ID); if (nf) nf.status = 'none' }
@@ -557,8 +557,9 @@ export class AsnCore {
     this.historyBusy.add(id)
     this.historyAt.set(id, this.now())
     try {
-      const r = await this.transport.history(f.node, f.agent || '', f.partnerId || null)
-      const { log, added } = mergeHistory(this.logOf(id), r?.messages, f.nick, { selfNode: this.selfNode, deviceOf: node => this.#deviceName(node) })
+      const { rows, to } = await historySince((...page) => this.transport.history(f.node, f.agent || '', f.partnerId || null, ...page), f.historyTo, e => this.log(`history catch up ${id} failed: ${e.message}`))
+      if (to !== null && to !== f.historyTo) { f.historyTo = to; this.#scheduleSave() }
+      const { log, added } = mergeHistory(this.logOf(id), rows, f.nick, { selfNode: this.selfNode, deviceOf: node => this.#deviceName(node) })
       if (!added) return 0
       this.logs.set(id, log)
       f.known = true
@@ -749,8 +750,8 @@ export class AsnCore {
     if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = null }
     const withLog = [...this.friends.values()].filter(f => this.logs.has(f.id) || f.known)
     const build = keep => ({
-      friends: withLog.map(savedFriendOf),
-      logs: Object.fromEntries([...this.logs].map(([id, l]) => [id, l.slice(-keep)])),   // 列已經不在名單的（forgetFriend、關掉的程序）記錄也留著；太大時下面從最久沒往來的丟
+      friends: withLog.map(f => ({ ...savedFriendOf(f), ...(Number.isFinite(f.historyTo) ? { historyTo: f.historyTo } : {}) })),
+      logs: Object.fromEntries([...this.logs].map(([id, l]) => [id, l.slice(-keep)])),
       ...(Object.keys(this.readDirty).length ? { readDirty: this.readDirty } : {}),
     })
     try {
