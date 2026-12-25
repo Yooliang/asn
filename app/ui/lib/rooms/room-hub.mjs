@@ -172,7 +172,6 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   async function refreshReceipts(id, ident, log, force = false) {
     const wakeWait = !noWakes && hasPendingWakes(log, now())
     if (!hasPendingReads(log) && !wakeWait) return false
-    // 背景群組（沒在看）5 分鐘才補查一次；看得見的每次都查，剛變成看得見的那一刻也馬上查（#2161 F3）
     const seen = (await Promise.resolve().then(() => visible(id)).catch(() => false)) === true
     if (!force && !seen && Number.isFinite(lastReceiptsAt[id]) && sinceMs(lastReceiptsAt[id], now()) < RECEIPTS_BACKGROUND_MS) { counter?.hit('receipts:skippedBackground', id); return false }
     lastReceiptsAt[id] = now()

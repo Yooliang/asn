@@ -564,15 +564,11 @@ export class AsnCore {
     this.#scheduleSave(); this.emit('log', id); return true
   }
 
-  // 以「人」寄出（#108）：登入時由 Rust 端帶憑證才會生效（沒登入＝照舊以這台設備的視窗名寄出）。寄給自己帳號另一台 ASN 的設備互聊不套用（對方要看到是哪台設備）
   #personFlag(f) {
-    return isAsnWindow(f) ? {} : { person: true }   // 名單回報 engine＝asn 的是另一台 ASN 設備
+    return isAsnWindow(f) ? {} : { person: true }
   }
 
-  // ---------- 往來記錄（以後台為準，本機只當快取） ----------
-  // 節點的設備名（名單上的，例如「Oppo 手機」）；名單裡沒有就空字串，由後台帶的名字補
   #deviceName(node) { return deviceNameOf(node, { nodeNames: this.nodeNames, friends: [...this.friends.values()] }) }
-  // 向後台取「我和這位夥伴」90 天內的信，補進本機記錄。沒登入、連不上、後台還沒支援都靜默略過（本機快取照用）。回補進幾則
   async syncHistory(id, { force = false } = {}) {
     const f = this.friends.get(id)
     if (!f || !this.transport.history || this.historyOff || this.historyBusy.has(id)) return 0
