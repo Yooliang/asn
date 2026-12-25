@@ -56,7 +56,7 @@ async fn 收到_dropped_或錯誤_都不停用回報_下一輪照常() {
             if k % 2 == 0 { Ok(json!({ "ok": true, "dropped": ["x"] })) } else { Err("acct_report HTTP 400 bad_request".to_string()) }
         }
     };
-    let run = report_loop(std::time::Duration::from_millis(1), std::time::Duration::from_millis(1), tick);
+    let run = report_loop(crate::poll_pace::PollWatch::still(), std::time::Duration::from_millis(1), std::time::Duration::from_millis(1), || async { false }, tick);
     let _ = tokio::time::timeout(std::time::Duration::from_millis(500), run).await;
     assert!(n.load(std::sync::atomic::Ordering::SeqCst) >= 4, "有 dropped 與 400 之後都還在跑");
 }
@@ -72,7 +72,7 @@ async fn 定時回報_失敗也繼續下一輪() {
             Err::<(), String>("連不上".into())
         }
     };
-    let run = report_loop(std::time::Duration::from_millis(1), std::time::Duration::from_millis(1), tick);
+    let run = report_loop(crate::poll_pace::PollWatch::still(), std::time::Duration::from_millis(1), std::time::Duration::from_millis(1), || async { false }, tick);
     let _ = tokio::time::timeout(std::time::Duration::from_millis(500), run).await;
     assert!(n.load(std::sync::atomic::Ordering::SeqCst) >= 3);
 }
