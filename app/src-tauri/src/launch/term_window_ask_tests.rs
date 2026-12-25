@@ -91,6 +91,17 @@ fn 沒有夥伴代號也取得到信任資料夾的框_不靠程序樹() {
 }
 
 #[test]
+fn _7818_新版的信任資料夾按同意_游標到位才按_enter() {
+    let (no, yes) = (fixture("../claude-2.1.358/trust-folder.txt"), fixture("../claude-2.1.358/trust-folder-yes.txt"));
+    let rig = rig_with(no.clone());
+    let o = offer(&rig).unwrap();
+    assert_eq!(labels(&o), vec![(1, "No, exit"), (2, "Yes, I trust this folder")]);
+    then(&rig, checks(vec![no, yes, AFTER.into()]));
+    assert_eq!(rig.svc.window_phone_answer("小乙", &o.hash, 2), Ok(()));
+    assert_eq!(sent(&rig), [DOWN, ENTER]);
+}
+
+#[test]
 fn 信任資料夾按同意_照夥伴那條同一套_游標到位才按_enter() {
     let rig = rig_with(trust());
     let o = offer(&rig).unwrap();
