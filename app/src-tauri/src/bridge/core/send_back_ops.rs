@@ -68,6 +68,10 @@ impl Core {
         if ids.is_empty() {
             return;
         }
+        let ids = &self.settle_letters(ids).await;
+        if ids.is_empty() {
+            return;
+        }
         match self.relay.api("ack", Some(json!({ "ids": ids }))).await {
             Ok(_) => self.note_acked(ids),
             Err(e) => {

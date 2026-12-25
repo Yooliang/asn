@@ -2,6 +2,7 @@ use super::inbox_ledger::{
     count, is_msg, ledger_fill, ledger_hot_row, ledger_intake, row_seq, seq_of, text, CONTEXT, LEDGER_VERSION,
 };
 use super::ledger_files::{failed, file_names, flat, number, passed, refuse, Access, Answer, Ledger, Room, Writer};
+use super::private_fs;
 use super::room_cursor::{clip, norm, ranges_json, read_ranges, ROOM_ACK_MAX};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -29,7 +30,7 @@ fn join_cursor(cursor: &mut Value, other: &Value) {
     cursor["acked_ahead"] = ranges_json(&clip(&both, acked + 1, MAX_SEQ));
 }
 
-fn settled(cursor: &Value, seq: i64) -> bool {
+pub(crate) fn settled(cursor: &Value, seq: i64) -> bool {
     seq <= number(&cursor["acked_seq"]) || ahead_of(cursor).iter().any(|(lo, hi)| (*lo..=*hi).contains(&seq))
 }
 
@@ -329,7 +330,7 @@ pub(crate) fn files_by_room(ledger: &Ledger, wanted: impl Fn(&str) -> bool) -> A
 }
 
 fn drop_half_written(ledger: &Ledger) -> Answer<()> {
-    for (id, path) in files_by_room(ledger, |name| name.ends_with(".tmp"))? {
+    for (id, path) in files_by_room(ledger, private_fs::is_leftover)? {
         let _held = ledger.hold(&id)?;
         remove(&path)?;
     }

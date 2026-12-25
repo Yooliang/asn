@@ -66,17 +66,6 @@ fn accounts_book() -> ledger_accounts::Accounts {
 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
-pub(super) fn forget_accounts() -> Box<dyn Fn() + Send + Sync> {
-    Box::new(|| {
-        let done = accounts_book().clear();
-        if done["ok"] != true {
-            elog!("[ledger] the accounts book stayed after a login change: {}", done["error"]);
-        }
-    })
-}
-
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
 #[tauri::command]
 pub(super) async fn acct_roster(app: State<'_, App>, auth: State<'_, auth::AuthState>) -> Result<Value, String> {
     let r = relay_of(&app)?;

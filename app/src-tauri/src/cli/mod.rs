@@ -9,6 +9,7 @@
 mod attach_cmd;
 mod avatar_cmd;
 mod inbox_cmd;
+mod ledger_cmd;
 mod caller;
 mod quota;
 mod quota_cmd;
@@ -68,7 +69,7 @@ impl Io<'_> {
     }
 }
 
-pub const SUBCOMMANDS: [&str; 15] = ["send", "recv", "room", "attach", "avatar", "secret", "usage", "inbox", "claude-quota", "claude-usage", "gemini-quota", "quota", "who", "site", "forward-gate"];
+pub const SUBCOMMANDS: [&str; 16] = ["send", "recv", "room", "ledger", "attach", "avatar", "secret", "usage", "inbox", "claude-quota", "claude-usage", "gemini-quota", "quota", "who", "site", "forward-gate"];
 
 pub fn is_subcommand(args: &[String]) -> bool {
     args.first().map(|a| SUBCOMMANDS.contains(&a.as_str())).unwrap_or(false)
@@ -86,6 +87,7 @@ const TOP_USAGE: &str = "用法：
   asn room   confirm-status <id> [--peek]
   asn room   card-use --room <群組id|群組名> --seq <訊息序號> --kind ask|exec   （AI 扣邀請你的人帶來的受邀者的詢問卡或執行卡）
   asn room   card-request --room <群組id|群組名> --seq <訊息序號> --summary \"<一句話>\"   （要動手前請對方送出執行卡）
+  asn ledger list | read | claim | done | fail   （讀這台的收信帳本：有哪些對話、領下一批、標記做完）
   asn attach --id <附件編號> [--out <路徑>]
   asn avatar set --file <圖> / clear   （夥伴換自己的頭像：png／jpg／webp 會在本機裁成正方形、縮成 96×96；只能改呼叫者自己，每小時 5 次）
   asn inbox   [--all | --json | --done <信件id> ...]   （收件匣模式：讀 asn-bridge run --inbox 存下的信、標記已處理）
@@ -118,6 +120,7 @@ pub fn run(args: &[String], env: &Env, io: &mut Io) -> i32 {
             "send" => send::main(rest, env, io).await,
             "recv" => recv::main(rest, env, io).await,
             "room" => room::main(rest, env, io).await,
+            "ledger" => ledger_cmd::main(rest, env, io).await,
             "attach" => attach_cmd::main(rest, env, io).await,
             "avatar" => avatar_cmd::main(rest, env, io).await,
             "secret" => secret::main(rest, env, io).await,

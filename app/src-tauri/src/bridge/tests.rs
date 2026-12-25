@@ -93,6 +93,7 @@ struct FState {
     sys_alerts: Vec<Value>,
     sys_alert_script: std::collections::VecDeque<(u16, String)>,
     sys_alert_stall_from: usize, room_lists: usize,
+    dm: ledger_it::DmFake,
 }
 
 fn pct_decode(s: &str) -> String {
@@ -206,6 +207,10 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
     if action == "send" {
         s.send_attempts.push(body.clone());
     }
+    let groups = s.rooms.clone();
+    if let Some((code, out)) = s.dm.answer(&action, &body, &groups) {
+        return (code, out, action);
+    }
     let (code, out) = match action.as_str() {
         "send" if s.send_fail_n > 0 => {
             s.send_fail_n -= 1;
@@ -274,6 +279,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
                 if s.inbox_page > 0 {
                     msgs.truncate(s.inbox_page);
                 }
+                msgs.extend(s.dm.mails());
                 (200, json!({"messages": msgs}))
             }
         }
@@ -2810,13 +2816,7 @@ async fn 夥伴_id_後台回_dropped_記一行_同一份不重複_沒丟就不�
     assert_eq!(core.log.count("partner_sync dropped"), 2, "消失後再出現會再記");
 }
 
-mod ack_it; mod view_flags_2863;
-mod drain_it;
-mod outbox_it;
-mod sys_alert_it;
-mod reply_fail_it;
-mod aegis_it;
-mod engines_it;
+mod ledger_it; mod ack_it; mod view_flags_2863; mod drain_it; mod outbox_it; mod sys_alert_it; mod reply_fail_it; mod aegis_it; mod engines_it;
 mod pi_it;
 mod quota_it; mod quota_jitter_1938_it;
 mod exact_it;

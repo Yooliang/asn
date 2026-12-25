@@ -25,6 +25,7 @@ const ATTACHMENT_KEYS: [&str; 8] = ["id", "kind", "name", "mime", "bytes", "widt
 const CHANGING_KEYS: [&str; 8] = ["seq", "attachments", "pending", "read_count", "read_total", "read_by", "unread_by", "wake_info"];
 const EVENTS: [&str; 5] = ["claimed", "injected", "done", "failed", "replied"];
 
+#[cfg(test)]
 pub(crate) fn ledger_limits() -> Value {
     json!({
         "claim_ms": CLAIM_MS, "skew_ms": SKEW_MS, "retry_ms": RETRY_MS, "tries": TRIES,

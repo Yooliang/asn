@@ -1,14 +1,4 @@
-//! `asn send`：本機 Claude 視窗主動寄信給仲介成員／群組，不經收發室、不經任何模型。
-//!   asn send --to PC1 --body "內文" --reply|--no-reply [--reply-to <信件id>]
-//!   asn send --to W/W-政策 --body-file msg.txt --no-reply
-//!   asn send --room <群組id> --body "內文"
-//!   asn send --to PC1 --file 報告.pdf --file 截圖.webp --body "說明" --no-reply
-//! 寄給成員／視窗（含回信）一定要明說要不要回信；結果以 expects_reply 欄位送給後端，不往內文加任何標記。
-//! 寄件視窗名不能自填：沿父行程鏈找 ~/.claude/sessions 登記的 claude 程序（備援 CLAUDE_CODE_MESSAGING_SOCKET）。
-//! 輸出 `sent id=…`（或 `posted room=… seq=…`）；錯誤印到 stderr，結束碼：1 用法／內容、2 認不出呼叫者、4 後端錯誤、
-//! 5 信已寄出但有附件沒附上（#1205；stderr 說明缺哪幾個，不要重寄整封信，只再寄缺的附件）。
-//! 寄成功後在 ~/.asn/machine-<節點>/ 留記號給橋：`replied/<信件id>`（直接回信）、`sent/<sha1>`（曾寄給某節點／視窗）。
-use super::caller::{backend, find_caller, identity, relay, whoami};
+use super::caller::{backend, find_caller, identity, relay, whoami, Caller};
 use super::env::Env;
 use super::upload::{attachment_text, prepare_files, tall_image_hint, upload_items, EXIT_ATTACH_MISSING, MAX_FILES};
 use super::{Fail, Io, R};
@@ -136,7 +126,6 @@ pub fn mark_replied(work_dir: &Path, mail_id: &str, now: u64) {
     }
 }
 
-/// 每次寄給某節點／視窗也留記號：橋計時到時，若收件視窗在轉交後曾寄信給原寄件人，就不再寄「沒有回覆」
 pub fn mark_sent(work_dir: &Path, from: &str, to_node: &str, to_agent: &str, now: u64) {
     let d = work_dir.join("sent");
     if std::fs::create_dir_all(&d).is_ok() {
@@ -274,6 +263,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         };
         if let Some(r) = &a.reply_to {
             mark_replied(&id.work_dir, r, now);
+            super::ledger_cmd::answered(env, &id.node, &me, r, io);
         }
         mark_sent(&id.work_dir, &me.name, &to_node, &to_agent, now);
         io.outln(&format!("sent id={} to={shown} from={}/{}", r.get("id").and_then(Value::as_str).unwrap_or("?"), id.node, me.name));

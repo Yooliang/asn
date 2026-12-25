@@ -306,7 +306,11 @@ pub async fn run_loop(mut core: Core, mut lines: mpsc::UnboundedReceiver<WorkerL
         tokio::select! {
             Some(l) = lines.recv() => core.on_worker_line(l, now()).await,
             Some(ev) = launched.recv() => core.on_launched(ev, now()).await,
-            Some(ev) = engine_events.recv() => core.on_engine_event(ev, now()).await,
+            Some(ev) = engine_events.recv() => {
+                core.more_coming(!engine_events.is_empty());
+                core.on_engine_event(ev, now()).await;
+                core.more_coming(false);
+            }
             _ = wake.notified() => { core.pull("bell", now()).await; pulled = std::time::Instant::now(); }
             _ = mail_wake.notified() => core.pull_mail("bell-mail", now()).await,
             _ = room_wake.notified() => core.pull_rooms(now()).await,

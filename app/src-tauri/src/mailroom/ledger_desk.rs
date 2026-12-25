@@ -1,16 +1,17 @@
 use super::inbox_ledger::{count, is_msg, ledger_letter_phase, ledger_letter_step, ledger_window, row_end, seq_of, text, CLAIM_MS, LEDGER_VERSION};
 use super::ledger_files::{flat, number, passed, refuse, Access, Answer, Ledger, Room};
+use super::ledger_hand::BRIDGE;
 use super::text_clip::clip_chars;
 use serde_json::{json, Value};
 
 const PREVIEW: usize = 30;
 const WHY: usize = 80;
 
-fn is_person(member: &str) -> bool {
+pub(crate) fn is_person(member: &str) -> bool {
     member.starts_with("u:")
 }
 
-fn shown(row: &Value, member: &str) -> Value {
+pub(crate) fn shown(row: &Value, member: &str) -> Value {
     json!({"seq": row["seq"], "at_ms": row["at_ms"], "msg": row["msg"], "own": row["per"][member]})
 }
 
@@ -151,7 +152,7 @@ fn mark_letters(ledger: &Ledger, book: &Value, member: &str, mark: &Value, now: 
             continue;
         }
         let key = seq.to_string();
-        let (first, second) = if step == "done" && !mark["reply_seq"].is_null() { ("done", Some("replied")) } else { (step, None) };
+        let (first, second) = if step == "done" && (mark["replied"] == true || !mark["reply_seq"].is_null()) { ("done", Some("replied")) } else { (step, None) };
         for kind in std::iter::once(first).chain(second) {
             if kind == "replied" && letters[&key]["replied"] == true {
                 continue;
@@ -176,6 +177,29 @@ fn mark_letters(ledger: &Ledger, book: &Value, member: &str, mark: &Value, now: 
     Ok(json!({"ok": true, "acked_seq": room.seats[member]["cursor"]["acked_seq"], "marked": marked, "refused": refused, "gave_up": gave_up, "missing": missing}))
 }
 
+pub(crate) fn ledger_answered(ledger: &Ledger, member: &str, mail_id: &str, now: i64) -> Value {
+    flat(answered(ledger, member, mail_id, now))
+}
+
+fn answered(ledger: &Ledger, member: &str, mail_id: &str, now: i64) -> Answer<Value> {
+    for id in ledger.rooms()? {
+        let book = json!({"room": id});
+        let Ok(room) = ledger.room(&book, Access::Look) else { continue };
+        if room.seat(member).is_err() {
+            continue;
+        }
+        if let Some(seq) = room.hot.iter().find(|r| is_msg(r) && r["msg"]["legacy_id"] == mail_id).map(seq_of) {
+            let letter = &room.letters(member)[seq.to_string()];
+            if letter["by"] == BRIDGE && letter["end"].is_null() {
+                return Ok(json!({"ok": true, "left": true}));
+            }
+            drop(room);
+            return passed(ledger_mark(ledger, &book, member, &json!({"step": "done", "replied": true, "by": "reply", "seqs": [seq]}), now));
+        }
+    }
+    Ok(json!({"ok": true}))
+}
+
 fn event_of(kind: &str, seq: i64, member: &str, mark: &Value, now: i64) -> Value {
     let mut event = json!({"v": LEDGER_VERSION, "e": kind, "seq": seq, "m": member, "at": now});
     if let Some(by) = text(&mark["by"]) {
@@ -195,10 +219,12 @@ fn event_of(kind: &str, seq: i64, member: &str, mark: &Value, now: i64) -> Value
     event
 }
 
+#[cfg(test)]
 pub(crate) fn ledger_mark_read(ledger: &Ledger, book: &Value, member: &str, upto: i64) -> Value {
     flat(mark_read(ledger, book, member, upto))
 }
 
+#[cfg(test)]
 fn mark_read(ledger: &Ledger, book: &Value, member: &str, upto: i64) -> Answer<Value> {
     let mut room = ledger.room(book, Access::Change)?;
     let read = number(&room.seat(member)?["read_seq"]);

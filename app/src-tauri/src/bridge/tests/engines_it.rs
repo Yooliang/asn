@@ -4,7 +4,7 @@ use crate::bridge::engines::acp_admin::by_shown::ByShown;
 use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
 mod agy_steps_it; mod rename_3951_it;
-mod reply_id_it;
+mod reply_id_it; mod ledger;
 mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it;
 fn now() -> u64 {
     crate::heartbeat::now_ms()
@@ -907,7 +907,7 @@ async fn agy_登入失效_自動重開一次把同一封信再試_成功就不�
 fn room_for(h: &EH, msgs: Vec<(u64, &str)>) {
     let messages: Vec<Value> = msgs
         .iter()
-        .map(|(seq, body)| json!({"seq": seq, "from": "W~W-政策", "from_name": "政策", "trust": "member", "body": body, "mentions": [], "at": "t", "forMe": {"Gemini": true}}))
+        .map(|(seq, body)| json!({"seq": seq, "from": "W~W-政策", "from_name": "政策", "trust": "member", "body": body, "mentions": [], "at": "2026-12-24T00:00:00Z", "forMe": {"Gemini": true}}))
         .collect();
     let last = msgs.last().map(|m| m.0).unwrap_or(0);
     let room = json!({"id": "R1", "name": "專案群", "last_seq": last, "mine": [{"member": "W~Gemini", "read_seq": 1}], "messages": messages});

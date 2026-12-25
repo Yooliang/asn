@@ -11,18 +11,30 @@ impl Core {
         }
     }
 
-    /// 拉一次群組：room_list → 每個 mine 項目用本地游標 room_read(since) → 只處理後端標 for_me=true 的訊息 → 推進游標。
-    /// 游標不用 mark、不動後端已讀位置；轉交失敗（回 false）就停在那則前面，下次再來。
+    pub(super) async fn list_rooms(&self) -> Result<Value, String> {
+        self.relay.api("room_list", None).await.map_err(|e| format!("room_list failed: {e}"))
+    }
+
     pub async fn pull_rooms(&mut self, now: u64) {
         self.now = now;
-        let list = match self.relay.api("room_list", None).await {
-            Ok(v) => v.get("rooms").and_then(Value::as_array).cloned().unwrap_or_default(),
-            Err(e) => {
-                self.log.line(&format!("room_list failed: {e}"));
-                return;
+        match self.list_rooms().await {
+            Ok(list) => {
+                if self.ledger_follow(&list).await {
+                    self.pull_pairs(&list).await;
+                }
+                self.pull_groups(&list).await;
             }
-        };
+            Err(e) => self.log.line(&e),
+        }
+    }
+
+    pub(super) async fn pull_groups(&mut self, list: &Value) {
+        let list = list.get("rooms").and_then(Value::as_array).cloned().unwrap_or_default();
+        self.ledger_groups(&list).await;
         for room in list {
+            if self.pull_group(&room).await {
+                continue;
+            }
             let Some(room_id) = room.get("id").and_then(Value::as_str).map(String::from) else { continue };
             let last_seq = json_u64(room.get("last_seq"));
             for mine in room.get("mine").and_then(Value::as_array).cloned().unwrap_or_default() {
@@ -346,9 +358,11 @@ impl Core {
         }
     }
 
-    /// 某則訊息前面最近 n 則（只讀：一定帶 since，不動後端已讀）；失敗回空陣列，不擋轉交
     pub(super) async fn room_context(&self, room_id: &str, member: &str, seq: u64) -> Vec<Value> {
         let n = rooms::CONTEXT_COUNT as u64;
+        if let Some(near) = self.ledger_context(room_id, member, seq, n).await {
+            return near;
+        }
         let window = rooms::member_window(member);
         let as_agent = if window.is_empty() { String::new() } else { format!("&as_agent={}", crate::relay::encode_component(&window)) };
         let since = seq.saturating_sub(1 + n);

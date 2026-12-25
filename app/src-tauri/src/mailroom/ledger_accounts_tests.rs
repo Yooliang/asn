@@ -186,7 +186,7 @@ fn 畫面拿帳號列表時記下登入_登入變了一律走同一個出口清�
     let body = cmds.split("async fn acct_roster(").nth(1).unwrap().split("\n}\n").next().unwrap();
     assert!(body.find("auth.login_watch()").unwrap() < body.find("signing_token(").unwrap(), "先記下是哪一次登入，再向後台讀");
     assert!(body.contains("ACCOUNTS_DESK.remember("));
-    assert!(include_str!("../lib.rs").contains("auth_state.on_login_change = shot.is_none().then(quota_cmds::forget_accounts);"));
+    assert!(include_str!("../lib.rs").contains("auth_state.on_login_change = shot.is_none().then(|| ledger_upkeep::forget_on_login_change(identity::relay_home()));"));
     let auth = include_str!("../accounts/auth.rs");
     assert_eq!(auth.matches("epoch.fetch_add(").count(), 1, "登入換代只有一處，登入、登出、被後台拒絕都經過它");
     assert_eq!(auth.matches("self.login_changed();").count(), 2);

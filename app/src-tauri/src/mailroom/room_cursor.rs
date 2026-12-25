@@ -1,6 +1,7 @@
 use serde_json::{json, Value};
 
 pub(crate) const ROOM_ACK_MAX: usize = 100;
+#[cfg(test)]
 pub(crate) const ROOM_PENDING_MAX: i64 = 50;
 const MAX_SAFE: i64 = 9_007_199_254_740_991;
 
@@ -169,6 +170,7 @@ pub(crate) fn room_cursor_step(cursor: &Value, room: &Value, event: &Value) -> V
     }
 }
 
+#[cfg(test)]
 pub(crate) fn room_cursor_pending(cursor: &Value, room: &Value, limit: &Value) -> Value {
     let Some((c, r)) = read_both(cursor, room) else { return bad() };
     let n = int(limit).unwrap_or(ROOM_PENDING_MAX).clamp(1, ROOM_PENDING_MAX) as usize;

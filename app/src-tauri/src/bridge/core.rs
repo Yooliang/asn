@@ -60,6 +60,7 @@ pub use identity::InboxSelf;
 mod partner_round;
 mod term_note;
 mod typed_mail;
+mod ledger_mail;
 
 mod construct;
 mod state_files;
@@ -173,6 +174,7 @@ pub struct Config {
     pub engine_refresh_ms: u64,
     pub engine_only: bool,
     pub respond: Option<String>,
+    pub ledger_home: PathBuf,
     pub view_gate: Option<fn(&std::path::Path) -> bool>,
     pub view_wake: Option<std::sync::Arc<tokio::sync::Notify>>,
     pub perm_wake: Option<std::sync::Arc<tokio::sync::Notify>>,
@@ -192,6 +194,7 @@ impl Config {
         };
         let (work_dir_agents, work_dir_home) = (work_dir.join("agents.json"), work_dir.join("home"));
         let home = crate::identity::home_dir();
+        let ledger_home = if cfg!(test) { work_dir.join("ledger-home") } else { crate::identity::relay_home() };
         let list = |k: &str| crate::envc::get(k).unwrap_or_default().split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect::<Vec<_>>();
         Config {
             node: node.into(),
@@ -245,6 +248,7 @@ impl Config {
             engine_refresh_ms: env_u64("ASN_ROSTER_MS", 60_000),
             engine_only: false,
             respond: None,
+            ledger_home,
         }
     }
 }
@@ -587,12 +591,11 @@ pub struct Core {
     term_layout: term_note::TermLayout,
     typed_book: Arc<typed_mail::TypedBook>,
     owner_submit: typed_mail::SubmitState,
+    ledger: ledger_mail::LedgerMail,
 }
 
-/// 自動回信模式：交辦後這段時間內，就算 worker 這一輪的結果已回來，仍視為忙碌（它可能正接著處理排隊中的下一則）
 const RESPOND_BUSY_GRACE_MS: u64 = 120_000;
 
-/// 群組發言失敗的白話原因（#1135）：只放固定分類，不放後台原文
 fn room_post_reason(err: &str) -> &'static str {
     if err.contains("HTTP 429") {
         "發言太頻繁"
