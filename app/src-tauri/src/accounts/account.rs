@@ -60,10 +60,10 @@ pub(crate) async fn call_via(entry: &crate::relay::Entry, client: &reqwest::Clie
     let status = r.status();
     let text = r.text().await.map_err(|_| net("讀不到後台的回應"))?;
     entry.failed(&relay_url, Some(status.as_u16()), &text);
-    let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
     if status.is_success() {
-        return Ok(v);
+        return serde_json::from_str(&text).map_err(|_| net("連不上後台，請檢查網路"));
     }
+    let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
     let code = v.get("error").and_then(Value::as_str).unwrap_or("");
     Err(CallErr { code: code.to_string(), text: error_text(code) })
 }
