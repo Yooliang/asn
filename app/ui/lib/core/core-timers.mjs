@@ -1,4 +1,4 @@
-import { createPacedQuery, wakeOnForeground } from './paced-query.mjs'
+import { createPacedQuery, sinceMs, wakeOnForeground } from './paced-query.mjs'
 
 export const ROSTER_HIDDEN_MS = 5 * 60_000
 export const OFFLINE_RETRY_MS = 5 * 60_000
@@ -6,7 +6,7 @@ export const FIRST_LIST_RETRY_MS = 10_000
 
 export function createCoreTimers({ refreshList, pullInbox, syncReads, readsDue, failing, firstListFails = () => 0, screen = null, network = null, listPace = null, now, rosterMs = 60_000, pollMs = 120_000 }) {
   const clock = now ?? (() => Date.now())
-  let slowMs = 0, slowUntil = 0
+  let slowMs = 0, slowAt = 0, slowSpan = 0
   let distrust = false, watching = false, live = false, readsAt = -Infinity, lastSeen = true
   const listMsNow = () => listPace?.ms(rosterMs) ?? rosterMs
   const online = () => !network || distrust || network.online()
@@ -16,7 +16,7 @@ export function createCoreTimers({ refreshList, pullInbox, syncReads, readsDue, 
     return lastSeen = screen.visible()
   }
   const list = createPacedQuery({ run: refreshList, shown, shownMs: () => { const n = firstListFails(); return n > 0 ? Math.min(rosterMs, FIRST_LIST_RETRY_MS * 2 ** (n - 1)) : listMsNow() }, hiddenMs: ROSTER_HIDDEN_MS, online, offlineMs: OFFLINE_RETRY_MS, now: clock })
-  const inbox = createPacedQuery({ run: pullInbox, shownMs: () => clock() < slowUntil ? Math.max(pollMs, slowMs) : pollMs, online, offlineMs: OFFLINE_RETRY_MS, now: clock })
+  const inbox = createPacedQuery({ run: pullInbox, shownMs: () => sinceMs(slowAt, clock()) < slowSpan ? Math.max(pollMs, slowMs) : pollMs, online, offlineMs: OFFLINE_RETRY_MS, now: clock })
   listPace?.onTurn(() => { if (live) void list.wake(true) })
   const whileLive = q => ({ wake: async force => { if (live) await q.wake(force) } })
   const watch = () => {
@@ -46,7 +46,8 @@ export function createCoreTimers({ refreshList, pullInbox, syncReads, readsDue, 
       const ms = Number(p?.mail_ms), span = Number(p?.for_ms)
       const slow = ms > 0 && span > 0
       slowMs = slow ? ms : 0
-      slowUntil = slow ? clock() + span : 0
+      slowAt = clock()
+      slowSpan = slow ? span : 0
       if (!slow && p?.pull === true && live) void inbox.wake(true)
     },
     reached() { if (network && !network.online()) distrust = true },

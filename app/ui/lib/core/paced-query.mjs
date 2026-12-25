@@ -1,5 +1,6 @@
 export const WAKE_GAP_MS = 30_000
 const TICK_SLACK_MS = 5_000
+export const sinceMs = (at, t) => at - t > TICK_SLACK_MS ? Infinity : t - at
 
 export function createPacedQuery({ run, shown = () => true, shownMs = 0, hiddenMs = shownMs, online = () => true, offlineMs = hiddenMs, now = () => Date.now() }) {
   let at = -Infinity
@@ -22,16 +23,17 @@ export function createPacedQuery({ run, shown = () => true, shownMs = 0, hiddenM
 }
 
 export function createListPace({ now = () => Date.now() } = {}) {
-  let slowMs = 0, until = 0
+  let slowMs = 0, slowAt = 0, slowSpan = 0
   const pulls = []
-  const slowed = () => slowMs > 0 && now() < until
+  const slowed = () => slowMs > 0 && sinceMs(slowAt, now()) < slowSpan
   return {
     set(p) {
       const ms = Number(p?.list_ms), span = Number(p?.for_ms)
       const slow = ms > 0 && span > 0
       const turned = slow ? !slowed() : slowMs > 0 && (p?.mail_ms > 0 || p?.pull === true)
       slowMs = slow ? ms : 0
-      until = slow ? now() + span : 0
+      slowAt = now()
+      slowSpan = slow ? span : 0
       if (turned) for (const fn of pulls) fn()
     },
     ms: (base, slow = slowMs) => (slowed() ? Math.max(base, slow) : base),

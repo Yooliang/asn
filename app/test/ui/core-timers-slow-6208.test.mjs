@@ -102,3 +102,34 @@ test('#8010 名單放慢時有紅點等別台已讀：看得到也照每分鐘�
   due.on = false
   assert.deepEqual(await during(HOUR, slow), { list: 12, reads: 0 })
 })
+
+test('#8010 放慢中電腦時間往回跳 8 小時：名單等五樣的節奏馬上回原來的；小幅校正不算；下一次通知照樣放慢並補拉一次', () => {
+  let clock = 100 * HOUR, pulls = 0
+  const pace = createListPace({ now: () => clock })
+  pace.onTurn(() => { pulls++ })
+  pace.set({ ...SLOW, list_ms: 5 * MIN })
+  clock -= 3000
+  assert.equal(pace.ms(MIN), 5 * MIN)
+  clock -= 8 * HOUR
+  assert.equal(pace.ms(MIN), MIN)
+  assert.equal(pulls, 1)
+  pace.set({ ...SLOW, list_ms: 5 * MIN })
+  assert.equal(pace.ms(MIN), 5 * MIN)
+  assert.equal(pulls, 2)
+  clock += 150_000
+  assert.equal(pace.ms(MIN), MIN)
+})
+
+test('#8010 放慢中電腦時間往回跳 8 小時：收信也回原節奏，不會停在十分鐘', async t => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: 1_000_000 })
+  let back = 0, inbox = 0
+  const core = createCoreTimers({ refreshList: async () => {}, pullInbox: async () => { inbox++ }, syncReads: async () => {}, readsDue: () => false, failing: () => false, now: () => Date.now() + 100 * HOUR - back })
+  const timers = core.start(MIN, 2 * MIN)
+  t.after(() => { timers.forEach(clearInterval); core.stop() })
+  core.setPace(SLOW)
+  back = 8 * HOUR
+  await core.inbox.wake(true)
+  inbox = 0
+  for (let i = 0; i < 120; i++) { t.mock.timers.tick(10_000); await settle() }
+  assert.equal(inbox, 10)
+})
