@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import path from 'node:path'
 import { cfg, env, ensureDir, writeAtomic, relayKey, migrateRelayUrl, LEGACY_RELAY_URL, NEW_RELAY_URL } from './lib.mjs'
 
 const SITE_CONFIG = 'https://relay.myasn.app/link/config.mjs'
@@ -7,7 +8,7 @@ const flag = n => args.includes(n)
 const opt = n => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined }
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const bye = (code, msg) => { if (msg) console.error(msg); process.exit(code) }
-const cleanName = v => { const s = String(v ?? '').trim(); return s && [...s].length <= 40 && !/[\u0000-\u001f\u007f-\u009f]/.test(s) ? s : '' }
+const cleanName = v => { const s = String(v ?? '').replace(/,/g, '，').trim(); return s && [...s].length <= 40 && !/[\u0000-\u001f\u007f-\u009f]/.test(s) ? s : '' }
 const cleanMail = v => { const s = String(v ?? '').trim().toLowerCase(); return /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(s) ? s : '' }
 const VENDORS = ['claude', 'codex', 'grok', 'muse']
 
@@ -21,6 +22,7 @@ function readEnvFile() {
   } catch {}
   return out
 }
+const homePair = env('CLOUD_HOME') ? { ASN_CLOUD_HOME: path.resolve(cfg.home) } : {}
 const quote = v => "'" + String(v).replace(/'/g, "'\\''") + "'"
 function setEnvFile(pairs) {
   let lines = []
@@ -114,13 +116,13 @@ async function joinWithCode(code, rawName) {
     if (r.status === 200 && r.data.status === 'approved' && typeof r.data.key === 'string' && r.data.key) {
       writeAtomic(cfg.keyFile, r.data.key)
       try { fs.chmodSync(cfg.keyFile, 0o600) } catch {}
-      setEnvFile({ ASN_RELAY_URL: base, ASN_RELAY_ID: r.data.id, ASN_CLOUD_NAMES: name, ASN_CLOUD_JOINED: '1', ASN_CLOUD_VENDOR: null, ASN_CLOUD_ACCOUNT: null })
+      setEnvFile({ ASN_RELAY_URL: base, ASN_RELAY_ID: r.data.id, ...homePair, ASN_CLOUD_NAMES: name, ASN_CLOUD_JOINED: '1', ASN_CLOUD_VENDOR: null, ASN_CLOUD_ACCOUNT: null })
       console.log(`JOINED id=${r.data.id} owner=${r.data.owner_name ?? '（後台沒給）'}`)
       console.log(NEXT_STEP)
       return
     }
     if (r.data.error === 'slow_down') { await sleep(6000); continue }
-    if (r.status === 410 || r.data.error === 'expired' || r.data.error === 'invalid_device_code') bye(4, '加入碼不對或過期了（10 分鐘內有效、只能用一次）；請人在 ASN 的「加入夥伴」重新產生')
+    if (r.status === 410 || r.data.error === 'expired' || r.data.error === 'invalid_device_code') bye(4, '加入碼不對或過期了（10 分鐘內有效、只能用一次）；請人在 ASN 的「加入夥伴」重新產生。上一次要是斷在半路，那裡會顯示「已加入」：請人先在「設備」頁點開這一台、按「撤銷」，再重新產生')
     bye(1, `加入失敗（HTTP ${r.status} ${r.data.error ?? ''}）；加入碼還沒用掉的話，稍後再跑一次同一行`)
   }
   bye(1, '後台一直請我慢一點；稍後再跑一次同一行')
@@ -167,7 +169,7 @@ async function main() {
       writeAtomic(cfg.keyFile, r.data.key)
       try { fs.chmodSync(cfg.keyFile, 0o600) } catch {}
       const mine = accountFrom(r.data.account?.vendor, r.data.account?.email)
-      setEnvFile({ ASN_RELAY_URL: base, ASN_RELAY_ID: r.data.id, ...(mine ? {} : { ASN_CLOUD_VENDOR: null, ASN_CLOUD_ACCOUNT: null }), ...(readEnvFile().ASN_CLOUD_NAMES ? {} : { ASN_CLOUD_NAMES: c.name }) })
+      setEnvFile({ ASN_RELAY_URL: base, ASN_RELAY_ID: r.data.id, ...homePair, ...(mine ? {} : { ASN_CLOUD_VENDOR: null, ASN_CLOUD_ACCOUNT: null }), ...(readEnvFile().ASN_CLOUD_NAMES ? {} : { ASN_CLOUD_NAMES: c.name }) })
       fs.rmSync(cfg.claim, { force: true })
       console.log(`JOINED id=${r.data.id} owner=${r.data.owner_name ?? '（後台沒給）'}`)
       console.log(NEXT_STEP)
@@ -180,7 +182,7 @@ async function main() {
     else if (r.status !== 200) bye(1, `問後台核准狀態失敗（HTTP ${r.status} ${r.data.error ?? ''}）；設備碼還在，稍後再跑 node claim.mjs 接著等`)
   }
   fs.rmSync(cfg.claim, { force: true })
-  bye(4, '設備碼過期了（10 分鐘內沒有人核准）；再跑一次 node claim.mjs --name <名字> 拿新的設備碼')
+  bye(4, `設備碼過期了（10 分鐘內沒有人核准）；再跑一次 node claim.mjs --name <名字> 拿新的設備碼${toldUnreachable ? '。剛才連線斷過：人那邊要是已經顯示加入，請他先在「設備」頁點開那一台、按「撤銷」，再重新配對' : ''}`)
 }
 
 main().catch(e => bye(1, `申請失敗：${e.message}`))

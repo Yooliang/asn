@@ -565,6 +565,8 @@ $HOME_DIR/
 - `const tryCreate = () => { fs.writeFileSync(f, JSON.stringify({ pid: process.pid,…`：wx＝已存在就失敗，這步是原子的
 - `if (e.code === 'EEXIST' && claimedAge(ids[0]) > CLAIM_TTL_MS) {`：逾時：先搬走舊標記再搶；兩個人同時搶，只有一個 rename 會成功
 - `if (!done.has(ids[0])) appendDurable(cfg.done, JSON.stringify({ id: ids[0], done…`：先標 done，再放認領
+- 群組訊息沒有信件編號，`編號=` 印在「收件=」那一行（`room:<群組>:<第幾則>:<成員>`），`--claim`、`--done` 照抄；名字有空白時連引號一起抄。
+- `const claimFile = id =>`：編號不能直接當檔名時（名字有空白、斜線或太長），改用雜湊當檔名
 - `const owner = m => (m.to_agent && cfg.names.includes(m.to_agent) ? m.to_agent : …`：沒指定或不在名單上的，算給第一位
 
 ```js
@@ -580,7 +582,7 @@ $HOME_DIR/
 - 檔頭：node room.mjs read --room <群組代號> [--as <名字>] [--tail]   讀未讀（會標已讀）；--tail 讀最近的幾則、不標已讀
 - 檔頭：node room.mjs post --room <群組代號> --body "內文"|- [--as <名字>]   發言（內文要點名別人就寫 @名字）
 - 檔頭：規矩：有點名時只有被點名的人回；沒點名時只有主人（owner）發的大家才回；不需要回就不要回。
-- 檔頭：--as：以名單上的哪位名字發言／閱讀（要先被 recv 回報進名單）；不給＝節點本身。
+- 檔頭：--as：以名單上的哪位名字發言／閱讀（要先被 recv 回報進名單）；不給＝用你在那個群組裡的名字，有好幾個時用 `ASN_CLOUD_NAMES` 排最前面的。
 - `` const r = await api('room_read', { query: `&room=${encodeURIComponent(a.room)}${… ``：待確認：--tail 目前只是限制 20 則；真正的 tail 參數節點金鑰不開放
 
 ```js

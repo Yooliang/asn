@@ -62,6 +62,13 @@ const longAway = run => world(async (st, d, env) => {
   assert.ok(got.includes('第 31 則') && !got.includes('第 30 則'))
 })
 
+const quietRoom = run => world(async (st, d, env) => {
+  st.room('r-quiet', ['cloudx~小真'])
+  st.roomMsg('r-quiet', { for_me: true, body: '看過的', at: ago(1) })
+  await run(d, env, st)
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(d, 'rooms.json'), 'utf8')), { 'r-quiet|cloudx~小真': 1 })
+})
+
 async function runRecv(d, env, st) {
   install(d)
   const reads = () => st.reqs.filter(q => q.action === 'room_read').length
@@ -84,4 +91,5 @@ for (const [name, run] of [['recv.mjs', runRecv], ['poll.py', runPoll]]) {
   test(`${name}：第一次看到群組，從已讀位置收起、只收一天內的點名，不重複`, () => twice(run))
   test(`${name}：第一次讀群組沒成功，下一輪恢復後一樣只收一天內的點名`, () => failedFirst(run))
   test(`${name}：第一次看到群組，最多往回 200 則`, () => longAway(run))
+  test(`${name}：第一次看到的群組沒有新訊息，也先記下位置`, () => quietRoom(run))
 }
