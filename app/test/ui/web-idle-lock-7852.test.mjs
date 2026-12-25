@@ -91,7 +91,7 @@ test('#7852 後台回得慢：時間一到先遮住畫面，等的時候什麼�
   await assert.rejects(w.backend.call('send', { body: {} }), { code: 'auth:signed_out' })
   await assert.rejects(w.backend.call('room_read'), { code: 'auth:signed_out' })
   assert.deepEqual(w.asked, ['web_lock'])
-  w.late(); await settle(); assert.ok(w.locked())
+  w.late(); await settle(); w.late(); await settle(); assert.ok(w.locked())
 })
 
 test('#7852 沒有上次使用的紀錄時，看憑證上次用到什麼時候：太久就鎖，不久就放行', async () => {
