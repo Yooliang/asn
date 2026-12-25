@@ -46,7 +46,7 @@ const app = createApp({
       } catch (e) { error.value = errorText(e); phase.value = 'error' }
     }
     const heading = computed(() => (phase.value === 'other' ? otherAccountText(deviceNoun).title : '歡迎使用 ASN'))
-    const back = async () => { await authApi.logout(false); location.reload() }
+    const back = async () => { clearRosterCache(); await authApi.logout(false); location.reload() }
     const take = async () => { const out = await authApi.takeOver(); forgetAccountLocals(); go(out) }
     const start = async key => {
       if (!canStart(phase.value)) return

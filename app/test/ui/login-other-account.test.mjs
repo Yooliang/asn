@@ -60,7 +60,7 @@ test('登入畫面：後台收下之後才清瀏覽器裡的；用回原帳號�
   assert.match(js, /if \(next\.action === 'choose'\) { phase\.value = 'other'; return }/)
   assert.match(read('ui/lib/account/login-panel.mjs'), /bind\({ reopen: true }\)/, '在設定裡登入，也回到登入畫面選')
   assert.match(js, /const take = async \(\) => { const out = await authApi\.takeOver\(\); forgetAccountLocals\(\); go\(out\) }/)
-  assert.match(js, /const back = async \(\) => { await authApi\.logout\(false\); location\.reload\(\) }/)
+  assert.match(js, /const back = async \(\) => { clearRosterCache\(\); await authApi\.logout\(false\); location\.reload\(\) }/)
 })
 
 const box = start => { let v = start; return { load: async () => v, save: async x => { v = x }, now: () => v } }
@@ -88,20 +88,20 @@ test('網頁版：讀不到是哪個帳號、存檔打不開，照舊用，不�
   assert.equal(await ownedByOther({ load: async () => { throw new Error('x') } }, 'a', quiet), false)
 })
 
-test('網頁版畫面：用回原帳號只登出；改成我的才清；清單先藏起來', async () => {
+test('網頁版畫面：用回原帳號只清名單快取、登出；改成我的才清其他的；清單先藏起來', async () => {
   const calls = [], root = { style: {}, removeAttribute() {} }, saved = globalThis.document
   let shown
   globalThis.document = { createElement: () => ({}), body: { appendChild() {} }, getElementById: () => root }
   try {
     const vue = { createApp: o => ({ mount: () => { shown = o.render() } }), h: (c, props, kids) => ({ c, props, kids }) }
-    mountWebOther({ vue, auth: { logout: async stop => { calls.push(['logout', stop]) } }, forget: () => calls.push('forget'), reload: () => calls.push('reload') })
+    mountWebOther({ vue, auth: { logout: async stop => { calls.push(['logout', stop]) } }, forget: () => calls.push('forget'), clearCache: () => calls.push('cache'), reload: () => calls.push('reload') })
     assert.equal(root.style.display, 'none')
     assert.equal(shown.props.heading, '這個瀏覽器是別的帳號的')
     const { c, props } = shown.kids()
     assert.equal(c, AsnOtherAccountChoice)
     assert.deepEqual(calls, [])
     await props.back()
-    assert.deepEqual(calls.splice(0), [['logout', false], 'reload'])
+    assert.deepEqual(calls.splice(0), ['cache', ['logout', false], 'reload'])
     await props.take()
     assert.deepEqual(calls, ['forget', 'reload'])
   } finally { globalThis.document = saved }
