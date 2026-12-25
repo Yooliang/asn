@@ -123,7 +123,6 @@ export function signedRpc(
 
 export const inviteLink = (code: string) => INVITE_LINK_BASE + code;
 
-export const MEMBER_PERM_MAX = "view";
 export const AI_NOTE_MAX = 50;
 export const CONSENT_VERSION = "2993-v9";
 export { ASK_CARDS_DEFAULT, CARDS_MAX, EXEC_CARDS_DEFAULT } from "./card_quota.ts";
@@ -168,7 +167,7 @@ export const CARD_FIND_MAX = 40;
 const cardCountOr = (v: unknown, fallback: number) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= CARDS_MAX ? v : fallback;
 
 export const inviteCaps = (liffBase: string | null, mine: { ask?: unknown; exec?: unknown } | null = null) => ({
-  line_invite: liffBase !== null, perm_max: MEMBER_PERM_MAX,
+  line_invite: liffBase !== null,
   ask_cards_default: cardCountOr(mine?.ask, ASK_CARDS_DEFAULT), exec_cards_default: cardCountOr(mine?.exec, EXEC_CARDS_DEFAULT),
 });
 
