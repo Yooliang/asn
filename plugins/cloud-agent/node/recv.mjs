@@ -99,10 +99,11 @@ function halt(why) {
   halted = true
 }
 async function wipeIfRemoved() {
-  for (let refused = 1; refused < REMOVED_TIMES;) {
-    await sleep(cfg.pollMs * 3)
+  for (let refused = 0, reason = null; ; await sleep(cfg.pollMs * 3)) {
     if (!fs.existsSync(cfg.halt)) process.exit(0)
-    try { await api('whoami'); process.exit(5) } catch (e) { if (e.status === 401) refused++ }
+    try { await api('whoami'); process.exit(5) } catch (e) { if (e.status === 401) { refused++; reason = e.reason } }
+    if (reason === 'unknown') { log('後台不認得這把金鑰，沒有說這台被撤銷，本機的信留著'); process.exit(5) }
+    if (reason === 'revoked' || refused >= REMOVED_TIMES) break
   }
   const got = (await loadLedger())?.wipe() ?? { error: 'missing' }
   log(got.error ? `這台已被移除，本機的信沒有清掉：${got.error}` : '這台已被移除，本機帳本裡的信已清掉')

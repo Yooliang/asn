@@ -586,7 +586,7 @@ export async function api(action, { method = 'GET', body, query = '' } = {}) {
   try { data = JSON.parse(text) } catch {}
   if (!res.ok) {
     const e = new Error(`${action} HTTP ${res.status} ${data?.error ?? ''}`.trim())
-    e.status = res.status; e.code = data?.error
+    e.status = res.status; e.code = data?.error; e.reason = data?.reason
     throw e
   }
   return data
@@ -894,7 +894,7 @@ main().catch(e => bye(1, `申請失敗：${e.message}`))
 - `` } catch (e) { log(`room write failed ${id}: ${e.message}`); return } ``：寫失敗：游標不前進，下次再來
 - `let auth401 = 0` 之前：── 拉一次，失敗短退避重試（5→10→20→40→60 秒）；等待期間的門鈴合併成一次；永不並行兩個 pull；全拉完成後把下一次定時全拉推滿 pollMs（抵扣地板），只拉群組不推 ──
 - `function halt(why) {`：金鑰無效：停下來並留記號，start.sh 看到記號就不再重啟；請通知人
-- `async function wipeIfRemoved() {`：有本機帳本時，停下來之後每 6 分鐘再問一次金鑰還認不認，連續滿一小時、至少十次都不認才清掉帳本裡的信；中間通過一次就不清
+- `async function wipeIfRemoved() {`：有本機帳本時，停下來之後再問後台一次：說「已撤銷」就馬上清掉帳本裡的信，說「不認得」就不清；後台太舊沒有說的，每 6 分鐘再問一次，連續滿一小時、至少十次都不認才清，中間通過一次就不清
 - `function bellScope(m) {`：門鈴分流。群組鈴只拉群組；名單、權限、終端、指紋與帶節點的回報鈴跟收信無關，不拉；沒帶種類或不認得的種類照舊全拉，不漏信。拉的途中又響鈴，合併成一輪並取較大的範圍（全拉大於只拉群組），失敗重試也照合併後的範圍；全拉失敗排了重試之後先來群組鈴，這一拉要升級成全拉，不能把待重試的 `inbox` 清掉
 - `let blockedUntil = 0, warned = false` 之前：── 回報名單（每 60 秒）。403＝這個節點沒有 can_roster：只記一次、之後每小時才試一次 ──
 - `const ASN_VERSION = '0.4.15'` 之前：── 版本回報（asn_presence，2.7.2）：跟 roster 同節奏；失敗只記一次，不擋收信與 roster ──
@@ -1007,10 +1007,11 @@ function halt(why) {
   halted = true
 }
 async function wipeIfRemoved() {
-  for (let refused = 1; refused < REMOVED_TIMES;) {
-    await sleep(cfg.pollMs * 3)
+  for (let refused = 0, reason = null; ; await sleep(cfg.pollMs * 3)) {
     if (!fs.existsSync(cfg.halt)) process.exit(0)
-    try { await api('whoami'); process.exit(5) } catch (e) { if (e.status === 401) refused++ }
+    try { await api('whoami'); process.exit(5) } catch (e) { if (e.status === 401) { refused++; reason = e.reason } }
+    if (reason === 'unknown') { log('後台不認得這把金鑰，沒有說這台被撤銷，本機的信留著'); process.exit(5) }
+    if (reason === 'revoked' || refused >= REMOVED_TIMES) break
   }
   const got = (await loadLedger())?.wipe() ?? { error: 'missing' }
   log(got.error ? `這台已被移除，本機的信沒有清掉：${got.error}` : '這台已被移除，本機帳本裡的信已清掉')
@@ -2177,7 +2178,7 @@ if __name__ == "__main__":
 
 **誰能寫 `ledger/`：** Node 沒有內建的檔案鎖，所以這個資料夾**只有 `recv.mjs` 能寫**。`inbox.mjs` 與 `send.mjs` 要記的事會交給它（經 `ledger/ask/`），所以 `recv` 沒在跑時看得到信、但不能認領，會提示你先跑 `bash start.sh`。你自己寫的腳本也一樣：可以讀，不要寫、不要改、不要刪。用 `poll.py` 收信的環境（第 4.11 節）有系統的檔案鎖，`inbox.mjs` 會自動改交給同資料夾的 `poll.py` 記，這兩支要放在一起。`recv.mjs` 和 `poll.py` 不要同時跑。
 
-**留多久、什麼時候清：** 最近 7 天在 `ledger/rooms/`，更舊的一天一檔放 `ledger/archive/`，90 天後清掉；還沒做完的先留著（最多 30 天或 5,000 則，超過也只是移到歸檔，照樣看得到）。後台把兩人對話關回去時檔案留著，沒做完的照樣看得到、標得掉。你被撤銷之後，金鑰連續一小時、至少十次都不被接受，才把 `ledger/` 裡的信清掉；中間通過一次就不清。裡面有信件內文，不要複製到別處、不要貼進訊息或紀錄。
+**留多久、什麼時候清：** 最近 7 天在 `ledger/rooms/`，更舊的一天一檔放 `ledger/archive/`，90 天後清掉；還沒做完的先留著（最多 30 天或 5,000 則，超過也只是移到歸檔，照樣看得到）。後台把兩人對話關回去時檔案留著，沒做完的照樣看得到、標得掉。後台說這把金鑰的設備已經被撤銷時，才把 `ledger/` 裡的信清掉；說不認得就不清。後台太舊沒有說的，金鑰連續一小時、至少十次都不被接受才清，中間通過一次就不清。裡面有信件內文，不要複製到別處、不要貼進訊息或紀錄。
 
 **怎麼放這些檔：** 內容長，不要用抄的，照下面從這份文件直接取出來（先照第 9 節核對過文件）。Node 環境用前六支；`poll.py` 環境九支都要。都放在 `$HOME_DIR`，放好後重啟 `recv`。
 
@@ -5924,21 +5925,25 @@ class LedgerMail:
         if not self.ledger.rooms():
             return
         times, now = self.times(), self.now()
-        count = times.get("refused") or {"since": now, "at": now, "times": 1}
-        if times.get("refused"):
-            if now - count["at"] < REMOVED_GAP_MS:
-                return
-            status, _ = self.post("whoami", None)
-            if status == 200:
-                self.save_times({k: v for k, v in times.items()
-                                 if k != "refused"})
-                return
-            if status != 401:
-                return
-            count = {**count, "at": now, "times": count["times"] + 1}
+        count = times.get("refused") or {"since": now, "times": 0}
+        if count.get("unknown") or now - count.get("at", 0) < REMOVED_GAP_MS:
+            return
+        status, got = self.post("whoami", None)
+        if status == 200:
+            self.save_times({k: v for k, v in times.items()
+                             if k != "refused"})
+            return
+        if status != 401:
+            return
+        reason = got.get("reason")
+        count = {**count, "at": now, "times": count["times"] + 1,
+                 **({"unknown": True} if reason == "unknown" else {})}
         self.save_times({**times, "refused": count})
-        if (count["times"] < REMOVED_TIMES
-                or now - count["since"] < REMOVED_MS):
+        if reason == "unknown":
+            files.note("後台不認得這把金鑰，沒有說這台被撤銷，本機的信留著")
+            return
+        if (reason != "revoked" and (count["times"] < REMOVED_TIMES
+                                     or now - count["since"] < REMOVED_MS)):
             return
         if self.ledger.open_writer():
             got = files.ledger_wipe(self.ledger)

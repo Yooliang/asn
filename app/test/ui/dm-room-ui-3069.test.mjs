@@ -163,6 +163,7 @@ test('寄信：引用的那封這次執行還沒記到序號，或記在別的�
   await t.send(payload)
   assert.deepEqual(calls.map(c => c[1]), ['pair_open', 'room_post'])
   assert.equal(calls[1][2].reply_to, 3)
+  assert.equal(calls[1][2].expects_reply, false, '不用回要照樣說，沒說會變成不知道、之後被催')
 })
 
 for (const [name, caps] of [['電腦', capsDesktop], ['手機', capsAndroid], ['網頁', capsWeb]]) {

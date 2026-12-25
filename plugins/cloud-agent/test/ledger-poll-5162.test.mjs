@@ -157,9 +157,9 @@ for (const [name, make] of [['poll.py', cloud], ['Muse', muse]]) {
     let refused = 0
     w.st.extra = action => (action === 'whoami' ? (refused++, [401, { error: 'unauthorized' }]) : [500, {}])
     await at.poll(); await at.poll()
-    assert.equal(refused, 0, '隔不到六分鐘不再問')
+    assert.equal(refused, 1, '隔不到六分鐘不再問')
     for (let i = 0; i < 5; i++) { older(400_000); await at.poll() }
-    assert.equal(refused, 5)
+    assert.equal(refused, 6)
     w.st.extra = real
     older(400_000); await at.poll()
     assert.equal(JSON.parse(fs.readFileSync(times, 'utf8')).refused, undefined)
@@ -175,6 +175,27 @@ for (const [name, make] of [['poll.py', cloud], ['Muse', muse]]) {
     older(400_000); await at.poll()
     assert.equal(letters(), false)
   }))
+
+  for (const [reason, left, what] of [['revoked', false, '馬上清掉'], ['unknown', true, '不清、不再問']]) {
+    test(`#5162 ${name} 金鑰被拒，後台說是 ${reason}：本機的信${what}`, scene({}, async (w, at) => {
+      w.pair('dm-1')
+      await at.poll()
+      w.say('dm-1', '一封')
+      await at.poll()
+      const times = path.join(at.home, 'ledger/times.json')
+      fs.writeFileSync(path.join(at.home, 'recv.halt'), 'x')
+      let asked = 0
+      w.st.extra = action => { if (action === 'whoami') asked++; return [401, { error: 'unauthorized', reason }] }
+      await at.poll()
+      if (left) {
+        const t = JSON.parse(fs.readFileSync(times, 'utf8'))
+        t.refused.at -= 86_400_000
+        fs.writeFileSync(times, JSON.stringify(t))
+      }
+      await at.poll()
+      assert.deepEqual([fs.existsSync(path.join(at.home, 'ledger/rooms/dm-1.jsonl')), asked], [left, 1])
+    }))
+  }
 }
 
 test('#5162 poll.py 少放帳本那幾支檔：照舊收信，不漏', async () => {

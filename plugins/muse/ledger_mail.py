@@ -413,21 +413,25 @@ class LedgerMail:
         if not self.ledger.rooms():
             return
         times, now = self.times(), self.now()
-        count = times.get("refused") or {"since": now, "at": now, "times": 1}
-        if times.get("refused"):
-            if now - count["at"] < REMOVED_GAP_MS:
-                return
-            status, _ = self.post("whoami", None)
-            if status == 200:
-                self.save_times({k: v for k, v in times.items()
-                                 if k != "refused"})
-                return
-            if status != 401:
-                return
-            count = {**count, "at": now, "times": count["times"] + 1}
+        count = times.get("refused") or {"since": now, "times": 0}
+        if count.get("unknown") or now - count.get("at", 0) < REMOVED_GAP_MS:
+            return
+        status, got = self.post("whoami", None)
+        if status == 200:
+            self.save_times({k: v for k, v in times.items()
+                             if k != "refused"})
+            return
+        if status != 401:
+            return
+        reason = got.get("reason")
+        count = {**count, "at": now, "times": count["times"] + 1,
+                 **({"unknown": True} if reason == "unknown" else {})}
         self.save_times({**times, "refused": count})
-        if (count["times"] < REMOVED_TIMES
-                or now - count["since"] < REMOVED_MS):
+        if reason == "unknown":
+            files.note("後台不認得這把金鑰，沒有說這台被撤銷，本機的信留著")
+            return
+        if (reason != "revoked" and (count["times"] < REMOVED_TIMES
+                                     or now - count["since"] < REMOVED_MS)):
             return
         if self.ledger.open_writer():
             got = files.ledger_wipe(self.ledger)

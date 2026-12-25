@@ -107,7 +107,7 @@ export function withPairs(base, { dm, windowName = () => '', log = () => {} }) {
       const room = await roomFor(payload)
       const reply = back?.[0].startsWith(`${room}#`) ? Number(back[0].slice(room.length + 1)) : null
       if (back && !reply) return base.send(payload)
-      const r = await act('room_post', { room, body: payload.body, ...(reply ? { reply_to: reply } : {}), ...(payload.expects_reply === true ? { expects_reply: true } : {}), ...(payload.voice === true ? { voice: true } : {}) })
+      const r = await act('room_post', { room, body: payload.body, ...(reply ? { reply_to: reply } : {}), ...(typeof payload.expects_reply === 'boolean' ? { expects_reply: payload.expects_reply } : {}), ...(payload.voice === true ? { voice: true } : {}) })
       if (!seqOf(r?.seq) || !UUID.test(String(r?.id ?? ''))) throw new Error('兩人對話沒有回寄出的序號')
       legacy.set(`${room}#${r.seq}`, r.id)
       return { id: r.id }

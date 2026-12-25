@@ -198,6 +198,21 @@ test('#5162 設備被撤銷：連續十次以上不被接受才清掉本機的�
   assert.deepEqual(fs.readdirSync(path.join(home, 'ledger/rooms')), [])
 }))
 
+for (const [reason, left, what] of [['revoked', false, '馬上清掉'], ['unknown', true, '不清、不再問']]) {
+  test(`#5162 金鑰被拒，後台說是 ${reason}：本機的信${what}`, () => scene({}, async ({ w, home, start }) => {
+    w.pair('dm-1')
+    const kid = await start({ ASN_RECV_POLL_MS: '100' })
+    await until(() => stateOf(home, 'dm-1'), '入座')
+    w.say('dm-1', '一封')
+    const hot = path.join(home, 'ledger/rooms/dm-1.jsonl')
+    await until(() => fs.existsSync(hot), '收到')
+    let asked = 0
+    w.st.extra = action => { if (action === 'whoami') asked++; return [401, { error: 'unauthorized', reason }] }
+    assert.equal(await kid.gone, 5)
+    assert.deepEqual([fs.existsSync(hot), asked], [left, 1])
+  }))
+}
+
 test('#5162 少放帳本那幾支檔、或後台還不能照節點讀：照舊收信，不漏', () => scene({}, async ({ w, home, start, stop, inbox, log }) => {
   w.pair('dm-1')
   fs.renameSync(path.join(home, 'ledger-book.mjs'), path.join(home, 'gone.txt'))

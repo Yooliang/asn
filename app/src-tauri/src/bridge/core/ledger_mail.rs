@@ -50,19 +50,22 @@ pub(super) struct LedgerMail {
     trim_at: u64,
     refused: Option<(u64, u32)>,
     wiped: bool,
+    owed: HashSet<String>,
+    more_coming: bool,
 }
 
 impl LedgerMail {
     pub(super) fn new(home: &std::path::Path) -> LedgerMail {
         let ledger = Ledger::at(home);
         let used = ledger.root.join("rooms").exists();
-        LedgerMail { ledger, writer: None, on: false, used, told_busy: false, rooms: HashMap::new(), titles: HashMap::new(), slips: HashMap::new(), windows: HashMap::new(), sweep_at: 0, trim_at: 0, refused: None, wiped: false }
+        LedgerMail { ledger, writer: None, on: false, used, told_busy: false, rooms: HashMap::new(), titles: HashMap::new(), slips: HashMap::new(), windows: HashMap::new(), sweep_at: 0, trim_at: 0, refused: None, wiped: false, owed: HashSet::new(), more_coming: false }
     }
 
     fn off(&mut self) {
         self.on = false;
         self.rooms.clear();
         self.slips.clear();
+        self.owed.clear();
         self.writer = None;
     }
 }
@@ -574,7 +577,6 @@ impl Core {
 
     pub(super) async fn settle_letters(&mut self, ids: &[String]) -> Vec<String> {
         let mut rest = Vec::new();
-        let mut rooms = HashSet::new();
         for id in ids {
             if self.hold_for_turn(id).await {
                 continue;
@@ -590,12 +592,23 @@ impl Core {
             }
             self.ledger.slips.remove(id.as_str());
             self.note_acked(std::slice::from_ref(id));
-            rooms.insert(slip.room);
+            self.ledger.owed.insert(slip.room);
         }
-        for room in rooms {
+        self.report_owed().await;
+        rest
+    }
+
+    pub(in crate::bridge) fn more_coming(&mut self, yes: bool) {
+        self.ledger.more_coming = yes;
+    }
+
+    pub(super) async fn report_owed(&mut self) {
+        if self.ledger.more_coming {
+            return;
+        }
+        for room in std::mem::take(&mut self.ledger.owed) {
             self.report_room(&room).await;
         }
-        rest
     }
 
     async fn report_room(&mut self, room: &str) {

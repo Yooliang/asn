@@ -155,6 +155,7 @@ impl Core {
                 }
             }
         }
+        self.report_owed().await;
     }
 
     /// 接上遠端管理夥伴視窗（詳情／改名／切換模型／關閉／轉交）。沒接＝不處理 partner_op_pending
