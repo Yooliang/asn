@@ -23,10 +23,10 @@ export const OWNER_ONLY_ACTIONS = new Set(["room_create", "room_add", "room_remo
 export const CONFIRM_KINDS = ["data_change", "deploy", "spend", "external_send", "account_config", "install_software", "other"] as const;
 
 export type RoomMember = { key: string; name: string; role?: string; kind?: string; node_role?: string; label?: string; display_label?: string; member_kind?: string; online?: boolean;
-  partner_id?: string; room_perm?: boolean };
+  partner_id?: string };
 export type RoomMessage = {
   seq: number; from: string; from_name?: string; trust: string; body: string; mentions: string[]; at: string;
-  from_kind?: string; relation?: string; from_label?: string; from_display_label?: string; from_owner_name?: string | null; is_seed?: boolean; wake_ok?: boolean; from_perm?: string;
+  from_kind?: string; relation?: string; from_label?: string; from_display_label?: string; from_owner_name?: string | null; is_seed?: boolean; wake_ok?: boolean;
   read_count?: number; read_total?: number; read_by?: string[]; unread_by?: string[];
   wake_info?: { key: string; label: string; rank: number; hold: boolean; fb?: boolean; limited?: boolean }[] | null;
 };
@@ -108,8 +108,7 @@ export type Wake = { rank: number; total: number; before: string[]; score?: numb
 const isAiMember = (m: RoomMember) => !m.key.startsWith("~") && m.kind !== "owner" && m.kind !== "human" && m.member_kind !== "human";
 const isOnline = (m: RoomMember) => m.online !== false;
 const wakeSortKey = (m: RoomMember) => m.label || m.name || m.key;
-type WakeMsg = { from: string; trust: string; mentions?: string[]; is_seed?: boolean; from_kind?: string; wake_ok?: boolean; from_perm?: string };
-const askWakeable = (msg: WakeMsg, m: RoomMember) => msg.from_perm !== "ask" || m.room_perm !== false;
+type WakeMsg = { from: string; trust: string; mentions?: string[]; is_seed?: boolean; from_kind?: string; wake_ok?: boolean };
 const labelCmp = (a: RoomMember, b: RoomMember) => {
   const x = wakeSortKey(a), y = wakeSortKey(b);
   return x < y ? -1 : x > y ? 1 : a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
@@ -135,17 +134,17 @@ export function fallbackWake(msg: WakeMsg, members: RoomMember[], selfKey = ""):
 export function wokenAis(msg: WakeMsg, members: RoomMember[], selfKey: string): RoomMember[] | null {
   if (msg.from === selfKey) return null;
   if (fallbackWake(msg, members, selfKey)) {
-    const on = [...new Map(members.filter((m) => isAiMember(m) && askWakeable(msg, m) && (isOnline(m) || m.key === selfKey) && m.key !== msg.from).map((m) => [m.key, m])).values()].sort(labelCmp);
+    const on = [...new Map(members.filter((m) => isAiMember(m) && (isOnline(m) || m.key === selfKey) && m.key !== msg.from).map((m) => [m.key, m])).values()].sort(labelCmp);
     return on.some((m) => m.key === selfKey) ? on : null;
   }
   if (!shouldRespond(msg, selfKey)) return null;
-  const woken = members.filter((m) => askWakeable(msg, m) && (m.key === selfKey || (isAiMember(m) && isOnline(m) && shouldRespond({ ...msg, wake_ok: true }, m.key))));
+  const woken = members.filter((m) => (m.key === selfKey || (isAiMember(m) && isOnline(m) && shouldRespond({ ...msg, wake_ok: true }, m.key))));
   const uniq = [...new Map(woken.map((m) => [m.key, m])).values()];
   uniq.sort(labelCmp);
   return uniq.some((m) => m.key === selfKey) ? uniq : null;
 }
 export function wokenOffline(msg: WakeMsg, members: RoomMember[], selfKey: string): RoomMember[] {
-  const off = members.filter((m) => m.key !== selfKey && isAiMember(m) && askWakeable(msg, m) && !isOnline(m) && shouldRespond({ ...msg, wake_ok: true }, m.key));
+  const off = members.filter((m) => m.key !== selfKey && isAiMember(m) && !isOnline(m) && shouldRespond({ ...msg, wake_ok: true }, m.key));
   return [...new Map(off.map((m) => [m.key, m])).values()].sort(labelCmp);
 }
 export type WakeScores = { scores: Record<string, number>; min: number; exemptMentioned?: boolean };
@@ -260,13 +259,6 @@ export function statusOfError(e: string): number {
     case "id_taken": case "version_conflict": case "no_host": case "card_empty": case "already_requested": case "no_owner": return 409;
     default: return 400;
   }
-}
-
-export function askWithoutPermCap<T extends { from_perm?: string; for_me: boolean; wake?: Wake }>(m: T): T {
-  if (m.from_perm !== "ask") return m;
-  const out = { ...m, for_me: false };
-  delete out.wake;
-  return out;
 }
 
 async function call(deps: RoomDeps, fn: string, args: Record<string, unknown>): Promise<{ data: Json } | Reply> {
@@ -433,7 +425,6 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
         const out: (RoomMessage & { for_me: boolean; wake?: Wake })[] = [];
         for (let i = 0; i < messages.length; i++) {
           let m = messages[i] as RoomMessage & { for_me: boolean };
-          if (r.data.room_perm === false && (m as { from_perm?: string }).from_perm === "ask") { out.push(askWithoutPermCap(m)); continue; }
           if (maybeFallback(m) && fallbackWake(m, members, selfKey) && wokenAis(m, members, selfKey)) m = { ...m, for_me: true };
           if (isSilentAiMsg(m, members)) {
             if (m.from === selfKey) { out.push({ ...m, for_me: false }); continue; }
@@ -472,7 +463,6 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
         messages = out;
       }
     }
-    if (r.data.room_perm === false) messages = messages.map((m: RoomMessage & { for_me: boolean; wake?: Wake }) => askWithoutPermCap(m));
     messages = messages.map((m: RoomMessage & { for_me: boolean; wake?: Wake }) => withCardDefaults(m, "from_ask_cards", "from_exec_cards"));
     return { status: 200, body: {
       messages, last_seq: r.data.last_seq,
