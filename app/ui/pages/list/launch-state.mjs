@@ -13,7 +13,7 @@ import {
 import { createStateLog } from '../../lib/core/state-log.mjs'
 import { launchApi, launchSetupApi, piLocalApi } from './ops-transport.mjs'
 import { piSetupError } from '../../lib/launch/pi-setup.mjs'
-import { cwdChoices, hasCwd, launchPrefsToSave, localCwds, normalizeLaunchPrefs } from '../../lib/launch/launch-prefs.mjs'
+import { LAUNCH_PREFS_UNREAD, cwdChoices, hasCwd, launchPrefsToSave, localCwds, normalizeLaunchPrefs } from '../../lib/launch/launch-prefs.mjs'
 import {
   LAUNCHERS_HIDDEN_POLL_MS, LAUNCHERS_LIST_POLL_MS, LAUNCHERS_TICK_MS, isAuthDenied, nextLaunchersDelay, shouldRefreshOnBell
 } from '../../lib/launch/launcher-poll.mjs'
@@ -41,10 +41,9 @@ bindPanelWins(() => sess.panelWins.length > 0)
 export const listSeen = () => listScreen.visible() || sess.panelWins.length > 0
 const listShown = async () => { await listScreen.refresh(); return listSeen() }
 
-// ---------- 開新夥伴 ----------
 export const cliTools = ref({})
-export const remoteLaunchers = ref({})   // node → launcher 摘要
-// 別台電腦回報的 pi 模型清單（#443／#444）：有就給「切換模型」的下拉選單，沒有回 null（對話框退回輸入框）
+export const remoteLaunchers = ref({})
+export const launchersSeen = ref('loading')
 export function remotePiModelsFor(node) {
   const pm = remoteLaunchers.value[node]?.pi_models
   return Array.isArray(pm) && pm.length ? async () => pm : null
@@ -162,9 +161,13 @@ const loadLaunchers = latestCall({
     const { launchers: map, machines: mach } = splitMachines(body)
     remoteLaunchers.value = map
     remoteMachines.value = mach
+    launchersSeen.value = 'ok'
     noteLaunchers(null)
   },
-  fail: noteLaunchers,
+  fail: err => {
+    if (launchersSeen.value !== 'ok') launchersSeen.value = 'failed'
+    noteLaunchers(err)
+  },
 })
 export async function refreshLaunchers() {
   launchersPace.mark()
@@ -191,22 +194,37 @@ export async function runPiSetup(call, doneText) {
   piSetup.busy = true; piSetup.confirm = false; piSetup.msg = ''
   try { piSetup.raw = await call(); piSetup.msg = doneText } catch (e) { piSetup.msg = piSetupError(e) } finally { piSetup.busy = false }
 }
-if (!info.shot) void reloadReleases()   // 啟動時先讀一次（讀成功的 Rust 端留 10 分鐘，之後開設定頁不重抓）
+if (!info.shot) void reloadReleases()
+let launchPrefsRead = false
+export const launchPrefsUnread = ref(false)
 export async function loadLaunchPrefs() {
-  if (!launchSetupApi) return
+  if (!launchSetupApi) return false
   try {
-    const p = normalizeLaunchPrefs(await launchSetupApi.launchPrefsGet())
-    Object.assign(launchPrefs, p)
-  } catch (e) { console.info('[ASN] 讀不到啟動設定', String(e?.message ?? e)) }
+    Object.assign(launchPrefs, normalizeLaunchPrefs(await launchSetupApi.launchPrefsGet()))
+    launchPrefsRead = true
+  } catch (e) {
+    console.info('[ASN] 讀不到啟動設定', String(e?.message ?? e))
+    launchPrefsRead = e?.code === 'settings:corrupt'
+  }
+  launchPrefsUnread.value = !launchPrefsRead
+  return launchPrefsRead
 }
+export const ensureLaunchPrefs = async () => launchPrefsRead || await loadLaunchPrefs()
 export function defaultCwdAllowFromCli() {
   return cwdChoices({ allow: [], recent: localCwds(launchPrefs.recentCwd, platformOf(info.node)) })
 }
 export const launchMsg = ref('')
-export async function saveLaunchPrefs() {
+export async function saveLaunchPrefs(change) {
   if (!launchSetupApi) return
-  const prefs = launchPrefsToSave(launchPrefs)
-  try { await launchSetupApi.launchPrefsSet(prefs); launchMsg.value = '' } catch (e) { console.info('[ASN] launch prefs', e.message); launchMsg.value = `安全性沒有存成功：${plainMessage(e)}` }
+  if (!(await ensureLaunchPrefs())) { launchMsg.value = LAUNCH_PREFS_UNREAD; return }
+  const next = change(launchPrefs)
+  const before = Object.fromEntries(Object.keys(next).map(k => [k, launchPrefs[k]]))
+  Object.assign(launchPrefs, next)
+  try { await launchSetupApi.launchPrefsSet(launchPrefsToSave(launchPrefs)); launchMsg.value = '' } catch (e) {
+    console.info('[ASN] launch prefs', e.message)
+    Object.assign(launchPrefs, before)
+    launchMsg.value = `安全性沒有存成功：${plainMessage(e)}`
+  }
 }
 export const cwdReason = rawMessage
 export async function addLaunchCwd() {
@@ -222,6 +240,7 @@ export async function addLaunchCwd() {
 }
 export async function addSuggestedCwd(p) {
   launchCwdMsg.value = ''
+  if (!(await ensureLaunchPrefs())) { launchCwdMsg.value = LAUNCH_PREFS_UNREAD; return }
   const prev = [...launchPrefs.cwdAllow]
   launchPrefs.cwdAllow = [...prev, p]
   try { await launchSetupApi.launchPrefsSet(launchPrefsToSave(launchPrefs)); stateLog.cwdAdded(p) } catch (e) {

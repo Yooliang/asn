@@ -1,13 +1,11 @@
-//! 計畫核准畫面（#2439 ④）：Claude 寫好計畫、問要不要開始做。畫面只露出計畫開頭，全文在畫面底下寫的那個檔。
-//! 這裡只認畫面、核對檔案內容；讀哪個檔、能不能讀在 `launch/term/plan_file.rs`。
-//! 畫面取自實際抓下來的樣本（`claude-plan-approval.txt`），逐字對得上才算，對不上就照舊當認不得的選單。
 use super::*;
 
-const QUESTION: &str = "Claude has written up a plan and is ready to execute. Would you like to proceed?";
+const QUESTION: &str = "Would you like to proceed?";
+const QUESTION_LONG: &str = "Claude has written up a plan and is ready to execute. Would you like to proceed?";
 const HEAD: &str = "Here is Claude's plan:";
-/// 要打字的那一項：不放進框
 const FEEDBACK: &str = "Tell Claude what to change";
 const FOOTER: &str = "ctrl+g to edit in ";
+const FOOTER_CANCEL: &str = " · esc to cancel";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlanScreen {
@@ -23,8 +21,8 @@ pub fn plan_screen(text: &str) -> Option<PlanScreen> {
     let lines: Vec<&str> = text.lines().map(str::trim).collect();
     let blank = |l: &str| l.is_empty() || is_rule(l);
     let end = lines.iter().rposition(|l| !blank(l))?;
-    let (_, path) = lines[end].strip_prefix(FOOTER)?.rsplit_once(" · ")?;
-    // 往上一段一段取：空行隔開的連續幾行
+    let footer = lines[end].strip_suffix(FOOTER_CANCEL).unwrap_or(lines[end]);
+    let (_, path) = footer.strip_prefix(FOOTER)?.rsplit_once(" · ")?;
     let block = |below: usize| -> Option<(usize, usize)> {
         let last = lines[..below].iter().rposition(|l| !l.is_empty())?;
         let first = lines[..=last].iter().rposition(|l| blank(l)).map_or(0, |i| i + 1);
@@ -33,10 +31,9 @@ pub fn plan_screen(text: &str) -> Option<PlanScreen> {
     let (opt_from, opt_to) = block(end)?;
     let (options, cursor) = options_of(&lines[opt_from..opt_to])?;
     let (q_from, q_to) = block(opt_from)?;
-    if lines[q_from..q_to].join(" ") != QUESTION {
+    if ![QUESTION, QUESTION_LONG].contains(&lines[q_from..q_to].join(" ").as_str()) {
         return None;
     }
-    // 問句上面是計畫那一格的下緣
     let bottom = lines[..q_from].iter().rposition(|l| !l.is_empty()).filter(|&i| is_rule(lines[i]))?;
     let head = lines[..bottom].iter().rposition(|l| *l == HEAD)?;
     let preview = lines[head + 1..bottom].iter().filter(|l| !blank(l)).map(|l| l.to_string()).collect();
