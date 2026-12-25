@@ -72,20 +72,25 @@ pub(super) fn account_dir(home: &Path, email: &str) -> R<PathBuf> {
     Ok(d)
 }
 
+#[cfg(any(windows, test))]
+fn only_owner(who: &str) -> [Vec<String>; 2] {
+    [vec!["/reset".into()], vec!["/inheritance:r".into(), "/grant:r".into(), format!("{who}:(OI)(CI)F")]]
+}
+
 pub(super) fn restrict_dir(dir: &Path) {
     let _ = std::fs::create_dir_all(dir);
     #[cfg(windows)]
     {
         if let Some(who) = crate::private_fs::windows_account() {
-            let ok = std::process::Command::new("icacls").no_window()
-                .arg(dir)
-                .args(["/inheritance:r", "/grant:r"])
-                .arg(format!("{who}:(OI)(CI)F"))
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .status()
-                .map(|s| s.success())
-                .unwrap_or(false);
+            let ok = only_owner(&who).iter().map(|args| {
+                std::process::Command::new("icacls").no_window()
+                    .arg(dir)
+                    .args(args)
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .status()
+                    .is_ok_and(|s| s.success())
+            }).fold(true, |all, one| all && one);
             if !ok {
                 elog!("claude 帳號庫：無法限縮資料夾權限（沿用家目錄的權限）");
             }
@@ -110,6 +115,13 @@ mod tests {
     use super::*;
     use std::fs;
     use std::os::unix::fs::PermissionsExt as _;
+
+    #[test]
+    fn 設資料夾權限_先清掉原本的設定_再只給本人() {
+        let [first, second] = only_owner(r"PC-1\amy");
+        assert_eq!(first, ["/reset"]);
+        assert_eq!(second, ["/inheritance:r", "/grant:r", r"PC-1\amy:(OI)(CI)F"]);
+    }
 
     #[test]
     fn 帳號庫和備份資料夾被鎖住_用到時自己開回來() {
