@@ -41,7 +41,7 @@ pub async fn update_check(app: AppHandle, st: State<'_, App>, pending: State<'_,
     let updater = app.updater().map_err(|e| format!("無法檢查更新：{e}"))?;
     let (found, note) = crate::site_releases::update_feed::settle_check(updater.check().await.map_err(check_miss))?;
     if let Some(n) = note {
-        let _ = crate::ui_log::append(&st.work_dir, &[format!("{} info [ASN] 更新：{n}", crate::quota_core::iso_secs(crate::heartbeat::now_ms() as i64))]);
+        elog!("[ASN] 更新：{n}");
     }
     let info = found.as_ref().map(|u| UpdateInfo { version: u.version.clone(), notes: clean_notes(u.body.as_deref()) });
     *pending.update.lock().unwrap() = found;
