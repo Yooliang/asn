@@ -45,9 +45,9 @@ Deno.test("list 用租戶、whoami 回金鑰的節點；inbox／ack／sent_statu
   });
   assertEquals((await relayCall(f.deps, WHO, "list")).body, { members: [{ id: "H" }] });
   assertEquals(f.calls[0].args, { p_tenant: "ta" });
-  assertEquals((await relayCall(f.deps, WHO, "whoami")).body, { node: "ROLE1", bell_topic: "b", update_channel: "stable", line_invite: false, perm_max: "view", ask_cards_default: 10, exec_cards_default: 3 });
+  assertEquals((await relayCall(f.deps, WHO, "whoami")).body, { node: "ROLE1", bell_topic: "b", update_channel: "stable", line_invite: false, ask_cards_default: 10, exec_cards_default: 3 });
   const withLatest = fake({ asn_relay_latest_version: () => "0.3.53" });
-  assertEquals((await relayCall(withLatest.deps, WHO, "whoami")).body, { node: "ROLE1", bell_topic: "b", latest_version: "0.3.53", update_channel: "stable", line_invite: false, perm_max: "view", ask_cards_default: 10, exec_cards_default: 3 });
+  assertEquals((await relayCall(withLatest.deps, WHO, "whoami")).body, { node: "ROLE1", bell_topic: "b", latest_version: "0.3.53", update_channel: "stable", line_invite: false, ask_cards_default: 10, exec_cards_default: 3 });
   await relayCall(f.deps, WHO, "inbox");
   assertEquals(f.of("asn_relay_inbox").at(-1)!.args, { p_node: "ROLE1" });
   assertEquals((await relayCall(f.deps, WHO, "ack", { ids: [UUID] })).body, { acked: 1 });
