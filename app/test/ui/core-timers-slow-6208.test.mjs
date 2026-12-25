@@ -30,7 +30,7 @@ async function boot(t, { pollMs = 120_000 } = {}) {
   return { core, n, during }
 }
 
-test('#6208 沒收過通知（旗標關、網頁）：收信照原節奏每小時 30 次', async t => {
+test('#6208 沒收過通知（旗標關）：收信照原節奏每小時 30 次', async t => {
   const h = await boot(t)
   assert.deepEqual(await h.during(HOUR), { list: 60, inbox: 30 })
 })
