@@ -111,8 +111,9 @@ mod tests {
     #[test]
     fn 計畫先遮再截_換行照留() {
         assert_eq!(plan_detail("一、先寫檔\n二、再看一次"), "\n一、先寫檔\n二、再看一次");
-        let shown = plan_detail(&format!("{}\nAuthorization: Bearer abcdef0123456789abcdef", "字".repeat(PLAN_MAX - 32)));
-        assert!(shown.contains("［已遮蔽］") && !shown.contains("abcd"), "{shown}");
-        assert!(shown.chars().count() <= PLAN_MAX + 1);
+        let key = format!("sk-{}", "a1b2c3".repeat(5));
+        let shown = plan_detail(&format!("{} {key}", "字".repeat(PLAN_MAX - 14)));
+        assert!(shown.ends_with("字 ［已遮蔽］") && !shown.contains("sk-"), "截斷點落在金鑰中間也要遮完整：{shown}");
+        assert_eq!(plan_detail(&format!("{key} {}", "字".repeat(PLAN_MAX * 2))).chars().count(), PLAN_MAX + 1);
     }
 }
