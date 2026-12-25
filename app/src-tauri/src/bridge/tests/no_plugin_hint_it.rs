@@ -49,7 +49,8 @@ async fn 久沒回的提醒_有外掛說_asn_send_沒外掛給同一條回信指
         h.core.tick(T0 + 301_000).await;
         let said = h.said();
         let t = said.iter().find(|x| x.contains("（收發室提醒）")).expect("五分鐘沒回要提醒");
-        let how = if plugin { "asn_send".into() } else { crate::bridge::mail::reply_cmd("u:3cda66252c34", &uid(1)) };
+        let cmd = crate::bridge::mail::reply_cmd("u:3cda66252c34", &uid(1));
+        let how = if plugin { format!("asn_send（to=u:3cda66252c34、reply_to={}）或 {cmd}", uid(1)) } else { cmd };
         assert!(t.contains(&format!("若已處理完請用 {how} 寄回結果")), "{t}");
     }
 }
