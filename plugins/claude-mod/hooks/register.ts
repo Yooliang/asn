@@ -84,7 +84,7 @@ export const register: Register = (on, options) => {
       return kept
     }
     if (!queued && e.door !== 'prompt') return next(e)
-    const box = queued && isForwarded(text)
+    const box = isForwarded(text)
       ? await mailbox(
           async () => [await $.env.get('ASN_MAILBOX_NAME'), await $.env.get('IRORI_MAILBOX_NAME')],
           async () => (await findCli($, cfg())).asnCliPath,
@@ -92,12 +92,14 @@ export const register: Register = (on, options) => {
           t => $.ui.log(t),
         )
       : undefined
-    const forwarded = queued ? unwrapForwarded(text, box) : undefined
+    const inner = queued ? unwrapForwarded(text, box) : unwrapDelivery(text, box)
+    const forwarded = inner === text ? undefined : inner
     const phoned = e.origin?.kind === 'plugin' && (e.origin as { asUser?: boolean }).asUser ? turns.takePhone(text) : undefined
     const relayed = phoned || queued ? undefined : trackFromText(text, '')
     const ownerMail = forwarded !== undefined ? ownerMailFromText(forwarded) : queued ? undefined : ownerMailFromText(text)
     const owners = phoned ? ownerNote(phoned.mail) : relayed && isOwner(relayed.from) ? ownerNote(relayed) : ownerMail ? ownerNote(ownerMail) : undefined
-    const merged = turns.appended(text, queued, forwarded === undefined ? undefined : trackFromText(forwarded, ''))
+    const sentHere = forwarded === undefined ? undefined : trackFromText(forwarded, '')
+    const merged = !queued && forwarded !== undefined ? turns.opening(sentHere) : turns.appended(text, queued, sentHere)
     const note = [owners, merged].filter(Boolean).join('\n\n')
     if (queued || ownerMail) await outbox.remember(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), ownerMail?.from ?? turns.lastOwner()?.from)
     const last = blocks.map(b => b.type).lastIndexOf('text')
