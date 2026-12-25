@@ -230,7 +230,7 @@ export function wakeFromStored(info: StoredWake, selfKey: string): { for_me: boo
 export type RoomDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json; error: unknown }>;
   ring: (topic: string, payload?: Record<string, unknown>, ref?: LinkRef) => Promise<void>;
-  rosterHas: (node: string, agent: string) => Promise<boolean>;
+  rosterHas: (node: string, agent: string) => Promise<boolean | null>;
   beforeRing?: (seq: number) => Promise<void>;
   afterPost?: (room: string, seq: number | null) => void;
   rank?: RoomRank | null;
@@ -495,7 +495,9 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
   if (action === "room_post") {
     const body = params.body;
     if (typeof body !== "string" || body.length < 1 || body.length > BODY_MAX) return err(400, "bad_body");
-    if (agent && !(await deps.rosterHas(me.id, agent))) return err(403, "unknown_agent");
+    const known = agent ? await deps.rosterHas(me.id, agent) : true;
+    if (known === null) return err(500, "internal");
+    if (!known) return err(403, "unknown_agent");
     return await postMessage(deps, { node: me.id, agent }, room, body, replySeq(params.reply_to));
   }
   return err(404, "not_found");
