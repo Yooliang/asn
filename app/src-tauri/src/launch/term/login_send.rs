@@ -1,6 +1,6 @@
 use super::*;
 use crate::launch::claude_screen::input::{empty_prompt_under_login, login_released, login_typed};
-use crate::launch::claude_screen::{classify, goes_to_window_ask, login_code_page, login_needs_command, ClaudeScreen, ClaudeScreenKind, LoginCodePage, PromptText, LOGIN_COMMAND};
+use crate::launch::claude_screen::{classify, goes_to_window_ask, login_code_page, login_needs_command, login_rejected, finishing_login, ClaudeScreen, ClaudeScreenKind, LoginCodePage, PromptText, LOGIN_COMMAND};
 use crate::launch::term_view::ENTER_GAP_MS;
 
 const VERIFY_TRIES: usize = 10;
@@ -31,6 +31,8 @@ pub(super) const LOGIN_CODE_NOT_TYPED: &str = "授權碼沒有打進輸入列，
 pub(super) const LOGIN_CODE_NOT_SENT: &str = "授權碼送不進終端，沒有送出";
 
 pub(super) const LOGIN_CODE_WRONG: &str = "授權碼不完整，請整串重貼（中間的 # 也要）";
+
+pub(super) const LOGIN_CODE_REJECTED: &str = "Claude 沒有接受這串授權碼，請再按一次「登入」拿新的";
 
 pub(super) const LOGIN_CODE_UNSURE: &str = "按了 Enter，但看不出有沒有登入成功";
 
@@ -151,7 +153,12 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         let mut verdict = None;
         self.login_code_wait(|| {
             let Ok(text) = w.get_text(&snap.window.sock, snap.pane_id, None) else { return false };
-            if classify(&text).is_some_and(|s| s.kind == ClaudeScreenKind::LoginCode) {
+            let screen = classify(&text);
+            if screen.as_ref().is_some_and(login_rejected) {
+                verdict = Some(Err(LOGIN_CODE_REJECTED));
+            } else if finishing_login(&text) {
+                gone = 0;
+            } else if screen.is_some_and(|s| s.kind == ClaudeScreenKind::LoginCode) {
                 gone = 0;
                 verdict = login_code_page(&text).filter(|page| page.wrong).map(|_| Err(LOGIN_CODE_WRONG));
             } else if !text.trim().is_empty() {

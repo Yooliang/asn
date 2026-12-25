@@ -169,6 +169,22 @@ fn 登入失效_輸入框空的才有登入鈕_按了先打指令_核對後才�
 }
 
 #[test]
+fn _7806_真畫面從頭走一次_淡色提示不擋_跳出指令清單照樣按_enter() {
+    let (plain, boxed, typed) = (fixture("../claude-2.1.358/login-expired.txt"), fixture("../claude-2.1.358/login-expired-box.ansi.txt"), fixture("../claude-2.1.358/login-typed.ansi.txt"));
+    let row = boxed.lines().position(|l| l.contains("nce fixed")).unwrap();
+    let rig = rig_with(plain.clone());
+    let list = rig.runner.inner.list_json.borrow().replace(&format!(r#""cursor_y":{}"#, input_row()), &format!(r#""cursor_y":{row}"#));
+    *rig.runner.inner.list_json.borrow_mut() = list;
+    let look = || vec![plain.clone(), plain.clone(), boxed.clone()];
+    then(&rig, look());
+    let o = offer(&rig).unwrap();
+    assert_eq!(labels(&o), vec![(1, "登入")]);
+    then(&rig, [look(), look(), vec![typed, method()]].concat());
+    assert_eq!(rig.svc.window_phone_answer("小乙", &o.hash, 1), Ok(()));
+    assert_eq!(sent(&rig), ["/login", ENTER]);
+}
+
+#[test]
 fn 登入失效_輸入框有字就沒有鈕_也不會送出() {
     let rig = rig_with(expired("寫到一半的字"));
     assert!(offer(&rig).is_err(), "框裡有字：指令會黏在半句話後面");
