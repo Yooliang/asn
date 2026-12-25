@@ -21,7 +21,6 @@ pub fn require_enabled(value: Option<&str>) -> Result<(), String> {
 
 /// 一輪的間隔
 pub const TICK_MS: u64 = 5_000;
-/// 一輪進行中（或不知道狀態）的視窗多久讀一次
 const FREQUENT_MS: u64 = 5_000;
 const SLOW_MS: u64 = 60_000;
 const MAX_READS_PER_MIN: u32 = 30;
