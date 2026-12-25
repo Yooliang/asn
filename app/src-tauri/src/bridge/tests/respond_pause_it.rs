@@ -171,3 +171,19 @@ async fn 額度用完期間超過一天又重開_留著的信照樣回答() {
     c.on_worker_line(answer(&uid(1), "答案"), TQ + 31 * HOUR).await;
     assert_eq!(r.told().last().unwrap(), &(uid(1), "答案".to_string()));
 }
+
+#[tokio::test]
+async fn 重開後重交時才碰到額度用完_又重開一次_不算放棄() {
+    let r = Rig::new();
+    let (mut c, _) = r.boot(TQ).await;
+    r.fr.put(mail(1, json!({"to_agent": ME})));
+    c.pull("test", TQ).await;
+    drop(c);
+    let (mut c, sink) = r.boot(TQ + MIN).await;
+    assert_eq!(ids(&sink), [uid(1)]);
+    c.on_worker_line(quota_line(RESETS_S), TQ + MIN + 1).await;
+    drop(c);
+    let (_c, sink) = r.boot(TQ + 2 * MIN).await;
+    assert_eq!(ids(&sink), [uid(1)]);
+    assert_eq!(r.told().len(), 1);
+}
