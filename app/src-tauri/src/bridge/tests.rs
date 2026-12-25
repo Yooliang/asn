@@ -238,7 +238,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
             match s.rooms.iter().find(|r| r["id"] == room.as_str()) {
                 None => (404, json!({"error": "not_found"})),
                 Some(r) => {
-                    let msgs: Vec<Value> = r["messages"].as_array().cloned().unwrap_or_default().into_iter().filter(|m| m["seq"].as_u64().unwrap_or(0) > since).take(q.get("limit").and_then(|v| v.parse().ok()).unwrap_or(50)).map(|mut m| {
+                    let msgs: Vec<Value> = r["messages"].as_array().cloned().unwrap_or_default().into_iter().filter(|m| m["seq"].as_u64().unwrap_or(0) > since || m["again"] == true).take(q.get("limit").and_then(|v| v.parse().ok()).unwrap_or(50)).map(|mut m| {
                         let for_me = m["forMe"].get(as_key.as_str()).and_then(Value::as_bool).unwrap_or(false);
                         m.as_object_mut().unwrap().remove("forMe");
                         m["for_me"] = json!(for_me);
