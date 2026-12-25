@@ -39,7 +39,10 @@ pub async fn update_check(app: AppHandle, st: State<'_, App>, pending: State<'_,
         return Ok(None);
     }
     let updater = app.updater().map_err(|e| format!("無法檢查更新：{e}"))?;
-    let found = updater.check().await.map_err(|e| format!("檢查更新失敗：{e}"))?;
+    let (found, note) = crate::site_releases::update_feed::settle_check(updater.check().await.map_err(check_miss))?;
+    if let Some(n) = note {
+        elog!("[ASN] 更新：{n}");
+    }
     let info = found.as_ref().map(|u| UpdateInfo { version: u.version.clone(), notes: clean_notes(u.body.as_deref()) });
     *pending.update.lock().unwrap() = found;
     Ok(info)
@@ -141,6 +144,16 @@ async fn run_install(app: &AppHandle, update: &Update) -> Result<(), String> {
     Ok(())
 }
 
+fn check_miss(e: tauri_plugin_updater::Error) -> crate::site_releases::update_feed::CheckMiss {
+    use crate::site_releases::update_feed::CheckMiss;
+    use tauri_plugin_updater::Error;
+    match e {
+        Error::TargetNotFound(t) => CheckMiss::NoPlatform(vec![t]),
+        Error::TargetsNotFound(ts) => CheckMiss::NoPlatform(ts),
+        e => CheckMiss::Failed(e.to_string()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -162,6 +175,18 @@ mod tests {
         let src = include_str!("updater.rs");
         assert!(src.contains("install_from(app, st, pending, Trigger::Local)"));
         assert!(src.contains("Trigger::Remote).await"));
+    }
+
+    #[test]
+    fn 外掛說找不到這個系統的檔_算沒有新版_其他錯誤照舊失敗_8017() {
+        use crate::site_releases::update_feed::settle_check;
+        use tauri_plugin_updater::Error;
+        let r = settle_check::<()>(Err(check_miss(Error::TargetsNotFound(vec!["linux-x86_64".into()]))));
+        assert_eq!(r, Ok((None, Some("官網最新版沒有這個系統的檔（linux-x86_64），當作已是最新版".to_string()))));
+        let one = settle_check::<()>(Err(check_miss(Error::TargetNotFound("windows-x86_64".into()))));
+        assert_eq!(one.unwrap().0, None);
+        let other = settle_check::<()>(Err(check_miss(Error::ReleaseNotFound)));
+        assert_eq!(other, Err("檢查更新失敗：Could not fetch a valid release JSON from the remote".to_string()));
     }
 
     #[test]
