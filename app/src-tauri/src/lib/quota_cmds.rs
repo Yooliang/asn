@@ -143,13 +143,6 @@ pub(super) fn acct_remote_allow_get(app: State<'_, App>) -> bool {
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
-pub(super) fn acct_remote_allow_set(app: State<'_, App>, on: bool) -> Result<(), String> {
-    acct_remote::set_allow_switch(&app.data_dir, on)
-}
-
-#[cfg(feature = "gui")]
-#[cfg(desktop)]
-#[tauri::command]
 pub(super) fn agent_setup_remote_allow_get(app: State<'_, App>) -> bool {
     agent_setup::switch::remote_allowed(&app.data_dir)
 }

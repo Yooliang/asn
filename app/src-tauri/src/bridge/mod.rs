@@ -417,11 +417,6 @@ impl Manager {
         Ok(self.status())
     }
 
-    pub fn set_remote_launch(&self, on: bool) -> Result<Status, String> {
-        self.save_setting(|s| s.allow_remote_launch = on)
-    }
-
-    /// 打開／關閉「電腦重開後自動接回夥伴」（#767）。下次開機才用到
     pub fn set_auto_resume(&self, on: bool) -> Result<Status, String> {
         self.save_setting(|s| s.auto_resume_off = !on)
     }
@@ -464,17 +459,6 @@ impl Manager {
         }
         crate::launch::wezterm_fetch::spawn_background(true);
         Ok(self.status())
-    }
-
-    /// 打開／關閉「夥伴卡住時跳提示」（todo-next-162）。這裡只存檔，馬上生效由呼叫端通知背景工作
-    /// 打開／關閉「權限框傳到其他設備」（#853）。這裡只存檔，馬上生效由呼叫端通知背景工作
-    pub fn set_perm_phone(&self, on: bool) -> Result<Status, String> {
-        self.save_setting(|s| s.perm_phone_off = !on)
-    }
-
-    /// 打開／關閉「允許移動設備查看終端」。只存檔：被看的這台每次領請求、每次查控制面都重讀設定，不用通知背景工作
-    pub fn set_mobile_view(&self, on: bool) -> Result<Status, String> {
-        self.save_setting(|s| s.mobile_view_off = !on)
     }
 
 

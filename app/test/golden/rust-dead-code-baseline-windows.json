@@ -8,8 +8,6 @@
       "give_up_unread": 1
     },
     "src/accounts/acct_remote/trust.rs": {
-      "set_trust_own": 1,
-      "set_trust_signed": 1,
       "trust_signed": 1
     },
     "src/accounts/login_watch.rs": {
