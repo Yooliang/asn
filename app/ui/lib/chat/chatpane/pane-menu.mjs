@@ -13,7 +13,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
   const share = shellShareText(globalThis.window) ?? webShare()
   const menuTargets = computed(() => (isRoom.value ? props.friend?.mentionable ?? [] : []))
   const menuItems = computed(() => msgMenuItems({ room: isRoom.value, targets: menuTargets.value, canShare: !!share }))
-  let pointer = '', bubble = null, release = null, returnFocus = null, held = false
+  let pointer = '', bubble = null, release = null, returnFocus = null
   const roving = shallowRef(null)
 
   function closeMenu() {
@@ -77,6 +77,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
     const r = el.getBoundingClientRect()
     open(m, { clientX: r.left, clientY: r.bottom })
   }
+  let held = false
   const menuTouched = () => { held = false }
   const menuRelease = e => { if (held && e.detail > 0) menuSwallow(e) }
   function menuBody(e, open) {
