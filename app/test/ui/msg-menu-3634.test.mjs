@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { draftWithMention, liftLayout, msgMenuItems } from '../../ui/lib/chat/msg-menu.mjs'
 import { shellShareText } from '../../ui/shells/android-bridge.mjs'
+import { setHost } from '../../ui/lib/core/host.mjs'
 
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
 globalThis.Vue = probe.Vue
@@ -193,4 +194,41 @@ test('#3634 沒有分享能力時那一項變灰、按了沒事', async t => {
 test('#3634 外殼太舊沒有分享方法就回 null', () => {
   assert.equal(shellShareText({ AsnAndroid: { vibrate() {} } }), null)
   assert.equal(shellShareText({}), null)
+})
+
+const opened = []
+setHost({ available: true, invoke: async (cmd, args) => { if (cmd === 'open_link') opened.push(args.url); return null }, listen: async () => () => {}, emit() {} })
+const linked = { ...theirs, text: '報價在 https://example.com/quote' }
+async function hit(m, el) {
+  const e = new m.window.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })
+  el.dispatchEvent(e)
+  await m.nextTick()
+  return e
+}
+const press = (m, el) => el.dispatchEvent(new m.window.PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }))
+
+test('長按叫出選單，手指放開時底下剛好是網址或選單項目：都不算點到', async t => {
+  opened.length = 0
+  const m = pane(t, { log: [linked] })
+  await longPress(m)
+  assert.equal((await hit(m, m.find('.msg-lift a'))).defaultPrevented, true)
+  await hit(m, item(m, 'reply'))
+  assert.deepEqual(opened, [])
+  assert.ok(m.find('.msg-menu-layer'))
+  press(m, item(m, 'reply'))
+  await hit(m, item(m, 'reply'))
+  assertNoEl(m, '.msg-menu-layer')
+})
+
+test('浮起來的那一則點網址：交給系統瀏覽器開，不會整頁離開；點字不收選單', async t => {
+  opened.length = 0
+  const m = pane(t, { log: [linked] })
+  await longPress(m)
+  press(m, m.find('.msg-lift'))
+  await hit(m, m.find('.msg-lift'))
+  assert.ok(m.find('.msg-menu-layer'))
+  const e = await hit(m, m.find('.msg-lift a'))
+  assert.equal(e.defaultPrevented, true)
+  assert.deepEqual(opened, ['https://example.com/quote'])
+  assertNoEl(m, '.msg-menu-layer')
 })
