@@ -53,7 +53,7 @@ fn short(s: &str) -> String {
 
 struct Open {
     run: Running,
-    agent: Option<String>,
+    task_id: Option<String>,
 }
 
 fn notified_agents(v: &Value) -> Vec<&str> {
@@ -79,7 +79,7 @@ pub fn running_subagents(text: &str, since_ms: i64) -> Vec<Running> {
             continue;
         }
         for id in notified_agents(&v) {
-            open.retain(|o| o.agent.as_deref() != Some(id));
+            open.retain(|o| o.task_id.as_deref() != Some(id));
         }
         let Some(content) = v.pointer("/message/content").and_then(Value::as_array) else { continue };
         match v.get("type").and_then(Value::as_str) {
@@ -95,16 +95,16 @@ pub fn running_subagents(text: &str, since_ms: i64) -> Vec<Running> {
                 let in_background = result("agentId").filter(|_| result("status") == Some("async_launched"));
                 for id in content.iter().filter(|i| i.get("type").and_then(Value::as_str) == Some("tool_result")).filter_map(|i| i.get("tool_use_id").and_then(Value::as_str)) {
                     match (in_background, open.iter_mut().find(|o| o.run.id == id)) {
-                        (Some(agent), Some(o)) => {
-                            o.agent = Some(agent.to_string());
-                            seen.push((agent.to_string(), o.run.clone()));
+                        (Some(task_id), Some(o)) => {
+                            o.task_id = Some(task_id.to_string());
+                            seen.push((task_id.to_string(), o.run.clone()));
                         }
                         _ => open.retain(|o| o.run.id != id),
                     }
                 }
-                if let Some((agent, run)) = result("resumedAgentId").and_then(|id| seen.iter().find(|(a, _)| a == id)) {
-                    if !open.iter().any(|o| o.agent.as_ref() == Some(agent)) {
-                        open.push(Open { run: run.clone(), agent: Some(agent.clone()) });
+                if let Some((task_id, run)) = result("resumedAgentId").and_then(|id| seen.iter().find(|(a, _)| a == id)) {
+                    if !open.iter().any(|o| o.task_id.as_ref() == Some(task_id)) {
+                        open.push(Open { run: run.clone(), task_id: Some(task_id.clone()) });
                     }
                 }
             }
@@ -122,7 +122,7 @@ fn launched(item: &Value) -> Option<Open> {
     let id = item.get("id").and_then(Value::as_str)?.to_string();
     let input = item.get("input").unwrap_or(&Value::Null);
     let description = Some(text(input, "description")).filter(|d| !d.is_empty()).unwrap_or_else(|| text(input, "prompt"));
-    Some(Open { run: Running { id, description: short(&description), kind: short(&text(input, "subagent_type")) }, agent: None })
+    Some(Open { run: Running { id, description: short(&description), kind: short(&text(input, "subagent_type")) }, task_id: None })
 }
 
 fn sent_ms(v: &Value) -> Option<i64> {
