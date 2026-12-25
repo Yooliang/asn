@@ -202,10 +202,27 @@ pub struct SysAlertState {
     save_warned: bool,
     last_read: Option<u64>,
     last_sig: Option<(Option<std::time::SystemTime>, u64)>,
-    pub(super) hold_until: u64,
-    pub(super) sent_at: Vec<u64>,
+    hold_until: u64,
+    sent_at: Vec<u64>,
     told: AlertKeySet,
     health: Arc<SysAlertHealth>,
+}
+
+impl SysAlertState {
+    pub(super) fn clock_back(&mut self, now: u64) {
+        self.last_read = None;
+        self.hold_until = self.hold_until.min(now);
+        self.sent_at.iter_mut().for_each(|t| *t = (*t).min(now));
+        self.rewind_items(now, 0);
+    }
+
+    fn rewind_items(&mut self, now: u64, keep: u64) {
+        for i in self.items.values_mut().filter(|i| i.next_try_at > now + keep) {
+            i.next_try_at = now;
+            i.first_try_at = i.first_try_at.min(now);
+            self.dirty = true;
+        }
+    }
 }
 
 impl Core {
@@ -234,7 +251,7 @@ impl Core {
         if let Some(n) = note {
             self.log.line(&format!("system alert: 去重狀態檔{n}，當作沒寄過（24 小時內發生的會補寄一次）"));
         }
-        let _ = now;
+        self.sys_alert.rewind_items(now, HOUR_MS);
     }
 
     fn sa_save(&mut self) {

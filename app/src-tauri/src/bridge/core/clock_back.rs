@@ -18,12 +18,11 @@ impl Core {
             &mut self.selftest_next_at,
             &mut self.rotate.manual_retry_at,
             &mut self.stuck_retry_at,
-            &mut self.sys_alert.hold_until,
             &mut self.wait_retry_at,
         ] {
             *at = (*at).min(now);
         }
-        self.sys_alert.sent_at.iter_mut().for_each(|t| *t = (*t).min(now));
+        self.sys_alert.clock_back(now);
         self.hold_try_at = 0;
         self.retry_at = self.retry_at.map(|t| t.min(now));
         self.rewind_outbox(now, 0);

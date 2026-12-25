@@ -1,4 +1,5 @@
 import { getLocal, setLocal, removeLocal } from '../settings/local-prefs.mjs'
+import { sinceMs } from '../core/paced-query.mjs'
 
 export const CREDENTIAL_KEY = 'asnBrowserCredential'
 export const IDLE_MAX_MS = 7 * 24 * 60 * 60 * 1000
@@ -46,10 +47,10 @@ export function createCredentialStore({ storage = undefined, now = () => Date.no
       if (!c) return
       if (expiredReason(c, t)) { removeLocal(CREDENTIAL_KEY, storage); touched = 0; return }
       touched = t
-      setLocal(CREDENTIAL_KEY, JSON.stringify({ ...c, lastUsedAt: t }), storage)
+      setLocal(CREDENTIAL_KEY, JSON.stringify({ ...c, lastUsedAt: Math.max(c.lastUsedAt, t) }), storage)
     },
     clear() { touched = 0; return removeLocal(CREDENTIAL_KEY, storage) },
-    needsRenew(c = read(storage)) { return !!c && c.expiresAt - now() <= RENEW_MARGIN_MS },
+    needsRenew(c = read(storage)) { return !!c && (c.expiresAt - now() <= RENEW_MARGIN_MS || sinceMs(c.lastUsedAt, now()) === Infinity) },
   }
 }
 
@@ -60,11 +61,11 @@ export function refreshRequest({ base, anon, refresh }) {
   }
 }
 
-export async function renewCredential({ base, anon, store, fetchFn, locks = globalThis.navigator?.locks, now = () => Date.now() }) {
+export async function renewCredential({ base, anon, store, fetchFn, locks = globalThis.navigator?.locks, now = () => Date.now(), due = '' }) {
   const run = async () => {
     const c = store.load()
     if (!c) return { ok: false, code: 'signed_out' }
-    if (!store.needsRenew(c)) return { ok: true, access: c.access, renewed: false }
+    if (c.access !== due && !store.needsRenew(c)) return { ok: true, access: c.access, renewed: false }
     if (c.refresh === '') { store.clear(); return { ok: false, code: 'signed_out' } }
     const req = refreshRequest({ base, anon, refresh: c.refresh })
     let res

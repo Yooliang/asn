@@ -34,10 +34,10 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     stopTimer()
     const c = store.load()
     if (!c) return
-    timer = timers.setTimeout(() => { void renew() }, Math.max(1000, c.expiresAt - now() - RENEW_MARGIN_MS))
+    timer = timers.setTimeout(() => { void renew(c.access) }, Math.max(1000, c.expiresAt - now() - RENEW_MARGIN_MS))
   }
-  async function renew() {
-    const out = await renewCredential({ base, anon, store, fetchFn, locks, now })
+  async function renew(due = '') {
+    const out = await renewCredential({ base, anon, store, fetchFn, locks, now, due })
     if (out.ok) { session.setToken(out.access); arm(); return true }
     if (out.code === 'signed_out') { if (session.signedIn()) expire(SIGNED_OUT_NOTICE); return false }
     log('[ASN]', `網頁登入續期沒成功：${out.code}`)

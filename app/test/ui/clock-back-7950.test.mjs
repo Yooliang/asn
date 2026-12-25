@@ -2,6 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createCoreTimers } from '../../ui/lib/core/core-timers.mjs'
 import { createPacedQuery, sinceMs } from '../../ui/lib/core/paced-query.mjs'
+import { createCredentialStore, renewCredential } from '../../ui/lib/account/browser-credential.mjs'
+import { createWebLogin } from '../../ui/lib/web/web-login.mjs'
+import { createWebSession } from '../../ui/lib/web/web-session.mjs'
 import { createPresence } from '../../ui/lib/web/web-presence.mjs'
 
 const HOUR = 3_600_000
@@ -64,4 +67,59 @@ test('網頁版的在線回報：時間往回調之後照樣回報', async () =>
   t -= 8 * HOUR
   beat()
   assert.equal(sent, 2)
+})
+
+const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) } }
+
+function web() {
+  const local = memory(), sess = memory(), timers = []
+  const c = { t: START, asked: 0 }
+  const now = () => c.t
+  const store = createCredentialStore({ storage: local, now })
+  const session = createWebSession({ storage: local })
+  const fetchFn = async () => ({ status: 200, json: async () => ({ access_token: 'AT' + ++c.asked, refresh_token: 'RT', expires_in: 3600 }) })
+  const page = { session: sess, search: () => '', clean() {} }
+  const login = createWebLogin({ session, store, base: 'https://relay.example.test', anon: 'a', fetchFn, page, locks: null, now, timers: { setTimeout: (f, ms) => timers.push({ f, ms }), clearTimeout() {} }, log() {} })
+  createCredentialStore({ storage: local, now }).save({ access: 'AT0', refresh: 'RT', expiresAt: START + HOUR })
+  return Object.assign(c, { store, session, login, timers, fetchFn, now, settle: async () => { for (let i = 0; i < 10; i++) await new Promise(r => setImmediate(r)) } })
+}
+
+test('網頁版：時間往回調 8 小時，下一個請求前就換憑證；換過以後不再重換', async () => {
+  const fresh = web()
+  await fresh.login.boot()
+  fresh.t += 600_000 - 8 * HOUR
+  await fresh.login.prepare()
+  assert.equal(fresh.asked, 1)
+  const w = web()
+  await w.login.boot()
+  await w.login.prepare()
+  assert.equal(w.asked, 0)
+  w.t += 600_000 - 8 * HOUR
+  await w.login.prepare()
+  assert.equal(w.asked, 1)
+  assert.equal(w.session.token(), 'AT1')
+  w.t += 120_000
+  await w.login.prepare()
+  assert.equal(w.asked, 1)
+})
+
+test('網頁版：時間往回調之後重新整理，開頁就換憑證，不等到被登出', async () => {
+  const w = web()
+  w.t -= 8 * HOUR
+  await w.login.boot()
+  assert.equal(w.asked, 1)
+  assert.equal(w.session.token(), 'AT1')
+})
+
+test('網頁版：只往回調半小時，倒數到了一樣換；別的分頁已經換過就不再換', async () => {
+  const w = web()
+  await w.login.boot()
+  assert.equal(w.timers[0].ms, 59 * 60_000)
+  w.t += 59 * 60_000 - HOUR / 2
+  w.timers[0].f()
+  await w.settle()
+  assert.equal(w.asked, 1)
+  assert.equal(w.session.token(), 'AT1')
+  const out = await renewCredential({ base: '', anon: '', store: w.store, fetchFn: w.fetchFn, locks: null, now: w.now, due: 'AT0' })
+  assert.deepEqual([out.access, out.renewed, w.asked], ['AT1', false, 1])
 })
