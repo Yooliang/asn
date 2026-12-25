@@ -1,5 +1,4 @@
 // 對話區（setup 後段）：表情、麥克風、回覆與跳轉、編號長按、念出訊息、通話、語音輸入、同名視窗、Esc、連結點擊。
-// 從 chatpane.mjs 的 setup() 切出來的一段組合函式（#2479 清債，只搬不改）：照原順序被 setup() 呼叫，要用的東西由外面傳進來、做出來的東西回傳。
 import { openLink } from '../../core/tauri.mjs'
 import { handleLinkClick } from '../markdown.mjs'
 import { autoAvatarDataUrl, avatarSrc } from '../../avatar/avatar.mjs'
