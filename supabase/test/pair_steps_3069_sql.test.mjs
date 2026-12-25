@@ -44,8 +44,8 @@ const mainScan = `from relay.rooms r
   left join lateral (`
 const swap = (s, a, b) => { assert.equal(s.split(a).length, 2, a); return s.replace(a, () => b) }
 const other = (s, fn) => {
-  if (fn === LIST) return swap(swap(s, mainScan, ownScan), /on true\n  where r\.archived_at is null\n[^;]+?\n    \);\n/.exec(s)[0], 'on true;\n')
-  if (fn === WATCH) return s.replaceAll("v_mins || ' 分鐘。", "relay.wait_text(v_mins) || '。")
+  if (fn === LIST && s.includes(mainScan)) return swap(swap(s, mainScan, ownScan), /on true\n  where r\.archived_at is null\n[^;]+?\n    \);\n/.exec(s)[0], 'on true;\n')
+  if (fn === WATCH && s.includes("v_mins || ' 分鐘。")) return s.replaceAll("v_mins || ' 分鐘。", "relay.wait_text(v_mins) || '。")
   return swap(s, '\nbegin\n', '\nbegin\n  perform 1;\n')
 }
 
