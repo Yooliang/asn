@@ -26,9 +26,6 @@ export const CLOUD_EXPIRES_IN_SECONDS = 600;
 export const BIND_EXPIRES_IN_SECONDS = 600;
 export const POLL_INTERVAL_SECONDS = 5;
 
-export const approvePageUrl = (): string => `${WEB_APPROVE_ORIGIN}/link/`;
-export const approveUrl = (userCode: string): string => `${approvePageUrl()}?code=${userCode}`;
-
 export interface DeviceCodeDeps {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
   verifyJwt: (token: string) => Promise<AuthUser | null>;
@@ -150,7 +147,6 @@ export async function handleDeviceCodeAction(
         status: 200,
         body: {
           user_code: userCode, device_code: deviceCode, expires_in: client.kind ? CLOUD_EXPIRES_IN_SECONDS : EXPIRES_IN_SECONDS, interval: typeof d.interval === "number" ? d.interval : POLL_INTERVAL_SECONDS,
-          ...(client.kind ? { verify_url: approveUrl(userCode) } : {}),
         },
       };
     }

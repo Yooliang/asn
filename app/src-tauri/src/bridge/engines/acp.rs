@@ -493,7 +493,7 @@ impl AcpEngine {
     fn window_of(w: &Worker) -> Window {
         let cfg = w.cfg();
         let (context_pct, context_used, context_limit) = match w.context_usage() {
-            Some((used, size)) => (usage_pct(used, size), Some(used), Some(size)),
+            Some((used, limit)) => (limit.and_then(|size| usage_pct(used, size)), Some(used), limit),
             None => (None, None, None),
         };
         Window {

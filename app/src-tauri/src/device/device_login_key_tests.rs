@@ -118,3 +118,33 @@ async fn 新加入_沿用的金鑰後台說已登記_輸出與新句子不矛盾
     assert!(!out.contains(KEY_SAVED_TEXT) && !out.contains("已一併登記"), "{out}");
     assert_eq!(crate::key_bind::read_state(&work), Some(crate::key_bind::KeyState::Signed));
 }
+
+#[tokio::test]
+async fn 再登入一次_之後就用新的身分_並先說清楚() {
+    let a = api();
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(d.path().join("node"), "t1-old\n").unwrap();
+    assert!(crate::identity::read_key(d.path(), "t1-old", None).is_err(), "金鑰檔不見了，run 起不來");
+    let said = Mutex::new(vec![]);
+    login(&reqwest::Client::new(), &a.url, d.path(), &|m| said.lock().unwrap().push(m.to_string()), &plain_keys()).await.unwrap();
+    let node = crate::identity::machine_node(d.path(), None, |_| false).unwrap();
+    assert_eq!(node, "t1-box", "run 讀到的就是剛核准的那台");
+    assert_eq!(crate::identity::read_key(d.path(), &node, None).unwrap(), "SECRETKEY_once_only");
+    let out = said.lock().unwrap().clone();
+    let at = |t: &str| out.iter().position(|l| l == t).unwrap_or_else(|| panic!("沒印「{t}」：{out:?}"));
+    let code = out.iter().position(|l| l.starts_with("短碼：")).unwrap();
+    assert!(at(&relogin_notice("t1-old")) < code, "核准前就要說");
+    assert!(at(&switched_text("t1-old", "t1-box")) > code);
+}
+
+#[tokio::test]
+async fn 第一次登入_不提原本的節點() {
+    let a = api();
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(d.path().join("node"), " \n").unwrap();
+    let said = Mutex::new(String::new());
+    login(&reqwest::Client::new(), &a.url, d.path(), &|m| said.lock().unwrap().push_str(m), &plain_keys()).await.unwrap();
+    let out = said.lock().unwrap().clone();
+    assert!(!out.contains("已經登入過") && !out.contains("之後改用"), "{out}");
+    assert_eq!(crate::identity::machine_node(d.path(), None, |_| false).unwrap(), "t1-box");
+}

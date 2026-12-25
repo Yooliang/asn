@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 pub enum ContextRead {
     Unheard,
     Unknown,
+    UsedOnly(u64),
     Known(u64, u64),
 }
 
@@ -40,12 +41,15 @@ pub struct AcpClient {
 
 const MAX_TOKENS: f64 = 9_007_199_254_740_992.0;
 
+pub fn token_count(v: &Value, key: &str) -> Option<u64> {
+    v.get(key).and_then(Value::as_f64).filter(|n| n.is_finite() && *n >= 0.0 && *n <= MAX_TOKENS).map(|n| n.round() as u64)
+}
+
 pub fn usage_of_update(u: &Value) -> Option<ContextRead> {
     if u.get("sessionUpdate").and_then(Value::as_str) != Some("usage_update") {
         return None;
     }
-    let count = |k: &str| u.get(k).and_then(Value::as_f64).filter(|n| n.is_finite() && *n >= 0.0 && *n <= MAX_TOKENS).map(|n| n.round() as u64);
-    Some(match (count("used"), count("size")) {
+    Some(match (token_count(u, "used"), token_count(u, "size")) {
         (Some(used), Some(size)) if size > 0 => ContextRead::Known(used, size),
         _ => ContextRead::Unknown,
     })
