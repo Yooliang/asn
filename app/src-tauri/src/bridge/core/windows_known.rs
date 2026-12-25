@@ -153,7 +153,9 @@ impl Core {
                 self.await_first.clear();
             }
             self.await_first.entry(id.into()).or_insert(self.now);
-            let why = if who.iter().any(|w| self.mux_lost.contains(w)) {
+            let why = if self.cut_short(id) {
+                "window closed halfway through it, not back yet"
+            } else if who.iter().any(|w| self.mux_lost.contains(w)) {
                 "terminal service went down, not back yet"
             } else if who.iter().any(|w| self.mux_pending.contains(w)) {
                 "window just disappeared (service may be down or it exited), checking"
@@ -176,20 +178,20 @@ impl Core {
         if !self.awaiting_told.insert(told.clone()) {
             return;
         }
-        let lost = who.iter().any(|id| self.mux_lost.contains(id));
+        let (lost, cut) = (who.iter().any(|id| self.mux_lost.contains(id)), self.cut_short(&m.id));
         if who.iter().any(|id| self.mux_pending.contains(id)) && !lost {
-            // 還沒確定：可能服務剛掛，也可能夥伴自己結束了（下一輪監看就知道，接著送出或退回）。不先說服務中斷
             self.awaiting_told.remove(&told);
             return;
         }
-        if !lost && self.now.saturating_sub(self.started_at) < TELL_SETTLE_MS {
-            // 剛開好：還不知道它是不是自己結束了。信先留著，下一輪拉信再決定說「先留著」還是退回
+        if !lost && !cut && self.now.saturating_sub(self.started_at) < TELL_SETTLE_MS {
             self.awaiting_told.remove(&told);
             return;
         }
         let target = self.shown_of(&holder);
         let text = if lost {
             format!("「{target}」所在的共用終端服務中斷了，正在接回；信已收到、先留著，接回來後會送出（最多等 {} 小時，不用重寄；送到時會註明原本幾點收到）。", AWAIT_GRACE_MS / 3_600_000)
+        } else if cut {
+            format!("「{target}」處理到一半視窗關了；這封先留著，等它回來會再交給它一次（最多等 {} 小時，不用重寄）。", AWAIT_GRACE_MS / 3_600_000)
         } else {
             format!("「{target}」在收發室重開前有在線，還沒接回來；信已收到、先留著，接回來後會送出（最多等 {} 小時，不用重寄；送到時會註明原本幾點收到）。", AWAIT_GRACE_MS / 3_600_000)
         };

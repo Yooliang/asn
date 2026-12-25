@@ -157,6 +157,7 @@ impl Core {
             self.log.line(&format!("id={id} was answered before its turn was cut short, not given again"));
             self.finish_typed(id).await;
         } else {
+            self.note_cut(id);
             self.requeue_typed(id, CUT, false).await;
         }
     }
