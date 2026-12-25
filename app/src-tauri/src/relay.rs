@@ -139,6 +139,8 @@ mod signed_calls_1812_tests;
 #[cfg(test)]
 mod offline_3201_tests;
 #[cfg(test)]
+mod not_json_8148_tests;
+#[cfg(test)]
 mod group_rename_tests;
 #[cfg(test)]
 mod group_cards_5904_tests;
