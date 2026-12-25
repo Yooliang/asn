@@ -250,9 +250,6 @@ jobs:
       - name: 檢查手機版能編譯
         run: cargo check --locked --target aarch64-linux-android --lib
 
-  # 手機版 Kotlin/Gradle 編譯檢查：android-check 只編 Rust，Kotlin 與 gradle 設定出包才會知道編不編得過。
-  # 只編 Kotlin（:app:compileUniversalDebugKotlin），不編 Rust 的 .so、不簽章、不上傳成品、不碰 secrets；權限只讀。
-  # Tauri 的 gradle 檔（tauri.settings.gradle / tauri.build.gradle.kts）是 tauri-build 在 cargo 建置時產生的，不進 repo，
   android-kotlin:
     needs: scope
     if: ${{ needs.scope.outputs.android == 'true' }}
@@ -525,7 +522,6 @@ jobs:
           path: ${{ runner.temp }}/smoke-manifest.json
           if-no-files-found: warn
 
-  # 冒煙分片的總數守門（#1975）：四片加起來要剛好是全部情境，無重複、無遺漏、四片都有回報。
   smoke-ui-gate:
     needs: [scope, smoke-ui]
     if: ${{ always() && needs.scope.outputs.smoke == 'true' }}
