@@ -27,13 +27,17 @@ fn typed_text(h: &H) -> String {
 }
 
 #[tokio::test]
-async fn 沒有外掛狀態檔的視窗_備用轉交的說明叫夥伴用_asn_send_回_不叫它包_asn_區段() {
+async fn 沒有外掛狀態檔的視窗_備用轉交給照抄就能用的指令_不叫它包_asn_區段() {
     let mut h = ready(None).await;
     h.forward(own(1), T0).await;
     let t = typed_text(&h);
     let note = t.lines().find(|l| l.starts_with("你是 ASN 的聊天對象：")).unwrap();
     assert_eq!(note, crate::bridge::mail::responsive_note_for("claude", false));
-    assert!(note.contains("沒有載入 ASN 外掛") && note.contains("asn_send（to=回信位址、reply_to=信件編號）"), "{note}");
+    assert!(note.contains("沒有載入 ASN 外掛") && note.contains(" send --to <回信位址> --body \"內文\" --no-reply"), "{note}");
+    let reply = t.lines().find(|l| l.starts_with("【要回信】")).unwrap();
+    let cli = crate::cli::cmd_prefix("send").unwrap();
+    assert!(cli.contains('/') && reply.contains(&format!("請用 {cli} --to u:3cda66252c34 --reply-to {} --no-reply --body \"內文\" 寄回", uid(1))), "照抄就能用，要有完整路徑：{reply}");
+    assert!(!reply.contains("asn_send"), "{reply}");
     assert!(!note.contains("回覆擁有者要用 ```asn"), "{note}");
 }
 
@@ -48,16 +52,17 @@ async fn 外掛有載入的視窗_說明維持原本那句() {
 }
 
 #[tokio::test]
-async fn 沒有外掛的視窗收群組信_說明也叫夥伴用_asn_send_回() {
+async fn 沒有外掛的視窗收群組信_給回這個群組的指令() {
     let msg = json!({"id": uid(9), "from": "W-政策", "body": "群組內文", "seq": 3});
     let with = crate::bridge::rooms::room_text_for_window("G", "g1", &msg, None, 0, "claude", true);
     let without = crate::bridge::rooms::room_text_for_window("G", "g1", &msg, None, 0, "claude", false);
     assert!(with.contains("回覆擁有者要用 ```asn <編號> 區段包起來才會寄出") && !with.contains("沒有載入 ASN 外掛"));
     assert!(without.contains("沒有載入 ASN 外掛") && !without.contains("回覆擁有者要用 ```asn"));
+    assert!(without.contains(" send --room g1 --body \"內文\"") && !with.contains("--room g1"), "{without}");
 }
 
 #[tokio::test]
-async fn 群組信轉給沒有外掛的視窗_抬頭下的說明叫夥伴用_asn_send_回() {
+async fn 群組信轉給沒有外掛的視窗_抬頭下給回這個群組的指令() {
     let mut h = ready(None).await;
     let msgs = vec![super::rooms_launch::rmsg(3, json!({"forMe": {"T-乙": true}}))];
     super::rooms_launch::set_rooms(&h, vec![super::rooms_launch::room(msgs, json!([{"member": "T~T-乙", "read_seq": 1}]))]);
