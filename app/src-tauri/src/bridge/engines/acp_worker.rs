@@ -628,7 +628,7 @@ impl Worker {
         };
         let name = &self.i.cfg.name;
         if unavailable {
-            let _ = self.i.events.send(EngineEvent::Fail(job.id, format!("{name} 工作者目前沒有在跑：{reason}")));
+            let _ = self.i.events.send(EngineEvent::Fail(job.id, self.down_text(&reason)));
             return;
         }
         if outstanding >= self.i.cfg.queue_max {

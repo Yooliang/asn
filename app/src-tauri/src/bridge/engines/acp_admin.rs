@@ -10,20 +10,16 @@ use std::sync::{Arc, Mutex};
 pub const ADOPT_WAIT_MS: u64 = 60_000;
 
 pub trait AcpAdmin: Send + Sync {
-    /// 收發室管理的工作者裡有固定編號鍵是這一把的嗎（恰好一位才算）
     fn has_worker(&self, key: &WorkerKey) -> bool;
-    /// 有沒有工作者正叫這個名字：只給擋撞名用，認人一律照固定編號鍵
     fn name_in_use(&self, name: &str) -> bool;
-    /// 測試用：叫這個名字的那一位的固定編號鍵
     #[cfg(test)]
     fn key_of(&self, shown: &str) -> Option<WorkerKey>;
-    /// 詳情（欄位名與 Claude 視窗的詳情一致，另加 permissions、process_running、has_session、load_session）
     fn info(&self, key: &WorkerKey) -> Option<Value>;
-    /// 重開（保留對話）
     fn restart(&self, key: &WorkerKey) -> Result<Value, String>;
-    /// 關閉（停止本次執行）：結束子行程、不再收信、名單上暫時看不到；不改 agents.json。重開或重啟 ASN 恢復
+    fn wait_started(&self, _key: &WorkerKey, _max: std::time::Duration) -> Result<(), String> {
+        Ok(())
+    }
     fn stop(&self, key: &WorkerKey) -> Result<Value, String>;
-    /// 切換模型（模型先比對可選清單；正在處理信件就拒絕，不排隊）
     fn set_model(&self, _key: &WorkerKey, _model: &str) -> Result<Value, String> {
         Err("這台電腦的 ASN 還不能切換這類工作者的模型".into())
     }
@@ -383,6 +379,10 @@ impl AcpAdmin for AcpAdminImpl {
         let w = self.find(key).ok_or_else(|| self.missing(key))?;
         let pid = w.admin_restart()?;
         Ok(json!({ "kind": "acp", "pid": pid, "kept_session": w.snapshot().has_session }))
+    }
+
+    fn wait_started(&self, key: &WorkerKey, max: std::time::Duration) -> Result<(), String> {
+        self.find(key).ok_or_else(|| self.missing(key))?.wait_started(max)
     }
 
     fn stop(&self, key: &WorkerKey) -> Result<Value, String> {

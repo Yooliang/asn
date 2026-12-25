@@ -3,7 +3,7 @@ use crate::bridge::engines::{self, EngineCtx, EngineEvent, EngineSet, Notice, Pi
 use crate::bridge::engines::acp_admin::by_shown::ByShown;
 use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
-mod agy_steps_it; mod rename_3951_it;
+mod agy_steps_it; mod rename_3951_it; mod acp_down_it;
 mod reply_id_it;
 mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it;
 fn now() -> u64 {
@@ -402,12 +402,8 @@ async fn acp_指令不存在_名單上不出現_寄信得到明確說明() {
     }
     assert!(h.core.roster.is_empty(), "起不來的工作者不列入名單：{}", h.log_text());
     h.put_pull(to_agent(1, "Gemini", "在嗎")).await;
-    assert!(h.bodies().iter().any(|b| b.contains("找不到名叫「Gemini」的 session")), "{:?}", h.bodies());
+    assert!(h.bodies().iter().any(|b| b.contains("Gemini 工作者目前沒有在跑：起不來：這台電腦找不到 irori-no-such-command-xyz")), "{:?}", h.bodies());
 }
-
-// ================================================================================================
-// agy 原生 stream-json
-// ================================================================================================
 
 #[tokio::test]
 async fn agy_收信回覆_同一段對話_重啟後_resume() {

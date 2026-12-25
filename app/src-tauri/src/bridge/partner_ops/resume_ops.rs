@@ -85,6 +85,9 @@ impl PartnerOps {
             Ok(c) => c,
             Err(e) => return failed(crate::bridge::launcher::setup_error(self.env.headless_viewable().is_some(), &e)),
         };
+        if !Path::new(&cwd).is_dir() {
+            return failed(FOLDER_GONE);
+        }
         let canon = match canonical_launch_cwd(&cwd) {
             Ok(c) => c,
             Err(_) => return failed("原本的工作資料夾不在這台電腦允許的清單內，不能從遠端喚醒"),
@@ -92,10 +95,6 @@ impl PartnerOps {
         if !cfg.cwd_allow.iter().any(|a| *a == canon) {
             return failed(format!("原本的工作資料夾（{}）不在這台電腦允許的清單內，不能從遠端喚醒；{}", clean(&cwd, 120), self.env.allow_folder_hint()));
         }
-        if !canon.is_dir() {
-            return failed("原本的工作資料夾已經不存在了");
-        }
-        // 5. 用啟動設定的第一個 Claude 視窗型 profile（只拿指令與固定參數，名字與對話編號由我們補）
         let (argv, rn) = match resume_argv(&cfg, &self.dirs.projects, Some(&cwd), name, sid) {
             Ok(x) => x,
             Err(why) => {
@@ -230,6 +229,9 @@ impl PartnerOps {
         };
         if !config.profiles.contains_key("pi") {
             return failed("這台電腦的啟動設定裡沒有 pi，無法喚醒");
+        }
+        if !Path::new(&found.cwd).is_dir() {
+            return failed(FOLDER_GONE);
         }
         let mut req = LaunchReq { profile: "pi", name, cwd: found.cwd.clone() };
         if let Err(e) = check_launch(&config, &mut req, &[], self.env.now_ms()) {
@@ -368,3 +370,5 @@ impl PartnerOps {
         r
     }
 }
+
+const FOLDER_GONE: &str = "原本的工作資料夾已經不存在了";
