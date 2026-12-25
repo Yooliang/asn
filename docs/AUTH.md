@@ -225,7 +225,7 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
   - 錯了回 403 `pin_wrong`，`left` 是還剩幾次；連錯 5 次（`relay.web_pin_tries()`）要等 15 分鐘（`relay.web_pin_wait()`），回 429 `pin_wait`。次數照帳號算，換瀏覽器或重新登入都不會重算。
   - 有 PIN 的帳號，閒置只鎖住、不登出；總時長 14 天照舊要重新登入，登入後再輸入 PIN。網頁登入滿 10 個時，先收掉閒置的。
   - 從 LINE 進來的帳號（`relay.line_identities` 裡有的）不用 PIN。
-  - 忘記 PIN：到手機或電腦的設備頁設一組新的（`device_web_pin_set`，本文 `{ pin }`，跟其他設備頁動作同一條路線），設完所有網頁都鎖住，用新的 PIN 打開。`device_web_sessions` 帶 `pin: true` 表示後台有打開。
+  - 忘記 PIN：到手機或電腦的設備頁設一組新的（`device_web_pin_set`，本文 `{ pin }`，跟其他設備頁動作同一條路線），設完所有網頁都鎖住，用新的 PIN 打開。`device_web_sessions` 與 `web_sessions_list` 帶 `pin: true` 表示後台有打開。
   - 後台只存雜湊（`_shared/web_pin.ts` 的 `pinHash`），不存、不記 PIN。
 - 電腦與手機的設備頁（一般路線：節點金鑰加本人簽章 `x-asn-user`）：`device_web_sessions`（清單）、`device_web_logout`（本文 `{ node }`，登出一筆）、`device_web_logout_all`（登出全部，不看本文）。後台函式 `asn_relay_device_web_logout(使用者, 送請求的節點, 節點, 是否全部)`：登出一筆要給節點、是否全部為否；登出全部不給節點、是否全部為是，兩者對不上回 bad_request，不會把登出一筆當成登出全部。送請求的節點必須是本人的、不是網頁節點，不然回 403 `not_owner`；網頁打設備頁的動作一律 403，網頁的憑證拿來當一般路線的簽章也一律 403。
 - 這筆網頁登入還有效嗎：`asn_relay_web_session_valid(session_id)`（沒登出、網頁節點沒撤銷、沒閒置才算有效），給 #4391 的允許表判斷進行中的允許還有沒有效。它只看 session_id，不看是誰的；呼叫端要自己確認這筆登入屬於那個使用者。

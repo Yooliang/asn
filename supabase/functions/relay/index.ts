@@ -280,7 +280,7 @@ async function handle(req: Request): Promise<Response> {
   const web = gate.kind === "web" ? gate : null;
   if (web) {
     await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, web);
-    const w = await handleWebAction({ rpc: async (fn, args) => await db.rpc(fn, args) }, action ?? "", web, async () => await req.json().catch(() => null));
+    const w = await handleWebAction({ rpc: async (fn, args) => await db.rpc(fn, args), pin: WEB_PIN }, action ?? "", web, async () => await req.json().catch(() => null));
     if (w) {
       if (w.dropLink) await revokeLink(linkDeps, web.me.tenant_id, w.dropLink.node);
       for (const t of w.bellTopics) await ring(t);

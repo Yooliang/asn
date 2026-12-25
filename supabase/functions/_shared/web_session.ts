@@ -436,7 +436,7 @@ const nodeOfBody = (b: unknown): string | null => {
 };
 
 export async function handleWebAction(
-  deps: Pick<WebDeps, "rpc">,
+  deps: Pick<WebDeps, "rpc" | "pin">,
   action: string,
   who: { user: AuthUser; sessionId: string; me: { id: string } },
   body: () => Promise<unknown> = () => Promise.resolve(null),
@@ -445,7 +445,7 @@ export async function handleWebAction(
   if (action === "web_sessions_list") {
     const { data, error } = await deps.rpc("asn_relay_web_sessions_list", { p_user: who.user.id, p_session: who.sessionId });
     if (error) { console.error("web_sessions_list", error); return { status: 500, body: { error: "internal" }, bellTopics: [] }; }
-    return { status: 200, body: { sessions: Array.isArray(data) ? data : [] }, bellTopics: [] };
+    return { status: 200, body: { sessions: Array.isArray(data) ? data : [], ...(deps.pin ? { pin: true } : {}) }, bellTopics: [] };
   }
   if (action === "web_logout_all") {
     const { data, error } = await deps.rpc("asn_relay_web_logout_all", { p_user: who.user.id });

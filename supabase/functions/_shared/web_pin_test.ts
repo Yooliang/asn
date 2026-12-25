@@ -103,6 +103,11 @@ Deno.test("資料庫的回答照實轉出去：錯了剩幾次、要等幾秒、
   assertEquals((await act(fake().deps, "web_lock", null))?.body, { ok: true });
 });
 
+Deno.test("網頁自己的登入清單也說有沒有 PIN 可改；沒打開就跟原本一樣", async () => {
+  assertEquals((await act(fake({ answer: [] }).deps, "web_sessions_list", null))?.body, { sessions: [], pin: true });
+  assertEquals((await act(fake({ pin: false, answer: [] }).deps, "web_sessions_list", null))?.body, { sessions: [] });
+});
+
 Deno.test("設備頁：清單說有沒有 PIN 可設；本人簽章才能設新的；沒打開就不收", async () => {
   const f = fake({ answer: { sessions: [] } });
   const dev = (deps: WebDeps, action: string, body: unknown, sign: string | null = "Bearer " + TOKEN) => handleDeviceWebAction(deps, { id: "npc1" }, action, sign, body);
