@@ -651,22 +651,25 @@ export class AsnCore {
   }
 
   #markReplied(replyTo, at) {
-    let changed = false
-    for (const lg of this.logs.values()) {
+    const moved = new Set()
+    for (const [id, lg] of this.logs) {
       for (const m of lg) {
         if (m.k === 'me' && m.id === replyTo && !m.repliedAt) {
           m.repliedAt = at
-          changed = true
+          moved.add(id)
         }
       }
     }
-    if (changed) {
-      this.#scheduleSave()
-      this.emit('state')
-    }
+    this.#ticksMoved(moved)
   }
 
-  /** 批次查自己寄出訊息的 delivered_at／acked_at／replied_at */
+  #ticksMoved(ids) {
+    if (!ids.size) return
+    this.#scheduleSave()
+    this.emit('state')
+    for (const id of ids) this.emit('log', id)
+  }
+
   async refreshSentStatus(why = 'poll') {
     if (typeof this.transport.sentStatus !== 'function') return
     if (!STATUS_FORCE_WHY.has(why)) {
@@ -680,22 +683,19 @@ export class AsnCore {
         this.statusAgain = false
         const ids = collectPollIds(this.logs, this.now(), why === 'force' ? new Map() : this.#polledAt)
         if (!ids.length) break
-        let changed = false
+        const moved = new Set()
         for (const batch of chunkIds(ids)) {
           const rows = await this.transport.sentStatus(batch)
           if (!Array.isArray(rows)) continue
           const at = this.now()
           for (const id of batch) this.#polledAt.set(id, at)
           for (const row of rows) {
-            for (const lg of this.logs.values()) {
-              for (const m of lg) if (applyStatusRow(m, row)) changed = true
+            for (const [id, lg] of this.logs) {
+              for (const m of lg) if (applyStatusRow(m, row)) moved.add(id)
             }
           }
         }
-        if (changed) {
-          this.#scheduleSave()
-          this.emit('state')
-        }
+        this.#ticksMoved(moved)
       } while (this.statusAgain)
     } catch (e) { this.log(`sent_status failed (${why}): ${e.message}`) }
     finally {
