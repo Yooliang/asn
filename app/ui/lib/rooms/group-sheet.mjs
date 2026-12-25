@@ -106,7 +106,7 @@ export const GroupSheet = {
       <template v-else-if="s.view === 'join'">
         <template v-if="s.step === 'input'">
           <label class="gs-field">邀請連結或邀請碼
-            <input class="gs-input" v-model="s.input" autocomplete="off" autocapitalize="off" spellcheck="false" :placeholder="INVITE_INPUT_HINT" @keydown.enter.prevent="flow.lookup()">
+            <input class="gs-input" v-model="s.input" autocomplete="off" autocapitalize="off" spellcheck="false" :placeholder="INVITE_INPUT_HINT" @paste="flow.pasteInvite($event)" @keydown.enter.prevent="flow.lookup()">
           </label>
         </template>
         <invite-preview v-else-if="s.step === 'preview' && s.join" :join="s.join"></invite-preview>
