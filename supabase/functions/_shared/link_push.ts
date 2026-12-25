@@ -81,10 +81,9 @@ export async function pushDownlink(deps: LinkPushDeps, topic: string, ref?: Link
   try {
     const { data, error } = await deps.room.rpc("asn_relay_link_take", takeArgs(topic, ref));
     if (error) return console.warn("link_push take_failed");
-    const taken = (data ?? []) as Taken[];
-    if (ref && "mail" in ref && taken.length === 0) return void await pushMailBell({ rpc: deps.room.rpc, link: deps.link }, topic);
+    if (ref && "mail" in ref && !data?.length) return void await pushMailBell({ rpc: deps.room.rpc, link: deps.link }, topic);
     const reads: RoomReads = new Map();
-    const done = await Promise.allSettled(taken.map((taken) => pushItems(deps, reads, taken)));
+    const done = await Promise.allSettled(((data ?? []) as Taken[]).map((taken) => pushItems(deps, reads, taken)));
     if (done.some((d) => d.status === "rejected")) console.warn("link_push failed");
   } catch {
     console.warn("link_push failed");
