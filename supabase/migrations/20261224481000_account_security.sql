@@ -58,7 +58,7 @@ begin
     return jsonb_build_object('error', 'forbidden');
   end if;
   if not public.asn_user_owns_node(v_owner, p_node) then
-    return jsonb_build_object('other_account_auto', false, 'security', '{}'::jsonb);
+    return jsonb_build_object('other_account_auto', false);
   end if;
   select (t.features->'other_account_auto') is distinct from 'false'::jsonb,
       case when jsonb_typeof(t.features->'security') = 'object' then t.features->'security' else '{}'::jsonb end
