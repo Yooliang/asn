@@ -79,6 +79,7 @@ import { handleTts, TtsLimiter, ttsVoicesResponse } from "../_shared/tts.ts";
 import { type LinkInternalDeps, linkInternalEnabled, revokeLink } from "../_shared/link_internal.ts";
 import { handleLinkToken, LINK_PER_HOUR, LINK_PER_MINUTE, linkDisabledResponse, linkEnabled } from "../_shared/link_token.ts";
 import { handlePresenceToken, PRESENCE_PER_HOUR, PRESENCE_PER_MINUTE, presenceDisabledResponse, presenceEnabled } from "../_shared/presence_token.ts";
+import { webPinOn } from "../_shared/web_pin.ts";
 import { announceWebLogin, DEVICE_WEB_ACTIONS, gateWebRequest, handleDeviceWebAction, handleWebAction, memoVerify, registerWebLogin, sessionIdOfToken, WEB_FORBIDDEN, WEB_HEADER, webCredentialCheck, webCredentialTokens, webOrigins, webPreflight, webRequestInfo, webWriteBlocked, withWebCors } from "../_shared/web_session.ts";
 
 const ttsLimiter = new TtsLimiter();
@@ -179,6 +180,7 @@ const optStr = (v: unknown, n: number) => (typeof v === "string" && v ? v.slice(
 const WEB_ORIGINS = webOrigins((k) => Deno.env.get(k));
 const LIFF_ORIGINS = liffOrigins((k) => Deno.env.get(k));
 const LIFF_INVITE_BASE = liffInviteBase((k) => Deno.env.get(k));
+const WEB_PIN = webPinOn((k) => Deno.env.get(k));
 const GATE_ORIGINS = [...WEB_ORIGINS, ...LIFF_ORIGINS];
 
 const linkDeps: LinkInternalDeps = { env: (k) => Deno.env.get(k), fetch: (url, init) => fetch(url, init), now: Date.now };
@@ -268,10 +270,13 @@ async function handle(req: Request): Promise<Response> {
   }
 
   const gate = await gateWebRequest(
-    { verifyJwt: accountDeps.verifyJwt, rpc: async (fn, args) => await db.rpc(fn, args), sha256Hex, origins: GATE_ORIGINS },
+    { verifyJwt: accountDeps.verifyJwt, rpc: async (fn, args) => await db.rpc(fn, args), sha256Hex, origins: GATE_ORIGINS, pin: WEB_PIN },
     webRequestInfo(req, action),
   );
-  if (gate.kind === "reply") return json(gate.status, gate.body);
+  if (gate.kind === "reply") {
+    if (gate.first) await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, gate.first);
+    return json(gate.status, gate.body);
+  }
   const web = gate.kind === "web" ? gate : null;
   if (web) {
     await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, web);
@@ -809,7 +814,7 @@ async function handle(req: Request): Promise<Response> {
     return json(r.status, r.body);
   }
   if (action && DEVICE_WEB_ACTIONS.has(action) && req.method === "POST") {
-    const r = await handleDeviceWebAction({ rpc, verifyJwt: accountDeps.verifyJwt }, me, action, req.headers.get(SIGN_HEADER), await req.json().catch(() => null));
+    const r = await handleDeviceWebAction({ rpc, verifyJwt: accountDeps.verifyJwt, pin: WEB_PIN }, me, action, req.headers.get(SIGN_HEADER), await req.json().catch(() => null));
     if (r.dropLink) await revokeLink(linkDeps, me.tenant_id, r.dropLink.node);
     for (const t of r.bellTopics) await ring(t);
     return json(r.status, r.body);

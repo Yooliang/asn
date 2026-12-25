@@ -103,6 +103,8 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 
 `ASN_WEB_ORIGINS`：網頁版的網域（逗號分隔，確切網址，例如 `https://網頁版網域`）。沒設就是空：網頁分支整個停用（帶 `x-asn-web` 一律 403，不寫登入記錄、不建節點、不發通知），也不回任何跨來源許可。站點建好、設了網域才打開。見 [AUTH.md](AUTH.md) 的「網頁登入」。
 
+`ASN_WEB_PIN`：設成 `1` 才要求網頁版的 PIN（#7891）；沒設就跟原本一樣。順序：先套 migration，再部署 Edge，網頁版的 PIN 畫面上線後才打開，不然網頁會停在要 PIN 卻沒地方輸入。見 [AUTH.md](AUTH.md) 的「網頁登入」。
+
 `ASN_LIFF_ORIGINS`、`ASN_LINE_LOGIN_CHANNEL_ID`：LINE 裡的 LIFF 登入（#4386）。前者是 LIFF 網頁的網域（逗號分隔，確切網址），後者是 LINE Login channel 的 ID；任一個沒設，`liff_login` 回 403、LIFF 來源的預檢與請求都不放行（新入口預設關）。兩個都設了，只認清單裡的來源，網頁版的網域不能打 `liff_login`。LIFF 登入後走網頁路線，所以清單裡的來源也算網頁來源。正式環境什麼時候設，見 #4411。
 
 `ASN_LIFF_ID`：LIFF app 的 ID（#4392）。跟上面兩個都設好，`group_invite_create` 才收「邀請 LINE 用戶」，回 `https://liff.line.me/〈LIFF ID〉/i/〈邀請碼〉`；三個缺一個就回 `line_invite_off`，`whoami` 的 `line_invite` 是 false，畫面把那個選項變灰。#5911 起邀請只有一個入口：建立時不用再送 `invitee`，回應的 `link` 一律是 `https://myasn.app/i/〈邀請碼〉`，LINE 邀請開著時另外帶 `line_link`（LIFF 連結，同一個碼、同一份邀請；哪條先被用掉另一條就失效，撤銷一次兩條都失效），關著時沒有 `line_link`。舊版用戶端送 `invitee=line` 照舊：LINE 開著 `link` 是 LIFF 連結，關著回 `line_invite_off`。
