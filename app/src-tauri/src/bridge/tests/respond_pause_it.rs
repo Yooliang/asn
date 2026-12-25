@@ -187,3 +187,20 @@ async fn 重開後重交時才碰到額度用完_又重開一次_不算放棄() 
     assert_eq!(ids(&sink), [uid(1)]);
     assert_eq!(r.told().len(), 1);
 }
+
+#[tokio::test]
+async fn 正在答群組時額度用完_不寄私信給問的人_重置後答案貼回群組() {
+    let r = Rig::new();
+    let (mut c, sink) = r.boot(TQ).await;
+    let room = r.mention(2);
+    c.pull("test", TQ).await;
+    assert_eq!(ids(&sink), [room.clone()]);
+    c.on_worker_line(quota_line(RESETS_S), TQ + 1_000).await;
+    c.on_worker_line(failed("You've hit your limit"), TQ + 1_001).await;
+    assert!(r.told().is_empty() && r.posts().is_empty(), "{:?}", r.told());
+    let back = RESETS_S * 1000 + MIN;
+    c.tick(back).await;
+    c.on_worker_line(answer(&room, "群"), back + 1).await;
+    assert_eq!(r.posts(), ["群"]);
+    assert!(r.told().is_empty());
+}
