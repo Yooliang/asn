@@ -131,6 +131,25 @@ fn _7993_第一次用_claude_兩頁各按一次繼續_都只按_enter() {
 }
 
 #[test]
+fn _8004_專案附的_mcp_照選的那一項走_方向鍵加_enter() {
+    let page = |cursor: usize| {
+        let text = fixture("../claude-2.1.358/mcp-one.txt").replace("  ❯ Continue without", "    Continue without");
+        ["    Use this MCP server", "    Use this and all future", "    Continue without"].get(cursor).map(|l| text.replace(l, &l.replacen("    ", "  ❯ ", 1))).unwrap()
+    };
+    let rig = rig_with(page(2));
+    let o = offer(&rig).unwrap();
+    assert_eq!(labels(&o), vec![(1, "Use this MCP server"), (2, "Use this and all future MCP servers in this project"), (3, "Continue without using this MCP server")]);
+    then(&rig, checks(vec![page(2), page(1), page(0), AFTER.into()]));
+    assert_eq!(rig.svc.window_phone_answer("小乙", &o.hash, 1), Ok(()));
+    assert_eq!(sent(&rig), ["\u{1b}[A", "\u{1b}[A", ENTER]);
+    let many = rig_with(fixture("../claude-2.1.358/mcp-many.txt"));
+    let o = offer(&many).unwrap();
+    assert!(labels(&o).is_empty() && o.text.contains("請打開它的終端選"), "{}", o.text);
+    assert!(many.svc.window_phone_answer("小乙", &o.hash, 1).unwrap_err().contains("沒有這個選項"));
+    assert!(sent(&many).is_empty());
+}
+
+#[test]
 fn 框變了或選項不在_什麼都不送() {
     let rig = rig_with(trust());
     let o = offer(&rig).unwrap();
@@ -315,7 +334,7 @@ fn 守門_名單上的夥伴只用一份名單_進定時請求要過能力閘門
 }
 
 #[test]
-fn 對話框要問的視窗_只有沒進名單的四種() {
+fn 對話框要問的視窗_只有沒進名單的五種() {
     let notice = |code, label: &str, id: Option<crate::partner::id::PartnerId>| PartnerNotice { name: label.into(), code, partner_id: id };
     let got = askable_windows(&[
         notice("trust", "甲", None),
@@ -325,8 +344,9 @@ fn 對話框要問的視窗_只有沒進名單的四種() {
         notice("trust", "戊", Some(code_of("戊"))),
         notice("usage_menu", "己", None),
         notice("first_run", "庚", None),
+        notice("startup_ask", "辛", None),
     ]);
-    assert_eq!(got.iter().map(|n| n.name.as_str()).collect::<Vec<_>>(), vec!["甲", "乙", "丙", "庚"]);
+    assert_eq!(got.iter().map(|n| n.name.as_str()).collect::<Vec<_>>(), vec!["甲", "乙", "丙", "庚", "辛"]);
 }
 
 #[test]
