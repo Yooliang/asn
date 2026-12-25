@@ -44,7 +44,7 @@ export function withPairs(base, { dm, now, newId }) {
   async function post(room, payload, reply) {
     const client_id = resend.take(room, payload.body)
     try {
-      const r = await base.pair('room_post', { room, body: payload.body, client_id, ...(reply ? { reply_to: reply } : {}), ...(payload.expects_reply === true ? { expects_reply: true } : {}), ...(payload.voice === true ? { voice: true } : {}) })
+      const r = await base.pair('room_post', { room, body: payload.body, client_id, ...(reply ? { reply_to: reply } : {}), ...(typeof payload.expects_reply === 'boolean' ? { expects_reply: payload.expects_reply } : {}), ...(payload.voice === true ? { voice: true } : {}) })
       if (!seqOf(r?.seq) || !isId(r?.id)) throw new Error('兩人對話沒有回寄出的序號')
       return r
     } catch (e) { resend.keep(room, payload.body, client_id); throw e }

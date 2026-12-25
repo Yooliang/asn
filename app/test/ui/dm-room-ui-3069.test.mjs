@@ -111,6 +111,7 @@ test('寄信：引用的那封這次執行還沒記到序號，或記在別的�
   await t.send(payload)
   assert.deepEqual(calls.map(c => c[1]), ['pair_open', 'room_post'])
   assert.equal(calls[1][2].reply_to, 3)
+  assert.equal(calls[1][2].expects_reply, false, '不用回要照樣說，沒說會變成不知道、之後被催')
 })
 
 test('寄信沒成功再按一次：同一段對話、同一句話沿用同一個編號；成功過、換一句、換對話、對方來信之後、過了時間都用新的', async () => {
