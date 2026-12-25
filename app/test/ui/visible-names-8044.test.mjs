@@ -69,7 +69,7 @@ test('#8044：畫面、後台、電腦程式三份規則一樣', () => {
   const one = (s, re) => re.exec(s)?.[1]
   assert.equal(one(ts, /HIDDEN = (\/.*\/g);/), one(js, /LABEL_HIDDEN_MARKS = (\/.*\/g)/))
   assert.equal(one(ts, /SEEN = (\/.*\/u);/), one(js, /SEEN = (\/.*\/u)/))
-  const rust = one(read('../../src-tauri/src/mailroom/names.rs'), /fn hidden_mark[\s\S]*?matches!\(c, (.*)\)/)
+  const rust = one(read('../../src-tauri/src/mailroom/names.rs'), /fn label_drops[\s\S]*?matches!\(c, (.*)\)/)
   const list = rust.replace(/'\\u\{([0-9A-F]+)\}'/g, (_, h) => `\\u${h.toLowerCase()}`).replaceAll('..=', '-').replaceAll(' | ', '')
   assert.equal(`/[${list}]/g`, one(js, /LABEL_HIDDEN_MARKS = (\/.*\/g)/))
 })
