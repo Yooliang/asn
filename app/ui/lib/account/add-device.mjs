@@ -157,8 +157,9 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
     say('')
     try {
       await api.rename(id, next)
-      await load()
-    } catch (e) { say(cloudErrorText(e), 'fail') }
+    } catch (e) { say(cloudErrorText(e), 'fail'); return false }
+    await load()
+    return true
   }
 
   async function download() {

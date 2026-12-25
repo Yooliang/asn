@@ -1,3 +1,4 @@
+import { CLOSE_LABEL } from './prefs.mjs'
 
 export const GUIDES = [
   {
@@ -21,7 +22,7 @@ export const GUIDES = [
       { k: 'li', t: '下方可以打一句說明文字，按「傳送」就會像傳照片一樣送給對方；按「取消」或 Esc 則整張丟掉，什麼都不會送出。' },
       { k: 'li', t: '從別處複製的圖片，在輸入框按 Ctrl+V 貼上，也會進入同一個標註畫面。' },
       { k: 'note', t: '截圖目前只有 Windows 版有；Linux 版的工具列不會出現「截圖」鈕，但貼上圖片後標註仍可使用。畫面上若有密碼或私人資料，記得先用馬賽克遮住再傳送。' },
-      { k: 'note', t: '關掉好友名單視窗，整個程式就結束。節點與金鑰是從 %USERPROFILE%\\.asn 讀的，啟動失敗時畫面會寫原因。' },
+      { k: 'note', t: `關掉好友名單視窗，ASN 會${CLOSE_LABEL.tray}繼續收信；要改成${CLOSE_LABEL.quit}，到「設定」→「視窗與系統匣」的「關閉視窗時」改。節點與金鑰是從 %USERPROFILE%\\.asn 讀的，啟動失敗時畫面會寫原因。` },
     ],
   },
   {

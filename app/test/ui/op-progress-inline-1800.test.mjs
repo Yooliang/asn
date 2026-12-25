@@ -76,7 +76,7 @@ test('#1800 失敗：走結果提示（#2704）、狀態列沒有失敗那一行
     const calls = []
     const timers = []
     const c = clock()
-    const api = { partnerOp: async b => { calls.push(b); if (calls.length === 1) throw new Error('partner_op HTTP 409 busy'); return { id: 'op-1' } }, partnerOps: async () => ({ ops: [{ id: 'op-1', status: 'ok' }] }) }
+    const api = { partnerOp: async b => { calls.push(b); if (calls.length === 1) throw new Error('partner_op HTTP 500 internal'); return { id: 'op-1' } }, partnerOps: async () => ({ ops: [{ id: 'op-1', status: 'ok' }] }) }
     const runner = createOpRunner({ api, state, run: (a, f, op, input, o) => runPartnerOp(a, f, op, input, { ...o, ...c }), setTimer: (fn, ms) => { timers.push(ms); return timers.length }, clearTimer: () => {} })
     const f = F('H', '小文')
     await runner.start(f, 'rename', { newName: '新名' })
@@ -85,9 +85,9 @@ test('#1800 失敗：走結果提示（#2704）、狀態列沒有失敗那一行
     assert.equal(b.kind, 'fail', '失敗走位置 D 的結果提示')
     assert.match(b.text, /^小文：.+再按一次就會重試$/, '前面是名字、後面接能做的事')
     assert.deepEqual(timers, [], '狀態列沒有排任何自動消失（提示自己的倒數在結果提示元件裡）')
-    assert.doesNotMatch(b.text, /HTTP|409|partner_op/, '畫面不放原文')
-    assert.ok(logs.some(l => /409 busy/.test(l)), '原文寫進 log')
-    await runner.retry(f.id)   // API 仍在（給程式用），畫面上沒有按鈕
+    assert.doesNotMatch(b.text, /HTTP|500|partner_op/, '畫面不放原文')
+    assert.ok(logs.some(l => /500 internal/.test(l)), '原文寫進 log')
+    await runner.retry(f.id)
     assert.equal(calls.length, 2)
     assert.equal(state.runs[f.id].view.phase, 'done', '下一個操作的結果蓋掉失敗那一行')
     assert.equal(state.runs[f.id].view.text, '已改名。')
