@@ -18,7 +18,13 @@ function assertShownAtBuild(s) {
 }
 
 test('提示視窗在建窗時顯示，建完不再 show', () => {
-  assertShownAtBuild(body('pub async fn show_toast', '/// 點提示'))
+  assertShownAtBuild(body('pub async fn show_toast', 'fn ask_open'))
+})
+
+test('Wayland 桌面不開提示視窗，改送桌面通知（#7749）', () => {
+  const b = body('pub async fn show_toast', 'fn ask_open')
+  assert.match(b.slice(0, b.indexOf('WebviewWindowBuilder::new')), /if desk_note::in_use\(\) \{[^}]*\}\);\s*return desk_note::show\(/)
+  assert.match(fs.readFileSync(new URL('../../src-tauri/src/lib/setup.rs', import.meta.url), 'utf8'), /wins::init_notes\(&handle\);/)
 })
 
 test('進度小窗新開時在建窗時顯示；只有沿用舊窗才 show', () => {
