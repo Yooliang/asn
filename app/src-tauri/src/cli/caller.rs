@@ -268,7 +268,9 @@ pub fn identity(env: &Env, need_key: bool) -> R<Ident> {
 
 pub fn backend(e: String) -> Fail {
     if crate::err_code::is_connect_failed(&e) {
-        Fail::new(4, format!("錯誤：{e}"))
+        let writes = e.starts_with("send ") || e.starts_with("room_post ");
+        let unsure = if writes && e.contains(crate::err_code::NOT_BACKEND) { "\n不確定有沒有寄出，重寄前先問對方有沒有收到" } else { "" };
+        Fail::new(4, format!("錯誤：{e}{unsure}"))
     } else {
         Fail::new(4, explain(e))
     }
