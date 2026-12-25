@@ -92,7 +92,6 @@ pub fn pid_alive(pid: u32) -> bool {
     }
 }
 
-/// 程序的建立時間（Unix 毫秒）；查不到（沒權限、程序已不在、非 Windows）回 None
 #[cfg(windows)]
 pub fn process_started_ms(pid: u32) -> Option<u64> {
     use windows_sys::Win32::Foundation::{CloseHandle, FILETIME};
