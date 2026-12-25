@@ -167,6 +167,17 @@ fn 有標記就完全不碰claude() {
 }
 
 #[test]
+fn _7931_按裝回來_清掉標記後照第一次裝_沒有外掛就真的裝上() {
+    let (_t, m, d) = dirs();
+    write_marker(&d, &m, 5);
+    plugin_file::forget_marker(&d);
+    let f = Fake::new(vec![ok("[]")]);
+    assert_eq!(run_with_claude(&f, &m, &d), Outcome::Installed("1.2.3".into()));
+    assert_eq!(f.log().last().map(String::as_str), Some("plugin install asn@asn --scope user"));
+    assert_eq!(marker(&d).unwrap()["installedAt"], 9);
+}
+
+#[test]
 fn 找不到claude_安靜略過_不留標記() {
     let (t, m, d) = dirs();
     let f = Fake::new(vec![]);

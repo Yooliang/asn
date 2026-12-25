@@ -395,15 +395,17 @@ pub fn bundled_dir() -> Option<PathBuf> {
     Some(std::env::current_exe().ok()?.parent()?.join("claude-mod"))
 }
 
-/// 背景執行的完整入口（阻塞，呼叫端放進 spawn_blocking）
-pub fn run_real(data_dir: &Path) -> Outcome {
+pub fn run_real(data_dir: &Path, again: bool) -> Outcome {
     let Some(mod_dir) = bundled_dir() else { return Outcome::Failed("找不到安裝資料夾".into()) };
     let runner = RealRunner { env: crate::launch::config::child_env(), timeout: CMD_TIMEOUT };
     let home = crate::identity::home_dir();
     let extra = [home.join(".local").join("bin")];
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    if again {
+        plugin_file::forget_marker(data_dir);
+    }
     let out = run(&runner, &std::env::var_os("PATH").unwrap_or_default(), &extra, &mod_dir, data_dir, now);
-    // 新版確定裝好了（含標記一致）才清舊版快取
+    let out = plugin_file::settle(out, plugin_file::listed(crate::compact_window::config_dir().as_deref()));
     if let Outcome::Installed(v) = &out {
         let gone = prune_plugin_cache(&plugin_cache_root(&home), v);
         if !gone.is_empty() {
@@ -413,26 +415,31 @@ pub fn run_real(data_dir: &Path) -> Outcome {
     out
 }
 
-/// 設定頁讀的外掛狀態（唯讀）：{state, version?, reason?}；還沒檢查或截圖模式＝null。畫面上的白話文字由前端依 state 組，reason 只進 log
 #[cfg(feature = "gui")]
 #[tauri::command]
 pub fn claude_mod_report() -> Option<serde_json::Value> {
-    current_report()
+    let was = current_report();
+    let now = plugin_file::seen(was.clone(), plugin_file::listed(crate::compact_window::config_dir().as_deref()));
+    if now != was {
+        set_report(now.clone());
+    }
+    now
 }
 
-/// 馬上在背景跑一次安裝檢查（跟啟動時同一條路；引導頁「連接你的 AI 工具」用），結果用 claude-mod-status 事件送回畫面，也直接回傳（引導頁照實顯示）
 #[cfg(feature = "gui")]
 #[tauri::command]
-pub async fn claude_mod_check(app: tauri::State<'_, crate::App>, handle: tauri::AppHandle) -> Result<serde_json::Value, String> {
+pub async fn claude_mod_check(app: tauri::State<'_, crate::App>, handle: tauri::AppHandle, again: Option<bool>) -> Result<serde_json::Value, String> {
     use tauri::Emitter;
     let dir = app.data_dir.clone();
-    let out = tauri::async_runtime::spawn_blocking(move || run_real(&dir)).await.unwrap_or_else(|_| Outcome::Failed("背景工作中斷".into()));
+    let out = tauri::async_runtime::spawn_blocking(move || run_real(&dir, again == Some(true))).await.unwrap_or_else(|_| Outcome::Failed("背景工作中斷".into()));
     let rep = out.report();
     set_report(Some(rep.clone()));
     let _ = handle.emit("claude-mod-status", rep.clone());
     Ok(rep)
 }
 
+#[path = "claude_mod/plugin_file.rs"]
+mod plugin_file;
 #[path = "claude_mod/tests.rs"]
 #[cfg(test)]
 mod tests;
