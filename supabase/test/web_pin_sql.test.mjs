@@ -8,7 +8,7 @@ const F = '20261225310000_web_pin.sql'
 const files = migrationFiles()
 const mig = readMigration(F)
 const down = readMigration(`../rollback/${F.replace('.sql', '_down.sql')}`)
-const before = readMigration('20261221545000_web_idle_choice.sql')
+const before = { asn_relay_web_touch: '20261224380000_web_ended_nodes.sql', asn_relay_web_sessions_list: '20261221545000_web_idle_choice.sql', asn_relay_web_sessions_purge: '20261221545000_web_idle_choice.sql' }
 const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 
@@ -34,18 +34,21 @@ async function boot() {
   const one = async (sql, args) => (await db.query(`select ${sql} r`, args)).rows[0].r
   const touch = (s, h = H(1), u = U1, pin = true) => one(`public.asn_relay_web_touch($1::uuid, $2::uuid, $3, '瀏覽器', true, $4)`, [u, s, h, pin])
   const pinOf = async (...a) => { const r = await touch(...a); return r.error ?? r.pin ?? 'open' }
-  const op = (s, o, hash = null, old = null, u = U1) => one(`public.asn_relay_web_pin($1::uuid, $2::uuid, $3, $4, $5)`, [u, s, o, hash, old])
-  const device = (hash, actor = 'npc1', u = U1) => one(`public.asn_relay_device_web_pin_set($1::uuid, $2, $3)`, [u, actor, hash])
+  const said = r => { const { nodes, ...rest } = r; return rest }
+  const raw = (s, o, hash = null, old = null, u = U1) => one(`public.asn_relay_web_pin($1::uuid, $2::uuid, $3, $4, $5)`, [u, s, o, hash, old])
+  const op = async (...a) => said(await raw(...a))
+  const rawDevice = (hash, actor = 'npc1', u = U1) => one(`public.asn_relay_device_web_pin_set($1::uuid, $2, $3)`, [u, actor, hash])
+  const device = async (...a) => said(await rawDevice(...a))
   const idle = (s, ago) => db.query(`update relay.web_sessions set last_seen_at = now() - $2::interval where session_id = $1`, [s, ago])
   const later = ago => db.query(`update relay.web_pins set locked_until = locked_until - $1::interval`, [ago])
-  return { db, one, touch, pinOf, op, device, idle, later }
+  return { db, one, touch, pinOf, op, raw, rawDevice, device, idle, later }
 }
 
 test('#7891 靜態：新函式只給後台；回復檔把三個改過的函式逐字換回上一版', () => {
   assert.doesNotMatch(mig, /grant [^;]*to (anon|authenticated|public)/i)
-  for (const name of ['asn_relay_web_touch', 'asn_relay_web_sessions_list', 'asn_relay_web_sessions_purge']) {
-    const i = before.indexOf(`create or replace function public.${name}`)
-    assert.ok(down.includes(before.slice(i, before.indexOf('$function$;', i))), name)
+  for (const [name, file] of Object.entries(before)) {
+    const old = readMigration(file), i = old.indexOf(`create or replace function public.${name}`)
+    assert.ok(down.includes(old.slice(i, old.indexOf('$function$;', i))), name)
   }
 })
 
@@ -167,4 +170,18 @@ test('#7891 實跑：回復檔套回去就是原本的樣子', { skip }, async (
   await b.idle(S(1), '5 hours')
   assert.equal((await b.one(`public.asn_relay_web_touch($1::uuid, $2::uuid, $3, 'x', true)`, [U1, S(1), H(1)])).error, 'signed_out')
   assert.equal((await b.db.query(`select count(*)::int n from pg_proc where proname like '%web_pin%'`)).rows[0].n, 0)
+})
+
+test('#7891 實跑：鎖住的那幾筆交回節點，讓常駐層關連線；本來就鎖著的不重複交', { skip }, async () => {
+  const b = await boot()
+  const n1 = (await b.touch(S(1))).node.id, n2 = (await b.touch(S(2), H(2))).node.id
+  await b.op(S(1), 'set', PIN); await b.op(S(2), 'open', PIN)
+  assert.deepEqual((await b.raw(S(1), 'lock')).nodes, [n1]); assert.deepEqual((await b.raw(S(1), 'lock')).nodes, [])
+  await b.op(S(1), 'open', PIN)
+  assert.deepEqual((await b.raw(S(1), 'set', NEW, PIN)).nodes, [n2])
+  await b.op(S(2), 'open', NEW)
+  assert.deepEqual((await b.rawDevice(PIN)).nodes, [n1, n2].sort())
+  await b.op(S(1), 'open', PIN); await b.idle(S(1), '5 hours')
+  const r = await b.touch(S(1)); assert.equal(r.pin, 'enter'); assert.deepEqual(r.ended, { tenant: T1, nodes: [n1] })
+  assert.equal('ended' in await b.touch(S(1)), false)
 })

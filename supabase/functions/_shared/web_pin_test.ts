@@ -101,6 +101,8 @@ Deno.test("資料庫的回答照實轉出去：錯了剩幾次、要等幾秒、
   }
   assertEquals((await act(fake({ answer: { ok: true, pin: "wait", seconds: 60 } }).deps, "web_lock", null))?.body, { ok: true, pin: "wait", digits: WEB_PIN_DIGITS, seconds: 60 });
   assertEquals((await act(fake().deps, "web_lock", null))?.body, { ok: true });
+  assertEquals((await act(fake({ answer: { ok: true, nodes: ["w1", 2] } }).deps, "web_lock", null))?.dropLink, { nodes: ["w1"] });
+  assertEquals((await act(fake({ answer: { ok: true, nodes: [] } }).deps, "web_lock", null))?.dropLink, undefined);
 });
 
 Deno.test("網頁自己的登入清單也說有沒有 PIN 可改；沒打開就跟原本一樣", async () => {

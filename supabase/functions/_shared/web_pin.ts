@@ -1,3 +1,5 @@
+import type { DropLink } from "./account.ts";
+
 export const WEB_PIN_DIGITS = 6;
 export const WEB_PIN_ROUNDS = 100_000;
 export const WEB_PIN_REQUIRED = "web_pin";
@@ -27,7 +29,7 @@ export function pinNeeded(d: Record<string, unknown>): Record<string, unknown> |
   return { pin: d.pin, digits: WEB_PIN_DIGITS, ...(typeof d.seconds === "number" ? { seconds: d.seconds } : {}) };
 }
 
-type Reply = { status: number; body: Record<string, unknown>; bellTopics: string[] };
+type Reply = { status: number; body: Record<string, unknown>; bellTopics: string[]; dropLink?: DropLink };
 type Rpc = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
 
 const STATUS: Readonly<Record<string, number>> = { bad_request: 400, pin_weak: 400, not_owner: 403, pin_wrong: 403, not_found: 404, no_pin: 409, pin_exists: 409, pin_wait: 429 };
@@ -41,7 +43,8 @@ async function run(rpc: Rpc, fn: string, args: Record<string, unknown>): Promise
     return fail(d.error, { ...(typeof d.left === "number" ? { left: d.left } : {}), ...(typeof d.seconds === "number" ? { seconds: d.seconds } : {}) });
   }
   const need = pinNeeded(d);
-  return { status: 200, body: { ...need, ok: true }, bellTopics: [] };
+  const nodes = Array.isArray(d.nodes) ? d.nodes.filter((n): n is string => typeof n === "string") : [];
+  return { status: 200, body: { ...need, ok: true }, bellTopics: [], ...(nodes.length > 0 ? { dropLink: { nodes } } : {}) };
 }
 
 const MESSAGE: Readonly<Record<string, string>> = {
