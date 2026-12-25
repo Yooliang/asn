@@ -1,6 +1,6 @@
 import { BARE_URL } from './bare-url.mjs'
 import { literalAt } from './literal-names.mjs'
-import { emo, esc } from './text.mjs'
+import { emo, esc, keepsLetters } from './text.mjs'
 
 const MAX_LEN = 60000
 const CACHE_MAX = 400
@@ -18,8 +18,9 @@ export const MD_TAGS = {
 const CLASS_OK = /^(md-tablewrap|md-code|emo|al-l|al-c|al-r)$/
 const HREF_OK = /^(?:https?:\/\/[^\s<>"'`\\]+|mailto:[^\s<>"'`\\]+)$/i
 
-// ---- 行內 ----
 const PUNCT = '\\`*_{}[]()#+-.!~|>:<"\'&/$%^=,;?@'
+const CELL_BREAK = /^<br ?\/?>/i
+const LATIN = /[A-Za-z0-9]/
 const isWord = c => !!c && /[\p{L}\p{N}]/u.test(c)
 
 function linkOf(url) {
@@ -27,11 +28,9 @@ function linkOf(url) {
   return HREF_OK.test(url) && url.length <= 2000 ? url : null
 }
 const aTag = (url, inner) => `<a href="${esc(url)}" rel="noopener noreferrer nofollow">${inner}</a>`
-// 渲染檔案內容時（renderDocument）：不換表情（檔案裡的字照原樣）、超長的一段不做行內格式。聊天訊息兩者都不受影響
-let docMode = false
+let docMode = false, faces = {}
 const DOC_SEGMENT_MAX = 10000
-const textOut = s => (docMode ? esc(s) : emo(s)).replace(/\r?\n/g, '<br>')
-// 這一次渲染還能用多少：表格格數、時間（每次開始時重設；用完就丟錯，呼叫端退回純文字）
+const textOut = s => (docMode ? esc(s) : emo(s, faces)).replace(/\r?\n/g, '<br>')
 let cellsLeft = 0, deadline = Infinity
 const spend = cells => {
   cellsLeft -= cells
@@ -39,9 +38,11 @@ const spend = cells => {
 }
 
 const AT_URL = new RegExp(`^${BARE_URL.source}`, 'i')
+const AT_WWW = new RegExp(`^${BARE_URL.source.replace('https?:\\/\\/', 'www\\.(?=[a-z0-9-]+\\.[a-z]{2})')}`, 'i')
+const NOT_BEFORE_URL = /[A-Za-z0-9_]/
+const NOT_BEFORE_WWW = /[A-Za-z0-9.@/_-]/
 
 function trimUrl(u) {
-  // 去掉句尾標點與不成對的右括號（括號只數一次，很多右括號的長訊息才不會變慢）
   const open = u.split('(').length - 1
   let close = u.split(')').length - 1, end = u.length
   while (end > 0 && /[.,;:!?'")]/.test(u[end - 1])) {
@@ -54,11 +55,10 @@ function trimUrl(u) {
   return u.slice(0, end)
 }
 
-// [文字](網址 "標題")；第二條是沒有網址、只有標題的寫法
-const LINK = /^\[((?:\\.|[^\]\\])*)\]\(\s*(?!\s)(<[^>\s]*>|[^\s)]*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/
+const LINK = /^\[((?:\\.|[^\]\\])*)\]\(\s*(?!\s)(<[^>\s]*>|(?:[^\s()]|\([^\s()]*\)|\()*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/
 const TITLE_ONLY_LINK = /^\[((?:\\.|[^\]\\])*)\]\(\s+(?:"[^"]*"|'[^']*')\s*\)/
 
-function inline(s, depth = 0) {
+function inline(s, depth = 0, inCell = false) {
   spend(0)
   if (depth > MAX_DEPTH || (docMode && s.length > DOC_SEGMENT_MAX)) return textOut(s)
   let out = '', buf = '', i = 0, nextClose = -2, nextParen = -2
@@ -83,6 +83,10 @@ function inline(s, depth = 0) {
       }
       buf += run; i = j; continue
     }
+    if (inCell && c === '<') {
+      const br = CELL_BREAK.exec(s.slice(i, i + 7))
+      if (br) { flush(); out += '<br>'; i += br[0].length; continue }
+    }
     if (c === '[') {
       if (nextClose < i && nextClose !== -1) {
         nextClose = -1
@@ -97,8 +101,10 @@ function inline(s, depth = 0) {
       const m = head && (LINK.exec(head) || TITLE_ONLY_LINK.exec(head))
       if (m) {
         const url = linkOf((m[2] ?? '').replace(/^<|>$/g, ''))
+        if (!url && /[^\x21-\x7e]/.test(m[2] ?? '')) { buf += c; i++; continue }
+        if (url && s[i - 1] === '!' && s[i - 2] !== '\\') buf = buf.slice(0, -1)
         flush()
-        out += url ? aTag(url, inline(m[1], depth + 1)) : inline(m[1], depth + 1)
+        out += url ? aTag(url, m[1].trim() ? inline(m[1], depth + 1, inCell) : esc(url)) : inline(m[1], depth + 1, inCell)
         i += m[0].length; continue
       }
     }
@@ -107,15 +113,18 @@ function inline(s, depth = 0) {
       const m = /^<((?:https?:\/\/|mailto:)[^\s<>]+)>/i.exec(s.slice(i, i + 2100))
       if (m && linkOf(m[1])) { flush(); out += aTag(m[1], esc(m[1])); i += m[0].length; continue }
     }
-    // 裸網址
-    if ((c === 'h' || c === 'H') && !isWord(s[i - 1])) {
+    if ((c === 'h' || c === 'H') && !NOT_BEFORE_URL.test(s[i - 1] ?? '')) {
       const m = AT_URL.exec(s.slice(i, i + 2100))
       if (m) {
         const u = trimUrl(m[0])
         if (u.length > 8 && linkOf(u)) { flush(); out += aTag(u, esc(u)); i += u.length; continue }
       }
     }
-    // 粗斜體、刪除線
+    if ((c === 'w' || c === 'W') && !NOT_BEFORE_WWW.test(s[i - 1] ?? '')) {
+      const m = AT_WWW.exec(s.slice(i, i + 2100))
+      const u = m && trimUrl(m[0])
+      if (u && linkOf(`https://${u}`)) { flush(); out += aTag(`https://${u}`, esc(u)); i += u.length; continue }
+    }
     if (c === '*' || c === '_' || c === '~') {
       const rest = s.slice(i)
       let m, tag
@@ -135,13 +144,13 @@ function inline(s, depth = 0) {
           tryKind('strong', new RegExp(`^${q}${q}(?=\\S)([\\s\\S]*?\\S)${q}${q}`),
             s.startsWith(c.repeat(2), i) && /\S/.test(s[i + 2] ?? ''))
           tryKind('em', new RegExp(`^${q}(?=[^\\s${q}])([\\s\\S]*?[^\\s${q}])${q}(?!${q})`),
-            !!s[i + 1] && !/\s/.test(s[i + 1]) && s[i + 1] !== c)
+            !!s[i + 1] && !/\s/.test(s[i + 1]) && s[i + 1] !== c && !(LATIN.test(s[i - 1] ?? '') && LATIN.test(s[i + 1])))
           if (m && c === '_' && isWord(s[i + m[0].length])) m = null
         }
       }
       if (m && tag) {
         flush()
-        const inner = inline(m[1], depth + 1)
+        const inner = inline(m[1], depth + 1, inCell)
         out += tag === 'strong+em' ? `<strong><em>${inner}</em></strong>` : `<${tag}>${inner}</${tag}>`
         i += m[0].length; continue
       }
@@ -157,18 +166,18 @@ function inline(s, depth = 0) {
 const FENCE_MARK = /^ {0,3}(`{3,}|~{3,})/
 const HR = /^ {0,3}([-*_])(?: *\1){2,} *$/
 const HEAD_MARK = /^ {0,3}(#{1,6})[ \t]+/
-const LINE_SEP = /[\p{Zl}\p{Zp}]/u   // Unicode 的行分隔、段分隔字元
-const QUOTE = /^ {0,3}>\s?/
+const LINE_SEP = /[\p{Zl}\p{Zp}]/u
+const QUOTE = /^ {0,3}>(?!\s?[._\-/wo]*<(?![a-z/!]))\s?/i
 const ULI = /^(\s*)[-*+][ \t]+(?![ \t])(.*)$/
 const OLI = /^(\s*)(\d{1,9})[.)][ \t]+(?![ \t])(.*)$/
-const SEP = /^\|?\s*:?-+:?(?:\s*\|\s*:?-+:?)*(?:\s*\|)?$/   // 比對去掉頭尾空白後的行
+const SEP = /^\|?\s*:?-+:?(?:\s*\|\s*:?-+:?)*(?:\s*\|)?$/
 const indentOf = l => (/^\s*/.exec(l.replace(/\t/g, '    '))[0].length)
 const isSep = line => SEP.test(line.trim())
 
-// 程式碼區塊開頭 → 記號字串；不是回 null（記號後面不能再有反引號）
+const LANG_INFO = /^[\w+#.:/-]*(?:\s+(?:\{.*\}|[\w-]+=.*))?$/
 function fenceOf(line) {
   const m = FENCE_MARK.exec(line)
-  return m && !line.includes('`', m[0].length) ? m[1] : null
+  return m && !line.includes('`', m[0].length) ? { mark: m[1], info: line.slice(m[0].length).trim() } : null
 }
 
 const trimGapEnd = (s, end) => { while (end > 0 && (s[end - 1] === ' ' || s[end - 1] === '\t')) end--; return end }
@@ -216,7 +225,7 @@ function looseTable(lines, i) {
 }
 const gfmTableAt = (lines, i) => hasBar(lines[i]) && i + 1 < lines.length && lines[i + 1].includes('-') && isSep(lines[i + 1])
 const tableHtml = (head, rows, al = []) => {
-  const cell = (tag, t, k) => `<${tag}${al[k] ? ` class="${al[k]}"` : ''}>${inline(t)}</${tag}>`
+  const cell = (tag, t, k) => `<${tag}${al[k] ? ` class="${al[k]}"` : ''}>${inline(t, 0, true)}</${tag}>`
   spend(head.length)
   let html = `<div class="md-tablewrap"><table><thead><tr>${head.map((t, k) => cell('th', t, k)).join('')}</tr></thead><tbody>`
   for (const r of rows) { spend(head.length); html += `<tr>${head.map((_, k) => cell('td', r[k] ?? '', k)).join('')}</tr>` }
@@ -231,14 +240,14 @@ function blocks(lines, depth, tight) {
     const line = lines[i]
     if (!line.trim()) { i++; continue }
     if (depth > MAX_DEPTH) { out.push(para(lines.slice(i).join('\n').trim())); break }
-    // 程式碼區塊：保留原樣縮排、不換表情；沒收尾就吃到最後
-    const mark = fenceOf(line)
-    if (mark) {
-      const body = []
+    const fence = fenceOf(line)
+    if (fence) {
+      const { mark, info } = fence
+      const body = LANG_INFO.test(info) ? [] : [info]
       i++
       while (i < lines.length && !(lines[i].trim().startsWith(mark) && /^[`~]+\s*$/.test(lines[i].trim()))) body.push(lines[i++])
       i++
-      out.push(`<pre class="md-code"><code>${esc(body.join('\n'))}</code></pre>`)
+      out.push(`<pre class="md-code"><code>${esc(body.length ? body.join('\n') : info)}</code></pre>`)
       continue
     }
     if (HR.test(line)) { out.push('<hr>'); i++; continue }
@@ -299,12 +308,11 @@ function blocks(lines, depth, tight) {
       const strip = rest => { const ind = Math.min(...rest.filter(x => x.trim()).map(indentOf), 1e9); return rest.map(x => x.replace(/\t/g, '    ').slice(Math.min(ind, indentOf(x)))) }
       const li = items.map(it => {
         const inner = it.rest.length ? blocks([it.head, ...strip(it.rest)], depth + 1, true) : inline(it.head)
-        return `<li>${inner}</li>`
+        return `<li>${ordered ? inner : inner.replace(/^\[([ xX])\] /, (all, mark) => (mark === ' ' ? '☐ ' : '☑ '))}</li>`
       }).join('')
-      out.push(`<${tagName}>${li}</${tagName}>`)   // 序號起點（start 屬性）不在白名單，不保留
+      out.push(`<${tagName}>${li}</${tagName}>`)
       continue
     }
-    // 段落：連續的行，遇到空行或其他區塊開頭為止；單一換行也換行（聊天習慣）
     const p = [line]
     i++
     while (i < lines.length && lines[i].trim() && !isBlockStart(lines[i]) && !gfmTableAt(lines, i) && !looseTable(lines, i)) p.push(lines[i++])
@@ -340,19 +348,19 @@ export function sanitize(html) {
 }
 
 const cache = new Map()
-// 把訊息內文轉成安全的 HTML；長度超過上限、淨化失敗都退回 emo()（跳脫＋表情）加換行
-export function renderMarkdown(src) {
-  const text = String(src ?? '')
-  const hit = cache.get(text)
-  if (hit !== undefined) { cache.delete(text); cache.set(text, hit); return hit }   // LRU：用過的移到最後
+export function renderMarkdown(src, { ai = false } = {}) {
+  const text = String(src ?? ''), key = `${ai ? 'ai' : ''}|${text}`
+  const hit = cache.get(key)
+  if (hit !== undefined) { cache.delete(key); cache.set(key, hit); return hit }
   let html
+  faces = { ai, asIs: keepsLetters(text, ai) }
   if (text.length > MAX_LEN) html = textOut(text)
   else {
     cellsLeft = MAX_CELLS
     try { html = sanitize(blocks(text.replace(/\r\n?/g, '\n').split('\n'), 0, false)) } catch { html = null }
     if (html == null) html = textOut(text)
   }
-  cache.set(text, html)
+  cache.set(key, html)
   if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value)
   return html
 }

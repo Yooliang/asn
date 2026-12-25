@@ -15,7 +15,7 @@ import { pageScreen } from '../../shells/page-screen.mjs'
 
 const backend = createBackend({ base: config.RELAY_URL, session: webSession })
 const login = createLiffLogin({ sdk: liff, liffId: LIFF_ID, base: config.RELAY_URL, session: webSession })
-const host = createLiffHost({ backend, login, base: config.RELAY_URL })
+const host = createLiffHost({ backend, login, base: config.RELAY_URL, sdk: liff })
 setHost(host)
 installUiLog({ source: 'liff' })
 const photo = makePhotoApi(host.invoke)
