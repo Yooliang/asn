@@ -26,7 +26,7 @@ import { toastSink } from '../../lib/notice/notify-sinks.mjs'
 import { usedModelLabel } from '../../lib/launch/remote-launch-models.mjs'
 import { ONBOARD_STORE } from '../../lib/onboard/onboard.mjs'
 import { resolveTyped } from '../../lib/partner-id.mjs'
-import { waitingChatId } from '../../lib/partner/partner-notice.mjs'
+import { noticeStillFor, waitingChatId } from '../../lib/partner/partner-notice.mjs'
 import { singleFlight } from '../../lib/device/new-computer-guide.mjs'
 import { splitMachines } from '../../lib/device/remote-machines.mjs'
 import { platformOf, setNodePlatforms } from '../../lib/device/node-platform.mjs'
@@ -62,7 +62,10 @@ export function showLaunchNotice(notice) {
 }
 export function showPartnerWaiting(notice) {
   showLaunchNotice(notice)
-  launchNotice.goId = waitingChatId(notice, info.node, core.friends)
+  launchNotice.goId = waitingChatId(notice.pid, info.node, core.friends)
+}
+export function fillPartnerWaiting(item) {
+  if (launchNotice.open && noticeStillFor(item, launchNotice.body)) launchNotice.goId = waitingChatId(item.partner_id, info.node, core.friends)
 }
 export function closeLaunchNotice() { launchNotice.open = false }
 registerSink('F', toastSink(windowApi, { isOn: () => caps.desktopToast && notifyPrefs.value.toast !== false }))
