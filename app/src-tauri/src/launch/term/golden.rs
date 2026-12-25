@@ -19,8 +19,10 @@ macro_rules! fixtures {
     };
 }
 
-/// tests/fixtures/term-screens/ 底下全部現有樣本（新增樣本要同步加進這張表；有守門測試核對數量）
 const FIXTURES: &[(&str, &str)] = fixtures![
+    "claude-ask-long-question.txt",
+    "claude-ask-multi-next.txt",
+    "claude-ask-multi-submit.txt",
     "claude-ask-user-question.txt",
     "claude-auto-mode-teach.txt",
     "claude-1799-echo-numbered-no-input.synthetic.txt",
@@ -49,6 +51,7 @@ const FIXTURES: &[(&str, &str)] = fixtures![
     "claude-permission-tab-footer.txt",
     "claude-permission-webfetch.txt",
     "claude-permission-write.txt",
+    "claude-plan-approval-short.txt",
     "claude-plan-approval.txt",
     "claude-resume-picker.txt",
     "claude-running.txt",
