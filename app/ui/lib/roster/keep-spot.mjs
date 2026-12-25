@@ -18,7 +18,6 @@ export function spotShift(spots, topOf) {
   const moves = spots.map(s => (s.el.isConnected ? topOf(s.el) - s.top : null))
   if (!moves.length || moves[0] !== null && Math.abs(moves[0]) < HALF_PX) return 0
   const kept = moves.filter(m => m !== null)
-  if (kept.length * 2 < moves.length) return 0
   const by = middle([...kept])
   return kept.filter(m => Math.abs(m - by) < HALF_PX).length * 2 > moves.length ? by : 0
 }
