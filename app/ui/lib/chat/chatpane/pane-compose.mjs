@@ -89,9 +89,10 @@ export function usePaneCompose({
       older[id] = r?.error && !r.signedOut ? 'failed' : undefined
     }
     function applyKeep() {
-      const el = msgsEl.value
-      if (el && keep) el.scrollTop = keepScroll(keep.top, keep.h, el.scrollHeight)
+      const el = msgsEl.value, reading = !follow.atLatest()
+      if (reading && el && keep) el.scrollTop = keepScroll(keep.top, keep.h, el.scrollHeight)
       keep = null
+      if (!reading) return scrollDown()
     }
     let loadedMore = false
     function trimAtBottom(el) {
@@ -114,7 +115,7 @@ export function usePaneCompose({
       if (r?.added > 0) loadedMore = true
       older[id] = r?.error && !r.signedOut ? 'failed' : r && r.more === false ? 'done' : undefined
       await nextTick()
-      applyKeep()
+      await applyKeep()
       await checkTop()
     }
     function onScroll() {
