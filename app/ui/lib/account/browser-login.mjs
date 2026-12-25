@@ -49,12 +49,14 @@ export function takeStash(storage) {
   try { const v = JSON.parse(raw); return v && typeof v.v === 'string' && typeof v.s === 'string' ? v : null } catch (e) { warn('暫存格式不對', e); return null }
 }
 
+export const LOGIN_CANNOT_STORE = '這個瀏覽器沒辦法存網站資料，登入不了。請在瀏覽器的設定允許 Cookie 和網站資料，或清出一些空間，再登入一次'
+
 export async function startBrowserLogin({ base, provider, storage, origin, pathname, random = globalThis.crypto, subtle = globalThis.crypto.subtle }) {
   const verifier = newVerifier(random)
   const state = newState(random)
   const url = buildAuthorizeUrl({ base, provider, state, challenge: await challengeOf(verifier, subtle), redirect: returnUrl(origin, pathname, state) })
   if (!url) return null
-  storage.setItem(BROWSER_LOGIN_STASH, JSON.stringify({ v: verifier, s: state }))
+  try { storage.setItem(BROWSER_LOGIN_STASH, JSON.stringify({ v: verifier, s: state })) } catch (e) { warn('暫存存不進去', e); throw new Error(LOGIN_CANNOT_STORE) }
   return url
 }
 
