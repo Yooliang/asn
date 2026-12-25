@@ -86,3 +86,30 @@ test('#7111 名單畫面有接上：存檔時帶著，變動就存', () => {
   assert.match(s, /^core\.unsent = unsent$/m)
   assert.match(s, /changed: id => \{ pushLog\(id\); core\.saveSoon\(\) \}/)
 })
+
+test('#7111 重開後同一個對話的幾則都在、順序不變，這次先打的排在後面；語音的重送還是語音', async () => {
+  const seen = []
+  const post = async (id, text, opts) => { seen.push([text, opts.voice, opts.clientId]); return { ok: false, error: '連不上' } }
+  let t = 0
+  const make = () => createUnsent({ post, now: () => ++t, newId: () => `id-${++t}` })
+  const before = make()
+  await before.send('a', '第一句', { voice: true })
+  await before.send('a', '第二句')
+  await before.send('b', '別人')
+  const file = JSON.parse(JSON.stringify(before.saved().unsent))
+  const after = make()
+  await after.send('a', '剛打的')
+  after.restore([...file, null, { id: 'a' }, { id: '', text: '沒有對象' }, { text: '沒有對象' }, { id: 'a', text: '' }, { id: 'a', text: '舊檔沒有別的欄' }])
+  const rows = after.rows('a')
+  assert.deepEqual(rows.map(r => r.text), ['第一句', '第二句', '舊檔沒有別的欄', '剛打的'])
+  assert.equal(new Set(rows.map(r => r.n)).size, 4)
+  assert.equal(rows[1].t, before.rows('a')[1].t)
+  assert.deepEqual([after.rows('').length, after.rows('b').length, after.rows('沒開過').length], [0, 1, 0])
+  await after.act('a', rows[0].n, 'retry')
+  assert.deepEqual(seen.at(-1), seen[0])
+  assert.equal(seen[0][1], true)
+  await after.act('a', rows[0].n, '不認得的按鈕')
+  assert.equal(after.rows('a').length, 4)
+  after.clear('a')
+  assert.deepEqual([after.rows('a').length, after.rows('b').length], [0, 1])
+})
