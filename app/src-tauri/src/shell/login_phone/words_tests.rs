@@ -196,7 +196,9 @@ fn 本機自己的固定句子原樣通過_沒登記的原文一律變通用句(
     }
     assert_eq!(words::for_failure(&format!("等不到指令結束：{POISON}")), GENERIC_TEXT);
     assert_eq!(words::for_failure(""), GENERIC_TEXT);
-    assert_eq!(words::for_failure("登入沒有完成（結束碼 2）"), words::REFUSED_TEXT);
+    assert_eq!(words::for_failure(crate::agent_setup::login::NOT_DONE), words::REFUSED_TEXT);
+    assert_eq!(words::for_failure(crate::agent_setup::claude_login::NO_NETWORK), words::NO_NETWORK_TEXT, "不叫人重貼授權碼");
+    assert_eq!(words::for_failure(crate::agent_setup::claude_login::SERVICE_BUSY), words::SERVICE_BUSY_TEXT);
 }
 
 #[test]
@@ -219,7 +221,9 @@ fn 共用程式現在的失敗字樣都有登記_不會悄悄掉進通用句() {
         "無法把授權碼交給登入程序",
         "登入程序沒有在時限內結束",
         "登入程序結束了，但確認不到已登入",
-        "登入沒有完成（結束碼 3）",
+        crate::agent_setup::login::NOT_DONE,
+        crate::agent_setup::claude_login::NO_NETWORK,
+        crate::agent_setup::claude_login::SERVICE_BUSY,
         crate::agent_setup::proc::EXE_SWAPPED,
     ];
     for s in shared {

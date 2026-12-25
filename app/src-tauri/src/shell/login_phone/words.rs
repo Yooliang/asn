@@ -1,4 +1,6 @@
 use super::run;
+use crate::agent_setup::claude_login::{NO_NETWORK, SERVICE_BUSY};
+use crate::agent_setup::login::NOT_DONE;
 use crate::agent_setup::proc::EXE_SWAPPED;
 
 pub const GENERIC_TEXT: &str = "授權沒有完成，請按重來；一直不行，請到那台檢查 Claude Code 能不能正常執行";
@@ -11,6 +13,8 @@ pub const CODE_INCOMPLETE_TEXT: &str = "授權碼一直沒有貼完整，這次�
 pub const NOT_FINISHED_TEXT: &str = "那台的 Claude Code 沒有在時限內完成授權，請按重來；一直不行，請到那台檢查 Claude Code";
 pub const NOT_CONFIRMED_TEXT: &str = "授權碼送出了，但那台確認不到授權成功，請按重來；一直不行，請到那台檢查 Claude Code";
 pub const REFUSED_TEXT: &str = "那台的 Claude Code 沒有接受這次授權，請按重來，把授權頁上的授權碼整串重新複製貼上";
+pub const NO_NETWORK_TEXT: &str = "那台連不到 Claude 的授權服務，請到那台確認網路，再按重來";
+pub const SERVICE_BUSY_TEXT: &str = "Claude 的授權服務現在忙不過來，請過幾分鐘再按重來";
 pub const CODE_NOT_TEXT: &str = "手機傳回的授權碼不是文字，請按重來，整串重新貼一次";
 pub const CODE_BAD_TEXT: &str = "手機傳回的授權碼是空的或格式不對，請按重來，整串重新貼一次";
 pub const CODE_UNREADABLE_TEXT: &str = "收到的授權碼解不開，已丟棄。請按重來，整串重新貼一次";
@@ -30,7 +34,9 @@ pub const SHARED: &[(Key, &str)] = &[
     (Key::Prefix("授權碼一直沒有貼完整，這次登入停掉了"), CODE_INCOMPLETE_TEXT),
     (Key::Exact("登入程序沒有在時限內結束"), NOT_FINISHED_TEXT),
     (Key::Exact("登入程序結束了，但確認不到已登入"), NOT_CONFIRMED_TEXT),
-    (Key::Prefix("登入沒有完成（"), REFUSED_TEXT),
+    (Key::Exact(NOT_DONE), REFUSED_TEXT),
+    (Key::Exact(NO_NETWORK), NO_NETWORK_TEXT),
+    (Key::Exact(SERVICE_BUSY), SERVICE_BUSY_TEXT),
 ];
 
 pub const OWN: &[&str] = &[

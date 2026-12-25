@@ -236,7 +236,8 @@ pub fn run_device_login_with(take: &dyn Fn() -> Option<Box<dyn std::any::Any>>, 
         while let ReadLine::Line(_) = proc.read_line(Duration::from_millis(1)) {}
     };
     if exit != 0 {
-        return Outcome::Failed(format!("登入沒有完成（結束碼 {exit}）"));
+        elog!("登入程序結束，結束碼 {exit}，沒有登入成功");
+        return Outcome::Failed(super::login::NOT_DONE.to_string());
     }
     report(Step::Checking);
     match eng.check_login() {
@@ -451,7 +452,7 @@ mod tests {
         let (sp, _) = spawner(&CODEX_OUT, Some((1, 0)));
         assert_eq!(run_device_login_with(&free, &Eng(Check::Unknown(GROK_UNCONFIRMED.into())), &sp, &FakeShow::default(), &LIM, &|_| {}), Outcome::Unconfirmed(GROK_UNCONFIRMED.into()));
         let (sp, _) = spawner(&CODEX_OUT, Some((1, 2)));
-        assert_eq!(run_device_login_with(&free, &Eng(Check::Yes), &sp, &FakeShow::default(), &LIM, &|_| {}), Outcome::Failed("登入沒有完成（結束碼 2）".into()));
+        assert_eq!(run_device_login_with(&free, &Eng(Check::Yes), &sp, &FakeShow::default(), &LIM, &|_| {}), Outcome::Failed(crate::agent_setup::login::NOT_DONE.into()));
     }
 
     #[test]
@@ -585,7 +586,8 @@ mod tests {
         let src = include_str!("device_login.rs");
         let body = &crate::settings::src_scan::prod_source(src);
         let logs: Vec<&str> = body.lines().filter(|l| l.contains("elog!(")).collect();
-        assert_eq!(logs.len(), 1, "只有一行記行數：{logs:?}");
+        assert_eq!(logs.len(), 2, "只記行數和結束碼：{logs:?}");
+        assert!(logs[1].contains("{exit}") && logs[1].matches('{').count() == 1, "{}", logs[1]);
         assert!(logs[0].contains("{lines}") && !logs[0].contains("raw") && !logs[0].contains("clean") && !logs[0].contains("url") && !logs[0].contains("code"), "{}", logs[0]);
         let decl = &body[body.find("pub struct DeviceCode").unwrap() - 120..body.find("pub struct DeviceCode").unwrap()];
         assert!(!decl.contains("derive"), "DeviceCode 不能 derive（Debug／Clone）");
