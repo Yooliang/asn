@@ -159,7 +159,6 @@ test('#1975 冒煙分片守門：matrix 4 片、fail-fast: false、每片上傳�
   assert.ok(has(mut('!= "success"', '!= "never"'), /分片本身/))
 })
 
-// #2834 分層：整套放主線層。唯一准許的條件寫法（PR 層不跑；push main 照跑）
 const PR_SKIP = /^\s+if: \$\{\{ github\.event_name != 'pull_request' \}\}\s*(#.*)?$/
 const PR_SKIP_HEAD = "    if: ${{ github.event_name != 'pull_request' }}\n"
 
