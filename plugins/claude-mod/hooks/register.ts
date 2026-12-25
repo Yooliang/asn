@@ -1,5 +1,5 @@
 import type { Register } from 'claude-code'
-import { bashTargets, buildSendArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, type SendConfig, type StopLike } from './lib'
+import { bashTargets, buildSendArgv, createPace, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, type SendConfig, type StopLike } from './lib'
 import { createOutbox, createTurns, failedText, isOwner, MISSED_BODY, noticeBody, ownerNote, remindText, type Mail, type OutboxIo, type SegmentOutcome } from './turns'
 import { ABANDONED_NOTE, createControl, POLL_MS, SUBMIT_AS_USER, SUBMIT_WAIT } from './control'
 import { agentsWithin, createStatus, effortOf, effortSaid, questionDetail, questionPrompt } from './status'
@@ -35,6 +35,7 @@ export const register: Register = (on, options) => {
   const ctl = createControl(st, Date.now())
   let ctlTimer: { cancel: () => void } | undefined
   const turns = createTurns()
+  const pace = createPace()
   const outbox = createOutbox(turns)
   let stopSeen: StopLike | undefined
   const cfg = () => ({ asnCliPath: str('asn_cli_path') })
@@ -84,7 +85,7 @@ export const register: Register = (on, options) => {
       return kept
     }
     if (!queued && e.door !== 'prompt') return next(e)
-    const box = queued && isForwarded(text)
+    const box = isForwarded(text)
       ? await mailbox(
           async () => [await $.env.get('ASN_MAILBOX_NAME'), await $.env.get('IRORI_MAILBOX_NAME')],
           async () => (await findCli($, cfg())).asnCliPath,
@@ -92,12 +93,14 @@ export const register: Register = (on, options) => {
           t => $.ui.log(t),
         )
       : undefined
-    const forwarded = queued ? unwrapForwarded(text, box) : undefined
+    const inner = queued ? unwrapForwarded(text, box) : unwrapDelivery(text, box)
+    const forwarded = inner === text ? undefined : inner
     const phoned = e.origin?.kind === 'plugin' && (e.origin as { asUser?: boolean }).asUser ? turns.takePhone(text) : undefined
     const relayed = phoned || queued ? undefined : trackFromText(text, '')
     const ownerMail = forwarded !== undefined ? ownerMailFromText(forwarded) : queued ? undefined : ownerMailFromText(text)
     const owners = phoned ? ownerNote(phoned.mail) : relayed && isOwner(relayed.from) ? ownerNote(relayed) : ownerMail ? ownerNote(ownerMail) : undefined
-    const merged = turns.appended(text, queued, forwarded === undefined ? undefined : trackFromText(forwarded, ''))
+    const sentHere = forwarded === undefined ? undefined : trackFromText(forwarded, '')
+    const merged = !queued && forwarded !== undefined ? turns.opening(sentHere) : turns.appended(text, queued, sentHere)
     const note = [owners, merged].filter(Boolean).join('\n\n')
     if (queued || ownerMail) await outbox.remember(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), ownerMail?.from ?? turns.lastOwner()?.from)
     const last = blocks.map(b => b.type).lastIndexOf('text')
@@ -208,9 +211,12 @@ export const register: Register = (on, options) => {
             t => $.ui.log(t),
           )
         : undefined
-      turns.start(e.turnId, e.text, trackFromText(unwrapDelivery(e.text, box), e.turnId))
+      const letter = unwrapDelivery(e.text, box)
+      const track = trackFromText(letter, e.turnId)
+      pace.heard(letter, track?.from)
+      turns.start(e.turnId, e.text, track)
       outbox.begin(e.turnId, e.text)
-      await outbox.remember(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), ownerMailFromText(unwrapDelivery(e.text, box))?.from ?? turns.lastOwner()?.from)
+      await outbox.remember(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), ownerMailFromText(letter)?.from ?? turns.lastOwner()?.from)
     }
     if (e.agentId === undefined) st.turnStart({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() }, e.turnId)
     return next(e)
@@ -245,7 +251,10 @@ export const register: Register = (on, options) => {
         const out = closed ? turns.settle(closed, e.reason, (stop?.background_tasks?.length ?? 0) > 0) : { notices: [], remind: [] }
         if (out.auto) {
           const plan = planAutoReply(e.reason, e.answer, stop, out.auto.replied)
-          if ('body' in plan) await send(out.auto, plan.body, plan.expects_reply)
+          if ('body' in plan) {
+            const { body, expects_reply } = pace.reply(out.auto.from, e.answer, plan)
+            await send(out.auto, body, expects_reply)
+          }
         }
         const why = planAutoReply(e.reason, '', undefined, false)
         for (const m of out.notices) await send(m, noticeBody(e.reason !== 'answer' && 'body' in why ? why.body : MISSED_BODY, m.count), false)

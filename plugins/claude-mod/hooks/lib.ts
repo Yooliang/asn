@@ -219,9 +219,28 @@ export function capBody(text: string): string {
   return chars.length > BODY_LIMIT ? `${chars.slice(0, BODY_LIMIT - 30).join('')}\n…（內容過長，已截斷）` : text
 }
 
+const ASKING = '（對方在問）'
+const ASK_LIMIT = 3
+const PAUSED = '（自動來回好幾次了，先停在這裡。要繼續請再寄一封。）'
+
 export function replyBody(text: string): { body: string; expects_reply: boolean } {
   const q = endsWithQuestion(text)
-  return { body: capBody(q ? `（對方在問）${text}` : text), expects_reply: q }
+  return { body: capBody(q ? `${ASKING}${text}` : text), expects_reply: q }
+}
+
+export function createPace() {
+  const asked = new Map<string, number>()
+  return {
+    heard(text: string, from: string | undefined) {
+      if (from && !(parseRelayHead(text)?.body ?? '').split('\n').some(l => l.startsWith(ASKING))) asked.delete(from)
+    },
+    reply(from: string, answer: string, plan: { body: string; expects_reply: boolean }): { body: string; expects_reply: boolean } {
+      if (!plan.expects_reply) return plan
+      const n = (asked.get(from) ?? 0) + 1
+      asked.set(from, n)
+      return n > ASK_LIMIT ? { body: capBody(`${PAUSED}\n${answer.trim()}`), expects_reply: false } : plan
+    },
+  }
 }
 
 
