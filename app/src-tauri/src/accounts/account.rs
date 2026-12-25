@@ -354,7 +354,6 @@ pub async fn auth_logout(app: State<'_, App>, auth: State<'_, AuthState>, handle
     auth.sign_out()?;
     crate::clear_attach_cache(&handle);
     set_login_skipped(&app.data_dir, false)?;
-    switch::forget(&app.data_dir)?;
     if stop == Some(true) {
         stop_soon(&app, handle);
     } else {
@@ -401,11 +400,11 @@ async fn restart_now(app: &App, handle: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn auth_skip_login(app: State<'_, App>) -> Result<(), String> {
+pub fn auth_skip_login(app: State<'_, App>, auth: State<'_, AuthState>) -> Result<(), String> {
     if app.relay.is_none() {
         return Err("這台電腦還沒有 ASN 金鑰，需要先登入".into());
     }
-    if switch::blocked(&app.data_dir) {
+    if switch::held(&app.data_dir, &auth) {
         return Err(error_text("already_claimed"));
     }
     set_login_skipped(&app.data_dir, true)

@@ -20,7 +20,7 @@ fn names(dir: &Path) -> Vec<String> {
 }
 
 #[test]
-fn 別人的帳號登入_擋住_重開還是擋住_換回本人或登出才放行() {
+fn 別人的帳號登入_擋住_重開還是擋住_換回本人才放行() {
     let d = tempfile::tempdir().unwrap();
     let d = d.path();
     assert_eq!(after_claim(d, "甲", Ok(json!({"ok": true}))).unwrap().state, "bound");
@@ -31,9 +31,26 @@ fn 別人的帳號登入_擋住_重開還是擋住_換回本人或登出才放�
     assert!(blocked(d));
     assert_eq!(after_claim(d, "甲", Ok(json!({"already": true}))).unwrap().state, "bound");
     assert!(!blocked(d));
-    after_claim(d, "乙", refused("already_claimed")).unwrap();
-    forget(d).unwrap();
-    assert!(!blocked(d));
+}
+
+#[test]
+fn 登入的不是上次那位_還沒對過就先留在登入畫面() {
+    let d = tempfile::tempdir().unwrap();
+    let d = d.path();
+    assert!(!last_is_other(d, "乙"), "沒有紀錄的舊安裝照舊");
+    after_claim(d, "甲", Ok(json!({}))).unwrap();
+    assert!(!last_is_other(d, "甲"));
+    assert!(last_is_other(d, "乙"));
+    after_claim(d, "乙", Ok(json!({}))).unwrap();
+    assert!(!last_is_other(d, "乙"));
+}
+
+#[test]
+fn 登出不忘記上次是誰() {
+    let src = include_str!("../account.rs");
+    let body = &src[src.find("pub async fn auth_logout").unwrap()..];
+    let body = &body[..body.find("\n}").unwrap()];
+    assert!(!body.contains("switch::"), "登出後別的帳號登入時，連不上後台也要認得出不是同一位");
 }
 
 #[test]
