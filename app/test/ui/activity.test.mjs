@@ -9,9 +9,9 @@ import { RECENT_WINDOW_MS } from '../../ui/lib/roster/recent.mjs'
 const H = 60 * 60 * 1000, M = 60 * 1000
 const NOW = 1_800_000_000_000
 
-test('三級與名稱：活躍、閒置、離線；分頁依／分組依的「狀態」改叫「活躍度」', () => {
+test('三級與名稱：活躍、閒置、離線；分頁依／分組依的這一項叫「狀態」', () => {
   assert.deepEqual(ACTIVITY_LEVELS.map(([k, l]) => `${k}:${l}`), ['active:活躍', 'idle:閒置', 'offline:離線'])
-  assert.equal(DIMS.find(d => d.key === 'status').label, '活躍度', '存檔鍵仍是 status，舊設定照樣能讀')
+  assert.equal(DIMS.find(d => d.key === 'status').label, '狀態', '存檔鍵仍是 status，舊設定照樣能讀')
   assert.equal(RECENT_WINDOW_MS, ACTIVE_WINDOW_MS, '手機「最近有活動」跟電腦「活躍」同一個門檻')
 })
 

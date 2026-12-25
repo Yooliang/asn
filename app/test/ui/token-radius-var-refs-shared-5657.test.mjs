@@ -5,8 +5,8 @@ import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
 import { guardsImporting, strayLocals, tokenGuards } from '../helpers/guard-scan-2105.mjs'
 
-const LOCAL_OK = ['token-radius-aero-2105', 'token-radius-choice-card-2105', 'token-radius-relogin-drawer-2105', 'token-radius-skin-common-2105']
-const splitLines = source => source.split(/\r?\n/)
+const LOCAL_OK = ['token-radius-aero-2105', 'token-radius-choice-card-2105', 'token-radius-relogin-drawer-2105']
+const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 
 test('#5657 radius radiusVarRefs 共用出口：圓角宣告引用的變數逐一列出，與原本地版等價', () => {
   assert.deepEqual(radiusVarRefs('.a{border-radius:var(--radius-1)}'), ['--radius-1'])
@@ -30,7 +30,7 @@ test('#5657 radius radiusVarRefs 共用出口：像 var 的識別字與非圓角
 
 test('#5657 radius radiusVarRefs 已遷守門走共用出口、本地定義不再存在', () => {
   const migrated = guardsImporting('radiusVarRefs', 'token-radius-scan-2105')
-  assert.ok(migrated.length >= 18, `掃到 ${migrated.length} 支守門走共用 radiusVarRefs，不該少於 18 支`)
+  assert.ok(migrated.length >= 19, `掃到 ${migrated.length} 支守門走共用 radiusVarRefs，不該少於 19 支`)
   assert.deepEqual(strayLocals('radiusVarRefs', LOCAL_OK), [], '沒走共用 radiusVarRefs、也不在 LOCAL_OK 裡：改回本地定義，或新守門沒接共用出口')
   for (const name of migrated) {
     const source = tokenGuards().get(name)

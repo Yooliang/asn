@@ -528,6 +528,7 @@ jobs:
           NEEDS_JSON: ${{ toJSON(needs) }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           GUARD_STEP: ${{ needs.guard.outputs.failed_step }}
+          ASN_CI_PUBLISH: ${{ vars.ASN_CI_PUBLISH == 'true' }}
         run: |
           set -euo pipefail
           node release/notify_run.mjs --out "$RUNNER_TEMP/notify.md"
@@ -589,3 +590,38 @@ jobs:
         run: |
           set -euo pipefail
           node release/ci_site_record.mjs --version "${TAG#v}" --draft draft-in/site-record-draft.json
+
+  notify-site-record:
+    needs: site-record
+    if: ${{ always() && (needs.site-record.result == 'failure' || needs.site-record.result == 'cancelled') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: 組通知文字並寫 step summary
+        env:
+          TAG: ${{ github.ref_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          printf '%s：官網版本紀錄沒寫成（可能是官網 latest.json 逾時沒上線），請看這次 run\nrun：%s\n' "$TAG" "$RUN_URL" > "$RUNNER_TEMP/notify.md"
+          cat "$RUNNER_TEMP/notify.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 在發版紀錄 issue 留言
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ vars.ASN_RELEASE_ISSUE }}
+        run: |
+          set -euo pipefail
+          if ! [[ "${ISSUE:-}" =~ ^[0-9]+$ ]]; then
+            echo "沒有設定 ASN_RELEASE_ISSUE：這次沒有留言，只有 step summary。" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if ! gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/notify.md"; then
+            echo "留言到發版紀錄 issue 失敗：通知只剩這份 step summary。" >> "$GITHUB_STEP_SUMMARY"
+          fi
