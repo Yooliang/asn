@@ -275,7 +275,6 @@ function blocks(lines, depth, tight) {
       out.push(`<blockquote>${blocks(q, depth + 1, false)}</blockquote>`)
       continue
     }
-    // 表格：標題列＋分隔列
     if (gfmTableAt(lines, i)) {
       const sep = cells(lines[i + 1]), half = cells(line, false, HALF_BAR).length === sep.length, head = half ? cells(line, false, HALF_BAR) : cells(line)
       if (head.length === sep.length) {

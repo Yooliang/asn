@@ -35,7 +35,6 @@ fn is_nudge_line(s: &str) -> bool {
     (1..=80).contains(&n) && !inside
 }
 
-/// 回的震動只有第一行（不帶提示，對方不會再回，不會來回震動）
 pub fn nudge_reply_body(name: &str) -> String {
     format!("（{} 傳送了一個震動）", name.trim())
 }
