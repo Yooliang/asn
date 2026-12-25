@@ -49,7 +49,6 @@ const MAX_FOOTER_LINES: usize = 3;
 /// 選項區底下「↑／↓ N more lines」最多認幾行（#2256）
 const MAX_MORE_MARKS: usize = 2;
 const OPTION_LOOKUP_LINES: usize = 8;
-/// 選單最多幾項：再多就不是認得的權限詢問
 const MAX_OPTIONS: usize = 9;
 const MIN_RULE_CHARS: usize = 10;
 const STATUS_LINE_MARKS: [&str; 6] = ["bypass permissions on", "auto mode on", "manual mode on", "accept edits on", "plan mode on", "? for shortcuts"];
