@@ -57,10 +57,10 @@ pub(super) fn pick_handover_model(recorded: Option<String>, launched: Option<Str
 /// `projects`＝Claude 的 projects 資料夾；`cwd`＝對話檔記的資料夾
 pub(crate) fn resume_argv(cfg: &LaunchConfig, projects: impl Into<crate::claude_dirs::Dirs>, cwd: Option<&str>, name: &str, sid: &str) -> Result<(Vec<String>, crate::launch::resume_name::ResumeName), String> {
     let id = crate::launch::auto_resume::claude_profile(cfg).ok_or_else(|| "這台電腦沒有可用的 Claude 啟動設定".to_string())?;
+    let projects: crate::claude_dirs::Dirs = projects.into();
+    let talked = crate::launch::resume::has_transcript(projects.clone(), sid, cwd);
     let rn = crate::launch::resume_name::resume_name(projects, sid, cwd, name);
-    // 換 {name} 與組參數前再驗一次：放進參數的名字一定要過規則；存檔名也不合規則就不開（白話原因，不放名字原文）
     if !is_compliant(&rn.name) {
-        // 喚醒的視窗已經關了：不是「請先把視窗改名」，要講到電腦前接回再改名（#2498 Q1）
         return Err(crate::launch::resume_name::CLOSED_NAME_RULE_TEXT.to_string());
     }
     let req = crate::launch::config::LaunchReq { profile: &id, name: &rn.name, cwd: cwd.unwrap_or_default().to_string() };
@@ -68,7 +68,11 @@ pub(crate) fn resume_argv(cfg: &LaunchConfig, projects: impl Into<crate::claude_
     let mut full = vec![command];
     full.extend(args);
     let model = switch::current_model(&full);
-    let argv = switch::rewrite_args_named(&full, Some(sid), &rn.name, rn.pass_n, model.as_deref(), None);
+    let argv = if talked {
+        switch::rewrite_args_named(&full, Some(sid), &rn.name, rn.pass_n, model.as_deref(), None)
+    } else {
+        switch::rewrite_args_fresh_session(&full, sid, &rn.name, model.as_deref(), None)
+    };
     Ok((argv, rn))
 }
 
