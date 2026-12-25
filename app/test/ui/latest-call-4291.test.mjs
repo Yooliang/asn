@@ -72,7 +72,7 @@ test('#4291 第 14 項 電腦版 refreshLaunchers：舊回應倒序到達不蓋�
     createPacedQuery, latestCall, listShown: async () => true, LAUNCHERS_HIDDEN_POLL_MS: 1, LAUNCHERS_LIST_POLL_MS: 1,
     launchApi: { launchers: () => gates[n++].p },
     splitMachines: body => ({ launchers: { [body]: 1 }, machines: { [body]: 2 } }),
-    remoteLaunchers: { value: null }, remoteMachines: { value: null },
+    remoteLaunchers: { value: null }, remoteMachines: { value: null }, launchersSeen: { value: 'loading' },
     isAuthDenied: e => e.message === '被擋', nextLaunchersDelay: (cur, err) => (err ? cur + 1 : 1),
   }
   const page = new Function(...Object.keys(env), src.slice(a, b).replace(/^export /gm, '') + '\nreturn { refreshLaunchers, delay: () => launchersDelay }')(...Object.values(env))
