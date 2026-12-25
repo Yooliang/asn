@@ -15,20 +15,15 @@ pub fn read_pid(file: &Path) -> Option<u32> {
     std::fs::read_to_string(file).ok()?.trim().parse::<u32>().ok().filter(|p| *p != 0)
 }
 
-/// 程序的建立時間與記錄檔的時間比對用的寬容值（兩者來自同一個時鐘，只防檔案系統的時間精度）
 const WRITTEN_SLACK_MS: u64 = 5_000;
-/// bridge.pid 可能的主人：舊 Node 橋、獨立的橋、別的 ASN
+const BRIDGE: &str = "asn-bridge";
 #[cfg(not(test))]
-const BRIDGE_IMAGES: [&str; 3] = ["node", "asn-bridge", "asn"];
-/// 測試的假舊橋是自己開的 cmd／sleep（名單以外的情況另有測試：測試程序本身、NVIDIA 的路徑都不算）
+const BRIDGE_IMAGES: [&str; 3] = ["node", BRIDGE, "asn"];
 #[cfg(test)]
-const BRIDGE_IMAGES: [&str; 5] = ["node", "asn-bridge", "asn", "cmd", "sleep"];
-/// 名稱和該有的對不上時，隔多久重讀一次再下結論（#752）
+const BRIDGE_IMAGES: [&str; 5] = ["node", BRIDGE, "asn", "cmd", "sleep"];
 const IMAGE_RECHECK_MS: u64 = 50;
-/// mailbox.pid 可能的主人：收發室 worker
 const MAILBOX_IMAGES: [&str; 2] = ["claude", "node"];
 
-/// 查得到的程序資訊。`images`＝這個記錄檔的主人該是哪些程式
 #[derive(Debug, Clone)]
 pub struct Holder<'a> {
     pub alive: bool,
@@ -47,11 +42,8 @@ impl Holder<'_> {
         let img = self.image.as_deref()?;
         let file = img.rsplit(['\\', '/']).next().unwrap_or(img).to_ascii_lowercase();
         let stem = file.strip_suffix(".exe").unwrap_or(&file);
-        Some(self.images.contains(&stem))
+        Some(self.images.contains(&stem) || (self.images.contains(&BRIDGE) && stem.strip_prefix(BRIDGE).is_some_and(|v| v.starts_with('_'))))
     }
-    /// 程序剛開、還沒換成自己的名稱時（Linux 的 /proc/<pid>/comm 在執行檔替換的瞬間還是父程序執行緒的名字，#752），
-    /// 名稱會暫時對不上。對不上就重讀一次再下結論：真的是別的程序（編號被回收）重讀後還是對不上，判斷不變；
-    /// 只有「剛開」這種暫時的對不上會被修正。程序已經不在、或一開始就對得上，不重讀。
     fn rechecked(mut self, reread: impl FnOnce() -> Option<String>) -> Self {
         if self.alive && self.image_matches() == Some(false) {
             self.image = reread();
@@ -174,6 +166,35 @@ mod tests {
             assert!(old.counts() && old.may_kill(), "{img}");
         }
         assert!(h(true, Some(W + 1_000), Some(W), Some("node.exe")).counts(), "時間精度內不算晚");
+    }
+
+    #[test]
+    fn 用發版的檔名直接跑的橋_名稱帶版本或被系統截短_都算有人在收信() {
+        for img in ["asn-bridge_0.4.15_linux_x86_64", "/opt/asn-bridge_0.4.15_linux_aarch64", "asn-bridge_0.4."] {
+            let one = h(true, Some(W - 60_000), Some(W), Some(img));
+            assert!(one.counts() && one.may_kill(), "{img}");
+        }
+        for img in ["asn-bridgehead", "asn-cli_0.4.15", "my-asn-bridge_0.4"] {
+            assert!(!h(true, Some(W - 60_000), Some(W), Some(img)).counts(), "{img}");
+        }
+        assert!(!Holder { images: &MAILBOX_IMAGES, ..h(true, Some(W - 60_000), Some(W), Some("asn-bridge_0.4.")) }.counts());
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn 用發版檔名跑的橋還在_第二個拿不到位置() {
+        use crate::nowin::NoWindow;
+        use std::os::unix::{fs::symlink, process::CommandExt};
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let exe = dir.join("asn-bridge_0.4.15_linux_x86_64");
+        symlink("/bin/sleep", &exe).unwrap();
+        let mut held = std::process::Command::new(&exe).arg0("sleep").arg("60").no_window().spawn().unwrap();
+        std::fs::write(pid_file(dir), held.id().to_string()).unwrap();
+        let got = BridgeLock::acquire(dir, std::process::id(), holder_alive(dir));
+        let _ = held.kill();
+        let _ = held.wait();
+        assert_eq!(got.err(), Some(LockError::HeldBy(held.id())));
     }
 
     #[test]
