@@ -373,7 +373,7 @@ export class AsnCore {
       do {
         this.again = false
         const { messages = [] } = (await this.transport.inbox()) ?? {}
-        this.inboxOk = true; this.inboxFails = 0; this.#setConn('on')
+        this.inboxOk = true; this.#setConn('on')
         const ids = []
         let itemErr = null
         const forMe = m => m.to_agent === this.windowName || this.aliases.has(m.to_agent)
@@ -421,7 +421,7 @@ export class AsnCore {
           this.emit('notify', { kind: 'msg', friend: quietLast, line: messageText('digest_msgs', { peer: peerName(quietLast.nick), n: quietN }), count: quietN, sound: 'msg', toast: true, digest: true })
         }
         if (itemErr) this.#setConn('off', '有信件處理失敗（已跳過，詳見記錄）')
-      } while (this.again)
+      } while (this.again); this.inboxFails = 0
     } catch (e) { this.log(`pull failed (${why}): ${e.message}`); const had = this.inboxOk; this.inboxOk = false; this.inboxFails++; this.#setConn('off', connReason(e)); if (had) this.emit('state') }
     finally { this.pulling = false }
     void this.refreshSentStatus(why)

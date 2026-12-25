@@ -17,7 +17,7 @@ async function boot(t) {
     transport: {
       list: async () => ({ members: [] }), readSync: async () => ({ marks: {} }), send: async () => ({}),
       inbox: async () => { st.at.push((Date.now() - 1_000_000) / 1000); if (st.down) throw new Error('inbox HTTP 503'); return { messages: st.box } },
-      ack: async ids => { st.box = st.box.filter(m => !ids.includes(m.id)) },
+      ack: async ids => { if (st.ackDown) throw new Error('ack HTTP 503'); st.box = st.box.filter(m => !ids.includes(m.id)) },
     },
     store: { load: async () => null, save: async () => {} }, selfNode: 'T', windowName: ME,
   })
@@ -51,6 +51,24 @@ test('後台一直不通：越問越慢，最多回到兩分鐘一次；通了�
   assert.ok(h.st.at.length <= 9, String(h.st.at))
   h.st.down = false
   await h.pass(120)
+  h.st.at.length = 0
+  await h.pass(3600)
+  assert.equal(h.st.at.length, 30)
+})
+
+test('收得到但一直確認不了：一樣越問越慢，那則訊息只出現一次；確認得了之後照原本的間隔', async t => {
+  const h = await boot(t)
+  h.st.ackDown = true
+  h.st.box = [mail]
+  await h.core.pull('bell')
+  await h.pass(3600)
+  const gaps = h.st.at.slice(1).map((s, i) => s - h.st.at[i])
+  assert.deepEqual(gaps.slice(0, 3), [10, 20, 40])
+  assert.ok(gaps.slice(4).every(g => g >= 120), String(gaps))
+  assert.deepEqual(h.texts(), ['剛好那次失敗'])
+  h.st.ackDown = false
+  await h.pass(120)
+  assert.deepEqual(h.st.box, [])
   h.st.at.length = 0
   await h.pass(3600)
   assert.equal(h.st.at.length, 30)
