@@ -39,7 +39,6 @@ const MAX_BACKOFF_MS: u64 = 300_000;
 const SKIP_RETRY_MS: u64 = 10_000;
 /// 退避等到這麼久（含）以上才寫一行紀錄，免得每次小失敗都洗版
 const BACKOFF_LOG_MS: u64 = 60_000;
-/// 空記憶體低於這個值就暫停
 pub(super) const PAUSE_BELOW_BYTES: u64 = 3 * 1024 * 1024 * 1024;
 const REPORT_EVERY_MS: u64 = 600_000;
 const EARLY_MS: u64 = 600_000;
