@@ -38,13 +38,21 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
   const readTrip = () => {
     try { return Number(trips?.getItem(LIFF_TRIP_KEY) ?? NaN) } catch (e) { tripFail('讀不到', e); return NaN }
   }
-  const lastTrip = readTrip()
+  const noteTrip = at => {
+    try { trips?.setItem(LIFF_TRIP_KEY, String(at)) } catch (e) { tripFail('存不進去', e) }
+  }
+  let lastTrip = readTrip()
   const cameBack = () => now() >= lastTrip && now() - lastTrip < LIFF_TRIP_MS
   const again = () => {
-    try { trips?.setItem(LIFF_TRIP_KEY, String(now())) } catch (e) { tripFail('存不進去', e) }
+    noteTrip(now())
     if (sdk.isLoggedIn()) sdk.logout()
     sdk.login({ redirectUri: here() })
     return { ok: false, reason: 'redirecting' }
+  }
+  const arrived = () => {
+    if (!cameBack()) return
+    lastTrip = NaN
+    noteTrip('')
   }
   const goLine = () => (cameBack() ? fail(LIFF_AGAIN_REASON, '剛去過 LINE，回來還是沒有登入') : again())
   const tokenFresh = () => {
@@ -85,6 +93,7 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
     if (typeof body?.access_token !== 'string' || !body.access_token) return fail('unusable', '回應沒有憑證')
     session.setToken(body.access_token)
     failure = ''
+    arrived()
     return { ok: true }
   }
   async function bootOnce() {

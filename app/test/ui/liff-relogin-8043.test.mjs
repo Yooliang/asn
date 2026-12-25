@@ -112,6 +112,15 @@ test('#8043 去 LINE 回來時 LINE 說沒成功：寫沒登入成功並可重�
   assert.equal((await fresh.page().boot()).reason, 'unusable')
 })
 
+test('#8043 登入成功就不算剛去過：馬上又到期會自己再去一次；馬上重新整理連不上 LINE，照舊寫無法使用', async () => {
+  const w = world()
+  await w.settle()
+  w.sdk.logout()
+  assert.deepEqual([(await w.settle()).got, w.line], [{ ok: true }, 2])
+  w.broken = 'Failed to fetch'
+  assert.equal((await w.page().boot()).reason, 'unusable')
+})
+
 test('#8043 還沒離開這一頁又有動作要換登入：照樣是要去 LINE，不會先換成停下來的畫面', async () => {
   const w = world()
   w.signIn()
