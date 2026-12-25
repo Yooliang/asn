@@ -64,6 +64,7 @@ pub(crate) const TRUST_NO: &str = "No, exit";
 pub(crate) const TRUST_YES: &str = "Yes, I trust this folder";
 pub(crate) const BYPASS_YES: &str = "Yes, I accept";
 pub(crate) const TRUST_QUESTION: &str = "Quick safety check";
+const TRUST_TITLE: &str = "Trust this folder?";
 pub(crate) const BYPASS_QUESTION: &str = "Bypass Permissions mode";
 const EXTERNAL_TITLE: &str = "Allow external CLAUDE.md file imports?";
 const EXTERNAL_NO: &str = "No, disable external imports";
@@ -541,7 +542,7 @@ fn judge(m: Menu, single_cursor: bool, context: &str, confirm_footer: bool) -> C
     if !single_cursor {
         return attention(m);
     }
-    if !m.numbered && labels.len() == 2 && labels.contains(&TRUST_NO) && labels.contains(&TRUST_YES) && context.contains(TRUST_QUESTION) {
+    if !m.numbered && labels.len() == 2 && labels.contains(&TRUST_NO) && labels.contains(&TRUST_YES) && (context.contains(TRUST_QUESTION) || context.lines().any(|l| l.trim() == TRUST_TITLE)) {
         let (allow, deny) = (n_of(TRUST_YES), n_of(TRUST_NO));
         return screen(ClaudeScreenKind::TrustFolder, &m.question, m.options, m.cursor, allow, deny);
     }
