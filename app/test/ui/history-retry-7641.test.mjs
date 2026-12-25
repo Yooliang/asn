@@ -79,6 +79,41 @@ test('#7641 打開時失敗、排著重試的，背景再補一次失敗也不�
   assert.equal(calls.length, 3)
 })
 
+test('#7641 背景正在補的那一位這時被點開：讀失敗一樣會自己再讀', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { core, calls, failed, texts } = await coreOf([new Error('連線逾時'), [ROW]])
+  const first = core.syncHistory(ID, { background: true })
+  assert.equal(await core.syncHistory(ID), 0, '同一位不會同時讀兩次')
+  await first
+  assert.equal(calls.length, 1)
+  assert.equal(failed(), true)
+  t.mock.timers.tick(HISTORY_RETRY_MS[0]); await turn()
+  assert.equal(calls.length, 2)
+  assert.deepEqual(texts(), ['上週的報價單在這裡'])
+})
+
+test('#7641 打開正在讀的那一位，背景再來補：照舊算打開的，失敗會再讀', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { core, calls } = await coreOf([new Error('連線逾時')])
+  const first = core.syncHistory(ID)
+  await core.syncHistory(ID, { background: true })
+  await first
+  t.mock.timers.tick(HISTORY_RETRY_MS[0]); await turn()
+  assert.equal(calls.length, 2)
+})
+
+test('#7641 先逾時、再遇到後台沒有這個功能：說明收掉，不再重讀', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { core, calls, failed } = await coreOf([new Error('連線逾時'), new Error('chat_history HTTP 404')])
+  await core.syncHistory(ID)
+  assert.equal(failed(), true)
+  t.mock.timers.tick(HISTORY_RETRY_MS[0]); await turn()
+  assert.equal(calls.length, 2)
+  assert.equal(failed(), false)
+  t.mock.timers.tick(3_600_000); await turn()
+  assert.equal(calls.length, 2)
+})
+
 test('#7641 名單頁的逐位補最後一句走背景那一種', () => {
   assert.match(fs.readFileSync(new URL('../../ui/pages/list/list.js', import.meta.url), 'utf8'), /createBackfill\(\{[\s\S]{0,400}syncHistory: id => core\.syncHistory\(id, \{ background: true \}\)/)
 })

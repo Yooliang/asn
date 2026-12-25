@@ -114,7 +114,7 @@ export class AsnCore {
     this.saveTimer = null
     this.historyAt = new Map()
     this.historyOff = false
-    this.historyBusy = new Set()
+    this.historyBusy = new Map()
     this.historyRetry = createHistoryRetry({ run: id => this.syncHistory(id, { force: true }) })
     this.readMarks = {}
     this.readDirty = {}
@@ -553,10 +553,11 @@ export class AsnCore {
   #deviceName(node) { return deviceNameOf(node, { nodeNames: this.nodeNames, friends: [...this.friends.values()] }) }
   async syncHistory(id, { force = false, background = false } = {}) {
     const f = this.friends.get(id)
-    if (!f || !this.transport.history || this.historyOff || this.historyBusy.has(id)) return 0
+    if (!f || !this.transport.history || this.historyOff) return 0
+    if (this.historyBusy.has(id)) { if (!background) this.historyBusy.set(id, false); return 0 }
     const last = this.historyAt.get(id) ?? 0
     if (!force && this.now() - last < HISTORY_MIN_GAP_MS) return 0
-    this.historyBusy.add(id)
+    this.historyBusy.set(id, background)
     this.historyAt.set(id, this.now())
     try {
       const r = await this.transport.history(f.node, f.agent || '', f.partnerId || null)
@@ -572,7 +573,7 @@ export class AsnCore {
       this.emit('log', id)
       return added
     } catch (e) {
-      if (historyUnsupported(e.message)) this.historyOff = true; else this.#historyMissed(id, { signedOut: readSyncSignedOut(e), background })
+      if (historyUnsupported(e.message)) { this.historyOff = true; this.historyRetry.done(id); this.#setHistoryFailed(id, false) } else this.#historyMissed(id, { signedOut: readSyncSignedOut(e), background: this.historyBusy.get(id) })
       this.log(`history ${id} failed: ${e.message}`)
       return 0
     } finally { this.historyBusy.delete(id) }
