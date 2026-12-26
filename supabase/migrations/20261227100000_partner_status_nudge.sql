@@ -21,13 +21,11 @@ begin
       and (n.last_active_at is null or n.last_active_at <= now() - interval '10 seconds');
   get diagnostics v_node = row_count;
   if p_agent is not null and p_agent <> '' and char_length(p_agent) <= 100 then
-    update relay.partners p set last_active_at = now()
+    update relay.partners p set last_active_at = now(), last_sent_at = now()
       where p.node = p_node and p.current_name = p_agent
-        and (p.last_active_at is null or p.last_active_at <= now() - interval '10 seconds');
+        and (p.last_active_at is null or p.last_active_at <= now() - interval '10 seconds'
+          or p.last_sent_at is null or p.last_sent_at <= now() - interval '10 seconds');
     get diagnostics v_partner = row_count;
-    update relay.partners p set last_sent_at = now()
-      where p.node = p_node and p.current_name = p_agent
-        and (p.last_sent_at is null or p.last_sent_at <= now() - interval '10 seconds');
   end if;
   return jsonb_build_object('node', v_node, 'partner', v_partner);
 end;
