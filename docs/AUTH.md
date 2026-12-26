@@ -5,7 +5,7 @@
 - 新後台（Supabase `asn`）已啟用 **Google** 與 **GitHub** 登入（Supabase Auth）；同一個電子郵件的兩種登入自動連結成同一個帳號（D4）。
 - Google：OAuth 同意畫面已發布；需要的「應用程式首頁、隱私權政策、服務條款」由官網提供（`https://myasn.app`、`/privacy`、`/terms`；舊網域 asnmessenger.web.app 並存，授權網域加新不刪舊）。
 - **第一期「登入與認領」已實作**（見下一節）：ASN 桌面版一鍵登入、每個帳號一個租戶（D3）、新電腦自動建立節點與金鑰、舊電腦登入後自動綁定現有節點、管理者一次性認領舊租戶。內建收發室橋是之後幾期，這期沒有。
-- 還沒做：真人好友、我的設備清單頁（改名、換金鑰、移除）、邀請雲端代理（見 [design/ONBOARDING.md](design/ONBOARDING.md)）。
+- 還沒做：真人好友（見 [design/ONBOARDING.md](design/ONBOARDING.md)）。
 - 雲端代理也可以自己申請：代理拿到 8 碼設備碼（10 分鐘內有效、只能用一次）交給人，人在帳號頁那個帳號卡片的「雲端」欄按「配對」貼上，就核准並綁到那個帳號；金鑰只發給代理（#3521，見 [design/ONBOARDING.md](design/ONBOARDING.md) 4.5.2）。
 
 ## 第一期：登入與認領（已實作）
@@ -38,7 +38,7 @@
                           └ 回 already_claimed（這台是別的帳號的）→ 停在登入畫面，讓本人選（見「換一個 ASN 帳號登入」）
 ```
 
-**綁定失敗不擋使用，只有這台是別的帳號的時候例外。** 已有金鑰的電腦 node_claim 沒成功（舊租戶還沒被認領、連不上後台、…），照常進名單；之後**每次啟動，只要已登入就在背景再試一次**（開機後約 2 秒），管理者認領舊租戶後下次啟動就自動綁上。設定「帳號」的登入區用小字提示：「這台電腦尚未綁到你的帳號（管理者認領後會自動完成）」。
+**綁定失敗不擋使用，只有這台是別的帳號的時候例外。** 已有金鑰的電腦 node_claim 沒成功（舊租戶還沒被認領、連不上後台、…），照常進名單；之後**每次啟動，只要已登入就在背景再試一次**（開機後約 2 秒），管理者認領舊租戶後下次啟動就自動綁上。設定「個人」頁的登入區用小字提示：「這台電腦尚未綁到你的帳號（管理者認領後會自動完成）」。
 
 **登出**：通知後台作廢這次登入、清掉本機登入權杖與「暫時不登入」記號，ASN 重新啟動並回到登入畫面。**節點金鑰照樣保留，不刪。**
 
@@ -49,7 +49,7 @@
 
 還沒選之前什麼都不刪；關掉再開，還是停在這個選擇。登出後仍記得上次是哪個帳號（只記雜湊）：登入的不是同一位、又連不上後台時，留在登入畫面，連上了再試。網頁版在對話存檔裡記著是哪個帳號的（只記雜湊），換帳號登入時一樣先問；改成我的只刪這個瀏覽器存的，外觀和這次的登入留著。程式在 `accounts/account/account_switch.rs`、`ui/lib/account/account-switch.mjs`、`ui/parts/other-account-choice.mjs`。
 
-「暫時不登入」是登入還沒驗證好之前的保險，之後可以移除；選擇之後在設定「帳號」的登入區仍顯示「尚未登入」與登入鈕，登入後記號自動清掉。
+「暫時不登入」是登入還沒驗證好之前的保險，之後可以移除；選擇之後在設定「個人」頁的登入區仍顯示「尚未登入」與登入鈕，登入後記號自動清掉。
 
 ### 為什麼用本機回送位址（127.0.0.1），不用自訂網址協定
 
@@ -110,7 +110,7 @@ Site URL 不用改。Google 與 GitHub 的授權回呼網址仍是 Supabase 提�
 
    函式會：找到該 email 的帳號 → 若它剛才自動建的空租戶底下沒有任何節點就刪掉（有節點就拒絕，回 `user_has_nodes`）→ 把舊租戶的 `owner_user` 設成此帳號 → 把舊租戶底下 `owner_user` 為空的節點全部掛到此帳號。回傳 `{"ok":true,"nodes_claimed":N}`。
    其他錯誤：`user_not_found`（email 沒登入過）、`tenant_owned`（舊租戶已經被別的帳號認領）。
-3. 重開 ASN（已登入就會在背景自動綁定），設定 → 帳號，應該看到「這台電腦已連到你的帳號，帳號底下共有 16 台電腦」。
+3. 重開 ASN（已登入就會在背景自動綁定），設定 → 個人，應該看到「這台電腦已連到你的帳號，帳號底下共有 16 台電腦」。
 4. 認領前，舊租戶的節點在別的帳號登入時，自動綁定會得到 `tenant_not_yours`，這台電腦照常使用但不會綁上，這是刻意的：避免舊租戶被不相干的人認領。認領之後，已登入的舊電腦下次啟動會自動綁上。
 
 ### 後端動作
@@ -136,7 +136,7 @@ Site URL 不用改。Google 與 GitHub 的授權回呼網址仍是 Supabase 提�
 
 ### 設定頁
 
-設定 → 「帳號」分類最上面的「登入狀態」區塊（獨立於另一位開發者正在改的「Claude 帳號」）：
+設定 → 「個人」頁的登入狀態（AI 工具的帳號在另一頁「帳號」）：
 - 未登入：顯示「尚未登入」與兩個登入鈕（登入完成後自動綁定這台電腦）。
 - 已登入：只留已登入的 email 與「登出」；這台還沒綁到帳號時多一行小字提示（見上）。**沒有**「把這台電腦連到我的帳號」按鈕。
 
@@ -217,7 +217,7 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
 - 網頁節點：`relay.nodes` 裡 `kind='web'`、`platform='web'`，`key_hash` 是 `web:` 開頭的佔位值（比對不到任何金鑰）；每個帳號最多 10 個有效的網頁節點，不佔真設備的名額。
 - 放行清單（`_shared/web_session.ts` 的 `WEB_ALLOWED_ACTIONS`）預設拒絕，不在清單內回 403 `web_forbidden`。守門測試要求每個動作在「放行」或「禁止」兩份清單之一明列，而且每個動作都要在級別對照表（`WEB_ACTION_LEVELS`）標一個級別，見下一節。
 - 網頁登入的憑證只能走網頁路線，在網頁路線之外一律 403 `web_forbidden`。
-- 跨來源許可只給網頁版的網域（Edge 設定 `ASN_WEB_ORIGINS`，逗號分隔；沒設就是空，誰都不給）；預檢請求在所有驗證之前處理。網頁分支只在 Origin 是設定的網域時啟用，沒設網域或 Origin 不在清單裡，帶 `x-asn-web` 一律 403。
+- 跨來源許可只給網頁版的網域（Edge 設定 `ASN_WEB_ORIGINS`，逗號分隔）與 LINE 入口的網域（`ASN_LIFF_ORIGINS`，要同時設 `ASN_LINE_LOGIN_CHANNEL_ID` 才算）；兩邊都沒設就誰都不給；預檢請求在所有驗證之前處理。網頁分支只在 Origin 是設定的網域時啟用，沒設網域或 Origin 不在清單裡，帶 `x-asn-web` 一律 403。
 - 登出紀錄保留 90 天供稽核，之後刪除（每天由排程清理；網頁節點本身留著，信件掛在上面）。
 - 動作：`web_sessions_list`（登入清單）、`web_logout`（只登出自己這一筆）、`web_logout_node`（從清單登出指定的一筆，本文 `{ node }`，只能是自己帳號的，別人的回 404）、`web_logout_all`（登出這個帳號所有網頁）。新的瀏覽器第一次登入，寄一封通知信給本人（`notice:web_login`）。
 - 登入的一生（#4376）：下面幾種情況那筆登入就失效，之後那個憑證打任何動作都回 401，同帳號其他沒被登出的網頁照常可用。
@@ -228,7 +228,7 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
   - 登出全部：`web_logout_all`、`device_web_logout_all`。
   - 失效時網頁節點一併撤銷，常駐層開著時也關掉它的連線（見 [BACKEND.md](BACKEND.md) 的「常駐層：推下行與撤銷連線」）。取代、閒置、單一登出各留一筆 `account_events`（`web_logout`，detail 記原因 replaced／idle／max_age／one、筆數與節點）；登出全部照舊記 `web_logout_all`，只記筆數。
 - 電腦與手機的設備頁（一般路線：節點金鑰加本人簽章 `x-asn-user`）：`device_web_sessions`（清單）、`device_web_logout`（本文 `{ node }`，登出一筆）、`device_web_logout_all`（登出全部，不看本文）。後台函式 `asn_relay_device_web_logout(使用者, 送請求的節點, 節點, 是否全部)`：登出一筆要給節點、是否全部為否；登出全部不給節點、是否全部為是，兩者對不上回 bad_request，不會把登出一筆當成登出全部。送請求的節點必須是本人的、不是網頁節點，不然回 403 `not_owner`；網頁打這三個動作一律 403，網頁的憑證拿來當一般路線的簽章也一律 403。
-- 這筆網頁登入還有效嗎：`asn_relay_web_session_valid(session_id)`（沒登出、網頁節點沒撤銷、沒閒置才算有效），給 #4391 的允許表判斷進行中的允許還有沒有效。它只看 session_id，不看是誰的；呼叫端要自己確認這筆登入屬於那個使用者。
+- 這筆網頁登入還有效嗎：`asn_relay_web_session_valid(session_id)`（沒登出、網頁節點沒撤銷、沒閒置才算有效），常駐連線往下送信時（`asn_relay_link_take`）用它挑還有效的網頁登入，失效的不送（丁版不做手機允許）。它只看 session_id，不看是誰的；呼叫端要自己確認這筆登入屬於那個使用者。
 - 收信：網頁走獨立路線，不進「在線 ASN」的分送名單；開著網頁不改變手機與電腦的收信與推播。網頁不收登入（含夥伴要重新登入）、等待確認、換班接手在等、轉交被擋、設備金鑰、看畫面、新設備這幾類通知（清單以後台的 `relay.web_denied_notice` 為準）。
 
 ### 主控動作四級（#4377，規格在 #4373 第 2.3、2.4 節）
@@ -256,7 +256,7 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
 - 母單沒點名、依預設歸 D 的動作：`account_bootstrap`、`account_notice_prefs`（通知偏好，讀寫同一個動作）、`account_flags`、`set_partner_avatar`（電腦用節點金鑰改夥伴頭像）、`acct_roster`、`cloud_node_list`、`cloud_channel_list`、`usage_list`、`usage_report`、`chat_note`、`invite`、`leave`、`jev_pair`、`presence_token`、`report`、`report_get`、`roster`、`attach_sweep`（清理過期附件的運維動作）、`group_upgrade`、`room_create`、`room_add`、`room_remove`、`room_pin_set`、`room_confirm_request`、`room_confirm_status`、`room_card_use`（AI 扣問話的人對它的卡，問的人不是這個 AI 的主人就扣，#5897）、`room_card_request`（AI 請受邀者送出執行卡，#5905）。之後要開放其中一個，先改級別。
 - `account_settings` 一個動作讀寫都做，讀取算 A，寫入待定（第 9 項）。#4384 的做法：動作列 A 級放行，網頁路線帶 `ai_wake_limit`、`other_account_auto`、`web_idle_minutes` 任一寫入欄位，就在進帳號處理之前回 403 `web_forbidden`（欄位清單是 `_shared/web_session.ts` 的 `WEB_READ_ONLY_FIELDS`）；第 9 項決定開寫入時，刪掉那一關。`account_chat_pins`、`account_device_prefs` 寫入的只是自己的釘選與排序，別人看不到，所以整個動作照第 9 項建議定 A；改頭像、視窗名、設備名別人看得到，才待定（帳號名稱 `account_name` 已於 #5711 放行為 A 級）。
 - `link_token`（常駐層連線用的短效憑證，#6787）原本歸 D，#6214 網頁接上常駐層時改成 B：照「發出憑證」那條分級原則，不列 A。網頁路線多一道旗標：後台環境變數 `ASN_LINK_WEB` 恰好是 `1`、而且簽憑證的機密有設、這個帳號的 `link_push` 也開了（#6216），才發給網頁；沒開照舊回 403 `web_forbidden`。憑證裡的帳號與節點只取自這筆網頁登入查到的節點，不看請求本文；登出、閒置、滿 14 天的登入在閘道就回 401，領不到。同類的 `presence_token` 沒有一起開。
-- 丁版沒有手機允許。被偷的網頁登入靠閒置自動登出（本人選）、總時長 14 天上限、手機與電腦的設備頁看得到並一鍵登出來收（#4391、#5665、#4396）。B、C 級仍分開標，方便之後要對哪一類加限制時找得到。
+- 丁版沒有手機允許。被偷的網頁登入靠閒置鎖住畫面（本人選）、總時長 14 天上限、手機與電腦的設備頁看得到並一鍵登出來收（#4391、#5665、#4396）。B、C 級仍分開標，方便之後要對哪一類加限制時找得到。
 - 守門（`supabase/functions/_shared/web_session_test.ts`）：
   - 分派的動作從 `relay/index.ts`、`_shared/rooms.ts`、`_shared/web_session.ts` 自動收集，認得三種寫法：`大寫集合.has(action)`、`action === 常數`（或 `!==`）、`action === "字面"`（或 `!==`）；`rooms.ts` 是靠 `room_` 前綴分派，裡面所有 `"room_…"` 字面都算。
   - 其他寫法（`switch (action)`、`"x" === action`、`.includes(action)`、`==`、`room_` 以外的 `startsWith`、小寫變數的 `.has(action)`）守門直接紅，免得新動作漏掉級別。`index.ts` 寫到的每個 `*_ACTIONS` 集合，成員都要被收到。
