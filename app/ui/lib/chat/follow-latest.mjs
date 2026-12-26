@@ -39,8 +39,10 @@ export function latestCorrectionStep(state, sample) {
   return { done: false, reason: 'correct', top: sample.targetTop, state: next }
 }
 
+const sizeOf = el => `${el.clientWidth}x${el.clientHeight}`
+
 export function useFollowLatest(msgsEl) {
-  let pinned = true, lastTop = 0, correctionGen = 0
+  let pinned = true, atEnd = true, lastTop = 0, correctionGen = 0, size = ''
   const missed = ref(false)
   const askSeen = ref(false)
   const showLatest = computed(() => missed.value && !askSeen.value)
@@ -94,9 +96,22 @@ export function useFollowLatest(msgsEl) {
     noteAsk()
     const el = msgsEl.value
     if (!el || !el.clientHeight) return
-    if (el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_SLACK) { pinned = true; missed.value = false }
+    if (size && sizeOf(el) !== size) return noteSize()
+    atEnd = el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_SLACK
+    if (atEnd) { pinned = true; missed.value = false }
     else if (el.scrollTop < lastTop) { pinned = false; correctionGen++ }
     lastTop = el.scrollTop
+  }
+
+  const noteSize = () => {
+    const el = msgsEl.value
+    if (!el || !el.clientHeight) return
+    const changed = size && sizeOf(el) !== size
+    size = sizeOf(el)
+    if (!changed || !pinned || !atEnd) return
+    el.scrollTop = el.scrollHeight
+    lastTop = el.scrollTop
+    if (!askAt()) void goLatest()
   }
 
   const holdRow = (next, prev) => {
@@ -131,5 +146,5 @@ export function useFollowLatest(msgsEl) {
 
   const atLatest = () => pinned
 
-  return { showLatest, goLatest, followTail, atLatest, noteAsk, noteScroll, onLog }
+  return { showLatest, goLatest, followTail, atLatest, noteAsk, noteScroll, noteSize, onLog }
 }
