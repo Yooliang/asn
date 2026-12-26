@@ -20,7 +20,16 @@ pub fn label_drops(c: char) -> bool {
         || matches!(c, '\u{061C}' | '\u{200B}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
 }
 
-/// ASN 自己的暱稱上限（和夥伴名字上限是兩回事）
+pub fn visible_name(raw: &str) -> String {
+    let kept: String = raw.chars().filter(|c| "「」『』[]【】".contains(*c) || !label_drops(*c)).collect();
+    if seen().is_match(&kept) { kept.trim().to_string() } else { String::new() }
+}
+
+fn seen() -> &'static regex::Regex {
+    static SEEN: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    SEEN.get_or_init(|| regex::Regex::new(r"[^\p{Cc}\p{Cf}\p{Z}\p{M}\u{115f}\u{1160}\u{2800}\u{3164}\u{ffa0}]").expect("固定的正規式"))
+}
+
 pub const NAME_MAX_CHARS: usize = 40;
 pub const OLD_MAX: usize = 5;
 pub const OLD_KEEP_MS: u64 = 7 * 24 * 3600 * 1000;
@@ -135,6 +144,20 @@ pub fn align_with_backend(local: &str, custom: bool, backend: &str, backend_ok: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn 看不見的字_拿掉後是空的就當沒有_跟畫面和後台同一組() {
+        let probes: serde_json::Value = serde_json::from_str(include_str!("../../../../supabase/functions/_shared/visible_name_cases.json")).unwrap();
+        for n in probes["blank"].as_array().unwrap() {
+            assert_eq!(visible_name(n.as_str().unwrap()), "", "{n}");
+        }
+        for n in probes["same"].as_array().unwrap() {
+            assert_eq!(visible_name(n.as_str().unwrap()), n.as_str().unwrap());
+        }
+        for pair in probes["cleaned"].as_array().unwrap() {
+            assert_eq!(visible_name(pair[0].as_str().unwrap()), pair[1].as_str().unwrap());
+        }
+    }
     use serde_json::json;
 
     const DAY: u64 = 24 * 3600 * 1000;

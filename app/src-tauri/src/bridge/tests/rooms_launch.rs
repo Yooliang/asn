@@ -1244,7 +1244,7 @@ async fn 遠端開_pi_走視窗啟動_不排佇列_沒出現時提示講_pi_的�
     let cwd = g.proj.path().to_path_buf();
     g.h.fr.st.lock().unwrap().launches.push(lreq(1, "小皮", &cwd, json!({"profile": "pi"})));
     g.h.core.pull("bell", T0).await;
-    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    wait_until(|| !results(&g.h).is_empty()).await;
     assert_eq!(results(&g.h)[0]["detail"], launcher::PI_HINT);
 }
 

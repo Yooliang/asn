@@ -3,6 +3,7 @@ import { makeGroupActApi } from '../core/tauri.mjs'
 import { agoText } from '../account/cloud-invite.mjs'
 import { initial } from '../chat/text.mjs'
 import { GROUP_FAIL_TEXT, groupErrorText } from './groups.mjs'
+import { visibleName } from '../partner/partner-name.mjs'
 
 export const COLLAB_TEXT = Object.freeze({
   defaultsTitle: '別人用你的 AI：預設可用額度',
@@ -48,7 +49,7 @@ export function emptyText(kinds) {
 }
 
 export function emptyRowView(r, now = Date.now(), i = 0) {
-  const name = typeof r?.name === 'string' && r.name ? r.name : '朋友'
+  const name = visibleName(r?.name) || '朋友'
   const ai = typeof r?.ai_name === 'string' && r.ai_name ? r.ai_name : 'AI'
   const ago = r?.empty_at ? agoText(r.empty_at, now) : ''
   return {
@@ -141,7 +142,7 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
   }
 
   const foundRows = people => people.flatMap(h => (Array.isArray(h?.cards) ? h.cards : []).map(c => {
-    const name = typeof h.name === 'string' && h.name ? h.name : '朋友'
+    const name = visibleName(h.name) || '朋友'
     const ai = typeof c?.ai_name === 'string' && c.ai_name ? c.ai_name : 'AI'
     return {
       key: `${c.member}|${c.partner_id}`,

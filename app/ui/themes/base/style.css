@@ -213,6 +213,7 @@ textarea,input{user-select:text;-webkit-user-select:text}
 .m-body.md-on th,.m-body.md-on td{border:1px solid;padding:3px var(--sp-2);text-align:left;white-space:nowrap}
 .m-body.md-on th{font-weight:700}
 .m-body.md-on .al-c{text-align:center}.m-body.md-on .al-r{text-align:right}
+.m-body.md-on a{unicode-bidi:isolate}
 .m-body.md-on a,.m-body.md-on .msg-ref{text-decoration:underline;overflow-wrap:anywhere;cursor:pointer}
 .m-body.md-on .msg-ref{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;border-radius:3px}
 .m-body.md-on .msg-ref:focus-visible{outline:2px solid;outline-offset:1px}

@@ -116,6 +116,7 @@ test('#4409 不需登入看邀請：不帶登入憑證，回有效與否、邀�
   assert.deepEqual(await r.login.invitePreview(CODE), { ok: true, valid: true, inviter: '阿明', room: '案子' })
   assert.deepEqual(r.srv.seen[0], { action: LIFF_PREVIEW_ACTION, body: { code: CODE }, auth: null })
   assert.deepEqual(await rig({ preview: { valid: false } }).login.invitePreview(CODE), { ok: true, valid: false, inviter: '', room: '' })
+  assert.deepEqual(await rig({ preview: { valid: true, inviter_name: '\u200b', room_name: '案\u202e子' } }).login.invitePreview(CODE), { ok: true, valid: true, inviter: '', room: '案子' })
   assert.deepEqual(await rig({ previewStatus: 429 }).login.invitePreview(CODE), { ok: false, reason: 'busy' })
   assert.deepEqual(await rig({ preview: { inviter_name: '阿明' } }).login.invitePreview(CODE), { ok: false, reason: 'unusable' })
   const off = createLiffLogin({ sdk: fakeSdk(), liffId: 'x', base: BASE, session: fakeSession(), fetchFn: async () => { throw new TypeError('net') }, log: quiet })

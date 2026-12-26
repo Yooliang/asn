@@ -23,6 +23,7 @@ on:
       - 'supabase/functions/_shared/groups.ts'
       - 'supabase/functions/_shared/login_domains.json'
       - 'supabase/functions/_shared/login_link_cases.json'
+      - 'supabase/functions/_shared/visible_name_cases.json'
       - 'supabase/functions/_shared/reserved_sender_cases.json'
       - 'supabase/functions/_shared/term_view_contract.json'
       - 'supabase/functions/_shared/waiting_notice.ts'

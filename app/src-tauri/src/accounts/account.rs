@@ -431,9 +431,8 @@ pub async fn auth_account_info(app: State<'_, App>, auth: State<'_, AuthState>) 
     })
 }
 
-/// 帳號名稱（所有設備共用的「我的名字」）：去頭尾空白、1～40 字、不含控制字元；與後台 asn_account_name 的規則一致
 pub fn clean_account_name(raw: &str) -> Result<String, String> {
-    let n = raw.trim().to_string();
+    let n = crate::names::visible_name(raw);
     if n.is_empty() {
         return Err("名字不能是空的".into());
     }

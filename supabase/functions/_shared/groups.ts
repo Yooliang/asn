@@ -10,6 +10,7 @@ import { hasControl } from "./control_chars.ts";
 import { NODE_ID_RE as NODE_ID, ROOM_ID_RE as ROOM_ID, UUID_RE as UUID } from "./id_format.ts";
 import { liffOrigins } from "./liff_login.ts";
 import { PARTNER_ID_RE } from "./partner_name.ts";
+import { visibleName } from "./visible_name.ts";
 import { ASK_CARDS_DEFAULT, CARDS_MAX, EXEC_CARDS_DEFAULT, withCardDefaults } from "./card_quota.ts";
 import { replySeq } from "./rooms.ts";
 
@@ -226,7 +227,7 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
 
   switch (action) {
     case "group_create": {
-      const name = typeof b.name === "string" ? b.name.trim() : "";
+      const name = visibleName(b.name);
       const ai = b.ai === undefined ? [] : keyList(b.ai, 20);
       if (badGroupName(name) || ai === null || (b.id !== undefined && !newGroupId(b.id))) return groupFail("bad_request");
       return await run("asn_relay_group_create", { ...base, p_name: name, p_ai: ai, ...(b.id === undefined ? {} : { p_id: b.id }) });
@@ -289,7 +290,7 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
       const agent = b.agent === undefined || b.agent === null || b.agent === "" ? null : b.agent;
       const extra = keyList(b.extra, 10);
       const seed = clampSeed(b.seed);
-      const name = b.name === undefined || b.name === null ? null : typeof b.name === "string" ? b.name.trim() || null : false;
+      const name = b.name === undefined || b.name === null ? null : typeof b.name === "string" ? visibleName(b.name) || null : false;
       if (typeof node !== "string" || !NODE_ID.test(node) || (agent !== null && (typeof agent !== "string" || agent.length > 60 || agent.includes("~")))
         || !extra || extra.length < 1 || seed === null || name === false || (typeof name === "string" && badGroupName(name))) {
         return groupFail("bad_request");
@@ -299,7 +300,7 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
     }
     case "group_rename": {
       const r = room(b.room);
-      const name = typeof b.name === "string" ? b.name.trim() : "";
+      const name = visibleName(b.name);
       if (!r || badGroupName(name)) return groupFail("bad_request");
       return posted(await run("asn_relay_group_rename", { ...base, p_room: r, p_title: name }), r);
     }
