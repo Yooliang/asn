@@ -592,8 +592,10 @@ export class AsnCore {
     this.emit('state')
   }
 
-  setViewBase(n) {
+  setViewBase(n, reading = '') {
     if (this.viewBase === n) return
+    const extra = this.viewBase + (this.olderExtra.get(reading) ?? 0) - n
+    if (reading && extra > 0) this.olderExtra.set(reading, extra); else this.olderExtra.delete(reading)
     this.viewBase = n
     for (const id of [...this.logs.keys()]) this.emit('log', id)
   }
