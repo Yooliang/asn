@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
 mod agy_steps_it; mod rename_3951_it;
 mod reply_id_it; mod half_done_it; mod long_reply_it;
-mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it;
+mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it;
 fn now() -> u64 {
     crate::heartbeat::now_ms()
 }
