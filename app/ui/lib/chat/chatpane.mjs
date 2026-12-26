@@ -13,6 +13,7 @@ import { FILE_ACCEPT, formatBytes, photoTitle } from '../photo/photo.mjs'
 import { useGrid } from '../photo/photo-inline.mjs'
 import { AttActions } from '../photo/att-actions.mjs'
 import { AttPhoto } from '../photo/att-photo.mjs'
+import { UNSENT_ACTS, UNSENT_TEXT } from './unsent.mjs'
 import { AttPending } from '../photo/att-pending.mjs'
 import { Annotator } from '../photo/annotator.mjs'
 import { ActionBar } from './actionbar.mjs'
@@ -57,7 +58,7 @@ export const ChatPane = {
   name: 'ChatPane',
   components: { ...UI_KIT, UsageBar, Annotator, ActionBar, CallView, ConfirmCards, AsnCardSubmit, AsnAvatar, AsnAskBox, AsnHandoverCard, TermView, RemoteView, RemoteInput, AttActions, AttPhoto, AttPending, OpenWaitPane, TermKeyArea, VoiceScreen, MsgMenu, LineIcon },
   props: { ...CHATPANE_PROPS, ...PANE_MENU_PROPS, askBox: { type: Object, default: null }, askBody: { type: Object, default: null }, handover: { type: Function, default: null }, handoverBusy: { type: Boolean, default: false } },
-  emits: ['send', 'nudge', 'toggle-dp', 'attach', 'call-state', 'group-decide', 'group-card-submit', 'group-card-skip', 'group-menu', 'room-retry', 'remote-started', 'remote-ended', 'back', 'op-hold', 'op-release', 'usage-open', 'urls-open', 'bar-record', 'viewed-stop', 'ask-open', 'viewer'],
+  emits: ['send', 'nudge', 'toggle-dp', 'attach', 'call-state', 'group-decide', 'group-card-submit', 'group-card-skip', 'group-menu', 'room-retry', 'unsent', 'remote-started', 'remote-ended', 'back', 'op-hold', 'op-release', 'usage-open', 'urls-open', 'bar-record', 'viewed-stop', 'ask-open', 'viewer'],
   setup(props, { emit }) {
     const { bar, say, tell, untell, barMsg, fid } = usePaneBar({ props, emit })
     const {
@@ -99,7 +100,11 @@ export const ChatPane = {
       getKeep,setKeep, setHoldUntil, shotOk, viewer, stepViewer, closeViewer, tell, untell, fid, send
     })
     useComposeBack({ props, plusOpen, pickerOpen })
-    const paneMenu = usePaneMenu({ props, draft, replying, composeEl, isRoom, canReply, startReply, copyMsg, shownBody, bodyHtml, lay, isLine, tell })
+    const onUnsent = (m, key) => {
+      if (key === 'edit') { restoreDraft(shownBody(m).text); void nextTick(() => composeEl.value?.focus()) }
+      emit('unsent', m.n, key === 'edit' ? 'remove' : key)
+    }
+    const paneMenu = { ...usePaneMenu({ props, draft, replying, composeEl, isRoom, canReply, startReply, copyMsg, shownBody, bodyHtml, lay, isLine, tell }), UNSENT_ACTS, UNSENT_TEXT, onUnsent }
     const canJump = m => !!(isRoom.value && props.openMember && m && m.k === 'them' && m.fk)
     const jumpLabel = m => `開啟和 ${plain(m.who || props.friend?.nick || '')} 的對話`
     function jumpMember(key) {
