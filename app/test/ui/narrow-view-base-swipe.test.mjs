@@ -72,7 +72,7 @@ test('接線（靜態）：窄版才改範圍；對話窗的記錄走 paneViewOf
   const read = f => fs.readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8')
   assert.match(read('pages/list/use-devices-voice.mjs'), /watch\(paneOnly, only => core\.setViewBase\(only !== '' \? NARROW_VIEW_BASE : VIEW_BASE\), \{ immediate: true \}\)/)
   assert.match(read('pages/list/core-roster.mjs'), /const l = room \|\| id === NOTICE_ID \? wide : core\.paneViewOf\(id\)/, '群組與通知頁讀整批，只有一般對話窗縮')
-  assert.match(read('pages/list/core-roster.mjs'), /wideLogs\[id\] = wide; emit\('asn:log', \{ id, log: wide \}\)/, '分開模式的對話視窗與看大圖拿整批')
+  assert.match(read('pages/list/core-roster.mjs'), /wideLogs\[id\] = wide; emit\('asn:log', \{ id, log: \[\.\.\.wide, \.\.\.left\] \}\)/, '分開模式的對話視窗與看大圖拿整批')
   assert.match(read('pages/list/list.html'), /:photo-log="wideLogs\[t\.id\]"/)
   assert.match(read('pages/list/core-roster.mjs'), /logOf: id => core\.viewOf\(id\) \?\? \[\]/)
   assert.match(read('pages/list/use-tabs-prefs.mjs'), /lastWordsAt\(core\.viewOf\(f\.id\) \?\? \[\]\)/)

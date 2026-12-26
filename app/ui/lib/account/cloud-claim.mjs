@@ -65,7 +65,7 @@ export const emptyBoxes = () => Array(CODE_LEN).fill('')
 
 export const codeChars = text => [...String(text ?? '').toUpperCase()].filter(c => CODE_CHAR.test(c))
 
-const CODE_IN_TEXT = /(?<![A-Z0-9])([A-HJ-NP-Z2-9]{4})[ \t]*[-‐‑–—－][ \t]*([A-HJ-NP-Z2-9]{4})(?![A-Z0-9])/
+const CODE_IN_TEXT = /(?:^|[^A-Z0-9])([A-HJ-NP-Z2-9]{4})[ \t]*[-‐‑–—－][ \t]*([A-HJ-NP-Z2-9]{4})(?![A-Z0-9])/
 
 export function codeOfText(text) {
   const m = CODE_IN_TEXT.exec(String(text ?? '').toUpperCase())

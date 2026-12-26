@@ -19,6 +19,8 @@ globalThis.__TAURI__ = { core: { invoke: async cmd => (cmd === 'startup_info' ? 
 
 const menu = await import('../../ui/pages/list/buddy-menu.mjs')
 const { INVITE_GUEST_WHY } = await import('../../ui/lib/rooms/groups.mjs')
+const { PROJECT_MOVE_LABEL } = await import('../../ui/lib/roster/project-menu.mjs')
+const { isProjectChat } = await import('../../ui/lib/roster/projects.mjs')
 const html = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8')
 const template = /<ul class="[^"]*room-menu" v-if="roomMenu"[\s\S]*?<\/ul>/.exec(html)[0]
 
@@ -26,7 +28,7 @@ async function openFor(room) {
   const picked = []
   const root = win.document.createElement('div')
   win.document.body.append(root)
-  const app = Vue.createApp({ template, setup: () => ({ ...menu, roomMenuPick: k => picked.push(k) }) })
+  const app = Vue.createApp({ template, setup: () => ({ ...menu, isProjectChat, PROJECT_MOVE_LABEL, roomMenuPick: k => picked.push(k) }) })
   app.mount(root)
   await menu.openRoomMenu(room, { clientX: 5, clientY: 5 })
   await Vue.nextTick()

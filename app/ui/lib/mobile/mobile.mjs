@@ -11,6 +11,9 @@ import { SWIPE_BLOCK_BASE } from '../core/swipe-pager.mjs'
 import { OPEN_FAIL_TEXT, exportFailText } from './mobile-saved.mjs'
 import { cutText } from '../core/value.mjs'
 import { DEFAULT_VIBRATE_PREFS } from '../notice/notify-plan.mjs'
+import { markdownPlainText } from '../chat/markdown.mjs'
+import { fromAi } from '../chat/text.mjs'
+import { withoutQuote } from '../chat/reply-quote.mjs'
 
 export const TABS = ['list', 'chats', 'me', 'notice']
 export const TAB_LABEL = { chats: '對話', list: '夥伴', notice: NOTICE_LABEL, me: '設定' }
@@ -43,7 +46,7 @@ export function lastWordsAt(log) {
   for (let i = (log?.length ?? 0) - 1; i >= 0; i--) {
     const m = log[i]
     if (m?.k !== 'them') continue
-    const t = String(m.text ?? '').replace(/\s+/g, ' ').trim()
+    const t = markdownPlainText(withoutQuote(m.text), { ai: fromAi(m) })
     if (t) return { text: cutText(t, LAST_WORDS_MAX), at: m.t || 0 }
     if (Array.isArray(m.photos) && m.photos.length) return { text: noticeOf(m.photos), at: m.t || 0 }
   }

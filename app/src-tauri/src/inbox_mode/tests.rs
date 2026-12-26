@@ -217,6 +217,7 @@ pub(super) fn cfg_for(dir: &Path, name: &str) -> InboxCfg {
         dir: dir.to_path_buf(),
         sessions_dir: dir.join("沒有sessions").into(),
         status_dir: dir.join("沒有status"),
+        inflow: Default::default(),
         poll_ms: 80,
         roster_ms: 10_000,
         backoff_ms: vec![30, 60],

@@ -91,3 +91,11 @@ test('#7800 換行處是空白時留在上一行；畫的時候給最大寬度�
   assert.deepEqual(r.drawn.map(d => d.t), ['電'.repeat(20), '量'])
   for (const d of r.drawn) assert.equal(d.room, W - d.x)
 })
+
+test('#7906 合成的表情碰到換行：整個放到下一行，不拆成兩半', () => {
+  for (const face of ['👨‍👩‍👧‍👦', '👍🏽', '🇹🇼', 'é']) for (let maxW = 1; maxW <= 12; maxW++) {
+    const rows = wrapText(`甲${face}乙${face}`, maxW, t => [...t].length).split('\n')
+    assert.equal(rows.join(''), `甲${face}乙${face}`)
+    for (const row of rows) assert.doesNotMatch(row.replaceAll(face, ''), /[^甲乙]/u, `${face} 寬 ${maxW}`)
+  }
+})

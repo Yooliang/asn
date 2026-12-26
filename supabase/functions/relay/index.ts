@@ -301,6 +301,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     if (w) {
       if (w.dropLink) await dropWebLink(web.me.tenant_id, w.dropLink);
       for (const t of w.bellTopics) await ring(t);
+      if (w.notice) await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, { me: web.me, notice: w.notice });
       return json(w.status, w.body);
     }
   } else {
