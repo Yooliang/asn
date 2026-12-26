@@ -13,7 +13,7 @@ const lostText = names => {
 }
 
 export const saveFailText = ({ web = false, desk = false, names = ['me'], held = false } = {}) => {
-  if (held) return `${desk ? '設定檔被別的程式占用' : '設定檔暫時讀不到'}，還沒存起來。先不要關 ASN，${desk ? '檔案放開後' : '讀得到之後'}會自己存好。`
+  if (held) return `改的設定還沒存起來，檔案${desk ? '被別的程式占用' : '暫時讀不到'}。先不要關 ASN，${desk ? '放開' : '讀得到之'}後會自己存好。`
   const [where, what] = web ? ['網頁版', '空間'] : desk ? ['這台電腦', '硬碟'] : ['這支手機', '空間']
   return `${where}存不進去，可能是${what}滿了。${lostText(names)}；清出空間後會自己存好。`
 }

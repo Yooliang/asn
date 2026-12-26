@@ -71,7 +71,7 @@ test('#7227 設定檔一直被別的程式占用：上方說還沒存起來，�
   w.prefs.skin = 'flat'
   w.saveMe()
   await w.c.run(10_000)
-  assert.match(w.text(), /設定檔被別的程式占用，還沒存起來/)
+  assert.match(w.text(), /改的設定還沒存起來，檔案被別的程式占用/)
   assert.doesNotMatch(w.text(), /滿/)
   assert.deepEqual(w.file(), SAVED)
   w.disk.me_err = null
@@ -168,15 +168,15 @@ test('#7227 設定檔被占用、對話碰到硬碟滿了：先說硬碟滿了�
   assert.match(w.text(), /硬碟滿了。改的設定[^；]*對話/)
   w.disk.chats_err = null
   await w.saveChats()
-  assert.match(w.text(), /設定檔被別的程式占用/)
+  assert.match(w.text(), /檔案被別的程式占用/)
 })
 
 test('#7227 頂端那一行說得出占用；手機和網頁不說「別的程式占用」', () => {
   const host = createBannerHost({ log: m => assert.fail(m) })
   const { notify } = createNotify({ sinks: { A: bannerSink(host) } })
   notify('store_failed', { text: saveFailText({ desk: true, held: true }) }, { onAction() {} })
-  assert.match(host.current().text, /設定檔被別的程式占用/)
-  for (const o of [{}, { web: true }]) assert.match(saveFailText({ ...o, held: true }), /^設定檔暫時讀不到，還沒存起來/)
+  assert.match(host.current().text, /檔案被別的程式占用/)
+  for (const o of [{}, { web: true }]) assert.match(saveFailText({ ...o, held: true }), /^改的設定還沒存起來，檔案暫時讀不到/)
   const src = readFileSync(new URL('../../ui/pages/list/list.js', import.meta.url), 'utf8')
   assert.match(src, /bindBanner\(watch, 'store_failed'[^\n]*names: saveHealth\.st\.names, held: saveHealth\.st\.held/)
 })

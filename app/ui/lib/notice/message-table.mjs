@@ -290,7 +290,7 @@ export const MESSAGES = Object.freeze([
     adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
     level: 'warn', priority: P.saveFail, seconds: 0,
     text: '{text}', slots: { text: '白話' }, action: SAVE_FAIL_ACTION, actionBusy: SAVE_FAIL_ACTION_BUSY,
-    when: '設定或對話存不進這台設備（硬碟滿了、資料夾不能寫、設定檔被別的程式占用），5 秒後再存一次還是不行；之後每 30 秒自己再存，存成就撤回',
+    when: '設定或對話存不進這台設備（硬碟滿了、資料夾不能寫、檔案被別的程式占用），5 秒後再存一次還是不行；之後每 30 秒自己再存，存成就撤回',
   }),
   Object.freeze({
     key: 'web_bell_down',
