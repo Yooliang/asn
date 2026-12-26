@@ -33,7 +33,7 @@ function server({ pin = null } = {}) {
 
 function tab(srv, { storage = box(), clock = { t: 1e12 }, signedIn = true, search = '', sess = box() } = {}) {
   const heard = {}, waits = []
-  const w = { storage, clock, sess, reloads: 0 }
+  const w = { storage, clock, sess, reloads: 0, cleared: 0 }
   const now = () => clock.t
   const store = createCredentialStore({ storage, now })
   if (signedIn && !storage.getItem(CREDENTIAL_KEY)) store.save({ access: 'a.b.c', refresh: 'r', expiresAt: clock.t + 1000 * HOUR })
@@ -42,7 +42,7 @@ function tab(srv, { storage = box(), clock = { t: 1e12 }, signedIn = true, searc
   const idle = createIdleWatch({ session, storage, now, timers, win: { addEventListener: (e, fn) => { (heard[e] ??= []).push(fn) } }, log: () => {} })
   let login = null
   const backend = createBackend({ base: 'https://x.test', session, log: () => {}, fetchFn: srv.fetch, prepare: async action => { await idle.check(); await login.prepare(action) }, onSignedOut: () => login.expireFromBackend(), onPin: d => login.pinFromBackend(d) })
-  login = createWebLogin({ session, store, base: 'https://x.test', anon: 'k', fetchFn: async () => json({ access_token: 'n.e.w', refresh_token: 'r', expires_in: 3600 }), page: { session: sess, search: () => search, clean: () => {}, reload: () => { w.reloads++ }, cover: () => { w.covered = (w.covered ?? 0) + 1 }, assign: url => { w.went = url }, origin: () => 'https://w.test', pathname: () => '/' }, backend, idle, locks: null, now, timers, log: () => {} })
+  login = createWebLogin({ session, store, base: 'https://x.test', anon: 'k', fetchFn: async () => json({ access_token: 'n.e.w', refresh_token: 'r', expires_in: 3600 }), page: { session: sess, search: () => search, clean: () => {}, reload: () => { w.reloads++ }, cover: () => { w.covered = (w.covered ?? 0) + 1 }, assign: url => { w.went = url }, origin: () => 'https://w.test', pathname: () => '/' }, backend, idle, locks: null, now, timers, log: () => {}, onLogout: () => { w.cleared++ } })
   idle.start({ readMinutes: async () => 240, lock: login.lock, opened: login.pinOpened })
   return Object.assign(w, {
     session, backend, login, idle, host: createWebHost({ backend, auth: login, storage }),
@@ -205,4 +205,14 @@ test('#7891 忘記 PIN：登入後隔太久，後台不收就退回輸入；改�
   assert.equal((await w.again({ sess: w.sess })).login.status().pin.kind, 'enter')
   await (await w.again({ sess: w.sess })).login.forgotPin(); const two = (await signBack(w, srv)).back; assert.equal(two.login.status().pin.kind, 'forgot')
   await two.host.invoke('auth_logout'); assert.equal((await signBack(w, srv)).back.login.status().pin.kind, 'enter')
+})
+
+test('#7891 打到一半的字：鎖住、輸入 PIN、忘記 PIN 都留著；停在 PIN 時按登出就清掉', async () => {
+  const srv = server({ pin: '482913' }), w = tab(srv); srv.open.add('a.b.c'); await w.boot()
+  await w.pass(5 * HOUR); assert.equal(w.session.signedIn(), false); assert.equal(w.cleared, 0)
+  const back = await w.again(); await back.login.openPin('482913'); assert.equal(back.cleared, 0)
+  await back.boot(); await back.pass(5 * HOUR)
+  const forgot = await w.again(); await forgot.login.forgotPin(); assert.equal(forgot.cleared, 0)
+  const v = tab(srv); srv.open.add('a.b.c'); await v.boot(); await v.pass(5 * HOUR)
+  const out = await v.again(); await out.login.logout(); assert.equal(out.cleared, 1); assert.equal(out.storage.getItem(CREDENTIAL_KEY), null)
 })

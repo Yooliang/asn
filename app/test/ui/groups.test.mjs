@@ -124,7 +124,7 @@ test('附件：有外部成員的群組也能傳（0.1.111 起不再有 roomAtta
 test('主持人確認卡片：主持人才有同意／拒絕；非主持人只看狀態；待處理在前、已處理只留 3 則', () => {
   const c = (id, status, over = {}) => ({ id, short: id.slice(0, 8), kind: 'spend', kind_label: '花錢或付款', summary: `付款 ${id}`, status, requester_name: '財務', requester_owner: '牧陽', is_host: true, created_at: `2026-10-23T10:0${id.slice(-1)}:00Z`, ...over })
   const list = [c('aaaaaaa1', 'approved'), c('aaaaaaa2', 'pending'), c('aaaaaaa3', 'denied'), c('aaaaaaa4', 'expired'), c('aaaaaaa5', 'pending'), c('aaaaaaa6', 'approved'), { bad: true }, null]
-  const cards = confirmCards(list)
+  const cards = confirmCards(list, Date.parse('2026-10-23T10:10:00Z'))
   assert.deepEqual(cards.map(x => x.id), ['aaaaaaa5', 'aaaaaaa2', 'aaaaaaa6', 'aaaaaaa4', 'aaaaaaa3'])
   assert.ok(cards[0].canDecide && cards[1].canDecide && !cards[2].canDecide, '已處理的不能再按')
   assert.equal(cards[0].requester, '財務（牧陽）'); assert.equal(cards[0].kindLabel, '花錢或付款'); assert.equal(cards[0].statusText, '等待主持人確認')
@@ -132,6 +132,18 @@ test('主持人確認卡片：主持人才有同意／拒絕；非主持人只�
   assert.equal(guest[0].canDecide, false); assert.equal(guest[0].statusText, '等待主持人確認')
   assert.equal(pendingCount(list), 2)
   assert.deepEqual(confirmCards(null), [])
+})
+
+test('主持人確認卡片：決定過的 10 分鐘後收掉，沒人按而過期的多留一天，等著按的一直在', () => {
+  const T = Date.parse('2026-10-23T10:00:00Z')
+  const at = min => new Date(T + min * 60_000).toISOString()
+  const c = (id, status, over = {}) => ({ id, status, summary: id, is_host: true, created_at: at(0), ...over })
+  const list = [c('ok', 'approved', { decided_at: at(300) }), c('no', 'denied', { decided_at: at(300) }), c('late', 'expired'), c('wait', 'pending')]
+  const seen = min => confirmCards(list, T + min * 60_000).map(x => x.id)
+  assert.deepEqual(seen(309), ['wait', 'ok', 'no', 'late'])
+  assert.deepEqual(seen(310), ['wait', 'late'])
+  assert.deepEqual(seen(48 * 60 - 1), ['wait', 'late'])
+  assert.deepEqual(seen(48 * 60), ['wait'])
 })
 
 test('成員清單：真人在前；自己的 AI 可進出；只顯示標示，不顯示鍵；已在群裡的夥伴不再列為可帶進來', () => {

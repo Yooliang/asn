@@ -12,7 +12,7 @@ const settle = async () => { for (let i = 0; i < 12; i++) await new Promise(r =>
 
 function open({ storage = box(), clock = { t: 1e12 }, minutes = 240, signedIn = true, answer = async () => new Response('{}'), others = [] } = {}) {
   const heard = {}, asked = [], sess = box(), waits = []
-  const w = { storage, clock, minutes, reloads: 0, covered: 0, asked, sess }
+  const w = { storage, clock, minutes, reloads: 0, covered: 0, cleared: 0, asked, sess }
   const now = () => clock.t
   const store = createCredentialStore({ storage, now })
   if (signedIn) store.save({ access: 'a.b.c', refresh: 'r', expiresAt: clock.t + 1000 * HOUR })
@@ -22,7 +22,7 @@ function open({ storage = box(), clock = { t: 1e12 }, minutes = 240, signedIn = 
   const idle = createIdleWatch({ session, storage, now, timers, win, log: () => {} })
   let login = null
   const backend = createBackend({ base: 'https://x.test', session, log: () => {}, fetchFn: async url => { asked.push(new URL(url).searchParams.get('action')); return answer(url) }, prepare: async action => { await idle.check(); await login.prepare(action) }, onSignedOut: () => login.expireFromBackend() })
-  login = createWebLogin({ session, store, base: 'https://x.test', anon: 'k', page: { session: sess, search: () => '', reload: () => { w.reloads++ }, cover: () => { w.covered++ } }, backend, idle, locks: null, now, timers, log: () => {} })
+  login = createWebLogin({ session, store, base: 'https://x.test', anon: 'k', page: { session: sess, search: () => '', reload: () => { w.reloads++ }, cover: () => { w.covered++ } }, backend, idle, locks: null, now, timers, log: () => {}, onLogout: () => { w.cleared++ } })
   idle.start({ readMinutes: async () => { if (w.minutes instanceof Error) throw w.minutes; return w.minutes }, lock: login.lock })
   const fire = (e, ev = {}) => { for (const fn of heard[e] ?? []) fn(ev) }
   return Object.assign(w, {
@@ -122,4 +122,11 @@ test('#7852 重新登入後從頭算；自己按登出不寫「已鎖住」', as
   assert.equal(out.login.status().reason, ''); assert.equal(out.reloads, 0)
   const later = open({ storage: out.storage, clock: out.clock, signedIn: false }); later.clock.t += 9 * HOUR; await later.boot()
   assert.equal(later.login.status().reason, '')
+})
+
+test('#7852 鎖住時打到一半的字留著；自己按登出才清掉', async () => {
+  const w = open(); await w.boot(); await w.pass(5 * HOUR)
+  assert.ok(w.locked()); assert.equal(w.cleared, 0)
+  const out = open(); await out.boot(); await out.login.logout()
+  assert.equal(out.cleared, 1); assert.equal(out.session.signedIn(), false)
 })
