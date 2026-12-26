@@ -377,7 +377,6 @@ pub fn build_room_read_action(room: &str, agent: Option<&str>, since: u64, limit
     Ok(a)
 }
 
-/// 群組發言的內容（手機用）：只放行 room／body／from_agent／reply_to 四個欄位
 pub fn build_room_post_body(raw: &Value) -> Result<Value, String> {
     let o = raw.as_object().ok_or("發言的內容格式不對")?;
     let room = o.get("room").and_then(Value::as_str).unwrap_or("");
@@ -395,9 +394,11 @@ pub fn build_room_post_body(raw: &Value) -> Result<Value, String> {
         Some(Value::String(g)) if valid_room_agent(g) => b["from_agent"] = json!(g),
         Some(_) => return Err("視窗名格式不對".into()),
     }
-    // 回覆某則訊息（群組內序號，正整數）；不合格的當沒有引用，訊息照送
     if let Some(n) = o.get("reply_to").and_then(Value::as_u64).filter(|n| (1..1_000_000_000_000_000).contains(n)) {
         b["reply_to"] = json!(n);
+    }
+    if let Some(c) = o.get("client_id").and_then(Value::as_str).filter(|c| is_uuid_str(c)) {
+        b["client_id"] = json!(c);
     }
     Ok(b)
 }
@@ -423,7 +424,10 @@ pub fn valid_invite_code(s: &str) -> bool {
     (16..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-/// 視窗成員鍵「節點~視窗名」：恰好一個 ~、不以 ~ 開頭或結尾、不含控制字元、最多 120 字
+fn new_group_id(s: &str) -> bool {
+    s.len() == 13 && s.starts_with('g') && s[1..].bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
 pub(super) fn valid_window_key(k: &str) -> bool {
     let n = k.chars().count();
     (3..=120).contains(&n) && k.matches('~').count() == 1 && !k.starts_with('~') && !k.ends_with('~') && !k.chars().any(|c| c.is_control())
@@ -492,6 +496,9 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
         "group_create" => {
             b["name"] = json!(o.get("name").and_then(group_name).ok_or("群組名稱要 1 到 60 字")?);
             b["ai"] = json!(window_keys(o.get("ai"), 0, 20)?);
+            if let Some(id) = o.get("id").and_then(Value::as_str).filter(|v| new_group_id(v)) {
+                b["id"] = json!(id);
+            }
         }
         "group_invite_create" => {
             match o.get("kind").and_then(Value::as_str) {
@@ -549,7 +556,7 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
                 None | Some(Value::Null) => false,
                 Some(v) => v.as_bool().ok_or("補卡方式不對")?,
             };
-            let n = o.get("count").and_then(Value::as_u64).filter(|n| *n >= u64::from(!set) && *n <= GROUP_CARDS_MAX).ok_or("張數不對")?;
+            let n = o.get("count").and_then(Value::as_u64).filter(|n| *n >= u64::from(!set) && *n <= GROUP_CARDS_MAX).ok_or("補卡張數要是 1 以上、不超過卡片上限的整數，請改小一點再補。")?;
             b["count"] = json!(n);
             b["set"] = json!(set);
         }
@@ -562,7 +569,7 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
         "group_card_find" => {
             let q = o.get("q").and_then(Value::as_str).map(str::trim)
                 .filter(|q| !q.is_empty() && q.chars().count() <= GROUP_CARD_FIND_MAX && !q.chars().any(char::is_control))
-                .ok_or("找人的字要 1 到 40 字")?;
+                .ok_or("要找的名字太長了，請改短一點再找。")?;
             b["q"] = json!(q);
         }
         "group_member_remove" => {

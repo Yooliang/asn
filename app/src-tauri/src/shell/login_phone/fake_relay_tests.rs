@@ -11,6 +11,7 @@ pub struct Script {
     pub presence: Mutex<Value>,
     pub answer: Mutex<Option<String>>,
     pub deny: AtomicBool,
+    pub delivered: AtomicBool,
     pub not_owned: AtomicBool,
     pub put_gone: AtomicBool,
     pub hold_secret: AtomicBool,
@@ -65,6 +66,9 @@ fn respond(action: &str, body: &Value, s: &Script) -> (u16, Value) {
             s.fetches.fetch_add(1, Ordering::SeqCst);
             if s.deny.load(Ordering::SeqCst) {
                 return (200, json!({ "status": "denied" }));
+            }
+            if s.delivered.load(Ordering::SeqCst) {
+                return (200, json!({ "status": "delivered" }));
             }
             if s.hold_secret.load(Ordering::SeqCst) {
                 return (200, json!({ "status": "pending" }));

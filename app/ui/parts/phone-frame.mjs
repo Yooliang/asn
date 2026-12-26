@@ -93,7 +93,7 @@ export const PHONE_CHAT_HEAD_TEMPLATE = `
   <button class="m-icon-btn m-head-call m-head-wake" type="button" v-if="view.wake" aria-label="喚醒" title="喚醒" @click="$emit('wake')"><line-icon name="wake" :size="22"></line-icon></button>
   <img class="m-pic" :class="'st-' + friend.status" :src="avatar" alt="" width="44" height="44">
   <div class="m-head-tx">
-    <div class="m-title" v-html="emo(friend.nick)"></div>
+    <div class="m-title"><span v-html="emo(friend.nick)"></span><template v-if="friend.twinDevice">（{{ friend.twinDevice }}）</template></div>
     <div class="m-conn" v-if="view.status.kind !== 'friend'"><span class="m-conn-tx">{{ view.status.text }}</span></div>
     <div class="m-conn" v-else><span class="m-conn-tx">{{ view.status.text }}<template v-if="view.status.psm"> · <span v-html="emo(view.status.psm)"></span></template></span></div>
   </div>
@@ -121,7 +121,8 @@ export const PHONE_OPS_TEMPLATE = `
     <button v-if="view.usage" type="button" class="m-ops-item usage-menu-item" @click="$emit('pick', { kind: 'usage', key: 'usage' })"><usage-icon class="mi-ic" name="coin"></usage-icon><span class="m-opt-t">{{ view.usage.label }}</span></button>
     <button v-if="pin" type="button" class="m-ops-item" @click="$emit('pin')"><line-icon class="mi-ic" name="pin"></line-icon><span class="m-opt-t">{{ pin.label }}</span></button>
     <asn-note v-for="n in view.notes" :key="n">{{ n }}</asn-note>
-    <button v-for="i in view.rows" :key="i.key" type="button" class="m-ops-item" :class="{ off: !i.ok }" :aria-disabled="i.ok ? 'false' : 'true'" :aria-describedby="i.ok ? null : 'ops-why-' + i.key" @click="pickRow(i)"><line-icon class="mi-ic" :class="{ danger: isDangerItem(i) }" :name="itemIcon(i)"></line-icon><span class="m-opt-t">{{ i.label }}</span><small class="asn-why" :id="'ops-why-' + i.key" v-if="!i.ok && i.why">{{ i.why }}</small></button>
+    <template v-for="i in view.rows" :key="i.key"><div class="ab-sep" v-if="i.sep" role="separator"></div><button type="button" class="m-ops-item" :class="{ off: !i.ok }" :aria-disabled="i.ok ? 'false' : 'true'" :aria-describedby="i.ok ? null : 'ops-why-' + i.key" @click="pickRow(i)"><line-icon class="mi-ic" :class="{ danger: isDangerItem(i) }" :name="itemIcon(i)"></line-icon><span class="m-opt-t">{{ i.label }}</span><small class="asn-why" :id="'ops-why-' + i.key" v-if="!i.ok && i.why">{{ i.why }}</small></button></template>
+    <div class="ab-sep" v-if="view.rows.length && view.groups.length" role="separator"></div>
     <button v-for="g in view.groups" :key="g.key" type="button" class="m-ops-item" :class="{ off: g.ok === false }" :aria-disabled="g.ok === false ? 'true' : 'false'" :aria-describedby="g.ok === false ? 'ops-why-' + g.key : null" @click="g.ok === false || $emit('pick', { kind: 'group', key: g.key })"><line-icon class="mi-ic" :name="itemIcon(g)"></line-icon><span class="m-opt-t">{{ g.label }}</span><small class="asn-why" :id="'ops-why-' + g.key" v-if="g.ok === false">{{ g.reason }}</small><small class="m-opt-desc" v-else-if="g.note">{{ g.note }}</small></button>
     <asn-button class="m-ops-cancel" @click="$emit('close')">取消</asn-button>
     </template>

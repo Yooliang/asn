@@ -40,6 +40,7 @@ issue #12 第二期。目標：打開 ASN ＝ 這台設備的收發室就上線�
 | 逾時通知：timeout／window-closed／busy-idle-grace／busy-max、30 分鐘合併、`replied/`、`sent/` 記號 | `core.rs` `judge_timeout`／`notice_no_reply`／`tick`（記號檔名 sha1 與 `sent-mark.mjs` 位元組一致，測試用 Node 算出的向量鎖住） | 已搬 |
 | 遲到回覆保留期與筆數上限 | `core.rs` `tick`／`evict_notified` | 已搬 |
 | `pending.json` 跨重啟（`pending-store.mjs`） | `pending.rs`，檔案格式相同（新舊橋換手對應表接得上；群組項目本段略過） | 已搬 |
+| 遠端開夥伴的第一句話跨重啟 | `core/first_line.rs`，`first-lines.json`（含內文，只有本人讀得到）：後台信箱沒有這句話，交出去之前先存，拉信時跟信箱一起處理，送到就刪；一天送不進去就放棄並告訴開夥伴的那台，等額度恢復的不算 | 新增 |
 | self-recv 心跳（`self-recv.mjs`） | 沿用 `heartbeat.rs`（ASN 本來就寫同格式心跳）；`handle_mail` 心跳新鮮且 pid 活著就跳過、不 ack。`asn recv --watch` 每 30 秒寫一次；結束碼：1 用法、2 認不出視窗、3 這個視窗已有另一個在收、4 後端錯誤 | 已搬 |
 | 寄給 ASN 自己視窗的信 | `handle_mail` 直接跳過、不 ack，留給 ASN 畫面收（Node 橋的行為是回「找不到」並 ack，這是刻意修正） | 新增 |
 | `bridge.log`＋上限輪替（`safe-log.mjs`） | `core.rs` `BridgeLog`（2 MB 輪替成 `bridge.log.1`） | 已搬 |
@@ -219,7 +220,7 @@ Claude 的 Bash／PowerShell 工具都要「等指令結束並拿結束碼」（
 - 寄件／收件視窗名不能自填：沿父行程鏈（Windows 用 Toolhelp 行程快照，不再呼叫 PowerShell，約快 0.5 秒）找 `~/.claude/sessions/<pid>.json` 登記的 claude 程序；鏈斷了用 `CLAUDE_CODE_MESSAGING_SOCKET` 對上還活著的 session；`--whoami` 印判定過程。
 - 記號檔與橋相容：`machine-<節點>/replied/<信件id>`、`machine-<節點>/sent/<sha1([寄件視窗,節點,視窗])>`（與 Node 的 `sentMarkName` 逐字相同，測試內有 Node 算出的向量）、`send-rate.json`、`room-seen.json`、`self-recv/<視窗名>.json` 心跳（`recv --watch` 每 30 秒寫，格式同 `self-recv.mjs`）。
 - `recv --watch` 的失敗退避、單一實例（exit 3）、視窗本體不在就自己結束、結束時清心跳，都與 Node 版相同。
-- 沒搬的：Codex 視窗的身分判定（`CODEX_THREAD_ID`，`BRIDGE-ENGINES.md` 第 5 節）；照片轉 webp（命令列與 Node 版一樣只收已是 webp 的照片）。
+- 沒搬的：Codex 視窗的身分判定（`CODEX_THREAD_ID`，`BRIDGE-ENGINES.md` 第 5 節）。照片的 png、jpg 由命令列自己轉成 webp（#7927），見 `docs/ATTACHMENTS.md`。
 
 ### 10.3 在哪裡找到命令列
 
@@ -237,7 +238,7 @@ Claude 的 Bash／PowerShell 工具都要「等指令結束並拿結束碼」（
 2. 在 Claude 視窗用 Bash 跑：`<路徑> send --whoami`，確認「判定（行程鏈）」是該視窗的名字、節點正確。
 3. `<路徑> send --to <本機節點>/<另一個視窗名> --body "測試" --no-reply`，另一個視窗（或 ASN）收到；本機 `~/.asn/machine-<節點>/sent/` 多一個檔。
 4. 對收到的信用 `--reply-to <id> --no-reply` 回覆，`replied/` 多一個檔，之後橋不再報「沒有收到回覆」。
-5. `--file` 寄一個 pdf 與一張 webp；對方信裡看到「下載：…asn-cli.exe attach --id …」，照打可存檔。
+5. `--file` 寄一個 pdf 與一張 png；對方信裡看到「下載：…asn-cli.exe attach --id …」，照打可存檔。
 6. `<路徑> recv --watch` 掛在 Monitor：另一邊寄一封，印出一行 JSON；`self-recv/<視窗名>.json` 有心跳；關掉後約 90 秒橋接手。
 7. 群組：`<路徑> room --rooms`、`room --room-read <群組> --last 5`。
 8. 在 cmd／PowerShell 打 `<路徑> send` 看結束碼（`echo %ERRORLEVEL%`／`$LASTEXITCODE`）是 1，確認會等到結束、沒有閃黑視窗；GUI 的 `asn.exe` 照常啟動沒有黑視窗。

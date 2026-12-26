@@ -9,6 +9,7 @@ import { createWebServices } from './web-services.mjs'
 import { createWebLogin } from './web-login.mjs'
 import { createIdleWatch } from './web-idle-watch.mjs'
 import { browserPage } from '../../shells/web-page.mjs'
+import { createWebTabs, tabScope } from './web-tabs.mjs'
 import { stopIosFocusZoom } from '../../shells/ios-viewport.mjs'
 import { cleanedChatUrl, takeChatLink } from './web-chat-link.mjs'
 import { createWebDrafts } from './web-drafts.mjs'
@@ -17,18 +18,19 @@ import { takeOpenedOutside } from './in-app-browser.mjs'
 
 const hooks = {}
 const idle = typeof document === 'undefined' ? null : createIdleWatch({ session: webSession })
-const backend = createBackend({ base: config.RELAY_URL, session: webSession, prepare: async action => { await idle?.check(); await hooks.login?.prepare(action) }, onSignedOut: () => hooks.login?.expireFromBackend(), uplink: () => hooks.services?.link.uplink() ?? null })
+const backend = createBackend({ base: config.RELAY_URL, session: webSession, prepare: async action => { await idle?.check(); await hooks.login?.prepare(action) }, onSignedOut: code => hooks.login?.expireFromBackend(code), onPin: data => hooks.login?.pinFromBackend(data), uplink: () => hooks.services?.link.uplink() ?? null })
 const login = typeof document === 'undefined' ? null : createWebLogin({ session: webSession, base: config.RELAY_URL, anon: config.ANON_KEY, fetchFn: (...a) => globalThis.fetch(...a), page: browserPage(), backend, idle, onLogout: () => hooks.drafts?.clear() })
 hooks.login = login
+const tabs = typeof document === 'undefined' ? null : createWebTabs({ scope: () => tabScope(webSession) })
 if (login) {
   hooks.drafts = createWebDrafts({ storage: browserPage().session, owner: () => login.status().email })
   setDraftKeeper(hooks.drafts)
 }
 const latestWebVersion = async () => (await import(`/vendor/web-config.mjs?at=${Date.now()}`)).WEB_VERSION
-const host = createWebHost({ backend, auth: login, version: config.WEB_VERSION, latest: latestWebVersion, reload: () => globalThis.location.reload(), base: config.RELAY_URL, releases: createSiteReleases({ base: config.RELAY_URL, anon: config.ANON_KEY }) })
+const host = createWebHost({ backend, tabs, auth: login, version: config.WEB_VERSION, latest: latestWebVersion, reload: () => globalThis.location.reload(), base: config.RELAY_URL, releases: createSiteReleases({ base: config.RELAY_URL, anon: config.ANON_KEY }) })
 setHost(host)
-idle?.start({ readMinutes: () => host.invoke('auth_web_idle_get'), lock: login.lock })
-if (typeof document !== 'undefined') hooks.services = createWebServices({ backend, session: webSession, base: config.RELAY_URL, anon: config.ANON_KEY, version: config.WEB_VERSION, screen: pageScreen, emit: host.emit })
+idle?.start({ readMinutes: () => host.invoke('auth_web_idle_get'), lock: login.lock, opened: login.pinOpened })
+if (typeof document !== 'undefined') hooks.services = createWebServices({ backend, session: webSession, base: config.RELAY_URL, anon: config.ANON_KEY, version: config.WEB_VERSION, screen: pageScreen, emit: host.emit, tabs })
 if (typeof document !== 'undefined') {
   stopIosFocusZoom()
   const page = browserPage()

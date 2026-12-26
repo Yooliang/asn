@@ -1,3 +1,4 @@
+import { partnerLine, statusOfRow } from '../partner/partner-line.mjs'
 import { isAsnWindow, isProcessEntry, isProcessName, isRelayRoom } from '../roster/roster.mjs'
 import { makeGroupActApi } from '../core/tauri.mjs'
 import { STATUS_NOTE, STATUS_RANK } from '../partner/partner-status.mjs'
@@ -18,6 +19,15 @@ export const MEMBER_REMOVE_TEXT = Object.freeze({
   web: '請在手機或電腦上操作',
   done: name => `已把${name}移出群組。`,
 })
+export const GROUP_MADE_TEXT = Object.freeze({
+  create: name => `群組「${name}」已經建好了，不用再建一次。`,
+  join: name => (name ? `已經加入群組「${name}」了。` : '已經加入群組了。'),
+  wait: '名單上還沒讀到它，讀到就會自動打開。',
+  ready: '現在名單上有了。',
+  open: '打開',
+  close: '關閉',
+  already: name => `剛才的群組「${name}」已經建好了，名單上讀到就會出現，不用再建一次。`,
+})
 export const AI_NOTE_MAX = 50
 export const AI_NOTE_LABEL = '身分備註'
 export const AI_NOTE_PLACEHOLDER = '例如：這位是案主'
@@ -30,6 +40,7 @@ export const EXEC_CARDS_LABEL = '執行卡'
 export const INVITE_CARDS_HINT = '先帶你在「設定 > 協作」設的張數。有詢問卡就能問你的 AI，有執行卡就能請它動手；填 0 就是不能。對方已經有張數的話，這次的會加上去。'
 export const INVITE_CARDS_BLANK = '照你的預設'
 export const INVITE_CARDS_UNREAD = '目前讀不到你的預設張數；空著送出，就照你在「設定 > 協作」設的張數。'
+export const INVITE_SPENT = '這個邀請已經有人用了，或已經過期，撤銷不了。要請剛加入的人離開，到「成員與設定」移出。'
 export const INVITE_CARDS_REFUSED = '卡片張數要是 0 以上、不超過卡片上限的整數，請改小一點再送。'
 export const INVITE_CONSENT_TEXT = '為了讓溝通更順暢，群組裡的 AI 回答別人的問題時，會使用各 AI 主人的訂閱額度，包括我的。我知道拿個人的 AI 訂閱服務別人，可能違反 AI 廠商的條款。'
 export const INVITE_CONSENT_NEEDED = '要先打開上面的同意，才能產生邀請連結。'
@@ -155,9 +166,11 @@ export function createError(name, picks) {
   if ((picks ?? []).length > 20) return '一次最多帶 20 位夥伴。'
   return ''
 }
-export const buildCreate = (name, picks) => ({ name: String(name ?? '').trim(), ai: [...new Set(picks ?? [])] })
+export const newGroupId = () => `g${globalThis.crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`
+export const isIdTaken = e => /\bid_taken\b/.test(msgOf(e))
+export const isNotMember = e => /\bnot_member\b/.test(msgOf(e))
+export const buildCreate = (name, picks, id) => ({ name: String(name ?? '').trim(), ai: [...new Set(picks ?? [])], ...(id ? { id } : {}) })
 
-// ---------- 邀請 ----------
 export const clampSeed = v => {
   const n = Math.trunc(Number(v))
   return Number.isFinite(n) ? Math.min(Math.max(n, 0), SEED_MAX) : SEED_DEFAULT
@@ -317,11 +330,12 @@ export const pendingCount = list => confirmCards(list).filter(c => c.status === 
 export const givenLabel = name => baseLabel({ display_label: typeof name === 'string' ? name : '' })
 export const shownLabel = (given, label) => (givenLabel(given) ? givenLabel(label) : safeLabel(label))
 
-export function memberRows(members) {
+export function memberRows(members, now = Date.now()) {
   const labels = speakerLabels([], members)
   const rows = (Array.isArray(members) ? members : []).filter(Boolean).map(m => ({
     ref: String(m.key ?? ''), label: shownLabel(m.display_label, labels.get(m.key) || baseLabel(m)) || '未知的成員', kind: isAiMember(m) ? 'ai' : 'human',
     host: m.role === 'owner', mine: m.mine === true, allowOthers: m.allow_others !== false,
+    line: isAiMember(m) && m.online !== false ? partnerLine(statusOfRow(m), null, now) : null,
   }))
   return [...rows.filter(r => r.kind === 'human'), ...rows.filter(r => r.kind === 'ai')]
 }
@@ -351,6 +365,8 @@ export function createGroupApi(invoke) {
     allowOthers: (room, key, allow) => act('group_allow_others', { room, key, allow }),
     confirmDecide: (room, id, approve) => act('group_confirm_decide', { room, id, approve }),
     confirmList: room => act('group_confirm_list', { room }),
+    noteList: room => act('group_note_list', { room }),
+    cardGrant: body => act('group_card_grant', body),
     cardSubmit: (room, id, submit) => act('group_card_submit', { room, id, submit: submit === true }),
   }
 }

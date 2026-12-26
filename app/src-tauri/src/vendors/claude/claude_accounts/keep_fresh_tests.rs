@@ -173,3 +173,35 @@ fn _7644_拿出來用過的記號_切走或換一份就清掉() {
     sw(h, "b@x.test").unwrap();
     assert!(!mark.exists() && !quar(h).exists(), "核對相符就都清掉");
 }
+
+#[test]
+fn _7644_留在乙名下的那份其實是甲的_查出來時存回甲_不刪掉() {
+    let d = setup();
+    let h = d.path();
+    two_saved(h);
+    let (kept, a) = (dir_of(h, "b@x.test").join(QUAR), dir_of(h, "a@x.test"));
+    live(h, "u-b", "b@x.test", &cred_until("A2", later()));
+    switch_impl(h, "a@x.test", Fault::None, &timeout).unwrap();
+    assert!(read(kept.clone()).contains("ACCESS-A2") && read(a.join(CRED)) == cred("A1"));
+    sw(h, "b@x.test").unwrap();
+    assert!(!kept.exists());
+    assert_eq!(read(cred_path(h)), cred("B1"), "切到乙用的是乙的");
+    assert!(read(a.join(CRED)).contains("ACCESS-A2"), "甲換新的登入存回甲");
+    sw(h, "a@x.test").unwrap();
+    assert!(read(cred_path(h)).contains("ACCESS-A2"), "切回甲不用重新登入");
+}
+
+#[test]
+fn _7644_留在乙名下的那份比甲存的舊_不蓋掉甲() {
+    let d = setup();
+    let h = d.path();
+    two_saved(h);
+    let (kept, a) = (dir_of(h, "b@x.test").join(QUAR), dir_of(h, "a@x.test"));
+    fs::write(&kept, cred_until("A2", later())).unwrap();
+    let newest = cred_until("A9", later() + 3_600_000);
+    fs::write(a.join(CRED), &newest).unwrap();
+    live(h, "u-a", "a@x.test", &newest);
+    sw(h, "b@x.test").unwrap();
+    assert!(!kept.exists());
+    assert_eq!(read(a.join(CRED)), newest);
+}
