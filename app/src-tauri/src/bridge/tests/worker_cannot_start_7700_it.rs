@@ -36,6 +36,20 @@ async fn 轉交的_claude_起不來_回寄件人一次_信留著_好了補送一
 }
 
 #[tokio::test]
+async fn 說明沒寄成功_下次再寄_私信和群組都一樣() {
+    let mut h = down(CannotStart::Missing, 3).await;
+    h.fr.st.lock().unwrap().send_fail_reply_to = vec!["好了會自動補送".into()];
+    h.fr.put(mail(1, json!({})));
+    set_rooms(&h, vec![room(vec![rmsg(2, json!({"forMe": {"T-乙": true}}))], json!([{"member": "T~T-乙", "read_seq": 1}]))]);
+    h.core.pull("test", T0 + 10).await;
+    assert!(bodies(&h).is_empty() && h.fr.st.lock().unwrap().room_posts.is_empty());
+    h.fr.st.lock().unwrap().send_fail_reply_to.clear();
+    h.core.pull("test", T0 + 200_000).await;
+    h.core.pull("test", T0 + 400_000).await;
+    assert_eq!((bodies(&h).len(), h.fr.st.lock().unwrap().room_posts.len()), (1, 1));
+}
+
+#[tokio::test]
 async fn 剛重啟一兩次還不算起不來_不打擾寄件人() {
     let mut h = down(CannotStart::Other, 2).await;
     h.fr.put(mail(1, json!({})));
