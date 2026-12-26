@@ -44,7 +44,7 @@ test('#6827 電腦與網頁發言失敗：訊息串尾端留一行，跟 LINE �
   assert.match(open, /if \(!\(await hub\.post\(rid, text, \{ replySeq \}\)\)\) hub\.noteFail\(rid, 'send_lost', hub\.st\.note\)/, '電腦與網頁的發言送不出要叫樞紐留一行')
   assert.equal((open.match(/await roomSend\(/g) ?? []).length, 2, '分開視窗（asn:cmd send）與合併分頁（sendMsg）都走同一支')
   assert.doesNotMatch(open, /await hub\.post\(roomIdOf/, '不留沒走 roomSend 的發言')
-  assert.match(open, /if \(isRoomChat\(id\) && r\?\.ok === false\) \{ hub\.noteFail\(roomIdOf\(id\), 'send_failed', r\.error\); pushLog\(id\) \}/, '附件送不出也留一行')
+  assert.match(open, /if \(isRoomChat\(id\) && r\?\.ok === false\) \{ hub\.noteFail\(roomIdOf\(id\), 'send_failed', r\.line\); pushLog\(id\) \}/, '附件送不出也留一行')
 })
 
 test('#6827 群組窗格讀不到又沒有訊息：原位說讀不到並給重試；有訊息或沒錯就不出', async () => {
