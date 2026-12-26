@@ -34,6 +34,16 @@ Deno.test("#7575 只拿掉開頭那一行引用；沒有引用、引用寫在中
   assertEquals(withoutQuote("我想回覆 王小姐：@阿寶"), "我想回覆 王小姐：@阿寶");
 });
 
+Deno.test("#8141 回覆時傳檔案：引用在檔名那一行下面，引用裡的 @名字一樣不算點名；自己點的照算", async () => {
+  const text = "〔檔案〕說明.txt\n↩ 回覆 王小姐：@阿寶（工作機） 幫我找@不在的人\n@王小姐 用這種";
+  const out = await post(text, 3);
+  assertEquals([out.mentions, out.reply.unmatched, out.body], [["~u:1"], undefined, text]);
+  assertEquals((await post("〔照片〕a.webp\n〔檔案〕b.txt\n↩ 回覆 王小姐：@阿寶（工作機） 幫我查", 3)).mentions, []);
+  assertEquals((await post("〔檔案〕說明.txt\n@阿寶 看這份", 3)).mentions, ["H~阿寶"], "沒有引用的說明照舊");
+  assertEquals(withoutQuote("〔檔案〕說明.txt\n↩ 回覆 王小姐：好\n用這種"), "〔檔案〕說明.txt\n用這種");
+  assertEquals(withoutQuote("〔檔案〕說明.txt\n先看\n↩ 回覆 王小姐：@阿寶"), "〔檔案〕說明.txt\n先看\n↩ 回覆 王小姐：@阿寶");
+});
+
 Deno.test("#7575 AI 回覆時引用裡有不在群組的名字：照沒點名處理", () => {
   const ai = { from: "H~阿寶", from_kind: "ai", mentions: [] as string[] };
   assertEquals(isSilentAiMsg({ ...ai, body: "↩ 回覆 王小姐：@不在的人 在嗎\n我來回答" }, MEMBERS), true);

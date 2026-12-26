@@ -27,6 +27,7 @@ printf '%s' "$code" > "$here/got_code"
 tr '\0' ' ' < /proc/$$/cmdline > "$here/after_cmdline"
 cat /proc/$$/environ | tr '\0' '\n' > "$here/after_environ"
 for f in /proc/[0-9]*/cmdline; do tr '\0' ' ' < "$f" 2>/dev/null; echo; done > "$here/all_cmdlines"
+if [ "$mode" = "offline" ]; then echo "Couldn't log in: getaddrinfo ENOTFOUND platform.claude.com" >&2; exit 1; fi
 if [ "$code" = "GOOD#CODE-9f3a" ]; then
   touch "$here/authorized"
   if [ "$mode" = "wronghome" ]; then mkdir -p "$here/elsewhere"; echo '{"oauthAccount":{"emailAddress":"a@example.com"}}' > "$here/elsewhere/.claude.json"

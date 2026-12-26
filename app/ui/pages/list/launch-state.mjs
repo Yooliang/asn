@@ -191,15 +191,16 @@ export async function launchersLoop() {
   await launchersPace.tick()
   setTimeout(() => void launchersLoop(), LAUNCHERS_TICK_MS)
 }
-export const piSetup = reactive({ raw: null, busy: false, confirm: false, msg: '' })
+export const piSetup = reactive({ raw: null, busy: false, confirm: false, msg: '', failed: false })
+export function sayPiSetup(msg, failed = false) { piSetup.msg = msg; piSetup.failed = failed }
 export async function loadPiSetup() {
   if (!piLocalApi) return
   try { piSetup.raw = await piLocalApi.piSetupStatus() } catch { piSetup.raw = null }
 }
 export async function runPiSetup(call, doneText) {
   if (piSetup.busy) return
-  piSetup.busy = true; piSetup.confirm = false; piSetup.msg = ''
-  try { piSetup.raw = await call(); piSetup.msg = doneText } catch (e) { piSetup.msg = piSetupError(e) } finally { piSetup.busy = false }
+  piSetup.busy = true; piSetup.confirm = false; sayPiSetup('')
+  try { piSetup.raw = await call(); sayPiSetup(doneText) } catch (e) { sayPiSetup(piSetupError(e), true) } finally { piSetup.busy = false }
 }
 if (!info.shot) void reloadReleases()
 let launchPrefsRead = false
@@ -250,18 +251,15 @@ export async function addLaunchCwd() {
 export async function addSuggestedCwd(p) {
   launchCwdMsg.value = ''
   if (!(await ensureLaunchPrefs())) { launchCwdMsg.value = LAUNCH_PREFS_UNREAD; return }
-  const prev = [...launchPrefs.cwdAllow]
-  launchPrefs.cwdAllow = [...prev, p]
-  try { await launchSetupApi.launchPrefsSet(launchPrefsToSave(launchPrefs)); stateLog.cwdAdded(p) } catch (e) {
+  try { await launchSetupApi.launchCwdAdd(p); stateLog.cwdAdded(p); await loadLaunchPrefs() } catch (e) {
     console.info('[ASN] 加入建議資料夾', cwdReason(e))
     stateLog.cwdRejected('加入', cwdReason(e))
-    launchPrefs.cwdAllow = prev
     launchCwdMsg.value = `加入資料夾沒有成功：${cwdReason(e)}`
   }
 }
 export async function removeLaunchCwd(p) {
   launchCwdMsg.value = ''
-  try { launchPrefs.cwdAllow = await launchSetupApi.launchCwdRemove(p); stateLog.cwdRemoved(p) } catch (e) {
+  try { launchPrefs.cwdAllow = await launchSetupApi.launchCwdRemove(p); stateLog.cwdRemoved(p); await loadLaunchPrefs() } catch (e) {
     console.info('[ASN] 移除工作資料夾', cwdReason(e))
     stateLog.cwdRejected('移除', cwdReason(e))
     launchCwdMsg.value = `移除沒有成功：${cwdReason(e)}`

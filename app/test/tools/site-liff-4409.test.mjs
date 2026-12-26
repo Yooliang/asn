@@ -10,6 +10,7 @@ import { LIFF_VENDOR_FILE, VENDOR_FILES, WEBP_ENCODER_FILE } from '../../../buil
 import { RELAY_URL } from '../../../shared/backend-config.mjs'
 import { buildLiff, LIFF_BASE_TAG, LIFF_ENTRIES, LIFF_ID_RE, LIFF_PAGE, liffConfigSource, moduleGraph, pageAssets, preparePage } from '../../../site_liff/build.mjs'
 import { hostingHeaders, readHosting } from '../../../site_webapp/serve.mjs'
+import { WEB_BOOT_FAIL_FILES } from '../../ui/lib/web/web-boot-fail-tag.mjs'
 
 const made = []
 const tmp = () => {
@@ -70,7 +71,7 @@ test('#4409 LINE 入口輸出：入口頁、入口找得到的模組、頁面用
   const modules = moduleGraph(ui)
   for (const entry of LIFF_ENTRIES) assert.ok(modules.includes(entry), entry)
   for (const m of ['lib/liff/liff-entry.mjs', 'lib/liff/liff-host.mjs', 'lib/liff/liff-login.mjs', 'lib/liff/liff-app.mjs', 'lib/liff/liff-route.mjs']) assert.ok(modules.includes(m), m)
-  assert.deepEqual(files, [...modules, ...pageAssets(ui), LIFF_PAGE, 'lib/web/web-templates.js', 'vendor/vue.global.prod.js', `vendor/${LIFF_VENDOR_FILE}`, `vendor/${WEBP_ENCODER_FILE}`, 'vendor/web-config.mjs', 'vendor/liff-config.mjs'].sort())
+  assert.deepEqual(files, [...modules, ...pageAssets(ui), ...WEB_BOOT_FAIL_FILES, LIFF_PAGE, 'lib/web/web-templates.js', 'vendor/vue.global.prod.js', `vendor/${LIFF_VENDOR_FILE}`, `vendor/${WEBP_ENCODER_FILE}`, 'vendor/web-config.mjs', 'vendor/liff-config.mjs'].sort())
   assert.deepEqual(files.filter(f => f.endsWith('.html')), [LIFF_PAGE])
   assert.ok(!files.some(f => /(^|\/)(test|catalog)\/|smoke|fake|page-shim/i.test(f)))
   assert.ok(!files.some(f => f.startsWith('pages/') && !f.startsWith('pages/liff/')))
@@ -113,10 +114,10 @@ test('#4409 頁面用到的樣式與圖：沿著 link、img 與樣式裡的 url(
   assert.throws(() => pageAssets(ui, 'pages/x/x.html'), /img\/gone\.png/)
 })
 
-test('#4409 LINE SDK 打包：只引入初始化、是否在 LINE 裡、登入、登入狀態、取 ID token、開外部網址幾個模組，版號寫死，第三方清單有列', () => {
+test('#4409 LINE SDK 打包：只引入初始化、是否在 LINE 裡、登入、登出、登入狀態、取 ID token、開外部網址幾個模組，版號寫死，第三方清單有列', () => {
   assert.ok(VENDOR_FILES.includes(LIFF_VENDOR_FILE))
   const entry = read('build/liff-entry.mjs')
-  assert.deepEqual([...entry.matchAll(/from '([^']+)'/g)].map(m => m[1]), ['@line/liff/core', '@line/liff/is-in-client', '@line/liff/is-logged-in', '@line/liff/login', '@line/liff/get-id-token', '@line/liff/get-decoded-id-token', '@line/liff/open-window'])
+  assert.deepEqual([...entry.matchAll(/from '([^']+)'/g)].map(m => m[1]), ['@line/liff/core', '@line/liff/is-in-client', '@line/liff/is-logged-in', '@line/liff/login', '@line/liff/logout', '@line/liff/get-id-token', '@line/liff/get-decoded-id-token', '@line/liff/open-window'])
   assert.equal(JSON.parse(read('app/package.json')).dependencies['@line/liff'], '2.32.0')
   assert.match(read('release/prep.mjs'), /bundle\(path\.join\(root, '\.\.\/build', 'liff-entry\.mjs'\), LIFF_VENDOR_FILE\)/)
   assert.match(read('THIRD_PARTY_NOTICES.md'), /@line\/liff` 2\.32\.0/)
