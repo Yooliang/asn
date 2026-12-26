@@ -1314,7 +1314,6 @@ async fn codex_沒登入_額度用完_名單標示_轉交明確失敗() {
     assert!(a.iter().any(|x| x["name"] == "視窗甲" && x["status"] == "limit"), "{a:?}");
     h.put_pull(to_agent(2, "視窗甲", "x")).await;
     h.wait("額度失敗說明", |h| h.bodies().iter().any(|b| b.contains("視窗甲 的額度用完了"))).await;
-    // 恢復後名單回到 idle
     cx.set_state(|s| s["limit"] = json!(false));
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     h.set.refresh_all().await;

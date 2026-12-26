@@ -182,7 +182,6 @@ impl Core {
         self.engines.as_ref().is_some_and(|e| e.ack_after_reply(&eng))
     }
 
-    /// 是不是 HTTP 402。不能只找「402」：路徑、編號、時間裡都可能剛好有這三個數字，真正的原因會被蓋掉
     pub(super) fn is_payment_error(why: &str) -> bool {
         let w = why.to_lowercase();
         ["payment required", "balance exhausted", "http 402", "http/1.1 402", "http/2 402", "status 402", "status: 402", "status code 402", "api 402", "error 402", "error: 402", "code 402", "(402)", "402 {"].iter().any(|k| w.contains(k))
