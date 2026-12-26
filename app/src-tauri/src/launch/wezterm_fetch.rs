@@ -658,4 +658,4 @@ pub(crate) use self::disk_tmp::{avail_bytes, check_space};
 #[allow(unused_imports)]
 use self::fail_state::{FailRecord, STATE_FILE, clear_fail, read_fail, read_fail_lib, write_fail, write_fail_with};
 #[allow(unused_imports)]
-pub(crate) use self::fail_state::{BACKOFF_MS, FailKind, FetchError, backoff_active};
+pub(crate) use self::fail_state::{BACKOFF_MS, FailKind, FetchError, REOPEN_GAP_MS, backoff_active, retry_on_open};

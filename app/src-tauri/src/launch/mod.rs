@@ -241,6 +241,7 @@ pub fn launch_prefs_set_checked(data_dir: &std::path::Path, mut prefs: Value) ->
     prefs::launch_prefs_try_update(data_dir, |current| {
         cwds::check_prefs_write(current, &prefs).inspect_err(|e| elog!("[launch] 啟動設定存檔被拒：{e}"))?;
         prefs::keep_saved_cwds(current, &mut prefs);
+        cwds::removed::carry(current, &mut prefs);
         *current = prefs;
         Ok::<(), String>(())
     })?

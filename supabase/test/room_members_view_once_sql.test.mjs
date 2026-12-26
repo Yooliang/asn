@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tools/schema-lib.mjs'
 
 closeAtEnd()
-const F = '20261224488300_room_members_view_once.sql'
+const F = '20261226701500_room_members_view_once.sql'
 const down = readMigration(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
@@ -24,7 +24,7 @@ async function boot() {
     insert into relay.asn_presence(node, window_name, version, status, updated_at) select 'n' || i, 'w', '0.4.15', 'online', now() - (i % 3 * 4) * interval '1 minute' from generate_series(1, 24, 2) i;
     insert into relay.roster(node, name, status, seen_at, engine, model) select 'n' || i, a, 'online', now() - (i % 4 * 3) * interval '1 minute', e, m
       from generate_series(1, 24) i, (values ('a1', 'claude', null), ('b 二', 'pi', 'OpenRouter/x'), ('筆電', 'pi', '/x'), ('家用機', null, 'gpt')) v(a, e, m);
-    insert into relay.partners(partner_id, tenant_id, node, current_name, engine) select 'p_' || lpad(to_hex(i), 20, '0'), tenant_id, id, 'a1', 'claude' from relay.nodes n, lateral (select substr(n.id, 2)::int i) x;
+    insert into relay.partners(partner_id, tenant_id, node, current_name, engine, status_text, status_at) select 'p_' || lpad(to_hex(i), 20, '0'), tenant_id, id, 'a1', 'claude', case when i % 3 > 0 then '在忙 ' || i end, case when i % 3 > 0 then now() - (i % 4 * 10) * interval '1 hour' end from relay.nodes n, lateral (select substr(n.id, 2)::int i) x;
     insert into relay.rooms(id, name, created_by, tenant_id, last_seq) values ('g1', '群', 'n1', '${uuid(11)}', 0), ('g2', '群', 'n3', '${uuid(12)}', 0);
     insert into relay.room_members(room_id, member, role, joined_at, left_at, display_name, allow_others, partner_id, joined_via)
       select g, m, case when o = 1 then 'owner' else 'member' end, now() - (o % 6) * interval '1 minute', case when o % 11 = 0 then now() end,
@@ -45,7 +45,7 @@ test('回的成員清單跟原本一字不差：自己的、別人的、真人�
   for (const r of rows) assert.deepEqual(r.now, r.was)
   const g1 = rows[0].now
   assert.ok(g1.length > 100)
-  for (const f of ['partner_id', 'provider', 'engine', 'node_role']) assert.ok(g1.some(m => m[f]), `資料裡要有 ${f}`)
+  for (const f of ['partner_id', 'provider', 'engine', 'node_role', 'status_text', 'status_at']) assert.ok(g1.some(m => m[f]), `資料裡要有 ${f}`)
   assert.deepEqual([...new Set(g1.map(m => m.kind))].sort(), ['ai', 'gemini', 'human', 'other', 'owner', 'window'])
   assert.ok(new Set(g1.map(m => `${m.online} ${m.room_perm}`)).size > 3)
 })

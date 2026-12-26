@@ -20,7 +20,7 @@ export const TRANSPORT_METHODS = Object.freeze({
 })
 
 export const DESKTOP_ONLY_METHODS = Object.freeze({
-  launchSetup: ['cliDetect', 'cliStatus', 'cliInstall', 'launchPrefsGet', 'launchPrefsSet', 'launchCwdCandidates', 'launchCwdBrowse', 'launchCwdRemove', 'partnerLaunchLocal'],
+  launchSetup: ['cliDetect', 'cliStatus', 'cliInstall', 'launchPrefsGet', 'launchPrefsSet', 'launchCwdCandidates', 'launchCwdBrowse', 'launchCwdRemove', 'launchCwdAdd', 'partnerLaunchLocal'],
   localTerm: ['termAnswer', 'termSend', 'termRead', 'termStop', 'termAdopt', 'termAdoptCandidates', 'termAdoptUnlock', 'termList', 'termStatus', 'termEnvNotice'],
   partnerNotice: ['partnerNotices', 'autoResumeStatus', 'partnerNoticesActive'],
   piLocal: ['piSetupStatus', 'piSetupInstall', 'piSetupRemove', 'piModels', 'piProviders'],

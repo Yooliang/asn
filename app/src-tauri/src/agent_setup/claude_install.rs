@@ -13,6 +13,8 @@ pub use super::verified_install::{valid_version, BrokenKind, Deps, Existing, Rea
 #[allow(unused_imports)]
 use super::verified_install::{hex, open_locked, take_flag, version_matches, Exec, HashAlgo, InstallBusy, Record, Release, Spec};
 use super::verified_install as vi;
+#[cfg(unix)]
+use crate::login_phone::binary;
 use std::fs::File;
 #[allow(unused_imports)]
 use std::io::Write;
@@ -135,10 +137,12 @@ pub fn install_here() -> Result<String, String> {
     r
 }
 
+#[cfg(any(not(unix), test))]
 pub fn inspect(d: &Deps, final_exe: &Path) -> Existing {
     vi::inspect(d, &SPEC, final_exe)
 }
 
+#[cfg(not(unix))]
 pub fn inspect_here() -> Existing {
     let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from) else {
         return Existing::Broken(BrokenKind::CannotRun, "找不到使用者資料夾".to_string());
@@ -147,7 +151,44 @@ pub fn inspect_here() -> Existing {
     inspect(&Deps { fetch: &super::net::RealFetch, sig: &super::authenticode::SystemSignatureCheck, exec: &RealExec }, &final_exe)
 }
 
-/// 在給定的資料夾裡找 claude 的執行檔或啟動腳本，**只看檔案在不在，不執行任何東西**（npm 等別的方式裝的 claude 會在這裡被找到）
+#[cfg(unix)]
+pub const NOT_NATIVE: &str = "這台電腦的 Claude Code 不是用官方的安裝方式裝的，不能從手機登入；請在這台電腦的終端機登入";
+#[cfg(unix)]
+pub const NOT_SAFE: &str = "這台電腦的 Claude Code 檔案別人也能改寫，為了安全沒有登入；請在這台電腦的終端機登入";
+
+#[cfg(unix)]
+type Check<'a> = &'a dyn Fn(Option<PathBuf>) -> Result<binary::Checked, (&'static str, String)>;
+
+#[cfg(unix)]
+pub fn safe_exe(found: Option<PathBuf>, check: Check) -> Result<PathBuf, Existing> {
+    if found.is_none() {
+        return Err(Existing::Missing);
+    }
+    check(found).map(|c| c.path).map_err(|(why, detail)| match why {
+        binary::SCRIPT_INSTALL => Existing::Refused(NOT_NATIVE, detail),
+        binary::WRITABLE | binary::NOT_SERVICE => Existing::Refused(NOT_SAFE, detail),
+        _ => Existing::Broken(BrokenKind::CannotRun, detail),
+    })
+}
+
+#[cfg(unix)]
+pub fn safe_exe_here() -> Result<PathBuf, Existing> {
+    safe_exe(crate::agent_tools::resolve_binary("claude"), &binary::check_here)
+}
+
+#[cfg(unix)]
+pub fn inspect_found(found: Result<PathBuf, Existing>, exec: &dyn Exec) -> Existing {
+    match found {
+        Ok(exe) => vi::by_version(exec, &SPEC, &exe),
+        Err(e) => e,
+    }
+}
+
+#[cfg(unix)]
+pub fn inspect_here() -> Existing {
+    inspect_found(safe_exe_here(), &RealExec)
+}
+
 pub fn find_on_path_in(dirs: impl Iterator<Item = PathBuf>) -> Option<PathBuf> {
     const NAMES: [&str; 5] = ["claude.exe", "claude.cmd", "claude.bat", "claude.ps1", "claude"];
     for d in dirs {

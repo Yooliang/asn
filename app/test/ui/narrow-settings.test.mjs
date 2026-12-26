@@ -178,7 +178,7 @@ test('正在聽的歌：「提醒與聲音」頁寬窄都沒有，清單也沒�
 })
 
 test('正在聽的歌：說明字只有一份，個人頁用它', () => {
-  assert.ok(!/開啟後，好友會在你的狀態看到/.test(read('../../ui/parts/profile-panel.mjs')))
+  assert.ok(!/開啟後，你自己的名字下面會顯示/.test(read('../../ui/parts/profile-panel.mjs')))
   assert.ok(!read('../../ui/parts/notify-panel.mjs').includes('NOW_PLAYING'))
-  assert.equal((read('../../ui/lib/roster/now-playing.mjs').match(/開啟後，好友會在你的狀態看到/g) || []).length, 1)
+  assert.equal((read('../../ui/lib/roster/now-playing.mjs').match(/開啟後，你自己的名字下面會顯示/g) || []).length, 1)
 })

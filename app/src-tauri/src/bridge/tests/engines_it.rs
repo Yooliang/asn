@@ -4,8 +4,8 @@ use crate::bridge::engines::acp_admin::by_shown::ByShown;
 use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
 mod agy_steps_it; mod rename_3951_it;
-mod reply_id_it; mod half_done_it; mod long_reply_it;
-mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it;
+mod reply_id_it; mod half_done_it; mod long_reply_it; mod acp_plan_it; mod acp_later_it;
+mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it; mod quota_spent_8277_it;
 fn now() -> u64 {
     crate::heartbeat::now_ms()
 }
@@ -1313,8 +1313,7 @@ async fn codex_沒登入_額度用完_名單標示_轉交明確失敗() {
     let a = h.last_roster()["agents"].as_array().unwrap().clone();
     assert!(a.iter().any(|x| x["name"] == "視窗甲" && x["status"] == "limit"), "{a:?}");
     h.put_pull(to_agent(2, "視窗甲", "x")).await;
-    h.wait("額度失敗說明", |h| h.bodies().iter().any(|b| b.contains("Codex 額度用完了"))).await;
-    // 恢復後名單回到 idle
+    h.wait("額度失敗說明", |h| h.bodies().iter().any(|b| b.contains("視窗甲 的額度用完了"))).await;
     cx.set_state(|s| s["limit"] = json!(false));
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     h.set.refresh_all().await;
@@ -1329,7 +1328,7 @@ async fn codex_turn_失敗_額度在處理中用完_回報原因() {
     let cx = codex_fx(d.path(), threads(), &OPEN, true, false, &[("FAKE_CODEX_TURN", "fail")]);
     let mut h = codex_eh(&cx, &[]).await;
     h.put_pull(to_agent(1, "視窗甲", "x")).await;
-    h.wait("失敗原因", |h| h.bodies().iter().any(|b| b.contains("轉交給 視窗甲 失敗：Codex 額度用完了"))).await;
+    h.wait("失敗原因", |h| h.bodies().iter().any(|b| b.contains("視窗甲 的額度用完了"))).await;
 }
 
 #[tokio::test]
@@ -2580,9 +2579,9 @@ async fn guard_1486_群組訊息交給通道時_提示它不一定要回_不要�
     room_for(&h, vec![(2, "@@ECHO_PROMPT")]);
     h.core.pull_rooms(now()).await;
     h.wait("交出去了", |h| h.core.log.recent().iter().any(|l| l.contains("handed room=R1 #2"))).await;
-    let text = crate::bridge::rooms::room_text_for_window("專案群", "R1", &json!({"seq": 2, "from": "W~W-政策", "trust": "member", "body": "x"}), None, 0, "acp", true);
+    let text = crate::bridge::rooms::room_text_for_window("專案群", "R1", &json!({"seq": 2, "from": "W~W-政策", "trust": "member", "body": "x"}), None, None, 0, "acp", true);
     assert!(text.contains(crate::bridge::rooms::ACP_ROOM_NOTE), "{text}");
-    let claude = crate::bridge::rooms::room_text_for_window("專案群", "R1", &json!({"seq": 2, "from": "W~W-政策", "trust": "member", "body": "x"}), None, 0, "claude", true);
+    let claude = crate::bridge::rooms::room_text_for_window("專案群", "R1", &json!({"seq": 2, "from": "W~W-政策", "trust": "member", "body": "x"}), None, None, 0, "claude", true);
     assert!(!claude.contains(crate::bridge::rooms::ACP_ROOM_NOTE), "Claude 視窗不加這行");
 }
 

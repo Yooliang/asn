@@ -133,7 +133,7 @@ test('大按鈕反灰改 aria-disabled（#1571）：沒有原生 disabled、反�
 test('反灰點了不觸發：OpsMenuButton 反灰時點了不打開，反灰項目點了不送出', async () => {
   const { OpsMenuButton } = await import('../../ui/lib/chat/actionbar.mjs')
   const prev = globalThis.Vue
-  globalThis.Vue = { ref: v => ({ value: v }), reactive: o => o, computed: f => ({ get value() { return f() } }), nextTick: async () => {}, onMounted() {}, onBeforeUnmount() {} }
+  globalThis.Vue = { ref: v => ({ value: v }), reactive: o => o, computed: f => ({ get value() { return f() } }), nextTick: async () => {}, watch() {}, onMounted() {}, onBeforeUnmount() {} }
   try {
     const sent = []
     const emit = (...a) => sent.push(a)

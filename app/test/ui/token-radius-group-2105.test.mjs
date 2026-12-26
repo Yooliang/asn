@@ -86,12 +86,12 @@ test('#2105 token 前提：kit.css 的 --radius-1 恰定義一次且為 4px、�
   assert.deepEqual(radiusDefinitions('@property --radius\\-1{initial\\-value:9px}'), [{ token: '--radius-1', value: '9px' }])
 })
 
-test('#2105 group 圓角：宣告數恰釘（圓角 27 條、間距 85 條）、圓角值恰為實測、等值寫死 4px 歸零、token 恰 3 處，非 px 圓角宣告新增或換值也要更新守門', () => {
+test('#2105 group 圓角：宣告數恰釘（圓角 27 條、間距 86 條）、圓角值恰為實測、等值寫死 4px 歸零、token 恰 3 處，非 px 圓角宣告新增或換值也要更新守門', () => {
   const css = read('ui/themes/base/group.css')
   const found = scanRadius(css)
-  assert.equal(found.decls.length, 112, `group.css 圓角／間距宣告應恰為實測 112 條，掃到 ${found.decls.length} 條，新增宣告（非 px 圓角、scroll 間距都算）要在同一張 PR 更新這支守門`)
+  assert.equal(found.decls.length, 113, `group.css 圓角／間距宣告應恰為實測 113 條，掃到 ${found.decls.length} 條，新增宣告（非 px 圓角、scroll 間距都算）要在同一張 PR 更新這支守門`)
   assert.equal(found.radius.length, 27, `group.css 圓角宣告應恰為實測 27 條，掃到 ${found.radius.length} 條，新增非 px 圓角宣告（rem／%／關鍵字／calc 縮放）也要在同一張 PR 更新這支守門`)
-  assert.equal(found.spacing.length, 85, `group.css 間距宣告應恰為實測 85 條，掃到 ${found.spacing.length} 條，新增 scroll 間距等宣告也要在同一張 PR 更新這支守門`)
+  assert.equal(found.spacing.length, 86, `group.css 間距宣告應恰為實測 86 條，掃到 ${found.spacing.length} 條，新增 scroll 間距等宣告也要在同一張 PR 更新這支守門`)
   assert.deepEqual(found.radius.map(d => d.value), ['14px 14px 0 0', '14px 14px 0 0', '10px', '10px', 'var(--radius-1)', '6px', 'var(--radius-1)', '3px', '6px', '9px', '50%', '7px', '6px', '6px', '12px', '17px', 'var(--radius-1)', '3px', '3px', '9px', '8px', '5px', '0 0 7px 7px', '8px', '6px', '9px', '6px'], 'group.css 圓角宣告值應恰為實測 27 處，換成 rem／%／關鍵字等非 px 寫法或新增都要在同一張 PR 更新這支守門，新增的 4px 要改 var(--radius-1)')
   assert.deepEqual(found.px.map(d => d.px), ['14px', '14px', '14px', '14px', '10px', '10px', '6px', '3px', '6px', '9px', '7px', '6px', '6px', '12px', '17px', '3px', '3px', '9px', '8px', '5px', '7px', '7px', '8px', '6px', '9px', '6px'], 'group.css 圓角寫死 px 應恰為實測 26 處（遷移前 29 處），換值或新增都要在同一張 PR 更新這支守門')
   assert.deepEqual(found.exact, [], 'border-radius 的 4px 要改 var(--radius-1)')

@@ -218,13 +218,13 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
             s.bridge_notices.push(body);
             (200, json!({"ok": true, "notify": "sent"}))
         }
-        "room_list" => { s.room_lists += 1;
+        "room_list" if q.get("brief").is_some_and(|v| v == "1") => { s.room_lists += 1;
             let rooms: Vec<Value> = s.rooms.iter().map(|r| json!({"id": r["id"], "name": r["name"], "last_seq": r["last_seq"], "created_at": r["created_at"], "mine": r["mine"]})).collect();
             (200, json!({"rooms": rooms}))
         }
         "room_read" => {
             let (room, as_agent, since) = (q.get("room").cloned().unwrap_or_default(), q.get("as_agent").cloned(), q.get("since").and_then(|v| v.parse::<u64>().ok()));
-            s.room_reads.push(json!({"room": room, "as_agent": as_agent, "since": since, "mark": q.get("mark")}));
+            s.room_reads.push(json!({"room": room, "as_agent": as_agent, "since": since, "mark": q.get("mark"), "brief": q.get("brief")}));
             let since = since.unwrap_or(0);
             let as_key = as_agent.unwrap_or_default();
             match s.rooms.iter().find(|r| r["id"] == room.as_str()) {
@@ -1446,7 +1446,7 @@ async fn 收件視窗提醒_五分鐘閒置沒回_只提醒一次() {
     h.core.tick(T0 + 301_000).await;
     let said = h.said();
     assert_eq!(said.len(), base + 1);
-    assert!(said[base].contains(&format!("\n（收發室提醒）你還沒回覆 W-政策（成員身分） 的信 {}，若已處理完請用 asn_send 寄回結果 id=", uid(1))), "{}", said[base]);
+    assert!(said[base].contains(&format!("\n（收發室提醒）你還沒回覆 W-政策（成員身分） 的信 {0}，若已處理完請用 asn_send（to=W/W-政策、reply_to={0}）或 {1} 寄回結果 id=", uid(1), crate::bridge::mail::reply_cmd("W/W-政策", &uid(1)))), "{}", said[base]);
     h.core.tick(T0 + 350_000).await;
     h.core.tick(T0 + 450_000).await;
     assert_eq!(h.said().len(), base + 1, "只提醒一次");
@@ -2806,7 +2806,7 @@ mod ack_it; mod view_flags_2863;
 mod drain_it;
 mod outbox_it;
 mod sys_alert_it;
-mod reply_fail_it;
+mod reply_fail_it; mod room_net_it; mod odd_names_it;
 mod aegis_it;
 mod engines_it;
 mod pi_it;
@@ -2814,19 +2814,19 @@ mod quota_it; mod quota_jitter_1938_it;
 mod exact_it;
 mod e2e_real;
 mod gate_it;
-mod rotate_it; mod forward_full_it; mod forward_short_it; mod forward_norm_it; mod forward_fail_it; mod unsent_it; mod forward_exact_default_it; mod forward_reselftest_it; mod forward_notapplied_it;
+mod rotate_it; mod forward_full_it; mod forward_short_it; mod forward_norm_it; mod forward_fail_it; mod first_line_it; mod first_line_quota_7772_it; mod unsent_it; mod forward_exact_default_it; mod forward_reselftest_it; mod forward_notapplied_it;
 mod mux_it; mod claude_dirs_it; mod presence_it;
 mod wait_it;
 mod stuck_prompt_it; mod auto_continue_it; mod owner_submit_it; mod no_plugin_hint_it; mod no_plugin_notice_it;
-mod respond_it;
+mod respond_it; mod reply_place; mod respond_redo_it; mod respond_pause_it;
 mod rooms_launch; mod room_backlog; mod headless_handoff_it;
-mod self_pull_it; mod owner_alias_5671_it;
-mod elevated_it;
-mod awaiting_it; mod wake_mode_4814;
+mod self_pull_it; mod owner_alias_5671_it; mod mail_spool_it;
+mod elevated_it; mod worker_cannot_start_7700_it;
+mod awaiting_it; mod owner_offline_7919_it; mod wake_mode_4814;
 mod rename_it; mod bell_pull_4927_it; mod link_ring_6221_it; mod roster_changed_3029_it; mod poll_offset_4927_it; mod slow_poll_6208_it;
 mod name_gate_it;
 mod directory_snapshot_it;
-mod close_known_it; mod archive_retry_5983_it; mod acp_admin_lazy_3952_it; mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it; mod launch_partner_id_it; mod launch_cancel_3891_it; mod rekey_followup_it; mod launch_guard_it; mod hold_forwards_it; mod launcher_reply_it; mod owner_replied_mark_it; mod pi_first_line_7849_it;
+mod close_known_it; mod archive_retry_5983_it; mod acp_admin_lazy_3952_it; mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it; mod launch_partner_id_it; mod launch_cancel_3891_it; mod rekey_followup_it; mod launch_guard_it; mod hold_forwards_it; mod launcher_reply_it; mod owner_replied_mark_it; mod pi_first_line_7849_it; mod nudge_address_it;
 
 
 

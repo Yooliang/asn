@@ -30,6 +30,13 @@ test('同一台機器上的檢查歸在同一台，GitHub 的不算進來', asyn
   assert.deepEqual(await look(own, [run(1)], { s1: [check(11), check(12), check(13), check(14)] }), { 11: 1, 12: 1, 13: 2 });
 });
 
+test('合併包與發版的 PR、主線：都去問在哪一台', async () => {
+  const { asked, own } = setup({ 1: [job(11, 'host-a-1-1')], 2: [job(21, 'host-a-1-2')], 3: [job(31, 'host-b-1-3')] });
+  const runs = [run(1), run(2, { head_branch: 'release/sync-0.4.18' }), run(3, { event: 'push', head_branch: 'main' })];
+  assert.deepEqual(await look(own, runs, { s1: [check(11)], s2: [check(21)], s3: [check(31)] }), { 11: 1, 21: 1, 31: 2 });
+  assert.deepEqual(asked, [1, 2, 3]);
+});
+
 test('問過的不再問：只有新開始的檢查才再問那一組', async () => {
   const jobs = { 1: [job(11, 'host-a-1-1'), job(12)] };
   const { asked, own } = setup(jobs);

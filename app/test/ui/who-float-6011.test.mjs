@@ -65,7 +65,7 @@ test('#6011 浮動名字列的樣式：不佔位、平常用 visibility 藏（�
   assert.match(hidden, /visibility:hidden/)
   assert.doesNotMatch(hidden, /display:none|opacity/)
   assert.match(hidden, /border:1px solid/)
-  assert.match(rule('.msg.l-cont.act-on .who-float'), /visibility:visible/)
+  assert.match(rule('.msg.l-cont.act-on .who-float'), /visibility:inherit/)
   assert.match(rule('.msg.l-cont .m-main'), /position:relative/, '浮動的位置要以這一則自己為準')
   assert.match(rule('.msg .who-float'), /background:var\(--panel\)/)
   assert.match(rule('.msg .who-float'), /border-color:var\(--line\)/)
@@ -84,4 +84,16 @@ test('#6011 範本不再用 v-if 把合併列的名字列插進文件流', () =>
   const tpl = fs.readFileSync(new URL('../../ui/lib/chat/chatpane/template.mjs', import.meta.url), 'utf8')
   assert.doesNotMatch(tpl, /class="who"[^>]*v-if="[^"]*actAt/, '名字列的 v-if 不看 actAt')
   assert.match(tpl, /class="who" :class="\{ 'who-float': lrows\[i\] && lrows\[i\]\.cont \}"/)
+})
+
+test('切回列表殘留：點選過的浮動名字列不准用 visibility:visible 蓋過上層：切回列表時對話區是藏著的，名字列不能飄在列表上', () => {
+  const shown = rule('.msg.l-cont.act-on .who-float')
+  assert.doesNotMatch(shown, /visibility:visible/)
+  assert.match(shown, /visibility:inherit/)
+})
+
+test('切回列表殘留：點選後才現身的操作鈕（觸控）同樣不准用 visibility:visible 蓋過上層', () => {
+  const group = fs.readFileSync(new URL('../../ui/themes/base/group.css', import.meta.url), 'utf8')
+  assert.match(group, /\.msg\.act-on \.m-act\{visibility:inherit;/)
+  assert.doesNotMatch(group, /\.msg\.act-on \.m-act\{visibility:visible/)
 })

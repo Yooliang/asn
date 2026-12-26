@@ -49,22 +49,36 @@ export function fromDeviceOf(row, selfNode, deviceOf) {
   return (typeof deviceOf === 'function' ? String(deviceOf(row.fromNode) ?? '').trim() : '') || row.fromName || '另一台設備'
 }
 
-// 把後台的信補進本機記錄：本機已有同一則（任何一個複本 id、或同一個 fanout_id）就略過，本機那則優先；後台一次回多列同 fanout_id 也只收一則。
-// 回 { log, added }；log 依時間排好（穩定排序，同時間維持原順序）。selfNode／deviceOf 用來標「從哪台設備寄出」
 export function mergeHistory(log, rows, friendNick = '', { selfNode = '', deviceOf = null } = {}) {
   const have = new Set()
-  for (const m of log) { if (m?.id) have.add(m.id); if (m?.rid) have.add(m.rid) }   // rid＝震動提示列帶的信件 id（它自己沒有文字列可比對）
-  const fresh = []
+  for (const m of log) { if (m?.id) have.add(m.id); if (m?.rid) have.add(m.rid) }
+  const fresh = [], sentAt = new Map()
   for (const raw of Array.isArray(rows) ? rows : []) {
     const row = cleanRow(raw)
-    if (!row || row.ids.some(i => have.has(i))) continue
+    if (!row) continue
+    if (row.ids.some(i => have.has(i))) {
+      if (row.dir === 'me') row.ids.forEach(i => sentAt.set(i, row.t))
+      continue
+    }
     row.ids.forEach(i => have.add(i))
     fresh.push(...entriesOf(row, friendNick, fromDeviceOf(row, selfNode, deviceOf)))
   }
-  if (!fresh.length) return { log, added: 0 }
-  const merged = [...log, ...fresh]
+  const { log: timed, moved } = useServerTime(log, sentAt)
+  if (!fresh.length && !moved) return { log, added: 0, moved }
+  const merged = [...timed, ...fresh]
   merged.sort((a, b) => (a.t ?? 0) - (b.t ?? 0))
-  return { log: merged, added: fresh.length }
+  return { log: merged, added: fresh.length, moved }
+}
+
+function useServerTime(log, sentAt) {
+  let moved = false
+  const out = log.map(m => {
+    const t = sentAt.get(m?.id) ?? sentAt.get(m?.rid)
+    if (t === undefined || t === m.t) return m
+    moved = true
+    return { ...m, t }
+  })
+  return { log: moved ? out : log, moved }
 }
 
 export function mergeMine(log, entry) {
@@ -137,8 +151,13 @@ export function judgeOlder(rows, cursorMs, page = OLDER_PAGE) {
 
 export const historyUnsupported = msg => /HTTP (404|400)\b/.test(String(msg ?? ''))
 
-export async function firstHistory({ asked, sync }) {
-  if (asked()) return { more: false, added: 0 }
+export async function untilIdle(busy) {
+  for (let i = 0; i < 100 && busy(); i++) await new Promise(r => setTimeout(r, 100))
+}
+
+export async function firstHistory({ busy, empty, asked, sync }) {
+  await untilIdle(busy)
+  if (asked()) return { more: !empty(), added: 0 }
   const added = await sync()
   return asked() ? { more: added > 0, added } : { more: true, added: 0, error: true }
 }

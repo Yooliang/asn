@@ -172,6 +172,15 @@ test('#3186 窄版個人頁的登出：送出登出之前，先叫清單頁給�
   }, { st: { ...ST, releasePush } })
 })
 
+test('#7745 在這一頁登入好，最下面的「登出」馬上出現，不用離開再進來', async () => {
+  await page({ signedIn: false, email: '' }, async m => {
+    const google = await waitFor(() => m.findAll('button').find(b => b.textContent.trim() === '用 Google 登入'), { what: '登入鈕' })
+    await m.trigger(google, 'click')
+    await shows(m, '已登入：me@example.com')
+    await waitFor(() => [...m.container.querySelectorAll('.m-logout button')].find(b => b.textContent.trim() === '登出'), { what: '登出鈕' })
+  })
+})
+
 test('窄版個人頁：只登出之後，名字欄與頁首不再是上一個帳號的名字', async () => {
   await withPage(async m => {
     await waitFor(() => field(m, '我的名字').value === '小明', { what: '登出前是帳號名稱' })

@@ -8,6 +8,7 @@ export const env = n => (process.env['ASN_' + n] || process.env['IRORI_' + n] ||
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const ID_RE = /^[A-Za-z0-9_-]{1,32}$/
+export const TO_RE = /^(u:)?[A-Za-z0-9_-]{1,64}$/
 export class Fail extends Error { constructor(code, msg) { super(msg); this.code = code } }
 
 const LEGACY_RELAY_HOST = 'etccgmkrosbzpltudlgt.supabase.co'
@@ -31,12 +32,14 @@ export const cfg = {
   node: env('RELAY_ID'),
   anonKey: env('RELAY_ANON_KEY'),
   names: (env('CLOUD_NAMES') || env('CLOUD_ROSTER_NAME') || 'Agent').split(',').map(s => s.trim()).filter(Boolean),
-  engine: env('CLOUD_ENGINE') || 'agent',
+  engine: env('CLOUD_ENGINE') || env('CLOUD_VENDOR') || 'agent',
   pollMs: Number(env('RECV_POLL_MS') || 120_000),
+  link: env('CLOUD_LINK') === '1',
   inbox: path.join(HOME, 'inbox.jsonl'),
   done: path.join(HOME, 'done.jsonl'),
   announced: path.join(HOME, 'announced.jsonl'),
   rooms: path.join(HOME, 'rooms.json'),
+  linkState: path.join(HOME, 'link.json'),
   log: path.join(HOME, 'recv.log'),
   recvPid: path.join(HOME, 'recv.pid'),
   halt: path.join(HOME, 'recv.halt'),
@@ -87,7 +90,24 @@ export async function api(action, { method = 'GET', body, query = '' } = {}) {
     e.status = res.status; e.code = data?.error
     throw e
   }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error(`${action} 收到的不是 ASN 的回應，可能被防火牆或防護頁擋住`)
   return data
+}
+
+const RESEND_MS = [500, 1500, 4000]
+export async function postOnce(action, body, answered) {
+  const once = { ...body, client_id: crypto.randomUUID() }
+  for (let tries = 0; ; tries++) {
+    let error = null
+    try {
+      const r = await api(action, { method: 'POST', body: once })
+      if (answered(r)) return r
+      error = new Error(`${action} 收到的回應看不懂`)
+    } catch (e) { error = e }
+    const refused = error.status < 500
+    if (refused || tries >= RESEND_MS.length) { error.unsure = !refused || tries > 0; throw error }
+    await new Promise(r => setTimeout(r, RESEND_MS[tries]))
+  }
 }
 
 export function ensureDir(d) { fs.mkdirSync(d, { recursive: true, mode: 0o700 }); try { fs.chmodSync(d, 0o700) } catch {} }
@@ -161,6 +181,8 @@ export function cleanAttachments(v) {
     bytes: pos(a.bytes), width: pos(a.width), height: pos(a.height), expired: a.expired === true,
   }))
 }
+
+export const idArg = id => (/^[\p{L}\p{N}:~._-]+$/u.test(id) ? id : `'${String(id).replace(/'/g, "'\\''")}'`)
 
 export const recordOf = m => ({
   id: m.id, trust: m.trust ?? null, from_node: m.from_node, from_agent: m.from_agent ?? null, to_agent: m.to_agent ?? null,
