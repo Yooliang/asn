@@ -204,6 +204,19 @@ async fn 引擎視窗的群組回信貼不進去_通知觸發的人一次_不含
     assert_eq!(r.fr.sent().len(), 1, "每則群組訊息只通知一次");
 }
 
+#[tokio::test]
+async fn 引擎視窗答了不要回覆的信_不寄給還在等回覆的別人() {
+    let mut r = rig().await;
+    r.mail_in().await;
+    r.fr.put(mail(5, json!({"to_agent": "pi-demo", "expects_reply": false})));
+    r.core.pull("test", now()).await;
+    r.drain().await;
+    r.core.on_reply("pi-demo", "收到", Some(uid(5))).await;
+    assert!(r.fr.sent().is_empty());
+    r.core.on_reply("pi-demo", "答案", Some(uid(1))).await;
+    assert_eq!(r.fr.sent().len(), 1);
+}
+
 fn long() -> String {
     (0..4000).map(|i| format!("第 {i} 行的內容\n")).collect()
 }

@@ -526,6 +526,7 @@ pub struct Core {
     pub(super) rotate: rotate::RotateState,
     misroute_notified: HashSet<MailId>,
     fwd_origin: HashMap<MailId, Origin>,
+    told_only: HashMap<MailId, Option<Origin>>,
     recent_forwards: Vec<held_notice::Forwarded>,
     held_open: Vec<held_notice::Forwarded>,
     hold_sent: Option<Option<u64>>,

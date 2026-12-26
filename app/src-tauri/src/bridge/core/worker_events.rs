@@ -122,7 +122,12 @@ impl Core {
             return;
         }
         if no_reply {
+            let back = Some(Origin::of(&self.pending[i])).filter(|_| !self.bounce_notices.contains(id));
             self.remove(id);
+            if self.told_only.len() >= 400 {
+                self.told_only.clear();
+            }
+            self.told_only.insert(id.into(), back);
             self.log.line(&format!("forwarded id={id} -> {target} (no-reply mail, no timer)"));
             self.ack_ids(&[id.to_string()]).await;
             return;

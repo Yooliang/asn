@@ -66,8 +66,21 @@ impl Core {
         self.log.line(&format!("reply wait over id={id} -> {}: no notice to sender (read status shows)", p.target));
     }
 
+    fn keep_room_late(&mut self, id: &str) {
+        let Some(i) = self.idx(id) else { return };
+        if self.pending[i].replied {
+            self.remove(id);
+            return;
+        }
+        self.pending[i].state = State::Notified;
+        self.pending[i].notified_at = Some(self.now);
+        self.persist();
+        self.evict_notified();
+        self.log.line(&format!("room reply wait over id={id} -> {}: a later answer still goes to that room", self.pending.iter().find(|p| p.id == id).map(|p| p.target.as_str()).unwrap_or("")));
+    }
+
     pub(super) fn evict_notified(&mut self) {
-        let mut list: Vec<(String, u64)> = self.pending.iter().filter(|p| p.state == State::Notified).map(|p| (p.id.clone(), p.notified_at.unwrap_or(0))).collect();
+        let mut list: Vec<(String, (bool, u64))> = self.pending.iter().filter(|p| p.state == State::Notified).map(|p| (p.id.clone(), (p.room.is_none(), p.notified_at.unwrap_or(0)))).collect();
         list.sort_by_key(|x| x.1);
         let over = list.len().saturating_sub(self.cfg.late_max);
         for (id, _) in list.into_iter().take(over) {
@@ -171,7 +184,7 @@ impl Core {
                 self.remove(&id);
             } else if p.state == State::Waiting && now.saturating_sub(p.t) > self.cfg.reply_timeout_ms {
                 if p.room.is_some() {
-                    self.remove(&id); // 群組訊息逾時不通知，直接清掉
+                    self.keep_room_late(&id);
                 } else {
                     self.settle_timeout(&id).await;
                 }

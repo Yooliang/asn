@@ -169,6 +169,21 @@ impl Core {
         id
     }
 
+    async fn answer_told_only(&mut self, from: &str, id: &str, text: &str, expects: Option<bool>) {
+        let quiet = self.cfg.respond.as_deref() == Some(from) || self.is_engine_window(from);
+        let Some(o) = self.told_only.get(id).cloned().flatten().filter(|_| !quiet) else {
+            self.log.line(&format!("reply from {from} id={id} dropped: nobody asked for this answer"));
+            return;
+        };
+        for (i, part) in reply_parts(text).into_iter().enumerate() {
+            if matches!(self.send_reply(from, &o, &part, expects).await, outbox::ReplyOutcome::Failed) {
+                self.tell_reply_failed(from, &o, &part, i);
+                break;
+            }
+        }
+        self.log.line(&format!("reply from {from} -> {} id={id}: the mail asked for no reply, sent to its own sender", o.from_node));
+    }
+
     pub async fn on_reply(&mut self, from: &str, text: &str, mail_id: Option<String>) {
         let mut text = text.to_string();
         let mut mail_id = mail_id;
@@ -216,10 +231,14 @@ impl Core {
         let cands: Vec<usize> = (0..self.pending.len()).filter(|&i| theirs(&self.pending[i]) && self.pending[i].state != State::Forwarding).collect();
         let active: Vec<usize> = cands.iter().copied().filter(|&i| self.pending[i].state != State::Notified).collect();
         let by_id = mail_id.as_ref().and_then(|m| cands.iter().copied().find(|&i| &self.pending[i].id == m));
+        if let Some(id) = mail_id.as_deref().filter(|id| by_id.is_none() && (self.told_only.contains_key(*id) || self.notice_ids.contains_key(*id))) {
+            self.answer_told_only(from, id, &text, expects).await;
+            return;
+        }
         let pick = by_id
             .or_else(|| active.iter().copied().find(|&i| !self.pending[i].replied))
             .or_else(|| active.last().copied())
-            .or_else(|| cands.iter().copied().find(|&i| self.pending[i].state == State::Notified));
+            .or_else(|| cands.iter().copied().find(|&i| self.pending[i].state == State::Notified && self.pending[i].room.is_none()));
         let Some(i) = pick else {
             let by_notice = self.fresh(mail_id.as_ref().and_then(|m| self.notice_ids.get(m))) || self.fresh(replier.as_ref().and_then(|id| self.notice_windows.get(id)));
             if by_notice {
