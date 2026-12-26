@@ -81,7 +81,6 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     await land(live, { id: r?.id, how: 'create', name, at })
   })
 
-  // ---------- 邀請別人加入（一對一或群組） ----------
   function refreshPreview() {
     const t = state.target
     state.lead = inviteLead(t)
