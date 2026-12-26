@@ -40,10 +40,10 @@ supabase/
 
 ### 函式與權限
 
-- `relay` 內部輔助函式（schema `relay`）與 `public.asn_relay_*`（69 支）全部 SECURITY DEFINER，**只授權 service_role**。
+- `relay` 內部輔助函式（schema `relay`）與 `public.asn_relay_*`全部 SECURITY DEFINER，**只授權 service_role**。
 - 改名（#14 R6）：函式原名 `irori_relay_*`，migration `20261023040000_asn_relay_rename.sql` 改為 `asn_relay_*`，並在舊名留同簽章的薄包裝（只呼叫新名），讓舊版 Edge Function 在部署空檔照常運作；Edge Function 只准用新名（守門 `_shared/rpc_names_test.ts`）。部署順序：先套 migration、再部署 Edge Function、確認沒有舊名呼叫後另開 migration 刪舊名包裝。部署前用 `supabase/migrate/list_irori_functions.sql` 對照線上清單。
 - Edge Function `relay` 不驗 JWT（`verify_jwt = false`），自己用節點金鑰驗證；用 service role 呼叫上述函式。
-- 動作一覽（`?action=`）：`register`、`whoami`、`list`、`roster`、`set_avatar`、`avatar`、`leave`、`update`、`invite`、`reissue`、`inbox`、`ack`、`resume`、`sent_status`、`send`、啟動器（`launch_*`）、群組（`room_list／room_read／room_post／room_pin_get` 等）。誰能用哪個動作以 `index.ts` 與 `_shared/` 為準。
+- 動作一覽（`?action=`）：`register`、`whoami`、`list`、`roster`、`set_avatar`、`avatar`、`leave`、`invite`、`reissue`、`inbox`、`ack`、`resume`、`sent_status`、`send`、啟動器（`launch_*`）、群組（`room_list／room_read／room_post／room_pin_get` 等）。誰能用哪個動作以 `index.ts` 與 `_shared/` 為準。
 - `send` 與 `room_post` 可帶 `client_id`（UUID，選填）：同一個節點重送時沿用同一個值，後台只收一次、回第一次的結果，不再敲門鈴、不再叫醒、不再推播。`room_post` 的鍵以「群組＋節點」為範圍，跟第一次的回應一起存在 `relay.room_messages` 的 `client_node`、`client_id`、`client_reply`（migration `20261224120500_room_post_client_id.sql`，#6205）；`room_post` 重送時，點名的 AI 因為額度用完沒收到，也照那一則記下的再回一次 `out_of_cards`（migration `20261224496000_room_post_lookup_missed.sql`，#8137）；格式不對回 400 `bad_client_id`，沒帶就照舊每次一則。部署順序：先套 migration 再部署 Edge，反過來也送得出去，只是還不會去重。
 - `group_card_grant`（補卡）也可帶 `client_id`（UUID，選填；#8149）：同一個人在同一個群組重送時沿用同一個值，後台只加一次，記在 relay.room_card_log 的 `client_id`；重送時回第一次的 `remaining`，多帶 `repeat: true` 與第一次的 `kind`、`count`，不敲門鈴、不推播、群組不多一行。沒帶就照舊每次都加，格式不對回 400。部署順序：先套 migration，再發 relay 函式；要退回時先退 relay 函式，再套 `supabase/rollback/20261226491000_card_grant_once_down.sql`。
 
@@ -66,6 +66,8 @@ supabase/
 - `relay-purge-90d`（pg_cron）：每天 03:17（UTC）刪除超過 90 天的 `messages` 與 `room_messages`；群組置頂不刪。migration `20261020000400`。
 
 - `relay-purge-attachments`（pg_cron）：每天 03:27（UTC）把到期（30 天）與放棄的上傳標成 `expired` 並清掉縮圖；實體檔案由函式經 Storage API 刪除（電腦回報名單時每三小時清一輪、有人傳檔案時、或 `attach_sweep`）。migration `20261020000500`。
+
+- `relay-purge-text-90d`（pg_cron）：每天 03:19（UTC）把超過 90 天的內容刪掉：開新夥伴的第一句話、夥伴動作附的交接說明、群組確認與補卡請求的摘要（那筆紀錄本身留著）；過期超過 90 天又沒人用過的群組邀請整筆刪，用過的留著。migration `20261224486700`。
 
 ### 附件（照片與檔案）
 
@@ -90,7 +92,7 @@ supabase/
 
 ### 忙閒狀態頻道的權限規則
 
-migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` 建兩條只放行不拒絕的規則：`asn_presence_receive`（select）與 `asn_presence_send`（insert）。條件是 extension 為 presence、憑證宣告 `asn_scope` 為 presence、`asn_tenant` 非空、頻道名等於 `asn-pres-` 加 `asn_tenant`。門鈴與看畫面頻道是公開頻道，不受這兩條影響。只有我們發的憑證帶這些宣告，一般登入憑證不符。這支只加規則，沒有任何程式會去用；回復檔 `supabase/rollback/20261219130000_presence_channel_policy_down.sql` 只刪這兩條。這種規則 `schema-check` 看不到，套完要自己查 `pg_policies`。電腦加入忙閒頻道被 Realtime 拒（讀權不過）後，`20261224170000_presence_receive_broadcast.sql` 把 `asn_presence_receive` 的 extension 改成 broadcast 與 presence 兩種都放行（加入時 Realtime 也會查 broadcast 讀權；這是推論，部署後看電腦能不能加入來驗），送出規則 `asn_presence_send` 仍只放 presence；回復檔 `supabase/rollback/20261224170000_presence_receive_broadcast_down.sql` 換回只放 presence 的原條件。
+migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` 建兩條只放行不拒絕的規則：`asn_presence_receive`（select）與 `asn_presence_send`（insert）。條件是 extension 為 presence、憑證宣告 `asn_scope` 為 presence、`asn_tenant` 非空、頻道名等於 `asn-pres-` 加 `asn_tenant`。門鈴與看畫面頻道是公開頻道，不受這兩條影響。只有我們發的憑證帶這些宣告，一般登入憑證不符。這支只加規則，用它的是桌面版與無視窗版的忙閒頻道（見下面 `presence_token`）；回復檔 `supabase/rollback/20261219130000_presence_channel_policy_down.sql` 只刪這兩條。這種規則 `schema-check` 看不到，套完要自己查 `pg_policies`。電腦加入忙閒頻道被 Realtime 拒（讀權不過）後，`20261224170000_presence_receive_broadcast.sql` 把 `asn_presence_receive` 的 extension 改成 broadcast 與 presence 兩種都放行（加入時 Realtime 也會查 broadcast 讀權；這是推論，部署後看電腦能不能加入來驗），送出規則 `asn_presence_send` 仍只放 presence；回復檔 `supabase/rollback/20261224170000_presence_receive_broadcast_down.sql` 換回只放 presence 的原條件。
 
 ### 念出訊息（TTS）
 
@@ -101,6 +103,8 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 動作 `presence_token`（POST，不讀請求內文），邏輯在 `_shared/presence_token.ts`。身分只取自節點金鑰查到的節點（帳號代號、設備代號都不來自請求）；網頁節點、沒有帳號的節點一律 403，網頁級別 D。環境變數 `ASN_PRESENCE_JWT_SECRET` 沒設時回 404，且在金鑰驗證與任何資料庫呼叫之前就回，行為與動作不存在相同；設了才用 HS256 簽憑證。憑證宣告：`role`（authenticated）、`sub` 與 `asn_node`（設備代號）、`asn_tenant`（帳號代號）、`asn_scope`（presence）、`iat`、`exp`（三十分鐘），不放 `nbf`。回應 `{ token, expires_in, topic }`，不准快取；頻道名是 `asn-pres-` 加帳號代號。每節點每分鐘 6 次、每小時 60 次，超過回 429（記憶體限流，實例之間不共用，是軟限）。log 只記節點代號與結果（`presence_token ok`、`rate_limited`、`no_tenant`、`sign_failed`），不記憑證與秘密。
 
 動作 `link_token`（POST，不讀請求內文，#6787），邏輯在 `_shared/link_token.ts`，簽法沿用 `presence_token` 的 `signHs256`。身分只取自節點金鑰查到的節點，網頁則取自這筆網頁登入查到的節點；沒有帳號的節點一律 403。網頁級別 B（#6214），而且要環境變數 `ASN_LINK_WEB` 恰好是 `1` 才發給網頁，沒開回 403 `web_forbidden`（預設關）。環境變數 `ASN_LINK_TOKEN_SECRET` 沒設時回 404，且在金鑰驗證與任何資料庫呼叫之前就回；這把機密跟忙閒頻道那把不同，不沿用專案的 JWT 驗證金鑰，只放後台與 `relay.myasn.app` 的 Worker 兩邊的機密變數，不進 repo、log、文件。憑證宣告只有 `asn_scope`（link）、`asn_tenant`、`asn_node`、`jti`（每張不同的編號，Worker 靠它讓一張只收一次，#6939）、`iat`、`exp`（九十秒，Worker 只收效期不超過一百二十秒的）；上行開著時設備節點另帶 `asn_key`（金鑰標記，#6205），網頁節點另有 `asn_until`（登入滿 14 天的時間，取自 `asn_relay_web_touch` 回的 `node.ends_at`；Worker 把連線到期設成 30 分鐘與它取早，沒有這一欄就是 30 分鐘；閒置最短一檔 1 小時，比連線壽命長，不用帶，#6843），沒有 `role` 與 `sub`，所以不能拿去連忙閒頻道，忙閒憑證也過不了 Worker。回應 `{ token, expires_in }`，不准快取。每節點每分鐘 12 次、每小時 120 次，超過回 429（記憶體限流）。log 只記節點代號與結果，不記憑證。換機密時 Worker 另外認選用的 `ASN_LINK_TOKEN_SECRET_PREVIOUS`（兩把並存、簽發只用 `ASN_LINK_TOKEN_SECRET`），步驟見 `cloudflare/relay-proxy/README.md`「常駐層連線憑證換機密」（#6794）。
+
+設備用節點金鑰領連線憑證時，後台多問一次 `asn_relay_link_key_until`（`20261226500000_link_key_until.sql`，回復檔在 `supabase/rollback/`，只給 `service_role`）這把是不是現用的（#6187）：現用的照舊；換鑰後還在十分鐘寬限的，憑證帶 `asn_until`＝寬限結束的時間，換鑰後，舊的連線在寬限結束時一起收掉。查不到（例如 migration 還沒套）先發最長十分鐘的連線，不擋。網頁不問這一支，`link_token` 沒開時也不會呼叫。
 
 網頁怎麼知道要不要連（#6214）：兩個環境變數都設好、帳號旗標也開（#6216），`whoami` 對網頁節點多回 `web_link: true`；沒開就完全不帶這個欄位，回應與以前相同，電腦與手機的 `whoami` 永遠不帶。網頁沒看到這個欄位就只用舊門鈴，不領憑證、不打 `/link`。打開的順序：先部署後台、再部署 Worker 並設 `ASN_LINK_ENABLED`，最後才設 `ASN_LINK_WEB`；要關就清掉 `ASN_LINK_WEB`，新開的網頁馬上不連，已經連著的在續期（最長三十分鐘內）被拒後斷線，退回舊門鈴。電腦與手機看自己設定檔的 `link_enabled`，預設關（#6221）。
 
@@ -124,7 +128,7 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 - 回應 `{ v: 1, t: 'res', id, ok, status, b }`，失敗另帶 `err`。`status` 與 `b` 就是 HTTPS 那邊的狀態碼與內文；物件自己產生的失敗是 `too_large`（413）、`busy` 與 `rate_limited`（429）、`unreachable` 與 `response_too_large`（502）、`timeout`（504）、`bad_request`（400）。
 - 身分：電腦、手機、雲端節點用連線憑證裡的金鑰標記，經 `public.asn_relay_auth_link`（migration `20261224340000_link_uplink_auth.sql`）回到同一支 `asn_relay_auth`，每一則都重查，所以撤銷、停用、換金鑰立刻生效。網頁節點每一則都要帶登入憑證與設備代號，走原本的網頁閘道，查出來的節點還要跟這條連線是同一個。
 - 每個請求的內部憑證都帶一個編號（`jti`，#6940），沒帶就是 401。依 `_shared/action_retry.json` 不能安全重送的動作，分派前先用 `public.asn_relay_link_uplink_once`（migration `20261224430000_link_uplink_once.sql`）把編號記進 `relay.link_uplink_used`；同一個編號再來回 409 `duplicate_call`，記不下來回 500，都不分派。能安全重送的動作不記、不多查。表裡只有編號與保留期限（憑證到期後兩分鐘），過期的在下次記的時候清，一次最多一百筆。用戶端看到 `duplicate_call` 代表前一次已經收下，不要自動再送。
-- 只走 HTTPS 的動作（`LINK_HTTPS_ONLY_ACTIONS`，回 403 `https_only`）：發憑證、換金鑰、登記新節點或新設備、看連線來源限流的、回音檔的、會關掉自己這條連線的。
+- 只走 HTTPS 的動作（`LINK_HTTPS_ONLY_ACTIONS`，回 403 `https_only`）：發憑證、換金鑰、登記新節點或新設備、看連線來源限流的、回音檔的、會關掉自己這條連線的、網頁 PIN 的。
 - 開關有兩道：後台的 `ASN_LINK_UPLINK_SECRET`；Worker 的同名機密加 `ASN_LINK_UPLINK_ENABLED` 恰好為 `1`。後台沒設時不認這個標頭，連線憑證也不多帶金鑰標記。
 - 部署順序：migration、Edge、Worker，最後才設機密與旗標（先後台、再 Worker）。
 
@@ -142,7 +146,9 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 
 網頁連常駐層的帳號旗標（#6216）：後台旗標之外，帳號的 `relay.tenants.features` 裡 `link_push` 要是 `true`（跟 #6213 推內文用同一個），`whoami` 才帶 `web_link`、`link_token` 才發給網頁；由 `asn_relay_link_account` 判斷（`20261224330000_link_account.sql`，回復檔在 `supabase/rollback/`），沒設、查詢出錯都當沒開。把它拿掉，那個帳號新開的網頁就回到只用門鈴；已開著的馬上收不到推送、靠門鈴，連線最長三十分鐘內斷。
 
-`ASN_WEB_ORIGINS`：網頁版的網域（逗號分隔，確切網址，例如 `https://網頁版網域`）。沒設就是空：網頁分支整個停用（帶 `x-asn-web` 一律 403，不寫登入記錄、不建節點、不發通知），也不回任何跨來源許可。站點建好、設了網域才打開。見 [AUTH.md](AUTH.md) 的「網頁登入」。
+`ASN_WEB_ORIGINS`：網頁版的網域（逗號分隔，確切網址，例如 `https://網頁版網域`）。沒設就是空：網頁版的網域不放行（帶 `x-asn-web` 回 403，不寫登入記錄、不建節點、不發通知），也不回跨來源許可。LINE 入口的來源（下面的 `ASN_LIFF_ORIGINS`）走同一條網頁分支、另外算，要整個停用得兩邊都不設。站點建好、設了網域才打開。見 [AUTH.md](AUTH.md) 的「網頁登入」。
+
+`ASN_WEB_PIN`：設成 `1` 才要求網頁版的 PIN（#7891）；沒設就跟原本一樣。順序：先套 migration，再部署 Edge，網頁版的 PIN 畫面上線後才打開，不然網頁會停在要 PIN 卻沒地方輸入。見 [AUTH.md](AUTH.md) 的「網頁登入」。
 
 `ASN_LIFF_ORIGINS`、`ASN_LINE_LOGIN_CHANNEL_ID`：LINE 裡的 LIFF 登入（#4386）。前者是 LIFF 網頁的網域（逗號分隔，確切網址），後者是 LINE Login channel 的 ID；任一個沒設，`liff_login` 回 403、LIFF 來源的預檢與請求都不放行（新入口預設關）。兩個都設了，只認清單裡的來源，網頁版的網域不能打 `liff_login`。LIFF 登入後走網頁路線，所以清單裡的來源也算網頁來源。正式環境什麼時候設，見 #4411。
 
@@ -152,7 +158,9 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 
 LINE 使用者代號（userId）：同一個 provider 底下才一致，LINE Login channel 與官方帳號要放在同一個 provider，之後不要換，換了所有用 LINE 登入的人都會對不上。0.6 其他入口的 LINE 登入（#5197）也要用同一個 channel 或同一個 provider。代號以原文存在 `relay.line_identities`（只有服務端讀得到），`user_id` 對 `auth.users` 有外鍵、帳號刪除時這一筆跟著刪（有測試）；另外備好 `asn_relay_line_identity_unbind`，日後做「只解除 LINE 綁定、不刪帳號」時呼叫它，目前沒有呼叫端。LINE 官方文件寫明 userId 在每個 provider 裡各自唯一，與上面的做法一致。登入時沒有驗 ID token 的 nonce：這條路線沒有「先發 nonce、再比對」的往返，防重放靠 ID token 本身的有效期限與每個 LINE 使用者、每個來源的限流。LINE 回 5xx 或 429 時登入回 503 `line_unavailable`，回 4xx 才是 401。
 
-LINE 註冊同意（#4409，擁有者 12-24 定「先勾同意，才建立 ASN 帳號」）：這個 LINE 使用者還沒有 ASN 帳號時，`liff_login` 要帶 `consent`（現行版本字串 `SIGNUP_CONSENT_VERSION`，在 `supabase/functions/_shared/liff_login.ts`）才建帳號；沒帶或版本不對回 409 `signup_consent_required`，不建帳號、不記身分、不交憑證。已經有帳號的人照舊登入，不看 `consent`。同意版本與時間記在 `relay.line_identities` 的 `consent_version`、`consent_at`（之前就建好的帳號這兩欄是空的）。改同意文字或隱私權政策要換版本字串，前端 `app/ui/lib/liff/liff-login.mjs` 的 `LIFF_SIGNUP_CONSENT_VERSION` 一起改（有測試比對兩邊一樣）。唯一的例外是還沒有任何人同意過：#7149 補上 LINE 那一段時 LINE 登入還沒開放，`relay.line_identities` 是空的，所以沿用 `4409-v1`。
+LINE 註冊同意（#4409，擁有者 12-24 定「先勾同意，才建立 ASN 帳號」）：這個 LINE 使用者還沒有 ASN 帳號時，`liff_login` 要帶 `consent`（現行版本字串 `SIGNUP_CONSENT_VERSION`，在 `supabase/functions/_shared/liff_login.ts`）才建帳號；沒帶或版本不對回 409 `signup_consent_required`，不建帳號、不記身分、不交憑證。已經有帳號的人照舊登入，不看 `consent`。同意版本與時間記在 `relay.line_identities` 的 `consent_version`、`consent_at`（之前就建好的帳號這兩欄是空的）。改同意文字或隱私權政策要換版本字串，前端 `app/ui/lib/liff/liff-login.mjs` 的 `LIFF_SIGNUP_CONSENT_VERSION` 一起改（有測試比對兩邊一樣）。唯一的例外是還沒有任何人同意過：#7149 補上 LINE 那一段時 LINE 登入還沒開放，`relay.line_identities` 是空的，所以沿用 `4409-v1`；#8152 改 LINE 顯示名稱那一句時也還沒開放，同樣沿用。
+
+LINE 改名後跟著換（#8152）：每次 `liff_login` 都把 LINE 給的名字送進 `asn_relay_line_name_follow`。帳號名還是上次從 LINE 帶來的那個（`relay.line_identities.line_name`）才換成新的，群組裡同一個舊名字的那幾列一起換；自己取過別的名字就不換，只把新的 LINE 名字記下來。自己取的名字剛好和新的 LINE 名字一樣時連記都不記，下次 LINE 再改名才不會蓋掉它。`line_name` 是空的（以前的帳號，遷移也補不出來）時，帳號名和這次的 LINE 名字一樣、或還是預設的「朋友」才算是 LINE 帶來的，其他分不出來的不換、從這次開始記。LINE 名字是空的或不能用的，什麼都不動。這一步失敗只寫 log，不擋登入。
 
 用 LINE 登入的人來信要求查詢、更正或刪除（#7149）：他沒有登入用的信箱，照下面核對，全部符合才處理。隱私權政策第七節寫的是同一套做法，改一邊要一起改。
 
@@ -168,7 +176,7 @@ LINE 註冊同意（#4409，擁有者 12-24 定「先勾同意，才建立 ASN �
 
 ### 帳號設定裡的網頁閒置登出
 
-`web_idle_minutes`：網頁登入閒置多久自動登出，存在 `relay.tenants.features`，用 `account_settings` 讀寫。可選 60、240、720、1440、4320、10080（分鐘），沒設或值不在名單就用 240。只能在手機或電腦改，網頁只能讀。不是環境變數，部署不用設。總時長上限 14 天是固定值，不能改。名單在 `_shared/web_idle.ts` 與 `relay.web_idle_options()`，兩邊要一起改。判定與收掉登入的時機見 [AUTH.md](AUTH.md) 的「網頁登入」。
+`web_idle_minutes`：網頁登入閒置多久鎖住畫面、要重新登入，存在 `relay.tenants.features`，用 `account_settings` 讀寫。可選 60、240、720、1440、4320、10080（分鐘），沒設或值不在名單就用 240。只能在手機或電腦改，網頁只能讀。不是環境變數，部署不用設。總時長上限 14 天是固定值，不能改。名單在 `_shared/web_idle.ts` 與 `relay.web_idle_options()`，兩邊要一起改。判定與收掉登入的時機見 [AUTH.md](AUTH.md) 的「網頁登入」。
 
 ## 部署與 migration（負責的 session 自行判斷）
 

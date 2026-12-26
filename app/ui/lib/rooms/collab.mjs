@@ -2,6 +2,7 @@ import { msgOf } from '../notice/plain-errors.mjs'
 import { makeGroupActApi } from '../core/tauri.mjs'
 import { newClientId } from '../core/client-id.mjs'
 import { agoText } from '../account/cloud-invite.mjs'
+import { initial } from '../chat/text.mjs'
 import { GROUP_FAIL_TEXT, groupErrorText } from './groups.mjs'
 
 export const COLLAB_TEXT = Object.freeze({
@@ -32,12 +33,15 @@ export const COLLAB_TEXT = Object.freeze({
   noDefaults: '目前讀不到你的預設額度，晚點再試；讀不到的這段時間，別人第一次問你的 AI 時照系統原本的張數開始算。',
   badDefault: '預設張數要是 0 以上、不超過卡片上限的整數，這次的改動沒有套用。',
   badCount: '補卡張數要是 1 以上的整數。',
+  grantRefused: '補卡張數要是 1 以上、不超過卡片上限的整數，請改小一點再補。',
+  findRefused: '要找的名字太長了，請改短一點再找。',
 })
 
 const KIND_LABEL = { ask: '詢問卡', exec: '執行卡' }
 const KIND_TEXT = { ask: COLLAB_TEXT.ask, exec: COLLAB_TEXT.exec }
 const count = v => (Number.isInteger(v) && v >= 0 ? v : null)
 const DEFAULT_REFUSED = /\bbad_request\b|預設張數不對/
+const refusedOr = (e, text) => (/\bbad_request\b/.test(msgOf(e)) ? text : groupErrorText(e))
 
 export function emptyText(kinds) {
   const k = Array.isArray(kinds) ? kinds.filter(x => x === 'ask' || x === 'exec') : []
@@ -52,7 +56,7 @@ export function emptyRowView(r, now = Date.now(), i = 0) {
   return {
     key: `${r?.member || `n${i}`}|${r?.partner_id ?? ''}`,
     name, ai,
-    initial: [...name][0] ?? '?',
+    initial: initial(name),
     line: `${name} · 問「${ai}」`,
     state: [emptyText(r?.empty), ago].filter(Boolean).join(' · '),
     member: r?.member ?? '', partner: r?.partner_id ?? '', room: r?.room ?? null,
@@ -144,7 +148,7 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
     return {
       key: `${c.member}|${c.partner_id}`,
       name, ai,
-      initial: [...name][0],
+      initial: initial(name),
       line: `${name} · 問「${ai}」`,
       state: `${COLLAB_TEXT.ask} ${c.ask ?? '-'} 張、${COLLAB_TEXT.exec} ${c.exec ?? '-'} 張`,
       member: c.member ?? '', partner: c.partner_id, room: c.room ?? null,
@@ -167,7 +171,7 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
     } catch (e) {
       if (seq !== findSeq) return
       log('[ASN] 找人補卡失敗', msgOf(e))
-      state.findError = groupErrorText(e)
+      state.findError = refusedOr(e, COLLAB_TEXT.findRefused)
     } finally {
       if (seq === findSeq) state.finding = false
     }
@@ -207,7 +211,7 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
       return true
     } catch (e) {
       log('[ASN] 補卡失敗', msgOf(e))
-      g.error = groupErrorText(e)
+      g.error = refusedOr(e, COLLAB_TEXT.grantRefused)
       return false
     } finally {
       g.busy = false
