@@ -12,18 +12,44 @@ const blank = () => ({
   cards: {}, grant: null,
 })
 
-export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends, getRoom, logOf, reactive = x => x, web = false, onFriends = () => {} }) {
-  const state = reactive(blank())
+export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends, getRoom, logOf, reactive = x => x, web = false, onFriends = () => {}, hasRoom = () => true, spot = () => '', watching = () => true }) {
+  const state = reactive({ ...blank(), made: null })
   let turn = 0
   const reset = (over = {}) => { turn += 1; Object.assign(state, blank(), over) }
   const fail = e => { state.error = groupErrorText(e, [...state.choices, ...state.addable]); state.busy = false }
   const guard = async fn => {
     if (state.busy) return
-    const mine = turn, live = () => mine === turn
+    const mine = turn, live = () => mine === turn, at = spot()
     state.busy = true; state.error = ''
-    try { await fn(live) } catch (e) { if (live()) fail(e) } finally { if (live()) state.busy = false }
+    try { await fn(live, at) } catch (e) { if (live()) fail(e) } finally { if (live()) state.busy = false }
   }
-  const close = () => reset()
+  const close = () => {
+    if (state.step === 'ready') state.made = null
+    reset()
+  }
+  async function land(live, made) {
+    if (made.id && !hasRoom(made.id)) state.made = made
+    await refreshRooms()
+    if (!live()) return
+    if (made.id && !hasRoom(made.id)) { state.step = 'made'; return }
+    state.made = null
+    close()
+    if (made.id) openRoom(made.id)
+  }
+  function openMade() {
+    const { id } = state.made
+    state.made = null
+    close()
+    openRoom(id)
+  }
+  function syncMade() {
+    const made = state.made
+    if (!made || !hasRoom(made.id) || state.step === 'ready') return
+    if (state.step !== 'made') state.made = null
+    else if (watching() && spot() === made.at) openMade()
+    else state.step = 'ready'
+  }
+  const retryMade = () => guard(async () => { await refreshRooms(); syncMade() })
 
   function openCreate() { reset({ view: 'create', choices: aiChoices(getFriends()), newId: newGroupId() }) }
   function togglePick(key) {
@@ -42,21 +68,17 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     if (room) state.addable = refill(state.addable, addableAi(getFriends(), room.members))
   })
   const createProblem = () => createError(state.name, state.picks)
-  const submitCreate = () => guard(async live => {
+  const submitCreate = () => guard(async (live, at) => {
     const err = createProblem()
     if (err) { state.error = err; return }
-    const again = state.tried
+    const again = state.tried, name = state.name.trim()
     state.tried = true
     const r = await api.create(buildCreate(state.name, state.picks, state.newId)).catch(e => {
       if (isIdTaken(e) && again) return { id: state.newId }
       if (isIdTaken(e)) Object.assign(state, { newId: newGroupId(), tried: false })
       throw e
     })
-    const id = r?.id
-    await refreshRooms()
-    if (!live()) return
-    close()
-    if (id) openRoom(id)
+    await land(live, { id: r?.id, how: 'create', name, at })
   })
 
   // ---------- 邀請別人加入（一對一或群組） ----------
@@ -127,28 +149,21 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     ev.preventDefault()
     state.input = line
   }
-  const lookup = (read = pastedInvite) => guard(async live => {
+  const lookup = (read = pastedInvite) => guard(async (live, at) => {
     const code = read(state.input)
     if (!code) { state.error = '邀請碼看起來不對，請貼上完整的連結或邀請碼。'; return }
     const p = await api.invitePreview(code)
     if (!live()) return
     if (p?.joined === true && typeof p.room_id === 'string' && p.room_id) {
-      await refreshRooms()
-      if (!live()) return
-      close()
-      openRoom(p.room_id)
+      await land(live, { id: p.room_id, how: 'join', name: String(p.room_name ?? p.name ?? ''), at })
       return
     }
     state.code = code; state.join = previewView(p); state.step = 'preview'
   })
-  const acceptInvite = () => guard(async live => {
+  const acceptInvite = () => guard(async (live, at) => {
     if (!state.code) return
     const r = await api.inviteAccept(state.code)
-    const id = r?.room_id
-    await refreshRooms()
-    if (!live()) return
-    close()
-    if (id) openRoom(id)
+    await land(live, { id: r?.room_id, how: 'join', name: String(r?.name ?? ''), at })
   })
 
   function loadManage() {
@@ -255,5 +270,5 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     if (live()) close()
   })
 
-  return { state, close, openCreate, togglePick, createProblem, submitCreate, openInvite, setSeed, confirmInvite, copyLink, revokeInvite, openJoin, pasteInvite, lookup, acceptInvite, openManage, syncManage, canRename, rename, addAi, removeAi, setAllow, askLeave, cancelLeave, leave, canRemove, askRemove, cancelRemove, removeMember, loadCards, openGrant, cancelGrant, submitGrant, web, INVITE_NOTE }
+  return { state, close, openCreate, togglePick, createProblem, submitCreate, openMade, syncMade, retryMade, openInvite, setSeed, confirmInvite, copyLink, revokeInvite, openJoin, pasteInvite, lookup, acceptInvite, openManage, syncManage, canRename, rename, addAi, removeAi, setAllow, askLeave, cancelLeave, leave, canRemove, askRemove, cancelRemove, removeMember, loadCards, openGrant, cancelGrant, submitGrant, web, INVITE_NOTE }
 }
