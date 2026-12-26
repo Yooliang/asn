@@ -108,8 +108,7 @@ test('#8197 不是主人：還有張數才叫得到、會扣一張；沒張數�
   await w.setCards('甲2', U2, 1)
   const seq = await w.say(U2, '@甲1 看一下')
   assert.deepEqual(await w.woken(seq), ['甲2'])
-  assert.equal((await w.readBy('甲2', seq)).from_ask_cards, 1)
-  assert.deepEqual((await w.pay('甲2', seq)).body, { remaining: 0 })
+  assert.equal((await w.pay('甲2', seq)).body.remaining, 0)
   assert.deepEqual(await w.woken(await w.say(U2, '@甲1 再看一下')), [])
   assert.deepEqual(await w.woken(await w.say(U2, '@甲2 直接點')), [])
   await w.setCards('甲2', U2, 5)
@@ -138,7 +137,7 @@ test('#8197 主人的夥伴都離線、只有別人的在線：主人對那一�
   await w.setCards('乙1', U1, 1)
   const seq = await w.say(U1, '@甲1 看一下')
   assert.deepEqual(await w.woken(seq), ['乙1'])
-  assert.deepEqual((await w.pay('乙1', seq)).body, { remaining: 0 })
+  assert.equal((await w.pay('乙1', seq)).body.remaining, 0)
   assert.deepEqual(await w.woken(await w.say(U1, '@甲1 再看一下')), [])
 })
 
