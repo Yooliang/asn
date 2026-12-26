@@ -1,13 +1,14 @@
 import { notify } from './notify.mjs'
 import { plain } from '../chat/text.mjs'
 import { markdownPlainText } from '../chat/markdown.mjs'
+import { nickWithDevice } from '../roster/twin-device.mjs'
 
-export const peerName = name => plain(String(name ?? '')).trim() || '夥伴'
+export const noticePeer = friend => plain(String(nickWithDevice(friend) ?? '')).trim() || '夥伴'
 
 export const launchOkSlots = (name, label) => ({ peer: String(name ?? '').trim() || '夥伴', model: String(label ?? '').trim() })
 
 export function notifyToast(n, look, more = {}) {
-  const peer = peerName(n.friend.nick)
+  const peer = noticePeer(n.friend)
   const ctx = { ...more, friendId: n.friend.id, toast: { cid: n.friend.id, status: n.friend.status, ...look } }
   if (n.digest) return notify('digest_msgs', { peer, n: n.count }, ctx)
   if (n.kind === 'nudge') return notify('nudge_in_toast', { peer }, ctx)
