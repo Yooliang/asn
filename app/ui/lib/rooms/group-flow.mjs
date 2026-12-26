@@ -1,4 +1,4 @@
-import { INVITE_CARDS_REFUSED, INVITE_CARDS_UNREAD, INVITE_NOTE, MEMBER_REMOVE_TEXT, SEED_DEFAULT, addableAi, aiChoices, buildCreate, cardDefaultsOf, clampSeed, createError, groupErrorText, inviteBody, inviteCardsProblem, inviteCopyFailed, inviteLead, inviteNoteTooLong, inviteView, memberRows, parseInviteInput, previewView, seedPreview, sentCards } from './groups.mjs'
+import { INVITE_CARDS_REFUSED, INVITE_CARDS_UNREAD, INVITE_NOTE, MEMBER_REMOVE_TEXT, SEED_DEFAULT, addableAi, aiChoices, buildCreate, cardDefaultsOf, clampSeed, createError, groupErrorText, inviteBody, inviteCardsProblem, inviteCopyFailed, inviteLead, inviteNoteTooLong, inviteView, memberRows, parseInviteInput, pastedInvite, pastedLine, previewView, seedPreview, sentCards } from './groups.mjs'
 
 export const VIEWS = ['create', 'invite', 'join', 'manage']
 const blank = () => ({
@@ -100,13 +100,18 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     state.step = 'revoked'; state.link = null
   })
 
-  // ---------- 加入群組（點連結、貼碼） ----------
   function openJoin(code = '') {
     reset({ view: 'join', input: code, step: 'input' })
-    if (code) return lookup()
+    if (code) return lookup(parseInviteInput)
   }
-  const lookup = () => guard(async () => {
-    const code = parseInviteInput(state.input)
+  function pasteInvite(ev) {
+    const line = pastedLine(ev?.clipboardData?.getData('text'))
+    if (!line) return
+    ev.preventDefault()
+    state.input = line
+  }
+  const lookup = (read = pastedInvite) => guard(async () => {
+    const code = read(state.input)
     if (!code) { state.error = '邀請碼看起來不對，請貼上完整的連結或邀請碼。'; return }
     const p = await api.invitePreview(code)
     if (p?.joined === true && typeof p.room_id === 'string' && p.room_id) {
@@ -195,5 +200,5 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     close()
   })
 
-  return { state, close, openCreate, togglePick, createProblem, submitCreate, openInvite, setSeed, confirmInvite, copyLink, revokeInvite, openJoin, lookup, acceptInvite, openManage, syncManage, canRename, rename, addAi, removeAi, setAllow, askLeave, cancelLeave, leave, canRemove, askRemove, cancelRemove, removeMember, web, INVITE_NOTE }
+  return { state, close, openCreate, togglePick, createProblem, submitCreate, openInvite, setSeed, confirmInvite, copyLink, revokeInvite, openJoin, pasteInvite, lookup, acceptInvite, openManage, syncManage, canRename, rename, addAi, removeAi, setAllow, askLeave, cancelLeave, leave, canRemove, askRemove, cancelRemove, removeMember, web, INVITE_NOTE }
 }

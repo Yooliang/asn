@@ -24,6 +24,7 @@ pub enum ClaudeScreenKind {
     SwitchModel,
     LoginCode,
     FirstRun,
+    StartupAsk,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -212,6 +213,9 @@ pub fn classify(text: &str) -> Option<ClaudeScreen> {
     }
     if first_run(text).is_some() {
         return Some(screen(ClaudeScreenKind::FirstRun, "", vec![ClaudeOption { n: 1, label: FIRST_RUN_BUTTON.to_string() }], 0, None, None));
+    }
+    if let Some(p) = startup_ask(text) {
+        return Some(screen(ClaudeScreenKind::StartupAsk, "", p.options, p.cursor, None, None));
     }
     if let Some(p) = plan_screen(text) {
         return Some(screen(ClaudeScreenKind::PlanApproval, "", p.options, p.cursor, None, None));
@@ -731,6 +735,10 @@ mod first_run;
 mod first_run_tests;
 pub use self::first_run::FIRST_RUN_BUTTON;
 use self::first_run::{first_run, first_run_text};
+mod startup_ask;
+#[cfg(test)]
+mod startup_ask_tests;
+use self::startup_ask::{startup_ask, startup_kind};
 mod plan;
 #[cfg(test)]
 mod plan_tests;
