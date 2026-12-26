@@ -271,12 +271,14 @@ section.launch-set{padding:0 var(--sp-4)}
 .asn-look-opt-lab{grid-column:1;grid-row:1;justify-self:start}
 .asn-look-opt .asn-help{grid-column:2;grid-row:1;justify-self:start;margin:0 calc(-1*var(--sp-1)) 0 calc(var(--sp-1) - var(--sp-3))}
 .asn-look-opt .asn-segmented{grid-column:3;grid-row:1;justify-self:end}
+.asn-look-opt.is-tab-dim .asn-segmented{position:relative;right:calc(var(--sp-5)*4 - var(--sp-1) - 1px)}
 .asn-look-opt .asn-help + .asn-note{grid-column:3;grid-row:2;justify-content:flex-start;margin-top:var(--sp-1);padding:var(--sp-1) var(--sp-3);border-radius:6px}
 .asn-look-prev,.asn-look-opt.is-top{align-items:start;padding-top:var(--sp-2)}
 .asn-look-reset{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);padding:var(--sp-2) 0 0 calc(var(--sp-5)*4 + var(--sp-1) + var(--sp-4))}
 .asn-look-order{grid-column:3;grid-row:1;display:flex;flex-direction:column;gap:var(--sp-1);min-width:0}
-@container (max-width:479px){
+@container (max-width:575px){
   .asn-look-opt .asn-segmented{grid-column:1/-1;grid-row:2;margin-top:var(--sp-1)}
+  .asn-look-opt.is-tab-dim .asn-segmented{right:0}
   .asn-look-opt .asn-help + .asn-note{grid-column:1/-1;grid-row:3}
   .asn-look-opt .asn-segmented{display:flex;box-sizing:border-box;width:100%}
   .asn-look-opt .asn-segmented .asn-seg{flex:1 1 0;min-width:0}
