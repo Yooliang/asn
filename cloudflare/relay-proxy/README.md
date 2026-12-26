@@ -11,17 +11,17 @@ Cloudflare Worker `asn-relay-proxy`，把 `relay.myasn.app` 的請求轉到 Supa
 
 ## 改法
 
-由開發團隊在 Cloudflare 後台部署。
+由開發團隊用 `wrangler` 在這個資料夾部署，設定在 `wrangler.toml`。登入的帳號底下有多個 Cloudflare 帳戶時，用環境變數 `CLOUDFLARE_ACCOUNT_ID` 指定「侑良科技」。
 
 1. 改這裡的 `worker.js`，測試通過後併進主線。
 2. 把後台現行程式另存一份，和主線改之前的 `worker.js` 對過；不一樣就先弄清楚誰在後台改過。
-3. 在後台貼上新的 `worker.js` 部署。現在的 `worker.js` 含常駐層的 `AccountLink` 類別，貼上部署前先照文末「常駐層部署待確認」核對綁定、migration 與相容日期。
+3. 先 `npx wrangler deploy --dry-run`，列出的綁定要與線上相同；再 `npx wrangler deploy`。部署前確認 `wrangler.toml` 的相容日期、網域綁定、記錄設定與線上相同：設定檔會蓋掉線上的值。
 4. 部署前後不帶金鑰各打一次上列路徑，回應要相同；`/?action=whoami` 這類既有路徑部署前後的回應也要不變。出問題就在後台的版本紀錄退回上一版。
    - 部署後再不帶金鑰打 `relay.myasn.app` 的 `/skill/asn-cloud-agent.md`、`/skill/version.json`、`/link/config.mjs`，各和 `myasn.app` 同路徑比對：狀態碼、內容、快取標頭都要一致。部署前這三條會進 relay 函式，拿不到文件，屬預期。
    - 對這三條送 POST，要回 405。
-5. 上面的打法驗不到 WebSocket 升級：部署後另外帶公開金鑰，用 wss 連一次 `/realtime/v1/websocket`，要連得上。
+5. 上面的打法驗不到 WebSocket 升級：部署後另外帶公開金鑰，用 wss 連一次 `/realtime/v1/websocket`，要連得上。用 curl 打 WebSocket 升級要加 `--http1.1`，走 HTTP/2 驗不到升級。
 
-這裡沒有 `wrangler.toml`：後台現行的相容日期與網域綁定還沒有抄回來，拿猜的設定部署會改掉線上的網域綁定。
+`wrangler.toml` 只放非機密設定。機密用 `npx wrangler secret put` 設，部署不會清掉既有的機密：`ASN_PROXY_KEY`、`ASN_LINK_TOKEN_SECRET`、`ASN_LINK_INTERNAL_SECRET`、`ASN_LINK_UPLINK_SECRET`。
 
 ## 限流用的連線來源
 
@@ -31,21 +31,21 @@ Cloudflare Worker `asn-relay-proxy`，把 `relay.myasn.app` 的請求轉到 Supa
 - 兩邊都沒設時行為與以前完全相同；只設一邊也等於沒設。
 - 轉發時一律先刪掉請求自帶的這兩個標頭，再依上面的條件設定。
 
-## 常駐層部署待確認（#6209）
+## 常駐層設定（#6209）
 
-這張只進主線、不部署、不開旗標。部署 `/link` 前由負責部署的人確認：
+2026-12-27 起線上已開 `ASN_LINK_ENABLED`，上行沒有開。
 
-1. Worker 綁定 Durable Object：綁定名 `ASN_LINK`、類別 `AccountLink`；首次部署要帶 migration（`new_sqlite_classes = ["AccountLink"]`），tag 用後台現行版本往後編，不要照猜的數字貼。核對後台現行相容日期支援休眠接受（`state.acceptWebSocket`）；只貼程式、還沒綁定時後台會不會擋下含類別匯出的部署，先在後台驗證，不要直接貼正式 Worker 試。
-2. `ASN_LINK_ENABLED` 先不要設（預設關，`/link` 回 404）；要開之前，後台簽發連線憑證的動作（#6787）要先上線，而且要是簽出來帶編號（`jti`，#6939）的版本：先部署後台、再部署這支 Worker。順序反了，沒帶編號的憑證會全部回 401。要退版時反過來，先退 Worker、再退後台。用戶端也要是每次連線都現拿憑證的版本（電腦與手機見 #7001），沒進之前旗標不要開。接著設好 Worker 的機密 `ASN_LINK_TOKEN_SECRET`（跟後台簽發那邊同名同值、至少 32 個隨機字元、不要跟忙閒頻道那把共用、不進版控與記錄）。憑證放在子協定標頭，Cloudflare 的即時記錄與 Workers 記錄不會遮掉這個標頭，部署前先確認記錄與即時記錄的設定不留請求標頭；所以升級用的憑證效期很短（不超過兩分鐘），用戶端每次連線現拿。
+1. Worker 綁定 Durable Object：綁定名 `ASN_LINK`、類別 `AccountLink`，migration `v1`。之後新增類別時 tag 往後編。
+2. `ASN_LINK_ENABLED` 沒設時 `/link` 回 404。要開之前，後台簽發連線憑證的動作（#6787）要先上線，而且要是簽出來帶編號（`jti`，#6939）的版本：先部署後台、再部署這支 Worker。順序反了，沒帶編號的憑證會全部回 401。要退版時反過來，先退 Worker、再退後台。用戶端也要是每次連線都現拿憑證的版本（電腦與手機見 #7001），沒進之前旗標不要開。接著設好 Worker 的機密 `ASN_LINK_TOKEN_SECRET`（跟後台簽發那邊同名同值、至少 32 個隨機字元、不要跟忙閒頻道那把共用、不進版控與記錄）。憑證放在子協定標頭，Cloudflare 的即時記錄與 Workers 記錄不會遮掉這個標頭，所以 `wrangler.toml` 把 `invocation_logs` 關著，部署前確認記錄設定不留請求標頭；所以升級用的憑證效期很短（不超過兩分鐘），用戶端每次連線現拿。
 3. 內部介面的機密 `ASN_LINK_INTERNAL_SECRET`（#6212）另開一把，至少 32 個隨機字元，不跟 `ASN_LINK_TOKEN_SECRET` 共用、不進版控與記錄；Worker 與後台兩邊同名同值，後台另設網址 `ASN_LINK_INTERNAL_URL`。先部署 Worker 並設好機密，再設後台那兩個；後台沒設時不會呼叫。
-4. 上行的機密 `ASN_LINK_UPLINK_SECRET`（#6205）再另開一把，至少 32 個隨機字元，不跟前兩把共用；後台先設、Worker 再設，最後才把 `ASN_LINK_UPLINK_ENABLED` 設成 `1`。打開前確認這支 Worker 與後台都是內部憑證帶編號（#6940）的版本、資料庫的 `20261224430000_link_uplink_once.sql` 也套用了，少一樣上行會回 401 或 500。網頁要另外設後台的 `ASN_LINK_WEB_UPLINK` 才會從連線送，要停掉時先清那個、再拿掉這個旗標。
-5. 部署後驗證：不帶旗標打 `/link`（含 WebSocket 升級）與 `/link/internal` 回 404；既有路徑與 `/realtime/v1/websocket` 照「改法」第 4、5 步驗。
+4. 上行的機密 `ASN_LINK_UPLINK_SECRET`（#6205）再另開一把，至少 32 個隨機字元，不跟前兩把共用；後台先設、Worker 再設，最後才在 `wrangler.toml` 的 `[vars]` 加 `ASN_LINK_UPLINK_ENABLED = "1"` 再部署。只在後台加的純文字變數，下次 `wrangler deploy` 會被刪掉。打開前確認這支 Worker 與後台都是內部憑證帶編號（#6940）的版本、資料庫的 `20261224430000_link_uplink_once.sql` 也套用了，少一樣上行會回 401 或 500。網頁要另外設後台的 `ASN_LINK_WEB_UPLINK` 才會從連線送，要停掉時先清那個、再拿掉這個旗標。
+5. 部署後驗證（旗標開著、不帶憑證）：`/link` 不升級回 426、WebSocket 升級回 401，`/link/internal` 回 401；旗標沒開時這三個都回 404。既有路徑與 `/realtime/v1/websocket` 照「改法」第 4、5 步驗。
 
 ## 關掉常駐層（#6843）
 
 改旗標只擋新的連線與續期，不會自己切斷已經連上的：能休眠的連線在部署新版後仍然留著（Cloudflare 2026-10-30 起的行為），不處理最長 30 分鐘後到期。要當下斷就照這裡做。
 
-- 整個關：Worker 的 `ASN_LINK_ENABLED` 改掉，後台的 `ASN_LINK_INTERNAL_SECRET`、`ASN_LINK_INTERNAL_URL` 與 Worker 的 `ASN_LINK_INTERNAL_SECRET` 先留著至少 35 分鐘。這段期間後台下一次推送或撤銷、用戶端來訊息或鬧鐘響，都會關掉那個帳號的全部連線，而且不再送任何內容；完全沒有動靜的帳號等到期。
+- 整個關：把 `wrangler.toml` `[vars]` 的 `ASN_LINK_ENABLED` 改掉再部署（只在後台改，下次部署會被設定檔蓋回 `1`），後台的 `ASN_LINK_INTERNAL_SECRET`、`ASN_LINK_INTERNAL_URL` 與 Worker 的 `ASN_LINK_INTERNAL_SECRET` 先留著至少 35 分鐘。這段期間後台下一次推送或撤銷、用戶端來訊息或鬧鐘響，都會關掉那個帳號的全部連線，而且不再送任何內容；完全沒有動靜的帳號等到期。
 - 只關網頁：後台拿掉 `ASN_LINK_WEB`，再在資料庫跑一次 `update relay.tenants set link_off_at = now() where features->'link_push' = 'true'::jsonb;`。之後 35 分鐘內，帳號裡任何一個網頁來請求，後台就關掉那個帳號所有網頁的連線（每筆登入最多 30 秒一次），電腦與手機不斷。35 分鐘內要再打開，先把 `link_off_at` 設回 null。
 - 只關一個帳號：把 `relay.tenants.features` 的 `link_push` 拿掉或改成別的值，資料庫會自己記下時間，效果同上一條，不用另外跑。
 
