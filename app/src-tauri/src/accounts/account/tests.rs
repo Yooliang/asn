@@ -228,3 +228,9 @@ fn 名下節點比對() {
     let nodes = json!([{ "id": "H" }, { "id": "t5-x" }]);
     assert!(node_in_list(&nodes, "H") && !node_in_list(&nodes, "W") && !node_in_list(&Value::Null, "H"));
 }
+
+#[test]
+fn 帳號層設定讀回來_連同是哪個帳號的() {
+    assert_eq!(setting_view(&json!({ "pins": { "rev": 1 }, "owner": "u1", "x": 1 }), "pins"), json!({ "pins": { "rev": 1 }, "owner": "u1" }));
+    assert_eq!(setting_view(&json!({}), "pins"), json!({ "pins": null, "owner": null }));
+}

@@ -148,3 +148,59 @@ async fn 別的視窗引用了不是給它的那封_照舊回到它自己在等�
     h.core.on_worker_line(res(&reply_block("T-乙", &format!("[回覆 id={} → 對方]\n好了", uid(5)))), T0 + 2).await;
     assert_eq!(told(&h), [(uid(1), "好了".to_string())]);
 }
+
+const MIN: u64 = 60_000;
+
+async fn give_up(h: &mut H, at: u64) {
+    let failed = || WorkerLine::Line(json!({"type": "result", "is_error": true, "result": "API Error: 529 Overloaded", "duration_ms": 9, "total_cost_usd": 0}).to_string());
+    h.core.pull("test", at).await;
+    h.core.on_worker_line(failed(), at).await;
+    h.core.tick(at + MIN).await;
+    h.core.on_worker_line(failed(), at + MIN).await;
+    h.core.tick(at + 2 * MIN).await;
+    assert!(h.core.pending.is_empty(), "前提：已經放棄");
+}
+
+#[tokio::test]
+async fn 放棄過的那封後來才答_不寄給下一個寄信的人() {
+    let mut h = respond().await;
+    h.fr.put(mail(1, json!({"to_agent": ME})));
+    give_up(&mut h, T0).await;
+    assert_eq!(told(&h).len(), 1);
+    h.fr.put(mail(2, json!({"to_agent": ME, "from_agent": "W-會計"})));
+    h.core.pull("test", T0 + 3 * MIN).await;
+    h.core.on_worker_line(answer(&uid(1), "第一封的答案"), T0 + 4 * MIN).await;
+    assert_eq!(told(&h).len(), 1);
+    h.core.on_worker_line(answer(&uid(2), "第二封的答案"), T0 + 4 * MIN).await;
+    h.core.on_worker_line(answer(&uid(1), "第一封的答案"), T0 + 5 * MIN).await;
+    assert_eq!(told(&h)[1..], [(uid(2), "第二封的答案".to_string())]);
+}
+
+#[tokio::test]
+async fn 放棄過的那封後來才答_不貼進下一個點名的群組_沒有別人寄信就寄回本人() {
+    let mut h = respond().await;
+    h.fr.put(mail(1, json!({"to_agent": ME})));
+    give_up(&mut h, T0).await;
+    let room = mention(&h);
+    h.core.pull("test", T0 + 3 * MIN).await;
+    h.core.on_worker_line(answer(&uid(1), "第一封的答案"), T0 + 4 * MIN).await;
+    assert!(posts(&h).is_empty());
+    let back = told(&h).pop().unwrap();
+    assert!(back.0 == uid(1) && back.1.ends_with("第一封的答案"), "{back:?}");
+    h.core.on_worker_line(answer(&room, "群組的答案"), T0 + 4 * MIN).await;
+    assert_eq!((posts(&h), told(&h).len()), (vec!["群組的答案".to_string()], 2));
+}
+
+#[tokio::test]
+async fn 放棄過的群組點名後來才答_不寄給寫私信的人() {
+    let mut h = respond().await;
+    let room = mention(&h);
+    give_up(&mut h, T0).await;
+    let had = posts(&h);
+    h.fr.put(mail(1, json!({"to_agent": ME})));
+    h.core.pull("test", T0 + 3 * MIN).await;
+    h.core.on_worker_line(answer(&room, "群組的答案"), T0 + 4 * MIN).await;
+    assert_eq!((told(&h), posts(&h)), (vec![], had));
+    h.core.on_worker_line(answer(&uid(1), "私信的答案"), T0 + 5 * MIN).await;
+    assert_eq!(told(&h), [(uid(1), "私信的答案".to_string())]);
+}

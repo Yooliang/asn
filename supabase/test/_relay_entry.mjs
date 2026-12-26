@@ -17,13 +17,21 @@ const b64u = o => Buffer.from(JSON.stringify(o)).toString('base64url')
 export const tokenOf = (user, session) => `${b64u({ alg: 'none' })}.${b64u({ sub: user, ...(session ? { session_id: session } : {}) })}.${'s'.repeat(43)}`
 const userOf = token => { try { return JSON.parse(Buffer.from(token.split('.')[1], 'base64url')).sub ?? null } catch { return null } }
 
+const LINE_WAIT = /(LINE_PUSH_READ_WAIT_MS = )[\d_]+/
+const readEntryFile = url => {
+  const source = fs.readFileSync(new URL(url), 'utf8')
+  if (!url.endsWith('/_shared/line_push.ts')) return source
+  if (!LINE_WAIT.test(source)) throw new Error('line_push.ts 找不到 LINE_PUSH_READ_WAIT_MS，測試會真的等')
+  return source.replace(LINE_WAIT, (_, name) => name + '0')
+}
+
 async function loadEntry() {
   registerHooks({
     resolve: (spec, ctx, next) => spec === 'jsr:@supabase/supabase-js@2'
       ? { url: `data:text/javascript,${encodeURIComponent(CLIENT)}`, format: 'module', shortCircuit: true }
       : next(spec, ctx),
     load: (url, ctx, next) => url.startsWith('file:') && url.endsWith('.ts')
-      ? { format: 'module', shortCircuit: true, source: stripTypeScriptTypes(fs.readFileSync(new URL(url), 'utf8'), { mode: 'transform' }) }
+      ? { format: 'module', shortCircuit: true, source: stripTypeScriptTypes(readEntryFile(url), { mode: 'transform' }) }
       : next(url, ctx),
   })
   let handler = null
