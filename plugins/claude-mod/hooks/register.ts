@@ -1,10 +1,11 @@
 import type { Register } from 'claude-code'
-import { bashTargets, buildSendArgv, createPace, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, type SendConfig, type StopLike } from './lib'
+import { MAX_FILES, bashTargets, buildSendArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, sendFiles, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, type SendConfig, type StopLike, createPace } from './lib'
 import { createOutbox, createTurns, failedText, isOwner, MISSED_BODY, noticeBody, ownerNote, remindText, type Mail, type OutboxIo, type SegmentOutcome } from './turns'
 import { ABANDONED_NOTE, createControl, POLL_MS, SUBMIT_AS_USER, SUBMIT_WAIT } from './control'
 import { agentsWithin, createStatus, effortOf, effortSaid, questionDetail, questionPrompt } from './status'
 
 const TOOL = 'mcp__asn__asn_send'
+const SENT_LACKS_FILE = 5
 
 const findCli = ($: any, cfg: SendConfig) => resolveCli(cfg, () => $.env.get('LOCALAPPDATA'), async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), p => $.fs.stat(p) as never, p => $.fs.read(p))
 
@@ -142,17 +143,17 @@ export const register: Register = (on, options) => {
       name: 'asn_send',
       isDeferred: false,
       description:
-        '寄信給 ASN 收發室的成員或群組。寄給成員（to）一定要明說 expects_reply：true＝我在等對方回信（會計時提醒），false＝只是告知。群組用 room（與 to 二選一，不計時）。回信時帶 reply_to（信件 id）。',
+        '寄信給 ASN 收發室的成員或群組。寄給成員（to）一定要明說 expects_reply：true＝我在等對方回信（會計時提醒），false＝只是告知。群組用 room（與 to 二選一，不計時）。回信時帶 reply_to（信件 id）。要傳照片或檔案給對方看，路徑放 files。',
       inputSchema: {
         type: 'object',
         properties: {
           to: { type: 'string', description: '成員代號或 節點/視窗名；與 room 二選一' },
           room: { type: 'string', description: '群組 id；與 to 二選一' },
-          body: { type: 'string', description: '內文' },
+          body: { type: 'string', description: '內文；只傳檔案時可以不給' },
           expects_reply: { type: 'boolean', description: '寄給 to 時必填：true＝等回信、false＝只是告知' },
           reply_to: { type: 'string', description: '回信時帶被回的信件 id（uuid），選填' },
+          files: { type: 'array', items: { type: 'string' }, maxItems: MAX_FILES, description: '要一起傳的檔案，寫完整路徑，選填。照片 png、jpg、webp；檔案 pdf、txt、md、json、csv、zip、docx、xlsx、pptx' },
         },
-        required: ['body'],
       },
     })
     return next(e)
@@ -175,17 +176,18 @@ export const register: Register = (on, options) => {
     const built = buildSendArgv(e as never, c)
     if ('error' in built) return { result: `asn_send 失敗：${built.error}`, isError: true } as never
     const sent = e as unknown as { to?: string; reply_to?: string; body?: string }
+    const files = sendFiles(e as never)
     let r = { exitCode: 0, stdout: '', stderr: '' }
     const run = async () => {
-      r = await $.process.run(built.argv, { timeoutMs: 60000 })
-      return r.exitCode === 0
+      r = await $.process.run(built.argv, { timeoutMs: files.length ? 300000 : 60000 })
+      return r.exitCode === 0 || r.exitCode === SENT_LACKS_FILE
     }
     const to = (sent.to ?? '').trim()
-    const outcome = e.agentId === undefined && to ? await outbox.tool(to, sent.body ?? '', (sent.reply_to ?? '').trim().toLowerCase(), run) : (await run()) ? 'sent' : 'failed'
+    const outcome = e.agentId === undefined && to ? await outbox.tool(to, [sent.body ?? '', ...files].join('\n'), (sent.reply_to ?? '').trim().toLowerCase(), run) : (await run()) ? 'sent' : 'failed'
     if (outcome !== 'failed') turns.replied({ to: sent.to, replyTo: sent.reply_to }, e.agentId === undefined)
     if (outcome === 'duplicate') return { result: '已寄過：這一輪已經寄出同樣內容給同一位收件人，沒有重寄' } as never
     const ok = outcome === 'sent'
-    const text = ok ? r.stdout.trim() : `asn_send 失敗（exit ${r.exitCode}）：${(r.stderr || r.stdout).trim()}`
+    const text = ok ? [r.stdout, r.exitCode ? r.stderr : ''].join('\n').trim() : `asn_send 失敗（exit ${r.exitCode}）：${(r.stderr || r.stdout).trim()}`
     return { result: text, ...(ok ? {} : { isError: true }) } as never
   }).catch(($, e, next) => (next.called ? next(e) : { deny: 'asn_send 發生內部錯誤' }))
 

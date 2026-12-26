@@ -61,7 +61,7 @@ import {
 import {
   avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, noticeD, openedRooms, pane, pendingRows,
   pushLog, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere, narrowHangUpOnBack, narrowSheetNav, setChatBack,
-  heldForKey
+  heldForKey, readNow
 } from './core-roster.mjs'
 import { afterSheetRecord } from '../../lib/mobile/sheet-back.mjs'
 import { createNarrowGoto } from '../../lib/roster/narrow-goto.mjs'
@@ -125,10 +125,9 @@ async function openRoomChat(id) {
     await windowApi.openChat(id, `${plain(f.nick)} - 對話`)
     sync(); pushLog(id)
   }
-  await hub.open(rid)
+  await hub.open(rid, { mark: true })
   pushLog(id); sync()
 }
-// 對話上方「群組」與「管理」的選單動作：邀請別人加入、加我的另一個 AI、成員與設定（開在名單視窗；分開模式的對話視窗也是請名單視窗代開）
 export async function openGroupMenu(chatId, what) {
   await shellApi.showMain().catch(() => {})
   if (isRoomChat(chatId)) {
@@ -355,7 +354,7 @@ const leftFiles = createLeftWatch({
 opShare.onTell = () => sync()
 core.hub.on('asn:cmd', async c => {
   if (c.op === 'hello') { leftFiles.reopened(c.id); sync(); emit('asn:avatars', avatars.value); core.trimOlder(c.id); pushLog(c.id); core.markRead(c.id) }
-  else if (c.op === 'read') { core.markRead(c.id); if (!isRoomChat(c.id)) void core.syncHistory(c.id) }
+  else if (c.op === 'read') { readNow(c.id); if (!isRoomChat(c.id)) void core.syncHistory(c.id) }
   else if (c.op === 'dp') { if (sideAutoFolded({ mode: ui.mode, width: win.width, collapsed: ui.collapsed })) return; ui.collapsed = toggleCollapsed(ui.collapsed) }
   else if (c.op === 'send') {
     if (isRoomChat(c.id)) await roomSend(c.id, c.text, c.replySeq)

@@ -129,7 +129,7 @@ test('#2557 讀不到剪貼簿：講白話，不是沒反應', async () => {
 test('#2557 成功：右鍵「完成」、其餘灰；重讀帳號', async () => {
   const { world, flow, s } = await atSigning()
   world.pending = []
-  world.setup = setupRow('done', 'Claude Code 2.1.332 已安裝並登入')
+  world.setup = setupRow('done', 'Claude Code 2.1.332 已重新登入')
   await flow.poll()
   assert.equal(s.step, 'ok')
   assert.equal(s.healthy, false)
