@@ -5,7 +5,7 @@ use crate::cli::caller::http_status;
 use crate::relay::encode_component;
 use serde_json::{json, Value};
 
-const KEEP: [&str; 9] = ["from", "from_name", "from_label", "from_display_label", "relation", "from_note", "from_ask_cards", "from_exec_cards", "wake"];
+const KEEP: [&str; 10] = ["from", "from_name", "from_label", "from_display_label", "relation", "from_note", "from_ask_cards", "from_exec_cards", "card_request", "wake"];
 
 pub fn record_of(room: &Value, member: &str, msg: &Value, received_at: &str) -> Value {
     let text = |v: &Value, k: &str| v.get(k).cloned().unwrap_or(Value::Null);
