@@ -104,7 +104,7 @@ test('#2105 group 字級：宣告數恰釘（字級 38 條、間距 86 條）、
   }
   for (const good of ['10px', '13px', '16px', '.92em', 'var(--fs-1)', 'var(--fs-2,12px)', 'var(--fs-3,var(--fs-2,12px))', 'inherit']) assert.equal(fontValueOk({ prop: 'font-size', value: good }), true, good)
   assert.equal(ruleBindings(css).length, 131, 'group.css 規則恰 131 條')
-  assert.equal(ruleBindingsDigest(css), 'c7c00f80d5fc6ad62fbc29f80e9514e903694cc1e593bcd6dc37d8c3d9ec3e89', 'group.css 宣告連選擇器與 at-rule 上下文綁定恰釘（sha256 of JSON.stringify(ruleBindings(css))），改選擇器、宣告搬家或整段包 @media／@layer 都要更新守門')
+  assert.equal(ruleBindingsDigest(css), 'd860fef9153707494162e67603f9d4fb5d4768e7ac90d6beb5d157667884e1c5', 'group.css 宣告連選擇器與 at-rule 上下文綁定恰釘（sha256 of JSON.stringify(ruleBindings(css))），改選擇器、宣告搬家或整段包 @media／@layer 都要更新守門')
   assert.notDeepEqual(ruleBindings('.a{font-size:13px}'), ruleBindings('@media print{.a{font-size:13px}}'), '整段包 @media 算上下文改變')
   assert.notDeepEqual(ruleBindings('.a{font-size:13px}'), ruleBindings('@layer x{.a{font-size:13px}}'), '整段包 @layer 算上下文改變')
   assert.deepEqual(ruleBindings('/* .x{} */ .a[title="{}"]{font-size:13px}'), ['.a[title="{}"]{font-size:13px}'], '註釋與字串裡的大括號不算規則')

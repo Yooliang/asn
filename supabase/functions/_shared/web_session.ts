@@ -415,7 +415,7 @@ export async function webCredentialCheck(
 const NOT_WEB_TTL_MS = 60_000;
 const sessionKindCache = new Map<string, number>();
 
-type ActionReply = Reply & { bellTopics: string[] };
+type ActionReply = Reply & { bellTopics: string[]; notice?: WebNotice };
 
 const LOGOUT_ERRORS: Record<string, { status: number; message: string }> = {
   not_found: { status: 404, message: "找不到這筆網頁登入，請重新整理登入清單再試。" },
@@ -454,7 +454,11 @@ export async function handleWebAction(
   who: { user: AuthUser; sessionId: string; me: { id: string } },
   body: () => Promise<unknown> = () => Promise.resolve(null),
 ): Promise<ActionReply | null> {
-  if (WEB_PIN_ACTIONS.has(action)) return await handleWebPinAction(deps.rpc, action, { userId: who.user.id, sessionId: who.sessionId }, await body());
+  if (WEB_PIN_ACTIONS.has(action)) {
+    const { told, ...r } = await handleWebPinAction(deps.rpc, action, { userId: who.user.id, sessionId: who.sessionId }, await body());
+    const notice = parseNotice(told);
+    return notice ? { ...r, notice } : r;
+  }
   if (action === "web_sessions_list") {
     const { data, error } = await deps.rpc("asn_relay_web_sessions_list", { p_user: who.user.id, p_session: who.sessionId });
     if (error) { console.error("web_sessions_list", error); return { status: 500, body: { error: "internal" }, bellTopics: [] }; }

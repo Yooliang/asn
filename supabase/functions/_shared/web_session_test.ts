@@ -668,6 +668,7 @@ Deno.test("沒設推播秘密（fcm 為 null）：安靜不推，不丟例外，
 Deno.test("index.ts：網頁閘道通過後交給 announceWebLogin（background 用 signal.background），推播參數不經用戶端", () => {
   const code = stripLineComments(indexSrc);
   assert(code.includes("await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, web);"));
+  assert(code.includes("if (w.notice) await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, { me: web.me, notice: w.notice });"), "重設 PIN 的通知走同一條路");
   const mod = stripLineComments(Deno.readTextFileSync(new URL("web_session.ts", import.meta.url)).replace(/\r\n/g, "\n"));
   assert(mod.includes('pushNoticeIfDue(deps.push, g.me.id, "owner_mail", n.mail_id)'), "類別 owner_mail、節點取自已驗過的登入記錄、信件編號取自資料庫回應");
   assertEquals(mod.includes("notifyPush("), false, "網頁登入通知推不推看資料庫取用結果");

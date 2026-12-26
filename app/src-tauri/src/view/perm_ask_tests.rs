@@ -300,3 +300,26 @@ async fn _6222_權限回答_門鈴與連線兩條路徑_叫醒後領取_不是�
         task.abort();
     }
 }
+
+#[test]
+fn _8021_新視窗停在同一頁三小時_畫面一直讀_手機的框也一直在() {
+    use crate::launch::screen_watch::Schedule;
+    let (mut schedule, mut t) = (Schedule::default(), Tracker::default());
+    let key = window_key("甲");
+    let mut asked = 0;
+    for at in (0..3 * 3_600_000).step_by(TICK_SECS as usize * 1000).map(|ms| NOW + ms) {
+        let minute = (at - NOW) / 60_000;
+        assert!(schedule.early("w0", at, &["w0"]), "第 {minute} 分鐘還在讀畫面");
+        schedule.note_asking("w0", Some("trust"), at);
+        for action in t.plan(&[offer(&key, "h1")], at) {
+            let quiet = asked >= 6;
+            assert_eq!(action, Action::Create { name: key.clone(), hash: "h1".into(), quiet }, "第 {minute} 分鐘");
+            asked += 1;
+            t.asked(&key, &format!("r{asked}"), at, quiet.then_some(true));
+        }
+        assert!(t.has_active(), "第 {minute} 分鐘手機的框還按得到");
+    }
+    assert_eq!(asked, 18, "十分鐘一筆，不多發；第七筆起不響");
+    assert_eq!(t.take("r18"), Some((key.clone(), "h1".to_string())));
+    assert_eq!(t.plan(&[offer(&key, "h1")], NOW + 4 * 3_600_000), vec![], "按過的同一個框不再發");
+}
