@@ -50,11 +50,9 @@ pub enum Failure {
     Denied,
     /// 沒有人在期限內確認
     Expired,
-    /// 後台或網路的問題
     Backend(String),
-    /// 這邊（請求端）取消了：不再等，回來的密文也丟棄不開封
+    SentButLost,
     Cancelled,
-    /// 取回的密文解不開（金鑰不對、被竄改、編號對不上）：**不交付任何東西**
     DecryptFailed,
 }
 
@@ -65,6 +63,7 @@ impl std::fmt::Display for Failure {
             Failure::Expired => f.write_str("等不到確認，請求已過期"),
             Failure::Cancelled => f.write_str("已取消，沒有取得密碼"),
             Failure::Backend(e) => write!(f, "{}", crate::err_code::strip_code(e)),
+            Failure::SentButLost => f.write_str("你已經送出，但剛好斷線沒收到，請再要一次"),
             Failure::DecryptFailed => f.write_str("收到的內容解不開，已丟棄，沒有交付任何東西"),
         }
     }
@@ -121,7 +120,7 @@ pub async fn request_secret(be: &dyn Backend, opts: &Opts, on_start: &mut dyn Fn
             }
             Fetched::Denied => return Err(Failure::Denied),
             Fetched::Expired => return Err(Failure::Expired),
-            Fetched::Delivered => return Err(Failure::Backend("你已經送出，但剛好斷線沒收到，請再要一次".into())),
+            Fetched::Delivered => return Err(Failure::SentButLost),
             Fetched::Answered(cipher) => {
                 if is_cancelled() {
                     return Err(Failure::Cancelled);

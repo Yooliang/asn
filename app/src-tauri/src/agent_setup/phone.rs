@@ -71,8 +71,8 @@ impl SecretPhone<'_> {
             Err(Failure::Denied) => Ask::Declined,
             Err(Failure::Expired) => Ask::TimedOut,
             Err(Failure::Cancelled) => Ask::Cancelled,
-            // 錯誤文字一律用固定句子，不轉述後台或網路的原文
             Err(Failure::Backend(_)) => Ask::Failed("無法把登入網址送到你的手機（網路或後台的問題）".to_string()),
+            Err(Failure::SentButLost) => Ask::Failed("你已經送出授權碼，但剛好斷線，這台沒收到，請再登入一次".to_string()),
             Err(Failure::DecryptFailed) => Ask::Failed("收到的授權碼解不開，已丟棄".to_string()),
         }
     }
@@ -267,6 +267,8 @@ mod tests {
         assert_eq!(text(phone(&f).ask_code(LINK, Duration::from_secs(300))), "Declined");
         let f = Fake { status: Mutex::new(vec!["expired"]), ..Default::default() };
         assert_eq!(text(phone(&f).ask_code(LINK, Duration::from_secs(300))), "TimedOut");
+        let f = Fake { status: Mutex::new(vec!["delivered"]), ..Default::default() };
+        assert_eq!(text(phone(&f).ask_code(LINK, Duration::from_secs(300))), "Failed:你已經送出授權碼，但剛好斷線，這台沒收到，請再登入一次");
         let f = Fake { backend_err: true, ..Default::default() };
         let t = text(phone(&f).ask_code(LINK, Duration::from_secs(300)));
         assert!(t.starts_with("Failed:"), "{t}");
