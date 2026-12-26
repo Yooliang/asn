@@ -10,7 +10,7 @@ const world = ({ skew = 0, issued = REAL, inClient = true, account = true } = {}
   const exp = (issued + HOUR) / 1000
   const reply = (status, body) => ({ ok: status === 200, status, json: async () => body })
   const login = createLiffLogin({
-    sdk: { init: async () => {}, isLoggedIn: () => true, isInClient: () => inClient, login: () => { moves.push('login') }, getIDToken: () => 'aaaaaaaa.bbbbbbbb.cccccccc', getDecodedIDToken: () => ({ exp }) },
+    sdk: { init: async () => {}, isLoggedIn: () => true, isInClient: () => inClient, login: () => { moves.push('login') }, logout() {}, getIDToken: () => 'aaaaaaaa.bbbbbbbb.cccccccc', getDecodedIDToken: () => ({ exp }) },
     liffId: 'x', base: 'https://relay.example/relay',
     session: { deviceId: () => 'D'.repeat(32), signedIn: () => token !== '', setToken: v => { token = v }, clearToken: () => { token = '' } },
     fetchFn: async (url, init) => {

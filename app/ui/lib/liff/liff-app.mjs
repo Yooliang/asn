@@ -2,7 +2,7 @@ import { PRIVACY_NOTE, createGroupApi, groupErrorText, speakerAvatarSeed } from 
 import { autoAvatarDataUrl } from '../avatar/avatar.mjs'
 import { createGroupFlow } from '../rooms/group-flow.mjs'
 import { InvitePreview } from '../rooms/invite-preview.mjs'
-import { ROOM_LOAD_FAIL_TEXT, ROOM_POLL_MS, roomChatId, roomErrorText, roomItems, roomPseudoFriend } from '../mobile/mobile-rooms.mjs'
+import { ROOM_LOAD_FAIL_TEXT, ROOM_POLL_MS, roomChatId, roomErrorText, roomIdOf, roomItems, roomPseudoFriend } from '../mobile/mobile-rooms.mjs'
 import { createRoomHub } from '../rooms/room-hub.mjs'
 import { recallCards } from '../rooms/card-submit.mjs'
 import { createPacedQuery } from '../core/paced-query.mjs'
@@ -160,6 +160,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
   const fail = (id, key, text) => {
     failSeq += 1
     hub.noteFail(id, key, text)
+    if (state.page !== 'room' || state.room !== id) return
     state.bar = { phase: 'failed', text: messageText(key, { text }), seq: failSeq }
   }
   async function send(text, opts) {
@@ -170,11 +171,11 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     return ok
   }
   const attachTo = createSendAttachTo({ hub, getCore: () => null, afterRoomPost: () => {} })
-  async function attach(item, caption, done) {
-    const id = state.room
-    state.bar = null
+  async function attach(item, caption, done, owner = roomChatId(state.room)) {
+    const id = roomIdOf(owner)
+    if (state.room === id) state.bar = null
     const r = await attachTo(roomChatId(id), item, caption, done)
-    if (r?.ok === false) fail(id, 'send_failed', r.error)
+    if (r?.ok === false) fail(id, 'send_failed', r.line)
     return r?.ok !== false
   }
   const cardSubmit = (reqId, submit) => hub.cardSubmit(state.room, reqId, submit === true)
@@ -287,7 +288,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     return open(route)
   }
   const join = () => (flow.state.code ? flow.acceptInvite() : undefined)
-  return { state, flow, hub, open, openConsent, signup, go, join, loadRooms, unusable, showUnusable, stuck: () => stuck, poll, listQuery, send, attach, cardSubmit, cardSkip, roomView, retryRoom, restart, photoApi }
+  return { state, flow, hub, open, openConsent, signup, go, join, loadRooms, unusable, showUnusable, stuck: () => stuck, poll, listQuery, send, attach, cardSubmit, cardSkip, roomView, retryRoom, restart, needLogin: () => login?.stopped?.() === true, loginAgain: () => login.again(), photoApi }
 }
 
 export const LiffApp = {
@@ -361,8 +362,9 @@ export const LiffApp = {
     <section class="liff-body" v-if="room.chat === 'busy'"><asn-status kind="busy"></asn-status></section>
     <div class="liff-g" v-else-if="room.chat === 'unreadable'"><asn-status kind="unreadable" :text="room.note" retry @retry="app.retryRoom()"></asn-status></div>
     <div class="chat-stack m-chat is-room liff-chat" v-else>
-      <chat-pane :friend="room.friend" :log="room.log" v-bind="LIFF_PANE_PROPS" :me-av="room.meAv" :photo-api="app.photoApi" :load-older="loadOlder" :room-card="room.card" room-card-layout="stack" :op-note="room.bar" ref="pane" :menu-hold="menuHold" @viewer="onViewer" @send="(text, opts) => app.send(text, opts)" @attach="(p, cap, done) => app.attach(p, cap, done)" @group-card-submit="(rid, ok) => app.cardSubmit(rid, ok)" @group-card-skip="rid => app.cardSkip(rid)"><template #compose-top="top"><asn-room-cards v-if="room.cards" :rows="room.cards" :warn="warnOf(top.draft)"></asn-room-cards></template></chat-pane>
+      <chat-pane :friend="room.friend" :log="room.log" v-bind="LIFF_PANE_PROPS" :me-av="room.meAv" :photo-api="app.photoApi" :load-older="loadOlder" :room-card="room.card" room-card-layout="stack" :op-note="room.bar" ref="pane" :menu-hold="menuHold" @viewer="onViewer" @send="(text, opts) => app.send(text, opts)" @attach="(p, cap, done, owner) => app.attach(p, cap, done, owner)" @group-card-submit="(rid, ok) => app.cardSubmit(rid, ok)" @group-card-skip="rid => app.cardSkip(rid)"><template #compose-top="top"><asn-room-cards v-if="room.cards" :rows="room.cards" :warn="warnOf(top.draft)"></asn-room-cards></template></chat-pane>
     </div>
   </template>
+  <footer class="liff-foot" v-if="s.page === 'unusable' && app.needLogin()"><asn-button level="primary" @click="app.loginAgain()">重新登入</asn-button></footer>
 </main>`,
 }

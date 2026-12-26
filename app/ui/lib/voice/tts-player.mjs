@@ -7,9 +7,14 @@ export const SPEAK_MAX = 900
 export function speakableText(raw, max = SPEAK_MAX) {
   let s = String(raw ?? '')
   s = s.replace(/```[\s\S]*?```/g, ' ')
+  s = s.replace(/<br\s*\/?>/gi, '\n').replace(/<\/?(?:b|i|u|em|strong|code|kbd|sub|sup|p|div|span|details|summary)>/gi, ' ')
+  s = s.replace(/(\*\*|__|~~|`)(?=\S)(.{0,399}?\S)\1/g, '$2')
+  s = s.replace(/!?\[([^\]\n]{1,400})\]\((?:[^()\s]|\([^()\s]*\))*\)/g, '$1').replace(/^[ \t|:-]{3,}$/gm, '')
   s = s.replace(new RegExp(BARE_URL.source, 'gi'), ' ')
   s = mapFaces(s, () => ' ', { ai: true })
+  s = s.replace(/(\d\S{0,3}?)[ \t]?[~～][ \t]?(?=[$＄]?\d)/g, '$1到').replace(/(\d)[ \t]?\*[ \t]?(?=\d)/g, '$1乘')
   s = s.replace(/[`*_~#>|]+/g, ' ').replace(/^[^\S\n]*[-+]\s+/gm, '')
+  s = s.replace(/([\p{L}\p{N}\p{Pe}%])[^\S\n]*\n\s*(?=\S)/gu, '$1，')
   s = s.replace(/\s+/g, ' ').trim()
   const chars = [...s]
   if (chars.length <= max) return s
