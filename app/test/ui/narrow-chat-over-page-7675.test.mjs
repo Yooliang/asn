@@ -9,7 +9,7 @@ const tick = () => new Promise(r => setImmediate(r))
 function iphone() {
   const entries = [{ state: null, tapped: true }]
   let at = 0, tapping = false
-  const queue = [], env = { column: 'list', width: 390, step: false }
+  const queue = [], env = { column: 'list', width: 390, step: false, top: 'partners' }
   const st = narrowFourthState()
   let back, fourth
   const history = {
@@ -29,6 +29,8 @@ function iphone() {
   })
   fourth = createNarrowFourth({ history, st, isNarrow, column, showList: () => { env.column = 'list' }, phone: () => true })
   fourth.useStepBack(() => { if (!env.step) return false; env.step = false; fourth.holdStep(false); return true })
+  const others = { busy: () => back.busy() || fourth.busy(), whenSettled: () => Promise.all([back.whenSettled(), fourth.whenSettled()]) }
+  back.useTabs({ top: () => env.top, goHome: () => { env.top = 'partners' }, others })
   const settle = async () => { for (let i = 0; i < 8; i++) { while (queue.length) queue.shift()(); await tick() } }
   const tap = async run => { tapping = true; try { run() } finally { tapping = false } await settle() }
   const press = async () => { let n = -1; while (at + n > 0 && !entries[at + n + 1].tapped) n--; history.go(n); await settle() }
@@ -88,6 +90,27 @@ test('#7675 對話裡改點別的大分頁：一次退到底，不留空的記�
   await t.tap(t.enter)
   await t.tap(t.back.back)
   assert.deepEqual(t.look(), ['list', '', 0])
+})
+
+test('#7675 內頁是從夥伴分頁直接開的：對話裡改點通知，停在通知，返回才回夥伴', async () => {
+  const t = iphone()
+  await t.detail()
+  await t.tap(t.enter)
+  t.fourth.forget()
+  t.env.top = 'notice'
+  await t.tap(t.back.back)
+  assert.deepEqual([...t.look(), t.env.top], ['list', '', 1, 'notice'])
+  await t.press()
+  assert.deepEqual([...t.look(), t.env.top], ['list', '', 0, 'partners'])
+})
+
+test('#7675 沒經過返回就回到名單：接回內頁，記錄還在就不重放', async () => {
+  const t = iphone()
+  await t.detail()
+  t.fourth.leave({ run: () => { t.env.column = 'chat' }, returning: true })
+  t.env.column = 'list'
+  assert.equal(t.fourth.comeBack(), true)
+  assert.deepEqual([...t.look(), t.fourth.held()], ['list', 'M1', 2, 2])
 })
 
 test('#7675 看對話太久或來了新通知，內頁已收掉：返回直接到名單，不用多按', async () => {

@@ -33,7 +33,7 @@ export function createNarrowFourth({ history, st, isNarrow, column, showList, ph
   const whenIdle = run => { if (busy()) void whenSettled().then(() => whenIdle(run)); else run() }
 
   const push = depth => history.pushState(record(depth), '')
-  const off = () => { held = 0; stepHeld = false; st.viewing = false }
+  const off = () => { held = 0; st.viewing = false }
 
   function syncStep() {
     if (!st.viewing || stepOpen === stepHeld) return
