@@ -321,6 +321,11 @@ impl Parser {
         }
         if ty == "system" && ev.get("subtype").and_then(|v| v.as_str()) == Some("informational") {
             let content = ev.get("content").and_then(|v| v.as_str()).unwrap_or("");
+            if let Some((kind, recipients, more, count)) = cross_session_batch(content) {
+                out.logs.push(format!("cross-session {kind} count={count} more={more} recipients={}", recipients.join(", ").chars().take(200).collect::<String>()));
+                out.events.push(WorkerEvent::DeliveryProblems { kind, recipients, more, count });
+                return out;
+            }
             match cross_session_notice(content) {
                 Some((Some(kind), Some(recipient))) => {
                     out.logs.push(format!("cross-session {kind} recipient={}", recipient.chars().take(80).collect::<String>()));
@@ -737,7 +742,7 @@ mod prompts;
 mod tried;
 mod events;
 #[allow(unused_imports)]
-use self::events::{cross_session_notice, is_limit_text, quota_of_info};
+use self::events::{cross_session_batch, cross_session_notice, is_limit_text, quota_of_info};
 #[allow(unused_imports)]
 pub use self::events::{Parsed, WorkerEvent, is_auth_text, valid_resets_at};
 #[allow(unused_imports)]
