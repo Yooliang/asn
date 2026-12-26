@@ -2,7 +2,7 @@ import { normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
 import { chatNoteEntry, isChatNote } from './chat-note.mjs'
 import { hasNudge, plain, stripNudge, stripReplyHead, unwrapShell } from './text.mjs'
-import { textOrNull as str } from '../core/value.mjs'
+import { cutText, textOrNull as str } from '../core/value.mjs'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -16,7 +16,7 @@ export function cleanRow(r) {
   if (!Number.isFinite(t)) return null
   const fanoutId = UUID.test(String(r.fanout_id ?? '')) ? r.fanout_id : null
   const ids = [r.id, ...(fanoutId ? [fanoutId] : []), ...(Array.isArray(r.ids) ? r.ids : [])].filter(i => UUID.test(String(i)))
-  const name = typeof r.from_node_name === 'string' ? r.from_node_name.replace(/\s+/g, ' ').trim().slice(0, 40) : ''
+  const name = typeof r.from_node_name === 'string' ? cutText(r.from_node_name.replace(/\s+/g, ' ').trim(), 40) : ''
   return { id: r.id, fanoutId, fromNode: str(r.from_node), fromName: name, ids: [...new Set(ids)], dir: r.dir, body: r.body, t, deliveredAt: str(r.delivered_at), ackedAt: str(r.acked_at), photos: normalizePhotos(r.attachments), replyTo: str(r.reply_to), kind: str(r.kind) }
 }
 
@@ -115,7 +115,7 @@ export const hiddenStep = (held, shown) => Math.min(OLDER_PAGE, Math.max(0, held
 export function olderCursor(log) {
   let min = null
   for (const m of Array.isArray(log) ? log : []) {
-    if ((m?.k === 'me' || m?.k === 'them') && Number.isFinite(m.t) && (min === null || m.t < min)) min = m.t
+    if ((m?.k === 'me' || m?.k === 'them' || m?.rid) && Number.isFinite(m.t) && (min === null || m.t < min)) min = m.t
   }
   return min
 }
@@ -137,8 +137,13 @@ export function judgeOlder(rows, cursorMs, page = OLDER_PAGE) {
 
 export const historyUnsupported = msg => /HTTP (404|400)\b/.test(String(msg ?? ''))
 
-export async function firstHistory({ asked, sync }) {
-  if (asked()) return { more: false, added: 0 }
+export async function untilIdle(busy) {
+  for (let i = 0; i < 100 && busy(); i++) await new Promise(r => setTimeout(r, 100))
+}
+
+export async function firstHistory({ busy, empty, asked, sync }) {
+  await untilIdle(busy)
+  if (asked()) return { more: !empty(), added: 0 }
   const added = await sync()
   return asked() ? { more: added > 0, added } : { more: true, added: 0, error: true }
 }
