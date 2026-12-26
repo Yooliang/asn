@@ -33,7 +33,7 @@ const referencesModern = html => {
   return false
 }
 const pageDefs = (scanDefs, html) => [...scanDefs(html.replace(/\r\n|\r/g, '\n')), ...scanDefs(decodeHtmlRefs(html).replace(/\r\n|\r/g, '\n')), ...[...html.matchAll(/(?=(?<![-\w])style[ \t\n\r\f]*=[ \t\n\r\f]*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))/gi)].flatMap(m => scanDefs(`.x{${decodeHtmlRefs(m[1] ?? m[2] ?? m[3]).replace(/\r\n|\r/g, '\n')}}`))]
-const fontValueOk = makeFontValueOk([/^inherit$/i, /^(?:14px|15px|12\.5px|0)$/, /^600 10px\/16px var\(--font-ui\)$/])
+const fontValueOk = makeFontValueOk([/^inherit$/i, /^0$/, /^600 10px\/16px var\(--font-ui\)$/])
 
 test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m-body）、間距變數恰定義在頂層 :root 一組、值與畫面規範第五節一致，全樹其他 CSS 不重定義（含無 initial-value 的 @property 註冊）', () => {
   const defs = fsDefinitions(read('ui/themes/base/kit.css'))
@@ -81,25 +81,25 @@ test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m
   assert.deepEqual(fsDefinitions('.a{content:"@property --fs-3{syntax:*}"}'), [])
 })
 
-test('#2105 modern 字級：宣告數恰釘（字級 8 條、間距 30 條）、字級值恰為實測八值、寫死 px 恰七處、等值寫死恰三處、token 用處恰 0、間距寫死恰二十六處，新增寫死／間接引用都要更新守門', () => {
+test('#2105 modern 字級：宣告數恰釘（字級 9 條、間距 30 條）、字級值恰為實測九值、寫死 px 恰兩處、等值寫死恰一處、token 用處恰 6、間距寫死恰八處，新增寫死／間接引用都要更新守門', () => {
   const css = read('ui/themes/modern/modern.css')
   const found = scanFont(css)
-  assert.equal(found.decls.length, 38, `modern.css 字級／間距宣告應恰 38 條，掃到 ${found.decls.length} 條`)
-  assert.equal(found.font.length, 8, `modern.css 應恰有 8 條 font-size／font 宣告，掃到 ${found.font.length} 條`)
+  assert.equal(found.decls.length, 39, `modern.css 字級／間距宣告應恰 39 條，掃到 ${found.decls.length} 條`)
+  assert.equal(found.font.length, 9, `modern.css 應恰有 9 條 font-size／font 宣告，掃到 ${found.font.length} 條`)
   assert.equal(found.spacing.length, 30, `modern.css 應恰有 30 條間距宣告，掃到 ${found.spacing.length} 條`)
-  assert.deepEqual(found.font.map(d => d.value), ['14px', '15px', '12.5px', '600 10px/16px var(--font-ui)', '14px', '15px', 'inherit', '0'], 'modern 字級值恰釘實測八值，改值或新增都要更新守門')
-  assert.deepEqual(found.px.map(d => d.px), ['14px', '15px', '12.5px', '10px', '16px', '14px', '15px'], '字級寫死 px 恰七處，新增寫死要改 var(--fs-1)～var(--fs-4)（畫面規範第五節）')
-  assert.deepEqual(found.exact.map(d => d.px), ['14px', '16px', '14px'], '等於字級 token 值的寫死恰三處')
-  assert.equal(found.tokenUses, 0, `字級 token 用處恰 0，掃到 ${found.tokenUses} 處`)
-  assert.deepEqual(found.spacingPx.map(d => d.px), ['42px', '15px', '14px', '10px', '10px', '14px', '7px', '10px', '32px', '18px', '6px', '5px', '5px', '5px', '6px', '10px', '5px', '9px', '6px', '9px', '600px', '32px', '600px', '32px', '2px', '5px'], '間距寫死 px 恰二十六處')
-  assert.deepEqual(fontVarRefs(css), ['--font-ui'], 'modern 字級宣告目前只引用 --font-ui（font 簡寫的字體），新增引用只准 var(--fs-1)～var(--fs-4) 並更新守門')
+  assert.deepEqual(found.font.map(d => d.value), ['var(--fs-3)', 'var(--fs-2)', 'var(--fs-2)', '600 10px/16px var(--font-ui)', 'var(--fs-3)', 'var(--fs-3)', 'var(--fs-2)', 'inherit', '0'], 'modern 字級值恰釘實測九值，改值或新增都要更新守門')
+  assert.deepEqual(found.px.map(d => d.px), ['10px', '16px'], '字級寫死 px 恰兩處，新增寫死要改 var(--fs-1)～var(--fs-4)（畫面規範第五節）')
+  assert.deepEqual(found.exact.map(d => d.px), ['16px'], '等於字級 token 值的寫死恰一處')
+  assert.equal(found.tokenUses, 6, `字級 token 用處恰 6，掃到 ${found.tokenUses} 處`)
+  assert.deepEqual(found.spacingPx.map(d => d.px), ['42px', '15px', '32px', '600px', '32px', '600px', '32px', '2px'], '間距寫死 px 恰八處')
+  assert.deepEqual(fontVarRefs(css), ['--fs-3', '--fs-2', '--fs-2', '--font-ui', '--fs-3', '--fs-3', '--fs-2'], 'modern 字級宣告目前只引用 --font-ui（font 簡寫的字體），新增引用只准 var(--fs-1)～var(--fs-4) 並更新守門')
   assert.deepEqual(fontVarRefs('.a{font-size:var(--brand-size)}'), ['--brand-size'])
   assert.deepEqual(fontVarRefs('.a{font-size:var(--fs-5)}'), ['--fs-5'])
   assert.deepEqual(fontVarRefs('.a{font-size:var(--sp-5,99px)}'), ['--sp-5'])
   assert.deepEqual(fontVarRefs('.a{--x:var(--sp-5);font-size:var(--x)}'), ['--x'])
   assert.deepEqual(fontVarRefs('.a{font-size:var(--fs\\-3)}'), ['--fs-3'])
   assert.deepEqual(fontVarRefs('.a{font-size:xvar(--brand-size)}'), [])
-  assert.deepEqual(spacingVarRefs(css), ['--sp-2', '--sp-3', '--sp-2', '--sp-3', '--sp-1', '--sp-1', '--sp-1', '--sp-1', '--sp-2', '--sp-2', '--sp-1', '--sp-2', '--sp-3', '--sp-3'], 'modern 間距宣告引用恰釘實測十四個 --sp-1～--sp-3，跨檔定義的間接引用不准混入')
+  assert.deepEqual(spacingVarRefs(css), ['--sp-2', '--sp-3', '--sp-4', '--sp-2', '--sp-2', '--sp-4', '--sp-2', '--sp-2', '--sp-4', '--sp-2', '--sp-1', '--sp-1', '--sp-1', '--sp-2', '--sp-2', '--sp-3', '--sp-1', '--sp-2', '--sp-2', '--sp-1', '--sp-2', '--sp-2', '--sp-1', '--sp-2', '--sp-3', '--sp-3', '--sp-1'], 'modern 間距宣告引用恰釘實測二十七個 --sp-1～--sp-3，跨檔定義的間接引用不准混入')
   assert.deepEqual(spacingVarRefs('.a{margin:var(--brand,42px);padding:var(--sp-6,9px)}'), ['--brand', '--sp-6'])
   const bannedDecl = /@import\b|(?:^|[;{])[ \t\n\r\f]*(?:zoom|all|size-adjust|font-size-adjust)[ \t\n\r\f]*:/i
   assert.doesNotMatch(maskCommentsAndStrings(css), bannedDecl, 'modern.css 不准 @import 外部樣式、zoom／all 重置／size-adjust／font-size-adjust 縮放文字，這些不在字級掃描白名單內')
@@ -111,11 +111,11 @@ test('#2105 modern 字級：宣告數恰釘（字級 8 條、間距 30 條）、
   assert.doesNotMatch(maskCommentsAndStrings(css), /(?:^|[;{])[ \t\n\r\f]*text-indent[ \t\n\r\f]*:/i, 'modern.css 目前無 text-indent，新增要在同一張 PR 更新守門')
   assert.deepEqual([...maskCommentsAndStrings(css).matchAll(/transform[ \t\n\r\f]*:([^;}]+)/gi)].map(m => m[1].trim()), ['none'], 'transform 恰釘實測 none，scale 放大文字要在同一張 PR 更新守門')
   assert.doesNotMatch(maskCommentsAndStrings(css), /(?:^|[;{])[ \t\n\r\f]*(?:scale|word-spacing)[ \t\n\r\f]*:/i, 'modern.css 目前無 scale／word-spacing，新增要在同一張 PR 更新守門')
-  assert.deepEqual(found.font.filter(d => !fontValueOk(d)), [], 'modern 字級宣告形狀只准實測 12.5px／14px／15px、600 10px/16px var(--font-ui)、var(--fs-1)～var(--fs-4)（備援只准 px 或同白名單 var）、inherit 或 0，calc 放大與 rem／%／pt 等尺度外單位都算寫死')
-  for (const bad of ['calc(var(--fs-3)*2)', '2rem', '150%', '12pt', '16px', '10px', 'large', 'attr(data-size)', 'var(--fs-3,calc(99px))', 'min(var(--fs-3),99px)', 'var(--brand-size)', 'var(--fs-3,999px)', 'var(--fs-3,var(--fs-2,999px))', 'initial', 'unset', 'revert-layer', '600 99px/16px var(--font-ui)', '600 10px/99px var(--font-ui)', '600 10px/16px var(--brand-font)', 'var(--font-ui)']) {
+  assert.deepEqual(found.font.filter(d => !fontValueOk(d)), [], 'modern 字級宣告形狀只准 600 10px/16px var(--font-ui)、var(--fs-1)～var(--fs-4)（備援只准 px 或同白名單 var）、inherit 或 0，calc 放大與 rem／%／pt 等尺度外單位都算寫死')
+  for (const bad of ['calc(var(--fs-3)*2)', '2rem', '150%', '12pt', '16px', '10px', '12.5px', '14px', '15px', 'large', 'attr(data-size)', 'var(--fs-3,calc(99px))', 'min(var(--fs-3),99px)', 'var(--brand-size)', 'var(--fs-3,999px)', 'var(--fs-3,var(--fs-2,999px))', 'initial', 'unset', 'revert-layer', '600 99px/16px var(--font-ui)', '600 10px/99px var(--font-ui)', '600 10px/16px var(--brand-font)', 'var(--font-ui)']) {
     assert.equal(fontValueOk({ prop: 'font-size', value: bad }), false, bad + ' 不在字級尺度內')
   }
-  for (const good of ['14px', '15px', '12.5px', '600 10px/16px var(--font-ui)', 'var(--fs-1)', 'var(--fs-2,12px)', 'var(--fs-3,var(--fs-2,12px))', 'inherit', '0']) assert.equal(fontValueOk({ prop: 'font-size', value: good }), true, good)
+  for (const good of ['600 10px/16px var(--font-ui)', 'var(--fs-1)', 'var(--fs-2,12px)', 'var(--fs-3,var(--fs-2,12px))', 'inherit', '0']) assert.equal(fontValueOk({ prop: 'font-size', value: good }), true, good)
 })
 
 test('#2105 字級掃描規則：大小寫、小數、科學記號與開頭小數正規化，只有真 var(--fs-1)～var(--fs-4)／var(--sp-1)～var(--sp-5) 的備援值不算寫死，其他 var() 備援與 calc() 裡的照算，font 簡寫與間距宣告含 grid-gap／scroll 間距、廠商前綴間距別名與 text-size-adjust 的 px 一併擋，自訂變數間接寫死追定義、假 var 不豁免', () => {

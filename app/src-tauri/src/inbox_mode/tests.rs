@@ -40,7 +40,7 @@ fn backend(on_ack: impl Fn(&[String]) + Send + Sync + 'static, roster_status: u1
     });
     Backend { fake, mails }
 }
-fn relay(url: &str) -> Arc<Relay> {
+pub(super) fn relay(url: &str) -> Arc<Relay> {
     Arc::new(Relay::new(url.to_string(), "fake-key".into(), "T".into(), "T".into()))
 }
 fn log_sink() -> (Arc<Mutex<Vec<String>>>, impl Fn(&str)) {
@@ -210,13 +210,14 @@ fn 名單_sessions_資料夾不存在也有收件匣視窗() {
     assert_eq!(roster_body_of(&ws)["agents"][0]["engine"], "grok");
 }
 
-fn cfg_for(dir: &Path, name: &str) -> InboxCfg {
+pub(super) fn cfg_for(dir: &Path, name: &str) -> InboxCfg {
     InboxCfg {
         name: name.into(),
         engine: "claude".into(),
         dir: dir.to_path_buf(),
         sessions_dir: dir.join("沒有sessions").into(),
         status_dir: dir.join("沒有status"),
+        inflow: Default::default(),
         poll_ms: 80,
         roster_ms: 10_000,
         backoff_ms: vec![30, 60],

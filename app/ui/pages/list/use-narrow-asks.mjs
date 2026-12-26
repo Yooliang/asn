@@ -33,8 +33,8 @@ export function useNarrowAsks({ reactive, enabled, drawerEnabled = enabled, askA
 
   const openRelogin = ({ node, label = '', account = '', route = '' } = {}) => {
     if (!drawerEnabled()) return
-    if (!relogin.open() && (sheet.nav.sheet || sheet.gate.busy())) return
-    void reloginDrawer.open(node, label || deviceName(node) || node, account, { route })
+    const show = () => void reloginDrawer.open(node, label || deviceName(node) || node, account, { route })
+    if (!relogin.openSoon(show) && !sheet.nav.sheet && !sheet.gate.busy()) show()
   }
 
   const checkAll = () => { void asks.checkSecrets(); void asks.checkTermReqs() }

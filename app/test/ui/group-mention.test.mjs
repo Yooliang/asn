@@ -90,7 +90,7 @@ test('對話樣板：群組輸入框有 @ 選單，群組內文用標記後的�
   assert.match(tpl, /v-for="\(o, i\) in mention\.options"/)
   assert.match(tpl, /@input="onDraftInput"/)
   assert.match(tpl, /v-html="bodyHtml\(shownBody\(m\)\.text, m\)"/)
-  assert.match(chatpane, /markMentions\(renderMarkdown\(text, \{ ai: fromAi\(m\) \}\), props\.friend\?\.mentionable/)
+  assert.match(chatpane, /markMentions\(renderMarkdown\(text, \{ ai: fromAi\(m\) \}\), props\.friend\?\.marks\?\.labels, props\.friend\?\.marks\?\.aiNames\)/)
   assert.doesNotMatch(tpl.slice(tpl.indexOf('mention-menu'), tpl.indexOf('mention-menu') + 600), /\.key|\.ref|member/)
   assert.match(chatpane, /function onEnter\(ev\) \{\s*if \(mention\.value\) \{ ev\.preventDefault\(\); pickMention\(\); return \}/)
 })
@@ -114,4 +114,45 @@ test('選單接線：看得出能往下滑、上下鍵走到的那一列會捲�
   const key = /function onComposeKey[\s\S]*?afterMenu\(\)/.exec(chatpane)
   assert.ok(key, '上下鍵移動後要捲動到目前那一列')
   assert.doesNotMatch(read('ui', 'lib', 'chat/mention.mjs'), /list\.slice\(|MENTION_MAX_OPTIONS/, '選單不再截人數')
+})
+
+test('#7752 兩邊看到的 AI 名字不一樣，點名在兩邊都標得出來；點到自己也標', () => {
+  const host = [
+    { key: '~u:a', name: '擁有者', label: '擁有者', display_label: '擁有者', member_kind: 'human', mine: true },
+    { key: '~u:b', name: '阿明', label: '阿明', display_label: '阿明', member_kind: 'human' },
+    { key: 'A~小幫手', name: '小幫手', label: '小幫手（擁有者）', display_label: '小幫手（工作機）', member_kind: 'ai', mine: true },
+  ]
+  const guest = host.map(m => ({ ...m, mine: m.key === '~u:b', display_label: m.label }))
+  const seen = (members, body) => {
+    const { marks } = roomPseudoFriend(roomItems([{ id: 'g1', name: '群', members }])[0])
+    return [...markMentions(renderMarkdown(body), marks.labels, marks.aiNames).matchAll(/<span class="mention">(.*?)<\/span>/g)].map(x => x[1])
+  }
+  for (const [who, members] of [['主人', host], ['對方', guest]]) {
+    assert.deepEqual(seen(members, '@小幫手（擁有者） 看一下'), ['@小幫手（擁有者）'], who)
+    assert.deepEqual(seen(members, '@小幫手（工作機） 看一下'), ['@小幫手（工作機）'], who)
+    assert.deepEqual(seen(members, '@擁有者 和 @阿明（請假） 你們好'), ['@擁有者', '@阿明'], who)
+    assert.deepEqual(seen(members, '@路人 `@擁有者` @小幫手們'), [], who)
+  }
+  assert.deepEqual(mentionTargets(host).map(t => t.label), ['阿明', '小幫手（工作機）'], '打 @ 的清單照舊不放自己')
+})
+
+const seenIn = (members, body) => {
+  const { marks } = roomPseudoFriend(roomItems([{ id: 'g1', name: '群', members }])[0])
+  return [...markMentions(renderMarkdown(body), marks.labels, marks.aiNames).matchAll(/<span class="mention">(.*?)<\/span>/g)].map(x => x[1])
+}
+
+test('#7752 名字帶「~」的人被點名照樣標，和 @ 清單給的字一樣', () => {
+  const members = [
+    { key: 'x:r1', name: '小~王', label: '小~王', display_label: '小~王', member_kind: 'human' },
+    { key: 'x:r2', name: '阿明', label: '阿明', display_label: '阿明', member_kind: 'human' },
+    { key: 'x:r3', name: '小~幫', label: '小~幫（阿明）', display_label: '小~幫（家用機）', member_kind: 'ai' },
+  ]
+  for (const { label } of mentionTargets(members)) assert.deepEqual(seenIn(members, `@${label} 在嗎`), [`@${label}`])
+  assert.deepEqual(seenIn(members, '@小~王 在嗎，@小~幫（阿明） 和 @小~幫（工作機） 看，@王 不算'), ['@小~王', '@小~幫（阿明）', '@小~幫（工作機）'])
+})
+
+test('#7742 兩位同名：只打名字不標，後台也不會點到；寫出是哪一位才標', () => {
+  const twin = (key, who) => ({ key, name: '同名', label: `同名（${who}）`, display_label: `同名（${who}）`, member_kind: 'ai' })
+  const members = [twin('x:r2', '乙'), twin('x:r3', '丙'), { key: 'N~p01', name: 'p01', label: 'p01（甲）', display_label: 'p01（家用機）', member_kind: 'ai', mine: true }]
+  assert.deepEqual(seenIn(members, '@同名 看 @同名（丙） 看 @同名（工作機） 看 @p01 看 @p012 看'), ['@同名（丙）', '@同名（工作機）', '@p01'])
 })

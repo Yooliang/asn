@@ -33,6 +33,7 @@ pub(super) fn dedupe_key(p: &str) -> String {
 }
 
 mod own;
+pub mod removed;
 mod root;
 pub use root::{in_prefs_allow, is_disk_root, resolved_is_disk_root};
 
@@ -193,6 +194,7 @@ pub fn add_validated(data_dir: &Path, cwd: &str, root_consented: bool) -> Result
         let p = validate_cwd(&allow, cwd, root_consented)?;
         allow.push(p.clone());
         prefs["cwdAllow"] = json!(allow);
+        removed::unmark(prefs, &p);
         Ok(p)
     })
     .map_err(|e| {
@@ -216,6 +218,7 @@ pub fn remove_from_prefs_allow(data_dir: &Path, cwd: &str) -> Result<Vec<String>
             return Err("清單裡找不到這個資料夾".to_string());
         }
         prefs["cwdAllow"] = json!(keep);
+        removed::mark(prefs, &p);
         Ok(keep)
     })
     .map_err(|e| {
@@ -262,6 +265,7 @@ pub fn add_to_prefs_allow(data_dir: &Path, cwd: &str) -> Result<(), String> {
         }
         allow.push(p.clone());
         prefs["cwdAllow"] = json!(allow);
+        removed::unmark(prefs, &p);
         Ok(())
     })
     .and_then(|r| match r {

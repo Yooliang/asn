@@ -6,6 +6,7 @@ pub mod acp;
 pub mod aegis;
 pub mod acp_admin;
 pub mod acp_agy;
+pub mod acp_aside;
 pub mod acp_approvals;
 pub mod acp_client;
 pub mod acp_config;
@@ -58,6 +59,21 @@ pub fn state_source_of(w: &Window) -> Option<&'static str> {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hold {
+    Paused,
+    Closed,
+}
+
+impl Hold {
+    pub fn why(self) -> &'static str {
+        match self {
+            Hold::Paused => "它的視窗被按過中斷，要有人在那個視窗送出一句話，才會接著處理。",
+            Hold::Closed => "它的視窗關掉了，下次打開時才會接著處理。",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum EngineEvent {
     Sent(String),
@@ -65,9 +81,12 @@ pub enum EngineEvent {
     UpstreamFail { id: String, reason: String, retryable: bool },
     TurnOk { worker: String, id: String },
     Reply { from: String, text: String, mail_id: Option<String> },
+    Later { from: String, id: String, text: String },
+    Timer { task: String, asked_by: Option<String> },
     RosterChanged(&'static str),
     RosterRefreshed,
     Replied(String),
+    Held(String, Hold),
 }
 pub type EventTx = mpsc::UnboundedSender<EngineEvent>;
 

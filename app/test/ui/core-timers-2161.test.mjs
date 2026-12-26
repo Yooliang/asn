@@ -127,7 +127,7 @@ test('電腦版：主視窗藏起來算看不到，分開模式開著對話或�
   try {
     const win = { visible: true }, sess = { wins: [], panelWins: [] }
     const code = block(src('list/core-roster.mjs'), 'const rosterScreen', '\n})\n')
-    const o = construct(code, { windowScreen, pageScreen, pageNetwork, windowApi: { mainVisible: async () => win.visible }, sess, transport: {}, store: () => ({}), info, chatShownId: async () => false, isPhone: false, isWeb: false, PHONE_BACKLOG_AFTER_MS: 300000 })
+    const o = construct(code, { windowScreen, pageScreen, pageNetwork, windowApi: { mainVisible: async () => win.visible }, sess, transport: {}, store: () => ({}), saveHealth: { watchStore: (_, s) => s }, info, chatShownId: async () => false, chatWatchedId: async () => false, isPhone: false, isWeb: false, PHONE_BACKLOG_AFTER_MS: 300000 })
     const shown = async () => { await o.screen.refresh(); return o.screen.visible() }
     assert.equal(o.network, pageNetwork)
     assert.equal(await shown(), true)
@@ -146,7 +146,7 @@ test('電腦版：視窗藏起來時寄出狀態不查，回前景補查一次',
   try {
     const shell = { visible: true }, sess = { wins: [], panelWins: [] }
     const code = block(src('list/core-roster.mjs'), 'const rosterScreen', '\n})\n')
-    const o = construct(code, { windowScreen, pageScreen, pageNetwork, windowApi: { mainVisible: async () => shell.visible }, sess, transport: {}, store: () => ({}), info, chatShownId: async () => false, isPhone: false, isWeb: false, PHONE_BACKLOG_AFTER_MS: 300000 })
+    const o = construct(code, { windowScreen, pageScreen, pageNetwork, windowApi: { mainVisible: async () => shell.visible }, sess, transport: {}, store: () => ({}), saveHealth: { watchStore: (_, s) => s }, info, chatShownId: async () => false, chatWatchedId: async () => false, isPhone: false, isWeb: false, PHONE_BACKLOG_AFTER_MS: 300000 })
     const h = await boot(t, { isActive: o.isActive })
     h.core.logs.set('f', [{ k: 'me', id: 'a', t: Date.now() - 1000 }])
     shell.visible = false
@@ -167,7 +167,7 @@ test('電腦版：核心的寄出狀態判斷取自 rosterScreen（縮到系統�
   try {
     const win = { visible: true }, sess = { wins: [], panelWins: [] }
     const code = block(src('list/core-roster.mjs'), 'const rosterScreen', '\n})\n')
-    const o = construct(code, { windowScreen, pageScreen, pageNetwork, windowApi: { mainVisible: async () => win.visible }, sess, transport: {}, store: () => ({}), info, chatShownId: async () => false, isPhone: false, isWeb: false, PHONE_BACKLOG_AFTER_MS: 300000 })
+    const o = construct(code, { windowScreen, pageScreen, pageNetwork, windowApi: { mainVisible: async () => win.visible }, sess, transport: {}, store: () => ({}), saveHealth: { watchStore: (_, s) => s }, info, chatShownId: async () => false, chatWatchedId: async () => false, isPhone: false, isWeb: false, PHONE_BACKLOG_AFTER_MS: 300000 })
     assert.equal(typeof o.isActive, 'function')
     win.visible = false
     await o.screen.refresh()

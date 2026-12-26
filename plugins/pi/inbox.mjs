@@ -11,7 +11,7 @@ const SID_RE = /^[A-Za-z0-9_-]{1,128}$/
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/
 export const MAX_NAME = 60
 export const MAX_INJECT_CHARS = 60000
-export const EXT_VERSION = 3
+export const EXT_VERSION = 5
 export const ASN_NAME_ENTRY = 'asn-name'
 const RENAME_RE = new RegExp(`^[A-Za-z0-9一-鿿][A-Za-z0-9一-鿿-]{0,${MAX_NAME - 1}}$`)
 export const validRename = s => typeof s === 'string' && RENAME_RE.test(s)

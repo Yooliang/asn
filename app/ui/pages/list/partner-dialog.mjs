@@ -22,6 +22,7 @@ import { deviceNameOf } from '../../lib/device/device-known.mjs'
 import { launchChips, launchStage } from '../../lib/launch/launch-stage.mjs'
 import { caps } from '../../shells/current-shell.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
+import { leaveMenu, menuKeydown } from '../../lib/core/menu-keys.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
 import { bridge, devPrefs, info } from './startup-prefs.mjs'
 import { asnMap, cloudOnline, friends, nodeNames, nodeOrder } from './core-roster.mjs'
@@ -218,9 +219,12 @@ export const launchPickerPos = reactive({ x: 0, y: 0 })
 export const launchPickerEl = ref(null)
 export const termOpSlotEl = ref(null)
 export const launchPickerFrom = { el: null }
-export function closeLaunchPicker() { launchPicker.value = false }
+export function closeLaunchPicker() {
+  leaveMenu(launchPickerEl.value, launchPickerFrom.el)
+  launchPicker.value = false
+}
 export function launchPickerKey(e) {
-  if (e.key !== 'Escape' || !launchPicker.value) return
-  closeLaunchPicker()
-  launchPickerFrom.el?.focus?.()
+  if (!launchPicker.value) return
+  if (e.key === 'Escape') launchPickerFrom.el?.focus?.()
+  menuKeydown(e, { menu: launchPickerEl.value, opener: launchPickerFrom.el, shut: closeLaunchPicker })
 }

@@ -14,6 +14,10 @@ fn quick() -> Pace {
     Pace { core: LinkConfig { ping_ms: 60, ..pace().core }, steady: Duration::from_millis(100), rest: |_, _| Duration::from_secs(60), ..pace() }
 }
 
+fn calm() -> Pace {
+    Pace { core: LinkConfig { ping_ms: 1000, ..quick().core }, ..quick() }
+}
+
 fn pongs(answer: Arc<AtomicBool>, code: Arc<Mutex<Option<u16>>>) -> impl Fn(usize, Option<&str>) -> Vec<Do> {
     move |_, heard| {
         if heard != Some(PING) {
@@ -194,7 +198,7 @@ async fn _6956_登入狀態回報_旗標沒開照原節奏_連線健康才放慢
     let every = Duration::from_millis(150);
     Reports::of(&plain, every).await.reach(5).await;
     for cut in [Some(1000), Some(4409), Some(4403), None] {
-        let far = far(slow_on(), false, quick()).await;
+        let far = far(slow_on(), false, calm()).await;
         far.until(SLOW).await;
         let (reports, rare) = (Reports::of(&far, every).await, Reports::of(&far, Duration::from_secs(3600)).await);
         tokio::time::sleep(Duration::from_millis(700)).await;

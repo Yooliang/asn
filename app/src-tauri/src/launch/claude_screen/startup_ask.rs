@@ -26,12 +26,12 @@ pub(super) struct StartupAsk {
     pub text: String,
 }
 
+pub(in crate::launch) fn hidden_key_line(line: &str) -> Option<String> {
+    line.trim_start().starts_with(KEY_LINE).then(|| format!("  {KEY_HIDDEN}"))
+}
+
 fn shown(line: &str) -> String {
-    if line.trim_start().starts_with(KEY_LINE) {
-        format!("  {KEY_HIDDEN}")
-    } else {
-        hide_cursor(&clean_prompt_line(line))
-    }
+    hidden_key_line(line).unwrap_or_else(|| hide_cursor(&clean_prompt_line(line)))
 }
 
 pub(super) fn startup_ask(text: &str) -> Option<StartupAsk> {

@@ -204,6 +204,19 @@ async fn 引擎視窗的群組回信貼不進去_通知觸發的人一次_不含
     assert_eq!(r.fr.sent().len(), 1, "每則群組訊息只通知一次");
 }
 
+#[tokio::test]
+async fn 引擎視窗答了不要回覆的信_不寄給還在等回覆的別人() {
+    let mut r = rig().await;
+    r.mail_in().await;
+    r.fr.put(mail(5, json!({"to_agent": "pi-demo", "expects_reply": false})));
+    r.core.pull("test", now()).await;
+    r.drain().await;
+    r.core.on_reply("pi-demo", "收到", Some(uid(5))).await;
+    assert!(r.fr.sent().is_empty());
+    r.core.on_reply("pi-demo", "答案", Some(uid(1))).await;
+    assert_eq!(r.fr.sent().len(), 1);
+}
+
 fn long() -> String {
     (0..4000).map(|i| format!("第 {i} 行的內容\n")).collect()
 }
@@ -285,4 +298,22 @@ async fn 只有抬頭沒有內文_不寄也不把抬頭寄出去_告訴那個視
     }
     h.core.on_worker_line(res(&reply_block("T-乙", &format!("[RELAY 寄信] to=W/W-政策 re={id} reply=no\n好"))), T0 + 3_009).await;
     assert_eq!(h.fr.sent().len(), 1, "補上內文就照常寄");
+}
+
+#[tokio::test]
+async fn 收發室的_claude_起不來時_pi_夥伴的信送不進去_不怪那台的_claude() {
+    let mut r = rig().await;
+    for i in 0..3 {
+        r.core.on_worker_line(WorkerLine::CannotStart(crate::bridge::worker::CannotStart::Missing), now() + i).await;
+    }
+    std::fs::write(r._home.path().join(".asn").join("pi-inbox"), "").unwrap();
+    r.fr.put(mail(1, json!({"to_agent": "pi-demo"})));
+    use super::rooms_launch::{rmsg, room};
+    r.fr.st.lock().unwrap().rooms = vec![room(vec![rmsg(2, json!({"forMe": {"pi-demo": true}}))], json!([{"member": "T~pi-demo", "read_seq": 1}]))];
+    r.core.pull("test", now()).await;
+    r.drain().await;
+    assert!(r.core.log.has("cannot hand id="), "這封要真的送不進去");
+    assert!(r.core.log.has("cannot hand room="), "群組那則也要真的送不進去");
+    assert!(r.fr.sent().is_empty(), "{:?}", r.fr.sent());
+    assert!(r.fr.st.lock().unwrap().room_posts.is_empty());
 }

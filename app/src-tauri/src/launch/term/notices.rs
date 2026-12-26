@@ -36,9 +36,9 @@ pub(super) fn phone_offer(shown: &DisplayName, screen: &super::claude_screen::Cl
     let text: String = p.text.chars().take(PHONE_TEXT_MAX).collect();
     let complete = p.complete && !too_long;
     let permission = screen.kind == K::Permission;
-    // 危險字用截斷前的完整文字判斷；確認框本身沒畫完整（p.complete 是 false）也算看不出全貌
     let risk = if permission {
-        let mut r = super::perm_risk::assess(&p.text, screen.options.len(), cwd.filter(|c| !c.is_empty()));
+        let numbered_rows = if super::claude_screen::needs_arrows(screen) { 0 } else { screen.options.len() };
+        let mut r = super::perm_risk::assess(&p.text, numbered_rows, cwd.filter(|c| !c.is_empty()));
         r.uncertain |= !p.complete;
         r
     } else {

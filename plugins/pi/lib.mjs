@@ -10,41 +10,43 @@ export function mentionsPersonSignature(text) {
   return PERSON_RE.test(String(text ?? ''))
 }
 
-/**
- * 解析設定。優先序：env > 設定檔物件 > 預設。
- * env: ASN_CLI_PATH；fileConfig: { asnCliPath }。
- * Windows 預設 %LOCALAPPDATA%\ASN\asn-cli.exe；其他平台沒有預設 asn-cli，要設 ASN_CLI_PATH。
- */
-export function resolveConfig(env = {}, fileConfig = {}, platform = process.platform) {
+export function resolveConfig(env = {}, fileConfig = {}, platform = process.platform, noted = '', exists = () => true) {
   const pick = (a, b) => (a && String(a).trim()) || (b && String(b).trim()) || ''
   let asnCliPath = pick(env.ASN_CLI_PATH, fileConfig.asnCliPath)
-  if (!asnCliPath && platform === 'win32' && env.LOCALAPPDATA) {
-    asnCliPath = path.win32.join(env.LOCALAPPDATA, 'ASN', 'asn-cli.exe')
+  if (!asnCliPath) {
+    const usual = platform === 'win32' && env.LOCALAPPDATA ? path.win32.join(env.LOCALAPPDATA, 'ASN', 'asn-cli.exe') : ''
+    asnCliPath = usual && (!noted || exists(usual)) ? usual : pick(noted)
   }
   return { asnCliPath }
 }
 
-/** @returns {{argv: string[]} | {error: string}} argv[0] 是執行檔，其餘是參數。 */
+export const MAX_FILES = 4
+const SENT_LACKS_FILE = 5
+export const sendFiles = i => (Array.isArray(i?.files) ? i.files : []).map(f => String(f ?? '').trim()).filter(Boolean)
+
 export function buildSendArgv(i, c) {
   const to = (i.to ?? '').trim()
   const room = (i.room ?? '').trim()
-  if (!i.body || !String(i.body).trim()) return { error: 'body 必填' }
+  const files = sendFiles(i)
+  const body = String(i.body ?? '').trim() ? String(i.body) : ''
+  if (!body && !files.length) return { error: 'body 必填（只傳檔案時可以不給，改給 files）' }
+  if (files.length > MAX_FILES) return { error: `一次最多傳 ${MAX_FILES} 個檔案（給了 ${files.length} 個）` }
   if (!!to === !!room) return { error: 'to 與 room 要二選一' }
   if (to && typeof i.expects_reply !== 'boolean') return { error: 'expects_reply 必填（true＝等回信、false＝只是告知）' }
   const cli = (c.asnCliPath ?? '').trim()
-  if (!cli) return { error: '尚未設定 asn-cli 路徑（環境變數 ASN_CLI_PATH）' }
+  if (!cli) return { error: '尚未設定 asn-cli 路徑，也找不到 ASN 的 asn-cli。先把這台的 ASN 打開，還是不行就設環境變數 ASN_CLI_PATH' }
 
   const argv = [cli, 'send']
   if (to) argv.push('--to', to)
   else argv.push('--room', room)
-  argv.push('--body', String(i.body))
+  if (body) argv.push('--body', body)
   if (to) argv.push(i.expects_reply ? '--reply' : '--no-reply')
   if (i.reply_to && String(i.reply_to).trim()) argv.push('--reply-to', String(i.reply_to).trim())
-  // 只檢查旗標與路徑；內文是使用者要寄的文字，不在此限。
   const nonBody = argv.filter((_, idx) => argv[idx - 1] !== '--body')
   if (mentionsPersonSignature(nonBody.join('\n'))) {
     return { error: '拒絕：寄信參數不得含本人簽章相關字樣（x-asn-user 之類），只能以成員身分寄信' }
   }
+  for (const f of files) argv.push('--file', f)
   return { argv }
 }
 
@@ -61,24 +63,20 @@ export function guardBash(command) {
   return undefined
 }
 
-/** asn_send 的 tool_call 守門：除內文外的欄位不得含本人簽章字樣。 */
 export function guardAsnSendInput(input) {
-  const { body: _body, ...rest } = input ?? {}
+  const { body: _body, files: _files, ...rest } = input ?? {}
   if (mentionsPersonSignature(JSON.stringify(rest))) return '拒絕：asn_send 參數不得含本人簽章相關字樣，只能以成員身分寄信'
   return undefined
 }
 
-/**
- * 實際寄信。execFile 不經 shell，且不傳 env（子行程沿用 pi 原本環境，不額外加任何變數）。
- * exec 可注入（測試用），簽名同 child_process.execFile 的 callback 形式。
- */
-export function runSend(argv, exec, { timeoutMs = 60000, signal } = {}) {
+export function runSend(argv, exec, { timeoutMs = argv.includes('--file') ? 300000 : 60000, signal } = {}) {
   return new Promise((resolve) => {
     const [file, ...args] = argv
     exec(file, args, { timeout: timeoutMs, windowsHide: true, signal, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
       const out = String(stdout ?? '').trim()
       const errText = String(stderr ?? '').trim()
-      if (err) {
+      if (err?.code === SENT_LACKS_FILE) resolve({ ok: true, text: [out, errText].filter(Boolean).join('\n') })
+      else if (err) {
         const code = err.code ?? 'error'
         resolve({ ok: false, text: `asn_send 失敗（${code}）：${errText || out || err.message}` })
       } else resolve({ ok: true, text: out || 'sent' })

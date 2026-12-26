@@ -4,6 +4,9 @@ import { deviceIdentity } from '../device/device-identity.mjs'
 export const wideDeviceOnScreen = ({ paneOnly, view, active, tabId, cat, dev }) =>
   paneOnly === '' && view === 'chat' && active === tabId && cat === 'devices' && Boolean(dev)
 
+export const wideMeOnScreen = ({ paneOnly, view, active, tabId, cat }) =>
+  paneOnly === '' && view === 'chat' && active === tabId && cat === 'me'
+
 export const cloudDeviceRow = r => {
   const online = r.state === 'online'
   const identity = deviceIdentity({ node: r.id, label: r.name, named: true, platform: '', phone: false, online, createdMs: 0, seenMs: 0, version: '', now: Date.now() })

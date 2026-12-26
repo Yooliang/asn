@@ -10,6 +10,7 @@ export const KNOWN_PEER_FAILED_TEXT = '操作沒有成功，請稍後再試。'
 export const BAD_REQUEST_TEXT = '這個操作這次沒辦法送出，請把 ASN 更新到最新版再試。'
 export const isBadRequest = msg => /HTTP \d+\s*bad_request/.test(String(msg ?? ''))
 
+export const SERVER_BUSY_TEXT = 'ASN 暫時出了問題，請稍後再試一次。'
 export const OFFLINE_TEXT = '連不上 ASN，請檢查網路'
 export const CONNECT_FAILED = '連線失敗'
 export const TIMED_OUT = '逾時'
@@ -17,20 +18,27 @@ export const isConnectFailed = msg => String(msg ?? '').includes(CONNECT_FAILED)
 export const isTimeout = msg => String(msg ?? '').includes(TIMED_OUT) || /timed? ?out/i.test(String(msg ?? ''))
 export const isOffline = msg => isConnectFailed(msg) || isTimeout(msg)
 
-/**
- * 後端設定層的錯誤開頭有固定代號，invoke 出口（ui/lib/core/tauri.mjs）已把它拆到 err.code、message 只剩白話句，所以正常情況這裡用不到；
- * 留著當保險：萬一有字串沒經過出口，給人看的文字也不會冒出代號。log 保留原文。沒有代號的字串原樣回傳
- */
+const NET_JARGON = /error sending request|error trying to connect|error decoding response|operation timed out|connection (?:refused|reset|closed|aborted)|tcp connect error|dns error|client error \(|request or response body error/i
+export const NET_TEXT = '連不上，請檢查網路'
+export function plainNetwork(msg) {
+  const s = String(msg ?? '')
+  const at = s.search(NET_JARGON)
+  if (at < 0) return s
+  const head = s.slice(0, at).replace(/[\s：:（(]+$/, '').replace(new RegExp(`^[a-z][a-z0-9_]* (?=${CONNECT_FAILED})`), '')
+  const late = isTimeout(s) ? `（${TIMED_OUT}）` : ''
+  if (!head || head.startsWith(CONNECT_FAILED)) return `${CONNECT_FAILED}：${OFFLINE_TEXT}${late}`
+  return `${head}：${NET_TEXT}${late}`
+}
+
 export const stripCode = s => String(s ?? '').replace(/^\s*\[[a-z]+:[a-z_]+\]\s*/, '')
 
-/**
- * 預設：沒有對照時，畫面顯示的就是錯誤原文。
- * Tauri 的 Err(String) 若沒經過 lib/core/tauri.mjs 會以「字串」拋出（e.message 是 undefined），所以字串、Error、
- * 帶 message 的物件都取得出文字；取不到（undefined、null、空字串、沒有 message 的物件）就回通用白話，絕不回空字串。
- */
+const BARE_REPLY = /^[a-z][a-z0-9_]* HTTP (\d{3})\b[\x20-\x7e]*$/
 export const plainMessage = (e, fallback) => {
   const raw = typeof e === 'string' ? e : e?.message
-  const s = typeof raw === 'string' ? stripCode(raw).trim() : ''
+  const said = typeof raw === 'string' ? stripCode(raw).trim() : ''
+  const bare = BARE_REPLY.exec(said)
+  if (bare?.[1].startsWith('5')) return SERVER_BUSY_TEXT
+  const s = bare ? '' : said
   return s || (typeof fallback === 'string' && fallback.trim()) || KNOWN_PEER_FAILED_TEXT
 }
 
@@ -95,13 +103,17 @@ export function plainChineseError(e, fallback = KNOWN_PEER_FAILED_TEXT, max = 12
   return hasCjk(s) && s.length <= max ? s : fallback
 }
 
-/** 改名失敗：後台（Rust）回的是中文說明就原樣顯示，其他一律說白話 */
+export function plainFailText(e, fallback, max = 120) {
+  const s = String(e?.message ?? e ?? '').replace(/\s+/g, ' ').trim()
+  if (isOffline(s)) return `${OFFLINE_TEXT}。`
+  if (hasCjk(s) && !/HTTP|[a-z]_[a-z]|^[a-z]+ 的/.test(s)) return plainChineseError(s, fallback, max)
+  return /HTTP 5\d\d/.test(s) ? SERVER_BUSY_TEXT : fallback
+}
+
 export const renameErrorText = e => plainChineseError(e)
 
-/** 終端遠端（代答、代送手機確認）失敗：字串或 Error 都原文顯示（以前 list.js 自己寫的 String(e?.message ?? e)） */
 export const termRemoteErrorText = rawMessage
 
-/** 確認、忘記失敗：只有「沒設螢幕鎖」的說明原樣顯示，其他一律說白話 */
 export function knownPeerErrorText(e) {
   const s = String(e?.message ?? e ?? '')
   if (s.includes('螢幕鎖')) return s

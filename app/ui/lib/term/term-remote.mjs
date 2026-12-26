@@ -7,6 +7,7 @@ import { GRACE_ENDED_TEXT } from './term-grace.mjs'
 import { HUB_NOT_READY_CODE } from '../core/rust-bridge.mjs'
 import { attachTermCopy, copyNoteInto, drawUnlessSelecting } from './term-copy.mjs'
 import { createCursorView } from './term-cursor-view.mjs'
+import { openAtTextScale } from './term-text-scale.mjs'
 import { AsnButton } from '../core/ui-kit.mjs'
 const { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } = globalThis.Vue ?? {}
 
@@ -107,8 +108,8 @@ export async function openTerm(Terminal, options, hostRef, tick, alive, onNote) 
       const term = new Terminal(options)
       installWideChars(term)
       term.attachCustomWheelEventHandler(() => false)
-      attachTermCopy(term, { onNote })   // 選字複製（#3113）
-      term.open(el)
+      attachTermCopy(term, { onNote })
+      openAtTextScale(term, el)
       return term
     }
     await tick()

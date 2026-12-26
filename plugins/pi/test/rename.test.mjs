@@ -57,6 +57,6 @@ test('控制檔：set_name 請求讀得到、壞名字略過；結果帶 name', 
 })
 
 test('登記檔帶擴充版本 ext（電腦端靠它知道要不要提醒更新）', () => {
-  assert.equal(EXT_VERSION, 3)
-  assert.equal(windowRecord({ sessionId: 's', name: 'n', pid: 1, cwd: '', state: 'idle', at: 1 }).ext, 3)
+  assert.equal(EXT_VERSION, 5)
+  assert.equal(windowRecord({ sessionId: 's', name: 'n', pid: 1, cwd: '', state: 'idle', at: 1 }).ext, 5)
 })

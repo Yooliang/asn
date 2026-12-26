@@ -26,6 +26,7 @@ const B_ROWS = [
   ['room_system', { text: '小甲 加入了群組' }, '小甲 加入了群組'],
   ['room_unmatched_one', { names: '小甲' }, '小甲 不在這個群組，這則沒有點到他。'],
   ['room_unmatched_many', { names: '小甲、小乙' }, '小甲、小乙 不在這個群組，這則沒有點到他們。'],
+  ['room_mention_over', { names: 'p09（甲）' }, '一則最多點名 8 位，p09（甲） 沒有點到。請再傳一則點他們。'],
   ['room_out_of_cards', { names: 'p01（甲）' }, 'p01（甲） 沒有收到這則，你的額度不夠了。請主人補，補好再傳一次。'],
 ]
 

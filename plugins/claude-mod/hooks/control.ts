@@ -102,11 +102,24 @@ export type ControlIo = Io & {
   run: (command: string, args: string) => Promise<unknown>
   submit: (text: string, mail?: SubmitMail) => Promise<SubmitOutcome | undefined>
   now: () => number
+  pause?: (ms: number) => Promise<unknown>
 }
 
-type Writer = { setControl: (io: Io, r: ControlResult) => Promise<unknown> }
+type Writer = { setControl: (io: Io, r: ControlResult) => Promise<unknown>; inTurn: () => boolean }
 
-export type CommandRunLike = { command: string; args: string; origin?: { kind?: string } }
+export const REPLY_LOOKS = 5
+export const REPLY_LOOK_MS = 100
+
+export function commandReply(text: string): string {
+  const out = [...text.matchAll(/<local-command-(stdout|stderr)>([\s\S]*?)<\/local-command-\1>/g)].map(m => m[2])
+  return out.join('\n').replace(/\u001b\[[0-9;]*[A-Za-z]/g, '').trim()
+}
+
+function resultText(r: unknown): string {
+  const { text, context } = (r ?? {}) as { text?: unknown; context?: unknown }
+  if (typeof text === 'string' && text.trim()) return text.trim()
+  return Array.isArray(context) ? context.filter(c => typeof c === 'string' && !c.startsWith('<system-reminder>')).join('\n\n').trim() : ''
+}
 
 export const ABANDONED_NOTE = '橋已放棄等待'
 
@@ -146,9 +159,9 @@ function modelVerdict(want: string, before: string, after: string, said: string)
 export function createControl(st: Writer, startedAt?: number) {
   const seen: string[] = []
   const flying = new Set<string>()
+  let held: { text: string; at: number } | undefined
   let busy = false
-  // 已交給 $.command.run、還沒跑完的那一筆（busy 保證同時只有一筆）；abandoned＝執行前發現橋已放棄、沒有執行
-  let pending: { id: string; command: string; args: string; abandoned: boolean } | undefined
+  let pending: { id: string; command: string; args: string; running?: boolean; heard?: string } | undefined
   const remember = (id: string): void => {
     seen.push(id)
     if (seen.length > SEEN_MAX) seen.shift()
@@ -168,14 +181,13 @@ export function createControl(st: Writer, startedAt?: number) {
     }
   }
 
-  // command.run hook 用：$.command.run 排到閒置才跑，橋可能已逾時刪掉控制檔。
-  // 只管自己排進去的那一筆（來源是外掛、指令與參數相同）；回 true＝放行，false＝放棄不執行。永不 reject
-  const gate = async (io: Io, e: CommandRunLike): Promise<boolean> => {
-    const p = pending
-    if (!p || p.abandoned || e.origin?.kind !== 'plugin' || e.command !== p.command || e.args !== p.args) return true
-    if (await stillWanted(io, p.id)) return true
-    p.abandoned = true
-    return false
+  const heard = (row: string): void => {
+    if (!pending) return
+    const typed = /<command-name>\/?([^<]*)<\/command-name>/.exec(row)?.[1].trim()
+    const args = /<command-args>([\s\S]*?)<\/command-args>/.exec(row)?.[1].trim() ?? ''
+    if (typed !== undefined) pending.running = typed === pending.command && args === pending.args
+    const reply = commandReply(row)
+    if (pending.running && reply) pending.heard = reply
   }
 
   const finishSubmit = async (io: ControlIo, id: string, text: string, mail?: SubmitMail): Promise<void> => {
@@ -215,7 +227,6 @@ export function createControl(st: Writer, startedAt?: number) {
     void finishSubmit(io, req.id, req.text, req.mail)
   }
 
-  // 輪詢一次。回傳的 promise 永不 reject。
   const poll = async (io: ControlIo): Promise<void> => {
     if (busy) return
     busy = true
@@ -225,9 +236,16 @@ export function createControl(st: Writer, startedAt?: number) {
       const sid = await io.sid()
       if (!validSessionId(sid)) return
       const text = await io.read(controlPath(home, sid)).catch(() => undefined)
+      const before = held
+      held = undefined
       if (typeof text !== 'string') return
-      const req = parseControl(text, io.now())
+      const at = before?.text === text ? before.at : io.now()
+      const req = parseControl(text, at)
       if (req.kind === 'ignore' || seen.includes(req.id)) return
+      if (req.kind === 'run' && st.inTurn()) {
+        held = { text, at }
+        return
+      }
       remember(req.id)
       if (req.kind === 'reject') {
         await st.setControl(io, { id: req.id, ok: false, detail: req.detail })
@@ -241,42 +259,40 @@ export function createControl(st: Writer, startedAt?: number) {
       let verdict: ModelVerdict | undefined
       let said = ''
       const isModel = req.op === 'model' || (req.op === 'command' && req.command === 'model' && req.args !== '')
-      const before = isModel ? await readModel(io) : ''
+      const from = isModel ? await readModel(io) : ''
       let after = ''
-      const p = { id: req.id, command: req.command, args: req.args, abandoned: false }
+      const p: NonNullable<typeof pending> = { id: req.id, command: req.command, args: req.args }
       pending = p
       try {
-        const r = (await io.run(req.command, req.args)) as { text?: unknown } | undefined
-        if (p.abandoned) {
-          io.log(`asn 控制檔 ${req.id}：${ABANDONED_NOTE}，未執行`)
-          return
-        }
-        const raw = typeof r?.text === 'string' ? r.text.trim() : ''
-        said = raw.replace(/\s+/g, ' ')
+        const r = await io.run(req.command, req.args)
+        const raw = resultText(r)
+        for (let i = 0; !raw && !p.heard && io.pause && i < REPLY_LOOKS; i++) await io.pause(REPLY_LOOK_MS)
+        const reply = raw || p.heard || ''
+        said = reply.replace(/\s+/g, ' ')
         if (isModel) {
           after = await readModel(io)
-          verdict = modelVerdict(req.args, before, after, said)
-          if (!verdict.ok) io.log(`asn 控制檔 ${req.id}：沒有切換模型，Claude 回覆原文：${said || '（空）'}，切換前模型：${before || '（讀不到）'}，切換後模型：${after || '（讀不到）'}`)
+          verdict = modelVerdict(req.args, from, after, said)
+          if (!verdict.ok) io.log(`asn 控制檔 ${req.id}：沒有切換模型，Claude 回覆原文：${said || '（空）'}，切換前模型：${from || '（讀不到）'}，切換後模型：${after || '（讀不到）'}`)
         }
         if (req.op === 'command') {
           result = verdict && !verdict.ok
             ? { id: req.id, ok: false, detail: clip(said ? `沒有切換模型：${said}` : `沒有切換模型（目前還是 ${after}）`) }
-            : { id: req.id, ok: true, detail: raw ? clip(raw, MAX_OUTPUT) : `已執行 /${req.command}` }
+            : { id: req.id, ok: true, detail: raw ? clip(raw, MAX_OUTPUT) : isModel ? `已切換模型為 ${after || req.args}` : reply ? clip(reply, MAX_OUTPUT) : `已執行 /${req.command}` }
         } else if (verdict && !verdict.ok) {
           result = { id: req.id, ok: false, detail: clip(said ? `沒有切換模型：${said}` : `沒有切換模型（目前還是 ${after}）`) }
         } else {
           const base = req.op === 'rename' ? `已改名為「${clip(req.args, 60)}」` : `已切換模型為 ${req.args}`
-          result = { id: req.id, ok: true, detail: clip(said ? `${base}：${said}` : base) }
+          result = { id: req.id, ok: true, detail: clip(raw ? `${base}：${said}` : base) }
         }
       } catch (err) {
-        if (p.abandoned) return
-        result = { id: req.id, ok: false, detail: clip(`執行失敗：${err instanceof Error ? err.message : String(err)}`) }
+        const why = err instanceof Error ? err.message : String(err)
+        result = { id: req.id, ok: false, detail: req.op === 'command' && /no command named/i.test(why) ? `這個視窗沒有 /${req.command} 這個指令` : clip(`執行失敗：${why}`) }
       } finally {
         pending = undefined
       }
       if (!(await stillWanted(io, req.id))) {
         if (isModel && result.ok && verdict && !verdict.confirmed) {
-          io.log(`asn 控制檔 ${req.id}：${ABANDONED_NOTE}，無法確認有沒有切換模型，Claude 回覆原文：${said || '（空）'}，切換前模型：${before || '（讀不到）'}，切換後模型：${after || '（讀不到）'}`)
+          io.log(`asn 控制檔 ${req.id}：${ABANDONED_NOTE}，無法確認有沒有切換模型，Claude 回覆原文：${said || '（空）'}，切換前模型：${from || '（讀不到）'}，切換後模型：${after || '（讀不到）'}`)
           result = { ...result, ok: false, detail: '無法確認有沒有切換模型' }
         }
         result = { ...result, detail: clip(`（${ABANDONED_NOTE}）${result.detail}`, req.op === 'command' && result.ok ? MAX_OUTPUT : 200) }
@@ -293,5 +309,5 @@ export function createControl(st: Writer, startedAt?: number) {
     }
   }
 
-  return { poll, gate, inFlight: () => flying.size }
+  return { poll, heard, inFlight: () => flying.size }
 }
