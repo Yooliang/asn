@@ -20,11 +20,17 @@ export function resolveConfig(env = {}, fileConfig = {}, platform = process.plat
   return { asnCliPath }
 }
 
-/** @returns {{argv: string[]} | {error: string}} argv[0] 是執行檔，其餘是參數。 */
+export const MAX_FILES = 4
+const SENT_LACKS_FILE = 5
+export const sendFiles = i => (Array.isArray(i?.files) ? i.files : []).map(f => String(f ?? '').trim()).filter(Boolean)
+
 export function buildSendArgv(i, c) {
   const to = (i.to ?? '').trim()
   const room = (i.room ?? '').trim()
-  if (!i.body || !String(i.body).trim()) return { error: 'body 必填' }
+  const files = sendFiles(i)
+  const body = String(i.body ?? '').trim() ? String(i.body) : ''
+  if (!body && !files.length) return { error: 'body 必填（只傳檔案時可以不給，改給 files）' }
+  if (files.length > MAX_FILES) return { error: `一次最多傳 ${MAX_FILES} 個檔案（給了 ${files.length} 個）` }
   if (!!to === !!room) return { error: 'to 與 room 要二選一' }
   if (to && typeof i.expects_reply !== 'boolean') return { error: 'expects_reply 必填（true＝等回信、false＝只是告知）' }
   const cli = (c.asnCliPath ?? '').trim()
@@ -33,14 +39,14 @@ export function buildSendArgv(i, c) {
   const argv = [cli, 'send']
   if (to) argv.push('--to', to)
   else argv.push('--room', room)
-  argv.push('--body', String(i.body))
+  if (body) argv.push('--body', body)
   if (to) argv.push(i.expects_reply ? '--reply' : '--no-reply')
   if (i.reply_to && String(i.reply_to).trim()) argv.push('--reply-to', String(i.reply_to).trim())
-  // 只檢查旗標與路徑；內文是使用者要寄的文字，不在此限。
   const nonBody = argv.filter((_, idx) => argv[idx - 1] !== '--body')
   if (mentionsPersonSignature(nonBody.join('\n'))) {
     return { error: '拒絕：寄信參數不得含本人簽章相關字樣（x-asn-user 之類），只能以成員身分寄信' }
   }
+  for (const f of files) argv.push('--file', f)
   return { argv }
 }
 
@@ -57,24 +63,20 @@ export function guardBash(command) {
   return undefined
 }
 
-/** asn_send 的 tool_call 守門：除內文外的欄位不得含本人簽章字樣。 */
 export function guardAsnSendInput(input) {
-  const { body: _body, ...rest } = input ?? {}
+  const { body: _body, files: _files, ...rest } = input ?? {}
   if (mentionsPersonSignature(JSON.stringify(rest))) return '拒絕：asn_send 參數不得含本人簽章相關字樣，只能以成員身分寄信'
   return undefined
 }
 
-/**
- * 實際寄信。execFile 不經 shell，且不傳 env（子行程沿用 pi 原本環境，不額外加任何變數）。
- * exec 可注入（測試用），簽名同 child_process.execFile 的 callback 形式。
- */
-export function runSend(argv, exec, { timeoutMs = 60000, signal } = {}) {
+export function runSend(argv, exec, { timeoutMs = argv.includes('--file') ? 300000 : 60000, signal } = {}) {
   return new Promise((resolve) => {
     const [file, ...args] = argv
     exec(file, args, { timeout: timeoutMs, windowsHide: true, signal, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
       const out = String(stdout ?? '').trim()
       const errText = String(stderr ?? '').trim()
-      if (err) {
+      if (err?.code === SENT_LACKS_FILE) resolve({ ok: true, text: [out, errText].filter(Boolean).join('\n') })
+      else if (err) {
         const code = err.code ?? 'error'
         resolve({ ok: false, text: `asn_send 失敗（${code}）：${errText || out || err.message}` })
       } else resolve({ ok: true, text: out || 'sent' })

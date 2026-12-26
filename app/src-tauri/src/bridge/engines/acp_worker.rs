@@ -513,29 +513,21 @@ impl Worker {
         });
         self.st.lock().unwrap().pending = Some(d.clone());
         let r = d.start().await;
-        // 啟動期間被停止（停止時 pending 已被取走並停掉、或停止旗標還立著）：這支不指給 driver，以「被停止」結束
         let stopped = {
             let mut s = self.st.lock().unwrap();
             s.starting = false;
-            let ours = s.pending.as_ref().is_some_and(|p| Arc::ptr_eq(p, &d));
-            if ours {
-                s.pending = None;
+            s.pending = None;
+            let stopped = s.stopping || s.driver_gen != gen;
+            if !stopped && r.is_ok() {
+                s.driver = Some(d.clone());
             }
-            s.stopping || !ours
+            stopped
         };
         if stopped {
-            // 停止當下那一次停止，驅動的程序可能還沒開出來而成了空動作；
-            // 所以啟動完成後一律再停一次（重複停是安全的），不管 pending 是不是被停止那邊取走
             d.stop();
             return Err(WorkerError::new("stopped", "工作者被停止"));
         }
         r?;
-        {
-            let mut s = self.st.lock().unwrap();
-            if s.driver_gen == gen {
-                s.driver = Some(d.clone());
-            }
-        }
         if let Err(e) = self.i.events.send(EngineEvent::RosterChanged("acp")) {
             self.log(&format!("通知名單更新失敗：{e}"));
         }
@@ -643,6 +635,7 @@ impl Worker {
         let (queued, d, starting) = {
             let mut s = self.st.lock().unwrap();
             s.stopping = true;
+            s.driver_gen += 1;
             (s.queue.drain(..).collect::<Vec<_>>(), s.driver.take(), s.pending.take())
         };
         self.cancel_approvals();

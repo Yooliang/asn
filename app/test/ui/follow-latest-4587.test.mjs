@@ -58,7 +58,7 @@ function fakePane() {
   let height = 1000, top = 0
   const el = {
     clientHeight: 300,
-    querySelector: () => null,
+    querySelector: () => null, querySelectorAll: () => [], getBoundingClientRect: () => ({ top: 0, bottom: 0 }),
     get scrollHeight() { return height },
     get scrollTop() { return top },
     set scrollTop(v) { top = Math.max(0, Math.min(v, height - 300)) },

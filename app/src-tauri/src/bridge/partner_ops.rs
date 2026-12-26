@@ -450,6 +450,7 @@ enum Awaited {
     Got(bool, String),
     Lost,
     Timeout,
+    Dialog,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -652,6 +653,7 @@ mod handoff_wait;
 mod inherit;
 mod launch_inherit;
 mod restart_left;
+mod slash_wait;
 pub(crate) mod chat_note;
 
 #[cfg(test)]

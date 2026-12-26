@@ -19,10 +19,11 @@ async fn still_edits(h: &mut EH, n: u32) {
 async fn _7970_規劃完請人核准_允許就照做_拒絕就離開規劃_下一封都改得了檔() {
     for (n, (word, outcome)) in [("允許", "plan:approved,edit:allowed"), ("拒絕", "plan:abandoned,edit:denied")].into_iter().enumerate() {
         let mut h = grok(json!(["sender"]), 20_000).await;
-        h.put_pull(to_agent(1, "小格", "@@PLAN 一、先寫檔 二、再看一次\n@@EDIT ok.txt")).await;
+        h.put_pull(to_agent(1, "小格", "@@PLAN 一、先寫檔 二、再看一次 Authorization: Bearer abcdef0123456789abcdef\n@@EDIT ok.txt")).await;
         h.wait("詢問", |h| !h.notices.lock().unwrap().is_empty()).await;
         let asked = h.notices.lock().unwrap()[0].body.clone();
         assert!(asked.contains("照計畫動手") && asked.contains("一、先寫檔 二、再看一次"), "計畫寫在詢問裡：{asked}");
+        assert!(asked.contains("［已遮蔽］") && !asked.contains("abcdef0123"), "跟其他詢問一樣先遮過：{asked}");
         let id: String = asked.split("［授權詢問 ").nth(1).unwrap().chars().take(4).collect();
         h.put_pull(mail(2, json!({"to_agent": "小格", "body": format!("{word} {id}"), "expects_reply": true}))).await;
         h.wait("回信", |h| answer_to(h, 1).is_some()).await;

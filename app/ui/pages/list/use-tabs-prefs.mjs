@@ -1,10 +1,10 @@
 import { chatListRows, chatRowsUnread, filterChatRows, lastTrafficAt } from '../../lib/roster/recent.mjs'
 import { withLastLines, withUnreadGroup } from '../../lib/roster/unread-group.mjs'
-import { placeGroups, shownGroupDim } from '../../lib/roster/dims.mjs'
+import { placeGroups } from '../../lib/roster/dims.mjs'
 import { withPinnedGroup } from '../../lib/roster/pinned-group.mjs'
 import { lastWords } from '../../lib/mobile/mobile.mjs'
 import { isMergedAway } from '../../lib/notice/notice.mjs'
-import { AD_MS, FIXED_TABS, createFirstLook, firstTabKey, topOf, goAd, moreUnread, nextAd, normalizeTab, openAdWith, prevAd, railSlots } from '../../lib/roster/tabs.mjs'
+import { AD_MS, FIXED_TABS, createFirstLook, firstTabKey, topOf, goAd, moreUnread, nextAd, normalizeTab, adOpener, openAdWith, prevAd, railSlots } from '../../lib/roster/tabs.mjs'
 import { panelItem } from '../../lib/settings/panels.mjs'
 import { friendMatchesQuery, normalizeSearchQuery, rosterOrder, rosterShownGroups } from '../../lib/chat/search.mjs'
 import { plain } from '../../lib/chat/text.mjs'
@@ -25,7 +25,7 @@ import { pinnedTargets, sortPinned } from '../../lib/chat/chat-pins.mjs'
 import { reactive, ref, computed, nextTick, watch } from './boot.mjs'
 import {
   applyBridgeStatus, applyGuard, autostart, bridge, chatPins, closeTo, devPrefs, frame, guard, info,
-  savedMe, skin, uiScale
+  projectsShown, savedMe, skin, uiScale
 } from './startup-prefs.mjs'
 import {
   activityTick, avatars, conn, core, dims, friendsAct, hidesOwnTab, hub, nodeKinds, nodeNames, refreshRooms, roomRows, roomsPace, rosterReady,
@@ -39,7 +39,7 @@ import { ROSTER_EMPTY_TEXT, keepOnlyView, narrowRosterPlan, noComputerYet, onlyE
 import { LAUNCH_DEVICES_TEXT } from '../../lib/partner/partner-launch-ui.mjs'
 import { caps, isWeb } from '../../shells/current-shell.mjs'
 import { launchPending } from './launch-state.mjs'
-import { adI, ads, pages, railMax, selfDeviceName, shotTab } from './ads-terms.mjs'
+import { adI, ads, byProject, pages, projectRooms, railMax, selfDeviceName, shotTab, shownDim } from './ads-terms.mjs'
 
 export function useTabsPrefs() {
     const tab = shotTab, moreOpen = ref(false)
@@ -130,17 +130,16 @@ export function useTabsPrefs() {
     const shown = computed(() => {
       if (!isDevice.value && !isNarrow({ mode: ui.mode, width: win.width })) return []
       const { flat, tabKey, groupDim } = narrowRosterPlan({ narrow: isNarrow({ mode: ui.mode, width: win.width }), skin: skin.value, tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked, tab: tab.value, only: keepOnlyView(onlyView.value, onlyOptions.value) })
-      const o = { tabDim: dims.tabDim, tabKey, groupDim, selfNode: info.node, selfName: selfDeviceName.value, nodeNames: nodeNames.value, deviceOrder: devPrefs.deviceOrder, groupOrder: dims.groupOrder, sortBy: dims.sortBy, searchKey: flat ? tabKey : null, query: query.value, plainText: plain, pins: chatPins.value }
+      const o = { tabDim: dims.tabDim, tabKey, groupDim, selfNode: info.node, selfName: selfDeviceName.value, nodeNames: nodeNames.value, deviceOrder: devPrefs.deviceOrder, groupOrder: dims.groupOrder, sortBy: dims.sortBy, projects: projectsShown.value, rooms: projectRooms.value, searchKey: flat ? tabKey : null, query: query.value, plainText: plain, pins: chatPins.value }
       const base = withoutNoticeItems(rosterShownGroups(activeFriends(friendsAct.value), o))
-      const archived = rosterShownGroups(archivedFriends(friendsAct.value), o).flatMap(g => g.items).filter(f => !isNoticeFriend(f))
-      return withArchivedGroup(injectPendingGroups(base, launchPending.value.filter(p => !tabKey || dims.tabDim !== 'device' || p.node === tabKey)), archived)
+      const archived = rosterShownGroups(archivedFriends(friendsAct.value), { ...o, rooms: [] }).flatMap(g => g.items).filter(f => !isNoticeFriend(f))
+      return withArchivedGroup(injectPendingGroups(base, launchPending.value.filter(p => !tabKey || dims.tabDim !== 'device' || p.node === tabKey), groupDim), archived)
     })
-    const narrowRooms = computed(() => (isNarrow({ mode: ui.mode, width: win.width }) ? hub.rows({ query: query.value, plainText: plain }) : []))
+    const narrowRooms = computed(() => (!byProject.value && isNarrow({ mode: ui.mode, width: win.width }) ? hub.rows({ query: query.value, plainText: plain }) : []))
     const onlyView = ref('')
     const onlyOptions = computed(() => (isNarrow({ mode: ui.mode, width: win.width }) ? onlyViewOptions(dims.tabDim, dev.value.all, skin.value) : []))
     watch(onlyOptions, opts => { onlyView.value = keepOnlyView(onlyView.value, opts) })
     const lastOf = id => lastWords(core.viewOf(id) ?? [])
-    const shownDim = computed(() => shownGroupDim({ narrow: isNarrow({ mode: ui.mode, width: win.width }), skin: skin.value, tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked }))
     const placedGroups = () => withPinnedGroup(placeGroups(withUnreadGroup(withRoomsGroup(shown.value, narrowRooms.value), chatAll.value, normalizeSearchQuery(query.value), lastOf, shownDim.value), dims.groupOrder), chatPins.value, rosterOrder(chatPins.value, dims.sortBy))
     const partnerGroups = computed(() => {
       const narrow = isNarrow({ mode: ui.mode, width: win.width })
@@ -149,7 +148,8 @@ export function useTabsPrefs() {
     })
     const onlyLabel = computed(() => onlyOptions.value.find(o => o.value && o.value === onlyView.value)?.label ?? '')
     const emptyText = computed(() => (normalizeSearchQuery(query.value) ? searchEmptyText(onlyLabel.value) : conn.value === 'off' ? ROSTER_LOAD_FAIL_TEXT : conn.value !== 'on' ? ROSTER_CONNECTING_TEXT : onlyLabel.value ? onlyEmptyText(onlyLabel.value) : noComputerYet({ hosts: caps.hostAgents, rosterLoaded: rosterReady.value, nodeKinds: nodeKinds.value, nodeNames: nodeNames.value }) ? LAUNCH_DEVICES_TEXT.none : ROSTER_EMPTY_TEXT))
-    const openAd = a => openAdWith(a, url => void linkApi.openUrl(url))
+    const openAdUrl = adOpener(caps, linkApi)
+    const openAd = a => openAdWith(a, openAdUrl)
     const { avBusy, avMsg, say, avApi, pickAvatar, uploadPicked } = useAvatarPick(ref, v => core.setSelfAvatar(v))
     const avFile = ref(null)
     const selfHasUpload = computed(() => isAvatarDataUrl(avatars.value[info.node]))
@@ -191,9 +191,12 @@ export function useTabsPrefs() {
       bridge.busy = true
       try { applyBridgeStatus(await fn()) } catch (e) { bridge.error = plainMessage(e); say(bridge.error) } finally { bridge.busy = false; bridge.confirm = false }
     }
+    const readBridge = async () => {
+      if (!caps.bridge || bridge.busy) return
+      try { const now = await bridgeApi.status(); if (!bridge.busy) applyBridgeStatus(now) } catch (e) { console.warn('[ASN] 設定頁重讀收發室狀態沒成功', e) }
+    }
     const setBridgeRemoteLaunch = on => runBridge(() => bridgeApi.setRemoteLaunch(on))
     const setBridgeAutoResume = on => runBridge(() => bridgeApi.setAutoResume(on))
-    // 壓縮 N 次自動交接（#1852）：開關與次數存在一起；次數夾在 2～10（跟 Rust 認的範圍一樣），不是數字就維持原本的
     const setBridgeCompact = (on, n, quotaPct) => runBridge(() => bridgeApi.setCompactHandoff(on, clampCompactN(n, bridge.compactN), clampCompactQuota(quotaPct, bridge.compactQuotaPct)))
     const setBridgeTermServer = on => runBridge(() => bridgeApi.setTermServer(on))
     const retryBridgeTermFetch = () => runBridge(() => bridgeApi.retryTermFetch())
@@ -204,5 +207,5 @@ export function useTabsPrefs() {
     const takeoverBridge = () => runBridge(() => bridgeApi.takeover())
     const panelGuide = computed(() => panelItem('guide', ui.panel.guide))
     const panelGuideNote = computed(() => guideFor(ui.panel.guide, shellKind)?.note ?? '')
-  return { tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, morePop, morePos, toggleMore, rail, goTop, chatQuery, chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, emptyText, openAd, avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setUiScale, setCloseTo, setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact, setBridgeTermServer, retryBridgeTermFetch, setBridgePermPhone, setBridgeMobileView, setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide, panelGuideNote }
+  return { tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, morePop, morePos, toggleMore, rail, goTop, chatQuery, chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, emptyText, openAd, avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setUiScale, setCloseTo, setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact, setBridgeTermServer, retryBridgeTermFetch, readBridge, setBridgePermPhone, setBridgeMobileView, setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide, panelGuideNote }
 }

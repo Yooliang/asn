@@ -8,9 +8,10 @@
 .m-perm-warn ul{margin:var(--sp-1) 0 0;padding-left:var(--sp-5)}
 .m-perm-warn p{margin:var(--sp-1) 0 0}
 .m-perm-trunc{font-size:var(--fs-2)}
-.m-term-opt{position:relative;overflow:hidden}
+.asn-btn.m-term-opt{position:relative;overflow:hidden;white-space:normal;overflow-wrap:anywhere}
 .m-term-opt.m-hold{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;display:flex;flex-direction:column;align-items:center;gap:2px}
 .m-term-opt .m-opt-t,.m-term-opt .m-hold-tip{position:relative}
+.m-term-opt .m-opt-t,.m-term-opt .m-hold-tip{line-height:1.5}
 .m-hold-fill{position:absolute;inset:0;width:0;background:var(--col-ask-hold-fill-bg);transition:width .12s linear;pointer-events:none}
 .m-term-opt.holding .m-hold-fill{width:100%;transition:width 1s linear}
 .m-hold-tip{font-size:var(--fs-1);font-weight:400;opacity:.75}
@@ -33,7 +34,7 @@
 .m-body .m-term-preview,.m-body .m-perm-warn{font-size:var(--fs-2)}
 .m-body .m-opt-desc{font-size:var(--fs-1)}
 .m-body .asn-askbox-h{font-size:var(--fs-3)}
-body:not(.m-body) .asn-askbox:where(:not(.m-body *)){user-select:text}
+body:not(.m-body) .asn-askbox:where(:not(.m-body *)){-webkit-user-select:text;user-select:text}
 .asn-logincode{display:flex;flex-direction:column;gap:var(--sp-2)}
 .asn-logincode-field{display:flex;flex-direction:column;gap:var(--sp-1)}
 .asn-logincode-input,.asn-logincode-send,.asn-logincode-open{width:100%;box-sizing:border-box}
