@@ -319,3 +319,21 @@ async fn 沒回成功_程式中途結束_先再交一次_用指令直接回過�
     assert!(again.len() == 2 && again[0].contains(&uid(3)) && again[1].contains(&uid(4)), "{again:?}");
     assert_eq!(told(&h).len(), 1);
 }
+
+#[tokio::test]
+async fn 沒回成功_重開前十分鐘內交出去的_重開後說明一次_更早的不補() {
+    let mut h = respond_harness().await;
+    asked(&mut h, 1, T0).await;
+    asked(&mut h, 2, T0 + 500_000).await;
+    let again = T0 + 700_000;
+    let mut core = new_core(&h.fr, h.work.path(), h.sessions.path(), Arc::new(FakeSink::default()), again);
+    core.cfg.respond = Some(ME.into());
+    core.cfg.default_agent = String::new();
+    core.refresh_roster(again).await;
+    h.core = core;
+    for t in [1_000, 62_000, 200_000] {
+        h.core.tick(again + t).await;
+    }
+    let t = told(&h);
+    assert_eq!(t.iter().map(|x| x.0.clone()).collect::<Vec<_>>(), [uid(2)], "{t:?}");
+}
