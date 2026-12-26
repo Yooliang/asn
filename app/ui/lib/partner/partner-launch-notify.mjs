@@ -1,8 +1,11 @@
 import { isValidModelId } from '../launch/model-id.mjs'
 import { STUCK_SCREENS } from '../launch/stuck-screens.mjs'
 import { plainMessage } from '../notice/plain-errors.mjs'
+import { LAUNCH_GIVE_UP_MS } from '../mobile/mobile-launch.mjs'
+import { sameAsCurrentName } from '../partner-id.mjs'
 
 export const BACKGROUND_LAUNCH_TIMEOUT_MS = 30_000
+export const FIRST_MESSAGE_POLL_MS = 1000
 
 function trustAskText(profileId) {
   if (profileId === 'claude') {
@@ -43,16 +46,42 @@ export function modelNotAppliedNoticeText(partnerName, modelNote, base = null) {
 
 export function firstMessageNotSentNoticeText(partnerName, detail = '') {
   const name = String(partnerName ?? '').trim() || '夥伴'
-  const why = String(detail ?? '').trim() || '它還沒出現在名單上，或同名不只一位'
+  const why = String(detail ?? '').trim()
   return {
     title: '第一句話沒有送出',
-    body: `「${name}」已經開好了，但第一句話沒有送出（${why}）。請打開它的對話，自己再送一次。`,
+    body: why
+      ? `「${name}」已經開好了，但第一句話沒有送出（${why}）。請打開它的對話，自己再送一次。`
+      : `「${name}」還沒上線，第一句話沒有送出。等它上線後，請打開它的對話，自己再送一次。`,
+  }
+}
+
+export async function waitForNewPartner(find, { now = Date.now, sleep = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
+  const stop = now() + LAUNCH_GIVE_UP_MS
+  let target = find()
+  while (!target && now() < stop) {
+    await sleep(FIRST_MESSAGE_POLL_MS)
+    target = find()
+  }
+  return target ?? null
+}
+
+export function createFirstMessages({ wait = waitForNewPartner } = {}) {
+  let waiting = []
+  return async ({ name, text, find, deliver }) => {
+    for (const w of waiting) if (sameAsCurrentName({ agent: w.agent }, name)) w.replaced = true
+    waiting = waiting.filter(w => !w.replaced)
+    if (!text) return null
+    const mine = { agent: name, replaced: false }
+    waiting.push(mine)
+    const target = await wait(() => (mine.replaced ? mine : find()))
+    waiting = waiting.filter(w => w !== mine)
+    return mine.replaced ? null : deliver(target)
   }
 }
 
 export async function sendFirstMessageOrNotice({ target, name, text, send, show }) {
   if (!target) {
-    console.info('[ASN] 剛開的夥伴還沒出現在名單上（或同名不只一位），第一句話沒有送出', name)
+    console.info('[ASN] 剛開的夥伴一直沒上線（或同名不只一位），第一句話沒有送出', name)
     show(firstMessageNotSentNoticeText(name))
     return { ok: false }
   }
@@ -75,8 +104,8 @@ export function launchFailedNoticeText(partnerName, detail) {
   const name = String(partnerName ?? '').trim() || '夥伴'
   const reason = String(detail ?? '').trim() || '原因不明'
   return {
-    title: '開新夥伴失敗',
-    body: `「${name}」沒有成功啟動。\n${reason}\n詳細原因可以看記錄檔。`,
+    title: '開新夥伴失敗', hideLogPath: true,
+    body: `「${name}」沒有成功啟動。\n${reason}\n詳細原因寫在那台電腦的記錄檔裡。`,
   }
 }
 

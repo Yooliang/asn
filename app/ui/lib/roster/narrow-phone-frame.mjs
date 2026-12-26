@@ -28,8 +28,10 @@ export const narrowPlusPick = op => (['create', 'join', 'launch'].includes(op) ?
 
 export const ONLY_VIEW_ARIA = '只看哪些夥伴'
 export const ONLY_ALL_LABEL = '全部'
-export const onlyViewOptions = (tabDim, tabs, skin) => (tabDim === NO_DIM || skin === 'line' || !Array.isArray(tabs) || tabs.length < 2 ? []
-  : [{ value: '', label: ONLY_ALL_LABEL }, ...tabs.map(t => ({ value: t.key, label: t.label }))])
+export const onlyViewOptions = (tabDim, tabs, skin) => {
+  const pages = tabDim === NO_DIM || skin === 'line' || !Array.isArray(tabs) ? [] : tabs.filter(t => t.key)
+  return pages.length < 2 ? [] : [{ value: '', label: ONLY_ALL_LABEL }, ...pages.map(t => ({ value: t.key, label: t.label }))]
+}
 export const onlyEmptyText = label => `${label}目前沒有視窗。要看其他的，把搜尋框左邊的選單選「${ONLY_ALL_LABEL}」。`
 export const searchEmptyText = label => (label ? `${label}沒有符合的聯絡人。要搜全部，把搜尋框左邊的選單選「${ONLY_ALL_LABEL}」。` : '沒有符合的聯絡人。')
 export const keepOnlyView = (only, options) => (options.some(o => o.value === only) ? only : '')
@@ -47,3 +49,7 @@ export function narrowHeadKind({ paneOnly, fourthViewing, isDevice, tab } = {}) 
   if (tab === 'chats') return 'chats'
   return ''
 }
+
+export const ROSTER_EMPTY_TEXT = '這一頁目前沒有視窗。'
+const NOT_COMPUTER = new Set(['web', 'phone'])
+export const noComputerYet = ({ hosts, rosterLoaded, nodeKinds, nodeNames }) => hosts !== true && rosterLoaded === true && Object.keys({ ...nodeNames, ...nodeKinds }).every(id => NOT_COMPUTER.has(nodeKinds?.[id]))

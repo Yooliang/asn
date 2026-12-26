@@ -98,11 +98,8 @@ const SEED = `
       ('${PC}', '工作機', 'k1', 'bell-pc', 'member', '${T1}', '${U1}', 'active', '電腦', 'windows'),
       ('${PH}', '手機', 'k2', 'bell-ph', 'member', '${T1}', '${U1}', 'active', '手機', 'android');`
 
-// keep：要套哪些 migration（預設全部）。講「這支套用當下的狀態」的測試只套到本支，之後的 migration 不會弄壞它。
 async function boot(keep = () => true) {
-  const db = track(new PGlite())
-  await db.exec(SETUP)
-  for (const f of files.filter(keep)) await db.exec(read(f))
+  const db = track(await PGlite.after([SETUP, ...files.filter(keep).map(read)]))
   await db.exec(SEED)
   return db
 }

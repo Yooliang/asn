@@ -53,13 +53,13 @@ export default {
     { op: 'notMatch', pat: /\.is-room \.toolbar>\.tool\s*\{\s*display:\s*none/, why: '手機群組附件情境（0.1.111）：沒有外部成員、有外部成員的群組兩顆都在且送得出去；假回應表帶 external；表達式語法正確', from: 'smoke-ui.test.mjs:262', msg: '群組工具列不能整排藏掉（附件鈕要看得到）' },
   ],
   'app/ui/pages/onboard/onboard.html': [
-    { op: 'match', pat: /<connect-step v-if="connect" :api="connectApi" @done="finish"><\/connect-step>/, why: '接線：只有電腦版的引導頁有這一步（名字填好之後）；手機引導不變；設定頁的 Claude 外掛只有一行狀態、有 pi 登入', from: 'connect-tools.test.mjs:46' },
+    { op: 'match', pat: /<connect-step v-else-if="connect" :api="connectApi" @done="finish"><\/connect-step>/, why: '接線：只有電腦版的引導頁有這一步（名字填好之後）；手機引導不變；設定頁的 Claude 外掛只有一行狀態、有 pi 登入', from: 'connect-tools.test.mjs:46' },
     { op: 'match', pat: /@done="named"/, why: '接線：只有電腦版的引導頁有這一步（名字填好之後）；手機引導不變；設定頁的 Claude 外掛只有一行狀態、有 pi 登入', from: 'connect-tools.test.mjs:47' },
   ],
   'app/ui/pages/onboard/onboard.js': [
     { op: 'match', pat: /modInstall: \(\) => claudeModApi\.check\(\)/, why: '接線：只有電腦版的引導頁有這一步（名字填好之後）；手機引導不變；設定頁的 Claude 外掛只有一行狀態、有 pi 登入', from: 'connect-tools.test.mjs:50' },
     { op: 'match', pat: /piLogin: \(\) => makeAgentSetupApi\(\)\.cliLogin\('pi'\)/, why: '接線：只有電腦版的引導頁有這一步（名字填好之後）；手機引導不變；設定頁的 Claude 外掛只有一行狀態、有 pi 登入', from: 'connect-tools.test.mjs:51' },
-    { op: 'match', pat: /failed\.value = onboardErrorText\(e\)/, why: 'onboard／login／relogin-flow：不直接 invoke(、錯誤文字走 plain-errors、指令名在出口', from: 'plain-errors.test.mjs:114', lf: true },
+    { op: 'match', pat: /errorText: onboardErrorText\b/, why: 'onboard／login／relogin-flow：不直接 invoke(、錯誤文字走 plain-errors、指令名在出口', from: 'plain-errors.test.mjs:114', lf: true },
     { op: 'notMatch', pat: /e\?\.message/, why: 'onboard／login／relogin-flow：不直接 invoke(、錯誤文字走 plain-errors、指令名在出口', from: 'plain-errors.test.mjs:114', lf: true },
   ],
   'app/ui/pages/panel/panel.html': [
@@ -125,8 +125,6 @@ export default {
   ],
   'app/ui/themes/base/shared-look.css': [
     { op: 'match', pat: /\.avb-v\{[^}]*background:#fff/, why: '樣式：操作列平常隱藏，滑過／鍵盤聚焦才出現；手機點訊息（act-on）才出現；深色模式的廠商小圖可讀', from: 'group-msg-actions.test.mjs:58', msg: '白底小方塊，淺色深色都清楚', lf: true },
-  ],
-  'app/ui/themes/aero/aero.css': [
   ],
   'app/ui/pages/toast/toast.js': [
     { op: 'match', pat: /\.mount\('#app'\)[\s\S]*requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => \{ toastApi\.painted\(\)/, why: '#1953 toast.js 掛載後等兩個 requestAnimationFrame 才呼叫 toast_painted', from: 'toast-painted.test.mjs:14', lf: true },
