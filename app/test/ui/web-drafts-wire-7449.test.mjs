@@ -23,6 +23,7 @@ const fakes = {
   location: { search: '', hash: '', origin: 'https://app.example.test', pathname: '/', assign() {}, reload() {} },
   history: { state: null, replaceState() {} },
   fetch: async () => { throw new TypeError('Failed to fetch') },
+  BroadcastChannel: undefined,
 }
 
 test('#7449 網頁啟動時真的接上：打的字存進分頁，按登出就清掉', async () => {
