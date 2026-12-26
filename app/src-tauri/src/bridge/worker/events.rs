@@ -74,4 +74,6 @@ pub struct Parsed {
     pub got_text: bool,
     pub turn_done: bool,
     pub unsent: Vec<String>,
+    pub turn_error: bool,
+    pub working: bool,
 }

@@ -3,6 +3,7 @@ import { LABEL } from './queries.mjs';
 
 export const SIZE = 10;
 export const WATCH = 25;
+const LEARN = 5;
 export const PREFIX = 'pack/';
 export const OWN_PREFIX = 'pack/auto-';
 const OWN_BRANCH = /^pack\/auto-\d{8}-\d{6}$/;
@@ -21,7 +22,7 @@ export function parseMode(text) {
   }
 }
 
-export const withDefaults = (state) => ({ pack: null, conflicts: [], outbox: [], sent: [], ...(state ?? {}) });
+export const withDefaults = (state) => ({ pack: null, conflicts: [], outbox: [], sent: [], ready: [], ...(state ?? {}) });
 
 
 const labeledAt = (node) => Math.max(...(node.timelineItems?.nodes ?? []).filter((e) => e.label?.name === LABEL).map((e) => Date.parse(e.createdAt)));
@@ -31,13 +32,16 @@ const byLabelTime = (a, b) => (order(a) === order(b) ? a.number - b.number : ord
 export const toMember = (node) => ({ n: node.number, head: node.headRefOid, title: node.title, ...(isSync(node) ? { sync: true } : {}) });
 export const isFull = (pack) => pack.prs.filter((m) => !m.sync).length >= SIZE;
 
-function pick(prs, conflicts, main, can) {
-  const rows = prs.filter((p) => hasLabel(p) && !isSync(p)).sort(byLabelTime).map((node) => {
+const rowsOf = (prs, conflicts, main, can) =>
+  prs.filter((p) => hasLabel(p) && !isSync(p)).sort(byLabelTime).map((node) => {
     const mine = conflicts.filter((c) => c.n === node.number && c.head === node.headRefOid);
     const clashed = mine.some((c) => !c.denied && c.main === main.sha);
     const denied = mine.some((c) => c.denied);
     return { node, why: [...new Set([...whyNot(node, can), ...(denied ? [BY_HAND] : []), ...(clashed ? ['這個版本剛才併不進包，等它更新或主線動過再試'] : [])])] };
   });
+
+function pick(prs, conflicts, main, can) {
+  const rows = rowsOf(prs, conflicts, main, can);
   const ok = rows.filter((r) => !r.why.length);
   const full = ok.slice(SIZE).map((r) => ({ n: r.node.number, why: `這一包滿 ${SIZE} 張了，等下一包` }));
   return { picked: ok.slice(0, SIZE).map((r) => r.node), skipped: [...rows.filter((r) => r.why.length).map((r) => ({ n: r.node.number, why: r.why.join('、') })), ...full] };
@@ -91,14 +95,27 @@ function judge(pack, node, prs, main, can) {
 
 export const numbersOf = (pack) => [...(pack?.n ? [pack.n] : []), ...(pack?.prs ?? []).map((m) => m.n)];
 
-export function toWatch({ packs, labeled, riding }, rawState, turn = 0) {
+export const labeledOf = ({ labeled, labeledNew }) => [...new Set([...labeled.nodes, ...(labeledNew?.nodes ?? [])].map((p) => p.number))];
+
+export function readyAfter({ prs, commits }, labeled, rawState, can = CAN_ALL) {
+  if (labeled.length <= WATCH) return [];
+  const { conflicts, ready } = withDefaults(rawState);
+  const seen = new Set(prs.map((p) => p.number));
+  const good = rowsOf(prs, conflicts, mainState(commits), can).filter((r) => !r.why.length).map((r) => r.node.number);
+  return [...ready.filter((n) => labeled.includes(n) && !seen.has(n)), ...good].sort((a, b) => a - b);
+}
+
+export function toWatch({ packs, riding, ...marked }, rawState, turn = 0) {
   const opened = packs.nodes.flatMap((r) => r.associatedPullRequests.nodes).map((p) => p.number);
   const rides = (riding?.nodes ?? []).map((p) => p.number);
-  const first = [...new Set([...numbersOf(withDefaults(rawState).pack), ...opened, ...rides])].slice(0, WATCH - SIZE);
-  const rest = labeled.nodes.map((p) => p.number).filter((n) => !first.includes(n));
-  const room = WATCH - first.length;
-  const from = rest.length > room ? (Math.imul(turn, 0x9e3779b1) >>> 8) % rest.length : 0;
-  return [...first, ...[...rest, ...rest].slice(from, from + Math.min(room, rest.length))];
+  const { pack, ready } = withDefaults(rawState);
+  const first = [...new Set([...numbersOf(pack), ...opened, ...rides])].slice(0, WATCH - SIZE);
+  const rest = labeledOf(marked).filter((n) => !first.includes(n));
+  const known = pack ? [] : rest.filter((n) => ready.includes(n)).slice(0, WATCH - first.length - LEARN);
+  const others = rest.filter((n) => !known.includes(n));
+  const room = WATCH - first.length - known.length;
+  const from = others.length > room ? (Math.imul(turn, 0x9e3779b1) >>> 8) % others.length : 0;
+  return [...first, ...known, ...[...others, ...others].slice(from, from + Math.min(room, others.length))];
 }
 
 export function toView({ mainline, ...asked }) {
