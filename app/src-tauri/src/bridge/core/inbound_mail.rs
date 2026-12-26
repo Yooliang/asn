@@ -13,7 +13,7 @@ impl Core {
         if let Some(stage) = self.typed_book.stage(&m.id) {
             return self.settle_typed(&m, stage).await;
         }
-        let by_id: Option<PartnerId> = m.to_agent.as_deref().filter(|t| t.parse::<PartnerId>().is_ok()).and_then(|t| self.partner_at(t)).or_else(|| m.to_agent.as_deref().and_then(|t| self.alias_only_partner(t)));
+        let by_id: Option<PartnerId> = m.to_agent.as_deref().filter(|t| t.parse::<PartnerId>().is_ok()).and_then(|t| self.partner_at(t)).or_else(|| m.to_agent.as_deref().and_then(|t| self.alias_only_partner(t))).or_else(|| self.meant_and_open(&m));
         if let Some(named) = self.window(by_id.as_ref()).map(|w| w.name.clone()) {
             m.to_agent = Some(named);
         }
@@ -101,11 +101,13 @@ impl Core {
         let mut p = Pending::new(&m.id, &m.from_node, &from_agent, &target, self.now, no_reply);
         p.sender_desc = mail::sender_line(&m).trim_start_matches("寄件人：").to_string();
         p.target_id = to.clone();
-        // 重開後夥伴視窗還沒接回來：信留在後台信箱（不退回、不 ack），等它接回來再照順序送；等太久或留太多才退回
-        // 沒有在線的夥伴：看目錄裡這個位址對得到的那幾位（離線、重開後還沒接回來的）
-        let offline = if to.is_none() { self.partners_seen(&target) } else { Vec::new() };
-        if to.is_none() && self.awaiting_return(&offline) && self.hold_for_return(&offline, &m.id) {
-            self.tell_sender_waiting(&m, &offline).await;
+        let offline = if to.is_none() { self.partners_meant(&m, &target) } else { Vec::new() };
+        let returning = to.is_none() && self.awaiting_return(&offline);
+        let closed = to.is_none() && !returning && self.owner_waits(&m, &offline) && (self.await_first.contains_key(&m.id) || !self.is_awaiting_partner(&target).await);
+        if (returning || closed) && self.hold_for_return(&offline, &m.id) {
+            if returning {
+                self.tell_sender_waiting(&m, &offline).await;
+            }
             return Some(target);
         }
         let Some(to) = to else {
@@ -115,7 +117,7 @@ impl Core {
                 self.log.line(&format!("id={} target {target} not found; notice to mailbox sender not sent", m.id));
             } else {
                 let awaiting = self.is_awaiting_partner(&target).await;
-                let text = awaiting.then(|| crate::launch::awaiting::mail_reply_for(&target, self.headless_viewable())).or_else(|| self.engines.as_ref()?.down_reply(&target)).or_else(|| self.engine_only_reply(|e| e.unreachable_reply(&target))).unwrap_or_else(|| format!("找不到名叫「{target}」的 session（目前可達：{names}）{}", self.unreachable_note(&offline)));
+                let text = awaiting.then(|| crate::launch::awaiting::mail_reply_for(&target, self.headless_viewable())).or_else(|| self.engines.as_ref()?.down_reply(&target)).or_else(|| self.engine_only_reply(|e| e.unreachable_reply(&target))).or_else(|| self.owner_unreachable(&m, &offline, &target)).unwrap_or_else(|| format!("找不到名叫「{target}」的 session（目前可達：{names}）{}", self.unreachable_note(&offline)));
                 self.send_back(&Origin::of(&p), &text, None, None).await;
             }
             self.ack_ids(&[m.id.clone()]).await;
