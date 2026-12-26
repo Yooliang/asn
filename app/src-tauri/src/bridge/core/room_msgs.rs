@@ -27,11 +27,9 @@ impl Core {
         }
     }
 
-    /// 拉一次群組：room_list → 每個 mine 項目用本地游標 room_read(since) → 只處理後端標 for_me=true 的訊息 → 推進游標。
-    /// 游標不用 mark、不動後端已讀位置；轉交失敗（回 false）就停在那則前面，下次再來。
     pub async fn pull_rooms(&mut self, now: u64) {
         self.now = now;
-        let list = match self.relay.api("room_list", None).await {
+        let list = match self.relay.api("room_list&brief=1", None).await {
             Ok(v) => v.get("rooms").and_then(Value::as_array).cloned().unwrap_or_default(),
             Err(e) => {
                 self.log.line(&format!("room_list failed: {e}"));
@@ -58,7 +56,7 @@ impl Core {
                     if last_seq <= cur {
                         break;
                     }
-                    let res = match self.relay.api(&format!("room_read&room={}{as_agent}&since={cur}&limit={ROOM_PAGE}", crate::relay::encode_component(&room_id)), None).await {
+                    let res = match self.relay.api(&format!("room_read&room={}{as_agent}&since={cur}&limit={ROOM_PAGE}&brief=1", crate::relay::encode_component(&room_id)), None).await {
                         Ok(r) => r,
                         Err(e) => {
                             self.log.line(&format!("room_read failed room={room_id} member={member}: {e}"));
@@ -206,7 +204,7 @@ impl Core {
         let window = rooms::member_window(&h.member);
         let as_agent = if window.is_empty() { String::new() } else { format!("&as_agent={}", crate::relay::encode_component(&window)) };
         let since = h.seq.saturating_sub(1);
-        let res = self.relay.api(&format!("room_read&room={}{as_agent}&since={since}&limit=100", crate::relay::encode_component(&h.room_id)), None).await;
+        let res = self.relay.api(&format!("room_read&room={}{as_agent}&since={since}&limit=100&brief=1", crate::relay::encode_component(&h.room_id)), None).await;
         let mut delivered = false;
         match res {
             Err(e) => self.log.line(&format!("held room_read failed room={} #{}: {e}", h.room_id, h.seq)),
@@ -378,7 +376,7 @@ impl Core {
         let window = rooms::member_window(member);
         let as_agent = if window.is_empty() { String::new() } else { format!("&as_agent={}", crate::relay::encode_component(&window)) };
         let since = seq.saturating_sub(1 + n);
-        match self.relay.api(&format!("room_read&room={}{as_agent}&since={since}&limit={n}", crate::relay::encode_component(room_id)), None).await {
+        match self.relay.api(&format!("room_read&room={}{as_agent}&since={since}&limit={n}&brief=1", crate::relay::encode_component(room_id)), None).await {
             Ok(res) => {
                 let mut v: Vec<Value> = res.get("messages").and_then(Value::as_array).cloned().unwrap_or_default().into_iter().filter(|m| json_u64(m.get("seq")) > since && json_u64(m.get("seq")) < seq).collect();
                 v.sort_by_key(|m| json_u64(m.get("seq")));
