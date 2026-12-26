@@ -45,6 +45,11 @@ export function speakerStates(members) {
   }
   return out
 }
+export function myRoomName(members) {
+  const me = (Array.isArray(members) ? members : []).find(m => m?.mine === true && !isAiMember(m))
+  return me ? safeLabel(speakerLabels([], members).get(me.key) ?? '') : ''
+}
+export const selfNameIn = (friend, me) => (friend?.room === true && friend.myName ? friend.myName : String(me?.nick ?? ''))
 export const roomUnread = r => memberList(r).reduce((n, m) => n + (typeof m?.member === 'string' && m.member.startsWith('~') && Number.isInteger(m?.unread) && m.unread > 0 ? m.unread : 0), 0)
 
 export function roomItems(rooms, { query = '', plainText = s => s } = {}) {
@@ -60,7 +65,7 @@ export function roomItems(rooms, { query = '', plainText = s => s } = {}) {
       last: r.last_body ? `${r.last_from_name && r.last_from_kind !== 'system' ? `${r.last_from_name}：` : ''}${oneLine(r.last_from_kind === 'system' ? systemText(r.last_body) : markdownPlainText(r.last_body, { ai: r.last_from_kind === 'ai' }), 40)}` : '',
       lastAi: r.last_from_kind === 'ai',
       at: Date.parse(r.last_at ?? r.created_at) || 0,
-      external: r.external === true, host: r.is_host === true, guest: isGuestRoom(r), mentionable: mentionTargets(r.members), spk: speakerStates(r.members), offline: offlineNames(r.members), quotaOut: quotaOutNames(r.members), partners: memberPartners(r.members),
+      external: r.external === true, host: r.is_host === true, guest: isGuestRoom(r), mentionable: mentionTargets(r.members), spk: speakerStates(r.members), offline: offlineNames(r.members), quotaOut: quotaOutNames(r.members), partners: memberPartners(r.members), myName: myRoomName(r.members),
     })
   }
   return rows.sort((a, b) => b.at - a.at)
@@ -83,7 +88,7 @@ export function memberIdentity(room, selfNode, windowName) {
 }
 
 export function roomPseudoFriend(row) {
-  return { id: row.chatId, nick: row.name, psm: `${row.count} 位成員`, status: 'online', room: true, group: true, node: '', device: '', agent: '', hue: 205, dp: roomInitial(row.name), unread: 0, external: row.external === true, host: row.host === true, guest: row.guest === true, mentionable: row.mentionable ?? [], spk: row.spk ?? {}, offline: row.offline ?? [], quotaOut: row.quotaOut ?? [], partners: row.partners ?? {}, lastSeq: Number.isInteger(row.lastSeq) ? row.lastSeq : 0 }
+  return { id: row.chatId, nick: row.name, psm: `${row.count} 位成員`, status: 'online', room: true, group: true, node: '', device: '', agent: '', hue: 205, dp: roomInitial(row.name), unread: 0, external: row.external === true, host: row.host === true, guest: row.guest === true, mentionable: row.mentionable ?? [], spk: row.spk ?? {}, offline: row.offline ?? [], quotaOut: row.quotaOut ?? [], partners: row.partners ?? {}, myName: row.myName ?? '', lastSeq: Number.isInteger(row.lastSeq) ? row.lastSeq : 0 }
 }
 
 const fromLabel = m => {

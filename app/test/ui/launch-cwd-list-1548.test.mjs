@@ -92,6 +92,7 @@ test('接線：list.js 的三個動作走後端指令、失敗原文進 log 並�
   assert.match(js, /launchCwdMsg\.value = `加入資料夾沒有成功：/)
   assert.match(js, /console\.info\('\[ASN\] 移除工作資料夾'/)
   assert.match(rd('ui/lib/core/tauri.mjs'), /launchCwdRemove: cwd => invoke\('launch_cwd_remove', \{ cwd \}\)/)
+  assert.match(rd('ui/lib/core/tauri.mjs'), /launchCwdAdd: cwd => invoke\('launch_cwd_add', \{ cwd \}\)/)
   assert.match(srcModule('lib.rs'), /launch_cwd_candidates, launch_cwd_browse, launch_cwd_remove,/)
 })
 
