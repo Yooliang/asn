@@ -272,7 +272,7 @@ export function usePaneTalk({
       emit('send', dupCloseText(w.pid))
     }
     const dupPressed = (m, i) => dupDone.value.has(msgKey(m, i))
-    const takeCompose = () => { if (props.active) focusComposeOnOpen(composeEl) }   // #8307 觸控裝置開對話不自動聚焦（鍵盤不自己升起），電腦版照舊
+    const takeCompose = () => { if (props.active) focusComposeOnOpen(composeEl) }
     onMounted(() => {
       scrollDown()
       if (composeEl.value) takeCompose()

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { focusComposeNow, focusComposeOnOpen } from '../../ui/lib/chat/chatpane/focus.mjs'
 
-// #8307 手機網頁版一進對話鍵盤自己升起：開對話的掛載自動聚焦在觸控裝置要跳過，電腦版照舊。
 const box = () => { let n = 0; return { el: { value: { focus: () => { n++ } } }, count: () => n } }
 const win = ({ input, coarse } = {}) => ({
   document: { documentElement: { dataset: input ? { input } : {} } },
@@ -47,4 +46,16 @@ test('#8307 pane-talk 掛載自動聚焦走 focusComposeOnOpen，其餘聚焦仍
   assert.match(src, /const takeCompose = \(\) => \{ if \(props\.active\) focusComposeOnOpen\(composeEl\) \}/)
   assert.doesNotMatch(src, /focusComposeNow/)
   assert.match(src, /focusCompose\(composeEl\)/)
+})
+
+test('#8307 平台屬性已寫 pointer 時看屬性，粗指標不覆蓋（觸控螢幕筆電照舊聚焦）', () => {
+  const b = box()
+  assert.equal(focusComposeOnOpen(b.el, win({ input: 'pointer', coarse: true })), true)
+  assert.equal(b.count(), 1)
+})
+
+test('#8307 已掛載對話切回 active 走 focusComposeOnOpen，不直接 focusComposeNow', () => {
+  const src = fs.readFileSync(new URL('../../ui/lib/chat/chatpane/pane-compose.mjs', import.meta.url), 'utf8')
+  assert.match(src, /const focusBack = \(\) => \{ if \(!\(termShown\.value && usingTerm && tvEl\.value\?\.takeFocus\?\.\(\)\)\) focusComposeOnOpen\(composeEl\) \}/)
+  assert.doesNotMatch(src, /focusComposeNow/)
 })
