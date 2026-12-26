@@ -135,7 +135,8 @@ test('接線：list.js、m.js 的門鈴把內容交給 roomBells，不再直接�
     assert.ok(/core\.on\('relay-bell', p => \{[^\n]*roomBells\.ring\(p\)/.test(top), `${name} 要把門鈴內容交給 roomBells.ring`)
     assert.ok(!/refreshRooms\('bell'\)|roomsHook\.refresh/.test(top.split('//')[0]), `${name} 門鈴不能繞過分流直接重抓`)
   }
-  assert.ok(list.includes("createRoomBellGate({ refresh: () => void refreshRooms('bell'), counter: roomPollCounter })"))
+  assert.ok(list.includes("createRoomBellGate({ refresh: () => refreshRooms('bell'), take: rooms => void takeRooms(rooms), counter: roomPollCounter })"))
+  assert.ok(list.includes("if (!whole || unloaded) roomBells.pull()"))
 })
 
 test('接線：每次重抓群組清單都先告訴 roomBells', () => {
@@ -153,14 +154,14 @@ test('接線：每次重抓群組清單都先告訴 roomBells', () => {
 test('接線：後台寄信、名單、群組發言各一處帶種類；確認卡與群組管理不帶', () => {
   const index = read('../../../supabase/functions/relay/index.ts')
   assert.ok(index.includes('const MAIL_BELL = { kind: "mail" };') && index.includes('const ROSTER_BELL = { kind: "roster" };'), '種類寫死在後台')
-  assert.equal(index.split('ring(t, MAIL_BELL)').length, 2, '寄信門鈴只有一處')
+  assert.equal(index.split('ring(t, MAIL_BELL, { mail: sent.id })').length, 2, '寄信門鈴只有一處')
   assert.equal(index.split('ring(t, ROSTER_BELL)').length, 2, '名單門鈴只有一處')
   const code = index.split(/\r?\n/).filter(l => !l.trim().startsWith('//')).join(' ')
   assert.equal(code.split('kind: "roster"').length, 2, '名單種類只有一處')
   assert.equal(code.split('kind: "mail"').length, 2, '寄信種類只有一處')
   assert.ok(!code.includes('kind: "room"'), '群組種類只寫在 rooms.ts 的發言那一處')
   const rooms = read('../../../supabase/functions/_shared/rooms.ts')
-  assert.equal(rooms.split('deps.ring(t, { kind: "room" })').length, 2, '只有發言敲 room 鈴，確認卡照舊不帶種類')
+  assert.equal(rooms.split('deps.ring(t, { kind: "room" }, i === 0 ? { room, seq: res.data.seq, topics } : undefined)').length, 2, '只有發言敲 room 鈴，確認卡照舊不帶種類')
   assert.ok(!/kind: "(mail|roster)"/.test(rooms), 'rooms.ts 的門鈴不帶 mail／roster')
   const groups = read('../../../supabase/functions/_shared/groups.ts')
   assert.ok(!/kind: "(mail|roster|room)"/.test(groups), '群組管理（建群、邀請、加人、確認決定）照舊不帶種類，用戶端全抓')
@@ -179,7 +180,7 @@ test('#4927 接線：畫面門鈴照 bellJobs 分流，啟動設定與待辦只�
   const list = jsSource('ui/pages/list/list.js')
   const top = list.split('\n').find(l => /^\s*core\.on\('relay-bell'/.test(l))
   assert.ok(top.includes('bellJobs(p)'), top)
-  assert.ok(top.includes("if (j.mail) void core.pull('bell')"), top)
+  assert.ok(top.includes("if (j.mail) void core.pull('bell', p?.mail ?? null)"), top)
   assert.ok(top.includes('if (j.roster) core.refreshRosterSoon()'), top)
   assert.ok(top.includes('if (j.rest) { refreshLaunchersOnBell(); for (const tap of bellTaps) tap() }'), top)
   const desk = jsSource('ui/lib/notice/desk-ask.mjs')

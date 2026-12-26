@@ -1,4 +1,5 @@
 import { TEXT as KNOWN_TEXT } from '../mobile/mobile-known-peers.mjs'
+import { TEXT as KNOWN } from '../device/known-peers.mjs'
 
 export const AUTH_PROGRAM = 'Claude Code 授權'
 export const AUTH_TIMED_OUT_TEXT = '等太久了，授權逾時，可以按重來'
@@ -24,8 +25,8 @@ export const ENTRY_TEXT = Object.freeze({
 export const KEY_TEXT = Object.freeze({
   noKey: '那台還沒準備好：請確認那台的 ASN 已更新並正在執行，然後再試一次',
   noneMatch: '拿到的金鑰和那台螢幕上的指紋對不上，已經停止。請確認你看的是同一台；如果確定沒錯，後台可能出了問題，請先不要繼續',
-  blocked: '這台已經被擋住。請先在「認得的電腦」忘記這台，再重新配對',
-  changed: '那台的金鑰和這邊記得的不一樣，已拒絕。如果你剛重裝過那台，請先在「認得的電腦」忘記這台，再到那台執行 asn-bridge remote pair 重新配對',
+  blocked: `這台已經被擋住。請到設定 → 設備，開那台的「詳情」按「${KNOWN.reaccept}」，再重新配對`,
+  changed: `那台的金鑰和這邊記得的不一樣，已拒絕。如果你剛重裝過那台，請到設定 → 設備，開那台的「詳情」按「${KNOWN.reaccept}」，再到那台執行 asn-bridge remote pair 重新配對`,
   unsupported: '後台還不支援，請稍後再試',
   notFound: '找不到這台設備（它不在你的帳號底下）',
   none: KNOWN_TEXT.noneOption,

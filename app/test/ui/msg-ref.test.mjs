@@ -72,6 +72,12 @@ test('群組：單獨 #N 照舊是群組訊息編號（範圍內、「回 #N」�
   assert.match(render('看 #3923 跟 #1512', room), /跟 #1512/, '範圍外的 #1512 維持普通文字')
 })
 
+test('#7792 收發室說「群組訊息 #N 沒有轉交」：那一則還沒載入也點得到', () => {
+  const head = /ROOM_NOTICE_HEAD: &str = "([^"]+)"/.exec(fs.readFileSync(new URL('../../src-tauri/src/bridge/core/fail_notice.rs', import.meta.url), 'utf8'))[1]
+  assert.deepEqual(refs(render(`${head}39 沒有轉交給 小明，對方還沒看到。`, room)).map(r => [r.kind, r.n]), [['group', 39]])
+  assert.deepEqual(refs(render(`${head}39 沒有轉交給 小明，對方還沒看到。`, oneNoRepo)), [])
+})
+
 test('一對一：「回 #N」等群組提示字不影響（一對一沒有群組訊息編號）', () => {
   assert.deepEqual(refs(render('回 #3923', oneNoRepo)), [])
   assert.deepEqual(refs(render('回 #3923', one)).map(r => [r.kind, r.n]), [['github', 3923]])
@@ -192,7 +198,7 @@ test('refRange：下限＝已載入最舊那則、上限＝群組最新序號（
   assert.deepEqual(refRange(null, 3931), { lo: null, hi: null })
 })
 
-test('長字串不會讓編號辨識卡住：5 萬字接 #1、5 萬字 a/b 重複、混合長字串各自在 200ms 內完成', () => {
+test('長字串不會讓編號辨識卡住：5 萬字接 #1、5 萬字 a/b 重複、混合長字串各自在 200ms 內完成（機器忙會卡一下，最多量五次）', () => {
   const cases = {
     '5 萬個 a 接 #1': 'a'.repeat(50000) + '#1',
     '5 萬字 a/b 重複': 'a/b'.repeat(16700) + '#1',
@@ -200,12 +206,13 @@ test('長字串不會讓編號辨識卡住：5 萬字接 #1、5 萬字 a/b 重�
     '5 萬個 - 接 #1': '-'.repeat(50000) + '#1',
   }
   for (const [name, text] of Object.entries(cases)) {
-    const t0 = performance.now()
-    const out = linkRefs(text, one)
-    const ms = performance.now() - t0
-    assert.ok(ms < 200, `${name} 花了 ${ms.toFixed(0)}ms`)
-    assert.equal(typeof out, 'string')
+    const took = []
+    while (took.length < 5 && !(took.at(-1) < 200)) {
+      const t0 = performance.now()
+      assert.equal(typeof linkRefs(text, one), 'string')
+      took.push(performance.now() - t0)
+    }
+    assert.ok(took.at(-1) < 200, `${name} 量了 ${took.length} 次都太慢：${took.map(ms => `${ms.toFixed(0)}ms`).join('、')}`)
   }
-  // 行為不變：長字串後面接的正常編號照樣認得
   assert.deepEqual(refs(linkRefs('a'.repeat(50000) + ' Yooliang/asn#9', oneNoRepo)).map(r => r.repo), ['Yooliang/asn'])
 })

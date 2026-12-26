@@ -15,7 +15,7 @@ pub fn error_text(code: &str) -> String {
         "already_claimed" => "這個節點已經被別的帳號認領了",
         "invalid_key" => "這台電腦的節點金鑰後台不認得（可能已被換掉）",
         "too_many" => "這個帳號的電腦數量已達上限",
-        "tenant_inactive" => "這個帳號目前停用中",
+        "tenant_inactive" => crate::relay::TENANT_INACTIVE_TEXT,
         "bad_request" => crate::relay::BAD_REQUEST_TEXT,
         "internal" => "後台暫時有問題，請稍後再試",
         "not_found" => "找不到這台設備（它不在你的帳號底下）",
@@ -60,10 +60,10 @@ pub(crate) async fn call_via(entry: &crate::relay::Entry, client: &reqwest::Clie
     let status = r.status();
     let text = r.text().await.map_err(|_| net("讀不到後台的回應"))?;
     entry.failed(&relay_url, Some(status.as_u16()), &text);
-    let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
     if status.is_success() {
-        return Ok(v);
+        return serde_json::from_str(&text).map_err(|_| net("連不上後台，請檢查網路"));
     }
+    let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
     let code = v.get("error").and_then(Value::as_str).unwrap_or("");
     Err(CallErr { code: code.to_string(), text: error_text(code) })
 }
@@ -125,19 +125,25 @@ pub fn claim_outcome(r: Result<Value, CallErr>) -> BindOutcome {
     }
 }
 
-// ---------- 本機檔案 ----------
-
-/// 讀不到設備名稱時用的名字：電腦版叫「我的電腦」，手機版叫「我的手機」
 pub const DEVICE_FALLBACK: &str = if cfg!(target_os = "android") { "我的手機" } else { "我的電腦" };
 
-/// 這台電腦的名字（給後台當節點顯示名與機器名）：Windows 電腦名稱；去控制字元、限 40 字
+#[path = "account/hostname.rs"]
+mod hostname;
+
 pub fn computer_name(env: impl Fn(&str) -> Option<String>) -> String {
-    let raw = env("COMPUTERNAME").or_else(|| env("HOSTNAME")).unwrap_or_default();
+    clean_name(env("COMPUTERNAME").or_else(|| env("HOSTNAME").and_then(|h| hostname::first_label(&h))).or_else(hostname::read))
+}
+
+pub fn computer_name_from_env(env: impl Fn(&str) -> Option<String>) -> String {
+    clean_name(env("COMPUTERNAME").or_else(|| env("HOSTNAME")))
+}
+
+fn clean_name(raw: Option<String>) -> String {
+    let raw = raw.unwrap_or_default();
     let clean: String = raw.chars().filter(|c| !c.is_control()).collect::<String>().trim().chars().take(40).collect();
     if clean.is_empty() { DEVICE_FALLBACK.to_string() } else { clean }
 }
 
-/// 每台電腦自己的亂數識別，存在資料夾裡；有就沿用（重送 node_create 時後台靠它認出同一台）
 pub fn load_or_create_device_id(data_dir: &Path) -> Result<String, String> {
     let f = data_dir.join("device_id");
     if let Ok(s) = std::fs::read_to_string(&f) {
@@ -151,24 +157,18 @@ pub fn load_or_create_device_id(data_dir: &Path) -> Result<String, String> {
     Ok(id)
 }
 
-/// 檔案權限只給本人（Windows 用 icacls 拿掉繼承、只授權目前使用者；其他系統 0600）。回是否成功
 fn restrict_file(path: &Path) -> bool {
     #[cfg(windows)]
     {
         use crate::nowin::NoWindow;
-        let user = std::env::var("USERNAME").unwrap_or_default();
-        if user.is_empty() {
+        let Some(who) = crate::private_fs::windows_account() else {
             return false;
-        }
-        let who = match std::env::var("USERDOMAIN") {
-            Ok(d) if !d.is_empty() => format!("{d}\\{user}:F"),
-            _ => format!("{user}:F"),
         };
         std::process::Command::new("icacls")
             .no_window()
             .arg(path)
             .args(["/inheritance:r", "/grant:r"])
-            .arg(who)
+            .arg(format!("{who}:F"))
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .status()

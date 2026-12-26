@@ -50,9 +50,18 @@ Deno.test("網頁節點打 list：通過，拿到網頁節點；舊程式沒有�
   assertEquals(calls[0].args.p_label, "Chrome（Windows）");
 });
 
+Deno.test("#6843 資料庫交出的登入期限跟著節點走；舊資料庫沒有、或不是整數就不帶", async () => {
+  const me = async (ends_at: unknown) => {
+    const g = await gateWebRequest(fake({ touch: { node: { ...NODE, ends_at }, created: false } }).deps, req());
+    return g.kind === "web" ? g.me : g.kind;
+  };
+  assertEquals(await me(1_800_000_000), { ...NODE, ends_at: 1_800_000_000 });
+  for (const bad of [undefined, null, "1800000000", 1.5]) assertEquals(await me(bad), NODE, String(bad));
+});
+
 Deno.test("放行清單內的每個動作都能通過", async () => {
   for (const a of WEB_ALLOWED_ACTIONS) {
-    const g = await gateWebRequest(fake().deps, req({ action: a }));
+    const g = await gateWebRequest({ ...fake().deps, pin: true }, req({ action: a }));
     assertEquals(g.kind, "web", a);
   }
 });
@@ -161,6 +170,8 @@ Deno.test("資料庫回的各種錯誤：名額滿 429、帳號停用 403、其�
     return g.kind === "reply" ? g.status : g.kind;
   };
   assertEquals(await code({ error: "too_many" }), 429);
+  const full = await gateWebRequest(fake({ touch: { error: "too_many" } }).deps, req());
+  assertEquals(full.kind === "reply" && (full.body as { error?: string }).error, "web_full", "跟一般的太頻繁分得開");
   assertEquals(await code({ error: "tenant_inactive" }), 403);
   assertEquals(await code({ error: "something_else" }), 400);
   assertEquals(await code({ error: "bad_request" }), 401);
@@ -361,7 +372,7 @@ Deno.test("設備頁的錯誤：別台設備管別人帳號 403 白話；資料�
   const plain = (m: unknown) => typeof m === "string" && !/[A-Za-z_]{4,}/.test(m);
   for (const a of DEVICE_WEB_ACTIONS) {
     const no = signDeps({ error: "not_owner" });
-    const r = await handleDeviceWebAction(no.deps, me, a, "Bearer " + TOKEN, { node: "w1" });
+    const r = await handleDeviceWebAction({ ...no.deps, pin: true }, me, a, "Bearer " + TOKEN, { node: "w1", pin: "482913" });
     assertEquals([r.status, r.body.error, r.bellTopics], [403, "not_owner", []], a);
     assert(plain(r.body.message), a + " 白話");
   }
@@ -591,7 +602,7 @@ Deno.test("index.ts：網頁閘道在帳號動作、金鑰驗證之前；網頁�
   assert(at("const me = nodes[0]") < at("DEVICE_WEB_ACTIONS.has(action)"), "設備頁的網頁登入管理要在金鑰驗過、知道是哪台之後");
   assert(at("webCredentialCheck(") < at("DEVICE_WEB_ACTIONS.has(action)"), "網頁憑證要先被擋下");
   assert(at("webCredentialCheck(") < at('action === "register"'), "網頁憑證的擋下要在第一個動作分支之前");
-  assert(code.includes("withWebCors(GATE_ORIGINS, req, await handle(req))"), "回應補跨來源許可標頭");
+  assert(code.includes("withWebCors(GATE_ORIGINS, req, await handle(req, link))"), "回應補跨來源許可標頭");
   assert(code.includes("sessionId: sessionIdOfToken(token, u.id)"), "驗憑證時一併取 session_id");
   assert(code.includes('"asn_relay_list", { p_tenant: me.tenant_id, ...(web ? { p_include_web: true } : {}) }'), "只有網頁才帶 p_include_web");
   assert(!code.includes("irori_relay_"));

@@ -147,13 +147,14 @@ export const TERM_BAR_WHY = Object.freeze({
 })
 
 export const TERM_CLOSE_KEY = 'term:close'
-export const TERM_ADOPTED_MANAGE_WHY = '接手來的窗格請用「解除接手」'
-export function termBarBlocked(row) {
-  if (row?.adopted === true) return { ...TERM_BAR_WHY, manage: TERM_ADOPTED_MANAGE_WHY }
+export const TERM_RELEASE_KEY = 'term:release'
+export const TERM_RELEASE_LABEL = '解除接手'
+export const TERM_ADOPTED_MANAGE_WHY = `接手來的窗格請用「${TERM_RELEASE_LABEL}」`
+export function termBarBlocked() {
   const { manage: _m, ...rest } = TERM_BAR_WHY
   return Object.freeze(rest)
 }
-export const termManageItems = row => (row && row.adopted !== true ? [{ key: TERM_CLOSE_KEY, label: '關閉終端' }] : [])
+export const termManageItems = row => (!row ? [] : row.adopted === true ? [{ key: TERM_RELEASE_KEY, label: TERM_RELEASE_LABEL }] : [{ key: TERM_CLOSE_KEY, label: '關閉終端' }])
 export const termCloseTitle = row => `要關閉『${row?.title || '這個終端'}』嗎？`
 export const TERM_CLOSE_NOTE = '夥伴會結束，畫面也會關掉。'
 export async function closeTermRun(termApi, row) {
@@ -162,5 +163,12 @@ export async function closeTermRun(termApi, row) {
   try { await termApi.termStop({ id: row.id }); return { ok: true, error: '' } } catch (e) {
     console.info('[終端] 關閉失敗：', e)
     return { ok: false, error: '沒能關閉這個終端，請稍後再試' }
+  }
+}
+export async function releaseTermRun(termApi, row) {
+  if (!row?.id || row.adopted !== true) return { ok: false, error: '找不到這個接手來的窗格（可能已經關掉）' }
+  try { await termApi.termStop({ id: row.id }); return { ok: true, error: '' } } catch (e) {
+    console.info('[終端] 解除接手失敗：', e)
+    return { ok: false, error: '沒能解除接手，請稍後再試' }
   }
 }

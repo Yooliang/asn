@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { LINE_PUSH_API, LINE_PUSH_DAY_MAX, LINE_PUSH_TEXT, LINE_PUSH_TIMEOUT_MS, linePushAfterPost, linePushDeps, linePushText } from "./line_push.ts";
+import { LINE_PUSH_API, LINE_PUSH_DAY_MAX, LINE_PUSH_READ_WAIT_MS, LINE_PUSH_TEXT, LINE_PUSH_TIMEOUT_MS, linePushAfterPost, linePushDeps, linePushText } from "./line_push.ts";
 import { liffRoomUrl } from "./groups.ts";
 import { postMessage, type RoomDeps } from "./rooms.ts";
 
@@ -30,6 +30,7 @@ function world(targets: unknown[], replies: (() => Response | Promise<Response>)
   }) as unknown as typeof fetch;
   const deps = linePushDeps(envOf(ON), rpc, fetchFn)!;
   deps.log = (...a) => logs.push(a);
+  deps.wait = () => Promise.resolve();
   return { deps, calls, sent, logs, results: () => calls.filter((c) => c.fn === "asn_relay_line_push_result").map((c) => c.args) };
 }
 const ok = () => new Response("{}", { status: 200 });
@@ -111,6 +112,7 @@ Deno.test("#4408 資料庫還沒套這張：記 rpc_missing、不打 LINE、不�
   let fetched = 0;
   const deps = linePushDeps(envOf(ON), async () => ({ data: null, error: { code: "PGRST202", message: "Could not find the function public.asn_relay_line_push_claim" } }), (() => (fetched++, ok())) as unknown as typeof fetch)!;
   deps.log = (...a) => logs.push(a);
+  deps.wait = () => Promise.resolve();
   assertEquals(await linePushAfterPost(deps, ROOM, 1), 0);
   assertEquals(fetched, 0);
   assertEquals(logs, [["line_push claim", "rpc_missing", ROOM]]);
@@ -137,7 +139,7 @@ Deno.test("#4408 群組發言成功、敲完門鈴後才交給推播；發言失
 Deno.test("#4408 接線：relay 只在設好時掛 afterPost，背景送出不擋發言回應", async () => {
   const src = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
   assert(src.includes("linePushDeps((k) => Deno.env.get(k)"));
-  assert(src.includes("afterPost: LINE_PUSH ? (room, seq) => signal.background(linePushAfterPost(LINE_PUSH, room, seq)) : undefined"));
+  assert(src.includes("const afterPost = LINE_PUSH ? (room: string, seq: number | null) => signal.background(linePushAfterPost(LINE_PUSH, room, seq)) : undefined;"));
 });
 
 async function* walk(dir: URL): AsyncGenerator<URL> {
@@ -158,4 +160,32 @@ Deno.test("#4408 推播金鑰只在 line_push.ts 從 Edge 秘密讀，別的後�
     }
   }
   assertEquals(hits, ["_shared/line_push.ts"]);
+});
+
+Deno.test("客人正停在對話頁看：先等幾秒讓他讀到，再問資料庫要推給誰，不會邊聊邊一直跳提醒", async () => {
+  let read = false;
+  const waited: number[] = [];
+  const asked: boolean[] = [];
+  const deps = linePushDeps(envOf(ON), async (fn) => {
+    if (fn === "asn_relay_line_push_claim") asked.push(read);
+    return { data: { targets: read ? [] : [{ id: 1, to: LA }] }, error: null };
+  }, (async () => ok()) as unknown as typeof fetch)!;
+  deps.wait = (ms) => {
+    waited.push(ms);
+    read = true;
+    return Promise.resolve();
+  };
+  assertEquals(await linePushAfterPost(deps, ROOM, 7), 0);
+  assertEquals(waited, [LINE_PUSH_READ_WAIT_MS]);
+  assertEquals(asked, [true]);
+});
+
+Deno.test("群組代號或序號不對：不等、也不問資料庫", async () => {
+  let waited = 0;
+  const w = world([{ id: 1, to: LA }], [ok]);
+  w.deps.wait = () => (waited++, Promise.resolve());
+  assertEquals(await linePushAfterPost(w.deps, "../x", 7), 0);
+  assertEquals(await linePushAfterPost(w.deps, ROOM, 0), 0);
+  assertEquals(waited, 0);
+  assertEquals(w.calls, []);
 });
