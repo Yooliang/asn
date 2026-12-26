@@ -134,6 +134,7 @@ impl Core {
             EngineEvent::UpstreamFail { id, reason, retryable } => self.on_upstream_fail(&id, &reason, retryable).await,
             EngineEvent::TurnOk { worker, id } => self.on_turn_ok(&worker, &id).await,
             EngineEvent::Reply { from, text, mail_id } => self.on_reply(&from, &text, mail_id).await,
+            EngineEvent::Held(id, hold) => self.on_held(&id, hold).await,
             EngineEvent::RosterChanged(engine) => {
                 if let Some(e) = self.engines.clone() {
                     e.refresh_one(engine).await;

@@ -78,11 +78,15 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
     if handle.state::<App>().shot.is_none() {
         let h = handle.clone();
         let dir = handle.state::<App>().work_dir.clone();
+        open_request::take(&dir);
         tauri::async_runtime::spawn(async move {
             loop {
-                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
                 if let Some(link) = invite_link::take_from_inbox(&dir) {
                     deliver_invite(&h, link);
+                }
+                if open_request::take(&dir) {
+                    wins::show_main(h.clone());
                 }
             }
         });

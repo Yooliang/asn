@@ -6,7 +6,7 @@ import { createDeviceSync } from '../../ui/lib/device/device-sync.mjs'
 import { createPinsSync } from '../../ui/lib/chat/pins-sync.mjs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { latestCall } from '../../ui/lib/core/latest-call.mjs'
-import { createListPace, createPacedQuery, wakeOnForeground } from '../../ui/lib/core/paced-query.mjs'
+import { createListPace, createPacedQuery, soonerAfterFails, wakeOnForeground } from '../../ui/lib/core/paced-query.mjs'
 import { SYNC_SLOW_MS } from '../../ui/lib/core/sync-loop.mjs'
 import * as launcherPoll from '../../ui/lib/launch/launcher-poll.mjs'
 import { roomChatId, roomIdOf } from '../../ui/lib/mobile/mobile-rooms.mjs'
@@ -54,11 +54,11 @@ function openPage(tab) {
   const hit = (k, v) => async () => { n[k] += 1; return typeof v === 'function' ? v() : v }
   const room = () => ({ id: 'g1', name: '小組', last_seq: talk.messages.length, mine: [{ member: HUMAN, unread: 0 }], members: [{ member: HUMAN, label: '我', member_kind: 'human', mine: true }] })
   const readRoom = args => { n.reads += 1; return { messages: talk.messages.filter(m => m.seq > args.since), reads: talk.messages.filter(m => m.relation === 'mine').map(m => ({ seq: m.seq, read_count: talk.readBy, read_total: 2 })), wakes: [] } }
-  const hub = createRoomHub({ invoke: async () => ({}), groupApi: { confirmList: async () => { n.cards += 1; return { confirms: [] } } }, selfNode: ME.id, windowName: '網頁', now: time.now, visible: async () => tab.visible, roomApi: { rooms: hit('rooms', () => ({ rooms: [room()] })), read: async args => readRoom(args), post: async () => ({}) } })
+  const hub = createRoomHub({ invoke: async () => ({}), groupApi: { confirmList: async () => { n.cards += 1; return { confirms: [] } } }, selfNode: ME.id, windowName: '網頁', now: time.now, visible: async () => tab.visible, roomApi: { rooms: hit('rooms', () => { if (talk.down) throw new Error('HTTP 500'); return { rooms: [room()] } }), read: async args => readRoom(args), post: async () => ({}) } })
   const every = (fn, ms) => { const again = () => { fn(); time.set(again, ms) }; time.set(again, ms) }
   const synced = make => o => make({ ...o, now: time.now, schedule: time.set, clear: time.clear })
   const env = {
-    ...launcherPoll, bellJobs, createRoomBellGate: o => createRoomBellGate({ ...o, now: time.now, setTimer: time.set, clearTimer: time.clear }), createCardGate, latestCall, splitMachines, wakeOnForeground, windowScreen, SYNC_SLOW_MS, roomChatId, roomIdOf, hub,
+    ...launcherPoll, bellJobs, createRoomBellGate: o => createRoomBellGate({ ...o, now: time.now, setTimer: time.set, clearTimer: time.clear }), createCardGate, latestCall, soonerAfterFails, splitMachines, wakeOnForeground, windowScreen, SYNC_SLOW_MS, roomChatId, roomIdOf, hub,
     createPacedQuery: o => createPacedQuery({ ...o, now: time.now }), createListPace: () => createListPace({ now: time.now }),
     createDeviceSync: synced(createDeviceSync), createPinsSync: synced(createPinsSync), watch() {}, devPrefs: {}, chatPins: { value: {} },
     authApi: { status: async () => ({ signed_in: true }), getDevicePrefs: hit('devices', { prefs: null }), setDevicePrefs: async () => ({}), getChatPins: hit('pins', { pins: null }), setChatPins: async () => ({}) },
@@ -193,6 +193,20 @@ test('#8010 十分鐘內自己發過言、還有人沒讀：群組照每分鐘�
   assert.deepEqual([got.rooms, got.reads, got.list], [9, 9, 2])
   await w.pass(6 * MIN)
   assert.equal((await w.during(p, 20 * MIN)).rooms, 4)
+})
+
+test('#8010 放慢中群組讀不到：10 秒起再試、最慢每分鐘一次；讀到了回五分鐘一次', async t => {
+  const w = await slowed(t)
+  const [p] = w.pages
+  p.talk.down = true
+  await w.during(p, 0, () => ring(w.bells[0], 'roster'))
+  const seen = []
+  for (let i = 0; i < 24; i += 1) seen.push((await w.during(p, 10_000)).rooms)
+  assert.deepEqual(seen.slice(0, 7), [1, 0, 1, 0, 0, 0, 1])
+  assert.equal(seen.reduce((a, b) => a + b), 5)
+  p.talk.down = false
+  await w.pass(MIN)
+  assert.deepEqual([p.slow(), (await w.during(p, HOUR)).rooms], [true, 12])
 })
 
 test('#8010 都讀過了，或那個群組沒在看：群組不用每分鐘看', async t => {
