@@ -144,6 +144,7 @@ section.launch-set{padding:0 var(--sp-4)}
 .term-badge{position:absolute;top:-4px;right:-4px;min-width:12px;height:12px;border-radius:6px;font-size:9px;line-height:12px;text-align:center;font-weight:700}
 .term-prompt-rule{border-width:0;border-style:none;border-top-width:1px;border-top-style:solid;height:0;margin:var(--sp-1) 0}
 .term-prompt-text{margin:var(--sp-1) 0;padding:var(--sp-1) var(--sp-2);max-height:140px;overflow:auto;white-space:pre-wrap;word-break:break-word;font:var(--fs-2)/1.4 Consolas,monospace;border-width:1px;border-style:solid;border-radius:var(--radius-1)}
+.asn-btn.opt-row-btn{max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.5;text-align:left}
 .opt-row--stacked{display:flex;flex-direction:column;align-items:stretch;gap:var(--sp-1);margin-bottom:var(--sp-2)}
 .opt-row--stacked .opt-row-btn{text-align:left;justify-content:flex-start}
 .opt-row--stacked .opt-row-btn.on{outline-width:2px;outline-style:solid}
