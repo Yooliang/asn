@@ -52,6 +52,14 @@
 .asn-toggle.is-on .asn-toggle-knob{transform:translateX(calc(var(--asn-switch-w) - var(--asn-switch-knob) - var(--asn-switch-pad) - var(--asn-switch-pad)))}
 .asn-toggle:focus-visible{outline:2px solid var(--asn-accent); outline-offset:2px}
 .asn-toggle.is-disabled{color:var(--asn-muted); cursor:default; opacity:.55}
+@media (forced-colors: active){
+  .asn-toggle-track{outline:1px solid ButtonText; outline-offset:-1px; background:ButtonFace}
+  .asn-toggle-knob{background:ButtonText}
+  .asn-toggle.is-on .asn-toggle-track{background:Highlight}
+  .asn-toggle.is-on .asn-toggle-knob{background:HighlightText}
+  .asn-toggle.is-disabled{opacity:1}
+  .asn-toggle.is-disabled .asn-toggle-track{outline-color:GrayText}
+}
 
 .asn-select,.asn-text{box-sizing:border-box; min-width:0; min-height:var(--asn-hit); padding:0 var(--asn-gap-s); font:inherit; font-size:var(--asn-fs); color:var(--asn-fg); background:var(--asn-bg); border:1px solid var(--asn-line); border-radius:var(--asn-radius)}
 .asn-select:focus-visible,.asn-text:focus-visible{outline:2px solid var(--asn-accent); outline-offset:1px}

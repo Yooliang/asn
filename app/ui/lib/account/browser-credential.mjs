@@ -58,6 +58,10 @@ export function createCredentialStore({ storage = undefined, now = () => Date.no
       const c = raw ? parse(raw) : null
       return c ? expiredReason(c, now()) : gone
     },
+    works() {
+      if (getLocal(CREDENTIAL_KEY, storage) !== null) return true
+      return setLocal(CREDENTIAL_KEY, '', storage) && removeLocal(CREDENTIAL_KEY, storage)
+    },
     clear() { touched = 0; return removeLocal(CREDENTIAL_KEY, storage) },
     needsRenew(c = read(storage)) { return !!c && c.expiresAt - now() <= RENEW_MARGIN_MS },
   }

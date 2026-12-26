@@ -46,6 +46,6 @@ export function mountLiff({ Vue, login, hostCall, page, parts = {}, screen = nul
   })
   guardImeKeys(page)
   page.addEventListener('popstate', () => { if (!layer.popped()) void app.open(liffRoute(page.location.pathname)) })
-  if (screen) wakeOnForeground(screen, [app.poll, app.listQuery])
+  if (screen) wakeOnForeground(screen, [app.poll, app.listQuery, app.missedBell])
   return { app, done: entry.done.then(() => landed).then(() => mounted) }
 }
