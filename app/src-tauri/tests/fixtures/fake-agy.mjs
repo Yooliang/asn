@@ -147,9 +147,9 @@ async function handle(line) {
   }
   if (resumedPoisoned) return fail('UNAUTHENTICATED (code 401): Request had invalid authentication credentials (authentication required)', 1)
   if (/@@POISON/.test(body)) { saveTurns(conv, turns, true); return resultOf('已標記壞掉') }
-  if (/@@ECHO_ALL/.test(body)) return resultOf(content)   // 回整則訊息（連換班接手的說明、前情一起）
+  if (/@@ECHO_ALL/.test(body)) return resultOf(content)
   if (/@@HEAD/.test(body)) return resultOf(content.split('\n').find(l => l.startsWith('[RELAY 來信]')) ?? '')
-  if (/授權已核可/.test(body)) return resultOf(`ran-after-grant (${flags})`)
+  if (/授權已核可/.test(body) && !/@@QUOTA/.test(body)) return resultOf(`ran-after-grant (${flags})`)
   if ((t = /@@AUTH_ONCE\s+(\S+)/.exec(body)) && !fs.existsSync(t[1])) { fs.writeFileSync(t[1], 'x'); return fail('UNAUTHENTICATED (code 401): Request had invalid authentication credentials (authentication required)', 1) }
   const NETERR = 'API error (attempt 1): request failed: Post "https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse": read tcp 192.168.0.101:57534->172.217.113.4:443: wsarecv: A connection attempt failed'
   if ((t = /@@WRITE_NET\s+(\S+)/.exec(body))) {
@@ -179,6 +179,15 @@ async function handle(line) {
   if (/@@NET(?!_ONCE)/.test(body)) return fail(NETERR, 1)
   if (/@@AUTH(?!_ONCE)/.test(body)) return fail('not logged in: run `agy` and sign in with your Google account (authentication required)', 1)
   if (/@@QUOTA/.test(body)) return fail('RESOURCE_EXHAUSTED: quota exceeded for this account', 1)
+  if (/@@402/.test(body)) return fail('API Error: 402 Payment Required', 1)
+  if ((t = /@@THEN_(QUOTA|402)\s+(\S+)/.exec(body))) {
+    const tool = { name: 'write_to_file', parameters: { TargetFile: t[2] } }
+    const at = { conversation_id: conv, step_index: step++, step_type: 'tool', tool_name: tool.name, tool_info: tool }
+    out({ event: 'step_update', step_update: { ...at, state: 'ACTIVE' } })
+    fs.appendFileSync(t[2], 'w\n')
+    out({ event: 'step_update', step_update: { ...at, state: 'DONE' } })
+    return fail(t[1] === '402' ? 'API Error: 402 Payment Required' : 'RESOURCE_EXHAUSTED: quota exceeded for this account', 1)
+  }
   if (/@@CRASH/.test(body)) { process.stderr.write('fatal: boom\n'); process.exit(3) }
   if (/@@SLEEP/.test(body)) { out({ event: 'step_update', step_update: { conversation_id: conv, step_index: step++, state: 'ACTIVE', step_type: 'agent_response', text_delta: 'zzz' } }); return }
   if ((t = /@@SUBAGENT\s+(\S+)\s+(\d+)\s+(busy|silent)/.exec(body))) {

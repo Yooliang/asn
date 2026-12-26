@@ -66,6 +66,11 @@ function finalize(st) {
 const summary = t => ({ id: t.id, name: t.name ?? null, cwd: t.cwd, path: t.path ?? null, ephemeral: !!t.ephemeral, parentThreadId: t.parentThreadId ?? null,
   agentRole: t.agentRole ?? null, updatedAt: t.updatedAt ?? 0, status: { type: 'notLoaded' }, turns: [] })
 
+const summaryOf = items => {
+  const ask = items.find(i => i.type === 'userMessage'), said = items.filter(i => i.type === 'agentMessage').at(-1)
+  return [ask, said].filter(Boolean)
+}
+
 const argv = process.argv.slice(2)
 const flag = k => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined }
 
@@ -87,10 +92,20 @@ if (argv[0] === '--version') {
   if (process.env.FAKE_CODEX_HOLD) { console.log(`Queued message held for thread ${t.id}.`); return }
   const mode = process.env.FAKE_CODEX_TURN || 'reply'
   const n = t.turns.length + 1
+  const noted = (type, payload) => { if (t.path && fs.existsSync(t.path)) fs.appendFileSync(t.path, JSON.stringify({ timestamp: new Date().toISOString(), type, payload }) + '\n') }
+  noted('event_msg', { type: 'task_started', turn_id: `${t.id}-turn${n}`, model_context_window: 258400 })
+  noted('response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text: message }] })
+  const work = []
+  if (mode === 'work-fail') {
+    fs.writeFileSync(process.env.FAKE_CODEX_WORK, 'done-by-fake-codex')
+    noted('response_item', { type: 'function_call', name: 'exec_command', arguments: JSON.stringify({ cmd: `touch ${process.env.FAKE_CODEX_WORK}` }), call_id: `c${n}` })
+    noted('response_item', { type: 'function_call_output', call_id: `c${n}`, output: 'ok' })
+    work.push({ type: 'commandExecution', id: `c${n}`, command: `touch ${process.env.FAKE_CODEX_WORK}`, status: 'completed' })
+  }
   t.turns.push({
     id: `${t.id}-turn${n}`, status: 'inProgress', completedAt: null, error: null,
-    completeAt: mode === 'never' ? null : Date.now() + Number(process.env.FAKE_CODEX_REPLY_MS || 300), willFail: mode === 'fail',
-    items: [{ type: 'userMessage', id: `u${n}`, content: [{ type: 'text', text: message, text_elements: [] }] }],
+    completeAt: mode === 'never' ? null : Date.now() + Number(process.env.FAKE_CODEX_REPLY_MS || 300), willFail: mode.endsWith('fail'),
+    items: [{ type: 'userMessage', id: `u${n}`, content: [{ type: 'text', text: message, text_elements: [] }] }, ...work],
   })
   save(st)
   console.log(`Queued message ${uuid(n)} for thread ${t.id}.`)
@@ -118,7 +133,7 @@ if (argv[0] === '--version') {
       case 'thread/turns/list': {
         const t = find(m.params.threadId); if (!t) return error(m.id, 'no rollout found')
         if (t.turnsError) return error(m.id, t.turnsError)
-        const data = [...t.turns].reverse().slice(0, m.params.limit ?? 20).map(({ completeAt, willFail, ...x }) => x)
+        const data = [...t.turns].reverse().slice(0, m.params.limit ?? 20).map(({ completeAt, willFail, ...x }) => ({ ...x, items: m.params.itemsView === 'full' ? x.items : summaryOf(x.items) }))
         return reply(m.id, { data, nextCursor: null })
       }
       case 'thread/start': {

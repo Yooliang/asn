@@ -121,6 +121,7 @@ impl Worker {
                 }
             }
         }
+        let worked = r.as_ref().err().is_some_and(|e| e.had_steps);
         let mut conv_note = String::new();
         let bounce = r.as_ref().err().and_then(|e| e.redirect.clone().map(|p| (p, false)).or_else(|| e.reread.clone().map(|p| (p, true))));
         if let Some((path, read)) = bounce {
@@ -216,7 +217,7 @@ impl Worker {
                 }
             }
         }
-        let mut res = r?;
+        let mut res = r.map_err(|e| if worked { e.after_handover() } else { e })?;
         if !conv_note.is_empty() {
             res.text.push_str(&conv_note);
         }
@@ -238,9 +239,9 @@ impl Worker {
                 d = self.ensure_driver(true).await?;
                 let r2 = d.turn(format!("（授權已核可）請重新執行剛才被拒絕的動作：{summary}。完成後，把原本信件要的回覆一併給我。"), cfg.turn_timeout_ms, cfg.turn_max_ms).await;
                 remember(&d);
-                d.stop(); // 放行模式只用這一輪；下一輪回到一般模式（resume 同一個 conversation）
+                d.stop();
                 self.st.lock().unwrap().driver = None;
-                res = r2?;
+                res = r2.map_err(WorkerError::after_handover)?;
             }
         }
         Ok(res)
