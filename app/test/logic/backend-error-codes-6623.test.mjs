@@ -155,6 +155,8 @@ function sqlCodes(defs, names) {
   names.forEach(walk)
   return uniq(out)
 }
+const RPC_CALL = '_shared/rpc_call.ts'
+const rpcFailCodes = text => [...text.matchAll(new RegExp(`\\bfail\\("(${CODE})"\\)`, 'g'))].map(m => m[1])
 const rpcNames = text => uniq([...text.matchAll(/"(asn_\w+)"/g)].map(m => m[1]))
 
 function scan(sources, sql) {
@@ -163,12 +165,13 @@ function scan(sources, sql) {
     for (const m of s.text.matchAll(new RegExp(`\\bconst ([A-Z][A-Z0-9_]+) = "(${CODE})"`, 'g'))) consts[m[1]] = m[2]
     for (const m of s.text.matchAll(/\bconst ([A-Z][A-Z0-9_]+) = "([^"\n]*[一-鿿][^"\n]*)"/g)) textConsts[m[1]] = m[2]
   }
+  const viaRpc = rpcFailCodes(byFile.get(RPC_CALL)?.text ?? '')
   return sources.map(s => ({
     file: s.file,
     tables: tablesIn(s).map(({ table, keys }) => ({ table, keys: uniq(keys) })),
     scattered: scatteredIn(s),
     loose: looseIn(s, textConsts),
-    codes: codesIn(s, consts, helpersOf(s, byFile)),
+    codes: uniq([...codesIn(s, consts, helpersOf(s, byFile)), ...(s.file !== RPC_CALL && /\brpcCall\(/.test(s.text) ? viaRpc : [])]),
     sql: sqlCodes(defs, rpcNames(s.text)),
     lostSql: rpcNames(s.text).filter(n => n.startsWith('asn_relay_') && !defs.has(n)),
   }))
@@ -289,6 +292,13 @@ test('#6623 後台程式多回一個代碼，清單沒有就紅：直接寫、�
   reports(run({ sources: appended('_shared/perm_request.ts', 'const zz = () => fail("zz_cipher");') }), '_shared/perm_request.ts', 'zz_cipher')
   reports(run({ sources: added('_shared/zz_new.ts', 'export const go = () => ({ status: 400, body: { error: "zz_new" } });') }), '_shared/zz_new.ts', 'zz_new')
   reports(run({ sources: added('_shared/zz_new.ts', 'export const go = () => ({ status: 400, body: { error: "zz_new" } });') }), '_shared/zz_new.ts', '登記')
+})
+
+test('#6623 經過 rpcCall 呼叫資料庫的檔都算會回 rpcCall 自己回的代碼，清單沒有就紅', () => {
+  const users = SOURCES.filter(s => /\brpcCall\(/.test(s.text)).map(s => s.file)
+  assert.ok(users.includes('_shared/term_request.ts') && users.includes('_shared/perm_request.ts'), users.join('、'))
+  for (const file of users) assert.ok(SCANS.find(s => s.file === file).codes.includes('internal'), file)
+  reports(run({ sources: appended('_shared/rpc_call.ts', 'const zz = (fail: (code: string) => unknown) => fail("zz_rpc");') }), '_shared/term_request.ts', 'zz_rpc')
 })
 
 test('#6623 資料庫函式多回一個代碼，清單沒有就紅；註解裡的不算', () => {
