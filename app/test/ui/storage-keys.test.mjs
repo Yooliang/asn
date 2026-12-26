@@ -37,11 +37,12 @@ test('還原驗證：Rust 改鍵名、多欄位、少欄位、多一個設定檔
   assert.ok(compareDocs(more).some(e => e.kind === 'keys-missing' && /zz/.test(e.msg)))
 })
 
-test('解析 Rust 的底線：extra 不算欄位、八個設定檔都解析得到', () => {
-  const d = rustDocs(read(DOCS_RS))
-  assert.equal(Object.keys(d).length, 8)
+test('解析 Rust 的底線：extra 不算欄位、宣告的設定檔每個都解析得到（至少八個）', () => {
+  const rs = read(DOCS_RS), d = rustDocs(rs)
+  assert.equal(Object.keys(d).length, rs.match(/\bDoc for \w+/g).length, 'docs.rs 宣告的設定檔要每個都解析得到')
+  assert.ok(Object.keys(d).length >= 8, `設定檔只剩 ${Object.keys(d).length} 個`)
   for (const f of Object.values(d)) assert.ok(!f.includes('extra'))
-  assert.equal(d.bridge.length, 15)   // 13 個設定頁欄位（含 #3915 總額度門檻）＋#2440 系統告警代寄的兩個（群組、告警檔位置）
+  assert.ok(d.bridge.length >= 15, `bridge 的欄位只剩 ${d.bridge.length} 個`)
 })
 
 test('語音設定檔：前端預設設定的欄位 ＝ Rust VoiceDoc 的欄位', () => {

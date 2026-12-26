@@ -79,7 +79,7 @@ Deno.test("接受：節點金鑰就可以；T 的簽章只收 Ed25519 長度", a
 });
 
 Deno.test("結束：原因只能是固定值，自由文字進不去", async () => {
-  for (const reason of ["target_ended", "rejected", "viewer_gone", "failed", "mobile_off", "held_prompt", "busy", "input_off"]) {
+  for (const reason of ["target_ended", "rejected", "viewer_gone", "failed", "mobile_off", "held_prompt", "busy", "input_off", "clock_off"]) {
     assertEquals((await handleTermViewAction(mk({ ok: true }).deps, me, "term_view_stop", { id: ID, reason }, null)).status, 200, reason);
   }
   for (const reason of ["viewer_ended", "expired", "隨便寫", null, undefined]) {
@@ -163,4 +163,18 @@ Deno.test("發起：範圍沒帶是看畫面、可以是打字，其他不收；
       assertEquals(bad.calls.length, 0);
     }
   }
+});
+
+Deno.test("發起失敗分得出是時間不準（#7415）：資料庫說格式不對，而期限不在 0～630 秒內，才回 clock_off", async () => {
+  const at = (s: number) => new Date(Date.now() + s * 1000).toISOString();
+  const go = async (expires_at: string, error = "bad_request") => {
+    const m = mk({ error });
+    const r = await handleTermViewAction(m.deps, me, "term_view_start", { ...start, expires_at }, USER);
+    assertEquals([m.calls.length, m.rung.length], [1, 0]);
+    return [r.status, r.body.error];
+  };
+  assertEquals(await go(at(660)), [400, "clock_off"]);
+  assertEquals(await go(at(-5)), [400, "clock_off"]);
+  assertEquals(await go(at(600)), [400, "bad_request"]);
+  assertEquals(await go(at(660), "forbidden"), [403, "forbidden"]);
 });

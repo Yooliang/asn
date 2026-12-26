@@ -52,6 +52,7 @@ h1 { font-size: 15px; font-weight: 700; white-space: nowrap; }
 
 main { display: flex; flex-direction: column; padding: 0 var(--gap); }
 .col { display: contents; }
+.own { order: 1; }
 .machines { order: 1; }
 .queue { order: 2; }
 .prs { order: 3; }
@@ -80,6 +81,10 @@ h3 { font-size: 15px; font-weight: 700; margin: 18px 0 4px; }
 .strip i { position: absolute; inset: 0; background: var(--run); transform-origin: left; transform: scaleX(var(--done, .5)); transition: transform 1s linear; overflow: hidden; }
 .strip::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 30%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .85), transparent); animation: run 2.4s linear infinite; }
 @keyframes run { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+
+.machine h3 { margin: 0 0 5px; }
+.machine h3 small { margin-left: 8px; font-size: 13px; font-weight: 400; color: var(--ink-2); }
+.machine + .machine { margin-top: 14px; }
 
 .mix { display: flex; gap: 3px; margin-bottom: 8px; }
 .mix span { flex: var(--n) 1 0; min-width: 38px; padding: 2px 6px 4px; background: var(--ink); color: #f3f6f1; border-radius: 2px; overflow: hidden; white-space: nowrap; }

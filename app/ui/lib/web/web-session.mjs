@@ -8,12 +8,21 @@ const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789
 
 export const newWebDeviceId = (random = globalThis.crypto) => Array.from(random.getRandomValues(new Uint8Array(WEB_DEVICE_LENGTH)), n => ALPHABET[n % ALPHABET.length]).join('')
 
-export function emailOfToken(token) {
+function claimsOfToken(token) {
   const parts = typeof token === 'string' ? token.split('.') : []
-  if (parts.length !== 3) return ''
+  if (parts.length !== 3) return null
   const padded = parts[1].replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(parts[1].length / 4) * 4, '=')
-  const claims = JSON.parse(new TextDecoder().decode(base64Bytes(padded)))
+  return JSON.parse(new TextDecoder().decode(base64Bytes(padded)))
+}
+
+export function emailOfToken(token) {
+  const claims = claimsOfToken(token)
   return typeof claims?.email === 'string' ? claims.email : ''
+}
+
+export function accountOfToken(token) {
+  const claims = claimsOfToken(token)
+  return typeof claims?.sub === 'string' && claims.sub ? claims.sub : emailOfToken(token)
 }
 
 export function createWebSession({ storage = undefined, random = globalThis.crypto } = {}) {

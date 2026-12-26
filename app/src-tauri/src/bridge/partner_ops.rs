@@ -128,8 +128,10 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn claude_remote_control(&self) -> crate::launch::remote_control::Reopen {
         crate::launch::remote_control::Reopen::Strip
     }
-    /// 本機啟動設定（profile、工作資料夾允許清單）；每次現讀。喚醒用它決定能不能在原資料夾開、怎麼開
     fn launch_config(&self) -> Result<LaunchConfig, String>;
+    fn launch_config_here(&self) -> Result<LaunchConfig, String> {
+        self.launch_config()
+    }
     fn known_names(&self) -> Option<crate::bridge::known::Known> {
         None
     }
@@ -259,6 +261,9 @@ impl OpsEnv for SystemOpsEnv {
     fn launch_config(&self) -> Result<LaunchConfig, String> {
         use super::launcher::LaunchEnv;
         super::launcher::SystemEnv::new(self.data_dir.clone()).config(true)
+    }
+    fn launch_config_here(&self) -> Result<LaunchConfig, String> {
+        super::launcher::SystemEnv::new(self.data_dir.clone()).config_here()
     }
     fn session_partners(&self, session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         #[cfg(desktop)]
@@ -420,12 +425,11 @@ fn keep_text(s: &str, max: usize) -> String {
     s.replace("\r\n", "\n").chars().map(|c| if c == '\n' { c } else if c == '\r' { '\n' } else if c.is_control() { ' ' } else { c }).collect::<String>().replace("\n\n\n", "\n\n").trim().chars().take(max).collect()
 }
 
-/// 後台的模型欄位不收 `/`，所以畫面把「提供者/模型」寫成「提供者[模型]」送來；這裡還原。也接受直接帶斜線與只有模型
 fn pi_model_spec(wire: &str) -> String {
     let w = wire.trim();
     if let Some((p, rest)) = w.split_once('[') {
         if let Some(m) = rest.strip_suffix(']') {
-            if !p.is_empty() && !m.is_empty() && !m.contains(['[', ']']) {
+            if !p.is_empty() && !p.contains('/') && !m.is_empty() && !m.contains(['[', ']']) {
                 return format!("{p}/{m}");
             }
         }
@@ -446,6 +450,7 @@ enum Awaited {
     Got(bool, String),
     Lost,
     Timeout,
+    Dialog,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -648,6 +653,7 @@ mod handoff_wait;
 mod inherit;
 mod launch_inherit;
 mod restart_left;
+mod slash_wait;
 pub(crate) mod chat_note;
 
 #[cfg(test)]

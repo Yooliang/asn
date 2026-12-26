@@ -93,7 +93,7 @@ test('#3255 整套固定有一支 TODO 的 not ok：它不算別的失敗，切�
 
 test('#3255 守門：整套的入口 ci/run-tests.mjs 真的呼叫 runSuite（npm test 走的就是它）', () => {
   const src = fs.readFileSync(new URL('../../../ci/run-tests.mjs', import.meta.url), 'utf8')
-  assert.match(src, /import \{ runSuite \} from '\.\/run-tests-lib\.mjs'/)
+  assert.match(src, /import \{ parallelArgs, runSuite \} from '\.\/run-tests-lib\.mjs'/)
   assert.match(src, /process\.exit\(runSuite\(\{ nodeArgs, files,/)
   assert.ok(!src.includes('spawnSync'), '入口不再自己直接跑 node --test')
   const pkg = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
