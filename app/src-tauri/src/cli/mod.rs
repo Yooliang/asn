@@ -76,7 +76,6 @@ impl Io<'_> {
 
 pub const SUBCOMMANDS: [&str; 15] = ["send", "status", "recv", "room", "attach", "avatar", "secret", "usage", "inbox", "claude-quota", "claude-usage", "gemini-quota", "who", "site", "forward-gate"];
 
-/// 第一個參數是子命令才算命令列呼叫（asn.exe 據此決定要不要跑命令列）
 pub fn is_subcommand(args: &[String]) -> bool {
     args.first().map(|a| SUBCOMMANDS.contains(&a.as_str())).unwrap_or(false)
 }

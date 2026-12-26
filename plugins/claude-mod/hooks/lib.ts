@@ -68,8 +68,6 @@ export function buildStatusArgv(i: { text?: unknown }, c: SendConfig): BuildResu
 
 export type CmdSegment = { tokens: string[]; raw: string }
 
-// 把 Bash 命令依 &&、||、;、|、換行切成幾段，每段拆成詞（引號內算同一個詞、去掉引號）。
-// heredoc 內文（<<WORD … WORD）與 PowerShell here-string（@"…"@／@'…'@）整段算同一個詞；引號裡的文字不會被當成運算子。
 export function splitCommand(command: string): CmdSegment[] {
   const out: CmdSegment[] = []
   let tokens: string[] = []

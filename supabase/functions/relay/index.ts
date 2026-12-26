@@ -450,7 +450,6 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     return json(r.status, r.body);
   }
   if (action === "list" && req.method === "GET") {
-    // 網頁自己傳 p_include_web（看得到其他網頁登入）；其他呼叫端不帶＝名單不含網頁節點
     const { data, error } = await db.rpc("asn_relay_list", { p_tenant: me.tenant_id, ...(web ? { p_include_web: true } : {}) });
     if (error) { console.error(error); return json(500, { error: "internal" }); }
     const statuses = await db.rpc("asn_relay_partner_statuses", { p_node: me.id });
@@ -467,8 +466,6 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     if (data?.error) return json(400, { error: data.error });
     return json(200, data);
   }
-  // 設備大頭貼：list 只帶各節點的 avatar_updated_at（不帶圖，名單輪詢流量不跟著放大）；圖用 avatar 動作按需取（限同租戶）。
-  // set_avatar 只能改金鑰所屬的自己節點（p_node 一律是 me.id，body 裡不接受指定節點）；avatar 為 null＝移除。
   if (action === "set_avatar" && req.method === "POST") {
     const b = await req.json().catch(() => null);
     if (!b || typeof b !== "object" || !("avatar" in b)) return json(400, { error: "bad_request" });

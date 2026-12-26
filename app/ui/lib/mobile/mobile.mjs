@@ -34,12 +34,8 @@ export function rosterGroups(friends, { query = '', selfNode = '', selfName = ''
   return groupItems(items, 'device', { selfNode, selfName, nodeNames, deviceOrder, cmp })
 }
 
-// ---------- 名單每列：廠商小徽章與「最後一句話」 ----------
-// 廠商圖：與電腦版名單共用（vendor-icons.mjs，#308）
 export { ASN_BADGE, vendorBadgeHtml } from '../roster/vendor-icons.mjs'
 export const LAST_WORDS_MAX = 80
-// 這位夥伴最後說的一句話：只取對方寄來的（k:'them'）；自己寄的、震動、系統提示（k:'sys'）一律跳過找前一則；
-// 只有照片或檔案的信顯示「傳來了一張照片」「傳來了一個檔案」。換行與連續空白壓成一個空格，最多 LAST_WORDS_MAX 字
 export function lastWords(log) {
   return lastWordsAt(log).text
 }
@@ -53,7 +49,6 @@ export function lastWordsAt(log) {
   }
   return { text: '', at: 0 }
 }
-// 沒有本機記錄的夥伴要向後台補一次往來：依畫面順序、每位最多一次、整個執行期最多這麼多位（不一次對所有成員打請求）
 export const BACKFILL_MAX = 40, BACKFILL_GAP_MS = 600
 export function backfillQueue(friendsInOrder, { lastOf, tried = new Set(), max = BACKFILL_MAX } = {}) {
   const out = []

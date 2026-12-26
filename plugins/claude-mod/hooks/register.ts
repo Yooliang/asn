@@ -178,7 +178,6 @@ export const register: Register = (on, options) => {
     return { result: r.stdout.trim() } as never
   }).catch(($, e, next) => (next.called ? next(e) : { deny: 'asn_status 發生內部錯誤' }))
 
-  // 這台有 ASN 與 asn 技能的提示：放系統提示（每次請求都帶；/clear 後 session.start 不再觸發、append 的列也會被清掉或壓縮摘掉）
   let versionP: Promise<string> | undefined
   on('prompt.compose', async ($, e, next) => {
     const r = await next(e)

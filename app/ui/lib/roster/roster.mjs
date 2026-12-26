@@ -147,23 +147,22 @@ export function buildFriends(members, { selfNode, selfName } = {}, skipped = [],
       if (pid && (isOff ? livePids.has(pid) : pidDone.has(pid))) continue
       if (pid && !isOff) pidDone.add(pid)
       seen.add(id)
-      // 認出來的夥伴（aw）由狀態字說明，psm 不重複寫 detail
-      const aw = !(isOff || a.online === false) && isAwaitingEntry(a) ? awaitingName(a.name) : ''   // 視窗開著、還沒進到對話的夥伴（#1635）：名單上是「僅顯示」條目，新版畫面認出來另外標示
+      const aw = !(isOff || a.online === false) && isAwaitingEntry(a) ? awaitingName(a.name) : ''
       out.push({
         id, node: m.id, device: typeof m.name === 'string' && m.name.trim() ? m.name.trim() : '', agent: a.name, nick: aw || (isProcessEntry(a) ? procDisplayName(a.name) || a.name : a.name),
-        psm: aw ? '' : hiddenPsm(a), contextPct: isOff || a.online === false ? null : pctOf(a.context_pct), contextUsed: isOff || a.online === false ? null : usageNum(a.context_used), contextLimit: isOff || a.online === false ? null : usageNum(a.context_limit),   // 上下文已用％（選填；離線或舊後台沒有＝null）
-        modLoaded: isOff || a.online === false || typeof a.mod_loaded !== 'boolean' ? null : a.mod_loaded,   // 這個視窗有沒有載入外掛（選填；離線或舊後台沒有＝null）
-        elevated: !(isOff || a.online === false) && a.elevated === true,   // 視窗是系統管理員身分開的、收發室轉不進去（選填；舊後台沒有＝false）
-        activeAt: activeAtOf(a.last_active_at),   // 後台的最後活動時間（選填；舊後台沒有＝null，活躍度退回只看本機往來）
-        deviceMod: modOf(m.claude_mod),   // 這台電腦的外掛狀態（選填；舊後台沒有＝null）
+        psm: aw ? '' : hiddenPsm(a), contextPct: isOff || a.online === false ? null : pctOf(a.context_pct), contextUsed: isOff || a.online === false ? null : usageNum(a.context_used), contextLimit: isOff || a.online === false ? null : usageNum(a.context_limit),
+        modLoaded: isOff || a.online === false || typeof a.mod_loaded !== 'boolean' ? null : a.mod_loaded,
+        elevated: !(isOff || a.online === false) && a.elevated === true,
+        activeAt: activeAtOf(a.last_active_at),
+        deviceMod: modOf(m.claude_mod),
         onRoster: true, engine: a.engine ?? null, ...(typeof a.model === 'string' && a.model.trim() ? { model: a.model.trim() } : {}), ...(a.receivable === false ? { receivable: false } : {}), entryKind: typeof a.kind === 'string' && a.kind ? a.kind : null, kind: typeof m.kind === 'string' && m.kind ? m.kind : null, status: off || a.online === false ? 'offline' : aw ? AWAITING_STATUS : statusOf(a.status, isProcessEntry(a)),
-        ...(isCloudAgentNode(m) ? { cloudNode: true } : {}),   // 雲端代理節點的夥伴（設備的「雲端」標示用，#2867）；一般夥伴沒有這個鍵
+        ...(isCloudAgentNode(m) ? { cloudNode: true } : {}),
         ...(aw ? { awaiting: true, awaitName: aw } : {}),
         needsInput: !isOff && RAW_STATUS[a.status]?.needsInput === true,
         ...statusOfRow(a),
-        usage: usageOf(a.usage),   // 用量（選填；離線的夥伴也帶最後一份；舊後台沒有＝null）
-        archived: a.archived === true,   // 封存（記在帳號層；舊後台沒有這個鍵＝沒封存）。每次名單都明寫，才不會被記住的舊值蓋掉
-        ...(pid ? { partnerId: pid } : {}),   // 夥伴代號：好友的鍵、查往來記錄與交接檔資料夾、對電腦版命令認人都靠它，不顯示
+        usage: usageOf(a.usage),
+        archived: a.archived === true,
+        ...(pid ? { partnerId: pid } : {}),
       })
     }
   }

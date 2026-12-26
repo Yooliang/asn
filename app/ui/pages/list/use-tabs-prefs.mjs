@@ -105,9 +105,8 @@ export function useTabsPrefs() {
     const lineNow = ref(Date.now())
     setInterval(() => { lineNow.value = Date.now() }, 60_000)
     const lineOf = f => partnerLine(f, lastWordsAt(core.viewOf(f.id) ?? []), lineNow.value)
-    const chatRows = computed(() => filterChatRows(chatAll.value, normalizeSearchQuery(chatQuery.value), (f, q) => friendMatchesQuery(f, q, plain))   // 比對規則和名單搜尋一樣
+    const chatRows = computed(() => filterChatRows(chatAll.value, normalizeSearchQuery(chatQuery.value), (f, q) => friendMatchesQuery(f, q, plain))
       .map(x => (x.kind === 'room' ? x : { ...x, line: lineOf(x.friend) })))
-    // 釘選的對話永遠列在最上面，不受「近期有往來」限制（#1479）：清單裡沒有的，從夥伴名單／群組清單補一列；兩邊都找不到（已不存在）先不顯示，釘選紀錄照留
     const pinnedExtra = computed(() => {
       const have = new Set(chatAll.value.map(x => x.id))
       const out = []
