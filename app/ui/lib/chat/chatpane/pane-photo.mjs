@@ -320,6 +320,7 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       v.n = st.n; v.total = st.total; v.who = seq[i].who; v.at = fmtDate(seq[i].t)
     }
     watch([() => photoLogNow(), () => photoLogNow().length], syncNav)
+    watch(() => askIds.value.join(), () => { void followTail() }, { flush: 'post' })
     async function stepViewer(dir, via = '箭頭') {
       const v = viewer.value; if (!v || v.doc) return
       const seq = seqNow(), i = locate(seq, v.id)
