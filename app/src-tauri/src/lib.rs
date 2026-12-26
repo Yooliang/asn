@@ -43,6 +43,7 @@ mod first_run;
 #[path = "mailroom/heartbeat.rs"] mod heartbeat;
 #[path = "mailroom/self_windows.rs"] #[cfg(desktop)]
 mod self_windows;
+#[path = "mailroom/open_request.rs"] mod open_request;
 #[path = "paths/home.rs"] mod home; #[path = "paths/appimage.rs"] mod appimage; #[path = "paths/bundled.rs"] #[cfg(desktop)] mod bundled;
 #[path = "device/identity.rs"] mod identity;
 #[path = "mailroom/invite_link.rs"] mod invite_link;
@@ -536,10 +537,7 @@ pub fn run() {
 
     if let Some(r) = &relay_obj {
         if let Some(h) = heartbeat::other_instance(&work_dir, &r.window_name(), std::process::id()) {
-            let args: Vec<String> = std::env::args().skip(1).collect();
-            if let Some(link) = invite_link::invite_link_from_args(&args) {
-                let _ = invite_link::drop_in_inbox(&work_dir, link.payload());
-            }
+            open_request::hand_over(&work_dir, &std::env::args().skip(1).collect::<Vec<_>>(), h.pid);
             elog!("視窗「{}」已經有一個 ASN 在跑（pid {}）", r.window_name(), h.pid);
             #[cfg(desktop)]
             ui_log::log_exit(&exit_log_dir, &format!("同一個視窗名已經有 ASN 在跑（pid {}），這個不開", h.pid));

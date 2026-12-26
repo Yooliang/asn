@@ -141,7 +141,7 @@ test('正在聽的歌（個人頁自成一列）：只在電腦與網頁畫、�
     assert.ok(box)
     assert.equal(box.getAttribute('aria-checked'), 'false')
     await m.trigger(m.find(`.asn-help[aria-label="${label}說明"]`), 'click')
-    assert.ok(m.container.textContent.includes('好友會在你的狀態看到'))
+    assert.ok(m.container.textContent.includes('你自己的名字下面會顯示'))
     await m.trigger(box, 'click')
     assert.deepEqual(m.emitted('now-playing'), [[true]])
   } finally { m.unmount() }
