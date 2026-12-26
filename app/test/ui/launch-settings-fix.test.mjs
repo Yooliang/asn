@@ -21,6 +21,7 @@ test('白名單：存的是使用者改過的 launchPrefs.cwdAllow，不是顯�
   const js = jsSource('ui/pages/list/list.js')
   const fn = js.slice(js.indexOf('async function saveLaunchPrefs(change)'), js.indexOf('function setLaunchCwdText('))
   assert.match(fn, /launchPrefsToSave\(launchPrefs\)/)
+  assert.match(fn, / return\n  \}\n\s*await loadLaunchPrefs\(\)\n\}/, '#7703 存完重讀，開夥伴時剛同意的資料夾才會回到畫面')
   assert.deepEqual(launchPrefsToSave(normalizeLaunchPrefs({ cwdAllow: [], recentCwd: ['D:\demo'] })).cwdAllow, [], '白名單空的就存空的，不把建議資料夾放進去')
   assert.doesNotMatch(js, /launchCwdText/, '文字框已經拿掉（#1548 ③）')
   assert.match(fn, /launchMsg\.value = `安全性沒有存成功：/)

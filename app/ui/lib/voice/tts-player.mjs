@@ -1,22 +1,20 @@
-// 念出訊息的播放器（不碰瀏覽器與 Tauri：取音檔與播放都由外面注入，好測）。
-//   fetchAudio(text) → Promise<{ mime, audio（base64） }>（金鑰與 HTTP 都在 Rust 端）
-//   createAudio(b64, mime) → { play(): Promise<void>, stop(), onended: fn 可設 }
-// 同一時間只播一則；再按同一則＝停止；按另一則＝換過去。自動念的信排隊（最多 3 則，超過丟掉最舊的）。
 import { BARE_URL } from '../chat/bare-url.mjs'
-import { EMO } from '../chat/text.mjs'
+import { mapFaces } from '../chat/text.mjs'
 import { speechSegments } from './speech-split.mjs'
 
-export const SPEAK_MAX = 900   // 一次最多念這麼多字（後台上限 1000）
+export const SPEAK_MAX = 900
 
-const EMO_CODES = EMO.map(([k]) => k)
-
-/** 訊息內文 → 適合念的文字：拿掉程式碼區塊、網址、表情代碼與排版符號，太長就在句子邊界截斷 */
 export function speakableText(raw, max = SPEAK_MAX) {
   let s = String(raw ?? '')
-  s = s.replace(/```[\s\S]*?```/g, ' ')                 // 程式碼區塊念出來沒意義
-  s = s.replace(new RegExp(BARE_URL.source, 'gi'), ' ')   // 網址
-  for (const c of EMO_CODES) s = s.split(c).join(' ')   // :) (L) 這類舊式表情代碼
-  s = s.replace(/[`*_~#>|]+/g, ' ').replace(/^\s*[-+]\s+/gm, '')
+  s = s.replace(/```[\s\S]*?```/g, ' ')
+  s = s.replace(/<br\s*\/?>/gi, '\n').replace(/<\/?(?:b|i|u|em|strong|code|kbd|sub|sup|p|div|span|details|summary)>/gi, ' ')
+  s = s.replace(/(\*\*|__|~~|`)(?=\S)(.{0,399}?\S)\1/g, '$2')
+  s = s.replace(/!?\[([^\]\n]{1,400})\]\((?:[^()\s]|\([^()\s]*\))*\)/g, '$1').replace(/^[ \t|:-]{3,}$/gm, '')
+  s = s.replace(new RegExp(BARE_URL.source, 'gi'), ' ')
+  s = mapFaces(s, () => ' ', { ai: true })
+  s = s.replace(/(\d\S{0,3}?)[ \t]?[~～][ \t]?(?=[$＄]?\d)/g, '$1到').replace(/(\d)[ \t]?\*[ \t]?(?=\d)/g, '$1乘')
+  s = s.replace(/[`*_~#>|]+/g, ' ').replace(/^[^\S\n]*[-+]\s+/gm, '')
+  s = s.replace(/([\p{L}\p{N}\p{Pe}%])[^\S\n]*\n\s*(?=\S)/gu, '$1，')
   s = s.replace(/\s+/g, ' ').trim()
   const chars = [...s]
   if (chars.length <= max) return s
@@ -24,6 +22,8 @@ export function speakableText(raw, max = SPEAK_MAX) {
   const at = Math.max(cut.lastIndexOf('。'), cut.lastIndexOf('！'), cut.lastIndexOf('？'), cut.lastIndexOf('. '), cut.lastIndexOf('\n'))
   return (at > max * 0.5 ? cut.slice(0, at + 1) : cut).trim()
 }
+
+export const SPEAK_FAIL_TEXT = '念出訊息失敗。'
 
 export class TtsPlayer {
   constructor({ fetchAudio, createAudio, onChange = () => {} }) {
@@ -59,27 +59,26 @@ export class TtsPlayer {
   async #playSeg(key, segs, i, gen, pre) {
     let res
     try { res = await (pre ?? this.fetchAudio(segs[i])) }
-    catch (e) { if (gen === this.gen) this.#set('', 'idle', e?.message || '念出訊息失敗。'); return false }
+    catch (e) { return this.#fail(gen, e?.message || SPEAK_FAIL_TEXT) }
     if (gen !== this.gen) return false
-    const nextP = i + 1 < segs.length ? this.fetchAudio(segs[i + 1]) : null   // 現在這段開始念時，下一段同時在合成
+    const nextP = i + 1 < segs.length ? this.fetchAudio(segs[i + 1]) : null
     nextP?.catch(() => {})
     let audio
-    try { audio = this.createAudio(res.audio, res.mime) } catch { this.#set('', 'idle', '無法播放聲音。'); return false }
+    try { audio = this.createAudio(res.audio, res.mime) } catch { return this.#fail(gen, '無法播放聲音。') }
     this.audio = audio
     audio.onended = () => {
       if (gen !== this.gen) return
-      if (nextP) { this.#halt(); void this.#playSeg(key, segs, i + 1, gen, nextP) }   // 段與段之間維持「念出中」，不回 idle
+      if (nextP) { this.#halt(); void this.#playSeg(key, segs, i + 1, gen, nextP) }
       else this.#finish()
     }
-    try { await audio.play() } catch { if (gen === this.gen) { this.#halt(); this.#set('', 'idle', '無法播放聲音。') } return false }
+    try { await audio.play() } catch { return this.#fail(gen, '無法播放聲音。') }
     if (gen === this.gen) this.#set(key, 'playing')
     return true
   }
 
-  /** 自動念：忙碌中就排隊（最多 3 則，滿了丟最舊的） */
   enqueue(key, text, opts = {}) {
-    if (this.phase === 'idle') { void this.play(key, text, opts); return }
     this.queue.push({ key, text, opts })
+    if (this.phase === 'idle') { this.#next(); return }
     while (this.queue.length > 3) this.queue.shift()
   }
 
@@ -89,22 +88,44 @@ export class TtsPlayer {
 
   #finish() {
     this.#halt()
-    const next = this.queue.shift()
     this.#set('', 'idle')
-    if (next) void this.play(next.key, next.text, next.opts)
+    this.#next()
+  }
+
+  #fail(gen, error) {
+    if (gen !== this.gen) return false
+    this.#halt()
+    this.#set('', 'idle', error)
+    this.#next()
+    return false
+  }
+
+  #next() {
+    let next
+    while ((next = this.queue.shift())) if (speakableText(next.text, next.opts.max)) { void this.play(next.key, next.text, next.opts); return }
   }
 }
 
-/** 瀏覽器版的音檔：base64 → Blob 網址 → Audio；播完或停止就釋放網址 */
+const SILENT_WAV = 'UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=='
+const blobUrl = (b64, mime) => URL.createObjectURL(new Blob([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], { type: mime }))
+let primed = null
+let priming = false
+
+export async function primeAudio() {
+  if (primed || priming) return
+  priming = true
+  const a = new Audio(), url = blobUrl(SILENT_WAV, 'audio/wav')
+  a.src = url
+  try { await a.play(); primed = a } catch (e) { console.info('[ASN] 瀏覽器還不讓網頁出聲', e?.name ?? 'Error') } finally { priming = false; URL.revokeObjectURL(url) }
+}
+
 export function browserAudio(b64, mime = 'audio/mpeg') {
-  const bin = atob(b64)
-  const bytes = new Uint8Array(bin.length)
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
-  const url = URL.createObjectURL(new Blob([bytes], { type: mime }))
-  const a = new Audio(url)
+  const url = blobUrl(b64, mime)
+  const a = primed ?? new Audio()
+  a.src = url
   let freed = false
   const free = () => { if (!freed) { freed = true; URL.revokeObjectURL(url) } }
-  const h = { onended: null, play: () => a.play(), stop() { a.pause(); free() } }
-  a.addEventListener('ended', () => { free(); h.onended?.() })
+  const h = { onended: null, play: () => a.play(), stop() { if (a.src === url) a.pause(); free() } }
+  a.onended = () => { free(); h.onended?.() }
   return h
 }

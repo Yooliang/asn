@@ -58,13 +58,14 @@ impl PartnerOps {
                 .collect();
             return failed(crate::launch::stuck_resume::resume_block_hint(os, &self.env.session_partners(sid), &live, sid, self.env.now_ms()));
         }
-        // 有 Claude 資料夾讀不開、這段對話可能正開在那邊：不開第二個（asn#3061）
-        if crate::claude_dirs::may_be_open_unseen(&self.dirs.sessions, sid) && find_transcript_cwd(&self.dirs.projects, sid).is_some() {
+        let recorded = find_transcript_cwd(&self.dirs.projects, sid);
+        let fresh = recorded.is_none();
+        let from = recorded.or_else(|| self.never_talked_cwd(&partner, sid));
+        if from.is_some() && crate::claude_dirs::may_be_open_unseen(&self.dirs.sessions, sid) {
             self.log.line(&format!("resume refused: session={sid}, a Claude sessions folder is unreadable"));
             return failed(crate::claude_dirs::UNSEEN_REFUSAL);
         }
-        // 3. 找對話紀錄，從裡面取原本的工作資料夾；不是 Claude 的就看是不是 pi 的對話檔（#468）
-        let Some(cwd) = find_transcript_cwd(&self.dirs.projects, sid) else {
+        let Some(cwd) = from else {
             if let Some(found) = self.find_pi_session(sid) {
                 if let Some(refused) = self.refuse_foreign_session(&partner, inherit.as_ref()) {
                     return refused;
@@ -76,7 +77,6 @@ impl PartnerOps {
             }
             return failed(NO_RECORD);
         };
-        // 3-1. 目錄沒有列的夥伴：這段對話在這台電腦若記在另一位名下就不開（代號對到別人的對話是最嚴重的風險）
         if let Some(refused) = self.refuse_foreign_session(&partner, inherit.as_ref()) {
             return refused;
         }
@@ -95,7 +95,11 @@ impl PartnerOps {
         if !canon.is_dir() {
             return failed("原本的工作資料夾已經不存在了");
         }
-        // 5. 用啟動設定的第一個 Claude 視窗型 profile（只拿指令與固定參數，名字與對話編號由我們補）
+        if fresh {
+            if let Err(why) = crate::launch::resume::move_aside_empty_transcripts(&self.dirs.projects, sid, None) {
+                return failed(why);
+            }
+        }
         let (argv, rn) = match resume_argv(&cfg, &self.dirs.projects, Some(&cwd), name, sid) {
             Ok(x) => x,
             Err(why) => {
@@ -176,11 +180,18 @@ impl PartnerOps {
             false
         });
         match (appeared, found) {
-            (true, Some((pid, session))) => match native {
-                // 結果照舊（pid、session_id 不動），多兩個選填欄位；畫面只補一句「這次用系統終端開的」，原因不放畫面
-                Some(why) => ok(format!("視窗已喚醒{NATIVE_TERM_NOTE}{renamed_note}"), Some(json!({ "pid": pid, "session_id": session, "term": "native", "reason": why }))),
-                None => ok(format!("視窗已喚醒{renamed_note}"), Some(json!({ "pid": pid, "session_id": session }))),
-            },
+            (true, Some((pid, session))) => {
+                let mut result = json!({ "pid": pid, "session_id": session });
+                if fresh {
+                    result["fresh"] = json!(true);
+                }
+                let native_note = native.map_or("", |why| {
+                    result["term"] = json!("native");
+                    result["reason"] = json!(why);
+                    NATIVE_TERM_NOTE
+                });
+                ok(format!("視窗已喚醒{native_note}{renamed_note}"), Some(result))
+            }
             _ => {
                 self.env.release_opening(sid, &partner);
                 unconfirmed(crate::launch::stuck_notice::with_screen(&DisplayName::new(name), self.env.screen_code(&partner), self.env.headless_viewable().map_or(WAKE_UNCONFIRMED, |v| crate::bridge::launcher::headless_hint(WAKE_UNCONFIRMED, v))))
@@ -188,9 +199,13 @@ impl PartnerOps {
         }
     }
 
-    /// 找不到對話檔時，pi 的兩種情況要分開講（#593）：pi 要等對話裡有第一句話才會存檔，所以「還沒講過話」不是壞掉；
-    /// 設定資料夾不在就是另一回事。對話編號不像 pi 的（不是 UUIDv7），或 pi 確實有這個編號的檔但接不回（檔頭不符、不只一個），
-    /// 回 None，照舊說「找不到原本的對話紀錄」。只看資料夾與檔名，不讀內容
+    fn never_talked_cwd(&self, id: &PartnerId, sid: &str) -> Option<String> {
+        if crate::launch::resume::has_transcript(&self.dirs.projects, sid, None) {
+            return None;
+        }
+        self.env.known_names()?.home_of(sid, id)
+    }
+
     pub(super) fn pi_no_record_reason(&self, sid: &str) -> Option<&'static str> {
         use super::engines::pi_adopt as pa;
         if !looks_like_pi_sid(sid) {
