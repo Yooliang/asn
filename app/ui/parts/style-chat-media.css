@@ -102,7 +102,7 @@
 .an-top{touch-action:none}
 .an-top.tool-text{cursor:text}
 .an-top:not(.tool-text){cursor:crosshair}
-.an-text{position:absolute;z-index:2;box-sizing:border-box;min-width:0;max-width:100%;font-weight:600;font-family:"Microsoft JhengHei","PingFang TC","Noto Sans CJK TC",sans-serif;line-height:1.25;white-space:pre;overflow:hidden;border:0;outline-width:1px;outline-style:dashed;outline-offset:0;resize:none;padding:0;margin:0}
+.an-text{position:absolute;z-index:2;box-sizing:border-box;min-width:0;max-width:100%;font-weight:600;font-family:"Microsoft JhengHei","PingFang TC","Noto Sans CJK TC",sans-serif;line-height:1.25;white-space:pre-wrap;line-break:anywhere;overflow:hidden;border:0;outline-width:1px;outline-style:dashed;outline-offset:0;resize:none;padding:0;margin:0}
 .an-msg{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);padding:var(--sp-1) var(--sp-3);border-radius:var(--radius-1);font-size:var(--fs-2)}
 .an-foot{display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-1) var(--sp-3);flex:none}
 .an-cap{flex:1;min-width:0;padding:var(--sp-1) var(--sp-2);border-width:1px;border-style:solid;border-radius:3px;font:inherit}
@@ -139,6 +139,7 @@
 
 .pane.panel-pane{display:block;overflow-y:auto;padding:var(--sp-3) var(--sp-4)}
 .panel-pane .list.settings{flex:none;overflow:visible;padding:0}
+.panel-pane > .panel-set:has(> .m-card-av) > :not(.panel-h){box-sizing:border-box;align-self:center;width:calc(100% - var(--sp-5));max-width:calc(var(--sp-5)*33)}
 .panel-pane > .guide-article{padding:0}
 .panel-h{margin:0 0 var(--sp-3);font-size:var(--fs-4)}
 :root:not([data-skin="modern"]):not([data-skin="line"]) .panel-h-tabbed{display:none}
