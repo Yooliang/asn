@@ -105,7 +105,7 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 
 設備用節點金鑰領連線憑證時，後台多問一次 `asn_relay_link_key_until`（`20261226500000_link_key_until.sql`，回復檔在 `supabase/rollback/`，只給 `service_role`）這把是不是現用的（#6187）：現用的照舊；換鑰後還在十分鐘寬限的，憑證帶 `asn_until`＝寬限結束的時間，換鑰後，舊的連線在寬限結束時一起收掉。查不到（例如 migration 還沒套）先發最長十分鐘的連線，不擋。網頁不問這一支，`link_token` 沒開時也不會呼叫。
 
-網頁怎麼知道要不要連（#6214）：兩個環境變數都設好、帳號旗標也開（#6216），`whoami` 對網頁節點多回 `web_link: true`；沒開就完全不帶這個欄位，回應與以前相同，電腦與手機的 `whoami` 永遠不帶。網頁沒看到這個欄位就只用舊門鈴，不領憑證、不打 `/link`。打開的順序：先部署後台、再部署 Worker 並設 `ASN_LINK_ENABLED`，最後才設 `ASN_LINK_WEB`；要關就清掉 `ASN_LINK_WEB`，新開的網頁馬上不連，已經連著的在續期（最長三十分鐘內）被拒後斷線，退回舊門鈴。電腦與手機看自己設定檔的 `link_enabled`，預設關（#6221）。
+網頁怎麼知道要不要連（#6214）：兩個環境變數都設好、推下行的機密與網址也設好（#6187）、帳號旗標也開（#6216），`whoami` 對網頁節點多回 `web_link: true`；沒開就完全不帶這個欄位，回應與以前相同，電腦與手機的 `whoami` 永遠不帶。網頁沒看到這個欄位就只用舊門鈴，不領憑證、不打 `/link`。打開的順序：先部署後台、再部署 Worker 並設 `ASN_LINK_ENABLED`，最後才設 `ASN_LINK_WEB`；要關就清掉 `ASN_LINK_WEB`，新開的網頁馬上不連，已經連著的在續期（最長三十分鐘內）被拒後斷線，退回舊門鈴。電腦與手機看自己設定檔的 `link_enabled`，預設關（#6221）。
 
 網頁怎麼知道能不能從連線送上行（#6205）：上面幾個旗標都開、後台設了 `ASN_LINK_UPLINK_SECRET`、再加 `ASN_LINK_WEB_UPLINK` 恰好是 `1`，`whoami` 才多回 `web_uplink: true`；沒看到就照走 HTTPS。連線接上時，網頁打後台的每個動作先走連線，連線不可用、內容太大、回的不是 JSON、或後台回 `https_only`、`busy`、`rate_limited`、`too_large`、401 就改走 HTTPS（那幾種後台都還沒做）；逾時、`timeout`、`unreachable`、`response_too_large` 照 `_shared/action_retry.json` 決定改走 HTTPS 或回報失敗。沒占到連線的分頁一律走 HTTPS。打開的順序：後台與 Worker 的上行都開好、驗過，最後才設 `ASN_LINK_WEB_UPLINK`；要關先清掉它，已經開著的網頁要等重新載入或下次問身分才停用，之後才關 Worker 那邊。
 
