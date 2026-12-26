@@ -370,11 +370,17 @@ test('#5966 左邊頁籤的格子不被擠壓：.rtab 是 flex 項目、必須 f
   assert.match(rule, /(?:^|;)height:30px(?:;|$)/)
 })
 
-test('#5966 冒煙情境：左邊頁籤放不下時才有「更多」，8 台設備的情境視窗要矮到真的放不下（900×440）', async () => {
+test('#7170 只用鍵盤：打開「⋯」就在第一台，按 Esc 收起並回到「⋯」；滑鼠打開不搶焦點', () => {
+  const src = fs.readFileSync(new URL('../../ui/pages/list/use-tabs-prefs.mjs', import.meta.url), 'utf8')
+  assert.match(src, /const toggleMore = async e => \{[\s\S]{0,420}if \(e\?\.detail === 0\) morePop\.value\?\.querySelector\('button'\)\.focus\(\)/)
+  assert.match(src, /if \(morePop\.value\?\.contains\(document\.activeElement\)\) moreWrap\.value\?\.querySelector\('button'\)\.focus\(\)\n\s*moreOpen\.value = false/)
+})
+
+test('#5966 冒煙情境：左邊頁籤放不下時才有「更多」，情境視窗要矮到連 8 台都放不下（900×440）', async () => {
   const { SCENARIOS } = await import('../smoke/smoke-scenarios.mjs')
   const rail = { padding: 12, tabHeight: 30, gap: 4 }
   const chrome = 235
   const picked = SCENARIOS.filter(s => ['list-dev-more', 'list-dev-more-modern'].includes(s.name))
   assert.equal(picked.length, 2)
-  for (const sc of picked) assert.ok(railSlots({ ...rail, height: sc.height - chrome }) < 8, `${sc.page} 高 ${sc.height} 放得下 8 台就沒有「更多」可測`)
+  for (const sc of picked) assert.ok(railSlots({ ...rail, height: sc.height - chrome }) < 8, `${sc.page} 高 ${sc.height} 放得下 8 台就太高`)
 })

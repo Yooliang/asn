@@ -111,6 +111,7 @@
 :root[data-skin="modern"] .list-pane > .me .me-this,:root[data-skin="line"] .list-pane > .me .me-this{display:inline;font-size:var(--fs-2);color:#6b706c}
 :root[data-skin="modern"] .list-pane > .me .me-this::before,:root[data-skin="line"] .list-pane > .me .me-this::before{content:"・"}
 :root[data-skin="modern"] .list-pane > .me .me-psm-row,:root[data-skin="line"] .list-pane > .me .me-psm-row,:root[data-skin="modern"] .list-pane > .me .me-np,:root[data-skin="line"] .list-pane > .me .me-np{display:none}
+:root[data-skin="modern"] .more-pop button:hover,:root[data-skin="modern"] .more-pop button.on,:root[data-skin="line"] .more-pop button:hover,:root[data-skin="line"] .more-pop button.on{border-color:transparent;background:color-mix(in srgb,var(--accent) 16%,var(--panel))}
 :root[data-skin="modern"] .list-pane > .me .av-menu,:root[data-skin="line"] .list-pane > .me .av-menu{top:auto;bottom:calc(100% + 4px)}
 :root[data-skin="modern"] .ad-wrap,:root[data-skin="line"] .ad-wrap{margin:var(--sp-1) var(--sp-3) var(--sp-2);border:1px solid var(--line);border-radius:14px;background:var(--panel);box-shadow:none}
 :root[data-skin="modern"] .ad,:root[data-skin="line"] .ad{border:0;border-radius:0;background:var(--panel)}
