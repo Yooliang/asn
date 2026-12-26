@@ -70,7 +70,7 @@ test('窄版往上載入：先用手上已有的記錄，一次補 50，補完�
 
 test('接線（靜態）：窄版才改範圍；對話窗的記錄走 paneViewOf，名單與摘要仍走 viewOf', () => {
   const read = f => fs.readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8')
-  assert.match(read('pages/list/use-devices-voice.mjs'), /watch\(paneOnly, only => core\.setViewBase\(only !== '' \? NARROW_VIEW_BASE : VIEW_BASE\), \{ immediate: true \}\)/)
+  assert.match(read('pages/list/list.js'), /watch\(paneOnly, only => core\.setViewBase\(only !== '' \? NARROW_VIEW_BASE : VIEW_BASE, deskAsk\.paneOf\(ui\.active\)\?\.holdOlder\(\) \? ui\.active : ''\), \{ immediate: true \}\)/)
   assert.match(read('pages/list/core-roster.mjs'), /const l = room \|\| id === NOTICE_ID \? wide : core\.paneViewOf\(id\)/, '群組與通知頁讀整批，只有一般對話窗縮')
   assert.match(read('pages/list/core-roster.mjs'), /wideLogs\[id\] = wide; emit\('asn:log', \{ id, log: \[\.\.\.wide, \.\.\.left\] \}\)/, '分開模式的對話視窗與看大圖拿整批')
   assert.match(read('pages/list/list.html'), /:photo-log="wideLogs\[t\.id\]"/)
