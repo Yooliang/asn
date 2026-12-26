@@ -32,6 +32,7 @@ pub(crate) mod testsupport;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use caller::http_status;
 pub use caller::process_table;
 pub use recv::iso;
 pub use env::{Env, ProcTable};

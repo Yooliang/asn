@@ -108,6 +108,7 @@ pub struct Relay {
     started_ms: u64,
     spool: Mutex<Vec<Value>>,
     presence_kind: std::sync::OnceLock<&'static str>,
+    trouble: Mutex<Option<String>>,
     #[cfg(desktop)]
     presence_link: presence_state::Link,
 }
@@ -176,6 +177,7 @@ mod builders;
 mod client;
 mod inbox_calls;
 mod presence_loop;
+mod trouble;
 #[cfg(desktop)]
 mod presence_state;
 pub(crate) mod presence_token;
