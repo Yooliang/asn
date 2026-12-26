@@ -11,7 +11,7 @@ import {
   createReprobe, stuckCodeOf, termBaseOk, termEntry
 } from '../../term/term-entry.mjs'
 import { isAsnWindow, showsWaiting } from '../../roster/roster.mjs'
-import { isBackgroundPartner } from '../../partner/partner-ops.mjs'
+import { isBackgroundPartner, partnerEngine } from '../../partner/partner-ops.mjs'
 import { usePerChatDraft } from '../draft-store.mjs'
 
 const { ref, watch, onBeforeUnmount, computed, onMounted, nextTick } = Vue
@@ -106,15 +106,10 @@ export function usePaneTerm({ props, emit, bar, tell, untell }) {
     watch(() => [termInService.value, termBase.value, termPartnerId.value, props.active, props.friend?.id].join('\n'), () => waitPoll.sync(props.active === true && termBase.value && termPartnerId.value !== '' && termInService.value !== 'ok'), { immediate: true })
     onBeforeUnmount(() => waitPoll.stop())
     const remoteAvail = ref(null)
-    const canRemote = computed(() => !canTermView.value && !isBackgroundPartner(props.friend) && remoteEntry({ api: props.remoteViewApi, friend: props.friend, selfNode: props.selfNode, avail: remoteAvail.value }))
+    const canRemote = computed(() => !canTermView.value && !isBackgroundPartner(props.friend) && partnerEngine(props.friend) !== 'cloud' && remoteEntry({ api: props.remoteViewApi, friend: props.friend, selfNode: props.selfNode, avail: remoteAvail.value }))
     const remoteOn = ref(false)
     const remoteShown = computed(() => remoteOn.value && canRemote.value)
-    // 打字（0.2.10）：在看畫面時才有，按了換成可以打字的畫面；關掉看畫面就一起收掉
     const remoteTyping = ref(false)
-    // 電腦版看／打字別台畫面的狀態：放在視窗最下面的狀態列（.typing），不在終端上方；手機也一樣（0.2.17），共用同一個 remoteBarState。
-    // 畫面上的字只走底部條的固定函式（打字送不出去的紅字最優先、其他提示次之、純資訊最低）；來源說「沒了」就撤回。
-    // 條上沒有鈕：要結束打字或重新看，都用現有的「終端」切換（電腦＝功能列，手機＝對話頁的訊息／終端切換），切換會結束打字與觀看
-    // remoteBar 只剩資料（哪一邊在說、看畫面是不是因離開太久而結束），給輸入框判斷「現在能不能直接打字」，不再畫在畫面上
     const remoteBar = ref(null), rinEl = ref(null)
     const setRemoteBar = (src, s) => {
       const key = 'remote:' + src
