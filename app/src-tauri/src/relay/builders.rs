@@ -547,6 +547,9 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
             let n = o.get("count").and_then(Value::as_u64).filter(|n| *n >= u64::from(!set) && *n <= GROUP_CARDS_MAX).ok_or("張數不對")?;
             b["count"] = json!(n);
             b["set"] = json!(set);
+            if o.get("client_id").is_some_and(|v| !v.is_null()) {
+                b["client_id"] = json!(uuid("client_id")?);
+            }
         }
         "group_card_empty_list" => {}
         "group_card_default_set" => {
