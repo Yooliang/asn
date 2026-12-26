@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { guideByKey } from '../../ui/lib/settings/guides.mjs'
+import { GUIDES, guideByKey } from '../../ui/lib/settings/guides.mjs'
+import { shouldAutoSpeak } from '../../ui/lib/voice/voice-prefs.mjs'
 import { MY_STATUS_OPTIONS } from '../../ui/lib/partner/partner-status.mjs'
 import { STATUS_LABEL as SENT } from '../../ui/lib/chat/sent-status.mjs'
 import { AVATAR_STYLE_TEXT } from '../../ui/lib/avatar/avatar-styles.mjs'
@@ -44,4 +45,34 @@ test('官網：雲端代理那頁和藍圖寫的，跟現在的程式一致', ()
   assert.doesNotMatch(skill, /邀請雲端代理/)
   hasAll(skill, [ADD_TEXT.copyTalk, ADD_TEXT.next].map(t => `「${t}」`))
   assert.doesNotMatch(page('roadmap.html'), /經手機允許/)
+})
+
+const uiText = () => {
+  const root = new URL('../../ui/', import.meta.url)
+  return fs.readdirSync(root, { recursive: true }).filter(f => /\.(mjs|js|html)$/.test(f) && !f.startsWith('vendor') && !f.endsWith('guides.mjs')).map(f => fs.readFileSync(new URL(f.replaceAll('\\', '/'), root), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')).join('\n')
+}
+
+test('#7628 使用指引用「」寫的字，畫面上都找得到', () => {
+  const notOnScreen = ['安裝.cmd', '定時往外去 ASN 取信', '[群組 名稱] trust=… from=… #序號', '關掉第 N 個']
+  const quoted = new Set(GUIDES.flatMap(g => g.blocks).flatMap(b => [...(b.t ?? '').matchAll(/「([^「」]+)」/g)].map(m => m[1])))
+  const screen = uiText()
+  assert.ok(quoted.size > 30)
+  assert.deepEqual([...quoted].filter(w => !screen.includes(w)).sort(), [...notOnScreen].sort())
+})
+
+test('#7628 畫了標註要再按一次才丟、自己的狀態會怎樣、什麼時候會另外寄說明，都照現在的做法寫', () => {
+  const start = said('start'), faq = said('faq')
+  assert.match(fs.readFileSync(new URL('../../ui/lib/photo/annotator.mjs', import.meta.url), 'utf8'), /LEAVE_MARKS_TEXT = '還沒送出，再按一次就放棄/)
+  assert.match(start, /已經畫了東西的話，要再按一次才會丟掉/)
+  assert.doesNotMatch(start + faq, /不會回報給別人|只是這台電腦上的顯示/)
+  const msg = { kind: 'msg', line: '報表好了' }, cfg = { tts_auto: true }
+  assert.deepEqual([shouldAutoSpeak(msg, cfg, 'online'), shouldAutoSpeak(msg, cfg, 'busy')], [true, false])
+  for (const t of [start, faq]) {
+    assert.match(t, /選「忙碌」時，這台不響提示音、不自動念/)
+    assert.match(t, /選「顯示為離線」時，你其他設備/)
+  }
+  const mod = f => fs.readFileSync(new URL(`../../../plugins/claude-mod/hooks/${f}`, import.meta.url), 'utf8')
+  assert.match(mod('turns.ts'), /MISSED_BODY = '這封信是在忙別的工作時插進來的，AI 沒有逐封回覆/)
+  assert.match(mod('lib.ts'), /reason === 'aborted'\) return \{ body: '這封信的處理中斷了'/)
+  assert.match(faq, /沒有逐封回，或處理到一半中斷時，會寄一封說明給你/)
 })

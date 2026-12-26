@@ -11,6 +11,7 @@ import { cssEscapeDecode } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { VENDOR_FILES } from '../../../build/lib/vendor-files.mjs'
 import { cssUnescaped, decodeHtmlRefs, fontVarRefs } from '../helpers/token-font-page-2105.mjs'
+import { pagesOf, pathsOf } from '../helpers/sheet-pages-2105.mjs'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 const SCANNER_IMPORT = "import { FS_ROOT_TOKENS, FS_TOKENS, fsDefinitions, kitScopeDefs, makeFontValueOk, scanFont } from '../helpers/token-font-scan-2105.mjs'"
@@ -22,8 +23,9 @@ const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, sp
 const VENDOR_IMPORT = "import { VENDOR_FILES } from '../../../build/lib/vendor-files.mjs'"
 const isVendorPrep = makeIsVendorPrep(VENDOR_FILES)
 const PAGE_IMPORT = "import { cssUnescaped, decodeHtmlRefs, fontVarRefs } from '../helpers/token-font-page-2105.mjs'"
-const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, GUARD_STRONG_IMPORT, SPACING_IMPORT, VENDOR_IMPORT, PAGE_IMPORT])
-const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'cssUnescape', 'cssEscapeDecode', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'VENDOR_FILES', 'kitScopeDefs', 'makeFontValueOk', 'fontVarRefs', 'decodeHtmlRefs', 'cssUnescaped', 'ASCII_ENTITIES', 'entityDecode', 'makeImportViolations', 'makeIsVendorPrep'])
+const PAGES_IMPORT = "import { pagesOf, pathsOf } from '../helpers/sheet-pages-2105.mjs'"
+const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, GUARD_STRONG_IMPORT, SPACING_IMPORT, VENDOR_IMPORT, PAGE_IMPORT, PAGES_IMPORT])
+const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'cssUnescape', 'cssEscapeDecode', 'lexJs', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'VENDOR_FILES', 'kitScopeDefs', 'makeFontValueOk', 'fontVarRefs', 'decodeHtmlRefs', 'cssUnescaped', 'ASCII_ENTITIES', 'entityDecode', 'makeImportViolations', 'makeIsVendorPrep', 'pagesOf', 'pathsOf'])
 const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 const jsEscapeDecode = text => text.replace(/\\u\{([0-9a-fA-F]+)\}/g, (_, h) => String.fromCodePoint(Math.min(parseInt(h, 16), 0x10ffff))).replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\x([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
 const decoded = text => {
@@ -184,9 +186,9 @@ test('#2105 載入 account-card 的頁面都有以啟用中的 link 載入定義
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'parts/account-card.css')).sort()
-  assert.deepEqual(loading, ['list/list.html', 'panel/panel.html'], '載入 account-card.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
+  assert.deepEqual(loading, pagesOf('parts/account-card.css'), '載入 account-card.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
   const referencing = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.(?:html|css|js|mjs)$/i.test(f) && f !== 'parts/account-card.css' && refsAccountCard(read(`ui/${f}`))).sort()
-  assert.deepEqual(referencing, ['pages/list/list.html', 'pages/panel/panel.html', 'themes/shared/skin-common.css'], '全樹引用 account-card.css 的 HTML／CSS／JS／mjs（含具名／數字 entity、百分比、CSS／JS 跳脫、網址夾 tab、字串拼接、@import、preload、動態載入、pages 外）恰為載入兩頁加 skin-common 註釋一處，新增引用要確認 kit.css 並更新守門')
+  assert.deepEqual(referencing, [...pathsOf('parts/account-card.css'), 'themes/shared/skin-common.css'], '全樹引用 account-card.css 的 HTML／CSS／JS／mjs（含具名／數字 entity、百分比、CSS／JS 跳脫、網址夾 tab、字串拼接、@import、preload、動態載入、pages 外）恰為載入兩頁加 skin-common 註釋一處，新增引用要確認 kit.css 並更新守門')
   for (const probe of ['<link href="parts/account-card&period;css">', '<link href="parts/account-card%2ecss">', '<style>@import "account-card\\2e css";</style>', '<link href="parts/account-ca&#9;rd.css">', '<link href="parts/account-card&Tab;.css">', '<div title="<!--"></div><style>@import "account-card.css";</style><!-- -->', "import('parts/account-card.css')", "const u = 'account-card' + '.css'", 'const u = "account-card\\u002ecss"', '<link href="parts/account-card&#46;css">', "const u = `account${'-card'}.css`", "const u = `account-card${'.css'}`", "const u = `account${'-card'}${'.css'}`", "const u = `account-card.${'css'}`", "const u = `account-card${'.'+'css'}`", "const u = `account${('-card')+('.css')}`", "const u = 'account-card'/*x*/+'.css'", "const u = ('account')+('-card.css')", "const u = `account-card${//x\n'.css'}`", "const u = `account-card${//x\r'.css'}`", "const u = 'account-card\\\n.css'"]) assert.equal(refsAccountCard(probe), true, '編碼／拼接／動態引用要算引用：' + probe)
   for (const ok of ["import { AsnAccountCard } from '../../parts/account-card.mjs'", "const u = `account${'-card'}.mjs`"]) assert.equal(refsAccountCard(ok), false, '引用 account-card.mjs 不是引用 account-card.css，不誤殺：' + ok)
   for (const f of loading) {

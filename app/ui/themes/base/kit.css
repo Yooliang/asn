@@ -111,3 +111,6 @@
 .asn-segmented .asn-seg:focus-visible{outline-offset:-2px}
 .asn-segmented .asn-seg:disabled{background:var(--panel-soft);color:var(--muted)}
 .asn-segmented .asn-seg.is-on{background:color-mix(in srgb,var(--accent) 16%,var(--panel));color:var(--accent);font-weight:700}
+@media (forced-colors: active){
+  .asn-segmented .asn-seg.is-on{forced-color-adjust:none;background:Highlight;color:HighlightText}
+}

@@ -290,7 +290,7 @@ export const MESSAGES = Object.freeze([
     adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
     level: 'warn', priority: P.saveFail, seconds: 0,
     text: '{text}', slots: { text: '白話' }, action: SAVE_FAIL_ACTION, actionBusy: SAVE_FAIL_ACTION_BUSY,
-    when: '設定或對話存不進這台設備（硬碟滿了、資料夾不能寫），5 秒後再存一次還是不行；之後每 30 秒自己再存，存成就撤回',
+    when: '設定或對話存不進這台設備（硬碟滿了、資料夾不能寫、檔案被別的程式占用），5 秒後再存一次還是不行；之後每 30 秒自己再存，存成就撤回',
   }),
   Object.freeze({
     key: 'web_bell_down',
@@ -431,6 +431,13 @@ export const MESSAGES = Object.freeze([
     level: 'plain', priority: P.other, seconds: 0,
     text: '{names} 不在這個群組，這則沒有點到他們。', slots: { names: '白話' },
     when: '在群組點名的好幾個人不在群組裡，只留在自己這台的畫面',
+  }),
+  Object.freeze({
+    key: 'room_mention_over',
+    adjustable: false, place: ['B'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 0,
+    text: '一則最多點名 8 位，{names} 沒有點到。請再傳一則點他們。', slots: { names: '白話' },
+    when: '在群組一則點名超過 8 位，只留在自己這台的畫面',
   }),
   Object.freeze({
     key: 'room_out_of_cards',

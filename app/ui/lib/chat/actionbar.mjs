@@ -2,7 +2,7 @@ import { headCallView } from '../call/head-call.mjs'
 import { isDisplayOnly } from '../partner/display-only.mjs'
 import { AsnDialog, closeUnlessBusy } from '../core/dialog.mjs'
 import { LineIcon, itemIcon, isDangerItem } from './line-icons.mjs'
-import { confirmText, copyManualCommand, createModelSwitcher, modelRecord, modelSwitchBlock, submitSwitch } from '../launch/model-switch.mjs'
+import { bindSwitchAsk, confirmText, copyManualCommand, createModelSwitcher, modelRecord, modelSwitchBlock, submitSwitch } from '../launch/model-switch.mjs'
 import { SUBAGENT_POLL_MS, subagentView } from '../tasks/subagents.mjs'
 import { idleCountOf, taskCountOf, taskView } from '../tasks/tasks.mjs'
 import { CONSOLE_QUERY_TIMEOUT_MS, engineForProfile, withTimeout } from '../partner/partner-launch-ui.mjs'
@@ -100,12 +100,11 @@ function modelOpWhy(f, ctx) {
   const it = menuItems(f, ctx.ops ?? {}).find(i => i.key === 'model')
   return it ? it.reason : '這位夥伴不能切換模型'
 }
-// 切換模型：ACP 工作者、pi 視窗走夥伴管理（和右鍵同一套 menuItems：清單讀 switchModelsFor，沒有清單才手動輸入）；其他走 Claude 視窗的切換
 function modelSlot(f, engine, ctx) {
   if (f.pending) return slot('model', BAR_LABEL.model, '視窗還在開啟中')
   if (ctx.phone) return slot('model', BAR_LABEL.model, (isDisplayOnly(f) ? '只能顯示，不能切換' : '') || modelOpWhy(f, ctx))
   if (!ctx.api) return slot('model', BAR_LABEL.model, '這個畫面不能切換模型')
-  if (engine === 'acp' || engine === 'pi') return slot('model', BAR_LABEL.model, modelOpWhy(f, ctx))
+  if (modelViaPartnerOp(f, ctx.selfNode)) return slot('model', BAR_LABEL.model, (engine === 'claude' && isDisplayOnly(f) ? '只能顯示，不能切換' : '') || modelOpWhy(f, ctx))
   const why = (isDisplayOnly(f) ? '只能顯示，不能切換' : '') || modelSwitchBlock(f, { selfNode: ctx.selfNode, engine: friendEngine(f) })
     || (f.status === 'offline' ? OFFLINE_WHY : '') || modelQueryWhy(ctx.modelQuery)
   return slot('model', BAR_LABEL.model, why)
@@ -138,7 +137,10 @@ export function barSlots(friend, ctx = {}) {
     slot('manage', BAR_LABEL.manage, (ctx.manageCount ?? 0) > 0 ? '' : '沒有可管理的項目'),
   ]
 }
-export const modelViaPartnerOp = friend => ['acp', 'pi'].includes(partnerEngine(friend))
+export function modelViaPartnerOp(friend, selfNode) {
+  const engine = partnerEngine(friend)
+  return engine === 'acp' || engine === 'pi' || (engine === 'claude' && Boolean(selfNode && friend?.node) && friend.node !== selfNode)
+}
 
 const inviteItem = () => ({ key: 'invite', label: INVITE_MENU_LABEL, note: INVITE_MENU_NOTE })
 export function groupMenuItems(friend) {
@@ -519,7 +521,7 @@ export const ActionBar = {
     const inlineOpener = () => inlineMenu()?.parentElement.querySelector('.abtn') ?? null
     function onModel(e) {
       if (!slot.value.model.ok) return
-      if (props.phone || modelViaPartnerOp(props.friend)) { model.open = false; subs.open = false; Object.assign(opDlg, { open: true, item: { key: 'model', ok: true, reason: '' } }); return }
+      if (props.phone || modelViaPartnerOp(props.friend, props.selfNode)) { model.open = false; subs.open = false; Object.assign(opDlg, { open: true, item: { key: 'model', ok: true, reason: '' } }); return }
       void toggleModelMenu(openedByKey(e))
     }
     async function toggleModelMenu(byKey) {
@@ -541,6 +543,7 @@ export const ActionBar = {
       model.open = false
     }
     const closeDlg = () => closeUnlessBusy(dlg)
+    bindSwitchAsk(watch, dlg, () => props.friend)
     async function submit() {
       const friendId = props.friend?.id, friendName = name.value, st = model.st, targetId = dlg.target.id
       await submitSwitch(dlg, () => switcher.value.run(st, targetId), r => emit('op-record', { friendId, ...modelRecord(friendName, r) }))

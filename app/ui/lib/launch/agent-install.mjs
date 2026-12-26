@@ -71,15 +71,12 @@ export function createAgentInstall({ invoke, reactive, signedIn = async () => fa
   const cancel = async () => {
     if (s.stage !== 'running' || !canCancel(s.view)) return
     s.view = requestCancel(s.view)
-    try { await api.cancel() } catch { /* 略過：取消只是請它在這一步做完後停下；失敗出口已寫進 log */ }
+    try { await api.cancel() } catch (e) { console.info('[ASN] 取消沒有送到', errText(e)) }
   }
-  // agent-setup 事件：手機要求的那一輪也會來，照樣顯示（人在電腦前看得到）
   const onEvent = e => {
     if (!e || typeof e !== 'object') return
-    // 新的一輪開始（包含手機要求的那一輪、上一輪結果還在畫面上時）：從頭顯示
-    if (e.phase === 'reset' || s.stage !== 'running') { s.view = initialView(); s.stage = 'running' }
-    if (e.phase === 'reset') return
-    s.view = applyEvent(s.view, e)
+    s.view = applyEvent(s.stage === 'running' ? s.view : initialView(), e)
+    s.stage = 'running'
     if (s.view.done) s.stage = 'done'
   }
   const dismiss = () => { if (s.stage === 'done') { s.stage = 'idle'; s.view = initialView() } }

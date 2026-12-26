@@ -6,6 +6,7 @@ pub mod acp;
 pub mod aegis;
 pub mod acp_admin;
 pub mod acp_agy;
+pub mod acp_aside;
 pub mod acp_approvals;
 pub mod acp_client;
 pub mod acp_config;
@@ -80,6 +81,8 @@ pub enum EngineEvent {
     UpstreamFail { id: String, reason: String, retryable: bool },
     TurnOk { worker: String, id: String },
     Reply { from: String, text: String, mail_id: Option<String> },
+    Later { from: String, id: String, text: String },
+    Timer { task: String, asked_by: Option<String> },
     RosterChanged(&'static str),
     RosterRefreshed,
     Replied(String),
@@ -94,6 +97,7 @@ pub struct Notice {
     pub to_agent: Option<String>,
     pub body: String,
     pub from_agent: String,
+    pub lost: Arc<tokio::sync::Notify>,
 }
 pub type Notifier = Arc<dyn Fn(Notice) + Send + Sync>;
 

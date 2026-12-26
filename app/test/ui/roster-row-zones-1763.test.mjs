@@ -62,7 +62,7 @@ test('_r5a_1763_分區_夥伴頁區塊沒有自刻列_夥伴列與終端列都�
   assert.equal(hasSelfMade(zone), false)
   assert.equal(rows(zone), 2)
   assert.match(zone, /<asn-roster-row kind="term"/)
-  assert.match(zone, /<asn-roster-row :name="emo\(c\.nick\)"/)
+  assert.match(zone, /<asn-roster-row :name="emo\([^"]*c\.nick : nickWithDevice\(c\)\)"/)
 })
 
 test('_r5a_1763_分區_窄版對話分支沒有名單也沒有對話列表', () => {

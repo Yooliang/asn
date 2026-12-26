@@ -354,7 +354,7 @@ export function createStatus(clock: () => number = Date.now) {
 
   return {
     write,
-    // 控制檔執行完：記下結果並用目前的狀態重寫一次（其餘欄位照舊）
+    inTurn: () => last.state === 'busy' || last.state === 'waiting_user',
     setControl(io: Io, r: ControlResult): Promise<unknown> {
       control = r
       return write(io, last.state, last.detail, last.tasks, last.prompt, last.waitingTool)

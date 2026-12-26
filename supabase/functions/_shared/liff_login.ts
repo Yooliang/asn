@@ -136,6 +136,7 @@ export async function handleLiffLogin(
 
   const boot = await call(deps, "asn_account_bootstrap", { p_user: userId, p_email: null, p_name: profile.name });
   if (isReply(boot)) return boot;
+  if (profile.name) await call(deps, "asn_relay_line_name_follow", { p_user_id: userId, p_line_name: profile.name });
 
   const tokenHash = await deps.auth.generateTokenHash(email);
   const session = tokenHash ? await deps.auth.exchange(tokenHash) : null;

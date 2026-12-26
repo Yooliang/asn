@@ -12,6 +12,7 @@ import { createWebSession, WEB_DEVICE_KEY } from '../../ui/lib/web/web-session.m
 
 const BASE = 'https://relay.example/functions/v1/relay'
 const HOUR_MAX = 10
+const ASK_TURNS = 300
 const ROOM = { id: 'r1', name: '案子', members: [{ member: '~u:a' }, { member: '~u:b' }], mine: [{ member: '~u:a', unread: 0 }], last_seq: 1 }
 const PHOTO = { kind: 'image', name: '照片.webp', data: Buffer.concat([Buffer.from('RIFF'), Buffer.from([20, 0, 0, 0]), Buffer.from('WEBPVP8 '), Buffer.alloc(40, 1)]).toString('base64'), width: 10, height: 10 }
 const LINE_A = 'U' + 'a'.repeat(32)
@@ -85,8 +86,16 @@ function browser(srv, { line = LINE_A, locks = browserLocks(), channels = true }
     const session = createWebSession({ storage })
     const w = { session, reloads: 0, redirects: 0 }
     const sdk = { init: async () => {}, isLoggedIn: () => true, isInClient: () => false, login: () => { w.redirects++ }, logout() {}, getIDToken: () => idTokenOf(b.line), getDecodedIDToken: () => ({ sub: b.line, exp: b.fresh ? Infinity : 0 }) }
-    const setTimer = (fn, ms) => { if (ms === LIFF_ASK_MS) b.waits++; return setTimeout(fn, ms / 10) }
-    const share = createLiffShare({ locks, makeChannel: channels ? makeChannel : null, setTimer, log, ...(turnMs ? { turnMs } : {}) })
+    const setTimer = (fn, ms) => {
+      if (ms === LIFF_ASK_MS) b.waits++
+      const t = { live: true }
+      let n = 0
+      const step = () => { if (!t.live) return; if (++n >= ASK_TURNS) fn(); else setImmediate(step) }
+      step()
+      return t
+    }
+    const clearTimer = t => { t.live = false }
+    const share = createLiffShare({ locks, makeChannel: channels ? makeChannel : null, setTimer, clearTimer, log, ...(turnMs ? { turnMs } : {}) })
     const now = () => (b.clock += 1)
     w.login = createLiffLogin({ sdk, liffId: 'x', base: BASE, session, fetchFn: srv.fetchFn, now, reload: () => { w.reloads++ }, here: () => '', log, share })
     const host = createLiffHost({ backend: createBackend({ base: BASE, session, fetchFn: srv.fetchFn, log }), login: w.login, base: BASE, fetchFn: srv.fetchFn })
@@ -112,6 +121,16 @@ test('#8146 兩個視窗同時開著十輪：只登入一次，都停在群組�
   for (let i = 0; i < 10; i++) { await x.round(); await y.round() }
   assert.equal(srv.logins.length, 1)
   assert.deepEqual([x.app.state.page, y.app.state.page, x.app.state.bar, y.app.state.bar], ['room', 'room', null, null])
+})
+
+test('#8146 機器忙到回答比等待時間還慢才到：照樣拿來用，不重登', async () => {
+  const srv = relay()
+  const b = browser(srv)
+  const [x, y] = [b.open(), b.open()]
+  await x.enter()
+  b.sent = data => { if (data.ask === true) for (const end = Date.now() + 150; Date.now() < end;); }
+  assert.deepEqual(await y.enter(), { ok: true, shared: true })
+  assert.equal(srv.logins.length, 1)
 })
 
 test('#8146 兩個視窗同一刻打開：只有一個去登入，另一個等它登入好拿來用', async () => {

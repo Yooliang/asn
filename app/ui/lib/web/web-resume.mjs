@@ -7,7 +7,7 @@ export const RESUME_VERSION = 1
 export const RESUME_PAGES_MAX = 20
 export const BODY_FORMAT = 1
 
-const CONTROL = new Set(['ping', 'pong', 'res', 'fallback', 'replaced'])
+const CONTROL = new Set(['ping', 'pong', 'hello', 'res', 'fallback', 'replaced'])
 const isRow = v => typeof v === 'object' && v !== null && !Array.isArray(v)
 const isSeq = v => Number.isSafeInteger(v) && v >= 0
 const rowsOf = (v, ok) => (Array.isArray(v) && v.length > 0 && v.every(m => isRow(m) && ok(m)) ? v : null)

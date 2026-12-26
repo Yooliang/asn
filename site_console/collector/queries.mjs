@@ -96,6 +96,7 @@ export const OVERVIEW = `query{${IN_REPO}{
     number title isDraft headRefOid headRefName mergeable
     comments(last:60){nodes{${SAID}}} commits(last:1){nodes{commit{${ROLLUP}}}}}}
   labeled:pullRequests(states:OPEN,first:100,labels:["${LABEL}"],orderBy:{field:CREATED_AT,direction:ASC}){nodes{number}}
+  labeledNew:pullRequests(states:OPEN,first:100,labels:["${LABEL}"],orderBy:{field:CREATED_AT,direction:DESC}){nodes{number}}
   riding:pullRequests(states:OPEN,first:5,labels:["${RIDE_LABEL}"],orderBy:{field:CREATED_AT,direction:ASC}){nodes{number}}
   packs:refs(refPrefix:"refs/heads/pack/",first:20,orderBy:{field:ALPHABETICAL,direction:DESC}){nodes{associatedPullRequests(states:OPEN,first:2){nodes{number}}}}
   ref(qualifiedName:"refs/heads/${MAIN}"){target{... on Commit{history(first:8){nodes{

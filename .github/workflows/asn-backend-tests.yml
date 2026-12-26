@@ -142,6 +142,9 @@ jobs:
         with:
           node-version: '22'
 
+      - name: 安裝 pglite（固定版本，不寫 package 檔）
+        run: npm i --no-save --no-package-lock @electric-sql/pglite@0.5.13
+
       - name: 雲端代理技能守門
         run: node --test --test-force-exit --test-timeout=120000 supabase/test/skill_doc.test.mjs plugins/cloud-agent/test/*.test.mjs
 
