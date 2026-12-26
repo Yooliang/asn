@@ -61,7 +61,7 @@ Deno.test("#6843 資料庫交出的登入期限跟著節點走；舊資料庫沒
 
 Deno.test("放行清單內的每個動作都能通過", async () => {
   for (const a of WEB_ALLOWED_ACTIONS) {
-    const g = await gateWebRequest(fake().deps, req({ action: a }));
+    const g = await gateWebRequest({ ...fake().deps, pin: true }, req({ action: a }));
     assertEquals(g.kind, "web", a);
   }
 });
@@ -370,7 +370,7 @@ Deno.test("設備頁的錯誤：別台設備管別人帳號 403 白話；資料�
   const plain = (m: unknown) => typeof m === "string" && !/[A-Za-z_]{4,}/.test(m);
   for (const a of DEVICE_WEB_ACTIONS) {
     const no = signDeps({ error: "not_owner" });
-    const r = await handleDeviceWebAction(no.deps, me, a, "Bearer " + TOKEN, { node: "w1" });
+    const r = await handleDeviceWebAction({ ...no.deps, pin: true }, me, a, "Bearer " + TOKEN, { node: "w1", pin: "482913" });
     assertEquals([r.status, r.body.error, r.bellTopics], [403, "not_owner", []], a);
     assert(plain(r.body.message), a + " 白話");
   }
