@@ -26,7 +26,7 @@ function setup({ host = true, web = false, respond = {}, members = humans, react
   const rooms = { v: room(host, members) }
   let refreshed = 0
   const invoke = async (cmd, args) => {
-    calls.push([cmd, args])
+    if (args.action !== 'group_note_list') calls.push([cmd, args])
     const r = respond[args.action]
     if (r instanceof Error) throw r
     return typeof r === 'function' ? r(args.body) : r ?? { ok: true }
@@ -133,6 +133,20 @@ test('#4407 畫面：網頁上「移出」變灰，底下一行寫「請在手�
       assert.equal(why?.textContent.trim(), '請在手機或電腦上操作')
       assert.match(why.className, /asn-why/)
     }
+  } finally { m.unmount() }
+})
+
+test('名字用表情開頭：成員前面的圓圈放第一個字，不會變成方塊；網頁上那句原因只寫一次', async () => {
+  let t
+  const members = humans.map(m => (m.key === REF ? { ...m, label: '🐱小咪' } : m))
+  const m = mountComponent(GroupSheet, Vue => { t = setup({ web: true, reactive: Vue.reactive, members }); return { flow: t.flow } })
+  try {
+    t.flow.openManage('g1'); await m.nextTick()
+    const list = m.document.body.querySelectorAll('.gs-members')[0]
+    const row = [...list.children].find(li => li.querySelector('.gs-name')?.textContent === '🐱小咪')
+    assert.equal(row?.querySelector('.gs-av').textContent, '小')
+    assert.equal(list.querySelectorAll('.asn-why').length, 1)
+    assert.ok(list.children[list.children.length - 1].querySelector('.asn-why'), '寫在名單最後一行')
   } finally { m.unmount() }
 })
 

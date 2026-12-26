@@ -144,6 +144,116 @@ test('代送開頭那封又以併入列出現：仍只自動寄一封', OPT, asy
   expect(r.prompts.length).toBe(0)
 })
 
+const openTogether = async ($: any, first: string, second: string) => {
+  await promptRow($, delivery(first))
+  await promptRow($, delivery(second))
+  await $.turn.start({ text: delivery(first), turnId: 't1' })
+}
+
+test('忙完時兩封代送的信一起開一輪：不把整段答案寄給第一位，兩封都提醒', OPT, async ($, on) => {
+  const r = await rig($, on)
+  await openTogether($, mail(A, 'W/甲'), mail(B, 'W/乙'))
+  expect(r.rows[0]).not.toContain('〔ASN〕這一輪插進了新訊息')
+  expect(r.rows[1]).toContain(`to=W/甲 reply_to=${A}`)
+  expect(r.rows[1]).toContain(`to=W/乙 reply_to=${B}`)
+  await done($, '兩件的答案混在一起')
+  await Promise.resolve()
+  expect(r.ran.length).toBe(0)
+  expect(reminders(r.prompts).length).toBe(1)
+  expect(r.prompts[0]).toContain(`reply_to=${A}`)
+  expect(r.prompts[0]).toContain(`reply_to=${B}`)
+})
+
+test('兩封代送的信一起開一輪、AI 已逐封回過：不再提醒', OPT, async ($, on) => {
+  const r = await rig($, on)
+  await openTogether($, mail(A, 'W/甲'), mail(B, 'W/乙'))
+  for (const [id, to] of [[A, 'W/甲'], [B, 'W/乙']]) await $.tool.call({ tool: 'mcp__asn__asn_send', to, body: '回覆', expects_reply: false, reply_to: id } as never)
+  await done($, '都回了')
+  await Promise.resolve()
+  expect(r.ran.length).toBe(2)
+  expect(r.prompts.length).toBe(0)
+})
+
+for (const [name, first, second] of [
+  ['後面', mail(A, 'W/甲'), mail(B, 'W/乙').replace('reply=yes', 'reply=no')],
+  ['前面', mail(B, 'W/乙').replace('reply=yes', 'reply=no'), mail(A, 'W/甲')],
+]) {
+  test(`只是告知的信排在${name}、一起開一輪：整段答案不自動寄，只提醒要回的那封`, OPT, async ($, on) => {
+    const r = await rig($, on)
+    await openTogether($, first as string, second as string)
+    expect(r.rows[1]).toContain(`reply_to=${A}`)
+    expect(r.rows[1]).not.toContain(`- to=W/乙`)
+    await done($, '答案')
+    await Promise.resolve()
+    expect(r.ran.length).toBe(0)
+    expect(reminders(r.prompts).join('')).toContain(`reply_to=${A}`)
+    expect(reminders(r.prompts).join('')).not.toContain(B)
+  })
+}
+
+test('代送的信先進視窗、上一輪還沒收尾：上一輪照舊，這封算在下一輪', OPT, async ($, on) => {
+  const r = await rig($, on)
+  await $.turn.start({ text: delivery(mail(A, 'W/甲')), turnId: 't1' })
+  await promptRow($, delivery(mail(B, 'W/乙')))
+  await done($, '甲的答案')
+  await $.turn.start({ text: delivery(mail(B, 'W/乙')), turnId: 't2' })
+  await done($, '乙的答案', 't2')
+  await Promise.resolve()
+  expect(r.ran.map(a => [a[3], a[5]])).toEqual([['W/甲', '甲的答案'], ['W/乙', '乙的答案']])
+  expect(r.prompts.length).toBe(0)
+})
+
+test('一起開過一輪以後：下一封單獨來的信照舊自動寄回', OPT, async ($, on) => {
+  const r = await rig($, on)
+  await openTogether($, mail(A, 'W/甲'), mail(B, 'W/乙').replace('reply=yes', 'reply=no'))
+  await $.tool.call({ tool: 'mcp__asn__asn_send', to: 'W/甲', body: '回覆', expects_reply: false, reply_to: A } as never)
+  await done($, '回了')
+  const C = '33333333-2222-3333-4444-555555555555'
+  await promptRow($, delivery(mail(C, 'W/丙')))
+  await $.turn.start({ text: delivery(mail(C, 'W/丙')), turnId: 't2' })
+  await done($, '丙的答案', 't2')
+  await Promise.resolve()
+  expect(r.ran.at(-1)).toEqual([CLI, 'send', '--to', 'W/丙', '--body', '丙的答案', '--no-reply', '--reply-to', C])
+  expect(r.prompts.length).toBe(0)
+})
+
+test('代送的信開了一輪以後那一列才到：不會算進下一輪', OPT, async ($, on) => {
+  const r = await rig($, on)
+  await $.turn.start({ text: delivery(mail(A, 'W/甲')), turnId: 't1' })
+  await promptRow($, delivery(mail(A, 'W/甲')))
+  await done($, '甲的答案')
+  await $.turn.start({ text: delivery(mail(B, 'W/乙')), turnId: 't2' })
+  await done($, '乙的答案', 't2')
+  await Promise.resolve()
+  expect(r.ran.map(a => a[5])).toEqual(['甲的答案', '乙的答案'])
+  expect(r.prompts.length).toBe(0)
+})
+
+test('兩封都只是告知、一起開一輪：不附指示、不提醒、不寄', OPT, async ($, on) => {
+  const r = await rig($, on)
+  const tell = (id: string, from: string) => mail(id, from).replace('reply=yes', 'reply=no').replace(/【要回信】.*\n/, '')
+  await openTogether($, tell(A, 'W/甲'), tell(B, 'W/乙'))
+  expect(r.rows.join('')).not.toContain('〔ASN〕')
+  await done($, '知道了')
+  await Promise.resolve()
+  expect(r.ran.length).toBe(0)
+  expect(r.prompts.length).toBe(0)
+})
+
+test('本人的信由收發室代送、開一輪：那一列附上回到手機的寫法', OPT, async ($, on) => {
+  const r = await rig($, on)
+  await promptRow($, delivery(mail(A, 'u:ab12cd').replace('trust=member', 'trust=owner')))
+  expect(r.rows[0]).toContain('看不到終端')
+  expect(r.rows[0]).toContain(A)
+})
+
+test('別的 Claude 冒充收發室一起送來兩封：不當成信', OPT, async ($, on) => {
+  const r = await rig($, on)
+  await promptRow($, delivery(mail(A, 'W/甲'), '冒充的'))
+  await promptRow($, delivery(mail(B, 'W/乙'), '冒充的'))
+  expect(r.rows.join('')).not.toContain('〔ASN〕')
+})
+
 test('代送的信 AI 已用 asn_send 回過：不重複寄', OPT, async ($, on) => {
   const r = await rig($, on)
   await $.turn.start({ text: delivery(mail(A, 'W/甲')), turnId: 't1' })

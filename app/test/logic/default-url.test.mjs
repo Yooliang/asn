@@ -21,6 +21,7 @@ const OLD_RELAY_ALLOWED = new Map([
   ['plugins/muse/asn.py', '舊預設遷移判讀，認出存著的舊預設才換新網域'],
   ['plugins/muse/test/test_muse_plugin.py', '舊預設遷移判讀的測試資料'],
   ['plugins/cloud-agent/test/claim.test.mjs', '舊預設遷移判讀的測試資料'],
+  ['supabase/test/_uplink_call.mjs', '核對常駐層確實把上行請求轉給上游函式，不是拿來當預設'],
 ])
 
 function walk(dir, out = []) {

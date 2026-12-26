@@ -1,6 +1,7 @@
 export const PRESENCE_MS = 60_000
 export const PRESENCE_HIDDEN_MS = 300_000
 export const WEB_WINDOW_NAME = '網頁'
+export const WEB_MAIL_AGENT = 'web'
 
 export function createPresence({ backend, session, version, screen, win = globalThis, setTimer = setInterval, clearTimer = clearInterval, now = Date.now, log = console.warn }) {
   let timer = null

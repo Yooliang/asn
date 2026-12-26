@@ -1,16 +1,7 @@
-// 冒煙分片的總數守門（#1975）：四片各自只跑一部分情境，沒有人替「加起來是不是全部」把關，
-// 一片漏跑一個、兩片重跑同一個、整片沒回報，每片單獨看都是綠的（假綠）。這支在彙總 job 檢查：
-//   1. 每片都回報了清單（1..N 片各一份、不多不少、N 一致）
-//   2. 各片宣稱的情境總數 = 目前程式裡實際的情境數
-//   3. 各片實際跑的情境加起來 = 全部情境：沒有重複、沒有遺漏、沒有不認得的名稱
-//   4. 空集合不算通過：沒有任何清單、或清單全空，一律紅
-// 用法：node test/smoke/smoke-shard-gate.mjs <放各片清單的資料夾> --shards N
-//   資料夾內（含子資料夾）每個名為 smoke-manifest.json 的檔都算一片的清單。結束碼：0 全部相符；1 有問題（逐條列出）。
 import fs from 'node:fs'
 import path from 'node:path'
-import { isMainScript } from '../../../build/lib/root.mjs'
+import { exitFlushed, isMainScript } from '../../../build/lib/root.mjs'
 
-/** 清單格式：{ shard: i, of: N, total: 全部情境數, names: [本片實際跑的情境名…] } */
 export const manifestProblems = m => {
   const p = []
   if (!m || typeof m !== 'object') return ['清單不是物件']
@@ -93,7 +84,7 @@ if (isMain) {
   if (problems.length) {
     console.error(`冒煙分片守門：不通過（${problems.length} 項）`)
     for (const x of problems) console.error(`  ✗ ${x}`)
-    process.exit(1)
+    await exitFlushed(1)
   }
   console.log(`冒煙分片守門：通過（${shards} 片加總 ${SCENARIOS.length} 個情境，無重複、無遺漏）`)
 }

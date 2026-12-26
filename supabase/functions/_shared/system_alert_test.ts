@@ -38,13 +38,13 @@ Deno.test("內文、前綴、寄件視窗、點名、附件由用戶端帶來也
   assertEquals(t.calls, [{ fn: "asn_relay_system_alert", args: { p_node: "N", p_room: "g1", p_code: "gh_failed", p_signal: null, p_program: null, p_detail: "短" } }]);
 });
 
-Deno.test("寫入後敲每個門鈴（去重）；回應只帶 ok 與 seq；不推播", async () => {
+Deno.test("寫入後敲每個門鈴（去重）；回應只帶 ok 與 seq；推播只經 afterPost，不自己打", async () => {
   const t = deps({ ok: true, seq: 9, bell_topics: ["b1", "b1", "b2", "", 3] });
   const r = await handleSystemAlert(t.d, "N", { room: "g1", code: "daemon_dead" });
   assertEquals(r, { status: 200, body: { ok: true, seq: 9 } });
   assertEquals(t.rings, ["b1", "b2"]);
   const src = Deno.readTextFileSync(new URL("./system_alert.ts", import.meta.url)).replace(/^\s*\/\/.*$/gm, "");
-  assert(!/push/i.test(src), "系統告警不推播");
+  assert(!/push/i.test(src), "系統告警不自己打推播");
 });
 
 Deno.test("錯誤碼：權限 403、沒登記的代碼與超長 400、節點與群組限流 429、資料庫錯 500；不敲門鈴", async () => {
