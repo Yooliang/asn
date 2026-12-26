@@ -383,7 +383,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     ], at => document.querySelector(at))
     document.addEventListener('keydown', pageMenus)
     const headTabPress = createRowPress({ onLong: (t, at) => (t.group?.kind === PROJECT_DIM ? t.group.project && openProjectHead(t.group.project, at) : t.avatar ? (avMenu.value = !avMenu.value) : t.tab ? openChatTabMenu(t.tab, at) : openDeviceMenu(t.group, at)) })
-    const groupHeadPressOf = g => (g.kind === 'archived' ? { onContextmenu: e => e.preventDefault() } : rowPressBind(headTabPress, { group: g }))
+    const groupHeadPressOf = g => (g.kind === 'terms' || g.kind === 'archived' ? { onContextmenu: e => e.preventDefault() } : rowPressBind(headTabPress, { group: g }))
     const tabKeys = createTabKeys({ ids: () => tabItems.value.map(t => t.id), active: () => ui.active, open: id => activateTab(id), close: id => closeOneChatTab(id), canClose: id => !isChatTabPinned(id) })
     const chatTabPressOf = id => tabKeys.over(id, rowPressBind(headTabPress, { tab: id }))
     const chatTabCloseIndex = tabKeys.indexOf

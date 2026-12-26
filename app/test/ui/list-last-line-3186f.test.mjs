@@ -6,6 +6,7 @@ import { withPinnedGroup } from '../../ui/lib/roster/pinned-group.mjs'
 import { EMPTY_PINS } from '../../ui/lib/chat/chat-pins.mjs'
 import { chatListRows } from '../../ui/lib/roster/recent.mjs'
 import { withLastLines, withUnreadGroup } from '../../ui/lib/roster/unread-group.mjs'
+import { withTermGroup } from '../../ui/lib/roster/term-group.mjs'
 import { withRoomsGroup } from '../../ui/lib/roster/narrow-chat-tab.mjs'
 import { isNarrow } from '../../ui/lib/roster/merge.mjs'
 import { lastWords } from '../../ui/lib/mobile/mobile.mjs'
@@ -36,7 +37,7 @@ const groupsAt = (width, { byDevice = false, pinned = [], picked = null } = {}) 
   const rooms = [room, emptyRoom]
   const env = {
     computed: fn => ({ get value() { return fn() } }),
-    PROJECT_DIM, isNarrow, placeGroups, shownGroupDim, skin: { value: 'aero' }, withPinnedGroup, rosterOrder, chatPins: { value: { ...EMPTY_PINS, pins: pinned.map(id => ({ id, at: 1 })) } }, withUnreadGroup, withRoomsGroup, withLastLines, lastWords, normalizeSearchQuery,
+    PROJECT_DIM, isNarrow, placeGroups, shownGroupDim, skin: { value: 'aero' }, withPinnedGroup, rosterOrder, chatPins: { value: { ...EMPTY_PINS, pins: pinned.map(id => ({ id, at: 1 })) } }, withUnreadGroup, withRoomsGroup, withTermGroup, termRows: { value: [] }, info: { node: 'P' }, withLastLines, lastWords, normalizeSearchQuery,
     plain: s => s, hub: { rows: () => rooms }, ui: { mode: 'merged' }, win: { width }, query: { value: '' }, dims: { groupOrder: [], sortBy: 'recent', tabDim: 'device', groupDim: picked ?? '', groupPicked: picked !== null },
     isDevice: { value: byDevice }, shown: { value: [DEVICE_GROUP] },
     core: { viewOf: id => LOGS[id] ?? [] },

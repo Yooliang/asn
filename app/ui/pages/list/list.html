@@ -125,8 +125,8 @@
                   </asn-roster-row>
                   <asn-ask-box v-if="c.pending && rowAskBox && rowAskBody && rowAskBody.ask.friendId === c.id" :box="rowAskBox" :body="rowAskBody" @pointerdown.stop @contextmenu.stop></asn-ask-box>
                 </li>
-                <template v-if="g.kind === 'device' && g.node === selfNode">
-                  <li v-for="r in termRoster" :key="r.id">
+                <template v-if="termsIn(g).length">
+                  <li v-for="r in termsIn(g)" :key="r.id">
                     <asn-roster-row kind="term" :name="r.nick" :tag="r.termBadge" :psm="r.psm || ''" @open="openTermTab(r.termId)">
                       <template #avatar><asn-avatar glyph=">_" :friend="r" :status="r.status" :off="false"></asn-avatar></template>
                     </asn-roster-row>
@@ -136,7 +136,7 @@
             </div>
             <new-guide-card v-if="guideOnPartners" :rows="guideRowList" :hint="guideMsg" :can-recheck="true" :rechecking="guideRechecking" @recheck="guideRecheck" @act="guideAct" @site="guideSite" @hide="setGuideHidden(true)"></new-guide-card>
             <div class="gl-pad" v-else-if="!shown.length && rosterMiss && !query.trim()"><asn-status :kind="rosterBusy ? 'busy' : 'unreadable'" :text="rosterBusy ? '' : rosterMiss" retry @retry="rosterRetry"></asn-status></div>
-            <div class="empty-list" v-else-if="!shown.length">{{ emptyText }}</div>
+            <div class="empty-list" v-else-if="!shown.length && !termRows.length">{{ emptyText }}</div>
             <div class="ng-reshow-wrap" v-if="guideReshowPartners"><button type="button" class="ng-reshow" @click="setGuideHidden(false)">{{ GUIDE_TEXT.show }}</button></div>
           </div>
         </template>

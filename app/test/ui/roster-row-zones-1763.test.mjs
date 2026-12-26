@@ -58,7 +58,7 @@ test('_r5a_1763_分區_對話分頁電腦區塊沒有自刻列_列都是名單�
 test('_r5a_1763_分區_夥伴頁區塊沒有自刻列_夥伴列與終端列都是名單列元件', () => {
   const zone = partners()
   assert.ok(zone.length > 500, '夥伴頁區塊切太短')
-  assert.ok(zone.includes('termRoster'), '夥伴頁區塊沒切到終端列')
+  assert.ok(zone.includes('termsIn(g)'), '夥伴頁區塊沒切到終端列')
   assert.equal(hasSelfMade(zone), false)
   assert.equal(rows(zone), 2)
   assert.match(zone, /<asn-roster-row kind="term"/)
