@@ -11,7 +11,7 @@ fn root_被拒絕直接講原因_其他照舊() {
 }
 
 #[test]
-fn _8004_停在問金鑰那一頁就結束_紀錄裡沒有金鑰的任何一段() {
+fn _8004_一開就結束的紀錄_跟手機那邊同一種遮法() {
     let page = include_str!("../../../tests/fixtures/claude-2.1.358/api-key.txt");
     let kept = screen_tail(&format!("{page}\n[asn-exit n0nce 1]\n"), "n0nce").join("\n");
     assert!(kept.contains("不顯示，請到那台電腦上看"), "{kept}");
