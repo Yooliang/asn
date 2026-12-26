@@ -43,6 +43,11 @@ const checkDecisions = (n, titles) => {
     assert.doesNotMatch(s.body, /建議選|建議採|推薦|較好的是|應該選/, `「${s.title}」替擁有者選了`)
   }
 }
+const checkSettled = (n, title, marks) => {
+  const found = subsections(section(n)).find(s => s.title.includes(title)) ?? assert.fail(`第 ${n} 節少了「${title}」`)
+  assert.doesNotMatch(found.body, /待擁有者決定/, `「${title}」已經定了，不再列待決`)
+  for (const m of marks) assert.ok(found.body.includes(m), `「${title}」要寫明：${m}`)
+}
 const sources = [...new Set(pathsIn(section(1)))].filter(p => fs.statSync(path.join(root, p), { throwIfNoEntry: false })?.isFile())
 const checkNames = (n, extra = []) => {
   const text = section(n).replace(/^ *```[\s\S]*?^ *```$/gm, '')
@@ -60,8 +65,9 @@ test('#6380 管理一節的六件事都有做法、要多記什麼、怎麼跟�
   for (const r of rows) assert.match(r[4], /第 \d 期/, `「${r[0]}」沒寫第幾期`)
 })
 
-test('#6380 管理一節待擁有者決定的四件事各有三個以上方案，沒有替他選', () => {
-  checkDecisions(2, ['長期留存算不算付費內容', '容量上限給多少', '版本怎麼認定', '「專案」是不是新的概念'])
+test('#6380 管理一節待擁有者決定的三件事各有三個以上方案，沒有替他選；專案沿用名單那一份', () => {
+  checkDecisions(2, ['長期留存算不算付費內容', '容量上限給多少', '版本怎麼認定'])
+  checkSettled(2, '專案沿用名單的「專案」', ['#5966', '一則對話只屬於一個專案', '推出來的，不是擁有者直接答的'])
 })
 
 test('#6380 管理一節用到的現成名字都還在程式裡', () => {
@@ -88,8 +94,13 @@ test('#6382 成品頁隔離：三道檢查、三個平台都有做法，留言�
   assert.deepEqual(covered.sort(), ['照片', '成品頁', ...Object.keys(FILE_TYPES)].sort())
 })
 
-test('#6382 查看一節待擁有者決定的三件事各有三個以上方案，沒有替他選', () => {
-  checkDecisions(3, ['哪些型別第一批做', '成品頁能不能跑腳本', '成品頁的留言帶到多細的位置'])
+test('#6382 查看一節待擁有者決定的兩件事各有三個以上方案，沒有替他選；第一批與不做 pdf 照擁有者定的寫', () => {
+  checkDecisions(3, ['成品頁能不能跑腳本', '成品頁的留言帶到多細的位置'])
+  checkSettled(3, '第一批：txt、csv、json', ['#7184', '#3109', '擁有者直接說的', '推出來的，不是擁有者直接答的'])
+  const plan = Object.fromEntries(fullRows(section(3), ['型別', '現在', '規劃怎麼看', '電腦', '手機', '網頁', '代價']).map(r => [r[0], r[2]]))
+  assert.deepEqual(Object.keys(plan).filter(k => plan[k].startsWith('第一批')).sort(), ['csv', 'json', 'txt'])
+  assert.match(plan.pdf, /^不做/)
+  assert.doesNotMatch(section(3), /第幾頁/)
 })
 
 test('#6382 查看一節用到的現成名字都還在程式裡', () => {
@@ -113,11 +124,15 @@ test('#6384 離開群組、撤回、刪除各有一段；受邀者三級照真�
   for (const t of ['人離開或被移出群組之後', '撤回', '刪除']) assert.ok(titles.some(x => x.endsWith(` ${t}`)), `少了「${t}」一段`)
   assert.deepEqual(fullRows(section(4), ['原本三級', '現在的定義', '對檔案的意思']).map(r => r[0]), ['只看', '能問', '能做'])
   assert.ok(read('docs/design/HUMANS-AND-GROUPS.md').includes('| 拿掉三段權限 |'), '真人好友與群組不再寫拿掉三段權限，4.2 的對照要跟著改')
-  assert.match(read('supabase/functions/_shared/groups.ts'), /export const MEMBER_PERMS = \["view", "ask", "do"\]/, '程式的三級收掉了，4.2 要改')
+  const groups = read('supabase/functions/_shared/groups.ts')
+  assert.doesNotMatch(groups, /MEMBER_PERMS|memberPermCheck/, '程式又看級別了，4.2 要改')
+  assert.match(groups, /p_perm: null/, '建立邀請又寫級別了，4.2 要改')
+  assert.match(section(4), /寫檔案一律算執行，扣一張執行卡/)
 })
 
-test('#6384 權限一節待擁有者決定的三件事各有三個以上方案，沒有替他選', () => {
-  checkDecisions(4, ['好友看得到什麼', '已經下載的檔，撤回後怎麼算', '誰能刪別人寄的檔'])
+test('#6384 權限一節待擁有者決定的兩件事各有三個以上方案，沒有替他選；好友看得到什麼照已定的寫', () => {
+  checkSettled(4, '好友看得到什麼', ['#3069', '擁有者直接說的', '推出來的，不是擁有者直接答的'])
+  checkDecisions(4, ['已經下載的檔，撤回後怎麼算', '誰能刪別人寄的檔'])
 })
 
 test('#6384 權限一節用到的現成名字都還在程式裡', () => {
