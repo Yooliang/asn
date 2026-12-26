@@ -116,8 +116,11 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
                         Err(device_id::KEY_CHANGED.to_string())
                     }
                     Err(view_stream::Refused::Bad(e)) => {
-                        // 後台回的資料格式不對，或簽章／握手驗不過：兩種分開記（訊息是自己的固定句子，不進 log）
-                        rej = if e == "後台回的資料不對" { "bad_row" } else { "verify_failed" };
+                        rej = match e.as_str() {
+                            "後台回的資料不對" => "bad_row",
+                            view_handshake::OUT_OF_TIME => "clock_off",
+                            _ => "verify_failed",
+                        };
                         Err(e)
                     }
                     Err(view_stream::Refused::MobileOff) => {
@@ -136,9 +139,15 @@ pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, d
             match verified {
                 Err(e) => {
                     hs(row_tofu, "rejected", rej);
-                    // 這台不允許移動設備查看：回報固定原因，手機那邊看到一句清楚的話；沒開始看，不跳紅條、不寄通知信
-                    let reason = if e == view_stream::MOBILE_OFF { view_stream::MOBILE_OFF } else { "rejected" };
-                    let _ = relay.api("term_view_stop", Some(serde_json::json!({ "id": id, "reason": reason }))).await;
+                    let reason = match e.as_str() {
+                        view_stream::MOBILE_OFF => view_stream::MOBILE_OFF,
+                        view_handshake::OUT_OF_TIME => "clock_off",
+                        _ => "rejected",
+                    };
+                    let r = relay.api("term_view_stop", Some(serde_json::json!({ "id": id, "reason": reason }))).await;
+                    if reason == "clock_off" && view_stream::stop_refused(&r) {
+                        let _ = relay.api("term_view_stop", Some(serde_json::json!({ "id": id, "reason": "rejected" }))).await;
+                    }
                 }
                 Ok(a) => {
                     let tofu_a = row_tofu.unwrap_or(a.tofu);
@@ -254,9 +263,15 @@ pub(crate) mod tests {
     }
     impl FakeBackend {
         pub(crate) fn start(batches: Vec<Vec<Value>>) -> FakeBackend {
-            FakeBackend::answering("term_view_pending", batches)
+            Self::start_refusing(batches, None)
+        }
+        fn start_refusing(batches: Vec<Vec<Value>>, refuse: Option<&'static str>) -> FakeBackend {
+            Self::reply_with("term_view_pending", batches, refuse)
         }
         pub(crate) fn answering(answered: &'static str, batches: Vec<Vec<Value>>) -> FakeBackend {
+            Self::reply_with(answered, batches, None)
+        }
+        fn reply_with(answered: &'static str, batches: Vec<Vec<Value>>, refuse: Option<&'static str>) -> FakeBackend {
             let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             let url = format!("http://127.0.0.1:{}/relay", l.local_addr().unwrap().port());
             let seen: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
@@ -289,8 +304,9 @@ pub(crate) mod tests {
                     } else {
                         r#"{"ok":true}"#.to_string()
                     };
+                    let (code, reply) = if refuse.is_some_and(|r| body.contains(r)) { ("400 Bad Request", r#"{"error":"bad_request"}"#.to_string()) } else { ("200 OK", reply) };
                     s2.lock().unwrap().push((action, body));
-                    let _ = write!(c, "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply}", reply.len());
+                    let _ = write!(c, "HTTP/1.1 {code}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply}", reply.len());
                 }
             });
             FakeBackend { url, seen }
@@ -385,18 +401,24 @@ pub(crate) mod tests {
         request_with(d, scope, ID)
     }
 
-    /// 同上，編號由測試給（同一筆重放會被擋，要連送好幾筆時用）
     fn request_with(d: &device_id::DeviceKey, scope: Scope, id: &str) -> Value {
-        let now = (auth::now_ms() / 1000) as i64;
-        let s = Session { id: id.into(), d_node: "d".into(), t_node: "t".into(), window: "小乙".into(), scope, expires_s: now + 300 };
-        let (eph, sig) = view_handshake::d_start(d, &s, now).unwrap();
-        json!({ "id": id, "from_node": "d", "from_name": "工作機", "from_pub": d.public_b64(), "window_name": "小乙", "expires_s": now + 300, "d_eph_pub": eph.public_b64(), "d_sig": sig })
+        request_until(d, scope, id, 300)
+    }
+
+    fn request_until(d: &device_id::DeviceKey, scope: Scope, id: &str, left_s: i64) -> Value {
+        let expires_s = (auth::now_ms() / 1000) as i64 + left_s;
+        let s = Session { id: id.into(), d_node: "d".into(), t_node: "t".into(), window: "小乙".into(), scope, expires_s };
+        let (eph, sig) = view_handshake::d_start(d, &s, expires_s - 300).unwrap();
+        json!({ "id": id, "from_node": "d", "from_name": "工作機", "from_pub": d.public_b64(), "window_name": "小乙", "expires_s": expires_s, "d_eph_pub": eph.public_b64(), "d_sig": sig })
     }
 
     fn start(batches: Vec<Vec<Value>>, can_view: fn(&std::path::Path) -> bool) -> Rig {
+        start_on(FakeBackend::start(batches), can_view)
+    }
+
+    fn start_on(backend: FakeBackend, can_view: fn(&std::path::Path) -> bool) -> Rig {
         let dir = tempfile::tempdir().unwrap();
         crate::settings::account_security::put(dir.path(), "remote_launch", true).unwrap();
-        let backend = FakeBackend::start(batches);
         let relay = Arc::new(Relay::new(backend.url.clone(), "k".into(), "t".into(), "w".into()));
         let (host, wake) = (Arc::new(FakeHost::default()), Arc::new(tokio::sync::Notify::new()));
         let task = tokio::spawn(run_view_poller(host.clone(), relay, dir.path().to_path_buf(), "t".into(), wake.clone(), move |dir| if can_view(dir) { Ok(()) } else { Err("測試".to_string()) }));
@@ -584,6 +606,24 @@ pub(crate) mod tests {
         assert_eq!(rig.backend.count("device_key_alert"), 0, "沒開始看，不寄通知");
         assert!(rig.host.logs.lock().unwrap().iter().any(|l| l.contains("result=rejected") && l.contains("reason=mobile_off")), "{:?}", rig.host.logs.lock().unwrap());
         rig.task.abort();
+    }
+
+    #[tokio::test]
+    async fn 這台時間不準_7415_回報是時間_舊後台不認得就退回_rejected() {
+        let (_dd, d) = d_key();
+        for (off, old) in [(660, false), (-30, false), (660, true)] {
+            let rig = start_on(FakeBackend::start_refusing(vec![vec![request_until(&d, Scope::View, ID, off)]], old.then_some("clock_off")), |_| true);
+            rig.wake.notify_one();
+            let want = if old { vec!["clock_off", "rejected"] } else { vec!["clock_off"] };
+            until("回報拒絕", || rig.backend.count("term_view_stop") >= want.len()).await;
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            let got: Vec<String> = rig.backend.bodies("term_view_stop").iter().map(|b| b["reason"].as_str().unwrap().to_string()).collect();
+            assert_eq!(got, want, "{off}");
+            assert_eq!(rig.backend.count("term_view_accept"), 0);
+            assert_eq!(rig.backend.count("device_key_alert"), 0);
+            assert!(rig.host.logs.lock().unwrap().iter().any(|l| l.contains("result=rejected") && l.contains("reason=clock_off")));
+            rig.task.abort();
+        }
     }
 
     #[tokio::test]
