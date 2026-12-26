@@ -6,6 +6,12 @@ use std::time::Duration;
 pub const UPLOAD_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Debug, PartialEq)]
+pub struct Uploaded {
+    pub id: String,
+    pub expires_at: Value,
+}
+
+#[derive(Debug, PartialEq)]
 pub enum UploadFail {
     Api(String),
     NoId,
@@ -32,7 +38,7 @@ pub fn already_uploaded(status: u16, body: &str) -> bool {
     status == 409 || (status == 400 && body.contains("\"409\""))
 }
 
-pub async fn upload_one(relay: &Relay, http: &reqwest::Client, init: Value, mime: &str, bytes: &[u8], token: Option<&str>) -> Result<String, UploadFail> {
+pub async fn upload_one(relay: &Relay, http: &reqwest::Client, init: Value, mime: &str, bytes: &[u8], token: Option<&str>) -> Result<Uploaded, UploadFail> {
     let got = relay.api_resend("attach_init", Some(init), token).await.map_err(UploadFail::Api)?;
     let id = got.get("id").and_then(Value::as_str).filter(|s| is_uuid(s)).ok_or(UploadFail::NoId)?.to_string();
     let url = got.get("upload_url").and_then(Value::as_str).filter(|u| reqwest::Url::parse(u).is_ok()).ok_or(UploadFail::NoUrl)?;
@@ -41,7 +47,7 @@ pub async fn upload_one(relay: &Relay, http: &reqwest::Client, init: Value, mime
     }
     put_bytes(relay.send_backoff_ms(), http, url, mime, bytes, UPLOAD_TIMEOUT).await?;
     relay.api_resend("attach_commit", Some(json!({ "id": id })), None).await.map_err(UploadFail::Api)?;
-    Ok(id)
+    Ok(Uploaded { id, expires_at: got.get("expires_at").cloned().unwrap_or(Value::Null) })
 }
 
 async fn put_bytes(backoff: &[u64], http: &reqwest::Client, url: &str, mime: &str, bytes: &[u8], timeout: Duration) -> Result<(), UploadFail> {

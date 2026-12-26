@@ -56,8 +56,8 @@ export const sameHost = (url, base) => {
 }
 
 export const ATTACH_TEXT = Object.freeze({
-  quota_exceeded_agent: 'AI 視窗傳的附件已經佔滿它的空間（保存 30 天後自動清掉），先等舊的過期或請它少傳一些',
-  quota_exceeded: '這台設備的照片空間滿了（保存 30 天後自動清掉），晚點再傳',
+  quota_exceeded_agent: 'AI 視窗傳的附件已經佔滿它的空間（過了保存期限會自動清掉），先等舊的過期或請它少傳一些',
+  quota_exceeded: '這台設備的照片空間滿了（過了保存期限會自動清掉），晚點再傳',
   file_too_large: '檔案太大了（照片上限 5 MB、檔案上限 25 MB）',
   unsupported_type: 'ASN 不收這種檔案',
   rate_limited: '傳得太頻繁了，請稍後再試',
@@ -88,8 +88,8 @@ const missedOf = sent => Object.fromEntries(MISSED_KEYS.filter(k => sent?.[k] !=
 
 const UPLOADED_MAX = 20
 const uploaded = new Map()
-const keepUpload = (key, id) => {
-  uploaded.set(key, id)
+const keepUpload = (key, up) => {
+  uploaded.set(key, up)
   if (uploaded.size > UPLOADED_MAX) uploaded.delete(uploaded.keys().next().value)
 }
 
@@ -105,7 +105,7 @@ async function uploadPhoto({ backend, base, fetchFn, log }, photo) {
   }
   if (!put.ok) { log('[ASN]', `網頁附件上傳回 ${put.status}`); throw new Error(`照片上傳失敗（HTTP ${put.status}）`) }
   await backend.call('attach_commit', { body: { id: init.id } }).catch(e => { throw new Error(explain(e)) })
-  return init.id
+  return { id: init.id, expires_at: init.expires_at ?? null }
 }
 
 export async function sendAttachment({ backend, base, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn }, payload, { sendBody }) {
@@ -116,8 +116,9 @@ export async function sendAttachment({ backend, base, fetchFn = (...a) => global
   if (room !== null && !NODE_ID.test(room)) throw bad('群組代號格式不對')
   const mail = room === null ? sendBody({ payload: { ...payload, body: text, expects_reply: true } }) : null
   const key = UUID.test(payload.client_id ?? '') ? payload.client_id : null
-  const id = uploaded.get(key) ?? await uploadPhoto({ backend, base, fetchFn, log }, photo)
-  if (key) keepUpload(key, id)
+  const up = uploaded.get(key) ?? await uploadPhoto({ backend, base, fetchFn, log }, photo)
+  if (key) keepUpload(key, up)
+  const id = up.id
   const deliver = (action, body) => backend.call(action, { body }).then(sent => { uploaded.delete(key); return sent }, e => {
     if (e?.status >= 400 && e.status < 500) uploaded.delete(key)
     throw new Error(explain(e))
@@ -127,7 +128,7 @@ export async function sendAttachment({ backend, base, fetchFn = (...a) => global
     return { seq: sent?.seq ?? null, attachment_id: id, name: photo.name, bytes: photo.bytes.length, ...(lacks(sent, id) ? { missing_note: `訊息已送出，但 ${photo.name} 沒附上，請再寄一次這個附件` } : {}), ...missedOf(sent) }
   }
   const sent = await deliver('send', { ...mail, attachment_ids: [id] })
-  return { id: sent?.id ?? null, attachment_id: id, name: photo.name, bytes: photo.bytes.length, ...(lacks(sent, id) ? { missing_note: `信已寄出，但 ${photo.name} 沒附上，請再寄一次這個附件` } : {}) }
+  return { id: sent?.id ?? null, attachment_id: id, name: photo.name, bytes: photo.bytes.length, expires_at: up.expires_at, ...(lacks(sent, id) ? { missing_note: `信已寄出，但 ${photo.name} 沒附上，請再寄一次這個附件` } : {}) }
 }
 
 export async function attachmentInfo({ backend, base }, id) {

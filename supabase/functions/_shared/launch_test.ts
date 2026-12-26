@@ -433,3 +433,11 @@ Deno.test("節點動作：launch_cancel 驗編號、新要求才敲門鈴、不�
   assertEquals((await handleNodeLaunchAction(c.deps, { id: "W" }, "launch_cancel_result", { id, outcome: "x" })).status, 400);
   assertEquals(c.calls.length, 1);
 });
+
+Deno.test("#6721 requestLaunch：夥伴已達上限回 409 partner_cap，帶目前幾位與上限，不敲門鈴；其他錯誤的內容不變", async () => {
+  const { deps, rings } = fakeDeps(() => ({ error: "partner_cap", used: 3, cap: 3 }));
+  assertEquals(await requestLaunch(deps, "w02", OK), { status: 409, body: { error: "partner_cap", detail: "AI 夥伴已達上限，請先封存用不到的夥伴", used: 3, cap: 3, scope: "3/3" } });
+  assertEquals(rings, []);
+  const other = fakeDeps(() => ({ error: "name_taken", used: 3, cap: 3 }));
+  assertEquals(await requestLaunch(other.deps, "w02", OK), { status: 409, body: { error: "name_taken", detail: launchErrorText("name_taken") } });
+});

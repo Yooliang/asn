@@ -1,7 +1,7 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import {
-  AI_QUOTA_BYTES, AI_QUOTA_COUNT, ATTACH_KINDS, type AttachDeps, bindAttachments, checkAttachInit, checkThumb, cleanName, handleAttachAction, parseAttachmentIds,
-  bindRoomAttachments, prepareAttachments, reconcileAttachments, sendReply, QUOTA_BYTES, QUOTA_COUNT, sweepExpired, type StorageDeps, THUMB_MAX_CHARS, withAttachments, withRoomAttachments,
+  AI_QUOTA_COUNT, ATTACH_KINDS, type AttachDeps, bindAttachments, checkAttachInit, checkThumb, cleanName, handleAttachAction, parseAttachmentIds,
+  bindRoomAttachments, prepareAttachments, reconcileAttachments, sendReply, QUOTA_COUNT, sweepExpired, type StorageDeps, THUMB_MAX_CHARS, withAttachments, withRoomAttachments,
 } from "./attachments.ts";
 
 const U = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
@@ -125,7 +125,7 @@ Deno.test("parseAttachmentIds：沒給＝空；1～4 個不重複 uuid 通過；
   for (const bad of [[], "x", 5, {}, [U(1), U(1)], ["nope"], [U(1), 5], [U(1), U(2), U(3), U(4), U(5)]]) assertEquals(parseAttachmentIds(bad), null);
 });
 
-Deno.test("attach_init：驗證通過才呼叫資料庫；金鑰所屬節點、配額由伺服器端常數帶；回一次性上傳網址", async () => {
+Deno.test("attach_init：驗證通過才呼叫資料庫；金鑰所屬節點、張數上限由伺服器端常數帶；回一次性上傳網址", async () => {
   const { deps, calls } = fakeDeps({
     rpc: (fn) => fn === "asn_relay_attach_init" ? { id: U(7), path: "t/H/" + U(7) + ".webp", expires_at: "2026-11-19T00:00:00Z" } : [],
   });
@@ -135,7 +135,7 @@ Deno.test("attach_init：驗證通過才呼叫資料庫；金鑰所屬節點、�
   assertEquals(r.body.upload_url, `https://s.example/up/t/H/${U(7)}.webp?token=t`);
   const init = calls.find((c) => c.fn === "asn_relay_attach_init")!;
   assertEquals(init.args.p_node, "H", "上傳者一律是金鑰所屬節點");
-  assertEquals([init.args.p_quota_bytes, init.args.p_quota_count], [QUOTA_BYTES, QUOTA_COUNT]);
+  assertEquals([init.args.p_quota_count, init.args.p_ai_quota_count], [QUOTA_COUNT, AI_QUOTA_COUNT]);
   assertEquals(init.args.p_bytes, 1000);
 });
 
@@ -146,8 +146,8 @@ Deno.test("attach_init：格式不對不碰資料庫；超大 413、型別 400�
   assertEquals(none.calls.length, 0);
   const body = { kind: "image", mime: "image/webp", name: "a.webp", bytes: 5 };
   const st = async (data: unknown, o: { signOk?: boolean } = {}) => (await handleAttachAction(fakeDeps({ rpc: () => data, ...o }).deps, { id: "H" }, "attach_init", body));
-  const q = await st({ error: "quota_exceeded", used_bytes: 1, used_count: 2 });
-  assertEquals([q.status, q.body.error, q.body.quota_bytes, q.body.quota_count], [413, "quota_exceeded", QUOTA_BYTES, QUOTA_COUNT]);
+  const q = await st({ error: "quota_exceeded", scope: "device", used_bytes: 1, used_count: 2, quota_bytes: 700 });
+  assertEquals([q.status, q.body.error, q.body.quota_bytes, q.body.quota_count], [413, "quota_exceeded", 700, QUOTA_COUNT]);
   assertEquals((await st({ error: "rate_limited" })).status, 429);
   assertEquals((await st({ error: "forbidden" })).status, 403);
   assertEquals((await st({ id: U(1), path: "p", expires_at: "x" }, { signOk: false })).status, 500);
@@ -399,66 +399,52 @@ Deno.test("sendReply：齊全只有 {id}（舊客戶端看到的形狀不變）�
   assertEquals(sendReply("m1", [U(2)]), { status: 200, body: { id: "m1", attachments_missing: [U(2)] } });
 });
 
-Deno.test("額度常數：張數上限 50000、容量上限 500 MB", () => {
-  assertEquals(QUOTA_COUNT, 50000);
-  assertEquals(QUOTA_BYTES, 500 * 1024 * 1024);
+Deno.test("#6718 張數上限 50000；容量不在 Edge，兩個張數以外不帶任何容量數字給資料庫", async () => {
+  assertEquals([QUOTA_COUNT, AI_QUOTA_COUNT], [50000, 50000]);
+  const f = fakeDeps({ rpc: () => INIT_OK });
+  await handleAttachAction(f.deps, { id: "H" }, "attach_init", INIT_BODY, U(9));
+  assertEquals(Object.keys(initCalls(f.calls)[0].args).filter((k) => k.includes("quota")).sort(), ["p_ai_quota_count", "p_quota_count"]);
+  assert(!/\b(500|300) \* 1024 \* 1024\b|524288000|314572800/.test(await read("./attachments.ts")));
 });
 
-// ---- #1723 額度依寄件人分開算 ----
 const INIT_BODY = { kind: "image", mime: "image/webp", name: "a.webp", bytes: 5 };
 const INIT_OK = { id: U(7), path: "t/H/x.webp", expires_at: "2026-11-19T00:00:00Z" };
 const initCalls = (calls: Call[]) => calls.filter((c) => c.fn === "asn_relay_attach_init");
 
-Deno.test("attach_init：有本人憑證才帶 p_signed_user；沒憑證、AI 上限為 null 時只傳原本 11 個參數", async () => {
+Deno.test("attach_init：有本人憑證才帶 p_signed_user", async () => {
   const a = fakeDeps({ rpc: () => INIT_OK });
   await handleAttachAction(a.deps, { id: "H" }, "attach_init", INIT_BODY, U(9));
   assertEquals(initCalls(a.calls)[0].args.p_signed_user, U(9));
   const b = fakeDeps({ rpc: () => INIT_OK });
-  b.deps.aiQuota = { bytes: null, count: null };
   await handleAttachAction(b.deps, { id: "H" }, "attach_init", INIT_BODY);
-  const keys = Object.keys(initCalls(b.calls)[0].args).sort();
-  assertEquals(keys.length, 11);
-  assert(!keys.includes("p_signed_user") && !keys.includes("p_ai_quota_bytes") && !keys.includes("p_ai_quota_count"));
+  assert(!("p_signed_user" in initCalls(b.calls)[0].args));
 });
 
 Deno.test("attach_init：身分只取自憑證標頭，body 裡偽造的身分欄位一律忽略", async () => {
   const f = fakeDeps({ rpc: () => INIT_OK });
-  await handleAttachAction(f.deps, { id: "H" }, "attach_init", { ...INIT_BODY, p_signed_user: U(1), signed_user: U(1), sender_kind: "owner", p_ai_quota_bytes: 10_000_000_000 });
+  await handleAttachAction(f.deps, { id: "H" }, "attach_init", { ...INIT_BODY, p_signed_user: U(1), signed_user: U(1), sender_kind: "owner", p_quota_bytes: 10_000_000_000, p_ai_quota_bytes: 10_000_000_000, p_quota_count: 9, p_ai_quota_count: 9 });
   const args = initCalls(f.calls)[0].args;
   assert(!("p_signed_user" in args) && !("sender_kind" in args), JSON.stringify(Object.keys(args)));
-  assertEquals(args.p_ai_quota_bytes, AI_QUOTA_BYTES); // body 的 10_000_000_000 不得蓋過 Edge 常數
+  assert(!("p_quota_bytes" in args) && !("p_ai_quota_bytes" in args), JSON.stringify(Object.keys(args)));
+  assertEquals([args.p_quota_count, args.p_ai_quota_count], [QUOTA_COUNT, AI_QUOTA_COUNT]);
 });
 
-Deno.test("attach_init：預設就帶 AI 上限 p_ai_quota_*＝300 MB／50000 個（階段二已啟用）", async () => {
-  assertEquals([AI_QUOTA_BYTES, AI_QUOTA_COUNT], [314572800, 50000]);
-  const f = fakeDeps({ rpc: () => INIT_OK });
-  await handleAttachAction(f.deps, { id: "H" }, "attach_init", INIT_BODY, null);
-  const args = initCalls(f.calls)[0].args;
-  assertEquals([args.p_ai_quota_bytes, args.p_ai_quota_count], [314572800, 50000]);
-});
-
-Deno.test("attach_init：後台還沒套用新版函式（PGRST202）→ 去掉新參數重試一次並成功；其他錯誤不重試", async () => {
-  let n = 0;
-  const f = fakeDeps({ rpc: () => (++n === 1 ? { __error: 1 } : INIT_OK) });
-  // fakeDeps 的錯誤是字串 "boom"，rpcMissing 認不得；這裡改用能被認出的錯誤
+Deno.test("#6718 attach_init：資料庫還沒套用新版函式時擋下，不改用沒有容量上限的呼叫重試", async () => {
   const calls: Call[] = [];
   const deps: AttachDeps = {
-    storage: f.deps.storage,
-    rpc: (fn, args) => {
-      calls.push({ fn, args });
-      return Promise.resolve(calls.length === 1 ? { data: null, error: { code: "PGRST202", message: "Could not find the function" } } : { data: INIT_OK, error: null });
-    },
+    storage: fakeDeps().deps.storage,
+    rpc: (fn, args) => { calls.push({ fn, args }); return Promise.resolve({ data: null, error: { code: "PGRST202", message: "Could not find the function" } }); },
   };
   const r = await handleAttachAction(deps, { id: "H" }, "attach_init", INIT_BODY, U(9));
-  assertEquals(r.status, 200);
-  assertEquals(initCalls(calls).length, 2);
-  const ic = initCalls(calls);
-  assert("p_signed_user" in ic[0].args && !("p_signed_user" in ic[1].args));
-  // 沒有新參數時找不到函式不重試（直接回 500）
-  const c2: Call[] = [];
-  const d2: AttachDeps = { storage: f.deps.storage, aiQuota: { bytes: null, count: null }, rpc: (fn, args) => { c2.push({ fn, args }); return Promise.resolve({ data: null, error: { code: "PGRST202" } }); } };
-  assertEquals((await handleAttachAction(d2, { id: "H" }, "attach_init", INIT_BODY)).status, 500);
-  assertEquals(c2.length, 1);
+  assertEquals([r.status, r.body.error, calls.length], [500, "internal", 1]);
+});
+
+Deno.test("#6718 attach_init：超額回該帳號實際的上限；欄位名稱跟以前一樣，AI 那一桶滿時多帶 ai_quota_bytes", async () => {
+  const q = async (data: unknown) => (await handleAttachAction(fakeDeps({ rpc: () => data }).deps, { id: "H" }, "attach_init", INIT_BODY)).body;
+  assertEquals(await q({ error: "quota_exceeded", scope: "device", used_bytes: 1, used_count: 2, quota_bytes: 700 }),
+    { error: "quota_exceeded", scope: "device", used_bytes: 1, used_count: 2, quota_bytes: 700, quota_count: QUOTA_COUNT });
+  assertEquals(await q({ error: "quota_exceeded", scope: "agent", used_bytes: 1, used_count: 2, quota_bytes: 700, ai_quota_bytes: 200 }),
+    { error: "quota_exceeded", scope: "agent", used_bytes: 1, used_count: 2, quota_bytes: 700, quota_count: QUOTA_COUNT, ai_quota_bytes: 200 });
 });
 
 Deno.test("attach_init：quota_exceeded 回應帶 scope（agent／device，沒給當 device）", async () => {

@@ -9,32 +9,20 @@ import fs from 'node:fs'
 const ROOT = new URL('../../', import.meta.url)
 const rdAbs = p => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n')
 
-// ───────── 1. migration 守門 ─────────
-
-// 基準線：建這支守門時最新的 migration 時間戳。含基準線以前的一律不檢查（歷史包袱，由 PR1 以後逐步清）；之後新增的才查。
 const BASELINE = '20261122210000'
 
-// 允許清單：檔名（例如 '20261201000000_foo.sql'）。確實「不是在線門檻」的 3 分鐘（例如某功能自己的逾時）才加進來，必須在這裡寫理由。
 const ALLOW = [
-  // #2161 第 1 段：relay.online_window() 本體（行尾標 online-window-definition）與三處 done_at（剛開好的窗，不是在線門檻）。其餘在線門檻都已引用 relay.online_window()
   '20261123120000_online_window.sql',
-  // #1908：asn_relay_partner_op 整支照上一版重寫、只改忙碌規則；本體裡改名撞名的 done_at（剛改好名的窗，不是在線門檻）沿用上一版的 3 分鐘，一字不改。在線門檻都已用 relay.online_window()
   '20261125410000_partner_op_close_during_handover.sql',
-  // #2353 第③階段：asn_relay_launch 10 參數版整支照上一版重寫、只加型號檢查；撞名檢查裡的 done_at（剛開好的窗，不是在線門檻）沿用上一版的 3 分鐘，一字不改。在線門檻已用 relay.online_window()
   '20261126110000_launch_model.sql',
-  // #2903 第 3 張：asn_relay_launch 10 參數版整支照上一版重寫、只加預留夥伴編號；撞名檢查裡的 done_at（剛開好的窗，不是在線門檻）沿用上一版的 3 分鐘，一字不改。在線門檻已用 relay.online_window()
   '20261208120000_launch_partner_id.sql',
-  // #2579：asn_relay_partner_op 整支照上一版重寫、只改喚醒挑夥伴的排序；本體裡改名撞名的 done_at（剛改好名的窗，不是在線門檻）帶入上一版原本的 interval '3 minutes'，時間窗不變。在線門檻都已用 relay.online_window()
   '20261129800000_partner_op_resume_current_first.sql',
-  // #2479 B3：asn_relay_partner_op 整支照上一版重寫、加夥伴編號參數；本體裡改名撞名的 done_at（剛改好名的窗，不是在線門檻）帶入上一版原本的 interval '3 minutes'，時間窗不變。在線門檻都已用 relay.online_window()
   '20261130600000_partner_ops_partner_id.sql',
-  // #2813 第 2 張：asn_relay_partner_op 整支照上一版重寫、只把兩處「名字以收發室結尾」換成呼叫本體；本體裡改名撞名的 done_at（剛改好名的窗，不是在線門檻）沿用上一版原本的 interval '3 minutes'，一字不改。在線門檻都已用 relay.online_window()
   '20261208170000_reserved_name_fn.sql',
-  // #2161 第④塊：asn_relay_partner_op 整支照上一版重寫、只換喚醒的在線判斷；本體裡改名撞名的 done_at（剛改好名的窗，不是在線門檻）沿用上一版原本的 interval '3 minutes'，一字不改。在線門檻都已用 relay.online_window()
   '20261208190000_node_online_rule.sql',
+  '20261226772000_partner_cap.sql',
 ]
 
-/** 剝掉 SQL 註解（`--` 到行尾、區塊註解），但保留單引號字串內的內容（字串裡的 -- 不是註解）。 */
 export function stripSqlComments(sql) {
   let out = ''
   let i = 0

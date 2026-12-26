@@ -104,10 +104,9 @@ pub fn attachment_text(items: &[Item], caption: &str) -> String {
     if cap.is_empty() { head } else { format!("{head}\n{cap}") }
 }
 
-/// 後端錯誤 → 白話（形如「attach_init HTTP 413 quota_exceeded」）
 pub fn explain_upload_error(msg: &str) -> String {
     let pick = |code: &str, text: &str| msg.contains(code).then(|| text.to_string());
-    pick("quota_exceeded", "這台設備的附件空間滿了（保存 30 天後自動清掉），晚點再寄")
+    pick("quota_exceeded", "這台設備的附件空間滿了（過了保存期限會自動清掉），晚點再寄")
         .or_else(|| pick("file_too_large", "檔案太大了（照片上限 5 MB、檔案上限 25 MB）"))
         .or_else(|| pick("unsupported_type", "ASN 不收這種檔案"))
         .or_else(|| pick("rate_limited", "傳得太頻繁了，請稍後再試"))
@@ -127,8 +126,8 @@ pub async fn upload_items(relay: &Relay, items: &[Item]) -> R<Vec<String>> {
             init["width"] = json!(w);
             init["height"] = json!(h);
         }
-        let id = upload_one(relay, &http, init, &it.mime, &it.bytes, None).await.map_err(|f| Fail::new(4, format!("{}：{}", it.name, f.text(explain_upload_error, "上傳"))))?;
-        ids.push(id);
+        let sent = upload_one(relay, &http, init, &it.mime, &it.bytes, None).await.map_err(|f| Fail::new(4, format!("{}：{}", it.name, f.text(explain_upload_error, "上傳"))))?;
+        ids.push(sent.id);
     }
     Ok(ids)
 }

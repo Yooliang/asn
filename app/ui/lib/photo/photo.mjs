@@ -6,7 +6,6 @@ export const PHOTO_MAX_BYTES = 5 * 1024 * 1024
 export const PHOTO_PICK_MAX = 30 * 1024 * 1024
 export const THUMB_EDGE = 256
 export const THUMB_MAX_CHARS = 12000
-export const PHOTO_KEEP_DAYS = 30
 export const VIEWER_RECENT_MAX = 5
 export const SEND_FAILED_TEXT = '沒有傳出去'
 export const PICK_MULTI_MAX = 10
@@ -188,8 +187,6 @@ export function expiryMs(p) {
   return Number.isFinite(t) && t > 0 ? Math.floor(t) : null
 }
 
-export function expiresAt(now = Date.now()) { return new Date(now + PHOTO_KEEP_DAYS * 86400_000).toISOString() }
-
 export function formatBytes(n) {
   if (!n) return ''
   return n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`
@@ -209,7 +206,7 @@ export const noticeOf = list => (list.length && list.every(a => a.kind === 'file
 export function friendlyPhotoError(msg) {
   const e = String(msg ?? '')
   if (isOffline(e)) return `${OFFLINE_TEXT}。`
-  if (/quota_exceeded/.test(e)) return '這台設備的照片空間滿了（照片保存 30 天後自動清掉），晚點再傳。'
+  if (/quota_exceeded/.test(e)) return '這台設備的照片空間滿了（過了保存期限會自動清掉），晚點再傳。'
   if (/file_too_large/.test(e)) return '檔案太大了（照片上限 5 MB、檔案上限 25 MB）。'
   if (/unsupported_type/.test(e)) return 'ASN 不收這種檔案。'
   if (/rate_limited/.test(e)) return '傳得太頻繁了，請稍後再試。'

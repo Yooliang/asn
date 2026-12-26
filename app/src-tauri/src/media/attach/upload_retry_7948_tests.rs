@@ -66,7 +66,7 @@ async fn _7948_上傳其實成功只是回應掉了_再傳時說已經有了_照
         let plan: Plan = [("put", vec![(0, ""), already])].into_iter().collect();
         let (port, counts) = backend(plan);
         let relay = relay_at(port).with_connect_retry(&FAST);
-        let id = upload_one(&relay, &reqwest::Client::new(), init(), "text/plain", b"hello", None).await;
+        let id = upload_one(&relay, &reqwest::Client::new(), init(), "text/plain", b"hello", None).await.map(|u| u.id);
         assert_eq!(id, Ok(ID.to_string()), "{already:?}");
         assert_eq!([count(&counts, "put"), count(&counts, "attach_commit")], [2, 1], "{already:?}");
     }

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import {
   FILE_ACCEPT, FILE_MAX_BYTES, FILE_TYPES, fileMimeOf, noticeOf,
-  PHOTO_MAX_BYTES, PHOTO_MAX_EDGE, THUMB_MAX_CHARS, cleanPhotoName, expiresAt, fitSize, formatBytes, friendlyPhotoError, isThumb,
+  PHOTO_MAX_BYTES, PHOTO_MAX_EDGE, THUMB_MAX_CHARS, cleanPhotoName, fitSize, formatBytes, friendlyPhotoError, isThumb,
   fitPhoto, photoPlan, PHOTO_ROUNDS, PHOTO_MAX_PIXELS, PHOTO_HARD_EDGE,
   normalizePhotos, photoExpired, recentPhotos, shownPhotos, expiryMs, photoText, photoTitle, stripPhotoLines, webpName,
 } from '../../ui/lib/photo/photo.mjs'
@@ -187,13 +187,12 @@ test('normalizePhotos：只留白名單欄位；編號不是 uuid 丟掉；縮�
   assert.equal(isThumb('data:image/png;base64,AAAA'), false)
 })
 
-test('過期：後端說過期、或到期時間已過；沒有到期時間的算沒過期。寄出的照片到期＝30 天後', () => {
+test('過期：後端說過期、或到期時間已過；沒有到期時間的算沒過期', () => {
   const now = Date.parse('2026-10-20T00:00:00Z')
   assert.equal(photoExpired({ expired: true }, now), true)
   assert.equal(photoExpired({ expires_at: '2026-10-19T23:59:59Z' }, now), true)
   assert.equal(photoExpired({ expires_at: '2026-10-20T00:00:01Z' }, now), false)
   assert.equal(photoExpired({}, now), false)
-  assert.equal(expiresAt(now), '2026-11-19T00:00:00.000Z')
 })
 
 test('顯示用文字與錯誤白話', () => {

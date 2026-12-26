@@ -1,9 +1,6 @@
-// 對話裡的一張圖（#1911）：依狀態畫縮圖／大圖／下載中／失敗／太大／過期。只顯示、只發事件，下載與排隊在 chatpane.mjs。
-// 可以點開大圖的狀態（大圖已到、下載中、還沒捲進畫面）整張是一顆按鈕（class 仍叫 photo，冒煙探測與樣式沿用）；
-// 失敗、太大、過期不是整張可點，裡面各自有按鈕或沒有動作，所以外層不用按鈕（按鈕裡不能再放按鈕）。
-import { TEXT } from './photo-inline.mjs'
+import { expiredHint, TEXT } from './photo-inline.mjs'
 
-const GONE_RATIO = 0.62   // 過期的虛線框：高 ÷ 寬
+const GONE_RATIO = 0.62
 
 export const AttPhoto = {
   name: 'AttPhoto',
@@ -34,7 +31,8 @@ export const AttPhoto = {
       gone: props.state === 'expired', cell: props.cell > 0, nodim: !props.box.known && props.cell <= 0,
     })
     const aria = () => `照片：${props.title}${props.state === 'expired' ? '（已過期）' : ''}`
-    return { T, clickable, style, cls, aria }
+    const goneHint = () => expiredHint(props.p)
+    return { T, clickable, style, cls, aria, goneHint }
   },
   template: `
     <component :is="clickable() ? 'button' : 'div'" :type="clickable() ? 'button' : null" class="photo att-frame" :class="cls()" :style="style()"
@@ -50,7 +48,7 @@ export const AttPhoto = {
       </span>
       <span class="att-ov" v-else-if="state === 'expired'">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 3.5 3 3-2.5L20 16"/><path d="M3 3l18 18"/></svg>
-        <span class="att-t">{{ T.expiredTitle }}</span><small>{{ T.expiredHint }}</small>
+        <span class="att-t">{{ T.expiredTitle }}</span><small>{{ goneHint() }}</small>
       </span>
     </component>`,
 }

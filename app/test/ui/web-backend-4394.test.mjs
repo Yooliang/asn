@@ -152,13 +152,13 @@ test('#4394 釘選寫入被後台限流時照電腦版回 rate_limited，不當�
 })
 
 test('#4394 傳照片：先要上傳網址、傳上去、確認、再寄信；上傳網址不在後台主機就取消；大小與內容不對不打後台', async () => {
-  const r = rig({ replies: { attach_init: { json: { id: UUID1, upload_url: `${BASE}/up` } }, send: { json: { id: 'm1' } } } })
+  const r = rig({ replies: { attach_init: { json: { id: UUID1, upload_url: `${BASE}/up`, expires_at: '2027-03-23T00:00:00Z' } }, send: { json: { id: 'm1' } } } })
   const out = await r.host.invoke('relay_send_attachment', { payload: { to_node: NODE, kind: 'image', name: 'a.webp', data: bytesBase64(WEBP), caption: '看' } })
   assert.deepEqual(r.calls.map(c => `${c.method} ${c.action ?? new URL(c.url).pathname}`), ['POST attach_init', 'PUT null'.replace('null', '/up'), 'POST attach_commit', 'POST send'])
   assert.equal(r.calls[1].headers['content-type'], 'image/webp')
   const sent = JSON.parse(r.calls[3].body)
   assert.deepEqual([sent.attachment_ids, sent.expects_reply, sent.body], [[UUID1], true, '〔照片〕a.webp\n看'])
-  assert.deepEqual([out.id, out.attachment_id], ['m1', UUID1])
+  assert.deepEqual([out.id, out.attachment_id, out.expires_at], ['m1', UUID1, '2027-03-23T00:00:00Z'])
   const evil = rig({ replies: { attach_init: { json: { id: UUID1, upload_url: 'https://evil.example.test/up' } } } })
   await assert.rejects(() => evil.host.invoke('relay_send_attachment', { payload: { to_node: NODE, data: bytesBase64(WEBP) } }), /不在 ASN 的主機/)
   assert.equal(evil.calls.length, 1)

@@ -1,4 +1,5 @@
-import { photoExpired } from './photo.mjs'
+import { expiryMs, photoExpired } from './photo.mjs'
+import { dayText } from '../usage/usage-format.mjs'
 import { hasCjk, isOffline, plainMessage } from '../notice/plain-errors.mjs'
 import { dataUrlBlob } from './doc-preview.mjs'
 
@@ -24,8 +25,7 @@ export const TEXT = {
   bigHint: '檔案較大，沒有自動下載',
   bigBtn: '下載照片',
   expiredTitle: '照片已過期',
-  expiredHint: `超過 30 天保存期限，已刪除`,
-  // 檔案卡第二行的提示（#2746 第二版，只有電腦會變）：存過、檔案還在、可直接開 → 開啟；還在但不能直接開 → 開資料夾；其餘 → 下載並另存
+  expiredHint: '超過保存期限，已刪除',
   fileOpen: '點一下開啟',
   fileReveal: '點一下開啟資料夾',
   fileSave: '點一下下載並另存',
@@ -101,7 +101,11 @@ export function remainText(p, now = Date.now()) {
   return d != null && d <= SOON_DAYS ? `剩 ${d} 天可下載` : ''
 }
 
-/** 太大時按鈕上的字，例如「下載照片　3.4 MB」；大小不明就只有「下載照片」 */
+export function expiredHint(p, now = Date.now()) {
+  const at = expiryMs(p)
+  return at !== null && at <= now ? `${dayText(at, now)} 到期，已刪除` : TEXT.expiredHint
+}
+
 export function bigButtonText(p, fmt) {
   const s = fmt ? fmt(p?.bytes) : ''
   return s ? `${TEXT.bigBtn}　${s}` : TEXT.bigBtn

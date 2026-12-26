@@ -163,7 +163,7 @@ async fn 寄檔案_內文是檔案替代文字_上傳帶原型別_信帶編號()
     let (port, log) = serve(move |r, _| {
         let port = *pc.lock().unwrap();
         if r.path.starts_with("/storage/up") { return (200, b"{}".to_vec(), "application/json"); }
-        if r.path.contains("action=attach_init") { return (200, format!(r#"{{"id":"{ID}","upload_url":"http://127.0.0.1:{port}/storage/up?token=t"}}"#).into_bytes(), "application/json"); }
+        if r.path.contains("action=attach_init") { return (200, format!(r#"{{"id":"{ID}","upload_url":"http://127.0.0.1:{port}/storage/up?token=t","expires_at":"2027-03-23T00:00:00Z"}}"#).into_bytes(), "application/json"); }
         if r.path.contains("action=attach_commit") { return (200, br#"{"ok":true}"#.to_vec(), "application/json"); }
         if r.path.contains("action=send") { return (200, br#"{"id":"00000000-0000-0000-0000-000000000099"}"#.to_vec(), "application/json"); }
         (404, b"{}".to_vec(), "application/json")
@@ -171,7 +171,7 @@ async fn 寄檔案_內文是檔案替代文字_上傳帶原型別_信帶編號()
     *port_cell.lock().unwrap() = port;
     let pdf = b"%PDF-1.7\nhello".to_vec();
     let r = send_attachment(&relay_at(port), &reqwest::Client::new(), &file_payload("報告 (1).pdf", &pdf, json!({ "caption": "請看" }))).await.unwrap();
-    assert_eq!(r["attachment_id"], ID);
+    assert_eq!((&r["attachment_id"], &r["expires_at"]), (&json!(ID), &json!("2027-03-23T00:00:00Z")), "到期時間照後台給的交給畫面");
     let g = log.lock().unwrap();
     assert_eq!(g[1].ctype.as_deref(), Some("application/pdf"));
     assert_eq!(g[1].body, pdf, "原檔位元組不動");

@@ -167,6 +167,7 @@ export const CODE_TEXT = {
   bad_model: '型號格式不對（或不能和 pi 的提供者、模型一起指定）',
   model_unsupported: '那台電腦的 ASN 版本還不支援指定型號，請先更新',
   name_taken: '這台電腦已經有同名的夥伴，換個名字',
+  partner_cap: 'AI 夥伴已達上限，請先封存用不到的夥伴',
   rate_limited: '這台電腦這個小時開太多夥伴了，稍後再試',
   bad_request: BAD_REQUEST_TEXT,
   internal: 'ASN 暫時有問題，稍後再試',
@@ -180,7 +181,10 @@ function codeErrorText(msg, words, fallback) {
   if (hasCjk(m) && !/HTTP/.test(m)) return m
   return fallback
 }
-export const launchErrorText = msg => codeErrorText(msg, CODE_TEXT, '送出失敗，請稍後再試')
+export function launchErrorText(msg) {
+  const cap = /partner_cap:(\d+)\/(\d+)/.exec(msgOf(msg))
+  return cap ? `AI 夥伴已達上限：目前 ${cap[1]} 位、上限 ${cap[2]} 位，請先封存用不到的夥伴` : codeErrorText(msg, CODE_TEXT, '送出失敗，請稍後再試')
+}
 
 export const CANCEL_SENDING_TEXT = '正在取消，正在請那台電腦關掉還沒開好的視窗…'
 export const LAUNCH_CANCELLED_TEXT = '已取消這次開窗，那扇還沒開好的視窗已經關掉。可以再試一次。'

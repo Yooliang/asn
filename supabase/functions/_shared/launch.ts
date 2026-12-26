@@ -36,12 +36,15 @@ const ERROR_TEXT: Record<string, string> = {
   model_unsupported: "那台電腦的 ASN 版本還不支援指定型號，請先更新",
   name_taken: "這台電腦已經有同名的視窗（或剛開過），換個名字",
   rate_limited: "這台電腦這個小時開太多視窗了，稍後再試",
+  partner_cap: "AI 夥伴已達上限，請先封存用不到的夥伴",
   bad_request: "資料格式不對",
   internal: "伺服器發生錯誤",
 };
 export const launchErrorText = (code: string) => ERROR_TEXT[code] ?? "操作失敗";
-const STATUS: Record<string, number> = { forbidden: 403, not_found: 404, no_launcher: 409, name_taken: 409, rate_limited: 429, internal: 500 };
-export const fail = (code: string): Reply => ({ status: STATUS[code] ?? 400, body: { error: code, detail: launchErrorText(code) } });
+const STATUS: Record<string, number> = { forbidden: 403, not_found: 404, no_launcher: 409, name_taken: 409, partner_cap: 409, rate_limited: 429, internal: 500 };
+const capCounts = (code: string, data?: Json) => code === "partner_cap" && Number.isInteger(data?.used) && Number.isInteger(data?.cap)
+  ? { used: data.used, cap: data.cap, scope: `${data.used}/${data.cap}` } : {};
+export const fail = (code: string, data?: Json): Reply => ({ status: STATUS[code] ?? 400, body: { error: code, detail: launchErrorText(code), ...capCounts(code, data) } });
 
 export type LaunchRequest = { node: string; profile: string; name: string; cwd: string; first_message: string | null; pi_provider: string | null; pi_model: string | null; model: string | null };
 

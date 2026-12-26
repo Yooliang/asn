@@ -25,17 +25,13 @@ pub(in crate::bridge::core) fn claim_request(key: &str, engine: Option<String>, 
     Value::Object(body)
 }
 
-/// 要號的旗標與「只記一次」的記錄
 #[derive(Default)]
 pub(super) struct ClaimState {
-    /// 後台沒有 `partner_claim`（404）：本次啟動不再要。和夥伴同步的停用旗標無關
     off: bool,
-    /// 失敗已經記過 log，成功之後清掉
     warned: bool,
-    /// 存檔沒寫成不送的 log 已經記過
     unsaved_told: bool,
-    /// 遠端開窗預留了編號、還在等視窗帶著對話編號出現的（對話編號, 登記時間）；有的時候這一輪不要號（見 `hold.rs`）
     pub(super) armed: Vec<(crate::partner::id::SessionId, u64)>,
+    capped_told: HashSet<PartnerId>,
 }
 
 impl Core {
@@ -74,6 +70,10 @@ impl Core {
                     break;
                 }
                 Err(e) => {
+                    if let Some(why) = crate::launch::partner_cap_text(&e) {
+                        self.tell_partner_cap(&temp, &why);
+                        continue;
+                    }
                     self.claim_failed(&e);
                     break;
                 }
@@ -92,7 +92,15 @@ impl Core {
         claim_request(key, engine, window.and_then(|w| w.model.clone()))
     }
 
-    /// 失敗只記一次 log（原文進 log），下一輪用同一把鍵再要
+    fn tell_partner_cap(&mut self, temp: &PartnerId, why: &str) {
+        if !self.identity.claim.capped_told.insert(temp.clone()) {
+            return;
+        }
+        let shown = super::super::roster_notice::show_name(&DisplayName::new(&self.shown_of(temp)));
+        self.tell_user(&format!("[ASN] 「{shown}」還沒加進夥伴名單。{why}，有空位之後會自動加進來。"));
+        self.tell_window(Some(temp), &format!("（收發室）你這個視窗還沒加進夥伴名單。{why}，有空位之後會自動加進來。（這是系統通知，不用回覆。）"));
+    }
+
     fn claim_failed(&mut self, why: &str) {
         if !std::mem::replace(&mut self.identity.claim.warned, true) {
             self.log.line(&format!("partner_claim failed: {why} (will retry with the same key)"));
@@ -105,6 +113,7 @@ impl Core {
         match identity.directory.claimed(&identity.token, identity.gen, temp, &real) {
             Claimed::Done => {
                 self.identity.claim.warned = false;
+                self.identity.claim.capped_told.remove(temp);
                 self.move_to_new_ids(&[(temp.clone(), real)]);
                 self.save_directory(now);
                 true

@@ -11,7 +11,7 @@ const { AsnCore } = await import('../../ui/lib/core/core.mjs')
 const { createSendAttachTo } = await import('../../ui/lib/photo/attach-send.mjs')
 
 const A = fid('W', 'W-甲')
-const FULL = '這台設備的照片空間滿了（照片保存 30 天後自動清掉），晚點再傳。'
+const FULL = '這台設備的照片空間滿了（過了保存期限會自動清掉），晚點再傳。'
 const fileOf = (name, type = 'text/plain') => new File(['abc'], name, { type })
 
 async function open(t, { id = A, hub = null, send = async () => { throw new Error('attachment HTTP 413 quota_exceeded') } } = {}) {

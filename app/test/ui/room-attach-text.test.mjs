@@ -22,7 +22,7 @@ const hubFailing = async error => {
 }
 
 test('群組附件傳不出去：後台與本機已經說明的原因照寫，不換成籠統的一句', async () => {
-  for (const text of ['這台設備的照片空間滿了（保存 30 天後自動清掉），晚點再傳', '檔案內容跟副檔名對不上，已取消', '傳得太頻繁了，請稍後再試', '照片上傳失敗（HTTP 403）', '照片上傳失敗（HTTP 404）']) {
+  for (const text of ['這台設備的照片空間滿了（過了保存期限會自動清掉），晚點再傳', '檔案內容跟副檔名對不上，已取消', '傳得太頻繁了，請稍後再試', '照片上傳失敗（HTTP 403）', '照片上傳失敗（HTTP 404）']) {
     assert.equal(await hubFailing(new Error(text)), text)
     assert.equal(await hubFailing(text), text)
   }

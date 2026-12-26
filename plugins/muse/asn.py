@@ -366,7 +366,7 @@ ATTACH_REFUSED_TEXT = {
     "size_mismatch": "傳上去的大小跟申報的不一樣，那一筆已作廢，請重新傳一次",
     "not_uploaded": "檔案還沒傳完，請再試一次",
     "expired": "這次上傳已經過期，請重新傳一次",
-    "quota_exceeded": "這台設備的附件空間滿了（保存 30 天後自動清掉），晚點再寄",
+    "quota_exceeded": "這台設備的附件空間滿了（過了保存期限會自動清掉），晚點再寄",
     "rate_limited": "傳得太頻繁了，請稍後再試",
     "file_too_large": "檔案太大了（照片上限 5 MB）",
 }

@@ -23,7 +23,7 @@ import { clipRecordLine, recordRow, recordSink } from '../notice/notify-sinks.mj
 import { cutText } from './value.mjs'
 import { takeChatNote } from '../chat/chat-note.mjs'
 import { createHandedMail } from './handed-mail.mjs'
-import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines, withFileName } from '../photo/photo.mjs'
+import { noticeOf, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines, withFileName } from '../photo/photo.mjs'
 import { applyStatusRow, chunkIds, collectPollIds } from '../chat/sent-status.mjs'
 import { createSendOrder } from '../chat/send-order.mjs'
 import { withoutQuote } from '../chat/reply-quote.mjs'
@@ -499,8 +499,7 @@ export class AsnCore {
     }
     const now = this.now()
     const isFile = photo.kind === 'file'
-    const mine = { id: r?.attachment_id, kind: isFile ? 'file' : 'image', name: r?.name || photo.name, mime: isFile ? fileMimeOf(r?.name || photo.name) : 'image/webp', bytes: r?.bytes ?? null, width: photo.width ?? null, height: photo.height ?? null, thumb: photo.thumb ?? null, expires_at: expiresAt(now), expired: false }
-    // 信已寄出、但附件沒附上（#1205）：「我」那封照常顯示（不然本人會以為沒寄出而重寄整封），只是不放沒附上的照片，下面再加一行寫缺哪個
+    const mine = { id: r?.attachment_id, kind: isFile ? 'file' : 'image', name: r?.name || photo.name, mime: isFile ? fileMimeOf(r?.name || photo.name) : 'image/webp', bytes: r?.bytes ?? null, width: photo.width ?? null, height: photo.height ?? null, thumb: photo.thumb ?? null, expires_at: r?.expires_at ?? null, expired: false }
     const lack = typeof r?.missing_note === 'string' && r.missing_note ? r.missing_note : null
     const photos = lack ? [] : normalizePhotos([mine])
     const mid = typeof r?.id === 'string' ? r.id : null

@@ -262,3 +262,9 @@ Deno.test("handlePartnerClaim：資料庫沒有這支函式 404、其他錯 500�
   assertEquals((await handlePartnerClaim({ rpc: mk({ error: "not_found" }, null) }, { id: "T" }, b)).status, 404);
   assertEquals((await handlePartnerClaim({ rpc: mk({ error: "bad_request" }, null) }, { id: "T" }, b)).status, 400);
 });
+
+Deno.test("#6721 handlePartnerClaim：夥伴已達上限回 409 partner_cap，帶目前幾位與上限；不是 404，用戶端不會停止要號", async () => {
+  const rpc: RpcFn = () => Promise.resolve({ data: { error: "partner_cap", used: 5, cap: 4 }, error: null });
+  const r = await handlePartnerClaim({ rpc }, { id: "T" }, { claim_key: CK });
+  assertEquals(r, { status: 409, body: { error: "partner_cap", detail: "AI 夥伴已達上限，請先封存用不到的夥伴", used: 5, cap: 4, scope: "5/4" } });
+});

@@ -21,7 +21,7 @@ async function main(argv) {
   need()
   let info
   try { info = await api('attach_url', { query: `&id=${id}` }) }
-  catch (e) { throw new Fail(4, `取不到下載網址：${e.status === 404 ? '找不到，或你沒有權限' : e.status === 410 ? '已過期（超過 30 天，檔案已刪除）' : e.message}`) }
+  catch (e) { throw new Fail(4, `取不到下載網址：${e.status === 404 ? '找不到，或你沒有權限' : e.status === 410 ? '已過期（超過保存期限，檔案已刪除）' : e.message}`) }
   const u = new URL(info?.url)
   const RELAY_HOST = 'relay.myasn.app', LEGACY_HOST = 'etccgmkrosbzpltudlgt.supabase.co'
   const baseHost = new URL(cfg.baseUrl).host

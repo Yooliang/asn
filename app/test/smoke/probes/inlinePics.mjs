@@ -87,7 +87,7 @@ export const inlinePicsProbeSource = ({ scene }) => `(async () => {
     if (acts(bg)) return { ok: false, why: '太大時不該有動作列' };
     const ex = frame('過期.webp');
     if (!ex || ex.dataset.state !== 'expired') return { ok: false, why: '過期的圖狀態不對：' + (ex && ex.dataset.state) };
-    if (!/照片已過期/.test(ex.textContent) || !/超過 30 天保存期限，已刪除/.test(ex.textContent)) return { ok: false, why: '過期要寫兩行說明：' + ex.textContent };
+    if (!/照片已過期/.test(ex.textContent) || !/超過保存期限，已刪除/.test(ex.textContent)) return { ok: false, why: '過期要寫兩行說明：' + ex.textContent };
     if (ex.tagName === 'BUTTON' || ex.querySelector('button') || acts(ex)) return { ok: false, why: '過期不給任何動作' };
     if (getComputedStyle(ex).borderTopStyle !== 'dashed') return { ok: false, why: '過期要是虛線框' };
     return { ok: true, why: '' };

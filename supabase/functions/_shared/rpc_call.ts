@@ -3,7 +3,7 @@
 type Json = any;
 type RpcDeps = { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json; error: unknown }> };
 
-export function rpcCall<R>(fail: (code: string) => R, emptyAsObject = false, codeOnly = false) {
+export function rpcCall<R>(fail: (code: string, data?: Json) => R, emptyAsObject = false, codeOnly = false) {
   return async (deps: RpcDeps, fn: string, args: Record<string, unknown>): Promise<{ data: Json } | R> => {
     const { data, error } = await deps.rpc(fn, args);
     if (error) {
@@ -13,7 +13,7 @@ export function rpcCall<R>(fail: (code: string) => R, emptyAsObject = false, cod
       } else console.error(fn, error);
       return fail("internal");
     }
-    if (data && typeof data === "object" && !Array.isArray(data) && typeof data.error === "string") return fail(data.error);
+    if (data && typeof data === "object" && !Array.isArray(data) && typeof data.error === "string") return fail(data.error, data);
     return { data: emptyAsObject ? data ?? {} : data };
   };
 }
