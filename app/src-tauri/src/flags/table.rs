@@ -26,13 +26,12 @@ const CFG_TEST: Pin = Pin::Unpinned("測試編譯裡刻意用不同的預設（c
 const NEEDS_APP: Pin = Pin::Unpinned("預設值寫在需要完整程式狀態的函式裡，單元測試建不出來");
 const BOOL_OFF: Pin = Pin::Unpinned("只在原始碼比對字串，沒有可單獨呼叫的讀取函式");
 
-/// 不是環境變數、但長得像的名字（程式常數名、測試輸出標記）：掃描器看到要放行
 pub static NOT_ENV: &[(&str, &str, &str)] = &[
     ("ASN_EXIT_GRACE", "launch/mux_restart.rs", "Rust 常數名（等舊終端服務收尾的秒數），不是環境變數"),
     ("ASN_TEST_PID", "launch/local/tests.rs", "測試子程序印給父測試看的輸出標記（ASN_TEST_PID=…），不是環境變數"),
+    ("ASN_RELAY_KEY_BY_PLATFORM", "mailroom/cloud_invite.rs", "只寫在給雲端代理的說明裡，由雲端代理的範本讀，這個程式不讀"),
 ];
 
-/// 字串裡以 `ASN_` 開頭、但不是完整名字的動態組名（檔名、前綴比較、格式字串）：（檔案, 片段）
 pub static DYNAMIC_OK: &[(&str, &str, &str)] = &[
     ("util/envc.rs", "ASN_","envc 內部：新名前綴檢查與測試組名，名字本身都登記在 PAIRS"),
 ];
