@@ -35,7 +35,7 @@ import { createReplaceFlow, newReplaceState, syncAfterReplace } from '../../lib/
 import { followSelfRename, renameDeviceFromPage } from '../../lib/device/device-rename.mjs'
 import { reactive, ref, watch } from './boot.mjs'
 import { pageResult } from '../../lib/notice/notify.mjs'
-import { devSync, info, me, notifyPrefs, reloadReleases } from './startup-prefs.mjs'
+import { devPrefs, devSync, info, me, notifyPrefs, reloadReleases } from './startup-prefs.mjs'
 import { core, sess } from './core-roster.mjs'
 
 bindPanelWins(() => sess.panelWins.length > 0)
@@ -99,10 +99,9 @@ export async function setKnownLoginOk(node, on) {
   known.busy = true
   try { await knownDeviceApi.setLoginOk(node, on); known.error = ''; await refreshKnown() } catch (e) { console.info('[ASN] 允許替這台登入沒改成', String(e?.message ?? e)); known.error = knownError(e) } finally { known.busy = false }
 }
-// 新設備第一次連上時「是不是取代舊的」卡片（#1860 H；手機同一份流程 lib/device/device-replace.mjs）。取代後把後台回寫的「已移除」當成拉到的新版併入，不是本機改完再推
 export const replaceSt = reactive(newReplaceState())
 export const replaceFlow = createReplaceFlow({
-  state: replaceSt, api: deviceReplaceApi, log: (...a) => console.info(...a),
+  state: replaceSt, api: deviceReplaceApi, removed: () => devPrefs.deviceRemoved, log: (...a) => console.info(...a),
   beforeReplace: () => devSync.flush(),
   afterReplace: () => syncAfterReplace({ getPrefs: authApi.getDevicePrefs, devSync, refreshRoster: () => core.refreshRoster(), log: (...a) => console.info(...a) }),
 })

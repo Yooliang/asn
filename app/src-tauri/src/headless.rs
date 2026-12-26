@@ -400,9 +400,7 @@ fn init_perm_switch(wanted: bool, dir: &std::path::Path) {
 }
 
 #[cfg(not(headless_term))]
-fn init_perm_switch(_wanted: bool, _dir: &std::path::Path) {
-    crate::bridge::perm_needs_management();
-}
+fn init_perm_switch(_wanted: bool, _dir: &std::path::Path) { crate::bridge::perm_needs_management(); }
 
 #[cfg(headless_term)]
 fn start_perm(relay: &Arc<crate::relay::Relay>, work_dir: std::path::PathBuf, wake: Arc<tokio::sync::Notify>) -> Option<crate::rt::JoinHandle<()>> {
@@ -757,6 +755,7 @@ mod tests {
             "ask_local.rs",
             "webview_watch.rs",
             "ui_scale_cmds.rs", "fixed.rs",
+            "fit_screen.rs",
         ];
         fn walk(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
             for e in std::fs::read_dir(dir).unwrap().flatten() {
