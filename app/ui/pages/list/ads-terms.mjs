@@ -13,7 +13,7 @@ import { launchApi, launchSetupApi, localTermApi, partnerNoticeApi } from './ops
 import { isPhone } from '../../shells/current-shell.mjs'
 import { createAutoResumePoller } from '../../lib/launch/auto-resume.mjs'
 import {
-  UNLOCK_TEXT, adoptRequest, answerRequest, candidateRows, createTermPoller, promptKey, sendConfirmView,
+  UNLOCK_TEXT, adoptRequest, answerRequest, candidateRows, createTermPoller, promptKey, releasedRows, sendConfirmView,
   sendDraftView, sendRequest, sentText, trackHeld, unlockRequest, willSendText
 } from '../../lib/term/term-panel.mjs'
 import { plainMessage, termRemoteErrorText } from '../../lib/notice/plain-errors.mjs'
@@ -400,11 +400,15 @@ export async function adoptDo(row) {
 }
 export async function adoptRelease(row) {
   if (!row?.adopted || adopt.busy) return ''
-  adopt.busy = row.id
+  adopt.busy = row.id; adopt.note = ''
   const r = await releaseTermRun(localTermApi, row)
   adopt.busy = ''
   adopt.error = r.error
-  if (r.ok) { adopt.note = '已解除接手（那個視窗沒有被關掉）'; void termPoller?.tickNow() }
+  if (r.ok) {
+    adopt.note = '已解除接手（那個視窗沒有被關掉）'
+    adopt.rows = releasedRows(adopt.rows, row.id)
+    void termPoller?.tickNow()
+  }
   return r.error
 }
 export function adoptUnlockAsk(row, kind) { adopt.unlockAsk = unlockRequest(row, kind) ? { id: row.id, kind, text: UNLOCK_TEXT[kind].ask, title: row.title } : null; adopt.error = '' }

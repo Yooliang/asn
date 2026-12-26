@@ -91,6 +91,11 @@ export function resolvePending(pending, friends) {
   return pending.filter(p => !hasTyped(friends, p.node, p.agent))
 }
 
+export function settlePending(pending, friends) {
+  const still = resolvePending(pending.value, friends)
+  if (still.length !== pending.value.length) pending.value = still
+}
+
 export const DISMISS_PENDING_KEY = 'dismiss-pending'
 export const DISMISS_PENDING_LABEL = '移除這一列'
 export function dismissPending(pending, id) {

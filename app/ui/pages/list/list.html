@@ -111,7 +111,7 @@
             <button class="search-plus" type="button" v-if="paneOnly === ''" :title="termWaitCount ? `新增（${termWaitCount} 個終端等你回答）` : '新增'" :aria-label="termWaitCount ? `新增，${termWaitCount} 個終端等你回答` : '新增'" @click.stop="openLaunchPicker"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="term-badge" v-if="termWaitCount" aria-hidden="true">{{ termWaitCount }}</span></button>
           </div>
           <ptr-zone v-if="paneOnly !== ''" :ptr="narrowPtr.ptr"></ptr-zone>
-          <div class="list" :ref="el => (narrowPtr.ptr.el = el)" @touchstart.passive="narrowPtr.start" @touchmove="narrowPtr.move" @touchend="narrowPtr.end" @touchcancel="narrowPtr.cancel">
+          <div class="list" :ref="el => (narrowPtr.ptr.el = el)" @touchstart.passive="narrowPtr.start" @touchmove="narrowPtr.move" @touchend="narrowPtr.end" @touchcancel="narrowPtr.cancel" v-keep-spot>
             <div class="gl-pad" v-if="paneOnly !== '' && roomsNote"><asn-status :kind="hub.st.err ? 'fail' : 'empty'" :text="roomsNote"></asn-status></div>
             <button class="rooms-retry" type="button" v-if="paneOnly !== '' && hub.st.err" @click="refreshRooms()">重試</button>
             <div v-for="g in partnerGroups" :key="g.key" :class="{ 'g-plain': g.kind === 'none' }">
@@ -149,7 +149,7 @@
         <div class="list" v-if="paneOnly !== ''">
           <div class="empty-list">{{ chatHint }}</div>
         </div>
-        <div class="list chat-list" v-else-if="tab === 'chats'">
+        <div class="list chat-list" v-else-if="tab === 'chats'" v-keep-spot>
           <div class="search">
             <input v-model="chatQuery" placeholder="搜尋對話..." aria-label="搜尋對話">
             <button class="search-plus" type="button" v-if="paneOnly === ''" :title="termWaitCount ? `新增（${termWaitCount} 個終端等你回答）` : '新增'" :aria-label="termWaitCount ? `新增，${termWaitCount} 個終端等你回答` : '新增'" @click.stop="openLaunchPicker"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="term-badge" v-if="termWaitCount" aria-hidden="true">{{ termWaitCount }}</span></button>
@@ -245,7 +245,7 @@
   </div>
   <div class="list-pane-drag" v-if="listPaneDrag.enabled && ui.mode === 'merged' && paneOnly === ''" role="separator" aria-orientation="vertical" aria-label="調整列表寬度" :aria-valuemin="listPaneDrag.minW" :aria-valuemax="listPaneDrag.maxW()" :aria-valuenow="listPaneDrag.displayW()" tabindex="0" @pointerdown="listPaneDrag.down($event)" @pointermove="listPaneDrag.move($event)" @pointerup="listPaneDrag.up($event)" @pointercancel="listPaneDrag.cancel($event)" @lostpointercapture="listPaneDrag.lost($event)" @dblclick="listPaneDrag.dblclick()" @keydown="listPaneDrag.key($event)"></div>
   <section class="chat-area" :class="{ 'm-body': narrow.friend }" :style="chatPeekStyle" v-if="ui.mode === 'merged'" aria-label="對話">
-    <div class="tabbar" role="tablist" v-if="!narrow.friend && paneOnly !== 'list'" aria-label="開著的對話">
+    <div class="tabbar" role="tablist" v-if="!narrow.friend && paneOnly !== 'list'" aria-label="開著的對話" ref="tabBar" @wheel="wheelTabs">
       <button class="pane-back" type="button" v-if="paneOnly === 'chat'" :aria-label="ui.active === NOTICE_TAB ? '返回通知' : '返回名單'" :title="ui.active === NOTICE_TAB ? '返回通知' : '返回名單'" @click="backToList"><span aria-hidden="true">‹</span> {{ ui.active === NOTICE_TAB ? '通知' : '名單' }}</button>
       <div class="ctab home" v-if="!tabItems.length" :class="{ on: view === 'home' }" role="tab" :aria-selected="view === 'home'"><img src="../../img/logo.svg" alt="" width="14" height="14"><span class="ctab-name">開始</span></div>
       <div v-for="t in tabItems" :key="t.id" class="ctab" :data-tab="t.id" :class="[{ on: view === 'chat' && t.id === ui.active, pinned: isChatTabPinned(t.id), 'panel-tab': t.panel }, tabDragClass(t.id)]" role="tab" :aria-selected="view === 'chat' && t.id === ui.active" :title="plain(t.nick)" :aria-label="tabSay(plain(t.nick), t)" @click="activateTab(t.id)" v-bind="chatTabPressOf(t.id)" @auxclick.middle.prevent="!isChatTabPinned(t.id) && closeChatTab(t.id)" @click.capture="tabSort.swallowClick($event)" @pointerdown="tabSort.down(t.id, $event)" @pointermove="tabSort.move($event)" @pointerup="tabSort.up($event)" @pointercancel="tabSort.cancel()">
@@ -258,10 +258,9 @@
           <span class="ctab-name">{{ plain(t.nick) }}</span>
         </template>
         <span class="unread" v-if="t.unread">{{ t.unread }}</span>
-        <button v-if="!isChatTabPinned(t.id)" class="ctab-x" type="button" @click.stop="closeChatTab(t.id)" :aria-label="'關閉 ' + plain(t.nick) + (t.panel ? '' : ' 的對話')">✕</button>
+        <button v-if="!isChatTabPinned(t.id)" class="ctab-x" type="button" :tabindex="chatTabCloseIndex(t.id)" @click.stop="closeChatTab(t.id)" :aria-label="'關閉 ' + plain(t.nick) + (t.panel ? '' : ' 的對話')">✕</button>
       </div>
     </div>
-    <!-- 分頁右鍵選單放在 .tabbar 外：tabbar 有 overflow:hidden，放裡面會被裁掉 -->
     <ul class="av-menu ctab-menu" v-if="chatTabMenu" :style="{ left: chatTabMenuPos.x + 'px', top: chatTabMenuPos.y + 'px' }" role="menu" @click.stop>
       <li><button type="button" role="menuitem" @click="menuCloseTab">關閉</button></li>
       <li><button type="button" role="menuitem" @click="menuCloseOther">關閉其他</button></li>
@@ -458,7 +457,7 @@
 
   <asn-term-list v-if="terms.open" :terms="terms" :send="termSend" :draft="termSendDraft" :adopt="adopt" @close="termsClose" @toggle="termSendOpen" @ask="termSendAsk" @unlock="adoptUnlockAsk" @release="adoptRelease" @scan="adoptLoad"></asn-term-list>
 
-  <asn-term-adopt v-if="adopt.open" :adopt="adopt" @close="adoptClose" @scan="adoptLoad" @adopt="adoptDo"></asn-term-adopt>
+  <asn-term-adopt v-if="adopt.open" :adopt="adopt" @close="adoptClose" @scan="adoptLoad" @adopt="adoptDo" @release="adoptRelease"></asn-term-adopt>
 
   <asn-term-unlock v-if="adopt.unlockAsk" :ask="adopt.unlockAsk" :busy="!!adopt.busy" @cancel="adoptUnlockCancel" @allow="adoptUnlockConfirm"></asn-term-unlock>
 
