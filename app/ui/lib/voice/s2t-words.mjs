@@ -24,10 +24,12 @@ export const WORDS = new Map(HALVES.join(' ').split(' ').map(p => { const c = [.
 export const WORD_MAX = Math.max(...[...WORDS.keys()].map(k => [...k].length))
 const ALONE = '万萬个個价價党黨几幾别別勋勳卤滷厂廠历歷参參叶葉叹嘆团團坛壇坝壩夸誇宁寧尝嘗尸屍尽盡帘簾并並广廣弥彌当當录錄恶惡愿願据據摆擺术術极極枪槍柜櫃毁毀汇匯涌湧淀澱烟煙确確种種签簽纤纖胜勝脏髒腊臘艳豔苏蘇苹蘋荐薦荡蕩药藥虫蟲蜡蠟蝎蠍证證赞讚迹跡适適鉴鑑针針钥鑰钻鑽铲鏟链鏈锄鋤闲閒须須饥飢夹夾炼煉咨諮云雲着著挂掛丰豐复復为為众眾伪偽启啟妫媯峰峰床床沩溈灶灶痴痴秘秘粽粽缰韁群群腭顎钵缽鲇鯰麺麵'
 export const LETTERS = new Map(Array.from({ length: [...ALONE].length / 2 }, (_, i) => [[...ALONE][i * 2], [...ALONE][i * 2 + 1]]))
-const IN_PLACE = /([这這那哪家心手夜嘴眼城店车車屋群组組室房院校袋盒箱包话話梦夢脑腦书書信档檔])里(?![程长長民约約乡鄉])/g
+const IN_PLACE = /([活床圈巷村框肚胃袖被鞋鼓落廊天日假代典皮椅毯墟材弧事品腔盆眶腹腰班族系群这這那哪家心手夜嘴眼城店车車屋群组組室房院校袋盒箱包话話梦夢脑腦书書信档檔子司市间間厅廳影说說片统統式件单單夹夾忆憶界睛朵体體液气氣锅鍋碗杯瓶桶篮籃柜櫃屉屜厨廚厂廠队隊寓场場])里(?![程长長民约約乡鄉])/g
+const SET_LI = /([山凹]洞|旅社|旅行社|合作社|出版社|博客|不明就|明知就|鞭辟[入近]|由表及|暗地|私下|猛地|背地|森林|[工土基營营草陣阵]地)里/g
+const OUTDOOR = /(^|[在到从從去往进進这這那座深])([山田河湖海井洞林])里(?![程长長民约約乡鄉])/g
 const INSIDE = /(^|[^公英海华華0-9])里(?=面(?![积積])|[头頭边邊])/g
 const ENDING = /([^公英海華华鄰邻故阿大埔后佳水麻路拉千百十萬万幾几兩两半一二三四五六七八九0-9])里(?=[的有都也是去來来，。？！、]|$)/g
 export function placeWords(text, simplified = false) {
-  const inside = text.replace(IN_PLACE, '$1裡').replace(INSIDE, '$1裡')
+  const inside = text.replace(IN_PLACE, '$1裡').replace(SET_LI, '$1裡').replace(OUTDOOR, '$1$2裡').replace(INSIDE, '$1裡')
   return simplified ? inside.replace(ENDING, '$1裡') : inside
 }
