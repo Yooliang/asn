@@ -24,6 +24,7 @@ mod not_json_8148_tests;
 mod recv_tests;
 mod room_missing_tests;
 mod room_tests;
+mod secret_blip_tests;
 mod secret_tests;
 mod send_name_tests;
 mod send_quota_tests;
