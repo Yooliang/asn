@@ -116,7 +116,7 @@ Worker 的本機測試與維護（微軟改版導致 403 時怎麼更新）見 [
    ▼ stt_transcribe(wav 的 base64)
 Rust stt.rs：驗 WAV 規格 → 寫暫存檔 → whisper-cli.exe（無視窗、逾時 60 秒，逾時或取消時只結束自己啟動的那一個子程序）→ 讀文字 → 刪暫存檔
    ▼
-前端 stt-text.mjs：去雜訊標記 → 整句是靜音幻覺字就丟掉 → 簡轉繁 → 中文間空白、全形標點
+前端 stt-text.mjs：去雜訊標記 → 整句是靜音幻覺字就丟掉 → 中文間空白、全形標點（辨識出簡體就照簡體放，不轉換）
    ▼
 填進輸入框（接在原有文字後面），人確認後自己按傳送
 ```
@@ -125,8 +125,7 @@ Rust stt.rs：驗 WAV 規格 → 寫暫存檔 → whisper-cli.exe（無視窗、
 
 Irori 移植過來的部分（各有測試，位置 `app/test/`）：
 
-- 幻覺字過濾 `ui/lib/voice/stt-text.mjs`：整句都是「字幕製作:貝爾」「謝謝觀看」「請不吝點贊訂閱」「Amara.org 社群提供的字幕」這類片尾才丟掉；句子裡只是提到（「字幕太小了」「我在做字幕製作的工作」）不丟。測試 `stt-text.test.mjs` 是 Irori 的 15 句應丟、11 句應留的案例。
-- 簡轉繁表 `ui/lib/voice/s2t-table.mjs`：OpenCC STCharacters（Apache-2.0）的一對一字表，2571 字，與 Irori 同一份。
+- 幻覺字過濾 `ui/lib/voice/stt-text.mjs`：整句都是「字幕製作:貝爾」「謝謝觀看」「請不吝點贊訂閱」「Amara.org 社群提供的字幕」這類片尾才丟掉；句子裡只是提到（「字幕太小了」「我在做字幕製作的工作」）不丟。簡體、繁體都認得出來。測試 `stt-text.test.mjs` 是 Irori 的 15 句應丟、11 句應留的案例。
 - 人聲偵測與頭尾修剪 `ui/lib/voice/voice-activity.mjs`：門檻與測試案例同 Irori `VoiceActivity`。
 
 ### 首次使用與下載
