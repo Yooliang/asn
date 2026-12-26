@@ -188,7 +188,7 @@ fn _4215_自動送鍵入口盤點_切換模型框開著不會被自動送的_ent
     let typed_guard = "        if !typed {\n            return Err(LOGIN_NOT_TYPED.into());\n        }";
     assert!(login.find("login_typed(&s)").unwrap() < login.find(typed_guard).unwrap() && login.find(typed_guard).unwrap() < login.find("send_enter").unwrap(), "輸入框內容對上才按 Enter，框開著打不進去就不按");
     let choice = body("fn phone_send_choice(");
-    assert!(choice.contains("        if matches!(kind, K::UsageMenu | K::TrustFolder | K::BypassWarning | K::OtherAccount | K::PlanApproval | K::Login | K::FirstRun | K::StartupAsk) {"), "方向鍵加 Enter 只給這幾種選單");
+    assert!(choice.contains("        if super::claude_screen::needs_arrows(screen) || matches!(kind, K::UsageMenu | K::TrustFolder | K::BypassWarning | K::OtherAccount | K::PlanApproval | K::Login | K::FirstRun | K::StartupAsk) {"), "方向鍵加 Enter 只給這幾種選單");
     assert!(choice.contains("Ok((s2, sc, p2)) if sc.kind == kind =>"), "每格重讀還是同一種選單才繼續");
     assert!(!choice.contains("K::SwitchModel"), "切換模型框不走方向鍵加 Enter，只送本人按的數字鍵");
     let usage = body("fn usage_send_with(");
