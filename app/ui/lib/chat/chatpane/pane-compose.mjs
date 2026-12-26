@@ -131,6 +131,7 @@ export function usePaneCompose({
     })
     const checkShown = () => { void checkTop(); void checkEmpty() }
     onMounted(() => nextTick(checkEmpty))
+    watch(() => props.friend?.historyFailed, (failed, was) => { if (was && !failed && olderFailed.value && !props.log.length) older[props.friend.id] = undefined })
     watch(() => props.friend?.id, () => { armed = true; scrollDown(); nextTick(checkShown) }, { flush: 'sync' })
     let usingTerm = false
     const onTermUsed = () => { usingTerm = true }
