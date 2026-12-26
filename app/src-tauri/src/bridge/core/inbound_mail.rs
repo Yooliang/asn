@@ -200,6 +200,9 @@ impl Core {
         self.persist();
         let body = attach::notes_for(&mail::escape_body(&m.body), &m.attachments, self.cfg.attach_cmd.as_deref());
         let pre_engine = if self.is_respond(Some(&to)) { "respond".to_string() } else { self.engine_of(Some(&to)) };
+        if let Some(line) = self.status_nudge_note(&to, m.trust == "owner").await {
+            note = if note.is_empty() { line.to_string() } else { format!("{note}\n{line}") };
+        }
         let pre_body = format!("{}\n{}{}{}", mail_head(&m, &self.engine_label_of(Some(&to))), mail::insert_await_line(mail::preamble_late_kind(&m, &pre_engine, late, self.held_auth.contains(&m.id), self.window_has_plugin(Some(&to))), await_at), if resend_note.is_empty() { String::new() } else { format!("{resend_note}\n") }, if note.is_empty() { String::new() } else { format!("{note}\n") });
         let text = self.with_path_line(format!("{pre_body}{body}"), Some(&to));
         let mut typed = false;
