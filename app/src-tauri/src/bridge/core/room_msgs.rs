@@ -130,11 +130,13 @@ impl Core {
                 return self.hold_room_msg(room, member, msg, w, delay);
             }
         }
-        // 收發室 worker 一輪只交一封：這一輪還沒結束就先留著（游標不前進，下一次拉信再來，順序不變）
         let w = self.member_target("room", member);
         let target = if w.is_empty() { self.unaddressed_window().unwrap_or_default() } else { w };
         let to = self.partner_at(&target);
         if !target.is_empty() && self.via_worker(to.as_ref()) && !self.is_respond(to.as_ref()) && self.fwd_busy(&format!("room #{}", json_u64(msg.get("seq")))) {
+            return false;
+        }
+        if self.respond_paused(to.as_ref()) {
             return false;
         }
         self.deliver_room_msg(room, member, msg, 0, &[]).await
@@ -367,6 +369,7 @@ impl Core {
             Err(e) => {
                 self.remove(&id);
                 self.log.line(&format!("cannot hand room={room_id} #{seq}: {e} (cursor not advanced)"));
+                self.room_worker_down(to.as_ref(), &room_ref, &DisplayName::new(&target)).await;
                 false
             }
         }

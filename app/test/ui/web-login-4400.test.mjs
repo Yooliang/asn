@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { webcrypto } from 'node:crypto'
-import { createWebLogin, SIGNED_OUT_NOTICE, LOGIN_FAILED_TEXT } from '../../ui/lib/web/web-login.mjs'
+import { createWebLogin, SIGNED_OUT_NOTICE, LOGIN_FAILED_TEXT, WEB_FULL_NOTICE } from '../../ui/lib/web/web-login.mjs'
 import { createWebSession } from '../../ui/lib/web/web-session.mjs'
-import { createBackend } from '../../ui/lib/web/web-backend.mjs'
+import { createBackend, WEB_FULL_CODE } from '../../ui/lib/web/web-backend.mjs'
 import { createWebHost } from '../../ui/lib/web/web-host.mjs'
 import { createCredentialStore, IDLE_MAX_MS } from '../../ui/lib/account/browser-credential.mjs'
 import { BROWSER_LOGIN_STASH, LOGIN_CANNOT_STORE } from '../../ui/lib/account/browser-login.mjs'
@@ -25,7 +26,7 @@ function rig({ search = '', fetchFn = async () => ({ status: 200, json: async ()
   const state = { search, assigned: [], cleaned: 0 }
   const page = { session: sess, search: () => state.search, origin: () => 'https://app.example.test', pathname: () => '/pages/list/list.html', assign: u => state.assigned.push(u), clean: () => { state.cleaned += 1; state.search = '' } }
   const hooks = {}
-  const backend = createBackend({ base: BASE, session, fetchFn: async (u, i) => { calls.push(u); return (backendFetch ?? (async () => ({ ok: true, status: 200, text: async () => '{}', json: async () => ({}) })))(u, i) }, log: () => {}, prepare: () => hooks.login?.prepare(), onSignedOut: () => hooks.login?.expireFromBackend() })
+  const backend = createBackend({ base: BASE, session, fetchFn: async (u, i) => { calls.push(u); return (backendFetch ?? (async () => ({ ok: true, status: 200, text: async () => '{}', json: async () => ({}) })))(u, i) }, log: () => {}, prepare: () => hooks.login?.prepare(), onSignedOut: code => hooks.login?.expireFromBackend(code) })
   const login = createWebLogin({ session, store, base: BASE, anon: 'anon', fetchFn: (u, i) => fetchFn(u, i), page, backend, locks: mutex(), now: k.now, timers: noTimers, log: () => {} })
   hooks.login = login
   return { login, session, store, state, page, backend, k, local, sess, calls }
@@ -89,6 +90,26 @@ test('#4400 任何請求回 401：清掉本機登入與憑證、狀態說明「�
   assert.equal(r.store.load(), null)
   assert.equal(r.local.has('asnBrowserCredential'), false)
   assert.deepEqual(r.login.status(), { signed_in: false, email: '', reason: SIGNED_OUT_NOTICE, failure: '' })
+})
+
+test('#7942 同一帳號登入太多個瀏覽器：回到登入畫面、說要先登出哪裡；一般的太頻繁不登出', async () => {
+  const held = { access: 'AT', refresh: 'RT', expiresAt: 1000 + 3600 * 1000 }
+  const answer = error => async () => ({ ok: false, status: 429, json: async () => ({ error }) })
+  const full = rig({ backendFetch: answer(WEB_FULL_CODE) })
+  full.store.save(held)
+  await full.login.boot()
+  await assert.rejects(() => full.backend.call('whoami'))
+  assert.deepEqual(full.login.status(), { signed_in: false, email: '', reason: WEB_FULL_NOTICE, failure: '' })
+  const dir = new URL('../../../supabase/migrations/', import.meta.url)
+  const caps = fs.readdirSync(dir).sort().flatMap(f => [...fs.readFileSync(new URL(f, dir), 'utf8').matchAll(/kind = 'web'\) >= (\d+)/g)].map(m => m[1]))
+  assert.ok(caps.length > 0, '找得到後台的上限')
+  assert.ok(WEB_FULL_NOTICE.includes(`在 ${caps.at(-1)} 個瀏覽器`), '文案的數字跟後台一樣')
+  assert.match(fs.readFileSync(new URL('../../../supabase/functions/_shared/web_session.ts', import.meta.url), 'utf8'), new RegExp(`WEB_FULL = "${WEB_FULL_CODE}"`))
+  const busy = rig({ backendFetch: answer('rate_limited') })
+  busy.store.save(held)
+  await busy.login.boot()
+  await assert.rejects(() => busy.backend.call('list'), /太頻繁/)
+  assert.equal(busy.session.signedIn(), true)
 })
 
 test('#4400 被別的分頁登出或放超過期限：下一個請求前就發現，清掉並說明，不打後台', async () => {
