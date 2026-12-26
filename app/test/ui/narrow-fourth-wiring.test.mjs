@@ -72,7 +72,7 @@ test('#3183 接線：進對話收起來的內頁記著要回來，回名單時�
   assert.match(src, /showList: \(\) => \{ pane\.showList = true; void Promise\.resolve\(\)\.then\(\(\) => narrowBack\.whenSettled\(\)\)\.then\(\(\) => narrowFourth\.comeBack\(\)\) \}/)
   const v = fs.readFileSync(new URL('../../ui/pages/list/use-devices-voice.mjs', import.meta.url), 'utf8')
   assert.match(v, /if \(key !== FOURTH_SLOT\) narrowFourth\.forget\(\)/)
-  assert.match(v, /watch\(tab, t => \{\s*narrowFourth\.forget\(\)/)
+  assert.match(v, /watch\(tab, \(t, before\) => \{\s*if \(topOf\(t\) !== topOf\(before\)\) narrowFourth\.forget\(\)/, '名單更新時在同一個大分頁裡換設備頁籤，不算離開')
 })
 
 test('#4291 第 21 項：有新通知讓回看的是通知最新一則的時間，不看未讀數（#1430 名單重載時未讀數 0→N 不算新通知）', () => {
