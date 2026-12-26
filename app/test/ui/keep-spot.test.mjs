@@ -103,7 +103,7 @@ test('#7869 清新外觀電腦版，名單要捲的時候六個中文字的群�
   const px = v => (v.startsWith('var(') ? Number(new RegExp(`${v.slice(4, -1)}:(\\d+)px`).exec(kit)[1]) : parseFloat(v))
   const row = /\.buddy,:root\[data-skin="line"\] \.room-btn\{gap:([^;]+);padding:\S+ ([^}]+)\}/.exec(css)
   const face = /\.room-btn \.dp\.xs\{width:(\d+)px/.exec(css)[1], time = /\.room-btn:has\(> \.l-time\) > \.b-text[^}]*\{padding-right:(\d+)px/.exec(css)[1]
-  const letter = /\.b-nick\{font-size:(\d+)px/.exec(css)[1]
+  const letter = px(/\.shell:not\(\.narrow-frame\) \.list-pane \.b-nick\{font-size:([^;}]+)/.exec(css)[1])
   const list = 300 - 2 - 60 - 1 - 8
   assert.ok(list - 2 * px(row[2]) - px(row[1]) - face - time >= 6 * letter)
 })

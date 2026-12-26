@@ -168,6 +168,7 @@
 :root[data-skin="line"] .buddy .dp.xs::before,:root[data-skin="line"] .room-btn .dp.xs::before{width:14px;height:14px}
 :root[data-skin="line"] .room-av-wrap::after{transform:translate(5px,-5px)}
 :root[data-skin="line"] .b-nick{font-size:var(--fs-4);font-weight:600;color:var(--fg)}
+:root[data-skin="line"] .shell:not(.narrow-frame) .list-pane .b-nick{font-size:var(--fs-3)}
 :root[data-skin="line"] .buddy.offline .b-nick{color:var(--muted)}
 :root[data-skin="line"] .b-psm{font-size:var(--fs-2);color:var(--muted)}
 :root[data-skin="line"] .room-btn .b-line,:root[data-skin="line"] .buddy:has(> .room-av-wrap) .b-line{flex-wrap:wrap;height:20px;overflow:hidden}

@@ -69,8 +69,8 @@ test('#6990 line.css 寫死的字級只剩畫面規範五之二例外表上的�
   assert.deepEqual(problems(CSS), [])
 })
 
-test('#6990 line.css 字級變數恰 23 處、間距變數恰 67 處，換回寫死 px 就紅', () => {
-  assert.equal(tokenUses(CSS, 'fs'), 23)
+test('#6990 line.css 字級變數恰 24 處、間距變數恰 67 處，換回寫死 px 就紅', () => {
+  assert.equal(tokenUses(CSS, 'fs'), 24)
   assert.equal(tokenUses(CSS, 'sp'), 67)
   const fontPx = declarations(CSS).filter(d => d.prop === 'font-size' || d.prop === 'font').filter(d => pxOf(d.value).length).map(d => `${d.selectors[0]} ${d.value}`)
   assert.deepEqual(fontPx, [':root[data-skin="line"] .ad-new 600 10px/16px var(--font-ui)', ':root[data-skin="line"] .buddy .dp.xs>span 18px'])
