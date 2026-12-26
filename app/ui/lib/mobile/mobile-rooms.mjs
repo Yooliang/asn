@@ -28,7 +28,7 @@ import { KIND_BADGE, givenLabel, isAiMember, isGuestRoom, kindOf, memberPartners
 import { cutText } from '../core/value.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
 import { markdownPlainText } from '../chat/markdown.mjs'
-import { ROOM_EXCERPT_MAX, withoutQuote } from '../chat/reply-quote.mjs'
+import { roomExcerpt, withoutQuote } from '../chat/reply-quote.mjs'
 import { OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 
 const LAST_BODY_CUT = 120
@@ -108,7 +108,7 @@ export function wakeTags(info, offlineKeys = null) {
   if (!off.length && on.length < 2) return []
   return [...on, ...off].map(({ label, off: o, offline }) => ({ label, off: o, ...(offline ? { offline: true } : {}) }))
 }
-const replyOf = (r, labels) => (r && Number.isInteger(r.seq) ? { seq: r.seq, author: shownLabel(r.from_display_label, labels.get(r.from) || r.from_display_label || r.from_label) || '成員', excerpt: oneLine(r.excerpt, ROOM_EXCERPT_MAX), ...([...String(r.excerpt ?? '')].length >= ROOM_EXCERPT_MAX ? { cut: true } : {}) } : null)
+const replyOf = (r, labels) => (r && Number.isInteger(r.seq) ? { seq: r.seq, author: shownLabel(r.from_display_label, labels.get(r.from) || r.from_display_label || r.from_label) || '成員', ...roomExcerpt(r.excerpt) } : null)
 export function readInfo(e) {
   if (!e || !Number.isInteger(e.read_count) || !Number.isInteger(e.read_total) || e.read_total < 0) return null
   const names = a => (Array.isArray(a) ? a : []).map(givenLabel).filter(x => x && !/^x:/.test(x))

@@ -442,13 +442,13 @@ export function markdownPlainText(src, opts) {
   return plain ? plain + (more ? '…' : '') : text.replace(/\s+/g, ' ').trim()
 }
 
-const CODE_SPAN = /(?<!`)(`+)(?!`)([^]*?[^`])\1(?!`)/g
-const DASH_CELL = '\\s*:?-{2,}:?\\s*'
-const RULE_ROW = new RegExp(`(?<![-:])(?:\\|?${DASH_CELL}(?:\\|${DASH_CELL})+\\|?|\\|${DASH_CELL}\\||\\|(?::?-:?\\|){2,})`, 'g')
+const CODE_SPAN = /(^|[^`])((`+)[^`](?:[^]*?[^`])??\3)(?!`)/g
+const DASH_CELL = '\\s*(?::?-{2,}:?|:-:?|-:)\\s*'
+const RULE_ROW = new RegExp(`\\|?${DASH_CELL}(?:\\|${DASH_CELL})+\\|?|\\|${DASH_CELL}\\||\\|(?::?-:?\\|){2,}`, 'g')
 const RULE_ROW_CUT = /\|(?:\s?:?-|:?|\s?\|\s?:?)-[\s:|-]*$/
-const BAR = /(?<!\\)\|/g
+const BAR = /\\?\|/g
 const dropBars = (t, last = Infinity) => {
-  const at = [...t.matchAll(BAR)].map(m => m.index).slice(-last)
+  const at = [...t.matchAll(BAR)].filter(m => m[0] === '|').map(m => m.index).slice(-last)
   return t.replace(BAR, (bar, i) => (at.includes(i) ? ' ' : bar))
 }
 function flatTables(t, cut) {
@@ -463,7 +463,7 @@ export function flatMarkdownText(src, { ai, cut = false } = {}) {
   const text = cutText(more ? raw.slice(0, -1) : raw, PLAIN_SOURCE).trim(), half = cut || more || raw.length > PLAIN_SOURCE
   const codes = []
   const hide = code => `\0${codes.push(code) - 1}\0`
-  let t = text.replaceAll('\0', '').replace(CODE_SPAN, hide)
+  let t = text.replaceAll('\0', '').replace(CODE_SPAN, (all, before, code) => before + hide(code))
   if (half) t = t.replace(/`+$/, '').replace(/(`+)([^`]*)$/, (all, tick, rest) => hide(`${tick}${rest.trim()}${tick}`))
   t = flatTables(t.replace(/(^|\s)(?:#{1,6}|\*{3,})(?=\s)/g, '$1'), half)
   if (half) t = t.replace(/(^|\s)#{1,6}$/, '')

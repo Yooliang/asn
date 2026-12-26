@@ -3,8 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { markdownPlainText } from '../../app/ui/lib/chat/markdown.mjs'
-import { composeReply, quoteShown, replyTarget, splitQuote } from '../../app/ui/lib/chat/reply-quote.mjs'
-import { roomLog } from '../../app/ui/lib/mobile/mobile-rooms.mjs'
+import { composeReply, quoteShown, replyTarget, roomExcerpt, splitQuote } from '../../app/ui/lib/chat/reply-quote.mjs'
 
 const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
@@ -58,10 +57,7 @@ const hideCode = (shown, body) => codeOnly(body).reduce((t, c) => {
   const half = Array.from({ length: c.length }, (_, k) => c.slice(0, c.length - k).trim()).find(x => t.endsWith(x))
   return (half ? t.slice(0, -half.length) : t).replaceAll(c, '')
 }, shown.replace(/…$/, ''))
-const asked = (body, q) => roomLog([
-  { seq: 1, from: 'x:1', from_kind: 'ai', body, at: '2026-12-26T00:00:00Z', reply_to: null },
-  { seq: 2, from: 'x:2', from_kind: 'ai', body: '收到', at: '2026-12-26T00:01:00Z', reply_to: { ...q, seq: 1 } },
-], [], [])
+const asked = (body, q) => [{ k: 'them', seq: 1, text: body }, { k: 'them', seq: 2, text: '收到', reply: { seq: 1, ...roomExcerpt(q.excerpt) } }]
 
 test('#7796 實跑：後台真的切出來的 80 字摘要，2000 則隨機有排版的訊息，引用列都不露符號', { skip }, async () => {
   const bodies = Array.from({ length: 2000 }, message)

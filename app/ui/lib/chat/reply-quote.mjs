@@ -1,10 +1,11 @@
 import { LABEL_HIDDEN_MARKS, PARTNER_NAME_MAX } from '../partner/partner-name.mjs'
 import { FILE_LABEL, PHOTO_LABEL, photoLines } from '../photo/photo.mjs'
+import { cutText } from '../core/value.mjs'
 import { flatMarkdownText, markdownPlainText } from './markdown.mjs'
 
 export const QUOTE_PREFIX = '↩ 回覆 '
 export const EXCERPT_MAX = 40
-export const ROOM_EXCERPT_MAX = 80
+const ROOM_EXCERPT_MAX = 80
 const QUOTE_RE = new RegExp(`^↩ 回覆 ([^：\\n]{1,${PARTNER_NAME_MAX}})：([^\\n]*)(?:\\n|$)`)
 
 export function splitQuote(text) {
@@ -27,6 +28,8 @@ const cutLine = (t, n) => {
   return chars.length <= n || (chars.length === n + 1 && t.endsWith('…')) ? t : `${chars.slice(0, n).join('')}…`
 }
 export const excerptOf = (text, n = EXCERPT_MAX) => cutLine(oneLine(splitQuote(text).body), n)
+
+export const roomExcerpt = raw => ({ excerpt: cutText(oneLine(raw), ROOM_EXCERPT_MAX), ...([...String(raw ?? '')].length >= ROOM_EXCERPT_MAX ? { cut: true } : {}) })
 
 export const quotable = m => (splitQuote(m?.text).body.trim() ? m.text : photoLines(m?.photos))
 
