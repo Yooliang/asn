@@ -8,7 +8,7 @@ import { NEED_NAME_TEXT, STALE_CODE, UNKNOWN_KIND_TEXT, approveLabel, confirmLin
 
 export const DOWNLOAD_URL = 'https://www.myasn.app'
 export const INSTALL_COMMAND = 'curl -fsSL https://www.myasn.app/install.sh | sh'
-export const PASSWORD_PASTE = `請閱讀並照著做：${CLOUD_SKILL_URL}\nASN 後端網址：${RELAY_URL}\n連線密碼我會設在環境變數 ${KEY_ENV}，不要印出或寫進任何檔案。`
+export const PASSWORD_PASTE = `請閱讀並照著做：${CLOUD_SKILL_URL}\nASN 後端網址：${RELAY_URL}\n連線密碼我會設在環境變數 ${KEY_ENV}，或存成平台的網路密鑰、由平台代帶（文件第 1.2 節）。不要印出或寫進任何檔案。`
 export const CLIP_CLEAR_MS = 60_000
 
 const SAFETY = '設備碼 10 分鐘內有效、只能用一次。只輸入你剛剛自己申請拿到的設備碼，別人傳給你的不要輸入。'

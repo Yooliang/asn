@@ -39,7 +39,7 @@ pub fn clean_name(raw: &str) -> Option<String> {
 
 pub fn invite_text(skill_url: &str, id: &str, relay_url: &str, name: &str) -> String {
     format!(
-        "請閱讀並照著做：{skill_url}\n你的節點代號：{id}\nASN 後端網址：{relay_url}\n你在好友名單上的名字：{name}\n金鑰由人設在平台：秘密環境變數 ASN_RELAY_KEY，或平台的網路密鑰（由平台在標頭 x-relay-key 代帶，你這邊沒有這個環境變數）。不論哪一種都不要嘗試讀出、印出或寫進任何檔案。\n照說明建立收信、寄信、看門與開機自動啟動，完成後回報我。"
+        "請閱讀並照著做：{skill_url}\n你的節點代號：{id}\nASN 後端網址：{relay_url}\n你在好友名單上的名字：{name}\n金鑰由人設在平台：秘密環境變數 ASN_RELAY_KEY，或平台的網路密鑰（由平台在標頭 x-relay-key 代帶，你這邊沒有這個環境變數，照文件第 1.2 節在 relay.env 寫 ASN_RELAY_KEY_BY_PLATFORM=1）。不論哪一種都不要嘗試讀出、印出或寫進任何檔案。\n照說明建立收信、寄信、看門與開機自動啟動，完成後回報我。"
     )
 }
 
@@ -387,7 +387,7 @@ mod tests {
     #[test]
     fn 給代理的說明只有公開資訊_沒有金鑰() {
         let t = invite_text(SKILL_URL, "t5-abcd1234", "https://x.supabase.co/functions/v1/relay", "小真");
-        for w in [SKILL_URL, "t5-abcd1234", "https://x.supabase.co/functions/v1/relay", "小真", "ASN_RELAY_KEY", "網路密鑰", "x-relay-key"] {
+        for w in [SKILL_URL, "t5-abcd1234", "https://x.supabase.co/functions/v1/relay", "小真", "ASN_RELAY_KEY", "網路密鑰", "x-relay-key", "ASN_RELAY_KEY_BY_PLATFORM=1"] {
             assert!(t.contains(w), "少了 {w}");
         }
         assert!(t.contains("不要嘗試讀出、印出或寫進任何檔案"));
