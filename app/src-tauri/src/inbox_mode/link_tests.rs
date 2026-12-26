@@ -316,10 +316,29 @@ fn _6217_兩種模式都接上連線層_關閉時一起收掉() {
     let src = crate::settings::src_scan::prod_source(include_str!("../headless.rs")).replace("\r\n", "\n");
     let (normal, inbox) = src.split_once("fn run_inbox(").expect("有收件匣模式");
     let at = |text: &str, needle: &str| text.find(needle).unwrap_or_else(|| panic!("少了 {needle}"));
-    assert!(at(normal, "crate::bridge::start_with(cfg, relay.clone(), anon_url, launch)") < at(normal, "crate::link_run::start(relay.clone(), &work_dir, |_| {})"), "橋先聽，再連線");
+    assert!(at(normal, "crate::bridge::start_with(cfg, relay.clone(), anon_url, launch)") < at(normal, "crate::link_run::start_logged(relay.clone(), &work_dir, Default::default(), Arc::new({ let log = acct_log.clone(); move |l| log.line(l) }))"), "橋先聽，再連線");
+    assert!(at(normal, "BridgeLog::new(Some(work_dir.join(\"bridge.log\")))") < at(normal, "crate::link_run::start_logged("), "連線的狀況記在 bridge.log");
     assert!(normal.contains("link.into_iter().for_each(|l| l.abort());"));
     assert!(at(inbox, "inbox_mode::link::start_link(relay.clone(), &work_dir, cfg.inflow.clone(), log.clone())") < at(inbox, "inbox_mode::run_loop("));
     assert!(inbox.contains("[bell, link].into_iter().flatten()"));
+}
+
+#[tokio::test]
+async fn _6187_一般模式的連線狀況寫進_bridge_log_旗標關著不寫() {
+    let start = |on: bool| {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("settings.json"), json!({"version": 1, "link_enabled": on}).to_string()).unwrap();
+        let file = dir.path().join("bridge.log");
+        let log = BridgeLog::new(Some(file.clone()));
+        let relay = Arc::new(Relay::new("http://127.0.0.1:1".into(), "fake-test-key".into(), "T".into(), "T".into()));
+        let task = crate::link_run::start_logged(relay, dir.path(), pace(), Arc::new(move |l| log.line(l)));
+        (dir, file, task)
+    };
+    let (_dir, file, task) = start(true);
+    until("連不上要記一行", || std::fs::read_to_string(&file).is_ok_and(|t| t.contains("即時連線暫時不通"))).await;
+    task.expect("旗標開了就啟動").abort();
+    let (_dir, file, task) = start(false);
+    assert!(task.is_none() && !file.exists());
 }
 
 #[tokio::test]
