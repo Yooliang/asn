@@ -69,3 +69,14 @@ test('檔頭還是舊的整數版次時照舊讀：線上還沒換新文件的�
   assert.equal('asn' in info, false)
   assert.throws(() => skillVersionInfo('---\nname: x\n---\n'))
 })
+
+test('#6219 每週重讀能讓舊版代理升級：舊版記下的版本都比現在小；主版號沒變但連線層改了，雜湊會不同，文件叫代理兩個都比', () => {
+  const { md, versionJson } = buildAll()
+  const now = JSON.parse(versionJson)
+  for (const old of [29, ...['0.3.52', '0.3.53', '0.4.13'].map(encodeAsnVersion)]) assert.ok(now.version > old, String(old))
+  const next = skillVersionInfo(md.replace(/^export const LINK_VERSION = (\d+)$/m, (_, v) => `export const LINK_VERSION = ${Number(v) + 1}`))
+  assert.equal(next.version, now.version)
+  assert.notEqual(next.sha256, now.sha256)
+  assert.match(md, /每週重新讀一次這個網址/)
+  assert.match(md, /`version`（整數）比你手上記的大，或 `version` 一樣但 `sha256` 和你記的不同/)
+})
