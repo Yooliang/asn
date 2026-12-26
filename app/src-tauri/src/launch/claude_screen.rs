@@ -752,6 +752,7 @@ mod startup_ask;
 #[cfg(test)]
 mod startup_ask_tests;
 use self::startup_ask::{startup_ask, startup_kind};
+pub(in crate::launch) use self::startup_ask::hidden_key_line;
 mod plan;
 #[cfg(test)]
 mod plan_tests;

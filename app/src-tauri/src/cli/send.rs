@@ -1,13 +1,3 @@
-//! `asn send`：本機 Claude 視窗主動寄信給仲介成員／群組，不經收發室、不經任何模型。
-//!   asn send --to PC1 --body "內文" --reply|--no-reply [--reply-to <信件id>]
-//!   asn send --to W/W-政策 --body-file msg.txt --no-reply
-//!   asn send --room <群組id> --body "內文"
-//!   asn send --to PC1 --file 報告.pdf --file 截圖.webp --body "說明" --no-reply
-//! 寄給成員／視窗（含回信）一定要明說要不要回信；結果以 expects_reply 欄位送給後端，不往內文加任何標記。
-//! 寄件視窗名不能自填：沿父行程鏈找 ~/.claude/sessions 登記的 claude 程序（備援 CLAUDE_CODE_MESSAGING_SOCKET）。
-//! 輸出 `sent id=…`（或 `posted room=… seq=…`）；錯誤印到 stderr，結束碼：1 用法／內容、2 認不出呼叫者、4 後端錯誤、
-//! 5 信已寄出但有附件沒附上（#1205；stderr 說明缺哪幾個，不要重寄整封信，只再寄缺的附件）。
-//! 寄成功後在 ~/.asn/machine-<節點>/ 留記號給橋：`replied/<信件id>`（直接回信）、`sent/<sha1>`（曾寄給某節點／視窗）。
 use super::caller::{backend, find_caller, identity, relay, whoami};
 use super::env::Env;
 use super::upload::{attachment_text, prepare_files, tall_image_hint, upload_items, EXIT_ATTACH_MISSING, MAX_FILES};
@@ -20,20 +10,15 @@ use super::unsure::{mark_name, no_answer, Unsure, MAYBE_POSTED, MAYBE_SENT};
 
 const MAX_BODY: usize = 20000;
 
-/// 內文 @ 了但對不到任何群組成員時要印的提醒（room_post 的回應帶 unmatched: [名字]）。舊後台沒有這欄就不印；結束碼仍是 0
 pub(super) fn unmatched_note(r: &Value) -> Option<String> {
-    let names: Vec<&str> = r
-        .get("unmatched")
-        .and_then(Value::as_array)?
-        .iter()
-        .filter_map(Value::as_str)
-        .map(str::trim)
-        .filter(|n| !n.is_empty())
-        .collect();
-    if names.is_empty() {
-        return None;
-    }
-    Some(format!("提醒：{} 不在這個群組，這則沒有點到他，也不會交給別人。要找他請私訊，或請主持人把他加進群組。", names.join("、")))
+    Some(format!("提醒：{} 不在這個群組，這則沒有點到他，也不會交給別人。要找他請私訊，或請主持人把他加進群組。", names_in(r, "unmatched")?))
+}
+pub(super) fn over_limit_note(r: &Value) -> Option<String> {
+    Some(format!("提醒：一則最多點名 8 位，{} 沒有點到。請再傳一則點他們。", names_in(r, "over_limit")?))
+}
+fn names_in(r: &Value, key: &str) -> Option<String> {
+    let names: Vec<&str> = r.get(key).and_then(Value::as_array)?.iter().filter_map(Value::as_str).map(str::trim).filter(|n| !n.is_empty()).collect();
+    (!names.is_empty()).then(|| names.join("、"))
 }
 pub(super) fn quota_note(r: &Value) -> Option<String> {
     let q = r.get("recipient_quota")?;
@@ -48,13 +33,13 @@ pub(super) fn quota_note(r: &Value) -> Option<String> {
 }
 const USAGE: &str = "用法：
   asn send --to <成員代號 | 節點/視窗名> --body \"<內文>\" (--reply | --no-reply) [--reply-to <信件id>]
-  asn send --room <群組id> --body \"<內文>\"
+  asn send --room <群組id|群組名> --body \"<內文>\"
   --reply | --no-reply  寄給成員／視窗（含回信 --reply-to）時二選一、一定要給，兩個不能同時給：
                      --reply＝我在等對方回信（ASN 10 分鐘沒收到回覆會提醒）；--no-reply＝只是告知，不用回、不會提醒。
                      結果以欄位送給後端，不會在內文加標記。--room 群組本來就不計時，給了會忽略（印一行說明）。
   --body-file <檔>   內文從檔案讀；--body -  內文從 stdin 讀
   --file <路徑>      附件，可重複，一封至多 {MAX_FILES} 個（--to、--room 都能用；內文可省略，只有附件時內文就是附件清單）。
-                     照片只收已是 webp 的（5 MB；本程式不轉檔，png／jpg 請先轉 webp，或用 ASN 電腦版寄）；
+                     照片收 png、jpg、webp（png、jpg 會自動轉成 webp、太大會縮小；webp 原檔寄出，至多 5 MB）；
                      一般檔案收 pdf、txt、md、json、csv、zip、docx、xlsx、pptx（25 MB），可執行檔、腳本一律擋。
                      檢查全在本機先做，任何一個不合格或上傳失敗都不寄信。收的人用 asn attach --id <編號> 下載。
   --whoami           不寄信，印出父行程鏈、session 對照、節點判定（除錯用）
@@ -145,16 +130,26 @@ pub fn mark_sent(work_dir: &Path, from: &str, to_node: &str, to_agent: &str, now
     }
 }
 
-fn body_from_file(f: &str) -> R<String> {
-    let raw = std::fs::read(f).map_err(|e| Fail::new(1, format!("讀不到 --body-file {f}：{e}")))?;
-    let text = String::from_utf8(raw).map_err(|_| Fail::new(1, format!("--body-file {f} 不是 UTF-8 文字檔，請另存成 UTF-8 再寄")))?;
-    Ok(text.strip_prefix('\u{feff}').map(String::from).unwrap_or(text))
-}
-
-fn read_stdin(io: &mut Io) -> String {
+fn read_stdin(io: &mut Io) -> R<String> {
     let mut buf = vec![];
     let _ = io.stdin.read_to_end(&mut buf);
-    String::from_utf8_lossy(&buf).to_string()
+    super::text_in::text_of(&buf)
+}
+
+async fn post_room(rl: &crate::relay::Relay, node: &str, me: &super::caller::Caller, want: &str, mut b: Value, unsent: impl Fn(String) -> Fail) -> R<(String, Value)> {
+    let want = want.trim();
+    if crate::relay::valid_room_id(want) {
+        b["room"] = json!(want);
+        match rl.api("room_post", Some(b.clone())).await {
+            Ok(r) => return Ok((want.to_string(), r)),
+            Err(e) if e.contains("not_member") => {}
+            Err(e) => return Err(unsent(e)),
+        }
+    }
+    let room = super::room::my_room_id(rl, &format!("{node}~{}", me.name), me, want).await?;
+    b["room"] = json!(room);
+    let r = rl.api("room_post", Some(b)).await.map_err(unsent)?;
+    Ok((room, r))
 }
 
 fn explain(e: String, more: &str) -> Fail {
@@ -178,8 +173,8 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     }
     let (expects_reply, note) = resolve_reply_flag(a.reply, a.no_reply, a.room.is_some())?;
     let mut body = match (&a.body_file, &a.body) {
-        (Some(f), _) => body_from_file(f)?,
-        (None, Some(b)) if b == "-" => read_stdin(io),
+        (Some(f), _) => super::text_in::text_file(f)?,
+        (None, Some(b)) if b == "-" => read_stdin(io)?,
         (None, Some(b)) => b.clone(),
         (None, None) => String::new(),
     };
@@ -238,16 +233,16 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     };
     let names: Vec<String> = items.iter().map(|i| i.name.clone()).collect();
     let lack: Option<String>;
-    if let Some(room) = &a.room {
-        let mut b = json!({ "room": room, "body": body, "from_agent": me.name, "client_id": again.client_id });
+    if let Some(want) = &a.room {
+        let mut b = json!({ "body": body, "from_agent": me.name, "client_id": again.client_id });
         if let Some(ids) = &attachment_ids {
             b["attachment_ids"] = json!(ids);
         }
-        let r = rl.api("room_post", Some(b)).await.map_err(&unsent)?;
+        let (room, r) = post_room(&rl, &id.node, &me, want, b, &unsent).await?;
         again.done();
         let seq = r.get("seq").and_then(Value::as_i64).map(|s| format!(" seq={s}")).unwrap_or_default();
         io.outln(&format!("posted room={room}{seq} from={}/{}", id.node, me.name));
-        if let Some(n) = unmatched_note(&r) {
+        for n in [unmatched_note(&r), over_limit_note(&r)].into_iter().flatten() {
             io.outln(&n);
         }
         lack = room_missing_message(&missing_attachment_names(&names, attachment_ids.as_deref().unwrap_or(&[]), &r));
