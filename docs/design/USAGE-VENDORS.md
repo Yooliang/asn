@@ -51,4 +51,4 @@
 - Gemini（agy）的視窗用量後端來源：對話記錄或事件裡有沒有，要查證後接進名單回報（`context_pct` 等三欄與 `usage`），畫面不用再改。Codex 內容用量已接（rollout `token_count`）、pi 內容用量已接（擴充 `getContextUsage()` 進登記檔）、ACP 內容用量已接（`usage_update`）；三家的百分比都用 `bridge/roster.rs` 的 `usage_pct` 四捨五入。Gemini 背景工作者的 stream-json `result` 只有 `usage.input_tokens`、沒有上限，語意未查證前不接；狀態列的 `context_window` 只有互動 agy 視窗有、且不帶視窗對應。
 - Grok（非 ACP）、MiniMax 只有帳號額度、沒有視窗用量來源的證據；查證前不假裝有。
 - 沒有壓縮概念的廠牌，壓縮區要消失或改名、不放空欄位（#2760 的寫法）：前端照鍵判斷（原始用量沒帶 `compact`／`compact_limit` 就不畫壓縮區），後台由 `relay.usage_field_allow` 放行欄位（#5535），Codex、pi 已不送這兩個鍵。接其他廠牌時在表上加那家放行的欄位。
-- `usage_targets` 目前巡 Claude、Codex 與 pi；其他廠牌接上時，巡檢清單要跟著擴，測試要證明那家的視窗也會被巡到。
+- `usage_targets` 目前巡 Claude、Codex 與 pi，清單是 `bridge/core/usage_tick.rs` 的 `USAGE_VENDORS`（一家一列：引擎名、巡不巡、有沒有自動交接；`acp` 這一列寫明沒有累積來源、不巡）。其他廠牌接上時改這張表，測試要證明那家的視窗也會被巡到。
