@@ -139,6 +139,7 @@
 
 .pane.panel-pane{display:block;overflow-y:auto;padding:var(--sp-3) var(--sp-4)}
 .panel-pane .list.settings{flex:none;overflow:visible;padding:0}
+.panel-pane > .panel-set:has(> .m-card-av) > :not(.panel-h){box-sizing:border-box;align-self:center;width:calc(100% - var(--sp-5));max-width:calc(var(--sp-5)*33)}
 .panel-pane > .guide-article{padding:0}
 .panel-h{margin:0 0 var(--sp-3);font-size:var(--fs-4)}
 :root:not([data-skin="modern"]):not([data-skin="line"]) .panel-h-tabbed{display:none}

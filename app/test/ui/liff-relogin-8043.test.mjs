@@ -1,9 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { LIFF_AGAIN_REASON, LIFF_TEXT, LIFF_TRIP_MS, createLiffLogin } from '../../ui/lib/liff/liff-login.mjs'
+import { LIFF_AGAIN_REASON, LIFF_TEXT, LIFF_TRIP_KEY, LIFF_TRIP_MS, createLiffLogin } from '../../ui/lib/liff/liff-login.mjs'
 import { LiffApp, createLiffApp } from '../../ui/lib/liff/liff-app.mjs'
 import { createLiffHost } from '../../ui/lib/liff/liff-host.mjs'
 import { mountLiff } from '../../ui/lib/liff/liff-boot.mjs'
+import { createLiffShare } from '../../ui/lib/liff/liff-share.mjs'
+import { browserLocks } from '../helpers/browser-locks.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 
 const AGAIN = '重新登入'
@@ -280,4 +282,83 @@ test('#8043 從 LINE 回來時斷線：畫面只有「重試」；按了重新�
     n.find('button').click()
     assert.equal(w.line, 2)
   } finally { n.unmount() }
+})
+
+function twoWindows() {
+  const b = { at: START, kept: null, verifier: 0, codes: 0, logins: 0, live: '', name: `${process.pid}-${Math.random()}` }
+  const locks = browserLocks()
+  const makeChannel = name => { const c = new BroadcastChannel(`${b.name}/${name}`); c.unref(); return c }
+  const idToken = () => `${btoa('{}')}.${btoa(JSON.stringify({ sub: 'Uabc', n: b.codes }))}.s`
+  b.open = () => {
+    const w = { line: 0, code: 0, away: false, trips: shelf() }
+    let token = ''
+    const session = { deviceId: () => 'D', setToken: t => { token = t }, clearToken: () => { token = '' }, signedIn: () => token !== '', token: () => token }
+    const sdk = {
+      init: async () => {
+        if (b.kept && b.kept.accessEnds <= b.at) b.kept = null
+        const { code } = w
+        w.code = 0
+        if (b.kept || !code || !b.verifier) return
+        const mine = code === b.verifier
+        b.verifier = 0
+        if (!mine) throw sdkError('INIT_FAILED', 'code_verifier does not match')
+        b.kept = { accessEnds: b.at + 12 * HOUR, exp: Math.floor((b.at + HOUR) / 1000), id: idToken() }
+      },
+      isLoggedIn: () => b.kept !== null,
+      isInClient: () => false,
+      logout: () => { b.kept = null; b.verifier = 0 },
+      login: () => { w.line += 1; w.code = b.verifier = b.codes += 1; w.away = true },
+      getIDToken: () => b.kept?.id ?? null,
+      getDecodedIDToken: () => b.kept,
+    }
+    w.load = () => {
+      token = ''
+      w.away = false
+      w.login = createLiffLogin({
+        sdk, liffId: 'x', base: 'https://relay.example.test', session, trips: w.trips, now: () => b.at, here: () => 'https://line.example.test/', reload: () => { w.away = true }, log: () => {},
+        fetchFn: async () => ({ ok: true, status: 200, json: async () => ({ access_token: b.live = `T${b.logins += 1}` }) }),
+        share: createLiffShare({ locks, makeChannel, setTimer: (fn, ms) => setTimeout(fn, ms / 10), log: () => {} }),
+      })
+      return w.login.boot()
+    }
+    return w
+  }
+  b.calm = async (windows, outs) => {
+    const got = await Promise.all(outs)
+    for (let i = 0; i < 20 && windows.some(w => w.away); i++) {
+      b.at += 5_000
+      await Promise.all(windows.map(async (w, n) => { if (w.away) got[n] = await w.load() }))
+    }
+    return got.map(x => (x.ok ? 'ok' : x.reason))
+  }
+  return b
+}
+
+test('#8043 兩個視窗同時到期：各去 LINE 最多一次，不會輪流把對方登出一直跳；沒接上的按「重新登入」就好', async () => {
+  for (const [hours, how] of [[2, 'load'], [13, 'load'], [2, 'renew'], [13, 'renew']]) {
+    const b = twoWindows()
+    const windows = [b.open(), b.open()]
+    await b.calm(windows, [windows[0].load()])
+    await b.calm(windows, [Promise.resolve({ ok: true }), windows[1].load()])
+    for (const w of windows) w.line = 0
+    b.at += hours * HOUR
+    const got = await b.calm(windows, windows.map(w => (how === 'load' ? w.load() : w.login.renew())))
+    const why = `${hours} ${how} ${got}`
+    assert.ok(windows.every(w => w.line <= 1 && !w.away), why)
+    assert.ok(got.every(x => x === 'ok' || x === LIFF_AGAIN_REASON), why)
+    for (const [n, w] of windows.entries()) {
+      if (got[n] === 'ok') continue
+      assert.deepEqual(await b.calm(windows, windows.map((_, i) => (i === n ? w.login.again() : { ok: true }))), ['ok', 'ok'], why)
+      assert.equal(w.line, 2, why)
+    }
+  }
+})
+
+test('#8043 去過 LINE 回來，拿到別的視窗的登入也算成功：下次到期照樣自己去', async () => {
+  const b = twoWindows()
+  const [x, y] = [b.open(), b.open()]
+  await b.calm([x], [x.load()])
+  y.trips.setItem(LIFF_TRIP_KEY, String(b.at))
+  b.at += 5_000
+  assert.deepEqual([await y.load(), y.line, y.trips.getItem(LIFF_TRIP_KEY)], [{ ok: true, shared: true }, 0, ''])
 })
