@@ -1,11 +1,6 @@
-// 冒煙探測「工作管理員納入管理檢查」（probe.tmAdopt，#1557）。test/smoke/probes/ 底下的檔案由 smoke-registry.mjs 自動收集（#1540）
-// 「把這台電腦上開著的終端納入管理」從夥伴選單搬到「設定 → 設備 → 這台電腦 → 工作管理員」：
-// 自己開的那兩列（自己開的 Claude 視窗、自己開的前景 pi）有「納入管理」，ASN 開的、終端服務、ASN 本體沒有；
-// 真點擊「納入管理」打開跟以前同一個接手清單（列出候選窗格、按鈕是「接手」）。接著名單右鍵沒有「納入管理」
 import { AT_JS, DV_SELF_JS, DV_TASKS_ENTRY_JS, NO_SELF_ROW_GUARD_JS, NO_TM_ENTRY_GUARD_JS, OK_CATCH_END_JS, SLEEP_JS, TM_NODES_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 
-// 接手清單的候選窗格（假的；只拿來確認清單真的打開、內容照舊）
-export const TM_ADOPT_CANDIDATES = [{ pid: 9100, pane_id: 3, started_ms: 1763000000000, profile: 'claude', tab_title: 'demo', cwd_raw: 'D:\\work', cwd_authorized: true, version_verified: true, version_note: '', already_adopted: false }]
+export const TM_ADOPT_CANDIDATES = [{ pid: 9100, pane_id: 3, started_ms: 1763000000000, profile: 'claude', tab_title: 'demo', cwd_raw: 'D:\\work', cwd_authorized: true, version_verified: true, version_note: '', already_adopted: false, term_id: '' }, { pid: 9100, pane_id: 4, started_ms: 1763000000000, profile: 'codex', tab_title: 'demo 2', cwd_raw: 'D:\\work', cwd_authorized: true, version_verified: true, version_note: '', already_adopted: true, term_id: '7' }]
 
 export const tmAdoptProbeSource = () => `(async () => {
   try {
@@ -50,6 +45,7 @@ export const tmAdoptProbeSource = () => `(async () => {
   if (!dlg) return { ok: false, why: '按了「納入管理」沒有打開接手清單' };
   const pick = await waitFor(() => [...dlg.querySelectorAll('button')].find(x => vis(x) && x.textContent.trim() === '接手'));
   if (!pick) return { ok: false, why: '接手清單沒有列出候選窗格（應該有一個「接手」）' };
+  if (![...dlg.querySelectorAll('button')].some(x => vis(x) && x.textContent.trim() === '解除接手')) return { ok: false, why: '已經接手的窗格沒有「解除接手」' };
   ${OK_CATCH_END_JS}`
 
 export default {

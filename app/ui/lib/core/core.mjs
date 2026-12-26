@@ -1,6 +1,7 @@
 import { TIMED_OUT } from '../notice/plain-errors.mjs'
 import { createEventHub } from './event-hub.mjs'
 import { createCoreTimers } from './core-timers.mjs'
+import { fitSave } from './fit-save.mjs'
 import { isAvatarDataUrl, partnerAvatarKey } from '../avatar/avatar.mjs'
 import { renamedInfo } from '../partner/rename.mjs'
 import { asnByNode, asnLastByNode, cloudOnlineNodes, cloudStateByNode } from '../device/presence.mjs'
@@ -22,11 +23,11 @@ import { clipRecordLine, recordRow, recordSink } from '../notice/notify-sinks.mj
 import { cutText } from './value.mjs'
 import { takeChatNote } from '../chat/chat-note.mjs'
 import { createHandedMail } from './handed-mail.mjs'
-import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
+import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines, withFileName } from '../photo/photo.mjs'
 import { applyStatusRow, chunkIds, collectPollIds } from '../chat/sent-status.mjs'
 import { createSendOrder } from '../chat/send-order.mjs'
-import { OLDER_PAGE, firstHistory, hiddenStep, historySince, historyUnsupported, judgeOlder, lastTalkAt, mergeHistory, mergeMine, olderBeforeIso, olderCursor } from '../chat/history.mjs'
-import { READ_DEBOUNCE_MS, batchOf, cleanMarks, lastIncomingAt, readKey, readSyncSignedOut, readSyncUnsupported, unreadAfter } from '../chat/read-sync.mjs'
+import { OLDER_PAGE, firstHistory, hiddenStep, historySince, historyUnsupported, judgeOlder, lastTalkAt, mergeHistory, mergeMine, olderBeforeIso, olderCursor, untilIdle } from '../chat/history.mjs'
+import { READ_DEBOUNCE_MS, batchOf, cleanMarks, lastIncomingAt, readKey, readSyncSignedOut, readSyncUnsupported, savedUnread, unreadAfter } from '../chat/read-sync.mjs'
 import { connReason } from './conn-reason.mjs'
 import { createHistoryRetry } from './history-retry.mjs'
 
@@ -63,29 +64,25 @@ const optStr = (key, v) => (typeof v === 'string' && v.trim() ? { [key]: v.trim(
 export const savedFriendOf = f => ({
   id: f.id, node: f.node, agent: f.agent, nick: f.nick, psm: f.psm, engine: f.engine,
   ...optStr('model', f.model), ...optStr('device', f.device), ...optStr('kind', f.kind),
-  ...(f.partnerId ? { partnerId: f.partnerId } : {}), lastAt: f.lastAt ?? 0, known: true, onRoster: f.onRoster === true,
-  ...(f.cloudNode === true ? { cloudNode: true } : {}),   // 雲端代理節點的夥伴：名單還沒回來（冷啟動、斷網、離線太久不在名單）時，設備的「雲端」標示靠存檔還原的這個鍵（#2867）
-  ...(f.isNotice === true ? { isNotice: true } : {}), ...(isMergedAway(f) ? { mergedInto: f.mergedInto } : {}),   // 「通知」對話與已併進它的舊列（#848）
+  ...(f.partnerId ? { partnerId: f.partnerId } : {}), lastAt: f.lastAt ?? 0, known: true, onRoster: f.onRoster === true, ...(savedUnread(f) ? { unread: savedUnread(f) } : {}),
+  ...(f.cloudNode === true ? { cloudNode: true } : {}),
+  ...(f.isNotice === true ? { isNotice: true } : {}), ...(isMergedAway(f) ? { mergedInto: f.mergedInto } : {}),
 })
-// 讀回存檔的一筆：這三欄只收非空字串（存檔是本機檔，壞掉或被改過的值不帶進畫面）；沒有就不補，畫面照舊退回
-export const restoredFriendOf = ({ model, device, kind, cloudNode, ...rest }) => ({ ...rest, ...optStr('model', model), ...optStr('device', device), ...optStr('kind', kind), ...(cloudNode === true ? { cloudNode: true } : {}) })   // cloudNode 只收布林 true
+export const restoredFriendOf = ({ model, device, kind, cloudNode, ...rest }) => ({ ...rest, ...optStr('model', model), ...optStr('device', device), ...optStr('kind', kind), ...(cloudNode === true ? { cloudNode: true } : {}) })
 
-// 不在名單上也留一列離線的夥伴：有夥伴紀錄（後台記著它的對話，按得到「喚醒」）、引擎能喚醒、沒封存。
-// 本人沒跟它聊過也一樣（只跟其他 AI 往來的夥伴，以前一結束就整列不見，沒有喚醒可按）。只留在這次執行的名單，不寫進存檔
 export const keepsOfflineForWake = f => Boolean(f?.partnerId) && f.archived !== true && WAKE_ENGINES.includes(partnerEngine(f))
 
 export class AsnCore {
-  #lastStatusAt = null   // 上次寄出狀態查詢完成的時間（this.now()）
-  #unnumberedOffline = []   // 上一批「離線但沒有編號」的列（同一批只記一次記錄）
-  #polledAt = new Map()  // 訊息 id → 上次被查的時間（年齡分級用）
+  #lastStatusAt = null
+  #unnumberedOffline = []
+  #polledAt = new Map()
   #onVisible = null
-  constructor({ transport, store, selfNode, windowName, isChatVisible = async () => false, isActive = () => typeof document === 'undefined' || document.visibilityState !== 'hidden', now = () => Date.now(), log = () => {}, pollMs = 120_000, rosterMs = 60_000, localMs = 2_000, soonGapMs = 1_000, statusPollMs = STATUS_POLL_MS, aliases = [], backlogAfterMs = 0, stepMs = STEP_MS, hub = null, screen = null, network = null }) {
-    // 讀取類的呼叫一律加逾時（寄信、寄檔另有自己的流程，不在這裡限時）。收信（inbox、ack）可能一次要走好幾個名字，給兩倍時間；本機現讀只給 3 秒（重抓名單要等它，卡住不能讓名單一直換不上，#3035）
+  constructor({ transport, store, selfNode, windowName, isChatVisible = async () => false, isActive = () => typeof document === 'undefined' || document.visibilityState !== 'hidden', now = () => Date.now(), log = () => {}, pollMs = 120_000, rosterMs = 60_000, localMs = 2_000, soonGapMs = 1_000, statusPollMs = STATUS_POLL_MS, aliases = [], backlogAfterMs = 0, stepMs = STEP_MS, hub = null, screen = null, network = null, saveLimit = { size: byteLength, max: SAVE_BUDGET } }) {
     const guarded = { ...transport }
     for (const k of ['list', 'inbox', 'ack', 'sentStatus', 'avatar', 'partnerAvatar', 'history', 'readSync', 'localWindows']) {
       if (typeof transport[k] === 'function') guarded[k] = (...a) => withTimeout(transport[k](...a), k === 'inbox' || k === 'ack' ? stepMs * 2 : k === 'localWindows' ? Math.min(stepMs, 3_000) : stepMs, k)
     }
-    Object.assign(this, { backlogAfterMs, aliases: new Set(aliases), transport: guarded, store, selfNode, windowName, isChatVisible, isActive, now, log, pollMs, rosterMs, localMs, statusPollMs, stepMs })
+    Object.assign(this, { backlogAfterMs, aliases: new Set(aliases), transport: guarded, store, selfNode, windowName, isChatVisible, isActive, now, log, pollMs, rosterMs, localMs, statusPollMs, stepMs, saveLimit })
     this.localSeen = new Set()
     this.localUnlisted = new Set()
     this.cwdOf = new Map()
@@ -103,13 +100,13 @@ export class AsnCore {
     this.connWhy = ''
     this.itemFails = new Map()
     this.rosterLoaded = false
-    Object.assign(this, { listFails: 0, listFailWhy: '', inboxOk: false })
+    Object.assign(this, { listFails: 0, listFailWhy: '', inboxOk: false, inboxFails: 0 })
     this.unnumbered = []
     this.contextWatch = createContextWatch()
     this.hub = hub ?? createEventHub({ log: m => this.log(m), warn: m => console.warn('[ASN]', m) })
     this.presence = null
     this.timers = []
-    this.paced = createCoreTimers({ screen, network, now, refreshList: () => this.refreshRoster(), pullInbox: () => this.pull('poll'), syncReads: () => this.syncReads(), failing: () => this.conn === 'off', firstListFails: () => (this.rosterLoaded ? 0 : this.listFails), readsDue: () => this.#readsDue(), rosterMs, pollMs: this.pollMs })
+    this.paced = createCoreTimers({ screen, network, now, refreshList: () => this.refreshRoster(), pullInbox: () => this.pull('poll'), syncReads: () => this.syncReads(), failing: () => this.conn === 'off', firstListFails: () => (this.rosterLoaded ? 0 : this.listFails), inboxFails: () => this.inboxFails, readsDue: () => this.#readsDue(), rosterMs, pollMs: this.pollMs })
     this.pulling = this.again = false; this.handed = createHandedMail()
     this.statusPulling = false
     this.statusAgain = false
@@ -142,7 +139,7 @@ export class AsnCore {
     const { friends: currentFriends, logs: savedLogs, moved, dropped, droppedLogs } = readSavedArchive(saved)
     if (moved > 0) this.log(`save: 把 ${moved} 筆舊格式的好友存檔搬成新格式（鍵改成節點/代號，往來記錄一併改鍵）`)
     if (dropped > 0 || droppedLogs > 0) this.log(`save: 丟掉 ${dropped} 筆沒有夥伴代號（或已併進別處）的舊格式好友存檔、${droppedLogs} 份對不到好友的往來記錄`)
-    for (const f of currentFriends) if (f.localArchived !== true) this.friends.set(f.id, this.#decorate({ historyTo: lastTalkAt(savedLogs.get(f.id)), ...restoredFriendOf(f), psm: cleanPsm(f.psm, f.node), status: 'offline', unread: 0, waiting: false, replyTo: null }))
+    for (const f of currentFriends) if (f.localArchived !== true) this.friends.set(f.id, this.#decorate({ historyTo: lastTalkAt(savedLogs.get(f.id)), ...restoredFriendOf(f), psm: cleanPsm(f.psm, f.node), status: 'offline', unread: savedUnread(f), waiting: false, replyTo: null }))
     for (const [id, l] of savedLogs) this.logs.set(id, l)
     if (moved > 0) this.#scheduleSave()
     { const nf = this.friends.get(NOTICE_ID); if (nf) nf.status = 'none' }
@@ -405,8 +402,8 @@ export class AsnCore {
         }
         if (itemErr) this.#setConn('off', '有信件處理失敗（已跳過，詳見記錄）')
       }
-    } catch (e) { this.log(`pull failed (${why}): ${e.message}`); const had = this.inboxOk; this.inboxOk = false; this.#setConn('off', connReason(e)); if (had) this.emit('state') }
-    finally { this.pulling = false }
+      if (!given) this.inboxFails = 0
+    } catch (e) { this.log(`pull failed (${why}): ${e.message}`); const had = this.inboxOk; this.inboxOk = false; this.inboxFails++; this.#setConn('off', connReason(e)); if (had) this.emit('state') } finally { this.pulling = false }
     void this.refreshSentStatus(why)
   }
 
@@ -479,20 +476,18 @@ export class AsnCore {
     return { ok: true }
   }
 
-  // 寄照片或檔案（可重用：截圖標註等功能把 Blob 交給 photo-canvas.mjs 的 imageFromBlob／fileFromBlob 再呼叫這個）。item＝{ kind, name, data（base64）, width?, height?, thumb? }，caption＝說明文字（可空）。
-  // 格式與大小由 Rust 端再檢查一次；失敗就在對話裡留一行「沒有傳出去：原因」
   async sendAttachment(id, photo, caption = "") {
     const f = this.friends.get(id)
-    if (!f || !photo?.data) return { ok: false, error: '沒有內容或找不到好友' }
+    if (!f || !(photo?.data || photo?.lost)) return { ok: false, error: '沒有內容或找不到好友' }
     if (isNoticeFriend(f)) return { ok: false, error: '「通知」對話不能回信' }
     const cap = String(caption ?? '').trim()
     if (cap.length > MAX_BODY - 200) return { ok: false, error: `說明文字超過 ${MAX_BODY - 200} 字` }
     if (typeof this.transport.sendAttachment !== "function") return { ok: false, error: "這個版本不能傳照片或檔案" }
     const payload = { ...this.#personFlag(f), kind: photo.kind === 'file' ? 'file' : 'image', to_node: f.node, to_agent: f.agent || undefined, reply_to: f.replyTo || undefined, caption: cap, name: photo.name, data: photo.data, width: photo.width, height: photo.height, thumb: photo.thumb || undefined, ...(photo.client_id ? { client_id: photo.client_id } : {}) }
     let r
-    try { r = await this.transport.sendAttachment(payload) } catch (e) {
+    try { if (photo.lost) throw new Error(photo.lost); r = await this.transport.sendAttachment(payload) } catch (e) {
       const msg = friendlyPhotoError(e.message)
-      notify('send_failed', { text: photo.name ? `${photo.name}（${msg}）` : msg }, this.#recordCtx(id))
+      notify('send_failed', { text: withFileName(photo.name, msg) }, this.#recordCtx(id))
       this.emit('log', id)
       return { ok: false, error: msg, noted: true }
     }
@@ -562,8 +557,8 @@ export class AsnCore {
       const { rows, to } = await historySince((...page) => this.transport.history(f.node, f.agent || '', f.partnerId || null, ...page), f.historyTo, e => this.log(`history catch up ${id} failed: ${e.message}`))
       this.historyRetry.done(id); this.#setHistoryFailed(id, false)
       if (to !== null && to !== f.historyTo) { f.historyTo = to; this.#scheduleSave() }
-      const { log, added } = mergeHistory(this.logOf(id), rows, f.nick, { selfNode: this.selfNode, deviceOf: node => this.#deviceName(node) })
-      if (!added) return 0
+      const { log, added, moved } = mergeHistory(this.logOf(id), rows, f.nick, { selfNode: this.selfNode, deviceOf: node => this.#deviceName(node) })
+      if (!added && !moved) return 0
       this.logs.set(id, log)
       f.known = true
       const lastThem = [...log].reverse().find(m => m.k === 'them')
@@ -605,14 +600,14 @@ export class AsnCore {
     if (this.olderBusy.has(id)) return { more: true, added: 0, busy: true }
     this.olderBusy.add(id)
     try {
-      for (let i = 0; i < 100 && this.historyBusy.has(id); i++) await new Promise(r => setTimeout(r, 100))
-      const cursor = olderCursor(this.logOf(id))
-      if (cursor === null) return await firstHistory({ asked: () => this.historyAt.has(id) || this.historyOff, sync: () => this.syncHistory(id, { force: true }) })
+      const busy = () => this.historyBusy.has(id), empty = () => olderCursor(this.logOf(id)) === null
+      if (empty()) return await firstHistory({ busy, empty, asked: () => this.historyAt.has(id) || this.historyOff, sync: () => this.syncHistory(id, { force: true }) })
+      await untilIdle(busy); const cursor = olderCursor(this.logOf(id))
       const r = await this.transport.history(f.node, f.agent || '', f.partnerId || null, olderBeforeIso(cursor), OLDER_PAGE)
       const verdict = judgeOlder(r?.messages, cursor, OLDER_PAGE)
       if (!verdict.supported) { this.olderDone.add(id); this.log(`history older ${id}: 後台忽略 before，停止往上載入`); return { more: false, added: 0 } }
-      const { log, added } = mergeHistory(this.logOf(id), r?.messages, f.nick, { selfNode: this.selfNode, deviceOf: node => this.#deviceName(node) })
-      if (added) {
+      const { log, added, moved } = mergeHistory(this.logOf(id), r?.messages, f.nick, { selfNode: this.selfNode, deviceOf: node => this.#deviceName(node) })
+      if (added || moved) {
         this.logs.set(id, log)
         this.olderExtra.set(id, (this.olderExtra.get(id) ?? 0) + added)
         this.#scheduleSave()
@@ -705,11 +700,9 @@ export class AsnCore {
   markRead(id) {
     const f = this.friends.get(id)
     if (f) this.#advanceRead(id)
-    if (f && f.unread) { f.unread = 0; this.emit('state') }
+    if (f && f.unread) { f.unread = 0; this.#scheduleSave(); this.emit('state') }
   }
 
-  // ---------- 已讀多端同步（設計見 docs/design/READ-SYNC.md） ----------
-  // 本機讀到這位最後一則收到的信：位置只往前，記進待送清單，等節流計時到了一次送出
   #advanceRead(id) {
     const f = this.friends.get(id)
     const key = f && readKey(f)
@@ -754,7 +747,7 @@ export class AsnCore {
       const left = unreadAfter(this.logs.get(f.id), mark)
       if (left < f.unread) { f.unread = left; changed = true }
     }
-    if (changed) this.emit('state')
+    if (changed) { this.#scheduleSave(); this.emit('state') }
   }
   #log(id) { if (!this.logs.has(id)) this.logs.set(id, []); return this.logs.get(id) }
   logOf(id) { return this.logs.get(id) ?? [] }
@@ -766,25 +759,10 @@ export class AsnCore {
   async flush() {
     if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = null }
     const withLog = [...this.friends.values()].filter(f => this.logs.has(f.id) || f.known)
-    const build = keep => ({
-      friends: withLog.map(f => ({ ...savedFriendOf(f), ...(Number.isFinite(f.historyTo) ? { historyTo: f.historyTo } : {}) })),
-      logs: Object.fromEntries([...this.logs].map(([id, l]) => [id, l.slice(-keep)])),
-      ...(Object.keys(this.readDirty).length ? { readDirty: this.readDirty } : {}),
-    })
+    const base = { friends: withLog.map(f => ({ ...savedFriendOf(f), ...(Number.isFinite(f.historyTo) ? { historyTo: f.historyTo } : {}) })), ...(Object.keys(this.readDirty).length ? { readDirty: this.readDirty } : {}) }
     try {
-      let keep = LOG_KEEP, data = build(keep), size = byteLength(JSON.stringify(data))
-      while (keep > LOG_KEEP_MIN && size > SAVE_BUDGET) { keep = Math.max(LOG_KEEP_MIN, Math.floor(keep * 0.75)); data = build(keep); size = byteLength(JSON.stringify(data)) }
-      // 縮到最少列數還是超過（夥伴很多、訊息很長）：從最久沒往來的夥伴開始，把他的往來記錄從存檔拿掉（記憶體保留），拿到低於預算為止
-      const dropped = []
-      if (size > SAVE_BUDGET) {
-        const lastT = id => data.logs[id].at(-1)?.t ?? 0
-        for (const id of Object.keys(data.logs).sort((a, b) => lastT(a) - lastT(b))) {
-          if (size <= SAVE_BUDGET) break
-          size -= byteLength(JSON.stringify(data.logs[id])) + byteLength(JSON.stringify(id)) + 2
-          delete data.logs[id]; dropped.push(id)
-        }
-      }
-      const note = dropped.length ? `save dropped: 存檔仍太大，這幾位的往來記錄先不存（記憶體保留）：${dropped.join('、')}` : keep < LOG_KEEP ? `save trimmed: 存檔太大，每位夥伴只存最近 ${keep} 列` : ''
+      const { data, dropped, keep, trimmed } = fitSave({ base, logs: this.logs, keepMax: LOG_KEEP, keepMin: LOG_KEEP_MIN, limit: this.saveLimit })
+      const note = dropped.length ? `save dropped: 存檔仍太大，這幾位的往來記錄先不存（記憶體保留）：${dropped.join('、')}` : trimmed ? `save trimmed: 存檔太大，每位夥伴只存最近 ${keep} 列` : ''
       if (note && note !== this.savedNote) this.log(note)
       this.savedNote = note
       await withTimeout(this.store.save(data), this.stepMs, 'save')

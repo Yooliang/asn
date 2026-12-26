@@ -124,8 +124,9 @@ export async function handlePermReqAction(deps: PermReqDeps, me: { id: string },
     if (isReply(r)) return r;
     const topics = Array.isArray(r.data.bell_topics) ? r.data.bell_topics.filter((t: unknown) => typeof t === "string") : [];
     await Promise.all(topics.map((t: string) => deps.ring(t)));
-    if (typeof r.data.id === "string" && r.data.gated !== true) deps.onCreated?.(r.data.id);
-    return { status: 200, body: { id: r.data.id, expires_at: r.data.expires_at } };
+    const quiet = params?.quiet === true;
+    if (typeof r.data.id === "string" && r.data.gated !== true && !quiet) deps.onCreated?.(r.data.id);
+    return { status: 200, body: { id: r.data.id, expires_at: r.data.expires_at, ...(quiet ? { quiet: true } : {}) } };
   }
   if (action === "perm_req_take") {
     const r = await call(deps, "asn_relay_perm_req_take", { p_node: me.id });
