@@ -100,7 +100,7 @@ jobs:
   ui-shots:
     needs: changes
     if: needs.changes.outputs.run == 'true' && github.event_name == 'pull_request'
-    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON && vars.PACK_RUNS_ON_LONG || vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 45
     steps:
       - name: 清掉上一次留在機器上的工作目錄與暫存
@@ -350,15 +350,15 @@ jobs:
           fi
 
   ui-shots-effects:
-    name: 設定項目效果紀錄 ${{ matrix.shard }}/3
+    name: 設定項目效果紀錄 ${{ matrix.shard }}/4
     needs: changes
     if: needs.changes.outputs.effects == 'true' && github.event_name == 'pull_request'
-    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON && vars.PACK_RUNS_ON_LONG || vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -401,15 +401,15 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          node test/smoke/shots/settings-effects.mjs --shard ${{ matrix.shard }}/3 --out "$RUNNER_TEMP/ui-settings-effects" 2>&1 | tee "$RUNNER_TEMP/ui-settings-effects.log"
+          node test/smoke/shots/settings-effects.mjs --shard ${{ matrix.shard }}/4 --out "$RUNNER_TEMP/ui-settings-effects" 2>&1 | tee "$RUNNER_TEMP/ui-settings-effects.log"
 
       - name: 報告寫進摘要
         if: always()
         shell: bash
         run: |
           if [ "${{ steps.fx.outcome }}" != "success" ]; then
-            echo "> **🔴 設定項目效果紀錄第 ${{ matrix.shard }}/3 片沒有跑完（步驟結果：${{ steps.fx.outcome }}）。這片的結果不能當成「沒有差異」。**" >> "$GITHUB_STEP_SUMMARY"
-            echo "::warning::設定項目效果紀錄第 ${{ matrix.shard }}/3 片沒有跑完（步驟結果：${{ steps.fx.outcome }}）"
+            echo "> **🔴 設定項目效果紀錄第 ${{ matrix.shard }}/4 片沒有跑完（步驟結果：${{ steps.fx.outcome }}）。這片的結果不能當成「沒有差異」。**" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::設定項目效果紀錄第 ${{ matrix.shard }}/4 片沒有跑完（步驟結果：${{ steps.fx.outcome }}）"
           fi
           if [ -f "$RUNNER_TEMP/ui-settings-effects.log" ]; then
             { echo '```'; tail -n 60 "$RUNNER_TEMP/ui-settings-effects.log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
@@ -420,8 +420,8 @@ jobs:
         shell: bash
         run: |
           if [ -f "$RUNNER_TEMP/ui-settings-effects.log" ] && grep -q '疑似金鑰／真實帳號' "$RUNNER_TEMP/ui-settings-effects.log"; then
-            echo "> **🔴 機敏內容：第 ${{ matrix.shard }}/3 片的紀錄出現疑似金鑰或真實帳號，已不寫出原始紀錄、不上傳成品。這一步會讓工作紅燈，要查清楚才能放行。**" >> "$GITHUB_STEP_SUMMARY"
-            echo "::error::設定項目效果紀錄第 ${{ matrix.shard }}/3 片出現疑似金鑰或真實帳號，已不上傳成品"
+            echo "> **🔴 機敏內容：第 ${{ matrix.shard }}/4 片的紀錄出現疑似金鑰或真實帳號，已不寫出原始紀錄、不上傳成品。這一步會讓工作紅燈，要查清楚才能放行。**" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::設定項目效果紀錄第 ${{ matrix.shard }}/4 片出現疑似金鑰或真實帳號，已不上傳成品"
             exit 1
           fi
 
@@ -438,7 +438,7 @@ jobs:
     name: 設定項目效果紀錄（合併比對）
     needs: [changes, ui-shots-effects]
     if: ${{ !cancelled() && needs.changes.outputs.effects == 'true' && github.event_name == 'pull_request' }}
-    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON && vars.PACK_RUNS_ON_LONG || vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
