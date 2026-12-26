@@ -242,8 +242,8 @@ test('#2277 到終端怎麼選只有一份來源：前端的字由 screen_catalo
   const labels = /Yes, I trust this folder|Yes, I accept|No, exit/
   assert.ok(!labels.test(read('ui', 'lib', 'term', 'term-entry.mjs')), '前端不再自己寫一份選項字樣')
   assert.ok(!labels.test(read('ui', 'lib', 'partner', 'partner-launch-notify.mjs')), '開夥伴逾時提醒不自己寫一份')
-  assert.ok(!labels.test(read('src-tauri', 'src', 'bridge', 'launcher', 'hints.rs').split('#[cfg(test)]')[0]), '開窗逾時提示不自己寫一份')
-  const rs = read('src-tauri', 'src', 'launch', 'stuck_notice.rs').split('#[cfg(test)]')[0]
+  assert.ok(!labels.test(rustProd(read('src-tauri', 'src', 'bridge', 'launcher', 'hints.rs'))), '開窗逾時提示不自己寫一份')
+  const rs = rustProd(read('src-tauri', 'src', 'launch', 'stuck_notice.rs'))
   assert.ok(!labels.test(rs) && !/const [A-Z_]+: &str/.test(rs), 'Rust 逾時說明不再自己寫一份代號與選項字樣')
   const screen = read('src-tauri', 'src', 'launch', 'claude_screen.rs')
   const grab = k => screen.match(new RegExp(`const ${k}: &str = "([^"]+)"`))[1]
@@ -254,8 +254,8 @@ test('#2277 到終端怎麼選只有一份來源：前端的字由 screen_catalo
 })
 import { TERM_REPROBE_DELAYS_MS, TERM_WAIT_POLL_MS, createReprobe, createWaitPoll } from '../../ui/lib/term/term-entry.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 
-/** 假計時器：tick() 觸發所有還活著的計時器一次 */
 function fakeTimers() {
   const live = new Map()
   let n = 0
