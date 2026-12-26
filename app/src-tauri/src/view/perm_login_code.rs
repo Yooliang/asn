@@ -22,6 +22,10 @@ impl Keys {
         self.0.remove(id)
     }
 
+    pub(crate) fn has(&self, id: &str) -> bool {
+        self.0.contains_key(id)
+    }
+
     pub(crate) fn keep_only(&mut self, live: &[String]) {
         self.0.retain(|id, _| live.contains(id));
     }

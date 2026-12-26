@@ -104,7 +104,7 @@ impl FakeRunner {
     fn args(&self) -> Vec<Vec<String>> {
         self.inner.calls.borrow().iter().map(|(a, _)| a.clone()).collect()
     }
-    fn killed(&self) -> Vec<u32> {
+    pub(super) fn killed(&self) -> Vec<u32> {
         self.inner.tree_killed.borrow().clone()
     }
 }
@@ -1970,7 +1970,7 @@ fn install_gui_sock(home: &Path, pid: u32, files: &Rc<RefCell<HashSet<PathBuf>>>
     files.borrow_mut().insert(wezterm::sock_path(home, pid));
 }
 
-fn make_adopt(pid: u32, pane_id: u64, title: &str, active: bool) -> Rig {
+pub(super) fn make_adopt(pid: u32, pane_id: u64, title: &str, active: bool) -> Rig {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path().join("home");
     std::fs::create_dir_all(&home).unwrap();

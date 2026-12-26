@@ -311,7 +311,7 @@ test('電腦版「對話」分頁（0.2.18）：活動中的對話＋所有群�
   assert.match(js, /chatListRows\(\{ friends: activeFriends\(friendsAct\.value\)\.filter\(f => !isNoticeFriend\(f\) && !isMergedAway\(f\)\), logOf: id => core\.viewOf\(id\) \?\? \[\], rooms: roomRows\.value/, '不含已封存、通知、已併進通知的舊列；群組全部列出（chatListRows）')
   assert.match(js, /filterChatRows\(chatAll\.value, normalizeSearchQuery\(chatQuery\.value\), \(f, q\) => friendMatchesQuery\(f, q, plain\)\)/)
   assert.match(js, /function goTop\(key\) \{[\s\S]*?keys\.includes\(lastDevTab\) \? lastDevTab : firstTabKey\(/, '點夥伴回到上次看的設備頁籤')
-  const chatsTpl = html.match(/<div class="list chat-list" v-else-if="tab === 'chats'">[\s\S]*?v-for="x in chatRowsPinned"/)?.[0] ?? ''
+  const chatsTpl = html.match(/<div class="list chat-list" v-else-if="tab === 'chats'" v-keep-spot>[\s\S]*?v-for="x in chatRowsPinned"/)?.[0] ?? ''
   assert.ok(chatsTpl && !chatsTpl.includes('groupFlow.openCreate') && !chatsTpl.includes('groupFlow.openJoin') && !chatsTpl.includes('gl-actions'), '對話分頁搜尋框下面不再有建立／加入群組鈕')
   assert.match(js, /function focusSearch\(\) \{ searchInput\.value\?\.focus\?\.\(\) \}/)
   assert.match(js, /async function openLaunchPicker\(e\) \{[\s\S]*?placeMenu\(origin, \{ w: m\.width, h: m\.height \}, winSize\(\)\)/)

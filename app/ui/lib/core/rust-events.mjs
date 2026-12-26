@@ -44,7 +44,7 @@ export const RUST_EVENTS = Object.freeze({
   'shell:push': { origin: 'shell', hook: '__asnPushEvent', args: 'json', scope: 'all', platform: 'mobile', shape: '推播事件物件（外殼送 JSON 字串，入口解開；權杖只在這裡過，不記錄）', from: 'MainActivity.kt', to: 'mobile-push.mjs' },
   'shell:call': { origin: 'shell', hook: '__asnCallEvent', args: 'json', scope: 'all', platform: 'mobile', shape: '{t,…}（perm／level／partial／result／error／tts-done／tts-error／background）', from: 'CallVoice.kt', to: 'mobile-call.mjs,mobile-dictation.mjs' },
   'shell:read': { origin: 'shell', hook: '__asnReadEvent', args: 'json', scope: 'all', platform: 'mobile', shape: '{t,…}（念出的進度與 read-voices）', from: 'ReadAloud.kt', to: 'shells/android-bridge.mjs 的 readBridge' },
-  'shell:fg': { origin: 'shell', hook: '__asnFgEvent', args: 'bool', scope: 'all', platform: 'mobile', shape: 'bool（true＝回到前景）', from: 'MainActivity.kt', to: 'foreground-report.mjs' },
+  'shell:fg': { origin: 'shell', hook: '__asnFgEvent', args: 'bool', scope: 'all', platform: 'mobile', shape: 'bool（true＝回到前景）', from: 'MainActivity.kt', to: 'foreground-report.mjs,phone-voice.mjs' },
   'shell:confirm': { origin: 'shell', hook: '__asnConfirmViewer', args: 'callback', scope: 'all', platform: 'mobile', shape: '{id,result}（本人確認的結果）', from: 'ViewerConfirm.kt', to: 'shells/android-confirm.mjs' },
 })
 
