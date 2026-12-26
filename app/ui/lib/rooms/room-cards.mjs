@@ -1,5 +1,5 @@
 import { AsnButton } from '../core/ui-kit.mjs'
-import { isAiMember, safeLabel } from './groups.mjs'
+import { givenLabel, isAiMember, safeLabel } from './groups.mjs'
 import { COLLAB_TEXT } from './collab.mjs'
 import { memberMentionLabel, mentionedIn } from '../chat/mention.mjs'
 
@@ -28,7 +28,7 @@ export function roomCardRows(myCards, members) {
     if (!label || seen.has(label)) continue
     seen.add(label)
     const ask = count(c.ask), exec = count(c.exec)
-    rows.push({ key: `ai:${label}`, label, ask, exec, out: ask === 0, unlimited: false, owner: safeLabel(m?.owner_name) })
+    rows.push({ key: `ai:${label}`, label, ask, exec, out: ask === 0, unlimited: false, owner: givenLabel(m?.owner_name) })
   }
   for (const m of list) {
     if (!isAiMember(m) || m.mine !== true) continue

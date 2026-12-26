@@ -24,7 +24,7 @@ import { normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { modelVendorKey } from '../roster/vendor-icons.mjs'
 import { offlineNames, quotaOutNames } from '../rooms/group-offline.mjs'
 import { LABEL_HIDDEN_MARKS } from '../partner/partner-name.mjs'
-import { KIND_BADGE, isAiMember, isGuestRoom, kindOf, memberPartners, roomInitial, safeLabel, speakerAvatarSeed, speakerLabels } from '../rooms/groups.mjs'
+import { KIND_BADGE, givenLabel, isAiMember, isGuestRoom, kindOf, memberPartners, roomInitial, safeLabel, shownLabel, speakerAvatarSeed, speakerLabels } from '../rooms/groups.mjs'
 import { cutText } from '../core/value.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
 import { markdownPlainText } from '../chat/markdown.mjs'
@@ -93,29 +93,20 @@ const fromLabel = m => {
   const i = f.indexOf('~')
   return i > 0 ? safeLabel(f.slice(i + 1)) || '成員' : '成員'
 }
-// 後台的訊息 → 對話記錄。誰是「我」：後台標 relation＝mine（我本人）；舊後台沒有 relation 就看發言者鍵是不是我的成員身分。
-// 我的 AI（mine_ai）和別人一樣顯示發言者行與徽章。系統訊息（某某加入了群組、待主持人確認…）是置中的小字。
-// members（選填）是群組成員清單：拿來讓同名的發言者分得開（第二位起加「（2）」）
-// 後台算好的引用（被回覆的那則的作者與摘要）→ 畫面用的 { seq, author, excerpt }；沒有、或原訊息讀者看不到就是 null。作者用同一套標示（同名加「（2）」）
-// 後台存在訊息上的叫醒順序（#231）→ 訊息下方的標籤 [{ label, off }]（依順序，被略過的 off 排最後）。
-// 只有 0～1 位被叫醒且沒人被略過時不顯示（回空陣列）；標示一律過 safeLabel，不會出現節點代號或 x: 代號
-// offlineKeys：目前離線的成員鍵（group-offline.mjs 的 offlineNames）；被略過、而且那時離線的那位多標 offline（#1656：後台排順位時不排離線的人，畫面灰色加「離線」）
 export function wakeTags(info, offlineKeys = null) {
   if (!Array.isArray(info)) return []
-  const tags = info.filter(e => e && typeof e === 'object').map(e => ({ label: (s => (/^x:/.test(s) ? '' : s) || '成員')(safeLabel(typeof e.label === 'string' ? e.label : '')), off: e.hold === true, offline: e.hold === true && typeof e.key === 'string' && !!offlineKeys && offlineKeys.has(e.key), rank: Number.isInteger(e.rank) ? e.rank : 0 }))
+  const tags = info.filter(e => e && typeof e === 'object').map(e => ({ label: (s => (/^x:/.test(s) ? '' : s) || '成員')(givenLabel(e.label)), off: e.hold === true, offline: e.hold === true && typeof e.key === 'string' && !!offlineKeys && offlineKeys.has(e.key), rank: Number.isInteger(e.rank) ? e.rank : 0 }))
   const on = tags.filter(t => !t.off).sort((a, b) => a.rank - b.rank)
   const off = tags.filter(t => t.off)
   if (!off.length && on.length < 2) return []
   return [...on, ...off].map(({ label, off: o, offline }) => ({ label, off: o, ...(offline ? { offline: true } : {}) }))
 }
-const replyOf = (r, labels) => (r && Number.isInteger(r.seq) ? { seq: r.seq, author: safeLabel(labels.get(r.from) || r.from_display_label || r.from_label || '') || '成員', excerpt: oneLine(r.excerpt, 80) } : null)
-// 後台的已讀狀況 → 畫面用的 { n, total, by, un }；沒有（舊後台、系統訊息）或格式不對回 null。名單過 safeLabel，不會出現節點代號或 x: 代號
+const replyOf = (r, labels) => (r && Number.isInteger(r.seq) ? { seq: r.seq, author: shownLabel(r.from_display_label, labels.get(r.from) || r.from_display_label || r.from_label) || '成員', excerpt: oneLine(r.excerpt, 80) } : null)
 export function readInfo(e) {
   if (!e || !Number.isInteger(e.read_count) || !Number.isInteger(e.read_total) || e.read_total < 0) return null
-  const names = a => (Array.isArray(a) ? a : []).map(x => safeLabel(typeof x === 'string' ? x : '')).filter(x => x && !/^x:/.test(x))
+  const names = a => (Array.isArray(a) ? a : []).map(givenLabel).filter(x => x && !/^x:/.test(x))
   return { n: Math.min(e.read_count, e.read_total), total: e.read_total, by: names(e.read_by), un: names(e.unread_by) }
 }
-// 訊息下方小字：N＝0 不顯示；全部都讀了顯示「全部已讀」；否則「已讀 N」
 export function readLabel(rd) {
   if (!rd || !(rd.n > 0)) return ''
   return rd.total > 0 && rd.n >= rd.total ? '全部已讀' : `已讀 ${rd.n}`
