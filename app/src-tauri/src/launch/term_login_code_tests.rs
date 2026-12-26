@@ -226,3 +226,32 @@ fn _3867_送字檔只有這一處送授權碼_不寫_log_不碰網址() {
         assert!(!send.contains(banned), "登入送字的檔案不寫 log、不格式化：{banned}");
     }
 }
+
+fn real_screen(file: &str) -> String {
+    std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(file)).unwrap().replace(LF, "\n")
+}
+
+#[test]
+fn _7806_授權碼沒被接受_照實說_不當成登入好了_也不再送鍵() {
+    let rig = rig_with(fresh());
+    let hash = want(&rig);
+    let (finishing, rejected) = (real_screen("claude-2.1.358/login-finishing.txt"), real_screen("claude-2.1.358/login-code-rejected.txt"));
+    *rig.runner.inner.screen.borrow_mut() = rejected;
+    then(&rig, [twice(vec![fresh()]), twice(vec![typed()]), vec![typed(), finishing.clone(), finishing.clone(), finishing]].concat());
+    let err = go(&rig, &hash).unwrap_err();
+    assert_eq!(err, "Claude 沒有接受這串授權碼，請再按一次「登入」拿新的");
+    leak_free(&err);
+    assert_eq!(sent(&rig), [CODE, ENTER_KEY]);
+}
+
+#[test]
+fn _7806_授權碼沒被接受之後按登入_只按_enter() {
+    let rig = rig_with(real_screen("claude-2.1.358/login-code-rejected.txt"));
+    let hash = want(&rig);
+    let method = real_screen("term-screens/claude-login-method.txt");
+    let page = real_screen("claude-2.1.358/login-code-rejected.txt");
+    then(&rig, vec![page; 3]);
+    *rig.runner.inner.screen.borrow_mut() = method;
+    assert_eq!(rig.svc.window_phone_answer("小乙", &hash, 1), Ok(()));
+    assert_eq!(sent(&rig), [ENTER_KEY]);
+}
