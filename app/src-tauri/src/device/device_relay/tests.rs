@@ -158,6 +158,12 @@ fn 不認得與沒允許_回給手機的句子一樣_後台分辨不出這台認
 }
 
 #[test]
+fn 兩台時間差太多_7415_被說過期時要提到時間() {
+    let t = Refuse::Expired.text();
+    assert!(t.starts_with("要求已經過期") && t.contains("時間不準") && t.contains("自動設定時間"), "{t}");
+}
+
+#[test]
 fn 代碼只收英數與連字號_兩端都擋() {
     let w = world();
     let (_, payload, sig) = new_request(&w.p, "PC", "PH", "codex", NOW).unwrap();

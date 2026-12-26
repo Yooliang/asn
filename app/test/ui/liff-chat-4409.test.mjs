@@ -2,13 +2,14 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { liffRoute } from '../../ui/lib/liff/liff-route.mjs'
-import { LIFF_PANE_PROPS, LIFF_ROOM_POLL_MS, createLiffApp } from '../../ui/lib/liff/liff-app.mjs'
+import { LIFF_PANE_PROPS, LIFF_ROOM_POLL_MS, LIFF_ROOM_TICK_MS, createLiffApp } from '../../ui/lib/liff/liff-app.mjs'
 import { mountLiff } from '../../ui/lib/liff/liff-boot.mjs'
 import { createLiffHost } from '../../ui/lib/liff/liff-host.mjs'
 import { LIFF_TEXT } from '../../ui/lib/liff/liff-login.mjs'
 import { createBackend, signedOutError } from '../../ui/lib/web/web-backend.mjs'
 import { WEB_UNSUPPORTED_CODE } from '../../ui/lib/web/web-errors.mjs'
-import { ROOM_POLL_MS } from '../../ui/lib/mobile/mobile-rooms.mjs'
+import { ROOM_POLL_MS, roomLog } from '../../ui/lib/mobile/mobile-rooms.mjs'
+import { autoAvatarDataUrl } from '../../ui/lib/avatar/avatar.mjs'
 
 const BASE = 'https://relay.example/functions/v1/relay'
 const REQ = '11111111-2222-4333-8444-555555555555'
@@ -172,7 +173,7 @@ test('#4409 對話頁：停在對話頁時照定時查詢的出口每隔一段�
   let shown = true
   const w = world({ room_list: () => ({ body: { rooms } }), room_read: { body: { messages: MSGS } } }, { shown: () => shown })
   await w.app.open(liffRoute('/c/r1'))
-  assert.deepEqual(w.timers.map(t => t.ms), [ROOM_POLL_MS])
+  assert.deepEqual(w.timers.map(t => t.ms), [LIFF_ROOM_TICK_MS])
   await w.app.open(liffRoute('/c/r1'))
   assert.equal(w.timers.length, 1, '同一個計時器，不重複開')
   const before = w.seen.length
@@ -378,4 +379,14 @@ test('#4409 對話頁：讀訊息失敗後，就算沒有新訊息，下一輪�
   await w.app.poll.tick()
   assert.deepEqual(actions(w).slice(n), ['room_list', 'room_read'])
   assert.equal(w.app.roomView().bar, null)
+})
+
+test('#7548 自己說的話旁邊有大頭貼，跟別人看到我的是同一張', async () => {
+  const w = world({ room_list: { body: { rooms: [room()] } }, room_read: { body: { messages: MSGS } } })
+  await w.app.open(liffRoute('/c/r1'))
+  const seenByOthers = roomLog([{ ...MSGS[0], relation: 'member' }], [], [])[0].av
+  const { meAv } = w.app.roomView()
+  assert.match(meAv, /^data:image\/svg\+xml/)
+  assert.equal(meAv, autoAvatarDataUrl(seenByOthers))
+  assert.match(ui('lib/liff/liff-app.mjs'), /:me-av="room\.meAv"/)
 })

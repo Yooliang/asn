@@ -94,16 +94,16 @@ test('#2915 電腦 Claude 頁：沒登入不顯示；問不到登入狀態時仍
   } finally { bad.unmount() }
 })
 
-const mountPhone = props => mountComponent(AsnOtherAccountAuto, { layout: 'stack', value: true, ...props })
+const mountPhone = props => mountComponent(AsnOtherAccountAuto, { value: true, ...props })
 
 test('#2915 手機：開關照後台、存不成寫原因，按了把新值交給殼', async () => {
   const m = mountPhone({ msg: '這項設定沒有存成，請稍後再試' })
   try {
     await settle(m)
-    const box = m.find('.m-card.m-form button[role="switch"]')
+    const box = m.find('section.asn-sec button[role="switch"]')
     assert.ok(box !== null)
     assert.equal(box.getAttribute('aria-checked'), 'true')
-    assert.equal(m.find('.m-card.m-form .asn-row-label').textContent.trim(), OTHER_ACCOUNT_AUTO_LABEL)
+    assert.equal(m.find('section.asn-sec .asn-row-label').textContent.trim(), OTHER_ACCOUNT_AUTO_LABEL)
     assert.ok(m.container.textContent.includes('跟著帳號'), '手機也標範圍（#6337）')
     assert.ok(!m.container.textContent.includes(OTHER_ACCOUNT_AUTO_NOTE), '長說明收進說明鈕')
     assert.equal(m.find('p.asn-status.k-fail').textContent, '這項設定沒有存成，請稍後再試')
