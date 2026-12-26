@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
-import { createPacedQuery, wakeOnForeground } from '../../ui/lib/core/paced-query.mjs'
+import { createPacedQuery, soonerAfterFails, wakeOnForeground } from '../../ui/lib/core/paced-query.mjs'
 import { latestCall } from '../../ui/lib/core/latest-call.mjs'
 import * as lp from '../../ui/lib/launch/launcher-poll.mjs'
 import { pageScreen, windowScreen } from '../../ui/shells/page-screen.mjs'
@@ -33,7 +33,7 @@ const CODE = [
 
 const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)) }
 
-async function boot({ visible = true, launchersFail = null } = {}) {
+async function boot({ visible = true, launchersFail = null, roomsFail = null } = {}) {
   const realNow = Date.now
   let t = 1_000_000
   Date.now = () => t
@@ -46,13 +46,13 @@ async function boot({ visible = true, launchersFail = null } = {}) {
   const add = repeat => (f, ms) => { timers.push({ f, ms, at: t + ms, repeat }); return timers.length }
   const sess = { wins: [], panelWins: [] }, ui = { mode: 'merged', panel: {}, active: '' }
   const env = {
-    createPacedQuery, wakeOnForeground, latestCall, windowScreen, pageScreen, ...lp,
+    createPacedQuery, soonerAfterFails, roomIdOf: id => id, wakeOnForeground, latestCall, windowScreen, pageScreen, ...lp,
     windowApi: { mainVisible: async () => win.visible, openPanel: async () => {} },
     sess, ui, info: { shot: false }, setInterval: add(true), setTimeout: add(false),
     refreshKnown: async () => {}, replaceFlow: { load: async () => { n.candidates++ } },
     launchApi: { launchers: async () => { n.launchers++; if (launchersFail?.on) throw new Error('launchers HTTP 403 forbidden'); return {} } },
-    splitMachines: () => ({ launchers: {}, machines: {} }), remoteLaunchers: {}, remoteMachines: {},
-    roomPollCounter: { hit() {} }, roomBells: { noteRefresh() {} }, hub: { refresh: async () => { n.rooms++ }, read: async () => {} },
+    splitMachines: () => ({ launchers: {}, machines: {} }), remoteLaunchers: {}, remoteMachines: {}, launchersSeen: {},
+    roomPollCounter: { hit() {} }, roomBells: { noteRefresh() {} }, hub: { refresh: async () => { n.rooms++ }, read: async () => {}, missed: () => roomsFail?.on === true },
     cardGate: async () => new Set(), openedRooms: new Set(), chatShownId: async () => false, sync() {}, pushLog() {},
     panelItem: () => true, normalizeCatKey: k => k, panelTabId: k => `panel:${k}`, openChatTab: () => ({}), enterChatPane: () => {}, pane: {}, heldForKey: () => false,
     shellApi: { showMain: async () => {} }, sizes: { setting: {} }, panelTitle: () => '', emit() {},
@@ -100,6 +100,19 @@ run('新設備取代卡片的節奏器：看不到時放慢到 30 分鐘', { vis
   h.win.visible = true
   await h.focus()
   assert.equal((await h.during(HOUR)).candidates, 6)
+})
+
+const down = { on: false }
+run('#7804 群組讀不到：10 秒起越問越慢，回到每分鐘一次；讀到了照原本的間隔', { roomsFail: down }, async h => {
+  down.on = true
+  await h.advance(60_000)
+  const seen = []
+  for (let i = 0; i < 24; i++) seen.push((await h.during(10_000)).rooms)
+  assert.deepEqual(seen.slice(0, 7), [1, 0, 1, 0, 0, 0, 1])
+  assert.equal(seen.reduce((a, b) => a + b), 5)
+  down.on = false
+  await h.advance(60_000)
+  assert.equal((await h.during(HOUR)).rooms, 60)
 })
 
 test('新設備取代卡片的節奏器接線：replacePace 有帶 shown 與 hiddenMs', () => {

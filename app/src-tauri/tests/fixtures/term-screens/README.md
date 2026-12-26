@@ -21,6 +21,13 @@
 | claude-trust-folder-yes-selected.txt | 同上，游標移到 Yes | 代答前核對游標位置用 |
 | claude-external-imports.txt | 卡「允許 CLAUDE.md 匯入資料夾外的檔」 | claude 2.1.352，80x24，由鹹酥雞在做 #5058 時實機取樣（#5128），全文抄自議題；路徑是取樣用的暫存資料夾。「Allow external CLAUDE.md file imports?」，兩個選項沒有編號：**預設選項是 No, disable external imports**；只通知、不代答 |
 | claude-firstrun-theme.txt | 第一次執行：選主題 | 「Choose the text style」 |
+| ../claude-2.1.358/first-run-theme.txt、first-run-theme-short.txt | 同上，2.1.358（110x44、60x20） | 視窗矮的時候「Let's get started.」會捲出去，改看頁尾「enter to continue」 |
+| ../claude-2.1.358/first-run-notes.txt | 第一次執行：安全說明 | 「Security notes:」開頭，最後一行「Press Enter to continue」 |
+| ../claude-2.1.358/theme-command.txt | 自己打 `/theme` | 標題一樣，但沒有「Let's get started.」，頁尾是「enter to select」：不算第一次執行 |
+| ../claude-2.1.358/mcp-one.txt、mcp-many.txt | 專案附的 `.mcp.json`：一個、兩個以上 | 一個是單選，**預設選項是不用**；兩個以上是勾選式，**預設全勾** |
+| ../claude-2.1.358/api-key.txt | 環境變數有 `ANTHROPIC_API_KEY` | 沒有編號，預設選 No；金鑰是假的 |
+| ../claude-2.1.358/settings-error.txt | 專案的 `.claude/settings.json` 寫錯 | 有編號，預設第 1 項 |
+| ../claude-2.1.358/bypass-warning.txt | 卡略過權限警告（2.1.358 真畫面） | 兩個選項沒有編號 |
 | claude-login-method.txt | 未登入：選登入方式 | 「Select login method」 |
 | claude-login-method-2.1.346.txt | 未登入：選登入方式（2.1.346 實機，含上方文字藝術橫幅；DGX 獨立設定資料夾取樣） | 「Select login method」、第 1 項「Claude account with subscription · Individual, Team, or Enterprise」 |
 | claude-login-expired.synthetic.txt | 登入失效（合成） | 「Please run /login」 |
@@ -110,3 +117,14 @@
 |---|---|---|
 | claude-model-picker.txt | 打 `/model` 開的選型號清單：有編號、有游標，選項說明會折行；選項上方最近一行有字的是說明句、不是問句；選項下方另有一行調整思考深度 | 不通知（認不出的選單只在選項上方那一行是問句時才算；拿掉這條會紅的就是這張） |
 | claude-resume-picker.txt | 打 `/resume` 開的翻紀錄清單：沒有編號，每段對話兩行、中間空一行，游標在對話標題上；上方有搜尋框 | 不通知（沒有編號、相鄰的選項樣子行不到兩行，認不成選單） |
+
+## #7801 加的
+
+2026-12-24 在雲端 Linux 用 claude 2.1.358、120x40 的 WezTerm 窗格取樣（`wezterm cli get-text`），對面是本機的假模型，題目是取樣前自己寫的示意內容。只留最下面那個框，計畫檔的檔名換成 `<plan>`。
+
+| 檔案 | 內容 | 預期 |
+|---|---|---|
+| claude-ask-multi-submit.txt | 只有一題多選：選項和最底下那行說明中間多一行空白 | 「Submit」獨立一顆，要打字那一列不給按鈕 |
+| claude-ask-multi-next.txt | 兩題裡的第二題多選，游標停在要打字那一列；送出的位置寫「Next」 | 「Next」獨立一顆 |
+| claude-ask-long-question.txt | 題目折行、分兩段，每行左邊有一條直線 | 手機看得到整題，不帶直線 |
+| claude-plan-approval-short.txt | 計畫核准：問句只剩「Would you like to proceed?」，最底下多「esc to cancel」 | 認成計畫核准，兩個同意都要按住 |

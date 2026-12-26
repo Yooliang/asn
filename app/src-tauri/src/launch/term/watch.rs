@@ -93,15 +93,12 @@ pub(crate) fn mem_available_bytes(meminfo: &str) -> Option<u64> {
     }
 }
 
-/// 外掛狀態檔的 state（只拿來決定讀的頻率，讀不到就是 None）
 #[cfg(feature = "gui")]
-pub(super) fn mod_state_of(status_dir: &Path, sid: &str) -> Option<String> {
-    let text = std::fs::read_to_string(status_dir.join(format!("{sid}.json"))).ok()?;
-    let v: serde_json::Value = serde_json::from_str(&text).ok()?;
-    v.get("state").and_then(|s| s.as_str()).map(String::from)
+fn session_word(dir: &Path, sid: &str, key: &str) -> Option<String> {
+    let text = std::fs::read_to_string(dir.join(format!("{sid}.json"))).ok()?;
+    serde_json::from_str::<serde_json::Value>(&text).ok()?.get(key)?.as_str().map(String::from)
 }
 
-/// 寫判斷結果（只有 session、固定代號與時間）；沒有提示就刪掉，名單馬上回到原本的說明
 #[cfg(feature = "gui")]
 pub(super) fn write_screen_code(dir: &Path, sid: &str, code: Option<&str>, now: u64) {
     let path = dir.join(format!("{sid}.json"));
@@ -117,13 +114,13 @@ pub(super) fn write_screen_code(dir: &Path, sid: &str, code: Option<&str>, now: 
 
 #[cfg(feature = "gui")]
 pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
-    use super::screen_watch::{pace_of, Schedule, ENV_SCREEN_WATCH, TICK_MS};
+    use super::screen_watch::{pace_of, window_pace, Schedule, ENV_SCREEN_WATCH, TICK_MS};
     if !super::screen_watch::enabled(crate::flags::switch_raw(ENV_SCREEN_WATCH).as_deref()) || std::env::args().any(|a| a == "--shot") {
         return;
     }
     let asn_dir = crate::identity::home_dir().join(".asn");
-    let (status_dir, screen_dir) = (asn_dir.join("status"), asn_dir.join(crate::bridge::roster::SCREEN_DIR));
-    // 統計行寫進機器資料夾的 ui.log，和前端的紀錄同一份（ui_log::append 的另一個呼叫端也是 work_dir）
+    let (screen_dir, control_dir) = (asn_dir.join(crate::bridge::roster::SCREEN_DIR), asn_dir.join("control"));
+    let changing = move |sid: &str| control_dir.join(format!("{sid}.json")).exists();
     let log_dir = work_dir.to_path_buf();
     let spawned = std::thread::Builder::new().name("asn-screen-watch".into()).spawn(move || {
         let mut schedule = Schedule::default();
@@ -167,9 +164,8 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
             let mut windows: Vec<(String, super::screen_watch::Pace)> = Vec::new();
             for (id, _) in &all {
                 match matched.iter().find(|(w, _)| w == id) {
-                    Some((_, sid)) => windows.push((id.clone(), pace_of(mod_state_of(&status_dir, sid).as_deref()))),
-                    // 還沒有 session 檔：名單沒有這一列可標，只在剛開的一段時間內讀，結果只給本機畫面
-                    None if schedule.early(id, now, &ids) => windows.push((id.clone(), pace_of(None))),
+                    Some((_, sid)) => windows.push((id.clone(), window_pace(changing(sid), |dir, key| session_word(&asn_dir.join(dir), sid, key)))),
+                    None if schedule.early(id, now, &ids) => windows.push((id.clone(), schedule.early_pace(id, now))),
                     None => {
                         if let Some(line) = schedule.early_stopped(id, &ids) {
                             note(now, &line);
@@ -231,6 +227,9 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                 let shown = all.iter().find(|(w, _)| *w == id).map(|(_, name)| name.as_str());
                 let partner_id = noticed.iter().find(|(row, _)| *row == id).map(|(_, partner)| partner.clone());
                 super::notices::record_notice(&mut notices, &mut attention_logged, &id, shown, code, partner_id, &|line| note(now, line));
+                if result.is_ok() {
+                    schedule.note_asking(&id, notices.get(&id).map(|n| n.code), now);
+                }
                 if let Some(line) = schedule.done(&id, pace, result.is_ok(), now) {
                     note(now, &line);
                 }
@@ -279,8 +278,7 @@ pub fn live(data_dir: &Path) -> LiveTerms {
     live_with(data_dir, super::mux::default_base(), !cfg!(test), std::sync::Arc::new(super::watch_ledger::WatchLedger::new()))
 }
 
-/// 測試專用：mux 資料夾固定用新的暫存位置、不開任何背景工作、不改整個程序共用的開關。測試一律走這個，不直接呼叫 `live`（有原始碼守衛測試把關）
-#[cfg(all(test, feature = "gui"))]
+#[cfg(all(test, term_host))]
 pub fn live_for_test(data_dir: &Path) -> LiveTerms {
     live_with(data_dir, Some(crate::test_guard::mux_base()), false, std::sync::Arc::new(super::watch_ledger::WatchLedger::new()))
 }

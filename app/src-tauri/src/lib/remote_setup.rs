@@ -62,8 +62,7 @@ pub(super) async fn run_remote_setup(handle: AppHandle, relay: Arc<Relay>, ask: 
         relay.report_setup_result(false, "這台電腦正在安裝並登入，請稍後再試", None).await;
         return;
     }
-    // 右下角的常駐進度小窗：人在電腦前看得到、能取消，是不跳本機確認窗的前提。開不起來就不開始，回報手機
-    let round = match wins::open_setup_progress(&handle) {
+    let round = match wins::open_setup_progress(&handle, wins::Job::Install) {
         Ok(r) => r,
         Err(e) => {
             elog!("開進度小窗失敗，不開始安裝：{e}");
@@ -145,8 +144,7 @@ pub(super) async fn run_remote_relogin(handle: AppHandle, relay: Arc<Relay>, ask
         report_relogin(&handle, &relay, false, "這台電腦正在安裝或登入，請稍後再試").await;
         return;
     }
-    // 右下角的常駐進度小窗：人在電腦前看得到、能取消。開不起來就不開始，回報手機
-    let round = match wins::open_setup_progress(&handle) {
+    let round = match wins::open_setup_progress(&handle, wins::Job::Relogin) {
         Ok(r) => r,
         Err(e) => {
             elog!("開進度小窗失敗，不重新登入：{e}");
@@ -284,8 +282,7 @@ pub(super) async fn run_remote_device_login(handle: AppHandle, relay: Arc<Relay>
             return;
         }
     };
-    // 右下角的常駐進度小窗：人在電腦前看得到、能取消。開不起來就不開始
-    let round = match wins::open_setup_progress(&handle) {
+    let round = match wins::open_setup_progress(&handle, wins::Job::Login(name.to_string())) {
         Ok(r) => r,
         Err(e) => {
             elog!("開進度小窗失敗，不開始登入：{e}");
@@ -339,9 +336,8 @@ pub(super) async fn run_remote_device_login(handle: AppHandle, relay: Arc<Relay>
     let _ = sender.await;
     let why = *stop.lock().unwrap_or_else(|e| e.into_inner());
     let (ok, text) = dr::report_of(&outcome, &ask.kind, why);
-    wins::progress_emit(&handle, serde_json::json!({ "phase": "done", "ok": ok, "text": text }));
+    wins::progress_emit(&handle, serde_json::json!({ "phase": "done", "ok": ok, "unsure": matches!(outcome, agent_setup::device_login::Outcome::Unconfirmed(_)), "text": text }));
     relay.report_setup_result(ok, &text, None).await;
-    // 結果留在畫面上幾秒讓人看到，再自己關
     tokio::time::sleep(std::time::Duration::from_secs(wins::PROG_DONE_SECS)).await;
     wins::close_setup_progress(&handle, round);
 }
@@ -365,8 +361,7 @@ pub(super) async fn agent_setup_start(app: State<'_, App>, auth: State<'_, auth:
     if agent_setup::setup::is_busy() {
         return Err("這台電腦正在安裝並登入，請等它做完".to_string());
     }
-    // 人就在電腦前：右下角的進度小窗跟手機要求時是同一個（開不起來也沒關係，設備頁裡也看得到進度）
-    let round = wins::open_setup_progress(&handle).map_err(|e| elog!("開進度小窗失敗：{e}")).ok();
+    let round = wins::open_setup_progress(&handle, wins::Job::Here).map_err(|e| elog!("開進度小窗失敗：{e}")).ok();
     let (h1, h2) = (handle.clone(), handle.clone());
     let started = agent_setup::setup::start_claude(
         relay,
