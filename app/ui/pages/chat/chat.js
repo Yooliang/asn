@@ -56,11 +56,10 @@ const app = createApp({
       ctl('close')
     })
     const me = computed(() => snap.value?.me ?? { nick: '我', status: 'online' })
-    // 外觀：開窗時讀一次，之後別的視窗改了會改 <html data-skin>（skin-boot.js），這裡跟著看；LINE 固定頭像在旁、底色自動（只在讀的時候覆寫，不寫回）
     const skin = ref(initSkin())
     new MutationObserver(() => { skin.value = normalizeSkin(document.documentElement.dataset.skin) }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-skin'] })
-    const look = computed(() => effectiveLook(skin.value, normalizeLook(snap.value?.ui)))   // 頭像模式／文字底色／收合：由樞紐（設定頁）決定
-    const avatars = ref({})   // 各設備上傳的大頭貼（節點 → data URL），由樞紐推送
+    const look = computed(() => effectiveLook(skin.value, normalizeLook(snap.value?.ui)))
+    const avatars = ref({})
     const friendAv = computed(() => (f.value ? avatarSrc(f.value, { avatars: avatars.value }) : ''))
     const meAv = computed(() => selfAvatarSrc({ selfNode: snap.value?.selfNode ?? '', windowName: snap.value?.windowName ?? '', avatars: avatars.value }))
     const eventHub = createWindowHub()
