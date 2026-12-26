@@ -1,0 +1,673 @@
+{
+ "now": "2026-12-19T12:00:00Z",
+ "cases": [
+  {
+   "name": "兩窗都新鮮且有剩",
+   "windows": [
+    {
+     "name": "five_hour",
+     "left_pct": 60,
+     "read_at": "2026-12-19T11:50:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-19T15:00:00Z"
+    },
+    {
+     "name": "weekly",
+     "left_pct": 80,
+     "read_at": "2026-12-19T11:40:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-22T00:00:00Z"
+    }
+   ],
+   "state": "ok",
+   "window": null,
+   "resets_at": null,
+   "read_at": "2026-12-19T11:40:00Z",
+   "ui": {
+    "exhausted": false,
+    "stale": false
+   }
+  },
+  {
+   "name": "每週用完且新鮮",
+   "windows": [
+    {
+     "name": "five_hour",
+     "left_pct": 70,
+     "read_at": "2026-12-19T11:55:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-19T15:00:00Z"
+    },
+    {
+     "name": "weekly",
+     "left_pct": 0,
+     "read_at": "2026-12-19T11:55:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-20T00:00:00Z"
+    }
+   ],
+   "state": "exhausted",
+   "window": "weekly",
+   "resets_at": "2026-12-20T00:00:00Z",
+   "read_at": "2026-12-19T11:55:00Z",
+   "ui": {
+    "exhausted": true,
+    "stale": false
+   }
+  },
+  {
+   "name": "兩窗都用完取重置最晚的那窗",
+   "windows": [
+    {
+     "name": "five_hour",
+     "left_pct": 0,
+     "read_at": "2026-12-19T11:55:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-19T13:00:00Z"
+    },
+    {
+     "name": "weekly",
+     "left_pct": 0,
+     "read_at": "2026-12-19T11:55:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-21T00:00:00Z"
+    }
+   ],
+   "state": "exhausted",
+   "window": "weekly",
+   "resets_at": "2026-12-21T00:00:00Z",
+   "read_at": "2026-12-19T11:55:00Z",
+   "ui": {
+    "exhausted": true,
+    "stale": false
+   }
+  },
+  {
+   "name": "重置時間比現在晚一秒的 0% 仍算用完",
+   "windows": [
+    {
+     "name": "weekly",
+     "left_pct": 0,
+     "read_at": "2026-12-19T11:59:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-19T12:00:01Z"
+    }
+   ],
+   "state": "exhausted",
+   "window": "weekly",
+   "resets_at": "2026-12-19T12:00:01Z",
+   "read_at": "2026-12-19T11:59:00Z",
+   "ui": {
+    "exhausted": true,
+    "stale": false
+   }
+  },
+  {
+   "name": "重置時間剛好等於現在的 0% 已重置、待更新",
+   "windows": [
+    {
+     "name": "weekly",
+     "left_pct": 0,
+     "read_at": "2026-12-19T11:59:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-19T12:00:00Z"
+    }
+   ],
+   "state": "unknown",
+   "window": null,
+   "resets_at": null,
+   "read_at": null,
+   "ui": {
+    "exhausted": false,
+    "stale": true
+   }
+  },
+  {
+   "name": "0% 但沒有重置時間",
+   "windows": [
+    {
+     "name": "weekly",
+     "left_pct": 0,
+     "read_at": "2026-12-19T11:59:00Z",
+     "read_node": "N"
+    }
+   ],
+   "state": "unknown",
+   "window": null,
+   "resets_at": null,
+   "read_at": null,
+   "ui": {
+    "exhausted": false,
+    "stale": false
+   }
+  },
+  {
+   "name": "用完的那窗讀太久以前：只標太舊、不說用完",
+   "windows": [
+    {
+     "name": "weekly",
+     "left_pct": 0,
+     "read_at": "2026-12-19T05:59:59Z",
+     "read_node": "N",
+     "resets_at": "2026-12-20T00:00:00Z"
+    }
+   ],
+   "state": "stale",
+   "window": "weekly",
+   "resets_at": "2026-12-20T00:00:00Z",
+   "read_at": "2026-12-19T05:59:59Z",
+   "ui": {
+    "exhausted": true,
+    "stale": true
+   }
+  },
+  {
+   "name": "每週窗剛好讀了六小時：還算新鮮",
+   "windows": [
+    {
+     "name": "weekly",
+     "left_pct": 40,
+     "read_at": "2026-12-19T06:00:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-22T00:00:00Z"
+    }
+   ],
+   "state": "ok",
+   "window": null,
+   "resets_at": null,
+   "read_at": "2026-12-19T06:00:00Z",
+   "ui": {
+    "exhausted": false,
+    "stale": false
+   }
+  },
+  {
+   "name": "每週窗讀了六小時又一秒：太舊",
+   "windows": [
+    {
+     "name": "weekly",
+     "left_pct": 40,
+     "read_at": "2026-12-19T05:59:59Z",
+     "read_node": "N",
+     "resets_at": "2026-12-22T00:00:00Z"
+    }
+   ],
+   "state": "stale",
+   "window": null,
+   "resets_at": null,
+   "read_at": "2026-12-19T05:59:59Z",
+   "ui": {
+    "exhausted": false,
+    "stale": true
+   }
+  },
+  {
+   "name": "五小時窗剛好讀了三十分鐘：還算新鮮",
+   "windows": [
+    {
+     "name": "five_hour",
+     "left_pct": 40,
+     "read_at": "2026-12-19T11:30:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-19T15:00:00Z"
+    },
+    {
+     "name": "weekly",
+     "left_pct": 40,
+     "read_at": "2026-12-19T11:59:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-22T00:00:00Z"
+    }
+   ],
+   "state": "ok",
+   "window": null,
+   "resets_at": null,
+   "read_at": "2026-12-19T11:30:00Z",
+   "ui": {
+    "exhausted": false,
+    "stale": false
+   }
+  },
+  {
+   "name": "五小時窗讀了三十分鐘又一秒：太舊",
+   "windows": [
+    {
+     "name": "five_hour",
+     "left_pct": 40,
+     "read_at": "2026-12-19T11:29:59Z",
+     "read_node": "N",
+     "resets_at": "2026-12-19T15:00:00Z"
+    },
+    {
+     "name": "weekly",
+     "left_pct": 40,
+     "read_at": "2026-12-19T11:59:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-22T00:00:00Z"
+    }
+   ],
+   "state": "stale",
+   "window": null,
+   "resets_at": null,
+   "read_at": "2026-12-19T11:29:59Z",
+   "ui": {
+    "exhausted": false,
+    "stale": true
+   }
+  },
+  {
+   "name": "沒有任何窗",
+   "windows": [],
+   "state": "unknown",
+   "window": null,
+   "resets_at": null,
+   "read_at": null,
+   "ui": {
+    "exhausted": false,
+    "stale": true
+   }
+  },
+  {
+   "name": "窗的百分比不是數字就略過",
+   "windows": [
+    {
+     "name": "weekly",
+     "left_pct": "0",
+     "read_at": "2026-12-19T11:59:00Z",
+     "resets_at": "2026-12-20T00:00:00Z"
+    }
+   ],
+   "state": "unknown",
+   "window": null,
+   "resets_at": null,
+   "read_at": null,
+   "ui": {
+    "exhausted": false,
+    "stale": true
+   }
+  },
+  {
+   "name": "已重置的窗不算，剩下新鮮的有剩",
+   "windows": [
+    {
+     "name": "five_hour",
+     "left_pct": 0,
+     "read_at": "2026-12-19T09:00:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-19T11:00:00Z"
+    },
+    {
+     "name": "weekly",
+     "left_pct": 50,
+     "read_at": "2026-12-19T11:59:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-22T00:00:00Z"
+    }
+   ],
+   "state": "ok",
+   "window": null,
+   "resets_at": null,
+   "read_at": "2026-12-19T11:59:00Z",
+   "ui": {
+    "exhausted": false,
+    "stale": false
+   }
+  },
+  {
+   "name": "Claude Ultra 方案沒有五小時窗：留著的五小時 0% 不算用完",
+   "plan": "claude_ultra",
+   "windows": [
+    {
+     "name": "five_hour",
+     "left_pct": 0,
+     "read_at": "2026-12-19T11:50:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-19T15:00:00Z"
+    },
+    {
+     "name": "weekly",
+     "left_pct": 80,
+     "read_at": "2026-12-19T11:55:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-22T00:00:00Z"
+    }
+   ],
+   "state": "ok",
+   "window": null,
+   "resets_at": null,
+   "read_at": "2026-12-19T11:55:00Z",
+   "ui": {
+    "exhausted": false,
+    "stale": false
+   }
+  },
+  {
+   "name": "同一台後來又讀到每週、五小時舊了超過一小時：那條五小時已經停了，不算用完",
+   "windows": [
+    {
+     "name": "five_hour",
+     "left_pct": 0,
+     "read_at": "2026-12-19T10:54:59Z",
+     "read_node": "N",
+     "resets_at": "2026-12-19T15:00:00Z"
+    },
+    {
+     "name": "weekly",
+     "left_pct": 80,
+     "read_at": "2026-12-19T11:55:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-22T00:00:00Z"
+    }
+   ],
+   "state": "ok",
+   "window": null,
+   "resets_at": null,
+   "read_at": "2026-12-19T11:55:00Z",
+   "ui": {
+    "exhausted": false,
+    "stale": false
+   }
+  },
+  {
+   "name": "五小時比每週剛好舊一小時：還算數，只是太舊",
+   "windows": [
+    {
+     "name": "five_hour",
+     "left_pct": 0,
+     "read_at": "2026-12-19T10:55:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-19T15:00:00Z"
+    },
+    {
+     "name": "weekly",
+     "left_pct": 80,
+     "read_at": "2026-12-19T11:55:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-22T00:00:00Z"
+    }
+   ],
+   "state": "stale",
+   "window": "five_hour",
+   "resets_at": "2026-12-19T15:00:00Z",
+   "read_at": "2026-12-19T10:55:00Z",
+   "ui": {
+    "exhausted": true,
+    "stale": true
+   }
+  },
+  {
+   "name": "五小時是別台讀的、舊了超過一小時：不能當成停了",
+   "windows": [
+    {
+     "name": "five_hour",
+     "left_pct": 0,
+     "read_at": "2026-12-19T10:00:00Z",
+     "read_node": "M",
+     "resets_at": "2026-12-19T15:00:00Z"
+    },
+    {
+     "name": "weekly",
+     "left_pct": 80,
+     "read_at": "2026-12-19T11:55:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-22T00:00:00Z"
+    }
+   ],
+   "state": "stale",
+   "window": "five_hour",
+   "resets_at": "2026-12-19T15:00:00Z",
+   "read_at": "2026-12-19T10:00:00Z",
+   "ui": {
+    "exhausted": true,
+    "stale": true
+   }
+  },
+  {
+   "name": "不是 Claude 的五小時不套停窗規則",
+   "vendor": "codex",
+   "windows": [
+    {
+     "name": "five_hour",
+     "left_pct": 0,
+     "read_at": "2026-12-19T10:00:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-19T15:00:00Z"
+    },
+    {
+     "name": "weekly",
+     "left_pct": 80,
+     "read_at": "2026-12-19T11:55:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-22T00:00:00Z"
+    }
+   ],
+   "state": "stale",
+   "window": "five_hour",
+   "resets_at": "2026-12-19T15:00:00Z",
+   "read_at": "2026-12-19T10:00:00Z",
+   "ui": {
+    "exhausted": true,
+    "stale": true
+   }
+  },
+  {
+   "name": "其他長度的窗太舊、每週新鮮：新舊只看五小時與每週",
+   "vendor": "codex",
+   "windows": [
+    {
+     "name": "weekly",
+     "left_pct": 80,
+     "read_at": "2026-12-19T11:55:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-22T00:00:00Z"
+    },
+    {
+     "name": "w1440",
+     "left_pct": 50,
+     "read_at": "2026-12-19T03:00:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-19T20:00:00Z"
+    }
+   ],
+   "state": "ok",
+   "window": null,
+   "resets_at": null,
+   "read_at": "2026-12-19T11:55:00Z",
+   "ui": {
+    "exhausted": false,
+    "stale": false
+   }
+  },
+  {
+   "name": "其他長度的窗用完一樣算用完",
+   "vendor": "codex",
+   "windows": [
+    {
+     "name": "weekly",
+     "left_pct": 80,
+     "read_at": "2026-12-19T11:55:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-22T00:00:00Z"
+    },
+    {
+     "name": "w1440",
+     "left_pct": 0,
+     "read_at": "2026-12-19T11:55:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-19T20:00:00Z"
+    }
+   ],
+   "state": "exhausted",
+   "window": "w1440",
+   "resets_at": "2026-12-19T20:00:00Z",
+   "read_at": "2026-12-19T11:55:00Z",
+   "ui": {
+    "exhausted": true,
+    "stale": false
+   }
+  },
+  {
+   "name": "每週已重置、只剩其他長度的窗：等更新，不說正常",
+   "vendor": "codex",
+   "windows": [
+    {
+     "name": "weekly",
+     "left_pct": 10,
+     "read_at": "2026-12-19T11:00:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-19T11:30:00Z"
+    },
+    {
+     "name": "w1440",
+     "left_pct": 50,
+     "read_at": "2026-12-19T11:55:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-19T20:00:00Z"
+    }
+   ],
+   "state": "unknown",
+   "window": null,
+   "resets_at": null,
+   "read_at": null,
+   "ui": {
+    "exhausted": false,
+    "stale": true
+   }
+  },
+  {
+   "name": "只有其他長度的窗：看最短的那個",
+   "vendor": "codex",
+   "windows": [
+    {
+     "name": "w4320",
+     "left_pct": 50,
+     "read_at": "2026-12-19T01:00:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-22T00:00:00Z"
+    },
+    {
+     "name": "w1440",
+     "left_pct": 50,
+     "read_at": "2026-12-19T11:55:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-19T20:00:00Z"
+    }
+   ],
+   "state": "ok",
+   "window": null,
+   "resets_at": null,
+   "read_at": "2026-12-19T11:55:00Z",
+   "ui": {
+    "exhausted": false,
+    "stale": false
+   }
+  },
+  {
+   "name": "每週用完且新鮮、五小時太舊：照樣是用完",
+   "windows": [
+    {
+     "name": "five_hour",
+     "left_pct": 60,
+     "read_at": "2026-12-19T11:20:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-19T15:00:00Z"
+    },
+    {
+     "name": "weekly",
+     "left_pct": 0,
+     "read_at": "2026-12-19T11:55:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-22T00:00:00Z"
+    }
+   ],
+   "state": "exhausted",
+   "window": "weekly",
+   "resets_at": "2026-12-22T00:00:00Z",
+   "read_at": "2026-12-19T11:55:00Z",
+   "ui": {
+    "exhausted": true,
+    "stale": true
+   }
+  },
+  {
+   "name": "兩窗同時重置且都用完：報五小時，不看存的先後",
+   "windows": [
+    {
+     "name": "weekly",
+     "left_pct": 0,
+     "read_at": "2026-12-19T11:55:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-19T15:00:00Z"
+    },
+    {
+     "name": "five_hour",
+     "left_pct": 0,
+     "read_at": "2026-12-19T11:55:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-19T15:00:00Z"
+    }
+   ],
+   "state": "exhausted",
+   "window": "five_hour",
+   "resets_at": "2026-12-19T15:00:00Z",
+   "read_at": "2026-12-19T11:55:00Z",
+   "ui": {
+    "exhausted": true,
+    "stale": false
+   }
+  },
+  {
+   "name": "一窗有剩、另一窗 0% 沒有重置時間：看不出來",
+   "windows": [
+    {
+     "name": "five_hour",
+     "left_pct": 60,
+     "read_at": "2026-12-19T11:55:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-19T15:00:00Z"
+    },
+    {
+     "name": "weekly",
+     "left_pct": 0,
+     "read_at": "2026-12-19T11:55:00Z",
+     "read_node": "N"
+    }
+   ],
+   "state": "unknown",
+   "window": null,
+   "resets_at": null,
+   "read_at": null,
+   "ui": {
+    "exhausted": false,
+    "stale": false
+   }
+  },
+  {
+   "name": "百分比超出範圍的窗略過",
+   "windows": [
+    {
+     "name": "five_hour",
+     "left_pct": -1,
+     "read_at": "2026-12-19T11:55:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-19T15:00:00Z"
+    },
+    {
+     "name": "weekly",
+     "left_pct": 70,
+     "read_at": "2026-12-19T11:55:00Z",
+     "read_node": "N",
+     "resets_at": "2026-12-22T00:00:00Z"
+    }
+   ],
+   "state": "ok",
+   "window": null,
+   "resets_at": null,
+   "read_at": "2026-12-19T11:55:00Z",
+   "ui": {
+    "exhausted": false,
+    "stale": false
+   }
+  }
+ ]
+}

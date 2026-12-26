@@ -179,6 +179,7 @@ async function handle(line) {
   if (/@@NET(?!_ONCE)/.test(body)) return fail(NETERR, 1)
   if (/@@AUTH(?!_ONCE)/.test(body)) return fail('not logged in: run `agy` and sign in with your Google account (authentication required)', 1)
   if (/@@QUOTA/.test(body)) return fail('RESOURCE_EXHAUSTED: quota exceeded for this account', 1)
+  if ((t = /@@ERR\s+(.+)/.exec(body))) return fail(t[1], 1)
   if (/@@CRASH/.test(body)) { process.stderr.write('fatal: boom\n'); process.exit(3) }
   if (/@@SLEEP/.test(body)) { out({ event: 'step_update', step_update: { conversation_id: conv, step_index: step++, state: 'ACTIVE', step_type: 'agent_response', text_delta: 'zzz' } }); return }
   if ((t = /@@SUBAGENT\s+(\S+)\s+(\d+)\s+(busy|silent)/.exec(body))) {
@@ -215,6 +216,10 @@ async function handle(line) {
     out({ event: 'step_update', step_update: { conversation_id: conv, step_index: step++, state: 'DONE', step_type: 'agent_response', text_delta: 'waiting' } })
     await sleep(Number(t[3]))
     return resultOf('replay-done')
+  }
+  if ((t = /@@STEPS\s+(\[.*\])/.exec(body))) {
+    for (const s of JSON.parse(t[1])) out({ event: 'step_update', step_update: { conversation_id: conv, step_index: step++, ...s } })
+    return resultOf('steps-done', { usage: { input_tokens: 900000, cache_read_tokens: 90000, output_tokens: 9000, total_tokens: 909000 } })
   }
   if ((t = /@@ENV\s+(\S+)/.exec(body))) return resultOf(`[env ${t[1]}=${process.env[t[1]] ? 'present' : 'absent'}]`)
   const hadPreamble = content.includes('ASN 收發室替你啟動的背景工作者')
