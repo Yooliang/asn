@@ -181,6 +181,37 @@ test('線上每次排程都是重新開始的：貼了標籤的很多時，一�
   assert.equal(new Set(asked).size, 55);
 });
 
+const crowd = (count, goodEvery) => Array.from({ length: count }, (_, i) => pr(100 + i, i % goodEvery === 0 ? {} : { comments: [] }));
+const rounds = async (w, view, times) => {
+  for (let i = 0; i < times && !w.state?.pack; i += 1) {
+    await w.boot().round(view);
+    w.clock += 60_000;
+  }
+};
+
+test('貼了標籤的 100 張裡只有 20 張能進包、散在各處：記得看過的，照樣湊得滿一包', async () => {
+  const w = world();
+  await rounds(w, overview(crowd(100, 5)), 30);
+  assert.equal(w.state.pack.prs.length, TEN.length);
+  assert.ok(w.state.pack.prs.every((p) => (p.n - 100) % 5 === 0));
+});
+
+test('記得的那幾張換了版、有人退回或拿掉標籤：再看到時就不算了', async () => {
+  const w = world({ state: { ready: [100, 105, 110, 999] } });
+  const prs = crowd(40, 40).map((p) => (p.number === 105 ? pr(105, { label: null }) : p));
+  await w.boot().round(overview(prs));
+  assert.deepEqual(w.state.ready, [100]);
+  assert.equal(w.state.pack ?? null, null);
+});
+
+test('貼了標籤的超過 100 張：最新的那幾張也看得到', () => {
+  const view = overview(crowd(130, 1));
+  const cut = { ...view, labeled: { nodes: view.labeled.nodes.slice(0, 100) }, labeledNew: { nodes: view.labeled.nodes.slice(-100).reverse() } };
+  const seen = new Set();
+  for (let i = 0; i < 60; i += 1) toWatch(cut, null, 1_765_500_000 + i * 60).forEach((n) => seen.add(n));
+  assert.equal(seen.size, 130);
+});
+
 test('「可合併」看最近一次是誰貼的：原本貼的人有權，後來被沒有寫入權的人拿掉重貼，不算', () => {
   const node = pr(11);
   const [event] = node.timelineItems.nodes;
