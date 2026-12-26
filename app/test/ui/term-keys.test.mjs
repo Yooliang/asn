@@ -174,7 +174,7 @@ test('#2738 按鍵區是六欄：複製跨兩欄（有第二列時跨兩列）�
   assert.doesNotMatch(count, /background|[^-]color:/, '個數不另上底色與字色')
   assert.match(count, /min-width:20px;height:20px/)
   assert.doesNotMatch(fs.readFileSync(path.join(root, 'ui/lib/chat/chatpane/template.mjs'), 'utf8'), /m-term-login[^]*class="unread"/, '網址長鈕不用 .unread（提示類 class，用處不准增加）')
-  assert.match(rule('.pane .m-term-copy,.pane .m-term-login'), /font-size:13px/, '複製與網址長鈕字級 13px')
+  assert.match(rule('.pane .m-term-copy,.pane .m-term-login'), /font-size:var\(--fs-2\)/, '複製與網址長鈕用按鈕那一檔字級')
   assert.doesNotMatch(css, /\.m-term-login\{padding:0 1px;font-size:10px\}/, '舊的每個網址一格的 10px 小字規則已拿掉')
   assert.match(css, /\.pane \.m-term-login>span:first-child\{min-width:0;overflow:hidden;text-overflow:ellipsis\}/, '長鈕的字太長時尾端省略號（數字徽章與圖示不被擠掉）')
 })
