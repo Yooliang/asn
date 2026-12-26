@@ -1,3 +1,5 @@
+import { socketOrigin } from '../link/link-line.mjs'
+
 export const BELL_RETRY_BASE_MS = 5_000
 export const BELL_RETRY_MAX_MS = 60_000
 export const BELL_MAX_FAILURES = 8
@@ -10,10 +12,6 @@ export const LINK_REPLACED_TEXT = '即時通知改由另一個開著的 ASN 接�
 export const BELL_DOWN_ACTION = '重新連線'
 
 export const bellRetryDelay = failures => Math.min(BELL_RETRY_MAX_MS, BELL_RETRY_BASE_MS * 2 ** Math.min(20, Math.max(0, failures - 1)))
-export const socketOrigin = base => {
-  const u = new URL(base)
-  return `${u.protocol === 'http:' ? 'ws' : 'wss'}://${u.host}`
-}
 export const ringOf = kind => ({ kind: typeof kind === 'string' && /^[a-z_]{1,32}$/.test(kind) ? kind : null })
 export const realtimeUrl = (base, anon) => `${socketOrigin(base)}/realtime/v1/websocket?apikey=${encodeURIComponent(anon)}&vsn=1.0.0`
 export const joinFrame = (topic, ref) => JSON.stringify({ topic: `realtime:${topic}`, event: 'phx_join', payload: { config: { broadcast: { self: false, ack: false }, presence: { key: '' }, postgres_changes: [], private: false } }, ref: String(ref), join_ref: '1' })

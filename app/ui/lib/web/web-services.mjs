@@ -1,5 +1,5 @@
 import { notify, withdraw } from '../notice/notify.mjs'
-import { BELL_MAX_FAILURES, createBell } from './web-bell.mjs'
+import { BELL_EVENT, BELL_MAX_FAILURES, createBell } from './web-bell.mjs'
 import { createWebLink } from './web-link.mjs'
 import { createPresence } from './web-presence.mjs'
 
@@ -10,7 +10,7 @@ const NOTICES = Object.freeze({
 })
 const defaultNotice = { show: (ctx, key) => NOTICES[key](ctx), hide: () => { for (const key of Object.keys(NOTICES)) withdraw(key) } }
 
-export function createWebServices({ backend, session, base, anon, version, screen, emit, win = globalThis, bellDeps = {}, linkDeps = {}, notice = defaultNotice }) {
+export function createWebServices({ backend, session, base, anon, version, screen, emit, win = globalThis, bellDeps = {}, linkDeps = {}, notice = defaultNotice, tabs = null }) {
   let linked = 'off'
   let shown = ''
   const hide = () => { shown = ''; notice.hide() }
@@ -30,14 +30,15 @@ export function createWebServices({ backend, session, base, anon, version, scree
     shown = key
     if (key) notice.show({ onAction: reconnect }, key)
   }
-  const link = createWebLink({ backend, base, emit, screen, ...linkDeps, onState: state => { linked = state; tell() } })
+  const link = createWebLink({ backend, base, emit, screen, version, ...linkDeps, onState: state => { linked = state; tell() } })
   const bell = createBell({
     backend, base, anon, emit, ...bellDeps,
     onWho: who => link.configure(who),
     onDown: tell,
     onUp: () => { hide(); if (linked === 'replaced') tell() },
   })
-  const presence = createPresence({ backend, session, version, screen, win })
+  const presence = createPresence({ backend, session, version, screen, win, tabs })
+  tabs?.onMail(() => { if (session.signedIn()) emit(BELL_EVENT, { kind: 'mail' }) })
   const sync = signedIn => {
     if (signedIn) { presence.start(); bell.start() } else { presence.stop(); bell.stop(); link.stop(); hide() }
   }

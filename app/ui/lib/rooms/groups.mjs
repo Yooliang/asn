@@ -155,7 +155,10 @@ export function createError(name, picks) {
   if ((picks ?? []).length > 20) return '一次最多帶 20 位夥伴。'
   return ''
 }
-export const buildCreate = (name, picks) => ({ name: visibleName(name), ai: [...new Set(picks ?? [])] })
+export const newGroupId = () => `g${globalThis.crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`
+export const isIdTaken = e => /\bid_taken\b/.test(msgOf(e))
+export const isNotMember = e => /\bnot_member\b/.test(msgOf(e))
+export const buildCreate = (name, picks, id) => ({ name: visibleName(name), ai: [...new Set(picks ?? [])], ...(id ? { id } : {}) })
 
 export const clampSeed = v => {
   const n = Math.trunc(Number(v))
