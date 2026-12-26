@@ -7,7 +7,7 @@ import { migrationFiles, readMigration } from '../tools/schema-lib.mjs'
 import { COLLAB_TEXT, createCollab, newCollabState } from '../../app/ui/lib/rooms/collab.mjs'
 
 closeAtEnd()
-const F = '20261226491000_card_grant_once.sql'
+const F = '20261226730000_card_grant_once.sql'
 const PREV = '20261222510000_card_grant_key.sql'
 const mig = readMigration(F)
 const down = readMigration(`../rollback/${F.replace('.sql', '_down.sql')}`)
