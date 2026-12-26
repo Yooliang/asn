@@ -396,15 +396,17 @@ impl Core {
     }
 
     pub(super) async fn post_room_why(&self, r: &RoomRef, body: &str) -> Result<(), String> {
-        self.post_room_as(r, body, &crate::relay::new_client_id()).await
+        let res = self.relay.api("room_post", Some(room_post_body(r, body, &crate::relay::new_client_id()))).await;
+        self.room_posted(r, res)
     }
 
     pub(super) async fn post_room_as(&self, r: &RoomRef, body: &str, client_id: &str) -> Result<(), String> {
-        let mut b = json!({ "room": r.id, "body": body, "client_id": client_id });
-        if !r.window.is_empty() {
-            b["from_agent"] = json!(r.window);
-        }
-        match self.relay.api("room_post", Some(b)).await {
+        let res = self.relay.post_room_tell_unsent(room_post_body(r, body, client_id)).await;
+        self.room_posted(r, res)
+    }
+
+    fn room_posted(&self, r: &RoomRef, res: Result<Value, String>) -> Result<(), String> {
+        match res {
             Ok(_) => Ok(()),
             Err(e) => {
                 if e.contains("HTTP 429") {
@@ -416,4 +418,12 @@ impl Core {
             }
         }
     }
+}
+
+fn room_post_body(r: &RoomRef, body: &str, client_id: &str) -> Value {
+    let mut b = json!({ "room": r.id, "body": body, "client_id": client_id });
+    if !r.window.is_empty() {
+        b["from_agent"] = json!(r.window);
+    }
+    b
 }
