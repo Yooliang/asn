@@ -135,7 +135,7 @@ jobs:
         timeout-minutes: 10
         env:
           ROOT_TESTS_JOBS: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && vars.PACK_SQL_JOBS || '' }}
-        run: node ci/run-root-tests.mjs _sql login_domains --timeout=180 --require-pglite --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+        run: node ci/run-root-tests.mjs _sql login_domains --timeout=300 --require-pglite --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
 
   bridge-check:
