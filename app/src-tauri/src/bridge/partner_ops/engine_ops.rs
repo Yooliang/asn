@@ -103,12 +103,6 @@ impl PartnerOps {
         same_name(shown, asked)
     }
 
-    /// 改名成功才同步終端對照表（#2471）：Claude 視窗（外掛路與重開路）與 pi 視窗的改名都經過這一個函式；失敗不動，結果原樣回傳。
-    /// pi 視窗開的終端列沒有種類也沒有名字（標題只有 `ASN:{編號}`），所以 pi 改名的同步是空動作（不會改到任何列）；
-    /// 保留這個呼叫是為了日後 pi 的列帶名字時兩條路一致。
-    /// pi 正在忙時改名會排隊、照樣回成功：一排上隊就同步，因為 ASN 已回報改名成功、名單也是新名，對照表跟著換才對得上。
-    /// 已知窗口：pi 這一輪還沒做完就當掉或被關掉時，排隊的改名沒做成，pi 留著舊名、對照表卻已是新名（要不要處理見 #2475）
-    /// `old` 是改名前視窗真正的名字（現名）；手機傳來的名字可能是 ASN 用的名字，不能拿去對終端對照表（3b-3）
     pub(super) fn relabel_if_ok(&self, op: &Op, old: &str, r: OpResult) -> OpResult {
         if r.status == "ok" {
             self.env.relabel_terminal(old, &op.new_name);
@@ -123,7 +117,10 @@ impl PartnerOps {
         }
         if op.op == "rename" {
             let r = self.rename_pi(op, window);
-            return self.relabel_if_ok(op, &op.name, r);
+            if r.status == "ok" {
+                self.env.relabel_pi_terminal(&op.name, &op.new_name);
+            }
+            return r;
         }
         if op.op != "model" {
             return failed("pi 視窗目前只能切換模型、改名和關閉，其他操作尚未開放");

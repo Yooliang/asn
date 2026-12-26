@@ -324,7 +324,18 @@ pub(crate) fn relabel_partner(old: &str, new: &str) -> Relabel {
     }
 }
 
-/// 對照表裡所有夥伴列標題上的名字（見 TermService::partner_title_names）；沒有畫面的建置、測試＝空
+pub(crate) fn relabel_pi(old: &str, new: &str) -> Relabel {
+    #[cfg(all(term_host, not(test)))]
+    {
+        GLOBAL.get().map(|t| t.relabel_pi(old, new)).unwrap_or(Relabel::NoRows)
+    }
+    #[cfg(not(all(term_host, not(test))))]
+    {
+        let _ = (old, new);
+        Relabel::NoRows
+    }
+}
+
 pub(crate) fn partner_title_names() -> Vec<String> {
     #[cfg(all(term_host, not(test)))]
     {

@@ -140,7 +140,7 @@ struct FakeEnv {
 }
 
 impl OpsEnv for FakeEnv {
-    fn claude_remote_control(&self) -> crate::launch::remote_control::Reopen { crate::launch::remote_control::reopen_mode_from(self.remote_control.load(Ordering::SeqCst), &self.cfg.lock().unwrap()) } fn allow_folder_hint(&self) -> &'static str { "假環境的做法" } fn headless_viewable(&self) -> Option<bool> { self.auto_off.load(Ordering::SeqCst).then_some(false) } fn auto_handoff(&self) -> bool { !self.auto_off.load(Ordering::SeqCst) } fn relaunch_blocked(&self) -> Option<String> { if self.blocked_after.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok() { None } else { self.blocked.lock().unwrap().clone() } } fn relabel_terminal(&self, old: &str, new: &str) {
+    fn claude_remote_control(&self) -> crate::launch::remote_control::Reopen { crate::launch::remote_control::reopen_mode_from(self.remote_control.load(Ordering::SeqCst), &self.cfg.lock().unwrap()) } fn allow_folder_hint(&self) -> &'static str { "假環境的做法" } fn headless_viewable(&self) -> Option<bool> { self.auto_off.load(Ordering::SeqCst).then_some(false) } fn auto_handoff(&self) -> bool { !self.auto_off.load(Ordering::SeqCst) } fn relaunch_blocked(&self) -> Option<String> { if self.blocked_after.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok() { None } else { self.blocked.lock().unwrap().clone() } } fn relabel_pi_terminal(&self, old: &str, new: &str) { self.relabeled.lock().unwrap().push((format!("pi:{old}"), new.to_string())); } fn relabel_terminal(&self, old: &str, new: &str) {
         self.relabeled.lock().unwrap().push((old.to_string(), new.to_string()));
     }
     fn mono_ms(&self) -> u64 {
@@ -2891,8 +2891,7 @@ fn _2471_pi_改名成功_要同步終端對照表_失敗不同步() {
     put_pi_window_ext(&r, "小丙", 4001, "idle");
     *r.env.pi_reply.lock().unwrap() = Some(json!({ "ok": true, "name": "小丁", "at": NOW }));
     assert_eq!(r.run("rename", json!({ "name": "小丙", "new_name": "小丁" })).status, "ok");
-    assert_eq!(*r.env.relabeled.lock().unwrap(), vec![("小丙".to_string(), "小丁".to_string())], "pi 改名成功要同步終端對照表");
-    // 失敗（名字不合規則、遠端開關關著）：不同步
+    assert_eq!(*r.env.relabeled.lock().unwrap(), vec![("pi:小丙".to_string(), "小丁".to_string())], "pi 改名成功要同步終端對照表，只改 pi 的列");
     let f = rig(Opt::default());
     put_pi_window_ext(&f, "小丙", 4001, "idle");
     assert_eq!(f.run("rename", json!({ "name": "小丙", "new_name": "-x" })).status, "failed");
