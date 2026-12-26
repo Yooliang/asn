@@ -69,7 +69,6 @@ fn 背景裡再開背景_算在原來那件上_分身的父輪認得出來() {
 }
 
 #[test]
-#[test]
 fn 接回對話時重報的定時_不算在剛好來的那封信上() {
     let mut t = Talk::default();
     let created = json!({ "update": { "sessionUpdate": "scheduled_task_created", "task_id": "D1" } });
