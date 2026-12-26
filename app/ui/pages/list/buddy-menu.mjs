@@ -29,6 +29,7 @@ import { computed, nextTick, reactive, ref, watch } from './boot.mjs'
 import { bridge, chatPins, info, togglePinChat } from './startup-prefs.mjs'
 import { asnMap, core, friends } from './core-roster.mjs'
 import { isRoomChat } from '../../lib/mobile/mobile-rooms.mjs'
+import { openProjectPick } from './project-menu.mjs'
 import {
   launchPending, launchTrack, launchersLoop, loadLaunchPrefs, loadPiSetup, refreshCliTools,
   showLaunchNotice, showLaunchOkToast
@@ -180,6 +181,7 @@ export function onBuddyMenuPick(act) {
   if (c) act(c)
 }
 export function buddyMenuTogglePin() { if (buddyPin.value.ok) onBuddyMenuPick(c => togglePinChat(c.id)) }
+export function buddyMenuProject() { onBuddyMenuPick(c => openProjectPick(c.id, buddyMenuPos)) }
 export const roomMenu = ref(null)
 export const roomMenuPos = reactive({ x: 0, y: 0 })
 export const roomMenuEl = ref(null)
@@ -196,6 +198,7 @@ export async function openRoomMenu(room, e) {
   if (r) Object.assign(roomMenuPos, placeMenu(origin, { w: r.width, h: r.height }, winSize()))
 }
 export function roomMenuTogglePin() { if (!roomPin.value.ok) return; const m = roomMenu.value; closeRoomMenu(); if (m) togglePinChat(m.chatId) }
+export function roomMenuProject() { const m = roomMenu.value; closeRoomMenu(); if (m) openProjectPick(m.chatId, roomMenuPos) }
 export function onPartnerOpDone() {}
 export async function openBuddyMenu(c, e) {
   closeLaunchPicker()

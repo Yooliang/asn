@@ -144,6 +144,7 @@ section.launch-set{padding:0 var(--sp-4)}
 .term-badge{position:absolute;top:-4px;right:-4px;min-width:12px;height:12px;border-radius:6px;font-size:9px;line-height:12px;text-align:center;font-weight:700}
 .term-prompt-rule{border-width:0;border-style:none;border-top-width:1px;border-top-style:solid;height:0;margin:var(--sp-1) 0}
 .term-prompt-text{margin:var(--sp-1) 0;padding:var(--sp-1) var(--sp-2);max-height:140px;overflow:auto;white-space:pre-wrap;word-break:break-word;font:var(--fs-2)/1.4 Consolas,monospace;border-width:1px;border-style:solid;border-radius:var(--radius-1)}
+.asn-btn.opt-row-btn{max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.5;text-align:left}
 .opt-row--stacked{display:flex;flex-direction:column;align-items:stretch;gap:var(--sp-1);margin-bottom:var(--sp-2)}
 .opt-row--stacked .opt-row-btn{text-align:left;justify-content:flex-start}
 .opt-row--stacked .opt-row-btn.on{outline-width:2px;outline-style:solid}
@@ -270,12 +271,14 @@ section.launch-set{padding:0 var(--sp-4)}
 .asn-look-opt-lab{grid-column:1;grid-row:1;justify-self:start}
 .asn-look-opt .asn-help{grid-column:2;grid-row:1;justify-self:start;margin:0 calc(-1*var(--sp-1)) 0 calc(var(--sp-1) - var(--sp-3))}
 .asn-look-opt .asn-segmented{grid-column:3;grid-row:1;justify-self:end}
+.asn-look-opt.is-tab-dim .asn-segmented{position:relative;right:calc(var(--sp-5)*4 - var(--sp-1) - 1px)}
 .asn-look-opt .asn-help + .asn-note{grid-column:3;grid-row:2;justify-content:flex-start;margin-top:var(--sp-1);padding:var(--sp-1) var(--sp-3);border-radius:6px}
 .asn-look-prev,.asn-look-opt.is-top{align-items:start;padding-top:var(--sp-2)}
 .asn-look-reset{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);padding:var(--sp-2) 0 0 calc(var(--sp-5)*4 + var(--sp-1) + var(--sp-4))}
 .asn-look-order{grid-column:3;grid-row:1;display:flex;flex-direction:column;gap:var(--sp-1);min-width:0}
-@container (max-width:479px){
+@container (max-width:575px){
   .asn-look-opt .asn-segmented{grid-column:1/-1;grid-row:2;margin-top:var(--sp-1)}
+  .asn-look-opt.is-tab-dim .asn-segmented{right:0}
   .asn-look-opt .asn-help + .asn-note{grid-column:1/-1;grid-row:3}
   .asn-look-opt .asn-segmented{display:flex;box-sizing:border-box;width:100%}
   .asn-look-opt .asn-segmented .asn-seg{flex:1 1 0;min-width:0}

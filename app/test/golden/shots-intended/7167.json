@@ -1,0 +1,7 @@
+{
+  "reason": "#7167 選項放不下就換行：要按住的那顆是「選項字＋按住一秒」兩行，行高從 1 放寬到 1.5 才不會擠在一起，窄版那顆高 5px，詢問框上面的訊息跟著往上 5px（list-askbox-narrow）。list-askbox-narrow-long 是新情境，主線那邊長選項頭尾被切掉，這張換行顯示。",
+  "scenarios": [
+    "list-askbox-narrow",
+    "list-askbox-narrow-long"
+  ]
+}
