@@ -22,7 +22,6 @@ import { clampCompactN, clampCompactQuota } from '../../lib/settings/compact-han
 import { isNoticeFriend, withoutNoticeItems } from '../../lib/notice/notice.mjs'
 import { ARCHIVE_GROUP_KEY, activeFriends, archivedFriends, withArchivedGroup } from '../../lib/partner/archive.mjs'
 import { pinnedTargets, sortPinned } from '../../lib/chat/chat-pins.mjs'
-import { caps } from '../../shells/current-shell.mjs'
 import { reactive, ref, computed, watch } from './boot.mjs'
 import {
   applyBridgeStatus, applyGuard, autostart, bridge, chatPins, closeTo, devPrefs, frame, guard, info,
