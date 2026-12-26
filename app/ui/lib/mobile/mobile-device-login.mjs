@@ -1,3 +1,4 @@
+import { plainReported } from '../notice/plain-errors.mjs'
 import { setupErrorText } from './mobile-setup.mjs'
 import { TEXT as KNOWN_TEXT } from '../device/known-peers.mjs'
 import { loginLinkHost } from '../notice/secret-ask.mjs'
@@ -67,7 +68,7 @@ export function fetchView(r, vendor) {
     case 'waiting': {
       const status = r.status
       if (status === 'done' || status === 'failed') {
-        const detail = String(r.detail ?? '').slice(0, 300)
+        const detail = plainReported(r.detail).slice(0, 300)
         return { stage: 'done', ok: status === 'done', text: detail || (status === 'done' ? LOGIN_TEXT.doneOk : LOGIN_TEXT.failed) }
       }
       return { stage: 'waiting', text: status === 'taken' ? LOGIN_TEXT.taken : LOGIN_TEXT.waiting }

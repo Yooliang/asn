@@ -2,7 +2,7 @@ import { mineFromStatus, nextPollMs } from './remote-update.mjs'
 
 const ASK_AGAIN_MS = 30_000
 
-export function createRemoteUpdateFlow({ mine, errs, api, errorText, isHidden, now = () => Date.now(), setTimer = (f, ms) => setTimeout(f, ms), clearTimer = id => clearTimeout(id) }) {
+export function createRemoteUpdateFlow({ mine, errs, api, errorText, isHidden, now = () => Date.now(), setTimer = (f, ms) => setTimeout(f, ms), clearTimer = id => clearTimeout(id), log = (...a) => console.warn(...a) }) {
   let timer = null, requestedAt = 0, seq = 0
   const hold = new Map()
   const refresh = async () => {
@@ -10,6 +10,10 @@ export function createRemoteUpdateFlow({ mine, errs, api, errorText, isHidden, n
     try {
       const next = mineFromStatus(await api.remoteStatus())
       for (const [node, until] of hold) if (at < until) next[node] = mine.value[node]
+      for (const [node, u] of Object.entries(next)) {
+        const was = mine.value[node]
+        if (u?.state === 'failed' && u.detail && !(was?.state === 'failed' && was.detail === u.detail)) log('[ASN]', `別台更新沒有成功：${u.detail}`)
+      }
       mine.value = next
     } catch { /* 沒登入、後台還沒部署或連不上：保持上一次的狀態（原文由指令出口寫進記錄） */ }
   }
