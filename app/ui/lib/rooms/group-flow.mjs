@@ -1,3 +1,4 @@
+import { newClientId } from '../core/client-id.mjs'
 import { latestCall } from '../core/latest-call.mjs'
 import { cardsLoadFailedText, grantBody, grantDoneText, grantProblem, memberCards, withAiLabels } from './member-cards.mjs'
 import { INVITE_CARDS_REFUSED, INVITE_CARDS_UNREAD, INVITE_NOTE, MEMBER_REMOVE_TEXT, SEED_DEFAULT, addableAi, aiChoices, buildCreate, cardDefaultsOf, clampSeed, createError, groupErrorText, inviteBody, inviteCardsProblem, inviteCopyFailed, inviteLead, inviteNoteTooLong, inviteView, memberRows, parseInviteInput, pastedInvite, pastedLine, previewView, seedPreview, sentCards } from './groups.mjs'
@@ -183,7 +184,7 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
   }
   const afterChange = async live => { await refreshRooms(); if (live()) loadManage() }
   function openGrant(member, card) {
-    state.grant = { ref: member.ref, who: member.label, partnerId: card.partnerId, aiName: card.name, ask: card.ask, exec: card.exec, kind: 'ask', mode: 'add', count: '' }
+    state.grant = { ref: member.ref, who: member.label, partnerId: card.partnerId, aiName: card.name, ask: card.ask, exec: card.exec, kind: 'ask', mode: 'add', count: '', clientId: newClientId() }
     state.error = ''; state.note = ''
   }
   function cancelGrant() { state.grant = null }

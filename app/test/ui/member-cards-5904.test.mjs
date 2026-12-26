@@ -56,6 +56,12 @@ function mountSheet({ notes = () => NOTES, grant = () => ({ remaining: 7 }), roo
   return { m, flow, calls, find, findAll, text, settle, click, set }
 }
 
+const sentGrant = s => {
+  const { client_id: id, ...body } = s.calls.find(c => c.action === 'group_card_grant')?.body ?? {}
+  assert.match(String(id), /^[0-9a-f-]{36}$/)
+  return body
+}
+
 test('#5904 前端不另存卡片上限：上限只在後台 card_quota.ts，畫面不照抄', () => {
   for (const rel of ['../../ui/lib/rooms/member-cards.mjs', '../../ui/lib/rooms/group-sheet.mjs', '../../ui/lib/rooms/group-flow.mjs']) assert.ok(!/\b(?:CARD_MAX|CARDS_MAX)\b|\b99\b/.test(read(rel)), rel + ' 不准另存卡片上限')
 })
@@ -112,7 +118,7 @@ test('#5904 別人邀進群的人（#6060 後台多回 invited_by_me: false、�
     assert.equal(s.text(s.find('.gs-fs legend')), '幫林經理補財務的卡')
     await s.set('.gs-fs .gs-num', '5')
     await s.click(s.findAll('.gs-fs button').at(-1))
-    assert.deepEqual(s.calls.find(c => c.action === 'group_card_grant')?.body, { room: 'g1', member: OTHER, ai: PID, kind: 'ask', count: 5, set: false })
+    assert.deepEqual(sentGrant(s), { room: 'g1', member: OTHER, ai: PID, kind: 'ask', count: 5, set: false })
   } finally { s.m.unmount() }
 })
 
@@ -128,7 +134,7 @@ test('#5904 補卡：用成員清單那把鍵與夥伴編號送出，成功後�
     const submit = s.findAll('.gs-fs button').at(-1)
     assert.equal(submit.disabled, false)
     await s.click(submit)
-    assert.deepEqual(s.calls.find(c => c.action === 'group_card_grant')?.body, { room: 'g1', member: KEY, ai: PID2, kind: 'exec', count: 2, set: false })
+    assert.deepEqual(sentGrant(s), { room: 'g1', member: KEY, ai: PID2, kind: 'exec', count: 2, set: false })
     assert.ok(!s.find('.gs-fs'), '送出後補卡框收起來')
     assert.ok(s.findAll('.asn-note').some(n => s.text(n) === '王小姐對報表的執行卡現在有7張。'))
     assert.equal(s.calls.filter(c => c.action === 'group_note_list').length, 2, '補完重讀張數')
@@ -150,7 +156,7 @@ test('#5904 補卡：改成 0 張也能送；張數不對時按鈕變灰並說�
     assert.equal(submit().disabled, false)
     assert.ok(!s.find('.gs-fs .asn-why'))
     await s.click(submit())
-    assert.deepEqual(s.calls.find(c => c.action === 'group_card_grant')?.body, { room: 'g1', member: KEY, ai: PID, kind: 'ask', count: 0, set: true })
+    assert.deepEqual(sentGrant(s), { room: 'g1', member: KEY, ai: PID, kind: 'ask', count: 0, set: true })
   } finally { s.m.unmount() }
 })
 
