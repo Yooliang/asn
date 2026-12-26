@@ -136,7 +136,20 @@ impl Core {
         self.ack_ids(&[id.to_string()]).await;
     }
 
-    /// 僅引擎模式才問引擎的專屬說明文字（有本人視窗或 Claude 視窗時維持核心的文字）
+    pub(super) async fn on_held(&mut self, id: &str, hold: Hold) {
+        let Some(i) = self.idx(id).filter(|&i| matches!(self.pending[i].state, State::Waiting | State::Notified)) else { return };
+        self.pending[i].t = self.now + self.cfg.late_keep_ms;
+        self.persist();
+        let p = self.pending[i].clone();
+        self.log.line(&format!("mail held by {} id={id}: {hold:?}", p.target));
+        if let Some(room) = &p.room {
+            self.room_held_notice(&p, room, hold).await;
+        } else if !Self::is_system_notice(&p.from_agent) && !self.bounce_notices.contains(id) {
+            let text = format!("（收發室）{} 還沒開始處理這封信：{}信沒有不見，不用再寄一次。", DisplayName::new(&p.target), hold.why());
+            self.send_back(&Origin::of(&p), &text, p.target_id.as_ref(), None).await;
+        }
+    }
+
     pub(super) fn engine_only_reply(&self, f: impl Fn(&EngineSet) -> Option<String>) -> Option<String> {
         if !self.cfg.engine_only {
             return None;
