@@ -315,7 +315,7 @@ fn 守門_名單上的夥伴只用一份名單_進定時請求要過能力閘門
 }
 
 #[test]
-fn 對話框要問的視窗_只有沒進名單的四種() {
+fn 對話框要問的視窗_只有沒進名單的五種() {
     let notice = |code, label: &str, id: Option<crate::partner::id::PartnerId>| PartnerNotice { name: label.into(), code, partner_id: id };
     let got = askable_windows(&[
         notice("trust", "甲", None),
@@ -325,8 +325,9 @@ fn 對話框要問的視窗_只有沒進名單的四種() {
         notice("trust", "戊", Some(code_of("戊"))),
         notice("usage_menu", "己", None),
         notice("first_run", "庚", None),
+        notice("startup_ask", "辛", None),
     ]);
-    assert_eq!(got.iter().map(|n| n.name.as_str()).collect::<Vec<_>>(), vec!["甲", "乙", "丙", "庚"]);
+    assert_eq!(got.iter().map(|n| n.name.as_str()).collect::<Vec<_>>(), vec!["甲", "乙", "丙", "庚", "辛"]);
 }
 
 #[test]
@@ -376,7 +377,7 @@ fn 守門_沒有夥伴代號的取框與送字只有遠端請求那一支叫得�
     walk(&root, &mut files);
     assert!(files.contains(&perm));
     let tests = root.join("launch/term_window_ask_tests.rs");
-    let code_tests = [root.join("view/perm_login_code_tests.rs"), root.join("launch/term_login_code_tests.rs")];
+    let code_tests = [root.join("view/perm_login_code_tests.rs"), root.join("launch/term_window_startup_tests.rs"), root.join("launch/term_login_code_tests.rs")];
     for f in files.iter().filter(|f| !f.starts_with(&term_dir) && **f != term_rs && **f != perm && **f != perm_code && **f != tests && !code_tests.contains(f)) {
         let text = std::fs::read_to_string(f).unwrap();
         for name in ["window_phone_offer", "window_phone_answer", "askable_window_notices", "login_command_send", "window_login_url", "window_login_code_send"] {
@@ -484,3 +485,5 @@ fn 守門_視窗名那條取框與送字都經程序核對() {
     assert!(body.contains("self.verify_window(&snap)?"), "取框與送字重查都走這一支，核對視窗的程序");
     assert!(body.find("self.verify_window(").unwrap() < body.find("self.screen_of_live_window(").unwrap(), "先核對程序再讀畫面");
 }
+
+mod startup_ask { include!("term_window_startup_tests.rs"); }

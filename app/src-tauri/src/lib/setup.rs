@@ -78,11 +78,15 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
     if handle.state::<App>().shot.is_none() {
         let h = handle.clone();
         let dir = handle.state::<App>().work_dir.clone();
+        open_request::take(&dir);
         tauri::async_runtime::spawn(async move {
             loop {
-                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
                 if let Some(link) = invite_link::take_from_inbox(&dir) {
                     deliver_invite(&h, link);
+                }
+                if open_request::take(&dir) {
+                    wins::show_main(h.clone());
                 }
             }
         });
@@ -140,14 +144,14 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             }
         });
     }
-    // Claude Code 外掛：啟動後 5 秒在背景安裝一次（找不到 claude 就略過；有標記檔就不再碰；--shot 截圖模式不動）
     if handle.state::<App>().shot.is_none() {
+        cli::note::note_here();
         let h = handle.clone();
         let dir = auto_acct_dir.clone();
-        claude_mod::set_report(Some(serde_json::json!({ "state": "checking" })));   // 設定頁與內建收發室下一輪名單回報都讀這份
+        claude_mod::set_report(Some(serde_json::json!({ "state": "checking" })));
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-            let out = tauri::async_runtime::spawn_blocking(move || claude_mod::run_real(&dir)).await.unwrap_or_else(|_| claude_mod::Outcome::Failed("背景工作中斷".into()));
+            let out = tauri::async_runtime::spawn_blocking(move || claude_mod::run_real(&dir, false)).await.unwrap_or_else(|_| claude_mod::Outcome::Failed("背景工作中斷".into()));
             let rep = out.report();
             claude_mod::set_report(Some(rep.clone()));
             let _ = h.emit("claude-mod-status", rep);
@@ -229,11 +233,10 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
         }
         #[cfg(desktop)]
         if handle.state::<App>().shot.is_none() {
-            let (r6, wd6) = (r.clone(), work_dir.clone());
+            let (r6, r7, wd6) = (r.clone(), r.clone(), work_dir.clone());
             let every = std::time::Duration::from_secs(300);
-            tauri::async_runtime::spawn(acct_remote::report_loop(std::time::Duration::from_secs(5), every, move || report_accounts(r6.clone(), wd6.clone())));
+            tauri::async_runtime::spawn(acct_remote::report_loop(r.link.polls.watch(), std::time::Duration::from_secs(5), every, move || login_turned(r7.clone()), move || report_accounts(r6.clone(), wd6.clone())));
         }
-        // 別台送來的切換指令：背景取，畫面當掉也照樣收（asn#2723）；--shot 截圖模式不動
         #[cfg(desktop)]
         if handle.state::<App>().shot.is_none() {
             start_acct_incoming(handle.clone(), r.clone(), handle.state::<App>().data_dir.clone(), work_dir.clone());

@@ -1,20 +1,20 @@
 import { plain } from '../../lib/chat/text.mjs'
-import { notify } from '../../lib/notice/notify.mjs'
 import { opLineNote, runFor } from '../../lib/mobile/mobile-ops.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
+import { focusMenu, openedByKey } from '../../lib/core/menu-keys.mjs'
 import { authApi } from '../../lib/core/tauri.mjs'
 import { chatBarApi, launchApi, localTermApi, opsApi, partnerNoticeApi } from './ops-transport.mjs'
-import { DISMISS_PENDING_KEY, applyLaunchStuck, dismissPending, resolvePending } from '../../lib/partner/partner.mjs'
+import { DISMISS_PENDING_KEY, applyLaunchStuck, dismissPending, resolvePending, settlePending } from '../../lib/partner/partner.mjs'
 import { loadEnvNotice } from '../../lib/notice/env-notice.mjs'
 import { engineForProfile } from '../../lib/partner/partner-launch-ui.mjs'
 import { placeMenu, placeSubmenu, submenuNext } from '../../lib/roster/menu-place.mjs'
 import { createRowPress, rowPressBind } from '../../lib/roster/row-press.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
-import { createOpRunner, loadOpsContext } from '../../lib/partner/partner-ops-ui.mjs'
+import { createOpRunner, loadOpsContext, makeOpRun, pageFlights } from '../../lib/partner/partner-ops-ui.mjs'
 import { LAUNCH_TRACK_POLL_MS } from '../../lib/launch/launcher-poll.mjs'
 import { dialogWatching } from '../../lib/launch/launch-stage.mjs'
 import { initialOpsCtx, opNeverWorks, sharedWhy } from '../../lib/partner/partner-ops.mjs'
-import { archiveResultText, runArchive, setForgetter } from '../../lib/partner/archive.mjs'
+import { setForgetter } from '../../lib/partner/archive.mjs'
 import {
   collectLaunchFailures, collectLaunchModelUsed, findInvisibleLaunchTimeouts,
   launchFailedNoticeText, shouldActOnLaunchTimeout, termServiceTrustNoticeText
@@ -47,6 +47,7 @@ export async function openLaunchPicker(e) {
   await nextTick()
   const m = launchPickerEl.value?.getBoundingClientRect()
   if (m && launchPicker.value) Object.assign(launchPickerPos, placeMenu(origin, { w: m.width, h: m.height }, winSize()))
+  if (openedByKey(e)) focusMenu(launchPickerEl.value)
 }
 
 export const buddyMenu = ref('')
@@ -85,21 +86,15 @@ export function openPartnerOp(it) {
   Object.assign(opDlg, { open: true, op: it.key, friend: f, item: it, taken: friends.value.filter(x => x && x.node === f.node && x.agent).map(x => String(x.agent)) })
 }
 export function openPartnerOpFor(friend, key) { buddyMenuFriend.value = friend; openPartnerOp({ key, ok: true, reason: '' }) }
-// 封存／取消封存：記在帳號層（後台），立刻重新拉名單；結果用名單上方的一行字說明
-// 使用者環境變數裡有看起來像金鑰的變數時的提醒（共用終端服務開著才有；只含變數名字）。查不到、舊版後端沒有這個命令都當沒有
-// 顯示在設定頁終端區（settingsState.bridge.envNotice），不再放名單上方（#2425 PR-4）
-// 值放在 bridge.envNotice，settingsState 組 bridge 物件時一起交給設定頁（list-bridge-fields 守這條）
 void loadEnvNotice(localTermApi).then(t => { bridge.envNotice = t })
 setInterval(() => void loadEnvNotice(localTermApi).then(t => { bridge.envNotice = t }), 10 * 60_000)
 setForgetter(f => core.forgetFriend(f))
-async function setArchived(f, archived) {
-  const r = await runArchive(opsApi, f, archived)
-  if (r.ok) await core.refreshRoster()
-  if (!r.ok) notify('page_failed', { text: archiveResultText(f, r) })
-}
 export function closeOpDlg() { opDlg.open = false }
 export const opRun = reactive({ runs: {} })
-export const opRunner = createOpRunner({ api: opsApi, state: opRun, onRecord: e => { if (!isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, e.rid, e.look) }, onDone: d => onPartnerOpDone({ op: d.op, newName: d.input?.newName, friend: d.friend }) })
+export const opRunner = createOpRunner({ api: opsApi, state: opRun, flights: pageFlights, run: makeOpRun({ onArchived: async r => { if (r.ok) await core.refreshRoster() } }), onRecord: e => { if (!isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, e.rid, e.look) }, onDone: d => onPartnerOpDone({ op: d.op, newName: d.input?.newName, friend: d.friend }) })
+async function setArchived(f, archived) {
+  await opRunner.start(f, archived ? 'archive' : 'unarchive', {})
+}
 export const opNoteOf = id => opLineNote(runFor(opRun.runs, id))
 export const onOpRun = opRunner.onRun(() => opDlg.friend)
 export async function handoverFromCard(friend, e) {
@@ -251,6 +246,7 @@ async function pollLaunchResults() {
   }
   launchPending.value = still
 }
+watch(friends, () => settlePending(launchPending, friends.value))
 void refreshCliTools()
 void launchersLoop()
 void loadLaunchPrefs()

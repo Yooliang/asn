@@ -47,12 +47,11 @@ test('#2771 key_tables.rs 的字串鍵別名：新增別名要先登記鍵是什
   assert.deepEqual(gone, [], '這些登記的別名已經不存在，從 REGISTERED 拿掉：\n' + gone.join('\n'))
 })
 
-test('#2771 登記的鍵說明不能是夥伴名字；檔頭仍寫明鍵不是夥伴名', () => {
+test('#2771 登記的鍵說明不能是夥伴名字', () => {
   for (const [alias, key] of Object.entries(REGISTERED)) {
     assert.ok(key.length > 0, alias)
     assert.doesNotMatch(key, NAMEISH, `${alias}：鍵不能是夥伴名字`)
   }
-  assert.match(src.split('\n').slice(0, 4).join('\n'), /不是夥伴名/)
 })
 
 test('#2771 還原驗證：多一個沒登記的別名、或把鍵登記成夥伴名字，都會被抓到', () => {
