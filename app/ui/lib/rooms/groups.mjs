@@ -320,7 +320,7 @@ export function memberRows(members, now = Date.now()) {
   const rows = (Array.isArray(members) ? members : []).filter(Boolean).map(m => ({
     ref: String(m.key ?? ''), label: shownLabel(m.display_label, labels.get(m.key) || baseLabel(m)) || '未知的成員', kind: isAiMember(m) ? 'ai' : 'human',
     host: m.role === 'owner', mine: m.mine === true, allowOthers: m.allow_others !== false,
-    line: isAiMember(m) ? partnerLine(statusOfRow(m), null, now) : null,
+    line: isAiMember(m) && m.online !== false ? partnerLine(statusOfRow(m), null, now) : null,
   }))
   return [...rows.filter(r => r.kind === 'human'), ...rows.filter(r => r.kind === 'ai')]
 }

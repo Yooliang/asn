@@ -9,7 +9,7 @@ export const statusOfRow = row => {
 }
 
 export function partnerLine(friend, words, now) {
-  const statusAt = friend?.statusText ? friend.statusAt : 0
+  const statusAt = friend?.statusText && friend.status !== 'offline' ? friend.statusAt : 0
   const wordsAt = words?.text ? words.at : 0
   const status = statusAt > 0 && statusAt > wordsAt
   const text = status ? friend.statusText : words?.text

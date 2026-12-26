@@ -55,3 +55,14 @@ test('#8301 三套外觀都看得到鉛筆與對話框：經典外觀預設藏�
   assert.match(read('../../ui/parts/style-settings.css'), /^\.lic\{display:none\}/m)
   assert.match(read('../../ui/themes/base/style.css'), /^\.b-psm\.b-last \.lic\{display:inline-block;/m)
 })
+
+test('#8301 關掉或離線的夥伴不顯示狀態：名單只看最後回應，群組成員不帶', () => {
+  const fresh = { status_text: '忙', status_at: ago(5) }
+  for (const off of [friendOf({ ...fresh, online: false }), buildFriends([{ id: 'H', name: '家用機', offline_agents: [{ name: '小文', partner_id: PID, ...fresh }] }], {})[0]]) {
+    assert.equal(off.status, 'offline')
+    assert.deepEqual(partnerLine(off, said('做完了', 10), NOW), { icon: 'msg', text: '做完了', faded: false })
+    assert.equal(partnerLine(off, lastWordsAt([]), NOW), null)
+  }
+  const rows = memberRows([{ key: 'H~小文', label: '小文', member_kind: 'ai', mine: true, online: false, ...fresh }], NOW)
+  assert.equal(rows[0].line, null)
+})
