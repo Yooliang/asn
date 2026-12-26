@@ -2,6 +2,7 @@ export const BELL_RETRY_BASE_MS = 5_000
 export const BELL_RETRY_MAX_MS = 60_000
 export const BELL_MAX_FAILURES = 8
 export const BELL_HEARTBEAT_MS = 30_000
+export const BELL_JOIN_WAIT_MS = 15_000
 export const BELL_EVENT = 'relay-bell'
 export const BELL_DOWN_TEXT = '即時通知連不上了，新信會稍晚才到。'
 export const LINK_DOWN_TEXT = '即時通知暫時不通，新信會稍晚才到。'
@@ -33,8 +34,16 @@ export function createBell({ backend, base, anon, emit, onDown, onUp = () => {},
   let retry = null
   let beat = null
   let running = false
+  let joinWait = null
+  let joinedOnce = false
+  let attempt = 0
+  let unanswered = false
   let ref = 1
+  const doneWaiting = () => { if (joinWait !== null) clearTimer(joinWait); joinWait = null }
   const close = () => {
+    attempt += 1
+    unanswered = false
+    doneWaiting()
     if (beat !== null) clearBeat(beat)
     beat = null
     const s = socket
@@ -48,21 +57,29 @@ export function createBell({ backend, base, anon, emit, onDown, onUp = () => {},
     if (failures >= BELL_MAX_FAILURES) { running = false; onDown(failures); return }
     retry = setTimer(() => { retry = null; void connect() }, bellRetryDelay(failures))
   }
+  const heartbeat = s => {
+    if (unanswered) { log('[ASN]', '網頁門鈴的心跳沒有回應，重新連線'); fail(); return }
+    unanswered = true
+    s.send(heartbeatFrame(ref++))
+  }
   async function connect() {
     if (!running || socket) return
+    const mine = ++attempt
     let who
-    try { who = await backend.call('whoami') } catch (e) { log('[ASN]', `網頁門鈴取不到主題：${String(e?.message ?? e)}`); fail(); return }
-    if (!running) return
+    try { who = await backend.call('whoami') } catch (e) { log('[ASN]', `網頁門鈴取不到主題：${String(e?.message ?? e)}`); if (mine === attempt) fail(); return }
+    if (!running || mine !== attempt) return
     onWho(who)
     const topic = who?.bell_topic
     if (typeof topic !== 'string' || !topic) { log('[ASN]', '網頁門鈴：後台沒給門鈴主題'); fail(); return }
     let s
     try { s = makeSocket(realtimeUrl(base, anon)) } catch (e) { log('[ASN]', `網頁門鈴連不上：${String(e?.message ?? e)}`); fail(); return }
     socket = s
+    joinWait = setTimer(() => { joinWait = null; log('[ASN]', '網頁門鈴連上了卻一直沒接通，重新連線'); fail() }, BELL_JOIN_WAIT_MS)
     s.onopen = () => s.send(joinFrame(topic, ref++))
     s.onmessage = ev => {
+      unanswered = false
       const r = classify(String(ev.data), topic)
-      if (r.kind === 'joined') { failures = 0; onUp(); beat = setBeat(() => s.send(heartbeatFrame(ref++)), BELL_HEARTBEAT_MS) } else if (r.kind === 'bell') emit(BELL_EVENT, r.ring)
+      if (r.kind === 'joined') { doneWaiting(); failures = 0; onUp(); beat = setBeat(() => heartbeat(s), BELL_HEARTBEAT_MS); emit(BELL_EVENT, { kind: joinedOnce ? null : 'mail' }); joinedOnce = true } else if (r.kind === 'bell') emit(BELL_EVENT, r.ring)
       else if (r.kind === 'down') fail()
       else if (r.why) log('[ASN]', `網頁門鈴收到看不懂的訊息：${r.why}`)
     }
@@ -70,8 +87,16 @@ export function createBell({ backend, base, anon, emit, onDown, onUp = () => {},
     s.onerror = () => fail()
   }
   return {
-    start() { if (running) return; running = true; failures = 0; void connect() },
+    start() { if (running) return; running = true; joinedOnce = false; failures = 0; void connect() },
     reconnect() { if (!running && failures >= BELL_MAX_FAILURES) { running = true; failures = 0; void connect() } else if (running && !socket && retry === null) void connect() },
+    online() {
+      if (socket !== null || (!running && failures < BELL_MAX_FAILURES)) return
+      if (retry !== null) { clearTimer(retry); retry = null }
+      close()
+      running = true
+      failures = 0
+      void connect()
+    },
     stop() { running = false; if (retry !== null) clearTimer(retry); retry = null; close() },
     failures: () => failures,
     joined: () => beat !== null,

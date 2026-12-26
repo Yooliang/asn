@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import * as mobileOps from '../../ui/lib/mobile/mobile-ops.mjs'
 import { OP_DONE_HIDE_MS, OP_POLL_MS, OP_UNCONFIRMED_HIDE_MS } from '../../ui/lib/partner/partner-ops.mjs'
+import { pageFlights } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
 import { currentResult, dismissResult } from '../helpers/page-result.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../helpers/js-module.mjs'
@@ -33,7 +34,7 @@ const api = (opStatus, sent = []) => ({
   partnerOp: async body => { sent.push(body); return { id: 'op1' } },
   partnerOps: async () => ({ ops: [{ id: 'op1', status: opStatus.value, result: {} }] }),
 })
-const mount = async (propsFn) => { const m = mountComponent(ChatPane, propsFn); await settle(m); return m }
+const mount = async (propsFn) => { pageFlights.clear(); const m = mountComponent(ChatPane, propsFn); await settle(m); return m }
 function fakeTimers() {
   const real = { st: globalThis.setTimeout, ct: globalThis.clearTimeout }
   const pending = new Map(), armed = []

@@ -84,6 +84,19 @@ pub fn device_replace_error(e: &str) -> String {
     }
 }
 
+pub fn web_pin_error(e: &str) -> String {
+    if e.contains("pin_weak") {
+        return "這組太好猜，換一組，不要六個一樣或照順序".into();
+    }
+    if e.contains("pin_free") {
+        return "用 LINE 登入的帳號不用設 PIN".into();
+    }
+    if e.contains("bad_request") || e.contains("HTTP 400") {
+        return "PIN 沒有存成，請更新 ASN 後再試。".into();
+    }
+    device_web_error(e)
+}
+
 pub fn device_web_error(e: &str) -> String {
     let has = |c: &str| e.contains(c);
     if has("HTTP 401") || has("unauthorized") {
@@ -105,6 +118,8 @@ pub fn device_web_error(e: &str) -> String {
 
 pub const BAD_REQUEST_TEXT: &str = "這個操作這次沒辦法送出，請把 ASN 更新到最新版再試。";
 
+pub const TENANT_INACTIVE_TEXT: &str = "這個帳號目前停用中";
+
 pub const SIGN_HEADER: &str = "x-asn-user";
 
 pub const MAX_BODY: usize = 20000;
@@ -118,7 +133,8 @@ pub(crate) fn new_client_id() -> String {
 }
 
 pub(crate) fn with_client_id(action: &str, body: Option<Value>, rooms: bool) -> (Option<Value>, bool) {
-    if action != "send" && !(rooms && action == "room_post") {
+    let named = body.as_ref().is_some_and(|b| b["client_id"].is_string());
+    if action != "send" && !(action == "room_post" && (rooms || named)) {
         return (body, false);
     }
     match body {

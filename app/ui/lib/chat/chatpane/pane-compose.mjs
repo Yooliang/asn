@@ -1,7 +1,6 @@
-// 對話區（setup 中段）：輸入框狀態與版面旗標、往上捲載入更舊的信、送進終端、送出、@ 點名、訊息裡的編號、輸入框高度、震動。
-// 從 chatpane.mjs 的 setup() 切出來的一段組合函式（#2479 清債，只搬不改）：照原順序被 setup() 呼叫，要用的東西由外面傳進來、做出來的東西回傳。
 import { openLink } from '../../core/tauri.mjs'
 import { renderMarkdown } from '../markdown.mjs'
+import { fromAi } from '../text.mjs'
 import {
   SEND_LABEL, SEND_LABEL_TERM, composeHintTitle, composePlaceholder, composeRemoteHint, composeTermHint
 } from '../compose.mjs'
@@ -11,7 +10,7 @@ import { applyMention, markMentions, mentionOptions, mentionQuery } from '../men
 import { KEYS_TEXT, joinWrapped, findLoginUrls, findNumberedOptions, numberKeys, urlRowView } from '../../term/term-keys.mjs'
 import { loginNote, warnKind } from '../../call/head-tone.mjs'
 import { displayOnlyHint, isDisplayOnly, remoteComposeOn } from '../../partner/display-only.mjs'
-import { keepScroll, olderNote, rearmed, wantsOlder } from '../scrollback.mjs'
+import { keepScroll, olderNote, rearmed, startsLater, wantsOlder } from '../scrollback.mjs'
 import { DAY_CHECK_MS, composeFieldHeight, lineRows, sameDay } from '../line-chat.mjs'
 import { linkRefs, parseRepo, refRange } from '../msg-ref.mjs'
 import { withCodeCopy } from '../copy-actions.mjs'
@@ -40,12 +39,10 @@ export function usePaneCompose({
     const reopenPartner = () => { abEl.value?.restartPartner?.() }
     const localCompose = computed(() => termShown.value && Boolean(props.termViewApi?.input) && !displayOnly.value)
     const termCompose = computed(() => remoteCompose.value || localCompose.value)
-    // 提示字上寫的「那台電腦」名：別台的終端才有（本機夥伴的 device 也會有值，是自己這台的名字，所以本機那一支不傳，見 composeHint）
     const termMachine = computed(() => props.friend?.device || props.friend?.machine || props.friend?.nodeName || '')
-    const composeHint = computed(() => (composeLocked.value ? displayOnlyHint(props.friend) : termCompose.value ? (remoteCompose.value ? (inputPhase.value !== 'typing' ? composeRemoteHint(termViewName.value, termMachine.value) : composeTermHint(termViewName.value, termMachine.value)) : composeTermHint(termViewName.value)) : composePlaceholder(props.winMode)))
+    const composeHint = computed(() => (composeLocked.value ? displayOnlyHint(props.friend) : termCompose.value ? (remoteCompose.value ? (inputPhase.value !== 'typing' ? composeRemoteHint(termViewName.value, termMachine.value) : composeTermHint(termViewName.value, termMachine.value)) : composeTermHint(termViewName.value)) : props.placeholder || composePlaceholder(props.winMode)))
     const composeTitle = computed(() => (composeLocked.value ? displayOnlyHint(props.friend) : termCompose.value ? '' : composeHintTitle(props.winMode)))
     const sendLabel = computed(() => (termCompose.value ? SEND_LABEL_TERM : SEND_LABEL))
-    // 終端模式（#1642）：輸入列只留輸入框、送出和麥克風，「＋」與表情、震動、傳照片、傳檔案、截圖都不顯示；切進終端時把已展開的選單收起來，切回對話照舊
     watch(termCompose, on => { if (on) { plusOpen.value = false; pickerOpen.value = false } })
     const collapsed = computed(() => isCollapsed(props.dpMode, props.dpCollapsed))
     const classes = computed(() => paneClasses({ dpMode: props.dpMode, bubble: props.bubble, collapsed: props.dpCollapsed, toolbar: props.toolbar }))
@@ -87,11 +84,14 @@ export function usePaneCompose({
       let r
       try { r = await props.loadOlder(id) } catch { r = { error: true } }
       older[id] = r?.error && !r.signedOut ? 'failed' : undefined
+      await nextTick()
+      if (props.friend?.id === id) await checkTop()
     }
     function applyKeep() {
-      const el = msgsEl.value
-      if (el && keep) el.scrollTop = keepScroll(keep.top, keep.h, el.scrollHeight)
+      const el = msgsEl.value, reading = !follow.atLatest()
+      if (reading && el && keep) el.scrollTop = keepScroll(keep.top, keep.h, el.scrollHeight)
       keep = null
+      if (!reading) return scrollDown()
     }
     let loadedMore = false
     function trimAtBottom(el) {
@@ -114,7 +114,7 @@ export function usePaneCompose({
       if (r?.added > 0) loadedMore = true
       older[id] = r?.error && !r.signedOut ? 'failed' : r && r.more === false ? 'done' : undefined
       await nextTick()
-      applyKeep()
+      await applyKeep()
       await checkTop()
     }
     function onScroll() {
@@ -126,12 +126,14 @@ export function usePaneCompose({
       void checkTop()
     }
     watch(() => props.log, (next, prev) => {
+      if (older[props.friend?.id] === 'done' && startsLater(next, prev)) older[props.friend.id] = undefined
       follow.onLog(next, prev, Boolean(keep))
       if (next.length && !prev?.length && olderFailed.value) { armed = true; older[props.friend.id] = undefined }
       nextTick(checkTop)
     })
     const checkShown = () => { void checkTop(); void checkEmpty() }
     onMounted(() => nextTick(checkEmpty))
+    watch(() => props.friend?.historyFailed, (failed, was) => { if (was && !failed && olderFailed.value && !props.log.length) older[props.friend.id] = undefined })
     watch(() => props.friend?.id, () => { armed = true; scrollDown(); nextTick(checkShown) }, { flush: 'sync' })
     let usingTerm = false
     const onTermUsed = () => { usingTerm = true }
@@ -190,13 +192,12 @@ export function usePaneCompose({
       if (termCompose.value) { const t = draft.value.trim(); if (t) sendToTerm(t); return }
       let text = draft.value.trim(); if (!text || displayOnly.value) return
       const rep = replying.value
-      if (rep) text = composeReply(rep, text)   // 引用行＋自動 @ 原作者＋使用者打的字
+      if (rep) text = composeReply(rep, text)
       if (rep) emit('send', text, { replySeq: rep.seq }); else emit('send', text)
-      draft.value = ''; pickerOpen.value = false; replying.value = null
+      draft.value = ''; pickerOpen.value = false; replying.value = null; mention.value = null
     }
-    // ---- 群組 @ 點名：打 @ 跳出成員選單（上下鍵、Enter 或點選）；後台從內文的 @名字 解析點名，不另送欄位 ----
-    const mention = ref(null)   // { q, options, idx }；沒有就是選單關著
-    const menuEl = ref(null), mentionMore = ref(false)   // 選單下面還有沒看到的人，就顯示「往下滑」提示
+    const mention = ref(null)
+    const menuEl = ref(null), mentionMore = ref(false)
     function syncMore() {
       const el = menuEl.value
       mentionMore.value = !!el && el.scrollHeight - el.scrollTop - el.clientHeight > 4
@@ -214,34 +215,30 @@ export function usePaneCompose({
       try { r = await props.agentApi.partnerRepo(f.partnerId) } catch (e) { console.info('[ASN] 讀不到夥伴的 GitHub 倉庫', String(e?.message ?? e)) }
       if (mine === repoSeq) partnerRepo.value = parseRepo(r) ? r : ''
     }
-    // 逐項比對值（名單每同步一次夥伴物件就整個換新，#3015）；關掉又開起來可能換了工作資料夾，所以離線與否也算
     watch([() => props.friend?.id, () => props.friend?.partnerId, () => props.friend?.node, () => props.selfNode, () => props.friend?.status === 'offline'], loadRepo, { immediate: true })
     const refCtx = computed(() => (isRoom.value ? { room: true, ...refRange(props.log, props.friend?.lastSeq) } : { room: false, repo: partnerRepo.value }))
-    const bodyHtml = text => withCodeCopy(linkRefs(isRoom.value ? markMentions(renderMarkdown(text), props.friend?.mentionable?.map(t => t.label)) : renderMarkdown(text), refCtx.value))
-    // LINE 外觀：輸入框隨字數變高，最多 6 行後內部捲動（算法在 line-chat.mjs 的 composeFieldHeight）；其他外觀不碰 style
+    const bodyHtml = (text, m) => withCodeCopy(linkRefs(isRoom.value ? markMentions(renderMarkdown(text, { ai: fromAi(m) }), props.friend?.marks?.labels, props.friend?.marks?.aiNames) : renderMarkdown(text, { ai: fromAi(m) }), refCtx.value))
     function fitCompose() {
       const el = composeEl.value
       if (!el) return
       if (!isLine.value) { if (el.style.height || el.style.overflowY) { el.style.height = ''; el.style.overflowY = '' } return }
       const cs = getComputedStyle(el), px = k => parseFloat(cs[k]) || 0
+      const box = msgsEl.value, top = box?.scrollTop
       el.style.height = '0px'
       const r = composeFieldHeight(el.scrollHeight, { lineH: px('lineHeight') || 22, extra: px('paddingTop') + px('paddingBottom'), border: px('borderTopWidth') + px('borderBottomWidth') })
       el.style.height = r.height + 'px'; el.style.overflowY = r.scroll ? 'auto' : 'hidden'
+      if (box && box.scrollTop !== top) box.scrollTop = top
     }
     watch([draft, isLine], () => nextTick(fitCompose), { flush: 'post' })
-    // LINE 外觀（#1517 之 3）：打字時左邊的「＋」和圖片鈕收成「＞」，按了再展開；離開輸入框或清空就收回。其他外觀不碰。
-    // 「打字時」：手機（noBar）＝輸入框有焦點（鍵盤叫出來了）或有字；電腦打開對話就自動聚焦輸入框，所以只看有沒有字
     const composeFocus = ref(false), lcToolsOpen = ref(false)
     const lcTyping = computed(() => isLine.value && !lineRow.value && (draft.value !== '' || (props.noBar && composeFocus.value)) && !lcToolsOpen.value)
-    // 送出（或清空）就收回展開狀態：下一句一開始打字又收成「＞」，跟 LINE 一樣（#1524 審查）
     watch(draft, v => { if (v === '') lcToolsOpen.value = false })
-    // 按「＞」展開；用鍵盤按的（click 的 detail 是 0）把焦點交給「＋」，免得焦點停在已經藏起來的「＞」上
     function openLcTools(ev) {
       lcToolsOpen.value = true
       if (ev && ev.detail === 0) { const plus = ev.currentTarget?.parentElement?.querySelector('.mc-plus'); nextTick(() => plus?.focus()) }
     }
     const onComposeFocus = () => { composeFocus.value = true; usingTerm = false }
-    const onComposeBlur = () => { composeFocus.value = false; if (draft.value === '') lcToolsOpen.value = false }
+    const onComposeBlur = () => { composeFocus.value = false; mention.value = null; if (draft.value === '') lcToolsOpen.value = false }
     onMounted(() => nextTick(fitCompose))
     function onDraftInput() {
       if (!isRoom.value) return
@@ -270,6 +267,9 @@ export function usePaneCompose({
       ev.preventDefault()
       send()
     }
+    const sizeWatch = typeof ResizeObserver === 'function' ? new ResizeObserver(follow.noteSize) : null
+    watch(msgsEl, el => { sizeWatch?.disconnect(); if (el) sizeWatch?.observe(el) }, { flush: 'post' })
+    onBeforeUnmount(() => sizeWatch?.disconnect())
     function nudge() {
       if (nudgeCooling.value) return
       nudgeCooling.value = true; setTimeout(() => { nudgeCooling.value = false }, 2500)

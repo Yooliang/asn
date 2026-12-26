@@ -1,25 +1,25 @@
 import { plain } from '../../lib/chat/text.mjs'
-import { notify } from '../../lib/notice/notify.mjs'
 import { opLineNote, runFor } from '../../lib/mobile/mobile-ops.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
+import { focusMenu, openedByKey } from '../../lib/core/menu-keys.mjs'
 import { authApi } from '../../lib/core/tauri.mjs'
 import { chatBarApi, launchApi, localTermApi, opsApi, partnerNoticeApi } from './ops-transport.mjs'
-import { DISMISS_PENDING_KEY, applyLaunchStuck, dismissPending, resolvePending } from '../../lib/partner/partner.mjs'
+import { DISMISS_PENDING_KEY, applyLaunchStuck, dismissPending, resolvePending, settlePending } from '../../lib/partner/partner.mjs'
 import { loadEnvNotice } from '../../lib/notice/env-notice.mjs'
 import { engineForProfile } from '../../lib/partner/partner-launch-ui.mjs'
 import { placeMenu, placeSubmenu, submenuNext } from '../../lib/roster/menu-place.mjs'
 import { createRowPress, rowPressBind } from '../../lib/roster/row-press.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
-import { createOpRunner, loadOpsContext } from '../../lib/partner/partner-ops-ui.mjs'
+import { createOpRunner, loadOpsContext, makeOpRun, pageFlights } from '../../lib/partner/partner-ops-ui.mjs'
 import { LAUNCH_TRACK_POLL_MS } from '../../lib/launch/launcher-poll.mjs'
 import { dialogWatching } from '../../lib/launch/launch-stage.mjs'
-import { initialOpsCtx, sharedWhy } from '../../lib/partner/partner-ops.mjs'
-import { archiveResultText, runArchive, setForgetter } from '../../lib/partner/archive.mjs'
+import { initialOpsCtx, opNeverWorks, sharedWhy } from '../../lib/partner/partner-ops.mjs'
+import { setForgetter } from '../../lib/partner/archive.mjs'
 import {
   collectLaunchFailures, collectLaunchModelUsed, findInvisibleLaunchTimeouts,
   launchFailedNoticeText, shouldActOnLaunchTimeout, termServiceTrustNoticeText
 } from '../../lib/partner/partner-launch-notify.mjs'
-import { canOfferModelSwitch, confirmText, copyManualCommand, createModelSwitcher, modelRecord, submitSwitch } from '../../lib/launch/model-switch.mjs'
+import { bindSwitchAsk, canOfferModelSwitch, confirmText, copyManualCommand, createModelSwitcher, modelRecord, submitSwitch } from '../../lib/launch/model-switch.mjs'
 import {
   barSlots, groupMenuItems, modelViaPartnerOp, partnerMenuItems
 } from '../../lib/chat/actionbar.mjs'
@@ -47,6 +47,7 @@ export async function openLaunchPicker(e) {
   await nextTick()
   const m = launchPickerEl.value?.getBoundingClientRect()
   if (m && launchPicker.value) Object.assign(launchPickerPos, placeMenu(origin, { w: m.width, h: m.height }, winSize()))
+  if (openedByKey(e)) focusMenu(launchPickerEl.value)
 }
 
 export const buddyMenu = ref('')
@@ -85,21 +86,15 @@ export function openPartnerOp(it) {
   Object.assign(opDlg, { open: true, op: it.key, friend: f, item: it, taken: friends.value.filter(x => x && x.node === f.node && x.agent).map(x => String(x.agent)) })
 }
 export function openPartnerOpFor(friend, key) { buddyMenuFriend.value = friend; openPartnerOp({ key, ok: true, reason: '' }) }
-// 封存／取消封存：記在帳號層（後台），立刻重新拉名單；結果用名單上方的一行字說明
-// 使用者環境變數裡有看起來像金鑰的變數時的提醒（共用終端服務開著才有；只含變數名字）。查不到、舊版後端沒有這個命令都當沒有
-// 顯示在設定頁終端區（settingsState.bridge.envNotice），不再放名單上方（#2425 PR-4）
-// 值放在 bridge.envNotice，settingsState 組 bridge 物件時一起交給設定頁（list-bridge-fields 守這條）
 void loadEnvNotice(localTermApi).then(t => { bridge.envNotice = t })
 setInterval(() => void loadEnvNotice(localTermApi).then(t => { bridge.envNotice = t }), 10 * 60_000)
 setForgetter(f => core.forgetFriend(f))
-async function setArchived(f, archived) {
-  const r = await runArchive(opsApi, f, archived)
-  if (r.ok) await core.refreshRoster()
-  if (!r.ok) notify('page_failed', { text: archiveResultText(f, r) })
-}
 export function closeOpDlg() { opDlg.open = false }
 export const opRun = reactive({ runs: {} })
-export const opRunner = createOpRunner({ api: opsApi, state: opRun, onRecord: e => { if (!isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, e.rid, e.look) }, onDone: d => onPartnerOpDone({ op: d.op, newName: d.input?.newName, friend: d.friend }) })
+export const opRunner = createOpRunner({ api: opsApi, state: opRun, flights: pageFlights, run: makeOpRun({ onArchived: async r => { if (r.ok) await core.refreshRoster() } }), onRecord: e => { if (!isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, e.rid, e.look) }, onDone: d => onPartnerOpDone({ op: d.op, newName: d.input?.newName, friend: d.friend }) })
+async function setArchived(f, archived) {
+  await opRunner.start(f, archived ? 'archive' : 'unarchive', {})
+}
 export const opNoteOf = id => opLineNote(runFor(opRun.runs, id))
 export const onOpRun = opRunner.onRun(() => opDlg.friend)
 export async function handoverFromCard(friend, e) {
@@ -113,11 +108,11 @@ export const buddyModel = reactive({ show: false, state: 'none', reason: '', cur
 function resetBuddyModel() { Object.assign(buddyModel, { show: false, state: 'none', reason: '', current: '', items: [], open: false, st: null }) }
 export const buddySlots = computed(() => {
   const c = buddyMenuFriend.value
-  if (!c || !buddyOpItems.value.length) return null
+  if (!c || !buddyOpItems.value.length || opNeverWorks('model', c)) return null
   const s = barSlots(c, { selfNode: info.node, api: true, ops: buddyOpsCtx.value, modelQuery: buddyModel.show ? buddyModel : null })
   return { model: s[2] }
 })
-export const buddyModelOp = computed(() => modelViaPartnerOp(buddyMenuFriend.value))
+export const buddyModelOp = computed(() => modelViaPartnerOp(buddyMenuFriend.value, info.node))
 export const buddySubEnabled = computed(() => Boolean(buddySlots.value?.model.ok) && !buddyModelOp.value && buddyModel.items.length > 0)
 let buddySubTimer = null
 watch([() => buddyOpItems.value.length, () => buddyModel.show], () => { if (buddyMenu.value) void placeBuddyMenu() })
@@ -151,6 +146,7 @@ export const buddyModelWhy = computed(() => buddySlots.value?.model.reason ?? ''
 export const modelDlg = reactive({ open: false, name: '', friendId: '', target: null, current: '', busy: false, error: '', manual: '', done: '', copied: false, st: null })
 export const modelDlgText = computed(() => confirmText(modelDlg.name, modelDlg.current, modelDlg.target?.label ?? '', { ownWindow: Boolean(modelDlg.st?.raw?.ownWindow), viaPlugin: Boolean(modelDlg.st?.raw?.viaPlugin) }))
 export function closeModelDlg() { closeUnlessBusy(modelDlg) }
+bindSwitchAsk(watch, modelDlg, () => friends.value.find(f => f.id === modelDlg.friendId))
 export function closeBuddyMenu() { clearTimeout(buddySubTimer); buddyMenu.value = ''; buddyMenuFriend.value = null; resetBuddyModel() }
 async function loadBuddyModel(c) {
   buddyModel.state = 'checking'
@@ -185,14 +181,14 @@ export function buddyMenuTogglePin() { if (buddyPin.value.ok) onBuddyMenuPick(c 
 export const roomMenu = ref(null)
 export const roomMenuPos = reactive({ x: 0, y: 0 })
 export const roomMenuEl = ref(null)
-export const roomMenuItems = computed(() => groupMenuItems({ room: true }))
+export const roomMenuItems = computed(() => groupMenuItems({ room: true, guest: roomMenu.value?.guest === true }))
 export const roomPin = computed(() => (roomMenu.value ? pinMenuItem(chatPins.value, roomMenu.value.chatId) : { label: '釘選', ok: true, why: '' }))
 export function closeRoomMenu() { roomMenu.value = null }
 export async function openRoomMenu(room, e) {
   closeBuddyMenu(); closeLaunchPicker()
   const origin = { x: e?.clientX ?? 0, y: e?.clientY ?? 0 }
   Object.assign(roomMenuPos, origin)
-  roomMenu.value = { chatId: room.chatId, name: room.name }
+  roomMenu.value = { chatId: room.chatId, name: room.name, guest: room.guest === true }
   await nextTick()
   const r = roomMenuEl.value?.getBoundingClientRect()
   if (r) Object.assign(roomMenuPos, placeMenu(origin, { w: r.width, h: r.height }, winSize()))
@@ -251,6 +247,7 @@ async function pollLaunchResults() {
   }
   launchPending.value = still
 }
+watch(friends, () => settlePending(launchPending, friends.value))
 void refreshCliTools()
 void launchersLoop()
 void loadLaunchPrefs()

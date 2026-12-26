@@ -16,6 +16,7 @@
 .m-plus-menu{position:absolute;right:0;top:50px;z-index:31;min-width:200px;white-space:nowrap;display:flex;flex-direction:column;background:#fff;color:#1d2733;border:1px solid rgba(0,0,0,.14);border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.22);overflow:hidden}
 .m-plus-menu button{border:0;background:transparent;text-align:left;padding:var(--sp-3) var(--sp-4);font:inherit;font-size:var(--fs-3);color:inherit;border-bottom:1px solid rgba(0,0,0,.07)}
 .m-plus-menu button:last-child{border-bottom:0}
+.m-plus-menu button:focus-visible{outline-offset:-2px}
 .m-plus-menu button:active{background:rgba(0,0,0,.07)}
 
 .m-pgin{flex:1;min-height:0;display:flex;flex-direction:column}
@@ -208,6 +209,7 @@
 .m-chat .composer .composer-send{align-self:flex-end;min-width:68px;min-height:44px;border-radius:10px;font-size:var(--fs-3)}
 .m-chat .picker{grid-template-columns:repeat(6,1fr);left:8px;right:8px}
 .m-chat .picker button{height:44px;font-size:22px}
+.m-chat .toolbar:has(> .picker){overflow:visible}
 .m-body .photo-viewer .pv-btn{min-height:44px;padding:0 var(--sp-4)}
 .m-chat .filecard{min-height:44px}
 .m-chat .att-acts button{min-height:32px;padding:var(--sp-1) var(--sp-3)}

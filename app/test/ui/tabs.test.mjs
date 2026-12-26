@@ -291,6 +291,9 @@ test('守門：廣告不用任何 AdSense／外部廣告程式碼；點廣告一
   const html = fs.readFileSync(new URL('pages/list/list.html', dir), 'utf8')
   assert.equal(html.split(':disabled="!a.url"').length - 1, 3, '底部小廣告、「開始」頁大幅廣告（樣板與網頁版各一顆）的按鈕，沒網址時都要停用')
   assert.equal(html.split('@click="openAd(a)"').length - 1, 3, '各處點廣告都走 openAd')
+  assert.equal(ADS.find(a => a.key === 'cloud-agent').cta, '', '邀請雲端代理那則沒有按鈕文字')
+  assert.equal(html.split('v-if="a.cta" class="hero-cta').length - 1, 2, '大幅廣告兩顆按鈕（官網大頁、內建大圖）都要有按鈕文字才畫，沒文字不畫空按鈕')
+  assert.ok(html.includes('<em v-if="a.cta">'), '底部小廣告有按鈕文字才畫')
 })
 
 test('群組的未讀：所有群組未讀加總；沒有未讀、壞資料都是 0；「對話」分頁的紅點算進去', () => {
@@ -310,14 +313,10 @@ test('電腦版「對話」分頁（0.2.18）：活動中的對話＋所有群�
   const html = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   assert.match(js, /chatListRows\(\{ friends: activeFriends\(friendsAct\.value\)\.filter\(f => !isNoticeFriend\(f\) && !isMergedAway\(f\)\), logOf: id => core\.viewOf\(id\) \?\? \[\], rooms: roomRows\.value/, '不含已封存、通知、已併進通知的舊列；群組全部列出（chatListRows）')
   assert.match(js, /filterChatRows\(chatAll\.value, normalizeSearchQuery\(chatQuery\.value\), \(f, q\) => friendMatchesQuery\(f, q, plain\)\)/)
-  assert.match(js, /function goTop\(key\) \{[\s\S]*?keys\.includes\(lastDevTab\) \? lastDevTab : keys\[0\]/, '點夥伴回到上次看的設備頁籤')
-  // 畫面：上方四個分頁；左邊直排只有設備頁籤（只在夥伴裡）；設定最後一列是使用指引，指引上方有「‹ 設定」
-  // 建立／加入群組只在「＋」選單裡（#1531 拿掉對話分頁搜尋框下面重複的兩顆鈕）
-  const chatsTpl = html.match(/<div class="list chat-list" v-else-if="tab === 'chats'">[\s\S]*?v-for="x in chatRowsPinned"/)?.[0] ?? ''
+  assert.match(js, /function goTop\(key\) \{[\s\S]*?keys\.includes\(lastDevTab\) \? lastDevTab : firstTabKey\(/, '點夥伴回到上次看的設備頁籤')
+  const chatsTpl = html.match(/<div class="list chat-list" v-else-if="tab === 'chats'" v-keep-spot>[\s\S]*?v-for="x in chatRowsPinned"/)?.[0] ?? ''
   assert.ok(chatsTpl && !chatsTpl.includes('groupFlow.openCreate') && !chatsTpl.includes('groupFlow.openJoin') && !chatsTpl.includes('gl-actions'), '對話分頁搜尋框下面不再有建立／加入群組鈕')
-  // 「夥伴」的放大鏡在搜尋框裡，點了一樣是把游標放進搜尋框（#1531）
   assert.match(js, /function focusSearch\(\) \{ searchInput\.value\?\.focus\?\.\(\) \}/)
-  // 「＋」選單右邊放不下就往左展開、夾在視窗內（#1531：選單成了建立／加入群組唯一的入口）
   assert.match(js, /async function openLaunchPicker\(e\) \{[\s\S]*?placeMenu\(origin, \{ w: m\.width, h: m\.height \}, winSize\(\)\)/)
 })
 
@@ -374,11 +373,17 @@ test('#5966 左邊頁籤的格子不被擠壓：.rtab 是 flex 項目、必須 f
   assert.match(rule, /(?:^|;)height:30px(?:;|$)/)
 })
 
-test('#5966 冒煙情境：左邊頁籤放不下時才有「更多」，8 台設備的情境視窗要矮到真的放不下（900×440）', async () => {
+test('#7170 只用鍵盤：打開「⋯」就在第一台，按 Esc 收起並回到「⋯」；滑鼠打開不搶焦點', () => {
+  const src = fs.readFileSync(new URL('../../ui/pages/list/use-tabs-prefs.mjs', import.meta.url), 'utf8')
+  assert.match(src, /const toggleMore = async e => \{[\s\S]{0,420}if \(e\?\.detail === 0\) morePop\.value\?\.querySelector\('button'\)\.focus\(\)/)
+  assert.match(src, /if \(morePop\.value\?\.contains\(document\.activeElement\)\) moreWrap\.value\?\.querySelector\('button'\)\.focus\(\)\n\s*moreOpen\.value = false/)
+})
+
+test('#5966 冒煙情境：左邊頁籤放不下時才有「更多」，情境視窗要矮到連 8 台都放不下（900×440）', async () => {
   const { SCENARIOS } = await import('../smoke/smoke-scenarios.mjs')
   const rail = { padding: 12, tabHeight: 30, gap: 4 }
   const chrome = 235
   const picked = SCENARIOS.filter(s => ['list-dev-more', 'list-dev-more-modern'].includes(s.name))
   assert.equal(picked.length, 2)
-  for (const sc of picked) assert.ok(railSlots({ ...rail, height: sc.height - chrome }) < 8, `${sc.page} 高 ${sc.height} 放得下 8 台就沒有「更多」可測`)
+  for (const sc of picked) assert.ok(railSlots({ ...rail, height: sc.height - chrome }) < 8, `${sc.page} 高 ${sc.height} 放得下 8 台就太高`)
 })

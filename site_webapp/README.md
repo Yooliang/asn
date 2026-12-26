@@ -1,6 +1,6 @@
 # ASN 網頁版站台
 
-網頁版本體的站台資料夾：把 `app/ui` 的清單頁（整合模式）建成只靠靜態託管就能開的網站。這裡管建置、安全政策、CI 守門與部署（#4412）；不接後台（指令接後台在 #4394，登入在 #4400）。
+網頁版本體的站台資料夾：把 `app/ui` 的清單頁（整合模式）建成只靠靜態託管就能開的網站。這裡管建置、安全政策、CI 守門與部署（#4412）。後台指令與登入的程式在 `app/ui/lib/web`。
 
 ## 和示範站（`site_demo/`）的差別
 
@@ -31,9 +31,17 @@ node site_webapp/serve.mjs                  # 本機用站台設定的標頭開�
 2. 清單與 `list.html` 的根畫面一起用 Vue 附的編譯器編成函式，輸出 `lib/web/web-templates.js`，用 `Vue.registerRuntimeCompiler` 接上：執行期的樣板編譯只查這張表，查不到就丟「網頁版沒有預先編譯這份畫面樣板」。
 3. `pages/list/list.js` 的根元件加上 `render`，`list.html` 的 `#app` 清空。`vendor/vue.global.prod.js` 換成套件附的執行期版本。
 
+## 程式檔怎麼合起來（#7569）
+
+`build/lib/bundle-scripts.mjs` 用 esbuild 把啟動模組和 `pages/list/list.js` 連同它們載入的模組合成 `lib/web/bundle/` 底下幾個檔，`list.html` 改載那幾個。原本的小檔照樣留在輸出裡（`check.mjs` 會單獨載來檢查），頁面不再載它們。
+
+- `vendor/` 的第三方檔不合進來：大頭貼風格是要用才載。
+- 「啟動中…」在輸出裡移到 Vue 前面，電腦寬度也顯示。
+- 頁面上找不到要換的那一行就停止建置。
+
 ## 安全政策與檢查
 
-`firebase.json` 的安全政策：`script-src 'self'`（沒有 `unsafe-eval`）；`connect-src` 只有後台的 `https://` 與 `wss://` 主機（取自 `shared/backend-config.mjs`）；`img-src` 只有自己、`data:`、`blob:` 與後台主機；`frame-ancestors 'none'`、`object-src 'none'`、`base-uri 'self'`。測試 `app/test/tools/site-webapp-4395.test.mjs` 逐項比對。
+`firebase.json` 的安全政策：`script-src 'self' 'wasm-unsafe-eval'`（後者只給轉照片的編碼器，見 `app/ui/lib/photo/webp-canvas.mjs`；沒有 `unsafe-eval`）；`connect-src` 只有後台的 `https://` 與 `wss://` 主機（取自 `shared/backend-config.mjs`）；`img-src` 只有自己、`data:`、`blob:` 與後台主機；`frame-ancestors 'none'`、`object-src 'none'`、`base-uri 'self'`。測試 `app/test/tools/site-webapp-4395.test.mjs` 逐項比對。
 
 `check.mjs` 打開建好的頁面：安全政策違規、站外連線、沒預期的錯誤都算失敗，並確認預先編譯的元件畫得出來、沒編進表的樣板會被拒絕。沒登入時還要看到登入畫面（Google 與 GitHub 兩顆按鈕）；任何未捕捉的錯誤（包括「網頁版還沒有這個功能」）都算失敗。
 
@@ -48,7 +56,7 @@ node site_webapp/serve.mjs                  # 本機用站台設定的標頭開�
 - **手動觸發**：在 Actions 頁對 `webapp-deploy` 按 Run workflow。只有選 `main` 才會真部署，部署的是當下 `main` 的最新提交；選別的分支只跑演練。
 - **開關**：真部署另外要 repo 變數 `ASN_WEBAPP_DEPLOY` 設成 `on` 才會跑。擁有者做完母單 #4373 第 8 節（Auth 回呼網址、Edge 環境變數 `ASN_WEB_ORIGINS`、`site-deploy` 環境的核准規則）之後才打開；第一次真部署由擁有者確認後手動觸發，看過線上核對通過再交給發版自動跑。
 - **真部署做什麼**：掛 GitHub 環境 `site-deploy` 取金鑰（核准規則由擁有者設），照 lock 檔裝相依、`node release/prep.mjs`、`node site_webapp/build.mjs`，在 `dist/deployed.txt` 記下這次部署的提交，跑 `node site_webapp/deploy.mjs ready`（演練那些再加上簽核清單每一處都簽完，沒簽完就紅、不部署），寫入部署憑證暫存檔，`firebase-tools deploy --only hosting:asn-message --project asnmessenger`，最後線上核對，憑證暫存檔不論成敗都刪掉。
-- **線上核對**：`node site_webapp/deploy.mjs verify` 抓兩個網址的根網址與 `pages/list/list.html` 回應標頭：安全政策要等於 `firebase.json` 寫的那一條，而且 `script-src` 只有 `'self'`、沒有 `unsafe-eval`、`connect-src` 只有後台的 `https://` 與 `wss://` 兩個來源（後台主機取自 `shared/backend-config.mjs`）；`deployed.txt` 要等於這次部署的提交。抓取與重試用 `release/online_checks.mjs` 的零件，最多試 10 次、每次隔 6 秒。
+- **線上核對**：`node site_webapp/deploy.mjs verify` 抓兩個網址的根網址與 `pages/list/list.html` 回應標頭：安全政策要等於 `firebase.json` 寫的那一條，而且 `script-src` 只有 `'self' 'wasm-unsafe-eval'`、沒有 `unsafe-eval`、`connect-src` 只有後台的 `https://` 與 `wss://` 兩個來源（後台主機取自 `shared/backend-config.mjs`）；`deployed.txt` 要等於這次部署的提交。抓取與重試用 `release/online_checks.mjs` 的零件，最多試 10 次、每次隔 6 秒。
 - **失敗通知**：發版叫起或在 `main` 手動觸發、開關打開時，演練、部署或線上核對失敗（含被取消），會在發版紀錄議題（repo 變數 `ASN_RELEASE_ISSUE`）留一則，開頭固定「【網頁版部署失敗】」，只帶流程名稱、提交前 8 碼與這一輪的連結，不貼 log；留言失敗只寫進這一輪的摘要，不讓流程更紅。
 
 ## 簽核清單（`html-signoff.json`）

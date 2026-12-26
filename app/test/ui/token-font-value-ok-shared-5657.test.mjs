@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { makeFontValueOk, makeFontValueOkAnyPxFallback } from '../helpers/token-font-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { guardsImporting, strayLocals } from '../helpers/guard-scan-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -19,8 +20,12 @@ test('#5657 makeFontValueOk 共用工廠：核心只准 var(--fs-1..4) 與尺度
   assert.equal(withExtra({ value: 'initial' }), false)
 })
 
-test('#5657 makeFontValueOk 已遷十八支 font 守門走共用工廠、本地判定不再存在', () => {
-  for (const name of ['token-font-aero-2105', 'token-font-mobile-page-2105', 'token-font-launch-stage-2105', 'token-font-modern-2105', 'token-font-account-card-2105', 'token-font-ask-box-2105', 'token-font-chat-media-2105', 'token-font-parts-2105', 'token-font-line-2105', 'token-font-mobile-css-2105', 'token-font-relogin-drawer-2105', 'token-font-shared-look-2105', 'token-font-skin-common-2105', 'token-font-style-base-2105', 'token-font-style-settings-2105', 'token-font-style-shell-2105', 'token-font-update-panel-2105', 'token-font-voice-screen-2105']) {
+test('#5657 makeFontValueOk 已遷 font 守門走共用工廠、本地判定不再存在', () => {
+  const migrated = guardsImporting('makeFontValueOk', 'token-font-scan-2105')
+  assert.ok(migrated.length >= 18, `已遷守門至少 18 支，只掃到 ${migrated.length} 支`)
+  assert.deepEqual(strayLocals('makeFontValueOk'), [], '守門不得自己寫一份 makeFontValueOk，要走共用')
+  assert.deepEqual(strayLocals('fontValueOk', [...migrated, ...guardsImporting('makeFontValueOkAnyPxFallback', 'token-font-scan-2105')]), [], '沒走共用工廠的守門不得自己寫 fontValueOk')
+  for (const name of migrated) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bmakeFontValueOk\b[^}]*\} from '\.\.\/helpers\/token-font-scan-2105\.mjs'$/.test(line))
@@ -40,15 +45,19 @@ test('#5657 makeFontValueOk 已遷十八支 font 守門走共用工廠、本地�
   }
 })
 
-test('#5657 makeFontValueOkAnyPxFallback 寬版工廠：備援任意 px、其餘不放寬，已遷兩支走寬版', () => {
+test('#5657 makeFontValueOkAnyPxFallback 寬版工廠：備援任意 px、其餘不放寬，已遷守門走寬版', () => {
   const wide = makeFontValueOkAnyPxFallback()
   for (const good of ['var(--fs-1)', 'var(--fs-2,13px)', 'var(--fs-2,.5px)', 'var(--fs-3, var(--fs-2, 99px))']) assert.equal(wide({ value: good }), true, good)
   for (const bad of ['14px', 'inherit', 'var(--fs-5)', 'var(--fs-2,1rem)', 'var(--fs-2,-12px)', 'var(--fs-2,var(--fs-5))', 'calc(var(--fs-2) * 2)']) assert.equal(wide({ value: bad }), false, bad)
   const expectedFactory = {
     'token-font-about-panel-2105': String.raw`const fontValueOk = makeFontValueOkAnyPxFallback([/^(?:inherit|initial|unset|revert|revert-layer)$/i])`,
-    'token-font-choice-card-2105': String.raw`const fontValueOk = makeFontValueOkAnyPxFallback([/^(?:inherit|initial|unset|revert|revert-layer)$/i, /^(?:12px|11px)$/])`,
+    'token-font-choice-card-2105': String.raw`const fontValueOk = makeFontValueOkAnyPxFallback([/^(?:inherit|initial|unset|revert|revert-layer)$/i])`,
   }
-  for (const name of ['token-font-about-panel-2105', 'token-font-choice-card-2105']) {
+  const migrated = guardsImporting('makeFontValueOkAnyPxFallback', 'token-font-scan-2105')
+  assert.ok(migrated.length >= 2, `已遷守門至少 2 支，只掃到 ${migrated.length} 支`)
+  assert.deepEqual(strayLocals('makeFontValueOkAnyPxFallback'), [], '守門不得自己寫一份 makeFontValueOkAnyPxFallback，要走共用')
+  assert.deepEqual(Object.keys(expectedFactory).filter(name => !migrated.includes(name)), [], '釘住工廠行的守門都要掃得到')
+  for (const name of migrated) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bmakeFontValueOkAnyPxFallback\b[^}]*\} from '\.\.\/helpers\/token-font-scan-2105\.mjs'$/.test(line))

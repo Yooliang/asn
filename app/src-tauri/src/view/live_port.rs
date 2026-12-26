@@ -55,6 +55,9 @@ impl<S: PortShell, R: Runner, F: Fs> view_stream::TPort for LiveTPort<S, R, F> {
     fn window_ok(&mut self) -> bool {
         self.terms.partner_term_id(&self.window).and_then(|id| self.terms.view_meta(&id)).is_ok()
     }
+    fn window_gone(&mut self) -> bool {
+        self.terms.partner_window_gone(&self.window)
+    }
     fn notify(&mut self) -> Result<(), String> {
         let v = self.shell.block_on(self.relay.api("term_view_notice", Some(serde_json::json!({ "id": self.id }))))?;
         match v.get("notify").and_then(Value::as_str) {

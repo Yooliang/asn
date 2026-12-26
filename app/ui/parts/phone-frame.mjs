@@ -3,6 +3,7 @@ import { emo } from '../lib/chat/text.mjs'
 import { UsageIcon } from '../lib/usage/usage-bar.mjs'
 import { AsnButton, AsnNote } from '../lib/core/ui-kit.mjs'
 import { AsnDialog } from '../lib/core/dialog.mjs'
+import { focusMenu, leaveMenu, menuKeydown, openedByKey } from '../lib/core/menu-keys.mjs'
 
 export const AsnPhoneTabs = {
   name: 'AsnPhoneTabs',
@@ -53,10 +54,24 @@ export const AsnPhonePlus = {
     badge: { type: Number, default: 0 },
   },
   emits: ['toggle', 'close', 'pick'],
-  template: `<div class="m-plus-wrap" @keydown.esc="open && $emit('close')">
-    <button class="m-icon-btn" type="button" :aria-label="badge ? '新增，' + badge + ' 個終端等你回答' : '新增'" :title="badge ? '新增（' + badge + ' 個終端等你回答）' : null" aria-haspopup="menu" :aria-expanded="open" @click="$emit('toggle')"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M12 4.5v15M4.5 12h15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg><span class="term-badge" v-if="badge" aria-hidden="true">{{ badge }}</span></button>
+  setup(props, { emit }) {
+    const { nextTick, ref, watch } = globalThis.Vue
+    const btn = ref(null), menu = ref(null)
+    let byKey = false
+    const toggle = e => { byKey = openedByKey(e); emit('toggle') }
+    const onKey = e => { if (props.open) menuKeydown(e, { menu: menu.value, opener: btn.value, shut: () => emit('close') }) }
+    watch(() => props.open, async on => {
+      if (!on) { leaveMenu(menu.value, btn.value); return }
+      if (!byKey) return
+      await nextTick()
+      focusMenu(menu.value)
+    })
+    return { btn, menu, toggle, onKey }
+  },
+  template: `<div class="m-plus-wrap" @keydown="onKey">
+    <button class="m-icon-btn" type="button" ref="btn" :aria-label="badge ? '新增，' + badge + ' 個終端等你回答' : '新增'" :title="badge ? '新增（' + badge + ' 個終端等你回答）' : null" aria-haspopup="menu" :aria-expanded="open" @click="toggle"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M12 4.5v15M4.5 12h15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg><span class="term-badge" v-if="badge" aria-hidden="true">{{ badge }}</span></button>
     <div class="m-plus-back" v-if="open" @click="$emit('close')"></div>
-    <div class="m-plus-menu" v-if="open" role="menu">
+    <div class="m-plus-menu" v-if="open" ref="menu" role="menu">
       <button type="button" role="menuitem" @click="$emit('pick', 'create')">建立群組</button>
       <button type="button" role="menuitem" @click="$emit('pick', 'join')">加入群組／貼邀請碼</button>
       <button type="button" role="menuitem" @click="$emit('pick', 'launch')">開新夥伴</button>
@@ -78,7 +93,7 @@ export const PHONE_CHAT_HEAD_TEMPLATE = `
   <button class="m-icon-btn m-head-call m-head-wake" type="button" v-if="view.wake" aria-label="喚醒" title="喚醒" @click="$emit('wake')"><line-icon name="wake" :size="22"></line-icon></button>
   <img class="m-pic" :class="'st-' + friend.status" :src="avatar" alt="" width="44" height="44">
   <div class="m-head-tx">
-    <div class="m-title" v-html="emo(friend.nick)"></div>
+    <div class="m-title"><span v-html="emo(friend.nick)"></span><template v-if="friend.twinDevice">（{{ friend.twinDevice }}）</template></div>
     <div class="m-conn" v-if="view.status.kind !== 'friend'"><span class="m-conn-tx">{{ view.status.text }}</span></div>
     <div class="m-conn" v-else><span class="m-conn-tx">{{ view.status.text }}<template v-if="view.status.psm"> · <span v-html="emo(view.status.psm)"></span></template></span></div>
   </div>
@@ -107,7 +122,7 @@ export const PHONE_OPS_TEMPLATE = `
     <button v-if="pin" type="button" class="m-ops-item" @click="$emit('pin')"><line-icon class="mi-ic" name="pin"></line-icon><span class="m-opt-t">{{ pin.label }}</span></button>
     <asn-note v-for="n in view.notes" :key="n">{{ n }}</asn-note>
     <button v-for="i in view.rows" :key="i.key" type="button" class="m-ops-item" :class="{ off: !i.ok }" :aria-disabled="i.ok ? 'false' : 'true'" :aria-describedby="i.ok ? null : 'ops-why-' + i.key" @click="pickRow(i)"><line-icon class="mi-ic" :class="{ danger: isDangerItem(i) }" :name="itemIcon(i)"></line-icon><span class="m-opt-t">{{ i.label }}</span><small class="asn-why" :id="'ops-why-' + i.key" v-if="!i.ok && i.why">{{ i.why }}</small></button>
-    <button v-for="g in view.groups" :key="g.key" type="button" class="m-ops-item" @click="$emit('pick', { kind: 'group', key: g.key })"><line-icon class="mi-ic" :name="itemIcon(g)"></line-icon><span class="m-opt-t">{{ g.label }}</span><small class="m-opt-desc" v-if="g.note">{{ g.note }}</small></button>
+    <button v-for="g in view.groups" :key="g.key" type="button" class="m-ops-item" :class="{ off: g.ok === false }" :aria-disabled="g.ok === false ? 'true' : 'false'" :aria-describedby="g.ok === false ? 'ops-why-' + g.key : null" @click="g.ok === false || $emit('pick', { kind: 'group', key: g.key })"><line-icon class="mi-ic" :name="itemIcon(g)"></line-icon><span class="m-opt-t">{{ g.label }}</span><small class="asn-why" :id="'ops-why-' + g.key" v-if="g.ok === false">{{ g.reason }}</small><small class="m-opt-desc" v-else-if="g.note">{{ g.note }}</small></button>
     <asn-button class="m-ops-cancel" @click="$emit('close')">取消</asn-button>
     </template>
     <slot v-else></slot>
