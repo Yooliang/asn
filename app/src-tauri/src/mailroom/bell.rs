@@ -655,7 +655,7 @@ pub(crate) mod tests {
             ("inbox_mode.rs", src(include_str!("../inbox_mode.rs"))),
         ];
         for (name, text) in &files {
-            let calls: Vec<&str> = text.split("url, topic, move |ring| ").skip(1).collect();
+            let calls: Vec<&str> = text.split("url, topic, ").skip(1).filter(|c| c.lines().next().is_some_and(|l| l.contains("move |ring| "))).collect();
             assert!(!calls.is_empty(), "{name} 應該有門鈴聽眾（掃不到代表路徑或寫法變了）");
             for c in calls {
                 let head = c.split(".await").next().unwrap();

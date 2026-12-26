@@ -12,7 +12,7 @@ impl Core {
 
     pub async fn pull_unpushed(&mut self, now: u64) {
         self.pull_ops(now).await;
-        if self.rooms_behind {
+        if self.rooms_behind || !self.rooms_bell.load(std::sync::atomic::Ordering::Relaxed) {
             self.pull_rooms(now).await;
         }
     }

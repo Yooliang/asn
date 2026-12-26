@@ -201,6 +201,7 @@ fn _6208_守門_每個有後援輪詢的迴圈都問同一份節奏_在線與名
         ("device/fp_show.rs", "polls.due(Poll::Command, Duration::from_secs(OPEN_POLL_SECS), Instant::now())"),
         ("lib/setup.rs", "r.link.polls.screen_stale(stale)"),
         ("lib/setup.rs", "r.link.polls.watch().tell("),
+        ("bridge/mod/start_run.rs", "link_run::hear_with_bell(rings, url, topic, move |up| rooms_bell.store(up,"),
         ("lib/setup.rs", "link_run::hear_with_bell(rings, url, topic, move |up| r.link.polls.bell(up), move |ring| {"),
     ] {
         assert!(read(file).contains(fragment), "{file} 要走共用的節奏：{fragment}");

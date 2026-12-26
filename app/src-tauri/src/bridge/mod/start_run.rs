@@ -223,6 +223,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
     let keyless = core.keyless_state();
     let directory = Some(core.directory_handle());
     let ops = core.partner_ops_handle();
+    let rooms_bell = core.rooms_bell.clone();
     crate::launch::term::hand_directory(directory.clone());
     let mut tasks = vec![];
     let loop_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -244,7 +245,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
             let rings = relay.link.subscribe();
             tasks.push(crate::rt::spawn(async move {
                 let topic = crate::bell::await_topic(|| relay.api("whoami", None), |e| l2.line(&format!("whoami failed: {e}"))).await;
-                crate::link_run::hear(rings, url, topic, move |ring| {
+                crate::link_run::hear_with_bell(rings, url, topic, move |up| rooms_bell.store(up, std::sync::atomic::Ordering::Relaxed), move |ring| {
                     if let Some(v) = &view_wake {
                         crate::bell::wake_view(ring, v);
                     }

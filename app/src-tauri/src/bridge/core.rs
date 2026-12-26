@@ -467,6 +467,7 @@ pub struct Core {
     pruned_at: u64,
     fail_step: usize,
     rooms_behind: bool,
+    pub(super) rooms_bell: Arc<std::sync::atomic::AtomicBool>,
     pub retry_at: Option<u64>,
     cursors: Cursors,
     held: HeldStore,

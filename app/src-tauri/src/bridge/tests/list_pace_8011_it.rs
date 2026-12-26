@@ -3,6 +3,7 @@ use crate::bridge::partner_ops::PartnerOps;
 use crate::bridge::{LaunchEnv, Launcher};
 use crate::launch::config::LaunchConfig;
 use crate::poll_pace::{Health, Poll};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 
@@ -31,6 +32,7 @@ struct Desk {
     fr: FakeRelay,
     relay: Arc<Relay>,
     wake: Arc<Notify>,
+    bell: Arc<AtomicBool>,
     task: tokio::task::JoinHandle<()>,
     _dirs: [tempfile::TempDir; 2],
 }
@@ -54,14 +56,14 @@ impl Desk {
         core.set_launcher(l);
         let ops = PartnerOps::system(relay.clone(), core.log.clone(), work.path().to_path_buf(), work.path().join("handoff"), sessions.path().to_path_buf(), core.cfg.status_dir.clone(), &core.cfg.home, "T-收發室".into(), Arc::new(|| 0));
         core.set_partner_ops(ops);
-        let wake = Arc::new(Notify::new());
-        let bell = wake.clone();
+        let (wake, bell) = (Arc::new(Notify::new()), core.rooms_bell.clone());
+        let rung = wake.clone();
         let task = tokio::spawn(async move {
             let (_ltx, lrx) = tokio::sync::mpsc::unbounded_channel();
             let (_etx, erx) = tokio::sync::mpsc::unbounded_channel();
-            super::super::run_loop(core, lrx, None, erx, bell, Arc::default(), Arc::default(), Arc::default()).await
+            super::super::run_loop(core, lrx, None, erx, rung, Arc::default(), Arc::default(), Arc::default()).await
         });
-        Desk { fr, relay, wake, task, _dirs: [work, sessions] }
+        Desk { fr, relay, wake, bell, task, _dirs: [work, sessions] }
     }
 
     fn asked(&self) -> Asked {
@@ -82,6 +84,7 @@ impl Desk {
     async fn slowed() -> (Desk, Asked) {
         let desk = Desk::open();
         desk.until(|a| a.rooms >= 1).await;
+        desk.bell.store(true, Ordering::Relaxed);
         desk.relay.link.polls.set(Health::Well, || true);
         let from = desk.asked();
         (desk, from)
@@ -152,8 +155,22 @@ async fn _8011_群組訊息先留著沒交出去_放慢時照原間隔再試() {
     h.core.pull("bell", T0 + 1).await;
     assert!(h.said().is_empty());
     h.core.roster_ok = true;
+    h.core.rooms_bell.store(true, Ordering::Relaxed);
     h.core.pull_unpushed(T0 + 2).await;
     assert_eq!((lists(&h), h.said().len()), (2, 1), "留著的那則這一輪就交出去");
     h.core.pull_unpushed(T0 + 3).await;
     assert_eq!(lists(&h), 2, "都交出去了就不再每輪查");
+}
+
+#[tokio::test]
+async fn _8011_連線好但門鈴斷了_群組清單照原間隔查_收信照慢_門鈴接回來再放慢() {
+    let (desk, _) = Desk::slowed().await;
+    desk.bell.store(false, Ordering::Relaxed);
+    let was = desk.asked();
+    let now = desk.until(|a| a.rooms >= was.rooms + 3).await;
+    assert_eq!(now.mail, was.mail, "群組發言不走連線，門鈴斷了只能靠輪詢；信走連線，照慢");
+    desk.bell.store(true, Ordering::Relaxed);
+    let back = desk.until(|a| a.ops > now.ops).await;
+    let then = desk.until(|a| a.ops >= back.ops + 3).await;
+    assert_eq!(then.rooms, back.rooms);
 }
