@@ -58,7 +58,7 @@ export const tabSay = (name, { status = '', unread = 0, panel = null, room = nul
 export function groupHeading(g) {
   const items = g?.items ?? []
   if (g?.kind === 'notice' || g?.kind === 'terms') return g.label
-  if (g?.kind === 'archived' || g?.kind === 'rooms' || g?.kind === 'pinned') return `${g.label}（${items.length}）`
+  if (g?.kind === 'archived' || g?.kind === 'rooms' || g?.kind === 'pinned' || g?.kind === 'project') return `${g.label}（${items.length}）`
   if (g?.kind === 'status' || g?.kind === 'unread') return `${g.label} (${items.length})`
   return `${g?.label ?? ''} (${items.filter(c => c.status !== 'offline').length}/${items.length})`
 }
@@ -123,12 +123,13 @@ export const adImageSrc = a => (typeof a?.smallImage === 'string' && /^data:imag
 export const AD_MS = 6000
 export const nextAd = (i, n = ADS.length) => (n > 0 ? (i + 1) % n : 0)
 export const prevAd = (i, n = ADS.length) => (n > 0 ? (i - 1 + n) % n : 0)
-// 大幅廣告的小圓點：直接跳到第 i 則（超出範圍就夾回合法值）
 export const goAd = (i, n = ADS.length) => (n > 0 && Number.isInteger(i) ? Math.min(Math.max(i, 0), n - 1) : 0)
-// 有網址才可點；招租在聯絡網址還沒給時＝不可點
 export const adClickable = ad => typeof ad?.url === 'string' && ad.url !== ''
 export const adUrls = () => [...new Set(ADS.map(a => a.url).filter(Boolean))]
-// 點廣告：有網址才呼叫 open（桌面版＝Rust 的 open_url，再比對白名單）；沒有網址（招租尚未填聯絡方式、純文字那種）什麼都不做
+export function adOpener(caps, { openUrl, openLink }, log = (...a) => console.warn(...a)) {
+  const open = caps?.desktopWindow === true ? openUrl : openLink
+  return url => Promise.resolve().then(() => open(url)).catch(e => log('[ASN] 廣告的網址沒有打開', String(e?.message ?? e)))
+}
 export function openAdWith(ad, open) {
   const u = typeof ad?.url === 'string' ? ad.url : ''
   if (!u) return false
