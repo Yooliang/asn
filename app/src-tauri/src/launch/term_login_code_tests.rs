@@ -271,6 +271,19 @@ fn _8042_登入成功那一頁按不過去_照實說登入好了_只按一次() 
 }
 
 #[test]
+fn _8042_登入成功那一頁讀不到畫面_不當成已經過去() {
+    let done = real_screen("claude-2.1.358/login-done.txt");
+    for readable in 0..12 {
+        let rig = rig_with(fresh());
+        let hash = want(&rig);
+        *rig.runner.inner.screen.borrow_mut() = done.clone();
+        then(&rig, [twice(vec![fresh()]), twice(vec![typed()]), vec![typed()]].concat());
+        *rig.runner.inner.get_fail_after.borrow_mut() = Some(readable);
+        assert!(go(&rig, &hash).is_err(), "讀得到 {readable} 次");
+    }
+}
+
+#[test]
 fn _7806_授權碼沒被接受_照實說_不當成登入好了_也不再送鍵() {
     let rig = rig_with(fresh());
     let hash = want(&rig);

@@ -146,12 +146,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     }
 
     fn login_done_leave(&self, w: &WezTerm<'_>, snap: &SessionSnap) -> Result<(), String> {
-        let waiting = || w.get_text(&snap.window.sock, snap.pane_id, None).is_ok_and(|text| login_done(&text));
-        if !waiting() {
+        let on_page = || w.get_text(&snap.window.sock, snap.pane_id, None).ok().map(|text| login_done(&text));
+        let first = on_page();
+        if first == Some(false) {
             return Ok(());
         }
-        let pressed = w.send_enter(&snap.window.sock, snap.pane_id).is_ok();
-        if pressed && self.login_code_wait(|| !waiting()) {
+        let pressed = first == Some(true) && w.send_enter(&snap.window.sock, snap.pane_id).is_ok();
+        if pressed && self.login_code_wait(|| on_page() == Some(false)) {
             Ok(())
         } else {
             Err(LOGIN_DONE_WAITING.into())
