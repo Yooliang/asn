@@ -1,3 +1,4 @@
+import { timeoutSignal } from './timeout-signal.mjs'
 import { LOGIN_CANNOT_STORE, startBrowserLogin, finishBrowserLogin } from '../account/browser-login.mjs'
 import { createCredentialStore, renewCredential, CREDENTIAL_KEY, RENEW_MARGIN_MS } from '../account/browser-credential.mjs'
 import { CONNECT_FAILED, OFFLINE_TEXT } from '../notice/plain-errors.mjs'
@@ -57,7 +58,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     if (!c) return
     timer = timers.setTimeout(() => { void renew() }, Math.max(1000, c.expiresAt - now() - RENEW_MARGIN_MS))
   }
-  const boundedFetch = (url, init) => fetchFn(url, { ...init, signal: AbortSignal.timeout(RENEW_TIMEOUT_MS) })
+  const boundedFetch = (url, init) => fetchFn(url, { ...init, signal: timeoutSignal(RENEW_TIMEOUT_MS) })
   let renewing = null
   let retryAt = 0
   const renew = () => (renewing ??= renewOnce().finally(() => { renewing = null }))

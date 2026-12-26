@@ -33,8 +33,9 @@ test('建立群組：勾選自己的夥伴、送出後重抓列表並直接開�
   t.flow.state.name = '  '; await t.flow.submitCreate()
   assert.match(t.flow.state.error, /名字/); assert.equal(t.calls.length, 0, '名稱不對不打後台')
   t.flow.state.name = '財務小組'; t.flow.togglePick('T~財務'); t.flow.togglePick('T~報表'); t.flow.togglePick('T~報表')
+  const id = t.flow.state.newId
   await t.flow.submitCreate()
-  assert.deepEqual(t.calls, [['relay_group', { action: 'group_create', body: { name: '財務小組', ai: ['T~財務'] } }]])
+  assert.deepEqual(t.calls, [['relay_group', { action: 'group_create', body: { name: '財務小組', ai: ['T~財務'], id } }]])
   assert.deepEqual(t.opened, ['g9']); assert.equal(t.refreshed(), 1); assert.equal(t.flow.state.view, '', '建好就關掉對話框')
 })
 
