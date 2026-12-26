@@ -54,7 +54,7 @@ function openPicker(panes, stop) {
       return () => h(AsnTermAdopt, { adopt: state, onAdopt: acts.adoptDo, onRelease: acts.adoptRelease, onScan: acts.adoptLoad })
     },
   })
-  const rows = () => [...m.document.body.querySelectorAll('.term-row')].map(r => [...r.querySelectorAll('.term-adopted, button')].map(e => e.textContent.trim() + (e.disabled ? '（按不下去）' : '')))
+  const rows = () => [...m.document.body.querySelectorAll('.term-row-wrap')].map(r => [...r.querySelectorAll('.term-adopted, button')].map(e => e.textContent.trim() + (e.disabled ? '（按不下去）' : '')))
   const press = async label => { await m.trigger([...m.document.body.querySelectorAll('button')].find(b => b.textContent.trim() === label), 'click'); await new Promise(r => setTimeout(r, 0)); await m.nextTick() }
   const said = kind => m.document.body.querySelector(`.asn-status.k-${kind}`)?.textContent.trim() ?? ''
   return { m, acts, rows, press, said }
