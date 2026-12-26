@@ -19,6 +19,8 @@ import { isPinned as chatIsPinned, normalizePins, togglePin } from '../../lib/ch
 import { normalizeProjects, projectView } from '../../lib/roster/projects.mjs'
 import { createProjectsSync } from '../../lib/roster/projects-sync.mjs'
 import { createPinsSync } from '../../lib/chat/pins-sync.mjs'
+import { createListPace } from '../../lib/core/paced-query.mjs'
+import { SYNC_SLOW_MS } from '../../lib/core/sync-loop.mjs'
 import { loadMovedMe } from '../../lib/mobile/legacy-phone-prefs.mjs'
 import { createDeviceSync } from '../../lib/device/device-sync.mjs'
 import { deviceFieldsFromSaved } from '../../lib/device/device-order.mjs'
@@ -114,16 +116,19 @@ export const projectsOwner = ref(trimmed(savedMe.projectsOwner))
 export const projectOrder = ref(uniqueStrings(savedMe.projectOrder))
 export const setProjectOrder = list => { projectOrder.value = uniqueStrings(list) }
 export const projectsShown = computed(() => projectView(projects.value, projectOrder.value))
+export const listPace = createListPace()
+const syncPace = ms => listPace.ms(ms, SYNC_SLOW_MS)
 const signedIn = async () => (await authApi.status().catch(() => null))?.signed_in === true
-export const devSync = createDeviceSync({ prefs: devPrefs, api: { get: authApi.getDevicePrefs, set: authApi.setDevicePrefs }, canSync: signedIn, shown: listVisible, onVisible: listScreen.onVisibility })
+export const devSync = createDeviceSync({ prefs: devPrefs, api: { get: authApi.getDevicePrefs, set: authApi.setDevicePrefs }, canSync: signedIn, paceMs: syncPace, shown: listVisible, onVisible: listScreen.onVisibility })
 watch(devPrefs, () => devSync.noteLocal(), { deep: true })
 if (!info.shot) devSync.start()
-const pinsSync = createPinsSync({ getPins: () => chatPins.value, setPins: s => { chatPins.value = s }, getOwner: () => chatPinsOwner.value, setOwner: id => { chatPinsOwner.value = id }, api: { get: authApi.getChatPins, set: authApi.setChatPins }, canSync: signedIn, shown: listVisible, onVisible: listScreen.onVisibility })
+const pinsSync = createPinsSync({ getPins: () => chatPins.value, setPins: s => { chatPins.value = s }, getOwner: () => chatPinsOwner.value, setOwner: id => { chatPinsOwner.value = id }, api: { get: authApi.getChatPins, set: authApi.setChatPins }, canSync: signedIn, paceMs: syncPace, shown: listVisible, onVisible: listScreen.onVisibility })
 watch(chatPins, () => pinsSync.noteLocal(), { deep: true })
 if (!info.shot) pinsSync.start()
-const projectsSync = createProjectsSync({ getProjects: () => projects.value, setProjects: s => { projects.value = s }, getOwner: () => projectsOwner.value, setOwner: id => { projectsOwner.value = id }, api: { get: authApi.getProjects, set: authApi.setProjects }, canSync: signedIn, onText: text => notify('page_failed', { text }), shown: listVisible, onVisible: listScreen.onVisibility })
+const projectsSync = createProjectsSync({ getProjects: () => projects.value, setProjects: s => { projects.value = s }, getOwner: () => projectsOwner.value, setOwner: id => { projectsOwner.value = id }, api: { get: authApi.getProjects, set: authApi.setProjects }, canSync: signedIn, paceMs: syncPace, onText: text => notify('page_failed', { text }), shown: listVisible, onVisible: listScreen.onVisibility })
 watch(projects, () => projectsSync.noteLocal(), { deep: true })
 if (!info.shot) projectsSync.start()
+listPace.onTurn(() => { devSync.wake(); pinsSync.wake(); projectsSync.wake() })
 export const me = reactive({ psm: '', status: 'online', ...savedMe.me, nick: info.window_name })
 me.status = myStatusOf(me.status)
 export const notifyPrefs = ref(notifyFromSaved(savedMe))
