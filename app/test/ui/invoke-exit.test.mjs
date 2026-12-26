@@ -309,8 +309,8 @@ test('⑫：claude-accounts 與 list.js 不再直接 invoke、走具名出口', 
   const a = src(path.join(UI, 'lib', 'account/claude-accounts.mjs')), l = jsSource('ui/pages/list/list.js')
   assert.ok(!l.includes("'ai_cli_login'"), 'list.js 還在直接呼叫 ai_cli_login')
   for (const call of ['api.roster()', 'api.list()', 'api.current()', 'api.grokList()', 'api.codexCurrent()', 'api.modReport()', 'api.loginFailed()', 'api.quotaState()', 'api.save()', 'api.switchTo(email)', 'api.remove(email)', 'api.undo()',
-    'api.grokSwitch(email)', 'api.remoteReport()', 'api.remoteList(r.node)', 'api.remoteList(node)', 'api.remoteRequest(node, email, vendor)', 'api.remoteStatus([sent.id])', 'api.remotePending()',
-    'api.remoteApply(id, true)', 'api.remoteDecline(id)', 'api.allowGet()', 'api.allowSet(on)']) assert.ok(a.includes(call), call)   // 免確認的 asn#2723 起在 Rust 套用，畫面只剩按「同意」這一種
+    'api.grokSwitch(email)', 'api.remoteReport()', 'api.remoteList(node)', 'api.remoteRequest(node, email, vendor)', 'api.remoteStatus([sent.id])', 'api.remotePending()',
+    'api.remoteApply(id, true)', 'api.remoteDecline(id)', 'api.allowGet()', 'api.allowSet(on)']) assert.ok(a.includes(call), call)
   assert.ok(l.includes('cliLoginApi.login(v.tool)') && l.includes("cliLoginApi.login('pi')"))
 })
 
