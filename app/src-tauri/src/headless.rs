@@ -455,7 +455,7 @@ fn connect_terminal(work_dir: &std::path::Path) {
 #[cfg(headless_term)]
 pub(crate) fn connect_terminal_with(work_dir: &std::path::Path, start: impl FnOnce(&std::path::Path)) {
     use crate::bridge::lock::BridgeLock;
-    match BridgeLock::acquire(work_dir, std::process::id(), crate::heartbeat::pid_alive) {
+    match BridgeLock::take(work_dir) {
         Ok(lock) => {
             start(work_dir);
             lock.release();
@@ -487,7 +487,7 @@ fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::Path
             return 2;
         }
     };
-    let lock = match lock::BridgeLock::acquire(&work_dir, std::process::id(), crate::heartbeat::pid_alive) {
+    let lock = match lock::BridgeLock::take(&work_dir) {
         Ok(l) => l,
         Err(lock::LockError::HeldBy(pid)) => {
             say(&format!("asn-bridge：另一個收信者（pid {pid}）已在跑，退出"));
@@ -755,7 +755,8 @@ mod tests {
             "guard.rs",
             "ask_local.rs",
             "webview_watch.rs",
-            "ui_scale_cmds.rs",
+            "ui_scale_cmds.rs", "fixed.rs",
+            "fit_screen.rs",
         ];
         fn walk(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
             for e in std::fs::read_dir(dir).unwrap().flatten() {

@@ -4,9 +4,10 @@ import { deviceNameOf, unnamedLabelOf } from '../device/device-known.mjs'
 import { STATUS_GROUP_LEVELS, activityRank, levelOf, needsYouFirst, statusGroupOf } from './activity.mjs'
 import { applyDeviceOrder, deviceFriends, isDeviceHidden, isDeviceRemoved } from '../device/device-order.mjs'
 import { modelVendorKey } from './vendor-icons.mjs'
-import { STATUS_NOTE } from '../partner/partner-status.mjs'
+import { PLATE_LABEL, STATUS_NOTE } from '../partner/partner-status.mjs'
 import { isArchived } from '../partner/archive.mjs'
 import { currentLang } from '../i18n/lang.mjs'
+import { byName } from '../core/value.mjs'
 
 export const TOP_TABS = [
   { key: 'partners', label: '夥伴' },
@@ -27,6 +28,18 @@ export const FIXED_TABS = [
 const LEGACY_TABS = { groups: 'chats' }
 export const normalizeTab = (key, validKeys = []) => (LEGACY_TABS[key] ?? (FIXED_TABS.some(t => t.key === key) || validKeys.includes(key) ? key : ''))
 export const firstTabKey = (all, hidesSelf = false) => ((hidesSelf && all.find(t => t.total > 0)) || all[0])?.key ?? ''
+export function createFirstLook({ web, tabs, rooms, wide, loaded, tab, open }) {
+  let settled = !web
+  const look = () => {
+    if (settled || !loaded()) return
+    const all = tabs()
+    if (all.some(t => t.total > 0) || tab() !== (all[0]?.key ?? '')) { settled = true; return }
+    if (rooms() < 1) return
+    settled = true
+    if (wide()) open('chats')
+  }
+  return { look, settle: () => { settled = true } }
+}
 export const topOf = tab => (tab === 'guide' ? 'settings' : FIXED_TABS.some(t => t.key === tab) ? tab : 'partners')
 export const DEVICE_TAB_MAX = 6
 export const RAIL_MIN_SLOTS = 2
@@ -38,6 +51,9 @@ export const railSlots = ({ height, padding = 0, tabHeight, gap = 0 } = {}) => {
 export const MORE_KEY = 'more'
 
 export const statusNote = status => (Object.prototype.hasOwnProperty.call(STATUS_NOTE, status) ? `(${STATUS_NOTE[status]})` : '')
+const plateOf = status => (Object.hasOwn(PLATE_LABEL, status ?? '') && status !== 'online' ? PLATE_LABEL[status] : '')
+export const lampSay = status => (statusNote(status) ? '' : plateOf(status))
+export const tabSay = (name, { status = '', unread = 0, panel = null, room = null } = {}) => [name, panel || room ? '' : plateOf(status), unread ? `${unread} 則未讀` : ''].filter(Boolean).join('，')
 
 export function groupHeading(g) {
   const items = g?.items ?? []
@@ -74,7 +90,7 @@ export function deviceTabs(friends, { selfNode, selfName = '', nodeNames = null,
   const rank = new Map(nodeOrder.map((k, i) => [k, i]))
   const rest = [...by.values()].filter(t => t.key !== selfNode)
   const inRoster = rest.filter(t => rank.has(t.key)).sort((a, b) => rank.get(a.key) - rank.get(b.key))
-  const gone = rest.filter(t => !rank.has(t.key)).sort((a, b) => a.label.localeCompare(b.label, currentLang()))
+  const gone = rest.filter(t => !rank.has(t.key)).sort((a, b) => a.label.localeCompare(b.label, currentLang(), { numeric: true }))
   const live = t => (t.online > 0 || cloudOnline.includes(t.key) ? 0 : 1)
   const ordered = [...inRoster, ...gone].map((t, i) => ({ t, i })).sort((a, b) => live(a.t) - live(b.t) || a.i - b.i).map(x => x.t)
   const placed = applyDeviceOrder([by.get(selfNode), ...ordered], { selfNode, deviceOrder }).filter(t => !isDeviceRemoved(t.key, removed, { selfNode })).map(t => ({ ...t, short: shortOf(t.label) }))
@@ -83,15 +99,12 @@ export function deviceTabs(friends, { selfNode, selfName = '', nodeNames = null,
   if (all.length <= max) return { all, visible: all, more: [], hidden }
   return { all, visible: all.slice(0, max - 1), more: all.slice(max - 1), hidden }
 }
-// 頁籤上的未讀紅點：該頁籤有未讀；「更多」＝收進去的設備任一有未讀
 export const tabUnread = t => t.unread || 0
 export const moreUnread = more => more.reduce((n, t) => n + tabUnread(t), 0)
-// 群組的未讀加總：所有群組的未讀加起來（群組清單的列都有 unread）
 export const groupsUnread = rows => (Array.isArray(rows) ? rows : []).reduce((n, r) => n + (Number(r?.unread) || 0), 0)
-// 某設備的好友清單：線上／忙碌在前、離線在後（同級照名字）；match 為搜尋
 export function deviceItems(friends, key, match = () => true) {
   const rank = s => (s === 'offline' ? 1 : 0)
-  return friends.filter(f => !isAsnWindow(f) && (f.node ?? '') === key && match(f)).sort((a, b) => rank(a.status) - rank(b.status) || a.nick.localeCompare(b.nick, 'zh-Hant'))
+  return friends.filter(f => !isAsnWindow(f) && (f.node ?? '') === key && match(f)).sort((a, b) => rank(a.status) - rank(b.status) || byName(a.nick, b.nick))
 }
 
 export const AD_CONTACT_URL = ''
@@ -151,7 +164,7 @@ export function groupInDevice(items, mode = 'status', cmp = null) {
     return keys.map(k => ({ key: `engine:${k}`, kind: 'engine', label: engineLabel(k),
       items: by.get(k).slice().sort((a, b) => needsYouFirst(a, b) || (cmp ?? ((x, y) => st(levelOf(x)) - st(levelOf(y))))(a, b)) }))
   }
-  return STATUS_GROUPS.map(([k, label]) => ({ key: `status:${k}`, kind: 'status', label, items: items.filter(f => statusGroupOf(f) === k).sort(cmp ?? ((a, b) => String(a.nick ?? '').localeCompare(String(b.nick ?? ''), 'zh-Hant'))) }))
+  return STATUS_GROUPS.map(([k, label]) => ({ key: `status:${k}`, kind: 'status', label, items: items.filter(f => statusGroupOf(f) === k).sort(cmp ?? ((a, b) => byName(a.nick, b.nick))) }))
     .filter(g => g.items.length)
 }
 

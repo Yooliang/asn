@@ -23,28 +23,20 @@ export function nextReport(prev, outcome, now) {
   return reportFreshness(rep, now) === 'fresh' ? { ...rep, failCount: 0 } : { ...rep, failCount, countedAt }
 }
 
-/**
- * 這一輪該重讀哪幾台。reports：節點 → 紀錄（可以是手機版存的形狀；failedOf 判斷「這筆是不是讀失敗」，預設看 error，手機版看 msg）。
- * 沒讀過的 → 讀（離線的也讀一次）；離線中的設備讀過就不再重讀（isOnline 回 false；剛登入 force 也一樣）；上次讀失敗的 → 過了 retryMs 才再讀（force＝剛登入，不等）；讀成功的 → 距離上次讀超過 reloadMs 就重讀（沒記時間的視為該重讀）
- */
+const oldSoon = (rep, now, aheadMs) => reportFreshness(rep, now) === 'fresh' && reportFreshness(rep, now + aheadMs) !== 'fresh'
+
 export function reportsDue({ nodes = [], reports = {}, now = Date.now(), retryMs = REPORT_RETRY_MS, reloadMs = REPORT_RELOAD_MS, force = false, failedOf = r => Boolean(r?.error), isOnline = () => true } = {}) {
   return [...new Set(nodes)].filter(n => {
     if (!n) return false
     const rep = reports[n]
-    if (!rep) return true   // 沒讀過的（含離線的）至少讀一次
-    if (!isOnline(n)) return false   // 離線中的設備不重讀：不然讀取報錯時每分鐘打一次（#2160 一審）
-    if (rep.loading === true) return false   // 手機版：點進去的那次讀取還在跑
+    if (!rep) return true
+    if (!isOnline(n)) return false
+    if (rep.loading === true) return false
     if (failedOf(rep)) return force || shouldRetryReport({ read: true, failedAt: rep.failedAt ?? Number.NaN }, now, retryMs)
-    return now - (rep.readAt ?? 0) >= reloadMs
+    return now - (rep.readAt ?? 0) >= reloadMs || oldSoon(rep, now, retryMs * 2)
   })
 }
 
-/**
- * 排程：start() 立刻跑一輪（immediate: false 就不跑這一輪）、之後每 everyMs 跑一輪；stop() 停掉（設備頁關掉時呼叫）。
- * run：一輪要做的事（讀該讀的回報）；isOpen：頁面是不是還開著，關了就自己停（保險，防呼叫端漏了 stop）。上一輪還沒跑完不重疊。
- * isVisible／onVisibleChange：App 在背景（document.visibilityState 不是 visible）時不排程重讀；回到前景（onVisibleChange 的回呼被叫）立刻補一次。
- * 預設看 document；沒有 document（測試、node）就一直當成在前景
- */
 const docWatch = cb => {
   const d = globalThis.document
   if (!d?.addEventListener) return () => {}

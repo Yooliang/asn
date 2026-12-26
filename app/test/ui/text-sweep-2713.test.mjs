@@ -219,6 +219,7 @@ const RS_ALLOW = {
   'bridge/engines/acp_admin/fill.rs': ['缺少 workers 陣列', 'workers 位置對不上', '在原文裡不是物件', '備份之後、寫入之前設定檔被改過', '備份之後、寫入之前讀不到設定檔', '=補編號', '已替設定檔補固定編號', '設定檔讀不到', '設定檔不是 UTF-8', '設定檔不是合法的 JSON', '設定檔裡沒有這一筆', '設定檔裡有兩筆同一個固定編號', '沒有 name', '已改設定檔裡的名字'],
   'logging/ui_log.rs': ['=run() 要等 --after-pid', '=ui.log.1 是輪替前的整份舊記錄', '=ui.log 從新的一行開始', '=舊的 .1 被覆蓋成上一份 ui.log', '=只有 ui.log 與 ui.log.1 兩份'],
   'bridge/engines/acp_admin.rs': ['=名冊寫不進去', '=接手名冊寫不進去', '=名冊', '=接手名冊', '=設定檔寫不進去', '=設定檔'],
+  'media/attach/upload.rs': ['=ASN 沒有給附件編號'],
 }
 
 export function rustProductionLines(src) {

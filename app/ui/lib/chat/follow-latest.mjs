@@ -119,7 +119,8 @@ export function useFollowLatest(msgsEl) {
   const onLog = (next, prev, busy) => {
     noteScroll()
     const fresh = appended(next ?? [], prev ?? [])
-    if (!busy && fresh.some(isOwn)) return goLatest()
+    const replaced = prev?.length > 0 && next?.length > 0 && fresh.length === next.length
+    if (!busy && (replaced || fresh.some(isOwn))) return goLatest()
     if (!pinned && fresh.some(isIncoming)) missed.value = true
     if (busy) return
     const ask = askAt()
@@ -128,5 +129,7 @@ export function useFollowLatest(msgsEl) {
     else goLatest()
   }
 
-  return { showLatest, goLatest, followTail, noteAsk, noteScroll, onLog }
+  const atLatest = () => pinned
+
+  return { showLatest, goLatest, followTail, atLatest, noteAsk, noteScroll, onLog }
 }
