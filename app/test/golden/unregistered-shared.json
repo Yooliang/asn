@@ -33,8 +33,7 @@
     ],
     "app/ui/lib/partner/archive.mjs": [
       "activeFriends",
-      "isArchived",
-      "runArchive"
+      "isArchived"
     ],
     "app/ui/lib/partner/display-only.mjs": [
       "isDisplayOnly"

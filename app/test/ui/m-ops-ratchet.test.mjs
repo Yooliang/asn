@@ -26,6 +26,7 @@ const FIXED_LAYERS = {
   '.asn-more-back': '「更多」選單的透明點擊攔截層，不畫面板',
   '.m-plus-back': '加號選單的透明點擊攔截層，不畫面板',
   '#app[v-cloak]~.boot-fail': '啟動失敗訊息，畫面還沒掛好時用',
+  '.web-boot-note': '網頁版與 LINE 入口載不完的說明，畫面還沒掛好時用',
   '#app[v-cloak]~#splash': '啟動畫面，畫面還沒掛好時用',
 }
 const UPDATE = 'ASN_GOLDEN_UPDATE=1 node --test test/ui/m-ops-ratchet.test.mjs'

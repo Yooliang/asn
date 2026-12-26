@@ -1,5 +1,6 @@
 import { AsnButton, AsnNote, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { AsnLoginShell } from './login-shell.mjs'
+import { LOCK_NOTICE, LOCK_TITLE } from '../lib/web/web-login.mjs'
 import { PROVIDERS, WEB_LOGIN_GOING, WEB_LOGIN_SUB, errorText } from '../lib/account/login.mjs'
 import { COPIED_TEXT, COPY_FAILED_TEXT, copyOut } from '../lib/chat/copy-actions.mjs'
 import { COPY_URL_LABEL, OPEN_OUTSIDE_LABEL } from '../lib/web/in-app-browser.mjs'
@@ -33,10 +34,10 @@ export const AsnWebLoginGate = {
     onMounted(() => win.addEventListener('pageshow', cameBack))
     onUnmounted(() => { free(); win.removeEventListener('pageshow', cameBack) })
     const copyUrl = () => copyOut(props.inApp.copyUrl, { tell: code => { copied.value = code }, copy: props.copy })
-    return { WEB_LOGIN_GOING, WEB_LOGIN_SUB, COPIED_TEXT, COPY_FAILED_TEXT, COPY_URL_LABEL, OPEN_OUTSIDE_LABEL, providers, going, error, copied, go, copyUrl }
+    return { locked: props.notice === LOCK_NOTICE, LOCK_TITLE, WEB_LOGIN_GOING, WEB_LOGIN_SUB, COPIED_TEXT, COPY_FAILED_TEXT, COPY_URL_LABEL, OPEN_OUTSIDE_LABEL, providers, going, error, copied, go, copyUrl }
   },
-  template: `<asn-login-shell heading="歡迎使用 ASN">
-    <p class="login-sub">{{ WEB_LOGIN_SUB }}</p>
+  template: `<asn-login-shell :heading="locked ? LOCK_TITLE : '歡迎使用 ASN'">
+    <p v-if="!locked" class="login-sub">{{ WEB_LOGIN_SUB }}</p>
     <asn-note v-if="notice" role="status">{{ notice }}</asn-note>
     <template v-if="inApp">
       <asn-note class="login-in-app">{{ inApp.note }}</asn-note>
