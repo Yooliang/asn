@@ -117,9 +117,9 @@ async function prompt(m) {
   if (/@@UP502/.test(body)) return out({ id: m.id, error: { code: -32603, message: 'API error (attempt 1): request failed (code 502): HTML response' } })
   if (/@@NET/.test(body)) return out({ id: m.id, error: { code: -32603, message: 'request failed: Post "https://example.googleapis.com/v1:stream": read tcp 192.168.0.101:5->1.2.3.4:443: wsarecv: A connection attempt failed' } })
   if ((t = /@@GATE\s+(\S+)/.exec(body))) while (!fs.existsSync(t[1])) await new Promise(r => setTimeout(r, 20))
-  if ((t = /@@PLAN(?:[ \t]+(.+))?/.exec(body))) {
+  for (const p of body.matchAll(/@@PLAN(?:[ \t]+(.+))?/g)) {
     planning = true
-    const { outcome } = (await askPlan(sid, t[1] ?? null)) ?? {}
+    const { outcome } = (await askPlan(sid, p[1] ?? null)) ?? {}
     planning = !['approved', 'abandoned'].includes(outcome)
     if (planning) return out({ id: m.id, result: { stopReason: 'cancelled' } })
     results.push(`plan:${outcome}`)

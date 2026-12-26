@@ -1,8 +1,10 @@
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 const SKIP: &str = "--dangerously-skip-permissions";
 const ROOT_REFUSED: &str = "cannot be used with root/sudo privileges";
+const NOT_FOUND_YET: &str = "claude";
 const QUICK: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,6 +26,12 @@ impl CannotStart {
     pub(super) fn of_spawn(e: &std::io::Error) -> CannotStart {
         if e.kind() == std::io::ErrorKind::NotFound { CannotStart::Missing } else { CannotStart::Other }
     }
+}
+
+pub(super) type Find = Arc<dyn Fn(&str) -> Option<PathBuf> + Send + Sync>;
+
+pub(super) fn bin_now(bin: &str, find: &Find) -> PathBuf {
+    if bin == NOT_FOUND_YET { find(bin).unwrap_or_else(|| bin.into()) } else { bin.into() }
 }
 
 #[derive(Clone, Default)]

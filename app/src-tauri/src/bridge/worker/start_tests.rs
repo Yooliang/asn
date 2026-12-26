@@ -75,3 +75,27 @@ async fn _7700_真的開一次_只有會被擋的帳號才拿掉略過權限() {
     let has = |x: &str| args.lines().any(|a| a == x);
     assert_eq!((has(SKIP), has("--allowedTools")), (!here_refuses_skip(), here_refuses_skip()), "{args}");
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn _7700_起動以後才裝好的_claude_下一次就找得到_指定過路徑的不換() {
+    use super::super::{supervise, Shared, WorkerLine, WorkerSpec};
+    use std::os::unix::fs::PermissionsExt;
+    let d = tempfile::tempdir().unwrap();
+    let bin = d.path().join("claude-later");
+    let spec = WorkerSpec { bin: NOT_FOUND_YET.into(), pre_args: vec![], mailbox_name: "T-收發室".into(), model: "haiku".into(), work_dir: d.path().join("work"), nonce: "abcdef0123456789".into(), extra_env: vec![], respond: None };
+    let (sh, looked) = (Arc::new(Shared::default()), bin.clone());
+    let find: Find = Arc::new(move |_| Some(looked.clone()));
+    let kept = bin_now("/opt/claude", &find);
+    assert_eq!(kept, PathBuf::from("/opt/claude"));
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let run = tokio::spawn(supervise(spec, sh.clone(), tx, Arc::new(|_| {}), find));
+    let mut next = async || tokio::time::timeout(Duration::from_secs(20), rx.recv()).await.unwrap().unwrap();
+    assert!(matches!(next().await, WorkerLine::CannotStart(CannotStart::Missing)));
+    std::fs::write(&bin, "#!/bin/sh\nexec cat\n").unwrap();
+    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(matches!(next().await, WorkerLine::Started(_)));
+    sh.stop.store(true, std::sync::atomic::Ordering::SeqCst);
+    sh.kill_now.notify_one();
+    run.await.unwrap();
+}

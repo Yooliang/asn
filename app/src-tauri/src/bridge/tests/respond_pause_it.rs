@@ -133,9 +133,25 @@ async fn 暫時出錯_一分鐘後再試一次_還是不行才告訴寄件人() 
     assert_eq!(ids(&sink).len(), 2);
     let told = r.told();
     assert_eq!(told.len(), 1);
-    assert!(told[0].0 == uid(1) && told[0].1.contains("再試一次還是沒有成功"), "{told:?}");
+    assert!(told[0].0 == uid(1) && told[0].1.contains("收到了，但沒有做完：它暫時出錯，自動再試一次還是沒有成功。這一輪可能做了一半"), "{told:?}");
     c.tick(TQ + 9 * MIN).await;
     assert_eq!((ids(&sink).len(), r.told().len()), (2, 1));
+}
+
+#[tokio::test]
+async fn _7978_群組點名_暫時出錯再試還是不行_說收到了沒做完_不說沒轉交() {
+    let r = Rig::new();
+    let (mut c, sink) = r.boot(TQ).await;
+    r.mention(2);
+    c.pull("test", TQ).await;
+    for n in 0..2 {
+        c.on_worker_line(failed("API Error: 529 Overloaded"), TQ + n * MIN).await;
+        c.tick(TQ + (n + 1) * MIN).await;
+    }
+    assert_eq!(ids(&sink).len(), 2);
+    let posts = r.posts();
+    assert_eq!(posts.len(), 1);
+    assert!(posts[0].contains("收到了，但沒有做完：") && posts[0].contains("可能做了一半") && !posts[0].contains("沒有轉交"), "{posts:?}");
 }
 
 #[tokio::test]
