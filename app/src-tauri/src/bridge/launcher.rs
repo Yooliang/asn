@@ -221,6 +221,9 @@ impl SystemEnv {
     pub fn new(data_dir: PathBuf) -> SystemEnv {
         SystemEnv { data_dir, file: crate::launch::config::launcher_config_path(), cache: Mutex::new(None) }
     }
+    pub(crate) fn config_here(&self) -> Result<LaunchConfig, String> {
+        self.build(true)
+    }
     fn build(&self, consent: bool) -> Result<LaunchConfig, String> {
         self.build_from(self.file.clone(), consent)
     }
@@ -635,6 +638,7 @@ impl Launcher {
                 return self.report(&l, "failed", &format!("開不起來：{e}")).await;
             }
             self.record(&l, "queued", "");
+            self.note_opened(&l, None);
             let me = self.clone();
             tokio::spawn(async move {
                 me.wait_for_background(l, since, bg_model).await;
@@ -762,8 +766,11 @@ impl Launcher {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod here_7443;
 pub(crate) mod cancel;
 mod fresh;
+mod open_titles; pub use open_titles::open_titles;
 mod late;
 mod self_verify;
 mod remember;
@@ -772,7 +779,7 @@ mod remote_model;
 mod report;
 mod stuck;
 #[allow(unused_imports)]
-pub use self::hints::{headless_closed_reason, headless_hint, setup_error, HEADLESS_NO_CONFIG, AGY_LIST_UNREADABLE, HEADLESS_CLOSED_NO_CONSENT, HEADLESS_CLOSED_NO_CWD, CLOSED_INBOX_MODE, HEADLESS_NO_TERM, BG_HINT, CLOSED_NO_CONSENT, CLOSED_NO_CWD, CLOSED_NO_PROFILE, MODEL_BG_FORMAT, MODEL_BG_UNSUPPORTED, MODEL_TERM, MODEL_WITH_PI, NO_CONFIG, NO_CWD, NO_REMOTE_PROFILE, PI_HINT, TERM_EXTRA, TERM_NO_CONSENT, TERM_NO_SERVICE, TRUST_HINT, BG_CONFIRM_MS, WINDOW_CONFIRM_MS};
+pub use self::hints::{headless_closed_reason, headless_hint, setup_error, HEADLESS_NO_CONFIG, AGY_LIST_UNREADABLE, HEADLESS_CLOSED_NO_CONSENT, HEADLESS_CLOSED_NO_CWD, CLOSED_INBOX_MODE, CLOSED_RESPOND_MODE, HEADLESS_NO_TERM, BG_HINT, CLOSED_NO_CONSENT, CLOSED_NO_CWD, CLOSED_NO_PROFILE, MODEL_BG_FORMAT, MODEL_BG_UNSUPPORTED, MODEL_TERM, MODEL_WITH_PI, NO_CONFIG, NO_CWD, NO_REMOTE_PROFILE, PI_HINT, TERM_EXTRA, TERM_NO_CONSENT, TERM_NO_SERVICE, TRUST_HINT, BG_CONFIRM_MS, WINDOW_CONFIRM_MS};
 #[allow(unused_imports)]
 use self::remote_model::{bg_model_valid};
 #[allow(unused_imports)]

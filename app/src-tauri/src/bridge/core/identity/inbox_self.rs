@@ -4,7 +4,7 @@ use crate::partner::bind::Claimed;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
-const INBOX_WORKER_ID: &str = "asn-inbox";
+pub const INBOX_WORKER_ID: &str = "asn-inbox";
 
 pub struct InboxSelf {
     identity: Identity,

@@ -186,7 +186,7 @@ test('#7564：補好了但清單沒更新的那句，下一次讀到就收掉', 
   } finally { p.m.unmount() }
 })
 
-test('#7564：打字打到一半、還沒離開那一格，重讀不會清掉；離開後照後台的', async t => {
+test('#7564：打字打到一半、還沒離開那一格，重讀不會清掉；離開後搜尋照後台的、張數照打的', async t => {
   const p = await opened(t)
   try {
     const ask = () => p.m.findAll('.collab-defaults input')[0], who = () => p.m.find('.collab-need input')
@@ -196,7 +196,7 @@ test('#7564：打字打到一半、還沒離開那一格，重讀不會清掉；
     await p.minute()
     assert.deepEqual([ask().value, p.names().length], ['20', 1])
     await p.m.trigger(ask(), 'blur')
-    assert.equal(ask().value, '7')
+    assert.equal(ask().value, '20', '打進去的張數馬上算數（按一次就存得到），重讀不蓋掉')
     await type(who(), '王小', p.m)
     p.back.rows = []
     await p.minute()

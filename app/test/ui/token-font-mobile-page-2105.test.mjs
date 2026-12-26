@@ -10,6 +10,7 @@ import { boundNames, cssUnescape as unescapeCss, lexJs, makeImportViolations } f
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { VENDOR_FILES } from '../../../build/lib/vendor-files.mjs'
 import { decodeHtmlRefs, fontVarRefs, makeInUiScan } from '../helpers/token-font-page-2105.mjs'
+import { pagesOf, pathsOf } from '../helpers/sheet-pages-2105.mjs'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 const inUiScan = makeInUiScan(VENDOR_FILES)
@@ -19,8 +20,9 @@ const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'
 const GUARD_IMPORT = "import { boundNames, cssUnescape as unescapeCss, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"; const VENDOR_IMPORT = "import { VENDOR_FILES } from '../../../build/lib/vendor-files.mjs'"
 const PAGE_IMPORT = "import { decodeHtmlRefs, fontVarRefs, makeInUiScan } from '../helpers/token-font-page-2105.mjs'"
-const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT, VENDOR_IMPORT, PAGE_IMPORT])
-const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'unescapeCss', 'cssUnescape', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'VENDOR_FILES', 'kitScopeDefs', 'makeFontValueOk', 'fontVarRefs', 'decodeHtmlRefs', 'ASCII_ENTITIES', 'makeImportViolations', 'makeInUiScan'])
+const PAGES_IMPORT = "import { pagesOf, pathsOf } from '../helpers/sheet-pages-2105.mjs'"
+const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT, VENDOR_IMPORT, PAGE_IMPORT, PAGES_IMPORT])
+const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'unescapeCss', 'cssUnescape', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'VENDOR_FILES', 'kitScopeDefs', 'makeFontValueOk', 'fontVarRefs', 'decodeHtmlRefs', 'ASCII_ENTITIES', 'makeImportViolations', 'makeInUiScan', 'pagesOf', 'pathsOf'])
 const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 
 
@@ -192,12 +194,12 @@ test('#2105 載入 mobile-page 的頁面都有以啟用中的 link 載入定義 
   const loading = pages.filter(f => sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'themes/base/mobile-page.css')).sort()
   assert.deepEqual(loading, [], 'mobile-page.css 在 list.html 以 media=not all 預載、由程式啟用，啟用中的載入清單恰為空；改成直接啟用要確認有載入 kit.css 並更新這支守門')
   const referencing = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => inUiScan(f) && /\.(?:html|css|js|mjs)$/i.test(f) && f !== 'themes/base/mobile-page.css' && /mobile-page\.css/i.test(unescapeCss(decodeHtmlRefs(read(`ui/${f}`).replace(/<!--[\s\S]*?-->/g, '').replace(/['\"`]\s*\+\s*['\"`]/g, ''))))).sort()
-  assert.deepEqual(referencing, ['pages/list/list.html'], '引用 mobile-page.css 的 HTML／CSS／JS／mjs（含 @import／preload／編碼／字串拼接／pages 外）恰為實測清單，新增引用要確認 kit.css 並更新守門')
+  assert.deepEqual(referencing, pathsOf('themes/base/mobile-page.css'), '引用 mobile-page.css 的 HTML／CSS／JS／mjs（含 @import／preload／編碼／字串拼接／pages 外）恰為實測清單，新增引用要確認 kit.css 並更新守門')
   for (const bad of ['<div style="--fs&#45;3:99px"></div>', '<div style="--fs&bsol;2d 3:99px"></div>', '<div style="--fs-3&#58;99px"></div>', '<div style="--fs&hyphen;3:99px"></div>']) assert.match(unescapeCss(decodeHtmlRefs(bad)), /--(?:fs|sp)-[1-5](?:\s|\/\*[\s\S]*?\*\/)*:/, bad); for (const bad of ['<style>@import "../../mobile-pag\\65.css";</style>', '<link rel="preload" href="../../mobile-pag%65.css"">', "load('mobile-' + 'page.css')"]) assert.match(unescapeCss(decodeHtmlRefs(bad.replace(/['"`]\s*\+\s*['"`]/g, ''))), /mobile-page\.css/i, bad)
   assert.deepEqual(VENDOR_FILES, ['vue.global.prod.js', 'relay-url.mjs', 'dicebear.mjs', 'dicebear-bottts.mjs', 'dicebear-thumbs.mjs', 'dicebear-lorelei.mjs', 'dicebear-notionists.mjs', 'dicebear-open-peeps.mjs', 'dicebear-pixel-art.mjs', 'dicebear-big-ears-neutral.mjs', 'xterm.js', 'xterm.css', 'liff.mjs', 'webp-encoder.mjs'], 'prep vendor 清單恰釘這十四檔，新增 vendor 檔要先確認不是自家程式再更新守門'); assert.deepEqual(['vendor/xterm.js', 'vendor/xterm.css', 'vendor/evil.js', 'vendor/evil.css', 'vendor/sub/evil.js', 'vendor/evil.html', 'vendorx/evil.js', 'pages/vendor/evil.js', 'Vendor/evil.js', 'vendor//evil.js', 'vendor.js', 'pages/xterm.js', 'vendorx/xterm.js', 'vendor/sub/xterm.js', 'vendor/xterm.js/evil.js'].filter(inUiScan), ['vendor/evil.js', 'vendor/evil.css', 'vendor/sub/evil.js', 'vendor/evil.html', 'vendorx/evil.js', 'pages/vendor/evil.js', 'Vendor/evil.js', 'vendor//evil.js', 'vendor.js', 'pages/xterm.js', 'vendorx/xterm.js', 'vendor/sub/xterm.js', 'vendor/xterm.js/evil.js'], '掃描只略過 ui/vendor/ 這個 prep 產生的第三方資料夾，其他路徑照掃')
   assert.match(read('.gitignore'), /^ui\/vendor\/$/m, 'ui/vendor/ 要維持 git 忽略的 prep 產物，略過掃描才成立')
   const injects = text => /setProperty\(\s*['"`](?:--(?:fs|sp)-[1-5]|font-size)['"`]|registerProperty\(\s*\{[^}]*name\s*:\s*['"`]--(?:fs|sp)-[1-5]['"`]|\.style\.fontSize\s*=|insertRule\([^;]*(?:--(?:fs|sp)-[1-5]\s*:|font-size\s*:)|cssText\s*=[^;]*(?:--(?:fs|sp)-[1-5]\s*:|font-size\s*:)/i.test(unescapeCss(decodeHtmlRefs(text.replace(/['"`]\s*\+\s*['"`]/g, '')))); for (const bad of ["el.style.setProperty('--fs-3', '99px')", "el.style.setProperty('--fs' + '-3', '99px')", "CSS.registerProperty({name:'--fs-3',syntax:'<length>',inherits:false})", 'el.style.fontSize = "99px"', "sheet.insertRule(':root{--fs-3:99px}')"]) assert.equal(injects(bad), true, bad); for (const f of fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => inUiScan(f) && /\.(?:html|js|mjs)$/i.test(f))) assert.equal(injects(read(`ui/${f}`)), false, `ui/${f} 不應以 JS 注入重定義字級／間距 token 或 font-size`)
-  for (const f of ['list/list.html']) {
+  for (const f of pagesOf('themes/base/mobile-page.css')) {
     const html = read(`ui/pages/${f}`)
     assert.deepEqual(fsDefinitions([...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map(m => m[1]).join('\n')), [], `${f} 頁面 style 區塊不准重定義字級 token（含無 initial-value 的 @property）`)
     assert.deepEqual(spDefinitions([...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map(m => m[1]).join('\n')), [], `${f} 頁面 style 區塊不准重定義間距 token（含無 initial-value 的 @property）`)
@@ -205,7 +207,7 @@ test('#2105 載入 mobile-page 的頁面都有以啟用中的 link 載入定義 
     assert.doesNotMatch(decodeHtmlRefs(html), /content-security-policy/i, `${f} 有 CSP meta 時 kit.css 是否被擋要人工確認並更新守門`)
     assert.doesNotMatch(html, /<link\b(?:[^>"']|"[^"]*"|'[^']*')*\btitle\s*=/i, `${f} 的 stylesheet link 帶 title 會進 titled set、kit.css 可能不套用，要更新守門`)
   }
-  for (const f of ['list/list.html']) {
+  for (const f of pagesOf('themes/base/mobile-page.css')) {
     assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--fs-1)～var(--fs-4) 卻沒以 link href 載入 kit.css`)
     assert.ok(sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'themes/base/kit.css'), `${f} 的 kit.css 連結要是啟用中的 stylesheet（rel 含 stylesheet 且非 alternate、無 disabled、media 缺省或 all／screen、href 解析後恰為 themes/base/kit.css）`)
   }
@@ -258,7 +260,7 @@ test('#2105 kit.css 載入判定與字級掃描器只有一份：匯入行完整
   assert.deepEqual(SP_TOKENS, { '--sp-1': '4px', '--sp-2': '8px', '--sp-3': '12px', '--sp-4': '16px', '--sp-5': '24px' })
   assert.throws(() => { FS_TOKENS['--fs-3'] = '9px' }, TypeError, '改 FS_TOKENS 的值要丟錯')
   assert.equal(FS_TOKENS['--fs-3'], '16px')
-  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT + '\n' + VENDOR_IMPORT + '\n' + PAGE_IMPORT
+  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT + '\n' + VENDOR_IMPORT + '\n' + PAGE_IMPORT + '\n' + PAGES_IMPORT
   assert.deepEqual(importViolations(text), [], 'mobile-page 守門要完整匯入共用掃描器、loadsKitCss 與 sheetLive 且不准本地遮蔽')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過'); assert.notDeepEqual(importViolations(exactImports + '\nconst decodeHtmlRefs = evil'), [], '本地遮蔽 decodeHtmlRefs 要被抓到')
   for (const exact of EXACT_IMPORTS) {
