@@ -1,7 +1,9 @@
-//! Claude Code 的「授權碼送回型」登入（#628）：`claude auth login --claudeai` 會印出登入網址，授權碼從標準輸入讀；
-//! 登入後用 `claude auth status` 確認（結束碼 0 才算已登入）。不讀、不寫 `.credentials.json`，不用長效權杖的登入方式。
 
-use super::authenticode::{SignatureCheck, SystemSignatureCheck};
+#[cfg(any(not(unix), test))]
+use super::authenticode::SignatureCheck;
+#[cfg(not(unix))]
+use super::authenticode::SystemSignatureCheck;
+#[cfg(any(not(unix), test))]
 use super::claude_install::EXPECTED_SIGNER;
 use super::login::{Limits, LoginEngine, Outcome, Phone, Step};
 use super::proc::{reap_stale, run_capture, RealSpawner};
@@ -84,6 +86,12 @@ pub struct ClaudeLogin<'a> {
     pub runner: &'a dyn CaptureRunner,
 }
 
+const COULD_NOT: &str = "couldn't log in: ";
+const NOT_ACCEPTED: &str = "that code wasn't accepted";
+const NO_WAY_OUT: [&str; 9] = ["enotfound", "eai_again", "econnrefused", "econnreset", "etimedout", "enetunreach", "ehostunreach", "certificate", "timeout"];
+pub(crate) const NO_NETWORK: &str = "這台電腦連不到 Claude 的登入服務，請確認這台電腦的網路，再試一次";
+pub(crate) const SERVICE_BUSY: &str = "Claude 的登入服務現在忙不過來，請過幾分鐘再試一次";
+
 impl LoginEngine for ClaudeLogin<'_> {
     fn exe(&self) -> PathBuf {
         self.exe.clone()
@@ -99,12 +107,23 @@ impl LoginEngine for ClaudeLogin<'_> {
 
     fn invalid_code_hint(&self, line: &str) -> bool {
         let l = line.to_lowercase();
-        // 實測（新家用機）授權碼錯誤時印的是「Login failed: Request failed with status code 400」，結束碼 1，不會再問一次
+        if let Some((_, why)) = l.split_once(COULD_NOT) {
+            return why.starts_with(NOT_ACCEPTED) || why.contains("status code 400");
+        }
         l.contains("invalid code") || l.contains("oauth error") || l.contains("expired") || l.contains("login failed") || l.contains("status code 400")
     }
 
+    fn failure_words(&self, line: &str) -> Option<&'static str> {
+        let l = line.to_lowercase();
+        let (_, why) = l.split_once(COULD_NOT)?;
+        if NO_WAY_OUT.iter().any(|w| why.contains(w)) {
+            return Some(NO_NETWORK);
+        }
+        let status = why.split_once("status code ")?.1;
+        (status.starts_with('5') || status.starts_with("429")).then_some(SERVICE_BUSY)
+    }
+
     fn incomplete_code_hint(&self, line: &str) -> Option<&'static str> {
-        // 實測（claude 2.1.337，Linux，#2954）：授權碼沒有 # 時標準錯誤印這句，程序不結束、繼續等下一行。Windows 版沒有實測過
         line.to_lowercase().contains("look like the full code").then_some("That doesn't look like the full code")
     }
 
@@ -166,7 +185,7 @@ pub fn login_state_here() -> LoginState {
     login_state_of(crate::agent_tools::resolve_binary("claude"), &RealCapture)
 }
 
-/// 開始登入前先確認要交出授權碼的那支程式是官方的（簽章有效、簽署者完全等於 Anthropic, PBC）
+#[cfg(any(not(unix), test))]
 pub fn precheck_exe(exe: &Path, sig: &dyn SignatureCheck) -> Result<(), String> {
     let who = sig.signer(exe).map_err(|e| format!("claude.exe 的數位簽章沒通過，沒有開始登入：{e}"))?;
     if who != EXPECTED_SIGNER {
@@ -175,20 +194,41 @@ pub fn precheck_exe(exe: &Path, sig: &dyn SignatureCheck) -> Result<(), String> 
     Ok(())
 }
 
-/// 真的環境：在這台電腦上用手機登入 Claude Code。呼叫端（桌面按鈕、遠端指令）自己負責「本人簽章放行」
-pub fn login_here(phone: &dyn Phone, report: &dyn Fn(Step)) -> Outcome {
-    let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from) else {
-        return Outcome::Failed("找不到使用者資料夾".to_string());
-    };
+#[cfg(not(unix))]
+fn login_exe_here() -> Result<PathBuf, String> {
+    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from).ok_or("找不到使用者資料夾")?;
     let exe = home.join(".local").join("bin").join("claude.exe");
     if !exe.exists() {
-        return Outcome::Failed("還沒有安裝 Claude Code，請先安裝".to_string());
+        return Err("還沒有安裝 Claude Code，請先安裝".to_string());
     }
-    if let Err(e) = precheck_exe(&exe, &SystemSignatureCheck) {
-        return Outcome::Failed(e);
+    precheck_exe(&exe, &SystemSignatureCheck)?;
+    Ok(exe)
+}
+
+#[cfg(unix)]
+fn login_exe_here() -> Result<PathBuf, String> {
+    super::claude_install::safe_exe_here().map_err(not_usable)
+}
+
+#[cfg(unix)]
+fn not_usable(e: super::claude_install::Existing) -> String {
+    use super::claude_install::Existing;
+    match e {
+        Existing::Refused(text, _) => text.to_string(),
+        Existing::Missing => "還沒有安裝 Claude Code，請先安裝".to_string(),
+        _ => "這台電腦的 Claude Code 跑不起來".to_string(),
     }
-    let pid_file = crate::identity::relay_home().join("setup").join("login.pid");
-    // 上次 ASN 被關掉時可能留下的登入程序
+}
+
+pub fn login_here(phone: &dyn Phone, report: &dyn Fn(Step)) -> Outcome {
+    let exe = match login_exe_here() {
+        Ok(p) => p,
+        Err(e) => return Outcome::Failed(e),
+    };
+    login_with(exe, crate::identity::relay_home().join("setup").join("login.pid"), phone, report)
+}
+
+fn login_with(exe: PathBuf, pid_file: PathBuf, phone: &dyn Phone, report: &dyn Fn(Step)) -> Outcome {
     if reap_stale(&pid_file) {
         elog!("已結束上次留下的登入程序");
     }
@@ -389,11 +429,34 @@ mod tests {
         let e = eng(&fc);
         assert!(e.invalid_code_hint("OAuth error: Invalid code"));
         assert!(e.invalid_code_hint("code has EXPIRED"));
-        // 實測的真實輸出
         assert!(e.invalid_code_hint("Login failed: Request failed with status code 400"));
         assert!(!e.invalid_code_hint("Opening browser"));
-        // 實測的真實輸出（#2954）
         assert!(e.incomplete_code_hint("That doesn't look like the full code. Copy all of it, including the # in the middle.").is_some());
         assert!(e.incomplete_code_hint("Paste code here if prompted > ").is_none());
     }
+
+    #[test]
+    fn _7943_真的_claude_2_1_358_沒登入成功時的每一句() {
+        let fc = mk(Ok((0, String::new())));
+        let e = eng(&fc);
+        let wrong = "Couldn't log in: That code wasn't accepted. It may be incomplete, expired, already used, or from an earlier sign-in attempt. Sign in again to get a new code.";
+        assert!(e.invalid_code_hint(wrong) && e.failure_words(wrong).is_none());
+        for (said, want) in [
+            ("Couldn't log in: getaddrinfo ENOTFOUND platform.claude.com", Some(NO_NETWORK)),
+            ("Couldn't log in: connect ECONNREFUSED 127.0.0.1:1", Some(NO_NETWORK)),
+            ("Couldn't log in: unable to verify the first certificate", Some(NO_NETWORK)),
+            ("Couldn't log in: certificate has expired", Some(NO_NETWORK)),
+            ("Couldn't log in: Request failed with status code 429", Some(SERVICE_BUSY)),
+            ("Couldn't log in: Request failed with status code 500", Some(SERVICE_BUSY)),
+            ("Couldn't log in: Request failed with status code 503", Some(SERVICE_BUSY)),
+            ("Couldn't log in: Request failed with status code 403", None),
+            ("Opening browser to sign in…", None),
+        ] {
+            assert_eq!(e.failure_words(said), want, "{said}");
+            assert!(!e.invalid_code_hint(said), "不是授權碼的問題，不叫人再貼一次：{said}");
+        }
+    }
 }
+
+#[cfg(all(test, unix))]
+mod unix_tests;

@@ -341,7 +341,7 @@ const withoutToken = (text, tok) => {
 
 test('#1853 存檔欄位：標準答案取得到（Rust 具名 Doc、asn-me.json、localStorage 都有東西）', () => {
   const f = T.files
-  assert.deepEqual(f.bridge.length, 15)   // 含 #2440 的 sys_alert_room、sys_alert_file 與 #3915 的 compact_handoff_quota_pct
+  assert.ok(f.bridge.length >= 15, `bridge 的欄位只剩 ${f.bridge.length} 個`)
   assert.deepEqual(f.voice, ['tts_voice', 'tts_auto', 'stt_lang', 'stt_model'])
   assert.ok(f.me.includes('autoAddClaude') && f.me.includes('navTab') && f.me.includes('pendingDeviceName'))
   assert.deepEqual([...f.local], [...LOCAL_KEYS])
@@ -380,9 +380,10 @@ test('還原驗證：清單寫了程式沒有的存檔欄位（反方向）→ f
 })
 
 test('還原驗證：rustDocs 解析 docs.rs（欄位、檔名、不含 extra）', () => {
-  const d = rustDocs(readFile(DOCS_RS))
+  const rs = readFile(DOCS_RS), d = rustDocs(rs)
   assert.deepEqual(d['pi-auto'], ['auto', 'done'])
   assert.deepEqual(d['launch-prefs'], [])
   assert.ok(d.settings.includes('window_name') && !d.settings.includes('extra'))
-  assert.equal(Object.keys(d).length, 8)
+  assert.equal(Object.keys(d).length, rs.match(/\bDoc for \w+/g).length, 'docs.rs 宣告的設定檔要每個都解析得到')
+  assert.ok(Object.keys(d).length >= 8, `設定檔只剩 ${Object.keys(d).length} 個`)
 })

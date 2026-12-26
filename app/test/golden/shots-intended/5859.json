@@ -1,0 +1,15 @@
+{
+  "reason": "#5859 設定「外觀」：「組的先後」標題改成跟「預覽」一樣靠上；各組由一行一行散排改成放進設備列表同款的列框（一列一個名稱加上下兩鈕、列間有分割線），框撐滿右欄，「還原預設」仍在框外下方。",
+  "scenarios": [
+    "list-set-look-aero",
+    "list-set-look-line",
+    "list-set-look-modern",
+    "list-set-narrow-look-aero",
+    "list-set-narrow-look-line",
+    "list-set-narrow-look-modern",
+    "m-set-look-360",
+    "m-set-look-aero",
+    "m-set-look-line",
+    "m-set-look-modern"
+  ]
+}

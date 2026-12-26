@@ -29,7 +29,7 @@ const ROWS = [
 const rowOf = el => el.closest('.asn-row')
 const labelOf = row => row.querySelector(':scope > .asn-row-label').textContent.trim()
 
-test('#6284 電腦 Claude 頁：每個開關在列的右側控制區，左邊是標題、說明是灰字在下面', async () => {
+test('#6284 電腦 Claude 頁：每個開關在列的右側控制區，左邊是標題、長說明收進說明鈕（#6337）', async () => {
   const m = mountComponent(SettingsPanel, { st, catKey: 'advanced:claude', meAv: '' })
   try {
     await settle(m)
@@ -45,10 +45,12 @@ test('#6284 電腦 Claude 頁：每個開關在列的右側控制區，左邊是
     assert.ok(compact.querySelector('.asn-row-ctl input[aria-label="壓縮幾次"]'), '次數跟開關同一列')
     const quota = rowOf(m.find('input[aria-label="總額度用到幾趴以前仍自動交接"]'))
     assert.equal(labelOf(quota), '總額度用到')
-    assert.ok(quota.querySelector(':scope > small').textContent.startsWith('用量到 80% 時'), '交接說明是列下面的灰字')
-    assert.ok(rowOf(m.find('small#set-note-launch-remote-control')), '遠端控制的說明在同一列下面')
+    assert.ok(quota.querySelector('button.asn-help'), '交接長說明收進說明鈕')
+    assert.ok(!quota.textContent.includes('用量到 80% 時'), '列上不直接顯示長說明')
+    assert.ok(rowOf(switches.find(b => b.getAttribute('aria-label') === SECURITY_TEXT.remoteControl)).querySelector('button.asn-help'), '遠端控制長說明收進說明鈕')
     const auto = rowOf(switches[0])
-    assert.equal(auto.querySelector(':scope > small').textContent, OTHER_ACCOUNT_AUTO_NOTE)
+    assert.ok(auto.querySelector('button.asn-help'), '換帳號長說明收進說明鈕')
+    assert.ok(!auto.textContent.includes(OTHER_ACCOUNT_AUTO_NOTE))
   } finally { m.unmount() }
 })
 
@@ -60,6 +62,7 @@ test('#6284 手機 Claude 頁：換帳號那一個開關也是標題在左、開
     assert.ok(sw.parentElement.classList.contains('asn-row-ctl'))
     assert.equal(sw.textContent.trim(), '')
     assert.equal(labelOf(rowOf(sw)), OTHER_ACCOUNT_AUTO_LABEL)
-    assert.equal(rowOf(sw).querySelector(':scope > small.m-fine').textContent, OTHER_ACCOUNT_AUTO_NOTE)
+    assert.ok(rowOf(sw).querySelector('button.asn-help'), '手機換帳號長說明收進說明鈕')
+    assert.ok(!rowOf(sw).textContent.includes(OTHER_ACCOUNT_AUTO_NOTE))
   } finally { m.unmount() }
 })

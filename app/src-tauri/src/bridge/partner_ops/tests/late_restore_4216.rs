@@ -13,7 +13,7 @@ fn model_of(file: &std::path::Path) -> Value {
     v["model"].clone()
 }
 
-fn kept_of(r: &Rig, file: &std::path::Path) -> super::mod_ops::KeptDefaultModel {
+fn kept_of(r: &Rig, file: &std::path::Path) -> super::mod_ops::KeptDefaults {
     super::mod_ops::keep_default_model(&crate::claude_dirs::Dirs::from(vec![file.to_path_buf()]), &r.log)
 }
 
@@ -21,7 +21,7 @@ fn status_path(r: &Rig) -> std::path::PathBuf {
     r.status.join(format!("{SID}.json"))
 }
 
-fn watch(r: &Rig, kept: super::mod_ops::KeptDefaultModel, max_ms: u64) -> std::thread::JoinHandle<()> {
+fn watch(r: &Rig, kept: super::mod_ops::KeptDefaults, max_ms: u64) -> std::thread::JoinHandle<()> {
     let (status, log) = (status_path(r), r.log.clone());
     std::thread::spawn(move || super::mod_ops::restore_when_late_result(status, SID.into(), "late-1".into(), kept, log, Duration::from_millis(10), Duration::from_millis(max_ms)))
 }

@@ -39,6 +39,17 @@ export function tableErrors(zh, en) {
     if (params.length > 1) errs.push(`${base}：參數不同（${params.map(p => p || '沒有參數').join('／')}）`)
     if (plural && texts.some(t => !t.includes('{count}'))) errs.push(`${base}：單複數的句子要用 {count} 放數量`)
   }
+  const bySentence = new Map()
+  for (const base of zhForms.keys()) {
+    if (!enForms.has(base)) continue
+    const sentence = [zh, en].map(table => ['', '_one', '_other'].map(s => table[base + s] ?? null))
+    if (sentence.flat().some(text => text !== null && typeof text !== 'string')) continue
+    const key = JSON.stringify(sentence)
+    bySentence.set(key, [...(bySentence.get(key) ?? []), base])
+  }
+  for (const bases of bySentence.values()) {
+    if (bases.length > 1) errs.push(`${bases.sort().join('、')}：繁中與英文都相同，合成一個鍵`)
+  }
   return errs
 }
 
@@ -89,6 +100,18 @@ test('#6505 守門抓得到：單複數不齊、參數或鍵的寫法不對', ()
   caught({ ...zh, 'accounts.count_other': '{n} 個帳號' }, { ...en, 'accounts.count_one': '{n} account', 'accounts.count_other': '{n} accounts' }, '{count}')
   for (const text of ['Cancel {', 'Cancel { name }', 'Cancel {名字}', 'Cancel ${name}}']) caught(zh, { ...en, 'common.cancel': text }, '大括號')
   for (const key of ['cancel', 'Common.cancel', 'common.取消', 'common.cancel-now']) caught({ ...zh, [key]: '取消' }, { ...en, [key]: 'Cancel' }, '領域.名稱')
+})
+
+test('#6552 繁中與英文都相同的兩個鍵要合成一個，中文同字英文不同不擋', () => {
+  caught({ ...zh, 'common.dismiss': '取消' }, { ...en, 'common.dismiss': 'Cancel' }, 'common.cancel、common.dismiss：繁中與英文都相同，合成一個鍵')
+  assert.deepEqual(tableErrors({ ...zh, 'common.open': '開啟', 'device.turn_on': '開啟' }, { ...en, 'common.open': 'Open', 'device.turn_on': 'Turn on' }), [])
+  assert.deepEqual(tableErrors({ ...zh, 'common.dismiss': '取消' }, { ...en, 'common.dismiss': 'Dismiss' }), [])
+})
+
+test('#6552 單複數視為同一個鍵，整組相同才算重複', () => {
+  caught({ ...zh, 'members.count_other': '{count} 個帳號' }, { ...en, 'members.count_one': '{count} account', 'members.count_other': '{count} accounts' }, 'accounts.count、members.count：繁中與英文都相同，合成一個鍵')
+  assert.deepEqual(tableErrors(zh, { ...en, 'accounts.count_one': '{count} accounts' }), [])
+  assert.deepEqual(tableErrors({ ...zh, 'accounts.total': '{count} 個帳號' }, { ...en, 'accounts.total': '{count} accounts' }), [])
 })
 
 test('#6505 英文常用的符號不誤抓成中文', () => {
