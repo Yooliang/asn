@@ -818,13 +818,10 @@ jobs:
           node ../release/prep.mjs
           node ../build/build-hooks-exe.mjs
 
-      # 打包 AppImage 時 tauri 會從 GitHub 抓 AppRun 等工具：外部服務 5xx／逾時才重試，最多 3 次，其他失敗照常紅。
-      # 重試前清掉上一次留下的半套 AppImage 輸出與 tauri 的工具快取（下載到一半的檔會讓 linuxdeploy 壞掉）
       - name: 建置 deb 與 AppImage
         env:
-          # build.rs 看到它又帶了 test-hooks feature 就在編譯期失敗
           ASN_SHIPPING_BUILD: '1'
-        run: bash "$GITHUB_WORKSPACE/ci/retry-external.sh" "建置 deb 與 AppImage" --before 'rm -rf "$GITHUB_WORKSPACE/app/src-tauri/target/release/bundle/appimage" "$HOME/.cache/tauri"' -- npm run build
+        run: bash "$GITHUB_WORKSPACE/ci/retry-external.sh" "建置 deb 與 AppImage" --before 'rm -rf "$GITHUB_WORKSPACE/app/src-tauri/target/release/bundle/appimage" "$HOME/.cache/tauri"' -- npm run build -- --verbose
 
       - name: 檢查 AppImage 帶齊要用的檔
         run: bash "$GITHUB_WORKSPACE/ci/check-appimage.sh" src-tauri/target/release/bundle/appimage/ASN.AppDir
