@@ -1,6 +1,6 @@
 import type { Register } from 'claude-code'
 import { bashTargets, buildSendArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, type SendConfig, type StopLike, createPace } from './lib'
-import { createOutbox, createTurns, failedText, inPlanMode, isOwner, MISSED_BODY, noticeBody, ownerNote, PLAN_NOTE, remindText, type Mail, type OutboxIo, type SegmentOutcome } from './turns'
+import { createOutbox, createTurns, failedText, isOwner, MISSED_BODY, noticeBody, ownerNote, remindText, type Mail, type OutboxIo, type SegmentOutcome } from './turns'
 import { commandReply, createControl, POLL_MS, SUBMIT_AS_USER, SUBMIT_WAIT } from './control'
 import { agentsWithin, createStatus, effortOf, effortSaid, questionDetail, questionPrompt } from './status'
 
@@ -27,16 +27,6 @@ function outboxIo($: any, cfg: SendConfig, report?: (outcome: SegmentOutcome) =>
 
 function statusIo($: any) {
   return { home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: (p: string) => $.fs.read(p), write: (p: string, t: string) => $.fs.write(p, t), sid: () => $.session.id(), log: (t: string) => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() }
-}
-
-async function screenPlan($: any): Promise<boolean> {
-  try {
-    const io = statusIo($)
-    const sid = await io.sid()
-    return inPlanMode(await io.read(`${await io.home()}/.asn/screen/${sid}.json`), sid, Date.now())
-  } catch {
-    return false
-  }
 }
 
 export const register: Register = (on, options) => {
@@ -117,8 +107,7 @@ export const register: Register = (on, options) => {
     const owners = phoned ? ownerNote(phoned.mail) : relayed && isOwner(relayed.from) ? ownerNote(relayed) : ownerMail ? ownerNote(ownerMail) : undefined
     const sentHere = forwarded === undefined ? undefined : trackFromText(forwarded, '')
     const merged = !queued && forwarded !== undefined ? turns.opening(sentHere) : turns.appended(text, queued, sentHere)
-    const planned = phoned && (await screenPlan($)) ? PLAN_NOTE : undefined
-    const note = [owners, planned, merged].filter(Boolean).join('\n\n')
+    const note = [owners, merged].filter(Boolean).join('\n\n')
     if (queued || ownerMail) await outbox.remember(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), ownerMail?.from ?? turns.lastOwner()?.from)
     const last = blocks.map(b => b.type).lastIndexOf('text')
     if (!note || last < 0) return next(e)

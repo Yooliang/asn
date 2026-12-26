@@ -29,19 +29,6 @@ export const noticeBody = (body: string, count: number): string =>
 export const ownerNote = (mail?: Mail): string =>
   `〔ASN〕這句是擁有者從 ASN（手機）傳來的，他看不到終端。要給他的回覆用 \`\`\`asn${mail ? ` ${mail.id}` : ''} 區段包起來，包住的部分才會寄到他手機；沒包的不寄。`
 
-export const PLAN_NOTE =
-  '〔ASN〕這個視窗現在是計畫模式。他還沒同意你的計畫以前，不要改檔，也不要跑會改東西的指令：先把打算怎麼做寫成計畫回給他。這句如果就是同意你剛提的計畫，就照計畫做。'
-const SCREEN_MAX_AGE_MS = 120_000
-
-export function inPlanMode(text: string | undefined, sid: string, now: number): boolean {
-  try {
-    const o = JSON.parse(text ?? '') as { sessionId?: unknown; plan?: unknown; at?: unknown }
-    return o.sessionId === sid && o.plan === true && typeof o.at === 'number' && Math.abs(now - o.at) <= SCREEN_MAX_AGE_MS
-  } catch {
-    return false
-  }
-}
-
 const OWNER_LINE = '本人（u: 開頭）的信：回覆用 ```asn <編號> 區段包起來（編號就是上面的 reply_to），包住的部分才會寄到他手機；也可以用 asn_send 帶 reply_to。'
 const ownerLine = (mails: readonly Mail[]): string => (mails.some(m => isOwner(m.from)) ? `\n${OWNER_LINE}` : '')
 

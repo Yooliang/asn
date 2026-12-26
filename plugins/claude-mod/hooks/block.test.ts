@@ -22,7 +22,7 @@ const rig = async ($: any, on: any, o: Opts = {}) => {
   const logs: string[] = []
   const rows: string[] = []
   const writes: { path: string; doc: { segment?: { id?: string; ok: boolean; detail: string } } }[] = []
-  const state: { control?: string; screen?: string; fail: boolean; drop?: string } = { fail: !!o.fail }
+  const state: { control?: string; fail: boolean; drop?: string } = { fail: !!o.fail }
   const clock = mock.clock(on, { now: Date.now() })
   if (o.brokenStore) {
     on('store.get', () => {
@@ -39,7 +39,6 @@ const rig = async ($: any, on: any, o: Opts = {}) => {
       if (state.control === undefined) throw new Error('ENOENT')
       return { value: state.control } as never
     }
-    if (/[\\/]screen[\\/]s1\.json$/.test(e.path) && state.screen !== undefined) return { value: state.screen } as never
     return { value: '{"version":"1.0.0"}' } as never
   })
   on('fs.write', (_: unknown, e: { path: string; text: string }) => { writes.push({ path: e.path, doc: JSON.parse(e.text) }); return { value: undefined } as never })
@@ -436,25 +435,4 @@ test('#5233 區段寄信指令失敗、編號是夥伴的信：狀態檔都記�
   await settle()
   expect(r.segment()).toMatchObject({ id: B, ok: false })
   expect(r.segment()?.detail).toContain('夥伴')
-})
-
-test('#8036 視窗停在計畫模式：從手機傳來的那句附上先寫計畫；別的模式、太久以前的、終端裡自己打的都不附', OPT, async ($, on) => {
-  const r = await rig($, on)
-  const arrive = async (screen: object | undefined, origin: object = PLUGIN) => {
-    r.state.screen = screen && JSON.stringify(screen)
-    if (origin === PLUGIN) await phoneIn($, r, '幫我改標題')
-    await promptRow($, '幫我改標題', origin)
-    return r.rows.at(-1) as string
-  }
-  const plan = '這個視窗現在是計畫模式'
-  const now = { sessionId: 's1', code: null, plan: true, at: Date.now() }
-  const told = await arrive(now)
-  expect(told).toContain(PHONE)
-  expect(told).toContain(plan)
-  for (const other of [undefined, { ...now, plan: false }, { ...now, at: Date.now() - 200_000 }, { ...now, sessionId: 's2' }]) {
-    const row = await arrive(other)
-    expect(row).toContain(PHONE)
-    expect(row).not.toContain(plan)
-  }
-  expect(await arrive(now, { kind: 'composer' })).not.toContain(plan)
 })

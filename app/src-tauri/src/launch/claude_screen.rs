@@ -245,10 +245,7 @@ fn input_box_at_bottom(lines: &[&str]) -> bool {
     })
 }
 
-pub(crate) fn in_plan_mode(text: &str) -> bool {
-    text.lines().rev().map(str::trim).filter(|l| !l.is_empty()).take(MAX_FOOTER_LINES).any(|l| l.starts_with("⏸ plan mode on"))
-}
-
+/// 一般輸入列：分隔線下面接 ❯，後面不是編號（編號的是選單）
 fn is_input_row(lines: &[&str], i: usize) -> bool {
     let Some(rest) = lines[i].trim().strip_prefix(CURSOR) else { return false };
     let numbered_row = rest.trim_start().starts_with(|c: char| c.is_ascii_digit());
@@ -703,9 +700,6 @@ mod tests;
 
 #[cfg(test)]
 mod phone_option_tests;
-
-#[cfg(test)]
-mod plan_mode_tests;
 
 #[cfg(test)]
 mod question_box_tests;
