@@ -18,7 +18,6 @@ pub fn is_room_text(text: &str) -> bool {
 pub fn room_of_text(text: &str) -> &str {
     text.strip_prefix("[群組 ").and_then(|t| t.split_once(']')).map(|(name, _)| name).unwrap_or_default()
 }
-/// 轉交點名訊息時附的上下文：前面最近幾則
 pub const CONTEXT_COUNT: usize = 5;
 
 /// 回覆含「（不需回覆）」或「[no-reply]」（不分大小寫）＝不貼回群組

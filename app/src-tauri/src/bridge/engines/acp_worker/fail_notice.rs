@@ -1,4 +1,5 @@
 use super::*;
+use crate::bridge::engines::acp_approvals::ROOM_FROM;
 
 pub(in crate::bridge) const RECEIVED: &str = "收到了，但";
 const HALF_DONE_TAIL: &str = "這一輪可能做了一半，再寄一次之前先看一下。";

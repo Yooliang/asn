@@ -298,7 +298,6 @@ impl Worker {
                     ev(EngineEvent::Reply { from: name.clone(), text, mail_id: Some(job.id.clone()) });
                     ev(EngineEvent::Replied(job.id.clone()));
                 } else if text.is_empty() && job.room {
-                    // 群組訊息不一定要回：沒文字＝看過、不回（被政策擋下的動作照樣記在 log，不貼群組）
                     let denied = if res.denied.is_empty() { String::new() } else { format!("；被政策擋下的動作：{}", res.denied.iter().take(3).map(|d| d.summary.clone()).collect::<Vec<_>>().join("；")) };
                     self.log(format!("群組訊息 {} 看過、不回（沒有回覆文字{denied}）", job.id));
                     ev(EngineEvent::Replied(job.id.clone()));

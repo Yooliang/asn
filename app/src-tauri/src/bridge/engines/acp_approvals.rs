@@ -37,7 +37,6 @@ impl Target {
     }
 }
 
-/// 解析回覆文字。順序很重要：「全部允許」先於「允許」，「不允許」先於「允許」
 pub fn parse_verdict(text: &str) -> Option<Answer> {
     let t = text.trim().to_lowercase();
     let squeezed: String = t.chars().filter(|c| !c.is_whitespace()).collect();
@@ -168,7 +167,6 @@ impl Approvals {
         v
     }
 
-    /// 一封寄給工作者的信：是不是在回覆授權？
     pub fn handle_reply(&self, worker: &WorkerKey, from_node: &str, from_agent: &str, text: &str) -> Handled {
         let no = Handled { handled: false, note: None };
         let from = Target { node: from_node.into(), agent: Some(from_agent.into()) };
@@ -220,7 +218,6 @@ impl Approvals {
 
 pub const ROOM_FROM: &str = "群組「";
 
-/// 寄給人看的授權詢問信
 pub fn ask_text(worker: &str, id: &str, summary: &str, requester: &str, timeout_ms: u64) -> String {
     let mins = ((timeout_ms as f64 / 60000.0).round() as u64).max(1);
     format!(

@@ -1,6 +1,6 @@
 //! 一個 ACP 工作者：序列化的信件佇列＋長駐驅動（agy 原生或標準 ACP）＋權限政策＋問人授權＋健康狀態。
 //! 對應 engines/acp-worker.mjs。不知道仲介與橋，只透過事件通道（已轉交／失敗／回覆）與 Notifier（寄授權詢問／登入通知）跟外面講話。
-use super::acp_approvals::{ask_text, Answer, Approvals, Target, ROOM_FROM};
+use super::acp_approvals::{ask_text, Answer, Approvals, Target};
 use super::acp_config::{NotifyTo, WorkerCfg};
 use super::acp_policy::{category_label, decide, inside_agy_conv_dir, is_network_error, paths_block_reason, read_block_reason, redact, upstream_5xx, Req, Verdict, WorkerError, NO_READ_PATH_NOTE};
 use super::acp_sensitive::{roots_for_worker, ReadVerdict};
@@ -215,6 +215,7 @@ struct St {
     running: bool,
     running_job: Option<Job>,
     asides: aside::Asides,
+    not_asked: Vec<String>,
     queue: VecDeque<Job>,
     need_preamble: bool,
     stopping: bool,
@@ -222,7 +223,6 @@ struct St {
     admin_stopped: bool,
     owner_notice_at: HashMap<&'static str, u64>,
     turn_grant: crate::key_tables::GrantCategorySet,
-    not_asked: Vec<String>,
     driver: Option<Arc<dyn Driver>>,
     driver_gen: u64,
     /// 正在啟動、還沒指給 driver 的驅動：停止時要能一併停掉，不然啟動完成後行程沒人管
@@ -431,7 +431,6 @@ impl Worker {
             self.log(format!("ask: 沒有可以問的人（信不是從節點來的、也沒設 ask.notify），拒絕：{summary}"));
             return self.not_asked(job, summary);
         }
-        // 回覆照固定編號鍵認是誰在等；同一個鍵有兩位以上在用時分不出來
         let Some(key) = self.i.cfg.key().filter(|k| !self.i.store.is_shared(k)) else {
             self.log(format!("ask: 這位工作者沒有自己的固定編號鍵，分不出回覆是給誰的，拒絕：{summary}"));
             return self.not_asked(job, summary);
