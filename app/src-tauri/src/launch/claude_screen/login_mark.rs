@@ -39,7 +39,7 @@ pub(crate) fn login_mark(text: &str) -> Option<LoginMark> {
         _ => return None,
     }
     let lines: Vec<&str> = text.lines().collect();
-    let last = lines.iter().rposition(|l| is_login_notice(l))?;
+    let last = (0..lines.len()).rev().find(|&i| is_login_notice(&lines, i))?;
     if lines[last + 1..].iter().any(|l| l.trim_start().strip_prefix('⎿').is_some_and(|r| r.trim_start().starts_with("Login successful"))) {
         return step(Step::Done);
     }
@@ -47,6 +47,6 @@ pub(crate) fn login_mark(text: &str) -> Option<LoginMark> {
     Some(LoginMark {
         step: Step::Error,
         said: lines[from..=last].iter().flat_map(|l| l.chars()).filter(|c| !c.is_whitespace()).collect(),
-        errors: lines.iter().filter(|l| is_login_notice(l)).count(),
+        errors: (0..lines.len()).filter(|&i| is_login_notice(&lines, i)).count(),
     })
 }
