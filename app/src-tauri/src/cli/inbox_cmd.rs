@@ -10,7 +10,7 @@ use super::{Fail, Io, R};
 use crate::bridge::attach::body_with_notes;
 use crate::bridge::lock;
 use crate::bridge::mail::{escape_body, is_person_mail, sender_line, Mail};
-use crate::bridge::rooms::room_text;
+use crate::bridge::rooms::room_text_for_window;
 use crate::inbox_mode as im;
 use serde_json::{json, Value};
 
@@ -56,7 +56,7 @@ pub fn parse_args(argv: &[String]) -> R<Args> {
 
 fn fmt_room(m: &Value, room: &str, cmd: Option<&str>, me: &str) -> String {
     let s = |k: &str| m.get(k).and_then(Value::as_str).unwrap_or("");
-    let text = room_text(s("room_name"), room, m, cmd);
+    let text = room_text_for_window(s("room_name"), room, m, cmd, Some(&format!("{me} room")), 0, "respond", true);
     format!("[{}] {}\n{text}\n（回到群組：{me} send --room {room} --body \"…\"；看前後文：{me} room --room-read {room} --last 20）\n", s("id"), s("created_at"))
 }
 
@@ -127,7 +127,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         io.outln(if a.all { "（信箱是空的）" } else { "（沒有未處理的信）" });
         return Ok(0);
     }
-    let cmd = env.cmd_prefix.clone().or_else(|| crate::cli::cmd_prefix("attach"));
+    let cmd = env.prefix("attach");
     for m in &list {
         let tag = if done.contains(m["id"].as_str().unwrap_or("")) { "[已處理] " } else { "" };
         io.outln(&format!("{tag}{}", fmt(m, cmd.as_deref())));
