@@ -63,7 +63,7 @@ test('#4487 外掛忙碌但名單沒有進度時間：再久也只是忙碌，�
 
 test('#4487 讀畫面：等你回答類 → waiting_user via screen；登入 → held login-required；額度 → held quota', () => {
   for (const source of [PLUGIN, SESSION]) {
-    for (const code of ['permission', 'trust', 'external_imports', 'question', 'question_view', 'plan_approval', 'other_account', 'switch_model']) {
+    for (const code of ['permission', 'trust', 'external_imports', 'question', 'question_view', 'plan_approval', 'other_account', 'switch_model', 'first_run', 'startup_ask']) {
       assert.deepEqual(brief(stateOf(entry(1, source, 'busy', { detail: labelOf(code) }))), ['waiting_user', 'claude-screen', 'screen', null], `${source} ${code}`)
     }
     for (const code of ['login', 'login_code']) {

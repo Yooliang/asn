@@ -216,3 +216,86 @@ async fn 引擎視窗答了不要回覆的信_不寄給還在等回覆的別人(
     r.core.on_reply("pi-demo", "答案", Some(uid(1))).await;
     assert_eq!(r.fr.sent().len(), 1);
 }
+
+fn long() -> String {
+    (0..4000).map(|i| format!("第 {i} 行的內容\n")).collect()
+}
+
+fn told<'a>(said: &'a [String], what: &str) -> &'a str {
+    let t: Vec<&String> = said.iter().filter(|s| s.contains(what)).collect();
+    assert_eq!(t.len(), 1, "{said:?}");
+    t[0]
+}
+
+fn only_the_rest(t: &str) {
+    assert!(t.contains("前 1 則已經寄到，不要重傳") && !t.contains("要重寄請再傳一次"), "{t}");
+    let from = t.split("開頭：第 ").nth(1).and_then(|s| s.split(' ').next()).and_then(|n| n.parse::<u32>().ok()).unwrap();
+    assert!((500..3000).contains(&from), "寫沒寄到那一則的開頭，不是整封的開頭：{t}");
+}
+
+#[tokio::test]
+async fn 長回信寄到一半被拒_只說沒寄到的那段_不叫人整封重傳() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    h.forward(mail(1, json!({})), T0).await;
+    h.fr.st.lock().unwrap().send_fail_reply_to = vec!["第 2500 行".into()];
+    let before = h.said().len();
+    h.core.on_worker_line(res(&reply_block("T-乙", &long())), T0 + 3_000).await;
+    assert_eq!(h.fr.sent().len(), 1, "第二則被拒就停，不寄第三則");
+    only_the_rest(told(&h.said()[before..], "你剛才的回信沒有寄出去"));
+}
+
+#[tokio::test]
+async fn 群組長回信貼到一半被拒_只說沒送出去的那段() {
+    let mut h = harness(&[("T-視窗甲", "idle")]).await;
+    h.fr.st.lock().unwrap().send_fail_reply_to = vec!["第 2500 行".into()];
+    h.fr.st.lock().unwrap().rooms = vec![room(vec![rmsg(2, json!({"forMe": {"T-視窗甲": true}}))], json!([{"member": "T~T-視窗甲", "read_seq": 1}]))];
+    h.core.pull("test", T0).await;
+    let id = h.core.pending[0].id.clone();
+    worker_ok(&mut h.core, &id, T0 + 1).await;
+    let before = h.said().len();
+    h.core.on_worker_line(res(&reply_block("T-視窗甲", &long())), T0 + 2).await;
+    assert_eq!(h.fr.st.lock().unwrap().room_posts.len(), 1, "第二則被拒就停，不貼第三則");
+    only_the_rest(told(&h.said()[before..], "你在群組「專案群」的回信沒有送出去"));
+}
+
+#[tokio::test]
+async fn 主動寄的長信_分幾則寄_只有最後一則等回覆() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    h.core.on_worker_line(res(&reply_block("T-乙", &format!("[RELAY 寄信] to=W reply=yes\n{}", long()))), T0).await;
+    let s = h.fr.sent();
+    assert_eq!(s.iter().map(|m| m["expects_reply"].as_bool().unwrap()).collect::<Vec<_>>(), [false, false, true]);
+    assert!(s.iter().all(|m| m["body"].as_str().unwrap().encode_utf16().count() < 20_000));
+    assert!(s[2]["body"].as_str().unwrap().contains("第 3999 行"));
+}
+
+#[tokio::test]
+async fn 主動寄的信寄不出去_告訴那個視窗_不默默丟掉() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    h.fr.st.lock().unwrap().send_fail_reply_to = vec!["順便通知你".into()];
+    let before = h.said().len();
+    h.core.on_worker_line(res(&reply_block("T-乙", "[RELAY 寄信] to=W/W-政策 reply=no\n順便通知你")), T0).await;
+    assert!(h.fr.sent().is_empty());
+    let said = h.said()[before..].to_vec();
+    let t = told(&said, "你寄給 W/W-政策 的信沒有寄出去（後台拒絕）");
+    assert!(t.contains("要重寄請再傳一次") && t.contains("內文開頭：順便通知你"), "{t}");
+    h.fr.st.lock().unwrap().send_fail_reply_to = vec!["第 2500 行".into()];
+    let before = h.said().len();
+    h.core.on_worker_line(res(&reply_block("T-乙", &format!("[RELAY 寄信] to=W reply=yes\n{}", long()))), T0 + 1).await;
+    assert_eq!(h.fr.sent().len(), 1);
+    only_the_rest(told(&h.said()[before..], "你寄給 W 的信沒有寄出去"));
+}
+
+#[tokio::test]
+async fn 只有抬頭沒有內文_不寄也不把抬頭寄出去_告訴那個視窗() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    let id = mail(1, json!({}))["id"].as_str().unwrap().to_string();
+    h.forward(mail(1, json!({})), T0).await;
+    for (n, head) in ["to=W/W-政策 reply=no".to_string(), format!("to=W/W-政策 re={id} reply=no")].iter().enumerate() {
+        let before = h.said().len();
+        h.core.on_worker_line(res(&reply_block("T-乙", &format!("[RELAY 寄信] {head}\n"))), T0 + 3_000 + n as u64).await;
+        assert!(h.fr.sent().is_empty(), "{head}");
+        assert!(told(&h.said()[before..], "你寄給 W/W-政策 的信沒有寄出去").contains("沒有內文"), "{head}");
+    }
+    h.core.on_worker_line(res(&reply_block("T-乙", &format!("[RELAY 寄信] to=W/W-政策 re={id} reply=no\n好"))), T0 + 3_009).await;
+    assert_eq!(h.fr.sent().len(), 1, "補上內文就照常寄");
+}

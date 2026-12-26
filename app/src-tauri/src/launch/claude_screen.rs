@@ -23,6 +23,8 @@ pub enum ClaudeScreenKind {
     HeldMessage,
     SwitchModel,
     LoginCode,
+    FirstRun,
+    StartupAsk,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -208,6 +210,12 @@ pub fn classify(text: &str) -> Option<ClaudeScreen> {
     }
     if input_box_at_bottom(lines) {
         return notice_above_input(lines);
+    }
+    if first_run(text).is_some() {
+        return Some(screen(ClaudeScreenKind::FirstRun, "", vec![ClaudeOption { n: 1, label: FIRST_RUN_BUTTON.to_string() }], 0, None, None));
+    }
+    if let Some(p) = startup_ask(text) {
+        return Some(screen(ClaudeScreenKind::StartupAsk, "", p.options, p.cursor, None, None));
     }
     if let Some(p) = plan_screen(text) {
         return Some(screen(ClaudeScreenKind::PlanApproval, "", p.options, p.cursor, None, None));
@@ -722,11 +730,22 @@ mod other_account_tests;
 #[allow(unused_imports)]
 pub use self::other_account::{OtherAccountMenu, OtherAccountScreen, other_account_menu, other_account_screen, other_account_unseen};
 use self::other_account::{OTHER_ACCOUNT_HEADS, other_account_choices};
+mod first_run;
+#[cfg(test)]
+mod first_run_tests;
+pub use self::first_run::FIRST_RUN_BUTTON;
+use self::first_run::{first_run, first_run_text};
+mod startup_ask;
+#[cfg(test)]
+mod startup_ask_tests;
+use self::startup_ask::{startup_ask, startup_kind};
 mod plan;
 #[cfg(test)]
 mod plan_tests;
 #[cfg(test)]
 mod new_ask_tests;
+#[cfg(test)]
+mod narrow_ask_tests;
 #[allow(unused_imports)]
 pub use self::plan::{PlanScreen, plan_screen, plan_text};
 #[cfg(test)]
@@ -738,6 +757,6 @@ pub use self::held::{HELD_TITLE, HeldView, held_bind, held_view, is_held_message
 #[allow(unused_imports)]
 use self::phone::{FULL_LABEL_MAX, hide_cursor, usage_phone_label};
 #[allow(unused_imports)]
-pub use self::phone::{FullOption, OptionKind, PHONE_ALLOW_ONCE, PHONE_DENY, PHONE_HELD_DELIVER, PHONE_HELD_DENY, PHONE_USAGE_STOP, PHONE_USAGE_WAIT, LOGIN_ASKABLE, LOGIN_BUTTON, LOGIN_CODE_KIND, LOGIN_CODE_PHONE_TEXT, LOGIN_COMMAND, LOGIN_PHONE_TEXT, goes_to_phone, goes_to_window_ask, login_needs_command, option_kind_code, phone_options, phone_options_full, phone_text};
+pub use self::phone::{FullOption, OptionKind, PHONE_ALLOW_ONCE, PHONE_DENY, PHONE_HELD_DELIVER, PHONE_HELD_DENY, PHONE_USAGE_STOP, PHONE_USAGE_WAIT, LOGIN_ASKABLE, LOGIN_BUTTON, LOGIN_CODE_KIND, LOGIN_CODE_PHONE_TEXT, LOGIN_COMMAND, LOGIN_PHONE_TEXT, goes_to_phone, goes_to_window_ask, login_needs_command, option_kind_code, phone_options, phone_options_full, phone_text, question_digit_rows};
 #[allow(unused_imports)]
 use self::question::{QuestionBox, is_free_input_row, multi_question, question_box, question_row, without_bar};

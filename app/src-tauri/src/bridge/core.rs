@@ -62,7 +62,7 @@ mod term_note;
 mod typed_mail;
 
 mod construct;
-mod state_files;
+mod state_files; mod reply_parts;
 mod windows_known;
 mod marks;
 mod send_back_ops;
