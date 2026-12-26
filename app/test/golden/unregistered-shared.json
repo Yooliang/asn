@@ -2,8 +2,7 @@
   "note": "共用但沒登記唯一出口的匯出（#2618，棘輪）。unregistered 是舊帳：只准減少，而且要是 PR base 那份的子集（函式搬檔可以跟著改路徑）。真的不是共用出口的（純型別、格式化小工具）寫進 notShared：\"檔案#名字\": \"理由\"。測試：node --test test/ui/single-outlet-coverage.test.mjs",
   "unregistered": {
     "app/ui/lib/call/call-end.mjs": [
-      "CALL_END_NOTE",
-      "splitCallEnd"
+      "CALL_END_NOTE"
     ],
     "app/ui/lib/chat/line-icons.mjs": [
       "LineIcon"
@@ -90,9 +89,6 @@
     ],
     "app/ui/lib/voice/stt-text.mjs": [
       "normalize"
-    ],
-    "app/ui/lib/voice/tts-player.mjs": [
-      "speakableText"
     ]
   },
   "notShared": {
