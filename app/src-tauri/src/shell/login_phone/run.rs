@@ -34,6 +34,7 @@ pub const CANCELLED_TEXT: &str = "授權已取消";
 pub const TOO_LONG_TEXT: &str = "那台產生的授權頁太長，沒辦法傳到手機，請到那台自己授權";
 pub const NOT_BOUND_TEXT: &str = "那台還沒綁定帳號，請先在那台執行 asn-bridge login";
 pub const SEND_FAILED_TEXT: &str = "無法把授權請求送到你的手機（網路或後台的問題），請稍後按重來";
+pub const SENT_LOST_TEXT: &str = "你已經送出授權碼，但剛好斷線，那台沒收到，請按重來";
 pub const GONE_TEXT: &str = "這個授權要求已經過期或被取代了，請在手機重新發起";
 pub const WRONG_HOME_TEXT: &str = "授權到了別的資料夾，那台的夥伴還是沒有授權。請到那台檢查 Claude 的設定資料夾";
 pub const SAVE_FAILED_TEXT: &str = "授權成功了，但沒能存進那台的帳號庫，之後在手機上切換帳號會受影響。請到那台檢查帳號庫資料夾的權限和剩餘空間，再按重來";
@@ -118,6 +119,7 @@ impl RelayPhone {
                 self.log.line(&format!("login-phone: phone request failed: {}", crate::err_code::strip_code(&e)));
                 Ask::Failed(SEND_FAILED_TEXT.to_string())
             }
+            Err(Failure::SentButLost) => Ask::Failed(SENT_LOST_TEXT.to_string()),
             Err(Failure::DecryptFailed) => Ask::Failed(words::CODE_UNREADABLE_TEXT.to_string()),
         }
     }
@@ -181,6 +183,10 @@ impl LoginEngine for PhoneEngine {
 
     fn incomplete_code_hint(&self, line: &str) -> Option<&'static str> {
         ClaudeLogin { exe: self.exe.clone(), runner: &Unused }.incomplete_code_hint(line)
+    }
+
+    fn failure_words(&self, line: &str) -> Option<&'static str> {
+        ClaudeLogin { exe: self.exe.clone(), runner: &Unused }.failure_words(line)
     }
 
     fn check_login(&self) -> Result<bool, String> {

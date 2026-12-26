@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createGroupFlow } from '../../ui/lib/rooms/group-flow.mjs'
-import { createGroupApi, groupErrorText } from '../../ui/lib/rooms/groups.mjs'
+import { createGroupApi, groupErrorText, INVITE_CARDS_REFUSED } from '../../ui/lib/rooms/groups.mjs'
 import { CARD_GRANT_NOTE, CARDS_FOR_YOUR_AI, CARDS_LOAD_FAILED, grantProblem, memberCards, withAiLabels } from '../../ui/lib/rooms/member-cards.mjs'
 import { FORBIDDEN_CODE, FORBIDDEN_TEXT, createBackend } from '../../ui/lib/web/web-backend.mjs'
 import { createWebHost } from '../../ui/lib/web/web-host.mjs'
@@ -166,6 +166,53 @@ test('#5904 補卡失敗：對話框底部講白話，輸入的留著可以再�
     await s.click(s.findAll('.gs-fs button').at(-1))
     assert.equal(s.text(s.find('.gs-status')), groupErrorText('cards_over_max').replace(/\s+/g, ''))
     assert.equal(s.find('.gs-fs .gs-num').value, '5')
+  } finally { s.m.unmount() }
+})
+
+test('#5904 補卡填太大，後台回 bad_request、電腦端回張數不對：說張數要改小，不叫人更新 ASN；填的留著', async () => {
+  for (const [mode, why] of [[0, 'HTTP 400 bad_request'], [1, 'HTTP 400 bad_request'], [0, '張數不對']]) {
+    const s = mountSheet({ grant: () => { throw new Error(why) } })
+    try {
+      s.flow.openManage('g1')
+      await s.settle()
+      await s.click(s.findAll('.gs-cardrow button')[0])
+      await s.click(s.findAll('.gs-fs input[type=radio]')[2 + mode])
+      await s.set('.gs-fs .gs-num', '120')
+      await s.click(s.findAll('.gs-fs button').at(-1))
+      assert.equal(s.calls.filter(c => c.action === 'group_card_grant').length, 1)
+      assert.equal(s.text(s.find('.gs-status')), INVITE_CARDS_REFUSED.replace(/\s+/g, ''))
+      assert.equal(s.find('.gs-fs .gs-num').value, '120')
+    } finally { s.m.unmount() }
+  }
+})
+
+test('#5904 張數不對時在輸入框按 Enter 也不送', async () => {
+  const s = mountSheet()
+  try {
+    s.flow.openManage('g1')
+    await s.settle()
+    await s.click(s.findAll('.gs-cardrow button')[0])
+    const enter = async () => { s.find('.gs-fs .gs-num').dispatchEvent(new s.m.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await s.settle() }
+    const sent = () => s.calls.filter(c => c.action === 'group_card_grant').length
+    for (const v of ['', '0', '-1', '1.5']) { await s.set('.gs-fs .gs-num', v); await enter(); assert.equal(sent(), 0, v) }
+    await s.set('.gs-fs .gs-num', '3')
+    await enter()
+    assert.equal(sent(), 1)
+  } finally { s.m.unmount() }
+})
+
+test('#5904 成員與設定開著時成員有增減：重讀張數', async () => {
+  const rooms = { g1: ROOM }
+  const s = mountSheet({ rooms })
+  try {
+    s.flow.openManage('g1')
+    await s.settle()
+    const reads = () => s.calls.filter(c => c.action === 'group_note_list').length
+    assert.equal(reads(), 1)
+    rooms.g1 = { ...ROOM, members: ROOM.members.filter(m => m.key !== OTHER) }
+    await s.flow.addAi('H~財務')
+    await s.settle()
+    assert.equal(reads(), 2)
   } finally { s.m.unmount() }
 })
 

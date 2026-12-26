@@ -186,7 +186,7 @@ pub fn work_dir() -> Result<std::path::PathBuf, String> {
     let home = crate::home::resolve();
     let url = crate::identity::base_url(crate::envc::get("ASN_RELAY_URL"));
     let (node, _, _) = crate::identity::resolve_parts(&home.primary, home.fallback.as_deref(), crate::envc::get("ASN_RELAY_ID"), None, None, &url, false, &crate::heartbeat::pid_alive)
-        .map_err(|e| format!("認不出這台的節點代號（還沒執行 asn-bridge login？）：{e}"))?;
+        .map_err(|e| format!("認不出這台的節點代號：{e}"))?;
     Ok(crate::identity::work_dir(&home.primary, &node))
 }
 

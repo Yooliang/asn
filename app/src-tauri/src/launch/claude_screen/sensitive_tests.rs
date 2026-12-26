@@ -52,3 +52,30 @@ fn 對不上就不給按鈕() {
     let other = account().replace("This session belongs to another account", "This session belongs to another team");
     assert!(classify(&other).is_none_or(|s| s.kind != K::OtherAccount));
 }
+
+const TRUST_NEW: &str = include_str!("../../../tests/fixtures/claude-2.1.358/trust-folder.txt");
+
+#[test]
+fn _7818_新版的信任資料夾_看得到整頁和資料夾_兩項都要按住() {
+    let s = classify(TRUST_NEW).unwrap();
+    assert_eq!((s.kind, s.cursor), (K::TrustFolder, 0));
+    let full: Vec<_> = phone_options_full(&s).into_iter().map(|o| (o.n, o.label, option_kind_code(o.kind))).collect();
+    assert_eq!(full, [(1, "No, exit".to_string(), "allow_always"), (2, "Yes, I trust this folder".to_string(), "allow_always")]);
+    let shown = phone_text(TRUST_NEW).unwrap();
+    assert!(shown.complete && shown.text.trim_start().starts_with("Trust this folder?"), "{}", shown.text);
+    assert!(shown.text.contains("/home/me/proj/trustdir") && shown.text.contains("Files here can run code without asking."), "{}", shown.text);
+}
+
+#[test]
+fn _7818_標題不是單獨一行_或選項不同_不當成信任框() {
+    for changed in [
+        TRUST_NEW.replace(" Trust this folder?", " 它問的是 Trust this folder?"),
+        TRUST_NEW.replace("Trust this folder?", "Trust this file?"),
+        TRUST_NEW.replace("Yes, I trust this folder", "Yes, always"),
+    ] {
+        assert_ne!(changed, TRUST_NEW);
+        assert!(classify(&changed).is_none_or(|s| s.kind != K::TrustFolder), "{changed}");
+    }
+    let cut = TRUST_NEW.replace("/home/me/proj/trustdir", "/home/…/trustdir");
+    assert_eq!(phone_text(&cut), None, "路徑被收掉不能讓人照著按");
+}

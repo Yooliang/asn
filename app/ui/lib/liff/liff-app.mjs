@@ -1,23 +1,55 @@
-import { createGroupApi, groupErrorText } from '../rooms/groups.mjs'
+import { PRIVACY_NOTE, createGroupApi, groupErrorText, speakerAvatarSeed } from '../rooms/groups.mjs'
+import { autoAvatarDataUrl } from '../avatar/avatar.mjs'
 import { createGroupFlow } from '../rooms/group-flow.mjs'
 import { InvitePreview } from '../rooms/invite-preview.mjs'
-import { roomItems } from '../mobile/mobile-rooms.mjs'
-import { AsnButton, AsnStatus } from '../core/ui-kit.mjs'
+import { ROOM_LOAD_FAIL_TEXT, ROOM_POLL_MS, roomChatId, roomErrorText, roomIdOf, roomItems, roomPseudoFriend } from '../mobile/mobile-rooms.mjs'
+import { createRoomHub } from '../rooms/room-hub.mjs'
+import { recallCards } from '../rooms/card-submit.mjs'
+import { createPacedQuery, soonerAfterFails } from '../core/paced-query.mjs'
+import { createSendAttachTo } from '../photo/attach-send.mjs'
+import { messageText } from '../notice/notify.mjs'
+import { NARROW_CHAT_PANE_PROPS } from '../roster/narrow-chat-view.mjs'
+import { AsnButton, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 import { AsnRosterRow } from '../../parts/roster-row.mjs'
-import { LIFF_TEXT } from './liff-login.mjs'
+import { AsnRoomCards, ROOM_CARDS_TEXT, cardWarn, roomCardRows, withCardNotes } from '../rooms/room-cards.mjs'
+import { AsnToggle } from '../../parts/setting-parts.mjs'
+import { canRetry, LIFF_TEXT } from './liff-login.mjs'
 import { LIFF_UNUSABLE_CODE } from './liff-host.mjs'
 import { liffPath } from './liff-route.mjs'
 
-export const LIFF_TITLE = Object.freeze({ invite: '加入群組', list: '協作群組' })
+export const LIFF_TITLE = Object.freeze({ invite: '加入群組', list: '協作群組', signup: '建立 ASN 帳號' })
+export const PRIVACY_POLICY_URL = 'https://myasn.app/privacy'
+export const LIFF_CONSENT_TEXT = Object.freeze({
+  lead: '第一次使用 ASN，要先建立帳號。',
+  agree: '我同意 ASN 的隱私權政策',
+  policy: '看隱私權政策全文',
+  create: '建立帳號',
+  join: '加入群組',
+  creating: '建立中…',
+})
+export const consentLead = p => (p?.room ? `${p.inviter || '對方'} 邀請你加入群組「${p.room}」。` : `${p?.inviter || '對方'} 邀請你加入一個新群組。`)
 export const LIFF_LIST_EMPTY = '還沒有加入任何協作群組'
 export const LIFF_LIST_FAIL = '讀不到協作群組'
+export const LIFF_JOINED_FAIL = '已經加入群組，但現在讀不到，請再讀一次'
+export const LIFF_LEFT_TAG = '已移出'
+export const LIFF_ROOM_POLL_MS = ROOM_POLL_MS
+export const LIFF_ROOM_TICK_MS = 10_000
+export const LIFF_PANE_PROPS = Object.freeze({ ...NARROW_CHAT_PANE_PROPS, enterSends: false, active: false, usageBar: false, placeholder: ROOM_CARDS_TEXT.hint })
 export const LIFF_DEAD_INVITE = Object.freeze(['invalid_invite', 'invite_used', 'invite_expired', 'invite_revoked', 'not_found'])
+
+export const leftRows = list => roomItems(list).filter(r => r.id).map(r => ({ id: r.id, name: r.name }))
 
 const DEAD_TEXT = new Set(LIFF_DEAD_INVITE.map(code => groupErrorText(code)))
 export const deadInvite = e => e != null && DEAD_TEXT.has(groupErrorText(e))
 
-export function createLiffApp({ hostCall, nav, reactive = x => x, log = console.warn }) {
-  const state = reactive({ page: 'loading', text: '', rooms: [], list: 'busy' })
+const SHOWN = Object.freeze({ visible: () => true })
+const LIFF_READ_CMD = 'relay_room_read'
+
+export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, log = console.warn, every = (fn, ms) => { const t = setInterval(fn, ms); t?.unref?.(); return t }, screen = SHOWN, now = () => Date.now(), photoApi = null, restart = () => {} }) {
+  const state = reactive({ page: 'loading', text: '', retry: false, rooms: [], left: [], list: 'busy', room: '', bar: null, chat: 'busy', chatText: '', consent: { route: null, agree: false, busy: false, lead: '' } })
+  let needConsent = false
+  let stuck = false
+  let opening = 0
   const call = async (cmd, args) => {
     try { return await hostCall(cmd, args) } catch (e) {
       if (e?.code === LIFF_UNUSABLE_CODE) unusable(e.reason)
@@ -26,52 +58,234 @@ export function createLiffApp({ hostCall, nav, reactive = x => x, log = console.
   }
   const base = createGroupApi(call)
   const inviteCall = fn => async code => {
+    const mine = opening
     try { return await fn(code) } catch (e) {
-      if (deadInvite(e)) unusable()
+      if (deadInvite(e) && mine === opening) gone()
       throw e
     }
   }
   const api = { ...base, invitePreview: inviteCall(base.invitePreview), inviteAccept: inviteCall(base.inviteAccept) }
-  const showUnusable = text => {
+  const showUnusable = (text, { back = false, retry = false } = {}) => {
+    if (!back) stuck = true
     state.page = 'unusable'
     state.text = text || LIFF_TEXT.unusable
+    state.retry = retry
   }
-  const unusable = reason => showUnusable(LIFF_TEXT[reason])
-  async function loadRooms() {
-    state.list = 'busy'
+  const unusable = reason => showUnusable(LIFF_TEXT[reason], { retry: canRetry(reason) })
+  const gone = reason => showUnusable(LIFF_TEXT[reason], { back: true, retry: canRetry(reason) })
+  let leftRaw = []
+  const readErr = {}
+  const hubCall = async (cmd, args) => {
+    if (cmd !== LIFF_READ_CMD) return call(cmd, args)
     try {
-      const r = await call('relay_rooms')
-      state.rooms = roomItems(r?.rooms)
-      state.list = 'ready'
+      const r = await call(cmd, args)
+      delete readErr[args?.room]
+      return r
     } catch (e) {
-      log('[ASN]', `LINE 入口讀不到群組清單：${String(e?.message ?? e)}`)
-      state.list = 'unreadable'
+      readErr[args?.room] = roomErrorText(e) || ROOM_LOAD_FAIL_TEXT
+      throw e
     }
+  }
+  const hub = createRoomHub({
+    invoke: hubCall,
+    readCmd: LIFF_READ_CMD,
+    groupApi: base,
+    selfNode: '',
+    windowName: '',
+    photos: true,
+    reactive,
+    visible: id => state.page === 'room' && state.room === id && screen.visible(),
+    onRooms: r => { leftRaw = r?.left_rooms },
+    onFail: e => log('[ASN]', `LINE 入口讀不到群組清單：${String(e?.message ?? e)}`),
+  })
+  async function loadRooms({ quiet = false } = {}) {
+    if (!quiet) state.list = 'busy'
+    listQuery.mark()
+    await hub.refresh()
+    if (hub.st.err) {
+      if (!quiet) state.list = 'unreadable'
+      return
+    }
+    state.rooms = roomItems(hub.st.rooms)
+    state.left = leftRows(leftRaw).filter(x => !state.rooms.some(a => a.id === x.id))
+    state.list = 'ready'
+  }
+  const listQuery = createPacedQuery({ run: () => (state.page === 'list' ? loadRooms({ quiet: state.list === 'ready' }) : undefined), shownMs: Infinity, now })
+  let polling = null
+  let fails = 0
+  const poll = createPacedQuery({ run: () => refreshRoom(), shown: () => screen.visible(), shownMs: () => soonerAfterFails(fails, LIFF_ROOM_POLL_MS), hiddenMs: Infinity, now })
+  async function refreshRoom() {
+    if (state.page !== 'room') return
+    const id = state.room
+    await hub.refresh()
+    if (state.page !== 'room' || state.room !== id) return
+    if (hub.st.err) {
+      settle(id, ROOM_LOAD_FAIL_TEXT)
+      return
+    }
+    if (!hub.raw(id)) {
+      gone()
+      return
+    }
+    await hub.read(id, { force: id in readErr })
+    if (state.page === 'room' && state.room === id) settle(id, readErr[id])
+  }
+  let failSeq = 0
+  function settle(id, err, more = 1) {
+    fails = err ? Math.max(1, fails + more) : 0
+    const has = (hub.st.logs[id] ?? []).length > 0
+    if (err && !has) {
+      state.chat = 'unreadable'
+      state.chatText = err
+    } else state.chat = 'ready'
+    if (err && has) {
+      if (state.bar?.lost !== err && (!state.bar || state.bar.lost)) {
+        failSeq += 1
+        state.bar = { phase: 'failed', text: err, seq: failSeq, lost: err }
+      }
+    } else if (state.bar?.lost) state.bar = null
+  }
+  async function readRoom(id) {
+    state.chat = (hub.st.logs[id] ?? []).length ? 'ready' : 'busy'
+    await hub.read(id, { force: true })
+    if (state.page === 'room' && state.room === id) settle(id, readErr[id])
+  }
+  async function enterRoom(id) {
+    state.room = id
+    state.bar = null
+    state.page = 'room'
+    await readRoom(id)
+    recallCards(hub.st, id)
+    poll.mark()
+    if (polling === null) polling = every(() => void poll.tick(), LIFF_ROOM_TICK_MS)
+  }
+  const retryRoom = () => (state.page === 'joined' ? openJoined() : readRoom(state.room))
+  hub.whenReadAgain(id => { if (state.page === 'room' && state.room === id) settle(id, readErr[id], 0) })
+  const fail = (id, key, text) => {
+    failSeq += 1
+    hub.noteFail(id, key, text)
+    if (state.page !== 'room' || state.room !== id) return
+    state.bar = { phase: 'failed', text: messageText(key, { text }), seq: failSeq }
+  }
+  async function send(text, opts) {
+    const id = state.room
+    state.bar = null
+    const ok = await hub.post(id, text, { replySeq: opts?.replySeq })
+    if (!ok) fail(id, 'send_lost', hub.st.note)
+    return ok
+  }
+  const attachTo = createSendAttachTo({ hub, getCore: () => null, afterRoomPost: () => {} })
+  async function attach(item, caption, done, owner = roomChatId(state.room)) {
+    const id = roomIdOf(owner)
+    if (state.room === id) state.bar = null
+    const r = await attachTo(roomChatId(id), item, caption, done)
+    if (r?.ok === false) fail(id, 'send_failed', r.line)
+    return r?.ok !== false
+  }
+  const cardSubmit = (reqId, submit) => hub.cardSubmit(state.room, reqId, submit === true)
+  const cardSkip = reqId => hub.skipCard(state.room, reqId)
+  function roomView() {
+    const id = state.room
+    const row = hub.rowOf(id)
+    if (state.page !== 'room' || !row) return null
+    const cards = roomCardRows(hub.st.myCards[id], hub.raw(id)?.members)
+    const friend = roomPseudoFriend(row)
+    return { friend: cards ? { ...friend, mentionable: withCardNotes(friend.mentionable, cards) } : friend, chat: state.chat, note: state.chatText, log: hub.view(id), card: hub.cardViewOf(id), bar: state.bar, cards, meAv: autoAvatarDataUrl(speakerAvatarSeed(hub.identityOf(id).key)) }
+  }
+  let joinedRoom = ''
+  const unread = id => {
+    state.page = id === joinedRoom ? 'joined' : 'list'
+    if (state.page === 'joined') state.text = LIFF_JOINED_FAIL
+  }
+  const openJoined = (id = joinedRoom) => {
+    joinedRoom = id
+    state.page = 'loading'
+    return go({ kind: 'room', id }, { replace: true })
   }
   const flow = createGroupFlow({
     api,
     copy: async () => {},
-    openRoom: id => void go({ kind: 'room', id }, { replace: true }),
-    refreshRooms: async () => {},
+    openRoom: id => void openJoined(id),
+    refreshRooms: async () => { if (state.page === 'list') await loadRooms() },
     getFriends: () => [],
     getRoom: () => null,
     logOf: () => [],
     reactive,
   })
+  async function openConsent(route) {
+    if (stuck) return state.page
+    const mine = ++opening
+    needConsent = true
+    if (!login || !['invite', 'list', 'room'].includes(route?.kind)) {
+      gone()
+      return state.page
+    }
+    const c = state.consent
+    c.route = route
+    c.agree = false
+    c.busy = false
+    c.lead = ''
+    if (route.kind === 'invite') {
+      state.page = 'loading'
+      const p = await login.invitePreview(route.id)
+      if (stuck || mine !== opening) return state.page
+      if (!p.ok || !p.valid) {
+        gone(p.ok ? '' : p.reason)
+        return state.page
+      }
+      state.consent.lead = consentLead(p)
+    }
+    state.page = 'consent'
+    return state.page
+  }
+  async function signup() {
+    const c = state.consent
+    if (state.page !== 'consent' || !c.agree || c.busy) return state.page
+    c.busy = true
+    let out
+    try { out = await login.signup() } catch (e) {
+      log('[ASN]', `LINE 入口建立帳號失敗：${String(e?.message ?? e)}`)
+      out = { ok: false, reason: 'unusable' }
+    } finally { c.busy = false }
+    if (!out?.ok) {
+      if (out?.reason !== 'redirecting') unusable(out?.reason)
+      return state.page
+    }
+    needConsent = false
+    if (c.route?.kind !== 'invite') return open(c.route)
+    const mine = ++opening
+    state.page = 'loading'
+    await flow.openJoin(c.route.id)
+    if (mine !== opening || state.page !== 'loading') return state.page
+    state.page = 'invite'
+    if (flow.state.code) await flow.acceptInvite()
+    return state.page
+  }
   async function open(route) {
-    if (state.page === 'unusable') return state.page
+    if (stuck) return state.page
+    if (route?.kind !== 'invite') flow.close()
+    if (needConsent) return openConsent(route)
+    const mine = ++opening
     if (route?.kind === 'invite') {
       state.page = 'loading'
       await flow.openJoin(route.id)
-      if (state.page === 'loading') state.page = 'invite'
+      if (mine === opening && state.page === 'loading') state.page = 'invite'
       return state.page
     }
-    if (route?.kind === 'list' || route?.kind === 'room') {
+    if (route?.kind === 'room') {
+      await loadRooms()
+      if (stuck || mine !== opening) return state.page
+      if (state.list !== 'ready') unread(route.id)
+      else if (!state.rooms.some(r => r.id === route.id)) gone()
+      else await enterRoom(route.id)
+      return state.page
+    }
+    if (route?.kind === 'list') {
       state.page = 'list'
       await loadRooms()
       return state.page
     }
-    unusable()
+    gone()
     return state.page
   }
   function go(route, { replace = false } = {}) {
@@ -79,20 +293,47 @@ export function createLiffApp({ hostCall, nav, reactive = x => x, log = console.
     return open(route)
   }
   const join = () => (flow.state.code ? flow.acceptInvite() : undefined)
-  return { state, flow, open, go, join, loadRooms, unusable, showUnusable }
+  return { state, flow, hub, open, openConsent, signup, go, join, loadRooms, unusable, showUnusable, stuck: () => stuck, poll, listQuery, send, attach, cardSubmit, cardSkip, roomView, retryRoom, restart, needLogin: () => login?.stopped?.() === true, loginAgain: () => login.again(), photoApi }
 }
 
 export const LiffApp = {
   name: 'LiffApp',
-  components: { AsnButton, AsnRosterRow, AsnStatus, InvitePreview },
-  props: { app: { type: Object, required: true } },
+  components: { AsnButton, AsnNote, AsnRosterRow, AsnStatus, AsnToggle, AsnRoomCards, InvitePreview },
+  props: { app: { type: Object, required: true }, layer: { type: Object, default: null } },
   setup(props) {
     const s = props.app.state
     const j = props.app.flow.state
-    return { s, j, LIFF_TITLE, LIFF_LIST_EMPTY, LIFF_LIST_FAIL }
+    const c = s.consent
+    const room = globalThis.Vue.computed(() => props.app.roomView())
+    const warnOf = draft => cardWarn(draft, room.value?.cards)
+    const loadOlder = (id, opts) => {
+      if (opts?.trim) return Promise.resolve({ more: true, added: 0 })
+      return Number.isInteger(opts?.toSeq) ? props.app.hub.loadBack(s.room, opts.toSeq) : props.app.hub.loadOlder(s.room)
+    }
+    const pane = globalThis.Vue.ref(null)
+    const onViewer = open => (open ? props.layer?.open(() => pane.value?.closeViewer()) : props.layer?.closed())
+    const menuHold = close => {
+      props.layer?.open(close)
+      return () => props.layer?.closed()
+    }
+    return { s, j, c, room, warnOf, loadOlder, pane, onViewer, menuHold, LIFF_TITLE, LIFF_LIST_EMPTY, LIFF_LIST_FAIL, LIFF_LEFT_TAG, LIFF_PANE_PROPS, LIFF_CONSENT_TEXT, PRIVACY_NOTE, PRIVACY_POLICY_URL }
   },
   template: `<main class="liff" :class="'liff-' + s.page">
-  <div class="liff-g" v-if="s.page === 'unusable'"><asn-status :text="s.text"></asn-status></div>
+  <div class="liff-g" v-if="s.page === 'unusable'"><asn-status :kind="s.retry ? 'unreadable' : 'empty'" :text="s.text" :retry="s.retry" @retry="app.restart()"></asn-status></div>
+  <div class="liff-g" v-else-if="s.page === 'loading'"><asn-status kind="busy"></asn-status></div>
+  <div class="liff-g" v-else-if="s.page === 'joined'"><asn-status kind="unreadable" :text="s.text" retry @retry="app.retryRoom()"></asn-status></div>
+  <template v-else-if="s.page === 'consent'">
+    <header class="liff-bar"><h1 class="liff-title">{{ c.lead ? LIFF_TITLE.invite : LIFF_TITLE.signup }}</h1></header>
+    <section class="liff-body">
+      <p class="gs-lead">{{ c.lead || LIFF_CONSENT_TEXT.lead }}</p>
+      <asn-note v-if="c.lead">{{ PRIVACY_NOTE }}</asn-note>
+      <asn-toggle v-model="c.agree" :label="LIFF_CONSENT_TEXT.agree" :disabled="c.busy"></asn-toggle>
+      <a class="liff-link" :href="PRIVACY_POLICY_URL">{{ LIFF_CONSENT_TEXT.policy }}</a>
+    </section>
+    <footer class="liff-foot">
+      <asn-button level="primary" :disabled="!c.agree || c.busy" @click="app.signup()">{{ c.busy ? LIFF_CONSENT_TEXT.creating : c.lead ? LIFF_CONSENT_TEXT.join : LIFF_CONSENT_TEXT.create }}</asn-button>
+    </footer>
+  </template>
   <template v-else-if="s.page === 'invite'">
     <header class="liff-bar"><h1 class="liff-title">{{ LIFF_TITLE.invite }}</h1></header>
     <section class="liff-body">
@@ -109,9 +350,21 @@ export const LiffApp = {
     <section class="liff-body liff-list">
       <asn-status v-if="s.list === 'busy'" kind="busy"></asn-status>
       <div class="liff-g" v-else-if="s.list === 'unreadable'"><asn-status kind="unreadable" :text="LIFF_LIST_FAIL" retry @retry="app.loadRooms()"></asn-status></div>
-      <div class="liff-g" v-else-if="!s.rooms.length"><asn-status :text="LIFF_LIST_EMPTY"></asn-status></div>
-      <asn-roster-row v-else v-for="r in s.rooms" :key="r.id" kind="room" :name="r.name" :count="r.count" :psm="r.last" :unread="r.unread" @open="app.go({ kind: 'room', id: r.id })"></asn-roster-row>
+      <div class="liff-g" v-else-if="!s.rooms.length && !s.left.length"><asn-status :text="LIFF_LIST_EMPTY"></asn-status></div>
+      <template v-else>
+        <asn-roster-row v-for="r in s.rooms" :key="r.id" kind="room" :name="r.name" :count="r.count" :psm="r.last" :unread="r.unread" @open="app.go({ kind: 'room', id: r.id })"></asn-roster-row>
+        <asn-roster-row v-for="r in s.left" :key="'left-' + r.id" kind="room" :name="r.name" class="liff-left" :note="LIFF_LEFT_TAG" @open="app.go({ kind: 'room', id: r.id })"></asn-roster-row>
+      </template>
     </section>
   </template>
+  <template v-else-if="s.page === 'room' && room">
+    <header class="liff-bar"><h1 class="liff-title">{{ room.friend.nick }}</h1></header>
+    <section class="liff-body" v-if="room.chat === 'busy'"><asn-status kind="busy"></asn-status></section>
+    <div class="liff-g" v-else-if="room.chat === 'unreadable'"><asn-status kind="unreadable" :text="room.note" retry @retry="app.retryRoom()"></asn-status></div>
+    <div class="chat-stack m-chat is-room liff-chat" v-else>
+      <chat-pane :friend="room.friend" :log="room.log" v-bind="LIFF_PANE_PROPS" :me-av="room.meAv" :photo-api="app.photoApi" :load-older="loadOlder" :room-card="room.card" room-card-layout="stack" :op-note="room.bar" ref="pane" :menu-hold="menuHold" @viewer="onViewer" @send="(text, opts) => app.send(text, opts)" @attach="(p, cap, done, owner) => app.attach(p, cap, done, owner)" @group-card-submit="(rid, ok) => app.cardSubmit(rid, ok)" @group-card-skip="rid => app.cardSkip(rid)"><template #compose-top="top"><asn-room-cards v-if="room.cards" :rows="room.cards" :warn="warnOf(top.draft)"></asn-room-cards></template></chat-pane>
+    </div>
+  </template>
+  <footer class="liff-foot" v-if="s.page === 'unusable' && app.needLogin()"><asn-button level="primary" @click="app.loginAgain()">重新登入</asn-button></footer>
 </main>`,
 }

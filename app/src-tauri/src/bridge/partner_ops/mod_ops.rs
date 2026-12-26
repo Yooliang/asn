@@ -11,12 +11,86 @@ pub(super) fn model_wait_text(wait_ms: u64) -> String {
     format!("等了 {} 還沒收到回報，模型可能還沒換。Claude 可能正在問你要不要切換，請到那個視窗回答；按了同意之後仍會換。沒看到確認框，就是視窗還在忙，這次沒換。", wait_text(wait_ms))
 }
 
+const EFFORT_MIN_WAIT_MS: u64 = 10_000;
+
+pub(super) fn effort_verdict(level: &str, said: &str) -> Result<(), String> {
+    let flat = said.split_whitespace().collect::<Vec<_>>().join(" ");
+    let low = flat.to_lowercase();
+    if ["not applied", "overrides", "couldn't set effort", "isn't used on"].iter().any(|no| low.contains(no)) {
+        return Err(format!("思考強度沒換：{}", clean(&flat, 200)));
+    }
+    let set_to = low.split("set effort level to ").nth(1).map(|rest| rest.chars().take_while(char::is_ascii_alphanumeric).collect::<String>());
+    if set_to.as_deref() == Some(level) {
+        return Ok(());
+    }
+    Err(format!("看不出思考強度有沒有換成，Claude 說：{}", clean(&flat, 200)))
+}
+
 pub(crate) const LOCAL_BUSY_MODEL: &str = "這位夥伴還有別的操作在做（遠端操作、斜線指令或喚醒），模型沒換；等它做完再切換";
 
-#[derive(Clone)]
-pub(super) struct KeptDefaultModel(Vec<(std::path::PathBuf, bool, Option<Value>)>);
+type SettingsObj = serde_json::Map<String, Value>;
 
-fn read_settings_obj(file: &std::path::Path) -> Result<Option<serde_json::Map<String, Value>>, String> {
+#[derive(Clone, Copy, PartialEq)]
+enum DefaultKind {
+    Model,
+    Effort,
+}
+
+impl DefaultKind {
+    fn keys(self) -> &'static [&'static str] {
+        match self {
+            DefaultKind::Model => &["model"],
+            DefaultKind::Effort => &["effortLevel", "modelSettings"],
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            DefaultKind::Model => "整台預設模型",
+            DefaultKind::Effort => "整台預設思考強度",
+        }
+    }
+
+    fn put_back(self, now: &mut SettingsObj, before: &SettingsObj) {
+        match self {
+            DefaultKind::Model => put_back_key(now, before, "model"),
+            DefaultKind::Effort => {
+                put_back_key(now, before, "effortLevel");
+                put_back_model_efforts(now, before);
+            }
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(super) struct KeptDefaults {
+    kind: DefaultKind,
+    files: Vec<(std::path::PathBuf, bool, SettingsObj)>,
+}
+
+fn put_back_key(now: &mut SettingsObj, before: &SettingsObj, key: &str) {
+    match before.get(key) {
+        Some(v) => { now.insert(key.into(), v.clone()); }
+        None => { now.remove(key); }
+    }
+}
+
+fn put_back_model_efforts(now: &mut SettingsObj, before: &SettingsObj) {
+    let empty = SettingsObj::new();
+    let old = before.get("modelSettings").and_then(Value::as_object).unwrap_or(&empty);
+    let Some(models) = now.get_mut("modelSettings").and_then(Value::as_object_mut) else { return };
+    models.retain(|name, entry| {
+        let Some(entry) = entry.as_object_mut() else { return true };
+        let was = old.get(name).and_then(Value::as_object);
+        put_back_key(entry, was.unwrap_or(&empty), "effortLevel");
+        was.is_some() || !entry.is_empty()
+    });
+    if models.is_empty() && !before.contains_key("modelSettings") {
+        now.remove("modelSettings");
+    }
+}
+
+fn read_settings_obj(file: &std::path::Path) -> Result<Option<SettingsObj>, String> {
     let text = match std::fs::read_to_string(file) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -24,7 +98,7 @@ fn read_settings_obj(file: &std::path::Path) -> Result<Option<serde_json::Map<St
     };
     let text = text.trim_start_matches('\u{feff}');
     if text.trim().is_empty() {
-        return Ok(Some(serde_json::Map::new()));
+        return Ok(Some(SettingsObj::new()));
     }
     let v: Value = serde_json::from_str(text).map_err(|e| format!("設定檔不是完整 JSON {}：{e}", file.display()))?;
     match v {
@@ -33,15 +107,24 @@ fn read_settings_obj(file: &std::path::Path) -> Result<Option<serde_json::Map<St
     }
 }
 
-pub(super) fn keep_default_model(files: &crate::claude_dirs::Dirs, log: &BridgeLog) -> KeptDefaultModel {
-    KeptDefaultModel(files.iter().filter_map(|f| match read_settings_obj(f) {
-        Ok(None) => Some((f.clone(), false, None)),
-        Ok(Some(v)) => Some((f.clone(), true, v.get("model").cloned())),
-        Err(e) => { log.line(&format!("model: 整台預設模型這次不還原，{e}")); None }
-    }).collect())
+pub(super) fn keep_default_model(files: &crate::claude_dirs::Dirs, log: &BridgeLog) -> KeptDefaults {
+    keep_defaults(DefaultKind::Model, files, log)
 }
 
-pub(super) fn restore_when_late_result(status: std::path::PathBuf, sid: String, id: String, kept: KeptDefaultModel, log: Arc<BridgeLog>, poll: std::time::Duration, max: std::time::Duration) {
+pub(super) fn keep_default_effort(files: &crate::claude_dirs::Dirs, log: &BridgeLog) -> KeptDefaults {
+    keep_defaults(DefaultKind::Effort, files, log)
+}
+
+fn keep_defaults(kind: DefaultKind, files: &crate::claude_dirs::Dirs, log: &BridgeLog) -> KeptDefaults {
+    let files = files.iter().filter_map(|f| match read_settings_obj(f) {
+        Ok(None) => Some((f.clone(), false, SettingsObj::new())),
+        Ok(Some(mut v)) => { v.retain(|k, _| kind.keys().contains(&k.as_str())); Some((f.clone(), true, v)) }
+        Err(e) => { log.line(&format!("model: {}這次不還原，{e}", kind.label())); None }
+    }).collect();
+    KeptDefaults { kind, files }
+}
+
+pub(super) fn restore_when_late_result(status: std::path::PathBuf, sid: String, id: String, kept: KeptDefaults, log: Arc<BridgeLog>, poll: std::time::Duration, max: std::time::Duration) {
     let started = std::time::Instant::now();
     while started.elapsed() < max {
         std::thread::sleep(poll);
@@ -58,38 +141,37 @@ pub(super) fn restore_when_late_result(status: std::path::PathBuf, sid: String, 
         if let Some(c) = v.get("control").filter(|c| c.get("id").and_then(Value::as_str) == Some(id.as_str())) {
             let said_no = c.get("ok").and_then(Value::as_bool) == Some(false) && c.get("detail").and_then(Value::as_str).is_some_and(|d| d.contains("沒有切換模型") && !d.contains("無法確認"));
             if said_no {
-                log.line(&format!("model: 等不到回報之後外掛說 {id} 沒有切換，不再動整台預設模型"));
+                log.line(&format!("model: 等不到回報之後外掛說 {id} 沒有切換，不再動{}", kept.kind.label()));
                 return;
             }
-            log.line(&format!("model: 等不到回報之後外掛才回報 {id}，再把整台預設模型還原一次"));
+            log.line(&format!("model: 等不到回報之後外掛才回報 {id}，再把{}還原一次", kept.kind.label()));
             kept.restore(&log);
             return;
         }
     }
 }
 
-impl KeptDefaultModel {
+impl KeptDefaults {
     pub(super) fn restore(self, log: &BridgeLog) {
-        for (file, existed, model) in self.0 {
+        let label = self.kind.label();
+        for (file, existed, before) in self.files {
             let mut obj = match read_settings_obj(&file) {
                 Ok(Some(obj)) => obj,
                 Ok(None) if !existed => continue,
-                Ok(None) => { log.line(&format!("model: 還原整台預設模型時設定檔不見了 {}，不動它", file.display())); continue; }
-                Err(e) => { log.line(&format!("model: 還原整台預設模型時{e}，不動它")); continue; }
+                Ok(None) => { log.line(&format!("model: 還原{label}時設定檔不見了 {}，不動它", file.display())); continue; }
+                Err(e) => { log.line(&format!("model: 還原{label}時{e}，不動它")); continue; }
             };
-            if obj.get("model") == model.as_ref() {
+            let now = obj.clone();
+            self.kind.put_back(&mut obj, &before);
+            if obj == now {
                 continue;
-            }
-            match model {
-                Some(m) => { obj.insert("model".into(), m); }
-                None => { obj.remove("model"); }
             }
             let body = match serde_json::to_string_pretty(&Value::Object(obj)) {
                 Ok(body) => body,
-                Err(e) => { log.line(&format!("model: 還原整台預設模型時組不出設定內容 {}：{e}", file.display())); continue; }
+                Err(e) => { log.line(&format!("model: 還原{label}時組不出設定內容 {}：{e}", file.display())); continue; }
             };
             if let Err(e) = crate::settings::atomic::write(&file, body.as_bytes(), crate::settings::atomic::SETTINGS) {
-                log.line(&format!("model: 整台預設模型寫不回設定檔 {}：{e}", file.display()));
+                log.line(&format!("model: {label}寫不回設定檔 {}：{e}", file.display()));
             }
         }
     }
@@ -250,7 +332,7 @@ impl PartnerOps {
         done
     }
 
-    pub(super) fn settle_default_model(&self, kept: Option<KeptDefaultModel>, timed_out: bool, sid: &str, id: &str) {
+    pub(super) fn settle_default_model(&self, kept: Option<KeptDefaults>, timed_out: bool, sid: &str, id: &str) {
         let Some(kept) = kept else { return };
         if timed_out {
             let (status, sid, id, log) = (self.dirs.status.join(format!("{sid}.json")), sid.to_string(), id.to_string(), self.log.clone());
@@ -280,6 +362,53 @@ impl PartnerOps {
             ModRes::Fallback => None,
             ModRes::Done(r) if r.status == "ok" => Some(json!({ "ok": true, "newPid": t.pid, "sessionId": t.session_id, "model": model, "manual": "", "via": "plugin" })),
             ModRes::Done(r) => Some(json!({ "ok": false, "stage": "plugin", "reason": r.detail, "manual": "", "closed": false })),
+        }
+    }
+
+    pub(crate) fn plugin_effort(&self, sid: &str, pid: u32) -> Option<String> {
+        let live = self.mod_live(sid, pid).filter(|l| l.fresh)?;
+        live.status.get("effort").and_then(Value::as_str).filter(|e| switch::valid_effort(e)).map(String::from)
+    }
+
+    pub(crate) fn switch_via_plugin(&self, t: &switch::Target, model: Option<&str>, effort: Option<&str>) -> Option<Value> {
+        let started = std::time::Instant::now();
+        let switched = match model {
+            Some(m) => Some(self.model_via_plugin(t, m)?),
+            None => None,
+        };
+        let Some(level) = effort.filter(|_| switched.as_ref().map_or(true, |v| v["ok"] == true)) else {
+            return switched;
+        };
+        let spent = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let wait_ms = local_wait_ms(self.env.mod_wait_ms()).saturating_sub(spent).max(EFFORT_MIN_WAIT_MS.min(self.env.mod_wait_ms()));
+        let why = match self.effort_via_plugin(t, level, wait_ms) {
+            Some(Ok(())) => return Some(json!({ "ok": true, "newPid": t.pid, "sessionId": t.session_id, "model": model.unwrap_or(""), "effort": level, "manual": "", "via": "plugin" })),
+            Some(Err(why)) => why,
+            None if model.is_none() => return None,
+            None => "視窗的外掛沒有回應，思考強度沒換".to_string(),
+        };
+        let reason = model.map_or_else(|| why.clone(), |m| format!("模型已換成 {m}，但是{why}"));
+        Some(json!({ "ok": false, "stage": "effort", "reason": reason, "model": model.unwrap_or(""), "manual": "", "closed": false }))
+    }
+
+    fn effort_via_plugin(&self, t: &switch::Target, level: &str, wait_ms: u64) -> Option<Result<(), String>> {
+        let live = self.mod_live(&t.session_id, t.pid)?;
+        let id = format!("local-effort-{}-{}", t.pid, self.env.now_ms());
+        let body = json!({ "id": id, "op": "command", "command": "effort", "args": level, "at": self.env.now_ms() });
+        let kept = keep_default_effort(&self.dirs.sessions.sibling("settings.json"), &self.log);
+        if !self.write_control(&t.session_id, &body) {
+            return None;
+        }
+        let got = self.await_control_within(wait_ms, false, &t.session_id, t.pid, &id, live.probe_baseline(), &mut || {});
+        self.settle_default_model(Some(kept), matches!(got, Awaited::Timeout), &t.session_id, &id);
+        match got {
+            Awaited::Lost => None,
+            Awaited::Timeout => {
+                self.log.line(&format!("control timeout id={id} op=command command=effort sid={} waited_ms={wait_ms}", t.session_id));
+                Some(Err(format!("等了 {} 還沒收到回報，思考強度可能還沒換。Claude 可能正在問你要不要換，請到那個視窗回答", wait_text(wait_ms))))
+            }
+            Awaited::Got(true, said) => Some(effort_verdict(level, &said)),
+            Awaited::Got(false, said) => Some(Err(format!("思考強度沒換：{}", if said.is_empty() { "視窗內的外掛回報失敗".to_string() } else { clean(&said, 200) }))),
         }
     }
 

@@ -6,6 +6,7 @@ import { MODE_LABEL } from '../../ui/lib/roster/merge.mjs'
 import { DEFAULT_DIMS } from '../../ui/lib/roster/dims.mjs'
 import { AsnLookPanel, LOOK_GROUP_NOT_TAB, LOOK_HELP, LOOK_OWN_DEVICE, LOOK_RESET, LOOK_SKIN_SUB, LOOK_USED_BY_TAB, lookItems } from '../../ui/parts/look-panel.mjs'
 import { LOOK_CUSTOM } from '../../ui/lib/settings/look-info.mjs'
+import { catSummary } from '../../ui/lib/settings/settings-cats.mjs'
 import { SKINS } from '../../ui/lib/settings/skin.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
@@ -52,6 +53,21 @@ test('掛載外觀頁：電腦與手機都只有選中的主題卡有勾（#3308
       assert.deepEqual(cards.map(c => c.querySelector('.asn-look-check')?.textContent ?? null), SKINS.map(k => k === skin ? '✓' : null), `${layout} 只有 ${skin} 那張卡有勾`)
     } finally { m.unmount() }
   }
+})
+
+test('#7066 設定清單「外觀」的摘要跟外觀頁按鈕用同一個字：分頁依、分組依、排序依每一個選項都對得上', () => {
+  const m = mountComponent(AsnLookPanel, { items: lookItems(capsDesktop, LOOK_CUSTOM.desktop), skin: 'aero', values: { ...ST }, layout: 'split' })
+  try {
+    for (const [key, title] of [['tabDim', '分頁依'], ['groupDim', '分組依'], ['sortBy', '排序依']]) {
+      const segs = m.findAll(`.asn-segmented[aria-label="${title}"] .asn-seg`)
+      assert.ok(segs.length >= 3, title)
+      for (const seg of segs) {
+        const st = { skin: 'aero', ...ST, tabDim: 'none', groupDim: 'none', [key]: seg.dataset.value }
+        const want = `${title}${seg.textContent.trim()}`
+        assert.ok(catSummary('look', st).split('、').includes(want), `${want}：${catSummary('look', st)}`)
+      }
+    }
+  } finally { m.unmount() }
 })
 
 test('分段鈕與分區、打勾的新樣式選擇器都在（#3308）', () => {
@@ -166,7 +182,7 @@ test('主題卡有副標、選中的勾是右上角徽章、單選圓點看不�
 })
 
 test('控制項在名稱欄右邊那一欄、靠列尾（#3308 原本緊接名稱欄，#6305 擁有者改成靠右）', () => {
-  assert.match(sheet(), /\.asn-look-opt \.asn-segmented\{grid-column:2;grid-row:1;justify-self:end\}/)
+  assert.match(sheet(), /\.asn-look-opt \.asn-segmented\{grid-column:3;grid-row:1;justify-self:end\}/)
   assert.doesNotMatch(sheet(), /\.asn-look-opt \.asn-segmented\{[^}]*justify-self:start/)
 })
 

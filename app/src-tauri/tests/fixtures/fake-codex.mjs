@@ -84,6 +84,7 @@ if (argv[0] === '--version') {
   const joined = argv.find(a => a.startsWith('--message='))
   if (joined == null) { console.error('error: the following required arguments were not provided: --message <TEXT>'); process.exit(2) }
   const message = joined.slice('--message='.length)
+  if (process.env.FAKE_CODEX_HOLD) { console.log(`Queued message held for thread ${t.id}.`); return }
   const mode = process.env.FAKE_CODEX_TURN || 'reply'
   const n = t.turns.length + 1
   t.turns.push({
