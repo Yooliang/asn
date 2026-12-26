@@ -109,6 +109,7 @@ dependencies = [
  "webview2-com",
  "windows",
  "windows-sys 0.59.0",
+ "x11-dl",
  "zeroize",
  "zip 2.6.1",
 ]

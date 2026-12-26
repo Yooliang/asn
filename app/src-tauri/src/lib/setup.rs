@@ -96,6 +96,8 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
     let me_flags = settings::me_flags(&frame_data_dir);
     wins::init_frame(&handle, me_flags.native_frame);
     wins::ui_scale_cmds::init_ui_scale(&handle, settings::ui_scale::saved(&frame_data_dir));
+    #[cfg(target_os = "linux")]
+    wins::init_notes(&handle);
     tray::init(&handle, me_flags.close_to_tray);
     tray::build(&handle);
     if handle.state::<App>().shot.is_none() {
@@ -160,10 +162,8 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
     if handle.state::<App>().shot.is_none() {
         std::thread::spawn(tray::repair_autostart);
     }
-    if background && !handle.state::<tray::TrayFailed>().0.load(std::sync::atomic::Ordering::Relaxed) {
-        if let Some(w) = handle.get_webview_window("list") {
-            let _ = w.hide();
-        }
+    if background {
+        tray::start_hidden(&handle);
     }
     }
     if relay_obj.is_some() && handle.state::<auth::AuthState>().status().signed_in {
