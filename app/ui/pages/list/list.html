@@ -90,12 +90,9 @@
           <span class="red" v-if="d.unread"></span>
         </button>
         <div class="more-wrap" ref="moreWrap" v-if="dev.more.length">
-          <button class="rtab dev" :class="{ on: moreOn }" role="tab" :aria-selected="moreOn" title="更多" aria-label="更多" @click="moreOpen = !moreOpen">
+          <button class="rtab dev" :class="{ on: moreOn }" role="tab" :aria-selected="moreOn" title="更多" aria-label="更多" @click="toggleMore">
             <span class="mono">⋯</span><span class="red" v-if="moreUnreadN"></span>
           </button>
-          <ul class="more-pop" v-if="moreOpen">
-            <li v-for="d in dev.more" :key="d.key"><button :class="{ on: tab === d.key, empty: d.empty }" @click="tab = d.key; moreOpen = false">{{ d.label }}<i class="red" v-if="d.unread"></i></button></li>
-          </ul>
         </div>
       </nav>
       <div class="content nsw-pager" :class="{ dragging: swipe.dragging || swipe.snap, moving: swipe.moving, armed: swipe.mode !== '' }" :style="pagerStyle" @transitionend="pagerMoved" role="tabpanel">
@@ -111,7 +108,7 @@
             <button class="search-plus" type="button" v-if="paneOnly === ''" :title="termWaitCount ? `新增（${termWaitCount} 個終端等你回答）` : '新增'" :aria-label="termWaitCount ? `新增，${termWaitCount} 個終端等你回答` : '新增'" @click.stop="openLaunchPicker"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="term-badge" v-if="termWaitCount" aria-hidden="true">{{ termWaitCount }}</span></button>
           </div>
           <ptr-zone v-if="paneOnly !== ''" :ptr="narrowPtr.ptr"></ptr-zone>
-          <div class="list" :ref="el => (narrowPtr.ptr.el = el)" @touchstart.passive="narrowPtr.start" @touchmove="narrowPtr.move" @touchend="narrowPtr.end" @touchcancel="narrowPtr.cancel">
+          <div class="list" :ref="el => (narrowPtr.ptr.el = el)" @touchstart.passive="narrowPtr.start" @touchmove="narrowPtr.move" @touchend="narrowPtr.end" @touchcancel="narrowPtr.cancel" v-keep-spot>
             <div class="gl-pad" v-if="paneOnly !== '' && roomsNote"><asn-status :kind="hub.st.err ? 'fail' : 'empty'" :text="roomsNote"></asn-status></div>
             <button class="rooms-retry" type="button" v-if="paneOnly !== '' && hub.st.err" @click="refreshRooms()">重試</button>
             <div v-for="g in partnerGroups" :key="g.key" :class="{ 'g-plain': g.kind === 'none' }">
@@ -120,7 +117,7 @@
               </asn-group-head>
               <ul v-show="!collapsed[g.key]">
                 <li v-for="c in g.items" :key="c.id" v-bind="listRowPressOf(c.roomRow ? { room: c.roomRow } : { friend: c })">
-                  <asn-roster-row :name="emo(c.nick)" name-html :count="c.roomRow ? c.roomRow.count : null" :ctx="contextLabel(c)" :elev="elevatedBadge(c)" :note="c.isNotice ? '' : (statusNote(c.status) || '')" :psm="c.psm ? emo(c.psm, { ai: c.lastAi }) : ''" psm-html :last="c.lastLine || ''" :time="skin === 'line' ? (listTimeText(c.lastAt) || '') : ''" :unread="c.unread" :tone="handOf(c)" :offline="c.status === 'offline'" :pending="!!c.pending" :on="ui.mode === 'merged' && view === 'chat' && ui.active === c.id" @open="openChat(c.id)">
+                  <asn-roster-row :name="emo(g.kind === 'device' ? c.nick : nickWithDevice(c))" name-html :count="c.roomRow ? c.roomRow.count : null" :ctx="contextLabel(c)" :elev="elevatedBadge(c)" :note="c.isNotice ? '' : (statusNote(c.status) || '')" :psm="c.psm ? emo(c.psm, { ai: c.lastAi }) : ''" psm-html :last="c.lastLine || ''" :time="skin === 'line' ? (listTimeText(c.lastAt) || '') : ''" :unread="c.unread" :tone="handOf(c)" :offline="c.status === 'offline'" :pending="!!c.pending" :on="ui.mode === 'merged' && view === 'chat' && ui.active === c.id" @open="openChat(c.id)">
                     <template #avatar>
                       <asn-room-avatar v-if="c.roomRow" :name="c.nick" :pinned="isChatPinned(c.id)"></asn-room-avatar>
                       <asn-avatar v-else :src="avOf(c)" :friend="c" :status="g.kind === 'archived' ? 'offline' : c.status" :off="c.status === 'offline'" :say="lampSay(c.status)" :pinned="isChatPinned(c.id)"></asn-avatar>
@@ -149,7 +146,7 @@
         <div class="list" v-if="paneOnly !== ''">
           <div class="empty-list">{{ chatHint }}</div>
         </div>
-        <div class="list chat-list" v-else-if="tab === 'chats'">
+        <div class="list chat-list" v-else-if="tab === 'chats'" v-keep-spot>
           <div class="search">
             <input v-model="chatQuery" placeholder="搜尋對話..." aria-label="搜尋對話">
             <button class="search-plus" type="button" v-if="paneOnly === ''" :title="termWaitCount ? `新增（${termWaitCount} 個終端等你回答）` : '新增'" :aria-label="termWaitCount ? `新增，${termWaitCount} 個終端等你回答` : '新增'" @click.stop="openLaunchPicker"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="term-badge" v-if="termWaitCount" aria-hidden="true">{{ termWaitCount }}</span></button>
@@ -159,7 +156,7 @@
               <asn-roster-row v-if="x.kind === 'room'" kind="room" :name="emo(x.room.name)" name-html :count="x.room.count" :psm="x.room.last ? emo(x.room.last, { ai: x.room.lastAi }) : ''" psm-html :time="skin === 'line' ? (listTimeText(x.at) || '') : ''" :unread="x.room.unread" :on="ui.mode === 'merged' && view === 'chat' && ui.active === x.room.chatId" @open="openChat(x.room.chatId)">
                 <template #avatar><asn-room-avatar :name="x.room.name" :pinned="isChatPinned(x.id)"></asn-room-avatar></template>
               </asn-roster-row>
-              <asn-roster-row v-else :name="emo(x.friend.nick)" name-html :note="statusNote(x.friend.status) || ''" :psm="x.last || ''" :time="skin === 'line' ? (listTimeText(x.at || x.friend.lastAt) || '') : ''" :unread="x.friend.unread" :tone="handOf(x.friend)" :offline="x.friend.status === 'offline'" :on="ui.mode === 'merged' && view === 'chat' && ui.active === x.id" @open="openChat(x.id)">
+              <asn-roster-row v-else :name="emo(nickWithDevice(x.friend))" name-html :note="statusNote(x.friend.status) || ''" :psm="x.last || ''" :time="skin === 'line' ? (listTimeText(x.at || x.friend.lastAt) || '') : ''" :unread="x.friend.unread" :tone="handOf(x.friend)" :offline="x.friend.status === 'offline'" :on="ui.mode === 'merged' && view === 'chat' && ui.active === x.id" @open="openChat(x.id)">
                 <template #avatar><asn-avatar :src="avOf(x.friend)" :friend="x.friend" :status="x.friend.status" :off="x.friend.status === 'offline'" :say="lampSay(x.friend.status)" :pinned="isChatPinned(x.id)"></asn-avatar></template>
               </asn-roster-row>
             </li>
@@ -245,23 +242,22 @@
   </div>
   <div class="list-pane-drag" v-if="listPaneDrag.enabled && ui.mode === 'merged' && paneOnly === ''" role="separator" aria-orientation="vertical" aria-label="調整列表寬度" :aria-valuemin="listPaneDrag.minW" :aria-valuemax="listPaneDrag.maxW()" :aria-valuenow="listPaneDrag.displayW()" tabindex="0" @pointerdown="listPaneDrag.down($event)" @pointermove="listPaneDrag.move($event)" @pointerup="listPaneDrag.up($event)" @pointercancel="listPaneDrag.cancel($event)" @lostpointercapture="listPaneDrag.lost($event)" @dblclick="listPaneDrag.dblclick()" @keydown="listPaneDrag.key($event)"></div>
   <section class="chat-area" :class="{ 'm-body': narrow.friend }" :style="chatPeekStyle" v-if="ui.mode === 'merged'" aria-label="對話">
-    <div class="tabbar" role="tablist" v-if="!narrow.friend && paneOnly !== 'list'" aria-label="開著的對話">
+    <div class="tabbar" role="tablist" v-if="!narrow.friend && paneOnly !== 'list'" aria-label="開著的對話" ref="tabBar" @wheel="wheelTabs">
       <button class="pane-back" type="button" v-if="paneOnly === 'chat'" :aria-label="ui.active === NOTICE_TAB ? '返回通知' : '返回名單'" :title="ui.active === NOTICE_TAB ? '返回通知' : '返回名單'" @click="backToList"><span aria-hidden="true">‹</span> {{ ui.active === NOTICE_TAB ? '通知' : '名單' }}</button>
       <div class="ctab home" v-if="!tabItems.length" :class="{ on: view === 'home' }" role="tab" :aria-selected="view === 'home'"><img src="../../img/logo.svg" alt="" width="14" height="14"><span class="ctab-name">開始</span></div>
-      <div v-for="t in tabItems" :key="t.id" class="ctab" :data-tab="t.id" :class="[{ on: view === 'chat' && t.id === ui.active, pinned: isChatTabPinned(t.id), 'panel-tab': t.panel }, tabDragClass(t.id)]" role="tab" :aria-selected="view === 'chat' && t.id === ui.active" :title="plain(t.nick)" :aria-label="tabSay(plain(t.nick), t)" @click="activateTab(t.id)" v-bind="chatTabPressOf(t.id)" @auxclick.middle.prevent="!isChatTabPinned(t.id) && closeChatTab(t.id)" @click.capture="tabSort.swallowClick($event)" @pointerdown="tabSort.down(t.id, $event)" @pointermove="tabSort.move($event)" @pointerup="tabSort.up($event)" @pointercancel="tabSort.cancel()">
+      <div v-for="t in tabItems" :key="t.id" class="ctab" :data-tab="t.id" :class="[{ on: view === 'chat' && t.id === ui.active, pinned: isChatTabPinned(t.id), 'panel-tab': t.panel }, tabDragClass(t.id)]" role="tab" :aria-selected="view === 'chat' && t.id === ui.active" :title="plain(nickWithDevice(t))" :aria-label="tabSay(plain(nickWithDevice(t)), t)" @click="activateTab(t.id)" v-bind="chatTabPressOf(t.id)" @auxclick.middle.prevent="!isChatTabPinned(t.id) && closeChatTab(t.id)" @click.capture="tabSort.swallowClick($event)" @pointerdown="tabSort.down(t.id, $event)" @pointermove="tabSort.move($event)" @pointerup="tabSort.up($event)" @pointercancel="tabSort.cancel()">
         <template v-if="isChatTabPinned(t.id)">
           <asn-avatar class="pin-av" :src="avOf(t)" :friend="!t.panel &amp;&amp; !t.room ? t : null" :status="t.status"></asn-avatar>
         </template>
         <template v-else>
           <svg v-if="t.panel" class="panel-ic" viewBox="0 0 24 24" aria-hidden="true"><path :d="t.panel === 'notice' ? NOTICE_CAT_ICON.other : t.panel === 'term' ? 'M3 5h18v14H3zM7 10l3 2-3 2M12 15h4' : t.panel === 'guide' ? 'M4.5 5c2.6-.9 5.2-.7 7.5 1v13c-2.3-1.7-4.9-1.9-7.5-1zM19.5 5c-2.6-.9-5.2-.7-7.5 1v13c2.3-1.7 4.9-1.9 7.5-1z' : 'M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1'"/></svg>
           <span v-else class="dot" :class="'st-' + t.status"></span>
-          <span class="ctab-name">{{ plain(t.nick) }}</span>
+          <span class="ctab-name">{{ plain(nickWithDevice(t)) }}</span>
         </template>
         <span class="unread" v-if="t.unread">{{ t.unread }}</span>
-        <button v-if="!isChatTabPinned(t.id)" class="ctab-x" type="button" @click.stop="closeChatTab(t.id)" :aria-label="'關閉 ' + plain(t.nick) + (t.panel ? '' : ' 的對話')">✕</button>
+        <button v-if="!isChatTabPinned(t.id)" class="ctab-x" type="button" :tabindex="chatTabCloseIndex(t.id)" @click.stop="closeChatTab(t.id)" :aria-label="'關閉 ' + plain(nickWithDevice(t)) + (t.panel ? '' : ' 的對話')">✕</button>
       </div>
     </div>
-    <!-- 分頁右鍵選單放在 .tabbar 外：tabbar 有 overflow:hidden，放裡面會被裁掉 -->
     <ul class="av-menu ctab-menu" v-if="chatTabMenu" :style="{ left: chatTabMenuPos.x + 'px', top: chatTabMenuPos.y + 'px' }" role="menu" @click.stop>
       <li><button type="button" role="menuitem" @click="menuCloseTab">關閉</button></li>
       <li><button type="button" role="menuitem" @click="menuCloseOther">關閉其他</button></li>
@@ -281,7 +277,7 @@
       <asn-dialog v-if="narrow.usageOpen && narrow.usageView" layout="stack" class="m-body" :title="narrow.text.sheetTitle" @close="narrow.closeUsage">
         <usage-sheet :view="narrow.usageView" @since="narrow.sinceUsage"></usage-sheet>
       </asn-dialog>
-      <chat-pane v-for="t in mergedTabs" :key="t.id" :class="{ 'pane-off': !(view === 'chat' && t.id === ui.active) }" :friend="t" :me="me" :log="logs[t.id]" :photo-log="wideLogs[t.id]" :friend-av="avOf(t)" :me-av="meAv" :avatars="avatars" :event-hub="eventHub" :win-mode="ui.mode" :skin="skin" :open-member="openMember" :show-back="paneOnly === 'chat'" @back="backToList" :dp-mode="lookNow.dpMode" :bubble="lookNow.bubble" :toolbar="ui.toolbar" :dp-collapsed="sideFolded" :dp-locked="sideLocked" :active="view === 'chat' && t.id === ui.active" :view-active="narrow.viewActive(t.id)" :voice="voice" :hint-names="friends" :agent-api="chatBarApi" :self-node="selfNode" :term-view-api="termViewApi" :remote-view-api="remoteViewApi" :remote-input-api="remoteInputApi" :pi-models-for="remotePiModelsFor" :being-viewed="beingViewed" @viewed-stop="stopBeingViewed" :op-note="opNoteOf(t.id)" @op-hold="opRunner.hold(t.id)" @op-release="opRunner.release(t.id)" :screen="listScreen" :network="pageNetwork" @remote-started="r => peerVerify && peerVerify.onRemoteStarted(r)" @remote-ended="peerVerify && peerVerify.onRemoteEnded()"
+      <chat-pane v-for="t in mergedTabs" :key="t.id" :class="{ 'pane-off': !(view === 'chat' && t.id === ui.active) }" :friend="t" :me="me" :log="logs[t.id]" :photo-log="wideLogs[t.id]" :friend-av="avOf(t)" :me-av="meAv" :avatars="avatars" :event-hub="eventHub" :win-mode="ui.mode" :skin="skin" :open-member="openMember" :show-back="paneOnly === 'chat'" @back="backToList" :dp-mode="lookNow.dpMode" :bubble="lookNow.bubble" :toolbar="ui.toolbar" :dp-collapsed="sideFolded" :dp-locked="sideLocked" :active="view === 'chat' && t.id === ui.active" :view-active="narrow.viewActive(t.id)" :voice="voice" :hint-names="paneNames(t)" :agent-api="chatBarApi" :self-node="selfNode" :term-view-api="termViewApi" :remote-view-api="remoteViewApi" :remote-input-api="remoteInputApi" :pi-models-for="remotePiModelsFor" :being-viewed="beingViewed" @viewed-stop="stopBeingViewed" :op-note="opNoteOf(t.id)" @op-hold="opRunner.hold(t.id)" @op-release="opRunner.release(t.id)" :screen="listScreen" :network="pageNetwork" @remote-started="r => peerVerify && peerVerify.onRemoteStarted(r)" @remote-ended="peerVerify && peerVerify.onRemoteEnded()"
         :room-cards="hub.st.cards[t.id.slice(5)]" :group-menu="true" @group-menu="op => openGroupMenu(t.id, op)" @group-decide="(cid, ok) => decideCard(t.id, cid, ok)" :room-card="view === 'chat' && paneOnly !== 'list' && t.id === ui.active ? hub.cardViewOf(t.id.slice(5)) : null" :room-card-layout="paneOnly !== '' ? 'stack' : 'split'" @group-card-submit="(rid, ok) => submitCard(t.id, rid, ok)" @group-card-skip="rid => skipCard(t.id, rid)" :room-unread="hub.st.readErr[t.id.slice(5)] || ''" @room-retry="retryRoom(t.id)"
         :photo-api="photoApi" :shot-api="shotApi" :usage-api="usageApi" :usage-account="usageAccount" :compact-limit="compactLimit" :load-older="loadOlder" @call-state="on => setPaneCall(t.id, on)" @send="(text, opts) => sendTo(t.id, text, opts)" @nudge="nudgeTo(t.id)" @bar-record="addBarRecord" @attach="(p, cap, done) => sendAttachTo(t.id, p, cap, done)" @toggle-dp="toggleDp" v-bind="narrow.paneProps" @usage-open="narrow.openUsage" @urls-open="narrow.openUrls" @viewer="open => narrow.onViewer(t.id, open)" :ref="paneRef(t.id)" :ask-box="t.id === ui.active ? askBox : null" :ask-body="t.id === ui.active ? askBody : null" @ask-open="openAskTerm" :handover="onHandover" :handover-busy="!!opRun.handing?.[t.id]"></chat-pane>
       <div class="pane term-pane" :class="{ 'term-pane-live': !termPaneRow.adopted }" v-if="view === 'chat' && termPaneActive">
@@ -328,7 +324,7 @@
             <div class="hero-tx" v-if="!pageSrc(a)">
               <h2>{{ a.title }}</h2>
               <p>{{ a.sub }}</p>
-              <button class="hero-cta" type="button" :disabled="!a.url" :class="{ link: a.url }" @click="openAd(a)">{{ a.cta }} ›</button>
+              <button v-if="a.cta" class="hero-cta" type="button" :disabled="!a.url" :class="{ link: a.url }" @click="openAd(a)">{{ a.cta }} ›</button>
             </div>
             <div class="hero-art" v-if="!pageSrc(a)" aria-hidden="true"><i></i><i></i><i></i></div>
           </section>
@@ -341,6 +337,9 @@
     </div>
   </section>
   </div>
+  <ul class="more-pop" v-if="moreOpen && dev.more.length" ref="morePop" :style="{ left: morePos.x + 'px', top: morePos.y + 'px' }">
+    <li v-for="d in dev.more" :key="d.key"><button :class="{ on: tab === d.key, empty: d.empty }" @click="tab = d.key; moreOpen = false">{{ d.label }}<i class="red" v-if="d.unread"></i></button></li>
+  </ul>
   <asn-drop-hint :st="fileDrop"></asn-drop-hint>
   <ul class="av-menu buddy-menu" v-if="buddyMenu" ref="buddyMenuEl" :style="{ left: buddyMenuPos.x + 'px', top: buddyMenuPos.y + 'px' }" role="menu" @click.stop>
     <li class="menu-title" role="presentation">{{ buddyMenuTitle }}</li>
@@ -389,7 +388,7 @@
   </ul>
 
   <asn-launch-notice v-if="launchNotice.open" :notice="launchNotice" @close="closeLaunchNotice" @open-log="openLaunchLogFolder" @go="id => { closeLaunchNotice(); openChat(id) }"></asn-launch-notice>
-  <asn-dialog v-if="partnerDlg.open" class="partner-dlg" title="開新夥伴" @close="dismissPartnerDlg">
+  <asn-dialog v-if="partnerDlg.open" class="partner-dlg" title="開新夥伴" :backdrop-close="!partnerDlg.firstMessage" @close="dismissPartnerDlg">
       <p class="partner-node" v-if="partnerDlg.step > 1 &amp;&amp; partnerDlg.node &amp;&amp; partnerDlg.node !== selfNode &amp;&amp; partnerDlg.deviceLabel">設備：{{ partnerDlg.deviceLabel }}</p>
       <asn-launch-stage :form-step="partnerDlg.step" :picked="!!partnerDlg.node" :progress="partnerDlg.progress" :can-view="true" :chips="partnerChips"></asn-launch-stage>
       <div v-show="!partnerDlg.progress &amp;&amp; partnerDlg.step === 1" class="partner-step">
@@ -454,7 +453,7 @@
 
   <asn-term-list v-if="terms.open" :terms="terms" :send="termSend" :draft="termSendDraft" :adopt="adopt" @close="termsClose" @toggle="termSendOpen" @ask="termSendAsk" @unlock="adoptUnlockAsk" @release="adoptRelease" @scan="adoptLoad"></asn-term-list>
 
-  <asn-term-adopt v-if="adopt.open" :adopt="adopt" @close="adoptClose" @scan="adoptLoad" @adopt="adoptDo"></asn-term-adopt>
+  <asn-term-adopt v-if="adopt.open" :adopt="adopt" @close="adoptClose" @scan="adoptLoad" @adopt="adoptDo" @release="adoptRelease"></asn-term-adopt>
 
   <asn-term-unlock v-if="adopt.unlockAsk" :ask="adopt.unlockAsk" :busy="!!adopt.busy" @cancel="adoptUnlockCancel" @allow="adoptUnlockConfirm"></asn-term-unlock>
 

@@ -111,6 +111,7 @@ export const transport = {
   launchCwdCandidates: () => invoke('launch_cwd_candidates'),
   launchCwdBrowse: () => invoke('launch_cwd_browse'),
   launchCwdRemove: cwd => invoke('launch_cwd_remove', { cwd }),
+  launchCwdAdd: cwd => invoke('launch_cwd_add', { cwd }),
   launchPrefsGet: () => invoke('launch_prefs_get'),
   launchPrefsSet: prefs => invoke('launch_prefs_set', { prefs }),
   claudeQuotaState: () => invoke('claude_quota_state'),
@@ -323,8 +324,9 @@ export const windowApi = {
   openWindows: () => invoke('open_windows'),
   mainVisible: () => invoke('main_visible'),
   chatVisible: id => invoke('chat_visible', { id }),
+  mainWatched: () => invoke('window_watched'),
+  chatWatched: id => invoke('window_watched', { id }),
 }
-// 引導第 3 步「連接你的 AI 工具」：檢查／安裝 Claude 的擴充
 export const claudeModApi = {
   check: () => invoke('claude_mod_check'),
 }

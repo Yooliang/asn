@@ -32,7 +32,7 @@ pi install <ASN 原始碼>/plugins/pi
 
 ## 第一期做了什麼
 
-1. **`asn_send` 工具**：`to`／`room` 二選一、`body` 必填、寄給 `to` 時 `expects_reply`（boolean）必填，對應 `--reply`／`--no-reply`；`reply_to` 選填，不自動帶。用 `execFile`（不經 shell）呼叫 `asn-cli send`，所以 `replied/`、`sent/` 記號、寄件人判定、額度照原本行為。回傳 stdout（`sent id=…`）或錯誤。
+1. **`asn_send` 工具**：`to`／`room` 二選一、`body` 必填（只傳檔案時可以不給）、寄給 `to` 時 `expects_reply`（boolean）必填，對應 `--reply`／`--no-reply`；`reply_to` 選填，不自動帶；`files` 選填，最多四個完整路徑，對應 `--file`（#7927）。用 `execFile`（不經 shell）呼叫 `asn-cli send`，所以 `replied/`、`sent/` 記號、寄件人判定、額度照原本行為。回傳 stdout（`sent id=…`）或錯誤。
 2. **守門**（`pi.on("tool_call")`）：
    - `bash` 命令含 `send.mjs`／`asn send`／`asn-cli send`，用了 `--to` 卻沒有 `--reply`／`--no-reply` → 擋，提示改用 `asn_send`。`--room` 不擋。
    - 本人簽章紅線（ASN#118）：寄信的 bash 命令、`asn_send` 的 `to`／`room`／`reply_to` 與組出的路徑出現 `as_person`、`x-asn-user`、`--person`、`ASN_USER…`、`user_token` 之類字樣一律擋。`asn_send` 的內文 `body` 是要寄的文字，不檢查（與 claude-mod 一致）。
@@ -40,7 +40,7 @@ pi install <ASN 原始碼>/plugins/pi
 
 ## 沒做
 
-- **未讀狀態與收信**：`recv` 只有 `--once`（拉到就 ack）與 `--watch`（長駐、ack），沒有「只看不 ack」的指令，輪詢會把信 ack 掉。等 asn-cli 的 `recv --peek`（ASN 主線在做）。
+- **未讀狀態與收信**：`recv` 只有 `--once`（拉到就 ack）與 `--watch`（長駐、ack），輪詢會把信 ack 掉；要只看不收用 `recv --peek`（不 ack、不改狀態）。
 - **共用核心**：#134／#135 約定的 `relay/harness-core/` 尚不存在；第一期若抽共用會動到 `plugins/claude-mod`，所以先**複製** `lib.ts` 的純函式到 `lib.mjs`（改成不需型別的 JS，方便 `node --test`），兩邊邏輯一致。harness-core 出來後再改成共用。
 
 ## 第二期（已實作）：互動中的 pi 變成名單上可收信的視窗
@@ -69,7 +69,7 @@ pi（模型）處理完 ──asn_send(to=回信位址, reply_to=信件編號)�
 - 從 ASN 的夥伴選單（電腦右鍵、手機「⋯」）按「改名」：橋寫控制檔 `{ op:'set_name', name }`，擴充在 pi 閒置時呼叫 `pi.setSessionName(name)`，再用 `pi.appendEntry('asn-name', { name })` 在對話檔記一筆「ASN 改過名」，馬上重寫登記檔。pi 正在工作時排隊，做完這一輪才改。
 - 登記名「最後一次改的為準」：ASN 改過名、而且之後沒有更新的 `session_info` → 用 ASN 給的；之後使用者又在 pi 裡 `/name` → 用 session 名；都沒改過 → 照上面的舊順序。重開 pi、接回同一段對話（`--resume`）後從對話檔找回，`ASN_PI_NAME` 還是舊的也一樣。
 - 名單帶 pi 的 session 編號，後台靠它認得是同一位改了名，不會多出一位新夥伴。
-- 登記檔的 `ext` 是擴充的功能版本（現在是 3；2 起收得下改名、3 起心跳帶內容用量）。沒有 `ext` 的舊擴充收不到改名：橋直接回「請更新 pi 的 ASN 擴充」，不寫請求；`ext` 小於 3 時名單上的個人訊息會提醒「ASN 的 pi 擴充較舊，請更新」（更新前用量欄會一直空著）。更新方法：重新執行下面的 `pi install`，再重開 pi。
+- 登記檔的 `ext` 是擴充的功能版本（現在是 5；2 起收得下改名、3 起心跳帶內容用量、5 起切換得了名稱裡有 `/` 或 `+` 的模型；4 留給還沒合併的思考強度，#6999）。沒有 `ext` 的舊擴充收不到改名：橋直接回「請更新 pi 的 ASN 擴充」，不寫請求；`ext` 小於 5 時切換這種名稱的模型也一樣；`ext` 小於 3 時名單上的個人訊息會提醒「ASN 的 pi 擴充較舊，請更新」（更新前用量欄會一直空著）。更新方法：重新執行下面的 `pi install`，再重開 pi。
 
 ### 使用者怎麼讓自己的 pi 載入
 

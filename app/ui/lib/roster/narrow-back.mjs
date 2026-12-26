@@ -11,7 +11,7 @@ const isChatState = s => s?.[KEY] === NARROW_CHAT
 const jumpOf = s => (isChatState(s) && s.jumpFrom && s.jumpTo ? { from: s.jumpFrom, to: s.jumpTo } : null)
 const isColumnRecord = s => !s?.asnNarrowSheet && (Boolean(s?.[KEY]) || s?.[NARROW_TAB_MARK] === true)
 
-export function createNarrowBack({ history, isNarrow, column, hasChat, showList, showChat, showChatOf = () => false, setSheet = () => {}, phone = () => false, releaseFourth = () => {} }) {
+export function createNarrowBack({ history, isNarrow, column, hasChat, showList, showChat, showChatOf = () => false, setSheet = () => {}, phone = () => false, releaseFourth = () => {}, under = () => 0 }) {
   const gate = createHistoryGate(history)
   let pushed = isChatState(history.state)
   let here = jumpOf(history.state)
@@ -71,7 +71,7 @@ export function createNarrowBack({ history, isNarrow, column, hasChat, showList,
   function enter() {
     if (gate.busy()) { void gate.whenSettled().then(enter); return }
     showChat()
-    if (isNarrow() && !pushed) { put({ [KEY]: NARROW_CHAT }); pushed = true; here = null }
+    if (isNarrow() && (!pushed || (history.state?.[KEY] && !isChatState(history.state)))) { put({ [KEY]: NARROW_CHAT }); pushed = true; here = null }
   }
 
   function jump(from, to) {
@@ -87,7 +87,8 @@ export function createNarrowBack({ history, isNarrow, column, hasChat, showList,
   function back() {
     if (gate.busy()) return
     if (!isNarrow() || !pushed) { showList(); return }
-    if (here) gate.go({ list: true }, -2)
+    const steps = (here ? 2 : 1) + under()
+    if (steps > 1) gate.go({ list: true }, -steps)
     else gate.back({ list: true })
   }
 

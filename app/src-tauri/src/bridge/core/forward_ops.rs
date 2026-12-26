@@ -26,16 +26,16 @@ impl Core {
             };
         }
         if self.is_respond(at) {
-            // worker 自己回答，不會回 SENT：不登記追蹤，交出去就算已轉交（各呼叫處接著呼叫 on_sent）
-            // 自動回信的名字來自設定 `cfg.respond`，worker 自己扮那個視窗，不是任何一個真的視窗，抬頭照原名寫
             let r = self.sink.say(forward_text(&self.parser.nonce, id, to, text));
             self.respond_open = self.respond_open || r.is_ok();
+            if r.is_ok() {
+                self.respond_keep(id, text);
+            }
             return r;
         }
-        // 核對轉交對象：第一行行尾一定要有這封的編號（hook 與 SENT 比對都只認行尾），先記下 {編號: 目標} 再送
         let text = super::forward_gate::ensure_head_id(text, id);
         if self.fwd_text.len() >= 400 {
-            self.fwd_text.clear(); // 只有送錯要重送時才用得到，爆量時整批丟掉也不影響正常轉交
+            self.fwd_text.clear();
         }
         self.fwd_text.insert(id.into(), (to.to_string(), text.clone()));
         let payload = self.register_forward(id, to, &text);

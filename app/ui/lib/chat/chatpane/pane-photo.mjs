@@ -9,8 +9,8 @@ import { pastedImage } from '../../photo/paste-image.mjs'
 import { usePanePending } from './pane-pending.mjs'
 import { createZoom, zoomStyle } from '../../photo/photo-zoom.mjs'
 import {
-  SAVED_OK_TEXT, TEXT, actionItems, actsMode, autoFetchOk, bigButtonText, createFetchQueue, fileCardHint, fileCardMode, gridCell, inlineBox, inlineState,
-  previewFileItems, remainText, revealOnlyItems, useGrid
+  SAVED_OK_TEXT, TEXT, actionItems, actsMode, autoFetchOk, bigButtonText, createFetchQueue, failTexts, fileCardHint, fileCardMode, gridCell, inlineBox, inlineState,
+  previewFileItems, remainText, revealOnlyItems, SHARE_FAILED, useGrid
 } from '../../photo/photo-inline.mjs'
 import { DOC_EMPTY, DOC_MAX_BYTES, DOC_TOO_BIG, docText, previewKind } from '../../photo/doc-preview.mjs'
 import { renderDocument } from '../markdown.mjs'
@@ -19,42 +19,58 @@ import { fetchLogLine, locate, navState, photoSeq, stepIndex, stepLogLine, swipe
 import { shotFileName } from '../../photo/shot.mjs'
 import { focusHold } from '../../core/dialog.mjs'
 import { clearAndFocus, focusCompose } from './focus.mjs'
+import { selfNameIn } from '../../mobile/mobile-rooms.mjs'
 import { DROP_TEXT } from '../file-drop.mjs'
 
-const { ref, onMounted, onBeforeUnmount, nextTick, reactive, computed, onUpdated, watch } = Vue
+const { getCurrentInstance, ref, onMounted, onBeforeUnmount, nextTick, reactive, computed, onUpdated, watch } = Vue
 const recentShown = shownPhotos
 
-export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen, msgsEl, composeEl, tell, untell, fid, termCompose, scrollDown, followTail }) {
+export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen, replying, msgsEl, composeEl, tell, untell, fid, termCompose, scrollDown, followTail }) {
     const fileEl = ref(null), photoBusy = ref(false)
     const failBar = (key, e, owner) => tell(key === 'save' ? 'save_failed' : 'photo_failed', { text: plainMessage(e) }, { friendId: owner })
     const openFailText = e => { console.info('[ASN] 附件打不開', rawMessage(e)); return plainChineseError(e, TEXT.openFail) }
     const withdrawFor = (owner, key) => { if (fid() === owner) untell(key === 'save' ? 'save_done' : 'photo_step') }
     const ATTACH_WAIT_MS = 180_000
-    const attachAndWait = (photo, caption) => new Promise(resolve => {
+    const self = getCurrentInstance()
+    const attachAndWait = (photo, caption, owner, left = []) => new Promise(resolve => {
       let over = false
       const done = r => { if (over) return; over = true; clearTimeout(t); resolve(r ?? { ok: true }) }
       const t = setTimeout(() => done({ ok: false, error: '等太久沒有結果，請看對話裡有沒有出現' }), ATTACH_WAIT_MS)
-      emit('attach', photo, caption, done)
+      t?.unref?.()
+      if (!self.isUnmounted) emit('attach', photo, caption, done, owner, left)
+      else if (self.vnode.props?.onAttach) void self.vnode.props.onAttach(photo, caption, done, owner)
+      else done({ ok: false, error: '對話已經關掉' })
     })
     const pending = usePanePending({ props, fid, attachAndWait, scrollDown, followTail, tell, untell, busy: photoBusy })
     const { pendingHere, pendAdd, pendDeliver, onPendAct, onPendNoPrev, onPendSize } = pending
+    function takeReply() {
+      const target = replying.value
+      replying.value = null
+      return target ? { target, sent: false } : null
+    }
+    function giveBackReply(reply, owner) {
+      if (reply && !reply.sent && !replying.value && fid() === owner) replying.value = reply.target
+    }
     async function sendFiles(files) {
       const list = [...(files ?? [])].filter(Boolean)
       if (!list.length || photoBusy.value) return
       photoBusy.value = true
       const owner = fid(), key = draftKey.value
+      const reply = takeReply()
       let caption = draft.value.trim()
       draft.value = ''; pickerOpen.value = false
       const ids = list.slice(0, PICK_MULTI_MAX).map(file => pendAdd(file, null))
       try {
         const r = await sendInOrder(list, async (file, i) => {
-          const res = await pendDeliver(ids[i], caption)
+          const res = await pendDeliver(ids[i], caption, reply)
           if (res?.ok !== false) caption = ''
           return res
-        }, (i, n) => { tell('photo_step', { text: queueStepText(i, n) }, { friendId: owner }) })
+        }, (i, n) => { if (!self.isUnmounted) tell('photo_step', { text: queueStepText(i, n) }, { friendId: owner }) })
         const summary = queueSummary(r)
-        if (summary) tell(r.failed.length ? 'photo_failed' : 'photo_done', { text: summary }, { friendId: owner, ...(allNoted(r) ? { record: false } : {}) })
+        if (self.isUnmounted) console.info('[ASN] 對話關掉以後，剩下的檔案都處理完了')
+        else if (summary) tell(r.failed.length ? 'photo_failed' : 'photo_done', { text: summary }, { friendId: owner, ...(allNoted(r) ? { record: false } : {}) })
         else withdrawFor(owner, 'photo')
+        if (caption && !drafts.read(key)) giveBackReply(reply, owner)
         if (caption && !drafts.read(key)) drafts.write(key, caption)
       } finally { photoBusy.value = false }
     }
@@ -91,7 +107,7 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
     async function pasteFromClipboard(owner) {
       try { const blob = await clipboardImage(); if (fid() === owner) openAnnot(blob, 'paste') } catch (e) { console.info('[ASN] 剪貼簿的圖片讀不到', String(e?.message ?? e)) }
     }
-    const shotOk = ref(false), annot = ref(null)
+    const shotOk = ref(false), annot = ref(null), annotEl = ref(null)
     const dropWhy = () => (props.friend?.isNotice === true ? DROP_TEXT.notice : termCompose.value ? DROP_TEXT.term : photoBusy.value ? DROP_TEXT.busy : '')
     function dropFiles(files) { if (!dropWhy()) void sendFiles(files) }
     function openAnnot(blob, from) {
@@ -113,8 +129,9 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       a.busy = true; a.msg = ''
       try {
         const photo = await imageFromBlob(blob, a.name)
-        const key = draftKey.value
-        void pendDeliver(pendAdd(blob, photo), caption).then(res => {
+        const key = draftKey.value, owner = fid(), reply = takeReply()
+        void pendDeliver(pendAdd(blob, photo), caption, reply).then(res => {
+          if (res?.ok === false && caption && !drafts.read(key)) giveBackReply(reply, owner)
           if (res?.ok === false && caption && !drafts.read(key)) drafts.write(key, caption)
         })
         if (caption) draft.value = ''
@@ -163,11 +180,11 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
     const revealSaved = viaSaved(id => props.photoApi.reveal(id))
     const openSaved = viaSaved(id => props.photoApi.open(id))
     const picTick = ref(0)
-    const jobs = reactive({}), forced = reactive({}), inView = reactive({})
+    const jobs = reactive({}), failWhy = reactive({}), forced = reactive({}), inView = reactive({})
     const photoLogNow = () => props.photoLog ?? props.log
     const attPhoto = id => { for (const m of photoLogNow()) for (const p of m?.photos ?? []) if (p?.id === id) return p; return null }
     const fetchQueue = createFetchQueue({
-      onChange(id, st) { if (st === 'queued' || st === 'loading' || st === 'failed') jobs[id] = st; else delete jobs[id] },
+      onChange(id, st, e) { if (st === 'failed') failWhy[id] = failTexts(e); else delete failWhy[id]; if (st === 'queued' || st === 'loading' || st === 'failed') jobs[id] = st; else delete jobs[id] },
     })
     async function loadInline(p) {
       const t0 = Date.now()
@@ -214,6 +231,7 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       return inlineState(p, { phone: props.phone, shown: recentShown.has(p.id), job: jobs[p.id], forced: !!forced[p.id], visible: !!inView[p.id] })
     }
     const picSrc = p => { void picTick.value; return recentShown.peek(p.id) || p.thumb || '' }
+    const picWhy = p => failWhy[p.id] ?? null
     const picBox = p => inlineBox(p, { phone: props.phone })
     const picActs = p => actsMode(picState(p))
     const picNote = p => remainText(p)
@@ -255,9 +273,8 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
     async function shareFile(p) {
       untell('save_done')
       const owner = fid()
-      try { await props.photoApi.share(p.id, p.name) } catch (e) { failBar('save', e, owner) }
+      try { await props.photoApi.share(p.id, p.name) } catch (e) { console.info('[ASN] 附件分享失敗', rawMessage(e)); failBar('save', plainChineseError(e, SHARE_FAILED), owner) }
     }
-    // 「儲存」「另存新檔」：目前只有一種存法（電腦跳「另存新檔」讓人選位置、手機存進「下載/ASN」），兩個都先走它；差異留給 #1912
     function actPhoto(p, key) {
       if (!props.photoApi) return
       if (key === 'share') return shareFile(p)
@@ -310,7 +327,7 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
         if (still()) viewer.value.msg = openFailText(e)
       }
     }
-    const whoOf = m => (m.k === 'me' ? plain(props.me.nick) : plain(m.who || props.friend.nick))
+    const whoOf = m => (m.k === 'me' ? plain(selfNameIn(props.friend, props.me)) : plain(m.who || props.friend.nick))
     const seqNow = () => photoSeq(photoLogNow(), { who: whoOf, now: Date.now() })
     function syncNav() {
       const v = viewer.value; if (!v) return
@@ -320,6 +337,7 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       v.n = st.n; v.total = st.total; v.who = seq[i].who; v.at = fmtDate(seq[i].t)
     }
     watch([() => photoLogNow(), () => photoLogNow().length], syncNav)
+    watch(() => askIds.value.join(), () => { void followTail() }, { flush: 'post' })
     async function stepViewer(dir, via = '箭頭') {
       const v = viewer.value; if (!v || v.doc) return
       const seq = seqNow(), i = locate(seq, v.id)
@@ -353,13 +371,19 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       } catch (e) { v.msg = openFailText(e) } finally { v.busy = false }
     }
     const holdViewer = focusHold()
-    const closeViewer = () => { viewer.value = null; zoomer.reset() }
-    watch(() => !!viewer.value, open => emit('viewer', open))
-    onBeforeUnmount(() => { if (viewer.value) emit('viewer', false) })
+    const overlayOpen = computed(() => !!viewer.value || !!annot.value)
+    function closeViewer() {
+      if (viewer.value) { viewer.value = null; zoomer.reset(); return }
+      if (!annot.value) return
+      annotEl.value?.cancel()
+      if (annot.value) emit('viewer', true)
+    }
+    watch(overlayOpen, open => emit('viewer', open))
+    onBeforeUnmount(() => { if (overlayOpen.value) emit('viewer', false) })
     return {
       fileEl, photoBusy, pickPhoto, camEl, openCamera, pickCamera, cameraMissed, cameraCancelled, onPaste, shotOk,
-      annot, startShot, annotDone, annotCancel, viewer, viewerHere, viewerOpen, zoom, zoomer, pvStyle, pvTall, onPvLoad, expired, revealSaved, openSaved,
-      wantInline, imgsOf, filesOf, picState, picSrc, picBox, picActs, picNote, picBig, gridCellPx, attItems, fileItems, fileHint,
+      annot, annotEl, startShot, annotDone, annotCancel, viewer, viewerHere, viewerOpen, zoom, zoomer, pvStyle, pvTall, onPvLoad, expired, revealSaved, openSaved,
+      wantInline, imgsOf, filesOf, picState, picSrc, picBox, picWhy, picActs, picNote, picBig, gridCellPx, attItems, fileItems, fileHint,
       actPhoto, openPhoto, stepViewer, swipeDown, swipeUp, swipeCancel, saveViewer, closeViewer, holdViewer, dropWhy, dropFiles,
       pendingHere, onPendAct, onPendNoPrev, onPendSize
     }
