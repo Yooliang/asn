@@ -219,7 +219,7 @@ export const GroupSheet = {
 
 export const ConfirmCards = {
   name: 'ConfirmCards',
-  components: { AsnButton },
+  components: { AsnButton, AsnStatus },
   props: { cards: { type: Array, default: () => [] }, busy: { type: Boolean, default: false } },
   emits: ['decide'],
   template: `
@@ -228,6 +228,7 @@ export const ConfirmCards = {
     <div class="gc-top"><b class="gc-kind">{{ c.kindLabel }}</b><span class="gc-st">{{ c.statusText }}</span></div>
     <p class="gc-sum">{{ c.summary }}</p>
     <div class="gc-who">請求的夥伴：{{ c.requester }}</div>
+    <asn-status v-if="c.error" kind="fail" :text="c.error"></asn-status>
     <div class="gc-act" v-if="c.canDecide">
       <asn-button :disabled="busy" @click="$emit('decide', c.id, false)">拒絕</asn-button>
       <asn-button level="primary" :disabled="busy" @click="$emit('decide', c.id, true)">同意</asn-button>

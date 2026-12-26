@@ -135,7 +135,7 @@ const app = createApp({
       pageNetwork,
       paneEl,
       openMember,
-      cards, roomUnread, roomRetry: () => emit('asn:cmd', { op: 'room-retry', id }),
+      cards, roomUnread, roomRetry: () => emit('asn:cmd', { op: 'room-retry', id }), actUnsent: (n, key) => emit('asn:cmd', { op: 'unsent', id, n, key }),
       groupMenu: op => emit('asn:cmd', { op: 'group-menu', id, what: op }),
       groupDecide: (cardId, approve) => emit('asn:cmd', { op: 'group-decide', id, cardId, approve }),
       skin, termViewApi, eventHub, callState, f, roster, me, chatBarApi, selfNode, loadOlder, log, look, friendAv, meAv, avatars, voice, photoApi, shotApi, usageApi, usageAccount, compactLimit, beingViewed, plain, nickWithDevice, ctl, RESIZE_DIRS, resizeFrom,

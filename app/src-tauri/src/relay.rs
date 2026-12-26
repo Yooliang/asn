@@ -170,6 +170,8 @@ mod presence_token_tests;
 #[cfg(test)]
 mod presence_kind_5653_tests;
 #[cfg(test)]
+mod send_again_7111_tests;
+#[cfg(test)]
 mod presence_state_tests;
 
 pub type CapsSource = std::sync::Arc<dyn Fn() -> Option<Value> + Send + Sync>;
