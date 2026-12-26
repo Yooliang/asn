@@ -30,8 +30,23 @@ pub async fn report(relay: &Relay, list: &[AccountInfo], codex: Option<&CodexLog
     r
 }
 
-/// 後台回應裡 `dropped`（被丟掉的帳號）有東西時的一行 log：只寫筆數與原因代碼，**不寫** email 或廠牌原文（#2510）。
-/// 原因代碼只收小寫英文字母與底線、最多 24 字，其餘一律記成 `other`（後台是外來資料，不信它）。沒有被丟的回 None。
+#[derive(Default, Debug)]
+pub struct OtherLogins {
+    pub codex: Option<CodexLogin>,
+    pub codex_windows: Vec<Value>,
+    pub grok: Vec<crate::grok_accounts::GrokAccount>,
+}
+
+pub fn other_logins(work_dir: &Path) -> OtherLogins {
+    other_logins_in(&crate::codex_accounts::codex_home(), crate::grok_accounts::report_list(), work_dir, crate::heartbeat::now_ms() as i64)
+}
+
+pub fn other_logins_in(codex_dir: &Path, grok: Vec<crate::grok_accounts::GrokAccount>, work_dir: &Path, now_ms: i64) -> OtherLogins {
+    let codex = crate::codex_accounts::current(codex_dir).ok().flatten();
+    let codex_windows = codex.as_ref().filter(|c| c.mode == "chatgpt").map(|c| crate::codex_quota::windows_for(work_dir, &c.email, now_ms)).unwrap_or_default();
+    OtherLogins { codex, codex_windows, grok }
+}
+
 pub fn dropped_line(resp: &Value) -> Option<String> {
     let n = resp["dropped"].as_array().map_or(0, |a| a.len());
     if n == 0 {
@@ -49,17 +64,54 @@ pub fn dropped_line(resp: &Value) -> Option<String> {
     Some(format!("帳號回報有 {n} 筆被後台略過（原因：{}），其餘照常收下", why.join("、")))
 }
 
-/// 定時回報：失敗也繼續，下一輪再試。紀錄在 tick 裡留
-pub async fn report_loop<F, Fut, T>(first: std::time::Duration, every: std::time::Duration, tick: F)
+pub async fn report_loop<F, Fut, T, C, Turned>(polls: crate::poll_pace::PollWatch, first: std::time::Duration, every: std::time::Duration, turned: C, tick: F)
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<T, String>>,
+    C: Fn() -> Turned,
+    Turned: std::future::Future<Output = bool>,
+{
+    report_loop_on(&crate::claude_login::WAKE, polls, first, every, turned, tick).await
+}
+
+#[cfg(test)]
+pub(crate) async fn report_loop_with<F, Fut, T>(wake: &tokio::sync::Notify, first: std::time::Duration, every: std::time::Duration, tick: F)
 where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = Result<T, String>>,
 {
-    report_loop_with(&crate::claude_login::WAKE, first, every, tick).await
+    report_loop_on(wake, crate::poll_pace::PollWatch::still(), first, every, || async { false }, tick).await
 }
 
-/// 同上，多一個「叫醒」：有人叫（例如登入的帳號換了）就立刻回報一次，不等 `every`（#1880）
-pub async fn report_loop_with<F, Fut, T>(wake: &tokio::sync::Notify, first: std::time::Duration, every: std::time::Duration, mut tick: F)
+pub(super) fn report_due(polls: &crate::poll_pace::PollWatch, every: std::time::Duration, sent: bool, since: std::time::Duration) -> bool {
+    !sent || since >= polls.every(crate::poll_pace::Poll::Mail, every)
+}
+
+pub(crate) async fn report_loop_on<F, Fut, T, C, Turned>(wake: &tokio::sync::Notify, mut polls: crate::poll_pace::PollWatch, first: std::time::Duration, every: std::time::Duration, turned: C, mut tick: F)
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<T, String>>,
+    C: Fn() -> Turned,
+    Turned: std::future::Future<Output = bool>,
+{
+    tokio::time::sleep(first).await;
+    loop {
+        let sent = tick().await.is_ok();
+        let at = Instant::now();
+        loop {
+            let nudged = tokio::select! {
+                _ = polls.refill() => true,
+                _ = wake.notified() => true,
+                _ = tokio::time::sleep(every) => false,
+            };
+            if nudged || report_due(&polls, every, sent, at.elapsed()) || turned().await {
+                break;
+            }
+        }
+    }
+}
+
+pub(crate) async fn report_loop_paced<F, Fut, T>(wake: &tokio::sync::Notify, first: std::time::Duration, every: std::time::Duration, mut polls: crate::poll_pace::PollWatch, mut tick: F)
 where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = Result<T, String>>,
@@ -68,7 +120,7 @@ where
     loop {
         let _ = tick().await;
         tokio::select! {
-            _ = tokio::time::sleep(every) => {}
+            _ = polls.due(crate::poll_pace::Poll::Command, every, std::time::Instant::now()) => {}
             _ = wake.notified() => {}
         }
     }

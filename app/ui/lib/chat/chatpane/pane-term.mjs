@@ -26,21 +26,25 @@ export function usePaneTerm({ props, emit, bar, tell, untell }) {
       const b = ev.target && ev.target.closest && ev.target.closest('.tool')
       if (b && !b.closest('.tool-group')) plusOpen.value = false
     }
-    // 點「＋」選單以外的任何地方就收起來；只在選單開著時才掛一個監聽，關了、換掉、元件卸載都會移除（不疊加）
-    function onOutsidePress(ev) {
-      const main = composeEl.value && composeEl.value.closest('.compose-main'), t = ev.target
-      if (main && t && t.closest && main.contains(t) && (t.closest('.mc-plus') || t.closest('.toolbar'))) return
-      plusOpen.value = false
+    const inCompose = t => Boolean(composeEl.value?.closest('.compose-main')?.contains(t))
+    function shutOn(open, type, hit) {
+      const on = ev => { if (hit(ev)) open.value = false }
+      const off = () => document.removeEventListener(type, on, true)
+      watch(open, v => { off(); if (v) document.addEventListener(type, on, true) })
+      onBeforeUnmount(off)
     }
-    watch(plusOpen, on => {
-      document.removeEventListener('pointerdown', onOutsidePress, true)
-      if (on) document.addEventListener('pointerdown', onOutsidePress, true)
+    shutOn(plusOpen, 'pointerdown', ({ target: t }) => !(inCompose(t) && t.closest?.('.mc-plus, .toolbar')))
+    watch(plusOpen, v => { if (!v) pickerOpen.value = false }, { flush: 'sync' })
+    shutOn(pickerOpen, 'pointerdown', ({ target: t }) => !inCompose(t))
+    shutOn(pickerOpen, 'keydown', ev => {
+      if (ev.key !== 'Escape' || ev.isComposing) return false
+      ev.preventDefault()
+      ev.stopPropagation()
+      if (document.activeElement?.closest('.picker')) composeEl.value?.focus()
+      return true
     })
-    onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutsidePress, true))
-    const replying = ref(null)   // 正在回覆的那一則：{ author, excerpt, seq, index, mention }
+    const replying = ref(null)
     const msgsEl = ref(null), composeEl = ref(null)
-    // 夥伴操作的進度與結果（#2177）：直接顯示在最下面那條狀態列（取代「上次接收訊息」），不另外多一條。
-    // 電腦版由功能列回報（barNote，記著是哪位夥伴的，換對象就不認）；手機由 opNote 給
     const barNote = ref(null)
     const onOpNote = n => { barNote.value = n }
     let reprobeTerm = () => {}

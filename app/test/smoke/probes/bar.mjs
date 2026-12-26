@@ -61,6 +61,8 @@ export const barProbeSource = ({ bar, badge, taskItems, header, wake, manageMenu
           if (!rows.length) return { ok: false, why: '「管理」選單打不開或是空的' };
           if (wantMenu.note && !notes.includes(wantMenu.note)) return { ok: false, why: '「管理」選單的說明不符：' + all };
           const wrong = [...(wantMenu.on ?? []).map(t => [t, false]), ...(wantMenu.off ?? []).map(t => [t, true])].filter(([t, off]) => !rows.some(r => r[0] === t && r[1] === off));
+          const extra = (wantMenu.gone ?? []).filter(t => rows.some(r => r[0] === t));
+          if (extra.length) return { ok: false, why: '「管理」選單不該列出：' + extra.join('、') + '（實際：' + all + '）' };
           if (wrong.length) return { ok: false, why: '「管理」選單這幾項的可按狀態不符：' + wrong.map(([t, off]) => t + '應' + (off ? '反灰' : '可按')).join('、') + '（實際：' + all + '）' };
         }
         if (wantItems) {

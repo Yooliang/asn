@@ -23,7 +23,7 @@
   <i class="rz" v-for="d in RESIZE_DIRS" :key="d" :class="'rz-' + d" @mousedown.left.prevent="resizeFrom(d)"></i>
   <header class="titlebar" data-tauri-drag-region>
     <span class="t-icon"></span>
-    <span class="t-text">{{ f ? plain(f.nick) + ' - 對話' : '對話' }}</span>
+    <span class="t-text">{{ f ? plain(nickWithDevice(f)) + ' - 對話' : '對話' }}</span>
     <span class="t-btns">
       <button class="tb" @click="ctl('min')" aria-label="最小化" title="最小化"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><rect x="2" y="8" width="8" height="2" rx=".5" fill="currentColor"/></svg></button>
       <button class="tb" @click="ctl('max')" aria-label="最大化" title="最大化"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><rect x="1.75" y="1.75" width="8.5" height="8.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="1.75" y="1.75" width="8.5" height="2.2" fill="currentColor"/></svg></button>
@@ -31,7 +31,8 @@
     </span>
   </header>
   <asn-banner-host></asn-banner-host>
-  <chat-pane :open-member="openMember" :screen="paneScreen" :network="pageNetwork" ref="paneEl" :friend="f" :me="me" :log="log" :friend-av="friendAv" :me-av="meAv" :event-hub="eventHub" :skin="skin" :dp-mode="look.dpMode" :bubble="look.bubble" :toolbar="look.toolbar" :dp-collapsed="look.collapsed" :photo-api="photoApi" :shot-api="shotApi" :usage-api="usageApi" :usage-account="usageAccount" :compact-limit="compactLimit" :being-viewed="beingViewed" @viewed-stop="viewedStop" :voice="voice" :hint-names="roster" :agent-api="chatBarApi" :self-node="selfNode" :term-view-api="termViewApi" :load-older="loadOlder" :room-cards="cards" :group-menu="true" @group-menu="groupMenu" @group-decide="groupDecide" @send="send" @nudge="nudge" @bar-record="barRecord" @attach="attach" @toggle-dp="toggleDp" @call-state="callState" :ask-box="askBox" :ask-body="askBody" @ask-open="openAskTerm"></chat-pane>
+  <asn-drop-hint :st="fileDrop"></asn-drop-hint>
+  <chat-pane :open-member="openMember" :screen="paneScreen" :network="pageNetwork" ref="paneEl" :friend="f" :gone="gone" :me="me" :log="log" :friend-av="friendAv" :me-av="meAv" :avatars="avatars" :event-hub="eventHub" :skin="skin" :dp-mode="look.dpMode" :bubble="look.bubble" :toolbar="look.toolbar" :dp-collapsed="look.collapsed" :photo-api="photoApi" :shot-api="shotApi" :usage-api="usageApi" :usage-account="usageAccount" :compact-limit="compactLimit" :being-viewed="beingViewed" @viewed-stop="viewedStop" :voice="voice" :hint-names="roster" :agent-api="chatBarApi" :self-node="selfNode" :term-view-api="termViewApi" :load-older="loadOlder" :room-cards="cards" :room-unread="roomUnread" @room-retry="roomRetry" @unsent="actUnsent" :group-menu="true" @group-menu="groupMenu" @group-decide="groupDecide" :room-card="roomCard" @group-card-submit="cardSubmit" @group-card-skip="cardSkip" @send="send" @nudge="nudge" @bar-record="barRecord" @attach="attach" @toggle-dp="toggleDp" @call-state="callState" :ask-box="askBox" :ask-body="askBody" @ask-open="openAskTerm"></chat-pane>
 </div>
 <script src="../../vendor/vue.global.prod.js"></script>
 <script type="module" src="chat.js"></script>

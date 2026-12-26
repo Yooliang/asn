@@ -119,8 +119,20 @@ test('#5998 遠端控制與權限框：進階設定 Claude 與安全性頁兩處
     const pick = m => m.emitted('act').filter(([op]) => op === 'launch-remote-control' || op === 'bridge-perm-phone')
     assert.deepEqual(pick(adv), [['launch-remote-control', false], ['bridge-perm-phone', false]])
     assert.deepEqual(pick(sec), pick(adv))
-    assert.ok(textOf(adv).includes(SECURITY_TEXT.remoteControlNote) && textOf(adv).includes(SECURITY_TEXT.permPhoneNote), '進階設定原位的說明照舊')
+    assert.ok(!textOf(adv).includes(SECURITY_TEXT.remoteControlNote) && !textOf(adv).includes(SECURITY_TEXT.permPhoneNote), '長說明收進說明鈕（#6337）')
+    for (const label of [SECURITY_TEXT.permPhone, SECURITY_TEXT.remoteControl]) {
+      await adv.trigger(adv.findAll('button.asn-help').find(b => b.getAttribute('aria-label') === label + '說明'), 'click')
+    }
+    assert.ok(textOf(adv).includes(SECURITY_TEXT.remoteControlNote) && textOf(adv).includes(SECURITY_TEXT.permPhoneNote), '點說明鈕看得到講全的說明（#2439）')
   } finally { adv.unmount(); sec.unmount() }
+})
+
+test('#7227 設備詳情頁的「信任」：切換失敗在開關下面說原因，別台的不顯示', () => {
+  for (const [node, want] of [['P1', '操作沒有成功，請稍後再試。'], ['P2', undefined]]) {
+    const m = mountComponent(AsnDeviceDesk, { dev: PHONE, known: { id: 'P1', loginOk: false }, knownSt: { busy: false, loginFail: { id: node, text: '操作沒有成功，請稍後再試。' } } })
+    assert.equal(m.find('.asn-status')?.textContent.trim(), want)
+    m.unmount()
+  }
 })
 
 test('#5998 切換帳號與手機替這台登入：設備頁與安全性頁兩處都在、按了送同一個指令與同樣的值', async () => {

@@ -17,6 +17,7 @@ export type StatusDoc = {
   turnId: string
   plugin: string
   model?: string
+  effort?: Effort
   context?: { used: number; limit: number; percent: number }
   ctxAt?: number
   control?: ControlResult
@@ -176,6 +177,15 @@ function toItems(entries: readonly Entry[]): TaskItem[] {
   return out
 }
 
+export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+export type Effort = (typeof EFFORT_LEVELS)[number]
+export function effortOf(v: unknown): Effort | undefined {
+  return EFFORT_LEVELS.find(l => l === v)
+}
+export function effortSaid(text: unknown): Effort | undefined {
+  return typeof text === 'string' ? effortOf(/set effort level to ([a-z]+)/i.exec(text)?.[1]?.toLowerCase()) : undefined
+}
+
 export function statusPath(home: string, sessionId: string): string {
   return `${home.replace(/[\\/]+$/, '')}/.asn/status/${sessionId}.json`
 }
@@ -183,7 +193,7 @@ export function statusPath(home: string, sessionId: string): string {
 export function buildStatus(
   p: { sessionId: string; state: WinState; detail?: string; turnId?: string; version?: string },
   now: number,
-  extra: { model?: string; context?: ContextUsage; contextAt?: number; control?: ControlResult; segment?: SegmentResult; tasks?: TaskItem[]; prompt?: QuestionPrompt; waitingTool?: string } = {},
+  extra: { model?: string; effort?: Effort; context?: ContextUsage; contextAt?: number; control?: ControlResult; segment?: SegmentResult; tasks?: TaskItem[]; prompt?: QuestionPrompt; waitingTool?: string } = {},
 ): StatusDoc {
   return {
     sessionId: p.sessionId,
@@ -193,6 +203,7 @@ export function buildStatus(
     turnId: p.turnId ?? '',
     plugin: `asn@${p.version || 'unknown'}`,
     ...(extra.model ? { model: extra.model } : {}),
+    ...(extra.effort ? { effort: extra.effort } : {}),
     ...(extra.context ? { context: extra.context, ctxAt: extra.contextAt ?? now } : {}),
     ...(extra.control ? { control: extra.control } : {}),
     ...(extra.segment ? { segment: extra.segment } : {}),
@@ -301,6 +312,7 @@ export function createStatus(clock: () => number = Date.now) {
   let ended: string | undefined
   let control: ControlResult | undefined
   let segment: SegmentResult | undefined
+  let effort: { level: Effort; model: string } | undefined
   let last: { state: WinState; detail: string; tasks?: TaskItem[]; prompt?: QuestionPrompt; waitingTool?: string } = { state: 'idle', detail: '' }
   let kept: { path: string; doc: StatusDoc } | undefined
 
@@ -320,7 +332,7 @@ export function createStatus(clock: () => number = Date.now) {
         const model = await Promise.resolve().then(() => io.model?.()).then(m => (typeof m === 'string' ? m : ''), () => '')
         const readAt = clock()
         const context = await Promise.resolve().then(() => io.usage?.()).then(contextOf, () => undefined)
-        const doc = buildStatus({ sessionId: sid, state, detail, turnId, version }, clock(), { model, context, contextAt: readAt, control, segment, tasks, prompt, waitingTool })
+        const doc = buildStatus({ sessionId: sid, state, detail, turnId, version }, clock(), { model, effort: effort?.model === model ? effort.level : undefined, context, contextAt: readAt, control, segment, tasks, prompt, waitingTool })
         const path = statusPath(home, sid)
         await io.write(path, JSON.stringify(doc))
         kept = { path, doc }
@@ -342,10 +354,17 @@ export function createStatus(clock: () => number = Date.now) {
 
   return {
     write,
-    // 控制檔執行完：記下結果並用目前的狀態重寫一次（其餘欄位照舊）
+    inTurn: () => last.state === 'busy' || last.state === 'waiting_user',
     setControl(io: Io, r: ControlResult): Promise<unknown> {
       control = r
       return write(io, last.state, last.detail, last.tasks, last.prompt, last.waitingTool)
+    },
+    async setEffort(io: Io, level: Effort | undefined): Promise<void> {
+      if (!level) return
+      const model = await Promise.resolve().then(() => io.model?.()).then(m => (typeof m === 'string' ? m : ''), () => '')
+      if (effort?.level === level && effort.model === model) return
+      effort = { level, model }
+      await write(io, last.state, last.detail, last.tasks, last.prompt, last.waitingTool)
     },
     setSegment(io: Io, r: { id?: string; ok: boolean; detail: string }): Promise<unknown> {
       segment = { ...(r.id ? { id: r.id } : {}), ok: r.ok, detail: clip(r.detail.replace(/\s+/g, ' ').trim(), 200), at: clock() }

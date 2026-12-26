@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { CONTROL_MAX_AGE_MS, controlPath, createControl, parseControl, SUBMIT_MAX_BYTES, validSessionId, type ControlIo } from './control'
+import { CONTROL_MAX_AGE_MS, controlPath, createControl, parseControl, REPLY_LOOKS, SUBMIT_MAX_BYTES, validSessionId, type ControlIo } from './control'
 import { trackFromText } from './lib'
 import { contextOf, createStatus } from './status'
 
@@ -186,10 +186,10 @@ test('指令執行失敗：ok:false，detail 不超過 200 字', async () => {
 
 test('狀態檔保留舊欄位、加上 control；之後的狀態更新仍保留 control', async () => {
   const r = rig({ control: req(), model: 'claude-opus-5', usage: { context: { tokens: 1000, window: 200000, percent: 1 } } })
-  await r.st.write(r.io, 'busy', '做事中')
+  await r.st.write(r.io, 'background', '做事中')
   await r.ctl.poll(r.io)
   expect(r.last()).toMatchObject({
-    sessionId: SID, state: 'busy', detail: '做事中', plugin: 'asn@9.8.7', model: 'claude-opus-5',
+    sessionId: SID, state: 'background', detail: '做事中', plugin: 'asn@9.8.7', model: 'claude-opus-5',
     context: { used: 1000, limit: 200000, percent: 1 }, control: { id: 'r1', ok: true },
   })
   expect(typeof r.last().at).toBe('number')
@@ -219,6 +219,99 @@ test('command：執行任意 / 指令，detail 放輸出文字（保留換行、
   const quiet = rig({ control: cmd({ command: 'compact' }) })
   await quiet.ctl.poll(quiet.io)
   expect(quiet.last()).toMatchObject({ control: { ok: true, detail: '已執行 /compact' } })
+})
+
+test('command：視窗沒有這個指令，用中文說，不帶英文原文；別的失敗照舊帶原因', async () => {
+  const none = rig({ control: cmd({ command: 'nope' }) })
+  none.io.run = async () => { throw new Error('asn: $.command.run: no command named /nope in this session') }
+  await none.ctl.poll(none.io)
+  expect(none.last().control).toEqual({ id: 'c1', ok: false, detail: '這個視窗沒有 /nope 這個指令' })
+  const other = rig({ control: cmd({ command: 'nope' }) })
+  other.io.run = async () => { throw new Error('連不到') }
+  await other.ctl.poll(other.io)
+  expect(other.last().control).toEqual({ id: 'c1', ok: false, detail: '執行失敗：連不到' })
+})
+
+test('command：/model 換成了但 Claude 沒回文字，寫出換成哪個模型', async () => {
+  let now = 'claude-opus-5'
+  const r = rig({ control: cmd({ command: 'model', args: 'haiku' }) })
+  r.io.model = async () => now
+  r.io.run = async () => { now = 'claude-haiku-5'; return {} }
+  await r.ctl.poll(r.io)
+  expect(r.last().control).toEqual({ id: 'c1', ok: true, detail: '已切換模型為 claude-haiku-5' })
+})
+
+const out = (text: string) => `<local-command-stdout>${text}</local-command-stdout>`
+const EFFORT = out('Set effort level to high (saved as your default for new sessions): Comprehensive')
+const typed = (command: string, args = '') => `<command-name>/${command}</command-name>\n            <command-message>${command}</command-message>\n            <command-args>${args}</command-args>`
+const slash = (control: string, reply: string, o: { result?: unknown; late?: boolean; model?: () => string } = {}) => {
+  const r = rig({ control })
+  let looks = 0
+  if (o.model) r.io.model = async () => o.model!()
+  r.io.run = async (command, args) => {
+    r.ctl.heard(typed(command, args))
+    if (!o.late) r.ctl.heard(reply)
+    return o.result ?? {}
+  }
+  r.io.pause = async () => {
+    if (++looks === 2 && o.late) r.ctl.heard(reply)
+  }
+  return { ...r, looks: () => looks }
+}
+
+test('#7884 command：回來是空的，拿 Claude 另外寫進對話的回話；晚一點才寫也等得到', async () => {
+  for (const late of [false, true]) {
+    const r = slash(cmd({ command: 'effort', args: 'high' }), EFFORT, { late })
+    await r.ctl.poll(r.io)
+    expect(r.last().control).toEqual({ id: 'c1', ok: true, detail: 'Set effort level to high (saved as your default for new sessions): Comprehensive' })
+  }
+})
+
+test('#7884 command：/context 拿給 AI 看的那份；回來有文字就不等、不換', async () => {
+  const ctx = slash(cmd({ command: 'context' }), '<local-command-stdout>\u001b[1mContext usage\u001b[22m ⛀ ⛀</local-command-stdout>', { result: { context: ['## Context Usage', '2.3k / 400k'] } })
+  await ctx.ctl.poll(ctx.io)
+  expect(ctx.last().control).toEqual({ id: 'c1', ok: true, detail: '## Context Usage\n\n2.3k / 400k' })
+  const own = slash(cmd(), '<local-command-stdout>別的</local-command-stdout>', { result: { text: 'Not enough messages to compact.' } })
+  await own.ctl.poll(own.io)
+  expect(own.last().control).toEqual({ id: 'c1', ok: true, detail: 'Not enough messages to compact.' })
+  expect(own.looks()).toBe(0)
+})
+
+test('#7884 command：什麼都沒回，等幾次就算了，照舊寫已執行', async () => {
+  const r = slash(cmd(), '')
+  await r.ctl.poll(r.io)
+  expect(r.last().control).toEqual({ id: 'c1', ok: true, detail: '已執行 /status' })
+  expect(r.looks()).toBe(REPLY_LOOKS)
+})
+
+test('#7884 切換模型沒成，帶上 Claude 說的原因；改名、換成功照舊寫中文', async () => {
+  const why = '<local-command-stdout>Unable to validate model: no access</local-command-stdout>'
+  for (const control of [req({ op: 'model', arg: 'haiku' }), cmd({ command: 'model', args: 'haiku' })]) {
+    const r = slash(control, why, { model: () => 'claude-opus-5' })
+    await r.ctl.poll(r.io)
+    expect(r.last().control).toMatchObject({ ok: false, detail: '沒有切換模型：Unable to validate model: no access' })
+  }
+  const named = slash(req(), out('Session renamed to: 新名字'), { result: { context: ['<system-reminder>\nThe user named this session\n</system-reminder>'] } })
+  await named.ctl.poll(named.io)
+  expect(named.last().control).toEqual({ id: 'r1', ok: true, detail: '已改名為「新名字」' })
+  let now = 'claude-opus-5'
+  const done = slash(cmd({ command: 'model', args: 'haiku' }), '<local-command-stdout>Set model to Haiku 5</local-command-stdout>', { model: () => now })
+  const run = done.io.run
+  done.io.run = async (c, a) => { now = 'claude-haiku-5'; return run(c, a) }
+  await done.ctl.poll(done.io)
+  expect(done.last().control).toEqual({ id: 'c1', ok: true, detail: '已切換模型為 claude-haiku-5' })
+})
+
+test('#7884 本人在視窗裡自己打的指令，回話不會被當成遠端那一筆的', async () => {
+  const r = rig({ control: cmd() })
+  r.io.pause = async () => undefined
+  r.io.run = async (command) => {
+    for (const row of [out('前一個指令的'), typed('effort', 'low'), out('本人自己打的'), typed(command)]) r.ctl.heard(row)
+    return {}
+  }
+  r.ctl.heard(out('更早的'))
+  await r.ctl.poll(r.io)
+  expect(r.last().control).toEqual({ id: 'c1', ok: true, detail: '已執行 /status' })
 })
 
 test('command：指令被拒（未知指令）→ ok:false 帶原因', async () => {
@@ -251,41 +344,83 @@ test('command：過期與重複 id 規則沿用', async () => {
   expect(r.runs.length).toBe(1)
 })
 
-// 模擬引擎：$.command.run 排到閒置才跑，真正執行前會經過外掛的 command.run hook（gate）
-const queued = (r: ReturnType<typeof rig>, before: () => void, after: () => void = () => undefined) => {
+const queued = (r: ReturnType<typeof rig>, after: () => void = () => undefined) => {
   const ran: string[] = []
-  r.io.run = async (command: string, args: string) => {
-    before()
-    if (!(await r.ctl.gate(r.io, { command, args, origin: { kind: 'plugin' } }))) return { text: '沒有執行' }
+  r.io.run = async (command: string) => {
     ran.push(command)
     after()
     return { text: '輸出' }
   }
   return ran
 }
+const holding = (first: string, now?: () => number) => {
+  let file: string | undefined = first
+  const r = rig({ control: () => { if (file === undefined) throw new Error('ENOENT'); return file }, clock: now })
+  return { ...r, ran: queued(r), put: (text: string | undefined) => { file = text } }
+}
 
-test('執行前控制檔已被橋刪掉：不執行、不寫結果', async () => {
-  let file: string | undefined = cmd()
-  const r = rig({ control: () => { if (file === undefined) throw new Error('ENOENT'); return file } })
-  const ran = queued(r, () => { file = undefined })
+test('#7894 夥伴正忙：先不交給 Claude，忙完、請求還在才執行；等超過 2 分鐘也算數', async () => {
+  let now = NOW
+  const r = holding(cmd(), () => now)
+  for (const state of ['busy', 'waiting_user'] as const) {
+    await r.st.write(r.io, state, '')
+    await r.ctl.poll(r.io)
+    now += CONTROL_MAX_AGE_MS
+    await r.ctl.poll(r.io)
+    expect(r.ran).toEqual([])
+  }
+  await r.st.write(r.io, 'idle', '')
   await r.ctl.poll(r.io)
-  expect(ran).toEqual([])
-  expect(r.writes).toEqual([])
+  await r.ctl.poll(r.io)
+  expect(r.ran).toEqual(['status'])
+  expect(r.last()).toMatchObject({ control: { id: 'c1', ok: true, detail: '輸出' } })
 })
 
-test('執行前控制檔換成別的 id：不執行、不寫結果', async () => {
-  let file = cmd()
-  const r = rig({ control: () => file })
-  const ran = queued(r, () => { file = cmd({ id: 'c2' }) })
+test('#7894 等夥伴忙完的時候橋不等了：忙完也不執行、不寫結果；換成新的請求只跑新的', async () => {
+  const gone = holding(cmd())
+  await gone.st.write(gone.io, 'busy', '')
+  await gone.ctl.poll(gone.io)
+  gone.put(undefined)
+  await gone.st.write(gone.io, 'idle', '')
+  await gone.ctl.poll(gone.io)
+  expect(gone.ran).toEqual([])
+  expect(gone.last().control).toBeUndefined()
+  const next = holding(cmd())
+  await next.st.write(next.io, 'busy', '')
+  await next.ctl.poll(next.io)
+  next.put(cmd({ id: 'c2', command: 'context' }))
+  await next.st.write(next.io, 'idle', '')
+  await next.ctl.poll(next.io)
+  expect(next.ran).toEqual(['context'])
+})
+
+test('#7894 橋收掉以後又寫回同一份舊請求：照 2 分鐘的規則忽略', async () => {
+  let now = NOW
+  const r = holding(cmd(), () => now)
+  await r.st.write(r.io, 'busy', '')
   await r.ctl.poll(r.io)
-  expect(ran).toEqual([])
-  expect(r.writes.filter(w => (w.control as { id?: string } | undefined)?.id === 'c1')).toEqual([])
+  r.put(undefined)
+  await r.ctl.poll(r.io)
+  r.put(cmd())
+  now += CONTROL_MAX_AGE_MS
+  await r.st.write(r.io, 'idle', '')
+  await r.ctl.poll(r.io)
+  expect(r.ran).toEqual([])
+})
+
+test('#7894 指令在等的時候，本人的信照樣馬上送進去', async () => {
+  const r = holding(cmd())
+  await r.st.write(r.io, 'busy', '')
+  await r.ctl.poll(r.io)
+  r.put(JSON.stringify({ id: 's1', op: 'submit', text: '先看這個', at: NOW }))
+  await r.ctl.poll(r.io)
+  expect(r.submits).toEqual(['先看這個'])
 })
 
 test('執行中橋放棄（跑完控制檔已不在）：照樣寫結果，detail 開頭加註', async () => {
   let file: string | undefined = req()
   const r = rig({ control: () => { if (file === undefined) throw new Error('ENOENT'); return file } })
-  const ran = queued(r, () => undefined, () => { file = undefined })
+  const ran = queued(r, () => { file = undefined })
   await r.ctl.poll(r.io)
   expect(ran).toEqual(['rename'])
   const c = r.last().control as { id: string; ok: boolean; detail: string }
@@ -296,7 +431,7 @@ test('執行中橋放棄（跑完控制檔已不在）：照樣寫結果，detai
 test('切換模型跑完橋已放棄、模型讀不到：ok:false，無法確認有沒有切換，原文寫進 log', async () => {
   let file: string | undefined = req({ id: 'm3', op: 'model', arg: 'haiku' })
   const r = rig({ control: () => { if (file === undefined) throw new Error('ENOENT'); return file } })
-  const ran = queued(r, () => undefined, () => { file = undefined })
+  const ran = queued(r, () => { file = undefined })
   await r.ctl.poll(r.io)
   expect(ran).toEqual(['model'])
   expect(r.last()).toMatchObject({ control: { id: 'm3', ok: false, detail: '（橋已放棄等待）無法確認有沒有切換模型' } })
@@ -306,44 +441,23 @@ test('切換模型跑完橋已放棄、模型讀不到：ok:false，無法確認
 test('切換模型跑完橋已放棄、前後比對得出真結果：照真結果寫，不一律記失敗', async () => {
   let file: string | undefined = req({ id: 'm7', op: 'model', arg: 'haiku' })
   const yes = rig({ control: () => { if (file === undefined) throw new Error('ENOENT'); return file }, models: ['claude-sonnet-5-5', 'claude-haiku-5-5'] })
-  queued(yes, () => undefined, () => { file = undefined })
+  queued(yes, () => { file = undefined })
   await yes.ctl.poll(yes.io)
   expect(yes.last()).toMatchObject({ control: { id: 'm7', ok: true } })
   expect((yes.last().control as { detail: string }).detail.startsWith('（橋已放棄等待）已切換模型為 haiku')).toBe(true)
   file = req({ id: 'm8', op: 'model', arg: 'haiku' })
   const no = rig({ control: () => { if (file === undefined) throw new Error('ENOENT'); return file }, models: ['claude-sonnet-5-5', 'claude-sonnet-5-5'] })
-  queued(no, () => undefined, () => { file = undefined })
+  queued(no, () => { file = undefined })
   await no.ctl.poll(no.io)
   expect(no.last()).toMatchObject({ control: { id: 'm8', ok: false, detail: '（橋已放棄等待）沒有切換模型：輸出' } })
 })
 
 test('控制檔還在：正常執行，detail 不加註', async () => {
   const r = rig({ control: cmd() })
-  const ran = queued(r, () => undefined)
+  const ran = queued(r)
   await r.ctl.poll(r.io)
   expect(ran).toEqual(['status'])
   expect(r.last()).toMatchObject({ control: { id: 'c1', ok: true, detail: '輸出' } })
-})
-
-test('gate 只管自己排的那一筆：使用者自己打的、別的指令、沒有排隊中的一律放行', async () => {
-  const r = rig({ control: () => { throw new Error('ENOENT') } })
-  // 沒有排隊中的：控制檔不在也放行
-  expect(await r.ctl.gate(r.io, { command: 'status', args: '', origin: { kind: 'plugin' } })).toBe(true)
-  const c = rig({ control: cmd() })
-  let inner: boolean[] = []
-  c.io.run = async (command: string, args: string) => {
-    // 排隊中但控制檔已不在：只有「外掛來源＋同指令同參數」會被擋
-    c.io.read = async () => { throw new Error('ENOENT') }
-    inner = [
-      await c.ctl.gate(c.io, { command, args, origin: { kind: 'composer' } }),
-      await c.ctl.gate(c.io, { command: 'other', args, origin: { kind: 'plugin' } }),
-      await c.ctl.gate(c.io, { command, args: 'x', origin: { kind: 'plugin' } }),
-      await c.ctl.gate(c.io, { command, args, origin: { kind: 'plugin' } }),
-    ]
-    return { text: '' }
-  }
-  await c.ctl.poll(c.io)
-  expect(inner).toEqual([true, true, true, false])
 })
 
 const sub = (extra: Doc = {}) => JSON.stringify({ id: 's1', op: 'submit', text: '嗨', at: NOW - 1000, ...extra })

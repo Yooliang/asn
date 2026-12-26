@@ -80,21 +80,19 @@ test('每個廠牌「開在別台」實際送出的內容（buildLaunchRequest�
   assert.ok(!launchVendorCards({ ...launcher, profiles: [...launcher.profiles, { id: 'codex' }] }).some(c => c.id === 'codex'))
 })
 
-test('廠牌卡標示的判斷規則：尚未安裝 ＞ 尚未登入 ＞ 無終端畫面；只有尚未安裝反灰不能選，尚未登入只標字樣、照樣能選；自訂設定不加標示', () => {
-  assert.deepEqual(BADGE_TEXT, { missing: '尚未安裝', loggedOut: '尚未登入', noTerm: '無終端畫面' })
+test('廠牌卡標示的判斷規則：尚未安裝 ＞ 尚未登入 ＞ 開法（終端畫面／無終端畫面）；只有尚未安裝反灰不能選，尚未登入只標字樣、照樣能選；自訂設定不加標示', () => {
+  assert.deepEqual(BADGE_TEXT, { missing: '尚未安裝', loggedOut: '尚未登入', noTerm: '無終端畫面', term: '終端畫面' })
   const gemini = { ...cat('gemini'), installed: true }, grok = { ...cat('grok'), installed: true }
   assert.deepEqual(launchBadge(gemini), { text: '無終端畫面', disabled: false, kind: 'noTerm' })
   assert.deepEqual(launchBadge(grok), { text: '無終端畫面', disabled: false, kind: 'noTerm' })
-  assert.deepEqual(launchBadge({ ...cat('claude'), installed: true }), { text: '', disabled: false, kind: '' })
-  assert.deepEqual(launchBadge({ ...cat('codex'), installed: true }), { text: '', disabled: false, kind: '' })
-  // 優先序
+  assert.deepEqual(launchBadge({ ...cat('claude'), installed: true }), { text: '終端畫面', disabled: false, kind: 'term' })
+  assert.deepEqual(launchBadge({ ...cat('codex'), installed: true }), { text: '終端畫面', disabled: false, kind: 'term' })
   assert.deepEqual(launchBadge({ ...grok, installed: false }, { loggedOut: true }), { text: '尚未安裝', disabled: true, kind: 'missing' }, '沒裝＞沒登入')
   assert.deepEqual(launchBadge({ ...grok, installed: false }), { text: '尚未安裝', disabled: true, kind: 'missing' }, '沒裝＞無終端畫面')
   assert.deepEqual(launchBadge(grok, { loggedOut: true }), { text: '尚未登入', disabled: false, kind: 'loggedOut' }, '沒登入＞無終端畫面；只標字、不反灰（偵測可能是快取）')
-  // 自訂設定（沒有 channels）：不加標示，背景的也不標
-  assert.deepEqual(launchBadge({ id: 'my', mode: 'background', installed: true }), { text: '', disabled: false, kind: '' })
+  assert.deepEqual(launchBadge({ id: 'my', mode: 'background', installed: true }), { text: '', disabled: false, kind: '' }, '自訂設定（沒有 channels）不加標示，背景的也不標')
   const cards = vendorCards([{ ...cat('claude'), installed: true }, { ...grok, installed: false }, { ...cat('codex'), installed: true }], { loggedOut: { codex: true } })
-  assert.deepEqual(cards.map(c => [c.id, c.badge.text, c.disabled]), [['claude', '', false], ['grok', '尚未安裝', true], ['codex', '尚未登入', false]])
+  assert.deepEqual(cards.map(c => [c.id, c.badge.text, c.disabled]), [['claude', '終端畫面', false], ['codex', '尚未登入', false], ['grok', '尚未安裝', true]])
 })
 
 test('「尚未登入」只在確定的時候標：Gemini 偵測不到永遠不標；沒收到回報、回報過期、登入失效、不確定都不標', () => {
@@ -132,20 +130,15 @@ test('選了「尚未登入」的廠牌：卡片能選，別台、本機送出�
 
 test('別台的廠牌卡：那台沒有的標尚未安裝（反灰）；只能經 pi 的廠牌永遠列出，沒有 pi＝尚未安裝、pi 沒登入這家＝尚未登入', () => {
   const brief = cards => cards.map(c => [c.id, c.badge.text, c.disabled])
-  // 只有 Claude：其餘都尚未安裝，DeepSeek、MiniMax 也是（沒有 pi）
-  assert.deepEqual(brief(launchVendorCards({ profiles: prof(['claude']), cwd_allow: ['D:/work'] })), [['claude', '', false], ['gemini', '尚未安裝', true], ['grok', '尚未安裝', true], ['deepseek', '尚未安裝', true], ['minimax', '尚未安裝', true]])
-  // 有 pi 與模型清單：清單裡只有 minimax → deepseek 尚未登入（反灰）、minimax 可選
+  assert.deepEqual(brief(launchVendorCards({ profiles: prof(['claude']), cwd_allow: ['D:/work'] })), [['claude', '終端畫面', false], ['gemini', '尚未安裝', true], ['grok', '尚未安裝', true], ['deepseek', '尚未安裝', true], ['minimax', '尚未安裝', true]], '只有 Claude：其餘都尚未安裝，DeepSeek、MiniMax 也是（沒有 pi）')
   const L = { profiles: prof(['claude', 'gemini', 'pi']), cwd_allow: ['D:/work'], pi_models: [{ provider: 'minimax', model: 'MiniMax-M3' }] }
-  assert.deepEqual(brief(launchVendorCards(L)), [['claude', '', false], ['gemini', '無終端畫面', false], ['grok', '尚未安裝', true], ['deepseek', '尚未登入', false], ['minimax', '', false]])
-  // 有 pi 但那台沒回報模型清單（沒開放遠端管理）：不知道有沒有登入，不標、不反灰（開的時候再說明原因）
+  assert.deepEqual(brief(launchVendorCards(L)), [['claude', '終端畫面', false], ['gemini', '無終端畫面', false], ['minimax', '終端畫面', false], ['deepseek', '尚未登入', false], ['grok', '尚未安裝', true]], '有 pi 與模型清單：清單裡只有 minimax → deepseek 尚未登入、minimax 可選')
   const noList = launchVendorCards({ profiles: prof(['claude', 'pi']), cwd_allow: ['D:/work'] })
-  assert.deepEqual(brief(noList).slice(-2), [['deepseek', '', false], ['minimax', '', false]])
-  // 帳號回報確定 Grok、Claude 沒登入：標尚未登入；回報裡的 Gemini 不標
+  assert.deepEqual(brief(noList).filter(([id]) => id === 'deepseek' || id === 'minimax'), [['deepseek', '終端畫面', false], ['minimax', '終端畫面', false]], '有 pi 但那台沒回報模型清單：不知道有沒有登入，不標尚未登入、不反灰，只標開法')
   const out = loggedOutFromStates({ claude: STATE.LOGGED_OUT, grok: STATE.INSTALLED_LOGGED_OUT, gemini: STATE.LOGGED_OUT })
-  assert.deepEqual(brief(launchVendorCards({ profiles: prof(['claude', 'gemini', 'grok']), cwd_allow: ['D:/work'] }, { loggedOut: out })).slice(0, 3), [['claude', '尚未登入', false], ['gemini', '無終端畫面', false], ['grok', '尚未登入', false]])
-  // 目錄外的自訂設定：照回報列出、不加標示
+  assert.deepEqual(brief(launchVendorCards({ profiles: prof(['claude', 'gemini', 'grok']), cwd_allow: ['D:/work'] }, { loggedOut: out })).slice(0, 3), [['gemini', '無終端畫面', false], ['claude', '尚未登入', false], ['grok', '尚未登入', false]], '帳號回報確定 Grok、Claude 沒登入：標尚未登入；回報裡的 Gemini 不標')
   const custom = launchVendorCards({ profiles: [...prof(['claude']), { id: 'my-tool', mode: 'background' }], cwd_allow: ['D:/work'] }).find(c => c.id === 'my-tool')
-  assert.deepEqual([custom.badge.text, custom.disabled, custom.installed], ['', false, true])
+  assert.deepEqual([custom.badge.text, custom.disabled, custom.installed], ['', false, true], '目錄外的自訂設定：照回報列出、不加標示')
 })
 
 test('本機：pi 的狀態判斷（piVendorState）：沒查到不標；這版 pi 沒有這家＝尚未安裝；pi 有但沒登入＝尚未登入', () => {
@@ -159,7 +152,7 @@ test('本機：pi 的狀態判斷（piVendorState）：沒查到不標；這版 
 test('本機廠牌列：沒偵測到 CLI＝尚未安裝（反灰），偵測到就可選', () => {
   const rows = MODEL_CATALOG.filter(m => !m.channelOnly).map(m => modelUiRow(m, m.id === 'claude' ? { binary_found: true } : undefined))
   const cards = vendorCards(rows)
-  assert.deepEqual(cards.map(c => [c.id, c.badge.text, c.disabled]), [['claude', '', false], ['codex', '尚未安裝', true], ['gemini', '尚未安裝', true], ['grok', '尚未安裝', true]])
+  assert.deepEqual(cards.map(c => [c.id, c.badge.text, c.disabled]), [['claude', '終端畫面', false], ['codex', '尚未安裝', true], ['gemini', '尚未安裝', true], ['grok', '尚未安裝', true]])
 })
 
 test('背景夥伴（Gemini、Grok 的內建通道）沒有看畫面入口；終端夥伴照舊有', () => {

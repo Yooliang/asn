@@ -244,13 +244,13 @@ test('Grok：帳號庫清單進狀態；切換呼叫本機指令並重抓；遠�
   assert.deepEqual(r.f.calls.find(c => c[0] === 'acct_remote_request'), ['acct_remote_request', { node: 'W', email: 'g@x.test', vendor: 'grok' }])
 })
 
-test('手機要求切換後的彈窗：Claude 不說要重開、不提已併掉的舊選項，指到現在的「允許切換帳號」（Grok 照舊要重開）', async () => {
+test('手機要求切換後的彈窗：Claude 不說要重開、不提已併掉的舊選項，指到現在的「允許別台設備替這台切換帳號」（Grok 照舊要重開）', async () => {
   const fs = await import('node:fs')
   const src = fs.readFileSync(new URL('../../ui/parts/account-dialogs.mjs', import.meta.url), 'utf8')
   const block = src.slice(src.indexOf('export const AsnAcctIncoming'))
   assert.ok(block.length > 0 && block.includes('export const AsnAcctDone'), '找不到兩個彈窗元件')
-  assert.ok(block.includes('不用再到這台確認') === false, '舊選項已整合進「允許切換帳號」')
-  assert.ok(block.includes('「允許切換帳號」'))
+  assert.ok(block.includes('不用再到這台確認') === false, '舊選項已整合進「允許別台設備替這台切換帳號」')
+  assert.ok(block.includes('「{{ SECURITY_TEXT.allowSwitch }}」'))
   assert.ok(!/Claude 視窗要關掉重開/.test(block), 'Claude 切換不用重開')
   assert.ok(/Grok 視窗要關掉重開/.test(block), 'Grok 還是要重開')
 })

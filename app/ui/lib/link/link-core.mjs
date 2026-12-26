@@ -1,5 +1,6 @@
 export const LINK_VERSION = 1
-export const LINK_DEFAULTS = { timeoutMs: 8000, pingMs: 30000, pingMisses: 2, connectFails: 3, backoffMs: 1000, backoffMaxMs: 30000 }
+export const LINK_CLOSE_REPLACED = 4409
+export const LINK_DEFAULTS = { timeoutMs: 8000, pingMs: 30000, pingMisses: 2, connectFails: 3, backoffMs: 1000, backoffMaxMs: 30000, replacedMs: 600000 }
 
 export function createLinkCore(config = {}) {
   const cfg = { ...LINK_DEFAULTS, ...config }
@@ -29,7 +30,7 @@ export function createLinkCore(config = {}) {
   function dropConnection(now, reason) {
     phase = 'waiting'
     fails += 1
-    reconnectAt = now + backoff()
+    reconnectAt = now + (reason === 'replaced' ? cfg.replacedMs : backoff())
     nextPingAt = null
     pingOutstanding = false
     resyncing = false
@@ -50,6 +51,7 @@ export function createLinkCore(config = {}) {
     if (frame.t === 'pong') { pingOutstanding = false; misses = 0; return [] }
     if (frame.t === 'ping') return [{ t: 'send', frame: { v: LINK_VERSION, t: 'pong' } }]
     if (frame.t === 'fallback') return [{ t: 'close' }, ...dropConnection(now, 'server')]
+    if (frame.t === 'replaced') return [{ t: 'close' }, ...dropConnection(now, 'replaced')]
     if (frame.t === 'res') {
       if (!pending.has(frame.id)) return []
       pending.delete(frame.id)
@@ -135,7 +137,7 @@ export function createLinkCore(config = {}) {
     }
     if (event.t === 'closed') {
       if (phase === 'stopped' || phase === 'waiting') return []
-      return dropConnection(now, 'connect')
+      return dropConnection(now, event.code === LINK_CLOSE_REPLACED ? 'replaced' : 'connect')
     }
     if (event.t === 'request') {
       if (phase === 'stopped') return [{ t: 'fail', id: event.id, reason: 'stopped' }]
@@ -171,7 +173,7 @@ export function createLinkCore(config = {}) {
   return { handle, snapshot, state }
 }
 
-export function makeLink({ transport, sink, store, clock, fallback }) {
+export function makeLink({ transport, sink, store, clock, fallback, onFallback }) {
   const core = createLinkCore({ cursor: store.load() })
   const waiting = new Map()
   let timer = null
@@ -200,6 +202,7 @@ export function makeLink({ transport, sink, store, clock, fallback }) {
       else if (action.t === 'send') transport.send(action.frame)
       else if (action.t === 'deliver') { try { sink(action.frame); store.save(action.seq) } catch (err) { failed.push({ seq: action.seq, err }) } }
       else if (action.t === 'bell') sink({ t: 'bell' })
+      else if (action.t === 'fallback') onFallback?.(action.reason)
       else if (action.t === 'resync') sink({ t: 'resync', cursor: action.cursor })
       else if (action.t === 'resolve') settle(action.id, (e) => action.ok ? e.resolve(action.b ?? null) : e.reject(Object.assign(new Error(String(action.err ?? 'link request failed')), { code: action.err })))
       else if (action.t === 'fail') settle(action.id, (e) => e.reject(Object.assign(new Error(action.reason), { code: action.reason })))
@@ -224,7 +227,7 @@ export function makeLink({ transport, sink, store, clock, fallback }) {
   }
 
   transport.onopen = () => dispatch({ t: 'opened', now: clock.now() })
-  transport.onclose = () => dispatch({ t: 'closed', now: clock.now() })
+  transport.onclose = (code) => dispatch({ t: 'closed', now: clock.now(), code })
   transport.onmessage = (frame) => dispatch({ t: 'frame', now: clock.now(), frame })
 
   return {
