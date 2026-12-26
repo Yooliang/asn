@@ -118,6 +118,19 @@ test('#6468 刪登入帳號那一列時會不會跟著刪，照外鍵推得出�
   }
 })
 
+test('#6468 文件寫的張數跟表格列數一樣', () => {
+  const written = pattern => {
+    const found = [...doc.matchAll(pattern)].map(m => Number(m[1]))
+    assert.ok(found.length > 0, `${DOC} 找不到寫張數的那一句：${pattern}`)
+    return found
+  }
+  const automatic = rows.filter(r => r[3] !== '留著').map(r => quoted(r[0])[0]).sort()
+  const summary = doc.split('\n| 會自動處理的表 |')[1].split('\n\n')[0].split('\n').slice(2).map(l => quoted(cellsOf(l)[0])[0]).sort()
+  assert.deepEqual(summary, automatic, '第一節「會自動處理的表」要跟第三節「刪登入帳號時」不是留著的那幾列一樣')
+  assert.deepEqual(written(/共 (\d+) 張/g), [rows.length], '第三節寫的總張數')
+  assert.deepEqual(written(/只有(?:上面)? ?(\d+) 張表/g), [automatic.length, automatic.length], '刪登入帳號時會自動處理的張數')
+})
+
 test('#6468 存使用者代號的欄位都列在那張表的列上，列出的欄位真的存在', () => {
   for (const [name, table] of tables) {
     const listed = quoted(rowOf(name)[1])
