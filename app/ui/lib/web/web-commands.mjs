@@ -1,3 +1,4 @@
+import { pinAnswer } from './web-pin.mjs'
 import { isPartnerId } from '../partner-id.mjs'
 import { CONNECT_FAILED } from '../notice/plain-errors.mjs'
 import { bad, nodeOf, idList, object, sendBody, historyBody, readSyncBody, roomReadQuery, roomPostBody, ACK_MAX, STATUS_MAX } from './web-requests.mjs'
@@ -11,7 +12,7 @@ const plainNameError = text => e => {
   throw Object.assign(new Error(text), { cause: e })
 }
 
-export const WEB_LOCAL_COMMANDS = Object.freeze(['open_link', 'store_load', 'store_save', 'settings_patch', 'startup_info', 'auth_status', 'auth_login', 'auth_logout', 'voice_cfg_get', 'voice_cfg_set', 'update_feed', 'update_check', 'update_install'])
+export const WEB_LOCAL_COMMANDS = Object.freeze(['open_link', 'store_load', 'store_save', 'settings_patch', 'startup_info', 'auth_status', 'auth_login', 'auth_logout', 'web_pin_save', 'web_pin_open', 'web_pin_forgot', 'voice_cfg_get', 'voice_cfg_set', 'update_feed', 'update_check', 'update_install'])
 export const WEB_CUSTOM_COMMANDS = Object.freeze(['relay_group', 'relay_send_attachment', 'relay_attachment_fetch', 'relay_attachment_save', 'tts_speak', 'site_releases'])
 
 export const WEB_BACKEND_COMMANDS = Object.freeze({
@@ -29,11 +30,14 @@ export const WEB_BACKEND_COMMANDS = Object.freeze({
   relay_room_post: { action: 'room_post', body: roomPostBody },
   auth_device_prefs_get: { action: 'account_device_prefs', body: () => ({}), reshape: v => ({ prefs: v?.prefs ?? null }) },
   auth_device_prefs_set: { action: 'account_device_prefs', body: ({ prefs }) => ({ prefs: object(prefs, '設備設定') }), reshape: v => ({ prefs: v?.prefs ?? null, stale: v?.stale === true }) },
-  auth_chat_pins_get: { action: 'account_chat_pins', body: () => ({}), reshape: v => ({ pins: v?.pins ?? null }) },
+  auth_chat_pins_get: { action: 'account_chat_pins', body: () => ({}), reshape: v => ({ pins: v?.pins ?? null, owner: v?.owner ?? null }) },
   auth_chat_pins_set: { action: 'account_chat_pins', body: ({ pins }) => ({ pins: object(pins, '釘選設定') }), reshape: v => ({ pins: v?.pins ?? null, stale: v?.stale === true, rate_limited: false }), onError: e => (e?.backendCode === 'rate_limited' ? { pins: null, stale: false, rate_limited: true } : null) },
+  auth_projects_get: { action: 'account_projects', body: ({ have }) => (Number.isSafeInteger(have) && have > 0 ? { have } : {}), reshape: v => ({ projects: v?.projects ?? null, owner: v?.owner ?? null, same: v?.same === true }) },
+  auth_projects_set: { action: 'account_projects', body: ({ projects }) => ({ projects: object(projects, '專案設定') }), reshape: v => ({ projects: v?.projects ?? null, stale: v?.stale === true, rate_limited: false, too_large: false }), onError: e => (['rate_limited', 'too_large'].includes(e?.backendCode) ? { projects: null, stale: false, rate_limited: e.backendCode === 'rate_limited', too_large: e.backendCode === 'too_large' } : null) },
   relay_device_web_sessions: { action: 'web_sessions_list' },
   relay_device_web_logout: { action: 'web_logout_node', body: ({ node }) => ({ node: nodeOf(node) }) },
   relay_device_web_logout_all: { action: 'web_logout_all', body: () => ({}) },
+  relay_device_web_pin_set: { action: 'web_pin_set', body: ({ pin, old }) => ({ pin, old }), onError: pinAnswer },
   auth_account_info: { action: 'account_name', body: () => ({ fill_default: false }), reshape: v => ({ owner_name: typeof v?.name === 'string' ? v.name : '' }), onError: plainNameError(WEB_NAME_TEXT.readFailed) },
   auth_account_name_set: { action: 'account_name', body: ({ name }) => { if (typeof name !== 'string') throw bad('帳號名稱格式不對'); return { name } }, reshape: v => v?.name ?? '', onError: plainNameError(WEB_NAME_TEXT.saveFailed) },
   auth_other_account_auto_get: { action: 'account_settings', body: () => ({}), reshape: v => { if (typeof v?.other_account_auto !== 'boolean') throw new Error(WEB_READ_TEXT.otherAccountAuto); return v.other_account_auto } },
@@ -69,7 +73,7 @@ export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'device_known_login_ok', 'device_known_restore', 'device_name_align', 'device_own_fingerprint', 'device_own_fingerprint_qr', 'exportFile', 'exportedStillThere',
   'fp_show_cancel', 'frame_native', 'grok_account_switch', 'grok_accounts_list', 'guard_get', 'guard_resume', 'guard_set', 'invite_peek', 'invite_pending',
   'keepAwake', 'last_login_set_avatar', 'launch_cwd_add', 'launch_cwd_browse', 'launch_cwd_candidates', 'launch_cwd_remove', 'launch_prefs_get', 'launch_prefs_set', 'link_replaced', 'link_retry', 'local_windows',
-  'log_report_preview', 'log_report_send', 'main_layout', 'main_visible', 'model_switch_query', 'model_switch_run', 'openDownloads', 'open_chat', 'open_machine_log_dir',
+  'log_report_preview', 'log_report_send', 'main_layout', 'main_visible', 'window_watched', 'model_switch_query', 'model_switch_run', 'openDownloads', 'open_chat', 'open_machine_log_dir',
   'open_panel', 'open_ui_log', 'open_url', 'open_windows', 'partner_ask_choose', 'partner_ask_offer', 'partner_launch_local', 'partner_notices', 'partner_notices_active',
   'partner_repo', 'perm_req_decide', 'perm_req_list', 'perm_req_reply', 'pi_models', 'pi_providers', 'pi_setup_install', 'pi_setup_remove', 'pi_setup_status',
   'quit_app', 'quota_minimax_add', 'quota_minimax_remove', 'quota_readers_get', 'quota_readers_set', 'quota_share_create', 'quota_share_revoke', 'relaunch', 'relay_attachment_open', 'relay_attachment_reveal', 'relay_attachment_saved_record', 'relay_attachment_saved_state', 'relay_device_replace', 'relay_device_replace_candidates', 'relay_device_replace_dismiss', 

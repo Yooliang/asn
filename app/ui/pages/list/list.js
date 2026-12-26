@@ -26,6 +26,7 @@ import { AsnDialog } from '../../lib/core/dialog.mjs'
 import { toolStatusView } from '../../lib/launch/tool-status.mjs'
 import { installRowView } from '../../lib/launch/tool-install.mjs'
 import { launchInstallOn } from '../../lib/core/flags.mjs'
+import { shownSettingCat, watchTermFetch } from '../../lib/term/term-fetch-watch.mjs'
 import { normalizeCatKey } from '../../lib/settings/settings-cats.mjs'
 import { SECURITY_KEY } from '../../lib/settings/security.mjs'
 import { peerVerifyPanel, widePhonePanelProps, wideSettingCats } from '../../lib/roster/narrow-settings.mjs'
@@ -50,6 +51,10 @@ import {
   normalizeDpMode
 } from '../../lib/roster/merge.mjs'
 import { planRestore, sameSession } from '../../lib/chat/session.mjs'
+import { draftsOf, setDraftKeeper } from '../../lib/chat/draft-store.mjs'
+import { createAppDrafts } from '../../lib/chat/app-drafts.mjs'
+import { pageVisibility } from '../../shells/page-visibility.mjs'
+import { keepWindowDrafts } from '../../lib/chat/window-drafts.mjs'
 import { orderTabs } from '../../lib/roster/ctabs.mjs'
 import { nowPlayingLine } from '../../lib/roster/now-playing.mjs'
 import { CLOSE_CHOICES, CLOSE_LABEL, FRAMES, FRAME_LABEL, notifyWith } from '../../lib/settings/prefs.mjs'
@@ -77,8 +82,8 @@ import { notify, pageResult, setForeground } from '../../lib/notice/notify.mjs'
 import { openChatLinkWhenReady } from '../../lib/web/web-chat-link.mjs'
 import { sessionStore } from '../../lib/settings/local-prefs.mjs'
 import { isWeb } from '../../shells/current-shell.mjs'
-import { saveFailText } from '../../lib/settings/save-health.mjs'
 import { WEB_LOCK_TEXT } from '../../lib/settings/web-lock.mjs'
+import { saveFailText } from '../../lib/settings/save-health.mjs'
 import { AsnNoticeList } from '../../lib/notice/notice-local.mjs'
 import { reloginBarText } from '../../lib/account/relogin-bar.mjs'
 import { PI_SETUP_TEXT, piSetupError, piSetupView } from '../../lib/launch/pi-setup.mjs'
@@ -116,11 +121,11 @@ import {
   AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL, keepsVoiceCfg
 } from '../../lib/voice/voice-prefs.mjs'
 import { MY_STATUS_OPTIONS } from '../../lib/partner/partner-status.mjs'
-import { createApp, reactive, ref, computed, watch, nextTick } from './boot.mjs'
+import { createApp, reactive, ref, computed, watch, nextTick, onBeforeUnmount } from './boot.mjs'
 import {
   CONN_LABEL, autoAddClaude, autoCheck, autostart, bridge, browserNotify, checkUpdate, closeTo,
   devPrefs, frame, guard, info, installUpdate, isChatPinned, me, meStore,
-  notifyPrefs, nowPlaying, releases, reloadReleases, saveHealth, savedMe, showNowPlaying, skin, trayOk, uiScale, upd, updateFeed
+  notifyPrefs, nowPlaying, projectsShown, releases, reloadReleases, saveHealth, savedMe, setProjectOrder, showNowPlaying, skin, trayOk, uiScale, upd, updateFeed
 } from './startup-prefs.mjs'
 import { runShots } from './shot-run.mjs'
 import { isHeldStore } from '../../lib/settings/settings-load.mjs'
@@ -161,16 +166,16 @@ import {
   reloadLaunchModels, searchInput, termOpSlotEl
 } from './partner-dialog.mjs'
 import {
-  buddyMenu, buddyMenuEl, buddyMenuPos, buddyMenuTitle, buddyMenuTogglePin, buddyMenuView, buddyModel,
+  buddyMenu, buddyMenuEl, buddyMenuPos, buddyMenuProject, buddyMenuTitle, buddyMenuTogglePin, buddyMenuView, buddyModel,
   buddyModelBtn, buddyModelItem, buddyModelLabel, buddyModelOp, buddyModelWhy, buddyOpItems,
   buddyPin, buddySlots, buddySubEl, buddySubEnabled, buddySubPos, buddyWhyOf, closeBuddyMenu,
   closeModelDlg, closeOpDlg, copyModelManual, launchNewFromOp, modelDlg, modelDlgText, onOpRun, opNoteOf,
   buddyOpsCtx, listRowPressOf, onPartnerOpDone, opDlg, opRun, opRunner, openBuddyMenu, openLaunchPicker, openPartnerOp, openPartnerOpFor, openRoomMenu, refreshOpsCtx, handoverFromCard,
-  pickBuddyModel, openModelConfirm, roomMenu, roomMenuEl, roomMenuItems, roomMenuPos, roomMenuTogglePin, roomPin,
+  pickBuddyModel, openModelConfirm, roomMenu, roomMenuEl, roomMenuItems, roomMenuPos, roomMenuProject, roomMenuTogglePin, roomPin,
   subEvent, submitModelDlg
 } from './buddy-menu.mjs'
 import {
-  activateTab, addBarRecord, buddyMenuOpenChat, closeOneChatTab, closePanel, decideCard, goNotice, retryRoom, skipCard, submitCard, groupFlow, narrowGoto, panelHello, setWideDevicePick,
+  activateTab, addBarRecord, buddyMenuOpenChat, closeOneChatTab, closePanel, decideCard, goNotice, retryRoom, actUnsent, skipCard, submitCard, groupFlow, narrowGoto, panelHello, setWideDevicePick,
   markAllNotices, noticeAll, noticeListAll, noticeSelRow, noticeShown, noticeUnreadN, noticeView, nudgeTo, openChat,
   openGroupMenu, openMember, openNoticeRow, openPanel, roomMenuPick, saveMe, sendAttachTo, sendMsg, setMode,
   setPaneCall, taskMgr, voice, voiceCfg, phoneShell, readAloud, phoneDict, phoneCall, bellTaps, phonePrefs, savePhonePrefs, phoneVoice, showDeviceSettings
@@ -222,6 +227,7 @@ import { AsnPaneBox } from '../../parts/pane-box.mjs'
 import { AsnChoiceCard, AsnChoiceGroup } from '../../parts/choice-card.mjs'
 import { AsnAcctDone, AsnAcctIncoming, AsnDeviceAcct } from '../../parts/account-dialogs.mjs'
 import { AsnLaunchNotice, AsnModelDlg } from '../../parts/launch-dialogs.mjs'
+import { PROJECT_MOVE_LABEL, addProjectParts, closeProjectDlg, closeProjectMenu, isProjectChat, pickProjectMenu, projectDlg, projectMenu, projectMenuItems, submitProjectDlg } from './project-menu.mjs'
 import { LAUNCH_ACTION_TEXT } from '../../lib/launch/launch-stage.mjs'
 
 const phonePush = caps.push && !info.shot ? createPhonePush({ native: phoneShell?.push ?? null, prefs: phonePrefs, state: reactive({ value: 'unavailable' }), save: savePhonePrefs }) : null
@@ -240,7 +246,7 @@ const app = createApp({
       chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, emptyText, openAd,
       avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setUiScale, setCloseTo,
       setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact,
-      setBridgeTermServer, retryBridgeTermFetch, setBridgePermPhone, setBridgeMobileView,
+      setBridgeTermServer, retryBridgeTermFetch, readBridge, setBridgePermPhone, setBridgeMobileView,
       setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide, panelGuideNote
     } = useTabsPrefs()
     const cloudClaim = createCloudClaim({ api: cloudApi, reactive, cloudAdd: caps.cloudAdd })
@@ -371,7 +377,7 @@ const app = createApp({
       status: me.status, psm: me.psm, hasUpload: selfHasUpload.value, avBusy: avBusy.value, avMsg: avMsg.value,
       avSelf: selfSeed(info.node, info.window_name), avMates: sampleSeeds(friends.value),
       notify: phoneVibrate ? { ...notifyPrefs.value, ...phoneVibrate.values() } : notifyPrefs.value, skin: skin.value, frame: frame.value, uiScale: uiScale.value, mode: ui.mode, dpMode: ui.dpMode, toolbar: ui.toolbar, bubble: ui.bubble,
-      tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked === true, groupOrder: dims.groupOrder ?? [], sortBy: normalizeSortBy(dims.sortBy),
+      tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked === true, groupOrder: dims.groupOrder ?? [], sortBy: normalizeSortBy(dims.sortBy), projects: projectsShown.value.list.map(p => ({ id: p.id, name: p.name })),
       voice: caps.shellVoice ? phoneVoice.view() : { cfg: { tts_voice: voiceCfg.tts_voice, tts_auto: voiceCfg.tts_auto, stt_lang: voiceCfg.stt_lang, stt_model: voiceCfg.stt_model }, enabled: ttsVoices.value.enabled, voices: ttsVoices.value.voices, voicesFailed: voicesFailed.value, sttReady: Boolean(sttSt.value?.ready), installBusy: voice.state.install.busy, note: voice.state.install.text || voiceMsg.value, sttHelp: sttText.value },
       taskMgr: taskMgr.view(),
       devices: deviceTree.value, rosterUnread: rosterUnread.value, myAccounts: myAccounts.value, quotaReaders: quotaReadersView(quotaReaders.state),
@@ -386,8 +392,8 @@ const app = createApp({
       closeTo: closeTo.value, trayOk: trayOk.value, autostart: { supported: autostart.supported, on: autostart.on, busy: autostart.busy, blocked: autostart.blocked, note: autostart.note }, guard: { supported: guard.supported, on: guard.on, busy: guard.busy, paused: guard.paused, blocked: guard.blocked },
       replace: { cards: replaceFlow.view(), busy: replaceSt.busy, error: replaceSt.error, note: replaceSt.note },
       renameError: known.renameError, renameNode: renameNode.value,
-      known: known.shown ? { peers: known.peers, forgotten: known.forgotten, busy: known.busy, error: known.error, listError: known.listError, forgetFail: known.forgetFail, ownFp: known.ownFp } : null,
-      bridge: bridge.shown ? { compactHandoff: bridge.compactHandoff, compactN: bridge.compactN, compactQuotaPct: bridge.compactQuotaPct, enabled: bridge.enabled, running: bridge.running, legacy: bridge.legacy, takeoverAllowed: bridge.takeoverAllowed, remoteLaunch: bridge.remoteLaunch, autoResume: bridge.autoResume, screenWatch: bridge.screenWatch, permPhone: bridge.permPhone, mobileView: bridge.mobileView, termServer: bridge.termServer, termServerSupported: bridge.termServerSupported, termServerMissing: bridge.termServerMissing, termServerFixed: bridge.termServerFixed, keyProtection: bridge.keyProtection, termServerActive: bridge.termServerActive, termServerWhy: bridge.termServerWhy, envNotice: bridge.envNotice,termServerLocked: bridge.termServerLocked, termServerBackground: bridge.termServerBackground, termFetch: bridge.termFetch, termFetchKind: bridge.termFetchKind, termFetchDetail: bridge.termFetchDetail, unaddressedTo: bridge.unaddressedTo, error: bridge.error, busy: bridge.busy, confirm: bridge.confirm } : null,
+      known: known.shown ? { peers: known.peers, forgotten: known.forgotten, busy: known.busy, error: known.error, listError: known.listError, loginFail: known.loginFail, forgetFail: known.forgetFail, ownFp: known.ownFp } : null,
+      bridge: bridge.shown ? { compactHandoff: bridge.compactHandoff, compactN: bridge.compactN, compactQuotaPct: bridge.compactQuotaPct, enabled: bridge.enabled, running: bridge.running, legacy: bridge.legacy, takeoverAllowed: bridge.takeoverAllowed, remoteLaunch: bridge.remoteLaunch, autoResume: bridge.autoResume, screenWatch: bridge.screenWatch, permPhone: bridge.permPhone, mobileView: bridge.mobileView, termServer: bridge.termServer, termServerSupported: bridge.termServerSupported, termServerMissing: bridge.termServerMissing, termServerFixed: bridge.termServerFixed, keyProtection: bridge.keyProtection, termServerActive: bridge.termServerActive, termServerWhy: bridge.termServerWhy, envNotice: bridge.envNotice,termServerLocked: bridge.termServerLocked, termServerBackground: bridge.termServerBackground, termFetch: bridge.termFetch, termFetchKind: bridge.termFetchKind, termFetchDetail: bridge.termFetchDetail, unaddressedTo: bridge.unaddressedTo, unaddressedMissing: bridge.unaddressedMissing, error: bridge.error, busy: bridge.busy, confirm: bridge.confirm } : null,
       autoCheck: autoCheck.value, upd: { checking: upd.checking, installing: upd.phase === 'installing', manual: upd.manual, status: updateStatus({ checking: upd.checking, phase: upd.phase, info: upd.info, lastCheck: upd.lastCheck, error: upd.checkErr, current: info.version }) },
       usage: { loading: usage.state.loading, error: usage.state.error, data: usage.state.data, updated: usage.state.updated },
       launch: { tools: launchToolRows.value.map(t => ({ ...t, view: toolStatusView(cliStatus.value[t.toolId ?? t.id], cliStatusBusy.value), install: installRowView({ enabled: launchInstallOn(), toolId: t.toolId ?? t.id, installAvail: cliTools.value[t.toolId ?? t.id]?.install_available, installed: t.installed, status: cliStatus.value[t.toolId ?? t.id], ui: toolInstall.state }) })), checking: cliStatusBusy.value, maxPerHour: launchPrefs.maxPerHour, claudeRemoteControl: launchPrefs.claudeRemoteControl === true, cwdList: launchPrefs.cwdAllow, cwdSuggest: suggestCwds(launchPrefs.cwdAllow, launchPrefs.recentCwd, 3, platformOf(info.node)), cwdMsg: launchCwdMsg.value, msg: launchMsg.value, unread: launchPrefsUnread.value },
@@ -416,6 +422,7 @@ const app = createApp({
         case 'avatar-style': setAvatarStyle(value, emit); break
         case 'tabDim': setTabDim(value); break
         case 'groupDim': case 'groupOrder': case 'sortBy': Object.assign(dims, rosterPick(dims, op, value, { skin: skin.value })); break
+        case 'projectOrder': setProjectOrder(value); break
         case 'voice-save': if (caps.shellVoice) phoneVoice.set(value); else await saveVoice(value); break
         case 'voice-install': await installFromSettings(); break
         case 'voice-preview': if (caps.shellVoice) phoneVoice.preview(); break
@@ -544,6 +551,7 @@ const app = createApp({
     const narrowDevice = useDevicePane({ panel: computed(() => narrowSet.panel), viewing: fourthViewing, deviceTree, openChat, rel: releases, feed: updateFeed, loadRel: reloadReleases, playView: phonePlay.view, openPlay: phonePlay.open })
     const wideDevice = useDevicePane({ panel: computed(() => ({ catKey: 'devices', dev: wideDev.value })), viewing: wideDeviceShown, deviceTree, openChat, rel: releases, feed: updateFeed, loadRel: reloadReleases, playView: phonePlay.view, openPlay: phonePlay.open })
     watch(() => narrowSet.panel?.catKey, k => { if (k) settingShown(k) })
+    watchTermFetch({ watch, onBeforeUnmount, state: bridge, open: () => normalizeCatKey(shownSettingCat({ mode: ui.mode, panelWins: sess.panelWins, paneOnly: paneOnly.value, view: view.value, active: ui.active, tabId: panelTabId('setting'), cat: ui.panel.setting, narrowPanel: narrowSet.panel })) === 'window', read: readBridge })
     carryPanelToFourth({ watch, column: () => paneOnly.value, ui, toList: narrowBack.back, openCat: narrowSet.openCat, openGuides: narrowSet.openGuides })
     const pushSettings = () => { if (ui.mode === 'split') emit('asn:settings', settingsState.value) }
     watch(settingsState, pushSettings, { deep: true })
@@ -592,7 +600,7 @@ const app = createApp({
       caps, MY_STATUS: MY_STATUS_OPTIONS, selfDeviceName, CONN_LABEL, connWhy, rosterMiss, rosterBusy, rosterRetry, TOP_TABS_LINE, FIXED_TABS, TOP_TABS, top, goTop, chatRows, chatQuery, chatsUnreadN, partnersUnread, listTimeText, chatRowsPinned, isChatPinned, buddyMenuTitle, buddyPin, buddyMenuTogglePin, roomMenu, roomMenuPos, roomMenuEl, roomMenuItems, roomPin, openRoomMenu, listRowPressOf, roomMenuTogglePin, roomMenuPick, onPartnerOpDone, GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB, ads, adImageSrc, pageSrc, pageDone, pageBroken, DIMS, dims, setTabDim, groupOptions, dev, dimTab: computed(() => dims.tabDim), isDevice, moreOn, moreOpen, moreWrap, morePop, morePos, toggleMore, rail, moreUnreadN, me, nowPlayingText: computed(() => nowPlayingLine(nowPlaying.value)), notifyPrefs, friends, conn, shown, query, onlyView, onlyOptions, ONLY_VIEW_ARIA, collapsed,
       deviceDrag, deviceDrop, deviceSort, onDeviceTabKey,
       GUIDE_TEXT, panelGuideNote, guideRechecking, guideRecheck, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, setGuideHidden, guideAct, guideSite,
-      tab, adI, hub, roomRows, groupFlow, openGroupMenu, decideCard, submitCard, skipCard, retryRoom, partnerGroups, emptyText, openAd, stepAd, jumpAd, groupHeading, groupUnread, lampSay, statusNote, tabSay, remoteBtn, requestRemoteUpdate,
+      tab, adI, hub, roomRows, groupFlow, openGroupMenu, decideCard, submitCard, skipCard, retryRoom, actUnsent, partnerGroups, emptyText, openAd, stepAd, jumpAd, groupHeading, groupUnread, lampSay, statusNote, tabSay, remoteBtn, requestRemoteUpdate,
       narrowDevice, wideDev, wideDevice,
       GUIDES, view, settingCats: wideSettingCats({ phone: isPhone }), widePanel: widePhonePanelProps({ phone: isPhone, peerVerify, caps }), catSub, PANEL_KINDS, panelTabId, panelGuide, panelTitle, openPanel, closePanel, settingsState, applySetting, pickAvatarFile,
       selfNode: info.node, opDialogApi, chatBarApi, piLocalApi, remotePiModelsFor, emo, initial, openChat, ctl, vendorIcon: vendorIconSvg,
@@ -606,7 +614,7 @@ const app = createApp({
       openPartnerDlg, openPartnerDlgOn, closePartnerDlg, dismissPartnerDlg, partnerDlg, PARTNER_NAME_MAX, partnerFgOnly, partnerModels, dlgModels, partnerCwdChoices, browsePartnerCwd, CWD_EMPTY_HINT, pickPartnerModel, submitPartnerDlg,
       launchNotice, closeLaunchNotice, openLaunchLogFolder,
       opDlg, closeOpDlg, launchNewFromOp, opRun, opRunner, onOpRun, opNoteOf, onHandover, buddyOpItems, openPartnerOp, buddyMenuEl, buddySubEl, buddyModelBtn, buddySubPos, buddySubEnabled, subEvent,
-      buddyMenu, buddyMenuPos, openBuddyMenu, closeBuddyMenu, buddySlots, buddyModelItem, buddyMenuOpenChat,
+      buddyMenu, buddyMenuPos, openBuddyMenu, closeBuddyMenu, buddySlots, buddyModelItem, buddyMenuOpenChat, PROJECT_MOVE_LABEL, isProjectChat, closeProjectDlg, closeProjectMenu, pickProjectMenu, projectDlg, projectMenu, projectMenuItems, submitProjectDlg, buddyMenuProject, roomMenuProject,
       buddyModel, buddyModelOp, buddyModelLabel, buddyModelWhy, buddyMenuView, buddyWhyOf, pickBuddyModel, openModelConfirm, modelDlg, modelDlgText, closeModelDlg, submitModelDlg, copyModelManual,
       launchToolRows, launchPrefs, launchCwdMsg, saveLaunchPrefs,
       narrowLeave, narrowLeaveSt, fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, fourthHead, fourthTitle, narrowSet, authApi, accountAuthApi, listScreen, pageNetwork, cloudClaim, wideCloudKey, keepKey, addPick, quotaWall, acctView, pickAcctView: pickAccountView,
@@ -640,6 +648,7 @@ app.component('asn-term-adopt', AsnTermAdopt)
 app.component('asn-term-unlock', AsnTermUnlock)
 app.component('asn-term-close', AsnTermClose)
 app.component('asn-model-dlg', AsnModelDlg)
+addProjectParts(app)
 app.component('ptr-zone', makePtrZone({ computed }))
 app.component('asn-device-acct', AsnDeviceAcct)
 app.component('asn-acct-incoming', AsnAcctIncoming)
@@ -682,6 +691,8 @@ app.component('asn-group-head', AsnGroupHead)
 await loadAvatarStyle(currentAvatarStyle())
 app.provide(NOTICE_API, authApi)
 app.provide(TAKEOVER_API, taskManagerApi)
+if (!isWeb && !info.shot) setDraftKeeper(await createAppDrafts({ store: store('drafts'), onHide: fn => pageVisibility.watch(shown => { if (!shown) void fn() }) }))
+keepWindowDrafts({ hub: core.hub, emit, drafts: draftsOf(app) })
 app.provide(PANE_TELL, termTell.api)
 const root = app.mount('#app')
 if (isHeldStore(meStore)) notify('settings_unread')

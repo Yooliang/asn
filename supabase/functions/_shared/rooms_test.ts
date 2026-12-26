@@ -157,7 +157,35 @@ Deno.test("讀紀錄：已讀人數欄位與 reads 原樣帶給用戶端；舊�
   assertEquals("reads" in r2.body, false);
 });
 
-// ── 同時叫醒多個 AI 的順位（#230）：後台給每封 for_me 的信一個穩定的順位，橋依順位延遲 ──
+Deno.test("收發室要精簡版時，讀群組只回訊息和它會用到的欄位（#7650）", async () => {
+  const row = { seq: 1, from: "aegis~小牧", trust: "member", body: "閒聊", mentions: ["w02"], wake_info: [{ key: "w02" }] };
+  const { deps } = fake({
+    asn_relay_room_read: () => ({
+      key: "w02", last_seq: 1, reads: [{ seq: 1, read_count: 2, read_total: 3, read_by: ["甲", "乙"], unread_by: ["丙"] }], wakes: [{ seq: 1, wake_info: [] }],
+      my_cards: [], messages: [{ ...row, read_count: 2, read_total: 3, read_by: ["甲", "乙"], unread_by: ["丙"] }],
+    }),
+  });
+  const full = await handleNodeRoomAction(deps, ME, "room_read", { room: "r1", since: "0" });
+  const lean = await handleNodeRoomAction(deps, ME, "room_read", { room: "r1", since: "0", brief: "1" });
+  const { reads, wakes, messages, ...rest } = full.body;
+  assertEquals([reads.length, wakes.length], [1, 1]);
+  const { read_by: _r, unread_by: _u, read_count: _c, read_total: _t, ...kept } = messages[0];
+  assertEquals(lean.body, { ...rest, messages: [kept] });
+  assertEquals([kept.for_me, kept.body, kept.mentions], [true, "閒聊", ["w02"]]);
+});
+
+Deno.test("收發室要精簡版時，群組清單不附成員名單和最後一則內文（#7650）", async () => {
+  const room = { id: "r1", name: "專案群", created_at: "2026-12-25T00:00:00Z", last_seq: 9, last_body: "很長的內文", members: AIS, mine: [{ member: "w02", read_seq: 4, unread: 5, partner_id: "p_1" }] };
+  const { deps } = fake({ asn_relay_room_list: () => ({ rooms: [room, { id: "r2", name: "空", created_at: "2026-12-24T00:00:00Z", last_seq: 0 }] }) });
+  const full = await handleNodeRoomAction(deps, ME, "room_list", {});
+  assertEquals(full.body.rooms[0], room);
+  const brief = await handleNodeRoomAction(deps, ME, "room_list", { brief: "1" });
+  assertEquals(brief.body, { rooms: [
+    { id: "r1", name: "專案群", created_at: "2026-12-25T00:00:00Z", last_seq: 9, mine: [{ member: "w02", read_seq: 4 }] },
+    { id: "r2", name: "空", created_at: "2026-12-24T00:00:00Z", last_seq: 0, mine: [] },
+  ] });
+});
+
 const AIS: RoomMember[] = [
   { key: "~owner", name: "擁有者", kind: "owner" },
   { key: "w02", name: "W02", label: "W02（擁有者）", kind: "claude" },

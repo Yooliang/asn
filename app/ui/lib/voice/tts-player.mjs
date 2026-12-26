@@ -3,18 +3,22 @@ import { mapFaces } from '../chat/text.mjs'
 import { speechSegments } from './speech-split.mjs'
 
 export const SPEAK_MAX = 900
+const BEFORE_NUMBER = '(?:第[ \\t]?|上午|下午|早上|中午|晚上|傍晚|凌晨|清晨|[vV]|(?:NT|US|HK)?[$＄]|[¥€£-])'
+const UNIT = '(?:\\S{0,2}?[^\\s喔啊呀吧呢哦囉啦唷耶嘛嗎])??'
+const NUMBER_RANGE = new RegExp(`(\\d(?:[ \\t]${UNIT}|${UNIT}))(?:[ \\t][~～][ \\t]|[~～])(?=${BEFORE_NUMBER}?\\d)`, 'g')
+const WEEKDAY_RANGE = /((?:週|星期|禮拜)[一二三四五六日天])[~～](?=(?:週|星期|禮拜)[一二三四五六日天])/g
 
 export function speakableText(raw, max = SPEAK_MAX) {
   let s = String(raw ?? '')
   s = s.replace(/```[\s\S]*?```/g, ' ')
   s = s.replace(/<br\s*\/?>/gi, '\n').replace(/<\/?(?:b|i|u|em|strong|code|kbd|sub|sup|p|div|span|details|summary)>/gi, ' ')
-  s = s.replace(/(\*\*|__|~~|`)(?=\S)(.{0,399}?\S)\1/g, '$2')
+  s = s.replace(/(\d\*\*(?=\d))|(\*\*|__|~~|`)(?=\S)(.{0,399}?\S)\2/g, (_, power, mark, inner) => power ?? inner)
   s = s.replace(/!?\[([^\]\n]{1,400})\]\((?:[^()\s]|\([^()\s]*\))*\)/g, '$1').replace(/^[ \t|:-]{3,}$/gm, '')
   s = s.replace(new RegExp(BARE_URL.source, 'gi'), ' ')
   s = mapFaces(s, () => ' ', { ai: true })
-  s = s.replace(/(\d\S{0,3}?)[ \t]?[~～][ \t]?(?=[$＄]?\d)/g, '$1到').replace(/(\d)[ \t]?\*[ \t]?(?=\d)/g, '$1乘')
+  s = s.replace(NUMBER_RANGE, '$1到').replace(WEEKDAY_RANGE, '$1到').replace(/(\d)[ \t]?\*[ \t]?(?=\d)/g, '$1乘')
   s = s.replace(/[`*_~#>|]+/g, ' ').replace(/^[^\S\n]*[-+]\s+/gm, '')
-  s = s.replace(/([\p{L}\p{N}\p{Pe}%])[^\S\n]*\n\s*(?=\S)/gu, '$1，')
+  s = s.replace(/([\p{L}\p{N}\p{S}\p{Pe}\p{Pf}%％\uFE0F])[^\S\n]*\n\s*(?=\S)/gu, '$1，')
   s = s.replace(/\s+/g, ' ').trim()
   const chars = [...s]
   if (chars.length <= max) return s

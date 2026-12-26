@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'; import { jsSource } from '../helpers/js-module.mjs'
+import { isOffline, isTimeout } from '../../ui/lib/notice/plain-errors.mjs'
 
 const UI = fileURLToPath(new URL('../../ui', import.meta.url))
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)])
@@ -54,6 +55,30 @@ function capture() {
   console.warn = (...a) => lines.push(a)
   return { lines, restore: () => { console.warn = orig } }
 }
+
+test('#7646 電腦斷網、逾時：給畫面的字是白話，不露出英文、網址、動作名；記錄檔照舊是原文', async () => {
+  const chain = 'error sending request（連線階段：client error (Connect)；tcp connect error；No connection could be made. (os error 10061)）'
+  const cases = {
+    [`partner_op 連線失敗：${chain}`]: '連線失敗：連不上 ASN，請檢查網路',
+    'send 連線失敗：error sending request（逾時：operation timed out）': '連線失敗：連不上 ASN，請檢查網路（逾時）',
+    'inbox 連線失敗：讀回應中斷：error decoding response body（讀回應：connection reset）': '連線失敗：連不上 ASN，請檢查網路',
+    '下載連線失敗：error sending request': '下載連線失敗：連不上，請檢查網路',
+    '下載失敗：error sending request for url (https://x.example/a?token=1)': '下載失敗：連不上，請檢查網路',
+    '登入沒有完成（dns error: failed to lookup address）': '登入沒有完成：連不上，請檢查網路',
+    'error sending request for url (https://x.example)': '連線失敗：連不上 ASN，請檢查網路',
+  }
+  const same = ['send HTTP 500 internal', '讀不到：os error 5', '尚未登入，請先登入', '指令逾時', '連線失敗：連不上 ASN，請檢查網路', '這台電腦沒有開放遠端管理']
+  const cap = capture()
+  try {
+    for (const [raw, text] of [...Object.entries(cases), ...same.map(x => [x, x])]) {
+      const { invoke } = await load(async () => { throw raw })
+      await assert.rejects(invoke('relay_list'), e => { assert.equal(e.message, text); return true })
+    }
+    assert.ok(cap.lines.some(l => l.join(' ').includes('os error 10061')), '記錄檔有原文')
+  } finally { cap.restore() }
+  for (const text of Object.values(cases).filter(t => t.startsWith('連線失敗'))) assert.equal(isOffline(text), true)
+  assert.equal(isTimeout('連線失敗：連不上 ASN，請檢查網路（逾時）'), true)
+})
 
 test('invoke 失敗：記一行 [ASN]、不含 args、限長，e.message 維持原文', async () => {
   const SECRET = 'sk-secret-body-123'
@@ -152,13 +177,13 @@ test('視窗與啟動截圖出口：指令名與參數形狀不變', async () =>
   const m = await load(async (cmd, args) => { calls.push([cmd, args]); return null })
   await m.windowApi.openChat('c1', 'T'); await m.windowApi.openPanel('guide', 'G', 1, 2); await m.windowApi.closePanels('guide'); await m.windowApi.closeAllPanels()
   await m.windowApi.closeChats(); await m.windowApi.mainLayout(true, 3, 4, false); await m.windowApi.shake('c1', true); await m.windowApi.showToast({ cid: 'c1' })
-  await m.windowApi.openWindows(); await m.windowApi.mainVisible(); await m.windowApi.chatVisible('c1')
+  await m.windowApi.openWindows(); await m.windowApi.mainVisible(); await m.windowApi.chatVisible('c1'); await m.windowApi.mainWatched(); await m.windowApi.chatWatched('c1')
   await m.shellApi.startupInfo(); await m.shellApi.showMain(); await m.shellApi.captureUiReady('t'); await m.shellApi.takeShot('x'); await m.shellApi.takeShot()
   await m.shellApi.shotFrontendLog('error', 5); await m.shellApi.quitApp()
   assert.deepEqual(calls, [
     ['open_chat', { id: 'c1', title: 'T' }], ['open_panel', { kind: 'guide', title: 'G', w: 1, h: 2 }], ['close_panels', { kind: 'guide' }], ['close_panels', undefined],
     ['close_chats', undefined], ['main_layout', { merged: true, w: 3, h: 4, recenter: false }], ['shake', { id: 'c1', main: true }], ['show_toast', { toast: { cid: 'c1' } }],
-    ['open_windows', undefined], ['main_visible', undefined], ['chat_visible', { id: 'c1' }],
+    ['open_windows', undefined], ['main_visible', undefined], ['chat_visible', { id: 'c1' }], ['window_watched', undefined], ['window_watched', { id: 'c1' }],
     ['startup_info', undefined], ['show_main', undefined], ['capture_ui_ready', { tag: 't' }], ['take_shot', { tab: 'x' }], ['take_shot', undefined],
     ['shot_frontend_log', { level: 'error', message: '5' }], ['quit_app', undefined],
   ])
@@ -166,7 +191,7 @@ test('視窗與啟動截圖出口：指令名與參數形狀不變', async () =>
 
 test('list.js 第二批：已搬的視窗與啟動截圖指令不再直接 invoke、走具名出口', () => {
   const s = jsSource('ui/pages/list/list.js')
-  const moved = ['startup_info', 'shot_frontend_log', 'open_windows', 'main_visible', 'chat_visible', 'shake', 'show_toast', 'show_main', 'open_chat', 'open_panel', 'close_panels',
+  const moved = ['startup_info', 'shot_frontend_log', 'open_windows', 'main_visible', 'chat_visible', 'window_watched', 'shake', 'show_toast', 'show_main', 'open_chat', 'open_panel', 'close_panels',
     'close_chats', 'main_layout', 'capture_ui_ready', 'take_shot', 'quit_app']
   for (const c of moved) assert.ok(!s.includes("invoke('" + c + "'"), `${c} 還在 list.js 直接呼叫`)
   for (const api of ['windowApi.openChat(', 'windowApi.openPanel(', 'windowApi.mainLayout(', 'windowApi.closeChats()', 'shellApi.showMain()', 'shellApi.takeShot(', 'shellApi.quitApp()', 'shellApi.startupInfo()']) assert.ok(s.includes(api), api)
@@ -200,7 +225,7 @@ test('list.js 第三批：已搬的指令不再直接 invoke、走具名出口�
   for (const c of moved) assert.ok(!s.includes("invoke('" + c + "'"), `${c} 還在 list.js 直接呼叫`)
   assert.ok(src(path.join(UI, 'pages/panel/panel.js')).includes('knownDeviceApi.ownFingerprintQr()'), 'knownDeviceApi.ownFingerprintQr()（panel.js）')
   for (const api of ['logViewApi.relayLogPaths(', 'knownDeviceApi.list()', 'knownDeviceApi.setLoginOk(', 'knownDeviceApi.forget(', 'termRemoteApi.offerSend(', 'termRemoteApi.withdraw(', 'termRemoteApi.pending()',
-    'linkApi.openLink(', 'linkApi.openUrl(', 'linkApi.invitePending()', 'trayApi.setUnread(', 'trayApi.setPresence(', 'trayApi.setNowPlaying(', 'trayApi.adsFetch()', 'termRemoteErrorText(']) assert.ok(s.includes(api), api)
+    'linkApi.openLink(', 'adOpener(caps, linkApi)', 'linkApi.invitePending()', 'trayApi.setUnread(', 'trayApi.setPresence(', 'trayApi.setNowPlaying(', 'trayApi.adsFetch()', 'termRemoteErrorText(']) assert.ok(s.includes(api), api)
   assert.deepEqual([...s.matchAll(/(?<![\w.$])invoke\('([a-z_]+)'/g)].map(x => x[1]), [])
   const ex = src(path.join(UI, 'lib/core/tauri.mjs'))
   for (const c of moved) assert.ok(ex.includes(`'${c}'`), `${c} 不在 tauri.mjs 出口`)

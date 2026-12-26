@@ -7,27 +7,41 @@ const log = makeLog()
 const seen = new Set()
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
+let link = null
+async function openLink() {
+  try { link = (await import('./link.mjs')).startLink({ storeMail, pull, log, version: ASN_VERSION }) }
+  catch (e) { log(`link unavailable: ${e.message}（照舊用門鈴與輪詢收信）`) }
+}
+
+function storeMail(m) {
+  if (seen.has(m.id)) return false
+  appendDurable(cfg.inbox, JSON.stringify(recordOf(m)))
+  seen.add(m.id)
+  log(`mail stored id=${m.id} from=${m.from_node}/${m.from_agent ?? ''} expects_reply=${m.expects_reply ?? '?'}`)
+  return true
+}
+
+const INBOX_FULL = 50
 async function pullMail() {
+  const mark = link?.mark()
   const { messages = [] } = await api('inbox')
   const ackIds = []
+  let stuck = false, fresh = 0
   for (const m of messages) {
     if (!m || typeof m.id !== 'string') continue
-    if (!seen.has(m.id)) {
-      try { appendDurable(cfg.inbox, JSON.stringify(recordOf(m))) }
-      catch (e) { log(`inbox write failed id=${m.id}: ${e.message} (not acked; will retry)`); continue }
-      seen.add(m.id)
-      log(`mail stored id=${m.id} from=${m.from_node}/${m.from_agent ?? ''} expects_reply=${m.expects_reply ?? '?'}`)
-    }
+    try { if (storeMail(m)) fresh++ }
+    catch (e) { stuck = true; log(`inbox write failed id=${m.id}: ${e.message} (not acked; will retry)`); continue }
     ackIds.push(m.id)
   }
   for (let i = 0; i < ackIds.length; i += 100) await api('ack', { method: 'POST', body: { ids: ackIds.slice(i, i + 100) } })
+  if (mark) link.pulled(mark, { stuck, more: fresh > 0 && messages.length >= INBOX_FULL })
 }
 
 const DAY_MS = 86_400_000
 function readCursors() { try { return JSON.parse(fs.readFileSync(cfg.rooms, 'utf8')) } catch { return {} } }
 async function pullRooms() {
   let list
-  try { list = await api('room_list') } catch (e) { if (e.status === 403 || e.status === 404) return; throw e }
+  try { list = await api('room_list', { query: '&brief=1' }) } catch (e) { if (e.status === 403 || e.status === 404) return; throw e }
   const cur = readCursors()
   let dirty = false
   for (const room of list?.rooms ?? []) {
@@ -37,7 +51,7 @@ async function pullRooms() {
       if (first) { cur[key] = Math.max(mine.read_seq ?? room.last_seq ?? 0, (room.last_seq ?? 0) - 200); dirty = true }
       const agent = mine.member.includes('~') ? mine.member.split('~').slice(1).join('~') : ''
       for (let round = 0; round < 5; round++) {
-        const q = `&room=${encodeURIComponent(room.id)}&since=${cur[key]}&limit=200${agent ? '&as_agent=' + encodeURIComponent(agent) : ''}`
+        const q = `&room=${encodeURIComponent(room.id)}&since=${cur[key]}&limit=200&brief=1${agent ? '&as_agent=' + encodeURIComponent(agent) : ''}`
         const r = await api('room_read', { query: q })
         const msgs = r?.messages ?? []
         for (const m of msgs) {
@@ -102,7 +116,7 @@ function presence() {
   } catch {}
   return { status: 'idle' }
 }
-const ASN_VERSION = '0.3.52'
+const ASN_VERSION = '0.4.14'
 let latestVersion = null, presenceWarned = false
 const verParts = v => /^\d+\.\d+\.\d+$/.test(v ?? '') ? v.split('.').map(Number) : null
 async function asnPresence() {
@@ -193,7 +207,7 @@ async function main() {
     try {
       const w = await api('whoami')
       latestVersion = w.latest_version ?? null
-      log(`whoami node=${w.node}`); void connectBell(w.bell_topic); break
+      log(`whoami node=${w.node}`); void connectBell(w.bell_topic); if (cfg.link) void openLink(); break
     } catch (e) {
       log(`whoami failed: ${e.message}`)
       if (e.status === 401) halt('whoami 401')
