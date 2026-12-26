@@ -188,6 +188,7 @@ fn full_kind(screen: &ClaudeScreen, o: &ClaudeOption) -> Option<OptionKind> {
         ClaudeScreenKind::UsageMenu | ClaudeScreenKind::TrustFolder | ClaudeScreenKind::BypassWarning | ClaudeScreenKind::OtherAccount | ClaudeScreenKind::PlanApproval => OptionKind::AllowAlways,
         ClaudeScreenKind::Attention if screen.pickable => OptionKind::Other,
         ClaudeScreenKind::SwitchModel | ClaudeScreenKind::FirstRun => OptionKind::Other,
+        ClaudeScreenKind::StartupAsk => startup_kind(&o.label),
         ClaudeScreenKind::Question if screen.submit.is_some() => OptionKind::Other,
         ClaudeScreenKind::Login if o.n == 1 && o.label == LOGIN_BUTTON => OptionKind::Other,
         _ => return None,
@@ -208,11 +209,12 @@ pub fn goes_to_phone(code: &str) -> bool {
         || code == status_code(ClaudeScreenKind::Attention)
         || code == status_code(ClaudeScreenKind::SwitchModel)
         || code == status_code(ClaudeScreenKind::FirstRun)
+        || code == status_code(ClaudeScreenKind::StartupAsk)
         || (LOGIN_ASKABLE && code == status_code(ClaudeScreenKind::Login))
 }
 
 pub fn goes_to_window_ask(code: &str) -> bool {
-    code == status_code(ClaudeScreenKind::TrustFolder) || code == status_code(ClaudeScreenKind::BypassWarning) || code == status_code(ClaudeScreenKind::Login) || code == status_code(ClaudeScreenKind::LoginCode) || code == status_code(ClaudeScreenKind::FirstRun)
+    code == status_code(ClaudeScreenKind::TrustFolder) || code == status_code(ClaudeScreenKind::BypassWarning) || code == status_code(ClaudeScreenKind::Login) || code == status_code(ClaudeScreenKind::LoginCode) || code == status_code(ClaudeScreenKind::FirstRun) || code == status_code(ClaudeScreenKind::StartupAsk)
 }
 
 pub(super) fn hide_cursor(line: &str) -> String {
@@ -272,6 +274,7 @@ pub fn phone_text(screen: &str) -> Option<PromptText> {
         ClaudeScreenKind::BypassWarning => whole_box(screen, &[BYPASS_HEAD]),
         ClaudeScreenKind::OtherAccount => whole_box(screen, &OTHER_ACCOUNT_HEADS),
         ClaudeScreenKind::FirstRun => first_run(screen).map(|page| plain_prompt(first_run_text(&page))),
+        ClaudeScreenKind::StartupAsk => startup_ask(screen).map(|page| plain_prompt(page.text)),
         ClaudeScreenKind::Login => {
             let bind = if login_needs_command(&found) { LOGIN_BIND_COMMAND } else { LOGIN_BIND_MENU };
             Some(PromptText { text: LOGIN_PHONE_TEXT.to_string(), complete: true, bind: bind.to_string(), countdown_allowed: false })
