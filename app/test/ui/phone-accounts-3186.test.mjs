@@ -48,7 +48,7 @@ test('#3186 手機那張對照表的指令都註冊在手機版', () => {
 })
 
 test('#3186 清單頁在手機上傳手機那張指令表，同一行宣告只有 Claude 可切，並交給設定頁', () => {
-  assert.ok(jsSource('ui/pages/list/use-devices-voice.mjs').includes("...(isPhone ? { api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS), switchVendors: ['claude'] } : {}),"))
+  assert.ok(jsSource('ui/pages/list/use-devices-voice.mjs').includes("...(isPhone || isWeb ? { api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS), switchVendors: ['claude'] } : {}),"))
   assert.ok(jsSource('ui/pages/list/list.js').includes('switchVendors: accounts.state.switchVendors'))
 })
 
