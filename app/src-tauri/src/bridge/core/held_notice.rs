@@ -4,6 +4,7 @@ const HELD_MATCH_WINDOW_MS: u64 = 300_000;
 const RECENT_FORWARDS_MAX: usize = 50;
 const HELD_OPEN_MAX: usize = 500;
 const HELD_OPEN_TTL_MS: u64 = 86_400_000;
+const HELD_TOGETHER_MS: u64 = 60_000;
 
 #[derive(Clone)]
 pub(super) struct Forwarded {
@@ -41,34 +42,68 @@ impl Core {
         self.recent_forwards.push(Forwarded { target: p.target.clone(), to: p.target_id.clone(), raw_target, origin: Origin::of(p), room: p.room.clone(), is_notice, at: self.now });
     }
 
-    /// 時間窗內最新一封還沒通知過的
-    fn take_recent(&mut self, recipient: &str) -> Option<Forwarded> {
+    fn take_recent(&mut self, fits: impl Fn(&Forwarded) -> bool) -> Option<Forwarded> {
         let now = self.now;
-        let i = self.recent_forwards.iter().rposition(|f| f.is_for(recipient) && now.saturating_sub(f.at) <= HELD_MATCH_WINDOW_MS)?;
+        let i = self.recent_forwards.iter().rposition(|f| fits(f) && now.saturating_sub(f.at) <= HELD_MATCH_WINDOW_MS)?;
         Some(self.recent_forwards.remove(i))
     }
 
-    /// 最早一封卡住中的（不看時間窗）
-    fn take_held(&mut self, recipient: &str) -> Option<Forwarded> {
-        let i = self.held_open.iter().enumerate().filter(|(_, f)| f.is_for(recipient)).min_by_key(|(_, f)| f.at).map(|(i, _)| i)?;
+    fn take_held(&mut self, fits: impl Fn(&Forwarded) -> bool) -> Option<Forwarded> {
+        let i = self.held_open.iter().enumerate().filter(|(_, f)| fits(f)).min_by_key(|(_, f)| f.at).map(|(i, _)| i)?;
         Some(self.held_open.remove(i))
     }
 
-    pub(super) async fn on_delivery_problem(&mut self, kind: &str, recipient: &str) {
-        let now = self.now;
-        self.held_open.retain(|f| now.saturating_sub(f.at) <= HELD_OPEN_TTL_MS);
-        let hit = match kind {
-            "released" | "expired" => self.take_held(recipient),
-            "denied" => match self.take_held(recipient) {
+    fn take_problem(&mut self, kind: &str, recipient: &str) -> Option<Forwarded> {
+        match kind {
+            "released" | "expired" => self.take_held(|f| f.is_for(recipient)),
+            "denied" => match self.take_held(|f| f.is_for(recipient)) {
                 Some(f) => Some(f),
-                None => self.take_recent(recipient),
+                None => self.take_recent(|f| f.is_for(recipient)),
             },
-            _ => self.take_recent(recipient),
-        };
-        let Some(f) = hit else {
+            _ => self.take_recent(|f| f.is_for(recipient)),
+        }
+    }
+
+    pub(super) async fn on_delivery_problem(&mut self, kind: &str, recipient: &str) {
+        self.drop_stale_held();
+        let Some(f) = self.take_problem(kind, recipient) else {
             self.log.line(&format!("delivery {kind}: no matching mail"));
             return;
         };
+        self.tell_delivery_problem(kind, f).await;
+    }
+
+    pub(super) async fn on_delivery_problems(&mut self, kind: &str, recipients: &[String], more: bool, count: usize) {
+        self.drop_stale_held();
+        let mut hits: Vec<Forwarded> = recipients.iter().filter_map(|r| self.take_problem(kind, r)).collect();
+        let first: Vec<u64> = hits.iter().map(|f| f.at).collect();
+        let new = matches!(kind, "held" | "refused");
+        let near = |f: &Forwarded| first.iter().any(|at| f.at.abs_diff(*at) <= HELD_TOGETHER_MS);
+        let named = |f: &Forwarded| recipients.iter().any(|r| f.is_for(r));
+        let fits = |f: &Forwarded| (more || named(f)) && (near(f) || !(more || new));
+        let rest = count.saturating_sub(recipients.len());
+        let pool = if new { &self.recent_forwards } else { &self.held_open }.iter().filter(|f| fits(f)).count();
+        if !more || pool <= rest {
+            for _ in 0..rest {
+                let Some(f) = (if new { self.take_recent(fits) } else { self.take_held(fits) }) else { break };
+                hits.push(f);
+            }
+        }
+        if hits.len() < count {
+            self.log.line(&format!("delivery {kind}: matched {} of {count}", hits.len()));
+        }
+        hits.sort_by_key(|f| f.at);
+        for f in hits {
+            self.tell_delivery_problem(kind, f).await;
+        }
+    }
+
+    fn drop_stale_held(&mut self) {
+        let now = self.now;
+        self.held_open.retain(|f| now.saturating_sub(f.at) <= HELD_OPEN_TTL_MS);
+    }
+
+    async fn tell_delivery_problem(&mut self, kind: &str, f: Forwarded) {
         self.log.line(&format!("delivery {kind}: matched id={}", f.origin.id));
         if kind == "held" {
             if self.held_open.len() >= HELD_OPEN_MAX {
