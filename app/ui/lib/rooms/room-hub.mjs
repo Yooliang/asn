@@ -69,7 +69,7 @@ export function createCardGate({ counter = null } = {}) {
 
 export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd = 'relay_room_read', postCmd = 'relay_room_post', attachCmd = 'relay_send_attachment', roomApi = null, photos = false, visible = () => true, watched = visible, now = () => Date.now(), reactive = x => x, onRooms = () => {}, onFail = () => {}, counter = null }) {
   const api = roomApi ?? makeRoomApi(invoke, { readCmd, postCmd, attachCmd })
-  const st = reactive({ rooms: [], loaded: false, err: false, signed: true, logs: {}, cards: {}, note: '', deciding: false, notices: {}, readErr: {} })
+  const st = reactive({ rooms: [], loaded: false, err: false, signed: true, logs: {}, cards: {}, note: '', deciding: false, decideErr: {}, notices: {}, readErr: {} })
   const raw = id => st.rooms.find(r => r?.id === id) ?? null
   const offlineKeysOf = room => new Set(offlineNames(room?.members).map(n => n.key))
   const missed = ids => st.err || ids.some(id => st.readErr[id] && raw(id))
@@ -224,11 +224,12 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     return false
   }
 
+  const withDecideErr = cards => (cards ?? []).map(c => ({ ...c, error: st.decideErr[c.id] ?? '' }))
   async function loadCards(id, why = 'other') {
     if (!raw(id)) return
     counter?.hit(`cards:${why}`, id)
     const r = await groupApi.confirmList(id).catch(() => null)
-    if (r) st.cards[id] = confirmCards(r.confirms)
+    if (r) st.cards[id] = withDecideErr(confirmCards(r.confirms))
   }
 
   async function open(id, { mark } = {}) { await refresh(); await Promise.all([read(id, { force: true, mark }), loadCards(id)]); recallCards(st, id) }
@@ -239,10 +240,11 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     const err = postError(text, { signedIn: true, identity: ident })
     if (err) { st.note = err; return false }
     const reply = Number.isInteger(opts?.replySeq) && opts.replySeq > 0 ? { reply_to: opts.replySeq } : {}
-    const key = postKeyOf(id, text, reply)
+    const key = opts?.clientId ?? postKeyOf(id, text, reply)
     try {
       const r = await inOrder(id, () => api.post({ room: id, body: text, ...(ident.agent ? { from_agent: ident.agent } : {}), ...reply, client_id: key }))
       unsent.delete(id)
+      opts?.sent?.(r?.seq)
       st.note = ''
       noteMissed(id, r)
       await refresh(); await read(id, { force: true })
@@ -293,12 +295,13 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   async function decide(id, cardId, approve) {
     if (st.deciding) return false
     st.deciding = true
+    delete st.decideErr[cardId]
     try {
       await groupApi.confirmDecide(id, cardId, approve === true)
       st.note = ''
       await Promise.all([loadCards(id), read(id, { force: true })])
       return true
-    } catch (e) { st.note = groupErrorText(e); await loadCards(id); return false } finally { st.deciding = false }
+    } catch (e) { st.note = groupErrorText(e); st.decideErr[cardId] = st.note; await loadCards(id); st.cards[id] = withDecideErr(st.cards[id]); return false } finally { st.deciding = false }
   }
 
   Object.assign(st, { cardAsks: {}, myCards: {}, cardSkip: {}, cardLater: {}, cardErr: {}, cardBusy: {} })

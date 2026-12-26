@@ -154,8 +154,12 @@ impl MailApi for Relay {
 
 pub async fn pull_once<A: MailApi>(api: &A, store: &mut InboxStore, now_iso: &(dyn Fn() -> String + Sync), log: &(dyn Fn(&str) + Sync)) -> Result<usize, String> {
     let v = api.call("inbox", None).await?;
+    settle(api, store, v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default(), now_iso, log).await
+}
+
+async fn settle<A: MailApi>(api: &A, store: &mut InboxStore, mails: Vec<Value>, now_iso: &(dyn Fn() -> String + Sync), log: &(dyn Fn(&str) + Sync)) -> Result<usize, String> {
     let mut ack_ids: Vec<String> = vec![];
-    for m in v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default() {
+    for m in mails {
         let Some(id) = m.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()).map(String::from) else { continue };
         if !store.has(&id) {
             if let Err(e) = store.append(&id, &record_of(&m, &now_iso())) {
@@ -202,6 +206,7 @@ pub struct InboxCfg {
     pub engine: String,
     pub dir: PathBuf,
     pub sessions_dir: crate::claude_dirs::Dirs,
+    pub inflow: Arc<link::Inflow>,
     pub status_dir: PathBuf,
     pub poll_ms: u64,
     pub roster_ms: u64,
@@ -225,6 +230,7 @@ impl InboxCfg {
             dir: inbox_dir(relay_home),
             sessions_dir: base.sessions_dir.clone(),
             status_dir: base.status_dir.clone(),
+            inflow: Default::default(),
             poll_ms: base.poll_ms,
             roster_ms: base.roster_ms,
             backoff_ms: base.pull_backoff_ms.clone(),
@@ -287,6 +293,29 @@ async fn roster_once<A: MailApi>(api: &A, cfg: &InboxCfg, blocked_until: &mut Op
     }
 }
 
+#[derive(Default)]
+struct Retry {
+    step: usize,
+    at: Option<Instant>,
+}
+
+impl Retry {
+    fn settle(&mut self, what: &str, why: &str, done: Result<usize, String>, backoff_ms: &[u64], log: &(dyn Fn(&str) + Sync)) {
+        let Err(e) = done else {
+            *self = Retry::default();
+            return;
+        };
+        let wait = backoff_ms.get(self.step).or(backoff_ms.last()).copied().unwrap_or(5_000);
+        log(&format!("{what} failed ({why}): {e}; retry in {wait}ms"));
+        self.at = Some(Instant::now() + Duration::from_millis(wait));
+        self.step += 1;
+    }
+
+    fn due(&self) -> bool {
+        self.at.is_some_and(|t| Instant::now() >= t)
+    }
+}
+
 pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: InboxCfg, log: Arc<BridgeLog>, wake: Arc<Notify>, shutdown: Arc<Notify>) {
     let lg = |m: &str| log.line(m);
     let iso = || crate::cli::iso(now_ms());
@@ -302,45 +331,55 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
     let (mut blocked, mut warned) = (None, false);
     let mut own = InboxSelf::new(&cfg.dir);
     let mut cursors = crate::bridge::rooms::Cursors::load(&cfg.dir);
-    let (mut step, mut retry_at): (usize, Option<Instant>) = (0, None);
-    macro_rules! pull {
-        ($why:expr) => {{
+    let (mut mail_retry, mut room_retry) = (Retry::default(), Retry::default());
+    let (mut pulled, mut asked);
+    macro_rules! mail {
+        ($why:expr) => {
             let mail = pull_once(&*api, &mut store, &iso, &lg).await;
             host.note(&cfg.dir, now_ms(), &mail);
-            let room = rooms::pull(&*api, &mut store, &mut cursors, now_ms(), &iso, &lg).await;
-            match mail.and(room) {
-                Ok(_) => {
-                    step = 0;
-                    retry_at = None;
-                }
-                Err(e) => {
-                    let wait = cfg.backoff_ms.get(step).or(cfg.backoff_ms.last()).copied().unwrap_or(5_000);
-                    lg(&format!("pull failed ({}): {e}; retry in {}ms", $why, wait));
-                    retry_at = Some(Instant::now() + Duration::from_millis(wait));
-                    step += 1;
-                }
-            }
-        }};
+            mail_retry.settle("pull", $why, mail, &cfg.backoff_ms, &lg);
+            pulled = Instant::now();
+        };
+    }
+    macro_rules! room {
+        ($why:expr) => {
+            room_retry.settle("room pull", $why, rooms::pull(&*api, &mut store, &mut cursors, now_ms(), &iso, &lg).await, &cfg.backoff_ms, &lg);
+            asked = Instant::now();
+        };
+    }
+    macro_rules! pull {
+        ($why:expr) => {
+            mail!($why);
+            room!($why);
+        };
     }
     roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await;
     pull!("startup");
     let poll_dur = Duration::from_millis(cfg.poll_ms.max(10));
     let mut polls = api.polls();
-    let mut pulled = Instant::now();
-    let mut asked = pulled;
     loop {
-        let (slow, rooms_at) = (polls.is_slow(), asked.max(pulled) + poll_dur);
+        let (slow, rooms_at) = (polls.is_slow(), asked + poll_dur);
         tokio::select! {
-            _ = wake.notified() => { pull!("bell"); pulled = Instant::now(); }
-            _ = polls.due(Poll::Mail, poll_dur, pulled) => { pull!("poll"); pulled = Instant::now(); }
-            _ = tokio::time::sleep_until(rooms_at.into()), if slow => {
-                if let Err(e) = rooms::pull(&*api, &mut store, &mut cursors, now_ms(), &iso, &lg).await {
-                    lg(&format!("room pull failed: {e}"));
+            _ = wake.notified() => { pull!("bell"); }
+            arrived = cfg.inflow.take() => {
+                if arrived.pull {
+                    pull!("link");
                 }
-                asked = std::time::Instant::now();
+                if mail_retry.at.is_none() {
+                    mail_retry.settle("pull", "link mail", link::land(&*api, &mut store, arrived.mails, &iso, &lg).await, &cfg.backoff_ms, &lg);
+                }
             }
+            _ = polls.due(Poll::Mail, poll_dur, pulled) => { pull!("poll"); }
+            _ = tokio::time::sleep_until(rooms_at.into()), if slow => { room!("poll"); }
             _ = roster_t.tick() => roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await,
-            _ = tick.tick() => { if retry_at.is_some_and(|t| Instant::now() >= t) { pull!("retry"); pulled = Instant::now(); } }
+            _ = tick.tick() => {
+                if mail_retry.due() {
+                    mail!("retry");
+                }
+                if room_retry.due() {
+                    room!("retry");
+                }
+            }
             _ = shutdown.notified() => break,
         }
     }
@@ -385,6 +424,11 @@ pub fn mark_done(dir: &Path, want: &str, now_iso: &str) -> Result<Option<String>
     Ok(Some(id))
 }
 
+pub mod link;
+
+#[cfg(test)]
+mod link_tests;
+
 pub mod rooms;
 
 #[cfg(test)]
@@ -392,6 +436,9 @@ mod tests;
 
 #[cfg(test)]
 mod rooms_tests;
+
+#[cfg(test)]
+mod link_rooms_tests;
 
 #[cfg(test)]
 mod partner_tests;

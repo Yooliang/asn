@@ -49,6 +49,7 @@ mod archive_sync;
 mod clock_back;
 mod wait_notice;
 mod outbox;
+mod room_outbox;
 mod rename;
 mod partner_notice;
 mod roster_notice;
@@ -440,36 +441,22 @@ pub struct Core {
     pub last_requester: HashMap<PartnerId, LastReq>,
     notice_ids: HashMap<MailId, u64>,
     notice_windows: HashMap<PartnerId, u64>,
-    /// 改名類的通知：（程序編號, 內文），等這一輪名單認完人再送（改名偵測跑在認人之前）
     window_tells: Vec<(u32, String)>,
     self_handled: HashSet<MailId>,
-    /// 「寄回成功才 ack」的引擎（Aegis）：還在等回覆的信編號 → 這一輪已經回了幾段（回信的 client_id 用，#2212）
     ack_wait: HashMap<MailId, u32>,
-    /// 內建通道的信（ack_wait 的子集）：寄回失敗也 ack，不然每次拉信都重跑一輪（#828）
     channel_wait: HashSet<MailId>,
-    /// 重開前交給內建通道、還沒結束的信：重新拉到時決定重送或放棄（#828）
     channel_back: HashSet<MailId>,
-    /// 重開後要補轉交的群組點名：游標鍵 → (重開前游標, 要補的項目編號)。游標退回後，這之前已處理過的其他點名不再轉交（#845）
     room_redo: HashMap<String, (u64, HashSet<String>)>,
-    /// 其中已經有一封回覆寄失敗的（不再寄後面的、也不 ack）
     reply_fail: HashSet<MailId>,
-    /// 後台明確拒絕引擎工作者的回信、已通知過原寄件人的原信編號（同一封原信只通知一次，#1135；只在記憶體，原信已 ack 不會再來）
     reject_notified: HashSet<MailId>,
-    /// 群組訊息 → 觸發它的人與群組名（群組回信貼不進去時告訴對方；只在記憶體，重開後查不到就只記 log，#1135）
     room_trig: HashMap<MailId, RoomTrig>,
-    /// 上游 5xx 的延遲補送與恢復通知（#1670，見 core/upstream_retry.rs）
     up_retry: upstream_retry::Book,
-    /// 回信寄件匣（#1135，見 core/outbox.rs）
     outbox: outbox::Outbox,
-    /// 啟動時發現寄件匣存檔壞了（已改名留著）：還欠本人一則通知，第一次 tick 時送一次（見 core/outbox.rs）
-    /// 值＝發現壞檔的時間（Core::new 的 now）；None＝沒有待送的通知
+    room_outbox: room_outbox::RoomOutbox,
     outbox_bad_pending: Option<u64>,
-    /// 壞檔通知失敗後，這個時間之前不再試
     outbox_bad_retry_at: u64,
     unrouted: HashSet<String>,
-    /// 交給本人、等寬限期過了仍沒被收下才說明的信：(到期時間, 來源)
     owner_receipts: Vec<(u64, Origin)>,
-    /// 寄件人 → 上次說明「交給本人」的時間（節流用）
     owner_receipt_at: HashMap<SenderKey, u64>,
     last_saved: String,
     persist_failed: bool,
