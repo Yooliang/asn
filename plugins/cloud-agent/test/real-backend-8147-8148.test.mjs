@@ -234,27 +234,119 @@ test('poll.py 改名那一次沒送成：下一輪照原編號再送，不另外
   assert.deepEqual(await listed(), { now: [['乙', id, 'claude']], old: [] })
 })
 
-test('recv.mjs 改名後重新啟動：名單上是同一位，不會多一位；加了一位也各有各的編號', { skip }, async () => {
-  await clearPartners()
-  const start = async names => {
-    const file = path.join(d, 'partner.json'), log = path.join(d, 'recv.log')
-    fs.rmSync(log, { force: true })
-    const c = spawn(process.execPath, [path.join(d, 'recv.mjs')], { env: { ...env, ASN_CLOUD_NAMES: names }, stdio: 'ignore', windowsHide: true })
-    const closed = new Promise(ok => c.on('close', ok))
-    const said = () => { try { return fs.readFileSync(log, 'utf8') } catch { return '' } }
-    for (let i = 0; i < 300 && !/partner (ids|register)/.test(said()); i++) await sleep(100)
-    c.kill()
-    await closed
-    assert.match(said(), /partner ids ready/)
-    assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).node, CLD)
-    return listed()
-  }
-  const { now: [[, id]] } = await start('甲')
+const startRecv = async (names, extra = {}) => {
+  const file = path.join(d, 'partner.json'), log = path.join(d, 'recv.log')
+  fs.rmSync(log, { force: true })
+  const c = spawn(process.execPath, [path.join(d, 'recv.mjs')], { env: { ...env, ASN_CLOUD_NAMES: names, ...extra }, stdio: 'ignore', windowsHide: true })
+  const closed = new Promise(ok => c.on('close', ok))
+  const said = () => { try { return fs.readFileSync(log, 'utf8') } catch { return '' } }
+  for (let i = 0; i < 300 && !/partner (ids|register)/.test(said()); i++) await sleep(100)
+  c.kill()
+  await closed
+  assert.match(said(), /partner ids ready/)
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).node, extra.ASN_RELAY_ID ?? CLD)
+  return listed(extra.ASN_RELAY_ID)
+}
+const idsOf = rows => Object.fromEntries(rows.map(([name, id]) => [name, id]))
+const forgetSaved = () => fs.rmSync(path.join(d, 'partner.json'), { force: true })
+const freshPartners = async () => { await clearPartners(); await w.db.exec(`delete from relay.partner_claims where node in ('${CLD}', '${NEW}')`) }
+
+test('recv.mjs 改名後重新啟動：名單上是同一位，不會多一位；再加一位，原來那位編號不變', { skip }, async () => {
+  await freshPartners()
+  const { now: [[, id]] } = await startRecv('甲')
   assert.ok(id)
-  assert.deepEqual(await start('乙'), { now: [['乙', id, 'claude']], old: [] })
-  const both = await start('乙,甲')
-  assert.deepEqual([both.now.length, new Set(both.now.map(([, x]) => x)).size, both.old.length], [2, 2, 0])
-  assert.ok(both.now.every(([, x]) => x))
+  assert.deepEqual(await startRecv('乙'), { now: [['乙', id, 'claude']], old: [] })
+  for (const names of ['甲,乙', '乙,甲']) {
+    const both = await startRecv(names), now = idsOf(both.now)
+    assert.deepEqual([both.now.length, now['乙'], both.old.length], [2, id, 0], names)
+    assert.ok(now['甲'] && now['甲'] !== id, '新來的取了別人改掉的舊名字，也是另一位')
+  }
+})
+
+test('recv.mjs 住兩位、改其中一位的名字：還是兩位，編號沿用；箭頭留著、拿掉、再改一次、登記檔不見都一樣', { skip }, async () => {
+  await freshPartners()
+  const first = await startRecv('甲,乙'), { 甲: A, 乙: B } = idsOf(first.now)
+  assert.ok(A && B && A !== B)
+  const same = async (names, want) => {
+    const { now, old } = await startRecv(names)
+    assert.deepEqual([idsOf(now), now.length, old], [want, 2, []], names)
+  }
+  forgetSaved()
+  await same('甲,乙→丙', { 甲: A, 丙: B })
+  await same('甲,乙→丙', { 甲: A, 丙: B })
+  forgetSaved()
+  await same('甲,乙→丙', { 甲: A, 丙: B })
+  await same('甲,丙', { 甲: A, 丙: B })
+  await same('甲,丙→丁', { 甲: A, 丁: B })
+  await same('甲→丁,丁→甲', { 丁: A, 甲: B })
+  await same('丁,甲', { 丁: A, 甲: B })
+})
+
+test('recv.mjs 真的拿掉一位、加一位：新來的拿新編號，離開的留在離線清單，不會當成改名', { skip }, async () => {
+  await freshPartners()
+  const { 甲: A, 乙: B } = idsOf((await startRecv('甲,乙')).now)
+  const swapped = await startRecv('甲,丙'), now = idsOf(swapped.now)
+  assert.deepEqual([swapped.now.length, now['甲'], swapped.old], [2, A, [['乙', B, 'claude']]])
+  assert.ok(now['丙'] && ![A, B].includes(now['丙']))
+  const back = await startRecv('甲,乙')
+  assert.deepEqual([idsOf(back.now), back.old], [{ 甲: A, 乙: B }, [['丙', now['丙'], 'claude']]], '原來那位回來，還是同一位')
+  const took = await startRecv('甲→乙')
+  assert.deepEqual(took.now, [['乙', A, 'claude']], '乙離開、甲改名叫乙，是甲那一位')
+})
+
+test('recv.mjs 人數變了又沒寫箭頭：一位走了來兩位、兩位都走了來一位，新來的都拿新編號', { skip }, async () => {
+  await freshPartners()
+  forgetSaved()
+  const { 甲: A } = idsOf((await startRecv('甲')).now)
+  const two = idsOf((await startRecv('乙,丙')).now)
+  assert.equal(new Set([A, two['乙'], two['丙']]).size, 3)
+  const one = idsOf((await startRecv('丁')).now)
+  assert.ok(one['丁'] && ![A, two['乙'], two['丙']].includes(one['丁']))
+})
+
+test('recv.mjs 改名的同時有新來的取了舊名字：兩位各有各的編號，順序不影響', { skip }, async () => {
+  for (const names of ['甲→丙,乙,甲', '甲,乙,甲→丙']) {
+    await freshPartners()
+    forgetSaved()
+    const { 甲: A, 乙: B } = idsOf((await startRecv('甲,乙')).now)
+    const added = await startRecv(names), now = idsOf(added.now)
+    assert.deepEqual([added.now.length, now['丙'], now['乙'], added.old], [3, A, B, []], names)
+    assert.ok(now['甲'] && ![A, B].includes(now['甲']), names)
+    assert.deepEqual(idsOf((await startRecv(names)).now), now, names)
+  }
+})
+
+test('忘了寫箭頭就換成新名字：補寫再啟動，接回原來那一位', { skip }, async () => {
+  await freshPartners()
+  const { 甲: A, 乙: B } = idsOf((await startRecv('甲,乙')).now)
+  await startRecv('甲,丙')
+  assert.deepEqual(idsOf((await startRecv('甲,乙→丙')).now), { 甲: A, 丙: B })
+})
+
+test('兩份範本用同一種寫法改名，換著用也是同一位；寄信用新名字', { skip }, async () => {
+  await freshPartners()
+  const go = async names => { const r = await poll([], '', { ASN_CLOUD_NAMES: names }); assert.equal(JSON.parse(r.stdout).registered, true, r.said); return listed() }
+  const { now: [[, id]] } = await go('甲')
+  const renamed = { now: [['乙', id, 'claude']], old: [] }
+  forgetSaved()
+  assert.deepEqual(await go('甲→乙'), renamed)
+  forgetSaved()
+  assert.deepEqual(await startRecv('甲→乙'), renamed)
+  assert.deepEqual(await go('甲→乙'), renamed)
+  assert.deepEqual(await go('乙'), renamed)
+  const as = { ASN_CLOUD_NAMES: '甲→乙' }
+  const py = await poll(['send', 'wrk9b2/p01', '--no-reply'], 'poll 改名後寄', as)
+  const js = await run(process.execPath, [path.join(d, 'send.mjs'), '--to', 'wrk9b2/p01', '--body', 'send 改名後寄', '--no-reply'], { extra: as })
+  assert.deepEqual([py.status, js.status], [0, 0], py.said + js.said)
+  const { rows } = await w.db.query(`select from_agent from relay.messages where body like '% 改名後寄'`)
+  assert.deepEqual(rows.map(r => r.from_agent), ['乙', '乙'])
+})
+
+test('文件寫明怎麼改名、沒寫箭頭就是換人，範例照著做得到', () => {
+  assert.match(doc, /\*\*怎麼改名（兩份範本一樣）/)
+  assert.match(doc, /ASN_CLOUD_NAMES=小真,小明→小華/)
+  assert.match(doc, /沒寫箭頭就當成換人/)
+  assert.doesNotMatch(doc, /底下住好幾位時例外/)
 })
 
 test('文件：本人的位址從 from_agent 看，群組裡的主人是 ~u:，寄信與發言都寫了 client_id 與 unmatched', () => {

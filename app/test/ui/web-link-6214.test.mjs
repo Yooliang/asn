@@ -6,7 +6,7 @@ import { bellJobs } from '../../ui/lib/rooms/bell-rooms.mjs'
 import { LINK_MAX_FAILURES, LINK_PROTOCOL, LINK_RENEW_MS, LINK_RENEW_RETRY_MS, LINK_REST_MS, linkUrl } from '../../ui/lib/link/link-line.mjs'
 import { LINK_CURSOR_KEY, LINK_HIDDEN_MS, createCursorStore, seatName } from '../../ui/lib/web/web-link.mjs'
 import { memStore } from '../helpers.mjs'
-import { linkWorld, ME, memory, SECRET, settle, until } from '../helpers/web-link-rig.mjs'
+import { INTERNAL_ENV, linkWorld, ME, memory, SECRET, settle, until } from '../helpers/web-link-rig.mjs'
 
 const MAIL = {
   id: '6d0c5a0e-3b0f-4a52-9c1d-2f7f6b0a9e11', from_node: 'W', from_agent: '政策', to_node: ME.id, to_agent: '網頁', body: '測試都過了，可以看 PR 了',
@@ -30,8 +30,8 @@ const run = (name, fn) => test(name, async () => {
   try { await fn(async (...a) => { const w = await linked(...a); worlds.push(w); return w }) } finally { for (const w of worlds) w.end() }
 })
 
-run('#6214 旗標關（沒設機密、沒開網頁旗標、舊後台）：不領憑證、不開常駐連線，門鈴照連照響', async make => {
-  for (const env of [{}, { ASN_LINK_WEB: '1' }, { ASN_LINK_TOKEN_SECRET: SECRET }, { ASN_LINK_TOKEN_SECRET: SECRET, ASN_LINK_WEB: 'true' }]) {
+run('#6214 旗標關（沒設機密、沒開網頁旗標、沒設推下行的機密與網址、舊後台）：不領憑證、不開常駐連線，門鈴照連照響', async make => {
+  for (const env of [{}, { ASN_LINK_WEB: '1', ...INTERNAL_ENV }, { ASN_LINK_TOKEN_SECRET: SECRET, ...INTERNAL_ENV }, { ASN_LINK_TOKEN_SECRET: SECRET, ASN_LINK_WEB: 'true', ...INTERNAL_ENV }, { ASN_LINK_TOKEN_SECRET: SECRET, ASN_LINK_WEB: '1' }]) {
     const w = await make({ env })
     assert.deepEqual([w.sockets.length, w.locks.held.size, w.calls.filter(a => a === 'link_token').length], [0, 0, 0], JSON.stringify(Object.keys(env)))
     assert.equal(w.tabs[0].services.link.state(), 'off')
@@ -203,7 +203,7 @@ run('#6214 心跳沒人回就換一條連線，同一時間還是只有一條；
 })
 
 run('#6214 /link 不能用：連續失敗到上限就停一陣子再試，不會一直打；這段期間門鈴照響', async make => {
-  const w = await make({ env: { ASN_LINK_TOKEN_SECRET: 'z'.repeat(40), ASN_LINK_WEB: '1' } })
+  const w = await make({ env: { ASN_LINK_TOKEN_SECRET: 'z'.repeat(40), ASN_LINK_WEB: '1', ...INTERNAL_ENV } })
   const [tab] = w.tabs
   assert.ok(w.sockets[0].closed)
   for (let i = 1; i < LINK_MAX_FAILURES; i += 1) {

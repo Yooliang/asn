@@ -418,24 +418,6 @@ pub fn main_layout(app: AppHandle, scale: State<'_, ui_scale_cmds::UiScale>, mer
     fit_screen::place_on_screen(&win, (w, h), recenter);
 }
 
-#[derive(Default)]
-pub struct Shaking(Mutex<HashSet<String>>);
-
-impl Shaking {
-    pub fn begin(&self, label: &str) -> bool {
-        self.0.lock().unwrap().insert(label.to_string())
-    }
-    pub fn end(&self, label: &str) {
-        self.0.lock().unwrap().remove(label);
-    }
-}
-
-static SHAKING: std::sync::LazyLock<Shaking> = std::sync::LazyLock::new(Shaking::default);
-
-pub fn movable(minimized: bool, maximized: bool, fullscreen: bool) -> bool {
-    !(minimized || maximized || fullscreen)
-}
-
 #[tauri::command]
 pub fn shake(app: AppHandle, id: String, main: Option<bool>) {
     let label = if main == Some(true) { "list".to_string() } else { chat_label(&id) };
@@ -508,9 +490,13 @@ fn release(app: &AppHandle, slot: usize) {
     app.state::<Slots>().0.lock().unwrap()[slot] = false;
 }
 
-/// 右下角提示：置頂、不搶焦點、不進工作列、無邊框透明；貼螢幕工作區右下角往上疊，約 5.5 秒後自己關
 #[tauri::command]
 pub async fn show_toast(app: AppHandle, slots: State<'_, Slots>, state: State<'_, App>, toast: Toast) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    if desk_note::in_use() {
+        let icon = app.default_window_icon().map(|i| desk_note::Icon { rgba: i.rgba(), width: i.width(), height: i.height() });
+        return desk_note::show(&toast.cid, &clip(&toast.title, 40), &clip(&toast.line, 60), icon, TOAST_MS as i32);
+    }
     let slot = {
         let mut s = slots.0.lock().unwrap();
         match s.iter().position(|u| !*u) {
@@ -576,10 +562,15 @@ pub async fn show_toast(app: AppHandle, slots: State<'_, Slots>, state: State<'_
     Ok(())
 }
 
-/// 點提示：叫樞紐開對話，並關掉這則提示
+fn ask_open(app: &AppHandle, cid: String) {
+    if let Err(e) = app.emit("asn:open", serde_json::json!({ "cid": cid })) {
+        elog!("從提示打開對話沒有成功：{e}");
+    }
+}
+
 #[tauri::command]
 pub fn toast_click(app: AppHandle, window: Window, cid: String) {
-    let _ = app.emit("asn:open", serde_json::json!({ "cid": cid }));
+    ask_open(&app, cid);
     let _ = window.close();
 }
 
@@ -781,6 +772,10 @@ fn which_scrot() -> Option<String> {
 #[path = "wins/fit_screen.rs"]
 mod fit_screen;
 
+#[path = "wins/shake_guard.rs"]
+mod shake_guard;
+use shake_guard::{movable, SHAKING};
+
 #[path = "wins/fixed.rs"]
 mod fixed_size;
 pub use fixed_size::fixed;
@@ -791,6 +786,12 @@ pub use setup_job::Job;
 
 #[path = "wins/ui_scale_cmds.rs"]
 pub mod ui_scale_cmds;
+
+#[cfg(target_os = "linux")]
+#[path = "wins/desk_note.rs"]
+mod desk_note;
+#[cfg(target_os = "linux")]
+pub use desk_note::init_notes;
 
 #[path = "wins/tests.rs"]
 #[cfg(test)]
