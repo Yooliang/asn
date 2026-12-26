@@ -26,3 +26,18 @@ export function evaluate(rule, text) {
   }
   return { ok: false, reason: `規則寫錯：不認得的 op「${op}」` }
 }
+
+export function evaluateTable(rule, table) {
+  if (rule.op !== 'notMatch' && rule.op !== 'hasNot') return [{ key: '', reason: `規則寫錯：字串表來源只給不准出現類，收到「${rule.op}」` }]
+  if (rule.zhPrefix !== undefined && (typeof rule.zhPrefix !== 'string' || rule.zhPrefix === '')) return [{ key: '', reason: '規則寫錯：zhPrefix 必須是非空字串' }]
+  const entries = Object.entries(table).filter(([key]) => rule.zhPrefix === undefined || key.startsWith(rule.zhPrefix))
+  if (!entries.length) return [{ key: '', reason: rule.zhPrefix === undefined ? '字串表是空的：不准出現類的規則會空過' : `zhPrefix「${rule.zhPrefix}」對不到字串表任何鍵：這條規則沒有掃到東西` }]
+  if (!entries.some(([, text]) => typeof text === 'string' && text.trim() !== '')) return [{ key: '', reason: rule.zhPrefix === undefined ? '字串表的值全是空的：不准出現類的規則會空過' : `zhPrefix「${rule.zhPrefix}」掃到的值全是空的：這條規則沒有掃到東西` }]
+  const failures = []
+  for (const [key, text] of entries) {
+    if (typeof text !== 'string') { failures.push({ key, reason: '字串表的值不是字串' }); continue }
+    const res = evaluate(rule, text)
+    if (!res.ok) failures.push({ key, reason: res.reason })
+  }
+  return failures
+}

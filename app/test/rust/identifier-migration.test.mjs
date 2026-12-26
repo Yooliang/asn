@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -78,9 +79,8 @@ test('啟動：資料夾經 datadir::startup 決定，且在「同一個視窗�
 })
 
 test('遷移是複製不是搬：datadir.rs 沒有刪除或改名舊資料夾的呼叫', () => {
-  const d = read('src-tauri', 'src', 'paths/datadir.rs').split('#[cfg(test)]')[0]
+  const d = rustProd(read('src-tauri', 'src', 'paths/datadir.rs'))
   const calls = [...d.matchAll(/fs::(remove_dir_all|remove_file|remove_dir|rename)\(([^)]*)\)/g)].map((m) => `${m[1]}(${m[2]})`)
-  // 只准動自己的暫存資料夾：remove_dir_all(&staging)、rename(&staging, new)
   for (const c of calls) assert.match(c, /staging/, `只能動暫存資料夾：${c}`)
   assert.ok(calls.length >= 2)
 })

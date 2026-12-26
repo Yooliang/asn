@@ -150,10 +150,9 @@ fn 名單條目不干擾視窗_名字不同且不可收信() {
     let b = crate::bridge::roster::roster_body_with_procs(&[w.clone()], None, Value::Null, &procs);
     let agents = b["agents"].as_array().unwrap();
     assert_eq!(agents.len(), 2);
-    assert_eq!(agents[0], json!({"name":"T-甲","status":"idle","cwd_label":"","engine":"claude"}));
+    assert_eq!(agents[0], json!({"name":"T-甲","status":"idle","cwd_label":"","engine":"claude","state_source":"claude-session"}));
     assert_eq!(agents[1]["name"], json!("pi · MiniMax #7（前景）"));
     assert_eq!(agents[1]["receivable"], json!(false));
-    // 沒有掃描結果時和以前一模一樣
     assert_eq!(crate::bridge::roster::roster_body(&[w], None, Value::Null)["agents"].as_array().unwrap().len(), 1);
 }
 

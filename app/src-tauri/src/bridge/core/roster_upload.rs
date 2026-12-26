@@ -99,17 +99,16 @@ impl Core {
         let awaiting = tokio::task::spawn_blocking(move || awaiting_src(awaiting_now)).await.unwrap_or_default();
         let awaiting_ids = self.bind_partners(&mut list, asn.as_deref(), &awaiting, now);
         self.roster = list;
+        self.follow_unaddressed();
         self.write_directory_snapshot();
         self.note_terms(&awaiting, &awaiting_ids, now).await;
         self.flush_window_tells();
         self.persist();
-        // 收件人照代號認：目錄存檔還沒讀成、名單上沒有代號的時候，信與群組訊息先留著（不退回、不 ack）
         self.roster_ok = self.roster.iter().all(|w| w.partner_id.is_some());
         self.note_known_windows(now);
-        // 摘要要讀設定檔、偵測 CLI（會開外部程序），放到背景執行緒，不卡住收信的主迴圈
         let (launcher, closed_reason) = match self.launcher.clone() {
             Some(l) => tokio::task::spawn_blocking(move || (l.summary(), l.closed_reason())).await.unwrap_or((Value::Null, None)),
-            None => (Value::Null, None),
+            None => (Value::Null, self.cfg.respond.as_ref().map(|_| crate::bridge::launcher::CLOSED_RESPOND_MODE)),
         };
         let registered = super::procscan::registered_pids(&self.roster);
         let (mut procs, snap, stranded) = tokio::task::spawn_blocking(move || {
