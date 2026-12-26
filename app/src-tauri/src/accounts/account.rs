@@ -15,7 +15,7 @@ pub fn error_text(code: &str) -> String {
         "already_claimed" => "這個節點已經被別的帳號認領了",
         "invalid_key" => "這台電腦的節點金鑰後台不認得（可能已被換掉）",
         "too_many" => "這個帳號的電腦數量已達上限",
-        "tenant_inactive" => "這個帳號目前停用中",
+        "tenant_inactive" => crate::relay::TENANT_INACTIVE_TEXT,
         "bad_request" => crate::relay::BAD_REQUEST_TEXT,
         "internal" => "後台暫時有問題，請稍後再試",
         "not_found" => "找不到這台設備（它不在你的帳號底下）",
@@ -489,7 +489,11 @@ async fn account_setting_get(auth: &AuthState, action: &str, key: &str) -> Resul
     let c = ctx()?;
     let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     let v = call(&c.client, &c.relay_url, &token, action, None, json!({})).await?;
-    Ok(json!({ key: v.get(key).cloned().unwrap_or(Value::Null) }))
+    Ok(setting_view(&v, key))
+}
+
+fn setting_view(v: &Value, key: &str) -> Value {
+    json!({ key: v.get(key).cloned().unwrap_or(Value::Null), "owner": v.get("owner").cloned().unwrap_or(Value::Null) })
 }
 
 #[tauri::command]
@@ -630,6 +634,21 @@ pub mod claude_auth;
 
 #[path = "account/account_switch.rs"]
 pub mod switch;
+
+#[path = "account/projects.rs"]
+pub mod projects;
+
+#[tauri::command]
+pub async fn auth_projects_get(app: State<'_, App>, auth: State<'_, AuthState>, have: Option<i64>) -> Result<Value, String> {
+    switch::own(&app.data_dir, &auth)?;
+    projects::get(&auth, have).await
+}
+
+#[tauri::command]
+pub async fn auth_projects_set(app: State<'_, App>, auth: State<'_, AuthState>, projects: Value) -> Result<Value, String> {
+    switch::own(&app.data_dir, &auth)?;
+    projects::set(&auth, projects).await
+}
 
 #[path = "account/tests.rs"]
 #[cfg(test)]

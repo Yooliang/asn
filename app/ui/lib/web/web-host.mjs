@@ -67,7 +67,7 @@ export const webStartupInfo = ({ signedIn, version }) => ({
   version,
 })
 
-export function createWebHost({ storage = undefined, openTab = openInNewTab, backend = null, base = '', fetchFn = undefined, releases = null, auth = null, version = '', latest = async () => version, reload = () => {}, download = triggerDownload } = {}) {
+export function createWebHost({ storage = undefined, openTab = openInNewTab, backend = null, base = '', fetchFn = undefined, releases = null, auth = null, version = '', latest = async () => version, reload = () => {}, download = triggerDownload, tabs = null } = {}) {
   const listeners = new Map()
   const on = (evt, fn) => {
     if (!listeners.has(evt)) listeners.set(evt, new Set())
@@ -83,8 +83,11 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
     store_load: ({ name }) => { const all = readStore(storage); return hasOwn(all, name) ? all[name] : null },
     store_save: ({ name, text }) => { writeStore(storage, { ...readStore(storage), [name]: String(text) }) },
     startup_info: async () => { if (auth) await auth.boot(); return webStartupInfo({ signedIn: auth ? auth.status().signed_in : false, version }) },
-    auth_status: async () => { if (auth) await auth.boot(); const st = auth ? auth.status() : { signed_in: false, reason: '', failure: '' }; return { signed_in: st.signed_in, email: st.email || null, login_not_saved: false, notice: st.reason, failure: st.failure } },
+    auth_status: async () => { if (auth) await auth.boot(); const st = auth ? auth.status() : { signed_in: false, reason: '', failure: '' }; return { signed_in: st.signed_in, email: st.email || null, login_not_saved: false, notice: st.reason, failure: st.failure, ...(st.pin ? { pin: st.pin } : {}) } },
     auth_login: ({ provider }) => { if (!auth) throw webUnsupported(); return auth.login(provider) },
+    web_pin_save: ({ pin }) => { if (!auth) throw webUnsupported(); return auth.setPin(pin) },
+    web_pin_open: ({ pin }) => { if (!auth) throw webUnsupported(); return auth.openPin(pin) },
+    web_pin_forgot: () => { if (!auth) throw webUnsupported(); return auth.forgotPin() },
     auth_logout: () => { if (!auth) throw webUnsupported(); return auth.logout() },
     voice_cfg_get: () => { const all = readStore(storage); return normalizeCfg(hasOwn(all, WEB_VOICE_STORE) ? all[WEB_VOICE_STORE] : null) },
     voice_cfg_set: ({ cfg }) => {
@@ -99,6 +102,8 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
   const toBackend = async (cmd, args) => {
     if (backend === null) throw webUnsupported()
     const spec = WEB_BACKEND_COMMANDS[cmd]
+    if (cmd === 'relay_inbox' && tabs) return tabs.inbox(() => backend.call(spec.action))
+    if (cmd === 'relay_ack' && tabs) return tabs.ack(args.ids, ids => backend.call(spec.action, { body: spec.body({ ids }) }))
     if (spec) {
       const body = spec.body ? spec.body(args) : undefined
       let out

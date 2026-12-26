@@ -103,14 +103,14 @@ test('#2077 LINE 下「分組依」不排除被藏起來的分頁依：三個選
     const m = mountComponent(SettingsPanel, { st: baseState('line', { tabDim, groupDim: 'status' }), catKey: 'look' })
     try {
       const opts = m.findAll('.asn-segmented[aria-label="分組依"] .asn-seg').map(o => o.getAttribute('data-value'))
-      assert.deepEqual(opts, ['status', 'engine', 'device', 'none'], `LINE 下 tabDim=${tabDim} 時分組全部可選`)
+      assert.deepEqual(opts, ['none', 'status', 'engine', 'device', 'project'], `LINE 下 tabDim=${tabDim} 時分組全部可選`)
     } finally { m.unmount() }
   }
   for (const skin of ['aero', 'modern']) {
     const m = mountComponent(SettingsPanel, { st: baseState(skin, { tabDim: 'device', groupDim: 'status' }), catKey: 'look' })
     try {
       const opts = m.findAll('.asn-segmented[aria-label="分組依"] .asn-seg:not([disabled])').map(o => o.getAttribute('data-value'))
-      assert.deepEqual(opts, ['status', 'engine', 'none'], `${skin} 下分頁依 device 不能按`)
+      assert.deepEqual(opts, ['none', 'status', 'engine', 'project'], `${skin} 下分頁依 device 不能按`)
     } finally { m.unmount() }
   }
 })
