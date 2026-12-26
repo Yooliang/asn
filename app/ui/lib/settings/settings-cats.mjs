@@ -7,6 +7,7 @@ import { AUTO_LABEL } from '../voice/voice-prefs.mjs'
 import { ADVANCED_KEY, ADVANCED_TEXT, advancedVendor, advancedVendorOf } from './advanced.mjs'
 import { AVATAR_STYLE_PAGE, AVATAR_STYLE_TEXT } from '../avatar/avatar-styles.mjs'
 import { SECURITY_KEY, SECURITY_TEXT } from './security.mjs'
+import { PLAY_UNKNOWN_TEXT } from '../update/play-update.mjs'
 
 export const SETTING_CATS = [
   { key: 'me', title: '個人', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4.4 3.6-7 8-7s8 2.6 8 7' },
@@ -49,9 +50,6 @@ function accountSummary(s) {
   return s.accountCurrent ? `${n} 個帳號，使用中：${s.accountCurrent}` : `${n} 個帳號`
 }
 
-// 一行目前值摘要。s＝目前設定的快照（欄位缺少時用保守的預設，不丟錯）。
-// opts.mobile＝手機的列（#1763-12：手機與電腦共用這一個函式，手機只在下列幾類說法不同，其餘同字）：
-//   帳號 0 個維持「各家 AI 的帳號與額度」（不列使用中的帳號）、外觀只列外觀名、提醒與聲音列震動、更新用呼叫端傳入的 s.updateText（Play 三句，免得這裡匯入 play-update 繞圈）
 export function catSummary(key, s = {}, opts) {
   const mobile = opts?.mobile === true
   switch (normalizeCatKey(key)) {
@@ -88,7 +86,7 @@ export function catSummary(key, s = {}, opts) {
     case 'collab':
       return '別人用你的 AI 的可用額度、用完了需要補的人'
     case 'update':
-      if (mobile) return s.updateText || '這個版本不提供自動檢查'
+      if (mobile) return s.updateText || PLAY_UNKNOWN_TEXT
       if (s.reloadOnly === true) return UPDATE_RELOAD_SUMMARY
       return `自動檢查：${onOff(s.autoCheck)}`
     case 'about':

@@ -59,3 +59,24 @@ test('#4041 查到之前就換開別人的選單：舊的查詢結果不套到�
   held = null
 })
 
+test('#7181 名單右鍵：雲端代理與 Codex 不列「切換模型」；別台的 Claude 與內建通道夥伴照舊列著', async () => {
+  const F = (id, o) => ({ id, partnerId: id, nick: id, agent: id, node: info.node, engine: 'claude', status: 'online', ...o })
+  for (const f of [F('codex', { engine: 'codex' }), F('codex-off', { engine: 'codex', status: 'offline' }), F('cloud', { cloudNode: true }), F('grok-cloud', { engine: 'grok', kind: 'grok' })]) {
+    await menu.openBuddyMenu(f, { clientX: 1, clientY: 1 })
+    await settle()
+    assert.equal(menu.buddySlots.value, null, `${f.id} 不該有「切換模型」`)
+    assert.deepEqual(menu.buddyMenuView.value.rows.map(r => r.key), ['archive'], `${f.id} 只剩封存`)
+  }
+  await menu.openBuddyMenu(F('remote', { node: 'other' }), { clientX: 1, clientY: 1 })
+  await settle()
+  assert.deepEqual([menu.buddySlots.value.model.ok, menu.buddySlots.value.model.reason], [false, '視窗在另一台電腦上'])
+  await menu.openBuddyMenu(F('gemini', { engine: 'gemini' }), { clientX: 1, clientY: 1 })
+  await settle()
+  assert.equal(menu.buddyModelOp.value, true)
+  assert.ok(menu.buddySlots.value, '內建通道的切換模型照舊')
+  menu.closeBuddyMenu()
+  assert.equal(menu.buddySlots.value, null, '選單收起來就沒有這一列')
+  const html = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8')
+  const row = html.slice(html.indexOf('<template v-if="buddySlots">'))
+  assert.ok(row.indexOf('buddyModelBtn') > 0 && row.indexOf('buddyModelBtn') < row.indexOf('</template>'), '「切換模型」那一列跟著 buddySlots 顯示')
+})
