@@ -235,6 +235,14 @@ impl Core {
             self.answer_told_only(from, id, &text, expects).await;
             return;
         }
+        if let Some(id) = mail_id.as_deref().filter(|_| by_id.is_none() && self.cfg.respond.as_deref() == Some(from)) {
+            if replier.as_ref().and_then(|r| self.last_requester.get(r)).is_some_and(|l| l.mail_id == id) {
+                self.forward_unmatched(from, &text, expects).await;
+            } else {
+                self.log.line(&format!("reply from {from} id={id} dropped: that mail is not waiting any more"));
+            }
+            return;
+        }
         let pick = by_id
             .or_else(|| active.iter().copied().find(|&i| !self.pending[i].replied))
             .or_else(|| active.last().copied())
