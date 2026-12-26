@@ -4,7 +4,7 @@ import { opLineNote, runFor } from '../../lib/mobile/mobile-ops.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
 import { authApi } from '../../lib/core/tauri.mjs'
 import { chatBarApi, launchApi, localTermApi, opsApi, partnerNoticeApi } from './ops-transport.mjs'
-import { DISMISS_PENDING_KEY, applyLaunchStuck, dismissPending, resolvePending } from '../../lib/partner/partner.mjs'
+import { DISMISS_PENDING_KEY, applyLaunchStuck, dismissPending, resolvePending, settlePending } from '../../lib/partner/partner.mjs'
 import { loadEnvNotice } from '../../lib/notice/env-notice.mjs'
 import { engineForProfile } from '../../lib/partner/partner-launch-ui.mjs'
 import { placeMenu, placeSubmenu, submenuNext } from '../../lib/roster/menu-place.mjs'
@@ -252,6 +252,7 @@ async function pollLaunchResults() {
   }
   launchPending.value = still
 }
+watch(friends, () => settlePending(launchPending, friends.value))
 void refreshCliTools()
 void launchersLoop()
 void loadLaunchPrefs()

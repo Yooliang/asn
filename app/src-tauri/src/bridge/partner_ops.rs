@@ -425,12 +425,11 @@ fn keep_text(s: &str, max: usize) -> String {
     s.replace("\r\n", "\n").chars().map(|c| if c == '\n' { c } else if c == '\r' { '\n' } else if c.is_control() { ' ' } else { c }).collect::<String>().replace("\n\n\n", "\n\n").trim().chars().take(max).collect()
 }
 
-/// 後台的模型欄位不收 `/`，所以畫面把「提供者/模型」寫成「提供者[模型]」送來；這裡還原。也接受直接帶斜線與只有模型
 fn pi_model_spec(wire: &str) -> String {
     let w = wire.trim();
     if let Some((p, rest)) = w.split_once('[') {
         if let Some(m) = rest.strip_suffix(']') {
-            if !p.is_empty() && !m.is_empty() && !m.contains(['[', ']']) {
+            if !p.is_empty() && !p.contains('/') && !m.is_empty() && !m.contains(['[', ']']) {
                 return format!("{p}/{m}");
             }
         }
