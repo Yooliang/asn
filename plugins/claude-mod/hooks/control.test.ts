@@ -302,6 +302,40 @@ test('#7884 切換模型沒成，帶上 Claude 說的原因；改名、換成功
   expect(done.last().control).toEqual({ id: 'c1', ok: true, detail: '已切換模型為 claude-haiku-5' })
 })
 
+const verdicts = async (want: string, reply: string, now: string) => {
+  const got: { ok: boolean; detail: string }[] = []
+  for (const control of [req({ op: 'model', arg: want }), cmd({ command: 'model', args: want })]) {
+    const r = slash(control, out(reply), { model: () => now })
+    await r.ctl.poll(r.io)
+    got.push(r.last().control as { ok: boolean; detail: string })
+  }
+  return got
+}
+
+test('#7884 模型沒換、Claude 說了原因：同一家族、認不出家族、不同家族都說沒有切換，帶上原因', async () => {
+  for (const [want, why] of [
+    ['claude-opus-9-9', 'Unable to validate model: claude-opus-9-9 was not found'],
+    ['gpt-5', 'Unable to validate model: gpt-5 was not found'],
+    ['claude-haiku-9-9', 'Unable to validate model: claude-haiku-9-9 was not found'],
+    ['opus', "Model 'opus' is not available. Your organization restricts model selection."],
+    ['claude-opus-5-5', 'Kept model as Opus 5.6'],
+    ['opus[1m]', 'Kept model as Opus 5.6'],
+    ['gpt-5', 'Kept model as Opus 5.6'],
+  ]) {
+    for (const c of await verdicts(want, why, 'claude-opus-5-6')) expect(c).toMatchObject({ ok: false, detail: `沒有切換模型：${why}` })
+  }
+})
+
+test('#7884 選的本來就是現在這個模型：Claude 說維持或說換成同一個，都不說成沒有切換', async () => {
+  for (const [want, now] of [['opus', 'claude-opus-5-6'], ['claude-opus-5-6', 'claude-opus-5-6'], ['Opus[1m]', 'claude-opus-5-6[1m]']]) {
+    for (const reply of ['Kept model as \u001b[1mOpus 5.6\u001b[22m', 'Set model to \u001b[1mOpus 5.6\u001b[22m']) {
+      const [op, slashed] = await verdicts(want, reply, now)
+      expect(op).toMatchObject({ ok: true, detail: `已切換模型為 ${want}` })
+      expect(slashed).toMatchObject({ ok: true, detail: `已切換模型為 ${now}` })
+    }
+  }
+})
+
 test('#7884 本人在視窗裡自己打的指令，回話不會被當成遠端那一筆的', async () => {
   const r = rig({ control: cmd() })
   r.io.pause = async () => undefined
