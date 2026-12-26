@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountComponent, assertNoEl } from '../helpers/render.mjs'
+import { waitFor } from '../helpers/wait-for.mjs'
 
 const probe = mountComponent({ render() { return globalThis.Vue.h('i') } })
 globalThis.Vue = probe.Vue
@@ -13,9 +14,9 @@ const them = n => ({ k: 'them', id: `t${n}`, text: `第 ${n} 則`, t: 1000 + n }
 const mine = n => ({ k: 'me', id: `m${n}`, text: `我的 ${n}`, t: 1 })
 const rows = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => them(from + i))
 
-async function open(log, { friend: f = friend, slots, tail = () => 0, ref } = {}) {
+async function open(log, { friend: f = friend, slots, tail = () => 0, ref, loadOlder = null } = {}) {
   let props
-  const m = mountComponent(ChatPane, V => (props = V.reactive({ friend: f, log, noBar: true, ref })), { slots })
+  const m = mountComponent(ChatPane, V => (props = V.reactive({ friend: f, log, noBar: true, ref, loadOlder })), { slots })
   const box = m.find('.msgs')
   let top = 0
   const height = () => props.log.length * ROW + tail()
@@ -217,5 +218,37 @@ test('#3773 切回這個分頁：到最底下', async () => {
   await p.settle()
   assert.equal(p.top(), p.bottom())
   p.noButton()
+  p.m.unmount()
+})
+
+const frames = async n => { for (let i = 0; i < n; i++) await new Promise(r => globalThis.requestAnimationFrame(r)) }
+
+test('#7805 打開不長的對話：頂端多一行「沒有更早的了」時，還是停在最新一則', async () => {
+  let done, p
+  const loadOlder = () => (p?.props.log.length ? new Promise(res => { done = () => res({ more: false, added: 0 }) }) : Promise.resolve({ more: true, added: 0 }))
+  p = await open([], { loadOlder, tail: () => (p?.m.find('.older-note') ? 27 : 0) })
+  await p.settle()
+  await p.update(rows(1, 4))
+  assert.ok(done, '訊息只比畫面多一點，最下面也在頂端附近，會先問有沒有更早的')
+  await waitFor(() => p.m.find('.older-note') && p.top() === p.bottom(), { what: '頂端那一行出來、停在最下面' })
+  await frames(8)
+  done()
+  await waitFor(() => /沒有更早/.test(p.m.find('.older-note').textContent), { what: '問完了' })
+  await frames(8)
+  assert.equal(p.top(), p.bottom())
+  p.m.unmount()
+})
+
+test('#7805 往上捲到頂端再補回更早的：照舊停在原本看的那一則', async () => {
+  let done
+  const loadOlder = () => new Promise(res => { done = () => res({ more: false, added: 5 }) })
+  const p = await open(rows(6, 15), { loadOlder })
+  await p.scroll(100)
+  const seen = p.firstSeen()
+  p.props.log = rows(1, 15)
+  done()
+  await p.settle()
+  await p.settle()
+  assert.equal(p.firstSeen(), seen)
   p.m.unmount()
 })

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { scan } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { guardsImporting, strayLocals, tokenGuards } from '../helpers/guard-scan-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -25,10 +26,7 @@ test('#5657 scan 共用出口：註解裡的宣告不列、fallback 與間接自
   assert.deepEqual(scan(':root{--pad:8px}.a{padding:var(--pad)}').px, [{ prop: 'padding', value: 'var(--pad)', px: '8px', via: '--pad' }])
 })
 
-test('#5657 已用二十四支守門走共用 scan、本地定義不再存在', () => {
-  const names = ['token-inline-shot-2105', 'token-spacing-about-panel-2105', 'token-spacing-account-card-2105', 'token-spacing-aero-2105', 'token-spacing-ask-box-2105', 'token-spacing-chat-media-2105', 'token-spacing-choice-card-2105', 'token-spacing-group-2105', 'token-spacing-kit-2105', 'token-spacing-launch-stage-2105', 'token-spacing-line-2105', 'token-spacing-mobile-css-2105', 'token-spacing-mobile-page-2105', 'token-spacing-modern-2105', 'token-spacing-open-wait-2105', 'token-spacing-parts-2105', 'token-spacing-relogin-drawer-2105', 'token-spacing-shared-look-2105', 'token-spacing-skin-common-2105', 'token-spacing-style-base-2105', 'token-spacing-style-settings-2105', 'token-spacing-style-shell-2105', 'token-spacing-update-panel-2105', 'token-spacing-voice-screen-2105']
-  assert.equal(names.length, 24)
-  assert.equal(new Set(names).size, names.length)
+test('#5657 已遷守門走共用 scan、本地定義不再存在', () => {
   const usesShared = source => {
     const masked = lexJs(source).masked
     if (/import\s*\{[^}]*\bscan\b[^}]*\}\s*from\s*(['"]) {53}\1;?/.test(masked)) return true
@@ -38,8 +36,9 @@ test('#5657 已用二十四支守門走共用 scan、本地定義不再存在', 
     }
     return /import\s*\(\s*['"][^'"]*token-spacing-relogin-drawer-scan-2105/.test(source) && /\bscan\s*\(/.test(masked)
   }
-  const importers = fs.readdirSync(here).filter(file => /^token-.*-2105\.test\.mjs$/.test(file)).filter(file => usesShared(fs.readFileSync(path.join(here, file), 'utf8'))).map(file => file.replace(/\.test\.mjs$/, '')).sort()
-  assert.deepEqual(importers, [...names].sort(), '登記名單要全覆蓋目錄裡真匯入 scan 的守門、漏登或誤登都紅')
+  const names = [...new Set([...guardsImporting('scan', 'token-spacing-relogin-drawer-scan-2105'), ...[...tokenGuards()].filter(([, source]) => usesShared(source)).map(([guard]) => guard)])].sort()
+  assert.ok(names.length >= 24, `已遷守門至少 24 支，只掃到 ${names.length} 支`)
+  assert.deepEqual(strayLocals('scan'), [], '守門不得自己寫一份 scan，要走共用')
   for (const name of names) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
