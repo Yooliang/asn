@@ -18,7 +18,7 @@ impl Drop for Named {
 fn spawn_as(dir: &Path, program: &str) -> Named {
     let exe = dir.join(program);
     std::fs::copy("/bin/sleep", &exe).unwrap();
-    let c = Named(Command::new(&exe).no_window().arg("60").spawn().unwrap());
+    let c = Named(crate::agent_setup::proc::spawn_retrying_busy(|| Command::new(&exe).no_window().arg("60").spawn()).unwrap());
     let want = program.to_string();
     let t = std::time::Instant::now();
     while crate::heartbeat::process_image(c.0.id()) != Some(want.clone()) {
