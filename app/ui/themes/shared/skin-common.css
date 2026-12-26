@@ -51,6 +51,7 @@
 :root[data-skin="modern"] .m-chat .conv-main,:root[data-skin="line"] .m-chat .conv-main,:root[data-skin="modern"] .m-chat .compose-main,:root[data-skin="line"] .m-chat .compose-main{background:var(--panel)}
 :root[data-skin="modern"] .m-buddy,:root[data-skin="line"] .m-buddy{width:calc(100% - 16px);margin:0 var(--sp-2);border-top-color:transparent;border-radius:16px}
 :root[data-skin="modern"] .m-card,:root[data-skin="line"] .m-card{margin:var(--sp-2) var(--sp-3);border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+:root[data-skin="modern"] :not(.m-set-detail)>.panel-set>.m-card,:root[data-skin="line"] :not(.m-set-detail)>.panel-set>.m-card{margin-inline:0;padding:var(--sp-4)}
 :root[data-skin="modern"] .m-ops-cancel,:root[data-skin="line"] .m-ops-cancel{--btn-radius:10px}
 :root[data-skin="modern"] .toast,:root[data-skin="line"] .toast,:root[data-skin="modern"] .sp,:root[data-skin="line"] .sp{border:1px solid #d9d6cf;background:var(--panel-soft);box-shadow:none}
 :root[data-skin="modern"] .m-ops,:root[data-skin="line"] .m-ops{background:rgba(20,22,26,.4)}
