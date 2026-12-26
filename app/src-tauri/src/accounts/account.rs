@@ -682,11 +682,11 @@ pub async fn setup_remote_request(app: State<'_, App>, auth: State<'_, AuthState
     call(&c.client, &c.relay_url, &token, "node_setup_request", node_key.as_deref(), body).await.map_err(|e| if e.code.is_empty() { e.text } else { format!("setup:{}", e.code) })
 }
 
-/// 送給後台的請求本文：install（沒帶）維持舊的樣子，relogin 多帶 mode；不認得的模式不送
 fn setup_request_body(node: &str, mode: Option<&str>) -> Result<Value, String> {
     match mode {
         None | Some("install") => Ok(json!({ "node": node })),
         Some("relogin") => Ok(json!({ "node": node, "mode": "relogin" })),
+        Some(crate::relay::LOGIN_WINDOW_MODE) => Ok(json!({ "node": node, "kind": "pi", "mode": crate::relay::LOGIN_WINDOW_MODE })),
         Some(_) => Err("setup:bad_request".to_string()),
     }
 }

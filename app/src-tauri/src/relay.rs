@@ -197,7 +197,7 @@ pub(crate) mod presence_token;
 mod signed_calls;
 #[allow(unused_imports)]
 pub use self::entry::{cloudflare_error, never_reached_backend, fallback_of, global as entry_global, judge, Entry, Verdict};
-pub use self::presence_loop::{presence_loop, refuse_remote_requests, spawn_headless, HEADLESS_NO_SETUP, PRESENCE_EVERY_MS};
+pub use self::presence_loop::{presence_loop, refuse_remote_requests, spawn_headless, HEADLESS_NO_SETUP, LOGIN_WINDOW_MODE, LOGIN_WINDOW_UNAVAILABLE, PRESENCE_EVERY_MS};
 #[cfg(desktop)]
 pub(crate) use self::presence_state::presence_jitter;
 #[allow(unused_imports)]

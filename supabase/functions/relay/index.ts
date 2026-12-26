@@ -764,7 +764,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
       else if (s.data?.requested === true && typeof s.data?.requested_by === "string") {
         setup = { setup_requested: true, setup_requested_by: s.data.requested_by };
         if (typeof s.data.kind === "string" && s.data.kind !== "claude") setup.setup_kind = s.data.kind;
-        if (s.data.mode === "relogin" || s.data.mode === "relogin_phone") setup.setup_mode = s.data.mode;
+        if (s.data.mode === "relogin" || s.data.mode === "relogin_phone" || s.data.mode === "login_window") setup.setup_mode = s.data.mode;
         if (typeof s.data.rid === "string") {
           const setup_p_signed = await deviceKeyTrusted(async (fn, args) => await db.rpc(fn, args), me.id, s.data.p_node, s.data.p_sign_pub);
           Object.assign(setup, { setup_rid: s.data.rid, setup_payload: s.data.payload, setup_sig: s.data.sig, setup_p_node: s.data.p_node, setup_p_sign_pub: s.data.p_sign_pub ?? null, setup_p_signed, setup_expires_at: s.data.expires_at });

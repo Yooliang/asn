@@ -1,0 +1,105 @@
+import { closeAtEnd } from './_pglite_close.mjs'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { SRC, MIG as PHONE, GATE, grab, rd, skip, boot, U1, U2 } from './_setup_phone_boot.mjs'
+
+closeAtEnd()
+
+const FILE = '20261226760000_setup_login_window'
+const MIG = rd(`migrations/${FILE}.sql`)
+const DOWN = rd(`rollback/${FILE}_down.sql`)
+const FRESH = grab(rd('migrations/20261212234600_node_caps_no_rewrite.sql'), 'create or replace function relay.node_cap_fresh(')
+const CAPS_PREV = rd('migrations/20261221930000_room_member_perm_read.sql')
+const UNAVAILABLE = '那台電腦開不了登入視窗，請到那台電腦登入'
+const FNS = [['public.asn_setup_request', PHONE], ['public.asn_relay_setup_poll', PHONE], ['public.asn_relay_set_node_caps', CAPS_PREV]]
+const fn = (sql, name) => grab(sql, `create or replace function ${name}(`)
+
+async function ready({ caps, version = '0.4.14', down = false } = {}) {
+  const h = await boot('gate')
+  await h.db.exec(FRESH)
+  await h.db.exec(MIG)
+  if (down) await h.db.exec(DOWN)
+  await h.node('PC', { version, caps })
+  const ask = (o = {}) => h.req({ kind: 'pi', mode: 'login_window', payload: null, sig: null, p_node: null, ...o })
+  const status = async () => (await h.call('asn_setup_status', [U1])).find(n => n.id === 'PC').setup
+  const row = async () => (await h.q("select kind, mode, status, detail from relay.setup_requests where node = 'PC'"))[0]
+  return { ...h, ask, status, row }
+}
+const CAN = { login_window: 1 }
+
+test('#6602 靜態：回復檔放回上一版的三個函式；都只給 service_role；沒有註釋', () => {
+  for (const [name, prev] of FNS) {
+    assert.equal(fn(DOWN, name), fn(prev, name), name)
+    assert.notEqual(fn(MIG, name), fn(prev, name), name)
+  }
+  assert.ok(SRC.device.includes("setup_requests_kind_check check (kind in ('claude', 'codex', 'agy', 'grok'))") && DOWN.includes("setup_requests_kind_check check (kind in ('claude', 'codex', 'agy', 'grok'))"))
+  for (const sql of [MIG, DOWN]) {
+    assert.doesNotMatch(sql, /--/)
+    assert.doesNotMatch(sql, /grant execute[^;]*to (anon|authenticated|public)/)
+    assert.equal(sql.match(/revoke all on function/g).length, 3)
+    assert.equal(sql.match(/grant execute on function[^;]*to service_role;/g).length, 3)
+  }
+})
+
+test('#6602 實跑：回報過能力的電腦收得到請求，做完回報，畫面查得到結果', { skip }, async () => {
+  const h = await ready({ caps: CAN })
+  assert.deepEqual(await h.ask(), { ok: true, already: false, state: 'pending' })
+  assert.deepEqual(await h.poll('PC', '0.4.14'), { requested: true, requested_by: U1, kind: 'pi', mode: 'login_window' })
+  assert.equal((await h.row()).status, 'taken')
+  assert.deepEqual(await h.ask(), { ok: true, already: true, state: 'taken', kind: 'pi', mode: 'login_window' })
+})
+
+test('#6602 實跑：舊版、無視窗版、開關沒開（都沒回報這項能力）：當場回專用代碼，不留下請求', { skip }, async () => {
+  for (const o of [{}, { version: '0.4.13' }, { caps: { login_phone: 1 } }, { version: '0.2.1' }]) {
+    const h = await ready(o)
+    assert.deepEqual(await h.ask(), { error: 'login_window_unavailable' }, JSON.stringify(o))
+    assert.equal(await h.row(), undefined)
+  }
+})
+
+test('#6602 實跑：送出後那台換成沒有這項能力的版本來取：不交給它，標成失敗並寫明原因，不靜默', { skip }, async () => {
+  const h = await ready({ caps: CAN })
+  await h.ask()
+  await h.q("update relay.nodes set caps = '{\"login_phone\":1}' where id = 'PC'")
+  assert.deepEqual(await h.poll('PC', '0.4.10'), { requested: false })
+  assert.deepEqual(await h.row(), { kind: 'pi', mode: 'login_window', status: 'failed', detail: UNAVAILABLE })
+})
+
+test('#6602 實跑：身分檢查照舊：別人的電腦 not_found、手機 unsupported_platform、沒開著 asn_offline', { skip }, async () => {
+  const h = await ready({ caps: CAN })
+  assert.deepEqual(await h.ask({ user: U2 }), { error: 'not_found' })
+  await h.node('PHONE', { platform: 'android', version: '0.4.14', caps: CAN })
+  assert.deepEqual(await h.ask({ node: 'PHONE' }), { error: 'unsupported_platform' })
+  await h.node('OFF', { caps: CAN })
+  assert.deepEqual(await h.ask({ node: 'OFF' }), { error: 'asn_offline' })
+})
+
+test('#6602 實跑：pi 只配登入視窗、登入視窗只配 pi；帶了裝置碼欄位也不收', { skip }, async () => {
+  const h = await ready({ caps: CAN })
+  for (const bad of [{ mode: 'install' }, { mode: 'relogin' }, { mode: 'relogin_phone' }, { kind: 'claude' }, { kind: 'codex' }, { payload: '{}' }]) {
+    assert.deepEqual(await h.ask(bad), { error: 'bad_request' }, JSON.stringify(bad))
+  }
+  assert.equal(await h.row(), undefined)
+})
+
+test('#6602 實跑：原本的安裝與重新登入行為不變', { skip }, async () => {
+  for (const mode of ['install', 'relogin']) {
+    const h = await ready({ version: '0.4.13' })
+    assert.deepEqual(await h.ask({ kind: 'claude', mode }), { ok: true, already: false, state: 'pending' })
+    assert.deepEqual(await h.poll('PC', '0.4.13'), { requested: true, requested_by: U1, kind: 'claude', mode })
+  }
+  const old = await ready({ version: '0.2.10' })
+  assert.deepEqual(await old.ask({ kind: 'claude', mode: 'relogin' }), { error: 'asn_outdated' })
+})
+
+test('#6602 實跑：能力收得下新的鍵與舊的鍵；回復後新的請求與鍵都不收，留著的請求清掉', { skip }, async () => {
+  const h = await ready({ caps: CAN })
+  assert.deepEqual(await h.call('asn_relay_set_node_caps', ['PC', { login_phone: 1, ask_show: 2, login_window: 1 }]), { ok: true })
+  await h.ask()
+  await h.db.exec(DOWN)
+  assert.equal(await h.row(), undefined)
+  assert.deepEqual((await h.q("select caps from relay.nodes where id = 'PC'"))[0].caps, { login_phone: 1, ask_show: 2 })
+  assert.deepEqual(await h.ask(), { error: 'bad_request' })
+  assert.deepEqual(await h.call('asn_relay_set_node_caps', ['PC', { login_window: 1 }]), { error: 'bad_request' })
+  assert.deepEqual(await h.ask({ kind: 'claude', mode: 'install' }), { ok: true, already: false, state: 'pending' })
+})

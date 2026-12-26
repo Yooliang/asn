@@ -233,6 +233,8 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
         }
         #[cfg(desktop)]
         if handle.state::<App>().shot.is_none() {
+            let dir = handle.state::<App>().data_dir.clone();
+            r.set_caps_source(relay::LOGIN_WINDOW_MODE, Arc::new(move || launch::pi_login::caps_real(&dir)));
             let (r6, r7, wd6) = (r.clone(), r.clone(), work_dir.clone());
             let every = std::time::Duration::from_secs(300);
             tauri::async_runtime::spawn(acct_remote::report_loop(r.link.polls.watch(), std::time::Duration::from_secs(5), every, move || login_turned(r7.clone()), move || report_accounts(r6.clone(), wd6.clone())));

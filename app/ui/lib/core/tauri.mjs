@@ -600,6 +600,12 @@ export const makeDesktopAccountAuthApi = (call = invoke) => Object.freeze({
   remoteRequest: unsupportedCall,
 })
 export const desktopAccountAuthApi = makeDesktopAccountAuthApi()
+export const makePiLoginApi = (call = invoke) => ({
+  open: () => call('pi_login_open'),
+  remoteRequest: node => call('setup_remote_request', { node, mode: 'login_window' }),
+  remoteStatus: () => call('setup_remote_status'),
+})
+export const piLoginApi = makePiLoginApi()
 export const makeDeskKnownPeerApi = (call = invoke) => ({
   challenge: node => call('device_known_challenge', { node }),
   answer: (id, pick) => call('device_known_answer', { id, pick }),

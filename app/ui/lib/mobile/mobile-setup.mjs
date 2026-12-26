@@ -50,6 +50,7 @@ const ERR = [
   ['asn_outdated', '那台電腦的 ASN 版本太舊，請先在那台電腦更新 ASN'],
   ['asn_offline', '那台電腦的 ASN 目前沒有開著，等它上線再試'],
   ['rate_limited', '要求太頻繁了，請稍候幾分鐘再試'],
+  ['login_window_unavailable', '那台電腦開不了登入視窗，請到那台電腦登入'],
   ['not_found', '找不到這台設備（它不在你的帳號底下）'],
   ['unauthorized', '請先登入 ASN 帳號'],
   ['unsupported', '後台還不支援，請稍後再試'],

@@ -97,6 +97,7 @@ function registerInbox(pi: ExtensionAPI) {
   const windowsDir = join(asnDir, 'pi-windows')
   const inboxDir = join(asnDir, 'pi-inbox')
   const controlDir = join(asnDir, 'pi-control')
+  let loginTyped = false
   let timers: ReturnType<typeof setInterval>[] = []
   let sid = ''
   let state: 'idle' | 'busy' = 'idle'
@@ -121,6 +122,11 @@ function registerInbox(pi: ExtensionAPI) {
   pi.on('session_start', async (_event, ctx) => {
     stop()
     if (ctx.mode !== 'tui' && ctx.mode !== 'rpc') return
+    if (process.env.ASN_PI_LOGIN === '1') {
+      if (!loginTyped) ctx.ui.setEditorText('/login')
+      loginTyped = true
+      return
+    }
     const id = String(ctx.sessionManager.getSessionId())
     if (!validSessionId(id)) return
     sid = id
