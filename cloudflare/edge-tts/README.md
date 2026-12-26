@@ -17,7 +17,7 @@ ASN 用的 Edge TTS 代理（Cloudflare Worker）。Supabase Edge Function 連�
 
 回 `audio/mpeg`。密鑰錯／缺 401；格式錯 422；過長 413；微軟那端失敗 502。不開 CORS（只給後端呼叫）。
 
-夾在句中的日文假名改用 `ja-JP-NanamiNeural`，其他用指定聲音，MP3 直接串接。文字依 edge-tts 規則跳脫 XML 並以 4096 位元組切段，每段一條 WebSocket（單次請求最多 12 段）。
+夾在句中的日文假名改用 `ja-JP-NanamiNeural`，其他用指定聲音，MP3 直接串接。文字依 edge-tts 規則跳脫 XML 並以 4096 位元組切段，每段一條 WebSocket（單次請求最多 12 段）。假名與漢字交錯太多次、超過 12 段時，改成整句用同一個聲音；還是太多就整則用一個聲音。只有「・」「〜」不算日文。
 
 ## 部署（維護者做，需要 Cloudflare 帳號）
 
@@ -38,7 +38,7 @@ npx wrangler deploy
 curl -X POST localhost:8787/tts -H "x-asn-tts-secret: test" -H "content-type: application/json" -d '{"text":"你好","rate":5,"pitch":15}' -o a.mp3
 ```
 
-守門測試（不連網）：在 repo 根目錄 `node --test supabase/test/edge_tts_drm.test.mjs`。
+守門測試（不連網）：在 repo 根目錄 `node --test supabase/test/edge_tts_drm.test.mjs supabase/test/edge_tts_runs.test.mjs`。
 
 ## 維護
 

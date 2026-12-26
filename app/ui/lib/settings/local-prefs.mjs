@@ -1,4 +1,4 @@
-export const LOCAL_KEYS = ['asnSkin', 'asnCloudNodes', 'asnNewComputerGuideHidden', 'asnUsageBar', 'asnNoticeDismissedBatch', 'asnNoticeNotified', 'asnAvatarStyle', 'asnAccountOpen', 'asnAccountView', 'asnRosterCache', 'asnWebStore', 'asnWebDevice', 'asnBrowserCredential', 'asnBrowserNotify', 'asnListPaneW', 'asnLinkCursor', 'asnResumeCursor']
+export const LOCAL_KEYS = ['asnSkin', 'asnCloudNodes', 'asnNewComputerGuideHidden', 'asnUsageBar', 'asnNoticeDismissedBatch', 'asnNoticeNotified', 'asnAvatarStyle', 'asnAccountOpen', 'asnAccountView', 'asnRosterCache', 'asnWebStore', 'asnWebDevice', 'asnBrowserCredential', 'asnWebUsedAt', 'asnBrowserNotify', 'asnListPaneW', 'asnLinkCursor', 'asnResumeCursor']
 const KEEP_KEYS = ['asnSkin', 'asnUsageBar', 'asnAvatarStyle', 'asnListPaneW', 'asnWebDevice', 'asnBrowserCredential']
 const check = key => { if (!LOCAL_KEYS.includes(key)) throw new Error(`本機偏好的鍵不在允許清單裡：${key}（要新增請同時改 local-prefs.mjs 與守門測試）`) }
 const defaultStorage = () => { try { return globalThis.localStorage ?? null } catch { return null } }
