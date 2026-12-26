@@ -105,7 +105,7 @@ test('頂端橫幅真的顯示得出來，字分電腦、手機、網頁', () =>
 test('設定和對話兩份存檔都接上，存不成不會變成沒人接的錯', () => {
   const read = f => readFileSync(new URL(`../../ui/pages/list/${f}`, import.meta.url), 'utf8')
   assert.match(read('startup-prefs.mjs'), /meStore = saveHealth\.watchStore\('me', store\('me'\)\)/)
-  assert.match(read('core-roster.mjs'), /store: saveHealth\.watchStore\('chats', store\('chats'\)\)/)
+  assert.match(read('core-roster.mjs'), /store: saveHealth\.watchStore\('chats', chatsStore\)/)
   assert.match(read('core-roster.mjs'), /saveHealth\.saveAgain\('chats', \(\) => core\.flush\(\)\)/)
   assert.match(read('chat-open.mjs'), /patchWithFallback\(meStore, f, [^\n]*\)\)\.catch\(/)
   assert.match(read('chat-open.mjs'), /saveHealth\.saveAgain\('me', \(\) => saveMe\(\)\)/)
