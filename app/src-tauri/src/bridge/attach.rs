@@ -10,6 +10,11 @@ use serde_json::Value;
 pub const MAX_ATTACHMENTS: usize = 4;
 const LABEL_IMAGE: &str = "〔照片〕";
 const LABEL_FILE: &str = "〔檔案〕";
+pub const AFTER_DOWNLOAD: &str = "已下載到：";
+
+pub fn is_note(line: &str) -> bool {
+    line.starts_with(LABEL_IMAGE) || line.starts_with(LABEL_FILE)
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Attachment {
@@ -116,7 +121,7 @@ pub fn strip_fallback(body: &str, n: usize) -> String {
     }
     let lines: Vec<&str> = body.split('\n').collect();
     let mut cut = 0;
-    while cut < n && cut < lines.len() && (lines[cut].starts_with(LABEL_IMAGE) || lines[cut].starts_with(LABEL_FILE)) {
+    while cut < n && cut < lines.len() && is_note(lines[cut]) {
         cut += 1;
     }
     lines[cut..].join("\n")

@@ -35,6 +35,7 @@ pub(crate) mod testsupport;
 #[cfg(test)]
 mod tests;
 
+pub use attach_cmd::download as download_attachment;
 pub(crate) use caller::http_status;
 pub use caller::process_table;
 pub use recv::iso;

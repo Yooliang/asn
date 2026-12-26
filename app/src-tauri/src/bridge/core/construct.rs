@@ -123,6 +123,10 @@ impl Core {
         if let (Some(p), Some(a)) = (&self.partner_ops, e.acp_admin()) {
             p.set_acp(a);
         }
+        if let Some(cmd) = self.cfg.attach_cmd.clone() {
+            let log = self.log.clone();
+            e.set_files(crate::bridge::attach_ready::AttachReady { cmd, fetch: crate::bridge::attach_ready::from_relay(self.relay.clone(), self.cfg.work_dir.clone()), log: Arc::new(move |l| log.line(&l)) });
+        }
         self.engines = Some(e);
     }
 

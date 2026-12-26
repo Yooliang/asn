@@ -37,6 +37,7 @@ mod golden;
 #[cfg(test)]
 mod claude_state_4487_tests;
 
+use super::attach_ready::AttachReady;
 use super::roster::Window;
 use crate::hex_lower::hex_of;
 use std::collections::HashMap;
@@ -298,6 +299,7 @@ pub struct EngineSet {
     engines: Vec<Arc<dyn Engine>>,
     cache: Mutex<HashMap<&'static str, Vec<Window>>>,
     events: EventTx,
+    files: Mutex<Option<AttachReady>>,
 }
 
 fn signature(ws: &[Window]) -> Vec<(String, String, Option<String>, String)> {
@@ -306,9 +308,8 @@ fn signature(ws: &[Window]) -> Vec<(String, String, Option<String>, String)> {
 
 impl EngineSet {
     pub fn new(engines: Vec<Arc<dyn Engine>>, events: EventTx) -> Arc<EngineSet> {
-        Arc::new(EngineSet { engines, cache: Mutex::new(HashMap::new()), events })
+        Arc::new(EngineSet { engines, cache: Mutex::new(HashMap::new()), events, files: Mutex::new(None) })
     }
-    /// 有沒有載入這個引擎（例如 "pi"）
     pub fn has(&self, id: &str) -> bool {
         self.engines.iter().any(|e| e.id() == id)
     }
@@ -414,9 +415,27 @@ impl EngineSet {
     }
     pub fn deliver(&self, engine: &str, id: &str, to: &str, text: &str) -> Result<(), String> {
         match self.engines.iter().find(|e| e.id() == engine) {
-            Some(e) => e.deliver(id, to, text),
+            Some(e) => {
+                let Some(files) = self.files_for(engine, text) else { return e.deliver(id, to, text) };
+                let (e, events, id, to, text) = (e.clone(), self.events.clone(), id.to_string(), to.to_string(), text.to_string());
+                crate::rt::spawn(async move {
+                    let text = files.fill(text).await;
+                    if let Err(why) = e.deliver(&id, &to, &text) {
+                        if events.send(EngineEvent::Fail(id, why)).is_err() {
+                            (files.log)("附件下載好了，但收發室已經停止，這封等下次啟動再送".into());
+                        }
+                    }
+                });
+                Ok(())
+            }
             None => Err(format!("沒有載入「{engine}」引擎")),
         }
+    }
+    pub fn set_files(&self, f: AttachReady) {
+        *self.files.lock().unwrap() = Some(f);
+    }
+    fn files_for(&self, engine: &str, text: &str) -> Option<AttachReady> {
+        matches!(engine, "codex" | "acp").then(|| self.files.lock().unwrap().clone())?.filter(|f| f.wanted(text))
     }
     pub fn spawn_refresher(self: &Arc<Self>, every_ms: u64) -> crate::rt::JoinHandle<()> {
         let me = self.clone();
