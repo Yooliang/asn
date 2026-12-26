@@ -101,7 +101,7 @@ const EXPECTED = {
   jsComputedAccess: 0,
   jsImports: [
     "import { dragRect, physicalToCss, selectionToPhysical, sizeLabelPos, validSelection } from '../../lib/photo/shot.mjs'",
-    "import { shotOverlayApi as api } from '../../lib/core/tauri.mjs'",
+    "import { holdPageOnReloadKeys, shotOverlayApi as api } from '../../lib/core/tauri.mjs'",
     "import { installUiLog } from '../../lib/core/ui-log.mjs'",
     "import { winSize as view } from '../../lib/core/win-size.mjs'",
   ],
