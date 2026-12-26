@@ -5,11 +5,18 @@ const RUNNING_MARKS: [&str; 2] = ["esc to interrupt", "queued messages"];
 const RUNNING_LOOKBACK: usize = 12;
 const BYPASS_HEAD: &str = "⏵⏵ bypass permissions on";
 const MAX_FOOTER_ROWS: usize = 4;
+const SUGGESTION_WRAP_INDENT: usize = 20;
 const PASTE_PLACEHOLDER_HEAD: &str = "[Pastedtext#";
+
+#[derive(Clone, Copy, Default)]
+struct Style {
+    dim: bool,
+    reversed: bool,
+}
 
 struct Cell {
     ch: char,
-    dim: bool,
+    style: Style,
 }
 
 struct Frame {
@@ -19,15 +26,18 @@ struct Frame {
     bypass: Option<bool>,
 }
 
-fn apply_sgr(params: &str, dim: &mut bool) {
+fn apply_sgr(params: &str, style: &mut Style) {
     let mut it = params.split(';');
     while let Some(token) = it.next() {
         if token.contains(':') {
             continue;
         }
         match token.parse::<u32>().unwrap_or(0) {
-            0 | 22 => *dim = false,
-            2 => *dim = true,
+            0 => *style = Style::default(),
+            22 => style.dim = false,
+            2 => style.dim = true,
+            7 => style.reversed = true,
+            27 => style.reversed = false,
             38 | 48 | 58 => {
                 let skip = match it.next() {
                     Some("5") => 1,
@@ -45,7 +55,7 @@ fn apply_sgr(params: &str, dim: &mut bool) {
 
 fn parse(escaped: &str) -> Vec<Vec<Cell>> {
     let mut rows: Vec<Vec<Cell>> = vec![Vec::new()];
-    let mut dim = false;
+    let mut style = Style::default();
     let mut chars = escaped.chars().peekable();
     while let Some(c) = chars.next() {
         match c {
@@ -55,7 +65,7 @@ fn parse(escaped: &str) -> Vec<Vec<Cell>> {
                     for p in chars.by_ref() {
                         if ('\u{40}'..='\u{7e}').contains(&p) {
                             if p == 'm' {
-                                apply_sgr(&params, &mut dim);
+                                apply_sgr(&params, &mut style);
                             }
                             break;
                         }
@@ -78,7 +88,7 @@ fn parse(escaped: &str) -> Vec<Vec<Cell>> {
             '\r' => {}
             ch => {
                 if let Some(row) = rows.last_mut() {
-                    row.push(Cell { ch, dim });
+                    row.push(Cell { ch, style });
                 }
             }
         }
@@ -99,6 +109,12 @@ fn is_running_row(line: &str) -> bool {
     is_spinner_row(line) || RUNNING_MARKS.iter().any(|m| line.contains(m))
 }
 
+fn is_login_suggestions(below: &[String]) -> bool {
+    let Some((first, rest)) = below.split_first() else { return false };
+    let picked = first.trim_start().strip_prefix(CURSOR).is_some_and(|l| l.split_whitespace().next() == Some(super::LOGIN_COMMAND));
+    picked && rest.iter().all(|l| l.trim_start().starts_with('/') || super::indent_of(l) >= SUGGESTION_WRAP_INDENT)
+}
+
 fn input_frame(lines: &[String], need_status_mark: bool, under_login: bool) -> Option<Frame> {
     let mut end = lines.len();
     while end > 0 && (lines[end - 1].is_empty() || is_agent_row(&lines[end - 1])) {
@@ -110,13 +126,15 @@ fn input_frame(lines: &[String], need_status_mark: bool, under_login: bool) -> O
         return None;
     }
     let footer: Vec<&str> = lines[bottom + 1..end].iter().map(|l| l.trim()).filter(|l| !l.is_empty() && !is_agent_row(l)).collect();
+    let suggested = under_login && is_login_suggestions(&lines[bottom + 1..end]);
+    let (footer, shown) = if suggested { (Vec::new(), &lines[..=bottom]) } else { (footer, lines) };
     let blocked = footer.len() > MAX_FOOTER_ROWS
         || footer.iter().any(|l| l.starts_with(CURSOR) || l.contains("-- NORMAL") || is_footer_line(l));
     let marked = footer.iter().any(|l| STATUS_LINE_MARKS.iter().any(|m| l.contains(m)));
     if blocked || (need_status_mark && !marked) {
         return None;
     }
-    if classify(&lines.join("\n")).is_some_and(|s| !(under_login && super::login_needs_command(&s))) {
+    if classify(&shown.join("\n")).is_some_and(|s| !(under_login && super::login_needs_command(&s))) {
         return None;
     }
     let running = footer.iter().any(|l| is_running_row(l)) || lines[top.saturating_sub(RUNNING_LOOKBACK)..top].iter().any(|l| is_running_row(l));
@@ -141,9 +159,13 @@ fn empty_prompt_in(escaped: &str, cursor_x: i64, cursor_y: i64, under_login: boo
         return false;
     }
     let mut cells = rows[row].iter();
-    cells.next().is_some_and(|c| c.ch == CURSOR)
-        && cells.next().map_or(true, |c| c.ch.is_whitespace())
-        && cells.all(|c| c.dim || c.ch.is_whitespace())
+    let marked = cells.next().is_some_and(|c| c.ch == CURSOR) && cells.next().map_or(true, |c| c.ch.is_whitespace());
+    let words: Vec<Style> = cells.filter(|c| !c.ch.is_whitespace()).map(|c| c.style).collect();
+    let hint = match words.split_first() {
+        Some((first, rest)) if first.reversed && !rest.is_empty() => rest,
+        _ => &words[..],
+    };
+    marked && hint.iter().all(|s| s.dim)
 }
 
 fn squash(text: &str) -> String {

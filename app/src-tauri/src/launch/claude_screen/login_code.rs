@@ -6,6 +6,10 @@ const PASTE_HEAD: &str = "Paste code here if prompted";
 const INPUT_MARK: char = '>';
 const WRONG_HEAD: &str = "That doesn't look like the full code.";
 const WRONG_TAIL: &str = "Copy all of it, including the # in the middle.";
+pub(super) const RETRY: &str = "Press Enter to retry";
+const REJECTED_HEAD: &str = "OAuth error: ";
+const REJECTED_ROWS: usize = 8;
+const FINISHING: &str = "Finishing sign-in…";
 const FOOTER_HEADS: [&str; 3] = ["esc to go back", "esc to cancel", "esc to continue without logging in"];
 const AUTHORIZE_PATHS: [&str; 2] = ["/oauth/authorize", "/cai/oauth/authorize"];
 const URL_SCHEME: &str = "https://";
@@ -26,6 +30,18 @@ fn wrong_state(rows: &[&str]) -> Option<bool> {
         [head, tail] if head.trim_start_matches(['✘', ' ']).starts_with(WRONG_HEAD) && tail.starts_with(WRONG_TAIL) => Some(true),
         _ => None,
     }
+}
+
+pub(super) fn is_rejected_page(lines: &[&str]) -> bool {
+    let mut rows = lines.iter().rev().map(|l| l.trim()).filter(|l| !l.is_empty());
+    let Some(last) = rows.next() else { return false };
+    let retry = last.starts_with(RETRY) || (FOOTER_HEADS.iter().any(|f| last.starts_with(f)) && rows.next() == Some(RETRY));
+    retry && rows.take(REJECTED_ROWS).find(|r| r.starts_with('✘')).is_some_and(|r| r.trim_start_matches(['✘', ' ']).starts_with(REJECTED_HEAD))
+}
+
+pub(crate) fn finishing_login(text: &str) -> bool {
+    let mut rows = text.lines().rev().map(str::trim).filter(|l| !l.is_empty());
+    rows.next().is_some_and(|last| FOOTER_HEADS.iter().any(|f| last.starts_with(f))) && rows.next().is_some_and(|r| r.ends_with(FINISHING))
 }
 
 fn input_blank(row: &str) -> bool {
