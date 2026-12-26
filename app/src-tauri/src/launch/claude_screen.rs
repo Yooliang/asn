@@ -77,17 +77,14 @@ const SWITCH_MODEL_TITLE: &str = "Switch model?";
 const SWITCH_MODEL_YES: &str = "Yes, switch to ";
 const SWITCH_MODEL_NO: &str = "No, go back";
 const LOGIN_EXPIRED: &str = "Please run /login";
-const LOGIN_ERROR_HEADS: [&str; 3] = ["Login expired", "OAuth token revoked", "API Error"];
+const LOGIN_ERROR_HEADS: [&str; 4] = ["Login expired", "OAuth token revoked", "Not logged in", "API Error"];
 const LOGIN_ERROR_TAIL: &str = " · Please run /login";
+const LOGIN_ERROR_FIRST: &str = "Please run /login · API Error: 401 ";
+const NOTICE_MARK: char = '∷';
 
 fn is_login_error(body: &str) -> bool {
-    body.ends_with(LOGIN_ERROR_TAIL) && LOGIN_ERROR_HEADS.iter().any(|h| body.starts_with(h))
+    body.starts_with(LOGIN_ERROR_FIRST) || (body.ends_with(LOGIN_ERROR_TAIL) && LOGIN_ERROR_HEADS.iter().any(|h| body.starts_with(h)))
 }
-/// 登入逾時（#1792）：「Login reached its time limit · Please run /login」「Failed to authenticate: this login reached its time limit · Sign in again to continue」
-/// 「Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to sign in a…」（被截斷）。不認行位置，認開頭：
-/// 去掉行首空白與 ⎿（真的登入錯誤掛在 ⎿ 底下）後，一開頭就是這兩句之一才算。句子中間才出現的都不算：
-/// ● 開頭的模型回覆、⎿ 底下的工具輸出（grep 結果、文件）、使用者訊息的回顯（收發室轉進來的信內文）。
-/// 「Could not refresh your login because another Claude Code process…」是暫時的，不是這兩句開頭，不算登入
 const LOGIN_TIME_LIMIT_HEADS: [&str; 2] = ["login reached its time limit", "failed to authenticate: this login reached its time limit"];
 
 fn is_login_time_limit(line: &str) -> bool {
@@ -119,13 +116,10 @@ const USAGE_MENU_TITLE: &str = "What do you want to do?";
 const USAGE_MENU_FOOTER: &str = "Enter to confirm";
 const USAGE_STOP: &str = "Stop and wait for limit to reset";
 const USAGE_WAIT: &str = "Wait here, then continue automatically";
-/// 畫面底部往回看幾行找登入失效；認不出輸入框時，找額度訊息也只看這麼多
 const NOTICE_LOOKBACK: usize = 8;
-/// 底部認不出的選單游標往上看幾行（真的選單底下可能還有預覽）
+const LOGIN_LOOKBACK: usize = 14;
 const MENU_CURSOR_LOOKBACK: usize = 16;
 
-/// 這個種類對應的固定代號（寫進狀態檔的只有它，不含畫面文字）。
-/// 代號、名單說明、提醒文字全部在 `screen_catalog::SCREEN_CATALOG`，這裡不再自己列一份（#1813）
 pub fn status_code(kind: ClaudeScreenKind) -> &'static str {
     super::screen_catalog::code_of(kind)
 }
@@ -202,6 +196,9 @@ pub fn classify(text: &str) -> Option<ClaudeScreen> {
     if login_code::is_login_code_page(lines) {
         return Some(screen(ClaudeScreenKind::LoginCode, "", Vec::new(), 0, None, None));
     }
+    if login_code::is_rejected_page(lines) {
+        return Some(screen(ClaudeScreenKind::Login, "", vec![ClaudeOption { n: 1, label: login_code::RETRY.to_string() }], 0, None, None));
+    }
     if let Some(q) = question_box(lines) {
         return Some(q.screen);
     }
@@ -265,10 +262,9 @@ fn is_rule(line: &str) -> bool {
     t.chars().next().is_some_and(is_line) && t.chars().last().is_some_and(is_line) && t.chars().filter(|c| is_line(*c)).count() >= MIN_RULE_CHARS
 }
 
-/// 輸入框還在，上方有 Claude 的錯誤訊息：只標狀態，不給按鈕。兩種都有時，靠下面（較新）的算數
 fn notice_above_input(lines: &[&str]) -> Option<ClaudeScreen> {
     let start = lines.len().saturating_sub(NOTICE_LOOKBACK);
-    let login = (start..lines.len()).rev().find(|&i| is_login_notice(lines[i]));
+    let login = (start..lines.len()).rev().find(|&i| is_login_notice(lines, i)).or_else(|| login_notice_row(lines));
     let usage = usage_notice_row(lines);
     let kind = match (login, usage) {
         (None, None) => return None,
@@ -278,17 +274,27 @@ fn notice_above_input(lines: &[&str]) -> Option<ClaudeScreen> {
     Some(screen(kind, "", Vec::new(), 0, None, None))
 }
 
-fn is_login_notice(line: &str) -> bool {
+fn is_login_notice(lines: &[&str], i: usize) -> bool {
+    let line = lines[i];
     let t = line.trim_start();
-    is_login_time_limit(t) || (t.starts_with('⎿') && is_login_error(t.trim_start_matches(['●', '⎿', ' '])))
+    if t.starts_with('⎿') && belongs_to_reply(lines, i) {
+        return false;
+    }
+    let own = t.strip_prefix('⎿').or_else(|| line.strip_prefix(NOTICE_MARK));
+    is_login_time_limit(t) || own.is_some_and(|body| is_login_error(body.trim_start()))
 }
 
-/// 還有效的額度提示在第幾行。這個判斷會讓人換帳號，所以寧可漏報：
-/// 要是 Claude 掛出來的錯誤行（不是對話或工具輸出裡引用的同一句話），而且之後對話沒有再往下走
+fn input_row(lines: &[&str]) -> Option<usize> {
+    (1..lines.len()).rev().find(|&i| lines[i].trim_start().starts_with(CURSOR) && is_rule(lines[i - 1]))
+}
+
+fn login_notice_row(lines: &[&str]) -> Option<usize> {
+    let above = &lines[..input_row(lines)? - 1];
+    (above.len().saturating_sub(LOGIN_LOOKBACK)..above.len()).rev().find(|&i| is_login_notice(above, i) && !conversation_moved_on(&above[i + 1..]))
+}
+
 fn usage_notice_row(lines: &[&str]) -> Option<usize> {
-    // 輸入框：最底下那個「分隔線接 ❯」。框裡和框下面（狀態列、代理清單）的字都不看
-    let input = (1..lines.len()).rev().find(|&i| lines[i].trim_start().starts_with(CURSOR) && is_rule(lines[i - 1]));
-    let (end, lookback) = input.map_or((lines.len(), NOTICE_LOOKBACK), |i| (i - 1, USAGE_LOOKBACK));
+    let (end, lookback) = input_row(lines).map_or((lines.len(), NOTICE_LOOKBACK), |i| (i - 1, USAGE_LOOKBACK));
     let above = &lines[..end];
     (end.saturating_sub(lookback)..end).rev().find(|&i| is_usage_error_row(above, i) && !conversation_moved_on(&above[i + 1..]))
 }
@@ -706,6 +712,8 @@ mod input_tests;
 
 #[cfg(test)]
 mod login_ask_tests;
+#[cfg(test)]
+mod real_358_tests;
 
 #[cfg(test)]
 mod external_imports_tests;
@@ -713,6 +721,8 @@ mod external_imports_tests;
 mod countdown;
 mod login_code;
 pub use self::login_code::{login_code_page, LoginCodePage};
+#[cfg(any(term_host, test))]
+pub(crate) use self::{login_code::finishing_login, phone::login_rejected};
 #[cfg(test)]
 mod login_code_tests;
 #[cfg(test)]
