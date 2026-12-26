@@ -9,7 +9,7 @@ import { createWebHost } from '../../ui/lib/web/web-host.mjs'
 import { WEB_BACKEND_COMMANDS, WEB_SUPPORTED_COMMANDS } from '../../ui/lib/web/web-commands.mjs'
 import { WEB_GROUP_ACTIONS } from '../../ui/lib/web/web-requests.mjs'
 import { createPresence, PRESENCE_MS } from '../../ui/lib/web/web-presence.mjs'
-import { BELL_DOWN_ACTION, BELL_MAX_FAILURES, BELL_RETRY_BASE_MS, BELL_RETRY_MAX_MS, bellRetryDelay, classify, createBell, joinFrame } from '../../ui/lib/web/web-bell.mjs'
+import { BELL_DOWN_ACTION, BELL_JOIN_WAIT_MS, BELL_MAX_FAILURES, BELL_RETRY_BASE_MS, BELL_RETRY_MAX_MS, bellRetryDelay, classify, createBell, joinFrame } from '../../ui/lib/web/web-bell.mjs'
 import { createWebServices } from '../../ui/lib/web/web-services.mjs'
 import { createSiteReleases, parseReleases } from '../../ui/lib/web/web-site.mjs'
 import { bytesBase64, sameHost } from '../../ui/lib/web/web-attach.mjs'
@@ -59,6 +59,7 @@ const ROWS = [
   ['auth_chat_pins_set', { pins: { pins: [], unpinned: [], rev: 1 } }, 'account_chat_pins', 'POST'],
   ['tts_voices', {}, 'tts_voices', 'GET'],
   ['relay_device_web_sessions', {}, 'web_sessions_list', 'GET'],
+  ['auth_other_account_auto_get', {}, 'account_settings', 'POST'],
   ['auth_web_idle_get', {}, 'account_settings', 'POST'],
   ['auth_account_info', {}, 'account_name', 'POST'],
   ['auth_account_name_set', { name: '小明' }, 'account_name', 'POST'],
@@ -70,6 +71,10 @@ const ROWS = [
   ['android_launchers', {}, 'launchers', 'POST'],
   ['android_launch', { body: { node: NODE, profile: 'claude', name: '夥伴-1', cwd: 'D:\\Work' } }, 'launch', 'POST'],
   ['android_launch_cancel', { id: UUID1 }, 'launch_cancel', 'POST'],
+  ['android_partner_op', { body: { node: NODE, partner_id: 'p_0123456789abcdef0123', op: 'close' } }, 'partner_op', 'POST'],
+  ['android_partner_ops', { ids: [UUID1] }, 'partner_ops', 'POST'],
+  ['android_partner_archive', { body: { node: NODE, partner_id: 'p_0123456789abcdef0123', archived: true } }, 'partner_archive', 'POST'],
+  ['android_partner_usage_since', { body: { node: NODE, partner_id: 'p_0123456789abcdef0123' } }, 'partner_usage_since', 'POST'],
 ]
 
 test('#4394 指令對照表：每個「對到後台」的指令打對動作名與方法，一律帶登入與瀏覽器代號、不帶節點金鑰', async () => {
@@ -156,8 +161,9 @@ test('#4394 傳照片：先要上傳網址、傳上去、確認、再寄信；�
     await assert.rejects(() => none.host.invoke('relay_send_attachment', { payload }))
   }
   assert.equal(none.calls.length, 0)
-  const room = rig({ replies: { attach_init: { json: { id: UUID1, upload_url: `${BASE}/up` } }, room_post: { json: { seq: 7 } } } })
-  assert.deepEqual((await room.host.invoke('relay_send_attachment', { payload: { room: 'r1', name: 'a.webp', data: bytesBase64(WEBP) } })).seq, 7)
+  const room = rig({ replies: { attach_init: { json: { id: UUID1, upload_url: `${BASE}/up` } }, room_post: { json: { seq: 7, attachments_missing: [UUID1] } } } })
+  const lost = await room.host.invoke('relay_send_attachment', { payload: { room: 'r1', name: 'a.webp', data: bytesBase64(WEBP) } })
+  assert.deepEqual([lost.seq, lost.missing_note], [7, '訊息已送出，但 a.webp 沒附上，請再寄一次這個附件'])
 })
 
 test('#4394 看附件：換下載網址、只認後台主機與檔頭對得上的圖，回可直接顯示的資料網址；不能預覽的種類講白話', async () => {
@@ -244,6 +250,7 @@ test('#4394 在線回報：登入後立刻回報、之後每 60 秒一次、不�
   assert.equal(r.calls.length, n)
 })
 
+const retryOnly = set => (fn, ms) => (ms === BELL_JOIN_WAIT_MS ? 0 : set(fn, ms))
 class FakeSocket {
   constructor(url) { this.url = url; this.sent = []; FakeSocket.all.push(this) }
   send(t) { this.sent.push(t) }
@@ -259,7 +266,7 @@ test('#4394 門鈴：斷線照退避重連（間隔倍增、有上限），連�
   const r = rig({ replies: { whoami: { json: { bell_topic: 'relay-bell-x' } } } })
   const c = clock()
   const down = []
-  const bell = createBell({ backend: r.backend, base: BASE, anon: 'anon key', emit: () => {}, onDown: n => down.push(n), makeSocket: u => new FakeSocket(u), setTimer: c.set, clearTimer: c.clear, setBeat: () => 1, clearBeat: () => {}, log: () => {} })
+  const bell = createBell({ backend: r.backend, base: BASE, anon: 'anon key', emit: () => {}, onDown: n => down.push(n), makeSocket: u => new FakeSocket(u), setTimer: retryOnly(c.set), clearTimer: c.clear, setBeat: () => 1, clearBeat: () => {}, log: () => {} })
   bell.start()
   for (let i = 0; i < BELL_MAX_FAILURES; i += 1) {
     await until(() => FakeSocket.all.length > i)
@@ -293,7 +300,7 @@ test('#4394 門鈴：入群後送心跳、收到門鈴就叫收信，種類不�
   assert.deepEqual([ups.length, beats.length], [1, 1])
   msg({ event: 'broadcast', topic: 'realtime:relay-bell-x', payload: { event: 'bell', payload: { kind: 'mail' } } })
   msg({ event: 'broadcast', topic: 'realtime:relay-bell-x', payload: { event: 'bell', payload: { kind: 'BAD KIND' } } })
-  assert.deepEqual(rings, [['relay-bell', { kind: 'mail' }], ['relay-bell', { kind: null }]])
+  assert.deepEqual(rings, [['relay-bell', { kind: 'mail' }], ['relay-bell', { kind: 'mail' }], ['relay-bell', { kind: null }]], '第一則是連上當下補收')
   assert.equal(classify('不是 JSON', 't').kind, 'other')
   assert.equal(classify('{"event":"phx_close"}', 't').kind, 'down')
   bell.stop()
@@ -307,7 +314,7 @@ test('#4394 網頁服務：登入才開在線回報與門鈴、登出就停並�
   const shown = []
   const notice = { show: ctx => shown.push(['web_bell_down', 'warn', BELL_DOWN_ACTION, ctx.onAction]), hide: () => shown.push(['withdraw', 'web_bell_down']) }
   const win = { addEventListener: () => {}, removeEventListener: () => {} }
-  const services = createWebServices({ backend: r.backend, session: r.session, base: BASE, anon: 'a', version: '0.3.54', screen: { visible: () => true, onVisibility: () => {} }, emit: () => {}, win, notice, bellDeps: { makeSocket: u => new FakeSocket(u), setTimer: f => { queueMicrotask(f); return 1 }, setBeat: () => 1, clearBeat: () => {}, log: () => {} } })
+  const services = createWebServices({ backend: r.backend, session: r.session, base: BASE, anon: 'a', version: '0.3.54', screen: { visible: () => true, onVisibility: () => {} }, emit: () => {}, win, notice, bellDeps: { makeSocket: u => new FakeSocket(u), setTimer: retryOnly(f => { queueMicrotask(f); return 1 }), setBeat: () => 1, clearBeat: () => {}, log: () => {} } })
   assert.equal(r.calls.length, 0)
   r.session.setToken(TOKEN)
   try {

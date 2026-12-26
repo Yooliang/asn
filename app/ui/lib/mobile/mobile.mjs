@@ -9,6 +9,7 @@ import { EMPTY_PINS, normalizePins } from '../chat/chat-pins.mjs'
 import { PHONE_STT_LANGS, normalizeCfg } from '../voice/voice-prefs.mjs'
 import { SWIPE_BLOCK_BASE } from '../core/swipe-pager.mjs'
 import { OPEN_FAIL_TEXT, exportFailText } from './mobile-saved.mjs'
+import { cutText } from '../core/value.mjs'
 import { DEFAULT_VIBRATE_PREFS } from '../notice/notify-plan.mjs'
 
 export const TABS = ['list', 'chats', 'me', 'notice']
@@ -44,7 +45,7 @@ export function lastWords(log) {
     const m = log[i]
     if (m?.k !== 'them') continue
     const t = String(m.text ?? '').replace(/\s+/g, ' ').trim()
-    if (t) return t.length > LAST_WORDS_MAX ? t.slice(0, LAST_WORDS_MAX) : t
+    if (t) return cutText(t, LAST_WORDS_MAX)
     if (Array.isArray(m.photos) && m.photos.length) return noticeOf(m.photos)
   }
   return ''
