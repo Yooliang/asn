@@ -31,6 +31,11 @@ pub fn inbox_dir(home: &Path) -> PathBuf {
     home.join(".asn").join("pi-inbox")
 }
 
+pub const ENGINE_ID: &str = "pi";
+pub const STATE_SOURCE: &str = "pi-registry";
+const TURN_OPEN_STATUS: &str = "busy";
+const TURN_CLOSED_STATUS: &str = "idle";
+const STATE_UNREAD_STATUS: &str = "unknown";
 pub const USAGE_EXT: u64 = 3;
 pub const OLD_EXT_DETAIL: &str = "ASN 的 pi 擴充較舊，請更新";
 
@@ -46,9 +51,21 @@ fn read_record(path: &Path) -> Option<Value> {
     serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
 }
 
+fn registry_status(v: &Value) -> &'static str {
+    let turn = match v.get("state").and_then(Value::as_str) {
+        Some("busy") => TURN_OPEN_STATUS,
+        Some("idle") => TURN_CLOSED_STATUS,
+        _ => STATE_UNREAD_STATUS,
+    };
+    if turn == TURN_OPEN_STATUS {
+        return turn;
+    }
+    super::pi_fail::status_of(v).unwrap_or(turn)
+}
+
 fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bool) -> Option<Window> {
     let v = read_record(path)?;
-    if v.get("sessionId").and_then(Value::as_str) != Some(stem) || v.get("engine").and_then(Value::as_str) != Some("pi") {
+    if v.get("sessionId").and_then(Value::as_str) != Some(stem) || v.get("engine").and_then(Value::as_str) != Some(ENGINE_ID) {
         return None;
     }
     let at = v.get("at").and_then(Value::as_u64)?;
@@ -63,17 +80,16 @@ fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bo
     if name.is_empty() {
         return None;
     }
-    let status = if v.get("state").and_then(Value::as_str) == Some("busy") { "busy" } else { super::pi_fail::status_of(&v).unwrap_or("idle") };
     let cwd = v.get("cwd").and_then(Value::as_str).unwrap_or("");
     let (context_pct, context_used, context_limit) = context_fields(&v);
     Some(Window {
         name,
-        status: Some(status.into()),
+        status: Some(registry_status(&v).into()),
         cwd: cwd.into(),
         pid,
         updated_at: at,
         session_id: Some(stem.to_string()),
-        engine: "pi".into(),
+        engine: ENGINE_ID.into(),
         engine_label: None,
         no_fallback: false,
         cwd_label_override: None,
@@ -239,7 +255,7 @@ pub fn owner_ask_note() -> Option<&'static str> {
 
 impl Engine for PiEngine {
     fn id(&self) -> &'static str {
-        "pi"
+        ENGINE_ID
     }
     fn start(&self) {}
     fn stop(&self) {}
@@ -382,6 +398,44 @@ mod tests {
         assert_eq!((ws[0].name.as_str(), ws[0].engine.as_str(), ws[0].status.as_deref(), ws[0].pid), ("pi-a", "pi", Some("idle"), 100));
         assert_eq!(ws[1].status.as_deref(), Some("busy"));
         assert_eq!(ws[0].session_id.as_deref(), Some("s1"));
+    }
+
+    #[test]
+    fn 名單_登記檔_state_缺或亂寫是狀態不明_不是閒置_名單條目帶來源_6548() {
+        let h = home();
+        put_window(h.path(), "idle", "pi-idle", 1, "idle", NOW);
+        put_window(h.path(), "busy", "pi-busy", 2, "busy", NOW);
+        let unread = [Value::Null, json!(""), json!("IDLE"), json!(" idle "), json!("waiting"), json!("frobnicate"), json!(0), json!(false), json!(["idle"]), json!({ "state": "idle" })];
+        for (i, state) in unread.iter().enumerate() {
+            let sid = format!("bad{i}");
+            let rec = json!({ "v": 1, "engine": "pi", "sessionId": sid, "name": sid, "pid": 7, "cwd": "D:/g/x", "state": state, "at": NOW });
+            std::fs::write(windows_dir(h.path()).join(format!("{sid}.json")), rec.to_string()).unwrap();
+        }
+        let missing = json!({ "v": 1, "engine": "pi", "sessionId": "missing", "name": "missing", "pid": 7, "cwd": "D:/g/x", "at": NOW });
+        std::fs::write(windows_dir(h.path()).join("missing.json"), missing.to_string()).unwrap();
+        let ws = read_windows(&windows_dir(h.path()), NOW, |_| true);
+        let agents = crate::bridge::roster::roster_body(&ws, None, Value::Null)["agents"].as_array().unwrap().clone();
+        assert_eq!(agents.len(), unread.len() + 3, "{agents:?}");
+        for a in &agents {
+            let want = match a["name"].as_str().unwrap() {
+                "pi-idle" => "idle",
+                "pi-busy" => "busy",
+                _ => "unknown",
+            };
+            assert_eq!(a["status"], want, "{a}");
+            assert_eq!(a["state_source"], "pi-registry", "{a}");
+        }
+    }
+
+    #[test]
+    fn 名單_看得出是登入或額度的錯誤照樣標出來_蓋過閒置與狀態不明_不蓋過忙碌_6548() {
+        let of = |state: Value, error: &str| super::registry_status(&json!({ "state": state, "error": error }));
+        for state in [json!("idle"), json!("frobnicate"), Value::Null] {
+            assert_eq!(of(state.clone(), "429: You have exceeded your current quota"), "quota", "{state}");
+            assert_eq!(of(state.clone(), "401: Incorrect API key provided"), "login-required", "{state}");
+        }
+        assert_eq!(of(json!("busy"), "429: You have exceeded your current quota"), "busy");
+        assert_eq!((of(json!("idle"), "看不懂的錯誤"), of(json!("frobnicate"), "看不懂的錯誤")), ("idle", "unknown"));
     }
 
     #[test]

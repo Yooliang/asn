@@ -93,6 +93,7 @@ impl Worker {
             pid: d.as_ref().filter(|d| d.alive()).map(|d| d.pid()).unwrap_or(0),
             status: match self.status() {
                 "busy" => "busy",
+                "waiting" => "waiting",
                 "stopped" => "stopped",
                 _ => status,
             },

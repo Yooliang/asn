@@ -1,6 +1,4 @@
-// 電腦版「終端」面板的純邏輯（node 與瀏覽器都能跑）：列清單、輪詢狀態、提示框的內容與送出。
-// 只列清單與提示框，不渲染終端內容（畫面由 WezTerm 視窗自己顯示）。後端命令：term_list／term_status／term_answer（見 launch/term.rs）。
-// 原則（擁有者）：遇到需要使用者授權或選擇的提示，ASN 只跳出提示，使用者按下某個選項後才送；絕不自動代答、沒有預設選項。
+import { partnerStateOf } from '../partner/partner-state.mjs'
 
 export const POLL_MS = 3000
 export const PROMPT_TEXT_MAX = 500
@@ -168,17 +166,29 @@ export function folderName(cwd) {
 export const PANEL_HIDDEN_PROFILES = Object.freeze([])
 export const panelTerms = list => (Array.isArray(list) ? list : []).filter(t => !PANEL_HIDDEN_PROFILES.includes(t?.profile))
 
-/** 清單的一列：id、profile、資料夾（後端 term_list 的 cwd，開啟時已授權的資料夾；舊後端沒有就空）、狀態；沒有狀態（還沒查到或查失敗）當 unknown */
+const SCREEN_SOURCE_OF = Object.freeze({ grok: 'grok-screen' })
+const PANE_ID = `p_${'0'.repeat(20)}`
+
+export const termRawStatus = state => (state === 'waiting_user' ? 'waiting' : state)
+
+function paneState(profile, st) {
+  const source = Object.hasOwn(SCREEN_SOURCE_OF, profile) ? SCREEN_SOURCE_OF[profile] : null
+  if (!source) return { state: st?.state, via: null }
+  const { state, via } = partnerStateOf({ partnerId: PANE_ID, source, online: true, status: termRawStatus(st?.state) }, Date.now())
+  return { state, via }
+}
+
 export function rowsOf(listed, statuses = {}) {
   return (Array.isArray(listed) ? listed : []).filter(t => t && typeof t.id === 'string').map(t => {
+    const checked = Object.hasOwn(statuses, t.id)
     const st = statuses[t.id]
-    const sv = stateView(st?.state)
+    const { state, via } = paneState(t.profile, st)
+    const sv = stateView(state)
     const prompt = sv.key === 'waiting_user' ? promptView(st?.prompt) : null
     const adopted = t.adopted === true
-    // 接手窗格的「已允許」以電腦端 term_list 回報為準（#317 起有這兩欄）：要明確是 true 才算；缺欄或壞值一律當沒允許。自己開的終端不用解鎖
     const answerUnlocked = adopted ? t.answer_unlocked === true : true
     const sendUnlocked = adopted ? t.send_unlocked === true : true
-    return { id: t.id, adopted, answerUnlocked, sendUnlocked, profile: String(t.profile ?? ''), title: `${t.profile ?? '終端'} #${t.id}`, cwd: typeof t.cwd === 'string' ? t.cwd : '', folder: folderName(t.cwd), state: sv.key, stateLabel: sv.label, tone: sv.tone, reason: String(st?.reason ?? ''), prompt }
+    return { id: t.id, adopted, answerUnlocked, sendUnlocked, profile: String(t.profile ?? ''), title: `${t.profile ?? '終端'} #${t.id}`, cwd: typeof t.cwd === 'string' ? t.cwd : '', folder: folderName(t.cwd), checked, state: sv.key, via, stateLabel: sv.label, tone: sv.tone, reason: String(st?.reason ?? ''), prompt }
   })
 }
 
@@ -197,7 +207,7 @@ export function createTermPoller({ transport, onUpdate, onError = () => {}, inte
       if (listed) {
         const statuses = {}
         await Promise.all((Array.isArray(listed) ? listed : []).map(async t => {
-          try { statuses[t.id] = await transport.termStatus({ id: t.id }) } catch { /* 這一列當 unknown */ }
+          try { statuses[t.id] = await transport.termStatus({ id: t.id }) } catch { statuses[t.id] = null }
         }))
         if (!stopped) onUpdate(rowsOf(listed, statuses))
       }

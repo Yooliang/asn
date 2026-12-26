@@ -32,18 +32,16 @@ export const BOX_TEXT = Object.freeze({
   pickedLabel: label => `已選擇「${label}」`,
 })
 
-/** 按過之後，沒有按鈕的框要安靜多久：名單上的畫面字最多晚兩分鐘才更新，不安靜的話會跟著冒出一個「開啟終端選擇」 */
 export const QUIET_MS = 150_000
 
 const waitsOnStatus = f => f.needsInput === true && !shows(f, NO_CHOICE_LABELS)
 
-export const waitsChoice = f => !!f && !f.room && f.status !== 'offline' && (f.awaiting === true || shows(f, CHOICE_LABELS) || waitsOnStatus(f))
+const asksByMail = f => f.stateSource === 'acp-worker'
 
-export const waitsYou = f => waitsChoice(f) || (!!f && !f.room && f.status !== 'offline' && shows(f, LOGIN_LABELS))
+export const waitsChoice = f => !!f && !f.room && f.status !== 'offline' && (f.awaiting === true || shows(f, CHOICE_LABELS) || (waitsOnStatus(f) && !asksByMail(f)))
 
-/** 通知上的「前往對話」看名單（#3083）。回 (對話鍵) => null 名單上沒有這一位；true 在等；
- *  false 明確沒在等（閒置或忙碌，而且沒有在等的畫面字）；undefined 看不出來：
- *  要重新登入、額度用完、離線、名單還沒回報都算 */
+export const waitsYou = f => waitsChoice(f) || (!!f && !f.room && f.status !== 'offline' && (waitsOnStatus(f) || shows(f, LOGIN_LABELS)))
+
 export const chatStateIn = friends => id => {
   const f = friends.find(x => x.id === id)
   if (!f) return null

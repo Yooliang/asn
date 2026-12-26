@@ -766,7 +766,7 @@ mod tests {
     }
 
     #[test]
-    fn 名單來源_codex_帶_codex_app_server_claude_以外的其他引擎不帶_4488() {
+    fn 名單來源_codex_pi_acp_各帶自己的_claude_以外的其他引擎不帶_4488_6548_6545() {
         let of = |engine: &str, mod_loaded: bool| {
             let mut w = crate::bridge::roster::Window::claude("x", None, "", 0, 0, None);
             w.engine = engine.into();
@@ -775,7 +775,11 @@ mod tests {
         };
         assert_eq!(of(ENGINE_ID, false), Some("codex-app-server"));
         assert_eq!(of(ENGINE_ID, true), Some("codex-app-server"));
-        for other in ["acp", "pi", "agy", "asn", ""] {
+        for (engine, source) in [("pi", "pi-registry"), ("acp", "acp-worker")] {
+            assert_eq!(of(engine, false), Some(source), "{engine}");
+            assert_eq!(of(engine, true), Some(source), "{engine}");
+        }
+        for other in ["gemini", "grok", "agy", "asn", ""] {
             assert_eq!(of(other, false), None, "{other}");
             assert_eq!(of(other, true), None, "{other}");
         }
