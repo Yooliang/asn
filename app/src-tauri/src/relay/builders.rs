@@ -306,12 +306,12 @@ fn uuid_ids_body(ids: &[String], err: &str) -> Result<Value, String> {
 }
 
 pub fn build_acct_status_body(ids: &[String]) -> Result<Value, String> {
-    uuid_ids_body(ids, "指令編號不對")
+    uuid_ids_body(ids, "要查的切換帳號紀錄格式不對")
 }
 
 pub fn build_acct_cancel_body(id: &str) -> Result<Value, String> {
     if !is_uuid_str(id) {
-        return Err("指令編號不對".into());
+        return Err("這次切換帳號的紀錄格式不對".into());
     }
     Ok(json!({ "id": id }))
 }
