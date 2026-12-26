@@ -144,7 +144,7 @@ impl Driver for AcpDriver {
             let cfg = self.a.cfg.clone();
             let env = acp_clean_env(&self.a.env, &cfg.env_pass);
             let (sh_perm, guard) = (self.sh.clone(), self.a.guard.clone());
-            let (sh_plan, guard_plan) = (self.sh.clone(), self.a.guard.clone());
+            let (sh_plan, guard_plan, guard_aside) = (self.sh.clone(), self.a.guard.clone(), self.a.guard.clone());
             let lg_perm = self.a.log.clone();
             let (sh_act, sh_exit, on_exit) = (self.sh.clone(), self.sh.clone(), self.a.on_exit.clone());
             let (pids, pid_cell) = (self.a.pids.clone(), Arc::new(AtomicU64::new(0)));
@@ -171,6 +171,7 @@ impl Driver for AcpDriver {
                         ok
                     })
                 }),
+                on_aside: Arc::new(move |a| guard_aside.aside(a)),
                 on_plan: Arc::new(move |plan: String| {
                     let (g, sh) = (guard_plan.clone(), sh_plan.clone());
                     Box::pin(async move {

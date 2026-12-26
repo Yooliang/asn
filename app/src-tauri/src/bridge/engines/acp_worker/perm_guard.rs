@@ -8,7 +8,7 @@ impl Guard for WorkerGuard {
     fn ask_permission(&self, info: Req) -> BoxFut<'static, bool> {
         let me = self.0.clone();
         Box::pin(async move {
-            let job = me.st.lock().unwrap().running_job.clone();
+            let job = me.st.lock().unwrap().whose();
             let (mut verdict, reason) = decide(&me.cfg_now().permissions, &info, &me.i.cfg.cwd);
             if info.category != "read" && info.category != "internal" && me.st.lock().unwrap().turn_grant.contains(PLAN_REFUSED) {
                 verdict = Verdict::Deny;
@@ -23,12 +23,15 @@ impl Guard for WorkerGuard {
             verdict == Verdict::Allow
         })
     }
+    fn aside(&self, a: crate::bridge::engines::acp_aside::Aside) {
+        self.0.aside(a);
+    }
     fn ask_plan(&self, plan: String) -> BoxFut<'static, bool> {
         let me = self.0.clone();
         Box::pin(async move {
             let (job, granted) = {
                 let s = me.st.lock().unwrap();
-                (s.running_job.clone(), s.turn_grant.contains(PLAN))
+                (s.whose(), s.turn_grant.contains(PLAN))
             };
             let ok = granted || me.ask_human(job.as_ref(), PLAN, PLAN_SUMMARY, &plan_detail(&plan)).await == Verdict::Allow;
             if !ok {

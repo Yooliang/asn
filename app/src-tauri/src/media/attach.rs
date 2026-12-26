@@ -271,6 +271,9 @@ pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, paylo
         if let Some(g) = payload.get("from_agent") {
             rp["from_agent"] = g.clone();
         }
+        if let Some(n) = payload.get("reply_to") {
+            rp["reply_to"] = n.clone();
+        }
         crate::relay::build_room_post_body(&rp)?
     } else {
         let mut send = payload.as_object().cloned().unwrap_or_default();
@@ -302,7 +305,7 @@ pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, paylo
 
 fn room_sent(sent: &Value, id: &str, photo: &Photo) -> Value {
     let mut out = json!({ "seq": sent.get("seq"), "attachment_id": id, "name": photo.name, "bytes": photo.bytes.len() });
-    for key in ["unmatched", "out_of_cards"] {
+    for key in ["unmatched", "over_limit", "out_of_cards"] {
         if let Some(names) = sent.get(key) {
             out[key] = names.clone();
         }
@@ -442,6 +445,9 @@ mod view_tests;
 #[path = "attach/tests.rs"]
 #[cfg(test)]
 mod tests;
+#[path = "attach/reply_file_8141_tests.rs"]
+#[cfg(test)]
+mod reply_file_8141_tests;
 #[path = "attach/host_tests.rs"]
 #[cfg(test)]
 mod host_tests;
