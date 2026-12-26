@@ -777,12 +777,11 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
       ...(setup ?? {}),
     });
   }
-  // 安裝並登入的結果（ASN 取走請求後回報：ok、固定句子的原因、重裝說明）。只動金鑰所屬的自己節點
   if (action === "asn_setup_result" && req.method === "POST") {
     const b = await req.json().catch(() => null);
     const okField = b && typeof b === "object" && !Array.isArray(b) ? (b as Record<string, unknown>) : null;
     if (!okField || typeof okField.ok !== "boolean" || (okField.detail != null && typeof okField.detail !== "string") || (okField.replaced != null && typeof okField.replaced !== "string")) return json(400, { error: "bad_request" });
-    const { data, error } = await db.rpc("asn_relay_setup_result", { p_node: me.id, p_ok: okField.ok, p_detail: okField.detail ?? null, p_replaced: okField.replaced ?? null });
+    const { data, error } = await db.rpc("asn_relay_setup_result", { p_node: me.id, p_ok: okField.ok, p_detail: okField.detail ?? null, p_replaced: okField.replaced ?? null, ...(okField.code != null ? { p_code: okField.code } : {}), ...(okField.params != null ? { p_params: okField.params } : {}), ...(okField.replaced_code != null ? { p_replaced_code: okField.replaced_code } : {}) });
     if (error) { console.error(error); return json(500, { error: "internal" }); }
     if (data?.error) return json(400, { error: data.error });
     return json(200, { ok: true });
@@ -800,11 +799,10 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     if (data?.error) return json(400, { error: data.error });
     return json(200, { ok: true });
   }
-  // 遠端更新的結果（ASN 取走請求後回報：ok＝例如已是最新版，false＝失敗與原因）。只動金鑰所屬的自己節點
   if (action === "asn_update_result" && req.method === "POST") {
     const b = await req.json().catch(() => null);
     if (!b || typeof b !== "object" || typeof b.ok !== "boolean" || (b.detail != null && typeof b.detail !== "string")) return json(400, { error: "bad_request" });
-    const { data, error } = await db.rpc("asn_relay_asn_update_result", { p_node: me.id, p_ok: b.ok, p_detail: b.detail ?? null });
+    const { data, error } = await db.rpc("asn_relay_asn_update_result", { p_node: me.id, p_ok: b.ok, p_detail: b.detail ?? null, ...(b.code != null ? { p_code: b.code } : {}), ...(b.params != null ? { p_params: b.params } : {}) });
     if (error) { console.error(error); return json(500, { error: "internal" }); }
     if (data?.error) return json(400, { error: data.error });
     return json(200, { ok: true });
