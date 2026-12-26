@@ -214,6 +214,9 @@ pub fn start_screen_watch(terms: std::sync::Arc<LiveTerms>, work_dir: &Path) {
                     let text = seen.as_ref().map(|(_, t)| t.as_str());
                     stuck.tick_session(&id, &DisplayName::new(name), partner_of(&id), sid_of(&id), text, now, &|line| note(now, line));
                 }
+                if let Ok(Some((_, text))) = view.as_ref() {
+                    super::notices::mark_login(&id, text);
+                }
                 let choosable = view.as_ref().ok().and_then(Option::as_ref).and_then(|(_, text)| super::claude_screen::classify(text)).is_some_and(|s| s.pickable);
                 if choosable {
                     unknown_menus.insert(id.clone());

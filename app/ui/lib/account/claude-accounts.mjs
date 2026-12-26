@@ -106,8 +106,12 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     try { s.grok = (await api.grokList()) ?? [] } catch { s.grok = [] }
     try { s.codex = (await api.codexCurrent()) ?? null; s.codexErr = '' } catch (e) { s.codex = null; s.codexErr = errText(e) }
     await refreshMod()
-    try { s.loginFailed = (await api.loginFailed()) === true } catch { s.loginFailed = false }
+    await refreshLogin()
     await refreshQuota()
+  }
+  const refreshLogin = async () => {
+    if (!local) return
+    try { s.loginFailed = (await api.loginFailed()) === true } catch { s.loginFailed = false }
   }
   const refreshQuota = async () => {
     if (!local) return
@@ -276,7 +280,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
   }
   return {
     state: s,
-    refresh, refreshMod, installMod, refreshQuota, refreshRoster, report, onAuto, loadReports, askReport, retryReports, remoteNodes, remoteSelect, remoteLoad, remoteSwitch, switchRow, grokSwitch, readIncoming, approve, decline, dismissDone, undo, loadTrust, setAllowSwitch,
+    refresh, refreshLogin, refreshMod, installMod, refreshQuota, refreshRoster, report, onAuto, loadReports, askReport, retryReports, remoteNodes, remoteSelect, remoteLoad, remoteSwitch, switchRow, grokSwitch, readIncoming, approve, decline, dismissDone, undo, loadTrust, setAllowSwitch,
     addCurrent: () => run(async () => { const a = await api.save(); s.savedSeq++; return `已加入 ${a.email}。` }),
     switchTo: async email => {
       if ((s.list ?? []).some(a => a.email === email && loginIncomplete(a))) { say(INCOMPLETE_REASON, 'fail'); return }
