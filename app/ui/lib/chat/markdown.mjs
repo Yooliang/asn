@@ -12,7 +12,7 @@ const DOC_BUDGET_MS = 2000
 export const MD_TAGS = {
   p: [], br: [], hr: [], strong: [], em: [], del: [], code: [], pre: ['class'],
   h1: [], h2: [], h3: [], h4: [], h5: [], h6: [],
-  ul: [], ol: [], li: [], blockquote: [],
+  ul: [], ol: ['start'], li: [], blockquote: [],
   table: [], thead: [], tbody: [], tr: [], th: ['class'], td: ['class'],
   a: ['href', 'rel'], div: ['class'], span: ['class', 'title'],
 }
@@ -322,13 +322,22 @@ function blocks(lines, depth, tight) {
           items[items.length - 1].rest.push(l); i++
         } else break
       }
-      const tagName = ordered ? 'ol' : 'ul'
       const strip = rest => { const ind = Math.min(...rest.filter(x => x.trim()).map(indentOf), 1e9); return rest.map(x => x.replace(/\t/g, '    ').slice(Math.min(ind, indentOf(x)))) }
-      const li = items.map(it => {
+      const liOf = it => {
         const inner = it.rest.length ? blocks([it.head, ...strip(it.rest)], depth + 1, true) : inline(it.head)
         return `<li>${ordered ? inner : inner.replace(/^\[([ xX])\] /, (all, mark) => (mark === ' ' ? '☐ ' : '☑ '))}</li>`
-      }).join('')
-      out.push(`<${tagName}>${li}</${tagName}>`)
+      }
+      if (!ordered) out.push(`<ul>${items.map(liOf).join('')}</ul>`)
+      else {
+        const lazyOnes = items.every(it => it.n === 1)
+        let run = [], start = items[0].n
+        const flushRun = () => { if (run.length) out.push(`<ol${start === 1 ? '' : ` start="${start}"`}>${run.map(liOf).join('')}</ol>`); run = [] }
+        for (const it of items) {
+          if (run.length && !lazyOnes && it.n !== start + run.length) { flushRun(); start = it.n }
+          run.push(it)
+        }
+        flushRun()
+      }
       continue
     }
     const p = [line]
@@ -358,6 +367,7 @@ export function sanitize(html) {
       if (k === 'class' && !v.split(' ').every(x => CLASS_OK.test(x))) return '\u0000'
       if (k === 'rel' && v !== 'noopener noreferrer nofollow') return '\u0000'
       if (k === 'href' && !HREF_OK.test(v.replace(/&amp;/g, '&'))) return '\u0000'
+      if (k.toLowerCase() === 'start' && !/^\d{1,9}$/.test(v)) return '\u0000'
     }
     return ''
   })

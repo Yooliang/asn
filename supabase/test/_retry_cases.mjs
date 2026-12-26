@@ -10,7 +10,6 @@ export const EVIDENCE = {
   partner_avatar: { kind: READ, req: () => get(pc, { partner: PID }), has: b => !!b.avatar },
   tts_voices: { kind: READ, req: () => get(pc), has: b => b.voices.length > 0 },
   inbox: { kind: WRITE, req: () => get(pc), has: b => b.messages.length === 2, writes: ['relay.messages'] },
-  resume: { kind: WRITE, req: w => post(pc, { cursor: { v: 1, mail: null, rooms: { [w.room]: 0 } } }), has: b => b.mail.length === 2, writes: ['relay.messages'] },
   inbox_peek: { kind: READ, req: () => get(pc, { agent: 'p01' }), has: b => JSON.stringify(b).includes('早安') },
   resume: { kind: WRITE, req: () => post(pc, { as_agent: 'p01', cursor: { v: 1, mail: null, rooms: {} } }), has: b => b.mail.length === 2 && b.rooms.length === 1 && b.rooms[0].messages.length > 0, writes: ['relay.messages'], second: (b, a) => assert.deepEqual({ ...b, rooms: b.rooms.map(withoutReceipts) }, { ...a, rooms: a.rooms.map(withoutReceipts) }) },
   ack: { kind: WRITE, req: () => post(pc, { ids: [id(1)] }), has: b => b.acked === 1, writes: ['relay.messages'], second: b => assert.deepEqual(b, { acked: 0 }) },

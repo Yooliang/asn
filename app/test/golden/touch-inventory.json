@@ -1172,6 +1172,15 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
+   "key": "title|ui/pages/list/list.html|<asn-project-menu title=\"projectMenu.title\">",
+   "kind": "title",
+   "file": "ui/pages/list/list.html",
+   "anchor": "<asn-project-menu title=\"projectMenu.title\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/project-menu-5966.test.mjs"
+  },
+  {
    "key": "title|ui/pages/list/list.html|<button class=\"pdevice\" title=\"launchDisableReason(d.key) || d.label\">",
    "kind": "title",
    "file": "ui/pages/list/list.html",
@@ -1602,6 +1611,15 @@
    "status": "例外",
    "note": "分頁名稱有可見文字，title 只是重複",
    "test": "test/ui/phone-frame-3498.test.mjs"
+  },
+  {
+   "key": "title|ui/parts/project-dialogs.mjs|<asn-dialog title=\"DLG_TITLE[dlg.kind]\">",
+   "kind": "title",
+   "file": "ui/parts/project-dialogs.mjs",
+   "anchor": "<asn-dialog title=\"DLG_TITLE[dlg.kind]\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/project-menu-5966.test.mjs"
   },
   {
    "key": "title|ui/parts/quota-wall-drawer.mjs|<asn-dialog class=\"asn-qdrawer\" title=\"T.drawerTitle\">",
