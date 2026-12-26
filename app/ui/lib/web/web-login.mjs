@@ -2,7 +2,7 @@ import { startBrowserLogin, finishBrowserLogin } from '../account/browser-login.
 import { createCredentialStore, renewCredential, CREDENTIAL_KEY, RENEW_MARGIN_MS } from '../account/browser-credential.mjs'
 import { CONNECT_FAILED, OFFLINE_TEXT } from '../notice/plain-errors.mjs'
 import { accountOfToken, emailOfToken } from './web-session.mjs'
-import { WEB_FULL_CODE, signedOutError } from './web-backend.mjs'
+import { WEB_FULL_CODE, TENANT_INACTIVE_CODE, SUSPENDED_TEXT, signedOutError } from './web-backend.mjs'
 
 export const SIGNED_OUT_NOTICE = '已登出，請重新登入'
 export const WEB_FULL_NOTICE = '這個帳號已經在 10 個瀏覽器登入了。請到其中一個瀏覽器的「設定」→「設備」，把用不到的「網頁登入」登出，再回來登入。'
@@ -132,7 +132,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
       expire(LOCK_NOTICE)
       page.reload()
     },
-    expireFromBackend: code => { if (session.signedIn()) expire(code === WEB_FULL_CODE ? WEB_FULL_NOTICE : SIGNED_OUT_NOTICE) },
+    expireFromBackend: code => { if (session.signedIn()) expire(code === WEB_FULL_CODE ? WEB_FULL_NOTICE : code === TENANT_INACTIVE_CODE ? SUSPENDED_TEXT : SIGNED_OUT_NOTICE) },
     async prepare(action) {
       if (!session.signedIn()) return
       if (locking && action !== 'web_logout') throw signedOutError()
