@@ -75,12 +75,12 @@ export const restoredFriendOf = ({ model, device, kind, cloudNode, ...rest }) =>
 export const keepsOfflineForWake = f => Boolean(f?.partnerId) && f.archived !== true && WAKE_ENGINES.includes(partnerEngine(f))
 
 export class AsnCore {
-  #lastStatusAt = null   // 上次寄出狀態查詢完成的時間（this.now()）
-  #unnumberedOffline = []   // 上一批「離線但沒有編號」的列（同一批只記一次記錄）
-  #polledAt = new Map()  // 訊息 id → 上次被查的時間（年齡分級用）
+  #lastStatusAt = null
+  #unnumberedOffline = []
+  #polledAt = new Map()
   #onVisible = null
+  unsent = null
   constructor({ transport, store, selfNode, windowName, isChatVisible = async () => false, isActive = () => typeof document === 'undefined' || document.visibilityState !== 'hidden', now = () => Date.now(), log = () => {}, pollMs = 120_000, rosterMs = 60_000, localMs = 2_000, soonGapMs = 1_000, statusPollMs = STATUS_POLL_MS, aliases = [], backlogAfterMs = 0, stepMs = STEP_MS, hub = null, screen = null, network = null }) {
-    // 讀取類的呼叫一律加逾時（寄信、寄檔另有自己的流程，不在這裡限時）。收信（inbox、ack）可能一次要走好幾個名字，給兩倍時間；本機現讀只給 3 秒（重抓名單要等它，卡住不能讓名單一直換不上，#3035）
     const guarded = { ...transport }
     for (const k of ['list', 'inbox', 'ack', 'sentStatus', 'avatar', 'partnerAvatar', 'history', 'readSync', 'localWindows']) {
       if (typeof transport[k] === 'function') guarded[k] = (...a) => withTimeout(transport[k](...a), k === 'inbox' || k === 'ack' ? stepMs * 2 : k === 'localWindows' ? Math.min(stepMs, 3_000) : stepMs, k)
@@ -145,6 +145,7 @@ export class AsnCore {
     for (const [id, l] of savedLogs) this.logs.set(id, l)
     if (moved > 0) this.#scheduleSave()
     { const nf = this.friends.get(NOTICE_ID); if (nf) nf.status = 'none' }
+    this.unsent?.restore(saved?.unsent)
     this.readDirty = cleanMarks(saved?.readDirty)
     this.emit('state')
     await this.refreshRoster()
@@ -463,10 +464,11 @@ export class AsnCore {
     if (!f || !text) return { ok: false, error: '沒有內容或找不到好友' }
     if (isNoticeFriend(f)) return { ok: false, error: '「通知」對話不能回信' }
     if (text.length > MAX_BODY) return { ok: false, error: `內文超過 ${MAX_BODY} 字` }
-    const payload = { to_node: f.node, to_agent: f.agent || undefined, body: text, reply_to: f.replyTo || undefined, from_agent: this.windowName, expects_reply: expectsReplyTo(f), ...this.#personFlag(f), ...(voice ? { voice: true } : {}) }
+    const payload = { to_node: f.node, to_agent: f.agent || undefined, body: text, reply_to: f.replyTo || undefined, from_agent: this.windowName, expects_reply: expectsReplyTo(f), ...this.#personFlag(f), ...(voice ? { voice: true } : {}), ...(opts?.clientId ? { client_id: opts.clientId } : {}) }
     let sent
-    try { sent = await this.#inOrder(id, () => this.transport.send(payload)) } catch (e) { return this.#fail(id, e) }
+    try { sent = await this.#inOrder(id, () => this.transport.send(payload)) } catch (e) { return opts?.keep === true ? { ok: false, error: e.message } : this.#fail(id, e) }
     const mid = typeof sent?.id === 'string' ? sent.id : null
+    opts?.sent?.()
     this.#pushMine(id, { k: 'me', text, t: this.now(), ...(mid ? { id: mid } : {}), ...(voice ? { voice: true } : {}) })
     f.waiting = expectsReplyTo(f)
     f.replyTo = null
@@ -751,6 +753,7 @@ export class AsnCore {
   viewOf(id) { return this.logOf(id).slice(-(VIEW_BASE + (this.olderExtra.get(id) ?? 0))) }
   snapshot() { return { conn: this.conn, connWhy: this.connWhy, unnumbered: this.unnumbered.length, unnumberedList: this.unnumbered.map(u => ({ node: u.node, name: u.name })), windowName: this.windowName, selfNode: this.selfNode, nodeOrder: [...this.nodeOrder], nodeNames: { ...this.nodeNames }, nodeFacts: { ...this.nodeFacts }, nodeKinds: { ...this.nodeKinds }, asn: this.asn, asnLast: this.asnLast, cloudOnline: this.cloudOnline, cloudState: this.cloudState, friends:[...this.friends.values()].map(f => ({ ...f })) } }
 
+  saveSoon() { this.#scheduleSave() }
   #scheduleSave() { if (!this.saveTimer) this.saveTimer = setTimeout(() => { this.saveTimer = null; void this.flush() }, 300) }
   async flush() {
     if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = null }
@@ -759,6 +762,7 @@ export class AsnCore {
       friends: withLog.map(f => ({ ...savedFriendOf(f), ...(Number.isFinite(f.historyTo) ? { historyTo: f.historyTo } : {}) })),
       logs: Object.fromEntries([...this.logs].map(([id, l]) => [id, l.slice(-keep)])),
       ...(Object.keys(this.readDirty).length ? { readDirty: this.readDirty } : {}),
+      ...this.unsent?.saved(),
     })
     try {
       let keep = LOG_KEEP, data = build(keep), size = byteLength(JSON.stringify(data))

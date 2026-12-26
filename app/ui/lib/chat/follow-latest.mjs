@@ -5,7 +5,7 @@ import { isIncoming } from './read-sync.mjs'
 const { computed, ref, nextTick } = Vue
 
 const rowKey = m => (m?.id ? `i${m.id}` : Number.isFinite(m?.seq) ? `s${m.seq}` : `${m?.k}|${m?.t}|${m?.text ?? ''}`)
-const isOwn = m => m?.k === 'me' || (m?.k === 'sys' && m.nudge === true && m.mine === true)
+const isOwn = m => m?.k === 'me' || m?.k === 'unsent' || (m?.k === 'sys' && m.nudge === true && m.mine === true)
 
 export function rowKeys(log) {
   const seen = new Map()
