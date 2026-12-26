@@ -1,6 +1,5 @@
-// 名單的「分頁依」與「分組依」：三個維度（狀態／廠商／設備）的純邏輯，node 與瀏覽器都能跑。
 import { isAsnWindow, withoutAsn } from './roster.mjs'
-import { uniqueStrings } from '../core/value.mjs'
+import { byName, uniqueStrings } from '../core/value.mjs'
 import { applyDeviceOrder } from '../device/device-order.mjs'
 import { deviceNameOf, unnamedLabelOf } from '../device/device-known.mjs'
 import { ACTIVITY_LEVELS, PENDING_GROUP_KEYS, STATUS_GROUP_LEVELS, activityRank, levelOf, needsYouFirst } from './activity.mjs'
@@ -137,13 +136,9 @@ export function pageTabs(friends, dim, { selfNode, selfName = '', nodeNames = nu
   return { all, visible: all.slice(0, max - 1), more: all.slice(max - 1), hidden }
 }
 
-// 某頁籤裡的好友：線上／忙碌在前、離線在後（同級照名字）；match 為搜尋
-// key 是 null＝不分頁、全部（LINE 外觀電腦版沒有左邊的頁籤欄，名單直接用分組，#1527）
 export function pageItems(friends, dim, key, match = () => true, cmp = null) {
   const of = f => (dim === 'status' ? levelOf(f) : dim === 'engine' ? displayVendorKey(f) : (f.node ?? ''))
-  // 組內排序固定：活躍、閒置、離線，同級照名字；不看忙閒，免得一忙一閒就換位置
-  // cmp（#1729）：給了就照它排（釘選在前、再照最新訊息時間）；沒給才用固定的活躍度順序
-  return friends.filter(f => !isAsnWindow(f) && (key === null || of(f) === key) && match(f)).sort(cmp ?? ((a, b) => activityRank(levelOf(a)) - activityRank(levelOf(b)) || a.nick.localeCompare(b.nick, 'zh-Hant')))
+  return friends.filter(f => !isAsnWindow(f) && (key === null || of(f) === key) && match(f)).sort(cmp ?? ((a, b) => activityRank(levelOf(a)) - activityRank(levelOf(b)) || byName(a.nick, b.nick)))
 }
 
 export function groupItems(items, groupDim, { selfNode, selfName = '', nodeNames = null, deviceOrder = [], groupOrder = [], cmp = null } = {}) {
@@ -159,14 +154,12 @@ export function groupItems(items, groupDim, { selfNode, selfName = '', nodeNames
         by.set(k, { key: `device:${k}`, kind: 'device', node: k, label: n || unnamedLabelOf(k, { friends: [f] }), items: [] })
       }
       const g = by.get(k)
-      if (noName.has(k)) { const n = nameOf(k, f); if (n) { g.label = n; noName.delete(k) } }   // 先出現的是沒帶名字的離線舊好友：後面的夥伴有名字就用它
+      if (noName.has(k)) { const n = nameOf(k, f); if (n) { g.label = n; noName.delete(k) } }
       g.items.push(f)
     }
-    const byLabel = [...by.values()].sort((a, b) => (b.node === selfNode) - (a.node === selfNode) || a.label.localeCompare(b.label, 'zh-Hant'))
-    // applyDeviceOrder 認的是 key＝設備鍵，組的 key 是 device:設備鍵，所以包一層再拆開
+    const byLabel = [...by.values()].sort((a, b) => (b.node === selfNode) - (a.node === selfNode) || byName(a.label, b.label))
     for (const g of byLabel) g.items.sort(needsYouFirst)
     return applyGroupOrder(applyDeviceOrder(byLabel.map(g => ({ key: g.node, g })), { selfNode, deviceOrder }).map(x => x.g), groupOrder)
-      // node 留在組上：設備分組標題旁要用它查那台的 ASN 在線狀態
   }
   return applyGroupOrder(groupInDevice(items, groupDim, cmp), groupOrder)
 }

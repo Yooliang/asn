@@ -1,4 +1,5 @@
 import { KIND_BADGE, givenLabel, isAiMember, safeLabel } from '../rooms/groups.mjs'
+import { normalizeSearchQuery } from './search.mjs'
 import { esc } from './text.mjs'
 
 export const MENTION_MAX_QUERY = 20
@@ -19,22 +20,22 @@ export function mentionTargets(members) {
   return out.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'human' ? -1 : 1))
 }
 
-// 輸入框游標前面正在打的「@字」：@ 要在開頭或空白之後，後面到游標之間不能有空白；回 { start, query } 或 null
+const NOT_BEFORE = /[A-Za-z0-9._%+\-/@＠]/
 export function mentionQuery(text, caret) {
   const t = String(text ?? '')
   const c = Number.isInteger(caret) ? Math.min(Math.max(caret, 0), t.length) : t.length
-  const at = t.lastIndexOf('@', c - 1)
-  if (at < 0 || (at > 0 && !/\s/.test(t[at - 1]))) return null
+  const at = c > 0 ? Math.max(t.lastIndexOf('@', c - 1), t.lastIndexOf('＠', c - 1)) : -1
+  if (at < 0 || (at > 0 && NOT_BEFORE.test(t[at - 1]))) return null
   const q = t.slice(at + 1, c)
   if (/\s/.test(q) || [...q].length > MENTION_MAX_QUERY) return null
   return { start: at, query: q }
 }
 
-// 依打到一半的字篩選（不分大小寫、包含即可，打得越像排越前）
 export function mentionOptions(targets, query) {
-  const q = String(query ?? '').trim().toLowerCase()
-  const list = (Array.isArray(targets) ? targets : []).filter(t => !q || t.label.toLowerCase().includes(q))
-  list.sort((a, b) => Number(b.label.toLowerCase().startsWith(q)) - Number(a.label.toLowerCase().startsWith(q)))
+  const q = normalizeSearchQuery(query)
+  const starts = t => Number(normalizeSearchQuery(t.label).startsWith(q))
+  const list = (Array.isArray(targets) ? targets : []).filter(t => !q || normalizeSearchQuery(t.label).includes(q))
+  list.sort((a, b) => starts(b) - starts(a))
   return list.map(t => ({ ...t, badge: KIND_BADGE[t.kind] ?? '' }))
 }
 
