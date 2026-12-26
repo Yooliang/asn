@@ -1,5 +1,6 @@
+import { parseUrl } from '../core/parse-url.mjs'
 import { FILE_MAX_BYTES, FILE_TYPES, PHOTO_MAX_BYTES, cleanPhotoName, fileMimeOf, photoText } from '../photo/photo.mjs'
-import { UUID, NODE_ID, WEB_BODY_MAX, bodyTooLong } from './web-requests.mjs'
+import { UUID, NODE_ID, WEB_BODY_MAX, bodyTooLong, clientIdOf } from './web-requests.mjs'
 
 export const VIEWABLE_TYPES = Object.freeze(['image/webp', 'text/markdown'])
 const TEXT_TYPES = ['text/plain', 'text/markdown', 'application/json', 'text/csv']
@@ -38,8 +39,8 @@ export function parsePhoto(payload) {
 }
 
 export const sameHost = (url, base) => {
-  if (!URL.canParse(url) || !URL.canParse(base)) return false
-  const [u, b] = [new URL(url), new URL(base)]
+  const [u, b] = [parseUrl(url), parseUrl(base)]
+  if (!u || !b) return false
   return (u.protocol === 'https:' || u.protocol === 'http:') && u.hostname !== '' && u.username === '' && u.password === '' && u.hostname === b.hostname && u.protocol === b.protocol && u.port === b.port
 }
 
@@ -62,19 +63,25 @@ export const explain = e => {
   return hit ? ATTACH_TEXT[hit.replace(':', '_')] : m
 }
 
+const lacks = (sent, id) => Array.isArray(sent?.attachments_missing) && sent.attachments_missing.includes(id)
+
 const roomBody = (payload, text, id) => {
-  const body = { room: payload.room, body: text, attachment_ids: [id] }
+  const body = { room: payload.room, body: text, attachment_ids: [id], client_id: clientIdOf(payload.client_id) }
   if (typeof payload.from_agent === 'string' && payload.from_agent) body.from_agent = payload.from_agent
   return body
 }
 
-export async function sendAttachment({ backend, base, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn }, payload, { sendBody }) {
-  const photo = parsePhoto(payload)
-  const text = photoText(photo.name, payload.caption, photo.kind)
-  if ([...text].length > WEB_BODY_MAX) throw bad(bodyTooLong())
-  const room = typeof payload.room === 'string' && payload.room ? payload.room : null
-  if (room !== null && !NODE_ID.test(room)) throw bad('群組代號格式不對')
-  const mail = room === null ? sendBody({ payload: { ...payload, body: text, expects_reply: true } }) : null
+const MISSED_KEYS = ['unmatched', 'out_of_cards']
+const missedOf = sent => Object.fromEntries(MISSED_KEYS.filter(k => sent?.[k] !== undefined).map(k => [k, sent[k]]))
+
+const UPLOADED_MAX = 20
+const uploaded = new Map()
+const keepUpload = (key, id) => {
+  uploaded.set(key, id)
+  if (uploaded.size > UPLOADED_MAX) uploaded.delete(uploaded.keys().next().value)
+}
+
+async function uploadPhoto({ backend, base, fetchFn, log }, photo) {
   const init = await backend.call('attach_init', { body: { kind: photo.kind, mime: photo.mime, name: photo.name, bytes: photo.bytes.length, ...(photo.width ? { width: photo.width } : {}), ...(photo.height ? { height: photo.height } : {}), ...(photo.thumb ? { thumb: photo.thumb } : {}) } }).catch(e => { throw new Error(explain(e)) })
   if (typeof init?.id !== 'string' || !UUID.test(init.id)) throw new Error('ASN 沒有給附件編號')
   if (typeof init.upload_url !== 'string') throw new Error('ASN 沒有給上傳網址')
@@ -86,16 +93,32 @@ export async function sendAttachment({ backend, base, fetchFn = (...a) => global
   }
   if (!put.ok) { log('[ASN]', `網頁附件上傳回 ${put.status}`); throw new Error(`照片上傳失敗（HTTP ${put.status}）`) }
   await backend.call('attach_commit', { body: { id: init.id } }).catch(e => { throw new Error(explain(e)) })
-  if (room !== null) {
-    const sent = await backend.call('room_post', { body: roomBody({ ...payload, room }, text, init.id) }).catch(e => { throw new Error(explain(e)) })
-    return { seq: sent?.seq ?? null, attachment_id: init.id, name: photo.name, bytes: photo.bytes.length }
-  }
-  const sent = await backend.call('send', { body: { ...mail, attachment_ids: [init.id] } }).catch(e => { throw new Error(explain(e)) })
-  const missing = Array.isArray(sent?.attachments_missing) && sent.attachments_missing.includes(init.id)
-  return { id: sent?.id ?? null, attachment_id: init.id, name: photo.name, bytes: photo.bytes.length, ...(missing ? { missing_note: `信已寄出，但 ${photo.name} 沒附上，請再寄一次這個附件` } : {}) }
+  return init.id
 }
 
-async function loadAttachment({ backend, base, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn }, id) {
+export async function sendAttachment({ backend, base, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn }, payload, { sendBody }) {
+  const photo = parsePhoto(payload)
+  const text = photoText(photo.name, payload.caption, photo.kind)
+  if ([...text].length > WEB_BODY_MAX) throw bad(bodyTooLong())
+  const room = typeof payload.room === 'string' && payload.room ? payload.room : null
+  if (room !== null && !NODE_ID.test(room)) throw bad('群組代號格式不對')
+  const mail = room === null ? sendBody({ payload: { ...payload, body: text, expects_reply: true } }) : null
+  const key = UUID.test(payload.client_id ?? '') ? payload.client_id : null
+  const id = uploaded.get(key) ?? await uploadPhoto({ backend, base, fetchFn, log }, photo)
+  if (key) keepUpload(key, id)
+  const deliver = (action, body) => backend.call(action, { body }).then(sent => { uploaded.delete(key); return sent }, e => {
+    if (e?.status >= 400 && e.status < 500) uploaded.delete(key)
+    throw new Error(explain(e))
+  })
+  if (room !== null) {
+    const sent = await deliver('room_post', roomBody({ ...payload, room }, text, id))
+    return { seq: sent?.seq ?? null, attachment_id: id, name: photo.name, bytes: photo.bytes.length, ...(lacks(sent, id) ? { missing_note: `訊息已送出，但 ${photo.name} 沒附上，請再寄一次這個附件` } : {}), ...missedOf(sent) }
+  }
+  const sent = await deliver('send', { ...mail, attachment_ids: [id] })
+  return { id: sent?.id ?? null, attachment_id: id, name: photo.name, bytes: photo.bytes.length, ...(lacks(sent, id) ? { missing_note: `信已寄出，但 ${photo.name} 沒附上，請再寄一次這個附件` } : {}) }
+}
+
+export async function attachmentInfo({ backend, base }, id) {
   if (typeof id !== 'string' || !UUID.test(id)) throw bad('附件編號格式不對')
   const info = await backend.call('attach_url', { query: { id } }).catch(e => {
     if (e?.status === 404) throw new Error(ATTACH_TEXT.missing)
@@ -105,6 +128,12 @@ async function loadAttachment({ backend, base, fetchFn = (...a) => globalThis.fe
   if (typeof info?.url !== 'string' || !sameHost(info.url, base)) throw new Error('下載網址不在 ASN 的主機上，已取消')
   const mime = String(info.mime ?? '')
   if (!Object.values(FILE_TYPES).includes(mime) && mime !== 'image/webp') throw new Error('不認得的檔案型別，已取消')
+  return { ...info, mime }
+}
+
+async function loadAttachment({ backend, base, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn }, id) {
+  const info = await attachmentInfo({ backend, base }, id)
+  const { mime } = info
   let res
   try { res = await fetchFn(info.url, { signal: AbortSignal.timeout(120_000) }) } catch (e) {
     log('[ASN]', `網頁附件下載失敗：${e?.name ?? 'Error'}`)

@@ -72,6 +72,17 @@ async fn 名單回報_自動回信視窗以_claude_引擎_idle_出現_同名的�
 }
 
 #[tokio::test]
+async fn _8007_自動回信模式的名單報關閉原因_一般模式照舊不報() {
+    let h = respond_harness().await;
+    let body = h.fr.rosters()[0].clone();
+    assert_eq!(body["launch_closed_reason"], json!(crate::bridge::launcher::CLOSED_RESPOND_MODE), "{body}");
+    assert_eq!(body["launcher"], Value::Null, "{body}");
+    assert_eq!(me_in(&body)["status"], "idle", "自動回信視窗照舊在名單上收信");
+    let plain = harness(&[("T-乙", "idle")]).await;
+    assert_eq!(plain.fr.rosters()[0]["launch_closed_reason"], Value::Null);
+}
+
+#[tokio::test]
 async fn 私信寄給自動回信視窗_交給_worker_即_ack_回答照既有信頭規則寄回_from_以設定為準() {
     let mut h = respond_harness().await;
     h.fr.put(mail(1, json!({"to_agent": ME})));

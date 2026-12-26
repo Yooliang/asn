@@ -67,12 +67,11 @@ pub trait Phone {
 pub trait LoginEngine {
     fn exe(&self) -> PathBuf;
     fn args(&self) -> Vec<&'static str>;
-    /// 這一行輸出裡的登入網址（必須是官方網域的 https）
     fn find_url(&self, line: &str) -> Option<String>;
-    /// 這一行是「授權碼無效或過期」
     fn invalid_code_hint(&self, line: &str) -> bool;
-    /// 這一行是「授權碼沒貼完整」而且登入程序還活著、等著再收一次（#2954）。
-    /// 回認得的那段原文（固定字串，給 log 用；子程序那一行本身不記，免得帶出授權碼）
+    fn failure_words(&self, _line: &str) -> Option<&'static str> {
+        None
+    }
     fn incomplete_code_hint(&self, _line: &str) -> Option<&'static str> {
         None
     }
@@ -262,12 +261,10 @@ fn one_round(eng: &dyn LoginEngine, sp: &dyn Spawner, phone: &dyn Phone, lim: &L
         return Round::Done(Outcome::NeedTerminal("辨認不到登入網址，請在這台電腦上登入".to_string()));
     };
 
-    // 2. 把網址送到手機，等本人貼回授權碼。授權碼不完整時（#2954）登入程序不會結束，回到這一步用同一個網址再要一次
     report(Step::UrlSent);
-    let mut invalid = false;
+    let mut said = Said::default();
     let mut tries = 0;
     let code = loop {
-        // 整個登入不超過 total：給手機的時間要預留寫入授權碼後等程序結束的那一段
         let remaining = lim.total.saturating_sub(started.elapsed()).saturating_sub(lim.exit_wait);
         if remaining.is_zero() {
             proc.kill_tree();
@@ -304,8 +301,7 @@ fn one_round(eng: &dyn LoginEngine, sp: &dyn Spawner, phone: &dyn Phone, lim: &L
         }
         report(Step::CodeSent);
 
-        // 4. 等它結束
-        match wait_after_code(eng, proc.as_mut(), lim, &mut invalid) {
+        match wait_after_code(eng, proc.as_mut(), lim, &mut said) {
             Waited::Exited(code) => break code,
             Waited::Incomplete { original, chars } => {
                 elog!("登入程序說授權碼不完整（第 {tries} 次）：{original}（整行 {chars} 個字）");
@@ -324,9 +320,7 @@ fn one_round(eng: &dyn LoginEngine, sp: &dyn Spawner, phone: &dyn Phone, lim: &L
     for _ in 0..MAX_DRAIN_LINES {
         match proc.read_line(Duration::from_millis(100)) {
             ReadLine::Line(raw) => {
-                if eng.invalid_code_hint(&strip_ansi(&raw)) {
-                    invalid = true;
-                }
+                said.hear(eng, &strip_ansi(&raw));
             }
             _ => break,
         }
@@ -339,10 +333,26 @@ fn one_round(eng: &dyn LoginEngine, sp: &dyn Spawner, phone: &dyn Phone, lim: &L
             Err(e) => Outcome::Failed(e),
         });
     }
-    if invalid {
+    if said.invalid {
         return Round::Retry;
     }
-    Round::Done(Outcome::Failed(format!("登入沒有完成（結束碼 {code}）")))
+    elog!("登入程序結束，結束碼 {code}，沒有登入成功");
+    Round::Done(Outcome::Failed(said.words.unwrap_or(NOT_DONE).to_string()))
+}
+
+pub(crate) const NOT_DONE: &str = "登入沒有完成，請再試一次";
+
+#[derive(Default)]
+struct Said {
+    invalid: bool,
+    words: Option<&'static str>,
+}
+
+impl Said {
+    fn hear(&mut self, eng: &dyn LoginEngine, line: &str) {
+        self.invalid |= eng.invalid_code_hint(line);
+        self.words = self.words.or_else(|| eng.failure_words(line));
+    }
 }
 
 enum Waited {
@@ -351,8 +361,7 @@ enum Waited {
     TimedOut,
 }
 
-/// 寫完授權碼後等結果：一邊收輸出一邊等，因為「授權碼不完整」那句之後程序不會結束
-fn wait_after_code(eng: &dyn LoginEngine, proc: &mut dyn LoginProc, lim: &Limits, invalid: &mut bool) -> Waited {
+fn wait_after_code(eng: &dyn LoginEngine, proc: &mut dyn LoginProc, lim: &Limits, said: &mut Said) -> Waited {
     let deadline = Instant::now() + lim.exit_wait;
     loop {
         if let ReadLine::Line(raw) = proc.read_line(Duration::ZERO) {
@@ -360,7 +369,7 @@ fn wait_after_code(eng: &dyn LoginEngine, proc: &mut dyn LoginProc, lim: &Limits
             if let Some(original) = eng.incomplete_code_hint(&clean) {
                 return Waited::Incomplete { original, chars: clean.chars().count() };
             }
-            *invalid |= eng.invalid_code_hint(&clean);
+            said.hear(eng, &clean);
             if Instant::now() < deadline {
                 continue;
             }
@@ -463,6 +472,9 @@ mod tests {
         fn invalid_code_hint(&self, l: &str) -> bool {
             l.to_lowercase().contains("invalid code")
         }
+        fn failure_words(&self, l: &str) -> Option<&'static str> {
+            (l == "offline").then_some("連不到")
+        }
         fn check_login(&self) -> Result<bool, String> {
             self.verified.clone()
         }
@@ -562,8 +574,19 @@ mod tests {
     fn 結束碼非零但不是授權碼問題_不重試() {
         let r = rig(vec![Script { exit: Some(2), ..good_script() }], vec![code()]);
         let o = go(&r);
-        assert_eq!(o, Outcome::Failed("登入沒有完成（結束碼 2）".to_string()));
+        assert_eq!(o, Outcome::Failed(NOT_DONE.to_string()));
         assert_eq!(*r.sp.spawned.borrow(), 1);
+    }
+
+    #[test]
+    fn _7943_登入程序講得出原因_照那句說_不重試() {
+        for exit in [Some(1), Some(2)] {
+            let r = rig(vec![Script { after: vec![line("offline"), line("something else")], exit, ..good_script() }], vec![code()]);
+            assert_eq!(go(&r), Outcome::Failed("連不到".to_string()));
+            assert_eq!(*r.sp.spawned.borrow(), 1);
+        }
+        let r = rig(vec![Script { after: vec![line("offline")], exit: Some(0), ..good_script() }], vec![code()]);
+        assert_eq!(go(&r), Outcome::Verified, "登入成功就不說原因");
     }
 
     #[test]

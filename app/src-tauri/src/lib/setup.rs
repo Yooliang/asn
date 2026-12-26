@@ -97,12 +97,12 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
     if handle.state::<App>().shot.is_none() {
         let h = handle.clone();
         let every = std::time::Duration::from_millis(env_ms("ASN_WINDOW_FALLBACK_MS", 30_000));
-        let stale = env_ms("ASN_WINDOW_STALE_MS", relay::UI_STALE_MS);
+        let stale = std::time::Duration::from_millis(env_ms("ASN_WINDOW_STALE_MS", relay::UI_STALE_MS));
         tauri::async_runtime::spawn(async move {
             loop {
                 tokio::time::sleep(every).await;
                 let Some(r) = h.state::<App>().relay.clone() else { return };
-                match r.fallback_tick(heartbeat::now_ms(), stale).await {
+                match r.fallback_tick(heartbeat::now_ms(), r.link.polls.screen_stale(stale).as_millis() as u64).await {
                     Ok(n) if n > 0 => {
                         elog!("window fallback: took {n} mail(s) for ASN window, spool={}", r.spool_len());
                         tray::set_tray_unread(h.clone(), r.spool_len() as u32);
@@ -140,14 +140,14 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             }
         });
     }
-    // Claude Code 外掛：啟動後 5 秒在背景安裝一次（找不到 claude 就略過；有標記檔就不再碰；--shot 截圖模式不動）
     if handle.state::<App>().shot.is_none() {
+        cli::note::note_here();
         let h = handle.clone();
         let dir = auto_acct_dir.clone();
-        claude_mod::set_report(Some(serde_json::json!({ "state": "checking" })));   // 設定頁與內建收發室下一輪名單回報都讀這份
+        claude_mod::set_report(Some(serde_json::json!({ "state": "checking" })));
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-            let out = tauri::async_runtime::spawn_blocking(move || claude_mod::run_real(&dir)).await.unwrap_or_else(|_| claude_mod::Outcome::Failed("背景工作中斷".into()));
+            let out = tauri::async_runtime::spawn_blocking(move || claude_mod::run_real(&dir, false)).await.unwrap_or_else(|_| claude_mod::Outcome::Failed("背景工作中斷".into()));
             let rep = out.report();
             claude_mod::set_report(Some(rep.clone()));
             let _ = h.emit("claude-mod-status", rep);
@@ -229,11 +229,10 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
         }
         #[cfg(desktop)]
         if handle.state::<App>().shot.is_none() {
-            let (r6, wd6) = (r.clone(), work_dir.clone());
+            let (r6, r7, wd6) = (r.clone(), r.clone(), work_dir.clone());
             let every = std::time::Duration::from_secs(300);
-            tauri::async_runtime::spawn(acct_remote::report_loop(std::time::Duration::from_secs(5), every, move || report_accounts(r6.clone(), wd6.clone())));
+            tauri::async_runtime::spawn(acct_remote::report_loop(r.link.polls.watch(), std::time::Duration::from_secs(5), every, move || login_turned(r7.clone()), move || report_accounts(r6.clone(), wd6.clone())));
         }
-        // 別台送來的切換指令：背景取，畫面當掉也照樣收（asn#2723）；--shot 截圖模式不動
         #[cfg(desktop)]
         if handle.state::<App>().shot.is_none() {
             start_acct_incoming(handle.clone(), r.clone(), handle.state::<App>().data_dir.clone(), work_dir.clone());
@@ -352,8 +351,19 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             #[cfg(desktop)]
             let fp_wake_bell = fp_notify.clone();
             let rings = r.link.subscribe();
+            let tell = handle.clone();
             if handle.state::<App>().shot.is_none() {
-                link_run::start(r.clone(), &handle.state::<App>().data_dir);
+                link_run::start(r.clone(), &handle.state::<App>().data_dir, move |on| {
+                    if let Err(e) = tell.emit(link_run::REPLACED_EVENT, serde_json::json!({ "on": on })) {
+                        elog!("link-replaced emit failed: {e}");
+                    }
+                });
+                let h = handle.clone();
+                tauri::async_runtime::spawn(r.link.polls.watch().tell(move |pace| {
+                    if let Err(e) = h.emit("relay-pace", pace) {
+                        elog!("relay-pace emit failed: {e}");
+                    }
+                }));
             }
             tauri::async_runtime::spawn(async move {
                 let topic = bell::await_topic(|| r.api("whoami", None), |_| {}).await;
@@ -367,6 +377,8 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
                             bell::BellAction::WakeAcctSwitch => {
                                 acct_remote::INCOMING_WAKE.notify_one();
                             }
+                            #[cfg(desktop)]
+                            bell::BellAction::WakeAcctReport => claude_login::wake_report(),
                             #[cfg(desktop)]
                             bell::BellAction::WakeSecret => {
                                 if let Some(w) = &secret_wake {

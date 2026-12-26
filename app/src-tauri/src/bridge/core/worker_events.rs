@@ -1,8 +1,7 @@
-//! Core：工作者回報的各種事件（輸出行、已送出、失敗）。
 use super::*;
+use crate::bridge::engines::acp_worker::RECEIVED;
 
 impl Core {
-    // ---- worker 回報 ----
     pub async fn on_worker_line(&mut self, l: WorkerLine, now: u64) {
         self.now = now;
         match l {
@@ -78,6 +77,8 @@ impl Core {
                 }
                 if r.restart {
                     self.sink.kill();
+                } else {
+                    self.resend_unsent(r.unsent);
                 }
             }
         }
@@ -177,6 +178,9 @@ impl Core {
         if why == ELEVATED_WHY {
             return format!("[收發室] 轉交給 {target} 沒有成功：{why}");
         }
+        if why.contains(RECEIVED) && !Self::is_payment_error(why) {
+            return format!("{}{why}", dev_prefix::OLD_HEAD);
+        }
         format!("[收發室] 轉交給 {target} 失敗：{}", Self::short_fail_reason(why))
     }
 
@@ -190,6 +194,13 @@ impl Core {
         self.reply_fail.remove(id);
         let Some(i) = self.idx(id) else { return };
         if self.pending[i].state == State::Done {
+            return;
+        }
+        let arrived = matches!(self.pending[i].state, State::Waiting | State::Notified);
+        if self.replied_directly(id) || (arrived && self.sent_to_sender(&self.pending[i])) {
+            self.log.line(&format!("forward failure notice not sent id={id}: {} already replied", self.pending[i].target));
+            self.ack_ids(&[id.to_string()]).await;
+            self.remove(id);
             return;
         }
         self.pending[i].state = State::Done;

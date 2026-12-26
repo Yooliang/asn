@@ -7,8 +7,9 @@ import { installWideChars } from './term-width.mjs'
 import { HISTORY_LINES, atBottom, createHistory, historyScrollTop, historyToWrite, scrollWantsHistory, wheelWantsHistory } from './term-history.mjs'
 import { createLineSender } from './term-line.mjs'
 import { attachTermCopy, copyNoteInto, clearTermSelection, drawUnlessSelecting, hasTermSelection } from './term-copy.mjs'
+import { PASTE_IMAGE, createAskFocus, takePaste } from './term-paste.mjs'
 import { AsnButton, AsnConfirm } from '../core/ui-kit.mjs'
-import { createFollow, followScrollTo, followTarget, latestVisible } from './term-follow.mjs'
+import { createFollow, followScrollTo, followTarget, lastTextRow, latestTarget, latestVisible } from './term-follow.mjs'
 export const HINT_POLL_MS = 3_000
 const { ref, watch, onMounted, onBeforeUnmount, nextTick } = globalThis.Vue ?? {}
 
@@ -290,17 +291,17 @@ export const TermView = {
     onMounted(() => { void refreshHint(); hintTimer = setInterval(() => void refreshHint(), HINT_POLL_MS) })
     onBeforeUnmount(() => clearInterval(hintTimer))
     let xtermRef = null
-    let session = null, follow = createFollow(), lastRow = 0, lastRows = DEFAULT_ROWS
-    // 窗格比區塊高時，游標（輸入框、權限框）常在下面：跟著捲，使用者往上看時不打擾
-    const target = () => {
+    let session = null, follow = createFollow(), lastRow = 0, lastText = 0, lastRows = DEFAULT_ROWS
+    const target = (aim = followTarget) => {
       const el = host.value, screen = el?.querySelector('.xterm-screen')
       if (!screen) return 0
-      return followTarget({ cursorRow: lastRow, rowHeight: screen.clientHeight / lastRows, clientHeight: el.clientHeight, scrollHeight: el.scrollHeight })
+      return aim({ cursorRow: lastRow, textRow: lastText, rowHeight: screen.clientHeight / lastRows, clientHeight: el.clientHeight, scrollHeight: el.scrollHeight })
     }
     const followCursor = frame => {
-      if (session?.frozen()) return   // 看歷史時不動捲動位置
+      if (session?.frozen()) return
       lastRow = Math.max(0, Number(frame?.meta?.cursor_y) || 0)
       lastRows = Number(frame?.meta?.rows) || DEFAULT_ROWS
+      lastText = lastTextRow(frameToWrite(frame))
       const t = followScrollTo({ following: follow.following(), current: host.value.scrollTop, target: target() })
       if (t === null) return
       follow.place(t)
@@ -309,7 +310,7 @@ export const TermView = {
     const maxTop = () => Math.max(0, host.value.scrollHeight - host.value.clientHeight)
     const refreshBehind = () => { behind.value = latestVisible(follow.following(), !!session?.frozen()) }
     const toBottom = () => {
-      const top = maxTop()
+      const top = target(latestTarget)
       follow.resume(top)
       host.value.scrollTop = top
     }
@@ -330,14 +331,11 @@ export const TermView = {
       if (scrollWantsHistory({ scrollTop: el.scrollTop, max, mine })) session?.wantHistory()
       refreshBehind()
     }
-    // 滾輪往上、而且已在最頂（含內容沒超過容器、本來就捲不動）：想看更舊的
     const onPullUp = ev => { if (wheelWantsHistory({ deltaY: ev.deltaY, scrollTop: host.value.scrollTop })) session?.wantHistory() }
     const jumpLatest = () => { resumeLive(); behind.value = false }
-    // 打字就回到最新（asn#3005，和一般終端一樣）：停在舊內容時鍵有送出、畫面卻不動，看起來像沒反應。
-    // 歷史還在讀的也算：不然送完鍵歷史才到，畫面又凍住
-    const catchUp = () => { session?.clearSelection(); if (latestVisible(follow.following(), !!session?.frozen()) || session?.historyState() === 'loading') jumpLatest() }
-    // 歷史狀態變了：載入中顯示小字；凍結後保持使用者看到的位置不跳（原本的畫面部分留在原處，歷史出現在上方）
-    let snap = { max: 0, rowHeight: 0 }   // 去要歷史那一刻的外層可捲高度與列高：xterm 拉高之後這兩個值就變了
+    const pastText = () => !!host.value && !atBottom(target(latestTarget), host.value.scrollTop)
+    const catchUp = () => { session?.clearSelection(); if (latestVisible(follow.following(), !!session?.frozen()) || session?.historyState() === 'loading' || pastText()) jumpLatest() }
+    let snap = { max: 0, rowHeight: 0 }
     const onHistoryState = (state, info) => {
       histLoading.value = state === 'loading'
       histCut.value = state === 'frozen' && !!info?.cut
@@ -367,16 +365,12 @@ export const TermView = {
       catchUp()
       session.input(data, paste, ime)
     }
-    // 輸入法組字（#956）：組字中、或剛組完的那一筆標成 ime，只用來記紀錄（Rust 端只記數量，不記內容）
     const ime = imeTracker()
-    // 貼上一律由這裡接手（不讓 xterm 自己處理，它不知道窗格裡的程式有沒有開 bracketed paste）：
-    // 單行直接送，多行先問；太長請分段
     const onPaste = ev => {
-      const text = ev.clipboardData?.getData('text') ?? ''
-      ev.preventDefault()
-      ev.stopPropagation()
+      const { text, image } = takePaste(ev)
+      if (image) inputError.value = PASTE_IMAGE
       if (!text) return
-      lines.yieldAsk()   // 輸入框那句還在等確認時又貼上別段：那句交還給輸入框
+      lines.yieldAsk()
       if ([...text].length > PASTE_MAX_CHARS) { inputError.value = '一次貼太多了，請分段貼上。'; return }
       if (pasteNeedsConfirm(text)) { pendingPaste.value = text; pasteNote.value = pasteSummary(text, props.name); return }
       typed(text, true)
@@ -398,9 +392,9 @@ export const TermView = {
     const confirmPaste = () => { if (!lines.answer(true)) { const t = pendingPaste.value; pendingPaste.value = ''; typed(t, true) } xtermRef?.focus() }
     const cancelPaste = () => { if (!lines.answer(false)) pendingPaste.value = ''; xtermRef?.focus() }
     const focusTerm = () => { if (!xtermRef) return false; xtermRef.focus(); return true }
+    const askEl = ref(null), askFocus = createAskFocus({ host, askEl, nextTick, focusTerm })
+    watch(() => !!pendingPaste.value, askFocus.shown)
     const onScreenClick = () => { emit('used'); focusTerm() }
-    // 自動交鍵盤（不是本人點的，asn#3005）：有框或選單開著不搶。交過來之後、本人還沒按新的一下之前，
-    // 按住不放重複出來的 Enter 不送（多半是按「終端」那一下還沒放開，停在權限框時會直接選下去）
     let heldOver = false
     const takeFocus = () => {
       if ([...document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="menu"], [aria-modal="true"]')].some(el => el.getClientRects().length > 0)) return false
@@ -480,7 +474,7 @@ export const TermView = {
     })
     onMounted(() => { if (props.active || props.keep) start() })
     onBeforeUnmount(stop)
-    return { askHint, host, lostText, inputError, pendingPaste, pasteNote, onScroll, onPaste, confirmPaste, cancelPaste, sendLine, focusTerm, takeFocus, onScreenClick, onKeyDown, retry: start, behind, histLoading, histCut, histTop, jumpLatest, onPullUp, TERM_VIEW_LATEST, PASTE_TEXT }
+    return { askEl, askHint, host, lostText, inputError, pendingPaste, pasteNote, onScroll, onPaste, confirmPaste, cancelPaste, sendLine, focusTerm, takeFocus, onScreenClick, onKeyDown, retry: start, behind, histLoading, histCut, histTop, jumpLatest, onPullUp, TERM_VIEW_LATEST, PASTE_TEXT }
   },
   template: `
 <div class="term-view">
@@ -489,7 +483,7 @@ export const TermView = {
   <p class="term-view-loading" v-if="histLoading" role="status">讀取更早的內容…</p>
   <p class="term-view-loading" style="background:#222" v-if="histCut && histTop" role="status">內容太多，只顯示最近的一部分</p>
   <asn-button class="term-view-latest" v-if="behind && !pendingPaste" @click="jumpLatest">{{ TERM_VIEW_LATEST }}</asn-button>
-  <asn-confirm v-if="pendingPaste" :text="pasteNote" :yes="PASTE_TEXT.yes" :no="PASTE_TEXT.no" @yes="confirmPaste" @no="cancelPaste"></asn-confirm>
+  <asn-confirm ref="askEl" v-if="pendingPaste" :text="pasteNote" :yes="PASTE_TEXT.yes" :no="PASTE_TEXT.no" @yes="confirmPaste" @no="cancelPaste"></asn-confirm>
   <p class="term-view-lost" v-if="inputError" role="status">{{ inputError }}</p>
   <p class="term-view-lost" v-if="lostText" role="status">{{ lostText }}<asn-button @click="retry">重試</asn-button></p>
 </div>`,

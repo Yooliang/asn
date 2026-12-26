@@ -66,3 +66,22 @@ async fn _3029_名單有變事件先重列引擎_新工作者立刻上名單不�
     assert_eq!(slow_calls.load(Ordering::SeqCst), 0, "定時已重列的事件不重列任何引擎");
     assert!(roster_names(&fr).contains(&"新工作者".to_string()), "{:?}", roster_names(&fr));
 }
+
+#[tokio::test]
+async fn 同名視窗換了一個_下一輪監看就認得新的_不用等定時名單() {
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    const SID: &str = "49249fe3-3362-45d9-bdc9-813424fadd75";
+    let write = |pid: u32| {
+        let v = json!({"pid": pid, "sessionId": SID, "name": "T-乙", "cwd": "D:\\x", "status": "idle", "kind": "interactive", "entrypoint": "cli", "updatedAt": 100});
+        std::fs::write(h.sessions.path().join(format!("{pid}.json")), v.to_string()).unwrap();
+    };
+    write(5000);
+    h.core.refresh_roster(T0 + 1_000).await;
+    std::fs::remove_file(h.sessions.path().join("5000.json")).unwrap();
+    write(5009);
+    let gap = h.core.cfg.watch_gap_ms;
+    assert!(h.core.watch_local(T0 + 1_000 + gap).await, "換模型會關掉重開，名字和狀態都一樣");
+    let now: Vec<u32> = h.core.roster.iter().filter(|w| w.session_id.as_deref() == Some(SID)).map(|w| w.pid).collect();
+    assert_eq!(now, [5009]);
+    assert!(!h.core.watch_local(T0 + 1_000 + gap * 3).await, "沒再換就不再報");
+}

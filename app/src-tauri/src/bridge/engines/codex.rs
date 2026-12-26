@@ -1,4 +1,5 @@
-use super::codex_state::{is_full_access, locked_thread_ids, read_context_usage, read_name_index, read_policy, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES};
+use super::acp_worker::half_done;
+use super::codex_state::{held_since_ms, is_full_access, locked_thread_ids, read_context_usage, read_name_index, read_policy, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES};
 use super::rpc::{Rpc, SpawnOpts};
 use super::{codex_child_env, env_get, BoxFut, Engine, EngineCtx, EngineEvent};
 use crate::bridge::roster::Window;
@@ -132,8 +133,13 @@ async fn run_codex(bin: &CodexBin, args: &[String], env: &[(String, String)], cw
 fn turn_open(t: &Value) -> bool {
     !t.is_null() && t.get("completedAt").map(Value::is_null).unwrap_or(true) && !matches!(t.get("status").and_then(Value::as_str), Some("completed") | Some("failed"))
 }
-fn turn_status(listed: &Result<Value, String>) -> &'static str {
+fn cut_off(t: &Value, held_since: Option<u64>) -> bool {
+    let after_start = t.get("startedAt").and_then(Value::as_u64).map(|s| (s + 1) * 1000);
+    turn_open(t) && held_since.is_none_or(|held| after_start.is_some_and(|s| s <= held))
+}
+fn turn_status(listed: &Result<Value, String>, held_since: Option<u64>) -> &'static str {
     match listed.as_ref().ok().and_then(|r| r.get("data")).and_then(Value::as_array) {
+        Some(turns) if turns.first().is_some_and(|t| cut_off(t, held_since)) => TURN_CLOSED_STATUS,
         Some(turns) if turns.first().is_some_and(turn_open) => TURN_OPEN_STATUS,
         Some(_) => TURN_CLOSED_STATUS,
         None => TURN_UNREAD_STATUS,
@@ -162,7 +168,7 @@ fn reply_text_of(t: &Value) -> String {
     let pick: Vec<&Value> = if fin.is_empty() { msgs.last().copied().into_iter().collect() } else { fin };
     pick.iter().map(|i| i.get("text").and_then(Value::as_str).unwrap_or("").trim().to_string()).collect::<Vec<_>>().join("\n\n")
 }
-fn turn_failure(t: &Value) -> String {
+fn turn_failure(who: &str, t: &Value) -> String {
     let info = t.pointer("/error/codexErrorInfo");
     let key = match info {
         Some(Value::String(s)) => s.clone(),
@@ -175,13 +181,12 @@ fn turn_failure(t: &Value) -> String {
     if key == "unauthorized" {
         return "Codex 的 ChatGPT 登入失效了，請在這台電腦重新登入".into();
     }
-    if t.get("status").and_then(Value::as_str) == Some("interrupted") {
-        return "Codex 這一輪被中斷了".into();
+    if matches!(t.get("status").and_then(Value::as_str), Some("interrupted") | Some("inProgress")) {
+        return half_done(who, "這一輪被中斷了。");
     }
     let why = t.pointer("/error/message").and_then(Value::as_str).or_else(|| t.get("status").and_then(Value::as_str)).unwrap_or("原因不明");
-    format!("Codex 這一輪沒有完成：{}", why.chars().take(200).collect::<String>())
+    half_done(who, &format!("這一輪出錯：{}。", why.chars().take(200).collect::<String>()))
 }
-/// 額度重置的提示。用「約幾小時幾分後」，不依賴時區；時間已過或沒給就不提示
 fn reset_text(resets_at_secs: Option<u64>, now_secs: u64) -> String {
     match resets_at_secs.filter(|s| *s > now_secs) {
         None => String::new(),
@@ -260,8 +265,8 @@ impl CodexEngine {
             health_ttl_ms: num(&env, "ASN_CODEX_HEALTH_TTL_MS", 30_000),
             outstanding_max_ms: num(&env, "ASN_CODEX_OUTSTANDING_MAX_MS", 3_600_000),
             drain_warn_ms: num(&env, "ASN_CODEX_DRAIN_WARN_MS", 180_000),
-            max_mail_chars: num(&env, "ASN_CODEX_MAX_MAIL_CHARS", 12_000) as usize, // codex queue 只能走命令列參數，Windows 命令列上限約 32k 個字元
-            exists_only: flag("ASN_CODEX_LOCK_MODE").as_deref() == Some("exists") || !cfg!(windows),
+            max_mail_chars: num(&env, "ASN_CODEX_MAX_MAIL_CHARS", 12_000) as usize,
+            exists_only: flag("ASN_CODEX_LOCK_MODE").as_deref() == Some("exists"),
             allow_full_access: flag("ASN_CODEX_ALLOW_FULL_ACCESS").as_deref() == Some("1"),
             reply_note: flag("ASN_CODEX_REPLY_NOTE").as_deref() != Some("0"),
             skip_version: flag("ASN_CODEX_SKIP_VERSION_CHECK").as_deref() == Some("1"),
@@ -462,7 +467,7 @@ impl Inner {
             wins.push((
                 Window {
                     name: name.clone(),
-                    status: Some(turn_status(&listed).into()),
+                    status: Some(turn_status(&listed, held_since_ms(&self.home, id, self.exists_only)).into()),
                     cwd: cwd.clone(),
                     pid: 0,
                     updated_at: updated,
@@ -590,6 +595,7 @@ impl Inner {
                     continue;
                 }
             };
+            let held_since = held_since_ms(&self.home, &thread_id, self.exists_only);
             for id in ids {
                 let name = match self.outstanding.lock().unwrap().get(&id) {
                     Some(o) => o.name.clone(),
@@ -605,12 +611,13 @@ impl Inner {
                     }
                     continue;
                 };
-                if turn_open(t) {
+                let cut = cut_off(t, held_since);
+                if turn_open(t) && !cut {
                     continue;
                 }
                 self.outstanding.lock().unwrap().remove(&id);
-                if matches!(t.get("status").and_then(Value::as_str), Some("failed") | Some("interrupted")) {
-                    self.fail(&id, turn_failure(t));
+                if cut || matches!(t.get("status").and_then(Value::as_str), Some("failed") | Some("interrupted")) {
+                    self.fail(&id, turn_failure(&name, t));
                     continue;
                 }
                 let text = reply_text_of(t);
@@ -716,10 +723,10 @@ mod tests {
         assert!(!turn_open(&t));
         assert!(turn_open(&json!({"status":"inProgress","completedAt":null})));
         assert!(turn_open(&json!({"status":"interrupted"})), "被外部讀到的進行中 turn：completedAt 沒有就算進行中");
-        assert!(turn_failure(&json!({"status":"failed","error":{"codexErrorInfo":"usageLimitExceeded"}})).contains("額度"));
-        assert!(turn_failure(&json!({"status":"failed","error":{"codexErrorInfo":{"unauthorized":{}}}})).contains("登入失效"));
-        assert!(turn_failure(&json!({"status":"interrupted"})).contains("中斷"));
-        assert!(turn_failure(&json!({"status":"failed","error":{"message":"boom"}})).contains("boom"));
+        assert!(turn_failure("甲", &json!({"status":"failed","error":{"codexErrorInfo":"usageLimitExceeded"}})).contains("額度"));
+        assert!(turn_failure("甲", &json!({"status":"failed","error":{"codexErrorInfo":{"unauthorized":{}}}})).contains("登入失效"));
+        assert!(turn_failure("甲", &json!({"status":"interrupted"})).starts_with("甲 收到了，但沒有做完：這一輪被中斷了。"));
+        assert!(turn_failure("甲", &json!({"status":"failed","error":{"message":"boom"}})).contains("boom"));
     }
 
     #[test]
@@ -742,12 +749,12 @@ mod tests {
     fn turns_list_讀不到或格式不對是狀態不明_明確沒有進行中才算閒置_4488() {
         let open = json!({ "data": [{ "id": "t", "status": "inProgress", "completedAt": null }] });
         let done = json!({ "data": [{ "id": "t", "status": "completed", "completedAt": 9 }] });
-        assert_eq!(turn_status(&Ok(open)), "busy");
-        assert_eq!(turn_status(&Ok(done)), "idle");
-        assert_eq!(turn_status(&Ok(json!({ "data": [] }))), "idle");
-        assert_eq!(turn_status(&Err("no rollout found".into())), "unknown");
-        assert_eq!(turn_status(&Ok(json!({}))), "unknown");
-        assert_eq!(turn_status(&Ok(json!({ "data": null }))), "unknown");
+        assert_eq!(turn_status(&Ok(open), Some(0)), "busy");
+        assert_eq!(turn_status(&Ok(done), Some(0)), "idle");
+        assert_eq!(turn_status(&Ok(json!({ "data": [] })), Some(0)), "idle");
+        assert_eq!(turn_status(&Err("no rollout found".into()), Some(0)), "unknown");
+        assert_eq!(turn_status(&Ok(json!({})), Some(0)), "unknown");
+        assert_eq!(turn_status(&Ok(json!({ "data": null })), Some(0)), "unknown");
     }
 
     #[test]

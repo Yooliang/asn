@@ -30,12 +30,13 @@ export interface AccountDeps {
 export interface Reply {
   status: number;
   body: Record<string, unknown>;
-  dropLink?: { node?: string };
+  dropLink?: DropLink;
 }
+
+export type DropLink = { node?: string; nodes?: string[] };
 
 const DEVICE_ID = /^[A-Za-z0-9_-]{16,64}$/;
 
-/** 取 Authorization 標頭的 Bearer 憑證；格式不對回 null */
 export function bearerToken(header: string | null | undefined): string | null {
   if (!header) return null;
   const m = /^Bearer\s+([A-Za-z0-9._~+/=-]{20,4096})$/.exec(header.trim());

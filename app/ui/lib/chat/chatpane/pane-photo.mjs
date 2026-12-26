@@ -1,11 +1,11 @@
-// 對話區（setup 照片段）：選圖、拍照、截圖標註、對話裡的圖自動顯示、放大看（切換、縮放、滑動、另存）。
-// 從 chatpane.mjs 的 setup() 切出來的一段組合函式（#2479 清債，只搬不改）：照原順序被 setup() 呼叫，要用的東西由外面傳進來、做出來的東西回傳。
-import { plainMessage } from '../../notice/plain-errors.mjs'
+import { plainChineseError, plainMessage, rawMessage } from '../../notice/plain-errors.mjs'
 import { fmtDate, plain } from '../text.mjs'
 import {
-  expiryMs, formatBytes, photoExpired, photoTitle, PICK_MULTI_MAX, queueStepText, queueSummary, sendInOrder, shownPhotos
+  expiryMs, formatBytes, photoExpired, photoTitle, PICK_MULTI_MAX, queueStepText, queueSummary, allNoted, sendInOrder, shownPhotos
 } from '../../photo/photo.mjs'
+import { clipboardImage, emptyPaste } from '../../photo/clipboard-image.mjs'
 import { imageFromBlob } from '../../photo/photo-canvas.mjs'
+import { pastedImage } from '../../photo/paste-image.mjs'
 import { usePanePending } from './pane-pending.mjs'
 import { createZoom, zoomStyle } from '../../photo/photo-zoom.mjs'
 import {
@@ -17,14 +17,17 @@ import { renderDocument } from '../markdown.mjs'
 import { createSavedStates } from '../../photo/saved-state.mjs'
 import { fetchLogLine, locate, navState, photoSeq, stepIndex, stepLogLine, swipeDir } from '../../photo/photo-nav.mjs'
 import { shotFileName } from '../../photo/shot.mjs'
+import { focusHold } from '../../core/dialog.mjs'
 import { clearAndFocus, focusCompose } from './focus.mjs'
+import { DROP_TEXT } from '../file-drop.mjs'
 
 const { ref, onMounted, onBeforeUnmount, nextTick, reactive, computed, onUpdated, watch } = Vue
 const recentShown = shownPhotos
 
-export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen, msgsEl, composeEl, tell, untell, fid, scrollDown, followTail }) {
+export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen, msgsEl, composeEl, tell, untell, fid, termCompose, scrollDown, followTail }) {
     const fileEl = ref(null), photoBusy = ref(false)
     const failBar = (key, e, owner) => tell(key === 'save' ? 'save_failed' : 'photo_failed', { text: plainMessage(e) }, { friendId: owner })
+    const openFailText = e => { console.info('[ASN] 附件打不開', rawMessage(e)); return plainChineseError(e, TEXT.openFail) }
     const withdrawFor = (owner, key) => { if (fid() === owner) untell(key === 'save' ? 'save_done' : 'photo_step') }
     const ATTACH_WAIT_MS = 180_000
     const attachAndWait = (photo, caption) => new Promise(resolve => {
@@ -50,7 +53,7 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
           return res
         }, (i, n) => { tell('photo_step', { text: queueStepText(i, n) }, { friendId: owner }) })
         const summary = queueSummary(r)
-        if (summary) tell(r.failed.length ? 'photo_failed' : 'photo_done', { text: summary }, { friendId: owner })
+        if (summary) tell(r.failed.length ? 'photo_failed' : 'photo_done', { text: summary }, { friendId: owner, ...(allNoted(r) ? { record: false } : {}) })
         else withdrawFor(owner, 'photo')
         if (caption && !drafts.read(key)) drafts.write(key, caption)
       } finally { photoBusy.value = false }
@@ -80,12 +83,17 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
     }
     onMounted(() => { if (!props.camera) return; window.addEventListener('focus', cameraBack); document.addEventListener('visibilitychange', cameraBack) })
     onBeforeUnmount(() => { clearTimeout(camTimer); window.removeEventListener('focus', cameraBack); document.removeEventListener('visibilitychange', cameraBack) })
-    // 貼上圖片：先進標註畫面（可以直接按「傳送」不畫），不再直接送出
     function onPaste(ev) {
-      const item = [...(ev.clipboardData?.items ?? [])].find(i => i.kind === 'file' && /^image\//.test(i.type))
-      if (item) { ev.preventDefault(); openAnnot(item.getAsFile(), 'paste') }
+      const file = pastedImage(ev.clipboardData)
+      if (file) { ev.preventDefault(); openAnnot(file, 'paste') }
+      else if (emptyPaste(ev.clipboardData)) void pasteFromClipboard(fid())
+    }
+    async function pasteFromClipboard(owner) {
+      try { const blob = await clipboardImage(); if (fid() === owner) openAnnot(blob, 'paste') } catch (e) { console.info('[ASN] 剪貼簿的圖片讀不到', String(e?.message ?? e)) }
     }
     const shotOk = ref(false), annot = ref(null)
+    const dropWhy = () => (props.friend?.isNotice === true ? DROP_TEXT.notice : termCompose.value ? DROP_TEXT.term : photoBusy.value ? DROP_TEXT.busy : '')
+    function dropFiles(files) { if (!dropWhy()) void sendFiles(files) }
     function openAnnot(blob, from) {
       if (!blob || annot.value) return
       if (photoBusy.value) { tell('photo_busy'); return }
@@ -95,7 +103,9 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       if (!props.shotApi || photoBusy.value || annot.value) return
       photoBusy.value = true; untell('photo_step')
       const owner = fid()
-      try { openAnnot(await props.shotApi.capture(), 'shot') } catch (e) { failBar('photo', e, owner) } finally { photoBusy.value = false }
+      let shot = null
+      try { shot = await props.shotApi.capture() } catch (e) { failBar('photo', e, owner) } finally { photoBusy.value = false }
+      openAnnot(shot, 'shot')
     }
     async function annotDone({ blob, caption }) {
       const a = annot.value; if (!a || a.busy) return
@@ -103,12 +113,12 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       a.busy = true; a.msg = ''
       try {
         const photo = await imageFromBlob(blob, a.name)
-        const sentCaption = caption || draft.value.trim()
         const key = draftKey.value
-        void pendDeliver(pendAdd(blob, photo), sentCaption).then(res => {
-          if (res?.ok === false && sentCaption && !drafts.read(key)) drafts.write(key, sentCaption)
+        void pendDeliver(pendAdd(blob, photo), caption).then(res => {
+          if (res?.ok === false && caption && !drafts.read(key)) drafts.write(key, caption)
         })
-        draft.value = ''; annot.value = null
+        if (caption) draft.value = ''
+        annot.value = null
         focusCompose(composeEl)
       } catch (e) { a.msg = plainMessage(e); a.busy = false }
     }
@@ -144,7 +154,7 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       try {
         const path = await props.photoApi.save(p.id, p.name)
         if (path) { tell('save_done', {}, { friendId: owner }); await afterSaved(p.id, path) }
-      } catch (e) { failBar('save', e, owner) }
+      } catch (e) { failBar('save', openFailText(e), owner) }
     }
     const viaSaved = call => async id => {
       const owner = fid()
@@ -278,7 +288,7 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
         if (viewer.value && viewer.value.id === p.id) { viewer.value.src = r.data_url; viewer.value.msg = '' }
       } catch (e) {
         console.info(fetchLogLine(false, Date.now() - t0, e))
-        if (viewer.value && viewer.value.id === p.id) viewer.value.msg = plainMessage(e)
+        if (viewer.value && viewer.value.id === p.id) viewer.value.msg = openFailText(e)
       }
     }
     async function openDoc(p) {
@@ -297,7 +307,7 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
         if (still()) { viewer.value.doc = { html }; viewer.value.msg = html ? '' : DOC_EMPTY }
       } catch (e) {
         console.info(fetchLogLine(false, Date.now() - t0, e))
-        if (still()) viewer.value.msg = plainMessage(e)
+        if (still()) viewer.value.msg = openFailText(e)
       }
     }
     const whoOf = m => (m.k === 'me' ? plain(props.me.nick) : plain(m.who || props.friend.nick))
@@ -339,19 +349,18 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       v.busy = true
       try {
         const path = await props.photoApi.save(v.id, v.name)
-        if (path) { v.msg = SAVED_OK_TEXT; await afterSaved(v.id, path) } else v.msg = ''   // 看大圖也只寫結果（#2750），位置看旁邊的「開啟資料夾」
-      } catch (e) { v.msg = plainMessage(e) } finally { v.busy = false }
+        if (path) { v.msg = SAVED_OK_TEXT; await afterSaved(v.id, path) } else v.msg = ''
+      } catch (e) { v.msg = openFailText(e) } finally { v.busy = false }
     }
+    const holdViewer = focusHold()
     const closeViewer = () => { viewer.value = null; zoomer.reset() }
-    // 看大圖開了／關了告訴外面（手機用來推、退一筆瀏覽記錄，讓系統返回鍵只關掉看圖，#1537）；電腦不接
     watch(() => !!viewer.value, open => emit('viewer', open))
-    // 看圖開著時窗格被拆掉（例如那位夥伴剛好被移除）：watch 不會再跑，補送一次「關」，手機才會把看圖那一筆記錄退掉（#1542 審查）
     onBeforeUnmount(() => { if (viewer.value) emit('viewer', false) })
     return {
       fileEl, photoBusy, pickPhoto, camEl, openCamera, pickCamera, cameraMissed, cameraCancelled, onPaste, shotOk,
       annot, startShot, annotDone, annotCancel, viewer, viewerHere, viewerOpen, zoom, zoomer, pvStyle, pvTall, onPvLoad, expired, revealSaved, openSaved,
       wantInline, imgsOf, filesOf, picState, picSrc, picBox, picActs, picNote, picBig, gridCellPx, attItems, fileItems, fileHint,
-      actPhoto, openPhoto, stepViewer, swipeDown, swipeUp, swipeCancel, saveViewer, closeViewer,
+      actPhoto, openPhoto, stepViewer, swipeDown, swipeUp, swipeCancel, saveViewer, closeViewer, holdViewer, dropWhy, dropFiles,
       pendingHere, onPendAct, onPendNoPrev, onPendSize
     }
 }
