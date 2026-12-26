@@ -5,7 +5,6 @@ import { notify } from '../../lib/notice/notify.mjs'
 import { normalizeNowPlaying } from '../../lib/roster/now-playing.mjs'
 import { myStatusOf } from '../../lib/partner/partner-status.mjs'
 import { normalizeClose, normalizeFrame, notifyFromSaved } from '../../lib/settings/prefs.mjs'
-import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { createBrowserNotify } from '../../lib/notice/browser-notify.mjs'
 import {
   authApi, autostartApi, bridgeApi, emit, onUiScale, settingsApi, updateApi, shellApi, store
@@ -13,16 +12,19 @@ import {
 import { caps, initShellFrame as initFrame, isWeb } from '../../shells/current-shell.mjs'
 import { createSaveHealth } from '../../lib/settings/save-health.mjs'
 import { normalizeUiScale } from '../../lib/settings/ui-scale.mjs'
+import { rememberSaved } from '../../lib/settings/settings-changed.mjs'
 import { clampCompactN, clampCompactQuota } from '../../lib/settings/compact-handoff.mjs'
 import { ONBOARD_STORE, markOnboarded, planOnboarding } from '../../lib/onboard/onboard.mjs'
 import { isPinned as chatIsPinned, normalizePins, togglePin } from '../../lib/chat/chat-pins.mjs'
+import { normalizeProjects, projectView } from '../../lib/roster/projects.mjs'
+import { createProjectsSync } from '../../lib/roster/projects-sync.mjs'
 import { createPinsSync } from '../../lib/chat/pins-sync.mjs'
 import { loadMovedMe } from '../../lib/mobile/legacy-phone-prefs.mjs'
 import { accountMark, chatsOfAccount, ownedByOther } from '../../lib/account/account-switch.mjs'
 import { createDeviceSync } from '../../lib/device/device-sync.mjs'
 import { deviceFieldsFromSaved } from '../../lib/device/device-order.mjs'
 import {
-  CHECK_MS, autoCheckFromSaved, initialUpdateState, manualResultText, withAvailable, withFailure,
+  CHECK_MS, autoCheckFromSaved, initialUpdateState, manualResultText, updateFailText, withAvailable, withFailure,
   withInstalling
 } from '../../lib/update/update.mjs'
 import { reloadOnly } from '../../parts/update-panel.mjs'
@@ -32,7 +34,8 @@ import { mountWebOther } from './web-other-mount.mjs'
 import { mountWebName } from './web-name-mount.mjs'
 import { oneAtATime } from '../../lib/notice/one-sound.mjs'
 import { listScreen, listVisible } from './list-screen.mjs'
-import { reactive, ref, watch } from './boot.mjs'
+import { trimmed, uniqueStrings } from '../../lib/core/value.mjs'
+import { computed, reactive, ref, watch } from './boot.mjs'
 
 export const CONN_LABEL = { connecting: '連線中…', on: '已連線', off: '連線中斷，重試中' }
 
@@ -104,20 +107,31 @@ if (info.error) {
 export const saveHealth = createSaveHealth({ reactive })
 export const meStore = saveHealth.watchStore('me', store('me'))
 export const savedMe = await loadMovedMe(meStore)
+rememberSaved(meStore, savedMe)
 export const devPrefs = reactive(deviceFieldsFromSaved(savedMe))
 export const chatPins = ref(normalizePins(savedMe.chatPins))
+export const chatPinsOwner = ref(trimmed(savedMe.chatPinsOwner))
 export const isChatPinned = id => chatIsPinned(chatPins.value, id)
 export function togglePinChat(id) {
   const r = togglePin(chatPins.value, id)
   if (r.ok) chatPins.value = r.state
   else notify('page_failed', { text: r.text })
 }
-export const devSync = createDeviceSync({ prefs: devPrefs, api: { get: authApi.getDevicePrefs, set: authApi.setDevicePrefs }, canSync: async () => (await authApi.status().catch(() => null))?.signed_in === true, shown: listVisible, onVisible: listScreen.onVisibility })
+export const projects = ref(normalizeProjects(savedMe.projects))
+export const projectsOwner = ref(trimmed(savedMe.projectsOwner))
+export const projectOrder = ref(uniqueStrings(savedMe.projectOrder))
+export const setProjectOrder = list => { projectOrder.value = uniqueStrings(list) }
+export const projectsShown = computed(() => projectView(projects.value, projectOrder.value))
+const signedIn = async () => (await authApi.status().catch(() => null))?.signed_in === true
+export const devSync = createDeviceSync({ prefs: devPrefs, api: { get: authApi.getDevicePrefs, set: authApi.setDevicePrefs }, canSync: signedIn, shown: listVisible, onVisible: listScreen.onVisibility })
 watch(devPrefs, () => devSync.noteLocal(), { deep: true })
 if (!info.shot) devSync.start()
-const pinsSync = createPinsSync({ getPins: () => chatPins.value, setPins: s => { chatPins.value = s }, api: { get: authApi.getChatPins, set: authApi.setChatPins }, canSync: async () => (await authApi.status().catch(() => null))?.signed_in === true, shown: listVisible, onVisible: listScreen.onVisibility })
+const pinsSync = createPinsSync({ getPins: () => chatPins.value, setPins: s => { chatPins.value = s }, getOwner: () => chatPinsOwner.value, setOwner: id => { chatPinsOwner.value = id }, api: { get: authApi.getChatPins, set: authApi.setChatPins }, canSync: signedIn, shown: listVisible, onVisible: listScreen.onVisibility })
 watch(chatPins, () => pinsSync.noteLocal(), { deep: true })
 if (!info.shot) pinsSync.start()
+const projectsSync = createProjectsSync({ getProjects: () => projects.value, setProjects: s => { projects.value = s }, getOwner: () => projectsOwner.value, setOwner: id => { projectsOwner.value = id }, api: { get: authApi.getProjects, set: authApi.setProjects }, canSync: signedIn, onText: text => notify('page_failed', { text }), shown: listVisible, onVisible: listScreen.onVisibility })
+watch(projects, () => projectsSync.noteLocal(), { deep: true })
+if (!info.shot) projectsSync.start()
 export const me = reactive({ psm: '', status: 'online', ...savedMe.me, nick: info.window_name })
 me.status = myStatusOf(me.status)
 export const notifyPrefs = ref(notifyFromSaved(savedMe))
@@ -170,7 +184,7 @@ export const checkUpdate = async (manual = false) => {
     upd.lastCheck = Date.now(); upd.checkErr = ''
     if (manual) upd.manual = manualResultText(found, info.version)
   } catch (e) {
-    upd.checkErr = plainMessage(e)
+    upd.checkErr = updateFailText(e)
     if (manual) upd.manual = upd.checkErr
   } finally { upd.checking = false }
 }
@@ -178,7 +192,7 @@ export const installUpdate = async () => {
   if (upd.phase === 'installing') return
   if (reloadOnly(caps)) return void await updateApi.install()
   setUpd(withInstalling(upd))
-  try { await updateApi.install() } catch (e) { setUpd(withFailure(upd, plainMessage(e))) }
+  try { await updateApi.install() } catch (e) { setUpd(withFailure(upd, updateFailText(e))) }
 }
 export const refreshReleases = () => rereadReleases(releases, f => siteApi.siteReleases(f))
 if (!info.shot) {

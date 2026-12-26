@@ -13,7 +13,7 @@ export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck 
     { id: node, name: node, online: true, presence: 'live', agents: [] },
     { id: 'W', name: '工作', online: false, presence: 'idle', agents: [] },
   ]
-  const st = { claimStarts: [], claimPolls: [], approveAfter: 2, claimTaken: false, claimAccount: null, joinTaken: false, channelReports: [], mails: [], reqs: [], sent: [], rosters: [], acks: [], rosterStatus, roomListStatus, inboxFailRemaining, roomReadStatus: 200, roomPostStatus: 200, partnerClaimStatus: 200, partnerSyncStatus: 200, partnerSyncOut: null, posts: [], rooms: [], roomMsgs: {}, members: members ?? defaultMembers, presences: [], presenceStatus: 200, latestVersion: null, url: '', port: 0 }
+  const st = { claimStarts: [], claimPolls: [], approveAfter: 2, claimTaken: false, claimAccount: null, joinTaken: false, channelReports: [], mails: [], reqs: [], sent: [], rosters: [], acks: [], rosterStatus, roomListStatus, inboxFailRemaining, roomReadStatus: 200, roomPostStatus: 200, partnerClaimStatus: 200, partnerSyncStatus: 200, partnerSyncOut: null, posts: [], rooms: [], roomMsgs: {}, members: members ?? defaultMembers, presences: [], presenceStatus: 200, latestVersion: null, linkToken: null, inboxGate: null, server: null, url: '', port: 0 }
   const readBody = req => new Promise(r => { let b = ''; req.on('data', d => (b += d)); req.on('end', () => r(b ? JSON.parse(b) : null)) })
   const srv = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://x'), action = u.searchParams.get('action')
@@ -51,12 +51,15 @@ export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck 
     if (k !== FAKE_KEY && k !== ISSUED_KEY) return out(401, { error: 'unauthorized' })
     if (action === 'whoami') return out(200, { node, bell_topic: 'bell-test', ...(st.latestVersion ? { latest_version: st.latestVersion } : {}) })
     if (action === 'asn_presence') { st.presences.push(body); return out(st.presenceStatus, st.presenceStatus === 200 ? { ok: true } : { error: 'not_found' }) }
+    if (action === 'link_token' && st.linkToken) { const r = await st.linkToken(); return out(r.status, r.body) }
     if (action === 'cloud_channels_report') { st.channelReports.push(body); return out(200, { ok: true, count: Array.isArray(body?.channels) ? body.channels.length : 0 }) }
     if (action === 'acct_report') return out(200, { ok: true, count: Array.isArray(body?.accounts) ? body.accounts.length : 0 })
     if (action === 'list') return out(200, { members: st.members })
     if (action === 'inbox') {
       if (st.inboxFailRemaining > 0) { st.inboxFailRemaining--; return out(500, { error: 'server_error' }) }
-      return out(200, { messages: st.mails.filter(m => !m.acked) })
+      const messages = st.mails.filter(m => !m.acked).slice(0, 50)
+      await st.inboxGate
+      return out(200, { messages })
     }
     if (action === 'ack') {
       st.acks.push(body.ids)
@@ -108,6 +111,7 @@ export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck 
     out(404, { error: 'not_found' })
   })
   await new Promise(r => srv.listen(0, '127.0.0.1', r))
+  st.server = srv
   st.port = srv.address().port
   st.url = `http://127.0.0.1:${st.port}/relay`
   st.close = () => new Promise(r => { srv.closeAllConnections?.(); srv.close(r) })

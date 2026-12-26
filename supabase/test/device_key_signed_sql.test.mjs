@@ -92,7 +92,7 @@ test('#4072 帶簽章換公鑰：接受、當下寄一封不含指紋的通知',
   assert.equal(m.length, 1)
   assert.match(m[0], /^工作機：換了裝置金鑰/)
   assert.doesNotMatch(m[0], /指紋|[0-9a-f]{16}|按忘記再連/)
-  assert.match(m[0], /同一個帳號、已更新的 ASN 會自動接受新金鑰，不用按忘記/)
+  assert.match(m[0], /同一個帳號、已更新的 ASN 會自動接受新金鑰，不用再做什麼/)
 })
 
 test('#4072 換鑰匙通知：最後一份定義 publish_signed 的 migration 講自動接受、不叫人按忘記，其餘照舊', () => {

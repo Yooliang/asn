@@ -97,13 +97,13 @@ fn 認領出錯_不是本人就先回登入畫面_錯誤照樣回報() {
 }
 
 #[test]
-fn 認領的結果都先對過上次是誰_四個帳號設定指令先看是不是本人() {
+fn 認領的結果都先對過上次是誰_六個帳號設定指令先看是不是本人() {
     let bind = body_of("bind_this");
     assert!(bind.contains("switch::after_claim(") && !bind.contains("claim_outcome("));
     let entry = body_of("auth_bind");
     assert!(entry.contains("let bound = bind_this(&app, &auth).await;"), "認領的錯誤要交給 settle，不能先回報");
     assert!(entry.contains("switch::settle(&app.data_dir, &auth, bound, reopen, || switch::reopen_at_login(&app, &handle))"));
-    for cmd in ["auth_device_prefs_get", "auth_device_prefs_set", "auth_chat_pins_get", "auth_chat_pins_set"] {
+    for cmd in ["auth_device_prefs_get", "auth_device_prefs_set", "auth_chat_pins_get", "auth_chat_pins_set", "auth_projects_get", "auth_projects_set"] {
         assert_eq!(body_of(cmd).lines().nth(1).unwrap().trim(), "switch::own(&app.data_dir, &auth)?;", "{cmd}");
     }
 }
