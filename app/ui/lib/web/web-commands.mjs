@@ -70,7 +70,7 @@ export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'device_known_login_ok', 'device_known_restore', 'device_name_align', 'device_own_fingerprint', 'device_own_fingerprint_qr', 'exportFile', 'exportedStillThere',
   'fp_show_cancel', 'frame_native', 'grok_account_switch', 'grok_accounts_list', 'guard_get', 'guard_resume', 'guard_set', 'invite_peek', 'invite_pending',
   'keepAwake', 'last_login_set_avatar', 'launch_cwd_add', 'launch_cwd_browse', 'launch_cwd_candidates', 'launch_cwd_remove', 'launch_prefs_get', 'launch_prefs_set', 'link_replaced', 'link_retry', 'local_windows',
-  'log_report_preview', 'log_report_send', 'main_layout', 'main_visible', 'model_switch_query', 'model_switch_run', 'openDownloads', 'open_chat', 'open_machine_log_dir',
+  'log_report_preview', 'log_report_send', 'main_layout', 'main_visible', 'window_watched', 'model_switch_query', 'model_switch_run', 'openDownloads', 'open_chat', 'open_machine_log_dir',
   'open_panel', 'open_ui_log', 'open_url', 'open_windows', 'partner_ask_choose', 'partner_ask_offer', 'partner_launch_local', 'partner_notices', 'partner_notices_active',
   'partner_repo', 'perm_req_decide', 'perm_req_list', 'perm_req_reply', 'pi_models', 'pi_providers', 'pi_setup_install', 'pi_setup_remove', 'pi_setup_status',
   'quit_app', 'quota_minimax_add', 'quota_minimax_remove', 'quota_readers_get', 'quota_readers_set', 'quota_share_create', 'quota_share_revoke', 'relaunch', 'relay_attachment_open', 'relay_attachment_reveal', 'relay_attachment_saved_record', 'relay_attachment_saved_state', 'relay_device_replace', 'relay_device_replace_candidates', 'relay_device_replace_dismiss', 

@@ -50,9 +50,9 @@ test('#2834 守門本身會紅：退回只在主線跑、換分支名、主線�
   assert.deepEqual(bad('if: ${{ true }}'), RUST.map(c => `單張 PR 不用跑 ${c}`))
 })
 
-test('同一個工作裡第二次叫 cargo test 之前，先把 Tauri 壓好的前端檔改成舊時間，不然整份程式會重編一次', () => {
+test('同一個工作裡第二次叫 cargo test 之前，先把 Tauri 編譯途中寫出的檔（壓好的前端檔、檔名只有雜湊的那一個）改成舊時間，不然整份程式會重編一次', () => {
   const { jobs } = loadWorkflow(read()).wf
-  const OLD = "find target/debug/build -path '*/tauri-codegen-assets/*' -type f -exec touch -d '2000-01-01' {} +\n"
+  const OLD = "find target/debug/build -type f \\( -path '*/tauri-codegen-assets/*' -o -regex '.*/out/[0-9a-f]+' \\) -exec touch -d '2000-01-01' {} +\n"
   for (const [name, cmd] of [['rust-test', 'keystore::linux'], ['windows-real', 'windows_real_mux_restart']]) {
     const list = stepsOf(jobs[name]).map(s => String(s.run ?? ''))
     const at = list.findIndex(r => r.includes(cmd))

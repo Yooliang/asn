@@ -56,7 +56,9 @@ pub mod sys_alert;
 mod name_notice;
 mod claude_same_notice;
 mod names;
+mod unaddressed_follow;
 mod identity;
+pub(super) use identity::ids_at;
 pub use identity::{InboxSelf, INBOX_WORKER_ID};
 mod partner_round;
 mod term_note;
@@ -594,6 +596,7 @@ pub struct Core {
     self_pull_told: HashSet<(SenderKey, PartnerId)>,
     unbound_told: HashSet<MailId>,
     rename_prev: Vec<rename::Seen>,
+    unaddressed_id: Option<unaddressed_follow::Followed>,
     rename_told: HashMap<name_notice::ToldKey, (String, String)>,
     claude_same_told: HashMap<name_notice::ToldKey, (String, String)>,
     relabel: Arc<dyn Fn(&str, &str) -> crate::launch::term::Relabel + Send + Sync>,

@@ -58,15 +58,18 @@ function splitRuns(text) {
 
 const kanaIn = (s) => (s.match(HAS_KANA) ?? []).length;
 
-function splitSentences(text) {
+const joinParts = (parts) => (text) => {
   const runs = [];
-  for (const [part] of text.matchAll(/[^。！？!?\n]*[。！？!?\n]+|[^。！？!?\n]+/g)) {
+  for (const [part] of text.matchAll(parts)) {
     const ja = kanaIn(part) > 0, last = runs.at(-1);
     if (last && (last.ja === ja || !SPEAKABLE.test(part))) last.text += part;
     else runs.push({ ja, text: part });
   }
   return runs.filter((r) => SPEAKABLE.test(r.text));
-}
+};
+
+const splitClauses = joinParts(/[^。！？!?：，\n]*[。！？!?：，\n]+|[^。！？!?：，\n]+/g);
+const splitSentences = joinParts(/[^。！？!?\n]*[。！？!?\n]+|[^。！？!?\n]+/g);
 
 const wholeText = (text) => [{ ja: kanaIn(text) * 4 > (text.match(/[\p{L}\p{N}]/gu) ?? []).length, text }];
 
@@ -166,7 +169,7 @@ async function synthesize(text, voice, rateN, pitchN) {
     return splitByBytes(xmlEscape(stripControl(r.text)), MAX_CHUNK_BYTES).map((piece) => ({ piece, v: r.ja ? JA_VOICE : voice, pitch }));
   });
   let jobs = [];
-  for (const split of [splitRuns, splitSentences, wholeText]) {
+  for (const split of [splitRuns, splitClauses, splitSentences, wholeText]) {
     jobs = jobsOf(split(text));
     if (jobs.length && jobs.length <= MAX_CHUNKS) break;
   }
