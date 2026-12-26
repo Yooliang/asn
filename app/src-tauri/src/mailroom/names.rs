@@ -75,7 +75,7 @@ pub fn with_renamed(old: &[OldName], prev: &str, current: &str, now: u64) -> Vec
     prune(&v, current, now)
 }
 
-/// 讀 settings.json 的舊名稱清單（走共用設定層，#2162）。壞檔、缺欄位、任何一筆不對＝空清單
+#[cfg(test)]
 pub fn read_old_names(data_dir: &Path) -> Vec<OldName> {
     crate::settings::load_in::<NamesDoc>(data_dir).value.old_names
 }

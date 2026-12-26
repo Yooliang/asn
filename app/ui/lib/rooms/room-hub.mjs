@@ -139,10 +139,14 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     reading.add(id)
     try {
       const seen = typeof mark === 'boolean' ? mark : await inView(id)
-      const behind = !first && row.lastSeq - readSince(log, row.lastSeq) > ROOM_READ_MAX
-      const since = behind ? row.lastSeq - ROOM_READ_MAX : unread && !first && row.lastSeq - readSince(log, row.lastSeq) < ROOM_READ_MAX ? Math.max(0, readSince(log, row.lastSeq) - 1) : readSince(log, row.lastSeq)
-      const r = await api.read({ room: id, agent: ident.agent || null, since, limit: first ? ROOM_FIRST_LOAD : ROOM_READ_MAX, mark: seen })
-      if (behind && r?.messages?.length) st.logs[id] = []
+      const top = readSince(log, row.lastSeq)
+      const behind = !first && row.lastSeq - top > ROOM_READ_MAX
+      const since = behind ? row.lastSeq - ROOM_READ_MAX : unread && !first && row.lastSeq - top < ROOM_READ_MAX ? Math.max(0, top - 1) : top
+      const page = from => api.read({ room: id, agent: ident.agent || null, since: from, limit: first ? ROOM_FIRST_LOAD : ROOM_READ_MAX, mark: seen })
+      let r = await page(since)
+      const more = !first && r?.last_seq - since > ROOM_READ_MAX
+      if (more) r = await page(r.last_seq - ROOM_READ_MAX)
+      if ((behind || more) && r?.messages?.[0]?.seq > top + 1) st.logs[id] = []
       absorb(room, r)
       st.myCards[id] = Array.isArray(r?.my_cards) ? r.my_cards : null
       if (seen) for (const m of room.mine ?? []) if (m.member === ident.key) m.unread = 0
@@ -261,7 +265,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     if (err) { st.note = err; return false }
     if (!item?.data) { st.note = '沒有內容'; return false }
     try {
-      const sent = await api.attach({ room: id, ...(ident.agent ? { from_agent: ident.agent } : {}), kind: item.kind === 'file' ? 'file' : 'image', caption: String(caption ?? '').trim(), name: item.name, data: item.data, width: item.width, height: item.height, thumb: item.thumb || undefined, ...(item.client_id ? { client_id: item.client_id } : {}) })
+      const sent = await api.attach({ room: id, ...(ident.agent ? { from_agent: ident.agent } : {}), kind: item.kind === 'file' ? 'file' : 'image', caption: String(caption ?? '').trim(), name: item.name, data: item.data, width: item.width, height: item.height, thumb: item.thumb || undefined, ...(Number.isInteger(item.reply_to) && item.reply_to > 0 ? { reply_to: item.reply_to } : {}), ...(item.client_id ? { client_id: item.client_id } : {}) })
       if (typeof sent?.missing_note === 'string' && sent.missing_note) noteFail(id, 'attach_lack', sent.missing_note, Number.isInteger(sent.seq) ? sent.seq : null)
       st.note = ''
       noteMissed(id, sent)
