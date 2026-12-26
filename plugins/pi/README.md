@@ -40,7 +40,7 @@ pi install <ASN 原始碼>/plugins/pi
 
 ## 沒做
 
-- **未讀狀態與收信**：`recv` 只有 `--once`（拉到就 ack）與 `--watch`（長駐、ack），沒有「只看不 ack」的指令，輪詢會把信 ack 掉。等 asn-cli 的 `recv --peek`（ASN 主線在做）。
+- **未讀狀態與收信**：`recv` 只有 `--once`（拉到就 ack）與 `--watch`（長駐、ack），輪詢會把信 ack 掉；要只看不收用 `recv --peek`（不 ack、不改狀態）。
 - **共用核心**：#134／#135 約定的 `relay/harness-core/` 尚不存在；第一期若抽共用會動到 `plugins/claude-mod`，所以先**複製** `lib.ts` 的純函式到 `lib.mjs`（改成不需型別的 JS，方便 `node --test`），兩邊邏輯一致。harness-core 出來後再改成共用。
 
 ## 第二期（已實作）：互動中的 pi 變成名單上可收信的視窗
