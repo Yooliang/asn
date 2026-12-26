@@ -124,10 +124,9 @@ Deno.test("守門：原始碼裡沒有任何一行 console 輸出請求內容或
 Deno.test("守門：密碼區塊不把請求內容放進 ring（門鈴只帶主題，不帶內文）與資料庫以外的地方", async () => {
   const src = await Deno.readTextFile(new URL("./secret_remote.ts", import.meta.url));
   const rings = [...src.matchAll(/deps\.ring\(([^)]*)\)/g)].map((m) => m[1]);
-  assertEquals(rings, ["t", "r.data.bell_topic"]);
+  assertEquals(rings, ["t, {}, { cmd: \"secret_req\" }", "r.data.bell_topic"]);
 });
 
-// ---------- 登入網址（link，#628 第 3 段）----------
 const LINK = "https://claude.ai/oauth/authorize?client_id=C&state=S&code_challenge=H&redirect_uri=R";
 
 Deno.test("帶登入網址的請求沒有本人簽章：401，完全不打資料庫（AI 只有節點金鑰，不能自己推登入頁）", async () => {

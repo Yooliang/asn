@@ -10,6 +10,7 @@ export const KNOWN_PEER_FAILED_TEXT = '操作沒有成功，請稍後再試。'
 export const BAD_REQUEST_TEXT = '這個操作這次沒辦法送出，請把 ASN 更新到最新版再試。'
 export const isBadRequest = msg => /HTTP \d+\s*bad_request/.test(String(msg ?? ''))
 
+export const SERVER_BUSY_TEXT = 'ASN 暫時出了問題，請稍後再試一次。'
 export const OFFLINE_TEXT = '連不上 ASN，請檢查網路'
 export const CONNECT_FAILED = '連線失敗'
 export const TIMED_OUT = '逾時'
@@ -50,9 +51,25 @@ export const splitCode = s => {
 
 export const stripCode = s => splitCode(s).text
 
+const NET_JARGON = /error sending request|error trying to connect|error decoding response|operation timed out|connection (?:refused|reset|closed|aborted)|tcp connect error|dns error|client error \(|request or response body error/i
+export const NET_TEXT = '連不上，請檢查網路'
+export function plainNetwork(msg) {
+  const s = String(msg ?? '')
+  const at = s.search(NET_JARGON)
+  if (at < 0) return s
+  const head = s.slice(0, at).replace(/[\s：:（(]+$/, '').replace(new RegExp(`^[a-z][a-z0-9_]* (?=${CONNECT_FAILED})`), '')
+  const late = isTimeout(s) ? `（${TIMED_OUT}）` : ''
+  if (!head || head.startsWith(CONNECT_FAILED)) return `${CONNECT_FAILED}：${OFFLINE_TEXT}${late}`
+  return `${head}：${NET_TEXT}${late}`
+}
+
+const BARE_REPLY = /^[a-z][a-z0-9_]* HTTP (\d{3})\b[\x20-\x7e]*$/
 export const plainMessage = (e, fallback) => {
   const raw = typeof e === 'string' ? e : e?.message
-  const s = typeof raw === 'string' ? stripCode(raw).trim() : ''
+  const said = typeof raw === 'string' ? stripCode(raw).trim() : ''
+  const bare = BARE_REPLY.exec(said)
+  if (bare?.[1].startsWith('5')) return SERVER_BUSY_TEXT
+  const s = bare ? '' : said
   return s || (typeof fallback === 'string' && fallback.trim()) || KNOWN_PEER_FAILED_TEXT
 }
 
@@ -73,6 +90,7 @@ export const usageErrorText = _e => USAGE_FAILED_TEXT
 export const USAGE_RECALC_TEXT = Object.freeze({
   failDefault: '校準數字沒有成功，請稍後再試',
   failMissing: '找不到這位夥伴的對話記錄',
+  closed: '夥伴關著，開起來才能校準',
   failTimeout: '算太久了，請稍後再試',
   failOffline: '夥伴所在的電腦現在連不上',
   failNoApi: '目前還不能校準數字',
@@ -100,6 +118,7 @@ export const USAGE_SINCE_TEXT = Object.freeze({
 })
 export function usageRecalcErrorText(raw) {
   const s = String(typeof raw === 'string' ? raw : raw?.message ?? raw ?? '')
+  if (s.includes('可能已經關閉')) return USAGE_RECALC_TEXT.closed
   if (/ENOENT|not found|找不到|no such file/i.test(s)) return USAGE_RECALC_TEXT.failMissing
   if (isTimeout(s) || /太久/.test(s)) return USAGE_RECALC_TEXT.failTimeout
   if (/offline|unreachable|離線|連不上|not connected/i.test(s)) return USAGE_RECALC_TEXT.failOffline
@@ -115,13 +134,17 @@ export function plainChineseError(e, fallback = KNOWN_PEER_FAILED_TEXT, max = 12
   return hasCjk(s) && s.length <= max ? s : fallback
 }
 
-/** 改名失敗：後台（Rust）回的是中文說明就原樣顯示，其他一律說白話 */
+export function plainFailText(e, fallback, max = 120) {
+  const s = String(e?.message ?? e ?? '').replace(/\s+/g, ' ').trim()
+  if (isOffline(s)) return `${OFFLINE_TEXT}。`
+  if (hasCjk(s) && !/HTTP|[a-z]_[a-z]|^[a-z]+ 的/.test(s)) return plainChineseError(s, fallback, max)
+  return /HTTP 5\d\d/.test(s) ? SERVER_BUSY_TEXT : fallback
+}
+
 export const renameErrorText = e => plainChineseError(e)
 
-/** 終端遠端（代答、代送手機確認）失敗：字串或 Error 都原文顯示（以前 list.js 自己寫的 String(e?.message ?? e)） */
 export const termRemoteErrorText = rawMessage
 
-/** 確認、忘記失敗：只有「沒設螢幕鎖」的說明原樣顯示，其他一律說白話 */
 export function knownPeerErrorText(e) {
   const s = String(e?.message ?? e ?? '')
   if (s.includes('螢幕鎖')) return s

@@ -261,6 +261,7 @@ fn run(o: RunOpts) -> i32 {
     let window = crate::default_window_name(&id.node);
     let relay = Arc::new(crate::relay::Relay::new(id.base_url.clone(), id.key.clone(), id.node.clone(), window));
     relay.set_owner_dir(work_dir.clone());
+    crate::cli::note::note_here();
     let anon_url = id.anon.as_deref().and_then(|a| crate::bell::ws_url(relay.base(), a));
     if o.inbox {
         return run_inbox(&id.node, &home.primary, work_dir, relay, anon_url, install);
@@ -299,6 +300,7 @@ fn run(o: RunOpts) -> i32 {
     cfg.view_wake = view_wake_for(&o);
     cfg.view_gate = Some(view_gate_for(&o));
     cfg.perm_wake = perm_wake_for(&o);
+    cfg.acct_wake = true;
     let view_wake = cfg.view_wake.clone();
     let perm_wake = cfg.perm_wake.clone();
     let (view_dir, view_node, view_url) = (work_dir.clone(), id.node.clone(), anon_url.clone());
@@ -325,8 +327,10 @@ fn run(o: RunOpts) -> i32 {
         let tracking = track_url.map(|url| crate::presence_run::start_quiet(relay.clone(), url, view_node.clone()));
         let view = view_wake.and_then(|wake| start_view(&relay, view_dir, view_node, view_url, wake));
         let perm = perm_wake.and_then(|wake| start_perm(&relay, work_dir.clone(), wake));
+        let key = view.is_none().then(|| crate::key_bind::spawn_publish(&relay, &work_dir));
         let code = wait_for_stop_or_update(&restart).await;
         acct.abort();
+        key.iter().for_each(|k| k.abort());
         say("asn-bridge：收到停止訊號，收尾中");
         presence.abort();
         if let Some(t) = tracking {
@@ -452,7 +456,7 @@ fn connect_terminal(work_dir: &std::path::Path) {
 #[cfg(headless_term)]
 pub(crate) fn connect_terminal_with(work_dir: &std::path::Path, start: impl FnOnce(&std::path::Path)) {
     use crate::bridge::lock::BridgeLock;
-    match BridgeLock::acquire(work_dir, std::process::id(), crate::heartbeat::pid_alive) {
+    match BridgeLock::take(work_dir) {
         Ok(lock) => {
             start(work_dir);
             lock.release();
@@ -484,7 +488,7 @@ fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::Path
             return 2;
         }
     };
-    let lock = match lock::BridgeLock::acquire(&work_dir, std::process::id(), crate::heartbeat::pid_alive) {
+    let lock = match lock::BridgeLock::take(&work_dir) {
         Ok(l) => l,
         Err(lock::LockError::HeldBy(pid)) => {
             say(&format!("asn-bridge：另一個收信者（pid {pid}）已在跑，退出"));
@@ -512,13 +516,14 @@ fn run_inbox(node: &str, relay_home: &std::path::Path, work_dir: std::path::Path
         let restart = agent.restart.clone();
         let presence = spawn_presence(&relay, agent, &work_dir);
         let main = crate::rt::spawn(crate::inbox_mode::run_loop(relay.clone(), store, cfg, log.clone(), wake, shutdown.clone()));
-        // 回報這台使用中的 Claude 帳號（#2856）：桌面版額度列的帳號信箱靠它
         let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), log.clone(), work_dir.clone()));
+        let key = crate::key_bind::spawn_publish(&relay, &work_dir);
         let code = wait_for_stop_or_update(&restart).await;
         say("asn-bridge：收到停止訊號，收尾中");
         shutdown.notify_one();
         let _ = tokio::time::timeout(std::time::Duration::from_secs(3), main).await;
         acct.abort();
+        key.abort();
         presence.abort();
         if let Some(b) = bell {
             b.abort();
@@ -746,12 +751,11 @@ mod tests {
         const GUI_ONLY: &[&str] = &[
             "presence.rs", "input_consent.rs", "lib.rs", "main.rs", "rt.rs", "headless.rs", "account.rs", "ads.rs", "tray.rs", "updater.rs", "wins.rs", "shot.rs", "tts.rs", "stt.rs", "usage.rs", "cloud_invite.rs", "android.rs",
             "claude_mod.rs", "claude_accounts.rs", "codex_accounts.rs", "dialog.rs", "desktop.rs", "tests.rs", "claude_auth.rs", "web_idle.rs",
-            "relaunch.rs",
-            "fp_show.rs",
-            "guard.rs",
+            "relaunch.rs", "fp_show.rs", "guard.rs",
             "ask_local.rs",
             "webview_watch.rs",
-            "ui_scale_cmds.rs",
+            "ui_scale_cmds.rs", "fixed.rs",
+            "fit_screen.rs",
         ];
         fn walk(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
             for e in std::fs::read_dir(dir).unwrap().flatten() {
