@@ -1150,6 +1150,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     }
     let missing: string[] = [];
     if (action === "room_post") {
+      const { rpc } = deps;
       const roomId = typeof params.room === "string" ? params.room : "";
       const cid = parseClientId(params.client_id);
       if (!cid.ok) return json(400, { error: "bad_client_id" });

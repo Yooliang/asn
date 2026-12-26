@@ -22,7 +22,7 @@ const urlOf = (base, action, query) =>
 const failure = (action, status, data, log) => {
   const code = typeof data?.error === 'string' ? data.error : ''
   log('[ASN]', `網頁後台 ${action} 回 ${status} ${code}`)
-  if (status === 401) return signedOutError()
+  if (status === 401 && code) return signedOutError()
   if (status === 403 && code === 'web_forbidden') return Object.assign(new Error(FORBIDDEN_TEXT), { code: FORBIDDEN_CODE })
   if (status === 403 && code === 'web_pin') return Object.assign(new Error(PIN_TEXT.needed), { code: PIN_CODE })
   if (status === 429) return Object.assign(new Error(TOO_MANY_TEXT), { status, backendCode: code, data })
@@ -52,7 +52,7 @@ export function createBackend({ base, session, fetchFn = (...a) => globalThis.fe
     if (!res.ok) {
       let data = null
       try { data = await res.json() } catch (e) { log('[ASN]', `網頁後台 ${action} 的錯誤回應不是 JSON：${String(e?.message ?? e)}`) }
-      if (res.status === 401 && onSignedOut) onSignedOut()
+      if (res.status === 401 && typeof data?.error === 'string' && data.error && onSignedOut) onSignedOut()
       const err = failure(action, res.status, data, log)
       if (err.code === PIN_CODE && onPin) onPin(data)
       throw err

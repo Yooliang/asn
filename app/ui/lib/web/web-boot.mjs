@@ -9,6 +9,7 @@ import { createWebServices } from './web-services.mjs'
 import { createWebLogin } from './web-login.mjs'
 import { createIdleWatch } from './web-idle-watch.mjs'
 import { browserPage } from '../../shells/web-page.mjs'
+import { stopIosFocusZoom } from '../../shells/ios-viewport.mjs'
 import { cleanedChatUrl, takeChatLink } from './web-chat-link.mjs'
 import { takeOpenedOutside } from './in-app-browser.mjs'
 
@@ -23,6 +24,7 @@ setHost(host)
 idle?.start({ readMinutes: () => host.invoke('auth_web_idle_get'), lock: login.lock, opened: login.pinOpened })
 if (typeof document !== 'undefined') hooks.services = createWebServices({ backend, session: webSession, base: config.RELAY_URL, anon: config.ANON_KEY, version: config.WEB_VERSION, screen: pageScreen, emit: host.emit })
 if (typeof document !== 'undefined') {
+  stopIosFocusZoom()
   const page = browserPage()
   page.onStorage(login.storageChanged)
   page.onOnline(login.networkBack)
