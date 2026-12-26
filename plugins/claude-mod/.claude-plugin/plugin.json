@@ -1,12 +1,12 @@
 {
   "name": "asn",
-  "version": "0.4.13",
+  "version": "0.4.19",
   "description": "ASN 收發室接進 Claude 視窗：asn_send 寄信工具＋寄信旗標守門（#134 第一期）",
   "userConfig": {
     "asn_cli_path": {
       "type": "string",
       "title": "asn-cli 路徑",
-      "description": "ASN 安裝資料夾裡的 asn-cli.exe 完整路徑（ASN 設定頁「寄信指令」可複製）。優先使用。留空會自動找 %LOCALAPPDATA%\\ASN\\asn-cli.exe。",
+      "description": "asn-cli 的完整路徑（ASN 設定頁「寄信指令」可複製）。優先使用。留空會自動找。",
       "default": ""
     }
   }

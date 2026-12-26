@@ -1,13 +1,19 @@
-use super::codex_state::{is_full_access, locked_thread_ids, read_context_usage, read_name_index, read_policy, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES};
+use super::acp_worker::half_done;
+use super::codex_state::{held_since_ms, is_full_access, locked_thread_ids, read_context_usage, read_name_index, read_policy, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES};
 use super::rpc::{Rpc, SpawnOpts};
-use super::{codex_child_env, env_get, BoxFut, Engine, EngineCtx, EngineEvent};
+use super::{codex_child_env, env_get, BoxFut, Engine, EngineCtx, EngineEvent, Hold};
 use crate::bridge::roster::Window;
 use crate::nowin::NoWindow;
 use serde_json::{json, Value};
+use held::queue_paused;
+use outstanding::Out;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+
+mod held;
+mod outstanding;
 
 pub const TESTED_VERSION: &str = "0.154.0";
 pub const ENGINE_ID: &str = "codex";
@@ -16,6 +22,8 @@ const TURN_OPEN_STATUS: &str = "busy";
 const TURN_CLOSED_STATUS: &str = "idle";
 const TURN_UNREAD_STATUS: &str = "unknown";
 const MIN_MINOR: u64 = 154;
+const PAUSED_DETAIL: &str = "按過中斷，要在它的視窗送出一句話，才會繼續處理信";
+const OUTSTANDING_MAX_MS: u64 = 86_400_000;
 
 pub fn codex_home(env: &[(String, String)], home: &std::path::Path) -> PathBuf {
     env_get(env, "CODEX_HOME").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| home.join(".codex"))
@@ -132,8 +140,13 @@ async fn run_codex(bin: &CodexBin, args: &[String], env: &[(String, String)], cw
 fn turn_open(t: &Value) -> bool {
     !t.is_null() && t.get("completedAt").map(Value::is_null).unwrap_or(true) && !matches!(t.get("status").and_then(Value::as_str), Some("completed") | Some("failed"))
 }
-fn turn_status(listed: &Result<Value, String>) -> &'static str {
+fn cut_off(t: &Value, held_since: Option<u64>) -> bool {
+    let after_start = t.get("startedAt").and_then(Value::as_u64).map(|s| (s + 1) * 1000);
+    turn_open(t) && held_since.is_none_or(|held| after_start.is_some_and(|s| s <= held))
+}
+fn turn_status(listed: &Result<Value, String>, held_since: Option<u64>) -> &'static str {
     match listed.as_ref().ok().and_then(|r| r.get("data")).and_then(Value::as_array) {
+        Some(turns) if turns.first().is_some_and(|t| cut_off(t, held_since)) => TURN_CLOSED_STATUS,
         Some(turns) if turns.first().is_some_and(turn_open) => TURN_OPEN_STATUS,
         Some(_) => TURN_CLOSED_STATUS,
         None => TURN_UNREAD_STATUS,
@@ -162,7 +175,7 @@ fn reply_text_of(t: &Value) -> String {
     let pick: Vec<&Value> = if fin.is_empty() { msgs.last().copied().into_iter().collect() } else { fin };
     pick.iter().map(|i| i.get("text").and_then(Value::as_str).unwrap_or("").trim().to_string()).collect::<Vec<_>>().join("\n\n")
 }
-fn turn_failure(t: &Value) -> String {
+fn turn_failure(who: &str, t: &Value) -> String {
     let info = t.pointer("/error/codexErrorInfo");
     let key = match info {
         Some(Value::String(s)) => s.clone(),
@@ -175,13 +188,12 @@ fn turn_failure(t: &Value) -> String {
     if key == "unauthorized" {
         return "Codex 的 ChatGPT 登入失效了，請在這台電腦重新登入".into();
     }
-    if t.get("status").and_then(Value::as_str) == Some("interrupted") {
-        return "Codex 這一輪被中斷了".into();
+    if matches!(t.get("status").and_then(Value::as_str), Some("interrupted") | Some("inProgress")) {
+        return half_done(who, "這一輪被中斷了。");
     }
     let why = t.pointer("/error/message").and_then(Value::as_str).or_else(|| t.get("status").and_then(Value::as_str)).unwrap_or("原因不明");
-    format!("Codex 這一輪沒有完成：{}", why.chars().take(200).collect::<String>())
+    half_done(who, &format!("這一輪出錯：{}。", why.chars().take(200).collect::<String>()))
 }
-/// 額度重置的提示。用「約幾小時幾分後」，不依賴時區；時間已過或沒給就不提示
 fn reset_text(resets_at_secs: Option<u64>, now_secs: u64) -> String {
     match resets_at_secs.filter(|s| *s > now_secs) {
         None => String::new(),
@@ -208,13 +220,6 @@ struct CW {
     path: Option<String>,
 }
 
-struct Out {
-    thread_id: String,
-    name: String,
-    t0: u64,
-    warned: bool,
-}
-
 struct Inner {
     ctx: EngineCtx,
     bin: CodexBin,
@@ -234,11 +239,10 @@ struct Inner {
     health: Mutex<Health>,
     by_name: Mutex<HashMap<String, CW>>,
     outstanding: Mutex<HashMap<String, Out>>,
+    saved: Mutex<String>,
     polling: AtomicBool,
     reader: tokio::sync::Mutex<Option<Rpc>>,
-    /// 同一個 app-server 的另一個把手：stop() 要當下就叫停（登記要收的群組），不能等 `reader` 的鎖
     live: Mutex<Option<Rpc>>,
-    /// 排進 Codex 佇列一次一封、依收到的順序（對方視窗會照順序處理）：deliver 只把信放進這個通道，由 start 啟動的單一任務處理
     queue_tx: Mutex<Option<tokio::sync::mpsc::UnboundedSender<(String, String, String)>>>,
     warned: Mutex<HashSet<String>>,
     stopped: AtomicBool,
@@ -258,10 +262,10 @@ impl CodexEngine {
             home: codex_home(&env, &ctx.home),
             poll_ms: num(&env, "ASN_CODEX_POLL_MS", 2000),
             health_ttl_ms: num(&env, "ASN_CODEX_HEALTH_TTL_MS", 30_000),
-            outstanding_max_ms: num(&env, "ASN_CODEX_OUTSTANDING_MAX_MS", 3_600_000),
+            outstanding_max_ms: num(&env, "ASN_CODEX_OUTSTANDING_MAX_MS", OUTSTANDING_MAX_MS),
             drain_warn_ms: num(&env, "ASN_CODEX_DRAIN_WARN_MS", 180_000),
-            max_mail_chars: num(&env, "ASN_CODEX_MAX_MAIL_CHARS", 12_000) as usize, // codex queue 只能走命令列參數，Windows 命令列上限約 32k 個字元
-            exists_only: flag("ASN_CODEX_LOCK_MODE").as_deref() == Some("exists") || !cfg!(windows),
+            max_mail_chars: num(&env, "ASN_CODEX_MAX_MAIL_CHARS", 12_000) as usize,
+            exists_only: flag("ASN_CODEX_LOCK_MODE").as_deref() == Some("exists"),
             allow_full_access: flag("ASN_CODEX_ALLOW_FULL_ACCESS").as_deref() == Some("1"),
             reply_note: flag("ASN_CODEX_REPLY_NOTE").as_deref() != Some("0"),
             skip_version: flag("ASN_CODEX_SKIP_VERSION_CHECK").as_deref() == Some("1"),
@@ -270,6 +274,7 @@ impl CodexEngine {
             health: Mutex::new(Health { ok: true, ..Default::default() }),
             by_name: Mutex::new(HashMap::new()),
             outstanding: Mutex::new(HashMap::new()),
+            saved: Mutex::new(String::new()),
             polling: AtomicBool::new(false),
             reader: tokio::sync::Mutex::new(None),
             live: Mutex::new(None),
@@ -453,6 +458,7 @@ impl Inner {
             if let Err(e) = &listed {
                 self.once(&format!("turns-{id}"), format!("讀不到 Codex thread {}… 的 turn，名單標狀態不明：{e}", id.chars().take(8).collect::<String>()));
             }
+            let paused = listed.as_ref().ok().and_then(|r| r.pointer("/data/0")).is_some_and(queue_paused);
             let (context_pct, context_used, context_limit) = match th.get("path").and_then(Value::as_str).and_then(|p| read_context_usage(std::path::Path::new(p), ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES)) {
                 Some((pct, used, limit)) => (Some(pct), Some(used), Some(limit)),
                 None => (None, None, None),
@@ -462,7 +468,7 @@ impl Inner {
             wins.push((
                 Window {
                     name: name.clone(),
-                    status: Some(turn_status(&listed).into()),
+                    status: Some(turn_status(&listed, held_since_ms(&self.home, id, self.exists_only)).into()),
                     cwd: cwd.clone(),
                     pid: 0,
                     updated_at: updated,
@@ -471,7 +477,7 @@ impl Inner {
                     engine_label: None,
                     no_fallback: false,
                     cwd_label_override: Some(cwd_label(&cwd)),
-                    detail: None,
+                    detail: paused.then(|| PAUSED_DETAIL.to_string()),
                     context_pct, context_used, context_limit,
                     mod_loaded: false,
                     model: None,
@@ -556,9 +562,9 @@ impl Inner {
         if let Err(e) = run_codex(&self.bin, &args, &self.cenv, &self.ctx.work_dir, 30_000).await {
             return self.fail(&id, format!("排進 Codex 佇列失敗：{}", e.chars().take(200).collect::<String>()));
         }
-        // 先回 SENT（橋才會把狀態改成等待回覆），再開始看回覆
         let _ = self.ctx.events.send(EngineEvent::Sent(id.clone()));
-        self.outstanding.lock().unwrap().insert(id, Out { thread_id: w.thread_id, name: to, t0: now_ms(), warned: false });
+        self.outstanding.lock().unwrap().insert(id, Out { thread_id: w.thread_id, name: to, t0: now_ms(), ..Out::default() });
+        self.save_outstanding();
         self.start_polling();
     }
 
@@ -590,6 +596,7 @@ impl Inner {
                     continue;
                 }
             };
+            let held_since = held_since_ms(&self.home, &thread_id, self.exists_only);
             for id in ids {
                 let name = match self.outstanding.lock().unwrap().get(&id) {
                     Some(o) => o.name.clone(),
@@ -598,6 +605,11 @@ impl Inner {
                 let Some(t) = turns.iter().find(|x| has_mark(&user_text_of(x), &id)) else {
                     let mut g = self.outstanding.lock().unwrap();
                     if let Some(o) = g.get_mut(&id) {
+                        if let Some(hold) = o.hold(turns.first(), held_since, now, self.drain_warn_ms) {
+                            if self.ctx.events.send(EngineEvent::Held(id.clone(), hold)).is_err() {
+                                self.ctx.log(format!("codex 信停在佇列的說明送不出去 id={id}"));
+                            }
+                        }
                         if !o.warned && now.saturating_sub(o.t0) > self.drain_warn_ms {
                             o.warned = true;
                             self.ctx.log(format!("codex 佇列的信還沒被處理 id={id} -> {}（{}s；視窗忙碌中或卡在核准提示？）", o.name, now.saturating_sub(o.t0) / 1000));
@@ -605,12 +617,13 @@ impl Inner {
                     }
                     continue;
                 };
-                if turn_open(t) {
+                let cut = cut_off(t, held_since);
+                if turn_open(t) && !cut {
                     continue;
                 }
                 self.outstanding.lock().unwrap().remove(&id);
-                if matches!(t.get("status").and_then(Value::as_str), Some("failed") | Some("interrupted")) {
-                    self.fail(&id, turn_failure(t));
+                if cut || matches!(t.get("status").and_then(Value::as_str), Some("failed") | Some("interrupted")) {
+                    self.fail(&id, turn_failure(&name, t));
                     continue;
                 }
                 let text = reply_text_of(t);
@@ -635,6 +648,7 @@ impl Inner {
                     break;
                 }
                 me.poll_tick().await;
+                me.save_outstanding();
                 if !me.polling.load(Ordering::SeqCst) {
                     break;
                 }
@@ -653,6 +667,7 @@ impl Engine for CodexEngine {
         let i = self.i.clone();
         crate::rt::spawn(async move {
             i.ensure_probed().await;
+            i.restore_outstanding();
             while let Some((id, to, text)) = rx.recv().await {
                 if i.stopped.load(Ordering::SeqCst) {
                     break;
@@ -716,10 +731,10 @@ mod tests {
         assert!(!turn_open(&t));
         assert!(turn_open(&json!({"status":"inProgress","completedAt":null})));
         assert!(turn_open(&json!({"status":"interrupted"})), "被外部讀到的進行中 turn：completedAt 沒有就算進行中");
-        assert!(turn_failure(&json!({"status":"failed","error":{"codexErrorInfo":"usageLimitExceeded"}})).contains("額度"));
-        assert!(turn_failure(&json!({"status":"failed","error":{"codexErrorInfo":{"unauthorized":{}}}})).contains("登入失效"));
-        assert!(turn_failure(&json!({"status":"interrupted"})).contains("中斷"));
-        assert!(turn_failure(&json!({"status":"failed","error":{"message":"boom"}})).contains("boom"));
+        assert!(turn_failure("甲", &json!({"status":"failed","error":{"codexErrorInfo":"usageLimitExceeded"}})).contains("額度"));
+        assert!(turn_failure("甲", &json!({"status":"failed","error":{"codexErrorInfo":{"unauthorized":{}}}})).contains("登入失效"));
+        assert!(turn_failure("甲", &json!({"status":"interrupted"})).starts_with("甲 收到了，但沒有做完：這一輪被中斷了。"));
+        assert!(turn_failure("甲", &json!({"status":"failed","error":{"message":"boom"}})).contains("boom"));
     }
 
     #[test]
@@ -742,19 +757,27 @@ mod tests {
     fn turns_list_讀不到或格式不對是狀態不明_明確沒有進行中才算閒置_4488() {
         let open = json!({ "data": [{ "id": "t", "status": "inProgress", "completedAt": null }] });
         let done = json!({ "data": [{ "id": "t", "status": "completed", "completedAt": 9 }] });
-        assert_eq!(turn_status(&Ok(open)), "busy");
-        assert_eq!(turn_status(&Ok(done)), "idle");
-        assert_eq!(turn_status(&Ok(json!({ "data": [] }))), "idle");
-        assert_eq!(turn_status(&Err("no rollout found".into())), "unknown");
-        assert_eq!(turn_status(&Ok(json!({}))), "unknown");
-        assert_eq!(turn_status(&Ok(json!({ "data": null }))), "unknown");
+        assert_eq!(turn_status(&Ok(open), Some(0)), "busy");
+        assert_eq!(turn_status(&Ok(done), Some(0)), "idle");
+        assert_eq!(turn_status(&Ok(json!({ "data": [] })), Some(0)), "idle");
+        assert_eq!(turn_status(&Err("no rollout found".into()), Some(0)), "unknown");
+        assert_eq!(turn_status(&Ok(json!({})), Some(0)), "unknown");
+        assert_eq!(turn_status(&Ok(json!({ "data": null })), Some(0)), "unknown");
     }
 
     #[test]
-    fn 名單來源只有_codex_帶_4488() {
-        assert_eq!(super::super::state_source_of(ENGINE_ID), Some("codex-app-server"));
-        for other in ["claude", "acp", "pi", "agy", "asn", ""] {
-            assert_eq!(super::super::state_source_of(other), None, "{other}");
+    fn 名單來源_codex_帶_codex_app_server_claude_以外的其他引擎不帶_4488() {
+        let of = |engine: &str, mod_loaded: bool| {
+            let mut w = crate::bridge::roster::Window::claude("x", None, "", 0, 0, None);
+            w.engine = engine.into();
+            w.mod_loaded = mod_loaded;
+            super::super::state_source_of(&w)
+        };
+        assert_eq!(of(ENGINE_ID, false), Some("codex-app-server"));
+        assert_eq!(of(ENGINE_ID, true), Some("codex-app-server"));
+        for other in ["acp", "pi", "agy", "asn", ""] {
+            assert_eq!(of(other, false), None, "{other}");
+            assert_eq!(of(other, true), None, "{other}");
         }
     }
 

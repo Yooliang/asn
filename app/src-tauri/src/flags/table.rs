@@ -79,7 +79,7 @@ pub static FLAGS: &[Flag] = &[
     prod("ASN_CODEX_BIN", old!("CODEX_BIN"), "找 PATH 上的 codex", "指定 codex 執行檔", &["bridge/engines/codex.rs"], LOGIC),
     prod("ASN_CODEX_POLL_MS", old!("CODEX_POLL_MS"), "2000", "Codex 輪詢（毫秒）", &["bridge/engines/codex.rs"], NO_ENGINE),
     prod("ASN_CODEX_HEALTH_TTL_MS", old!("CODEX_HEALTH_TTL_MS"), "30000", "健康檢查快取（毫秒）", &["bridge/engines/codex.rs"], NO_ENGINE),
-    prod("ASN_CODEX_OUTSTANDING_MAX_MS", old!("CODEX_OUTSTANDING_MAX_MS"), "3600000", "未回覆上限（毫秒）", &["bridge/engines/codex.rs"], NO_ENGINE),
+    prod("ASN_CODEX_OUTSTANDING_MAX_MS", old!("CODEX_OUTSTANDING_MAX_MS"), "86400000", "未回覆上限（毫秒）", &["bridge/engines/codex.rs"], NO_ENGINE),
     prod("ASN_CODEX_DRAIN_WARN_MS", old!("CODEX_DRAIN_WARN_MS"), "180000", "排空警告（毫秒）", &["bridge/engines/codex.rs"], NO_ENGINE),
     prod("ASN_CODEX_MAX_MAIL_CHARS", old!("CODEX_MAX_MAIL_CHARS"), "12000", "單封信字數上限（Windows 命令列限制）", &["bridge/engines/codex.rs"], NO_ENGINE),
     prod("ASN_CODEX_LOCK_MODE", old!("CODEX_LOCK_MODE"), "Windows 預設非 exists；其他平台 exists", "鎖模式", &["bridge/engines/codex.rs"], NO_ENGINE),

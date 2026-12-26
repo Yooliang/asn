@@ -53,7 +53,7 @@ export function packFacts(node) {
   const all = node.files.totalCount > files.length ? [...files, UNKNOWN_FILE] : files;
   const members = node.commits.nodes
     .map(({ commit }) => memberOf({ message: commit.message, parents: commit.parents.nodes.map((p) => ({ sha: p.oid })) }))
-    .filter(Boolean)
+    .filter((m) => m && !m.sync)
     .map(({ n, title }) => ({ n, title }));
   return { n: node.number, counts: packCounts({ files: all }), prs: members };
 }

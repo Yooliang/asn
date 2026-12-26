@@ -1,7 +1,6 @@
 import { expect, test } from 'claude-code/testing'
-import { safeToolName, buildStatus, createStatus, cronDetail, finalState, HEARTBEAT_BUSY_MS, HEARTBEAT_MS, MAX_TASKS, questionDetail, statusPath, taskDetail, taskEntries, taskList, agentRun, agentsWithin, AGENT_LIST_MS } from './status'
+import { effortOf, effortSaid, safeToolName, buildStatus, createStatus, cronDetail, finalState, HEARTBEAT_BUSY_MS, HEARTBEAT_MS, MAX_TASKS, questionDetail, statusPath, taskDetail, taskEntries, taskList, agentRun, agentsWithin, AGENT_LIST_MS } from './status'
 
-// 假引擎：env.get 給家目錄、fs.read 給 plugin.json、fs.write 收進 writes（可設成失敗）
 type StatusDoc0 = { waitingTool?: string; detail?: string }
 const SID = 'sess-1'
 const PATH = 'C:/Users/u/.asn/status/sess-1.json'
@@ -560,4 +559,45 @@ test('#5233 區段結果寫進狀態檔，之後的寫檔照舊保留，說明�
   expect(writes.at(-1)?.segment?.ok).toBe(false)
   await st.setSegment(io as never, { ok: true, detail: '區段已寄出' })
   expect(writes.at(-1)?.segment).toEqual({ ok: true, detail: '區段已寄出', at: 1234 })
+})
+
+test('#6993 思考強度：只認五檔；/effort 的回覆要明講換成哪一檔才記', () => {
+  expect(effortOf('xhigh')).toBe('xhigh')
+  for (const bad of ['ultra', 'High', '', 3, undefined]) expect(effortOf(bad)).toBeUndefined()
+  expect(effortSaid('Set effort level to max (this session only)')).toBe('max')
+  for (const bad of ['Current effort level: high', 'Set effort level to ultra', '', undefined]) expect(effortSaid(bad)).toBeUndefined()
+})
+
+test('#6993 思考強度寫進狀態檔：沒變不重寫，換了模型就先不寫', async () => {
+  const writes: { effort?: string; detail: string }[] = []
+  const now = { model: 'claude-opus-5-5' }
+  const io = { home: async () => 'C:/Users/u', read: async () => '{"version":"1"}', write: async (_p: string, d: string) => void writes.push(JSON.parse(d)), sid: async () => SID, root: 'R', log: () => {}, model: async () => now.model }
+  const st = createStatus()
+  await st.write(io, 'idle', '閒著')
+  expect(writes.at(-1)?.effort).toBeUndefined()
+  await st.setEffort(io, 'high')
+  expect(writes.at(-1)).toMatchObject({ effort: 'high', detail: '閒著' })
+  await st.setEffort(io, 'high')
+  await st.setEffort(io, undefined)
+  expect(writes.length).toBe(2)
+  now.model = 'claude-haiku-5-5'
+  await st.write(io, 'idle', '')
+  expect(writes.at(-1)?.effort).toBeUndefined()
+  await st.setEffort(io, 'low')
+  expect(writes.at(-1)?.effort).toBe('low')
+})
+
+test('#6993 一輪結束與 /effort 執行完都會更新思考強度', async ($, on) => {
+  const r = await rig($, on)
+  on('session.model', () => ({ value: 'claude-opus-5-5' }) as never)
+  on('command.run', () => ({ text: 'Set effort level to low (this session only)' }) as never)
+  const effort = () => (r.last() as { effort?: string } | undefined)?.effort
+  await start($)
+  await $.turn.start({ text: 'hi', turnId: 't1' })
+  await $.classic.Stop({ stop_hook_active: false, background_tasks: [], session_crons: [], effort: { level: 'high' } } as never)
+  await r.flush()
+  expect(effort()).toBe('high')
+  await $.command.run({ command: 'effort', args: 'low' } as never)
+  await r.flush()
+  expect(effort()).toBe('low')
 })

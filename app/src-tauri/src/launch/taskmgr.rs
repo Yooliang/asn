@@ -112,9 +112,9 @@ pub(crate) fn term_of(os: &dyn Os, table: &[Proc], pid: u32) -> &'static str {
     TERM_NATIVE
 }
 
-/// 認得但目前沒在跑的名字（折疊區用）
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub(crate) struct KnownRow {
+    pub partner_id: Option<crate::partner::id::PartnerId>,
     pub name: String,
     pub engine: String,
     pub cwd: String,
@@ -370,8 +370,8 @@ pub(crate) fn build(os: &dyn Os, src: &Sources) -> Snapshot {
     let known = src
         .known
         .iter()
-        .filter(|k| !k.name.is_empty() && !running.contains(k.name.as_str()))
-        .map(|k| KnownRow { name: k.name.clone(), engine: k.engine.clone(), cwd: k.facts.cwd.clone() })
+        .filter(|k| !k.name.is_empty() && (k.id.is_some() || !running.contains(k.name.as_str())))
+        .map(|k| KnownRow { partner_id: k.id.clone(), name: k.name.clone(), engine: k.engine.clone(), cwd: k.facts.cwd.clone() })
         .take(ROWS_MAX)
         .collect();
     Snapshot { rows, known, now_ms: src.now_ms }
@@ -461,7 +461,7 @@ pub(crate) fn collect(work_dir: &std::path::Path, data_dir: &std::path::Path, no
 }
 
 #[cfg(test)]
-mod tests;
+mod tests; #[cfg(test)] mod known_7765_tests;
 #[cfg(test)]
 mod process_tests;
 #[cfg(test)]

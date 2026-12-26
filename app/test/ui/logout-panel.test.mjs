@@ -93,3 +93,18 @@ test('沒登入、也沒有訊息：整塊登出區都不出現（沒有登出�
     assert.ok(logoutBtn(m) === null, '沒有登出鈕')
   }, { in: false })
 })
+
+test('#7745 登出後在同一頁再登入：「已登出，正在回到登入畫面…」收起來，登出鈕還在', async () => {
+  calls.length = 0; release = null; signedIn = true
+  let live
+  const m = mountComponent(LogoutPanel, Vue => (live = Vue.reactive({ account: true })))
+  try {
+    await m.trigger(await waitFor(() => logoutBtn(m)), 'click')
+    await m.trigger(m.findByText(LOGOUT_ONLY_LABEL, 'button', m.find('[role=alertdialog]')), 'click')
+    signedIn = false; release(null); live.account = false
+    await waitFor(() => m.container.textContent.includes(LOGOUT_DONE_TEXT) && logoutBtn(m) === null, { what: '登出後只留說明' })
+    signedIn = true; live.account = true
+    await waitFor(() => logoutBtn(m), { what: '再登入後登出鈕回來' })
+    assert.equal(m.container.textContent.includes(LOGOUT_DONE_TEXT), false)
+  } finally { release?.(null); m.unmount() }
+})

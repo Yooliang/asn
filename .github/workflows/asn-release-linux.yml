@@ -111,7 +111,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # apt 套件：只還原 .deb 快取、不儲存（快取由 main 上的 CI 更新；這裡不寫快取）
       - name: 算 apt 快取 key
         id: aptkey
         working-directory: ${{ github.workspace }}
@@ -121,10 +120,10 @@ jobs:
 
       - name: 還原 apt 套件快取
         id: aptcache
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ${{ runner.temp }}/apt-cache
-          key: apt-cache-${{ runner.os }}-${{ hashFiles('ci/apt-build-packages.txt', 'ci/apt-install.sh') }}-${{ steps.aptkey.outputs.week }}
+          key: apt-cache-${{ runner.os }}-${{ runner.environment }}-${{ hashFiles('ci/apt-build-packages.txt', 'ci/apt-install.sh') }}-${{ steps.aptkey.outputs.week }}
 
       - name: 安裝系統依賴
         id: aptinstall
@@ -137,7 +136,14 @@ jobs:
           mapfile -t pkgs < <(grep -vE '^\s*(#|$)' "$GITHUB_WORKSPACE/ci/apt-build-packages.txt")
           bash "$GITHUB_WORKSPACE/ci/apt-install.sh" "${pkgs[@]}"
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - name: 儲存 apt 套件快取
+        if: steps.aptinstall.outcome == 'success' && steps.aptcache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/apt-cache
+          key: ${{ steps.aptcache.outputs.cache-primary-key }}
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
           cache: npm
@@ -191,6 +197,9 @@ jobs:
         run: |
           set -euo pipefail
           bash "$GITHUB_WORKSPACE/ci/retry-external.sh" "建置 deb 與 AppImage" --before 'rm -rf "$GITHUB_WORKSPACE/app/src-tauri/target/release/bundle/appimage" "$HOME/.cache/tauri"' -- npm run build
+
+      - name: 檢查 AppImage 帶齊要用的檔
+        run: bash "$GITHUB_WORKSPACE/ci/check-appimage.sh" src-tauri/target/release/bundle/appimage/ASN.AppDir
 
       - name: 需要成品的測試（端到端）
         timeout-minutes: 15
@@ -259,9 +268,9 @@ jobs:
         with:
           node-version: '22'
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # 2026-10-16 的 toolchain: stable commit（當時 stable 分支頂端，分支之後已前進）；版本由 toolchain: stable 指定
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
         with:
-          toolchain: stable
+          toolchain: 1.100.1
 
       - name: 安裝交叉編譯工具
         timeout-minutes: 15
@@ -584,6 +593,7 @@ jobs:
           NEEDS_JSON: ${{ toJSON(needs) }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           GUARD_STEP: ${{ needs.guard.outputs.failed_step }}
+          ASN_CI_PUBLISH: ${{ vars.ASN_CI_PUBLISH == 'true' }}
         run: |
           set -euo pipefail
           node release/notify_run.mjs --out "$RUNNER_TEMP/notify.md"

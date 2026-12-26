@@ -39,7 +39,10 @@ pub async fn update_check(app: AppHandle, st: State<'_, App>, pending: State<'_,
         return Ok(None);
     }
     let updater = app.updater().map_err(|e| format!("無法檢查更新：{e}"))?;
-    let found = updater.check().await.map_err(|e| format!("檢查更新失敗：{e}"))?;
+    let (found, note) = crate::site_releases::update_feed::settle_check(updater.check().await.map_err(check_miss))?;
+    if let Some(n) = note {
+        elog!("[ASN] 更新：{n}");
+    }
     let info = found.as_ref().map(|u| UpdateInfo { version: u.version.clone(), notes: clean_notes(u.body.as_deref()) });
     *pending.update.lock().unwrap() = found;
     Ok(info)
@@ -128,22 +131,47 @@ async fn run_install(app: &AppHandle, update: &Update) -> Result<(), String> {
         )
         .await
         .map_err(|e| format!("下載或驗簽失敗：{e}"))?;
-    // 安裝程式一啟動就會結束本程式：先清掉心跳檔
+    let was_running = app.state::<crate::bridge::Manager>().drain_for_relaunch(crate::relaunch::DRAIN_TIMEOUT).await;
     crate::cleanup(app);
     if let Err(e) = update.install(bytes) {
-        // 安裝程式沒起來、ASN 還活著：撤回 cleanup 留的「正常結束」記號，不然之後真的當掉守護不會重開（todo-next-191 B1）
         #[cfg(desktop)]
         if let Some(gd) = crate::guard::guard_dir() {
             crate::guard::note_still_running(&gd, std::process::id(), crate::heartbeat::now_ms());
+        }
+        app.state::<crate::bridge::Manager>().resume_after_failed_relaunch(was_running);
+        if let Some(r) = &app.state::<App>().relay {
+            r.resume_presence();
         }
         return Err(format!("安裝失敗：{e}"));
     }
     Ok(())
 }
 
+fn check_miss(e: tauri_plugin_updater::Error) -> crate::site_releases::update_feed::CheckMiss {
+    use crate::site_releases::update_feed::CheckMiss;
+    use tauri_plugin_updater::Error;
+    match e {
+        Error::TargetNotFound(t) => CheckMiss::NoPlatform(vec![t]),
+        Error::TargetsNotFound(ts) => CheckMiss::NoPlatform(ts),
+        e => CheckMiss::Failed(e.to_string()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn 安裝沒成功_收發室和在線回報都接回來() {
+        let src = crate::settings::src_scan::prod_source(include_str!("updater.rs"));
+        let run = src.split("async fn run_install").nth(1).unwrap();
+        let (drain, cleanup, install) = (run.find("drain_for_relaunch(").unwrap(), run.find("crate::cleanup(app)").unwrap(), run.find("update.install(").unwrap());
+        assert!(drain < cleanup && cleanup < install, "先記下收發室有沒有在跑，再收尾");
+        let failed = run[install..].split("return Err").next().unwrap();
+        for step in ["resume_after_failed_relaunch(was_running)", "resume_presence()"] {
+            assert!(failed.contains(step), "少了 {step}");
+        }
+    }
 
     #[test]
     fn 更新說明_沒有就空字串_太長截斷() {
@@ -162,6 +190,18 @@ mod tests {
         let src = include_str!("updater.rs");
         assert!(src.contains("install_from(app, st, pending, Trigger::Local)"));
         assert!(src.contains("Trigger::Remote).await"));
+    }
+
+    #[test]
+    fn 外掛說找不到這個系統的檔_算沒有新版_其他錯誤照舊失敗_8017() {
+        use crate::site_releases::update_feed::settle_check;
+        use tauri_plugin_updater::Error;
+        let r = settle_check::<()>(Err(check_miss(Error::TargetsNotFound(vec!["linux-x86_64".into()]))));
+        assert_eq!(r, Ok((None, Some("官網最新版沒有這個系統的檔（linux-x86_64），當作已是最新版".to_string()))));
+        let one = settle_check::<()>(Err(check_miss(Error::TargetNotFound("windows-x86_64".into()))));
+        assert_eq!(one.unwrap().0, None);
+        let other = settle_check::<()>(Err(check_miss(Error::ReleaseNotFound)));
+        assert_eq!(other, Err("檢查更新失敗：Could not fetch a valid release JSON from the remote".to_string()));
     }
 
     #[test]

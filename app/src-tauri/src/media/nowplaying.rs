@@ -50,7 +50,11 @@ pub fn format_track(t: &Track) -> Option<String> {
     }
 }
 
-/// 要送出去的個人訊息：有歌就「♪ 正在聽：歌名 - 歌手」，沒有就用使用者自己打的個人訊息
+#[cfg(any(windows, test))]
+fn first_shown<E>(sessions: impl Iterator<Item = Result<Option<Track>, E>>) -> Option<Track> {
+    sessions.filter_map(|s| s.ok().flatten()).find(|t| format_track(t).is_some())
+}
+
 pub fn compose_psm(own_psm: &str, now: &str) -> String {
     if now.is_empty() {
         own_psm.to_string()
@@ -103,7 +107,7 @@ impl NowPlaying {
 
 #[cfg(windows)]
 pub mod sys {
-    use super::{MediaSource, Track};
+    use super::{first_shown, MediaSource, Track};
     use windows::Media::Control::{GlobalSystemMediaTransportControlsSessionManager as Mgr, GlobalSystemMediaTransportControlsSessionPlaybackStatus as St};
     use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
 
@@ -119,14 +123,13 @@ pub mod sys {
         }
         fn read() -> windows::core::Result<Option<Track>> {
             let mgr = Mgr::RequestAsync()?.join()?;
-            for s in mgr.GetSessions()? {
+            Ok(first_shown(mgr.GetSessions()?.into_iter().map(|s| -> windows::core::Result<Option<Track>> {
                 if s.GetPlaybackInfo()?.PlaybackStatus()? != St::Playing {
-                    continue;
+                    return Ok(None);
                 }
                 let p = s.TryGetMediaPropertiesAsync()?.join()?;
-                return Ok(Some(Track { title: p.Title()?.to_string(), artist: p.Artist()?.to_string() }));
-            }
-            Ok(None)
+                Ok(Some(Track { title: p.Title()?.to_string(), artist: p.Artist()?.to_string() }))
+            })))
         }
     }
 
@@ -204,6 +207,14 @@ mod tests {
         assert_eq!(format_track(&Track { title: "  ".into(), artist: "某人".into() }), None);
         // Track 只有兩個欄位：專輯圖、應用程式、進度根本進不來
         let Track { title: _, artist: _ } = Track { title: String::new(), artist: String::new() };
+    }
+
+    #[test]
+    fn 好幾個播放器_沒有歌名的和讀不到的跳過() {
+        let t = |title: &str| Track { title: title.into(), artist: "手".into() };
+        let all = vec![Err("讀不到"), Ok(None), Ok(Some(t("  "))), Ok(Some(t("夜曲"))), Ok(Some(t("第二首")))];
+        assert_eq!(first_shown(all.into_iter()), Some(t("夜曲")));
+        assert_eq!(first_shown(vec![Ok::<_, ()>(Some(t("")))].into_iter()), None);
     }
 
     #[test]

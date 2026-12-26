@@ -9,12 +9,14 @@
 mod attach_cmd;
 mod avatar_cmd;
 mod inbox_cmd;
-mod caller;
+pub mod note;
+pub(crate) mod caller;
 mod quota_cmd;
 mod claude_usage_cmd;
 mod gemini_quota_cmd;
 pub(crate) mod env;
 mod forward_gate_cmd;
+mod photo;
 mod recv;
 mod card;
 mod card_request;
@@ -23,6 +25,8 @@ mod room;
 mod secret;
 mod send;
 mod site_cmd;
+mod text_in;
+mod unsure;
 mod upload;
 mod usage_cmd;
 mod who;
@@ -31,9 +35,11 @@ pub(crate) mod testsupport;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use caller::http_status;
 pub use caller::process_table;
 pub use recv::iso;
 pub use env::{Env, ProcTable};
+pub use text_in::args_text;
 
 use std::io::{Read, Write};
 
@@ -76,7 +82,7 @@ pub fn is_subcommand(args: &[String]) -> bool {
 
 const TOP_USAGE: &str = "用法：
   asn send   --to <成員代號 | 節點/視窗名> --body \"<內文>\" (--reply | --no-reply) [--reply-to <信件id>] [--file <路徑> ...]
-  asn send   --room <群組id> --body \"<內文>\"
+  asn send   --room <群組id|群組名> --body \"<內文>\"
   asn send   --whoami
   asn who    [名字片段] [--json]   （列出所有夥伴的完整收件位址「節點/視窗名」；不確定 --to 怎麼寫先查這個）
   asn recv   --once | --watch | --peek [--count-only]
@@ -190,17 +196,19 @@ fn attach_parent_console() {
 #[cfg(not(windows))]
 fn attach_parent_console() {}
 
-// ---- 給橋與設定頁用的「怎麼呼叫我」---------------------------------------------------------------------
-
-/// 命令列執行檔的位置：和目前執行檔同一個資料夾的 asn-cli(.exe)；沒有就退回目前執行檔自己（它也認得子命令）
 pub fn cli_exe() -> Option<std::path::PathBuf> {
-    let me = std::env::current_exe().ok()?;
-    let name = if cfg!(windows) { "asn-cli.exe" } else { "asn-cli" };
-    let sibling = me.parent()?.join(name);
-    Some(if sibling.is_file() { sibling } else { me })
+    cli_beside(&std::env::current_exe().ok()?)
 }
 
-/// 路徑寫進指令：反斜線換成斜線（bash 不會吃掉、PowerShell 與 cmd 也能執行）；含空白或 shell 符號才加雙引號
+fn cli_beside(me: &std::path::Path) -> Option<std::path::PathBuf> {
+    let sibling = me.parent()?.join(if cfg!(windows) { "asn-cli.exe" } else { "asn-cli" });
+    if sibling.is_file() {
+        return Some(sibling);
+    }
+    let headless = me.file_stem().is_some_and(|s| s == "asn-bridge");
+    (!headless).then(|| me.to_path_buf())
+}
+
 pub fn command_path(p: &std::path::Path) -> String {
     let s = p.display().to_string().replace('\\', "/");
     let s = s.strip_prefix("//?/").unwrap_or(&s).to_string();
