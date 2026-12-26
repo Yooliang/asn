@@ -283,12 +283,12 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     const accounts = createAccountsUi({
       invoke, transport: accountSwitchApi, reactive,
       devices: () => launchDeviceRowsList.value.filter(d => d.key !== info.node && asnMap.value[d.key]),
-      remoteRun: isPhone ? acctRowRun(mobileAccountApi) : null,
+      remoteRun: isPhone || isWeb ? acctRowRun(mobileAccountApi) : null,
       nodeLabel: n => launchDeviceRowsList.value.find(d => d.key === n)?.label ?? n,
       local: caps.hostAgents,
       rosterOn: caps.accountRoster,
       selfNode: () => info.node,
-      ...(isPhone ? { api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS), switchVendors: ['claude'] } : {}),
+      ...(isPhone || isWeb ? { api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS), switchVendors: ['claude'] } : {}),
     })
     watch(() => accounts.state.mod, m => stateLog.claudeMod(m), { deep: true })
     const acctReady = ref(false)
