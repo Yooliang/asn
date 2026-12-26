@@ -10,7 +10,7 @@ import { effectiveLook, initSkin, normalizeSkin } from '../../lib/settings/skin.
 import { plain } from '../../lib/chat/text.mjs'
 import { draftKeyOf, draftsOf } from '../../lib/chat/draft-store.mjs'
 import { followWindowDraft } from '../../lib/chat/window-drafts.mjs'
-import { goneText } from '../../lib/chat/gone-text.mjs'
+import { createHeldLog, goneText, holdRoom } from '../../lib/chat/gone-text.mjs'
 import { nickWithDevice } from '../../lib/roster/twin-device.mjs'
 import { memberFriendId } from '../../lib/rooms/groups.mjs'
 import { createMic } from '../../lib/voice/mic.mjs'
@@ -47,7 +47,7 @@ const app = createApp({
   setup() {
     const snap = ref(null), log = ref([])
     const f = computed(() => snap.value?.friends.find(x => x.id === id) ?? null)
-    const gone = computed(() => goneText(id, snap.value !== null, snap.value?.signedIn))
+    const gone = computed(() => goneText(id, snap.value !== null, snap.value?.signedIn, snap.value?.roomsRead))
     const roster = computed(() => snap.value?.friends ?? [])
     if (id.startsWith('pending:')) watch(f, (now, was) => {
       if (now || !was) return
@@ -65,11 +65,11 @@ const app = createApp({
     const meAv = computed(() => selfAvatarSrc({ selfNode: snap.value?.selfNode ?? '', windowName: snap.value?.windowName ?? '', avatars: avatars.value }))
     const eventHub = createWindowHub()   // 終端畫面與語音共用同一座事件中心（#2038 PR-6）；tauri.mjs 與 initFrame 各自另有一座，只訂不相干的事件
     const voice = createVoiceUi({ invoke, hub: eventHub, createMic, createAudio: browserAudio, reactive })   // 念出訊息＋語音輸入（金鑰與辨識都在 Rust 端）
-    // 視窗之間的事件（名單視窗的樞紐送來）：同一座事件中心，視窗關閉時一起消失，不單獨退訂
     eventHub.subscribe('asn:avatars', a => { avatars.value = a ?? {} })
     eventHub.subscribe('asn:avatar-style', syncAvatarStyle)
-    eventHub.subscribe('asn:state', s => { snap.value = s })
-    eventHub.subscribe('asn:log', p => { if (p.id === id) log.value = p.log })
+    eventHub.subscribe('asn:state', s => { snap.value = holdRoom(id, s, snap.value) })
+    const heldLog = createHeldLog()
+    eventHub.subscribe('asn:log', p => { if (p.id === id) log.value = heldLog(p) })
     followWindowDraft({ hub: eventHub, emit, drafts: draftsOf(app), key: () => draftKeyOf(f.value), watch })
     const cards = ref([])
     const roomUnread = ref('')
