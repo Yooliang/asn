@@ -25,7 +25,7 @@ export const AsnWebSessions = {
         <asn-button class="ws-all" state="danger" :disabled="Boolean(state.busy) || !rows.length || state.ask === ALL_KEY" @click="flow.ask(ALL_KEY)">{{ T.logoutAll }}</asn-button>
       </asn-actions>
     </div>
-    <asn-confirm v-if="state.ask === ALL_KEY" danger :text="T.askAll" :yes="T.logoutAll" :no="NO" :busy="state.busy === ALL_KEY" @yes="flow.logoutAll()" @no="flow.cancel()"></asn-confirm>
+    <asn-confirm v-if="state.ask === ALL_KEY" danger :text="T.askAll(rows.some(r => r.current))" :yes="T.logoutAll" :no="NO" :busy="state.busy === ALL_KEY" @yes="flow.logoutAll()" @no="flow.cancel()"></asn-confirm>
     <slot name="idle"></slot>
     <asn-status v-if="loading && !state.raw" kind="busy"></asn-status>
     <asn-status v-if="state.error" kind="fail" :text="state.error"></asn-status>

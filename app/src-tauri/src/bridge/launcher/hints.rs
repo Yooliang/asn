@@ -48,6 +48,8 @@ pub const HEADLESS_CLOSED_NO_CONSENT: &str = "到那台執行 asn-bridge remote 
 
 pub const HEADLESS_CLOSED_NO_CWD: &str = "到那台進要用的資料夾執行一次 claude 並按信任，約一分鐘後會自動更新";
 
+pub const CLOSED_RESPOND_MODE: &str = "自動回信模式不提供遠端管理，請改用 asn-bridge run";
+
 pub const CLOSED_INBOX_MODE: &str = "收件匣模式不提供遠端管理，請改用 asn-bridge run";
 
 pub const HEADLESS_NO_TERM: &str = "這台是沒有視窗的版本，不能開 asn終端；請改選其他項目";

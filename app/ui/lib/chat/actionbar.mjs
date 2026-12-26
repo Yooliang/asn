@@ -1,7 +1,7 @@
 import { headCallView } from '../call/head-call.mjs'
 import { isDisplayOnly } from '../partner/display-only.mjs'
 import { AsnDialog, closeUnlessBusy } from '../core/dialog.mjs'
-import { itemIcon, isDangerItem } from './line-icons.mjs'
+import { LineIcon, itemIcon, isDangerItem } from './line-icons.mjs'
 import { confirmText, copyManualCommand, createModelSwitcher, modelRecord, modelSwitchBlock, submitSwitch } from '../launch/model-switch.mjs'
 import { SUBAGENT_POLL_MS, subagentView } from '../tasks/subagents.mjs'
 import { idleCountOf, taskCountOf, taskView } from '../tasks/tasks.mjs'
@@ -13,8 +13,8 @@ import { AsnButton, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 import { usePaneTell } from './chatpane/pane-bar.mjs'
 import { briefWhy, buildPartnerMenu } from '../partner/partner-menu.mjs'
 import { AsnAvatar } from '../avatar/avatar-badge.mjs'
-import { PartnerOpDialog, PartnerOpStrip, createOpRunner, loadOpsContext } from '../partner/partner-ops-ui.mjs'
-import { INVITE_MENU_LABEL, INVITE_MENU_NOTE, canInviteFrom } from '../rooms/groups.mjs'
+import { PartnerOpDialog, PartnerOpStrip, createOpRunner, loadOpsContext, pageFlights } from '../partner/partner-ops-ui.mjs'
+import { INVITE_GUEST_WHY, INVITE_MENU_LABEL, INVITE_MENU_NOTE, canInviteFrom } from '../rooms/groups.mjs'
 import { offlineView, roomHeadList } from '../rooms/group-offline.mjs'
 import { placeMenu } from '../roster/menu-place.mjs'
 import { winSize } from '../core/win-size.mjs'
@@ -143,7 +143,7 @@ const inviteItem = () => ({ key: 'invite', label: INVITE_MENU_LABEL, note: INVIT
 export function groupMenuItems(friend) {
   if (friend?.room !== true) return []
   return [
-    inviteItem(),
+    friend.guest === true ? { key: 'invite', label: INVITE_MENU_LABEL, ok: false, reason: INVITE_GUEST_WHY } : inviteItem(),
     { key: 'addai', label: '加我的另一個 AI' },
     { key: 'manage', label: '成員與設定' },
   ]
@@ -177,7 +177,7 @@ export const MORE_OWN_KEYS = Object.freeze(['call', 'subs', 'tasks', 'takeover',
 export function moreMenuItems(friend, ctx = {}) {
   if (!friend) return []
   const slots = ctx.slots ?? {}
-  const shared = chatGroupItems(friend).map(i => ({ ...i, ok: true, reason: '' }))
+  const shared = chatGroupItems(friend).map(i => ({ ok: true, reason: '', ...i }))
   if (friend.room === true) return shared
   const manage = buildPartnerMenu(friend, ctx.ops ?? {}, 'more', { slots })
   const slotRow = (key, label, s) => ({ key, label, ok: s?.ok === true, reason: s?.ok === true ? '' : briefWhy(s?.reason ?? '') })
@@ -204,6 +204,12 @@ export function managePanelItems(friend, ctx = {}, extra = []) {
 
 const MANAGE_TIP = '詳情、改名、邀請成員等管理動作'
 
+const openMenu = { shut: null }
+function takeMenuTurn(shut) {
+  if (openMenu.shut !== shut) openMenu.shut?.()
+  openMenu.shut = shut
+}
+
 function usePopover({ emit, anchorOf, blocked = () => false, canPick = it => it.ok !== false, focusBack = false }) {
   const { ref, reactive, nextTick, onMounted, onBeforeUnmount } = globalThis.Vue
   const open = ref(false)
@@ -215,8 +221,8 @@ function usePopover({ emit, anchorOf, blocked = () => false, canPick = it => it.
     const p = placeMenu(anchorOf(btn.value.getBoundingClientRect()), { w: pop.value.offsetWidth, h: pop.value.offsetHeight }, winSize())
     Object.assign(pos, { x: p.x, y: p.y, ready: true })
   }
-  function toggle() { if (blocked()) return; open.value = !open.value; pos.ready = false; if (open.value) void place() }
-  // 不能用的項目只是「看起來反灰」還不夠：點了不送出任何動作（選單也不收起，使用者可以接著讀說明）
+  const shut = () => { open.value = false }
+  function toggle() { if (blocked()) return; if (!open.value) takeMenuTurn(shut); open.value = !open.value; pos.ready = false; if (open.value) void place() }
   function pick(it) { if (!canPick(it)) return; open.value = false; emit('pick', it.key) }
   const onDoc = e => { if (open.value && !btn.value?.contains(e.target) && !pop.value?.contains(e.target)) open.value = false }
   const onKey = e => { if (e.key === 'Escape' && open.value) { open.value = false; if (focusBack) btn.value?.focus() } }
@@ -254,12 +260,9 @@ export const OpsMenuButton = {
 </div>`,
 }
 
-/**
- * 現代外觀的「更多」圓鈕（#1421）：選單的外觀、定位與 OpsMenuButton 同一套（搬到 body、position:fixed、不被捲動容器裁掉），只是按鈕是圓形的。
- * 按鈕不用大按鈕區的樣式（現代外觀把大按鈕區整個藏起來）。
- */
 export const MoreMenuButton = {
   name: 'MoreMenuButton',
+  components: { LineIcon },
   props: { items: { type: Array, default: () => [] }, label: { type: String, default: '更多' } },
   emits: ['pick'],
   setup(props, { emit }) {
@@ -352,7 +355,7 @@ const WAKE_TIP = '叫醒這個夥伴，接回原本的對話'
 
 export const ActionBar = {
   name: 'ActionBar',
-  components: { AsnButton, AsnDialog, TakeoverDialog, PartnerOpDialog, PartnerOpStrip, OpsMenuButton, MoreMenuButton, OfflineMenuButton, AsnAvatar, AsnNote, AsnStatus },
+  components: { AsnButton, AsnDialog, TakeoverDialog, PartnerOpDialog, PartnerOpStrip, OpsMenuButton, MoreMenuButton, OfflineMenuButton, AsnAvatar, AsnNote, AsnStatus, LineIcon },
   props: {
     opSlot: { type: Object, default: null },
     opLine: { type: Boolean, default: false },
@@ -385,7 +388,7 @@ export const ActionBar = {
     const opsCtx = reactive(initialOpsCtx())
     const opDlg = reactive({ open: false, item: null })
     const opRun = reactive({ runs: {} })
-    const opRunner = createOpRunner({ api: props.api, state: opRun, onRecord: e => emit('op-record', e), failInBar: () => props.opLine === true && props.active !== false })
+    const opRunner = createOpRunner({ api: props.api, state: opRun, flights: pageFlights, onRecord: e => emit('op-record', e), failInBar: () => props.opLine === true && props.active !== false && Boolean(root.value) })
     const onOpRun = opRunner.onRun(() => props.friend)
     if (props.opLine) {
       const note = computed(() => opLineNote(runFor(opRun.runs, props.friend?.id)))
@@ -419,7 +422,7 @@ export const ActionBar = {
     const slot = computed(() => Object.fromEntries(slotList.value.map(s => [s.key, s])))
     const showBar = computed(() => Boolean(props.api) || opsAll.value.length > 0 || (isRoom.value && props.group.length > 0))
     const showGroup = computed(() => isRoom.value && props.group.length > 0)
-    const groupAll = computed(() => props.group.map(i => ({ ...i, ok: true, reason: '' })))
+    const groupAll = computed(() => props.group.map(i => ({ ok: true, reason: '', ...i })))
     const pickGroup = key => emit('ops', key)
     const showSubs = computed(() => slot.value.subs.ok)
     const plate = computed(() => nameplateView(props.friend))
@@ -458,10 +461,10 @@ export const ActionBar = {
     let subTimer = null
     async function loadSubs() {
       const f = props.friend
-      if (!props.active || !showSubs.value || !f.partnerId) return   // 後台只認夥伴代號（#2900）：名單沒帶代號的不查，不拿名字猜
+      if (!props.active || !showSubs.value || !f.partnerId) return
       try {
         const q = await withTimeout(props.api.subagentsQuery({ partner_id: f.partnerId }), CONSOLE_QUERY_TIMEOUT_MS)
-        if (sameFriend(props.friend, f)) subs.q = q
+        if (sameFriend(props.friend, f)) subs.q = q ?? subs.q ?? { known: false }
       } catch (e) { console.info('[ASN] 子代理查詢', e.message) }
     }
     const opsRetry = createOpsRetry({ run: () => { if (props.friend) void loadOps() }, screen: props.screen, network: props.network })
@@ -499,13 +502,15 @@ export const ActionBar = {
       void loadSubs()
       subTimer = setInterval(() => { if (props.active) void loadSubs() }, SUBAGENT_POLL_MS)
     }
-    function toggleSubs() { if (!slot.value.subs.ok) return; subs.open = !subs.open; model.open = false; tasks.open = false; if (subs.open) void loadSubs() }
+    const shutMenus = () => { model.open = false; subs.open = false; tasks.open = false }
+    function toggleSubs() { if (!slot.value.subs.ok) return; takeMenuTurn(shutMenus); subs.open = !subs.open; model.open = false; tasks.open = false; if (subs.open) void loadSubs() }
     function onModel() {
       if (!slot.value.model.ok) return
       if (props.phone || modelViaPartnerOp(props.friend)) { model.open = false; subs.open = false; Object.assign(opDlg, { open: true, item: { key: 'model', ok: true, reason: '' } }); return }
       void toggleModelMenu()
     }
     async function toggleModelMenu() {
+      takeMenuTurn(shutMenus)
       subs.open = false; tasks.open = false
       if (model.open) { model.open = false; return }
       model.open = true
@@ -537,13 +542,16 @@ export const ActionBar = {
     }
     function onTasks() {
       if (!slot.value.tasks.ok) return
+      takeMenuTurn(shutMenus)
       model.open = false; subs.open = false
       tasks.open = !tasks.open
       if (tasks.open) { tasks.q = null; void loadTasks() }
     }
-    const onDoc = e => { if ((model.open || subs.open || tasks.open) && root.value && !root.value.contains(e.target)) { model.open = false; subs.open = false; tasks.open = false } }
-    onMounted(() => { document.addEventListener('mousedown', onDoc, true); startSubs(); void loadOps() })
-    onBeforeUnmount(() => { document.removeEventListener('mousedown', onDoc, true); stopSubs(); opsRetry.stop() })
+    const menuOpen = () => model.open || subs.open || tasks.open
+    const onDoc = e => { if (menuOpen() && root.value && !root.value.contains(e.target)) shutMenus() }
+    const onEsc = e => { if (e.key === 'Escape' && menuOpen()) shutMenus() }
+    onMounted(() => { document.addEventListener('mousedown', onDoc, true); window.addEventListener('keydown', onEsc); startSubs(); void loadOps() })
+    onBeforeUnmount(() => { document.removeEventListener('mousedown', onDoc, true); window.removeEventListener('keydown', onEsc); stopSubs(); opsRetry.stop() })
     watch(() => props.active, a => { if (a) { void loadSubs(); void loadOps() } })
     watch(() => props.friend?.id, () => { model.open = false; subs.open = false; tasks.open = false; tasks.q = null; opDlg.open = false; opsRetry.ok(); startSubs(); void loadOps() })
     watch(() => props.friend?.status, () => { void loadOps() })
