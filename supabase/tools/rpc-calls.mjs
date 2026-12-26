@@ -38,11 +38,22 @@ function split(src, from, at, stop) {
 
 const one = (src, from, stop) => split(src, from, [], stop).parts[0]
 
+function stillOpen(before, from) {
+  let depth = 0
+  for (let i = from; i < before.length; i++) {
+    const next = jump(before, i)
+    if (next !== i) { i = next - 1; continue }
+    if (before[i] === '{') depth++
+    if (before[i] === '}' && --depth < 0) return false
+  }
+  return true
+}
+
 function forms(expr, before) {
   let e = expr.trim()
   while (e.startsWith('(') && split(e, 1, [], ')').end === e.length - 1) e = e.slice(1, -1).trim()
   if (NAME.test(e)) {
-    const found = [...before.matchAll(new RegExp(`\\bconst ${e.replaceAll('$', '\\$')}(?:: [^=]+)? = `, 'g'))].at(-1)
+    const found = [...before.matchAll(new RegExp(`\\bconst ${e.replaceAll('$', '\\$')}(?:: [^=]+)? = `, 'g'))].filter(m => stillOpen(before, m.index)).at(-1)
     return found ? forms(one(before, found.index + found[0].length, ';\n'), before.slice(0, found.index)) : null
   }
   const [test, ...rest] = split(e, 0, [' ? '], '').parts

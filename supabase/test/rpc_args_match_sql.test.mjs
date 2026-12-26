@@ -43,6 +43,7 @@ test('讀得懂後台呼叫資料庫的寫法', () => {
   assert.deepEqual(read('const base = { p_a: 1 };\ncall(deps, "asn_a", { ...base, ...(b && { p_b: "x, y" }) })')[0].args, [['p_a'], ['p_a', 'p_b']])
   assert.deepEqual(read('db.rpc("asn_a")')[0].args, [[]])
   assert.equal(read('db.rpc("asn_a", args)')[0].args, null)
+  assert.equal(read('function a() { const args = { p_a: 1 }; }\nfunction b(args) { return db.rpc("asn_a", args) }')[0].args, null)
   assert.deepEqual(read('console.error("asn_a", error)\n// db.rpc("asn_b", {})'), [])
 })
 
@@ -50,7 +51,7 @@ test('後台每一個呼叫，資料庫都剛好有一支函式接得住，而�
   const have = await functions(), calls = rpcCalls()
   assert.ok(calls.length > 200, `只讀到 ${calls.length} 個呼叫`)
   const unread = calls.filter(c => !c.args)
-  assert.ok(unread.length < 15, `看不懂參數的呼叫太多：\n${unread.map(c => `${c.at} ${c.fn}`).join('\n')}`)
+  assert.ok(unread.length < 25, `看不懂參數的呼叫太多：\n${unread.map(c => `${c.at} ${c.fn}`).join('\n')}`)
   assert.deepEqual(problems(calls, have), [])
 
   const line = (fn, args) => problems(read(`db.rpc("${fn}", { ${args} })`), have)
