@@ -33,17 +33,16 @@ async function pal(log) {
 }
 
 const G = 'g0123456789ab', ME = { key: '~u:u1', label: '我', member_kind: 'human', mine: true }, AI = { key: 'W~甲', label: '甲', member_kind: 'ai', mine: true }
-async function group(body, { hidden = false, reads } = {}) {
+async function group(body, { hidden = false, attachments } = {}) {
   const at = '2026-12-26T00:00:00Z'
-  const first = { seq: 1, body, from: AI.key, from_kind: 'ai', at, reply_to: null }
+  const first = { seq: 1, body, from: AI.key, from_kind: 'ai', at, attachments, reply_to: null }
   const second = { seq: 2, body: `↩ 回覆 甲：${excerptSent(body)}\n照這則做`, from: ME.key, from_kind: 'human', relation: 'mine', at, reply_to: { seq: 1, from: AI.key, from_kind: 'ai', from_label: '甲', excerpt: excerptSent(body) } }
-  const invoke = async (cmd, args) => {
+  const invoke = async cmd => {
     if (cmd === 'relay_rooms') return { rooms: [{ id: G, name: '小組', last_seq: 2, mine: [{ member: ME.key, unread: 0 }], members: [ME, AI] }], left_rooms: [] }
     if (cmd !== 'relay_room_read') return {}
-    reads?.push(args)
     return { messages: hidden ? [second] : [first, second], last_seq: 2 }
   }
-  const hub = createRoomHub({ invoke, groupApi: createGroupApi(invoke), selfNode: 'T', windowName: 'w', visible: () => true })
+  const hub = createRoomHub({ invoke, groupApi: createGroupApi(invoke), selfNode: 'T', windowName: 'w', photos: true, visible: () => true })
   await hub.open(G)
   let props = null
   const m = mountComponent(ChatPane, V => (props = V.reactive({ friend: roomPseudoFriend(hub.rowOf(G)), log: hub.view(G), active: true, noBar: true })))
@@ -134,20 +133,23 @@ test('#7796 往前載到原訊息以後，引用列改用原訊息算', async ()
 })
 
 test('#7796 引用帶檔案的群組訊息：原訊息看得到時照樣寫檔名', async () => {
-  const body = '〔檔案〕報表.txt\n**改好了**\n## 第三頁'
-  const m = await group(body)
-  try { assert.equal(quoteOf(m).line, '〔檔案〕報表.txt 改好了 第三頁') } finally { m.unmount() }
+  const body = '〔檔案〕報表.txt\n**改好了**\n- 第三頁'
+  const m = await group(body, { attachments: [{ id: '0f8fad5b-d9cb-469f-a165-70867728950e', name: '報表.txt', kind: 'file', mime: 'text/plain', bytes: 3 }] })
+  try {
+    assert.doesNotMatch(m.props.log[0].text, /〔檔案〕/)
+    assert.equal(quoteOf(m).line, '〔檔案〕報表.txt 改好了 第三頁')
+  } finally { m.unmount() }
 })
 
-test('#7796 對話裡有很多則引用時，打字不會每一則都重找一次原訊息', async () => {
+test('#7796 對話裡有很多則引用時，來一則新訊息不會每一則都重找一次原訊息', async () => {
   let looked = 0
   const first = { k: 'them', t: 1, get text() { looked++; return REPORT } }
   const m = await pal([first, ...Array.from({ length: 60 }, (_, i) => ({ k: 'me', text: `↩ 回覆 審稿：${flat(REPORT).slice(0, 40)}…\n第 ${i} 則`, t: i + 2 }))])
   try {
     assert.equal(quoteOf(m).line, '結論：可以 第一點 npm test 說明文件')
     looked = 0
-    m.vm.draft = '打字'
+    m.props.log = [...m.props.log, { k: 'them', text: '收到', t: 99 }]
     await settle(m)
-    assert.ok(looked < 60, `重讀了 ${looked} 次`)
+    assert.ok(looked > 0 && looked < 60, `重讀了 ${looked} 次`)
   } finally { m.unmount() }
 })

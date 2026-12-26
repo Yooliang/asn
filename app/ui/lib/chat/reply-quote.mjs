@@ -7,7 +7,6 @@ export const EXCERPT_MAX = 40
 export const ROOM_EXCERPT_MAX = 80
 const QUOTE_RE = new RegExp(`^↩ 回覆 ([^：\\n]{1,${PARTNER_NAME_MAX}})：([^\\n]*)(?:\\n|$)`)
 
-// 拆出第一行的引用：{ quote: { author, excerpt } | null, body }
 export function splitQuote(text) {
   const t = String(text ?? '')
   const m = QUOTE_RE.exec(t)
