@@ -68,13 +68,10 @@ impl End {
     }
 }
 
-/// T 這邊要的外部動作
 pub trait TPort {
-    /// 這個視窗認不認得（不讀畫面內容）。認不得就不通知，免得告訴本人有人在看一個看不到的東西
     fn window_ok(&mut self) -> bool;
-    /// 通知本人的其他設備，固定文字。**成功才會傳第一幅**
+    fn window_gone(&mut self) -> bool;
     fn notify(&mut self) -> Result<(), String>;
-    /// 顯示或收掉「正在被看」。開始傳之前就要顯示
     fn set_watching(&mut self, on: bool);
     fn frame(&mut self) -> Result<Frame, String>;
     fn ctl(&mut self) -> Result<Ctl, String>;
@@ -97,8 +94,8 @@ pub trait TPort {
     }
 }
 
-/// 結束原因代碼（只放固定的短代碼，D 端換成白話）。手機已經不在的（viewer_gone、send_lost）不用送
 pub const END_READ_FAILED: &str = "read_failed";
+pub const END_WINDOW_GONE: &str = "window_gone";
 pub const END_SEAL_FAILED: &str = "seal_failed";
 pub const END_CTL_LOST: &str = "ctl_lost";
 pub const END_NOT_ALLOWED: &str = "not_allowed";
@@ -218,8 +215,9 @@ fn pump(s: &Session, key: &SessionKey, port: &mut impl TPort) -> End {
             let frame = match port.frame() {
                 Ok(f) => Frame { text: filter_frame(&f.text), ack, ..f },
                 Err(_) => {
-                    finish(&mut |l| port.log(l), "read_failed", sent, bytes);
-                    tell_end(port, s, key, seq, END_READ_FAILED);
+                    let why = if port.window_gone() { END_WINDOW_GONE } else { END_READ_FAILED };
+                    finish(&mut |l| port.log(l), why, sent, bytes);
+                    tell_end(port, s, key, seq, why);
                     return End::Failed;
                 }
             };

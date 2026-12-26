@@ -42,13 +42,15 @@ async function open(t, home) {
     sessionManager: { getSessionId: () => SID, getEntries: () => [], getHeader: () => ({ type: 'session', id: SID }) },
     modelRegistry: { getAvailable: () => [], getAll: () => [] },
   }
-  const fire = async name => {
-    for (const fn of handlers.get(name) ?? []) await fn({}, ctx)
+  const fire = async (name, event = {}) => {
+    for (const fn of handlers.get(name) ?? []) await fn(event, ctx)
   }
   extension(pi)
   await fire('session_start')
   return {
     now,
+    fire,
+    record: () => JSON.parse(fs.readFileSync(path.join(home, '.asn', 'pi-windows', `${SID}.json`), 'utf8')),
     poll: () => t.mock.timers.tick(POLL_MS),
     close: async () => {
       await fire('session_shutdown')
@@ -127,5 +129,33 @@ test('#7654 一次來好幾封：做完一封再接下一封，照寄來的先�
     assert.equal(s.now.sent.at(-1).id, id)
   }
   assert.deepEqual(b.waiting(), [])
+  await s.close()
+})
+
+test('這一輪出錯：登記檔記下是哪一封信、什麼原因；重試後成功、按中斷、自己打字的不算在信上', async t => {
+  const b = box(t)
+  const s = await open(t, b.home)
+  const turn = async (...ends) => {
+    await s.fire('agent_start')
+    assert.equal(s.record().error, undefined, '新的一輪開始就清掉')
+    for (const last of ends) await s.fire('agent_end', { messages: [{ role: 'user' }, { role: 'assistant', ...last }] })
+    s.now.idle = true
+    await s.fire('agent_settled')
+    return s.record().error
+  }
+  const mailTurn = async (id, ...ends) => {
+    b.put(id, 1)
+    s.poll()
+    return turn(...ends)
+  }
+  const failed = (errorMessage = '401: 登入失效') => ({ stopReason: 'error', errorMessage })
+  assert.equal(await mailTurn('mail-1', failed()), '401: 登入失效')
+  assert.equal(await mailTurn('mail-2', failed(), { stopReason: 'stop' }), undefined)
+  assert.equal(await mailTurn('mail-3', { stopReason: 'aborted' }), undefined)
+  assert.equal(await turn(failed('x'.repeat(900))), 'x'.repeat(200))
+  assert.equal(await mailTurn('mail-4', failed('')), '沒有說明原因')
+  assert.deepEqual(s.record().failedMails, [{ mail: 'mail-1', error: '401: 登入失效' }, { mail: 'mail-4', error: '沒有說明原因' }])
+  for (let i = 10; i < 20; i++) await mailTurn(`mail-${i}`, failed())
+  assert.deepEqual(s.record().failedMails.map(m => m.mail), Array.from({ length: 10 }, (_, i) => `mail-${i + 10}`))
   await s.close()
 })

@@ -76,7 +76,7 @@ test('#2105 token 前提：kit.css 的 --radius-1 恰定義一處、在 :root �
   assert.deepEqual(propertyInitialValues('@propert\\79 --x{initial-value:4px}'), [{ name: '--x', value: '4px' }])
 })
 
-test('#2105 relogin-drawer 圓角：宣告數恰釘（圓角 4 條、間距 9 條）、圓角值恰為實測四值、寫死 px 恰四處、等值 4px 寫死零處、token 用處恰 0、非 px 白名單恰 50% 兩處、自訂變數定義恰零處、間距寫死恰七處，新增寫死／非 px／間接引用都要更新守門', () => {
+test('#2105 relogin-drawer 圓角：宣告數恰釘（圓角 4 條、間距 9 條）、圓角值恰為實測四值、寫死 px 恰四處、等值 4px 寫死零處、token 用處恰 0、非 px 白名單恰 50% 兩處、自訂變數定義恰零處、間距寫死恰兩處，新增寫死／非 px／間接引用都要更新守門', () => {
   const css = read('ui/parts/relogin-drawer.css')
   const found = scanRadius(css)
   assert.equal(found.decls.length, 13, `relogin-drawer.css 圓角／間距宣告應恰為實測 13 條，掃到 ${found.decls.length} 條，新增宣告（非 px 圓角、scroll 間距都算）要在同一張 PR 更新這支守門`)
@@ -91,8 +91,8 @@ test('#2105 relogin-drawer 圓角：宣告數恰釘（圓角 4 條、間距 9 �
   assert.deepEqual(found.exact, [], '等於 --radius-1 的寫死 4px 應恰為零處，新增的要改 var(--radius-1)')
   assert.equal(found.tokenUses, 0, `圓角 token 用處應恰為實測 0 處，掃到 ${found.tokenUses} 處，遷移時要在同一張 PR 更新這支守門`)
   assert.deepEqual(found.radius.map(d => d.value).filter(v => !/px/i.test(v)), ['50%', '50%'], 'relogin-drawer.css 非 px 圓角白名單應恰為實測 50% 兩處，新增 rem／%／關鍵字圓角要在同一張 PR 更新這支守門')
-  assert.deepEqual(found.spacingPx.map(d => d.px), ['20px', '20px', '0px', '6px', '14px', '10px', '10px'], 'relogin-drawer.css 間距寫死 px 應恰為實測七處，換值、換成非 px 單位或新增都要在同一張 PR 更新這支守門')
-  assert.deepEqual(found.spacing.map(d => `${d.prop}:${d.value}`), ['margin-inline:auto', 'gap:var(--sp-4)', 'padding:var(--sp-3) 20px calc(20px + env(safe-area-inset-bottom,0px))', 'gap:6px', 'gap:14px', 'margin:0', 'margin:0', 'gap:10px', 'gap:10px'], 'relogin-drawer.css 間距宣告屬性與值應恰為實測九條，換成非 px 值、calc 縮放、引用其他變數或換屬性（clip-path／scroll 間距）都要在同一張 PR 更新這支守門')
+  assert.deepEqual(found.spacingPx.map(d => d.px), ['20px', '0px'], 'relogin-drawer.css 間距寫死 px 應恰為實測兩處，換值、換成非 px 單位或新增都要在同一張 PR 更新這支守門')
+  assert.deepEqual(found.spacing.map(d => `${d.prop}:${d.value}`), ['margin-inline:auto', 'gap:var(--sp-4)', 'padding:var(--sp-3) var(--sp-5) calc(20px + env(safe-area-inset-bottom,0px))', 'gap:var(--sp-2)', 'gap:var(--sp-3)', 'margin:0', 'margin:0', 'gap:var(--sp-2)', 'gap:var(--sp-2)'], 'relogin-drawer.css 間距宣告屬性與值應恰為實測九條，換成非 px 值、calc 縮放、引用其他變數或換屬性（clip-path／scroll 間距）都要在同一張 PR 更新這支守門')
   assert.equal(hasImport(css), false, 'relogin-drawer.css 不應以 @import（含跳脫寫法）帶入未掃的樣式')
   assert.deepEqual([...customProps(css).entries()], [], 'relogin-drawer.css 自訂變數定義應恰為實測零處（一般定義與 @property initial-value 都算），新增間接圓角變數定義（別檔引用也會繞過尺度）要在同一張 PR 更新這支守門')
   assert.deepEqual([...customProps('.a{--rad:4px}').entries()], [['--rad', ['4px']]], '間接圓角變數一般定義要被恰釘抓到'); assert.deepEqual([...customProps('@property --rad{initial-value:4px}').entries()], [['--rad', ['4px']]], '間接圓角變數以 @property initial-value 定義也要被恰釘抓到'); assert.deepEqual([...customProps('.a{--r\\61 d:4px}').entries()], [['--rad', ['4px']]], '跳脫變數名的間接定義也要被恰釘抓到')

@@ -20,6 +20,7 @@ export const PAGES = {
   'index.html': { current: null, parts: ['head'] },
   'privacy.html': { current: 'privacy', parts: ['head', 'header', 'footer'] },
   'terms.html': { current: 'terms', parts: ['head', 'header', 'footer'] },
+  '404.html': { current: null, parts: ['head', 'header', 'footer'] },
   'roadmap.html': { current: null, parts: ['head'] },
   'log.html': { current: null, parts: ['head'] },
   'skill/index.html': { current: null, parts: ['head', 'header'] },
