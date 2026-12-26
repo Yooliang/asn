@@ -76,7 +76,7 @@ test('#7065 「群組怎麼用」提到的按鈕、選單、分頁都是畫面�
 test('#7065 寫到 Windows 資料夾位置的地方，同一句也寫 Linux 的位置', () => {
   const lines = GUIDES.flatMap(g => g.blocks).map(b => b.t).filter(t => t.includes('%USERPROFILE%'))
   assert.equal(lines.length, 3)
-  for (const t of lines) assert.match(t, /Linux [是在] ~\/\.asn/)
+  for (const t of lines) assert.match(t, /（Linux 是 ~\/\.asn/)
 })
 
 test('守門：指引畫面一律用文字插值（沒有 v-html）；點一篇開聊天窗（整合＝右邊分頁、分離＝獨立視窗），不再彈對話框；沒有任何外部腳本', () => {

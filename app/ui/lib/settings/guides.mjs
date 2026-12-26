@@ -36,7 +36,7 @@ export const GUIDES = [
       { k: 'li', t: 'ASN 啟動後約 5 秒，會在背景替 Claude Code 裝上 ASN 的外掛（讓視窗能直接寄信，也附有使用說明）；找不到 Claude Code 就會略過。' },
       { k: 'h', t: '看不到時' },
       { k: 'li', t: '先確認 ASN 有登入，名單最下面的連線燈不是「連線中斷」。' },
-      { k: 'li', t: '看紀錄檔，Windows 在 %USERPROFILE%\\.asn\\machine-<你的代號>\\bridge.log，Linux 在 ~/.asn/machine-<你的代號>/bridge.log。' },
+      { k: 'li', t: '看紀錄檔，位置是 %USERPROFILE%\\.asn\\machine-<你的代號>\\bridge.log（Linux 是 ~/.asn 底下同樣的位置）。' },
       { k: 'li', t: '如果這台電腦以前另外裝過舊版的收發信小程式（解壓縮後雙擊「安裝.cmd」的那種），它還在跑的話會由它負責；舊版已經不需要了，設定頁會說明並讓你改由 ASN 負責。' },
       { k: 'note', t: `金鑰只存在 ${ASN_HOME}，請不要寄給別人、也不要貼進對話。` },
     ],
