@@ -43,10 +43,10 @@ export const ownerChanged = ({ getOwner, setOwner, forget }) => r => {
   return true
 }
 
-export function createMergeSync({ kind, getLocal, setLocal, api, canSync = async () => true, schedule = setTimeout, clear = clearTimeout, wait = realWait(schedule), debounceMs = PUSH_DEBOUNCE_MS, everyMs = PULL_EVERY_MS, onError = () => {}, onResult = () => {}, shown = null, onVisible = () => {} }) {
+export function createMergeSync({ kind, getLocal, setLocal, api, canSync = async () => true, schedule = setTimeout, clear = clearTimeout, wait = realWait(schedule), debounceMs = PUSH_DEBOUNCE_MS, everyMs = PULL_EVERY_MS, paceMs, now, onError = () => {}, onResult = () => {}, shown = null, onVisible = () => {} }) {
   const { merge, canon } = kind
   let lastCanon = canon(getLocal()), busy = false, again = false
-  const { st, start, stop } = createSyncLoop({ schedule, clear, everyMs, pull: run, shown, onVisible })
+  const { st, start, stop, wake } = createSyncLoop({ schedule, clear, everyMs, paceMs, now, pull: run, shown, onVisible })
   async function run() {
     if (st.stopped) return
     if (busy) { again = true; return }
@@ -77,5 +77,5 @@ export function createMergeSync({ kind, getLocal, setLocal, api, canSync = async
     lastCanon = c
     requestPush()
   }
-  return { start, stop, run, noteLocal, requestPush }
+  return { start, stop, wake, run, noteLocal, requestPush }
 }
