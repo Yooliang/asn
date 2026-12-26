@@ -132,6 +132,7 @@ pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
 }
 
+#[cfg(test)]
 pub(crate) async fn hear(rings: broadcast::Receiver<Ring>, url: String, topic: String, on_ring: impl Fn(&Ring) + Send + 'static) {
     hear_with_bell(rings, url, topic, |_| {}, on_ring).await
 }
