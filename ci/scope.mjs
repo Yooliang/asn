@@ -196,6 +196,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/roster/twin-device.mjs',
   'app/ui/lib/settings/local-prefs.mjs',
   'app/ui/lib/settings/save-health.mjs',
+  'app/ui/lib/settings/security.mjs',
   'app/ui/lib/settings/settings-changed.mjs',
   'app/ui/lib/settings/settings-load.mjs',
   'app/ui/lib/settings/settings-save.mjs',
