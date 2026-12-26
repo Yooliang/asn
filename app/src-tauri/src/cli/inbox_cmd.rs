@@ -8,7 +8,9 @@
 use super::env::Env;
 use super::{Fail, Io, R};
 use crate::bridge::attach::body_with_notes;
+use crate::bridge::lock;
 use crate::bridge::mail::{escape_body, is_person_mail, sender_line, Mail};
+use crate::bridge::rooms::room_text;
 use crate::inbox_mode as im;
 use serde_json::{json, Value};
 
@@ -52,8 +54,18 @@ pub fn parse_args(argv: &[String]) -> R<Args> {
     Ok(a)
 }
 
+fn fmt_room(m: &Value, room: &str, cmd: Option<&str>, me: &str) -> String {
+    let s = |k: &str| m.get(k).and_then(Value::as_str).unwrap_or("");
+    let text = room_text(s("room_name"), room, m, cmd);
+    format!("[{}] {}\n{text}\n（回到群組：{me} send --room {room} --body \"…\"；看前後文：{me} room --room-read {room} --last 20）\n", s("id"), s("created_at"))
+}
+
 fn fmt(m: &Value, cmd: Option<&str>) -> String {
     let s = |k: &str| m.get(k).and_then(Value::as_str).unwrap_or("");
+    if let Some(room) = m.get("room").and_then(Value::as_str) {
+        let me = cmd.and_then(|c| c.strip_suffix(" attach")).unwrap_or("asn-cli");
+        return fmt_room(m, room, cmd, me);
+    }
     let reply = match m.get("expects_reply").and_then(Value::as_bool) {
         Some(true) => "要回信",
         Some(false) => "只是告知",
@@ -96,6 +108,10 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
             }
         }
         return Ok(if bad > 0 { 1 } else { 0 });
+    }
+    let running = super::caller::identity(env, false).map_or(true, |i| lock::foreign_holder(&i.work_dir, env.self_pid, lock::holder_alive(&i.work_dir)).is_some());
+    if let Some(t) = im::host_state::trouble(&env.relay_home, crate::heartbeat::now_ms(), running) {
+        io.errln(&t);
     }
     let done = im::done_ids(&dir);
     let list: Vec<Value> = im::all_mails(&dir).into_iter().filter(|m| a.all || !done.contains(m["id"].as_str().unwrap_or(""))).collect();

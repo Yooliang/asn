@@ -3,11 +3,14 @@
 
 // deno-lint-ignore no-explicit-any
 type Json = any;
+import { rpcMissing } from "./account_me.ts";
 import { noteHeld, type RankInput, type RoomRank } from "./wake_rank.ts";
 import { isReservedSender } from "./reserved_sender.ts";
 import { PARTNER_ID_RE, PARTNER_NAME_MAX } from "./partner_name.ts";
 import { ROOM_ID_RE, UUID_RE } from "./id_format.ts";
 import { ASK_CARDS_DEFAULT, EXEC_CARDS_DEFAULT, withCardDefaults } from "./card_quota.ts";
+import type { LinkRef } from "./link_push.ts";
+import { NOT_ONE_LINE } from "./groups.ts";
 
 export const OWNER_KEY = "~owner";
 export const WINDOW_SEP = "~";
@@ -20,20 +23,23 @@ export const OWNER_ONLY_ACTIONS = new Set(["room_create", "room_add", "room_remo
 export const CONFIRM_KINDS = ["data_change", "deploy", "spend", "external_send", "account_config", "install_software", "other"] as const;
 
 export type RoomMember = { key: string; name: string; role?: string; kind?: string; node_role?: string; label?: string; display_label?: string; member_kind?: string; online?: boolean;
-  partner_id?: string; room_perm?: boolean };
+  partner_id?: string };
 export type RoomMessage = {
   seq: number; from: string; from_name?: string; trust: string; body: string; mentions: string[]; at: string;
-  from_kind?: string; relation?: string; from_label?: string; from_display_label?: string; from_owner_name?: string | null; is_seed?: boolean; wake_ok?: boolean; from_perm?: string;
+  from_kind?: string; relation?: string; from_label?: string; from_display_label?: string; from_owner_name?: string | null; is_seed?: boolean; wake_ok?: boolean;
   read_count?: number; read_total?: number; read_by?: string[]; unread_by?: string[];
   wake_info?: { key: string; label: string; rank: number; hold: boolean; fb?: boolean; limited?: boolean }[] | null;
 };
 
 export const keyOf = (node: string, agent?: string | null) => (agent ? `${node}${WINDOW_SEP}${agent}` : node);
 
-// 從內文找 @名字，對應成員 key。名字可含空白與中文（例如「@牧陽 Aegis」），最長的名字優先；
-// 英數結尾的名字後面不能再接英數（@H-主線 不會誤中 @H-主線-3 的前半）。成員可用顯示名或 key 被點名；
-// 帳號擁有者（~owner）的顯示名取租戶的帳號名稱，另可用通用的「主人」被點名；舊租戶的角色節點只能用名稱或 key 被點名。最多 MAX_MENTIONS 位，不含重複
 const MENTION_END = /[\s\p{P}\p{S}]/u;
+const QUOTE_LINE = /^((?:〔(?:照片|檔案)〕[^\n]*\n)*)↩ 回覆 [^：\n]+：[^\n]*(?:\n|$)/u;
+const LINK_BEFORE = /(?:https?:\/\/|www\.)[^\s<>")\]\u3000-\u303f\uff00-\uffef]*$/;
+const insideAddress = (s: string, at: number, end: number) =>
+  LINK_BEFORE.test(s.slice(Math.max(0, at - 300), at)) || (/[a-z0-9._%+-]/.test(s.slice(Math.max(0, at - 1), at)) && /^\.[a-z]/.test(s.slice(end, end + 2)));
+const charAt = (s: string, i: number) => (i < s.length ? String.fromCodePoint(s.codePointAt(i)!) : "");
+export const withoutQuote = (body: string) => body.replace(QUOTE_LINE, "$1");
 
 export function parseMentions(body: string, members: RoomMember[], max = MAX_MENTIONS): string[] {
   const cands: { text: string; key: string }[] = [];
@@ -49,15 +55,14 @@ export function parseMentions(body: string, members: RoomMember[], max = MAX_MEN
     for (const n of names) if (n) cands.push({ text: n.toLowerCase(), key: m.key });
   }
   cands.sort((a, b) => b.text.length - a.text.length);
-  const lower = body.toLowerCase();
+  const lower = body.replaceAll("＠", "@").toLowerCase();
   const found: string[] = [];
   for (let i = lower.indexOf("@"); i >= 0; i = lower.indexOf("@", i + 1)) {
     for (const c of cands) {
       if (!lower.startsWith(c.text, i + 1)) continue;
-      // 名字必須完全相同：後面只能是結尾、空白或標點（含全形），不做子字串／前綴比對（@I-Irori 不會點到 I-Irori-2）
-      const next = lower[i + 1 + c.text.length];
-      if (next !== undefined && (!MENTION_END.test(next) || next === "-" || next === "_")) continue;
-      if (!found.includes(c.key)) found.push(c.key);
+      const next = charAt(lower, i + 1 + c.text.length);
+      if (next !== "" && (!MENTION_END.test(next) || next === "-" || next === "_")) continue;
+      if (!found.includes(c.key) && !insideAddress(lower, i, i + 1 + c.text.length)) found.push(c.key);
       break;
     }
     if (found.length >= max) break;
@@ -65,16 +70,15 @@ export function parseMentions(body: string, members: RoomMember[], max = MAX_MEN
   return found.slice(0, max);
 }
 
-// #898：內文裡「@名字」對不到任何成員的那些名字（給發言者看「某某不在這個群組」）。
-// 只認開頭或空白、標點後面的 @（a@b.com 這種不算）；名字取到空白或句讀為止，最長 PARTNER_NAME_MAX 字；最多回 MAX_MENTIONS 個、不重複。
-const MENTION_START_OK = /[\s\p{P}\p{S}]/u;
+const NOT_MENTION_START = /[A-Za-z0-9._%+\-/@]/;
 const MENTION_TAIL_PUNCT = /[，。、；：！？,.;:!?]+$/u;
 export function unmatchedMentions(body: string, members: RoomMember[], max = MAX_MENTIONS): string[] {
   const out: string[] = [];
-  for (let i = body.indexOf("@"); i >= 0; i = body.indexOf("@", i + 1)) {
-    if (i > 0 && !MENTION_START_OK.test(body[i - 1])) continue;
-    const rest = body.slice(i + 1);
-    let end = rest.search(/[\s，。、；：！？,;!?]/u); // 名字到空白或句讀為止（全形括號照留，例如「名字（設備）」）
+  const text = body.replaceAll("＠", "@");
+  for (let i = text.indexOf("@"); i >= 0; i = text.indexOf("@", i + 1)) {
+    if (i > 0 && NOT_MENTION_START.test(text[i - 1])) continue;
+    const rest = text.slice(i + 1);
+    let end = rest.search(/[\s，。、；：！？,;!?]/u);
     if (end < 0) end = rest.length;
     const name = rest.slice(0, Math.min(end, PARTNER_NAME_MAX)).replace(MENTION_TAIL_PUNCT, "");
     if (!name) continue;
@@ -105,8 +109,7 @@ export type Wake = { rank: number; total: number; before: string[]; score?: numb
 const isAiMember = (m: RoomMember) => !m.key.startsWith("~") && m.kind !== "owner" && m.kind !== "human" && m.member_kind !== "human";
 const isOnline = (m: RoomMember) => m.online !== false;
 const wakeSortKey = (m: RoomMember) => m.label || m.name || m.key;
-type WakeMsg = { from: string; trust: string; mentions?: string[]; is_seed?: boolean; from_kind?: string; wake_ok?: boolean; from_perm?: string };
-const askWakeable = (msg: WakeMsg, m: RoomMember) => msg.from_perm !== "ask" || m.room_perm !== false;
+type WakeMsg = { from: string; trust: string; mentions?: string[]; is_seed?: boolean; from_kind?: string; wake_ok?: boolean };
 const labelCmp = (a: RoomMember, b: RoomMember) => {
   const x = wakeSortKey(a), y = wakeSortKey(b);
   return x < y ? -1 : x > y ? 1 : a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
@@ -132,17 +135,17 @@ export function fallbackWake(msg: WakeMsg, members: RoomMember[], selfKey = ""):
 export function wokenAis(msg: WakeMsg, members: RoomMember[], selfKey: string): RoomMember[] | null {
   if (msg.from === selfKey) return null;
   if (fallbackWake(msg, members, selfKey)) {
-    const on = [...new Map(members.filter((m) => isAiMember(m) && askWakeable(msg, m) && (isOnline(m) || m.key === selfKey) && m.key !== msg.from).map((m) => [m.key, m])).values()].sort(labelCmp);
+    const on = [...new Map(members.filter((m) => isAiMember(m) && (isOnline(m) || m.key === selfKey) && m.key !== msg.from).map((m) => [m.key, m])).values()].sort(labelCmp);
     return on.some((m) => m.key === selfKey) ? on : null;
   }
   if (!shouldRespond(msg, selfKey)) return null;
-  const woken = members.filter((m) => askWakeable(msg, m) && (m.key === selfKey || (isAiMember(m) && isOnline(m) && shouldRespond({ ...msg, wake_ok: true }, m.key))));
+  const woken = members.filter((m) => (m.key === selfKey || (isAiMember(m) && isOnline(m) && shouldRespond({ ...msg, wake_ok: true }, m.key))));
   const uniq = [...new Map(woken.map((m) => [m.key, m])).values()];
   uniq.sort(labelCmp);
   return uniq.some((m) => m.key === selfKey) ? uniq : null;
 }
 export function wokenOffline(msg: WakeMsg, members: RoomMember[], selfKey: string): RoomMember[] {
-  const off = members.filter((m) => m.key !== selfKey && isAiMember(m) && askWakeable(msg, m) && !isOnline(m) && shouldRespond({ ...msg, wake_ok: true }, m.key));
+  const off = members.filter((m) => m.key !== selfKey && isAiMember(m) && !isOnline(m) && shouldRespond({ ...msg, wake_ok: true }, m.key));
   return [...new Map(off.map((m) => [m.key, m])).values()].sort(labelCmp);
 }
 export type WakeScores = { scores: Record<string, number>; min: number; exemptMentioned?: boolean };
@@ -195,15 +198,10 @@ export function wakeInfoOf(msg: WakeMsg, members: RoomMember[], selfKey: string,
   return [...passers.map((m, i) => ent(m, i + 1, false)), ...held.sort(labelCmp).map((m) => ent(m, 0, true)), ...offline.map((m) => ({ key: m.key, rank: 0, hold: true }))];
 }
 
-// ── AI 發的、沒有 @ 任何人的訊息（#230）：交給排序判斷（Jev）對「發言者以外的 AI 成員」打分，≥ 門檻的才叫醒 ──
-// 安全規則：判斷失敗／逾時／沒設定、存入失敗，一律誰都不叫醒（不退回固定順位）；不套用全員低分的保底；
-// 結果以第一次存下的 wake_info 為準；#3539 起沒有輪數上限，不再產生 lim 標記。
 type StoredWake = { key: string; label?: string; rank: number; hold: boolean }[];
-/** 這則是不是「AI 發的、沒點名任何人」的訊息（開頭紀錄、系統訊息、真人訊息都不是） */
 export function isSilentAiMsg(msg: { from: string; body?: string; mentions?: string[]; is_seed?: boolean; from_kind?: string }, members: RoomMember[]): boolean {
   if ((msg.mentions ?? []).length || msg.is_seed || msg.from_kind === "system" || msg.from_kind === "human") return false;
-  // #898：有寫 @名字 卻對不到成員，是要找某一位、只是不在群組裡；不能當成沒點名去叫醒別人（交給別人等於送錯人）
-  if (typeof msg.body === "string" && unmatchedMentions(msg.body, members, 1).length) return false;
+  if (typeof msg.body === "string" && unmatchedMentions(withoutQuote(msg.body), members, 1).length) return false;
   if (msg.from_kind === "ai") return true;
   const s = members.find((m) => m.key === msg.from);
   return !!s && isAiMember(s);
@@ -231,18 +229,18 @@ export function wakeFromStored(info: StoredWake, selfKey: string): { for_me: boo
 
 export type RoomDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json; error: unknown }>;
-  ring: (topic: string, payload?: Record<string, unknown>) => Promise<void>;
-  rosterHas: (node: string, agent: string) => Promise<boolean>;
+  ring: (topic: string, payload?: Record<string, unknown>, ref?: LinkRef) => Promise<void>;
+  rosterHas: (node: string, agent: string) => Promise<boolean | null>;
   beforeRing?: (seq: number) => Promise<void>;
-  afterPost?: (room: string, seq: number) => void;
+  afterPost?: (room: string, seq: number | null) => void;
   rank?: RoomRank | null;
+  clientId?: string | null;
 };
-export type Reply = { status: number; body: Json };
+export type Reply = { status: number; body: Json; duplicate?: true };
 
 const err = (status: number, error: string, extra: Json = {}): Reply => ({ status, body: { error, ...extra } });
-const num = (v: unknown): number | null => (typeof v === "string" && /^\d{1,15}$/.test(v) ? Number(v) : typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null);
+export const num = (v: unknown): number | null => (typeof v === "string" && /^\d{1,15}$/.test(v) ? Number(v) : typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null);
 
-// 回覆的序號：正整數（或純數字字串）才算，其餘當沒有引用
 export function replySeq(v: unknown): number | null {
   const n = typeof v === "string" && /^\d{1,15}$/.test(v) ? Number(v) : typeof v === "number" ? v : null;
   return n !== null && Number.isInteger(n) && n > 0 ? n : null;
@@ -254,47 +252,84 @@ export function statusOfError(e: string): number {
     case "rate_limited": return 429;
     case "forbidden": case "not_member": case "unknown_agent": case "view_only": return 403;
     case "not_found": return 404;
-    case "id_taken": case "version_conflict": case "no_host": case "card_empty": case "already_requested": return 409;
+    case "id_taken": case "version_conflict": case "no_host": case "card_empty": case "already_requested": case "no_owner": return 409;
     default: return 400;
   }
 }
 
-export function askWithoutPermCap<T extends { from_perm?: string; for_me: boolean; wake?: Wake }>(m: T): T {
-  if (m.from_perm !== "ask") return m;
-  const out = { ...m, for_me: false };
-  delete out.wake;
-  return out;
-}
-
 async function call(deps: RoomDeps, fn: string, args: Record<string, unknown>): Promise<{ data: Json } | Reply> {
-  const { data, error } = await deps.rpc(fn, args);
+  return settle(fn, await deps.rpc(fn, args));
+}
+function settle(fn: string, { data, error }: { data: Json; error: unknown }): { data: Json } | Reply {
   if (error) { console.error(fn, error); return err(500, "internal"); }
   if (data?.error) return err(statusOfError(data.error), data.error, data.version !== undefined ? { version: data.version } : {});
   return { data };
 }
 const isReply = (r: { data: Json } | Reply): r is Reply => "status" in r;
 
-// 發言（節點與帳號擁有者共用）：先查成員名單解析 @點名，再寫入，最後對每個成員節點敲門鈴
-export async function postMessage(
-  deps: RoomDeps, who: { node: string; agent?: string | null; owner?: boolean }, room: string, body: string, replyTo: number | null = null,
-): Promise<Reply> {
-  const who3 = { p_node: who.node, p_agent: who.agent ?? null, p_room: room, p_owner: Boolean(who.owner) };
-  const mem = await call(deps, "asn_relay_room_members", who3);
-  if (isReply(mem)) return mem;
-  const mentions = parseMentions(body, mem.data.members ?? []);
-  const cardDefaults = { p_ask_default: ASK_CARDS_DEFAULT, p_exec_default: EXEC_CARDS_DEFAULT };
-  const res = replyTo
-    ? await call(deps, "asn_relay_room_post_reply", { ...who3, p_body: body, p_mentions: mentions, p_reply_to_seq: replyTo, ...cardDefaults })
-    : await call(deps, "asn_relay_room_post", { ...who3, p_body: body, p_mentions: mentions, ...cardDefaults });
-  if (isReply(res)) return res;
-  if (deps.beforeRing) await deps.beforeRing(res.data.seq);
-  await Promise.all((res.data.bell_topics ?? []).map((t: string) => deps.ring(t, { kind: "room" })));
-  deps.afterPost?.(room, res.data.seq);
-  const unmatched = unmatchedMentions(body, mem.data.members ?? []);
-  return { status: 200, body: { seq: res.data.seq, mentions, ...(unmatched.length ? { unmatched } : {}) } };
+const shownNames = (members: RoomMember[], pick: (key: string) => boolean) =>
+  members.filter((m) => pick(m.key)).map((m) => m.display_label || m.label || m.name);
+
+type Actor = { node: string; agent?: string | null; owner?: boolean };
+const actorArgs = (who: Actor, room: string) => ({ p_node: who.node, p_agent: who.agent ?? null, p_room: room, p_owner: Boolean(who.owner) });
+type Posted = { from?: unknown; suppressed?: unknown };
+async function outOfCards(rpc: RoomDeps["rpc"], room: string, posted: Posted, membersOf: () => RoomMember[] | Promise<RoomMember[]>): Promise<{ out_of_cards?: string[] }> {
+  const missed = Array.isArray(posted.suppressed) ? posted.suppressed : [];
+  if (!missed.length || typeof posted.from !== "string" || !posted.from.startsWith("~u:")) return {};
+  const { data, error } = await rpc("asn_relay_room_out_of_cards", { p_room: room, p_members: missed });
+  if (error) {
+    if (!rpcMissing(error)) console.error("out of cards lookup failed", error);
+    return {};
+  }
+  const refs = new Set(Array.isArray(data?.refs) ? data.refs : []);
+  if (!refs.size) return {};
+  const labels = shownNames(await membersOf(), (key) => refs.has(key));
+  return labels.length ? { out_of_cards: labels } : {};
 }
 
-// 無 @ 的 AI 訊息的叫醒結果。任何一步失敗都回「不叫醒」
+const replayOf = async (rpc: RoomDeps["rpc"], room: string, d: Json, membersOf: () => RoomMember[] | Promise<RoomMember[]>): Promise<Reply> =>
+  ({ status: 200, body: { seq: d.seq, ...d.reply, ...await outOfCards(rpc, room, d, membersOf) }, duplicate: true });
+
+export async function findRoomPost(rpc: RoomDeps["rpc"], node: string, room: string, clientId: string | null): Promise<Reply | null> {
+  if (!clientId) return null;
+  const { data, error } = await rpc("asn_relay_room_post_lookup", { p_node: node, p_room: room, p_client_id: clientId });
+  if (error && !rpcMissing(error)) console.error("asn_relay_room_post_lookup", error);
+  if (typeof data?.seq !== "number") return null;
+  return await replayOf(rpc, room, data, async () => {
+    const mem = await rpc("asn_relay_room_members", actorArgs({ node }, room));
+    return Array.isArray(mem.data?.members) ? mem.data.members : [];
+  });
+}
+
+export async function postMessage(
+  deps: RoomDeps, who: Actor, room: string, body: string, replyTo: number | null = null,
+): Promise<Reply> {
+  const who3 = actorArgs(who, room);
+  const mem = await call(deps, "asn_relay_room_members", who3);
+  if (isReply(mem)) return mem;
+  const said = withoutQuote(body);
+  const named = parseMentions(said, mem.data.members ?? [], Infinity);
+  const mentions = named.slice(0, MAX_MENTIONS);
+  const unmatched = unmatchedMentions(said, mem.data.members ?? []);
+  const over = shownNames(mem.data.members ?? [], (key) => named.indexOf(key) >= MAX_MENTIONS);
+  const reply = { mentions, ...(unmatched.length ? { unmatched } : {}), ...(over.length ? { over_limit: over } : {}) };
+  const args = {
+    ...who3, p_body: body, p_mentions: mentions, ...(replyTo ? { p_reply_to_seq: replyTo } : {}), p_ask_default: ASK_CARDS_DEFAULT, p_exec_default: EXEC_CARDS_DEFAULT,
+  };
+  const keyed = deps.clientId ? await deps.rpc("asn_relay_room_post_reply", { ...args, p_client_id: deps.clientId, p_reply: reply }) : null;
+  const res = keyed && !rpcMissing(keyed.error)
+    ? settle("asn_relay_room_post_reply", keyed)
+    : await call(deps, replyTo ? "asn_relay_room_post_reply" : "asn_relay_room_post", args);
+  if (isReply(res)) return res;
+  if (deps.beforeRing) await deps.beforeRing(res.data.seq);
+  const members = () => mem.data.members ?? [];
+  if (res.data.duplicate === true) return await replayOf(deps.rpc, room, res.data, members);
+  const topics: string[] = res.data.bell_topics ?? [];
+  await Promise.all(topics.map((t, i) => deps.ring(t, { kind: "room" }, i === 0 ? { room, seq: res.data.seq, topics } : undefined)));
+  deps.afterPost?.(room, res.data.seq);
+  return { status: 200, body: { seq: res.data.seq, ...reply, ...await outOfCards(deps.rpc, room, res.data, members) } };
+}
+
 async function silentAiWake(
   deps: RoomDeps, node: string, agent: string | null, room: string, m: RoomMessage, members: RoomMember[], selfKey: string, before: RoomMessage[],
 ): Promise<{ for_me: boolean; wake?: Wake }> {
@@ -322,6 +357,12 @@ async function silentAiWake(
   }
 }
 
+const SUMMARY_MAX = 500;
+function requestSummary(v: unknown): string | null {
+  const s = typeof v === "string" ? v.trim() : "";
+  return s.length > 0 && [...s].length <= SUMMARY_MAX && !NOT_ONE_LINE.test(s) ? s : null;
+}
+
 export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, action: string, params: Json): Promise<Reply> {
   if (OWNER_ONLY_ACTIONS.has(action)) {
     return err(403, "forbidden", { detail: "建群組、改置頂、加人與移人只有使用者本人能在介面上做" });
@@ -336,12 +377,13 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
   if (action === "room_confirm_request") {
     if (!agent) return err(400, "bad_agent");
     const kind = typeof params.kind === "string" ? params.kind : "";
-    const summary = typeof params.summary === "string" ? params.summary : "";
+    const summary = requestSummary(params.summary);
     if (!(CONFIRM_KINDS as readonly string[]).includes(kind)) return err(400, "bad_kind");
-    if (summary.trim().length < 1 || summary.length > 500) return err(400, "bad_request");
+    if (summary === null) return err(400, "bad_request");
     const r = await call(deps, "asn_relay_group_confirm_request", { p_node: me.id, p_agent: agent, p_room: room, p_kind: kind, p_summary: summary });
     if (isReply(r)) return r;
     await Promise.all((r.data.bell_topics ?? []).map((t: string) => deps.ring(t)));
+    deps.afterPost?.(room, replySeq(r.data.seq));
     return { status: 200, body: { id: r.data.id, short: r.data.short, seq: r.data.seq, status: r.data.status } };
   }
   if (action === "room_card_use") {
@@ -360,15 +402,16 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
   if (action === "room_card_request") {
     const partner = params.partner_id;
     if (typeof partner !== "string" || !PARTNER_ID_RE.test(partner)) return err(400, "bad_partner_id");
-    const summary = typeof params.summary === "string" ? params.summary : "";
+    const summary = requestSummary(params.summary);
     const seq = typeof params.seq === "string" && /^[0-9]{1,15}$/.test(params.seq) ? Number(params.seq) : params.seq;
-    if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 1 || summary.trim().length < 1 || [...summary.trim()].length > 500 || /\p{Cc}/u.test(summary.trim())) return err(400, "bad_request");
+    if (typeof seq !== "number" || !Number.isSafeInteger(seq) || seq < 1 || summary === null) return err(400, "bad_request");
     const r = await call(deps, "asn_relay_room_card_request", {
       p_node: me.id, p_partner_id: partner, p_room: room, p_seq: seq, p_summary: summary, p_exec_default: EXEC_CARDS_DEFAULT,
     });
     if (isReply(r)) return r;
     if (r.data.free === true) return { status: 200, body: { free: true } };
     await Promise.all((r.data.bell_topics ?? []).map((t: string) => deps.ring(t)));
+    deps.afterPost?.(room, replySeq(r.data.seq));
     return { status: 200, body: { id: r.data.id, short: r.data.short, status: r.data.status, seq: r.data.seq, exec: r.data.exec } };
   }
   if (action === "room_confirm_status") {
@@ -407,7 +450,6 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
         const out: (RoomMessage & { for_me: boolean; wake?: Wake })[] = [];
         for (let i = 0; i < messages.length; i++) {
           let m = messages[i] as RoomMessage & { for_me: boolean };
-          if (r.data.room_perm === false && (m as { from_perm?: string }).from_perm === "ask") { out.push(askWithoutPermCap(m)); continue; }
           if (maybeFallback(m) && fallbackWake(m, members, selfKey) && wokenAis(m, members, selfKey)) m = { ...m, for_me: true };
           if (isSilentAiMsg(m, members)) {
             if (m.from === selfKey) { out.push({ ...m, for_me: false }); continue; }
@@ -446,7 +488,6 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
         messages = out;
       }
     }
-    if (r.data.room_perm === false) messages = messages.map((m: RoomMessage & { for_me: boolean; wake?: Wake }) => askWithoutPermCap(m));
     messages = messages.map((m: RoomMessage & { for_me: boolean; wake?: Wake }) => withCardDefaults(m, "from_ask_cards", "from_exec_cards"));
     return { status: 200, body: {
       messages, last_seq: r.data.last_seq,
@@ -459,8 +500,9 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
   if (action === "room_post") {
     const body = params.body;
     if (typeof body !== "string" || body.length < 1 || body.length > BODY_MAX) return err(400, "bad_body");
-    // 視窗代發：視窗名要在該節點的 roster 內（SQL 也會再擋一次）
-    if (agent && !(await deps.rosterHas(me.id, agent))) return err(403, "unknown_agent");
+    const known = agent ? await deps.rosterHas(me.id, agent) : true;
+    if (known === null) return err(500, "internal");
+    if (!known) return err(403, "unknown_agent");
     return await postMessage(deps, { node: me.id, agent }, room, body, replySeq(params.reply_to));
   }
   return err(404, "not_found");

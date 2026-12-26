@@ -9,11 +9,16 @@ import { taskmgrSnapshot } from '../smoke/smoke-lib.mjs'
 
 const read = p => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8')
 const OLD = ['tm-restart-err', 'partner-err', 'gs-err', 'gs-note', 'fps-err', 'ng-checking', 'm-fps-sub', 'onboard-note']
-const SOURCES = ['ui/lib/tasks/task-tree-view.mjs', 'ui/pages/list/list.html', 'ui/lib/rooms/group-sheet.mjs', 'ui/pages/panel/panel.html', 'ui/lib/device/new-computer-guide-view.mjs', 'ui/parts/known-peers.mjs', 'ui/lib/onboard/onboard-card.mjs']
+const UI_SOURCES = fs.readdirSync(new URL('../../ui/', import.meta.url), { recursive: true })
+  .map(f => `ui/${f.replaceAll('\\', '/')}`).filter(f => /\.(?:m?js|html|css)$/.test(f) && !f.startsWith('ui/vendor/')).sort()
 
-test('#4366 這八個舊提示 class 不再出現在畫面程式與樣式裡', () => {
-  const all = [...SOURCES, 'ui/parts/style-settings.css', 'ui/themes/base/group.css', 'ui/themes/base/style.css'].map(read).join('\n')
-  for (const c of OLD) assert.ok(!new RegExp(`(?<![\\w-])${c}(?![\\w-])`).test(all), `${c} 還在`)
+test('#4366 這八個舊提示 class 不再出現在 app/ui 任何畫面程式與樣式裡', () => {
+  assert.ok(UI_SOURCES.length >= 450, `只掃到 ${UI_SOURCES.length} 支，app/ui 可能沒掃全`)
+  const hits = UI_SOURCES.flatMap(f => {
+    const src = read(f)
+    return OLD.filter(c => new RegExp(`(?<![\\w-])${c}(?![\\w-])`).test(src)).map(c => `${f}：${c} 還在`)
+  })
+  assert.deepEqual(hits, [])
 })
 
 test('#4366 失敗字走共用狀態行（失敗種類）、說明字走共用說明', () => {

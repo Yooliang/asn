@@ -15,10 +15,9 @@ test('#1366 守門：群組失敗通知帶出固定白話原因，而且不貼�
   const t = f.split('fn room_notice_text')[1].split('\n}\n')[0]
   assert.match(t, /room_fail_reason\(why\)/, '通知文字要用原因分類')
   assert.match(t, /轉交給 \{name\} 沒有成功：\{r\}/)
-  // 一般通知（去掉系統管理員那一支，它貼的是固定常數 ELEVATED_WHY）：why 只准拿去分類，一個字都不准格式化進文字
   const body = fnCode(f, 'fn room_notice_text(')
   const general = body.replace('if why == ELEVATED_WHY ' + blockAfter(body, /if why == ELEVATED_WHY \{/).text, '')
-  assert.doesNotMatch(general.split('room_fail_reason(why)').join('').split('upstream_5xx(why)').join(''), /\bwhy\b/, '一般通知不能把原文 why 貼進群組（只准給 room_fail_reason／upstream_5xx 分類）')
+  assert.doesNotMatch(general.split('room_fail_reason(why)').join('').split('upstream_5xx(why)').join('').split('unfinished(why)').join(''), /\bwhy\b/, '一般通知不能把原文 why 貼進群組（只准給 room_fail_reason／upstream_5xx／unfinished 分類）')
 })
 
 test('#1602 守門：上游 5xx 擋下這一輪，通知寫「那邊暫時出錯」，不寫「沒有轉交」', () => {

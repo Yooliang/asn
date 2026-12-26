@@ -19,6 +19,7 @@ mod settings;
 mod account;
 #[path = "accounts/web_idle.rs"] #[cfg(feature = "gui")]
 mod web_idle;
+#[path = "util/one_line.rs"] mod one_line;
 #[path = "paths/appdir.rs"] mod appdir;
 #[path = "media/attach.rs"] mod attach;
 #[path = "media/attach_cache.rs"] #[cfg_attr(not(feature = "gui"), allow(dead_code))]
@@ -27,7 +28,7 @@ mod attach_cache;
 #[path = "accounts/auth.rs"] mod auth;
 #[path = "accounts/auth_notice.rs"] mod auth_notice;
 #[path = "media/avatar.rs"] mod avatar;
-#[path = "mailroom/bell.rs"] mod bell; #[path = "mailroom/link_core.rs"] mod link_core; #[path = "mailroom/link_run.rs"] mod link_run; #[cfg(test)] #[path = "mailroom/link_core_tests.rs"] mod link_core_tests; #[cfg(test)] #[path = "mailroom/link_run_tests.rs"] mod link_run_tests; #[cfg(test)] #[path = "mailroom/room_cursor.rs"] mod room_cursor; #[cfg(test)] #[path = "mailroom/room_cursor_tests.rs"] mod room_cursor_tests;
+#[path = "mailroom/bell.rs"] mod bell; #[path = "mailroom/link_core.rs"] mod link_core; #[path = "mailroom/link_run.rs"] mod link_run; #[path = "mailroom/link_uplink.rs"] mod link_uplink; #[path = "mailroom/poll_pace.rs"] mod poll_pace; #[cfg(test)] #[path = "mailroom/poll_pace_tests.rs"] mod poll_pace_tests; #[cfg(test)] #[path = "mailroom/link_core_tests.rs"] mod link_core_tests; #[cfg(test)] #[path = "mailroom/link_run_tests.rs"] mod link_run_tests; #[cfg(test)] #[path = "mailroom/room_cursor.rs"] mod room_cursor; #[cfg(test)] #[path = "mailroom/room_cursor_tests.rs"] mod room_cursor_tests;
 #[cfg(test)] #[path = "mailroom/inbox_ledger.rs"] mod inbox_ledger; #[cfg(test)] #[path = "mailroom/inbox_ledger_tests.rs"] mod inbox_ledger_tests; #[cfg(test)] #[path = "util/file_lock.rs"] mod file_lock; #[cfg(test)] #[path = "mailroom/ledger_files.rs"] mod ledger_files; #[cfg(test)] #[path = "mailroom/ledger_cloud.rs"] mod ledger_cloud; #[cfg(test)] #[path = "mailroom/ledger_desk.rs"] mod ledger_desk; #[cfg(test)] #[path = "mailroom/ledger_upkeep.rs"] mod ledger_upkeep; #[cfg(test)] #[path = "mailroom/ledger_kit_tests.rs"] mod ledger_kit_tests; #[cfg(test)] #[path = "mailroom/ledger_files_tests.rs"] mod ledger_files_tests; #[cfg(test)] #[path = "mailroom/ledger_cloud_tests.rs"] mod ledger_cloud_tests; #[cfg(test)] #[path = "mailroom/ledger_desk_tests.rs"] mod ledger_desk_tests; #[cfg(test)] #[path = "mailroom/ledger_process_tests.rs"] mod ledger_process_tests; #[cfg(test)] #[path = "mailroom/ledger_upkeep_tests.rs"] mod ledger_upkeep_tests;
 #[cfg(desktop)] #[path = "mailroom/presence_conn.rs"] mod presence_conn; #[cfg(desktop)] #[path = "mailroom/presence_wire.rs"] mod presence_wire; #[cfg(desktop)] #[path = "mailroom/presence_pace.rs"] mod presence_pace; #[cfg(desktop)] #[path = "mailroom/presence_view.rs"] mod presence_view; #[cfg(desktop)] #[path = "mailroom/presence_run.rs"] mod presence_run;
 #[cfg(test)] #[path = "mailroom/presence_conn_tests.rs"] mod presence_conn_tests; #[cfg(test)] #[path = "mailroom/presence_wire_tests.rs"] mod presence_wire_tests; #[cfg(test)] #[path = "mailroom/presence_pace_tests.rs"] mod presence_pace_tests; #[cfg(test)] #[path = "mailroom/presence_view_tests.rs"] mod presence_view_tests; #[cfg(test)] #[path = "mailroom/presence_run_tests.rs"] mod presence_run_tests;
@@ -43,6 +44,7 @@ mod first_run;
 #[path = "mailroom/heartbeat.rs"] mod heartbeat;
 #[path = "mailroom/self_windows.rs"] #[cfg(desktop)]
 mod self_windows;
+#[path = "mailroom/open_request.rs"] mod open_request;
 #[path = "paths/home.rs"] mod home;
 #[path = "device/identity.rs"] mod identity;
 #[path = "mailroom/invite_link.rs"] mod invite_link;
@@ -233,8 +235,8 @@ mod voicecfg;
 #[cfg(desktop)]
 mod wins;
 #[path = "shell/webview_watch.rs"] #[cfg(any(feature = "gui", test))]
-#[cfg(desktop)]
-mod webview_watch;   // 畫面程序掛掉時在 ui.log 留一行（asn#2968）；沒有視窗的測試建置只編記錄那幾支純函式
+#[cfg(desktop)] mod webview_watch;
+#[path = "shell/input_method.rs"] #[cfg(all(target_os = "linux", any(feature = "gui", test)))] mod input_method;
 
 use relay::Relay;
 use serde::Serialize;
@@ -292,7 +294,7 @@ use self::relay_cmds::{InviteInbox, deliver_invite, invite_pending, relay_ack, r
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
-use self::relay_cmds::{acct_remote_report, collect_and_report, relay_launch, relay_launchers, report_accounts};
+use self::relay_cmds::{acct_remote_report, collect_and_report, login_turned, relay_launch, relay_launchers, report_accounts};
 #[allow(unused_imports)]
 pub(crate) use self::relay_cmds::{relay_of};
 #[allow(unused_imports)]
@@ -351,7 +353,7 @@ use self::term_cmds::{start_perm_remote_poller, start_term_remote_poller};
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
-use self::term_cmds::{auto_resume_status, launch_cwd_remove, partner_notices, partner_notices_active, term_adopt, term_adopt_candidates, term_adopt_unlock, term_answer, term_env_notice, term_list, term_remote_offer_answer, term_remote_offer_send, term_remote_pending, term_remote_withdraw, term_rename, term_status, term_stop};
+use self::term_cmds::{auto_resume_status, launch_cwd_add, launch_cwd_remove, partner_notices, partner_notices_active, term_adopt, term_adopt_candidates, term_adopt_unlock, term_answer, term_env_notice, term_list, term_remote_offer_answer, term_remote_offer_send, term_remote_pending, term_remote_withdraw, term_rename, term_status, term_stop};
 #[allow(unused_imports)]
 #[cfg(all(desktop, feature = "gui"))]
 use self::term_view_cmds::{start_remote_view};
@@ -401,15 +403,12 @@ pub struct App {
 struct StartupInfo {
     node: String,
     window_name: String,
-    /// 設備名稱是使用者自己取過的（settings.json 有 window_name）；沒取過＝系統偵測的預設名
     window_name_custom: bool,
     old_names: Vec<String>,
     error: Option<String>,
-    /// 要先顯示登入畫面：沒有節點金鑰，或有金鑰但還沒登入（除非選了「暫時不登入」）
+    platform: Option<&'static str>,
     needs_login: bool,
-    /// 登入畫面可以顯示「暫時不登入」：只有這台已有節點金鑰時
     can_skip_login: bool,
-    /// 上次登入的方式與頭像（沒登入過就是空）
     last_login: Option<lastlogin::LastLoginView>,
     shot: bool,
     poll_ms: u64,
@@ -430,6 +429,7 @@ fn startup_info(app: State<'_, App>, auth: State<'_, auth::AuthState>) -> Startu
         window_name_custom: read_settings_name(&app.data_dir).is_some(),
         old_names: app.relay.as_ref().map(|r| r.active_names().into_iter().skip(1).collect()).unwrap_or_default(),
         error: app.init_error.clone(),
+        platform: crate::relay::platform_name(),
         needs_login: account::needs_login(app.relay.is_some(), auth.status().signed_in, account::login_skipped(&app.data_dir)),
         can_skip_login: app.relay.is_some(),
         last_login: lastlogin::view(&app.data_dir),
@@ -528,9 +528,9 @@ pub fn run() {
     }
 
     let relay_obj = base.map(|(url, key)| {
-        let name = read_settings_name(&data_dir).unwrap_or_else(|| default_window_name_for(&node, &account::computer_name(|k| std::env::var(k).ok())));
+        let (name, old) = self::window_name::start_names(&data_dir, &node, |k| std::env::var(k).ok(), heartbeat::now_ms());
         let r = Relay::new(url, key, node.clone(), name);
-        r.set_old_names(names::prune(&names::read_old_names(&data_dir), &r.window_name(), heartbeat::now_ms()));
+        r.set_old_names(old);
         Arc::new(r)
     });
 
@@ -541,14 +541,9 @@ pub fn run() {
         ui_log::settle_after_pid(old, ui_log::AFTER_PID_WAIT, ui_log::AFTER_PID_EXTRA_WAIT, heartbeat::pid_alive, heartbeat::is_asn_process, |l| ui_log::log_info(&exit_log_dir, l));
     }
 
-    // 同一個視窗名只留一個 ASN（另一個還活著就退出，同 recv.mjs 的 exit 3）。
-    // 這個新開的是被邀請連結叫起來的（asn://invite/<碼>）：先把碼放進信箱檔，正在跑的那個 ASN 會取走並跳出「加入群組」
     if let Some(r) = &relay_obj {
         if let Some(h) = heartbeat::other_instance(&work_dir, &r.window_name(), std::process::id()) {
-            let args: Vec<String> = std::env::args().skip(1).collect();
-            if let Some(link) = invite_link::invite_link_from_args(&args) {
-                let _ = invite_link::drop_in_inbox(&work_dir, link.payload());
-            }
+            open_request::hand_over(&work_dir, &std::env::args().skip(1).collect::<Vec<_>>(), h.pid);
             elog!("視窗「{}」已經有一個 ASN 在跑（pid {}）", r.window_name(), h.pid);
             #[cfg(desktop)]
             ui_log::log_exit(&exit_log_dir, &format!("同一個視窗名已經有 ASN 在跑（pid {}），這個不開", h.pid));
@@ -699,7 +694,7 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder
         .invoke_handler(tauri::generate_handler![
-            term_view_cmds::term_view_open, term_view_cmds::term_view_close, term_view_cmds::term_view_input, term_view_cmds::term_view_available, term_view_cmds::term_view_state, term_view_cmds::term_view_pane, term_view_cmds::term_view_history, term_view_cmds::term_view_set, view_backend::device_known_list, view_backend::device_known_challenge, view_backend::device_known_answer, view_backend::device_known_forget, view_backend::device_known_restore, view_backend::device_rename, settings_cmds::device_name_align, view_backend::device_known_login_ok, view_backend::device_own_fingerprint, view_backend::device_own_fingerprint_qr, fp_show::fp_show_cancel, view_poller::term_viewed_stop, view_poller::term_view_remote_available, view_poller::term_view_remote_start, view_poller::term_view_remote_input, view_poller::term_view_remote_set, view_poller::term_view_remote_stop, self_windows::self_window_default, self_windows::self_window_register, settings_cmds::bridge_set_term_server, settings_cmds::bridge_retry_term_fetch, startup_info, settings_cmds::bridge_retry_roster, settings_cmds::bridge_retry_sys_alert, settings_cmds::bridge_retry_partner_sync, settings_cmds::bridge_remove_keyless, settings_cmds::bridge_fill_keyless, relay_cmds::relay_list, relay_cmds::relay_inbox, relay_cmds::relay_ack, relay_ui_cmds::relay_send, relay_ui_cmds::relay_chat_history, relay_ui_cmds::relay_read_sync, relay_ui_cmds::relay_partner_list, relay_ui_cmds::relay_device_replace_candidates, relay_ui_cmds::relay_device_replace, relay_ui_cmds::relay_device_replace_dismiss, relay_ui_cmds::relay_device_web_sessions, relay_ui_cmds::relay_device_web_logout, relay_ui_cmds::relay_device_web_logout_all, relay_ui_cmds::relay_partner_succeed, relay_ui_cmds::relay_partner_op, relay_ui_cmds::relay_partner_ops, relay_ui_cmds::relay_partner_archive, relay_ui_cmds::relay_partner_usage_since, relay_ui_cmds::relay_sent_status, relay_ui_cmds::relay_send_attachment, relay_ui_cmds::relay_attachment_fetch, relay_ui_cmds::relay_attachment_save, relay_ui_cmds::relay_attachment_open, relay_ui_cmds::relay_attachment_reveal, relay_ui_cmds::relay_attachment_saved_state, relay_ui_cmds::relay_avatar, relay_ui_cmds::relay_partner_avatar, relay_ui_cmds::relay_set_avatar, relay_cmds::relay_rooms, relay_cmds::relay_group, relay_cmds::relay_room_read, relay_cmds::relay_room_post, relay_cmds::invite_pending, relay_cmds::relay_launch, relay_cmds::relay_launchers, relay_cmds::relay_launch_cancel, partner_cmds::partner_launch_local, partner_cmds::local_windows, partner_cmds::task_manager_list, partner_cmds::launch_cwd_candidates, partner_cmds::launch_cwd_browse, term_cmds::launch_cwd_remove, partner_cmds::model_switch_query, partner_cmds::model_switch_run, partner_cmds::subagents_query, partner_cmds::tasks_query, partner_cmds::claude_takeover_query, partner_cmds::claude_takeover_run, partner_cmds::launch_prefs_get, system_cmds::launch_prefs_set, partner_cmds::pi_setup_status, partner_cmds::pi_setup_install, partner_cmds::pi_setup_remove, partner_cmds::pi_models, partner_cmds::agent_models, partner_cmds::pi_providers, partner_cmds::term_send, partner_cmds::term_read, term_cmds::term_list, term_cmds::auto_resume_status, term_cmds::partner_notices, term_cmds::partner_notices_active, term_cmds::term_env_notice, term_cmds::term_stop, term_cmds::term_status, term_cmds::term_rename, term_cmds::term_answer, term_cmds::term_remote_offer_send, term_cmds::term_remote_withdraw, term_cmds::term_remote_offer_answer, term_cmds::term_remote_pending, term_cmds::term_adopt_candidates, term_cmds::term_adopt, term_cmds::term_adopt_unlock, system_cmds::relay_log_paths, system_cmds::ui_log, system_cmds::open_machine_log_dir, system_cmds::open_ui_log, system_cmds::log_report_preview, system_cmds::log_report_send, system_cmds::shot_frontend_log, system_cmds::open_url, system_cmds::open_link, ads::ads_fetch, settings_cmds::set_presence, settings_cmds::set_foreground, settings_cmds::set_now_playing, settings_cmds::bridge_status, settings_cmds::bridge_set_enabled, settings_cmds::bridge_set_remote_launch, settings_cmds::bridge_set_auto_resume, settings_cmds::bridge_set_screen_watch, settings_cmds::bridge_set_perm_phone, settings_cmds::bridge_set_mobile_view, settings_cmds::bridge_set_unaddressed_to, settings_cmds::bridge_set_compact_handoff, settings_cmds::compact_handoff_request, settings_cmds::bridge_takeover, settings_cmds::cli_info, askpass::dialog::askpass_info, askpass::dialog::askpass_answer, settings_cmds::store_load, settings_cmds::store_save, settings_cmds::settings_patch, settings_cmds::quit_app, partner_cmds::partner_repo, partner_cmds::task_manager_restart_asn, partner_cmds::task_manager_restart_mux, usage_cmds::usage_recalc, usage_cmds::usage_get,
+            term_view_cmds::term_view_open, term_view_cmds::term_view_close, term_view_cmds::term_view_input, term_view_cmds::term_view_available, term_view_cmds::term_view_state, term_view_cmds::term_view_pane, term_view_cmds::term_view_history, term_view_cmds::term_view_set, view_backend::device_known_list, view_backend::device_known_challenge, view_backend::device_known_answer, view_backend::device_known_forget, view_backend::device_known_restore, view_backend::device_rename, settings_cmds::device_name_align, view_backend::device_known_login_ok, view_backend::device_own_fingerprint, view_backend::device_own_fingerprint_qr, fp_show::fp_show_cancel, view_poller::term_viewed_stop, view_poller::term_view_remote_available, view_poller::term_view_remote_start, view_poller::term_view_remote_input, view_poller::term_view_remote_set, view_poller::term_view_remote_stop, self_windows::self_window_default, self_windows::self_window_register, settings_cmds::bridge_set_term_server, settings_cmds::bridge_retry_term_fetch, startup_info, settings_cmds::bridge_retry_roster, settings_cmds::bridge_retry_sys_alert, settings_cmds::bridge_retry_partner_sync, settings_cmds::bridge_remove_keyless, settings_cmds::bridge_fill_keyless, relay_cmds::relay_list, relay_cmds::relay_inbox, relay_cmds::relay_ack, relay_ui_cmds::relay_send, relay_ui_cmds::relay_chat_history, relay_ui_cmds::relay_read_sync, relay_ui_cmds::relay_partner_list, relay_ui_cmds::relay_device_replace_candidates, relay_ui_cmds::relay_device_replace, relay_ui_cmds::relay_device_replace_dismiss, relay_ui_cmds::relay_device_web_sessions, relay_ui_cmds::relay_device_web_logout, relay_ui_cmds::relay_device_web_logout_all, relay_ui_cmds::relay_partner_succeed, relay_ui_cmds::relay_partner_op, relay_ui_cmds::relay_partner_ops, relay_ui_cmds::relay_partner_archive, relay_ui_cmds::relay_partner_usage_since, relay_ui_cmds::relay_sent_status, relay_ui_cmds::relay_send_attachment, relay_ui_cmds::relay_attachment_fetch, relay_ui_cmds::relay_attachment_save, relay_ui_cmds::relay_attachment_open, relay_ui_cmds::relay_attachment_reveal, relay_ui_cmds::relay_attachment_saved_state, relay_ui_cmds::relay_avatar, relay_ui_cmds::relay_partner_avatar, relay_ui_cmds::relay_set_avatar, relay_cmds::relay_rooms, relay_cmds::relay_group, relay_cmds::relay_room_read, relay_cmds::relay_room_post, relay_cmds::invite_pending, relay_cmds::relay_launch, relay_cmds::relay_launchers, relay_cmds::relay_launch_cancel, partner_cmds::partner_launch_local, partner_cmds::local_windows, partner_cmds::task_manager_list, partner_cmds::launch_cwd_candidates, partner_cmds::launch_cwd_browse, term_cmds::launch_cwd_remove, term_cmds::launch_cwd_add, partner_cmds::model_switch_query, partner_cmds::model_switch_run, partner_cmds::subagents_query, partner_cmds::tasks_query, partner_cmds::claude_takeover_query, partner_cmds::claude_takeover_run, partner_cmds::launch_prefs_get, system_cmds::launch_prefs_set, partner_cmds::pi_setup_status, partner_cmds::pi_setup_install, partner_cmds::pi_setup_remove, partner_cmds::pi_models, partner_cmds::agent_models, partner_cmds::pi_providers, partner_cmds::term_send, partner_cmds::term_read, term_cmds::term_list, term_cmds::auto_resume_status, term_cmds::partner_notices, term_cmds::partner_notices_active, term_cmds::term_env_notice, term_cmds::term_stop, term_cmds::term_status, term_cmds::term_rename, term_cmds::term_answer, term_cmds::term_remote_offer_send, term_cmds::term_remote_withdraw, term_cmds::term_remote_offer_answer, term_cmds::term_remote_pending, term_cmds::term_adopt_candidates, term_cmds::term_adopt, term_cmds::term_adopt_unlock, system_cmds::relay_log_paths, system_cmds::ui_log, system_cmds::open_machine_log_dir, system_cmds::open_ui_log, system_cmds::log_report_preview, system_cmds::log_report_send, system_cmds::shot_frontend_log, system_cmds::open_url, system_cmds::open_link, ads::ads_fetch, settings_cmds::set_presence, settings_cmds::set_foreground, settings_cmds::link_replaced, settings_cmds::link_retry, settings_cmds::set_now_playing, settings_cmds::bridge_status, settings_cmds::bridge_set_enabled, settings_cmds::bridge_set_remote_launch, settings_cmds::bridge_set_auto_resume, settings_cmds::bridge_set_screen_watch, settings_cmds::bridge_set_perm_phone, settings_cmds::bridge_set_mobile_view, settings_cmds::bridge_set_unaddressed_to, settings_cmds::bridge_set_compact_handoff, settings_cmds::compact_handoff_request, settings_cmds::bridge_takeover, settings_cmds::cli_info, askpass::dialog::askpass_info, askpass::dialog::askpass_answer, settings_cmds::store_load, settings_cmds::store_save, settings_cmds::settings_patch, settings_cmds::quit_app, partner_cmds::partner_repo, partner_cmds::task_manager_restart_asn, partner_cmds::task_manager_restart_mux, usage_cmds::usage_recalc, usage_cmds::usage_get,
             shot::shot_begin, shot::shot_image, shot::shot_ready, shot::shot_focus, shot::shot_pick, shot::shot_cancel, shot::shot_supported,
             claude_accounts::claude_accounts_list, claude_accounts::claude_account_current, claude_accounts::claude_account_save, claude_accounts::claude_account_switch, claude_accounts::claude_account_delete, claude_accounts::claude_account_undo, claude_mod::claude_mod_report, claude_mod::claude_mod_check, claude_quota::claude_quota_state,
             codex_accounts::codex_account_current, grok_accounts::grok_accounts_list, grok_accounts::grok_account_current, grok_accounts::grok_account_switch, usage::usage_summary,
@@ -707,7 +702,7 @@ pub fn run() {
             relay_cmds::acct_remote_report, quota_cmds::acct_remote_list, quota_cmds::acct_roster, quota_cmds::acct_remote_request, quota_cmds::acct_remote_status, quota_cmds::acct_remote_pending, quota_cmds::acct_remote_apply, quota_cmds::acct_remote_decline, quota_cmds::acct_remote_allow_get, quota_cmds::acct_remote_allow_set, quota_cmds::agent_setup_remote_allow_get, remote_setup::claude_login_failed, quota_cmds::agent_setup_remote_allow_set, remote_setup::agent_setup_start, quota_cmds::agent_setup_plan, quota_cmds::agent_setup_cancel,
             settings_cmds::voice_cfg_get, settings_cmds::voice_cfg_set, tts::tts_voices, tts::tts_speak, stt::stt_status, stt::stt_install, stt::stt_transcribe,
             agent_tools::ai_cli_detect, agent_tools::ai_cli_status, agent_tools::ai_cli_install, agent_tools::ai_cli_login, stt::stt_cancel,
-            wins::open_chat, wins::open_panel, wins::ui_scale_cmds::ui_scale_apply, wins::ui_scale_cmds::ui_scale_set, wins::ui_scale_cmds::ui_scale_step, wins::close_panels, wins::chat_visible, wins::close_chats, wins::open_windows, wins::main_visible, wins::show_main, wins::main_layout, wins::shake, wins::show_toast, wins::toast_painted, wins::toast_click, wins::setup_progress_snapshot, wins::win_ctl, wins::frame_native, wins::set_frame, wins::take_shot, system_cmds::capture_ui_ready,
+            wins::open_chat, wins::open_panel, wins::ui_scale_cmds::ui_scale_apply, wins::ui_scale_cmds::ui_scale_set, wins::ui_scale_cmds::ui_scale_step, wins::close_panels, wins::chat_visible, wins::window_watched, wins::close_chats, wins::open_windows, wins::main_visible, wins::show_main, wins::main_layout, wins::shake, wins::show_toast, wins::toast_painted, wins::toast_click, wins::setup_progress_snapshot, wins::win_ctl, wins::frame_native, wins::set_frame, wins::take_shot, system_cmds::capture_ui_ready,
             account::auth_status, account::last_login_set_avatar, account::auth_login, account::auth_cancel, account::auth_logout, account::auth_account_info, account::auth_account_name_set, account::auth_other_account_auto_get, account::auth_other_account_auto_set, web_idle::auth_web_idle_get, web_idle::auth_web_idle_set,account::auth_device_prefs_get, account::auth_device_prefs_set, account::auth_chat_pins_get, account::auth_chat_pins_set, account::auth_notice_prefs_get, account::auth_notice_prefs_set, account::auth_bind, account::auth_skip_login, account::update_remote_request, account::update_remote_status, account::setup_remote_request, account::setup_remote_status, account::setup_device_request, account::setup_device_fetch, account::setup_device_cancel, account::claude_auth::setup_node_state, account::claude_auth::setup_node_key_fetch, account::claude_auth::setup_node_pair_clear,
             cloud_invite::cloud_agent_create, cloud_invite::cloud_agent_list, cloud_invite::cloud_agent_revoke, cloud_invite::cloud_agent_rename, cloud_invite::cloud_agent_approve, cloud_invite::cloud_agent_peek, cloud_invite::cloud_agent_claim, cloud_invite::cloud_channel_list, cloud_invite::cloud_channel_invite,
             site_releases::site_releases, site_releases::update_feed::update_feed, tray::set_close_to_tray, tray::set_tray_unread, tray::tray_available, tray::autostart_supported, tray::autostart_get, tray::autostart_blocked, tray::autostart_note, guard::guard_get, guard::guard_set, guard::guard_resume, tray::autostart_set, updater::update_check, updater::update_install, perm_remote::ask_local::partner_ask_offer, perm_remote::ask_local::partner_ask_choose, relay_cmds::perm_req_list, relay_cmds::perm_req_decide, relay_cmds::perm_req_reply, relay_cmds::secret_req_pending, relay_cmds::secret_req_reply,
@@ -715,7 +710,7 @@ pub fn run() {
     #[cfg(not(desktop))]
     let builder = builder.invoke_handler(tauri::generate_handler![
         startup_info, relay_cmds::relay_list, relay_cmds::relay_inbox, relay_cmds::relay_ack, relay_cmds::relay_rooms, relay_cmds::relay_group, relay_cmds::invite_pending, relay_cmds::invite_peek, relay_ui_cmds::relay_send, relay_ui_cmds::relay_chat_history, relay_ui_cmds::relay_read_sync, relay_ui_cmds::relay_sent_status, relay_ui_cmds::relay_send_attachment, relay_ui_cmds::relay_attachment_fetch, relay_ui_cmds::relay_avatar, relay_ui_cmds::relay_partner_avatar, relay_ui_cmds::relay_set_avatar,
-        settings_cmds::set_presence, settings_cmds::set_foreground, settings_cmds::device_name_align, settings_cmds::store_load, settings_cmds::store_save, settings_cmds::settings_patch, settings_cmds::quit_app, system_cmds::capture_ui_ready, system_cmds::shot_frontend_log, system_cmds::ui_log, system_cmds::log_report_preview, system_cmds::log_report_send, system_cmds::open_link,
+        settings_cmds::set_presence, settings_cmds::set_foreground, settings_cmds::link_replaced, settings_cmds::link_retry, settings_cmds::device_name_align, settings_cmds::store_load, settings_cmds::store_save, settings_cmds::settings_patch, settings_cmds::quit_app, system_cmds::capture_ui_ready, system_cmds::shot_frontend_log, system_cmds::ui_log, system_cmds::log_report_preview, system_cmds::log_report_send, system_cmds::open_link,
         account::auth_status, account::last_login_set_avatar, account::auth_login, account::auth_cancel, account::auth_logout, account::auth_account_info, account::auth_account_name_set, account::auth_other_account_auto_get, account::auth_other_account_auto_set, web_idle::auth_web_idle_get, web_idle::auth_web_idle_set, account::auth_device_prefs_get, account::auth_device_prefs_set, account::auth_chat_pins_get, account::auth_chat_pins_set, account::auth_notice_prefs_get, account::auth_notice_prefs_set, account::auth_bind,
         account::update_remote_request, account::update_remote_status, account::setup_remote_request, account::setup_remote_status, account::setup_device_request, account::setup_device_fetch, account::setup_device_cancel, account::claude_auth::setup_node_state, account::claude_auth::setup_node_key_fetch, account::claude_auth::setup_node_pair_clear,
         cloud_invite::cloud_agent_create, cloud_invite::cloud_agent_list, cloud_invite::cloud_agent_revoke, cloud_invite::cloud_agent_rename, cloud_invite::cloud_agent_approve, cloud_invite::cloud_agent_peek, cloud_invite::cloud_agent_claim, cloud_invite::cloud_channel_list, cloud_invite::cloud_channel_invite,
@@ -769,7 +764,7 @@ pub fn run() {
     let app = builder
         .build(tauri::generate_context!())
         .expect("ASN 啟動失敗");
-
+    #[cfg(target_os = "linux")] input_method::keep_off_xim();
     app.run(move |h, ev| {
         if let tauri::RunEvent::Exit = ev {
             #[cfg(desktop)]

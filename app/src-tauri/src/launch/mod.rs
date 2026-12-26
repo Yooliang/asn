@@ -236,12 +236,12 @@ pub async fn launch_prefs_set(data_dir: PathBuf, prefs: Value) -> Result<(), Str
     blocking_timeout(move || launch_prefs_set_checked(&data_dir, prefs)).await
 }
 
-/// 設定頁整份存檔：只驗「新加入」的工作資料夾（舊存檔裡的原樣保留，含已不存在的），不合格整份拒絕；詳見 [`cwds::check_prefs_write`]。
-pub fn launch_prefs_set_checked(data_dir: &std::path::Path, prefs: Value) -> Result<(), String> {
+pub fn launch_prefs_set_checked(data_dir: &std::path::Path, mut prefs: Value) -> Result<(), String> {
     prefs::check_prefs_shape(&prefs)?;
-    // 檢查與存檔在同一把鎖裡：檢查看到的「目前存檔」就是被取代的那一份
     prefs::launch_prefs_try_update(data_dir, |current| {
         cwds::check_prefs_write(current, &prefs).inspect_err(|e| elog!("[launch] 啟動設定存檔被拒：{e}"))?;
+        prefs::keep_saved_cwds(current, &mut prefs);
+        cwds::removed::carry(current, &mut prefs);
         *current = prefs;
         Ok::<(), String>(())
     })?

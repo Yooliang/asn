@@ -51,6 +51,7 @@ export const usageErrorText = _e => USAGE_FAILED_TEXT
 export const USAGE_RECALC_TEXT = Object.freeze({
   failDefault: '校準數字沒有成功，請稍後再試',
   failMissing: '找不到這位夥伴的對話記錄',
+  closed: '夥伴關著，開起來才能校準',
   failTimeout: '算太久了，請稍後再試',
   failOffline: '夥伴所在的電腦現在連不上',
   failNoApi: '目前還不能校準數字',
@@ -78,6 +79,7 @@ export const USAGE_SINCE_TEXT = Object.freeze({
 })
 export function usageRecalcErrorText(raw) {
   const s = String(typeof raw === 'string' ? raw : raw?.message ?? raw ?? '')
+  if (s.includes('可能已經關閉')) return USAGE_RECALC_TEXT.closed
   if (/ENOENT|not found|找不到|no such file/i.test(s)) return USAGE_RECALC_TEXT.failMissing
   if (isTimeout(s) || /太久/.test(s)) return USAGE_RECALC_TEXT.failTimeout
   if (/offline|unreachable|離線|連不上|not connected/i.test(s)) return USAGE_RECALC_TEXT.failOffline
