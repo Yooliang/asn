@@ -2,14 +2,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { MOD_LINES, modStatusLine } from '../../ui/lib/settings/mod-line.mjs'
+import { MOD_LINES, modAction, modStatusLine } from '../../ui/lib/settings/mod-line.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 
 const STATES = ['installed', 'checking', 'no_claude', 'removed', 'failed', 'update_failed']
 
 test('每個 Rust 會回報的 state 都有白話（對照表缺一個就紅）', () => {
-  assert.deepEqual(Object.keys(MOD_LINES).sort(), [...STATES].sort())
-  const rs = fs.readFileSync(new URL('../../src-tauri/src/vendors/claude/claude_mod.rs', import.meta.url), 'utf8') + srcModule('lib.rs')   // checking 是 lib.rs 啟動時寫的
+  assert.deepEqual(Object.keys(MOD_LINES).sort(), [...STATES, 'installing'].sort(), '正在安裝是畫面自己記的')
+  const rs = fs.readFileSync(new URL('../../src-tauri/src/vendors/claude/claude_mod.rs', import.meta.url), 'utf8') + srcModule('lib.rs')
   for (const st of STATES) assert.ok(rs.includes(`"state": "${st}"`), `Rust 沒有回報 ${st}`)
   for (const st of STATES) assert.notEqual(modStatusLine({ state: st, version: '1.2.3' }), '', st)
 })
@@ -19,7 +19,7 @@ test('各 state 的畫面文字', () => {
   assert.equal(modStatusLine({ state: 'installed', version: 'v1.2.3' }), '已安裝 v1.2.3，ASN 更新時會一起更新', '版本已帶 v 不重複')
   assert.equal(modStatusLine({ state: 'checking' }), '正在檢查…')
   assert.equal(modStatusLine({ state: 'no_claude' }), '這台電腦沒有 Claude，裝好 Claude 後重新開啟 ASN 會自動安裝')
-  assert.equal(modStatusLine({ state: 'removed' }), '外掛已被移除，ASN 不會自動重裝')
+  assert.equal(modStatusLine({ state: 'removed' }), '外掛已被移除，夥伴的回答可能送不到手機和對話視窗')
   assert.equal(modStatusLine({ state: 'failed', reason: 'spawn ENOENT' }), '安裝沒有成功，重新開啟 ASN 會再試一次')
   assert.equal(modStatusLine({ state: 'update_failed', reason: 'x' }), '更新沒有成功，重新開啟 ASN 會再試一次')
 })
