@@ -1,14 +1,11 @@
-// 帳號卡設備列「切換」的結果：原位顯示、切換後畫面同步（#2111 ③、#2110）。電腦（claude-accounts／settings-panel）與手機（m.js）共用這一份。
-// 純邏輯：不碰 DOM、不碰 Tauri。按下去 → 那一列「切換中…」→ 結果出來 → 重讀帳號列表直到那一列真的變成「使用中」→ 那一列下方顯示一句話。
-// 成功＝綠色（約 6 秒後自己消失）；失敗＝紅色（留著到再按一次）；不跳框。原文（錯誤代碼、回應內容）只進 log。
 
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline } from '../notice/plain-errors.mjs'
 import { SECURITY_TEXT } from '../settings/security.mjs'
 
-export const SWITCH_RESULT_OK_MS = 6000    // 成功那一句停留多久
-export const SWITCH_SYNC_MS = 30000         // 成功後等列表更新最多多久，期間那一列維持「切換中…」
-export const SWITCH_SYNC_POLL_MS = 3000     // 等列表更新時每隔多久重讀一次
-export const SWITCH_NOT_TAKEN_MS = 30000    // 送出這麼久那台還沒取走指令，就告訴使用者最多還要等多久（asn#2723）
+export const SWITCH_RESULT_OK_MS = 6000
+export const SWITCH_SYNC_MS = 30000
+export const SWITCH_SYNC_POLL_MS = 3000
+export const SWITCH_NOT_TAKEN_MS = 30000
 
 // 兩句裡的時間是後台的作廢期限（acct_expire）：沒人取走 3 分鐘、取走了沒回報 10 分鐘
 export const SWITCH_NOT_TAKEN_TEXT = '那台還沒收到，最多等 3 分鐘。'
