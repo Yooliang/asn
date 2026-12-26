@@ -66,7 +66,7 @@ function openPage(tab) {
     windowApi: { mainVisible: async () => true }, sess: { wins: [], panelWins: [] }, info: { node: ME.id, window_name: '網頁', old_names: [], poll_ms: 2 * MIN, roster_ms: MIN }, isPhone: false, isWeb: true, PHONE_BACKLOG_AFTER_MS: 0, chatShownId: async () => false,
     AsnCore: class extends AsnCore { constructor(o) { super({ ...o, now: time.now, log: () => {} }) } },
     transport: { list: hit('list', { members: [] }), inbox: hit('inbox', { messages: [] }), ack: async () => {}, readSync: async () => ({ marks: {} }), sentStatus: async () => [] },
-    store: () => ({ load: async () => null, save: async () => {} }),
+    store: () => ({ load: async () => null, save: async () => {} }), saveHealth: { watchStore: (_, s) => s, saveAgain() {} }, WEB_SAVE_LIMIT: undefined,
     roomPollCounter: { hit() {} }, openedRooms: new Set([roomChatId('g1')]), sync() {}, pushLog() {}, remoteLaunchers: {}, remoteMachines: {}, launchersSeen: { value: 'loading' },
     launchApi: { launchers: hit('launchers', {}) }, refreshKnown: async () => {}, replacePace: { tick: async () => {}, wake: async () => {} }, setInterval: every, setTimeout: time.set, Date: { now: time.now },
   }
