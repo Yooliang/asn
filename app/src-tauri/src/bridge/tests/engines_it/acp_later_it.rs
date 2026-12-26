@@ -40,6 +40,19 @@ async fn _7971_群組交代的_結果貼回群組_不用回的信_結果也不�
 }
 
 #[tokio::test]
+async fn _7971_結果太長_跟一般回覆一樣分幾則寄_不截斷() {
+    let (mut h, dir) = grok("小格").await;
+    let gate = dir.path().join("c");
+    h.put_pull(to_agent(1, "小格", &format!("@@BG {}={}", "長".repeat(19_000), gate.display()))).await;
+    h.wait("先回一句", |h| !replies_to(h, 1).is_empty()).await;
+    let before = replies_to(&h, 1).len();
+    std::fs::write(&gate, "").unwrap();
+    h.wait("分兩則", |h| replies_to(h, 1).len() == before + 2).await;
+    let got = replies_to(&h, 1);
+    assert!(got[before].contains("接下一則") && got[before + 1].ends_with("的結果"), "{} {}", got[before].len(), got[before + 1].len());
+}
+
+#[tokio::test]
 async fn _8000_定時是誰交代的_重開後還記得_不用回的不寄_取消的刪掉() {
     let (mut h, _dir) = grok("Gemini").await;
     h.put_pull(to_agent(1, "Gemini", "@@TIMER 每日")).await;
