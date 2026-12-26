@@ -19,8 +19,8 @@ import { loadMovedMe } from '../../lib/mobile/legacy-phone-prefs.mjs'
 import { createDeviceSync } from '../../lib/device/device-sync.mjs'
 import { deviceFieldsFromSaved } from '../../lib/device/device-order.mjs'
 import {
-  CHECK_MS, autoCheckFromSaved, initialUpdateState, manualResultText, withAvailable, withFailure,
-  withInstalling
+  CHECK_MS, autoCheckFromSaved, initialUpdateState, manualResultText, updateErrorText, withAvailable, withFailure,
+  withHidden, withInstalling
 } from '../../lib/update/update.mjs'
 import { reloadOnly } from '../../parts/update-panel.mjs'
 import { siteApi } from './ops-transport.mjs'
@@ -153,11 +153,11 @@ export const checkUpdate = async (manual = false) => {
   if (manual) upd.manual = '檢查中…'
   try {
     const found = await updateApi.check()
-    setUpd(withAvailable(upd, found))
+    setUpd(withAvailable(upd, found, manual))
     upd.lastCheck = Date.now(); upd.checkErr = ''
     if (manual) upd.manual = manualResultText(found, info.version)
   } catch (e) {
-    upd.checkErr = plainMessage(e)
+    upd.checkErr = updateErrorText(plainMessage(e))
     if (manual) upd.manual = upd.checkErr
   } finally { upd.checking = false }
 }
@@ -165,8 +165,9 @@ export const installUpdate = async () => {
   if (upd.phase === 'installing') return
   if (reloadOnly(caps)) return void await updateApi.install()
   setUpd(withInstalling(upd))
-  try { await updateApi.install() } catch (e) { setUpd(withFailure(upd, plainMessage(e))) }
+  try { await updateApi.install() } catch (e) { setUpd(withFailure(upd, updateErrorText(plainMessage(e)))) }
 }
+export const hideUpdateBar = () => setUpd(withHidden(upd))
 export const refreshReleases = () => rereadReleases(releases, f => siteApi.siteReleases(f))
 if (!info.shot) {
   setInterval(() => { void refreshReleases(); if (autoCheck.value) void checkUpdate() }, CHECK_MS)
