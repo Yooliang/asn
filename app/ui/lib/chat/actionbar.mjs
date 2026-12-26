@@ -13,7 +13,7 @@ import { AsnButton, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 import { usePaneTell } from './chatpane/pane-bar.mjs'
 import { briefWhy, buildPartnerMenu } from '../partner/partner-menu.mjs'
 import { AsnAvatar } from '../avatar/avatar-badge.mjs'
-import { PartnerOpDialog, PartnerOpStrip, createOpRunner, loadOpsContext } from '../partner/partner-ops-ui.mjs'
+import { PartnerOpDialog, PartnerOpStrip, createOpRunner, loadOpsContext, pageFlights } from '../partner/partner-ops-ui.mjs'
 import { INVITE_GUEST_WHY, INVITE_MENU_LABEL, INVITE_MENU_NOTE, canInviteFrom } from '../rooms/groups.mjs'
 import { offlineView, roomHeadList } from '../rooms/group-offline.mjs'
 import { placeMenu } from '../roster/menu-place.mjs'
@@ -390,7 +390,7 @@ export const ActionBar = {
     const opsCtx = reactive(initialOpsCtx())
     const opDlg = reactive({ open: false, item: null })
     const opRun = reactive({ runs: {} })
-    const opRunner = createOpRunner({ api: props.api, state: opRun, onRecord: e => emit('op-record', e), failInBar: () => props.opLine === true && props.active !== false })
+    const opRunner = createOpRunner({ api: props.api, state: opRun, flights: pageFlights, onRecord: e => emit('op-record', e), failInBar: () => props.opLine === true && props.active !== false && Boolean(root.value) })
     const onOpRun = opRunner.onRun(() => props.friend)
     if (props.opLine) {
       const note = computed(() => opLineNote(runFor(opRun.runs, props.friend?.id)))

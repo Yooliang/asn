@@ -23,6 +23,8 @@ pub enum ClaudeScreenKind {
     HeldMessage,
     SwitchModel,
     LoginCode,
+    FirstRun,
+    StartupAsk,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,17 +46,14 @@ pub struct ClaudeScreen {
 }
 
 const CURSOR: char = '❯';
-/// 選單最後一項到畫面底部之間，最多容許的頁尾行數
 const MAX_FOOTER_LINES: usize = 3;
-/// 選項區底下「↑／↓ N more lines」最多認幾行（#2256）
 const MAX_MORE_MARKS: usize = 2;
 const OPTION_LOOKUP_LINES: usize = 8;
-/// 選單最多幾項：再多就不是認得的權限詢問
 const MAX_OPTIONS: usize = 9;
-/// 分隔線至少要有幾個線的字元
 const MIN_RULE_CHARS: usize = 10;
 const STATUS_LINE_MARKS: [&str; 6] = ["bypass permissions on", "auto mode on", "manual mode on", "accept edits on", "plan mode on", "? for shortcuts"];
-const FOOTER_PREFIXES: [&str; 4] = ["Esc to cancel", "Enter to confirm", "Enter to select", "Enter to continue"];
+const FOOTER_PREFIXES: [&str; 5] = ["Tab to amend", "Esc to cancel", "Enter to confirm", "Enter to select", "Enter to continue"];
+const PLAIN_PERMISSION: [&str; 2] = ["No", "Yes"];
 const QUESTION_FOOTER: &str = "Enter to select";
 const QUESTION_CHAT: &str = "Chat about this";
 const QUESTION_TYPE: &str = "Type something";
@@ -156,17 +155,21 @@ pub(crate) fn strip_unsafe(s: &str) -> String {
         .collect()
 }
 
-/// 只有認得的權限詢問才有文字，其他畫面一律 None
+pub(crate) fn needs_arrows(screen: &ClaudeScreen) -> bool {
+    screen.kind == ClaudeScreenKind::Permission && screen.allow_once != Some(1)
+}
+
 pub fn permission_text(screen: &str) -> Option<PromptText> {
-    if classify(screen)?.kind != ClaudeScreenKind::Permission {
-        return None;
-    }
+    let found = classify(screen).filter(|s| s.kind == ClaudeScreenKind::Permission)?;
     let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
     let end = lines.iter().rposition(|l| !l.trim().is_empty() && !is_rule(l))? + 1;
     let cursor = lines[..end].iter().rposition(|l| l.trim_start().starts_with(CURSOR))?;
     let top = lines[..cursor].iter().rposition(|l| is_rule(l) && l.trim().starts_with('─'));
     let start = top.map_or(0, |t| t + 1);
-    let kept: Vec<String> = lines[start..end].iter().map(|l| clean_prompt_line(l)).collect();
+    let mut kept: Vec<String> = lines[start..end].iter().map(|l| clean_prompt_line(l)).collect();
+    if needs_arrows(&found) {
+        kept[cursor - start] = hide_cursor(&kept[cursor - start]);
+    }
     let elided = kept.iter().any(|l| is_elision_line(l));
     let complete = top.is_some() && kept.len() <= PROMPT_TEXT_MAX_LINES && !elided;
     Some(PromptText { text: kept.join("\n"), complete, bind: String::new(), countdown_allowed: true })
@@ -208,6 +211,12 @@ pub fn classify(text: &str) -> Option<ClaudeScreen> {
     }
     if input_box_at_bottom(lines) {
         return notice_above_input(lines);
+    }
+    if first_run(text).is_some() {
+        return Some(screen(ClaudeScreenKind::FirstRun, "", vec![ClaudeOption { n: 1, label: FIRST_RUN_BUTTON.to_string() }], 0, None, None));
+    }
+    if let Some(p) = startup_ask(text) {
+        return Some(screen(ClaudeScreenKind::StartupAsk, "", p.options, p.cursor, None, None));
     }
     if let Some(p) = plan_screen(text) {
         return Some(screen(ClaudeScreenKind::PlanApproval, "", p.options, p.cursor, None, None));
@@ -441,7 +450,7 @@ fn hangs_below_options(lines: &[&str], idx: usize) -> bool {
         return false;
     }
     let indent = line.chars().count() - t.chars().count();
-    lines[..idx].iter().rev().take(OPTION_LOOKUP_LINES).find_map(|l| option_text_column(l)).is_some_and(|column| indent < column)
+    lines[..idx].iter().rev().take(OPTION_LOOKUP_LINES).take_while(|l| !is_rule(l)).find_map(|l| option_text_column(l)).is_some_and(|column| indent < column)
 }
 
 fn menu_at_bottom(lines: &[&str]) -> Option<ClaudeScreen> {
@@ -575,6 +584,10 @@ fn judge(m: Menu, single_cursor: bool, context: &str, confirm_footer: bool) -> C
     }
     let asks = m.question.starts_with("Do you want to ") && m.question.ends_with('?');
     let yes_first = m.options.first().is_some_and(|o| o.n == 1 && o.label == "Yes");
+    if !m.numbered && asks && labels == PLAIN_PERMISSION {
+        let (allow, deny) = (n_of(PLAIN_PERMISSION[1]), n_of(PLAIN_PERMISSION[0]));
+        return screen(ClaudeScreenKind::Permission, &m.question, m.options, m.cursor, allow, deny);
+    }
     let deny = m.options.iter().rev().find(|o| o.label == "No" || o.label.starts_with("No,")).map(|o| o.n);
     if m.numbered && asks && yes_first && m.cursor == 0 && deny.is_some() {
         return screen(ClaudeScreenKind::Permission, &m.question, m.options, m.cursor, Some(1), deny);
@@ -655,6 +668,12 @@ fn unnumbered(lines: &[&str]) -> Option<Menu> {
     if block.iter().filter(|l| l.trim_start().starts_with(CURSOR)).count() != 1 {
         return None;
     }
+    let column = |l: &str| l.chars().take_while(|c| *c == ' ' || *c == CURSOR).count();
+    let above = block[..cursor].iter().take_while(|l| column(l) < column(block[cursor])).count();
+    let (start, block, cursor) = (start + above, &block[above..], cursor - above);
+    if block.len() < 2 {
+        return None;
+    }
     let options = block
         .iter()
         .enumerate()
@@ -724,15 +743,28 @@ mod other_account;
 #[cfg(test)]
 mod footer_case_tests;
 #[cfg(test)]
+mod plain_permission_tests;
+#[cfg(test)]
 mod other_account_tests;
 #[allow(unused_imports)]
 pub use self::other_account::{OtherAccountMenu, OtherAccountScreen, other_account_menu, other_account_screen, other_account_unseen};
 use self::other_account::{OTHER_ACCOUNT_HEADS, other_account_choices};
+mod first_run;
+#[cfg(test)]
+mod first_run_tests;
+pub use self::first_run::FIRST_RUN_BUTTON;
+use self::first_run::{first_run, first_run_text};
+mod startup_ask;
+#[cfg(test)]
+mod startup_ask_tests;
+use self::startup_ask::{startup_ask, startup_kind};
 mod plan;
 #[cfg(test)]
 mod plan_tests;
 #[cfg(test)]
 mod new_ask_tests;
+#[cfg(test)]
+mod narrow_ask_tests;
 #[allow(unused_imports)]
 pub use self::plan::{PlanScreen, plan_screen, plan_text};
 #[cfg(test)]
@@ -744,6 +776,6 @@ pub use self::held::{HELD_TITLE, HeldView, held_bind, held_view, is_held_message
 #[allow(unused_imports)]
 use self::phone::{FULL_LABEL_MAX, hide_cursor, usage_phone_label};
 #[allow(unused_imports)]
-pub use self::phone::{FullOption, OptionKind, PHONE_ALLOW_ONCE, PHONE_DENY, PHONE_HELD_DELIVER, PHONE_HELD_DENY, PHONE_USAGE_STOP, PHONE_USAGE_WAIT, LOGIN_ASKABLE, LOGIN_BUTTON, LOGIN_CODE_KIND, LOGIN_CODE_PHONE_TEXT, LOGIN_COMMAND, LOGIN_PHONE_TEXT, goes_to_phone, goes_to_window_ask, login_needs_command, option_kind_code, phone_options, phone_options_full, phone_text};
+pub use self::phone::{FullOption, OptionKind, PHONE_ALLOW_ONCE, PHONE_DENY, PHONE_HELD_DELIVER, PHONE_HELD_DENY, PHONE_USAGE_STOP, PHONE_USAGE_WAIT, LOGIN_ASKABLE, LOGIN_BUTTON, LOGIN_CODE_KIND, LOGIN_CODE_PHONE_TEXT, LOGIN_COMMAND, LOGIN_PHONE_TEXT, goes_to_phone, goes_to_window_ask, login_needs_command, option_kind_code, phone_options, phone_options_full, phone_text, question_digit_rows};
 #[allow(unused_imports)]
 use self::question::{QuestionBox, is_free_input_row, multi_question, question_box, question_row, without_bar};

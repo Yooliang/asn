@@ -269,7 +269,7 @@ export default {
     { op: 'match', pat: /<span>次自動交接<\/span>/, why: '設定頁：開關與次數放在「電腦重開後自動接回夥伴」之後、「夥伴共用同一個終端服務」之前，文字照設計稿', from: 'compact-handoff.test.mjs:115', lf: true },
     { op: 'match', pat: /用量到 80% 時，如果這個 Claude 視窗已經壓縮過「數字減 1」次、5 小時與每週總額度又還沒用到上面填的百分比，就趕在下一次壓縮之前自動交給新視窗。例如填 2：壓縮過 1 次之後，用量再到 80% 就交接。額度用超過填的百分比、或讀不到額度，就只寄信提醒。關掉也只寄信提醒，不會自動交接。/, why: '設定頁：開關與次數放在「電腦重開後自動接回夥伴」之後、「夥伴共用同一個終端服務」之前，文字照設計稿', from: 'compact-handoff.test.mjs:116', lf: true },
     { op: 'match', pat: /@change="v => act\('bridge-compact', v\)"/, why: '設定頁：開關與次數放在「電腦重開後自動接回夥伴」之後、「夥伴共用同一個終端服務」之前，文字照設計稿', from: 'compact-handoff.test.mjs:118', lf: true },
-    { op: 'match', pat: /act\('bridge-compact-n', Number\(\$event\.target\.value\)\)/, why: '設定頁：開關與次數放在「電腦重開後自動接回夥伴」之後、「夥伴共用同一個終端服務」之前，文字照設計稿', from: 'compact-handoff.test.mjs:119', lf: true },
+    { op: 'match', pat: /@change="numBox\.change\('compactN', \$event\)"/, why: '設定頁：開關與次數放在「電腦重開後自動接回夥伴」之後、「夥伴共用同一個終端服務」之前，文字照設計稿', from: 'compact-handoff.test.mjs:119', lf: true },
     { op: 'notMatch', pat: /act\('claude-mod-auto'/, why: '接線：只有電腦版的引導頁有這一步（名字填好之後）；手機引導不變；設定頁的 Claude 外掛只有一行狀態、有 pi 登入', from: 'connect-tools.test.mjs:53', msg: '設定裡不能再有關掉 Claude 外掛自動安裝的開關' },
     { op: 'notMatch', pat: /aria-label="Claude 外掛"[\s\S]{0,400}type="checkbox"/, why: '接線：只有電腦版的引導頁有這一步（名字填好之後）；手機引導不變；設定頁的 Claude 外掛只有一行狀態、有 pi 登入', from: 'connect-tools.test.mjs:54', msg: 'Claude 外掛不再是打勾框，只是一行狀態' },
     { op: 'match', pat: /act\('pi-login'\)/, why: '接線：只有電腦版的引導頁有這一步（名字填好之後）；手機引導不變；設定頁的 Claude 外掛只有一行狀態、有 pi 登入', from: 'connect-tools.test.mjs:55' },

@@ -60,6 +60,7 @@ export function createTurns() {
   let waiting: Entry[] = []
   let owed: Item[] = []
   let phoned: { probe: string; mail?: Mail }[] = []
+  let landed: (Mail | undefined)[] = []
 
   const whole = (e: Entry, flat: string) => (e.probe.length >= SHORT_TYPED ? flat.includes(e.probe) : flat === e.probe)
 
@@ -121,9 +122,12 @@ export function createTurns() {
       for (const e of waiting) e.toolAfter = false
       if (mail) add(mail, false)
       for (const e of hits) if (e.mail) add(e.mail, e.replied)
+      const beside = landed
+      landed = []
+      for (const m of beside) if (m) add(m, false)
       for (const i of items) disown(i.id)
       const own = hits.some(e => e.mail && flat === e.probe)
-      if (items.length > 1 || (items.length > 0 && ((!mail && !own) || hits.some(e => !e.mail)))) mixed = true
+      if (items.length > 1 || (items.length > 0 && beside.includes(undefined)) || (items.length > 0 && ((!mail && !own) || hits.some(e => !e.mail)))) mixed = true
     },
 
     toolDone() {
@@ -152,6 +156,13 @@ export function createTurns() {
       }
       const open = items.filter(i => !i.replied)
       return open.length > 0 ? mergedNote(open) : undefined
+    },
+
+    opening(mail: Mail | undefined): string | undefined {
+      if (mail && items.some(i => i.id === mail.id)) return undefined
+      landed = [...landed, mail].slice(-KEPT)
+      const open = landed.filter(m => m !== undefined)
+      return landed.length > 1 && open.length > 0 ? mergedNote(open) : undefined
     },
 
     phone(text: string, mail: Mail | undefined): () => void {

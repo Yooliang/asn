@@ -71,7 +71,6 @@
       "GuideDoc"
     ],
     "app/ui/lib/settings/guides.mjs": [
-      "GUIDES",
       "guideByKey"
     ],
     "app/ui/lib/settings/panels.mjs": [
