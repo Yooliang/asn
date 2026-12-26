@@ -124,7 +124,7 @@
     "app/src-tauri/src/launch/wezterm_fetch.rs": 7,
     "app/src-tauri/src/launch/wezterm_fetch/disk_tmp.rs": 2,
     "app/src-tauri/src/launch/wezterm_fetch/fail_state.rs": 2,
-    "app/src-tauri/src/lib.rs": 4,
+    "app/src-tauri/src/lib.rs": 3,
     "app/src-tauri/src/lib/app_exit.rs": 1,
     "app/src-tauri/src/lib/quota_cmds.rs": 2,
     "app/src-tauri/src/lib/relay_cmds.rs": 6,
