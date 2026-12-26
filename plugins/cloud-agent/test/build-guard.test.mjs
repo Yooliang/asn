@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { buildAll, SRC } from '../build.mjs'
+import { buildAll, LINK_FILES, SRC } from '../build.mjs'
 import { skillDir, tmp } from './_helpers.mjs'
 
 const read = f => fs.readFileSync(path.join(skillDir, f), 'utf8').replace(/\r\n/g, '\n')
@@ -18,7 +18,7 @@ test('官網那份技能文件與版本檔是產物：重跑 node plugins/cloud-
 
 test('樣板的每個佔位都有對應的原始碼檔，原始碼資料夾裡的每個檔都被樣板用到恰好一次', () => {
   const { used } = buildAll()
-  assert.deepEqual([...used].sort(), listSources())
+  assert.deepEqual([...used].sort(), [...listSources(), ...LINK_FILES].sort())
   assert.equal(new Set(used).size, used.length, '同一個檔在樣板裡出現多次')
   assert.doesNotMatch(read('asn-cloud-agent.md'), /\{\{檔:/, '產物裡不能留著沒換掉的佔位')
 })

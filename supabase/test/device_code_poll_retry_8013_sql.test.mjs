@@ -7,6 +7,7 @@ import { relayWorld, sha } from './_relay_entry.mjs'
 const MIG = '20261225813000_device_code_poll_retry.sql'
 const PREV = '20261216060000_device_key_bind_code.sql'
 const NEXT = '20261226495000_device_code_poll_unexpired.sql'
+const LATER = '20261226630000_device_code_poll_tenant_inactive.sql'
 const DOWN = runnable(readMigration(`../rollback/${MIG.replace('.sql', '_down.sql')}`))
 const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
@@ -97,7 +98,7 @@ test('#8013 雲端代理的加入碼照舊只能用一次', { skip }, async () =
 })
 
 test('#8013 拿掉這支 migration：再問一次就是已過期（修正前的樣子）', { skip }, async () => {
-  const s = await boot(migrationFiles().filter((f) => f !== MIG && f !== NEXT))
+  const s = await boot(migrationFiles().filter((f) => f !== MIG && f !== NEXT && f !== LATER))
   const j = await s.join()
   const again = await s.poll(j.dc)
   assert.deepEqual([again.status, again.body], [410, { error: 'expired' }])

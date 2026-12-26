@@ -9,7 +9,7 @@ export const WEB_IDLE_OPTIONS = Object.freeze([60, 240, 720, 1440, 4320, 10080])
 export const WEB_IDLE_TEXT = Object.freeze({
   title: '網頁自動鎖住',
   label: '網頁沒在使用多久就鎖住畫面',
-  note: '網頁超過這段時間沒有人使用，畫面就會鎖住，要重新登入才能繼續用，夥伴照常工作。不管有沒有在使用，最長 14 天要重新登入一次。',
+  note: '網頁超過這段時間沒有人使用，畫面就會鎖住，夥伴照常工作。不管有沒有在使用，最長 14 天要重新登入一次。',
   webOnly: WEB_LOCK_TEXT.readOnly,
   readFailed: '讀不到自動鎖住的時間，請稍後再試。',
   saveFailed: '沒有存成，請稍後再試。',

@@ -34,7 +34,7 @@ export const WEB_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   "inbox_peek",
   "resume",
   "quota_read",
-  "account_settings", "account_device_prefs", "account_chat_pins", "account_name",
+  "account_settings", "account_device_prefs", "account_chat_pins", "account_projects", "account_name",
   "tts", "tts_voices",
   "term_req_list", "term_req_decide", "launch", "launchers", "launch_cancel", "partner_op",
   "partner_ops", "partner_archive", "partner_usage_since", "acct_list", "acct_switch", "acct_switch_status",
@@ -77,7 +77,7 @@ export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "asn_setup_result", "asn_setup_code_put", "asn_update_result",
   "acct_share_create", "acct_share_revoke", "usage_report", "usage_list", "site_meeting_add", "site_release_upsert", "site_item_upsert", "push_register", "push_unregister",
   "roster", "bridge_notice", "system_alert", "misroute_notice", "waiting_notice", "node_mismatch_notice", "mux_blind_notice", "mux_down_notice", "mux_resume_notice", "compact_notice", "outbox_bad_notice", "no_plugin_notice", "mail_undone_notice", "app_crash_notice", "chat_note",
-  "set_name", "window_rename", "set_avatar", "set_partner_avatar",
+  "set_name", "window_rename", "set_avatar", "set_partner_avatar", "partner_status",
   "jev_pair", "presence_token",
   "report", "report_get",
   "attach_sweep",
@@ -92,7 +92,7 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
     "list", "whoami", "inbox", "ack", "inbox_peek", "resume", "chat_history", "read_sync", "avatar", "partner_avatar", "quota_read",
     "room_list", "room_read", "room_pin_get", "group_confirm_list", "group_invite_preview", "group_note_list",
     "group_card_empty_list", "group_card_find",
-    "account_settings", "account_device_prefs", "account_chat_pins", "account_name",
+    "account_settings", "account_device_prefs", "account_chat_pins", "account_projects", "account_name",
     "send", "sent_status", "attach_init", "attach_commit", "attach_url", "room_post", "asn_presence", "tts", "tts_voices",
     "group_create", "group_rename", "group_leave", "group_invite_accept", "group_invite_revoke", "group_ai_remove",
     "device_code_peek", "web_sessions_list", "web_logout_all", "web_logout", "web_logout_node",
@@ -128,7 +128,7 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
     "acct_share_create", "acct_share_revoke", "usage_report", "usage_list", "site_record_write", "site_meeting_add", "site_release_upsert", "site_item_upsert",
     "push_register", "push_unregister",
     "roster", "bridge_notice", "system_alert", "misroute_notice", "waiting_notice", "node_mismatch_notice", "mux_blind_notice", "mux_down_notice", "mux_resume_notice",
-    "compact_notice", "outbox_bad_notice", "no_plugin_notice", "mail_undone_notice", "app_crash_notice", "chat_note", "set_partner_avatar", "jev_pair", "presence_token", "report", "report_get",
+    "compact_notice", "outbox_bad_notice", "no_plugin_notice", "mail_undone_notice", "app_crash_notice", "chat_note", "set_partner_avatar", "partner_status", "jev_pair", "presence_token", "report", "report_get",
     "attach_sweep", "group_upgrade", "room_create", "room_add", "room_remove", "room_pin_set", "room_confirm_request", "room_confirm_status",
     "room_card_use", "room_card_request",
   ],
@@ -415,7 +415,7 @@ export async function webCredentialCheck(
 const NOT_WEB_TTL_MS = 60_000;
 const sessionKindCache = new Map<string, number>();
 
-type ActionReply = Reply & { bellTopics: string[] };
+type ActionReply = Reply & { bellTopics: string[]; notice?: WebNotice };
 
 const LOGOUT_ERRORS: Record<string, { status: number; message: string }> = {
   not_found: { status: 404, message: "找不到這筆網頁登入，請重新整理登入清單再試。" },
@@ -454,7 +454,11 @@ export async function handleWebAction(
   who: { user: AuthUser; sessionId: string; me: { id: string } },
   body: () => Promise<unknown> = () => Promise.resolve(null),
 ): Promise<ActionReply | null> {
-  if (WEB_PIN_ACTIONS.has(action)) return await handleWebPinAction(deps.rpc, action, { userId: who.user.id, sessionId: who.sessionId }, await body());
+  if (WEB_PIN_ACTIONS.has(action)) {
+    const { told, ...r } = await handleWebPinAction(deps.rpc, action, { userId: who.user.id, sessionId: who.sessionId }, await body());
+    const notice = parseNotice(told);
+    return notice ? { ...r, notice } : r;
+  }
   if (action === "web_sessions_list") {
     const { data, error } = await deps.rpc("asn_relay_web_sessions_list", { p_user: who.user.id, p_session: who.sessionId });
     if (error) { console.error("web_sessions_list", error); return { status: 500, body: { error: "internal" }, bellTopics: [] }; }
