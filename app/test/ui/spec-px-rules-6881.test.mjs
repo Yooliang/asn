@@ -3,56 +3,13 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { maskCommentsAndStrings } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
+import { declarations, fontPx, names, pxOf, rules } from '../helpers/px-rules-6881.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const SPEC = fs.readFileSync(path.join(root, 'docs/畫面規範.md'), 'utf8')
 const UI = path.join(root, 'app/ui')
 const cssFiles = fs.readdirSync(UI, { recursive: true }).map(f => String(f).replaceAll('\\', '/')).filter(f => f.endsWith('.css') && !f.startsWith('vendor/')).sort()
 const CSS = cssFiles.map(file => ({ file, text: fs.readFileSync(path.join(UI, file), 'utf8') }))
-
-const block = (spec, title) => {
-  const section = spec.replace(/<!--[\s\S]*?-->/g, '').split(/^### 五之二、/m)[1]?.split(/^##+ /m)[0] ?? ''
-  return section.split(`**${title}`)[1]?.split(/^\*\*/m)[0] ?? ''
-}
-const rows = text => text.split('\n').filter(l => /^\| /.test(l)).slice(1).map(l => l.split('|').slice(1, -1).map(c => c.trim()))
-
-function rules(spec) {
-  const exempt = rows(block(spec, '字級的例外')).flatMap(r => [...r[2].matchAll(/`([^`]+)` ([\d.]+)(?:／([\d.]+))?/g)]
-    .flatMap(m => [m[2], m[3]].filter(Boolean).map(px => ({ selector: m[1], px: Number(px) }))))
-  const values = title => rows(block(spec, title)).flatMap(r => [...r[0].matchAll(/([\d.]+)px/g)].map(m => Number(m[1])))
-  return { exempt, font: values('字級的合併'), spacing: values('間距的合併') }
-}
-
-const splitSelectors = text => {
-  const out = []
-  let depth = 0, cur = ''
-  for (const c of text) {
-    if (c === '(' || c === '[') depth++
-    if (c === ')' || c === ']') depth--
-    if (c === ',' && depth === 0) { out.push(cur); cur = '' } else cur += c
-  }
-  return [...out, cur].map(s => s.replace(/\s*>\s*/g, '>').replace(/\s+/g, ' ').trim())
-}
-
-function declarations(css) {
-  const out = []
-  const stack = []
-  let buf = ''
-  const flush = () => {
-    const m = /^\s*(font|font-size|(?:padding|margin)(?:-[a-z]+)*|(?:row-|column-|grid-)?gap)\s*:([\s\S]+)$/i.exec(buf)
-    if (m) out.push({ prop: m[1].toLowerCase(), value: m[2].trim(), selectors: splitSelectors(stack.at(-1) ?? '') })
-    buf = ''
-  }
-  for (const c of maskCommentsAndStrings(css)) {
-    if (c === '{') { stack.push(buf); buf = '' } else if (c === '}') { flush(); stack.pop() } else if (c === ';') flush()
-    else buf += c
-  }
-  return out
-}
-const pxOf = value => [...value.matchAll(/(?<![\w.-])-?(\d*\.?\d+)px/gi)].map(m => Number(m[1]))
-const fontPx = d => (d.prop === 'font' ? pxOf(d.value).slice(0, 1) : pxOf(d.value.replace(/var\([^()]*\)/g, '')))
-const names = (selectors, wanted) => selectors.some(s => s === wanted || (s.endsWith(wanted) && (!/^[.#:]/.test(wanted) ? /[\s>]$/.test(s.slice(0, -wanted.length)) : true)))
 
 function problems(spec, sheets) {
   const { exempt, font, spacing } = rules(spec)

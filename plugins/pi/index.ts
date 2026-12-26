@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
-import { ASN_NAME_ENTRY, ackEntry, asnNameFrom, formatInjection, nextEntries, pruneDone, removeWindow, resolveWindowName, usageTotalsOf, validSessionId, windowRecord, writeWindow } from './inbox.mjs'
+import { ASN_NAME_ENTRY, ackEntry, asnNameFrom, formatInjection, nextEntries, pruneDone, removeWindow, resolveWindowName, turnError, usageTotalsOf, validSessionId, windowRecord, writeWindow } from './inbox.mjs'
 import { nextRequests, pickModel, pruneControl, writeResult } from './control.mjs'
 import { buildSendArgv, guardAsnSendInput, guardBash, resolveConfig, runSend } from './lib.mjs'
 
@@ -94,9 +94,12 @@ function registerInbox(pi: ExtensionAPI) {
   let state: 'idle' | 'busy' = 'idle'
   let beat: () => void = () => {}
   const seen = new Set<string>()
+  const announced = new Set<string>()
   const seenControl = new Set<string>()
+  let mail = ''
+  let error = ''
+  let failedMails: { mail: string; error: string }[] = []
   let controlBusy = false
-  // ASN 改過的名字（0.2 A4）：開場時從對話檔找回；之後 ASN 改名、使用者在 pi 裡 /name 都即時更新（「最後一次改的為準」）
   let asnName: { name: string; sessionWins: boolean } | null = null
 
   const stop = () => {
@@ -121,19 +124,24 @@ function registerInbox(pi: ExtensionAPI) {
     beat = () => {
       try {
         const name = resolveWindowName({ env: process.env, sessionName: pi.getSessionName(), cwd: ctx.cwd, asn: asnName })
-        writeWindow(windowsDir, windowRecord({ sessionId: id, name, pid: process.pid, cwd: ctx.cwd, state, model: ctx.model?.id, provider: ctx.model?.provider, context: contextOf(ctx), totals: totalsOf(ctx), at: Date.now() }))
+        writeWindow(windowsDir, windowRecord({ sessionId: id, name, pid: process.pid, cwd: ctx.cwd, state, model: ctx.model?.id, provider: ctx.model?.provider, context: contextOf(ctx), totals: totalsOf(ctx), error, failedMails, at: Date.now() }))
       } catch {}
     }
     const poll = () => {
       try {
-        for (const e of nextEntries(inboxDir, id, seen, 5)) {
-          // 忙碌時排在整輪做完之後（followUp），不打斷進行中的工作；閒置時立刻開一輪
+        const note = (text: string) => ctx.hasUI && ctx.ui.notify(text, 'info')
+        if (!ctx.isIdle()) {
+          for (const e of nextEntries(inboxDir, id, announced, 5)) note(`ASN 來信 ${e.id.slice(0, 8)}，做完這一輪就處理`)
+          return
+        }
+        for (const e of nextEntries(inboxDir, id, seen, 1)) {
           pi.sendMessage(
             { customType: 'asn-mail', content: formatInjection(e), display: true, details: { id: e.id } },
-            { triggerTurn: true, deliverAs: ctx.isIdle() ? undefined : 'followUp' },
+            { triggerTurn: true },
           )
-          ackEntry(inboxDir, id, e.id) // 已交給 pi 才標記處理過
-          if (ctx.hasUI) ctx.ui.notify(`ASN 來信 ${e.id.slice(0, 8)}`, 'info')
+          mail = e.id
+          ackEntry(inboxDir, id, e.id)
+          if (!announced.has(e.id)) note(`ASN 來信 ${e.id.slice(0, 8)}`)
         }
       } catch {}
     }
@@ -192,10 +200,16 @@ function registerInbox(pi: ExtensionAPI) {
 
   pi.on('agent_start', async () => {
     state = 'busy'
+    error = ''
     beat()
+  })
+  pi.on('agent_end', async (event) => {
+    error = turnError(event.messages)
   })
   pi.on('agent_settled', async () => {
     state = 'idle'
+    if (error && mail) failedMails = [...failedMails, { mail, error }].slice(-10)
+    mail = ''
     beat()
   })
   pi.on('session_shutdown', async () => stop())
