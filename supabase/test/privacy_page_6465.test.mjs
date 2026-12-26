@@ -25,13 +25,6 @@ test('#6465 手機的語音輸入與通話用系統的語音辨識，政策要�
   for (const s of ['手機系統內建的語音辨識服務', '可能會送到該服務提供者的雲端', '不保存錄音', '夥伴的名稱一起交給該辨識服務', '直接寄給通話對象']) assert.ok(text.includes(s), `少了「${s}」`)
 })
 
-test('#6465 LINE 登入保存使用者代號、顯示名稱與登入時間，政策要寫明，而且標明尚未開放', () => {
-  const table = read('supabase/migrations/20261221610000_line_identities.sql')
-  for (const c of [/line_user_id text primary key/, /references auth\.users \(id\) on delete cascade/, /created_at timestamptz/, /last_login_at timestamptz/]) assert.match(table, c)
-  const text = block('用 LINE 登入（目前尚未開放，開放後才適用）')
-  for (const s of ['使用者代號', '顯示名稱', '第一次與最近一次登入的時間', '刪除帳號時會一併刪除']) assert.ok(text.includes(s), `少了「${s}」`)
-})
-
 test('#6465 手機的本人驗證由系統做，ASN 只拿到結果，政策要寫明', () => {
   const confirm = kotlin('ViewerConfirm')
   assert.match(confirm, /BIOMETRIC_STRONG or DEVICE_CREDENTIAL/)

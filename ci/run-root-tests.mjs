@@ -13,7 +13,7 @@ import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
-import { isMainScript } from '../build/lib/root.mjs'
+import { exitFlushed, isMainScript } from '../build/lib/root.mjs'
 import { removeOrReportAsync } from '../app/test/helpers/tmp-dir.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -219,7 +219,7 @@ async function main() {
   console.log(`共 ${files.length} 支：過 ${res.passed.length}、失敗 ${res.failed.length}、逾時 ${res.timeout.length}；總耗時 ${((Date.now() - t0) / 1000).toFixed(1)}s（並行 ${jobs}）`)
   if (res.failed.length) console.log('失敗：' + res.failed.sort().join('、'))
   if (res.timeout.length) console.log('逾時：' + res.timeout.sort().join('、'))
-  process.exit(code)
+  await exitFlushed(code)
 }
 
 if (isMainScript(import.meta.url)) await main()
