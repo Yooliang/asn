@@ -23,12 +23,7 @@ const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u
 const core = s => [...s].filter(c => LETTER_OR_DIGIT.test(c)).map(c => FOLD.get(c) ?? c).join('').toLowerCase()
 const whole = c => c.length > 0 && [...c].length <= 60 && c.replace(HALLUCINATION_PART, '') === ''
 
-/**
- * 送給本機辨識（Rust 的 stt.rs prompt_for）的提示詞。Whisper 在靜音或極短的聲音上會把提示詞「念回來」，
- * 通話一開始的按鍵聲就曾因此寄出「請使用正確的標點符號。」。這份要和 stt.rs 的 prompt_for("zh") 一字不差（有測試對照）。
- */
 export const STT_PROMPTS = ['以下是繁體中文的句子，請使用正確的標點符號。']
-/** 提示詞的片段至少要這麼長（字數）才算念回來；太短的（例如「標點符號」）可能是真的話 */
 export const PROMPT_FRAGMENT_MIN = 5
 const PROMPT_CORES = STT_PROMPTS.map(core)
 
@@ -98,7 +93,6 @@ export function isHallucination(raw, names = []) {
   return isPromptEcho(raw, names) || whole(core(raw))
 }
 
-/** 接在中文字後面的半形標點 , . ? ! : ; 換成全形（Whisper 的中文輸出常是半形） */
 export function fullWidthPunctuation(s) {
   if (!s) return s
   const chars = [...s]

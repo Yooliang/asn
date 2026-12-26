@@ -1,4 +1,3 @@
-// 語音辨識文字整理（移植自 Irori 的 VoiceActivityTests／SttText 測試）：整句靜音幻覺丟掉，真正的話（就算提到這些字）保留。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fullWidthPunctuation, isHallucination, normalize } from '../../ui/lib/voice/stt-text.mjs'
