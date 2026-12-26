@@ -5,7 +5,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { SCENARIOS } from './smoke-scenarios.mjs'
-import { RAF2_JS } from './smoke-probe-js.mjs'
+import { PAGER_SELECTOR, PAGER_STILL_JS, RAF2_JS } from './smoke-probe-js.mjs'
 export { aboutProbeSource } from './probes/aboutCheck.mjs'
 export { barProbeSource } from './probes/bar.mjs'
 export { cameraProbeSource } from './probes/camera.mjs'
@@ -118,14 +118,11 @@ export const waitUntil = async ({ scenario, what, poll, isDone, timeoutMs = SETT
   }
 }
 
-export const PAGER_SETTLE_WAIT_MS = 3000
-export const PAGER_SELECTOR = '.nsw-pager'
+export { PAGER_SELECTOR, PAGER_SETTLE_WAIT_MS } from './smoke-probe-js.mjs'
 export const pagerSettleSource = () => `(async () => {
-  const ps = [...document.querySelectorAll(${JSON.stringify(PAGER_SELECTOR)})];
-  if (!ps.length) return { ok: true, why: '' };
-  const busy = () => ps.find(p => p.getAnimations().length || (getComputedStyle(p).willChange !== 'auto' && !p.classList.contains('dragging')));
-  for (let t = 0; t < ${PAGER_SETTLE_WAIT_MS} && busy(); t += 50) await new Promise(r => setTimeout(r, 50));
-  const p = busy();
+  if (!document.querySelectorAll(${JSON.stringify(PAGER_SELECTOR)}).length) return { ok: true, why: '' };
+  ${PAGER_STILL_JS}
+  const p = await pagerStill();
   if (p) return { ok: false, why: '截圖前滑頁一直沒停下來：' + getComputedStyle(p).willChange + '、動畫 ' + p.getAnimations().length + ' 個（' + p.className + '）' };
   ${RAF2_JS}
   return { ok: true, why: '' };
