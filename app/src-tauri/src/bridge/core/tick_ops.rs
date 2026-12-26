@@ -9,7 +9,8 @@ impl Core {
         }
         self.refresh_roster(now).await;
         self.note_launched_id(&ev);
-        if let Some(body) = ev.first_message {
+        if let Some(body) = ev.first_message.clone() {
+            self.keep_first_line(&ev, &body);
             let m = Mail { id: ev.id, from_node: ev.requested_by, from_agent: None, to_agent: Some(ev.partner_id.unwrap_or(ev.name)), body, trust: "owner".into(), expects_reply: None, attachments: vec![], ..Default::default() };
             self.handle_mail(m).await;
         }
