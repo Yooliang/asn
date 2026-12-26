@@ -3,8 +3,10 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createGroupFlow } from '../../ui/lib/rooms/group-flow.mjs'
 import { createGroupApi, groupErrorText, INVITE_CARDS_REFUSED } from '../../ui/lib/rooms/groups.mjs'
-import { CARD_GRANT_NOTE, CARDS_FOR_YOUR_AI, CARDS_LOAD_FAILED, CARDS_WEB_UNAVAILABLE, grantProblem, memberCards, withAiLabels } from '../../ui/lib/rooms/member-cards.mjs'
-import { FORBIDDEN_CODE, FORBIDDEN_TEXT } from '../../ui/lib/web/web-backend.mjs'
+import { CARD_GRANT_NOTE, CARDS_FOR_YOUR_AI, CARDS_LOAD_FAILED, grantProblem, memberCards, withAiLabels } from '../../ui/lib/rooms/member-cards.mjs'
+import { FORBIDDEN_CODE, FORBIDDEN_TEXT, createBackend } from '../../ui/lib/web/web-backend.mjs'
+import { createWebHost } from '../../ui/lib/web/web-host.mjs'
+import { createWebSession } from '../../ui/lib/web/web-session.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 
 let GroupSheet
@@ -31,10 +33,10 @@ const NOTES = { notes: [{ key: KEY, name: '王小姐', perm: null, ai_note: '這
   { ai: 'H~報表', name: '報表', partner_id: PID2, ask: 10, exec: 3 },
 ] }] }
 
-function mountSheet({ notes = () => NOTES, grant = () => ({ remaining: 7 }), rooms = { g1: ROOM } } = {}) {
+function mountSheet({ notes = () => NOTES, grant = () => ({ remaining: 7 }), rooms = { g1: ROOM }, invoke = null } = {}) {
   let flow
   const calls = []
-  const invoke = async (cmd, args) => {
+  const fake = async (cmd, args) => {
     calls.push(args)
     if (args.action === 'group_note_list') return notes(args.body)
     if (args.action === 'group_card_grant') return grant(args.body)
@@ -42,7 +44,7 @@ function mountSheet({ notes = () => NOTES, grant = () => ({ remaining: 7 }), roo
   }
   const m = mountComponent(GroupSheet, Vue => {
     flow = createGroupFlow({
-      api: createGroupApi(invoke), copy: async () => {}, openRoom() {}, refreshRooms: async () => {},
+      api: createGroupApi(invoke ?? fake), copy: async () => {}, openRoom() {}, refreshRooms: async () => {},
       getFriends: () => [], getRoom: id => rooms[id], logOf: () => [], reactive: Vue.reactive,
     })
     return { flow }
@@ -286,7 +288,37 @@ test('#5904 補卡送出中換了群組：結果不寫進別的群組', async ()
   } finally { s.m.unmount() }
 })
 
-test('#5904 網頁版不能讀張數：照實說請在電腦或手機打開，不叫人晚點再試', async () => {
+test('#6768 網頁版讀得到張數、也能補卡：走網頁主機送到後台，不再說網頁版看不到', async () => {
+  const sent = []
+  const fetchFn = async (url, init = {}) => {
+    const action = new URL(url).searchParams.get('action')
+    sent.push([action, JSON.parse(init.body ?? 'null')])
+    const json = action === 'group_note_list' ? NOTES : action === 'group_card_grant' ? { remaining: 7 } : {}
+    return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => json, text: async () => JSON.stringify(json) }
+  }
+  const memory = new Map()
+  const storage = { getItem: k => memory.get(k) ?? null, setItem: (k, v) => { memory.set(k, String(v)) }, removeItem: k => { memory.delete(k) } }
+  const session = createWebSession({ storage })
+  session.setToken('header.payload.signature')
+  const base = 'https://relay.example.test'
+  const host = createWebHost({ storage, base, fetchFn, backend: createBackend({ base, session, fetchFn, log() {} }) })
+  const s = mountSheet({ invoke: (cmd, args) => host.invoke(cmd, args) })
+  const settle = async () => { for (let i = 0; i < 10; i++) { await new Promise(r => setTimeout(r, 0)); await s.settle() } }
+  try {
+    s.flow.openManage('g1')
+    await settle()
+    assert.deepEqual(s.findAll('.gs-members li.gs-cardrow').map(s.text), [CARDS_FOR_YOUR_AI.replace(/\s+/g, ''), '財務：詢問2張、執行0張補卡', '報表：詢問10張、執行3張補卡'])
+    assert.doesNotMatch(s.findAll('.asn-note').map(s.text).join(''), /網頁版/)
+    await s.click(s.findAll('.gs-cardrow button')[0])
+    await s.set('.gs-fs .gs-num', '5')
+    await s.click(s.findAll('.gs-fs button').at(-1))
+    await settle()
+    assert.deepEqual(sent.find(([a]) => a === 'group_card_grant')?.[1], { room: 'g1', member: KEY, ai: PID, kind: 'ask', count: 5, set: false })
+    assert.ok(s.findAll('.asn-note').some(n => s.text(n) === '王小姐對財務的詢問卡現在有7張。'))
+  } finally { s.m.unmount() }
+})
+
+test('#6768 讀不到張數一律說晚點再打開：後台回沒有權限也一樣，不叫人換到電腦或手機', async () => {
   const s = mountSheet({ notes: () => { throw Object.assign(new Error(FORBIDDEN_TEXT), { code: FORBIDDEN_CODE }) } })
   const info = console.info
   console.info = () => {}
@@ -294,6 +326,6 @@ test('#5904 網頁版不能讀張數：照實說請在電腦或手機打開，�
     s.flow.openManage('g1')
     await s.settle()
     assert.equal(s.findAll('.gs-cardrow').length, 0)
-    assert.ok(s.findAll('.asn-note').some(n => s.text(n) === CARDS_WEB_UNAVAILABLE.replace(/\s+/g, '')))
+    assert.ok(s.findAll('.asn-note').some(n => s.text(n) === CARDS_LOAD_FAILED.replace(/\s+/g, '')))
   } finally { console.info = info; s.m.unmount() }
 })

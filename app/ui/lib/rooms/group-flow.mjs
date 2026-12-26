@@ -1,5 +1,5 @@
 import { latestCall } from '../core/latest-call.mjs'
-import { cardsLoadFailedText, grantBody, grantDoneText, grantProblem, memberCards, withAiLabels } from './member-cards.mjs'
+import { CARDS_LOAD_FAILED, grantBody, grantDoneText, grantProblem, memberCards, withAiLabels } from './member-cards.mjs'
 import { INVITE_CARDS_REFUSED, INVITE_CARDS_UNREAD, INVITE_NOTE, MEMBER_REMOVE_TEXT, SEED_DEFAULT, addableAi, aiChoices, buildCreate, cardDefaultsOf, clampSeed, createError, groupErrorText, inviteBody, inviteCardsProblem, inviteCopyFailed, inviteLead, inviteNoteTooLong, inviteView, isIdTaken, isNotMember, memberRows, newGroupId, parseInviteInput, pastedInvite, pastedLine, previewView, seedPreview, sentCards } from './groups.mjs'
 
 export const VIEWS = ['create', 'invite', 'join', 'manage']
@@ -172,7 +172,7 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     },
     fail: e => {
       console.info('[ASN] 讀成員卡片張數失敗', String(e?.message ?? e))
-      if (onManage(e?.roomId)) state.cardsNote = cardsLoadFailedText(e)
+      if (onManage(e?.roomId)) state.cardsNote = CARDS_LOAD_FAILED
     },
   })
   const loadCards = () => (state.view === 'manage' && state.roomId ? fetchCards() : Promise.resolve())
