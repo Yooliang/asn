@@ -511,6 +511,11 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
                 Some(Value::String(n)) => b["ai_note"] = json!(n),
                 Some(_) => return Err("身分備註格式不對".into()),
             }
+            match o.get("consent") {
+                None | Some(Value::Null) => {}
+                Some(Value::Bool(c)) => b["consent"] = json!(c),
+                Some(_) => return Err("額度同意格式不對".into()),
+            }
             for k in ["ask_cards", "exec_cards"] {
                 match o.get(k) {
                     None | Some(Value::Null) => {}

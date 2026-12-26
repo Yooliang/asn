@@ -126,7 +126,7 @@ export function signedRpc(
 export const inviteLink = (code: string) => INVITE_LINK_BASE + code;
 
 export const AI_NOTE_MAX = 50;
-export const CONSENT_VERSION = "2993-v9";
+export const CONSENT_VERSION = "4398-v1";
 export { ASK_CARDS_DEFAULT, CARDS_MAX, EXEC_CARDS_DEFAULT } from "./card_quota.ts";
 export const LIFF_INVITE_ORIGIN = "https://liff.line.me/";
 export const LIFF_INVITE_PATH = "/i/";

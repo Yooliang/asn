@@ -31,6 +31,8 @@ export const INVITE_CARDS_HINT = '先帶你在「設定 > 協作」設的張數�
 export const INVITE_CARDS_BLANK = '照你的預設'
 export const INVITE_CARDS_UNREAD = '目前讀不到你的預設張數；空著送出，就照你在「設定 > 協作」設的張數。'
 export const INVITE_CARDS_REFUSED = '卡片張數要是 0 以上、不超過卡片上限的整數，請改小一點再送。'
+export const INVITE_CONSENT_TEXT = '為了讓溝通更順暢，群組裡的 AI 回答別人的問題時，會使用各 AI 主人的訂閱額度，包括我的。我知道拿個人的 AI 訂閱服務別人，可能違反 AI 廠商的條款。'
+export const INVITE_CONSENT_NEEDED = '要先打開上面的同意，才能產生邀請連結。'
 export const INVITE_TWO_LINKS = '對方用哪一種，就傳哪一條。兩條是同一份邀請，只能有一個人用。'
 export const INVITE_FOR_ASN = '對方用 ASN'
 export const INVITE_FOR_LINE = '對方用 LINE'
@@ -196,9 +198,10 @@ export function cardDefaultsOf(r) {
   const ok = v => Number.isInteger(v) && v >= 0
   return d && ok(d.ask) && ok(d.exec) ? { ask: d.ask, exec: d.exec } : null
 }
-export function inviteBody(target, seed, note = '', cards = null) {
+export function inviteBody(target, seed, note = '', cards = null, consent = false) {
   const n = cleanInviteNote(note)
   const extra = n ? { ai_note: n } : {}
+  if (consent === true) extra.consent = true
   for (const [k, v] of [['ask_cards', cards?.ask], ['exec_cards', cards?.exec]]) {
     const c = readCardCount(v)
     if (Number.isInteger(c.n)) extra[k] = c.n

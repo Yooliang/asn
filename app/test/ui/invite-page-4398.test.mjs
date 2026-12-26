@@ -82,12 +82,12 @@ test('#4398 LINE 連結只認後台給的、LIFF ID 合格式、結尾正好是�
 test('#4398 邀請頁：打身分備註後建立，後台收到備註；完成頁兩條連結各自複製，完成頁顯示送出的那一句', async () => {
   const t = mountSheet({ id: 'inv1', code: CODE, link: ASN_LINK, line_link: LINE_LINK, expires_at: '2026-12-23T01:40:00Z' })
   try {
-    t.flow.openInvite(ROOM); await t.m.nextTick()
+    t.flow.openInvite(ROOM); t.flow.state.consent = true; await t.m.nextTick()
     await t.type('  這位是會計師 ')
     assert.equal(t.flow.state.aiNote, '  這位是會計師 ', '打字時不改使用者打的字，免得游標跳走、注音選字被打斷')
     assert.equal(t.text('.gs-count'), `6/${AI_NOTE_MAX}`)
     await t.flow.confirmInvite(); await t.settle()
-    assert.deepEqual(t.calls.at(-1), { action: 'group_invite_create', body: { kind: 'room', room: 'g1', ai_note: '這位是會計師' } })
+    assert.deepEqual(t.calls.at(-1), { action: 'group_invite_create', body: { kind: 'room', room: 'g1', ai_note: '這位是會計師', consent: true } })
     t.flow.state.aiNote = '後來改的字'; await t.m.nextTick()
     assert.equal(t.text('.gs-lead'), INVITE_TWO_LINKS)
     const rows = t.findAll('.gs-linkfield')
@@ -110,7 +110,7 @@ test('#4398 複製失敗：按鈕不留「已複製」，說要長按哪一條�
   const info = console.info; const logged = []
   console.info = (...a) => logged.push(a.join(' '))
   try {
-    t.flow.openInvite(ROOM); await t.m.nextTick()
+    t.flow.openInvite(ROOM); t.flow.state.consent = true; await t.m.nextTick()
     await t.flow.confirmInvite(); await t.settle()
     const rows = t.findAll('.gs-linkfield')
     rows[0].querySelector('button').click(); await t.settle()
@@ -124,7 +124,7 @@ test('#4398 複製失敗：按鈕不留「已複製」，說要長按哪一條�
 test('#4398 身分備註超過上限：建立鈕變灰並說明，不送出；emoji 一個算一個字', async () => {
   const t = mountSheet({ id: 'inv4', code: CODE, link: ASN_LINK })
   try {
-    t.flow.openInvite({ type: 'friend', friend: FRIEND }); await t.m.nextTick()
+    t.flow.openInvite({ type: 'friend', friend: FRIEND }); t.flow.state.consent = true; await t.m.nextTick()
     await t.type('😀'.repeat(AI_NOTE_MAX))
     assert.equal(t.text('.gs-count'), `${AI_NOTE_MAX}/${AI_NOTE_MAX}`)
     assert.equal(t.findAll('.gs-body .asn-why').length, 0)
@@ -141,7 +141,7 @@ test('#4398 身分備註超過上限：建立鈕變灰並說明，不送出；em
 test('#4398 後台沒給 LINE 連結：開頭只講一條，LINE 那一列說還不能邀請，不給複製', async () => {
   const t = mountSheet({ id: 'inv2', code: CODE, link: ASN_LINK, expires_at: '2026-12-23T01:40:00Z' })
   try {
-    t.flow.openInvite({ type: 'friend', friend: FRIEND }); await t.m.nextTick()
+    t.flow.openInvite({ type: 'friend', friend: FRIEND }); t.flow.state.consent = true; await t.m.nextTick()
     await t.flow.confirmInvite(); await t.settle()
     assert.equal(t.text('.gs-lead'), '把這個連結傳給要邀請的人：')
     const rows = t.findAll('.gs-linkfield')
