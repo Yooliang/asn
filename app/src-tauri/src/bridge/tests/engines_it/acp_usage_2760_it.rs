@@ -72,7 +72,7 @@ async fn agy_只有已用_6492_名單帶已用_不帶上限與百分比() {
     ]);
     h.put_pull(to_agent(1, "Gemini", &format!("@@STEPS {steps}"))).await;
     h.wait("回覆寄回", |h| !h.fr.sent().is_empty()).await;
-    let want = json!({"name":"Gemini","status":"idle","cwd_label":"工作者","engine":"gemini","context_used":11886});
+    let want = json!({"name":"Gemini","status":"idle","cwd_label":"工作者","engine":"gemini","state_source":"acp-worker","context_used":11886});
     for _ in 0..100 {
         h.set.refresh_all().await;
         h.core.refresh_roster(now()).await;
