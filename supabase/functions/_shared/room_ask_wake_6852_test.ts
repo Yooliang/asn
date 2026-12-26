@@ -53,7 +53,7 @@ Deno.test("#6852 沒回報能力的 AI 照樣排進叫醒順序與離線列", ()
   assertEquals(wakeOrder(msg, MEMBERS, OLD.key)?.total, 2);
   const off: RoomMember[] = [HUMAN, { ...OLD, online: false }, NEW];
   assertEquals(wokenOffline(msg, off, NEW.key).map((m) => m.key), [OLD.key]);
-  assertEquals(wokenAis(ask([OLD.key]), off, NEW.key)?.map((m) => m.key), [NEW.key]);
+  assertEquals(wokenAis(msg, off, NEW.key)?.map((m) => m.key), [NEW.key]);
 });
 
 Deno.test("#6852 沒點名、點了別人：照樣不叫醒", async () => {
