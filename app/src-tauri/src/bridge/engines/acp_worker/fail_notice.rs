@@ -1,29 +1,42 @@
-//! 工作者的失敗處理：失敗原因轉成給寄件人的說明、記健康狀態、通知設定裡指定的人。
 use super::*;
 
+pub(in crate::bridge) const RECEIVED: &str = "收到了，但";
+const HALF_DONE_TAIL: &str = "這一輪可能做了一半，再寄一次之前先看一下。";
+
+pub fn half_done(who: &str, what: &str) -> String {
+    let tail = if what.contains("可能做了一半") { "" } else { HALF_DONE_TAIL };
+    format!("{who} {RECEIVED}沒有做完：{what}{tail}")
+}
+
+pub(in crate::bridge::engines) fn program_name(command: &str) -> &str {
+    let file = command.rsplit(['\\', '/']).next().unwrap_or(command);
+    [".exe", ".cmd", ".bat", ".ps1"].iter().find_map(|e| file.strip_suffix(e)).unwrap_or(file)
+}
+
 impl Worker {
-    // ---- 失敗 → 狀態＋給寄件人的說明 ----
     pub(super) fn explain(&self, e: &WorkerError) -> String {
         let cfg = &self.i.cfg;
         let name = &cfg.name;
-        let how = if cfg.protocol == "agy-stream" { "請在終端機執行 agy 完成 Google 瀏覽器登入".to_string() } else { format!("請在那台電腦登入 {}", crate::bridge::engines::rpc::command_name(&cfg.command)) };
+        let how = if cfg.protocol == "agy-stream" { "請在終端機執行 agy 完成 Google 瀏覽器登入".to_string() } else { format!("請在那台電腦登入 {}", program_name(&cfg.command)) };
+        let half = |what: String| half_done(name, &what);
         let safe = redact(&e.message);
         let clip = |n: usize| safe.chars().take(n).collect::<String>();
         match e.code {
             "auth" => format!("{name} 需要登入：帳號登入失效或還沒登入。{how}，好了再寄一次。"),
             "quota" => format!("{name} 的額度用完了（或被限流），請稍後再試。"),
-            "timeout" => format!("{name} 處理這封信太久沒有動靜（超過 {} 分鐘），已中止這一輪。", (cfg.turn_timeout_ms as f64 / 60000.0).round() as u64),
-            "turn-too-long" => format!("{name} 處理這封信超過整輪上限（{} 分鐘），已中止這一輪。事情太長的話，請拆小一點再寄。", (cfg.turn_max_ms as f64 / 60000.0).round() as u64),
-            "violation" => format!("{name} 想做不被允許的事：{}（{}）。已立刻中止這一輪；若是寫檔，檔案可能已經被寫入。", redact(&e.summary.clone().unwrap_or_default()), redact(&e.message)),
-            "stopped" => format!("{name} 工作者被停止，這封信沒有處理完。"),
+            "timeout" => half(format!("太久沒有動靜（超過 {} 分鐘），已中止。", (cfg.turn_timeout_ms as f64 / 60000.0).round() as u64)),
+            "turn-too-long" => half(format!("超過整輪上限（{} 分鐘），已中止。事情太長的話，請拆小一點再寄。", (cfg.turn_max_ms as f64 / 60000.0).round() as u64)),
+            "violation" => half(format!("想做不被允許的事：{}（{}），已立刻中止；若是寫檔，檔案可能已經被寫入。", redact(&e.summary.clone().unwrap_or_default()), redact(&e.message))),
+            "stopped" => half("中途被停止。".into()),
             "crash" => {
                 if e.spawn_failed {
                     format!("{name} 工作者起不來：{}", clip(200))
                 } else {
-                    format!("{name} 工作者中途結束了：{}", clip(200))
+                    half(format!("它的程式中途結束了。（錯誤：{}）", clip(200)))
                 }
             }
-            _ => format!("{name} 這一輪出錯：{}", clip(200)),
+            "agent" if cfg.protocol == "agy-stream" && !e.had_steps => format!("{name} {RECEIVED}這一輪出錯，沒有動手做：{}", clip(200)),
+            _ => half(format!("這一輪出錯：{}。", clip(200))),
         }
     }
 
@@ -66,4 +79,13 @@ impl Worker {
             self.send_notice(t, format!("［工作者狀態］{text}"));
         }
     }
+}
+
+pub(super) fn requester_for(job: Option<&Job>, asked: &Target) -> String {
+    let Some(j) = job.filter(|j| !j.sender_node.is_empty()) else { return String::new() };
+    let from = Target { node: j.sender_node.clone(), agent: Some(j.sender_agent.clone()).filter(|a| !a.is_empty()) };
+    if from == *asked {
+        return "你".into();
+    }
+    if j.sender_agent.is_empty() { j.sender_node.clone() } else { format!("{}/{}", j.sender_node, j.sender_agent) }
 }

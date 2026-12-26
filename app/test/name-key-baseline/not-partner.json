@@ -24,8 +24,6 @@
   {"rule":"R2","file":"app/ui/lib/account/account-roster.mjs","text":"o.name === 'weekly'","count":1,"reason":"額度時段名稱"},
   {"rule":"R2","file":"app/ui/lib/tasks/task-manager.mjs","text":"r.name === 'ASN' ? 'ASN 本體'","count":1,"reason":"工作管理員裡 ASN 程序那一列"},
   {"rule":"R2","file":"app/ui/lib/tasks/task-tree.mjs","text":"r.name === 'ASN'","count":1,"reason":"工作管理員裡 ASN 程序那一列"},
-  {"rule":"R2","file":"app/ui/pages/list/list.js","text":"name === 'guide-doc'","count":2,"reason":"截圖用的畫面代號"},
-  {"rule":"R2","file":"app/ui/pages/list/list.js","text":"name === 'settings-doc'","count":2,"reason":"截圖用的畫面代號"},
   {"rule":"R2","file":"site_official/tools/extract-roadmap-seed.mjs","text":"name === 'li' && !close","count":1,"reason":"HTML 標籤名"},
   {"rule":"R2","file":"site_official/tools/extract-roadmap-seed.mjs","text":"name === 'ul'","count":1,"reason":"HTML 標籤名"},
   {"rule":"R2","file":"site_official/tools/extract-roadmap-seed.mjs","text":"name === 'li' && close","count":1,"reason":"HTML 標籤名"},

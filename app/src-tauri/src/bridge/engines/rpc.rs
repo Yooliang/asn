@@ -165,14 +165,10 @@ struct Inner {
 #[derive(Clone)]
 pub struct Rpc(Arc<Inner>);
 
-pub(crate) fn command_name(command: &str) -> String {
-    std::path::Path::new(command).file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| command.to_string())
-}
-
 fn why_not_spawned(e: &std::io::Error, cwd: &std::path::Path, command: &str) -> String {
     match e.kind() {
         _ if !cwd.is_dir() => "工作資料夾不見了（可能改了名字、搬走或刪掉），放回原來的位置就會自己恢復".into(),
-        std::io::ErrorKind::NotFound => format!("這台電腦找不到 {}，裝好以後會自己恢復", command_name(command)),
+        std::io::ErrorKind::NotFound => format!("這台電腦找不到 {}，裝好以後會自己恢復", super::acp_worker::program_name(command)),
         _ => e.to_string(),
     }
 }
