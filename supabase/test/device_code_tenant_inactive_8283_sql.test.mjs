@@ -87,7 +87,7 @@ test('#8283 交出後一分鐘內再問、但帳號已停用：回帳號停用�
   assert.equal(await s.keyHash(a.id), kept)
 })
 
-test('#8283 拿掉這支 migration：帳號停用仍會發金鑰（修正前的樣子）', { skip }, async () => {
+test('#8283 拿掉這支 migration：帳號停用時領取沒有回帳號停用（修正前的樣子）', { skip }, async () => {
   const s = await boot(migrationFiles().filter((f) => f !== MIG))
   const a = await s.approved()
   await s.tenant('suspended')
