@@ -1,3 +1,4 @@
+import { keepListPlace } from './detail-place.mjs'
 import { TEXT as KNOWN, groupFp, createForgetConfirm, isBlockedPeer, isForgottenDevice } from '../device/known-peers.mjs'
 import { KNOWN_PEER_FAILED_TEXT } from '../notice/plain-errors.mjs'
 import { FpMark, deskFpMark, phoneFpMark } from '../device/fp-mark.mjs'
@@ -13,10 +14,9 @@ import { NoticePrefsPanel } from './notice-panel.mjs'
 import { isWeb } from '../../shells/current-shell.mjs'
 import { WEB_LOCK_TEXT } from './web-lock.mjs'
 import { ADD_TEXT } from '../account/add-device.mjs'
-import { DEVICE_ROW_TEXT } from '../account/account-roster.mjs'
 import { AsnAddDevice } from '../../parts/add-device.mjs'
-import { deviceIdentity } from '../device/device-identity.mjs'
-import { modStatusLine } from './mod-line.mjs'
+import { cloudDeviceRow } from './wide-device.mjs'
+import { modAction, modStatusLine } from './mod-line.mjs'
 import { accountLine, INCOMPLETE_LABEL, INCOMPLETE_REASON, loginIncomplete, usableAtText } from '../account/claude-accounts.mjs'
 import { catByKey, normalizeCatKey } from './settings-cats.mjs'
 import { notInstalledText } from '../launch/tool-status.mjs'
@@ -72,7 +72,9 @@ import { QUOTA_TEXT, accountMenuItems, shareConfirmOf, shareKey } from '../accou
 import { TEXT as TM } from '../tasks/task-manager.mjs'
 import { TaskTree } from '../tasks/task-tree-view.mjs'
 import { TakeoverDialog } from '../partner/takeover.mjs'
-import { LAUNCH_MAX_NOTE, maxPerHourInput } from '../launch/launch-prefs.mjs'
+import { LAUNCH_MAX_NOTE, clampMaxPerHour } from '../launch/launch-prefs.mjs'
+import { clampCompactN, clampCompactQuota } from './compact-handoff.mjs'
+import { createNumberBoxes } from './number-box.mjs'
 import { UI_KIT } from '../core/ui-kit.mjs'
 import { AsnAuthEntry } from '../../parts/auth-entry.mjs'
 import { TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote, termFetchLine, termServerHelp, termServerStateLine, TERM_FIXED_NOTE, termFixedProblem } from '../term/term-server-setting.mjs'
@@ -81,7 +83,7 @@ export const SETTING_OPS = [
   'quota-refresh','quota-mm-add', 'quota-mm-remove', 'quota-share', 'quota-unshare', 'quota-copy', 'quota-close', 'quota-cancel',
   'notify', 'push', 'browser-notify', 'now-playing', 'me-status','me-psm', 'avatar-style', 'skin', 'frame', 'uiScale', 'mode', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim', 'groupOrder', 'sortBy',
   'voice-save', 'voice-install', 'voice-preview', 'voice-mic-settings', 'acct-allow-switch', 'relogin-ask', 'relogin-yes', 'relogin-no', 'relogin-close', 'install-yes', 'install-no', 'install-close', 'install-cancel', 'install-terminal', 'row-switch', 'device-move', 'device-reorder', 'device-show', 'device-remove', 'device-restore', 'roster-refresh',
-  'closeTo', 'autostart', 'guard', 'guard-resume', 'open-link', 'open-guide', 'open-update', 'open-setting', 'launch-remote-control', 'bridge-launch', 'bridge-auto-resume', 'bridge-compact', 'bridge-compact-n', 'bridge-compact-quota', 'tm-handover', 'known-forget', 'known-restore', 'known-refresh', 'device-rename', 'device-rename-clear', 'replace-pick', 'replace-do', 'replace-keep', 'replace-clear', 'known-login-ok', 'bridge-term-server', 'bridge-term-fetch-retry', 'bridge-screen-watch', 'bridge-perm-phone', 'bridge-mobile-view', 'bridge-unaddressed', 'bridge-takeover', 'bridge-takeover-yes', 'bridge-takeover-no', 'autoCheck', 'check-update', 'open-play', 'releases-retry', 'usage-refresh', 'launch-max', 'launch-cwd-add', 'launch-cwd-remove', 'launch-cwd-suggest', 'launch-recheck', 'launch-install-ask', 'launch-install-yes', 'launch-install-no', 'pi-setup-ask', 'pi-setup-install', 'pi-setup-cancel', 'pi-setup-remove', 'avatar-remove', 'pi-login', 'open-ui-log', 'tm-open', 'tm-close', 'tm-ask', 'tm-cancel', 'tm-confirm', 'tm-wake', 'tm-adopt', 'tm-view', 'tm-restart-ask', 'tm-restart-cancel', 'tm-restart-confirm',
+  'closeTo', 'autostart', 'guard', 'guard-resume', 'open-link', 'open-guide', 'open-update', 'open-setting', 'launch-remote-control', 'bridge-launch', 'bridge-auto-resume', 'bridge-compact', 'bridge-compact-n', 'bridge-compact-quota', 'tm-handover', 'known-forget', 'known-restore', 'known-refresh', 'device-rename', 'device-rename-clear', 'replace-pick', 'replace-do', 'replace-keep', 'replace-clear', 'known-login-ok', 'bridge-term-server', 'bridge-term-fetch-retry', 'bridge-screen-watch', 'bridge-perm-phone', 'bridge-mobile-view', 'bridge-unaddressed', 'bridge-takeover', 'bridge-takeover-yes', 'bridge-takeover-no', 'autoCheck', 'check-update', 'open-play', 'releases-retry', 'usage-refresh', 'launch-max', 'launch-cwd-add', 'launch-cwd-remove', 'launch-cwd-suggest', 'launch-recheck', 'launch-install-ask', 'launch-install-yes', 'launch-install-no', 'pi-setup-ask', 'pi-setup-install', 'pi-setup-cancel', 'pi-setup-remove', 'avatar-remove', 'pi-login', 'mod-install', 'open-ui-log', 'tm-open', 'tm-close', 'tm-ask', 'tm-cancel', 'tm-confirm', 'tm-wake', 'tm-adopt', 'tm-view', 'tm-restart-ask', 'tm-restart-cancel', 'tm-restart-confirm',
 ]
 
 export const SettingsPanel = {
@@ -96,22 +98,19 @@ export const SettingsPanel = {
     const isAdvanced = computed(() => cat.value === ADVANCED_KEY || advVendor.value !== '')
     const panelLayout = computed(() => (props.layout === 'stack' ? 'stack' : 'split'))
     const advancedLayout = panelLayout
-    const picked = ref(props.dev)
+    const picked = ref(props.dev), rootEl = ref(null)
+    keepListPlace(picked, () => rootEl.value)
     const askRemove = ref(props.askRemove)
     const allDevs = computed(() => (Array.isArray(props.st.devices) ? props.st.devices : []))
     const add = computed(() => props.cloudClaim?.add ?? null)
     const addSt = computed(() => add.value?.state ?? null)
     const cloudRows = computed(() => (addSt.value?.rows ?? []))
     const revoked = computed(() => new Set(addSt.value?.revoked ?? []))
-    const cloudRow = r => {
-      const online = r.state === 'online'
-      return { key: r.id, label: r.name, named: true, identity: deviceIdentity({ node: r.id, label: r.name, named: true, platform: '', phone: false, online, createdMs: 0, seenMs: 0, version: '', now: Date.now() }), self: false, platform: '', phone: false, cloud: true, cloudOnly: true, vendors: [], buddies: [], hidden: false, removed: false, kind: '電腦', kindLabel: '雲端', online, onlineText: online ? '在線' : DEVICE_ROW_TEXT.offline, waiting: r.state === 'waiting' }
-    }
     const devs = computed(() => {
       const known = new Set(allDevs.value.map(d => d.key))
       const waiting = new Set(cloudRows.value.filter(r => r.state === 'waiting').map(r => r.id))
       const listed = visibleRows(allDevs.value).map(d => (waiting.has(d.key) ? { ...d, waiting: true } : d))
-      return [...listed, ...cloudRows.value.filter(r => !known.has(r.id)).map(cloudRow)].filter(d => !revoked.value.has(d.key))
+      return [...listed, ...cloudRows.value.filter(r => !known.has(r.id)).map(cloudDeviceRow)].filter(d => !revoked.value.has(d.key))
     })
     const askRevoke = ref(false)
     const revocable = computed(() => Boolean(curDev.value) && cloudRows.value.some(r => r.id === curDev.value.key))
@@ -202,11 +201,11 @@ export const SettingsPanel = {
       return out
     }
     const act = (op, value) => emit('act', op, value)
-    const setLaunchMax = el => {
-      const now = props.st.launch.maxPerHour, n = maxPerHourInput(el.value, now)
-      el.value = now
-      if (n !== now) act('launch-max', n)
-    }
+    const numBox = createNumberBoxes({
+      compactN: { now: () => props.st.bridge.compactN, clamp: clampCompactN, save: n => act('bridge-compact-n', n) },
+      compactQuota: { now: () => props.st.bridge.compactQuotaPct, clamp: clampCompactQuota, save: n => act('bridge-compact-quota', n) },
+      launchMax: { now: () => props.st.launch.maxPerHour, clamp: clampMaxPerHour, save: n => act('launch-max', n) },
+    }, reactive({}))
     const about = computed(() => aboutView({ deviceName: props.st.deviceName }))
     const deviceListLayout = panelLayout
     const peerBlockedLayout = 'split'
@@ -323,9 +322,9 @@ export const SettingsPanel = {
     const { lay: windowLay } = useLayout(props)
     const closeOptions = CLOSE_CHOICES.map(value => ({ value, label: CLOSE_LABEL[value] }))
     const remoteGuide = useRemoteGuide({ dev: () => curDev.value, flow: () => props.remoteCli, installUi: () => props.installUi, unread: () => Boolean(props.st.rosterUnread), act, launch: v => emit('launch', v) })
-    return { setLaunchMax, remoteGuide, installPanel, renameFailOf, ADD_TEXT, add, addSt, askRevoke, revocable, revokeNow, startAdd, pairCloud, addCloud, addPc, addCancel, openVendors, keepOpen, panelLayout, detailLayout, deviceHead, peerBlockedLayout, renameTexts, PHONE_KNOWN_TEXT, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, curForgotten, blockedKey, knownReadError, retryKnown, forgetFailLine, deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, deskFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, phoneKnown, forgetBox, forget, gripKey, rowLine,
+    return { numBox, rootEl, remoteGuide, installPanel, renameFailOf, ADD_TEXT, add, addSt, askRevoke, revocable, revokeNow, startAdd, pairCloud, addCloud, addPc, addCancel, openVendors, keepOpen, panelLayout, detailLayout, deviceHead, peerBlockedLayout, renameTexts, PHONE_KNOWN_TEXT, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, curForgotten, blockedKey, knownReadError, retryKnown, forgetFailLine, deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, deskFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, phoneKnown, forgetBox, forget, gripKey, rowLine,
       accountLayout, acctView, acctViewBar, pickAcctView: pickAccountView, wallCells, wallPartners, QUOTA_TEXT, shareKey, mmEmail, mmKey, mmOpen, addMinimax, devRows, cloudSlotOf, rowResult, pickMenu, pressShareYes, accountMenuItems, shareConfirmOf, loginLostOf, loginNotices, reloginHere, reloginAttrs, askLocalRelogin, localReloginRowOf, busyNow, pressDev,
-      act, usageTab, profileLayout, updateList, updateLayout, updateReload, notifyList, notifyLayout, notifyValues, notifyToggle, voiceList, voiceLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerHelp, termServerStateLine, termFetchLine, TERM_SERVER_MISSING_NOTE, TERM_FIXED_NOTE, termFixedProblem, termServerWhyLine, keyProtectionNote,
+      act, usageTab, profileLayout, updateList, updateLayout, updateReload, notifyList, notifyLayout, notifyValues, notifyToggle, voiceList, voiceLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, modAction, pickFile, USAGE_NOTE, accountLine, termServerHelp, termServerStateLine, termFetchLine, TERM_SERVER_MISSING_NOTE, TERM_FIXED_NOTE, termFixedProblem, termServerWhyLine, keyProtectionNote,
       rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, gripDown, gripMove, gripUp, gripCancel, DEVICE_TEXT, canRemoveRow, NO_QUOTA_TEXT, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
       AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       lookList, lookLayout, caps, WEB_LOCK_TEXT, hostReady: () => host.available,
@@ -334,7 +333,7 @@ export const SettingsPanel = {
       SECURITY_KEY, SECURITY_TEXT, securityAside, phones,
     }
   },
-  template: `<div class="list settings panel-set">
+  template: `<div class="list settings panel-set" ref="rootEl">
       <h2 :class="['panel-h', 'panel-h-tabbed']" v-if="title && !(catKey === 'devices' && curDev) && !acctViewBar">{{ title }}</h2>
       <div class="panel-hbar" v-else-if="title && acctViewBar"><h2 class="panel-h panel-h-tabbed">{{ title }}</h2><asn-account-view-toggle :value="acctView.value" @pick="pickAcctView"></asn-account-view-toggle></div>
       <!-- 頭像風格（#2826）：「個人」底下的一頁，畫面在共用元件 AsnAvatarStylePage -->
@@ -398,7 +397,7 @@ export const SettingsPanel = {
                 <asn-note class="launch-state" v-else>{{ notInstalledText(t.installHint, st.launch.checking) }}</asn-note>
                 <asn-button :disabled="st.launch.checking" @click="act('launch-recheck')">{{ st.launch.checking ? '正在檢查…' : '重新檢查' }}</asn-button>
                 <template #under v-if="t.install">
-                  <div class="launch-install-row" v-if="t.install.showButton"><asn-button level="primary" class="launch-act" @click="act('launch-install-ask', t.install.liveKind)">{{ t.install.label }}</asn-button></div>
+                  <div class="launch-install-row" v-if="t.install.showButton"><asn-button level="primary" class="launch-act" @click="act('launch-install-ask', { toolId: t.install.toolId, kind: t.install.liveKind })">{{ t.install.label }}</asn-button></div>
                   <asn-confirm class="launch-install-box" v-if="t.install.confirm" :text="t.install.confirm.text" :yes="t.install.confirm.yes" :no="t.install.confirm.no" @yes="act('launch-install-yes')" @no="act('launch-install-no')"></asn-confirm>
                   <asn-status class="launch-install-box" v-if="t.install.running" kind="busy" :text="t.install.running"></asn-status>
                   <asn-status class="launch-install-box" v-if="t.install.result" :kind="t.install.result.ok ? 'ok' : 'fail'" :text="t.install.result.text"></asn-status>
@@ -410,16 +409,16 @@ export const SettingsPanel = {
         </template>
         <template #claude>
           <div class="asn-window-set" :class="windowLay">
-          <other-account-auto-panel :layout="advancedLayout" :locked="webLock"></other-account-auto-panel>
+          <other-account-auto-panel :locked="webLock"></other-account-auto-panel>
           <template v-if="caps.bridge">
           <asn-setting-section :title="ADVANCED_TEXT.handoff" :aside="ADVANCED_TEXT.scopeLocal" aria-label="自動交接與提示">
             <template v-if="st.bridge">
             <asn-setting-row label="壓縮">
-              <span class="chk-num"><input class="set-input num" type="number" min="2" max="10" :value="st.bridge.compactN" :disabled="st.bridge.busy" @change="act('bridge-compact-n', Number($event.target.value))" aria-label="壓縮幾次" /><span>次自動交接</span></span>
+              <span class="chk-num"><input class="set-input num" type="number" min="2" max="10" :value="numBox.value('compactN')" :disabled="st.bridge.busy" @input="numBox.input('compactN', $event)" @blur="numBox.blur('compactN')" @change="numBox.change('compactN', $event)" aria-label="壓縮幾次" /><span>次自動交接</span></span>
               <asn-toggle :model-value="!!st.bridge.compactHandoff" :disabled="st.bridge.busy" aria-label="壓縮" @change="v => act('bridge-compact', v)"></asn-toggle>
             </asn-setting-row>
             <asn-setting-row label="總額度用到" help="用量到 80% 時，如果這個 Claude 視窗已經壓縮過「數字減 1」次、5 小時與每週總額度又還沒用到上面填的百分比，就趕在下一次壓縮之前自動交給新視窗。例如填 2：壓縮過 1 次之後，用量再到 80% 就交接。額度用超過填的百分比、或讀不到額度，就只寄信提醒。關掉也只寄信提醒，不會自動交接。">
-              <span class="chk-num"><input class="set-input num" type="number" min="50" max="99" :value="st.bridge.compactQuotaPct" :disabled="st.bridge.busy" @change="act('bridge-compact-quota', Number($event.target.value))" aria-label="總額度用到幾趴以前仍自動交接" /><span>% 以前仍自動交接</span></span>
+              <span class="chk-num"><input class="set-input num" type="number" min="50" max="99" :value="numBox.value('compactQuota')" :disabled="st.bridge.busy" @input="numBox.input('compactQuota', $event)" @blur="numBox.blur('compactQuota')" @change="numBox.change('compactQuota', $event)" aria-label="總額度用到幾趴以前仍自動交接" /><span>% 以前仍自動交接</span></span>
             </asn-setting-row>
             <asn-setting-row label="夥伴卡住時跳提示" help="ASN 會定時看夥伴視窗的畫面，停在要你回答的地方時，在這台電腦跳提示；權限詢問可以直接按允許或拒絕。沒傳到其他設備的提示，那邊只看得到「等你回答：權限」這類固定字。只對由 ASN 開的 Claude 夥伴有作用。上面的「換帳號後自動選繼續」開著時，這裡關掉了仍會看畫面，只找換帳號那一種。">
               <asn-toggle :model-value="!!st.bridge.screenWatch" :disabled="st.bridge.busy" aria-label="夥伴卡住時跳提示" @change="v => act('bridge-screen-watch', v)"></asn-toggle>
@@ -435,7 +434,10 @@ export const SettingsPanel = {
             </asn-setting-row>
           </asn-setting-section>
           <asn-setting-section title="Claude 外掛" aria-label="Claude 外掛" v-if="modLine(st.accounts && st.accounts.mod)">
-            <small class="asn-sec-line" role="status">{{ modLine(st.accounts && st.accounts.mod) }}</small>
+            <small class="asn-sec-line" role="status">{{ modLine(st.accounts.mod, st.accounts.modFresh) }}</small>
+            <div class="asn-sec-line" v-if="modAction(st.accounts.mod)">
+              <asn-button @click="act('mod-install')">{{ modAction(st.accounts.mod) }}</asn-button>
+            </div>
           </asn-setting-section>
           </template>
           <div class="m-card" v-else><asn-note>{{ ADVANCED_TEXT.phoneOthers }}</asn-note></div>
@@ -456,7 +458,8 @@ export const SettingsPanel = {
               <asn-button v-if="st.piSetup.showRemove" :disabled="st.piSetup.busy" @click="act('pi-setup-remove')">{{ st.piSetup.removeLabel }}</asn-button>
               <asn-button v-if="st.piSetup.showLogin" @click="act('pi-login')">{{ st.piSetup.loginLabel }}</asn-button>
             </div>
-            <small v-if="st.piSetup.msg" role="status">{{ st.piSetup.msg }}</small>
+            <asn-status v-if="st.piSetup.msg && st.piSetup.failed" kind="fail" :text="st.piSetup.msg"></asn-status>
+            <small v-else-if="st.piSetup.msg" role="status">{{ st.piSetup.msg }}</small>
           </section>
           <asn-status v-else kind="unreadable" :text="ADVANCED_TEXT.piUnread"></asn-status>
           </template>
@@ -511,19 +514,17 @@ export const SettingsPanel = {
               <small v-if="!st.taskMgr.loaded && !st.taskMgr.error">{{ TM.refreshing }}</small>
               <small v-if="st.taskMgr.empty">{{ TM.empty }}</small>
               <task-tree v-if="st.taskMgr.rows.length" :tree="st.taskMgr.tree" :busy="st.taskMgr.busy" @act="act"></task-tree>
-              <asn-note v-if="st.taskMgr.note">{{ st.taskMgr.note }}</asn-note>
               <details class="tm-known" v-if="st.taskMgr.known.length">
                 <summary>認得但目前沒在跑（{{ st.taskMgr.known.length }}）</summary>
                 <ul>
-                  <li v-for="k in st.taskMgr.known" :key="k.name"><span class="tm-kname">{{ k.name }}</span><small>{{ k.engine }}</small><asn-button v-if="k.canWake" :disabled="st.taskMgr.busy" @click="act('tm-wake', k.name)">{{ TM.wake }}</asn-button><small v-else-if="k.why">{{ k.why }}</small></li>
+                  <li v-for="k in st.taskMgr.known" :key="k.who || k.name"><span class="tm-kname">{{ k.name }}</span><small>{{ k.engine }}</small><asn-button v-if="k.canWake" :disabled="st.taskMgr.busy" @click="act('tm-wake', k.who)">{{ k.doing ? TM.waking : TM.wake }}</asn-button><small v-else-if="k.why">{{ k.why }}</small></li>
                 </ul>
                 <small>重開機後會自動接回的名字；要接回請按「喚醒」，不在這裡停止。</small>
               </details>
-              <asn-note v-if="st.taskMgr.wakeNote">{{ st.taskMgr.wakeNote }}</asn-note>
               <asn-dialog v-if="st.taskMgr.confirm" :title="st.taskMgr.confirm.title" @close="act('tm-cancel')">
                 <div class="tm-facts"><p v-for="l in st.taskMgr.confirm.lines" :key="l">{{ l }}</p></div>
                 <asn-note v-for="n in st.taskMgr.confirm.notes" :key="n">{{ n }}</asn-note>
-                <asn-status v-if="st.taskMgr.confirm.result" kind="fail" :text="st.taskMgr.confirm.result"></asn-status>
+                <asn-status v-if="st.taskMgr.confirm.result" :kind="st.taskMgr.confirm.busy ? 'busy' : 'fail'" :text="st.taskMgr.confirm.result"></asn-status>
                 <asn-actions class="partner-actions">
                   <asn-button :disabled="st.taskMgr.confirm.busy" @click="act('tm-cancel')">{{ TM.cancel }}</asn-button>
                   <asn-button state="danger" class="tm-confirm" :disabled="st.taskMgr.confirm.busy" @click="act('tm-confirm')">{{ st.taskMgr.confirm.busy ? TM.stopping : st.taskMgr.confirm.ok }}</asn-button>
@@ -551,6 +552,7 @@ export const SettingsPanel = {
               </table>
             </section>
             <small v-if="st.usage.data.unpriced">{{ st.usage.data.unpriced }}</small>
+            <small v-if="st.usage.data.borrowed">{{ st.usage.data.borrowed }}</small>
             <small>{{ st.usage.data.priceLine }}</small>
           </template>
         </div>
@@ -587,7 +589,7 @@ export const SettingsPanel = {
               </section>
               <asn-status v-if="st.launch.msg" kind="fail" :text="st.launch.msg"></asn-status>
               <label class="launch-max">別的設備一小時最多替這台開
-                <input class="set-input" type="number" min="1" max="20" :value="st.launch.maxPerHour" @change="setLaunchMax($event.target)">
+                <input class="set-input" type="number" min="1" max="20" :value="numBox.value('launchMax')" @input="numBox.input('launchMax', $event)" @blur="numBox.blur('launchMax')" @change="numBox.change('launchMax', $event)">
                 個新夥伴
               </label>
               <asn-note id="set-note-launch-max">{{ LAUNCH_MAX_NOTE }}</asn-note>
@@ -672,6 +674,9 @@ export const SettingsPanel = {
         <asn-setting-section v-if="st.bridge" title="收發信" :aside="st.bridge.running ? '這台的收發信由 ASN 負責' : ''" aria-label="收發信功能">
           <asn-setting-row label="沒指定收件人的信交給" help="寄來的信沒有指定收件視窗時，預設交給你本人，在對話裡標示「沒有指定收件人」。指定的視窗不在線時也會交給你本人。">
             <asn-text :model-value="st.bridge.unaddressedTo" :maxlength="100" :disabled="st.bridge.busy" placeholder="留空＝交給我本人" label="沒指定收件人的信交給哪個視窗" @change="v => act('bridge-unaddressed', v)"></asn-text>
+            <template v-if="st.bridge.unaddressedMissing" #under>
+              <asn-note data-unaddressed-note>現在沒有叫「{{ st.bridge.unaddressedTo }}」的夥伴開著，信會先交給你本人。</asn-note>
+            </template>
           </asn-setting-row>
           <div class="asn-sec-line" v-if="(!st.bridge.running && st.bridge.legacy) || (st.bridge.legacy && st.bridge.takeoverAllowed) || st.bridge.error">
             <small v-if="!st.bridge.running && st.bridge.legacy">這台的收發信功能目前由舊版收發信小程式負責。</small>

@@ -1,7 +1,7 @@
 import { isPartnerId } from '../partner-id.mjs'
 import { CONNECT_FAILED } from '../notice/plain-errors.mjs'
 import { bad, nodeOf, idList, object, sendBody, historyBody, readSyncBody, roomReadQuery, roomPostBody, ACK_MAX, STATUS_MAX } from './web-requests.mjs'
-import { launchBody, launchCancelBody, launchersBody, phoneLikeError } from './web-remote-ops.mjs'
+import { launchBody, launchCancelBody, launchersBody, partnerArchiveBody, partnerOpBody, partnerOpsBody, partnerUsageSinceBody, phoneLikeError } from './web-remote-ops.mjs'
 
 export const WEB_NAME_TEXT = Object.freeze({ readFailed: '讀不到帳號名稱，請稍後再試。', saveFailed: '名字沒有存成功，請稍後再試。' })
 export const WEB_READ_TEXT = Object.freeze({ otherAccountAuto: '這項設定暫時讀不到，請稍後再試' })
@@ -42,6 +42,10 @@ export const WEB_BACKEND_COMMANDS = Object.freeze({
   android_launchers: { action: 'launchers', body: launchersBody, onError: phoneLikeError('launchers') },
   android_launch: { action: 'launch', body: launchBody, onError: phoneLikeError('launch') },
   android_launch_cancel: { action: 'launch_cancel', body: launchCancelBody, onError: phoneLikeError('launch_cancel') },
+  android_partner_op: { action: 'partner_op', body: partnerOpBody, onError: phoneLikeError('partner_op') },
+  android_partner_ops: { action: 'partner_ops', body: partnerOpsBody, onError: phoneLikeError('partner_ops') },
+  android_partner_archive: { action: 'partner_archive', body: partnerArchiveBody, onError: phoneLikeError('partner_archive') },
+  android_partner_usage_since: { action: 'partner_usage_since', body: partnerUsageSinceBody, onError: phoneLikeError('partner_usage_since') },
 })
 
 export const WEB_SUPPORTED_COMMANDS = Object.freeze([...WEB_LOCAL_COMMANDS, ...Object.keys(WEB_BACKEND_COMMANDS), ...WEB_CUSTOM_COMMANDS])
@@ -51,7 +55,7 @@ export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'agent_setup_cancel', 'agent_setup_plan', 'agent_setup_remote_allow_get', 'agent_setup_remote_allow_set', 'agent_setup_start', 'ai_cli_detect', 'ai_cli_install',
   'ai_cli_login', 'ai_cli_status', 'android_acct_cancel', 'android_acct_list', 'android_acct_roster', 'android_acct_status', 'android_acct_switch', 'android_known_answer',
   'android_known_challenge', 'android_known_confirm', 'android_known_forget', 'android_known_list', 'android_known_restore', 'android_known_token',
-  'android_partner_archive', 'android_partner_op', 'android_partner_ops', 'android_partner_usage_since', 'android_push_register',
+  'android_push_register',
   'android_push_unregister', 'android_term_req_decide', 'android_term_req_list', 'askpass_answer', 'askpass_info',
   'auth_bind', 'auth_cancel', 'auth_notice_prefs_get',
   'auth_notice_prefs_set', 'auth_other_account_auto_set', 'auth_skip_login', 'auth_web_idle_set', 'auto_resume_status', 'autostart_blocked',
@@ -64,8 +68,8 @@ export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'cloud_channel_list', 'codex_account_current', 'compact_handoff_request', 'device_known_answer', 'device_known_challenge', 'device_known_forget', 'device_known_list',
   'device_known_login_ok', 'device_known_restore', 'device_name_align', 'device_own_fingerprint', 'device_own_fingerprint_qr', 'exportFile', 'exportedStillThere',
   'fp_show_cancel', 'frame_native', 'grok_account_switch', 'grok_accounts_list', 'guard_get', 'guard_resume', 'guard_set', 'invite_peek', 'invite_pending',
-  'keepAwake', 'last_login_set_avatar', 'launch_cwd_browse', 'launch_cwd_candidates', 'launch_cwd_remove', 'launch_prefs_get', 'launch_prefs_set', 'link_replaced', 'link_retry', 'local_windows',
-  'log_report_preview', 'log_report_send', 'main_layout', 'main_visible', 'model_switch_query', 'model_switch_run', 'openDownloads', 'open_chat', 'open_machine_log_dir',
+  'keepAwake', 'last_login_set_avatar', 'launch_cwd_add', 'launch_cwd_browse', 'launch_cwd_candidates', 'launch_cwd_remove', 'launch_prefs_get', 'launch_prefs_set', 'link_replaced', 'link_retry', 'local_windows',
+  'log_report_preview', 'log_report_send', 'main_layout', 'main_visible', 'window_watched', 'model_switch_query', 'model_switch_run', 'openDownloads', 'open_chat', 'open_machine_log_dir',
   'open_panel', 'open_ui_log', 'open_url', 'open_windows', 'partner_ask_choose', 'partner_ask_offer', 'partner_launch_local', 'partner_notices', 'partner_notices_active',
   'partner_repo', 'perm_req_decide', 'perm_req_list', 'perm_req_reply', 'pi_models', 'pi_providers', 'pi_setup_install', 'pi_setup_remove', 'pi_setup_status',
   'quit_app', 'quota_minimax_add', 'quota_minimax_remove', 'quota_readers_get', 'quota_readers_set', 'quota_share_create', 'quota_share_revoke', 'relaunch', 'relay_attachment_open', 'relay_attachment_reveal', 'relay_attachment_saved_record', 'relay_attachment_saved_state', 'relay_device_replace', 'relay_device_replace_candidates', 'relay_device_replace_dismiss', 

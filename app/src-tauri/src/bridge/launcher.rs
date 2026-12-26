@@ -227,15 +227,16 @@ impl SystemEnv {
     fn build(&self, consent: bool) -> Result<LaunchConfig, String> {
         self.build_from(self.file.clone(), consent)
     }
-    /// 無視窗版的遠端管理關著就一律不開窗，本機有 launcher.json 也一樣（#2863）；視窗版照舊把那個檔當同意
     pub(crate) fn build_from(&self, file: PathBuf, consent: bool) -> Result<LaunchConfig, String> {
+        self.build_at(file, consent, &crate::identity::home_dir())
+    }
+    pub(crate) fn build_at(&self, file: PathBuf, consent: bool, home: &Path) -> Result<LaunchConfig, String> {
         if self.windowless() && !consent {
             return Err(NO_CONFIG.into());
         }
         let extra = if consent {
             let base = crate::launch::config::load_launch_config_from(&file, None).map(|c| c.cwd_allow).unwrap_or_default();
-            let mut v = crate::launch::cwds::candidates(&crate::identity::home_dir(), &self.data_dir, &base);
-            // 啟動偏好裡使用者明確加過的資料夾（「瀏覽…」）也算
+            let mut v = crate::launch::cwds::candidates(home, &self.data_dir, &base);
             if let Ok(prefs) = crate::launch::prefs::launch_prefs_get_sync(&self.data_dir) {
                 if let Some(a) = prefs.get("cwdAllow").and_then(Value::as_array) {
                     v.extend(a.iter().filter_map(|x| x.as_str().map(String::from)));
@@ -246,10 +247,13 @@ impl SystemEnv {
             vec![]
         };
         let mut cfg = build_remote_config(&file, if consent { crate::launch::profiles::bootstrap_config() } else { None }, extra, consent)?;
-        // 每小時上限只有一個來源（#1548）：設定頁改過的 maxPerHourSet 優先，沒改過才用 launcher.json／預設（舊的 maxPerHour 不看）（launch/config.rs 的 effective_max_per_hour）
         let prefs = crate::launch::prefs::launch_prefs_get_sync(&self.data_dir).unwrap_or(Value::Null);
         cfg.max_per_hour = crate::launch::config::effective_max_per_hour(&prefs, Some(cfg.max_per_hour));
         crate::launch::remote_control::apply(&mut cfg, crate::launch::remote_control::enabled(&prefs));
+        crate::launch::cwds::removed::drop_removed(&prefs, &mut cfg.cwd_allow);
+        if cfg.cwd_allow.is_empty() {
+            return Err(NO_CWD.into());
+        }
         Ok(cfg)
     }
 }
@@ -638,6 +642,7 @@ impl Launcher {
                 return self.report(&l, "failed", &format!("開不起來：{e}")).await;
             }
             self.record(&l, "queued", "");
+            self.note_opened(&l, None);
             let me = self.clone();
             tokio::spawn(async move {
                 me.wait_for_background(l, since, bg_model).await;
@@ -778,7 +783,7 @@ mod remote_model;
 mod report;
 mod stuck;
 #[allow(unused_imports)]
-pub use self::hints::{headless_closed_reason, headless_hint, setup_error, HEADLESS_NO_CONFIG, AGY_LIST_UNREADABLE, HEADLESS_CLOSED_NO_CONSENT, HEADLESS_CLOSED_NO_CWD, CLOSED_INBOX_MODE, HEADLESS_NO_TERM, BG_HINT, CLOSED_NO_CONSENT, CLOSED_NO_CWD, CLOSED_NO_PROFILE, MODEL_BG_FORMAT, MODEL_BG_UNSUPPORTED, MODEL_TERM, MODEL_WITH_PI, NO_CONFIG, NO_CWD, NO_REMOTE_PROFILE, PI_HINT, TERM_EXTRA, TERM_NO_CONSENT, TERM_NO_SERVICE, TRUST_HINT, BG_CONFIRM_MS, WINDOW_CONFIRM_MS};
+pub use self::hints::{headless_closed_reason, headless_hint, setup_error, HEADLESS_NO_CONFIG, AGY_LIST_UNREADABLE, HEADLESS_CLOSED_NO_CONSENT, HEADLESS_CLOSED_NO_CWD, CLOSED_INBOX_MODE, CLOSED_RESPOND_MODE, HEADLESS_NO_TERM, BG_HINT, CLOSED_NO_CONSENT, CLOSED_NO_CWD, CLOSED_NO_PROFILE, MODEL_BG_FORMAT, MODEL_BG_UNSUPPORTED, MODEL_TERM, MODEL_WITH_PI, NO_CONFIG, NO_CWD, NO_REMOTE_PROFILE, PI_HINT, TERM_EXTRA, TERM_NO_CONSENT, TERM_NO_SERVICE, TRUST_HINT, BG_CONFIRM_MS, WINDOW_CONFIRM_MS};
 #[allow(unused_imports)]
 use self::remote_model::{bg_model_valid};
 #[allow(unused_imports)]
