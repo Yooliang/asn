@@ -22,6 +22,7 @@ const HREF_OK = /^(?:https?:\/\/[^\s<>"'`\\]+|mailto:[^\s<>"'`\\]+)$/i
 const PUNCT = '\\`*_{}[]()#+-.!~|>:<"\'&/$%^=,;?@'
 const CELL_BREAK = /^<br ?\/?>/i
 const LATIN = /[A-Za-z0-9]/
+const STAR_AS_IS = /^[：:、，,。；;)）」』】\]]|[、，,；;(（「『【\[]$/
 const GLOB_STAR = /^(?:\/|\.\w)|\/$/
 const isWord = c => !!c && /[\p{L}\p{N}]/u.test(c)
 
@@ -145,7 +146,7 @@ function inline(s, depth = 0, inCell = false) {
       if (c === '~') tryKind('del', /^~~(?=\S)([\s\S]*?\S)~~/, s.startsWith('~~', i) && /\S/.test(s[i + 2] ?? ''))
       else {
         const q = c === '*' ? '\\*' : '_'
-        const wordOk = c === '*' || !isWord(s[i - 1])   // 底線在字中間不算（snake_case_name）
+        const wordOk = c === '*' || !isWord(s[i - 1])
         if (wordOk) {
           tryKind('strong+em', new RegExp(`^${q}${q}${q}(?=[^\\s${q}])([\\s\\S]*?[^\\s${q}])${q}${q}${q}`),
             s.startsWith(c.repeat(3), i) && !!s[i + 3] && !/\s/.test(s[i + 3]) && s[i + 3] !== c)
@@ -154,6 +155,7 @@ function inline(s, depth = 0, inCell = false) {
           tryKind('em', new RegExp(`^${q}(?=[^\\s${q}])([\\s\\S]*?[^\\s${q}])${q}(?!${q})`),
             !!s[i + 1] && !/\s/.test(s[i + 1]) && s[i + 1] !== c && !(LATIN.test(s[i - 1] ?? '') && LATIN.test(s[i + 1])))
           if (m && c === '_' && isWord(s[i + m[0].length])) m = null
+          if (m && c === '*' && tag === 'em' && (/\d/.test((s[i - 1] ?? '') + (s[i + m[0].length] ?? '')) || STAR_AS_IS.test(m[1]))) m = null
           if (m && c === '*' && GLOB_STAR.test(m[1])) m = null
         }
       }
@@ -416,7 +418,7 @@ const closeCut = text => {
   let s = text.trimEnd().replace(/…$/, '').trimEnd().replace(/\[([^\][]*)\]\([^()\s]*$/, '$1')
   if (odd(s, '```')) s += '\n```'
   else if (odd(s.replaceAll('```', ''), '`')) s += '`'
-  return odd(s, '**') ? `${s.replace(/\*+$/, '')}**` : s
+  return odd(s.replace(/```[^]*?```|`[^`]*`/g, ''), '**') ? `${s.replace(/\*+$/, '')}**` : s
 }
 export function markdownPlainText(src, opts) {
   const text = String(src ?? '')

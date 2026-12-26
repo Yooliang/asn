@@ -56,11 +56,21 @@ export function mentionMarks(members) {
   return { labels: clean(all.flatMap(m => [m.display_label, m.label, m.name])), aiNames: clean(all.filter(isAiMember).map(m => m.name)) }
 }
 
-export function markMentions(html, labels = [], aiNames = []) {
-  const names = [...new Set([...labels, ...aiNames])].sort((a, b) => b.length - a.length)
-  if (!names.length || !String(html).includes('@')) return String(html)
-  const alt = names.map(n => esc(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + (aiNames.includes(n) ? '(?:（[^（）<]{1,60}）)?' : '')).join('|')
-  const re = new RegExp(`@(${alt})${BOUNDARY}`, 'giu')
+function mentionRe(labels, aiNames = []) {
+  const names = [...new Set([...labels, ...aiNames].filter(Boolean))].sort((a, b) => b.length - a.length)
+  const one = n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + (aiNames.includes(n) ? '(?:（[^（）<]{1,60}）)?' : '')
+  return names.length ? new RegExp(`@(${names.map(one).join('|')})${BOUNDARY}`, 'giu') : null
+}
+
+export function hasMention(text, label, labels) {
+  const re = mentionRe([label, ...labels])
+  return re !== null && [...String(text).matchAll(re)].some(m => m[1].toLowerCase() === label.toLowerCase())
+}
+
+export function markMentions(html, labels, aiNames) {
+  const escAll = list => (Array.isArray(list) ? list : []).map(n => esc(n ?? ''))
+  const re = mentionRe(escAll(labels), escAll(aiNames))
+  if (!re || !String(html).includes('@')) return String(html)
   let skip = 0
   return String(html).split(/(<[^>]+>)/).map(seg => {
     if (seg.startsWith('<')) {

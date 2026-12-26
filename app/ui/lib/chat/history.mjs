@@ -137,8 +137,13 @@ export function judgeOlder(rows, cursorMs, page = OLDER_PAGE) {
 
 export const historyUnsupported = msg => /HTTP (404|400)\b/.test(String(msg ?? ''))
 
-export async function firstHistory({ asked, sync }) {
-  if (asked()) return { more: false, added: 0 }
+export async function untilIdle(busy) {
+  for (let i = 0; i < 100 && busy(); i++) await new Promise(r => setTimeout(r, 100))
+}
+
+export async function firstHistory({ busy, empty, asked, sync }) {
+  await untilIdle(busy)
+  if (asked()) return { more: !empty(), added: 0 }
   const added = await sync()
   return asked() ? { more: added > 0, added } : { more: true, added: 0, error: true }
 }

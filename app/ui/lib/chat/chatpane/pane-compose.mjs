@@ -84,6 +84,8 @@ export function usePaneCompose({
       let r
       try { r = await props.loadOlder(id) } catch { r = { error: true } }
       older[id] = r?.error && !r.signedOut ? 'failed' : undefined
+      await nextTick()
+      if (props.friend?.id === id) await checkTop()
     }
     function applyKeep() {
       const el = msgsEl.value, reading = !follow.atLatest()
@@ -190,13 +192,12 @@ export function usePaneCompose({
       if (termCompose.value) { const t = draft.value.trim(); if (t) sendToTerm(t); return }
       let text = draft.value.trim(); if (!text || displayOnly.value) return
       const rep = replying.value
-      if (rep) text = composeReply(rep, text)   // 引用行＋自動 @ 原作者＋使用者打的字
+      if (rep) text = composeReply(rep, text)
       if (rep) emit('send', text, { replySeq: rep.seq }); else emit('send', text)
-      draft.value = ''; pickerOpen.value = false; replying.value = null
+      draft.value = ''; pickerOpen.value = false; replying.value = null; mention.value = null
     }
-    // ---- 群組 @ 點名：打 @ 跳出成員選單（上下鍵、Enter 或點選）；後台從內文的 @名字 解析點名，不另送欄位 ----
-    const mention = ref(null)   // { q, options, idx }；沒有就是選單關著
-    const menuEl = ref(null), mentionMore = ref(false)   // 選單下面還有沒看到的人，就顯示「往下滑」提示
+    const mention = ref(null)
+    const menuEl = ref(null), mentionMore = ref(false)
     function syncMore() {
       const el = menuEl.value
       mentionMore.value = !!el && el.scrollHeight - el.scrollTop - el.clientHeight > 4
@@ -237,7 +238,7 @@ export function usePaneCompose({
       if (ev && ev.detail === 0) { const plus = ev.currentTarget?.parentElement?.querySelector('.mc-plus'); nextTick(() => plus?.focus()) }
     }
     const onComposeFocus = () => { composeFocus.value = true; usingTerm = false }
-    const onComposeBlur = () => { composeFocus.value = false; if (draft.value === '') lcToolsOpen.value = false }
+    const onComposeBlur = () => { composeFocus.value = false; mention.value = null; if (draft.value === '') lcToolsOpen.value = false }
     onMounted(() => nextTick(fitCompose))
     function onDraftInput() {
       if (!isRoom.value) return
