@@ -1,4 +1,5 @@
 import { BARE_URL } from './bare-url.mjs'
+import { literalAt } from './literal-names.mjs'
 import { emo, esc, keepsLetters } from './text.mjs'
 
 const MAX_LEN = 60000
@@ -20,6 +21,7 @@ const HREF_OK = /^(?:https?:\/\/[^\s<>"'`\\]+|mailto:[^\s<>"'`\\]+)$/i
 const PUNCT = '\\`*_{}[]()#+-.!~|>:<"\'&/$%^=,;?@'
 const CELL_BREAK = /^<br ?\/?>/i
 const LATIN = /[A-Za-z0-9]/
+const STAR_AS_IS = /^[：:、，,。；;)）」』】\]]|[、，,；;(（「『【\[]$/
 const GLOB_STAR = /^(?:\/|\.\w)|\/$/
 const isWord = c => !!c && /[\p{L}\p{N}]/u.test(c)
 
@@ -68,9 +70,9 @@ function inline(s, depth = 0, inCell = false) {
   const n = s.length
   while (i < n) {
     const c = s[i]
-    // 反斜線跳脫
+    const name = literalAt(s, i)
+    if (name) { flush(); out += esc(name); i += name.length; continue }
     if (c === '\\' && i + 1 < n && PUNCT.includes(s[i + 1])) { buf += s[i + 1]; i += 2; continue }
-    // 行內程式碼：同樣長度的反引號包住；內容不換表情
     if (c === '`') {
       let j = i; while (s[j] === '`') j++
       const run = s.slice(i, j)
@@ -143,7 +145,7 @@ function inline(s, depth = 0, inCell = false) {
       if (c === '~') tryKind('del', /^~~(?=\S)([\s\S]*?\S)~~/, s.startsWith('~~', i) && /\S/.test(s[i + 2] ?? ''))
       else {
         const q = c === '*' ? '\\*' : '_'
-        const wordOk = c === '*' || !isWord(s[i - 1])   // 底線在字中間不算（snake_case_name）
+        const wordOk = c === '*' || !isWord(s[i - 1])
         if (wordOk) {
           tryKind('strong+em', new RegExp(`^${q}${q}${q}(?=[^\\s${q}])([\\s\\S]*?[^\\s${q}])${q}${q}${q}`),
             s.startsWith(c.repeat(3), i) && !!s[i + 3] && !/\s/.test(s[i + 3]) && s[i + 3] !== c)
@@ -152,6 +154,7 @@ function inline(s, depth = 0, inCell = false) {
           tryKind('em', new RegExp(`^${q}(?=[^\\s${q}])([\\s\\S]*?[^\\s${q}])${q}(?!${q})`),
             !!s[i + 1] && !/\s/.test(s[i + 1]) && s[i + 1] !== c && !(LATIN.test(s[i - 1] ?? '') && LATIN.test(s[i + 1])))
           if (m && c === '_' && isWord(s[i + m[0].length])) m = null
+          if (m && c === '*' && tag === 'em' && (/\d/.test((s[i - 1] ?? '') + (s[i + m[0].length] ?? '')) || STAR_AS_IS.test(m[1]))) m = null
           if (m && c === '*' && GLOB_STAR.test(m[1])) m = null
         }
       }

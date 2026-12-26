@@ -124,23 +124,29 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     void report()
   }
   const remoteNodes = () => devices().map(d => ({ key: d.key, label: d.label }))
+  const running = new Map()
+  const remoteKey = () => `${s.remote.vendor}|${s.remote.node}`
+  let loadSeq = 0
   const remoteLoad = async () => {
-    const r = s.remote
-    if (!r.node) { r.list = []; r.msg = ''; return }
+    const r = s.remote, { node, vendor } = r, seq = ++loadSeq
+    if (!node) { Object.assign(r, { list: [], msg: '', loading: false }); return }
     r.loading = true; r.msg = ''
     try {
-      const v = await api.remoteList(r.node)
-      r.list = (v?.accounts ?? []).filter(a => a.vendor === r.vendor)
-      s.reports[r.node] = nextReport(s.reports[r.node], { value: v }, now())
+      const v = await api.remoteList(node)
+      s.reports[node] = nextReport(s.reports[node], { value: v }, now())
+      if (seq !== loadSeq) return
+      r.list = (v?.accounts ?? []).filter(a => a.vendor === vendor)
       r.asnOnline = v?.asn_online === true
       r.reportedAt = v?.reported_at ?? ''
       if (!r.asnOnline) r.msg = '對方電腦的 ASN 目前沒有在線，無法切換。'
       else if (!r.list.length) r.msg = '對方電腦還沒有帳號（請對方電腦開著 ASN，一分鐘內會自動加入目前登入的帳號）。'
-    } catch (e) { r.list = []; r.msg = remoteErr(e) }
+    } catch (e) {
+      if (seq !== loadSeq) return
+      r.list = []; r.msg = remoteErr(e)
+    }
     r.loading = false
   }
-  // 設備分類：一次讀好幾台的帳號回報（讀不到就記錯誤、失敗時間與連續失敗次數；畫面只在連續失敗到門檻才說「讀不到」，見 device-state.mjs 的 deviceReportStatus）
-  const reading = new Set()   // 正在讀的節點：同一台不重複送
+  const reading = new Set()
   const loadReports = async nodes => {
     await Promise.all([...new Set(nodes)].filter(n => n && !reading.has(n)).map(async node => {
       reading.add(node)
@@ -167,8 +173,15 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     if (due.length) await loadReports(due)
     return due.length
   }
-  const remoteSelect = async (node, vendor = 'claude') => { s.remote.node = node || ''; s.remote.vendor = vendor === 'grok' ? 'grok' : 'claude'; await remoteLoad() }
-  // 送出別台的切換並等結果（對話框與帳號卡的設備列共用）。onMsg 收每一步的白話、onNote 收設備列要寫的那句；回 { ok } 或 { ok: false, fail }（fail 給 switchFailReason）
+  const remoteSelect = async (node, vendor = 'claude') => {
+    const r = s.remote, was = remoteKey()
+    r.node = node || ''; r.vendor = vendor === 'grok' ? 'grok' : 'claude'
+    if (remoteKey() !== was) r.list = []
+    const run = running.get(remoteKey())
+    r.busy = Boolean(run)
+    await remoteLoad()
+    if (run && running.get(remoteKey()) === run) r.msg = run.msg
+  }
   const switchRemoteCore = async (node, email, vendor, onMsg = () => {}, onNote = () => {}) => {
     try {
       const sent = await api.remoteRequest(node, email, vendor)
@@ -190,16 +203,19 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
   const remoteSwitch = async email => {
     const r = s.remote
     if (r.busy || !r.node) return
-    r.busy = true; r.msg = '送出中…'
-    const out = await switchRemoteCore(r.node, email, r.vendor, m => { r.msg = m })
-    if (out.fail?.error) r.msg = remoteErr(out.fail.error)
+    const { node, vendor } = r, key = remoteKey(), run = { msg: '' }
+    const tell = m => { run.msg = m; if (remoteKey() === key) r.msg = m }
+    running.set(key, run)
+    r.busy = true; tell('送出中…')
+    const out = await switchRemoteCore(node, email, vendor, tell)
+    if (out.fail?.error) tell(remoteErr(out.fail.error))
+    running.delete(key)
+    if (remoteKey() !== key) { await loadReports([node]); return }
     r.busy = false
-    const finalMsg = r.msg
-    await remoteLoad().catch(() => { /* remoteLoad 自己已把錯誤寫進 r.msg */ })   // 重抓對方的清單（使用中的帳號可能變了）；結果訊息不要被洗掉
-    if (!r.msg) r.msg = finalMsg
+    await remoteLoad()
+    if (remoteKey() === key && !r.msg) r.msg = run.msg
   }
-  // 本機這邊：別台送來的切換指令由 Rust 背景取（asn#2723），這裡只讀它手上的：要確認的跳框、免確認處理過的告訴使用者
-  const incomingRow = row => ({ id: row.id, email: row.email, from: row.requested_by, get fromLabel() { return nodeLabel(row.requested_by) }, vendor: row.vendor === 'grok' ? 'grok' : 'claude' })   // 剛開時名單可能還沒載到，名字顯示時才查
+  const incomingRow = row => ({ id: row.id, email: row.email, from: row.requested_by, get fromLabel() { return nodeLabel(row.requested_by) }, vendor: row.vendor === 'grok' ? 'grok' : 'claude' })
   const readIncoming = async () => {
     if (!local) return 0
     let box
