@@ -9,7 +9,7 @@ export function speakableText(raw, max = SPEAK_MAX) {
   s = s.replace(/```[\s\S]*?```/g, ' ')
   s = s.replace(/<br\s*\/?>/gi, '\n').replace(/<\/?(?:b|i|u|em|strong|code|kbd|sub|sup|p|div|span|details|summary)>/gi, ' ')
   s = s.replace(/(\*\*|__|~~|`)(?=\S)(.{1,400}?)(?<=\S)\1/g, '$2')
-  s = s.replace(/!?\[([^\]\n]+)\]\((?:[^()\s]|\([^()\s]*\))*\)/g, '$1').replace(/^[ \t|:-]{3,}$/gm, '')
+  s = s.replace(/!?\[([^\]\n]{1,400})\]\((?:[^()\s]|\([^()\s]*\))*\)/g, '$1').replace(/^[ \t|:-]{3,}$/gm, '')
   s = s.replace(new RegExp(BARE_URL.source, 'gi'), ' ')
   s = mapFaces(s, () => ' ', { ai: true })
   s = s.replace(/(\d\S{0,3}?)[ \t]?[~～][ \t]?(?=[$＄]?\d)/g, '$1到').replace(/(\d)[ \t]?\*[ \t]?(?=\d)/g, '$1乘')
