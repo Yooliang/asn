@@ -5,10 +5,11 @@ import { PROJECT_DIM, placeGroups, shownGroupDim } from '../../ui/lib/roster/dim
 import { withPinnedGroup } from '../../ui/lib/roster/pinned-group.mjs'
 import { EMPTY_PINS } from '../../ui/lib/chat/chat-pins.mjs'
 import { chatListRows } from '../../ui/lib/roster/recent.mjs'
-import { withLastLines, withUnreadGroup } from '../../ui/lib/roster/unread-group.mjs'
+import { withPartnerLines, withUnreadGroup } from '../../ui/lib/roster/unread-group.mjs'
 import { withRoomsGroup } from '../../ui/lib/roster/narrow-chat-tab.mjs'
 import { isNarrow } from '../../ui/lib/roster/merge.mjs'
-import { lastWords } from '../../ui/lib/mobile/mobile.mjs'
+import { lastWords, lastWordsAt } from '../../ui/lib/mobile/mobile.mjs'
+import { partnerLine } from '../../ui/lib/partner/partner-line.mjs'
 import { normalizeSearchQuery, rosterOrder } from '../../ui/lib/chat/search.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -36,7 +37,8 @@ const groupsAt = (width, { byDevice = false, pinned = [], picked = null } = {}) 
   const rooms = [room, emptyRoom]
   const env = {
     computed: fn => ({ get value() { return fn() } }),
-    PROJECT_DIM, isNarrow, placeGroups, shownGroupDim, skin: { value: 'aero' }, withPinnedGroup, rosterOrder, chatPins: { value: { ...EMPTY_PINS, pins: pinned.map(id => ({ id, at: 1 })) } }, withUnreadGroup, withRoomsGroup, withLastLines, lastWords, normalizeSearchQuery,
+    PROJECT_DIM, isNarrow, placeGroups, shownGroupDim, skin: { value: 'aero' }, withPinnedGroup, rosterOrder, chatPins: { value: { ...EMPTY_PINS, pins: pinned.map(id => ({ id, at: 1 })) } }, withUnreadGroup, withRoomsGroup, withPartnerLines, lastWords, normalizeSearchQuery,
+    lineOf: f => partnerLine(f, lastWordsAt(LOGS[f.id] ?? []), NOW),
     plain: s => s, hub: { rows: () => rooms }, ui: { mode: 'merged' }, win: { width }, query: { value: '' }, dims: { groupOrder: [], sortBy: 'recent', tabDim: 'device', groupDim: picked ?? '', groupPicked: picked !== null },
     isDevice: { value: byDevice }, shown: { value: [DEVICE_GROUP] },
     core: { viewOf: id => LOGS[id] ?? [] },
@@ -48,46 +50,46 @@ const rowIn = (groups, key, id) => groups.find(g => g.key === key)?.items.find(c
 
 test('#3186 f 窄版：不在未讀組的夥伴列在副標下面帶最後一句，沒講過話的不帶', () => {
   const groups = groupsAt(380)
-  assert.equal(rowIn(groups, 'H', amy.id).lastLine, '報表整理好了')
+  assert.equal(rowIn(groups, 'H', amy.id).line.text, '報表整理好了')
   assert.equal(rowIn(groups, 'H', amy.id).psm, '阿明的資料夾')
-  assert.equal(rowIn(groups, 'H', quiet.id).lastLine, undefined)
-  assert.equal(amy.lastLine, undefined)
+  assert.equal(rowIn(groups, 'H', quiet.id).line, undefined)
+  assert.equal(amy.line, undefined)
 })
 
 test('#3186 f 窄版：群組列本來就拿最後一句當副標，不再多一行', () => {
   const groups = groupsAt(380)
   assert.equal(rowIn(groups, 'rooms', room.chatId).psm, '小工：明天十點開會。')
-  assert.equal(rowIn(groups, 'rooms', room.chatId).lastLine, undefined)
+  assert.equal(rowIn(groups, 'rooms', room.chatId).line, undefined)
   assert.equal(rowIn(groups, 'rooms', emptyRoom.chatId).psm, '')
 })
 
 test('#3186 f 窄版：未讀組本來就只顯示最後一句，不再多一行', () => {
   const unread = rowIn(groupsAt(380, { picked: 'status' }), 'unread', fresh.id)
   assert.equal(unread.psm, '有新的一則')
-  assert.equal(unread.lastLine, undefined)
+  assert.equal(unread.line, undefined)
 })
 
 test('#5966 窄版沒選分組依狀態時沒有「未讀」組，那位夥伴留在原本的組、列上帶最後一句', () => {
   const groups = groupsAt(380)
   assert.equal(groups.some(g => g.key === 'unread'), false)
-  assert.equal(rowIn(groups, 'H', fresh.id).lastLine, '有新的一則')
+  assert.equal(rowIn(groups, 'H', fresh.id).line.text, '有新的一則')
 })
 
 test('#3186 f 寬版依設備分組照舊，不加最後一句', () => {
   const groups = groupsAt(1200, { byDevice: true })
-  assert.equal(rowIn(groups, 'H', amy.id).lastLine, undefined)
+  assert.equal(rowIn(groups, 'H', amy.id).line, undefined)
   assert.equal(groupsAt(1200).length, 0)
 })
 
 test('#3186 f 名單樣板把最後一句畫在副標下面', () => {
-  assert.match(read('../../ui/pages/list/list.html'), /:psm="c\.psm \? emo\(c\.psm, \{ ai: c\.lastAi \}\) : ''" psm-html :last="c\.lastLine \|\| ''"/)
-  assert.match(read('../../ui/parts/roster-row.mjs'), /<span class="b-psm" v-else-if="psm">\{\{ psm \}\}<\/span>\n\s*<span class="b-psm b-last" v-if="last">\{\{ last \}\}<\/span>/)
+  assert.match(read('../../ui/pages/list/list.html'), /:psm="c\.psm \? emo\(c\.psm, \{ ai: c\.lastAi \}\) : ''" psm-html :line="c\.line \|\| null"/)
+  assert.match(read('../../ui/parts/roster-row.mjs'), /<span class="b-psm" v-else-if="psm">\{\{ psm \}\}<\/span>\n\s*<span class="b-psm b-last" :class="\{ faded: line\.faded \}" v-if="line">/)
 })
 
 test('#3301 窄版：釘選組在最上面，組裡的夥伴照樣帶最後一句', () => {
   const groups = groupsAt(380, { pinned: [amy.id] })
   assert.equal(groups[0].key, 'pinned')
   assert.deepEqual(groups[0].items.map(c => c.id), [amy.id])
-  assert.equal(rowIn(groups, 'pinned', amy.id).lastLine, '報表整理好了')
+  assert.equal(rowIn(groups, 'pinned', amy.id).line.text, '報表整理好了')
   assert.equal(rowIn(groups, 'H', amy.id), undefined)
 })
