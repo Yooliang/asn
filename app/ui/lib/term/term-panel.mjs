@@ -180,6 +180,7 @@ function paneState(profile, st) {
 
 export function rowsOf(listed, statuses = {}) {
   return (Array.isArray(listed) ? listed : []).filter(t => t && typeof t.id === 'string').map(t => {
+    const checked = Object.hasOwn(statuses, t.id)
     const st = statuses[t.id]
     const { state, via } = paneState(t.profile, st)
     const sv = stateView(state)
@@ -187,7 +188,7 @@ export function rowsOf(listed, statuses = {}) {
     const adopted = t.adopted === true
     const answerUnlocked = adopted ? t.answer_unlocked === true : true
     const sendUnlocked = adopted ? t.send_unlocked === true : true
-    return { id: t.id, adopted, answerUnlocked, sendUnlocked, profile: String(t.profile ?? ''), title: `${t.profile ?? '終端'} #${t.id}`, cwd: typeof t.cwd === 'string' ? t.cwd : '', folder: folderName(t.cwd), state: sv.key, via, stateLabel: sv.label, tone: sv.tone, reason: String(st?.reason ?? ''), prompt }
+    return { id: t.id, adopted, answerUnlocked, sendUnlocked, profile: String(t.profile ?? ''), title: `${t.profile ?? '終端'} #${t.id}`, cwd: typeof t.cwd === 'string' ? t.cwd : '', folder: folderName(t.cwd), checked, state: sv.key, via, stateLabel: sv.label, tone: sv.tone, reason: String(st?.reason ?? ''), prompt }
   })
 }
 
@@ -206,7 +207,7 @@ export function createTermPoller({ transport, onUpdate, onError = () => {}, inte
       if (listed) {
         const statuses = {}
         await Promise.all((Array.isArray(listed) ? listed : []).map(async t => {
-          try { statuses[t.id] = await transport.termStatus({ id: t.id }) } catch { /* 這一列當 unknown */ }
+          try { statuses[t.id] = await transport.termStatus({ id: t.id }) } catch { statuses[t.id] = null }
         }))
         if (!stopped) onUpdate(rowsOf(listed, statuses))
       }

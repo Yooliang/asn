@@ -23,15 +23,26 @@ test('#6551 Grok 讀畫面的四種結果經共用契約：狀態一致、方式
   assert.equal(rowOf({ state: 'waiting_user', prompt: PROMPT }).prompt.options.length, 1, '選項照舊帶出')
 })
 
-test('#6551 讀不到、沒查到或看不懂的結果是 unknown，不是閒置', () => {
-  for (const st of [undefined, null, {}, { state: '' }, { state: null }, { state: 'frobnicate' }, { state: 'login-required' }]) {
+test('#6551 查了但讀不到、或看不懂的結果是 unknown，不是閒置', () => {
+  for (const st of [null, {}, { state: '' }, { state: null }, { state: 'frobnicate' }, { state: 'login-required' }]) {
     const r = rowOf(st)
     assert.deepEqual([r.state, r.via], ['unknown', 'screen'], JSON.stringify(st))
     assert.notEqual(friendOf(st).status, 'online', JSON.stringify(st))
   }
 })
 
-test('#6551 輪詢時讀畫面失敗，那一列是 unknown', async () => {
+test('#6551 還沒查到跟讀不到分開：還沒查的那一列照舊是線上，查了讀不到才是狀態不明，四家都一樣', () => {
+  for (const profile of ['grok', 'pi', 'agy', 'claude']) {
+    const cwd = '/w/proj'
+    const [waiting, unread, noRule] = rowsOf(['1', '2', '3'].map(id => ({ id, profile, cwd })), { 2: null, 3: { state: 'unknown' } })
+    assert.deepEqual([waiting.checked, unread.checked, noRule.checked], [false, true, true], profile)
+    assert.deepEqual(termFriends([waiting, unread, noRule]).map(f => f.status), ['online', 'unknown', 'unknown'], profile)
+    assert.equal(waiting.stateLabel, '狀態未知', profile)
+  }
+  assert.equal(termFriends([{ id: '9', title: 'x' }])[0].status, 'online', '沒帶狀態的列照舊')
+})
+
+test('#6551 輪詢時讀畫面失敗，那一列是 unknown，名單上是狀態不明', async () => {
   const rounds = []
   const p = createTermPoller({
     transport: { termList: async () => [{ id: '1', profile: 'grok', cwd: '/w' }], termStatus: async () => { throw new Error('讀不到畫面') } },
@@ -40,6 +51,23 @@ test('#6551 輪詢時讀畫面失敗，那一列是 unknown', async () => {
   await p.tickNow()
   p.stop()
   assert.deepEqual(rounds.at(-1).map(r => [r.state, r.via]), [['unknown', 'screen']])
+  assert.deepEqual(termFriends(rounds.at(-1)).map(f => f.status), ['unknown'])
+})
+
+test('#6551 第一輪還沒查完之前，輪詢不送出任何終端列', async () => {
+  const rounds = []
+  let answer
+  const p = createTermPoller({
+    transport: { termList: async () => [{ id: '1', profile: 'grok', cwd: '/w' }], termStatus: () => new Promise(r => { answer = r }) },
+    onUpdate: r => rounds.push(r), setTimer: () => 0, clearTimer: () => {},
+  })
+  const round = p.tickNow()
+  await new Promise(r => setImmediate(r))
+  assert.deepEqual([typeof answer, rounds.length], ['function', 0])
+  answer({ state: 'idle' })
+  await round
+  p.stop()
+  assert.deepEqual(termFriends(rounds.at(-1)).map(f => f.status), ['online'])
 })
 
 test('#6551 終端列用名單同一套狀態字：等你回答是暫離、不再寫成忙碌，讀不到是狀態不明', () => {

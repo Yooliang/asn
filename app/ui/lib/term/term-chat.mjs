@@ -14,7 +14,7 @@ export function termFriends(rows, { selfNode = '', device = '' } = {}) {
     return {
       id, termId: r.id, node: selfNode, device, agent: '', nick, psm: r.folder ?? '',
       engine: r.profile || null, entryKind: 'term', onRoster: true, archived: false,
-      status: screenStatusOf(termRawStatus(r.state ?? 'unknown')), termState: r.state, termBadge: r.state === 'waiting_user' ? '等你回答' : r.adopted ? '已接手' : '終端',
+      status: screenStatusOf(r.checked === false ? '' : termRawStatus(r.state)), termState: r.state, termBadge: r.state === 'waiting_user' ? '等你回答' : r.adopted ? '已接手' : '終端',
       adopted: r.adopted === true, hue: hueOf(id), dp: initial(nick),
     }
   })
