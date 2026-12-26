@@ -9,16 +9,16 @@ const DAY = 24 * 60 * 60 * 1000
 const memory = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) } }
 
 function browser() {
-  let t = 1000
+  let t = 1000, renewLater = null
   const local = memory()
   const tab = ({ sess = memory() } = {}) => {
     const session = createWebSession({ storage: local }), store = createCredentialStore({ storage: local, now: () => t })
     const page = { session: sess, search: () => '', clean: () => {}, reload: () => {} }
-    const login = createWebLogin({ session, store, base: 'https://relay.example.test', anon: 'anon', fetchFn: async () => { throw new TypeError('Failed to fetch') }, page, locks: null, now: () => t, timers: { setTimeout: () => 1, clearTimeout: () => {} }, log: () => {} })
+    const login = createWebLogin({ session, store, base: 'https://relay.example.test', anon: 'anon', fetchFn: async () => { throw new TypeError('Failed to fetch') }, page, locks: null, now: () => t, timers: { setTimeout: fn => { renewLater = fn; return 1 }, clearTimeout: () => {} }, log: () => {} })
     return { session, store, login, notice: async () => (await createWebHost({ auth: login, version: '1', storage: local }).invoke('auth_status')).notice }
   }
   const save = () => tab().store.save({ access: 'A', refresh: 'RT', expiresAt: t + 100 * DAY })
-  return { local, tab, save, wait: ms => { t += ms } }
+  return { local, tab, save, wait: ms => { t += ms }, renewNow: async () => { renewLater(); for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r)) } }
 }
 
 test('#8294 太久沒打開或登入滿 14 天才打開：登入頁說清楚原因，重新整理還在；再登入就不提了', async () => {
@@ -55,4 +55,14 @@ test('#8294 開著的時候登入滿 14 天：這個分頁和另一個分頁都�
   const other = c.tab(); await other.login.boot()
   other.login.storageChanged({ key: CREDENTIAL_KEY, newValue: null, oldValue: c.local.getItem(CREDENTIAL_KEY) })
   assert.equal(await other.notice(), SIGNED_OUT_NOTICE)
+})
+
+test('#8294 開著沒人動，自動續期時才發現滿 14 天：也說滿 14 天；重新登入以後再按登出，不會留著上次的原因', async () => {
+  const b = browser()
+  b.save()
+  const w = b.tab(); await w.login.boot()
+  b.wait(14 * DAY); await b.renewNow()
+  assert.equal(w.session.signedIn(), false); assert.equal(await w.notice(), LAPSED_NOTICE.login_max)
+  w.store.save({ access: 'A', refresh: 'RT', expiresAt: 1000 * DAY })
+  assert.equal(w.store.lapsed(), '')
 })

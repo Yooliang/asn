@@ -108,10 +108,13 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     session.clearToken()
     return true
   }
-  const dropPin = why => {
+  const release = why => {
     expire(why)
     idle?.knowPin('')
     idle?.begin()
+  }
+  const dropPin = why => {
+    release(why)
     page.reload()
   }
   const pinCall = async (action, value, extra = {}) => {
@@ -119,7 +122,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     const out = why => { remember('', FORGOT_KEY); dropPin(why); return null }
     if (!token) return out(signedOut())
     try { await backend.call(action, { body: { pin: value, ...extra }, token }) } catch (e) {
-      if (e?.code === SIGNED_OUT_CODE) return out(signedOut())
+      if (e?.code === SIGNED_OUT_CODE) return out(SIGNED_OUT_NOTICE)
       if (e?.code === SUSPENDED_CODE) return out(SUSPENDED_TEXT)
       if (e?.backendCode === WEB_FULL_CODE) return out(WEB_FULL_NOTICE)
       const known = pinAnswer(e)
@@ -168,16 +171,16 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
       }
       return
     }
+    if (!store.load() && store.lapsed()) { release(signedOut()); return }
     if (await stillLocked()) return
     const c = store.load()
     if (!c) {
-      if (store.lapsed()) expire(signedOut())
-      else if (!canKeep()) { failure = LOGIN_CANNOT_STORE; changed() }
+      if (!canKeep()) { failure = LOGIN_CANNOT_STORE; changed() }
       return
     }
     if (store.needsRenew(c)) {
       if (await renew()) return
-      if (store.load()) { session.setToken(c.access); changed() } else expire(signedOut())
+      if (store.load()) { session.setToken(c.access); changed() } else expire(SIGNED_OUT_NOTICE)
       return
     }
     session.setToken(c.access)
@@ -248,7 +251,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     storageChanged({ key, newValue, oldValue = null }) {
       if (locking || (key !== CREDENTIAL_KEY && key !== null)) return
       const c = newValue ? store.load() : null
-      if (pin) { if (!c) page.reload(); return }
+      if (pin) { if (!c && store.lapsed(oldValue)) dropPin(signedOut(oldValue)); else if (!c) page.reload(); return }
       if (!c) { if (session.signedIn()) expire(signedOut(oldValue)); return }
       if (!session.signedIn() || otherAccount(c.access)) { page.reload(); return }
       if (c.access === session.token()) return

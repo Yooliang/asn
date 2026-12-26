@@ -35,6 +35,7 @@ export function createCredentialStore({ storage = undefined, now = () => Date.no
       const t = now()
       const c = { access: tokens.access, refresh: tokens.refresh, expiresAt: tokens.expiresAt, loginAt: keepLoginAt ?? t, lastUsedAt: t }
       touched = t
+      gone = ''
       return setLocal(CREDENTIAL_KEY, JSON.stringify(c), storage)
     },
     load() {
