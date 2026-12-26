@@ -97,7 +97,7 @@ const PIECED = {
 }
 
 const HOME = 'app/src-tauri'
-const outside = target => !target.startsWith('..') && !`${target}/`.startsWith(`${HOME}/`)
+const outside = target => !target.startsWith('..') && !target.startsWith('.git/') && !`${target}/`.startsWith(`${HOME}/`)
 const isDir = f => fs.statSync(new URL(f === '.' ? '' : f, repo), { throwIfNoEntry: false })?.isDirectory() ?? false
 
 const outsideReads = (src, file, bases = []) => {
