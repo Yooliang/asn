@@ -13,9 +13,8 @@ import { NoticePrefsPanel } from './notice-panel.mjs'
 import { isWeb } from '../../shells/current-shell.mjs'
 import { WEB_LOCK_TEXT } from './web-lock.mjs'
 import { ADD_TEXT } from '../account/add-device.mjs'
-import { DEVICE_ROW_TEXT } from '../account/account-roster.mjs'
 import { AsnAddDevice } from '../../parts/add-device.mjs'
-import { deviceIdentity } from '../device/device-identity.mjs'
+import { cloudDeviceRow } from './wide-device.mjs'
 import { modStatusLine } from './mod-line.mjs'
 import { accountLine, INCOMPLETE_LABEL, INCOMPLETE_REASON, loginIncomplete, usableAtText } from '../account/claude-accounts.mjs'
 import { catByKey, normalizeCatKey } from './settings-cats.mjs'
@@ -105,15 +104,11 @@ export const SettingsPanel = {
     const addSt = computed(() => add.value?.state ?? null)
     const cloudRows = computed(() => (addSt.value?.rows ?? []))
     const revoked = computed(() => new Set(addSt.value?.revoked ?? []))
-    const cloudRow = r => {
-      const online = r.state === 'online'
-      return { key: r.id, label: r.name, named: true, identity: deviceIdentity({ node: r.id, label: r.name, named: true, platform: '', phone: false, online, createdMs: 0, seenMs: 0, version: '', now: Date.now() }), self: false, platform: '', phone: false, cloud: true, cloudOnly: true, vendors: [], buddies: [], hidden: false, removed: false, kind: '電腦', kindLabel: '雲端', online, onlineText: online ? '在線' : DEVICE_ROW_TEXT.offline, waiting: r.state === 'waiting' }
-    }
     const devs = computed(() => {
       const known = new Set(allDevs.value.map(d => d.key))
       const waiting = new Set(cloudRows.value.filter(r => r.state === 'waiting').map(r => r.id))
       const listed = visibleRows(allDevs.value).map(d => (waiting.has(d.key) ? { ...d, waiting: true } : d))
-      return [...listed, ...cloudRows.value.filter(r => !known.has(r.id)).map(cloudRow)].filter(d => !revoked.value.has(d.key))
+      return [...listed, ...cloudRows.value.filter(r => !known.has(r.id)).map(cloudDeviceRow)].filter(d => !revoked.value.has(d.key))
     })
     const askRevoke = ref(false)
     const revocable = computed(() => Boolean(curDev.value) && cloudRows.value.some(r => r.id === curDev.value.key))

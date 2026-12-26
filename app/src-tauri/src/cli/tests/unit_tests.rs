@@ -429,3 +429,18 @@ fn whoami_顯示夥伴代號_判定行的格式不變() {
     let (_, out, _) = go(&f2.env, &["send", "--whoami"], "");
     assert!(!out.contains("夥伴代號"), "{out}");
 }
+
+#[test]
+fn 呼叫者_主機資料夾換了位置_還是認得家目錄底下登記的_pi_視窗() {
+    use super::super::caller::find_caller;
+    let f = fx("http://127.0.0.1:1", None);
+    let pi_pid = 9500u32;
+    let table: ProcTable = [(SELF_PID, (pi_pid, "asn-cli".to_string())), (pi_pid, (1, "pi".to_string()))].into_iter().collect();
+    let mut env = f.env.clone();
+    env.procs = Arc::new(move || Ok(table.clone()));
+    std::fs::create_dir_all(&env.pi_windows).unwrap();
+    std::fs::write(env.pi_windows.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "pi-alice", "pid": pi_pid, "cwd": "", "state": "idle", "at": 1}).to_string()).unwrap();
+    env.relay_home = f.rh().join("別的位置");
+    let c = find_caller(&env, "寄信").unwrap();
+    assert_eq!((c.name.as_str(), c.pid), ("pi-alice", pi_pid));
+}
