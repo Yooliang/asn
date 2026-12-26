@@ -87,9 +87,7 @@ const T2 = 'bbbbbbbb-2222-2222-2222-222222222222'
 const T3 = 'cccccccc-3333-3333-3333-333333333333'
 
 async function boot() {
-  const db = track(new PGlite())
-  await db.exec(SETUP)
-  for (const f of files) await db.exec(read(f))
+  const db = track(await PGlite.after([SETUP, ...files.map(read)]))
   const q = async (t, a) => (await db.query(t, a)).rows
   const one = async (t, a) => (await q(t, a))[0].r
   let seq = 0

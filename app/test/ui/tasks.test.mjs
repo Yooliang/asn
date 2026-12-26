@@ -7,6 +7,7 @@ import { buildFriends, psmOf } from '../../ui/lib/roster/roster.mjs'
 import { overlayLocal } from '../../ui/lib/partner/local-status.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 import { PID, fid, withCodes } from '../fake-relay.mjs'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 
 const read = p => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -64,7 +65,7 @@ test('接線：功能列查 tasksQuery、徽章顯示件數、header 用 headerP
   const lib = srcModule('lib.rs')
   assert.match(lib, /#\[cfg\(desktop\)\]\n#\[tauri::command\]\nasync fn tasks_query\(/)
   assert.match(lib, /subagents_query, tasks_query,/)
-  const rs = read('src-tauri/src/launch/tasks.rs').split('#[cfg(test)]')[0]
+  const rs = rustProd(read('src-tauri/src/launch/tasks.rs'))
   assert.ok(!/Command::new|spawn\(|fs::write|remove_file/.test(rs), '只讀檔，不寫、不刪、不啟動子程序')
 })
 

@@ -4,9 +4,8 @@ import { settingMe, storeWithMe } from '../smoke-me.mjs'
 
 const ME = settingMe('advanced:claude')
 const patch = (list, id, o) => list.map(t => (t.id === id ? { ...t, ...o } : t))
-const tools = mode => ({ ...LAUNCH_SET_TOOLS, tools: patch(LAUNCH_SET_TOOLS.tools, 'claude', mode === 'install' ? { binary_found: false, version: '' } : {}) })
+const tools = mode => ({ ...LAUNCH_SET_TOOLS, tools: patch(LAUNCH_SET_TOOLS.tools, 'claude', mode === 'install' ? { binary_found: false, version: '', install_blurb: '將從 Anthropic 官方網站下載 Claude Code，比對檔案雜湊、驗過數位簽章後才安裝。' } : {}) })
 const status = mode => ({ ...LAUNCH_SET_STATUS, tools: patch(LAUNCH_SET_STATUS.tools, 'claude', mode === 'install' ? { installed: false, version: '', version_state: 'unknown' } : { version_state: 'behind', latest: '2.1.0' }) })
-// 裝好／更新好之後重查回來的樣子
 const toolsAfter = { ...LAUNCH_SET_TOOLS, tools: patch(LAUNCH_SET_TOOLS.tools, 'claude', { binary_found: true, version: '2.1.0' }) }
 const statusAfter = { ...LAUNCH_SET_STATUS, tools: patch(LAUNCH_SET_STATUS.tools, 'claude', { installed: true, version: '2.1.0', version_state: 'latest', latest: '' }) }
 

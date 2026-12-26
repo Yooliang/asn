@@ -15,6 +15,8 @@ pub(super) struct RoomReply {
     pub window: String,
     pub member: String,
     pub body: String,
+    #[serde(default)]
+    pub done: usize,
     pub first_failed_at: u64,
     pub client_id: String,
 }
@@ -64,6 +66,13 @@ impl RoomOutbox {
         crate::settings::atomic::write(&self.file, text.as_bytes(), crate::settings::atomic::QUEUE)
     }
 
+    fn drop_rest_of(&mut self, lost: &RoomReply) {
+        let mut done = lost.done;
+        while self.items.first().is_some_and(|i| i.from == lost.from && i.id == lost.id && i.room == lost.room && i.done > done) {
+            done = self.items.remove(0).done;
+        }
+    }
+
     fn waits_for(&self, room: &str) -> bool {
         self.items.iter().any(|i| i.room == room)
     }
@@ -75,7 +84,7 @@ impl RoomOutbox {
 }
 
 impl Core {
-    pub(super) async fn post_room_reply(&mut self, from: &str, id: &str, r: &RoomRef, text: &str) -> &'static str {
+    pub(super) async fn post_room_reply(&mut self, from: &str, id: &str, r: &RoomRef, (done, text): (usize, &str)) -> &'static str {
         let behind = self.room_outbox.waits_for(&r.id);
         let client_id = crate::relay::new_client_id();
         let posted = if behind { Err(String::new()) } else { self.post_room_as(r, text, &client_id).await };
@@ -86,21 +95,21 @@ impl Core {
             }
             Err(e) => e,
         };
-        if (behind || crate::relay::never_sent(&err)) && self.hold_room_reply(from, id, r, text, client_id) {
+        if (behind || crate::relay::never_sent(&err)) && self.hold_room_reply(from, id, r, (done, text), client_id) {
             return "queued";
         }
-        self.tell_room_reply_failed(from, id, &err).await;
+        self.tell_room_reply_failed(from, id, &err, (done, text)).await;
         "false"
     }
 
-    fn hold_room_reply(&mut self, from: &str, id: &str, r: &RoomRef, text: &str, client_id: String) -> bool {
+    fn hold_room_reply(&mut self, from: &str, id: &str, r: &RoomRef, (done, text): (usize, &str), client_id: String) -> bool {
         if self.room_outbox.items.len() >= ROOM_OUTBOX_MAX {
             self.log.line(&format!("room reply outbox full, id={id} not kept"));
             return false;
         }
         self.room_outbox.items.push(RoomReply {
             id: id.to_string(), from: from.to_string(), room: r.id.clone(), seq: r.seq, window: r.window.clone(), member: r.member.clone(),
-            body: text.to_string(), first_failed_at: self.now, client_id,
+            body: text.to_string(), done, first_failed_at: self.now, client_id,
         });
         if let Err(e) = self.room_outbox.save() {
             self.room_outbox.items.pop();
@@ -130,6 +139,9 @@ impl Core {
                 }
             }
             self.room_outbox.items.remove(0);
+            if result.is_err() {
+                self.room_outbox.drop_rest_of(&it);
+            }
             if let Err(e) = self.room_outbox.save() {
                 self.log.line(&format!("room reply outbox not saved after id={}: {e}", it.id));
             }
@@ -138,7 +150,7 @@ impl Core {
                     self.log.line(&format!("room reply id={} room={} posted after the connection came back", it.id, it.room));
                     self.corr_note(self.partner_seen(&it.from).as_ref(), Dir::Replied, &it.from, &format!("群組 {}", it.room), &it.id, &it.body, &[]);
                 }
-                Err(e) => self.tell_room_reply_failed(&it.from, &it.id, &e).await,
+                Err(e) => self.tell_room_reply_failed(&it.from, &it.id, &e, (it.done, &it.body)).await,
             }
         }
         self.room_outbox.attempts = 0;

@@ -41,11 +41,16 @@ test('#3186 m3 被名單蓋住、沒開對話、停在設定分頁時不補', as
   assert.deepEqual(covered.calls, [])
 })
 
-test('#3186 m3 只做窄版：寬版回前景不補', async () => {
-  assert.equal(viewingRefillPlan({ active: 'n1/demo', narrow: false }), null)
+test('#7693 寬版回前景只補正在看的對話：不標已讀、不問已讀同步，群組與通知照舊不補', async () => {
   const wide = harness({ narrow: false })
   await wide.refill.wake()
-  assert.deepEqual(wide.calls, [])
+  assert.deepEqual(wide.calls, [['syncHistory', 'n1/demo']])
+  wide.state.t += 5_000
+  await wide.refill.wake()
+  assert.deepEqual(wide.calls, [['syncHistory', 'n1/demo']])
+  for (const over of [{ active: 'room:g1' }, { active: '@notice' }, { active: '@setting' }, { active: '' }, { covered: true }]) {
+    assert.equal(viewingRefillPlan({ active: 'n1/demo', narrow: false, ...over }), null, JSON.stringify(over))
+  }
   const narrow = harness()
   await narrow.refill.wake()
   assert.deepEqual(narrow.calls, [['markRead', 'n1/demo'], ['syncHistory', 'n1/demo'], ['syncReads']])

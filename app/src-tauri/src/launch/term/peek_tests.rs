@@ -9,6 +9,7 @@ struct State {
     screens: RefCell<VecDeque<Result<String, String>>>,
     last: RefCell<String>,
     calls: RefCell<Vec<Vec<String>>>,
+    panes: RefCell<String>,
 }
 
 #[derive(Clone, Default)]
@@ -25,6 +26,8 @@ impl Runner for Fake {
                 None => {}
             }
             stdout = self.0.last.borrow().clone();
+        } else if args.iter().any(|a| a == "list") {
+            stdout = self.0.panes.borrow().clone();
         }
         Ok(RunOutput { success: true, stdout, stderr: String::new(), code: None })
     }
@@ -175,4 +178,20 @@ fn _3786_原始碼守門_peek_沒有任何送字或按鍵的呼叫() {
         assert!(!src.contains(bad), "{bad}");
     }
     assert!(src.contains("partner_screen_view") && src.contains("cli_gate::routine"), "只走既有的唯讀讀畫面，並標例行");
+}
+
+#[test]
+fn _7740_看著的那個視窗還在不在_讀不到清單不當成視窗沒了() {
+    let alive = || rig(vec![fixture("claude-trust-folder.txt")]);
+    let (_d, svc, f) = alive();
+    put_row(&svc, "5", "claude", "小乙");
+    assert!(svc.partner_window_gone("小丙"), "改名後舊名字找不到");
+    *f.0.panes.borrow_mut() = "[]".into();
+    assert!(svc.partner_window_gone("小乙"), "窗格已經不在清單上");
+    let (_d, svc, _f) = rig(vec![Ok("輸出\n[asn-exit n0nce 1]\n".into())]);
+    put_row(&svc, "5", "claude", "小乙");
+    assert!(svc.partner_window_gone("小乙"), "裡面的程式已經結束");
+    let (_d, svc, _f) = alive();
+    put_row(&svc, "5", "claude", "小乙");
+    assert!(!svc.partner_window_gone("小乙"), "終端服務沒回清單");
 }

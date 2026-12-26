@@ -162,3 +162,35 @@ async fn 真的連不上時的錯誤_認得出沒送到() {
     let e = dead().api("room_post", Some(json!({"room": "r1", "body": "x"}))).await.unwrap_err();
     assert!(crate::relay::never_sent(&e), "{e}");
 }
+
+fn long_answer() -> String {
+    ["甲", "乙", "丙"].map(|w| w.repeat(15_000)).join("\n\n")
+}
+
+#[tokio::test]
+async fn 很長的回答斷線時整份留著_連回來照順序貼完() {
+    let (mut h, _) = asked(1).await;
+    let live = std::mem::replace(&mut h.core.relay, dead());
+    answer(&mut h, &long_answer(), T0 + 2).await;
+    let kept = h.core.room_outbox_len();
+    assert!(kept > 1, "{kept}");
+    h.core.relay = live;
+    h.core.room_outbox_tick(T0 + 20_000).await;
+    let got = posted(&h);
+    assert_eq!((got.len(), h.core.room_outbox_len()), (kept, 0));
+    let order: String = got.concat().chars().filter(|c| "甲乙丙".contains(*c)).collect();
+    assert_eq!(order, long_answer().replace('\n', ""));
+}
+
+#[tokio::test]
+async fn 很長的回答有一段後台不收_後面幾段不貼_只告訴視窗一次() {
+    let (mut h, _) = asked(1).await;
+    let live = std::mem::replace(&mut h.core.relay, dead());
+    answer(&mut h, &long_answer(), T0 + 2).await;
+    h.core.relay = live;
+    h.fr.st.lock().unwrap().room_post_status = 500;
+    let before = h.said().len();
+    h.core.room_outbox_tick(T0 + 20_000).await;
+    let said = h.said()[before..].iter().filter(|s| s.contains("回信沒有送出去")).count();
+    assert_eq!((said, posted(&h).len(), h.core.room_outbox_len()), (1, 1, 0));
+}

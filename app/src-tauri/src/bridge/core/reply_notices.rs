@@ -1,27 +1,52 @@
-//! Core：新信、回信、通知視窗與寄不出去的說明。
 use super::*;
+use super::reply_parts::reply_parts;
 
 pub(super) const SOCKET_ADDRESS_PREFIX: &str = "uds:";
 
+fn head_of(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(40).collect()
+}
+
+fn again(done: usize) -> String {
+    match done {
+        0 => "要重寄請再傳一次".to_string(),
+        n => format!("這封太長，分成幾則寄：前 {n} 則已經寄到，不要重傳；從下面這段開頭起沒有寄到，只重傳這段以後的"),
+    }
+}
+
 impl Core {
-    /// 視窗主動寄信（代寄）：寄件人是這個視窗
-    pub(super) async fn send_new(&self, from: &str, h: &SendHead) {
+    pub(super) async fn send_new(&mut self, from: &str, h: &SendHead) {
         if h.body.is_empty() {
-            self.log.line(&format!("new mail from {from} to {} dropped: empty body", h.to_node));
+            self.tell_empty(from, h);
             return;
         }
-        let mut b = json!({ "to_node": h.to_node, "body": h.body, "from_agent": from, "expects_reply": h.reply.as_deref() == Some("yes") });
-        if let Some(a) = &h.to_agent {
-            b["to_agent"] = json!(a);
-        }
-        match self.relay.api("send", Some(b)).await {
-            Ok(r) => {
-                let nid = r.get("id").and_then(Value::as_str).unwrap_or("?");
-                self.log.line(&format!("new mail from {from} -> {}/{} id={nid} sent=true reply={}", h.to_node, h.to_agent.clone().unwrap_or_default(), h.reply.clone().unwrap_or_default()));
-                self.corr_note(self.partner_seen(from).as_ref(), Dir::Replied, from, &Self::node_agent(&h.to_node, h.to_agent.as_deref().unwrap_or("")), nid, &h.body, &[]);
+        let to = Self::node_agent(&h.to_node, h.to_agent.as_deref().unwrap_or(""));
+        let parts = reply_parts(&h.body);
+        for (i, part) in parts.iter().enumerate() {
+            let waits = h.reply.as_deref() == Some("yes") && i + 1 == parts.len();
+            let mut b = json!({ "to_node": h.to_node, "body": part, "from_agent": from, "expects_reply": waits });
+            if let Some(a) = &h.to_agent {
+                b["to_agent"] = json!(a);
             }
-            Err(e) => self.log.line(&format!("new mail from {from} -> {} failed: {e}", h.to_node)),
+            match self.relay.api("send", Some(b)).await {
+                Ok(r) => {
+                    let nid = r.get("id").and_then(Value::as_str).unwrap_or("?");
+                    self.log.line(&format!("new mail from {from} -> {}/{} id={nid} sent=true reply={}", h.to_node, h.to_agent.clone().unwrap_or_default(), h.reply.clone().unwrap_or_default()));
+                    self.corr_note(self.partner_seen(from).as_ref(), Dir::Replied, from, &to, nid, part, &[]);
+                }
+                Err(e) => {
+                    self.log.line(&format!("new mail from {from} -> {} failed: {e}", h.to_node));
+                    self.tell_window(self.partner_at(from).as_ref(), &format!("（收發室）你寄給 {to} 的信沒有寄出去（{}）。{}。（這是系統通知，不用回覆。）內文開頭：{}", room_post_reason(&e), again(i), head_of(part)));
+                    return;
+                }
+            }
         }
+    }
+
+    fn tell_empty(&mut self, from: &str, h: &SendHead) {
+        let to = Self::node_agent(&h.to_node, h.to_agent.as_deref().unwrap_or(""));
+        self.log.line(&format!("mail from {from} to {to} not sent: empty body"));
+        self.tell_window(self.partner_at(from).as_ref(), &format!("（收發室）你寄給 {to} 的信沒有寄出去：只有第一行抬頭，沒有內文。內文寫在抬頭下面，再傳一次。（這是系統通知，不用回覆。）"));
     }
 
     pub(super) fn refuse_send(&mut self, from: &str, h: &SendHead) {
@@ -35,18 +60,14 @@ impl Core {
         self.engines.as_ref().is_some_and(|e| e.windows().iter().any(|w| w.name == name))
     }
 
-    /// 回信寄不出去的通知：收件人、回的是哪封信、怎麼重寄（#1135）
-    pub(super) fn tell_reply_failed(&mut self, from: &str, o: &Origin, text: &str) {
+    pub(super) fn tell_reply_failed(&mut self, from: &str, o: &Origin, text: &str, done: usize) {
         let to = if o.from_agent.is_empty() { o.from_node.clone() } else { format!("{}/{}", o.from_node, o.from_agent) };
-        let head: String = text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(40).collect();
+        let head = head_of(text);
         self.log.line(&format!("reply from {from} id={} not sent: told the window", o.id));
-        self.tell_window(self.partner_at(from).as_ref(), &format!("[收發室] 你剛才的回信沒有寄出去（寄送失敗）：收件人 {to}，回的是信件 {}。要重寄請再傳一次，第一行寫 [RELAY 寄信] to={to} re={} reply=no（要等對方回信就寫 reply=yes）。（這是系統通知，不用回覆。）內文開頭：{head}", o.id, o.id));
+        self.tell_window(self.partner_at(from).as_ref(), &format!("[收發室] 你剛才的回信沒有寄出去（寄送失敗）：收件人 {to}，回的是信件 {}。{}，第一行寫 [RELAY 寄信] to={to} re={} reply=no（要等對方回信就寫 reply=yes）。（這是系統通知，不用回覆。）內文開頭：{head}", o.id, again(done), o.id));
     }
 
-    /// 群組回信貼不進去（後台拒絕、寄太快 429、連線或後台出錯）：不默默丟掉，也不自動重貼（#1135）。
-    /// 一般視窗：告訴那個視窗，要重寄請再傳一次。引擎視窗（內建通道工作者）：通知觸發這則回覆的人，每則群組訊息只通知一次。
-    /// 觸發者只有真人帳號或查不到時，只記 log（沒有可寄的節點）
-    pub(super) async fn tell_room_reply_failed(&mut self, from: &str, id: &str, err: &str) {
+    pub(super) async fn tell_room_reply_failed(&mut self, from: &str, id: &str, err: &str, left: (usize, &str)) {
         let why = room_post_reason(err);
         if !self.is_engine_window(from) {
             let label = match self.room_trig.get(id) {
@@ -54,7 +75,7 @@ impl Core {
                 _ => "某個群組".to_string(),
             };
             self.log.line(&format!("room reply from {from} id={id} not posted: told the window"));
-            self.tell_window(self.partner_at(from).as_ref(), &format!("[收發室] 你在{label}的回信沒有送出去（{why}）。要重寄請再傳一次。（這是系統通知，不用回覆。）"));
+            self.tell_window(self.partner_at(from).as_ref(), &format!("[收發室] 你在{label}的回信沒有送出去（{why}）。{}。（這是系統通知，不用回覆。）{}", again(left.0), if left.0 > 0 { format!("沒送出去的開頭：{}", head_of(left.1)) } else { String::new() }));
             return;
         }
         let Some(t) = self.room_trig.remove(id) else {
@@ -167,10 +188,12 @@ impl Core {
                     self.refuse_send(from, h);
                     return;
                 }
-                mail_id = Some(re.clone());
-                if !h.body.is_empty() {
-                    text = h.body.clone();
+                if h.body.is_empty() {
+                    self.tell_empty(from, h);
+                    return;
                 }
+                mail_id = Some(re.clone());
+                text = h.body.clone();
                 expects = Some(h.reply.as_deref() == Some("yes"));
             }
         }
@@ -226,7 +249,13 @@ impl Core {
                 self.log.line(&format!("room reply from {from} room={} #{} marked no-reply: not posted", r.id, r.seq));
                 return;
             }
-            let ok = self.post_room_reply(from, &o.id, &r, &text).await;
+            let mut ok = "true";
+            for (i, part) in reply_parts(&text).into_iter().enumerate() {
+                ok = self.post_room_reply(from, &o.id, &r, (i, &part)).await;
+                if ok == "false" {
+                    break;
+                }
+            }
             self.log.line(&format!("room reply from {from} -> room={} #{} posted={ok}", r.id, r.seq));
             return;
         }
@@ -236,10 +265,17 @@ impl Core {
             self.log.line(&format!("reply from {from} id={} not sent: an earlier part failed (mail stays in inbox)", o.id));
             return;
         }
-        // 回信走寄件匣（#1135）：暫時寄不出去＝已保管（Stored），不算失敗，原信照常 ack；後台明確拒絕或寄件匣寫不進去才算失敗。
-        // 例外：同一封信前段已進寄件匣、後段存不進去時，send_reply 內部把整封信標記放棄並通知，仍回 Stored（不回 Failed）——
-        // 回 Failed 會讓原信留在信箱重新投遞、視窗重答；重答的分段不一定和上次一樣，前段可能重複或後段被當重複
-        let outcome = self.send_reply(from, &o, &body, expects).await;
+        let (mut outcome, mut left) = (outbox::ReplyOutcome::Sent, (0, String::new()));
+        for (i, part) in reply_parts(&body).into_iter().enumerate() {
+            match self.send_reply(from, &o, &part, expects).await {
+                outbox::ReplyOutcome::Sent => {}
+                other => outcome = other,
+            }
+            if matches!(outcome, outbox::ReplyOutcome::Failed) {
+                left = (i, part);
+                break;
+            }
+        }
         let failed = matches!(outcome, outbox::ReplyOutcome::Failed);
         let ok: &str = match outcome { outbox::ReplyOutcome::Sent => "true", outbox::ReplyOutcome::Stored => "queued", outbox::ReplyOutcome::Failed => "false" };
         if deferred && failed {
@@ -250,9 +286,7 @@ impl Core {
             outbox::ReplyOutcome::Stored => {}
             outbox::ReplyOutcome::Failed => {
                 if !deferred && !self.is_engine_window(from) {
-                    // 後台明確拒絕：不能默默丟掉，告訴那個視窗，讓它自己決定要不要重寄（#1135）。
-                    // 寄回成功才 ack 的（Aegis、內建通道）信還留在信箱或另有處理，引擎視窗收到通知會白跑一輪，這兩種先不通知
-                    self.tell_reply_failed(from, &o, &text);
+                    self.tell_reply_failed(from, &o, &left.1, left.0);
                 }
             }
         }
