@@ -9,10 +9,16 @@ export const devMoreProbeSource = () => `(async () => {
   let btn = null;
   for (let i = 0; i < 60 && !btn; i++) { btn = document.querySelector('.rail .more-wrap > .rtab'); if (!btn) await sleep(100) }
   if (!btn) return { ok: false, why: '設備多於 6 台，左邊應該有「⋯」' };
-  const open = () => !!document.querySelector('.rail .more-pop');
+  const open = () => !!document.querySelector('.more-pop');
   await real({ click: at(btn) });
   if (!await until(open)) return { ok: false, why: '按「⋯」沒有打開小清單' };
-  if (document.querySelectorAll('.rail .more-pop li').length < 1) return { ok: false, why: '小清單是空的' };
+  if (document.querySelectorAll('.more-pop li').length < 1) return { ok: false, why: '小清單是空的' };
+  const items = [...document.querySelectorAll('.more-pop li button')];
+  for (const b of items) {
+    b.scrollIntoView({ block: 'nearest' });
+    const r = b.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    if (r.top < 0 || r.bottom > innerHeight || !b.contains(hit)) return { ok: false, why: '小清單裡的「' + b.textContent.trim() + '」被蓋住或超出視窗，按不到（#7170）' };
+  }
   // 1. 點旁邊（名單區）
   const pane = document.querySelector('.content');
   const pr = pane.getBoundingClientRect();
@@ -23,6 +29,12 @@ export const devMoreProbeSource = () => `(async () => {
   if (!await until(open)) return { ok: false, why: '第二次按「⋯」沒有打開' };
   await real({ key: 'Escape' });
   if (open()) return { ok: false, why: '按 Esc，小清單沒有收起來' };
+  // 拉視窗大小會收起
+  await real({ click: at(btn) });
+  if (!await until(open)) return { ok: false, why: '拉視窗前沒有打開' };
+  window.dispatchEvent(new Event('resize'));
+  await sleep(100);
+  if (open()) return { ok: false, why: '拉視窗大小，小清單應該收起' };
   // 3. 再打開，點上面的分頁切到「設定」，再切回「夥伴」
   await real({ click: at(btn) });
   if (!await until(open)) return { ok: false, why: '第三次按「⋯」沒有打開' };
@@ -37,7 +49,7 @@ export const devMoreProbeSource = () => `(async () => {
   await real({ click: at(btn) });
   if (open()) return { ok: false, why: '再按一次「⋯」應該收起' };
   await real({ click: at(btn) });
-  const item = document.querySelector('.rail .more-pop li button');
+  const item = document.querySelector('.more-pop li button');
   await real({ click: at(item) });
   if (open()) return { ok: false, why: '點清單裡的一台，小清單要收起' };
   if (!btn.classList.contains('on')) return { ok: false, why: '點清單裡的一台，應該切到那台（「⋯」標成目前所在）' };

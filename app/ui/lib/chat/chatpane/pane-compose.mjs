@@ -84,6 +84,8 @@ export function usePaneCompose({
       let r
       try { r = await props.loadOlder(id) } catch { r = { error: true } }
       older[id] = r?.error && !r.signedOut ? 'failed' : undefined
+      await nextTick()
+      if (props.friend?.id === id) await checkTop()
     }
     function applyKeep() {
       const el = msgsEl.value, reading = !follow.atLatest()
@@ -131,6 +133,7 @@ export function usePaneCompose({
     })
     const checkShown = () => { void checkTop(); void checkEmpty() }
     onMounted(() => nextTick(checkEmpty))
+    watch(() => props.friend?.historyFailed, (failed, was) => { if (was && !failed && olderFailed.value && !props.log.length) older[props.friend.id] = undefined })
     watch(() => props.friend?.id, () => { armed = true; scrollDown(); nextTick(checkShown) }, { flush: 'sync' })
     let usingTerm = false
     const onTermUsed = () => { usingTerm = true }
@@ -189,13 +192,12 @@ export function usePaneCompose({
       if (termCompose.value) { const t = draft.value.trim(); if (t) sendToTerm(t); return }
       let text = draft.value.trim(); if (!text || displayOnly.value) return
       const rep = replying.value
-      if (rep) text = composeReply(rep, text)   // 引用行＋自動 @ 原作者＋使用者打的字
+      if (rep) text = composeReply(rep, text)
       if (rep) emit('send', text, { replySeq: rep.seq }); else emit('send', text)
-      draft.value = ''; pickerOpen.value = false; replying.value = null
+      draft.value = ''; pickerOpen.value = false; replying.value = null; mention.value = null
     }
-    // ---- 群組 @ 點名：打 @ 跳出成員選單（上下鍵、Enter 或點選）；後台從內文的 @名字 解析點名，不另送欄位 ----
-    const mention = ref(null)   // { q, options, idx }；沒有就是選單關著
-    const menuEl = ref(null), mentionMore = ref(false)   // 選單下面還有沒看到的人，就顯示「往下滑」提示
+    const mention = ref(null)
+    const menuEl = ref(null), mentionMore = ref(false)
     function syncMore() {
       const el = menuEl.value
       mentionMore.value = !!el && el.scrollHeight - el.scrollTop - el.clientHeight > 4
@@ -221,24 +223,22 @@ export function usePaneCompose({
       if (!el) return
       if (!isLine.value) { if (el.style.height || el.style.overflowY) { el.style.height = ''; el.style.overflowY = '' } return }
       const cs = getComputedStyle(el), px = k => parseFloat(cs[k]) || 0
+      const box = msgsEl.value, top = box?.scrollTop
       el.style.height = '0px'
       const r = composeFieldHeight(el.scrollHeight, { lineH: px('lineHeight') || 22, extra: px('paddingTop') + px('paddingBottom'), border: px('borderTopWidth') + px('borderBottomWidth') })
       el.style.height = r.height + 'px'; el.style.overflowY = r.scroll ? 'auto' : 'hidden'
+      if (box && box.scrollTop !== top) box.scrollTop = top
     }
     watch([draft, isLine], () => nextTick(fitCompose), { flush: 'post' })
-    // LINE 外觀（#1517 之 3）：打字時左邊的「＋」和圖片鈕收成「＞」，按了再展開；離開輸入框或清空就收回。其他外觀不碰。
-    // 「打字時」：手機（noBar）＝輸入框有焦點（鍵盤叫出來了）或有字；電腦打開對話就自動聚焦輸入框，所以只看有沒有字
     const composeFocus = ref(false), lcToolsOpen = ref(false)
     const lcTyping = computed(() => isLine.value && !lineRow.value && (draft.value !== '' || (props.noBar && composeFocus.value)) && !lcToolsOpen.value)
-    // 送出（或清空）就收回展開狀態：下一句一開始打字又收成「＞」，跟 LINE 一樣（#1524 審查）
     watch(draft, v => { if (v === '') lcToolsOpen.value = false })
-    // 按「＞」展開；用鍵盤按的（click 的 detail 是 0）把焦點交給「＋」，免得焦點停在已經藏起來的「＞」上
     function openLcTools(ev) {
       lcToolsOpen.value = true
       if (ev && ev.detail === 0) { const plus = ev.currentTarget?.parentElement?.querySelector('.mc-plus'); nextTick(() => plus?.focus()) }
     }
     const onComposeFocus = () => { composeFocus.value = true; usingTerm = false }
-    const onComposeBlur = () => { composeFocus.value = false; if (draft.value === '') lcToolsOpen.value = false }
+    const onComposeBlur = () => { composeFocus.value = false; mention.value = null; if (draft.value === '') lcToolsOpen.value = false }
     onMounted(() => nextTick(fitCompose))
     function onDraftInput() {
       if (!isRoom.value) return
@@ -267,6 +267,9 @@ export function usePaneCompose({
       ev.preventDefault()
       send()
     }
+    const sizeWatch = typeof ResizeObserver === 'function' ? new ResizeObserver(follow.noteSize) : null
+    watch(msgsEl, el => { sizeWatch?.disconnect(); if (el) sizeWatch?.observe(el) }, { flush: 'post' })
+    onBeforeUnmount(() => sizeWatch?.disconnect())
     function nudge() {
       if (nudgeCooling.value) return
       nudgeCooling.value = true; setTimeout(() => { nudgeCooling.value = false }, 2500)
