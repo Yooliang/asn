@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { INVITE_NOTE, SEED_DEFAULT, SEED_MAX, addableAi, aiChoices, buildCreate, canInviteFrom, clampSeed, confirmCards, createError, createGroupApi, groupErrorText, inviteBody, inviteLead, inviteView, memberRows, parseInviteInput, pendingCount, previewView, safeLabel, seedPreview, speakerLabels, windowKeyOf } from '../../ui/lib/rooms/groups.mjs'
 import { roomLog } from '../../ui/lib/mobile/mobile-rooms.mjs'
+import { buildFriends } from '../../ui/lib/roster/roster.mjs'
 
 const CODE = 'AbCdEf0123456789_-xyz'
 const NODE_RE = /(^|[\s（(])x:[0-9a-f-]{6,}|\b[\w-]+~[\w-]+/i
@@ -39,6 +40,19 @@ test('可帶進群組的夥伴：只列有節點與視窗名的 AI；ASN 程式�
   assert.equal(list[0].key, 'T~財務')
   assert.equal(windowKeyOf(F('T', 'x')), 'T~x'); assert.equal(windowKeyOf({ node: 'T' }), ''); assert.equal(windowKeyOf(F('T~', 'x')), '')
   assert.ok(canInviteFrom(F('T', '財務')) && !canInviteFrom({ room: true, node: 'T', agent: 'x' }) && !canInviteFrom(F('T', 'ASN', { engine: 'asn' })) && !canInviteFrom(null))
+})
+
+test('只能看、不能收信的程序條目不列在可帶進群組的夥伴裡，也不能從它的對話邀請成員', () => {
+  const friends = buildFriends([{ id: 'T', name: '工作機', agents: [
+    { name: 'claude #13016（背景）', kind: 'process', receivable: false, status: 'online' },
+    { name: '財務', status: 'idle', engine: 'claude', partner_id: 'p_00000000000000000b01' },
+  ] }], { selfNode: 'ME', selfName: 'ME-ASN' })
+  const proc = friends.find(f => f.agent.startsWith('claude #'))
+  assert.ok(proc, '名單上照舊看得到這個程序')
+  assert.deepEqual(aiChoices(friends).map(c => c.label), ['財務'])
+  assert.deepEqual(addableAi(friends, []).map(c => c.label), ['財務'])
+  assert.equal(canInviteFrom(proc), false)
+  assert.equal(aiChoices([F('T', 'claude #42（前景）')]).length, 0, '舊版沒標種類的也不列')
 })
 
 test('建立群組：名稱必填、不能太長、最多帶 20 位；內容整理成後台要的樣子', () => {
@@ -110,7 +124,7 @@ test('附件：有外部成員的群組也能傳（0.1.111 起不再有 roomAtta
 test('主持人確認卡片：主持人才有同意／拒絕；非主持人只看狀態；待處理在前、已處理只留 3 則', () => {
   const c = (id, status, over = {}) => ({ id, short: id.slice(0, 8), kind: 'spend', kind_label: '花錢或付款', summary: `付款 ${id}`, status, requester_name: '財務', requester_owner: '牧陽', is_host: true, created_at: `2026-10-23T10:0${id.slice(-1)}:00Z`, ...over })
   const list = [c('aaaaaaa1', 'approved'), c('aaaaaaa2', 'pending'), c('aaaaaaa3', 'denied'), c('aaaaaaa4', 'expired'), c('aaaaaaa5', 'pending'), c('aaaaaaa6', 'approved'), { bad: true }, null]
-  const cards = confirmCards(list)
+  const cards = confirmCards(list, Date.parse('2026-10-23T10:10:00Z'))
   assert.deepEqual(cards.map(x => x.id), ['aaaaaaa5', 'aaaaaaa2', 'aaaaaaa6', 'aaaaaaa4', 'aaaaaaa3'])
   assert.ok(cards[0].canDecide && cards[1].canDecide && !cards[2].canDecide, '已處理的不能再按')
   assert.equal(cards[0].requester, '財務（牧陽）'); assert.equal(cards[0].kindLabel, '花錢或付款'); assert.equal(cards[0].statusText, '等待主持人確認')
@@ -118,6 +132,18 @@ test('主持人確認卡片：主持人才有同意／拒絕；非主持人只�
   assert.equal(guest[0].canDecide, false); assert.equal(guest[0].statusText, '等待主持人確認')
   assert.equal(pendingCount(list), 2)
   assert.deepEqual(confirmCards(null), [])
+})
+
+test('主持人確認卡片：決定過的 10 分鐘後收掉，沒人按而過期的多留一天，等著按的一直在', () => {
+  const T = Date.parse('2026-10-23T10:00:00Z')
+  const at = min => new Date(T + min * 60_000).toISOString()
+  const c = (id, status, over = {}) => ({ id, status, summary: id, is_host: true, created_at: at(0), ...over })
+  const list = [c('ok', 'approved', { decided_at: at(300) }), c('no', 'denied', { decided_at: at(300) }), c('late', 'expired'), c('wait', 'pending')]
+  const seen = min => confirmCards(list, T + min * 60_000).map(x => x.id)
+  assert.deepEqual(seen(309), ['wait', 'ok', 'no', 'late'])
+  assert.deepEqual(seen(310), ['wait', 'late'])
+  assert.deepEqual(seen(48 * 60 - 1), ['wait', 'late'])
+  assert.deepEqual(seen(48 * 60), ['wait'])
 })
 
 test('成員清單：真人在前；自己的 AI 可進出；只顯示標示，不顯示鍵；已在群裡的夥伴不再列為可帶進來', () => {

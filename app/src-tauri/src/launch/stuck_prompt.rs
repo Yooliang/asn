@@ -151,7 +151,8 @@ fn analyze(screen: &str) -> Option<(String, String, bool)> {
     let switch_model = prompt_kind(lines[idx])?;
     let below = &lines[idx + 1..];
     let options = below.iter().take(OPTION_WINDOW).filter(|l| is_option_line(l)).count();
-    if options < MIN_OPTIONS || !below.iter().take(OPTION_WINDOW).any(|l| has_cursor(l)) {
+    let plain = super::claude_screen::classify(screen).is_some_and(|s| super::claude_screen::needs_arrows(&s));
+    if !plain && (options < MIN_OPTIONS || !below.iter().take(OPTION_WINDOW).any(|l| has_cursor(l))) {
         return None;
     }
     if switch_model {
@@ -624,7 +625,14 @@ mod tests {
         }
     }
 
-    /// 寄過一次並存檔，回存檔路徑與寄出的時間
+    #[test]
+    fn _8005_沒有編號的權限框卡太久也會提醒_平常的對話不會() {
+        let plain = include_str!("../../tests/fixtures/plain-permission/claude-2.1.358-auto-mode.txt").replace("\r\n", "\n");
+        let e = excerpt_of(&plain).expect("要判成確認框");
+        assert!(e.contains("Do you want to proceed?") && e.contains("touch /tmp/w/fkr/pp2"), "{e}");
+        assert_eq!(excerpt_of(&plain.replace(" ❯ No", "   No")), None);
+    }
+
     fn sent_and_saved(dir: &std::path::Path) -> (std::path::PathBuf, u64) {
         let file = dir.join(STATE_FILE);
         let mut w = StuckWatch::load(&file, T);

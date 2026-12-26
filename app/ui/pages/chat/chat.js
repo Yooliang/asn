@@ -106,9 +106,8 @@ const app = createApp({
       emit('asn:cmd', { op: 'open-chat', id })
       return true
     }
-    // 傳附件：請名單視窗的樞紐代送，等它回報這一張的結果（一次選多張時一張一張等，#1497）
     let attachSeq = 0
-    const attach = async (photo, caption, done) => {
+    const attach = async (photo, caption, done, _owner, left) => {
       const token = `${Date.now().toString(36)}-${++attachSeq}`
       let off = () => {}, timer = null, over = false
       const finish = r => { if (over) return; over = true; clearTimeout(timer); off(); if (typeof done === 'function') done(r) }
@@ -116,7 +115,7 @@ const app = createApp({
       timer = setTimeout(() => finish({ ok: false, error: '等太久沒有結果，請看對話裡有沒有出現' }), 170_000)
       try { await eventHub.readyFor(['asn:attach-done']) } catch (e) { console.warn(`[ASN] 事件 asn:attach-done 沒掛好，照送（聽不到就只能等逾時）：${e?.message ?? e}`) }
       if (over) return
-      emit('asn:cmd', { op: 'attach', id, photo, caption, token })
+      emit('asn:cmd', { op: 'attach', id, photo, caption, token, left })
     }
     const barRecord = e => emit('asn:cmd', { op: 'bar-record', id: e?.friendId || id, text: e?.text, rid: e?.rid, look: e?.look })
     const paneEl = ref(null)

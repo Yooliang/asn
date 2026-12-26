@@ -3,6 +3,7 @@ import { createReleasesLoader, rereadReleases } from '../../lib/update/releases.
 import { createUpdateFeed } from '../../lib/update/update-feed.mjs'
 import { notify } from '../../lib/notice/notify.mjs'
 import { normalizeNowPlaying } from '../../lib/roster/now-playing.mjs'
+import { myStatusOf } from '../../lib/partner/partner-status.mjs'
 import { normalizeClose, normalizeFrame, notifyFromSaved } from '../../lib/settings/prefs.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { createBrowserNotify } from '../../lib/notice/browser-notify.mjs'
@@ -10,6 +11,7 @@ import {
   authApi, autostartApi, bridgeApi, emit, onUiScale, settingsApi, updateApi, shellApi, store
 } from '../../lib/core/tauri.mjs'
 import { caps, initShellFrame as initFrame, isWeb } from '../../shells/current-shell.mjs'
+import { createSaveHealth } from '../../lib/settings/save-health.mjs'
 import { normalizeUiScale } from '../../lib/settings/ui-scale.mjs'
 import { clampCompactN, clampCompactQuota } from '../../lib/settings/compact-handoff.mjs'
 import { ONBOARD_STORE, markOnboarded, planOnboarding } from '../../lib/onboard/onboard.mjs'
@@ -26,6 +28,7 @@ import { reloadOnly } from '../../parts/update-panel.mjs'
 import { siteApi } from './ops-transport.mjs'
 import { mountWebLogin } from './web-login-mount.mjs'
 import { mountWebName } from './web-name-mount.mjs'
+import { oneAtATime } from '../../lib/notice/one-sound.mjs'
 import { listScreen, listVisible } from './list-screen.mjs'
 import { reactive, ref, watch } from './boot.mjs'
 
@@ -35,11 +38,11 @@ export const CONN_LABEL = { connecting: '連線中…', on: '已連線', off: '�
 let audioCtx = null
 function actx() {
   if (!audioCtx) { try { audioCtx = new AudioContext() } catch { return null } }
-  if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {})
+  if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {})
   return audioCtx
 }
 function tone(freq, start, dur, type = 'sine', gain = 0.16) {
-  const a = actx(); if (!a) return
+  const a = actx(); if (!a || (isWeb && a.state !== 'running')) return
   const o = a.createOscillator(), g = a.createGain(), t = a.currentTime + start
   o.type = type; o.frequency.value = freq
   g.gain.setValueAtTime(0, t)
@@ -48,12 +51,13 @@ function tone(freq, start, dur, type = 'sine', gain = 0.16) {
   o.connect(g).connect(a.destination)
   o.start(t); o.stop(t + dur + 0.05)
 }
-export const SOUNDS = {
+export const wakeSounds = () => { actx() }
+export const SOUNDS = oneAtATime({
   login: () => { tone(659, 0, 0.35); tone(988, 0.14, 0.7) },
   msg: () => { tone(1175, 0, 0.18, 'triangle', 0.14); tone(880, 0.1, 0.32, 'triangle', 0.14) },
   file: () => { tone(784, 0, 0.14); tone(1047, 0.12, 0.14); tone(1319, 0.24, 0.4) },
   nudge: () => { for (let i = 0; i < 7; i++) tone(95 + (i % 2) * 35, i * 0.07, 0.09, 'square', 0.05) },
-}
+})
 
 export const info = reactive(await shellApi.startupInfo())
 export const tabTitleBase = `Agent Sync Network Messenger (${info.version})`
@@ -89,7 +93,8 @@ if (info.error) {
   document.body.textContent = `ASN 無法啟動：${info.error}`
   throw new Error(info.error)
 }
-export const meStore = store('me')
+export const saveHealth = createSaveHealth({ reactive })
+export const meStore = saveHealth.watchStore('me', store('me'))
 export const savedMe = await loadMovedMe(meStore)
 export const devPrefs = reactive(deviceFieldsFromSaved(savedMe))
 export const chatPins = ref(normalizePins(savedMe.chatPins))
@@ -106,6 +111,7 @@ const pinsSync = createPinsSync({ getPins: () => chatPins.value, setPins: s => {
 watch(chatPins, () => pinsSync.noteLocal(), { deep: true })
 if (!info.shot) pinsSync.start()
 export const me = reactive({ psm: '', status: 'online', ...savedMe.me, nick: info.window_name })
+me.status = myStatusOf(me.status)
 export const notifyPrefs = ref(notifyFromSaved(savedMe))
 export const browserNotify = createBrowserNotify({ reactive })
 export const skin = ref(applySkin(savedMe.skin))

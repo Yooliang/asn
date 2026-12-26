@@ -98,13 +98,6 @@ pub fn build_launch_cancel_body(id: &str) -> Result<Value, String> {
 
 pub const PARTNER_OPS: [&str; 8] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"];
 
-pub fn valid_model_str(s: &str) -> bool {
-    let n = s.chars().count();
-    (1..=60).contains(&n) && s.chars().all(|c| c.is_ascii_alphanumeric() || "._[]-".contains(c))
-}
-
-/// 夥伴代號欄位（選填，管理視窗與封存共用這一份規則）：沒帶、null、空字串都當沒有；帶了就一定要是格式合格的字串，
-/// 不合格回錯、不能丟掉，也不能退回改用名字認人（丟掉會變成認錯人或沒有人可認）
 fn partner_id_field(o: &serde_json::Map<String, Value>) -> Result<Option<&str>, String> {
     match o.get("partner_id") {
         None | Some(Value::Null) => Ok(None),
@@ -155,7 +148,7 @@ pub fn build_partner_op_body(raw: &Value) -> Result<Value, String> {
         }
         "model" => {
             let m = s("model").unwrap_or("");
-            if !valid_model_str(m) {
+            if !crate::model_id::valid_model_id(m) {
                 return Err("模型名稱不對".into());
             }
             b["model"] = json!(m);
