@@ -288,7 +288,7 @@ const app = createApp({
     const narrowPtr = createNarrowPtr({ reactive, enabled: () => paneOnly.value !== '', locked: () => swipe.locked === 'h', refreshAll: () => Promise.all([core.refreshRoster(), core.pull('manual')]) })
     const backfillLast = createBackfill({
       order: () => { const own = new Set(friends.value.map(f => f.id)); return partnerGroups.value.flatMap(g => g.items).filter(f => own.has(f.id) && !isRoomChat(f.id)) },
-      lastOf: id => lastWords(core.viewOf(id) ?? []), syncHistory: id => core.syncHistory(id), signedIn: () => reloginBar.signedIn && paneOnly.value !== ''
+      lastOf: id => lastWords(core.viewOf(id) ?? []), syncHistory: id => core.syncHistory(id, { background: true }), signedIn: () => reloginBar.signedIn && paneOnly.value !== ''
     })
     watch([partnerGroups, () => reloginBar.signedIn], () => { void backfillLast() }, { immediate: true })
     const deskAsk = useDeskAsk({ view, ui, friends, pendingRows, selfNode: info.node, signedIn: () => reloginBar.signedIn, say: addBarRecord, hub: core.hub, paneOnly })

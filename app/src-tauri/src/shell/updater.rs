@@ -143,13 +143,21 @@ async fn run_install(app: &AppHandle, update: &Update) -> Result<(), String> {
         )
         .await
         .map_err(|e| format!("下載或驗簽失敗：{e}"))?;
-    if cfg!(windows) {
+    let was_running = if cfg!(windows) {
+        let was_running = app.state::<crate::bridge::Manager>().drain_for_relaunch(crate::relaunch::DRAIN_TIMEOUT).await;
         crate::cleanup(app);
-    }
+        was_running
+    } else {
+        false
+    };
     if let Err(e) = update.install(bytes) {
         #[cfg(desktop)]
         if let Some(gd) = crate::guard::guard_dir() {
             crate::guard::note_still_running(&gd, std::process::id(), crate::heartbeat::now_ms());
+        }
+        app.state::<crate::bridge::Manager>().resume_after_failed_relaunch(was_running);
+        if let Some(r) = &app.state::<App>().relay {
+            r.resume_presence();
         }
         return Err(format!("安裝失敗：{e}"));
     }
@@ -169,6 +177,18 @@ fn check_miss(e: tauri_plugin_updater::Error) -> crate::site_releases::update_fe
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn 安裝沒成功_收發室和在線回報都接回來() {
+        let src = crate::settings::src_scan::prod_source(include_str!("updater.rs"));
+        let run = src.split("async fn run_install").nth(1).unwrap();
+        let (drain, cleanup, install) = (run.find("drain_for_relaunch(").unwrap(), run.find("crate::cleanup(app)").unwrap(), run.find("update.install(").unwrap());
+        assert!(drain < cleanup && cleanup < install, "先記下收發室有沒有在跑，再收尾");
+        let failed = run[install..].split("return Err").next().unwrap();
+        for step in ["resume_after_failed_relaunch(was_running)", "resume_presence()"] {
+            assert!(failed.contains(step), "少了 {step}");
+        }
+    }
 
     #[test]
     fn 更新說明_沒有就空字串_太長截斷() {
