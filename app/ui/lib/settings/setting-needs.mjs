@@ -100,6 +100,7 @@ export const ITEM_NEEDS = build(
   group(['bridge'], 'bridge-compact', 'bridge-compact-n', 'bridge-compact-quota', 'file.bridge.compact_handoff_off', 'file.bridge.compact_handoff_n', 'file.bridge.compact_handoff_quota_pct'),
   group(['bridge'], 'bridge-term-server', 'bridge-term-fetch-retry', 'file.bridge.term_server_off', 'file.bridge.term_server_on'),
   group(['bridge'], 'bridge-screen-watch', 'file.bridge.screen_watch_off'),
+  group(['bridge'], 'bridge-status-nudge', 'file.bridge.status_nudge_off'),
   group(['bridge'], 'bridge-perm-phone', 'file.bridge.perm_phone_off'),
   group(['bridge'], 'bridge-mobile-view', 'file.bridge.mobile_view_off'),
   group(['bridge'], 'bridge-unaddressed', 'file.bridge.unaddressed_to'),
