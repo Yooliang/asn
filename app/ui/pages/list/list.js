@@ -48,6 +48,8 @@ import {
   normalizeDpMode
 } from '../../lib/roster/merge.mjs'
 import { planRestore, sameSession } from '../../lib/chat/session.mjs'
+import { draftsOf } from '../../lib/chat/draft-store.mjs'
+import { keepWindowDrafts } from '../../lib/chat/window-drafts.mjs'
 import { orderTabs } from '../../lib/roster/ctabs.mjs'
 import { nowPlayingLine } from '../../lib/roster/now-playing.mjs'
 import { CLOSE_CHOICES, CLOSE_LABEL, FRAMES, FRAME_LABEL, notifyWith } from '../../lib/settings/prefs.mjs'
@@ -677,6 +679,7 @@ app.component('asn-group-head', AsnGroupHead)
 await loadAvatarStyle(currentAvatarStyle())
 app.provide(NOTICE_API, authApi)
 app.provide(TAKEOVER_API, taskManagerApi)
+keepWindowDrafts({ hub: core.hub, emit, drafts: draftsOf(app) })
 app.provide(PANE_TELL, termTell.api)
 const root = app.mount('#app')
 if (isHeldStore(meStore)) notify('settings_unread')
