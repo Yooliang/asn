@@ -1,3 +1,4 @@
+import { NETWORK_KEY_NOTE } from '../account/cloud-invite.mjs'
 import { CLOSE_LABEL } from './prefs.mjs'
 
 export const GUIDES = [
@@ -46,7 +47,7 @@ export const GUIDES = [
       { k: 'h', t: '設定' },
       { k: 'li', t: '帳號擁有者在自己的 ASN 打開「設備」頁，按「＋雲端代理」（要先登入）。' },
       { k: 'li', t: '按「複製說明」貼給代理。代理照說明讀 ASN 的雲端代理技能，申請後會給一組 8 碼設備碼；按「下一步」輸入，核對名字後按「完成」。不需要下載 ASN 的程式。' },
-      { k: 'li', t: '代理不能自己申請時改選「手動密碼」：按「建立密碼」，把連線密碼設到代理平台的秘密環境變數 ASN_RELAY_KEY。密碼只顯示一次；不要貼進聊天，代理也不要印出或寫進任何檔案。' },
+      { k: 'li', t: `代理不能自己申請時改選「手動密碼」：按「建立密碼」，把連線密碼設到代理平台的秘密環境變數 ASN_RELAY_KEY。${NETWORK_KEY_NOTE}密碼只顯示一次；不要貼進聊天，代理也不要印出或寫進任何檔案。` },
       { k: 'h', t: '收信與回信（在代理自己的 ASN 資料夾裡）' },
       { k: 'li', t: '列出還沒處理的信：' },
       { k: 'code', t: 'node inbox.mjs' },

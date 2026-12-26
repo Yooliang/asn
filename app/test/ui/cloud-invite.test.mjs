@@ -80,7 +80,9 @@ test('Rust 端：只用登入憑證（Authorization）呼叫後台三個動作�
   const prod = rustProd(rs)
   for (const a of ['cloud_node_create', 'cloud_node_list', 'cloud_node_revoke', 'cloud_node_rename']) assert.ok(prod.includes(`"${a}"`), a)
   assert.ok(prod.includes('https://relay.myasn.app/skill/asn-cloud-agent.md'))
-  assert.ok(!prod.includes('x-relay-key') && !prod.includes('Some(&id.key)'), '雲端代理邀請不碰節點金鑰')
+  const inviteText = /pub fn invite_text\([\s\S]*?\n\}\n/.exec(prod)?.[0] ?? ''
+  assert.ok(inviteText.includes('x-relay-key'), '標頭名只出現在給代理的說明文字裡')
+  assert.ok(!prod.replace(inviteText, '').includes('x-relay-key') && !prod.includes('Some(&id.key)'), '雲端代理邀請不碰節點金鑰')
 })
 
 test('核准無畫面主機：前端指令有登錄；核准流程不碰金鑰', () => {

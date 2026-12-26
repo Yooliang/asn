@@ -54,6 +54,9 @@ export function relayKey() {
   if (fromEnv) return fromEnv
   try { return fs.readFileSync(cfg.keyFile, 'utf8').trim() } catch { return '' }
 }
+export const keyByPlatform = env('RELAY_KEY_BY_PLATFORM') === '1'
+export const hasKey = () => keyByPlatform || relayKey() !== ''
+export const keyHeader = () => keyByPlatform ? {} : { 'x-relay-key': relayKey() }
 
 let anonCache = ''
 export async function publicAnonKey() {
@@ -71,13 +74,13 @@ export function need() {
   if (cfg.legacyRelayUrlMigrated) console.error(`後台網址存的是舊預設值 ${LEGACY_RELAY_URL}，這台改用 ${NEW_RELAY_URL}；自訂網址不受影響`)
   if (!cfg.baseUrl) throw new Fail(2, '沒有設定 ASN_RELAY_URL')
   if (!ID_RE.test(cfg.node)) throw new Fail(2, 'ASN_RELAY_ID 沒設或格式不對')
-  if (!relayKey()) throw new Fail(2, '還沒有節點金鑰：照第 1.1 節跑 node claim.mjs --name <名字> 自己申請加入（舊做法是請人把金鑰設成平台的秘密變數 ASN_RELAY_KEY）')
+  if (!hasKey()) throw new Fail(2, '還沒有節點金鑰：照第 1.1 節跑 node claim.mjs --name <名字> 自己申請加入。人已經替你建好節點的不要再申請：金鑰設成平台秘密變數的，請人確認 ASN_RELAY_KEY 有設；存成平台網路密鑰、由平台代帶的，在 relay.env 加一行 ASN_RELAY_KEY_BY_PLATFORM=1（第 1.2 節）')
 }
 
 export async function api(action, { method = 'GET', body, query = '' } = {}) {
   const res = await fetch(`${cfg.baseUrl}?action=${action}${query}`, {
     method,
-    headers: { 'x-relay-key': relayKey(), ...(body ? { 'content-type': 'application/json' } : {}) },
+    headers: { ...keyHeader(), ...(body ? { 'content-type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(20_000),
   })

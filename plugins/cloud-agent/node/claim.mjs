@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { cfg, env, ensureDir, writeAtomic, relayKey, migrateRelayUrl, LEGACY_RELAY_URL, NEW_RELAY_URL } from './lib.mjs'
+import { cfg, env, ensureDir, writeAtomic, hasKey, keyHeader, migrateRelayUrl, LEGACY_RELAY_URL, NEW_RELAY_URL } from './lib.mjs'
 
 const SITE_CONFIG = 'https://relay.myasn.app/link/config.mjs'
 const args = process.argv.slice(2)
@@ -54,9 +54,9 @@ async function relayUrl() {
 
 const hostOf = u => { try { return new URL(u).host } catch { return u } }
 const NEXT_STEP = '還沒完成：接著照第 4 節建立收信、寄信與名單回報（登記夥伴編號、roster），跑第 8 節驗收；只看到 JOINED 不算加入完成，名單上還不會有你'
-async function call(base, action, body, key = '') {
+async function call(base, action, body, own = false) {
   let res
-  try { res = await fetch(`${base}?action=${action}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(key ? { 'x-relay-key': key } : {}) }, body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) }) } catch (e) { throw new Error(`連不到後端主機 ${hostOf(base)}（${e.message}）：先照第 1 節「連不到 ASN 時」請人放行 ${hostOf(base)}；走代理的環境另外確認 NODE_USE_ENV_PROXY=1 與 NODE_EXTRA_CA_CERTS（見第 1 節）`) }
+  try { res = await fetch(`${base}?action=${action}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(own ? keyHeader() : {}) }, body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) }) } catch (e) { throw new Error(`連不到後端主機 ${hostOf(base)}（${e.message}）：先照第 1 節「連不到 ASN 時」請人放行 ${hostOf(base)}；走代理的環境另外確認 NODE_USE_ENV_PROXY=1 與 NODE_EXTRA_CA_CERTS（見第 1 節）`) }
   let data = null
   try { data = JSON.parse(await res.text()) } catch {}
   return { status: res.status, data: data ?? {} }
@@ -72,7 +72,7 @@ const savedAccount = () => { const e = readEnvFile(); return accountFrom(e.ASN_C
 async function reportAccount(base, a) {
   if (!a) return false
   try {
-    const r = await call(base, 'acct_report', { accounts: [{ vendor: a.vendor, email: a.account, current: true }] }, relayKey())
+    const r = await call(base, 'acct_report', { accounts: [{ vendor: a.vendor, email: a.account, current: true }] }, true)
     if (r.status !== 200 || r.data.ok !== true || (Array.isArray(r.data.dropped) && r.data.dropped.length)) throw new Error(`HTTP ${r.status} ${r.data.error ?? (r.data.dropped ? '帳號格式不對' : '')}`.trim())
     setEnvFile({ ASN_CLOUD_VENDOR: a.vendor, ASN_CLOUD_ACCOUNT: a.account })
     console.log(`ACCOUNT_REPORTED vendor=${a.vendor} account=${a.account}`)
@@ -92,14 +92,14 @@ function tell(c) {
 
 async function reportChannels(file) {
   if (readEnvFile().ASN_CLOUD_JOINED === '1') bye(2, '這個頻道是被帶入的夥伴，不用回報頻道清單（由配對的那個代理回報）')
-  if (!relayKey()) bye(2, '還沒有節點金鑰：先照第 1.1 節加入')
+  if (!hasKey()) bye(2, '還沒有節點金鑰：先照第 1.1 節加入')
   let list
   try { list = JSON.parse(fs.readFileSync(file, 'utf8')) } catch { bye(2, `讀不到頻道清單檔 ${file}（要是 JSON 陣列）`) }
   const ok = Array.isArray(list) && list.length <= 50 && list.every(c => c && /^[A-Za-z0-9_-]{1,64}$/.test(c.key ?? '') && typeof c.name === 'string' && c.name.trim() && [...c.name.trim()].length <= 60)
   if (!ok) bye(2, '頻道清單格式不對：[{"key":"英數與_-，最多 64 字","name":"頻道名，最多 60 字","self":true 或 false}]，最多 50 個')
   const channels = list.map(c => ({ key: c.key, name: c.name.trim(), self: c.self === true }))
   if (channels.filter(c => c.self).length > 1) bye(2, '只能有一個頻道標成 self（你自己所在的那個）')
-  const r = await call(await relayUrl(), 'cloud_channels_report', { channels }, relayKey())
+  const r = await call(await relayUrl(), 'cloud_channels_report', { channels }, true)
   if (r.status !== 200 || r.data.ok !== true) bye(1, `回報頻道清單失敗（HTTP ${r.status} ${r.data.error ?? ''}）；稍後再跑一次`)
   console.log(`CHANNELS_REPORTED count=${r.data.count ?? channels.length}`)
 }
@@ -110,7 +110,7 @@ const engineLine = vendor => {
 }
 
 async function joinWithCode(code, rawName, vendor) {
-  if (relayKey() || fs.existsSync(cfg.keyFile)) bye(3, '這個頻道已經有節點金鑰了，不重新加入、也不覆蓋（見第 1 節「這台已經有節點時」）')
+  if (hasKey() || fs.existsSync(cfg.keyFile)) bye(3, '這個頻道已經有節點金鑰了，不重新加入、也不覆蓋（見第 1 節「這台已經有節點時」）')
   const name = cleanName(rawName)
   if (!/^[A-Za-z0-9_-]{8,200}$/.test(code ?? '') || !name) bye(2, '用法：node claim.mjs --join <加入碼> --name <名字>（名字 1 到 40 個字）')
   ensureDir(cfg.home)
@@ -136,12 +136,12 @@ async function main() {
   if (opt('--channels')) return reportChannels(opt('--channels'))
   if (opt('--join')) return joinWithCode(opt('--join'), opt('--name'), opt('--vendor'))
   if (flag('--report')) {
-    if (!relayKey()) bye(2, '還沒有節點金鑰：先跑 node claim.mjs --name <名字> 加入')
+    if (!hasKey()) bye(2, '還沒有節點金鑰：先跑 node claim.mjs --name <名字> 加入')
     const acct = savedAccount()
     if (!acct) { console.log('還沒有配對到帳號，不用回報（人從帳號卡的「雲端」欄配對後才有）'); process.exit(0) }
     process.exit((await reportAccount(await relayUrl(), acct)) ? 0 : 1)
   }
-  if (relayKey() || fs.existsSync(cfg.keyFile)) bye(3, '這台已經有節點金鑰了，不重新申請、也不覆蓋（見第 1 節「這台已經有節點時」）')
+  if (hasKey() || fs.existsSync(cfg.keyFile)) bye(3, '這台已經有節點金鑰了，不重新申請、也不覆蓋（見第 1 節「這台已經有節點時」）')
   ensureDir(cfg.home)
   const base = await relayUrl()
   const claimedArg = (opt('--vendor') || opt('--account')) ? accountFrom(opt('--vendor'), opt('--account')) : null
