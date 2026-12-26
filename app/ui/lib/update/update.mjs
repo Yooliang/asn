@@ -1,9 +1,7 @@
-// 自動更新的純邏輯（介面、發版腳本與測試共用，不碰 DOM、不碰 Tauri）。
+import { plainMessage } from '../notice/plain-errors.mjs'
 
-// 啟動時檢查一次，之後每 6 小時一次
 export const CHECK_MS = 6 * 60 * 60 * 1000
 
-// 版本號比較：只認 x.y.z 三段數字（可帶 v 開頭）；格式不對回 null。回 1／0／-1
 export const parseVersion = v => {
   const m = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(String(v ?? '').trim())
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null
@@ -16,10 +14,28 @@ export const compareVersions = (a, b) => {
 }
 export const isNewer = (remote, current) => compareVersions(remote, current) === 1
 
-// 設定頁「自動檢查更新」：預設開；只有存檔明確寫 false 才是關（舊存檔沒有這個欄位＝開）
 export const autoCheckFromSaved = v => v !== false
 
-// 說明只取第一個非空行，並限制長度（通知列只有一行）
+export const UPDATE_FAIL = Object.freeze({
+  net: '連不上下載的地方，請檢查網路後再試一次。',
+  site: '下載的地方暫時沒有回應，請稍後再試一次。',
+  broken: '下載的檔案不完整，沒有安裝，請再試一次。',
+  denied: '這台電腦不讓 ASN 安裝，請關掉 ASN 再開一次，或到官網下載安裝檔。',
+  other: '沒有完成，請稍後再試一次。',
+})
+const FAIL_WHY = [
+  [/signature|minisign|base64|驗簽不符/i, 'broken'],
+  [/denied|permission|os error 5\b|EACCES|拒絕存取/i, 'denied'],
+  [/sending request|connect|dns|timed? ?out|network|decoding response|連線|連不上|逾時/i, 'net'],
+  [/status: ?\d|valid release|HTTP [45]\d\d|json/i, 'site'],
+]
+export function updateFailText(e) {
+  const s = plainMessage(e)
+  const why = FAIL_WHY.find(([re]) => re.test(s))
+  if (why) return UPDATE_FAIL[why[1]]
+  return /[A-Za-z]{3,} [A-Za-z]{2,}|_|--/.test(s) ? UPDATE_FAIL.other : s
+}
+
 export const firstLine = (notes, max = 60) => {
   const line = String(notes ?? '').split(/\r?\n/).map(s => s.trim()).find(Boolean) ?? ''
   return line.length > max ? `${line.slice(0, max - 1)}…` : line

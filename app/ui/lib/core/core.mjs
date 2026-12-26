@@ -620,7 +620,7 @@ export class AsnCore {
   }
 
   #fail(id, e) {
-    notify('send_lost', { text: friendlySendError(e.message) }, this.#recordCtx(id))
+    this.log(`send ${id} failed: ${e.message}`); notify('send_lost', { text: friendlySendError(e.message) }, this.#recordCtx(id))
     this.emit('log', id)
     return { ok: false, error: e.message }
   }
