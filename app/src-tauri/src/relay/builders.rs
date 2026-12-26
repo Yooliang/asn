@@ -377,7 +377,6 @@ pub fn build_room_read_action(room: &str, agent: Option<&str>, since: u64, limit
     Ok(a)
 }
 
-/// 群組發言的內容（手機用）：只放行 room／body／from_agent／reply_to 四個欄位
 pub fn build_room_post_body(raw: &Value) -> Result<Value, String> {
     let o = raw.as_object().ok_or("發言的內容格式不對")?;
     let room = o.get("room").and_then(Value::as_str).unwrap_or("");
@@ -395,9 +394,11 @@ pub fn build_room_post_body(raw: &Value) -> Result<Value, String> {
         Some(Value::String(g)) if valid_room_agent(g) => b["from_agent"] = json!(g),
         Some(_) => return Err("視窗名格式不對".into()),
     }
-    // 回覆某則訊息（群組內序號，正整數）；不合格的當沒有引用，訊息照送
     if let Some(n) = o.get("reply_to").and_then(Value::as_u64).filter(|n| (1..1_000_000_000_000_000).contains(n)) {
         b["reply_to"] = json!(n);
+    }
+    if let Some(c) = o.get("client_id").and_then(Value::as_str).filter(|c| is_uuid_str(c)) {
+        b["client_id"] = json!(c);
     }
     Ok(b)
 }
