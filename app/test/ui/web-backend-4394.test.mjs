@@ -9,7 +9,7 @@ import { createWebHost } from '../../ui/lib/web/web-host.mjs'
 import { WEB_BACKEND_COMMANDS, WEB_SUPPORTED_COMMANDS } from '../../ui/lib/web/web-commands.mjs'
 import { WEB_GROUP_ACTIONS } from '../../ui/lib/web/web-requests.mjs'
 import { createPresence, PRESENCE_MS } from '../../ui/lib/web/web-presence.mjs'
-import { BELL_DOWN_ACTION, BELL_MAX_FAILURES, BELL_RETRY_BASE_MS, BELL_RETRY_MAX_MS, bellRetryDelay, classify, createBell, joinFrame } from '../../ui/lib/web/web-bell.mjs'
+import { BELL_DOWN_ACTION, BELL_JOIN_WAIT_MS, BELL_MAX_FAILURES, BELL_RETRY_BASE_MS, BELL_RETRY_MAX_MS, bellRetryDelay, classify, createBell, joinFrame } from '../../ui/lib/web/web-bell.mjs'
 import { createWebServices } from '../../ui/lib/web/web-services.mjs'
 import { createSiteReleases, parseReleases } from '../../ui/lib/web/web-site.mjs'
 import { bytesBase64, sameHost } from '../../ui/lib/web/web-attach.mjs'
@@ -65,12 +65,17 @@ const ROWS = [
   ['auth_account_name_set', { name: '小明' }, 'account_name', 'POST'],
   ['relay_device_web_logout', { node: NODE }, 'web_logout_node', 'POST'],
   ['relay_device_web_logout_all', {}, 'web_logout_all', 'POST'],
+  ['relay_device_web_pin_set', {}, 'web_pin_set', 'POST'],
   ['relay_group', { action: 'group_create', body: { name: 'x', ai: [] } }, 'group_create', 'POST'],
   ['tts_speak', { text: '你好' }, 'tts', 'POST'],
   ['relay_attachment_fetch', { id: UUID1 }, 'attach_url', 'GET'],
   ['android_launchers', {}, 'launchers', 'POST'],
   ['android_launch', { body: { node: NODE, profile: 'claude', name: '夥伴-1', cwd: 'D:\\Work' } }, 'launch', 'POST'],
   ['android_launch_cancel', { id: UUID1 }, 'launch_cancel', 'POST'],
+  ['android_partner_op', { body: { node: NODE, partner_id: 'p_0123456789abcdef0123', op: 'close' } }, 'partner_op', 'POST'],
+  ['android_partner_ops', { ids: [UUID1] }, 'partner_ops', 'POST'],
+  ['android_partner_archive', { body: { node: NODE, partner_id: 'p_0123456789abcdef0123', archived: true } }, 'partner_archive', 'POST'],
+  ['android_partner_usage_since', { body: { node: NODE, partner_id: 'p_0123456789abcdef0123' } }, 'partner_usage_since', 'POST'],
 ]
 
 test('#4394 指令對照表：每個「對到後台」的指令打對動作名與方法，一律帶登入與瀏覽器代號、不帶節點金鑰', async () => {
@@ -97,6 +102,11 @@ test('#4394 寄信帶本人標記與去重編號、不帶寄件視窗名；內�
   const b = JSON.parse(r.calls[0].body)
   assert.deepEqual([b.to_node, b.to_agent, b.body, b.expects_reply, b.as_person, 'from_agent' in b], [NODE, '小明', '你好', false, true, false])
   assert.match(b.client_id, /^[0-9a-f-]{36}$/)
+  const again = '11111111-2222-4333-8444-555555555555'
+  for (const client_id of [again, 'abc']) await r.host.invoke('relay_send', { payload: { to_node: NODE, body: 'x', expects_reply: true, client_id } })
+  const ids = r.calls.splice(1).map(c => JSON.parse(c.body).client_id)
+  assert.equal(ids[0], again, '重送沿用同一個編號')
+  assert.match(ids[1], /^[0-9a-f-]{36}$/)
   for (const payload of [{ to_node: '壞 節點', body: 'x', expects_reply: true }, { to_node: NODE, body: '  ', expects_reply: true }, { to_node: NODE, body: 'x' }, { to_node: NODE, body: 'a'.repeat(20001), expects_reply: true }]) {
     await assert.rejects(() => r.host.invoke('relay_send', { payload }))
   }
@@ -157,8 +167,9 @@ test('#4394 傳照片：先要上傳網址、傳上去、確認、再寄信；�
     await assert.rejects(() => none.host.invoke('relay_send_attachment', { payload }))
   }
   assert.equal(none.calls.length, 0)
-  const room = rig({ replies: { attach_init: { json: { id: UUID1, upload_url: `${BASE}/up` } }, room_post: { json: { seq: 7 } } } })
-  assert.deepEqual((await room.host.invoke('relay_send_attachment', { payload: { room: 'r1', name: 'a.webp', data: bytesBase64(WEBP) } })).seq, 7)
+  const room = rig({ replies: { attach_init: { json: { id: UUID1, upload_url: `${BASE}/up` } }, room_post: { json: { seq: 7, attachments_missing: [UUID1] } } } })
+  const lost = await room.host.invoke('relay_send_attachment', { payload: { room: 'r1', name: 'a.webp', data: bytesBase64(WEBP) } })
+  assert.deepEqual([lost.seq, lost.missing_note], [7, '訊息已送出，但 a.webp 沒附上，請再寄一次這個附件'])
 })
 
 test('#4394 看附件：換下載網址、只認後台主機與檔頭對得上的圖，回可直接顯示的資料網址；不能預覽的種類講白話', async () => {
@@ -245,6 +256,7 @@ test('#4394 在線回報：登入後立刻回報、之後每 60 秒一次、不�
   assert.equal(r.calls.length, n)
 })
 
+const retryOnly = set => (fn, ms) => (ms === BELL_JOIN_WAIT_MS ? 0 : set(fn, ms))
 class FakeSocket {
   constructor(url) { this.url = url; this.sent = []; FakeSocket.all.push(this) }
   send(t) { this.sent.push(t) }
@@ -260,7 +272,7 @@ test('#4394 門鈴：斷線照退避重連（間隔倍增、有上限），連�
   const r = rig({ replies: { whoami: { json: { bell_topic: 'relay-bell-x' } } } })
   const c = clock()
   const down = []
-  const bell = createBell({ backend: r.backend, base: BASE, anon: 'anon key', emit: () => {}, onDown: n => down.push(n), makeSocket: u => new FakeSocket(u), setTimer: c.set, clearTimer: c.clear, setBeat: () => 1, clearBeat: () => {}, log: () => {} })
+  const bell = createBell({ backend: r.backend, base: BASE, anon: 'anon key', emit: () => {}, onDown: n => down.push(n), makeSocket: u => new FakeSocket(u), setTimer: retryOnly(c.set), clearTimer: c.clear, setBeat: () => 1, clearBeat: () => {}, log: () => {} })
   bell.start()
   for (let i = 0; i < BELL_MAX_FAILURES; i += 1) {
     await until(() => FakeSocket.all.length > i)
@@ -308,7 +320,7 @@ test('#4394 網頁服務：登入才開在線回報與門鈴、登出就停並�
   const shown = []
   const notice = { show: ctx => shown.push(['web_bell_down', 'warn', BELL_DOWN_ACTION, ctx.onAction]), hide: () => shown.push(['withdraw', 'web_bell_down']) }
   const win = { addEventListener: () => {}, removeEventListener: () => {} }
-  const services = createWebServices({ backend: r.backend, session: r.session, base: BASE, anon: 'a', version: '0.3.54', screen: { visible: () => true, onVisibility: () => {} }, emit: () => {}, win, notice, bellDeps: { makeSocket: u => new FakeSocket(u), setTimer: f => { queueMicrotask(f); return 1 }, setBeat: () => 1, clearBeat: () => {}, log: () => {} } })
+  const services = createWebServices({ backend: r.backend, session: r.session, base: BASE, anon: 'a', version: '0.3.54', screen: { visible: () => true, onVisibility: () => {} }, emit: () => {}, win, notice, bellDeps: { makeSocket: u => new FakeSocket(u), setTimer: retryOnly(f => { queueMicrotask(f); return 1 }), setBeat: () => 1, clearBeat: () => {}, log: () => {} } })
   assert.equal(r.calls.length, 0)
   r.session.setToken(TOKEN)
   try {

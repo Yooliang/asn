@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
-import { PACK_COND, SAME_REPO, PACK_VAR, packRunsOn } from '../helpers/pack-runs-on.mjs'
+import { PACK_COND, SAME_REPO, PACK_VAR, PACK_LONG_VAR, packRunsOn, packRunsOnLong } from '../helpers/pack-runs-on.mjs'
 
 const DIR = new URL('../../../.github/workflows/', import.meta.url)
 const VAR = PACK_VAR
@@ -10,7 +10,7 @@ const expr = packRunsOn
 
 export const MOVABLE = Object.freeze({
   'asn-backend-tests.yml': ['scope', 'edge-functions-run', 'edge-functions-gate', 'cloud-skill-doc', 'owner-names-guard'],
-  'asn-linux-build.yml': ['scope', 'sql-tests', 'bridge-check', 'headless-test', 'android-check', 'android-kotlin', 'smoke-ui', 'smoke-ui-gate', 'rust-test', 'build', 'linux-build-gate'],
+  'asn-linux-build.yml': ['scope', 'sql-tests', 'bridge-check', 'headless-test', 'android-check', 'android-kotlin', 'smoke-ui', 'smoke-ui-gate', 'rust-check', 'rust-test', 'build', 'linux-build-gate'],
   'asn-linux-desktop-check.yml': ['desktop-check'],
   'asn-node-tests.yml': ['scope', 'node-test-run', 'plugin-tests', 'console-tests', 'node-test-gate'],
   'asn-pr-checklist.yml': ['pr-checklist'],
@@ -19,6 +19,11 @@ export const MOVABLE = Object.freeze({
   'site-deploy.yml': ['scope', 'site-dryrun', 'site-gate'],
   'webapp-deploy.yml': ['scope', 'webapp-dryrun', 'webapp-gate'],
   'wezterm-build.yml': ['scope', 'wezterm-gate'],
+})
+
+export const LONG = Object.freeze({
+  'asn-linux-build.yml': ['rust-test', 'linux-build-gate'],
+  'asn-ui-shots.yml': ['ui-shots', 'ui-shots-effects', 'ui-shots-effects-merge'],
 })
 
 const read = file => fs.readFileSync(new URL(file, DIR), 'utf8').replace(/\r\n/g, '\n')
@@ -49,10 +54,12 @@ export const runsOnProblems = files => {
       const where = `${file} 的 ${name}`
       if (usesVar && !movable.includes(name)) p.push(`${where} 不在可以搬到自架機器的名單上，runs-on 不准讀 ${VAR}`)
       if (usesVar && SECRET_OR_WRITE.test(t)) p.push(`${where} 用到密鑰或寫入權限，不准搬到自架機器`)
-      if (usesVar && !ro.includes(PACK_COND)) p.push(`${where} 少了「本倉庫的合併包分支，或主線 push」的條件，其餘一律用 GitHub 機器`)
+      if (usesVar && !ro.includes(PACK_COND)) p.push(`${where} 少了「本倉庫的合併包或版號合回分支，或主線 push」的條件，其餘一律用 GitHub 機器`)
       if (usesVar) {
         const label = /\|\| fromJSON\('"([\w.-]+)"'\) \}\}$/.exec(ro)?.[1]
-        if (!label || ro !== expr(label)) p.push(`${where} 的 runs-on 寫法不是固定的那一句（兩個退路的標籤要一致）`)
+        const long = (LONG[file] ?? []).includes(name)
+        if (label && !long && ro.includes(PACK_LONG_VAR)) p.push(`${where} 不在長任務名單上，runs-on 不准讀 ${PACK_LONG_VAR}`)
+        else if (!label || ro !== (long ? packRunsOnLong : expr)(label)) p.push(`${where} 的 runs-on 寫法不是固定的那一句（兩個退路的標籤要一致）`)
       }
     }
     for (const name of movable) {
@@ -89,7 +96,8 @@ test('#6972 守門自我測試：改壞任一條都要紅（改的是記憶體�
   const ub = expr('ubuntu-24.04')
   assert.ok(broken('asn-node-tests.yml', ub, 'self-hosted') > 0, '寫死 self-hosted')
   assert.ok(broken('asn-node-tests.yml', ub, 'ubuntu-24.04') > 0, '拿掉變數')
-  assert.ok(broken('asn-node-tests.yml', ub, ub.replace("startsWith(github.head_ref, 'pack/') && ", '')) > 0, '拿掉「合併包」條件')
+  assert.ok(broken('asn-node-tests.yml', ub, ub.replace("(startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && ", '')) > 0, '拿掉「合併包」條件')
+  assert.ok(broken('asn-node-tests.yml', ub, ub.replace(" || startsWith(github.head_ref, 'release/')", '')) > 0, '拿掉「發版線」條件')
   assert.ok(broken('asn-node-tests.yml', ub, ub.replace(SAME_REPO, '')) > 0, '拿掉只認本倉庫的條件')
   assert.ok(broken('asn-node-tests.yml', ub, ub.replace(` || (${EVT} == 'push' && github.ref == 'refs/heads/main')`, '')) > 0, '拿掉主線 push 的條件')
   assert.ok(broken('asn-node-tests.yml', ub, ub.replace("github.ref == 'refs/heads/main'", "github.ref == 'refs/heads/x'")) > 0, '主線條件改成別的分支')
@@ -106,7 +114,7 @@ test('#6972 守門自我測試：改壞任一條都要紅（改的是記憶體�
   assert.ok(broken('asn-linux-build.yml', "      max-parallel: ${{ ((", "      max-parallel: ${{ (github.head_ref == 'x' && ((") > 0, '同時跑的份數條件和 runs-on 不是同一句')
   assert.ok(broken('asn-linux-build.yml', '      max-parallel:', '      max-parallel-off:') > 0, '拿掉資料庫測試同時跑的份數')
   assert.ok(moved('asn-release.yml', 'attest', ub) > 0, '發版的工作搬走')
-  assert.ok(moved('asn-linux-build.yml', 'windows-check', expr('windows-latest')) > 0, 'Windows 的檢查搬走')
+  for (const j of ['windows-check', 'windows-real']) assert.ok(moved('asn-linux-build.yml', j, expr('windows-latest')) > 0, `Windows 的 ${j} 搬走`)
   assert.ok(moved('wezterm-build.yml', 'cycle-test', ub) > 0, 'ubuntu-22.04 的工作搬走')
   assert.ok(moved('console-deploy.yml', 'console-deploy', expr('ubuntu-latest')) > 0, '有密鑰的部署工作搬走')
   assert.ok(moved('asn-issue-status.yml', 'merged', ub) > 0, '單的狀態自動換搬走')
@@ -117,4 +125,13 @@ test('#6972 守門自我測試：改壞任一條都要紅（改的是記憶體�
   assert.ok(broken('console-deploy.yml', 'permissions:\n  contents: read\n', '') > 0, '檔案開頭沒寫 permissions')
   assert.ok(broken('site-deploy.yml', 'permissions:\n  contents: read\n', 'permissions:\n  contents: read\nenv:\n  K: ${{ secrets.SOMETHING }}\n') > 0, '檔案開頭的 env 帶密鑰')
   assert.ok(broken('asn-ui-shots.yml', 'find "$GITHUB_WORKSPACE" -mindepth 1 -delete', 'true') > 0, '拿掉工作目錄清理')
+})
+
+test('#7062 長任務讀 PACK_RUNS_ON_LONG：改壞會紅', () => {
+  const swap = (file, name, ro) => runsOnProblems({ ...FILES, [file]: FILES[file].replace(jobsOf(FILES[file])[name], jobsOf(FILES[file])[name].replace(/^ {4}runs-on: .*$/m, () => `    runs-on: ${ro}`)) })
+  const long = packRunsOnLong('ubuntu-24.04')
+  assert.deepEqual(swap('asn-linux-build.yml', 'rust-test', long), [])
+  assert.match(swap('asn-linux-build.yml', 'rust-test', expr('ubuntu-24.04')).join(), /rust-test 的 runs-on 寫法不是固定的那一句/)
+  assert.match(swap('asn-ui-shots.yml', 'ui-shots-effects', long.replace('vars.PACK_RUNS_ON && ', '')).join(), /ui-shots-effects 的 runs-on 寫法不是固定的那一句/)
+  assert.match(swap('asn-linux-build.yml', 'sql-tests', long).join(), /sql-tests 不在長任務名單上/)
 })

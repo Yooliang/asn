@@ -274,10 +274,9 @@ async function scenarioSendWeb(w, ago, wantOn) {
   await w.presence('PH', 'ASN', '1 day')
   await w.node('W1', { kind: 'web', platform: 'web' })
   await w.presence('W1', 'web', ago)
-  await w.send('AI', w.alias)
-  assert.deepEqual((await w.rows()).filter(x => x.to_node === 'W1').map(x => x.to_agent), wantOn ? ['web'] : [], `web_lane_targets（${ago}）`)
+  const r = await w.send('AI', w.alias)
+  assert.equal(r.bell_topics.includes('bell-W1'), wantOn, `web_lane_targets（${ago}）`)
 }
-// 保底：寄給租戶本人的主節點（role=owner）且沒指定視窗；該節點上沒有在線 ASN 才改寄本人位址
 async function scenarioSendOwnerNode(w, ago, wantOn) {
   await w.node('AI', { kind: 'claude' })
   await w.node('OWN', { role: 'owner' })

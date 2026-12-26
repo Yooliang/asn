@@ -1,0 +1,37 @@
+use super::*;
+
+const ASK_FIRST: &str = "這一輪可能做了一半，再寄一次之前先看一下。";
+
+#[tokio::test]
+async fn agy_收到信後中途死掉_寫收到了但沒有做完_不寫轉交失敗() {
+    let mut h = eh(Some(json!([worker("Gemini", "agy-stream", json!({}))])), &[], "acp", &[]).await;
+    h.put_pull(to_agent(1, "Gemini", "@@CRASH")).await;
+    h.wait("說明", |h| h.bodies().iter().any(|b| b.contains("沒有做完"))).await;
+    assert_eq!(h.bodies().last().unwrap(), &format!("[收發室] Gemini 收到了，但沒有做完：它的程式中途結束了。（錯誤：行程結束了（code=3）：fatal: boom）{ASK_FIRST}"));
+}
+
+#[tokio::test]
+async fn acp_收到信後太久沒動靜_寫收到了但沒有做完_開不起來和沒登入仍寫轉交失敗() {
+    let mut h = eh(Some(json!([worker("Gemini", "acp", json!({"turn_timeout_ms": 1500}))])), &[], "acp", &[]).await;
+    h.put_pull(to_agent(1, "Gemini", "@@SLEEP")).await;
+    h.wait("說明", |h| h.bodies().iter().any(|b| b.contains("太久沒有動靜"))).await;
+    let b = h.bodies().pop().unwrap();
+    assert!(b.starts_with("[收發室] Gemini 收到了，但沒有做完：太久沒有動靜") && b.ends_with(ASK_FIRST), "{b}");
+
+    let mut h = eh(Some(json!([worker("Gemini", "acp", json!({}))])), &[("FAKE_ACP_AUTH", "1")], "acp", &[]).await;
+    h.put_pull(to_agent(1, "Gemini", "在嗎")).await;
+    h.wait("要登入", |h| h.bodies().iter().any(|b| b.contains("需要登入"))).await;
+    let b = h.bodies().pop().unwrap();
+    assert!(b.starts_with("[收發室] 轉交給 Gemini 失敗：Gemini 需要登入") && !b.contains("做了一半"), "{b}");
+}
+
+#[tokio::test]
+async fn 群組點名後中途死掉_群組寫收到了但沒有做完_不叫人直接重點名() {
+    let mut h = eh(Some(json!([worker("Gemini", "agy-stream", json!({}))])), &[], "acp", &[]).await;
+    room_for(&h, vec![(2, "@@CRASH")]);
+    h.core.pull_rooms(now()).await;
+    h.wait("貼群組", |h| !h.fr.st.lock().unwrap().room_posts.is_empty()).await;
+    let t = h.fr.st.lock().unwrap().room_posts[0].to_string();
+    assert!(t.contains("Gemini 收到了，但沒有做完：它的程式中途結束了。這一輪可能做了一半，先看一下再重新點名。"), "{t}");
+    assert!(!t.contains("boom") && !t.contains("沒有成功"), "{t}");
+}

@@ -70,3 +70,91 @@ async fn pi_視窗_名單可見_收信寫進收件匣_已轉交才_ack_抬頭帶
     assert!(!fr.rosters().last().unwrap()["agents"].as_array().unwrap().iter().any(|a| a["name"] == "pi-demo"));
     set.stop();
 }
+
+#[tokio::test]
+async fn pi_這一輪出錯_寄件人收到原因_只說一次_名單標出來_恢復後照常() {
+    let fr = FakeRelay::start();
+    let (work, home, sessions) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<EngineEvent>();
+    let ctx = EngineCtx {
+        log: Arc::new(|_| {}),
+        work_dir: work.path().to_path_buf(),
+        home: home.path().to_path_buf(),
+        agents_file: work.path().join("agents.json"),
+        env: Arc::new(vec![]),
+        events: tx,
+        notify: Arc::new(|_| {}),
+        pids: PidBook::new(work.path()),
+        data_dir: None,
+        handoff_dir: None,
+    };
+    let set = engines::build(&ctx, Some("pi")).unwrap();
+    let mut core = new_core(&fr, work.path(), sessions.path(), Arc::new(FakeSink::default()), now());
+    core.set_engines(set.clone());
+    let wd = crate::bridge::engines::pi::windows_dir(home.path());
+    std::fs::create_dir_all(&wd).unwrap();
+    let put = |error: &str, failed: Value| std::fs::write(wd.join("019aaaaa-bbbb.json"), json!({ "v": 1, "engine": "pi", "ext": 3, "sessionId": "019aaaaa-bbbb", "name": "小派", "pid": std::process::id(), "cwd": "/g", "state": "idle", "error": error, "failedMails": failed, "at": now() }).to_string()).unwrap();
+    let cases = [
+        (r#"401: {"message":"Incorrect API key provided"}"#, "login-required", "轉交給 小派 失敗：小派 需要登入：帳號登入失效或還沒登入。請在那台電腦登入 pi，好了再寄一次。"),
+        ("429: You have exceeded your current quota", "quota", "小派 的額度用完了（或被限流），這封可能沒做完，再寄一次之前先看一下。"),
+        ("402: Payment Required", "idle", "小派 的額度用完了（或被限流），這封可能沒做完，再寄一次之前先看一下。"),
+        ("模型不認得這個參數", "idle", "轉交給 小派 失敗：小派 這一輪出錯：模型不認得這個參數"),
+    ];
+    for (n, (error, status, says)) in cases.into_iter().enumerate() {
+        put("", json!([]));
+        set.refresh_all().await;
+        core.refresh_roster(now()).await;
+        fr.put(mail(n as u32 + 1, json!({"to_agent": "小派", "expects_reply": true, "body": "幫我看"})));
+        core.pull("test", now()).await;
+        put(error, json!([{ "mail": uid(n as u32 + 1), "error": error }]));
+        let mut told = 0;
+        for _ in 0..3 {
+            set.refresh_all().await;
+            while let Ok(ev) = rx.try_recv() {
+                told += usize::from(matches!(ev, EngineEvent::Fail(..)));
+                core.on_engine_event(ev, now()).await;
+            }
+            core.refresh_roster(now()).await;
+        }
+        assert_eq!((told, fr.rosters().last().unwrap()["agents"][0]["status"].as_str().unwrap()), (1, status));
+        let sent = fr.sent();
+        assert_eq!(sent.len(), n + 1, "一封只說一次：{sent:?}");
+        assert_eq!(sent[n]["reply_to"], json!(uid(n as u32 + 1)));
+        assert_eq!(sent[n]["body"], json!(format!("[收發室] {says}")));
+    }
+    for n in [5, 6] {
+        fr.put(mail(n, json!({"to_agent": "小派", "expects_reply": true, "body": "幫我看"})));
+        core.pull("test", now()).await;
+        let (dir, name) = if n == 5 { (work.path().join("replied"), uid(n)) } else { (work.path().join("sent"), crate::bridge::core::sent_mark_name("小派", "W", "W-政策")) };
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(name), (now() + 1_000).to_string()).unwrap();
+        put("429 quota", json!([{ "mail": uid(n), "error": "429 quota" }]));
+        set.refresh_all().await;
+        let mut fails = 0;
+        while let Ok(ev) = rx.try_recv() {
+            fails += usize::from(matches!(ev, EngineEvent::Fail(..)));
+            core.on_engine_event(ev, now()).await;
+        }
+        assert_eq!(fails, 1);
+        assert_eq!(fr.sent().len(), 4, "已經回過信，同一輪後面才出錯，不再說失敗：{n}");
+    }
+    let msg = json!({"seq": 2, "from": "W~W-政策", "from_name": "政策", "trust": "member", "body": "幫我看", "mentions": [], "at": "t", "forMe": {"小派": true}});
+    fr.st.lock().unwrap().rooms = vec![json!({"id": "R1", "name": "專案群", "last_seq": 2, "mine": [{"member": "T~小派", "read_seq": 1}], "messages": [msg]})];
+    core.pull_rooms(now()).await;
+    let asked = crate::bridge::rooms::room_uuid("R1", 2, "T~小派");
+    put("429 quota", json!([{ "mail": asked, "error": "429 quota" }]));
+    set.refresh_all().await;
+    while let Ok(ev) = rx.try_recv() {
+        core.on_engine_event(ev, now()).await;
+    }
+    let posts: Vec<Value> = fr.st.lock().unwrap().room_posts.iter().map(|p| p["body"].clone()).collect();
+    assert_eq!(posts, [json!("（收發室）群組訊息 #2 小派 的額度用完了（或被限流），這則可能沒做完，先看一下再重新點名。")]);
+    put("429 quota", json!([{ "mail": "../x", "error": "429 quota" }]));
+    set.refresh_all().await;
+    assert!(!std::iter::from_fn(|| rx.try_recv().ok()).any(|e| matches!(e, EngineEvent::Fail(..))), "編號不對的不理");
+    put("", json!([]));
+    set.refresh_all().await;
+    core.refresh_roster(now()).await;
+    assert_eq!(fr.rosters().last().unwrap()["agents"][0]["status"], "idle");
+    set.stop();
+}

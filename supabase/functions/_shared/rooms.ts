@@ -34,12 +34,12 @@ export type RoomMessage = {
 export const keyOf = (node: string, agent?: string | null) => (agent ? `${node}${WINDOW_SEP}${agent}` : node);
 
 const MENTION_END = /[\s\p{P}\p{S}]/u;
-const QUOTE_LINE = /^↩ 回覆 [^：\n]+：[^\n]*(?:\n|$)/u;
+const QUOTE_LINE = /^((?:〔(?:照片|檔案)〕[^\n]*\n)*)↩ 回覆 [^：\n]+：[^\n]*(?:\n|$)/u;
 const LINK_BEFORE = /(?:https?:\/\/|www\.)[^\s<>")\]\u3000-\u303f\uff00-\uffef]*$/;
 const insideAddress = (s: string, at: number, end: number) =>
   LINK_BEFORE.test(s.slice(Math.max(0, at - 300), at)) || (/[a-z0-9._%+-]/.test(s.slice(Math.max(0, at - 1), at)) && /^\.[a-z]/.test(s.slice(end, end + 2)));
 const charAt = (s: string, i: number) => (i < s.length ? String.fromCodePoint(s.codePointAt(i)!) : "");
-export const withoutQuote = (body: string) => body.replace(QUOTE_LINE, "");
+export const withoutQuote = (body: string) => body.replace(QUOTE_LINE, "$1");
 
 export function parseMentions(body: string, members: RoomMember[], max = MAX_MENTIONS): string[] {
   const cands: { text: string; key: string }[] = [];
@@ -230,7 +230,7 @@ export function wakeFromStored(info: StoredWake, selfKey: string): { for_me: boo
 export type RoomDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json; error: unknown }>;
   ring: (topic: string, payload?: Record<string, unknown>, ref?: LinkRef) => Promise<void>;
-  rosterHas: (node: string, agent: string) => Promise<boolean>;
+  rosterHas: (node: string, agent: string) => Promise<boolean | null>;
   beforeRing?: (seq: number) => Promise<void>;
   afterPost?: (room: string, seq: number | null) => void;
   rank?: RoomRank | null;
@@ -267,37 +267,52 @@ function settle(fn: string, { data, error }: { data: Json; error: unknown }): { 
 }
 const isReply = (r: { data: Json } | Reply): r is Reply => "status" in r;
 
-async function outOfCardLabels(deps: RoomDeps, room: string, posted: { from?: unknown; suppressed?: unknown }, members: RoomMember[]): Promise<string[]> {
+const shownNames = (members: RoomMember[], pick: (key: string) => boolean) =>
+  members.filter((m) => pick(m.key)).map((m) => m.display_label || m.label || m.name);
+
+type Actor = { node: string; agent?: string | null; owner?: boolean };
+const actorArgs = (who: Actor, room: string) => ({ p_node: who.node, p_agent: who.agent ?? null, p_room: room, p_owner: Boolean(who.owner) });
+type Posted = { from?: unknown; suppressed?: unknown };
+async function outOfCards(rpc: RoomDeps["rpc"], room: string, posted: Posted, membersOf: () => RoomMember[] | Promise<RoomMember[]>): Promise<{ out_of_cards?: string[] }> {
   const missed = Array.isArray(posted.suppressed) ? posted.suppressed : [];
-  if (!missed.length || typeof posted.from !== "string" || !posted.from.startsWith("~u:")) return [];
-  const { data, error } = await deps.rpc("asn_relay_room_out_of_cards", { p_room: room, p_members: missed });
+  if (!missed.length || typeof posted.from !== "string" || !posted.from.startsWith("~u:")) return {};
+  const { data, error } = await rpc("asn_relay_room_out_of_cards", { p_room: room, p_members: missed });
   if (error) {
     if (!rpcMissing(error)) console.error("out of cards lookup failed", error);
-    return [];
+    return {};
   }
   const refs = new Set(Array.isArray(data?.refs) ? data.refs : []);
-  return members.filter((m) => refs.has(m.key)).map((m) => m.display_label || m.label || m.name);
+  if (!refs.size) return {};
+  const labels = shownNames(await membersOf(), (key) => refs.has(key));
+  return labels.length ? { out_of_cards: labels } : {};
 }
 
-const replayOf = (d: Json): Reply => ({ status: 200, body: { seq: d.seq, ...d.reply }, duplicate: true });
+const replayOf = async (rpc: RoomDeps["rpc"], room: string, d: Json, membersOf: () => RoomMember[] | Promise<RoomMember[]>): Promise<Reply> =>
+  ({ status: 200, body: { seq: d.seq, ...d.reply, ...await outOfCards(rpc, room, d, membersOf) }, duplicate: true });
 
 export async function findRoomPost(rpc: RoomDeps["rpc"], node: string, room: string, clientId: string | null): Promise<Reply | null> {
   if (!clientId) return null;
   const { data, error } = await rpc("asn_relay_room_post_lookup", { p_node: node, p_room: room, p_client_id: clientId });
   if (error && !rpcMissing(error)) console.error("asn_relay_room_post_lookup", error);
-  return typeof data?.seq === "number" ? replayOf(data) : null;
+  if (typeof data?.seq !== "number") return null;
+  return await replayOf(rpc, room, data, async () => {
+    const mem = await rpc("asn_relay_room_members", actorArgs({ node }, room));
+    return Array.isArray(mem.data?.members) ? mem.data.members : [];
+  });
 }
 
 export async function postMessage(
-  deps: RoomDeps, who: { node: string; agent?: string | null; owner?: boolean }, room: string, body: string, replyTo: number | null = null,
+  deps: RoomDeps, who: Actor, room: string, body: string, replyTo: number | null = null,
 ): Promise<Reply> {
-  const who3 = { p_node: who.node, p_agent: who.agent ?? null, p_room: room, p_owner: Boolean(who.owner) };
+  const who3 = actorArgs(who, room);
   const mem = await call(deps, "asn_relay_room_members", who3);
   if (isReply(mem)) return mem;
   const said = withoutQuote(body);
-  const mentions = parseMentions(said, mem.data.members ?? []);
+  const named = parseMentions(said, mem.data.members ?? [], Infinity);
+  const mentions = named.slice(0, MAX_MENTIONS);
   const unmatched = unmatchedMentions(said, mem.data.members ?? []);
-  const reply = { mentions, ...(unmatched.length ? { unmatched } : {}) };
+  const over = shownNames(mem.data.members ?? [], (key) => named.indexOf(key) >= MAX_MENTIONS);
+  const reply = { mentions, ...(unmatched.length ? { unmatched } : {}), ...(over.length ? { over_limit: over } : {}) };
   const args = {
     ...who3, p_body: body, p_mentions: mentions, ...(replyTo ? { p_reply_to_seq: replyTo } : {}), p_ask_default: ASK_CARDS_DEFAULT, p_exec_default: EXEC_CARDS_DEFAULT,
   };
@@ -307,12 +322,12 @@ export async function postMessage(
     : await call(deps, replyTo ? "asn_relay_room_post_reply" : "asn_relay_room_post", args);
   if (isReply(res)) return res;
   if (deps.beforeRing) await deps.beforeRing(res.data.seq);
-  if (res.data.duplicate === true) return replayOf(res.data);
+  const members = () => mem.data.members ?? [];
+  if (res.data.duplicate === true) return await replayOf(deps.rpc, room, res.data, members);
   const topics: string[] = res.data.bell_topics ?? [];
   await Promise.all(topics.map((t, i) => deps.ring(t, { kind: "room" }, i === 0 ? { room, seq: res.data.seq, topics } : undefined)));
   deps.afterPost?.(room, res.data.seq);
-  const outOfCards = await outOfCardLabels(deps, room, res.data, mem.data.members ?? []);
-  return { status: 200, body: { seq: res.data.seq, ...reply, ...(outOfCards.length ? { out_of_cards: outOfCards } : {}) } };
+  return { status: 200, body: { seq: res.data.seq, ...reply, ...await outOfCards(deps.rpc, room, res.data, members) } };
 }
 
 async function silentAiWake(
@@ -409,7 +424,11 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
 
   if (action === "room_list") {
     const r = await call(deps, "asn_relay_room_list", { p_node: me.id, p_owner: false });
-    return isReply(r) ? r : { status: 200, body: r.data };
+    if (isReply(r)) return r;
+    if (params.brief !== "1" || !Array.isArray(r.data?.rooms)) return { status: 200, body: r.data };
+    return { status: 200, body: { ...r.data, rooms: r.data.rooms.map(({ id, name, created_at, last_seq, mine }: Json) => ({
+      id, name, created_at, last_seq, mine: (mine ?? []).map((m: Json) => ({ member: m.member, read_seq: m.read_seq })),
+    })) } };
   }
   if (action === "room_pin_get") {
     const r = await call(deps, "asn_relay_room_pin_get", { p_node: me.id, p_agent: agent, p_room: room, p_owner: false });
@@ -474,10 +493,12 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
       }
     }
     messages = messages.map((m: RoomMessage & { for_me: boolean; wake?: Wake }) => withCardDefaults(m, "from_ask_cards", "from_exec_cards"));
+    const brief = params.brief === "1";
+    if (brief) messages = messages.map(({ read_by: _r, unread_by: _u, read_count: _c, read_total: _t, ...m }: Json) => m);
     return { status: 200, body: {
       messages, last_seq: r.data.last_seq,
-      ...(Array.isArray(r.data.reads) ? { reads: r.data.reads } : {}),
-      ...(Array.isArray(r.data.wakes) ? { wakes: r.data.wakes } : {}),
+      ...(!brief && Array.isArray(r.data.reads) ? { reads: r.data.reads } : {}),
+      ...(!brief && Array.isArray(r.data.wakes) ? { wakes: r.data.wakes } : {}),
       ...(Array.isArray(r.data.my_cards) ? { my_cards: r.data.my_cards.map((c: Record<string, unknown>) => withCardDefaults(c, "ask", "exec")) } : {}),
       ...(Array.isArray(r.data.my_card_requests) ? { my_card_requests: r.data.my_card_requests.map((q: Record<string, unknown>) => withCardDefaults(q, "ask", "exec")) } : {}),
     } };
@@ -485,7 +506,9 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
   if (action === "room_post") {
     const body = params.body;
     if (typeof body !== "string" || body.length < 1 || body.length > BODY_MAX) return err(400, "bad_body");
-    if (agent && !(await deps.rosterHas(me.id, agent))) return err(403, "unknown_agent");
+    const known = agent ? await deps.rosterHas(me.id, agent) : true;
+    if (known === null) return err(500, "internal");
+    if (!known) return err(403, "unknown_agent");
     return await postMessage(deps, { node: me.id, agent }, room, body, replySeq(params.reply_to));
   }
   return err(404, "not_found");
