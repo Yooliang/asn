@@ -59,9 +59,7 @@ const SEED = `
       ('${PH}', '手機', '${OLD}', 'bell-ph', 'member', '${T1}', '${U1}', 'active', '手機', 'android'),
       ('${GONE}', '停用的', '${H('9')}', 'bell-g', 'member', '${T1}', '${U1}', 'disabled', '手機', 'android');`
 async function boot() {
-  const db = track(new PGlite())
-  await db.exec(SETUP)
-  for (const f of files) await db.exec(read(f))
+  const db = track(await PGlite.after([SETUP, ...files.map(read)]))
   await db.exec(SEED)
   return db
 }
