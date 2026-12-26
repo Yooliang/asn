@@ -1,13 +1,3 @@
-//! `asn send`：本機 Claude 視窗主動寄信給仲介成員／群組，不經收發室、不經任何模型。
-//!   asn send --to PC1 --body "內文" --reply|--no-reply [--reply-to <信件id>]
-//!   asn send --to W/W-政策 --body-file msg.txt --no-reply
-//!   asn send --room <群組id> --body "內文"
-//!   asn send --to PC1 --file 報告.pdf --file 截圖.webp --body "說明" --no-reply
-//! 寄給成員／視窗（含回信）一定要明說要不要回信；結果以 expects_reply 欄位送給後端，不往內文加任何標記。
-//! 寄件視窗名不能自填：沿父行程鏈找 ~/.claude/sessions 登記的 claude 程序（備援 CLAUDE_CODE_MESSAGING_SOCKET）。
-//! 輸出 `sent id=…`（或 `posted room=… seq=…`）；錯誤印到 stderr，結束碼：1 用法／內容、2 認不出呼叫者、4 後端錯誤、
-//! 5 信已寄出但有附件沒附上（#1205；stderr 說明缺哪幾個，不要重寄整封信，只再寄缺的附件）。
-//! 寄成功後在 ~/.asn/machine-<節點>/ 留記號給橋：`replied/<信件id>`（直接回信）、`sent/<sha1>`（曾寄給某節點／視窗）。
 use super::caller::{backend, find_caller, identity, relay, whoami};
 use super::env::Env;
 use super::upload::{attachment_text, prepare_files, tall_image_hint, upload_items, EXIT_ATTACH_MISSING, MAX_FILES};
@@ -16,6 +6,7 @@ use crate::attach::{missing_attachment_names, missing_attachments_message, room_
 use crate::bridge::core::sent_mark_name;
 use serde_json::{json, Value};
 use std::path::Path;
+use super::unsure::{mark_name, no_answer, Unsure, MAYBE_POSTED, MAYBE_SENT};
 
 const MAX_BODY: usize = 20000;
 
@@ -42,7 +33,7 @@ pub(super) fn quota_note(r: &Value) -> Option<String> {
 }
 const USAGE: &str = "用法：
   asn send --to <成員代號 | 節點/視窗名> --body \"<內文>\" (--reply | --no-reply) [--reply-to <信件id>]
-  asn send --room <群組id> --body \"<內文>\"
+  asn send --room <群組id|群組名> --body \"<內文>\"
   --reply | --no-reply  寄給成員／視窗（含回信 --reply-to）時二選一、一定要給，兩個不能同時給：
                      --reply＝我在等對方回信（ASN 10 分鐘沒收到回覆會提醒）；--no-reply＝只是告知，不用回、不會提醒。
                      結果以欄位送給後端，不會在內文加標記。--room 群組本來就不計時，給了會忽略（印一行說明）。
@@ -151,6 +142,28 @@ fn read_stdin(io: &mut Io) -> String {
     String::from_utf8_lossy(&buf).to_string()
 }
 
+async fn post_room(rl: &crate::relay::Relay, node: &str, me: &super::caller::Caller, want: &str, mut b: Value, unsent: impl Fn(String) -> Fail) -> R<(String, Value)> {
+    let want = want.trim();
+    if crate::relay::valid_room_id(want) {
+        b["room"] = json!(want);
+        match rl.api("room_post", Some(b.clone())).await {
+            Ok(r) => return Ok((want.to_string(), r)),
+            Err(e) if e.contains("not_member") => {}
+            Err(e) => return Err(unsent(e)),
+        }
+    }
+    let room = super::room::my_room_id(rl, &format!("{node}~{}", me.name), me, want).await?;
+    b["room"] = json!(room);
+    let r = rl.api("room_post", Some(b)).await.map_err(unsent)?;
+    Ok((room, r))
+}
+
+fn explain(e: String, more: &str) -> Fail {
+    let mut f = backend(e);
+    f.msg = format!("{}\n{more}", f.msg);
+    f
+}
+
 pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     let a = parse_args(argv)?;
     if a.help {
@@ -213,15 +226,26 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     }
     let now = crate::heartbeat::now_ms();
     let rl = relay(&id, &me.name);
-    let attachment_ids = if items.is_empty() { None } else { Some(upload_items(&rl, &items).await?) };
+    let room = a.room.as_deref().unwrap_or("");
+    let mark = mark_name(&[&me.name, a.to.as_deref().unwrap_or(""), room, &body, a.reply_to.as_deref().unwrap_or(""), if expects_reply == Some(true) { "1" } else { "0" }], &items);
+    let again = Unsure::find(&id.work_dir, &mark, now);
+    let uploaded = again.files.clone().filter(|f| f.len() == items.len());
+    let attachment_ids = if items.is_empty() { None } else if uploaded.is_some() { uploaded } else { Some(upload_items(&rl, &items).await?) };
+    let unsent = |e: String| {
+        if no_answer(&e) && again.keep(attachment_ids.as_deref().unwrap_or(&[]), now) {
+            return explain(e, if room.is_empty() { MAYBE_SENT } else { MAYBE_POSTED });
+        }
+        backend(e)
+    };
     let names: Vec<String> = items.iter().map(|i| i.name.clone()).collect();
     let lack: Option<String>;
-    if let Some(room) = &a.room {
-        let mut b = json!({ "room": room, "body": body, "from_agent": me.name });
+    if let Some(want) = &a.room {
+        let mut b = json!({ "body": body, "from_agent": me.name, "client_id": again.client_id });
         if let Some(ids) = &attachment_ids {
             b["attachment_ids"] = json!(ids);
         }
-        let r = rl.api("room_post", Some(b)).await.map_err(backend)?;
+        let (room, r) = post_room(&rl, &id.node, &me, want, b, &unsent).await?;
+        again.done();
         let seq = r.get("seq").and_then(Value::as_i64).map(|s| format!(" seq={s}")).unwrap_or_default();
         io.outln(&format!("posted room={room}{seq} from={}/{}", id.node, me.name));
         for n in [unmatched_note(&r), over_limit_note(&r)].into_iter().flatten() {
@@ -229,7 +253,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         }
         lack = room_missing_message(&missing_attachment_names(&names, attachment_ids.as_deref().unwrap_or(&[]), &r));
     } else {
-        let mut b = json!({ "to_node": to_node, "body": body, "from_agent": me.name, "expects_reply": expects_reply });
+        let mut b = json!({ "to_node": to_node, "body": body, "from_agent": me.name, "expects_reply": expects_reply, "client_id": again.client_id });
         if !to_agent.is_empty() {
             b["to_agent"] = json!(to_agent);
         }
@@ -264,10 +288,11 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
                 io.errln(&format!("「{}」不是成員代號，已改寄本機同名視窗 {shown}（下次可直接寫 {shown}）", a.to.as_deref().unwrap_or("")));
                 b["to_node"] = json!(to_node);
                 b["to_agent"] = json!(to_agent);
-                rl.api("send", Some(b)).await.map_err(backend)?
+                rl.api("send", Some(b)).await.map_err(&unsent)?
             }
-            Err(e) => return Err(backend(e)),
+            Err(e) => return Err(unsent(e)),
         };
+        again.done();
         if let Some(r) = &a.reply_to {
             mark_replied(&id.work_dir, r, now);
         }
