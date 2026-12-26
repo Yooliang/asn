@@ -793,7 +793,7 @@ async fn sent_比額度事件晚到_群組訊息也不再轉交一次() {
 }
 
 
-fn auth_line() -> WorkerLine {
+pub(super) fn auth_line() -> WorkerLine {
     WorkerLine::Line(json!({"type":"result","is_error":true,"result":"Failed to authenticate: OAuth session expired and could not be refreshed","duration_ms":101,"total_cost_usd":0}).to_string())
 }
 fn auth_notices_to(h: &H, node: &str, agent: &str) -> usize {
