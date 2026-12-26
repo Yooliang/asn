@@ -1,6 +1,5 @@
-//! 命令列外圍：子命令分派、指令路徑寫法
 use super::*;
-use crate::cli::{command_path, is_subcommand};
+use crate::cli::{cli_beside, command_path, is_subcommand};
 use std::path::Path;
 
 #[test]
@@ -34,6 +33,18 @@ fn 指令路徑_反斜線換斜線_有空白才加引號() {
     assert_eq!(command_path(Path::new(r"C:\Program Files\ASN\asn-cli.exe")), "\"C:/Program Files/ASN/asn-cli.exe\"");
     assert_eq!(command_path(Path::new(r"\\?\C:\a\b.exe")), "C:/a/b.exe");
     assert_eq!(command_path(Path::new("/usr/bin/asn-cli")), "/usr/bin/asn-cli");
+}
+
+#[test]
+fn 旁邊有_asn_cli_就用它_沒有時主程式用自己_無視窗版當作沒有() {
+    let d = tempfile::tempdir().unwrap();
+    let (asn, bridge) = (d.path().join("asn"), d.path().join("asn-bridge"));
+    assert_eq!(cli_beside(&asn), Some(asn.clone()));
+    assert_eq!(cli_beside(&bridge), None, "asn-bridge 不認得 forward-gate 這些子命令");
+    let cli = d.path().join(if cfg!(windows) { "asn-cli.exe" } else { "asn-cli" });
+    std::fs::write(&cli, "").unwrap();
+    assert_eq!(cli_beside(&asn), Some(cli.clone()));
+    assert_eq!(cli_beside(&bridge), Some(cli));
 }
 
 #[test]
