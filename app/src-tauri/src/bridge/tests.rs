@@ -2810,7 +2810,7 @@ mod reply_fail_it; mod odd_names_it;
 mod aegis_it;
 mod engines_it;
 mod pi_it;
-mod quota_it; mod quota_jitter_1938_it;
+mod quota_it; mod quota_reset_it; mod quota_jitter_1938_it;
 mod exact_it;
 mod e2e_real;
 mod gate_it;

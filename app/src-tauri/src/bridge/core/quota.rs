@@ -133,7 +133,7 @@ impl Core {
                 None => self.log.line("worker login failure: no account report to wake (not a desktop build)"),
             }
         }
-        let until = resets_at.map(|s| s * 1000 + QUOTA_MARGIN_MS + (self.quota_jitter)().min(QUOTA_JITTER_MAX_MS)).filter(|u| *u > now).unwrap_or(now + QUOTA_RETRY_MS);
+        let until = resets_at.map(|s| s * 1000 + QUOTA_MARGIN_MS + (self.quota_jitter)().min(QUOTA_JITTER_MAX_MS)).or(was_holding.then_some(self.quota_until)).filter(|u| *u > now).unwrap_or(now + QUOTA_RETRY_MS);
         self.quota_until = self.quota_until.max(until);
         let until = self.quota_until;
         let first_probe = if auth && !was_holding { AUTH_FIRST_PROBE_MS } else { QUOTA_RETRY_MS };
