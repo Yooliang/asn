@@ -1,6 +1,6 @@
 # 雲端語音辨識要接在哪（#6397、#6400，母單 #4026）
 
-這份盤點現有的語音輸入、寫出雲端辨識可以接的位置，並列出各家官方價目（第七節），不改程式、不選廠商。內容照 2026-12-23 的主線（0.4.13）讀出來。
+這份盤點現有的語音輸入、寫出雲端辨識可以接的位置，並列出各家官方價目（第七節），不改程式、不選廠商。內容照 2026-12-26 的主線（`464218b3bb`，0.4.19）重新核對過。
 句子後面標「推測」的，是還沒有在手機上試過的判斷；沒有標的都是讀程式確認過的。
 
 ## 〇、擁有者已經定的
@@ -68,7 +68,7 @@
 |---|---|---|---|
 | `app/src-tauri/gen/android/app/src/main/AndroidManifest.xml` | 有 | `android.permission.RECORD_AUDIO` | 錄音權限已經有宣告 |
 | `app/src-tauri/gen/android/app/src/main/AndroidManifest.xml` | 沒有 | `MODIFY_AUDIO_SETTINGS` | 網頁自己開麥克風時要的另一個權限沒有宣告，見第二節 |
-| `app/src-tauri/tauri.conf.json` | 有 | `connect-src ipc: http://ipc.localhost"` | 網頁只能連 Rust，連不到任何廠商的網址 |
+| `app/src-tauri/tauri.conf.json` | 有 | `connect-src ipc: http://ipc.localhost` | 網頁只能連 Rust，連不到任何廠商的網址 |
 | `app/src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/CallVoice.kt` | 有 | `override fun onBufferReceived(buffer: ByteArray?) {}` | 系統辨識沒有把聲音交給我們 |
 | `app/src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/CallVoice.kt` | 沒有 | `EXTRA_AUDIO_SOURCE` | 現在沒有把自己錄的聲音餵給系統辨識 |
 | `app/ui/lib/mobile/mobile.mjs` | 有 | `return { tts_voice, tts_auto, stt_lang: PHONE_STT_LANGS.includes(stt_lang) ? stt_lang : 'zh' }` | 手機的語音設定只留三個欄位，新欄位不加進來就會被丟掉 |
@@ -86,9 +86,9 @@
 
 網頁錄要處理的三件事：
 
-1. 安卓外殼用的網頁元件（`wry` 0.57.0 的 `RustWebChromeClient.kt`）收到網頁要麥克風時，會同時要 `MODIFY_AUDIO_SETTINGS` 和 `RECORD_AUDIO`。前一個沒有宣告，現在直接用很可能被拒絕（推測），要先在 `AndroidManifest.xml` 補宣告。
+1. 安卓外殼用的網頁元件（`wry` 0.57.0 的 `RustWebChromeClient.kt`）收到網頁要麥克風時，會同時要 `MODIFY_AUDIO_SETTINGS` 和 `RECORD_AUDIO`（讀 `wry` 0.57.0 原始碼 `src/android/kotlin/RustWebChromeClient.kt` 第 110～113 行確認的）。前一個沒有宣告，現在直接用很可能被拒絕（推測），要先在 `AndroidManifest.xml` 補宣告。
 2. 切到其他程式時要停止錄音。`CallVoice.kt` 的 `onBackground` 只在它自己正在聽（`inCall`）時才推 `background` 事件，網頁錄音時不會推；要改聽 `shell:fg` 事件或讓外殼知道正在錄。
-3. `micErrorText` 的說明寫的是 Windows 的設定位置，手機要換成手機的說法（`mobile-dictation.mjs` 的 `DICT_DENIED` 已經有一句）。
+3. `micErrorText` 的說明只分 Windows 和「這台電腦」，手機要換成手機的說法（`mobile-dictation.mjs` 的 `DICT_DENIED` 已經有一句）。
 
 系統辨識和自己錄音能不能同時開沒有試過；接法不要依賴兩個同時開。安卓 13 起可以把自己錄的聲音交給系統辨識（官方新增了 `EXTRA_AUDIO_SOURCE`，見 [安卓 13 的介面變更](https://developer.android.com/sdk/api_diff/33/changes/android.speech.RecognizerIntent)，2026-12-23 查），各家手機支不支援沒有試過；專案最低支援安卓 8（`minSdk = 26`），不能只靠這個。
 
@@ -169,16 +169,16 @@
 把雲端結果整理成現有的事件形狀就接得上，不用另寫一套：
 
 1. 一句的結果當成 `segment`（連續聽）或 `result`（聽一句），交給 `mobile-dictation.mjs` 的 `onSegment`、`onResult`；邊講邊出字的家，過程中的字當成 `partial`。
-2. `normalize`（`stt-text.mjs`）去雜訊、簡轉繁、把中文後面的半形標點換成全形。
-3. `joinSegments` 接句子：前一句已經有標點就直接接，沒有就補「，」；英文接英文補空格。
-4. `closeSentence` 在結束時補「。」（6 個字以上、含中文、結尾沒有標點才補）。
+2. `normalize`（`stt-text.mjs`）去雜訊、把中文後面的半形標點換成全形。**不轉簡繁**：擁有者 2026-12-26 決定辨識出什麼就顯示、送出什麼（#7596）。
+3. `joinSegments` 接句子：前一句已經有標點就直接接，沒有就補「，」，前一句像在問就補「？」；英文接英文補空格。
+4. `closeSentence` 在結束時補「。」，像在問就補「？」（6 個字以上、含中文、結尾沒有標點才補）。
 
 所以廠商自己有標點時不會重複。下表用現在的程式跑出來，測試會重跑：
 
 | 雲端回來的字 | `normalize` 之後 | 說明 |
 |---|---|---|
-| `请帮我看一下这个 PR, 然后 merge.` | `請幫我看一下這个 PR, 然後 merge.` | 簡轉繁是一個字對一個字，「个」沒有轉；標點前面是英文時維持半形 |
-| `裡面的软件` | `裡面的軟件` | 只換字，不換成台灣的說法 |
+| `请帮我看一下这个 PR, 然后 merge.` | `请帮我看一下这个 PR, 然后 merge.` | 廠商回簡體就照簡體放；標點前面是英文時維持半形 |
+| `裡面的软件` | `裡面的软件` | 簡繁混著也照樣放，不換成台灣的說法 |
 | `幫我開一張 issue（急件）` | `幫我開一張 issue` | 括號連同裡面的字會被拿掉，這是為了本機辨識的雜訊寫的 |
 | `謝謝大家觀看` | （空的） | 整句像影片片尾會被丟掉，也是為本機辨識寫的 |
 
@@ -210,8 +210,8 @@
 |---|---|---|---|---|---|---|
 | OpenAI gpt-4o-mini-transcribe | 每分鐘價官方沒寫；[型號頁](https://developers.openai.com/api/docs/models/gpt-4o-mini-transcribe)只寫每百萬個詞元：聲音輸入 3、文字輸入 1.25、文字輸出 5 | [可以帶提示詞](https://developers.openai.com/api/docs/guides/speech-to-text)；有沒有另外加價官方沒寫 | 官方沒寫 | [2027-02-26 停用](https://developers.openai.com/api/docs/deprecations.md)（2026-08-26 公告），接替是 gpt-live-transcribe 或 gpt-transcribe | [錄完的檔可以邊轉邊出字](https://developers.openai.com/api/docs/guides/speech-to-text)；邊講邊送，官方指到 gpt-live-transcribe | 官方沒寫 |
 | OpenAI gpt-4o-transcribe | 每分鐘價官方沒寫；[型號頁](https://developers.openai.com/api/docs/models/gpt-4o-transcribe)只寫每百萬個詞元：聲音輸入 6、文字輸入 2.5、文字輸出 10 | [可以帶提示詞](https://developers.openai.com/api/docs/guides/speech-to-text)；有沒有另外加價官方沒寫 | 官方沒寫 | [2027-02-26 停用](https://developers.openai.com/api/docs/deprecations.md)（2026-08-26 公告），接替同上 | [同上](https://developers.openai.com/api/docs/guides/speech-to-text) | 官方沒寫 |
-| ElevenLabs Scribe（即時） | [每小時 0.22](https://elevenlabs.io/pricing/api)，約每分鐘 0.0037；Scribe v3 Live 與 v2 Realtime 同價 | 要，[每小時 0.05](https://elevenlabs.io/pricing/api)；另一頁寫[加 20%](https://elevenlabs.io/docs/help-center/product/core-capabilities/speech-to-text/what-is-speech-to-text)，兩頁對不起來 | [每月 4.5 小時即時](https://elevenlabs.io/pricing/api)（表格第一列，頁面沒有直接標明是免費方案） | v3 Live 與 v2 Realtime 的停用日官方沒寫；官方建議[從 v2 Realtime 換到 v3 Live](https://elevenlabs.io/docs/overview/models) | [可以](https://elevenlabs.io/docs/overview/capabilities/speech-to-text) | v3 Live 可以：[打開多語模式後，句子中間換語言也跟得上](https://elevenlabs.io/docs/overview/models)，[語言清單](https://elevenlabs.io/docs/overview/capabilities/speech-to-text)有中文（普通話）；中英這一組的效果官方沒寫 |
-| Deepgram Nova-3 串流（多語） | [0.0058](https://deepgram.com/pricing)，標明是促銷價，原價 0.0092，促銷到什麼時候官方沒寫 | 要，[每分鐘 0.0013](https://deepgram.com/pricing) | [一次送 200 元額度](https://deepgram.com/pricing)，不會過期 | 停用日官方沒寫（[更新紀錄](https://developers.deepgram.com/changelog)沒有 Nova-3 的停用公告） | [可以](https://developers.deepgram.com/docs/nova-3-language-prompting) | [句子中間換語言可以](https://developers.deepgram.com/docs/nova-3-language-prompting)，清單有英文與中文（普通話、簡體），**沒有台灣繁體**；[台灣繁體只在單一語言那一組](https://developers.deepgram.com/docs/models-languages-overview) |
+| ElevenLabs Scribe（即時） | [每小時 0.22](https://elevenlabs.io/pricing/api)，約每分鐘 0.0037；Scribe v3 Live 與 v2 Realtime 同價 | 要，[每小時 0.05](https://elevenlabs.io/pricing/api)；另一頁寫[加 20%](https://elevenlabs.io/docs/help-center/product/core-capabilities/speech-to-text/what-is-speech-to-text)，兩頁對不起來 | [每月 4.5 小時即時](https://elevenlabs.io/pricing/api)（表格第一列，頁面沒有直接標明是免費方案） | v3 Live 與 v2 Realtime 的停用日官方沒寫；官方建議[從 v2 Realtime 換到 v3 Live](https://elevenlabs.io/docs/overview/models) | [可以](https://elevenlabs.io/docs/overview/capabilities/speech-to-text) | v3 Live 可以：[打開多語模式後，句子中間換語言也跟得上](https://elevenlabs.io/docs/overview/models)；同一頁寫官方的 SDK 還不支援多語模式與關鍵詞庫，要自己接 WebSocket；[語言清單](https://elevenlabs.io/docs/overview/capabilities/speech-to-text)有中文（普通話）；中英這一組的效果官方沒寫 |
+| Deepgram Nova-3 串流（多語） | [0.0058](https://deepgram.com/pricing)，標明是促銷價，原價 0.0092，促銷到什麼時候官方沒寫 | 要，[每分鐘 0.0013](https://deepgram.com/pricing) | [一次送 200 元額度](https://deepgram.com/pricing)，不會過期 | 停用日官方沒寫（[更新紀錄](https://developers.deepgram.com/changelog)沒有 Nova-3 的停用公告） | [可以](https://developers.deepgram.com/docs/nova-3-language-prompting) | [句子中間換語言可以](https://developers.deepgram.com/docs/nova-3-language-prompting)，清單有英文與中文（普通話簡體、粵語繁體），**沒有台灣繁體**；[台灣繁體只在單一語言那一組](https://developers.deepgram.com/docs/models-languages-overview) |
 | Google Speech-to-Text V2（Chirp） | [0.016](https://cloud.google.com/speech-to-text/pricing)（每月 50 萬分鐘以內） | [可以帶提示詞句](https://docs.cloud.google.com/speech-to-text/docs/models/chirp-3)；有沒有另外加價官方沒寫 | V2 沒有；[每月 60 分鐘免費只給 V1](https://docs.cloud.google.com/free/docs/free-cloud-features) | 停用日官方沒寫（[版本紀錄](https://docs.cloud.google.com/speech-to-text/docs/release-notes)沒有 Chirp 的停用公告） | [可以](https://docs.cloud.google.com/speech-to-text/docs/models/chirp-3) | 官方只寫[自動辨認並轉寫聲音裡最主要的那個語言](https://docs.cloud.google.com/speech-to-text/docs/models/chirp-3)，夾雜的情況官方沒寫；[語言清單有台灣繁體](https://docs.cloud.google.com/speech-to-text/docs/speech-to-text-supported-languages) |
 
 ### OpenAI 的兩個接替型號
@@ -246,18 +246,18 @@
 | ElevenLabs 型號 | 只寫 Scribe | 現在的即時型號是 Scribe v3 Live，跟 v2 Realtime 同價 |
 | Deepgram 原價 | 約 0.0077 | 0.0077 是單一語言的原價；多語的原價是 0.0092 |
 | Deepgram 關鍵詞提示 | 沒寫 | 要另計，每分鐘 0.0013 |
-| Deepgram 中英切換 | 未確認 | 官方寫句子中間換語言可以，但多語那一組的中文只有簡體 |
+| Deepgram 中英切換 | 未確認 | 官方寫句子中間換語言可以，但多語那一組的普通話只有簡體，另有粵語繁體，沒有台灣繁體 |
 | Google 免費額度 | 每月前 60 分鐘免費 | 只給 V1，V2 沒有 |
 
 ### 對接法的影響
 
-- **選 Deepgram 多語的話，中文很可能出簡體**（推測，官方只列簡體、沒寫輸出哪一種字）。現有的簡轉繁是一個字對一個字，第五節的例子可以看到「个」不會轉。
+- **選 Deepgram 多語的話，中文很可能出簡體**（推測，官方的普通話只列簡體，沒寫輸出哪一種字）。ASN 現在不轉簡繁（第五節），所以畫面上看到的、送給夥伴的也會是簡體。
 - **關鍵詞的上限各家不同。** ElevenLabs 即時最多 [100 個、合計 1000 個字元](https://elevenlabs.io/docs/overview/capabilities/speech-to-text)；Deepgram [合計 500 個詞元](https://developers.deepgram.com/docs/keyterm)；Google [1000 個詞句](https://docs.cloud.google.com/speech-to-text/docs/models/chirp-3)；OpenAI 的上限官方沒寫。都放得下現在的 20 個。
 - **#6402 實測的對象**，OpenAI 建議直接測 gpt-transcribe 與 gpt-live-transcribe，兩個 gpt-4o 型號兩個月後就停了。
 
 ### 這些頁是什麼時候的內容
 
-Google 價目頁是 2026-12-23 直接讀到的。其他頁是經查詢工具讀的存檔，存檔日期：OpenAI 停用公告 12-23、gpt-transcribe 12-22、gpt-live-transcribe 12-17、gpt-4o-mini-transcribe 12-20、gpt-4o-transcribe 12-17、轉寫說明 12-21、即時轉寫說明 12-19；ElevenLabs 價目 12-22、型號 12-23、語音轉文字說明 12-22；Deepgram 價目 12-22、多語說明 12-22、語言清單 12-22、關鍵詞 12-22、更新紀錄 12-23；Google 免費額度 12-23、Chirp 3 12-21、語言清單 12-23、版本紀錄 12-23。ElevenLabs「加 20%」那一頁沒有標存檔日期。
+Google 價目頁是 2026-12-23 直接讀到的。其他頁是經查詢工具讀的存檔，存檔日期：OpenAI 停用公告 12-23、gpt-transcribe 12-22、gpt-live-transcribe 12-17、gpt-4o-mini-transcribe 12-20、gpt-4o-transcribe 12-17、轉寫說明 12-21、即時轉寫說明 12-19；ElevenLabs 價目 12-22、型號 12-26 重讀過、語音轉文字說明 12-22；Deepgram 價目 12-22、多語說明 12-22、語言清單 12-26 重讀過、關鍵詞 12-22、更新紀錄 12-23；Google 免費額度 12-23、Chirp 3 12-21、語言清單 12-23、版本紀錄 12-23。ElevenLabs「加 20%」那一頁沒有標存檔日期。
 
 ## 八、還沒驗證的
 

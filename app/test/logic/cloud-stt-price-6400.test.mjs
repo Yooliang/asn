@@ -39,6 +39,13 @@ test('#6400 五項各一列，每一格都有那一家的官方連結或寫「�
   }
 })
 
+test('#6400 Deepgram 多語的中文寫法前後一致：普通話只有簡體、另有粵語繁體、沒有台灣繁體', () => {
+  const cell = rowsUnder('### 五項對照').rows.find(r => r[0].startsWith('Deepgram')).at(-1)
+  const diff = rowsUnder('### 跟母單留言不一樣的地方').rows.find(r => r[0] === 'Deepgram 中英切換')[2]
+  for (const text of [cell, diff]) for (const word of ['普通話', '簡體', '粵語繁體', '沒有台灣繁體']) assert.ok(text.replaceAll('*', '').includes(word), `少了「${word}」：${text}`)
+  assert.doesNotMatch(price, /中文只有簡體|官方只列簡體/)
+})
+
 test('#6400 價格那一節寫了查的日期，全部連結都是官方網站', () => {
   assert.match(price, /\*\*查的日期：\d{4}-\d{2}-\d{2}。\*\*/)
   const ok = new Set(Object.values(OFFICIAL).flat())

@@ -60,11 +60,14 @@ test('#6397 會影響接法的現況：文件寫有的真的有、寫沒有的�
     assert.ok(has === '有' || has === '沒有', `「有或沒有」那一欄寫了「${has}」`)
     assert.equal(read(ticks(file)[0]).includes(ticks(text)[0]), has === '有', `${file} 的「${text}」跟文件寫的「${has}」不一樣了`)
   }
+  const rules = [...read('app/src-tauri/tauri.conf.json').matchAll(/connect-src ([^;"]+)/g)].map(m => m[1].trim().split(/\s+/))
+  assert.ok(rules.length > 0, 'tauri.conf.json 沒有 connect-src')
+  assert.deepEqual(rules.flat().filter(src => !["'self'", 'ipc:', 'http://ipc.localhost'].includes(src)), [], '網頁現在連得到外面的網址了，文件要改')
 })
 
 test('#6397 手機那一份指令名單沒有語音辨識指令；文件的說法要跟著程式', () => {
   const lib = read('app/src-tauri/src/lib.rs')
-  const at = lib.indexOf('#[cfg(not(desktop))]\n    let builder = builder.invoke_handler(')
+  const at = lib.search(/#\[cfg\(not\(desktop\)\)\]\s*let builder = builder\s*\.invoke_handler\(/)
   assert.ok(at > 0, 'lib.rs 找不到手機那一份指令名單')
   const phone = lib.slice(at, lib.indexOf(']);', at))
   assert.ok(phone.includes('store_save'), '手機那一份名單切錯了')
@@ -74,10 +77,10 @@ test('#6397 手機那一份指令名單沒有語音辨識指令；文件的說�
   }
 })
 
-test('#6397 speech-split.mjs 只有念出功能在用（文件說它不管辨識）', () => {
+test('#6397 speech-split.mjs 只管念出，聽寫與整理文字的檔都沒有用到它', () => {
   const users = walk('app/ui', f => /\.(mjs|js)$/.test(f)).filter(f => /from '[^']*speech-split\.mjs'/.test(read(f))).sort()
-  assert.deepEqual(users, ['app/ui/lib/mobile/mobile-call.mjs', 'app/ui/lib/mobile/mobile-speak.mjs', 'app/ui/lib/voice/tts-player.mjs'])
-  assert.match(read('app/ui/lib/mobile/mobile-call.mjs'), /speechSegments\(say\)/)
+  assert.ok(users.includes('app/ui/lib/voice/tts-player.mjs'), '念出功能不再用 speech-split.mjs，文件要改')
+  assert.deepEqual(['app/ui/lib/mobile/mobile-dictation.mjs', 'app/ui/lib/voice/voice-input.mjs', 'app/ui/lib/voice/stt-text.mjs'].filter(f => users.includes(f)), [])
 })
 
 test('#6397 三種放法各有「聲音經過哪裡」與「要動的檔」；全文寫到的檔都在', () => {
