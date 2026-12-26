@@ -1,0 +1,26 @@
+{
+  "reason": "#8301：名單第二行最後回應或狀態前面多一個小圖示；超過 1 小時變淡、超過 24 小時不顯示（擁有者在單上定案）。假資料裡的舊訊息超過 24 小時就不再顯示，列高跟著變。",
+  "scenarios": [
+    "list-390-account-aero",
+    "list-390-account-line",
+    "list-390-account-modern",
+    "list-390-device-aero",
+    "list-390-device-line",
+    "list-390-device-modern",
+    "list-390-inner-aero",
+    "list-390-inner-line",
+    "list-390-inner-modern",
+    "list-390-plus-aero",
+    "list-390-plus-line",
+    "list-390-plus-modern",
+    "list-390-roster-aero",
+    "list-390-roster-line",
+    "list-390-roster-modern",
+    "list-390-settings-aero",
+    "list-390-settings-line",
+    "list-390-settings-modern",
+    "list-line-narrow",
+    "list-narrow-roster-360",
+    "list-narrow-roster-412"
+  ]
+}

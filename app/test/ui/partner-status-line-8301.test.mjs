@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { partnerLine } from '../../ui/lib/partner/partner-line.mjs'
 import { lastWordsAt } from '../../ui/lib/mobile/mobile.mjs'
 import { buildFriends } from '../../ui/lib/roster/roster.mjs'
@@ -47,4 +48,10 @@ test('#8301 群組成員清單：AI 夥伴帶狀態（含別人的），真人�
   assert.deepEqual(by['別人的 AI'], { icon: 'rename', text: '寫測試', faded: false })
   assert.equal(by['小文'], null)
   assert.equal(by['小明'], null)
+})
+
+test('#8301 三套外觀都看得到鉛筆與對話框：經典外觀預設藏線條圖示，名單第二行要自己打開', () => {
+  const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8')
+  assert.match(read('../../ui/parts/style-settings.css'), /^\.lic\{display:none\}/m)
+  assert.match(read('../../ui/themes/base/style.css'), /^\.b-psm\.b-last \.lic\{display:inline-block;/m)
 })
