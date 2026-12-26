@@ -580,10 +580,10 @@ export function createTaskManager(deps) {
     const groups = dupGroups(merged)
     const running = new Set(merged.map(r => r.name))
     const known = (Array.isArray(state.snapshot?.known) ? state.snapshot.known : []).filter(k => !running.has(k.name)).map(k => {
-      const f = findFriend(c.friends, c.selfNode, k)   // 電腦端回的「曾經開過」沒帶代號時（舊版）找不到人：不能叫醒，畫面講白話
+      const f = findFriend(c.friends, c.selfNode, k)
       const it = f ? menuItems(f, { ...(c.ops ?? {}), friends: c.friends, asn: c.asn }).find(i => i.key === 'resume') : null
       const noItem = f ? TEXT.noManage : k.partner_id ? TEXT.noPlace : TEXT.noCodeWake
-      return { name: k.name, partnerId: k.partner_id ?? '', engine: engineText(k.engine), canWake: Boolean(it?.ok), why: it ? (it.ok ? '' : it.reason) : noItem }
+      return { name: k.name, who: k.partner_id ?? '', engine: engineText(k.engine), canWake: Boolean(it?.ok), why: it ? (it.ok ? '' : it.reason) : noItem }
     })
     return {
       open: state.open, loading: state.loading, error: state.error, loaded: state.snapshot !== null,

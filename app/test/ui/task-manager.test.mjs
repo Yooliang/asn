@@ -270,7 +270,7 @@ test('認得但沒在跑：折疊區列出，在跑的不重複', async () => {
   const v = tm.view()
   assert.deepEqual(v.known.map(k => k.name), ['小東'])
   assert.equal(v.known[0].canWake, true)
-  assert.equal(v.known[0].partnerId, PID(SELF, '小東'), '叫醒鈕交給畫面的是夥伴代號')
+  assert.equal(v.known[0].who, PID(SELF, '小東'), '叫醒鈕交給畫面的是夥伴代號')
 })
 
 test('頁面、設定與 Rust 的接線：入口、指令與只讀清單都在', () => {
