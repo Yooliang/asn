@@ -70,8 +70,8 @@ test('電腦十項（外觀加九個選單）、手機有外觀與名單三項�
   try {
     const opts = label => [...m.find(`.asn-segmented[aria-label="${label}"]`).querySelectorAll('.asn-seg')].map(o => o.textContent)
     assert.deepEqual(opts('視窗外框'), ['自訂（Aero 風）', 'Windows 原生'])
-    assert.deepEqual(opts('分頁依'), ['狀態', '廠商', '設備', '不分頁'])
-    assert.deepEqual(opts('分組依'), ['狀態', '廠商', '設備', '不分組'])
+    assert.deepEqual(opts('分頁依'), ['不分頁', '狀態', '廠商', '設備'])
+    assert.deepEqual(opts('分組依'), ['不分組', '狀態', '廠商', '設備', '專案'])
     assert.equal(m.find('.asn-segmented[aria-label="分組依"] .asn-seg[data-value="engine"]').disabled, true, '分頁依已用的那個（engine）不能按')
     assert.equal(m.find('.asn-segmented[aria-label="視窗外框"] .asn-seg[aria-checked="true"]').dataset.value, 'custom')
     assert.equal(m.find('.asn-segmented[aria-label="頭像模式"] .asn-seg[aria-checked="true"]').dataset.value, 'right')
