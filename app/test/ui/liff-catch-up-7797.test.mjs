@@ -185,6 +185,26 @@ test('#7797 切回來問的那次還沒回，連線才接通：接通前一刻�
   assert.equal(w.asked(), 2)
 })
 
+test('#7797 問到一半又收到通知、接著切到背景：問完不在背景再問，切回來才補', async t => {
+  const w = await world(t, '/')
+  w.join()
+  await tick()
+  w.fresh()
+  w.stop()
+  w.ringBell()
+  await tick()
+  w.say('一')
+  w.ringBell()
+  w.hide()
+  w.go()
+  await tick()
+  assert.equal(w.asked(), 1)
+  w.show()
+  await tick()
+  assert.equal(w.unread(), 1)
+  assert.equal(w.asked(), 2)
+})
+
 test('#7797 清單第一次讀不到，連線接通後自己補上，不用按重試', async t => {
   const w = await world(t, '/', { hold: true })
   w.back.fail = true
