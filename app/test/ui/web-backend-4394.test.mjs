@@ -57,6 +57,8 @@ const ROWS = [
   ['auth_device_prefs_set', { prefs: { order: [] } }, 'account_device_prefs', 'POST'],
   ['auth_chat_pins_get', {}, 'account_chat_pins', 'POST'],
   ['auth_chat_pins_set', { pins: { pins: [], unpinned: [], rev: 1 } }, 'account_chat_pins', 'POST'],
+  ['auth_projects_get', { have: null }, 'account_projects', 'POST'],
+  ['auth_projects_set', { projects: { projects: [], removed: [], members: [], rev: 1 } }, 'account_projects', 'POST'],
   ['tts_voices', {}, 'tts_voices', 'GET'],
   ['relay_device_web_sessions', {}, 'web_sessions_list', 'GET'],
   ['auth_other_account_auto_get', {}, 'account_settings', 'POST'],
@@ -149,6 +151,21 @@ test('#4394 沒登入就不打後台：回「尚未登入」並帶代號；登�
 test('#4394 釘選寫入被後台限流時照電腦版回 rate_limited，不當錯誤', async () => {
   const r = rig({ replies: { account_chat_pins: { status: 429, json: { error: 'rate_limited' } } } })
   assert.deepEqual(await r.host.invoke('auth_chat_pins_set', { pins: { pins: [], unpinned: [], rev: 2 } }), { pins: null, stale: false, rate_limited: true })
+})
+
+test('#5966 專案寫入被限流或太大時各回一個記號，不當錯誤；讀取帶手上那份的時間、沒變就只回沒變', async () => {
+  for (const [status, error, want] of [[429, 'rate_limited', { rate_limited: true, too_large: false }], [413, 'too_large', { rate_limited: false, too_large: true }]]) {
+    const r = rig({ replies: { account_projects: { status, json: { error } } } })
+    assert.deepEqual(await r.host.invoke('auth_projects_set', { projects: { projects: [], removed: [], members: [], rev: 2 } }), { projects: null, stale: false, ...want })
+  }
+  const r = rig({ replies: { account_projects: { json: { projects: null, owner: 'account-a', same: true } } } })
+  assert.deepEqual(await r.host.invoke('auth_projects_get', { have: 55 }), { projects: null, owner: 'account-a', same: true })
+  assert.deepEqual(JSON.parse(r.calls[0].body), { have: 55 })
+})
+
+test('#5966 讀釘選帶回是哪個帳號的', async () => {
+  const r = rig({ replies: { account_chat_pins: { json: { pins: null, owner: 'account-a' } } } })
+  assert.deepEqual(await r.host.invoke('auth_chat_pins_get', {}), { pins: null, owner: 'account-a' })
 })
 
 test('#4394 傳照片：先要上傳網址、傳上去、確認、再寄信；上傳網址不在後台主機就取消；大小與內容不對不打後台', async () => {

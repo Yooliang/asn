@@ -1,3 +1,4 @@
+import { timeoutSignal } from './timeout-signal.mjs'
 import { CONNECT_FAILED, OFFLINE_TEXT } from '../notice/plain-errors.mjs'
 import { PIN_CODE, PIN_TEXT } from './web-pin.mjs'
 import { createUplink } from './web-uplink.mjs'
@@ -49,7 +50,7 @@ export function createBackend({ base, session, fetchFn = (...a) => globalThis.fe
       headers: { [WEB_USER_HEADER]: `Bearer ${token || session.token()}`, [WEB_DEVICE_HEADER]: session.deviceId(), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       ...(keepalive ? { keepalive: true } : {}),
-      signal: AbortSignal.timeout(waitMs),
+      signal: timeoutSignal(waitMs),
     }
     let res
     try { res = await fetchFn(urlOf(base, action, query), init) } catch (e) {
