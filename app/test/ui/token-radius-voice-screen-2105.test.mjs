@@ -79,7 +79,7 @@ test('#2105 token 前提：kit.css 的 --radius-1 恰定義一處、在 :root �
   assert.deepEqual(radiusDefinitions('@property --radius\\-1{initial\\-value:9px}'), [{ token: '--radius-1', value: '9px' }]); assert.deepEqual(radiusDefinitions('@propert\\79 --radius-1{initial-value:9px}'), [{ token: '--radius-1', value: '9px' }])
 })
 
-test('#2105 voice-screen 圓角：宣告數恰釘（圓角 3 條、間距 9 條）、圓角值恰為實測 50%／2px／999px、寫死 px 恰兩處、等值 4px 寫死零處、非 px 白名單恰 50% 一處、間距寫死恰八處，新增寫死／非 px／間接引用都要更新守門', () => {
+test('#2105 voice-screen 圓角：宣告數恰釘（圓角 3 條、間距 9 條）、圓角值恰為實測 50%／2px／999px、寫死 px 恰兩處、等值 4px 寫死零處、非 px 白名單恰 50% 一處、間距寫死恰五處，新增寫死／非 px／間接引用都要更新守門', () => {
   const css = read('ui/parts/voice-screen.css')
   const found = scanRadius(css)
   assert.equal(found.decls.length, 12, `voice-screen.css 圓角／間距宣告應恰為實測 12 條，掃到 ${found.decls.length} 條，新增宣告（非 px 圓角、scroll 間距都算）要在同一張 PR 更新這支守門`)
@@ -91,8 +91,8 @@ test('#2105 voice-screen 圓角：宣告數恰釘（圓角 3 條、間距 9 條�
   assert.deepEqual(found.exact, [], '等於 --radius-1 的寫死 4px 應恰為零處，新增的要改 var(--radius-1)')
   assert.equal(found.tokenUses, 0, `圓角 token 用處應恰為實測 0 處，掃到 ${found.tokenUses} 處，遷移時要在同一張 PR 更新這支守門`)
   assert.deepEqual(found.radius.map(d => d.value).filter(v => !/px/i.test(v)), ['50%'], 'voice-screen.css 非 px 圓角白名單應恰為實測 50% 一處，新增 rem／%／關鍵字圓角要在同一張 PR 更新這支守門')
-  assert.deepEqual(found.spacingPx.map(d => d.px), ['0px', '20px', '0px', '28px', '6px', '68px', '2px', '10px'], 'voice-screen.css 間距寫死 px 應恰為實測八處，換值、換成非 px 單位或新增都要在同一張 PR 更新這支守門')
-  assert.deepEqual(found.spacing.map(d => `${d.prop}:${d.value}`), ['padding:calc(env(safe-area-inset-top,0px) + var(--sp-5)) 20px calc(env(safe-area-inset-bottom,0px) + 28px)', 'margin:0', 'gap:6px', 'margin:calc(12.5vh - 68px) 0 var(--sp-1)', 'margin-left:2px', 'gap:10px', 'margin-top:var(--sp-3)', 'padding:0 var(--sp-3)', 'margin-left:auto'], 'voice-screen.css 間距宣告屬性與值應恰為實測九處，換成非 px 值、calc 縮放、引用其他變數或換屬性（clip-path／scroll 間距）都要在同一張 PR 更新這支守門')
+  assert.deepEqual(found.spacingPx.map(d => d.px), ['0px', '0px', '28px', '68px', '2px'], 'voice-screen.css 間距寫死 px 應恰為實測五處，換值、換成非 px 單位或新增都要在同一張 PR 更新這支守門')
+  assert.deepEqual(found.spacing.map(d => `${d.prop}:${d.value}`), ['padding:calc(env(safe-area-inset-top,0px) + var(--sp-5)) var(--sp-5) calc(env(safe-area-inset-bottom,0px) + 28px)', 'margin:0', 'gap:var(--sp-1)', 'margin:calc(12.5vh - 68px) 0 var(--sp-1)', 'margin-left:2px', 'gap:var(--sp-2)', 'margin-top:var(--sp-3)', 'padding:0 var(--sp-3)', 'margin-left:auto'], 'voice-screen.css 間距宣告屬性與值應恰為實測九處，換成非 px 值、calc 縮放、引用其他變數或換屬性（clip-path／scroll 間距）都要在同一張 PR 更新這支守門')
   assert.doesNotMatch(maskCommentsAndStrings(css), /@import(?![\w-])/i, 'voice-screen.css 不應以 @import 帶入未掃的樣式')
   assert.deepEqual(allCornerShapeProps(css), [], 'voice-screen.css all／corner-shape 宣告應恰為實測零處（all:unset 會清掉圓角、corner-shape 會改圓角形狀），新增要在同一張 PR 更新這支守門')
   assert.deepEqual(allCornerShapeProps('.a{all:unset}'), ['all']); assert.deepEqual(allCornerShapeProps('.a{corner-shape:squircle}'), ['corner-shape']); assert.deepEqual(allCornerShapeProps('.a{corner-top-left-shape:bevel}'), ['corner-top-left-shape'])
