@@ -41,12 +41,20 @@ export const linkEnabled = (env: LinkDeps["env"]) => Boolean(env(LINK_SECRET_ENV
 export const linkWebEnabled = (env: LinkDeps["env"]) => linkEnabled(env) && env(LINK_WEB_ENV) === "1";
 export const webUplinkEnabled = (env: LinkDeps["env"]) => linkUplinkEnabled(env) && env(LINK_WEB_UPLINK_ENV) === "1";
 
-export async function webLinkOn(deps: Pick<LinkDeps, "env" | "rpc">, me: Pick<LinkMe, "id">): Promise<boolean> {
-  if (!linkWebEnabled(deps.env)) return false;
-  const { data, error } = await deps.rpc(LINK_ACCOUNT_FN, { p_node: me.id });
-  if (error) console.warn("link_token account_flag_failed", me.id);
-  return !error && data === true;
+async function accountPushes(deps: Pick<LinkDeps, "rpc">, node: string): Promise<boolean> {
+  try {
+    const { data, error } = await deps.rpc(LINK_ACCOUNT_FN, { p_node: node });
+    if (!error) return data === true;
+  } catch {
+    console.warn("link_token account_flag_threw", node);
+    return false;
+  }
+  console.warn("link_token account_flag_failed", node);
+  return false;
 }
+
+export const webLinkOn = async (deps: Pick<LinkDeps, "env" | "rpc">, me: Pick<LinkMe, "id">): Promise<boolean> =>
+  linkWebEnabled(deps.env) && await accountPushes(deps, me.id);
 
 export const webLinkCaps = async (deps: Pick<LinkDeps, "env" | "rpc">, node: string, web: boolean): Promise<{ web_link?: true; web_uplink?: true }> =>
   web && await webLinkOn(deps, { id: node }) ? { web_link: true, ...(webUplinkEnabled(deps.env) ? { web_uplink: true } : {}) } : {};
@@ -99,9 +107,10 @@ export async function handleLinkToken(deps: LinkDeps, me: LinkMe, web: boolean):
   try {
     const claims = linkClaims({ ...me, tenant_id: me.tenant_id, ...ends }, nowMs);
     if (me.key_hash && linkUplinkEnabled(deps.env)) claims.asn_key = await linkKeyTag(me.key_hash);
+    const pushes = !web && await accountPushes(deps, me.id);
     const token = await signHs256(secret, claims);
     console.info("link_token ok", me.id);
-    const res = json(200, { token, expires_in: LINK_TOKEN_TTL_SECONDS });
+    const res = json(200, { token, expires_in: LINK_TOKEN_TTL_SECONDS, ...(pushes ? { push: true } : {}) });
     res.headers.set("cache-control", "no-store");
     return res;
   } catch (e) {
