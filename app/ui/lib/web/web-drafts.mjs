@@ -1,3 +1,5 @@
+import { cleanDrafts } from '../chat/draft-store.mjs'
+
 export const DRAFTS_KEY = 'asnWebDrafts'
 export const DRAFTS_MAX = 200_000
 
@@ -12,7 +14,7 @@ export function createWebDrafts({ storage, owner, log = console.warn }) {
         const saved = JSON.parse(storage.getItem(DRAFTS_KEY) ?? 'null')
         if (!saved) return {}
         if (saved.owner !== who) { clear(); return {} }
-        return Object.fromEntries(Object.entries(saved.texts ?? {}).filter(([key, text]) => key && typeof text === 'string' && text))
+        return cleanDrafts(saved.texts)
       } catch (e) {
         log('[ASN]', `打到一半的字讀不回來：${String(e?.message ?? e)}`)
         clear()

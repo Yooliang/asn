@@ -60,7 +60,7 @@ import {
 } from './startup-prefs.mjs'
 import {
   avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, noticeD, openedRooms, pane, pendingRows,
-  pushLog, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere, narrowHangUpOnBack, narrowSheetNav, setChatBack,
+  pushLog, unsent, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere, narrowHangUpOnBack, narrowSheetNav, setChatBack,
   heldForKey, readNow
 } from './core-roster.mjs'
 import { afterSheetRecord } from '../../lib/mobile/sheet-back.mjs'
@@ -336,11 +336,6 @@ export async function closePanel(kind) {
   else await windowApi.closePanels(kind)
 }
 
-async function roomSend(id, text, replySeq) {
-  const rid = roomIdOf(id)
-  if (!(await hub.post(rid, text, { replySeq }))) hub.noteFail(rid, 'send_lost', hub.st.note)
-  pushLog(id)
-}
 export async function retryRoom(id) {
   await hub.read(roomIdOf(id), { force: true })
   pushLog(id)
@@ -356,10 +351,8 @@ core.hub.on('asn:cmd', async c => {
   if (c.op === 'hello') { leftFiles.reopened(c.id); sync(); emit('asn:avatars', avatars.value); core.trimOlder(c.id); pushLog(c.id); core.markRead(c.id) }
   else if (c.op === 'read') { readNow(c.id); if (!isRoomChat(c.id)) void core.syncHistory(c.id) }
   else if (c.op === 'dp') { if (sideAutoFolded({ mode: ui.mode, width: win.width, collapsed: ui.collapsed })) return; ui.collapsed = toggleCollapsed(ui.collapsed) }
-  else if (c.op === 'send') {
-    if (isRoomChat(c.id)) await roomSend(c.id, c.text, c.replySeq)
-    else { const r = await core.send(c.id, c.text, { voice: c.voice === true }); if (!r.ok) console.info('[ASN] send failed', r.error) }
-  }
+  else if (c.op === 'send') await unsent.send(c.id, c.text, { voice: c.voice === true, replySeq: c.replySeq })
+  else if (c.op === 'unsent') await unsent.act(c.id, c.n, c.key)
   else if (c.op === 'group-menu') await openGroupMenu(c.id, c.what)
   else if (c.op === 'group-decide') await decideCard(c.id, c.cardId, c.approve === true)
   else if (c.op === 'group-card-submit') await submitCard(c.id, c.reqId, c.submit === true)
@@ -368,18 +361,15 @@ core.hub.on('asn:cmd', async c => {
   else if (c.op === 'nudge') { if (!isRoomChat(c.id)) await core.nudge(c.id) }
   else if (c.op === 'bar-record') addBarRecord({ friendId: c.id, text: c.text, rid: c.rid, look: c.look })
   else if (c.op === 'op-going') { opShare.hear(c.going); sync() }
-  else if (c.op === 'forget') core.forgetFriend({ id: c.id })
+  else if (c.op === 'forget') { core.forgetFriend({ id: c.id }); unsent.clear(c.id) }
   else if (c.op === 'attach') { const sent = leftFiles.arrived(c.id, c.left); await sendAttachTo(c.id, c.photo, c.caption, r => { if (c.token) emit('asn:attach-done', { id: c.id, token: c.token, ...r }) }); void sent() }
   else if (c.op === 'viewed-stop') { if (typeof c.id === 'string' && c.id) await stopBeingViewed(c.id) }
   else if (c.op === 'open-chat') { if (typeof c.id === 'string' && core.friends.has(c.id)) await openChat(c.id) }
   else if (c.op === 'older') { const r = await loadOlder(c.id, Number.isInteger(c.toSeq) ? { toSeq: c.toSeq } : c.trim === true ? { trim: true } : undefined); emit('asn:older', { id: c.id, toSeq: c.toSeq, ...r }) }
 })
 await core.hub.ready()
-const sendTo = async (id, text, opts) => { const r = await core.send(id, text, opts); if (!r.ok) console.info('[ASN] send failed', r.error) }
-export const sendMsg = async (id, text, opts) => {
-  if (isRoomChat(id)) { await roomSend(id, text, opts?.replySeq); return }
-  await sendTo(id, text, opts)
-}
+export const sendMsg = async (id, text, opts) => { await unsent.send(id, text, opts) }
+export const actUnsent = (id, n, key) => unsent.act(id, n, key)
 export const nudgeTo = id => (isRoomChat(id) ? undefined : core.nudge(id))
 export const addBarRecord = e => {
   if (isRoomChat(e?.friendId)) return false

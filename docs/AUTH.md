@@ -221,12 +221,13 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
   - 失效時網頁節點一併撤銷，常駐層開著時也關掉它的連線（見 [BACKEND.md](BACKEND.md) 的「常駐層：推下行與撤銷連線」）。取代、閒置、單一登出各留一筆 `account_events`（`web_logout`，detail 記原因 replaced／idle／max_age／one、筆數與節點）；登出全部照舊記 `web_logout_all`，只記筆數。
 - 網頁的 PIN（#7891）：登入網頁版之後要有一組 6 位數字的 PIN 才能用。Edge 設定 `ASN_WEB_PIN=1` 才打開，見 [BACKEND.md](BACKEND.md)；沒打開時跟原本一樣，下面的動作回 403 `web_forbidden`（設備頁那個回 400）。
   - 每筆登入一開始都是鎖著的（`relay.web_sessions.opened_at` 是空的）。鎖著時除了 `web_pin_set`、`web_pin_open`、`web_lock`、`web_logout`，其他動作一律回 403 `web_pin`，本文的 `pin` 說要做什麼：`create`（這個帳號還沒有 PIN，要建立）、`enter`（要輸入）、`wait`（錯太多次，`seconds` 秒後再試）。打開前就登入的網頁，下一個請求也一樣要先建立。
-  - `web_pin_set`（本文 `{ pin, old? }`）：第一次建立不用 `old`；已經有 PIN 要帶對的 `old` 才能改，改完其他網頁都鎖住。六位全一樣或照順序的回 400 `pin_weak`。`web_pin_open`（本文 `{ pin }`）：輸入對了，這筆登入就能用。`web_lock`：把這筆登入鎖住，不登出，常駐層的連線一起關掉，回 `pin`（同上三種）；不用 PIN 的帳號沒有這個欄位。
+  - `web_pin_set`（本文 `{ pin, old? }`，忘記時改帶 `forgot: true`，見下）：第一次建立不用 `old`；已經有 PIN 要帶對的 `old` 才能改，改完其他網頁都鎖住。六位全一樣或照順序的回 400 `pin_weak`。`web_pin_open`（本文 `{ pin }`）：輸入對了，這筆登入就能用。`web_lock`：把這筆登入鎖住，不登出，常駐層的連線一起關掉，回 `pin`（同上三種）；不用 PIN 的帳號沒有這個欄位。
   - 錯了回 403 `pin_wrong`，`left` 是還剩幾次；連錯 5 次（`relay.web_pin_tries()`）要等 15 分鐘（`relay.web_pin_wait()`），回 429 `pin_wait`。次數照帳號算，換瀏覽器或重新登入都不會重算。
   - 有 PIN 的帳號，閒置只鎖住、不登出；總時長 14 天照舊要重新登入，登入後再輸入 PIN。網頁登入滿 10 個時，先收掉閒置的。
   - 從 LINE 進來的帳號（`relay.line_identities` 裡有的）不用 PIN，也不能設：`web_pin_set`、`device_web_pin_set` 回 409 `pin_free`；閒置照原本的規則登出。先設了 PIN 才連上 LINE 的帳號也一樣。
   - 把 `ASN_WEB_PIN` 拿掉以後，閒置的網頁下一次用到就登出，跟原本一樣；但設過 PIN 又沒再打開的那幾筆，設備頁與排程清理要到總時長 14 天才算登出。要馬上照舊就清空 `relay.web_pins`。
-  - 忘記 PIN：到手機或電腦的設備頁設一組新的（`device_web_pin_set`，本文 `{ pin }`，跟其他設備頁動作同一條路線），設完所有網頁都鎖住，用新的 PIN 打開。`device_web_sessions` 與 `web_sessions_list` 帶 `pin: true` 表示後台有打開。
+  - 忘記 PIN（網頁自己重設）：PIN 畫面按「忘記 PIN」會登出這個瀏覽器，重新登入後直接設新的（`web_pin_set` 帶 `{ pin, forgot: true }`）。只收 10 分鐘內（`relay.web_pin_fresh()`）才登入、而且還沒打開過的那一筆（`relay.web_sessions.opened_before` 是否），不然回 409 `pin_stale`，要再登入一次。設完錯誤次數重算，其他網頁都鎖住，並發一則通知給本人的其他設備，`account_events` 記 `web_pin_reset`。要先套 migration `20261225320000_web_pin_forgot.sql` 再部署 Edge。
+  - 忘記 PIN（用設備重設）：到手機或電腦的設備頁設一組新的（`device_web_pin_set`，本文 `{ pin }`，跟其他設備頁動作同一條路線），設完所有網頁都鎖住，用新的 PIN 打開。`device_web_sessions` 與 `web_sessions_list` 帶 `pin: true` 表示後台有打開。
   - 後台只存雜湊（`_shared/web_pin.ts` 的 `pinHash`），不存、不記 PIN。
 - 電腦與手機的設備頁（一般路線：節點金鑰加本人簽章 `x-asn-user`）：`device_web_sessions`（清單）、`device_web_logout`（本文 `{ node }`，登出一筆）、`device_web_logout_all`（登出全部，不看本文）。後台函式 `asn_relay_device_web_logout(使用者, 送請求的節點, 節點, 是否全部)`：登出一筆要給節點、是否全部為否；登出全部不給節點、是否全部為是，兩者對不上回 bad_request，不會把登出一筆當成登出全部。送請求的節點必須是本人的、不是網頁節點，不然回 403 `not_owner`；網頁打設備頁的動作一律 403，網頁的憑證拿來當一般路線的簽章也一律 403。
 - 這筆網頁登入還有效嗎：`asn_relay_web_session_valid(session_id)`（沒登出、網頁節點沒撤銷、沒閒置才算有效），常駐連線往下送信時（`asn_relay_link_take`）用它挑還有效的網頁登入，失效的不送（丁版不做手機允許）。它只看 session_id，不看是誰的；呼叫端要自己確認這筆登入屬於那個使用者。
