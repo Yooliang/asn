@@ -97,7 +97,7 @@ export const AsnDeviceDetail = {
       <asn-device-tabs :pane="current" :auth="authShown" :usage="usageTab" @pick="pick"><slot name="tabs"></slot></asn-device-tabs>
       <slot name="tasks"></slot>
       <slot name="usage" v-if="current === 'usage'"></slot>
-      <asn-device-auth v-if="current === 'auth'" :dev="dev"><template #auth-row="p"><slot name="auth-row" v-bind="p"></slot></template><template #auth-new="p"><slot name="auth-new" v-bind="p"></slot></template></asn-device-auth>
+      <asn-device-auth v-if="current === 'auth'" :dev="dev"><template #auth-side="p"><slot name="auth-side" v-bind="p"></slot></template><template #auth-row="p"><slot name="auth-row" v-bind="p"></slot></template><template #auth-new="p"><slot name="auth-new" v-bind="p"></slot></template></asn-device-auth>
       <div class="dv-cards" v-else-if="current === 'info'">
         <div class="set-card">
           <h3 class="set-h">{{ IDENTITY_TEXT.title }}</h3>
@@ -139,7 +139,7 @@ export const AsnDeviceDetail = {
       <asn-device-tabs v-if="authShown || extraTabs || usageTab" :pane="current" :auth="authShown" :usage="usageTab" @pick="pick"><slot name="tabs"></slot></asn-device-tabs>
       <slot name="tasks"></slot>
       <slot name="usage" v-if="current === 'usage'"></slot>
-      <asn-device-auth v-if="current === 'auth'" :dev="dev"><template #auth-row="p"><slot name="auth-row" v-bind="p"></slot></template><template #auth-new="p"><slot name="auth-new" v-bind="p"></slot></template></asn-device-auth>
+      <asn-device-auth v-if="current === 'auth'" :dev="dev"><template #auth-side="p"><slot name="auth-side" v-bind="p"></slot></template><template #auth-row="p"><slot name="auth-row" v-bind="p"></slot></template><template #auth-new="p"><slot name="auth-new" v-bind="p"></slot></template></asn-device-auth>
       <div class="m-dv-info" v-else-if="current === 'info'">
         <asn-status kind="fail" v-if="renameFail && !renaming" :text="renameFail"></asn-status>
         <device-identity :identity="dev.identity" :mark="{ platform: dev.platform, cloud: dev.cloud, kind: dev.kindLabel || dev.kind }" :first-seen-ms="!dev.self && known ? known.firstSeenMs : 0" :note="dev.reportNote ? dev.reportNote.text : ''" :kind="dev.reportNote ? dev.reportNote.kind : 'ok'"></device-identity>
