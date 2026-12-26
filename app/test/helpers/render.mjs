@@ -52,7 +52,7 @@ const uninstall = (e) => {
     if (d) Object.defineProperty(globalThis, k, d)
     else delete globalThis[k]
   }
-  e.win.document.body.innerHTML = ''   // window 本身留著給下一次掛載用（行程結束時一起消失）
+  e.win.document.body.innerHTML = ''
 }
 
 const emitNames = (C) => (Array.isArray(C.emits) ? C.emits : C.emits && typeof C.emits === 'object' ? Object.keys(C.emits) : [])
