@@ -9,9 +9,11 @@ const FILE_OPTS: crate::settings::atomic::Opts = crate::settings::atomic::STATE;
 struct Row {
     slot: String,
     hash: String,
-    id: String,
+    id: Option<String>,
     sends: u32,
     quiet: bool,
+    #[serde(default)]
+    quiet_refused: bool,
     until: u64,
     needs_key: bool,
 }
@@ -27,8 +29,12 @@ fn read(file: &Path) -> Vec<Row> {
 
 fn rows(tracker: &Tracker) -> Vec<Row> {
     let row = |(slot, t): (&String, &Track)| {
-        let id = t.id.clone()?;
-        Some(Row { slot: slot.clone(), hash: t.hash.clone(), needs_key: tracker.login_keys.has(&id), id, sends: t.sends, quiet: t.quiet, until: t.next_try_ms })
+        let id = t.id.clone();
+        if id.is_none() && !t.quiet_refused {
+            return None;
+        }
+        let needs_key = id.as_deref().is_some_and(|id| tracker.login_keys.has(id));
+        Some(Row { slot: slot.clone(), hash: t.hash.clone(), needs_key, id, sends: t.sends, quiet: t.quiet, quiet_refused: t.quiet_refused, until: t.next_try_ms })
     };
     let mut out: Vec<Row> = tracker.tracks.iter().filter_map(row).collect();
     out.sort_by(|a, b| a.slot.cmp(&b.slot));
@@ -42,9 +48,9 @@ impl Kept {
         let mut tracker = Tracker::default();
         for r in &saved {
             if r.needs_key {
-                tracker.withdraw.push(r.id.clone());
+                tracker.withdraw.extend(r.id.clone());
             } else {
-                let t = Track { id: Some(r.id.clone()), sends: r.sends, quiet: r.quiet, next_try_ms: r.until, restored: true, ..Track::new(&r.hash) };
+                let t = Track { id: r.id.clone(), sends: r.sends, quiet: r.quiet, quiet_refused: r.quiet_refused, next_try_ms: r.until, restored: true, ..Track::new(&r.hash) };
                 tracker.tracks.insert(r.slot.clone(), t);
             }
         }
@@ -67,7 +73,7 @@ impl Kept {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::perm_remote::{Action, ABSENT_GRACE, REQ_TTL_MS, RESTORE_GRACE};
+    use crate::perm_remote::{Action, ABSENT_GRACE, MAX_SENDS, REQ_TTL_MS, RESTORE_GRACE};
 
     const NOW: u64 = 1_000_000;
 
@@ -122,9 +128,32 @@ mod tests {
     }
 
     #[test]
+    fn 後台不認得不推播的_重開幾次都不再推播() {
+        let d = tempfile::tempdir().unwrap();
+        let o = asked(d.path());
+        let (mut kept, mut t) = Kept::load(d.path());
+        t.plan(&o, NOW);
+        t.created_quiet("甲", "q", NOW, false);
+        kept.save(&t);
+        for k in 1..4 {
+            let (mut kept, mut t) = Kept::load(d.path());
+            assert_eq!(t.plan(&o, NOW + REQ_TTL_MS * k), vec![], "第 {k} 次重開");
+            assert!(!t.has_active(), "過期的不再去領");
+            kept.save(&t);
+            assert_eq!(read(&d.path().join(FILE))[0].sends, MAX_SENDS);
+        }
+        let (mut kept, mut t) = Kept::load(d.path());
+        for i in 0..RESTORE_GRACE {
+            assert_eq!(t.plan(&[], NOW + REQ_TTL_MS * 4 + u64::from(i) * 3000), vec![], "框不在了，沒有東西要撤回");
+        }
+        kept.save(&t);
+        assert_eq!(read(&d.path().join(FILE)), vec![], "框結束了就不留");
+    }
+
+    #[test]
     fn 要用鑰匙解回答的_重開後作廢一次() {
         let d = tempfile::tempdir().unwrap();
-        let row = Row { slot: "甲".into(), hash: "h1".into(), id: "r1".into(), sends: 1, quiet: false, until: NOW, needs_key: true };
+        let row = Row { slot: "甲".into(), hash: "h1".into(), id: Some("r1".into()), sends: 1, quiet: false, quiet_refused: false, until: NOW, needs_key: true };
         std::fs::write(d.path().join(FILE), serde_json::to_string(&[row]).unwrap()).unwrap();
         let (_, mut t) = Kept::load(d.path());
         assert!(!t.has_active());
