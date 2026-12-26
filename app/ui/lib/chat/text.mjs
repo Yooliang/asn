@@ -11,38 +11,43 @@ export const EMO = [
 const emoMap = Object.fromEntries(EMO.map(([k, v]) => [k.toLowerCase(), v]))
 const emoRe = new RegExp(EMO.map(([k]) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'gi')
 
+const isAscii = c => /[A-Za-z0-9_]/.test(c ?? '')
+export const keepsLetters = (s, ai = false) => ai || [...String(s ?? '').matchAll(/\([A-Za-z0-9]\)/g)].some(m => !isAscii(m.input[m.index - 1]) && !emoMap[m[0].toLowerCase()])
+const isNumbered = (before, code, after) => /\d/.test(code) && (before === '第' || /[月日號項條點章節頁期款次個]/.test(after ?? ''))
+const opensNote = after => /^(?:[^\s():;']|[:;'](?!\)))(?:[^()\n:;']|[:;'](?!\))){0,79}\)/.test(after)
+export function mapFaces(s, face, { ai = false, asIs = keepsLetters(s, ai) } = {}) {
+  return s.replace(emoRe, (m, off) => {
+    const before = s[off - 1], after = s[off + m.length]
+    if (m[0] === '(') return isAscii(before) || (asIs && isAscii(m[1])) || isNumbered(before, m[1], after) ? m : face(m, emoMap[m.toLowerCase()])
+    if (m === ':(' && opensNote(s.slice(off + 2, off + 84))) return m
+    if (m === ':$' && /^[ \u3000]?\d/.test(s.slice(off + 2, off + 4))) return m
+    if (m === ':@' && /[\p{L}\p{N}_]/u.test(after ?? '')) return m
+    return m !== ':)' && m !== ';)' && isAscii(after) && (ai || /\S/.test(before ?? ' ')) ? m : face(m, emoMap[m.toLowerCase()])
+  })
+}
+
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 
-// 跳脫後把表情代碼換成圖示；輸出可安全給 v-html
-export function emo(s = '') {
-  s = String(s ?? '')
-  let out = '', last = 0
-  s.replace(emoRe, (m, off) => {
-    out += esc(s.slice(last, off)) + `<span class="emo" title="${esc(m)}">${emoMap[m.toLowerCase()]}</span>`
-    last = off + m.length
-    return m
-  })
-  return out + esc(s.slice(last))
+export const fromAi = m => m?.k === 'them' && m.kind !== 'human'
+
+export function emo(s = '', opts) {
+  const marks = []
+  const text = mapFaces(String(s ?? '').replace(/\uE000/g, ''), (m, icon) => { marks.push(`<span class="emo" title="${esc(m)}">${icon}</span>`); return '\uE000' }, opts)
+  return esc(text).replace(/\uE000/g, () => marks.shift())
 }
-export const plain = (s = '') => String(s ?? '').replace(emoRe, m => emoMap[m.toLowerCase()])
+export const plain = (s = '', opts) => mapFaces(String(s ?? ''), (_, icon) => icon, opts)
 export const initial = s => (plain(s).match(/\p{Script=Han}|\p{L}|\p{N}/u) || ['?'])[0]
-/** 換行與連續空白壓成一個空格、去頭尾：狀態列與終端查看條共用這一份（#2785）。要截斷字數的版本另有（手機聊天室列），不是同一個函式 */
 export const oneLine = s => String(s ?? '').replace(/\s+/g, ' ').trim()
 
 const pad = n => String(n).padStart(2, '0')
 export const fmt = t => { const d = new Date(t); return `${d.getHours()}:${pad(d.getMinutes())}` }
 export const fmtDate = t => { const d = new Date(t); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${fmt(t)}` }
 
-// 震動：寄出的內文兩行——第一行「（<視窗名> 傳送了一個震動）」，第二行 NUDGE_HINT 請收到的 AI 回一個震動
-// （expects_reply:false，不計時；內文由 Rust 端 relay.rs 用視窗名組成，第二行與 NUDGE_HINT 同一句）。
-// 收信端認：第一行是這句就算震動；後面是空的或 NUDGE_HINT＝純震動，後面還有文字＝震動加一則文字訊息（AI 回震動時順便報告，stripNudge 只留文字）；
-// 舊版 ASN 寄的 [震動] 內文含它就算。一般訊息中間提到這句話（不在第一行）不算。
-export const NUDGE_TAG = '[震動]'   // 舊格式，只用於辨識
+export const NUDGE_TAG = '[震動]'
 export const NUDGE_HINT = '對方在呼叫你：先回一個震動（寄一封內文只有「（你的名字 傳送了一個震動）」的信）。再想一下有沒有需要向對方報告的事——目前進度、卡住的地方、等對方決定的事；有的話另外寄一封簡短的信，沒有就只回震動。'
-const LEGACY_NUDGE_HINT = '想回應的話，就回一個震動：寄一封內文只有「（你的名字 傳送了一個震動）」的信，不用另外回信。'   // 舊版 ASN 寄的提示，收信端仍要認得
+const LEGACY_NUDGE_HINT = '想回應的話，就回一個震動：寄一封內文只有「（你的名字 傳送了一個震動）」的信，不用另外回信。'
 export const nudgeBody = name => `（${String(name ?? '').trim()} 傳送了一個震動）\n${NUDGE_HINT}`
-const NUDGE_RE = /^（[^（）\r\n]{1,80} 傳送了一個震動）$/
-// 拆開新格式：第一行是震動句才算；後面是空的或提示＝純震動（rest 為空），後面還有實質文字＝震動＋一段話（AI 回震動時順便報告）
+const NUDGE_RE = /^（(?=.{1,80} 傳送了一個震動）$)(?:[^（）\r\n]|（[^（）\r\n]*）)+ 傳送了一個震動）$/
 const splitNewNudge = body => {
   const [first = '', ...rest] = String(body ?? '').trim().split(/\r?\n/)
   if (!NUDGE_RE.test(first.trim())) return null

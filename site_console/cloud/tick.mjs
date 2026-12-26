@@ -53,9 +53,9 @@ export function createTick({ id, db, fetch, readPem, now, sleep, log }) {
   };
   const config = {
     async read() {
-      const [board, mode] = await Promise.all([db.get(AT.board), db.get(AT.pack)]);
+      const [board, mode, releaser] = await Promise.all([db.get(AT.board), db.get(AT.pack), db.get(AT.releaser)]);
       if (mode === null || !['on', 'test'].includes(board)) return null;
-      return JSON.stringify({ mode: board === 'test' && mode === 'on' ? 'plan' : mode });
+      return JSON.stringify({ mode: board === 'test' && mode === 'on' ? 'plan' : mode, releaser });
     },
   };
 
@@ -83,7 +83,7 @@ export function createTick({ id, db, fetch, readPem, now, sleep, log }) {
       },
       log,
     });
-    return { app: app.id, meter, github, packer, collector: createCollector({ github, meter, readMilestone, readRelease: createRelease({ github, log }), packer, log, conflicts: memo?.conflicts }) };
+    return { app: app.id, meter, github, packer, collector: createCollector({ github, meter, readMilestone, readRelease: createRelease({ github, log }), packer, log, conflicts: memo?.conflicts, ownMachines: memo?.ownMachines }) };
   }
 
 
@@ -115,7 +115,7 @@ export function createTick({ id, db, fetch, readPem, now, sleep, log }) {
   }
 
   async function remember(memo, patch) {
-    const kept = core ? { conflicts: core.collector.conflicts(), ...core.meter.memo() } : {};
+    const kept = core ? { conflicts: core.collector.conflicts(), ownMachines: core.collector.ownMachines(), ...core.meter.memo() } : {};
     await save(AT.memo, JSON.stringify({ ...(memo ?? {}), ...kept, ...patch, id }));
   }
 

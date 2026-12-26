@@ -7,6 +7,8 @@ mod docs;
 pub mod migrate;
 mod raw;
 #[cfg(desktop)]
+pub mod screen_fit;
+#[cfg(desktop)]
 pub mod ui_scale;
 
 pub use docs::NamesDoc;

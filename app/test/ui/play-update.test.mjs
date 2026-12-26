@@ -1,7 +1,6 @@
-// 手機（Play 安裝）新版提示（#1437）：Play 上最新的版本比自己新才亮；只算標了 Play 的版本。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { PLAY_WEB_URL, latestPlayVersion, openPlayStore, playUpdateVersion, playUpdateView } from '../../ui/lib/update/play-update.mjs'
+import { PLAY_CHECKING_TEXT, PLAY_UNKNOWN_TEXT, PLAY_WEB_URL, latestPlayVersion, openPlayStore, playUpdateSummary, playUpdateVersion, playUpdateView } from '../../ui/lib/update/play-update.mjs'
 import { sortReleases } from '../../ui/lib/update/releases.mjs'
 import { tabDot } from '../../ui/lib/mobile/mobile.mjs'
 
@@ -36,7 +35,7 @@ test('讀不到、空、platforms 為 null／缺欄／全不含 Play：沒新版
   for (const rel of [undefined, null, { phase: 'error', entries: [], text: 'x' }, { phase: 'loading' }, ok([]), ok(null),
     ok([{ version: '0.2.18', platforms: null }, { version: '0.2.17' }, { version: '0.2.16', platforms: '官網' }, { version: '0.2.15', platforms: ['官網'] }])]) {
     assert.equal(playUpdateVersion(rel, '0.2.1'), '')
-    assert.deepEqual(playUpdateView(rel, '0.2.1'), { kind: 'unknown' })
+    assert.deepEqual(playUpdateView(rel, '0.2.1'), { kind: rel?.phase === 'loading' ? 'checking' : 'unknown' })
   }
   assert.equal(playUpdateVersion(ok(rows), '壞版本'), '')
 })
@@ -56,14 +55,22 @@ test('開 Play：直接開 https 網址；失敗回 false', async () => {
   assert.deepEqual(seen, ['https://play.google.com/store/apps/details?id=tw.yooliang.asn'])
   assert.equal(await openPlayStore(async () => { throw new Error('no') }), false)
 })
-test('設定列表「更新」列摘要：跟更新頁同一個判斷（有新版／已是最新／讀不到維持原句）', async () => {
+test('設定列表「更新」列摘要：跟更新頁同一個判斷（有新版／已是最新／讀不到就照實說）', async () => {
   const { mobileSettingRows } = await import('../../ui/lib/mobile/mobile-settings.mjs')
   const { catSummary } = await import('../../ui/lib/settings/settings-cats.mjs')
   const row = st => mobileSettingRows(st).find(r => r.key === 'update').summary
   const s = playView => row({ playView })
   assert.equal(s(playUpdateView(ok(rows), '0.2.10')), '有新版本 0.2.14')
   assert.equal(s(playUpdateView(ok(rows), '0.2.14')), '已是最新版本')
-  assert.equal(s({ kind: 'unknown' }), '這個版本不提供自動檢查')
-  assert.equal(s(undefined), '這個版本不提供自動檢查')
+  assert.equal(s({ kind: 'unknown' }), '暫時查不到有沒有新版')
+  assert.equal(s(undefined), '暫時查不到有沒有新版')
   assert.equal(catSummary('update', { updateText: '有新版本 0.2.14' }, { mobile: true }), '有新版本 0.2.14', '三句由呼叫端傳進共用的 catSummary')
+})
+
+test('版本紀錄還在讀的時候說「正在看」，讀不到才說查不到；不再說這個版本不提供', () => {
+  const at = phase => playUpdateSummary(playUpdateView({ phase, entries: [] }, '0.2.10'))
+  assert.equal(at('loading'), PLAY_CHECKING_TEXT)
+  assert.equal(at('error'), PLAY_UNKNOWN_TEXT)
+  assert.equal(at('ok'), PLAY_UNKNOWN_TEXT)
+  for (const p of ['idle', 'loading', 'error', 'ok']) assert.doesNotMatch(at(p), /不提供/)
 })

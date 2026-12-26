@@ -13,7 +13,7 @@ export const posix = p => p.split(path.sep).join('/')
 export const scopeStepRun = job => stepsOf(job).find(st => st.id === 's').run
 export const scopeReads = job => stepsOf(job).find(st => /^actions\/checkout@/.test(st.uses ?? ''))['with']['sparse-checkout'].trim().split('\n').map(l => l.trim())
 
-export const runScopeStep = (job, event, files, fail = false, checkedOut = true, nodeOutput = null) => {
+export const runScopeStep = (job, event, files, fail = false, checkedOut = true, nodeOutput = null, env = {}) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scope-'))
   const out = path.join(dir, 'out')
   const fake = 'gh() { if [ -n "${FAKE_FAIL:-}" ]; then return 1; fi; printf \'%s\' "${FAKE_FILES:-}"; }\n'
@@ -30,7 +30,7 @@ export const runScopeStep = (job, event, files, fail = false, checkedOut = true,
       fs.writeFileSync(path.join(bin, 'node'), '#!/bin/sh\nprintf \'%s\' "${FAKE_NODE:-}"\n', { mode: 0o755 })
       pathEnv = `${posix(bin)}${path.delimiter}${pathEnv}`
     }
-    const r = spawnSync(BASH, ['-c', fake + scopeStepRun(job)], { cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: pathEnv, EVENT: event, PR: '1', MERGE_SHA: 'c'.repeat(40), GITHUB_REPOSITORY: 'o/r', GH_TOKEN: 'x', GITHUB_OUTPUT: posix(out), GITHUB_STEP_SUMMARY: posix(path.join(dir, 'sum')), FAKE_FILES: files.join('\n'), FAKE_FAIL: fail ? '1' : '', FAKE_NODE: nodeOutput ?? '' } })
+    const r = spawnSync(BASH, ['-c', fake + scopeStepRun(job)], { cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: pathEnv, EVENT: event, PR: '1', MERGE_SHA: 'c'.repeat(40), GITHUB_REPOSITORY: 'o/r', GH_TOKEN: 'x', HEAD_REF: 'oyster/x', GITHUB_OUTPUT: posix(out), GITHUB_STEP_SUMMARY: posix(path.join(dir, 'sum')), FAKE_FILES: files.join('\n'), FAKE_FAIL: fail ? '1' : '', FAKE_NODE: nodeOutput ?? '', ...env } })
     if (r.status !== 0) throw new Error(`scope 結束碼 ${r.status}：${r.stderr}`)
     const got = Object.fromEntries(fs.readFileSync(out, 'utf8').split('\n').filter(Boolean).map(l => l.split('=')))
     return { got, extra: fs.readdirSync(dir).filter(f => f !== 'out' && f !== 'sum' && f !== 'bin' && !reads.some(d => d.split('/')[0] === f)), log: r.stdout }

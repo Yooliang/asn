@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { makeSquashJs } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, lexJs, stripLineComments } from '../helpers/js-import-guard-2105.mjs'
+import { bannedLineOf, bannedNamesOf } from '../helpers/banned-names-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -47,16 +48,16 @@ test('#5657 radius squashJs 已遷兩支守門走共用工廠、本地判定不�
     assert.ok(importLine.match(/\{([^}]+)\}/)[1].split(',').map(s => s.trim()).includes('makeSquashJs'), name + ' 匯入清單要有裸名 makeSquashJs、不准別名頂替')
     const maskedLines = splitLines(lexJs(source).masked)
     assert.ok(maskedLines.some(line => /^import \{[^}]*\bmakeSquashJs\b[^}]*\} from /.test(line)), name + ' 匯入要是真語句、不是註解或字串裡的同形行')
-    assert.ok(maskedLines.some(line => line.startsWith('const BANNED_NAMES =')), name + ' BANNED_NAMES 要是真宣告、不是註解或字串裡的同形行')
-    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
-    assert.ok(bannedLine && bannedLine.includes("'makeSquashJs'"), name + ' 的 BANNED_NAMES 那行要釘住 makeSquashJs')
+    assert.ok(bannedLineOf(source) >= 0, name + ' BANNED_NAMES 要是真宣告、不是註解或字串裡的同形行')
+    const bannedIndex = bannedLineOf(source), banned = bannedNamesOf(source) ?? []
+    assert.ok(banned.includes('makeSquashJs'), name + ' 的 BANNED_NAMES 那行要釘住 makeSquashJs')
     assert.equal(lines.filter(line => line === expected[name]).length, 1, name + ' squashJs 恰一行走共用工廠：' + expected[name])
     const rest = lines.filter(line => line !== importLine && line !== expected[name]).join('\n')
     const bound = boundNames(lexJs(rest).tokens)
     assert.ok(!bound.has('makeSquashJs'), name + ' 不得在匯入行與工廠行之外綁定 makeSquashJs')
     assert.ok(!bound.has('squashJs'), name + ' 不得在工廠行之外再綁定 squashJs')
     assert.ok(!/\bglobalThis\s*\.\s*(?:squashJs|makeSquashJs)\b/.test(lexJs(source).masked), name + ' 不得用 globalThis 把 squashJs／makeSquashJs 綁回來')
-    const used = lines.filter(line => line !== importLine && line !== bannedLine && line !== expected[name]).join('\n')
+    const used = lines.filter((line, index) => line !== importLine && index !== bannedIndex && line !== expected[name]).join('\n')
     assert.ok(/\bsquashJs\s*\(/.test(lexJs(used).masked), name + ' 要實際呼叫裸名 squashJs、不是只建不用')
   }
 })

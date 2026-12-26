@@ -60,9 +60,6 @@
     "src/bridge/partner_ops.rs": {
       "by": 1
     },
-    "src/bridge/rooms.rs": {
-      "room_text": 1
-    },
     "src/bridge/roster.rs": {
       "context_pct": 1,
       "read_local": 1
@@ -257,17 +254,11 @@
     "src/vendors/claude/claude_accounts/switching.rs": {
       "switch_to": 1
     },
-    "src/vendors/claude/claude_login.rs": {
-      "start": 1
-    },
     "src/vendors/gemini/gemini_quota.rs": {
       "hook": 1
     },
     "src/vendors/gemini/gemini_session.rs": {
       "prepare_with": 1
-    },
-    "src/view/term_remote.rs": {
-      "options": 1
     },
     "src/view/view_d.rs": {
       "END_EVENT": 1,

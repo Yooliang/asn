@@ -9,7 +9,7 @@ import { UNREAD_GROUP_KEY, UNREAD_GROUP_LABEL } from './recent.mjs'
 import { ROOM_GROUP_KEY, ROOM_GROUP_LABEL } from '../mobile/mobile-rooms.mjs'
 import { DEVICE_TAB_MAX, ENGINE_GROUP_KEYS, deviceTabs, displayVendorKey, engineKey, engineLabel, engineRank, groupInDevice, shortOf } from './tabs.mjs'
 
-export const DIMS = [{ key: 'status', label: '活躍度' }, { key: 'engine', label: '廠商' }, { key: 'device', label: '設備' }]
+export const DIMS = [{ key: 'status', label: '狀態' }, { key: 'engine', label: '廠商' }, { key: 'device', label: '設備' }]
 export const DEFAULT_DIMS = { tabDim: 'device', groupDim: 'status' }
 export const NO_DIM = 'none'
 export const NARROW_GROUP_DIM = 'device'
@@ -49,8 +49,9 @@ export function loadDims(saved) {
   if (s.tabDim || s.groupDim) return normalizeDims(s)
   return normalizeDims({ tabDim: 'device', groupDim: s.groupMode === 'engine' ? 'engine' : 'status' })
 }
+const steppedAside = cur => cur?.groupPicked !== true && cur?.tabDim === DEFAULT_DIMS.groupDim && cur?.groupDim === groupOptions(cur.tabDim)[0].key
 export const withTabDim = (cur, tabDim, skin) => {
-  const next = normalizeDims({ ...cur, tabDim, skin, groupPicked: false })
+  const next = normalizeDims({ ...cur, ...(steppedAside(cur) && { groupDim: DEFAULT_DIMS.groupDim }), tabDim, skin, groupPicked: false })
   return cur?.groupPicked === true ? { ...next, groupPicked: true } : next
 }
 export const ROSTER_KEYS = Object.freeze(['tabDim', 'groupDim', 'sortBy', 'groupOrder'])
