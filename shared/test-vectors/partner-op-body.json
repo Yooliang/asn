@@ -73,7 +73,21 @@
         "node": "n_abc123",
         "partner_id": "p_0123456789abcdef0123",
         "op": "model",
-        "model": "a/b"
+        "model": "openrouter[anthropic/claude-sonnet-5]"
+      },
+      "out": {
+        "node": "n_abc123",
+        "partner_id": "p_0123456789abcdef0123",
+        "op": "model",
+        "model": "openrouter[anthropic/claude-sonnet-5]"
+      }
+    },
+    {
+      "in": {
+        "node": "n_abc123",
+        "partner_id": "p_0123456789abcdef0123",
+        "op": "model",
+        "model": "a//b"
       },
       "error": "模型名稱不對"
     },

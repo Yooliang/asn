@@ -41,7 +41,7 @@ Deno.test("parsePartnerOp：只留該動作用得到的欄位；格式不對在�
   assertEquals(parsePartnerOp({ node: "H", name: "小文", op: "rename", new_name: "-rf" }), { error: "bad_name" });
   assertEquals(parsePartnerOp({ node: "H", name: "小文", op: "rename" }), { error: "bad_name" });
   assertEquals(parsePartnerOp({ node: "H", name: "小文", op: "model", model: "opus[1m]" }), { node: "H", name: "小文", op: "model", new_name: null, model: "opus[1m]", note: null });
-  for (const bad of ["", "a b", "a;b", "a'b", "$(x)", "a/b", "x".repeat(61), "--help ", "a\nb"]) {
+  for (const bad of ["", "a b", "a;b", "a'b", "$(x)", "a//b", "x".repeat(101), "--help ", "a\nb"]) {
     assertEquals(parsePartnerOp({ node: "H", name: "小文", op: "model", model: bad }), { error: "bad_model" }, bad);
   }
   assertEquals(parsePartnerOp({ node: "H", name: "小文", op: "model" }), { error: "bad_model" });
