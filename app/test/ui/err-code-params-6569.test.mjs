@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { onboardErrorText, plainMessage, splitCode, stripCode } from '../../ui/lib/notice/plain-errors.mjs'
+import { NET_TEXT, onboardErrorText, plainMessage, splitCode, stripCode } from '../../ui/lib/notice/plain-errors.mjs'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const V = JSON.parse(readFileSync(join(ROOT, 'shared/test-vectors/err-code.json'), 'utf8'))
@@ -43,6 +43,13 @@ test('#6569 invoke 出口照共用案例拆出 code、params 與白話句，log 
       assert.equal(e.message, c.text, c.name)
     }
     assert.ok(logs.some(l => l.includes('[launch:name_taken]{"name":"小明"}')), 'log 保留原文')
+  })
+})
+
+test('#6569 invoke 出口：拆掉代碼與參數之後，連不上的英文原因照樣換成白話句', async () => {
+  await invokeWith(async fail => {
+    const e = await fail('[launch:failed]{"name":"小明"} 開不起來：error sending request for url (x)')
+    assert.deepEqual([e.code, e.params, e.message], ['launch:failed', { name: '小明' }, `開不起來：${NET_TEXT}`])
   })
 })
 
