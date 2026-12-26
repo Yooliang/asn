@@ -9,10 +9,10 @@ pub(super) const ROOM_NOTICE_HEAD: &str = "（收發室）群組訊息 #";
 const ROOM_NOTICE_GAP_MS: u64 = 600_000;
 const WORKER_FAIL_WARN_AT: u32 = 3;
 const WORKER_FAIL_WARN_EVERY: u32 = 10;
-const SPENT: &str = "額度用完了";
+const SPENT: Option<&str> = Some("額度用完了");
 
 pub(super) fn quota_spent(why: &str) -> bool {
-    room_fail_reason(why) == Some(SPENT)
+    room_fail_reason(why) == SPENT
 }
 
 fn unfinished(why: &str) -> Option<&'static str> {
@@ -24,8 +24,8 @@ fn room_fail_reason(why: &str) -> Option<&'static str> {
     let has = |k: &str| why.contains(k) || w.contains(k);
     if has("需要登入") || has("登入失效") {
         Some("需要重新登入")
-    } else if (has(SPENT) && !has(RECEIVED)) || Core::is_payment_error(why) {
-        Some(SPENT)
+    } else if (has("額度用完了") && !has(RECEIVED)) || Core::is_payment_error(why) {
+        SPENT
     } else if has("超過整輪上限") {
         Some("處理超過整輪上限，已中止")
     } else if has("太久沒有動靜") {
@@ -75,7 +75,7 @@ fn room_notice_text(seq: u64, shown: &DisplayName, skipped: u32, timed_out: bool
     if why == ELEVATED_WHY {
         return format!("{ROOM_NOTICE_HEAD}{seq} 轉交給 {name} 沒有成功：{why}{more}");
     }
-    if quota_spent(why) && !reply_blocked && !timed_out {
+    if room_fail_reason(why) == SPENT && !reply_blocked && !timed_out {
         return format!("{ROOM_NOTICE_HEAD}{seq} {name} 的額度用完了（或被限流），這則可能沒做完，先看一下再重新點名。{more}");
     }
     if !reply_blocked && !timed_out {

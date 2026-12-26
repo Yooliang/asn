@@ -3,12 +3,12 @@ use super::*;
 const QUOTA: &str = "@@ERR 429 Too Many Requests: quota exceeded for this account";
 const UNPAID: &str = "@@ERR API Error: 402 Payment Required";
 
-fn said(name: &str) -> String {
-    format!("[收發室] {name} 的額度用完了（或被限流），這封可能沒做完，再寄一次之前先看一下。")
+fn said(who: &str) -> String {
+    format!("[收發室] {who} 的額度用完了（或被限流），這封可能沒做完，再寄一次之前先看一下。")
 }
 
-fn said_room(name: &str) -> String {
-    format!("（收發室）群組訊息 #2 {name} 的額度用完了（或被限流），這則可能沒做完，先看一下再重新點名。")
+fn said_room(who: &str) -> String {
+    format!("（收發室）群組訊息 #2 {who} 的額度用完了（或被限流），這則可能沒做完，先看一下再重新點名。")
 }
 
 async fn told(h: &mut EH, n: u32, to: &str, body: &str) -> String {
@@ -27,14 +27,14 @@ async fn told_room(h: &mut EH, to: &str, body: &str) -> String {
     t
 }
 
-async fn status(h: &mut EH, name: &str) -> String {
+async fn status(h: &mut EH) -> String {
     h.set.refresh_all().await;
     h.core.refresh_roster(now()).await;
-    h.last_roster()["agents"].as_array().unwrap().iter().find(|a| a["name"] == name).unwrap()["status"].as_str().unwrap().to_string()
+    h.last_roster()["agents"][0]["status"].as_str().unwrap().to_string()
 }
 
-async fn acp(name: &str, protocol: &str) -> EH {
-    eh(Some(json!([worker(name, protocol, json!({"roster_engine": name.to_lowercase(), "ask": {"notify": [{"node": "PC1"}]}}))])), &[], "acp", &[]).await
+async fn acp(who: &str, protocol: &str) -> EH {
+    eh(Some(json!([worker(who, protocol, json!({"roster_engine": who.to_lowercase(), "ask": {"notify": [{"node": "PC1"}]}}))])), &[], "acp", &[]).await
 }
 
 async fn codex(turn: &str) -> (EH, Cx, tempfile::TempDir) {
@@ -48,13 +48,13 @@ async fn gemini_grok_額度用完和_402_寄件人都是同一句_名單和通�
     for (name, protocol) in [("Gemini", "agy-stream"), ("Grok", "acp")] {
         let mut h = acp(name, protocol).await;
         assert_eq!(told(&mut h, 1, name, QUOTA).await, said(name));
-        assert_eq!(status(&mut h, name).await, "quota");
+        assert_eq!(status(&mut h).await, "quota");
         let owner = h.notices.lock().unwrap()[0].body.clone();
         assert!(owner.starts_with(&format!("［工作者狀態］{name} 的額度用完了（或被限流），請稍後再試。")), "{owner}");
         assert_eq!(told(&mut h, 2, name, UNPAID).await, said(name));
         let next = told(&mut h, 3, name, "恢復了嗎").await;
         assert!(next.contains("收到：恢復了嗎"), "{next}");
-        assert_eq!(status(&mut h, name).await, "idle");
+        assert_eq!(status(&mut h).await, "idle");
         let other = told(&mut h, 4, name, "@@ERR boom").await;
         assert!(other.starts_with(&format!("[收發室] {name} 收到了，但")) && other.contains("這一輪出錯") && other.contains("boom"), "{other}");
     }
