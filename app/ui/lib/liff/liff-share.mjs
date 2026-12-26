@@ -1,4 +1,5 @@
 import { accountOfToken } from '../web/web-session.mjs'
+import { timeoutSignal } from '../web/timeout-signal.mjs'
 
 export const LIFF_LOGIN_LOCK = 'asn-liff-login'
 export const LIFF_OPEN_LOCK = 'asn-liff-open'
@@ -69,7 +70,7 @@ export function createLiffShare({
       if (!able) return run()
       let entered = false
       try {
-        return await locks.request(LIFF_LOGIN_LOCK, { signal: AbortSignal.timeout(turnMs) }, () => { entered = true; return run() })
+        return await locks.request(LIFF_LOGIN_LOCK, { signal: timeoutSignal(turnMs) }, () => { entered = true; return run() })
       } catch (e) {
         if (entered) throw e
         failed('排不到登入的順序，直接登入', e)
