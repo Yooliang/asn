@@ -349,6 +349,8 @@ export function createGroupApi(invoke) {
     allowOthers: (room, key, allow) => act('group_allow_others', { room, key, allow }),
     confirmDecide: (room, id, approve) => act('group_confirm_decide', { room, id, approve }),
     confirmList: room => act('group_confirm_list', { room }),
+    noteList: room => act('group_note_list', { room }),
+    cardGrant: body => act('group_card_grant', body),
     cardSubmit: (room, id, submit) => act('group_card_submit', { room, id, submit: submit === true }),
   }
 }
