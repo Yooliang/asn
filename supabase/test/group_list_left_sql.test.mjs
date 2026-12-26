@@ -1,4 +1,4 @@
-import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
+import { track, closeAtEnd, fastPGlite, useThenClose } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
@@ -99,12 +99,12 @@ const scenarios = {
 }
 
 test('#4399 實跑：群組清單另帶本人已離開的群組', { skip }, async () => {
-  for (const [name, fn] of Object.entries(scenarios)) await fn(await world()).catch(e => { e.message = `${name}：${e.message}`; throw e })
+  for (const [name, fn] of Object.entries(scenarios)) await useThenClose(await world(), fn).catch(e => { e.message = `${name}：${e.message}`; throw e })
 })
 
 test('#4399 還原驗證：沒套本 migration 時前三條會紅', { skip }, async () => {
   for (const [i, [name, fn]] of Object.entries(scenarios).entries()) {
-    const outcome = await fn(await world(false)).then(() => 'green', () => 'red')
+    const outcome = await useThenClose(await world(false), fn).then(() => 'green', () => 'red')
     assert.equal(outcome, i < 3 ? 'red' : 'green', name)
   }
 })

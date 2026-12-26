@@ -137,7 +137,7 @@ fn name_in_use_by_live_window(env: &Env, name: &str) -> bool {
         read_session(&env.sessions_dir, pid).is_some_and(|s| same_name(&session_name(&s), name) && (env.alive)(pid) && session_is_current(env, pid))
     });
     claude
-        || std::fs::read_dir(env.relay_home.join("pi-windows")).into_iter().flatten().flatten().any(|e| {
+        || std::fs::read_dir(&env.pi_windows).into_iter().flatten().flatten().any(|e| {
             let Some(v) = std::fs::read_to_string(e.path()).ok().and_then(|raw| serde_json::from_str::<Value>(&raw).ok()) else { return false };
             let pi_pid = v.get("pid").and_then(Value::as_u64).and_then(|p| u32::try_from(p).ok());
             v.get("engine").and_then(Value::as_str) == Some("pi")
@@ -167,7 +167,7 @@ pub fn inspect(env: &Env) -> Evidence {
                 ev.via_chain = Some(Caller { pid, name: e.name, partner_id: partner_of(env, pid), is_background: false });
                 break;
             }
-            if let Some(name) = pi_window_name(&env.relay_home.join("pi-windows"), pid) {
+            if let Some(name) = pi_window_name(&env.pi_windows, pid) {
                 ev.chain.push(ChainItem { pid, name: table.get(&pid).map(|x| x.1.clone()).unwrap_or_else(|| "(已結束)".into()), session: Some(name.clone()) });
                 ev.via_chain = Some(Caller { pid, name, partner_id: partner_of(env, pid), is_background: false });
                 break;
@@ -226,12 +226,13 @@ pub fn find_caller(env: &Env, what: &str) -> R<Caller> {
         }
         return Ok(hit);
     }
-    if env.unattended && matches!(what, "寄信" | "查群組" | "請主持人確認") {
+    if env.unattended && matches!(what, "寄信" | "查群組" | "請主持人確認" | "扣受邀者的卡" | "請對方送出執行卡") {
         let name = match env.inbox_name.clone() {
             Some(n) => n,
             None => identity(env, false)?.node,
         };
-        return Ok(Caller { pid: env.self_pid, name, partner_id: None, is_background: false });
+        let partner_id = crate::inbox_mode::own_partner(&crate::inbox_mode::inbox_dir(&env.relay_home));
+        return Ok(Caller { pid: env.self_pid, name, partner_id, is_background: false });
     }
     let why = ev.table_error.map(|e| format!("；讀行程表失敗：{e}")).unwrap_or_default();
     let look = env.prefix("send").unwrap_or_else(|| "asn send".into());
@@ -267,7 +268,9 @@ pub fn identity(env: &Env, need_key: bool) -> R<Ident> {
 
 pub fn backend(e: String) -> Fail {
     if crate::err_code::is_connect_failed(&e) {
-        Fail::new(4, format!("錯誤：{e}"))
+        let writes = e.starts_with("send ") || e.starts_with("room_post ");
+        let unsure = if writes && e.contains(crate::err_code::NOT_BACKEND) { "\n不確定有沒有寄出，重寄前先問對方有沒有收到" } else { "" };
+        Fail::new(4, format!("錯誤：{e}{unsure}"))
     } else {
         Fail::new(4, explain(e))
     }

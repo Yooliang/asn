@@ -5,11 +5,12 @@ import { caps, isPhone } from '../../shells/current-shell.mjs'
 export { caps } from '../../shells/current-shell.mjs'
 import { listTimeText } from '../../lib/chat/line-chat.mjs'
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
+import { guardBlankScreen } from '../../lib/core/blank-guard.mjs'
 import { guardImeKeys } from '../../lib/core/ime-keys.mjs'
 import { createListPaneDrag } from '../../lib/roster/list-pane-drag.mjs'
 import { normalizeSkin } from '../../lib/settings/skin.mjs'
 import { GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB } from '../../lib/mobile/mobile-guides.mjs'
-import { FIXED_TABS, TOP_TABS, TOP_TABS_LINE, groupHeading, groupUnread, adImageSrc, statusNote } from '../../lib/roster/tabs.mjs'
+import { FIXED_TABS, TOP_TABS, TOP_TABS_LINE, groupHeading, groupUnread, adImageSrc, lampSay, statusNote, tabSay } from '../../lib/roster/tabs.mjs'
 import { GUIDES } from '../../lib/settings/guides.mjs'
 import { GuideDoc } from '../../lib/settings/guide-doc.mjs'
 import { buildLogView } from '../../lib/update/changelog.mjs'
@@ -18,6 +19,7 @@ import { SettingsPanel } from '../../lib/settings/settings-panel.mjs'
 import { openUiLog } from '../../lib/settings/view-log.mjs'
 import { isAboutUrl } from '../../lib/update/about-info.mjs'
 import { PANEL_KINDS, isPanelTab, normalizePanelSize, panelTabId, panelTitle } from '../../lib/settings/panels.mjs'
+import { winSizeAt } from '../../lib/core/win-size.mjs'
 import { AsnDialog } from '../../lib/core/dialog.mjs'
 import { toolStatusView } from '../../lib/launch/tool-status.mjs'
 import { installRowView } from '../../lib/launch/tool-install.mjs'
@@ -58,6 +60,8 @@ import { useNarrowSettings } from '../../lib/roster/narrow-settings-view.mjs'
 import { createRemoteCli } from '../../lib/mobile/remote-cli.mjs'
 import { AsnCloudClaim } from '../../parts/cloud-claim.mjs'
 import { AsnLeaveAsk } from '../../parts/leave-ask.mjs'
+import { AsnDropHint } from '../../parts/drop-hint.mjs'
+import { useFileDrop } from './use-file-drop.mjs'
 import { AsnNarrowAsks } from '../../parts/narrow-asks.mjs'
 import { AsnPeerVerify } from '../../parts/known-peers.mjs'
 import { createCloudClaim } from '../../lib/account/cloud-claim.mjs'
@@ -70,7 +74,8 @@ import { notify, pageResult, setForeground } from '../../lib/notice/notify.mjs'
 import { openChatLinkWhenReady } from '../../lib/web/web-chat-link.mjs'
 import { sessionStore } from '../../lib/settings/local-prefs.mjs'
 import { isWeb } from '../../shells/current-shell.mjs'
-import { ASK_KIND, AsnNoticeList } from '../../lib/notice/notice-local.mjs'
+import { WEB_LOCK_TEXT } from '../../lib/settings/web-lock.mjs'
+import { AsnNoticeList } from '../../lib/notice/notice-local.mjs'
 import { reloginBarText } from '../../lib/account/relogin-bar.mjs'
 import { PI_SETUP_TEXT, piSetupError, piSetupView } from '../../lib/launch/pi-setup.mjs'
 import { CONNECT_TEXT, PI_DOC_URL } from '../../lib/launch/connect-tools.mjs'
@@ -82,7 +87,7 @@ import { elevatedBadge } from '../../lib/partner/elevated.mjs'
 import {
   NOTICE_CATS, NOTICE_CAT_ICON, NOTICE_ID, NOTICE_TAB, withoutNoticeTabs
 } from '../../lib/notice/notice.mjs'
-import { termServiceTrustNoticeText } from '../../lib/partner/partner-launch-notify.mjs'
+import { LAUNCH_DEVICES_TEXT } from '../../lib/partner/partner-launch-ui.mjs'
 import { ONBOARD_STORE } from '../../lib/onboard/onboard.mjs'
 import { PinDot } from '../../lib/chat/pin-dot.mjs'
 import { vendorIconSvg } from '../../lib/roster/vendor-icons.mjs'
@@ -104,7 +109,7 @@ import { deviceNameError, deviceNameOf } from '../../lib/device/device-known.mjs
 import { alignDeviceName, syncPendingDeviceName } from '../../lib/device/device-rename.mjs'
 import { progressText, updateNoticeText, updateStatus } from '../../lib/update/update.mjs'
 import {
-  AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL
+  AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL, keepsVoiceCfg
 } from '../../lib/voice/voice-prefs.mjs'
 import { MY_STATUS_OPTIONS } from '../../lib/partner/partner-status.mjs'
 import { createApp, reactive, ref, computed, watch, nextTick } from './boot.mjs'
@@ -113,6 +118,7 @@ import {
   devPrefs, frame, guard, info, installUpdate, isChatPinned, me, meStore,
   notifyPrefs, nowPlaying, releases, reloadReleases, savedMe, showNowPlaying, skin, trayOk, uiScale, upd, updateFeed
 } from './startup-prefs.mjs'
+import { runShots } from './shot-run.mjs'
 import { isHeldStore } from '../../lib/settings/settings-load.mjs'
 import { createPhonePush } from './phone-push.mjs'
 import { createPhoneVibrate } from './phone-vibrate.mjs'
@@ -125,7 +131,7 @@ import {
   asnMap, avOf, avatars,beingViewed, cloudOnline, conn,connWhy, core, dims, dismissNotSaved, dismissReloginBar,
   askLocalNotice, cancelLocalNotice, confirmLocalNotice, dismissLocalNotice, friends, goLogin, hub, linkReplaced, loadOlder, localConfirm, localNotices, logs, noticeD, wideLogs, lookNow, meAv, mineViewApi, nodeNames, openedRooms,
   partnerSync, pollOpenWindows, pushLog, refreshRooms, reloginBar, remoteBtn, deskRemoteInput,
-  requestRemoteUpdate, retryPartnerSync, pendingRows, retryLink, retryRoster, retrySysAlert, roomFriends, roomRows, roomsNote,
+  requestRemoteUpdate, retryPartnerSync, rosterGap, pendingRows, retryLink, retryRoster, retrySysAlert, roomFriends, roomRows, roomsNote,
   narrowBack, narrowFourth, narrowFourthSt, narrowLeave, narrowLeaveSt, narrowSetSt, narrowSheetNav, narrowSheetGate, pushNarrowSheet, launchUnseen, rosterFail, sess, setLaunchGoRoster, setOnSignedIn, sizes, sync, sysAlert, ui, usageShare, rosterBusy, rosterMiss, rosterRetry, rosterUnread
 } from './core-roster.mjs'
 import { listScreen } from './list-screen.mjs'
@@ -139,7 +145,7 @@ import {
   addLaunchCwd, addSuggestedCwd, cliStatus, cliStatusBusy, cliTools, closeLaunchNotice,
   forgetKnown, restoreKnown, known, launchCwdMsg,launchMsg, launchNotice, launchPrefs, loadPiSetup, openLaunchLogFolder, piSetup,
   refreshCliStatus, refreshCliTools, refreshKnown, remotePiModelsFor, removeLaunchCwd, renameDevice, replaceFlow,
-  ensureLaunchPrefs, launchPrefsUnread, listSeen, replacePace, replaceSt, runPiSetup, saveLaunchPrefs, setKnownLoginOk, showLaunchNotice, stopBeingViewed,
+  ensureLaunchPrefs, launchPrefsUnread, listSeen, replacePace, replaceSt, runPiSetup, saveLaunchPrefs, setKnownLoginOk, stopBeingViewed,
   toolInstall, uiLogMsg
 } from './launch-state.mjs'
 import {
@@ -147,7 +153,7 @@ import {
   dlgVendors, focusSearch, launchDeviceRowsList, launchDisableReasonFor, launchModel, launchPicker,
   launchPickerEl, launchPickerPos, launchToolRows, openPartnerDlg, openPartnerDlgOn, partnerActions, partnerCanNext, partnerCanRun,
   partnerChips, partnerCwdChoices, partnerDevKey, partnerDlg,
-  partnerFgOnly, partnerModels, partnerNext, piChoice, pickPartnerDevice, pickPartnerModel, refreshCwdCandidates,
+  partnerFgOnly, partnerModels, partnerNext, piChoice, pickPartnerDevice, pickPartnerModel,
   reloadLaunchModels, searchInput, termOpSlotEl
 } from './partner-dialog.mjs'
 import {
@@ -168,8 +174,8 @@ import {
 import {
   adI, adopt, adoptClose, adoptDo, adoptLoad, adoptRelease, adoptUnlockAsk, adoptUnlockCancel,
   adoptUnlockConfirm, ads, onTermBarOp, openTermTab,
-  openWaitingTerm, pages,
-  partnerAct, selfDeviceName, setTabDim, shotTab, submitPartnerDlg, termBarApi,
+  openWaitingTerm,
+  partnerAct, selfDeviceName, setTabDim, submitPartnerDlg, termBarApi,
   termBarBlockedView, termBarOps, termClose, termCloseCancel, termCloseConfirm, termComposer,
   termConfirm, termDismiss, termPane, termPaneActive, termPaneAnswer, termPaneFriend, termPaneRow,
   termPick, termPrompt, termRoster, termSend, termSendAsk, termSendBack, termSendConfirm,
@@ -183,6 +189,7 @@ import { useNarrowChat } from './use-narrow-chat.mjs'
 import { bindNarrowBoxBack, bindNarrowClaimBack, bindNarrowGroupBack } from './narrow-claim-back.mjs'
 import { useNarrowAsks } from './use-narrow-asks.mjs'
 import { useAddPick } from './use-add-pick.mjs'
+import { usePlusMenu } from './use-plus-menu.mjs'
 import { useQuotaWall } from './use-quota-wall.mjs'
 import { AsnAccountViewToggle } from '../../parts/account-view-toggle.mjs'
 import { accountViewState, pickAccountView } from '../../lib/account/account-view.mjs'
@@ -232,18 +239,19 @@ const app = createApp({
       setBridgeTermServer, retryBridgeTermFetch, setBridgePermPhone, setBridgeMobileView,
       setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide
     } = useTabsPrefs()
+    const cloudClaim = createCloudClaim({ api: cloudApi, reactive, cloudAdd: caps.cloudAdd })
     const {
       catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, pageSrc, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageStyle, chatPeek, chatPeekStyle, swipeTargetKey, pageDone, pageBroken,
       tabItems, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel,
       menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin,
       chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, deviceSort,
       onDeviceTabKey, tabSort,
-      tabDragClass, ttsVoices, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage,
+      tabDragClass, ttsVoices, voicesFailed, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage,
       agentInstall, reloginFlow, authPending, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats,
       guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct,
       guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, avPressOf,
       openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, fourthHead, fourthTitle, topShown, fourthPage, fourthBack
-    } = useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPinned, shown, selfHasUpload, avMenu, playView: phonePlay.view })
+    } = useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPinned, shown, selfHasUpload, avMenu, cloudClaim, playView: phonePlay.view })
     const deviceOnline = n => isDeviceOnline(n, friends.value, { selfNode: info.node, asn: asnMap.value, cloudOnline: cloudOnline.value })
     const reportScheduler = createReportScheduler({ run: () => accounts.retryReports(otherDeviceNodes(), { isOnline: deviceOnline }), isOpen: devicesOpen, isVisible: () => listSeen(), onVisibleChange: fn => listScreen.onVisibility(fn) })
     watch(devicesOpen, open => { if (open) reportScheduler.start(); else reportScheduler.stop() }, { immediate: true })
@@ -294,7 +302,6 @@ const app = createApp({
     bindBanner(watch, 'update_available', () => ({ on: upd.phase === 'available', slots: { text: updateNoticeText(upd.info) } }), { onAction: installUpdate })
     bindBanner(watch, 'update_running', () => ({ on: upd.phase === 'installing', slots: { text: progressText(upd.done, upd.total) } }))
     bindBanner(watch, 'update_failed', () => ({ on: upd.phase === 'failed', slots: { text: upd.error } }), { onAction: installUpdate })
-    const cloudClaim = createCloudClaim({ api: cloudApi, reactive })
     bindNarrowClaimBack({ flow: cloudClaim, sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate } })
     const addPick = useAddPick({ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
     const quotaWall = useQuotaWall({ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
@@ -319,12 +326,13 @@ const app = createApp({
     }))
     const narrowAccountAuth = Object.freeze({ ...accountAuthApi, authorize: pick => narrowAsks.openRelogin(pick) })
     const narrowRemoteCli = remoteSetupApi ? createRemoteCli({ api: remoteSetupApi, reactive, openLink: linkApi.openLink, screen: listScreen }) : null
+    const fileDrop = useFileDrop({ target: window, view, ui, paneOnly, tabs: () => mergedTabs.value, paneOf: deskAsk.paneOf, fail: text => pageResult(text, 'fail') })
     const narrow = reactive(useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox: deskAsk.askBox, paneOf: deskAsk.paneOf, opsCtx: buddyOpsCtx, refreshOpsCtx, runOp: openPartnerOpFor, openGroup: openGroupMenu, voice: readAloud, caps, isPhone, sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate }, extraPhoneCss: () => paneOnly.value !== '', deviceCss: () => isPhone || wideDeviceShown.value,dict: phoneDict, call: phoneCall, barApi: phoneBarApi, open: openChat, cardView: id => (isRoomChat(id) ? hub.cardViewOf(roomIdOf(id)) : null), skipCard, selfNode: () => info.node }))
     core.on('notify', n => { if (n.shake) narrow.shakeFor(n.friend.id) })
     core.on('notify', narrow.onNotice)
     const onHandover = (f, e) => (narrow.on ? narrow.handover(f.id) : handoverFromCard(f, e))
     if (phoneVibrate) core.on('notify', n => phoneVibrate.onNotice(n, view.value === 'chat' && paneOnly.value !== 'list' ? ui.active : ''))
-    const actLocalNotice = (row, id) => (row.kind === ASK_KIND ? openChat(row.friendId) : askLocalNotice(row, id))
+    const actLocalNotice = (row, id) => (row.friendId ? openChat(row.friendId) : askLocalNotice(row, id))
     const narrowNotice = reactive(useNarrowNotice({
       paneOnly, tab, fourthViewing, friends, log: computed(() => logs[NOTICE_ID] ?? []), locals: localNotices, context: computed(() => noticeD.st.list), devices: deviceTree, roster: computed(() => (accounts.state.rosterLive ? accounts.state.roster : null)),
       unread: noticeUnreadN, markAllRead: markAllNotices, refreshRoster: () => accounts.refreshRoster(), caps, replaceState: replaceSt, refreshReplace: () => replacePace.wake(), screen: listScreen,
@@ -359,7 +367,7 @@ const app = createApp({
       avSelf: selfSeed(info.node, info.window_name), avMates: sampleSeeds(friends.value),
       notify: phoneVibrate ? { ...notifyPrefs.value, ...phoneVibrate.values() } : notifyPrefs.value, skin: skin.value, frame: frame.value, uiScale: uiScale.value, mode: ui.mode, dpMode: ui.dpMode, toolbar: ui.toolbar, bubble: ui.bubble,
       tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked === true, groupOrder: dims.groupOrder ?? [], sortBy: normalizeSortBy(dims.sortBy),
-      voice: caps.shellVoice ? phoneVoice.view() : { cfg: { tts_voice: voiceCfg.tts_voice, tts_auto: voiceCfg.tts_auto, stt_lang: voiceCfg.stt_lang, stt_model: voiceCfg.stt_model }, enabled: ttsVoices.value.enabled, voices: ttsVoices.value.voices, sttReady: Boolean(sttSt.value?.ready), installBusy: voice.state.install.busy, note: voice.state.install.text || voiceMsg.value, sttHelp: sttText.value },
+      voice: caps.shellVoice ? phoneVoice.view() : { cfg: { tts_voice: voiceCfg.tts_voice, tts_auto: voiceCfg.tts_auto, stt_lang: voiceCfg.stt_lang, stt_model: voiceCfg.stt_model }, enabled: ttsVoices.value.enabled, voices: ttsVoices.value.voices, voicesFailed: voicesFailed.value, sttReady: Boolean(sttSt.value?.ready), installBusy: voice.state.install.busy, note: voice.state.install.text || voiceMsg.value, sttHelp: sttText.value },
       taskMgr: taskMgr.view(),
       devices: deviceTree.value, rosterUnread: rosterUnread.value, myAccounts: myAccounts.value, quotaReaders: quotaReadersView(quotaReaders.state),
       install: installView(agentInstall.state),
@@ -367,7 +375,7 @@ const app = createApp({
       accounts: {
         list: accounts.state.list.map(a => ({ ...a, quota: selfClaudeQuota(accounts.state.quotaState, a.email, { current: a.current === true, roster: accounts.state.roster, nodeLabel: rosterNodeLabel.value }) })), current: accounts.state.current, currentErr: accounts.state.currentErr, codexLine: codexLine(accounts.state.codex, accounts.state.codexErr),
         rowSwitch: { ...accounts.state.rowSwitch }, switchVendors: accounts.state.switchVendors,
-        busy: accounts.state.busy, confirmDel: accounts.state.confirmDel, msg: accounts.state.msg, mod: accounts.state.mod, msgKind: accounts.state.msgKind, allowSwitch: accounts.state.allowSwitch, autoAdd: autoAddClaude.value, autoNote: accounts.state.autoNote,
+        busy: accounts.state.busy, confirmDel: accounts.state.confirmDel, msg: accounts.state.msg, mod: accounts.state.mod, modFresh: accounts.state.modFresh, msgKind: accounts.state.msgKind, allowSwitch: accounts.state.allowSwitch, autoAdd: autoAddClaude.value, autoNote: accounts.state.autoNote,
         remote: { node: accounts.state.remote.node, devices: accounts.remoteNodes(), list: accounts.state.remote.list, loading: accounts.state.remote.loading, busy: accounts.state.remote.busy, msg: accounts.state.remote.msg },
       },
       closeTo: closeTo.value, trayOk: trayOk.value, autostart: { supported: autostart.supported, on: autostart.on, busy: autostart.busy, blocked: autostart.blocked, note: autostart.note }, guard: { supported: guard.supported, on: guard.on, busy: guard.busy, paused: guard.paused, blocked: guard.blocked },
@@ -433,7 +441,7 @@ const app = createApp({
         case 'grok-switch': await accounts.grokSwitch(String(value ?? '')); break
         case 'device-move': devPrefs.deviceOrder = moveDevice(deviceTree.value.map(d => d.key), String(value?.node ?? ''), value?.dir === -1 ? -1 : 1, { selfNode: info.node, visible: visibleRows(deviceTree.value).map(d => d.key) }); break
         case 'device-reorder': devPrefs.deviceOrder = reorderDevice(deviceTree.value.map(d => d.key), String(value?.drag ?? ''), String(value?.target ?? ''), value?.after === true, { selfNode: info.node }); break
-        case 'device-restore': devPrefs.deviceRemoved = restoreDevice(devPrefs.deviceRemoved, String(value ?? '')); break
+        case 'device-restore': replaceSt.note = ''; devPrefs.deviceRemoved = restoreDevice(devPrefs.deviceRemoved, String(value ?? '')); break
         case 'device-remove': devPrefs.deviceRemoved = removeDevice(devPrefs.deviceRemoved, String(value ?? ''), { selfNode: info.node }); break
         case 'device-show': devPrefs.deviceShown = showDevice(devPrefs.deviceShown, String(value ?? '')); break
         case 'device-switch': await (typeof value === 'object' && value ? openDeviceAcct(String(value.node ?? ''), String(value.email ?? ''), String(value.vendor ?? 'claude')) : openDeviceAcct(String(value ?? ''))); break
@@ -450,6 +458,7 @@ const app = createApp({
         case 'device-rename-clear': known.renameError = ''; renameNode.value = ''; break
         case 'replace-pick': if (value?.node && value?.old) replaceFlow.choose(String(value.node), String(value.old)); break
         case 'replace-do': if (value?.node && value?.old) await replaceFlow.replace(String(value.node), String(value.old)); break
+        case 'replace-clear': replaceSt.note = ''; break
         case 'replace-keep': if (value) await replaceFlow.dismiss(String(value)); break
         case 'known-login-ok': if (value?.node) await setKnownLoginOk(value.node, value.on); break
         case 'bridge-auto-resume': await setBridgeAutoResume(value === true); break
@@ -479,6 +488,7 @@ const app = createApp({
         case 'launch-cwd-add': await addLaunchCwd(); break
         case 'launch-cwd-remove': await removeLaunchCwd(String(value ?? '')); break
         case 'launch-cwd-suggest': await addSuggestedCwd(String(value ?? '')); break
+        case 'mod-install': await accounts.installMod(); break
         case 'pi-setup-ask': piSetup.confirm = true; piSetup.msg = ''; break
         case 'pi-setup-cancel': piSetup.confirm = false; break
         case 'pi-setup-install': await runPiSetup(() => piLocalApi.piSetupInstall(), PI_SETUP_TEXT.installed); break
@@ -511,6 +521,7 @@ const app = createApp({
       if (advancedVendorOf(k)) void refreshCliStatus(false)
       if (k === SECURITY_KEY) void ensureLaunchPrefs()
       if (advancedVendorOf(k) === 'pi') void loadPiSetup()
+      if (advancedVendorOf(k) === 'claude') void accounts.refreshMod()
       if (['devices', 'accounts'].includes(normalizeCatKey(k))) { void accounts.refresh(); void accounts.refreshRoster() }
       else if (k) void accounts.refreshQuota()
     }
@@ -520,6 +531,9 @@ const app = createApp({
       wakeDevices: () => void replacePace.wake(), updateWaiting: () => (upd.phase !== 'idle' && !!upd.info) || playNew(), phone: isPhone, caps, settle: () => (narrowBack.busy() ? narrowBack.whenSettled() : null), addFlow: cloudClaim.add,
     }))
     watch(() => caps.shellVoice && (narrowSet.panel?.catKey === 'notify' || normalizeCatKey(ui.panel.setting) === 'notify'), on => { if (on) void phoneVoice.load() }, { immediate: true })
+    const voicePageShown = () => narrowSet.panel?.catKey === 'notify' || (normalizeCatKey(ui.panel.setting) === 'notify' && (ui.mode === 'split' || ui.active === panelTabId('setting')))
+    const rereadVoices = () => { if (voicesFailed.value && keepsVoiceCfg(caps) && voicePageShown()) void refreshVoice() }
+    watch(voicePageShown, rereadVoices)
     document.addEventListener('visibilitychange', () => { if (caps.shellVoice && document.visibilityState === 'visible') phoneVoice.refreshMic() })
     const peerVerify = useNarrowPeerVerify({ api: narrowPeerVerifyApi, reactive, watch, panel: () => peerVerifyPanel({ paneOnly: paneOnly.value, view: view.value, active: ui.active, tabId: panelTabId('setting'), cat: normalizeCatKey(ui.panel.setting), dev: wideDev.value, narrowPanel: narrowSet.panel }), sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate } })
     const narrowDevice = useDevicePane({ panel: computed(() => narrowSet.panel), viewing: fourthViewing, deviceTree, openChat, rel: releases, feed: updateFeed, loadRel: reloadReleases, playView: phonePlay.view, openPlay: phonePlay.open })
@@ -532,11 +546,11 @@ const app = createApp({
       if (c.op !== 'panel-hello' || !PANEL_KINDS.includes(c.kind)) return
       sync()
       emit('asn:panel', panelHello(c.kind))
-      if (c.kind === 'setting') pushSettings()
+      if (c.kind === 'setting') { pushSettings(); rereadVoices() }
       emit('asn:avatars', avatars.value)
     })
     core.hub.on('asn:set', c => {
-      if (c.op === 'panel-size') { if (PANEL_KINDS.includes(c.kind)) sizes[c.kind] = normalizePanelSize({ w: c.w, h: c.h }) }
+      if (c.op === 'panel-size') { if (PANEL_KINDS.includes(c.kind)) sizes[c.kind] = normalizePanelSize(winSizeAt(c, uiScale.value), sizes[c.kind]) }
       else void applySetting(c.op, c.value)
     })
     const phoneTabs = computed(() => narrowPhoneTabs(narrowFourthSt.fourth))
@@ -546,38 +560,38 @@ const app = createApp({
     const phoneTabIcon = t => narrowPhoneIcon(t, fourthPage.value, narrowSet.acctTab)
     const phoneTabDot = t => narrowPhoneDot(t, { chats: chatsUnreadN.value, partners: partnersUnread.value, notice: noticeUnreadN.value + Number(launchUnseen.st.unseen), update: upd.phase === 'available' || playNew() })
     const pickPhoneTab = t => pickTop(deskTabOf(t))
-    const plusOpen = ref(false)
-    const pickPlus = op => { plusOpen.value = false; const pick = narrowPlusPick(op); if (pick === 'create') groupFlow.openCreate(); else if (pick === 'join') groupFlow.openJoin(); else if (pick === 'launch') openPartnerDlg() }
+    const plus = usePlusMenu({ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate }, op => { const pick = narrowPlusPick(op); if (pick === 'create') groupFlow.openCreate(); else if (pick === 'join') groupFlow.openJoin(); else if (pick === 'launch') openPartnerDlg() })
     const narrowHead = computed(() => narrowHeadKind({ paneOnly: paneOnly.value, fourthViewing: fourthViewing.value, isDevice: isDevice.value, tab: tab.value }))
     const narrowHeadSub = computed(() => (conn.value === 'on' ? MY_STATUS_OPTIONS[me.status] + (me.psm ? ' · ' + me.psm : '') : CONN_LABEL[conn.value]))
-    watch([paneOnly, narrowHead], () => { plusOpen.value = false })
+    watch([paneOnly, narrowHead], plus.close)
     const pickAvatarFile = file => uploadPicked(file)
     return {
       eventHub: core.hub,
+      fileDrop: fileDrop.state,
       askBox: deskAsk.askBox, askBody: deskAsk.askBody, rowAskBox: deskAsk.rowAskBox, rowAskBody: deskAsk.rowAskBody, openAskTerm: deskAsk.openAskTerm, handOf: deskAsk.handOf, setPane: deskAsk.setPane, paneRef: deskAsk.paneRef,
       narrow,
       narrowAsks, narrowAccountAuth,
       narrowRemoteCli,
       peerVerify,
       narrowPtr,
-      narrowNotice,
+      narrowNotice, rosterGap,
       termOpSlotEl,
       version: info.version, skin, lookNow, paneOnly, sideFolded, sideLocked, backToList, pickTop, NOTICE_TAB, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, shellEl, shellStyle, listPaneDrag, pagerStyle, pagerMoved, pageStyle, chatPeek, chatPeekStyle, swipeTargetKey, NOTICE_CATS, NOTICE_CAT_ICON, noticeView, noticeShown, noticeAll, noticeListAll, noticeUnreadN, noticeSelRow, goNotice,markAllNotices, openNoticeRow, accounts, accountLine, deviceMenu, deviceMenuPos, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, avPressOf, deviceMenuSwitch, deviceAcct, deviceAcctView, deviceAcctTitleText, closeDeviceAcct, deviceAcctSubmit, voice, voiceCfg, ttsVoices, sttSt, sttText, voiceMsg, saveVoice, installFromSettings, AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       upd, autoCheck, checkUpdate, installUpdate,
       reloginBar, localNotices, localConfirm, dismissLocalNotice, actLocalNotice, askLocalNotice, cancelLocalNotice, confirmLocalNotice, roomsNote, refreshRooms,
       frame, FRAMES, FRAME_LABEL, setFrame, closeTo, CLOSE_CHOICES, CLOSE_LABEL, setCloseTo, trayOk, autostart, setAutostart, RESIZE_DIRS, resizeFrom, avMenu,
-      contextLabel, avOf, elevatedBadge, meAv, avBusy, avMsg, avFile, selfHasUpload, pickAvatar, removeAvatar,
+      contextLabel, avOf, avatars, elevatedBadge, meAv, headLock: isWeb ? WEB_LOCK_TEXT : null, avBusy, avMsg, avFile, selfHasUpload, pickAvatar, removeAvatar,
       openMember, ui, MODES, MODE_LABEL, setMode, tabItems, mergedTabs, logs, wideLogs, sendTo: sendMsg, nudgeTo, addBarRecord, sendAttachTo, loadOlder, photoApi, shotApi, usageApi: phoneUsageApi ?? usageApi, usageAccount,compactLimit, activateTab, closeChatTab: closeOneChatTab, toggleDp, plain,
       chatTabMenu, chatTabMenuPanel, chatTabMenuPos, openChatTabMenu, closeChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, menuCloseIdle, hasIdleTabs, setPaneCall, menuTogglePin, isChatTabPinned,
       tabSort, tabDragClass,
       caps, MY_STATUS: MY_STATUS_OPTIONS, selfDeviceName, CONN_LABEL, connWhy, rosterMiss, rosterBusy, rosterRetry, TOP_TABS_LINE, FIXED_TABS, TOP_TABS, top, goTop, chatRows, chatQuery, chatsUnreadN, partnersUnread, listTimeText, chatRowsPinned, isChatPinned, buddyMenuTitle, buddyPin, buddyMenuTogglePin, roomMenu, roomMenuPos, roomMenuEl, roomMenuItems, roomPin, openRoomMenu, listRowPressOf, roomMenuTogglePin, roomMenuPick, onPartnerOpDone, GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB, ads, adImageSrc, pageSrc, pageDone, pageBroken, DIMS, dims, setTabDim, groupOptions, dev, dimTab: computed(() => dims.tabDim), isDevice, moreOn, moreOpen, moreWrap, rail, moreUnreadN, me, nowPlayingText: computed(() => nowPlayingLine(nowPlaying.value)), notifyPrefs, friends, conn, shown, query, onlyView, onlyOptions, ONLY_VIEW_ARIA, collapsed,
       deviceDrag, deviceDrop, deviceSort, onDeviceTabKey,
       GUIDE_TEXT, guideRechecking, guideRecheck, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, setGuideHidden, guideAct, guideSite,
-      tab, adI, hub, roomRows, groupFlow, openGroupMenu, decideCard, submitCard, skipCard, retryRoom, partnerGroups, emptyText, openAd, stepAd, jumpAd, groupHeading, groupUnread, statusNote, remoteBtn, requestRemoteUpdate,
+      tab, adI, hub, roomRows, groupFlow, openGroupMenu, decideCard, submitCard, skipCard, retryRoom, partnerGroups, emptyText, openAd, stepAd, jumpAd, groupHeading, groupUnread, lampSay, statusNote, tabSay, remoteBtn, requestRemoteUpdate,
       narrowDevice, wideDev, wideDevice,
       GUIDES, view, settingCats: wideSettingCats({ phone: isPhone }), widePanel: widePhonePanelProps({ phone: isPhone, peerVerify, caps }), catSub, PANEL_KINDS, panelTabId, panelGuide, panelTitle, openPanel, closePanel, settingsState, applySetting, pickAvatarFile,
       selfNode: info.node, opDialogApi, chatBarApi, piLocalApi, remotePiModelsFor, emo, initial, openChat, ctl, vendorIcon: vendorIconSvg,
-      searchInput, focusSearch, launchPicker, launchPickerPos, launchPickerEl, openLaunchPicker, closeLaunchPicker, launchDeviceRows: launchDeviceRowsList, launchDisableReason: launchDisableReasonFor, pickPartnerDevice, partnerDevKey, partnerCanNext, partnerNext,
+      searchInput, focusSearch, launchPicker, launchPickerPos, launchPickerEl, openLaunchPicker, closeLaunchPicker, LAUNCH_DEVICES_TEXT, launchDeviceRows: launchDeviceRowsList, launchDisableReason: launchDisableReasonFor, pickPartnerDevice, partnerDevKey, partnerCanNext, partnerNext,
       termBarMsg, terms, termPrompt, termWill, termPick, termConfirm, termDismiss,
       termSend, termSendRow, termSendDraft, termSendConfirmView, termSendOpen, termsClose, termSendAsk, termSendPhone, termSendBack, termSendConfirm,
       beingViewed, stopBeingViewed, termViewApi, remoteViewApi: mineViewApi, remoteInputApi: deskRemoteInput, termPane, termPaneRow, termPaneFriend, termBarApi, termBarBlocked: termBarBlockedView, termBarOps, onTermBarOp, termClose, termCloseCancel, termCloseConfirm,termPaneActive, termRoster, termComposer, openTermTab, termPaneAnswer, termTimeline, entryLabel,
@@ -591,7 +605,7 @@ const app = createApp({
       buddyModel, buddyModelOp, buddyModelLabel, buddyModelWhy, buddyMenuView, buddyWhyOf, pickBuddyModel, openModelConfirm, modelDlg, modelDlgText, closeModelDlg, submitModelDlg, copyModelManual,
       launchToolRows, launchPrefs, launchCwdMsg, saveLaunchPrefs,
       narrowLeave, narrowLeaveSt, fourthViewing, fourthLabel, topShown, fourthPage, fourthBack, narrowFourth, fourthHead, fourthTitle, narrowSet, authApi, accountAuthApi, listScreen, pageNetwork, cloudClaim, wideCloudKey, keepKey, addPick, quotaWall, acctView, pickAcctView: pickAccountView,
-      phoneTabs, phoneCur, phoneIndicator, phoneTabLabel, phoneTabIcon, phoneTabDot, pickPhoneTab, plusOpen, pickPlus, narrowHead, narrowHeadSub,
+      phoneTabs, phoneCur, phoneIndicator, phoneTabLabel, phoneTabIcon, phoneTabDot, pickPhoneTab, plus, narrowHead, narrowHeadSub,
     }
   },
 })
@@ -599,6 +613,7 @@ app.component('AsnCloudClaim', AsnCloudClaim)
 installBanner(app)
 setForeground(() => document.visibilityState !== 'hidden')
 app.component('AsnLeaveAsk', AsnLeaveAsk)
+app.component('AsnDropHint', AsnDropHint)
 app.component('AsnNarrowAsks', AsnNarrowAsks)
 app.component('AsnPeerVerify', AsnPeerVerify)
 app.component('chat-pane', ChatPane)
@@ -664,6 +679,7 @@ app.provide(TAKEOVER_API, taskManagerApi)
 app.provide(PANE_TELL, termTell.api)
 const root = app.mount('#app')
 if (isHeldStore(meStore)) notify('settings_unread')
+guardBlankScreen(document.getElementById('app'))
 
 await core.start()
 phonePush?.start()
@@ -709,78 +725,6 @@ if (!info.shot) {
   setInterval(() => void pollOpenWindows(), 3000)
 }
 
-// ---------- --shot 模式：開一個對話、寄一封信＋一個震動、彈一則提示，然後截圖並結束 ----------
-// 設定檔（asn-me.json）可帶：winMode（'merged' 才是整合模式，欄位名就是 winMode，不是 mode）、shotNoTabs（true＝不拍逐頁籤，只驗請求的測試用，#1991）、shotNoChat（true＝不開任何對話，
-// 整合模式停在「開始」大幅廣告）、shotAd（固定停在第幾則廣告）、shotTab（起始頁籤）、shotSetting（逐頁籤截圖時設定聊天窗顯示哪一類，預設 look）、shotSettingSet（[{ op, value }…]：在設定窗裡改值的模擬）、shotLaunchNotice（true＝只拍背景逾時通知對話框）、shotPartnerDlg（true＝只拍開新夥伴對話框）。
-if (info.shot) {
-  const sleep = ms => new Promise(r => setTimeout(r, ms))
-  const waitPaint = async (frames = 3) => {
-    for (let i = 0; i < frames; i++) await new Promise(r => requestAnimationFrame(r))
-    await sleep(350)
-  }
-  if (savedMe.shotPartnerDlg) {
-    // 開新夥伴對話框：三頁各拍一張，設備先選本機、不能開就選第一台能開的（候選來自 Rust 端的真實合併；截圖用暫存家目錄）
-    const shotNode = [info.node, ...launchDeviceRowsList.value.map(d => d.key)].find(k => k && !launchDisableReasonFor(k)) ?? ''
-    openPartnerDlg(shotNode)
-    await refreshCwdCandidates()
-    if (!partnerDlg.cwd) partnerDlg.cwd = partnerCwdChoices.value[0] ?? ''
-    await waitPaint()
-    await shellApi.showMain().catch(() => {})
-    await waitPaint()
-    await sleep(900)
-    await shellApi.captureUiReady('partner-dlg-ready')
-    await shellApi.takeShot('partner-dlg')   // 第 1 頁：設備
-    // 沒有能開的設備就不硬切到第 2、3 頁（會拍出空白的設備與灰掉的按鈕），只在記錄寫原因
-    if (partnerDlg.node) for (const n of [2, 3]) { partnerDlg.step = n; await waitPaint(); await shellApi.takeShot(`partner-dlg-${n}`) }
-    else console.info('[ASN] 截圖：沒有能開新夥伴的設備，只拍第 1 頁', launchDeviceRowsList.value.map(d => [d.key, launchDisableReasonFor(d.key)]))
-    closePartnerDlg()
-  } else if (savedMe.shotLaunchNotice) {
-    showLaunchNotice(termServiceTrustNoticeText('夥伴-7', 'claude'))
-    await waitPaint()
-    await shellApi.showMain().catch(() => {})
-    await waitPaint()
-    await shellApi.captureUiReady('launch-notice-ready')
-    await shellApi.takeShot('launch-notice')
-    closeLaunchNotice()
-  } else {
-  const all = core.snapshot().friends
-  const target = savedMe.shotNoChat ? null : (all.find(f => f.unread > 0) ?? all.find(f => f.status !== 'offline') ?? all[0])
-  if (target) {
-    await openChat(target.id)
-    if (ui.mode === 'merged') { const other = all.find(f => f.id !== target.id && f.status !== 'offline'); if (other) await openChat(other.id); await openChat(target.id) }
-    await sleep(600)
-    await core.send(target.id, '收到！我晚點看一下 :)')
-    await core.nudge(target.id)
-    await sleep(400)
-    core.emit('notify', { kind: 'login', friend: core.friends.get(target.id), line: '已經登入', toast: true })
-  }
-  await sleep(1500)
-  await shellApi.takeShot()
-  // 沒開對話的整合模式：再各拍一張別則大幅廣告（政見追蹤、招租＝按鈕不可點）
-  if (savedMe.shotNoChat && ui.mode === 'merged') {
-    for (const [name, i] of [['ad-policy', Math.max(0, ads.value.findIndex(a => a.key === 'policy'))], ['ad-rent', ads.value.length - 1]]) { adI.value = i; await sleep(700); await shellApi.takeShot(name) }
-    adI.value = Number.isInteger(savedMe.shotAd) ? savedMe.shotAd : 0
-  }
-  // 逐頁籤截圖：本機、第二台設備、對話（含群組）、使用指引（清單與一篇內容）、設定
-  const p = pages.value.all
-  // 指引、設定各拍一張「清單」與一張「點了一項之後的聊天窗」：整合模式＝右邊的分頁（拍名單視窗就看得到）；分離模式＝獨立視窗（另存 panel-*.png）
-  for (const [name, key] of savedMe.shotNoTabs ? [] : [['local', p[0]?.key], ['device', p[1]?.key], ['last', p.at(-1)?.key], ['chats', 'chats'], ['guide', 'guide'], ['guide-doc', 'guide'], ['settings', 'settings'], ['settings-doc', 'settings']]) {
-    if (!key) continue
-    shotTab.value = key
-    if (name === 'guide-doc') await root.openPanel('guide', 'bridge')
-    if (name === 'settings-doc') {
-      await root.openPanel('setting', savedMe.shotSetting || 'look')
-      // shotSettingSet：[{ op, value }…]，模擬在設定窗裡改值——走跟分離視窗一樣的 asn:set 事件（整合模式也一樣），驗證改了馬上生效、也寫進存檔
-      if (Array.isArray(savedMe.shotSettingSet)) for (const c of savedMe.shotSettingSet) { emit('asn:set', c); await sleep(400) }
-    }
-    await sleep(name.endsWith('-doc') ? 900 : 500)
-    await shellApi.takeShot(name)
-    if (name === 'guide-doc') await root.closePanel('guide')
-    if (name === 'settings-doc') await root.closePanel('setting')
-  }
-  }
-  await core.stop()
-  await shellApi.quitApp()
-}
+if (info.shot) await runShots(root)
 blockContextMenu(document)
 guardImeKeys(window)

@@ -18,16 +18,12 @@ use std::path::{Path, PathBuf};
 
 const CRED: &str = ".credentials.json";
 const FRAG: &str = "account.json";
-/// 切走時查不到帳號（逾時、連不上）的權杖先放這裡，跟正式那份同一個資料夾；切換不會拿它來用，切回這個帳號時再查一次
 const QUAR: &str = ".credentials.unverified.json";
-/// 「上次確認可用」（#1512 C）：切走前核對成功的時間（毫秒，十進位數字），單獨一個小檔。只有時間，不含任何權杖或帳號內容
+const QUAR_IN_USE: &str = ".credentials.unverified.in-use";
 const USABLE_AT: &str = "usable-at";
 const KEY: &str = "oauthAccount";
-/// 切換到「存的登入不完整」的帳號時回給使用者的話（本機與遠端切換同一句）
 pub const INCOMPLETE_LOGIN_MSG: &str = "這個帳號存的登入不完整，請重新登入一次再加入";
 
-/// 權杖檔裡有沒有非空的 `claudeAiOauth.refreshToken`。只回布林：權杖內容不複製、不回傳、不進 log。
-/// 不是 JSON、缺欄位、不是字串、空字串（含只有空白）都算沒有。
 pub fn has_refresh_token(cred: &[u8]) -> bool {
     serde_json::from_slice::<serde_json::Value>(cred)
         .ok()
@@ -244,6 +240,9 @@ mod hold_tests;
 #[path = "claude_accounts/tests.rs"]
 #[cfg(test)]
 mod tests;
+#[path = "claude_accounts/keep_fresh_tests.rs"]
+#[cfg(test)]
+mod keep_fresh_tests;
 #[path = "claude_accounts/config_dir_tests.rs"]
 #[cfg(test)]
 mod config_dir_tests;
@@ -271,7 +270,7 @@ use self::auto::{OWN_WRITE, cred_owner, fingerprint, mark_own_write, take_own_wr
 #[allow(unused_imports)]
 pub use self::auto::{AutoOutcome, ExternalChange, Steady, Watch, AUTO_FIRST, auto_every, auto_loop, auto_loop_with, auto_sync, auto_tick};
 #[allow(unused_imports)]
-use self::library::{info_of, read_cred, read_usable_at, saved_accounts, write_usable_at};
+use self::library::{clear_unverified, drop_unverified_in_use, info_of, keep_unverified, mark_verified, read_cred, read_usable_at, saved_accounts, unverified_in_use, write_usable_at};
 #[allow(unused_imports)]
 pub use self::library::{current_email, current_identity, current_login_in, delete, identity_in_text, library_suspect, list_in, migrate_legacy, save_current};
 #[allow(unused_imports)]
@@ -285,7 +284,7 @@ use self::scan::{Saved, Top, current_fragment, email_of_fragment, field, fragmen
 #[allow(unused_imports)]
 pub use self::scan::{extract_fragment, replace_fragment};
 #[allow(unused_imports)]
-use self::store::{account_dir, backup_dir, cj_path, ensure_store, restrict_dir, store_root};
+use self::store::{account_dir, backup_dir, cj_path, ensure_private, ensure_store, store_root};
 #[allow(unused_imports)]
 pub use self::store::{claude_home, email_dir_name, normalize_email};
 #[cfg(test)]
