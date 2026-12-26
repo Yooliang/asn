@@ -7,10 +7,8 @@ export const SWITCH_SYNC_MS = 30000
 export const SWITCH_SYNC_POLL_MS = 3000
 export const SWITCH_NOT_TAKEN_MS = 30000
 
-// 兩句裡的時間是後台的作廢期限（acct_expire）：沒人取走 3 分鐘、取走了沒回報 10 分鐘
 export const SWITCH_NOT_TAKEN_TEXT = '那台還沒收到，最多等 3 分鐘。'
 export const SWITCH_BUSY_TEXT = '那台還有一個切換在處理中，最久 10 分鐘會自動作廢，請稍後再試。'
-/** 查到的狀態還是沒被取走、又已經等了夠久 → 要講的那句；其他回空字串 */
 export const notTakenText = (st, waitedMs) => (st?.status === 'pending' && waitedMs >= SWITCH_NOT_TAKEN_MS ? SWITCH_NOT_TAKEN_TEXT : '')
 
 export const SWITCH_CANCELLED_DETAIL = '發起端取消了這次切換'
