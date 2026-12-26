@@ -26,7 +26,7 @@ export const RUST_EVENTS = Object.freeze({
   'term-view-input-error': { scope: 'window', platform: 'desktop', shape: '{view_id,message,lost_bytes}' },
   'term-view-remote-frame': { scope: 'window', platform: 'both', shape: '{id,text,meta}' },
   'term-view-remote-end': { scope: 'window', platform: 'both', shape: '{id,text}' },
-  'asn:state': { origin: 'js', scope: 'all', platform: 'desktop', shape: '名單快照 { friends, me, ui, usageAccounts, compactLimit, beingViewed, … }', from: 'list', to: 'chat,panel' },
+  'asn:state': { origin: 'js', scope: 'all', platform: 'desktop', shape: '名單快照 { friends, me, ui, usageAccounts, compactLimit, beingViewed, opsGoing, … }', from: 'list', to: 'chat,panel' },
   'asn:web-signed-out': { origin: 'js', scope: 'all', platform: 'both', shape: '{}（網頁版的登入被清掉：401、到期、登出）', from: 'web-host', to: 'list' },
   'asn:log': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ id, log }', from: 'list', to: 'chat' },
   'asn:room': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ id, cards, note }', from: 'list', to: 'chat' },
