@@ -270,7 +270,7 @@ test('認得但沒在跑：折疊區列出，在跑的不重複', async () => {
   const v = tm.view()
   assert.deepEqual(v.known.map(k => k.name), ['小東'])
   assert.equal(v.known[0].canWake, true)
-  assert.equal(v.known[0].partnerId, PID(SELF, '小東'), '叫醒鈕交給畫面的是夥伴代號')
+  assert.equal(v.known[0].who, PID(SELF, '小東'), '叫醒鈕交給畫面的是夥伴代號')
 })
 
 test('頁面、設定與 Rust 的接線：入口、指令與只讀清單都在', () => {
@@ -324,17 +324,17 @@ test('不是 ASN 開的視窗只能看：沒有停止鈕、沒有請求（claude
 })
 
 test('喚醒失敗：畫面只有固定一句，細節進 log，不丟出未處理的錯誤', async () => {
-  const logs = []
+  const logs = [], told = []
   const snapshot = { rows: [], known: [{ name: '西川', partner_id: PID(SELF, '西川'), engine: 'claude' }] }
   const state = initialState()
   const tm = createTaskManager({
     api: { taskManagerList: async () => snapshot }, getFriends: () => [friend({ agent: '西川', status: 'offline' })], getSelfNode: () => SELF, getOpsCtx: () => OPS_OK, now: () => NOW,
-    runOp: async () => { throw new Error('secret-internal 503') }, setTimer: () => 1, clearTimer: () => {}, state, log: m => logs.push(m),
+    tell: (...a) => told.push(a), runOp: async () => { throw new Error('secret-internal 503') }, setTimer: () => 1, clearTimer: () => {}, state, log: m => logs.push(m),
   })
   tm.open()
   await new Promise(r => setTimeout(r, 5))
   await tm.wake(PID(SELF, '西川'))
-  assert.equal(tm.view().wakeNote, TEXT.wakeFail)
+  assert.deepEqual(told, [[`西川：${TEXT.wakeFail}`, 'fail']])
   assert.equal(TEXT.wakeFail, '叫醒失敗，請稍後再試')
   assert.ok(!JSON.stringify(tm.view()).includes('secret-internal'))
   assert.ok(logs.some(l => l.includes('secret-internal')))
@@ -342,24 +342,23 @@ test('喚醒失敗：畫面只有固定一句，細節進 log，不丟出未處�
 })
 
 test('叫醒只認夥伴代號：沒帶代號說是舊版開的、拿名字或不認得的代號說稍後再試，都不送請求；對的代號才送 resume', async () => {
-  const ran = []
+  const ran = [], told = []
   const tm = createTaskManager({
     api: { taskManagerList: async () => ({ rows: [], known: [{ name: '西川', partner_id: PID(SELF, '西川'), engine: 'claude' }] }) }, getFriends: () => [friend({ agent: '西川', status: 'offline' })], getSelfNode: () => SELF, getOpsCtx: () => OPS_OK, now: () => NOW,
-    runOp: async (api, f, op) => { ran.push([f.agent, op]); return { phase: 'done', text: '已喚醒' } }, setTimer: () => 1, clearTimer: () => {}, state: initialState(), log: () => {},
+    tell: (...a) => told.push(a), runOp: async (api, f, op) => { ran.push([f.agent, op]); return { phase: 'done', text: '已喚醒' } }, setTimer: () => 1, clearTimer: () => {}, state: initialState(), log: () => {},
   })
   tm.open()
   await new Promise(r => setTimeout(r, 5))
   await tm.wake('')
-  assert.equal(tm.view().wakeNote, TEXT.noCodeWake)
+  assert.deepEqual(told.pop(), [TEXT.noCodeWake, 'fail'])
   await tm.wake('西川')
-  assert.equal(tm.view().wakeNote, TEXT.noPlace, '名字不是代號，不拿來找人')
+  assert.deepEqual(told.pop(), [TEXT.noPlace, 'fail'], '名字不是代號，不拿來找人')
   await tm.wake(PID(SELF, '不存在的'))
-  assert.equal(tm.view().wakeNote, TEXT.noPlace)
+  assert.deepEqual(told.pop(), [TEXT.noPlace, 'fail'])
   assert.deepEqual(ran, [])
   await tm.wake(PID(SELF, '西川'))
   assert.deepEqual(ran, [['西川', 'resume']])
-  assert.equal(tm.view().wakeNote, '已喚醒')
-  // 電腦端回的「曾經開過」沒帶代號（舊版）：不能叫醒，畫面說是舊版開的
+  assert.deepEqual(told.pop(), ['已喚醒'])
   const old = createTaskManager({ api: { taskManagerList: async () => ({ rows: [], known: [{ name: '西川', engine: 'claude' }] }) }, getFriends: () => [friend({ agent: '西川', status: 'offline' })], getSelfNode: () => SELF, getOpsCtx: () => OPS_OK, now: () => NOW, setTimer: () => 1, clearTimer: () => {}, state: initialState(), log: () => {} })
   old.open()
   await new Promise(r => setTimeout(r, 5))
@@ -374,13 +373,14 @@ test('叫醒只認夥伴代號：沒帶代號說是舊版開的、拿名字或�
 })
 
 test('_2720_名單上有這一位但它沒有可管理的選單：說不能從這裡管理，不說還沒在名單上', async () => {
-  const tm = createTaskManager({ api: { taskManagerList: async () => ({ rows: [], known: [{ name: '西川', partner_id: PID(SELF, '西川'), engine: 'claude' }] }) }, getFriends: () => [friend({ agent: '西川', engine: 'asn', status: 'offline' })], getSelfNode: () => SELF, getOpsCtx: () => OPS_OK, now: () => NOW, runOp: async () => { throw new Error('不該送出') }, setTimer: () => 1, clearTimer: () => {}, state: initialState(), log: () => {} })
+  const told = []
+  const tm = createTaskManager({ tell: (...a) => told.push(a), api: { taskManagerList: async () => ({ rows: [], known: [{ name: '西川', partner_id: PID(SELF, '西川'), engine: 'claude' }] }) }, getFriends: () => [friend({ agent: '西川', engine: 'asn', status: 'offline' })], getSelfNode: () => SELF, getOpsCtx: () => OPS_OK, now: () => NOW, runOp: async () => { throw new Error('不該送出') }, setTimer: () => 1, clearTimer: () => {}, state: initialState(), log: () => {} })
   tm.open()
   await new Promise(r => setTimeout(r, 5))
   const k = tm.view().known[0]
   assert.deepEqual([k.canWake, k.why], [false, TEXT.noManage])
   await tm.wake(PID(SELF, '西川'))
-  assert.equal(tm.view().wakeNote, TEXT.noManage)
+  assert.deepEqual(told, [[`西川：${TEXT.noManage}`, 'fail']])
 })
 
 test('停止失敗：確認框只寫固定一句，不顯示錯誤內文，細節進 log', async () => {

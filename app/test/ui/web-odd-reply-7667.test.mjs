@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createCredentialStore, renewCredential } from '../../ui/lib/account/browser-credential.mjs'
-import { createBackend } from '../../ui/lib/web/web-backend.mjs'
+import { connReason } from '../../ui/lib/core/conn-reason.mjs'
+import { createBackend, SIGNED_OUT_CODE } from '../../ui/lib/web/web-backend.mjs'
 
 const HTML = '<!DOCTYPE html><title>Attention Required! | Cloudflare</title>'
 const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)) }, removeItem: k => { m.delete(k) } } }
@@ -35,13 +36,14 @@ test('#7667 認得的失效代碼跟電腦版是同一份', async () => {
   for (const code of codes) assert.deepEqual(await renew(400, JSON.stringify({ error_code: code })), { code: 'signed_out', kept: false }, code)
 })
 
-test('#7667 平常呼叫收到 401：後台說的才登出，中間設備的網頁不登出', async () => {
+test('#7667 平常呼叫收到 401：後台說的才登出，中間設備的網頁不登出、也不叫人重新登入', async () => {
   const ask = async text => {
     let out = 0
     const backend = createBackend({ base: 'https://r.example.test', session: { signedIn: () => true, token: () => 'AT', deviceId: () => 'D' }, fetchFn: async () => new Response(text, { status: 401 }), log: () => {}, onSignedOut: () => { out += 1 } })
-    await assert.rejects(() => backend.call('list'))
-    return out
+    const error = await backend.call('list').then(() => null, e => e)
+    return { out, signedOut: error.code === SIGNED_OUT_CODE, why: connReason(error) }
   }
-  assert.equal(await ask(HTML), 0)
-  assert.equal(await ask(JSON.stringify({ error: 'unauthorized' })), 1)
+  assert.deepEqual(await ask(HTML), { out: 0, signedOut: false, why: '連不上後台（請檢查網路或代理）' })
+  const told = await ask(JSON.stringify({ error: 'unauthorized' }))
+  assert.deepEqual([told.out, told.signedOut], [1, true])
 })

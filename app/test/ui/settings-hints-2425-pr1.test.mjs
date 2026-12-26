@@ -29,10 +29,8 @@ test('#2425 設定頁工作管理員：重複提示、錯誤、備註、確認�
   for (const old of ['tm-warn', 'tm-err', 'tm-line', 'launch-notice-body', 'partner-err']) assert.ok(!area.includes(old), old + ' 已換掉')
   assert.match(area, /<asn-note v-if="st\.taskMgr\.dupBanner">/)
   assert.match(area, /<asn-status v-if="st\.taskMgr\.error" kind="fail" :text="st\.taskMgr\.error">/)
-  assert.match(area, /<asn-note v-if="st\.taskMgr\.note">/)
-  assert.match(area, /<asn-note v-if="st\.taskMgr\.wakeNote">/)
   assert.match(area, /<asn-note v-for="n in st\.taskMgr\.confirm\.notes" :key="n">/)
-  assert.match(area, /<asn-status v-if="st\.taskMgr\.confirm\.result" kind="fail" :text="st\.taskMgr\.confirm\.result">/)
+  assert.match(area, /<asn-status v-if="st\.taskMgr\.confirm\.result" :kind="st\.taskMgr\.confirm\.busy \? 'busy' : 'fail'" :text="st\.taskMgr\.confirm\.result">/)
 })
 
 test('#2425 工作管理員的舊提示樣式規則已清掉，沒有留下死規則', () => {

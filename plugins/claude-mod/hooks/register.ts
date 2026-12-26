@@ -1,10 +1,11 @@
 import type { Register } from 'claude-code'
-import { bashTargets, buildSendArgv, createPace, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, type SendConfig, type StopLike } from './lib'
+import { MAX_FILES, bashTargets, buildSendArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, sendFiles, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, type SendConfig, type StopLike, createPace } from './lib'
 import { createOutbox, createTurns, failedText, isOwner, MISSED_BODY, noticeBody, ownerNote, remindText, type Mail, type OutboxIo, type SegmentOutcome } from './turns'
-import { ABANDONED_NOTE, createControl, POLL_MS, SUBMIT_AS_USER, SUBMIT_WAIT } from './control'
+import { commandReply, createControl, POLL_MS, SUBMIT_AS_USER, SUBMIT_WAIT } from './control'
 import { agentsWithin, createStatus, effortOf, effortSaid, questionDetail, questionPrompt } from './status'
 
 const TOOL = 'mcp__asn__asn_send'
+const SENT_LACKS_FILE = 5
 
 const findCli = ($: any, cfg: SendConfig) => resolveCli(cfg, () => $.env.get('LOCALAPPDATA'), async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), p => $.fs.stat(p) as never, p => $.fs.read(p))
 
@@ -34,6 +35,7 @@ export const register: Register = (on, options) => {
   const st = createStatus()
   const ctl = createControl(st, Date.now())
   let ctlTimer: { cancel: () => void } | undefined
+  let pollControl: (() => void) | undefined
   const turns = createTurns()
   const pace = createPace()
   const outbox = createOutbox(turns)
@@ -84,6 +86,11 @@ export const register: Register = (on, options) => {
       if (e.message.type === 'assistant') void outbox.row(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), e.uuid, text)
       return kept
     }
+    if (e.door === 'command') {
+      ctl.heard(text)
+      void st.setEffort(statusIo($), effortSaid(commandReply(text)))
+      return next(e)
+    }
     if (!queued && e.door !== 'prompt') return next(e)
     const box = isForwarded(text)
       ? await mailbox(
@@ -111,30 +118,29 @@ export const register: Register = (on, options) => {
 
   on('session.start', async ($, e, next) => {
     st.sessionStart({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() })
-    // 控制檔輪詢：每 POLL_MS 看一次 ~/.asn/control/<sessionId>.json；重載時先停舊的
     try {
       ctlTimer?.cancel()
       ctlTimer = $.clock.every(POLL_MS, () => {
-        // 心跳：狀態沒變也定時重寫 at 與上下文用量（忙碌每 30 秒、其餘每 5 分鐘，見 status.ts heartbeat），讓收發室不把閒置視窗當成沒外掛，也看得到忙碌中途長到幾 %
         void st.heartbeat({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() })
-        void ctl.poll({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage(), run: (command, args) => $.command.run({ command, args }), submit: async (text, mail) => {
-          const entry = mail ? turns.expect(text, mail) : undefined
-          const unphone = turns.phone(text, mail)
-          const forget = () => {
-            unphone()
-            if (entry) turns.forget(entry)
-          }
-          await outbox.remember(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), mail?.from)
-          try {
-            const r = await $.prompt.submit({ text, wait: SUBMIT_WAIT, asUser: SUBMIT_AS_USER })
-            if (r.drop !== undefined) forget()
-            return r
-          } catch (err) {
-            forget()
-            throw err
-          }
-        }, now: () => Date.now() })
+        pollControl?.()
       })
+      pollControl = () => void ctl.poll({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage(), run: (command, args) => $.command.run({ command, args }), pause: ms => $.clock.sleep(ms).catch(() => undefined), submit: async (text, mail) => {
+        const entry = mail ? turns.expect(text, mail) : undefined
+        const unphone = turns.phone(text, mail)
+        const forget = () => {
+          unphone()
+          if (entry) turns.forget(entry)
+        }
+        await outbox.remember(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), mail?.from)
+        try {
+          const r = await $.prompt.submit({ text, wait: SUBMIT_WAIT, asUser: SUBMIT_AS_USER })
+          if (r.drop !== undefined) forget()
+          return r
+        } catch (err) {
+          forget()
+          throw err
+        }
+      }, now: () => Date.now() })
     } catch (err) {
       $.ui.log(`asn 控制檔輪詢啟動失敗：${err instanceof Error ? err.message : String(err)}`)
     }
@@ -142,17 +148,17 @@ export const register: Register = (on, options) => {
       name: 'asn_send',
       isDeferred: false,
       description:
-        '寄信給 ASN 收發室的成員或群組。寄給成員（to）一定要明說 expects_reply：true＝我在等對方回信（會計時提醒），false＝只是告知。群組用 room（與 to 二選一，不計時）。回信時帶 reply_to（信件 id）。',
+        '寄信給 ASN 收發室的成員或群組。寄給成員（to）一定要明說 expects_reply：true＝我在等對方回信（會計時提醒），false＝只是告知。群組用 room（與 to 二選一，不計時）。回信時帶 reply_to（信件 id）。要傳照片或檔案給對方看，路徑放 files。',
       inputSchema: {
         type: 'object',
         properties: {
           to: { type: 'string', description: '成員代號或 節點/視窗名；與 room 二選一' },
           room: { type: 'string', description: '群組 id；與 to 二選一' },
-          body: { type: 'string', description: '內文' },
+          body: { type: 'string', description: '內文；只傳檔案時可以不給' },
           expects_reply: { type: 'boolean', description: '寄給 to 時必填：true＝等回信、false＝只是告知' },
           reply_to: { type: 'string', description: '回信時帶被回的信件 id（uuid），選填' },
+          files: { type: 'array', items: { type: 'string' }, maxItems: MAX_FILES, description: '要一起傳的檔案，寫完整路徑，選填。照片 png、jpg、webp；檔案 pdf、txt、md、json、csv、zip、docx、xlsx、pptx' },
         },
-        required: ['body'],
       },
     })
     return next(e)
@@ -175,17 +181,18 @@ export const register: Register = (on, options) => {
     const built = buildSendArgv(e as never, c)
     if ('error' in built) return { result: `asn_send 失敗：${built.error}`, isError: true } as never
     const sent = e as unknown as { to?: string; reply_to?: string; body?: string }
+    const files = sendFiles(e as never)
     let r = { exitCode: 0, stdout: '', stderr: '' }
     const run = async () => {
-      r = await $.process.run(built.argv, { timeoutMs: 60000 })
-      return r.exitCode === 0
+      r = await $.process.run(built.argv, { timeoutMs: files.length ? 300000 : 60000 })
+      return r.exitCode === 0 || r.exitCode === SENT_LACKS_FILE
     }
     const to = (sent.to ?? '').trim()
-    const outcome = e.agentId === undefined && to ? await outbox.tool(to, sent.body ?? '', (sent.reply_to ?? '').trim().toLowerCase(), run) : (await run()) ? 'sent' : 'failed'
+    const outcome = e.agentId === undefined && to ? await outbox.tool(to, [sent.body ?? '', ...files].join('\n'), (sent.reply_to ?? '').trim().toLowerCase(), run) : (await run()) ? 'sent' : 'failed'
     if (outcome !== 'failed') turns.replied({ to: sent.to, replyTo: sent.reply_to }, e.agentId === undefined)
     if (outcome === 'duplicate') return { result: '已寄過：這一輪已經寄出同樣內容給同一位收件人，沒有重寄' } as never
     const ok = outcome === 'sent'
-    const text = ok ? r.stdout.trim() : `asn_send 失敗（exit ${r.exitCode}）：${(r.stderr || r.stdout).trim()}`
+    const text = ok ? [r.stdout, r.exitCode ? r.stderr : ''].join('\n').trim() : `asn_send 失敗（exit ${r.exitCode}）：${(r.stderr || r.stdout).trim()}`
     return { result: text, ...(ok ? {} : { isError: true }) } as never
   }).catch(($, e, next) => (next.called ? next(e) : { deny: 'asn_send 發生內部錯誤' }))
 
@@ -276,6 +283,7 @@ export const register: Register = (on, options) => {
         } catch {}
       }
     }
+    if (e.agentId === undefined) pollControl?.()
     return next(e)
   }).catch(($, e, next) => next(e))
 
@@ -318,12 +326,9 @@ export const register: Register = (on, options) => {
 
   on('command.run', async ($, e, next) => {
     const io = { home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: (p: string) => $.fs.read(p), write: (p: string, t: string) => $.fs.write(p, t), sid: () => $.session.id(), log: (t: string) => $.ui.log(t), root: $.plugin.root }
-    if (await ctl.gate(io, e)) {
-      const ran = await next(e)
-      if (e.command === 'effort') void st.setEffort({ ...io, model: () => $.session.model(), usage: () => $.session.usage() }, effortSaid(ran?.text))
-      return ran
-    }
-    return { text: `ASN ${ABANDONED_NOTE}，這個遠端指令沒有執行` }
+    const ran = await next(e)
+    if (e.command === 'effort') void st.setEffort({ ...io, model: () => $.session.model(), usage: () => $.session.usage() }, effortSaid(ran?.text))
+    return ran
   }).catch(($, e, next) => next(e))
 
   on('session.end', async ($, e, next) => {

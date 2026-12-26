@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { placeGroups, shownGroupDim } from '../../ui/lib/roster/dims.mjs'
+import { PROJECT_DIM, placeGroups, shownGroupDim } from '../../ui/lib/roster/dims.mjs'
 import { withPinnedGroup } from '../../ui/lib/roster/pinned-group.mjs'
 import { EMPTY_PINS } from '../../ui/lib/chat/chat-pins.mjs'
 import { chatListRows } from '../../ui/lib/roster/recent.mjs'
@@ -25,18 +25,18 @@ const emptyRoom = { chatId: 'room:g2', name: '空群組', count: 2, unread: 0, l
 const DEVICE_GROUP = { key: 'H', kind: 'device', label: '家用', items: [amy, quiet, fresh] }
 
 const source = read('../../ui/pages/list/use-tabs-prefs.mjs')
-const between = (from, to) => {
+const between = (from, to, source) => {
   const start = source.indexOf(from), end = source.indexOf(to, start + from.length)
-  assert.ok(start >= 0 && end > start, `use-tabs-prefs 找不到「${from}」到「${to}」這一段`)
+  assert.ok(start >= 0 && end > start, `名單頁找不到「${from}」到「${to}」這一段`)
   return source.slice(start, end)
 }
-const region = between('const narrowRooms = computed(', '\n') + '\n' + between('const lastOf = id =>', 'const onlyLabel = computed(')
+const region = [between('const shownDim = computed(', 'export const projectRooms', read('../../ui/pages/list/ads-terms.mjs')).replaceAll('export ', ''), between('const narrowRooms = computed(', '\n', source), between('const lastOf = id =>', 'const onlyLabel = computed(', source)].join('\n')
 
 const groupsAt = (width, { byDevice = false, pinned = [], picked = null } = {}) => {
   const rooms = [room, emptyRoom]
   const env = {
     computed: fn => ({ get value() { return fn() } }),
-    isNarrow, placeGroups, shownGroupDim, skin: { value: 'aero' }, withPinnedGroup, rosterOrder, chatPins: { value: { ...EMPTY_PINS, pins: pinned.map(id => ({ id, at: 1 })) } }, withUnreadGroup, withRoomsGroup, withLastLines, lastWords, normalizeSearchQuery,
+    PROJECT_DIM, isNarrow, placeGroups, shownGroupDim, skin: { value: 'aero' }, withPinnedGroup, rosterOrder, chatPins: { value: { ...EMPTY_PINS, pins: pinned.map(id => ({ id, at: 1 })) } }, withUnreadGroup, withRoomsGroup, withLastLines, lastWords, normalizeSearchQuery,
     plain: s => s, hub: { rows: () => rooms }, ui: { mode: 'merged' }, win: { width }, query: { value: '' }, dims: { groupOrder: [], sortBy: 'recent', tabDim: 'device', groupDim: picked ?? '', groupPicked: picked !== null },
     isDevice: { value: byDevice }, shown: { value: [DEVICE_GROUP] },
     core: { viewOf: id => LOGS[id] ?? [] },

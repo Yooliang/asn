@@ -30,6 +30,7 @@ export const EXEC_CARDS_LABEL = '執行卡'
 export const INVITE_CARDS_HINT = '先帶你在「設定 > 協作」設的張數。有詢問卡就能問你的 AI，有執行卡就能請它動手；填 0 就是不能。對方已經有張數的話，這次的會加上去。'
 export const INVITE_CARDS_BLANK = '照你的預設'
 export const INVITE_CARDS_UNREAD = '目前讀不到你的預設張數；空著送出，就照你在「設定 > 協作」設的張數。'
+export const INVITE_SPENT = '這個邀請已經有人用了，或已經過期，撤銷不了。要請剛加入的人離開，到「成員與設定」移出。'
 export const INVITE_CARDS_REFUSED = '卡片張數要是 0 以上、不超過卡片上限的整數，請改小一點再送。'
 export const INVITE_TWO_LINKS = '對方用哪一種，就傳哪一條。兩條是同一份邀請，只能有一個人用。'
 export const INVITE_FOR_ASN = '對方用 ASN'
@@ -153,9 +154,11 @@ export function createError(name, picks) {
   if ((picks ?? []).length > 20) return '一次最多帶 20 位夥伴。'
   return ''
 }
-export const buildCreate = (name, picks) => ({ name: String(name ?? '').trim(), ai: [...new Set(picks ?? [])] })
+export const newGroupId = () => `g${globalThis.crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`
+export const isIdTaken = e => /\bid_taken\b/.test(msgOf(e))
+export const isNotMember = e => /\bnot_member\b/.test(msgOf(e))
+export const buildCreate = (name, picks, id) => ({ name: String(name ?? '').trim(), ai: [...new Set(picks ?? [])], ...(id ? { id } : {}) })
 
-// ---------- 邀請 ----------
 export const clampSeed = v => {
   const n = Math.trunc(Number(v))
   return Number.isFinite(n) ? Math.min(Math.max(n, 0), SEED_MAX) : SEED_DEFAULT
@@ -348,6 +351,8 @@ export function createGroupApi(invoke) {
     allowOthers: (room, key, allow) => act('group_allow_others', { room, key, allow }),
     confirmDecide: (room, id, approve) => act('group_confirm_decide', { room, id, approve }),
     confirmList: room => act('group_confirm_list', { room }),
+    noteList: room => act('group_note_list', { room }),
+    cardGrant: body => act('group_card_grant', body),
     cardSubmit: (room, id, submit) => act('group_card_submit', { room, id, submit: submit === true }),
   }
 }

@@ -345,7 +345,7 @@ impl Inner {
     fn partner_row_alive(&self, id: &PartnerId) -> bool {
         self.sessions.iter().any(|s| {
             s.window.mux
-                && !s.kind.is_empty()
+                && open_wait::is_partner_window(&s.profile, &s.kind)
                 && !self.missing_once.contains(&s.id)
                 && self.last_live.is_some_and(|(p, b)| s.window.gui_pid == p && s.window.started_ms == Some(b))
                 && s.partner_id.as_ref() == Some(id)
@@ -555,7 +555,6 @@ mod live_mux;
 #[path = "term_live_svc_crash.rs"]
 mod live_svc_crash;
 
-/// #1860 F PR3：Windows 真實 mux 重啟整合測試（#[ignore]，CI 的 windows-check 明跑）
 #[cfg(all(test, windows, feature = "gui"))]
 #[path = "term_restart_real.rs"]
 mod restart_real;
@@ -667,7 +666,7 @@ use self::watch::{BACKGROUND_PARTNERS, collect_at_start};
 use self::watch::{live_with};
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
-use self::watch::{mod_state_of, write_screen_code};
+use self::watch::write_screen_code;
 #[allow(unused_imports)]
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
 use self::watch::BACKGROUND_PARTNER_POLL_SECS;

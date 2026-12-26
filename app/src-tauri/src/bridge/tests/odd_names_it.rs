@@ -56,7 +56,7 @@ async fn 有空白的寄件人_要回信行和提醒裡的指令照抄就寄得�
 #[test]
 fn 特別的名字_回信指令交給殼拆開_收件人還是同一個字() {
     use crate::nowin::NoWindow;
-    for n in NAMES.into_iter().chain(["$HOME", "`id`", "a!b", "$(id)'\"", "W-政策"]) {
+    for n in NAMES.into_iter().filter(|n| !n.contains(['\'', '"'])).chain(["$HOME", "`id`", "a!b", "$(id)", "a\\", "W-政策"]) {
         let to = format!("W/{n}");
         let cmd = crate::bridge::mail::reply_cmd(&to, &uid(1));
         let args = cmd.split_once(" --to ").unwrap().1;
@@ -67,4 +67,22 @@ fn 特別的名字_回信指令交給殼拆開_收件人還是同一個字() {
     }
     let quiet = crate::bridge::mail::reply_cmd("W/W-政策", &uid(1));
     assert!(quiet.contains(" --to W/W-政策 --reply-to "), "{quiet}");
+}
+
+#[tokio::test]
+async fn 名字含特殊符號時不給整條指令_位址照原樣寫出來() {
+    for n in ["a'b", "a\"b", "甲“乙”", "甲‘乙’", "$(id)'\""] {
+        let to = format!("W/{n}");
+        let cmd = crate::bridge::mail::reply_cmd(&to, &uid(1));
+        assert!(cmd.contains(&format!(" --to <回信位址> --reply-to {} ", uid(1))), "{cmd}");
+        assert_eq!(cmd.matches(n).count(), 1, "{cmd}");
+        let mut h = harness(&[("T-乙", "idle")]).await;
+        h.forward(mail(1, json!({"from_agent": n, "expects_reply": true})), T0).await;
+        h.core.tick(T0 + 301_000).await;
+        let said = h.said();
+        for head in ["【要回信】", "（收發室提醒）"] {
+            let line = said.iter().flat_map(|x| x.lines()).find(|l| l.starts_with(head)).unwrap_or_else(|| panic!("沒有{head}：{said:?}"));
+            assert!(line.contains("--to <回信位址> ") && line.contains(&to), "{line}");
+        }
+    }
 }

@@ -109,12 +109,10 @@ async fn 群組_只轉_for_me_點名轉給對的視窗_標頭提示與上下文_
 {}", room_uuid("R1", 3, "T~T-視窗甲"), crate::bridge::mail::responsive_note("claude"), crate::bridge::corrlog::path_line_of(&crate::bridge::corrlog::pid_file_of(&h.core.cfg.handoff_dir, &h.core.partner_names()["T-視窗甲"]))));
     assert!(d4.2.contains("---- 前面 2 則（舊→新）----\n#2 政策：群組內文-2\n#3 政策：群組內文-3\n（要看更多"));
     assert!(d4.2.starts_with("[群組 專案群] trust=owner from=主人 #4 id="));
-    // 所有 room_read 都帶 since、不帶 mark（不動後端已讀）；視窗帶 as_agent、節點本身不帶；起算點是 read_seq
     let rs = reads(&h);
-    assert!(!rs.is_empty() && rs.iter().all(|r| !r["since"].is_null() && r["mark"].is_null()));
+    assert!(!rs.is_empty() && rs.iter().all(|r| !r["since"].is_null() && r["mark"].is_null() && r["brief"] == "1"));
     assert!(rs.iter().any(|r| r["as_agent"] == "T-視窗甲" && r["since"] == 1));
     assert!(rs.iter().any(|r| r["as_agent"].is_null() && r["since"] == 1));
-    // 轉交完成（worker 回 SENT）：群組訊息不 ack
     let ids: Vec<String> = f.iter().map(|x| x.0.clone()).collect();
     for i in &ids {
         worker_ok(&mut h.core, i, T0 + 10).await;
@@ -208,13 +206,13 @@ async fn 群組_轉交失敗在群組留說明不留對應_worker_掛了游標�
     let body = p[0]["body"].as_str().unwrap();
     assert!(body.contains("#2") && body.contains("沒有轉交給 T-視窗甲，對方還沒看到") && !body.contains('@') && !body.contains("找不到視窗"), "{body}");
     assert!(h.core.log.has("forward-fail kind=room"));
-    // 另一則：SENT 後一直沒人回 → 逾時直接清掉，不通知任何人
     set_rooms(&h, vec![room(vec![rmsg(2, json!({"forMe": {"T-視窗甲": true}})), rmsg(3, json!({"forMe": {"T-視窗甲": true}}))], json!([{"member": "T~T-視窗甲", "read_seq": 1}]))]);
     h.core.pull("test", T0 + 3000).await;
     let id3 = fwd(&h.said()).last().unwrap().0.clone();
     worker_ok(&mut h.core, &id3, T0 + 3001).await;
     h.core.tick(T0 + 3001 + 601_000).await;
-    assert!(h.core.pending.is_empty() && h.fr.sent().is_empty() && posts(&h).len() == 1);
+    assert_eq!(h.core.pending.iter().map(|p| (p.id.as_str(), p.state)).collect::<Vec<_>>(), [(id3.as_str(), State::Notified)], "晚到的回答還貼得回群組");
+    assert!(h.fr.sent().is_empty() && posts(&h).len() == 1);
 }
 
 #[tokio::test]

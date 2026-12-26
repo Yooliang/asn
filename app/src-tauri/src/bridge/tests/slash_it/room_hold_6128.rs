@@ -194,6 +194,7 @@ async fn _6128_順位延遲的訊息到時間也扣住_等的時候不讀群組_
     win(&h, 5021, "sid-y", ME, Some(S1));
     h.core.refresh_roster(T0 + 210 * MIN).await;
     assert_eq!(drain(&mut h, T0 + 210 * MIN).await, vec![2, 3], "恢復後照順序");
+    assert!(h.fr.st.lock().unwrap().room_reads.iter().all(|r| r["brief"] == "1"));
 }
 
 #[tokio::test]

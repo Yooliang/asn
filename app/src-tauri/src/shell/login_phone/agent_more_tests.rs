@@ -128,6 +128,17 @@ async fn 手機取消_子程序收掉_授權碼沒有交出去() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn 授權碼送回來時剛好斷線_說本人送出了但那台沒收到() {
+    let rig = Rig::new();
+    rig.pair_phone();
+    rig.relay_srv.script.delivered.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (_, ask) = rig.request(None);
+    rig.agent.handle(ask).await;
+    assert_eq!(rig.last_result(), (false, run::SENT_LOST_TEXT.to_string()));
+    assert_eq!(rig.fake.read("got_code"), "");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn 後台說那台沒綁定帳號_不白等_固定一句_子程序收掉() {
     let rig = Rig::new();
     rig.pair_phone();

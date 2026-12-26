@@ -1,0 +1,12 @@
+{
+  "reason": "#5966 外觀頁「分組依」多一項「專案」，「不分組」「不分頁」移到最前面，按鈕撐滿一排；只有手機與窄版設定的外觀頁不同，其餘畫面不變。",
+  "scenarios": [
+    "m-set-look-360",
+    "m-set-look-aero",
+    "m-set-look-modern",
+    "m-set-look-line",
+    "list-set-narrow-look-aero",
+    "list-set-narrow-look-modern",
+    "list-set-narrow-look-line"
+  ]
+}
