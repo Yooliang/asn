@@ -37,6 +37,7 @@ import { NOTICE_TAB, isNoticeFriend } from '../../lib/notice/notice.mjs'
 import { activeFriends } from '../../lib/partner/archive.mjs'
 import { loggedOutFromCli, loggedOutFromStates, vendorStatesOf } from '../../lib/launch/auto-run.mjs'
 import { watchAccountEvents } from '../../lib/account/account-events.mjs'
+import { NOTICE_POLL_MS } from '../../lib/partner/partner-notice.mjs'
 import { ROSTER_POLL_MS, rosterAccountCount, rosterView } from '../../lib/account/account-roster.mjs'
 import { codexLine, createAccountsUi } from '../../lib/account/claude-accounts.mjs'
 import { createAgentInstall } from '../../lib/launch/agent-install.mjs'
@@ -349,23 +350,18 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       if (!GUIDE_VENDORS.some(v => v.url === site?.url)) return
       linkApi.openLink(site.url).catch(e => console.info('[ASN] 開啟官網失敗', String(e?.message ?? e)))
     }
-    // 本機帳號庫清單定期回報給收發室在 Rust 背景工作（report_loop），停在登入畫面也照跑；別台送來的切換指令也在 Rust 背景取（預設要本機按確認才切），這裡只在收到事件、和開起來時讀一次它手上的（asn#2723）。--shot 不讀。
-    // 每 5 分鐘回報時順便重讀這台的額度紀錄，設備卡的額度條才不會停在開機那時的數字
-    // 帳號列表（#374）也跟著這個節奏，但只在「設備與帳號」開著時讀（打開那一刻另讀一次，見下面監看設定頁那段）
     const devicesOpen = () => ['devices', 'accounts'].includes(normalizeCatKey(ui.panel.setting)) || (fourthViewing.value && fourthPage.value?.kind === 'acct')
     setInterval(() => { void accounts.refreshQuota(); if (devicesOpen() && listSeen()) void accounts.refreshRoster() }, ROSTER_POLL_MS)
-    // 帳號類事件走事件中心（#2038 PR-3）；兩處 Rust 送同名 claude-mod-status，前端一個訂閱
+    watch(devicesOpen, on => { if (on) void accounts.refreshLogin() })
+    setInterval(() => { if (devicesOpen() && listSeen()) void accounts.refreshLogin() }, NOTICE_POLL_MS)
     const offAccountEvents = watchAccountEvents(core.hub, accounts)
     onBeforeUnmount(offAccountEvents)
-    if (!info.shot) void core.hub.ready().then(() => accounts.readIncoming())   // 畫面重開前背景已經取到的（訂閱掛好才讀，中間到的不漏）
-    // 有人要求切換這台的帳號：把視窗叫到前面，讓使用者看得到確認框
+    if (!info.shot) void core.hub.ready().then(() => accounts.readIncoming())
     watch(() => accounts.state.incoming.length, n => { if (n) void shellApi.showMain().catch(() => {}) })
-    // 免確認切好之後也叫到前面，讓使用者看得到「已切換／還原」
     watch(() => accounts.state.done.length, n => { if (n) void shellApi.showMain().catch(() => {}) })
-    // 名單設備標題右鍵：切換那台設備的 Claude 帳號
     const deviceMenu = ref('')
     const deviceMenuPos = reactive({ x: 0, y: 0 })
-    const deviceAcct = reactive({ node: '', label: '', selected: '' })   // 右鍵「切換這台的 Claude 帳號」的專屬對話框
+    const deviceAcct = reactive({ node: '', label: '', selected: '' })
     const openDeviceMenu = (g, e) => {
       if (g.kind !== 'device' || g.node === info.node || !asnMap.value[g.node]) return
       closeBuddyMenu(); closeLaunchPicker()
