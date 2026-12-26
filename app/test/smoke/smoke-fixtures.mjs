@@ -53,7 +53,7 @@ export const fakeTable = ({ signedIn = true, needsLogin = false } = {}) => ({
   claude_mod_check: null,
   android_launchers: [],
   stt_status: { installed: false },
-  tts_voices: [],
+  tts_voices: { enabled: false, default: '', voices: [] },
   usage_summary: null,
   voice_cfg_get: null,
   launch_prefs_get: null,

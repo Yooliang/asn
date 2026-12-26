@@ -82,7 +82,7 @@
 :root[data-skin="modern"] .mbar-name,:root[data-skin="line"] .mbar-name{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-3);font-weight:600;color:var(--fg)}
 :root[data-skin="modern"] .mbar-sub,:root[data-skin="line"] .mbar-sub{flex:0 100 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:var(--fs-2);color:#6b706c;white-space:nowrap}
 :root[data-skin="modern"] .mbar-plate.is-offline,:root[data-skin="line"] .mbar-plate.is-offline{background:#efeeea}
-:root[data-skin="modern"] .mbar-plate.is-offline .mbar-name,:root[data-skin="line"] .mbar-plate.is-offline .mbar-name,:root[data-skin="modern"] .mbar-plate.is-offline .mbar-sub,:root[data-skin="line"] .mbar-plate.is-offline .mbar-sub{color:#8a8f96}
+:root[data-skin="modern"] .mbar-plate.is-offline .mbar-name,:root[data-skin="line"] .mbar-plate.is-offline .mbar-name,:root[data-skin="modern"] .mbar-plate.is-offline .mbar-sub,:root[data-skin="line"] .mbar-plate.is-offline .mbar-sub{color:var(--muted)}
 :root[data-skin="modern"] .mbar-acts,:root[data-skin="line"] .mbar-acts{grid-column:3;justify-self:end;display:flex;gap:var(--sp-2)}
 :root[data-skin="modern"] .mbar-more,:root[data-skin="line"] .mbar-more{display:flex}
 :root[data-skin="modern"] .mbtn,:root[data-skin="line"] .mbtn{display:grid;place-items:center;flex:none;width:36px;height:36px;padding:0;border:1px solid #e6e4df;border-radius:50%;background:var(--panel);color:#6b706c;cursor:pointer;font:inherit}
@@ -137,7 +137,7 @@
 :root[data-skin="modern"] .m-plate-name,:root[data-skin="line"] .m-plate-name{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-2);font-weight:600}
 :root[data-skin="modern"] .m-plate-sub,:root[data-skin="line"] .m-plate-sub{flex:0 100 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-1);color:var(--muted)}
 :root[data-skin="modern"] .m-plate.is-offline,:root[data-skin="line"] .m-plate.is-offline{background:#efeeea}
-:root[data-skin="modern"] .m-plate.is-offline .m-plate-name,:root[data-skin="line"] .m-plate.is-offline .m-plate-name,:root[data-skin="modern"] .m-plate.is-offline .m-plate-sub,:root[data-skin="line"] .m-plate.is-offline .m-plate-sub{color:#8a8f96}
+:root[data-skin="modern"] .m-plate.is-offline .m-plate-name,:root[data-skin="line"] .m-plate.is-offline .m-plate-name,:root[data-skin="modern"] .m-plate.is-offline .m-plate-sub,:root[data-skin="line"] .m-plate.is-offline .m-plate-sub{color:var(--muted)}
 :root[data-skin="modern"] .compose-main .mc-dict.rec,:root[data-skin="line"] .compose-main .mc-dict.rec{background:#fde3e0;color:#b3261e}
 :root[data-skin="modern"] .compose-main .mc-dict.busy,:root[data-skin="line"] .compose-main .mc-dict.busy{opacity:.6}
 :root[data-skin="modern"] .compose-main .composer .composer-send:hover:not(:disabled),:root[data-skin="line"] .compose-main .composer .composer-send:hover:not(:disabled){background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M6 11l6-6 6 6'/%3E%3C/svg%3E") center/18px 18px no-repeat #276a61}

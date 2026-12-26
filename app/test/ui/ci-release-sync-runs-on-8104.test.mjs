@@ -37,9 +37,11 @@ const CASES = [
   ['版號合回但來源是 fork', pr('release/sync-0.4.16', 'someone/asn'), false],
   ['合併包名字但來源是 fork', pr('pack/auto-1', 'someone/asn'), false],
   ['一般功能分支', pr('feature/x'), false],
-  ['release/ 其他名字', pr('release/0.4.17'), false],
-  ['release/sync 後面沒有橫線', pr('release/sync'), false],
-  ['前面多一段的 release/sync-', pr('x/release/sync-1'), false],
+  ['發版線（本倉庫）', pr('release/0.4.18'), true],
+  ['發版線但來源是 fork', pr('release/0.4.18', 'someone/asn'), false],
+  ['release 後面沒有斜線', pr('release0.4.18'), false],
+  ['前面多一段的 release/', pr('x/release/0.4.18'), false],
+  ['push 到發版線', { event: 'push', ref: 'refs/heads/release/0.4.18' }, false],
   ['push 到 main', { event: 'push', ref: 'refs/heads/main' }, true],
   ['push 到 release/sync-*', { event: 'push', ref: 'refs/heads/release/sync-0.4.16' }, false],
   ['手動觸發', { event: 'workflow_dispatch', ref: 'refs/heads/main' }, false],
@@ -74,20 +76,20 @@ const problemsOf = files => {
   return out
 }
 
-const RELEASE = " || startsWith(github.head_ref, 'release/sync-')"
+const RELEASE = " || startsWith(github.head_ref, 'release/')"
 
-test('#8104 版號合回（本倉庫的 release/sync-*）與合併包、主線 push 一樣讀 PACK_RUNS_ON，fork 與其他分支一律 GitHub 機器', () => {
+test('#8104 發版線與版號合回（本倉庫的 release/*）與合併包、主線 push 一樣讀 PACK_RUNS_ON，fork 與其他分支一律 GitHub 機器', () => {
   assert.deepEqual(problemsOf(FILES), [])
 })
 
-test('#8104 守門本身會紅：退回只放行合併包、放寬成所有 release/、拿掉只認本倉庫', () => {
+test('#8104 守門本身會紅：退回只放行合併包、縮回只認版號合回、拿掉斜線、拿掉只認本倉庫', () => {
   const file = 'asn-node-tests.yml'
   const src = FILES[file]
-  assert.ok(src.includes(RELEASE), '找不到版號合回的條件，壞例子無從替換')
+  assert.ok(src.includes(RELEASE), '找不到發版線的條件，壞例子無從替換')
   const bad = (from, to) => problemsOf({ ...FILES, [file]: src.replaceAll(from, to) }).length
   assert.ok(bad(RELEASE, '') > 0, '退回只放行合併包')
-  assert.ok(bad("'release/sync-'", "'release/'") > 0, '放寬成所有 release/')
-  assert.ok(bad("'release/sync-'", "'sync-'") > 0, '縮成 sync-')
+  assert.ok(bad("'release/'", "'release/sync-'") > 0, '縮回只認版號合回')
+  assert.ok(bad("'release/'", "'release'") > 0, '拿掉斜線')
   assert.ok(bad(SAME_REPO, '') > 0, '拿掉只認本倉庫')
   assert.ok(bad("github.ref == 'refs/heads/main'", "startsWith(github.ref, 'refs/heads/')") > 0, '主線條件放寬成任何分支的 push')
 })
