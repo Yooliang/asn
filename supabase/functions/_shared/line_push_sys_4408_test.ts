@@ -105,6 +105,7 @@ Deno.test("#4408 系統訊息沒有序號時照樣問資料庫，由資料庫取
   const calls: Record<string, unknown>[] = [];
   const env: Record<string, string> = { ASN_LIFF_ID: "1234567890-AbCdEfGh", ASN_LIFF_ORIGINS: "https://asn-liff.web.app", ASN_LINE_LOGIN_CHANNEL_ID: "1234567890", ASN_LINE_PUSH_TOKEN: "t" };
   const deps = linePushDeps((k) => env[k], async (_fn, args) => (calls.push(args), { data: { targets: [] }, error: null }))!;
+  deps.wait = () => Promise.resolve();
   assertEquals(await linePushAfterPost(deps, ROOM, null), 0);
   assertEquals(await linePushAfterPost(deps, ROOM, 0), 0);
   assertEquals(calls, [{ p_room: ROOM, p_seq: null, p_day_max: 5 }]);

@@ -77,6 +77,9 @@ impl Launcher {
             (true, false) => format!("{} 已開啟；{LATE_SENT}", t.name),
             (true, true) => format!("{} 已開啟；{LATE_SPOKE}", t.name),
         };
+        if crate::launch::window_launch::lookup(&t.name).as_deref() == Some(s("id").as_str()) {
+            crate::launch::window_launch::forget(&t.name);
+        }
         self.record(&t.l, "late-joined", if spoke { "spoke" } else { "fresh" });
         self.report_used(&t.l, "ok", &detail, t.used.as_deref()).await;
         self.note_reopened(&t.l);
