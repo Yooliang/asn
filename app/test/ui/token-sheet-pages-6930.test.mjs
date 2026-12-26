@@ -17,8 +17,8 @@ const GUARD = /^token-.+-2105\.test\.mjs$/
 const HARDCODED = /\b(?:loading|referencing),\s*\[\s*(['"`])[^'"`]*\.html\1/
 const LOOKUP = /\b(pagesOf|pathsOf)\('([^']+)'\)/g
 const NOT_YET = new Set([
-  'choice-card', 'group', 'launch-stage', 'line', 'mobile-css',
-  'relogin-drawer', 'style-base', 'style-settings', 'style-shell', 'update-panel', 'voice-screen',
+  'choice-card', 'group', 'line', 'mobile-css',
+  'style-base', 'style-settings', 'style-shell', 'update-panel',
 ].flatMap(sheet => ['font', 'radius', 'spacing'].map(kind => `token-${kind}-${sheet}-2105.test.mjs`))
   .concat(['token-font-about-panel-2105.test.mjs', 'token-radius-shared-look-2105.test.mjs']))
 
@@ -56,9 +56,9 @@ test('#6930 對照表：每張樣式檔、每個頁面都真的存在，頁面�
 })
 
 test('#6930 守門要查對照表：頁面名單不准再寫死在 token-*-2105 裡，新的守門也一樣', () => {
-  assert.ok(guards.length >= 69 && migrated.length >= 31, `${guards.length}／${migrated.length}`)
+  assert.ok(guards.length >= 69 && migrated.length >= 40, `${guards.length}／${migrated.length}`)
   assert.deepEqual(hardcoded(guards), [])
-  assert.ok(NOT_YET.size <= 35, `還沒換的清單只准減少，現在 ${NOT_YET.size}`)
+  assert.ok(NOT_YET.size <= 26, `還沒換的清單只准減少，現在 ${NOT_YET.size}`)
   for (const file of NOT_YET) assert.ok(guards.some(g => g.file === file), `${file} 不在了，從還沒換的清單拿掉`)
   const back = g => ({ ...g, text: g.text.replace(/\b(loading|referencing), (?:\[\.\.\.)?pa(?:ges|ths)Of\('[^']+'\)\]?/, (m, what) => `${what}, ['list/list.html']`) })
   const sample = migrated.filter(g => /\b(?:loading|referencing), (?:\[\.\.\.)?pa/.test(g.text))
