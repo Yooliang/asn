@@ -6,6 +6,7 @@ import { relayWorld, sha } from './_relay_entry.mjs'
 
 const MIG = '20261225813000_device_code_poll_retry.sql'
 const PREV = '20261216060000_device_key_bind_code.sql'
+const NEXT = '20261226495000_device_code_poll_unexpired.sql'
 const DOWN = runnable(readMigration(`../rollback/${MIG.replace('.sql', '_down.sql')}`))
 const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
@@ -96,7 +97,7 @@ test('#8013 雲端代理的加入碼照舊只能用一次', { skip }, async () =
 })
 
 test('#8013 拿掉這支 migration：再問一次就是已過期（修正前的樣子）', { skip }, async () => {
-  const s = await boot(migrationFiles().filter((f) => f !== MIG))
+  const s = await boot(migrationFiles().filter((f) => f !== MIG && f !== NEXT))
   const j = await s.join()
   const again = await s.poll(j.dc)
   assert.deepEqual([again.status, again.body], [410, { error: 'expired' }])
@@ -105,7 +106,7 @@ test('#8013 拿掉這支 migration：再問一次就是已過期（修正前的�
 test('#8013 回復檔：換回上一版的輪詢、拿掉新欄位，套回來又正常', { skip }, async () => {
   assert.equal(pick(DOWN, 'asn_device_code_poll'), pick(readMigration(PREV), 'asn_device_code_poll'))
   assert.match(DOWN, /^begin;\n[\s\S]*\ncommit;\n$/)
-  const s = await boot()
+  const s = await boot(migrationFiles().filter((f) => f !== NEXT))
   await s.db.exec(DOWN)
   assert.equal((await s.db.query(`select count(*)::int n from information_schema.columns where table_schema = 'relay' and table_name = 'device_codes' and column_name = 'consumed_at'`)).rows[0].n, 0)
   const old = await s.join()

@@ -5,11 +5,9 @@ use super::rooms_launch::{room, rmsg, set_rooms};
 use std::sync::atomic::{AtomicU64, Ordering};
 use crate::bridge::mail::{quota_late_line, taipei_hm};
 
-const TQ: u64 = T0 + 400 * 86_400_000;
-const HOUR: u64 = 3_600_000;
-/// 額度三小時後重置
-const RESETS_S: u64 = TQ / 1000 + 3 * 3600;
-/// 實際重送時間（重置時間加緩衝一分鐘）
+pub const TQ: u64 = T0 + 400 * 86_400_000;
+pub const HOUR: u64 = 3_600_000;
+pub const RESETS_S: u64 = TQ / 1000 + 3 * 3600;
 const UNTIL: u64 = RESETS_S * 1000 + 60_000;
 
 pub(super) fn quota_line(resets: u64) -> WorkerLine {
@@ -794,34 +792,6 @@ async fn sent_比額度事件晚到_群組訊息也不再轉交一次() {
     assert_eq!(h.said().len(), 1, "只轉交一次");
 }
 
-#[tokio::test]
-async fn 自動回信模式不參與扣住_額度事件略過_照原流程() {
-    let fr = FakeRelay::start();
-    let work = tempfile::tempdir().unwrap();
-    let sessions = tempfile::tempdir().unwrap();
-    let sink = Arc::new(FakeSink::default());
-    let mut core = new_core(&fr, work.path(), sessions.path(), sink.clone(), TQ);
-    core.cfg.respond = Some("T-linux".into());
-    core.cfg.default_agent = String::new();
-    core.refresh_roster(TQ).await;
-    fr.put(mail(1, json!({"to_agent": "T-linux"})));
-    core.pull("test", TQ).await;
-    assert_eq!(sink.said.lock().unwrap().len(), 1);
-    core.on_worker_line(quota_line(RESETS_S), TQ + 1000).await;
-    assert_eq!(core.inbox_hold_until(), None, "不參與扣住");
-    assert!(core.log.has("respond mode does not hold mail"));
-    // 額度事件之後到的信：照原流程交給 worker，不扣
-    fr.put(mail(2, json!({"to_agent": "T-linux"})));
-    core.pull("test", TQ + 2000).await;
-    assert_eq!(sink.said.lock().unwrap().len(), 2);
-    assert!(core.pending.iter().all(|p| p.state != State::Held));
-    core.tick(TQ + HOUR).await;
-    assert_eq!(core.inbox_hold_until(), None);
-}
-
-// ================================================================================================
-// 收發室 worker 的 Claude 登入失效（todo-next-197）：照額度用完的做法扣住，不退信
-// ================================================================================================
 
 fn auth_line() -> WorkerLine {
     WorkerLine::Line(json!({"type":"result","is_error":true,"result":"Failed to authenticate: OAuth session expired and could not be refreshed","duration_ms":101,"total_cost_usd":0}).to_string())

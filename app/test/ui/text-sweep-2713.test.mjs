@@ -100,11 +100,11 @@ test('_2702_叫醒與曾經開過的舊版視窗_句子不叫人去關掉（視�
   assert.doesNotMatch(TEXT.noCodeWake, /關掉/); assert.match(TEXT.noCode, /關掉/)
   const src = read('ui/lib/tasks/task-manager.mjs')
   assert.equal([...src.matchAll(/TEXT\.noCodeWake/g)].length, 2, '叫醒與曾經開過兩處')
-  const none = createTaskManager({ api: {}, getFriends: () => [], getSelfNode: () => 'H', getOpsCtx: () => ({}), state: { ...initialState(), open: true } })
-  return none.wake('').then(() => assert.equal(none.state.wakeNote, TEXT.noCodeWake))
+  const told = []
+  const none = createTaskManager({ tell: (...a) => { told.push(a) }, api: {}, getFriends: () => [], getSelfNode: () => 'H', getOpsCtx: () => ({}), state: { ...initialState(), open: true } })
+  return none.wake('').then(() => assert.deepEqual(told, [[TEXT.noCodeWake, 'fail']]))
 })
 
-// 還原驗證：拿掉 opProgressView 裡 isNoPartnerTarget 那一行，組合後的畫面會多出「，再按一次就會重試」而紅
 test('_2702_找不到夥伴視窗與找不到對象_走完 opProgressView 加 runBanner 不再接重試句', () => {
   const rs = read('src-tauri/src/bridge/partner_ops.rs')
   for (const [name, head] of [['NO_PARTNER_WINDOW', NO_PARTNER_WINDOW_HEAD], ['NO_PARTNER_ID', NO_PARTNER_ID_HEAD]]) {
@@ -173,7 +173,7 @@ const UI_ALLOW_BY = [
   { why: '只進 log，不上畫面', files: { 'partner-ops.mjs': ['設定檔沒改'] } },
   { why: '給寫程式的人看的說明或檢查，不上畫面', files: { 'rust-events.mjs': ['{joined, by_node}（', '陣列 [{id,who,window,input,partnerId}]（'], 'setting-needs.mjs': ['ITEM_NEEDS 重複登記'] } },
   { why: '編號就是要給人看的：分辨同名的程序、兩台設備核對是不是同一件授權', files: { 'task-manager.mjs': ['程序編號', '（編號 ${o.pid}）'], 'auth-words.mjs': ['=（編號 ${id}）'], 'account/relogin-drawer.mjs': ['=${t}（編號 '] } },
-  { why: '網頁版叫人重新整理瀏覽器頁面，或手機下拉的動作名稱', files: { 'browser-notify.mjs': ['請重新整理頁面再試一次'], 'settings-cats.mjs': ['=重新整理就是最新版'], 'update-panel.mjs': ['重新整理頁面就是最新版'], 'mobile.mjs': ['=下拉重新整理', '=放開重新整理'] } },
+  { why: '網頁版叫人重新整理瀏覽器頁面，或手機下拉的動作名稱', files: { 'web/web-boot-fail-tag.mjs': ['重新整理</button>'], 'browser-notify.mjs': ['請重新整理頁面再試一次'], 'settings-cats.mjs': ['=重新整理就是最新版'], 'update-panel.mjs': ['重新整理頁面就是最新版'], 'mobile.mjs': ['=下拉重新整理', '=放開重新整理'] } },
   { why: '按鈕名稱就叫重新整理，說明文字要跟它同字', files: { 'cloud-channels.mjs': ['=重新整理', '再按「重新整理」'], 'device/web-sessions.mjs': ['=重新整理'] } },
   { why: '說明設備與帳號的關係，或指明要改哪個檔、看哪個檔', files: { 'host-approve.mjs': ['會被登記為你本人的設備', '這台之前登記過另一把金鑰', '一併登記為你本人的設備'], 'pi-setup.mjs': ['這會修改 pi 的設定檔'], 'guides.mjs': ['看紀錄檔，位置是'] } },
   { why: '以前沒掃過，句子還沒改成白話（#6848）', files: { 'device-rename.mjs': ['設定檔暫時讀不到，名字這次沒有存下來'], 'onboard.mjs': ['設定檔暫時讀不到，這次沒有存'], 'collab.mjs': ['但清單沒能重新整理'], 'term-ask.mjs': ['內容已經變了，請重新整理後再確認'], 'web-attach.mjs': ['=ASN 沒有給附件編號', '=附件編號格式不對'], 'web-commands.mjs': ['=夥伴編號格式不對：${partner}'] } },

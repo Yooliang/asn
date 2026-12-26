@@ -10,7 +10,7 @@ import { usePanePending } from './pane-pending.mjs'
 import { createZoom, zoomStyle } from '../../photo/photo-zoom.mjs'
 import {
   SAVED_OK_TEXT, TEXT, actionItems, actsMode, autoFetchOk, bigButtonText, createFetchQueue, fileCardHint, fileCardMode, gridCell, inlineBox, inlineState,
-  previewFileItems, remainText, revealOnlyItems, useGrid
+  previewFileItems, remainText, revealOnlyItems, SHARE_FAILED, useGrid
 } from '../../photo/photo-inline.mjs'
 import { DOC_EMPTY, DOC_MAX_BYTES, DOC_TOO_BIG, docText, previewKind } from '../../photo/doc-preview.mjs'
 import { renderDocument } from '../markdown.mjs'
@@ -19,6 +19,7 @@ import { fetchLogLine, locate, navState, photoSeq, stepIndex, stepLogLine, swipe
 import { shotFileName } from '../../photo/shot.mjs'
 import { focusHold } from '../../core/dialog.mjs'
 import { clearAndFocus, focusCompose } from './focus.mjs'
+import { selfNameIn } from '../../mobile/mobile-rooms.mjs'
 import { DROP_TEXT } from '../file-drop.mjs'
 
 const { getCurrentInstance, ref, onMounted, onBeforeUnmount, nextTick, reactive, computed, onUpdated, watch } = Vue
@@ -271,9 +272,8 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
     async function shareFile(p) {
       untell('save_done')
       const owner = fid()
-      try { await props.photoApi.share(p.id, p.name) } catch (e) { failBar('save', e, owner) }
+      try { await props.photoApi.share(p.id, p.name) } catch (e) { console.info('[ASN] 附件分享失敗', rawMessage(e)); failBar('save', plainChineseError(e, SHARE_FAILED), owner) }
     }
-    // 「儲存」「另存新檔」：目前只有一種存法（電腦跳「另存新檔」讓人選位置、手機存進「下載/ASN」），兩個都先走它；差異留給 #1912
     function actPhoto(p, key) {
       if (!props.photoApi) return
       if (key === 'share') return shareFile(p)
@@ -326,7 +326,7 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
         if (still()) viewer.value.msg = openFailText(e)
       }
     }
-    const whoOf = m => (m.k === 'me' ? plain(props.me.nick) : plain(m.who || props.friend.nick))
+    const whoOf = m => (m.k === 'me' ? plain(selfNameIn(props.friend, props.me)) : plain(m.who || props.friend.nick))
     const seqNow = () => photoSeq(photoLogNow(), { who: whoOf, now: Date.now() })
     function syncNav() {
       const v = viewer.value; if (!v) return

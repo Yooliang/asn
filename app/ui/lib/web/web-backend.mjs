@@ -20,7 +20,7 @@ const urlOf = (base, action, query) =>
 
 const failure = (action, status, code, log) => {
   log('[ASN]', `網頁後台 ${action} 回 ${status} ${code}`)
-  if (status === 401 && code) return signedOutError()
+  if (status === 401) return code ? signedOutError() : offline()
   if (status === 403 && code === 'web_forbidden') return Object.assign(new Error(FORBIDDEN_TEXT), { code: FORBIDDEN_CODE })
   if (status === 429) return Object.assign(new Error(TOO_MANY_TEXT), { status, backendCode: code })
   return Object.assign(new Error(`${action} HTTP ${status} ${code}`.trim()), { status, backendCode: code })
@@ -28,12 +28,12 @@ const failure = (action, status, code, log) => {
 
 export function createBackend({ base, session, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn, timeoutMs = REQUEST_TIMEOUT_MS, prepare = null, onSignedOut = null, uplink = () => null }) {
   const askLink = createUplink({ find: () => uplink(), log })
-  const enter = async () => {
-    if (prepare) await prepare()
+  const enter = async action => {
+    if (prepare) await prepare(action)
     if (!session.signedIn()) throw signedOutError()
   }
   async function send(action, { query, body, keepalive = false, timeoutMs: waitMs = timeoutMs } = {}) {
-    await enter()
+    await enter(action)
     const init = {
       method: body === undefined ? 'GET' : 'POST',
       headers: { [WEB_USER_HEADER]: `Bearer ${session.token()}`, [WEB_DEVICE_HEADER]: session.deviceId(), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
@@ -56,7 +56,7 @@ export function createBackend({ base, session, fetchFn = (...a) => globalThis.fe
   }
   async function viaLink(action, { query, body, keepalive = false } = {}) {
     if (keepalive || !uplink()) return null
-    await enter()
+    await enter(action)
     const got = await askLink(action, { q: queryOf(query), b: body ?? null, s: session.token(), d: session.deviceId() })
     if (got.go === 'refused') throw failure(action, got.status, got.code, log)
     if (got.go === 'lost') throw offline()

@@ -1,10 +1,12 @@
+import { nickWithDevice } from '../roster/twin-device.mjs'
+
 export const MSG_VIBRATE_MS = 60
 export const NUDGE_VIBRATE_MS = 300
 export const DEFAULT_VIBRATE_PREFS = Object.freeze({ vibrateMsg: false, vibrateNudge: true })
 
 const QUIET = Object.freeze({ sound: null, toast: false, banner: null, shake: false, vibrate: 0, browser: null })
 
-const bannerOf = n => ({ id: n.friend.id, nick: n.friend.nick, line: String(n.line ?? ''), status: n.friend.status, hue: n.friend.hue })
+const bannerOf = n => ({ id: n.friend.id, nick: nickWithDevice(n.friend), line: String(n.line ?? ''), status: n.friend.status, hue: n.friend.hue })
 
 function soundOf(n, notifyPrefs, status) {
   const key = n?.sound === 'nudge' ? 'nudge' : (n?.hasFile ? 'file' : 'msg')

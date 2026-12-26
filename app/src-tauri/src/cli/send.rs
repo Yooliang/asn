@@ -10,20 +10,15 @@ use super::unsure::{mark_name, no_answer, Unsure, MAYBE_POSTED, MAYBE_SENT};
 
 const MAX_BODY: usize = 20000;
 
-/// 內文 @ 了但對不到任何群組成員時要印的提醒（room_post 的回應帶 unmatched: [名字]）。舊後台沒有這欄就不印；結束碼仍是 0
 pub(super) fn unmatched_note(r: &Value) -> Option<String> {
-    let names: Vec<&str> = r
-        .get("unmatched")
-        .and_then(Value::as_array)?
-        .iter()
-        .filter_map(Value::as_str)
-        .map(str::trim)
-        .filter(|n| !n.is_empty())
-        .collect();
-    if names.is_empty() {
-        return None;
-    }
-    Some(format!("提醒：{} 不在這個群組，這則沒有點到他，也不會交給別人。要找他請私訊，或請主持人把他加進群組。", names.join("、")))
+    Some(format!("提醒：{} 不在這個群組，這則沒有點到他，也不會交給別人。要找他請私訊，或請主持人把他加進群組。", names_in(r, "unmatched")?))
+}
+pub(super) fn over_limit_note(r: &Value) -> Option<String> {
+    Some(format!("提醒：一則最多點名 8 位，{} 沒有點到。請再傳一則點他們。", names_in(r, "over_limit")?))
+}
+fn names_in(r: &Value, key: &str) -> Option<String> {
+    let names: Vec<&str> = r.get(key).and_then(Value::as_array)?.iter().filter_map(Value::as_str).map(str::trim).filter(|n| !n.is_empty()).collect();
+    (!names.is_empty()).then(|| names.join("、"))
 }
 pub(super) fn quota_note(r: &Value) -> Option<String> {
     let q = r.get("recipient_quota")?;
@@ -253,7 +248,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         again.done();
         let seq = r.get("seq").and_then(Value::as_i64).map(|s| format!(" seq={s}")).unwrap_or_default();
         io.outln(&format!("posted room={room}{seq} from={}/{}", id.node, me.name));
-        if let Some(n) = unmatched_note(&r) {
+        for n in [unmatched_note(&r), over_limit_note(&r)].into_iter().flatten() {
             io.outln(&n);
         }
         lack = room_missing_message(&missing_attachment_names(&names, attachment_ids.as_deref().unwrap_or(&[]), &r));

@@ -3,6 +3,7 @@
 import { PANEL_KINDS, isPanelTab, panelItem, panelTabId, panelTitle, splitTabs } from '../../lib/settings/panels.mjs'
 import { normalizeCatKey } from '../../lib/settings/settings-cats.mjs'
 import { plain } from '../../lib/chat/text.mjs'
+import { nickWithDevice } from '../../lib/roster/twin-device.mjs'
 import { createGroupFlow } from '../../lib/rooms/group-flow.mjs'
 import { bellJobs } from '../../lib/rooms/bell-rooms.mjs'
 import { createInviteHold } from '../../lib/rooms/invite-hold.mjs'
@@ -257,7 +258,7 @@ export async function openChat(id) {
     sync()
     return
   }
-  await windowApi.openChat(id, `${plain(f.nick)} - 對話`)
+  await windowApi.openChat(id, `${plain(nickWithDevice(f))} - 對話`)
   sync(); pushLog(id)
 }
 

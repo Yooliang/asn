@@ -16,7 +16,7 @@
     "src-tauri/src/bridge/tests.rs": 3598,
     "src-tauri/src/bridge/tests/engines_it.rs": 2883,
     "src-tauri/src/bridge/tests/outbox_it.rs": 671,
-    "src-tauri/src/bridge/tests/quota_it.rs": 1044,
+    "src-tauri/src/bridge/tests/quota_it.rs": 1014,
     "src-tauri/src/bridge/tests/rooms_launch.rs": 1950,
     "src-tauri/src/bridge/tests/sys_alert_it.rs": 583,
     "src-tauri/src/bridge/worker/tests.rs": 651,

@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { boardOf, decide, describe, isFull, isOwnBranch, mails, memberOf, mergeMessage, newPack, numbersOf, OWN_PREFIX, packBody, packTitle, parseMode, refs, SIZE, toMember, toView, toWatch, withDefaults } from './pack-lib.mjs';
+import { boardOf, decide, describe, isFull, isOwnBranch, labeledOf, mails, memberOf, mergeMessage, newPack, numbersOf, OWN_PREFIX, packBody, packTitle, parseMode, readyAfter, refs, SIZE, toMember, toView, toWatch, withDefaults } from './pack-lib.mjs';
 import { CAN_ALL } from './pack-rules.mjs';
 import { OWNER, packQuery, REPO as FULL_NAME, REPO_NAME } from './queries.mjs';
 import { FREE_TURN } from './turn.mjs';
@@ -25,6 +25,7 @@ export const readView = (github, overview, state, turn = 0) => readDetails(githu
 
 export function createPack({ github, config, store, notify, log, now, sleep, can = CAN_ALL, turn = FREE_TURN }) {
   let view = null;
+  let labeled = [];
   let shown = null;
   let fails = 0;
   let pausedUntil = 0;
@@ -238,6 +239,7 @@ export function createPack({ github, config, store, notify, log, now, sleep, can
     try {
       if ((await readMode()) === 'off') shown = null;
       else if (now() >= pausedUntil) {
+        labeled = labeledOf(overview);
         const quiet = toWatch(overview, load()).length === 0 && !load().sent.includes('main');
         view = quiet ? { prs: [], commits: [] } : await readView(github, overview, load(), Math.floor(now() / 1000));
         shown = boardOf(think());
@@ -258,6 +260,8 @@ export function createPack({ github, config, store, notify, log, now, sleep, can
         say(`（試算）${describe(d)}`);
         return;
       }
+      const ready = readyAfter(view, labeled, load(), can);
+      if (String(ready) !== String(load().ready)) await update({ ready });
       const writes = WRITES.has(d.act);
       const wait = writes ? await turn.take() : '';
       say(`${describe(d)}${wait && `\n  先不動手：${wait}`}`);

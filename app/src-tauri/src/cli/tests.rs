@@ -27,6 +27,7 @@ mod room_tests;
 mod secret_tests;
 mod send_name_tests;
 mod send_quota_tests;
+mod mention_over_tests;
 mod send_room_tests;
 mod send_tests;
 mod site_tests;
