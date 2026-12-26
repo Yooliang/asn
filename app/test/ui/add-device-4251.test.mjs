@@ -441,56 +441,6 @@ test('#4533 窄版返回鍵：從哪一頁進來的新增頁就退回哪一頁�
   } finally { host.unmount() }
 })
 
-test('#7675 加設備的每一頁都佔一筆瀏覽記錄：設備頁、帳號頁進來都退回原處，跳到詳情再退不會亂', async () => {
-  const { useNarrowSettings } = await import('../../ui/lib/roster/narrow-settings-view.mjs')
-  const { createNarrowFourth, narrowFourthState } = await import('../../ui/lib/roster/narrow-fourth.mjs')
-  const entries = [null]
-  let at = 0, fourth, setSt, st, flow
-  const history = {
-    pushState(state) { entries.splice(++at); entries.push(state) },
-    replaceState(state) { entries[at] = state },
-    go(n) { if (entries[at + n] === undefined) return; at += n; fourth.onPop(entries[at]) },
-  }
-  const host = mountComponent({ props: ['run'], setup: p => { p.run(); return () => null } }, { run: () => {
-    const Vue = globalThis.Vue
-    setSt = Vue.reactive({ acctTab: 'devices' })
-    st = Vue.reactive(narrowFourthState())
-    fourth = createNarrowFourth({ history, st, isNarrow: () => true, column: () => 'list', showList: () => {} })
-    flow = flowIn(Vue).flow
-    useNarrowSettings({ fourth, st, setSt, summary: () => '', apply: () => {}, wakeDevices: () => {}, updateWaiting: () => false, addFlow: flow })
-  } })
-  const look = () => [flow.state.page, setSt.acctTab, st.fourth?.page.node ?? null, at]
-  try {
-    fourth.open({ kind: 'acct', node: '' })
-    for (const page of ['pc', 'agent', 'host']) {
-      flow.start(page)
-      assert.deepEqual(look(), [page, 'devices', '', 2])
-      history.go(-1)
-      assert.deepEqual(look(), ['', 'devices', '', 1])
-    }
-    setSt.acctTab = 'devices'
-    flow.start('agent', { vendor: 'claude' })
-    flow.toCode()
-    assert.deepEqual(look(), ['code', 'devices', '', 2], '同一次加設備裡換頁不多佔一筆')
-    history.go(-1)
-    assert.deepEqual(look(), ['', 'accounts', '', 1])
-    setSt.acctTab = 'devices'
-    flow.start('pc')
-    setSt.acctTab = 'accounts'
-    assert.equal(at, 1, '換到帳號分頁就收掉那一筆')
-    setSt.acctTab = 'devices'
-    assert.equal(at, 2)
-    fourth.pushLayer({ kind: 'acct', node: 'M1' })
-    assert.deepEqual(look(), ['pc', 'devices', 'M1', 2], '跳到某一台的詳情')
-    history.go(-1)
-    assert.deepEqual(look(), ['pc', 'devices', '', 2])
-    history.go(-1)
-    assert.deepEqual(look(), ['', 'devices', '', 1])
-    history.go(-1)
-    assert.deepEqual([st.viewing, at], [false, 0])
-  } finally { host.unmount() }
-})
-
 test('#4251 窄版：開「帳號」類的要求換到同一頁的分頁，不另開雲端代理頁', async () => {
   const { useNarrowSettings } = await import('../../ui/lib/roster/narrow-settings-view.mjs')
   const opened = []

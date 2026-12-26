@@ -60,13 +60,13 @@ test('樣式：內頁位置的 CSS 在 style-shell.css，返回箭頭是手機�
   assert.match(css, /\.nf-host\{flex:1;min-height:0;display:flex;flex-direction:column/)
 })
 
-test('進對話與內頁互斥：進對話前先退內頁、退不掉（正在退）就等退完再進，不丟掉這一次', () => {
+test('進對話與內頁互斥：進對話前先收內頁、收不掉（正在退記錄）就等退完再進，不丟掉這一次', () => {
   const src = core()
   assert.match(src, /if \(!narrowFourthSt\.viewing\) \{ narrowBack\.enter\(\); return \}/)
   assert.match(src, /void narrowFourth\.whenSettled\(\)\.then\(enterChatPane\)/)
 })
 
-test('#3183 接線：進對話退掉的內頁記著要回來，回名單時接回；點別的大分頁或換分頁就忘記', () => {
+test('#3183 接線：進對話收起來的內頁記著要回來，回名單時接回；點別的大分頁或換分頁就忘記', () => {
   const src = core()
   assert.match(src, /narrowFourth\.leave\(\{ run: narrowBack\.enter, returning: true \}\)/)
   assert.match(src, /showList: \(\) => \{ pane\.showList = true; void Promise\.resolve\(\)\.then\(\(\) => narrowBack\.whenSettled\(\)\)\.then\(\(\) => narrowFourth\.comeBack\(\)\) \}/)

@@ -21,6 +21,8 @@ export function createNarrowFourth({ history, st, isNarrow, column, showList, ph
   let inflight = []
   let drained = []
   let returning = false
+  let parked = 0
+  let after = null
   let stepOpen = false
   let stepHeld = false
 
@@ -56,8 +58,11 @@ export function createNarrowFourth({ history, st, isNarrow, column, showList, ph
   function show() {
     const layers = narrowPageLayers(st.fourth?.page, ctx())
     if (!layers.length) return false
-    for (let i = 1; i <= layers.length; i++) push(i)
-    held = layers.length
+    const at = depthOf(history.state)
+    for (let i = at + 1; i <= layers.length; i++) push(i)
+    held = Math.max(at, layers.length)
+    stepHeld = at > layers.length
+    parked = 0
     st.fourth = { ...st.fourth, leftAt: 0 }
     st.viewing = true
     syncStep()
@@ -71,9 +76,17 @@ export function createNarrowFourth({ history, st, isNarrow, column, showList, ph
     if (then.run) then.run()
   }
 
+  function park() {
+    parked = held
+    returning = true
+    off()
+    st.fourth = { ...st.fourth, leftAt: now() }
+  }
+
   function leaveNow(then = {}) {
     if (busy()) return false
     if (!st.viewing || held < 1) { off(); finish(then); return true }
+    if (then.returning) { park(); finish(then); return true }
     gate.go(then, -held)
     return true
   }
@@ -168,6 +181,9 @@ export function createNarrowFourth({ history, st, isNarrow, column, showList, ph
   function onPop(state) {
     land(depthOf(state))
     drain()
+    const run = after
+    after = null
+    if (run) run()
     gate.settle()
   }
 
@@ -180,6 +196,7 @@ export function createNarrowFourth({ history, st, isNarrow, column, showList, ph
       return
     }
     if (st.viewing) {
+      if (column() === 'chat') { park(); return }
       if (depth >= held) return
       const restore = () => { for (let i = depth + 1; i <= held; i++) push(i) }
       if (guard && inflight.length === 0 && guard.needs()) {
@@ -199,13 +216,20 @@ export function createNarrowFourth({ history, st, isNarrow, column, showList, ph
       st.fourth = { ...st.fourth, page: narrowPageLayers(st.fourth.page, ctx())[depth - 1] }
       return
     }
-    if (!isNarrow()) return
-    const layers = narrowPageLayers(st.fourth?.page, ctx())
-    if (depth > 0 && layers.length >= depth && column() === 'list') {
-      held = depth
-      st.fourth = { ...st.fourth, page: layers[depth - 1], leftAt: 0 }
-      st.viewing = true
-    }
+    if (!isNarrow() || column() !== 'list') return
+    const kept = parked
+    const wanted = st.fourth && (!kept || returning)
+    parked = 0
+    if (kept) returning = false
+    if (!depth) return
+    if (!wanted) { after = () => request(depth); return }
+    const layers = narrowPageLayers(st.fourth.page, ctx())
+    if (depth > layers.length + (kept ? 1 : 0)) return
+    held = depth
+    stepHeld = depth > layers.length
+    st.fourth = { ...st.fourth, page: layers[Math.min(depth, layers.length) - 1], leftAt: 0 }
+    st.viewing = true
+    if (stepHeld) after = syncStep
   }
 
   function check(keep) {
@@ -222,11 +246,14 @@ export function createNarrowFourth({ history, st, isNarrow, column, showList, ph
 
   const holds = () => !!st.fourth
 
+  const under = () => (returning && st.fourth ? 0 : parked)
+
   function release() {
+    parked = 0
     if (!st.viewing) return
     off()
     if (st.fourth) st.fourth = { ...st.fourth, leftAt: now() }
   }
 
-  return { open, resume, comeBack, forget, back, close, leave, pushLayer, onPop, check, noticeArrived, holds, release, useStepBack, holdStep, held: () => held, busy, whenSettled, whenIdle, SLOT: FOURTH_SLOT }
+  return { open, resume, comeBack, forget, back, close, leave, pushLayer, onPop, check, noticeArrived, holds, release, under, useStepBack, holdStep, held: () => held, busy, whenSettled, whenIdle, SLOT: FOURTH_SLOT }
 }
