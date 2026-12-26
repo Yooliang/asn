@@ -1,8 +1,9 @@
 import { chatListRows, chatRowsUnread, filterChatRows, lastTrafficAt } from '../../lib/roster/recent.mjs'
-import { withLastLines, withUnreadGroup } from '../../lib/roster/unread-group.mjs'
+import { withPartnerLines, withUnreadGroup } from '../../lib/roster/unread-group.mjs'
 import { placeGroups, shownGroupDim } from '../../lib/roster/dims.mjs'
 import { withPinnedGroup } from '../../lib/roster/pinned-group.mjs'
-import { lastWords } from '../../lib/mobile/mobile.mjs'
+import { lastWords, lastWordsAt } from '../../lib/mobile/mobile.mjs'
+import { partnerLine } from '../../lib/partner/partner-line.mjs'
 import { isMergedAway } from '../../lib/notice/notice.mjs'
 import { AD_MS, FIXED_TABS, createFirstLook, firstTabKey, topOf, goAd, moreUnread, nextAd, normalizeTab, openAdWith, prevAd, railSlots } from '../../lib/roster/tabs.mjs'
 import { panelItem } from '../../lib/settings/panels.mjs'
@@ -101,8 +102,11 @@ export function useTabsPrefs() {
       void activityTick.value
       return chatListRows({ friends: activeFriends(friendsAct.value).filter(f => !isNoticeFriend(f) && !isMergedAway(f)), logOf: id => core.viewOf(id) ?? [], rooms: roomRows.value, now: Date.now() })
     })
+    const lineNow = ref(Date.now())
+    setInterval(() => { lineNow.value = Date.now() }, 60_000)
+    const lineOf = f => partnerLine(f, lastWordsAt(core.viewOf(f.id) ?? []), lineNow.value)
     const chatRows = computed(() => filterChatRows(chatAll.value, normalizeSearchQuery(chatQuery.value), (f, q) => friendMatchesQuery(f, q, plain))   // 比對規則和名單搜尋一樣
-      .map(x => (x.kind === 'room' ? x : { ...x, last: lastWords(core.viewOf(x.id) ?? []) })))
+      .map(x => (x.kind === 'room' ? x : { ...x, line: lineOf(x.friend) })))
     // 釘選的對話永遠列在最上面，不受「近期有往來」限制（#1479）：清單裡沒有的，從夥伴名單／群組清單補一列；兩邊都找不到（已不存在）先不顯示，釘選紀錄照留
     const pinnedExtra = computed(() => {
       const have = new Set(chatAll.value.map(x => x.id))
@@ -111,7 +115,7 @@ export function useTabsPrefs() {
       for (const t of pinnedTargets(chatPins.value, activeFriends(friendsAct.value).filter(f => !isNoticeFriend(f) && !isMergedAway(f)), roomRows.value)) {
         if (have.has(t.id)) continue
         const f = t.friend, r = t.room
-        if (f) out.push({ kind: 'friend', id: f.id, at: lastTrafficAt(core.viewOf(f.id) ?? []), friend: f, last: lastWords(core.viewOf(f.id) ?? []) })
+        if (f) out.push({ kind: 'friend', id: f.id, at: lastTrafficAt(core.viewOf(f.id) ?? []), friend: f, line: lineOf(f) })
         else out.push({ kind: 'room', id: r.chatId, at: Number.isFinite(r.at) ? r.at : 0, room: r })
       }
       return filterChatRows(out, normalizeSearchQuery(chatQuery.value), (f, q) => friendMatchesQuery(f, q, plain))
@@ -144,7 +148,7 @@ export function useTabsPrefs() {
     const placedGroups = () => withPinnedGroup(placeGroups(withUnreadGroup(withRoomsGroup(shown.value, narrowRooms.value), chatAll.value, normalizeSearchQuery(query.value), lastOf, shownDim.value), dims.groupOrder), chatPins.value, rosterOrder(chatPins.value, dims.sortBy))
     const partnerGroups = computed(() => {
       const narrow = isNarrow({ mode: ui.mode, width: win.width })
-      if (narrow) return withLastLines(placedGroups(), lastOf)
+      if (narrow) return withPartnerLines(placedGroups(), lineOf)
       return isDevice.value ? placedGroups() : []
     })
     const onlyLabel = computed(() => onlyOptions.value.find(o => o.value && o.value === onlyView.value)?.label ?? '')

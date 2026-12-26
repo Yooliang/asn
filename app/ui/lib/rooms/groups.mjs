@@ -1,3 +1,4 @@
+import { partnerLine, statusOfRow } from '../partner/partner-line.mjs'
 import { isAsnWindow, isProcessEntry, isProcessName, isRelayRoom } from '../roster/roster.mjs'
 import { makeGroupActApi } from '../core/tauri.mjs'
 import { STATUS_NOTE, STATUS_RANK } from '../partner/partner-status.mjs'
@@ -314,11 +315,12 @@ export const pendingCount = list => confirmCards(list).filter(c => c.status === 
 export const givenLabel = name => baseLabel({ display_label: typeof name === 'string' ? name : '' })
 export const shownLabel = (given, label) => (givenLabel(given) ? givenLabel(label) : safeLabel(label))
 
-export function memberRows(members) {
+export function memberRows(members, now = Date.now()) {
   const labels = speakerLabels([], members)
   const rows = (Array.isArray(members) ? members : []).filter(Boolean).map(m => ({
     ref: String(m.key ?? ''), label: shownLabel(m.display_label, labels.get(m.key) || baseLabel(m)) || '未知的成員', kind: isAiMember(m) ? 'ai' : 'human',
     host: m.role === 'owner', mine: m.mine === true, allowOthers: m.allow_others !== false,
+    line: isAiMember(m) ? partnerLine(statusOfRow(m), null, now) : null,
   }))
   return [...rows.filter(r => r.kind === 'human'), ...rows.filter(r => r.kind === 'ai')]
 }

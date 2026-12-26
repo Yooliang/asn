@@ -75,7 +75,7 @@ test('接線（靜態）：窄版才改範圍；對話窗的記錄走 paneViewOf
   assert.match(read('pages/list/core-roster.mjs'), /wideLogs\[id\] = wide; emit\('asn:log', \{ id, log: wide \}\)/, '分開模式的對話視窗與看大圖拿整批')
   assert.match(read('pages/list/list.html'), /:photo-log="wideLogs\[t\.id\]"/)
   assert.match(read('pages/list/core-roster.mjs'), /logOf: id => core\.viewOf\(id\) \?\? \[\]/)
-  assert.match(read('pages/list/use-tabs-prefs.mjs'), /lastWords\(core\.viewOf\(x\.id\) \?\? \[\]\)/)
+  assert.match(read('pages/list/use-tabs-prefs.mjs'), /lastWordsAt\(core\.viewOf\(f\.id\) \?\? \[\]\)/)
 })
 
 const friend = { id: 'M1/p1', node: 'M1', agent: 'a', nick: '甲', engine: 'claude', status: 'idle', partnerId: 'p_' + 'a'.repeat(20) }

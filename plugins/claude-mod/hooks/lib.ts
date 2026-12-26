@@ -54,6 +54,18 @@ export function buildSendArgv(i: SendInput, c: SendConfig): BuildResult {
   return { argv }
 }
 
+export const STATUS_DESCRIPTION = '回報你現在在做什麼（一句話，最多 60 字），同群組的人看得到，像真人的狀態文字。開始做事或換工作時更新；不發通知、不叫醒任何人。text 給空字串＝清掉。'
+export const STATUS_TEXT_HINT = '你現在在做什麼；空字串＝清掉'
+
+export function buildStatusArgv(i: { text?: unknown }, c: SendConfig): BuildResult {
+  if (typeof i.text !== 'string') return { error: 'text 必填（空字串＝清掉狀態）' }
+  const cli = (c.asnCliPath ?? '').trim()
+  if (!cli) return { error: '尚未設定 asn_cli_path，也找不到 ASN 的 asn-cli。先把這台的 ASN 打開，還是不行就到 /plugin 設定頁填 asn-cli 的完整路徑' }
+  const text = i.text.replace(/\s+/g, ' ').trim()
+  if (text.startsWith('--')) return { error: '狀態不能用 -- 開頭' }
+  return { argv: [cli, 'status', text || '--clear'] }
+}
+
 export type CmdSegment = { tokens: string[]; raw: string }
 
 // 把 Bash 命令依 &&、||、;、|、換行切成幾段，每段拆成詞（引號內算同一個詞、去掉引號）。

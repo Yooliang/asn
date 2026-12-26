@@ -3,6 +3,7 @@ import { AsnActions, AsnButton, AsnConfirm, AsnHelp, AsnNote, AsnStatus } from '
 import { AsnDialog } from '../core/dialog.mjs'
 import { CARD_GRANT, CARD_GRANT_NOTE, CARD_KIND_TEXT, CARD_MODE_TEXT, CARDS_FOR_YOUR_AI, cardRowText, grantProblem, grantTitle, shownCount } from './member-cards.mjs'
 import { initial } from '../chat/text.mjs'
+import { LineIcon } from '../chat/line-icons.mjs'
 import { InvitePreview, inviteTime } from './invite-preview.mjs'
 
 const { computed, ref, watch, nextTick } = Vue
@@ -10,7 +11,7 @@ const TITLE = { create: '建立群組', invite: INVITE_MENU_LABEL, join: '加入
 
 export const GroupSheet = {
   name: 'GroupSheet',
-  components: { AsnActions, AsnButton, AsnConfirm, AsnDialog, AsnHelp, AsnNote, AsnStatus, InvitePreview },
+  components: { AsnActions, AsnButton, AsnConfirm, AsnDialog, AsnHelp, AsnNote, AsnStatus, InvitePreview, LineIcon },
   props: { flow: { type: Object, required: true }, roster: { type: Object, default: null } },
   emits: ['roster-retry'],
   setup(props) {
@@ -161,7 +162,7 @@ export const GroupSheet = {
         <h3 class="gs-h">AI 夥伴</h3>
         <ul class="gs-members">
           <li v-for="m in s.members.filter(x => x.kind === 'ai')" :key="m.ref">
-            <span class="gs-av ai" aria-hidden="true">{{ initial(m.label) }}</span><span class="gs-name">{{ m.label }}</span>
+            <span class="gs-av ai" aria-hidden="true">{{ initial(m.label) }}</span><span class="gs-name">{{ m.label }}<div class="b-psm b-last" :class="{ faded: m.line.faded }" v-if="m.line"><line-icon :name="m.line.icon" :size="13"></line-icon> {{ m.line.text }}</div></span>
             <template v-if="m.mine">
               <asn-button :disabled="s.busy" @click="flow.removeAi(m.ref)">移出</asn-button>
             </template>

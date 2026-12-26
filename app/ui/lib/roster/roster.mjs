@@ -1,3 +1,4 @@
+import { statusOfRow } from '../partner/partner-line.mjs'
 import { hueOf, initial, plain } from '../chat/text.mjs'
 import { unnamedLabelOf } from '../device/device-known.mjs'
 import { pctOf } from '../account/context-usage.mjs'
@@ -159,6 +160,7 @@ export function buildFriends(members, { selfNode, selfName } = {}, skipped = [],
         ...(isCloudAgentNode(m) ? { cloudNode: true } : {}),   // 雲端代理節點的夥伴（設備的「雲端」標示用，#2867）；一般夥伴沒有這個鍵
         ...(aw ? { awaiting: true, awaitName: aw } : {}),
         needsInput: !isOff && RAW_STATUS[a.status]?.needsInput === true,
+        ...statusOfRow(a),
         usage: usageOf(a.usage),   // 用量（選填；離線的夥伴也帶最後一份；舊後台沒有＝null）
         archived: a.archived === true,   // 封存（記在帳號層；舊後台沒有這個鍵＝沒封存）。每次名單都明寫，才不會被記住的舊值蓋掉
         ...(pid ? { partnerId: pid } : {}),   // 夥伴代號：好友的鍵、查往來記錄與交接檔資料夾、對電腦版命令認人都靠它，不顯示
