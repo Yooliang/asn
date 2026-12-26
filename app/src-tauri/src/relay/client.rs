@@ -422,7 +422,7 @@ impl Relay {
                 Some(b) => self.client.post(&url).json(b),
                 None => self.client.get(&url),
             };
-            let res = match req.header("x-relay-key", key).timeout(CALL_TIMEOUT).send().await {
+            let res = match req.header("x-relay-key", key).header(gz::HEADER, gz::ACCEPT).timeout(CALL_TIMEOUT).send().await {
                 Ok(r) => r,
                 Err(e) => {
                     if (e.is_connect() || e.is_timeout()) && self.entry_resend(&url, name, None, "", e.is_connect(), &mut switched) {
@@ -432,7 +432,7 @@ impl Relay {
                 }
             };
             let status = res.status().as_u16();
-            let text = res.text().await.ok();
+            let text = gz::text(res).await.ok();
             let seen = text.as_deref().unwrap_or("");
             if self.entry_resend(&url, name, Some(status), seen, entry::never_reached_backend(status, seen), &mut switched) {
                 continue;
@@ -470,13 +470,13 @@ impl Relay {
                 req = req.header(SIGN_HEADER, format!("Bearer {t}"));
             }
             let wait = self.connect_retry_ms.get(attempt).copied();
-            match req.header("x-relay-key", self.key()).timeout(timeout).send().await {
+            match req.header("x-relay-key", self.key()).header(gz::HEADER, gz::ACCEPT).timeout(timeout).send().await {
                 Ok(r) => {
                     let status = r.status();
-                    let mut pre_text: Option<Result<String, reqwest::Error>> = None;
+                    let mut pre_text: Option<Result<String, ()>> = None;
                     let mut r = Some(r);
                     if status.is_server_error() || status.as_u16() == 429 {
-                        let t = r.take().expect("剛放進去").text().await;
+                        let t = gz::text(r.take().expect("剛放進去")).await;
                         if status.is_server_error() {
                             self.log_server_error(name, status.as_u16(), attempt + gw_attempt + 1, t.as_deref().unwrap_or(""));
                         }
@@ -501,7 +501,7 @@ impl Relay {
                     }
                     let text_res = match pre_text {
                         Some(t) => t,
-                        None => r.take().expect("沒讀過內容").text().await,
+                        None => gz::text(r.take().expect("沒讀過內容")).await,
                     };
                     let status = status.as_u16();
                     let why = match text_res {
