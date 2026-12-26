@@ -7,6 +7,7 @@ import { CHATPANE_TEMPLATE } from '../../ui/lib/chat/chatpane/template.mjs'
 test('#7796 在粗體、程式碼或連結中間被截斷，也不露出符號，刪節號留著', () => {
   assert.equal(markdownPlainText('**結論：這個很長…'), '結論：這個很長…')
   assert.equal(markdownPlainText('用 `npm run…'), '用 npm run…')
+  assert.equal(markdownPlainText('次方寫 `2 ** 3` 就好，後面還有…'), '次方寫 2 ** 3 就好，後面還有…')
   assert.equal(markdownPlainText('**好** - [說明](https://exa…'), '好 - 說明…')
   assert.equal(markdownPlainText(`**${'字'.repeat(2000)}**`).slice(0, 80), '字'.repeat(80))
 })

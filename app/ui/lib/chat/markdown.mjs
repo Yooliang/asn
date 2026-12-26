@@ -415,7 +415,7 @@ const closeCut = text => {
   let s = text.trimEnd().replace(/…$/, '').trimEnd().replace(/\[([^\][]*)\]\([^()\s]*$/, '$1')
   if (odd(s, '```')) s += '\n```'
   else if (odd(s.replaceAll('```', ''), '`')) s += '`'
-  return odd(s, '**') ? `${s.replace(/\*+$/, '')}**` : s
+  return odd(s.replace(/```[^]*?```|`[^`]*`/g, ''), '**') ? `${s.replace(/\*+$/, '')}**` : s
 }
 export function markdownPlainText(src, opts) {
   const text = String(src ?? '')
