@@ -47,7 +47,7 @@ export const ITEM_NEEDS = build(
   group([], 'device-remove', 'file.me.deviceRemoved'),
   group([], 'device-restore'),
   group([], 'device-rename', 'device-rename-clear', 'file.settings.window_name'),
-  group([], 'replace-pick', 'replace-do', 'replace-keep'),
+  group([], 'replace-pick', 'replace-do', 'replace-keep', 'replace-clear'),
   group([], 'known-forget', 'known-restore', 'known-refresh'),
   group([], 'roster-refresh'),
   group([], 'app.web-idle'),
@@ -109,9 +109,8 @@ export const ITEM_NEEDS = build(
   group(['hostAgents'], 'launch-install-ask', 'launch-install-yes', 'launch-install-no'),
   group(['hostAgents'], 'launch-recheck'),
   group(['hostAgents'], 'pi-setup-ask', 'pi-setup-install', 'pi-setup-cancel', 'pi-setup-remove', 'pi-login'),
-  // 十、用量
+  group(['hostAgents'], 'mod-install'),
   group(['claudeLocalLogs'], 'usage-refresh'),
-  // 十一、更新
   group(['shellSelfUpdate'], 'autoCheck', 'file.me.autoUpdate'),
   group(['shellSelfUpdate'], 'check-update'),
   group([], 'releases-retry'),
