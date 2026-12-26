@@ -15,3 +15,5 @@
 | wez-login-expired.txt、wez-login-expired-box.ansi.txt | 同一個畫面，改在 ASN 自己建的 WezTerm（80x24，`get-text`、`get-text --escapes`）裡取 | Login；輸入框算空的 |
 | wez-login-typed.ansi.txt | 同上，打了 `/login`；80 格寬時指令說明會折行 | 指令打進去了 |
 | wez-login-code-rejected.txt | 同上，授權碼沒被接受，那句話折成三行 | Login，一顆登入 |
+| first-start-code-typed.txt | 第一次開的登入頁打了授權碼，最下面換成「esc to clear」；網址換成假的 | LoginCode，輸入列有字 |
+| login-done.txt、first-start-login-done.txt | 登入成功，等按 Enter（對話裡、第一次開） | 沒有框；送授權碼那一步會接著按 Enter |

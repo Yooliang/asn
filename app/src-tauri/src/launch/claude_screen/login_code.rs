@@ -10,7 +10,8 @@ pub(super) const RETRY: &str = "Press Enter to retry";
 const REJECTED_HEAD: &str = "OAuth error: ";
 const REJECTED_ROWS: usize = 8;
 const FINISHING: &str = "Finishing sign-in…";
-const FOOTER_HEADS: [&str; 3] = ["esc to go back", "esc to cancel", "esc to continue without logging in"];
+const FOOTER_HEADS: [&str; 4] = ["esc to go back", "esc to cancel", "esc to continue without logging in", "esc to clear"];
+const DONE: &str = "✔ Login successful. Press Enter to continue";
 const AUTHORIZE_PATHS: [&str; 2] = ["/oauth/authorize", "/cai/oauth/authorize"];
 const URL_SCHEME: &str = "https://";
 
@@ -42,6 +43,10 @@ pub(super) fn is_rejected_page(lines: &[&str]) -> bool {
 pub(crate) fn finishing_login(text: &str) -> bool {
     let mut rows = text.lines().rev().map(str::trim).filter(|l| !l.is_empty());
     rows.next().is_some_and(|last| FOOTER_HEADS.iter().any(|f| last.starts_with(f))) && rows.next().is_some_and(|r| r.ends_with(FINISHING))
+}
+
+pub(crate) fn login_done(text: &str) -> bool {
+    text.lines().rev().map(str::trim).find(|l| !l.is_empty()) == Some(DONE)
 }
 
 fn input_blank(row: &str) -> bool {

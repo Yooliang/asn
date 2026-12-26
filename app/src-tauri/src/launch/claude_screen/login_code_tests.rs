@@ -77,6 +77,25 @@ fn _3867_打了字或貼錯碼_綁定的網址不變_雜湊不會因輸入列內
 }
 
 #[test]
+fn _8042_全新的電腦_打了字最下面換成_esc_to_clear_還是同一頁() {
+    let typed = lf(include_str!("../../../tests/fixtures/claude-2.1.358/first-start-code-typed.txt"));
+    assert_eq!(kind_of(&typed), Some(K::LoginCode));
+    let page = login_code_page(&typed).unwrap();
+    assert!(!page.input_empty && !page.wrong);
+    assert_eq!(phone_text(&typed).unwrap().bind, phone_text(&first_start()).unwrap().bind, "跟沒打字的時候算同一框");
+}
+
+#[test]
+fn _8042_只有登入成功那一頁停在最下面才算() {
+    let done = lf(include_str!("../../../tests/fixtures/claude-2.1.358/login-done.txt"));
+    assert!(login_code::login_done(&done));
+    assert!(!login_code::login_done(&format!("{done}\n❯ \n")), "已經回到輸入框");
+    assert!(!login_code::login_done("❯ /login\n  ⎿  Login successful\n"));
+    assert!(!login_code::login_done("● 看到「Login successful. Press Enter to continue」就按 Enter"));
+    assert!(!login_code::login_done(""));
+}
+
+#[test]
 fn _3867_頁面狀態_網址原樣取出_貼錯碼與輸入列有沒有字分得出來() {
     let page = |t: &str| login_code_page(t).unwrap_or_else(|| panic!("認不出來"));
     let fresh = page(&go_back());

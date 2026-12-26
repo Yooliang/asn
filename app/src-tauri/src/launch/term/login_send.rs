@@ -1,6 +1,6 @@
 use super::*;
 use crate::launch::claude_screen::input::{empty_prompt_under_login, login_released, login_typed};
-use crate::launch::claude_screen::{classify, goes_to_window_ask, login_code_page, login_needs_command, login_rejected, finishing_login, ClaudeScreen, ClaudeScreenKind, LoginCodePage, PromptText, LOGIN_COMMAND};
+use crate::launch::claude_screen::{classify, goes_to_window_ask, login_code_page, login_needs_command, login_rejected, finishing_login, login_done, ClaudeScreen, ClaudeScreenKind, LoginCodePage, PromptText, LOGIN_COMMAND};
 use crate::launch::term_view::ENTER_GAP_MS;
 
 const VERIFY_TRIES: usize = 10;
@@ -35,6 +35,8 @@ pub(super) const LOGIN_CODE_WRONG: &str = "授權碼不完整，請整串重貼�
 pub(super) const LOGIN_CODE_REJECTED: &str = "Claude 沒有接受這串授權碼，請再按一次「登入」拿新的";
 
 pub(super) const LOGIN_CODE_UNSURE: &str = "按了 Enter，但看不出有沒有登入成功";
+
+pub(super) const LOGIN_DONE_WAITING: &str = "登入好了，但那台還停在登入成功那一頁，請到它的終端按 Enter";
 
 pub(super) const LOGIN_CODE_LEFT: &str = "輸入列裡可能還留著授權碼，請到終端自己清掉";
 
@@ -134,6 +136,19 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
     }
 
+    fn login_done_leave(&self, w: &WezTerm<'_>, snap: &SessionSnap) -> Result<(), String> {
+        let waiting = || w.get_text(&snap.window.sock, snap.pane_id, None).is_ok_and(|text| login_done(&text));
+        if !waiting() {
+            return Ok(());
+        }
+        let pressed = w.send_enter(&snap.window.sock, snap.pane_id).is_ok();
+        if pressed && self.login_code_wait(|| !waiting()) {
+            Ok(())
+        } else {
+            Err(LOGIN_DONE_WAITING.into())
+        }
+    }
+
     pub(super) fn window_login_code_send(&self, title: &str, want: &str, code: &[u8]) -> Result<(), String> {
         let code = std::str::from_utf8(code).map_err(|_| LOGIN_CODE_NOT_SENT)?;
         let (snap, page) = self.login_code_view(title, want)?;
@@ -168,7 +183,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             verdict.is_some()
         });
         match verdict {
-            Some(Ok(())) => Ok(()),
+            Some(Ok(())) => self.login_done_leave(&w, &snap),
             Some(Err(why)) => Err(self.login_code_fail(&snap, title, want, why)),
             None => Err(self.login_code_fail(&snap, title, want, LOGIN_CODE_UNSURE)),
         }
