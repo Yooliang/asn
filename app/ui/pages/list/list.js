@@ -12,6 +12,7 @@ import { normalizeSkin } from '../../lib/settings/skin.mjs'
 import { GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB } from '../../lib/mobile/mobile-guides.mjs'
 import { FIXED_TABS, TOP_TABS, TOP_TABS_LINE, groupHeading, groupUnread, adImageSrc, lampSay, statusNote, tabSay } from '../../lib/roster/tabs.mjs'
 import { GUIDES } from '../../lib/settings/guides.mjs'
+import { shellKind } from '../../shells/current-shell.mjs'
 import { GuideDoc } from '../../lib/settings/guide-doc.mjs'
 import { buildLogView } from '../../lib/update/changelog.mjs'
 import { releasesNote } from '../../lib/update/releases.mjs'
@@ -237,7 +238,7 @@ const app = createApp({
       avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setUiScale, setCloseTo,
       setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact,
       setBridgeTermServer, retryBridgeTermFetch, setBridgePermPhone, setBridgeMobileView,
-      setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide
+      setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide, panelGuideNote
     } = useTabsPrefs()
     const cloudClaim = createCloudClaim({ api: cloudApi, reactive, cloudAdd: caps.cloudAdd })
     const {
@@ -528,7 +529,7 @@ const app = createApp({
     watch(() => ui.panel.setting, settingShown, { immediate: true })
     const narrowSet = reactive(useNarrowSettings({
       fourth: narrowFourth, st: narrowFourthSt, setSt: narrowSetSt, summary: catSub, apply: applySetting,
-      wakeDevices: () => void replacePace.wake(), updateWaiting: () => (upd.phase !== 'idle' && !!upd.info) || playNew(), phone: isPhone, caps, settle: () => (narrowBack.busy() ? narrowBack.whenSettled() : null), addFlow: cloudClaim.add,
+      wakeDevices: () => void replacePace.wake(), updateWaiting: () => (upd.phase !== 'idle' && !!upd.info) || playNew(), kind: shellKind, phone: isPhone, caps, settle: () => (narrowBack.busy() ? narrowBack.whenSettled() : null), addFlow: cloudClaim.add,
     }))
     watch(() => caps.shellVoice && (narrowSet.panel?.catKey === 'notify' || normalizeCatKey(ui.panel.setting) === 'notify'), on => { if (on) void phoneVoice.load() }, { immediate: true })
     const voicePageShown = () => narrowSet.panel?.catKey === 'notify' || (normalizeCatKey(ui.panel.setting) === 'notify' && (ui.mode === 'split' || ui.active === panelTabId('setting')))
@@ -586,7 +587,7 @@ const app = createApp({
       tabSort, tabDragClass,
       caps, MY_STATUS: MY_STATUS_OPTIONS, selfDeviceName, CONN_LABEL, connWhy, rosterMiss, rosterBusy, rosterRetry, TOP_TABS_LINE, FIXED_TABS, TOP_TABS, top, goTop, chatRows, chatQuery, chatsUnreadN, partnersUnread, listTimeText, chatRowsPinned, isChatPinned, buddyMenuTitle, buddyPin, buddyMenuTogglePin, roomMenu, roomMenuPos, roomMenuEl, roomMenuItems, roomPin, openRoomMenu, listRowPressOf, roomMenuTogglePin, roomMenuPick, onPartnerOpDone, GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB, ads, adImageSrc, pageSrc, pageDone, pageBroken, DIMS, dims, setTabDim, groupOptions, dev, dimTab: computed(() => dims.tabDim), isDevice, moreOn, moreOpen, moreWrap, rail, moreUnreadN, me, nowPlayingText: computed(() => nowPlayingLine(nowPlaying.value)), notifyPrefs, friends, conn, shown, query, onlyView, onlyOptions, ONLY_VIEW_ARIA, collapsed,
       deviceDrag, deviceDrop, deviceSort, onDeviceTabKey,
-      GUIDE_TEXT, guideRechecking, guideRecheck, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, setGuideHidden, guideAct, guideSite,
+      GUIDE_TEXT, panelGuideNote, guideRechecking, guideRecheck, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, setGuideHidden, guideAct, guideSite,
       tab, adI, hub, roomRows, groupFlow, openGroupMenu, decideCard, submitCard, skipCard, retryRoom, partnerGroups, emptyText, openAd, stepAd, jumpAd, groupHeading, groupUnread, lampSay, statusNote, tabSay, remoteBtn, requestRemoteUpdate,
       narrowDevice, wideDev, wideDevice,
       GUIDES, view, settingCats: wideSettingCats({ phone: isPhone }), widePanel: widePhonePanelProps({ phone: isPhone, peerVerify, caps }), catSub, PANEL_KINDS, panelTabId, panelGuide, panelTitle, openPanel, closePanel, settingsState, applySetting, pickAvatarFile,
