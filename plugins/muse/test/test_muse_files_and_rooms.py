@@ -114,6 +114,7 @@ class HalfLineTest(Base):
 class UnreachableTest(Base):
     def run_offline(self, *argv, error=http.client.RemoteDisconnected("x")):
         with mock.patch.dict(os.environ, {"ASN_RELAY_KEY": "k" * 8}), \
+                mock.patch.object(asn, "RESEND_SECS", (0, 0, 0)), \
                 mock.patch("urllib.request.OpenerDirector.open", side_effect=error):
             return self.run_main(asn, *argv)
 
@@ -143,6 +144,57 @@ class UnreachableTest(Base):
         with mock.patch.object(asn, "api", return_value=(401, {})):
             with self.assertRaisesRegex(RuntimeError, "確認金鑰"):
                 asn.own_node_id(config)
+
+
+class SendOnceTest(Base):
+    COMMANDS = {"send": ("send", "--to-node", "n2", "--body", "x", "--expects-reply", "false"),
+                "room_post": ("room_post", "--room", "g1", "--body", "x")}
+
+    def run_replies(self, action, *replies):
+        bodies = []
+
+        def reply(_, request, timeout=None):
+            bodies.append(json.loads(request.data))
+            status, raw = replies[min(len(bodies), len(replies)) - 1]
+            if status == 0:
+                raise http.client.RemoteDisconnected("x")
+            if status >= 400:
+                raise urllib.error.HTTPError(request.full_url, status, "x", None, io.BytesIO(raw))
+            response = mock.MagicMock(status=status)
+            response.__enter__.return_value = response
+            response.read.return_value = raw
+            return response
+
+        with mock.patch.dict(os.environ, {"ASN_RELAY_KEY": "k" * 8}), \
+                mock.patch.object(asn, "RESEND_SECS", (0, 0, 0)), \
+                mock.patch("urllib.request.OpenerDirector.open", autospec=True, side_effect=reply):
+            code, data, _ = self.run_main(asn, *self.COMMANDS[action])
+        return code, data, [b.get("client_id") for b in bodies]
+
+    def test_broken_gateway_or_line_is_resent_with_the_same_client_id(self):
+        done = (200, b'{"id": "m1", "seq": 7}')
+        for action in self.COMMANDS:
+            code, data, ids = self.run_replies(action, (502, b"<html>"), (0, b""), done)
+            self.assertEqual((0, 200), (code, data["status"]))
+            self.assertEqual(3, len(ids))
+            self.assertEqual(1, len(set(ids)))
+            self.assertRegex(ids[0], r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
+
+    def test_reply_that_is_not_from_asn_is_never_success(self):
+        for action in self.COMMANDS:
+            for broken in ((200, b"<html>blocked</html>"), (200, b""), (200, b"[]"), (200, b'{"ok": true}'), (504, b"")):
+                code, data, ids = self.run_replies(action, broken)
+                self.assertEqual((1, 503, 4), (code, data["status"], len(ids)))
+                self.assertIn("不確定", data["result"]["error"])
+                self.assertIn("先問", data["result"]["error"])
+
+    def test_plain_refusal_is_not_resent_unless_an_earlier_try_was_lost(self):
+        refused = (400, b'{"error": "unknown_to_node"}')
+        code, data, ids = self.run_replies("send", refused)
+        self.assertEqual((1, 400, {"error": "unknown_to_node"}, 1), (code, data["status"], data["result"], len(ids)))
+        code, data, ids = self.run_replies("send", (0, b""), refused)
+        self.assertEqual((1, 503, 2), (code, data["status"], len(ids)))
+        self.assertIn("不確定", data["result"]["error"])
 
 
 class AttachTest(Base):
