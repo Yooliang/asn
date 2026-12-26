@@ -5,7 +5,7 @@ export const WEBP_LOAD_FAIL = '轉照片用的工具沒有載下來，請檢查�
 export const WEBP_UNSUPPORTED = '這個環境不能轉成 webp，無法傳照片。'
 
 const fatal = (text, cause) => Object.assign(new Error(text, { cause }), { fatal: true })
-const importEncoder = tries => import(`../../vendor/webp-encoder.mjs${tries ? `?r=${tries}` : ''}`)
+const importEncoder = tries => import(new URL(`../../vendor/webp-encoder.mjs${tries ? `?r=${tries}` : ''}`, import.meta.url))
 
 export const blobBase64 = async blob => toBase64(new Uint8Array(await blob.arrayBuffer()))
 
