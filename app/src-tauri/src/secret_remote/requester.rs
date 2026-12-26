@@ -43,12 +43,9 @@ impl Opts {
     }
 }
 
-/// 失敗原因。訊息都是固定文字或後台的錯誤代碼，不含任何密文或密碼
 #[derive(Debug, PartialEq)]
 pub enum Failure {
-    /// 本人按了取消
     Denied,
-    /// 沒有人在期限內確認
     Expired,
     Backend(String),
     SentButLost,
