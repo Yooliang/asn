@@ -28,14 +28,15 @@ async function rowsAfter(reply) {
   return hub.view('g1').slice(1).map(e => e.text)
 }
 
-test('#7930 傳檔案時點到不在群組的人、額度用完的 AI：那一則下面各多一行', async () => {
-  assert.deepEqual(await rowsAfter({ unmatched: ['小丙'], out_of_cards: ['p01（甲）'] }), [
+test('#7930 傳檔案時點到不在群組的人、超過 8 位、額度用完的 AI：那一則下面各多一行', async () => {
+  assert.deepEqual(await rowsAfter({ unmatched: ['小丙'], over_limit: ['a8（甲）', 'a9（甲）'], out_of_cards: ['p01（甲）'] }), [
     '小丙 不在這個群組，這則沒有點到他。',
+    '一則最多點名 8 位，a8（甲）、a9（甲） 沒有點到。請再傳一則點他們。',
     'p01（甲） 沒有收到這則，你的額度不夠了。請主人補，補好再傳一次。',
   ])
 })
 
 test('#7930 都點得到、舊後台沒有這幾欄：什麼都不多，回應也不多欄位', async () => {
-  for (const reply of [{}, { unmatched: [], out_of_cards: [] }]) assert.deepEqual(await rowsAfter(reply), [])
+  for (const reply of [{}, { unmatched: [], over_limit: [], out_of_cards: [] }]) assert.deepEqual(await rowsAfter(reply), [])
   assert.deepEqual(Object.keys(await viaWeb({})({ ...ITEM, room: 'g1', caption: '' })), ['seq', 'attachment_id', 'name', 'bytes'])
 })
