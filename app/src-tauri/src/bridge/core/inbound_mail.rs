@@ -182,7 +182,7 @@ impl Core {
         if self.channel_back.remove(&m.id) {
             if channel_turns::resent(&self.cfg.work_dir, &m.id) {
                 self.log.line(&format!("id={} channel mail unfinished after one resend: giving up", m.id));
-                self.on_fail(&m.id, CHANNEL_GIVE_UP).await;
+                self.on_fail(&m.id, &crate::bridge::engines::acp_worker::half_done(&target, CHANNEL_GIVE_UP)).await;
                 return None;
             }
             if channel_turns::started(&self.cfg.work_dir, &m.id) {
