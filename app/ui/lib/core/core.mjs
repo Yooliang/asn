@@ -560,8 +560,8 @@ export class AsnCore {
       const { rows, to } = await historySince((...page) => this.transport.history(f.node, f.agent || '', f.partnerId || null, ...page), f.historyTo, e => this.log(`history catch up ${id} failed: ${e.message}`))
       this.historyRetry.done(id); this.#setHistoryFailed(id, false)
       if (to !== null && to !== f.historyTo) { f.historyTo = to; this.#scheduleSave() }
-      const { log, added } = mergeHistory(this.logOf(id), rows, f.nick, { selfNode: this.selfNode, deviceOf: node => this.#deviceName(node) })
-      if (!added) return 0
+      const { log, added, moved } = mergeHistory(this.logOf(id), rows, f.nick, { selfNode: this.selfNode, deviceOf: node => this.#deviceName(node) })
+      if (!added && !moved) return 0
       this.logs.set(id, log)
       f.known = true
       const lastThem = [...log].reverse().find(m => m.k === 'them')
@@ -609,8 +609,8 @@ export class AsnCore {
       const r = await this.transport.history(f.node, f.agent || '', f.partnerId || null, olderBeforeIso(cursor), OLDER_PAGE)
       const verdict = judgeOlder(r?.messages, cursor, OLDER_PAGE)
       if (!verdict.supported) { this.olderDone.add(id); this.log(`history older ${id}: 後台忽略 before，停止往上載入`); return { more: false, added: 0 } }
-      const { log, added } = mergeHistory(this.logOf(id), r?.messages, f.nick, { selfNode: this.selfNode, deviceOf: node => this.#deviceName(node) })
-      if (added) {
+      const { log, added, moved } = mergeHistory(this.logOf(id), r?.messages, f.nick, { selfNode: this.selfNode, deviceOf: node => this.#deviceName(node) })
+      if (added || moved) {
         this.logs.set(id, log)
         this.olderExtra.set(id, (this.olderExtra.get(id) ?? 0) + added)
         this.#scheduleSave()
