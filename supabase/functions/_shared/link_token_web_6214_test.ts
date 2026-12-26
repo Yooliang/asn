@@ -1,4 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
+import { LINK_INTERNAL_SECRET_ENV, LINK_INTERNAL_URL_ENV } from "./link_internal.ts";
 import { handleLinkToken, LINK_SECRET_ENV, LINK_WEB_ENV, LINK_WEB_UPLINK_ENV, webLinkCaps } from "./link_token.ts";
 import { LINK_UPLINK_SECRET_ENV } from "./link_uplink.ts";
 import { gateWebRequest, WEB_ACTION_LEVELS, WEB_ALLOWED_ACTIONS, type WebDeps, type WebRequestInfo } from "./web_session.ts";
@@ -7,7 +8,8 @@ const WEB = "https://web.example.test";
 const USER = "99999999-9999-4999-8999-999999999999";
 const SID = "11111111-1111-4111-8111-111111111111";
 const NODE = { id: "w1", bell_topic: "relay-bell-w1", role: "member", tenant_id: "t-1" };
-const ON = { [LINK_SECRET_ENV]: "k".repeat(40), [LINK_WEB_ENV]: "1" };
+const INNER = { [LINK_INTERNAL_SECRET_ENV]: "i".repeat(40), [LINK_INTERNAL_URL_ENV]: "https://relay.example.test/link/internal" };
+const ON = { [LINK_SECRET_ENV]: "k".repeat(40), [LINK_WEB_ENV]: "1", ...INNER };
 const envOf = (m: Record<string, string>) => (k: string) => m[k];
 
 const accountRpc = (data: unknown, error: unknown = null) => (_fn: string, _args: Record<string, unknown>) => Promise.resolve({ data, error });
@@ -38,12 +40,12 @@ Deno.test("#6214 網頁領連線憑證：旗標開才發，帳號與節點只取
 
 Deno.test("#6214 網頁旗標沒開、值不是 1：403；沒設機密：404；都沒有憑證", async () => {
   for (const flag of [undefined, "", "0", "true", "1 "]) {
-    const env: Record<string, string> = { [LINK_SECRET_ENV]: ON[LINK_SECRET_ENV] };
+    const env: Record<string, string> = { ...INNER, [LINK_SECRET_ENV]: ON[LINK_SECRET_ENV] };
     if (flag !== undefined) env[LINK_WEB_ENV] = flag;
     const r = await ask({ env });
     assertEquals([r.status, r.body], [403, { error: "web_forbidden" }], String(flag));
   }
-  assertEquals(await ask({ env: { [LINK_WEB_ENV]: "1" } }), { status: 404, body: { error: "not_found" } });
+  assertEquals(await ask({ env: { ...INNER, [LINK_WEB_ENV]: "1" } }), { status: 404, body: { error: "not_found" } });
 });
 
 Deno.test("#6214 登出、憑證無效、沒有 session、來源不是網頁、夾帶節點金鑰、沒有帳號、太頻繁：都領不到", async () => {
@@ -68,8 +70,9 @@ Deno.test("#6214 登出、憑證無效、沒有 session、來源不是網頁、�
 Deno.test("#6214 whoami 只在旗標開、而且是網頁節點時多帶 web_link；其餘回應一個字都不變", async () => {
   assertEquals(await webLinkCaps({ env: envOf(ON), rpc: accountRpc(true) }, "w1", true), { web_link: true });
   assertEquals(await webLinkCaps({ env: envOf(ON), rpc: accountRpc(true) }, "w1", false), {});
-  assertEquals(await webLinkCaps({ env: envOf({ [LINK_WEB_ENV]: "1" }), rpc: accountRpc(true) }, "w1", true), {});
-  assertEquals(await webLinkCaps({ env: envOf({ [LINK_SECRET_ENV]: "k" }), rpc: accountRpc(true) }, "w1", true), {});
+  assertEquals(await webLinkCaps({ env: envOf({ ...INNER, [LINK_WEB_ENV]: "1" }), rpc: accountRpc(true) }, "w1", true), {});
+  assertEquals(await webLinkCaps({ env: envOf({ ...INNER, [LINK_SECRET_ENV]: "k" }), rpc: accountRpc(true) }, "w1", true), {});
+  for (const gone of [LINK_INTERNAL_SECRET_ENV, LINK_INTERNAL_URL_ENV]) assertEquals(await webLinkCaps({ env: envOf({ ...ON, [gone]: "" }), rpc: accountRpc(true) }, "w1", true), {}, gone);
   const src = Deno.readTextFileSync(new URL("../relay/index.ts", import.meta.url));
   const who = src.slice(src.indexOf('action === "whoami"'), src.indexOf('action === "account_flags"'));
   assert(who.includes("...await webLinkCaps({ env: (k) => Deno.env.get(k), rpc: whoRpc }, me.id, web !== null)"));

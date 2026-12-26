@@ -8,6 +8,7 @@ import worker from '../../../cloudflare/relay-proxy/worker.js'
 import {
   handleLinkToken, LINK_ACCOUNT_FN, LINK_PER_HOUR, LINK_PER_MINUTE, LINK_SECRET_ENV, LINK_TOKEN_TTL_SECONDS, LINK_WEB_ENV, linkClaims,
 } from '../../../supabase/functions/_shared/link_token.ts'
+import { LINK_INTERNAL_SECRET_ENV, LINK_INTERNAL_URL_ENV } from '../../../supabase/functions/_shared/link_internal.ts'
 import { handlePresenceToken, PRESENCE_SECRET_ENV } from '../../../supabase/functions/_shared/presence_token.ts'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
@@ -18,6 +19,7 @@ const ME = { id: 'wrk9b2', tenant_id: '0b6f3c1e-8d2a-4c57-9e41-5a7d2f90c3b8' }
 const envOf = m => k => m[k]
 const OPEN = { take: () => true }
 const deps = (over = {}) => ({ env: envOf({ [LINK_SECRET_ENV]: SECRET }), now: Date.now, limiter: OPEN, rpc: async () => ({ data: false, error: null }), ...over })
+const PUSHES = { [LINK_SECRET_ENV]: SECRET, [LINK_INTERNAL_SECRET_ENV]: 'i'.repeat(40), [LINK_INTERNAL_URL_ENV]: 'https://relay.example.test/link/internal' }
 const claimsOf = token => JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'))
 
 async function withLogs(fn) {
@@ -53,14 +55,23 @@ test('#6787 簽出的憑證：帳號與設備取自節點、用途 link、效期
 })
 
 test('#6187 領憑證時順便說這個帳號推不推下行：帳號開了才多帶 push，沒開、查不到、查的時候出錯都照發憑證、不帶；網頁不帶', async () => {
-  const ask = async (rpc, over = {}, web = false) => { const { res } = await withLogs(() => handleLinkToken(deps({ rpc, ...over }), ME, web)); const { token, ...rest } = await res.json(); return [res.status, typeof token, rest] }
+  const ask = async (rpc, over = {}, web = false) => { const { res } = await withLogs(() => handleLinkToken(deps({ env: envOf(PUSHES), rpc, ...over }), ME, web)); const { token, ...rest } = await res.json(); return [res.status, typeof token, rest] }
   const bare = { expires_in: LINK_TOKEN_TTL_SECONDS }
   const asked = []
   assert.deepEqual(await ask(async (fn, args) => { asked.push([fn, args]); return { data: true, error: null } }), [200, 'string', { ...bare, push: true }])
   assert.deepEqual(asked, [[LINK_ACCOUNT_FN, { p_node: ME.id }]])
   for (const rpc of [async () => ({ data: false, error: null }), async () => ({ data: null, error: { code: 'x' } }), async () => { throw new Error('壞了') }]) assert.deepEqual(await ask(rpc), [200, 'string', bare])
-  const web = { env: envOf({ [LINK_SECRET_ENV]: SECRET, [LINK_WEB_ENV]: '1' }) }
+  const web = { env: envOf({ ...PUSHES, [LINK_WEB_ENV]: '1' }) }
   assert.deepEqual(await ask(async () => ({ data: true, error: null }), web, true), [200, 'string', bare])
+})
+
+test('#6187 後台沒設好推下行的機密或網址：帳號開著也不說會推，電腦照拿憑證、網頁照舊只用門鈴，也不多查資料庫', async () => {
+  for (const gone of [LINK_INTERNAL_SECRET_ENV, LINK_INTERNAL_URL_ENV]) {
+    const asked = []
+    const over = { env: envOf({ ...PUSHES, [LINK_WEB_ENV]: '1', [gone]: '' }), rpc: async fn => { asked.push(fn); return { data: true, error: null } } }
+    const pc = await handleLinkToken(deps(over), ME, false), web = await handleLinkToken(deps(over), ME, true)
+    assert.deepEqual([pc.status, 'push' in await pc.json(), web.status, asked], [200, false, 403, []], gone)
+  }
 })
 
 test('#6787 網頁節點與沒有帳號的節點回 403，超過上限回 429，都不簽憑證也不記憑證', async () => {
