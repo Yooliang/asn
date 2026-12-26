@@ -39,7 +39,7 @@ export const GroupSheet = {
     <div class="gs-body">
 
       <template v-if="made">
-        <p class="gs-lead" role="status">{{ GROUP_MADE_TEXT[made.how](made.name) }}<template v-if="s.step === 'ready'">{{ GROUP_MADE_TEXT.ready }}</template></p>
+        <p class="gs-lead" role="status">{{ GROUP_MADE_TEXT[made.how](made.name, made.typed) }}<template v-if="s.step === 'ready' && (made.typed ?? made.name) === made.name">{{ GROUP_MADE_TEXT.ready }}</template></p>
         <asn-status v-if="s.step === 'made'" :kind="s.busy ? 'busy' : 'unreadable'" :text="s.busy ? '' : GROUP_MADE_TEXT.wait" retry @retry="flow.retryMade()"></asn-status>
       </template>
 

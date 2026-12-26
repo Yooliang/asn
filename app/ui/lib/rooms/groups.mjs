@@ -18,14 +18,15 @@ export const MEMBER_REMOVE_TEXT = Object.freeze({
   web: '請在手機或電腦上操作',
   done: name => `已把${name}移出群組。`,
 })
+const quoted = name => (name ? `「${name}」` : '')
 export const GROUP_MADE_TEXT = Object.freeze({
-  create: name => `群組「${name}」已經建好了，不用再建一次。`,
+  create: (name, typed = name) => (name && name !== typed ? `群組已經用「${name}」建好了，沒有改成「${typed}」。要改名，打開後再改。` : `群組${quoted(name)}已經建好了，不用再建一次。`),
   join: name => (name ? `已經加入群組「${name}」了。` : '已經加入群組了。'),
   wait: '名單上還沒讀到它，讀到就會自動打開。',
   ready: '現在名單上有了。',
   open: '打開',
   close: '關閉',
-  already: name => `剛才的群組「${name}」已經建好了，名單上讀到就會出現，不用再建一次。`,
+  already: name => `剛才的群組${quoted(name)}已經建好了，名單上讀到就會出現，不用再建一次。`,
 })
 export const AI_NOTE_MAX = 50
 export const AI_NOTE_LABEL = '身分備註'

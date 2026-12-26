@@ -5,7 +5,7 @@ import { INVITE_CARDS_REFUSED, INVITE_CARDS_UNREAD, INVITE_NOTE, MEMBER_REMOVE_T
 export const VIEWS = ['create', 'invite', 'join', 'manage']
 const blank = () => ({
   view: '', busy: false, error: '', note: '',
-  name: '', picks: [], choices: [], newId: '', tried: false,
+  name: '', picks: [], choices: [], newId: '',
   target: null, seed: SEED_DEFAULT, lead: '', preview: [], step: '', link: null, copied: '', aiNote: '', sentNote: '', askCards: '', execCards: '', cardsNote: '', sentCards: null,
   input: '', code: '', join: null,
   roomId: '', roomName: '', listName: '', newName: '', members: [], addable: [], host: false, external: false, leaving: false, focusAdd: false, removing: '',
@@ -27,11 +27,17 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     if (state.step === 'ready') state.made = null
     reset()
   }
+  const otherName = made => {
+    if (!made.typed) return false
+    made.name = getRoom(made.id)?.name || made.name
+    return made.name !== made.typed
+  }
   async function land(live, made) {
     if (made.id && !hasRoom(made.id)) state.made = made
     await refreshRooms()
     if (!live()) return
     if (made.id && !hasRoom(made.id)) { state.step = 'made'; return }
+    if (otherName(made)) { state.made = made; state.step = 'ready'; return }
     state.made = null
     close()
     if (made.id) openRoom(made.id)
@@ -45,8 +51,9 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
   function syncMade() {
     const made = state.made
     if (!made || !hasRoom(made.id) || state.step === 'ready') return
+    const said = made.name, untold = otherName(made) && made.name !== said
     if (state.step !== 'made') state.made = null
-    else if (watching() && spot() === made.at) openMade()
+    else if (!untold && watching() && spot() === made.at) openMade()
     else state.step = 'ready'
   }
   const retryMade = () => guard(async () => { await refreshRooms(); syncMade() })
@@ -67,18 +74,23 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     if (state.view === 'create') state.choices = refill(state.choices, aiChoices(getFriends()), state.picks)
     if (room) state.addable = refill(state.addable, addableAi(getFriends(), room.members))
   })
+  const unanswered = new Map()
+  const namesSent = id => [...unanswered].filter(([, sent]) => sent === id).map(([name]) => name)
+  const answered = id => { for (const name of namesSent(id)) unanswered.delete(name) }
   const createProblem = () => createError(state.name, state.picks)
   const submitCreate = () => guard(async (live, at) => {
     const err = createProblem()
     if (err) { state.error = err; return }
-    const again = state.tried, name = state.name.trim()
-    state.tried = true
-    const r = await api.create(buildCreate(state.name, state.picks, state.newId)).catch(e => {
-      if (isIdTaken(e) && again) return { id: state.newId }
-      if (isIdTaken(e)) Object.assign(state, { newId: newGroupId(), tried: false })
+    const name = state.name.trim(), id = unanswered.get(name) ?? state.newId, sent = namesSent(id)
+    state.newId = id
+    unanswered.set(name, id)
+    const made = await api.create(buildCreate(name, state.picks, id)).then(r => ({ id: r?.id, name }), e => {
+      if (isIdTaken(e) && sent.length) return { id, name: sent.length === 1 ? sent[0] : '', typed: name }
+      if (isIdTaken(e) && live()) { answered(id); state.newId = newGroupId() }
       throw e
     })
-    await land(live, { id: r?.id, how: 'create', name, at })
+    answered(id)
+    await land(live, { ...made, how: 'create', at })
   })
 
   function refreshPreview() {
@@ -264,7 +276,9 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     if (live()) state.note = MEMBER_REMOVE_TEXT.done(m.label)
   })
   const leave = () => guard(async live => {
-    await api.leave(state.roomId).catch(e => { if (!isNotMember(e)) throw e })
+    const id = state.roomId
+    await api.leave(id).catch(e => { if (!isNotMember(e)) throw e })
+    answered(id)
     await refreshRooms()
     if (live()) close()
   })
