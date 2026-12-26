@@ -5,6 +5,9 @@ begin
   if exists (select 1 from relay.account_payments) then
     raise exception 'account_plans_down: relay.account_payments has rows';
   end if;
+  if exists (select 1 from relay.account_plans) then
+    raise exception 'account_plans_down: relay.account_plans has rows';
+  end if;
 end;
 $do$;
 

@@ -175,17 +175,28 @@ test('#6716 實跑：帳號刪掉時方案那一列跟著刪，付款紀錄留�
   assert.deepEqual(await q('select order_no, user_id from relay.account_payments'), [{ order_no: 'E1', user_id: null }])
 })
 
+const present = async q => (await q(`select to_regclass('relay.account_plans') is not null a, to_regclass('relay.account_payments') is not null b, to_regprocedure('${FN}') is not null c`))[0]
+const ALL = { a: true, b: true, c: true }
+
 test('#6716 實跑：回復檔有付款紀錄時整份不動；沒有時全拿掉，再套一次照樣能用', { skip }, async () => {
   const { db, q, read, pay } = await boot()
-  const there = async () => (await q(`select to_regclass('relay.account_plans') is not null a, to_regclass('relay.account_payments') is not null b, to_regprocedure('${FN}') is not null c`))[0]
   await pay('F1')
   await assert.rejects(db.exec(down), /account_payments has rows/)
   await db.exec('rollback')
-  assert.deepEqual(await there(), { a: true, b: true, c: true })
+  assert.deepEqual(await present(q), ALL)
   await q('delete from relay.account_payments')
   await db.exec(down)
-  assert.deepEqual(await there(), { a: false, b: false, c: false })
+  assert.deepEqual(await present(q), { a: false, b: false, c: false })
   await db.exec(mig)
-  assert.deepEqual(await there(), { a: true, b: true, c: true })
+  assert.deepEqual(await present(q), ALL)
   assert.deepEqual(await read(U1), FREE)
+})
+
+test('#6716 實跑：沒有付款紀錄、只有方案時，回復檔也整份不動，方案與訂閱代號還在', { skip }, async () => {
+  const { db, q, plan } = await boot()
+  await plan(U1, 'active', '10 days', '方案甲', 'sub-9')
+  await assert.rejects(db.exec(down), /account_plans has rows/)
+  await db.exec('rollback')
+  assert.deepEqual(await present(q), ALL)
+  assert.deepEqual(await q('select user_id, plan, provider_sub from relay.account_plans'), [{ user_id: U1, plan: '方案甲', provider_sub: 'sub-9' }])
 })
