@@ -260,6 +260,19 @@ test('#3893 linux-build-gate：成功或略過才算過，失敗、取消、scop
     assert.equal(r.code, code, label)
     if (says) assert.match(r.text, says, label)
   }
+  const job = linuxBuild().jobs['linux-build-gate']
+  const scoped = JSON.parse(stepsOf(job)[0].env.SCOPED)
+  assert.deepEqual(Object.keys(scoped).sort(), job.needs.filter(n => n !== 'scope').sort(), '每個要等的工作都要登記看哪個範圍')
+  for (const [jobId, out] of Object.entries(scoped)) {
+    assert.ok(String(linuxBuild().jobs[jobId].if).includes(`needs.scope.outputs.${out} == 'true'`), `${jobId} 登記的範圍跟它自己的 if 不一致`)
+    const needs = on => JSON.stringify({ scope: { result: 'success', outputs: { [out]: on } }, [jobId]: { result: 'skipped', outputs: {} } })
+    const pack = { HEAD_REF: 'pack/auto-1' }
+    assert.equal(runGateStep(job, needs('false'), pack).code, 0, `${jobId} 不在範圍`)
+    const r = runGateStep(job, needs('true'), pack)
+    assert.equal(r.code, 1, `${jobId} 該跑卻被略過要紅`)
+    assert.ok(r.text.includes(`${jobId}：該跑卻被略過`), r.text)
+    assert.equal(runGateStep(job, needs('true'), { HEAD_REF: 'fix/pack/x' }).code, jobId === 'rust-test' ? 0 : 1, `${jobId} 單張 PR`)
+  }
   for (const bad of ['', '不是 json']) {
     const r = runGate(bad)
     assert.equal(r.code, 1, `NEEDS 是「${bad}」`)

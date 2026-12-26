@@ -40,7 +40,7 @@ fn fit(w: &WebviewWindow, pct: u32) {
     if let (Ok(size), Ok(sf)) = (w.inner_size(), w.scale_factor()) {
         let now: LogicalSize<f64> = size.to_logical(sf);
         if now.width < min_w || now.height < min_h {
-            logged("補到最小尺寸", w.label(), w.set_size(LogicalSize::new(now.width.max(min_w), now.height.max(min_h))));
+            super::fit_screen::place_on_screen(w, (now.width.max(min_w), now.height.max(min_h)), false);
         }
     }
 }

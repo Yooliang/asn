@@ -156,6 +156,20 @@ fn 進度事件只留最新一個且結果出來後不被晚到的進度蓋掉()
     record_progress(&json!({"phase": "late"}));
     assert_eq!(setup_progress_snapshot(), vec![json!({"phase": "done", "ok": true})]);
     PROG_LAST.lock().unwrap().clear();
+    record_progress(&json!({"phase": "a"}));
+    *PROG_JOB.lock().unwrap() = Some(Job::Relogin);
+    assert_eq!(setup_progress_snapshot(), vec![json!({"phase": "job", "job": "relogin", "name": ""}), json!({"phase": "a"})], "小窗開得比事件慢，也知道這一輪在做什麼");
+    *PROG_JOB.lock().unwrap() = None;
+    PROG_LAST.lock().unwrap().clear();
+}
+
+#[test]
+fn 小窗的種類_四種各一個_別家的帶名字() {
+    use serde_json::json;
+    assert_eq!(Job::Here.event("reset"), json!({"phase": "reset", "job": "here", "name": ""}));
+    assert_eq!(Job::Install.event("reset"), json!({"phase": "reset", "job": "install", "name": ""}));
+    assert_eq!(Job::Relogin.event("job"), json!({"phase": "job", "job": "relogin", "name": ""}));
+    assert_eq!(Job::Login("Codex".into()).event("job"), json!({"phase": "job", "job": "login", "name": "Codex"}));
 }
 
 #[test]
