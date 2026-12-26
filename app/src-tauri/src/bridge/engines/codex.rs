@@ -1,3 +1,4 @@
+use super::acp_worker::half_done;
 use super::codex_state::{held_since_ms, is_full_access, locked_thread_ids, read_context_usage, read_name_index, read_policy, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES};
 use super::rpc::{Rpc, SpawnOpts};
 use super::{codex_child_env, env_get, BoxFut, Engine, EngineCtx, EngineEvent};
@@ -167,7 +168,7 @@ fn reply_text_of(t: &Value) -> String {
     let pick: Vec<&Value> = if fin.is_empty() { msgs.last().copied().into_iter().collect() } else { fin };
     pick.iter().map(|i| i.get("text").and_then(Value::as_str).unwrap_or("").trim().to_string()).collect::<Vec<_>>().join("\n\n")
 }
-fn turn_failure(t: &Value) -> String {
+fn turn_failure(who: &str, t: &Value) -> String {
     let info = t.pointer("/error/codexErrorInfo");
     let key = match info {
         Some(Value::String(s)) => s.clone(),
@@ -181,12 +182,11 @@ fn turn_failure(t: &Value) -> String {
         return "Codex 的 ChatGPT 登入失效了，請在這台電腦重新登入".into();
     }
     if matches!(t.get("status").and_then(Value::as_str), Some("interrupted") | Some("inProgress")) {
-        return "Codex 這一輪被中斷了".into();
+        return half_done(who, "這一輪被中斷了。");
     }
     let why = t.pointer("/error/message").and_then(Value::as_str).or_else(|| t.get("status").and_then(Value::as_str)).unwrap_or("原因不明");
-    format!("Codex 這一輪沒有完成：{}", why.chars().take(200).collect::<String>())
+    half_done(who, &format!("這一輪出錯：{}。", why.chars().take(200).collect::<String>()))
 }
-/// 額度重置的提示。用「約幾小時幾分後」，不依賴時區；時間已過或沒給就不提示
 fn reset_text(resets_at_secs: Option<u64>, now_secs: u64) -> String {
     match resets_at_secs.filter(|s| *s > now_secs) {
         None => String::new(),
@@ -617,7 +617,7 @@ impl Inner {
                 }
                 self.outstanding.lock().unwrap().remove(&id);
                 if cut || matches!(t.get("status").and_then(Value::as_str), Some("failed") | Some("interrupted")) {
-                    self.fail(&id, turn_failure(t));
+                    self.fail(&id, turn_failure(&name, t));
                     continue;
                 }
                 let text = reply_text_of(t);
@@ -723,10 +723,10 @@ mod tests {
         assert!(!turn_open(&t));
         assert!(turn_open(&json!({"status":"inProgress","completedAt":null})));
         assert!(turn_open(&json!({"status":"interrupted"})), "被外部讀到的進行中 turn：completedAt 沒有就算進行中");
-        assert!(turn_failure(&json!({"status":"failed","error":{"codexErrorInfo":"usageLimitExceeded"}})).contains("額度"));
-        assert!(turn_failure(&json!({"status":"failed","error":{"codexErrorInfo":{"unauthorized":{}}}})).contains("登入失效"));
-        assert!(turn_failure(&json!({"status":"interrupted"})).contains("中斷"));
-        assert!(turn_failure(&json!({"status":"failed","error":{"message":"boom"}})).contains("boom"));
+        assert!(turn_failure("甲", &json!({"status":"failed","error":{"codexErrorInfo":"usageLimitExceeded"}})).contains("額度"));
+        assert!(turn_failure("甲", &json!({"status":"failed","error":{"codexErrorInfo":{"unauthorized":{}}}})).contains("登入失效"));
+        assert!(turn_failure("甲", &json!({"status":"interrupted"})).starts_with("甲 收到了，但沒有做完：這一輪被中斷了。"));
+        assert!(turn_failure("甲", &json!({"status":"failed","error":{"message":"boom"}})).contains("boom"));
     }
 
     #[test]

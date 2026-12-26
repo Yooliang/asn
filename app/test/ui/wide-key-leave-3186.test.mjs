@@ -177,7 +177,7 @@ test('#3186 接線：寬版設定面板回報金鑰、返回鍵先給金鑰、�
   const js = read('../../ui/pages/list/list.js')
   assert.match(js, /const wideCloudKey = isPhone \? has => narrowLeave\.setKey\(has, \(\) => \{ void cloudClaim\.add\.leave\(\) \}\) : null/)
   assert.match(js, /cloudClaim, wideCloudKey,/)
-  assert.match(js, /deviceCss: \(\) => isPhone \|\| wideDeviceShown\.value,/, '手機寬版也載手機樣式表')
+  assert.match(js, /deviceCss: \(\) => isPhone \|\| wideDeviceShown\.value \|\| wideMeShown\.value,/, '手機寬版也載手機樣式表')
   assert.match(read('../../ui/themes/base/mobile.css'), /^\.m-ops\{position:fixed;/m, '確認框的定位在手機樣式表裡')
   for (const css of ['style.css', 'shared-look.css', 'kit.css']) assert.doesNotMatch(read(`../../ui/themes/base/${css}`), /^\.m-ops\{/m, css)
   const core = read('../../ui/pages/list/core-roster.mjs')
