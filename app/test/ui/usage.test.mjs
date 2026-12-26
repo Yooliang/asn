@@ -2,6 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 import { fmtCost, createUsageUi, usageView } from '../../ui/lib/account/usage.mjs'
 import { formatTokenCount } from '../../ui/lib/usage/usage-format.mjs'
 
@@ -66,7 +67,7 @@ test('守門：Rust 指令有註冊、前端呼叫的指令名與參數名對得
 })
 
 test('守門：用量掃描不啟動外部程式、不連網、不碰登入檔與 ASN 資料', () => {
-  const rs = src('src-tauri/src/quota/usage.rs').split('#[cfg(test)]')[0]
+  const rs = rustProd(src('src-tauri/src/quota/usage.rs'))
   for (const bad of ['Command::new', 'reqwest', 'std::process', 'NoWindow', '.credentials', '.claude.json', 'claude-accounts', 'npx', 'ccusage']) {
     assert.ok(!rs.includes(bad), `usage.rs 不該出現「${bad}」`)
   }
