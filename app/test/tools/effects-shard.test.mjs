@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
-import { packRunsOn } from '../helpers/pack-runs-on.mjs'
+import { packRunsOnLong } from '../helpers/pack-runs-on.mjs'
 import os from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -54,7 +54,7 @@ export const effectsWorkflowProblems = raw => {
   return p
 }
 
-const RUNS_ON = packRunsOn('ubuntu-24.04')
+const RUNS_ON = packRunsOnLong('ubuntu-24.04')
 
 test('分片：三片涵蓋全部情境，無漏無重，同一類的電腦與手機在同一片', () => {
   assert.equal(effectScenarios.length, 23)

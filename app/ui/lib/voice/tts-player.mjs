@@ -9,7 +9,7 @@ export function speakableText(raw, max = SPEAK_MAX) {
   s = s.replace(/```[\s\S]*?```/g, ' ')
   s = s.replace(new RegExp(BARE_URL.source, 'gi'), ' ')
   s = mapFaces(s, () => ' ', { ai: true })
-  s = s.replace(/[`*_~#>|]+/g, ' ').replace(/^\s*[-+]\s+/gm, '')
+  s = s.replace(/[`*_~#>|]+/g, ' ').replace(/^[^\S\n]*[-+]\s+/gm, '')
   s = s.replace(/\s+/g, ' ').trim()
   const chars = [...s]
   if (chars.length <= max) return s

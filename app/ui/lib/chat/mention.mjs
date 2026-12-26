@@ -49,14 +49,18 @@ export function applyMention(text, q, label) {
   return { text: t.slice(0, q.start) + ins + gap + next, caret: q.start + ins.length + 1 }
 }
 
-// ---- 顯示：把已轉成安全 HTML 的內文裡的 @名字 包成小標記 ----
 const BOUNDARY = '(?![-_])(?=$|[\\s\\p{P}\\p{S}])'
-// 內文是 renderMarkdown 的輸出（已跳脫、已淨化）；只動標籤之間的文字，程式碼與連結裡不動。labels 是成員完整標示
+function mentionRe(labels) {
+  const names = [...new Set(labels.filter(Boolean))].sort((a, b) => b.length - a.length)
+  return names.length ? new RegExp(`@(${names.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})${BOUNDARY}`, 'giu') : null
+}
+export function hasMention(text, label, labels) {
+  const re = mentionRe([label, ...labels])
+  return re !== null && [...String(text).matchAll(re)].some(m => m[1].toLowerCase() === label.toLowerCase())
+}
 export function markMentions(html, labels) {
-  const names = [...new Set((Array.isArray(labels) ? labels : []).filter(Boolean))].sort((a, b) => b.length - a.length)
-  if (!names.length || !String(html).includes('@')) return String(html)
-  const alt = names.map(n => esc(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
-  const re = new RegExp(`@(${alt})${BOUNDARY}`, 'giu')
+  const re = mentionRe((Array.isArray(labels) ? labels : []).map(n => esc(n ?? '')))
+  if (!re || !String(html).includes('@')) return String(html)
   let skip = 0
   return String(html).split(/(<[^>]+>)/).map(seg => {
     if (seg.startsWith('<')) {
