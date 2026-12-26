@@ -123,6 +123,10 @@ impl Relay {
             self.log_line(&format!("presence kind already set, ignoring {kind}"));
         }
     }
+
+    pub(crate) fn link_kind(&self) -> &'static str {
+        self.presence_kind.get().copied().unwrap_or("app")
+    }
 }
 
 #[cfg(test)]
