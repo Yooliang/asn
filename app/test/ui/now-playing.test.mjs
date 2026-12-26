@@ -6,6 +6,7 @@ import { NOW_PLAYING_PREFIX, NOW_PLAYING_TEXT, normalizeNowPlaying, nowPlayingLi
 import { SETTING_OPS, SettingsPanel } from '../../ui/lib/settings/settings-panel.mjs'
 import { AsnProfilePanel } from '../../ui/parts/profile-panel.mjs'
 import { catSummary } from '../../ui/lib/settings/settings-cats.mjs'
+import { WEB_LOCK_TEXT } from '../../ui/lib/settings/web-lock.mjs'
 import { notifyItems } from '../../ui/parts/notify-panel.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
@@ -34,6 +35,13 @@ test('設定頁：「個人」頁有「顯示正在聽的歌」自成一列，�
   assert.match(SettingsPanel.template, /@toggle="notifyToggle"/)
   assert.equal(catSummary('me', { hasUpload: false }), '自動產生的大頭貼')
   assert.equal(catSummary('me', { hasUpload: false, nowPlayingOn: true }), '自動產生的大頭貼、顯示正在聽的歌')
+})
+
+test('#7631 說明寫實話：正在聽的歌只寫顯示在自己名字下面，網頁版個人訊息不說好友看得到', () => {
+  assert.ok(NOW_PLAYING_TEXT.note.includes('你自己的名字下面會顯示'))
+  assert.ok(!NOW_PLAYING_TEXT.note.includes('好友'))
+  assert.ok(!WEB_LOCK_TEXT.psm.includes('好友'))
+  assert.ok(WEB_LOCK_TEXT.psm.includes('請在手機或電腦寫'))
 })
 
 test('介面接線：存檔值進 me 存檔、開關交給 set_now_playing、歌由 asn:now-playing 事件推來', () => {

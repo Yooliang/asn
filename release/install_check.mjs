@@ -28,8 +28,14 @@ export const STEP_LABELS = Object.freeze({
   upgrade: '升不上來',
   previousInstall: '上一版裝不起來（檢查環境或上一版的問題）',
   previousLaunch: '上一版開不起來（檢查環境或上一版的問題）',
+  uninstallUpdate: '更新時的解除安裝動到不該動的',
+  uninstall: '解除安裝沒清乾淨，或刪到使用者資料',
+  uninstallRun: '解除安裝檢查沒跑成',
 })
 export const CANARY_NAME = 'install-check-canary'
+export const GUARD_TASK_PREFIX = 'AsnGuard'
+export const UNINSTALL_BUDGET_MS = 180_000
+const LIST_MAX = 10
 export const SHOT_WINDOW = 'H-ASN'
 
 export function assertCiRunner(env = process.env, platform = process.platform) {
@@ -68,6 +74,16 @@ export function installCommand(setup, dir, mode = 'plain') {
   if (!Object.hasOwn(MODES, mode)) throw new Error(`不認得的安裝模式：${mode}`)
   if (!/^[A-Za-z]:\\[^\s"']+$/.test(dir)) throw new Error(`安裝資料夾要是絕對路徑，而且不能有空白或引號（安裝程式的 /D= 不吃引號）：${dir}`)
   return { file: setup, args: ['/S', ...MODES[mode], `/D=${dir}`] }
+}
+
+export function uninstallCommand(dir, mode = 'plain') {
+  const { file, args } = installCommand(`${dir}\\uninstall.exe`, dir, mode)
+  return { file, args: args.filter(a => !a.startsWith('/D=')) }
+}
+
+export function guardTaskName(user) {
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(String(user ?? ''))) throw new Error('這台機器的使用者名不是英數，排程名要另外算，這裡不測')
+  return `${GUARD_TASK_PREFIX}-${user}`
 }
 
 export function normalizeVersion(raw) {
@@ -117,16 +133,40 @@ export function judgeUpgrade({ canaries = [], chatsBefore = null, chatsAfter = n
   return problems
 }
 
+const few = list => (list.length > LIST_MAX ? `${list.slice(0, LIST_MAX).join('、')} 等 ${list.length} 個` : list.join('、'))
+
+export function judgeUninstall({ mode, exitCode, before, after, canaries = [] }) {
+  const problems = []
+  if (exitCode !== 0) problems.push(`解除安裝程式沒有正常結束（結束碼 ${exitCode}）`)
+  const lost = canaries.filter(c => c.after !== c.before)
+  if (lost.length) problems.push(`使用者資料不見了或被改掉：${lost.map(c => c.name).join('、')}`)
+  if (!before.task) problems.push('解除安裝前就沒有「自動重新開啟」的排程，沒辦法確認排程有沒有照規矩處理')
+  if (mode === 'update') {
+    if (before.task && !after.task) problems.push('更新時不該刪「自動重新開啟」的排程，卻刪掉了')
+    return problems
+  }
+  if (!before.shortcuts.length) problems.push('解除安裝前就沒看到捷徑，沒辦法確認捷徑有沒有清掉')
+  if (!before.registry.length) problems.push('解除安裝前就沒看到登錄項，沒辦法確認登錄項有沒有清掉')
+  if (after.files.length) problems.push(`多留了這些檔案：${few(after.files)}`)
+  if (after.shortcuts.length) problems.push(`捷徑沒有刪掉：${few(after.shortcuts)}`)
+  if (after.registry.length) problems.push(`登錄項沒有清掉：${few(after.registry)}`)
+  if (after.task) problems.push('「自動重新開啟」的排程沒有刪掉')
+  return problems
+}
+
 export function composeResult(stages) {
-  const failures = stages.filter(s => s.problems.length).map(s => ({ id: s.id, label: STEP_LABELS[s.id] ?? s.id, problems: s.problems }))
-  return { ok: failures.length === 0, failures }
+  const told = stages.filter(s => s.problems.length)
+  const row = s => ({ id: s.id, label: STEP_LABELS[s.id] ?? s.id, problems: s.problems })
+  const failures = told.filter(s => !s.reportOnly).map(row)
+  return { ok: failures.length === 0, failures, notes: told.filter(s => s.reportOnly).map(row) }
 }
 
 export function summaryMarkdown(result, { previous, current, mode }) {
   const head = `## 安裝檢查：${result.ok ? '通過' : '沒過'}\n\n- 新版：${current.version}\n- 上一版：${previous.version}\n- 升級方式：${mode}\n`
-  if (result.ok) return `${head}\n全部步驟都過：裝得起來、開得起來、從上一版升得上來。\n`
-  const lines = result.failures.map(f => `- **${f.label}**：${f.problems.join('；')}`)
-  return `${head}\n${lines.join('\n')}\n`
+  const lines = list => list.map(f => `- **${f.label}**：${f.problems.join('；')}`).join('\n')
+  const notes = result.notes?.length ? `\n### 只報告、不擋發版\n\n${lines(result.notes)}\n` : ''
+  if (result.ok) return `${head}\n會擋發版的步驟都過：裝得起來、開得起來、從上一版升得上來。\n${notes || '\n解除安裝也過：程式、捷徑、登錄項與排程都清掉，使用者資料留著。\n'}`
+  return `${head}\n${lines(result.failures)}\n${notes}`
 }
 
 export const countChats = text => {

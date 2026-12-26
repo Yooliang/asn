@@ -1,9 +1,12 @@
+import { parseUrl } from '../core/parse-url.mjs'
 import { getLocal, setLocal } from '../settings/local-prefs.mjs'
 import { WEB_BACKEND_COMMANDS, WEB_LOCAL_COMMANDS, WEB_SUPPORTED_COMMANDS } from './web-commands.mjs'
 import { webUnsupported, webUnsupportedError } from './web-errors.mjs'
+import { isNewer } from '../update/update.mjs'
 import { groupRequest } from './web-requests.mjs'
 import { bytesBase64, downloadAttachment, fetchAttachment, sendAttachment, triggerDownload } from './web-attach.mjs'
 import { sendBody } from './web-requests.mjs'
+import { speakBytes } from './web-speak.mjs'
 import { WEB_MAIL_AGENT, WEB_WINDOW_NAME } from './web-presence.mjs'
 import { normalizeCfg } from '../voice/voice-prefs.mjs'
 
@@ -18,8 +21,8 @@ export const POPUP_BLOCKED = '瀏覽器擋下了新分頁，請允許這個網�
 
 export const linkAllowed = url => {
   if (typeof url !== 'string' || !url || url.length > LINK_MAX_LENGTH || /[\s\u0000-\u001f\u007f-\u009f]/u.test(url)) return false
-  if (!URL.canParse(url)) return false
-  const parsed = new URL(url)
+  const parsed = parseUrl(url)
+  if (!parsed) return false
   return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.hostname !== '' && parsed.username === '' && parsed.password === ''
 }
 
@@ -31,14 +34,6 @@ export const openInNewTab = url => {
 
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k)
 const setOwn = (o, k, v) => { Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true }) }
-
-const TTS_TEXT_MAX = 1000
-const ttsBody = ({ text, voice }) => {
-  const clean = String(text ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, ' ').trim()
-  if (!clean) throw new Error('沒有可以念的文字')
-  if ([...clean].length > TTS_TEXT_MAX) throw new Error(`一次最多念 ${TTS_TEXT_MAX} 字`)
-  return { text: clean, ...(typeof voice === 'string' && voice ? { voice } : {}) }
-}
 
 const plain = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {})
 const parseObject = (text, what) => {
@@ -72,7 +67,7 @@ export const webStartupInfo = ({ signedIn, version }) => ({
   version,
 })
 
-export function createWebHost({ storage = undefined, openTab = openInNewTab, backend = null, base = '', fetchFn = undefined, releases = null, auth = null, version = '', download = triggerDownload } = {}) {
+export function createWebHost({ storage = undefined, openTab = openInNewTab, backend = null, base = '', fetchFn = undefined, releases = null, auth = null, version = '', latest = async () => version, reload = () => {}, download = triggerDownload } = {}) {
   const listeners = new Map()
   const on = (evt, fn) => {
     if (!listeners.has(evt)) listeners.set(evt, new Set())
@@ -97,6 +92,8 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
       writeStore(storage, { ...readStore(storage), [WEB_VOICE_STORE]: normalizeCfg(cfg) })
     },
     update_feed: () => null,
+    update_check: async () => { const now = await latest(); return isNewer(now, version) ? { version: now, notes: '' } : null },
+    update_install: () => reload(),
     settings_patch: ({ name, patch }) => { const all = readStore(storage); writeStore(storage, { ...all, [name]: mergePatch(hasOwn(all, name) ? all[name] : undefined, patch) }) },
   }
   const toBackend = async (cmd, args) => {
@@ -118,7 +115,7 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
     if (cmd === 'relay_send_attachment') return sendAttachment(deps, args.payload, { sendBody })
     if (cmd === 'relay_attachment_fetch') return fetchAttachment(deps, args.id)
     if (cmd === 'relay_attachment_save') return downloadAttachment(deps, args.id, { download })
-    const { mime, data } = await backend.bytes('tts', { body: ttsBody({ voice: handlers.voice_cfg_get().tts_voice, ...args }) })
+    const { mime, data } = await speakBytes(backend, { voice: handlers.voice_cfg_get().tts_voice, ...args })
     return { mime: mime.startsWith('audio/') ? mime : 'audio/mpeg', audio: bytesBase64(data) }
   }
   if (auth) auth.onChange(() => { if (!auth.status().signed_in) void emit(WEB_SIGNED_OUT_EVENT, {}) })

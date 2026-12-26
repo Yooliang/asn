@@ -1,6 +1,22 @@
 use super::dup::{RoomDup, ROOM_DUP_CLOSED, ROOM_DUP_GAVE_UP};
 use super::*;
 
+pub(crate) const ROOM_PAGE: usize = 100;
+pub(crate) const ROOM_PAGES: usize = 20;
+const NEW_ROOM_MS: u64 = 24 * 60 * 60 * 1000;
+
+pub(crate) fn first_cursor(room: &Value, mine: &Value, now: u64) -> u64 {
+    let read = json_u64(mine.get("read_seq"));
+    if read > 0 {
+        return read;
+    }
+    let born = room.get("created_at").and_then(Value::as_str).and_then(crate::quota_readers::parse_iso_flex).and_then(|t| u64::try_from(t).ok());
+    if born.is_some_and(|t| t + NEW_ROOM_MS > now) {
+        return 0;
+    }
+    json_u64(room.get("last_seq"))
+}
+
 impl Core {
     pub(super) fn save_cursor(&mut self, key: &str, v: u64) {
         if let Err(e) = self.cursors.set(key, v) {
@@ -31,49 +47,56 @@ impl Core {
                 let mut cur = match self.cursors.get(&ck) {
                     Some(c) => c,
                     None => {
-                        // 第一次看到：從已讀位置起算（沒有就從最新起算，不補播舊訊息）
-                        let c = Some(json_u64(mine.get("read_seq"))).filter(|n| *n > 0).or(Some(last_seq).filter(|n| *n > 0)).unwrap_or(0);
+                        let c = first_cursor(&room, &mine, now);
                         self.save_cursor(&ck, c);
                         c
                     }
                 };
-                if last_seq <= cur {
-                    continue;
-                }
                 let window = rooms::member_window(&member);
                 let as_agent = if window.is_empty() { String::new() } else { format!("&as_agent={}", crate::relay::encode_component(&window)) };
-                let res = match self.relay.api(&format!("room_read&room={}{as_agent}&since={cur}&limit=100", crate::relay::encode_component(&room_id)), None).await {
-                    Ok(r) => r,
-                    Err(e) => {
-                        self.log.line(&format!("room_read failed room={room_id} member={member}: {e}"));
-                        continue;
-                    }
-                };
-                let mut msgs: Vec<Value> = res.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
-                msgs.sort_by_key(|m| json_u64(m.get("seq")));
-                let mut done = true;
-                for msg in &msgs {
-                    let seq = json_u64(msg.get("seq"));
-                    if seq <= cur {
-                        continue;
-                    }
-                    let skip = self.room_redo.get(&ck).is_some_and(|(hi, ids)| seq <= *hi && !ids.contains(&rooms::room_uuid(&room_id, seq, &member)));
-                    if msg.get("for_me").and_then(Value::as_bool) == Some(true) && !skip && !self.handle_room_msg(&room, &member, msg).await {
-                        self.room_dup_queue(&room_id, &member, seq, &msgs);
-                        done = false;
+                for _ in 0..ROOM_PAGES {
+                    if last_seq <= cur {
                         break;
                     }
-                    self.room_dup_passed(&room_id, seq, &member);
-                    cur = seq;
-                    self.save_cursor(&ck, cur);
-                }
-                if self.room_redo.get(&ck).is_some_and(|(hi, _)| cur >= *hi) {
-                    self.room_redo.remove(&ck);
-                    self.save_room_redo();
-                }
-                let tail = json_u64(res.get("last_seq"));
-                if done && tail > cur {
-                    self.save_cursor(&ck, tail);
+                    let res = match self.relay.api(&format!("room_read&room={}{as_agent}&since={cur}&limit={ROOM_PAGE}", crate::relay::encode_component(&room_id)), None).await {
+                        Ok(r) => r,
+                        Err(e) => {
+                            self.log.line(&format!("room_read failed room={room_id} member={member}: {e}"));
+                            break;
+                        }
+                    };
+                    let mut msgs: Vec<Value> = res.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
+                    msgs.sort_by_key(|m| json_u64(m.get("seq")));
+                    let mut done = true;
+                    for msg in &msgs {
+                        let seq = json_u64(msg.get("seq"));
+                        if seq <= cur {
+                            continue;
+                        }
+                        let skip = self.room_redo.get(&ck).is_some_and(|(hi, ids)| seq <= *hi && !ids.contains(&rooms::room_uuid(&room_id, seq, &member)));
+                        if msg.get("for_me").and_then(Value::as_bool) == Some(true) && !skip && !self.handle_room_msg(&room, &member, msg).await {
+                            self.room_dup_queue(&room_id, &member, seq, &msgs);
+                            done = false;
+                            break;
+                        }
+                        self.room_dup_passed(&room_id, seq, &member);
+                        cur = seq;
+                        self.save_cursor(&ck, cur);
+                    }
+                    if self.room_redo.get(&ck).is_some_and(|(hi, _)| cur >= *hi) {
+                        self.room_redo.remove(&ck);
+                        self.save_room_redo();
+                    }
+                    if !done {
+                        break;
+                    }
+                    if msgs.len() < ROOM_PAGE {
+                        let tail = json_u64(res.get("last_seq"));
+                        if tail > cur {
+                            self.save_cursor(&ck, tail);
+                        }
+                        break;
+                    }
                 }
             }
         }
@@ -300,7 +323,7 @@ impl Core {
         let prev = self.room_context(&room_id, member, seq).await;
         let pre_engine = if self.is_respond(to.as_ref()) { "respond".to_string() } else { self.engine_of(to.as_ref()) };
         let body = rooms::room_body(msg, self.cfg.attach_cmd.as_deref());
-        let mut head = rooms::room_text_for_window(&room_name, &room_id, msg, self.cfg.attach_cmd.as_deref(), waited_ms, &pre_engine, self.window_has_plugin(to.as_ref()));
+        let mut head = rooms::room_text_for_window(&room_name, &room_id, msg, self.cfg.attach_cmd.as_deref(), self.cfg.room_cmd.as_deref(), waited_ms, &pre_engine, self.window_has_plugin(to.as_ref()));
         head.truncate(head.len() - body.len());
         let head = match late {
             Some(t) => Self::with_late_line(head, t, self.hold_auth),
