@@ -26,6 +26,9 @@ impl Core {
                 self.worker_down.works();
                 self.respond_line();
                 let r = self.parser.feed_at(&line, now);
+                if self.cfg.respond.is_some() && r.working {
+                    self.respond_open = true;
+                }
                 for l in &r.logs {
                     self.log.line(l);
                 }

@@ -319,6 +319,7 @@ impl Parser {
         if ty == "system" && ev.get("subtype").and_then(|v| v.as_str()) == Some("init") {
             self.tried.turn_started(self.inflight.iter().map(|(id, _)| id.clone()));
         }
+        out.working = matches!(ty, "assistant" | "user") || (ty == "system" && ev.get("subtype").and_then(|v| v.as_str()) == Some("init"));
         if ty == "system" && ev.get("subtype").and_then(|v| v.as_str()) == Some("informational") {
             let content = ev.get("content").and_then(|v| v.as_str()).unwrap_or("");
             match cross_session_notice(content) {

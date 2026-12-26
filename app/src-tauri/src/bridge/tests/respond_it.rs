@@ -326,6 +326,24 @@ async fn 沒回成功_這一輪沒寫出回答_安靜一分鐘才通知_還在�
 }
 
 #[tokio::test]
+async fn _7700_第二封還在做_很久沒有輸出也不通知_做完寄回原來的人() {
+    let mut h = respond_harness().await;
+    asked(&mut h, 1, T0).await;
+    asked(&mut h, 2, T0 + 5).await;
+    h.core.on_worker_line(res(&reply_block(ME, &format!("[回覆 id={} → 對方]\n第一封的答案", uid(1)))), T0 + 10).await;
+    for l in [json!({"type": "system", "subtype": "init"}), json!({"type": "assistant", "message": {"content": [{"type": "text", "text": "我寫一下"}]}})] {
+        h.core.on_worker_line(WorkerLine::Line(l.to_string()), T0 + 1_000).await;
+    }
+    for t in [2_000, 63_000, 130_000] {
+        h.core.tick(T0 + t).await;
+    }
+    assert_eq!(told(&h).len(), 1, "第二封還在做：{:?}", told(&h));
+    asked(&mut h, 3, T0 + 131_000).await;
+    h.core.on_worker_line(res(&reply_block(ME, &format!("[回覆 id={} → 對方]\n第二封的答案", uid(2)))), T0 + 140_000).await;
+    assert_eq!(told(&h), [(uid(1), "第一封的答案".to_string()), (uid(2), "第二封的答案".to_string())]);
+}
+
+#[tokio::test]
 async fn 沒回成功_群組點名_程式中途結束貼一則說明() {
     let mut h = respond_harness().await;
     set_room(&h, "T~T-linux", vec![rmsg(2, json!({"forMe": {ME: true}}))]);
