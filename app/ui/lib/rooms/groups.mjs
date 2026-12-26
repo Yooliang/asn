@@ -1,3 +1,4 @@
+import { partnerLine, statusOfRow } from '../partner/partner-line.mjs'
 import { isAsnWindow, isProcessEntry, isProcessName, isRelayRoom } from '../roster/roster.mjs'
 import { makeGroupActApi } from '../core/tauri.mjs'
 import { STATUS_NOTE, STATUS_RANK } from '../partner/partner-status.mjs'
@@ -154,9 +155,11 @@ export function createError(name, picks) {
   if ((picks ?? []).length > 20) return '一次最多帶 20 位夥伴。'
   return ''
 }
-export const buildCreate = (name, picks) => ({ name: String(name ?? '').trim(), ai: [...new Set(picks ?? [])] })
+export const newGroupId = () => `g${globalThis.crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`
+export const isIdTaken = e => /\bid_taken\b/.test(msgOf(e))
+export const isNotMember = e => /\bnot_member\b/.test(msgOf(e))
+export const buildCreate = (name, picks, id) => ({ name: String(name ?? '').trim(), ai: [...new Set(picks ?? [])], ...(id ? { id } : {}) })
 
-// ---------- 邀請 ----------
 export const clampSeed = v => {
   const n = Math.trunc(Number(v))
   return Number.isFinite(n) ? Math.min(Math.max(n, 0), SEED_MAX) : SEED_DEFAULT
@@ -315,11 +318,12 @@ export const pendingCount = list => confirmCards(list).filter(c => c.status === 
 export const givenLabel = name => baseLabel({ display_label: typeof name === 'string' ? name : '' })
 export const shownLabel = (given, label) => (givenLabel(given) ? givenLabel(label) : safeLabel(label))
 
-export function memberRows(members) {
+export function memberRows(members, now = Date.now()) {
   const labels = speakerLabels([], members)
   const rows = (Array.isArray(members) ? members : []).filter(Boolean).map(m => ({
     ref: String(m.key ?? ''), label: shownLabel(m.display_label, labels.get(m.key) || baseLabel(m)) || '未知的成員', kind: isAiMember(m) ? 'ai' : 'human',
     host: m.role === 'owner', mine: m.mine === true, allowOthers: m.allow_others !== false,
+    line: isAiMember(m) && m.online !== false ? partnerLine(statusOfRow(m), null, now) : null,
   }))
   return [...rows.filter(r => r.kind === 'human'), ...rows.filter(r => r.kind === 'ai')]
 }

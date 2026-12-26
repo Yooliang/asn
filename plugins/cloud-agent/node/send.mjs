@@ -1,8 +1,8 @@
 import fs from 'node:fs'
-import { api, cfg, Fail, ID_RE, need, UUID_RE } from './lib.mjs'
+import { cfg, Fail, need, postOnce, TO_RE, UUID_RE } from './lib.mjs'
 
 const MAX_BODY = 20000
-const USAGE = '用法：node send.mjs --to <節點>[/<視窗>] --body "<內文>"|- (--reply | --no-reply) [--reply-to <編號>] [--from <名字>]'
+const USAGE = '用法：node send.mjs --to <節點>[/<視窗>]|u:<帳號代號> --body "<內文>"|- (--reply | --no-reply) [--reply-to <編號>] [--from <名字>]'
 
 function quotaNote(r) {
   if (r?.recipient_quota?.state !== 'exhausted') return null
@@ -32,16 +32,19 @@ async function main(argv) {
   if (a.replyTo && !UUID_RE.test(a.replyTo)) throw new Fail(1, '--reply-to 要是信件編號（uuid）')
   const slash = a.to.indexOf('/')
   const toNode = slash < 0 ? a.to : a.to.slice(0, slash), toAgent = slash < 0 ? '' : a.to.slice(slash + 1)
-  if (!ID_RE.test(toNode)) throw new Fail(1, `--to ${a.to} 的節點代號格式不對`)
+  if (!TO_RE.test(toNode)) throw new Fail(1, `--to ${a.to} 的節點代號或帳號位址格式不對`)
   need()
   if (toNode === cfg.node) throw new Fail(1, '收件人是自己這個節點')
   const from = (a.from || cfg.names[0]).trim().slice(0, 100)
   if (!cfg.names.includes(from)) throw new Fail(1, `「${from}」不在自己的名字清單上（${cfg.names.join('、')}）`)
   let r
   try {
-    r = await api('send', { method: 'POST', body: { to_node: toNode, to_agent: toAgent || undefined, body, reply_to: a.replyTo || undefined, from_agent: from, expects_reply: !!a.reply } })
-  } catch (e) { throw new Fail(4, `send 失敗：${e.message}${e.status === 429 ? '（太快了，每分鐘最多 30 封，等一分鐘再寄）' : ''}`) }
-  console.log(`sent id=${r?.id} to=${a.to} from=${cfg.node}/${from}`)
+    r = await postOnce('send', { to_node: toNode, to_agent: toAgent || undefined, body, reply_to: a.replyTo || undefined, from_agent: from, expects_reply: !!a.reply }, x => typeof x.id === 'string')
+  } catch (e) {
+    if (e.unsure) throw new Fail(4, `不確定這封信有沒有寄出，先問對方有沒有收到再重寄（${e.message}）`)
+    throw new Fail(4, `send 失敗：${e.message}${e.status === 429 ? '（太快了，每分鐘最多 30 封，等一分鐘再寄）' : ''}`)
+  }
+  console.log(`sent id=${r.id} to=${a.to} from=${cfg.node}/${from}`)
   const note = quotaNote(r)
   if (note) console.log(note)
 }

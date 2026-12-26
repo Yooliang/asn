@@ -277,18 +277,12 @@ impl Core {
                 self.respond_done(&o.id);
                 return;
             }
-            let (mut posted, mut left) = (Ok(()), (0, String::new()));
+            let mut ok = "true";
             for (i, part) in reply_parts(&text).into_iter().enumerate() {
-                posted = self.post_room_why(&r, &part).await;
-                if posted.is_err() {
-                    left = (i, part);
+                ok = self.post_room_reply(from, &o.id, &r, (i, &part)).await;
+                if ok == "false" {
                     break;
                 }
-            }
-            let ok = posted.is_ok();
-            match &posted {
-                Ok(()) => self.corr_note(self.partner_seen(from).as_ref(), Dir::Replied, from, &format!("群組 {}", r.id), &o.id, &text, &[]),
-                Err(e) => self.tell_room_reply_failed(from, &o.id, e, (left.0, &left.1)).await,
             }
             self.log.line(&format!("room reply from {from} -> room={} #{} posted={ok}", r.id, r.seq));
             self.respond_done(&o.id);

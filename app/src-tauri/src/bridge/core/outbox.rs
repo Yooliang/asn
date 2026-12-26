@@ -89,7 +89,7 @@ fn file_text(items: &[OutboxItem]) -> String {
     serde_json::to_string(&json!({ "v": 1, "items": items })).unwrap_or_default()
 }
 
-fn retry_gap(attempts: u32) -> u64 {
+pub(super) fn retry_gap(attempts: u32) -> u64 {
     let i = (attempts.max(1) as usize - 1).min(RETRY_GAPS_MS.len() - 1);
     RETRY_GAPS_MS[i]
 }

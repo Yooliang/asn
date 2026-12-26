@@ -25,6 +25,7 @@ const fakes = {
   document: { visibilityState: 'visible', addEventListener() {}, removeEventListener() {}, querySelector: () => null },
   addEventListener: (e, fn) => { (listeners[e] ??= []).push(fn) },
   removeEventListener: () => {},
+  BroadcastChannel: undefined,
   fetch: async url => { asked.push(String(url)); throw new TypeError('Failed to fetch') },
 }
 for (const [k, v] of Object.entries(fakes)) Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true })

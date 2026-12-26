@@ -55,6 +55,14 @@ test('#6187 整疊（真的後台、真的常駐層、真的資料庫）：網�
   assert.deepEqual([mail.status, heard(desk), heard(ph)], [200, [['mail', ['網頁寄一封']]], []], JSON.stringify(mail))
 })
 
+test('#6187 整疊：電腦領憑證時知道這個帳號推不推下行，帳號旗標拿掉後下一張就不帶', { skip }, async t => {
+  const { w, join } = await stack(t)
+  assert.equal((await w.ok('link_token', post(pc))).push, true)
+  await w.db.exec(`update relay.tenants set features = features - 'link_push' where owner_user = '${U1}'`)
+  assert.equal('push' in await w.ok('link_token', post(pc)), false)
+  assert.ok(await join(pc), '連線照接得上，只是不放慢')
+})
+
 test('#6187 整疊：讀群組從上行來不記編號，續期用新憑證、用過的不收', { skip }, async t => {
   const { w, object, token, offer, join, ask } = await stack(t)
   const ph = await join(phone)
