@@ -33,8 +33,7 @@ impl Guard for WorkerGuard {
                 let s = me.st.lock().unwrap();
                 (s.whose(), s.turn_grant.contains(PLAN))
             };
-            let detail = if plan.is_empty() { "（計畫是空的）".to_string() } else { format!("\n{}", crate::text_clip::clip_chars(&plan, PLAN_MAX)) };
-            let ok = granted || me.ask_human(job.as_ref(), PLAN, PLAN_SUMMARY, &detail).await == Verdict::Allow;
+            let ok = granted || me.ask_human(job.as_ref(), PLAN, PLAN_SUMMARY, &plan_detail(&plan)).await == Verdict::Allow;
             if !ok {
                 me.st.lock().unwrap().turn_grant.insert(PLAN_REFUSED.into());
             } else {
@@ -105,3 +104,21 @@ pub const PLAN: &str = "plan";
 pub const PLAN_SUMMARY: &str = "照計畫動手";
 const PLAN_REFUSED: &str = "plan-refused";
 const PLAN_MAX: usize = 1500;
+
+fn plan_detail(plan: &str) -> String {
+    if plan.is_empty() { "（計畫是空的）".to_string() } else { format!("\n{}", crate::text_clip::clip_chars(&redact(plan), PLAN_MAX)) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn 計畫先遮再截_換行照留() {
+        assert_eq!(plan_detail("一、先寫檔\n二、再看一次"), "\n一、先寫檔\n二、再看一次");
+        let key = format!("sk-{}", "a1b2c3".repeat(5));
+        let shown = plan_detail(&format!("{} {key}", "字".repeat(PLAN_MAX - 14)));
+        assert!(shown.ends_with("字 ［已遮蔽］") && !shown.contains("sk-"), "截斷點落在金鑰中間也要遮完整：{shown}");
+        assert_eq!(plan_detail(&format!("{key} {}", "字".repeat(PLAN_MAX * 2))).chars().count(), PLAN_MAX + 1);
+    }
+}
