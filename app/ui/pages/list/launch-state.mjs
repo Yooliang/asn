@@ -35,7 +35,7 @@ import { createReplaceFlow, newReplaceState, syncAfterReplace } from '../../lib/
 import { followSelfRename, renameDeviceFromPage } from '../../lib/device/device-rename.mjs'
 import { reactive, ref, watch } from './boot.mjs'
 import { pageResult } from '../../lib/notice/notify.mjs'
-import { devPrefs, devSync, info, me, notifyPrefs, reloadReleases } from './startup-prefs.mjs'
+import { devPrefs, devSync, info, listPace, me, notifyPrefs, reloadReleases } from './startup-prefs.mjs'
 import { core, sess } from './core-roster.mjs'
 
 bindPanelWins(() => sess.panelWins.length > 0)
@@ -156,7 +156,8 @@ export const refreshCliTools = singleFlight(async () => {
 })
 let launchersDelay = LAUNCHERS_LIST_POLL_MS
 let launchersDenied = false
-export const launchersPace = createPacedQuery({ run: () => refreshLaunchers(), shown: listShown, shownMs: () => launchersDelay, hiddenMs: LAUNCHERS_HIDDEN_POLL_MS })
+export const launchersPace = createPacedQuery({ run: () => refreshLaunchers(), shown: listShown, shownMs: () => listPace.ms(launchersDelay), hiddenMs: LAUNCHERS_HIDDEN_POLL_MS })
+listPace.onTurn(() => void launchersPace.wake(true))
 function noteLaunchers(err) {
   const denied = !!err && isAuthDenied(err)
   if (denied !== launchersDenied) console.info('[ASN] 查各電腦啟動設定', denied ? `被後台擋下，改成較長間隔重查：${err.message}` : '恢復正常')
