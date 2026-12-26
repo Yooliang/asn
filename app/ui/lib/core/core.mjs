@@ -29,6 +29,7 @@ import { withoutQuote } from '../chat/reply-quote.mjs'
 import { OLDER_PAGE, firstHistory, hiddenStep, historySince, historyUnsupported, judgeOlder, lastTalkAt, mergeHistory, mergeMine, olderBeforeIso, olderCursor } from '../chat/history.mjs'
 import { READ_DEBOUNCE_MS, batchOf, cleanMarks, lastIncomingAt, readKey, readSyncSignedOut, readSyncUnsupported, unreadAfter } from '../chat/read-sync.mjs'
 import { connReason } from './conn-reason.mjs'
+import { createHistoryRetry } from './history-retry.mjs'
 
 export const MAX_BODY = 20000
 const LOG_KEEP = 2000
@@ -116,7 +117,8 @@ export class AsnCore {
     this.saveTimer = null
     this.historyAt = new Map()
     this.historyOff = false
-    this.historyBusy = new Set()
+    this.historyBusy = new Map()
+    this.historyRetry = createHistoryRetry({ run: id => this.syncHistory(id, { force: true }) })
     this.readMarks = {}
     this.readDirty = {}
     this.readOff = false
@@ -179,7 +181,7 @@ export class AsnCore {
     void this.refreshRoster()
   }
   async stop() {
-    this.timers.forEach(clearInterval); this.timers = []; this.paced.stop()
+    this.timers.forEach(clearInterval); this.timers = []; this.paced.stop(); this.historyRetry.stop()
     if (this.#onVisible && typeof document !== 'undefined') { document.removeEventListener('visibilitychange', this.#onVisible); this.#onVisible = null }
     await this.flush()
   }
@@ -546,24 +548,22 @@ export class AsnCore {
     this.#scheduleSave(); this.emit('log', id); return true
   }
 
-  // 以「人」寄出（#108）：登入時由 Rust 端帶憑證才會生效（沒登入＝照舊以這台設備的視窗名寄出）。寄給自己帳號另一台 ASN 的設備互聊不套用（對方要看到是哪台設備）
   #personFlag(f) {
-    return isAsnWindow(f) ? {} : { person: true }   // 名單回報 engine＝asn 的是另一台 ASN 設備
+    return isAsnWindow(f) ? {} : { person: true }
   }
 
-  // ---------- 往來記錄（以後台為準，本機只當快取） ----------
-  // 節點的設備名（名單上的，例如「Oppo 手機」）；名單裡沒有就空字串，由後台帶的名字補
   #deviceName(node) { return deviceNameOf(node, { nodeNames: this.nodeNames, friends: [...this.friends.values()] }) }
-  // 向後台取「我和這位夥伴」90 天內的信，補進本機記錄。沒登入、連不上、後台還沒支援都靜默略過（本機快取照用）。回補進幾則
-  async syncHistory(id, { force = false } = {}) {
+  async syncHistory(id, { force = false, background = false } = {}) {
     const f = this.friends.get(id)
-    if (!f || !this.transport.history || this.historyOff || this.historyBusy.has(id)) return 0
+    if (!f || !this.transport.history || this.historyOff) return 0
+    if (this.historyBusy.has(id)) { if (!background) this.historyBusy.set(id, false); return 0 }
     const last = this.historyAt.get(id) ?? 0
     if (!force && this.now() - last < HISTORY_MIN_GAP_MS) return 0
-    this.historyBusy.add(id)
+    this.historyBusy.set(id, background)
     this.historyAt.set(id, this.now())
     try {
       const { rows, to } = await historySince((...page) => this.transport.history(f.node, f.agent || '', f.partnerId || null, ...page), f.historyTo, e => this.log(`history catch up ${id} failed: ${e.message}`))
+      this.historyRetry.done(id); this.#setHistoryFailed(id, false)
       if (to !== null && to !== f.historyTo) { f.historyTo = to; this.#scheduleSave() }
       const { log, added } = mergeHistory(this.logOf(id), rows, f.nick, { selfNode: this.selfNode, deviceOf: node => this.#deviceName(node) })
       if (!added) return 0
@@ -576,10 +576,22 @@ export class AsnCore {
       this.emit('log', id)
       return added
     } catch (e) {
-      if (historyUnsupported(e.message)) this.historyOff = true; else if (!readSyncSignedOut(e)) this.historyAt.delete(id)
+      if (historyUnsupported(e.message)) { this.historyOff = true; this.historyRetry.done(id); this.#setHistoryFailed(id, false) } else this.#historyMissed(id, { signedOut: readSyncSignedOut(e), background: this.historyBusy.get(id) })
       this.log(`history ${id} failed: ${e.message}`)
       return 0
     } finally { this.historyBusy.delete(id) }
+  }
+
+  #historyMissed(id, { signedOut, background }) {
+    if (!signedOut) this.historyAt.delete(id)
+    this.#setHistoryFailed(id, !signedOut)
+    if (!background && this.friends.has(id)) this.historyRetry.failed(id, { idle: signedOut })
+  }
+  #setHistoryFailed(id, failed) {
+    const f = this.friends.get(id)
+    if (!f || (f.historyFailed === true) === failed) return
+    f.historyFailed = failed
+    this.emit('state')
   }
 
   setViewBase(n) {

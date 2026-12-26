@@ -91,7 +91,7 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
     async function pasteFromClipboard(owner) {
       try { const blob = await clipboardImage(); if (fid() === owner) openAnnot(blob, 'paste') } catch (e) { console.info('[ASN] 剪貼簿的圖片讀不到', String(e?.message ?? e)) }
     }
-    const shotOk = ref(false), annot = ref(null)
+    const shotOk = ref(false), annot = ref(null), annotEl = ref(null)
     const dropWhy = () => (props.friend?.isNotice === true ? DROP_TEXT.notice : termCompose.value ? DROP_TEXT.term : photoBusy.value ? DROP_TEXT.busy : '')
     function dropFiles(files) { if (!dropWhy()) void sendFiles(files) }
     function openAnnot(blob, from) {
@@ -354,12 +354,18 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       } catch (e) { v.msg = openFailText(e) } finally { v.busy = false }
     }
     const holdViewer = focusHold()
-    const closeViewer = () => { viewer.value = null; zoomer.reset() }
-    watch(() => !!viewer.value, open => emit('viewer', open))
-    onBeforeUnmount(() => { if (viewer.value) emit('viewer', false) })
+    const overlayOpen = computed(() => !!viewer.value || !!annot.value)
+    function closeViewer() {
+      if (viewer.value) { viewer.value = null; zoomer.reset(); return }
+      if (!annot.value) return
+      annotEl.value?.cancel()
+      if (annot.value) emit('viewer', true)
+    }
+    watch(overlayOpen, open => emit('viewer', open))
+    onBeforeUnmount(() => { if (overlayOpen.value) emit('viewer', false) })
     return {
       fileEl, photoBusy, pickPhoto, camEl, openCamera, pickCamera, cameraMissed, cameraCancelled, onPaste, shotOk,
-      annot, startShot, annotDone, annotCancel, viewer, viewerHere, viewerOpen, zoom, zoomer, pvStyle, pvTall, onPvLoad, expired, revealSaved, openSaved,
+      annot, annotEl, startShot, annotDone, annotCancel, viewer, viewerHere, viewerOpen, zoom, zoomer, pvStyle, pvTall, onPvLoad, expired, revealSaved, openSaved,
       wantInline, imgsOf, filesOf, picState, picSrc, picBox, picActs, picNote, picBig, gridCellPx, attItems, fileItems, fileHint,
       actPhoto, openPhoto, stepViewer, swipeDown, swipeUp, swipeCancel, saveViewer, closeViewer, holdViewer, dropWhy, dropFiles,
       pendingHere, onPendAct, onPendNoPrev, onPendSize

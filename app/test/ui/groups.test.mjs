@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { INVITE_NOTE, SEED_DEFAULT, SEED_MAX, addableAi, aiChoices, buildCreate, canInviteFrom, clampSeed, confirmCards, createError, createGroupApi, groupErrorText, inviteBody, inviteLead, inviteView, memberRows, parseInviteInput, pendingCount, previewView, safeLabel, seedPreview, speakerLabels, windowKeyOf } from '../../ui/lib/rooms/groups.mjs'
 import { roomLog } from '../../ui/lib/mobile/mobile-rooms.mjs'
+import { buildFriends } from '../../ui/lib/roster/roster.mjs'
 
 const CODE = 'AbCdEf0123456789_-xyz'
 const NODE_RE = /(^|[\s（(])x:[0-9a-f-]{6,}|\b[\w-]+~[\w-]+/i
@@ -39,6 +40,19 @@ test('可帶進群組的夥伴：只列有節點與視窗名的 AI；ASN 程式�
   assert.equal(list[0].key, 'T~財務')
   assert.equal(windowKeyOf(F('T', 'x')), 'T~x'); assert.equal(windowKeyOf({ node: 'T' }), ''); assert.equal(windowKeyOf(F('T~', 'x')), '')
   assert.ok(canInviteFrom(F('T', '財務')) && !canInviteFrom({ room: true, node: 'T', agent: 'x' }) && !canInviteFrom(F('T', 'ASN', { engine: 'asn' })) && !canInviteFrom(null))
+})
+
+test('只能看、不能收信的程序條目不列在可帶進群組的夥伴裡，也不能從它的對話邀請成員', () => {
+  const friends = buildFriends([{ id: 'T', name: '工作機', agents: [
+    { name: 'claude #13016（背景）', kind: 'process', receivable: false, status: 'online' },
+    { name: '財務', status: 'idle', engine: 'claude', partner_id: 'p_00000000000000000b01' },
+  ] }], { selfNode: 'ME', selfName: 'ME-ASN' })
+  const proc = friends.find(f => f.agent.startsWith('claude #'))
+  assert.ok(proc, '名單上照舊看得到這個程序')
+  assert.deepEqual(aiChoices(friends).map(c => c.label), ['財務'])
+  assert.deepEqual(addableAi(friends, []).map(c => c.label), ['財務'])
+  assert.equal(canInviteFrom(proc), false)
+  assert.equal(aiChoices([F('T', 'claude #42（前景）')]).length, 0, '舊版沒標種類的也不列')
 })
 
 test('建立群組：名稱必填、不能太長、最多帶 20 位；內容整理成後台要的樣子', () => {
