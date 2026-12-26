@@ -159,6 +159,18 @@ for (const [why, leave, stay] of [
   })
 }
 
+test('「現在名單上有了」那個框按關閉：再開建立群組，不會又說剛建好', async () => {
+  await fresh(1200)
+  await create()
+  focus.on = false
+  back.down = false
+  await timer()
+  assert.ok(said().includes(GROUP_MADE_TEXT.ready), said())
+  await press('關閉', sheet())
+  await press('建立群組…')
+  assert.ok(sheet() && !said().includes('財務小組'), said())
+})
+
 test('建立的回應還沒回來就關框再開：說的是剛才那個群組的名字', async () => {
   await fresh(1200)
   const make = answers.relay_group
