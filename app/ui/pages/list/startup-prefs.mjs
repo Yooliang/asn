@@ -24,7 +24,7 @@ import { createDeviceSync } from '../../lib/device/device-sync.mjs'
 import { deviceFieldsFromSaved } from '../../lib/device/device-order.mjs'
 import {
   CHECK_MS, autoCheckFromSaved, initialUpdateState, manualResultText, updateFailText, withAvailable, withFailure,
-  withInstalling
+  withHidden, withInstalling
 } from '../../lib/update/update.mjs'
 import { reloadOnly } from '../../parts/update-panel.mjs'
 import { siteApi } from './ops-transport.mjs'
@@ -172,7 +172,7 @@ export const checkUpdate = async (manual = false) => {
   if (manual) upd.manual = '檢查中…'
   try {
     const found = await updateApi.check()
-    setUpd(withAvailable(upd, found))
+    setUpd(withAvailable(upd, found, manual))
     upd.lastCheck = Date.now(); upd.checkErr = ''
     if (manual) upd.manual = manualResultText(found, info.version)
   } catch (e) {
@@ -186,6 +186,7 @@ export const installUpdate = async () => {
   setUpd(withInstalling(upd))
   try { await updateApi.install() } catch (e) { setUpd(withFailure(upd, updateFailText(e))) }
 }
+export const hideUpdateBar = () => setUpd(withHidden(upd))
 export const refreshReleases = () => rereadReleases(releases, f => siteApi.siteReleases(f))
 if (!info.shot) {
   setInterval(() => { void refreshReleases(); if (autoCheck.value) void checkUpdate() }, CHECK_MS)
