@@ -176,7 +176,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
   const remoteSelect = async (node, vendor = 'claude') => {
     const r = s.remote, was = remoteKey()
     r.node = node || ''; r.vendor = vendor === 'grok' ? 'grok' : 'claude'
-    if (remoteKey() !== was) r.list = []
+    if (remoteKey() !== was) Object.assign(r, { list: [], reportedAt: '', asnOnline: false })
     const run = running.get(remoteKey())
     r.busy = Boolean(run)
     await remoteLoad()
