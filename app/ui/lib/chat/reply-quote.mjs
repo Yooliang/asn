@@ -13,7 +13,8 @@ export function splitQuote(text) {
   return { quote: { author: m[1].trim(), excerpt: m[2].trim() }, body: t.slice(m[0].length) }
 }
 
-// 一行摘要：去掉開頭的引用行、空白壓成一個、超過 n 字加刪節號
+export const withoutQuote = text => splitQuote(text).body.trim() || String(text ?? '')
+
 export function excerptOf(text, n = EXCERPT_MAX) {
   const body = splitQuote(text).body
   const t = body.replace(/\s+/g, ' ').trim()

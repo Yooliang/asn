@@ -104,7 +104,15 @@ const PLAN_REFUSED: &str = "plan-refused";
 const PLAN_MAX: usize = 1500;
 
 fn plan_detail(plan: &str) -> String {
-    if plan.is_empty() { "（計畫是空的）".to_string() } else { format!("\n{}", crate::text_clip::clip_chars(&redact(plan), PLAN_MAX)) }
+    if plan.is_empty() {
+        return "（計畫是空的）".to_string();
+    }
+    let plan = redact(plan);
+    let (shown, all) = (crate::text_clip::clip_chars(&plan, PLAN_MAX), plan.chars().count());
+    if all <= PLAN_MAX {
+        return format!("\n{shown}");
+    }
+    format!("\n{shown}\n（計畫共 {all} 字，這裡只到第 {PLAN_MAX} 字。想看完整的再決定，先拒絕，再請它把計畫分成幾段）")
 }
 
 #[cfg(test)]
@@ -117,6 +125,14 @@ mod tests {
         let key = format!("sk-{}", "a1b2c3".repeat(5));
         let shown = plan_detail(&format!("{} {key}", "字".repeat(PLAN_MAX - 14)));
         assert!(shown.ends_with("字 ［已遮蔽］") && !shown.contains("sk-"), "截斷點落在金鑰中間也要遮完整：{shown}");
-        assert_eq!(plan_detail(&format!("{key} {}", "字".repeat(PLAN_MAX * 2))).chars().count(), PLAN_MAX + 1);
+    }
+
+    #[test]
+    fn 計畫被截短就說清楚_剛好放得下不多一句() {
+        let full = "字".repeat(PLAN_MAX);
+        assert_eq!(plan_detail(&full), format!("\n{full}"));
+        let shown = plan_detail(&format!("{full}丙"));
+        assert!(shown.starts_with(&format!("\n{}", "字".repeat(PLAN_MAX - 1))) && !shown.contains('丙'), "{shown}");
+        assert!(shown.contains("計畫共 1501 字，這裡只到第 1500 字"), "{shown}");
     }
 }
