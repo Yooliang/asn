@@ -8,6 +8,7 @@ import { makeRoomApi } from '../core/tauri.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
 import { nextCardRequest, recallCards } from './card-submit.mjs'
 import { latestCall } from '../core/latest-call.mjs'
+import { createReadAgain } from './read-again.mjs'
 
 const CARD_GONE = /\b(already_decided|expired|not_found|ai_left)\b/
 const CARD_STALE = /\bcard_empty\b/
@@ -23,6 +24,19 @@ export function unmatchedNote(r) {
 export function outOfCardsNote(r) {
   const names = cleanNames(r?.out_of_cards)
   return names.length ? { outOfCards: true, names: names.join('、') } : null
+}
+
+export function overLimitNote(r) {
+  const names = cleanNames(r?.over_limit)
+  return names.length ? { overLimit: true, names: names.join('、') } : null
+}
+
+function noteRow(n) {
+  if (n.fail) return tableRecordRow(n.fail.key, { text: n.fail.text }, { t: n.t, id: `fail-${n.fail.n}` })
+  const names = { names: n.names }
+  if (n.outOfCards) return tableRecordRow('room_out_of_cards', names, { t: n.t, id: `cards-${n.t}` })
+  if (n.overLimit) return tableRecordRow('room_mention_over', names, { t: n.t, id: `over-${n.t}` })
+  return tableRecordRow(n.many ? 'room_unmatched_many' : 'room_unmatched_one', names, { t: n.t, id: `unmatched-${n.t}` })
 }
 
 export const RECEIPTS_BACKGROUND_MS = 300_000
@@ -52,7 +66,7 @@ export function createCardGate({ counter = null } = {}) {
   }
 }
 
-export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd = 'relay_room_read', postCmd = 'relay_room_post', attachCmd = 'relay_send_attachment', roomApi = null, photos = false, visible = () => true, now = () => Date.now(), reactive = x => x, onRooms = () => {}, onFail = () => {}, counter = null }) {
+export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd = 'relay_room_read', postCmd = 'relay_room_post', attachCmd = 'relay_send_attachment', roomApi = null, photos = false, visible = () => true, watched = visible, now = () => Date.now(), reactive = x => x, onRooms = () => {}, onFail = () => {}, counter = null }) {
   const api = roomApi ?? makeRoomApi(invoke, { readCmd, postCmd, attachCmd })
   const st = reactive({ rooms: [], loaded: false, err: false, signed: true, logs: {}, cards: {}, note: '', deciding: false, notices: {}, readErr: {} })
   const raw = id => st.rooms.find(r => r?.id === id) ?? null
@@ -79,7 +93,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     return st.rooms
   }
 
-  const inView = async id => (await Promise.resolve().then(() => visible(id)).catch(() => false)) === true
+  const inView = async id => (await Promise.resolve().then(() => watched(id)).catch(() => false)) === true
 
   function absorb(room, r) {
     const id = room.id
@@ -121,9 +135,11 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   let reading = new Set()
   const lastReceiptsAt = {}
   let noWakes = false
+  const again = createReadAgain({ read: id => read(id, { force: true }) })
   async function read(id, { force = false, mark } = {}) {
     const room = raw(id), row = rowOf(id)
-    if (!room || !row || reading.has(id)) return false
+    if (!room || !row) return false
+    if (reading.has(id)) { if (force || needsRead(st.logs[id] ?? [], row.lastSeq)) again.busy(id); return false }
     const ident = identityOf(id)
     if (!ident.key) { st.note = '這個群組裡沒有你的身分，沒辦法讀取。'; st.readErr[id] = st.note; return false }
     const log = st.logs[id] ?? []
@@ -154,7 +170,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
       st.note = ''
       delete st.readErr[id]
       return true
-    } catch (e) { st.note = roomErrorText(e) || ROOM_LOAD_FAIL_TEXT; st.readErr[id] = st.note; return false } finally { reading.delete(id) }
+    } catch (e) { st.note = roomErrorText(e) || ROOM_LOAD_FAIL_TEXT; st.readErr[id] = st.note; return false } finally { reading.delete(id); again.ended(id, !st.readErr[id]) }
   }
 
   async function loadBack(id, seq) {
@@ -235,7 +251,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   }
 
   function noteMissed(id, r) {
-    const warns = [unmatchedNote(r), outOfCardsNote(r)].filter(Boolean)
+    const warns = [unmatchedNote(r), overLimitNote(r), outOfCardsNote(r)].filter(Boolean)
     if (warns.length) st.notices[id] = [...(st.notices[id] ?? []), ...warns.map(w => ({ seq: Number.isInteger(r?.seq) ? r.seq : null, ...w, t: now() }))].slice(-20)
   }
 
@@ -254,8 +270,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   function view(id) {
     const log = st.logs[id] ?? [], notes = st.notices[id]
     if (!notes?.length) return log
-    const sys = n => (n.fail ? tableRecordRow(n.fail.key, { text: n.fail.text }, { t: n.t, id: `fail-${n.fail.n}` }) : n.outOfCards ? tableRecordRow('room_out_of_cards', { names: n.names }, { t: n.t, id: `cards-${n.t}` }) : tableRecordRow(n.many ? 'room_unmatched_many' : 'room_unmatched_one', { names: n.names }, { t: n.t, id: `unmatched-${n.t}` }))
-    const placed = notes.map(n => ({ fail: Boolean(n.fail), row: sys(n), at: n.fail ? log.findLastIndex(e => e.seq <= n.after) : log.findIndex(e => e.seq === n.seq) }))
+    const placed = notes.map(n => ({ fail: Boolean(n.fail), row: noteRow(n), at: n.fail ? log.findLastIndex(e => e.seq <= n.after) : log.findIndex(e => e.seq === n.seq) }))
     const rows = keep => placed.filter(keep).map(p => p.row)
     return [...rows(p => p.at < 0 && p.fail), ...log.flatMap((e, i) => [e, ...rows(p => p.at === i)]), ...rows(p => p.at < 0 && !p.fail)]
   }
@@ -329,5 +344,5 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     return { more: added > 0 && oldest() > 1, added }
   }
 
-  return { st, raw, missed, rows, rowOf, identityOf, refresh, read, take, loadBack, loadOlder, loadCards, open, view, noteFail, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
+  return { st, raw, missed, rows, rowOf, identityOf, refresh, read, whenReadAgain: again.when, take, loadBack, loadOlder, loadCards, open, view, noteFail, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
 }
