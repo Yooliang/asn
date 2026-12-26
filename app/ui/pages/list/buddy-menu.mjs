@@ -10,7 +10,7 @@ import { engineForProfile } from '../../lib/partner/partner-launch-ui.mjs'
 import { placeMenu, placeSubmenu, submenuNext } from '../../lib/roster/menu-place.mjs'
 import { createRowPress, rowPressBind } from '../../lib/roster/row-press.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
-import { createOpRunner, loadOpsContext } from '../../lib/partner/partner-ops-ui.mjs'
+import { createOpRunner, loadOpsContext, pageFlights } from '../../lib/partner/partner-ops-ui.mjs'
 import { LAUNCH_TRACK_POLL_MS } from '../../lib/launch/launcher-poll.mjs'
 import { dialogWatching } from '../../lib/launch/launch-stage.mjs'
 import { initialOpsCtx, opNeverWorks, sharedWhy } from '../../lib/partner/partner-ops.mjs'
@@ -100,7 +100,7 @@ async function setArchived(f, archived) {
 }
 export function closeOpDlg() { opDlg.open = false }
 export const opRun = reactive({ runs: {} })
-export const opRunner = createOpRunner({ api: opsApi, state: opRun, onRecord: e => { if (!isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, e.rid, e.look) }, onDone: d => onPartnerOpDone({ op: d.op, newName: d.input?.newName, friend: d.friend }) })
+export const opRunner = createOpRunner({ api: opsApi, state: opRun, flights: pageFlights, onRecord: e => { if (!isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, e.rid, e.look) }, onDone: d => onPartnerOpDone({ op: d.op, newName: d.input?.newName, friend: d.friend }) })
 export const opNoteOf = id => opLineNote(runFor(opRun.runs, id))
 export const onOpRun = opRunner.onRun(() => opDlg.friend)
 export async function handoverFromCard(friend, e) {

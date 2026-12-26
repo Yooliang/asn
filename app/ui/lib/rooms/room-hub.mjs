@@ -7,6 +7,7 @@ import { createSendOrder } from '../chat/send-order.mjs'
 import { makeRoomApi } from '../core/tauri.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
 import { nextCardRequest, recallCards } from './card-submit.mjs'
+import { latestCall } from '../core/latest-call.mjs'
 
 const CARD_GONE = /\b(already_decided|expired|not_found|ai_left)\b/
 const CARD_STALE = /\bcard_empty\b/
@@ -60,16 +61,20 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   const rowOf = id => rows().find(r => r.id === id) ?? null
   const identityOf = id => memberIdentity(raw(id), selfNode, windowName)
 
-  async function refresh() {
-    counter?.hit('list:refresh')
-    try {
-      const r = await api.rooms()
+  const loadRooms = latestCall({
+    fetch: () => api.rooms(),
+    apply: r => {
       const pushed = new Map(st.rooms.filter(x => x?.pushed === true).map(x => [x.id, x]))
       st.rooms = (Array.isArray(r?.rooms) ? r.rooms : []).map(x => (pushed.get(x?.id)?.last_seq > x.last_seq ? pushed.get(x.id) : x))
       st.err = false; st.loaded = true
       st.signed = r?.signed !== false
       try { onRooms(r) } catch { console.warn('[ASN]', '群組提醒條（onRooms）出錯，不影響群組本身') }
-    } catch (e) { st.err = true; try { onFail(e) } catch { console.warn('[ASN]', '群組失敗回呼（onFail）出錯，群組維持失敗狀態') } }
+    },
+    fail: e => { st.err = true; try { onFail(e) } catch { console.warn('[ASN]', '群組失敗回呼（onFail）出錯，群組維持失敗狀態') } },
+  })
+  async function refresh() {
+    counter?.hit('list:refresh')
+    await loadRooms()
     return st.rooms
   }
 
@@ -135,9 +140,9 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     try {
       const seen = typeof mark === 'boolean' ? mark : await inView(id)
       const behind = !first && row.lastSeq - readSince(log, row.lastSeq) > ROOM_READ_MAX
-      const since = behind ? row.lastSeq - ROOM_READ_MAX : unread && !first ? Math.max(0, readSince(log, row.lastSeq) - 1) : readSince(log, row.lastSeq)
+      const since = behind ? row.lastSeq - ROOM_READ_MAX : unread && !first && row.lastSeq - readSince(log, row.lastSeq) < ROOM_READ_MAX ? Math.max(0, readSince(log, row.lastSeq) - 1) : readSince(log, row.lastSeq)
       const r = await api.read({ room: id, agent: ident.agent || null, since, limit: first ? ROOM_FIRST_LOAD : ROOM_READ_MAX, mark: seen })
-      if (behind) st.logs[id] = []
+      if (behind && r?.messages?.length) st.logs[id] = []
       absorb(room, r)
       st.myCards[id] = Array.isArray(r?.my_cards) ? r.my_cards : null
       if (seen) for (const m of room.mine ?? []) if (m.member === ident.key) m.unread = 0
