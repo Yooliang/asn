@@ -186,6 +186,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/roster/roster-fail-bar.mjs',
   'app/ui/lib/roster/roster.mjs',
   'app/ui/lib/roster/start-time.mjs',
+  'app/ui/lib/roster/twin-device.mjs',
   'app/ui/lib/settings/local-prefs.mjs',
   'app/ui/lib/settings/save-health.mjs',
   'app/ui/lib/settings/settings-load.mjs',
