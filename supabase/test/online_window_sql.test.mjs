@@ -120,13 +120,8 @@ const SETUP = `create role service_role; create role anon; create role authentic
     create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job(jobname,schedule,command) values (n,s,c) returning jobid::bigint $$;
     create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`
 
-/** 套 migration：skipNew 為真就不套本 migration（拿「改前」的資料庫） */
 async function boot({ skipNew = false } = {}) {
-  const db = track(new PGlite())
-  await db.exec(SETUP)
-  // 做「改前／改後」等價證明時（skipNew）只套到本 migration 為止：之後新增的 migration（例如又重定義 asn_relay_inbox_watch）不屬於比對範圍；
-  // 行為測試照舊套完整條 migration 鏈
-  for (const f of files) { if (skipNew && f > MIG) break; if (skipNew && f === MIG) continue; await db.exec(read(f)) }
+  const db = track(await PGlite.after([SETUP, ...files.filter(f => !skipNew || f < MIG).map(read)]))
   return db
 }
 

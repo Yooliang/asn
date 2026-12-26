@@ -18,12 +18,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.live_partner_row(|s| wanted.as_ref().is_some_and(|w| w.current(s)), "這位夥伴有兩個終端視窗，先關掉其中一個")
     }
 
-    /// 兩種查法共用：`wanted` 挑出要找的夥伴視窗列，回它的終端編號。已結束的窗格不算；活著的不只一個回 `many`
     pub(super) fn live_partner_row(&self, wanted: impl Fn(&Session) -> bool, many: &str) -> Result<String, String> {
-        self.live_row(|s| !s.kind.is_empty() && wanted(s), many)
+        self.live_row(|s| super::open_wait::is_partner_window(&s.profile, &s.kind) && wanted(s), many)
     }
 
-    /// 同上，但不限夥伴視窗列（pi 的列沒有種類，見 `open_wait`）
     pub(super) fn live_row(&self, wanted: impl Fn(&Session) -> bool, many: &str) -> Result<String, String> {
         let hits: Vec<(String, u64, PathBuf, Option<String>)> = {
             let g = self.inner.lock().unwrap();
@@ -50,17 +48,15 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             return false;
         };
         let g = self.inner.lock().unwrap();
-        g.sessions.iter().any(|s| s.window.mux && !s.kind.is_empty() && wanted.current(s))
+        g.sessions.iter().any(|s| s.window.mux && super::open_wait::is_partner_window(&s.profile, &s.kind) && wanted.current(s))
     }
 
-    /// 同 [`Self::in_service_of_partner`]，照分頁標題上的名字看：主控台前台／背景（Linux）找剛開的夥伴用。
-    /// 名字不合夥伴名規則的回 false
     pub fn partner_in_service(&self, name: &str) -> bool {
         if !self.use_mux || !crate::bridge::name_gate::is_compliant(name) {
             return false;
         }
         let g = self.inner.lock().unwrap();
-        g.sessions.iter().any(|s| s.window.mux && !s.kind.is_empty() && partner_label(&s.id, &s.title) == Some(name))
+        g.sessions.iter().any(|s| s.window.mux && super::open_wait::is_partner_window(&s.profile, &s.kind) && partner_label(&s.id, &s.title) == Some(name))
     }
 
     pub(super) fn view_snapshot(&self, id: &str) -> Result<SessionSnap, String> {

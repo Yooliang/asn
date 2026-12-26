@@ -28,7 +28,7 @@ test('#5970 寬版「對話」夥伴列與群組列頭像左邊界相同，「�
   const chatBuddy = px(rule(shell, ':root[data-skin] .chat-list .buddy'), 'padding-left') + buddyBorder
   const roomBtn = rule(group, '.room-btn')
   assert.match(roomBtn, /border:0;/, '群組列沒有邊框')
-  assert.match(roomBtn, /padding:5px var\(--sp-2\) 5px var\(--sp-3\)/, '群組列左內距是 --sp-3')
+  assert.match(roomBtn, /padding:var\(--sp-1\) var\(--sp-2\) var\(--sp-1\) var\(--sp-3\)/, '群組列左內距是 --sp-3')
   assert.equal(chatBuddy, sp3, '夥伴列邊框加左內距等於群組列左內距，頭像左邊界相同')
   assert.equal(px(rule(shell, '.buddy'), 'padding-left'), 22, '「夥伴」分頁分組底下的縮排不動')
   const line = read('themes', 'line', 'line.css')
