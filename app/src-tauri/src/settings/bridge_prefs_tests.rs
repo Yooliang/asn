@@ -1,8 +1,5 @@
-//! #2162 ⑤：launch-prefs.json 與 bridge.json 搬進共用層的對照與守門測試。全部用暫存資料夾。
-//! `old_*` 是搬進共用層之前的讀法，原樣複製，當逐項對照的標準答案；每次都「先算舊的、再算新的」，
-//! 免得新讀法動了檔案之後，舊讀法讀到不一樣的東西而假綠。
 use super::*;
-use crate::bridge::{read_settings, settings_path, update_settings, write_settings, BridgeSettings, Manager};
+use crate::bridge::{read_settings_file as read_settings, settings_path, update_settings, write_settings, BridgeSettings, Manager};
 use crate::launch::prefs::{launch_prefs_get_sync, launch_prefs_set_sync};
 use serde_json::{json, Value};
 use std::path::Path;

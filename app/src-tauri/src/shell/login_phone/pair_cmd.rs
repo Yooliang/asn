@@ -11,7 +11,7 @@ pub enum PairCmd {
 }
 
 pub const IN_PARTNER_WINDOW: &str = "這個命令不能在夥伴視窗裡執行，因為配對碼會出現在夥伴看得到的畫面上。請改用 SSH 或本機終端執行 asn-bridge remote pair";
-pub const MANAGEMENT_OFF: &str = "遠端管理還沒開，手機授權不會生效。請先執行 asn-bridge remote on，再執行 asn-bridge remote pair";
+pub const MANAGEMENT_OFF: &str = "遠端管理還沒開，手機授權不會生效。請先到電腦版 ASN 的「設定 → 安全性」打開「允許我的其他設備替這台開新夥伴」（全帳號），再執行 asn-bridge remote pair";
 pub const NO_KEY: &str = "這台還沒有設備金鑰。asn-bridge remote fingerprint 只查看、不會產生；請先執行 asn-bridge remote pair，它會產生金鑰並一起印出指紋";
 pub const WRONG_ACCOUNT: &str = "請用跑 asn-bridge 的那個帳號執行（例如 sudo -u 帳號名 asn-bridge remote pair）";
 pub const PUBLISH_FAILED: &str = "這台的設備公鑰沒有上傳成功（網路或後台的問題），手機取不到這台的金鑰。請檢查網路後再執行一次 asn-bridge remote pair";

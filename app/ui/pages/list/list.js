@@ -154,7 +154,7 @@ import {
   addLaunchCwd, addSuggestedCwd, cliStatus, cliStatusBusy, cliTools, closeLaunchNotice,
   forgetKnown, restoreKnown, known, launchCwdMsg,launchMsg, launchNotice, launchPrefs, loadPiSetup, openLaunchLogFolder, piSetup,
   refreshCliStatus, refreshCliTools, refreshKnown, remotePiModelsFor, removeLaunchCwd, renameDevice, replaceFlow,
-  ensureLaunchPrefs, launchPrefsUnread, listSeen, replacePace, replaceSt, runPiSetup, saveLaunchPrefs, sayPiSetup, setKnownLoginOk, stopBeingViewed,
+  ensureLaunchPrefs, launchPrefsUnread, listSeen, replacePace, replaceSt, runPiSetup, saveLaunchPrefs, sayPiSetup, setKnownLoginOk, setRemoteControl, stopBeingViewed,
   toolInstall, uiLogMsg
 } from './launch-state.mjs'
 import {
@@ -496,7 +496,7 @@ const app = createApp({
         case 'releases-retry': await reloadReleases(true); break
         case 'usage-refresh': await usage.refresh(); break
         case 'launch-max': { const n = clampMaxPerHour(value); await saveLaunchPrefs(() => ({ maxPerHour: n, maxPerHourSet: n })); break }
-        case 'launch-remote-control': await saveLaunchPrefs(() => ({ claudeRemoteControl: value === true })); break
+        case 'launch-remote-control': await setRemoteControl(value === true); break
         case 'launch-cwd-add': await addLaunchCwd(); break
         case 'launch-cwd-remove': await removeLaunchCwd(String(value ?? '')); break
         case 'launch-cwd-suggest': await addSuggestedCwd(String(value ?? '')); break

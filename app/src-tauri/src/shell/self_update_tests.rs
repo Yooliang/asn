@@ -324,6 +324,7 @@ async fn 回報成功後_新版清記號_換回的舊版回報失敗且送到才
 #[tokio::test]
 async fn 在線回報成功才接更新_遠端管理沒開就回原因() {
     let d = tempfile::tempdir().unwrap();
+    crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
     let (url, seen) = fake_server(200);
     let r = relay(url);
     let agent = Agent::new(r.clone(), Install::at(d.path().join("asn-bridge"), "1.0.0"), d.path().to_path_buf(), Arc::new(|| false));
@@ -341,7 +342,7 @@ pub(super) fn read_log(d: &Path) -> String {
 #[tokio::test]
 async fn 遠端管理開著但不是系統服務_回原因() {
     let d = tempfile::tempdir().unwrap();
-    crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
+    crate::settings::account_security::put(d.path(), "remote_launch", true).unwrap();
     let (url, seen) = fake_server(200);
     let agent = Agent::new(relay(url), Install::at(d.path().join("asn-bridge"), "1.0.0"), d.path().to_path_buf(), Arc::new(|| false));
     agent.update(Duration::ZERO, Duration::from_millis(1)).await;
@@ -398,6 +399,7 @@ async fn 剛換上的新版沒在時限內回報就到點處理_回報過就不�
 #[tokio::test]
 async fn 手機按了更新_回報迴圈收到後接手_只接一次() {
     let d = tempfile::tempdir().unwrap();
+    crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
     let (url, seen) = crate::relay::tests::fake_server_with(200, r#"{"ok":true,"update_requested":true}"#);
     let r = relay(url);
     let agent = Agent::new(r.clone(), Install::at(d.path().join("asn-bridge"), "1.0.0"), d.path().to_path_buf(), Arc::new(|| false));

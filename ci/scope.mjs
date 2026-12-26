@@ -89,6 +89,7 @@ export const RUST_READS = [
   'app/test/golden/rust-dead-code-baseline.json',
   'site_official/public/ads.json',
   'site_official/public/update/latest.json',
+  'supabase/functions/_shared/account_security_start.json',
   'supabase/functions/_shared/action_retry.json',
   'supabase/functions/_shared/asn_presence.ts',
   'supabase/functions/_shared/card_quota.ts',

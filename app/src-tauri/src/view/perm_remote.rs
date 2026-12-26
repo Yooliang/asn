@@ -586,7 +586,7 @@ pub use live::{answer_window, current_window_offers};
 
 #[cfg(test)]
 #[path = "perm_ask_tests.rs"]
-mod ask_tests;
+pub(crate) mod ask_tests;
 
 #[cfg(test)]
 #[path = "perm_login_code_tests.rs"]

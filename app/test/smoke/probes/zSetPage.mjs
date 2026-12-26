@@ -22,7 +22,7 @@ const SET_WANT_DESK = {
   me: ['我的名字'], devices: ['運作中', '＋雲端代理'], accounts: ['Claude'], advanced: ['Claude', '換帳號、交接、提示、外掛', '與 ASN 互通'], look: ['復古 Aero', '清新 Bubble', '分組依'], notify: ['通知聲音', '念出訊息的聲音', '語音辨識模型'], notices: NOTICE_WANT,
   collab: COLLAB_WANT, security: ['可以開新夥伴的資料夾', '別的設備一小時最多替這台開', '僅限這台電腦'], window: ['關閉視窗時'], usage: ['重新整理'], update: ['自動檢查更新'], about: ['隱私權政策'],
 }
-const SET_WANT_PHONE = { collab: COLLAB_WANT, me: ['我的名字'], devices: ['運作中', '＋雲端代理', '阿白'],accounts: ['Claude'], advanced: ['Claude', '換帳號、交接、提示、外掛', '與 ASN 互通'], look: ['復古 Aero', '現代 Flat', '清新 Bubble'], notify: ['收到新訊息時輕輕震一下', '念出訊息的聲音', '收到新訊息自動念', '語音輸入的語言'], notices: NOTICE_WANT, security: ['請到那台電腦的設定裡改'], update: ['版本紀錄'], about: ['隱私權政策'] }
+const SET_WANT_PHONE = { collab: COLLAB_WANT, me: ['我的名字'], devices: ['運作中', '＋雲端代理', '阿白'],accounts: ['Claude'], advanced: ['Claude', '換帳號、交接、提示、外掛', '與 ASN 互通'], look: ['復古 Aero', '現代 Flat', '清新 Bubble'], notify: ['收到新訊息時輕輕震一下', '念出訊息的聲音', '收到新訊息自動念', '語音輸入的語言'], notices: NOTICE_WANT, security: ['的設定裡改'], update: ['版本紀錄'], about: ['隱私權政策'] }
 const SET_WANT_STATE = {
   'desk:devices': { empty: ['運作中'], error: ['運作中'] },
   'desk:accounts': { empty: ['還沒有帳號', '＋一般設備', '＋雲端代理'], error: ['現在讀不到帳號列表'] },

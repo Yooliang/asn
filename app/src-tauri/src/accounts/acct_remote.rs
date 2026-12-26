@@ -55,7 +55,7 @@ mod report_pace_tests;
 #[path = "acct_remote/build.rs"]
 mod build;
 #[path = "acct_remote/trust.rs"]
-mod trust;
+pub(crate) mod trust;
 #[path = "acct_remote/taken.rs"]
 mod taken;
 #[path = "acct_remote/reporting.rs"]

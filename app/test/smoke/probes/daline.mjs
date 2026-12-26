@@ -42,7 +42,7 @@ export default {
   ],
   table: (scenario, t) => {
     const k = scenario.state?.daline
-    if (k === 'desktop') return { store_load: storeWithMe(t, ME_DEVICES), acct_remote_allow_set: null }
+    if (k === 'desktop') return { store_load: storeWithMe(t, ME_DEVICES), auth_account_security_set: null }
     return undefined
   },
 }

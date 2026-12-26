@@ -938,6 +938,15 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
+   "key": "title|ui/lib/settings/settings-panel.mjs|<asn-setting-section title=\"SECURITY_TEXT.limitsHead\">",
+   "kind": "title",
+   "file": "ui/lib/settings/settings-panel.mjs",
+   "anchor": "<asn-setting-section title=\"SECURITY_TEXT.limitsHead\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
    "key": "title|ui/lib/settings/settings-panel.mjs|<asn-setting-section title=\"SECURITY_TEXT.loginHead\">",
    "kind": "title",
    "file": "ui/lib/settings/settings-panel.mjs",
@@ -960,6 +969,15 @@
    "kind": "title",
    "file": "ui/lib/settings/settings-panel.mjs",
    "anchor": "<asn-setting-section title=\"SECURITY_TEXT.viewHead\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/settings/settings-panel.mjs|<asn-setting-section title=\"SECURITY_TEXT.webIdleHead\">",
+   "kind": "title",
+   "file": "ui/lib/settings/settings-panel.mjs",
+   "anchor": "<asn-setting-section title=\"SECURITY_TEXT.webIdleHead\">",
    "status": "例外",
    "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
    "test": "test/ui/dialog-shell.test.mjs"
@@ -1671,6 +1689,15 @@
    "kind": "title",
    "file": "ui/parts/secret-sheet.mjs",
    "anchor": "<asn-dialog title=\"T.title\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
+   "key": "title|ui/parts/security-account.mjs|<asn-setting-section title=\"SECURITY_TEXT.photoHead\">",
+   "kind": "title",
+   "file": "ui/parts/security-account.mjs",
+   "anchor": "<asn-setting-section title=\"SECURITY_TEXT.photoHead\">",
    "status": "例外",
    "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
    "test": "test/ui/dialog-shell.test.mjs"

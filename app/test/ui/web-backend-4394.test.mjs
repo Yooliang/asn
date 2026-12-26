@@ -63,6 +63,7 @@ const ROWS = [
   ['relay_device_web_sessions', {}, 'web_sessions_list', 'GET'],
   ['auth_other_account_auto_get', {}, 'account_settings', 'POST'],
   ['auth_web_idle_get', {}, 'account_settings', 'POST'],
+  ['auth_account_security_get', {}, 'account_settings', 'POST'],
   ['auth_account_info', {}, 'account_name', 'POST'],
   ['auth_account_name_set', { name: '小明' }, 'account_name', 'POST'],
   ['relay_device_web_logout', { node: NODE }, 'web_logout_node', 'POST'],

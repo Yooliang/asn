@@ -249,7 +249,7 @@ impl SystemEnv {
         let mut cfg = build_remote_config(&file, if consent { crate::launch::profiles::bootstrap_config() } else { None }, extra, consent)?;
         let prefs = crate::launch::prefs::launch_prefs_get_sync(&self.data_dir).unwrap_or(Value::Null);
         cfg.max_per_hour = crate::launch::config::effective_max_per_hour(&prefs, Some(cfg.max_per_hour));
-        crate::launch::remote_control::apply(&mut cfg, crate::launch::remote_control::enabled(&prefs));
+        crate::launch::remote_control::apply(&mut cfg, crate::launch::remote_control::pref_on(&self.data_dir));
         crate::launch::cwds::removed::drop_removed(&prefs, &mut cfg.cwd_allow);
         if cfg.cwd_allow.is_empty() {
             return Err(NO_CWD.into());

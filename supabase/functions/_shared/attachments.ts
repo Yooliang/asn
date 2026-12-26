@@ -4,6 +4,7 @@
 
 import { recordRoleOnly } from "./auth_observe.ts";
 import { rpcMissing } from "./account_me.ts";
+import { keepPhotoLocation } from "./account_flags.ts";
 import { UUID_RE as UUID } from "./id_format.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -262,7 +263,8 @@ export async function handleAttachAction(
           return err(400, "unsupported_type");
         }
         const meta = webpMetaChunks(bytes);
-        if (meta.length) {
+        if (meta.length && (await keepPhotoLocation(deps, me.id))) console.log(action, "webp_metadata_kept", meta.join(","));
+        else if (meta.length) {
           const clean = stripWebpMeta(bytes);
           if (!(await deps.storage.write(path, clean))) return err(500, "storage_unavailable");
           console.log(action, "webp_metadata_removed", meta.join(","));

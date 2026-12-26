@@ -62,10 +62,10 @@ fn _2863_4_config_照本機的遠端管理開關決定開不開放() {
     let file = d.path().join("launcher.json");
     let cfg = json!({"cwd_allow": [d.path()], "profiles": {"default": {"label": "一般", "command": "claude", "args": ["-n", "{name}"]}}});
     std::fs::write(&file, cfg.to_string()).unwrap();
-    crate::test_guard::isolate_launcher_file(); // 建構時就會解析啟動設定檔位置，不能落到本機真的那個
+    crate::test_guard::isolate_launcher_file();
     let mut env = launcher::SystemEnv::new(d.path().to_path_buf());
     env.file = file;
-    let set = |on| crate::bridge::write_settings(d.path(), crate::bridge::BridgeSettings { allow_remote_launch: on, ..Default::default() }).unwrap();
+    let set = |on| crate::settings::account_security::put(d.path(), "remote_launch", on).unwrap();
     set(false);
     let off = env.config(true);
     if cfg!(feature = "gui") {

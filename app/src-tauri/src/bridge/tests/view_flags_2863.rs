@@ -1,13 +1,11 @@
 use super::*;
-use crate::bridge::{write_settings, BridgeSettings};
 
-/// #2863 (4)：無視窗版不能被看時（沒有輪詢、設備金鑰沒有系統保護），開關開著也照實回報兩個都不能；視窗版（沒有這道判斷）照開關回報
 #[tokio::test]
 async fn 無視窗版不能被看_名單上兩個遠端開關報關() {
     let fr = FakeRelay::start();
     let (work, sessions, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     put_session(sessions.path(), 5001, "T-甲", "idle", 10);
-    write_settings(data.path(), BridgeSettings { allow_remote_launch: true, ..Default::default() }).unwrap();
+    crate::settings::account_security::put(data.path(), "remote_launch", true).unwrap();
     let mut core = new_core(&fr, work.path(), sessions.path(), Arc::new(FakeSink::default()), T0);
     core.cfg.data_dir = Some(data.path().to_path_buf());
     let flags = || {

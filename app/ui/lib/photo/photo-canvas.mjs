@@ -1,3 +1,5 @@
+import { gpsExif, webpWithExif } from './photo-location.mjs'
+import { photoLocationWanted } from '../settings/account-security.mjs'
 import { FILE_EXT_TEXT, FILE_MAX_BYTES, PHOTO_MAX_BYTES, PHOTO_PICK_MAX, THUMB_EDGE, cleanPhotoName, fileMimeOf, fitSize, isThumb, photoPlan, webpName } from './photo.mjs'
 import { createWebpCanvas, blobBase64 } from './webp-canvas.mjs'
 
@@ -12,9 +14,35 @@ function drawTo(bmp, w, h) {
   return cv
 }
 
-export async function imageFromBlob(blob, name = 'photo') {
+async function locationOf(blob, wanted) {
+  try {
+    const exif = gpsExif(new Uint8Array(await blob.arrayBuffer()))
+    return exif && (await wanted()) ? exif : null
+  } catch (e) {
+    console.warn('[photo] 讀不到照片的拍攝位置，這張先不帶位置', e)
+    return null
+  }
+}
+
+function withLocation(buf, exif, w, h) {
+  if (!exif) return buf
+  const out = webpWithExif(buf, exif, w, h)
+  if (!out) console.warn('[photo] 拍攝位置放不回壓好的照片，這張先不帶位置')
+  return out ?? buf
+}
+
+const bytesOf = async blob => new Uint8Array(await blob.arrayBuffer())
+
+function toBase64(buf) {
+  let s = ''
+  for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000))
+  return btoa(s)
+}
+
+export async function imageFromBlob(blob, name = 'photo', { keepLocation = photoLocationWanted } = {}) {
   if (!blob || !/^image\//.test(blob.type)) throw new Error('請選一個圖片檔。')
   if (blob.size > PHOTO_PICK_MAX) throw new Error('圖片檔太大了（上限 30 MB），請換一張。')
+  const exif = await locationOf(blob, keepLocation)
   let bmp
   try { bmp = await createImageBitmap(blob) } catch { throw new Error('讀不了這個圖片檔，請換一張。') }
   try {
@@ -24,8 +52,9 @@ export async function imageFromBlob(blob, name = 'photo') {
         const cv = drawTo(bmp, w, h)
         for (const q of [0.88, 0.78, 0.68, 0.55, 0.42]) {
           const out = await blobOf(cv, q)
-          if (out.size <= PHOTO_MAX_BYTES) {
-            return { kind: 'image', name: webpName(name), data: await blobBase64(out), width: w, height: h, thumb: await makeThumb(bmp) }
+          const buf = withLocation(await bytesOf(out), exif, w, h)
+          if (buf.length <= PHOTO_MAX_BYTES) {
+            return { kind: 'image', name: webpName(name), data: toBase64(buf), width: w, height: h, thumb: await makeThumb(bmp) }
           }
         }
       } catch (e) {

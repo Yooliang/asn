@@ -93,36 +93,6 @@ async fn 設定暫時讀不到_簽章的也要在這台確認_不能直接切() 
     assert!(creds(home.path()).contains("FAKE-B"), "本人按了同意照樣切");
 }
 
-#[tokio::test]
-#[allow(clippy::await_holding_lock)]
-async fn 設定隔離後還沒重存_別台的切換一律拒絕_在這台重新打開才恢復() {
-    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    // 兩種起點：設定檔內容是壞的；只有副本、沒有設定檔
-    let broken = |dir: &Path| std::fs::write(prefs_path(dir), "{壞掉").unwrap();
-    let leftover = |dir: &Path| std::fs::write(dir.join("acct-prefs.json.bad-000000000000001-000000"), "{壞掉").unwrap();
-    let cases: [(&dyn Fn(&Path), &str, &str); 2] = [
-        (&broken, "27230004-2222-3333-4444-555555555555", "27230005-2222-3333-4444-555555555555"),
-        (&leftover, "27230008-2222-3333-4444-555555555555", "27230009-2222-3333-4444-555555555555"),
-    ];
-    for (spoil, first, second) in cases {
-        let home = two_accounts();
-        let data = tempfile::tempdir().unwrap();
-        spoil(data.path());
-        let (relay, seen) = relay_of(vec![row(first, true), row(second, true)]);
-        let took = take_incoming(&relay, data.path(), switch_in(home.path())).await.unwrap();
-        assert_eq!((took.ask.len(), took.switched), (0, 0), "{first}");
-        assert!(!allow_switch(data.path()), "勾框也顯示沒勾");
-        assert!(seen.lock().unwrap().iter().any(|r| r.contains("acct_switch_result") && r.contains(first) && r.contains(r#""status":"denied""#) && r.contains(NOT_ALLOWED)));
-        assert!(creds(home.path()).contains("FAKE-A"), "{first}");
-        set_allow_switch(data.path(), true).unwrap();
-        assert!(allow_switch(data.path()), "在這台重新打開就恢復");
-        let took = take_incoming(&relay, data.path(), switch_in(home.path())).await.unwrap();
-        assert_eq!(took.switched, 1, "{second}");
-        assert!(creds(home.path()).contains("FAKE-B"));
-    }
-}
-
-// ---- 取指令迴圈的一輪（電腦版與之後的無視窗版共用同一份，#3166）----
 type Calls = std::sync::Arc<Mutex<Vec<String>>>;
 
 fn recorders() -> (Calls, Calls, impl Fn(String) + Send + Sync, impl Fn() + Send + Sync) {
@@ -250,7 +220,7 @@ async fn 無視窗_3211_簽章的超過一小時上限_回報的原因是切太�
 async fn 無視窗_這台沒有允許切換帳號時_簽章的也拒絕() {
     const ID: &str = "31660013-2222-3333-4444-555555555555";
     let data = tempfile::tempdir().unwrap();
-    set_allow_switch(data.path(), false).unwrap();
+    crate::settings::account_security::put(data.path(), "allow_switch", false).unwrap();
     let (relay, seen) = relay_of(vec![row(ID, true)]);
     let (_logs, notes, log, notify) = recorders();
     let last = Mutex::new(String::new());

@@ -175,9 +175,8 @@ fn 視窗名稱_寫入失敗回給畫面的字串不含系統原文() {
 #[cfg(desktop)]
 mod desktop {
     use super::*;
-    use crate::acct_remote::{allow_switch, set_allow_switch, set_trust_own, set_trust_signed, trust_own, trust_signed};
+    use crate::acct_remote::{set_allow_switch, set_trust_own, set_trust_signed, trust::allow_switch_file as allow_switch, trust_own, trust_signed};
 
-    // ---------------------------------------------------------------- R5 acct-prefs.json
 
     fn old_bool(dir: &Path, key: &str, default: bool) -> bool {
         std::fs::read_to_string(dir.join("acct-prefs.json")).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()).and_then(|v| v.get(key).and_then(serde_json::Value::as_bool)).unwrap_or(default)

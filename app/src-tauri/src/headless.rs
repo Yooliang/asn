@@ -48,11 +48,11 @@ const USAGE: &str = "用法：asn-bridge run [--engine-only | --inbox | --respon
                  （視窗名取 ASN_INBOX_NAME，預設節點代號；也可設環境變數 ASN_BRIDGE_INBOX=1）\n\
   --respond      自動回信模式：沒有互動視窗的 Linux 主機，讓內建 claude -p 自己當一個可收信的視窗（名單回報、收信、群組叫醒都由它回答並寄回；需已登入 claude）\n\
                  （視窗名取 ASN_INBOX_NAME，預設節點代號；也可設環境變數 ASN_RESPOND=1；與 --inbox、--engine-only 互斥）\n\
-  remote         遠端管理開關（這台沒有設定頁，用它看與改；不用重新啟動就生效）：\n\
+  remote         遠端管理開關（這台沒有設定頁，用它看現在的值）：\n\
 \x20\x20\x20\x20remote status         列出遠端管理、手機可看、選項框傳到手機三項現在是開還是關、怎麼改，這台的設備金鑰是否已登記為你本人，以及這台已配對的手機\n\
-\x20\x20\x20\x20remote on|off         開或關遠端管理（同一個帳號的其他設備能不能看這台的終端畫面、替這台開關視窗）\n\
-\x20\x20\x20\x20remote mobile on|off  開或關手機可看，只管看終端畫面（要先開遠端管理才有作用；預設開）\n\
-\x20\x20\x20\x20remote perm on|off    開或關「夥伴停在選單時，選項框傳到手機」（要先開遠端管理才有作用；預設開；remote mobile off 不會關它，要另外 remote perm off）\n\
+\x20\x20\x20\x20remote on|off         遠端管理改成全帳號，這台不能單獨改（請到電腦版 ASN 的「設定 → 安全性」改）\n\
+\x20\x20\x20\x20remote mobile on|off  手機可看改成全帳號，同上\n\
+\x20\x20\x20\x20remote perm on|off    選項框傳到手機改成全帳號，同上\n\
 \x20\x20\x20\x20remote pair           印出配對碼，讓手機第一次授權這台（已登記為本人時不用核對指紋；還沒登記時會印指紋請核對。請在 SSH 或本機終端執行，不要在夥伴視窗裡執行）\n\
 \x20\x20\x20\x20remote bind           把這台的設備金鑰登記為你本人的設備：印出要打開的網頁與一組 8 碼短碼，請在已登入的 ASN 輸入核准，核准後你的電腦和手機連這台不用再核對指紋（請在 SSH 或本機終端執行，不要在夥伴視窗裡執行）\n\
 \x20\x20\x20\x20remote fingerprint    只印這台的指紋（唯讀）\n\
@@ -215,17 +215,15 @@ fn prepare_work_dir(home: &crate::home::HomeInfo, node: &str, work_dir: &std::pa
     Ok(o)
 }
 
-/// login 成功後多印的一行提示（只提示，不改設定）。新機器的預設在第一次 run 才會套，所以這時還是關的：
-/// 判斷同樣排除 login 自己寫的檔，認得出「接下來 run 會自動開」就老實說，免得叫人多此一舉
 fn login_hint(dir: &std::path::Path, id: &str) -> String {
     let work_dir = crate::identity::work_dir(dir, id);
+    if crate::settings::account_security::known(&work_dir) != crate::settings::account_security::Known::Read {
+        return "還沒從帳號讀到遠端管理的設定，橋跑起來連上後台就照帳號的值；要改請到電腦版 ASN 的「設定 → 安全性」".into();
+    }
     if crate::bridge::remote_management_on(&work_dir) {
-        return "遠端管理已開啟，要關閉請執行 asn-bridge remote off".into();
+        return "遠端管理已開啟（全帳號）；要關閉請到電腦版 ASN 的「設定 → 安全性」改".into();
     }
-    if crate::first_run::decide_ignoring(&work_dir, &work_written(&work_dir), &[dir], &login_written(id)) == crate::first_run::Decision::Fresh {
-        return "這是新裝的機器：第一次執行 asn-bridge run 時會自動開啟遠端管理（同一個帳號的其他設備可看這台的終端畫面、替這台開關視窗）；不想開請之後執行 asn-bridge remote off".into();
-    }
-    "要從手機或電腦遠端管理這台，請執行 asn-bridge remote on".into()
+    "要從手機或電腦遠端管理這台，請到電腦版 ASN 的「設定 → 安全性」打開「允許我的其他設備替這台開新夥伴」（全帳號）".into()
 }
 
 fn selfcheck() -> i32 {
@@ -393,18 +391,19 @@ fn perm_wake_for(o: &RunOpts) -> Option<Arc<tokio::sync::Notify>> {
 }
 
 pub(crate) fn perm_off(dir: &std::path::Path) -> bool {
-    crate::bridge::read_settings(dir).perm_phone_off || !crate::bridge::remote_management_on(dir)
+    crate::bridge::perm_phone_off(dir, true)
 }
 
 #[cfg(headless_term)]
 fn init_perm_switch(wanted: bool, dir: &std::path::Path) {
+    crate::bridge::perm_needs_management();
     if wanted {
         crate::perm_remote::set_user_off(perm_off(dir));
     }
 }
 
 #[cfg(not(headless_term))]
-fn init_perm_switch(_wanted: bool, _dir: &std::path::Path) {}
+fn init_perm_switch(_wanted: bool, _dir: &std::path::Path) { crate::bridge::perm_needs_management(); }
 
 #[cfg(headless_term)]
 fn start_perm(relay: &Arc<crate::relay::Relay>, work_dir: std::path::PathBuf, wake: Arc<tokio::sync::Notify>) -> Option<crate::rt::JoinHandle<()>> {
@@ -615,9 +614,9 @@ mod tests {
             let ready = tempfile::tempdir().unwrap();
             std::fs::set_permissions(ready.path(), std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
             crate::device_id::load_or_create(ready.path(), &crate::auth::PlainFile).unwrap();
-            crate::bridge::update_settings(ready.path(), |s| s.allow_remote_launch = true).unwrap();
+            crate::settings::account_security::put(ready.path(), "remote_launch", true).unwrap();
             assert!(view_gate_for(&RunOpts::default())(ready.path()), "條件齊備：名單回報可被看");
-            crate::bridge::update_settings(ready.path(), |s| s.allow_remote_launch = false).unwrap();
+            crate::settings::account_security::put(ready.path(), "remote_launch", false).unwrap();
             assert!(!view_gate_for(&RunOpts::default())(ready.path()), "遠端管理關：名單回報不能被看");
         }
     }
@@ -751,7 +750,7 @@ mod tests {
     fn 核心模組不得直接用_tauri() {
         const GUI_ONLY: &[&str] = &[
             "presence.rs", "input_consent.rs", "lib.rs", "main.rs", "rt.rs", "headless.rs", "account.rs", "ads.rs", "tray.rs", "updater.rs", "wins.rs", "shot.rs", "tts.rs", "stt.rs", "usage.rs", "cloud_invite.rs", "android.rs",
-            "claude_mod.rs", "claude_accounts.rs", "codex_accounts.rs", "dialog.rs", "desktop.rs", "tests.rs", "claude_auth.rs", "web_idle.rs",
+            "claude_mod.rs", "claude_accounts.rs", "codex_accounts.rs", "dialog.rs", "desktop.rs", "tests.rs", "claude_auth.rs", "web_idle.rs", "account_security.rs",
             "relaunch.rs", "fp_show.rs", "guard.rs",
             "ask_local.rs", "webview_watch.rs", "ui_scale_cmds.rs", "fixed.rs", "fit_screen.rs",
         ];

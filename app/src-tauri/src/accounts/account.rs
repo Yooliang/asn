@@ -76,6 +76,7 @@ const SKIP_FILE: &str = "login_skipped";
 pub fn login_skipped(data_dir: &Path) -> bool {
     data_dir.join(SKIP_FILE).exists()
 }
+pub fn account_changed(data_dir: &Path) -> Result<(), String> { set_login_skipped(data_dir, false)?; crate::settings::account_security::forget(data_dir) }
 pub fn set_login_skipped(data_dir: &Path, on: bool) -> Result<(), String> {
     let f = data_dir.join(SKIP_FILE);
     if on {
@@ -300,7 +301,7 @@ pub fn auth_status(auth: State<'_, AuthState>) -> AuthStatus {
 pub async fn auth_login(app: State<'_, App>, auth: State<'_, AuthState>, handle: AppHandle, provider: String) -> Result<AuthStatus, String> {
     let c = ctx()?;
     let st = auth.login(&c.client, &c.auth_base(), &c.anon, &provider, |u| crate::open_in_browser(&handle, u)).await?;
-    set_login_skipped(&app.data_dir, false)?;
+    account_changed(&app.data_dir)?;
     crate::clear_attach_cache(&handle);
     let avatar = match auth.session_avatar_url() {
         Some(u) => crate::lastlogin::fetch_avatar(&c.client, &u).await,
@@ -359,8 +360,8 @@ pub async fn auth_logout(app: State<'_, App>, auth: State<'_, AuthState>, handle
         }
     }
     auth.sign_out()?;
-    crate::clear_attach_cache(&handle);   // 附件快取整個清空（#1493）
-    set_login_skipped(&app.data_dir, false)?;
+    crate::clear_attach_cache(&handle);
+    account_changed(&app.data_dir)?;
     if stop == Some(true) {
         stop_soon(&app, handle);
     } else {

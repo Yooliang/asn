@@ -93,7 +93,9 @@ test('設定：獨立開關，預設開；說明要講內容會經後台', () =>
   assert.match(list, /permPhone: s\.perm_phone !== false/, '預設開：舊後端沒有這個欄位也顯示開著')
   assert.match(list, /case 'bridge-perm-phone': await setBridgePermPhone\(value === true\)/)
   assert.match(mod, /perm_phone: !s\.perm_phone_off/)
-  assert.match(lib, /perm_remote::set_user_off\(bridge::read_settings\(&data_dir\)\.perm_phone_off\)/)
+  assert.match(lib, /bridge::refresh_perm_phone\(&data_dir\)/)
+  assert.match(mod, /crate::perm_remote::set_user_off\(perm_phone_off\(data_dir, /)
+  assert.match(mod, /s\.perm_phone_off \|\| \(needs_management && !s\.allow_remote_launch\)/)
 })
 
 test('還在不在：在清單裡 true、不在 false、查不到 null（不能當成結束）', () => {
