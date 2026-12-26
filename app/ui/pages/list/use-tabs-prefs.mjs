@@ -1,6 +1,6 @@
 import { chatListRows, chatRowsUnread, filterChatRows, lastTrafficAt } from '../../lib/roster/recent.mjs'
 import { withLastLines, withUnreadGroup } from '../../lib/roster/unread-group.mjs'
-import { placeGroups, shownGroupDim } from '../../lib/roster/dims.mjs'
+import { placeGroups } from '../../lib/roster/dims.mjs'
 import { withPinnedGroup } from '../../lib/roster/pinned-group.mjs'
 import { lastWords } from '../../lib/mobile/mobile.mjs'
 import { isMergedAway } from '../../lib/notice/notice.mjs'
@@ -25,7 +25,7 @@ import { pinnedTargets, sortPinned } from '../../lib/chat/chat-pins.mjs'
 import { reactive, ref, computed, nextTick, watch } from './boot.mjs'
 import {
   applyBridgeStatus, applyGuard, autostart, bridge, chatPins, closeTo, devPrefs, frame, guard, info,
-  savedMe, skin, uiScale
+  projectsShown, savedMe, skin, uiScale
 } from './startup-prefs.mjs'
 import {
   activityTick, avatars, conn, core, dims, friendsAct, hidesOwnTab, hub, nodeKinds, nodeNames, refreshRooms, roomRows, roomsPace, rosterReady,
@@ -39,7 +39,7 @@ import { ROSTER_EMPTY_TEXT, keepOnlyView, narrowRosterPlan, noComputerYet, onlyE
 import { LAUNCH_DEVICES_TEXT } from '../../lib/partner/partner-launch-ui.mjs'
 import { caps, isWeb } from '../../shells/current-shell.mjs'
 import { launchPending } from './launch-state.mjs'
-import { adI, ads, pages, railMax, selfDeviceName, shotTab } from './ads-terms.mjs'
+import { adI, ads, byProject, pages, projectRooms, railMax, selfDeviceName, shotTab, shownDim } from './ads-terms.mjs'
 
 export function useTabsPrefs() {
     const tab = shotTab, moreOpen = ref(false)
@@ -130,17 +130,16 @@ export function useTabsPrefs() {
     const shown = computed(() => {
       if (!isDevice.value && !isNarrow({ mode: ui.mode, width: win.width })) return []
       const { flat, tabKey, groupDim } = narrowRosterPlan({ narrow: isNarrow({ mode: ui.mode, width: win.width }), skin: skin.value, tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked, tab: tab.value, only: keepOnlyView(onlyView.value, onlyOptions.value) })
-      const o = { tabDim: dims.tabDim, tabKey, groupDim, selfNode: info.node, selfName: selfDeviceName.value, nodeNames: nodeNames.value, deviceOrder: devPrefs.deviceOrder, groupOrder: dims.groupOrder, sortBy: dims.sortBy, searchKey: flat ? tabKey : null, query: query.value, plainText: plain, pins: chatPins.value }
+      const o = { tabDim: dims.tabDim, tabKey, groupDim, selfNode: info.node, selfName: selfDeviceName.value, nodeNames: nodeNames.value, deviceOrder: devPrefs.deviceOrder, groupOrder: dims.groupOrder, sortBy: dims.sortBy, projects: projectsShown.value, rooms: projectRooms.value, searchKey: flat ? tabKey : null, query: query.value, plainText: plain, pins: chatPins.value }
       const base = withoutNoticeItems(rosterShownGroups(activeFriends(friendsAct.value), o))
-      const archived = rosterShownGroups(archivedFriends(friendsAct.value), o).flatMap(g => g.items).filter(f => !isNoticeFriend(f))
-      return withArchivedGroup(injectPendingGroups(base, launchPending.value.filter(p => !tabKey || dims.tabDim !== 'device' || p.node === tabKey)), archived)
+      const archived = rosterShownGroups(archivedFriends(friendsAct.value), { ...o, rooms: [] }).flatMap(g => g.items).filter(f => !isNoticeFriend(f))
+      return withArchivedGroup(injectPendingGroups(base, launchPending.value.filter(p => !tabKey || dims.tabDim !== 'device' || p.node === tabKey), groupDim), archived)
     })
-    const narrowRooms = computed(() => (isNarrow({ mode: ui.mode, width: win.width }) ? hub.rows({ query: query.value, plainText: plain }) : []))
+    const narrowRooms = computed(() => (!byProject.value && isNarrow({ mode: ui.mode, width: win.width }) ? hub.rows({ query: query.value, plainText: plain }) : []))
     const onlyView = ref('')
     const onlyOptions = computed(() => (isNarrow({ mode: ui.mode, width: win.width }) ? onlyViewOptions(dims.tabDim, dev.value.all, skin.value) : []))
     watch(onlyOptions, opts => { onlyView.value = keepOnlyView(onlyView.value, opts) })
     const lastOf = id => lastWords(core.viewOf(id) ?? [])
-    const shownDim = computed(() => shownGroupDim({ narrow: isNarrow({ mode: ui.mode, width: win.width }), skin: skin.value, tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked }))
     const placedGroups = () => withPinnedGroup(placeGroups(withUnreadGroup(withRoomsGroup(shown.value, narrowRooms.value), chatAll.value, normalizeSearchQuery(query.value), lastOf, shownDim.value), dims.groupOrder), chatPins.value, rosterOrder(chatPins.value, dims.sortBy))
     const partnerGroups = computed(() => {
       const narrow = isNarrow({ mode: ui.mode, width: win.width })
