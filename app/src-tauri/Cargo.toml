@@ -29,7 +29,7 @@ path = "src/bin/asn_bridge.rs"
 
 [features]
 default = ["gui"]
-gui = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:tauri-plugin-updater", "dep:tauri-plugin-opener", "dep:tauri-plugin-deep-link", "dep:webview2-com", "dep:webkit2gtk", "dep:gtk"]
+gui = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:tauri-plugin-updater", "dep:tauri-plugin-opener", "dep:tauri-plugin-deep-link", "dep:webview2-com", "dep:webkit2gtk", "dep:gtk", "dep:x11-dl"]
 test-hooks = []
 
 [lib]
@@ -87,6 +87,7 @@ tokio-tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots"] }
 libc = "0.2"
 webkit2gtk = { version = "2.0", features = ["v2_34"], optional = true }
 gtk = { version = "0.18", optional = true }
+x11-dl = { version = "2.21", optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
