@@ -1383,7 +1383,7 @@ kick()
 - 檔頭：attach.mjs：下載收到的附件。node attach.mjs --id <附件編號> [--out <路徑>]
 - 檔頭：向後端換一次 5 分鐘有效的下載網址 → 下載 → 檢查大小與檔頭 → 存到 <home>/attachments/（權限 600、不覆蓋既有檔案）。
 - 檔頭：exit code：1 用法／目的地已有檔案、2 缺設定、4 後端或下載錯誤。輸出 `saved <路徑>`。
-- `: !b.subarray(0, 8192).includes(0)`：文字檔不得含 NUL
+- `textOk`：文字檔不得含 NUL；開頭有 UTF-16 記號的，看有沒有兩個都是 0 的字
 - `if (!hostOk || u.protocol !== 'https:') throw new Fail(4, '下載網址不在 ASN 的主機上，拒絕下載'…`：防被誘導去抓別的網址
 
 ```js
@@ -1393,10 +1393,15 @@ import { api, cfg, ensureDir, Fail, need, safeText, UUID_RE } from './lib.mjs'
 
 const EXT = { 'image/webp': '.webp', 'application/pdf': '.pdf', 'text/plain': '.txt', 'text/markdown': '.md', 'application/json': '.json', 'text/csv': '.csv', 'application/zip': '.zip',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation': '.pptx' }
+const textOk = b => {
+  const head = b.subarray(0, 8192), bom = head.toString('latin1', 0, 2)
+  if (bom !== '\xff\xfe' && bom !== '\xfe\xff') return !head.includes(0)
+  return b.length % 2 === 0 && !head.some((v, i) => i % 2 === 0 && v === 0 && head[i + 1] === 0)
+}
 const magicOk = (mime, b) => mime === 'image/webp' ? b.length >= 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP'
   : mime === 'application/pdf' ? b.toString('latin1', 0, 5) === '%PDF-'
   : mime === 'application/zip' || mime.includes('openxmlformats') ? b[0] === 0x50 && b[1] === 0x4b
-  : !b.subarray(0, 8192).includes(0)
+  : textOk(b)
 
 async function main(argv) {
   const i = argv.indexOf('--id'), id = i >= 0 ? argv[i + 1] : ''
