@@ -29,6 +29,7 @@ import { reloadOnly } from '../../parts/update-panel.mjs'
 import { siteApi } from './ops-transport.mjs'
 import { mountWebLogin } from './web-login-mount.mjs'
 import { mountWebName } from './web-name-mount.mjs'
+import { oneAtATime } from '../../lib/notice/one-sound.mjs'
 import { listScreen, listVisible } from './list-screen.mjs'
 import { reactive, ref, watch } from './boot.mjs'
 
@@ -52,12 +53,12 @@ function tone(freq, start, dur, type = 'sine', gain = 0.16) {
   o.start(t); o.stop(t + dur + 0.05)
 }
 export const wakeSounds = () => { actx() }
-export const SOUNDS = {
+export const SOUNDS = oneAtATime({
   login: () => { tone(659, 0, 0.35); tone(988, 0.14, 0.7) },
   msg: () => { tone(1175, 0, 0.18, 'triangle', 0.14); tone(880, 0.1, 0.32, 'triangle', 0.14) },
   file: () => { tone(784, 0, 0.14); tone(1047, 0.12, 0.14); tone(1319, 0.24, 0.4) },
   nudge: () => { for (let i = 0; i < 7; i++) tone(95 + (i % 2) * 35, i * 0.07, 0.09, 'square', 0.05) },
-}
+})
 
 export const info = reactive(await shellApi.startupInfo())
 export const tabTitleBase = `Agent Sync Network Messenger (${info.version})`
