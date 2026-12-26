@@ -33,7 +33,7 @@ export const CHATPANE_TEMPLATE = `
             <div class="m-main">
               <div class="who" v-if="!isLine">{{ plain(me.nick) }}</div>
               <div class="m-body" :class="'tone-' + lay('me').tone">{{ shownBody(m).text }}</div>
-              <att-actions :items="UNSENT_ACTS" :off="m.busy" :note="m.busy ? UNSENT_TEXT.busy : m.why" :label="UNSENT_TEXT.label" @act="k => onUnsent(m, k)"></att-actions>
+              <att-actions :items="m.first ? [] : UNSENT_ACTS" :off="m.busy" :note="m.busy ? UNSENT_TEXT.busy : m.why" :label="UNSENT_TEXT.label" @act="k => onUnsent(m, k)"></att-actions>
             </div>
           </div>
           <div v-else class="msg" :data-i="i" :class="['al-' + lay(m.k).align, { mine: m.k === 'me', 'has-menu': hasMenu(m), 'menu-on': msgMenu && msgMenu.mode === 'mouse' && msgMenu.m === m, 'act-on': actAt === i, 'l-cont': lrows[i] && lrows[i].cont }]" @click="tapMsg(i, $event)" @click.capture="menuSwallow" @pointerdown="menuDown(m, $event)" @pointermove="menuMove" @pointerup="menuUp" @pointercancel="menuUp" @pointerleave="menuUp" @contextmenu="menuContext(m, $event)" :tabindex="menuTab(m)" @focus="menuFocus(m, $event)" :aria-haspopup="hasMenu(m) ? 'menu' : null" @keydown="menuKey(m, $event)">

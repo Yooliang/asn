@@ -196,7 +196,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     if (state.page !== 'room' || !row) return null
     const cards = roomCardRows(hub.st.myCards[id], hub.raw(id)?.members)
     const friend = roomPseudoFriend(row)
-    return { friend: cards ? { ...friend, mentionable: withCardNotes(friend.mentionable, cards) } : friend, chat: state.chat, note: state.chatText, log: state.unsentAt ? [...hub.view(id), ...unsent.rows(roomChatId(id))] : hub.view(id), card: hub.cardViewOf(id), bar: state.bar, cards, meAv: autoAvatarDataUrl(speakerAvatarSeed(hub.identityOf(id).key)) }
+    return { friend: cards ? { ...friend, mentionable: withCardNotes(friend.mentionable, cards) } : friend, chat: state.chat, note: state.chatText, log: state.unsentAt ? [...hub.view(id), ...unsent.rows(roomChatId(id), hub.view(id))] : hub.view(id), card: hub.cardViewOf(id), bar: state.bar, cards, meAv: autoAvatarDataUrl(speakerAvatarSeed(hub.identityOf(id).key)) }
   }
   const flow = createGroupFlow({
     api,

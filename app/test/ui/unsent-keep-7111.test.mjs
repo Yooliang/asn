@@ -21,6 +21,7 @@ function roomWorld() {
   const w = { fail: '', posts: [], msgs: [FIRST], decide: '', hold: null, noCards: false, dropped: false }
   const invoke = async (cmd, args) => {
     if (cmd === 'relay_rooms') return { rooms: [JSON.parse(JSON.stringify(ROOM))] }
+    if (cmd === 'relay_room_read' && w.slowRead) await w.slowRead
     if (cmd === 'relay_room_read') return { messages: w.msgs.filter(m => m.seq > args.since), last_seq: w.msgs.length }
     if (args?.action === 'group_confirm_list' && w.noCards) throw new Error('relay_group 連線失敗')
     if (args?.action === 'group_confirm_list') return { confirms: [CARD] }
@@ -47,7 +48,7 @@ async function relayEvents(m, on) {
 }
 
 async function pane(id, out, view) {
-  const redraw = () => { P.log = [...view(), ...out.rows(id)] }
+  const redraw = () => { P.log = [...view(), ...out.rows(id, view())] }
   const m = await mountPane(backend(), [], { log: view(), extra: () => ({
     friend: { id, nick: '財務小組', room: id.startsWith('room:'), status: 'idle' }, me: { nick: '測試者' },
   }) })
@@ -229,6 +230,73 @@ test('#7111 三個外殼都接上：合併分頁、分開視窗、LINE 對話頁
   assert.match(src('ui/pages/chat/chat.js'), /actUnsent: \(n, key\) => emit\('asn:cmd', \{ op: 'unsent', id, n, key \}\)/)
   assert.match(src('ui/pages/list/core-roster.mjs'), /logs\[id\] = \[\.\.\.l, \.\.\.left\]/)
   assert.match(src('ui/lib/liff/liff-app.mjs'), /@unsent="\(n, key\) => app\.actUnsent\(n, key\)"/)
+})
+
+const gate = () => { let open; return [new Promise(ok => { open = ok }), () => open()] }
+
+test('#7111 群組按下傳送就看得到那一則，寫傳送中、沒有按鈕；送到了換成正常的一則，只有一則', async () => {
+  const { w, p } = await roomPane()
+  const said = () => p.m.findAll('.msgs .m-body').filter(e => e.textContent.trim() === '明天十點開會').length
+  try {
+    const [hold, open] = gate()
+    w.hold = hold
+    await p.type('明天十點開會')
+    await p.press()
+    assert.deepEqual(p.rows(), [{ text: '明天十點開會', note: UNSENT_TEXT.busy, acts: [] }])
+    await p.type('帶報表')
+    await p.press()
+    assert.deepEqual(p.rows().map(r => r.text), ['明天十點開會', '帶報表'], '前一則還在送，下一則也馬上看得到')
+    open()
+    await settle(p.m)
+    assert.deepEqual([p.rows().length, said()], [0, 1])
+  } finally { p.m.unmount() }
+})
+
+test('#7111 群組：後台收下了、還在重讀的時候，別的重讀先把它帶回來，也只看得到一則', async () => {
+  const { w, p, out } = await roomPane()
+  try {
+    const [hold, open] = gate()
+    w.slowRead = hold
+    const going = out.send('room:g1', '收到')
+    await settle(p.m)
+    assert.equal(w.msgs.length, 2)
+    assert.equal(out.rows('room:g1', w.hub.view('g1')).length, 1, '還沒讀回來：看得到傳送中')
+    assert.equal(out.rows('room:g1', [...w.hub.view('g1'), { k: 'me', seq: 2, text: '收到' }]).length, 0, '讀回來了：不重複')
+    open()
+    await going
+    assert.equal(out.rows('room:g1').length, 0)
+  } finally { p.m.unmount() }
+  assert.match(src('ui/pages/list/core-roster.mjs'), /unsent\.rows\(id, wide\)/)
+  assert.match(src('ui/lib/liff/liff-app.mjs'), /unsent\.rows\(roomChatId\(id\), hub\.view\(id\)\)/)
+})
+
+test('#7111 一對一：後台慢時按下去就看得到；收下的那一刻換成正常的一則，不會兩則', async () => {
+  const relay = await startFakeRelay({ node: 'T', members: [{ id: 'T', agents: [{ name: 'T-ASN', status: 'idle' }] }, { id: 'W', agents: [{ name: 'W-政策', status: 'idle' }] }] })
+  const base = httpTransport(relay.url, 'T-ASN')
+  const [hold, open] = gate()
+  let fail = ''
+  const core = new AsnCore({ transport: { ...base, send: async q => { await hold; if (fail) throw new Error(fail); return base.send(q) } }, store: memStore(), selfNode: 'T', windowName: 'T-ASN', isChatVisible: async () => false, pollMs: 60_000, rosterMs: 60_000 })
+  await core.start()
+  const id = fid('W', 'W-政策')
+  let p = null, most = 0
+  const out = createUnsent({ post: createPostText({ hub: null, getCore: () => core }), changed: () => p.redraw() })
+  const count = () => [...core.viewOf(id), ...out.rows(id, core.viewOf(id))].filter(m => m.text === '報表好了嗎').length
+  core.on('log', () => { most = Math.max(most, count()) })
+  p = await pane(id, out, () => core.viewOf(id))
+  try {
+    await p.type('報表好了嗎')
+    await p.press()
+    assert.deepEqual(p.rows(), [{ text: '報表好了嗎', note: UNSENT_TEXT.busy, acts: [] }])
+    open()
+    for (let i = 0; i < 40 && p.rows().length; i++) await new Promise(ok => setTimeout(ok, 10))
+    await settle(p.m)
+    assert.deepEqual([p.rows().length, count(), most], [0, 1, 1])
+    fail = 'relay_send 連線失敗'
+    await p.type('那我先走')
+    await p.press()
+    assert.deepEqual(p.rows()[0].acts, ['重送', '修改', '刪除'], '沒送到才出現按鈕')
+    assert.match(p.rows()[0].note, /^訊息沒有送到：/)
+  } finally { p.m.unmount(); core.stop?.(); await relay.close() }
 })
 
 test('#7111 群組：後台收下了、只是回應掉了，兩則都留著，各自重送，大家都只看到一則；隔多久都一樣', async t => {

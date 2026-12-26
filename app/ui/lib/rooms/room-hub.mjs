@@ -223,6 +223,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     try {
       const r = await inOrder(id, () => api.post({ room: id, body: text, ...(ident.agent ? { from_agent: ident.agent } : {}), ...reply, client_id: key }))
       unsent.delete(id)
+      opts?.sent?.(r?.seq)
       st.note = ''
       noteMissed(id, r)
       await refresh(); await read(id, { force: true })

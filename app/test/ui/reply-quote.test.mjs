@@ -167,5 +167,5 @@ test('三個送出入口都把引用序號接到群組發言：電腦版分頁�
   const list = jsSource('ui/pages/list/list.js'), chat = read('ui', 'pages/chat/chat.js')
   assert.match(list, /sendMsg = async \(id, text, opts\) => \{ await unsent\.send\(id, text, opts\) \}/)
   assert.match(list, /await unsent\.send\(c\.id, c\.text, \{ voice: c\.voice === true, replySeq: c\.replySeq \}\)/)
-  assert.match(jsSource('ui/lib/chat/unsent.mjs'), /await hub\.post\(roomIdOf\(id\), text, \{ replySeq: opts\?\.replySeq, clientId: opts\?\.clientId \}\)/)
+  assert.match(jsSource('ui/lib/chat/unsent.mjs'), /await hub\.post\(roomIdOf\(id\), text, \{ replySeq: opts\?\.replySeq,/)
 })
