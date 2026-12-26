@@ -96,6 +96,7 @@ impl Core {
             e.poll();
         }
         self.keyless_tick();
+        self.respond_tick().await;
         self.prune_inflight();
         self.roster_retry_tick(now).await;
         self.partner_retry_tick(now).await;
