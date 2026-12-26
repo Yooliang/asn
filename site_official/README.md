@@ -66,12 +66,15 @@ npx --yes http-server site_official/public -p 5179
 只有 GitHub 的流程跑不起來、又必須馬上更新官網時，才在本機手動部署：
 
 ```
+node release/site_generate.mjs --site site_official --write
 cd site_official
 firebase deploy --only hosting --project asnmessenger
 ```
 
+第一行在 repo 根目錄跑，照 GitHub 上已公開的 Release 現算 `public/update/latest.json` 與首頁的下載連結（要有已登入的 `gh`）。main 裡這兩個檔不跟著發版更新，少了這一步，線上的版本會退回舊版。`firebase` 用 `release/FIREBASE_TOOLS_VERSION` 寫的版本。
+
 手動部署的前提：
-- `site_official/` 的內容要和 main 一致（先 `git pull`、沒有未提交的官網改動）；Firebase 每次部署都把整個網站換成這台電腦上的內容，內容比 main 舊或多了沒進 main 的東西，會把線上洗成那個樣子。
+- 除了上面現算的兩個檔，`site_official/` 的內容要和 main 一致（先 `git pull`、沒有其他未提交的官網改動）；現算的兩個檔不用提交；Firebase 每次部署都把整個網站換成這台電腦上的內容，內容比 main 舊或多了沒進 main 的東西，會把線上洗成那個樣子。
 - 部署前檢查（`release/site_predeploy.mjs`）會自動跑；沒過就是有問題，不要繞過。
 - 部署完要補一次線上核對：`node release/site_verify_online.mjs`；手動部署的改動也要提交進 main，否則下一次自動部署會蓋掉。
 - 部署前要擁有者確認（本節原本的規矩）。注意：這和專案守則 `CLAUDE.md` 所說「官網部署由負責的 session 自行判斷」不同，以哪個為準交給領隊與擁有者決定，本節先保留原文。
