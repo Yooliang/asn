@@ -42,6 +42,27 @@ test('#7123 存的份數有上限，被擠掉的再要會重建', { skip }, asyn
   assert.notEqual(await born(await open(STEPS)), first)
 })
 
+test('#7123 新開的資料庫只留測試用得到的東西：沒有範本資料庫、共用記憶體 16MB、日誌檔 1MB；從存好的那份還原也一樣', { skip }, async () => {
+  for (const db of [track(new PGlite()), await open(STEPS)]) {
+    assert.deepEqual((await db.query('select datname from pg_database')).rows, [{ datname: 'postgres' }])
+    assert.deepEqual((await db.query("select name, setting from pg_settings where name in ('shared_buffers', 'wal_segment_size') order by name")).rows, [
+      { name: 'shared_buffers', setting: '2048' },
+      { name: 'wal_segment_size', setting: '1048576' },
+    ])
+  }
+})
+
+test('#7123 存之前先收尾，還原時幾乎不用重跑日誌', { skip }, async () => {
+  const lines = []
+  const steps = [...STEPS, 'create table wide as select repeat(md5(n::text), 20) t from generate_series(1, 3000) n']
+  const db = track(await PGlite.after(steps, { onStderr: line => lines.push(line) > 0 }))
+  assert.equal((await db.query('select count(*)::int n from wide')).rows[0].n, 3000)
+  const log = lines.join('\n')
+  assert.match(log, /automatic recovery in progress/)
+  const [from, to] = ['starts', 'done'].map(word => parseInt(new RegExp(`redo ${word} at 0/([0-9A-F]+)`).exec(log)?.[1] ?? '0', 16))
+  assert.ok(to - from < 4096, `還原時重跑了 ${to - from} 位元組的日誌`)
+})
+
 test('#7123 換過的測試檔不再每項重套整串 migration', () => {
   const dir = new URL('./', import.meta.url)
   const files = fs.readdirSync(dir).filter(f => f.endsWith('_sql.test.mjs')).map(f => [f, fs.readFileSync(new URL(f, dir), 'utf8')])
