@@ -24,7 +24,7 @@ function fakeGh({ pending = [], open = [], heads = {}, published = ['v0.3.29'], 
       throw Object.assign(new Error('gh: Not Found (HTTP 404)'), { stderr: 'gh: Not Found (HTTP 404)' })
     }
     if (args[0] === 'api') return '[]'
-    if (args[1] === 'list') return JSON.stringify(args.includes('--head') ? (heads[args[args.indexOf('--head') + 1]] ?? []) : open)
+    if (args[1] === 'list') return JSON.stringify(args.includes('--head') ? (heads[args[args.indexOf('--head') + 1]] ?? []) : open.slice(0, Number(args[args.indexOf('--limit') + 1])))
     if (args[1] === 'close') return ''
     calls.body = fs.readFileSync(args[args.indexOf('--body-file') + 1], 'utf8')
     return 'https://github.com/Yooliang/asn/pull/4300\n'

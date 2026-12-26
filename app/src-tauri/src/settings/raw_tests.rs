@@ -443,3 +443,19 @@ fn 原始碼裡每個_SettingsError_建構點都帶代號() {
         }
     }
 }
+
+fn load_text(dir: &Path, name: RawName) -> Option<String> {
+    super::load_text(dir, name).unwrap()
+}
+
+#[cfg(unix)]
+#[test]
+fn 檔案在卻讀不到要回錯誤_不能當成還沒有這個檔() {
+    let d = tempfile::tempdir().unwrap();
+    for (name, file) in [(RawName::Me, "asn-me.json"), (RawName::Onboard, "asn-onboard.json"), (RawName::Chats, "asn-chats.json")] {
+        assert_eq!(super::load_text(d.path(), name), Ok(None), "沒有檔是正常的");
+        std::os::unix::fs::symlink(d.path().join(file), d.path().join(file)).unwrap();
+        let e = super::load_text(d.path(), name).unwrap_err();
+        assert!(e.starts_with("[settings:unreadable] "), "{e}");
+    }
+}

@@ -33,20 +33,31 @@ fn distro_name(os: &OsRelease) -> &str {
     if os.pretty.is_empty() { "不明的發行版" } else { os.pretty.as_str() }
 }
 
-/// 發行版 → 表裡的鍵（兩種處理器共用同一套對照；ARM 表沒有的鍵會在 `pin_key` 落到「還沒有支援」）。不支援就回使用者看得懂的話
 fn distro_key(os: &OsRelease) -> Result<&'static str, String> {
     match (os.id.as_str(), os.version_id.as_str()) {
-        // 24.04 用 22.04 的檔（同樣連 libssl3，CI 在 24.04 實測過）
-        ("ubuntu", "22.04" | "24.04") => Ok("ubuntu-22.04"),
+        ("ubuntu", "22.04" | "24.04" | "26.04") => Ok("ubuntu-22.04"),
         ("ubuntu", "20.04") => Ok("ubuntu-20.04"),
-        ("debian", "12") => Ok("debian-12"),
+        ("debian", "12" | "13") => Ok("debian-12"),
         ("debian", "11") => Ok("debian-11"),
         ("debian", "10") => Ok("debian-10"),
         _ => Err(format!("這台 Linux（{}）還沒有支援自動取得終端程式，{MANUAL_HINT}", distro_name(os))),
     }
 }
 
-/// 處理器 + 發行版 → 要下載的那一包。處理器不認得、發行版不認得、對應的表裡沒有該鍵，都回白話的「還沒有支援」
+pub(super) fn base_of(field: &str, codename: &str) -> Option<(&'static str, &'static str)> {
+    match (field, codename) {
+        ("UBUNTU_CODENAME", "focal") => Some(("ubuntu", "20.04")),
+        ("UBUNTU_CODENAME", "jammy") => Some(("ubuntu", "22.04")),
+        ("UBUNTU_CODENAME", "noble") => Some(("ubuntu", "24.04")),
+        ("UBUNTU_CODENAME", "resolute") => Some(("ubuntu", "26.04")),
+        ("DEBIAN_CODENAME", "buster") => Some(("debian", "10")),
+        ("DEBIAN_CODENAME", "bullseye") => Some(("debian", "11")),
+        ("DEBIAN_CODENAME", "bookworm") => Some(("debian", "12")),
+        ("DEBIAN_CODENAME", "trixie") => Some(("debian", "13")),
+        _ => None,
+    }
+}
+
 pub(crate) fn pin_key<'a>(pins: &'a Pins, os: &OsRelease, arch: &str) -> Result<Picked<'a>, String> {
     let Some(kind) = Arch::parse(arch) else {
         return Err(format!("這台電腦的處理器（{arch}）還沒有支援自動取得終端程式，{MANUAL_HINT}"));

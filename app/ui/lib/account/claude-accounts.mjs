@@ -72,6 +72,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     savedSeq: 0,
     autoNote: '',
     mod: null,
+    modFresh: false,
     quotaState: normalizeQuotaState(null),
     rowSwitch: {},
     roster: loadRosterCache(),
@@ -86,13 +87,25 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     if (live) { saveRosterCache(next); s.rosterLive = true }
     s.roster = next
   }
+  const refreshMod = async () => {
+    if (!local || s.mod?.state === 'installing') return
+    s.modFresh = false
+    try { s.mod = (await api.modReport()) ?? null } catch { console.warn('[ASN]', '讀外掛狀態沒成功') }
+  }
+  const installMod = async () => {
+    if (!local || s.mod?.state === 'installing') return
+    s.modFresh = false
+    s.mod = { state: 'installing' }
+    try { s.mod = (await api.modInstall()) ?? null } catch { s.mod = { state: 'failed' }; console.warn('[ASN]', '裝 Claude 外掛沒成功') }
+    s.modFresh = s.mod?.state === 'installed'
+  }
   const refresh = async () => {
     if (!local) return
     try { s.list = await api.list() } catch (e) { say(errText(e), 'fail') }
     try { s.current = (await api.current()) ?? null; s.currentErr = '' } catch (e) { s.current = null; s.currentErr = errText(e) || CURRENT_UNREADABLE }
     try { s.grok = (await api.grokList()) ?? [] } catch { s.grok = [] }
     try { s.codex = (await api.codexCurrent()) ?? null; s.codexErr = '' } catch (e) { s.codex = null; s.codexErr = errText(e) }
-    try { s.mod = (await api.modReport()) ?? null } catch { console.warn('[ASN]', '讀外掛狀態沒成功') }
+    await refreshMod()
     try { s.loginFailed = (await api.loginFailed()) === true } catch { s.loginFailed = false }
     await refreshQuota()
   }
@@ -139,7 +152,16 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
       } finally { reading.delete(node) }
     }))
   }
-  // 該讀的才讀（reportsDue）：沒讀過的、讀失敗且已過 retryMs 的、讀成功但距離上次超過 5 分鐘的（#2158：以前成功的永遠不重讀）。force＝剛登入：失敗的立刻重讀，不等時間
+  const askReport = async node => {
+    try {
+      const v = await api.remoteAsk(node)
+      if (v) s.reports[node] = nextReport(s.reports[node], { value: v }, now())
+      return v
+    } catch (e) {
+      log('[帳號回報] 當場問登入狀態沒成功：', node, String(e?.message ?? e))
+      return null
+    }
+  }
   const retryReports = async (nodes, { force = false, isOnline } = {}) => {
     const due = reportsDue({ nodes, reports: s.reports, now: now(), retryMs, force, ...(isOnline ? { isOnline } : {}) })
     if (due.length) await loadReports(due)
@@ -254,7 +276,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
   }
   return {
     state: s,
-    refresh, refreshQuota, refreshRoster, report, onAuto, loadReports, retryReports, remoteNodes, remoteSelect, remoteLoad, remoteSwitch, switchRow, grokSwitch, readIncoming, approve, decline, dismissDone, undo, loadTrust, setAllowSwitch,
+    refresh, refreshMod, installMod, refreshQuota, refreshRoster, report, onAuto, loadReports, askReport, retryReports, remoteNodes, remoteSelect, remoteLoad, remoteSwitch, switchRow, grokSwitch, readIncoming, approve, decline, dismissDone, undo, loadTrust, setAllowSwitch,
     addCurrent: () => run(async () => { const a = await api.save(); s.savedSeq++; return `已加入 ${a.email}。` }),
     switchTo: async email => {
       if ((s.list ?? []).some(a => a.email === email && loginIncomplete(a))) { say(INCOMPLETE_REASON, 'fail'); return }

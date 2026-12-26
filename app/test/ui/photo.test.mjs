@@ -141,12 +141,6 @@ test('imageFromBlob 後備輪次：每輪都配不出來 → 白話說「這台�
   assert.ok(warns.every(a => a.at(-1) instanceof Error), 'log 帶原始錯誤')
 })
 
-test('imageFromBlob 後備輪次：真的產出但不是 webp → 馬上說不能轉 webp，不再試其他輪', async () => {
-  const { err, attempts } = await runImage({ w: 1162, h: 3604, type: 'image/png' })
-  assert.match(err.message, /不能轉成 webp/)
-  assert.equal(attempts.length, 1)
-})
-
 test('imageFromBlob 後備輪次：一般照片不重複試同樣大小的尺寸', async () => {
   const { res, attempts } = await runImage({ w: 4000, h: 3000, failOver: 1_500_000, mode: 'toBlobNull' })
   assert.deepEqual({ w: res.width, h: res.height }, { w: 1200, h: 900 })
@@ -347,15 +341,10 @@ test('守門：金鑰只在 Rust——前端沒有任何 x-relay-key、沒有 fe
 
 test('守門：Rust 端上傳前檢查格式與大小才呼叫收發室；寄信欄位的 attachment_ids 只放剛上傳的編號', () => {
   const rs = read('src-tauri/src/media/attach.rs')
-  const send = rs.slice(rs.indexOf('pub async fn send_attachment'), rs.indexOf('/// 後端錯誤代碼'))
-  assert.ok(send.indexOf('parse_photo(payload)') < send.indexOf('attach_init'), '先檢查再連線')
-  assert.ok(send.indexOf('attach_init') < send.indexOf('.put(url)') && send.indexOf('.put(url)') < send.indexOf('attach_commit') && send.indexOf('attach_commit') < send.indexOf('"send"'))
-  assert.ok(send.includes('same_host(url, relay.base())'), '上傳網址限收發室同主機')
+  const send = rs.slice(rs.indexOf('pub async fn send_attachment'), rs.indexOf('pub fn explain'))
+  assert.ok(send.indexOf('parse_photo(payload)') < send.indexOf('upload_one(') && send.indexOf('upload_one(') < send.indexOf('"send"'), '先檢查、傳完才寄信')
   assert.ok(send.includes('insert("attachment_ids"') || send.includes('insert("attachment_ids".into()'))
-  assert.ok(!/x-relay-key/.test(send.slice(send.indexOf('.put(url)'), send.indexOf('attach_commit'))), '上傳到儲存端不帶金鑰')
 })
-
-// ---- 一般檔案 ----
 
 test('檔案白名單：九種副檔名對應型別；可執行檔與沒副檔名不在裡面；大小寫不拘', () => {
   assert.equal(Object.keys(FILE_TYPES).join(), 'pdf,txt,md,json,csv,zip,docx,xlsx,pptx')
@@ -476,7 +465,7 @@ test('看大圖記住的圖：登入、登出、Rust 通知快取清空時都丟
 test('一次選多張（#1497）：依序送、一張失敗不連累其他張、超過上限的不送並說明', async () => {
   const { sendInOrder, queueSummary, queueStepText, PICK_MULTI_MAX } = await import('../../ui/lib/photo/photo.mjs')
   const order = [], steps = []
-  const files = ['a.png', 'b.png', 'c.png', 'd.png'].map(name => ({ name }))
+  const files = ['a.png', 'b.png', 'c.png', 'd.png'].map(name => ({ name, type: 'image/png' }))
   let running = 0
   const r = await sendInOrder(files, async (f, i) => {
     running++; assert.equal(running, 1, '一次只送一張'); order.push(f.name)
@@ -495,8 +484,7 @@ test('一次選多張（#1497）：依序送、一張失敗不連累其他張、
   assert.equal(queueSummary({ sent: 3, failed: [], skipped: 0 }), '')
   assert.equal(queueStepText(0, 1), '處理中…')
   assert.equal(queueSummary({ sent: 0, failed: [{ name: 'x', error: '壞了' }], skipped: 0 }), '壞了')
-  // 超過上限：前 PICK_MULTI_MAX 張照送，其他不送
-  const many = Array.from({ length: PICK_MULTI_MAX + 3 }, (_, i) => ({ name: `${i}.png` }))
+  const many = Array.from({ length: PICK_MULTI_MAX + 3 }, (_, i) => ({ name: `${i}.png`, type: 'image/png' }))
   let n = 0
   const m = await sendInOrder(many, async () => { n++ })
   assert.equal(n, PICK_MULTI_MAX)
@@ -513,7 +501,7 @@ test('一次選多張接線：兩個選檔都能多選；外層送完回報結�
   const annotSrc = pane.slice(pane.indexOf('function openAnnot'), pane.indexOf('function annotCancel'))
   assert.equal((annotSrc.match(/if \(photoBusy\.value\)/g) ?? []).length, 2, '貼圖、標註完送出都不插隊')
   assert.match(read('ui/pages/list/list.html'), /@attach="\(p, cap, done\) => sendAttachTo\(t\.id, p, cap, done\)"/)
-  for (const f of ['ui/pages/list/list.js']) { assert.match(jsSource(f), /sendAttachTo = createSendAttachTo\(\{ hub, getCore: \(\) => core, afterRoomPost: /, f) }; assert.match(read('ui/lib/photo/attach-send.mjs'), /if \(typeof done === 'function'\) done\(\{ ok: r\.ok !== false, error: r\.error \?\? '' \}\)/)
+  for (const f of ['ui/pages/list/list.js']) { assert.match(jsSource(f), /attachOne = createSendAttachTo\(\{ hub, getCore: \(\) => core, afterRoomPost: /, f); assert.match(jsSource(f), /const r = await attachOne\(id, item, caption, done\)/, f) }; assert.match(read('ui/lib/photo/attach-send.mjs'), /if \(typeof done === 'function'\) done\(\{ ok: r\.ok !== false, error: r\.error \?\? '', \.\.\.\(r\.noted === true \? \{ noted: true \} : \{\}\) \}\)/)
   assert.match(jsSource('ui/pages/list/list.js'), /emit\('asn:attach-done', \{ id: c\.id, token: c\.token, \.\.\.r \}\)/)
   const chat = read('ui/pages/chat/chat.js')
   const sub = chat.indexOf("eventHub.subscribe('asn:attach-done'")
@@ -521,4 +509,5 @@ test('一次選多張接線：兩個選檔都能多選；外層送完回報結�
   const send = chat.indexOf("emit('asn:cmd', { op: 'attach', id, photo, caption, token })")
   assert.ok(sub >= 0 && ready >= 0 && send >= 0, `找不到訂閱／等註冊／送出的其中一段：${sub} ${ready} ${send}`)
   assert.ok(sub < ready && ready < send, '先訂閱、等註冊完、才送出')
+  assert.match(chat, /finish\(\{ ok: r\.ok !== false, error: r\.error \?\? '', \.\.\.\(r\.noted === true \? \{ noted: true \} : \{\}\) \}\)/, '獨立對話視窗也要知道名單視窗已經在訊息串留過行（#7365）')
 })

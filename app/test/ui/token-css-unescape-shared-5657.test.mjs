@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { boundNames, cssUnescape, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { guardsImporting, tokenGuards } from '../helpers/guard-scan-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 const SHARED_NAMES = ['cssUnescape', 'unescapeCss', 'sharedCssUnescape', 'cssEscapeDecode', 'cssUnescapeStrict']
@@ -71,4 +72,18 @@ test('#6319 正常 import 共用版與 lookalike 不誤殺', () => {
   assert.deepEqual(localCopyViolations("const table = { cssUnescape: 1, unescapeCss() { return 2 } }\ntable.cssUnescape"), [])
   assert.deepEqual(localCopyViolations("const banned = ['cssUnescape', 'unescapeCss']\nconst note = 'const cssUnescape = text => text'"), [])
   assert.deepEqual(localCopyViolations('const value = decodeRefs(text.replace(/\\\\([0-9a-fA-F]{1,6})[ \\t]?/g, x => x))'), [])
+})
+test('#5657 已遷守門走共用 cssUnescape、不再自帶副本（#6847 自己掃，不列檔名）', () => {
+  const guards = guardsImporting('cssUnescape', 'js-import-guard-2105')
+  assert.ok(guards.length >= 40, `只掃到 ${guards.length} 支匯入 cssUnescape 的守門，至少要 40 支`)
+  for (const guard of guards) {
+    const source = tokenGuards().get(guard), lines = source.split(/\r\n|[\n\r\u2028\u2029]/)
+    const importLine = lines.find(line => /^import \{[^}]*\bcssUnescape\b[^}]*\} from '\.\.\/helpers\/js-import-guard-2105\.mjs'$/.test(line))
+    assert.ok(importLine, guard + ' 要有一行真匯入從 js-import-guard 匯入 cssUnescape')
+    const pin = lines.map(line => /^const (\w+) = "(.*)"$/.exec(line)).find(m => m?.[2] === importLine)
+    const exactList = /^const EXACT_IMPORTS = [^\]]*\]/m.exec(source)?.[0] ?? ''
+    assert.ok(exactList.includes('"' + importLine + '"') || pin && new RegExp(`\\b${pin[1]}\\b`).test(exactList), guard + ' 的 EXACT_IMPORTS 要逐字釘住這一行匯入')
+    assert.ok(!source.includes('const cssUnescape ='), guard)
+    assert.ok(!source.includes(INLINE_COPY), guard)
+  }
 })
