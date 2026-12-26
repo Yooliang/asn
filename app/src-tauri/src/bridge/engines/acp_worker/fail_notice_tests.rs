@@ -71,21 +71,3 @@ async fn _要登入的說明_真的只寫程式名_沒有路徑() {
     let (w, _dir) = worker_with("acp", r"C:\Users\a\npm\gemini.cmd");
     assert_eq!(w.explain(&WorkerError::new("auth", "401")), "Gem 需要登入：帳號登入失效或還沒登入。請登入 gemini，好了再寄一次。（錯誤：401）");
 }
-
-#[tokio::test]
-async fn _8277_額度用完_動過手寫沒有做完_還沒動手照舊() {
-    for (code, message, half, idle) in [
-        ("quota", "429 quota", "額度用完了（或被限流）。", "Gem 的額度用完了（或被限流），請稍後再試。"),
-        ("agent", "API Error: 402 {}", "額度用完了（API 402）。", "Gem 的額度用完了（API 402）"),
-        ("crash", "HTTP 402", "額度用完了（API 402）。", "Gem 的額度用完了（API 402）"),
-    ] {
-        for protocol in ["agy-stream", "acp"] {
-            let (w, _dir) = worker(protocol);
-            let e = WorkerError::new(code, message);
-            assert!(w.explain(&e).starts_with(idle), "{protocol} {}", w.explain(&e));
-            assert_eq!(w.explain(&e.after_handover()), half_done("Gem", half), "{protocol} {code}");
-        }
-    }
-    let (w, _dir) = worker("agy-stream");
-    assert_eq!(w.explain(&WorkerError::new("agent", "boom").after_handover()), "Gem 收到了，但這一輪出錯，沒有動手做：boom", "別的錯不受影響");
-}

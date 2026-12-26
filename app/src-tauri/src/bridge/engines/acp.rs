@@ -298,7 +298,7 @@ impl Driver for AcpDriver {
                     if self.sh.stopped.load(Ordering::SeqCst) {
                         return Err(WorkerError::new("stopped", "工作者被停止"));
                     }
-                    Err(self.classify(&e, "").after_handover())
+                    Err(self.classify(&e, ""))
                 }
                 Some(Ok((_, Some(r)))) if r == "cancelled" => Err(WorkerError::new("agent", "agent 取消了這一輪")),
                 Some(Ok((text, _))) => Ok(TurnResult { text, denied }),

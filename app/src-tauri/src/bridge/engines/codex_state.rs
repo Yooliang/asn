@@ -98,22 +98,6 @@ pub fn read_policy(rollout: &Path, chunk: usize, max_bytes: u64) -> Option<Polic
     })
 }
 
-pub fn turn_used_tools(rollout: &Path, turn_id: &str, chunk: usize, max_bytes: u64) -> Option<bool> {
-    let used = std::cell::Cell::new(false);
-    scan_tail(rollout, chunk, max_bytes, "\"payload\"", |j| {
-        let kind = j.pointer("/payload/type")?.as_str()?;
-        if j.get("type")?.as_str()? == "response_item" {
-            used.set(used.get() || kind.ends_with("_call"));
-            return None;
-        }
-        if !matches!(kind, "task_started" | "turn_started") {
-            return None;
-        }
-        let after = used.replace(false);
-        (j.pointer("/payload/turn_id")?.as_str()? == turn_id).then_some(after)
-    })
-}
-
 pub fn read_context_usage(rollout: &Path, chunk: usize, max_bytes: u64) -> Option<(u8, u64, u64)> {
     scan_tail(rollout, chunk, max_bytes, "\"type\":\"token_count\"", |j| {
         let info = j.pointer("/payload/info")?;

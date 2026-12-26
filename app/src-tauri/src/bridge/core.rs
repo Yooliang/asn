@@ -674,7 +674,7 @@ mod payment_error_tests {
     #[test]
     fn 真的_402_才算額度用完() {
         for why in ["HTTP 402", "API Error: 402 {\"error\":\"x\"}", "status 402", "status code 402", "402 Payment Required", "Payment Required", "balance exhausted", "request failed (402)", "402 {\"type\":\"error\"}"] {
-            assert_eq!(Core::short_fail_reason(why), "額度用完了（API 402）", "{why}");
+            assert!(Core::is_payment_error(why), "{why}");
         }
     }
 
@@ -690,7 +690,7 @@ mod payment_error_tests {
             "程序 402 結束",
             "逾時 1402 毫秒",
         ] {
-            assert_eq!(Core::short_fail_reason(why), why, "{why}");
+            assert!(!Core::is_payment_error(why), "{why}");
         }
     }
 }

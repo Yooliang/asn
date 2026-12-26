@@ -758,13 +758,6 @@ impl WorkerError {
     pub fn classify(text: &str, fallback: &'static str, message: impl Into<String>) -> WorkerError {
         WorkerError::new(classify_failure(text).unwrap_or(fallback), message)
     }
-    pub fn unpaid(&self) -> bool {
-        matches!(self.code, "agent" | "crash") && crate::bridge::core::Core::is_payment_error(&self.message)
-    }
-    pub fn after_handover(mut self) -> WorkerError {
-        self.had_steps |= self.code == "quota" || self.unpaid();
-        self
-    }
 }
 
 #[cfg(test)]
