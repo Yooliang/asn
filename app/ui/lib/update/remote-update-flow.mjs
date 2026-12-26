@@ -15,9 +15,8 @@ export function createRemoteUpdateFlow({ mine, errs, api, errorText, isHidden, n
         if (u?.state === 'failed' && u.detail && !(was?.state === 'failed' && was.detail === u.detail)) log('[ASN]', `別台更新沒有成功：${u.detail}`)
       }
       mine.value = next
-    } catch { /* 沒登入、後台還沒部署或連不上：保持上一次的狀態（原文由指令出口寫進記錄） */ }
+    } catch { return }
   }
-  // setTimeout 迴圈，間隔由 nextPollMs 決定（#2161 F1）；一個 timer 不疊加
   const schedule = () => {
     if (timer !== null) { clearTimer(timer); timer = null }
     const ms = nextPollMs(mine.value, { hidden: isHidden(), requestedAt, now: now() })
