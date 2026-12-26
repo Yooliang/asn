@@ -125,7 +125,7 @@ fn _8314_pi_照名字與代號找得到終端_也關得掉() {
     let id = open_tagged_pi(&rig);
     assert_eq!(rig.svc.partner_term_id("小皮"), Ok(id.clone()));
     assert_eq!(rig.svc.term_id_of_partner(Some(&pi_code())), Ok(id.clone()));
-    assert_ne!(rig.svc.stop_partner(&id), Err("這個視窗不在共用的終端服務裡".to_string()));
+    assert_eq!(rig.svc.stop_partner(&id), Ok(()));
 }
 
 #[test]
