@@ -182,7 +182,7 @@ test('主題卡有副標、選中的勾是右上角徽章、單選圓點看不�
 })
 
 test('控制項在名稱欄右邊那一欄、靠列尾（#3308 原本緊接名稱欄，#6305 擁有者改成靠右）', () => {
-  assert.match(sheet(), /\.asn-look-opt \.asn-segmented\{grid-column:2;grid-row:1;justify-self:end\}/)
+  assert.match(sheet(), /\.asn-look-opt \.asn-segmented\{grid-column:3;grid-row:1;justify-self:end\}/)
   assert.doesNotMatch(sheet(), /\.asn-look-opt \.asn-segmented\{[^}]*justify-self:start/)
 })
 

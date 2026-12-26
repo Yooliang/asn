@@ -121,7 +121,7 @@ test('#6866 接線：畫面門鈴照 bellJobs 拉信並交給 roomBells，拉完
   assert.ok(top.includes("if (j.mail) void core.pull('bell', p?.mail ?? null)"), '拿掉「響了去拉信」這支要紅')
   assert.ok(top.includes('roomBells.ring(p)'), '群組門鈴要交給 roomBells')
   assert.ok(list.includes("core.on('log', pushLog)"), '拿掉「拉完重畫」這支要紅')
-  assert.ok(/export const pushLog = id => \{[\s\S]*?logs\[id\] = l/.test(list), 'pushLog 要把新記錄寫進窗格的 logs')
+  assert.ok(/export const pushLog = id => \{[\s\S]*?logs\[id\] = \[\.\.\.l, \.\.\.left\]/.test(list), 'pushLog 要把新記錄寫進窗格的 logs')
   const roster = jsSource('ui/pages/list/core-roster.mjs')
   const start = roster.indexOf('export async function refreshRooms(')
   assert.ok(start >= 0, 'core-roster 的 refreshRooms 不見了')

@@ -182,15 +182,6 @@ impl Core {
         self.engines.as_ref().is_some_and(|e| e.ack_after_reply(&eng))
     }
 
-    /// 失敗原因給人看：認得的錯誤（額度用完）換成白話，其他原樣
-    pub(super) fn short_fail_reason(why: &str) -> String {
-        if Self::is_payment_error(why) {
-            return "額度用完了（API 402）".into();
-        }
-        why.to_string()
-    }
-
-    /// 是不是 HTTP 402。不能只找「402」：路徑、編號、時間裡都可能剛好有這三個數字，真正的原因會被蓋掉
     pub(super) fn is_payment_error(why: &str) -> bool {
         let w = why.to_lowercase();
         ["payment required", "balance exhausted", "http 402", "http/1.1 402", "http/2 402", "status 402", "status: 402", "status code 402", "api 402", "error 402", "error: 402", "code 402", "(402)", "402 {"].iter().any(|k| w.contains(k))
@@ -202,8 +193,6 @@ impl Core {
         l.contains("blocked by content safety") || l.contains("content safety filter")
     }
 
-    /// 寄給寄件人的轉交失敗通知內文。兩種要分清楚：沒轉交（一般失敗）、對方收到了但回覆被內容過濾擋下
-    /// （不是沒轉交，不要讓人以為信沒送到；只能確定收到，不能確定做完）。收發室登入失效不走這裡：信會扣住，見 quota.rs 的 on_worker_auth_failed
     pub(super) fn fail_notice_text(target: &DisplayName, why: &str) -> String {
         if Self::reply_blocked(why) {
             return format!("[收發室] {target} 收到信了，但它的回覆被內容過濾擋下，沒有回到你這裡。可以請它再回一次。");
@@ -211,10 +200,13 @@ impl Core {
         if why == ELEVATED_WHY {
             return format!("[收發室] 轉交給 {target} 沒有成功：{why}");
         }
-        if why.contains(RECEIVED) && !Self::is_payment_error(why) {
+        if fail_notice::quota_spent(why) {
+            return format!("{}{target} 的額度用完了（或被限流），這封可能沒做完，再寄一次之前先看一下。", dev_prefix::OLD_HEAD);
+        }
+        if why.contains(RECEIVED) {
             return format!("{}{why}", dev_prefix::OLD_HEAD);
         }
-        format!("[收發室] 轉交給 {target} 失敗：{}", Self::short_fail_reason(why))
+        format!("[收發室] 轉交給 {target} 失敗：{why}")
     }
 
     pub async fn on_fail(&mut self, id: &str, reason: &str) {
