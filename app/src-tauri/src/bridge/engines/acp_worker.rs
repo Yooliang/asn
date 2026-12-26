@@ -38,13 +38,11 @@ pub struct TurnResult {
     pub denied: Vec<Denied>,
 }
 
-/// 驅動對政策的詢問
 pub trait Guard: Send + Sync {
-    /// 標準 ACP：agent 送來權限請求時（可等人）
     fn ask_permission(&self, info: Req) -> BoxFut<'static, bool>;
-    /// agy 原生：只能事後絆線。state＝步驟狀態（ACTIVE／DONE…）；full_access＝這個驅動是用放行旗標啟動的；
-    /// brain＝agy 存各段對話資料夾的地方（#608、#2351）；寫在 `brain/<編號>/` 底下（不含 .system_generated）不受白名單資料夾限制，但仍照寫入的政策
     fn check_tool(&self, info: &Req, state: &str, full_access: bool, brain: Option<&std::path::Path>) -> Result<(), String>;
+    fn ask_plan(&self, plan: String) -> BoxFut<'static, bool>;
+    fn aside(&self, a: super::acp_aside::Aside);
 }
 
 pub use super::acp_client::ContextRead;
@@ -216,6 +214,7 @@ struct St {
     starting: bool,
     running: bool,
     running_job: Option<Job>,
+    asides: aside::Asides,
     queue: VecDeque<Job>,
     need_preamble: bool,
     stopping: bool,
@@ -296,6 +295,7 @@ impl Worker {
                 starting: false,
                 running: false,
                 running_job: None,
+                asides: Default::default(),
                 queue: VecDeque::new(),
                 need_preamble: need,
                 stopping: false,
@@ -410,8 +410,7 @@ impl Worker {
         (self.i.notify)(Notice { to_node: t.node.clone(), to_agent: t.agent.clone(), body, from_agent: self.i.cfg.name.clone() });
     }
 
-    /// 問人。allow_all 會記到這一輪
-    async fn ask_human(self: &Arc<Self>, job: Option<&Job>, category: &str, summary: &str) -> Verdict {
+    async fn ask_human(self: &Arc<Self>, job: Option<&Job>, category: &str, summary: &str, detail: &str) -> Verdict {
         let name = self.i.cfg.name.clone();
         let targets = self.targets_for(job);
         if targets.is_empty() {
@@ -426,7 +425,7 @@ impl Worker {
         let timeout = self.i.cfg.ask.timeout_ms;
         let (id, mut rx) = self.i.approvals.ask(&key, summary, targets.clone(), timeout);
         for t in &targets {
-            self.send_notice(t, ask_text(&name, &id, summary, &requester_for(job, t), timeout));
+            self.send_notice(t, ask_text(&name, &id, &format!("{summary}{detail}"), &requester_for(job, t), timeout));
         }
         self.log(format!("等授權 {id}：{summary}"));
         let mut keep = tokio::time::interval_at(tokio::time::Instant::now() + std::time::Duration::from_millis(KEEPALIVE_MS), std::time::Duration::from_millis(KEEPALIVE_MS));
@@ -682,7 +681,10 @@ pub(in crate::bridge) use self::fail_notice::RECEIVED;
 use self::fail_notice::requester_for;
 mod turn_run;
 mod perm_guard;
+mod aside;
+pub use self::aside::OLD_TIMER;
 #[allow(unused_imports)]
 use self::perm_guard::{WorkerGuard};
+pub use self::perm_guard::{PLAN, PLAN_SUMMARY};
 #[cfg(test)]
 mod fail_notice_tests;
