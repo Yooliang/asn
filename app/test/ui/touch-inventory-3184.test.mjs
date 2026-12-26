@@ -143,8 +143,8 @@ test('#3184 變灰說明前提：夥伴與群組選單、任務停止鈕的原�
   }
   const rows = list.split('\n')
   const modelAt = rows.findIndex(l => l.includes(':title="buddyModelWhy"'))
-  assert.ok(rows[modelAt - 1]?.includes('<li v-if="!buddyModelOp" class="model-sub">'), 'buddyModelWhy 那列要緊接在 v-if="!buddyModelOp" 的 li 裡')
-  assert.ok(rows[modelAt + 2]?.includes('<li v-else>') && rows[modelAt + 2].includes(':title="buddyModelItem.reason"'), 'buddyModelItem 那列要在相鄰的 v-else li 裡，兩列不能同時出現')
+  assert.ok(rows[modelAt - 1]?.includes(`<li v-if="it.key === 'model' && !buddyModelOp" class="model-sub">`), 'buddyModelWhy 那列要緊接在 !buddyModelOp 的 li 裡')
+  assert.ok(rows[modelAt + 2]?.includes(`<li v-else-if="it.key === 'model'">`) && rows[modelAt + 2].includes(':title="buddyModelItem.reason"'), 'buddyModelItem 那列要在相鄰的 v-else-if li 裡，兩列不能同時出現')
   const tree = fs.readFileSync(path.join(root, 'ui', 'lib', 'tasks', 'task-tree-view.mjs'), 'utf8')
   assert.ok(tree.includes('<asn-note class="tm-reason" v-if="!node.viewOnly && !node.canStop && node.why">{{ node.why }}</asn-note>'), '任務停止鈕不能按的原因要有可見小字 tm-why')
   const stop = golden.items.find(i => i.anchor.includes('class="tm-stop"'))

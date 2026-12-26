@@ -7,7 +7,7 @@ import { CLAUDE_ALIAS_LABEL } from '../../ui/lib/launch/remote-models.mjs'
 import { createModelSwitcher } from '../../ui/lib/launch/model-switch.mjs'
 import { acpSwitchChoices, opDialogText } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import * as mobileOps from '../../ui/lib/mobile/mobile-ops.mjs'
-import { ACP_ONLY_OPS, PHONE_LEAD_OPS, phoneOpApplies, phoneOpsRows } from '../../ui/lib/mobile/mobile-ops.mjs'
+import { ACP_ONLY_OPS, phoneOpApplies, phoneOpsRows } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { manageItems } from '../../ui/lib/partner/archive.mjs'
 import { headerPsm } from '../../ui/lib/tasks/tasks.mjs'
 import { MODEL_RE } from '../../ui/lib/partner/partner-ops.mjs'; import { jsSource } from '../helpers/js-module.mjs'
@@ -76,11 +76,10 @@ test('開新夥伴接線：第 2 頁有型號下拉（預設不指定），本�
 const F = (over = {}) => ({ id: 'H/小文', partnerId: 'p_00000000000000000006', node: 'H', agent: '小文', nick: '小文', status: 'idle', ...over })
 const OPS = { machines: { H: { online: true, launcher: {} } }, loaded: true, signedIn: true }
 
-test('手機「⋯」選單：喚醒、切換模型排最前面，其餘照原順序；不列前台／後台', () => {
-  assert.deepEqual(PHONE_LEAD_OPS, ['resume', 'model'])
+test('手機「⋯」選單：phoneOpsRows 只濾掉用不到的，不另外排（順序只有 MENU_GROUPS 一份，#7388）；不列前台／後台', () => {
   const items = [{ key: 'console' }, { key: 'info' }, { key: 'rename' }, { key: 'model' }, { key: 'close' }, { key: 'handover' }, { key: 'resume' }, { key: 'archive' }]
-  assert.deepEqual(phoneOpsRows(items).map(i => i.key), ['resume', 'model', 'info', 'rename', 'close', 'handover', 'archive'])
-  assert.deepEqual(phoneOpsRows([{ key: 'info' }, { key: 'close' }]).map(i => i.key), ['info', 'close'], '沒有喚醒／切換模型就照原樣')
+  assert.deepEqual(phoneOpsRows(items).map(i => i.key), ['info', 'rename', 'model', 'close', 'handover', 'resume', 'archive'])
+  assert.deepEqual(phoneOpsRows([{ key: 'info' }, { key: 'close' }]).map(i => i.key), ['info', 'close'])
   assert.deepEqual(phoneOpsRows(null), [])
   assert.deepEqual(phoneOpsRows([null, { key: 'info' }]).map(i => i.key), ['info'])
   const orig = items.map(i => i.key)
@@ -90,11 +89,9 @@ test('手機「⋯」選單：喚醒、切換模型排最前面，其餘照原�
 
 const keys = rows => rows.map(i => i.key)
 test('手機「⋯」實際項目：永遠用不到的不列，暫時不能用的反灰寫原因', () => {
-  // 在線 Claude：沒有喚醒、重開、移除；前兩項是切換模型、詳情
   const on = phoneOpsRows(manageItems(F(), OPS), F())
-  assert.deepEqual(keys(on), ['model', 'info', 'rename', 'close', 'handover', 'archive'])
+  assert.deepEqual(keys(on), ['model', 'info', 'rename', 'handover', 'close', 'archive'])
   assert.deepEqual(on.slice(0, 2).map(i => [i.label, i.ok]), [['切換模型', true], ['詳情', true]])
-  // 離線 Claude：喚醒（可按）、切換模型（反灰寫原因）排最前；改名等暫時不能用也反灰
   const offF = F({ status: 'offline' })
   const off = phoneOpsRows(manageItems(offF, OPS), offF)
   assert.deepEqual(off.slice(0, 2).map(i => [i.key, i.label, i.ok]), [['resume', '喚醒', true], ['model', '切換模型', false]])
@@ -102,17 +99,15 @@ test('手機「⋯」實際項目：永遠用不到的不列，暫時不能用�
   assert.equal(off.some(i => ACP_ONLY_OPS.includes(i.key)), false)
   assert.ok(off.filter(i => i.key !== 'resume' && i.key !== 'archive' && i.key !== 'info').every(i => !i.ok && i.reason))
   const acp = F({ engine: 'gemini' }), acpOff = F({ engine: 'gemini', status: 'offline' })
-  assert.deepEqual(keys(phoneOpsRows(manageItems(acp, OPS), acp)), ['model', 'info', 'rename', 'close', 'handover', 'restart', 'archive'])
+  assert.deepEqual(keys(phoneOpsRows(manageItems(acp, OPS), acp)), ['restart', 'model', 'info', 'rename', 'handover', 'close', 'archive'])
   assert.equal(phoneOpsRows(manageItems(acpOff, OPS), acpOff).some(i => i.key === 'resume'), false)
   const pi = F({ engine: 'pi' }), piOff = F({ engine: 'pi', status: 'offline' })
   const piRows = phoneOpsRows(manageItems(pi, OPS), pi)
-  assert.deepEqual(keys(piRows), ['model', 'info', 'rename', 'close', 'handover', 'archive'])
+  assert.deepEqual(keys(piRows), ['model', 'info', 'rename', 'handover', 'close', 'archive'])
   assert.equal(piRows.find(i => i.key === 'info').ok, false)
   assert.equal(keys(phoneOpsRows(manageItems(piOff, OPS), piOff))[0], 'resume')
-  // 雲端代理：沒有視窗可管理，只剩封存
   const cloud = F({ engine: 'grok-cloud', kind: 'grok' })
   assert.deepEqual(keys(phoneOpsRows(manageItems(cloud, OPS), cloud)), ['archive'])
-  // 沒給 friend：只排序、只拿掉前台／後台
   assert.equal(phoneOpApplies('restart', null), true); assert.equal(phoneOpApplies('console', null), false)
 })
 

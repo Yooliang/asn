@@ -189,7 +189,7 @@ export function moreMenuItems(friend, ctx = {}) {
   if (slots.subs) own.push(slotRow('subs', ctx.subLabel || BAR_LABEL.subs, slots.subs))
   if (slots.tasks) own.push(slotRow('tasks', slots.tasks.count > 0 ? `${BAR_LABEL.tasks}（${slots.tasks.count}）` : BAR_LABEL.tasks, slots.tasks))
   if (slots.window?.takeover) own.push({ key: 'takeover', label: slots.window.label, ok: slots.window.ok, reason: slots.window.reason, note: TAKEOVER_NOTE })
-  const head = [...manage, ...shared]
+  const head = [...manage, ...shared.map((i, n) => (n === 0 && manage.length ? { ...i, sep: true } : i))]
   return [...head, ...own.map((i, n) => (n === 0 && head.length ? { ...i, sep: true } : i))]
 }
 

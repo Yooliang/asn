@@ -33,14 +33,13 @@ test('對話分頁：記得最後使用的那一位；從來沒開過、記的�
 test('「⋯」選單：項目與可按條件完全來自 partner-ops.menuItems（項目固定，可用的在線五項、離線只有喚醒）', () => {
   const machines = { H: { node: 'H', online: true, launcher: { profiles: [{ id: 'claude' }] } }, C: { node: 'C', online: true, launcher: null } }
   const ctx = { machines, loaded: true, signedIn: true, nonWindowNodes: ['P'] }
-  assert.deepEqual(menuItems(F('H', '小文'), ctx).filter(i => i.ok).map(i => i.key), ['info', 'rename', 'model', 'close', 'handover'])
+  assert.deepEqual(menuItems(F('H', '小文'), ctx).filter(i => i.ok).map(i => i.key), ['model', 'info', 'rename', 'handover', 'close'])
   assert.deepEqual(menuItems(F('H', '小離', { status: 'offline' }), ctx).filter(i => i.ok).map(i => i.key), ['resume'])
   assert.deepEqual(menuItems(F('P', '手機'), ctx), [], '手機自己不顯示「⋯」')
   assert.deepEqual(menuItems(F('H', '正見群', { room: true }), ctx), [])
   const closed = menuItems(F('C', '小乙'), ctx)
-  assert.equal(closed[0].ok, true, '詳情唯讀，不需開放')
-  assert.ok(closed.slice(1).every(i => !i.ok && /[一-鿿]/.test(i.reason)), '不能按的有中文原因')
-  // 每個項目都有下一步，且涵蓋所有動作
+  assert.equal(closed.find(i => i.key === 'info').ok, true, '詳情唯讀，不需開放')
+  assert.ok(closed.filter(i => i.key !== 'info').every(i => !i.ok && /[一-鿿]/.test(i.reason)), '不能按的有中文原因')
   assert.deepEqual(Object.keys(OP_STEP).sort(), [...OPS].sort())
   assert.equal(opStep('rename'), 'form'); assert.equal(opStep('model'), 'pick'); assert.equal(opStep('close'), 'confirm'); assert.equal(opStep('handover'), 'confirm')
   assert.equal(opStep('info'), 'run'); assert.equal(opStep('resume'), 'run'); assert.equal(opStep('x'), '')

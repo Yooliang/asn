@@ -24,9 +24,9 @@ test('#5890 一般視窗、pi、雲端代理、其他引擎：電腦右鍵與「
   }
 })
 
-test('#5890 一般視窗的「關閉視窗」照舊在原位（改名之後、換班接手之前）且能按', () => {
+test('#5890 一般視窗的「關閉視窗」照舊在（換班接手之後、封存之前，#7388）且能按', () => {
   const items = partnerMenuItems(NOT_ACP['Claude 在線'], ctx)
-  assert.deepEqual(keysOf(items), ['p:info', 'p:rename', 'p:close', 'p:handover', 'p:archive'])
+  assert.deepEqual(keysOf(items), ['p:info', 'p:rename', 'p:handover', 'p:close', 'p:archive'])
   assert.equal(items.find(i => i.key === 'p:close').label, '關閉視窗')
   assert.equal(items.find(i => i.key === 'p:close').ok, true)
 })

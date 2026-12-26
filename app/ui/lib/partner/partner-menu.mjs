@@ -1,4 +1,4 @@
-import { REASON, CLOSED_REASONS, isNotPairedYetText, opNeverWorks } from './partner-ops.mjs'
+import { MENU_GROUPS, MENU_KEYS, REASON, CLOSED_REASONS, isNotPairedYetText, opNeverWorks } from './partner-ops.mjs'
 import { modernPageNames } from './partner-launch-ui.mjs'
 import { manageItems } from './archive.mjs'
 import { ACP_ONLY_OPS, phoneOpApplies, phoneOpsRows } from '../mobile/mobile-ops.mjs'
@@ -58,10 +58,22 @@ function deskRows(friend, ctx, surface) {
   return rows
 }
 
+const lastIfMissing = (i, list) => (i < 0 ? list.length : i)
+const bareKey = row => String(row.key).replace(/^p:/, '')
+const placeOf = row => lastIfMissing(MENU_KEYS.indexOf(bareKey(row)), MENU_KEYS)
+const groupOf = row => Math.min(lastIfMissing(MENU_GROUPS.findIndex(g => g.includes(bareKey(row))), MENU_GROUPS), MENU_GROUPS.length - 1)
+export function arrangeMenu(rows, { afterChat = false } = {}) {
+  const sorted = [...rows].sort((a, b) => placeOf(a) - placeOf(b))
+  return sorted.map((row, n) => {
+    const before = n > 0 ? groupOf(sorted[n - 1]) : afterChat ? 0 : groupOf(row)
+    return before === groupOf(row) ? row : { ...row, sep: true }
+  })
+}
+
 export function buildPartnerMenu(friend, ctx = {}, surface, opts = {}) {
   if (surface === 'context') return deskRows(friend, ctx, surface)
-  if (surface === 'panel') return deskRows(friend, ctx, surface).filter(i => i.key !== 'p:resume')
-  if (surface === 'phone') return phoneOpsRows(manageItems(friend, { ...ctx, phone: ctx.phone !== false }), friend)
-  if (surface === 'more') return phoneOpsRows(manageItems(friend, ctx), friend).map(i => moreRow(i, opts.slots ?? {}))
+  if (surface === 'panel') return arrangeMenu(deskRows(friend, ctx, surface).filter(i => i.key !== 'p:resume'))
+  if (surface === 'phone') return arrangeMenu(phoneOpsRows(manageItems(friend, { ...ctx, phone: ctx.phone !== false }), friend))
+  if (surface === 'more') return arrangeMenu(phoneOpsRows(manageItems(friend, ctx), friend).map(i => moreRow(i, opts.slots ?? {})))
   throw new Error(`不認得的選單入口：${surface}`)
 }
