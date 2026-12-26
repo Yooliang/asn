@@ -32,9 +32,13 @@ export function plainNetwork(msg) {
 
 export const stripCode = s => String(s ?? '').replace(/^\s*\[[a-z]+:[a-z_]+\]\s*/, '')
 
+const BARE_REPLY = /^[a-z][a-z0-9_]* HTTP (\d{3})\b[\x20-\x7e]*$/
 export const plainMessage = (e, fallback) => {
   const raw = typeof e === 'string' ? e : e?.message
-  const s = typeof raw === 'string' ? stripCode(raw).trim() : ''
+  const said = typeof raw === 'string' ? stripCode(raw).trim() : ''
+  const bare = BARE_REPLY.exec(said)
+  if (bare?.[1].startsWith('5')) return SERVER_BUSY_TEXT
+  const s = bare ? '' : said
   return s || (typeof fallback === 'string' && fallback.trim()) || KNOWN_PEER_FAILED_TEXT
 }
 
