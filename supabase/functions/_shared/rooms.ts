@@ -268,6 +268,9 @@ function settle(fn: string, { data, error }: { data: Json; error: unknown }): { 
 }
 const isReply = (r: { data: Json } | Reply): r is Reply => "status" in r;
 
+const shownNames = (members: RoomMember[], pick: (key: string) => boolean) =>
+  members.filter((m) => pick(m.key)).map((m) => m.display_label || m.label || m.name);
+
 type Actor = { node: string; agent?: string | null; owner?: boolean };
 const actorArgs = (who: Actor, room: string) => ({ p_node: who.node, p_agent: who.agent ?? null, p_room: room, p_owner: Boolean(who.owner) });
 type Posted = { from?: unknown; suppressed?: unknown };
@@ -281,7 +284,7 @@ async function outOfCards(rpc: RoomDeps["rpc"], room: string, posted: Posted, me
   }
   const refs = new Set(Array.isArray(data?.refs) ? data.refs : []);
   if (!refs.size) return {};
-  const labels = (await membersOf()).filter((m) => refs.has(m.key)).map((m) => m.display_label || m.label || m.name);
+  const labels = shownNames(await membersOf(), (key) => refs.has(key));
   return labels.length ? { out_of_cards: labels } : {};
 }
 
@@ -306,9 +309,11 @@ export async function postMessage(
   const mem = await call(deps, "asn_relay_room_members", who3);
   if (isReply(mem)) return mem;
   const said = withoutQuote(body);
-  const mentions = parseMentions(said, mem.data.members ?? []);
+  const named = parseMentions(said, mem.data.members ?? [], Infinity);
+  const mentions = named.slice(0, MAX_MENTIONS);
   const unmatched = unmatchedMentions(said, mem.data.members ?? []);
-  const reply = { mentions, ...(unmatched.length ? { unmatched } : {}) };
+  const over = shownNames(mem.data.members ?? [], (key) => named.indexOf(key) >= MAX_MENTIONS);
+  const reply = { mentions, ...(unmatched.length ? { unmatched } : {}), ...(over.length ? { over_limit: over } : {}) };
   const args = {
     ...who3, p_body: body, p_mentions: mentions, ...(replyTo ? { p_reply_to_seq: replyTo } : {}), p_ask_default: ASK_CARDS_DEFAULT, p_exec_default: EXEC_CARDS_DEFAULT,
   };

@@ -15,7 +15,7 @@ pub fn error_text(code: &str) -> String {
         "already_claimed" => "這個節點已經被別的帳號認領了",
         "invalid_key" => "這台電腦的節點金鑰後台不認得（可能已被換掉）",
         "too_many" => "這個帳號的電腦數量已達上限",
-        "tenant_inactive" => "這個帳號目前停用中",
+        "tenant_inactive" => crate::relay::TENANT_INACTIVE_TEXT,
         "bad_request" => crate::relay::BAD_REQUEST_TEXT,
         "internal" => "後台暫時有問題，請稍後再試",
         "not_found" => "找不到這台設備（它不在你的帳號底下）",

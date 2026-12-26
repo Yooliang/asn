@@ -10,6 +10,7 @@ import { LIFF_VENDOR_FILE, VENDOR_FILES, WEBP_ENCODER_FILE } from '../../../buil
 import { RELAY_URL } from '../../../shared/backend-config.mjs'
 import { buildLiff, LIFF_BASE_TAG, LIFF_ENTRIES, LIFF_ID_RE, LIFF_PAGE, liffConfigSource, moduleGraph, pageAssets, preparePage } from '../../../site_liff/build.mjs'
 import { hostingHeaders, readHosting } from '../../../site_webapp/serve.mjs'
+import { WEB_BOOT_FAIL_FILES } from '../../ui/lib/web/web-boot-fail-tag.mjs'
 
 const made = []
 const tmp = () => {
@@ -70,7 +71,7 @@ test('#4409 LINE 入口輸出：入口頁、入口找得到的模組、頁面用
   const modules = moduleGraph(ui)
   for (const entry of LIFF_ENTRIES) assert.ok(modules.includes(entry), entry)
   for (const m of ['lib/liff/liff-entry.mjs', 'lib/liff/liff-host.mjs', 'lib/liff/liff-login.mjs', 'lib/liff/liff-app.mjs', 'lib/liff/liff-route.mjs']) assert.ok(modules.includes(m), m)
-  assert.deepEqual(files, [...modules, ...pageAssets(ui), LIFF_PAGE, 'lib/web/web-templates.js', 'vendor/vue.global.prod.js', `vendor/${LIFF_VENDOR_FILE}`, `vendor/${WEBP_ENCODER_FILE}`, 'vendor/web-config.mjs', 'vendor/liff-config.mjs'].sort())
+  assert.deepEqual(files, [...modules, ...pageAssets(ui), ...WEB_BOOT_FAIL_FILES, LIFF_PAGE, 'lib/web/web-templates.js', 'vendor/vue.global.prod.js', `vendor/${LIFF_VENDOR_FILE}`, `vendor/${WEBP_ENCODER_FILE}`, 'vendor/web-config.mjs', 'vendor/liff-config.mjs'].sort())
   assert.deepEqual(files.filter(f => f.endsWith('.html')), [LIFF_PAGE])
   assert.ok(!files.some(f => /(^|\/)(test|catalog)\/|smoke|fake|page-shim/i.test(f)))
   assert.ok(!files.some(f => f.startsWith('pages/') && !f.startsWith('pages/liff/')))
