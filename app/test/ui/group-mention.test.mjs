@@ -135,3 +135,24 @@ test('#7752 兩邊看到的 AI 名字不一樣，點名在兩邊都標得出來�
   }
   assert.deepEqual(mentionTargets(host).map(t => t.label), ['阿明', '小幫手（工作機）'], '打 @ 的清單照舊不放自己')
 })
+
+const seenIn = (members, body) => {
+  const { marks } = roomPseudoFriend(roomItems([{ id: 'g1', name: '群', members }])[0])
+  return [...markMentions(renderMarkdown(body), marks.labels, marks.aiNames).matchAll(/<span class="mention">(.*?)<\/span>/g)].map(x => x[1])
+}
+
+test('#7752 名字帶「~」的人被點名照樣標，和 @ 清單給的字一樣', () => {
+  const members = [
+    { key: 'x:r1', name: '小~王', label: '小~王', display_label: '小~王', member_kind: 'human' },
+    { key: 'x:r2', name: '阿明', label: '阿明', display_label: '阿明', member_kind: 'human' },
+    { key: 'x:r3', name: '小~幫', label: '小~幫（阿明）', display_label: '小~幫（家用機）', member_kind: 'ai' },
+  ]
+  for (const { label } of mentionTargets(members)) assert.deepEqual(seenIn(members, `@${label} 在嗎`), [`@${label}`])
+  assert.deepEqual(seenIn(members, '@小~王 在嗎，@小~幫（阿明） 和 @小~幫（工作機） 看，@王 不算'), ['@小~王', '@小~幫（阿明）', '@小~幫（工作機）'])
+})
+
+test('#7742 兩位同名：只打名字不標，後台也不會點到；寫出是哪一位才標', () => {
+  const twin = (key, who) => ({ key, name: '同名', label: `同名（${who}）`, display_label: `同名（${who}）`, member_kind: 'ai' })
+  const members = [twin('x:r2', '乙'), twin('x:r3', '丙'), { key: 'N~p01', name: 'p01', label: 'p01（甲）', display_label: 'p01（家用機）', member_kind: 'ai', mine: true }]
+  assert.deepEqual(seenIn(members, '@同名 看 @同名（丙） 看 @同名（工作機） 看 @p01 看 @p012 看'), ['@同名（丙）', '@同名（工作機）', '@p01'])
+})

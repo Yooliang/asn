@@ -1,4 +1,4 @@
-import { KIND_BADGE, givenLabel, isAiMember, safeLabel } from '../rooms/groups.mjs'
+import { KIND_BADGE, givenLabel, isAiMember, safeLabel, shownLabel } from '../rooms/groups.mjs'
 import { normalizeSearchQuery } from './search.mjs'
 import { esc } from './text.mjs'
 
@@ -52,14 +52,17 @@ export function applyMention(text, q, label) {
 const BOUNDARY = '(?![-_])(?=$|[\\s\\p{P}\\p{S}])'
 export function mentionMarks(members) {
   const all = (Array.isArray(members) ? members : []).filter(Boolean)
-  const clean = list => [...new Set(list.map(v => safeLabel(v)).filter(Boolean))]
-  return { labels: clean(all.flatMap(m => [m.display_label, m.label, m.name])), aiNames: clean(all.filter(isAiMember).map(m => m.name)) }
+  const rows = all.map(m => ({ ai: isAiMember(m), name: shownLabel(m.display_label, m.name), shown: [memberMentionLabel(m), shownLabel(m.display_label, m.label)] }))
+  const words = rows.map(r => r.name)
+  const alone = word => words.indexOf(word) === words.lastIndexOf(word)
+  const uniq = list => [...new Set(list.filter(Boolean))]
+  return { labels: uniq(rows.flatMap(r => [...r.shown, alone(r.name) && r.name])), aiNames: uniq(rows.filter(r => r.ai).map(r => r.name)) }
 }
 
 function mentionRe(labels, aiNames = []) {
   const names = [...new Set([...labels, ...aiNames].filter(Boolean))].sort((a, b) => b.length - a.length)
-  const one = n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + (aiNames.includes(n) ? '(?:（[^（）<]{1,60}）)?' : '')
-  return names.length ? new RegExp(`@(${names.map(one).join('|')})${BOUNDARY}`, 'giu') : null
+  const tail = n => (aiNames.includes(n) ? `(?:（[^（）<]{1,60}）)${labels.includes(n) ? '?' : ''}` : '')
+  return names.length ? new RegExp(`@(${names.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + tail(n)).join('|')})${BOUNDARY}`, 'giu') : null
 }
 
 export function hasMention(text, label, labels) {
