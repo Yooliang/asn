@@ -30,7 +30,7 @@ impl Core {
     pub async fn pull_rooms(&mut self, now: u64) {
         self.now = now;
         self.rooms_behind = true;
-        let list = match self.relay.api("room_list", None).await {
+        let list = match self.relay.api("room_list&brief=1", None).await {
             Ok(v) => v.get("rooms").and_then(Value::as_array).cloned().unwrap_or_default(),
             Err(e) => {
                 self.log.line(&format!("room_list failed: {e}"));
@@ -58,7 +58,7 @@ impl Core {
                     if last_seq <= cur {
                         break;
                     }
-                    let res = match self.relay.api(&format!("room_read&room={}{as_agent}&since={cur}&limit={ROOM_PAGE}", crate::relay::encode_component(&room_id)), None).await {
+                    let res = match self.relay.api(&format!("room_read&room={}{as_agent}&since={cur}&limit={ROOM_PAGE}&brief=1", crate::relay::encode_component(&room_id)), None).await {
                         Ok(r) => r,
                         Err(e) => {
                             self.log.line(&format!("room_read failed room={room_id} member={member}: {e}"));
@@ -209,7 +209,7 @@ impl Core {
         let window = rooms::member_window(&h.member);
         let as_agent = if window.is_empty() { String::new() } else { format!("&as_agent={}", crate::relay::encode_component(&window)) };
         let since = h.seq.saturating_sub(1);
-        let res = self.relay.api(&format!("room_read&room={}{as_agent}&since={since}&limit=100", crate::relay::encode_component(&h.room_id)), None).await;
+        let res = self.relay.api(&format!("room_read&room={}{as_agent}&since={since}&limit=100&brief=1", crate::relay::encode_component(&h.room_id)), None).await;
         let mut delivered = false;
         match res {
             Err(e) => self.log.line(&format!("held room_read failed room={} #{}: {e}", h.room_id, h.seq)),
@@ -381,7 +381,7 @@ impl Core {
         let window = rooms::member_window(member);
         let as_agent = if window.is_empty() { String::new() } else { format!("&as_agent={}", crate::relay::encode_component(&window)) };
         let since = seq.saturating_sub(1 + n);
-        match self.relay.api(&format!("room_read&room={}{as_agent}&since={since}&limit={n}", crate::relay::encode_component(room_id)), None).await {
+        match self.relay.api(&format!("room_read&room={}{as_agent}&since={since}&limit={n}&brief=1", crate::relay::encode_component(room_id)), None).await {
             Ok(res) => {
                 let mut v: Vec<Value> = res.get("messages").and_then(Value::as_array).cloned().unwrap_or_default().into_iter().filter(|m| json_u64(m.get("seq")) > since && json_u64(m.get("seq")) < seq).collect();
                 v.sort_by_key(|m| json_u64(m.get("seq")));
@@ -400,9 +400,12 @@ impl Core {
         self.post_room_why(r, body).await.is_ok()
     }
 
-    /// 同 post_room，失敗時回後台的錯誤字串（#1135：群組回信貼不進去要告訴人，需要原因）
     pub(super) async fn post_room_why(&self, r: &RoomRef, body: &str) -> Result<(), String> {
-        let mut b = json!({ "room": r.id, "body": body });
+        self.post_room_as(r, body, &crate::relay::new_client_id()).await
+    }
+
+    pub(super) async fn post_room_as(&self, r: &RoomRef, body: &str, client_id: &str) -> Result<(), String> {
+        let mut b = json!({ "room": r.id, "body": body, "client_id": client_id });
         if !r.window.is_empty() {
             b["from_agent"] = json!(r.window);
         }

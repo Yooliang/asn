@@ -64,8 +64,12 @@ impl Core {
                     break;
                 }
             };
-            let msgs: Vec<Value> = v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
+            let mut msgs: Vec<Value> = v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
             let full = msgs.len() >= INBOX_PAGE;
+            if round == 0 {
+                self.drop_overdue_first_lines().await;
+                msgs.extend(self.first_lines.letters());
+            }
             let (mut dup, mut held) = (vec![], vec![]);
             for raw in msgs {
                 let Some(m) = Mail::from_json(&raw) else { continue };

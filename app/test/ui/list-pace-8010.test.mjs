@@ -4,6 +4,7 @@ import test from 'node:test'
 import { splitMachines } from '../../ui/lib/device/remote-machines.mjs'
 import { createDeviceSync } from '../../ui/lib/device/device-sync.mjs'
 import { createPinsSync } from '../../ui/lib/chat/pins-sync.mjs'
+import { createProjectsSync } from '../../ui/lib/roster/projects-sync.mjs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { latestCall } from '../../ui/lib/core/latest-call.mjs'
 import { createListPace, createPacedQuery, soonerAfterFails, wakeOnForeground } from '../../ui/lib/core/paced-query.mjs'
@@ -18,10 +19,10 @@ import { linkWorld, ME, settle, until } from '../helpers/web-link-rig.mjs'
 
 const MIN = 60_000
 const HOUR = 60 * MIN
-const FIVE = ['list', 'rooms', 'launchers', 'devices', 'pins']
+const PULLS = ['list', 'rooms', 'launchers', 'devices', 'pins', 'projects']
 const HUMAN = '~u:u1'
-const NORMAL_HOUR = { list: 60, rooms: 60, launchers: 60, devices: 30, pins: 30 }
-const SLOW_HOUR = { list: 12, rooms: 12, launchers: 12, devices: 6, pins: 6 }
+const NORMAL_HOUR = { list: 60, rooms: 60, launchers: 60, devices: 30, pins: 30, projects: 30 }
+const SLOW_HOUR = { list: 12, rooms: 12, launchers: 12, devices: 6, pins: 6, projects: 6 }
 
 const read = f => fs.readFileSync(new URL(`../../ui/pages/list/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const roster = read('core-roster.mjs'), launch = read('launch-state.mjs'), prefs = read('startup-prefs.mjs'), chat = read('chat-open.mjs')
@@ -47,7 +48,7 @@ const CODE = [
 
 function openPage(tab) {
   const { time } = tab
-  const n = { list: 0, rooms: 0, launchers: 0, devices: 0, pins: 0, inbox: 0, reads: 0, cards: 0 }
+  const n = { list: 0, rooms: 0, launchers: 0, devices: 0, pins: 0, projects: 0, inbox: 0, reads: 0, cards: 0 }
   const paces = []
   const watchers = new Set()
   const talk = { messages: [{ seq: 1, from: 'x:amei', relation: 'other', from_kind: 'human', body: '早', at: '1969-12-31T00:00:00Z' }], readBy: 0 }
@@ -60,8 +61,8 @@ function openPage(tab) {
   const env = {
     ...launcherPoll, bellJobs, createRoomBellGate: o => createRoomBellGate({ ...o, now: time.now, setTimer: time.set, clearTimer: time.clear }), createCardGate, latestCall, soonerAfterFails, splitMachines, wakeOnForeground, windowScreen, SYNC_SLOW_MS, roomChatId, roomIdOf, hub,
     createPacedQuery: o => createPacedQuery({ ...o, now: time.now }), createListPace: () => createListPace({ now: time.now }),
-    createDeviceSync: synced(createDeviceSync), createPinsSync: synced(createPinsSync), watch() {}, devPrefs: {}, chatPins: { value: {} },
-    authApi: { status: async () => ({ signed_in: true }), getDevicePrefs: hit('devices', { prefs: null }), setDevicePrefs: async () => ({}), getChatPins: hit('pins', { pins: null }), setChatPins: async () => ({}) },
+    createDeviceSync: synced(createDeviceSync), createPinsSync: synced(createPinsSync), watch() {}, devPrefs: {}, chatPins: { value: {} }, chatPinsOwner: { value: '' }, createProjectsSync: synced(createProjectsSync), projects: { value: {} }, projectsOwner: { value: '' }, notify() {},
+    authApi: { status: async () => ({ signed_in: true }), getDevicePrefs: hit('devices', { prefs: null }), setDevicePrefs: async () => ({}), getChatPins: hit('pins', { pins: null }), setChatPins: async () => ({}), getProjects: hit('projects', { projects: null }), setProjects: async () => ({}) },
     pageScreen: { visible: () => tab.visible, onVisibility: fn => { watchers.add(fn); return () => watchers.delete(fn) }, onFocus: () => {} }, pageNetwork: null,
     windowApi: { mainVisible: async () => true }, sess: { wins: [], panelWins: [] }, info: { node: ME.id, window_name: '網頁', old_names: [], poll_ms: 2 * MIN, roster_ms: MIN }, isPhone: false, isWeb: true, PHONE_BACKLOG_AFTER_MS: 0, chatShownId: async () => false, chatWatchedId: async () => false,
     AsnCore: class extends AsnCore { constructor(o) { super({ ...o, now: time.now, log: () => {} }) } },
@@ -75,7 +76,7 @@ function openPage(tab) {
   void tab.host.listen(PACE_EVENT, p => { paces.push(p); page.core.emit('relay-pace', p) })
   return {
     ...page, tab, n, paces, talk, pace: p => page.core.emit('relay-pace', p),
-    five: () => Object.fromEntries(FIVE.map(k => [k, n[k]])),
+    pulls: () => Object.fromEntries(PULLS.map(k => [k, n[k]])),
     slow: () => paces.at(-1)?.list_ms > 0,
     say: async () => { talk.messages.push({ seq: talk.messages.length + 1, from: HUMAN, relation: 'mine', from_kind: 'human', body: '嗨', at: new Date(time.now()).toISOString() }); talk.readBy = 1; await hub.refresh(); await hub.read('g1', { force: true }) },
     show: on => { tab.show(on); for (const fn of [...watchers]) fn() },
@@ -108,7 +109,7 @@ async function open(t, { tabs = 1, link = true, bell = true, ...options } = {}) 
     }
   }
   w.during = async (p, ms, run = () => w.pass(ms)) => { const from = { ...p.n }; await run(); await settle(); return Object.fromEntries(Object.keys(p.n).map(k => [k, p.n[k] - from[k]])) }
-  w.fiveIn = async (p, ms, run) => { const got = await w.during(p, ms, run); return Object.fromEntries(FIVE.map(k => [k, got[k]])) }
+  w.pullsIn = async (p, ms, run) => { const got = await w.during(p, ms, run); return Object.fromEntries(PULLS.map(k => [k, got[k]])) }
   return w
 }
 const slowed = async (t, options) => {
@@ -117,11 +118,11 @@ const slowed = async (t, options) => {
   assert.deepEqual(w.pages.map(p => p.slow()), w.pages.map(() => true))
   return w
 }
-const once = Object.fromEntries(FIVE.map(k => [k, 1]))
-const none = Object.fromEntries(FIVE.map(k => [k, 0]))
+const once = Object.fromEntries(PULLS.map(k => [k, 1]))
+const none = Object.fromEntries(PULLS.map(k => [k, 0]))
 const NONE_LIST = { mail_ms: 10 * MIN, for_ms: 150_000, pull: false }
 
-test('#8010 連線與名單門鈴都好：名單、群組清單、啟動設定每小時 12 次，設備順序與釘選 6 次，收信照舊 6 次', async t => {
+test('#8010 連線與名單門鈴都好：名單、群組清單、啟動設定每小時 12 次，設備順序、釘選、專案 6 次，收信照舊 6 次', async t => {
   const w = await slowed(t)
   await w.pass(10 * MIN)
   const got = await w.during(w.pages[0], HOUR)
@@ -129,52 +130,52 @@ test('#8010 連線與名單門鈴都好：名單、群組清單、啟動設定�
   assert.deepEqual(w.pages[0].paces.at(-1), { ...PACE_SLOW, list_ms: LIST_SLOW_MS })
 })
 
-test('#8010 連線好、名單門鈴沒接上：五樣照原節奏，只有收信放慢', async t => {
+test('#8010 連線好、名單門鈴沒接上：六樣照原節奏，只有收信放慢', async t => {
   const w = await open(t, { bell: false })
   await w.pass(10 * MIN)
   const got = await w.during(w.pages[0], HOUR)
   assert.deepEqual(got, { ...NORMAL_HOUR, inbox: 6, reads: 0, cards: 0 })
 })
 
-test('#8010 放慢中名單門鈴斷：五樣各立刻補一次、回原節奏，收信不多抓；接回後 30 秒內再放慢，並補上斷掉那段', async t => {
+test('#8010 放慢中名單門鈴斷：六樣各立刻補一次、回原節奏，收信不多抓；接回後 30 秒內再放慢，並補上斷掉那段', async t => {
   const w = await slowed(t)
   const [p] = w.pages
   const from = p.n.inbox
-  assert.deepEqual(await w.fiveIn(p, 0, () => w.bells[0].drop(1006)), once)
+  assert.deepEqual(await w.pullsIn(p, 0, () => w.bells[0].drop(1006)), once)
   assert.deepEqual([p.n.inbox, p.paces.at(-1)], [from, NONE_LIST])
-  assert.deepEqual(await w.fiveIn(p, 10 * MIN), { list: 10, rooms: 10, launchers: 10, devices: 5, pins: 5 })
+  assert.deepEqual(await w.pullsIn(p, 10 * MIN), { list: 10, rooms: 10, launchers: 10, devices: 5, pins: 5, projects: 5 })
   p.tab.bellRetry()
   await settle()
   joinBell(w.bells.at(-1))
   assert.equal(p.slow(), false)
-  const back = await w.fiveIn(p, 0, async () => { await until(() => p.slow(), 10); for (let i = 0; i < 6 && !p.slow(); i += 1) await w.pass(5000) })
+  const back = await w.pullsIn(p, 0, async () => { await until(() => p.slow(), 10); for (let i = 0; i < 6 && !p.slow(); i += 1) await w.pass(5000) })
   assert.equal(p.slow(), true)
-  assert.ok(FIVE.every(k => back[k] >= 1), JSON.stringify(back))
+  assert.ok(PULLS.every(k => back[k] >= 1), JSON.stringify(back))
 })
 
-test('#8010 放慢中常駐連線斷：五樣各立刻補一次，收信也補一次，之後照原節奏', async t => {
+test('#8010 放慢中常駐連線斷：六樣各立刻補一次，收信也補一次，之後照原節奏', async t => {
   const w = await slowed(t)
   const [p] = w.pages
   const from = p.n.inbox
-  assert.deepEqual(await w.fiveIn(p, 0, () => w.sockets[0].drop(1006)), once)
+  assert.deepEqual(await w.pullsIn(p, 0, () => w.sockets[0].drop(1006)), once)
   assert.equal(p.n.inbox, from + 1)
-  assert.deepEqual(await w.fiveIn(p, 10 * MIN), { list: 10, rooms: 10, launchers: 10, devices: 5, pins: 5 })
+  assert.deepEqual(await w.pullsIn(p, 10 * MIN), { list: 10, rooms: 10, launchers: 10, devices: 5, pins: 5, projects: 5 })
 })
 
-test('#8010 超過 150 秒沒再收到通知：五樣自己回原節奏', async t => {
+test('#8010 超過 150 秒沒再收到通知：六樣自己回原節奏', async t => {
   const w = await open(t, { env: {}, link: false })
   const [p] = w.pages
   await w.pass(MIN)
   p.pace({ ...PACE_SLOW, list_ms: LIST_SLOW_MS })
   await settle()
-  assert.deepEqual(await w.fiveIn(p, 2 * MIN), none)
-  assert.deepEqual(await w.fiveIn(p, 20 * MIN), { list: 20, rooms: 20, launchers: 20, devices: 10, pins: 10 })
+  assert.deepEqual(await w.pullsIn(p, 2 * MIN), none)
+  assert.deepEqual(await w.pullsIn(p, 20 * MIN), { list: 20, rooms: 20, launchers: 20, devices: 10, pins: 10, projects: 10 })
 })
 
-test('#8010 登出：回原節奏，五樣都不補拉', async t => {
+test('#8010 登出：回原節奏，六樣都不補拉', async t => {
   const w = await slowed(t)
   const [p] = w.pages
-  assert.deepEqual(await w.fiveIn(p, 0, () => p.tab.signOut()), none)
+  assert.deepEqual(await w.pullsIn(p, 0, () => p.tab.signOut()), none)
   assert.equal(p.slow(), false)
 })
 
@@ -182,7 +183,7 @@ test('#8010 放慢中名單門鈴響：名單與群組清單馬上抓，不等�
   const w = await slowed(t)
   const [p] = w.pages
   await w.pass(MIN)
-  assert.deepEqual(await w.fiveIn(p, 0, () => ring(w.bells[0], 'roster')), { ...none, list: 1, rooms: 1 })
+  assert.deepEqual(await w.pullsIn(p, 0, () => ring(w.bells[0], 'roster')), { ...none, list: 1, rooms: 1 })
 })
 
 test('#8010 十分鐘內自己發過言、還有人沒讀：群組照每分鐘看；滿十分鐘就回五分鐘', async t => {
@@ -230,24 +231,24 @@ test('#8010 兩個分頁：沒拿連線的也放慢；它自己的門鈴斷掉�
   await settle()
   await w.pass(MIN)
   assert.deepEqual([lead.slow(), other.slow()], [true, false])
-  const from = other.five()
-  assert.deepEqual(await w.fiveIn(lead, 10 * MIN), { list: 2, rooms: 2, launchers: 2, devices: 1, pins: 1 })
-  assert.deepEqual(Object.fromEntries(FIVE.map(k => [k, other.n[k] - from[k]])), { list: 10, rooms: 10, launchers: 10, devices: 5, pins: 5 })
+  const from = other.pulls()
+  assert.deepEqual(await w.pullsIn(lead, 10 * MIN), { list: 2, rooms: 2, launchers: 2, devices: 1, pins: 1, projects: 1 })
+  assert.deepEqual(Object.fromEntries(PULLS.map(k => [k, other.n[k] - from[k]])), { list: 10, rooms: 10, launchers: 10, devices: 5, pins: 5, projects: 5 })
 })
 
-test('#8010 看不到三分鐘再切回來：設備順序與釘選各補一次；不到兩分鐘不補', async t => {
+test('#8010 看不到三分鐘再切回來：設備順序、釘選、專案各補一次；不到兩分鐘不補', async t => {
   const w = await slowed(t)
   const [p] = w.pages
-  const away = async ms => { p.show(false); await w.pass(ms); const from = p.five(); p.show(true); await settle(); return [p.n.devices - from.devices, p.n.pins - from.pins] }
-  assert.deepEqual(await away(3 * MIN), [1, 1])
-  assert.deepEqual(await away(MIN), [0, 0])
+  const away = async ms => { p.show(false); await w.pass(ms); const from = p.pulls(); p.show(true); await settle(); return [p.n.devices - from.devices, p.n.pins - from.pins, p.n.projects - from.projects] }
+  assert.deepEqual(await away(3 * MIN), [1, 1, 1])
+  assert.deepEqual(await away(MIN), [0, 0, 0])
 })
 
-test('#8010 通知沒帶 list_ms（現在的電腦與手機）：五樣照原節奏，恢復時也不多補', async t => {
+test('#8010 通知沒帶 list_ms（現在的電腦與手機）：六樣照原節奏，恢復時也不多補', async t => {
   const w = await open(t, { env: {}, link: false })
   const [p] = w.pages
   await w.pass(10 * MIN)
   const got = await w.during(p, HOUR, async () => { for (let i = 0; i < 60; i += 1) { p.pace(NONE_LIST); await w.pass(MIN) } })
   assert.deepEqual(got, { ...NORMAL_HOUR, inbox: 6, reads: 0, cards: 0 })
-  assert.deepEqual(await w.fiveIn(p, 0, () => p.pace({ mail_ms: null, for_ms: 0, pull: true })), none)
+  assert.deepEqual(await w.pullsIn(p, 0, () => p.pace({ mail_ms: null, for_ms: 0, pull: true })), none)
 })

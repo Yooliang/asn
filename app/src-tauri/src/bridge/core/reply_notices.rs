@@ -235,6 +235,14 @@ impl Core {
             self.answer_told_only(from, id, &text, expects).await;
             return;
         }
+        if let Some(id) = mail_id.as_deref().filter(|_| by_id.is_none() && self.cfg.respond.as_deref() == Some(from)) {
+            if replier.as_ref().and_then(|r| self.last_requester.get(r)).is_some_and(|l| l.mail_id == id) {
+                self.forward_unmatched(from, &text, expects).await;
+            } else {
+                self.log.line(&format!("reply from {from} id={id} dropped: that mail is not waiting any more"));
+            }
+            return;
+        }
         let pick = by_id
             .or_else(|| active.iter().copied().find(|&i| !self.pending[i].replied))
             .or_else(|| active.last().copied())
@@ -269,18 +277,12 @@ impl Core {
                 self.respond_done(&o.id);
                 return;
             }
-            let (mut posted, mut left) = (Ok(()), (0, String::new()));
+            let mut ok = "true";
             for (i, part) in reply_parts(&text).into_iter().enumerate() {
-                posted = self.post_room_why(&r, &part).await;
-                if posted.is_err() {
-                    left = (i, part);
+                ok = self.post_room_reply(from, &o.id, &r, (i, &part)).await;
+                if ok == "false" {
                     break;
                 }
-            }
-            let ok = posted.is_ok();
-            match &posted {
-                Ok(()) => self.corr_note(self.partner_seen(from).as_ref(), Dir::Replied, from, &format!("群組 {}", r.id), &o.id, &text, &[]),
-                Err(e) => self.tell_room_reply_failed(from, &o.id, e, (left.0, &left.1)).await,
             }
             self.log.line(&format!("room reply from {from} -> room={} #{} posted={ok}", r.id, r.seq));
             self.respond_done(&o.id);

@@ -71,7 +71,13 @@ test('設備順序同步有交進畫面', () => {
 
 test('對話釘選同步有交進畫面', () => {
   assert.match(read('pages/list/startup-prefs.mjs'), /createPinsSync\(\{[^\n]*shown: listVisible, onVisible: listScreen\.onVisibility \}\)/)
-  assert.match(read('lib/chat/pins-sync.mjs'), /createSyncLoop\(\{ schedule, clear, everyMs, paceMs, now, pull: run, shown, onVisible \}\)/)
+  assert.match(read('lib/chat/pins-sync.mjs'), /createMergeSync\(\{ \.\.\.o, kind: PINS/)
+  assert.match(read('lib/core/merge-sync.mjs'), /createSyncLoop\(\{ schedule, clear, everyMs, paceMs, now, pull: run, shown, onVisible \}\)/)
+})
+
+test('專案同步有交進畫面，與釘選同一套', () => {
+  assert.match(read('pages/list/startup-prefs.mjs'), /createProjectsSync\(\{[^\n]*shown: listVisible, onVisible: listScreen\.onVisibility \}\)/)
+  assert.match(read('lib/roster/projects-sync.mjs'), /createMergeSync\(\{ \.\.\.o, kind, api: wired/)
 })
 
 test('清單頁的畫面只在 list-screen.mjs 定義一份，launch-state 沿用同一個', () => {
