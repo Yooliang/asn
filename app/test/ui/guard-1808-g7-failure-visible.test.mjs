@@ -9,8 +9,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRoomHub } from '../../ui/lib/rooms/room-hub.mjs'
-import { ROOM_LOAD_FAIL_TEXT } from '../../ui/lib/mobile/mobile-rooms.mjs'
-import { ROOMS_NEED_LOGIN_TEXT, ROSTER_CONNECTING_TEXT, ROSTER_LOAD_FAIL_TEXT, roomsNoteText } from '../../ui/lib/account/relogin-bar.mjs'
+import { ROOM_LOAD_FAIL_TEXT, ROOMS_NEED_LOGIN_TEXT } from '../../ui/lib/mobile/mobile-rooms.mjs'
+import { ROSTER_CONNECTING_TEXT, ROSTER_LOAD_FAIL_TEXT, roomsNoteText } from '../../ui/lib/account/relogin-bar.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')

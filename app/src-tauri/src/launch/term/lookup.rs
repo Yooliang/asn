@@ -120,7 +120,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     }
 
     pub fn stop_partner(&self, id: &str) -> Result<(), String> {
-        let in_mux = self.inner.lock().unwrap().sessions.iter().any(|s| s.id == id && s.window.mux && !s.kind.is_empty());
+        let in_mux = self.inner.lock().unwrap().sessions.iter().any(|s| s.id == id && s.window.mux && super::open_wait::is_partner_window(&s.profile, &s.kind));
         if !in_mux {
             return Err("這個視窗不在共用的終端服務裡".into());
         }
