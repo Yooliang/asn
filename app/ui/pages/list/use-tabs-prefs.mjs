@@ -4,7 +4,7 @@ import { placeGroups, shownGroupDim } from '../../lib/roster/dims.mjs'
 import { withPinnedGroup } from '../../lib/roster/pinned-group.mjs'
 import { lastWords } from '../../lib/mobile/mobile.mjs'
 import { isMergedAway } from '../../lib/notice/notice.mjs'
-import { AD_MS, FIXED_TABS, firstTabKey, topOf, goAd, moreUnread, nextAd, normalizeTab, openAdWith, prevAd, railSlots } from '../../lib/roster/tabs.mjs'
+import { AD_MS, FIXED_TABS, createFirstLook, firstTabKey, topOf, goAd, moreUnread, nextAd, normalizeTab, openAdWith, prevAd, railSlots } from '../../lib/roster/tabs.mjs'
 import { panelItem } from '../../lib/settings/panels.mjs'
 import { friendMatchesQuery, normalizeSearchQuery, rosterOrder, rosterShownGroups } from '../../lib/chat/search.mjs'
 import { plain } from '../../lib/chat/text.mjs'
@@ -16,22 +16,28 @@ import { authApi, autostartApi, bridgeApi, linkApi, settingsApi, uiScaleApi } fr
 import { normalizeUiScale } from '../../lib/settings/ui-scale.mjs'
 import { ROSTER_CONNECTING_TEXT, ROSTER_LOAD_FAIL_TEXT } from '../../lib/account/relogin-bar.mjs'
 import { injectPendingGroups } from '../../lib/partner/partner.mjs'
+import { guideFor } from '../../lib/mobile/mobile-guides.mjs'
+import { shellKind } from '../../shells/current-shell.mjs'
 import { clampCompactN, clampCompactQuota } from '../../lib/settings/compact-handoff.mjs'
 import { isNoticeFriend, withoutNoticeItems } from '../../lib/notice/notice.mjs'
 import { ARCHIVE_GROUP_KEY, activeFriends, archivedFriends, withArchivedGroup } from '../../lib/partner/archive.mjs'
 import { pinnedTargets, sortPinned } from '../../lib/chat/chat-pins.mjs'
-import { reactive, ref, computed, watch } from './boot.mjs'
+import { reactive, ref, computed, nextTick, watch } from './boot.mjs'
 import {
   applyBridgeStatus, applyGuard, autostart, bridge, chatPins, closeTo, devPrefs, frame, guard, info,
   savedMe, skin, uiScale
 } from './startup-prefs.mjs'
 import {
-  activityTick, avatars, conn, core, dims, friendsAct, hidesOwnTab, hub, nodeNames, refreshRooms, roomRows, roomsPace,
+  activityTick, avatars, conn, core, dims, friendsAct, hidesOwnTab, hub, nodeKinds, nodeNames, refreshRooms, roomRows, roomsPace, rosterReady,
   setLastSyncedAvatar, ui, win
 } from './core-roster.mjs'
 import { isNarrow } from '../../lib/roster/merge.mjs'
+import { placeSubmenu } from '../../lib/roster/menu-place.mjs'
+import { winSize } from '../../lib/core/win-size.mjs'
 import { withRoomsGroup } from '../../lib/roster/narrow-chat-tab.mjs'
-import { keepOnlyView, narrowRosterPlan, onlyEmptyText, onlyViewOptions, searchEmptyText } from '../../lib/roster/narrow-phone-frame.mjs'
+import { ROSTER_EMPTY_TEXT, keepOnlyView, narrowRosterPlan, noComputerYet, onlyEmptyText, onlyViewOptions, searchEmptyText } from '../../lib/roster/narrow-phone-frame.mjs'
+import { LAUNCH_DEVICES_TEXT } from '../../lib/partner/partner-launch-ui.mjs'
+import { caps, isWeb } from '../../shells/current-shell.mjs'
 import { launchPending } from './launch-state.mjs'
 import { adI, ads, pages, railMax, selfDeviceName, shotTab } from './ads-terms.mjs'
 
@@ -52,7 +58,14 @@ export function useTabsPrefs() {
     const top = computed(() => topOf(tab.value))
     let lastDevTab = isDevice.value ? tab.value : ''
     watch(tab, t => { if (topOf(t) === 'partners' && t) lastDevTab = t })
-    const moreWrap = ref(null)
+    const moreWrap = ref(null), morePop = ref(null), morePos = reactive({ x: 0, y: 0 })
+    const toggleMore = async e => {
+      moreOpen.value = !moreOpen.value
+      await nextTick()
+      const pop = morePop.value?.getBoundingClientRect(), anchor = moreWrap.value?.getBoundingClientRect()
+      if (pop && anchor) Object.assign(morePos, placeSubmenu(anchor, { w: pop.width, h: pop.height }, winSize()))
+      if (e?.detail === 0) morePop.value?.querySelector('button').focus()
+    }
     const rail = ref(null)
     let railWatch = null
     const measureRail = () => {
@@ -69,10 +82,16 @@ export function useTabsPrefs() {
       if (typeof ResizeObserver === 'function') { railWatch = new ResizeObserver(measureRail); railWatch.observe(el) }
     }, { flush: 'post' })
     watch(tab, () => { moreOpen.value = false })
-    document.addEventListener('mousedown', e => { if (moreOpen.value && !moreWrap.value?.contains(e.target)) moreOpen.value = false }, true)
-    window.addEventListener('keydown', e => { if (e.key === 'Escape' && moreOpen.value) moreOpen.value = false })
+    document.addEventListener('mousedown', e => { if (moreOpen.value && !moreWrap.value?.contains(e.target) && !morePop.value?.contains(e.target)) moreOpen.value = false }, true)
+    window.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || !moreOpen.value) return
+      if (morePop.value?.contains(document.activeElement)) moreWrap.value?.querySelector('button').focus()
+      moreOpen.value = false
+    })
     window.addEventListener('blur', () => { moreOpen.value = false })
+    window.addEventListener('resize', () => { moreOpen.value = false })
     function goTop(key) {
+      firstLook.settle()
       if (key !== 'partners') { tab.value = key; return }
       const keys = dev.value.all.map(x => x.key)
       tab.value = keys.includes(lastDevTab) ? lastDevTab : firstTabKey(dev.value.all, hidesOwnTab())
@@ -103,6 +122,11 @@ export function useTabsPrefs() {
     const moreOn = computed(() => dev.value.more.some(d => d.key === tab.value))
     const moreUnreadN = computed(() => moreUnread(dev.value.more))
     watch(dev, d => { if (!normalizeTab(tab.value, d.all.map(x => x.key))) tab.value = firstTabKey(d.all, hidesOwnTab()) }, { immediate: true })
+    const firstLook = createFirstLook({
+      web: isWeb, tabs: () => dev.value.all, rooms: () => roomRows.value.length, loaded: () => rosterReady.value,
+      wide: () => !isNarrow({ mode: ui.mode, width: win.width }), tab: () => tab.value, open: key => { tab.value = key },
+    })
+    watch([rosterReady, dev, roomRows], firstLook.look, { immediate: true })
     const shown = computed(() => {
       if (!isDevice.value && !isNarrow({ mode: ui.mode, width: win.width })) return []
       const { flat, tabKey, groupDim } = narrowRosterPlan({ narrow: isNarrow({ mode: ui.mode, width: win.width }), skin: skin.value, tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked, tab: tab.value, only: keepOnlyView(onlyView.value, onlyOptions.value) })
@@ -124,7 +148,7 @@ export function useTabsPrefs() {
       return isDevice.value ? placedGroups() : []
     })
     const onlyLabel = computed(() => onlyOptions.value.find(o => o.value && o.value === onlyView.value)?.label ?? '')
-    const emptyText = computed(() => (normalizeSearchQuery(query.value) ? searchEmptyText(onlyLabel.value) : conn.value === 'off' ? ROSTER_LOAD_FAIL_TEXT : conn.value !== 'on' ? ROSTER_CONNECTING_TEXT : onlyLabel.value ? onlyEmptyText(onlyLabel.value) : '這一頁目前沒有視窗。'))
+    const emptyText = computed(() => (normalizeSearchQuery(query.value) ? searchEmptyText(onlyLabel.value) : conn.value === 'off' ? ROSTER_LOAD_FAIL_TEXT : conn.value !== 'on' ? ROSTER_CONNECTING_TEXT : onlyLabel.value ? onlyEmptyText(onlyLabel.value) : noComputerYet({ hosts: caps.hostAgents, rosterLoaded: rosterReady.value, nodeKinds: nodeKinds.value, nodeNames: nodeNames.value }) ? LAUNCH_DEVICES_TEXT.none : ROSTER_EMPTY_TEXT))
     const openAd = a => openAdWith(a, url => void linkApi.openUrl(url))
     const { avBusy, avMsg, say, avApi, pickAvatar, uploadPicked } = useAvatarPick(ref, v => core.setSelfAvatar(v))
     const avFile = ref(null)
@@ -132,9 +156,12 @@ export function useTabsPrefs() {
     const avMenu = ref(false)
     async function removeAvatar() {
       avBusy.value = true
-      try { say((await removeAvatarUpload(avApi)).message); setLastSyncedAvatar(''); void authApi.setLastAvatar(null).catch(() => {}) } finally { avBusy.value = false }
+      try {
+        const r = await removeAvatarUpload(avApi)
+        say(r.message)
+        if (r.ok) { setLastSyncedAvatar(''); void authApi.setLastAvatar(null).catch(() => {}) }
+      } finally { avBusy.value = false }
     }
-    // 設定頁改「視窗外框」：Rust 端立刻改所有視窗的外框並通知各視窗的頁面換樣式
     const setFrame = async v => {
       frame.value = normalizeFrame(v)
       try { await settingsApi.setFrame(frame.value === 'native') } catch (e) { say(plainMessage(e)) }
@@ -176,5 +203,6 @@ export function useTabsPrefs() {
     const setBridgeUnaddressed = name => runBridge(() => bridgeApi.setUnaddressedTo(String(name ?? '')))
     const takeoverBridge = () => runBridge(() => bridgeApi.takeover())
     const panelGuide = computed(() => panelItem('guide', ui.panel.guide))
-  return { tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, rail, goTop, chatQuery, chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, emptyText, openAd, avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setUiScale, setCloseTo, setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact, setBridgeTermServer, retryBridgeTermFetch, setBridgePermPhone, setBridgeMobileView, setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide }
+    const panelGuideNote = computed(() => guideFor(ui.panel.guide, shellKind)?.note ?? '')
+  return { tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, morePop, morePos, toggleMore, rail, goTop, chatQuery, chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, emptyText, openAd, avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setUiScale, setCloseTo, setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact, setBridgeTermServer, retryBridgeTermFetch, setBridgePermPhone, setBridgeMobileView, setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide, panelGuideNote }
 }

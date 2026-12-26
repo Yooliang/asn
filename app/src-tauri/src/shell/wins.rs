@@ -311,9 +311,9 @@ pub async fn open_panel(app: AppHandle, frame: State<'_, Frame>, kind: String, t
         .decorations(frame.0.load(Ordering::Relaxed))
         .disable_drag_drop_handler()
         .additional_browser_args(BROWSER_ARGS);
-    // 指引錯開在左、設定在右，同時開著也不會疊在一起
     b = if kind == "guide" { b.position(140.0, 100.0) } else { b.position(200.0, 130.0) };
-    b.build().map_err(|e| e.to_string())?;
+    let win = b.build().map_err(|e| e.to_string())?;
+    fit_screen::place_on_screen(&win, (w, h), false);
     Ok(())
 }
 
@@ -407,19 +407,38 @@ pub fn main_layout(app: AppHandle, scale: State<'_, ui_scale_cmds::UiScale>, mer
     let (mw, mh) = main_min(merged, scale.0.load(Ordering::Relaxed));
     let (w, h) = (w.clamp(mw, 8000.0), h.clamp(mh, 8000.0));
     let _ = win.set_min_size(Some(LogicalSize::new(mw, mh)));
-    let _ = win.set_size(LogicalSize::new(w, h));
-    if recenter {
-        let _ = win.center();
+    fit_screen::place_on_screen(&win, (w, h), recenter);
+}
+
+#[derive(Default)]
+pub struct Shaking(Mutex<HashSet<String>>);
+
+impl Shaking {
+    pub fn begin(&self, label: &str) -> bool {
+        self.0.lock().unwrap().insert(label.to_string())
+    }
+    pub fn end(&self, label: &str) {
+        self.0.lock().unwrap().remove(label);
     }
 }
 
-/// 震動：把該好友的對話視窗（整合模式＝主視窗）左右上下抖約 0.55 秒，再放回原位
+static SHAKING: std::sync::LazyLock<Shaking> = std::sync::LazyLock::new(Shaking::default);
+
+pub fn movable(minimized: bool, maximized: bool, fullscreen: bool) -> bool {
+    !(minimized || maximized || fullscreen)
+}
+
 #[tauri::command]
 pub fn shake(app: AppHandle, id: String, main: Option<bool>) {
     let label = if main == Some(true) { "list".to_string() } else { chat_label(&id) };
     let Some(w) = app.get_webview_window(&label) else { return };
-    let Ok(origin) = w.outer_position() else { return };
-    let _ = w.unminimize();
+    if !movable(w.is_minimized().unwrap_or(true), w.is_maximized().unwrap_or(true), w.is_fullscreen().unwrap_or(true)) {
+        return;
+    }
+    if !SHAKING.begin(&label) {
+        return;
+    }
+    let Ok(origin) = w.outer_position() else { return SHAKING.end(&label) };
     std::thread::spawn(move || {
         let offs: [(i32, i32); 10] = [(-9, 4), (8, -5), (-7, -3), (7, 5), (-6, 2), (5, -4), (-4, 3), (3, -2), (-2, 1), (0, 0)];
         for (dx, dy) in offs {
@@ -427,6 +446,7 @@ pub fn shake(app: AppHandle, id: String, main: Option<bool>) {
             std::thread::sleep(Duration::from_millis(55));
         }
         let _ = w.set_position(origin);
+        SHAKING.end(&label);
     });
 }
 
@@ -749,6 +769,9 @@ fn which_scrot() -> Option<String> {
         None
     })
 }
+
+#[path = "wins/fit_screen.rs"]
+mod fit_screen;
 
 #[path = "wins/fixed.rs"]
 mod fixed_size;

@@ -1,12 +1,11 @@
-// ASN pi 擴充：第一期 asn_send 寄信工具＋bash 守門（lib.mjs）；第二期視窗登記＋收信（inbox.mjs）。
 import { execFile } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
-import { ASN_NAME_ENTRY, ackEntry, asnNameFrom, formatInjection, nextEntries, pruneDone, removeWindow, resolveWindowName, usageTotalsOf, validSessionId, windowRecord, writeWindow } from './inbox.mjs'
+import { ASN_NAME_ENTRY, ackEntry, asnNameFrom, formatInjection, nextEntries, pruneDone, removeWindow, resolveWindowName, turnError, usageTotalsOf, validSessionId, windowRecord, writeWindow } from './inbox.mjs'
 import { nextRequests, pickModel, pruneControl, writeResult } from './control.mjs'
 import { buildSendArgv, guardAsnSendInput, guardBash, resolveConfig, runSend } from './lib.mjs'
 
@@ -21,6 +20,15 @@ function loadFileConfig(): Record<string, string> {
     return JSON.parse(readFileSync(p, 'utf8'))
   } catch {
     return {}
+  }
+}
+
+function notedCli() {
+  try {
+    const { path } = JSON.parse(readFileSync(join(homedir(), '.asn', 'cli.json'), 'utf8'))
+    return typeof path === 'string' && isAbsolute(path) && existsSync(path) ? path : ''
+  } catch {
+    return ''
   }
 }
 
@@ -62,7 +70,7 @@ export default function (pi: ExtensionAPI) {
       const fail = (text: string) => ({ content: [{ type: 'text' as const, text }], details: {}, isError: true })
       const why = guardAsnSendInput(params)
       if (why) return fail(why)
-      const built = buildSendArgv(params, resolveConfig(process.env, loadFileConfig()))
+      const built = buildSendArgv(params, resolveConfig(process.env, loadFileConfig(), process.platform, notedCli(), existsSync))
       if ('error' in built) return fail(`asn_send 失敗：${built.error}`)
       const r = await runSend(built.argv, execFile, { signal })
       if (!r.ok) return fail(r.text)
@@ -96,6 +104,9 @@ function registerInbox(pi: ExtensionAPI) {
   const seen = new Set<string>()
   const announced = new Set<string>()
   const seenControl = new Set<string>()
+  let mail = ''
+  let error = ''
+  let failedMails: { mail: string; error: string }[] = []
   let controlBusy = false
   let asnName: { name: string; sessionWins: boolean } | null = null
 
@@ -121,7 +132,7 @@ function registerInbox(pi: ExtensionAPI) {
     beat = () => {
       try {
         const name = resolveWindowName({ env: process.env, sessionName: pi.getSessionName(), cwd: ctx.cwd, asn: asnName })
-        writeWindow(windowsDir, windowRecord({ sessionId: id, name, pid: process.pid, cwd: ctx.cwd, state, model: ctx.model?.id, provider: ctx.model?.provider, context: contextOf(ctx), totals: totalsOf(ctx), at: Date.now() }))
+        writeWindow(windowsDir, windowRecord({ sessionId: id, name, pid: process.pid, cwd: ctx.cwd, state, model: ctx.model?.id, provider: ctx.model?.provider, context: contextOf(ctx), totals: totalsOf(ctx), error, failedMails, at: Date.now() }))
       } catch {}
     }
     const poll = () => {
@@ -136,6 +147,7 @@ function registerInbox(pi: ExtensionAPI) {
             { customType: 'asn-mail', content: formatInjection(e), display: true, details: { id: e.id } },
             { triggerTurn: true },
           )
+          mail = e.id
           ackEntry(inboxDir, id, e.id)
           if (!announced.has(e.id)) note(`ASN 來信 ${e.id.slice(0, 8)}`)
         }
@@ -196,10 +208,16 @@ function registerInbox(pi: ExtensionAPI) {
 
   pi.on('agent_start', async () => {
     state = 'busy'
+    error = ''
     beat()
+  })
+  pi.on('agent_end', async (event) => {
+    error = turnError(event.messages)
   })
   pi.on('agent_settled', async () => {
     state = 'idle'
+    if (error && mail) failedMails = [...failedMails, { mail, error }].slice(-10)
+    mail = ''
     beat()
   })
   pi.on('session_shutdown', async () => stop())

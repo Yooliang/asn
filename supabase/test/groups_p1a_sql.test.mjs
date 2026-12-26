@@ -208,14 +208,11 @@ test('實跑：邀請——一人使用、24 小時、用掉／過期／撤銷�
   assert.equal((await rpc(db, 'asn_relay_group_invite_revoke', { p_user: U2, p_node: Q2, p_id: c.r.id })).error, 'not_found')
   assert.deepEqual(await rpc(db, 'asn_relay_group_invite_revoke', { p_user: U1, p_node: P1, p_id: c.r.id }), { ok: true })
   assert.equal((await accept(db, c.h)).error, 'invite_revoked')
-  // 碼錯誤：每人每小時 20 次
   for (let i = 0; i < 20; i++) assert.equal((await accept(db, sha('nope' + i), U3, R3)).error, 'invalid_invite')
   assert.equal((await accept(db, sha('nope-x'), U3, R3)).error, 'rate_limited')
-  // 產生邀請：每人每小時 10 組
   const db2 = await boot(); await seedConversation(db2, 2)
   for (let i = 0; i < 10; i++) assert.ok((await invite(db2, {})).r.id)
-  assert.equal((await invite(db2, {})).r.error, 'rate_limited')
-  // 不是自己的節點／不是自己的對話來源
+  assert.equal((await invite(db2, {})).r.error, 'invite_too_many')
   assert.equal((await invite(db2, { by: U2, node: P1 })).r.error, 'forbidden')
 })
 
@@ -567,7 +564,7 @@ test('還原驗證：拿掉一次性 → 同一個邀請能被第二個人接受
     const a = `if i.used_at is not null then return jsonb_build_object('error', 'invite_used'); end if;\n  if i.expires_at <= now() then return jsonb_build_object('error', 'invite_expired'); end if;\n  if i.created_by_user = p_user`
     assert.ok(s.includes(a)); return s.replace(a, `if i.expires_at <= now() then return jsonb_build_object('error', 'invite_expired'); end if;\n  if i.created_by_user = p_user`)
   }
-  const db = await boot({ mutate: { [M_ACTIONS]: cut, '20261208235500_group_cap_all_paths.sql': cut, '20261221920000_invite_perm.sql': cut, '20261221940000_invite_rejoin.sql': cut, '20261222100000_invite_cards.sql': cut } })
+  const db = await boot({ mutate: { [M_ACTIONS]: cut, '20261208235500_group_cap_all_paths.sql': cut, '20261221920000_invite_perm.sql': cut, '20261221940000_invite_rejoin.sql': cut, '20261222100000_invite_cards.sql': cut, '20261225090000_invite_limit_words.sql': cut } })
   await seedConversation(db, 4)
   const inv = await invite(db, {})
   assert.ok((await accept(db, inv.h)).room_id)
