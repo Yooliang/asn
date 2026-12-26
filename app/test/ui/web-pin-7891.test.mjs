@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { WEB_USED_KEY, createIdleWatch } from '../../ui/lib/web/web-idle-watch.mjs'
-import { LOCK_NOTICE, LOCK_WAIT_MS, SIGNED_OUT_NOTICE, WEB_FULL_NOTICE, createWebLogin } from '../../ui/lib/web/web-login.mjs'
+import { LAPSED_NOTICE, LOCK_NOTICE, LOCK_WAIT_MS, SIGNED_OUT_NOTICE, WEB_FULL_NOTICE, createWebLogin } from '../../ui/lib/web/web-login.mjs'
 import { createCredentialStore, CREDENTIAL_KEY } from '../../ui/lib/account/browser-credential.mjs'
 import { createWebSession } from '../../ui/lib/web/web-session.mjs'
 import { createBackend, SUSPENDED_TEXT } from '../../ui/lib/web/web-backend.mjs'
@@ -242,3 +242,34 @@ for (const [what, flag, said] of [['登入第 11 個瀏覽器', 'full', WEB_FULL
     assert.equal(gate.reloads, 1); assert.equal((await gate.again({ sess: gate.sess })).login.status().reason, said)
   })
 }
+
+test('#8294 停在 PIN 的時候登入到期：重新整理、再重新整理、另一個分頁都說到期的原因，不說很久沒人使用', async () => {
+  const DAY = 24 * HOUR
+  for (const [used, away, why] of [[13, DAY, LAPSED_NOTICE.login_max], [1, 8 * DAY, LAPSED_NOTICE.idle_max]]) {
+    const srv = server({ pin: '482913' }); srv.open.add('a.b.c')
+    const w = tab(srv); await w.boot()
+    for (let d = 0; d < used; d++) { w.clock.t += DAY; w.idle.begin(); await w.login.prepare('whoami') }
+    await w.pass(5 * HOUR)
+    const gate = await w.again(), typed = await w.again()
+    assert.equal(gate.login.status().pin.kind, 'enter')
+    const oldValue = w.storage.getItem(CREDENTIAL_KEY)
+    w.clock.t += away
+    for (let i = 0; i < 2; i++) {
+      const s = (await w.again({ sess: w.sess })).login.status()
+      assert.deepEqual([s.signed_in, s.reason, s.pin], [false, why, undefined])
+    }
+    gate.login.storageChanged({ key: CREDENTIAL_KEY, newValue: null, oldValue })
+    assert.equal(gate.reloads, 1); assert.equal((await w.again({ sess: gate.sess })).login.status().reason, why)
+    w.storage.setItem(CREDENTIAL_KEY, oldValue)
+    await typed.login.openPin('482913'); assert.equal((await w.again({ sess: typed.sess })).login.status().reason, why)
+  }
+})
+
+test('#8294 停在 PIN 的時候別的分頁按登出：照舊，不說到期', async () => {
+  const srv = server({ pin: '482913' }); srv.open.add('a.b.c')
+  const w = tab(srv); await w.boot(); await w.pass(4 * HOUR)
+  const gate = await w.again(), oldValue = w.storage.getItem(CREDENTIAL_KEY)
+  w.storage.removeItem(CREDENTIAL_KEY)
+  gate.login.storageChanged({ key: CREDENTIAL_KEY, newValue: null, oldValue })
+  assert.equal(gate.reloads, 1); assert.equal((await w.again()).login.status().reason, LOCK_NOTICE)
+})
