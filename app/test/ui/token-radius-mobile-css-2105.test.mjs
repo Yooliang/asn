@@ -183,7 +183,7 @@ test('#2105 載入 mobile.css 的頁面都有以啟用中的 link 載入定義 t
     .filter(f => /\.html?$/i.test(String(f)))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => sheetLoaded(`pages/${f}`, read(`ui/pages/${f}`), 'themes/base/mobile.css')).sort()
-  assert.deepEqual(loading, ['list/list.html', 'panel/panel.html'], '載入 mobile.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
+  assert.deepEqual(loading, ['liff/liff.html', 'list/list.html', 'panel/panel.html'], '載入 mobile.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
   for (const f of loading) {
     assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--radius-1) 卻沒以 link href 載入 kit.css`)
     assert.ok(sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'themes/base/kit.css'), `${f} 的 kit.css 連結要是啟用中的 stylesheet（rel 含 stylesheet 且非 alternate、無 disabled、media 缺省或 all／screen、href 解析後恰為 themes/base/kit.css）`)

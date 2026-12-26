@@ -153,9 +153,9 @@ test('真的檔：主線失敗通知監看的每個名稱，都對得上某支 w
 const linuxBuildWf = () => loadWorkflow(read('.github/workflows/asn-linux-build.yml'), 'asn-linux-build.yml').wf
 const scopeRun = () => scopeStepRun(linuxBuildWf().jobs.scope)
 const runScope = (event, files, fail = false, checkedOut = true) => runScopeStep(linuxBuildWf().jobs.scope, event, files, fail, checkedOut)
-const ALL = { windows: 'true', android: 'true', smoke: 'true', sql: 'true', core: 'true' }
-const NONE = { windows: 'false', android: 'false', smoke: 'false', sql: 'true', core: 'true' }
-const OFF = { windows: 'false', android: 'false', smoke: 'false', sql: 'false', core: 'false' }
+const ALL = { windows: 'true', android: 'true', smoke: 'true', sql: 'true', core: 'true', rust: 'true' }
+const NONE = { windows: 'false', android: 'false', smoke: 'false', sql: 'true', core: 'true', rust: 'true' }
+const OFF = { windows: 'false', android: 'false', smoke: 'false', sql: 'false', core: 'false', rust: 'false' }
 const SCOPE_TABLE = [
   ['push main', 'push', ['docs/x.md'], ALL],
   ['gh 失敗', 'pull_request', ['app/ui/x.mjs'], ALL, true],
@@ -173,12 +173,12 @@ const SCOPE_TABLE = [
   ['SQL 測試讀 device_relay.rs', 'pull_request', ['app/src-tauri/src/device/device_relay.rs'], { ...NONE, windows: 'true', sql: 'true' }],
   ['SQL 測試讀 inbox_mode.rs', 'pull_request', ['app/src-tauri/src/inbox_mode.rs'], { ...NONE, windows: 'true', sql: 'true' }],
   ['同名不同路徑不誤判', 'pull_request', ['app/src-tauri/src/bridge/link.rs', 'app/src-tauri/src/x/inbox_mode.rs'], { ...NONE, windows: 'true', sql: 'false' }],
-  ['只改畫面頁面：sql 不跑（#3437）', 'pull_request', ['app/ui/pages/x.mjs'], { ...NONE, smoke: 'true', sql: 'false' }],
-  ['只改畫面共用層：sql 照跑（SQL 測試會匯入，#3437）', 'pull_request', ['app/ui/lib/x.mjs'], { ...NONE, smoke: 'true', sql: 'true' }],
-  ['只改通知種類登記表：sql 照跑、其餘不跑（SQL 測試會讀，#3437）', 'pull_request', ['docs/通知種類.md'], { ...OFF, sql: 'true' }],
+  ['只改畫面頁面：sql 不跑（#3437）', 'pull_request', ['app/ui/pages/x.mjs'], { ...NONE, rust: 'false', smoke: 'true', sql: 'false' }],
+  ['只改畫面共用層：sql 照跑（SQL 測試會匯入，#3437）', 'pull_request', ['app/ui/lib/x.mjs'], { ...NONE, rust: 'false', smoke: 'true', sql: 'true' }],
+  ['只改通知種類登記表：sql 與 rust 照跑、其餘不跑（SQL 測試與 Rust 測試都會讀，#3437）', 'pull_request', ['docs/通知種類.md'], NONE],
   ['只改用量供應商文件：sql 照跑、其餘不跑（SQL 測試會讀，core 覆寫不准蓋掉，#3437）', 'pull_request', ['docs/design/USAGE-VENDORS.md'], { ...OFF, sql: 'true' }],
   ['只改後台函式共用檔：sql 照跑、其餘不跑（SQL 測試會匯入，core 覆寫不准蓋掉，#3437）', 'pull_request', ['supabase/functions/_shared/partners.ts'], { ...OFF, sql: 'true' }],
-  ['只改冒煙測試資料', 'pull_request', ['app/test/smoke/x.mjs'], { ...NONE, smoke: 'true', sql: 'false' }],
+  ['只改冒煙測試資料', 'pull_request', ['app/test/smoke/x.mjs'], { ...NONE, rust: 'false', smoke: 'true', sql: 'false' }],
   ['只改截圖工具：這支不管的資料夾，整支都不跑', 'pull_request', ['relay/asn/scripts/smoke-ui.mjs'], OFF],
   ['已不存在的 relay/asn/scripts 跟核心檔一起改：不觸發冒煙（#4888 死樣式）', 'pull_request', ['app/test/ui/x.test.mjs', 'relay/asn/scripts/smoke/x.mjs', 'relay/asn/scripts/ui-shots/x.mjs', 'relay/asn/scripts/settings-effects/x.mjs'], { ...NONE, sql: 'true' }],
   ['只改官網：這支不管的資料夾，整支都不跑', 'pull_request', ['site_official/public/index.html'], OFF],
@@ -190,8 +190,8 @@ const SCOPE_TABLE = [
   ['app/package-lock.json', 'pull_request', ['app/package-lock.json'], { ...NONE, smoke: 'true', sql: 'false' }],
   ['build/ 底下', 'pull_request', ['build/x.mjs'], { ...NONE, windows: 'true', smoke: 'true', sql: 'false' }],
   ['ci/retry-external.sh', 'pull_request', ['ci/retry-external.sh'], { ...NONE, windows: 'true' }],
-  ['只改測試：sql 不跑（#3437）', 'pull_request', ['app/test/ui/x.test.mjs'], { ...NONE, sql: 'false' }],
-  ['搬出 app/ui（舊檔名也算）', 'pull_request', ['docs/moved.md', 'app/ui/pages/old.mjs'], { ...NONE, smoke: 'true', sql: 'false' }],
+  ['只改測試：sql 不跑（#3437）', 'pull_request', ['app/test/ui/x.test.mjs'], { ...NONE, rust: 'false', sql: 'false' }],
+  ['搬出 app/ui（舊檔名也算）', 'pull_request', ['docs/moved.md', 'app/ui/pages/old.mjs'], { ...NONE, rust: 'false', smoke: 'true', sql: 'false' }],
   ['本檔', 'pull_request', ['.github/workflows/asn-linux-build.yml'], ALL],
   ['shared 底下其他資料檔：不跑冒煙', 'pull_request', ['shared/test-vectors/a.json'], NONE],
   ['長得像但不是（app/uix、builder/）', 'pull_request', ['app/uix/a.js', 'builder/a'], NONE],
@@ -199,7 +199,7 @@ const SCOPE_TABLE = [
   ['畫面檔名帶引號與命令替換', 'pull_request', ['app/ui/$(touch PWNED3)".js'], { ...NONE, smoke: 'true' }],
   ['檔名帶引號與命令替換只當字串', 'pull_request', ['docs/$(touch PWNED).md', 'docs/"; touch PWNED2; echo ".md'], OFF],
 ]
-test('scope：「檔名清單 → core／windows／android／smoke／sql」的表（假 gh 實跑那段 shell；樣式寫漏或改壞會紅）', { skip: BASH ? false : '找不到 bash（Windows 需要 Git Bash）' }, () => {
+test('scope：「檔名清單 → core／rust／windows／android／smoke／sql」的表（假 gh 實跑那段 shell；樣式寫漏或改壞會紅）', { skip: BASH ? false : '找不到 bash（Windows 需要 Git Bash）' }, () => {
   assert.match(scopeRun(), /previous_filename/, '列檔要同時取改名前的舊檔名')
   for (const [label, event, files, want, fail] of SCOPE_TABLE) {
     const { got, extra } = runScope(event, files, fail)
@@ -256,6 +256,19 @@ test('#3893 linux-build-gate：成功或略過才算過，失敗、取消、scop
     const r = runGate(needsOf(results))
     assert.equal(r.code, code, label)
     if (says) assert.match(r.text, says, label)
+  }
+  const job = linuxBuild().jobs['linux-build-gate']
+  const scoped = JSON.parse(stepsOf(job)[0].env.SCOPED)
+  assert.deepEqual(Object.keys(scoped).sort(), job.needs.filter(n => n !== 'scope').sort(), '每個要等的工作都要登記看哪個範圍')
+  for (const [jobId, out] of Object.entries(scoped)) {
+    assert.ok(String(linuxBuild().jobs[jobId].if).includes(`needs.scope.outputs.${out} == 'true'`), `${jobId} 登記的範圍跟它自己的 if 不一致`)
+    const needs = on => JSON.stringify({ scope: { result: 'success', outputs: { [out]: on } }, [jobId]: { result: 'skipped', outputs: {} } })
+    const pack = { HEAD_REF: 'pack/auto-1' }
+    assert.equal(runGateStep(job, needs('false'), pack).code, 0, `${jobId} 不在範圍`)
+    const r = runGateStep(job, needs('true'), pack)
+    assert.equal(r.code, 1, `${jobId} 該跑卻被略過要紅`)
+    assert.ok(r.text.includes(`${jobId}：該跑卻被略過`), r.text)
+    assert.equal(runGateStep(job, needs('true'), { HEAD_REF: 'fix/pack/x' }).code, jobId === 'rust-test' ? 0 : 1, `${jobId} 單張 PR`)
   }
   for (const bad of ['', '不是 json']) {
     const r = runGate(bad)

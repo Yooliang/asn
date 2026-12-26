@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { scanFont } from '../helpers/token-font-scan-2105.mjs'
 import { scanRadius } from '../helpers/token-radius-scan-2105.mjs'
 import { maskCommentsAndStrings, scan } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
-import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
@@ -101,7 +101,7 @@ const EXPECTED = {
   jsComputedAccess: 0,
   jsImports: [
     "import { dragRect, physicalToCss, selectionToPhysical, sizeLabelPos, validSelection } from '../../lib/photo/shot.mjs'",
-    "import { shotOverlayApi as api } from '../../lib/core/tauri.mjs'",
+    "import { holdPageOnReloadKeys, shotOverlayApi as api } from '../../lib/core/tauri.mjs'",
     "import { installUiLog } from '../../lib/core/ui-log.mjs'",
     "import { winSize as view } from '../../lib/core/win-size.mjs'",
   ],
@@ -205,20 +205,10 @@ const EXACT_IMPORTS = [
   "import { scanFont } from '../helpers/token-font-scan-2105.mjs'",
   "import { scanRadius } from '../helpers/token-radius-scan-2105.mjs'",
   "import { maskCommentsAndStrings, scan } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'",
-  "import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'",
+  "import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'",
 ]
-const BANNED_NAMES = ['scanFont', 'scanRadius', 'maskCommentsAndStrings', 'scan', 'boundNames', 'lexJs', 'measure', 'styleBlocks', 'EXPECTED']
-const importViolations = source => {
-  const { masked, tokens } = lexJs(source)
-  const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
-  const skeleton = line => line.replace(/'[^']*'/, m => "'" + ' '.repeat(m.length - 2) + "'")
-  const exactLines = new Set()
-  maskedLines.forEach((line, idx) => { if (EXACT_IMPORTS.some(exact => skeleton(exact) === line && sourceLines[idx] === exact)) exactLines.add(idx) })
-  const violations = EXACT_IMPORTS.filter(exact => !maskedLines.some((line, idx) => skeleton(exact) === line && sourceLines[idx] === exact)).map(exact => 'missing exact import: ' + exact)
-  const bound = boundNames(tokens.filter(token => !exactLines.has(token.line)))
-  for (const name of BANNED_NAMES) if (bound.has(name)) violations.push('local redefinition: ' + name)
-  return violations
-}
+const BANNED_NAMES = ['scanFont', 'scanRadius', 'maskCommentsAndStrings', 'scan', 'boundNames', 'lexJs', 'measure', 'styleBlocks', 'EXPECTED', 'makeImportViolations']
+const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 
 test('#2105 shot 守門掃描器只有一份：匯入行完整釘住且不准本地遮蔽，假匯入藏在註釋／字串也不算', () => {
   const self = read('test/ui/token-inline-shot-2105.test.mjs')

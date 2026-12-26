@@ -1,7 +1,7 @@
 import { placeMenu, placeSubmenu, submenuNext } from '../roster/menu-place.mjs'
 import { AsnButton } from '../core/ui-kit.mjs'
 import { winSize } from '../core/win-size.mjs'
-import { mentionOptions } from './mention.mjs'
+import { hasMention, mentionOptions } from './mention.mjs'
 import { initial, plain } from './text.mjs'
 
 export const MSG_MENU_TEXT = Object.freeze({
@@ -17,14 +17,14 @@ const ICON = Object.freeze({
   share: '<path d="M12 15V3M8 7l4-4 4 4M5 12v9h14v-9"/>',
 })
 
-export function msgMenuItems({ room = false, targets = [], canShare = false } = {}) {
-  const keys = ['reply', ...(room && targets.length ? ['mention'] : []), 'copy', 'select', 'share']
+export function msgMenuItems({ room = false, targets = [], canShare = false, words = true } = {}) {
+  const keys = ['reply', ...(room && targets.length ? ['mention'] : []), ...(words ? ['copy', 'select', 'share'] : [])]
   return keys.map(key => ({ key, label: MSG_MENU_TEXT[key], icon: ICON[key], more: key === 'mention', why: key === 'share' && !canShare ? MSG_MENU_TEXT.noShare : '' }))
 }
 
-export function draftWithMention(draft, label) {
+export function draftWithMention(draft, label, targets = []) {
   const text = String(draft ?? '')
-  return text.includes(`@${label}`) ? text : `@${label} ${text}`
+  return hasMention(text, label, targets.map(t => t.label)) ? text : `@${label} ${text}`
 }
 
 export function liftLayout({ rect, menu, view, mine = false, gap = 8, edge = 8 }) {
@@ -36,6 +36,17 @@ export function liftLayout({ rect, menu, view, mine = false, gap = 8, edge = 8 }
     bubble: { left: across(rect.left, width), top, width, maxHeight: height },
     menu: { left: across(mine ? rect.left + rect.width - menu.w : rect.left, menu.w), top: Math.max(edge, Math.min(top + height + gap, view.h - edge - menu.h)) },
   }
+}
+
+const bare = v => String(v).replace(/\s+/g, '')
+
+export function selectedIn(el, win = globalThis.window) {
+  const s = win?.getSelection?.()
+  if (!s || s.isCollapsed || !s.rangeCount) return ''
+  const all = s.getRangeAt(0), own = all.cloneRange()
+  if (!el.contains(all.startContainer)) own.setStart(el, 0)
+  if (!el.contains(all.endContainer)) own.setEnd(el, el.childNodes.length)
+  return own.toString() === all.toString() || bare(own) === bare(s) ? String(s).replace(/\n+$/, '') : ''
 }
 
 export const selectAll = (el, win = globalThis.window) => { if (el) win?.getSelection?.()?.selectAllChildren(el) }
@@ -65,7 +76,7 @@ export const MsgMenu = {
   name: 'MsgMenu',
   components: { AsnButton, MsgMembers },
   props: { state: { type: Object, required: true }, items: { type: Array, required: true }, targets: { type: Array, default: () => [] } },
-  emits: ['pick', 'tag', 'close'],
+  emits: ['pick', 'tag', 'close', 'body'],
   setup(props, { emit }) {
     const { ref, reactive, watch, nextTick, onMounted, onBeforeUnmount } = globalThis.Vue
     const panelEl = ref(null), subEl = ref(null), bubbleEl = ref(null)
@@ -141,7 +152,7 @@ export const MsgMenu = {
     <div class="msg msg-lift-ctx" :class="[state.align, { mine: state.mine, 'l-cont': state.cont }]">
       <div class="m-main msg-lift-ctx">
         <div class="msg-lift-ctx" :class="{ 'l-line': state.line }">
-          <div ref="bubbleEl" class="m-body md-on msg-lift" :class="[state.tone, { 'asn-selectable': state.selecting }]" :style="pos.bubble" v-html="state.html" @contextmenu.stop></div>
+          <div ref="bubbleEl" class="m-body md-on msg-lift" :class="[state.tone, { 'asn-selectable': state.selecting }]" :style="pos.bubble" v-html="state.html" @click="$emit('body', $event)" @contextmenu.stop></div>
         </div>
       </div>
     </div>

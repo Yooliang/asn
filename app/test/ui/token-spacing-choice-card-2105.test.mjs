@@ -54,14 +54,14 @@ test('#2105 token 前提：kit.css 的間距變數值與畫面規範第五節一
   assert.deepEqual(spDefinitions('.x{' + decodeRefs('--sp&#45;2:9px') + '}'), [{ token: '--sp-2', value: '9px' }], 'style 屬性 entity 編碼的重定義要被抓到'); assert.deepEqual([...'<div style=--sp-2:9px><div style = --sp&#45;2:9px>'.matchAll(/(?<![\w-])style\s*=\s*"([^"]*)"|\bstyle\s*=\s*'([^']*)'|\bstyle\s*=\s*([^\s>]+)/gi)].flatMap(m => spDefinitions('.x{' + decodeRefs(m[1] ?? m[2] ?? m[3]) + '}')), [{ token: '--sp-2', value: '9px' }, { token: '--sp-2', value: '9px' }], '無引號 style 屬性（含 entity 形）的重定義要被抓到'); assert.deepEqual([...'<div data-style="--sp-2:9px"><div style="--sp-2&colon;9px">'.matchAll(/(?<![\w-])style\s*=\s*"([^"]*)"|(?<![\w-])style\s*=\s*'([^']*)'|(?<![\w-])style\s*=\s*([^\s>]+)/gi)].flatMap(m => spDefinitions('.x{' + decodeRefs(m[1] ?? m[2] ?? m[3]) + '}')), [{ token: '--sp-2', value: '9px' }], 'data-style 不誤殺、&colon; entity 形要被抓到')
 })
 
-test('#2105 choice-card 間距：宣告數恰釘 5 條、等於 token 值的寫死 px 歸零、token 用處恰 1 處、剩餘寫死 px 恰四處 6px，新增或換值要在同一張 PR 更新守門', () => {
+test('#2105 choice-card 間距：宣告數恰釘 5 條、等於 token 值的寫死 px 歸零、token 用處恰 5 處、剩餘寫死 px 恰零處，新增或換值要在同一張 PR 更新守門', () => {
   const found = scan(read('ui/parts/choice-card.css'))
   assert.equal(found.decls.length, 5, `choice-card.css 間距宣告應恰為實測 5 條，掃到 ${found.decls.length} 條，新增宣告（scroll 間距、非 px 單位都算）要在同一張 PR 更新這支守門`); assert.deepEqual(found.exact, [], 'padding／margin／gap 裡 4／8／12／16／24px 要改 var(--sp-1)～var(--sp-5)（畫面規範第五節）')
-  assert.deepEqual(found.decls, [{ prop: 'gap', value: '6px' }, { prop: 'padding', value: '6px var(--sp-2)' }, { prop: 'gap', value: '6px' }, { prop: 'margin-left', value: 'auto' }, { prop: 'padding-left', value: '6px' }], 'choice-card.css 間距宣告應恰為實測五條，換值或新增都要在同一張 PR 更新這支守門')
-  assert.match(topLevelOnly(maskCommentsAndStrings(read('ui/parts/choice-card.css'))), /(?:^|[}\n])\.asn-choice\{[^}]*padding:6px var\(--sp-2\);/, 'choice-card.css 的 token 用處應恰在頂層 .asn-choice 規則的 padding 裡')
+  assert.deepEqual(found.decls, [{ prop: 'gap', value: 'var(--sp-2)' }, { prop: 'padding', value: 'var(--sp-2) var(--sp-3)' }, { prop: 'gap', value: 'var(--sp-1)' }, { prop: 'margin-left', value: 'auto' }, { prop: 'padding-left', value: 'var(--sp-2)' }], 'choice-card.css 間距宣告應恰為實測五條，換值或新增都要在同一張 PR 更新這支守門')
+  assert.match(topLevelOnly(maskCommentsAndStrings(read('ui/parts/choice-card.css'))), /(?:^|[}\n])\.asn-choice\{[^}]*padding:var\(--sp-2\) var\(--sp-3\);/, 'choice-card.css 的 token 用處應恰在頂層 .asn-choice 規則的 padding 裡')
   assert.match(topLevelOnly(maskCommentsAndStrings('.a{content:"/*"}.asn-choice{padding:6px var(--sp-2);}.b{content:"*/"}')), /(?:^|[}\n])\.asn-choice\{[^}]*padding:6px var\(--sp-2\);/, '字串裡的 /* 與 */ 不算註解，不准把中間的頂層規則剝掉')
-  assert.doesNotMatch(topLevelOnly('@media print{.x{}.asn-choice{padding:6px var(--sp-2);}}'), /(?:^|[}\n])\.asn-choice\{[^}]*padding:6px var\(--sp-2\);/, '@media 包裹的規則不算頂層選擇器命中'); assert.equal(found.tokenUses, 1, `間距 token 用處應恰為實測 1 處，掃到 ${found.tokenUses} 處，遷移或新增要在同一張 PR 更新這支守門`)
-  assert.deepEqual(found.px.map(d => d.px), ['6px', '6px', '6px', '6px'], 'choice-card.css 間距寫死 px 應恰為實測四處 6px，換值或新增都要在同一張 PR 更新這支守門')
+  assert.doesNotMatch(topLevelOnly('@media print{.x{}.asn-choice{padding:6px var(--sp-2);}}'), /(?:^|[}\n])\.asn-choice\{[^}]*padding:6px var\(--sp-2\);/, '@media 包裹的規則不算頂層選擇器命中'); assert.equal(found.tokenUses, 5, `間距 token 用處應恰為實測 5 處，掃到 ${found.tokenUses} 處，遷移或新增要在同一張 PR 更新這支守門`)
+  assert.deepEqual(found.px.map(d => d.px), [], 'choice-card.css 間距寫死 px 應恰為實測零處，換值或新增都要在同一張 PR 更新這支守門')
 })
 
 
@@ -267,7 +267,7 @@ test('#2105 載入 choice-card 的頁面都有以啟用中的 link 載入定義 
   for (const f of uiFiles) assert.ok(!mentionsChoiceCard(read(`ui/${f}`)), `ui/${f} 提及或以 JS／@import 載入 choice-card.css（編碼、字串拼接與註解夾拼接都算），要先更新這支守門的載入判定`)
   assert.equal(mentionsChoiceCard("l.href='../../parts/choice-card'+/*x*/'.css'"), true, '外部 JS 註解夾在字串拼接中間的引用要被抓到')
   assert.equal(mentionsChoiceCard("l.href='../../parts/choice'+//x\n'-card.css'"), true, '外部 JS 行註解夾在字串拼接中間的引用要被抓到'); assert.equal(mentionsChoiceCard("l.href='../../parts/choice.css'"), false, '外部 JS 只引用 choice.css 不算引用 choice-card.css')
-  assert.deepEqual(spacingTokenClasses(read('ui/parts/choice-card.css')), ['asn-choice'], 'choice-card.css 用到 var(--sp-…) 的 class 應恰為實測 asn-choice 一個，新增要在同一張 PR 更新這支守門並確認載入頁有 kit.css')
+  assert.deepEqual(spacingTokenClasses(read('ui/parts/choice-card.css')), ['asn-choice-group', 'asn-choice', 'asn-choice-tag'], 'choice-card.css 用到 var(--sp-…) 的 class 應恰為實測三個，新增要在同一張 PR 更新這支守門並確認載入頁有 kit.css')
 })
 
 test('#2105 kit.css 載入判定與間距掃描器只有一份：匯入行完整釘住且不准本地遮蔽，假匯入藏在註釋／字串／模板字串也不算，TOKENS 凍結不可改值', () => {
