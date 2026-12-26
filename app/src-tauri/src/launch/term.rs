@@ -538,6 +538,8 @@ mod panel_service_tests;
 #[cfg(test)]
 mod remote_guard_tests;
 #[cfg(test)]
+mod adopt_release_tests;
+#[cfg(test)]
 mod asked_tests;
 #[cfg(test)]
 mod plan_file_tests;

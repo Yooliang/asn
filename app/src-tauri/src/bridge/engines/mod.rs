@@ -58,6 +58,21 @@ pub fn state_source_of(w: &Window) -> Option<&'static str> {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hold {
+    Paused,
+    Closed,
+}
+
+impl Hold {
+    pub fn why(self) -> &'static str {
+        match self {
+            Hold::Paused => "它的視窗被按過中斷，要有人在那個視窗送出一句話，才會接著處理。",
+            Hold::Closed => "它的視窗關掉了，下次打開時才會接著處理。",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum EngineEvent {
     Sent(String),
@@ -68,6 +83,7 @@ pub enum EngineEvent {
     RosterChanged(&'static str),
     RosterRefreshed,
     Replied(String),
+    Held(String, Hold),
 }
 pub type EventTx = mpsc::UnboundedSender<EngineEvent>;
 
