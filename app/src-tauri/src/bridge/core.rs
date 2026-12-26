@@ -65,6 +65,7 @@ mod construct;
 mod state_files; mod reply_parts;
 mod windows_known;
 mod marks;
+mod respond_gap;
 mod send_back_ops;
 mod roster_upload;
 mod inbox_pull;
@@ -502,6 +503,7 @@ pub struct Core {
     pub(super) remote_flags_fails: u32,
     remote_flags_fail_at: u64,
     respond_open: bool,
+    respond_gap: respond_gap::RespondGap,
     fwd_turn_open: Option<u64>,
     fwd_gated: bool,
     respond_sent: String,

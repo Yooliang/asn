@@ -731,10 +731,10 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
                 let _ = std::fs::remove_file(f);
             }
             log(format!("mailbox worker exited code={}", code.map(|c| c.to_string()).unwrap_or_else(|| "?".into())));
-            tell(&line_tx, WorkerLine::Exited(code));
             if let Some(w) = refused.verdict(born.elapsed(), got_line, asked) {
                 tell(&line_tx, WorkerLine::CannotStart(w));
             }
+            tell(&line_tx, WorkerLine::Exited(code));
         }
         if sh.stop.load(Ordering::SeqCst) {
             break;
