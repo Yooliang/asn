@@ -4,7 +4,8 @@ use crate::bridge::engines::acp_policy::upstream_5xx;
 use crate::bridge::engines::acp_worker::RECEIVED;
 
 const MAIL_NOTICE_HEAD: &str = "[收發室] ";
-const ROOM_NOTICE_HEAD: &str = "（收發室）群組訊息 #";
+const HELD_NOTICE_HEAD: &str = "（收發室）";
+pub(super) const ROOM_NOTICE_HEAD: &str = "（收發室）群組訊息 #";
 const ROOM_NOTICE_GAP_MS: u64 = 600_000;
 const WORKER_FAIL_WARN_AT: u32 = 3;
 const WORKER_FAIL_WARN_EVERY: u32 = 10;
@@ -263,7 +264,7 @@ impl Core {
     }
 
     pub(super) fn is_notice_body(body: &str) -> bool {
-        body.starts_with(MAIL_NOTICE_HEAD) || body.starts_with(ROOM_NOTICE_HEAD)
+        body.starts_with(MAIL_NOTICE_HEAD) || body.starts_with(HELD_NOTICE_HEAD)
     }
 
     pub(super) fn count_forward_fail(&self, kind: &str, id: &str, shown: &DisplayName) {
@@ -332,7 +333,20 @@ impl Core {
         }
     }
 
-    /// 收件工作者實際用的那家：名單上這位的引擎名（ACP 工作者回報的 gemini 等），沒有就用引擎代號；名單上沒有這個工作者回 None
+    pub(super) async fn room_held_notice(&mut self, p: &Pending, room: &RoomRef, hold: Hold) {
+        let key = NoticeKey::of(&room.id, &format!("{hold:?}"), p.target_id.as_ref(), &p.target);
+        if self.room_notice_turn(&key).is_none() {
+            self.log.line(&format!("room held notice skipped room={} #{}: posted recently for {}", room.id, room.seq, p.target));
+            return;
+        }
+        let name = p.target.replace('@', "");
+        let posted = self.post_room(room, &format!("{ROOM_NOTICE_HEAD}{} 還排著，{name} 還沒開始處理：{}不用重新點名。", room.seq, hold.why())).await;
+        self.log.line(&format!("room held notice room={} #{} -> {} posted={posted}", room.id, room.seq, p.target));
+        if posted {
+            self.room_fail_notices.insert(key, (self.now, 0));
+        }
+    }
+
     fn worker_vendor(&self, to: Option<&PartnerId>) -> Option<String> {
         let w = self.window(to).filter(|w| w.engine != "claude")?;
         Some(w.engine_label.clone().filter(|l| !l.trim().is_empty()).unwrap_or_else(|| w.engine.clone()))
