@@ -59,10 +59,13 @@ fn settled(found: PathBuf, keep_in: Option<PathBuf>) -> PathBuf {
     }
 }
 
+fn keep_in(from_image: bool, base: Option<PathBuf>, folder: &str) -> Option<PathBuf> {
+    base.filter(|_| from_image).map(|b| b.join(PRODUCT).join("bundled").join(folder))
+}
+
 pub fn dir(folder: &str) -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    let keep_in = crate::appimage::running().then(|| crate::launch::mux::default_base().map(|b| b.join(PRODUCT).join("bundled").join(folder))).flatten();
-    Some(settled(locate(exe.parent()?, folder), keep_in))
+    Some(settled(locate(exe.parent()?, folder), keep_in(crate::appimage::running(), crate::launch::mux::default_base(), folder)))
 }
 
 #[cfg(test)]

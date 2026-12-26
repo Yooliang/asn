@@ -64,3 +64,11 @@ fn 沒有附檔或寫不進去就用原本的位置() {
     assert_eq!(settled(src.clone(), Some(d.path().join("file/claude-mod"))), src);
     assert_eq!(settled(src.clone(), None), src);
 }
+
+#[test]
+fn 只有從_appimage_跑才複製出來_裝在系統裡的直接用原本的() {
+    let base = Path::new("/home/a/.local/share");
+    assert_eq!(keep_in(true, Some(base.into()), "pi"), Some(base.join("ASN/bundled/pi")));
+    assert_eq!(keep_in(false, Some(base.into()), "pi"), None);
+    assert_eq!(keep_in(true, None, "pi"), None);
+}
