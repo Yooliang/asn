@@ -6,7 +6,7 @@ import { handlePartnerClaim, handlePartnerSync } from '../functions/_shared/part
 import { requestLaunch } from '../functions/_shared/launch.ts'
 
 closeAtEnd()
-const F = '20261223772000_partner_cap.sql'
+const F = '20261226772000_partner_cap.sql'
 const mig = read(F)
 const down = read(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const FNS = ['public.asn_relay_partner_sync_core', 'public.asn_relay_partner_claim', 'public.asn_relay_launch', 'public.asn_relay_limit_set']
@@ -45,10 +45,13 @@ test('#6721 靜態：回復檔還原四支函式的上一版（只少註釋）�
   }
 })
 
-test('#6721 靜態：名單同步先拿帳號那把鎖、再拿節點那把，兩台同時同步不會互等', () => {
+test('#6721 靜態：數人數前先拿帳號那把鎖；名單同步先拿它、再拿節點那把，兩台同時同步不會互等', () => {
   const body = fnText(mig, FNS[0])
   assert.ok(body.indexOf('relay.partner_cap_hit(p_node)') < body.indexOf("hashtext('partner_sync:'"))
   assert.ok(body.indexOf('relay.partner_cap_hit(p_node)') > 0)
+  const hit = fnText(mig, 'relay.partner_cap_hit')
+  const lock = hit.indexOf("pg_advisory_xact_lock(hashtext('partner_cap:'")
+  assert.ok(lock > 0 && lock < hit.indexOf('relay.partner_count('), '先鎖帳號再數人數，幾台同時來也不會超過上限')
 })
 
 async function world(apply = true) {

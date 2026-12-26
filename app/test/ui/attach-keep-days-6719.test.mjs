@@ -8,7 +8,8 @@ import { fid, startFakeRelay, U } from '../fake-relay.mjs'
 import { httpTransport, memStore } from '../helpers.mjs'
 
 const { AttPhoto } = await import('../../ui/lib/photo/att-photo.mjs')
-const { ATTACH_TEXT } = await import('../../ui/lib/web/web-attach.mjs')
+const { ATTACH_TEXT, bytesBase64, sendAttachment } = await import('../../ui/lib/web/web-attach.mjs')
+const { sendBody } = await import('../../ui/lib/web/web-requests.mjs')
 const { AsnCore } = await import('../../ui/lib/core/core.mjs')
 const { friendlyPhotoError } = await import('../../ui/lib/photo/photo.mjs')
 
@@ -59,4 +60,22 @@ test('#6719 剛寄出的附件：到期時間用後台回的那一個，不自�
   }
   await core.stop(); await relay.close()
   assert.deepEqual(seen, [at, null])
+})
+
+test('#6719 網頁：檔案傳好了、信沒寄成，同一則再寄一次不重傳，到期時間還是後台給的那一個', async () => {
+  const at = '2027-03-23T00:00:00Z'
+  const base = 'https://relay.example.test'
+  const calls = []
+  let down = true
+  const call = async action => {
+    calls.push(action)
+    if (action === 'attach_init') return { id: U(77), upload_url: `${base}/up`, expires_at: at }
+    if (action === 'send' && down) throw new Error('連線失敗：連不上 ASN，請檢查網路')
+    return { id: U(78) }
+  }
+  const go = () => sendAttachment({ backend: { call }, base, fetchFn: async () => ({ ok: true }), log: () => {} }, { to_node: 'W', to_agent: 'W-政策', kind: 'file', name: 'a.txt', data: bytesBase64(new Uint8Array([97])), client_id: U(79) }, { sendBody })
+  await assert.rejects(go, /連不上/)
+  down = false
+  assert.equal((await go()).expires_at, at)
+  assert.deepEqual(calls, ['attach_init', 'attach_commit', 'send', 'send'])
 })

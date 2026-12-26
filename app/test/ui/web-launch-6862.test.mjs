@@ -66,6 +66,17 @@ test('#6862 送給後台的內容和手機相同：跟 Rust 讀同一份向量�
   }
 })
 
+test('#6721 AI 夥伴已達上限：手機與網頁寫目前幾位、上限幾位，跟電腦版同一句；沒帶數字的照後台那句', async () => {
+  const src = f => fs.readFileSync(new URL(`../../../${f}`, import.meta.url), 'utf8')
+  const rust = src('app/src-tauri/src/launch/mod.rs').match(/"(AI 夥伴已達上限：目前 \{used\}[^"]+)"/)[1].replace('{used}', '12').replace('{cap}', '10')
+  assert.match(rust, /目前 12 位、上限 10 位/)
+  const full = webRig(() => ({ status: 409, json: { error: 'partner_cap', used: 12, cap: 10, scope: '12/10' } }))
+  assert.equal(launchErrorText(await full.api.launch(BODY).catch(e => e)), rust)
+  assert.equal(launchErrorText('launch HTTP 409 partner_cap:12/10'), rust)
+  assert.ok(src('supabase/functions/_shared/launch.ts').includes(`partner_cap: "${CODE_TEXT.partner_cap}"`))
+  assert.equal(launchErrorText('launch HTTP 409 partner_cap'), CODE_TEXT.partner_cap)
+})
+
 const BODY = { node: 'n_abc123', profile: 'claude', name: '夥伴-1', cwd: 'D:\\Work', first_message: null }
 
 test('#6862 名字重複、開太多、逾時：網頁跟手機一樣講白話', async () => {

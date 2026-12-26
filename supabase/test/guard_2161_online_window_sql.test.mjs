@@ -20,7 +20,7 @@ const ALLOW = [
   '20261130600000_partner_ops_partner_id.sql',
   '20261208170000_reserved_name_fn.sql',
   '20261208190000_node_online_rule.sql',
-  '20261223772000_partner_cap.sql',
+  '20261226772000_partner_cap.sql',
 ]
 
 export function stripSqlComments(sql) {

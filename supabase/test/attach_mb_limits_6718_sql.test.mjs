@@ -6,7 +6,7 @@ import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tool
 import { handleAttachAction } from '../functions/_shared/attachments.ts'
 
 closeAtEnd()
-const F = '20261223770000_attach_mb_limits.sql'
+const F = '20261226770000_attach_mb_limits.sql'
 const mig = readMigration(F)
 const down = readMigration(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const files = migrationFiles()

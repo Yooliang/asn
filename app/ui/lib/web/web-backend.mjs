@@ -33,7 +33,8 @@ const failure = (action, status, data, log) => {
   if (status === 403 && code === 'web_forbidden') return Object.assign(new Error(FORBIDDEN_TEXT), { code: FORBIDDEN_CODE })
   if (status === 403 && code === 'web_pin') return Object.assign(new Error(PIN_TEXT.needed), { code: PIN_CODE })
   if (status === 429) return Object.assign(new Error(TOO_MANY_TEXT), { status, backendCode: code, data })
-  return Object.assign(new Error(`${action} HTTP ${status} ${code}`.trim()), { status, backendCode: code, data })
+  const scope = code && typeof data?.scope === 'string' && data.scope ? `:${data.scope}` : ''
+  return Object.assign(new Error(`${action} HTTP ${status} ${code}${scope}`.trim()), { status, backendCode: code, data })
 }
 
 export function createBackend({ base, session, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn, timeoutMs = REQUEST_TIMEOUT_MS, prepare = null, onSignedOut = null, onPin = null, uplink = () => null }) {
