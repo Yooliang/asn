@@ -42,8 +42,7 @@ const P1 = 'phn7a1', W1 = 'wrk9b2', Q2 = 'qqq3c4'
 const A = `${W1}~財務`, B = `${W1}~管理`
 
 async function boot({ mutate, onlineWindow } = {}) {
-  const db = track(new PGlite())
-  await db.exec(`create role service_role; create role anon; create role authenticated; create schema auth;
+  const db = track(await PGlite.after([`create role service_role; create role anon; create role authenticated; create schema auth;
     create table auth.users(id uuid primary key, email text, created_at timestamptz default now());
     create schema storage;
     create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
@@ -51,13 +50,7 @@ async function boot({ mutate, onlineWindow } = {}) {
     alter default privileges in schema public grant execute on functions to anon, authenticated;
     create schema cron; create table cron.job(jobid serial, jobname text, schedule text, command text);
     create function cron.schedule(n text, s text, c text) returns bigint language sql as $$ insert into cron.job(jobname,schedule,command) values (n,s,c) returning jobid::bigint $$;
-    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`)
-  for (const f of files) {
-    let sql = read(f)
-    if (mutate && mutate[f]) sql = mutate[f](sql)
-    await db.exec(sql)
-  }
-  // 在線門檻只有 relay.online_window() 一處定義（#2161）：想改門檻就覆寫它，不要去改函式文字（改文字會悄悄失效）
+    create function cron.unschedule(n text) returns boolean language sql as $$ delete from cron.job where jobname=n returning true $$;`, ...files.map(f => mutate?.[f] ? mutate[f](read(f)) : read(f))]))
   if (onlineWindow) await db.exec(`create or replace function relay.online_window() returns interval language sql immutable set search_path to '' as $$ select interval '${onlineWindow}' $$`)
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y');
