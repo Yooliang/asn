@@ -9,4 +9,24 @@ for im in ibus fcitx5; do
     bad=1
   fi
 done
+gst="$dir/usr/lib/gstreamer-1.0"
+for part in coreelements app playback audioconvert audioresample autodetect pulseaudio wavparse audioparsers mpg123; do
+  if [ ! -e "$gst/libgst$part.so" ]; then
+    echo "::error::AppImage 裡沒有播聲音要用的 libgst$part.so，提示音會不響。看 tauri.conf.json 的 bundleMediaFramework 和 ci/apt-build-packages.txt" >&2
+    bad=1
+  fi
+done
+if [ ! -x "$dir/usr/lib/gstreamer1.0/gstreamer-1.0/gst-plugin-scanner" ]; then
+  echo "::error::AppImage 裡沒有 gst-plugin-scanner，播放元件載不起來" >&2
+  bad=1
+fi
+newest="${2:-}"
+[ -n "$newest" ] || exit "$bad"
+while IFS= read -r -d '' f; do
+  need="$(objdump -T "$f" 2>/dev/null | grep -v ' w ' | grep -oE 'GLIBC_2\.[0-9]+' | cut -d_ -f2 | sort -Vu | tail -1 || true)"
+  if [ -n "$need" ] && [ "$(printf '%s\n' "$newest" "$need" | sort -V | tail -1)" != "$newest" ]; then
+    echo "::error::${f#"$dir"/} 需要 glibc $need，超過 $newest：Ubuntu 22.04、Debian 12 打不開。打包要在 ubuntu-22.04 上做" >&2
+    bad=1
+  fi
+done < <(find "$dir/usr/bin" "$dir/usr/lib" -type f \( -name '*.so*' -o -perm -u+x \) -print0)
 exit "$bad"

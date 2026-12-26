@@ -11,6 +11,8 @@ libsoup-3.0-dev
 patchelf
 ibus-gtk3
 fcitx5-frontend-gtk3
+gstreamer1.0-plugins-base
+gstreamer1.0-plugins-good
 xvfb
 scrot
 # 系統金鑰庫整合測試用（原本是獨立一步，合併後只 update 一次）
