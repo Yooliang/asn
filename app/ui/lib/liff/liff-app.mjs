@@ -31,7 +31,7 @@ export const LIFF_CONSENT_TEXT = Object.freeze({
 export const consentLead = p => (p?.room ? `${p.inviter || '對方'} 邀請你加入群組「${p.room}」。` : `${p?.inviter || '對方'} 邀請你加入一個新群組。`)
 export const LIFF_LIST_EMPTY = '還沒有加入任何協作群組'
 export const LIFF_LIST_FAIL = '讀不到協作群組'
-export const LIFF_JOINED_FAIL = '已經加入群組，但現在讀不到，請再讀一次'
+export const LIFF_JOINED_FAIL = '已經加入群組，但現在讀不到，讀到就會自動打開'
 export const LIFF_LEFT_TAG = '已移出'
 export const LIFF_ROOM_POLL_MS = ROOM_POLL_MS
 export const LIFF_ROOM_TICK_MS = 10_000
@@ -140,10 +140,10 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
   const listQuery = createPacedQuery({ run: () => (state.page === 'list' ? loadRooms({ quiet: state.list === 'ready' }) : undefined), shownMs: Infinity, now })
   let polling = null
   let fails = 0
-  const poll = createPacedQuery({ run: () => (state.page === 'room' ? refreshShown() : undefined), shown: () => screen.visible(), shownMs: () => soonerAfterFails(fails, LIFF_ROOM_POLL_MS), hiddenMs: Infinity, now })
+  const poll = createPacedQuery({ run: () => (['room', 'joined'].includes(state.page) ? refreshShown() : undefined), shown: () => screen.visible(), shownMs: () => soonerAfterFails(fails, LIFF_ROOM_POLL_MS), hiddenMs: Infinity, now })
   const refreshList = async () => { if (state.page === 'list' && state.list !== 'busy') await loadRooms({ quiet: true }) }
   function refreshShown() {
-    running ??= (state.page === 'room' ? refreshRoom() : refreshList()).finally(() => {
+    running ??= (state.page === 'room' ? refreshRoom() : state.page === 'joined' ? rejoin() : refreshList()).finally(() => {
       running = null
       askAgain()
     })
@@ -209,6 +209,9 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     state.page = 'room'
     await readRoom(id)
     recallCards(hub.st, id)
+    startPoll()
+  }
+  function startPoll() {
     poll.mark()
     if (polling === null) polling = every(() => void poll.tick(), LIFF_ROOM_TICK_MS)
   }
@@ -259,7 +262,18 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
   let joinedRoom = ''
   const unread = id => {
     state.page = id === joinedRoom ? 'joined' : 'list'
-    if (state.page === 'joined') state.text = LIFF_JOINED_FAIL
+    if (state.page !== 'joined') return
+    state.text = LIFF_JOINED_FAIL
+    fails = 1
+    startPoll()
+  }
+  const settleRoom = id => (state.rooms.some(r => r.id === id) ? enterRoom(id) : gone())
+  async function rejoin() {
+    const mine = opening
+    await loadRooms({ quiet: true })
+    if (stuck || mine !== opening || state.page !== 'joined') return
+    if (hub.st.err) fails += 1
+    else await settleRoom(joinedRoom)
   }
   const openJoined = (id = joinedRoom) => {
     joinedRoom = id
@@ -341,8 +355,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
       await loadRooms()
       if (stuck || mine !== opening) return state.page
       if (state.list !== 'ready') unread(route.id)
-      else if (!state.rooms.some(r => r.id === route.id)) gone()
-      else await enterRoom(route.id)
+      else await settleRoom(route.id)
       return state.page
     }
     if (route?.kind === 'list') {
