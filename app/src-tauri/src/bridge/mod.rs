@@ -72,30 +72,18 @@ pub(crate) use self::start_run::{wait_flag};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct BridgeSettings {
-    /// 讓 ASN 負責這台的收發室（預設關）
     pub enabled: bool,
-    /// 允許「改由 ASN 負責」按鈕停掉舊版收發室橋（預設關，這一版先不開放）
     pub allow_takeover: bool,
-    /// 允許我的其他設備替這台開新的 Claude 視窗（預設關）。本機有 launcher.json 時它自己就是同意，不看這個開關
     pub allow_remote_launch: bool,
-    /// 沒指定收件視窗的信交給哪個視窗；空＝交給本人（ASN 視窗）。那個視窗不在線時退回交給本人
     pub unaddressed_to: String,
-    /// 使用者關掉了「電腦重開後自動接回夥伴」（#767）。預設是開的，所以記「關」
     pub auto_resume_off: bool,
-    /// 使用者關掉了「夥伴共用同一個終端服務」（#868）。預設是開的，所以記「關」。啟動時讀一次，改了要重開 ASN 才生效
     pub term_server_off: bool,
-    /// Linux 等其他平台：本人打開了「夥伴共用同一個終端服務」。那邊預設關，所以記「開」（0.2.9）
     pub term_server_on: bool,
-    /// 使用者關掉了「夥伴卡住時跳提示」（todo-next-162）。預設是開的，所以記「關」
     pub screen_watch_off: bool,
     pub status_nudge_off: bool,
-    /// 使用者關掉了「權限框傳到其他設備」（#853）。預設是開的，所以記「關」
     pub perm_phone_off: bool,
-    /// 使用者關掉了「允許移動設備查看終端」。預設是開的，所以記「關」。關掉後，手機看這台的請求一律拒絕，進行中的也會結束
     pub mobile_view_off: bool,
-    /// 使用者關掉了「壓縮 N 次自動交接」（#1852）。預設是開的，所以記「關」；關掉後到次數只提醒，不自動交接
     pub compact_handoff_off: bool,
-    /// 壓縮幾次自動交接（2～10）。檔案缺這欄＝3；讀進來一律夾在 2～10
     pub compact_handoff_n: u32,
     pub compact_handoff_quota_pct: u32,
 }
@@ -145,15 +133,11 @@ pub fn remote_management_on(data_dir: &Path) -> bool {
     read_settings(data_dir).allow_remote_launch
 }
 fn doc_to_settings(d: &crate::settings::BridgeDoc) -> BridgeSettings {
-    BridgeSettings { enabled: true /* 固定開啟：內建收發室不可關閉（舊設定檔裡的 false 一律忽略） */, allow_takeover: d.allow_takeover, allow_remote_launch: d.allow_remote_launch, unaddressed_to: d.unaddressed_to.clone(), auto_resume_off: d.auto_resume_off, term_server_off: d.term_server_off, term_server_on: d.term_server_on, screen_watch_off: d.screen_watch_off, status_nudge_off: d.status_nudge_off, perm_phone_off: d.perm_phone_off, mobile_view_off: d.mobile_view_off, compact_handoff_off: d.compact_handoff_off, compact_handoff_n: compact::clamp_n(Some(i64::from(d.compact_handoff_n))), compact_handoff_quota_pct: compact::clamp_quota_used(Some(i64::from(d.compact_handoff_quota_pct))) }
+    BridgeSettings { enabled: true, allow_takeover: d.allow_takeover, allow_remote_launch: d.allow_remote_launch, unaddressed_to: d.unaddressed_to.clone(), auto_resume_off: d.auto_resume_off, term_server_off: d.term_server_off, term_server_on: d.term_server_on, screen_watch_off: d.screen_watch_off, status_nudge_off: d.status_nudge_off, perm_phone_off: d.perm_phone_off, mobile_view_off: d.mobile_view_off, compact_handoff_off: d.compact_handoff_off, compact_handoff_n: compact::clamp_n(Some(i64::from(d.compact_handoff_n))), compact_handoff_quota_pct: compact::clamp_quota_used(Some(i64::from(d.compact_handoff_quota_pct))) }
 }
-/// 系統告警代寄的兩個設定（#2440）。不放進 [`BridgeSettings`]：它們沒有畫面、不經 `update_settings` 寫入，
-/// 只由使用者手改 `bridge.json`；寫其他欄位時這兩欄原樣留在檔裡（`BridgeDoc` 有宣告，`apply_settings` 不動它們）
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SysAlertSettings {
-    /// 要寄到的群組代號；空白＝不代寄
     pub room: String,
-    /// 告警檔位置；空白＝預設位置
     pub file: String,
 }
 
@@ -467,7 +451,6 @@ impl Manager {
         self.save_setting(|s| s.status_nudge_off = !on)
     }
 
-    /// 設定「沒指定收件人的信交給哪個視窗」（空＝交給本人）。不用重啟橋：每封信都重讀設定
     pub fn set_unaddressed_to(&self, name: &str) -> Result<Status, String> {
         update_settings(&self.data_dir, |s| {
             s.unaddressed_to = name.trim().chars().take(100).collect();
