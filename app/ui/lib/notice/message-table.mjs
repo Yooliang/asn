@@ -503,6 +503,13 @@ export const MESSAGES = Object.freeze([
     when: '夥伴登入完成',
   }),
   Object.freeze({
+    key: 'login_many',
+    adjustable: false, place: ['F'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 4,
+    title: '{peer}', text: '和另外 {n} 位夥伴已經登入', slots: { peer: '夥伴名', n: '白話' },
+    when: '超過三位夥伴同時登入（例如一台電腦剛開機），只跳一則、只響一聲',
+  }),
+  Object.freeze({
     key: 'context_near_full',
     adjustable: false, place: ['F'], also: [], entry: '', background: '', backend: '',
     level: 'warn', priority: P.failure, seconds: 4,

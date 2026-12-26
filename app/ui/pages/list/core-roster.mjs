@@ -210,7 +210,7 @@ export const core = new AsnCore({
   transport, store: saveHealth.watchStore('chats', store('chats')), selfNode: info.node, windowName: info.window_name,
   isChatVisible: chatShownId, isActive: () => rosterScreen.visible(), screen: rosterScreen, network: pageNetwork,
   aliases: info.old_names,
-  pollMs: info.poll_ms, rosterMs: info.roster_ms, backlogAfterMs: isPhone || isWeb ? PHONE_BACKLOG_AFTER_MS : 0,
+  pollMs: info.poll_ms, rosterMs: info.roster_ms, backlogAfterMs: PHONE_BACKLOG_AFTER_MS,
   log: m => console.info('[ASN]', m), ...(isWeb ? { saveLimit: WEB_SAVE_LIMIT } : {}),
 })
 saveHealth.saveAgain('chats', () => core.flush())

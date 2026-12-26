@@ -11,6 +11,7 @@ export function notifyToast(n, look, more = {}) {
   const ctx = { ...more, friendId: n.friend.id, toast: { cid: n.friend.id, status: n.friend.status, ...look } }
   if (n.digest) return notify('digest_msgs', { peer, n: n.count }, ctx)
   if (n.kind === 'nudge') return notify('nudge_in_toast', { peer }, ctx)
+  if (n.kind === 'login' && n.others) return notify('login_many', { peer, n: n.others }, ctx)
   if (n.kind === 'login') return notify('login_ok', { peer }, ctx)
   if (n.kind === 'context') return notify('context_near_full', { peer, pct: n.pct }, ctx)
   return notify('new_msg', { peer, line: String(n.line ?? '') }, ctx)
