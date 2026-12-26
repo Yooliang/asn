@@ -56,7 +56,7 @@ test('#5657 makeReferencesSheet extraVariants：CSS 註解抹除變體才抓得�
 
 test('#5657 已遷 spacing 守門走共用工廠建立 references 判定、本地定義不再存在', () => {
   const migrated = [...new Set([...guardsImporting('makeReferencesSheet', 'sheet-live-2105'), ...[...tokenGuards()].filter(([guard, source]) => guard.startsWith('token-spacing-') && source.includes('makeReferencesSheet')).map(([guard]) => guard)])].sort()
-  assert.ok(migrated.length >= 5, `已遷守門至少 5 支，只掃到 ${migrated.length} 支`)
+  assert.ok(migrated.length >= 6, `已遷守門至少 6 支，只掃到 ${migrated.length} 支`)
   assert.deepEqual(strayLocals('makeReferencesSheet'), [], '守門不得自己寫一份 makeReferencesSheet，要走共用')
   assert.deepEqual(Object.keys(PINNED).filter(name => !migrated.includes(name)), [], '釘住建立行的守門都要掃得到')
   for (const name of migrated) {
