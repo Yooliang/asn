@@ -206,7 +206,7 @@ auth.users（人）  1 ──< N  relay.nodes（設備／代理）   以 nodes.o
 - 請求：沒有 `x-relay-key`，帶 `x-asn-user: Bearer <登入憑證>` 加 `x-asn-web: <瀏覽器代號>`（瀏覽器自己產的亂數，不是秘密，後台只存雜湊）。登入憑證要帶 `session_id`，沒有就一律拒絕；這條只管網頁，電腦與手機缺 `session_id` 照舊處理。網頁不持有節點金鑰，帶金鑰的網頁來源一律 403。
 - 後台每次請求都重新驗憑證，再核對 `relay.web_sessions`（登入記錄）：記錄裡沒有、已登出、瀏覽器代號對不上，都不放行；登出的網頁打任何動作回 401。
 - 判斷順序（`_shared/web_session.ts` 的 `gateWebRequest`）：先確認是誰（401），再看放行清單（403）。第一次來的登入、而且動作在放行清單內，才建立網頁節點與登入記錄；沒登記過的瀏覽器打清單外的動作，不會因此被建立。
-- 網頁節點：`relay.nodes` 裡 `kind='web'`、`platform='web'`，`key_hash` 是 `web:` 開頭的佔位值（比對不到任何金鑰）；每個帳號最多 10 個有效的網頁節點，不佔真設備的名額。
+- 網頁節點：`relay.nodes` 裡 `kind='web'`、`platform='web'`，`key_hash` 是 `web:` 開頭的佔位值（比對不到任何金鑰）；每個帳號最多 10 個有效的網頁節點，不佔真設備的名額；滿了以後新的瀏覽器回 429 `web_full`，網頁退回登入畫面說明要先登出一個（#7942）。
 - 放行清單（`_shared/web_session.ts` 的 `WEB_ALLOWED_ACTIONS`）預設拒絕，不在清單內回 403 `web_forbidden`。守門測試要求每個動作在「放行」或「禁止」兩份清單之一明列，而且每個動作都要在級別對照表（`WEB_ACTION_LEVELS`）標一個級別，見下一節。
 - 網頁登入的憑證只能走網頁路線，在網頁路線之外一律 403 `web_forbidden`。
 - 跨來源許可只給網頁版的網域（Edge 設定 `ASN_WEB_ORIGINS`，逗號分隔）與 LINE 入口的網域（`ASN_LIFF_ORIGINS`，要同時設 `ASN_LINE_LOGIN_CHANNEL_ID` 才算）；兩邊都沒設就誰都不給；預檢請求在所有驗證之前處理。網頁分支只在 Origin 是設定的網域時啟用，沒設網域或 Origin 不在清單裡，帶 `x-asn-web` 一律 403。
