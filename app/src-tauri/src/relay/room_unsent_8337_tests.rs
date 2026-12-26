@@ -49,26 +49,30 @@ async fn 送出去了才沒有回音_不算沒送到() {
             assert!(read_request(&mut c).contains("room_post"));
             open.push(c);
         }
-        open.len()
+        open
     });
     let e = r.with_room_limits(RoomLimits { connect: Duration::from_secs(1), total: Duration::from_millis(400) }).post_room_tell_unsent(words()).await.unwrap_err();
     assert!(!never_sent(&e) && e.contains(crate::err_code::TIMED_OUT), "{e}");
-    assert_eq!(got.join().unwrap(), 4, "同一個編號照舊在原地再試");
+    assert_eq!(got.join().unwrap().len(), 4, "同一個編號照舊在原地再試");
 }
 
 #[tokio::test]
 async fn 第一次送出去了_再試時才連不上_不算沒送到() {
-    let l = local();
-    let r = at("http", &l);
-    let first = std::thread::spawn(move || {
-        let mut c = l.accept().unwrap().0;
-        drop(l);
-        read_request(&mut c)
-    });
-    let e = r.post_room_tell_unsent(words()).await.unwrap_err();
-    assert!(first.join().unwrap().contains("room_post"));
-    assert!(e.contains("連線階段") && !never_sent(&e), "{e}");
-    assert!(is_transient_api_err(&e), "{e}");
+    for back in [&b""[..], b"HTTP/1.1 502 Bad Gateway\r\ncontent-length: 0\r\n\r\n"] {
+        let l = local();
+        let r = at("http", &l);
+        let first = std::thread::spawn(move || {
+            let mut c = l.accept().unwrap().0;
+            drop(l);
+            let q = read_request(&mut c);
+            c.write_all(back).unwrap();
+            q
+        });
+        let e = r.post_room_tell_unsent(words()).await.unwrap_err();
+        assert!(first.join().unwrap().contains("room_post"));
+        assert!(e.contains("連線階段") && !never_sent(&e), "{e}");
+        assert!(is_transient_api_err(&e), "{e}");
+    }
 }
 
 #[tokio::test]
@@ -82,11 +86,11 @@ async fn 之前開著的連線斷了也不會拿來送_所以分得出沒送到(
         say_ok(&mut c);
         read_request(&mut c)
     });
-    r.api("whoami", None).await.unwrap();
+    r.post_room_tell_unsent(words()).await.unwrap();
     let e = r.post_room_tell_unsent(words()).await.unwrap_err();
     assert!(never_sent(&e), "{e}");
     drop(r);
-    assert_eq!(old.join().unwrap(), "");
+    assert_eq!(tokio::task::spawn_blocking(move || old.join().unwrap()).await.unwrap(), "");
 }
 
 #[tokio::test]

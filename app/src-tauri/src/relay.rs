@@ -64,7 +64,7 @@ pub fn setup_ask_of(v: &Value) -> Option<SetupAsk> {
 pub struct Relay {
     client: reqwest::Client,
     room_client: std::sync::OnceLock<reqwest::Client>,
-    room_limits: RoomLimits,
+    room_limits: client::RoomLimits,
     base: String,
     entry: &'static Entry,
     key: std::sync::RwLock<String>,
