@@ -109,11 +109,7 @@ fn 認領的結果都先對過上次是誰_六個帳號設定指令先看是不�
 }
 
 #[test]
-fn 登入畫面的兩道接線_略過登入先看是不是本人_安卓重開不了就重新載入() {
-    let account = include_str!("../account.rs");
-    let skip = &account[account.find("pub fn auth_skip_login(").unwrap()..];
-    let skip = &skip[..skip.find("\n}").unwrap()];
-    assert!(skip.find("switch::own(&app.data_dir, &auth)?;").unwrap() < skip.find("set_login_skipped(").unwrap());
+fn 登入畫面的接線_安卓重開不了就重新載入() {
     let reopen = include_str!("account_switch.rs");
     let reopen = &reopen[reopen.find("pub async fn reopen_at_login(").unwrap()..];
     assert!(reopen.contains("filter(|_| failed || cfg!(target_os = \"android\"))"));

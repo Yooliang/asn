@@ -13,7 +13,7 @@ const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8'
 const mk = ({ signedIn = true, hasNode = true } = {}) => {
   const cur = { signedIn }, listeners = {}
   const hub = createEventHub({ listen: async (e, fn) => { (listeners[e] ||= []).push(fn); return () => { listeners[e] = (listeners[e] || []).filter(f => f !== fn) } } })
-  const w = createReloginWatch({ status: async () => ({ signed_in: cur.signedIn }), hub, canSkipLogin: () => hasNode })
+  const w = createReloginWatch({ status: async () => ({ signed_in: cur.signedIn }), hub, hasNode: () => hasNode })
   return { w, cur, hub, listeners, fire: e => (listeners[e] || []).forEach(f => f()) }
 }
 
@@ -86,7 +86,7 @@ test('回到前景要再查一次（手機不能只在開 App 時查）', async 
 
 test('沒有節點金鑰（新電腦）或查不到狀態：不顯示', async () => {
   assert.equal(await mk({ signedIn: false, hasNode: false }).w.refresh(), false)
-  const w = createReloginWatch({ status: async () => { throw new Error('x') }, hub: createEventHub({ listen: async () => () => {} }), canSkipLogin: () => true })
+  const w = createReloginWatch({ status: async () => { throw new Error('x') }, hub: createEventHub({ listen: async () => () => {} }), hasNode: () => true })
   assert.equal(await w.refresh(), false)
 })
 

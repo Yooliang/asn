@@ -23,7 +23,7 @@ test('沒有節點金鑰的新電腦：只截登入畫面，不連真實後台�
   }
 })
 
-test('已有金鑰、還沒登入：停在登入畫面（有「暫時不登入」），不進名單、不打帳號與節點 API', e2eOpts, async () => {
+test('已有金鑰、還沒登入：停在登入畫面，不進名單、不打帳號與節點 API', e2eOpts, async () => {
   const out = tmpOut('key-unsigned')
   const r = await runShot(out, defaultExe, { login: 'none' })
   assert.equal(r.code, 0, r.log)

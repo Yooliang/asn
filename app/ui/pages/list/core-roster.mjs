@@ -61,7 +61,7 @@ import { chatsStore, devPrefs, info, installUpdate, me, refreshReleases, release
 
 let onSignedIn = () => {}
 export function setOnSignedIn(f) { onSignedIn = f }
-const reloginWatch = createReloginWatch({ status: () => authApi.status(), canSkipLogin: () => info.can_skip_login === true, reactive, onSignedIn: () => onSignedIn() })
+const reloginWatch = createReloginWatch({ status: () => authApi.status(), hasNode: () => info.has_node === true, reactive, onSignedIn: () => onSignedIn() })
 export const reloginBar = reloginWatch.st
 export const dismissReloginBar = reloginWatch.dismiss
 export const dismissNotSaved = reloginWatch.dismissNotSaved

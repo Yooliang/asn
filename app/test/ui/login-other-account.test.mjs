@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { bindNext, canStart, otherAccountText, showSkip } from '../../ui/lib/account/login.mjs'
+import { bindNext, canStart, otherAccountText } from '../../ui/lib/account/login.mjs'
 import * as Vue from 'vue'
 import { accountMark, chatsOfAccount, ownedByOther } from '../../ui/lib/account/account-switch.mjs'
 import { mountWebOther } from '../../ui/pages/list/web-other-mount.mjs'
@@ -11,12 +11,11 @@ import { LOCAL_KEYS, forgetAccountLocals } from '../../ui/lib/settings/local-pre
 globalThis.Vue = Vue
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
-test('這台是另一個帳號的：停在選擇，不進名單，也不能暫時不登入', () => {
+test('這台是另一個帳號的：停在選擇，不進名單', () => {
   assert.deepEqual(bindNext({ state: 'other_account', note: 'x' }), { action: 'choose' })
-  assert.deepEqual([canStart('other'), showSkip(true, 'other')], [false, false])
+  assert.equal(canStart('other'), false)
   const lib = read('src-tauri/src/lib.rs')
   assert.match(lib, /needs_login: [^\n]+ \|\| account::switch::held\(&app\.data_dir, &auth\),/)
-  assert.match(lib, /can_skip_login: app\.relay\.is_some\(\) && !account::switch::held\(&app\.data_dir, &auth\),/)
 })
 
 test('說明：先講會刪掉什麼、刪了回不來，手機和電腦各用自己的說法', () => {
@@ -119,6 +118,5 @@ test('網頁版接線：先問完才讀個人設定、開始同步；電腦和�
 test('已經停在選擇畫面時，開機不再自己綁一次、不會一直重開', () => {
   const rs = read('src-tauri/src/accounts/account/account_switch.rs')
   assert.match(rs, /pub async fn bind_at_startup\([^{]*{\s*if held\(&app\.data_dir, auth\) {\s*return;\s*}\s*if bind_this\(/)
-  assert.match(read('ui/pages/login/login.js'), /!info\.can_skip_login && [^\n]*signed_in \? vm\.finish\(\)/)
-  assert.match(read('src-tauri/src/lib.rs'), /can_skip_login: [^\n]*&& !account::switch::held\(/)
+  assert.match(read('ui/pages/login/login.js'), /const resumed = \(await authApi\.status\(\)[^\n]*signed_in \? vm\.finish\(\)/)
 })

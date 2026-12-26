@@ -68,30 +68,24 @@ pub(crate) async fn call_via(entry: &crate::relay::Entry, client: &reqwest::Clie
     Err(CallErr { code: code.to_string(), text: error_text(code) })
 }
 
-// ---------- 「暫時不登入」的記號 ----------
+const OLD_SKIP_FILE: &str = "login_skipped";
 
-const SKIP_FILE: &str = "login_skipped";
-
-/// 使用者在登入畫面按過「暫時不登入」（只在這台已有節點金鑰時才有這個選項）
-pub fn login_skipped(data_dir: &Path) -> bool {
-    data_dir.join(SKIP_FILE).exists()
+pub fn needs_login(has_node: bool, signed_in: bool) -> bool {
+    !has_node || !signed_in
 }
-pub fn set_login_skipped(data_dir: &Path, on: bool) -> Result<(), String> {
-    let f = data_dir.join(SKIP_FILE);
-    if on {
-        crate::settings::atomic::write(&f, b"1", crate::settings::atomic::SETTINGS).map_err(|e| format!("存不了設定：{e}"))
-    } else {
-        match std::fs::remove_file(&f) {
-            Ok(()) => Ok(()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(format!("清不掉設定：{e}")),
-        }
+
+pub fn shot_without_login(data_dir: &Path, shot: bool) -> bool {
+    shot && data_dir.join(OLD_SKIP_FILE).exists()
+}
+
+pub fn drop_old_skip(data_dir: &Path, shot: bool) {
+    if shot {
+        return;
     }
-}
-
-/// 啟動時要不要先顯示登入畫面：沒有節點金鑰一定要；有金鑰但沒登入，除非使用者選了「暫時不登入」
-pub fn needs_login(has_node: bool, signed_in: bool, skipped: bool) -> bool {
-    !has_node || (!signed_in && !skipped)
+    match std::fs::remove_file(data_dir.join(OLD_SKIP_FILE)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => elog!("[ASN] 舊的登入設定清不掉：{e}"),
+        _ => {}
+    }
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -295,7 +289,6 @@ pub fn auth_status(auth: State<'_, AuthState>) -> AuthStatus {
 pub async fn auth_login(app: State<'_, App>, auth: State<'_, AuthState>, handle: AppHandle, provider: String) -> Result<AuthStatus, String> {
     let c = ctx()?;
     let st = auth.login(&c.client, &c.auth_base(), &c.anon, &provider, |u| crate::open_in_browser(&handle, u)).await?;
-    set_login_skipped(&app.data_dir, false)?;
     crate::clear_attach_cache(&handle);
     let avatar = match auth.session_avatar_url() {
         Some(u) => crate::lastlogin::fetch_avatar(&c.client, &u).await,
@@ -353,7 +346,6 @@ pub async fn auth_logout(app: State<'_, App>, auth: State<'_, AuthState>, handle
     }
     auth.sign_out()?;
     crate::clear_attach_cache(&handle);
-    set_login_skipped(&app.data_dir, false)?;
     if stop == Some(true) {
         stop_soon(&app, handle);
     } else {
@@ -399,16 +391,6 @@ async fn restart_now(app: &App, handle: AppHandle) -> Result<(), String> {
     }
 }
 
-#[tauri::command]
-pub fn auth_skip_login(app: State<'_, App>, auth: State<'_, AuthState>) -> Result<(), String> {
-    if app.relay.is_none() {
-        return Err("這台電腦還沒有 ASN 金鑰，需要先登入".into());
-    }
-    switch::own(&app.data_dir, &auth)?;
-    set_login_skipped(&app.data_dir, true)
-}
-
-/// 帳號資訊：第一次呼叫時後台會替這個帳號建租戶；回名下電腦數與「這台是不是已經在名下」
 #[tauri::command]
 pub async fn auth_account_info(app: State<'_, App>, auth: State<'_, AuthState>) -> Result<AccountInfo, String> {
     let c = ctx()?;

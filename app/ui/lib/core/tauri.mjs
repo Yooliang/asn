@@ -197,7 +197,6 @@ export const authApi = {
   bind: opts => invoke('auth_bind', opts),
   takeOver: () => invoke('auth_take_over'),
   setLastAvatar: avatar => invoke('last_login_set_avatar', { avatar }),
-  skip: () => invoke('auth_skip_login'),
 }
 export const makeDeviceReplaceApi = (call = invoke) => ({
   candidates: () => call('relay_device_replace_candidates'),

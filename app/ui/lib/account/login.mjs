@@ -63,16 +63,9 @@ export function accountView(status, info) {
   return { signedIn: true, title: `已登入：${email}`, detail, mine }
 }
 
-// 沒有節點金鑰＝新電腦：登入後要建立節點；有金鑰的舊電腦登入後改為自動綁定
 export const needsDeviceSetup = (hasNode, status) => !hasNode && status?.signed_in === true
 
-// 登入畫面是否顯示「暫時不登入」小字連結：只有這台已有節點金鑰、而且沒在登入途中
-export const showSkip = (canSkip, phase) => canSkip === true && (phase === 'idle' || phase === 'error')
-export const SKIP_LABEL = '暫時不登入（只用這台電腦的金鑰）'
-
-// 這台電腦已經有節點金鑰（舊電腦、或登入掉了）：沒登入時收發信照常，登入畫面要講清楚，免得以為停擺
 export const STILL_RUNNING_NOTE = '這台電腦還在收發信，夥伴照常工作；登入後才能在這裡打字和管理。'
-// 名單視窗上方的提醒條：沒登入時（登入掉了、或選了暫時不登入），切換帳號會暫停
 export const RELOGIN_BAR_TEXT = '這台電腦還沒登入，收發信照常。'
 export const RELOGIN_BAR_HINT = '收發信和夥伴照常工作，但切換帳號暫停。請重新登入。'
 export const RELOGIN_BAR_ACTION = '登入'

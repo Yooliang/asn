@@ -343,7 +343,7 @@ test('「開啟終端選擇」只開不關', async t => {
 
 test('登入狀態由重新登入的那一份提供', async () => {
   let signed = true
-  const w = createReloginWatch({ status: async () => ({ signed_in: signed }), canSkipLogin: () => true })
+  const w = createReloginWatch({ status: async () => ({ signed_in: signed }), hasNode: () => true })
   assert.equal(w.st.signedIn, false, '還沒查到當沒登入')
   await w.refresh()
   assert.equal(w.st.signedIn, true)
