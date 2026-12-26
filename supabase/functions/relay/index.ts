@@ -49,6 +49,7 @@ import { handleWhoami } from "../_shared/whoami.ts";
 import { webLinkCaps } from "../_shared/link_token.ts";
 import { NODE_ID_RE as ID_RE, UUID_RE as UUID } from "../_shared/id_format.ts";
 import { roomPostAgent, touchActive } from "../_shared/last_active.ts";
+import { parsePartnerStatus, withStatuses } from "../_shared/partner_status.ts";
 import { applyLauncher, handleNodeLaunchAction, LAUNCH_ACTIONS } from "../_shared/launch.ts";
 import { handleNodePartnerOpAction, PARTNER_OP_ACTIONS } from "../_shared/partner_ops.ts";
 import { ACCT_ACTIONS, handleAcctAction, requireSignedFlag } from "../_shared/account_switch.ts";
@@ -450,13 +451,22 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     return json(r.status, r.body);
   }
   if (action === "list" && req.method === "GET") {
-    // 網頁自己傳 p_include_web（看得到其他網頁登入）；其他呼叫端不帶＝名單不含網頁節點
     const { data, error } = await db.rpc("asn_relay_list", { p_tenant: me.tenant_id, ...(web ? { p_include_web: true } : {}) });
     if (error) { console.error(error); return json(500, { error: "internal" }); }
-    return json(200, { members: data });
+    const statuses = await db.rpc("asn_relay_partner_statuses", { p_node: me.id });
+    if (statuses.error) console.error("partner statuses lookup failed");
+    return json(200, { members: withStatuses(data, statuses.data) });
   }
-  // 設備大頭貼：list 只帶各節點的 avatar_updated_at（不帶圖，名單輪詢流量不跟著放大）；圖用 avatar 動作按需取（限同租戶）。
-  // set_avatar 只能改金鑰所屬的自己節點（p_node 一律是 me.id，body 裡不接受指定節點）；avatar 為 null＝移除。
+  if (action === "partner_status" && req.method === "POST") {
+    const p = parsePartnerStatus(await req.json().catch(() => null));
+    if (!p.ok) return json(400, { error: p.error });
+    const { text, partner_id } = p.value;
+    const { data, error } = await db.rpc("asn_relay_partner_status", { p_node: me.id, p_partner_id: partner_id, p_text: text });
+    if (error) { console.error("partner status write failed"); return json(500, { error: "internal" }); }
+    if (data?.error === "not_found") return json(404, { error: "not_found" });
+    if (data?.error) return json(400, { error: data.error });
+    return json(200, data);
+  }
   if (action === "set_avatar" && req.method === "POST") {
     const b = await req.json().catch(() => null);
     if (!b || typeof b !== "object" || !("avatar" in b)) return json(400, { error: "bad_request" });

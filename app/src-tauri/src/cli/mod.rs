@@ -25,6 +25,7 @@ mod room;
 mod secret;
 mod send;
 mod site_cmd;
+mod status_cmd;
 mod text_in;
 mod unsure;
 mod upload;
@@ -73,9 +74,8 @@ impl Io<'_> {
     }
 }
 
-pub const SUBCOMMANDS: [&str; 14] = ["send", "recv", "room", "attach", "avatar", "secret", "usage", "inbox", "claude-quota", "claude-usage", "gemini-quota", "who", "site", "forward-gate"];
+pub const SUBCOMMANDS: [&str; 15] = ["send", "status", "recv", "room", "attach", "avatar", "secret", "usage", "inbox", "claude-quota", "claude-usage", "gemini-quota", "who", "site", "forward-gate"];
 
-/// 第一個參數是子命令才算命令列呼叫（asn.exe 據此決定要不要跑命令列）
 pub fn is_subcommand(args: &[String]) -> bool {
     args.first().map(|a| SUBCOMMANDS.contains(&a.as_str())).unwrap_or(false)
 }
@@ -84,6 +84,7 @@ const TOP_USAGE: &str = "用法：
   asn send   --to <成員代號 | 節點/視窗名> --body \"<內文>\" (--reply | --no-reply) [--reply-to <信件id>] [--file <路徑> ...]
   asn send   --room <群組id|群組名> --body \"<內文>\"
   asn send   --whoami
+  asn status \"<一句話>\" | --clear   （回報自己現在在做什麼，同群組的人看得到）
   asn who    [名字片段] [--json]   （列出所有夥伴的完整收件位址「節點/視窗名」；不確定 --to 怎麼寫先查這個）
   asn recv   --once | --watch | --peek [--count-only]
   asn room   --rooms | --room-read <群組id|群組名> [--last N | --since SEQ] [--json]
@@ -121,6 +122,7 @@ pub fn run(args: &[String], env: &Env, io: &mut Io) -> i32 {
     let res: R<i32> = rt.block_on(async {
         match sub.as_str() {
             "send" => send::main(rest, env, io).await,
+            "status" => status_cmd::main(rest, env, io).await,
             "recv" => recv::main(rest, env, io).await,
             "room" => room::main(rest, env, io).await,
             "attach" => attach_cmd::main(rest, env, io).await,

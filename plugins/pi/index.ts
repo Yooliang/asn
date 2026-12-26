@@ -7,7 +7,7 @@ import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
 import { ASN_NAME_ENTRY, ackEntry, asnNameFrom, formatInjection, nextEntries, pruneDone, removeWindow, resolveWindowName, turnError, usageTotalsOf, validSessionId, windowRecord, writeWindow } from './inbox.mjs'
 import { nextRequests, pickModel, pruneControl, writeResult } from './control.mjs'
-import { MAX_FILES, buildSendArgv, guardAsnSendInput, guardBash, resolveConfig, runSend } from './lib.mjs'
+import { MAX_FILES, buildSendArgv, buildStatusArgv, guardAsnSendInput, guardBash, resolveConfig, runSend } from './lib.mjs'
 
 const HEARTBEAT_MS = 60_000
 const POLL_MS = 2_000
@@ -74,6 +74,21 @@ export default function (pi: ExtensionAPI) {
       if ('error' in built) return fail(`asn_send 失敗：${built.error}`)
       const r = await runSend(built.argv, execFile, { signal })
       if (!r.ok) return fail(r.text)
+      return { content: [{ type: 'text' as const, text: r.text }], details: {} }
+    },
+  })
+
+  pi.registerTool({
+    name: 'asn_status',
+    label: 'ASN 狀態',
+    description: '回報你現在在做什麼（一句話，最多 60 字），同群組的人看得到，像真人的狀態文字。開始做事或換工作時更新；不發通知、不叫醒任何人。text 給空字串＝清掉。',
+    parameters: Type.Object({ text: Type.String({ description: '你現在在做什麼；空字串＝清掉' }) }),
+    async execute(_id, params, signal) {
+      const fail = (text: string) => ({ content: [{ type: 'text' as const, text }], details: {}, isError: true })
+      const built = buildStatusArgv(params, resolveConfig(process.env, loadFileConfig(), process.platform, notedCli(), existsSync))
+      if ('error' in built) return fail(`asn_status 失敗：${built.error}`)
+      const r = await runSend(built.argv, execFile, { signal })
+      if (!r.ok) return fail(r.text.replace('asn_send', 'asn_status'))
       return { content: [{ type: 'text' as const, text: r.text }], details: {} }
     },
   })
