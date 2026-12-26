@@ -12,6 +12,7 @@ import { normalizeSkin } from '../../lib/settings/skin.mjs'
 import { GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB } from '../../lib/mobile/mobile-guides.mjs'
 import { FIXED_TABS, TOP_TABS, TOP_TABS_LINE, groupHeading, groupUnread, adImageSrc, lampSay, statusNote, tabSay } from '../../lib/roster/tabs.mjs'
 import { GUIDES } from '../../lib/settings/guides.mjs'
+import { shellKind } from '../../shells/current-shell.mjs'
 import { GuideDoc } from '../../lib/settings/guide-doc.mjs'
 import { buildLogView } from '../../lib/update/changelog.mjs'
 import { releasesNote } from '../../lib/update/releases.mjs'
@@ -145,7 +146,7 @@ import {
   addLaunchCwd, addSuggestedCwd, cliStatus, cliStatusBusy, cliTools, closeLaunchNotice,
   forgetKnown, restoreKnown, known, launchCwdMsg,launchMsg, launchNotice, launchPrefs, loadPiSetup, openLaunchLogFolder, piSetup,
   refreshCliStatus, refreshCliTools, refreshKnown, remotePiModelsFor, removeLaunchCwd, renameDevice, replaceFlow,
-  ensureLaunchPrefs, launchPrefsUnread, listSeen, replacePace, replaceSt, runPiSetup, saveLaunchPrefs, setKnownLoginOk, stopBeingViewed,
+  ensureLaunchPrefs, launchPrefsUnread, listSeen, replacePace, replaceSt, runPiSetup, saveLaunchPrefs, sayPiSetup, setKnownLoginOk, stopBeingViewed,
   toolInstall, uiLogMsg
 } from './launch-state.mjs'
 import {
@@ -237,7 +238,7 @@ const app = createApp({
       avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setUiScale, setCloseTo,
       setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact,
       setBridgeTermServer, retryBridgeTermFetch, setBridgePermPhone, setBridgeMobileView,
-      setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide
+      setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide, panelGuideNote
     } = useTabsPrefs()
     const cloudClaim = createCloudClaim({ api: cloudApi, reactive, cloudAdd: caps.cloudAdd })
     const {
@@ -286,7 +287,7 @@ const app = createApp({
     const narrowPtr = createNarrowPtr({ reactive, enabled: () => paneOnly.value !== '', locked: () => swipe.locked === 'h', refreshAll: () => Promise.all([core.refreshRoster(), core.pull('manual')]) })
     const backfillLast = createBackfill({
       order: () => { const own = new Set(friends.value.map(f => f.id)); return partnerGroups.value.flatMap(g => g.items).filter(f => own.has(f.id) && !isRoomChat(f.id)) },
-      lastOf: id => lastWords(core.viewOf(id) ?? []), syncHistory: id => core.syncHistory(id), signedIn: () => reloginBar.signedIn && paneOnly.value !== ''
+      lastOf: id => lastWords(core.viewOf(id) ?? []), syncHistory: id => core.syncHistory(id, { background: true }), signedIn: () => reloginBar.signedIn && paneOnly.value !== ''
     })
     watch([partnerGroups, () => reloginBar.signedIn], () => { void backfillLast() }, { immediate: true })
     const deskAsk = useDeskAsk({ view, ui, friends, pendingRows, selfNode: info.node, signedIn: () => reloginBar.signedIn, say: addBarRecord, hub: core.hub, paneOnly })
@@ -316,7 +317,7 @@ const app = createApp({
       hasKey: newKey, gone: () => narrowLeave.setKey(false),
       toWide: () => { wideCloudKey?.(newKey()); showDeviceSettings() }, toNarrow: () => narrowLeave.setKey(newKey()),
     })
-    const { dev: wideDev, shown: wideDeviceShown } = useWideDevice({ ui, paneOnly, view, deviceTree: computed(() => withCloudKeys(deviceTree.value, cloudClaim)), tabId: panelTabId('setting'), catOf: () => normalizeCatKey(ui.panel.setting) })
+    const { dev: wideDev, shown: wideDeviceShown, me: wideMeShown } = useWideDevice({ ui, paneOnly, view, deviceTree: computed(() => withCloudKeys(deviceTree.value, cloudClaim)), tabId: panelTabId('setting'), catOf: () => normalizeCatKey(ui.panel.setting) })
     setWideDevicePick(node => { if (paneOnly.value === '') wideDev.value = node })
     const narrowAsks = reactive(useNarrowAsks({
       reactive, enabled: () => isPhone, drawerEnabled: () => accountAuthApi?.supported?.() === true, askApi: mobileAskApi, accountAuth: accountAuthApi, verifyApi: peerVerifyApi,
@@ -327,7 +328,7 @@ const app = createApp({
     const narrowAccountAuth = Object.freeze({ ...accountAuthApi, authorize: pick => narrowAsks.openRelogin(pick) })
     const narrowRemoteCli = remoteSetupApi ? createRemoteCli({ api: remoteSetupApi, reactive, openLink: linkApi.openLink, screen: listScreen }) : null
     const fileDrop = useFileDrop({ target: window, view, ui, paneOnly, tabs: () => mergedTabs.value, paneOf: deskAsk.paneOf, fail: text => pageResult(text, 'fail') })
-    const narrow = reactive(useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox: deskAsk.askBox, paneOf: deskAsk.paneOf, opsCtx: buddyOpsCtx, refreshOpsCtx, runOp: openPartnerOpFor, openGroup: openGroupMenu, voice: readAloud, caps, isPhone, sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate }, extraPhoneCss: () => paneOnly.value !== '', deviceCss: () => isPhone || wideDeviceShown.value,dict: phoneDict, call: phoneCall, barApi: phoneBarApi, open: openChat, cardView: id => (isRoomChat(id) ? hub.cardViewOf(roomIdOf(id)) : null), skipCard, selfNode: () => info.node }))
+    const narrow = reactive(useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox: deskAsk.askBox, paneOf: deskAsk.paneOf, opsCtx: buddyOpsCtx, refreshOpsCtx, runOp: openPartnerOpFor, openGroup: openGroupMenu, voice: readAloud, caps, isPhone, sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate }, extraPhoneCss: () => paneOnly.value !== '', deviceCss: () => isPhone || wideDeviceShown.value || wideMeShown.value,dict: phoneDict, call: phoneCall, barApi: phoneBarApi, open: openChat, cardView: id => (isRoomChat(id) ? hub.cardViewOf(roomIdOf(id)) : null), skipCard, selfNode: () => info.node }))
     core.on('notify', n => { if (n.shake) narrow.shakeFor(n.friend.id) })
     core.on('notify', narrow.onNotice)
     const onHandover = (f, e) => (narrow.on ? narrow.handover(f.id) : handoverFromCard(f, e))
@@ -489,15 +490,15 @@ const app = createApp({
         case 'launch-cwd-remove': await removeLaunchCwd(String(value ?? '')); break
         case 'launch-cwd-suggest': await addSuggestedCwd(String(value ?? '')); break
         case 'mod-install': await accounts.installMod(); break
-        case 'pi-setup-ask': piSetup.confirm = true; piSetup.msg = ''; break
+        case 'pi-setup-ask': piSetup.confirm = true; sayPiSetup(''); break
         case 'pi-setup-cancel': piSetup.confirm = false; break
         case 'pi-setup-install': await runPiSetup(() => piLocalApi.piSetupInstall(), PI_SETUP_TEXT.installed); break
         case 'pi-setup-remove': await runPiSetup(() => piLocalApi.piSetupRemove(), PI_SETUP_TEXT.removed); break
-        case 'pi-login': try { await cliLoginApi.login('pi'); piSetup.msg = CONNECT_TEXT.piLoginNote } catch (e) { piSetup.msg = piSetupError(e) } break
-        case 'open-link': if (isAboutUrl(value) || value === PI_DOC_URL) { try { await linkApi.openLink(value) } catch (e) { console.info('[ASN] 開啟連結失敗', String(e?.message ?? e)); if (value === PI_DOC_URL) piSetup.msg = CONNECT_TEXT.openFail } } break   // 只放行「關於」頁那幾個網址與 pi 的官方說明
-        case 'open-update': await narrowGoto.panel('setting', 'update'); break   // 版本紀錄在 App 內設定的「更新」
+        case 'pi-login': try { await cliLoginApi.login('pi'); sayPiSetup(CONNECT_TEXT.piLoginNote) } catch (e) { sayPiSetup(piSetupError(e), true) } break
+        case 'open-link': if (isAboutUrl(value) || value === PI_DOC_URL) { try { await linkApi.openLink(value) } catch (e) { console.info('[ASN] 開啟連結失敗', String(e?.message ?? e)); if (value === PI_DOC_URL) sayPiSetup(CONNECT_TEXT.openFail, true) } } break
+        case 'open-update': await narrowGoto.panel('setting', 'update'); break
         case 'open-guide': await narrowGoto.panel('guide', ui.panel.guide || GUIDES[0]?.key); break
-        case 'open-setting': await narrowGoto.panel('setting', String(value ?? '')); break   // 設定頁裡換到另一頁（進階設定的清單 ↔ 某一家，#2923）
+        case 'open-setting': await narrowGoto.panel('setting', String(value ?? '')); break
         case 'open-ui-log': uiLogMsg.value = ''; uiLogMsg.value = await openUiLog(invoke); break
         case 'tm-open': taskMgr.open(); break
         case 'tm-close': taskMgr.close(); break
@@ -528,7 +529,7 @@ const app = createApp({
     watch(() => ui.panel.setting, settingShown, { immediate: true })
     const narrowSet = reactive(useNarrowSettings({
       fourth: narrowFourth, st: narrowFourthSt, setSt: narrowSetSt, summary: catSub, apply: applySetting,
-      wakeDevices: () => void replacePace.wake(), updateWaiting: () => (upd.phase !== 'idle' && !!upd.info) || playNew(), phone: isPhone, caps, settle: () => (narrowBack.busy() ? narrowBack.whenSettled() : null), addFlow: cloudClaim.add,
+      wakeDevices: () => void replacePace.wake(), updateWaiting: () => (upd.phase !== 'idle' && !!upd.info) || playNew(), kind: shellKind, phone: isPhone, caps, settle: () => (narrowBack.busy() ? narrowBack.whenSettled() : null), addFlow: cloudClaim.add,
     }))
     watch(() => caps.shellVoice && (narrowSet.panel?.catKey === 'notify' || normalizeCatKey(ui.panel.setting) === 'notify'), on => { if (on) void phoneVoice.load() }, { immediate: true })
     const voicePageShown = () => narrowSet.panel?.catKey === 'notify' || (normalizeCatKey(ui.panel.setting) === 'notify' && (ui.mode === 'split' || ui.active === panelTabId('setting')))
@@ -586,7 +587,7 @@ const app = createApp({
       tabSort, tabDragClass,
       caps, MY_STATUS: MY_STATUS_OPTIONS, selfDeviceName, CONN_LABEL, connWhy, rosterMiss, rosterBusy, rosterRetry, TOP_TABS_LINE, FIXED_TABS, TOP_TABS, top, goTop, chatRows, chatQuery, chatsUnreadN, partnersUnread, listTimeText, chatRowsPinned, isChatPinned, buddyMenuTitle, buddyPin, buddyMenuTogglePin, roomMenu, roomMenuPos, roomMenuEl, roomMenuItems, roomPin, openRoomMenu, listRowPressOf, roomMenuTogglePin, roomMenuPick, onPartnerOpDone, GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB, ads, adImageSrc, pageSrc, pageDone, pageBroken, DIMS, dims, setTabDim, groupOptions, dev, dimTab: computed(() => dims.tabDim), isDevice, moreOn, moreOpen, moreWrap, rail, moreUnreadN, me, nowPlayingText: computed(() => nowPlayingLine(nowPlaying.value)), notifyPrefs, friends, conn, shown, query, onlyView, onlyOptions, ONLY_VIEW_ARIA, collapsed,
       deviceDrag, deviceDrop, deviceSort, onDeviceTabKey,
-      GUIDE_TEXT, guideRechecking, guideRecheck, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, setGuideHidden, guideAct, guideSite,
+      GUIDE_TEXT, panelGuideNote, guideRechecking, guideRecheck, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, setGuideHidden, guideAct, guideSite,
       tab, adI, hub, roomRows, groupFlow, openGroupMenu, decideCard, submitCard, skipCard, retryRoom, partnerGroups, emptyText, openAd, stepAd, jumpAd, groupHeading, groupUnread, lampSay, statusNote, tabSay, remoteBtn, requestRemoteUpdate,
       narrowDevice, wideDev, wideDevice,
       GUIDES, view, settingCats: wideSettingCats({ phone: isPhone }), widePanel: widePhonePanelProps({ phone: isPhone, peerVerify, caps }), catSub, PANEL_KINDS, panelTabId, panelGuide, panelTitle, openPanel, closePanel, settingsState, applySetting, pickAvatarFile,
