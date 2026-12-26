@@ -195,7 +195,7 @@ impl Core {
                 }
             } else if p.state == State::Waiting && !p.nudged && !p.no_reply && p.room.is_none() && now.saturating_sub(p.t) > self.cfg.nudge_ms && !self.defers_ack(p.target_id.as_ref()) && !self.is_respond(p.target_id.as_ref()) {
                 self.nudge_window(&id).await;
-            } else if p.state == State::Notified && now.saturating_sub(p.notified_at.unwrap_or(now)) > self.cfg.late_keep_ms && !(self.respond_pause.is_some() && p.redo.is_some()) {
+            } else if p.state == State::Notified && now.saturating_sub(p.notified_at.unwrap_or(now)) > self.cfg.late_keep_ms && !(p.redo.is_some() && (self.respond_pause.is_some() || self.respond_left.contains(&p.id))) {
                 self.remove(&id);
                 self.log.line(&format!("late-reply slot expired id={id}"));
             }

@@ -167,8 +167,11 @@ async fn 額度用完期間超過一天又重開_留著的信照樣回答() {
     assert_eq!(c.pending.len(), 1);
     drop(c);
     let (mut c, sink) = r.boot(TQ + 30 * HOUR).await;
+    c.tick(TQ + 71 * HOUR).await;
+    assert_eq!((ids(&sink).len(), c.pending.len()), (0, 1));
+    c.tick(TQ + 73 * HOUR).await;
     assert_eq!(ids(&sink), [uid(1)]);
-    c.on_worker_line(answer(&uid(1), "答案"), TQ + 31 * HOUR).await;
+    c.on_worker_line(answer(&uid(1), "答案"), TQ + 74 * HOUR).await;
     assert_eq!(r.told().last().unwrap(), &(uid(1), "答案".to_string()));
 }
 
@@ -183,7 +186,9 @@ async fn 重開後重交時才碰到額度用完_又重開一次_不算放棄() 
     assert_eq!(ids(&sink), [uid(1)]);
     c.on_worker_line(quota_line(RESETS_S), TQ + MIN + 1).await;
     drop(c);
-    let (_c, sink) = r.boot(TQ + 2 * MIN).await;
+    let (mut c, sink) = r.boot(TQ + 2 * MIN).await;
+    assert!(ids(&sink).is_empty());
+    c.tick(RESETS_S * 1000 + MIN).await;
     assert_eq!(ids(&sink), [uid(1)]);
     assert_eq!(r.told().len(), 1);
 }
@@ -203,4 +208,99 @@ async fn 正在答群組時額度用完_不寄私信給問的人_重置後答案
     c.on_worker_line(answer(&room, "群"), back + 1).await;
     assert_eq!(r.posts(), ["群"]);
     assert!(r.told().is_empty());
+}
+
+#[tokio::test]
+async fn 額度用完期間重開三次_同一個人只收到一則_沒到時間不再試_到了就接著回答() {
+    let r = Rig::new();
+    let (mut c, _) = r.boot(TQ).await;
+    r.fr.put(mail(1, json!({"to_agent": ME})));
+    c.pull("test", TQ).await;
+    c.on_worker_line(quota_line(RESETS_S), TQ + 1_000).await;
+    c.on_worker_line(failed("You've hit your limit"), TQ + 1_001).await;
+    for n in 1..4u64 {
+        drop(c);
+        let at = TQ + n * MIN;
+        let (d, sink) = r.boot(at).await;
+        c = d;
+        c.tick(at + 1_000).await;
+        c.pull("test", at + 2_000).await;
+        assert_eq!((ids(&sink).len(), r.told().len()), (0, 1), "第 {n} 次");
+    }
+    r.fr.put(mail(2, json!({"to_agent": ME})));
+    c.pull("test", TQ + 5 * MIN).await;
+    assert_eq!(r.told().len(), 1);
+    drop(c);
+
+    let back = RESETS_S * 1000 + HOUR;
+    let (mut c, sink) = r.boot(back).await;
+    c.tick(back + 1).await;
+    c.pull("test", back + 2).await;
+    assert_eq!(ids(&sink), [uid(1), uid(2)]);
+    c.on_worker_line(answer(&uid(1), "一"), back + 5_000).await;
+    c.on_worker_line(answer(&uid(2), "二"), back + 6_000).await;
+    assert_eq!(r.told()[1..], [(uid(1), "一".to_string()), (uid(2), "二".to_string())]);
+}
+
+#[tokio::test]
+async fn 登入過期期間重開_馬上再試一次_還沒好也不再說一次() {
+    let r = Rig::new();
+    let (mut c, _) = r.boot(TQ).await;
+    let out = || failed("Failed to authenticate: OAuth session expired and could not be refreshed");
+    r.fr.put(mail(1, json!({"to_agent": ME})));
+    c.pull("test", TQ).await;
+    c.on_worker_line(out(), TQ).await;
+    drop(c);
+    let (mut c, sink) = r.boot(TQ + MIN).await;
+    c.tick(TQ + MIN + 1).await;
+    assert_eq!(ids(&sink), [uid(1)]);
+    c.on_worker_line(out(), TQ + 2 * MIN).await;
+    assert_eq!(r.told().len(), 1);
+}
+
+#[tokio::test]
+async fn 重置後第一次碰到暫時出錯或程式掛掉_都還會再試一次() {
+    for crash in [false, true] {
+        let r = Rig::new();
+        let (mut c, sink) = r.boot(TQ).await;
+        r.fr.put(mail(1, json!({"to_agent": ME})));
+        c.pull("test", TQ).await;
+        c.on_worker_line(quota_line(RESETS_S), TQ).await;
+        c.on_worker_line(failed("You've hit your limit"), TQ + 1).await;
+        let mut t = RESETS_S * 1000 + MIN;
+        c.tick(t).await;
+        assert_eq!(ids(&sink).len(), 2);
+        for (handed, told) in [(3, 1), (3, 2)] {
+            if crash {
+                c.on_worker_line(WorkerLine::Exited(None), t + 1).await;
+                c.on_worker_line(WorkerLine::Started(2), t + 2).await;
+            } else {
+                c.on_worker_line(failed("API Error: 529 Overloaded"), t + 1).await;
+            }
+            t += MIN + 1;
+            c.tick(t).await;
+            assert_eq!((ids(&sink).len(), r.told().len()), (handed, told), "掛掉={crash}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn 停超過一天_重開後夥伴還沒起來_不會先被清掉() {
+    let r = Rig::new();
+    let (mut c, _) = r.boot(TQ).await;
+    r.fr.put(mail(1, json!({"to_agent": ME})));
+    c.pull("test", TQ).await;
+    c.pending[0].state = State::Notified;
+    c.pending[0].notified_at = Some(TQ);
+    c.flush();
+    drop(c);
+    let at = TQ + 30 * HOUR;
+    let sink = Arc::new(FakeSink::default());
+    let mut c = new_core(&r.fr, r.work.path(), r.sessions.path(), sink.clone(), at);
+    c.cfg.respond = Some(ME.into());
+    c.cfg.default_agent = String::new();
+    c.refresh_roster(at).await;
+    c.tick(at + 1_000).await;
+    c.on_worker_line(WorkerLine::Started(1), at + 6_000).await;
+    assert_eq!(ids(&sink), [uid(1)]);
 }

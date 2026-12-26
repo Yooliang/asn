@@ -33,6 +33,9 @@ impl Core {
     }
 
     pub(super) async fn respond_redo(&mut self) {
+        if self.respond_pause.is_some() {
+            return;
+        }
         self.respond_again(NOTE, Some(CHANNEL_GIVE_UP)).await;
     }
 
@@ -40,25 +43,28 @@ impl Core {
         let Some(me) = self.cfg.respond.clone() else { return };
         let left = std::mem::take(&mut self.respond_left);
         let open: Vec<(String, String)> = self.pending.iter().filter(|p| left.contains(&p.id) && matches!(p.state, State::Waiting | State::Notified)).filter_map(|p| Some((p.id.clone(), p.redo.clone()?))).collect();
-        for (id, text) in open {
-            if self.pending.iter().any(|p| p.id == id && self.respond_answered(p)) {
-                self.on_fail(&id, "").await;
+        for (id, text) in &open {
+            if self.pending.iter().any(|p| p.id == *id && self.respond_answered(p)) {
+                self.on_fail(id, "").await;
                 continue;
             }
-            if let Some(why) = give_up.filter(|_| channel_turns::resent(&self.cfg.work_dir, &id)) {
+            if let Some(why) = give_up.filter(|_| channel_turns::resent(&self.cfg.work_dir, id)) {
                 self.log.line(&format!("id={id} unfinished after one resend: giving up"));
-                self.on_fail(&id, why).await;
+                self.on_fail(id, why).await;
                 continue;
             }
-            if let Err(e) = self.sink.say(forward_text(&self.parser.nonce, &id, &me, &with_note(&text, note))) {
+            if let Err(e) = self.sink.say(forward_text(&self.parser.nonce, id, &me, &with_note(text, note))) {
                 self.log.line(&format!("id={id} not handed again: {e}"));
+                self.respond_note_left();
                 break;
             }
-            if let Err(e) = channel_turns::mark_resent(&self.cfg.work_dir, &id) {
-                self.log.line(&format!("id={id} cannot record the resend: {e}"));
+            if give_up.is_some() {
+                if let Err(e) = channel_turns::mark_resent(&self.cfg.work_dir, id) {
+                    self.log.line(&format!("id={id} cannot record the resend: {e}"));
+                }
             }
             self.respond_open = true;
-            if let Some(i) = self.idx(&id) {
+            if let Some(i) = self.idx(id) {
                 (self.pending[i].state, self.pending[i].t, self.pending[i].notified_at, self.pending[i].replied) = (State::Waiting, self.now, None, false);
             }
             self.log.line(&format!("id={id} unfinished: handed again"));

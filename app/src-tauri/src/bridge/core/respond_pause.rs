@@ -1,7 +1,9 @@
 use super::super::mail::taipei_hm;
 use super::*;
+use std::collections::BTreeSet;
 
 const ERROR_RETRY_MS: u64 = 60_000;
+const QUOTA_KEEP_MS: u64 = 8 * 86_400_000;
 const LATER_NOTE: &str = "（收發室）這則晚了一點才交給你（額度用完、登入過期或暫時出錯），上一輪可能做到一半，先確認現況再動手。";
 const GAVE_UP: &str = "它暫時出錯，自動再試一次還是沒有成功，請晚點再寄";
 
@@ -18,6 +20,25 @@ pub(super) struct Pause {
 }
 
 impl Core {
+    pub(super) fn respond_save(&self, snap: &mut Value) {
+        if let Some(p) = self.respond_pause.as_ref().filter(|p| p.why != Why::Error) {
+            snap["respondPause"] = json!({ "until": p.until, "auth": p.why == Why::Auth });
+        }
+        if !self.respond_told.is_empty() {
+            let told: BTreeSet<(&str, &str)> = self.respond_told.iter().map(|s| (s.node.as_str(), s.agent.as_str())).collect();
+            snap["respondTold"] = json!(told);
+        }
+    }
+
+    pub(super) fn respond_load(&mut self, saved: &Value) {
+        let told: Vec<(String, String)> = serde_json::from_value(saved["respondTold"].clone()).unwrap_or_default();
+        self.respond_told = told.iter().map(|(node, agent)| SenderKey::new(node, agent)).collect();
+        self.respond_pause = saved["respondPause"]["until"].as_u64().filter(|u| *u <= self.now + QUOTA_KEEP_MS).map(|until| match saved["respondPause"]["auth"].as_bool() {
+            Some(true) => Pause { until: self.now, why: Why::Auth },
+            _ => Pause { until, why: Why::Quota },
+        });
+    }
+
     pub(super) fn respond_paused(&self, to: Option<&PartnerId>) -> bool {
         self.respond_pause.is_some() && self.is_respond(to)
     }
@@ -44,6 +65,7 @@ impl Core {
 
     async fn respond_stop(&mut self, until: u64, why: Why) {
         self.respond_pause = Some(Pause { until, why });
+        self.persist();
         let open: Vec<Origin> = self.pending.iter().filter(|p| p.redo.is_some()).map(Origin::of).collect();
         for o in open {
             channel_turns::clear(&self.cfg.work_dir, &o.id);
@@ -63,6 +85,7 @@ impl Core {
         if Self::is_system_notice(&o.from_agent) || !self.respond_told.insert(o.sender()) {
             return;
         }
+        self.persist();
         self.send_back(o, &text, None, Some(false)).await;
     }
 
