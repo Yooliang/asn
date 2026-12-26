@@ -113,10 +113,10 @@ test('#4409 頁面用到的樣式與圖：沿著 link、img 與樣式裡的 url(
   assert.throws(() => pageAssets(ui, 'pages/x/x.html'), /img\/gone\.png/)
 })
 
-test('#4409 LINE SDK 打包：只引入初始化、是否在 LINE 裡、登入、登入狀態、取 ID token、開外部網址幾個模組，版號寫死，第三方清單有列', () => {
+test('#4409 LINE SDK 打包：只引入初始化、是否在 LINE 裡、登入、登出、登入狀態、取 ID token、開外部網址幾個模組，版號寫死，第三方清單有列', () => {
   assert.ok(VENDOR_FILES.includes(LIFF_VENDOR_FILE))
   const entry = read('build/liff-entry.mjs')
-  assert.deepEqual([...entry.matchAll(/from '([^']+)'/g)].map(m => m[1]), ['@line/liff/core', '@line/liff/is-in-client', '@line/liff/is-logged-in', '@line/liff/login', '@line/liff/get-id-token', '@line/liff/get-decoded-id-token', '@line/liff/open-window'])
+  assert.deepEqual([...entry.matchAll(/from '([^']+)'/g)].map(m => m[1]), ['@line/liff/core', '@line/liff/is-in-client', '@line/liff/is-logged-in', '@line/liff/login', '@line/liff/logout', '@line/liff/get-id-token', '@line/liff/get-decoded-id-token', '@line/liff/open-window'])
   assert.equal(JSON.parse(read('app/package.json')).dependencies['@line/liff'], '2.32.0')
   assert.match(read('release/prep.mjs'), /bundle\(path\.join\(root, '\.\.\/build', 'liff-entry\.mjs'\), LIFF_VENDOR_FILE\)/)
   assert.match(read('THIRD_PARTY_NOTICES.md'), /@line\/liff` 2\.32\.0/)
