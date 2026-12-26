@@ -81,7 +81,7 @@ test('#2105 token 前提：kit.css 的 --radius-1 恰定義一處、在 :root �
   assert.deepEqual(propertyInitialValues('@propert\\79 --x{initial-value:4px}'), [{ name: '--x', value: '4px' }])
 })
 
-test('#2105 modern 圓角：宣告數恰釘（圓角 18 條、間距 30 條）、圓角值恰為實測序列、寫死 px 恰十處、等值 4px 寫死零處、非 px 白名單恰 50% 六處與 0 兩處、間接圓角變數恰釘、間距寫死恰二十六處，新增寫死／非 px／間接引用都要更新守門', () => {
+test('#2105 modern 圓角：宣告數恰釘（圓角 18 條、間距 30 條）、圓角值恰為實測序列、寫死 px 恰十處、等值 4px 寫死零處、非 px 白名單恰 50% 六處與 0 兩處、間接圓角變數恰釘、間距寫死恰八處，新增寫死／非 px／間接引用都要更新守門', () => {
   const css = read('ui/themes/modern/modern.css')
   const found = scanRadius(css)
   assert.equal(found.decls.length, 48, `modern.css 圓角／間距宣告應恰為實測 48 條，掃到 ${found.decls.length} 條，新增宣告（非 px 圓角、scroll 間距都算）要在同一張 PR 更新這支守門`)
@@ -97,8 +97,8 @@ test('#2105 modern 圓角：宣告數恰釘（圓角 18 條、間距 30 條）�
   assert.deepEqual(indirectDefs('@property --att-r{initial-value:4px}'), ['--att-r:4px'], '間接圓角變數以 @property initial-value 定義也要被恰釘抓到')
   assert.deepEqual(indirectDefs('@propert\\79 --usage-rb{initial-value:4px}'), ['--usage-rb:4px'])
   assert.deepEqual(indirectDefs('@property --usage-pop\\-r{initial-value:4px}'), ['--usage-pop-r:4px'])
-  assert.deepEqual(found.spacingPx.map(d => d.px), ['42px', '15px', '14px', '10px', '10px', '14px', '7px', '10px', '32px', '18px', '6px', '5px', '5px', '5px', '6px', '10px', '5px', '9px', '6px', '9px', '600px', '32px', '600px', '32px', '2px', '5px'], 'modern.css 間距寫死 px 應恰為實測二十六處，換值、換成非 px 單位或新增都要在同一張 PR 更新這支守門')
-  assert.deepEqual(found.spacing.map(d => `${d.prop}:${d.value}`), ['margin-bottom:0', 'padding-right:42px', 'margin-top:-15px', 'padding:0 var(--sp-2) 0 var(--sp-3)', 'padding:0', 'padding:0 14px', 'gap:10px', 'padding:10px 14px', 'padding:0 7px', 'padding:10px 32px 18px', 'gap:6px', 'margin:0 auto', 'padding:5px 5px 5px 6px', 'padding:var(--sp-2) var(--sp-3) 10px', 'padding:var(--sp-1) var(--sp-1) var(--sp-1) 5px', 'padding:9px 6px', 'padding:9px var(--sp-1)', 'padding-left:clamp(var(--sp-2),calc((100vw - 600px) / 3),32px)', 'padding-right:clamp(var(--sp-2),calc((100vw - 600px) / 3),32px)', 'margin-left:auto', 'padding:0', 'gap:var(--sp-1)', 'padding:0', 'margin:0', 'margin:0', 'padding:0', 'padding:var(--sp-2) var(--sp-3)', 'padding:0 var(--sp-3)', 'padding:2px', 'padding:5px'], 'modern.css 間距宣告屬性與值應恰為實測三十處，換成非 px 值、calc 縮放、引用其他變數或換屬性（clip-path／scroll 間距）都要在同一張 PR 更新這支守門')
+  assert.deepEqual(found.spacingPx.map(d => d.px), ['42px', '15px', '32px', '600px', '32px', '600px', '32px', '2px'], 'modern.css 間距寫死 px 應恰為實測八處，換值、換成非 px 單位或新增都要在同一張 PR 更新這支守門')
+  assert.deepEqual(found.spacing.map(d => `${d.prop}:${d.value}`), ['margin-bottom:0', 'padding-right:42px', 'margin-top:-15px', 'padding:0 var(--sp-2) 0 var(--sp-3)', 'padding:0', 'padding:0 var(--sp-4)', 'gap:var(--sp-2)', 'padding:var(--sp-2) var(--sp-4)', 'padding:0 var(--sp-2)', 'padding:var(--sp-2) 32px var(--sp-4)', 'gap:var(--sp-2)', 'margin:0 auto', 'padding:var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-2)', 'padding:var(--sp-2) var(--sp-3)', 'padding:var(--sp-1)', 'padding:var(--sp-2)', 'padding:var(--sp-2) var(--sp-1)', 'padding-left:clamp(var(--sp-2),calc((100vw - 600px) / 3),32px)', 'padding-right:clamp(var(--sp-2),calc((100vw - 600px) / 3),32px)', 'margin-left:auto', 'padding:0', 'gap:var(--sp-1)', 'padding:0', 'margin:0', 'margin:0', 'padding:0', 'padding:var(--sp-2) var(--sp-3)', 'padding:0 var(--sp-3)', 'padding:2px', 'padding:var(--sp-1)'], 'modern.css 間距宣告屬性與值應恰為實測三十處，換成非 px 值、calc 縮放、引用其他變數或換屬性（clip-path／scroll 間距）都要在同一張 PR 更新這支守門')
   assert.doesNotMatch(maskCommentsAndStrings(css), /@import(?![\w-])/i, 'modern.css 不應以 @import 帶入未掃的樣式')
   assert.deepEqual(allCornerShapeProps(css), [], 'modern.css all／corner-shape 宣告應恰為實測零處（all:unset 會清掉圓角、corner-shape 會改圓角形狀），新增要在同一張 PR 更新這支守門')
   assert.deepEqual(allCornerShapeProps('.a{all:unset}'), ['all']); assert.deepEqual(allCornerShapeProps('.a{corner-shape:squircle}'), ['corner-shape']); assert.deepEqual(allCornerShapeProps('.a{corner-top-left-shape:bevel}'), ['corner-top-left-shape'])
