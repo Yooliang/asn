@@ -205,7 +205,11 @@ pub fn ask_text(worker: &str, id: &str, summary: &str, requester: &str, timeout_
     let mins = ((timeout_ms as f64 / 60000.0).round() as u64).max(1);
     format!(
         "［授權詢問 {id}］{worker} 想做這件事，要不要放行？\n{summary}\n{}請回信給「{worker}」，寫「允許 {id}」、「拒絕 {id}」或「全部允許 {id}」（全部允許＝這一輪之後的同類請求都放行）。{mins} 分鐘內沒回覆會自動拒絕。",
-        if requester.is_empty() { String::new() } else { format!("起因：{requester} 的來信\n") }
+        match requester {
+            "" => String::new(),
+            "你" => "起因：你的來信\n".into(),
+            r => format!("起因：{r} 的來信\n"),
+        }
     )
 }
 
