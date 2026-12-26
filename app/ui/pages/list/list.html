@@ -90,12 +90,9 @@
           <span class="red" v-if="d.unread"></span>
         </button>
         <div class="more-wrap" ref="moreWrap" v-if="dev.more.length">
-          <button class="rtab dev" :class="{ on: moreOn }" role="tab" :aria-selected="moreOn" title="更多" aria-label="更多" @click="moreOpen = !moreOpen">
+          <button class="rtab dev" :class="{ on: moreOn }" role="tab" :aria-selected="moreOn" title="更多" aria-label="更多" @click="toggleMore">
             <span class="mono">⋯</span><span class="red" v-if="moreUnreadN"></span>
           </button>
-          <ul class="more-pop" v-if="moreOpen">
-            <li v-for="d in dev.more" :key="d.key"><button :class="{ on: tab === d.key, empty: d.empty }" @click="tab = d.key; moreOpen = false">{{ d.label }}<i class="red" v-if="d.unread"></i></button></li>
-          </ul>
         </div>
       </nav>
       <div class="content nsw-pager" :class="{ dragging: swipe.dragging || swipe.snap, moving: swipe.moving, armed: swipe.mode !== '' }" :style="pagerStyle" @transitionend="pagerMoved" role="tabpanel">
@@ -327,7 +324,7 @@
             <div class="hero-tx" v-if="!pageSrc(a)">
               <h2>{{ a.title }}</h2>
               <p>{{ a.sub }}</p>
-              <button class="hero-cta" type="button" :disabled="!a.url" :class="{ link: a.url }" @click="openAd(a)">{{ a.cta }} ›</button>
+              <button v-if="a.cta" class="hero-cta" type="button" :disabled="!a.url" :class="{ link: a.url }" @click="openAd(a)">{{ a.cta }} ›</button>
             </div>
             <div class="hero-art" v-if="!pageSrc(a)" aria-hidden="true"><i></i><i></i><i></i></div>
           </section>
@@ -340,6 +337,9 @@
     </div>
   </section>
   </div>
+  <ul class="more-pop" v-if="moreOpen && dev.more.length" ref="morePop" :style="{ left: morePos.x + 'px', top: morePos.y + 'px' }">
+    <li v-for="d in dev.more" :key="d.key"><button :class="{ on: tab === d.key, empty: d.empty }" @click="tab = d.key; moreOpen = false">{{ d.label }}<i class="red" v-if="d.unread"></i></button></li>
+  </ul>
   <asn-drop-hint :st="fileDrop"></asn-drop-hint>
   <ul class="av-menu buddy-menu" v-if="buddyMenu" ref="buddyMenuEl" :style="{ left: buddyMenuPos.x + 'px', top: buddyMenuPos.y + 'px' }" role="menu" @click.stop>
     <li class="menu-title" role="presentation">{{ buddyMenuTitle }}</li>
