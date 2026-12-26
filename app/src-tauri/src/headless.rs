@@ -754,7 +754,7 @@ mod tests {
             "relaunch.rs", "fp_show.rs", "guard.rs",
             "ask_local.rs",
             "webview_watch.rs",
-            "ui_scale_cmds.rs", "fixed.rs",
+            "ui_scale_cmds.rs", "fixed.rs", "desk_note.rs",
             "fit_screen.rs",
         ];
         fn walk(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
