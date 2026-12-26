@@ -57,32 +57,32 @@ const resize = async width => {
   scrollTo(box.top)
   W.dispatchEvent(new W.Event('resize'))
   await settle()
+  const drawnAtOnce = rows().length
   notice()
   await settle()
   await fire()
   if (!el.isConnected) throw new Error('對話區被換掉了')
+  return { width, drawnAtOnce, ...shot() }
 }
 const toBottom = async () => { scrollTo(1e9); await fire(); await waitFor(() => el.scrollHeight - AREA - box.top === 0, { what: '停在最底' }) }
-const shot = () => ({ top: topmost(), drawn: rows().length, first: numberOf(rows()[0]), gap: total() - AREA - box.top })
+const shot = () => ({ top: topmost(), drawn: rows().length, gap: total() - AREA - box.top })
 
 notice()
 await toBottom()
 const result = { reading: {}, bottom: [], back: {} }
-for (const width of [520, 1200, 420, 1200]) { await resize(width); result.bottom.push({ width, ...shot() }) }
+for (const width of [520, 1200, 420, 1200]) result.bottom.push(await resize(width))
 for (const start of [5, 9, 13, 17, 21, 23]) {
   scrollTo(1e9)
   await fire()
   scrollTo(topOf(rows()[start - 1]))
   await fire()
   result.reading[start] = [shot()]
-  for (const width of [520, 1200, 420, 1200, 900, 1200]) { await resize(width); result.reading[start].push({ width, ...shot() }) }
+  for (const width of [520, 1200, 420, 1200, 900, 1200]) result.reading[start].push(await resize(width))
 }
-await resize(520)
-result.back.narrow = shot()
+result.back.narrow = await resize(520)
 await toBottom()
 await waitFor(() => rows().length < COUNT, { what: '收回去' }).catch(() => {})
 result.back.bottom = shot()
-await resize(1200)
-result.back.wide = shot()
+result.back.wide = await resize(1200)
 out(JSON.stringify(result))
 process.exit(0)

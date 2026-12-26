@@ -33,8 +33,8 @@ test('整頁：一對一 60 則，從第 5、9、13、17、21、23 則開始來�
   }
 })
 
-test('整頁：停在最底的，拉窄拉寬還在最底，窄的時候只畫最近 40 則', () => {
-  assert.deepEqual(seen.bottom.map(s => [s.width, s.gap, s.drawn]), [[520, 0, NARROW_VIEW_BASE], [1200, 0, COUNT], [420, 0, NARROW_VIEW_BASE], [1200, 0, COUNT]])
+test('整頁：停在最底的，拉窄拉寬還在最底，窄的時候一開始就只畫最近 40 則', () => {
+  assert.deepEqual(seen.bottom.map(s => [s.width, s.gap, s.drawnAtOnce, s.drawn]), [[520, NARROW_VIEW_BASE], [1200, COUNT], [420, NARROW_VIEW_BASE], [1200, COUNT]].map(([w, n]) => [w, 0, n, n]))
 })
 
 test('整頁：窄的時候往上看完、回到最底，收回最近 40 則，再拉寬照舊', () => {
