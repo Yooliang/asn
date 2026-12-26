@@ -1,4 +1,4 @@
-import test from 'node:test'; import { packRunsOn } from '../helpers/pack-runs-on.mjs'
+import test from 'node:test'; import { packRunsOn, packRunsOnLong } from '../helpers/pack-runs-on.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -254,7 +254,7 @@ test('#1977 守門本身會紅：拿掉 rust-test、串起兩個 job、少一步
   const dup = src.replace('      - name: 建置 deb 與 AppImage', '      - name: 重複的 Rust 測試\n        run: npm run test:rust\n\n      - name: 建置 deb 與 AppImage')
   assert.ok(splitJobProblems(dup).some(p => /build 不該再跑單元測試/.test(p)))
   assert.ok(splitJobProblems(src.replace('        run: npm run build\n', '        run: echo\n').replace(/npm run build/g, 'echo')).some(p => /build 沒有打包/.test(p)))
-  const head = "  rust-test:\n    needs: scope\n    if: ${{ needs.scope.outputs.rust == 'true' }}\n    runs-on: " + packRunsOn('ubuntu-24.04') + "\n"
+  const head = "  rust-test:\n    needs: scope\n    if: ${{ needs.scope.outputs.rust == 'true' }}\n    runs-on: " + packRunsOnLong('ubuntu-24.04') + "\n"
   assert.ok(src.includes(head), '找不到 rust-test 開頭，壞例子無從替換')
   assert.ok(splitJobProblems(src.replace(head, head.replace('needs: scope', 'needs: [scope, build]'))).some(p => /rust-test job 不能 needs/.test(p)), 'rust-test 等 build')
   for (const j of ['bridge-check', 'headless-test', 'android-check', 'rust-test']) {

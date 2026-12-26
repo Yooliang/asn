@@ -10,7 +10,7 @@ import { plainMessage, isSttMissing } from '../notice/plain-errors.mjs'
 import { sttProgressText } from '../core/progress-events.mjs'
 import { subscribeTo } from '../core/subscribers.mjs'
 
-export function createVoiceUi({ invoke, hub = null, createMic, createAudio, reactive = x => x, log = () => {}, listens = true }) {
+export function createVoiceUi({ invoke, hub = null, createMic, createAudio, prime = () => {}, reactive = x => x, log = () => {}, listens = true }) {
   const api = makeVoiceApi(invoke)
   const state = reactive({
     tts: { key: '', phase: 'idle', error: '' },
@@ -55,7 +55,7 @@ export function createVoiceUi({ invoke, hub = null, createMic, createAudio, reac
     state,
     player,
     listens,
-    speak: (key, text) => player.toggle(key, text),
+    speak: (key, text) => { prime(); return player.toggle(key, text) },
     speakAuto: (key, text) => player.enqueue(key, text),
     stopSpeaking: () => player.stop(),
 
