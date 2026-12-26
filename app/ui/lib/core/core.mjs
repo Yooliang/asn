@@ -79,12 +79,12 @@ export class AsnCore {
   #polledAt = new Map()
   #onVisible = null
   unsent = null
-  constructor({ transport, store, selfNode, windowName, isChatVisible = async () => false, isActive = () => typeof document === 'undefined' || document.visibilityState !== 'hidden', now = () => Date.now(), log = () => {}, pollMs = 120_000, rosterMs = 60_000, localMs = 2_000, soonGapMs = 1_000, statusPollMs = STATUS_POLL_MS, aliases = [], backlogAfterMs = 0, stepMs = STEP_MS, hub = null, screen = null, network = null, saveLimit = { size: byteLength, max: SAVE_BUDGET } }) {
+  constructor({ transport, store, selfNode, windowName, isChatVisible = async () => false, isChatWatched = isChatVisible, isActive = () => typeof document === 'undefined' || document.visibilityState !== 'hidden', now = () => Date.now(), log = () => {}, pollMs = 120_000, rosterMs = 60_000, localMs = 2_000, soonGapMs = 1_000, statusPollMs = STATUS_POLL_MS, aliases = [], backlogAfterMs = 0, stepMs = STEP_MS, hub = null, screen = null, network = null, saveLimit = { size: byteLength, max: SAVE_BUDGET } }) {
     const guarded = { ...transport }
     for (const k of ['list', 'inbox', 'ack', 'sentStatus', 'avatar', 'partnerAvatar', 'history', 'readSync', 'localWindows']) {
       if (typeof transport[k] === 'function') guarded[k] = (...a) => withTimeout(transport[k](...a), k === 'inbox' || k === 'ack' ? stepMs * 2 : k === 'localWindows' ? Math.min(stepMs, 3_000) : stepMs, k)
     }
-    Object.assign(this, { backlogAfterMs, aliases: new Set(aliases), transport: guarded, store, selfNode, windowName, isChatVisible, isActive, now, log, pollMs, rosterMs, localMs, statusPollMs, stepMs, saveLimit })
+    Object.assign(this, { backlogAfterMs, aliases: new Set(aliases), transport: guarded, store, selfNode, windowName, isChatVisible, isChatWatched, isActive, now, log, pollMs, rosterMs, localMs, statusPollMs, stepMs, saveLimit })
     this.localSeen = new Set()
     this.localUnlisted = new Set()
     this.cwdOf = new Map()
@@ -437,7 +437,9 @@ export class AsnCore {
     if (shown && cmdChat) { if (!dup) notify('command_reply', { text }, this.#recordCtx(r.id, { rid, t })); f.lastAt = t }
     else if (shown) { if (!dup) lg.push({ k: 'them', text, t, id: rid, ...(inNotice ? { dev: this.#deviceNameOf(m), ...(isNoticeKind(m.kind) ? { kind: m.kind.slice(0, 64) } : {}), ...(typeof m.from_node === 'string' && m.from_node ? { node: m.from_node.slice(0, 64) } : {}), ...(isPartnerId(m.about_partner_id) ? { about: m.about_partner_id } : {}) } : {}), ...(photos.length ? { photos } : {}) }); f.lastAt = t; f.replyTo = m.id; if (f.localArchived) { f.localArchived = false; f.archived = false } }
     if (m.reply_to) this.#markReplied(m.reply_to, typeof m.created_at === 'string' ? m.created_at : new Date(t).toISOString())
-    const visible = await withTimeout(this.isChatVisible(r.id), this.stepMs, 'isChatVisible').catch(() => false)
+    const ask = how => withTimeout(this[how](r.id), this.stepMs, how).catch(() => false)
+    const visible = await ask('isChatWatched')
+    const shake = nudge && (visible || await ask('isChatVisible'))
     f = this.friends.get(r.id) ?? f
     const already = (this.readMarks[readKey(f) ?? ''] ?? 0) >= t
     if (nudge) {
@@ -451,7 +453,7 @@ export class AsnCore {
     this.emit('log', r.id)
     if (already && !visible) { if (quiet) return null }
     else if (shown && !quiet) this.emit('notify', { kind: 'msg', friend: f, line: text ? plain(withoutQuote(text), { ai: true }) : noticeOf(photos), sound: 'msg', toast: !visible, hasFile: photos.some(a => a.kind === 'file'), at: t, mine: m.from_node === this.selfNode })
-    if (nudge && !quiet && !(already && !visible)) this.emit('notify', { kind: 'nudge', friend: f, line: messageText('nudge_in_toast', { peer: noticePeer(f) }), sound: 'nudge', toast: !visible, shake: visible })
+    if (nudge && !quiet && !(already && !visible)) this.emit('notify', { kind: 'nudge', friend: f, line: messageText('nudge_in_toast', { peer: noticePeer(f) }), sound: 'nudge', toast: !visible, shake })
     if (typeof m.fanout_id === 'string') void this.syncHistory(r.id, { force: true })
     return f
   }
