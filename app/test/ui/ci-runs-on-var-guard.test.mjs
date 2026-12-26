@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
-import { PACK_COND, SAME_REPO, PACK_VAR, packRunsOn } from '../helpers/pack-runs-on.mjs'
+import { PACK_COND, SAME_REPO, PACK_VAR, PACK_LONG_VAR, packRunsOn, packRunsOnLong } from '../helpers/pack-runs-on.mjs'
 
 const DIR = new URL('../../../.github/workflows/', import.meta.url)
 const VAR = PACK_VAR
@@ -19,6 +19,11 @@ export const MOVABLE = Object.freeze({
   'site-deploy.yml': ['scope', 'site-dryrun', 'site-gate'],
   'webapp-deploy.yml': ['scope', 'webapp-dryrun', 'webapp-gate'],
   'wezterm-build.yml': ['scope', 'wezterm-gate'],
+})
+
+export const LONG = Object.freeze({
+  'asn-linux-build.yml': ['rust-test', 'linux-build-gate'],
+  'asn-ui-shots.yml': ['ui-shots', 'ui-shots-effects', 'ui-shots-effects-merge'],
 })
 
 const read = file => fs.readFileSync(new URL(file, DIR), 'utf8').replace(/\r\n/g, '\n')
@@ -52,7 +57,9 @@ export const runsOnProblems = files => {
       if (usesVar && !ro.includes(PACK_COND)) p.push(`${where} 少了「本倉庫的合併包或版號合回分支，或主線 push」的條件，其餘一律用 GitHub 機器`)
       if (usesVar) {
         const label = /\|\| fromJSON\('"([\w.-]+)"'\) \}\}$/.exec(ro)?.[1]
-        if (!label || ro !== expr(label)) p.push(`${where} 的 runs-on 寫法不是固定的那一句（兩個退路的標籤要一致）`)
+        const long = (LONG[file] ?? []).includes(name)
+        if (label && !long && ro.includes(PACK_LONG_VAR)) p.push(`${where} 不在長任務名單上，runs-on 不准讀 ${PACK_LONG_VAR}`)
+        else if (!label || ro !== (long ? packRunsOnLong : expr)(label)) p.push(`${where} 的 runs-on 寫法不是固定的那一句（兩個退路的標籤要一致）`)
       }
     }
     for (const name of movable) {
@@ -118,4 +125,13 @@ test('#6972 守門自我測試：改壞任一條都要紅（改的是記憶體�
   assert.ok(broken('console-deploy.yml', 'permissions:\n  contents: read\n', '') > 0, '檔案開頭沒寫 permissions')
   assert.ok(broken('site-deploy.yml', 'permissions:\n  contents: read\n', 'permissions:\n  contents: read\nenv:\n  K: ${{ secrets.SOMETHING }}\n') > 0, '檔案開頭的 env 帶密鑰')
   assert.ok(broken('asn-ui-shots.yml', 'find "$GITHUB_WORKSPACE" -mindepth 1 -delete', 'true') > 0, '拿掉工作目錄清理')
+})
+
+test('#7062 長任務讀 PACK_RUNS_ON_LONG：改壞會紅', () => {
+  const swap = (file, name, ro) => runsOnProblems({ ...FILES, [file]: FILES[file].replace(jobsOf(FILES[file])[name], jobsOf(FILES[file])[name].replace(/^ {4}runs-on: .*$/m, () => `    runs-on: ${ro}`)) })
+  const long = packRunsOnLong('ubuntu-24.04')
+  assert.deepEqual(swap('asn-linux-build.yml', 'rust-test', long), [])
+  assert.match(swap('asn-linux-build.yml', 'rust-test', expr('ubuntu-24.04')).join(), /rust-test 的 runs-on 寫法不是固定的那一句/)
+  assert.match(swap('asn-ui-shots.yml', 'ui-shots-effects', long.replace('vars.PACK_RUNS_ON && ', '')).join(), /ui-shots-effects 的 runs-on 寫法不是固定的那一句/)
+  assert.match(swap('asn-linux-build.yml', 'sql-tests', long).join(), /sql-tests 不在長任務名單上/)
 })
