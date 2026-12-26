@@ -221,7 +221,7 @@ test('#3110 無視窗版閘門 open_window_only＋headless blocked()／env_off()
   assert.equal(countOf(only, '.open_window('), 1, 'open_window_only 開窗呼叫要恰好一處')
   assert.ok(!only.includes('fallback'), '無視窗版沒有退路')
   assert.equal(norm(fnText('launch/local/headless_open.rs', 'fn blocked(host:')),
-    'fn blocked(host: Option<&dyn WinTermHost>, env_off: Option<&str>) -> Option<String> { if let Some(name) = env_off { return Some(format!("內建終端被環境變數 {name}=0 關掉了，這次沒有開窗。請拿掉它再{RESTART}")); } if host?.available() { return None; } let text = crate::launch::mux::default_base().map_or(NO_WEZTERM, |b| fetch_text(&b, crate::heartbeat::now_ms(), &crate::launch::wezterm_fetch::spawn_background)); Some(text.into()) }')
+    'fn blocked(host: Option<&dyn WinTermHost>, env_off: Option<&str>) -> Option<String> { if let Some(name) = env_off { return Some(format!("內建終端被環境變數 {name}=0 關掉了，這次沒有開窗。請拿掉它再{RESTART}")); } if host?.available() { return None; } let text = crate::launch::mux::default_base().map_or(NO_WEZTERM.into(), |b| fetch_text(&b, crate::heartbeat::now_ms(), &crate::launch::wezterm_fetch::spawn_background)); Some(text) }')
   assert.equal(norm(fnText('launch/local/headless_open.rs', 'fn env_off()')),
     'fn env_off() -> Option<&\'static str> { let off = |v: Option<String>| v.as_deref() == Some("0"); if off(injected(win_term::ENV_WEZTERM).or_else(|| crate::flags::switch_raw(win_term::ENV_WEZTERM))) { Some(win_term::ENV_WEZTERM) } else if off(injected(win_term::ENV_MUX).or_else(|| crate::flags::switch_raw(win_term::ENV_MUX))) { Some(win_term::ENV_MUX) } else { None } }')
   const headless = norm(read('launch/local/headless_open.rs'))
