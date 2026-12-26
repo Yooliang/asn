@@ -3,6 +3,7 @@ import { createReleasesLoader, rereadReleases } from '../../lib/update/releases.
 import { createUpdateFeed } from '../../lib/update/update-feed.mjs'
 import { notify } from '../../lib/notice/notify.mjs'
 import { normalizeNowPlaying } from '../../lib/roster/now-playing.mjs'
+import { myStatusOf } from '../../lib/partner/partner-status.mjs'
 import { normalizeClose, normalizeFrame, notifyFromSaved } from '../../lib/settings/prefs.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { createBrowserNotify } from '../../lib/notice/browser-notify.mjs'
@@ -109,6 +110,7 @@ const pinsSync = createPinsSync({ getPins: () => chatPins.value, setPins: s => {
 watch(chatPins, () => pinsSync.noteLocal(), { deep: true })
 if (!info.shot) pinsSync.start()
 export const me = reactive({ psm: '', status: 'online', ...savedMe.me, nick: info.window_name })
+me.status = myStatusOf(me.status)
 export const notifyPrefs = ref(notifyFromSaved(savedMe))
 export const browserNotify = createBrowserNotify({ reactive })
 export const skin = ref(applySkin(savedMe.skin))
