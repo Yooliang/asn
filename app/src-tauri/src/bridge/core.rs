@@ -5,7 +5,7 @@ use crate::partner::id::{DisplayName, PartnerId};
 use super::attach;
 use super::corrlog::{self, CorrLog, Dir, Entry};
 use super::channel_turns;
-use super::engines::{EngineEvent, EngineSet};
+use super::engines::{EngineEvent, EngineSet, Hold};
 use super::forward_selftest;
 use super::launcher::{Launched, Launcher};
 use super::partner_ops::{CommandJob, PartnerOps, SubmitOutcome};
