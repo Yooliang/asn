@@ -55,6 +55,8 @@ import { narrowPageHead, narrowPageTitle } from '../../lib/roster/narrow-setting
 import { withCloudKeys } from '../../lib/settings/wide-device.mjs'
 import { createUsageUi } from '../../lib/account/usage.mjs'
 import { keepsVoiceCfg, saveVoicePatch, sttStatusText } from '../../lib/voice/voice-prefs.mjs'
+import { PROJECT_DIM } from '../../lib/roster/dims.mjs'
+import { openProjectHead } from './project-menu.mjs'
 import { reactive, ref, computed, watch, onBeforeUnmount } from './boot.mjs'
 import {
   autoCheck, autostart, chatPins, closeTo, devPrefs, frame, info, meStore, notifyPrefs, savedMe, showNowPlaying, skin, trayOk
@@ -380,7 +382,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       { at: '.me-av .av-menu', open: () => avMenu.value, shut: () => { avMenu.value = false } },
     ], at => document.querySelector(at))
     document.addEventListener('keydown', pageMenus)
-    const headTabPress = createRowPress({ onLong: (t, at) => (t.avatar ? (avMenu.value = !avMenu.value) : t.tab ? openChatTabMenu(t.tab, at) : openDeviceMenu(t.group, at)) })
+    const headTabPress = createRowPress({ onLong: (t, at) => (t.group?.kind === PROJECT_DIM ? t.group.project && openProjectHead(t.group.project, at) : t.avatar ? (avMenu.value = !avMenu.value) : t.tab ? openChatTabMenu(t.tab, at) : openDeviceMenu(t.group, at)) })
     const groupHeadPressOf = g => (g.kind === 'archived' ? { onContextmenu: e => e.preventDefault() } : rowPressBind(headTabPress, { group: g }))
     const tabKeys = createTabKeys({ ids: () => tabItems.value.map(t => t.id), active: () => ui.active, open: id => activateTab(id), close: id => closeOneChatTab(id), canClose: id => !isChatTabPinned(id) })
     const chatTabPressOf = id => tabKeys.over(id, rowPressBind(headTabPress, { tab: id }))
