@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   scope:
-    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -57,7 +57,7 @@ jobs:
   edge-functions-run:
     needs: scope
     if: ${{ needs.scope.outputs.edge == 'true' }}
-    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 15
     defaults:
       run:
@@ -116,7 +116,7 @@ jobs:
     name: edge-functions
     needs: [scope, edge-functions-run]
     if: always()
-    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 5
     steps:
       - name: 依是否動到後端函式範圍判斷結果
@@ -142,7 +142,7 @@ jobs:
           fi
 
   cloud-skill-doc:
-    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -158,7 +158,7 @@ jobs:
         run: node --test --test-force-exit --test-timeout=120000 supabase/test/skill_doc.test.mjs plugins/cloud-agent/test/*.test.mjs
 
   owner-names-guard:
-    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
