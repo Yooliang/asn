@@ -454,7 +454,7 @@
 
   <asn-term-list v-if="terms.open" :terms="terms" :send="termSend" :draft="termSendDraft" :adopt="adopt" @close="termsClose" @toggle="termSendOpen" @ask="termSendAsk" @unlock="adoptUnlockAsk" @release="adoptRelease" @scan="adoptLoad"></asn-term-list>
 
-  <asn-term-adopt v-if="adopt.open" :adopt="adopt" @close="adoptClose" @scan="adoptLoad" @adopt="adoptDo"></asn-term-adopt>
+  <asn-term-adopt v-if="adopt.open" :adopt="adopt" @close="adoptClose" @scan="adoptLoad" @adopt="adoptDo" @release="adoptRelease"></asn-term-adopt>
 
   <asn-term-unlock v-if="adopt.unlockAsk" :ask="adopt.unlockAsk" :busy="!!adopt.busy" @cancel="adoptUnlockCancel" @allow="adoptUnlockConfirm"></asn-term-unlock>
 
