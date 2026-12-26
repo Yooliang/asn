@@ -42,6 +42,34 @@ pub fn valid_window_name(s: &str) -> bool {
 }
 
 pub fn read_settings_name(data_dir: &Path) -> Option<String> {
-    // 走共用設定層（#2162）；合不合法在 NamesDoc::normalize 判斷
     settings::load_in::<settings::NamesDoc>(data_dir).value.window_name
+}
+
+#[cfg(feature = "gui")]
+const OLD_DEFAULT_KEEP_MS: u64 = 3600 * 1000;
+
+#[cfg(feature = "gui")]
+pub(super) fn start_names(data_dir: &Path, node: &str, env: impl Fn(&str) -> Option<String>, now: u64) -> (String, Vec<names::OldName>) {
+    let saved = settings::load_in::<settings::NamesDoc>(data_dir).value;
+    if let Some(title) = saved.window_name {
+        let old = names::prune(&saved.old_names, &title, now);
+        return (title, old);
+    }
+    let title = default_window_name_for(node, &account::computer_name(&env));
+    let before = saved.default_title.clone().unwrap_or_else(|| default_window_name_for(node, &account::computer_name_from_env(&env)));
+    let mut old = saved.old_names;
+    if before != title {
+        old.push(names::OldName { name: before, t: now.saturating_sub(names::OLD_KEEP_MS - OLD_DEFAULT_KEEP_MS) });
+    }
+    let old = names::prune(&old, &title, now);
+    if saved.default_title.as_ref() != Some(&title) {
+        let kept = settings::update_in::<settings::NamesDoc, _>(data_dir, |d| {
+            d.default_title = Some(title.clone());
+            d.old_names = old.clone();
+        });
+        if let Err(e) = kept {
+            elog!("[ASN] 記不下預設的視窗名稱：{e}");
+        }
+    }
+    (title, old)
 }

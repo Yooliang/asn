@@ -1,5 +1,6 @@
 import { firstLineOf, isTrusted, isUser, latestChecks, reviewerOf, reviewStatus, rollupChecks, settleAggregates, verdictOf } from './lib.mjs';
 import { jobInfo, workflowInfo } from './names.mjs';
+import { RIDE_LABEL, rideNote } from './pack-rule.mjs';
 import { LABEL } from './queries.mjs';
 
 const MAIN = 'main';
@@ -82,14 +83,14 @@ export function reviewProblems(node) {
 }
 
 
-export const hasLabel = (node) => node.labels.nodes.some((l) => l.name === LABEL);
+export const hasLabel = (node, label = LABEL) => node.labels.nodes.some((l) => l.name === label);
 
-export const labelEvents = (node) => (node.timelineItems?.nodes ?? []).filter((e) => e.label?.name === LABEL);
-export function labelProblem(node) {
-  if (!hasLabel(node)) return '';
-  const event = labelEvents(node).at(-1);
-  if (!event) return `看不到是誰貼的「${LABEL}」`;
-  return isTrusted(event) ? '' : `貼「${LABEL}」的人沒有寫入權`;
+export const labelEvents = (node, label = LABEL) => (node.timelineItems?.nodes ?? []).filter((e) => e.label?.name === label);
+export function labelProblem(node, label = LABEL) {
+  if (!hasLabel(node, label)) return '';
+  const event = labelEvents(node, label).at(-1);
+  if (!event) return `看不到是誰貼的「${label}」`;
+  return isTrusted(event) ? '' : `貼「${label}」的人沒有寫入權`;
 }
 export const tipOf = (node) => node.commits.nodes[0]?.commit;
 
@@ -98,7 +99,7 @@ const mayTouchFlows = ({ files }) => files.nodes.length < files.totalCount || fi
 export const BY_HAND = '這張要人工合：自動合併不能改檢查流程的檔案';
 
 export const CAN_ALL = { workflows: true };
-export function whyNot(node, can = CAN_ALL) {
+function stateProblems(node, can) {
   const c = headChecks(tipOf(node));
   const merge = { CONFLICTING: '跟主線衝突', MERGEABLE: '' }[node.mergeable] ?? 'GitHub 還在算能不能合';
   return [
@@ -111,10 +112,34 @@ export function whyNot(node, can = CAN_ALL) {
     !c.passed && !c.pending && '檢查沒有一項真的成功',
     c.partial && '檢查項目看不完整',
     !can.workflows && mayTouchFlows(node) && BY_HAND,
-    !node.unsure && labelProblem(node),
-    ...reviewProblems(node),
   ].filter(Boolean);
 }
+export function whyNot(node, can = CAN_ALL) {
+  return [...stateProblems(node, can), !node.unsure && labelProblem(node), ...reviewProblems(node)].filter(Boolean);
+}
+
+const SYNC_HEAD = /^release\/sync-\d+\.\d+\.\d+$/;
+export const STOP_LABEL = '停發版';
+export const SYNC_FILES = ['app/package.json', 'app/src-tauri/tauri.conf.json', 'app/src-tauri/Cargo.toml', 'plugins/claude-mod/.claude-plugin/plugin.json', 'app/src-tauri/Cargo.lock', 'app/CHANGELOG.md'];
+export const isSync = (node) => SYNC_HEAD.test(node.headRefName) && !node.isCrossRepository;
+export const isRiding = (node) => isSync(node) && hasLabel(node, RIDE_LABEL);
+
+export function rideProblems(node, releaser) {
+  if (!releaser) return ['沒有設發版帳號，不帶版號那張'];
+  const byReleaser = (who) => isUser(who) && who.login === releaser;
+  const stray = node.files.nodes.map((f) => f.path).filter((p) => !SYNC_FILES.includes(p));
+  return [
+    !hasLabel(node, RIDE_LABEL) && `「${RIDE_LABEL}」拿掉了`,
+    hasLabel(node, STOP_LABEL) && `掛了「${STOP_LABEL}」`,
+    stray.length > 0 && `改到版本檔與更新說明以外的檔（${stray.slice(0, 3).join('、')}）`,
+    node.files.nodes.length < node.files.totalCount && '改到的檔看不完整',
+    !byReleaser(node.author) && '不是發版帳號開的',
+    hasLabel(node, RIDE_LABEL) && !byReleaser(labelEvents(node, RIDE_LABEL).at(-1)?.actor) && `「${RIDE_LABEL}」不是發版帳號貼的`,
+    !node.unsure && labelProblem(node, RIDE_LABEL),
+    !node.unsure && !node.comments.nodes.some((c) => byReleaser(c.author) && firstLineOf(c.body) === rideNote(node.headRefOid)) && '發版帳號還沒寫下查過這個版本',
+  ].filter(Boolean);
+}
+export const whyNoRide = (node, can = CAN_ALL) => [...stateProblems(node, can), ...(node.unsure ? ['還在確認留言和貼標籤的人是不是自己人'] : []), ...rideProblems(node, can.releaser)];
 
 
 export const EVERY_TIME = ['ASN Node 測試', 'ASN 後端測試'];

@@ -13,6 +13,7 @@ import { CONTEXT_SHOW_PCT, CONTEXT_WARN_PCT, isCompactHot, pctOf } from '../acco
 import { countOf, formatTokenCount } from './usage-format.mjs'
 import { sinceBar, sincePoint, sinceRows, sinceViewOf } from './usage-since-view.mjs'
 import { trimmed as nameOf } from '../core/value.mjs'
+import { ADVANCED_TEXT } from '../settings/advanced.mjs'
 
 import { USAGE_STALE_MS } from '../core/freshness.mjs'
 export { USAGE_STALE_MS } from '../core/freshness.mjs'
@@ -42,7 +43,7 @@ export const USAGE_TEXT = Object.freeze({
   ctxLine: (used, limit) => `已用 ${used}／${limit}`, ctxLinePct: pct => `已用掉上限的 ${pct}%`, ctxNone: '目前讀不到這個視窗的內容用量',
   ctxTipLines: ['內容用量：此刻這個視窗的對話佔了多少。上限是這個視窗會自動壓縮的大小，滿了會被壓縮，壓縮後會掉下來。', '70% 以下寬裕　70～79% 快滿了　80% 以上快要壓縮了', '和下面的「本視窗」不同：內容用量是此刻佔住的大小，會升降；本視窗累積 token 是這個視窗整段期間送出與回答的總量，只增不減。'],
   compactLine: (n, limit, remain) => limit === null ? `已壓縮 ${n} 次・自動交接未開啟` : `已壓縮 ${n} 次・設定 ${limit} 次交接・${remain > 0 ? `還差 ${remain} 次` : '已到交接輪'}`,
-  compactTipLines: limit => ['壓縮：內容快滿時，模型把前面的對話整理成摘要再繼續，舊對話的細節會變少。數字是這個視窗已壓縮幾次。', limit === null ? '自動交接沒有開，或這位夥伴的電腦版本較舊；要開，到設定的「壓縮幾次自動交接」。' : `壓縮到第 ${limit} 輪（已壓縮 ${limit - 1} 次）、而且內容用量達 80%，就會請夥伴交接給新的視窗。`],
+  compactTipLines: limit => ['壓縮：內容快滿時，模型把前面的對話整理成摘要再繼續，舊對話的細節會變少。數字是這個視窗已壓縮幾次。', limit === null ? `自動交接沒有開，或這位夥伴的電腦版本較舊；要開，到那台電腦的 設定 → 進階設定 → Claude，打開「${ADVANCED_TEXT.handoff}」裡的「壓縮」。` : `壓縮到第 ${limit} 輪（已壓縮 ${limit - 1} 次）、而且內容用量達 80%，就會請夥伴交接給新的視窗。`],
   tokensTipLines: hasCache => [`累積 token：這個視窗整段期間新送出的內容${hasCache ? '（含寫入快取）' : ''}加模型回答的總量，只增不減${hasCache ? '，不含快取讀取' : ''}；和上面的內容用量（此刻佔住的大小）不同。`, ...(hasCache ? ['快取讀取：每次對話重複讀回已存內容的快取，數字很大，但不計入累積。'] : []), '本視窗＝現在這個視窗；之前的視窗＝這位夥伴其他視窗的合計。'],
   metaLine: (device, age) => `${device || '不明'}・${age}更新`,
   stale: (age, device) => `資料是 ${age}的${device ? `（${device}）` : ''}，可在明細裡校準`,
@@ -69,6 +70,13 @@ export function ageText(ms) {
   const h = Math.round(m / 60)
   if (h < 48) return `${h} 小時前`
   return `${Math.round(h / 24)} 天前`
+}
+
+const ageMsOf = sec => (typeof sec === 'number' && Number.isFinite(sec) && sec >= 0 ? sec * 1000 : null)
+const ageLabel = ms => (ms === null || ms < 120_000 ? '剛剛' : ageText(ms))
+export function ageStep(sec) {
+  const ms = ageMsOf(sec)
+  return ms !== null && ms > USAGE_STALE_MS ? `stale ${ageLabel(ms)}` : ageLabel(ms)
 }
 
 export const calcFailText = usageRecalcErrorText
@@ -109,16 +117,16 @@ export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, acco
 
   const calc = local?.running ? 'running' : local?.error ? 'failed' : uu.calc === 'running' || uu.calc === 'failed' ? uu.calc : 'idle'
   const failText = calc === 'failed' ? (local?.error ? local.error : calcFailText(uu.calcError)) : ''
-  const ageMs = typeof uu.ageSec === 'number' && Number.isFinite(uu.ageSec) && uu.ageSec >= 0 ? uu.ageSec * 1000 : null
+  const ageMs = ageMsOf(uu.ageSec)
   const device = nameOf(uu.device)
   const stale = calc !== 'running' && ageMs !== null && ageMs > staleMs ? { age: ageText(ageMs), device, title: USAGE_TEXT.stale(ageText(ageMs), device), note: USAGE_TEXT.staleNote(ageText(ageMs), device) } : null
-  const pt = sincePoint(uu)   // 起算點：條上數字（按過＝起算後的量）、明細第一行、重新起算鈕（#2731）
+  const pt = sincePoint(uu)
   const tokens = !t || calc === 'running' ? null : {
     ...sinceBar(pt, t.total), title: USAGE_TEXT.tokensTip,
     rows: sinceRows(t, pt, now, USAGE_TEXT),
     cache: countOf(t.cacheRead) !== null ? USAGE_TEXT.cache(formatTokenCount(t.cacheRead)) : '',
     tipLines: USAGE_TEXT.tokensTipLines(countOf(t.cacheRead) !== null),
-    meta: stale ? '' : USAGE_TEXT.metaLine(device, ageMs === null ? '剛剛' : ageMs < 120000 ? '剛剛' : ageText(ageMs)),
+    meta: stale ? '' : USAGE_TEXT.metaLine(device, ageLabel(ageMs)),
   }
   const cannot = !isLocal ? USAGE_TEXT.recalcRemote : friend?.status === 'offline' ? USAGE_TEXT.recalcClosed : ''
   let recalc

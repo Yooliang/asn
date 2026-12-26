@@ -4,8 +4,8 @@ use crate::bridge::engines::acp_admin::by_shown::ByShown;
 use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
 mod agy_steps_it; mod rename_3951_it;
-mod reply_id_it;
-mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it;
+mod reply_id_it; mod half_done_it; mod long_reply_it;
+mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it;
 fn now() -> u64 {
     crate::heartbeat::now_ms()
 }
@@ -255,9 +255,9 @@ async fn acp_ask_寄給原寄件人_回_允許_編號_放行_確認信與最後�
     h.wait("授權詢問寄出", |h| !h.notices.lock().unwrap().is_empty()).await;
     let n = h.notices.lock().unwrap()[0].clone();
     assert_eq!((n.to_node.as_str(), n.to_agent.as_deref(), n.from_agent.as_str()), ("W", Some("W-政策"), "Gemini"));
-    assert!(n.body.contains("授權詢問") && n.body.contains("指令：ls -la") && n.body.contains("W/W-政策"), "{}", n.body);
+    assert!(n.body.contains("授權詢問") && n.body.contains("指令：ls -la") && n.body.contains("起因：你的來信"), "{}", n.body);
     let id: String = n.body.split("［授權詢問 ").nth(1).unwrap().chars().take(4).collect();
-    // 被問的人用一般信回覆給工作者：引擎攔下，不送進模型
+
     h.put_pull(mail(2, json!({"to_agent": "Gemini", "body": format!("允許 {id}"), "expects_reply": true}))).await;
     h.wait("最後回覆", |h| h.bodies().iter().any(|b| b.contains("execute:allowed"))).await;
     let b = h.bodies();
@@ -829,7 +829,7 @@ async fn agy_指令明寫_deny_被拒_回報沒有回覆內容加被政策拒絕
     h.put_pull(to_agent(1, "Gemini", "@@RUN dir")).await;
     h.wait("失敗說明", |h| h.bodies().iter().any(|b| b.contains("沒有產出回覆文字"))).await;
     let b = h.bodies().remove(0);
-    assert!(b.contains("被政策拒絕") && b.contains("指令：dir"), "{b}");
+    assert!(b.starts_with("[收發室] Gemini 收到了，但沒有產出回覆文字") && b.contains("被政策拒絕") && b.contains("指令：dir"), "{b}");
     let mut h2 = eh(Some(json!([worker("Gemini", "agy-stream", json!({}))])), &[], "acp", &[]).await;
     h2.put_pull(to_agent(1, "Gemini", "@@RUN dir")).await;
     h2.wait("放行", |h| h.bodies().iter().any(|b| b.contains("ran: dir (full)"))).await;
@@ -2580,9 +2580,9 @@ async fn guard_1486_群組訊息交給通道時_提示它不一定要回_不要�
     room_for(&h, vec![(2, "@@ECHO_PROMPT")]);
     h.core.pull_rooms(now()).await;
     h.wait("交出去了", |h| h.core.log.recent().iter().any(|l| l.contains("handed room=R1 #2"))).await;
-    let text = crate::bridge::rooms::room_text_for_window("專案群", "R1", &json!({"seq": 2, "from": "W~W-政策", "trust": "member", "body": "x"}), None, 0, "acp", true);
+    let text = crate::bridge::rooms::room_text_for_window("專案群", "R1", &json!({"seq": 2, "from": "W~W-政策", "trust": "member", "body": "x"}), None, None, 0, "acp", true);
     assert!(text.contains(crate::bridge::rooms::ACP_ROOM_NOTE), "{text}");
-    let claude = crate::bridge::rooms::room_text_for_window("專案群", "R1", &json!({"seq": 2, "from": "W~W-政策", "trust": "member", "body": "x"}), None, 0, "claude", true);
+    let claude = crate::bridge::rooms::room_text_for_window("專案群", "R1", &json!({"seq": 2, "from": "W~W-政策", "trust": "member", "body": "x"}), None, None, 0, "claude", true);
     assert!(!claude.contains(crate::bridge::rooms::ACP_ROOM_NOTE), "Claude 視窗不加這行");
 }
 
