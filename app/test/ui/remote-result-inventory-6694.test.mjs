@@ -78,6 +78,35 @@ function rustFn(rel, name) {
   assert.ok(at, `${rel} 找不到函式 ${name}`)
   return braced(code, shape, at.index)
 }
+const LOGGED = /elog!|\.line\(|\.log\)?\(|_log\(|\.note\(|unreadable\(/
+const chinese = text => /\p{Script=Han}/u.test(text)
+function blockEnd(shape, from, isFn) {
+  let depth = 0
+  for (let i = from; i < shape.length; i++) {
+    if ('{[('.includes(shape[i])) depth++
+    else if ('}])'.includes(shape[i])) { if (--depth === 0 && isFn && shape[i] === '}') return i + 1 }
+    else if (shape[i] === ';' && depth === 0) return i + 1
+  }
+  return shape.length
+}
+const rustTexts = new Map()
+function textsOf(rel) {
+  if (rustTexts.has(rel)) return rustTexts.get(rel)
+  const code = rustProd(read(rel))
+  const shape = rustShape(code)
+  const owners = [...shape.matchAll(/(?<![\w'])(fn|const|static)\s+([\p{L}_][\p{L}\p{N}_]*)/gu)]
+    .map(m => ({ name: m[2], from: m.index, to: blockEnd(shape, m.index + m[0].length, m[1] === 'fn') }))
+  const lines = code.split('\n')
+  const texts = []
+  for (const m of code.matchAll(/'"'|r(#*)"([\s\S]*?)"\1|"((?:[^"\\]|\\[\s\S])*)"/g)) {
+    const text = (m[2] ?? m[3] ?? '').replace(/\\\n\s*/g, '')
+    if (!chinese(text)) continue
+    const line = lines[code.slice(0, m.index).split('\n').length - 1]
+    texts.push({ text, logged: LOGGED.test(line), names: owners.filter(o => o.from <= m.index && m.index < o.to).map(o => o.name) })
+  }
+  rustTexts.set(rel, texts)
+  return texts
+}
 const jsonKeys = code => sorted([...code.matchAll(/"(\w+)"\s*:/g), ...code.matchAll(/\["(\w+)"\]\s*=(?!=)/g)].map(m => m[1]))
 
 const migrations = fs.readdirSync(path.join(REPO, MIGRATIONS)).filter(f => f.endsWith('.sql')).sort()
@@ -207,6 +236,45 @@ test('清單寫的函式與常數在那支檔裡有宣告', () => {
     if (!declared(codes.get(rel), name)) bad.push(`${file} 裡沒有宣告 ${name}：改名或搬走了就一起改清單`)
   }
   assert.deepEqual(sorted(bad), [], fail(sorted(bad)))
+})
+
+test('第五節每一句都還在寫的那個函式或常數裡', () => {
+  const gone = []
+  for (const { file, cells, at } of [...tablesOf(SENT_HEAD), ...tablesOf(LOCAL_HEAD)]) {
+    const want = sentence(cells[0]).replaceAll('⏎', '\n')
+    const texts = textsOf(located(file)).filter(t => t.text.includes(want))
+    for (const name of ticks(cells[1])) {
+      if (!texts.some(t => t.names.includes(name))) gone.push(`${at}：${file} 的 ${name} 沒有「${sentence(cells[0])}」了，句子改了、刪了或搬走了就一起改清單`)
+    }
+  }
+  assert.deepEqual(gone, [], fail(gone))
+})
+
+test('第六節的句數和程式裡數出來的一樣', () => {
+  const rows = tablesOf(BROUGHT_HEAD)
+  const bad = []
+  let total = 0
+  for (const { cells, at } of rows) {
+    const file = ticks(cells[0])[0]
+    const names = ticks(cells[1])
+    const found = new Set(textsOf(located(file)).filter(t => !t.logged && t.names.some(n => names.includes(n))).map(t => t.text))
+    total += found.size
+    const silent = names.filter(n => !textsOf(located(file)).some(t => t.names.includes(n)))
+    if (silent.length) bad.push(`${at}：${file} 的 ${silent.join('、')} 裡沒有中文句`)
+    if (String(found.size) !== cells[2]) bad.push(`${at}：${file} 寫 ${cells[2]} 句，程式裡是 ${found.size} 句：${[...found].join('／')}`)
+  }
+  assert.deepEqual(bad, [], fail(bad))
+  assert.ok(doc.includes(`#6698 要一起給代碼的有這些，一共 ${total} 句`), `第六節的總數要改成 ${total} 句`)
+})
+
+test('結論寫的列數和第五節一樣', () => {
+  const sent = tablesOf(SENT_HEAD)
+  const routes = ['路1', '路2', '路3', '路4', '路5', '路6']
+  const odd = sent.filter(r => !routes.includes(r.cells[3])).map(r => `${r.at}：路寫「${r.cells[3]}」，一列只寫一條路`)
+  assert.deepEqual(odd, [], fail(odd))
+  const each = routes.map(r => `${r} ${sent.filter(s => s.cells[3] === r).length} 列`).join('、')
+  const said = `送出去的有 ${sent.length} 列（${each}），另有 ${tablesOf(LOCAL_HEAD).length} 列在同一批檔裡但不送到別台`
+  assert.ok(doc.includes(said), `第一節要寫「${said}」`)
 })
 
 test('三個來源資料夾底下的檔都列進逐句清單', () => {
