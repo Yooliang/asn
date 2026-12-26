@@ -505,7 +505,7 @@ const MASK: &str = "［已遮蔽］";
 fn redact_rules() -> &'static [(regex::Regex, &'static str)] {
     static RULES: std::sync::OnceLock<Vec<(regex::Regex, &'static str)>> = std::sync::OnceLock::new();
     RULES.get_or_init(|| {
-        let val = r#"(?:"[^"]*"|'[^']*'|[^\s"'&#,;)]+)"#;
+        let val = r#"(?:"[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s"'&#,;)]+)"#;
         let list: Vec<(String, &'static str)> = vec![
             // 網址的 帳號:密碼@
             (r"(?i)(^|[^a-z0-9+.-])([a-z][a-z0-9+.-]{0,19}://)[^/\s:@]*:[^/\s@]*@".into(), "${1}${2}［已遮蔽］@"),
