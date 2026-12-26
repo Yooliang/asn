@@ -365,6 +365,8 @@ fn _2479_l1_共用終端窗格照程序認_自己視窗與非夥伴的列_開關
     assert_eq!(svc.mux_row_of_process(&os, 611), None, "自己視窗的列不是共用終端窗格");
     assert_eq!(svc.mux_row_of_process(&os, 401), None, "不是夥伴視窗的列");
     assert_eq!(svc.mux_row_of_process(&os, 999), None);
+    svc.inner.lock().unwrap().sessions[3].profile = "pi".into();
+    assert_eq!(svc.mux_row_of_process(&os, 401), Some("4".to_string()), "#8314：pi 的列沒有種類也是夥伴窗格");
 }
 
 /// 詳情查終端狀態走的就是這兩步：照程序認列（含暫時接不回的列），再照鍵查

@@ -98,3 +98,66 @@ fn _3113_pi_結束後的窗格跟其他夥伴一樣收掉() {
     assert_eq!(kill_panes(&rig.runner), 1);
     assert!(rig.svc.inner.lock().unwrap().sessions.is_empty());
 }
+
+fn open_tagged_pi(rig: &Rig) -> String {
+    let (id, _) = rig.svc.start_pi(Path::new(&rig.cwd), &pi_argv(), &pi_env()).unwrap();
+    rig.svc.test_tag_rows();
+    id
+}
+
+fn pi_code() -> crate::partner::id::PartnerId {
+    crate::launch::mux_watch::Member::from("小皮").id
+}
+
+#[test]
+fn _8314_pi_也算進夥伴窗格的在線狀態與數量() {
+    let rig = fixed_rig();
+    open_tagged_pi(&rig);
+    assert!(rig.svc.in_service_of_partner(Some(&pi_code())), "照代號找得到 pi 在服務裡");
+    assert!(rig.svc.partner_in_service("小皮"), "照名字找得到 pi 在服務裡");
+    assert_eq!(rig.svc.partner_term_state(Some(&pi_code())).state, TermState::Ok);
+    assert_eq!(rig.svc.partner_term_counts(), (1, 0));
+}
+
+#[test]
+fn _8314_pi_照名字與代號找得到終端_也關得掉() {
+    let rig = fixed_rig();
+    let id = open_tagged_pi(&rig);
+    assert_eq!(rig.svc.partner_term_id("小皮"), Ok(id.clone()));
+    assert_eq!(rig.svc.term_id_of_partner(Some(&pi_code())), Ok(id.clone()));
+    assert_ne!(rig.svc.stop_partner(&id), Err("這個視窗不在共用的終端服務裡".to_string()));
+}
+
+#[test]
+fn _8314_重開時_pi_的窗格已結束_寄給它的信照樣退回() {
+    let rig = fixed_rig();
+    open_tagged_pi(&rig);
+    *rig.runner.inner.screen.borrow_mut() = format!("[asn-exit {NONCE} 0]\n");
+    let svc2 = restarted(&rig, true);
+    svc2.reclaim().unwrap();
+    assert_eq!(svc2.take_exited(), vec![crate::launch::mux_watch::Member::from("小皮")]);
+}
+
+#[test]
+fn _8314_pi_的窗格不在服務裡_跟其他夥伴一樣兩輪後拿掉() {
+    let rig = fixed_rig();
+    open_tagged_pi(&rig);
+    let dir = rig.svc.dir().unwrap();
+    assert_eq!(rig.svc.sweep_missing(&dir, Some((MUX_PID, 1000)), true), 0);
+    assert!(rig.svc.partner_alive(&pi_code()), "還在服務裡就算活著");
+    *rig.runner.inner.list_json.borrow_mut() = "[]".into();
+    assert_eq!(rig.svc.sweep_missing(&dir, Some((MUX_PID, 1000)), true), 0, "第一輪先記著");
+    assert!(!rig.svc.partner_alive(&pi_code()), "沒看到的那輪不算活著");
+    assert_eq!(rig.svc.sweep_missing(&dir, Some((MUX_PID, 1000)), true), 1, "連兩輪沒看到才拿掉");
+}
+
+#[test]
+fn _8314_重開時_pi_暫時接不回_狀態寫等待_也算進還沒接回的數量() {
+    let rig = fixed_rig();
+    open_tagged_pi(&rig);
+    let svc2 = restarted(&rig, true);
+    *rig.runner.inner.fail_substr.borrow_mut() = Some("list".into());
+    svc2.reclaim().unwrap();
+    assert_eq!(svc2.partner_term_state(Some(&pi_code())).state, TermState::Waiting);
+    assert_eq!(svc2.partner_term_counts(), (0, 1));
+}

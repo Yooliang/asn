@@ -216,10 +216,9 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
         let row = self.row_of_term(&self.term_of_process(os, pid)?)?;
         let g = self.inner.lock().unwrap();
-        g.sessions.iter().any(|s| s.id == row && s.window.mux && !s.kind.is_empty()).then_some(row)
+        g.sessions.iter().any(|s| s.id == row && s.window.mux && super::open_wait::is_partner_window(&s.profile, &s.kind)).then_some(row)
     }
 
-    /// 開窗時帶了這段對話的列（剛好一列才回）
     fn row_of_session(&self, session: &str) -> Option<String> {
         let g = self.inner.lock().unwrap();
         let mut hits = g.sessions.iter().filter(|s| s.session_id.as_deref() == Some(session));
