@@ -67,6 +67,17 @@ test('#6381 AndroidManifest.xml 的每個權限與每個連結網域、網址協
   assert.deepEqual([...new Set(names)].filter(n => !doc.includes(n)), [])
 })
 
+test('#6381 畫面上寫死安卓設定路徑的檔，1.5 節每一個都有列', () => {
+  const at = doc.indexOf('\n### 1.5 ')
+  const part = doc.slice(at, doc.indexOf('\n## ', at + 1))
+  const ui = path.join(REPO, 'app/ui')
+  const files = fs.readdirSync(ui, { recursive: true }).map(f => String(f).split(path.sep).join('/'))
+    .filter(f => /\.(mjs|js|html)$/.test(f) && !/(^|\/)(vendor|node_modules)\//.test(f))
+    .filter(f => /應用程式」? ?→/.test(fs.readFileSync(path.join(ui, f), 'utf8')))
+  assert.ok(files.length >= 4, `只找到 ${files.length} 個檔，掃描規則可能壞了`)
+  assert.deepEqual(files.map(f => `app/ui/${f}`).filter(f => !part.includes(`\`${f}\``)), [])
+})
+
 function rustSources() {
   const base = path.join(REPO, CRATE)
   return fs.readdirSync(path.join(base, 'src'), { recursive: true })
@@ -85,12 +96,12 @@ test('#6383 寫到安卓的地方逐檔處數和程式一致，每列分類加�
   const src = rustSources()
   const found = hits(src, ANDROID)
   assert.ok(sum(found) > 0, '掃描規則要抓得到')
-  const rows = docTable(['檔案', '處數', '安卓才有', '手機都要', '已排除 iPhone', '只關警告', '測試', '註釋', '是什麼'])
+  const rows = docTable(['檔案', '處數', '安卓才有', '手機都要', '已排除 iPhone', '只關警告', '手機不編', '測試', '註釋', '是什麼'])
   const files = rows.filter(r => r[0] !== '合計')
   assert.deepEqual(Object.fromEntries(files.map(r => [tick(r[0]), Number(r[1])])), found)
-  for (const r of rows) assert.equal(r.slice(2, 8).reduce((a, c) => a + Number(c), 0), Number(r[1]), `分類加起來不等於處數：${r[0]}`)
+  for (const r of rows) assert.equal(r.slice(2, 9).reduce((a, c) => a + Number(c), 0), Number(r[1]), `分類加起來不等於處數：${r[0]}`)
   const total = rows.find(r => r[0] === '合計')
-  for (let i = 1; i < 8; i++) assert.equal(files.reduce((a, r) => a + Number(r[i]), 0), Number(total[i]), `合計第 ${i} 欄不對`)
+  for (let i = 1; i < 9; i++) assert.equal(files.reduce((a, r) => a + Number(r[i]), 0), Number(total[i]), `合計第 ${i} 欄不對`)
   assert.deepEqual(files.filter(r => Number(r[4]) > 0).map(r => tick(r[0])).sort(), Object.keys(hits(src, /target_os = "ios"/g)).sort(), '已排除 iPhone 的檔')
 })
 
@@ -161,6 +172,17 @@ test('#6392 上架審查每個題目各有一段，每段有條文連結、查�
     assert.match(part, /^- \*\*查詢日期：\*\* \d{4}-\d{2}-\d{2}$/m, `${topic} 沒有查詢日期`)
     for (const label of ['ASN 現況', '符不符合', '要補什麼']) assert.match(part, new RegExp(`^- \\*\\*${label}：\\*\\* \\S`, 'm'), `${topic} 沒有寫「${label}」`)
   })
+})
+
+test('#6392 隱私標示草稿有列使用資料，提到隱私權政策的說法不管 #6465 那張合了沒都成立', () => {
+  const part = section('四、上架審查').split(/^### /m).find(p => p.startsWith('4.6 '))
+  const rows = docTable(['Apple 的分類', '蒐集', '連到身分', '用來追蹤', 'ASN 的什麼資料'])
+  const usage = rows.find(r => r[0].startsWith('Usage Data'))
+  assert.ok(usage, '少了使用資料那一列')
+  assert.equal(usage[1], '是')
+  for (const s of ['已讀位置', '線上狀態', 'App 是不是開在前面', '釘選的對話']) assert.ok(usage[4].includes(s), `使用資料少了「${s}」`)
+  assert.doesNotMatch(part, /政策沒寫/)
+  assert.match(part, /手機的語音辨識[^\n]*由 #6465 補寫/)
 })
 
 test('#6392 文件寫的登入現況和 PROVIDERS 一致：多了一種登入就要重看 4.8', () => {
