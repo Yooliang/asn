@@ -88,7 +88,7 @@ export function mergeLocalUsage(synced, local) {
   const st = base.tokens && typeof base.tokens === 'object' ? base.tokens : null
   const here = countOf(local.here)
   const before = Math.max(countOf(local.before) ?? 0, countOf(st?.before) ?? 0)
-  const sameChat = here !== null && here >= (countOf(st?.here) ?? 0)
+  const sameChat = here !== null && here >= (countOf(st?.here) ?? 0) && (countOf(local.before) ?? 0) <= (countOf(st?.before) ?? 0)
   const tokens = { total: Math.max(local.total, (here ?? 0) + before), here, before, sub: sameChat ? countOf(st?.sub) : null, cacheRead: countOf(local.cache_read) }
   const customConfig = typeof local.custom_config === 'boolean' ? local.custom_config : typeof base.customConfig === 'boolean' ? base.customConfig : null
   const syncedTotal = countOf(st?.total), since = countOf(base.sinceTotal)

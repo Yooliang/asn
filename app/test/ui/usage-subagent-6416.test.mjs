@@ -39,6 +39,14 @@ test('#6430 剛換到新對話、後台那份還是上一段的：不把上一�
   assert.deepEqual(rowsOf(mergeLocalUsage(usageOf(SYNCED), moved)), [['total', '170 萬'], ['here', '2 萬'], ['before', '168 萬']])
 })
 
+test('#6430 上一段很短、新的一段已經超過它：看「之前的視窗」變多就認得出換過對話，不放上一段的子代理用量', () => {
+  const short = usageOf({ ...SYNCED, here: 5_000, sub: 3_000, before: 1_270_000, total: 1_275_000 })
+  const moved = { ...LOCAL, here: 9_000, before: 1_275_000, total: 1_284_000 }
+  assert.deepEqual(rowsOf(mergeLocalUsage(short, moved)), [['total', '128 萬'], ['here', '9,000'], ['before', '128 萬']])
+  const same = { ...LOCAL, here: 9_000, before: 1_270_000, total: 1_279_000 }
+  assert.deepEqual(rowsOf(mergeLocalUsage(short, same)).map(r => r[0]), ['total', 'here', 'sub', 'before'], '還是同一段、只是本機數字比較新，照樣顯示')
+})
+
 test('#6416 電腦明細浮層與手機抽屜畫同一份列，「其中子代理」沿用縮排列', () => {
   const view = viewOf(usageOf(SYNCED))
   const desk = mountComponent(UsageBar, { view, phone: false }), sheet = mountComponent(UsageSheet, { view })
