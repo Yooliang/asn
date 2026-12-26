@@ -1,7 +1,7 @@
 import type { Register } from 'claude-code'
 import { bashTargets, buildSendArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, type SendConfig, type StopLike, createPace } from './lib'
 import { createOutbox, createTurns, failedText, inPlanMode, isOwner, MISSED_BODY, noticeBody, ownerNote, PLAN_NOTE, remindText, type Mail, type OutboxIo, type SegmentOutcome } from './turns'
-import { commandReply, createControl, POLL_MS, SUBMIT_AS_USER, SUBMIT_WAIT, ABANDONED_NOTE } from './control'
+import { commandReply, createControl, POLL_MS, SUBMIT_AS_USER, SUBMIT_WAIT } from './control'
 import { agentsWithin, createStatus, effortOf, effortSaid, questionDetail, questionPrompt } from './status'
 
 const TOOL = 'mcp__asn__asn_send'
