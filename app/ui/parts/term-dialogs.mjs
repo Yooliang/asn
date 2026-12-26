@@ -4,7 +4,7 @@ import { AsnToggle } from './setting-parts.mjs'
 import { AsnPaneBox } from './pane-box.mjs'
 import { AsnOptionRow } from './option-row.mjs'
 import { ruleSegments } from '../lib/notice/perm-ask.mjs'
-import { TERM_CLOSE_NOTE } from '../lib/term/term-chat.mjs'
+import { TERM_CLOSE_NOTE, TERM_RELEASE_LABEL } from '../lib/term/term-chat.mjs'
 import { SEND_MAX, UNLOCK_TEXT } from '../lib/term/term-panel.mjs'
 
 const KIT = Object.freeze({ AsnDialog, AsnActions, AsnButton, AsnNote, AsnStatus, AsnPaneBox, AsnOptionRow })
@@ -153,14 +153,16 @@ export const AsnTermAdopt = {
   props: {
     adopt: { type: Object, required: true },
   },
-  emits: ['close', 'scan', 'adopt'],
+  emits: ['close', 'scan', 'adopt', 'release'],
+  setup: () => ({ TERM_RELEASE_LABEL }),
   template: `<asn-dialog layout="split" class="term-list-dlg" title="接手既有視窗" @close="$emit('close')">
     <asn-note>把你自己已經開著的 WezTerm 窗格交給 ASN 看。接手後預設只能看狀態與畫面；要讓 ASN 代答或代送，得之後逐窗格自己點開。解除接手不會關掉那個視窗。</asn-note>
     <asn-status kind="busy" v-if="adopt.loading" text="掃描中…"></asn-status>
     <asn-status kind="empty" v-else-if="!adopt.rows.length && !adopt.error" text="沒有找到可以接手的窗格（只認前景是已知 AI 程式的 WezTerm 窗格）。"></asn-status>
     <ul class="term-rows" v-else>
       <li v-for="c in adopt.rows" :key="c.key" class="term-row-wrap">
-        <div class="term-row"><b>{{ c.profile }}</b><span class="term-folder" v-if="c.folder">{{ c.folder }}</span><span class="term-folder" v-if="c.title">{{ c.title }}</span><span class="term-state" :class="c.authorized ? 'tone-ok' : 'tone-warn'">{{ c.authorized ? '資料夾已授權' : '資料夾未授權' }}</span><asn-button class="term-send-btn" :disabled="!c.canAdopt || !!adopt.busy" @click="$emit('adopt', c)">{{ c.adopted ? '已接手' : adopt.busy === c.key ? '接手中…' : '接手' }}</asn-button></div>
+        <div class="term-row"><b>{{ c.profile }}</b><span class="term-folder" v-if="c.folder">{{ c.folder }}</span><span class="term-folder" v-if="c.title">{{ c.title }}</span><span class="term-state" :class="c.authorized ? 'tone-ok' : 'tone-warn'">{{ c.authorized ? '資料夾已授權' : '資料夾未授權' }}</span><asn-button class="term-send-btn" v-if="!c.adopted" :disabled="!!adopt.busy" @click="$emit('adopt', c)">{{ adopt.busy === c.key ? '接手中…' : '接手' }}</asn-button></div>
+        <div class="term-adopt-row" v-if="c.adopted"><span class="term-adopted">已接手</span><asn-button :disabled="!!adopt.busy" @click="$emit('release', c)">{{ c.id && adopt.busy === c.id ? '解除中…' : TERM_RELEASE_LABEL }}</asn-button></div>
         <asn-note v-if="c.note">{{ c.note }}</asn-note>
       </li>
     </ul>

@@ -27,9 +27,6 @@
     "app/ui/lib/core/nomenu.mjs": [
       "blockContextMenu"
     ],
-    "app/ui/lib/core/win-size.mjs": [
-      "winSize"
-    ],
     "app/ui/lib/device/known-peers.mjs": [
       "TEXT"
     ],
@@ -77,7 +74,6 @@
       "GuideDoc"
     ],
     "app/ui/lib/settings/guides.mjs": [
-      "GUIDES",
       "guideByKey"
     ],
     "app/ui/lib/settings/panels.mjs": [

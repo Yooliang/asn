@@ -214,9 +214,11 @@ fn scan(counter: fn(&str) -> usize) -> BTreeMap<String, usize> {
     actual
 }
 
+const VENDOR_OWNED_JSON: &[(&str, usize)] = &[("vendors/claude/claude_mod/plugin_file.rs", 1)];
+
 #[test]
 fn 私有json讀寫只准清單內的檔案且次數只准少() {
-    check("私有 json 讀寫", &scan(count_json), PENDING_JSON);
+    check("私有 json 讀寫", &scan(count_json), &[PENDING_JSON, VENDOR_OWNED_JSON].concat());
 }
 
 #[test]

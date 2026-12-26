@@ -70,7 +70,6 @@
       </div>
     </div>
     <asn-banner-host></asn-banner-host>
-    <asn-drop-hint :st="fileDrop"></asn-drop-hint>
     <nav class="top-tabs" role="tablist" aria-label="大分頁" v-if="paneOnly === ''">
       <button v-for="t in (skin === 'line' ? TOP_TABS_LINE : TOP_TABS)" :key="t.key" class="ttab" :class="['ttab-' + t.key, { on: topShown === t.key }]" type="button" role="tab" :aria-selected="topShown === t.key" :aria-label="(t.key === 'notice' && fourthLabel ? fourthLabel : t.label) + (t.key === 'notice' && noticeUnreadN ? '（' + noticeUnreadN + ' 則未讀）' : '')" :title="skin === 'line' ? t.label : null" @click="pickTop(t.key)">
         <line-icon class="ttab-ic" v-if="skin === 'line'" :name="t.key" :size="22"></line-icon>
@@ -121,7 +120,7 @@
               </asn-group-head>
               <ul v-show="!collapsed[g.key]">
                 <li v-for="c in g.items" :key="c.id" v-bind="listRowPressOf(c.roomRow ? { room: c.roomRow } : { friend: c })">
-                  <asn-roster-row :name="emo(c.nick)" name-html :count="c.roomRow ? c.roomRow.count : null" :ctx="contextLabel(c)" :elev="elevatedBadge(c)" :note="c.isNotice ? '' : (statusNote(c.status) || '')" :psm="c.psm ? emo(c.psm) : ''" psm-html :last="c.lastLine || ''" :time="skin === 'line' ? (listTimeText(c.lastAt) || '') : ''" :unread="c.unread" :tone="handOf(c)" :offline="c.status === 'offline'" :pending="!!c.pending" :on="ui.mode === 'merged' && view === 'chat' && ui.active === c.id" @open="openChat(c.id)">
+                  <asn-roster-row :name="emo(c.nick)" name-html :count="c.roomRow ? c.roomRow.count : null" :ctx="contextLabel(c)" :elev="elevatedBadge(c)" :note="c.isNotice ? '' : (statusNote(c.status) || '')" :psm="c.psm ? emo(c.psm, { ai: c.lastAi }) : ''" psm-html :last="c.lastLine || ''" :time="skin === 'line' ? (listTimeText(c.lastAt) || '') : ''" :unread="c.unread" :tone="handOf(c)" :offline="c.status === 'offline'" :pending="!!c.pending" :on="ui.mode === 'merged' && view === 'chat' && ui.active === c.id" @open="openChat(c.id)">
                     <template #avatar>
                       <asn-room-avatar v-if="c.roomRow" :name="c.nick" :pinned="isChatPinned(c.id)"></asn-room-avatar>
                       <asn-avatar v-else :src="avOf(c)" :friend="c" :status="g.kind === 'archived' ? 'offline' : c.status" :off="c.status === 'offline'" :say="lampSay(c.status)" :pinned="isChatPinned(c.id)"></asn-avatar>
@@ -138,10 +137,9 @@
                 </template>
               </ul>
             </div>
-            <new-guide-card v-if="guideOnPartners" :rows="guideRowList" :can-recheck="true" :rechecking="guideRechecking" @recheck="guideRecheck" @act="guideAct" @site="guideSite" @hide="setGuideHidden(true)"></new-guide-card>
+            <new-guide-card v-if="guideOnPartners" :rows="guideRowList" :hint="guideMsg" :can-recheck="true" :rechecking="guideRechecking" @recheck="guideRecheck" @act="guideAct" @site="guideSite" @hide="setGuideHidden(true)"></new-guide-card>
             <div class="gl-pad" v-else-if="!shown.length && rosterMiss && !query.trim()"><asn-status :kind="rosterBusy ? 'busy' : 'unreadable'" :text="rosterBusy ? '' : rosterMiss" retry @retry="rosterRetry"></asn-status></div>
             <div class="empty-list" v-else-if="!shown.length">{{ emptyText }}</div>
-            <asn-status v-if="guideOnPartners && guideMsg" kind="fail" :text="guideMsg"></asn-status>
             <div class="ng-reshow-wrap" v-if="guideReshowPartners"><button type="button" class="ng-reshow" @click="setGuideHidden(false)">{{ GUIDE_TEXT.show }}</button></div>
           </div>
         </template>
@@ -158,7 +156,7 @@
           </div>
           <ul>
             <li v-for="x in chatRowsPinned" :key="x.id" :class="[x.kind === 'room' ? 'room-item' : '', { 'is-pinned': isChatPinned(x.id) }]" v-bind="listRowPressOf(x.kind === 'friend' ? { friend: x.friend } : { room: x.room })">
-              <asn-roster-row v-if="x.kind === 'room'" kind="room" :name="emo(x.room.name)" name-html :count="x.room.count" :psm="x.room.last ? emo(x.room.last) : ''" psm-html :time="skin === 'line' ? (listTimeText(x.at) || '') : ''" :unread="x.room.unread" :on="ui.mode === 'merged' && view === 'chat' && ui.active === x.room.chatId" @open="openChat(x.room.chatId)">
+              <asn-roster-row v-if="x.kind === 'room'" kind="room" :name="emo(x.room.name)" name-html :count="x.room.count" :psm="x.room.last ? emo(x.room.last, { ai: x.room.lastAi }) : ''" psm-html :time="skin === 'line' ? (listTimeText(x.at) || '') : ''" :unread="x.room.unread" :on="ui.mode === 'merged' && view === 'chat' && ui.active === x.room.chatId" @open="openChat(x.room.chatId)">
                 <template #avatar><asn-room-avatar :name="x.room.name" :pinned="isChatPinned(x.id)"></asn-room-avatar></template>
               </asn-roster-row>
               <asn-roster-row v-else :name="emo(x.friend.nick)" name-html :note="statusNote(x.friend.status) || ''" :psm="x.last || ''" :time="skin === 'line' ? (listTimeText(x.at || x.friend.lastAt) || '') : ''" :unread="x.friend.unread" :tone="handOf(x.friend)" :offline="x.friend.status === 'offline'" :on="ui.mode === 'merged' && view === 'chat' && ui.active === x.id" @open="openChat(x.id)">
@@ -166,10 +164,9 @@
               </asn-roster-row>
             </li>
           </ul>
-          <new-guide-card v-if="guideOnChats" :rows="guideRowList" :can-recheck="true" :rechecking="guideRechecking" @recheck="guideRecheck" @act="guideAct" @site="guideSite" @hide="setGuideHidden(true)"></new-guide-card>
+          <new-guide-card v-if="guideOnChats" :rows="guideRowList" :hint="guideMsg" :can-recheck="true" :rechecking="guideRechecking" @recheck="guideRecheck" @act="guideAct" @site="guideSite" @hide="setGuideHidden(true)"></new-guide-card>
             <div class="gl-pad" v-else-if="!chatRowsPinned.length && rosterMiss && !chatQuery.trim()"><asn-status :kind="rosterBusy ? 'busy' : 'unreadable'" :text="rosterBusy ? '' : rosterMiss" retry @retry="rosterRetry"></asn-status></div>
             <div class="empty-list" v-else-if="!chatRowsPinned.length">{{ chatQuery.trim() ? '找不到符合的對話。' : '還沒有對話。到「夥伴」點一位開始。' }}</div>
-          <asn-status v-if="guideOnChats && guideMsg" kind="fail" :text="guideMsg"></asn-status>
           <div class="ng-reshow-wrap" v-if="guideReshowChats"><button type="button" class="ng-reshow" @click="setGuideHidden(false)">{{ GUIDE_TEXT.show }}</button></div>
           <div class="gl-pad" v-if="roomsNote"><asn-status :kind="hub.st.err ? 'fail' : 'empty'" :text="roomsNote"></asn-status></div>
           <button class="rooms-retry" type="button" v-if="hub.st.err" @click="refreshRooms()">重試</button>
@@ -284,7 +281,7 @@
       <asn-dialog v-if="narrow.usageOpen && narrow.usageView" layout="stack" class="m-body" :title="narrow.text.sheetTitle" @close="narrow.closeUsage">
         <usage-sheet :view="narrow.usageView" @since="narrow.sinceUsage"></usage-sheet>
       </asn-dialog>
-      <chat-pane v-for="t in mergedTabs" :key="t.id" :class="{ 'pane-off': !(view === 'chat' && t.id === ui.active) }" :friend="t" :me="me" :log="logs[t.id]" :photo-log="wideLogs[t.id]" :friend-av="avOf(t)" :me-av="meAv" :event-hub="eventHub" :win-mode="ui.mode" :skin="skin" :open-member="openMember" :show-back="paneOnly === 'chat'" @back="backToList" :dp-mode="lookNow.dpMode" :bubble="lookNow.bubble" :toolbar="ui.toolbar" :dp-collapsed="sideFolded" :dp-locked="sideLocked" :active="view === 'chat' && t.id === ui.active" :view-active="narrow.viewActive(t.id)" :voice="voice" :hint-names="friends" :agent-api="chatBarApi" :self-node="selfNode" :term-view-api="termViewApi" :remote-view-api="remoteViewApi" :remote-input-api="remoteInputApi" :pi-models-for="remotePiModelsFor" :being-viewed="beingViewed" @viewed-stop="stopBeingViewed" :op-note="opNoteOf(t.id)" @op-hold="opRunner.hold(t.id)" @op-release="opRunner.release(t.id)" :screen="listScreen" :network="pageNetwork" @remote-started="r => peerVerify && peerVerify.onRemoteStarted(r)" @remote-ended="peerVerify && peerVerify.onRemoteEnded()"
+      <chat-pane v-for="t in mergedTabs" :key="t.id" :class="{ 'pane-off': !(view === 'chat' && t.id === ui.active) }" :friend="t" :me="me" :log="logs[t.id]" :photo-log="wideLogs[t.id]" :friend-av="avOf(t)" :me-av="meAv" :avatars="avatars" :event-hub="eventHub" :win-mode="ui.mode" :skin="skin" :open-member="openMember" :show-back="paneOnly === 'chat'" @back="backToList" :dp-mode="lookNow.dpMode" :bubble="lookNow.bubble" :toolbar="ui.toolbar" :dp-collapsed="sideFolded" :dp-locked="sideLocked" :active="view === 'chat' && t.id === ui.active" :view-active="narrow.viewActive(t.id)" :voice="voice" :hint-names="paneNames(t)" :agent-api="chatBarApi" :self-node="selfNode" :term-view-api="termViewApi" :remote-view-api="remoteViewApi" :remote-input-api="remoteInputApi" :pi-models-for="remotePiModelsFor" :being-viewed="beingViewed" @viewed-stop="stopBeingViewed" :op-note="opNoteOf(t.id)" @op-hold="opRunner.hold(t.id)" @op-release="opRunner.release(t.id)" :screen="listScreen" :network="pageNetwork" @remote-started="r => peerVerify && peerVerify.onRemoteStarted(r)" @remote-ended="peerVerify && peerVerify.onRemoteEnded()"
         :room-cards="hub.st.cards[t.id.slice(5)]" :group-menu="true" @group-menu="op => openGroupMenu(t.id, op)" @group-decide="(cid, ok) => decideCard(t.id, cid, ok)" :room-card="view === 'chat' && paneOnly !== 'list' && t.id === ui.active ? hub.cardViewOf(t.id.slice(5)) : null" :room-card-layout="paneOnly !== '' ? 'stack' : 'split'" @group-card-submit="(rid, ok) => submitCard(t.id, rid, ok)" @group-card-skip="rid => skipCard(t.id, rid)" :room-unread="hub.st.readErr[t.id.slice(5)] || ''" @room-retry="retryRoom(t.id)"
         :photo-api="photoApi" :shot-api="shotApi" :usage-api="usageApi" :usage-account="usageAccount" :compact-limit="compactLimit" :load-older="loadOlder" @call-state="on => setPaneCall(t.id, on)" @send="(text, opts) => sendTo(t.id, text, opts)" @nudge="nudgeTo(t.id)" @bar-record="addBarRecord" @attach="(p, cap, done) => sendAttachTo(t.id, p, cap, done)" @toggle-dp="toggleDp" v-bind="narrow.paneProps" @usage-open="narrow.openUsage" @urls-open="narrow.openUrls" @viewer="open => narrow.onViewer(t.id, open)" :ref="paneRef(t.id)" :ask-box="t.id === ui.active ? askBox : null" :ask-body="t.id === ui.active ? askBody : null" @ask-open="openAskTerm" :handover="onHandover" :handover-busy="!!opRun.handing?.[t.id]"></chat-pane>
       <div class="pane term-pane" :class="{ 'term-pane-live': !termPaneRow.adopted }" v-if="view === 'chat' && termPaneActive">
@@ -311,6 +308,7 @@
       </div>
       <template v-for="k in PANEL_KINDS" :key="k">
         <div class="pane panel-pane" v-if="view === 'chat' && ui.active === panelTabId(k) && ui.panel[k]">
+          <asn-status v-if="k === 'guide' && panelGuideNote" kind="warn" :text="panelGuideNote"></asn-status>
           <guide-doc v-if="k === 'guide'" :guide="panelGuide"></guide-doc>
           <template v-else>
             <settings-panel :title="panelTitle(k, ui.panel[k])" :st="settingsState" :cat-key="ui.panel[k]" :me-av="meAv" :profile-api="authApi" device-stack :dev="wideDev" @dev="wideDev = $event" :device-update="wideDevice.devUpdate" :avatar-of="avOf" @device-update="wideDevice.pressDevUpdate" @buddy="wideDevice.openBuddy" @act="applySetting" @avatar-file="pickAvatarFile" :usage-bar="paneOnly !== '' ? narrow.usageBar : null" :account-auth="narrowAccountAuth" :remote-cli="narrowRemoteCli" :cloud-claim="cloudClaim" :cloud-key="wideCloudKey" :keep-key="keepKey" :screen="listScreen" v-bind="widePanel" @launch="openPartnerDlgOn" @usage-bar="narrow.setUsageBar"></settings-panel>
@@ -343,6 +341,7 @@
     </div>
   </section>
   </div>
+  <asn-drop-hint :st="fileDrop"></asn-drop-hint>
   <ul class="av-menu buddy-menu" v-if="buddyMenu" ref="buddyMenuEl" :style="{ left: buddyMenuPos.x + 'px', top: buddyMenuPos.y + 'px' }" role="menu" @click.stop>
     <li class="menu-title" role="presentation">{{ buddyMenuTitle }}</li>
     <li><button type="button" role="menuitem" :class="{ off: !buddyPin.ok }" :aria-disabled="buddyPin.ok ? 'false' : 'true'" :aria-describedby="buddyPin.ok ? null : 'buddy-why-pin'" :title="buddyPin.why" @click="buddyMenuTogglePin"><span class="mi-t">{{ buddyPin.label }}</span><small class="asn-why" id="buddy-why-pin" v-if="!buddyPin.ok">{{ buddyPin.why }}</small></button></li>
@@ -389,7 +388,7 @@
     <li><button type="button" role="menuitem" @click="closeLaunchPicker(); groupFlow.openJoin()">加入群組…</button></li>
   </ul>
 
-  <asn-launch-notice v-if="launchNotice.open" :notice="launchNotice" @close="closeLaunchNotice" @open-log="openLaunchLogFolder"></asn-launch-notice>
+  <asn-launch-notice v-if="launchNotice.open" :notice="launchNotice" @close="closeLaunchNotice" @open-log="openLaunchLogFolder" @go="id => { closeLaunchNotice(); openChat(id) }"></asn-launch-notice>
   <asn-dialog v-if="partnerDlg.open" class="partner-dlg" title="開新夥伴" @close="dismissPartnerDlg">
       <p class="partner-node" v-if="partnerDlg.step > 1 &amp;&amp; partnerDlg.node &amp;&amp; partnerDlg.node !== selfNode &amp;&amp; partnerDlg.deviceLabel">設備：{{ partnerDlg.deviceLabel }}</p>
       <asn-launch-stage :form-step="partnerDlg.step" :picked="!!partnerDlg.node" :progress="partnerDlg.progress" :can-view="true" :chips="partnerChips"></asn-launch-stage>
@@ -399,7 +398,8 @@
           <span class="pdevice-lb">{{ d.label }}</span><small class="asn-why" v-if="launchDisableReason(d.key)">{{ launchDisableReason(d.key) }}</small>
         </button>
       </div>
-      <asn-note v-if="!launchDeviceRows.length">{{ LAUNCH_DEVICES_TEXT.none }}</asn-note>
+      <asn-status v-if="!launchDeviceRows.length &amp;&amp; rosterGap" :kind="rosterGap.kind" :text="rosterGap.text" retry @retry="rosterRetry"></asn-status>
+      <asn-note v-else-if="!launchDeviceRows.length">{{ LAUNCH_DEVICES_TEXT.none }}</asn-note>
       </div>
       <div v-show="!partnerDlg.progress &amp;&amp; partnerDlg.step === 2" class="partner-step">
       <asn-choice-group label="模型">
@@ -454,11 +454,11 @@
 
   <asn-term-list v-if="terms.open" :terms="terms" :send="termSend" :draft="termSendDraft" :adopt="adopt" @close="termsClose" @toggle="termSendOpen" @ask="termSendAsk" @unlock="adoptUnlockAsk" @release="adoptRelease" @scan="adoptLoad"></asn-term-list>
 
-  <asn-term-adopt v-if="adopt.open" :adopt="adopt" @close="adoptClose" @scan="adoptLoad" @adopt="adoptDo"></asn-term-adopt>
+  <asn-term-adopt v-if="adopt.open" :adopt="adopt" @close="adoptClose" @scan="adoptLoad" @adopt="adoptDo" @release="adoptRelease"></asn-term-adopt>
 
   <asn-term-unlock v-if="adopt.unlockAsk" :ask="adopt.unlockAsk" :busy="!!adopt.busy" @cancel="adoptUnlockCancel" @allow="adoptUnlockConfirm"></asn-term-unlock>
 
-<group-sheet :flow="groupFlow"></group-sheet>
+<group-sheet :flow="groupFlow" :roster="rosterGap" @roster-retry="rosterRetry"></group-sheet>
 <asn-cloud-claim v-if="cloudClaim" :flow="cloudClaim"></asn-cloud-claim>
 <asn-leave-ask :st="narrowLeaveSt" @answer="narrowLeave.answer"></asn-leave-ask>
 <asn-narrow-asks :asks="narrowAsks"></asn-narrow-asks>

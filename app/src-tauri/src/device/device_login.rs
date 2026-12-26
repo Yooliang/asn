@@ -148,6 +148,7 @@ pub async fn poll(client: &reqwest::Client, url: &str, device_code: &str) -> Res
         },
         410 => Ok(Poll::Expired),
         429 if code_of(&v) == "slow_down" => Ok(Poll::Pending),
+        500..=599 => Ok(Poll::Pending),
         _ => Err(error_text(code_of(&v))),
     }
 }
@@ -316,6 +317,9 @@ mod tests {
                 s2.lock().unwrap().push(String::from_utf8_lossy(&buf[..n]).to_string());
                 let (status, body) = script[i.min(script.len() - 1)].clone();
                 i += 1;
+                if status == 0 {
+                    continue;
+                }
                 let _ = write!(c, "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
             }
         });
@@ -439,6 +443,45 @@ mod tests {
         assert!(out.contains("https://myasn.app/link/?code=ABCD-2345"), "login 要印出核准網址\n{out}");
         assert!(!out.contains("SECRETKEY_once_only") && !out.contains("DEVICECODE_secret"), "輸出不含金鑰與裝置碼");
         assert_eq!(seen.lock().unwrap().len(), 4);
+    }
+
+    #[tokio::test]
+    async fn 整個流程_等核准時後台回5xx_繼續等_核准後照樣加入_8013() {
+        let (url, seen) = fake_server(vec![
+            (200, START_OK.into()),
+            (200, r#"{"status":"pending","interval":5}"#.into()),
+            (502, "<html>bad gateway</html>".into()),
+            (504, String::new()),
+            (500, r#"{"error":"internal"}"#.into()),
+            (503, String::new()),
+            (200, APPROVED.into()),
+        ]);
+        let d = tempfile::tempdir().unwrap();
+        let id = login(&reqwest::Client::new(), &url, d.path(), &|_| {}, &crate::key_bind::tests::plain_keys()).await.unwrap();
+        assert_eq!(id, "t1-box");
+        assert_eq!(crate::secret_file::stored_node_key(d.path(), "t1-box"), "SECRETKEY_once_only");
+        assert_eq!(seen.lock().unwrap().len(), 7);
+        let c = reqwest::Client::new();
+        for code in [500u16, 502, 503, 504] {
+            let (u, _) = fake_server(vec![(code, String::new())]);
+            assert_eq!(poll(&c, &u, "x").await.unwrap(), Poll::Pending, "{code}");
+        }
+    }
+
+    #[tokio::test]
+    async fn 整個流程_核准那次回應沒送到_再問一次拿新金鑰存下_8013() {
+        let (url, seen) = fake_server(vec![
+            (200, START_OK.into()),
+            (0, String::new()),
+            (200, r#"{"status":"approved","id":"t1-box","key":"SECRETKEY_second","bell_topic":"bell-x"}"#.into()),
+        ]);
+        let d = tempfile::tempdir().unwrap();
+        let said = Mutex::new(String::new());
+        let id = login(&reqwest::Client::new(), &url, d.path(), &|m| said.lock().unwrap().push_str(m), &crate::key_bind::tests::plain_keys()).await.unwrap();
+        assert_eq!(id, "t1-box");
+        assert_eq!(crate::secret_file::stored_node_key(d.path(), "t1-box"), "SECRETKEY_second");
+        assert!(!said.lock().unwrap().contains("SECRETKEY_second"));
+        assert_eq!(seen.lock().unwrap().len(), 3);
     }
 
     #[tokio::test]

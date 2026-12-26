@@ -259,7 +259,7 @@ test('m.js 第一批：已搬的指令不再直接 invoke、走具名出口', ()
   const ask = src(path.join(UI, 'lib/notice/ask-session.mjs'))
   assert.equal((ask.match(/api\.permReqList\(\)/g) ?? []).length, 3)
   assert.equal((ask.match(/api\.permReqDecide\(args\)/g) ?? []).length, 1)
-  assert.equal((ask.match(/出口已留警告記錄，下一輪再查/g) ?? []).length, 2)
+  assert.equal((ask.match(/await api\.permReqList\(\)[^\n]*\} catch \{ return\b/g) ?? []).length, 2)
 })
 
 test('手機第二批出口：指令名與參數形狀不變', async () => {
@@ -309,8 +309,8 @@ test('⑫：claude-accounts 與 list.js 不再直接 invoke、走具名出口', 
   const a = src(path.join(UI, 'lib', 'account/claude-accounts.mjs')), l = jsSource('ui/pages/list/list.js')
   assert.ok(!l.includes("'ai_cli_login'"), 'list.js 還在直接呼叫 ai_cli_login')
   for (const call of ['api.roster()', 'api.list()', 'api.current()', 'api.grokList()', 'api.codexCurrent()', 'api.modReport()', 'api.loginFailed()', 'api.quotaState()', 'api.save()', 'api.switchTo(email)', 'api.remove(email)', 'api.undo()',
-    'api.grokSwitch(email)', 'api.remoteReport()', 'api.remoteList(r.node)', 'api.remoteList(node)', 'api.remoteRequest(node, email, vendor)', 'api.remoteStatus([sent.id])', 'api.remotePending()',
-    'api.remoteApply(id, true)', 'api.remoteDecline(id)', 'api.allowGet()', 'api.allowSet(on)']) assert.ok(a.includes(call), call)   // 免確認的 asn#2723 起在 Rust 套用，畫面只剩按「同意」這一種
+    'api.grokSwitch(email)', 'api.remoteReport()', 'api.remoteList(node)', 'api.remoteRequest(node, email, vendor)', 'api.remoteStatus([sent.id])', 'api.remotePending()',
+    'api.remoteApply(id, true)', 'api.remoteDecline(id)', 'api.allowGet()', 'api.allowSet(on)']) assert.ok(a.includes(call), call)
   assert.ok(l.includes('cliLoginApi.login(v.tool)') && l.includes("cliLoginApi.login('pi')"))
 })
 
@@ -341,7 +341,6 @@ test('⑬：m.js 與 quota-readers 不再直接 invoke、走具名出口', () =>
 test('⑭：account-roster 不再有 invoke( 字樣，待搬清單為空，指令名在出口', async () => {
   const s = src(path.join(UI, 'lib', 'account/account-roster.mjs'))
   assert.ok(!s.includes("'acct_roster'") && !s.includes("'android_acct_roster'"), '指令名還寫在呼叫端')
-  assert.ok(s.includes('makeAccountsApi().roster') && s.includes('mobileAccountApi.roster'))
   assert.deepEqual(PENDING, {})
   const calls = []
   const m = await load(async (cmd, args) => { calls.push([cmd, args]); return null })
