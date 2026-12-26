@@ -418,11 +418,9 @@ impl Core {
         }
     }
 
-    /// 讀群組後台（只讀：帶 since、不標已讀），看這則點名之後是否已經有人回了。回 Some(原因)＝已回，不必補送。
-    /// 讀不到（網路、5xx）回 None＝照常補送：最壞只是多回一次，比漏回好
     async fn up_room_answered(&self, memo: &Memo) -> Option<&'static str> {
         let as_agent = if memo.room.window.is_empty() { String::new() } else { format!("&as_agent={}", crate::relay::encode_component(&memo.room.window)) };
-        let action = format!("room_read&room={}{as_agent}&since={}&limit=100", crate::relay::encode_component(&memo.room.id), memo.room.seq);
+        let action = format!("room_read&room={}{as_agent}&since={}&limit=100&brief=1", crate::relay::encode_component(&memo.room.id), memo.room.seq);
         match self.relay.api(&action, None).await {
             Ok(res) => answered_in(res.get("messages").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]), memo),
             Err(e) => {
