@@ -35,7 +35,7 @@
 | 設定 | 環境變數（`ASN_RELAY_URL`、`ASN_RELAY_ID`、`ASN_CLOUD_NAMES` 等） | 設定檔 JSON 加環境變數，`--config` 指定 |
 | 金鑰 | 範本留一個接點 `relay_key()`，由使用者接上自己的安全連接器 | 由 Muse 的動態憑證替身或環境注入，設定檔不准放金鑰 |
 | 狀態資料夾 | `ASN_CLOUD_HOME`（範本會把它改成只有自己能讀寫） | `ASN_STATE_DIR`，預設在 `~/.local/state/asn-muse` |
-| 參數 | `send` 子指令，其餘不帶參數就跑一輪 | `--config`、`--fast` |
+| 參數 | `send`、`post` 子指令，不帶參數就跑一輪 | `--config`、`--fast` |
 | 版本回報（`asn_presence`） | 每輪由 `poll.py` 送，`kind` 是 `cloud-agent-python`，版號是檔裡的 `ASN_VERSION` | 名單回報時由 `asn.py` 一併送，`kind` 是 `muse`，版號是 `asn.py` 的 `ASN_VERSION` |
 | 額度回報 | 範本內建 `acct_report`，至少隔 5 分鐘送一次 | 呼叫 `asn.py` 的 `acct_report` 子指令，間隔由設定的 `acct_interval_secs` 決定（預設 300 秒） |
 

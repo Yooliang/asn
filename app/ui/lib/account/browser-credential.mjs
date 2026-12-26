@@ -12,32 +12,38 @@ const warn = (what, e) => console.warn('[ASN] 瀏覽器憑證' + what, String(e?
 
 export const expiredReason = (c, now) => (now - c.loginAt >= LOGIN_MAX_MS ? 'login_max' : now - c.lastUsedAt >= IDLE_MAX_MS ? 'idle_max' : '')
 
-function read(storage) {
-  const raw = getLocal(CREDENTIAL_KEY, storage)
-  if (raw === null) return null
+function parse(raw) {
   try {
     const c = JSON.parse(raw)
     const ok = c && typeof c.access === 'string' && c.access !== '' && typeof c.refresh === 'string' && [c.expiresAt, c.loginAt, c.lastUsedAt].every(Number.isFinite)
     if (ok) return c
   } catch (e) { warn('格式不對', e) }
-  removeLocal(CREDENTIAL_KEY, storage)
   return null
 }
 
+function read(storage) {
+  const raw = getLocal(CREDENTIAL_KEY, storage)
+  if (raw === null) return null
+  const c = parse(raw)
+  if (!c) removeLocal(CREDENTIAL_KEY, storage)
+  return c
+}
+
 export function createCredentialStore({ storage = undefined, now = () => Date.now() } = {}) {
-  let touched = 0
+  let touched = 0, gone = ''
   return {
     save(tokens, { keepLoginAt = null } = {}) {
       const t = now()
       const c = { access: tokens.access, refresh: tokens.refresh, expiresAt: tokens.expiresAt, loginAt: keepLoginAt ?? t, lastUsedAt: t }
       touched = t
+      gone = ''
       return setLocal(CREDENTIAL_KEY, JSON.stringify(c), storage)
     },
     load() {
       const c = read(storage)
       if (!c) return null
       const why = expiredReason(c, now())
-      if (why) { removeLocal(CREDENTIAL_KEY, storage); return null }
+      if (why) { gone = why; removeLocal(CREDENTIAL_KEY, storage); return null }
       return c
     },
     touch() {
@@ -45,9 +51,14 @@ export function createCredentialStore({ storage = undefined, now = () => Date.no
       if (t - touched < TOUCH_EVERY_MS) return
       const c = read(storage)
       if (!c) return
-      if (expiredReason(c, t)) { removeLocal(CREDENTIAL_KEY, storage); touched = 0; return }
+      const why = expiredReason(c, t)
+      if (why) { gone = why; removeLocal(CREDENTIAL_KEY, storage); touched = 0; return }
       touched = t
       setLocal(CREDENTIAL_KEY, JSON.stringify({ ...c, lastUsedAt: Math.max(c.lastUsedAt, t) }), storage)
+    },
+    lapsed(raw = null) {
+      const c = raw ? parse(raw) : null
+      return c ? expiredReason(c, now()) : gone
     },
     works() {
       if (getLocal(CREDENTIAL_KEY, storage) !== null) return true

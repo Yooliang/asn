@@ -205,7 +205,7 @@ test('#7196 換不到憑證才停在無法使用：按上一頁仍是無法使�
   assert.deepEqual([page.location.pathname, m.app.state.page, w.calls.length], ['/', 'unusable', before])
 })
 
-test('#7196 停在清單切出去再回來：離開超過 30 秒就重讀清單，看到新的未讀與最後一句；30 秒內回來不重讀；不加定時查詢', async t => {
+test('#7196 #7797 停在清單切出去再回來：不管離開多久都重讀一次清單，看到新的未讀與最後一句；不加定時查詢', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 })
   const subs = { vis: [], focus: [] }
   let visible = true
@@ -224,15 +224,15 @@ test('#7196 停在清單切出去再回來：離開超過 30 秒就重讀清單�
     await settle()
   }
   await away(10_000)
-  assert.equal(roomsRead(w), 1, '30 秒內回來不重讀')
+  assert.equal(roomsRead(w), 2, '離開 10 秒回來也重讀一次')
   w.rooms = [{ ...ROOM, mine: [{ member: '~u:a', unread: 2 }], last_seq: 3, last_body: '明天開會', last_from_name: '阿華' }, ROOM2]
   await away(60_000)
-  assert.equal(roomsRead(w), 2, '離開一分鐘回來重讀一次')
+  assert.equal(roomsRead(w), 3, '離開一分鐘回來重讀一次')
   const row = m.app.state.rooms.find(r => r.id === 'r1')
   assert.deepEqual([row.unread, row.last, m.app.state.list], [2, '阿華：明天開會', 'ready'])
   t.mock.timers.tick(10 * 60_000)
   await settle()
-  assert.equal(roomsRead(w), 2, '停在清單不會自己定時重讀')
+  assert.equal(roomsRead(w), 3, '停在清單不會自己定時重讀')
 })
 
 test('#7196 清單列出來後切出去再回來，那次重讀失敗：清單留著，點得進群組', async t => {

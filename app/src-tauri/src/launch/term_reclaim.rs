@@ -377,9 +377,8 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             matches!(seen, PaneProbe::Exited(_))
         };
         let Some(pane) = pick_pane(panes, &term.id, term.pane_id, &ended) else {
-            // 窗格已結束是正面證據：記下是誰與結束碼。自己結束的，寄給它的信馬上退回、不當成還沒接回；當掉類的交給監看（#2578 S0）
             if let Some(code) = ended_code.get() {
-                let partner = !term.kind.is_empty();
+                let partner = super::open_wait::is_partner_window(&term.profile, &term.kind);
                 if partner {
                     elog!("{}", crate::launch::mux_watch::partner_exit_line(&term.id, code, false));
                 }
