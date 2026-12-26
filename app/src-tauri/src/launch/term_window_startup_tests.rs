@@ -18,3 +18,22 @@ fn _8004_專案附的_mcp_照選的那一項走_方向鍵加_enter() {
     assert!(many.svc.window_phone_answer("小乙", &o.hash, 1).unwrap_err().contains("沒有這個選項"));
     assert!(sent(&many).is_empty());
 }
+
+#[test]
+fn _7806_真畫面從頭走一次_淡色提示不擋_跳出指令清單照樣按_enter() {
+    for from in ["", "wez-"] {
+        let shot = |page: &str| fixture(&format!("../claude-2.1.358/{from}{page}.txt"));
+        let (plain, boxed, typed) = (shot("login-expired"), shot("login-expired-box.ansi"), shot("login-typed.ansi"));
+        let row = boxed.lines().position(|l| l.contains("\u{1b}[0;2mnce")).unwrap();
+        let rig = rig_with(plain.clone());
+        let list = rig.runner.inner.list_json.borrow().replace(&format!(r#""cursor_y":{}"#, input_row()), &format!(r#""cursor_y":{row}"#));
+        *rig.runner.inner.list_json.borrow_mut() = list;
+        let look = || vec![plain.clone(), plain.clone(), boxed.clone()];
+        then(&rig, look());
+        let o = offer(&rig).unwrap();
+        assert_eq!(labels(&o), vec![(1, "登入")], "{from}");
+        then(&rig, [look(), look(), vec![typed, method()]].concat());
+        assert_eq!(rig.svc.window_phone_answer("小乙", &o.hash, 1), Ok(()), "{from}");
+        assert_eq!(sent(&rig), ["/login", ENTER], "{from}");
+    }
+}

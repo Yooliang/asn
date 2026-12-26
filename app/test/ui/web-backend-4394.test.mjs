@@ -78,6 +78,10 @@ const ROWS = [
   ['android_partner_ops', { ids: [UUID1] }, 'partner_ops', 'POST'],
   ['android_partner_archive', { body: { node: NODE, partner_id: 'p_0123456789abcdef0123', archived: true } }, 'partner_archive', 'POST'],
   ['android_partner_usage_since', { body: { node: NODE, partner_id: 'p_0123456789abcdef0123' } }, 'partner_usage_since', 'POST'],
+  ['android_acct_list', { node: NODE }, 'acct_list', 'POST'],
+  ['android_acct_switch', { node: NODE, email: 'a@b.c' }, 'acct_switch', 'POST'],
+  ['android_acct_status', { ids: [UUID1] }, 'acct_switch_status', 'POST'],
+  ['android_acct_cancel', { id: UUID1 }, 'acct_switch_cancel', 'POST'],
 ]
 
 test('#4394 指令對照表：每個「對到後台」的指令打對動作名與方法，一律帶登入與瀏覽器代號、不帶節點金鑰', async () => {

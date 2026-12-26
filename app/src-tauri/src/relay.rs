@@ -164,6 +164,8 @@ mod launch_body_6862_tests;
 #[cfg(test)]
 mod partner_op_body_6863_tests;
 #[cfg(test)]
+mod acct_switch_body_6864_tests;
+#[cfg(test)]
 mod group_invite_cards_5901_tests;
 #[cfg(test)]
 mod closed_port_3031_tests;

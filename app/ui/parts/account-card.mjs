@@ -106,3 +106,30 @@ export const AsnAccountCard = {
     <slot name="foot"></slot>
   </li>`,
 }
+
+const PRESSABLE = Object.freeze(['switch', 'busy', 'blocked', 'offline'])
+
+export const AsnAccountSwitch = {
+  name: 'AsnAccountSwitch',
+  components: { AsnButton },
+  props: { row: { type: Object, default: null }, busy: { type: Boolean, default: false } },
+  emits: ['switch'],
+  setup(props) {
+    const { computed } = globalThis.Vue
+    return { DEVICE_ROW_TEXT, shown: computed(() => PRESSABLE.includes(props.row?.state)) }
+  },
+  template: `<template v-if="shown">
+      <small v-if="row.reason">{{ row.reason }}</small>
+      <asn-button fixed class="dv-devbtn" :state="row.look === 'switch' ? '' : row.look" :disabled="row.state !== 'switch' || busy" @click="$emit('switch', row)">{{ DEVICE_ROW_TEXT[row.state] }}</asn-button>
+    </template>`,
+}
+
+export const AsnAccountSwitchResult = {
+  name: 'AsnAccountSwitchResult',
+  components: { AsnButton, AsnStatus },
+  props: { result: { type: Object, default: null } },
+  template: `<template v-if="result">
+      <asn-status :kind="result.kind" :text="result.text"></asn-status>
+      <asn-button fixed class="dv-devcancel" v-if="result.cancel" :aria-label="result.cancel.aria" @click="result.cancel.run()">{{ result.cancel.label }}</asn-button>
+    </template>`,
+}
