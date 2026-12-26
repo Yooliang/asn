@@ -147,7 +147,7 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
         claude_mod::set_report(Some(serde_json::json!({ "state": "checking" })));
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-            let out = tauri::async_runtime::spawn_blocking(move || claude_mod::run_real(&dir)).await.unwrap_or_else(|_| claude_mod::Outcome::Failed("背景工作中斷".into()));
+            let out = tauri::async_runtime::spawn_blocking(move || claude_mod::run_real(&dir, false)).await.unwrap_or_else(|_| claude_mod::Outcome::Failed("背景工作中斷".into()));
             let rep = out.report();
             claude_mod::set_report(Some(rep.clone()));
             let _ = h.emit("claude-mod-status", rep);

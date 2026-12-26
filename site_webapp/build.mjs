@@ -87,7 +87,7 @@ export const buildWebapp = async ({ repo = repoRoot, out = DIST, ref = '', prep 
     writeFileDeep(path.join(built, VUE_FILE), fs.readFileSync(runtimeFile))
     writeFileDeep(path.join(built, 'vendor', RELAY_URL_FILE), relayUrlSource(RELAY_URL))
     writeFileDeep(path.join(built, 'vendor', WEB_CONFIG_FILE), webConfigSource({ relayUrl: RELAY_URL, anonKey: ANON_KEY, version: JSON.parse(fs.readFileSync(path.join(staging, 'app', 'package.json'), 'utf8')).version }))
-    const files = bundleScripts({ repo, built, entries: BUNDLE_ENTRIES })
+    const files = await bundleScripts({ repo, built, entries: BUNDLE_ENTRIES })
     log(`網頁版程式：合成 ${files.length} 個檔`)
     log(`網頁版樣板：預先編譯 ${templates.length} 份加根畫面`)
     return { templates: templates.length }
