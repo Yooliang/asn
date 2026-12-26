@@ -83,6 +83,10 @@ impl Rig {
         all_mails(self.dir.path()).iter().map(|m| m["body"].as_str().unwrap_or("").to_string()).collect()
     }
 
+    async fn host_is(&self, want: &str) -> bool {
+        tests::wait_until(|| std::fs::read_to_string(self.dir.path().join(host_state::HOST_FILE)).is_ok_and(|s| s.split(' ').nth(1) == Some(want))).await
+    }
+
     async fn stores(&self, want: &[&str]) -> bool {
         tests::wait_until(|| self.stored() == want).await
     }
@@ -135,4 +139,18 @@ async fn 一個群組讀不到_後面的群組照收_壞的那個稍後補收() 
     assert!(r.stores(&["g2 的點名"]).await, "{:?}", r.stored());
     r.down.first_room.store(false, SeqCst);
     assert!(r.stores(&["g2 的點名", "g1 的點名"]).await, "{:?}", r.stored());
+}
+
+#[tokio::test]
+async fn 主機狀況只看信收不收得到_群組讀不到不算_連線叫去收和自己重試都會記() {
+    let r = Rig::start(LONG, |d| d.list.store(true, SeqCst));
+    r.started().await;
+    assert!(r.host_is("ok").await, "群組讀不到不算");
+    r.down.mail.store(true, SeqCst);
+    r.inflow.arrive(&ring("mail"), &json!({"v": 1, "t": "bell", "kind": "mail"}));
+    assert!(r.host_is("other").await, "連線叫去收也要記");
+    let r = Rig::start(300, |d| d.mail.store(true, SeqCst));
+    assert!(r.host_is("other").await);
+    r.down.mail.store(false, SeqCst);
+    assert!(r.host_is("ok").await, "自己重試收到就清掉");
 }
