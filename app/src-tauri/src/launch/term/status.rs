@@ -194,14 +194,14 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     }
 
     pub fn relabel_partner(&self, old: &str, new: &str) -> Relabel {
-        self.relabel_rows(old, new, |profile| profile != "pi")
+        self.relabel_rows(old, new, false, |profile| profile != "pi")
     }
 
     pub fn relabel_pi(&self, old: &str, new: &str) -> Relabel {
-        self.relabel_rows(old, new, |profile| profile == "pi")
+        self.relabel_rows(old, new, true, |profile| profile == "pi")
     }
 
-    fn relabel_rows(&self, old: &str, new: &str, engine: impl Fn(&str) -> bool) -> Relabel {
+    fn relabel_rows(&self, old: &str, new: &str, only_one: bool, engine: impl Fn(&str) -> bool) -> Relabel {
         let live: Vec<(String, u64, PathBuf)> = {
             let g = self.inner.lock().unwrap();
             g.sessions.iter().filter(|s| engine(&s.profile) && super::open_wait::is_launch_row(&s.id, &s.title, &s.profile, &s.kind, old)).map(|s| (s.id.clone(), s.pane_id, s.window.sock.clone())).collect()
@@ -211,6 +211,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             g.parked.iter().filter(|t| engine(&t.profile) && super::open_wait::is_launch_row(&t.id, &t.title, &t.profile, &t.kind, old)).count()
         };
         if live.is_empty() && parked_n == 0 {
+            return Relabel::NoRows;
+        }
+        if only_one && live.len() + parked_n > 1 {
+            elog!("pi 改名同步終端：同名的不只一位，分不出是哪一位，標題不改（{old} → {new}）");
             return Relabel::NoRows;
         }
         let new = match normalize_title(new) {

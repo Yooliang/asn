@@ -248,6 +248,22 @@ fn _8320_pi_和_claude_夥伴同名_改其中一位只動那一位的分頁標�
 }
 
 #[test]
+fn _8320_兩位_pi_標題同名_分不出是哪一位時都不改() {
+    let rig = fixed_rig();
+    let a = open_tagged_pi(&rig);
+    let b = open_tagged_pi(&rig);
+    assert_ne!(a, b);
+    let before = tab_titles(&rig);
+    assert_eq!(rig.svc.relabel_pi("小皮", "小皮二"), Relabel::NoRows);
+    assert_eq!(tab_titles(&rig), before);
+    assert_eq!(rig.svc.partner_title_names(), ["小皮"]);
+    let svc2 = restarted(&rig, true);
+    *rig.runner.inner.fail_substr.borrow_mut() = Some("list".into());
+    svc2.reclaim().unwrap();
+    assert_eq!(svc2.relabel_pi("小皮", "小皮二"), Relabel::NoRows, "暫時接不回的也一樣");
+}
+
+#[test]
 fn _8320_守門_pi_改名的出口在正式建置接到終端服務() {
     let part = |file: &str, from: &str, end: &str| {
         let src = crate::settings::src_scan::module_source(file).replace("\r\n", "\n");
@@ -255,8 +271,8 @@ fn _8320_守門_pi_改名的出口在正式建置接到終端服務() {
         src[at..].split(end).next().unwrap().to_string()
     };
     assert!(part("bridge/partner_ops.rs", "    fn relabel_pi_terminal(&self, old: &str, new: &str) {\n        #[cfg(desktop)]", "\n    }\n").contains("crate::launch::term::relabel_pi(old, new)"));
-    let global = part("launch/term.rs", "pub(crate) fn relabel_pi(old: &str, new: &str) -> Relabel {", "#[cfg(not(all(term_host, not(test))))]");
-    assert!(global.contains("GLOBAL.get()") && global.contains(".relabel_pi(old, new)"), "{global}");
+    assert!(part("launch/term.rs", "pub(crate) fn relabel_pi(old: &str, new: &str) -> Relabel {", "\n}\n").contains("relabel_on_service(|t| t.relabel_pi(old, new))"));
+    assert!(part("launch/term.rs", "fn relabel_on_service(", "#[cfg(not(all(term_host, not(test))))]").contains("GLOBAL.get().map(|t| apply(t))"));
 }
 
 #[test]

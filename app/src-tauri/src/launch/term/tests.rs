@@ -2776,16 +2776,14 @@ mod mux_mode {
         assert!(stored["terms"][0].get("kind").is_none(), "pi 列沒有種類");
     }
 
-    /// #2471 二審：全域的 relabel_partner 在正式建置（接內建終端服務的建置且非 test）要真的呼叫 TermService 的 relabel_partner
-    /// （測試版本來就是空動作，行為測試看不到接線，所以釘原始碼）
     #[test]
     fn 守門_夥伴改名的全域出口在正式建置接到終端服務() {
         let src = crate::settings::src_scan::module_source("launch/term.rs").replace("\r\n", "\n");
-        let start = src.find("pub(crate) fn relabel_partner(old: &str, new: &str) -> Relabel {").expect("有全域 relabel_partner");
-        let body = &src[start..];
-        let body = &body[..body.find("\n}\n").unwrap()];
-        let real = &body[body.find("#[cfg(all(term_host, not(test)))]").unwrap()..body.find("#[cfg(not(all(term_host, not(test))))]").unwrap()];
-        assert!(real.contains("GLOBAL.get()") && real.contains(".relabel_partner(old, new)"), "正式建置要呼叫 TermService::relabel_partner：{real}");
+        let part = |from: &str, end: &str| src[src.find(from).unwrap_or_else(|| panic!("有 {from}"))..].split(end).next().unwrap().to_string();
+        let body = part("pub(crate) fn relabel_partner(old: &str, new: &str) -> Relabel {", "\n}\n");
+        assert!(body.contains("relabel_on_service(|t| t.relabel_partner(old, new))"), "要呼叫 TermService::relabel_partner：{body}");
+        let real = part("fn relabel_on_service(", "#[cfg(not(all(term_host, not(test))))]");
+        assert!(real.contains("GLOBAL.get().map(|t| apply(t))"), "正式建置要接到終端服務：{real}");
     }
 
     /// #2471 二審：分頁標題設不成（表照改）→ 重啟認回時以存檔的新名為準，並補設一次分頁標題；存檔仍是新名
