@@ -11,7 +11,7 @@ test('#5390 寄信的回應附收件夥伴的額度：只在真的寫入並敲�
   const calls = sendBlock.match(/recipientQuota\(/g) ?? []
   assert.equal(calls.length, 1)
   const at = sendBlock.indexOf('recipientQuota(')
-  assert.ok(at > sendBlock.indexOf('for (const t of bellTopicsOf(sent)) await ring(t, MAIL_BELL);'), '門鈴敲過之後才算額度')
+  assert.ok(at > sendBlock.indexOf('for (const t of bellTopicsOf(sent)) await ring(t, MAIL_BELL, { mail: sent.id });'), '門鈴敲過之後才算額度')
   assert.ok(at > sendBlock.indexOf('if (sent?.duplicate === true)'), '重複送來的路徑不重算')
   assert.match(sendBlock, /return json\(done\.status, withRecipientQuota\(done\.body, await recipientQuota\(rpc, me\.id, sent\.id\)\)\);/)
   assert.doesNotMatch(sendBlock.slice(0, at), /409.*quota|quota.*409|quota_ack/, '用完照寄：不擋信、沒有旗標')

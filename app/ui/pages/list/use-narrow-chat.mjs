@@ -14,7 +14,7 @@ export const SHAKE_MS = 700
 export const NARROW_LIST_PANE_PROPS = Object.freeze({ showBack: false, shotApi: null, voice: null })
 const NO_PROPS = Object.freeze({})
 
-export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, opsCtx, refreshOpsCtx, runOp, openGroup, voice = null, sheetNav = null, dict = null, call = null, caps, barApi = null, isPhone = false, extraPhoneCss = () => false, deviceCss = () => false, selfNode = () => '', open = async () => {}, log = m => console.info('[ASN]', m) }) {
+export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, opsCtx, refreshOpsCtx, runOp, openGroup, voice = null, sheetNav = null, dict = null, call = null, caps, barApi = null, isPhone = false, extraPhoneCss = () => false, deviceCss = () => false, selfNode = () => '', open = async () => {}, cardView = () => null, skipCard = () => {}, log = m => console.info('[ASN]', m) }) {
   if (typeof caps?.touchKeyboard !== 'boolean') throw new Error('useNarrowChat 需要 caps.touchKeyboard（能力表沒傳到，窄版對話的 Enter 行為不能用猜的）')
   const friend = computed(() => (paneOnly.value !== '' ? mergedTabs.value.find(t => t.id === ui.active) ?? null : null))
   const pane = computed(() => (friend.value ? paneOf(friend.value.id) : null))
@@ -73,6 +73,26 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   const offlineSheet = sheetNav
     ? bindSheetBack({ record: 'offline', nav: sheetNav.nav, push: sheetNav.push, gate: sheetNav.gate, isOpen: () => offlineOpen.value, onBack: () => { offlineOpen.value = false } })
     : null
+  const cardShown = () => (on.value ? cardView(friend.value.id) : null)
+  let cardHeld = false
+  const cardSheet = sheetNav
+    ? bindSheetBack({ record: 'card-submit', nav: sheetNav.nav, push: sheetNav.push, gate: sheetNav.gate, isOpen: () => cardShown() !== null, onBack: () => {
+      if (!cardHeld) return
+      cardHeld = false
+      const c = cardShown()
+      if (c && !c.busy) skipCard(friend.value.id, c.request.id)
+      else if (c) void nextTick(holdCard)
+    } })
+    : null
+  function holdCard() {
+    if (!cardSheet || cardHeld || !cardShown()) return
+    if (sheetNav.gate.busy()) { void sheetNav.gate.whenSettled().then(holdCard); return }
+    cardHeld = cardSheet.open()
+  }
+  if (cardSheet) {
+    watch(() => cardShown()?.request.id ?? '', now => { if (now) holdCard(); else cardHeld = false })
+    watch(() => sheetNav.nav.sheet, s => { if (!s) void nextTick(holdCard) })
+  }
   const viewerOpen = ref(false)
   let viewerId = ''
   const closeViewerPane = () => {
@@ -115,11 +135,17 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
   const opsSheet = sheetNav
     ? bindSheetBack({ record: 'ops', nav: sheetNav.nav, push: sheetNav.push, gate: sheetNav.gate, isOpen: () => opsOpen.value, onBack: () => closeOps() })
     : null
-  const openOps = () => {
-    if (!hasOps.value || usageOpen.value || (opsSheet && !opsSheet.open())) return
+  const openSheet = (sheet, show, ok) => {
+    const id = sheetTarget.value?.id
+    const still = () => sheetTarget.value?.id === id && ok()
+    if (sheet) return sheet.openSoon(show, still)
+    if (still()) show()
+    return true
+  }
+  const openOps = () => void openSheet(opsSheet, () => {
     void refreshOpsCtx()
     opsOpen.value = true
-  }
+  }, () => hasOps.value && !usageOpen.value)
   const closeOps = () => { opsOpen.value = false }
   function pickOps({ kind, key } = {}) {
     if (!opsOpen.value) return
@@ -150,19 +176,15 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
     if (p.remoteShown) p.showMsgs(); else p.showTerm()
   }
   const toggleOffline = () => {
-    if (!offlineOpen.value && offlineSheet && !offlineSheet.open()) return
-    offlineOpen.value = !offlineOpen.value
+    if (offlineOpen.value) { offlineOpen.value = false; return }
+    openSheet(offlineSheet, () => { offlineOpen.value = true }, () => true)
   }
   function pickOffline(it) {
     if (!it?.key) return
     offlineOpen.value = false
     afterSheetRecord(sheetNav?.nav, 'offline', () => pane.value?.jumpMember?.(it.key))
   }
-  const openUrls = () => {
-    if (urlsOpen.value || opsOpen.value || usageOpen.value || !urlsView.value) return
-    if (urlsSheet && !urlsSheet.open()) return
-    urlsOpen.value = true
-  }
+  const openUrls = () => void openSheet(urlsSheet, () => { urlsOpen.value = true }, () => !urlsOpen.value && !opsOpen.value && !usageOpen.value && !!urlsView.value)
   const closeUrls = () => { urlsOpen.value = false }
   function pickUrls(it) {
     if (!urlsOpen.value) return
@@ -170,9 +192,9 @@ export function useNarrowChat({ ui, paneOnly, mergedTabs, skin, askBox, paneOf, 
     sheetPane.value?.openLogin?.(it)
   }
   const openUsage = () => {
-    if (usageOpen.value || opsOpen.value || !usageView.value) return
-    if (usageSheet && !usageSheet.open() && paneOnly.value !== '') return
-    usageOpen.value = true
+    const ok = () => !usageOpen.value && !opsOpen.value && !!usageView.value
+    const show = () => { usageOpen.value = true }
+    if (!openSheet(usageSheet, show, ok) && ok() && paneOnly.value === '') show()
   }
   function closeUsage() {
     if (!usageOpen.value) return

@@ -146,7 +146,7 @@ test('#4364 要說 page_failed 的頁面都有頂端橫幅：名單、對話各�
 
 test('#4364 失敗的呼叫點都改成 page_failed（附白話文字），成功不再說', () => {
   assert.match(read('pages/list/startup-prefs.mjs'), /else notify\('page_failed', \{ text: r\.text \}\)/, '電腦釘選滿')
-  assert.match(read('pages/list/buddy-menu.mjs'), /if \(!r\.ok\) notify\('page_failed', \{ text: archiveResultText\(f, r\) \}\)/, '電腦封存失敗')
+  assert.match(read('pages/list/buddy-menu.mjs'), /opRunner\.start\(f, archived \? 'archive' : 'unarchive', \{\}\)/, '封存走夥伴操作那一條')
   assert.match(read('lib/partner/partner-ops-ui.mjs'), /notify\('page_failed', \{ text: name \? `\$\{name\}：\$\{b\.text\}` : b\.text \}\)/, '夥伴操作失敗（不在底部那一條時）')
   assert.match(read('pages/list/core-roster.mjs'), /show: \(kind, text\) => pageResult\(text, kind\)/, '本機確認的結果')
   for (const f of ['pages/list/list.js', 'pages/list/launch-state.mjs']) assert.match(read(f), /pageResult/, f)

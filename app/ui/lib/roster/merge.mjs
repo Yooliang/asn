@@ -9,14 +9,22 @@ export const modeFor = (saved, caps) => (caps?.desktopWindow === true ? normaliz
 export const DEFAULT_SIZE = { split: { w: 360, h: 660 }, merged: { w: 900, h: 640 } }
 export const MIN_SIZE = { split: { w: 280, h: 420 }, merged: { w: 360, h: 480 } }
 const MAX_SIDE = 8000
-// 讀回存檔的大小：不是數字、小於該模式的最小值或大到離譜就用預設（壞檔不會把視窗變成 1 像素）
-export function normalizeSize(raw, mode) {
-  const d = DEFAULT_SIZE[mode], m = MIN_SIZE[mode]
+export function normalizeSize(raw, mode, fallback = DEFAULT_SIZE[mode]) {
+  const m = MIN_SIZE[mode]
   const ok = (v, min) => Number.isFinite(v) && v >= min && v <= MAX_SIDE
-  return ok(raw?.w, m.w) && ok(raw?.h, m.h) ? { w: Math.round(raw.w), h: Math.round(raw.h) } : { ...d }
+  return ok(raw?.w, m.w) && ok(raw?.h, m.h) ? { w: Math.round(raw.w), h: Math.round(raw.h) } : { ...fallback }
 }
 
 export const LIST_PANE_W = 300
+export const LIST_PANE_MIN_W = 260
+export const LIST_PANE_MAX_W = 480
+export const CHAT_MIN_W = 360
+export const listPaneMaxW = shellW => Math.max(LIST_PANE_MIN_W, Number.isFinite(shellW) && shellW > 0 ? Math.min(LIST_PANE_MAX_W, shellW - CHAT_MIN_W - PANE_GAP) : LIST_PANE_MAX_W)
+export function clampListPaneW(w, shellW) {
+  if (!Number.isFinite(w)) return LIST_PANE_W
+  return Math.round(Math.min(Math.max(w, LIST_PANE_MIN_W), listPaneMaxW(shellW)))
+}
+export const normalizeListPaneW = raw => clampListPaneW(typeof raw === 'string' ? (raw.trim() === '' ? NaN : Number(raw)) : raw)
 export const PANE_GAP = 6
 export const SIDE_FOLDED_W = 20
 export const SIDE_OPEN_W = 128

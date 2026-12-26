@@ -157,8 +157,7 @@ Deno.test("index.ts 接法：report／report_get 用節點金鑰的 me、門鈴�
   assert(/action === "report_get" && req\.method === "POST"/.test(src));
   assert(/handleReport\(\{ rpc, ring, background: signal\.background \}, me,/.test(src));
   assert(/handleReportGet\(\{ rpc \}, me,/.test(src));
-  // 既有 ring 仍是空 payload
-  assert(/async function ring\(topic: string, payload: Record<string, unknown> = \{\}\)/.test(src), "ring 的預設 payload 仍是 {}");
+  assert(/async function ring\(topic: string, payload: Record<string, unknown> = \{\}, ref\?: LinkRef\)/.test(src), "ring 的預設 payload 仍是 {}");
   assert(!/ringReport/.test(src), "只有一套 ring");
 });
 
@@ -239,7 +238,7 @@ Deno.test("report：讀者 210 個只敲前 200 個、每批 25 個（批間序�
 
 Deno.test("report：handler 不處理未授權，由 index.ts 在進入前回 401（順序守門）；節點只取自 me", async () => {
   const src = (await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url))).replace(/\r\n/g, "\n");
-  const iNoKey = src.indexOf('if (!web && !key) return json(401');
+  const iNoKey = src.indexOf('if (!known && !key) return json(401');
   const iBadKey = src.indexOf('if (!nodes || nodes.length === 0) return json(401');
   const iReport = src.indexOf('action === "report" && req.method === "POST"');
   const iGet = src.indexOf('action === "report_get" && req.method === "POST"');

@@ -307,3 +307,16 @@ fn 記錄_資料夾是指向資料夾的連結_檔被刪不沿用舊記錄() {
     std::fs::remove_file(real.join("11.json")).unwrap();
     assert!(record_of(&f.sessions(), 11, |_| true).is_none());
 }
+
+#[test]
+fn _8046_登入檔在那之後更新過才算重新登入_兩個設定資料夾都看() {
+    let f = Fake::new();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
+    assert!(!signed_in(&f.roots(), 0), "沒有登入檔");
+    put(&f.default_root().join(".credentials.json"), "{}");
+    assert!(signed_in(&f.roots(), now - 60_000));
+    assert!(!signed_in(&f.roots(), now + 60_000), "登入檔比較舊");
+    std::fs::remove_file(f.default_root().join(".credentials.json")).unwrap();
+    put(&f.custom.join(".credentials.json"), "{}");
+    assert!(signed_in(&f.roots(), now - 60_000));
+}

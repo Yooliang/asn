@@ -228,6 +228,26 @@ class AcctReportTest(unittest.TestCase):
         self.assertEqual(75, account["windows"][0]["left_pct"])
         self.assertTrue(account["windows"][0]["resets_at"].startswith("2027-01-05T09:00"))
 
+    def test_reset_year_is_the_nearest_one(self):
+        config = asn.load_config(env={"ASN_NODE_ID": "node123", "ASN_TIMEZONE": "Asia/Taipei"})
+        cases = [
+            ("Dec 24 at 8:00 PM", datetime(2026, 12, 24, 11, 59, tzinfo=timezone.utc), "2026-12-24T20:00"),
+            ("Dec 24 at 8:00 PM", datetime(2026, 12, 24, 12, 1, tzinfo=timezone.utc), "2026-12-24T20:00"),
+            ("Dec 31 at 11:00 PM", datetime(2027, 1, 1, 1, 0, tzinfo=timezone.utc), "2026-12-31T23:00"),
+            ("Jan 2 at 9:00 AM", datetime(2026, 12, 31, 20, 0, tzinfo=timezone.utc), "2027-01-02T09:00"),
+        ]
+        for text, now, want in cases:
+            body = asn.build_acct_body(f"Usage: 100% of free weekly limit\nresets {text} CST\n", config, now=now)
+            self.assertEqual(want, body["accounts"][0]["windows"][0]["resets_at"][:16], text)
+
+    def test_impossible_reset_date_keeps_the_usage(self):
+        config = asn.load_config(env={"ASN_NODE_ID": "node123"})
+        body = asn.build_acct_body("Usage: 40% of free weekly limit\nresets Feb 30 at 8:00 PM CST\n", config,
+                                   now=datetime(2027, 2, 20, tzinfo=timezone.utc))
+        window = body["accounts"][0]["windows"][0]
+        self.assertEqual(60, window["left_pct"])
+        self.assertIsNone(window["resets_at"])
+
     def test_configured_email_wins(self):
         config = asn.load_config(env={"ASN_ACCOUNT_EMAIL": "me@example.com"})
         body = asn.build_acct_body(self.TEXT, config,
@@ -333,6 +353,8 @@ class PresenceTest(unittest.TestCase):
             agent = sent["roster"]["agents"][0]
             self.assertEqual("busy", agent["status"])
             self.assertEqual("審查 PR・免費週額度已用 36%", agent["detail"])
+            self.assertEqual("muse-heartbeat", agent["state_source"])
+            self.assertNotIn("state_source", sent["asn_presence"])
             presence = sent["asn_presence"]
             self.assertEqual("muse", presence["kind"])
             self.assertEqual(asn.ASN_VERSION, presence["version"])

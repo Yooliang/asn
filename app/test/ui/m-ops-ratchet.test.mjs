@@ -8,7 +8,7 @@ import { scanUi } from '../helpers/ui-class-scan.mjs'
 const APP = fileURLToPath(new URL('../../', import.meta.url))
 const GOLDEN = path.join(APP, 'test/golden/m-ops-shells.json')
 const SHELL = 'ui/lib/core/dialog.mjs'
-const SHARED_DRAWERS = { 'ui/parts/relogin-drawer.mjs': 'relogin', 'ui/parts/add-pick-drawer.mjs': 'add-pick', 'ui/parts/quota-wall-drawer.mjs': 'quota-wall', 'ui/parts/urls-drawer.mjs': 'linkpick', 'ui/parts/secret-sheet.mjs': 'secret-ask', 'ui/parts/term-req-sheet.mjs': 'term-ask', 'ui/parts/leave-ask.mjs': 'narrow-leave', 'ui/parts/phone-frame.mjs': 'ops', 'ui/pages/list/list.html': 'usage', 'ui/parts/known-peers.mjs': 'peer-verify' }
+const SHARED_DRAWERS = { 'ui/parts/relogin-drawer.mjs': 'relogin', 'ui/parts/add-pick-drawer.mjs': 'add-pick', 'ui/parts/quota-wall-drawer.mjs': 'quota-wall', 'ui/parts/urls-drawer.mjs': 'linkpick', 'ui/parts/secret-sheet.mjs': 'secret-ask', 'ui/parts/term-req-sheet.mjs': 'term-ask', 'ui/parts/leave-ask.mjs': 'narrow-leave', 'ui/parts/card-submit.mjs': 'card-submit', 'ui/parts/phone-frame.mjs': 'ops', 'ui/pages/list/list.html': 'usage', 'ui/parts/known-peers.mjs': 'peer-verify' }
 const UNUSED_DRAWERS = []
 const FIXED_LAYERS = {
   '.m-ops.sheet': '共用抽屜外殼（dialog.mjs 的 stack 版型）',
@@ -17,14 +17,16 @@ const FIXED_LAYERS = {
   '.dlg-back': '共用對話框外殼的遮罩（dialog.mjs 的 split 版型）',
   '.photo-viewer': '看圖全螢幕，不是抽屜',
   '.annot': '標註全螢幕，不是抽屜',
+  '.drop-hint': '拖檔案進視窗時整個視窗的放開提示，只在拖著檔案時出現、不吃滑鼠事件，不是抽屜',
   '.voice-screen': '語音通話全螢幕，不是抽屜',
   '.msg-menu-layer': '訊息長按選單的整層遮罩，不是抽屜',
   '.msg-menu-layer .msg-menu-done': '訊息選單的「完成」鈕，貼在選單層裡',
   'body > .callview.mobile': '通話全螢幕，不是抽屜',
-  '#web-login': '網頁版登入全螢幕，不是抽屜',
+  '#web-login,#web-name': '網頁版登入與取名全螢幕，不是抽屜',
   '.asn-more-back': '「更多」選單的透明點擊攔截層，不畫面板',
   '.m-plus-back': '加號選單的透明點擊攔截層，不畫面板',
   '#app[v-cloak]~.boot-fail': '啟動失敗訊息，畫面還沒掛好時用',
+  '.web-boot-note': '網頁版與 LINE 入口載不完的說明，畫面還沒掛好時用',
   '#app[v-cloak]~#splash': '啟動畫面，畫面還沒掛好時用',
 }
 const UPDATE = 'ASN_GOLDEN_UPDATE=1 node --test test/ui/m-ops-ratchet.test.mjs'
