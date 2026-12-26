@@ -82,6 +82,9 @@ impl Worker {
 }
 
 pub(super) fn requester_for(job: Option<&Job>, asked: &Target) -> String {
+    if let Some(j) = job.filter(|j| j.room) {
+        return format!("{ROOM_FROM}{}」", crate::bridge::rooms::room_of_text(&j.text));
+    }
     let Some(j) = job.filter(|j| !j.sender_node.is_empty()) else { return String::new() };
     let from = Target { node: j.sender_node.clone(), agent: Some(j.sender_agent.clone()).filter(|a| !a.is_empty()) };
     if from == *asked {

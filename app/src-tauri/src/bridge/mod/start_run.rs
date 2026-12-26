@@ -13,6 +13,22 @@ impl WorkerSink for NoWorker {
     fn kill(&self) {}
 }
 
+pub(super) fn engine_notifier(relay: Arc<Relay>, log: Arc<BridgeLog>) -> engines::Notifier {
+    Arc::new(move |n: Notice| {
+        let (r, l) = (relay.clone(), log.clone());
+        crate::rt::spawn(async move {
+            let mut b = json!({ "to_node": n.to_node, "body": n.body, "from_agent": n.from_agent });
+            if let Some(a) = &n.to_agent {
+                b["to_agent"] = json!(a);
+            }
+            if let Err(e) = r.api("send", Some(b)).await {
+                l.line(&format!("engine notice to {} failed: {e}", n.to_node));
+                n.lost.notify_one();
+            }
+        });
+    })
+}
+
 pub struct Running {
     pub(super) shutdown: Arc<Notify>,
     pub(super) worker: Option<ProcWorker>,
@@ -176,21 +192,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
     });
     // 其他引擎（ACP 背景工作者、Codex）：沒有設定檔也沒有 ~/.codex 就是 None，行為和以前完全一樣
     let (ev_tx, ev_rx) = mpsc::unbounded_channel::<EngineEvent>();
-    let notify: engines::Notifier = {
-        let (r, l) = (relay.clone(), log.clone());
-        Arc::new(move |n: Notice| {
-            let (r, l) = (r.clone(), l.clone());
-            crate::rt::spawn(async move {
-                let mut b = json!({ "to_node": n.to_node, "body": n.body, "from_agent": n.from_agent });
-                if let Some(a) = &n.to_agent {
-                    b["to_agent"] = json!(a);
-                }
-                if let Err(e) = r.api("send", Some(b)).await {
-                    l.line(&format!("engine notice to {} failed: {e}", n.to_node));
-                }
-            });
-        })
-    };
+    let notify = engine_notifier(relay.clone(), log.clone());
     let ectx = EngineCtx {
         log: {
             let l = log.clone();

@@ -97,6 +97,7 @@ pub struct Notice {
     pub to_agent: Option<String>,
     pub body: String,
     pub from_agent: String,
+    pub lost: Arc<tokio::sync::Notify>,
 }
 pub type Notifier = Arc<dyn Fn(Notice) + Send + Sync>;
 

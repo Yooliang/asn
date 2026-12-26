@@ -20,6 +20,23 @@ pub struct Target {
     pub agent: Option<String>,
 }
 
+pub const OWNER_NODE: &str = "XISU";
+
+impl Target {
+    pub fn owner() -> Target {
+        Target { node: OWNER_NODE.into(), agent: None }
+    }
+    pub fn is_owner(&self) -> bool {
+        self.node == OWNER_NODE && self.agent.is_none()
+    }
+    fn hears(&self, node: &str, agent: &str) -> bool {
+        if self.is_owner() {
+            return crate::relay::is_person_alias(node);
+        }
+        self.node == node && self.agent.as_deref().map(|a| a == agent).unwrap_or(true)
+    }
+}
+
 /// 解析回覆文字。順序很重要：「全部允許」先於「允許」，「不允許」先於「允許」
 pub fn parse_verdict(text: &str) -> Option<Answer> {
     let t = text.trim().to_lowercase();
@@ -154,7 +171,7 @@ impl Approvals {
     /// 一封寄給工作者的信：是不是在回覆授權？
     pub fn handle_reply(&self, worker: &WorkerKey, from_node: &str, from_agent: &str, text: &str) -> Handled {
         let no = Handled { handled: false, note: None };
-        let mine: Vec<_> = self.pending_for(worker).into_iter().filter(|(_, _, ts)| ts.iter().any(|t| t.node == from_node && t.agent.as_deref().map(|a| a == from_agent).unwrap_or(true))).collect();
+        let mine: Vec<_> = self.pending_for(worker).into_iter().filter(|(_, _, ts)| ts.iter().any(|t| t.hears(from_node, from_agent))).collect();
         if mine.is_empty() {
             return no;
         }
@@ -200,6 +217,8 @@ impl Approvals {
     }
 }
 
+pub const ROOM_FROM: &str = "群組「";
+
 /// 寄給人看的授權詢問信
 pub fn ask_text(worker: &str, id: &str, summary: &str, requester: &str, timeout_ms: u64) -> String {
     let mins = ((timeout_ms as f64 / 60000.0).round() as u64).max(1);
@@ -208,6 +227,7 @@ pub fn ask_text(worker: &str, id: &str, summary: &str, requester: &str, timeout_
         match requester {
             "" => String::new(),
             "你" => "起因：你的來信\n".into(),
+            r if r.starts_with(ROOM_FROM) => format!("起因：{r}裡的訊息\n"),
             r => format!("起因：{r} 的來信\n"),
         }
     )
