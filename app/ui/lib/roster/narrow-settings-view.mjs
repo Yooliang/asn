@@ -24,12 +24,14 @@ export function useNarrowSettings({ fourth, st, setSt, summary, apply, wakeDevic
   fourth.useStepBack?.(() => {
     const flow = addFlow?.state
     if (page.value?.kind !== 'acct' || page.value.node || setSt.acctTab !== 'devices' || !flow?.page) return false
-    if (flow.busy) return true
+    if (flow.busy) return 'busy'
     const fromAccounts = !!(flow.bind || flow.vendor)
     addFlow.leave()
     if (fromAccounts) setSt.acctTab = 'accounts'
     return true
   })
+
+  watch(() => page.value?.kind === 'acct' && !page.value.node && setSt.acctTab === 'devices' && Boolean(addFlow?.state?.page), on => fourth.holdStep?.(on), { flush: 'sync' })
 
   const afterSettle = run => { const waiting = settle(); if (waiting) void waiting.then(run); else run() }
   const openCat = key => afterSettle(() => openNarrowCat(fourth, setSt, key))
