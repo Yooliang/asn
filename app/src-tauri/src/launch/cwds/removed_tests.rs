@@ -105,8 +105,8 @@ fn _8226_設定裡再加回來就恢復_加入資料夾與建議的加入都算(
 
     remove_from_prefs_allow(&b.data, &proj).unwrap();
     assert!(blocked(b.wake(&proj)));
-    crate::launch::launch_prefs_set_checked(&b.data, json!({ "recentCwd": [], "cwdAllow": [keep.clone(), proj.clone()] })).unwrap();
-    assert_eq!(b.wake(&proj), Ok(()), "建議列按「加入」（整份存檔）也恢復");
+    assert_eq!(crate::rt::block_on(crate::launch::launch_cwd_add(b.data.clone(), proj.clone(), false)), Ok(proj.clone()), "建議列按「加入」");
+    assert_eq!(b.wake(&proj), Ok(()), "建議列按「加入」也恢復");
     assert!(b.prefs().get(KEY).is_none());
 
     remove_from_prefs_allow(&b.data, &proj).unwrap();
@@ -131,6 +131,13 @@ fn _8226_整份存檔不會洗掉移除記號_最近用過也不帶回() {
     crate::launch::launch_prefs_set_checked(&b.data, json!({ "maxPerHourSet": 4 })).unwrap();
     assert_eq!(b.prefs()[KEY], json!([proj.clone()]), "沒帶資料夾清單的存檔也留著");
     assert!(blocked(b.wake(&proj)));
+    let opened_before = json!({ "recentCwd": [keep.clone()], "cwdAllow": [keep.clone(), proj.clone()], "maxPerHourSet": 5 });
+    crate::launch::launch_prefs_set_checked(&b.data, opened_before).unwrap();
+    let p = b.prefs();
+    assert_eq!(p[KEY], json!([proj.clone()]), "移除前就開著的設定頁存別的設定，帶著舊清單也洗不掉記號");
+    assert_eq!(p["cwdAllow"], json!([keep.clone()]), "移除過的不會被舊清單帶回");
+    assert_eq!(p["maxPerHourSet"], json!(5));
+    assert!(blocked(b.wake(&proj)), "別的設備照樣喚醒不了：{:?}", b.wake(&proj));
 }
 
 #[test]

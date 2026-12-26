@@ -64,11 +64,10 @@ pub fn carry(saved: &Value, incoming: &mut Value) {
         return;
     }
     incoming[KEY] = json!(list);
-    let before = str_list(saved, "cwdAllow");
-    for p in str_list(incoming, "cwdAllow") {
-        if !before.iter().any(|b| same(b, &p)) {
-            unmark(incoming, &p);
-        }
+    if incoming.get("cwdAllow").is_some() {
+        let before = str_list(saved, "cwdAllow");
+        let allow: Vec<String> = str_list(incoming, "cwdAllow").into_iter().filter(|p| before.iter().any(|b| same(b, p)) || !is_removed(incoming, p)).collect();
+        incoming["cwdAllow"] = json!(allow);
     }
     if incoming.get("recentCwd").is_some() {
         let recent: Vec<String> = str_list(incoming, "recentCwd").into_iter().filter(|r| !is_removed(incoming, r)).collect();

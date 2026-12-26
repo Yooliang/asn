@@ -251,12 +251,9 @@ export async function addLaunchCwd() {
 export async function addSuggestedCwd(p) {
   launchCwdMsg.value = ''
   if (!(await ensureLaunchPrefs())) { launchCwdMsg.value = LAUNCH_PREFS_UNREAD; return }
-  const prev = [...launchPrefs.cwdAllow]
-  launchPrefs.cwdAllow = [...prev, p]
-  try { await launchSetupApi.launchPrefsSet(launchPrefsToSave(launchPrefs)); stateLog.cwdAdded(p) } catch (e) {
+  try { await launchSetupApi.launchCwdAdd(p); stateLog.cwdAdded(p); await loadLaunchPrefs() } catch (e) {
     console.info('[ASN] 加入建議資料夾', cwdReason(e))
     stateLog.cwdRejected('加入', cwdReason(e))
-    launchPrefs.cwdAllow = prev
     launchCwdMsg.value = `加入資料夾沒有成功：${cwdReason(e)}`
   }
 }

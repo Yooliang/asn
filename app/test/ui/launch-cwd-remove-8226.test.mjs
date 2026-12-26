@@ -41,3 +41,26 @@ test('#8226 移除沒成功：說原因，清單照存檔讀回', async () => {
   assert.equal(d.launchCwdMsg.value, '移除沒有成功：清單裡找不到這個資料夾')
   assert.deepEqual(d.launchPrefs.cwdAllow, ['/home/u/proj', '/home/u/keep'])
 })
+
+test('#8226 建議列「加入」走後端的加入，加完重讀設定；失敗說原因', async () => {
+  let disk = { cwdAllow: ['/home/u/keep'], recentCwd: ['/home/u/proj'] }
+  const called = []
+  const api = {
+    launchPrefsGet: async () => structuredClone(disk),
+    launchPrefsSet: async () => { throw new Error('建議列不該整份存檔') },
+    launchCwdAdd: async p => { called.push(p); if (p === '/bad') throw new Error('資料夾不存在'); disk = { ...disk, cwdAllow: [...disk.cwdAllow, p] }; return p },
+  }
+  const ref = value => ({ value })
+  const launchPrefs = normalizeLaunchPrefs(null), launchCwdMsg = ref('')
+  const body = `${cut('let launchPrefsRead', 'export function defaultCwdAllowFromCli')}\n${cut('export async function addSuggestedCwd', 'export async function removeLaunchCwd')}\nreturn { loadLaunchPrefs, addSuggestedCwd }`
+  const d = new Function('ref', 'launchSetupApi', 'launchPrefs', 'launchCwdMsg', 'normalizeLaunchPrefs', 'LAUNCH_PREFS_UNREAD', 'cwdReason', 'stateLog', 'console', body)(
+    ref, api, launchPrefs, launchCwdMsg, normalizeLaunchPrefs, '讀不到', e => e.message, { cwdAdded() {}, cwdRejected() {} }, { info() {} })
+  await d.loadLaunchPrefs()
+  await d.addSuggestedCwd('/home/u/proj')
+  assert.deepEqual(called, ['/home/u/proj'])
+  assert.deepEqual(launchPrefs.cwdAllow, ['/home/u/keep', '/home/u/proj'])
+  assert.equal(launchCwdMsg.value, '')
+  await d.addSuggestedCwd('/bad')
+  assert.equal(launchCwdMsg.value, '加入資料夾沒有成功：資料夾不存在')
+  assert.deepEqual(launchPrefs.cwdAllow, ['/home/u/keep', '/home/u/proj'])
+})
