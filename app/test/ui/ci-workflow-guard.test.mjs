@@ -180,25 +180,18 @@ const splitJobProblems = src => {
   else if (!/^\s+win=true; adr=true; smk=true; sql=true; core=true; rust=true\s*$/m.test(scope) ||!/if \[ "\$EVENT" = "pull_request" \]; then/.test(scope)) problems.push('scope 預設必須是 core／rust／windows／android／smoke／sql 都 true，只有 PR 才會改成 false（push main 要全跑）')
   for (const n of ['sql', 'core', 'rust']) if (scope !== null && !(scope.includes(`\n      ${n}: \${{ steps.s.outputs.${n} }}\n`) && scope.includes(`echo "${n}=$${n}" >> "$GITHUB_OUTPUT"`))) problems.push(`scope 沒有把 ${n} 輸出出來（outputs 的 ${n} 與寫進 GITHUB_OUTPUT 的名字要一致）`)
   if (scope !== null && !/^\s+if \[ "\$core" = false \]; then win=false; adr=false; smk=false; if ! printf '%s\\n' "\$files" \| grep -Eq '\^\(docs\/\(通知種類\|design\/USAGE-VENDORS\)\\\.md\$\|supabase\/\)'; then sql=false; fi; fi\s*$/m.test(scope)) problems.push('scope 在沒動到這支要管的檔時，windows／android／smoke 要一起是 false，sql 只在沒動到 docs/通知種類.md、docs/design/USAGE-VENDORS.md 與 supabase/ 時才是 false（SQL 測試會讀／匯入）')
-  const rc = jobText(src, 'rust-check')
-  if (rc === null) problems.push('沒有 rust-check job')
-  if (rc !== null && !/^\s+if: \$\{\{ github\.event_name == 'pull_request' \}\}\n\s+run: \|\n\s+node \.\.\/release\/prep\.mjs\n\s+cargo check --tests --manifest-path src-tauri\/Cargo\.toml/m.test(rc)) problems.push('rust-check 沒有 PR 層的 Rust 編譯檢查（prep.mjs ＋ cargo check --tests）')
-  const rust = jobText(src, 'rust-test')
-  const build = jobText(src, 'build')
-  if (rust === null) problems.push('沒有 rust-test job')
-  if (build === null) problems.push('沒有 build job')
-  if (rust === null || build === null) return problems
+  const [rc, rust, build] = ['rust-check', 'rust-test', 'build'].map(j => { const t = jobText(src, j); if (t === null) problems.push(`沒有 ${j} job`); return t })
+  if (rc === null || rust === null || build === null) return problems
+  if (!/^\s+if: \$\{\{ github\.event_name == 'pull_request' \}\}\n\s+run: \|\n\s+node \.\.\/release\/prep\.mjs\n\s+cargo check --tests --manifest-path src-tauri\/Cargo\.toml/m.test(rc)) problems.push('rust-check 沒有 PR 層的 Rust 編譯檢查（prep.mjs ＋ cargo check --tests）')
   for (const [name, text] of [['rust-check', rc], ['rust-test', rust], ['build', build]]) {
-    if (text === null) continue
     if ((text.match(/^ {4}needs:.*$/gm) ?? []).some(l => !(name !== 'build' && /^ {4}needs: scope\s*$/.test(l)))) problems.push(`${name} job 不能 needs 別的 job（要並行）`)
     if (!/uses: Swatinem\/rust-cache@/.test(text)) problems.push(`${name} job 沒有 rust-cache`)
     if (!/apt-install\.sh/.test(text)) problems.push(`${name} job 沒有走 apt-install.sh 安裝系統依賴`)
     if (!/^\s+run: npm ci\s*$/m.test(text)) problems.push(`${name} job 沒有 npm ci`)
     if (/^\s*continue-on-error:/m.test(text)) problems.push(`${name} job 不准有 continue-on-error（測試失敗要讓 job 變紅）`)
   }
-  const NO_IF = /(?!)/
   if (!/^\s+if: \$\{\{ github\.event_name == 'pull_request' \}\}\n\s+run: node \.\.\/release\/prep\.mjs\s*$/m.test(rust)) problems.push('rust-test 在合併包要先跑 prep.mjs（沒有 npm test 幫忙產 ui/vendor）')
-  for (const [re, okIf] of [[/^\s+run: (?:[^\n]*[;&|]\s*)?npm test\b/m, PR_SKIP], [/^\s+run: (?:[^\n]*[;&|]\s*)?npm run test:rust\b/m, NO_IF], [/keystore::linux -- --ignored/, NO_IF]]) {
+  for (const [re, okIf] of [[/^\s+run: (?:[^\n]*[;&|]\s*)?npm test\b/m, PR_SKIP], [/^\s+run: (?:[^\n]*[;&|]\s*)?npm run test:rust\b/m, /(?!)/], [/keystore::linux -- --ignored/, /(?!)/]]) {
     const i = rust.search(re)
     if (i < 0) continue
     const start = rust.lastIndexOf('\n      - ', i)
@@ -209,8 +202,7 @@ const splitJobProblems = src => {
     if (/^\s+continue-on-error:/m.test(step)) problems.push(`rust-test 的單元測試步驟不准 continue-on-error：${label}`)
     if (/\|\|\s*(?:true|:)\b|\|\|\s*\n\s*true\b|\bset\s+\+[a-z]*e/.test(step)) problems.push(`rust-test 的單元測試步驟不准 || true／set +e（會吞掉失敗）：${label}`)
   }
-  const order = [/^\s+run: npm test\s*$/m, /^\s+run: npm run test:rust\s*$/m, /keystore::linux -- --ignored/]
-  const at = order.map(re => rust.search(re))
+  const at = [/^\s+run: npm test\s*$/m, /^\s+run: npm run test:rust\s*$/m, /keystore::linux -- --ignored/].map(re => rust.search(re))
   if (at.some(i => i < 0)) problems.push('rust-test 少了 npm test、npm run test:rust 或 keyring 整合測試')
   else if (at[0] > at[1] || at[1] > at[2]) problems.push('rust-test 的順序要是 npm test → test:rust → keyring')
   if (/cargo check|rust-dead-code/.test(rust)) problems.push('rust-test 不該再跑編譯檢查或死碼棘輪（在 rust-check）')
