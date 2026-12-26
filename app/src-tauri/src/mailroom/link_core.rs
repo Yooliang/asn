@@ -2,6 +2,7 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 pub(crate) const LINK_VERSION: i64 = 1;
+pub(crate) const LINK_CLOSE_REPLACED: i64 = 4409;
 
 #[derive(Clone, Copy)]
 pub(crate) struct LinkConfig {
@@ -11,16 +12,18 @@ pub(crate) struct LinkConfig {
     pub connect_fails: i64,
     pub backoff_ms: i64,
     pub backoff_max_ms: i64,
+    pub replaced_ms: i64,
     pub cursor: i64,
 }
 
 impl Default for LinkConfig {
     fn default() -> Self {
-        LinkConfig { timeout_ms: 8000, ping_ms: 30000, ping_misses: 2, connect_fails: 3, backoff_ms: 1000, backoff_max_ms: 30000, cursor: 0 }
+        LinkConfig { timeout_ms: 8000, ping_ms: 30000, ping_misses: 2, connect_fails: 3, backoff_ms: 1000, backoff_max_ms: 30000, replaced_ms: 600000, cursor: 0 }
     }
 }
 
 impl LinkConfig {
+    #[cfg(test)]
     pub(crate) fn from_json(value: &Value) -> LinkConfig {
         let mut cfg = LinkConfig::default();
         let pick = |key: &str, slot: &mut i64| {
@@ -34,6 +37,7 @@ impl LinkConfig {
         pick("connectFails", &mut cfg.connect_fails);
         pick("backoffMs", &mut cfg.backoff_ms);
         pick("backoffMaxMs", &mut cfg.backoff_max_ms);
+        pick("replacedMs", &mut cfg.replaced_ms);
         pick("cursor", &mut cfg.cursor);
         cfg
     }
@@ -116,7 +120,11 @@ impl LinkCore {
     fn drop_connection(&mut self, now: i64, reason: &str) -> Vec<Value> {
         self.phase = "waiting";
         self.fails += 1;
-        let delay = (self.cfg.backoff_ms * 2_i64.pow((self.fails - 1).clamp(0, 10) as u32)).min(self.cfg.backoff_max_ms);
+        let delay = if reason == "replaced" {
+            self.cfg.replaced_ms
+        } else {
+            (self.cfg.backoff_ms * 2_i64.pow((self.fails - 1).clamp(0, 10) as u32)).min(self.cfg.backoff_max_ms)
+        };
         self.reconnect_at = Some(now + delay);
         self.next_ping_at = None;
         self.ping_outstanding = false;
@@ -154,6 +162,11 @@ impl LinkCore {
             Some("fallback") => {
                 let mut out = vec![json!({"t": "close"})];
                 out.extend(self.drop_connection(now, "server"));
+                out
+            }
+            Some("replaced") => {
+                let mut out = vec![json!({"t": "close"})];
+                out.extend(self.drop_connection(now, "replaced"));
                 out
             }
             Some("res") => {
@@ -283,7 +296,8 @@ impl LinkCore {
                 if self.phase == "stopped" || self.phase == "waiting" {
                     return Vec::new();
                 }
-                self.drop_connection(now, "connect")
+                let replaced = event.get("code").and_then(Value::as_i64) == Some(LINK_CLOSE_REPLACED);
+                self.drop_connection(now, if replaced { "replaced" } else { "connect" })
             }
             Some("request") => {
                 let id = event.get("id").and_then(Value::as_str).unwrap_or_default().to_string();

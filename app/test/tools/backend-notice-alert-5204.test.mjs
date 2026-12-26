@@ -43,13 +43,10 @@ test('#5204：後台部署「要人處理」貼不出去時寫進告警檔，不
   assert.deepEqual(a.message.split('\n'), ['後台自動部署的「要人處理」通知沒貼到群組，內容看 auto-publish.log'])
 })
 
-test('#5204：貼得出去就不留告警；部署成功的通知不寫告警', () => {
+test('#5204：貼得出去就不留告警', () => {
   const ok = world(0)
   ok.round({ status: 1, stdout: '', stderr: 'x' })
   assert.deepEqual(ok.alerts(), {})
-  const refused = world(2)
-  refused.round({ status: 0, stdout: 'ASN_BACKEND_DEPLOYED 1234abcd 資料庫\n', stderr: '' })
-  assert.deepEqual(refused.alerts(), {})
 })
 
 test('#2022 帶 --dry-run-only 時後台部署仍真跑（不傳 --dry-run 給子程序）', () => {

@@ -209,7 +209,8 @@ test('接線：整個 .shell 綁觸控四個事件、沒有綁滑鼠或指標事
     assert.ok(shell.includes(`@${ev}="${h}"`), `.shell 沒有綁 @${ev}="${h}"`)
   }
   assert.doesNotMatch(shell, /@(mouse|pointer|click|drag)/, '只接觸控，不接滑鼠與指標事件')
-  assert.match(shell, /:style="swipeStyle"/); assert.match(shell, /'nsw-drag': swipe\.dragging/)
+  assert.match(shell, /:style="shellStyle"/); assert.match(shell, /'nsw-drag': swipe\.dragging/)
+  assert.match(jsSource('ui/pages/list/list.js'), /shellStyle = computed\(\(\) => Object\.assign\(\{\}, swipeStyle, listPaneDrag\.style\(\)\)\)/, '滑動頁的 style 要經 shellStyle 併進 .shell（#6316 列表寬度變數同綁一處）')
 })
 
 test('四頁並排：軌道寬是頁數倍、位移照手機同一條式子，拖動方向的隔壁頁露出來', () => {
