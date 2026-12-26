@@ -4,7 +4,7 @@ import { createBannerHost } from '../../ui/lib/notice/banner-host.mjs'
 import { bannerSink } from '../../ui/lib/notice/notify-sinks.mjs'
 import { registerSink } from '../../ui/lib/notice/notify.mjs'
 import { bindBanner } from '../../ui/lib/notice/banner-bind.mjs'
-import { initialUpdateState, updateBarOn, updateErrorText, updateNoticeText, updateStatus, withAvailable, withFailure, withHidden, withInstalling } from '../../ui/lib/update/update.mjs'
+import { initialUpdateState, updateBarOn, updateFailText, updateNoticeText, updateStatus, withAvailable, withFailure, withHidden, withInstalling } from '../../ui/lib/update/update.mjs'
 import { remoteUpdateView } from '../../ui/lib/update/remote-update.mjs'
 import { stripSlashComments } from '../helpers/name-key-strip.mjs'
 import { readFileSync } from 'node:fs'
@@ -20,23 +20,21 @@ const RAW = [
   'error: unexpected https://example.com/x',
 ]
 
-test('更新失敗的每一種原因：畫面上沒有英文原文和網址，檢查失敗和下載失敗說的話不一樣', () => {
-  const out = RAW.map(updateErrorText)
+test('更新失敗的每一種原因：畫面上沒有英文原文和網址', () => {
+  const out = RAW.map(updateFailText)
   for (const t of out) {
     assert.ok(t)
     assert.doesNotMatch(t.replaceAll('ASN', ''), /[A-Za-z]/, t)
   }
   assert.match(out[0], /檢查網路/)
-  assert.notEqual(out[0], out[1])
-  assert.match(out[4], /核對不過，沒有安裝/)
-  assert.match(out[5], /沒有權限/)
-  assert.equal(updateErrorText('正在更新中'), '正在更新中', '本來就是白話的照原樣')
-  assert.equal(updateErrorText(undefined), '')
+  assert.match(out[4], /不完整，沒有安裝/)
+  assert.match(out[5], /不讓 ASN 安裝/)
+  assert.equal(updateFailText('正在更新中'), '正在更新中', '本來就是白話的照原樣')
 })
 
 test('別台設備更新失敗：滑過去看到的說明也是白話', () => {
   const v = remoteUpdateView({ W: { state: 'failed', detail: RAW[3] } }, 'W', true)
-  assert.equal(v.title, updateErrorText(RAW[3]))
+  assert.equal(v.title, updateFailText(RAW[3]))
   assert.equal(remoteUpdateView({ W: { state: 'failed', detail: '' } }, 'W', true).title, '對方更新失敗')
 })
 
@@ -96,7 +94,7 @@ test('設定的更新頁：橫幅關掉了就不叫人去按名單上方的按�
 test('接線：檢查和安裝失敗都經過白話，兩條橫幅的關閉都記下來，立即檢查有傳進去', () => {
   const src = f => stripSlashComments(readFileSync(new URL(`../../ui/pages/list/${f}`, import.meta.url), 'utf8'))
   const prefs = src('startup-prefs.mjs'), list = src('list.js')
-  assert.equal(prefs.split('updateErrorText(plainMessage(e))').length - 1, 2)
+  assert.equal(prefs.split('updateFailText(e)').length - 1, 2)
   assert.match(prefs, /withAvailable\(upd, found, manual\)/)
   assert.equal(list.split('onClose: hideUpdateBar').length - 1, 2)
   assert.match(list, /hidden: upd\.hidden/)

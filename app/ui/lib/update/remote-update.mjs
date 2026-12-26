@@ -1,6 +1,6 @@
 import { compareVersion } from '../device/presence.mjs'
 import { latestVersionOn } from './releases.mjs'
-import { updateErrorText } from './update.mjs'
+import { updateFailText } from './update.mjs'
 
 export const ACTIVE_POLL_MS = 15000
 export const IDLE_POLL_MS = 300000
@@ -58,7 +58,7 @@ export function remoteUpdateView(mine, node, outdated, localErr = '') {
   const u = mine[node]
   if (u?.state === 'pending') return { label: '已送出更新要求', busy: true, tone: 'busy', title: '等對方的 ASN 下一次回報時就會開始更新' }
   if (u?.state === 'taken') return { label: '更新中…', busy: true, tone: 'busy', title: '對方正在下載、安裝，完成後會自動重開' }
-  if (u?.state === 'failed') return { label: '更新失敗，重試', busy: false, tone: 'err', title: updateErrorText(u.detail) || '對方更新失敗' }
+  if (u?.state === 'failed') return { label: '更新失敗，重試', busy: false, tone: 'err', title: u.detail ? updateFailText(u.detail) : '對方更新失敗' }
   if (localErr) return { label: '更新', busy: false, tone: 'err', title: localErr }
   return { label: '更新', busy: false, tone: 'idle', title: '請這台設備自己下載、驗簽並安裝新版（不經 AI）' }
 }

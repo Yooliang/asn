@@ -19,7 +19,7 @@ import {
   collectLaunchFailures, collectLaunchModelUsed, findInvisibleLaunchTimeouts,
   launchFailedNoticeText, shouldActOnLaunchTimeout, termServiceTrustNoticeText
 } from '../../lib/partner/partner-launch-notify.mjs'
-import { canOfferModelSwitch, confirmText, copyManualCommand, createModelSwitcher, modelRecord, submitSwitch } from '../../lib/launch/model-switch.mjs'
+import { bindSwitchAsk, canOfferModelSwitch, confirmText, copyManualCommand, createModelSwitcher, modelRecord, submitSwitch } from '../../lib/launch/model-switch.mjs'
 import {
   barSlots, groupMenuItems, modelViaPartnerOp, partnerMenuItems
 } from '../../lib/chat/actionbar.mjs'
@@ -112,7 +112,7 @@ export const buddySlots = computed(() => {
   const s = barSlots(c, { selfNode: info.node, api: true, ops: buddyOpsCtx.value, modelQuery: buddyModel.show ? buddyModel : null })
   return { model: s[2] }
 })
-export const buddyModelOp = computed(() => modelViaPartnerOp(buddyMenuFriend.value))
+export const buddyModelOp = computed(() => modelViaPartnerOp(buddyMenuFriend.value, info.node))
 export const buddySubEnabled = computed(() => Boolean(buddySlots.value?.model.ok) && !buddyModelOp.value && buddyModel.items.length > 0)
 let buddySubTimer = null
 watch([() => buddyOpItems.value.length, () => buddyModel.show], () => { if (buddyMenu.value) void placeBuddyMenu() })
@@ -146,6 +146,7 @@ export const buddyModelWhy = computed(() => buddySlots.value?.model.reason ?? ''
 export const modelDlg = reactive({ open: false, name: '', friendId: '', target: null, current: '', busy: false, error: '', manual: '', done: '', copied: false, st: null })
 export const modelDlgText = computed(() => confirmText(modelDlg.name, modelDlg.current, modelDlg.target?.label ?? '', { ownWindow: Boolean(modelDlg.st?.raw?.ownWindow), viaPlugin: Boolean(modelDlg.st?.raw?.viaPlugin) }))
 export function closeModelDlg() { closeUnlessBusy(modelDlg) }
+bindSwitchAsk(watch, modelDlg, () => friends.value.find(f => f.id === modelDlg.friendId))
 export function closeBuddyMenu() { clearTimeout(buddySubTimer); buddyMenu.value = ''; buddyMenuFriend.value = null; resetBuddyModel() }
 async function loadBuddyModel(c) {
   buddyModel.state = 'checking'

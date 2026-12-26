@@ -1,3 +1,5 @@
+import { plainMessage } from '../notice/plain-errors.mjs'
+
 export const CHECK_MS = 6 * 60 * 60 * 1000
 export const CHECK_RETRY_MS = Object.freeze([60_000, 300_000, 1_800_000])
 export function createCheckRetry({ run, schedule = setTimeout, clear = clearTimeout, waits = CHECK_RETRY_MS }) {
@@ -22,6 +24,26 @@ export const compareVersions = (a, b) => {
 export const isNewer = (remote, current) => compareVersions(remote, current) === 1
 
 export const autoCheckFromSaved = v => v !== false
+
+export const UPDATE_FAIL = Object.freeze({
+  net: '連不上下載的地方，請檢查網路後再試一次。',
+  site: '下載的地方暫時沒有回應，請稍後再試一次。',
+  broken: '下載的檔案不完整，沒有安裝，請再試一次。',
+  denied: '這台電腦不讓 ASN 安裝，請關掉 ASN 再開一次，或到官網下載安裝檔。',
+  other: '沒有完成，請稍後再試一次。',
+})
+const FAIL_WHY = [
+  [/signature|minisign|base64|驗簽不符/i, 'broken'],
+  [/denied|permission|os error 5\b|EACCES|拒絕存取/i, 'denied'],
+  [/sending request|connect|dns|timed? ?out|network|decoding response|連線|連不上|逾時/i, 'net'],
+  [/status: ?\d|valid release|HTTP [45]\d\d|json/i, 'site'],
+]
+export function updateFailText(e) {
+  const s = plainMessage(e)
+  const why = FAIL_WHY.find(([re]) => re.test(s))
+  if (why) return UPDATE_FAIL[why[1]]
+  return /[A-Za-z]{3,} [A-Za-z]{2,}|_|--/.test(s) ? UPDATE_FAIL.other : s
+}
 
 export const firstLine = (notes, max = 60) => {
   const line = String(notes ?? '').split(/\r?\n/).map(s => s.trim().replace(/^[-*]\s+/, '')).find(Boolean) ?? ''
@@ -51,26 +73,6 @@ export const updateBarOn = (st, phase) => st.phase === phase && st.hidden !== tr
 export const withInstalling = st => (st.info ? { ...st, phase: 'installing', done: 0, total: null, error: '', hidden: false } : st)
 export const withProgress = (st, p) => (st.phase === 'installing' ? { ...st, done: Number(p?.done) || 0, total: Number.isFinite(p?.total) ? p.total : null } : st)
 export const withFailure = (st, message) => ({ ...st, phase: 'failed', error: String(message || '更新失敗'), hidden: false })
-
-const UPDATE_STEP = /^(無法檢查更新|檢查更新失敗|下載或驗簽失敗|安裝失敗)：([\s\S]*)$/
-const NET_ERROR = /error sending request|connect|timed? ?out|dns|network|resolve/i
-export const UPDATE_ERROR_TEXT = Object.freeze({
-  checkOffline: '連不上更新的伺服器，請檢查網路後再試',
-  check: '現在查不到有沒有新版，請稍後再試',
-  verify: '下載的檔案核對不過，沒有安裝，請再試一次',
-  download: '新版沒有下載完，請檢查網路後再試',
-  denied: '沒有權限更新 ASN 所在的資料夾，請重新下載安裝檔來裝',
-  install: '新版沒有裝起來，請再試一次',
-})
-export const updateErrorText = raw => {
-  const s = String(raw ?? '').trim()
-  const m = UPDATE_STEP.exec(s)
-  if (!m) return /https?:|error/i.test(s) ? UPDATE_ERROR_TEXT.install : s
-  const [, step, why] = m
-  if (step === '安裝失敗') return /permission denied|os error (5|13)\b/i.test(why) ? UPDATE_ERROR_TEXT.denied : UPDATE_ERROR_TEXT.install
-  if (step === '下載或驗簽失敗') return /signature|minisign/i.test(why) ? UPDATE_ERROR_TEXT.verify : UPDATE_ERROR_TEXT.download
-  return NET_ERROR.test(why) ? UPDATE_ERROR_TEXT.checkOffline : UPDATE_ERROR_TEXT.check
-}
 
 export const manualResultText = (info, current) => (info ? `有新版本 ${info.version}（目前 ${current}），請按名單上方的「更新」。` : `目前已是最新版（${current}）。`)
 
