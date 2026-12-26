@@ -180,10 +180,12 @@
 @media (prefers-reduced-motion:reduce){.call-who .dp.speaking{animation:none}}
 
 html.askpass-page,html.askpass-page body{margin:0}
-.ap-win{padding:var(--sp-3) var(--sp-4)}
-.ap-form{display:flex;flex-direction:column;gap:var(--sp-2)}
+.ap-win{padding:var(--sp-3) var(--sp-4);height:100%;box-sizing:border-box}
+.ap-form{display:flex;flex-direction:column;gap:var(--sp-2);max-height:100%}
+.ap-form>*{flex:none}
 .ap-h{margin:0;font-size:var(--fs-4)}
 .ap-info{display:grid;grid-template-columns:auto 1fr;gap:3px var(--sp-2);margin:0;font-size:var(--fs-2)}
+.ap-form>.ap-info{flex:0 1 auto;min-height:0;overflow-y:auto}
 .ap-info dd{margin:0;word-break:break-all;user-select:text}
 .ap-input{border-width:1px;border-style:solid;border-radius:3px;padding:var(--sp-1) var(--sp-2);font-size:var(--fs-3)}
 

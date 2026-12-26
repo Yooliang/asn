@@ -262,8 +262,11 @@ impl Relay {
         true
     }
 
-    /// 關閉時盡力回報一次離線（失敗、逾時都不擋關閉）；只送一次。在獨立執行緒裡跑，不論從哪個執行緒呼叫都安全。
-    /// 最多等 `OFFLINE_REQUEST_TIMEOUT + OFFLINE_GRACE`：請求自己有逾時，但連線失敗的重試與卡住的工作不准拖住關閉（#3201）
+    pub fn resume_presence(&self) {
+        self.presence_closed.store(false, Ordering::Relaxed);
+        self.presence_wake.notify_one();
+    }
+
     pub fn report_offline_blocking(self: &std::sync::Arc<Self>, version: &str) {
         self.report_offline_within(version, OFFLINE_REQUEST_TIMEOUT, OFFLINE_REQUEST_TIMEOUT + OFFLINE_GRACE);
     }
