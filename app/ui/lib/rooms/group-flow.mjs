@@ -1,4 +1,4 @@
-import { INVITE_CARDS_REFUSED, INVITE_CARDS_UNREAD, INVITE_NOTE, MEMBER_REMOVE_TEXT, SEED_DEFAULT, addableAi, aiChoices, buildCreate, cardDefaultsOf, clampSeed, createError, groupErrorText, inviteBody, inviteCardsProblem, inviteCopyFailed, inviteLead, inviteNoteTooLong, inviteView, memberRows, parseInviteInput, previewView, seedPreview, sentCards } from './groups.mjs'
+import { INVITE_CARDS_REFUSED, INVITE_CARDS_UNREAD, INVITE_NOTE, MEMBER_REMOVE_TEXT, SEED_DEFAULT, addableAi, aiChoices, buildCreate, cardDefaultsOf, clampSeed, createError, groupErrorText, inviteBody, inviteCardsProblem, inviteCopyFailed, inviteLead, inviteNoteTooLong, inviteView, memberRows, parseInviteInput, pastedInvite, pastedLine, previewView, seedPreview, sentCards } from './groups.mjs'
 
 export const VIEWS = ['create', 'invite', 'join', 'manage']
 const blank = () => ({
@@ -9,7 +9,7 @@ const blank = () => ({
   roomId: '', roomName: '', listName: '', newName: '', members: [], addable: [], host: false, external: false, leaving: false, focusAdd: false, removing: '',
 })
 
-export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends, getRoom, logOf, reactive = x => x, web = false }) {
+export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends, getRoom, logOf, reactive = x => x, web = false, onFriends = () => {} }) {
   const state = reactive(blank())
   let turn = 0
   const reset = (over = {}) => { turn += 1; Object.assign(state, blank(), over) }
@@ -28,6 +28,17 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     const i = state.picks.indexOf(key)
     if (i >= 0) state.picks.splice(i, 1); else state.picks.push(key)
   }
+  const refill = (old, fresh, keep = []) => {
+    const left = new Map(fresh.map(c => [c.key, c]))
+    const kept = old.map(c => left.get(c.key) ?? (keep.includes(c.key) ? c : null)).filter(Boolean)
+    for (const c of kept) left.delete(c.key)
+    return [...kept, ...left.values()]
+  }
+  onFriends(() => {
+    const room = state.view === 'manage' ? getRoom(state.roomId) : null
+    if (state.view === 'create') state.choices = refill(state.choices, aiChoices(getFriends()), state.picks)
+    if (room) state.addable = refill(state.addable, addableAi(getFriends(), room.members))
+  })
   const createProblem = () => createError(state.name, state.picks)
   const submitCreate = () => guard(async live => {
     const err = createProblem()
@@ -94,13 +105,18 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     state.step = 'revoked'; state.link = null
   })
 
-  // ---------- 加入群組（點連結、貼碼） ----------
   function openJoin(code = '') {
     reset({ view: 'join', input: code, step: 'input' })
-    if (code) return lookup()
+    if (code) return lookup(parseInviteInput)
   }
-  const lookup = () => guard(async live => {
-    const code = parseInviteInput(state.input)
+  function pasteInvite(ev) {
+    const line = pastedLine(ev?.clipboardData?.getData('text'))
+    if (!line) return
+    ev.preventDefault()
+    state.input = line
+  }
+  const lookup = (read = pastedInvite) => guard(async live => {
+    const code = read(state.input)
     if (!code) { state.error = '邀請碼看起來不對，請貼上完整的連結或邀請碼。'; return }
     const p = await api.invitePreview(code)
     if (!live()) return
@@ -192,5 +208,5 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     if (live()) close()
   })
 
-  return { state, close, openCreate, togglePick, createProblem, submitCreate, openInvite, setSeed, confirmInvite, copyLink, revokeInvite, openJoin, lookup, acceptInvite, openManage, syncManage, canRename, rename, addAi, removeAi, setAllow, askLeave, cancelLeave, leave, canRemove, askRemove, cancelRemove, removeMember, web, INVITE_NOTE }
+  return { state, close, openCreate, togglePick, createProblem, submitCreate, openInvite, setSeed, confirmInvite, copyLink, revokeInvite, openJoin, pasteInvite, lookup, acceptInvite, openManage, syncManage, canRename, rename, addAi, removeAi, setAllow, askLeave, cancelLeave, leave, canRemove, askRemove, cancelRemove, removeMember, web, INVITE_NOTE }
 }

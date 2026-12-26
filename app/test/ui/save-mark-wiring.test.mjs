@@ -6,12 +6,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { srcModule } from '../helpers/rs-module.mjs'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../src-tauri/src')
 const read = rel => fs.readFileSync(path.join(SRC, rel), 'utf8').replace(/\r\n/g, '\n')
-// 只看正式的程式行：測試模組宣告都在檔尾、整行註解（含文件註解）不算
-const code = text => text.split('\n').filter(l => !l.trim().startsWith('//')).join('\n')   // 整行註解不算
-const prod = text => code(text.split('#[cfg(test)]')[0])   // 只適合測試模組宣告在檔尾的檔（download_mark.rs、saved_loc.rs）
+const code = text => text.split('\n').filter(l => !l.trim().startsWith('//')).join('\n')
+const prod = text => code(rustProd(text))
 const isTestFile = rel => /(^|\/)tests?\.rs$|_tests\.rs$/.test(rel)
 
 function walk(dir, out = []) {
