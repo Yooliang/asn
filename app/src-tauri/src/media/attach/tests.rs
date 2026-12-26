@@ -300,12 +300,9 @@ fn 另存_實際路徑_副檔名對齊型別_控制字元去掉_可執行檔擋�
     assert!(final_path(Path::new("a.pdf"), "application/pdf").is_err());
 }
 
-// ---- 整段流程對本機假伺服器（只聽 127.0.0.1，不碰真實後端） ----
-
 #[derive(Debug, Clone)]
 pub(super) struct Req { method: String, pub(super) path: String, key: Option<String>, user: Option<String>, ctype: Option<String>, pub(super) body: Vec<u8> }
 
-/// 極簡 HTTP 假伺服器：每個連線讀一個請求、回一個回應；handler 決定內容
 pub(super) fn serve(handler: impl Fn(&Req, u16) -> (u16, Vec<u8>, &'static str) + Send + Sync + 'static) -> (u16, Arc<Mutex<Vec<Req>>>) {
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = l.local_addr().unwrap().port();
