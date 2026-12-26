@@ -38,7 +38,7 @@ export function buildSendArgv(i: SendInput, c: SendConfig): BuildResult {
   if (!!to === !!room) return { error: 'to 與 room 要二選一' }
   if (to && typeof i.expects_reply !== 'boolean') return { error: 'expects_reply 必填（true＝等回信、false＝只是告知）' }
   const cli = (c.asnCliPath ?? '').trim()
-  if (!cli) return { error: '尚未設定 asn_cli_path，也找不到預設的 %LOCALAPPDATA%\\ASN\\asn-cli.exe（/plugin 設定頁）' }
+  if (!cli) return { error: '尚未設定 asn_cli_path，也找不到 ASN 的 asn-cli。先把這台的 ASN 打開，還是不行就到 /plugin 設定頁填 asn-cli 的完整路徑' }
 
   const argv = [cli, 'send']
   if (to) argv.push('--to', to)
@@ -229,9 +229,35 @@ export function capBody(text: string): string {
   return chars.length > BODY_LIMIT ? `${chars.slice(0, BODY_LIMIT - 30).join('')}\n…（內容過長，已截斷）` : text
 }
 
+const ASKING = '（對方在問）'
+const ASK_LIMIT = 3
+const PAUSED = '（自動來回好幾次了，先停在這裡。要繼續請再寄一封。）'
+
 export function replyBody(text: string): { body: string; expects_reply: boolean } {
   const q = endsWithQuestion(text)
-  return { body: capBody(q ? `（對方在問）${text}` : text), expects_reply: q }
+  return { body: capBody(q ? `${ASKING}${text}` : text), expects_reply: q }
+}
+
+export function createPace() {
+  const asked = new Map<string, number>()
+  return {
+    heard(text: string) {
+      const head = parseRelayHead(text)
+      if (!head || head.body.split('\n').some(l => l.startsWith(ASKING))) return
+      asked.delete(head.from)
+      asked.delete(head.replyLine?.to ?? head.from)
+    },
+    reply(from: string, answer: string, plan: { body: string; expects_reply: boolean }): { body: string; expects_reply: boolean } {
+      if (!plan.expects_reply) return plan
+      const n = (asked.get(from) ?? 0) + 1
+      if (n <= ASK_LIMIT) {
+        asked.set(from, n)
+        return plan
+      }
+      asked.delete(from)
+      return { body: capBody(`${PAUSED}\n${answer.trim()}`), expects_reply: false }
+    },
+  }
 }
 
 
@@ -311,7 +337,7 @@ export function parseRelayHead(text: string): RelayHead | undefined {
   let replyLine: RelayHead['replyLine']
   const l3 = lines[bodyStart] ?? ''
   if (/^\s*【要回信】/.test(l3)) {
-    const to = /回信位址=([^\s：]+)/.exec(l3)?.[1]
+    const to = (/回信位址=(.+?)\s+信件編號=/.exec(l3) ?? /回信位址=([^\s：]+)/.exec(l3))?.[1]
     const rid = /信件編號=([^\s：]+)/.exec(l3)?.[1]
     if (to || rid) replyLine = { ...(to ? { to } : {}), ...(rid ? { id: rid } : {}) }
     bodyStart++
@@ -391,16 +417,20 @@ export function planAutoReply(reason: string, answer: string, stop: StopLike | u
   return { skip: 'reason' }
 }
 
-// 沒設 asn_cli_path 時找安裝器的預設位置（存在才用）
 export async function resolveCli(
   c: SendConfig,
-  env: () => Promise<string | undefined>,
+  appData: () => Promise<string | undefined>,
+  homeDir: () => Promise<string | undefined>,
   stat: (p: string) => Promise<{ kind: string } | undefined>,
+  read: (p: string) => Promise<string>,
 ): Promise<SendConfig> {
   if ((c.asnCliPath ?? '').trim()) return c
-  const base = await env()
-  if (!base) return c
-  const guess = `${base.replace(/[\\/]+$/, '')}\\ASN\\asn-cli.exe`
-  const st = await stat(guess).catch(() => undefined)
-  return st && st.kind === 'file' ? { ...c, asnCliPath: guess } : c
+  const isFile = async (p: string) => (await stat(p).catch(() => undefined))?.kind === 'file'
+  const base = await appData()
+  const guess = base ? `${base.replace(/[\\/]+$/, '')}\\ASN\\asn-cli.exe` : ''
+  if (guess && (await isFile(guess))) return { ...c, asnCliPath: guess }
+  const home = await homeDir()
+  if (!home) return c
+  const noted = await read(`${home.replace(/[\\/]+$/, '')}/.asn/cli.json`).then(t => (JSON.parse(t) as { path?: unknown } | null)?.path).catch(() => undefined)
+  return typeof noted === 'string' && /^(\/|[A-Za-z]:[\\/])/.test(noted) && (await isFile(noted)) ? { ...c, asnCliPath: noted } : c
 }

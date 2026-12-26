@@ -1,8 +1,7 @@
-//! Core：工作者回報的各種事件（輸出行、已送出、失敗）。
 use super::*;
+use crate::bridge::engines::acp_worker::RECEIVED;
 
 impl Core {
-    // ---- worker 回報 ----
     pub async fn on_worker_line(&mut self, l: WorkerLine, now: u64) {
         self.now = now;
         match l {
@@ -178,6 +177,9 @@ impl Core {
         }
         if why == ELEVATED_WHY {
             return format!("[收發室] 轉交給 {target} 沒有成功：{why}");
+        }
+        if why.contains(RECEIVED) && !Self::is_payment_error(why) {
+            return format!("{}{why}", dev_prefix::OLD_HEAD);
         }
         format!("[收發室] 轉交給 {target} 失敗：{}", Self::short_fail_reason(why))
     }

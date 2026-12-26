@@ -1,6 +1,6 @@
 import { ACCT_SETTING_KEYS } from '../mobile/mobile-settings.mjs'
 import { acctPage, guidePage } from '../mobile/mobile-fourth.mjs'
-import { GUIDES, guideByKey } from '../settings/guides.mjs'
+import { guideFor, guideListFor } from '../mobile/mobile-guides.mjs'
 import { acctTabOf } from '../mobile/mobile-acct.mjs'
 import { narrowPanelProps, narrowSettingRows, narrowStepsBack } from './narrow-settings.mjs'
 
@@ -10,7 +10,7 @@ export function openNarrowCat(fourth, setSt, key) {
   return fourth.open(acctPage())
 }
 
-export function useNarrowSettings({ fourth, st, setSt, summary, apply, wakeDevices, updateWaiting, phone = false, caps = null, settle = () => null, addFlow = null }) {
+export function useNarrowSettings({ fourth, st, setSt, summary, apply, wakeDevices, updateWaiting, phone = false, kind = phone ? 'phone' : 'desktop', caps = null, settle = () => null, addFlow = null }) {
   const { computed, watch } = globalThis.Vue
   const ctx = () => ({ acctTab: setSt.acctTab, phone, caps })
   const page = computed(() => st.fourth?.page ?? null)
@@ -23,10 +23,11 @@ export function useNarrowSettings({ fourth, st, setSt, summary, apply, wakeDevic
 
   fourth.useStepBack?.(() => {
     const flow = addFlow?.state
-    if (page.value?.kind !== 'acct' || page.value.node || setSt.acctTab !== 'devices' || !flow?.page || !(flow.bind || flow.vendor)) return false
+    if (page.value?.kind !== 'acct' || page.value.node || setSt.acctTab !== 'devices' || !flow?.page) return false
     if (flow.busy) return true
+    const fromAccounts = !!(flow.bind || flow.vendor)
     addFlow.leave()
-    setSt.acctTab = 'accounts'
+    if (fromAccounts) setSt.acctTab = 'accounts'
     return true
   })
 
@@ -54,11 +55,8 @@ export function useNarrowSettings({ fourth, st, setSt, summary, apply, wakeDevic
 
   const hasDot = key => key === 'update' && updateWaiting() === true
 
-  const guides = GUIDES.map(({ key, title, sub }) => ({ key, title, sub }))
-  const guideOpen = computed(() => {
-    const guide = page.value?.kind === 'guide' ? guideByKey(page.value.guide) : null
-    return guide ? { guide } : null
-  })
+  const guides = guideListFor(kind)
+  const guideOpen = computed(() => (page.value?.kind === 'guide' ? guideFor(page.value.guide, kind) : null))
   const openGuides = () => afterSettle(() => fourth.open(guidePage()))
   const pickGuide = key => fourth.pushLayer(guidePage(key))
 
