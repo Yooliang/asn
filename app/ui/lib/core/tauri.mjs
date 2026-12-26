@@ -110,6 +110,7 @@ export const transport = {
   launchCwdCandidates: () => invoke('launch_cwd_candidates'),
   launchCwdBrowse: () => invoke('launch_cwd_browse'),
   launchCwdRemove: cwd => invoke('launch_cwd_remove', { cwd }),
+  launchCwdAdd: cwd => invoke('launch_cwd_add', { cwd }),
   launchPrefsGet: () => invoke('launch_prefs_get'),
   launchPrefsSet: prefs => invoke('launch_prefs_set', { prefs }),
   claudeQuotaState: () => invoke('claude_quota_state'),

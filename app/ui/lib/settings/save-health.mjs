@@ -15,21 +15,20 @@ export const saveFailText = ({ web = false, desk = false } = {}) => {
 export function createSaveHealth({ reactive = x => x, later = (fn, ms) => setTimeout(fn, ms) } = {}) {
   const st = reactive({ show: false, busy: false })
   const failed = new Set(), stuck = new Set(), again = new Map()
-  let waiting = false, round = 0
+  let waiting = 0, round = 0
   const saveAll = () => { for (const name of [...failed]) again.get(name)?.() }
   function retrySoon() {
     if (waiting) return
-    waiting = true
-    const mine = round
-    later(() => { if (mine !== round) return; waiting = false; for (const name of failed) stuck.add(name); saveAll() }, st.show ? SAVE_AGAIN_MS : SAVE_AGAIN_FIRST_MS)
+    const mine = waiting = ++round
+    later(() => { if (waiting !== mine) return; waiting = 0; for (const name of failed) stuck.add(name); saveAll() }, st.show ? SAVE_AGAIN_MS : SAVE_AGAIN_FIRST_MS)
   }
   async function kept(name, run) {
     try {
       const r = await run()
       failed.delete(name)
       stuck.delete(name)
-      if (waiting && !failed.size) { waiting = false; round++ }
       st.show = st.show && stuck.size > 0
+      if (!failed.size) waiting = 0
       return r
     } catch (e) {
       if (!NOT_FULL.some(code => hasCode(e, code))) {

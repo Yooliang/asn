@@ -25,6 +25,19 @@ export function outOfCardsNote(r) {
   return names.length ? { outOfCards: true, names: names.join('、') } : null
 }
 
+export function overLimitNote(r) {
+  const names = cleanNames(r?.over_limit)
+  return names.length ? { overLimit: true, names: names.join('、') } : null
+}
+
+function noteRow(n) {
+  if (n.fail) return tableRecordRow(n.fail.key, { text: n.fail.text }, { t: n.t, id: `fail-${n.fail.n}` })
+  const names = { names: n.names }
+  if (n.outOfCards) return tableRecordRow('room_out_of_cards', names, { t: n.t, id: `cards-${n.t}` })
+  if (n.overLimit) return tableRecordRow('room_mention_over', names, { t: n.t, id: `over-${n.t}` })
+  return tableRecordRow(n.many ? 'room_unmatched_many' : 'room_unmatched_one', names, { t: n.t, id: `unmatched-${n.t}` })
+}
+
 export const RECEIPTS_BACKGROUND_MS = 300_000
 export const UNSENT_KEEP_MS = 600_000
 
@@ -237,7 +250,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   }
 
   function noteMissed(id, r) {
-    const warns = [unmatchedNote(r), outOfCardsNote(r)].filter(Boolean)
+    const warns = [unmatchedNote(r), overLimitNote(r), outOfCardsNote(r)].filter(Boolean)
     if (warns.length) st.notices[id] = [...(st.notices[id] ?? []), ...warns.map(w => ({ seq: Number.isInteger(r?.seq) ? r.seq : null, ...w, t: now() }))].slice(-20)
   }
 
@@ -256,8 +269,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   function view(id) {
     const log = st.logs[id] ?? [], notes = st.notices[id]
     if (!notes?.length) return log
-    const sys = n => (n.fail ? tableRecordRow(n.fail.key, { text: n.fail.text }, { t: n.t, id: `fail-${n.fail.n}` }) : n.outOfCards ? tableRecordRow('room_out_of_cards', { names: n.names }, { t: n.t, id: `cards-${n.t}` }) : tableRecordRow(n.many ? 'room_unmatched_many' : 'room_unmatched_one', { names: n.names }, { t: n.t, id: `unmatched-${n.t}` }))
-    const placed = notes.map(n => ({ fail: Boolean(n.fail), row: sys(n), at: n.fail ? log.findLastIndex(e => e.seq <= n.after) : log.findIndex(e => e.seq === n.seq) }))
+    const placed = notes.map(n => ({ fail: Boolean(n.fail), row: noteRow(n), at: n.fail ? log.findLastIndex(e => e.seq <= n.after) : log.findIndex(e => e.seq === n.seq) }))
     const rows = keep => placed.filter(keep).map(p => p.row)
     return [...rows(p => p.at < 0 && p.fail), ...log.flatMap((e, i) => [e, ...rows(p => p.at === i)]), ...rows(p => p.at < 0 && !p.fail)]
   }

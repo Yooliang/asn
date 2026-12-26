@@ -93,7 +93,7 @@ export const PHONE_CHAT_HEAD_TEMPLATE = `
   <button class="m-icon-btn m-head-call m-head-wake" type="button" v-if="view.wake" aria-label="喚醒" title="喚醒" @click="$emit('wake')"><line-icon name="wake" :size="22"></line-icon></button>
   <img class="m-pic" :class="'st-' + friend.status" :src="avatar" alt="" width="44" height="44">
   <div class="m-head-tx">
-    <div class="m-title" v-html="emo(friend.nick)"></div>
+    <div class="m-title"><span v-html="emo(friend.nick)"></span><template v-if="friend.twinDevice">（{{ friend.twinDevice }}）</template></div>
     <div class="m-conn" v-if="view.status.kind !== 'friend'"><span class="m-conn-tx">{{ view.status.text }}</span></div>
     <div class="m-conn" v-else><span class="m-conn-tx">{{ view.status.text }}<template v-if="view.status.psm"> · <span v-html="emo(view.status.psm)"></span></template></span></div>
   </div>
