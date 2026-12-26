@@ -71,6 +71,6 @@ test('#7339 選字中的 Esc 不關東西；終端畫面照收按鍵', () => {
   } finally { m.unmount() }
 })
 
-test('#7339 名單與對話視窗的進入點都接上', () => {
-  for (const f of ['list', 'chat']) assert.match(fs.readFileSync(new URL(`../../ui/pages/${f}/${f}.js`, import.meta.url), 'utf8'), /\nguardImeKeys\(window\)/, f)
+test('#7339 會打字的視窗，進入點都接上', () => {
+  for (const f of ['list', 'chat', 'panel', 'onboard']) assert.match(fs.readFileSync(new URL(`../../ui/pages/${f}/${f}.js`, import.meta.url), 'utf8'), /\nguardImeKeys\(window\)/, f)
 })

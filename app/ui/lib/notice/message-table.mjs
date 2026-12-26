@@ -3,6 +3,7 @@ import { BELL_DOWN_ACTION, BELL_DOWN_TEXT, LINK_DOWN_TEXT, LINK_REPLACED_TEXT } 
 import { LOGIN_NOT_SAVED_ACTION, LOGIN_NOT_SAVED_TEXT, RELOGIN_BAR_ACTION } from '../account/login.mjs'
 import { SYS_ALERT_TEXT, SYS_ALERT_ACTION, SYS_ALERT_ACTION_BUSY } from './sys-alert-bar.mjs'
 import { PARTNER_SYNC_TEXT, PARTNER_SYNC_ACTION, PARTNER_SYNC_ACTION_BUSY, PARTNER_DIRECTORY_TEXT, PARTNER_DIRECTORY_ACTION } from '../partner/partner-sync-bar.mjs'
+import { SAVE_FAIL_ACTION, SAVE_FAIL_ACTION_BUSY } from '../settings/save-health.mjs'
 
 import { BAR_PRIORITY } from '../status/bar-status.mjs'
 import { SAVED_OK_TEXT } from '../photo/photo-inline.mjs'
@@ -11,7 +12,7 @@ import { REMOTE_MESSAGES } from './message-remote.mjs'
 import { COPIED_TEXT, COPY_FAILED_TEXT } from '../chat/copy-actions.mjs'
 import { SETTINGS_UNREAD_TEXT } from '../settings/settings-load.mjs'
 
-const P = Object.freeze({ ...BAR_PRIORITY, rosterFail: 60, askPending: 80, relogin: 75, notSaved: 65, partnerDirectory: 59, sysAlert: 58, partnerSync: 57, updateFailed: 55, updating: 41, updateAvailable: 40 })
+const P = Object.freeze({ ...BAR_PRIORITY, rosterFail: 60, saveFail: 63, askPending: 80, relogin: 75, notSaved: 65, partnerDirectory: 59, sysAlert: 58, partnerSync: 57, updateFailed: 55, updating: 41, updateAvailable: 40 })
 
 export const PLACES = Object.freeze(['A', 'B', 'C', 'D', 'E', 'F'])
 export const PLACE_NAME = Object.freeze({ A: '視窗頂端橫幅', B: '訊息串系統訊息', C: '對話底部狀態列', D: '通知分頁', E: '選項框', F: '右下角小視窗（電腦）／新訊息橫幅（手機）／瀏覽器通知（網頁）' })
@@ -250,6 +251,13 @@ export const MESSAGES = Object.freeze([
     when: '名單、設定、手機各頁與對話視窗裡，剛做完的動作失敗（釘選滿、夥伴操作失敗、封存失敗、本機確認失敗、設備改名失敗、離開後清不掉金鑰）；這些頁面成功不說；白話一句，原文只進 log',
   }),
   Object.freeze({
+    key: 'room_left', group: 'room_left', tone: 'fail', record: false,
+    adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
+    level: 'warn', priority: P.failure, seconds: 'auto',
+    text: '你已經不在群組「{room}」了', slots: { room: '白話' }, action: ACK_ACTION,
+    when: '被主持人移出群組，或在自己的另一台設備退出；這台自己按退出的不說，重新打開時不補講',
+  }),
+  Object.freeze({
     key: 'roster_upload_failed',
     adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
     level: 'warn', priority: P.rosterFail, seconds: 0,
@@ -276,6 +284,13 @@ export const MESSAGES = Object.freeze([
     level: 'warn', priority: P.notSaved, seconds: 0,
     text: LOGIN_NOT_SAVED_TEXT, slots: {}, action: LOGIN_NOT_SAVED_ACTION,
     when: '換到新憑證卻存不下來；「需要重新登入」成立時不顯示這則；按 × 只在這次啟動期間不再顯示',
+  }),
+  Object.freeze({
+    key: 'store_failed',
+    adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
+    level: 'warn', priority: P.saveFail, seconds: 0,
+    text: '{text}', slots: { text: '白話' }, action: SAVE_FAIL_ACTION, actionBusy: SAVE_FAIL_ACTION_BUSY,
+    when: '設定或對話存不進這台設備（硬碟滿了、資料夾不能寫），5 秒後再存一次還是不行；之後每 30 秒自己再存，存成就撤回',
   }),
   Object.freeze({
     key: 'web_bell_down',
@@ -324,7 +339,7 @@ export const MESSAGES = Object.freeze([
     adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
     level: 'info', priority: P.updateAvailable, seconds: 0,
     text: '{text}', slots: { text: '白話' }, action: UPDATE_ACTION,
-    when: '有新版本；按「更新」才下載安裝；只有能自己更新的版本會出現',
+    when: '有新版本；電腦版按「更新」才下載安裝，網頁版按「更新」重新載入；手機由商店更新，不出現',
   }),
   Object.freeze({
     key: 'update_running',
@@ -416,6 +431,13 @@ export const MESSAGES = Object.freeze([
     level: 'plain', priority: P.other, seconds: 0,
     text: '{names} 不在這個群組，這則沒有點到他們。', slots: { names: '白話' },
     when: '在群組點名的好幾個人不在群組裡，只留在自己這台的畫面',
+  }),
+  Object.freeze({
+    key: 'room_out_of_cards',
+    adjustable: false, place: ['B'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 0,
+    text: '{names} 沒有收到這則，你的額度不夠了。請主人補，補好再傳一次。', slots: { names: '白話' },
+    when: '在群組點名別人的 AI，但自己對他的卡用完了，只留在自己這台的畫面',
   }),
   Object.freeze({
     key: 'send_failed',

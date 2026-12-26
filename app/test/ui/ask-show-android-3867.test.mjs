@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 
 const read = p => fs.readFileSync(new URL('../../' + p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const lib = read('src-tauri/src/lib.rs')
@@ -9,7 +10,7 @@ const cap = read('src-tauri/src/view/ask_show_cap.rs')
 
 test('#3867 能力名稱只在一個小檔定義，手機也會編譯它', () => {
   assert.match(lib, /#\[path = "view\/ask_show_cap\.rs"\] #\[cfg\(any\(term_host, not\(desktop\), test\)\)\]\nmod ask_show_cap;/)
-  assert.equal(cap.split('#[cfg(test)]')[0].match(/"ask_show"/g).length, 1)
+  assert.equal(rustProd(cap).match(/"ask_show"/g).length, 1)
   assert.match(cap, /ASK_SHOW_CAP: &str = "ask_show"/)
   assert.doesNotMatch(read('src-tauri/src/view/perm_remote.rs'), /ASK_SHOW_CAP: &str/)
   assert.match(read('src-tauri/src/view/perm_remote.rs'), /pub use crate::ask_show_cap::\{show_caps, ASK_SHOW_CAP, ASK_SHOW_VERSION\}/)

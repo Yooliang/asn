@@ -209,7 +209,7 @@ const RS_SKIP_BY = [
   { why: '測試樣本或自我測試，不會出現在畫面', files: ['engines/golden.rs', 'term/golden.rs', 'bridge/forward_selftest.rs', 'launch/term_restart_real.rs'] },
   { why: '環境變數的登記表與開發期檢查，看的人是寫程式的人', files: ['flags/guard.rs', 'flags/read.rs', 'flags/table.rs', 'flags/test_var.rs', 'flags/test_var_guard.rs', 'util/envc.rs'] },
   { why: '命令列印出的話：編號、程序代號要照抄進下一個指令，登記是指令自己的說法', files: ['cli/attach_cmd.rs', 'cli/avatar_cmd.rs', 'cli/caller.rs', 'cli/card_request.rs', 'cli/confirm.rs', 'cli/recv.rs', 'cli/site_cmd.rs', 'cli/upload.rs', 'device/device_login.rs', 'device/key_bind.rs', 'src/headless.rs', 'shell/headless_remote.rs', 'login_phone/pair_cmd.rs', 'login_phone/run.rs'] },
-  { why: '寫給 AI 看的信件格式、規則與授權往返，編號要照抄', files: ['bridge/attach.rs', 'bridge/forward_gate.rs', 'bridge/mail.rs', 'core/misroute.rs', 'core/outbox.rs', 'engines/acp_approvals.rs', 'claude/claude_mail.rs'] },
+  { why: '寫給 AI 看的信件格式、規則與授權往返，編號要照抄', files: ['bridge/attach.rs', 'bridge/forward_gate.rs', 'bridge/mail.rs', 'bridge/mail/reply.rs', 'core/misroute.rs', 'core/outbox.rs', 'engines/acp_approvals.rs', 'claude/claude_mail.rs'] },
   { why: '開視窗與終端服務，句子帶程序代號與窗格編號；哪些會上畫面還沒逐句分（#6848）', files: ['bridge/handoff.rs', 'codex_open/trust.rs', 'launch/console.rs', 'launch/local.rs', 'local/headless_open.rs', 'launch/mux.rs', 'mux/stuck.rs', 'launch/mux_watch.rs', 'launch/prefs.rs', 'launch/stuck_prompt.rs', 'switch/linux_os.rs', 'switch/winapi.rs', 'term/helpers.rs', 'term/open.rs', 'term/store_ops.rs', 'launch/term_reclaim.rs', 'launch/term_spawn_recover.rs', 'wezterm/cli_ops.rs', 'mailroom/self_windows.rs', 'paths/datadir.rs', 'paths/home.rs', 'src/lib.rs'] },
   { why: '編號或參數格式不對的檢查；哪些會上畫面還沒逐句分（#6848）', files: ['acct_remote/reporting.rs', 'acct_remote/trust.rs', 'android/android.rs', 'engines/pi_control.rs', 'lib/relay_ui_cmds.rs', 'media/attach.rs', 'media/attach_cache.rs', 'media/saved_loc.rs', 'relay/builders.rs', 'secret_remote/wire.rs', 'view/term_remote.rs', 'view/view_remote.rs'] },
   { why: '以前沒掃過，句子還沒改成白話（#6848）', files: ['engines/acp_config.rs', 'bridge/mod.rs', 'mod/start_run.rs', 'partner_ops/handoff_wait.rs', 'partner_ops/mod_ops.rs', 'usage_totals/pi.rs', 'relay/errors.rs', 'relay/signed_calls.rs', 'settings/mod.rs', 'settings/raw.rs', 'shell/webview_watch.rs', 'claude/claude_mod.rs', 'claude/compact_window.rs', 'gemini/gemini_session.rs'] },
@@ -219,6 +219,7 @@ const RS_ALLOW = {
   'bridge/engines/acp_admin/fill.rs': ['缺少 workers 陣列', 'workers 位置對不上', '在原文裡不是物件', '備份之後、寫入之前設定檔被改過', '備份之後、寫入之前讀不到設定檔', '=補編號', '已替設定檔補固定編號', '設定檔讀不到', '設定檔不是 UTF-8', '設定檔不是合法的 JSON', '設定檔裡沒有這一筆', '設定檔裡有兩筆同一個固定編號', '沒有 name', '已改設定檔裡的名字'],
   'logging/ui_log.rs': ['=run() 要等 --after-pid', '=ui.log.1 是輪替前的整份舊記錄', '=ui.log 從新的一行開始', '=舊的 .1 被覆蓋成上一份 ui.log', '=只有 ui.log 與 ui.log.1 兩份'],
   'bridge/engines/acp_admin.rs': ['=名冊寫不進去', '=接手名冊寫不進去', '=名冊', '=接手名冊', '=設定檔寫不進去', '=設定檔'],
+  'media/attach/upload.rs': ['=ASN 沒有給附件編號'],
 }
 
 export function rustProductionLines(src) {
