@@ -1,13 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { hasImport } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { guardsImporting, strayLocals, tokenGuards } from '../helpers/guard-scan-2105.mjs'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r?\n/)
 
 test('#5657 hasImport 共用出口：真 @import（含跳脫與控制字元寫法）判有，與原本地版等價', () => {
@@ -26,12 +23,12 @@ test('#5657 hasImport 共用出口：註解與字串內的假 @import、@importa
   assert.equal(hasImport('.a{color:red}'), false)
 })
 
-test('#5657 radius hasImport 已遷十六支守門走共用出口、本地定義不再存在', () => {
-  const migrated = ['token-radius-about-panel-2105', 'token-radius-account-card-2105', 'token-radius-chat-media-2105', 'token-radius-line-2105', 'token-radius-mobile-page-2105', 'token-radius-parts-2105', 'token-radius-group-2105', 'token-radius-style-base-2105', 'token-radius-update-panel-2105', 'token-radius-aero-2105', 'token-radius-choice-card-2105', 'token-radius-kit-2105', 'token-radius-modern-2105', 'token-radius-relogin-drawer-2105', 'token-radius-style-shell-2105', 'token-radius-skin-common-2105']
-  assert.equal(migrated.length, 16)
-  assert.equal(new Set(migrated).size, migrated.length)
+test('#5657 radius hasImport 已遷守門走共用出口、本地定義不再存在', () => {
+  const migrated = guardsImporting('hasImport', 'token-radius-scan-2105')
+  assert.ok(migrated.length >= 16, `掃到 ${migrated.length} 支守門走共用 hasImport，不該少於 16 支`)
+  assert.deepEqual(strayLocals('hasImport'), [], '守門不得再有本地 hasImport')
   for (const name of migrated) {
-    const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
+    const source = tokenGuards().get(name)
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bhasImport\b[^}]*\} from '\.\.\/helpers\/token-radius-scan-2105\.mjs'$/.test(line))
     assert.ok(importLine, name + ' 要有一行真匯入從 token-radius-scan 匯入 hasImport')

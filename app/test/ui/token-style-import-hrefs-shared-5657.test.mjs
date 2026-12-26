@@ -1,13 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { styleImportHrefs } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { guardsImporting, strayLocals, tokenGuards } from '../helpers/guard-scan-2105.mjs'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
+const LOCAL_OK = ['token-radius-line-2105', 'token-radius-mobile-css-2105']
 const splitLines = source => source.split(/\r?\n/)
 
 test('#5657 styleImportHrefs 共用出口：挑 style 內 @import 的 url 與字串形，與原本地版等價', () => {
@@ -29,9 +27,12 @@ test('#5657 styleImportHrefs 共用出口：註解、script 與 CSS 註解內的
   assert.deepEqual(styleImportHrefs('<select><style>@import "x.css"</style></select><style>@import "d.css"</style>'), ['d.css'], 'select 內的 style 是假的，不挑')
 })
 
-test('#5657 styleImportHrefs 已遷十支守門走共用出口、本地定義不再存在', () => {
-  for (const name of ['token-radius-about-panel-2105', 'token-radius-account-card-2105', 'token-radius-chat-media-2105', 'token-radius-mobile-page-2105', 'token-radius-update-panel-2105', 'token-radius-style-base-2105', 'token-radius-group-2105', 'token-radius-shared-look-2105', 'token-radius-parts-2105', 'token-radius-skin-common-2105']) {
-    const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
+test('#5657 styleImportHrefs 已遷守門走共用出口、本地定義不再存在', () => {
+  const names = guardsImporting('styleImportHrefs', 'token-radius-scan-2105')
+  assert.ok(names.length >= 10, `掃到 ${names.length} 支守門走共用 styleImportHrefs，不該少於 10 支`)
+  assert.deepEqual(strayLocals('styleImportHrefs', LOCAL_OK), [], '沒走共用 styleImportHrefs、也不在 LOCAL_OK 裡：改回本地定義，或新守門沒接共用出口')
+  for (const name of names) {
+    const source = tokenGuards().get(name)
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bstyleImportHrefs\b[^}]*\} from '\.\.\/helpers\/token-radius-scan-2105\.mjs'$/.test(line))
     assert.ok(importLine, name + ' 要有一行真匯入從 token-radius-scan 匯入 styleImportHrefs')
