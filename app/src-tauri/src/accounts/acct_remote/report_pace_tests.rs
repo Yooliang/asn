@@ -137,3 +137,15 @@ async fn _6956_放慢時沒送成功_照原節奏重試_送成了才放慢() {
     tokio::time::sleep(LONG).await;
     assert!(rig.sent() <= settled + 1, "送成之後就放慢");
 }
+
+#[tokio::test]
+async fn _6956_登入狀態送成了才算說過_沒送成下一次看還是有變() {
+    let told = LoginTold::new();
+    assert!(told.differs(true) && !told.differs(false));
+    assert!(told.send(true, async { Err::<(), _>("連不上".to_string()) }).await.is_err());
+    assert!(told.differs(true), "沒送成不算說過");
+    assert_eq!(told.send(true, async { Ok("收下") }).await, Ok("收下"));
+    assert!(!told.differs(true) && told.differs(false));
+    assert!(told.send(false, async { Err::<(), _>("連不上".to_string()) }).await.is_err());
+    assert!(told.differs(false), "恢復沒送成也要再送");
+}
