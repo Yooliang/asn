@@ -77,7 +77,7 @@ async fn 金鑰變了_拒絕_通知本人_紀錄講清楚沒有重新認的操�
     until("拒絕", || r.backend.count("term_view_stop") == 1).await;
     assert_eq!(r.backend.count("term_view_accept"), 0);
     assert_eq!(r.backend.bodies("device_key_alert"), vec![json!({ "peer": "d", "kind": "changed", "fp": device_id::fingerprint(&d.public_b64()) })]);
-    assert!(r.log.has("沒有「重新認這台」的操作"), "{:?}", r.log.recent());
+    assert!(r.log.has("沒有「重新認這台」的操作；如果是你重裝了那台，把它的 ASN 更新到最新版、登入同一個帳號再連一次，就會自動認得"), "{:?}", r.log.recent());
     assert_eq!(device_id::live::known(r.dir.path()).unwrap().peer("d").unwrap().sign_pub, old_pub, "記住的公鑰不改");
     r.task.abort();
 }
