@@ -122,6 +122,103 @@ export const rustScopeOf = files => {
   return { rust: hits.length > 0, hits }
 }
 
+export const SQL_UI_READS = [
+  'app/ui/lib/account/account-quota.mjs',
+  'app/ui/lib/account/account-roster.mjs',
+  'app/ui/lib/account/acct-error.mjs',
+  'app/ui/lib/account/claude-accounts.mjs',
+  'app/ui/lib/account/cloud-invite.mjs',
+  'app/ui/lib/account/context-usage.mjs',
+  'app/ui/lib/account/login.mjs',
+  'app/ui/lib/account/roster-cache.mjs',
+  'app/ui/lib/account/switch-result.mjs',
+  'app/ui/lib/chat/bare-url.mjs',
+  'app/ui/lib/chat/chat-note.mjs',
+  'app/ui/lib/chat/chat-pins.mjs',
+  'app/ui/lib/chat/copy-actions.mjs',
+  'app/ui/lib/chat/text.mjs',
+  'app/ui/lib/core/dialog.mjs',
+  'app/ui/lib/core/event-hub.mjs',
+  'app/ui/lib/core/freshness.mjs',
+  'app/ui/lib/core/host.mjs',
+  'app/ui/lib/core/report-bus.mjs',
+  'app/ui/lib/core/report-reload.mjs',
+  'app/ui/lib/core/rust-bridge.mjs',
+  'app/ui/lib/core/rust-events.mjs',
+  'app/ui/lib/core/sheet-drag.mjs',
+  'app/ui/lib/core/subscribers.mjs',
+  'app/ui/lib/core/swipe-pager.mjs',
+  'app/ui/lib/core/tauri.mjs',
+  'app/ui/lib/core/ui-kit.mjs',
+  'app/ui/lib/core/value.mjs',
+  'app/ui/lib/device/device-identity.mjs',
+  'app/ui/lib/device/device-known.mjs',
+  'app/ui/lib/device/device-order.mjs',
+  'app/ui/lib/device/device-state.mjs',
+  'app/ui/lib/device/node-platform.mjs',
+  'app/ui/lib/launch/auto-resume.mjs',
+  'app/ui/lib/launch/stuck-screens.mjs',
+  'app/ui/lib/link/link-core.mjs',
+  'app/ui/lib/mobile/mobile-launch.mjs',
+  'app/ui/lib/notice/ask-box.mjs',
+  'app/ui/lib/notice/banner-host.mjs',
+  'app/ui/lib/notice/held.mjs',
+  'app/ui/lib/notice/login-code-ask.mjs',
+  'app/ui/lib/notice/message-remote.mjs',
+  'app/ui/lib/notice/message-table.mjs',
+  'app/ui/lib/notice/notice-d-store.mjs',
+  'app/ui/lib/notice/notice.mjs',
+  'app/ui/lib/notice/notify-sinks.mjs',
+  'app/ui/lib/notice/notify.mjs',
+  'app/ui/lib/notice/perm-ask.mjs',
+  'app/ui/lib/notice/plain-errors.mjs',
+  'app/ui/lib/notice/secret-ask.mjs',
+  'app/ui/lib/notice/sys-alert-bar.mjs',
+  'app/ui/lib/partner-id.mjs',
+  'app/ui/lib/partner/awaiting.mjs',
+  'app/ui/lib/partner/partner-status.mjs',
+  'app/ui/lib/partner/partner-sync-bar.mjs',
+  'app/ui/lib/partner/routing.mjs',
+  'app/ui/lib/photo/doc-preview.mjs',
+  'app/ui/lib/photo/photo-inline.mjs',
+  'app/ui/lib/photo/photo.mjs',
+  'app/ui/lib/rooms/groups.mjs',
+  'app/ui/lib/roster/roster-fail-bar.mjs',
+  'app/ui/lib/roster/roster.mjs',
+  'app/ui/lib/settings/local-prefs.mjs',
+  'app/ui/lib/settings/settings-load.mjs',
+  'app/ui/lib/settings/settings-save.mjs',
+  'app/ui/lib/status/bar-status.mjs',
+  'app/ui/lib/term/term-ask.mjs',
+  'app/ui/lib/term/term-keys.mjs',
+  'app/ui/lib/term/term-width.mjs',
+  'app/ui/lib/web/web-bell.mjs',
+]
+
+export const SQL_READS = [
+  /^app\/test\/(helpers\/tmp-dir\.mjs|golden\/op-note-3163\.json)$/,
+  /^docs\/(通知種類|design\/USAGE-VENDORS)\.md$/,
+  /^cloudflare\/relay-proxy\/worker\.js$/,
+  /^release\/(asn_cli|github_release|migration_risk|site_record_platforms|tmp_dir)\.mjs$/,
+  /^build\/lib\/root\.mjs$/,
+  /^ci\/(run-root-tests\.mjs|retry-external\.sh)$/,
+  /^app\/src-tauri\/src\/(inbox_mode|secret_remote\/link|agent_setup\/(device_login|claude_login)|device\/device_relay)\.rs$/,
+  /^\.github\/workflows\/asn-linux-build\.yml$/,
+]
+
+export const SQL_SKIP = [
+  /^app\/(ui\/(lib|pages|parts|shells|themes|img)\/|test\/|src-tauri\/|package(-lock)?\.json$)/,
+  /^(docs|site_official|site_console|site_demo|site_webapp|site_liff|site_download|plugins|deploy|cloudflare|archive|patches|tools|release|build|ci|\.github)\//,
+  /^(README|AGENTS|CLAUDE|SECURITY|THIRD_PARTY_NOTICES)\.md$|^LICENSE$/,
+]
+
+export const sqlScopeOf = files => {
+  const list = files.map(f => f.trim()).filter(Boolean)
+  if (!list.length) return { sql: true, hits: [] }
+  const hits = list.filter(f => SQL_UI_READS.includes(f) || SQL_READS.some(re => re.test(f)) || !SQL_SKIP.some(re => re.test(f)))
+  return { sql: hits.length > 0, hits }
+}
+
 export const DEMO_DEPLOY_RE = /^(\.github\/workflows\/demo-deploy\.yml$|ci\/demo_deploy\.mjs$|release\/FIREBASE_TOOLS_VERSION$|release\/online_checks\.mjs$)/
 
 export const demoScopeOf = files => {
@@ -158,6 +255,10 @@ if (isMainScript(import.meta.url) && workflowArg > 0) {
   const { rust, hits } = rustScopeOf(fs.readFileSync(0, 'utf8').split('\n'))
   for (const f of hits) console.error(`命中 Rust 檢查範圍：${f}`)
   console.log(`rust=${rust}`)
+} else if (isMainScript(import.meta.url) && process.argv.includes('--sql')) {
+  const { sql, hits } = sqlScopeOf(fs.readFileSync(0, 'utf8').split('\n'))
+  for (const f of hits) console.error(`命中 SQL 測試範圍：${f}`)
+  console.log(`sql=${sql}`)
 } else if (isMainScript(import.meta.url)) {
   const { shots, effects, preview, hits } = scopeOf(fs.readFileSync(0, 'utf8').split('\n'))
   for (const [f, k] of hits) console.error(`命中畫面比對範圍：${f}（${k}）`)
