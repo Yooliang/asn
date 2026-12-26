@@ -5,6 +5,7 @@
 import { optionalPartnerId } from "./partners.ts";
 import { fail, HASH_RE, type Json, type Reply, UUID_RE } from "./term_request.ts";
 import { rpcCall } from "./rpc_call.ts";
+import { withSecondsLeft } from "./seconds_left.ts";
 import { CIPHER_MAX, CIPHER_MIN, CIPHER_RE, LINK_MAX, LINK_RE, PUB_RE } from "./secret_remote.ts";
 
 export type PermReqDeps = {
@@ -140,7 +141,7 @@ export async function handlePermReqAction(deps: PermReqDeps, me: { id: string },
   if (action === "perm_req_list") {
     if (!signedUser) return fail("forbidden");
     const r = await call(deps, "asn_relay_perm_req_list", { p_actor: me.id, p_signed_user: signedUser });
-    return isReply(r) ? r : { status: 200, body: { requests: r.data.requests ?? [], recent: r.data.recent ?? [] } };
+    return isReply(r) ? r : { status: 200, body: { requests: withSecondsLeft(r.data.requests), recent: r.data.recent ?? [] } };
   }
   if (action === "perm_req_decide") {
     if (!signedUser) return fail("forbidden");

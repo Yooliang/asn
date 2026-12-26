@@ -468,6 +468,7 @@ export const makeAccountsApi = (call = invoke, { roster = 'acct_roster', remoteL
   grokList: () => call('grok_accounts_list'),
   codexCurrent: () => call('codex_account_current'),
   modReport: () => call('claude_mod_report'),
+  modInstall: () => call('claude_mod_check', { again: true }),
   loginFailed: () => call('claude_login_failed'),
   quotaState: () => call('claude_quota_state'),
   save: () => call('claude_account_save'),

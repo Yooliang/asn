@@ -2,7 +2,7 @@ import { normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
 import { chatNoteEntry, isChatNote } from './chat-note.mjs'
 import { hasNudge, plain, stripNudge, stripReplyHead, unwrapShell } from './text.mjs'
-import { textOrNull as str } from '../core/value.mjs'
+import { cutText, textOrNull as str } from '../core/value.mjs'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -16,7 +16,7 @@ export function cleanRow(r) {
   if (!Number.isFinite(t)) return null
   const fanoutId = UUID.test(String(r.fanout_id ?? '')) ? r.fanout_id : null
   const ids = [r.id, ...(fanoutId ? [fanoutId] : []), ...(Array.isArray(r.ids) ? r.ids : [])].filter(i => UUID.test(String(i)))
-  const name = typeof r.from_node_name === 'string' ? r.from_node_name.replace(/\s+/g, ' ').trim().slice(0, 40) : ''
+  const name = typeof r.from_node_name === 'string' ? cutText(r.from_node_name.replace(/\s+/g, ' ').trim(), 40) : ''
   return { id: r.id, fanoutId, fromNode: str(r.from_node), fromName: name, ids: [...new Set(ids)], dir: r.dir, body: r.body, t, deliveredAt: str(r.delivered_at), ackedAt: str(r.acked_at), photos: normalizePhotos(r.attachments), replyTo: str(r.reply_to), kind: str(r.kind) }
 }
 
@@ -81,13 +81,41 @@ export function mergeMine(log, entry) {
   return log.map((x, i) => i === at ? merged : x)
 }
 
+const CATCH_UP_ROWS = 200
+const CATCH_UP_PAGES = 10
+
+function rowSpan(rows) {
+  const times = (Array.isArray(rows) ? rows : []).map(cleanRow).filter(Boolean).map(r => r.t)
+  return times.length ? { oldest: Math.min(...times), newest: Math.max(...times) } : { oldest: null, newest: null }
+}
+
+export const lastTalkAt = log => (log ?? []).filter(m => m?.k === 'me' || m?.k === 'them').at(-1)?.t
+
+export async function historySince(ask, seen, onFail) {
+  let rows = (await ask())?.messages ?? []
+  const to = rowSpan(rows).newest
+  for (let i = 0; i < CATCH_UP_PAGES; i++) {
+    const { oldest } = rowSpan(rows)
+    if (!Number.isFinite(seen) || oldest === null || oldest <= seen) break
+    let more
+    try { more = (await ask(olderBeforeIso(oldest), CATCH_UP_ROWS))?.messages } catch (e) {
+      onFail(e)
+      return { rows, to: null }
+    }
+    const got = rowSpan(more).oldest
+    if (got === null || got >= oldest) break
+    rows = [...more, ...rows]
+  }
+  return { rows, to }
+}
+
 export const OLDER_PAGE = 50
 export const hiddenStep = (held, shown) => Math.min(OLDER_PAGE, Math.max(0, held - shown))
 
 export function olderCursor(log) {
   let min = null
   for (const m of Array.isArray(log) ? log : []) {
-    if ((m?.k === 'me' || m?.k === 'them') && Number.isFinite(m.t) && (min === null || m.t < min)) min = m.t
+    if ((m?.k === 'me' || m?.k === 'them' || m?.rid) && Number.isFinite(m.t) && (min === null || m.t < min)) min = m.t
   }
   return min
 }

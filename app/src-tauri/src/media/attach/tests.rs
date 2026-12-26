@@ -474,7 +474,7 @@ async fn 寄照片到群組_走群組發言_要本人簽章_沒簽章完全不�
         if r.path.starts_with("/storage/up") { return (200, b"{}".to_vec(), "application/json"); }
         if r.path.contains("action=attach_init") { return (200, format!(r#"{{"id":"{ID}","upload_url":"http://127.0.0.1:{port}/storage/up?token=t"}}"#).into_bytes(), "application/json"); }
         if r.path.contains("action=attach_commit") { return (200, br#"{"ok":true}"#.to_vec(), "application/json"); }
-        if r.path.contains("action=room_post") { return (200, br#"{"seq":7}"#.to_vec(), "application/json"); }
+        if r.path.contains("action=room_post") { return (200, format!(r#"{{"seq":7,"unmatched":["小丙"],"out_of_cards":["p01（甲）"],"attachments_missing":["{ID}"]}}"#).into_bytes(), "application/json"); }
         (404, b"{}".to_vec(), "application/json")
     });
     *port_cell.lock().unwrap() = port;
@@ -484,7 +484,7 @@ async fn 寄照片到群組_走群組發言_要本人簽章_沒簽章完全不�
     assert!(e.contains("尚未登入"), "{e}");
     assert!(log.lock().unwrap().is_empty(), "沒簽章時完全沒有打後台");
     let r = send_attachment_signed(&relay, &reqwest::Client::new(), &p, Some("tok-1")).await.unwrap();
-    assert_eq!(r["seq"], 7);
+    assert_eq!(json!([r["seq"], r["missing_note"], r["unmatched"], r["out_of_cards"]]), json!([7, "訊息已送出，但 貓 1 .webp 沒附上，請再寄一次這個附件", ["小丙"], ["p01（甲）"]]));
     let g = log.lock().unwrap();
     let order: Vec<String> = g.iter().map(|q| q.path.split('&').next().unwrap().to_string()).collect();
     assert_eq!(order, ["/relay?action=attach_init", "/storage/up?token=t", "/relay?action=attach_commit", "/relay?action=room_post"]);

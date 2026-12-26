@@ -22,6 +22,7 @@
 
 - `asn-bridge run --inbox`（或環境變數 `ASN_BRIDGE_INBOX=1`；不能和 `--engine-only` 同用）：不啟動 claude worker、不需 Aegis。主體在 `src/inbox_mode.rs`（不依賴 Tauri）。
   - 收信：Realtime 門鈴＋每 2 分鐘補拉（`ASN_RELAY_POLL_MS`）；失敗退避 5/10/20/40/60 秒重試。每封信「先 append 到 `<ASN_HOME>/inbox/inbox.jsonl` 並 fsync，成功才 ack」；寫失敗不 ack（信留在收發室信箱）；以信件 id 去重，重啟時由檔案重建（ack 沒送達的信重啟後只補 ack、不重複寫）。壞行（寫到一半被砍斷）略過，下一筆自動補換行。
+  - 群組：被點名（`for_me`）的群組訊息也存進同一個 `inbox.jsonl`（`src/inbox_mode/rooms.rs`），多帶 `room／room_name／seq／relation` 與卡片張數，編號由群組、序號、成員算出，重開不重存；讀到哪記在 `<ASN_HOME>/inbox/rooms-cursor.json`，寫檔失敗就停在那一則前面。`asn-cli inbox` 印出和電腦版一樣的群組抬頭、身分與卡片說明，最後一行是回群組的指令。`for_me` 由後台判斷，這裡不另外判斷。
   - 檔案格式與 `cloud-agent/recv.mjs` 的 `recordOf` 相同（`id／trust／from_node／from_agent／to_agent／reply_to／created_at／expects_reply／body／received_at`，另有選填的 `sender_display／sender_device／sender_engine／voice`，附件只存 `id／kind／name／mime／bytes／width／height／expired`，不存縮圖），所以現有 Grok 的 `inbox.mjs` 過渡期也讀得懂。
   - 名單：每 60 秒（`ASN_ROSTER_MS`）回報。內容＝收件匣視窗（`ASN_INBOX_NAME`，預設節點代號；引擎名 `ASN_INBOX_ENGINE`，預設 `claude`；狀態 idle）加本機執行中的 Claude 視窗（沿用電腦版的 `bridge/roster.rs`：讀 `~/.claude/sessions/<pid>.json`，只留互動式 CLI 視窗；Linux 以 `/proc/<pid>` 驗證 pid 還活著；外掛狀態檔 `~/.asn/status` 有效時一併帶出忙／閒、上下文百分比）。欄位與電腦版同一個函式產生（`name／status／cwd_label／engine`，選填 `detail／context_pct／mod_loaded`），所以電腦版介面不用改。名單回 403（節點沒有 `can_roster`）只記一次 log，之後每小時才試一次。名單上傳成功之後，整份名單會再做一次夥伴編號的要號與同步（#2666、#3447：收件匣視窗用固定穩定鍵 `asn-inbox`，其他 Claude 視窗列和電腦版的橋一樣以程序（pid 與建立時間）、對話編號認人，同一個視窗換對話不換號，兩把都沒有的列這一輪不上報；目錄存檔 `partner-directory.json` 放在 `<ASN_HOME>/inbox`），所以名單上每一列在後台都有夥伴編號，重開後同一位不換號。
   - 結束碼沿用：0 正常、2 設定錯（找不到金鑰、建不了資料夾）、3 另一個收信者在跑。
@@ -30,7 +31,7 @@
   1. 不是 Windows（Windows 永遠要視窗驗證；在 Windows 上建資料夾加環境變數也繞不過）；
   2. 執行 `asn-cli` 的環境有 `ASN_CLI_UNATTENDED=1`（也認 true／yes／on）。注意是 **cli 這一側**的環境（cron 的 crontab、腳本的 export、代理的環境），不是 systemd 單元的環境；
   3. `<ASN_HOME>/inbox` 資料夾存在（跑過 `asn-bridge run --inbox` 才有，代表這台確實是收件匣節點）。
-  - 放行範圍：`asn-cli send`（`--to`、`--room` 兩種，群組發言就是 `send --room`）與 `asn-cli room`（查群組、`confirm-request`／`confirm-status` 請主持人確認與查放行）。`recv` 不開放（免得和橋搶信，收信用 `asn-cli inbox` 讀本機檔案）。
+  - 放行範圍：`asn-cli send`（`--to`、`--room` 兩種，群組發言就是 `send --room`）與 `asn-cli room`（查群組、`confirm-request`／`confirm-status` 請主持人確認與查放行、`card-use`／`card-request` 扣卡與請執行卡；夥伴編號從收件匣的 `partner-directory.json` 讀）。`recv` 不開放（免得和橋搶信，收信用 `asn-cli inbox` 讀本機檔案）。
   - 寄件視窗名：只取 `ASN_INBOX_NAME`，沒設就是節點代號；命令列沒有任何參數能改（`--from-agent` 照舊是不認得的參數）。若行程鏈上找得到 Claude 視窗，仍以該視窗為準，不會被收件匣名蓋掉。
   - 其餘規則不變：信頭由後端依金鑰與 `from_agent` 帶出、信任一律 member；寄給成員仍要 `--reply`／`--no-reply`；寄信不限次數（#3539 拿掉每小時上限）；不能寄給自己這個視窗名。
   - 範例：`ASN_CLI_UNATTENDED=1 asn-cli send --room <群組id> --body "大家好，我是 <節點代號>"`。測試在 `cli/tests/unattended_tests.rs`。
@@ -426,7 +427,7 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 後端（migration 20261024110000_roster_kind.sql、20261024120000_device_code.sql；Edge Function `_shared/device_code.ts`）：
 
 - 名單條目多 `kind`（預設 window）、`receivable`（預設 true）、`model`（選填，60 字）。舊用戶端不帶＝預設值。list 的 agents／offline_agents 都帶。投遞（`asn_relay_send`）到 `receivable=false` 的條目回 `not_receivable`（HTTP 409），不寫信；視窗類與沒登記的名字照舊。實作是把原 send 改名 `asn_relay_send_core`，同簽章薄包裝擋拒收（voice 版與舊名包裝自動套用）；日後若有人重寫 `asn_relay_send`，要記得保留這層檢查。
-- 裝置授權：`device_code_start`（無需金鑰，每網路位址每小時 100 次）→ `device_code_approve`（登入憑證＋短碼＋顯示名＋可選代號；代號規則同 register；每帳號輸錯 5 次鎖 15 分鐘）→ `device_code_poll`（核准後第一次輪詢才由 Edge Function 當場產生金鑰、資料庫只存雜湊，回應只此一次；之後與到期都是 410）。節點 `created_via='device-code'`，核准到領取之間金鑰雜湊是不可用的 `pending:` 值；核准後沒領取就到期的節點在下次 start／poll 時作廢。
+- 裝置授權：`device_code_start`（無需金鑰，每網路位址每小時 100 次）→ `device_code_approve`（登入憑證＋短碼＋顯示名＋可選代號；代號規則同 register；每帳號輸錯 5 次鎖 15 分鐘）→ `device_code_poll`（核准後第一次輪詢才由 Edge Function 當場產生金鑰、資料庫只存雜湊；那次回應沒送到時，同一個裝置碼在一分鐘內、金鑰還沒用過、節點沒撤銷時再問，會拿到同一個節點和一把新金鑰，舊的那把作廢（#8013，雲端代理的加入碼不適用）；其餘與到期都是 410）。節點 `created_via='device-code'`，核准到領取之間金鑰雜湊是不可用的 `pending:` 值；核准後沒領取就到期的節點在下次 start／poll 時作廢。
 - 領取回應若在網路上遺失，金鑰就拿不到了（資料庫沒有明文）：請擁有者撤銷該節點後重新 login。
 
 用戶端：`asn-bridge login [--url] [--home]` 印短碼、輪詢、把金鑰寫到 `<ASN_HOME>/<代號>.key`（600、讀回比對、不印金鑰），沒有 `node` 檔時順便寫入。電腦版設定頁「雲端代理」區塊多一個「輸入短碼核准主機」入口（Tauri 指令 `cloud_agent_approve`）。手機端暫無入口（沿用同一指令集，安卓版未開放這個區塊）。
