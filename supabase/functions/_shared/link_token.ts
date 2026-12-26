@@ -1,4 +1,5 @@
 import { json } from "./http_json.ts";
+import { linkInternalEnabled } from "./link_internal.ts";
 import { linkUplinkEnabled } from "./link_uplink.ts";
 import { signHs256 } from "./presence_token.ts";
 import { sha256Hex } from "./signal.ts";
@@ -41,7 +42,8 @@ export const linkEnabled = (env: LinkDeps["env"]) => Boolean(env(LINK_SECRET_ENV
 export const linkWebEnabled = (env: LinkDeps["env"]) => linkEnabled(env) && env(LINK_WEB_ENV) === "1";
 export const webUplinkEnabled = (env: LinkDeps["env"]) => linkUplinkEnabled(env) && env(LINK_WEB_UPLINK_ENV) === "1";
 
-async function accountPushes(deps: Pick<LinkDeps, "rpc">, node: string): Promise<boolean> {
+async function accountPushes(deps: Pick<LinkDeps, "env" | "rpc">, node: string): Promise<boolean> {
+  if (!linkInternalEnabled(deps.env)) return false;
   try {
     const { data, error } = await deps.rpc(LINK_ACCOUNT_FN, { p_node: node });
     if (!error) return data === true;
