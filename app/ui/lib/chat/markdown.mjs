@@ -402,6 +402,24 @@ export function handleLinkClick(ev, open) {
   if (!a) return false
   ev.preventDefault?.()
   const url = a.getAttribute('href') || ''
-  if (/^https?:\/\//i.test(url) || /^mailto:/i.test(url)) { try { open(url) } catch { /* 開不了就算了 */ } }
+  if (/^https?:\/\//i.test(url) || /^mailto:/i.test(url)) { try { open(url) } catch { console.warn('[ASN]', 'open link failed') } }
   return true
+}
+
+const PLAIN_BLOCK = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'pre', 'blockquote', 'tr', 'br', 'hr'])
+const PLAIN_ENTITY = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&amp;': '&' }
+export function markdownPlainText(src, opts) {
+  const text = String(src ?? '')
+  const stack = []
+  let out = ''
+  for (const m of renderMarkdown(text, opts).matchAll(/<(\/?)([a-z][a-z0-9]*)[^>]*>|([^<]+)/g)) {
+    if (m[3] !== undefined) { out += m[3]; continue }
+    const close = m[1] === '/', tag = m[2]
+    if (!close && (tag === 'ol' || tag === 'ul')) stack.push({ tag, n: Number(/ start="(\d+)"/.exec(m[0])?.[1] ?? 1) - 1 })
+    else if (close && (tag === 'ol' || tag === 'ul')) { stack.pop(); out += ' ' }
+    else if (!close && tag === 'li') { const top = stack.at(-1); out += top?.tag === 'ol' ? ` ${++top.n}. ` : ' ' }
+    else if (PLAIN_BLOCK.has(tag) || (!close && (tag === 'td' || tag === 'th'))) out += ' '
+  }
+  const plain = out.replace(/&(?:lt|gt|quot|amp);|&#39;/g, e => PLAIN_ENTITY[e]).replace(/\s+/g, ' ').trim()
+  return plain || text.replace(/\s+/g, ' ').trim()
 }
