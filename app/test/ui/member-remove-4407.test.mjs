@@ -136,7 +136,7 @@ test('#4407 畫面：網頁上「移出」變灰，底下一行寫「請在手�
   } finally { m.unmount() }
 })
 
-test('名字用表情開頭：成員前面的圓圈放整個表情，不會變成方塊；網頁上那句原因只寫一次', async () => {
+test('名字用表情開頭：成員前面的圓圈放第一個字，不會變成方塊；網頁上那句原因只寫一次', async () => {
   let t
   const members = humans.map(m => (m.key === REF ? { ...m, label: '🐱小咪' } : m))
   const m = mountComponent(GroupSheet, Vue => { t = setup({ web: true, reactive: Vue.reactive, members }); return { flow: t.flow } })
@@ -144,7 +144,7 @@ test('名字用表情開頭：成員前面的圓圈放整個表情，不會變�
     t.flow.openManage('g1'); await m.nextTick()
     const list = m.document.body.querySelectorAll('.gs-members')[0]
     const row = [...list.children].find(li => li.querySelector('.gs-name')?.textContent === '🐱小咪')
-    assert.equal(row?.querySelector('.gs-av').textContent, '🐱')
+    assert.equal(row?.querySelector('.gs-av').textContent, '小')
     assert.equal(list.querySelectorAll('.asn-why').length, 1)
     assert.ok(list.children[list.children.length - 1].querySelector('.asn-why'), '寫在名單最後一行')
   } finally { m.unmount() }

@@ -5,6 +5,7 @@ import { fid, startFakeRelay } from '../fake-relay.mjs'
 import { httpTransport, memStore } from '../helpers.mjs'
 import { AsnCore, MAX_BODY } from '../../ui/lib/core/core.mjs'
 import { UNSENT_TEXT, createPostText, createUnsent } from '../../ui/lib/chat/unsent.mjs'
+import { SERVER_BUSY_TEXT } from '../../ui/lib/notice/plain-errors.mjs'
 import { createGroupApi } from '../../ui/lib/rooms/groups.mjs'
 import { createRoomHub } from '../../ui/lib/rooms/room-hub.mjs'
 import { assertNoEl } from '../helpers/render.mjs'
@@ -164,7 +165,7 @@ test('#7111 一對一：斷網與太長都留下原文和原因，不另外多�
     assertNoEl(p.m, '.msgs .sys', '原因寫在那一則底下，不再多一行')
     off = 'HTTP 500 internal'
     await p.act('retry')
-    assert.equal(p.rows()[0].note, `訊息沒有送到：${UNSENT_TEXT.unknown}`)
+    assert.equal(p.rows()[0].note, `訊息沒有送到：${SERVER_BUSY_TEXT}`)
     off = ''
     await p.act('retry')
     assert.equal(p.rows().length, 0)
@@ -211,7 +212,7 @@ test('#7111 讀不到訊息時，沒送出去的那一則不會把「讀不到�
 })
 
 test('#7111 往上看舊訊息時送出失敗：捲到最底，看得到那一則', async () => {
-  const el = { clientHeight: 300, scrollHeight: 1000, scrollTop: 700, querySelector: () => null, querySelectorAll: () => [] }
+  const el = { clientHeight: 300, scrollHeight: 1000, scrollTop: 700, querySelector: () => null, querySelectorAll: () => [], getBoundingClientRect: () => ({ top: 0 }) }
   const follow = useFollowLatest({ value: el })
   follow.noteScroll()
   el.scrollTop = 100
