@@ -35,9 +35,26 @@ const walk = dir => fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }
   return /\.(mjs|js|ts|rs|html)$/.test(e.name) && !/tests?\.(rs|ts)$/.test(e.name) ? [f] : []
 })
 
+const MIGRATIONS = 'supabase/migrations'
+test('引用的資料庫函式指到最新一次定義：後面的 migration 改寫或刪掉了，文件要跟著改', () => {
+  const latest = new Map()
+  for (const f of fs.readdirSync(path.join(ROOT, MIGRATIONS)).filter(n => n.endsWith('.sql')).sort()) {
+    for (const [, verb, name] of read(`${MIGRATIONS}/${f}`).matchAll(/(create or replace|drop) function (?:if exists )?(?:public|relay)\.(\w+)\s*\(/gi)) latest.set(name, { verb: verb.toLowerCase(), file: `${MIGRATIONS}/${f}` })
+  }
+  const cites = SECTIONS.flatMap(t => citesOf(section(t))).filter(c => c.file.startsWith(`${MIGRATIONS}/`) && latest.has(c.name))
+  assert.ok(cites.length >= 2, `只認得 ${cites.length} 個資料庫函式`)
+  assert.deepEqual(cites.filter(c => latest.get(c.name).verb === 'drop' || latest.get(c.name).file !== c.file), [])
+})
+
+const codeOf = f => read(f).split('\n').filter(l => !/^\s*(\/\/|\*|\/\*|<!--)/.test(l)).join('\n')
+const HARD = [
+  s => /['"]google['"]/.test(s) && /['"]github['"]/.test(s),
+  s => /google.{0,25}github|github.{0,25}google/i.test(s),
+  s => /loginButtons\s*[!=]==?\s*\d/.test(s),
+]
 test('把 Google 與 GitHub 兩種登入寫死的檔案，都列在「手機版登入現況」', () => {
-  const hard = SCAN.flatMap(walk).filter(f => { const s = read(f); return /['"]google['"]/.test(s) && /['"]github['"]/.test(s) })
-  assert.ok(hard.length >= 5, `只掃到 ${hard.length} 個檔`)
+  const hard = SCAN.flatMap(walk).filter(f => { const s = codeOf(f); return HARD.some(hit => hit(s)) })
+  assert.ok(hard.length >= 8, `只掃到 ${hard.length} 個檔`)
   const listed = new Set(citesOf(section('手機版登入現況')).map(c => c.file))
   assert.deepEqual(hard.filter(f => !listed.has(f)), [])
 })
