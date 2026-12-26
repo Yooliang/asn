@@ -20,7 +20,7 @@ export const MEMBER_REMOVE_TEXT = Object.freeze({
 })
 const quoted = name => (name ? `「${name}」` : '')
 export const GROUP_MADE_TEXT = Object.freeze({
-  create: (name, typed = name) => (name && name !== typed ? `群組已經用「${name}」建好了，沒有改成「${typed}」。要改名，打開後再改。` : `群組${quoted(name)}已經建好了，不用再建一次。`),
+  create: (title, typed = title) => (title && title !== typed ? `群組已經用「${title}」建好了，沒有改成「${typed}」。要改名，打開後再改。` : `群組${quoted(title)}已經建好了，不用再建一次。`),
   join: name => (name ? `已經加入群組「${name}」了。` : '已經加入群組了。'),
   wait: '名單上還沒讀到它，讀到就會自動打開。',
   ready: '現在名單上有了。',

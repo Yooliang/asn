@@ -29,8 +29,8 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
   }
   const otherName = made => {
     if (!made.typed) return false
-    made.name = getRoom(made.id)?.name || made.name
-    return made.name !== made.typed
+    made.title = getRoom(made.id)?.name || made.title
+    return made.title !== made.typed
   }
   async function land(live, made) {
     if (made.id && !hasRoom(made.id)) state.made = made
@@ -51,7 +51,7 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
   function syncMade() {
     const made = state.made
     if (!made || !hasRoom(made.id) || state.step === 'ready') return
-    const said = made.name, untold = otherName(made) && made.name !== said
+    const said = made.title, untold = otherName(made) && made.title !== said
     if (state.step !== 'made') state.made = null
     else if (!untold && watching() && spot() === made.at) openMade()
     else state.step = 'ready'
@@ -84,8 +84,8 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     const name = state.name.trim(), id = unanswered.get(name) ?? state.newId, sent = namesSent(id)
     state.newId = id
     unanswered.set(name, id)
-    const made = await api.create(buildCreate(name, state.picks, id)).then(r => ({ id: r?.id, name }), e => {
-      if (isIdTaken(e) && sent.length) return { id, name: sent.length === 1 ? sent[0] : '', typed: name }
+    const made = await api.create(buildCreate(name, state.picks, id)).then(r => ({ id: r?.id, title: name }), e => {
+      if (isIdTaken(e) && sent.length) return { id, title: sent.length === 1 ? sent[0] : '', typed: name }
       if (isIdTaken(e) && live()) { answered(id); state.newId = newGroupId() }
       throw e
     })
@@ -166,7 +166,7 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     const p = await api.invitePreview(code)
     if (!live()) return
     if (p?.joined === true && typeof p.room_id === 'string' && p.room_id) {
-      await land(live, { id: p.room_id, how: 'join', name: String(p.room_name ?? p.name ?? ''), at })
+      await land(live, { id: p.room_id, how: 'join', title: String(p.room_name ?? p.name ?? ''), at })
       return
     }
     state.code = code; state.join = previewView(p); state.step = 'preview'
@@ -174,7 +174,7 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
   const acceptInvite = () => guard(async (live, at) => {
     if (!state.code) return
     const r = await api.inviteAccept(state.code)
-    await land(live, { id: r?.room_id, how: 'join', name: String(r?.name ?? ''), at })
+    await land(live, { id: r?.room_id, how: 'join', title: String(r?.name ?? ''), at })
   })
 
   function loadManage() {
