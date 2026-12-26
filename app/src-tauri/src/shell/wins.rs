@@ -568,12 +568,6 @@ fn ask_open(app: &AppHandle, cid: String) {
     }
 }
 
-#[cfg(target_os = "linux")]
-pub fn init_notes(app: &AppHandle) {
-    let app = app.clone();
-    desk_note::init(move |cid| ask_open(&app, cid));
-}
-
 #[tauri::command]
 pub fn toast_click(app: AppHandle, window: Window, cid: String) {
     ask_open(&app, cid);
@@ -796,6 +790,8 @@ pub mod ui_scale_cmds;
 #[cfg(target_os = "linux")]
 #[path = "wins/desk_note.rs"]
 mod desk_note;
+#[cfg(target_os = "linux")]
+pub use desk_note::init_notes;
 
 #[path = "wins/tests.rs"]
 #[cfg(test)]

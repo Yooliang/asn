@@ -18,7 +18,12 @@ pub(crate) struct Icon<'a> {
     pub(crate) height: u32,
 }
 
-pub(crate) fn init(open: impl Fn(String) + 'static) {
+pub fn init_notes(app: &tauri::AppHandle) {
+    let app = app.clone();
+    init(move |cid| super::ask_open(&app, cid));
+}
+
+fn init(open: impl Fn(String) + 'static) {
     if !gtk::gdk::Display::default().is_some_and(|d| d.backend().is_wayland()) {
         return;
     }
