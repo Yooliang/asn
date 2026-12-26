@@ -141,9 +141,10 @@ impl Core {
         self.probe_id = None;
         self.log.line(&format!("worker quota exhausted ({kind}): hold until {} (resets_at={resets_at:?}), next probe {}", taipei_hm(until), taipei_hm(self.next_probe_at)));
         self.quota_ep.get_or_insert_with(Default::default).auth = auth;
-        self.probe_misses = 0; // 收到真的額度事件：試送沒回應的計數歸零
+        self.probe_misses = 0;
         let newly = self.quota_hold_forwarding();
         self.persist();
+        self.hold_first_lines(Some(now));
         for m in newly {
             self.quota_notify_sender(&m).await;
         }
