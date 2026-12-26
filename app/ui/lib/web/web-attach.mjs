@@ -6,11 +6,22 @@ export const VIEWABLE_TYPES = Object.freeze(['image/webp', 'text/markdown'])
 const TEXT_TYPES = ['text/plain', 'text/markdown', 'application/json', 'text/csv']
 const startsWith = (bytes, ...codes) => codes.every((c, i) => bytes[i] === c)
 export const isWebp = b => b.length >= 12 && startsWith(b, 0x52, 0x49, 0x46, 0x46) && startsWith(b.subarray(8), 0x57, 0x45, 0x42, 0x50)
+const isUtf16 = b => startsWith(b, 0xff, 0xfe) || startsWith(b, 0xfe, 0xff)
+const textOk = b => {
+  const head = b.subarray(0, 8192)
+  if (!isUtf16(b)) return !head.includes(0)
+  return b.length % 2 === 0 && !head.some((v, i) => i % 2 === 0 && v === 0 && head[i + 1] === 0)
+}
 export const contentOk = (mime, b) => {
   if (mime === 'image/webp') return isWebp(b)
   if (mime === 'application/pdf') return startsWith(b, 0x25, 0x50, 0x44, 0x46, 0x2d)
-  if (TEXT_TYPES.includes(mime)) return !b.subarray(0, 8192).includes(0)
+  if (TEXT_TYPES.includes(mime)) return textOk(b)
   return b.length >= 4 && b[0] === 0x50 && b[1] === 0x4b && (b[2] === 3 || b[2] === 5)
+}
+export const mismatchText = (mime, b) => {
+  if (startsWith(b, 0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1) && mime.includes('.openxmlformats-')) return '這個檔案有加密碼，或其實是舊版的 Word、Excel，傳不了。請拿掉密碼另存一份，或先壓縮成 zip 再傳'
+  if ((startsWith(b, 0xff, 0xfe) || startsWith(b, 0xfe, 0xff)) && TEXT_TYPES.includes(mime)) return '這個檔案存成 Unicode（UTF-16），傳不了。請另存成 UTF-8，或先壓縮成 zip 再傳'
+  return '檔案內容跟副檔名對不上，已取消'
 }
 export const limitOf = mime => (mime === 'image/webp' ? PHOTO_MAX_BYTES : FILE_MAX_BYTES)
 
@@ -33,7 +44,7 @@ export function parsePhoto(payload) {
   const name = cleanPhotoName(payload.name, isFile ? 'file' : 'photo.webp')
   const mime = isFile ? fileMimeOf(name) : 'image/webp'
   if (!mime) throw bad('這種檔案不能傳（可傳：pdf、txt、md、json、csv、zip、docx、xlsx、pptx）')
-  if (!contentOk(mime, bytes)) throw bad(isFile ? '檔案內容跟副檔名對不上，已取消' : '照片內容不是 webp，請重新選圖')
+  if (!contentOk(mime, bytes)) throw bad(isFile ? mismatchText(mime, bytes) : '照片內容不是 webp，請重新選圖')
   if (isFile && [payload.thumb, payload.width, payload.height].some(v => v !== undefined && v !== null)) throw bad('檔案不帶縮圖與尺寸')
   return { kind: isFile ? 'file' : 'image', mime, name, bytes, width: payload.width, height: payload.height, thumb: payload.thumb }
 }
@@ -72,7 +83,7 @@ const roomBody = (payload, text, id) => {
   return body
 }
 
-const MISSED_KEYS = ['unmatched', 'out_of_cards']
+const MISSED_KEYS = ['unmatched', 'over_limit', 'out_of_cards']
 const missedOf = sent => Object.fromEntries(MISSED_KEYS.filter(k => sent?.[k] !== undefined).map(k => [k, sent[k]]))
 
 const UPLOADED_MAX = 20
