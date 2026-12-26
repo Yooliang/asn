@@ -15,15 +15,15 @@ export const roomsUnsigned = r => r?.signed === false
 export const roomsLoginLost = r => r?.signed === false && (r?.reason === 'login_expired' || r?.reason === 'not_signed_in')
 export const looksLikeLoginLost = e => isSignedOut(e) || /\b401\b|登入已過期|請重新登入/.test(msgOf(e))
 
-export function createReloginWatch({ status, hub = null, hasNode, reactive = x => x, onSignedIn = () => {} }) {
+export function createReloginWatch({ status, hub = null, hasNode, reactive = x => x, onSignedIn = () => {}, onOut = null }) {
   const st = reactive({ show: false, notSaved: false, notSavedShow: false, signedIn: false })
   let unsub = null
   let dismissed = false
   let notSavedDismissed = false
   let reloginApplies = false
   let wasSignedIn = null
-  // 「登入有問題」：後台回報登入失效、事件、401 時成立。登入檔還在（signed_in 仍是 true）時也要維持，
-  // 例行檢查不能把提示收起來；只有真的成功換到憑證（群組列表回 signed:true）或重新登入才解除（#1764 B 審查）
+  let outReads = 0
+  let left = false
   let troubled = false
   async function refresh({ force = false } = {}) {
     try {
@@ -37,6 +37,8 @@ export function createReloginWatch({ status, hub = null, hasNode, reactive = x =
       if (s?.signed_in === true || s?.signed_in === false) { wasSignedIn = nowIn; st.signedIn = nowIn }
       const known = s?.signed_in === true ? true : s?.signed_in === false ? false : null
       const ownNode = hasNode() === true
+      outReads = known === false && ownNode ? outReads + 1 : 0
+      if (onOut && !left && outReads && (force || outReads > 1)) { left = true; onOut() }
       reloginApplies = showReloginBar(ownNode, troubled ? false : known, false)
       st.show = showReloginBar(ownNode, troubled ? false : known, dismissed)
       syncNotSaved()
