@@ -15,10 +15,16 @@ export const TENANT_INACTIVE_CODE = 'tenant_inactive'
 export const SUSPENDED_CODE = 'auth:tenant_inactive'
 export const SUSPENDED_TEXT = '這個帳號目前停用中'
 export const REQUEST_TIMEOUT_MS = 30_000
+export const RESEND_WAITS_MS = Object.freeze([200, 500, 1000])
 
 export const signedOutError = () => Object.assign(new Error(SIGNED_OUT_TEXT), { code: SIGNED_OUT_CODE })
 
 const offline = () => new Error(`${CONNECT_FAILED}：${OFFLINE_TEXT}`)
+const lost = () => Object.assign(offline(), { lost: true })
+const sameLetter = (action, options) => action === 'send' && typeof options?.body?.client_id === 'string'
+const mayHaveArrived = e => e?.lost === true || (e?.status >= 502 && e?.status <= 504)
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
+
 const queryOf = query => Object.fromEntries(Object.entries(query ?? {}).filter(([, v]) => v !== undefined && v !== null && v !== ''))
 
 const urlOf = (base, action, query) =>
@@ -37,7 +43,7 @@ const failure = (action, status, data, log) => {
   return Object.assign(new Error(`${action} HTTP ${status} ${code}`.trim()), { status, backendCode: code, data })
 }
 
-export function createBackend({ base, session, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn, timeoutMs = REQUEST_TIMEOUT_MS, prepare = null, onSignedOut = null, onPin = null, uplink = () => null }) {
+export function createBackend({ base, session, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn, timeoutMs = REQUEST_TIMEOUT_MS, prepare = null, onSignedOut = null, onPin = null, uplink = () => null, resendWaitsMs = RESEND_WAITS_MS }) {
   const askLink = createUplink({ find: () => uplink(), log })
   const enter = async action => {
     if (prepare) await prepare(action)
@@ -55,7 +61,7 @@ export function createBackend({ base, session, fetchFn = (...a) => globalThis.fe
     let res
     try { res = await fetchFn(urlOf(base, action, query), init) } catch (e) {
       log('[ASN]', `網頁後台 ${action} 連不上：${e?.name ?? 'Error'}`)
-      throw offline()
+      throw lost()
     }
     if (!res.ok) {
       let data = null
@@ -76,19 +82,34 @@ export function createBackend({ base, session, fetchFn = (...a) => globalThis.fe
       if (suspended(got.status, got.code) && onSignedOut) onSignedOut(got.code)
       throw failure(action, got.status, { error: got.code }, log)
     }
-    if (got.go === 'lost') throw offline()
+    if (got.go === 'lost') throw lost()
     return got.go === 'done' ? got : null
+  }
+  async function once(action, options) {
+    const linked = await viaLink(action, options)
+    if (linked) return linked.body
+    const res = await send(action, options)
+    let text
+    try { text = await res.text() } catch (e) {
+      log('[ASN]', `網頁後台 ${action} 的回應讀到一半斷了：${e?.name ?? 'Error'}`)
+      throw lost()
+    }
+    if (!text) return null
+    try { return JSON.parse(text) } catch (e) {
+      log('[ASN]', `網頁後台 ${action} 的回應不是 JSON：${String(e?.message ?? e)}`)
+      throw new Error(`${action} 的回應格式不對`)
+    }
   }
   return {
     async call(action, options) {
-      const linked = await viaLink(action, options)
-      if (linked) return linked.body
-      const res = await send(action, options)
-      const text = await res.text()
-      if (!text) return null
-      try { return JSON.parse(text) } catch (e) {
-        log('[ASN]', `網頁後台 ${action} 的回應不是 JSON：${String(e?.message ?? e)}`)
-        throw new Error(`${action} 的回應格式不對`)
+      const waits = sameLetter(action, options) ? resendWaitsMs : []
+      const until = Date.now() + timeoutMs
+      for (let i = 0; ; i++) {
+        try { return await once(action, options) } catch (e) {
+          if (i >= waits.length || !mayHaveArrived(e) || Date.now() >= until) throw e
+          log('[ASN]', `網頁後台 ${action} 沒有等到結果，用同一個編號再寄一次（第 ${i + 1} 次）`)
+          await pause(waits[i])
+        }
       }
     },
     async bytes(action, options) {
