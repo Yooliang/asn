@@ -246,8 +246,7 @@ test('接線：名單頁的 popstate、回名單與進對話都走 narrowBack（
   assert.match(src, /export const enterChatPane = \(\) => \{\s*if \(!narrowFourthSt\.viewing\) \{ narrowBack\.enter\(\); return \}/, '沒開內頁就是原本的 narrowBack.enter')
   assert.match(src, /narrowFourth\.leave\(\{ run: narrowBack\.enter, returning: true \}\)/, '開著內頁：先收起內頁再進對話，正在退記錄就等退完')
   assert.match(src, /const backToList = \(\) => narrowBack\.back\(\)/)
-  // 進對話的入口（開好友、群組、通知、終端、設定／指引、開窗中的暫時列）全走 enterChatPane
-  for (const f of ['chat-open.mjs', 'ads-terms.mjs']) assert.match(fs.readFileSync(new URL(`../../ui/pages/list/${f}`, import.meta.url), 'utf8'), /enterChatPane\(\)/, f)
+  for (const f of ['chat-open.mjs', 'ads-terms.mjs']) assert.match(fs.readFileSync(new URL(`../../ui/pages/list/${f}`, import.meta.url), 'utf8'), /enterChatPane\(\)/, `${f}：開好友、群組、通知、終端、設定、指引都走 enterChatPane`)
   // 電腦窄版只有一處讀瀏覽記錄：不另外有人在名單頁 pushState／history.back
   const direct = src.split('\n').filter(l => /history\.(pushState|back|go|replaceState)\(/.test(l.replace(/\/\/.*$/, '')))
   assert.deepEqual(direct, [], '名單頁的瀏覽記錄只由 lib/roster/narrow-back.mjs 與 narrow-fourth.mjs 動')
