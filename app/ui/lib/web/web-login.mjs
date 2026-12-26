@@ -2,7 +2,7 @@ import { LOGIN_CANNOT_STORE, startBrowserLogin, finishBrowserLogin } from '../ac
 import { createCredentialStore, renewCredential, CREDENTIAL_KEY, RENEW_MARGIN_MS } from '../account/browser-credential.mjs'
 import { CONNECT_FAILED, OFFLINE_TEXT } from '../notice/plain-errors.mjs'
 import { accountOfToken, emailOfToken } from './web-session.mjs'
-import { FORBIDDEN_CODE, SIGNED_OUT_CODE, WEB_FULL_CODE, signedOutError } from './web-backend.mjs'
+import { FORBIDDEN_CODE, SIGNED_OUT_CODE, SUSPENDED_CODE, SUSPENDED_TEXT, TENANT_INACTIVE_CODE, WEB_FULL_CODE, signedOutError } from './web-backend.mjs'
 import { PIN_TEXT, pinAnswer, pinState } from './web-pin.mjs'
 
 export const SIGNED_OUT_NOTICE = '已登出，請重新登入'
@@ -90,7 +90,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
       const got = await backend.call('web_lock', { body: {}, token })
       return { gate: pinState(got) }
     } catch (e) {
-      if (e?.code === FORBIDDEN_CODE || e?.backendCode === WEB_FULL_CODE) return { gate: null }
+      if (e?.code === FORBIDDEN_CODE || e?.code === SUSPENDED_CODE || e?.backendCode === WEB_FULL_CODE) return { gate: null }
       log('[ASN]', `網頁鎖住沒有告訴後台：${String(e?.message ?? e)}`)
       return undefined
     }
@@ -118,6 +118,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     if (!token) return out(SIGNED_OUT_NOTICE)
     try { await backend.call(action, { body: { pin: value, ...extra }, token }) } catch (e) {
       if (e?.code === SIGNED_OUT_CODE) return out(SIGNED_OUT_NOTICE)
+      if (e?.code === SUSPENDED_CODE) return out(SUSPENDED_TEXT)
       if (e?.backendCode === WEB_FULL_CODE) return out(WEB_FULL_NOTICE)
       const known = pinAnswer(e)
       if (known?.kind) remember('', FORGOT_KEY)
@@ -228,7 +229,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
       expire(LOCK_NOTICE)
       page.reload()
     },
-    expireFromBackend: code => { if (session.signedIn()) expire(code === WEB_FULL_CODE ? WEB_FULL_NOTICE : SIGNED_OUT_NOTICE) },
+    expireFromBackend: code => { if (session.signedIn()) expire(code === WEB_FULL_CODE ? WEB_FULL_NOTICE : code === TENANT_INACTIVE_CODE ? SUSPENDED_TEXT : SIGNED_OUT_NOTICE) },
     async prepare(action) {
       if (!session.signedIn()) return
       if (locking && action !== 'web_logout') throw signedOutError()
