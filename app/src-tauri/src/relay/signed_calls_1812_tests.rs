@@ -113,6 +113,7 @@ async fn 設網頁的pin_格式不對或沒登入不送出_有憑證帶簽章送
 fn 設網頁的pin_後台的錯誤換成看得懂的話() {
     assert_eq!(web_pin_error("device_web_pin_set HTTP 400 pin_weak"), "這組太好猜，換一組，不要六個一樣或照順序");
     assert_eq!(web_pin_error("device_web_pin_set HTTP 400 bad_request"), "PIN 沒有存成，請更新 ASN 後再試。");
+    assert_eq!(web_pin_error("device_web_pin_set HTTP 409 pin_free"), "用 LINE 登入的帳號不用設 PIN");
     assert_eq!(web_pin_error("device_web_pin_set HTTP 403 not_owner"), "這台設備不能管理這個帳號的網頁登入，請重新登入 ASN 再試。");
     assert_eq!(web_pin_error("device_web_pin_set HTTP 401 unauthorized"), "登入已過期，請重新登入 ASN。");
 }
