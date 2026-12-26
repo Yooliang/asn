@@ -468,6 +468,7 @@ export const makeAccountsApi = (call = invoke, { roster = 'acct_roster', remoteL
   grokList: () => call('grok_accounts_list'),
   codexCurrent: () => call('codex_account_current'),
   modReport: () => call('claude_mod_report'),
+  modInstall: () => call('claude_mod_check', { again: true }),
   loginFailed: () => call('claude_login_failed'),
   quotaState: () => call('claude_quota_state'),
   save: () => call('claude_account_save'),
@@ -498,6 +499,7 @@ export async function initFrame(hub = createWindowHub()) {
   hub.on('asn:ui-scale', pct => uiScaleListeners.forEach(fn => fn(pct)))
   try { await uiScaleApi.apply() } catch (e) { console.info('[ASN] 介面大小套不上', String(e?.message ?? e)) }
   installScaleKeys()
+  holdPageOnReloadKeys()
   await hub.ready()
 }
 const uiScaleListeners = new Set()
@@ -520,6 +522,11 @@ export function installScaleKeys(target = globalThis, step = uiScaleApi.step) {
     if (delta === null) return
     e.preventDefault()
     void Promise.resolve(step(delta)).catch(err => console.info('[ASN] 介面大小改不了', String(err?.message ?? err)))
+  }, true)
+}
+export function holdPageOnReloadKeys(target = globalThis) {
+  target.addEventListener?.('keydown', e => {
+    if (e.key === 'F5' || (e.ctrlKey && !e.altKey && e.key?.toLowerCase() === 'r')) e.preventDefault()
   }, true)
 }
 export const RESIZE_DIRS = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']

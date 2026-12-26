@@ -12,6 +12,7 @@ import { LoginPanel } from '../../ui/lib/account/login-panel.mjs'
 import { defaultExe, runShot, shotCaptureSupported } from '../smoke/shots/shot.mjs'
 import { assertShotNotBlank } from '../shot-png.mjs'
 import { demoUploadUrl } from '../png.mjs'
+import { fnCode } from '../helpers/rust-guard.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -122,7 +123,7 @@ test('守門：只有 --shot 才有假登入', () => {
 
 test('守門：登出只清登入權杖，不刪節點金鑰', () => {
   const acct = read('src-tauri/src/accounts/account.rs')
-  const fn = acct.slice(acct.indexOf('pub async fn auth_logout'), acct.indexOf('pub async fn auth_account_info'))
+  const fn = fnCode(acct, 'pub async fn auth_logout')
   assert.ok(fn.includes('auth.sign_out()'))
   assert.ok(!/remove_file|\.key|relay_home/.test(fn))
 })
