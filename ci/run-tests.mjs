@@ -4,16 +4,14 @@ import process from 'node:process'
 import { root } from '../build/lib/root.mjs'
 import { webkitEnv } from '../build/lib/webkit-env.mjs'
 import { testFilesUnder } from './fixed-sleeps.mjs'
-import { runSuite } from './run-tests-lib.mjs'
+import { parallelArgs, runSuite } from './run-tests-lib.mjs'
 
-// 排序仍照檔名（不含資料夾），和搬進子資料夾之前的執行順序一致
 const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 const PI_TEST = path.join('..', 'plugins', 'pi', 'test')
 const tests = [...testFilesUnder(path.join(root, 'test')).map(f => path.join('test', f)), ...testFilesUnder(path.join(root, PI_TEST)).map(f => path.join(PI_TEST, f))].sort((a, b) => byName(path.basename(a), path.basename(b)) || byName(a, b))
-// 單支逾時＋整套時限：測試失敗沒關假後台時不會一直掛著（曾掛十二小時）。不用 --test-force-exit：Windows 上會在結束時觸發 libuv 斷言崩潰（假紅）
-const nodeArgs = ['--test', '--test-timeout=120000']
+const nodeArgs = ['--test', '--test-timeout=120000', ...parallelArgs()]
 const files = tests
-const RUN_LIMIT_MS = 20 * 60 * 1000   // 整套最多 20 分鐘，超過就收掉並當失敗
+const RUN_LIMIT_MS = 20 * 60 * 1000
 const useXvfb = process.platform === 'linux' && !process.env.DISPLAY
 const env = { ...process.env }
 Object.assign(env, webkitEnv())

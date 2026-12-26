@@ -1,4 +1,4 @@
-import { REASON, CLOSED_REASONS, isNotPairedYetText } from './partner-ops.mjs'
+import { REASON, CLOSED_REASONS, isNotPairedYetText, opNeverWorks } from './partner-ops.mjs'
 import { modernPageNames } from './partner-launch-ui.mjs'
 import { manageItems } from './archive.mjs'
 import { ACP_ONLY_OPS, phoneOpApplies, phoneOpsRows } from '../mobile/mobile-ops.mjs'
@@ -13,6 +13,7 @@ const BRIEF = new Map([
   [CLOSED_REASONS.headlessNoConsent, '那台沒開遠端管理'],
   [CLOSED_REASONS.headlessNoCwd, '那台白名單是空的'],
   [CLOSED_REASONS.inboxMode, '那台是收件匣模式，不能管理'],
+  [CLOSED_REASONS.respondMode, '那台是自動回信模式，不能管理'],
   [REASON.deviceOffline, '電腦不在線，叫不醒'],
   [REASON.cloud, '雲端代理，沒有視窗可管'],
   [REASON.otherEngine, '這個引擎暫不開放管理'],
@@ -51,7 +52,7 @@ function moreRow(item, slots) {
 
 function deskRows(friend, ctx, surface) {
   const rows = manageItems(friend, ctx)
-    .filter(i => i.key !== 'model' && (!DESK_FITTED_OPS.includes(i.key) || phoneOpApplies(i.key, friend)))
+    .filter(i => i.key !== 'model' && !opNeverWorks(i.key, friend) && (!DESK_FITTED_OPS.includes(i.key) || phoneOpApplies(i.key, friend)))
     .map(i => ({ key: `p:${i.key}`, label: `${i.label}${NO_DOTS.includes(i.key) ? '' : '…'}`, ok: i.ok, reason: i.ok ? '' : briefWhy(i.reason) }))
   if (surface === 'context' && friend?.pending === true) rows.push({ key: `p:${DISMISS_PENDING_KEY}`, label: DISMISS_PENDING_LABEL, ok: true, reason: '' })
   return rows

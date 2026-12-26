@@ -25,11 +25,12 @@ const phoneKeys = narrowSettingKeys({ phone: true })
 export const UNDRIVEN = {
   '帳號頁的額度卡與重新登入流程：假後台沒有額度讀取器與多帳號卡的資料，頁面只畫得出「⋯」一顆按鈕': ['quota-refresh', 'quota-mm-add', 'quota-mm-remove', 'quota-copy', 'quota-close', 'quota-cancel', 'relogin-ask', 'relogin-yes', 'relogin-no', 'relogin-close', 'pi-login','pi-setup-ask', 'pi-setup-install', 'pi-setup-cancel', 'pi-setup-remove'],
   '設備頁的排序與移除：拖放（dragstart／dragover／drop）與鍵盤上下鍵不是單純的點選或輸入，要另寫手勢操作': ['device-move', 'device-reorder', 'device-show', 'device-remove', 'device-restore'],
-  '設備詳情更深一層的流程（改名輸入後確認、忘記、替換設備）：效果紀錄只追到第二層': ['device-rename', 'known-forget', 'known-restore', 'replace-pick', 'replace-do', 'replace-keep'],
+  '設備詳情更深一層的流程（改名輸入後確認、忘記、替換設備）：效果紀錄只追到第二層': ['device-rename', 'known-forget', 'known-restore', 'replace-pick', 'replace-do', 'replace-keep', 'replace-clear'],
   '工作管理員（設備詳情→工作管理員→工作列上的動作）：第三層以上': ['tm-close', 'tm-ask', 'tm-cancel', 'tm-confirm', 'tm-wake', 'tm-adopt', 'tm-view', 'tm-handover', 'tm-restart-ask', 'tm-restart-cancel', 'tm-restart-confirm'],
   '本機橋接與系統整合選項（開機啟動、守護、橋接、終端服務、接管、遠端輸入）：要這台機器的支援旗標為真才會顯示，假環境不給': ['autostart', 'guard', 'guard-resume', 'bridge-launch', 'bridge-auto-resume', 'bridge-compact', 'bridge-compact-n', 'bridge-compact-quota', 'bridge-term-server', 'bridge-term-fetch-retry', 'bridge-screen-watch', 'bridge-perm-phone', 'bridge-mobile-view', 'bridge-unaddressed', 'bridge-takeover', 'bridge-takeover-yes', 'bridge-takeover-no'],
   '安全性頁的資料夾清單與進階設定各家的安裝確認：要先有資料夾項目或偵測到可安裝的 AI 程式，假環境沒有': ['launch-cwd-remove', 'launch-cwd-suggest', 'launch-install-ask', 'launch-install-yes', 'launch-install-no'],
   '設備頁最上面的安裝並登入確認與進度：旗標關著、樞紐的安裝流程閒置時不畫，假環境走不到；畫面由 install-panel-3327.test.mjs 真掛載守': ['install-yes', 'install-no', 'install-close', 'install-cancel', 'install-terminal'],
+  '進階設定 Claude 頁的「裝回來」只在外掛被移除或沒裝成功時才畫，假環境沒有這個狀態；接線由 mod-reinstall-7931.test.mjs 守': ['mod-install'],
   '個人頁的大頭貼移除：要先有大頭貼才會出現': ['avatar-remove'],
   '提醒與聲音頁的推播開關只有手機外殼支援推播時才畫，效果紀錄的假手機外殼沒有這項支援；接線由 phone-push-3186.test.mjs 守': ['push'],
   '更新頁的「到 Play 商店更新」只在手機、Play 上有比手上新的版本時才畫，效果紀錄的假手機外殼沒有這項支援；接線由 list-play-update-4291.test.mjs 守': ['open-play'],

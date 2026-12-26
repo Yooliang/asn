@@ -39,6 +39,7 @@
  "app/ui/lib/partner/partner-ops-ui.mjs": 1,
  "app/ui/lib/settings/settings-panel.mjs": 1,
  "app/ui/lib/tasks/task-manager.mjs": 1,
+ "app/ui/lib/web/web-attach.mjs": 1,
  "app/ui/pages/list/list.html": 2,
  "app/ui/parts/account-card.mjs": 1,
  "app/ui/parts/known-peers.mjs": 1,
@@ -61,5 +62,6 @@
  "supabase/functions/_shared/secret_remote.ts": 1,
  "supabase/migrations/20261023010000_partner_archive.sql": 1,
  "supabase/migrations/20261130600000_partner_ops_partner_id.sql": 1,
- "supabase/migrations/20261216200000_bridge_notice_score.sql": 1
+ "supabase/migrations/20261216200000_bridge_notice_score.sql": 1,
+ "supabase/test": 1
 }

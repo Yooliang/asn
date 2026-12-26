@@ -10,6 +10,7 @@
 
 use crate::bridge::core::{BridgeLog, InboxSelf};
 use crate::bridge::roster::{self, Window};
+use crate::poll_pace::{Poll, PollWatch};
 use crate::relay::Relay;
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -19,6 +20,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::sync::Notify;
 
+pub(crate) mod host_state;
+
 pub const INBOX_FILE: &str = "inbox.jsonl";
 pub const DONE_FILE: &str = "done.jsonl";
 
@@ -27,12 +30,10 @@ pub fn inbox_dir(relay_home: &Path) -> PathBuf {
     relay_home.join("inbox")
 }
 
-// ---- 檔案 ---------------------------------------------------------------------------------------
 
-/// 讀 JSONL：壞行（寫到一半被砍斷的最後一行等）直接略過
 pub fn read_jsonl(path: &Path) -> Vec<Value> {
-    let Ok(text) = std::fs::read_to_string(path) else { return vec![] };
-    text.lines().filter_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).collect()
+    let Ok(raw) = std::fs::read(path) else { return vec![] };
+    String::from_utf8_lossy(&raw).lines().filter_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).collect()
 }
 
 pub fn open_append(path: &Path) -> std::io::Result<std::fs::File> {
@@ -136,21 +137,23 @@ pub fn record_of(m: &Value, received_at: &str) -> Value {
     r
 }
 
-// ---- 收信 ---------------------------------------------------------------------------------------
 
-/// 後台 API 的最小介面（正式用 [`Relay`]，測試可換假的）
 pub trait MailApi: Send + Sync + 'static {
     fn call(&self, action: &str, body: Option<Value>) -> impl Future<Output = Result<Value, String>> + Send;
+    fn polls(&self) -> PollWatch {
+        PollWatch::still()
+    }
 }
 
 impl MailApi for Relay {
     fn call(&self, action: &str, body: Option<Value>) -> impl Future<Output = Result<Value, String>> + Send {
         self.api(action, body)
     }
+    fn polls(&self) -> PollWatch {
+        self.link.polls.watch()
+    }
 }
 
-/// 拉一次：新信先寫檔（fsync）才算數，之後才 ack（每批最多 100 封）。回傳這次 ack 的封數。
-/// 寫失敗的那封不 ack（信留在收發室信箱）；ack 失敗回錯誤（信已在檔案裡，下一輪補 ack，不會重複寫）。
 pub async fn pull_once<A: MailApi>(api: &A, store: &mut InboxStore, now_iso: &(dyn Fn() -> String + Sync), log: &(dyn Fn(&str) + Sync)) -> Result<usize, String> {
     let v = api.call("inbox", None).await?;
     let mut ack_ids: Vec<String> = vec![];
@@ -294,15 +297,20 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
         i.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         i
     };
+    let mut host = host_state::HostState::begin(&cfg.dir);
     let (mut roster_t, mut tick) = (every(cfg.roster_ms), every(250));
     roster_t.tick().await;
     tick.tick().await;
     let (mut blocked, mut warned) = (0u64, false);
     let mut own = InboxSelf::new(&cfg.dir);
+    let mut cursors = crate::bridge::rooms::Cursors::load(&cfg.dir);
     let (mut step, mut retry_at): (usize, Option<u64>) = (0, None);
     macro_rules! pull {
         ($why:expr) => {{
-            match pull_once(&*api, &mut store, &iso, &lg).await {
+            let mail = pull_once(&*api, &mut store, &iso, &lg).await;
+            host.note(&cfg.dir, now_ms(), &mail);
+            let room = rooms::pull(&*api, &mut store, &mut cursors, now_ms(), &iso, &lg).await;
+            match mail.and(room) {
                 Ok(_) => {
                     step = 0;
                     retry_at = None;
@@ -319,13 +327,22 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
     roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await;
     pull!("startup");
     let poll_dur = std::time::Duration::from_millis(cfg.poll_ms.max(10));
-    let mut next_poll = tokio::time::Instant::now() + poll_dur;
+    let mut polls = api.polls();
+    let mut pulled = std::time::Instant::now();
+    let mut asked = pulled;
     loop {
+        let (slow, rooms_at) = (polls.is_slow(), asked.max(pulled) + poll_dur);
         tokio::select! {
-            _ = wake.notified() => { pull!("bell"); next_poll = tokio::time::Instant::now() + poll_dur; }
-            _ = tokio::time::sleep_until(next_poll) => { pull!("poll"); next_poll = tokio::time::Instant::now() + poll_dur; }
+            _ = wake.notified() => { pull!("bell"); pulled = std::time::Instant::now(); }
+            _ = polls.due(Poll::Mail, poll_dur, pulled) => { pull!("poll"); pulled = std::time::Instant::now(); }
+            _ = tokio::time::sleep_until(rooms_at.into()), if slow => {
+                if let Err(e) = rooms::pull(&*api, &mut store, &mut cursors, now_ms(), &iso, &lg).await {
+                    lg(&format!("room pull failed: {e}"));
+                }
+                asked = std::time::Instant::now();
+            }
             _ = roster_t.tick() => roster_once(&*api, &cfg, &mut blocked, &mut warned, &mut own, &lg).await,
-            _ = tick.tick() => { if retry_at.map(|t| now_ms() >= t).unwrap_or(false) { pull!("retry"); next_poll = tokio::time::Instant::now() + poll_dur; } }
+            _ = tick.tick() => { if retry_at.map(|t| now_ms() >= t).unwrap_or(false) { pull!("retry"); pulled = std::time::Instant::now(); } }
             _ = shutdown.notified() => break,
         }
     }
@@ -335,13 +352,14 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
 pub fn spawn_bell(relay: Arc<Relay>, url: String, wake: Arc<Notify>, log: Arc<BridgeLog>) -> crate::rt::JoinHandle<()> {
     crate::rt::spawn(async move {
         let topic = crate::bell::await_topic(|| relay.api("whoami", None), |e| log.line(&format!("whoami failed: {e}"))).await;
-        crate::bell::run(url, topic, move |ring| if crate::bell::wakes_mail(ring) { wake.notify_one() }).await;
+        crate::bell::run(url, topic, move |ring| if crate::bell::bridge_pull(ring) != crate::bell::BridgePull::None { wake.notify_one() }).await;
     })
 }
 
-// ---- 給 asn-cli inbox 用 ---------------------------------------------------------------------------
+pub fn own_partner(dir: &Path) -> Option<crate::partner::id::PartnerId> {
+    crate::partner::store::worker_partner(dir, crate::bridge::core::INBOX_WORKER_ID)
+}
 
-/// 已處理的信件 id
 pub fn done_ids(dir: &Path) -> HashSet<String> {
     read_jsonl(&dir.join(DONE_FILE)).iter().filter_map(|d| d.get("id").and_then(Value::as_str).map(String::from)).collect()
 }
@@ -369,8 +387,16 @@ pub fn mark_done(dir: &Path, want: &str, now_iso: &str) -> Result<Option<String>
     Ok(Some(id))
 }
 
+pub mod rooms;
+
 #[cfg(test)]
 mod tests;
 
 #[cfg(test)]
+mod rooms_tests;
+
+#[cfg(test)]
 mod partner_tests;
+
+#[cfg(test)]
+mod host_state_tests;

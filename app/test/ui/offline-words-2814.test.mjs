@@ -5,6 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CONNECT_FAILED, TIMED_OUT, isConnectFailed, isTimeout, isOffline } from '../../ui/lib/notice/plain-errors.mjs'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 
 const APP = fileURLToPath(new URL('../../', import.meta.url))
 const read = f => readFileSync(f, 'utf8').replaceAll('\r\n', '\n')
@@ -23,9 +24,10 @@ test('分流照舊', () => {
 })
 
 const walk = d => readdirSync(d, { withFileTypes: true }).flatMap(x => (x.isDirectory() ? (x.name === 'vendor' ? [] : walk(join(d, x.name))) : [join(d, x.name)]))
+const prodOf = f => (f.endsWith('.rs') ? rustProd(read(f)) : read(f))
 const offenders = (dir, ext, re, allow) => walk(join(APP, dir))
   .filter(f => ext.test(f) && !/tests?\.rs$|[\\/]tests[\\/]/.test(f))
-  .map(f => [relative(APP, f).replaceAll('\\', '/'), read(f).split('#[cfg(test)]\nmod ')[0]])
+  .map(f => [relative(APP, f).replaceAll('\\', '/'), prodOf(f)])
   .filter(([f, t]) => !allow.includes(f) && t.split('\n').some(l => !l.trim().startsWith('//') && re.test(l)))
   .map(([f]) => f)
 const WORDS = '(連線失敗|逾時|讀回應中斷)'
