@@ -79,6 +79,7 @@ const lacks = (sent, id) => Array.isArray(sent?.attachments_missing) && sent.att
 const roomBody = (payload, text, id) => {
   const body = { room: payload.room, body: text, attachment_ids: [id], client_id: clientIdOf(payload.client_id) }
   if (typeof payload.from_agent === 'string' && payload.from_agent) body.from_agent = payload.from_agent
+  if (Number.isInteger(payload.reply_to) && payload.reply_to >= 1) body.reply_to = payload.reply_to
   return body
 }
 

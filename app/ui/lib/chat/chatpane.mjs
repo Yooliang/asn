@@ -87,7 +87,7 @@ export const ChatPane = {
       wantInline, imgsOf, filesOf, picState, picSrc, picBox, picWhy, picActs, picNote, picBig, gridCellPx, attItems, fileItems, fileHint,
       actPhoto, openPhoto, stepViewer, swipeDown, swipeUp, swipeCancel, saveViewer, closeViewer, holdViewer, dropWhy, dropFiles,
       pendingHere, onPendAct, onPendNoPrev, onPendSize
-    } = usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen, msgsEl, composeEl, tell, untell, fid, termCompose, scrollDown, followTail })
+    } = usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen, replying, msgsEl, composeEl, tell, untell, fid, termCompose, scrollDown, followTail })
     const {
       insertEmo, micClick, canReply, startReply, actAt, tapMsg, cancelReply, msgQuote, jumpTo,
       onRefDown, onRefMove, onRefUp, onRefMenu, onRefKey, spkOff, spkVendorKey, speakerAv, msgKey, msgTier,

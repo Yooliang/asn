@@ -18,6 +18,8 @@ mod has_metadata_4399_tests;
 mod image_hint_tests;
 mod inbox_host_tests;
 mod inbox_tests;
+#[cfg(target_os = "linux")]
+mod linux_partner_tests;
 mod not_json_8148_tests;
 mod photo_tests;
 mod recv_tests;
@@ -26,6 +28,7 @@ mod room_tests;
 mod secret_tests;
 mod send_name_tests;
 mod send_quota_tests;
+mod send_room_tests;
 mod send_tests;
 mod send_text_tests;
 mod site_tests;
