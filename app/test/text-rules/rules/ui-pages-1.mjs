@@ -95,7 +95,7 @@ export default {
     { op: 'match', pat: /groupFlow\.openCreate\(\)/, why: '入口：手機群組分組永遠顯示並有建立／加入；電腦「對話」分頁的群組可點進對話；對話標頭有邀請', from: 'groups-template.test.mjs:74', lf: true },
     { op: 'match', pat: /groupFlow\.openJoin\(\)/, why: '入口：手機群組分組永遠顯示並有建立／加入；電腦「對話」分頁的群組可點進對話；對話標頭有邀請', from: 'groups-template.test.mjs:74', lf: true },
     { op: 'match', pat: /@group-menu="op => openGroupMenu\(t\.id, op\)"/, why: '入口：手機群組分組永遠顯示並有建立／加入；電腦「對話」分頁的群組可點進對話；對話標頭有邀請', from: 'groups-template.test.mjs:75', lf: true },
-    { op: 'match', pat: /<group-sheet :flow="groupFlow">/, why: '入口：手機群組分組永遠顯示並有建立／加入；電腦「對話」分頁的群組可點進對話；對話標頭有邀請', from: 'groups-template.test.mjs:75', lf: true },
+    { op: 'match', pat: /<group-sheet :flow="groupFlow" :roster="rosterGap" @roster-retry="rosterRetry">/, why: '入口：手機群組分組永遠顯示並有建立／加入；電腦「對話」分頁的群組可點進對話；對話標頭有邀請', from: 'groups-template.test.mjs:75', lf: true },
     { op: 'has', pat: '@click="openPanel(\'guide\', g.key)"', why: '守門：指引畫面一律用文字插值（沒有 v-html）；點一篇開聊天窗（整合＝右邊分頁、分離＝獨立視窗），不再彈對話框；沒有任何外部腳本', from: 'guides.test.mjs:70', msg: '點標題開指引聊天窗', lf: true },
     { op: 'has', pat: '<guide-doc v-if="k === \'guide\'" :guide="panelGuide">', why: '守門：指引畫面一律用文字插值（沒有 v-html）；點一篇開聊天窗（整合＝右邊分頁、分離＝獨立視窗），不再彈對話框；沒有任何外部腳本', from: 'guides.test.mjs:71', msg: '整合模式內容放在右邊的面板分頁', lf: true },
     { op: 'notMatch', pat: /b-psm">\{\{ g\.sub/, why: '守門：指引畫面一律用文字插值（沒有 v-html）；點一篇開聊天窗（整合＝右邊分頁、分離＝獨立視窗），不再彈對話框；沒有任何外部腳本', from: 'guides.test.mjs:73', msg: '列表只列標題', lf: true },

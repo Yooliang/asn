@@ -3,6 +3,7 @@ import { BELL_DOWN_ACTION, BELL_DOWN_TEXT, LINK_DOWN_TEXT, LINK_REPLACED_TEXT } 
 import { LOGIN_NOT_SAVED_ACTION, LOGIN_NOT_SAVED_TEXT, RELOGIN_BAR_ACTION } from '../account/login.mjs'
 import { SYS_ALERT_TEXT, SYS_ALERT_ACTION, SYS_ALERT_ACTION_BUSY } from './sys-alert-bar.mjs'
 import { PARTNER_SYNC_TEXT, PARTNER_SYNC_ACTION, PARTNER_SYNC_ACTION_BUSY, PARTNER_DIRECTORY_TEXT, PARTNER_DIRECTORY_ACTION } from '../partner/partner-sync-bar.mjs'
+import { SAVE_FAIL_ACTION, SAVE_FAIL_ACTION_BUSY } from '../settings/save-health.mjs'
 
 import { BAR_PRIORITY } from '../status/bar-status.mjs'
 import { SAVED_OK_TEXT } from '../photo/photo-inline.mjs'
@@ -11,7 +12,7 @@ import { REMOTE_MESSAGES } from './message-remote.mjs'
 import { COPIED_TEXT, COPY_FAILED_TEXT } from '../chat/copy-actions.mjs'
 import { SETTINGS_UNREAD_TEXT } from '../settings/settings-load.mjs'
 
-const P = Object.freeze({ ...BAR_PRIORITY, rosterFail: 60, askPending: 80, relogin: 75, notSaved: 65, partnerDirectory: 59, sysAlert: 58, partnerSync: 57, updateFailed: 55, updating: 41, updateAvailable: 40 })
+const P = Object.freeze({ ...BAR_PRIORITY, rosterFail: 60, saveFail: 63, askPending: 80, relogin: 75, notSaved: 65, partnerDirectory: 59, sysAlert: 58, partnerSync: 57, updateFailed: 55, updating: 41, updateAvailable: 40 })
 
 export const PLACES = Object.freeze(['A', 'B', 'C', 'D', 'E', 'F'])
 export const PLACE_NAME = Object.freeze({ A: '視窗頂端橫幅', B: '訊息串系統訊息', C: '對話底部狀態列', D: '通知分頁', E: '選項框', F: '右下角小視窗（電腦）／新訊息橫幅（手機）／瀏覽器通知（網頁）' })
@@ -285,6 +286,13 @@ export const MESSAGES = Object.freeze([
     when: '換到新憑證卻存不下來；「需要重新登入」成立時不顯示這則；按 × 只在這次啟動期間不再顯示',
   }),
   Object.freeze({
+    key: 'store_failed',
+    adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
+    level: 'warn', priority: P.saveFail, seconds: 0,
+    text: '{text}', slots: { text: '白話' }, action: SAVE_FAIL_ACTION, actionBusy: SAVE_FAIL_ACTION_BUSY,
+    when: '設定或對話存不進這台設備（硬碟滿了、資料夾不能寫），5 秒後再存一次還是不行；之後每 30 秒自己再存，存成就撤回',
+  }),
+  Object.freeze({
     key: 'web_bell_down',
     adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
     level: 'warn', priority: P.failure, seconds: 0,
@@ -423,6 +431,13 @@ export const MESSAGES = Object.freeze([
     level: 'plain', priority: P.other, seconds: 0,
     text: '{names} 不在這個群組，這則沒有點到他們。', slots: { names: '白話' },
     when: '在群組點名的好幾個人不在群組裡，只留在自己這台的畫面',
+  }),
+  Object.freeze({
+    key: 'room_mention_over',
+    adjustable: false, place: ['B'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 0,
+    text: '一則最多點名 8 位，{names} 沒有點到。請再傳一則點他們。', slots: { names: '白話' },
+    when: '在群組一則點名超過 8 位，只留在自己這台的畫面',
   }),
   Object.freeze({
     key: 'room_out_of_cards',

@@ -31,6 +31,7 @@
 .gs-members{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:var(--sp-1)}
 .gs-members li{display:flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-3);min-height:30px}
 .gs-members .gs-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gs-members li.gs-cardrow{padding-left:var(--sp-5)}
 .gs-empty{color:var(--muted);font-size:var(--fs-2)}
 .gs-badge{flex:none;font-size:var(--fs-1);padding:1px var(--sp-2);border-radius:9px;background:var(--panel-head);color:var(--title-fg)}
 .gs-av,.spk-av{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;font-size:var(--fs-2);font-weight:700;color:#fff;vertical-align:middle}
