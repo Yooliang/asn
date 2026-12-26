@@ -55,10 +55,13 @@ test('#4395 網頁啟動模組：只出現在輸出的 list.html，排在 Vue、
   const out = await dist()
   const html = textOf(out, LIST_PAGE)
   const at = s => html.indexOf(s)
-  assert.equal(html.split('web-boot.mjs').length, 2)
-  assert.ok(at('lib/web/web-boot.mjs') > 0 && at('lib/web/web-boot.mjs') < at('vue.global.prod.js'))
-  assert.ok(at('vue.global.prod.js') < at('lib/web/web-templates.js') && at('lib/web/web-templates.js') < at('src="list.js"'))
-  assert.equal(html.indexOf('<script'), at('<script type="module" src="../../lib/web/web-boot.mjs">'), '啟動模組要是頁面第一支腳本')
+  assert.equal(html.split('bundle/boot.js').length, 2)
+  assert.ok(at('lib/web/bundle/boot.js') > 0 && at('lib/web/bundle/boot.js') < at('vue.global.prod.js'))
+  assert.ok(at('vue.global.prod.js') < at('lib/web/web-templates.js') && at('lib/web/web-templates.js') < at('src="../../lib/web/bundle/list.js"'))
+  assert.equal(html.split('src="list.js"').length, 1, '#6033 根網址打開時同層相對路徑會指錯，網頁版改成從兩層上找')
+  assert.equal(html.replace(/<script src="\/shells\/web-boot-fail\.js"><\/script>\n/, '').indexOf('<script'), html.indexOf('<script'), '監看載入失敗的那支排最前面')
+  assert.equal(html.indexOf('<script type="module"'), at('<script type="module" src="../../lib/web/bundle/boot.js">'), '啟動模組要是頁面第一支模組')
+  assert.ok(at('lib/web/web-boot.mjs') < at('<script src="../../'), '除了監看載入失敗的那支，啟動模組排在其他腳本之前')
   assert.ok(!read('app/ui/pages/list/list.html').includes('web-boot'))
   const others = filesOf(out).filter(f => f !== LIST_PAGE && /\.(html|m?js)$/.test(f) && !f.startsWith('vendor/') && !f.startsWith('lib/web/')).filter(f => /web-boot/.test(textOf(out, f)))
   assert.deepEqual(others, [], '只有 list.html 載入啟動模組')
@@ -111,16 +114,18 @@ test('#4395 根畫面與清單腳本的接法：頁面找不到根、找不到 V
   assert.throws(() => splitRoot('<body></body>'), /找不到 #app/)
   assert.throws(() => splitRoot('<div id="app"><div>'), /結尾找不到/)
   assert.throws(() => prepareListPage(html.replace('vendor/vue.global.prod.js', 'vendor/other.js')), /Vue/)
+  assert.throws(() => prepareListPage(html.replace('src="list.js"', 'src="./list.js"')), /list\.js/, '#6033 載入 list.js 那行寫法變了要停下，不能靜默留著同層相對路徑')
+  assert.throws(() => prepareListPage(html.replace('<script type="module" src="list.js"></script>', '<script type="module" src="list.js"></script>\n<script type="module" src="list.js"></script>')), /list\.js/, '#6033 載入 list.js 不只一行也要停下')
   const page = prepareListPage(html)
   assert.equal(page.rootTemplate, inner)
   assert.throws(() => prepareListScript('const x = 1'), /根元件宣告/)
   assert.throws(() => prepareListScript('const app = createApp({\nconst app = createApp({'), /根元件宣告/)
 })
 
-test('#4395 網頁版安全政策：script-src 只有自己、沒有 unsafe-eval，connect-src 與 img-src 只認後台主機', () => {
+test('#4395 網頁版安全政策：script-src 只有自己加 wasm（轉照片用，#7128）、沒有 unsafe-eval，connect-src 與 img-src 只認後台主機', () => {
   const p = policy()
   const host = new URL(RELAY_URL).host
-  assert.deepEqual(p['script-src'], ["'self'"])
+  assert.deepEqual(p['script-src'], ["'self'", "'wasm-unsafe-eval'"])
   assert.deepEqual(p['connect-src'], [`https://${host}`, `wss://${host}`])
   assert.deepEqual(p['img-src'], ["'self'", 'data:', 'blob:', `https://${host}`])
   assert.deepEqual(p['frame-ancestors'], ["'none'"])
@@ -130,12 +135,13 @@ test('#4395 網頁版安全政策：script-src 只有自己、沒有 unsafe-eval
   assert.deepEqual(p['media-src'], ["'self'", 'blob:'])
   assert.deepEqual(p['form-action'], ["'none'"])
   assert.deepEqual(p['style-src'], ["'self'", "'unsafe-inline'"])
-  assert.ok(!JSON.stringify(p).includes('unsafe-eval'))
+  assert.ok(!JSON.stringify(p).includes("'unsafe-eval'"))
   assert.ok(!Object.values(p).flat().includes('*') && !Object.values(p).flat().some(v => /^https?:$/.test(v)))
   const hosting = readHosting()
   assert.equal(hosting.site, 'asn-message')
   assert.equal(hosting.public, 'dist')
-  assert.deepEqual(hosting.redirects, [{ source: '/', destination: '/pages/list/list.html', type: 302 }])
+  assert.equal(hosting.redirects, undefined, '#6033 根網址不轉址，網址列留著根網址')
+  assert.deepEqual(hosting.rewrites, [{ source: '/', destination: '/pages/list/list.html' }])
   assert.equal(fs.readFileSync(new URL('../../../site_demo/firebase.json', import.meta.url), 'utf8').includes("'unsafe-eval'"), true, 'demo 站照舊（對照組）')
 })
 
@@ -176,19 +182,26 @@ test('#4395 瀏覽器檢查的判斷：安全政策違規、站外連線、沒�
   assert.match(judgeEvent('Runtime.consoleAPICalled', { type: 'error', args: [{ value: '壞了' }] }, base), /主控台錯誤/)
 })
 
-test('#4395 本機伺服器：帶站台設定的標頭、根網址轉到 list 頁（轉址，相對路徑才對）', async () => {
+test('#6033 本機伺服器：帶站台設定的標頭、根網址直接給清單頁（不轉址），舊的長網址照樣開', async () => {
   const out = await dist()
   const server = makeWebappServer(out)
   await new Promise(r => server.listen(0, '127.0.0.1', r))
   try {
     const base = `http://127.0.0.1:${server.address().port}`
-    const root = await fetch(`${base}/`, { redirect: 'manual' })
-    assert.equal(root.status, 302)
-    assert.equal(root.headers.get('location'), '/pages/list/list.html')
+    const csp = hostingHeaders(readHosting()).find(h => h.key === 'Content-Security-Policy').value
+    const root = await fetch(`${base}/?chat=g0123456789ab`, { redirect: 'manual' })
+    assert.equal(root.status, 200)
+    assert.equal(root.headers.get('location'), null)
+    assert.equal(root.headers.get('content-security-policy'), csp)
+    assert.equal(await root.text(), textOf(out, LIST_PAGE))
     const page = await fetch(`${base}/pages/list/list.html`)
     assert.equal(page.status, 200)
-    assert.equal(page.headers.get('content-security-policy'), hostingHeaders(readHosting()).find(h => h.key === 'Content-Security-Policy').value)
+    assert.equal(page.headers.get('content-security-policy'), csp)
     assert.equal((await fetch(`${base}/lib/web/web-templates.js`)).status, 200)
+    for (const src of [...textOf(out, LIST_PAGE).matchAll(/\b(?:src|href)="([^"]+)"/g)].map(m => m[1])) {
+      const [fromRoot, fromPage] = [new URL(src, `${base}/`).href, new URL(src, `${base}/pages/list/list.html`).href]
+      assert.equal(fromRoot, fromPage, `頁面上的「${src}」從根網址打開要指到同一個檔`)
+    }
   } finally {
     server.close()
   }

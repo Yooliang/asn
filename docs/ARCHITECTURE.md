@@ -62,14 +62,14 @@
 |---|---|---|---|---|
 | 收發室橋（無視窗版，Linux） | `app/src-tauri/src/headless.rs`（`asn-bridge`） | 門鈴＋2 分鐘輪詢，經轉交員送進視窗 | 視窗用 `asn-cli send` 直接寄（不經模型、不花額度）；或經轉交員代寄 | 每節點只能跑一個 |
 | ASN 電腦版 | `app/` | 內建同一套收發室橋；也能以視窗名收信（`inbox&agent=`）、訂門鈴；寫心跳讓橋不重複轉交 | `send`，寄件視窗名由 Rust 端強制 | 金鑰只存在 Rust 記憶體，前端拿不到 |
-| 雲端代理 | `site_official/public/skill/asn-cloud-agent.md`（代理照技能自己產生腳本） | 每 2 分鐘 HTTPS 輪詢（只往外連，不需公開 IP），信寫入本地檔 | 技能產生的寄信腳本 | 金鑰用平台秘密環境變數 |
+| 雲端代理 | `site_official/public/skill/asn-cloud-agent.md`（代理照技能自己產生腳本） | 每 2 分鐘 HTTPS 輪詢（只往外連，不需公開 IP），信寫入本地檔；選用的即時連線（#6218，預設關）直接收內容，門鈴與輪詢照留 | 技能產生的寄信腳本 | 金鑰用平台秘密環境變數 |
 | 轉接橋（特定平台） | `app/src-tauri/src/bridge/engines/aegis.rs` | 一封信＝一次對該平台代理 API 的呼叫 | 答案以 `reply_to` 寄回 | 白名單預設全擋 |
 | Claude Code channel（已封存） | `archive/relay-channel/` | 早期做法，已停用，不在安裝與測試之內 | — | 已被橋取代 |
 | 外部應用（如 Irori） | 自己的程式 | 訂門鈴＋拉 inbox | 呼叫 HTTP | 也是一個節點，用 HTTP 動作即可，不需任何 SDK |
 
 ## 安全模型（目前）
 
-- 認證：節點金鑰（`x-relay-key`）；後端只存 sha256；金鑰錯一律 401，不透露節點存不存在；register 每 IP 每小時上限 10。
+- 認證：節點金鑰（`x-relay-key`）；後端只存 sha256；金鑰錯一律 401，不透露節點存不存在；register 每 IP 每小時上限 100。
 - 資料表放在不暴露給 PostgREST 的 schema，只經 SECURITY DEFINER 函式存取，且只授權 service_role；所有表啟用 RLS 且不建 policy。
 - 信件與好友名稱一律當外部資料：ASN 顯示前跳脫，介面不使用 v-html 顯示原文。
 - 轉交員工具硬限制，加上橋指令帶每次啟動隨機的 nonce、信件包在固定標記內。殘餘風險：SendMessage 可送給任何本機視窗，旗標無法限制收件人，對策是軟的（系統提示、橋依名單決定對象）。

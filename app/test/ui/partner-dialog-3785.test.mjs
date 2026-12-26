@@ -44,6 +44,30 @@ test('#3785 選別台設備：資料夾只列那台回報的，不混這台的�
   dlg.partnerDlg.open = false
 })
 
+test('打開對話框就重問一次各台能不能開：沒有預先選好設備時，剛在那台開放的馬上選得到', async () => {
+  const real = globalThis.__TAURI__.core.invoke
+  let asked = 0
+  globalThis.__TAURI__.core.invoke = async (cmd, args) => {
+    if (cmd !== 'relay_launchers') return real(cmd, args)
+    asked++
+    return { launches: [], machines: [{ node: 'dgx', name: 'dgx', platform: 'linux', launcher: remote(['/home/u/proj']) }] }
+  }
+  try {
+    asnMap.value = { dgx: [{ status: 'online' }] }
+    remoteLaunchers.value = {}
+    dlg.openPartnerDlg()
+    assert.equal(dlg.partnerDlg.node, '')
+    assert.notEqual(dlg.launchDisableReasonFor('dgx'), '')
+    await new Promise(r => realSetTimeout(r, 20))
+    assert.equal(asked, 1)
+    assert.equal(dlg.launchDisableReasonFor('dgx'), '')
+    dlg.partnerDlg.open = false
+    dlg.openPartnerDlg('dgx')
+    await new Promise(r => realSetTimeout(r, 20))
+    assert.equal(asked, 2)
+  } finally { globalThis.__TAURI__.core.invoke = real; dlg.partnerDlg.open = false }
+})
+
 function mountPartnerDialog() {
   const tag = html.match(/<asn-dialog v-if="partnerDlg\.open"[^>]*>/)
   assert.ok(tag, '開新夥伴要用共用的對話框外殼')
@@ -59,6 +83,7 @@ function mountPartnerDialog() {
   return {
     esc: () => press(document.body, win.KeyboardEvent, 'keydown', { key: 'Escape' }),
     x: () => press(document.body.querySelector('.dlg-back .partner-dlg .dlg-x'), win.MouseEvent, 'click'),
+    outside: () => press(document.body.querySelector('.dlg-back'), win.MouseEvent, 'mousedown'),
     shown: () => !!document.body.querySelector('.dlg-back .partner-dlg'),
     done: () => { app.unmount(); box.remove() },
   }
@@ -86,6 +111,25 @@ test('#3785 開新夥伴對話框：有 ✕，Esc 與 ✕ 都能關；正在送�
   } finally {
     dlg.partnerDlg.busy = false
     dlg.partnerDlg.open = false
+    m.done()
+  }
+})
+
+test('#7659 第一句話打了字，按對話框外面不關；沒打字照舊關，✕ 照舊能關', async () => {
+  const m = mountPartnerDialog()
+  try {
+    Object.assign(dlg.partnerDlg, { busy: false, open: true, firstMessage: '幫我看這個專案' })
+    await Vue.nextTick()
+    await m.outside()
+    assert.deepEqual([dlg.partnerDlg.open, dlg.partnerDlg.firstMessage], [true, '幫我看這個專案'])
+    await m.x()
+    assert.equal(dlg.partnerDlg.open, false)
+    Object.assign(dlg.partnerDlg, { open: true, firstMessage: '' })
+    await Vue.nextTick()
+    await m.outside()
+    assert.equal(dlg.partnerDlg.open, false)
+  } finally {
+    Object.assign(dlg.partnerDlg, { open: false, firstMessage: '' })
     m.done()
   }
 })

@@ -84,6 +84,19 @@ pub fn device_replace_error(e: &str) -> String {
     }
 }
 
+pub fn web_pin_error(e: &str) -> String {
+    if e.contains("pin_weak") {
+        return "這組太好猜，換一組，不要六個一樣或照順序".into();
+    }
+    if e.contains("pin_free") {
+        return "用 LINE 登入的帳號不用設 PIN".into();
+    }
+    if e.contains("bad_request") || e.contains("HTTP 400") {
+        return "PIN 沒有存成，請更新 ASN 後再試。".into();
+    }
+    device_web_error(e)
+}
+
 pub fn device_web_error(e: &str) -> String {
     let has = |c: &str| e.contains(c);
     if has("HTTP 401") || has("unauthorized") {
@@ -105,6 +118,8 @@ pub fn device_web_error(e: &str) -> String {
 
 pub const BAD_REQUEST_TEXT: &str = "這個操作這次沒辦法送出，請把 ASN 更新到最新版再試。";
 
+pub const TENANT_INACTIVE_TEXT: &str = "這個帳號目前停用中";
+
 pub const SIGN_HEADER: &str = "x-asn-user";
 
 pub const MAX_BODY: usize = 20000;
@@ -117,10 +132,9 @@ pub(crate) fn new_client_id() -> String {
     crate::rand_id::uuid_v4()
 }
 
-/// 寄信（動作 send）的內文補上 client_id（沒帶才補；呼叫端自己帶了就沿用）。回（內文, 這次是不是帶 client_id 的寄信）。
-/// 其他動作原樣不動
-pub(crate) fn with_client_id(name: &str, body: Option<Value>) -> (Option<Value>, bool) {
-    if name != "send" {
+pub(crate) fn with_client_id(action: &str, body: Option<Value>, rooms: bool) -> (Option<Value>, bool) {
+    let named = body.as_ref().is_some_and(|b| b["client_id"].is_string());
+    if action != "send" && !(action == "room_post" && (rooms || named)) {
         return (body, false);
     }
     match body {
@@ -256,11 +270,18 @@ pub(crate) fn server_error_line(name: &str, status: u16, attempt: usize, body: &
     format!("[ASN] relay {name} HTTP {status}（第 {attempt} 次）回應內容：{}", body_excerpt(body))
 }
 
+const CONNECT_PHASE: &str = "連線階段";
+
+pub(crate) fn never_sent(err: &str) -> bool {
+    let Some((action, why)) = err.split_once(&crate::err_code::connect_failed("", "")) else { return false };
+    !action.contains(char::is_whitespace) && why.split_once('（').is_some_and(|(_, kind)| kind.starts_with(CONNECT_PHASE))
+}
+
 pub(crate) fn net_err(e: reqwest::Error) -> String {
     let kind = if e.is_timeout() {
         crate::err_code::TIMED_OUT
     } else if e.is_connect() {
-        "連線階段"
+        CONNECT_PHASE
     } else if e.is_body() || e.is_decode() {
         "讀回應"
     } else if e.is_request() {

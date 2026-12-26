@@ -1,10 +1,13 @@
+import { parseUrl } from '../core/parse-url.mjs'
 import { getLocal, setLocal } from '../settings/local-prefs.mjs'
 import { WEB_BACKEND_COMMANDS, WEB_LOCAL_COMMANDS, WEB_SUPPORTED_COMMANDS } from './web-commands.mjs'
 import { webUnsupported, webUnsupportedError } from './web-errors.mjs'
+import { isNewer } from '../update/update.mjs'
 import { groupRequest } from './web-requests.mjs'
 import { bytesBase64, downloadAttachment, fetchAttachment, sendAttachment, triggerDownload } from './web-attach.mjs'
 import { sendBody } from './web-requests.mjs'
-import { WEB_WINDOW_NAME } from './web-presence.mjs'
+import { speakBytes } from './web-speak.mjs'
+import { WEB_MAIL_AGENT, WEB_WINDOW_NAME } from './web-presence.mjs'
 import { normalizeCfg } from '../voice/voice-prefs.mjs'
 
 export const WEB_STORE_KEY = 'asnWebStore'
@@ -13,17 +16,17 @@ const VOICE_BAD = '念出設定的格式不對，沒有存'
 
 
 export const LINK_MAX_LENGTH = 2000
-const LINK_REFUSED = '這個網址不能開'
-const POPUP_BLOCKED = '瀏覽器擋下了新分頁，請允許這個網站開啟新視窗後再試一次'
+export const LINK_REFUSED = '這個網址不能開'
+export const POPUP_BLOCKED = '瀏覽器擋下了新分頁，請允許這個網站開啟新視窗後再試一次'
 
 export const linkAllowed = url => {
   if (typeof url !== 'string' || !url || url.length > LINK_MAX_LENGTH || /[\s\u0000-\u001f\u007f-\u009f]/u.test(url)) return false
-  if (!URL.canParse(url)) return false
-  const parsed = new URL(url)
+  const parsed = parseUrl(url)
+  if (!parsed) return false
   return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.hostname !== '' && parsed.username === '' && parsed.password === ''
 }
 
-const openInNewTab = url => {
+export const openInNewTab = url => {
   const tab = globalThis.open?.(url, '_blank')
   if (tab) tab.opener = null
   return tab
@@ -31,14 +34,6 @@ const openInNewTab = url => {
 
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k)
 const setOwn = (o, k, v) => { Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true }) }
-
-const TTS_TEXT_MAX = 1000
-const ttsBody = ({ text, voice }) => {
-  const clean = String(text ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, ' ').trim()
-  if (!clean) throw new Error('沒有可以念的文字')
-  if ([...clean].length > TTS_TEXT_MAX) throw new Error(`一次最多念 ${TTS_TEXT_MAX} 字`)
-  return { text: clean, ...(typeof voice === 'string' && voice ? { voice } : {}) }
-}
 
 const plain = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {})
 const parseObject = (text, what) => {
@@ -61,7 +56,7 @@ export const webStartupInfo = ({ signedIn, version }) => ({
   node: '',
   window_name: WEB_WINDOW_NAME,
   window_name_custom: false,
-  old_names: [],
+  old_names: [WEB_MAIL_AGENT],
   error: null,
   needs_login: !signedIn,
   can_skip_login: false,
@@ -72,7 +67,7 @@ export const webStartupInfo = ({ signedIn, version }) => ({
   version,
 })
 
-export function createWebHost({ storage = undefined, openTab = openInNewTab, backend = null, base = '', fetchFn = undefined, releases = null, auth = null, version = '', download = triggerDownload } = {}) {
+export function createWebHost({ storage = undefined, openTab = openInNewTab, backend = null, base = '', fetchFn = undefined, releases = null, auth = null, version = '', latest = async () => version, reload = () => {}, download = triggerDownload, tabs = null } = {}) {
   const listeners = new Map()
   const on = (evt, fn) => {
     if (!listeners.has(evt)) listeners.set(evt, new Set())
@@ -88,8 +83,11 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
     store_load: ({ name }) => { const all = readStore(storage); return hasOwn(all, name) ? all[name] : null },
     store_save: ({ name, text }) => { writeStore(storage, { ...readStore(storage), [name]: String(text) }) },
     startup_info: async () => { if (auth) await auth.boot(); return webStartupInfo({ signedIn: auth ? auth.status().signed_in : false, version }) },
-    auth_status: async () => { if (auth) await auth.boot(); const st = auth ? auth.status() : { signed_in: false, reason: '', failure: '' }; return { signed_in: st.signed_in, email: st.email || null, login_not_saved: false, notice: st.reason, failure: st.failure } },
+    auth_status: async () => { if (auth) await auth.boot(); const st = auth ? auth.status() : { signed_in: false, reason: '', failure: '' }; return { signed_in: st.signed_in, email: st.email || null, login_not_saved: false, notice: st.reason, failure: st.failure, ...(st.pin ? { pin: st.pin } : {}) } },
     auth_login: ({ provider }) => { if (!auth) throw webUnsupported(); return auth.login(provider) },
+    web_pin_save: ({ pin }) => { if (!auth) throw webUnsupported(); return auth.setPin(pin) },
+    web_pin_open: ({ pin }) => { if (!auth) throw webUnsupported(); return auth.openPin(pin) },
+    web_pin_forgot: () => { if (!auth) throw webUnsupported(); return auth.forgotPin() },
     auth_logout: () => { if (!auth) throw webUnsupported(); return auth.logout() },
     voice_cfg_get: () => { const all = readStore(storage); return normalizeCfg(hasOwn(all, WEB_VOICE_STORE) ? all[WEB_VOICE_STORE] : null) },
     voice_cfg_set: ({ cfg }) => {
@@ -97,11 +95,15 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
       writeStore(storage, { ...readStore(storage), [WEB_VOICE_STORE]: normalizeCfg(cfg) })
     },
     update_feed: () => null,
+    update_check: async () => { const now = await latest(); return isNewer(now, version) ? { version: now, notes: '' } : null },
+    update_install: () => reload(),
     settings_patch: ({ name, patch }) => { const all = readStore(storage); writeStore(storage, { ...all, [name]: mergePatch(hasOwn(all, name) ? all[name] : undefined, patch) }) },
   }
   const toBackend = async (cmd, args) => {
     if (backend === null) throw webUnsupported()
     const spec = WEB_BACKEND_COMMANDS[cmd]
+    if (cmd === 'relay_inbox' && tabs) return tabs.inbox(() => backend.call(spec.action))
+    if (cmd === 'relay_ack' && tabs) return tabs.ack(args.ids, ids => backend.call(spec.action, { body: spec.body({ ids }) }))
     if (spec) {
       const body = spec.body ? spec.body(args) : undefined
       let out
@@ -118,7 +120,7 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
     if (cmd === 'relay_send_attachment') return sendAttachment(deps, args.payload, { sendBody })
     if (cmd === 'relay_attachment_fetch') return fetchAttachment(deps, args.id)
     if (cmd === 'relay_attachment_save') return downloadAttachment(deps, args.id, { download })
-    const { mime, data } = await backend.bytes('tts', { body: ttsBody({ voice: handlers.voice_cfg_get().tts_voice, ...args }) })
+    const { mime, data } = await speakBytes(backend, { voice: handlers.voice_cfg_get().tts_voice, ...args })
     return { mime: mime.startsWith('audio/') ? mime : 'audio/mpeg', audio: bytesBase64(data) }
   }
   if (auth) auth.onChange(() => { if (!auth.status().signed_in) void emit(WEB_SIGNED_OUT_EVENT, {}) })

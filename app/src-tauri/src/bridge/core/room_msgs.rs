@@ -1,8 +1,23 @@
-//! Core：群組訊息的拉取、扣住、補送與投遞。
+use super::dup::{RoomDup, ROOM_DUP_CLOSED, ROOM_DUP_GAVE_UP};
 use super::*;
 
+pub(crate) const ROOM_PAGE: usize = 100;
+pub(crate) const ROOM_PAGES: usize = 20;
+const NEW_ROOM_MS: u64 = 24 * 60 * 60 * 1000;
+
+pub(crate) fn first_cursor(room: &Value, mine: &Value, now: u64) -> u64 {
+    let read = json_u64(mine.get("read_seq"));
+    if read > 0 {
+        return read;
+    }
+    let born = room.get("created_at").and_then(Value::as_str).and_then(crate::quota_readers::parse_iso_flex).and_then(|t| u64::try_from(t).ok());
+    if born.is_some_and(|t| t + NEW_ROOM_MS > now) {
+        return 0;
+    }
+    json_u64(room.get("last_seq"))
+}
+
 impl Core {
-    // ---- 群組 ----
     pub(super) fn save_cursor(&mut self, key: &str, v: u64) {
         if let Err(e) = self.cursors.set(key, v) {
             if !self.cursor_warned {
@@ -12,11 +27,9 @@ impl Core {
         }
     }
 
-    /// 拉一次群組：room_list → 每個 mine 項目用本地游標 room_read(since) → 只處理後端標 for_me=true 的訊息 → 推進游標。
-    /// 游標不用 mark、不動後端已讀位置；轉交失敗（回 false）就停在那則前面，下次再來。
     pub async fn pull_rooms(&mut self, now: u64) {
         self.now = now;
-        let list = match self.relay.api("room_list", None).await {
+        let list = match self.relay.api("room_list&brief=1", None).await {
             Ok(v) => v.get("rooms").and_then(Value::as_array).cloned().unwrap_or_default(),
             Err(e) => {
                 self.log.line(&format!("room_list failed: {e}"));
@@ -32,48 +45,56 @@ impl Core {
                 let mut cur = match self.cursors.get(&ck) {
                     Some(c) => c,
                     None => {
-                        // 第一次看到：從已讀位置起算（沒有就從最新起算，不補播舊訊息）
-                        let c = Some(json_u64(mine.get("read_seq"))).filter(|n| *n > 0).or(Some(last_seq).filter(|n| *n > 0)).unwrap_or(0);
+                        let c = first_cursor(&room, &mine, now);
                         self.save_cursor(&ck, c);
                         c
                     }
                 };
-                if last_seq <= cur {
-                    continue;
-                }
                 let window = rooms::member_window(&member);
                 let as_agent = if window.is_empty() { String::new() } else { format!("&as_agent={}", crate::relay::encode_component(&window)) };
-                let res = match self.relay.api(&format!("room_read&room={}{as_agent}&since={cur}&limit=100", crate::relay::encode_component(&room_id)), None).await {
-                    Ok(r) => r,
-                    Err(e) => {
-                        self.log.line(&format!("room_read failed room={room_id} member={member}: {e}"));
-                        continue;
-                    }
-                };
-                let mut msgs: Vec<Value> = res.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
-                msgs.sort_by_key(|m| json_u64(m.get("seq")));
-                let mut done = true;
-                for msg in msgs {
-                    let seq = json_u64(msg.get("seq"));
-                    if seq <= cur {
-                        continue;
-                    }
-                    // 重開後游標退回過：退回範圍裡不是「要補的」那幾則，重開前就處理過了，不再轉交（否則群組會收到第二次回覆）
-                    let skip = self.room_redo.get(&ck).is_some_and(|(hi, ids)| seq <= *hi && !ids.contains(&rooms::room_uuid(&room_id, seq, &member)));
-                    if msg.get("for_me").and_then(Value::as_bool) == Some(true) && !skip && !self.handle_room_msg(&room, &member, &msg).await {
-                        done = false;
+                for _ in 0..ROOM_PAGES {
+                    if last_seq <= cur {
                         break;
                     }
-                    cur = seq;
-                    self.save_cursor(&ck, cur);
-                }
-                if self.room_redo.get(&ck).is_some_and(|(hi, _)| cur >= *hi) {
-                    self.room_redo.remove(&ck);
-                    self.save_room_redo();
-                }
-                let tail = json_u64(res.get("last_seq"));
-                if done && tail > cur {
-                    self.save_cursor(&ck, tail);
+                    let res = match self.relay.api(&format!("room_read&room={}{as_agent}&since={cur}&limit={ROOM_PAGE}&brief=1", crate::relay::encode_component(&room_id)), None).await {
+                        Ok(r) => r,
+                        Err(e) => {
+                            self.log.line(&format!("room_read failed room={room_id} member={member}: {e}"));
+                            break;
+                        }
+                    };
+                    let mut msgs: Vec<Value> = res.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
+                    msgs.sort_by_key(|m| json_u64(m.get("seq")));
+                    let mut done = true;
+                    for msg in &msgs {
+                        let seq = json_u64(msg.get("seq"));
+                        if seq <= cur {
+                            continue;
+                        }
+                        let skip = self.room_redo.get(&ck).is_some_and(|(hi, ids)| seq <= *hi && !ids.contains(&rooms::room_uuid(&room_id, seq, &member)));
+                        if msg.get("for_me").and_then(Value::as_bool) == Some(true) && !skip && !self.handle_room_msg(&room, &member, msg).await {
+                            self.room_dup_queue(&room_id, &member, seq, &msgs);
+                            done = false;
+                            break;
+                        }
+                        self.room_dup_passed(&room_id, seq, &member);
+                        cur = seq;
+                        self.save_cursor(&ck, cur);
+                    }
+                    if self.room_redo.get(&ck).is_some_and(|(hi, _)| cur >= *hi) {
+                        self.room_redo.remove(&ck);
+                        self.save_room_redo();
+                    }
+                    if !done {
+                        break;
+                    }
+                    if msgs.len() < ROOM_PAGE {
+                        let tail = json_u64(res.get("last_seq"));
+                        if tail > cur {
+                            self.save_cursor(&ck, tail);
+                        }
+                        break;
+                    }
                 }
             }
         }
@@ -104,11 +125,13 @@ impl Core {
                 return self.hold_room_msg(room, member, msg, w, delay);
             }
         }
-        // 收發室 worker 一輪只交一封：這一輪還沒結束就先留著（游標不前進，下一次拉信再來，順序不變）
         let w = self.member_target("room", member);
         let target = if w.is_empty() { self.unaddressed_window().unwrap_or_default() } else { w };
         let to = self.partner_at(&target);
         if !target.is_empty() && self.via_worker(to.as_ref()) && !self.is_respond(to.as_ref()) && self.fwd_busy(&format!("room #{}", json_u64(msg.get("seq")))) {
+            return false;
+        }
+        if self.respond_paused(to.as_ref()) {
             return false;
         }
         self.deliver_room_msg(room, member, msg, 0, &[]).await
@@ -136,6 +159,7 @@ impl Core {
 
     pub(super) fn drop_held(&mut self, h: &Held, why: &str) {
         self.log.line(&format!("room={} #{} member={}: held entry dropped ({why})", h.room_id, h.seq, h.member));
+        self.dup_held.remove(&rooms::room_uuid(&h.room_id, h.seq, &h.member));
         if let Err(e) = self.held.remove(&h.room_id, h.seq, &h.member) {
             self.log.line(&format!("rooms held save failed: {e}"));
         }
@@ -174,13 +198,13 @@ impl Core {
             expired.push(h.clone());
             return RelOutcome::Gone;
         }
-        if !self.roster_ok {
+        if !self.roster_ok || self.room_dup_waiting(&h.room_id, h.seq, &h.member) {
             return RelOutcome::Gone;
         }
         let window = rooms::member_window(&h.member);
         let as_agent = if window.is_empty() { String::new() } else { format!("&as_agent={}", crate::relay::encode_component(&window)) };
         let since = h.seq.saturating_sub(1);
-        let res = self.relay.api(&format!("room_read&room={}{as_agent}&since={since}&limit=100", crate::relay::encode_component(&h.room_id)), None).await;
+        let res = self.relay.api(&format!("room_read&room={}{as_agent}&since={since}&limit=100&brief=1", crate::relay::encode_component(&h.room_id)), None).await;
         let mut delivered = false;
         match res {
             Err(e) => self.log.line(&format!("held room_read failed room={} #{}: {e}", h.room_id, h.seq)),
@@ -199,6 +223,9 @@ impl Core {
                 delivered = self.deliver_room_msg(&room, &h.member, &orig, h.delay_ms.max(1), &extras).await;
                 self.late_from = None;
             }
+        }
+        if !delivered && self.room_dup_waiting(&h.room_id, h.seq, &h.member) {
+            return RelOutcome::Gone;
         }
         if delivered {
             if let Err(e) = self.held.remove(&h.room_id, h.seq, &h.member) {
@@ -221,9 +248,9 @@ impl Core {
         let room_name = rooms::group_label(room.get("name").and_then(Value::as_str).unwrap_or(""));
         let seq = json_u64(msg.get("seq"));
         let late = self.late_from.take();
-        // 成員代號（slug）也認：換成名單上的名字（Aegis；其他引擎原樣）
         let window = self.member_target(&format!("room:{seq}"), member);
         let mut note = String::new();
+        let mut closed_while_held = false;
         let target;
         let to;
         if window.is_empty() {
@@ -250,7 +277,10 @@ impl Core {
                     return false;
                 }
                 self.log.line(&format!("room={room_id} #{seq} window {window} not forwardable: skipped{}", self.unreachable_note(&offline)));
-                return true;
+                if self.dup_held.remove(&rooms::room_uuid(&room_id, seq, member)).is_none() {
+                    return true;
+                }
+                closed_while_held = true;
             }
             target = window.clone();
         }
@@ -259,10 +289,27 @@ impl Core {
             return true;
         }
         let mut p = Pending::new(&id, "", "", &target, self.now, false);
-        // RoomRef.window 之後拿去對後台讀群組（as_agent）：留後台成員字串裡的名字（和以前同一個值），不是名單上的名字
         let backend_window = self.canonical_target(&format!("room:{seq}"), &rooms::member_window(member));
-        p.room = Some(RoomRef { id: room_id.clone(), seq, window: backend_window, member: member.to_string() });
+        let room_ref = RoomRef { id: room_id.clone(), seq, window: backend_window, member: member.to_string() };
+        p.room = Some(room_ref.clone());
         p.target_id = to.clone();
+        let named = self.partners_at(None, &target);
+        let raw_body = msg.get("body").and_then(Value::as_str).unwrap_or("");
+        let gate = match to.as_ref() {
+            Some(at) => self.room_dup_gate(&room_ref, raw_body, at, &named).await,
+            None => RoomDup::Deliver,
+        };
+        let lost = match gate {
+            RoomDup::Hold => return false,
+            RoomDup::GiveUp => Some(ROOM_DUP_GAVE_UP),
+            RoomDup::Deliver => closed_while_held.then_some(ROOM_DUP_CLOSED),
+        };
+        if let Some(why) = lost {
+            self.pending.push(p);
+            self.note_if_notice(&id, raw_body, false);
+            self.on_fail(&id, why).await;
+            return true;
+        }
         self.room_trig.insert(id.clone().into(), RoomTrig { name: room_name.clone(), from: msg.get("from").and_then(Value::as_str).unwrap_or("").to_string() });
         self.pending.push(p);
         self.persist();
@@ -276,7 +323,7 @@ impl Core {
         let prev = self.room_context(&room_id, member, seq).await;
         let pre_engine = if self.is_respond(to.as_ref()) { "respond".to_string() } else { self.engine_of(to.as_ref()) };
         let body = rooms::room_body(msg, self.cfg.attach_cmd.as_deref());
-        let mut head = rooms::room_text_for_window(&room_name, &room_id, msg, self.cfg.attach_cmd.as_deref(), waited_ms, &pre_engine, self.window_has_plugin(to.as_ref()));
+        let mut head = rooms::room_text_for_window(&room_name, &room_id, msg, self.cfg.attach_cmd.as_deref(), self.cfg.room_cmd.as_deref(), waited_ms, &pre_engine, self.window_has_plugin(to.as_ref()));
         head.truncate(head.len() - body.len());
         let head = match late {
             Some(t) => Self::with_late_line(head, t, self.hold_auth),
@@ -293,7 +340,6 @@ impl Core {
             }
         );
         let text = self.with_path_line(format!("{head}{rest}"), to.as_ref());
-        let named = self.partners_at(None, &target);
         let sent = match to.as_ref() {
             Some(at) => self.deliver_known(&id, at, &named, false, &text),
             None => self.deliver(&id, &target, &text),
@@ -318,6 +364,7 @@ impl Core {
             Err(e) => {
                 self.remove(&id);
                 self.log.line(&format!("cannot hand room={room_id} #{seq}: {e} (cursor not advanced)"));
+                self.room_worker_down(to.as_ref(), &room_ref, &DisplayName::new(&target)).await;
                 false
             }
         }
@@ -329,7 +376,7 @@ impl Core {
         let window = rooms::member_window(member);
         let as_agent = if window.is_empty() { String::new() } else { format!("&as_agent={}", crate::relay::encode_component(&window)) };
         let since = seq.saturating_sub(1 + n);
-        match self.relay.api(&format!("room_read&room={}{as_agent}&since={since}&limit={n}", crate::relay::encode_component(room_id)), None).await {
+        match self.relay.api(&format!("room_read&room={}{as_agent}&since={since}&limit={n}&brief=1", crate::relay::encode_component(room_id)), None).await {
             Ok(res) => {
                 let mut v: Vec<Value> = res.get("messages").and_then(Value::as_array).cloned().unwrap_or_default().into_iter().filter(|m| json_u64(m.get("seq")) > since && json_u64(m.get("seq")) < seq).collect();
                 v.sort_by_key(|m| json_u64(m.get("seq")));
@@ -348,9 +395,12 @@ impl Core {
         self.post_room_why(r, body).await.is_ok()
     }
 
-    /// 同 post_room，失敗時回後台的錯誤字串（#1135：群組回信貼不進去要告訴人，需要原因）
     pub(super) async fn post_room_why(&self, r: &RoomRef, body: &str) -> Result<(), String> {
-        let mut b = json!({ "room": r.id, "body": body });
+        self.post_room_as(r, body, &crate::relay::new_client_id()).await
+    }
+
+    pub(super) async fn post_room_as(&self, r: &RoomRef, body: &str, client_id: &str) -> Result<(), String> {
+        let mut b = json!({ "room": r.id, "body": body, "client_id": client_id });
         if !r.window.is_empty() {
             b["from_agent"] = json!(r.window);
         }

@@ -38,8 +38,8 @@
 .asn-qd-account{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .asn-qd-remain{flex:none;font-weight:700;font-variant-numeric:tabular-nums}
 .asn-qd-list{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
-.asn-qd-partner{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-height:52px;padding:var(--sp-2) var(--sp-1);border:0;border-bottom:1px solid var(--line);background:none;color:var(--fg);font:inherit;text-align:left;cursor:pointer}
+.asn-qd-partner{display:flex;flex-direction:row;align-items:baseline;gap:var(--sp-1);flex-wrap:nowrap;white-space:nowrap;width:100%;min-height:52px;padding:var(--sp-2) var(--sp-1);border:0;border-bottom:1px solid var(--line);background:none;color:var(--fg);font:inherit;text-align:left;cursor:pointer}
 .asn-qd-partner:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.asn-qd-name{font-size:var(--fs-4);font-weight:600;overflow-wrap:anywhere}
-.asn-qd-device{font-size:var(--fs-2);color:var(--muted)}
+.asn-qd-name{font-size:var(--fs-4);font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.asn-qd-device{flex:0 1 auto;min-width:0;max-width:45%;overflow:hidden;text-overflow:ellipsis;font-size:var(--fs-2);color:var(--muted)}
 .asn-qd-empty{margin:0;padding:var(--sp-3) 0;color:var(--muted);font-size:var(--fs-3)}

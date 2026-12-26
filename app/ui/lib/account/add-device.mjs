@@ -69,6 +69,7 @@ export const ADD_TEXT = Object.freeze({
   joining: '加入中…',
   hostJoined: name => `已讓「${name}」加入。它幾秒內會自己啟動，之後開機也會自己跑。`,
   needLogin: '請先在「個人」登入，才能新增雲端代理與雲端設備。',
+  elsewhere: button => `網頁版還不能加入，請在手機或電腦的 ASN 加：打開「設定」→「設備」，按「${button}」。加好之後，這裡也看得到。`,
   droppedSecret: '離開了這一頁，連線密碼已丟棄。還沒設到代理平台的話，請撤銷後重新建立。',
   lostSecret: '建立時離開了這一頁，連線密碼沒有留下。請撤銷後重新建立。',
   revoke: '撤銷',
@@ -87,7 +88,7 @@ const blank = () => ({
 
 export const accountValue = a => (a ? `${a.vendor} ${a.account}` : '')
 
-export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o => o), now = () => Date.now(), copy = copyText, read = readClipboard, status = () => authApi.status(), openUrl = url => linkApi.openLink(url), timer = { set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id) } }) {
+export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o => o), now = () => Date.now(), copy = copyText, read = readClipboard, status = () => authApi.status(), openUrl = url => linkApi.openLink(url), cloudAdd = true, timer = { set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id) } }) {
   const s = reactive({ ...blank(), busy: false, signedIn: null, rows: [], revoked: [], listMsg: '', listKind: '' })
   const say = (text, kind = 'fail') => { s.listMsg = text; s.listKind = text ? kind : '' }
   let ask = 0
@@ -145,7 +146,7 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
     try {
       const st = await status()
       s.signedIn = st?.signed_in === true
-      s.rows = s.signedIn ? rowsFromList(await api.list(), now()) : []
+      s.rows = s.signedIn && cloudAdd ? rowsFromList(await api.list(), now()) : []
       if (loadMsg && s.listMsg === loadMsg) say('')
       loadMsg = ''
     } catch (e) { loadMsg = cloudErrorText(e); say(loadMsg, 'fail') }
@@ -157,8 +158,9 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
     say('')
     try {
       await api.rename(id, next)
-      await load()
-    } catch (e) { say(cloudErrorText(e), 'fail') }
+    } catch (e) { say(cloudErrorText(e), 'fail'); return false }
+    await load()
+    return true
   }
 
   async function download() {
@@ -315,6 +317,8 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
     } finally { s.busy = false }
   }
 
+  const elsewhere = () => (!cloudAdd && (s.page === 'agent' || s.page === 'host') ? ADD_TEXT.elsewhere(ADD_TEXT.buttons[s.page]) : '')
+
   const secretJoined = () => (s.secret && joined(s.rows, s.secret.id) ? s.rows.find(r => r.id === s.secret.id)?.name ?? '' : '')
 
   async function revoke(id) {
@@ -335,5 +339,5 @@ export function createAddDevice({ api, reactive = globalThis.Vue?.reactive ?? (o
     } finally { s.busy = false }
   }
 
-  return { state: s, start, close, leave, clearClipboard, onVisible, load, download, copyTalk, copyCommand, copyPassword, setWay, toCode, fromCode, input, back, paste, check, confirm, confirmLabel, description, bindNote, warning, makePassword, secretJoined, revoke, rename }
+  return { state: s, start, close, leave, clearClipboard, onVisible, load, download, copyTalk, copyCommand, copyPassword, setWay, toCode, fromCode, input, back, paste, check, confirm, confirmLabel, description, bindNote, warning, makePassword, elsewhere, secretJoined, revoke, rename }
 }

@@ -78,12 +78,19 @@ pub fn pid_alive(pid: u32) -> bool {
         !ok || code == STILL_ACTIVE
     }
 }
-#[cfg(not(windows))]
-pub fn pid_alive(pid: u32) -> bool {
-    Path::new(&format!("/proc/{pid}")).exists()
+pub fn running_in(stat: &str) -> bool {
+    let state = stat.rsplit_once(')').and_then(|x| x.1.split_whitespace().next()).unwrap_or("");
+    !state.is_empty() && !matches!(state, "Z" | "X")
 }
 
-/// 程序的建立時間（Unix 毫秒）；查不到（沒權限、程序已不在、非 Windows）回 None
+#[cfg(not(windows))]
+pub fn pid_alive(pid: u32) -> bool {
+    match fs::read_to_string(format!("/proc/{pid}/stat")) {
+        Ok(stat) => running_in(&stat),
+        Err(_) => Path::new(&format!("/proc/{pid}")).exists(),
+    }
+}
+
 #[cfg(windows)]
 pub fn process_started_ms(pid: u32) -> Option<u64> {
     use windows_sys::Win32::Foundation::{CloseHandle, FILETIME};
@@ -226,13 +233,19 @@ pub fn process_image(pid: u32) -> Option<String> {
     Some(fs::read_to_string(format!("/proc/{pid}/comm")).ok()?.trim().to_string())
 }
 
-/// 執行檔名（不分大小寫、不看路徑）是 asn 或 asn.exe
+fn image_file(path: &str) -> String {
+    path.rsplit(['\\', '/']).next().unwrap_or(path).to_ascii_lowercase()
+}
 pub fn image_is_asn(path: &str) -> bool {
-    let file = path.rsplit(['\\', '/']).next().unwrap_or(path).to_ascii_lowercase();
-    file == "asn" || file == "asn.exe"
+    matches!(image_file(path).as_str(), "asn" | "asn.exe")
+}
+pub fn image_is_bridge(path: &str) -> bool {
+    image_is_asn(path) || image_file(path) == "asn-bridge"
+}
+pub fn is_bridge_process(pid: u32) -> Option<bool> {
+    process_image(pid).map(|p| image_is_bridge(&p))
 }
 
-/// 心跳是否新鮮且 pid 還活著（同 selfRecvAlive）
 pub fn alive_fresh(h: &Heartbeat, now: u64, stale: u64, alive: impl Fn(u32) -> bool) -> bool {
     now.saturating_sub(h.t) <= stale && h.t.saturating_sub(now) < stale && alive(h.pid)
 }
@@ -302,9 +315,12 @@ mod tests {
         assert!(image_is_asn("/opt/asn/asn"));
         assert!(!image_is_asn(r"C:\Windows\System32\PING.EXE"));
         assert!(!image_is_asn("asn-cli.exe"));
+        assert!(!image_is_asn("asn-bridge"));
+        for (path, want) in [("/usr/bin/asn", true), ("asn-bridge", true), (r"C:\ASN\asn.exe", true), ("asn-cli", false), ("asn-bridge2", false), ("bash", false)] {
+            assert_eq!(image_is_bridge(path), want, "{path}");
+        }
     }
 
-    /// 工作機實際踩到的：舊 ASN 已結束，但它的 handle 還被握著 → 不能算活著
     #[test]
     fn 已結束的程序即使handle還被握著也不算活著() {
         #[cfg(windows)]

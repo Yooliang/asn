@@ -31,12 +31,14 @@ export const cfg = {
   node: env('RELAY_ID'),
   anonKey: env('RELAY_ANON_KEY'),
   names: (env('CLOUD_NAMES') || env('CLOUD_ROSTER_NAME') || 'Agent').split(',').map(s => s.trim()).filter(Boolean),
-  engine: env('CLOUD_ENGINE') || 'agent',
+  engine: env('CLOUD_ENGINE') || env('CLOUD_VENDOR') || 'agent',
   pollMs: Number(env('RECV_POLL_MS') || 120_000),
+  link: env('CLOUD_LINK') === '1',
   inbox: path.join(HOME, 'inbox.jsonl'),
   done: path.join(HOME, 'done.jsonl'),
   announced: path.join(HOME, 'announced.jsonl'),
   rooms: path.join(HOME, 'rooms.json'),
+  linkState: path.join(HOME, 'link.json'),
   log: path.join(HOME, 'recv.log'),
   recvPid: path.join(HOME, 'recv.pid'),
   halt: path.join(HOME, 'recv.halt'),
@@ -161,6 +163,8 @@ export function cleanAttachments(v) {
     bytes: pos(a.bytes), width: pos(a.width), height: pos(a.height), expired: a.expired === true,
   }))
 }
+
+export const idArg = id => (/^[\p{L}\p{N}:~._-]+$/u.test(id) ? id : `'${String(id).replace(/'/g, "'\\''")}'`)
 
 export const recordOf = m => ({
   id: m.id, trust: m.trust ?? null, from_node: m.from_node, from_agent: m.from_agent ?? null, to_agent: m.to_agent ?? null,
