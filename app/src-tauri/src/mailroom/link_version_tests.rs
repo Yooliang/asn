@@ -67,6 +67,27 @@ async fn _6219_版本不合_只記一行白話_隔很久才再試_門鈴照常_�
 }
 
 #[tokio::test]
+async fn _6219_版本對上之後又不合_原因再記一次_不會只看到恢復() {
+    let refuse = || vec![Do::Say(json!({"v": 1, "t": "fallback", "reason": "version", "why": "too_old"})), Do::Close(4426)];
+    let s = server(tokens(9), move |nth, heard| match heard {
+        Some(t) if t.contains("hello") && nth == 1 => refuse(),
+        Some(t) if t.contains("hello") => vec![Do::Say(json!({"v": 1, "t": "hello"}))],
+        _ if resumed(heard) && nth == 2 => refuse(),
+        _ => vec![],
+    })
+    .await;
+    let rig = rig(&s.base, on(), versioned());
+    let t0 = std::time::Instant::now();
+    while rig.logs.lock().unwrap().len() < 4 {
+        assert!(t0.elapsed() < Duration::from_secs(5), "{:?}", rig.logs.lock().unwrap());
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let bad = format!("{}，0 秒後再試", crate::link_core::version_note("too_old"));
+    let good = "版本對上了，恢復即時連線".to_string();
+    assert_eq!(*rig.logs.lock().unwrap(), vec![bad.clone(), good.clone(), bad, good]);
+}
+
+#[tokio::test]
 async fn _6219_只收到版本不合的關閉碼_也講白話_不說成後台沒開放() {
     let s = server(vec![token("tok-1")], |_, heard| if resumed(heard) { vec![Do::Close(4426)] } else { vec![] }).await;
     let rig = rig(&s.base, on(), Pace { core: LinkConfig { version_ms: 60_000, ..pace().core }, ..pace() });

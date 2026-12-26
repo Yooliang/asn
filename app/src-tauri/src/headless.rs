@@ -318,8 +318,8 @@ fn run(o: RunOpts) -> i32 {
             }
         };
         relay.set_bridge_running(true);
-        let link = track_url.as_ref().and_then(|_| crate::link_run::start(relay.clone(), &work_dir, |_| {}));
         let acct_log = Arc::new(crate::bridge::core::BridgeLog::new(Some(work_dir.join("bridge.log"))));
+        let link = track_url.as_ref().and_then(|_| crate::link_run::start_logged(relay.clone(), &work_dir, Default::default(), Arc::new({ let log = acct_log.clone(); move |l| log.line(l) })));
         let acct = crate::rt::spawn(crate::headless_acct::run(relay.clone(), acct_log, work_dir.clone()));
         let agent = crate::self_update::Agent::new(relay.clone(), install, work_dir.clone(), running.window_busy.clone());
         let restart = agent.restart.clone();
