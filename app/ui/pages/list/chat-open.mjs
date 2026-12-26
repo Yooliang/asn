@@ -59,7 +59,7 @@ import {
   nowPlaying, saveHealth, savedMe, showNowPlaying, skin, tabTitleBase, uiScale
 } from './startup-prefs.mjs'
 import {
-  avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, noticeD, openedRooms, pane, pendingRows,
+  avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, mineViewApi, noticeD, openedRooms, pane, pendingRows,
   pushLog, unsent, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere, narrowHangUpOnBack, narrowSheetNav, setChatBack,
   heldForKey, readNow
 } from './core-roster.mjs'
@@ -363,6 +363,7 @@ core.hub.on('asn:cmd', async c => {
   else if (c.op === 'op-going') { opShare.hear(c.going); sync() }
   else if (c.op === 'forget') { core.forgetFriend({ id: c.id }); unsent.clear(c.id) }
   else if (c.op === 'attach') { const sent = leftFiles.arrived(c.id, c.left); await sendAttachTo(c.id, c.photo, c.caption, r => { if (c.token) emit('asn:attach-done', { id: c.id, token: c.token, ...r }) }); void sent() }
+  else if (c.op === 'mine-view') emit('asn:mine-view', { node: c.node, ok: await mineViewApi.available(c.node).catch(e => { console.info('[ASN] 查不到能不能看那台的畫面', String(e?.message ?? e)); return null }) })
   else if (c.op === 'viewed-stop') { if (typeof c.id === 'string' && c.id) await stopBeingViewed(c.id) }
   else if (c.op === 'open-chat') { if (typeof c.id === 'string' && core.friends.has(c.id)) await openChat(c.id) }
   else if (c.op === 'older') { const r = await loadOlder(c.id, Number.isInteger(c.toSeq) ? { toSeq: c.toSeq } : c.trim === true ? { trim: true } : undefined); emit('asn:older', { id: c.id, toSeq: c.toSeq, ...r }) }

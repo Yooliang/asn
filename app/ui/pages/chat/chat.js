@@ -3,6 +3,7 @@ import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { guardBlankScreen } from '../../lib/core/blank-guard.mjs'
 import { guardImeKeys } from '../../lib/core/ime-keys.mjs'
 import { ChatPane } from '../../lib/chat/chatpane.mjs'
+import { splitPane } from '../../lib/chat/split-chat.mjs'
 import { avatarSrc, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
 import { currentAvatarStyle, loadAvatarStyle, syncAvatarStyle } from '../../lib/avatar/avatar-style.mjs'
 import { normalizeLook } from '../../lib/roster/merge.mjs'
@@ -37,6 +38,7 @@ installUiLog({ source: 'chat' })
 
 const { createApp, ref, computed, onMounted, reactive, watch } = Vue
 const { deskAsk: deskAskApi, chatBar: chatBarApi } = transportsFor(caps).desktopOnly ?? {}
+const { remoteView, remoteInput: remoteInputApi } = transportsFor(caps)
 await initFrame()
 const id = new URLSearchParams(location.search).get('id') ?? ''
 setForgetter(f => { void emit('asn:cmd', { op: 'forget', id: f.id }); return true })
@@ -136,6 +138,7 @@ const app = createApp({
       fileDrop: fileDrop.state,
       ...roomCardBridge({ hub: eventHub, id, emit, ref }),
       paneScreen,
+      ...splitPane({ id, remoteView, hub: eventHub, emit, snap: () => snap.value, bar: () => paneEl.value?.abEl, computed }), remoteInputApi,
       gone,
       pageNetwork,
       paneEl,

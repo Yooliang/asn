@@ -33,6 +33,7 @@ export const RUST_EVENTS = Object.freeze({
   'asn:avatars': { origin: 'js', scope: 'all', platform: 'desktop', shape: '節點→data URL 的物件', from: 'list', to: 'chat,panel' },
   'asn:avatar-style': { origin: 'js', scope: 'all', platform: 'desktop', shape: '頭像風格代號', from: 'list', to: 'chat,panel' },
   'asn:older': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ id, more, added, error?, toSeq? }', from: 'list', to: 'chat（一次性）' },
+  'asn:mine-view': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ node, ok }', from: 'list', to: 'chat（一次性）' },
   'asn:attach-done': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ id, token, ok?, error? }', from: 'list', to: 'chat（一次性）' },
   'asn:draft': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ key, text }（那個對話打到一半的字）', from: 'list', to: 'chat' },
   'asn:panel': { origin: 'js', scope: 'all', platform: 'desktop', shape: '{ kind, key }', from: 'list', to: 'panel' },
@@ -55,4 +56,4 @@ export const rustEventNames = () => Object.keys(RUST_EVENTS).filter(k => !isJsEv
 export const jsEventNames = () => Object.keys(RUST_EVENTS).filter(isJsEvent)
 export const shellEventNames = () => Object.keys(RUST_EVENTS).filter(isShellEvent)
 
-export const HUB_MIGRATED = Object.freeze(['agent-setup', 'agent-setup-remote', 'asn:frame', 'asn:ui-scale', 'asn:open', 'update-progress','asn:stt-progress', 'claude-mod-status', 'claude-account-auto', 'grok-account-auto', 'acct-incoming', 'auth-signed-out', 'attach-cache-cleared', 'asn:invite', 'asn:now-playing', 'term-being-viewed', 'relay-bell', 'relay-pace', 'relay-presence', 'link-replaced', 'window-spool', 'term-view-frame', 'term-view-closed', 'term-view-input-error', 'term-view-remote-frame', 'term-view-remote-end', 'asn:fpshow', 'asn:state', 'asn:log', 'asn:room', 'asn:avatars', 'asn:avatar-style','asn:older', 'asn:attach-done', 'asn:draft', 'asn:panel', 'asn:settings', 'asn:call', 'asn:cmd', 'asn:set', 'asn:web-signed-out'])
+export const HUB_MIGRATED = Object.freeze(['agent-setup', 'agent-setup-remote', 'asn:frame', 'asn:ui-scale', 'asn:open', 'update-progress','asn:stt-progress', 'claude-mod-status', 'claude-account-auto', 'grok-account-auto', 'acct-incoming', 'auth-signed-out', 'attach-cache-cleared', 'asn:invite', 'asn:now-playing', 'term-being-viewed', 'relay-bell', 'relay-pace', 'relay-presence', 'link-replaced', 'window-spool', 'term-view-frame', 'term-view-closed', 'term-view-input-error', 'term-view-remote-frame', 'term-view-remote-end', 'asn:fpshow', 'asn:state', 'asn:log', 'asn:room', 'asn:avatars', 'asn:avatar-style','asn:older', 'asn:attach-done', 'asn:draft', 'asn:mine-view', 'asn:panel', 'asn:settings', 'asn:call', 'asn:cmd', 'asn:set', 'asn:web-signed-out'])
