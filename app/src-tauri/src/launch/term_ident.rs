@@ -207,8 +207,6 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         g.sessions.iter().find(|s| session_key(s).as_ref() == Some(term)).map(|s| s.id.clone())
     }
 
-    /// 這個程序在共用終端服務裡哪個夥伴窗格（回終端面板編號）。沒開共用終端模式、認不出、
-    /// 認到的是自己視窗的列或不是夥伴視窗的列（`kind` 空）：None
     #[cfg_attr(not(windows), allow(dead_code))]
     pub(crate) fn mux_row_of_process(&self, os: &dyn Os, pid: u32) -> Option<String> {
         if !self.use_mux {

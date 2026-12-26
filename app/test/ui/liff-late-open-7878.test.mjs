@@ -53,7 +53,9 @@ test('#7878 在甲送出、換到乙才知道沒送到：提示留在甲，不�
   lose()
   assert.equal(await sent, false)
   assert.equal(app.state.bar, null)
-  assert.match(JSON.stringify(app.hub.view('r0')), /沒有送到/)
+  assert.doesNotMatch(JSON.stringify(app.roomView().log), /給甲的話/)
+  await app.go({ kind: 'room', id: 'r0' })
+  assert.match(JSON.stringify(app.roomView().log), /給甲的話/)
 })
 
 test('#7878 按了加入群組又返回：停在清單，加入後清單看得到那個群組', async () => {

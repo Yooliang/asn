@@ -663,7 +663,7 @@ use self::watch::{BACKGROUND_PARTNERS, collect_at_start};
 use self::watch::{live_with};
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
-use self::watch::{mod_state_of, write_screen_code};
+use self::watch::write_screen_code;
 #[allow(unused_imports)]
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
 use self::watch::BACKGROUND_PARTNER_POLL_SECS;
