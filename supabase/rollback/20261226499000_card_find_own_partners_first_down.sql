@@ -1,7 +1,5 @@
 begin;
 
-set local lock_timeout = '5s';
-
 create or replace function public.asn_relay_group_card_find(p_user uuid, p_node text, p_q text)
  RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path to ''
 AS $function$
@@ -19,7 +17,7 @@ begin
                                 || relay.ai_card_left(p.partner_id, p.node, h.user_id) order by p.current_name, p.partner_id)
                  from relay.partners p
                  join relay.tenants o on o.id = p.tenant_id and o.owner_user = p_user
-                 cross join lateral (select relay.card_grant_room(p_user, h.user_id, p.partner_id) room offset 0) g
+                 cross join lateral (select relay.card_grant_room(p_user, h.user_id, p.partner_id) room) g
                 where g.room is not null), '[]'::jsonb))
            order by h.name, h.user_id)
       from (
@@ -41,7 +39,5 @@ $function$;
 
 revoke all on function public.asn_relay_group_card_find(uuid, text, text) from public, anon, authenticated;
 grant execute on function public.asn_relay_group_card_find(uuid, text, text) to service_role;
-
-create index if not exists nodes_prev_key_hash_idx on relay.nodes (prev_key_hash) where prev_key_hash is not null;
 
 commit;

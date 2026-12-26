@@ -5,7 +5,7 @@ import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tool
 
 closeAtEnd()
 
-const F = '20261224487000_card_find_own_partners_first.sql'
+const F = '20261226499000_card_find_own_partners_first.sql'
 const mig = readMigration(F)
 const down = readMigration(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const PGlite = await fastPGlite()
@@ -59,22 +59,11 @@ test('#7447 補卡找人只查自己的夥伴：查幾次只看找到幾個人�
   assert.deepEqual(await find('小', 4), { people: [] })
 })
 
-test('#7447 每次請求認金鑰走索引：現在的金鑰與剛換掉的那把都有', { skip }, async () => {
-  await db.exec(mig)
-  await db.exec('begin; set local enable_seqscan = off')
-  try {
-    const plan = (await db.query("explain select 1 from relay.nodes n where n.key_hash = 'k1' or (n.prev_key_hash = 'k1' and n.prev_key_until > now())")).rows.map(r => r['QUERY PLAN']).join('\n')
-    assert.match(plan, /nodes_key_hash_key/)
-    assert.match(plan, /nodes_prev_key_hash_idx/)
-  } finally { await db.exec('rollback') }
-})
-
-test('#7447 回復檔換回原本的寫法、拿掉索引，內容照樣一樣；新舊都只給 service_role', { skip }, async () => {
+test('#7447 回復檔換回原本的寫法，內容照樣一樣；新舊都只給 service_role', { skip }, async () => {
   await db.exec(mig)
   const now = await find('小')
   await db.exec(down)
   assert.deepEqual(await find('小'), now)
-  assert.equal((await db.query("select count(*)::int n from pg_indexes where indexname = 'nodes_prev_key_hash_idx'")).rows[0].n, 0)
   for (const sql of [mig, down]) {
     assert.ok(sql.includes('revoke all on function public.asn_relay_group_card_find(uuid, text, text) from public, anon, authenticated;'))
     assert.ok(sql.includes('grant execute on function public.asn_relay_group_card_find(uuid, text, text) to service_role;'))
