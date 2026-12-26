@@ -16,7 +16,7 @@ pub(super) fn claude_login_failed() -> bool {
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 pub(super) fn claude_screen_says_login() -> bool {
-    launch::term::login_still_needed(&login_watch::credentials_updated_since)
+    launch::term::login_still_needed(&claude_dirs::logged_in_since)
 }
 
 #[cfg(feature = "gui")]
