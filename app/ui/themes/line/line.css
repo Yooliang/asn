@@ -171,7 +171,7 @@
 :root[data-skin="line"] .sys.nudge{background:#fff;color:var(--busy)}
 :root[data-skin="line"] .sys:empty{display:none}
 
-:root[data-skin="line"] .buddy,:root[data-skin="line"] .room-btn{gap:var(--sp-3);padding:var(--sp-2) var(--sp-3)}
+:root[data-skin="line"] .buddy,:root[data-skin="line"] .room-btn{gap:var(--sp-2);padding:var(--sp-2) var(--sp-3)}
 :root[data-skin="line"] .buddy .dp.xs,:root[data-skin="line"] .room-btn .dp.xs{width:48px;height:48px}
 :root[data-skin="line"] .buddy .dp.xs>span,:root[data-skin="line"] .room-btn .dp.xs>span{font-size:18px}
 :root[data-skin="line"] .buddy .dp.xs::before,:root[data-skin="line"] .room-btn .dp.xs::before{width:14px;height:14px}
@@ -179,6 +179,7 @@
 :root[data-skin="line"] .b-nick{font-size:15px;font-weight:600;color:var(--fg)}
 :root[data-skin="line"] .buddy.offline .b-nick{color:var(--muted)}
 :root[data-skin="line"] .b-psm{font-size:13px;color:var(--muted)}
+:root[data-skin="line"] .room-btn .b-line,:root[data-skin="line"] .buddy:has(> .room-av-wrap) .b-line{flex-wrap:wrap;height:20px;overflow:hidden}
 :root[data-skin="line"] .m-av-wrap,:root[data-skin="line"] .m-av-wrap .dp{width:48px;height:48px}
 :root[data-skin="line"] .m-buddy{gap:var(--sp-3)}
 :root[data-skin="line"] .buddy,:root[data-skin="line"] .room-btn,:root[data-skin="line"] .m-buddy{position:relative}

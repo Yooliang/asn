@@ -1,6 +1,7 @@
 import { STATE } from './device-state.mjs'
 import { GUIDE_TEXT, GUIDE_VENDORS, guideReshowVisible, guideRows, guideVisible, useGuideHidden } from './new-computer-guide.mjs'
 import { VENDORS as LOGIN_VENDORS } from '../mobile/mobile-device-login.mjs'
+import { platformOf } from './node-platform.mjs'
 import { isMergedAway, isNoticeFriend } from '../notice/notice.mjs'
 
 const MAIN = Object.freeze(['claude', 'codex', 'grok'])
@@ -23,7 +24,7 @@ export function remoteGuideRows(d, installUi) {
     install: { claude: vendorOf(d, 'claude')?.action?.kind === 'remote' },
     login: Object.fromEntries(MAIN.map(k => [k, canLogin(k, vendorOf(d, k))])),
   }
-  return guideRows({ states: remoteVendorStates(d), isSelf: false, installUi, remote })
+  return guideRows({ states: remoteVendorStates(d), isSelf: false, installUi, remote, platform: platformOf(d.key) })
 }
 
 export function useRemoteGuide({ dev, flow, installUi, unread, act, launch }) {

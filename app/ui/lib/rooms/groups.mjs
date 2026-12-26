@@ -1,7 +1,4 @@
-// 真人好友與群組（第 1b 期，介面）的純邏輯：邀請碼與連結、錯誤文字、可帶進群組的夥伴、邀請預覽、發言者標示（同名加「（2）」）、
-// 附件鈕、主持人確認卡片、成員管理清單、後台動作的呼叫包裝。電腦版與手機版共用。
-// node 與瀏覽器都能跑，不碰 DOM、不碰 Tauri。給人看的文字純繁體中文；一律不顯示節點代號、視窗成員鍵與 x: 代號。
-import { isAsnWindow, isRelayRoom } from '../roster/roster.mjs'
+import { isAsnWindow, isProcessEntry, isProcessName, isRelayRoom } from '../roster/roster.mjs'
 import { makeGroupActApi } from '../core/tauri.mjs'
 import { STATUS_NOTE, STATUS_RANK } from '../partner/partner-status.mjs'
 import { friendId, isPartnerId } from '../partner-id.mjs'
@@ -105,12 +102,10 @@ const ERR = {
   internal: '伺服器發生錯誤，晚點再試。',
 }
 const HTTP_STATUS = { 401: 'unauthorized', 403: 'forbidden', 404: 'not_found', 410: 'invite_expired', 429: 'rate_limited' }
-// bad_member 後面接著是哪一位（「bad_member:成員鍵」，鍵是夥伴自己取的名字，可能含任何代碼字樣，所以最先判斷）。
-// choices＝畫面上正在挑的那份清單（aiChoices 的列）：用清單上看到的名字；同名的再補設備名；清單上沒有的取鍵裡的名字。成員鍵本身不顯示
 const BAD_MEMBER_AT = / HTTP \d{3} bad_member:([\s\S]+)$/
 function badMemberText(key, choices) {
   const hit = choices.find(c => c?.key === key)
-  const name = oneLine(safeLabel(hit?.label ?? key.slice(key.indexOf(SEP) + 1)), GROUP_NAME_MAX)
+  const name = oneLine(shownLabel(hit?.label, hit?.label ?? key.slice(key.indexOf(SEP) + 1)), GROUP_NAME_MAX)
   if (!name) return ERR.bad_member
   const twin = hit?.device && choices.some(c => c?.key !== key && c?.label === hit.label)
   return `「${name}」${twin ? `（${oneLine(hit.device, GROUP_NAME_MAX)}）` : ''}不在你的名單裡，帶不進來。`
@@ -131,10 +126,11 @@ export function groupErrorText(raw, choices = []) {
 
 const SEP = '~'
 export const windowKeyOf = f => (f && typeof f.node === 'string' && f.node && typeof f.agent === 'string' && f.agent && !f.node.includes(SEP) && !f.agent.includes(SEP) ? `${f.node}${SEP}${f.agent}` : '')
+const onlyShown = f => isProcessEntry(f) || isProcessName(f?.agent)
 export function aiChoices(friends) {
   const out = []
   for (const f of Array.isArray(friends) ? friends : []) {
-    if (!f || f.room || f.pending || f.archived === true || String(f.id ?? '').startsWith('pending:') || isAsnWindow(f) || isRelayRoom(f.agent)) continue   // 已封存的不列（#2852）
+    if (!f || f.room || f.pending || f.archived === true || String(f.id ?? '').startsWith('pending:') || isAsnWindow(f) || onlyShown(f) || isRelayRoom(f.agent)) continue
     const key = windowKeyOf(f)
     if (!key) continue
     out.push({ key, label: String(f.nick || f.agent), device: String(f.device ?? ''), status: f.status || 'offline' })
@@ -148,7 +144,7 @@ export function aiRowInfo(c) {
 export const INVITE_MENU_LABEL = '邀請成員'
 export const INVITE_MENU_NOTE = 'ASN 使用者或 LINE 用戶都從這裡邀'
 export const INVITE_GUEST_WHY = '只有群組的主持人可以邀請成員。'
-export const canInviteFrom = f => Boolean(f && !f.room && windowKeyOf(f) && !isAsnWindow(f) && !String(f.id ?? '').startsWith('pending:'))
+export const canInviteFrom = f => Boolean(f && !f.room && windowKeyOf(f) && !isAsnWindow(f) && !onlyShown(f) && !String(f.id ?? '').startsWith('pending:'))
 
 export function createError(name, picks) {
   const n = String(name ?? '').trim()
@@ -292,38 +288,36 @@ export function memberFriendId(key, partnerId, friends) {
 }
 export const KIND_BADGE ={ human: '真人', ai: 'AI' }
 export const kindOf = m => (m?.from_kind === 'ai' || m?.from_kind === 'human' ? m.from_kind : '')
-// 成員清單的一列是不是 AI（kindOf 看的是訊息，這支看的是成員）：後台給了 member_kind 就照它；舊後台沒給時看 kind
 export const isAiMember = m => m.member_kind === 'ai' || (m.member_kind !== 'human' && (m.kind === 'window' || m.kind === 'ai'))
-// 顯示用的名字只准這些字：避免後台資料夾帶節點代號格式（x: 代號、節點~視窗）
 export const safeLabel = s => String(s ?? '').replace(/\bx:[0-9a-f-]{8,}\b/gi, '').replace(/\S+~\S+/g, t => t.slice(t.indexOf('~') + 1)).trim()
 
-// ---------- 附件 ----------
-
-// ---------- 主持人確認 ----------
 export const CONFIRM_STATUS_TEXT = { pending: '等待主持人確認', approved: '主持人已同意', denied: '主持人已拒絕', expired: '已過期' }
-export function confirmCards(list) {
+export const DECIDED_CARD_MS = 10 * 60_000
+export const EXPIRED_CARD_MS = 48 * 3_600_000
+const cardStays = (r, now) => (r.status === 'expired' ? now - r.at < EXPIRED_CARD_MS : now - r.end < DECIDED_CARD_MS)
+export function confirmCards(list, now = Date.now()) {
   const rows = (Array.isArray(list) ? list : []).filter(c => c && typeof c.id === 'string').map(c => {
-    const owner = c.requester_owner ? `（${safeLabel(c.requester_owner)}）` : ''
+    const owner = c.requester_owner ? `（${givenLabel(c.requester_owner)}）` : ''
     return {
       id: c.id, short: String(c.short ?? c.id.slice(0, 8)), kind: String(c.kind ?? 'other'), kindLabel: String(c.kind_label ?? '其他不可回復的操作'),
       summary: String(c.summary ?? ''), requester: `${safeLabel(c.requester_name || 'AI 夥伴')}${owner}`,
       status: c.status, statusText: CONFIRM_STATUS_TEXT[c.status] ?? '', canDecide: c.status === 'pending' && c.is_host === true,
-      at: Date.parse(c.created_at) || 0,
+      at: Date.parse(c.created_at) || 0, end: Date.parse(c.decided_at ?? c.created_at) || 0,
     }
   })
-  // 待處理的在前（新的在前）；已處理的只留最近 3 則當紀錄
   const pending = rows.filter(r => r.status === 'pending').sort((a, b) => b.at - a.at)
-  const done = rows.filter(r => r.status !== 'pending').sort((a, b) => b.at - a.at).slice(0, 3)
+  const done = rows.filter(r => r.status !== 'pending' && cardStays(r, now)).sort((a, b) => b.at - a.at).slice(0, 3)
   return [...pending, ...done]
 }
 export const pendingCount = list => confirmCards(list).filter(c => c.status === 'pending').length
 
-// ---------- 成員管理 ----------
-// 成員清單 → 畫面：真人在前、AI 在後；只顯示標示與種類，不顯示任何鍵。mine＝自己的（自己的 AI 才能進出與設開關）
+export const givenLabel = name => baseLabel({ display_label: typeof name === 'string' ? name : '' })
+export const shownLabel = (given, label) => (givenLabel(given) ? givenLabel(label) : safeLabel(label))
+
 export function memberRows(members) {
-  const labels = speakerLabels([], members)   // 同名的成員第二位起加「（2）」
+  const labels = speakerLabels([], members)
   const rows = (Array.isArray(members) ? members : []).filter(Boolean).map(m => ({
-    ref: String(m.key ?? ''), label: safeLabel(labels.get(m.key) || m.display_label || m.label || m.name) || '未知的成員', kind: isAiMember(m) ? 'ai' : 'human',
+    ref: String(m.key ?? ''), label: shownLabel(m.display_label, labels.get(m.key) || baseLabel(m)) || '未知的成員', kind: isAiMember(m) ? 'ai' : 'human',
     host: m.role === 'owner', mine: m.mine === true, allowOthers: m.allow_others !== false,
   }))
   return [...rows.filter(r => r.kind === 'human'), ...rows.filter(r => r.kind === 'ai')]
@@ -354,6 +348,8 @@ export function createGroupApi(invoke) {
     allowOthers: (room, key, allow) => act('group_allow_others', { room, key, allow }),
     confirmDecide: (room, id, approve) => act('group_confirm_decide', { room, id, approve }),
     confirmList: room => act('group_confirm_list', { room }),
+    noteList: room => act('group_note_list', { room }),
+    cardGrant: body => act('group_card_grant', body),
     cardSubmit: (room, id, submit) => act('group_card_submit', { room, id, submit: submit === true }),
   }
 }

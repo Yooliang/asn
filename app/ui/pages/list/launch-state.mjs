@@ -50,7 +50,7 @@ export function remotePiModelsFor(node) {
   return Array.isArray(pm) && pm.length ? async () => pm : null
 }
 export const remoteMachines = ref({})
-watch(remoteMachines, m => setNodePlatforms(m, { node: info.node, phone: isPhone }), { immediate: true })
+watch(remoteMachines, m => setNodePlatforms(m, { node: info.node, phone: isPhone, platform: info.platform }), { immediate: true })
 export const launchPending = ref([])
 export const launchTrack = ref([])
 export const launchNotice = reactive({ open: false, title: '', body: '', logPath: '', goId: '' })
@@ -75,7 +75,7 @@ export function showLaunchOkToast(ok) {
   notifyLaunchOk(ok.name, label, { cid, status: f?.status ?? 'online', hue: hueOf(cid || ok.name), dp: initial(ok.name), av: null })
 }
 export const stopBeingViewed = id => termRemoteApi.viewedStop(id).catch(e => console.info('[ASN] 結束觀看失敗', String(e?.message ?? e)))
-export const known = reactive({ peers: [], forgotten: [], busy: false, error: '', listError: '', forgetFail: null, renameError: '', shown: false, ownFp: '' })
+export const known = reactive({ peers: [], forgotten: [], busy: false, error: '', listError: '', loginFail: null, forgetFail: null, renameError: '', shown: false, ownFp: '' })
 async function loadOwnFp() {
   try { known.ownFp = String(await knownDeviceApi.ownFingerprint() ?? '').slice(0, 16) } catch (e) { console.info('[ASN] 這台的指紋讀不到', String(e?.message ?? e)) }
 }
@@ -97,7 +97,8 @@ export async function refreshKnown() {
 }
 export async function setKnownLoginOk(node, on) {
   known.busy = true
-  try { await knownDeviceApi.setLoginOk(node, on); known.error = ''; await refreshKnown() } catch (e) { console.info('[ASN] 允許替這台登入沒改成', String(e?.message ?? e)); known.error = knownError(e) } finally { known.busy = false }
+  known.loginFail = null
+  try { await knownDeviceApi.setLoginOk(node, on); known.error = ''; await refreshKnown() } catch (e) { console.info('[ASN] 允許替這台登入沒改成', String(e?.message ?? e)); known.loginFail = { id: node, text: knownError(e) } } finally { known.busy = false }
 }
 export const replaceSt = reactive(newReplaceState())
 export const replaceFlow = createReplaceFlow({
@@ -251,18 +252,15 @@ export async function addLaunchCwd() {
 export async function addSuggestedCwd(p) {
   launchCwdMsg.value = ''
   if (!(await ensureLaunchPrefs())) { launchCwdMsg.value = LAUNCH_PREFS_UNREAD; return }
-  const prev = [...launchPrefs.cwdAllow]
-  launchPrefs.cwdAllow = [...prev, p]
-  try { await launchSetupApi.launchPrefsSet(launchPrefsToSave(launchPrefs)); stateLog.cwdAdded(p) } catch (e) {
+  try { await launchSetupApi.launchCwdAdd(p); stateLog.cwdAdded(p); await loadLaunchPrefs() } catch (e) {
     console.info('[ASN] 加入建議資料夾', cwdReason(e))
     stateLog.cwdRejected('加入', cwdReason(e))
-    launchPrefs.cwdAllow = prev
     launchCwdMsg.value = `加入資料夾沒有成功：${cwdReason(e)}`
   }
 }
 export async function removeLaunchCwd(p) {
   launchCwdMsg.value = ''
-  try { launchPrefs.cwdAllow = await launchSetupApi.launchCwdRemove(p); stateLog.cwdRemoved(p) } catch (e) {
+  try { launchPrefs.cwdAllow = await launchSetupApi.launchCwdRemove(p); stateLog.cwdRemoved(p); await loadLaunchPrefs() } catch (e) {
     console.info('[ASN] 移除工作資料夾', cwdReason(e))
     stateLog.cwdRejected('移除', cwdReason(e))
     launchCwdMsg.value = `移除沒有成功：${cwdReason(e)}`
