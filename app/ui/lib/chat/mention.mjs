@@ -1,20 +1,20 @@
-import { KIND_BADGE, isAiMember, safeLabel } from '../rooms/groups.mjs'
+import { KIND_BADGE, givenLabel, isAiMember, safeLabel } from '../rooms/groups.mjs'
 import { normalizeSearchQuery } from './search.mjs'
 import { esc } from './text.mjs'
 
 export const MENTION_MAX_QUERY = 20
-// 選單不截人數：全部列出、自己捲動；列太多時用這句提示還能往下滑（畫面上只在還沒滑到底時顯示）
 export const MENTION_MORE_HINT = '還有更多，往下滑'
 
-// 可以被點名的成員（只給畫面用的 { label, kind }）：自己（本人）不用點；沒有名字的略過；同名只留一個（後台也只認得第一個）
 export function mentionTargets(members) {
   const seen = new Set(), out = []
-  for (const m of Array.isArray(members) ? members : []) {
+  const list = Array.isArray(members) ? members : []
+  const isKeyOfOther = (label, m) => list.some(o => o && o !== m && String(o.key ?? '').toLowerCase() === label.toLowerCase())
+  for (const m of list) {
     if (!m) continue
     const kind = isAiMember(m) ? 'ai' : 'human'
     if (kind === 'human' && m.mine === true) continue
     const label = memberMentionLabel(m)
-    if (!label || /\s{2,}|[@\n]/.test(label) || seen.has(label)) continue
+    if (!label || /\s{2,}|[@\n]/.test(label) || seen.has(label) || isKeyOfOther(label, m)) continue
     seen.add(label); out.push({ label, kind })
   }
   return out.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'human' ? -1 : 1))
@@ -82,7 +82,7 @@ export function markMentions(html, labels, aiNames) {
   }).join('')
 }
 
-export const memberMentionLabel = m => safeLabel(m?.display_label || m?.label || m?.name)
+export const memberMentionLabel = m => givenLabel(m?.display_label) || safeLabel(m?.label || m?.name)
 
 export function mentionedIn(text, labels) {
   const t = String(text ?? '')
