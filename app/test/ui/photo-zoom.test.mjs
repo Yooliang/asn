@@ -109,7 +109,7 @@ test('接線守門：看大圖的圖片綁上縮放、打開與關掉都重設�
   for (const h of ['@wheel="zoomer.onWheel"', '@dblclick="zoomer.onDblClick"', '@pointerdown="zoomer.onPointerDown"', '@pointermove="zoomer.onPointerMove"', '@pointerup="zoomer.onPointerUp"', '@pointercancel="zoomer.onPointerUp"', ':style="pvStyle"']) {
     assert.ok(pane.includes(h), `少了 ${h}`)
   }
-  assert.match(pane, /const closeViewer = \(\) => \{ viewer\.value = null; zoomer\.reset\(\) \}/)
+  assert.match(pane, /function closeViewer\(\) \{\s*if \(viewer\.value\) \{ viewer\.value = null; zoomer\.reset\(\); return \}/)
   const open = pane.slice(pane.indexOf('async function openPhoto'), pane.indexOf('async function saveViewer'))
   assert.ok(open.includes('zoomer.reset()'))
   assert.match(styleCss(), /\.pv-body img\.pv-img\{touch-action:none/)
