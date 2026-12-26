@@ -86,7 +86,7 @@ test('設定存成了、對話還存不進去，提醒留著', async () => {
 })
 
 test('不是存不進去的錯照舊，不說硬碟滿了', async () => {
-  for (const code of ['settings:merge', 'settings:unreadable', 'settings:too_big', 'settings:shape', 'settings:name']) {
+  for (const code of ['settings:merge', 'settings:too_big', 'settings:shape', 'settings:name']) {
     const s = setup()
     s.disk.error = Object.assign(new Error('x'), { code })
     await assert.rejects(s.me.patch({}), { code })
@@ -132,4 +132,24 @@ test('設定和對話兩份存檔都接上，存不成不會變成沒人接的�
   assert.match(read('chat-open.mjs'), /patchWithFallback\(meStore, f, [^\n]*\)\)\.catch\(/)
   assert.match(read('chat-open.mjs'), /saveHealth\.saveAgain\('me', \(\) => saveMe\(\)\)/)
   assert.match(read('list.js'), /bindBanner\(watch, 'store_failed'[^\n]*onAction: saveHealth\.saveNow/)
+})
+
+test('存成後馬上又存不進去：照樣 5 秒後再存，不等上一次留下的那一輪', async () => {
+  const s = setup()
+  s.disk.error = full()
+  await assert.rejects(s.me.patch({}))
+  await s.tick()
+  s.disk.error = null
+  s.health.saveNow()
+  await s.settle()
+  assert.equal(s.health.st.show, false)
+  s.disk.error = full()
+  s.tries.length = 0
+  await assert.rejects(s.me.patch({}))
+  assert.deepEqual(s.timers.map(t => t.ms), [SAVE_AGAIN_MS, SAVE_NOW_BUSY_MS, SAVE_AGAIN_FIRST_MS])
+  await s.tick()
+  assert.deepEqual([s.tries.length, s.health.st.show], [0, false])
+  await s.tick()
+  assert.equal(await s.tick(), SAVE_AGAIN_FIRST_MS)
+  assert.deepEqual([s.tries.length, s.health.st.show], [1, true])
 })

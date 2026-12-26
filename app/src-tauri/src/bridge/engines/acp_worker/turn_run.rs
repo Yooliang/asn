@@ -246,6 +246,14 @@ impl Worker {
         Ok(res)
     }
 
+    fn not_asked_note(&self, job: &Job) -> String {
+        let left = std::mem::take(&mut self.st.lock().unwrap().not_asked);
+        if left.is_empty() || !job.room {
+            return String::new();
+        }
+        format!("（{} 想做下面的事，要主人允許，但現在問不到主人，所以先沒做：\n{}）", self.i.cfg.name, left.iter().take(5).map(|s| format!("- {s}")).collect::<Vec<_>>().join("\n"))
+    }
+
     pub(super) fn pump(self: &Arc<Self>) {
         let me = self.clone();
         crate::rt::spawn(async move { me.pump_inner().await });
@@ -260,6 +268,7 @@ impl Worker {
             let Some(j) = s.queue.pop_front() else { return };
             s.running = true;
             s.turn_grant.clear();
+            s.not_asked.clear();
             s.running_job = Some(j.clone());
             j
         };
@@ -280,11 +289,15 @@ impl Worker {
                 crate::quota_readers::note_agy_reply(&self.i.cfg.roster_engine, now_ms() as i64);
                 ev(EngineEvent::TurnOk { worker: name.clone(), id: job.id.clone() });
                 let text = res.text.trim().to_string();
+                let not_asked = self.not_asked_note(&job);
                 if job.no_reply {
                     self.log(format!("不需回覆的信 {} 處理完（{} 字，不寄回）", job.id, text.chars().count()));
                     ev(EngineEvent::Replied(job.id.clone()));
+                } else if !not_asked.is_empty() {
+                    let text = [text, not_asked].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n\n");
+                    ev(EngineEvent::Reply { from: name.clone(), text, mail_id: Some(job.id.clone()) });
+                    ev(EngineEvent::Replied(job.id.clone()));
                 } else if text.is_empty() && job.room {
-                    // 群組訊息不一定要回：沒文字＝看過、不回（被政策擋下的動作照樣記在 log，不貼群組）
                     let denied = if res.denied.is_empty() { String::new() } else { format!("；被政策擋下的動作：{}", res.denied.iter().take(3).map(|d| d.summary.clone()).collect::<Vec<_>>().join("；")) };
                     self.log(format!("群組訊息 {} 看過、不回（沒有回覆文字{denied}）", job.id));
                     ev(EngineEvent::Replied(job.id.clone()));
