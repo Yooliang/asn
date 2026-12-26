@@ -433,6 +433,13 @@ export const MESSAGES = Object.freeze([
     when: '在群組點名的好幾個人不在群組裡，只留在自己這台的畫面',
   }),
   Object.freeze({
+    key: 'room_mention_over',
+    adjustable: false, place: ['B'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 0,
+    text: '一則最多點名 8 位，{names} 沒有點到。請再傳一則點他們。', slots: { names: '白話' },
+    when: '在群組一則點名超過 8 位，只留在自己這台的畫面',
+  }),
+  Object.freeze({
     key: 'room_out_of_cards',
     adjustable: false, place: ['B'], also: [], entry: '', background: '', backend: '',
     level: 'plain', priority: P.other, seconds: 0,
