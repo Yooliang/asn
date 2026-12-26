@@ -30,7 +30,7 @@ test('說明：先講會刪掉什麼、刪了回不來，手機和電腦各用�
 test('改成自己的之後，只留外觀和這次的登入，名單快取、通知、對話存檔都清掉', () => {
   const box = new Map(LOCAL_KEYS.map(k => [k, 'x']))
   forgetAccountLocals({ getItem: k => box.get(k) ?? null, setItem: (k, v) => box.set(k, v), removeItem: k => box.delete(k) })
-  assert.deepEqual([...box.keys()].sort(), ['asnAvatarStyle', 'asnBrowserCredential', 'asnListPaneW', 'asnSkin', 'asnUsageBar', 'asnWebDevice'])
+  assert.deepEqual([...box.keys()].sort(), ['asnAvatarStyle', 'asnBrowserCredential', 'asnListPaneW', 'asnSkin', 'asnUsageBar', 'asnWebDevice', 'asnWebUsedAt'])
 })
 
 async function choice(back, take) {

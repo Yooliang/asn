@@ -1,4 +1,4 @@
-import { fetchRoster, normalizeQuotaState, rosterOk } from './account-roster.mjs'
+import { fetchRoster, normalizeQuotaState, rosterOk, unreportedLogins } from './account-roster.mjs'
 import { loadRosterCache, saveRosterCache } from './roster-cache.mjs'
 import { REPORT_RETRY_MS } from '../device/device-state.mjs'
 import { nextReport, reportsDue } from '../core/report-reload.mjs'
@@ -57,7 +57,7 @@ export function remoteStatusText(st, email = '', waitedMs = 0) {
 }
 export const isFinalStatus = s => s === 'ok' || s === 'failed' || s === 'denied'
 
-export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switchVendors = null, transport = null,reactive, devices = () => [], nodeLabel = n => n, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = 3000, pollMax = 80, now = () => Date.now(), retryMs = REPORT_RETRY_MS, log = (...a) => console.info(...a), local = true, rosterOn = true, remoteRun = null }) {
+export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switchVendors = null, transport = null,reactive, devices = () => [], nodeLabel = n => n, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = 3000, pollMax = 80, now = () => Date.now(), retryMs = REPORT_RETRY_MS, log = (...a) => console.info(...a), local = true, rosterOn = true, remoteRun = null, selfNode = () => '' }) {
   const remoteErr = e => {
     log('[帳號切換] 錯誤原文：', errText(e))
     return acctErrorText(e)
@@ -81,11 +81,12 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
   })
   const say = (text, kind) => { s.msg = text; s.msgKind = text ? kind : '' }
   const refreshRoster = async () => {
-    if (!rosterOn) return
+    if (!rosterOn) return false
     let live = false
     const next = await fetchRoster(async () => { const v = await api.roster(); live = rosterOk(v); return v }, undefined, s.roster)
     if (live) { saveRosterCache(next); s.rosterLive = true }
     s.roster = next
+    return live
   }
   const refreshMod = async () => {
     if (!local || s.mod?.state === 'installing') return
@@ -113,7 +114,18 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     if (!local) return
     try { s.quotaState = normalizeQuotaState(await api.quotaState()) } catch { console.warn('[ASN]', '讀額度查詢狀態沒成功') }
   }
-  const report = async () => { if (!local) return; try { await api.remoteReport() } catch { console.warn('[ASN]', '回報帳號清單沒成功') } }
+  const report = async () => { if (!local) return false; try { await api.remoteReport(); return true } catch { console.warn('[ASN]', '回報帳號清單沒成功'); return false } }
+  let told = []
+  const openPage = async () => {
+    const [live] = await Promise.all([refreshRoster(), refresh()])
+    if (!live) return
+    const missing = unreportedLogins(s.roster, selfNode(), s)
+    const fresh = missing.some(k => !told.includes(k))
+    told = missing
+    if (!fresh) return
+    if (await report()) await refreshRoster()
+    else told = []
+  }
   const run = async fn => {
     if (s.busy) return
     s.busy = true
@@ -292,7 +304,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
   }
   return {
     state: s,
-    refresh, refreshMod, installMod, refreshQuota, refreshRoster, report, onAuto, loadReports, askReport, retryReports, remoteNodes, remoteSelect, remoteLoad, remoteSwitch, switchRow, grokSwitch, readIncoming, approve, decline, dismissDone, undo, loadTrust, setAllowSwitch,
+    refresh, refreshMod, installMod, refreshQuota, refreshRoster, report, openPage, onAuto, loadReports, askReport, retryReports, remoteNodes, remoteSelect, remoteLoad, remoteSwitch, switchRow, grokSwitch, readIncoming, approve, decline, dismissDone, undo, loadTrust, setAllowSwitch,
     addCurrent: () => run(async () => { const a = await api.save(); s.savedSeq++; return `已加入 ${a.email}。` }),
     switchTo: async email => {
       if ((s.list ?? []).some(a => a.email === email && loginIncomplete(a))) { say(INCOMPLETE_REASON, 'fail'); return }

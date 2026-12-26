@@ -74,7 +74,6 @@ export const phoneLikeError = action => e => {
 
 export const PARTNER_NAME_CHARS = 80
 export const OPS_IDS_MAX = 20
-const MODEL_STR = /^[A-Za-z0-9._[\]-]{1,60}$/
 const nodeField = o => { const node = textOf(o, 'node'); if (!NODE_ID.test(node)) throw bad(`電腦代號格式不對：${node}`); return node }
 const okName = n => typeof n === 'string' && n !== '' && chars(n) <= PARTNER_NAME_CHARS && !CONTROL.test(n)
 
@@ -103,7 +102,7 @@ export function partnerOpBody({ body }) {
   const out = { node, op, ...ids }
   if (op === 'model') {
     const m = textOf(body, 'model')
-    if (!MODEL_STR.test(m)) throw bad('模型名稱不對')
+    if (!isValidModelId(m)) throw bad('模型名稱不對')
     out.model = m
   }
   if (op === 'handover' && !absent(body.note)) {
