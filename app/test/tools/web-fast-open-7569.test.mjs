@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { buildWebapp, LIST_PAGE, splashFirst } from '../../../site_webapp/build.mjs'
-import { useBundled } from '../../../build/lib/bundle-scripts.mjs'
+import { BUNDLE_DIR, bundleScripts, useBundled } from '../../../build/lib/bundle-scripts.mjs'
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asn-fast-open-'))
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }))
@@ -55,4 +56,42 @@ test('#7569 頁面改了樣子、接不上時建置要停，不能默默交出�
   assert.throws(() => useBundled('<script src="a.js"></script>', [['b.js', 'c.js']]), /b\.js/)
   assert.throws(() => useBundled('<script src="a.js"></script><script src="a.js"></script>', [['a.js', 'c.js']]), /唯一/)
   assert.throws(() => splashFirst('<head></head><div id="app" class="win" v-cloak></div>'), /啟動中/)
+})
+
+const UI = fileURLToPath(new URL('../../ui/', import.meta.url))
+const REPO = fileURLToPath(new URL('../../../', import.meta.url))
+const ENCODER = 'export const openWebpEncoder = async () => () => new Uint8Array([7, 7, 7])'
+const pngCanvas = () => ({
+  width: 4,
+  height: 4,
+  getContext: () => ({ getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }) }),
+  toBlob: cb => cb(new Blob(['x'], { type: 'image/png' })),
+})
+
+const flakyEncoderRetry = async (root, rel) => {
+  const encoder = path.join(root, 'vendor/webp-encoder.mjs')
+  fs.rmSync(encoder, { force: true })
+  const { WEBP_LOAD_FAIL, createWebpCanvas } = await import(pathToFileURL(path.join(root, rel)).href)
+  const w = createWebpCanvas()
+  await assert.rejects(w.blobOf(pngCanvas(), 0.8), e => e.message === WEBP_LOAD_FAIL)
+  fs.writeFileSync(encoder, ENCODER)
+  return w.blobOf(pngCanvas(), 0.8)
+}
+
+test('#7569 合起來的程式裡，轉照片編碼器第一次沒載到、網路回來再傳照片會重新去載', async () => {
+  const built = path.join(dir, 'webp-retry')
+  fs.cpSync(path.join(UI, 'lib'), path.join(built, 'lib'), { recursive: true })
+  fs.mkdirSync(path.join(built, 'vendor'))
+  const files = await bundleScripts({ repo: REPO, built, entries: { photo: 'lib/photo/webp-canvas.mjs' } })
+  assert.ok(files.includes(`${BUNDLE_DIR}/photo.js`))
+  const out = await flakyEncoderRetry(built, `${BUNDLE_DIR}/photo.js`)
+  assert.deepEqual([out.type, out.size], ['image/webp', 3], '重試要真的換網址去載 vendor/webp-encoder.mjs，不能在合起來的檔裡找不到')
+})
+
+test('#7569 電腦版、手機版用的原本小檔，編碼器重試照樣重新去載', async () => {
+  const root = path.join(dir, 'webp-retry-small')
+  fs.cpSync(path.join(UI, 'lib'), path.join(root, 'lib'), { recursive: true })
+  fs.mkdirSync(path.join(root, 'vendor'))
+  const out = await flakyEncoderRetry(root, 'lib/photo/webp-canvas.mjs')
+  assert.deepEqual([out.type, out.size], ['image/webp', 3])
 })
