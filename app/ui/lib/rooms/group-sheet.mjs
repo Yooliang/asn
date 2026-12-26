@@ -27,7 +27,7 @@ export const GroupSheet = {
     return { s, title, initial, fmtTime, onSeed, noteLen, noteLong, cardsWhy, addHead, inviteCardsText, ASK_CARDS_LABEL, EXEC_CARDS_LABEL, INVITE_CARDS_BLANK, INVITE_CARDS_EACH, INVITE_CARDS_HINT, INVITE_CARDS_LABEL, aiRowInfo, inviteLinkLead, AI_NOTE_HINT, AI_NOTE_LABEL, AI_NOTE_MAX, AI_NOTE_PLACEHOLDER, AI_NOTE_TOO_LONG, INVITE_COPIED, INVITE_COPY, INVITE_DONE, INVITE_FOR_ASN, INVITE_FOR_LINE, INVITE_INPUT_HINT, INVITE_LINE_UNAVAILABLE, INVITE_NOTE, INVITE_USED_UP, MEMBER_REMOVE_TEXT, PRIVACY_NOTE, SEED_MAX, GROUP_NAME_MAX }
   },
   template: `
-<asn-dialog v-if="s.view" class="gs-panel" :title="title" @close="flow.close()">
+<asn-dialog v-if="s.view" class="gs-panel" :title="title" :initial-focus="['create', 'join'].includes(s.view) ? '.gs-input' : ''" @close="flow.close()">
     <div class="gs-body">
 
       <template v-if="s.view === 'create'">

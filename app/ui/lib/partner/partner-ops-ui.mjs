@@ -411,7 +411,7 @@ export const PartnerOpDialog = {
     return { text, form, st, submit, close, opStatusKind, T: OP_PROGRESS_TEXT, launchNew,name, pi, piNote, acpModels, acpView, reloadAcp, isSelfPull, PARTNER_NAME_MAX, showTakeoverElsewhere, isClaudeModel, claudeWindow, claudeChoices, claudeNote, pickClaude }
   },
   template: `
-<asn-dialog :title="text.title" @close="close">
+<asn-dialog :title="text.title" :initial-focus="isSelfPull || op === 'rename' ? '.set-input' : ''" @close="close">
   <template v-if="st.phase === 'form'">
     <p class="asn-lead" v-if="text.lead">{{ text.lead }}</p>
     <label class="op-field" v-if="isSelfPull">名字
