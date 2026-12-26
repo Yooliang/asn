@@ -1,4 +1,4 @@
-import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
+import { track, closeAtEnd, fastPGlite, useThenClose } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -184,7 +184,7 @@ const bothScenarios = {
 const run = async (sql, red) => {
   for (const [list, opt] of [[scenarios, {}], [bothScenarios, { both: true }]]) {
     for (const [name, fn] of Object.entries(list)) {
-      const outcome = await fn(await world(sql, opt)).then(() => 'green', e => {
+      const outcome = await useThenClose(await world(sql, opt), fn).then(() => 'green', e => {
         if (red) return 'red'
         e.message = `${name}：${e.message}`
         throw e
