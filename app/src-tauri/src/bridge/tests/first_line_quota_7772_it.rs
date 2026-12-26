@@ -48,6 +48,21 @@ async fn delivered_once_after(h: &mut H, now: u64) {
     assert_eq!((handed(h, 9), told(h), on_disk(h)), (before + 1, 0, false));
 }
 
+async fn waits_behind_two_then_sent(h: &mut H, mut t: u64) {
+    let before = handed(h, 9);
+    h.core.tick(t).await;
+    for n in [1, 2] {
+        finish(h, n, t + 1000).await;
+        h.core.tick(t + 2000).await;
+        h.core.pull("poll", t + 3000).await;
+        assert_eq!((told(h), on_disk(h)), (0, true), "前面的信還在送，第一句話要留著");
+        t += MINUTE;
+    }
+    assert_eq!(handed(h, 9), before + 1, "{:?}", h.said());
+    finish(h, 9, t).await;
+    assert_eq!((told(h), on_disk(h)), (0, false));
+}
+
 #[tokio::test]
 async fn _7772_額度扣三十小時_第二十九小時重開_恢復後照送() {
     let out = || quota_line((TQ + 30 * HOUR) / 1000);
@@ -80,18 +95,7 @@ async fn _7772_沒重開_恢復後前面還排著信_輪到時正忙也不放棄
     h.core.on_launched(opened(9, LINE), TQ).await;
     h.core.on_worker_line(out(), TQ + 1000).await;
     still_out(&mut h, 1..=29, out).await;
-    let mut t = TQ + 31 * HOUR;
-    h.core.tick(t).await;
-    for n in [1, 2] {
-        finish(&mut h, n, t + 1000).await;
-        h.core.tick(t + 2000).await;
-        h.core.pull("poll", t + 3000).await;
-        assert_eq!((told(&h), on_disk(&h)), (0, true), "前面的信還在送，第一句話要留著");
-        t += MINUTE;
-    }
-    assert_eq!(handed(&h, 9), 1, "{:?}", h.said());
-    finish(&mut h, 9, t).await;
-    assert_eq!((told(&h), on_disk(&h)), (0, false));
+    waits_behind_two_then_sent(&mut h, TQ + 31 * HOUR).await;
 }
 
 #[tokio::test]
@@ -105,18 +109,15 @@ async fn _7772_一扣住就關掉_額度恢復後才開_還是會送() {
 }
 
 #[tokio::test]
-async fn _7772_扣住時才開的夥伴_扣超過一天再重開_恢復後照送() {
-    let out = || quota_line((TQ + 30 * HOUR) / 1000);
+async fn _7772_扣住時才開的夥伴_開完就關掉_額度恢復後才開_還是會送() {
     let mut h = harness(&[("T-乙", "idle")]).await;
     h.fr.put(mail(1, json!({})));
     h.core.pull("test", TQ).await;
-    h.core.on_worker_line(out(), TQ + 1000).await;
+    h.core.on_worker_line(quota_line((TQ + 30 * HOUR) / 1000), TQ + 1000).await;
     h.core.on_launched(opened(9, LINE), TQ + 2000).await;
-    restart(&mut h, TQ + 29 * HOUR).await;
-    h.core.pull("start", TQ + 29 * HOUR).await;
-    h.core.tick(TQ + 31 * HOUR).await;
-    finish(&mut h, 1, TQ + 31 * HOUR + 1000).await;
-    h.core.tick(TQ + 31 * HOUR + 2000).await;
+    assert_eq!(handed(&h, 9), 0, "還在扣住");
+    restart(&mut h, TQ + 40 * HOUR).await;
+    h.core.pull("start", TQ + 40 * HOUR).await;
     assert_eq!((told(&h), handed(&h, 9)), (0, 1), "{:?}", h.said());
 }
 
@@ -128,10 +129,13 @@ async fn _7772_上一版存的檔_還在扣住就更新重開_不放棄() {
     x.retain(|k, _| ["id", "from_node", "to_agent", "body", "trust", "created_at"].contains(&k.as_str()));
     x.insert("at".into(), json!(TQ));
     std::fs::write(h.work.path().join("first-lines.json"), json!(old).to_string()).unwrap();
+    h.fr.put(mail(1, json!({})));
+    h.fr.put(mail(2, json!({})));
     restart(&mut h, TQ + 29 * HOUR).await;
+    h.core.cfg.one_per_turn = true;
     h.core.pull("start", TQ + 29 * HOUR).await;
     assert_eq!((told(&h), on_disk(&h)), (0, true));
-    delivered_once_after(&mut h, TQ + 31 * HOUR).await;
+    waits_behind_two_then_sent(&mut h, TQ + 31 * HOUR).await;
 }
 
 #[tokio::test]
