@@ -42,14 +42,12 @@ impl Core {
         self.recent_forwards.push(Forwarded { target: p.target.clone(), to: p.target_id.clone(), raw_target, origin: Origin::of(p), room: p.room.clone(), is_notice, at: self.now });
     }
 
-    /// 時間窗內最新一封還沒通知過的
     fn take_recent(&mut self, fits: impl Fn(&Forwarded) -> bool) -> Option<Forwarded> {
         let now = self.now;
         let i = self.recent_forwards.iter().rposition(|f| fits(f) && now.saturating_sub(f.at) <= HELD_MATCH_WINDOW_MS)?;
         Some(self.recent_forwards.remove(i))
     }
 
-    /// 最早一封卡住中的（不看時間窗）
     fn take_held(&mut self, fits: impl Fn(&Forwarded) -> bool) -> Option<Forwarded> {
         let i = self.held_open.iter().enumerate().filter(|(_, f)| fits(f)).min_by_key(|(_, f)| f.at).map(|(i, _)| i)?;
         Some(self.held_open.remove(i))
