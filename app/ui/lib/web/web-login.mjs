@@ -85,7 +85,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     if (!c) return
     if (store.needsRenew(c)) {
       if (await renew()) return
-      if (store.load()) { session.setToken(c.access); changed() }
+      if (store.load()) { session.setToken(c.access); changed() } else expire(SIGNED_OUT_NOTICE)
       return
     }
     session.setToken(c.access)

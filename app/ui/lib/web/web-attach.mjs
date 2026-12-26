@@ -63,11 +63,16 @@ export const explain = e => {
   return hit ? ATTACH_TEXT[hit.replace(':', '_')] : m
 }
 
+const lacks = (sent, id) => Array.isArray(sent?.attachments_missing) && sent.attachments_missing.includes(id)
+
 const roomBody = (payload, text, id) => {
   const body = { room: payload.room, body: text, attachment_ids: [id], client_id: clientIdOf(payload.client_id) }
   if (typeof payload.from_agent === 'string' && payload.from_agent) body.from_agent = payload.from_agent
   return body
 }
+
+const MISSED_KEYS = ['unmatched', 'out_of_cards']
+const missedOf = sent => Object.fromEntries(MISSED_KEYS.filter(k => sent?.[k] !== undefined).map(k => [k, sent[k]]))
 
 const UPLOADED_MAX = 20
 const uploaded = new Map()
@@ -107,11 +112,10 @@ export async function sendAttachment({ backend, base, fetchFn = (...a) => global
   })
   if (room !== null) {
     const sent = await deliver('room_post', roomBody({ ...payload, room }, text, id))
-    return { seq: sent?.seq ?? null, attachment_id: id, name: photo.name, bytes: photo.bytes.length }
+    return { seq: sent?.seq ?? null, attachment_id: id, name: photo.name, bytes: photo.bytes.length, ...(lacks(sent, id) ? { missing_note: `訊息已送出，但 ${photo.name} 沒附上，請再寄一次這個附件` } : {}), ...missedOf(sent) }
   }
   const sent = await deliver('send', { ...mail, attachment_ids: [id] })
-  const missing = Array.isArray(sent?.attachments_missing) && sent.attachments_missing.includes(id)
-  return { id: sent?.id ?? null, attachment_id: id, name: photo.name, bytes: photo.bytes.length, ...(missing ? { missing_note: `信已寄出，但 ${photo.name} 沒附上，請再寄一次這個附件` } : {}) }
+  return { id: sent?.id ?? null, attachment_id: id, name: photo.name, bytes: photo.bytes.length, ...(lacks(sent, id) ? { missing_note: `信已寄出，但 ${photo.name} 沒附上，請再寄一次這個附件` } : {}) }
 }
 
 export async function attachmentInfo({ backend, base }, id) {

@@ -136,7 +136,7 @@ test('#4400 快到期時請求前先續期，用新憑證打後台；續期被�
   await r.backend.call('list')
   assert.equal(seen, 'Bearer AT2')
   assert.equal(r.store.load().refresh, 'RT2')
-  const dead = rig({ fetchFn: async () => ({ status: 400, json: async () => ({}) }) })
+  const dead = rig({ fetchFn: async () => ({ status: 400, json: async () => ({ error: 'invalid_grant' }) }) })
   dead.store.save({ access: 'AT', refresh: 'RT', expiresAt: 1000 + 30 * 1000 })
   await dead.login.boot()
   assert.equal(dead.session.signedIn(), false)
@@ -185,7 +185,7 @@ test('#4400 網頁主機：啟動資訊在登入判斷完才回，沒登入要�
 
 test('#4400 登入中途續期被拒：登出並說明；用過就把最後使用時間往後推；開頁判斷只做一次', async () => {
   let refreshCalls = 0
-  const r = rig({ fetchFn: async () => { refreshCalls += 1; return { status: 400, json: async () => ({}) } } })
+  const r = rig({ fetchFn: async () => { refreshCalls += 1; return { status: 400, json: async () => ({ error: 'invalid_grant' }) } } })
   r.store.save({ access: 'AT', refresh: 'RT', expiresAt: 1000 + 300 * 1000 })
   await Promise.all([r.login.boot(), r.login.boot()])
   assert.equal(r.session.signedIn(), true)
