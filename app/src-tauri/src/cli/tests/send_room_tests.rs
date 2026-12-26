@@ -40,3 +40,22 @@ fn 群組寫代號時_後台出錯就照實說_不當成沒這個群組再找一
     assert!(c == 3 && err.contains("找不到「客服群」"), "{c} {err}");
     assert_eq!(b.of("room_post").len(), 1, "群組名不是代號，不先拿去貼");
 }
+
+#[test]
+fn 群組寫名字_先試代號再換名字與照原樣再跑_都用同一個編號() {
+    let fails = AtomicUsize::new(0);
+    let b = Fake::start(move |req: &Req, _| match req.action().as_str() {
+        "room_list" => Resp::ok(json!({"rooms": [{"id": "g2", "name": "ops", "mine": [{"member": "T~T-視窗甲"}]}]})),
+        "room_post" if req.json()["room"] != "g2" => Resp::json(403, json!({"error": "not_member"})),
+        "room_post" if fails.fetch_add(1, Ordering::SeqCst) == 0 => Resp::json(500, json!({})),
+        _ => Resp::ok(json!({"seq": 7})),
+    });
+    let f = fx(&b.url(), Some("T-視窗甲"));
+    let args = ["send", "--room", "ops", "--body", "好了"];
+    let (c, _, err) = go(&f.env, &args, "");
+    assert!(c == 4 && err.contains("可能已經貼出去"), "{c} {err}");
+    assert_eq!(go(&f.env, &args, "").0, 0);
+    let ids: Vec<Value> = b.of("room_post").iter().map(|r| body_of(r)["client_id"].clone()).collect();
+    assert_eq!(ids.len(), 4);
+    assert!(ids[0].is_string() && ids.iter().all(|i| *i == ids[0]), "{ids:?}");
+}
