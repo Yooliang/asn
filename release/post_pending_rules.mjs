@@ -31,14 +31,17 @@ export const STALE_TAG_MOVED_LINE = '標籤已指向別的提交，不再代貼�
 export const PLATFORM_NAME = { desktop: '電腦版', linux: 'Linux 版' }
 const KIND_LABEL = { published: '已發佈通知', 'ci-failed': '打包失敗回報', blocked: '等人工處理回報', 'dryrun-failed': '試跑失敗回報', 'publish-failed': '正式發佈失敗回報' }
 const KIND_WHAT = { 'ci-failed': '打包流程沒有成功', blocked: '等人工處理，不會自動發佈', 'dryrun-failed': '試跑失敗，不會自動重試', 'publish-failed': '正式發佈失敗，不會自動重試' }
-export const labelOf = (item) => `${PLATFORM_NAME[item.platform]} v${item.version} ${KIND_LABEL[item.kind]}`
+import { deployedMessage, labelsOfSides } from './backend_launch.mjs'
+export const BACKEND_PLATFORM = 'backend'
+export const BACKEND_KIND = 'backend-deployed'
+export const labelOf = (item) => (item.kind === BACKEND_KIND ? `後台部署 ${item.commit} 的通知` : `${PLATFORM_NAME[item.platform]} v${item.version} ${KIND_LABEL[item.kind]}`)
 
-// 文案的固定開頭（結尾帶分隔符，避免 v0.2.9 誤認 v0.2.99）
 export function signatureOf(item) {
   if (item.kind === 'published') return item.platform === 'linux' ? `【Linux 版發版完成】v${item.version}：` : `【發版完成】v${item.version}：`
   return `【發版回報】${PLATFORM_NAME[item.platform]} v${item.version}：${KIND_WHAT[item.kind]}。`
 }
 export function composeMessage(item) {
+  if (item.kind === BACKEND_KIND) return deployedMessage(item.commit, labelsOfSides(item.version))
   const sig = signatureOf(item)
   if (item.kind === 'published') return `${sig}${PLATFORM_NAME[item.platform]}已發佈，commit ${item.commit}。`
   return `${sig}commit ${item.commit}。`
@@ -141,9 +144,8 @@ export function checkTag(item, deps) {
   return { ok: true }
 }
 
-// 回 { ok:true } 或 { ok:false, why, reason }（why 是固定句）
-// 已發佈通知：標籤、Release（公開、非草稿、非預發行）、資產都要在；失敗回報：只確認標籤與 commit（那一版本來就沒有 Release）
 export function checkGithub(item, deps) {
+  if (item.kind === BACKEND_KIND) return { ok: true }
   const tag = checkTag(item, deps)
   if (!tag.ok) return tag
   if (item.kind !== 'published') return { ok: true }

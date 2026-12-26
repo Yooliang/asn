@@ -19,7 +19,7 @@ impl Core {
                 continue;
             }
             self.log.line(&format!("pid={pid} name {name}: Claude treats it as the same name as {other}, window told"));
-            self.window_tells.push((*pid, format!("（收發室）你的名字「{name}」會被 Claude 當成和這台電腦上另一個視窗「{other}」同名（只差空格、連字號或大小寫的算同名），寄給你的信，收發室會直接送進這個視窗；但群組訊息，以及兩個視窗直接互相傳話時，Claude 會分不出是哪一個而退回。想避免的話，可以在這個視窗用 /rename 改成不同的名字；改好之後就不會再提醒。")));
+            self.window_tells.push((*pid, format!("（收發室）你的名字「{name}」會被 Claude 當成和這台電腦上另一個視窗「{other}」同名（只差空格、連字號或大小寫的算同名），寄給你的信和群組訊息，收發室會直接送進這個視窗；但兩個視窗直接互相傳話時，Claude 會分不出是哪一個而退回。想避免的話，可以在這個視窗用 /rename 改成不同的名字；改好之後就不會再提醒。")));
         }
         self.claude_same_told.retain(|k, _| still.contains(k));
     }
