@@ -1,0 +1,7 @@
+{
+  "reason": "#7593 接手既有視窗的框：已經接手的窗格旁邊多一顆「解除接手」；情境多放一個已接手的窗格來比。",
+  "scenarios": [
+    "list-tm-adopt",
+    "list-tm-adopt-modern"
+  ]
+}
