@@ -104,8 +104,8 @@ export function launchFailedNoticeText(partnerName, detail) {
   const name = String(partnerName ?? '').trim() || '夥伴'
   const reason = String(detail ?? '').trim() || '原因不明'
   return {
-    title: '開新夥伴失敗',
-    body: `「${name}」沒有成功啟動。\n${reason}\n詳細原因可以看記錄檔。`,
+    title: '開新夥伴失敗', hideLogPath: true,
+    body: `「${name}」沒有成功啟動。\n${reason}\n詳細原因寫在那台電腦的記錄檔裡。`,
   }
 }
 

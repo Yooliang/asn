@@ -75,7 +75,7 @@ export function showLaunchOkToast(ok) {
   notifyLaunchOk(ok.name, label, { cid, status: f?.status ?? 'online', hue: hueOf(cid || ok.name), dp: initial(ok.name), av: null })
 }
 export const stopBeingViewed = id => termRemoteApi.viewedStop(id).catch(e => console.info('[ASN] 結束觀看失敗', String(e?.message ?? e)))
-export const known = reactive({ peers: [], forgotten: [], busy: false, error: '', listError: '', forgetFail: null, renameError: '', shown: false, ownFp: '' })
+export const known = reactive({ peers: [], forgotten: [], busy: false, error: '', listError: '', loginFail: null, forgetFail: null, renameError: '', shown: false, ownFp: '' })
 async function loadOwnFp() {
   try { known.ownFp = String(await knownDeviceApi.ownFingerprint() ?? '').slice(0, 16) } catch (e) { console.info('[ASN] 這台的指紋讀不到', String(e?.message ?? e)) }
 }
@@ -97,7 +97,8 @@ export async function refreshKnown() {
 }
 export async function setKnownLoginOk(node, on) {
   known.busy = true
-  try { await knownDeviceApi.setLoginOk(node, on); known.error = ''; await refreshKnown() } catch (e) { console.info('[ASN] 允許替這台登入沒改成', String(e?.message ?? e)); known.error = knownError(e) } finally { known.busy = false }
+  known.loginFail = null
+  try { await knownDeviceApi.setLoginOk(node, on); known.error = ''; await refreshKnown() } catch (e) { console.info('[ASN] 允許替這台登入沒改成', String(e?.message ?? e)); known.loginFail = { id: node, text: knownError(e) } } finally { known.busy = false }
 }
 export const replaceSt = reactive(newReplaceState())
 export const replaceFlow = createReplaceFlow({

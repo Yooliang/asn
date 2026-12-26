@@ -8,6 +8,7 @@ const ID = '11111111-2222-3333-4444-55555555555b'
 const TEXT = 'Bash command\n  npm run build\nDo you want to proceed?'
 const FULL = [{ n: 1, label: 'Yes', kind: 'allow_once' }, { n: 2, label: "Yes, and don't ask again", kind: 'allow_always' }, { n: 3, label: 'No', kind: 'deny' }]
 const offer = { window_name: 'demo', prompt_text: TEXT, complete: true, options: [{ n: 1, label: 'Yes' }, { n: 3, label: 'No' }], options_full: FULL, risk: { codes: [], uncertain: false }, hash: HASH }
+const LONG = [{ n: 1, label: 'Yes', kind: 'allow_once' }, { n: 2, label: "Yes, and don't ask again for npm run build:* commands in /home/demo/projects/a-rather-long-folder-name/app", kind: 'allow_always' }, { n: 3, label: `No, ${'x'.repeat(120)}`, kind: 'deny' }]
 const CHAT_ID = `${LTERM_NODE}/${LTERM_PARTNERS.demo}`
 const LOGIN = { window_name: 'demo', prompt_text: '需要登入', complete: true, options: [{ n: 1, label: '登入' }], options_full: [{ n: 1, label: '登入', kind: 'other' }], risk: { codes: [], uncertain: false }, hash: HASH }
 const LOGIN_BOX = `
@@ -83,6 +84,17 @@ const FLOWS = {
   if (opts().length !== 3) return bad('應該有三顆選項：' + opts().length);
   const low = [...box().querySelectorAll('.m-term-opt')].filter(shown).map(x => Math.round(x.getBoundingClientRect().height)).filter(h => h < 40);
   if (low.length) return bad('窄版框裡的按鈕要用共用按鈕的手機高度（40）：' + low.join('、'));`,
+  long: `
+  if (!await until(box)) return bad('對話裡沒有出框');
+  await sleep(900);
+  if (opts().length !== 3) return bad('應該有三顆選項：' + opts().length);
+  for (const x of opts()) {
+    const t = x.querySelector('.m-opt-t').getBoundingClientRect(), r = x.getBoundingClientRect();
+    if (t.left < r.left || t.right > r.right || t.top < r.top || t.bottom > r.bottom) return bad('選項的字被切掉：' + x.textContent.slice(0, 30) + ' 字 ' + Math.round(t.width) + '×' + Math.round(t.height) + '，按鈕 ' + Math.round(r.width) + '×' + Math.round(r.height));
+  }
+  const h = opts().map(x => Math.round(x.getBoundingClientRect().height)), low = window.innerWidth > 500 ? 28 : 40;
+  if (h[0] !== low) return bad('短的選項要照舊 ' + low + ' 高：' + h[0]);
+  if (h[1] <= low || h[2] <= low) return bad('長的選項要換行變高：' + h.join('、'));`,
   term: `
   if (!await until(box)) return bad('對話裡沒有出框');
   const term = await until(() => [...document.querySelectorAll('.chatpane .actionbar .abtn')].find(x => shown(x) && x.getAttribute('aria-label') === '終端' && x.getAttribute('aria-disabled') !== 'true'));
@@ -114,6 +126,8 @@ export default {
     own('list-askbox-line', 'show', { skin: 'line' }),
     own('list-askbox-press', 'own'),
     own('list-askbox-term', 'term'),
+    { ...own('list-askbox-long', 'long', { deskAskLong: true }), width: 800 },
+    { ...narrow('list-askbox-narrow-long', { deskAskLong: true }), probe: { deskAsk: 'long' } },
     chat('chat-askbox'),
     chat('chat-askbox-modern', { skin: 'modern' }),
     chat('chat-askbox-line', { skin: 'line' }),
@@ -125,11 +139,11 @@ export default {
     { name: 'list-askbox-login-remote', page: 'pages/list/list.html', state: { signedIn: true, deskAsk: 'loginRemote' }, ready: '#app.win .chatpane .actionbar', probe: { deskAsk: 'loginRemote' }, shot: 'list-askbox-login-remote.png' },
   ],
   table: (s, t) => {
-    if (s.state?.deskAsk === 'own') return { partner_ask_offer: offer, partner_ask_choose: null, perm_req_list: { requests: [], recent: [] } }
+    if (s.state?.deskAsk === 'own') return { partner_ask_offer: s.state.deskAskLong ? { ...offer, options_full: LONG } : offer, partner_ask_choose: null, perm_req_list: { requests: [], recent: [] } }
     if (s.state?.deskAsk === 'login') return { partner_ask_offer: LOGIN, partner_ask_choose: null, perm_req_list: { requests: [], recent: [] } }
     if (s.state?.deskAsk === 'remote' || s.state?.deskAsk === 'loginRemote') {
       const login = s.state.deskAsk === 'loginRemote'
-      const asked = login ? { ...LOGIN, ask_kind: 'login' } : { prompt_text: TEXT, options: offer.options, options_full: FULL, risk: offer.risk }
+      const asked = login ? { ...LOGIN, ask_kind: 'login' } : { prompt_text: TEXT, options: offer.options, options_full: s.state.deskAskLong ? LONG : FULL, risk: offer.risk }
       const row = { id: ID, node: DTERM_NODE, partner_id: PID(DTERM_NODE, 'demo'), window_name: 'demo', complete: true, body_hash: HASH, expires_at: new Date(Date.now() + 600000).toISOString(), ...asked }
       const members = [{ ...DTERM_MEMBERS[0], agents: [{ ...DTERM_MEMBERS[0].agents[0], detail: login ? '需要登入' : '等你回答：權限' }] }]
       return { relay_list: { members }, store_load: storeWithMe(t, DTERM_ME), perm_req_list: { requests: [row], recent: [] }, perm_req_decide: { ok: true, status: 'decided' } }

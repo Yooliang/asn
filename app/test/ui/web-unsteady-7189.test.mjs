@@ -5,7 +5,7 @@ import { createWebLogin, RENEW_RETRY_MS, SIGNED_OUT_NOTICE } from '../../ui/lib/
 import { accountOfToken, createWebSession } from '../../ui/lib/web/web-session.mjs'
 import { createBackend } from '../../ui/lib/web/web-backend.mjs'
 import { createWebServices } from '../../ui/lib/web/web-services.mjs'
-import { BELL_MAX_FAILURES, createBell } from '../../ui/lib/web/web-bell.mjs'
+import { BELL_JOIN_WAIT_MS, BELL_MAX_FAILURES, createBell } from '../../ui/lib/web/web-bell.mjs'
 import { createCredentialStore, CREDENTIAL_KEY } from '../../ui/lib/account/browser-credential.mjs'
 import { browserPage } from '../../ui/shells/web-page.mjs'
 
@@ -136,13 +136,13 @@ class FakeSocket {
 
 function bellRig() {
   FakeSocket.all = []
-  const rings = [], timers = new Map(), beats = [], down = []
+  const rings = [], timers = new Map(), waits = new Map(), beats = [], down = []
   let n = 0
-  const bellDeps = { makeSocket: () => new FakeSocket(), setTimer: fn => { timers.set(++n, fn); return n }, clearTimer: t => timers.delete(t), setBeat: fn => { beats.push(fn); return beats.length }, clearBeat: () => {}, log: () => {} }
+  const bellDeps = { makeSocket: () => new FakeSocket(), setTimer: (fn, ms) => { if (ms === BELL_JOIN_WAIT_MS) { waits.set(++n, fn); return n } timers.set(++n, fn); return n }, clearTimer: t => { timers.delete(t); waits.delete(t) }, setBeat: fn => { beats.push(fn); return beats.length }, clearBeat: () => {}, log: () => {} }
   const state = { asks: 0, gate: null }
   const backend = { call: async () => { state.asks += 1; if (state.gate) await state.gate; return { bell_topic: 'bell-x' } }, ping: async () => {} }
   const fire = () => { const [[k, fn]] = timers; timers.delete(k); fn() }
-  return { rings, timers, beats, down, bellDeps, backend, state, fire, emit: (_e, p) => rings.push(p.kind), last: () => FakeSocket.all.at(-1) }
+  return { rings, timers, waits, beats, down, bellDeps, backend, state, fire, emit: (_e, p) => rings.push(p.kind), last: () => FakeSocket.all.at(-1) }
 }
 
 test('#7189 門鈴連上就補收信；斷線後重新連上，名單和群組也一起補', async () => {
@@ -164,6 +164,23 @@ test('#7189 兩次心跳之間沒有任何回應就重新連線；有回應就�
   assert.equal(s.closed, false)
   r.beats[0]()
   assert.deepEqual([s.closed, r.timers.size], [true, 1])
+  bell.stop()
+})
+
+test('#7611 連線開了、後台一直沒說接通：等十五秒就當作連不上，照退避重連；接通之後不會再被切掉', async () => {
+  const r = bellRig()
+  const bell = createBell({ backend: r.backend, base: BASE, anon: 'a', emit: r.emit, onDown: n => r.down.push(n), ...r.bellDeps })
+  bell.start(); await settle()
+  for (let i = 1; i <= BELL_MAX_FAILURES; i += 1) {
+    const s = r.last(); s.onopen()
+    const [[k, late]] = r.waits; r.waits.delete(k); late()
+    assert.deepEqual([s.closed, r.waits.size], [true, 0])
+    if (r.timers.size) r.fire()
+    await settle(40)
+  }
+  assert.deepEqual(r.down, [BELL_MAX_FAILURES], '一直接不通，最後要跟使用者說')
+  bell.reconnect(); await settle(); r.last().join()
+  assert.equal(r.waits.size, 0)
   bell.stop()
 })
 
