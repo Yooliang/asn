@@ -34,7 +34,7 @@ test('計時與通知：3 分鐘收起、有新通知讓回、程式直接換分
   assert.match(v, /const fourthVisible = \(\) => \{ if \(document\.visibilityState === 'visible'\) \{ perf\.foreground\(\); narrowFourth\.check\(\) \} \}/, '回到前景要量畫出時間、也要檢查一次')
   assert.match(v, /document\.addEventListener\('visibilitychange', fourthVisible\)/)
   assert.match(v, /document\.removeEventListener\('visibilitychange', fourthVisible\)/, '離開頁面要拆掉監聽')
-  assert.match(v, /watch\(tab, t => \{[\s\S]*?if \(narrowFourthSt\.viewing\) narrowFourth\.leave\(/)
+  assert.match(v, /watch\(tab, \(t, before\) => \{[\s\S]*?if \(narrowFourthSt\.viewing\) narrowFourth\.leave\(/)
 })
 
 test('內頁位置：只有一處，蓋在名單欄內容區上，返回箭頭走 fourthBack，內容掛在 .nf-body', () => {
