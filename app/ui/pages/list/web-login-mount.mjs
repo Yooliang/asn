@@ -2,12 +2,13 @@ import { AsnWebLoginGate } from '../../parts/web-login-gate.mjs'
 import { authApi } from '../../lib/core/tauri.mjs'
 import { inAppLoginOf, inAppOf, openedOutside } from '../../lib/web/in-app-browser.mjs'
 import { pendingChatLink } from '../../lib/web/web-chat-link.mjs'
+import { pendingInviteLink } from '../../lib/web/web-invite-link.mjs'
 import { browserPage } from '../../shells/web-page.mjs'
 
 export function inAppView({ ua = globalThis.navigator?.userAgent ?? '', page = null } = {}) {
   if (!inAppOf(ua)) return null
   const p = page ?? browserPage()
-  return inAppLoginOf({ ua, tried: openedOutside(p.session), origin: p.origin(), pathname: p.pathname(), search: p.search(), hash: p.hash(), chat: pendingChatLink(p.session) })
+  return inAppLoginOf({ ua, tried: openedOutside(p.session), origin: p.origin(), pathname: p.pathname(), search: p.search(), hash: p.hash(), chat: pendingChatLink(p.session), invite: pendingInviteLink(p.session) })
 }
 
 export async function mountWebLogin({ vue = globalThis.Vue, auth = authApi, ua, page } = {}) {

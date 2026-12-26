@@ -1,5 +1,6 @@
 import { PROVIDERS } from '../account/login.mjs'
 import { CHAT_PARAM } from './web-chat-link.mjs'
+import { INVITE_PARAM } from './web-invite-link.mjs'
 
 export const OPEN_OUTSIDE_PARAM = 'openExternalBrowser'
 export const OPENED_OUTSIDE_KEY = 'asnOpenedOutside'
@@ -29,9 +30,10 @@ export const withoutOutsideParam = search => {
   return rest ? `?${rest}` : ''
 }
 
-export function pageUrl({ origin, pathname, search, hash, chat, outside = false }) {
+export function pageUrl({ origin, pathname, search, hash, chat, invite, outside = false }) {
   const p = new URLSearchParams(withoutOutsideParam(search))
   if (chat && !p.has(CHAT_PARAM)) p.set(CHAT_PARAM, chat)
+  if (invite && !p.has(INVITE_PARAM)) p.set(INVITE_PARAM, invite)
   if (outside) p.set(OPEN_OUTSIDE_PARAM, '1')
   const q = p.toString()
   return `${origin ?? ''}${pathname ?? '/'}${q ? `?${q}` : ''}${hash ?? ''}`
@@ -48,11 +50,11 @@ export function openedOutside(storage, log = console.info) {
   try { return storage?.getItem(OPENED_OUTSIDE_KEY) === '1' } catch (e) { log('[ASN]', `換瀏覽器的記號讀不到：${String(e?.message ?? e)}`); return false }
 }
 
-export function inAppLoginOf({ ua, tried = false, origin, pathname, search, hash, chat }) {
+export function inAppLoginOf({ ua, tried = false, origin, pathname, search, hash, chat, invite }) {
   const app = inAppOf(ua)
   if (!app) return null
   const offer = app.key === 'line' && tried !== true
-  const where = { origin, pathname, search, hash, chat }
+  const where = { origin, pathname, search, hash, chat, invite }
   return {
     app: app.name,
     note: noGoogleText(app.name),
