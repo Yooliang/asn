@@ -1,18 +1,14 @@
-// 帳號卡設備列「切換」的結果：原位顯示、切換後畫面同步（#2111 ③、#2110）。電腦（claude-accounts／settings-panel）與手機（m.js）共用這一份。
-// 純邏輯：不碰 DOM、不碰 Tauri。按下去 → 那一列「切換中…」→ 結果出來 → 重讀帳號列表直到那一列真的變成「使用中」→ 那一列下方顯示一句話。
-// 成功＝綠色（約 6 秒後自己消失）；失敗＝紅色（留著到再按一次）；不跳框。原文（錯誤代碼、回應內容）只進 log。
 
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline } from '../notice/plain-errors.mjs'
+import { SECURITY_TEXT } from '../settings/security.mjs'
 
-export const SWITCH_RESULT_OK_MS = 6000    // 成功那一句停留多久
-export const SWITCH_SYNC_MS = 30000         // 成功後等列表更新最多多久，期間那一列維持「切換中…」
-export const SWITCH_SYNC_POLL_MS = 3000     // 等列表更新時每隔多久重讀一次
-export const SWITCH_NOT_TAKEN_MS = 30000    // 送出這麼久那台還沒取走指令，就告訴使用者最多還要等多久（asn#2723）
+export const SWITCH_RESULT_OK_MS = 6000
+export const SWITCH_SYNC_MS = 30000
+export const SWITCH_SYNC_POLL_MS = 3000
+export const SWITCH_NOT_TAKEN_MS = 30000
 
-// 兩句裡的時間是後台的作廢期限（acct_expire）：沒人取走 3 分鐘、取走了沒回報 10 分鐘
 export const SWITCH_NOT_TAKEN_TEXT = '那台還沒收到，最多等 3 分鐘。'
 export const SWITCH_BUSY_TEXT = '那台還有一個切換在處理中，最久 10 分鐘會自動作廢，請稍後再試。'
-/** 查到的狀態還是沒被取走、又已經等了夠久 → 要講的那句；其他回空字串 */
 export const notTakenText = (st, waitedMs) => (st?.status === 'pending' && waitedMs >= SWITCH_NOT_TAKEN_MS ? SWITCH_NOT_TAKEN_TEXT : '')
 
 export const SWITCH_CANCELLED_DETAIL = '發起端取消了這次切換'
@@ -29,7 +25,7 @@ export const SWITCH_CANCEL_TEXT = Object.freeze({
 
 export const NOT_SIGNED_IN_TEXT = '尚未登入，請先到「設定 → 個人」登入。'
 export const SWITCH_NOT_ALLOWED_DETAIL = '這台沒有允許切換帳號'
-export const SWITCH_NOT_ALLOWED_TEXT = '那台沒有允許切換帳號，請到那台的「設定 → 設備」打開。'
+export const SWITCH_NOT_ALLOWED_TEXT = `那台沒有允許切換帳號，請到那台的 設定 → 安全性 打開「${SECURITY_TEXT.allowSwitch}」。`
 export const notAllowedText = st => (st?.status === 'denied' && st.detail === SWITCH_NOT_ALLOWED_DETAIL ? SWITCH_NOT_ALLOWED_TEXT : '')
 
 export const SWITCH_RESULT_TEXT = Object.freeze({

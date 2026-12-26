@@ -12,7 +12,7 @@ test('文字：頂端條、浮層、按鈕都是繁體中文，名字和指紋�
   assert.equal(TEXT.stripTitle, '這台還沒確認指紋')
   assert.equal(TEXT.stripButton, '確認指紋')
   assert.equal(TEXT.sheetTitle('工作機'), '確認「工作機」的指紋')
-  assert.equal(TEXT.sheetBody, '請看那台電腦的設定頁，選出和那裡顯示的「這台電腦的指紋」完全一樣的那一組。')
+  assert.equal(TEXT.sheetBody, '到那台電腦的 設定 → 設備，開那台自己的「詳情」，按開「顯示這台的指紋」，選出和那裡完全一樣的那一組。')
   assert.equal(TEXT.noneOption, '都不一樣')
   assert.equal(TEXT.cancel, '取消')
   assert.equal(TEXT.wrong, '選的和電腦上顯示的不一樣，這次沒有記住。10 分鐘後才能再確認。')

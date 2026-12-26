@@ -6,9 +6,10 @@ import { fileURLToPath } from 'node:url'
 import { mountComponent } from '../helpers/render.mjs'
 import { AsnAcctDone } from '../../ui/parts/account-dialogs.mjs'
 import { acctErrorText } from '../../ui/lib/account/acct-error.mjs'
-import { switchFailReason } from '../../ui/lib/account/switch-result.mjs'
+import { SWITCH_NOT_ALLOWED_TEXT, switchFailReason } from '../../ui/lib/account/switch-result.mjs'
 import { LOGIN_TEXT } from '../../ui/lib/mobile/mobile-device-login.mjs'
 import { TEXT as KNOWN_TEXT } from '../../ui/lib/device/known-peers.mjs'
+import { TEXT as PEER_TEXT } from '../../ui/lib/mobile/mobile-known-peers.mjs'
 import { SECURITY_TEXT } from '../../ui/lib/settings/security.mjs'
 import { ADVANCED_TEXT, ADVANCED_VENDORS } from '../../ui/lib/settings/advanced.mjs'
 import { SETTING_CATS } from '../../ui/lib/settings/settings-cats.mjs'
@@ -40,6 +41,13 @@ test('#7283 別台切好帳號的通知：要關的開關寫真正的名字與�
     const m = mountComponent(AsnAcctDone, { item: { id: '1', vendor, fromLabel: '手機', email: 'a@b.c' } })
     try { assert.match(document.body.textContent, new RegExp(`到 設定 → 安全性 關掉「${SECURITY_TEXT.allowSwitch}」`), vendor) } finally { m.unmount() }
   }
+})
+
+test('#7283 那台不給切換帳號、手機核對電腦指紋：寫得出哪一頁、哪個開關，那裡真的有', () => {
+  assert.equal(SWITCH_NOT_ALLOWED_TEXT, `那台沒有允許切換帳號，請到那台的 設定 → 安全性 打開「${SECURITY_TEXT.allowSwitch}」。`)
+  assert.match(read('ui/lib/settings/settings-panel.mjs'), /<asn-setting-row :label="SECURITY_TEXT\.allowSwitch"/)
+  assert.ok(PEER_TEXT.sheetBody.includes(`設定 → 設備，開那台自己的「${PEER_TEXT.detail}」，按開「${KNOWN_TEXT.ownFpToggle}」`))
+  assert.match(read('ui/parts/device-desk.mjs'), /<details v-if="dev\.self && deviceFp">\s*<summary>\{\{ KNOWN\.ownFpToggle \}\}/)
 })
 
 test('#7283 自動交接沒開的說明、重啟前的提醒：寫的是畫面上那一區、那顆鈕的名字', () => {

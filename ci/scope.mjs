@@ -80,6 +80,7 @@ export const RUST_READS = [
   'app/ui/lib/launch/pi-models.mjs',
   'app/ui/lib/launch/stuck-screens.mjs',
   'app/ui/lib/partner/partner-ops.mjs',
+  'app/ui/lib/rooms/collab.mjs',
   'app/ui/pages/askpass/askpass.html',
   'app/ui/pages/askpass/askpass.js',
   'app/ui/pages/list/list.js',
