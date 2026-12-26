@@ -8,6 +8,7 @@ import { noteHeld, type RankInput, type RoomRank } from "./wake_rank.ts";
 import { isReservedSender } from "./reserved_sender.ts";
 import { PARTNER_ID_RE, PARTNER_NAME_MAX } from "./partner_name.ts";
 import { ROOM_ID_RE, UUID_RE } from "./id_format.ts";
+import { storableText } from "./storable_text.ts";
 import { ASK_CARDS_DEFAULT, EXEC_CARDS_DEFAULT, withCardDefaults } from "./card_quota.ts";
 import type { LinkRef } from "./link_push.ts";
 import { NOT_ONE_LINE } from "./groups.ts";
@@ -504,8 +505,8 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
     } };
   }
   if (action === "room_post") {
-    const body = params.body;
-    if (typeof body !== "string" || body.length < 1 || body.length > BODY_MAX) return err(400, "bad_body");
+    const body = typeof params.body === "string" ? storableText(params.body) : "";
+    if (body.length < 1 || body.length > BODY_MAX) return err(400, "bad_body");
     const known = agent ? await deps.rosterHas(me.id, agent) : true;
     if (known === null) return err(500, "internal");
     if (!known) return err(403, "unknown_agent");

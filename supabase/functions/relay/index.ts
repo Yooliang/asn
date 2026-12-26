@@ -63,6 +63,7 @@ import { handleTermViewAction, TERM_VIEW_ACTIONS, TERM_VIEW_SIGNED_ACTIONS } fro
 import { handlePushAction, notifyPush, PUSH_ACTIONS } from "../_shared/push_ctl.ts";
 import { pushNoticeIfDue } from "../_shared/notice_push.ts";
 import { handleNodeRotate, NODE_ROTATE_ACTION } from "../_shared/node_rotate.ts";
+import { storableText } from "../_shared/storable_text.ts";
 import { badSenderName } from "../_shared/reserved_sender.ts";
 import { createFcm } from "../_shared/push_fcm.ts";
 import { handleSecretAction, SECRET_ACTIONS } from "../_shared/secret_remote.ts";
@@ -981,7 +982,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
       p_from_agent: str(b.from_agent),
       p_to_node: b.to_node,
       p_to_agent: str(b.to_agent),
-      p_body: b.body,
+      p_body: storableText(b.body),
       p_reply_to: rt,
       ...er,
     });
