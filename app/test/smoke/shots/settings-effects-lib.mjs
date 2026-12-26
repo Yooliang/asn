@@ -354,9 +354,10 @@ export const describeChange = c => {
 }
 
 export const EFFECT_SHARD_CATS = [
-  ['accounts', 'window', 'collab'],
-  ['me', 'advanced', 'security', 'look', 'notices'],
-  ['devices', 'about', 'notify', 'update'],
+  ['accounts', 'advanced', 'about'],
+  ['look'],
+  ['devices', 'collab', 'notify', 'window'],
+  ['me', 'notices', 'security', 'update'],
 ]
 export const EFFECT_SCENARIO_RE = /^(list|m)-set-[a-z]+-aero$/
 export const parseShard = text => {

@@ -1,8 +1,7 @@
-//! Core：工作者回報的各種事件（輸出行、已送出、失敗）。
 use super::*;
+use crate::bridge::engines::acp_worker::RECEIVED;
 
 impl Core {
-    // ---- worker 回報 ----
     pub async fn on_worker_line(&mut self, l: WorkerLine, now: u64) {
         self.now = now;
         match l {
@@ -78,6 +77,8 @@ impl Core {
                 }
                 if r.restart {
                     self.sink.kill();
+                } else {
+                    self.resend_unsent(r.unsent);
                 }
             }
         }
@@ -135,7 +136,20 @@ impl Core {
         self.ack_ids(&[id.to_string()]).await;
     }
 
-    /// 僅引擎模式才問引擎的專屬說明文字（有本人視窗或 Claude 視窗時維持核心的文字）
+    pub(super) async fn on_held(&mut self, id: &str, hold: Hold) {
+        let Some(i) = self.idx(id).filter(|&i| matches!(self.pending[i].state, State::Waiting | State::Notified)) else { return };
+        self.pending[i].t = self.now + self.cfg.late_keep_ms;
+        self.persist();
+        let p = self.pending[i].clone();
+        self.log.line(&format!("mail held by {} id={id}: {hold:?}", p.target));
+        if let Some(room) = &p.room {
+            self.room_held_notice(&p, room, hold).await;
+        } else if !Self::is_system_notice(&p.from_agent) && !self.bounce_notices.contains(id) {
+            let text = format!("（收發室）{} 還沒開始處理這封信：{}信沒有不見，不用再寄一次。", DisplayName::new(&p.target), hold.why());
+            self.send_back(&Origin::of(&p), &text, p.target_id.as_ref(), None).await;
+        }
+    }
+
     pub(super) fn engine_only_reply(&self, f: impl Fn(&EngineSet) -> Option<String>) -> Option<String> {
         if !self.cfg.engine_only {
             return None;
@@ -177,6 +191,9 @@ impl Core {
         if why == ELEVATED_WHY {
             return format!("[收發室] 轉交給 {target} 沒有成功：{why}");
         }
+        if why.contains(RECEIVED) && !Self::is_payment_error(why) {
+            return format!("{}{why}", dev_prefix::OLD_HEAD);
+        }
         format!("[收發室] 轉交給 {target} 失敗：{}", Self::short_fail_reason(why))
     }
 
@@ -190,6 +207,13 @@ impl Core {
         self.reply_fail.remove(id);
         let Some(i) = self.idx(id) else { return };
         if self.pending[i].state == State::Done {
+            return;
+        }
+        let arrived = matches!(self.pending[i].state, State::Waiting | State::Notified);
+        if self.replied_directly(id) || (arrived && self.sent_to_sender(&self.pending[i])) {
+            self.log.line(&format!("forward failure notice not sent id={id}: {} already replied", self.pending[i].target));
+            self.ack_ids(&[id.to_string()]).await;
+            self.remove(id);
             return;
         }
         self.pending[i].state = State::Done;

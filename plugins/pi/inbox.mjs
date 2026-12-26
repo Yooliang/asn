@@ -11,7 +11,7 @@ const SID_RE = /^[A-Za-z0-9_-]{1,128}$/
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/
 export const MAX_NAME = 60
 export const MAX_INJECT_CHARS = 60000
-export const EXT_VERSION = 3
+export const EXT_VERSION = 5
 export const ASN_NAME_ENTRY = 'asn-name'
 const RENAME_RE = new RegExp(`^[A-Za-z0-9一-鿿][A-Za-z0-9一-鿿-]{0,${MAX_NAME - 1}}$`)
 export const validRename = s => typeof s === 'string' && RENAME_RE.test(s)
@@ -107,7 +107,7 @@ export function usageTotalsOf(entries, header) {
   return Object.fromEntries(TOKEN_KEYS.map((k, i) => [k, sum[i]]))
 }
 
-export function windowRecord({ sessionId, name, pid, cwd, state, model, provider, context, totals, at }) {
+export function windowRecord({ sessionId, name, pid, cwd, state, model, provider, context, totals, error, failedMails, at }) {
   const rec = { v: 1, engine: 'pi', ext: EXT_VERSION, sessionId, name, pid, cwd: String(cwd ?? ''), state: state === 'busy' ? 'busy' : 'idle' }
   if (model) rec.model = String(model).slice(0, 80)
   if (model && provider) rec.provider = String(provider).slice(0, 40)
@@ -119,11 +119,17 @@ export function windowRecord({ sessionId, name, pid, cwd, state, model, provider
   }
   const t = tokensOf(totals)
   if (t?.some(n => n > 0)) rec.usageTotal = Object.fromEntries(TOKEN_KEYS.map((k, i) => [k, t[i]]))
+  if (error) rec.error = error
+  if (failedMails?.length) rec.failedMails = failedMails
   rec.at = at
   return rec
 }
 
-/** 原子寫入：先寫同資料夾暫存檔再改名，橋不會讀到半份 */
+export function turnError(messages) {
+  const last = (Array.isArray(messages) ? messages : []).findLast(m => m?.role === 'assistant')
+  return last?.stopReason === 'error' ? String(last.errorMessage || '沒有說明原因').slice(0, 200) : ''
+}
+
 function writeJsonAtomic(file, obj) {
   fs.mkdirSync(path.dirname(file), { recursive: true })
   const tmp = `${file}.${process.pid}.tmp`

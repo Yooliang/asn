@@ -5,7 +5,7 @@ use crate::partner::id::{DisplayName, PartnerId};
 use super::attach;
 use super::corrlog::{self, CorrLog, Dir, Entry};
 use super::channel_turns;
-use super::engines::{EngineEvent, EngineSet};
+use super::engines::{EngineEvent, EngineSet, Hold};
 use super::forward_selftest;
 use super::launcher::{Launched, Launcher};
 use super::partner_ops::{CommandJob, PartnerOps, SubmitOutcome};
@@ -56,27 +56,27 @@ mod name_notice;
 mod claude_same_notice;
 mod names;
 mod identity;
-pub use identity::InboxSelf;
+pub use identity::{InboxSelf, INBOX_WORKER_ID};
 mod partner_round;
 mod term_note;
 mod typed_mail;
 
 mod construct;
-mod state_files;
+mod state_files; mod reply_parts;
 mod windows_known;
 mod marks;
 mod send_back_ops;
 mod roster_upload;
 mod inbox_pull;
 mod forward_ops;
+mod unsent;
 pub mod short_fwd;
 mod inbound_mail;
 mod worker_events;
 mod reply_notices;
-mod room_msgs;
+pub(crate) mod room_msgs;
 mod tick_ops;
 
-// 子模組裡原樣保留的 `super::X::…` 路徑（搬檔前這裡的 super 就是下面這些）
 use super::engines;
 use super::forward_gate;
 use super::known;
@@ -572,6 +572,7 @@ pub struct Core {
     selftest_next_at: u64,
     selftest_src: selftest::SelftestFn,
     not_applied_once: HashSet<MailId>,
+    unsent_once: HashSet<MailId>,
     probing: bool,
     self_pull_first: HashMap<MailId, u64>,
     self_pull_told: HashSet<(SenderKey, PartnerId)>,

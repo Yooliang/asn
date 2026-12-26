@@ -4,7 +4,7 @@ import { UNREAD_GROUP_KEY, UNREAD_GROUP_LABEL, showUnreadGroup, unreadChatRows }
 import { roomPseudoFriend } from '../mobile/mobile-rooms.mjs'
 import { PENDING_GROUP_KEYS } from './activity.mjs'
 
-export const roomListRow = (room, at) => ({ ...roomPseudoFriend(room), unread: room.unread, psm: room.last ?? '', lastAt: at, roomRow: room })
+export const roomListRow = (room, at) => ({ ...roomPseudoFriend(room), unread: room.unread, psm: room.last ?? '', lastAi: room.lastAi === true, lastAt: at, roomRow: room })
 
 export function withUnreadGroup(groups, rows, q, lastOf = () => '', groupDim = 'status') {
   const at = groups.findIndex(g => PENDING_GROUP_KEYS.includes(g.key))
@@ -14,7 +14,7 @@ export function withUnreadGroup(groups, rows, q, lastOf = () => '', groupDim = '
   if (groupDim !== 'status' || !showUnreadGroup(unread, q)) return at < 1 ? groups : [...pending, ...rest]
   const items = unread.map(x => (x.kind === 'room'
     ? roomListRow(x.room, x.at)
-    : { ...x.friend, psm: lastOf(x.id), lastAt: x.at || x.friend.lastAt }))
+    : { ...x.friend, psm: lastOf(x.id), lastAi: true, lastAt: x.at || x.friend.lastAt }))
   return [...pending, { key: UNREAD_GROUP_KEY, kind: UNREAD_GROUP_KEY, label: UNREAD_GROUP_LABEL, items }, ...rest]
 }
 
