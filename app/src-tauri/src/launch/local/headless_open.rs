@@ -1,3 +1,4 @@
+use crate::launch::wezterm_fetch::{FetchStatus, retry_on_open, status};
 use crate::launch::win_term::{self, WinTermHost};
 use std::path::Path;
 use std::sync::Arc;
@@ -38,9 +39,7 @@ fn host() -> Option<Arc<dyn WinTermHost>> {
     }
 }
 
-fn fetch_text(base: &Path, now_ms: u64, spawn: &dyn Fn(bool)) -> String {
-    use crate::launch::wezterm_fetch::{retry_on_open, status};
-    let st = status(base);
+fn fetch_text(st: FetchStatus, base: &Path, now_ms: u64, spawn: &dyn Fn(bool)) -> String {
     match (st.state, st.kind) {
         ("fetching", _) => FETCHING.into(),
         ("failed", "unsupported") => format!("這台 Linux 還不能自動下載內建終端需要的 WezTerm，這次沒有開窗。{HOW}"),
@@ -61,7 +60,7 @@ fn blocked(host: Option<&dyn WinTermHost>, env_off: Option<&str>) -> Option<Stri
     if host?.available() {
         return None;
     }
-    let text = crate::launch::mux::default_base().map_or(NO_WEZTERM.into(), |b| fetch_text(&b, crate::heartbeat::now_ms(), &crate::launch::wezterm_fetch::spawn_background));
+    let text = crate::launch::mux::default_base().map_or(NO_WEZTERM.into(), |b| fetch_text(status(&b), &b, crate::heartbeat::now_ms(), &crate::launch::wezterm_fetch::spawn_background));
     Some(text)
 }
 
@@ -112,6 +111,7 @@ pub(super) fn start_window_headless(title: &str, command: &str, args: &[String],
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::launch::wezterm_fetch::{FailKind, status_from};
 
     #[test]
     fn 開夥伴時缺終端程式_上次失敗過就重新下載並說明() {
@@ -119,25 +119,23 @@ mod tests {
         let root = base.path().join("ASN").join("wezterm");
         std::fs::create_dir_all(&root).unwrap();
         let calls = std::cell::Cell::new(0);
-        let text = |now: u64| fetch_text(base.path(), now, &|_| calls.set(calls.get() + 1));
-        assert_eq!((text(0), calls.get()), (NO_WEZTERM.into(), 0));
+        let text = |failed: Option<FailKind>, now: u64| fetch_text(status_from(false, failed, false), base.path(), now, &|_| calls.set(calls.get() + 1));
+        assert_eq!((text(None, 0), calls.get()), (NO_WEZTERM.into(), 0));
         std::fs::write(root.join("fetch-state.json"), r#"{"kind":"network","at_ms":1000000}"#).unwrap();
-        assert_eq!((text(1_000_500), calls.get()), (FETCH_FAILED.into(), 0));
-        assert_eq!((text(1_000_000 + crate::launch::wezterm_fetch::REOPEN_GAP_MS), calls.get()), (FETCH_RETRYING.into(), 1));
+        assert_eq!((text(Some(FailKind::Network), 1_000_500), calls.get()), (FETCH_FAILED.into(), 0));
+        assert_eq!((text(Some(FailKind::Network), 1_000_000 + crate::launch::wezterm_fetch::REOPEN_GAP_MS), calls.get()), (FETCH_RETRYING.into(), 1));
     }
 
     #[test]
     fn 不支援的_linux_和跑不起來_不說成下載失敗_也不重新下載() {
-        let base = tempfile::tempdir().unwrap();
-        let root = base.path().join("ASN").join("wezterm");
-        std::fs::create_dir_all(&root).unwrap();
-        for (state, want) in [
-            (r#"{"kind":"unsupported","at_ms":1}"#, "這台 Linux 還不能自動下載"),
-            (r#"{"kind":"unrunnable","at_ms":1}"#, "在這台跑不起來，這次沒有開窗"),
-            (r#"{"kind":"unrunnable","at_ms":1,"lib":"libxkbcommon.so.0"}"#, "缺少系統元件 libxkbcommon.so.0"),
+        for (kind, detail, want) in [
+            (FailKind::Unsupported, "", "這台 Linux 還不能自動下載"),
+            (FailKind::Unrunnable, "", "在這台跑不起來，這次沒有開窗"),
+            (FailKind::Unrunnable, "libxkbcommon.so.0", "缺少系統元件 libxkbcommon.so.0"),
         ] {
-            std::fs::write(root.join("fetch-state.json"), state).unwrap();
-            let text = fetch_text(base.path(), 9_000_000_000, &|_| panic!("再下載一次也沒有用"));
+            let base = tempfile::tempdir().unwrap();
+            let st = FetchStatus { detail: detail.into(), ..status_from(false, Some(kind), false) };
+            let text = fetch_text(st, base.path(), 9_000_000_000, &|_| panic!("再下載一次也沒有用"));
             assert!(text.contains(want) && text.contains("安裝 wezterm") && !text.contains("下載失敗"), "{text}");
         }
     }
