@@ -231,6 +231,7 @@ test('#7111 三個外殼都接上：合併分頁、分開視窗、LINE 對話頁
   assert.match(src('ui/pages/chat/chat.js'), /actUnsent: \(n, key\) => emit\('asn:cmd', \{ op: 'unsent', id, n, key \}\)/)
   assert.match(src('ui/pages/list/core-roster.mjs'), /logs\[id\] = \[\.\.\.l, \.\.\.left\]/)
   assert.match(src('ui/lib/liff/liff-app.mjs'), /@unsent="\(n, key\) => app\.actUnsent\(n, key\)"/)
+  assert.match(src('ui/lib/liff/liff-app.mjs'), /return \{ state, flow, hub,[^}]*\bactUnsent\b/)
 })
 
 const gate = () => { let open; return [new Promise(ok => { open = ok }), () => open()] }
