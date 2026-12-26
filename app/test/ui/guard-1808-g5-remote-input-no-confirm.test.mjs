@@ -10,13 +10,13 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]))
 const read = f => fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n')
-/** Rust 檔去掉測試區塊（#[cfg(test)] 之後）：只看正式程式 */
-const prod = f => read(f).split('#[cfg(test)]')[0]
+const prod = f => rustProd(read(f))
 const rsFiles = walk(path.join(root, 'src-tauri/src')).filter(f => f.endsWith('.rs'))
 const rel = f => path.relative(path.join(root, 'src-tauri/src'), f).replace(/\\/g, '/')
 
@@ -50,9 +50,8 @@ test('#3888 沒有打字開關；舊的「不用每次問」設定直接忽略',
   assert.ok(!bridge.includes('remote_input_off') && !bridge.includes('input_allowed'))
   const list = jsSource('ui/pages/list/list.js')
   assert.ok(!list.includes('bridge-remote-input'))
-  // 舊資料裡 #1289／#1649 的欄位：讀進來不影響任何事
-  const dev = read(path.join(root, 'src-tauri/src/device/device_id.rs')) + read(path.join(root, 'src-tauri/src/device/device_id/tests.rs'))
-  assert.match(dev, /input_no_ask／input_confirmed／input_always_ask 讀進來直接忽略/)
+  assert.doesNotMatch(prod(path.join(root, 'src-tauri/src/device/device_id.rs')), /input_no_ask|input_confirmed|input_always_ask/)
+  assert.match(read(path.join(root, 'src-tauri/src/device/device_id/tests.rs')), /for gone in \["input_no_ask", "input_confirmed", "input_always_ask"\]/)
 })
 
 test('#1704 #1745 畫面不再聽確認框的事件、也沒有等確認的提示字（前端 ui 全掃）', () => {
