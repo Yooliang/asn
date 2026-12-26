@@ -288,7 +288,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     return open(route)
   }
   const join = () => (flow.state.code ? flow.acceptInvite() : undefined)
-  return { state, flow, hub, open, openConsent, signup, go, join, loadRooms, unusable, showUnusable, stuck: () => stuck, poll, listQuery, send, attach, cardSubmit, cardSkip, roomView, retryRoom, restart, photoApi }
+  return { state, flow, hub, open, openConsent, signup, go, join, loadRooms, unusable, showUnusable, stuck: () => stuck, poll, listQuery, send, attach, cardSubmit, cardSkip, roomView, retryRoom, restart, needLogin: () => login?.stopped?.() === true, loginAgain: () => login.again(), photoApi }
 }
 
 export const LiffApp = {
@@ -360,5 +360,6 @@ export const LiffApp = {
       <chat-pane :friend="room.friend" :log="room.log" v-bind="LIFF_PANE_PROPS" :me-av="room.meAv" :photo-api="app.photoApi" :load-older="loadOlder" :room-card="room.card" room-card-layout="stack" :op-note="room.bar" ref="pane" :menu-hold="menuHold" @viewer="onViewer" @send="(text, opts) => app.send(text, opts)" @attach="(p, cap, done, owner) => app.attach(p, cap, done, owner)" @group-card-submit="(rid, ok) => app.cardSubmit(rid, ok)" @group-card-skip="rid => app.cardSkip(rid)"><template #compose-top="top"><asn-room-cards v-if="room.cards" :rows="room.cards" :warn="warnOf(top.draft)"></asn-room-cards></template></chat-pane>
     </div>
   </template>
+  <footer class="liff-foot" v-if="s.page === 'unusable' && app.needLogin()"><asn-button level="primary" @click="app.loginAgain()">重新登入</asn-button></footer>
 </main>`,
 }

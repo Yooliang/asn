@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { jsSource } from '../helpers/js-module.mjs'
 import { createAccountsUi } from '../../ui/lib/account/claude-accounts.mjs'
-import { guideRows, localVendorStates } from '../../ui/lib/device/new-computer-guide.mjs'
+import { GUIDE_VENDORS, guideRows, localVendorStates } from '../../ui/lib/device/new-computer-guide.mjs'
+import { rosterView, unreportedLogins } from '../../ui/lib/account/account-roster.mjs'
 import { normalizeCatKey } from '../../ui/lib/settings/settings-cats.mjs'
 
 const codexRow = codex => guideRows({ states: localVendorStates({ detected: true, accountsReady: true, installed: { codex: true }, accounts: { codex: codex ? [{ email: codex.email, current: true }] : [] } }) }).find(r => r.key === 'codex')
@@ -43,4 +44,78 @@ test('#7176 進設備頁、帳號頁：重讀這台的帳號；進別頁不讀',
     await new Promise(r => setTimeout(r, 5))
     assert.equal(accounts.state.codex?.email, want, page)
   }
+})
+
+test('#7176 引導卡「重新檢查」：Claude 登入好、還沒進帳號庫，也變成「開一個視窗」', async () => {
+  let login = null
+  const api = { list: async () => [], current: async () => login, grokList: async () => [], codexCurrent: async () => null, modReport: async () => null, loginFailed: async () => false, quotaState: async () => null }
+  const accounts = createAccountsUi({ api, reactive: x => x, log: () => {}, rosterOn: false })
+  const guideStates = lift('ui/pages/list/use-devices-voice.mjs', 'const guideStates = computed(', '\n    }))', { computed: fn => fn, localVendorStates, cliTools: { value: { claude: {} } }, acctReady: { value: true }, GUIDE_VENDORS, cliInstalled: () => true, accounts, codexLine: () => '' })
+  const action = () => guideRows({ states: guideStates() }).find(r => r.key === 'claude').action
+  await accounts.refresh()
+  assert.equal(action(), 'login')
+  login = { email: 'me@example.com', plan: 'pro', current: true }
+  await accounts.refresh()
+  assert.equal(action(), 'open')
+})
+
+const ME = 'P', NOW = '2026-12-25T00:00:00Z'
+const entry = (vendor, account, node = ME, current = true) => ({ vendor, account, plan: 'plus', windows: [], nodes: [{ node, current, reported_at: NOW }] })
+function desk({ local = true, listed = true } = {}) {
+  const st = { codex: null, rows: [], count: { roster: 0, report: 0 }, reportFails: false, rosterFails: false, listed }
+  const api = {
+    list: async () => [], current: async () => null, grokList: async () => [], codexCurrent: async () => st.codex, modReport: async () => null, loginFailed: async () => false, quotaState: async () => null,
+    roster: async () => { st.count.roster++; if (st.rosterFails) throw new Error('x'); return { now: NOW, accounts: st.rows } },
+    remoteReport: async () => { st.count.report++; if (st.reportFails) throw new Error('x'); if (st.listed) st.rows = st.codex ? [entry('codex', st.codex.email)] : [] },
+  }
+  const accounts = createAccountsUi({ api, reactive: x => x, log: () => {}, local, selfNode: () => ME })
+  const seen = () => (rosterView(accounts.state.roster)?.vendors.find(v => v.key === 'codex')?.accounts ?? []).map(a => a.account)
+  return { st, seen, enter: async () => { const b = { ...st.count }; await accounts.openPage(); return { roster: st.count.roster - b.roster, report: st.count.report - b.report } } }
+}
+const CODEX = { email: 'two@codex.test', plan: 'plus', mode: 'chatgpt' }
+
+test('#7176 帳號頁：登入 Codex 後再進去就看得到；先回報一次再重讀，之後進頁不再多問', async () => {
+  const d = desk()
+  assert.deepEqual(await d.enter(), { roster: 1, report: 0 })
+  d.st.codex = CODEX
+  assert.deepEqual(await d.enter(), { roster: 2, report: 1 })
+  assert.deepEqual(d.seen(), ['two@codex.test'])
+  assert.deepEqual(await d.enter(), { roster: 1, report: 0 })
+})
+
+test('#7176 帳號頁：後台一直沒收下也只回報一次；換了帳號再回報', async () => {
+  const d = desk({ listed: false })
+  d.st.codex = CODEX
+  assert.deepEqual(await d.enter(), { roster: 2, report: 1 })
+  assert.deepEqual(await d.enter(), { roster: 1, report: 0 })
+  d.st.codex = { ...CODEX, email: 'three@codex.test' }
+  assert.deepEqual(await d.enter(), { roster: 2, report: 1 })
+})
+
+test('#7176 帳號頁：回報沒送成，下次進頁再試；列表讀不到時不回報', async () => {
+  const d = desk()
+  d.st.codex = CODEX
+  d.st.reportFails = true
+  assert.deepEqual(await d.enter(), { roster: 1, report: 1 })
+  d.st.reportFails = false
+  d.st.rosterFails = true
+  assert.equal((await d.enter()).report, 0)
+  d.st.rosterFails = false
+  assert.deepEqual(await d.enter(), { roster: 2, report: 1 })
+  assert.deepEqual(d.seen(), ['two@codex.test'])
+})
+
+test('#7176 手機進帳號頁：只讀一次列表，不回報', async () => {
+  const d = desk({ local: false })
+  d.st.codex = CODEX
+  assert.deepEqual(await d.enter(), { roster: 1, report: 0 })
+})
+
+test('#7176 還沒回報的登入：只算這台正在用、列表上這台沒在用的帳號', () => {
+  const roster = { accounts: [entry('claude', 'a@x.test'), entry('grok', 'g@x.test', 'Q'), entry('codex', 'c@x.test', ME, false)] }
+  const now = { list: [{ email: 'A@x.test', current: true }, { email: 'b@x.test', current: false }], grok: [{ email: 'g@x.test', current: true }], codex: { email: 'c@x.test' } }
+  assert.deepEqual(unreportedLogins(roster, ME, now), ['grok\ng@x.test', 'codex\nc@x.test'])
+  assert.deepEqual(unreportedLogins(roster, ME, { codex: { email: '', mode: 'api_key' } }), [])
+  assert.deepEqual(unreportedLogins(null, ME, now), [])
+  assert.deepEqual(unreportedLogins(roster, '', now), [])
 })
