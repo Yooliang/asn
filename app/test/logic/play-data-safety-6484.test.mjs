@@ -46,10 +46,21 @@ test('#6484 權限表和 AndroidManifest.xml 宣告的一樣', () => {
   assert.deepEqual(names('### 權限').sort(), declared.sort())
 })
 
-test('#6484 元件表和 build.gradle.kts 帶進正式版的一樣', () => {
+test('#6484 元件表和帶進正式版的一樣：build.gradle.kts 直接寫的，加上照 Cargo.toml 編進安卓版的 Tauri 與外掛', () => {
   const used = [...gradle.matchAll(/^\s*implementation\((?:platform\()?"([^":]+:[^":]+)/gm)].map(m => m[1])
   assert.ok(used.length > 0)
-  assert.deepEqual(names('### 元件').sort(), used.sort())
+  assert.match(gradle, /^apply\(from = file\("tauri\.build\.gradle\.kts"\)\)$/m)
+  const cargo = read('app/src-tauri/Cargo.toml')
+  const deps = head => {
+    const at = cargo.indexOf(`\n${head}\n`)
+    assert.ok(at >= 0, `Cargo.toml 找不到 ${head}`)
+    const body = cargo.slice(at + head.length + 2)
+    const end = body.search(/^\[/m)
+    return [...body.slice(0, end < 0 ? undefined : end).matchAll(/^(tauri(?:-plugin-[a-z-]+)?) = /gm)].map(m => m[1])
+  }
+  const tauri = [...deps('[dependencies]'), ...deps(`[target.'cfg(target_os = "android")'.dependencies]`)].map(n => (n === 'tauri' ? 'tauri-android' : n))
+  assert.ok(tauri.includes('tauri-android') && tauri.length > 1)
+  assert.deepEqual(names('### 元件').sort(), [...used, ...tauri].sort())
 })
 
 test('#6484 幾個否與加密的答案靠的程式事實還成立', () => {

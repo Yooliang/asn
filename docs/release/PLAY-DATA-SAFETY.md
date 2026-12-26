@@ -2,8 +2,8 @@
 
 - **狀態**：草稿。還沒登入商店後台，也沒有提交。送審由擁有者在 #6490 做，送出前要擁有者確認。
 - **範圍**：只寫安卓版 ASN（`tw.yooliang.asn`）會從手機送出去的資料。電腦版、網頁版自己送的資料不算在這份表單裡。
-- **程式版本**：對照主線 `fe30d28b1ae87fb15be1ea339649f2fe68c14881`（0.4.13）。
-- **政策版本**：對照 `site_official/public/privacy.html` 生效日期 2026 年 12 月 26 日那一版（#6465 的草稿，還沒經擁有者確認）。下面寫「政策第幾節」都指這一頁。
+- **程式版本**：對照主線 `464218b3bb486d8cf3c040f44f9172e772c9776e`（0.4.19）。
+- **政策版本**：對照 `site_official/public/privacy.html` 生效日期 2026 年 12 月 26 日那一版，加上 #6465 新增的兩段（手機版的語音輸入與通話、手機的本人驗證；草稿，還沒經擁有者確認）。用 LINE 登入那一段是 #7149 寫的，手機版沒有 LINE 登入，不影響這份表單。下面寫「政策第幾節」都指這一頁。
 - **標記**：「程式」是讀過程式確認的；「判斷」是照官方定義推論、需要人點頭的，集中列在第六節。
 
 ## 一、官方來源（2026-12-23 查）
@@ -72,14 +72,14 @@
 | 26 | 健康與健身 | 健身資訊（Fitness info） | 否 | 沒有這種功能 |
 | 27 | 聯絡人 | 聯絡人（Contacts） | 否（判斷乙） | 沒有聯絡人權限，不讀手機通訊錄 |
 | 28 | 日曆 | 日曆活動（Calendar events） | 否 | 沒有日曆權限 |
-| 29 | App 資訊與效能 | 當機記錄（Crash logs） | 否 | 沒有當機回報元件（`build.gradle.kts` 只有第四節列的那些） |
+| 29 | App 資訊與效能 | 當機記錄（Crash logs） | 否 | 沒有當機回報元件（第四節的元件表：`build.gradle.kts` 直接寫的，加上 Tauri 建置時帶進來的，都沒有這一類） |
 | 30 | App 資訊與效能 | 診斷（Diagnostics） | 否（判斷丙） | 「送記錄給開發者」的收件處是空的，一律不寄（`app/src-tauri/src/logging/log_report.rs` 的 `RECIPIENT_ROOM`） |
 | 31 | App 資訊與效能 | 其他效能資料（Other app performance data） | 否 | 沒有效能回報元件 |
 | 32 | 檔案與文件 | 檔案與文件（Files and docs） | 是 | 使用者自己選來傳的檔案與檔名，存 30 天。政策第一節、第四節；`supabase/migrations/20261020000500_attachments.sql` |
 | 33 | App 活動 | App 互動（App interactions） | 否（判斷丁） | 沒有記錄看了哪一頁、點了什麼的元件 |
 | 34 | App 活動 | App 內搜尋記錄（In-app search history） | 否 | 搜尋在手機上比對，不送後台 |
 | 35 | App 活動 | 已安裝的 App（Installed apps） | 否 | 清單的 `queries` 只查手機有沒有語音辨識與語音合成服務，結果不送出 |
-| 36 | App 活動 | 其他使用者產生的內容（Other user-generated content） | 是 | 個人訊息、設備名稱、群組名稱、受邀者的身分備註。`supabase/functions/_shared/asn_presence.ts`、`supabase/functions/_shared/groups.ts` |
+| 36 | App 活動 | 其他使用者產生的內容（Other user-generated content） | 是 | 個人訊息、設備名稱、群組名稱、受邀者的身分備註；替電腦開新夥伴時填的名稱、選的資料夾與第一句話。`supabase/functions/_shared/asn_presence.ts`、`supabase/functions/_shared/groups.ts`、`supabase/functions/_shared/launch.ts` |
 | 37 | App 活動 | 其他動作（Other actions） | 是（判斷丁） | 已讀位置、線上狀態、App 是否開在前面、對權限框選了哪一項、釘選的對話。`supabase/functions/_shared/read_sync.ts`、`supabase/functions/_shared/asn_presence.ts`、`supabase/functions/_shared/perm_request.ts` |
 | 38 | 裝置或其他編號 | 裝置或其他編號（Device or other IDs） | 是 | 設備代號、設備公鑰、推播權杖與 Firebase 安裝編號。政策第一節、第三節；`supabase/functions/_shared/push_ctl.ts`、`supabase/functions/_shared/device_pair.ts` |
 
@@ -114,7 +114,7 @@
 
 ### 元件
 
-`app/src-tauri/gen/android/app/build.gradle.kts` 帶進正式版的元件：
+帶進正式版的元件有兩個來源：`app/src-tauri/gen/android/app/build.gradle.kts` 直接寫的，和同一個檔最後套用的 `tauri.build.gradle.kts`。後者是建置時產生的，不在倉庫裡；它照 `app/src-tauri/Cargo.toml` 編進安卓版的 Tauri 與外掛，一個一行加進來。
 
 | 元件 | 會不會自己送資料出去 |
 |---|---|
@@ -126,8 +126,14 @@
 | `androidx.biometric:biometric` | 不會，本人驗證由手機系統做，只回結果。政策第一節「手機的本人驗證」 |
 | `com.google.firebase:firebase-bom` | 只管版本，不是元件本身 |
 | `com.google.firebase:firebase-messaging` | 會。Firebase 說明頁列出：安裝編號、App 版本、Firebase 用戶端資訊。沒有啟用送達統計匯出 |
+| `tauri-android` | 不會，Tauri 的外殼，把畫面和程式接起來 |
+| `tauri-plugin-dialog` | 不會，叫出系統的提示框與選檔畫面 |
+| `tauri-plugin-deep-link` | 不會，收下點開的邀請連結交給 App |
+| `tauri-plugin-opener` | 不會，把網址交給手機的瀏覽器開 |
 
-「不會」是依元件用途判斷，沒有逐一查各元件的原始碼。
+上面最後四個是 Tauri 帶進來的。它們自己的 gradle 檔再帶進 `androidx.core:core-ktx`、`androidx.appcompat:appcompat`、`com.google.android.material:material`、`androidx.browser:browser` 與讀寫 JSON 的 `com.fasterxml.jackson.core:jackson-databind`、`com.fasterxml.jackson.datatype:jackson-datatype-json-org`，都不是回報或統計用的元件。這四個照鎖定的版本（`tauri` 2.12.4、`tauri-plugin-dialog` 2.8.3、`tauri-plugin-deep-link` 2.6.2、`tauri-plugin-opener` 2.7.2）看過安卓那一份原始碼：沒有宣告權限，也沒有自己連網的程式。
+
+其他幾個的「不會」是依元件用途判斷，沒有逐一查原始碼。androidx、Material、Firebase 自己再帶進來的元件**還沒核對**，要在有 gradle 的建置機列出完整清單才知道（#6750）。
 
 ## 五、為什麼「分享」都填否
 
@@ -157,9 +163,9 @@
 
 ## 七、隱私權政策沒寫、程式有的（交給 #6465）
 
-#6465 這次只補語音、LINE、本人驗證三段，下面幾項不在那張的範圍，這裡列出來，要不要補由擁有者決定：
+#6465 這次只補手機語音、本人驗證兩段（LINE 登入由 #7149 補好了），下面幾項不在那張的範圍，這裡列出來，要不要補由擁有者決定：
 
 1. **Cloudflare 轉發**：App 與後台之間的連線預設經過 Cloudflare（`docs/BACKEND.md`、`cloudflare/relay-proxy/README.md`）。政策第二節只在「念出訊息」提到 Cloudflare。
-2. **手機的念出訊息**：手機版用手機系統的語音合成（`app/src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/ReadAloud.kt`）。政策第二節只寫了經 Cloudflare 與微軟的那一種。
-3. **第一節的表沒列的項目**：個人訊息、App 版本與手機平台、設備公鑰、釘選的對話與通知偏好、受邀者的身分備註。
+2. **手機的念出訊息**：手機版用手機系統的語音合成（`app/src-tauri/gen/android/app/src/main/java/tw/yooliang/asn/ReadAloud.kt`）。政策第二節只寫了經 Cloudflare 與微軟的那一種，和通話時念出對方的回覆；按「念出」或自動念訊息走手機系統這件事沒寫。
+3. **第一節的表沒列的項目**：個人訊息、App 版本與手機平台、設備公鑰、釘選的對話與通知偏好、受邀者的身分備註，以及從手機替電腦開新夥伴時選的資料夾完整路徑與第一句話（存在 `relay.launches`；第一句話 90 天後清掉，`supabase/migrations/20261224486700_purge_text_90d.sql`，資料夾沒有找到定期清除）。第一節的名單資料那一列寫「不含完整路徑」，只說名單。
 4. **相機那一段已經和程式不同**：政策第一節寫手機版用相機掃電腦的 QR code 核對指紋，但這個功能已經從手機版拿掉（`app/CHANGELOG.md` 寫「手機認指紋只留四選一，拿掉掃 QR Code」）。現在手機版只在拍照傳出時叫出手機的相機 App。
