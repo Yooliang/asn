@@ -10,13 +10,13 @@
 - 預設保存 30 天，之後檔案與縮圖都刪；信的文字仍依訊息規則保存 90 天。每台設備有總量上限。
 - 金鑰只在各端的程式裡（ASN 的 Rust、`send/recv` 腳本）；網頁介面與模型拿不到。
 - 照片不帶拍攝資訊（#4399、#5998）：ASN 電腦版、手機與網頁選圖後用畫布重畫成 webp，原圖的 EXIF（含拍攝位置）不會跟過去；後台在 `attach_commit` 再讀回整個檔，先確認檔頭真的是 webp（不是就刪檔、回 `unsupported_type`），再把 `EXIF`／`XMP ` 區塊拿掉（同時改 RIFF 長度、清掉 VP8X 的 EXIF／XMP 旗標，影像區塊不動）寫回原路徑，照片照收、不退回；`attach_init` 的縮圖也一樣清掉再存。自己上傳 webp 的命令列與外掛（`asn-cli`、Muse）不用先去掉。清掉之後存下的檔變小，資料庫記的大小改成存檔大小、申報的 sha256 作廢（設成空值），下載端照常用記下的大小比對。「傳圖時保留位置」開關還沒做，現在一律清掉（#5998）。
-- 型別用白名單：照片只收 webp（5 MB）；一般檔案收 pdf、txt、md、json、csv、zip、docx、xlsx、pptx（25 MB，不壓縮、不轉檔），可執行檔一律擋。新增型別只要加白名單一列，不改流程。
+- 型別用白名單：照片只收 webp（5 MB；夥伴用 `asn-cli send --file` 給的 png、jpg 先在本機轉成 webp，見「用戶端」）；一般檔案收 pdf、txt、md、json、csv、zip、docx、xlsx、pptx（25 MB，不壓縮、不轉檔），可執行檔一律擋。新增型別只要加白名單一列，不改流程。
 
 ## 一般檔案（kind=file）
 
 - 白名單（副檔名＝型別）：pdf、txt、md、json、csv、zip、docx、xlsx、pptx。單檔 ≤ 25 MB；每台設備未過期附件合計 ≤ 500 MB 且 ≤ 50000 個（照片與檔案共用；靠容量上限管，個數只當保險）。
 - 額度依寄件人分開算（#1723）：每筆附件記「本人」或「AI」（`relay.attachments.sender_kind`；空值＝舊資料，只算設備總量）。本人以登入憑證判定，跟信件 owner_signed 是同一套規則：`attach_init` 帶標頭 `x-asn-user`，資料庫核對該使用者擁有這台設備才記本人，其餘（沒帶、擁有關係不符）記 AI。設備總量不變；另有「AI 上限」（300 MB／50000 個），讓 AI 視窗互寄的截圖擠不掉本人的空間。AI 上限由 Edge 常數 `AI_QUOTA_BYTES`／`AI_QUOTA_COUNT` 決定，2026-11-19 起啟用（本人各設備已換到 ≥0.2.32 帶憑證的版本）；帶本人憑證的上傳不計入 AI 桶。超額回 413 `quota_exceeded`，多帶 `scope`（`device`＝設備總量滿、`agent`＝AI 桶滿）。
-- 不壓縮、不轉檔，位元組原樣上傳。三道檢查：ASN 的 Rust 端（副檔名、內容檔頭、大小）→ 後端 `attach_init`（副檔名與型別一致、大小）→ 後端 `attach_commit`（Storage 實際大小與型別）；下載端（ASN、`attach.mjs`）存檔前再比對一次內容檔頭（pdf＝`%PDF-`、zip／Office＝`PK`、文字檔不得含 NUL）。
+- 不壓縮、不轉檔，位元組原樣上傳。三道檢查：ASN 的 Rust 端（副檔名、內容檔頭、大小）→ 後端 `attach_init`（副檔名與型別一致、大小）→ 後端 `attach_commit`（Storage 實際大小與型別）；下載端（ASN、`attach.mjs`）存檔前再比對一次內容檔頭（pdf＝`%PDF-`、zip／Office＝`PK`、文字檔不得含 NUL；開頭有 UTF-16 記號的，看有沒有兩個都是 0 的字）。
 - 顯示：ASN 對話裡是檔案卡（檔名、大小、點一下下載並另存到 `下載\ASN`；md 檔點一下是在 ASN 裡預覽，見下面「文件預覽」）；Claude 視窗收到 `〔檔案〕檔名（2.5 MB）下載：<asn-cli 完整路徑> attach --id <編號>`，雲端代理收到的下載指令是 `node …/attach.mjs --id <編號>`。
 - 授權、30 天保存、清理與照片完全相同。
 
@@ -95,6 +95,7 @@ bucket `attachments`：**私有**、單檔上限 25 MB、`allowed_mime_types` �
 ## 用戶端
 
 - **ASN 電腦版**：選圖（或貼上）→ 前端畫布縮到長邊 2048（長圖以短邊 1280 保底、總像素 ≤ 8 MP；`fitPhoto`）並轉 webp（逐步降品質到 ≤ 5 MB，再不行逐輪縮小，最後退回只看長邊的舊規則）、另做 256 長邊縮圖 → 交 Rust 指令 `relay_send_attachment`。Rust 檢查檔頭是 webp、大小 ≤ 5 MB、縮圖格式，才依序 `attach_init` → `PUT` → `attach_commit` → `send`（金鑰只在 Rust）。對話裡顯示縮圖，點了放大（Rust 指令 `relay_attachment_fetch` 取回整張，轉成 data URL 顯示），可「另存」（`relay_attachment_save`，存到 `下載\ASN\`）。
+- **命令列 `asn-cli send --file`（夥伴寄照片，#7927）**：webp 原檔寄出；png、jpg（原檔至多 25 MB）在本機解開、照拍攝方向轉正、縮到跟電腦版同一套尺寸，編成無損 webp，超過 5 MB 就換下一級尺寸（`src-tauri/src/cli/photo.rs`）。拍攝資訊不會帶過去；帶長寬，不帶縮圖。其他圖片格式擋下。
 - **附件快取（#1493，電腦與手機都有）**：放大看與另存都先讀本機副本（`src-tauri/src/media/attach_cache.rs`），沒有才換網址下載；同一張第二次打開不再連線。
   - 位置：系統的 App 快取資料夾底下的 `attach-cache/<節點>/`（電腦＝`%LOCALAPPDATA%\tw.yooliang.asn`，手機＝App 的 cache，不在下載資料夾）。檔名只用附件編號（uuid，小寫），寄件人給的檔名只寫在旁邊的說明檔。
   - 只存下載後通過大小、型別、檔頭檢查的檔；讀出來時再驗一次，不對就刪掉重抓。

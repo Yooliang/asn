@@ -50,7 +50,7 @@ export function remotePiModelsFor(node) {
   return Array.isArray(pm) && pm.length ? async () => pm : null
 }
 export const remoteMachines = ref({})
-watch(remoteMachines, m => setNodePlatforms(m, { node: info.node, phone: isPhone }), { immediate: true })
+watch(remoteMachines, m => setNodePlatforms(m, { node: info.node, phone: isPhone, platform: info.platform }), { immediate: true })
 export const launchPending = ref([])
 export const launchTrack = ref([])
 export const launchNotice = reactive({ open: false, title: '', body: '', logPath: '', goId: '' })
