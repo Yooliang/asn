@@ -134,3 +134,37 @@ export function partnerUsageSinceBody({ body }) {
   if (pid === null) throw bad('夥伴代號格式不對')
   return { node, partner_id: pid }
 }
+
+export const ACCT_EMAIL_MIN = 3
+export const ACCT_EMAIL_MAX = 120
+const EMAIL_BAD_CHAR = /[\s\u0000-\u001f\u007f-\u009f/\\:*?"<>|]/u
+const acctNode = node => { if (typeof node !== 'string' || !NODE_ID.test(node)) throw bad('設備代號不對'); return node }
+
+export function acctEmail(raw) {
+  if (typeof raw !== 'string') return null
+  const t = raw.trim().toLowerCase()
+  const at = t.indexOf('@')
+  if (at < 0) return null
+  const user = t.slice(0, at), host = t.slice(at + 1)
+  const n = chars(t)
+  return n >= ACCT_EMAIL_MIN && n <= ACCT_EMAIL_MAX && user && host && !host.includes('@') && !EMAIL_BAD_CHAR.test(t) ? t : null
+}
+
+export const acctListBody = ({ node }) => ({ node: acctNode(node) })
+
+export function acctSwitchBody({ node, email }) {
+  const n = acctNode(node)
+  const e = acctEmail(email)
+  if (e === null) throw bad('email 格式不對')
+  return { node: n, vendor: 'claude', email: e }
+}
+
+export function acctStatusBody({ ids }) {
+  if (Array.isArray(ids) && ids.length >= 1 && ids.length <= OPS_IDS_MAX && ids.every(i => typeof i === 'string' && UUID.test(i))) return { ids }
+  throw bad('要查的切換帳號紀錄格式不對')
+}
+
+export function acctCancelBody({ id }) {
+  if (typeof id === 'string' && UUID.test(id)) return { id }
+  throw bad('這次切換帳號的紀錄格式不對')
+}
