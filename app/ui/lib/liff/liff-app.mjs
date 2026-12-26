@@ -4,6 +4,7 @@ import { createGroupFlow } from '../rooms/group-flow.mjs'
 import { InvitePreview } from '../rooms/invite-preview.mjs'
 import { ROOM_LOAD_FAIL_TEXT, ROOM_POLL_MS, roomChatId, roomErrorText, roomIdOf, roomItems, roomPseudoFriend } from '../mobile/mobile-rooms.mjs'
 import { createRoomHub } from '../rooms/room-hub.mjs'
+import { createPostText, createUnsent } from '../chat/unsent.mjs'
 import { recallCards } from '../rooms/card-submit.mjs'
 import { createPacedQuery, soonerAfterFails } from '../core/paced-query.mjs'
 import { createSendAttachTo } from '../photo/attach-send.mjs'
@@ -44,9 +45,10 @@ export const deadInvite = e => e != null && DEAD_TEXT.has(groupErrorText(e))
 
 const SHOWN = Object.freeze({ visible: () => true })
 const LIFF_READ_CMD = 'relay_room_read'
+export const LIFF_QUIET_BELLS = Object.freeze(['mail', 'roster'])
 
 export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, log = console.warn, every = (fn, ms) => { const t = setInterval(fn, ms); t?.unref?.(); return t }, screen = SHOWN, now = () => Date.now(), photoApi = null, restart = () => {} }) {
-  const state = reactive({ page: 'loading', text: '', retry: false, rooms: [], left: [], list: 'busy', room: '', bar: null, chat: 'busy', chatText: '', consent: { route: null, agree: false, busy: false, lead: '' } })
+  const state = reactive({ page: 'loading', text: '', retry: false, rooms: [], left: [], list: 'busy', room: '', bar: null, unsentAt: 0, chat: 'busy', chatText: '', consent: { route: null, agree: false, busy: false, lead: '' } })
   let needConsent = false
   let stuck = false
   let opening = 0
@@ -106,14 +108,54 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
       if (!quiet) state.list = 'unreadable'
       return
     }
+    listRooms()
+    state.list = 'ready'
+  }
+  function listRooms() {
     state.rooms = roomItems(hub.st.rooms)
     state.left = leftRows(leftRaw).filter(x => !state.rooms.some(a => a.id === x.id))
-    state.list = 'ready'
   }
   const listQuery = createPacedQuery({ run: () => (state.page === 'list' ? loadRooms({ quiet: state.list === 'ready' }) : undefined), shownMs: Infinity, now })
   let polling = null
   let fails = 0
-  const poll = createPacedQuery({ run: () => refreshRoom(), shown: () => screen.visible(), shownMs: () => soonerAfterFails(fails, LIFF_ROOM_POLL_MS), hiddenMs: Infinity, now })
+  const poll = createPacedQuery({ run: () => (state.page === 'room' ? refreshShown() : undefined), shown: () => screen.visible(), shownMs: () => soonerAfterFails(fails, LIFF_ROOM_POLL_MS), hiddenMs: Infinity, now })
+  let running = null
+  let again = false
+  let missed = false
+  async function refreshList() {
+    if (state.page !== 'list' || state.list !== 'ready') return
+    await hub.refresh()
+    if (state.page === 'list' && !hub.st.err) listRooms()
+  }
+  function refreshShown() {
+    running ??= (state.page === 'room' ? refreshRoom() : refreshList()).finally(() => {
+      running = null
+      if (!again) return
+      again = false
+      void refreshShown()
+    })
+    return running
+  }
+  async function ring(payload) {
+    if (LIFF_QUIET_BELLS.includes(payload?.kind)) return
+    if (!screen.visible()) {
+      missed = true
+      return
+    }
+    if (running) {
+      again = true
+      return
+    }
+    poll.mark()
+    await refreshShown()
+  }
+  const missedBell = {
+    async wake() {
+      if (!missed || !screen.visible()) return
+      missed = false
+      await refreshShown()
+    },
+  }
   async function refreshRoom() {
     if (state.page !== 'room') return
     const id = state.room
@@ -161,25 +203,36 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
   }
   const retryRoom = () => (state.page === 'joined' ? openJoined() : readRoom(state.room))
   hub.whenReadAgain(id => { if (state.page === 'room' && state.room === id) settle(id, readErr[id], 0) })
-  const fail = (id, key, text) => {
+  const failBar = (id, text) => {
     failSeq += 1
-    hub.noteFail(id, key, text)
     if (state.page !== 'room' || state.room !== id) return
-    state.bar = { phase: 'failed', text: messageText(key, { text }), seq: failSeq }
+    state.bar = { phase: 'failed', text, seq: failSeq }
   }
+  const unsent = createUnsent({
+    post: createPostText({ hub, getCore: () => null }),
+    changed: () => { state.unsentAt += 1 },
+    now,
+  })
   async function send(text, opts) {
     const id = state.room
     state.bar = null
-    const ok = await hub.post(id, text, { replySeq: opts?.replySeq })
-    if (!ok) fail(id, 'send_lost', hub.st.note)
-    return ok
+    const r = await unsent.send(roomChatId(id), text, opts)
+    if (!r.ok) failBar(id, r.why)
+    return r.ok
+  }
+  const actUnsent = (n, key) => {
+    state.bar = null
+    return unsent.act(roomChatId(state.room), n, key)
   }
   const attachTo = createSendAttachTo({ hub, getCore: () => null, afterRoomPost: () => {} })
   async function attach(item, caption, done, owner = roomChatId(state.room)) {
     const id = roomIdOf(owner)
     if (state.room === id) state.bar = null
     const r = await attachTo(roomChatId(id), item, caption, done)
-    if (r?.ok === false) fail(id, 'send_failed', r.line)
+    if (r?.ok === false) {
+      hub.noteFail(id, 'send_failed', r.line)
+      failBar(id, messageText('send_failed', { text: r.line }))
+    }
     return r?.ok !== false
   }
   const cardSubmit = (reqId, submit) => hub.cardSubmit(state.room, reqId, submit === true)
@@ -190,7 +243,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     if (state.page !== 'room' || !row) return null
     const cards = roomCardRows(hub.st.myCards[id], hub.raw(id)?.members)
     const friend = roomPseudoFriend(row)
-    return { friend: cards ? { ...friend, mentionable: withCardNotes(friend.mentionable, cards) } : friend, chat: state.chat, note: state.chatText, log: hub.view(id), card: hub.cardViewOf(id), bar: state.bar, cards, meAv: autoAvatarDataUrl(speakerAvatarSeed(hub.identityOf(id).key)) }
+    return { friend: cards ? { ...friend, mentionable: withCardNotes(friend.mentionable, cards) } : friend, chat: state.chat, note: state.chatText, log: state.unsentAt ? [...hub.view(id), ...unsent.rows(roomChatId(id), hub.view(id))] : hub.view(id), card: hub.cardViewOf(id), bar: state.bar, cards, meAv: autoAvatarDataUrl(speakerAvatarSeed(hub.identityOf(id).key)) }
   }
   let joinedRoom = ''
   const unread = id => {
@@ -293,7 +346,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     return open(route)
   }
   const join = () => (flow.state.code ? flow.acceptInvite() : undefined)
-  return { state, flow, hub, open, openConsent, signup, go, join, loadRooms, unusable, showUnusable, stuck: () => stuck, poll, listQuery, send, attach, cardSubmit, cardSkip, roomView, retryRoom, restart, needLogin: () => login?.stopped?.() === true, loginAgain: () => login.again(), photoApi }
+  return { state, flow, hub, open, openConsent, signup, go, join, loadRooms, unusable, showUnusable, stuck: () => stuck, poll, listQuery, ring, missedBell, send, actUnsent, attach, cardSubmit, cardSkip, roomView, retryRoom, restart, needLogin: () => login?.stopped?.() === true, loginAgain: () => login.again(), photoApi }
 }
 
 export const LiffApp = {
@@ -367,7 +420,7 @@ export const LiffApp = {
     <section class="liff-body" v-if="room.chat === 'busy'"><asn-status kind="busy"></asn-status></section>
     <div class="liff-g" v-else-if="room.chat === 'unreadable'"><asn-status kind="unreadable" :text="room.note" retry @retry="app.retryRoom()"></asn-status></div>
     <div class="chat-stack m-chat is-room liff-chat" v-else>
-      <chat-pane :friend="room.friend" :log="room.log" v-bind="LIFF_PANE_PROPS" :me-av="room.meAv" :photo-api="app.photoApi" :load-older="loadOlder" :room-card="room.card" room-card-layout="stack" :op-note="room.bar" ref="pane" :menu-hold="menuHold" @viewer="onViewer" @send="(text, opts) => app.send(text, opts)" @attach="(p, cap, done, owner) => app.attach(p, cap, done, owner)" @group-card-submit="(rid, ok) => app.cardSubmit(rid, ok)" @group-card-skip="rid => app.cardSkip(rid)"><template #compose-top="top"><asn-room-cards v-if="room.cards" :rows="room.cards" :warn="warnOf(top.draft)"></asn-room-cards></template></chat-pane>
+      <chat-pane :friend="room.friend" :log="room.log" v-bind="LIFF_PANE_PROPS" :me-av="room.meAv" :photo-api="app.photoApi" :load-older="loadOlder" :room-card="room.card" room-card-layout="stack" :op-note="room.bar" ref="pane" :menu-hold="menuHold" @viewer="onViewer" @send="(text, opts) => app.send(text, opts)" @unsent="(n, key) => app.actUnsent(n, key)" @attach="(p, cap, done, owner) => app.attach(p, cap, done, owner)" @group-card-submit="(rid, ok) => app.cardSubmit(rid, ok)" @group-card-skip="rid => app.cardSkip(rid)"><template #compose-top="top"><asn-room-cards v-if="room.cards" :rows="room.cards" :warn="warnOf(top.draft)"></asn-room-cards></template></chat-pane>
     </div>
   </template>
   <footer class="liff-foot" v-if="s.page === 'unusable' && app.needLogin()"><asn-button level="primary" @click="app.loginAgain()">重新登入</asn-button></footer>

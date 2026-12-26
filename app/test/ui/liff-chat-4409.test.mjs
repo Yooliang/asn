@@ -72,7 +72,7 @@ test('#4409 對話頁：看不見頁面時讀進來的不標已讀', async () =>
   assert.equal(w.seen[1].query.mark, undefined)
 })
 
-test('#4409 對話頁：發言用本人身分打 room_post，送完重讀；失敗時對話底部那一條講白話、對話尾端留一行，不靜默', async () => {
+test('#4409 對話頁：發言用本人身分打 room_post，送完重讀；失敗時對話底部那一條講白話、對話尾端留著那一則和原因，不靜默', async () => {
   let posts = 0
   const w = world({
     room_list: { body: { rooms: [room()] } },
@@ -90,7 +90,7 @@ test('#4409 對話頁：發言用本人身分打 room_post，送完重讀；失�
   const v = w.app.roomView()
   assert.equal(v.bar.phase, 'failed')
   assert.match(v.bar.text, /^訊息沒有送到：發言太頻繁了（每小時有上限），晚點再試。$/)
-  assert.match(v.log.at(-1).text ?? v.log.at(-1).body ?? '', /訊息沒有送到：發言太頻繁了/)
+  assert.match(v.log.at(-1).why, /訊息沒有送到：發言太頻繁了/)
   assert.ok(v.bar.seq > 0)
   w.app.state.bar = null
   await w.app.send('第三次')

@@ -84,6 +84,19 @@ pub fn device_replace_error(e: &str) -> String {
     }
 }
 
+pub fn web_pin_error(e: &str) -> String {
+    if e.contains("pin_weak") {
+        return "這組太好猜，換一組，不要六個一樣或照順序".into();
+    }
+    if e.contains("pin_free") {
+        return "用 LINE 登入的帳號不用設 PIN".into();
+    }
+    if e.contains("bad_request") || e.contains("HTTP 400") {
+        return "PIN 沒有存成，請更新 ASN 後再試。".into();
+    }
+    device_web_error(e)
+}
+
 pub fn device_web_error(e: &str) -> String {
     let has = |c: &str| e.contains(c);
     if has("HTTP 401") || has("unauthorized") {

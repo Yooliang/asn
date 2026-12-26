@@ -4,7 +4,7 @@ import { RETRY_KEY_OF, RETRY_SAFE_ACTIONS } from './action-retry.mjs'
 export const UPLINK_MAX_BYTES = 240 * 1024
 export const LINK_TOKEN_ACTION = 'link_token'
 
-const UNDONE = new Set(['https_only', 'busy', 'rate_limited', 'too_large'])
+const UNDONE = new Set(['https_only', 'busy', 'rate_limited', 'too_large', 'web_pin'])
 const UNSURE = new Set(['timeout', 'unreachable', 'response_too_large'])
 
 export function canResend(action, params) {
