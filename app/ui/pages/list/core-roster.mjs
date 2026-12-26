@@ -41,6 +41,7 @@ import { createSysAlertWatch } from '../../lib/notice/sys-alert-bar.mjs'
 import { createPartnerSyncWatch } from '../../lib/partner/partner-sync-bar.mjs'
 import { createLinkReplacedWatch } from '../../lib/link/link-replaced.mjs'
 import { createKeylessWatch, listedHere } from '../../lib/partner/keyless-watch.mjs'
+import { opShare } from '../../lib/partner/op-share.mjs'
 import { installNoticeD } from '../../lib/notice/notify-sinks.mjs'
 import { LAUNCH_KIND, buildLocalNotices, confirmOf, createLocalNoticeStore, runLocalConfirm } from '../../lib/notice/notice-local.mjs'
 import { createLaunchNotice } from '../../lib/launch/launch-notice.mjs'
@@ -49,6 +50,7 @@ import { createReloginWatch, roomsNoteText, rosterUnreadText } from '../../lib/a
 import { NOTICE_ID, NOTICE_TAB, withoutNoticeTabs } from '../../lib/notice/notice.mjs'
 import { waitsChoice } from '../../lib/notice/ask-box.mjs'
 import { withoutAsn } from '../../lib/roster/roster.mjs'
+import { createNameKeeper, createRowKeeper } from '../../lib/roster/keep-rows.mjs'
 import { watchUpdateProgress } from '../../lib/core/progress-events.mjs'
 import { pruneRemoved } from '../../lib/device/device-order.mjs'
 import { withProgress } from '../../lib/update/update.mjs'
@@ -98,7 +100,7 @@ export const noticeD = installNoticeD({ reactive })
 let goRosterNow = () => {}
 export const setLaunchGoRoster = f => { goRosterNow = f }
 export const launchUnseen = createLaunchNotice({ reactive, goRoster: () => goRosterNow() })
-export const localNotices = computed(() => buildLocalNotices({ asks: withoutAsn([...friends.value, ...pendingRows.value]).filter(waitsChoice), launch: launchUnseen.st.pending, keyless, unnumberedList: unnumberedList.value ?? [], nodeNames: nodeNames.value, dismissed: localDismiss.st, notified: noticeD.st.list }))
+export const localNotices = computed(() => buildLocalNotices({ asks: withoutAsn([...friends.value, ...pendingRows.value]).filter(waitsChoice), launch: launchUnseen.st.pending, keyless, unnumberedList: unnumberedList.value ?? [], nodeNames: nodeNames.value, dismissed: localDismiss.st, notified: noticeD.st.list, friends: friends.value }))
 export const localConfirm = ref(null)
 export const dismissLocalNotice = row => { localDismiss.dismiss(row); launchUnseen.dismiss(row); if (localConfirm.value?.key === row.key) localConfirm.value = null }
 export const askLocalNotice = (row, id) => { if (row.kind === LAUNCH_KIND) { launchUnseen.act(row, id); return } localConfirm.value = { key: row.key, id, ...confirmOf(id, keyless) } }
@@ -238,7 +240,8 @@ const roomPollCounter = createRoomPollCounter()
 export const hub = createRoomHub({ counter: roomPollCounter, invoke, groupApi, selfNode: info.node, windowName: info.window_name, roomApi: roomsApi, photos: true, reactive, visible: rid => chatShownId(roomChatId(rid)), watched: rid => chatWatchedId(roomChatId(rid)), onRooms: r => { reloginWatch.noteRooms(r); roomLeft.note(r) }, onFail: e => reloginWatch.noteError(e) })
 export const roomRows = computed(() => hub.rows())
 export const roomsNote = computed(() => roomsNoteText(hub.st))
-export const roomFriends = computed(() => roomRows.value.map(r => ({ ...roomPseudoFriend(r), unread: r.unread })))
+const keepRooms = createRowKeeper()
+export const roomFriends = computed(() => keepRooms(roomRows.value.map(r => ({ ...roomPseudoFriend(r), unread: r.unread }))))
 export const openedRooms = new Set()
 export const readNow = id => {
   core.markRead(id === NOTICE_TAB ? NOTICE_ID : id)
@@ -250,13 +253,19 @@ window.addEventListener('focus', readActive)
 export const rosterUnread = ref(false)
 export const rosterMiss = ref('')
 export const rosterBusy = ref(false)
+const rosterWhy = ref('')
+export const rosterGap = computed(() => (rosterReady.value ? null : rosterBusy.value || !rosterUnread.value ? { kind: 'busy', text: '' } : { kind: 'unreadable', text: rosterWhy.value }))
 export async function rosterRetry() {
   if (rosterBusy.value) return
   rosterBusy.value = true
   try { await core.refreshRoster() } finally { rosterBusy.value = false }
 }
 
+const keepFriends = createRowKeeper()
+const keepNames = createNameKeeper()
 export const friends = ref([])
+const friendNames = computed(() => keepNames(friends.value))
+export const paneNames = f => (f.pending || f.entryKind === 'process' ? friends.value : friendNames.value)
 watch([() => friends.value, () => devPrefs.deviceRemoved], () => { const next = pruneRemoved(devPrefs.deviceRemoved, friends.value, { selfNode: info.node, cloudOnline: cloudOnline.value }); if (next.length !== devPrefs.deviceRemoved.length) devPrefs.deviceRemoved = next }, { deep: true })
 export const nodeOrder = ref([])
 export const asnBadge = node => deviceAsn(asnMap.value[node])
@@ -276,7 +285,7 @@ export const beingViewed = ref([])
 export const pendingRows = ref([])
 export const sync = () => {
   const s = core.snapshot()
-  friends.value = s.friends
+  friends.value = keepFriends(s.friends)
   nodeOrder.value = s.nodeOrder
   asnMap.value = s.asn ?? {}; asnLastMap.value = s.asnLast ?? {}; cloudOnline.value = s.cloudOnline ?? []; cloudStateMap.value = s.cloudState ?? {}
   nodeNames.value = s.nodeNames ?? {}
@@ -285,12 +294,13 @@ export const sync = () => {
   conn.value = s.conn
   rosterReady.value = core.rosterLoaded === true
   rosterUnread.value = core.listFailed === true && core.rosterLoaded !== true
-  rosterMiss.value = rosterUnread.value && core.inboxOk ? rosterUnreadText(core.listFailWhy) : ''
+  rosterWhy.value = rosterUnread.value ? rosterUnreadText(core.listFailWhy) : ''
+  rosterMiss.value = core.inboxOk ? rosterWhy.value : ''
   connWhy.value = s.connWhy ?? ''
   unnumberedList.value = core.rosterLoaded === true ? (s.unnumberedList ?? []) : null
   localDismiss.prune({ keyless: keyless.loaded ? keyless : null, unnumberedList: unnumberedList.value })
   launchUnseen.roster(s.friends)
-  emit('asn:state', { ...s, friends: [...s.friends, ...roomFriends.value, ...pendingRows.value], me: { ...me }, ui: { dpMode: lookNow.value.dpMode, bubble: lookNow.value.bubble, toolbar: ui.toolbar, collapsed: ui.collapsed }, usageAccounts: usageShare.value.accounts, compactLimit: usageShare.value.compactLimit, signedIn: reloginBar.signedIn, beingViewed: beingViewed.value })
+  emit('asn:state', { ...s, friends: [...s.friends, ...roomFriends.value, ...pendingRows.value], me: { ...me }, ui: { dpMode: lookNow.value.dpMode, bubble: lookNow.value.bubble, toolbar: ui.toolbar, collapsed: ui.collapsed }, usageAccounts: usageShare.value.accounts, compactLimit: usageShare.value.compactLimit, signedIn: reloginBar.signedIn, opsGoing: opShare.list(), beingViewed: beingViewed.value })
 }
 let activityPrev = new Map()
 export const activityTick = ref(0)
