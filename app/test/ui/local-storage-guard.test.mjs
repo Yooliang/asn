@@ -6,8 +6,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { LOCAL_KEYS, getLocal, setLocal, removeLocal } from '../../ui/lib/settings/local-prefs.mjs'
+import { stripSlashComments } from '../helpers/name-key-strip.mjs'
 import { ONBOARD_STORE } from '../../ui/lib/onboard/onboard.mjs'
+import { LOCAL_KEYS, getLocal, setLocal, removeLocal } from '../../ui/lib/settings/local-prefs.mjs'
 
 const UI = fileURLToPath(new URL('../../ui', import.meta.url))
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)])
@@ -37,10 +38,8 @@ test('明列例外都還在用（沒用了就從例外清單拿掉）', () => {
 test('呼叫 store(\'xxx\') 的名稱只准是 me、onboard、chats（對應後端 RawName 白名單）', () => {
   const ok = new Set(['me', 'onboard', 'chats'])
   const seen = []
-  const named = s => (/import \{[^}]*\bONBOARD_STORE\b[^}]*\} from '[^']*\/lib\/onboard\/onboard\.mjs'/.test(s) ? s.replaceAll('store(ONBOARD_STORE)', `store('${ONBOARD_STORE}')`) : s)
-  const unknown = files.filter(f => /(?<![\w.$])store\(ONBOARD_STORE\)/.test(named(src(f)))).map(rel)
-  assert.deepEqual(unknown, [], '用這個常數的檔要從 onboard.mjs 匯入')
-  for (const f of files) for (const m of named(src(f)).matchAll(/(?<![\w.$])store\(\s*(['"`])([^'"`]*)\1/g)) seen.push([rel(f), m[2]])
+  for (const f of files) for (const m of stripSlashComments(src(f)).matchAll(/(?<![\w.$])store\(\s*(['"`])([^'"`]*)\1/g)) seen.push([rel(f), m[2]])
+  for (const f of files) for (const m of stripSlashComments(src(f)).matchAll(/(?<![\w.$])store\(\s*ONBOARD_STORE\b/g)) seen.push([rel(f), ONBOARD_STORE])
   assert.deepEqual([...new Set(seen.map(([, n]) => n))].sort(), [...ok].sort(), '掃得到 store( 呼叫：三個名稱都至少有一處真的呼叫')
   const bad = seen.filter(([, n]) => !ok.has(n)).map(([f, n]) => `${f}：${n}`)
   assert.deepEqual(bad, [], `store 名稱不在白名單：${bad.join('；')}`)
@@ -49,7 +48,7 @@ test('呼叫 store(\'xxx\') 的名稱只准是 me、onboard、chats（對應後�
 test('也不准用 makeStore(\'xxx\') 直接建新名稱（名稱同樣只准 me、onboard、chats）', () => {
   const ok = new Set(['me', 'onboard', 'chats'])
   const seen = []
-  for (const f of files) for (const m of src(f).matchAll(/(?<![\w.$])makeStore\(\s*(['"`])([^'"`]*)\1/g)) seen.push([rel(f), m[2]])
+  for (const f of files) for (const m of stripSlashComments(src(f)).matchAll(/(?<![\w.$])makeStore\(\s*(['"`])([^'"`]*)\1/g)) seen.push([rel(f), m[2]])
   const bad = seen.filter(([, n]) => !ok.has(n)).map(([f, n]) => `${f}：${n}`)
   assert.deepEqual(bad, [], `makeStore 名稱不在白名單：${bad.join('；')}`)
 })

@@ -1,6 +1,7 @@
 import { msgOf } from '../notice/plain-errors.mjs'
 import { makeGroupActApi } from '../core/tauri.mjs'
 import { agoText } from '../account/cloud-invite.mjs'
+import { initial } from '../chat/text.mjs'
 import { GROUP_FAIL_TEXT, groupErrorText } from './groups.mjs'
 import { visibleName } from '../partner/partner-name.mjs'
 
@@ -51,7 +52,7 @@ export function emptyRowView(r, now = Date.now(), i = 0) {
   return {
     key: `${r?.member || `n${i}`}|${r?.partner_id ?? ''}`,
     name, ai,
-    initial: [...name][0] ?? '?',
+    initial: initial(name),
     line: `${name} · 問「${ai}」`,
     state: [emptyText(r?.empty), ago].filter(Boolean).join(' · '),
     member: r?.member ?? '', partner: r?.partner_id ?? '', room: r?.room ?? null,
@@ -143,7 +144,7 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
     return {
       key: `${c.member}|${c.partner_id}`,
       name, ai,
-      initial: [...name][0],
+      initial: initial(name),
       line: `${name} · 問「${ai}」`,
       state: `${COLLAB_TEXT.ask} ${c.ask ?? '-'} 張、${COLLAB_TEXT.exec} ${c.exec ?? '-'} 張`,
       member: c.member ?? '', partner: c.partner_id, room: c.room ?? null,
