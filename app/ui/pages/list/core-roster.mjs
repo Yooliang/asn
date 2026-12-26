@@ -50,6 +50,7 @@ import { createReloginWatch, roomsNoteText, rosterUnreadText } from '../../lib/a
 import { NOTICE_ID, NOTICE_TAB, withoutNoticeTabs } from '../../lib/notice/notice.mjs'
 import { waitsChoice } from '../../lib/notice/ask-box.mjs'
 import { withoutAsn } from '../../lib/roster/roster.mjs'
+import { createNameKeeper, createRowKeeper } from '../../lib/roster/keep-rows.mjs'
 import { watchUpdateProgress } from '../../lib/core/progress-events.mjs'
 import { pruneRemoved } from '../../lib/device/device-order.mjs'
 import { withProgress } from '../../lib/update/update.mjs'
@@ -238,7 +239,8 @@ const roomPollCounter = createRoomPollCounter()
 export const hub = createRoomHub({ counter: roomPollCounter, invoke, groupApi, selfNode: info.node, windowName: info.window_name, roomApi: roomsApi, photos: true, reactive, visible: rid => chatShownId(roomChatId(rid)), onRooms: r => { reloginWatch.noteRooms(r); roomLeft.note(r) }, onFail: e => reloginWatch.noteError(e) })
 export const roomRows = computed(() => hub.rows())
 export const roomsNote = computed(() => roomsNoteText(hub.st))
-export const roomFriends = computed(() => roomRows.value.map(r => ({ ...roomPseudoFriend(r), unread: r.unread })))
+const keepRooms = createRowKeeper()
+export const roomFriends = computed(() => keepRooms(roomRows.value.map(r => ({ ...roomPseudoFriend(r), unread: r.unread }))))
 export const openedRooms = new Set()
 let uncoveredUnwatched = false
 const readUncovered = () => {
@@ -262,7 +264,11 @@ export async function rosterRetry() {
   try { await core.refreshRoster() } finally { rosterBusy.value = false }
 }
 
+const keepFriends = createRowKeeper()
+const keepNames = createNameKeeper()
 export const friends = ref([])
+const friendNames = computed(() => keepNames(friends.value))
+export const paneNames = f => (f.pending || f.entryKind === 'process' ? friends.value : friendNames.value)
 watch([() => friends.value, () => devPrefs.deviceRemoved], () => { const next = pruneRemoved(devPrefs.deviceRemoved, friends.value, { selfNode: info.node, cloudOnline: cloudOnline.value }); if (next.length !== devPrefs.deviceRemoved.length) devPrefs.deviceRemoved = next }, { deep: true })
 export const nodeOrder = ref([])
 export const asnBadge = node => deviceAsn(asnMap.value[node])
@@ -284,7 +290,7 @@ let piModelsNow = () => ({})
 export function setPiModelsNow(f) { piModelsNow = f }
 export const sync = () => {
   const s = core.snapshot()
-  friends.value = s.friends
+  friends.value = keepFriends(s.friends)
   nodeOrder.value = s.nodeOrder
   asnMap.value = s.asn ?? {}; asnLastMap.value = s.asnLast ?? {}; cloudOnline.value = s.cloudOnline ?? []; cloudStateMap.value = s.cloudState ?? {}
   nodeNames.value = s.nodeNames ?? {}

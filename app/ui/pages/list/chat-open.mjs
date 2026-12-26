@@ -7,6 +7,7 @@ import { createGroupFlow } from '../../lib/rooms/group-flow.mjs'
 import { bellJobs } from '../../lib/rooms/bell-rooms.mjs'
 import { createInviteHold } from '../../lib/rooms/invite-hold.mjs'
 import { createSendAttachTo } from '../../lib/photo/attach-send.mjs'
+import { LEFT_CLOSED_TEXT, createLeftWatch } from '../../lib/photo/attach-left.mjs'
 import { copyText, memberFriendId } from '../../lib/rooms/groups.mjs'
 import { isRoomChat, roomIdOf } from '../../lib/mobile/mobile-rooms.mjs'
 import { androidBridge } from '../../shells/android-bridge.mjs'
@@ -29,6 +30,7 @@ import { patchWithFallback } from '../../lib/settings/settings-save.mjs'
 import { emit, invoke, linkApi, trayApi, voiceApi } from '../../lib/core/tauri.mjs'
 import { caps, isWeb, shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { mountWebLogin, mountWebLoginIfSignedOut } from './web-login-mount.mjs'
+import { onEachGesture } from '../../shells/web-gesture.mjs'
 import { taskManagerApi } from './ops-transport.mjs'
 import { createTaskManager, initialState as initialTaskState } from '../../lib/tasks/task-manager.mjs'
 import { createPhoneDictApi } from '../../lib/mobile/phone-dictation.mjs'
@@ -41,7 +43,7 @@ import { chatStateIn } from '../../lib/notice/ask-box.mjs'
 import { contextRows, mergeNoticeRows, noticeRowAction } from '../../lib/notice/notice-context.mjs'
 import { notifyToast } from '../../lib/notice/toast-notify.mjs'
 import { createMic } from '../../lib/voice/mic.mjs'
-import { browserAudio } from '../../lib/voice/tts-player.mjs'
+import { browserAudio, primeAudio } from '../../lib/voice/tts-player.mjs'
 import { createVoiceUi } from '../../lib/voice/voice-ui.mjs'
 import { watchInvite, watchNowPlaying, watchBeingViewed } from '../../lib/notice/notice-events.mjs'
 import { createCallBeats } from '../../lib/call/call-beats.mjs'
@@ -52,7 +54,7 @@ import { dimsToSave } from '../../lib/roster/dims.mjs'
 import { keepsVoiceCfg, normalizeCfg, shouldAutoSpeak } from '../../lib/voice/voice-prefs.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
 import {
-  SOUNDS, autoAddClaude, autoCheck, browserNotify, chatPins, closeTo, devPrefs, frame, info, me, meStore, notifyPrefs,
+  SOUNDS, wakeSounds, autoAddClaude, autoCheck, browserNotify, chatPins, closeTo, devPrefs, frame, info, me, meStore, notifyPrefs,
   nowPlaying, savedMe, showNowPlaying, skin, tabTitleBase, uiScale
 } from './startup-prefs.mjs'
 import {
@@ -76,7 +78,7 @@ export function roomMenuPick(key) { const m = roomMenu.value; closeRoomMenu(); i
 export function buddyMenuOpenChat() { onBuddyMenuPick(c => { void openChat(c.id) }) }
 export const taskMgr = createTaskManager({ api: taskManagerApi, getFriends: () => friends.value, getSelfNode: () => info.node, getOpsCtx: () => buddyOpsCtx.value, refreshOps: refreshOpsCtx, openChat: id => void openChat(id), sendMail: (id, text) => core.send(id, text), state: reactive(initialTaskState()) })
 
-export const voice = createVoiceUi({ invoke, hub: core.hub, createMic, createAudio: browserAudio, reactive, listens: caps.localSpeech })
+export const voice = createVoiceUi({ invoke, hub: core.hub, createMic, createAudio: browserAudio, prime: isWeb ? primeAudio : undefined, reactive, listens: caps.localSpeech })
 bindShellEvents(window, core.hub)
 export const phoneShell = androidBridge(window)
 export const phonePrefs = reactive({ value: savedMe.mobilePrefs })
@@ -96,6 +98,7 @@ if (isWeb) {
 }
 startCallPoll({ anyCall: () => callBeats.anyCall(), pull: why => core.pull(why) })
 export const voiceCfg = reactive(normalizeCfg(keepsVoiceCfg(caps) ? await voiceApi.cfgGet().catch(() => null) : null))
+if (isWeb) onEachGesture(document, () => { wakeSounds(); if (voiceCfg.tts_auto) void primeAudio() })
 core.on('notify', n => {
   const plan = notifyPlan(n, { caps, notifyPrefs: notifyPrefs.value, status: me.status, browserOn: browserNotify.isOn(), tabHidden: pageAway(document) })
   if (plan.sound) SOUNDS[plan.sound]?.()
@@ -343,9 +346,13 @@ export async function retryRoom(id) {
   sync()
 }
 
+const leftFiles = createLeftWatch({
+  isOpen: async id => (await windowApi.openWindows())[0].includes(id),
+  say: (id, names) => sendAttachTo(id, { name: names, lost: LEFT_CLOSED_TEXT }, ''),
+})
 opShare.onTell = () => sync()
 core.hub.on('asn:cmd', async c => {
-  if (c.op === 'hello') { sync(); emit('asn:avatars', avatars.value); core.trimOlder(c.id); pushLog(c.id); core.markRead(c.id) }
+  if (c.op === 'hello') { leftFiles.reopened(c.id); sync(); emit('asn:avatars', avatars.value); core.trimOlder(c.id); pushLog(c.id); core.markRead(c.id) }
   else if (c.op === 'read') { core.markRead(c.id); if (!isRoomChat(c.id)) void core.syncHistory(c.id) }
   else if (c.op === 'dp') { if (sideAutoFolded({ mode: ui.mode, width: win.width, collapsed: ui.collapsed })) return; ui.collapsed = toggleCollapsed(ui.collapsed) }
   else if (c.op === 'send') {
@@ -361,7 +368,7 @@ core.hub.on('asn:cmd', async c => {
   else if (c.op === 'bar-record') addBarRecord({ friendId: c.id, text: c.text, rid: c.rid, look: c.look })
   else if (c.op === 'op-going') { opShare.hear(c.going); sync() }
   else if (c.op === 'forget') core.forgetFriend({ id: c.id })
-  else if (c.op === 'attach') await sendAttachTo(c.id, c.photo, c.caption, r => { if (c.token) emit('asn:attach-done', { id: c.id, token: c.token, ...r }) })
+  else if (c.op === 'attach') { const sent = leftFiles.arrived(c.id, c.left); await sendAttachTo(c.id, c.photo, c.caption, r => { if (c.token) emit('asn:attach-done', { id: c.id, token: c.token, ...r }) }); void sent() }
   else if (c.op === 'mine-view') emit('asn:mine-view', { node: c.node, ok: await mineViewApi.available(c.node).catch(e => { console.info('[ASN] 查不到能不能看那台的畫面', String(e?.message ?? e)); return null }) })
   else if (c.op === 'viewed-stop') { if (typeof c.id === 'string' && c.id) await stopBeingViewed(c.id) }
   else if (c.op === 'open-chat') { if (typeof c.id === 'string' && core.friends.has(c.id)) await openChat(c.id) }
@@ -384,7 +391,7 @@ export const addBarRecord = e => {
 const attachOne = createSendAttachTo({ hub, getCore: () => core, afterRoomPost: pushLog })
 export const sendAttachTo = async (id, item, caption, done) => {
   const r = await attachOne(id, item, caption, done)
-  if (isRoomChat(id) && r?.ok === false) { hub.noteFail(roomIdOf(id), 'send_failed', r.error); pushLog(id) }
+  if (isRoomChat(id) && r?.ok === false) { hub.noteFail(roomIdOf(id), 'send_failed', r.line); pushLog(id) }
   return r
 }
 export const activateTab = id => { if (id !== ui.active && heldForKey(() => activateTab(id))) return; ui.active = id; if (id === panelTabId('setting') && ui.panel.setting === 'devices') { void replacePace.wake(); void launchersPace.wake() }; core.markRead(id); sync(); if (isRoomChat(id) && openedRooms.has(id)) { void hub.read(roomIdOf(id)).then(() => { pushLog(id); sync() }); void hub.loadCards(roomIdOf(id), 'activateTab') } }
