@@ -395,9 +395,12 @@ impl Core {
         self.post_room_why(r, body).await.is_ok()
     }
 
-    /// 同 post_room，失敗時回後台的錯誤字串（#1135：群組回信貼不進去要告訴人，需要原因）
     pub(super) async fn post_room_why(&self, r: &RoomRef, body: &str) -> Result<(), String> {
-        let mut b = json!({ "room": r.id, "body": body });
+        self.post_room_as(r, body, &crate::relay::new_client_id()).await
+    }
+
+    pub(super) async fn post_room_as(&self, r: &RoomRef, body: &str, client_id: &str) -> Result<(), String> {
+        let mut b = json!({ "room": r.id, "body": body, "client_id": client_id });
         if !r.window.is_empty() {
             b["from_agent"] = json!(r.window);
         }

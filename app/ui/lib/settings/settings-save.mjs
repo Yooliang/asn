@@ -1,6 +1,4 @@
-// 設定存檔的共用做法（#2162 ⑦）：個人設定、引導旗標改成「只送自己擁有的欄位」（settings_patch），
-// 不認得的欄位由後端原樣保留。電腦版（list.js）、手機版（m.js）、引導（onboard.mjs）、設備改名（device-rename.mjs）共用。
-// 判斷靠 invoke 出口從後端錯誤開頭 `[settings:代號]` 拆出來的 `e.code`，不比對文字。純函式，不碰 DOM、不碰 Tauri。
+import { forgetSaved, takeChanged } from './settings-changed.mjs'
 
 export const CODE_MERGE = 'settings:merge'
 export const CODE_UNREADABLE = 'settings:unreadable'
@@ -29,28 +27,17 @@ const wholeWith = (base, over) => {
 const state = new WeakMap()
 const stateOf = store => { let st = state.get(store); if (!st) { st = { n: 0, owed: new Map() }; state.set(store, st) } return st }
 
-/**
- * 把 `fields` 用 patch 存進 `store`（`store.patch`、`store.save` 來自 tauri.mjs 的 store(name)）。
- *   - 成功：回 true。
- *   - `settings:merge`（舊檔真的壞了、合併不了）：退回整份 `store.save` 一次。整份內容＝`full`（物件，或回傳物件的函式；沒給就用這次送的欄位），
- *     再補上被併進來的舊欄位。整份存也失敗就把那個錯誤丟出去。
- *   - `settings:unreadable`（被別的程式占用）：等 3 秒再 patch 一次；**不退回整份存、不連續重試**。
- *     第二次還是失敗就放棄（console.warn 一行、回 false），欄位仍欠著，下一次正常存檔會一起帶上。
- *     等的期間若有新呼叫進來：新呼叫把這次的欄位併進去送；欄位已被接手或蓋掉，這一次就不重試（回 true，因為不會丟）。
- *   - 其他錯誤：原樣丟出去（跟以前 `store.save` 失敗時一樣由呼叫端處理）；被併進來的舊欄位退回欠著，下一次再帶。
- * opts：{ wait, warn }，測試注入。
- */
 export async function patchWithFallback(store, fields, full, { wait = sleepMs, warn = console.warn } = {}) {
-  fields = undefinedToNull(fields)
   const st = stateOf(store)
   const id = ++st.n
-  // 接手別的呼叫欠著的欄位（新值優先：這次有送的欄位，舊值直接作廢）
+  fields = takeChanged(store, undefinedToNull(fields))
   const carried = {}
   for (const [k, o] of st.owed) if (!(k in fields)) carried[k] = o.value
   const taken = [...st.owed]
   st.owed.clear()
   const send = { ...carried, ...fields }
-  const giveBack = () => { for (const [k, o] of taken) if (!(k in fields) && !st.owed.has(k)) st.owed.set(k, o) }
+  if (Object.keys(send).length === 0) return true
+  const giveBack = () => { forgetSaved(store, Object.keys(fields)); for (const [k, o] of taken) if (!(k in fields) && !st.owed.has(k)) st.owed.set(k, o) }
   try {
     await store.patch(send)
     return true
