@@ -394,7 +394,12 @@ pub fn main_visible(app: AppHandle) -> bool {
     app.get_webview_window("list").map(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(true)).unwrap_or(false)
 }
 
-/// 整合模式點好友／點提示：把主視窗叫出來
+#[tauri::command]
+pub fn window_watched(app: AppHandle, id: Option<String>) -> bool {
+    let label = id.map_or_else(|| "list".to_string(), |id| chat_label(&id));
+    app.get_webview_window(&label).is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(true) && crate::window_front::window_in_front(&w))
+}
+
 #[tauri::command]
 pub fn show_main(app: AppHandle) {
     if let Some(w) = app.get_webview_window("list") {
