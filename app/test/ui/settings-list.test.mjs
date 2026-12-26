@@ -75,6 +75,7 @@ const defaults = () => {
     { token: 'now-playing', startsWith: normalizeNowPlaying(undefined) ? '開' : '關' },
     { token: 'app.other-account-auto', startsWith: '開', code: [['../supabase/migrations/20261207210000_other_account_auto.sql', /'other_account_auto'\) is distinct from 'false'::jsonb/]] },
     { token: 'app.web-idle', startsWith: '4 小時', code: [['../supabase/functions/_shared/web_idle.ts', /WEB_IDLE_DEFAULT = 240;/]] },
+    { token: 'app.photo-location', startsWith: '關', code: [['../supabase/functions/_shared/account_security.ts', /ACCOUNT_SECURITY_START = Object\.freeze\(\{ keep_photo_location: false \}\)/]] },
     { token: 'app.notice-levels', startsWith: '後台各種類的基本分數', code: [['../supabase/migrations/20261216130000_notice_priority.sql', /\('app_crash', 80, true\)/]] },
     { token: 'app.me-status', includes: ['在線'], code: [['ui/pages/list/list.js', /reactive\(\{ psm: '', status: 'online'/]] },
     { token: 'app.me-psm', startsWith: '空白', code: [['ui/pages/list/list.js', /reactive\(\{ psm: '', status: 'online'/]] },

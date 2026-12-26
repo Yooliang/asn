@@ -1,0 +1,25 @@
+{
+  "reason": "#5998 安全性頁最上面多一段「傳照片」（標「全帳號」），裡面一個開關「傳圖時保留位置」；電腦、窄版、手機與網頁都有這一段，下面原本的四段往下移。手機與網頁那一句改成「其他項目存在各台電腦上，請到那台電腦的設定裡改。」。停在安全性頁的探測截圖（list-launch-set 系列）跟著變。名單照 #6287 同一批安全性頁情境登記，實際差異以 CI 為準。",
+  "scenarios": [
+    "list-set-security-aero",
+    "list-set-security-modern",
+    "list-set-security-line",
+    "list-set-narrow-security-aero",
+    "list-set-narrow-security-modern",
+    "list-set-narrow-security-line",
+    "m-set-security-aero",
+    "m-set-security-modern",
+    "m-set-security-line",
+    "list-launch-set",
+    "list-launch-set-line",
+    "list-launch-set-modern",
+    "list-launch-set-narrow",
+    "list-launch-set-line-narrow",
+    "list-launch-set-modern-narrow",
+    "list-launch-set-err",
+    "list-launch-set-modfail",
+    "list-launch-set-nomod",
+    "list-launch-set-out",
+    "list-launch-set-statusfail"
+  ]
+}

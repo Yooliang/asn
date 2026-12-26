@@ -8673,7 +8673,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -8686,7 +8686,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -8699,7 +8699,20 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": "desk"
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "security",
+   "kind": "button",
+   "label": "？",
+   "nth": 4,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -8730,6 +8743,28 @@
     "launch-max"
    ],
    "platformOnly": "desk"
+  },
+  {
+   "platform": "desk",
+   "cat": "security",
+   "kind": "switch",
+   "label": "傳圖時保留位置",
+   "nth": 1,
+   "input": "勾選",
+   "calls": [
+    {
+     "cmd": "auth_account_security_set",
+     "args": {
+      "key": "keep_photo_location",
+      "on": true
+     },
+     "err": "command auth_account_security_set not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -14680,6 +14715,41 @@
    "storage": [],
    "dialog": null,
    "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "security",
+   "kind": "button",
+   "label": "？",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "security",
+   "kind": "switch",
+   "label": "傳圖時保留位置",
+   "nth": 1,
+   "input": "勾選",
+   "calls": [
+    {
+     "cmd": "auth_account_security_set",
+     "args": {
+      "key": "keep_photo_location",
+      "on": true
+     },
+     "err": "command auth_account_security_set not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
   },
   {
    "platform": "phone",
