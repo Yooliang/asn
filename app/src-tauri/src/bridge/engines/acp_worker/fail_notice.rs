@@ -1,4 +1,5 @@
 use super::*;
+use crate::bridge::engines::acp_approvals::ROOM_FROM;
 
 pub(in crate::bridge) const RECEIVED: &str = "收到了，但";
 const HALF_DONE_TAIL: &str = "這一輪可能做了一半，再寄一次之前先看一下。";
@@ -81,7 +82,14 @@ impl Worker {
     }
 }
 
+fn room_of(text: &str) -> &str {
+    text.strip_prefix("[群組 ").and_then(|t| t.split_once(']')).map(|(name, _)| name).unwrap_or_default()
+}
+
 pub(super) fn requester_for(job: Option<&Job>, asked: &Target) -> String {
+    if let Some(j) = job.filter(|j| j.room) {
+        return format!("{ROOM_FROM}{}」", room_of(&j.text));
+    }
     let Some(j) = job.filter(|j| !j.sender_node.is_empty()) else { return String::new() };
     let from = Target { node: j.sender_node.clone(), agent: Some(j.sender_agent.clone()).filter(|a| !a.is_empty()) };
     if from == *asked {

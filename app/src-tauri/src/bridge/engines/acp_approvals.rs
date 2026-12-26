@@ -20,7 +20,23 @@ pub struct Target {
     pub agent: Option<String>,
 }
 
-/// 解析回覆文字。順序很重要：「全部允許」先於「允許」，「不允許」先於「允許」
+pub const OWNER_NODE: &str = "XISU";
+
+impl Target {
+    pub fn owner() -> Target {
+        Target { node: OWNER_NODE.into(), agent: None }
+    }
+    pub fn is_owner(&self) -> bool {
+        self.node == OWNER_NODE && self.agent.is_none()
+    }
+    fn hears(&self, from: &Target) -> bool {
+        if self.is_owner() {
+            return crate::relay::is_person_alias(&from.node);
+        }
+        self.node == from.node && (self.agent.is_none() || self.agent == from.agent)
+    }
+}
+
 pub fn parse_verdict(text: &str) -> Option<Answer> {
     let t = text.trim().to_lowercase();
     let squeezed: String = t.chars().filter(|c| !c.is_whitespace()).collect();
@@ -151,10 +167,10 @@ impl Approvals {
         v
     }
 
-    /// 一封寄給工作者的信：是不是在回覆授權？
     pub fn handle_reply(&self, worker: &WorkerKey, from_node: &str, from_agent: &str, text: &str) -> Handled {
         let no = Handled { handled: false, note: None };
-        let mine: Vec<_> = self.pending_for(worker).into_iter().filter(|(_, _, ts)| ts.iter().any(|t| t.node == from_node && t.agent.as_deref().map(|a| a == from_agent).unwrap_or(true))).collect();
+        let from = Target { node: from_node.into(), agent: Some(from_agent.into()) };
+        let mine: Vec<_> = self.pending_for(worker).into_iter().filter(|(_, _, ts)| ts.iter().any(|t| t.hears(&from))).collect();
         if mine.is_empty() {
             return no;
         }
@@ -200,7 +216,8 @@ impl Approvals {
     }
 }
 
-/// 寄給人看的授權詢問信
+pub const ROOM_FROM: &str = "群組「";
+
 pub fn ask_text(worker: &str, id: &str, summary: &str, requester: &str, timeout_ms: u64) -> String {
     let mins = ((timeout_ms as f64 / 60000.0).round() as u64).max(1);
     format!(
@@ -208,6 +225,7 @@ pub fn ask_text(worker: &str, id: &str, summary: &str, requester: &str, timeout_
         match requester {
             "" => String::new(),
             "你" => "起因：你的來信\n".into(),
+            r if r.starts_with(ROOM_FROM) => format!("起因：{r}裡的訊息\n"),
             r => format!("起因：{r} 的來信\n"),
         }
     )
