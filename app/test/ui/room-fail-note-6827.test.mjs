@@ -43,7 +43,7 @@ test('#6827 附件送不出去：訊息串尾端留一行；發言改成把那�
   const open = src('ui/pages/list/chat-open.mjs')
   assert.equal((open.match(/await unsent\.send\(/g) ?? []).length, 2, '分開視窗（asn:cmd send）與合併分頁（sendMsg）都走同一支')
   assert.doesNotMatch(open, /hub\.post\(/, '不留沒走 unsent 的發言')
-  assert.match(open, /if \(isRoomChat\(id\) && r\?\.ok === false\) \{ hub\.noteFail\(roomIdOf\(id\), 'send_failed', r\.error\); pushLog\(id\) \}/, '附件送不出也留一行')
+  assert.match(open, /if \(isRoomChat\(id\) && r\?\.ok === false\) \{ hub\.noteFail\(roomIdOf\(id\), 'send_failed', r\.line\); pushLog\(id\) \}/, '附件送不出也留一行')
 })
 
 test('#6827 群組窗格讀不到又沒有訊息：原位說讀不到並給重試；有訊息或沒錯就不出', async () => {
