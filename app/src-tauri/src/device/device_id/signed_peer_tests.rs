@@ -191,7 +191,7 @@ fn 守門_自動認回只有四個收得到後台證明的地方能叫() {
     direct.sort();
     by_request.sort();
     assert_eq!(direct, vec!["accounts/account/claude_auth.rs", "device/device_id/signed_peer.rs", "lib/view_backend.rs", "view/view_poll.rs"]);
-    assert_eq!(by_request, vec!["device/device_id/signed_peer.rs", "lib/remote_setup.rs"]);
+    assert_eq!(by_request, vec!["agent_setup/login_gate.rs", "device/device_id/signed_peer.rs"]);
     again.sort();
     assert_eq!(again, vec!["android/android.rs", "lib/view_backend.rs"], "重新記住只有手機與電腦的設定頁命令能叫");
 }

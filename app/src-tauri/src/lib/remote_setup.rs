@@ -124,10 +124,10 @@ pub(super) async fn report_relogin(handle: &AppHandle, relay: &Relay, ok: bool, 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 pub(super) async fn run_remote_relogin(handle: AppHandle, relay: Arc<Relay>, ask: relay::SetupAsk) {
-    use agent_setup::remote::{gate_relogin, refuse_tag, Gate, REFUSE_BAD_REQUEST};
+    use agent_setup::remote::{gate_login, refuse_tag, Gate, REFUSE_BAD_REQUEST};
     remote_setup_log(&handle, "手機要求重新登入 Claude：電腦已收到");
     let token = account::signing_token(&handle.state::<auth::AuthState>()).await;
-    let verdict = if ask.kind == "claude" { gate_relogin(token.as_deref(), &ask.by) } else { Gate::Refuse(REFUSE_BAD_REQUEST) };
+    let verdict = if ask.kind == "claude" { gate_login(token.as_deref(), &ask.by) } else { Gate::Refuse(REFUSE_BAD_REQUEST) };
     if let Gate::Refuse(why) = verdict {
         elog!("手機要求重新登入被拒絕：{why}");
         remote_setup_log(&handle, &format!("手機要求重新登入 Claude：把關擋下（{}）", refuse_tag(why)));
@@ -187,74 +187,22 @@ pub(super) async fn run_remote_relogin(handle: AppHandle, relay: Arc<Relay>, ask
     wins::close_setup_progress(&handle, round);
 }
 
-/// #933 PR-5b：手機要這台登入裝置碼型 CLI（Codex、Grok）。依序：本機把關（開關、同一個人）→ 檢查請求（本機認得的手機、
-/// 簽章、欄位、到期、沒處理過）→ 有驗證過的執行檔 → 開進度小窗（看得到、能取消）→ 跑登入，網址＋代碼加密後放回後台給那支手機
-/// → 回報結果（固定句子，不帶網址或代碼）。任何一步不過就不跑登入、不送任何東西
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 pub(super) async fn run_remote_device_login(handle: AppHandle, relay: Arc<Relay>, ask: relay::SetupAsk) {
     use agent_setup::device_remote as dr;
-    use agent_setup::remote::{gate, Gate};
     let app = handle.state::<App>();
     let name = dr::vendor_name(&ask.kind);
     let token = account::signing_token(&handle.state::<auth::AuthState>()).await;
-    if let Gate::Refuse(why) = gate(agent_setup::switch::remote_allowed(&app.data_dir), token.as_deref(), &ask.by) {
-        elog!("手機要求登入 {name} 被拒絕：{why}");
-        relay.report_setup_result(false, why, None).await;
-        return;
-    }
-    let Some(d) = ask.device.as_ref() else {
-        relay.report_setup_result(false, "要求的格式不對", None).await;
-        return;
-    };
     let now_s = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|t| t.as_secs() as i64).unwrap_or(0);
-    let now = now_s();
-    // 同一筆只處理一次：驗章前先查存檔的紀錄（重開 ASN 也擋得住）；讀不到紀錄也不接受
-    match view_seen::check_unseen_in(&app.data_dir, dr::LOGIN_SEEN_FILE, &d.rid, now) {
-        Ok(()) => {}
-        Err(e) if e == view_seen::ALREADY_SEEN => {
-            relay.report_setup_result(false, device_relay::Refuse::Replayed.text(), None).await;
-            return;
-        }
-        Err(e) => {
-            elog!("手機要求登入 {name}：讀不到處理紀錄：{e}");
-            relay.report_setup_result(false, "這台電腦讀不到處理紀錄，沒有開始登入", None).await;
-            return;
-        }
-    }
-    if let Some(pk) = device_relay::signed_key_to_record(d, &ask.kind, &relay.node, now) {
-        if let Err(e) = device_id::trust_signed_request(&app.data_dir, &d.p_node, pk, &d.payload, &d.sig, crate::auth::now_ms()) {
-            elog!("手機要求登入 {name}：記不下帶本人證明的設備：{e}");
-        }
-    }
-    let known = match device_id::live::known(&app.data_dir) {
-        Ok(k) => k,
-        Err(e) => {
-            elog!("手機要求登入 {name}：讀不到認得的設備：{e}");
-            relay.report_setup_result(false, "這台電腦讀不到認得的設備紀錄，沒有開始登入", None).await;
+    let req = match agent_setup::login_gate::admit(&app.data_dir, &relay.node, token.as_deref(), &ask, now_s()) {
+        Ok(r) => r,
+        Err(d) => {
+            elog!("手機要求登入 {name} 被拒絕：{}", d.why);
+            relay.report_setup_result(false, d.reply, None).await;
             return;
         }
     };
-    let checked = device_relay::verify_request(&d.payload, &d.sig, &ask.kind, &relay.node, &d.p_node, d.p_sign_pub.as_deref(), &known, now);
-    let req = match checked {
-        Ok(r) if r.rid == d.rid => r,
-        Ok(_) => {
-            relay.report_setup_result(false, "要求的格式不對", None).await;
-            return;
-        }
-        Err(r) => {
-            // log 記真正的原因（不認得／金鑰變了／沒允許），回給手機的是同一句
-            elog!("手機要求登入 {name} 被拒絕：{r:?}");
-            relay.report_setup_result(false, r.text(), None).await;
-            return;
-        }
-    };
-    // 驗過就先記下並存檔，存不進去就不開始。rid 在這裡就算用掉了：之後任何一步沒過（例如沒裝 Codex、正在忙），手機都要重新發起
-    if let Err(e) = view_seen::record_in(&app.data_dir, dr::LOGIN_SEEN_FILE, &req.rid, req.exp, now) {
-        elog!("手機要求登入 {name}：記不下這次要求：{e}");
-        relay.report_setup_result(false, "這台電腦記不下這次要求，沒有開始登入", None).await;
-        return;
-    }
     let eng = match dr::engine_here(&ask.kind) {
         Ok(e) => e,
         Err(e) => {
