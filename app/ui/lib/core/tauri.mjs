@@ -458,6 +458,7 @@ export const bridgeApi = {
   setPermPhone: on => invoke('bridge_set_perm_phone', { on }),
   setMobileView: on => invoke('bridge_set_mobile_view', { on }),
   setScreenWatch: on => invoke('bridge_set_screen_watch', { on }),
+  setStatusNudge: on => invoke('bridge_set_status_nudge', { on }),
   setUnaddressedTo: name => invoke('bridge_set_unaddressed_to', { name }),
   takeover: () => invoke('bridge_takeover', { confirmed: true }),
 }
