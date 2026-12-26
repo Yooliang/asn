@@ -16,7 +16,7 @@ export const LOGIN_FAILED_TEXT = {
 }
 export const LOGIN_TOKEN_FAILED = LOGIN_FAILED_TEXT.token
 
-export function createWebLogin({ session, store = createCredentialStore(), base, anon, fetchFn, page, backend = null, locks = globalThis.navigator?.locks, now = () => Date.now(), timers = globalThis, log = console.warn }) {
+export function createWebLogin({ session, store = createCredentialStore(), base, anon, fetchFn, page, backend = null, locks = globalThis.navigator?.locks, now = () => Date.now(), timers = globalThis, log = console.warn, onLogout = () => {} }) {
   let reason = ''
   const remember = why => { try { if (why) page.session.setItem(NOTICE_KEY, why); else page.session.removeItem(NOTICE_KEY) } catch (e) { log('[ASN]', `網頁登入說明存不進分頁暫存：${String(e?.message ?? e)}`) } }
   const recall = () => { try { return page.session.getItem(NOTICE_KEY) ?? '' } catch (e) { log('[ASN]', `網頁登入說明讀不到：${String(e?.message ?? e)}`); return '' } }
@@ -107,6 +107,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
       if (backend && session.signedIn()) {
         try { await backend.ping('web_logout', { body: {} }) } catch (e) { log('[ASN]', `網頁登出通知後台失敗：${String(e?.message ?? e)}`) }
       }
+      onLogout()
       expire('')
     },
     expireFromBackend: () => { if (session.signedIn()) expire(SIGNED_OUT_NOTICE) },

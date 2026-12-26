@@ -113,7 +113,7 @@ test('網頁版接線：先問完才讀個人設定、開始同步；電腦和�
   const ask = src.indexOf('if (await ownedByOther('), login = src.indexOf('if (info.needs_login)')
   assert.ok(login > 0 && login < ask && ask < src.indexOf('planOnboarding({') && ask < src.indexOf('await loadMovedMe('))
   assert.match(src, /if \(await ownedByOther\(store\('chats'\), mark\)\) {\s+mountWebOther\(\)\s+await new Promise\(\(\) => {}\)\s+}/, '停在這裡，不往下跑')
-  assert.match(read('ui/pages/list/core-roster.mjs'), /transport, store: chatsStore,/)
+  assert.match(read('ui/pages/list/core-roster.mjs'), /transport, store: saveHealth\.watchStore\('chats', chatsStore\),/)
 })
 
 test('已經停在選擇畫面時，開機不再自己綁一次、不會一直重開', () => {
