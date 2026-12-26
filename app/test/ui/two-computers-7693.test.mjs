@@ -26,6 +26,6 @@ test('#7693 同一台連續送的照舊併成一段', () => {
 test('#7693 對話單獨一個視窗：視窗回到前面時，名單那頁標已讀也補往來；群組不走這條', () => {
   const page = fs.readFileSync(new URL('../../ui/pages/list/chat-open.mjs', import.meta.url), 'utf8')
   const line = page.split('\n').find(l => l.includes("c.op === 'read'"))
-  assert.match(line, /core\.markRead\(c\.id\);.*!isRoomChat\(c\.id\).*core\.syncHistory\(c\.id\)/)
+  assert.match(line, /readNow\(c\.id\);.*!isRoomChat\(c\.id\).*core\.syncHistory\(c\.id\)/)
   assert.match(fs.readFileSync(new URL('../../ui/pages/chat/chat.js', import.meta.url), 'utf8'), /addEventListener\('focus', \(\) => emit\('asn:cmd', \{ op: 'read', id \}\)\)/)
 })

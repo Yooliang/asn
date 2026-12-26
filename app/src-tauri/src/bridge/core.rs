@@ -56,7 +56,9 @@ pub mod sys_alert;
 mod name_notice;
 mod claude_same_notice;
 mod names;
+mod unaddressed_follow;
 mod identity;
+pub(super) use identity::ids_at;
 pub use identity::{InboxSelf, INBOX_WORKER_ID};
 mod partner_round;
 mod term_note;
@@ -66,6 +68,7 @@ mod construct;
 mod state_files; mod reply_parts;
 mod windows_known;
 mod marks;
+mod respond_gap;
 mod send_back_ops;
 mod roster_upload;
 mod inbox_pull;
@@ -74,7 +77,11 @@ mod unsent;
 pub mod short_fwd;
 mod inbound_mail;
 mod worker_events;
+mod worker_down;
 mod reply_notices;
+mod respond_redo;
+mod respond_pause;
+mod later;
 pub(crate) mod room_msgs;
 mod tick_ops;
 
@@ -502,6 +509,7 @@ pub struct Core {
     pub(super) remote_flags_fails: u32,
     remote_flags_fail_at: u64,
     respond_open: bool,
+    respond_gap: respond_gap::RespondGap,
     fwd_turn_open: Option<u64>,
     fwd_gated: bool,
     respond_sent: String,
@@ -524,10 +532,18 @@ pub struct Core {
     bounce_notices: HashSet<MailId>,
     room_fail_notices: HashMap<fail_notice::NoticeKey, (u64, u32)>,
     pub(super) worker_fails: u32,
+    worker_down: worker_down::WorkerDown,
     pub(super) rotate: rotate::RotateState,
     misroute_notified: HashSet<MailId>,
     fwd_origin: HashMap<MailId, Origin>,
+    told_only: HashMap<MailId, (Option<PartnerId>, Option<Origin>)>,
+    respond_left: HashSet<MailId>,
+    respond_pause: Option<respond_pause::Pause>,
+    respond_told: HashSet<SenderKey>,
+    redo_parts: HashMap<MailId, u32>,
     recent_forwards: Vec<held_notice::Forwarded>,
+    past: std::collections::VecDeque<Pending>,
+    timers: Vec<(String, Pending)>,
     held_open: Vec<held_notice::Forwarded>,
     hold_sent: Option<Option<u64>>,
     hold_try_at: u64,
@@ -579,6 +595,7 @@ pub struct Core {
     self_pull_told: HashSet<(SenderKey, PartnerId)>,
     unbound_told: HashSet<MailId>,
     rename_prev: Vec<rename::Seen>,
+    unaddressed_id: Option<unaddressed_follow::Followed>,
     rename_told: HashMap<name_notice::ToldKey, (String, String)>,
     claude_same_told: HashMap<name_notice::ToldKey, (String, String)>,
     relabel: Arc<dyn Fn(&str, &str) -> crate::launch::term::Relabel + Send + Sync>,
