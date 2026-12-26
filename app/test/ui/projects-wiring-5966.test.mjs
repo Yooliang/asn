@@ -37,9 +37,11 @@ Object.assign(table, {
 const tauri = globalThis.__TAURI__ ?? win.__TAURI__, { core } = tauri
 globalThis.__TAURI__ = tauri
 let saved = null, gate = null
+const stored = {}
 const real = core.invoke, calls = [], answers = { owner: 'account-a' }
 core.invoke = async (cmd, args) => {
   calls.push([cmd, structuredClone(args ?? null)])
+  if (cmd === 'settings_patch') Object.assign(stored, structuredClone(args.patch))
   if (gate && /^auth_(projects|chat_pins)_get$/.test(cmd)) await gate
   if (cmd === 'store_load' && Object.values(args ?? {}).includes('me') && saved) return JSON.stringify(saved)
   if (cmd === 'auth_projects_get') return { projects: null, owner: answers.owner, same: false }
@@ -94,10 +96,8 @@ test('改了專案：存進這台的設定，也送到後台', async () => {
   prefs.projects.value = addProject(prefs.projects.value, '後台', { at: Date.now(), id: 'backend001' }).state
   prefs.projectOrder.value = ['backend001', 'website001']
   const names = v => v?.projects?.map(p => p.name).sort()
-  const patches = () => calls.filter(c => c[0] === 'settings_patch' && c[1].patch.winMode).map(c => c[1].patch)
-  assert.equal(await until(() => patches().some(p => p.projects?.projects?.length === 2)), true, '專案沒有存到這台')
-  const last = patches().at(-1)
-  assert.deepEqual([names(last.projects), last.projectOrder, last.projectsOwner], [['官網', '後台'].sort(), ['backend001', 'website001'], 'account-a'])
+  assert.equal(await until(() => stored.projects?.projects?.length === 2 && stored.projectOrder?.length === 2), true, '專案沒有存到這台')
+  assert.deepEqual([names(stored.projects), stored.projectOrder, stored.projectsOwner], [['官網', '後台'].sort(), ['backend001', 'website001'], 'account-a'])
   assert.equal(await until(() => setCalls().length >= 1), true, '改了專案沒有排同步')
   assert.deepEqual(names(setCalls().at(-1)[1].projects), ['官網', '後台'].sort())
 })
