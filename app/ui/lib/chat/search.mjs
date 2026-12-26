@@ -43,7 +43,7 @@ export function rosterListItems(friends, { tabDim, tabKey, query, plainText, pin
   return pageItems(friends, tabDim, tabKey, match, cmp)
 }
 
-export function rosterShownGroups(friends, { tabDim, tabKey, groupDim, selfNode, selfName, nodeNames, deviceOrder, groupOrder, query, plainText, pins, sortBy, searchKey }) {
-  const items = rosterListItems(friends, { tabDim, tabKey, query, plainText, pins, sortBy, searchKey })
-  return groupItems(items, groupDim, { selfNode, selfName, nodeNames, deviceOrder, groupOrder, cmp: rosterOrder(pins, sortBy) })
+export function rosterShownGroups(friends, { tabDim, tabKey, groupDim, selfNode, selfName, nodeNames, deviceOrder, groupOrder, query, plainText, pins, sortBy, searchKey, projects = null, rooms = [] }) {
+  const items = rosterListItems(rooms.length ? [...friends, ...rooms] : friends, { tabDim, tabKey, query, plainText, pins, sortBy, searchKey })
+  return groupItems(items, groupDim, { selfNode, selfName, nodeNames, deviceOrder, groupOrder, cmp: rosterOrder(pins, sortBy), projects })
 }

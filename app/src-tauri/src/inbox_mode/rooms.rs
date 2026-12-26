@@ -37,15 +37,18 @@ pub async fn pull<A: MailApi>(api: &A, store: &mut InboxStore, cursors: &mut Cur
         Err(e) if matches!(http_status(&e), Some(403 | 404)) => return Ok(0),
         r => r?,
     };
-    let mut stored = 0;
+    let (mut stored, mut failed) = (0, None);
     for room in list.get("rooms").and_then(Value::as_array).into_iter().flatten() {
         let Some(id) = room.get("id").and_then(Value::as_str) else { continue };
         for mine in room.get("mine").and_then(Value::as_array).into_iter().flatten() {
             let Some(member) = mine.get("member").and_then(Value::as_str) else { continue };
-            stored += pull_member(api, store, cursors, (room, id, mine, member), now, now_iso, log).await?;
+            match pull_member(api, store, cursors, (room, id, mine, member), now, now_iso, log).await {
+                Ok(n) => stored += n,
+                Err(e) => failed = failed.or(Some(format!("room={id} member={member}: {e}"))),
+            }
         }
     }
-    Ok(stored)
+    failed.map_or(Ok(stored), Err)
 }
 
 async fn pull_member<A: MailApi>(
@@ -81,7 +84,7 @@ async fn pull_member<A: MailApi>(
             if m.get("for_me").and_then(Value::as_bool) == Some(true) && !wake_hold(m) && !store.has(&mail) {
                 if let Err(e) = store.append(&mail, &record_of(room, member, m, &now_iso())) {
                     save(cursors, cur);
-                    return Err(format!("room={id} #{} inbox write failed: {e}", seq_of(m)));
+                    return Err(format!("#{} inbox write failed: {e}", seq_of(m)));
                 }
                 log(&format!("room={id} #{} member={member}: stored id={mail}", seq_of(m)));
                 stored += 1;

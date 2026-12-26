@@ -71,6 +71,18 @@ Deno.test("body 想偽造使用者或節點：被忽略", async () => {
   assertEquals(t.calls[0].args.p_node, "H");
 });
 
+Deno.test("建立群組帶編號：照著往下送；沒帶就不送；格式不對擋下", async () => {
+  const t = mk();
+  await handleGroupAction(t.deps, me, "group_create", { name: "群", id: "g0123456789ab" });
+  await handleGroupAction(t.deps, me, "group_create", { name: "群" });
+  const sent = t.calls.filter((c) => c.fn === "asn_relay_group_create").map((c) => c.args);
+  assertEquals(sent[0].p_id, "g0123456789ab");
+  assert(!("p_id" in sent[1]));
+  for (const id of ["g1", "G0123456789AB", "g0123456789abc", 7, null]) {
+    assertEquals((await handleGroupAction(t.deps, me, "group_create", { name: "群", id })).status, 400, String(id));
+  }
+});
+
 const INVITE_V = JSON.parse(await Deno.readTextFile(new URL("../../../shared/test-vectors/invite-link.json", import.meta.url)));
 
 Deno.test("邀請連結：後台組的連結照共用案例（shared/test-vectors/invite-link.json），組出來能被同一份規則解析回同一個碼", () => {

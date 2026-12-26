@@ -10,7 +10,7 @@ import { applyMention, markMentions, mentionOptions, mentionQuery } from '../men
 import { KEYS_TEXT, joinWrapped, findLoginUrls, findNumberedOptions, numberKeys, urlRowView } from '../../term/term-keys.mjs'
 import { loginNote, warnKind } from '../../call/head-tone.mjs'
 import { displayOnlyHint, isDisplayOnly, remoteComposeOn } from '../../partner/display-only.mjs'
-import { keepScroll, olderNote, rearmed, startsLater, wantsOlder } from '../scrollback.mjs'
+import { TOP_THRESHOLD, keepScroll, olderNote, rearmed, startsLater, wantsOlder } from '../scrollback.mjs'
 import { DAY_CHECK_MS, composeFieldHeight, lineRows, sameDay } from '../line-chat.mjs'
 import { linkRefs, parseRepo, refRange } from '../msg-ref.mjs'
 import { withCodeCopy } from '../copy-actions.mjs'
@@ -94,6 +94,7 @@ export function usePaneCompose({
       if (!reading) return scrollDown()
     }
     let loadedMore = false
+    watch(() => [props.friend?.id, rkeys.value[0]], ([id, top], [wasId, wasTop]) => { if (id === wasId && top !== wasTop && older[id] === 'done') older[id] = undefined })
     function trimAtBottom(el) {
       const f = props.friend
       if (!loadedMore || !f || !props.loadOlder || el.scrollHeight - el.scrollTop - el.clientHeight > BOTTOM_SLACK) return
@@ -105,13 +106,14 @@ export function usePaneCompose({
       if (!el || !f || !props.loadOlder || keep || Date.now() < holdUntil) return
       if (!wantsOlder({ top: el.scrollTop, state: olderFailed.value ? undefined : older[f.id], armed, visible: el.clientHeight > 0, hasLog: props.log.length > 0 })) return
       const id = f.id
+      const short = el.scrollHeight - el.clientHeight <= TOP_THRESHOLD
       older[id] = 'loading'
       await nextTick()
       keep = { top: el.scrollTop, h: el.scrollHeight }
       let r
       try { r = await props.loadOlder(id) } catch { r = { more: true, added: 0, error: true } }
       if (r?.error) armed = false
-      if (r?.added > 0) loadedMore = true
+      if (r?.added > 0 && !short) loadedMore = true
       older[id] = r?.error && !r.signedOut ? 'failed' : r && r.more === false ? 'done' : undefined
       await nextTick()
       await applyKeep()
@@ -217,7 +219,7 @@ export function usePaneCompose({
     }
     watch([() => props.friend?.id, () => props.friend?.partnerId, () => props.friend?.node, () => props.selfNode, () => props.friend?.status === 'offline'], loadRepo, { immediate: true })
     const refCtx = computed(() => (isRoom.value ? { room: true, ...refRange(props.log, props.friend?.lastSeq) } : { room: false, repo: partnerRepo.value }))
-    const bodyHtml = (text, m) => withCodeCopy(linkRefs(isRoom.value ? markMentions(renderMarkdown(text, { ai: fromAi(m) }), props.friend?.mentionable?.map(t => t.label)) : renderMarkdown(text, { ai: fromAi(m) }), refCtx.value))
+    const bodyHtml = (text, m) => withCodeCopy(linkRefs(isRoom.value ? markMentions(renderMarkdown(text, { ai: fromAi(m) }), props.friend?.marks?.labels, props.friend?.marks?.aiNames) : renderMarkdown(text, { ai: fromAi(m) }), refCtx.value))
     function fitCompose() {
       const el = composeEl.value
       if (!el) return

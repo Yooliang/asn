@@ -6,6 +6,7 @@ import { relayWorld } from './_relay_entry.mjs'
 
 const MIG = '20261226495000_device_code_poll_unexpired.sql'
 const PREV = '20261225813000_device_code_poll_retry.sql'
+const NEXT = '20261226630000_device_code_poll_tenant_inactive.sql'
 const down = (f) => runnable(readMigration(`../rollback/${f.replace('.sql', '_down.sql')}`))
 const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
@@ -73,7 +74,7 @@ test('#8013 後續：節點狀態已不是使用中、金鑰雜湊仍正常，�
 })
 
 test('#8013 後續：拿掉這支 migration，裝置碼過期了一分鐘內再問仍會給（修正前的樣子）', { skip }, async () => {
-  const s = await boot(migrationFiles().filter((f) => f !== MIG))
+  const s = await boot(migrationFiles().filter((f) => f !== MIG && f !== NEXT))
   const j = await s.join()
   await s.expireCode()
   const again = await s.poll(j.dc)
