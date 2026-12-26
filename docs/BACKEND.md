@@ -169,7 +169,7 @@ LINE 註冊同意（#4409，擁有者 12-24 定「先勾同意，才建立 ASN �
 
 ### 帳號設定裡的網頁閒置登出
 
-`web_idle_minutes`：網頁登入閒置多久自動登出，存在 `relay.tenants.features`，用 `account_settings` 讀寫。可選 60、240、720、1440、4320、10080（分鐘），沒設或值不在名單就用 240。只能在手機或電腦改，網頁只能讀。不是環境變數，部署不用設。總時長上限 14 天是固定值，不能改。名單在 `_shared/web_idle.ts` 與 `relay.web_idle_options()`，兩邊要一起改。判定與收掉登入的時機見 [AUTH.md](AUTH.md) 的「網頁登入」。
+`web_idle_minutes`：網頁登入閒置多久鎖住畫面、要重新登入，存在 `relay.tenants.features`，用 `account_settings` 讀寫。可選 60、240、720、1440、4320、10080（分鐘），沒設或值不在名單就用 240。只能在手機或電腦改，網頁只能讀。不是環境變數，部署不用設。總時長上限 14 天是固定值，不能改。名單在 `_shared/web_idle.ts` 與 `relay.web_idle_options()`，兩邊要一起改。判定與收掉登入的時機見 [AUTH.md](AUTH.md) 的「網頁登入」。
 
 ## 部署與 migration（負責的 session 自行判斷）
 
