@@ -3,7 +3,12 @@ import { accountOfToken } from './web-session.mjs'
 export const TABS_CHANNEL = 'asn-web-tabs'
 export const GIVEN_MAX = 1000
 
-const openChannel = () => (typeof BroadcastChannel === 'function' ? new BroadcastChannel(TABS_CHANNEL) : null)
+const openChannel = () => {
+  if (typeof BroadcastChannel !== 'function') return null
+  const channel = new BroadcastChannel(TABS_CHANNEL)
+  channel.unref?.()
+  return channel
+}
 const mailRows = v => (Array.isArray(v) ? v.filter(m => typeof m?.id === 'string') : [])
 
 export function tabScope(session, log = console.warn) {
