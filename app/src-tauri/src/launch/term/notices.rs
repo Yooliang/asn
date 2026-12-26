@@ -1,4 +1,6 @@
 use super::*;
+#[cfg(term_host)]
+use super::login_send::LoginAt;
 
 pub(super) const PHONE_TEXT_MAX: usize = 16_000;
 
@@ -212,13 +214,25 @@ pub fn window_phone_answer(terms: &LiveTerms, notice: &PartnerNotice, hash: &str
 #[cfg(term_host)]
 pub fn window_login_url(terms: &LiveTerms, notice: &PartnerNotice, hash: &str) -> Result<String, String> {
     screen_watch_required()?;
-    terms.window_login_url(&notice.name, hash)
+    terms.login_url(LoginAt::Window(&notice.name), hash)
 }
 
 #[cfg(term_host)]
 pub fn window_login_code_send(terms: &LiveTerms, notice: &PartnerNotice, hash: &str, code: &[u8]) -> Result<(), String> {
     screen_watch_required()?;
-    terms.window_login_code_send(&notice.name, hash, code)
+    terms.login_code_send(LoginAt::Window(&notice.name), hash, code)
+}
+
+#[cfg(term_host)]
+pub fn partner_login_url(terms: &LiveTerms, partner: &PartnerId, hash: &str) -> Result<String, String> {
+    screen_watch_required()?;
+    terms.login_url(LoginAt::Partner(partner, terms.live_session_of(partner)), hash)
+}
+
+#[cfg(term_host)]
+pub fn partner_login_code_send(terms: &LiveTerms, partner: &PartnerId, hash: &str, code: &[u8]) -> Result<(), String> {
+    screen_watch_required()?;
+    terms.login_code_send(LoginAt::Partner(partner, terms.live_session_of(partner)), hash, code)
 }
 
 #[cfg(term_host)]

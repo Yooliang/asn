@@ -652,7 +652,7 @@ pub use self::notices::{askable, askable_windows};
 pub use self::notices::{ATTENTION_CODE, PartnerNotice, PhoneOffer, attention_log_line, notice_for};
 #[allow(unused_imports)]
 #[cfg(term_host)]
-pub use self::notices::{partner_notices, partner_phone_answer, partner_phone_offer, window_login_code_send, window_login_url, window_phone_answer, window_phone_offer, screen_watch_set_user_off};
+pub use self::notices::{partner_notices, partner_phone_answer, partner_phone_offer, partner_login_code_send, partner_login_url, window_login_code_send, window_login_url, window_phone_answer, window_phone_offer, screen_watch_set_user_off};
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
 pub use self::notices::screen_watch_active;

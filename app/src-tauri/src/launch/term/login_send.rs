@@ -1,6 +1,6 @@
 use super::*;
 use crate::launch::claude_screen::input::{empty_prompt_under_login, login_released, login_typed};
-use crate::launch::claude_screen::{classify, goes_to_window_ask, login_code_page, login_needs_command, login_rejected, finishing_login, login_done, ClaudeScreen, ClaudeScreenKind, LoginCodePage, PromptText, LOGIN_COMMAND};
+use crate::launch::claude_screen::{classify, goes_to_phone, goes_to_window_ask, login_code_page, login_needs_command, login_rejected, finishing_login, login_done, ClaudeScreen, ClaudeScreenKind, LoginCodePage, PromptText, LOGIN_COMMAND};
 use crate::launch::term_view::ENTER_GAP_MS;
 
 const VERIFY_TRIES: usize = 10;
@@ -39,6 +39,12 @@ pub(super) const LOGIN_CODE_UNSURE: &str = "按了 Enter，但看不出有沒有
 pub(super) const LOGIN_DONE_WAITING: &str = "登入好了，但那台還停在登入成功那一頁，請到它的終端按 Enter";
 
 pub(super) const LOGIN_CODE_LEFT: &str = "輸入列裡可能還留著授權碼，請到終端自己清掉";
+
+#[derive(Clone, Copy)]
+pub(super) enum LoginAt<'a> {
+    Window(&'a str),
+    Partner(&'a PartnerId, Option<u32>),
+}
 
 impl<R: Runner, F: Fs> TermService<R, F> {
     pub(super) fn screen_text(&self, snap: &SessionSnap) -> Result<String, String> {
@@ -92,18 +98,21 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
     }
 
-    fn login_code_view(&self, title: &str, want: &str) -> Result<(SessionSnap, LoginCodePage), String> {
-        let (snap, text) = self.window_screen_checked(title)?;
+    fn login_code_view(&self, at: LoginAt, want: &str) -> Result<(SessionSnap, LoginCodePage), String> {
+        let ((snap, text), kinds): (_, fn(&str) -> bool) = match at {
+            LoginAt::Window(title) => (self.window_screen_checked(title)?, goes_to_window_ask),
+            LoginAt::Partner(partner, session_pid) => (self.partner_screen_checked(partner, session_pid)?, goes_to_phone),
+        };
         let page = login_code_page(&text).ok_or(LOGIN_CODE_CHANGED)?;
-        let (snap, screen, prompt) = self.phone_view(snap, text, |code| goes_to_window_ask(code))?;
+        let (snap, screen, prompt) = self.phone_view(snap, text, kinds)?;
         if screen.kind != ClaudeScreenKind::LoginCode || phone_offer(&DisplayName::new(""), &screen, prompt, Some(&snap.cwd)).hash != want {
             return Err(LOGIN_CODE_CHANGED.into());
         }
         Ok((snap, page))
     }
 
-    pub(super) fn window_login_url(&self, title: &str, want: &str) -> Result<String, String> {
-        self.login_code_view(title, want).map(|(_, page)| page.url)
+    pub(super) fn login_url(&self, at: LoginAt, want: &str) -> Result<String, String> {
+        self.login_code_view(at, want).map(|(_, page)| page.url)
     }
 
     fn login_code_wait(&self, mut seen: impl FnMut() -> bool) -> bool {
@@ -113,15 +122,15 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         })
     }
 
-    fn login_code_clear(&self, snap: &SessionSnap, title: &str, want: &str) -> Clear {
-        match self.login_code_view(title, want) {
+    fn login_code_clear(&self, snap: &SessionSnap, at: LoginAt, want: &str) -> Clear {
+        match self.login_code_view(at, want) {
             Err(why) if why == LOGIN_CODE_CHANGED => return Clear::Gone,
             Err(_) => return Clear::Stuck,
             Ok(_) => {}
         }
         let Ok(dir) = self.dir() else { return Clear::Stuck };
         let w = self.wez(&dir);
-        let cleared = w.send_bytes(&snap.window.sock, snap.pane_id, CLEAR_LINE).is_ok() && self.login_code_wait(|| self.login_code_view(title, want).is_ok_and(|(_, page)| page.input_empty));
+        let cleared = w.send_bytes(&snap.window.sock, snap.pane_id, CLEAR_LINE).is_ok() && self.login_code_wait(|| self.login_code_view(at, want).is_ok_and(|(_, page)| page.input_empty));
         if cleared {
             Clear::Done
         } else {
@@ -129,8 +138,8 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
     }
 
-    fn login_code_fail(&self, snap: &SessionSnap, title: &str, want: &str, why: &str) -> String {
-        match self.login_code_clear(snap, title, want) {
+    fn login_code_fail(&self, snap: &SessionSnap, at: LoginAt, want: &str, why: &str) -> String {
+        match self.login_code_clear(snap, at, want) {
             Clear::Stuck => [why, "；", LOGIN_CODE_LEFT].concat(),
             Clear::Done | Clear::Gone => why.to_string(),
         }
@@ -149,20 +158,20 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         }
     }
 
-    pub(super) fn window_login_code_send(&self, title: &str, want: &str, code: &[u8]) -> Result<(), String> {
+    pub(super) fn login_code_send(&self, at: LoginAt, want: &str, code: &[u8]) -> Result<(), String> {
         let code = std::str::from_utf8(code).map_err(|_| LOGIN_CODE_NOT_SENT)?;
-        let (snap, page) = self.login_code_view(title, want)?;
-        if !page.input_empty && self.login_code_clear(&snap, title, want) != Clear::Done {
+        let (snap, page) = self.login_code_view(at, want)?;
+        if !page.input_empty && self.login_code_clear(&snap, at, want) != Clear::Done {
             return Err(LOGIN_CODE_BOX_USED.into());
         }
         let dir = self.dir().map_err(|_| LOGIN_CODE_NOT_SENT)?;
         let w = self.wez(&dir);
         w.send_input(&snap.window.sock, snap.pane_id, code, true).map_err(|_| LOGIN_CODE_NOT_SENT)?;
-        if !self.login_code_wait(|| self.login_code_view(title, want).is_ok_and(|(_, page)| !page.input_empty)) {
-            return Err(self.login_code_fail(&snap, title, want, LOGIN_CODE_NOT_TYPED));
+        if !self.login_code_wait(|| self.login_code_view(at, want).is_ok_and(|(_, page)| !page.input_empty)) {
+            return Err(self.login_code_fail(&snap, at, want, LOGIN_CODE_NOT_TYPED));
         }
         if w.send_enter(&snap.window.sock, snap.pane_id).is_err() {
-            return Err(self.login_code_fail(&snap, title, want, LOGIN_CODE_NOT_SENT));
+            return Err(self.login_code_fail(&snap, at, want, LOGIN_CODE_NOT_SENT));
         }
         let mut gone = 0;
         let mut verdict = None;
@@ -184,8 +193,8 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         });
         match verdict {
             Some(Ok(())) => self.login_done_leave(&w, &snap),
-            Some(Err(why)) => Err(self.login_code_fail(&snap, title, want, why)),
-            None => Err(self.login_code_fail(&snap, title, want, LOGIN_CODE_UNSURE)),
+            Some(Err(why)) => Err(self.login_code_fail(&snap, at, want, why)),
+            None => Err(self.login_code_fail(&snap, at, want, LOGIN_CODE_UNSURE)),
         }
     }
 }

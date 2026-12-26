@@ -1,4 +1,4 @@
-use super::login_code_req::{is_login_code, plan, Ended, Plan};
+use super::login_code_req::{is_login_code, plan, Ended, Plan, Whose};
 use crate::login_code_reply::code_ok;
 use super::*;
 use crate::secret_remote::crypto::{seal, RequestKey};
@@ -40,8 +40,8 @@ fn _3867_密文對得上_解出授權碼才準備送() {
     let (key, public) = pair();
     let cipher = seal(ID, &public, CODE.as_bytes()).unwrap();
     match plan(ID, Some(key), tracked(), &row(Some(&cipher)), &launch_ok) {
-        Plan::Send { name, hash, code } => {
-            assert_eq!((name.as_str(), hash.as_str()), ("小乙", HASH));
+        Plan::Send { whose, hash, code } => {
+            assert_eq!((whose, hash.as_str()), (Whose::Window("小乙".into()), HASH));
             assert_eq!(&code[..], CODE.as_bytes());
         }
         other => panic!("該送卻是 {other:?}"),
@@ -210,7 +210,7 @@ fn _3867_守門_這支檔不寫_log_不格式化_只有一處送授權碼() {
     for banned in ["elog!", "println!", "eprintln!", "log_event", "ui_log", "format!(", "dbg!", "panic!", "{:?}", "json!(", "std::fs", "write("] {
         assert!(!src.contains(banned), "不能出現 {banned}");
     }
-    assert_eq!(src.matches("window_login_code_send(").count(), 1);
+    assert_eq!((src.matches("window_login_code_send(").count(), src.matches("partner_login_code_send(").count()), (1, 1), "視窗和夥伴各一處");
     assert!(src.find("Plan::Send {").unwrap() < src.find("window_login_code_send(").unwrap(), "只有在準備送的那一支才送");
     assert_eq!(src.matches("RequestKey::generate()").count(), 1);
     assert_eq!(src.matches(".open(").count(), 1, "解密只用 crypto.rs 的 open");
@@ -263,4 +263,36 @@ fn _3867_領取後的處理_取消_被擋_送字失敗才重開_送成功與視�
     assert!(Ended::SendFailed.reopen());
     assert!(!Ended::Sent.reopen());
     assert!(!Ended::Gone.reopen());
+}
+
+const PARTNER: &str = "p_54e3bf19f2b249b481a8";
+
+#[test]
+fn _7526_名單上的夥伴_解開後照代號送_不看開窗編號() {
+    let planned = |who: &str| {
+        let (key, public) = pair();
+        let r = row(Some(&seal(ID, &public, CODE.as_bytes()).unwrap()));
+        plan(ID, Some(key), Some((who.to_string(), HASH.to_string())), &r, &|_| panic!("夥伴不查開窗編號"))
+    };
+    match planned(PARTNER) {
+        Plan::Send { whose, hash, code } => {
+            assert_eq!((whose, hash.as_str()), (Whose::Partner(PARTNER.parse().unwrap()), HASH));
+            assert_eq!(&code[..], CODE.as_bytes());
+        }
+        other => panic!("該送卻是 {other:?}"),
+    }
+    assert!(is_cancel(&planned("小乙")), "認不出是誰就取消，不拿名字找");
+}
+
+#[test]
+fn _7526_名單上的夥伴建請求_種類是貼授權碼_不帶開窗編號() {
+    let body = Entry { origin: Origin::Partner(PARTNER.parse().unwrap()), offer: login_offer() }.body();
+    assert_eq!((body["ask_kind"].as_str(), body["prompt_text"].as_str()), (Some("login_code"), Some("等你貼授權碼")));
+    assert!(body.get("launch_id").is_none() && body.get("login_url").is_none() && !body.to_string().contains("http"));
+}
+
+#[test]
+fn _7526_守門_這台自己的對話不出貼授權碼的框_瀏覽器已經開在這台() {
+    let local = crate::settings::src_scan::prod_source(include_str!("ask_local.rs"));
+    assert!(local.contains(".filter(|o| !o.is_login_code())"));
 }

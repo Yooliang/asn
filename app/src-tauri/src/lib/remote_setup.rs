@@ -1,20 +1,16 @@
-//! 遠端要求的安裝、重新登入與裝置登入流程。
 use super::*;
 
-/// 手機要求「替這台登入 Claude」、而 Claude 顯示已登入時，這台本機有沒有登入已經失效的證據（#1512 C）。
-/// 只認對話紀錄的失效判定（login_watch，要是新的判定）。讀畫面的結果只拿來顯示入口與標籤，不當放行的證據。
-/// 回的原因只進 log
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 pub(super) fn claude_relogin_evidence() -> Option<&'static str> {
-    login_watch::failed_recently(heartbeat::now_ms() as i64).then_some("對話紀錄判定登入失效")
+    login_watch::failed_recently(heartbeat::now_ms() as i64).then_some("對話紀錄判定登入失效").or_else(|| claude_screen_says_login().then_some("夥伴的終端還在等登入"))
 }
 
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
 pub(super) fn claude_login_failed() -> bool {
-    claude_relogin_evidence().is_some() || claude_screen_says_login()
+    claude_relogin_evidence().is_some()
 }
 
 #[cfg(feature = "gui")]

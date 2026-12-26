@@ -65,7 +65,7 @@ fn _3867_認出來不給按鈕_只傳固定句子_網址只綁進雜湊不進文
         assert!(p.bind.starts_with("https://claude.ai/oauth/authorize?"), "網址只放在綁定欄，拿去算雜湊");
         assert!(!p.text.contains("http") && !p.text.contains("FAKE"));
     }
-    assert!(!goes_to_phone("login_code") && goes_to_window_ask("login_code"));
+    assert!(goes_to_phone("login_code") && goes_to_window_ask("login_code"), "名單上的夥伴和還沒進名單的視窗都要出貼授權碼的框（#7526）");
 }
 
 #[test]
