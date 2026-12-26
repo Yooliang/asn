@@ -46,6 +46,7 @@ mod compact_notice;
 #[cfg(desktop)]
 mod usage_tick;
 mod archive_sync;
+mod clock_back;
 mod wait_notice;
 mod outbox;
 mod room_outbox;

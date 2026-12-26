@@ -17,20 +17,13 @@ pub const ROTATE_NOTICE_GAP_MS: u64 = 10 * 60 * 1000;
 
 #[derive(Default)]
 pub(in super::super) struct RotateState {
-    /// 目前連續被擋的原因與次數
     streak: Option<(DenyKind, u32)>,
-    /// 已經連續換了幾輪（中間沒有轉交成功過）
     chain: u32,
-    /// 新的 worker 起來之後要把轉交中的信重送
     pub(super) resend: bool,
-    /// 「需要人工處理」通知還沒送出去：(原因, 次數)；送出去（或轉交成功、不再卡住）就清掉
     manual_pending: Option<(DenyKind, u32)>,
-    /// 下次重試時間與已重試次數
-    manual_retry_at: u64,
+    pub(super) manual_retry_at: u64,
     manual_tries: usize,
-    /// 上次通知的時間：(視窗名, 是不是「需要人工處理」) → 毫秒
     notice_at: HashMap<(String, bool), u64>,
-    /// 內容不符的短版退路的來源與已改交的編號（#2945，見 short_fwd.rs）
     pub(super) short: super::short_fwd::ShortBook,
 }
 

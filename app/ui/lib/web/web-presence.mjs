@@ -1,3 +1,5 @@
+import { sinceMs } from '../core/paced-query.mjs'
+
 export const PRESENCE_MS = 60_000
 export const PRESENCE_HIDDEN_MS = 300_000
 export const STAY_AGAIN_MS = 3000
@@ -11,7 +13,7 @@ export function createPresence({ backend, session, version, screen, win = global
   const beat = async force => {
     if (!session.signedIn()) return
     const gap = screen.visible() ? PRESENCE_MS : PRESENCE_HIDDEN_MS
-    if (!force && now() - sentAt < gap - 5000) return
+    if (!force && sinceMs(sentAt, now()) < gap - 5000) return
     sentAt = now()
     try { await backend.ping('asn_presence', { body: body('online') }) } catch (e) { log('[ASN]', `網頁在線回報失敗：${String(e?.message ?? e)}`) }
   }

@@ -1,5 +1,6 @@
 export const WAKE_GAP_MS = 30_000
 const TICK_SLACK_MS = 5_000
+export const sinceMs = (at, t) => at - t > TICK_SLACK_MS ? Infinity : t - at
 const FAIL_RETRY_MS = 10_000
 
 export const soonerAfterFails = (fails, everyMs, firstMs = FAIL_RETRY_MS) => (fails > 0 ? Math.min(everyMs, firstMs * 2 ** (fails - 1)) : everyMs)
@@ -15,12 +16,12 @@ export function createPacedQuery({ run, shown = () => true, shownMs = 0, hiddenM
       const t = now()
       const seen = await shown()
       const every = msOf(!online() ? offlineMs : seen ? shownMs : hiddenMs)
-      if (at >= t) return false
-      if (t - at < every - TICK_SLACK_MS) return false
+      const since = sinceMs(at, t)
+      if (since <= 0 || since < every - TICK_SLACK_MS) return false
       await go()
       return true
     },
-    async wake(force = false) { if (force || now() - at >= WAKE_GAP_MS) await go() },
+    async wake(force = false) { if (force || sinceMs(at, now()) >= WAKE_GAP_MS) await go() },
   }
 }
 

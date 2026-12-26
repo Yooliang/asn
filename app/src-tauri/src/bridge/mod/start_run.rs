@@ -294,6 +294,7 @@ pub async fn run_loop(mut core: Core, mut lines: mpsc::UnboundedReceiver<WorkerL
         e.poll();
         let _ = tokio::time::timeout(std::time::Duration::from_secs(8), e.refresh_all()).await;
     }
+    core.trim_waits(now());
     core.refresh_roster(now()).await;
     core.pull("startup", now()).await;
     let poll_dur = std::time::Duration::from_millis(core.cfg.poll_ms.max(10));
@@ -301,6 +302,7 @@ pub async fn run_loop(mut core: Core, mut lines: mpsc::UnboundedReceiver<WorkerL
     let mut pace = core.relay.link.polls.watch();
     let mut pulled = std::time::Instant::now();
     let mut asked = pulled;
+    let mut clock = clock_step::ClockStep::new(pulled, now());
     loop {
         let (slow, unpushed_at) = (polls.is_slow(), asked.max(pulled) + poll_dur);
         tokio::select! {
@@ -316,6 +318,7 @@ pub async fn run_loop(mut core: Core, mut lines: mpsc::UnboundedReceiver<WorkerL
             _ = roster.tick() => core.refresh_roster(now()).await,
             _ = watch.tick(), if watch_on => { core.watch_local(now()).await; }
             _ = tick.tick() => {
+                if let Some(ms) = clock.back_by(std::time::Instant::now(), now()) { core.clock_back(ms, now()); }
                 core.tick(now()).await;
                 if core.retry_due(now()) { core.pull("retry", now()).await; pulled = std::time::Instant::now(); }
             }

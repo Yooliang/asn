@@ -1,6 +1,7 @@
 import { TIMED_OUT } from '../notice/plain-errors.mjs'
 import { createEventHub } from './event-hub.mjs'
 import { createCoreTimers } from './core-timers.mjs'
+import { sinceMs } from './paced-query.mjs'
 import { fitSave } from './fit-save.mjs'
 import { isAvatarDataUrl, partnerAvatarKey } from '../avatar/avatar.mjs'
 import { renamedInfo } from '../partner/rename.mjs'
@@ -556,7 +557,7 @@ export class AsnCore {
     if (!f || !this.transport.history || this.historyOff) return 0
     if (this.historyBusy.has(id)) { if (!background) this.historyBusy.set(id, false); return 0 }
     const last = this.historyAt.get(id) ?? 0
-    if (!force && this.now() - last < HISTORY_MIN_GAP_MS) return 0
+    if (!force && sinceMs(last, this.now()) < HISTORY_MIN_GAP_MS) return 0
     this.historyBusy.set(id, background)
     this.historyAt.set(id, this.now())
     try {

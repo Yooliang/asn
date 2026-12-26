@@ -60,22 +60,25 @@ export function normalizePins(raw) {
 export const isPinned = (state, id) => Boolean(validChatId(id) && state?.pins?.some(p => p.id === id))
 export const pinCount = state => (Array.isArray(state?.pins) ? state.pins.length : 0)
 
-/** 釘選：回 { ok, state, text }。已經釘了就原樣回；滿 50 個拒絕並給提示字；id 不合法也拒絕 */
+const after = (cur, id, at) => {
+  const last = [...cur.pins, ...cur.unpinned].find(e => e.id === id)?.at ?? 0
+  return Math.max(validAt(at) ? Math.floor(at) : Date.now(), last + 1)
+}
+
 export function pinChat(state, id, at = Date.now()) {
   const cur = normalizePins(state)
   if (!validChatId(id)) return { ok: false, state: cur, text: '這個對話釘不了。' }
   if (isPinned(cur, id)) return { ok: true, state: cur, text: '' }
   if (cur.pins.length >= MAX_PINS) return { ok: false, state: cur, text: PIN_LIMIT_TEXT }
-  const when = validAt(at) ? Math.floor(at) : Date.now()
+  const when = after(cur, id, at)
   const next = { pins: [...cur.pins, { id, at: when }], unpinned: cur.unpinned.filter(u => u.id !== id), rev: cur.rev + 1 }
   return { ok: true, state: normalizePins(next), text: '' }
 }
 
-/** 取消釘選：留一筆取消紀錄（同步合併用）。本來就沒釘也記一筆，方便另一台之後蓋掉舊的釘選 */
 export function unpinChat(state, id, at = Date.now()) {
   const cur = normalizePins(state)
   if (!validChatId(id)) return cur
-  const when = validAt(at) ? Math.floor(at) : Date.now()
+  const when = after(cur, id, at)
   return normalizePins({ pins: cur.pins.filter(p => p.id !== id), unpinned: [{ id, at: when }, ...cur.unpinned.filter(u => u.id !== id)], rev: cur.rev + 1 })
 }
 

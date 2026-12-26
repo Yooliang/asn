@@ -1,4 +1,4 @@
-import { createPacedQuery, soonerAfterFails, wakeOnForeground } from './paced-query.mjs'
+import { createPacedQuery, sinceMs, soonerAfterFails, wakeOnForeground } from './paced-query.mjs'
 
 export const ROSTER_HIDDEN_MS = 5 * 60_000
 export const OFFLINE_RETRY_MS = 5 * 60_000
@@ -32,7 +32,7 @@ export function createCoreTimers({ refreshList, pullInbox, syncReads, readsDue, 
       live = true
       watch()
       const listTick = async () => {
-        if (await list.tick() || lastSeen || !online() || !readsDue() || clock() - readsAt < listMs) return
+        if (await list.tick() || lastSeen || !online() || !readsDue() || sinceMs(readsAt, clock()) < listMs) return
         readsAt = clock()
         await syncReads()
       }
