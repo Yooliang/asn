@@ -131,11 +131,7 @@ pub fn worker_name(cwd: &str, suffix: &str) -> String {
     format!("{head}{}{tail}", clean.chars().take(room).collect::<String>().trim_end_matches('-'))
 }
 
-/// 以現有的 Grok 工作者設定為底，做出接手專用的設定：同一個指令與登入環境，工作資料夾換成那段對話的資料夾；
-/// 寫檔、執行指令一律放行，不管底下的設定原本是什麼（#2351 起不分廠牌、不分開法都放行）；寫檔仍只限接手那段對話的工作資料夾（`allow_dirs`）。
-/// `adopted`＝載入失敗不准偷偷開新對話。固定編號鍵（#2479）換新值，不沿用底設定的（那是另一位夥伴的）；
-/// 重啟後建回接手過的工作者時，呼叫端再換回名冊裡記的那一個
-pub fn adopted_cfg(base: &WorkerCfg, name: &str, cwd: &str) -> WorkerCfg {
+pub fn adopted_cfg(base: &WorkerCfg, name: &str, cwd: &str, session: &str) -> WorkerCfg {
     use super::acp_policy::Verdict;
     let mut c = base.clone();
     c.worker_id = new_worker_id();
@@ -143,6 +139,7 @@ pub fn adopted_cfg(base: &WorkerCfg, name: &str, cwd: &str) -> WorkerCfg {
     c.cwd = PathBuf::from(cwd);
     c.label = "接手".to_string();
     c.adopted = true;
+    c.adopted_session = session.to_string();
     c.permissions.allow_dirs = vec![PathBuf::from(cwd)];
     c.permissions.rules.insert("write", Verdict::Allow);
     c.permissions.rules.insert("execute", Verdict::Allow);
@@ -177,7 +174,7 @@ mod tests {
             let raw = serde_json::json!({ "name": "Grok", "engine": "acp", "command": "grok", "protocol": "acp", "roster_engine": "grok",
                 "permissions": { "write": base_rule, "execute": base_rule } });
             let (base, _) = normalize_worker(&raw, Path::new("/wd"), 0).unwrap();
-            let a = adopted_cfg(&base, "grok-接手-x", cwd);
+            let a = adopted_cfg(&base, "grok-接手-x", cwd, SID);
             assert_eq!((a.permissions.rule("write"), a.permissions.rule("execute")), (Verdict::Allow, Verdict::Allow), "底下是 {base_rule}");
             assert_eq!(a.permissions.rule("other"), base.permissions.rule("other"), "其他類別不動");
             assert_eq!(a.permissions.allow_dirs, vec![PathBuf::from(cwd)], "底下是 {base_rule}：白名單只有接手那段對話的資料夾");
@@ -193,7 +190,7 @@ mod tests {
         let raw = serde_json::json!({ "name": "Grok", "engine": "acp", "command": "grok", "protocol": "acp", "roster_engine": "grok", "worker_id": "base-key" });
         let (base, _) = normalize_worker(&raw, Path::new("/wd"), 0).unwrap();
         assert_eq!(base.worker_id, "base-key", "前提：底設定有自己的編號");
-        let (a, b) = (adopted_cfg(&base, "grok-接手-x", "/p"), adopted_cfg(&base, "grok-接手-x", "/p"));
+        let (a, b) = (adopted_cfg(&base, "grok-接手-x", "/p", SID), adopted_cfg(&base, "grok-接手-x", "/p", SID));
         assert!(a.worker_id.len() == 20 && a.worker_id.chars().all(|c| c.is_ascii_hexdigit()), "{}", a.worker_id);
         assert_ne!(a.worker_id, b.worker_id, "每次新接手都是新值，不由名字推");
     }

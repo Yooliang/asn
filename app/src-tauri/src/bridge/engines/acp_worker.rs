@@ -618,7 +618,7 @@ impl Worker {
         };
         let name = &self.i.cfg.name;
         if unavailable {
-            let _ = self.i.events.send(EngineEvent::Fail(job.id, format!("{name} 工作者目前沒有在跑：{reason}")));
+            let _ = self.i.events.send(EngineEvent::Fail(job.id, self.down_text(&reason)));
             return;
         }
         if outstanding >= self.i.cfg.queue_max {
@@ -671,6 +671,7 @@ mod context_tests;
 mod fail_notice;
 pub use self::fail_notice::half_done;
 pub(in crate::bridge) use self::fail_notice::RECEIVED;
+pub(in crate::bridge::engines) use self::fail_notice::program_name;
 use self::fail_notice::requester_for;
 mod turn_run;
 mod perm_guard;

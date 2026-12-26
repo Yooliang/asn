@@ -20,7 +20,8 @@ use std::sync::{Arc, Mutex};
 use crate::heartbeat::now_ms;
 use crate::text_clip::clip_chars;
 
-// ---- 標準 ACP 驅動 -------------------------------------------------------------------------------
+pub(super) const STOPPED_AT_REFUSAL: &str = "（收發室）這封信沒有做完：它想做的事沒有放行，就停在這裡了。要換個做法，再寫一封告訴它。";
+
 
 struct Shared {
     sid: Mutex<String>,
@@ -214,8 +215,7 @@ impl Driver for AcpDriver {
                 let cwd = cfg.cwd.to_string_lossy().to_string();
                 let mut sid = self.sh.sid.lock().unwrap().clone();
                 let mut resp: Option<Value> = None;
-                if cfg.adopted {
-                    // 接手別人的對話：一定要載入指定的那一段，載不進來就失敗，不偷偷開新對話
+                if cfg.adopted && sid == cfg.adopted_session {
                     if sid.is_empty() || !can_load {
                         return Err(RpcError { message: "這個 agent 沒有宣告能載入既有的對話，沒辦法接手".into(), code: None });
                     }
@@ -300,6 +300,7 @@ impl Driver for AcpDriver {
                     }
                     Err(self.classify(&e, ""))
                 }
+                Some(Ok((text, Some(r)))) if r == "cancelled" && !denied.is_empty() => Ok(TurnResult { text: format!("{}\n\n{STOPPED_AT_REFUSAL}", text.trim()), denied }),
                 Some(Ok((_, Some(r)))) if r == "cancelled" => Err(WorkerError::new("agent", "agent 取消了這一輪")),
                 Some(Ok((text, _))) => Ok(TurnResult { text, denied }),
             }
@@ -725,7 +726,10 @@ impl Engine for AcpEngine {
         })
     }
 
-    /// 轉交一封信給工作者。授權回覆（寫給這個工作者、來自被問的人）在這裡攔下，不送進模型
+    fn down_reply(&self, asked: &str) -> Option<String> {
+        self.workers.lock().unwrap().iter().find(|s| names_clash(&s.name, asked))?.handle.down_reply()
+    }
+
     fn deliver(&self, id: &str, to: &str, text: &str) -> Result<(), String> {
         let Some(w) = holding(&self.workers.lock().unwrap(), to).map(|s| s.handle.clone()) else { return Err(format!("沒有名叫 {to} 的 acp 工作者")) };
         let (node, agent, body) = parse_mail_text(text);

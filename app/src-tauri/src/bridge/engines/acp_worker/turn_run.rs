@@ -279,7 +279,8 @@ impl Worker {
                 }
                 crate::quota_readers::note_agy_reply(&self.i.cfg.roster_engine, now_ms() as i64);
                 ev(EngineEvent::TurnOk { worker: name.clone(), id: job.id.clone() });
-                let text = res.text.trim().to_string();
+                let said = res.text.trim();
+                let text = if job.room { said.trim_end_matches(crate::bridge::engines::acp::STOPPED_AT_REFUSAL).trim_end() } else { said }.to_string();
                 if job.no_reply {
                     self.log(format!("不需回覆的信 {} 處理完（{} 字，不寄回）", job.id, text.chars().count()));
                     ev(EngineEvent::Replied(job.id.clone()));

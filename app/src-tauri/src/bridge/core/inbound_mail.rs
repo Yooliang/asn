@@ -117,7 +117,7 @@ impl Core {
                 self.log.line(&format!("id={} target {target} not found; notice to mailbox sender not sent", m.id));
             } else {
                 let awaiting = self.is_awaiting_partner(&target).await;
-                let text = awaiting.then(|| crate::launch::awaiting::mail_reply_for(&target, self.headless_viewable())).or_else(|| self.engine_only_reply(|e| e.unreachable_reply(&target))).or_else(|| self.owner_unreachable(&m, &offline, &target)).unwrap_or_else(|| format!("找不到名叫「{target}」的 session（目前可達：{names}）{}", self.unreachable_note(&offline)));
+                let text = awaiting.then(|| crate::launch::awaiting::mail_reply_for(&target, self.headless_viewable())).or_else(|| self.engines.as_ref()?.down_reply(&target)).or_else(|| self.engine_only_reply(|e| e.unreachable_reply(&target))).or_else(|| self.owner_unreachable(&m, &offline, &target)).unwrap_or_else(|| format!("找不到名叫「{target}」的 session（目前可達：{names}）{}", self.unreachable_note(&offline)));
                 self.send_back(&Origin::of(&p), &text, None, None).await;
             }
             self.ack_ids(&[m.id.clone()]).await;

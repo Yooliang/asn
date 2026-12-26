@@ -3,7 +3,7 @@ use crate::bridge::engines::{self, EngineCtx, EngineEvent, EngineSet, Notice, Pi
 use crate::bridge::engines::acp_admin::by_shown::ByShown;
 use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
-mod agy_steps_it; mod rename_3951_it;
+mod agy_steps_it; mod rename_3951_it; mod acp_down_it; mod acp_refused_7748_it; mod grok_handover_7824_it;
 mod reply_id_it; mod half_done_it; mod long_reply_it; mod acp_plan_it; mod acp_later_it;
 mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it; mod quota_spent_8277_it;
 fn now() -> u64 {
@@ -333,7 +333,7 @@ async fn acp_啟動時要求登入_名單標_login_required_寄信得到說明_�
     h.put_pull(to_agent(1, "Gemini", "在嗎")).await;
     h.wait("失敗說明", |h| h.bodies().iter().any(|b| b.contains("需要登入"))).await;
     let b = h.bodies().into_iter().find(|b| b.contains("需要登入")).unwrap();
-    assert!(b.starts_with("[收發室] 轉交給 Gemini 失敗：") && b.contains("請登入 node"), "{b}");
+    assert!(b.starts_with("[收發室] 轉交給 Gemini 失敗：") && b.contains("請在那台電腦登入 node，好了再寄一次。") && !b.contains("錯誤"), "{b}");
     assert!(h.fr.acked().contains(&uid(1)), "信沒有被吞：已通知寄件人並 ack");
 }
 
@@ -402,12 +402,8 @@ async fn acp_指令不存在_名單上不出現_寄信得到明確說明() {
     }
     assert!(h.core.roster.is_empty(), "起不來的工作者不列入名單：{}", h.log_text());
     h.put_pull(to_agent(1, "Gemini", "在嗎")).await;
-    assert!(h.bodies().iter().any(|b| b.contains("找不到名叫「Gemini」的 session")), "{:?}", h.bodies());
+    assert!(h.bodies().iter().any(|b| b.contains("Gemini 工作者目前沒有在跑：起不來：這台電腦找不到 irori-no-such-command-xyz")), "{:?}", h.bodies());
 }
-
-// ================================================================================================
-// agy 原生 stream-json
-// ================================================================================================
 
 #[tokio::test]
 async fn agy_收信回覆_同一段對話_重啟後_resume() {

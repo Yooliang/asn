@@ -160,7 +160,9 @@ pub trait Engine: Send + Sync {
     fn unreachable_reply(&self, _name: &str) -> Option<String> {
         None
     }
-    /// 沒指定收件人、又沒有可用的預設視窗時，這個引擎要寄回的說明（只在「僅引擎」模式採用）；None＝交給本人
+    fn down_reply(&self, _asked: &str) -> Option<String> {
+        None
+    }
     fn unaddressed_reply(&self) -> Option<String> {
         None
     }
@@ -367,6 +369,9 @@ impl EngineSet {
     }
     pub fn unreachable_reply(&self, name: &str) -> Option<String> {
         self.engines.iter().find_map(|e| e.unreachable_reply(name))
+    }
+    pub fn down_reply(&self, asked: &str) -> Option<String> {
+        self.engines.iter().find_map(|e| e.down_reply(asked))
     }
     pub fn unaddressed_reply(&self) -> Option<String> {
         self.engines.iter().find_map(|e| e.unaddressed_reply())
