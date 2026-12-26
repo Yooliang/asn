@@ -1,7 +1,8 @@
 import { createRowPress } from '../../roster/row-press.mjs'
 import { shellShareText } from '../../../shells/android-bridge.mjs'
 import { quotable, replyTarget } from '../reply-quote.mjs'
-import { draftWithMention, msgMenuItems, selectAll } from '../msg-menu.mjs'
+import { copyOut } from '../copy-actions.mjs'
+import { draftWithMention, msgMenuItems, selectAll, selectedIn } from '../msg-menu.mjs'
 
 export const PANE_MENU_PROPS = Object.freeze({ menuHold: { type: Function, default: null } })
 
@@ -13,7 +14,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
   const share = shellShareText(globalThis.window) ?? webShare()
   const menuTargets = computed(() => (isRoom.value ? props.friend?.mentionable ?? [] : []))
   const menuItems = computed(() => msgMenuItems({ room: isRoom.value, targets: menuTargets.value, canShare: !!share, words: !msgMenu.value || !!shownBody(msgMenu.value.m).text }))
-  let pointer = '', bubble = null, release = null, returnFocus = null
+  let pointer = '', picked = '', bubble = null, release = null, returnFocus = null
   const roving = shallowRef(null)
 
   function closeMenu() {
@@ -40,7 +41,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
     closeMenu()
     held = touch
     if (touch) globalThis.getSelection?.()?.removeAllRanges()
-    msgMenu.value = { m, mode: touch ? 'touch' : 'mouse', at: { x: at.clientX, y: at.clientY }, rect: { left, top, width, height }, align: `al-${lay(m.k).align}`, tone: `tone-${lay(m.k).tone}`, mine: m.k === 'me', cont: !!bubble.closest('.msg')?.classList.contains('l-cont'), line: isLine.value, html: bodyHtml(shownBody(m).text || quotable(m), m), selecting: false }
+    msgMenu.value = { m, picked: touch ? '' : picked, mode: touch ? 'touch' : 'mouse', at: { x: at.clientX, y: at.clientY }, rect: { left, top, width, height }, align: `al-${lay(m.k).align}`, tone: `tone-${lay(m.k).tone}`, mine: m.k === 'me', cont: !!bubble.closest('.msg')?.classList.contains('l-cont'), line: isLine.value, html: bodyHtml(shownBody(m).text || quotable(m), m), selecting: false }
     release = props.menuHold?.(closeMenu) ?? null
   }
   const press = createRowPress({ onLong: ({ m }, at) => open(m, at) })
@@ -48,6 +49,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
   function menuDown(m, e) {
     pointer = e.pointerType
     const el = bubbleOf(e.target)
+    picked = el ? selectedIn(el) : ''
     if (!el || !hasMenu(m)) return
     bubble = el
     press.down({ m }, e)
@@ -77,6 +79,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
     e.preventDefault()
     bubble = el
     pointer = 'mouse'
+    picked = selectedIn(el)
     returnFocus = e.currentTarget
     const r = el.getBoundingClientRect()
     open(m, { clientX: r.left, clientY: r.bottom })
@@ -108,7 +111,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
     closeMenu()
     if (key === 'select') selectAll(bubble)
     else if (key === 'reply') startReply(s.m, props.log.indexOf(s.m))
-    else if (key === 'copy') await copyMsg(s.m)
+    else if (key === 'copy') await (s.picked ? copyOut(s.picked, { tell }) : copyMsg(s.m))
     else if (key === 'share') await shareOut(shownBody(s.m).text)
   }
   function menuTag(label) {
@@ -119,7 +122,7 @@ export function usePaneMenu({ props, draft, replying, composeEl, isRoom, canRepl
     const target = replyTarget(s.m, { friend: props.friend, meName: props.me.nick, index: props.log.indexOf(s.m) })
     if (!target) return
     replying.value = { ...target, seq: undefined, mention: '' }
-    draft.value = draftWithMention(draft.value, label)
+    draft.value = draftWithMention(draft.value, label, menuTargets.value)
     nextTick(() => { const box = composeEl.value; box?.focus(); box?.setSelectionRange?.(box.value.length, box.value.length) })
   }
 
