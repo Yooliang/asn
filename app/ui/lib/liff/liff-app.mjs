@@ -2,7 +2,7 @@ import { PRIVACY_NOTE, createGroupApi, groupErrorText, speakerAvatarSeed } from 
 import { autoAvatarDataUrl } from '../avatar/avatar.mjs'
 import { createGroupFlow } from '../rooms/group-flow.mjs'
 import { InvitePreview } from '../rooms/invite-preview.mjs'
-import { ROOM_LOAD_FAIL_TEXT, ROOM_POLL_MS, roomChatId, roomErrorText, roomItems, roomPseudoFriend } from '../mobile/mobile-rooms.mjs'
+import { ROOM_LOAD_FAIL_TEXT, ROOM_POLL_MS, roomChatId, roomErrorText, roomIdOf, roomItems, roomPseudoFriend } from '../mobile/mobile-rooms.mjs'
 import { createRoomHub } from '../rooms/room-hub.mjs'
 import { createPostText, createUnsent } from '../chat/unsent.mjs'
 import { recallCards } from '../rooms/card-submit.mjs'
@@ -158,8 +158,9 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     if (polling === null) polling = every(() => void poll.tick(), LIFF_ROOM_POLL_MS)
   }
   const retryRoom = () => (state.page === 'joined' ? openJoined() : readRoom(state.room))
-  const failBar = text => {
+  const failBar = (id, text) => {
     failSeq += 1
+    if (state.page !== 'room' || state.room !== id) return
     state.bar = { phase: 'failed', text, seq: failSeq }
   }
   const unsent = createUnsent({
@@ -171,7 +172,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     const id = state.room
     state.bar = null
     const r = await unsent.send(roomChatId(id), text, opts)
-    if (!r.ok) failBar(r.why)
+    if (!r.ok) failBar(id, r.why)
     return r.ok
   }
   const actUnsent = (n, key) => {
@@ -179,13 +180,13 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     return unsent.act(roomChatId(state.room), n, key)
   }
   const attachTo = createSendAttachTo({ hub, getCore: () => null, afterRoomPost: () => {} })
-  async function attach(item, caption, done) {
-    const id = state.room
-    state.bar = null
+  async function attach(item, caption, done, owner = roomChatId(state.room)) {
+    const id = roomIdOf(owner)
+    if (state.room === id) state.bar = null
     const r = await attachTo(roomChatId(id), item, caption, done)
     if (r?.ok === false) {
-      hub.noteFail(id, 'send_failed', r.error)
-      failBar(messageText('send_failed', { text: r.error }))
+      hub.noteFail(id, 'send_failed', r.line)
+      failBar(id, messageText('send_failed', { text: r.line }))
     }
     return r?.ok !== false
   }
@@ -368,7 +369,7 @@ export const LiffApp = {
     <section class="liff-body" v-if="room.chat === 'busy'"><asn-status kind="busy"></asn-status></section>
     <div class="liff-g" v-else-if="room.chat === 'unreadable'"><asn-status kind="unreadable" :text="room.note" retry @retry="app.retryRoom()"></asn-status></div>
     <div class="chat-stack m-chat is-room liff-chat" v-else>
-      <chat-pane :friend="room.friend" :log="room.log" v-bind="LIFF_PANE_PROPS" :me-av="room.meAv" :photo-api="app.photoApi" :load-older="loadOlder" :room-card="room.card" room-card-layout="stack" :op-note="room.bar" ref="pane" :menu-hold="menuHold" @viewer="onViewer" @send="(text, opts) => app.send(text, opts)" @unsent="(n, key) => app.actUnsent(n, key)" @attach="(p, cap, done) => app.attach(p, cap, done)" @group-card-submit="(rid, ok) => app.cardSubmit(rid, ok)" @group-card-skip="rid => app.cardSkip(rid)"><template #compose-top="top"><asn-room-cards v-if="room.cards" :rows="room.cards" :warn="warnOf(top.draft)"></asn-room-cards></template></chat-pane>
+      <chat-pane :friend="room.friend" :log="room.log" v-bind="LIFF_PANE_PROPS" :me-av="room.meAv" :photo-api="app.photoApi" :load-older="loadOlder" :room-card="room.card" room-card-layout="stack" :op-note="room.bar" ref="pane" :menu-hold="menuHold" @viewer="onViewer" @send="(text, opts) => app.send(text, opts)" @unsent="(n, key) => app.actUnsent(n, key)" @attach="(p, cap, done, owner) => app.attach(p, cap, done, owner)" @group-card-submit="(rid, ok) => app.cardSubmit(rid, ok)" @group-card-skip="rid => app.cardSkip(rid)"><template #compose-top="top"><asn-room-cards v-if="room.cards" :rows="room.cards" :warn="warnOf(top.draft)"></asn-room-cards></template></chat-pane>
     </div>
   </template>
 </main>`,
