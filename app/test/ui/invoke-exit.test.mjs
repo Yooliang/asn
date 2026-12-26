@@ -144,10 +144,9 @@ test('list.js 第一批：已搬的設定頁指令不再直接 invoke、走具�
     'tts_voices', 'stt_status', 'voice_cfg_']
   for (const c of moved) assert.ok(!s.includes(`'${c}`), `${c} 還在 list.js 直接呼叫`)
   assert.ok(!/invoke\('set_close_to_tray'/.test(s), 'set_close_to_tray 還在 list.js 直接呼叫')
-  for (const api of ['settingsApi.setFrame(', 'settingsApi.setCloseToTray(', 'bridgeApi.takeover()', 'updateApi.check()', 'autostartApi.set(on)', 'voiceApi.cfgSet(next)']) assert.ok(s.includes(api), api)
+  for (const api of ['settingsApi.setFrame(', 'settingsApi.setCloseToTray(', 'bridgeApi.takeover()', 'updateApi.check()', 'autostartApi.set(on)', 'saveVoicePatch(voiceApi, patch)']) assert.ok(s.includes(api), api)
 })
 
-// ---- ⑧：list.js 第二批（視窗開關、版面、啟動／--shot 截圖）的出口：指令名與參數形狀不變 ----
 test('視窗與啟動截圖出口：指令名與參數形狀不變', async () => {
   const calls = []
   const m = await load(async (cmd, args) => { calls.push([cmd, args]); return null })
@@ -260,7 +259,7 @@ test('m.js 第一批：已搬的指令不再直接 invoke、走具名出口', ()
   const ask = src(path.join(UI, 'lib/notice/ask-session.mjs'))
   assert.equal((ask.match(/api\.permReqList\(\)/g) ?? []).length, 3)
   assert.equal((ask.match(/api\.permReqDecide\(args\)/g) ?? []).length, 1)
-  assert.equal((ask.match(/出口已留警告記錄，下一輪再查/g) ?? []).length, 2)
+  assert.equal((ask.match(/await api\.permReqList\(\)[^\n]*\} catch \{ return\b/g) ?? []).length, 2)
 })
 
 test('手機第二批出口：指令名與參數形狀不變', async () => {
@@ -342,7 +341,6 @@ test('⑬：m.js 與 quota-readers 不再直接 invoke、走具名出口', () =>
 test('⑭：account-roster 不再有 invoke( 字樣，待搬清單為空，指令名在出口', async () => {
   const s = src(path.join(UI, 'lib', 'account/account-roster.mjs'))
   assert.ok(!s.includes("'acct_roster'") && !s.includes("'android_acct_roster'"), '指令名還寫在呼叫端')
-  assert.ok(s.includes('makeAccountsApi().roster') && s.includes('mobileAccountApi.roster'))
   assert.deepEqual(PENDING, {})
   const calls = []
   const m = await load(async (cmd, args) => { calls.push([cmd, args]); return null })

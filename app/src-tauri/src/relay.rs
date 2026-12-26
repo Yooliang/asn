@@ -139,6 +139,8 @@ mod signed_calls_1812_tests;
 #[cfg(test)]
 mod offline_3201_tests;
 #[cfg(test)]
+mod not_json_8148_tests;
+#[cfg(test)]
 mod group_rename_tests;
 #[cfg(test)]
 mod group_cards_5904_tests;
@@ -148,6 +150,10 @@ mod group_cards_5961_tests;
 mod group_member_remove_4407_tests;
 #[cfg(test)]
 mod group_invite_note_6062_tests;
+#[cfg(test)]
+mod launch_body_6862_tests;
+#[cfg(test)]
+mod partner_op_body_6863_tests;
 #[cfg(test)]
 mod group_invite_cards_5901_tests;
 #[cfg(test)]
@@ -188,7 +194,7 @@ use self::builders::{LAUNCH_NAME_HINT, acct_node_ok, group_node_agent, group_roo
 #[allow(unused_imports)]
 pub(crate) use self::builders::acct_email;
 #[allow(unused_imports)]
-pub use self::builders::{GROUP_ACTIONS, LAUNCH_CWD_MAX_CHARS, PARTNER_OPS, build_acct_cancel_body, build_acct_list_body, build_acct_status_body, build_acct_switch_body, build_group_body, build_launch_body, build_launch_cancel_body, build_launchers_body, build_partner_archive_body, build_partner_op_body, build_partner_ops_body, build_partner_usage_since_body, build_perm_decide_body, build_read_sync_body, build_room_post_body, build_room_read_action, build_term_decide_body, split_read_sync_marks, system_alert_body, valid_invite_code, valid_launch_name, valid_model_str, valid_room_id};
+pub use self::builders::{GROUP_ACTIONS, LAUNCH_CWD_MAX_CHARS, PARTNER_OPS, build_acct_ask_body, build_acct_cancel_body, build_acct_list_body, build_acct_status_body, build_acct_switch_body, build_group_body, build_launch_body, build_launch_cancel_body, build_launchers_body, build_partner_archive_body, build_partner_op_body, build_partner_ops_body, build_partner_usage_since_body, build_perm_decide_body, build_read_sync_body, build_room_post_body, build_room_read_action, build_term_decide_body, split_read_sync_marks, system_alert_body, valid_invite_code, valid_launch_name, valid_model_str, valid_room_id};
 #[allow(unused_imports)]
 use self::errors::{CONNECT_RETRY_MS, GATEWAY_RETRY_MS};
 #[allow(unused_imports)]

@@ -10,6 +10,7 @@ import { USAGE_BAR_KEY, readUsageBar, writeUsageBar } from '../../ui/lib/usage/u
 import { usageOf, buildFriends } from '../../ui/lib/roster/roster.mjs'
 import { LOCAL_KEYS } from '../../ui/lib/settings/local-prefs.mjs'
 import { CONTEXT_SHOW_PCT, CONTEXT_WARN_PCT, contextLabel } from '../../ui/lib/account/context-usage.mjs'
+import { usageAccountFromShare, usageAccountOf } from '../../ui/lib/usage/usage-account.mjs'
 
 const usage = (o = {}) => ({ has: true, account: null, ctxPct: null, compact: 2, compactLimit: 4, tokens: { total: 1_680_000, here: 410_000, before: 1_270_000, sub: 90_000, cacheRead: 37_770_000 }, ageSec: 60, device: '工作機', calc: 'idle', calcError: '', ...o })
 const friend = (o = {}, u = usage()) => ({ id: 'M1/p1', engine: 'claude', contextPct: 62, usage: u, ...o })
@@ -115,6 +116,17 @@ test('沒有用量資料（舊後台、任何廠牌都沒供資料）：只有�
     assert.equal(v.account.email, 'x@example.test')
   }
   assert.equal(usageView(friend({ contextPct: null }, null)).account.email, '帳號不明', '沒有用量資料那列的帳號格一定在，沒給帳號就寫帳號不明，不寫死信箱')
+})
+
+test('#6865 看不到帳號清單的平台：用量列不顯示帳號那一格、不寫「帳號不明」；電腦查不到照樣寫', () => {
+  assert.equal(usageAccountOf(friend(), null, false), false, 'accountRoster 為否就不查、回 false')
+  assert.equal(usageAccountFromShare(friend(), { 'M1/p1': { vendor: 'claude', email: '', unknown: true } }, false), false, '獨立視窗同樣不顯示')
+  assert.equal(usageView(friend(), { account: false }).account, null, '有用量資料時帳號格不在、其他用量照舊')
+  assert.ok(usageView(friend(), { account: false }).tokens)
+  const none = usageView(friend({ contextPct: null }, null), { account: false })
+  assert.equal(none.mode, 'none'); assert.equal(none.account, null, '沒有用量資料時也不補「帳號不明」')
+  assert.equal(usageView(friend({ contextPct: null }, null)).account.email, '帳號不明', '看得到清單的平台查不到照樣寫')
+  assert.equal(usageAccountOf(friend(), null).unknown, true, '預設照舊查、查不到是 unknown')
 })
 
 test('明細列：合計、本視窗、之前的視窗、不含重複讀取；沒有子代理那一行（資料欄位 sub 留著、不畫）；缺的欄位不放', () => {

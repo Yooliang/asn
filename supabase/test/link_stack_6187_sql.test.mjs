@@ -1,0 +1,96 @@
+import { closeAtEnd } from './_pglite_close.mjs'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import worker, { AccountLink } from '../../cloudflare/relay-proxy/worker.js'
+import { accept, fakeState, now, opening, PROTO } from './_link_object.mjs'
+import { tokenOf, WEB_ORIGIN, withEnv } from './_relay_entry.mjs'
+import { browser, get, PC, pc, phone, post, skip, U1, world } from './_retry_world.mjs'
+import { uplinkEnv } from './_uplink_call.mjs'
+
+closeAtEnd()
+const INTERNAL = 'link-internal-test-'.padEnd(40, 'i')
+const URL_IN = 'https://relay.myasn.app/link/internal'
+const FLAGS = { ...uplinkEnv, ASN_LINK_WEB: '1', ASN_LINK_WEB_UPLINK: '1', ASN_LINK_INTERNAL_SECRET: INTERNAL, ASN_LINK_INTERNAL_URL: URL_IN }
+const frames = ws => ws.sent.map(x => JSON.parse(x))
+const said = (ws, t) => frames(ws).filter(f => f.t === t)
+
+async function stack(t) {
+  withEnv(t, FLAGS)
+  const w = await world()
+  await w.db.exec(`update relay.tenants set features = coalesce(features, '{}'::jsonb) || '{"link_push":true}'::jsonb where owner_user = '${U1}'`)
+  const state = fakeState()
+  const env = { ASN_LINK_ENABLED: '1', ASN_LINK_UPLINK_ENABLED: '1', ...FLAGS }
+  const object = new AccountLink(state, env)
+  env.ASN_LINK = { idFromName: n => n, get: () => ({ fetch: req => object.fetch(req) }) }
+  w.backend.outside = (url, init) => String(url) === URL_IN ? worker.fetch(new Request(url, init), env) : null
+  const upstream = []
+  const real = globalThis.fetch
+  globalThis.fetch = (url, init) => { upstream.push([url, init]); return w.handle(new Request(url, init)) }
+  t.after(() => { globalThis.fetch = real })
+  const token = async who => (await w.ok('link_token', post(who))).token
+  const offer = (tok, web) => accept({ fetch: () => worker.fetch(opening({ 'sec-websocket-protocol': `${PROTO}, ${tok}`, ...(web ? { origin: WEB_ORIGIN, 'user-agent': 'UA' } : {}) }), env) })
+  const join = async who => { const got = await offer(await token(who), who.web); assert.equal(got.res.status, 101); return got.server }
+  let nth = 0
+  const ask = async (ws, who, a, b) => {
+    nth += 1
+    await object.webSocketMessage(ws, JSON.stringify({ v: 1, t: 'req', id: `r${nth}`, a, b, ...(who.user ? { s: tokenOf(who.user, who.web?.session) } : {}), ...(who.web ? { d: who.web.device } : {}) }))
+    return frames(ws).findLast(f => f.t === 'res')
+  }
+  const posts = async () => (await w.db.query('select count(*)::int n from relay.room_messages')).rows[0].n
+  return { w, env, object, upstream, token, offer, join, ask, posts }
+}
+
+test('#6187 整疊（真的後台、真的常駐層、真的資料庫）：網頁從連線收到群組發言、電腦從連線收到來信，兩個請求都走上行；同一個內部請求再來不再做一次', { skip }, async t => {
+  const { w, upstream, join, ask, posts } = await stack(t)
+  assert.deepEqual([(await w.ok('whoami', get(browser))).web_link, (await w.ok('whoami', get(browser))).web_uplink], [true, true])
+  const [ph, desk, web] = [await join(phone), await join(pc), await join(browser)]
+  const start = await posts()
+  const res = await ask(ph, phone, 'room_post', { room: w.room, body: '整疊測一次' })
+  assert.deepEqual([res.status, res.ok, await posts()], [200, true, start + 1], JSON.stringify(res))
+  const heard = ws => said(ws, 'msg').map(f => [f.kind, f.b.messages.map(m => m.body)])
+  assert.deepEqual([heard(web), heard(desk)], [[['room', ['整疊測一次']]], []])
+  const again = await w.handle(new Request(...upstream.at(-1)))
+  assert.deepEqual([again.status, await again.json(), await posts()], [409, { error: 'duplicate_call' }, start + 1])
+  const mail = await ask(web, browser, 'send', { to_node: PC, to_agent: 'p01', body: '網頁寄一封' })
+  assert.deepEqual([mail.status, heard(desk), heard(ph)], [200, [['mail', ['網頁寄一封']]], []], JSON.stringify(mail))
+})
+
+test('#6187 整疊：讀群組從上行來不記編號，續期用新憑證、用過的不收', { skip }, async t => {
+  const { w, object, token, offer, join, ask } = await stack(t)
+  const ph = await join(phone)
+  await object.webSocketMessage(ph, JSON.stringify({ v: 1, t: 'req', id: 'q1', a: 'room_read', q: { room: w.room, since: '0' }, s: tokenOf(U1) }))
+  assert.equal(frames(ph).at(-1).status, 200, JSON.stringify(frames(ph).at(-1)))
+  assert.equal((await w.db.query('select count(*)::int n from relay.link_uplink_used')).rows[0].n, 0)
+  ph.serializeAttachment({ ...ph.attachment, tokenExp: now() + 10 })
+  const next = await token(phone)
+  await object.webSocketMessage(ph, JSON.stringify({ t: 'renew', token: next }))
+  assert.equal(said(ph, 'renewed').length, 1)
+  assert.equal((await offer(next)).res.status, 401)
+  assert.equal((await ask(ph, phone, 'whoami', null)).status, 200)
+  assert.deepEqual(ph.closes, [])
+})
+
+test('#6187 整疊：網頁按全部登出只關網頁那條，電腦與手機不斷；電腦自己換連線只取代電腦那條', { skip }, async t => {
+  const { w, join } = await stack(t)
+  const [ph, desk, web] = [await join(phone), await join(pc), await join(browser)]
+  const closes = () => [ph, desk, web].map(ws => ws.closes.map(c => c[0]))
+  await w.ok('web_logout_all', post(browser))
+  assert.deepEqual(closes(), [[], [], [4401]])
+  assert.equal((await w.call('link_token', post(browser))).status, 401)
+  const desk2 = await join(pc)
+  assert.deepEqual([closes(), desk2.closes], [[[], [4409], [4401]], []])
+  assert.deepEqual([said(desk, 'replaced').length, said(ph, 'replaced').length], [1, 0])
+})
+
+test('#6187 整疊：旗標全關時，憑證動作回 404、身分回應不多欄位、發言不打常駐層；行為跟沒有這一疊一樣', { skip }, async () => {
+  const w = await world()
+  const inner = []
+  w.backend.outside = (url) => { if (String(url).includes('/link')) inner.push(String(url)); return null }
+  assert.deepEqual([(await w.call('link_token', post(phone))).status, (await w.call('link_token', post(browser))).status], [404, 404])
+  const me = await w.ok('whoami', get(browser))
+  assert.deepEqual(['web_link' in me, 'web_uplink' in me], [false, false])
+  const r = await w.call('room_post', post(phone, { room: w.room, body: '照舊' }))
+  assert.deepEqual([r.status, inner, r.rpcs.filter(f => /link/.test(f))], [200, [], []])
+  await w.ok('web_logout_all', post(browser))
+  assert.deepEqual(inner, [])
+})
