@@ -20,7 +20,7 @@ test('錯誤文字：後台代碼、Rust 訊息都變中文，不外洩代碼', 
   const cases = [
     ['group_invite_accept HTTP 410 invite_used', /用過/], ['group_invite_accept HTTP 410 invite_expired', /過期/], ['group_invite_accept HTTP 410 invite_revoked', /撤銷/],
     ['group_invite_accept HTTP 409 already_member', /已經在/], ['group_invite_accept HTTP 409 own_invite', /自己發出/], ['group_invite_preview HTTP 404 invalid_invite', /不正確/],
-    ['group_leave HTTP 409 host_must_transfer', /主持人/], ['group_create HTTP 409 room_limit', /上限/], ['group_confirm_decide HTTP 403 forbidden', /本人/],
+    ['group_leave HTTP 409 host_must_transfer', /主持人/], ['group_create HTTP 409 room_limit', /你的群組到上限.*20.*50/], ['group_invite_accept HTTP 409 inviter_room_limit', /邀請你的人/], ['group_invite_create HTTP 409 invite_too_many', /10 條/], ['group_confirm_decide HTTP 403 forbidden', /本人/],
     ['group_confirm_decide HTTP 409 already_decided', /處理過/], ['尚未登入，無法使用群組', /登入/], ['group_create 連線失敗：x', /網路/], ['group_create HTTP 429', /頻繁/],
     ['group_create HTTP 401', /登入/], ['群組名稱要 1 到 60 字', /群組名稱/], ['奇怪的錯誤 HTTP 500 boom', /失敗/],
   ]

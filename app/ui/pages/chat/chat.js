@@ -1,5 +1,6 @@
 import { LineIcon } from '../../lib/chat/line-icons.mjs'
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
+import { guardBlankScreen } from '../../lib/core/blank-guard.mjs'
 import { guardImeKeys } from '../../lib/core/ime-keys.mjs'
 import { ChatPane } from '../../lib/chat/chatpane.mjs'
 import { avatarSrc, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
@@ -20,7 +21,11 @@ import { roomCardBridge } from '../../lib/rooms/card-submit.mjs'
 import { installBanner, installNoticeD } from '../../lib/notice/notify-sinks.mjs'
 import { pendingHandover } from '../../lib/launch/open-wait.mjs'
 import { setForgetter } from '../../lib/partner/archive.mjs'
+import { opShare } from '../../lib/partner/op-share.mjs'
 import { AsnAskBox } from '../../parts/ask-box.mjs'
+import { AsnDropHint } from '../../parts/drop-hint.mjs'
+import { createPaneDrop } from '../../lib/chat/file-drop.mjs'
+import { pageResult } from '../../lib/notice/notify.mjs'
 import { pageNetwork, pageScreen, windowScreen } from '../../shells/page-screen.mjs'
 import { caps } from '../../shells/current-shell.mjs'
 import { transportsFor } from '../../shells/transports.mjs'
@@ -64,6 +69,8 @@ const app = createApp({
     const cards = ref([])
     const roomUnread = ref('')
     eventHub.subscribe('asn:room', p => { if (p.id === id) { cards.value = p.cards ?? []; roomUnread.value = typeof p.unreadable === 'string' ? p.unreadable : '' } })
+    opShare.onTell = e => { void emit('asn:cmd', { op: 'op-going', id: e.friendId, going: e }) }
+    eventHub.subscribe('asn:state', s => { opShare.load(s.opsGoing) })
     const sayHello = async () => {
       try { await eventHub.readyFor(['asn:avatars', 'asn:state', 'asn:log', 'asn:room']) } catch (e) { console.warn(`[ASN] 對話視窗的事件沒掛好（asn:avatars／asn:state／asn:log／asn:room），照送 hello：${e?.message ?? e}`) }
       emit('asn:cmd', { op: 'hello', id })
@@ -86,7 +93,7 @@ const app = createApp({
     const loadOlder = (fid, opts) => new Promise(resolve => {
       let off = () => {}, timer = null, over = false
       const done = r => { if (over) return; over = true; clearTimeout(timer); off(); resolve(r) }
-      off = eventHub.subscribe('asn:older', r => { if (r?.id === fid) done(r) })
+      off = eventHub.subscribe('asn:older', r => { if (r?.id === fid && r.toSeq === opts?.toSeq) done(r) })
       timer = setTimeout(() => done({ more: true, added: 0, error: true }), 60_000)
       void (async () => {
         try { await eventHub.readyFor(['asn:older']) } catch (e) { console.warn(`[ASN] 事件 asn:older 沒掛好，照送：${e?.message ?? e}`) }
@@ -105,14 +112,13 @@ const app = createApp({
       const token = `${Date.now().toString(36)}-${++attachSeq}`
       let off = () => {}, timer = null, over = false
       const finish = r => { if (over) return; over = true; clearTimeout(timer); off(); if (typeof done === 'function') done(r) }
-      off = eventHub.subscribe('asn:attach-done', r => { if (r?.token === token) finish({ ok: r.ok !== false, error: r.error ?? '' }) })
+      off = eventHub.subscribe('asn:attach-done', r => { if (r?.token === token) finish({ ok: r.ok !== false, error: r.error ?? '', ...(r.noted === true ? { noted: true } : {}) }) })
       timer = setTimeout(() => finish({ ok: false, error: '等太久沒有結果，請看對話裡有沒有出現' }), 170_000)
       try { await eventHub.readyFor(['asn:attach-done']) } catch (e) { console.warn(`[ASN] 事件 asn:attach-done 沒掛好，照送（聽不到就只能等逾時）：${e?.message ?? e}`) }
-      if (over) return   // 等的期間已經逾時結束
-      emit('asn:cmd', { op: 'attach', id, photo, caption, token })   // 先掛好再送，回報不會比接收處早到
+      if (over) return
+      emit('asn:cmd', { op: 'attach', id, photo, caption, token })
     }
-    const barRecord = e => emit('asn:cmd', { op: 'bar-record', id: e?.friendId || id, text: e?.text, rid: e?.rid, look: e?.look })   // 底部那一條要留的記錄：請名單視窗寫進這位夥伴對話尾端
-    // 對話裡的選項框（asn#2439）：和名單視窗的合併模式同一份
+    const barRecord = e => emit('asn:cmd', { op: 'bar-record', id: e?.friendId || id, text: e?.text, rid: e?.rid, look: e?.look })
     const paneEl = ref(null)
     const paneScreen = windowScreen(pageScreen, () => windowApi.chatVisible(id))
     const deskAsk = createDeskAsk({
@@ -120,8 +126,10 @@ const app = createApp({
       selfNode: () => selfNode.value, signedIn: () => snap.value?.signedIn === true, screen: paneScreen, pane: () => paneEl.value,
       local: { offer: deskAskApi?.partnerAskOffer ?? (async () => null), choose: deskAskApi?.partnerAskChoose ?? (async () => null) }, remote: permAskApi, ops: chatBarApi, say: barRecord, hub: eventHub,
     })
+    const fileDrop = createPaneDrop({ target: window, shown: () => f.value, paneOf: () => paneEl.value, fail: text => pageResult(text, 'fail') })
     return {
       ...deskAsk,
+      fileDrop: fileDrop.state,
       ...roomCardBridge({ hub: eventHub, id, emit, ref }),
       paneScreen,
       pageNetwork,
@@ -130,8 +138,8 @@ const app = createApp({
       cards, roomUnread, roomRetry: () => emit('asn:cmd', { op: 'room-retry', id }),
       groupMenu: op => emit('asn:cmd', { op: 'group-menu', id, what: op }),
       groupDecide: (cardId, approve) => emit('asn:cmd', { op: 'group-decide', id, cardId, approve }),
-      skin, termViewApi, eventHub, callState, f, roster, me, chatBarApi, selfNode, loadOlder, log, look, friendAv, meAv, voice, photoApi, shotApi, usageApi, usageAccount, compactLimit, beingViewed, plain, ctl, RESIZE_DIRS, resizeFrom,
-      viewedStop: vid => emit('asn:cmd', { op: 'viewed-stop', id: vid }),   // 本人在這個視窗切到「終端」：請名單視窗結束別台的連線
+      skin, termViewApi, eventHub, callState, f, roster, me, chatBarApi, selfNode, loadOlder, log, look, friendAv, meAv, avatars, voice, photoApi, shotApi, usageApi, usageAccount, compactLimit, beingViewed, plain, ctl, RESIZE_DIRS, resizeFrom,
+      viewedStop: vid => emit('asn:cmd', { op: 'viewed-stop', id: vid }),
       send: (text, opts) => emit('asn:cmd', { op: 'send', id, text, voice: opts?.voice === true, replySeq: opts?.replySeq }),
       nudge: () => emit('asn:cmd', { op: 'nudge', id }),
       barRecord,
@@ -142,9 +150,11 @@ const app = createApp({
 })
 app.component('chat-pane', ChatPane)
 app.component('asn-ask-box', AsnAskBox)
+app.component('AsnDropHint', AsnDropHint)
 installBanner(app)
 app.component('line-icon', LineIcon)
 await loadAvatarStyle(currentAvatarStyle())
 app.mount('#app')
+guardBlankScreen(document.getElementById('app'))
 blockContextMenu(document)
 guardImeKeys(window)

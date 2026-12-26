@@ -1,4 +1,4 @@
-import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
+import { track, closeAtEnd, fastPGlite, useThenClose } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tools/schema-lib.mjs'
@@ -203,7 +203,7 @@ const scenarios = {
 
 const run = async (sql, red) => {
   for (const [name, fn] of Object.entries(scenarios)) {
-    const outcome = await fn(await world(sql)).then(() => 'green', e => {
+    const outcome = await useThenClose(await world(sql), fn).then(() => 'green', e => {
       if (red) return 'red'
       e.message = `${name}：${e.message}`
       throw e

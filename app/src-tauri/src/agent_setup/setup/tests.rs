@@ -319,8 +319,7 @@ fn 重新登入_沒裝好一律擋下_不安裝也不登入() {
     assert!(!d.installed && d.replaced.is_none());
     assert_eq!((c.install.get(), c.login.get(), asked), (0, 0, 0));
     assert!(!ev.contains(&Event::Installing(None)));
-    assert!(REFUSE_NOT_INSTALLED.contains("這台電腦還沒安裝 Claude Code") && REFUSE_NOT_INSTALLED.contains("允許從手機安裝並登入"));
-    // 壞掉的也不重裝
+    assert!(REFUSE_NOT_INSTALLED.contains("請先在這台電腦安裝") && !REFUSE_NOT_INSTALLED.contains("允許從手機"), "那個開關沒有畫面可以打開");
     let ((d, _, c), _) = with_evidence(Some("x"), || run_relogin(Existing::Broken(BrokenKind::BadSignature, "x".into()), LoginState::Out, Outcome::Verified, None));
     assert_eq!(d.finish, Finish::Failed(REFUSE_BROKEN.to_string()));
     assert_eq!((c.install.get(), c.login.get()), (0, 0));

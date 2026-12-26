@@ -14,6 +14,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { noticeText, viewHint } from '../../ui/lib/partner/partner-notice.mjs'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -21,13 +22,11 @@ const read = p => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]))
 
 const screen = srcModule('launch/claude_screen.rs')
-const screenTests = read('src-tauri/src/launch/claude_screen/tests.rs')   // 行內測試搬到獨立檔之後
-const prod = screen.split('#[cfg(test)]')[0]
-const catalogSrc = read('src-tauri/src/launch/screen_catalog.rs').split('#[cfg(test)]')[0]
+const screenTests = read('src-tauri/src/launch/claude_screen/tests.rs')
+const prod = rustProd(screen)
+const catalogSrc = rustProd(read('src-tauri/src/launch/screen_catalog.rs'))
 
-/** 畫面種類（Rust enum 的每個變體） */
 const kinds = [...prod.split('pub enum ClaudeScreenKind {')[1].split('\n}\n')[0].matchAll(/^\s{4}([A-Z][A-Za-z]+),/gm)].map(m => m[1])
-/** 唯一的清單（Rust SCREEN_CATALOG）：種類 → 固定代號 */
 const codeOf = Object.fromEntries([...catalogSrc.matchAll(/kind: K::([A-Za-z]+),\s*code: "([a-z_]+)"/g)].map(m => [m[1], m[2]]))
 
 test('#1813 #1254 #1512 #1632 #1792 每一種畫面種類在唯一的清單（screen_catalog.rs）都有一列；提醒文字由它產出的檔案提供', () => {
@@ -54,21 +53,17 @@ test('#1813 #1254 #1512 #1632 #1792 每一種畫面種類在唯一的清單（sc
 
 test('#1813 只有一份來源：status_code、名單 screen_label、前端提醒都不准再寫死畫面代號的清單', () => {
   const codes = Object.values(codeOf)
-  // status_code 與 screen_label 只能轉呼叫清單，函式本體不能有任何代號字串
   const statusBody = prod.split('pub fn status_code(')[1].split('\n}\n')[0]
   assert.match(statusBody, /screen_catalog::code_of\(kind\)/)
-  const roster = read('src-tauri/src/bridge/roster.rs').split('#[cfg(test)]')[0]
+  const roster = rustProd(read('src-tauri/src/bridge/roster.rs'))
   const labelBody = roster.split('fn screen_label(')[1].split('\n}\n')[0]
   assert.match(labelBody, /screen_catalog::label_of\(code\)/)
   for (const [what, body] of [['status_code', statusBody], ['screen_label', labelBody]]) {
     assert.deepEqual(codes.filter(c => body.includes(`"${c}"`)), [], `${what} 不准寫死代號`)
   }
-  // 前端：提醒與終端提示只能讀 stuck-screens.mjs
-  // 其他檔案：同一個檔案裡不准出現三個以上的畫面代號當作表格的鍵（Rust 的 `"code" =>`、前端的 `code:`）。
-  // 例外：清單本身、產出檔
   const hits = []
   const scan = (file, text) => {
-    const src = text.split('#[cfg(test)]')[0]
+    const src = file.endsWith('.rs') ? rustProd(text) : text
     const arms = new Set([...src.matchAll(/"([a-z_]+)"\s*(?:\|\s*"[a-z_]+"\s*)*=>/g)].map(m => m[1]).filter(c => codes.includes(c)))
     const keys = new Set([...src.matchAll(/^\s*([a-z_]+):\s*(?:name\s*=>|'|`)/gm)].map(m => m[1]).filter(c => codes.includes(c)))
     if (arms.size >= 3 || keys.size >= 3) hits.push(`${file}：${[...arms, ...keys]}`)

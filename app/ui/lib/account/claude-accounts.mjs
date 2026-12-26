@@ -72,6 +72,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     savedSeq: 0,
     autoNote: '',
     mod: null,
+    modFresh: false,
     quotaState: normalizeQuotaState(null),
     rowSwitch: {},
     roster: loadRosterCache(),
@@ -86,13 +87,25 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     if (live) { saveRosterCache(next); s.rosterLive = true }
     s.roster = next
   }
+  const refreshMod = async () => {
+    if (!local || s.mod?.state === 'installing') return
+    s.modFresh = false
+    try { s.mod = (await api.modReport()) ?? null } catch { console.warn('[ASN]', '讀外掛狀態沒成功') }
+  }
+  const installMod = async () => {
+    if (!local || s.mod?.state === 'installing') return
+    s.modFresh = false
+    s.mod = { state: 'installing' }
+    try { s.mod = (await api.modInstall()) ?? null } catch { s.mod = { state: 'failed' }; console.warn('[ASN]', '裝 Claude 外掛沒成功') }
+    s.modFresh = s.mod?.state === 'installed'
+  }
   const refresh = async () => {
     if (!local) return
     try { s.list = await api.list() } catch (e) { say(errText(e), 'fail') }
     try { s.current = (await api.current()) ?? null; s.currentErr = '' } catch (e) { s.current = null; s.currentErr = errText(e) || CURRENT_UNREADABLE }
     try { s.grok = (await api.grokList()) ?? [] } catch { s.grok = [] }
     try { s.codex = (await api.codexCurrent()) ?? null; s.codexErr = '' } catch (e) { s.codex = null; s.codexErr = errText(e) }
-    try { s.mod = (await api.modReport()) ?? null } catch { console.warn('[ASN]', '讀外掛狀態沒成功') }
+    await refreshMod()
     await refreshLogin()
     await refreshQuota()
   }
@@ -267,7 +280,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
   }
   return {
     state: s,
-    refresh, refreshLogin, refreshQuota, refreshRoster, report, onAuto, loadReports, askReport, retryReports, remoteNodes, remoteSelect, remoteLoad, remoteSwitch, switchRow, grokSwitch, readIncoming, approve, decline, dismissDone, undo, loadTrust, setAllowSwitch,
+    refresh, refreshLogin, refreshMod, installMod, refreshQuota, refreshRoster, report, onAuto, loadReports, askReport, retryReports, remoteNodes, remoteSelect, remoteLoad, remoteSwitch, switchRow, grokSwitch, readIncoming, approve, decline, dismissDone, undo, loadTrust, setAllowSwitch,
     addCurrent: () => run(async () => { const a = await api.save(); s.savedSeq++; return `已加入 ${a.email}。` }),
     switchTo: async email => {
       if ((s.list ?? []).some(a => a.email === email && loginIncomplete(a))) { say(INCOMPLETE_REASON, 'fail'); return }
