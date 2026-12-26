@@ -266,7 +266,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         };
         let rows: Vec<(String, u64, PathBuf, bool)> = {
             let g = self.inner.lock().unwrap();
-            g.sessions.iter().filter(|s| s.window.mux && !s.kind.is_empty()).map(|s| (s.id.clone(), s.pane_id, s.window.sock.clone(), s.window.gui_pid == lp && s.window.started_ms == Some(lb))).collect()
+            g.sessions.iter().filter(|s| s.window.mux && super::open_wait::is_partner_window(&s.profile, &s.kind)).map(|s| (s.id.clone(), s.pane_id, s.window.sock.clone(), s.window.gui_pid == lp && s.window.started_ms == Some(lb))).collect()
         };
         let w = self.wez(dir);
         let mut lists: BTreeMap<PathBuf, Option<std::collections::BTreeSet<u64>>> = BTreeMap::new();

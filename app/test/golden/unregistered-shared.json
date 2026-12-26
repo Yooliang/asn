@@ -22,9 +22,6 @@
     "app/ui/lib/launch/model-id.mjs": [
       "isValidModelId"
     ],
-    "app/ui/lib/launch/model-switch.mjs": [
-      "createModelSwitcher"
-    ],
     "app/ui/lib/launch/pi-models.mjs": [
       "cleanPiModels"
     ],
