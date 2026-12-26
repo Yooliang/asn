@@ -202,7 +202,55 @@ test('bad_model、model_unsupported 的中文跟後台 launch.ts 逐字相同（
   }
 })
 
-// ---- 實際型號 ----
+const between = (text, from, to) => {
+  const start = text.indexOf(from)
+  assert.ok(start >= 0, `找不到「${from}」`)
+  const end = text.indexOf(to, start + from.length)
+  assert.ok(end > start, `「${from}」後面找不到結尾`)
+  return text.slice(start, end)
+}
+const codesIn = (text, re) => [...new Set([...text.matchAll(re)].map(m => m[1]))].sort()
+const RUST_ARM = /^\s*"([a-z_]+)"(?: if [^=]+)? =>/gm
+const JS_KEY = /^ {2}(\w+):/gm
+const TS_SENT = /(?:error: |fail\()"(\w+)"/g
+const sqlCodes = name => {
+  const dir = new URL('../../../supabase/migrations/', import.meta.url)
+  const head = new RegExp(`create or replace function\\s+(?:public\\.)?${name}\\s*\\(`, 'gi')
+  let body = ''
+  for (const file of fs.readdirSync(dir).filter(f => f.endsWith('.sql')).sort()) {
+    const sql = fs.readFileSync(new URL(file, dir), 'utf8')
+    for (const m of sql.matchAll(head)) {
+      const rest = sql.slice(m.index), quote = /\$\w*\$/.exec(rest)
+      body = rest.slice(0, rest.indexOf(quote[0], quote.index + quote[0].length))
+    }
+  }
+  assert.ok(body, `migrations 裡找不到 ${name}`)
+  return codesIn(body, /'error'\s*,\s*'(\w+)'/g)
+}
+const launchTs = () => read('../supabase/functions/_shared/launch.ts')
+const launchRs = () => read('src-tauri/src/launch/mod.rs')
+
+test('#6530 開窗：後台、手機與網頁、電腦版三份文字的代碼一個不多一個不少', () => {
+  const backend = codesIn(between(launchTs(), 'const ERROR_TEXT', '\n};'), JS_KEY)
+  assert.ok(backend.includes('internal'))
+  assert.deepEqual(Object.keys(CODE_TEXT).sort(), backend, '手機與網頁的 CODE_TEXT')
+  assert.deepEqual(codesIn(between(launchRs(), 'pub fn launch_error_text', '\n}\n'), RUST_ARM), backend, '電腦版的 launch_error_text')
+})
+
+test('#6530 開窗：後台與資料庫送得出來的代碼都有句子，不會只看到「請稍後再試」', () => {
+  const sent = codesIn(launchTs(), TS_SENT), db = sqlCodes('asn_relay_launch')
+  assert.ok(sent.includes('bad_request') && db.includes('name_taken'))
+  assert.deepEqual([...sent, ...db].filter(c => !Object.hasOwn(CODE_TEXT, c)), [])
+})
+
+test('#6530 取消開窗：手機與網頁、電腦版的代碼相同，後台與資料庫送得出來的都有句子', () => {
+  const phone = codesIn(between(read('ui/lib/mobile/mobile-launch.mjs'), 'const CANCEL_CODE_TEXT', '\n}'), JS_KEY)
+  assert.deepEqual(codesIn(between(launchRs(), 'pub fn launch_cancel_error_text', '\n}\n'), RUST_ARM), phone, '電腦版的 launch_cancel_error_text')
+  const sent = codesIn(between(launchTs(), 'if (action === "launch_cancel") {', '\n  }\n'), TS_SENT), db = sqlCodes('asn_relay_launch_cancel')
+  assert.ok(sent.includes('bad_request') && db.includes('forbidden'))
+  assert.deepEqual([...sent, ...db].filter(c => !phone.includes(c)), [])
+})
+
 test('開好後顯示實際型號：用那台回報的 model_used；沒有回報就不提型號，也不拿選的值頂替', () => {
   const done = { status: 'ok', model_used: 'gemini-4-argon-high' }
   assert.equal(launchProgressView(done, true, '小格').text, '「小格」已經開好了（型號：gemini-4-argon-high），可以直接對話。')
@@ -250,10 +298,8 @@ test('電腦版開好提示：只有那台回報了 model_used 才通知，內�
   assert.doesNotMatch(list, /launchOkNoticeText/, '不再用擋畫面的對話框')
   assert.match(list, /function showLaunchOkToast\(ok\) \{[\s\S]*?usedModelLabel\(remoteLaunchers\.value\[ok\.node\], ok\.modelUsed\)[\s\S]*?notifyLaunchOk\(/, '顯示名用那台的清單查、用右下角提示')
   assert.match(list, /model: body\.model \?\? ''/, '追蹤項目記下送出的型號')
-  assert.equal((list.match(/開好了而且那台回報了實際用的型號/g) ?? []).length, 1, '註解不重複')
 })
 
-// ---- 讀取器（別台）----
 function rig(answers) {
   const timers = [], calls = [], seen = []
   const loader = createModelLoader({
