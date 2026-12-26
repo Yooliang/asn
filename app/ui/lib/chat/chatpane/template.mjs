@@ -239,4 +239,4 @@ export const CHATPANE_TEMPLATE = `
   </teleport>
   <msg-menu v-if="msgMenu" :state="msgMenu" :items="menuItems" :targets="menuTargets" @pick="menuPick" @tag="menuTag" @close="closeMenu" @body="menuBody($event, onBodyClick)" @pointerdown.capture="menuTouched" @click.capture="menuRelease"></msg-menu>
 </div>
-<div class="pane" v-else><div class="empty-chat">找不到這位朋友。</div></div>`
+<div class="pane" v-else><div class="empty-chat">{{ gone }}</div></div>`
