@@ -1,0 +1,44 @@
+種類	名稱	套件	誰裝	最低版本	用在哪	說明
+帳號	一般使用者	-	機器必備	-	*	用 root 跑的話，搬移安裝位置的測試會紅
+免密碼	sudo	sudo	機器必備	-	*	工作要裝系統套件
+指令	git	git	機器必備	2.28	*	取程式碼；只取部分資料夾要這個版本以上，不夠新會變成整包下載
+指令	node	nodejs	機器必備	-	*	判斷要跑哪些檢查的工作不另外裝 Node，沒有的話每次都全部跑；其他工作各自裝 22
+指令	gh	gh	機器必備	-	*	查一張 PR 改了哪些檔；這個套件要用 GitHub 的套件庫或 Ubuntu 的 universe
+指令	jq	jq	機器必備	-	*	彙總各項檢查的結果
+指令	curl	curl	機器必備	-	*	下載 Rust 等工具、挑最快的套件鏡像
+指令	tar	tar	機器必備	-	*	解開下載的工具與快取
+指令	gzip	gzip	機器必備	-	*	解開下載的工具與快取
+指令	zstd	zstd	機器建議	-	*	快取的壓縮格式；沒有也能跑，但讀不到 GitHub 機器存的快取
+指令	bash sh	bash dash	機器必備	-	*	跑每一步
+指令	awk	mawk	機器必備	-	*	處理文字
+指令	grep	grep	機器必備	-	*	處理文字
+指令	sed	sed	機器必備	-	*	處理文字
+指令	find	findutils	機器必備	-	*	找檔案、清工作目錄
+指令	dpkg	dpkg	機器必備	-	*	裝系統套件
+指令	apt-get	apt	機器必備	-	*	裝系統套件
+指令	basename cat chmod chown cp cut date dirname env head id install ln ls mkdir mktemp mv paste readlink rm seq sha256sum sleep sort tail tee timeout touch tr uname wc	coreutils	機器必備	-	*	基本指令
+指令	ps	procps	機器必備	-	asn-node-tests.yml:node-test-run,asn-linux-build.yml:headless-test,asn-linux-build.yml:rust-test,asn-linux-build.yml:build	測試裡查程序
+指令	xvfb-run	xvfb xauth	機器必備	-	asn-node-tests.yml:node-test-run	Node 測試在虛擬螢幕上跑；這個工作自己不裝，沒有的話整套測試起不來
+指令	python3	python3	機器必備	-	asn-node-tests.yml:node-test-run,asn-node-tests.yml:plugin-tests,asn-backend-tests.yml:cloud-skill-doc	外掛與雲端技能的測試
+指令	xz	xz-utils	機器必備	-	asn-node-tests.yml:node-test-run	測試裡打包與解開小樣本
+指令	unzip	unzip	機器必備	-	asn-node-tests.yml:node-test-run,asn-backend-tests.yml:edge-functions-run	解開 deno；Node 測試沒有它會默默少跑幾條
+指令	cc	build-essential	機器必備	-	asn-linux-build.yml:bridge-check,asn-linux-build.yml:headless-test,asn-linux-build.yml:android-check,asn-linux-build.yml:android-kotlin,asn-linux-build.yml:rust-check,asn-linux-build.yml:rust-test,asn-linux-build.yml:build,asn-linux-desktop-check.yml:desktop-check	編譯與連結 Rust 程式
+指令	pkg-config	pkg-config	工作自己裝	-	asn-linux-build.yml:rust-check,asn-linux-build.yml:rust-test,asn-linux-build.yml:build,asn-linux-desktop-check.yml:desktop-check	找 GTK 等函式庫；ci/apt-build-packages.txt 會裝
+指令	file	file	機器必備	-	asn-linux-build.yml:build	打包 AppImage 的最後一步；沒有的話整個編完才失敗（#8073）
+指令	google-chrome|google-chrome-stable|chromium|chromium-browser|microsoft-edge|microsoft-edge-stable	google-chrome-stable	機器必備	-	asn-linux-build.yml:smoke-ui,asn-ui-shots.yml:ui-shots,asn-ui-shots.yml:web-preview,asn-ui-shots.yml:web-app,asn-ui-shots.yml:ui-shots-effects,asn-ui-shots.yml:ui-shots-mobile,asn-ui-shots.yml:ui-shots-repeat	開畫面、截圖；有其中一個就行，這個套件在 Google 的套件庫
+指令	fc-list	fontconfig	機器必備	-	asn-linux-build.yml:smoke-ui,asn-ui-shots.yml:ui-shots,asn-ui-shots.yml:web-preview,asn-ui-shots.yml:ui-shots-effects,asn-ui-shots.yml:ui-shots-mobile,asn-ui-shots.yml:ui-shots-repeat	確認有中文字型
+路徑	ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang	Android NDK	機器必備	-	asn-linux-build.yml:android-check,asn-linux-build.yml:android-kotlin	編手機版；要設好這個環境變數，GitHub 的機器放在 SDK 的 ndk 資料夾
+路徑	ANDROID_HOME/platforms/android-36	Android SDK	機器建議	-	asn-linux-build.yml:android-kotlin	編手機版的 Kotlin；沒有的話要先同意授權，每次重新下載
+套件清單	ci/apt-build-packages.txt	-	工作自己裝	-	asn-linux-build.yml:rust-check,asn-linux-build.yml:rust-test,asn-linux-build.yml:build,asn-linux-desktop-check.yml:desktop-check	GTK、WebKit、輸入法模組等，用 ci/apt-install.sh 裝
+指令	xvfb-run	xvfb	工作自己裝	-	asn-linux-build.yml:rust-test,asn-linux-build.yml:build,asn-linux-desktop-check.yml:desktop-check	虛擬螢幕；ci/apt-build-packages.txt 會裝
+指令	scrot	scrot	工作自己裝	-	asn-linux-build.yml:build	端到端測試截圖；ci/apt-build-packages.txt 會裝
+指令	dbus-run-session	dbus-daemon	工作自己裝	-	asn-linux-build.yml:rust-test,asn-linux-desktop-check.yml:desktop-check	系統金鑰庫的測試；ci/apt-build-packages.txt 會裝
+指令	gnome-keyring-daemon	gnome-keyring	工作自己裝	-	asn-linux-build.yml:rust-test	系統金鑰庫的測試；ci/apt-build-packages.txt 會裝
+指令	WebKitWebDriver	webkit2gtk-driver	工作自己裝	-	asn-linux-desktop-check.yml:desktop-check	操作真的桌面程式
+字型	中文	fonts-droid-fallback	工作自己裝	-	asn-linux-build.yml:smoke-ui	畫面檢查量版面
+字型	中文	fonts-noto-cjk	工作自己裝	-	asn-ui-shots.yml:ui-shots,asn-ui-shots.yml:web-preview,asn-ui-shots.yml:ui-shots-effects,asn-ui-shots.yml:ui-shots-mobile,asn-ui-shots.yml:ui-shots-repeat,asn-linux-desktop-check.yml:desktop-check	截圖；機器上已經有中文字型就不裝
+指令	node npm npx	Node 22	工作自己裝	22	asn-backend-tests.yml:cloud-skill-doc,asn-backend-tests.yml:owner-names-guard,asn-linux-build.yml:sql-tests,asn-linux-build.yml:smoke-ui,asn-linux-build.yml:smoke-ui-gate,asn-linux-build.yml:rust-check,asn-linux-build.yml:rust-test,asn-linux-build.yml:build,asn-linux-desktop-check.yml:desktop-check,asn-node-tests.yml:node-test-run,asn-node-tests.yml:plugin-tests,asn-node-tests.yml:console-tests,asn-pr-checklist.yml:pr-checklist,asn-ui-shots.yml:changes,asn-ui-shots.yml:web-app,asn-ui-shots.yml:ui-shots-effects-merge,asn-ui-shots.yml:ui-shots,asn-ui-shots.yml:web-preview,asn-ui-shots.yml:ui-shots-effects,asn-ui-shots.yml:ui-shots-mobile,asn-ui-shots.yml:ui-shots-repeat,console-deploy.yml:console-dryrun,site-deploy.yml:site-dryrun,webapp-deploy.yml:webapp-dryrun	actions/setup-node 裝
+指令	deno	deno 2.9.3	工作自己裝	2.9.3	asn-backend-tests.yml:edge-functions-run	denoland/setup-deno 裝
+指令	cargo rustc	Rust stable	工作自己裝	-	asn-linux-build.yml:bridge-check,asn-linux-build.yml:headless-test,asn-linux-build.yml:android-check,asn-linux-build.yml:android-kotlin,asn-linux-build.yml:rust-check,asn-linux-build.yml:rust-test,asn-linux-build.yml:build,asn-linux-desktop-check.yml:desktop-check	dtolnay/rust-toolchain 裝；機器上沒有 rustup 時會先下載
+指令	java	Temurin 17	工作自己裝	17	asn-linux-build.yml:android-kotlin	actions/setup-java 裝
+指令	tauri-driver	tauri-driver 2.2.0	工作自己裝	2.2.0	asn-linux-desktop-check.yml:desktop-check	cargo install 裝

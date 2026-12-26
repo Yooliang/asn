@@ -1,6 +1,5 @@
-//! 命令列外圍：子命令分派、指令路徑寫法
 use super::*;
-use crate::cli::{command_path, is_subcommand};
+use crate::cli::{cli_beside, command_path, is_subcommand};
 use std::path::Path;
 
 #[test]
@@ -34,6 +33,18 @@ fn 指令路徑_反斜線換斜線_有空白才加引號() {
     assert_eq!(command_path(Path::new(r"C:\Program Files\ASN\asn-cli.exe")), "\"C:/Program Files/ASN/asn-cli.exe\"");
     assert_eq!(command_path(Path::new(r"\\?\C:\a\b.exe")), "C:/a/b.exe");
     assert_eq!(command_path(Path::new("/usr/bin/asn-cli")), "/usr/bin/asn-cli");
+}
+
+#[test]
+fn 旁邊有_asn_cli_就用它_沒有時主程式用自己_無視窗版當作沒有() {
+    let d = tempfile::tempdir().unwrap();
+    let (asn, bridge) = (d.path().join("asn"), d.path().join("asn-bridge"));
+    assert_eq!(cli_beside(&asn), Some(asn.clone()));
+    assert_eq!(cli_beside(&bridge), None, "asn-bridge 不認得 forward-gate 這些子命令");
+    let cli = d.path().join(if cfg!(windows) { "asn-cli.exe" } else { "asn-cli" });
+    std::fs::write(&cli, "").unwrap();
+    assert_eq!(cli_beside(&asn), Some(cli.clone()));
+    assert_eq!(cli_beside(&bridge), Some(cli));
 }
 
 #[test]
@@ -428,4 +439,19 @@ fn whoami_顯示夥伴代號_判定行的格式不變() {
     let f2 = fx(&b.url(), Some(NAME));
     let (_, out, _) = go(&f2.env, &["send", "--whoami"], "");
     assert!(!out.contains("夥伴代號"), "{out}");
+}
+
+#[test]
+fn 呼叫者_主機資料夾換了位置_還是認得家目錄底下登記的_pi_視窗() {
+    use super::super::caller::find_caller;
+    let f = fx("http://127.0.0.1:1", None);
+    let pi_pid = 9500u32;
+    let table: ProcTable = [(SELF_PID, (pi_pid, "asn-cli".to_string())), (pi_pid, (1, "pi".to_string()))].into_iter().collect();
+    let mut env = f.env.clone();
+    env.procs = Arc::new(move || Ok(table.clone()));
+    std::fs::create_dir_all(&env.pi_windows).unwrap();
+    std::fs::write(env.pi_windows.join("s1.json"), json!({"v": 1, "engine": "pi", "sessionId": "s1", "name": "pi-alice", "pid": pi_pid, "cwd": "", "state": "idle", "at": 1}).to_string()).unwrap();
+    env.relay_home = f.rh().join("別的位置");
+    let c = find_caller(&env, "寄信").unwrap();
+    assert_eq!((c.name.as_str(), c.pid), ("pi-alice", pi_pid));
 }

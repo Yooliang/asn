@@ -1,0 +1,14 @@
+{
+  "safe": [
+    "whoami", "list", "account_flags", "avatar", "partner_avatar", "tts_voices",
+    "inbox", "inbox_peek", "resume", "ack", "sent_status", "chat_history", "read_sync",
+    "room_list", "room_pin_get", "room_card_use",
+    "group_confirm_list", "group_note_list", "group_card_empty_list", "group_card_find",
+    "partner_list", "partner_ops", "launchers", "report_get", "usage_list",
+    "acct_roster", "acct_switch_status", "term_req_list", "perm_req_list", "fp_show_status", "secret_pending",
+    "device_replace_candidates", "device_web_sessions", "web_sessions_list",
+    "cloud_node_list", "cloud_channel_list", "node_setup_status", "node_update_status", "node_device_key",
+    "attach_url", "attach_commit"
+  ],
+  "keyed": { "send": "client_id", "room_post": "client_id", "partner_claim": "claim_key", "room_read": "since" }
+}

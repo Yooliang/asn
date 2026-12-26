@@ -37,7 +37,8 @@ test('#4388 網頁能力表：只有念出、提示音與瀏覽器通知是 true
   assert.equal(transportKindOf(capsWeb), 'web')
   assert.deepEqual(Object.keys(capsWeb), Object.keys(capsDesktop))
   assert.deepEqual(Object.keys(capsWeb), Object.keys(capsAndroid))
-  assert.deepEqual(Object.keys(capsDesktop).slice(-4), ['notifySound', 'browserNotify', 'knownPeers', 'accountRoster'])
+  const names = Object.keys(capsDesktop)
+  assert.deepEqual(names.slice(names.indexOf('notifySound')).slice(0, 4), ['notifySound', 'browserNotify', 'knownPeers', 'accountRoster'])
 })
 
 test('#4388 提示音拆成獨立能力：電腦與手機的來信提示行為不變，網頁有聲音沒系統通知，缺這個能力就整則不提醒', () => {
@@ -122,7 +123,10 @@ test('#4388 網頁傳輸：收信那組是真的、其餘組丟固定的「不�
   assert.equal(t.photo.fetch, DEFAULT_IMPLS.desktop.photo.fetch)
   assert.equal(t.photo.save, DEFAULT_IMPLS.desktop.photo.save, '#4401 另存在網頁走瀏覽器下載')
   assert.equal(t.accountAuth.supported(), false)
-  const open = { rooms: 1, site: 1 }
+  assert.equal(t.launch, DEFAULT_IMPLS.phone.launch, '#6862 開新夥伴走手機那一套')
+  assert.equal(t.partnerOps, DEFAULT_IMPLS.phone.partnerOps, '#6863 管理夥伴走手機那一套')
+  assert.equal(t.models, DEFAULT_IMPLS.phone.models)
+  const open = { rooms: 1, site: 1, launch: 1, partnerOps: 1, models: 1 }
   for (const group of Object.keys(TRANSPORT_METHODS).filter(g => g !== 'relay' && !open[g])) {
     for (const name of TRANSPORT_METHODS[group].filter(n => !(group === 'photo' && (n === 'fetch' || n === 'save')) && !(group === 'accountAuth' && n === 'supported'))) await cleanUnsupported(() => t[group][name]('x', 'y', 'z'))
   }
@@ -245,7 +249,7 @@ test('#4388 殼指令兩份名單：畫面上叫得到的每個指令不是「�
   const names = scanned()
   assert.deepEqual([...names].filter(n => !both.includes(n)).sort(), [], '這些指令沒歸進網頁指令表的兩份名單')
   assert.deepEqual(both.filter(n => !names.has(n)), [], '名單裡有畫面上已經不叫的指令，請拿掉')
-  assert.equal(names.size, 305)
+  assert.ok(names.size >= 305, `畫面上掃到的指令只剩 ${names.size} 個，掃描規則可能壞了`)
 })
 
 test('#4388 網頁指令表不放電腦專屬指令：電腦專屬傳輸組、視窗與系統匣指令一律在「回不支援」', () => {

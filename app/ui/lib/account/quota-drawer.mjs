@@ -6,8 +6,9 @@ export function createQuotaDrawer({ bind = null, afterRecord = null } = {}) {
   return {
     st,
     open(key) {
-      if (choosing || (sheet && !sheet.open())) return
-      st.key = key
+      const show = () => { st.key = key }
+      if (sheet) sheet.openSoon(show, () => !choosing)
+      else if (!choosing) show()
     },
     close() { st.key = '' },
     choose(run) {

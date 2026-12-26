@@ -1,0 +1,11 @@
+{
+  "reason": "#6584 開新夥伴第 2 頁：廠牌從換行的小卡片改成一列一個，每列右邊標開法（終端畫面／無終端畫面），終端畫面的也有字；只有這個對話框第 2 頁變，寬窄兩版都登記。",
+  "scenarios": [
+    "list-launch-dlg2",
+    "list-launch-dlg2-modern",
+    "list-launch-dlg2-line",
+    "list-launch-dlg2-narrow",
+    "list-launch-dlg2-modern-narrow",
+    "list-launch-dlg2-line-narrow"
+  ]
+}
