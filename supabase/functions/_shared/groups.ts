@@ -105,6 +105,7 @@ const keyList = (v: unknown, max: number): string[] | null => {
 };
 
 export const NOT_ONE_LINE = /[\p{Cc}\p{Zl}\p{Zp}]/u;
+const newGroupId = (v: unknown) => typeof v === "string" && /^g[0-9a-f]{12}$/.test(v);
 const badGroupName = (name: string) => name.length === 0 || [...name].length > 60 || NOT_ONE_LINE.test(name);
 
 const SIGNED_TARGET: Record<string, string> = {
@@ -227,8 +228,8 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
     case "group_create": {
       const name = typeof b.name === "string" ? b.name.trim() : "";
       const ai = b.ai === undefined ? [] : keyList(b.ai, 20);
-      if (badGroupName(name) || ai === null) return groupFail("bad_request");
-      return await run("asn_relay_group_create", { ...base, p_name: name, p_ai: ai });
+      if (badGroupName(name) || ai === null || (b.id !== undefined && !newGroupId(b.id))) return groupFail("bad_request");
+      return await run("asn_relay_group_create", { ...base, p_name: name, p_ai: ai, ...(b.id === undefined ? {} : { p_id: b.id }) });
     }
     case "group_invite_create": {
       const kind = b.kind;

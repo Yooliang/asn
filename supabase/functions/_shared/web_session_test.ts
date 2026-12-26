@@ -85,7 +85,7 @@ Deno.test("沒帶動作、不認得的動作：一律拒絕（預設拒絕）", 
 });
 
 Deno.test("帳號動作（ACCOUNT_ACTIONS）：網頁憑證打進來一律先過放行清單，全部 403，不會被當成帳號動作處理", async () => {
-  const opened = ["account_settings", "account_device_prefs", "account_chat_pins", "account_name"];
+  const opened = ["account_settings", "account_device_prefs", "account_chat_pins", "account_projects", "account_name"];
   assertEquals([...ACCOUNT_ACTIONS].filter((a) => WEB_ALLOWED_ACTIONS.has(a)).sort(), [...opened].sort(), "帳號動作只放行這四個（#4384、#5711）");
   for (const a of [...ACCOUNT_ACTIONS].filter((x) => !opened.includes(x))) {
     assert(!WEB_ALLOWED_ACTIONS.has(a), a + " 不在放行清單");
@@ -579,7 +579,7 @@ Deno.test("守門：級別對照照母單 2.3、2.4 的幾個關鍵動作", () =
     node_create: "D", register: "D", push_register: "D", secret_reply: "D", perm_req_decide: "D", attach_sweep: "D", account_flags: "D", group_upgrade: "D", room_create: "D", fp_show_request: "D",
     device_code_approve: "D", group_confirm_decide: "B", group_ai_add: "B", group_allow_others: "B", acct_switch: "B", launch: "B", partner_op: "B", term_req_decide: "B",
     term_view_start: "B", term_view_report: "C", group_invite_create: "C",
-    send: "A", attach_url: "A", device_code_peek: "A", group_create: "A", account_chat_pins: "A", tts: "A",
+    send: "A", attach_url: "A", device_code_peek: "A", group_create: "A", account_chat_pins: "A", account_projects: "A", tts: "A",
     set_name: "待定", account_settings: "A", account_name: "A", whoami: "A",
     web_logout: "A", web_logout_node: "A", web_logout_all: "A", device_web_sessions: "D", device_web_logout: "D", device_web_logout_all: "D",
   };
@@ -668,6 +668,7 @@ Deno.test("沒設推播秘密（fcm 為 null）：安靜不推，不丟例外，
 Deno.test("index.ts：網頁閘道通過後交給 announceWebLogin（background 用 signal.background），推播參數不經用戶端", () => {
   const code = stripLineComments(indexSrc);
   assert(code.includes("await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, web);"));
+  assert(code.includes("if (w.notice) await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, { me: web.me, notice: w.notice });"), "重設 PIN 的通知走同一條路");
   const mod = stripLineComments(Deno.readTextFileSync(new URL("web_session.ts", import.meta.url)).replace(/\r\n/g, "\n"));
   assert(mod.includes('pushNoticeIfDue(deps.push, g.me.id, "owner_mail", n.mail_id)'), "類別 owner_mail、節點取自已驗過的登入記錄、信件編號取自資料庫回應");
   assertEquals(mod.includes("notifyPush("), false, "網頁登入通知推不推看資料庫取用結果");

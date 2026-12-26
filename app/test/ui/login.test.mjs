@@ -96,7 +96,7 @@ test('守門：前端用到的帳號指令，Rust 端都有註冊；前端檔案
   assert.ok(used.includes('auth_bind') && !used.includes('auth_skip_login'))
   assert.ok(!used.includes('auth_claim_this') && !used.includes('auth_setup_device'), '手動連到帳號的指令已拿掉')
   const lib = srcModule('lib.rs')
-  for (const c of used) assert.ok(lib.includes(`account::${c}`) || lib.includes(`web_idle::${c}`), `lib.rs 沒註冊 ${c}`)
+  for (const c of used) assert.ok(lib.includes(`account::${c}`) || lib.includes(`web_idle::${c}`) || lib.includes(`account::projects::${c}`), `lib.rs 沒註冊 ${c}`)
   for (const f of ['ui/pages/login/login.js', 'ui/pages/login/login.html', 'ui/lib/account/login.mjs', 'ui/lib/account/login-panel.mjs']) {
     assert.ok(!/access_token|refresh_token|x-relay-key|localStorage|auth_token|device_id/.test(read(f)), `${f} 不該碰權杖或金鑰`)
   }

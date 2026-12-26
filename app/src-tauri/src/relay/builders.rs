@@ -423,7 +423,10 @@ pub fn valid_invite_code(s: &str) -> bool {
     (16..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-/// 視窗成員鍵「節點~視窗名」：恰好一個 ~、不以 ~ 開頭或結尾、不含控制字元、最多 120 字
+fn new_group_id(s: &str) -> bool {
+    s.len() == 13 && s.starts_with('g') && s[1..].bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
 pub(super) fn valid_window_key(k: &str) -> bool {
     let n = k.chars().count();
     (3..=120).contains(&n) && k.matches('~').count() == 1 && !k.starts_with('~') && !k.ends_with('~') && !k.chars().any(|c| c.is_control())
@@ -492,6 +495,9 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
         "group_create" => {
             b["name"] = json!(o.get("name").and_then(group_name).ok_or("群組名稱要 1 到 60 字")?);
             b["ai"] = json!(window_keys(o.get("ai"), 0, 20)?);
+            if let Some(id) = o.get("id").and_then(Value::as_str).filter(|v| new_group_id(v)) {
+                b["id"] = json!(id);
+            }
         }
         "group_invite_create" => {
             match o.get("kind").and_then(Value::as_str) {

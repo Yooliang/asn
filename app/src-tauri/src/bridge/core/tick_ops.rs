@@ -9,7 +9,8 @@ impl Core {
         }
         self.refresh_roster(now).await;
         self.note_launched_id(&ev);
-        if let Some(body) = ev.first_message {
+        if let Some(body) = ev.first_message.clone() {
+            self.keep_first_line(&ev, &body);
             let m = Mail { id: ev.id, from_node: ev.requested_by, from_agent: None, to_agent: Some(ev.partner_id.unwrap_or(ev.name)), body, trust: "owner".into(), expects_reply: None, attachments: vec![], ..Default::default() };
             self.handle_mail(m).await;
         }
@@ -127,8 +128,8 @@ impl Core {
         self.outbox_bad_notice_tick(now).await;
         self.sys_alert_tick(now).await;
         self.outbox_tick(now).await;
+        self.room_outbox_tick(now).await;
         self.selftest_tick(now).await;
-        // 收信暫停的時間變了（開始扣住、或恢復）：馬上重報名單把值帶給後台（還沒報過第一次的交給啟動時的名單）
         if self.hold_sent.is_some_and(|h| h != self.inbox_hold_until() || self.hold_cap_due()) && now.saturating_sub(self.hold_try_at) >= self.cfg.watch_gap_ms {
             self.hold_try_at = now;
             self.refresh_roster(now).await;
