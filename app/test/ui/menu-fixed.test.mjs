@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { manageItems } from '../../ui/lib/partner/archive.mjs'
-import { MENU_KEYS } from '../../ui/lib/partner/partner-ops.mjs'
+import { MENU_KEYS, opNeverWorks } from '../../ui/lib/partner/partner-ops.mjs'
 import { ACP_ONLY_OPS, phoneOpApplies } from '../../ui/lib/mobile/mobile-ops.mjs'
 import { consoleBlock, canOfferConsole, managePanelItems, partnerMenuItems, wakeButtonView } from '../../ui/lib/chat/actionbar.mjs'
 import { canOfferModelSwitch, modelSwitchBlock } from '../../ui/lib/launch/model-switch.mjs'
@@ -65,7 +65,7 @@ test('終端入口與切換模型：原因與啟用條件共用同一個判斷�
 test('對話上方「管理」：右鍵的 partnerMenuItems 拿掉喚醒（在第 2 格；不含前後景切換、切換模型）；右鍵的喚醒只在離線時列、兩邊都沒有納入管理（#1557）；反灰說明 20 字內', () => {
   for (const [name, f] of Object.entries(KINDS)) {
     const items = managePanelItems(f, ctx, [], { selfNode: 'H' })
-    const fixed = FIXED.filter(k => k !== 'model' && k !== 'resume' && (!ACP_ONLY_OPS.includes(k) || phoneOpApplies(k, f))).map(k => `p:${k}`)
+    const fixed = FIXED.filter(k => k !== 'model' && k !== 'resume' && !opNeverWorks(k, f) && (!ACP_ONLY_OPS.includes(k) || phoneOpApplies(k, f))).map(k => `p:${k}`)
     assert.deepEqual(items.map(i => i.key), fixed, name)
     assert.deepEqual(items, partnerMenuItems(f, ctx).filter(i => i.key !== 'p:resume'), `${name}：管理＝右鍵拿掉喚醒`)
     assert.equal(partnerMenuItems(f, ctx).some(i => i.key === 'p:resume'), phoneOpApplies('resume', f), `${name}：右鍵的喚醒只在用得到時才列（離線、不是內建通道；#1557）`)

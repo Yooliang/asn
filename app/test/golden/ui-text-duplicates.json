@@ -36,10 +36,6 @@
       "lib/call/call-session.mjs",
       "lib/mobile/mobile-call.mjs"
     ],
-    "尚未登入，請先到「我」分頁登入。": [
-      "lib/account/acct-error.mjs",
-      "lib/account/switch-result.mjs"
-    ],
     "工作資料夾": [
       "lib/partner/partner-ops.mjs",
       "pages/askpass/askpass.html",
@@ -234,10 +230,6 @@
       "lib/photo/doc-preview.mjs",
       "lib/photo/photo-canvas.mjs"
     ],
-    "這個版本不提供自動檢查": [
-      "lib/mobile/mobile-settings.mjs",
-      "lib/settings/settings-cats.mjs"
-    ],
     "這個終端沒有工作資料夾紀錄，不能代送": [
       "lib/term/term-chat.mjs",
       "lib/term/term-panel.mjs"
@@ -289,5 +281,5 @@
     "[ASN]讀剪貼簿失敗": "log 前綴文字，不是使用者看得到的畫面文字",
     "[ASN]這台的指紋讀不到": "log 前綴文字，不是使用者看得到的畫面文字"
   },
-  "listHtmlCjkLines": 98
+  "listHtmlCjkLines": 97
 }

@@ -1,7 +1,5 @@
-// 群組裡的 @ 點名（#226）的純邏輯：輸入時的成員選單、選好後寫回輸入框、訊息裡 @名字 變成小標記。
-// 後台本來就會從內文解析「@名字」（supabase/functions/_shared/rooms.ts 的 parseMentions），所以這裡只負責輸入與顯示，不另送欄位。
-// 名字一律用成員的完整標示（真人＝帳號名、自己的 AI＝「夥伴名（設備名）」、別人帳號的 AI＝「夥伴名（主人名）」，後台的 display_label，舊後台退回 label），與後台解析用的名字同一份；不顯示任何成員鍵。
 import { KIND_BADGE, isAiMember, safeLabel } from '../rooms/groups.mjs'
+import { normalizeSearchQuery } from './search.mjs'
 import { esc } from './text.mjs'
 
 export const MENTION_MAX_QUERY = 20
@@ -15,29 +13,29 @@ export function mentionTargets(members) {
     if (!m) continue
     const kind = isAiMember(m) ? 'ai' : 'human'
     if (kind === 'human' && m.mine === true) continue
-    const label = safeLabel(m.display_label || m.label || m.name)
+    const label = memberMentionLabel(m)
     if (!label || /\s{2,}|[@\n]/.test(label) || seen.has(label)) continue
     seen.add(label); out.push({ label, kind })
   }
   return out.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'human' ? -1 : 1))
 }
 
-// 輸入框游標前面正在打的「@字」：@ 要在開頭或空白之後，後面到游標之間不能有空白；回 { start, query } 或 null
+const NOT_BEFORE = /[A-Za-z0-9._%+\-/@＠]/
 export function mentionQuery(text, caret) {
   const t = String(text ?? '')
   const c = Number.isInteger(caret) ? Math.min(Math.max(caret, 0), t.length) : t.length
-  const at = t.lastIndexOf('@', c - 1)
-  if (at < 0 || (at > 0 && !/\s/.test(t[at - 1]))) return null
+  const at = c > 0 ? Math.max(t.lastIndexOf('@', c - 1), t.lastIndexOf('＠', c - 1)) : -1
+  if (at < 0 || (at > 0 && NOT_BEFORE.test(t[at - 1]))) return null
   const q = t.slice(at + 1, c)
   if (/\s/.test(q) || [...q].length > MENTION_MAX_QUERY) return null
   return { start: at, query: q }
 }
 
-// 依打到一半的字篩選（不分大小寫、包含即可，打得越像排越前）
 export function mentionOptions(targets, query) {
-  const q = String(query ?? '').trim().toLowerCase()
-  const list = (Array.isArray(targets) ? targets : []).filter(t => !q || t.label.toLowerCase().includes(q))
-  list.sort((a, b) => Number(b.label.toLowerCase().startsWith(q)) - Number(a.label.toLowerCase().startsWith(q)))
+  const q = normalizeSearchQuery(query)
+  const starts = t => Number(normalizeSearchQuery(t.label).startsWith(q))
+  const list = (Array.isArray(targets) ? targets : []).filter(t => !q || normalizeSearchQuery(t.label).includes(q))
+  list.sort((a, b) => starts(b) - starts(a))
   return list.map(t => ({ ...t, badge: KIND_BADGE[t.kind] ?? '' }))
 }
 
@@ -68,4 +66,12 @@ export function markMentions(html, labels) {
     }
     return skip ? seg : seg.replace(re, (all, name) => `<span class="mention">@${name}</span>`)
   }).join('')
+}
+
+export const memberMentionLabel = m => safeLabel(m?.display_label || m?.label || m?.name)
+
+export function mentionedIn(text, labels) {
+  const t = String(text ?? '')
+  if (!t.includes('@')) return []
+  return (Array.isArray(labels) ? labels : []).filter(n => typeof n === 'string' && n && new RegExp(`@${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}${BOUNDARY}`, 'iu').test(t))
 }

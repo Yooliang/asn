@@ -66,6 +66,14 @@ test('#5893 官網 latest.json 版號還沒到就一直等，換成這一版就�
   assert.match(seen.logs.join('\n'), new RegExp(`還是 ${OLDER.replaceAll('.', '\\.')}`))
 })
 
+test('#6882 官網剛好只落後一版（只差一個修訂號、跨到下一個次版號）也要等', async () => {
+  for (const [online, version] of [['0.4.4', '0.4.5'], ['0.4.9', '0.4.10'], ['0.4.15', '0.5.0']]) {
+    const { deps, seen } = fakeSite([latestReply(online), latestReply(version)])
+    assert.equal(await waitMain(['--version', version], deps), 0, version)
+    assert.deepEqual(seen.sleeps, [POLL_INTERVAL_MS], `${online} → ${version} 要多等一次`)
+  }
+})
+
 test('#5893 每次都帶 ?t= 與不快取標頭，網址取自 SITE_BASE，不另寫一份', async () => {
   const { deps, seen, clock } = fakeSite([latestReply(OLDER), latestReply(VERSION)])
   const start = clock.t

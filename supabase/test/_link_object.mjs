@@ -10,7 +10,7 @@ const b64u = (v) => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).t
 
 export function sign(claims = {}, { secret = SECRET, alg = 'HS256' } = {}) {
   const iat = now()
-  const body = { asn_scope: 'link', asn_tenant: TENANT, asn_node: NODE, iat, exp: iat + 60, ...claims }
+  const body = { asn_scope: 'link', asn_tenant: TENANT, asn_node: NODE, jti: crypto.randomUUID(), iat, exp: iat + 60, ...claims }
   const head = b64u({ alg, typ: 'JWT' })
   const payload = b64u(body)
   const sig = crypto.createHmac('sha256', secret).update(head + '.' + payload).digest('base64url')
@@ -51,9 +51,19 @@ export function fakeState(sockets = []) {
     setWebSocketAutoResponse(pair) {
       this.autoResponse = pair
     },
+    saved: new Map(),
     storage: {
       async setAlarm(ms) {
         state.alarms.push(ms)
+      },
+      async get(key) {
+        return structuredClone(state.saved.get(key))
+      },
+      async put(key, value) {
+        state.saved.set(key, structuredClone(value))
+      },
+      async delete(key) {
+        return state.saved.delete(key)
       },
     },
   }
@@ -69,16 +79,14 @@ export async function deliver(state, link, ws, text) {
   return 'woken'
 }
 
-export async function accept(link, headers) {
-  const client = { side: 'client' }
-  const server = fakeSocket()
-  const RealPair = globalThis.WebSocketPair
-  const RealResponse = globalThis.Response
-  const RealAuto = globalThis.WebSocketRequestResponsePair
+export async function onPlatform(run) {
+  const pairs = []
+  const real = { WebSocketPair: globalThis.WebSocketPair, Response: globalThis.Response, WebSocketRequestResponsePair: globalThis.WebSocketRequestResponsePair }
   globalThis.WebSocketPair = class {
     constructor() {
-      this[0] = client
-      this[1] = server
+      this[0] = { side: 'client' }
+      this[1] = fakeSocket()
+      pairs.push({ client: this[0], server: this[1] })
     }
   }
   globalThis.WebSocketRequestResponsePair = class {
@@ -96,13 +104,18 @@ export async function accept(link, headers) {
     }
   }
   try {
-    const res = await link.fetch(new Request(ENTRY + '/link', { headers: { upgrade: 'websocket', ...headers } }))
-    return { res, client, server }
+    return await run(pairs)
   } finally {
-    globalThis.WebSocketPair = RealPair
-    globalThis.Response = RealResponse
-    globalThis.WebSocketRequestResponsePair = RealAuto
+    Object.assign(globalThis, real)
   }
 }
 
-export const inner = (extra = {}) => ({ 'x-asn-link-tenant': TENANT, 'x-asn-link-node': NODE, 'x-asn-link-exp': String(now() + 60), ...extra })
+export const opening = (headers) => new Request(ENTRY + '/link', { headers: { upgrade: 'websocket', ...headers } })
+
+export const accept = (link, headers) =>
+  onPlatform(async (pairs) => {
+    const res = await link.fetch(opening(headers))
+    return { res, client: pairs[0]?.client, server: pairs[0]?.server }
+  })
+
+export const inner = (extra = {}) => ({ 'x-asn-link-tenant': TENANT, 'x-asn-link-node': NODE, 'x-asn-link-iat': String(now()), 'x-asn-link-exp': String(now() + 60), 'x-asn-link-jti': crypto.randomUUID(), ...extra })

@@ -47,11 +47,11 @@ async function sendOne(deps: LinePushDeps, to: string, url: string): Promise<Lin
   return { result: "failed", error: `http_${res.status}` };
 }
 
-export async function linePushAfterPost(deps: LinePushDeps | null, room: string, seq: number): Promise<number> {
+export async function linePushAfterPost(deps: LinePushDeps | null, room: string, seq: number | null): Promise<number> {
   if (!deps) return 0;
   const log = deps.log ?? console.warn;
   const url = deps.roomUrl(room);
-  if (!url || !Number.isInteger(seq) || seq < 1) return 0;
+  if (!url || (seq !== null && (!Number.isInteger(seq) || seq < 1))) return 0;
   const { data, error } = await deps.rpc("asn_relay_line_push_claim", { p_room: room, p_seq: seq, p_day_max: LINE_PUSH_DAY_MAX });
   if (error || !Array.isArray(data?.targets)) {
     log("line_push claim", error ? (rpcMissing(error) ? "rpc_missing" : "rpc_error") : (data?.error ?? "bad_reply"), room);
