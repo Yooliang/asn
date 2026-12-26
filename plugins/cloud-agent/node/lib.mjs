@@ -23,6 +23,8 @@ export const migrateRelayUrl = url => {
   return u
 }
 
+const people = [...new Set((env('CLOUD_NAMES') || env('CLOUD_ROSTER_NAME') || 'Agent').split(',').map(s => s.trim()))]
+  .map(s => s.split('→').map(x => x.trim()).filter(Boolean)).filter(p => p.length)
 const HOME = env('CLOUD_HOME') || path.join(process.env.HOME || process.cwd(), 'asn-relay')
 const storedRelayUrl = env('RELAY_URL').replace(/\/+$/, '')
 export const cfg = {
@@ -31,7 +33,8 @@ export const cfg = {
   legacyRelayUrlMigrated: migrateRelayUrl(storedRelayUrl) !== storedRelayUrl,
   node: env('RELAY_ID'),
   anonKey: env('RELAY_ANON_KEY'),
-  names: (env('CLOUD_NAMES') || env('CLOUD_ROSTER_NAME') || 'Agent').split(',').map(s => s.trim()).filter(Boolean),
+  people,
+  names: people.map(p => p.at(-1)),
   engine: env('CLOUD_ENGINE') || env('CLOUD_VENDOR') || 'agent',
   pollMs: Number(env('RECV_POLL_MS') || 120_000),
   link: env('CLOUD_LINK') === '1',

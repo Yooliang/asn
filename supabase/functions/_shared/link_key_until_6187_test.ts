@@ -1,9 +1,10 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
+import { LINK_INTERNAL_SECRET_ENV, LINK_INTERNAL_URL_ENV } from "./link_internal.ts";
 import { handleLinkToken, LINK_KEY_GRACE_SECONDS, LINK_KEY_UNTIL_FN, LINK_SECRET_ENV, LINK_WEB_ENV, type LinkMe } from "./link_token.ts";
 
 const NOW = 1_800_000_000;
 const ME: LinkMe = { id: "wrk9b2", tenant_id: "t-1", key_hash: "a".repeat(64) };
-const ENV: Record<string, string> = { [LINK_SECRET_ENV]: "k".repeat(40), [LINK_WEB_ENV]: "1" };
+const ENV: Record<string, string> = { [LINK_SECRET_ENV]: "k".repeat(40), [LINK_WEB_ENV]: "1", [LINK_INTERNAL_SECRET_ENV]: "i".repeat(40), [LINK_INTERNAL_URL_ENV]: "https://relay.example.test/link/internal" };
 
 async function ask(found: () => Promise<{ data: unknown; error: unknown }>, me: LinkMe = ME, web = false, env = ENV) {
   const asked: unknown[] = [];

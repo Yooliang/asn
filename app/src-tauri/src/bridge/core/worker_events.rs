@@ -70,6 +70,7 @@ impl Core {
                             self.on_worker_auth_failed().await
                         }
                         WorkerEvent::DeliveryProblem { kind, recipient } => self.on_delivery_problem(kind, &recipient).await,
+                        WorkerEvent::DeliveryProblems { kind, recipients, more, count } => self.on_delivery_problems(kind, &recipients, more, count).await,
                         WorkerEvent::Misrouted { id, expected, actual } => self.on_misrouted(&id, &expected, &actual).await,
                         WorkerEvent::Quota { resets_at, kind } => {
                             if self.cfg.respond.is_some() {
