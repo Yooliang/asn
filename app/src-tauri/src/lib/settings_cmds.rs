@@ -297,6 +297,13 @@ pub(super) fn bridge_set_screen_watch(m: State<'_, bridge::Manager>, on: bool) -
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
+pub(super) fn bridge_set_status_nudge(m: State<'_, bridge::Manager>, on: bool) -> Result<bridge::Status, String> {
+    m.set_status_nudge(on)
+}
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
 pub(super) fn bridge_set_unaddressed_to(m: State<'_, bridge::Manager>, name: String) -> Result<bridge::Status, String> {
     m.set_unaddressed_to(&name)
 }

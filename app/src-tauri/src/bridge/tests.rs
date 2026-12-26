@@ -75,7 +75,7 @@ struct FState {
     send_fail_store: bool,
     send_dedupe: bool,
     seen_cids: Vec<String>,
-    send_attach_bad: bool,
+    send_attach_bad: bool, status_asks: Vec<Value>, status_nudge: bool,
     send_missing: bool,
     bridge_notice_on: bool,
     bridge_notices: Vec<Value>,
@@ -321,7 +321,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
             let notify = if s.wait_notice_notify.is_empty() { "sent".to_string() } else { s.wait_notice_notify.clone() };
             (200, json!({"ok": true, "notify": notify, "bell_topics": []}))
         }
-        "misroute_notice" => {
+        "status_nudge" => { s.status_asks.push(body); (200, json!({"nudge": s.status_nudge})) } "misroute_notice" => {
             s.misroute_notices.push(body);
             if s.misroute_status != 0 {
                 (s.misroute_status, json!({"error": "x"}))
@@ -2803,7 +2803,7 @@ async fn 夥伴_id_後台回_dropped_記一行_同一份不重複_沒丟就不�
 }
 
 mod ack_it; mod view_flags_2863;
-mod drain_it;
+mod drain_it; mod status_nudge_it;
 mod outbox_it;
 mod sys_alert_it;
 mod reply_fail_it; mod room_net_it; mod odd_names_it;
