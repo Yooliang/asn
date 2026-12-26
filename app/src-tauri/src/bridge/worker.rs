@@ -585,7 +585,6 @@ impl ProcWorker {
         crate::rt::spawn(supervise(spec, sh, line_tx, log, Arc::new(crate::agent_tools::resolve_binary)));
         (w, line_rx)
     }
-    /// 結束：不再重啟，關掉自己啟動的 worker（記下的 PID，連它的子孫）並刪 mailbox.pid
     pub fn stop(&self) {
         self.sh.stop.store(true, Ordering::SeqCst);
         self.sh.kill_now.notify_one();
