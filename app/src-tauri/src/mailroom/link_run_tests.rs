@@ -68,7 +68,7 @@ struct Script {
 }
 
 pub(crate) fn token(text: &str) -> (u16, Value) {
-    (200, json!({"token": text, "expires_in": 90}))
+    (200, json!({"token": text, "expires_in": 90, "push": true}))
 }
 
 fn tokens(n: usize) -> Vec<(u16, Value)> {

@@ -78,7 +78,7 @@ fn back(pull: bool) -> Value {
 
 #[tokio::test]
 async fn _8011_連線與門鈴都好才讓名單放慢_門鈴斷了立刻回快_收信照慢_接回來再放慢() {
-    let mut far = far(slow_on(), false, quick()).await;
+    let mut far = far(slow_on(), false, calm()).await;
     let bell = doorbell().await;
     let mut screen = Screen::of(&far, &bell.url);
     screen.until(&with_list()).await;
@@ -95,7 +95,7 @@ async fn _8011_連線與門鈴都好才讓名單放慢_門鈴斷了立刻回快_
 
 #[tokio::test]
 async fn _8011_連線自己送的接上不算門鈴接著() {
-    let far = far(slow_on(), false, quick()).await;
+    let far = far(slow_on(), false, calm()).await;
     let mut screen = Screen::of(&far, NO_BELL);
     assert_eq!(next(&mut screen.said).await, mail_only());
     screen.heard_joined().await;
@@ -106,7 +106,7 @@ async fn _8011_連線自己送的接上不算門鈴接著() {
 
 #[tokio::test]
 async fn _8011_手機進背景_名單也回原節奏但不補拉_回前景再放慢() {
-    let mut far = far(slow_on(), true, quick()).await;
+    let mut far = far(slow_on(), true, calm()).await;
     let bell = doorbell().await;
     let mut screen = Screen::of(&far, &bell.url);
     far.rig.relay.set_foreground(true);

@@ -13,11 +13,12 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 DEFAULT_RELAY_URL = "https://relay.myasn.app"
-ASN_VERSION = "0.4.14"
+ASN_VERSION = "0.4.16"
 USER_AGENT = "asn-client/1"
 LEGACY_RELAY_URL = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay"
 _migration_notice_printed = False
@@ -209,7 +210,11 @@ def api(action, method="GET", body=None, query="", config=None):
     request = build_request(action, config, method=method, body=body, query=query)
     try:
         with urllib.request.build_opener(NoRedirect()).open(request, timeout=20) as response:
-            return response.status, read_response(response, config)
+            status = response.status
+            try:
+                payload = read_response(response, config)
+            except ValueError:
+                payload = None
     except urllib.error.HTTPError as e:
         try:
             payload = json.loads(e.read().decode("utf-8"))
@@ -220,16 +225,40 @@ def api(action, method="GET", body=None, query="", config=None):
         why = str(getattr(exc, "reason", "") or exc)[:200]
         print(f"{action}: {type(exc).__name__} {why}", file=sys.stderr)
         raise Unreachable(action) from exc
+    if not isinstance(payload, dict) or not payload:
+        print(f"{action}: HTTP {status} not an ASN reply", file=sys.stderr)
+        raise Unreachable(action, "收到的不是 ASN 的回應，可能被防火牆或防護頁擋住")
+    return status, payload
+
+
+RESEND_SECS = (0.5, 1.5, 4)
 
 
 class Unreachable(RuntimeError):
-    def __init__(self, action):
-        text = "連不到 ASN，或連線中途斷了，請稍後再試"
+    def __init__(self, action, text="連不到 ASN，或連線中途斷了，請稍後再試"):
         if action == "send":
             text += "。這封信不確定有沒有寄出，先問對方有沒有收到再重寄"
         elif action == "room_post":
-            text += "。這則不確定有沒有貼出去，先用 room_read 看群組再重貼"
+            text += "。這則不確定有沒有貼出去，先問群組裡的人有沒有看到再重貼"
         super().__init__(text)
+
+
+def post_once(action, body, answer, config):
+    body = {**body, "client_id": str(uuid.uuid4())}
+    unsure = None
+    for wait in (*RESEND_SECS, None):
+        try:
+            status, out = api(action, method="POST", body=body, config=config)
+            if (status < 400 and out.get(answer)) or (400 <= status < 500 and unsure is None):
+                return status, out
+            unsure = Unreachable(action, f"ASN 沒有回覆成功（HTTP {status}）")
+            if 400 <= status < 500:
+                break
+        except Unreachable as exc:
+            unsure = exc
+        if wait is not None:
+            time.sleep(wait)
+    raise unsure
 
 
 def sanitize(value):
@@ -609,7 +638,7 @@ def main(argv=None):
                 ids, labels = upload_attachments(args.attach, config)
                 body["attachment_ids"] = ids
                 body["body"] = "\n".join(labels) + "\n" + body["body"]
-            status, out = api("send", method="POST", body=body, config=config)
+            status, out = post_once("send", body, "id", config)
             note = quota_note(out)
             if note and isinstance(out, dict):
                 out = {**out, "note": note}
@@ -655,8 +684,8 @@ def main(argv=None):
                 query += f"&since={urllib.parse.quote(args.since)}"
             status, out = api("room_read", query=query, config=config)
         elif args.cmd == "room_post":
-            status, out = api("room_post", method="POST", config=config,
-                              body={"room": args.room, "body": args.body, "as_agent": args.as_agent})
+            status, out = post_once("room_post", {"room": args.room, "body": args.body,
+                                                  "as_agent": args.as_agent}, "seq", config)
         elif args.cmd == "sent_status":
             status, out = api("sent_status", method="POST", body={"ids": args.ids[:50]}, config=config)
         elif args.cmd == "partner_claim":

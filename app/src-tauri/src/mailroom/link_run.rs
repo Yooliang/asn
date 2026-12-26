@@ -532,9 +532,13 @@ pub(crate) fn start(relay: Arc<Relay>, data_dir: &Path, tell: impl Fn(bool) + Se
 }
 
 pub(crate) fn start_with(relay: Arc<Relay>, data_dir: &Path, pace: Pace) -> Option<crate::rt::JoinHandle<()>> {
-    let kind = relay.link_kind();
-    let (ring_to, log_to) = (relay.clone(), relay.clone());
-    start_to(relay, data_dir, pace, Arc::new(move |r, _| ring_to.link.ring(r)), Arc::new(move |l| log_to.log_line(l)), kind)
+    let log_to = relay.clone();
+    start_logged(relay, data_dir, pace, Arc::new(move |l| log_to.log_line(l)))
+}
+
+pub(crate) fn start_logged(relay: Arc<Relay>, data_dir: &Path, pace: Pace, log: LogTo) -> Option<crate::rt::JoinHandle<()>> {
+    let (kind, ring_to) = (relay.link_kind(), relay.clone());
+    start_to(relay, data_dir, pace, Arc::new(move |r, _| ring_to.link.ring(r)), log, kind)
 }
 
 pub(crate) fn start_to(relay: Arc<Relay>, data_dir: &Path, pace: Pace, ring: RingTo, log: LogTo, kind: &'static str) -> Option<crate::rt::JoinHandle<()>> {
@@ -555,7 +559,13 @@ pub(crate) fn start_to(relay: Arc<Relay>, data_dir: &Path, pace: Pace, ring: Rin
     let sinks = Sinks { ring, health: Arc::new(health), log };
     let fetch = move || {
         let r = relay.clone();
-        async move { r.api_with("link_token", Some(json!({})), Duration::from_secs(15)).await }
+        async move {
+            let got = r.api_with("link_token", Some(json!({})), Duration::from_secs(15)).await;
+            if let Ok(body) = &got {
+                r.link.polls.note_push(body["push"] == true);
+            }
+            got
+        }
     };
     Some(crate::rt::spawn(async move {
         tokio::join!(refill(front.clone(), sinks.ring.clone()), run(url, fetch, pace, sinks, desk, front, kind));
