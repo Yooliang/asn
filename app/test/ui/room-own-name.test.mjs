@@ -38,5 +38,5 @@ test('在群組回覆自己說的話：送給大家看的引用寫我的名字�
 test('對話畫面每一處「我」的名字都走同一個算法', () => {
   const read = f => fs.readFileSync(new URL(`../../ui/lib/chat/${f}`, import.meta.url), 'utf8')
   for (const f of ['chatpane/pane-talk.mjs', 'chatpane/pane-photo.mjs', 'chatpane/pane-menu.mjs', 'chatpane/template.mjs', 'chatpane.mjs']) assert.doesNotMatch(read(f), /\bme\.nick\b/, f)
-  assert.equal((read('chatpane/template.mjs').match(/plain\(meName\)/g) ?? []).length, 2)
+  assert.equal((read('chatpane/template.mjs').match(/plain\(meName\)/g) ?? []).length, 3)
 })

@@ -31,7 +31,7 @@ export const CHATPANE_TEMPLATE = `
           <div v-else-if="m.k === 'sys'" class="sys" :class="{ nudge: m.nudge || m.event }">{{ sysLine(m, isLine) }}</div>
           <div v-else-if="m.k === 'unsent'" class="msg mine pend-msg unsent" :class="'al-' + lay('me').align">
             <div class="m-main">
-              <div class="who" v-if="!isLine">{{ plain(me.nick) }}</div>
+              <div class="who" v-if="!isLine">{{ plain(meName) }}</div>
               <div class="m-body" :class="'tone-' + lay('me').tone">{{ shownBody(m).text }}</div>
               <att-actions :items="m.first ? [] : UNSENT_ACTS" :off="m.busy" :note="m.busy ? UNSENT_TEXT.busy : m.why" :label="UNSENT_TEXT.label" @act="k => onUnsent(m, k)"></att-actions>
             </div>
