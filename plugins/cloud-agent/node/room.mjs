@@ -1,6 +1,11 @@
 import fs from 'node:fs'
 import { api, cfg, Fail, need, externalBlock } from './lib.mjs'
 
+const WHY = {
+  not_member: '：你不在這個群組，或這個名字不是群組成員。用 node room.mjs list 看你在哪些群組、用哪個名字',
+  unknown_agent: '：這個名字不在你的名單上。名字要先寫進 ASN_CLOUD_NAMES，等 recv 回報後才能用',
+}
+
 async function main(argv) {
   const [cmd, ...rest] = argv
   const a = {}
@@ -10,20 +15,28 @@ async function main(argv) {
     else throw new Fail(1, `不認得的參數 ${k}`)
   }
   need()
-  const as = a.as ? `&as_agent=${encodeURIComponent(a.as)}` : ''
+  const who = async () => {
+    if (a.as) return a.as
+    const mine = ((await api('room_list')).rooms ?? []).find(x => x.id === a.room)?.mine ?? []
+    const names = mine.map(m => m.member.split('~').slice(1).join('~'))
+    if (names.includes('')) return ''
+    return cfg.names.find(n => names.includes(n)) ?? names[0] ?? ''
+  }
   if (cmd === 'list') {
     const r = await api('room_list')
     for (const x of r.rooms ?? []) console.log(`${x.id}\t${x.name}\t未讀=${(x.mine ?? []).map(m => `${m.member}:${m.unread}`).join(',')}\t最後=${x.last_at ?? ''}`)
   } else if (cmd === 'read') {
     if (!a.room) throw new Fail(1, '缺少 --room')
-    const r = await api('room_read', { query: `&room=${encodeURIComponent(a.room)}${as}${a.tail ? '&limit=20' : ''}` })
+    const as = await who()
+    const r = await api('room_read', { query: `&room=${encodeURIComponent(a.room)}${as ? `&as_agent=${encodeURIComponent(as)}` : ''}${a.tail ? '&limit=20' : ''}` })
     for (const m of r.messages ?? []) console.log(`#${m.seq} for_me=${m.for_me}\n${externalBlock({ ...m, room: a.room, from_node: m.from, from_agent: m.from_name })}\n`)
   } else if (cmd === 'post') {
     if (!a.room) throw new Fail(1, '缺少 --room')
     const body = ((a.body === '-' ? fs.readFileSync(0, 'utf8') : a.body) ?? '').replace(/\s+$/, '')
     if (!body || body.length > 20000) throw new Fail(1, '內文空白或超過 20000 字')
-    const r = await api('room_post', { method: 'POST', body: { room: a.room, body, ...(a.as ? { as_agent: a.as } : {}) } })
+    const as = await who()
+    const r = await api('room_post', { method: 'POST', body: { room: a.room, body, ...(as ? { as_agent: as } : {}) } })
     console.log(`posted seq=${r.seq} mentions=${(r.mentions ?? []).join(',')}`)
   } else throw new Fail(1, '用法：node room.mjs list | read --room X [--as 名字] | post --room X --body "…" [--as 名字]')
 }
-main(process.argv.slice(2)).then(() => {}, e => { console.error(e instanceof Fail ? e.message : `錯誤：${e.message}`); process.exitCode = e instanceof Fail ? e.code : 4 })
+main(process.argv.slice(2)).then(() => {}, e => { console.error(e instanceof Fail ? e.message : `錯誤：${e.message}${WHY[e.code] ?? ''}`); process.exitCode = e instanceof Fail ? e.code : 4 })
