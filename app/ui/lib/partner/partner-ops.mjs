@@ -421,7 +421,8 @@ export function isNoRecord(detail) {
   const d = String(detail ?? '').replace(/\s+/g, ' ').trim()
   return d === NO_RECORD_TEXT || d === NO_RECORD_CODE
 }
-// 電腦端回報的原因：只留中文說明；'expired'（後台逾時）與看不懂的英文都換成固定句
+const REASON_PASSES = /稍後再試|請重新操作|暫時讀不到/
+const REASON_ENOUGH = /請|可選：|換個|不能|只能|無法|不支援|不合|沒有開|找不到這個|不存在了|已經在線上|的一樣/
 function reasonText(detail) {
   const d = String(detail ?? '').replace(/\s+/g, ' ').trim()
   if (!d) return '沒有說明原因'
@@ -475,13 +476,12 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
       return v
     }
     case 'failed':
-      if (isUnknownPartner(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${UNKNOWN_PARTNER_PLAIN}`, noRetry: true }   // 任何動作：認不得／已不在，再按也沒用
-      if (isNoPartnerTarget(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${reasonText(row.detail)}`, noRetry: true }   // 句尾自己說了怎麼做（含 #2727 剛開不久那句），不再接重試句
-      // 喚醒找不到對話紀錄：一樣只寫原因（#1907：狀態列不放按鈕，要開新夥伴請從名單的「新增」）
-      if (op === 'resume' && isNoRecord(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${NO_RECORD_TEXT}`, noRetry: true }   // 再按一次也沒用，狀態列不接「再按一次就會重試」
-      if (op === 'resume' && isSessionOwned(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${SESSION_OWNED_TEXT}`, noRetry: true }   // 對話屬於另一位：同樣再按也沒用
-      if (op === 'resume' && isDirectoryTooNew(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${DIRECTORY_TOO_NEW_TEXT}`, noRetry: true }   // 名單存檔是較新版本寫的：這次啟動不會好，要先更新
-      return { phase: 'failed', done: true, text: `沒有成功：${reasonText(row.detail)}` }
+      if (isUnknownPartner(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${UNKNOWN_PARTNER_PLAIN}`, noRetry: true }
+      if (isNoPartnerTarget(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${reasonText(row.detail)}`, noRetry: true }
+      if (op === 'resume' && isNoRecord(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${NO_RECORD_TEXT}`, noRetry: true }
+      if (op === 'resume' && isSessionOwned(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${SESSION_OWNED_TEXT}`, noRetry: true }
+      if (op === 'resume' && isDirectoryTooNew(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${DIRECTORY_TOO_NEW_TEXT}`, noRetry: true }
+      return { phase: 'failed', done: true, text: `沒有成功：${reasonText(row.detail)}`, ...(REASON_ENOUGH.test(row.detail ?? '') && !REASON_PASSES.test(row.detail) ? { noRetry: true } : {}) }
     case 'unconfirmed': {
       const v = { phase: 'unconfirmed', done: true, text: '已經送出，但還沒確認結果；稍後看看名單。' }
       if (op === 'handover') { const l = handoverLog(row.result); if (l.length) v.log = l }

@@ -6,6 +6,7 @@ import { makeGroupActApi } from '../core/tauri.mjs'
 import { STATUS_NOTE, STATUS_RANK } from '../partner/partner-status.mjs'
 import { friendId, isPartnerId } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
+import { byName } from '../core/value.mjs'
 
 export const SEED_DEFAULT = 40
 export const SEED_MAX = 50
@@ -60,6 +61,15 @@ export function parseInviteInput(text) {
   const m = INVITE_LINK_RE.exec(t)
   return m ? m[1] : ''
 }
+const LIFF_LINK = `${escapeRe(LIFF_INVITE_ORIGIN)}${LIFF_ID_RE.source.slice(1, -1)}${escapeRe(LIFF_INVITE_PATH)}`
+const PASTED_LINK_RE = new RegExp(`(?:^|[^A-Za-z0-9/=])(?:${INVITE_PREFIXES.map(escapeRe).join('|')}|${LIFF_LINK})(${INVITE_CODE_RE.source.slice(1, -1)})(?=$|[\\s/?#.,!)>\\]"']|[^\\x00-\\x7f])`, 'gi')
+export function pastedInvite(text) {
+  const one = parseInviteInput(text)
+  if (one) return one
+  const codes = new Set([...String(text ?? '').matchAll(PASTED_LINK_RE)].map(m => m[1]))
+  return codes.size === 1 ? [...codes][0] : ''
+}
+export const pastedLine = text => (/[\r\n]/.test(String(text ?? '')) ? trimInvite(text).replace(/\s*[\r\n]+\s*/g, ' ') : '')
 
 const ERR = {
   unauthorized: '請先登入，才能使用群組。',
@@ -71,7 +81,9 @@ const ERR = {
   bad_member: '這位夥伴不在你的名單裡，帶不進來。',
   bad_kind: '不認得的危險操作類別。',
   id_taken: '群組代號重複，請再試一次。',
-  room_limit: '你建立或參加的群組已達上限。',
+  room_limit: '你的群組到上限了（自己建立的 20 個，全部 50 個）。先退出用不到的群組，再試一次。',
+  inviter_room_limit: '邀請你的人建立的群組已經滿了，暫時加不進去。請對方退出用不到的群組，你再打開同一條邀請。',
+  invite_too_many: '一小時最多發 10 條邀請，過一陣子再發。',
   member_limit: '群組人數已達上限。',
   rate_limited: '操作太頻繁，稍後再試。',
   cards_over_max: '補完會超過卡片上限，請少補一點。',
@@ -127,10 +139,8 @@ export function aiChoices(friends) {
     if (!key) continue
     out.push({ key, label: String(f.nick || f.agent), device: String(f.device ?? ''), status: f.status || 'offline' })
   }
-  return out.sort((a, b) => (STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9) || a.label.localeCompare(b.label, 'zh-Hant'))
+  return out.sort((a, b) => (STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9) || byName(a.label, b.label))
 }
-// 挑夥伴的那一列名字後面要顯示的小字：所在設備名，離線的再加「離線」。建立群組的勾選清單與成員與設定的「帶進來」清單共用這一份；
-// 離線字取夥伴狀態表（STATUS_NOTE），不在這裡另寫字面值。c 是 aiChoices 的一列
 export function aiRowInfo(c) {
   const offline = c?.status === 'offline'
   return { device: String(c?.device ?? ''), offline, offlineText: offline ? STATUS_NOTE.offline : '' }
