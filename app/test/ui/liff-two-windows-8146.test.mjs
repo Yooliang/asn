@@ -84,7 +84,7 @@ function browser(srv, { line = LINE_A, locks = browserLocks(), channels = true }
     const log = (...a) => logs.push(a.join(' '))
     const session = createWebSession({ storage })
     const w = { session, reloads: 0, redirects: 0 }
-    const sdk = { init: async () => {}, isLoggedIn: () => true, isInClient: () => false, login: () => { w.redirects++ }, getIDToken: () => idTokenOf(b.line), getDecodedIDToken: () => ({ sub: b.line, exp: b.fresh ? Infinity : 0 }) }
+    const sdk = { init: async () => {}, isLoggedIn: () => true, isInClient: () => false, login: () => { w.redirects++ }, logout() {}, getIDToken: () => idTokenOf(b.line), getDecodedIDToken: () => ({ sub: b.line, exp: b.fresh ? Infinity : 0 }) }
     const setTimer = (fn, ms) => { if (ms === LIFF_ASK_MS) b.waits++; return setTimeout(fn, ms / 10) }
     const share = createLiffShare({ locks, makeChannel: channels ? makeChannel : null, setTimer, log, ...(turnMs ? { turnMs } : {}) })
     const now = () => (b.clock += 1)

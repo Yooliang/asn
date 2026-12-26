@@ -22,7 +22,7 @@ import { clampCompactN, clampCompactQuota } from '../../lib/settings/compact-han
 import { isNoticeFriend, withoutNoticeItems } from '../../lib/notice/notice.mjs'
 import { ARCHIVE_GROUP_KEY, activeFriends, archivedFriends, withArchivedGroup } from '../../lib/partner/archive.mjs'
 import { pinnedTargets, sortPinned } from '../../lib/chat/chat-pins.mjs'
-import { reactive, ref, computed, watch } from './boot.mjs'
+import { reactive, ref, computed, nextTick, watch } from './boot.mjs'
 import {
   applyBridgeStatus, applyGuard, autostart, bridge, chatPins, closeTo, devPrefs, frame, guard, info,
   savedMe, skin, uiScale
@@ -32,6 +32,8 @@ import {
   setLastSyncedAvatar, ui, win
 } from './core-roster.mjs'
 import { isNarrow } from '../../lib/roster/merge.mjs'
+import { placeSubmenu } from '../../lib/roster/menu-place.mjs'
+import { winSize } from '../../lib/core/win-size.mjs'
 import { withRoomsGroup } from '../../lib/roster/narrow-chat-tab.mjs'
 import { ROSTER_EMPTY_TEXT, keepOnlyView, narrowRosterPlan, noComputerYet, onlyEmptyText, onlyViewOptions, searchEmptyText } from '../../lib/roster/narrow-phone-frame.mjs'
 import { LAUNCH_DEVICES_TEXT } from '../../lib/partner/partner-launch-ui.mjs'
@@ -56,7 +58,14 @@ export function useTabsPrefs() {
     const top = computed(() => topOf(tab.value))
     let lastDevTab = isDevice.value ? tab.value : ''
     watch(tab, t => { if (topOf(t) === 'partners' && t) lastDevTab = t })
-    const moreWrap = ref(null)
+    const moreWrap = ref(null), morePop = ref(null), morePos = reactive({ x: 0, y: 0 })
+    const toggleMore = async e => {
+      moreOpen.value = !moreOpen.value
+      await nextTick()
+      const pop = morePop.value?.getBoundingClientRect(), anchor = moreWrap.value?.getBoundingClientRect()
+      if (pop && anchor) Object.assign(morePos, placeSubmenu(anchor, { w: pop.width, h: pop.height }, winSize()))
+      if (e?.detail === 0) morePop.value?.querySelector('button').focus()
+    }
     const rail = ref(null)
     let railWatch = null
     const measureRail = () => {
@@ -73,9 +82,14 @@ export function useTabsPrefs() {
       if (typeof ResizeObserver === 'function') { railWatch = new ResizeObserver(measureRail); railWatch.observe(el) }
     }, { flush: 'post' })
     watch(tab, () => { moreOpen.value = false })
-    document.addEventListener('mousedown', e => { if (moreOpen.value && !moreWrap.value?.contains(e.target)) moreOpen.value = false }, true)
-    window.addEventListener('keydown', e => { if (e.key === 'Escape' && moreOpen.value) moreOpen.value = false })
+    document.addEventListener('mousedown', e => { if (moreOpen.value && !moreWrap.value?.contains(e.target) && !morePop.value?.contains(e.target)) moreOpen.value = false }, true)
+    window.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || !moreOpen.value) return
+      if (morePop.value?.contains(document.activeElement)) moreWrap.value?.querySelector('button').focus()
+      moreOpen.value = false
+    })
     window.addEventListener('blur', () => { moreOpen.value = false })
+    window.addEventListener('resize', () => { moreOpen.value = false })
     function goTop(key) {
       firstLook.settle()
       if (key !== 'partners') { tab.value = key; return }
@@ -177,9 +191,12 @@ export function useTabsPrefs() {
       bridge.busy = true
       try { applyBridgeStatus(await fn()) } catch (e) { bridge.error = plainMessage(e); say(bridge.error) } finally { bridge.busy = false; bridge.confirm = false }
     }
+    const readBridge = async () => {
+      if (!caps.bridge || bridge.busy) return
+      try { const now = await bridgeApi.status(); if (!bridge.busy) applyBridgeStatus(now) } catch (e) { console.warn('[ASN] 設定頁重讀收發室狀態沒成功', e) }
+    }
     const setBridgeRemoteLaunch = on => runBridge(() => bridgeApi.setRemoteLaunch(on))
     const setBridgeAutoResume = on => runBridge(() => bridgeApi.setAutoResume(on))
-    // 壓縮 N 次自動交接（#1852）：開關與次數存在一起；次數夾在 2～10（跟 Rust 認的範圍一樣），不是數字就維持原本的
     const setBridgeCompact = (on, n, quotaPct) => runBridge(() => bridgeApi.setCompactHandoff(on, clampCompactN(n, bridge.compactN), clampCompactQuota(quotaPct, bridge.compactQuotaPct)))
     const setBridgeTermServer = on => runBridge(() => bridgeApi.setTermServer(on))
     const retryBridgeTermFetch = () => runBridge(() => bridgeApi.retryTermFetch())
@@ -190,5 +207,5 @@ export function useTabsPrefs() {
     const takeoverBridge = () => runBridge(() => bridgeApi.takeover())
     const panelGuide = computed(() => panelItem('guide', ui.panel.guide))
     const panelGuideNote = computed(() => guideFor(ui.panel.guide, shellKind)?.note ?? '')
-  return { tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, rail, goTop, chatQuery, chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, emptyText, openAd, avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setUiScale, setCloseTo, setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact, setBridgeTermServer, retryBridgeTermFetch, setBridgePermPhone, setBridgeMobileView, setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide, panelGuideNote }
+  return { tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, morePop, morePos, toggleMore, rail, goTop, chatQuery, chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, emptyText, openAd, avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setUiScale, setCloseTo, setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact, setBridgeTermServer, retryBridgeTermFetch, readBridge, setBridgePermPhone, setBridgeMobileView, setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide, panelGuideNote }
 }

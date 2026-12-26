@@ -14,7 +14,7 @@ import { createCardGate, createRoomHub } from '../../lib/rooms/room-hub.mjs'
 import { createRoomLeftWatch } from '../../lib/rooms/room-left.mjs'
 import { createRoomPollCounter } from '../../lib/rooms/room-poll-counter.mjs'
 import { createRoomBellGate } from '../../lib/rooms/bell-rooms.mjs'
-import { createPacedQuery, wakeOnForeground } from '../../lib/core/paced-query.mjs'
+import { createPacedQuery, soonerAfterFails, wakeOnForeground } from '../../lib/core/paced-query.mjs'
 import { createViewingRefill } from '../../lib/core/foreground-refill.mjs'
 import { startForegroundReread } from '../../lib/core/foreground-reread.mjs'
 import { pageNetwork, pageScreen, windowScreen } from '../../shells/page-screen.mjs'
@@ -150,6 +150,7 @@ export const narrowBack = createNarrowBack({
   showChat: () => { pane.showList = false },
   showChatOf: id => chatBack(id),
   releaseFourth: () => narrowFourth.release(),
+  under: () => narrowFourth.under(),
   setSheet: record => { narrowSheetNav.sheet = record }, phone: () => isPhone,
 })
 window.addEventListener('resize', () => narrowBack.relayout())
@@ -203,11 +204,13 @@ let railTabNow = () => ''   // 名單頁籤的 ref 在下面才建立，建立�
 export function setRailTabNow(f) { railTabNow = f }
 const coveredByList = () => narrowColumn() === 'list'
 const noticeOnScreen = () => railTabNow() === 'notice' || (ui.mode === 'merged' && ui.active === NOTICE_TAB && !coveredByList())
-const chatShownId = async id => (id === NOTICE_ID && noticeOnScreen() ? Boolean(await windowApi.mainVisible()) : chatShown(ui, id, { mainVisible: () => windowApi.mainVisible(), chatVisible: cid => windowApi.chatVisible(cid), listOnly: coveredByList }))
+const chatSeenBy = (mainSeen, chatSeen) => async id => (id === NOTICE_ID && noticeOnScreen() ? Boolean(await mainSeen()) : chatShown(ui, id, { mainVisible: mainSeen, chatVisible: chatSeen, listOnly: coveredByList }))
+const chatShownId = chatSeenBy(() => windowApi.mainVisible(), id => windowApi.chatVisible(id))
+const chatWatchedId = chatSeenBy(() => windowApi.mainWatched(), id => windowApi.chatWatched(id))
 const rosterScreen = windowScreen({ ...pageScreen, visible: () => true }, async () => (await windowApi.mainVisible()) !== false || sess.wins.length > 0 || sess.panelWins.length > 0)
 export const core = new AsnCore({
   transport, store: saveHealth.watchStore('chats', store('chats')), selfNode: info.node, windowName: info.window_name,
-  isChatVisible: chatShownId, isActive: () => rosterScreen.visible(), screen: rosterScreen, network: pageNetwork,
+  isChatVisible: chatShownId, isChatWatched: chatWatchedId, isActive: () => rosterScreen.visible(), screen: rosterScreen, network: pageNetwork,
   aliases: info.old_names,
   pollMs: info.poll_ms, rosterMs: info.roster_ms, backlogAfterMs: isPhone || isWeb ? PHONE_BACKLOG_AFTER_MS : 0,
   log: m => console.info('[ASN]', m), ...(isWeb ? { saveLimit: WEB_SAVE_LIMIT } : {}),
@@ -237,23 +240,19 @@ const roomLeft = createRoomLeftWatch({
 })
 export const groupApi = roomLeft.api(createGroupApi(invoke))
 const roomPollCounter = createRoomPollCounter()
-export const hub = createRoomHub({ counter: roomPollCounter, invoke, groupApi, selfNode: info.node, windowName: info.window_name, roomApi: roomsApi, photos: true, reactive, visible: rid => chatShownId(roomChatId(rid)), onRooms: r => { reloginWatch.noteRooms(r); roomLeft.note(r) }, onFail: e => reloginWatch.noteError(e) })
+export const hub = createRoomHub({ counter: roomPollCounter, invoke, groupApi, selfNode: info.node, windowName: info.window_name, roomApi: roomsApi, photos: true, reactive, visible: rid => chatShownId(roomChatId(rid)), watched: rid => chatWatchedId(roomChatId(rid)), onRooms: r => { reloginWatch.noteRooms(r); roomLeft.note(r) }, onFail: e => reloginWatch.noteError(e) })
 export const roomRows = computed(() => hub.rows())
 export const roomsNote = computed(() => roomsNoteText(hub.st))
 const keepRooms = createRowKeeper()
 export const roomFriends = computed(() => keepRooms(roomRows.value.map(r => ({ ...roomPseudoFriend(r), unread: r.unread }))))
 export const openedRooms = new Set()
-let uncoveredUnwatched = false
-const readUncovered = () => {
-  const id = ui.active
-  if (coveredByList() || !id) return
-  uncoveredUnwatched = !document.hasFocus()
-  if (uncoveredUnwatched) return
+export const readNow = id => {
   core.markRead(id === NOTICE_TAB ? NOTICE_ID : id)
-  if (openedRooms.has(id)) void hub.read(roomIdOf(id)).then(() => { pushLog(id); sync() })
+  if (openedRooms.has(id)) void hub.read(roomIdOf(id), { mark: true }).then(() => { pushLog(id); sync() })
 }
-watch(coveredByList, readUncovered)
-window.addEventListener('focus', () => { if (uncoveredUnwatched) readUncovered() })
+const readActive = () => { if (!coveredByList() && ui.active && document.hasFocus()) readNow(ui.active) }
+watch(coveredByList, readActive)
+window.addEventListener('focus', readActive)
 export const rosterUnread = ref(false)
 export const rosterMiss = ref('')
 export const rosterBusy = ref(false)
@@ -349,7 +348,8 @@ core.on('state', sync)
 core.on('log', pushLog)
 const cardGate = createCardGate({ counter: roomPollCounter })
 export const roomBells = createRoomBellGate({ refresh: () => refreshRooms('bell'), take: rooms => void takeRooms(rooms), counter: roomPollCounter })
-export const roomsPace = createPacedQuery({ run: () => refreshRooms('timer'), shown: async () => { await rosterScreen.refresh(); return rosterScreen.visible() }, shownMs: 60_000, hiddenMs: 5 * 60_000 })
+export const roomsPace = createPacedQuery({ run: () => refreshRooms('timer'), shown: async () => { await rosterScreen.refresh(); return rosterScreen.visible() }, shownMs: () => soonerAfterFails(roomFails, 60_000), hiddenMs: 5 * 60_000 })
+let roomFails = 0
 export async function refreshRooms(why = 'other') {
   roomsPace.mark()
   roomPollCounter.hit(`list:refreshRooms:${why}`)
@@ -364,6 +364,7 @@ export async function refreshRooms(why = 'other') {
     if (cardIds.has(id)) await hub.loadCards(rid, 'refreshRooms')
     pushLog(id)
   }
+  roomFails = hub.missed([...openedRooms].map(roomIdOf)) ? roomFails + 1 : 0
   sync()
 }
 async function takeRooms(rooms) {

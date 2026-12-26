@@ -1,5 +1,5 @@
 import fs from 'node:fs'
-import { appendDurable, cfg, ensureDir, env, lock, makeLog, readJsonl, safeText } from './lib.mjs'
+import { appendDurable, cfg, ensureDir, env, idArg, lock, makeLog, readJsonl, safeText } from './lib.mjs'
 
 ensureDir(cfg.home)
 if (!lock(cfg.watchPid, 'watch.mjs')) { console.error('另一個 watch 正在執行'); process.exit(3) }
@@ -19,7 +19,7 @@ async function tick() {
     const to = m.to_agent && cfg.names.includes(m.to_agent) ? m.to_agent : cfg.names[0]
     const risky = RISKY.test(String(m.body ?? ''))
     const reply = m.expects_reply === true ? '要回信' : m.expects_reply === false ? '只是告知' : '未說明'
-    console.log(`NEW_MAIL id=${m.id.slice(0, 8)} to=${safeText(to, 40)} from=${safeText(m.from_node, 40)}${m.from_agent ? '/' + safeText(m.from_agent, 40) : ''} trust=${m.trust ?? '?'} ${reply}${m.room ? ' 群組=' + safeText(m.room, 40) : ''}${risky ? ' needs-user-approval' : ''} → node inbox.mjs`)
+    console.log(`NEW_MAIL id=${m.room ? idArg(m.id) : m.id.slice(0, 8)} to=${safeText(to, 40)} from=${safeText(m.from_node, 40)}${m.from_agent ? '/' + safeText(m.from_agent, 40) : ''} trust=${m.trust ?? '?'} ${reply}${m.room ? ' 群組=' + safeText(m.room, 40) : ''}${risky ? ' needs-user-approval' : ''} → node inbox.mjs`)
     try { appendDurable(cfg.announced, JSON.stringify({ id: m.id })) } catch (e) { log(`announce write failed: ${e.message}`); continue }
     announced.add(m.id)
     batch.push({ id: m.id, to_agent: to, trust: m.trust ?? null, needs_user_approval: risky })
