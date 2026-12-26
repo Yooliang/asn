@@ -101,6 +101,11 @@ export function usePaneCompose({
       loadedMore = false
       void props.loadOlder(f.id, { trim: true })
     }
+    function holdOlder() {
+      if (follow.atLatest()) return false
+      loadedMore = true
+      return true
+    }
     async function checkTop() {
       const el = msgsEl.value, f = props.friend
       if (!el || !f || !props.loadOlder || keep || Date.now() < holdUntil) return
@@ -280,7 +285,7 @@ export function usePaneCompose({
     return {
       composeLocked, tvEl, onTermUsed, abEl, canReopen, reopenPartner, termCompose, composeHint, composeTitle, sendLabel,
       collapsed, classes, side, displayOnly, loginText, isNotice, warn, barArrow, foldLocked, foldTip, lay,
-      isLine, lineRow, lrows, rkeys, scrollDown, followTail: follow.followTail, showLatest: follow.showLatest, getKeep, setKeep, setHoldUntil, noteText, olderFailed, retryOlder, onScroll, onRemoteScreen,
+      isLine, lineRow, lrows, rkeys, scrollDown, followTail: follow.followTail, showLatest: follow.showLatest, getKeep, setKeep, setHoldUntil, holdOlder, noteText, olderFailed, retryOlder, onScroll, onRemoteScreen,
       keyRowShown, pendingTerm, keysUsable, pressKey, waitSnap, numberKeyList, urlRow, onUrlRow, copyNote, copyScreen, openLogin,
       restoreDraft, send, mention, menuEl, mentionMore, syncMore, bodyHtml, composeFocus, lcToolsOpen,
       lcTyping, openLcTools, onComposeFocus, onComposeBlur, onDraftInput, pickMention, onComposeKey, onEnter,
