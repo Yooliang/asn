@@ -30,6 +30,7 @@ pub struct AcpOpts {
     pub on_activity: Arc<dyn Fn() + Send + Sync>,
     pub on_exit: Arc<dyn Fn(String) + Send + Sync>,
     pub on_end: Option<Arc<dyn Fn() + Send + Sync>>,
+    pub on_plan: Arc<dyn Fn(String) -> BoxFut<'static, bool> + Send + Sync>,
 }
 
 pub struct AcpClient {
@@ -71,7 +72,7 @@ impl AcpClient {
         let usage: Arc<Mutex<SessionIdTable<ContextRead>>> = Arc::new(Mutex::new(HashMap::new()));
         let u2 = usage.clone();
         let ulog = o.log.clone();
-        let (perm, act) = (o.on_permission.clone(), o.on_activity.clone());
+        let (perm, plan, act) = (o.on_permission.clone(), o.on_plan.clone(), o.on_activity.clone());
         let rpc = Rpc::spawn(SpawnOpts {
             command: o.command,
             args: o.args,
@@ -114,6 +115,14 @@ impl AcpClient {
                             Some(oid) => json!({ "outcome": "selected", "optionId": oid }),
                             None => json!({ "outcome": "cancelled" }),
                         };
+                        rpc.respond(id, json!({ "outcome": outcome }));
+                    });
+                    return;
+                }
+                if method.trim_start_matches('_') == PLAN_READY {
+                    let fut = plan(m.pointer("/params/planContent").and_then(Value::as_str).unwrap_or("").trim().to_string());
+                    crate::rt::spawn(async move {
+                        let outcome = if fut.await { "approved" } else { "abandoned" };
                         rpc.respond(id, json!({ "outcome": outcome }));
                     });
                     return;
@@ -195,6 +204,8 @@ impl AcpClient {
         self.rpc.stop();
     }
 }
+
+const PLAN_READY: &str = "x.ai/exit_plan_mode";
 
 #[cfg(test)]
 mod usage_tests;

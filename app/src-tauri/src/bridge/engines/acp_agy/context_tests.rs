@@ -7,6 +7,9 @@ use crate::bridge::engines::PidBook;
 struct AllowAll;
 
 impl Guard for AllowAll {
+    fn ask_plan(&self, _: String) -> BoxFut<'static, bool> {
+        Box::pin(async { true })
+    }
     fn ask_permission(&self, _info: Req) -> BoxFut<'static, bool> {
         Box::pin(async { true })
     }
