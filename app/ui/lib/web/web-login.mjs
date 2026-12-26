@@ -114,10 +114,11 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
   }
   const pinCall = async (action, value, extra = {}) => {
     const token = await freshToken()
-    if (!token) { expire(SIGNED_OUT_NOTICE); page.reload(); return null }
+    const out = why => { remember('', FORGOT_KEY); dropPin(why); return null }
+    if (!token) return out(SIGNED_OUT_NOTICE)
     try { await backend.call(action, { body: { pin: value, ...extra }, token }) } catch (e) {
-      if (e?.code === SIGNED_OUT_CODE) { expire(SIGNED_OUT_NOTICE); page.reload(); return null }
-      if (e?.backendCode === WEB_FULL_CODE) { dropPin(WEB_FULL_NOTICE); return null }
+      if (e?.code === SIGNED_OUT_CODE) return out(SIGNED_OUT_NOTICE)
+      if (e?.backendCode === WEB_FULL_CODE) return out(WEB_FULL_NOTICE)
       const known = pinAnswer(e)
       if (known?.kind) remember('', FORGOT_KEY)
       if (known) return known

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { WEB_USED_KEY, createIdleWatch } from '../../ui/lib/web/web-idle-watch.mjs'
-import { LOCK_NOTICE, LOCK_WAIT_MS, WEB_FULL_NOTICE, createWebLogin } from '../../ui/lib/web/web-login.mjs'
+import { LOCK_NOTICE, LOCK_WAIT_MS, SIGNED_OUT_NOTICE, WEB_FULL_NOTICE, createWebLogin } from '../../ui/lib/web/web-login.mjs'
 import { createCredentialStore, CREDENTIAL_KEY } from '../../ui/lib/account/browser-credential.mjs'
 import { createWebSession } from '../../ui/lib/web/web-session.mjs'
 import { createBackend } from '../../ui/lib/web/web-backend.mjs'
@@ -145,6 +145,10 @@ test('#7891 停在 PIN 時按登出：告訴後台、憑證清掉、回登入頁
   const real = s2.fetch; s2.fetch = null
   const g3 = tab({ ...s2, fetch: async (u, i) => (u.includes('web_pin_open') ? json({ error: 'unauthorized' }, 401) : real(u, i)) }, { storage: x.storage, clock: x.clock, signedIn: false }); await g3.boot()
   await g3.login.openPin('482913'); assert.equal(x.storage.getItem(CREDENTIAL_KEY), null); assert.equal(g3.reloads, 1); assert.ok(g2)
+  assert.deepEqual((await g3.again({ sess: g3.sess })).login.status(), { signed_in: false, email: '', reason: SIGNED_OUT_NOTICE, failure: '' }, '說是被登出，不說很久沒有人使用')
+  const y = tab(server({ pin: '482913' })); await y.boot(); await y.pass(4 * HOUR); const g4 = await y.again()
+  y.storage.removeItem(CREDENTIAL_KEY); await g4.login.openPin('482913')
+  assert.equal(g4.reloads, 1); assert.equal((await g4.again({ sess: g4.sess })).login.status().reason, SIGNED_OUT_NOTICE)
 })
 
 test('#7891 小工具：只收數字、全形也收；回答換成看得懂的話', () => {
@@ -206,6 +210,9 @@ test('#7891 忘記 PIN：登入後隔太久，後台不收就退回輸入；改�
   assert.equal((await w.again({ sess: w.sess })).login.status().pin.kind, 'enter')
   await (await w.again({ sess: w.sess })).login.forgotPin(); const two = (await signBack(w, srv)).back; assert.equal(two.login.status().pin.kind, 'forgot')
   await two.host.invoke('auth_logout'); assert.equal((await signBack(w, srv)).back.login.status().pin.kind, 'enter')
+  await (await w.again({ sess: w.sess })).login.forgotPin(); const three = (await signBack(w, srv)).back; assert.equal(three.login.status().pin.kind, 'forgot')
+  srv.full = true; await three.login.setPin('739156'); srv.full = false
+  assert.equal((await signBack(w, srv)).back.login.status().pin.kind, 'enter', '設到一半被登出，也不再算忘記')
 })
 
 test('#7891 打到一半的字：鎖住、輸入 PIN、忘記 PIN 都留著；停在 PIN 時按登出就清掉', async () => {
