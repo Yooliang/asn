@@ -3,6 +3,7 @@ import { emo } from '../lib/chat/text.mjs'
 import { UsageIcon } from '../lib/usage/usage-bar.mjs'
 import { AsnButton, AsnNote } from '../lib/core/ui-kit.mjs'
 import { AsnDialog } from '../lib/core/dialog.mjs'
+import { focusMenu, leaveMenu, menuKeydown, openedByKey } from '../lib/core/menu-keys.mjs'
 
 export const AsnPhoneTabs = {
   name: 'AsnPhoneTabs',
@@ -53,10 +54,24 @@ export const AsnPhonePlus = {
     badge: { type: Number, default: 0 },
   },
   emits: ['toggle', 'close', 'pick'],
-  template: `<div class="m-plus-wrap" @keydown.esc="open && $emit('close')">
-    <button class="m-icon-btn" type="button" :aria-label="badge ? '新增，' + badge + ' 個終端等你回答' : '新增'" :title="badge ? '新增（' + badge + ' 個終端等你回答）' : null" aria-haspopup="menu" :aria-expanded="open" @click="$emit('toggle')"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M12 4.5v15M4.5 12h15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg><span class="term-badge" v-if="badge" aria-hidden="true">{{ badge }}</span></button>
+  setup(props, { emit }) {
+    const { nextTick, ref, watch } = globalThis.Vue
+    const btn = ref(null), menu = ref(null)
+    let byKey = false
+    const toggle = e => { byKey = openedByKey(e); emit('toggle') }
+    const onKey = e => { if (props.open) menuKeydown(e, { menu: menu.value, opener: btn.value, shut: () => emit('close') }) }
+    watch(() => props.open, async on => {
+      if (!on) { leaveMenu(menu.value, btn.value); return }
+      if (!byKey) return
+      await nextTick()
+      focusMenu(menu.value)
+    })
+    return { btn, menu, toggle, onKey }
+  },
+  template: `<div class="m-plus-wrap" @keydown="onKey">
+    <button class="m-icon-btn" type="button" ref="btn" :aria-label="badge ? '新增，' + badge + ' 個終端等你回答' : '新增'" :title="badge ? '新增（' + badge + ' 個終端等你回答）' : null" aria-haspopup="menu" :aria-expanded="open" @click="toggle"><svg class="m-ic" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M12 4.5v15M4.5 12h15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg><span class="term-badge" v-if="badge" aria-hidden="true">{{ badge }}</span></button>
     <div class="m-plus-back" v-if="open" @click="$emit('close')"></div>
-    <div class="m-plus-menu" v-if="open" role="menu">
+    <div class="m-plus-menu" v-if="open" ref="menu" role="menu">
       <button type="button" role="menuitem" @click="$emit('pick', 'create')">建立群組</button>
       <button type="button" role="menuitem" @click="$emit('pick', 'join')">加入群組／貼邀請碼</button>
       <button type="button" role="menuitem" @click="$emit('pick', 'launch')">開新夥伴</button>
