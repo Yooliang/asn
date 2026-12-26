@@ -69,7 +69,7 @@ test('#7181 名單右鍵：雲端代理與 Codex 不列「切換模型」；別�
   }
   await menu.openBuddyMenu(F('remote', { node: 'other' }), { clientX: 1, clientY: 1 })
   await settle()
-  assert.deepEqual([menu.buddySlots.value.model.ok, menu.buddySlots.value.model.reason], [false, '視窗在另一台電腦上'])
+  assert.equal(menu.buddySlots.value.model.ok, false)
   await menu.openBuddyMenu(F('gemini', { engine: 'gemini' }), { clientX: 1, clientY: 1 })
   await settle()
   assert.equal(menu.buddyModelOp.value, true)
@@ -79,4 +79,16 @@ test('#7181 名單右鍵：雲端代理與 Codex 不列「切換模型」；別�
   const html = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8')
   const rows = html.slice(html.indexOf('<template v-for="it in buddyMenuView.rows"'))
   assert.match(rows, /<li v-if="it\.key === 'model' && !buddyModelOp"[^>]*>\s*<button [^>]*:ref="setBuddyModelBtn"/, '「切換模型」那一列跟著選單清單裡的 model 顯示')
+})
+
+test('#8048 名單右鍵：別台的 Claude 夥伴走夥伴管理那條，不查這台；這台自己的照舊', async () => {
+  const far = { ...row('p-甲'), node: 'W1' }
+  await menu.openBuddyMenu(far, { clientX: 1, clientY: 1 }); await settle()
+  assert.equal(menu.buddyModelOp.value, true)
+  assert.equal(menu.buddyModel.show, false)
+  assert.equal(menu.buddySlots.value.model.ok, false)
+  assert.notEqual(menu.buddySlots.value.model.reason, '視窗在另一台電腦上')
+  await menu.openBuddyMenu(row('p-甲'), { clientX: 1, clientY: 1 }); await settle()
+  assert.equal(menu.buddyModelOp.value, false)
+  menu.closeBuddyMenu()
 })

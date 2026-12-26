@@ -39,6 +39,28 @@ test('硬碟滿了：再存一次還是不行才說，空間清出來自己存�
   assert.equal(s.timers.length, 0)
 })
 
+test('#8264 剛存好又滿了：照第一次的間隔再試一次就說，不等上一輪的 30 秒', async () => {
+  const s = setup()
+  s.disk.error = full()
+  await assert.rejects(s.me.patch({}))
+  await s.tick()
+  assert.equal(s.health.st.show, true)
+  const old = s.timers.shift()
+  assert.equal(old.ms, SAVE_AGAIN_MS)
+  s.disk.error = null
+  await s.me.patch({})
+  assert.equal(s.health.st.show, false)
+  s.disk.error = full()
+  await assert.rejects(s.me.patch({}))
+  assert.deepEqual(s.timers.map(t => t.ms), [SAVE_AGAIN_FIRST_MS])
+  const before = s.tries.length
+  old.fn()
+  await s.settle()
+  assert.deepEqual([s.tries.length, s.health.st.show, s.timers.length], [before, false, 1])
+  await s.tick()
+  assert.equal(s.health.st.show, true)
+})
+
 test('只卡一下就好的不說', async () => {
   const s = setup()
   s.disk.error = full()
@@ -110,4 +132,24 @@ test('設定和對話兩份存檔都接上，存不成不會變成沒人接的�
   assert.match(read('chat-open.mjs'), /patchWithFallback\(meStore, f, [^\n]*\)\)\.catch\(/)
   assert.match(read('chat-open.mjs'), /saveHealth\.saveAgain\('me', \(\) => saveMe\(\)\)/)
   assert.match(read('list.js'), /bindBanner\(watch, 'store_failed'[^\n]*onAction: saveHealth\.saveNow/)
+})
+
+test('存成後馬上又存不進去：照樣 5 秒後再存，不等上一次留下的那一輪', async () => {
+  const s = setup()
+  s.disk.error = full()
+  await assert.rejects(s.me.patch({}))
+  await s.tick()
+  s.disk.error = null
+  s.health.saveNow()
+  await s.settle()
+  assert.equal(s.health.st.show, false)
+  s.disk.error = full()
+  s.tries.length = 0
+  await assert.rejects(s.me.patch({}))
+  assert.deepEqual(s.timers.map(t => t.ms), [SAVE_AGAIN_MS, SAVE_NOW_BUSY_MS, SAVE_AGAIN_FIRST_MS])
+  await s.tick()
+  assert.deepEqual([s.tries.length, s.health.st.show], [0, false])
+  await s.tick()
+  assert.equal(await s.tick(), SAVE_AGAIN_FIRST_MS)
+  assert.deepEqual([s.tries.length, s.health.st.show], [1, true])
 })

@@ -59,7 +59,7 @@ test('主畫面真的接上這幾個', () => {
   const html = read('pages/list/list.html')
   assert.match(html, /<asn-avatar [^>]*:say="lampSay\(c\.status\)"/)
   assert.match(html, /<asn-avatar [^>]*:say="lampSay\(x\.friend\.status\)"/)
-  assert.match(html, /class="ctab"[^\n]*:aria-label="tabSay\(plain\(t\.nick\), t\)"/)
+  assert.match(html, /class="ctab"[^\n]*:aria-label="tabSay\(plain\(nickWithDevice\(t\)\), t\)"/)
   assert.match(html, /class="hero-dots"><button [^>]*:aria-current="i === adI \? 'true' : null"/)
 })
 

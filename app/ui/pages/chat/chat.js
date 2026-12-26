@@ -8,6 +8,10 @@ import { currentAvatarStyle, loadAvatarStyle, syncAvatarStyle } from '../../lib/
 import { normalizeLook } from '../../lib/roster/merge.mjs'
 import { effectiveLook, initSkin, normalizeSkin } from '../../lib/settings/skin.mjs'
 import { plain } from '../../lib/chat/text.mjs'
+import { draftKeyOf, draftsOf } from '../../lib/chat/draft-store.mjs'
+import { followWindowDraft } from '../../lib/chat/window-drafts.mjs'
+import { goneText } from '../../lib/chat/gone-text.mjs'
+import { nickWithDevice } from '../../lib/roster/twin-device.mjs'
 import { memberFriendId } from '../../lib/rooms/groups.mjs'
 import { createMic } from '../../lib/voice/mic.mjs'
 import { browserAudio } from '../../lib/voice/tts-player.mjs'
@@ -43,8 +47,8 @@ const app = createApp({
   setup() {
     const snap = ref(null), log = ref([])
     const f = computed(() => snap.value?.friends.find(x => x.id === id) ?? null)
-    const roster = computed(() => snap.value?.friends ?? [])   // 名單上的夥伴：通話辨識偏向這些名字
-    // 暫時列的視窗（#3113）：那一列消失了就請名單視窗開那位夥伴的對話，這扇收掉
+    const gone = computed(() => goneText(id, snap.value !== null, snap.value?.signedIn))
+    const roster = computed(() => snap.value?.friends ?? [])
     if (id.startsWith('pending:')) watch(f, (now, was) => {
       if (now || !was) return
       const to = pendingHandover([was], [], roster.value)[0].to
@@ -66,6 +70,7 @@ const app = createApp({
     eventHub.subscribe('asn:avatar-style', syncAvatarStyle)
     eventHub.subscribe('asn:state', s => { snap.value = s })
     eventHub.subscribe('asn:log', p => { if (p.id === id) log.value = p.log })
+    followWindowDraft({ hub: eventHub, emit, drafts: draftsOf(app), key: () => draftKeyOf(f.value), watch })
     const cards = ref([])
     const roomUnread = ref('')
     eventHub.subscribe('asn:room', p => { if (p.id === id) { cards.value = p.cards ?? []; roomUnread.value = typeof p.unreadable === 'string' ? p.unreadable : '' } })
@@ -131,13 +136,14 @@ const app = createApp({
       fileDrop: fileDrop.state,
       ...roomCardBridge({ hub: eventHub, id, emit, ref }),
       paneScreen,
+      gone,
       pageNetwork,
       paneEl,
       openMember,
-      cards, roomUnread, roomRetry: () => emit('asn:cmd', { op: 'room-retry', id }),
+      cards, roomUnread, roomRetry: () => emit('asn:cmd', { op: 'room-retry', id }), actUnsent: (n, key) => emit('asn:cmd', { op: 'unsent', id, n, key }),
       groupMenu: op => emit('asn:cmd', { op: 'group-menu', id, what: op }),
       groupDecide: (cardId, approve) => emit('asn:cmd', { op: 'group-decide', id, cardId, approve }),
-      skin, termViewApi, eventHub, callState, f, roster, me, chatBarApi, selfNode, loadOlder, log, look, friendAv, meAv, avatars, voice, photoApi, shotApi, usageApi, usageAccount, compactLimit, beingViewed, plain, ctl, RESIZE_DIRS, resizeFrom,
+      skin, termViewApi, eventHub, callState, f, roster, me, chatBarApi, selfNode, loadOlder, log, look, friendAv, meAv, avatars, voice, photoApi, shotApi, usageApi, usageAccount, compactLimit, beingViewed, plain, nickWithDevice, ctl, RESIZE_DIRS, resizeFrom,
       viewedStop: vid => emit('asn:cmd', { op: 'viewed-stop', id: vid }),
       send: (text, opts) => emit('asn:cmd', { op: 'send', id, text, voice: opts?.voice === true, replySeq: opts?.replySeq }),
       nudge: () => emit('asn:cmd', { op: 'nudge', id }),

@@ -43,14 +43,32 @@ pub fn ext_of(mime: &str) -> Option<&'static str> {
     FILE_TYPES.iter().find(|(_, m)| *m == mime).map(|(e, _)| *e)
 }
 
-/// 內容要跟型別對得上：webp＝RIFF….WEBP、pdf＝%PDF-、zip 系＝PK 檔頭、文字檔前 8 KB 不能有 NUL（排除偽裝的執行檔）
+fn text_ok(b: &[u8]) -> bool {
+    let head = &b[..b.len().min(8192)];
+    match head {
+        [0xFF, 0xFE, ..] | [0xFE, 0xFF, ..] => b.len() % 2 == 0 && !head.chunks_exact(2).any(|c| c == [0, 0]),
+        _ => !head.contains(&0),
+    }
+}
+
 pub fn content_ok(mime: &str, b: &[u8]) -> bool {
     match mime {
         "image/webp" => is_webp(b),
         "application/pdf" => b.starts_with(b"%PDF-"),
-        "text/plain" | "text/markdown" | "application/json" | "text/csv" => !b[..b.len().min(8192)].contains(&0),
+        "text/plain" | "text/markdown" | "application/json" | "text/csv" => text_ok(b),
         m if ext_of(m).is_some() => b.len() >= 4 && b[0] == 0x50 && b[1] == 0x4b && (b[2] == 3 || b[2] == 5),
         _ => false,
+    }
+}
+
+pub fn mismatch_text(mime: &str, b: &[u8]) -> &'static str {
+    let text = matches!(mime, "text/plain" | "text/markdown" | "application/json" | "text/csv");
+    if b.starts_with(&[0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]) && mime.contains(".openxmlformats-") {
+        "這個檔案有加密碼，或其實是舊版的 Word、Excel，傳不了。請拿掉密碼另存一份，或先壓縮成 zip 再傳"
+    } else if text && (b.starts_with(&[0xff, 0xfe]) || b.starts_with(&[0xfe, 0xff])) {
+        "這個檔案存成 Unicode（UTF-16），傳不了。請另存成 UTF-8，或先壓縮成 zip 再傳"
+    } else {
+        "檔案內容跟副檔名對不上，已取消"
     }
 }
 
@@ -147,10 +165,9 @@ pub fn parse_photo(payload: &Value) -> Result<Photo, String> {
     }
     let name = clean_name_or(o.get("name").and_then(Value::as_str).unwrap_or(""), if is_file { "file" } else { "photo.webp" });
     let mime = if is_file {
-        // 副檔名在白名單內才收（exe、bat、ps1、sh、js 等一律不收）；內容也要跟型別對得上，不能改個副檔名就混進來
         let m = file_mime(&name).ok_or("這種檔案不能傳（可傳：pdf、txt、md、json、csv、zip、docx、xlsx、pptx）")?;
         if !content_ok(m, &bytes) {
-            return Err("檔案內容跟副檔名對不上，已取消".into());
+            return Err(mismatch_text(m, &bytes).into());
         }
         m
     } else {
@@ -305,7 +322,7 @@ pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, paylo
 
 fn room_sent(sent: &Value, id: &str, photo: &Photo) -> Value {
     let mut out = json!({ "seq": sent.get("seq"), "attachment_id": id, "name": photo.name, "bytes": photo.bytes.len() });
-    for key in ["unmatched", "out_of_cards"] {
+    for key in ["unmatched", "over_limit", "out_of_cards"] {
         if let Some(names) = sent.get(key) {
             out[key] = names.clone();
         }
@@ -445,6 +462,12 @@ mod view_tests;
 #[path = "attach/tests.rs"]
 #[cfg(test)]
 mod tests;
+#[path = "attach/utf16_7966_tests.rs"]
+#[cfg(test)]
+mod utf16_7966_tests;
+#[path = "attach/mismatch_tests.rs"]
+#[cfg(test)]
+mod mismatch_tests;
 #[path = "attach/reply_file_8141_tests.rs"]
 #[cfg(test)]
 mod reply_file_8141_tests;
