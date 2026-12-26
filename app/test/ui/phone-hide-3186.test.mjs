@@ -16,7 +16,7 @@ import { ADVANCED_TEXT } from '../../ui/lib/settings/advanced.mjs'
 import { TEXT as KNOWN_TEXT } from '../../ui/lib/device/known-peers.mjs'
 import { lookItems } from '../../ui/parts/look-panel.mjs'
 import { NOTIFY_ITEMS } from '../../ui/lib/settings/prefs.mjs'
-import { PLAY_NOTICE_NOT_AUTO } from '../../ui/lib/update/play-update.mjs'
+import { PLAY_UNKNOWN_TEXT } from '../../ui/lib/update/play-update.mjs'
 import { withIdentity } from '../helpers/with-identity.mjs'
 import { rosterView } from '../../ui/lib/account/account-roster.mjs'
 import { createAccountsUi } from '../../ui/lib/account/claude-accounts.mjs'
@@ -122,7 +122,7 @@ const both = async (catKey, check, node = '') => {
 test('#3186 手機的更新頁沒有自己檢查更新的項目，畫的是 Play 商店那一句', async () => {
   await both('update', (m, text, phone) => {
     assert.equal(text.includes('立即檢查'), !phone)
-    assert.equal(text.includes(PLAY_NOTICE_NOT_AUTO), phone)
+    assert.equal(text.includes(PLAY_UNKNOWN_TEXT), phone)
   })
 })
 
@@ -152,12 +152,12 @@ test('#3186 手機的帳號卡沒有額度讀取器的「⋯」選單', async ()
   await both('accounts', (m, text, phone) => assert.equal(!!m.find('.asn-more-btn'), !phone))
 })
 
-test('#3186 手機的進階 Claude 頁沒有這台電腦的設定，只指到各台電腦', async () => {
+test('#3186 手機的進階 Claude 頁沒有自動交接與提示的設定，只指到各台電腦', async () => {
   await both('advanced:claude', (m, text, phone) => {
     const toggle = !!m.find('button.asn-toggle[role=switch][aria-label="壓縮"]')
     assert.equal(toggle, !phone)
     assert.equal(text.includes(ADVANCED_TEXT.phoneOthers), phone)
-    assert.equal(text.includes(ADVANCED_TEXT.thisComputer), !phone)
+    assert.equal(text.includes(ADVANCED_TEXT.handoff), !phone)
   })
 })
 
@@ -213,7 +213,7 @@ test('#3186 開新夥伴：手機的設備清單沒有手機自己，也不能�
 
 test('#3186 手機沒有啟動設定傳輸：偵測與讀寫啟動設定在叫之前就停下', () => {
   const js = jsSource('ui/pages/list/launch-state.mjs')
-  for (const head of ['refreshCliTools = singleFlight\\(async \\(\\) => \\{', 'function loadLaunchPrefs\\(\\) \\{', 'function saveLaunchPrefs\\(\\) \\{', 'refreshCliStatus = async \\(force = false\\) => \\{']) {
+  for (const head of ['refreshCliTools = singleFlight\\(async \\(\\) => \\{', 'function loadLaunchPrefs\\(\\) \\{', 'function saveLaunchPrefs\\(change\\) \\{', 'refreshCliStatus = async \\(force = false\\) => \\{']) {
     assert.match(js, new RegExp(`${head}\\s*if \\(!launchSetupApi\\) return\\s`), head)
   }
 })
@@ -224,7 +224,7 @@ const GATES = {
     'const guideCtx = q => ({ hosts: caps.hostAgents,',
   ],
   'ui/lib/account/login-panel.mjs': ['if (!props.autostart) return;'],
-  'ui/lib/roster/narrow-profile.mjs': ['<logout-panel :autostart="autostart"'],
+  'ui/lib/roster/narrow-profile.mjs': ['<logout-panel :account="acct.signed_in" :autostart="autostart"'],
   'ui/lib/settings/settings-panel.mjs': [':me-av="meAv" :autostart="caps.autostart"'],
   'ui/pages/list/ads-terms.mjs': ['if (isPhone) return\n  if (info.shot) return'],
   'ui/pages/list/chat-open.mjs': [
@@ -239,7 +239,7 @@ const GATES = {
   'ui/pages/list/partner-dialog.mjs': ['hosts: caps.hostAgents, selfNode: info.node, partnerModels', 'launchDeviceRows(friends.value, { hosts: caps.hostAgents,'],
   'ui/pages/list/startup-prefs.mjs': [
     'if (caps.tray) {\n    await settingsApi.setCloseToTray', 'caps.autostart && await autostartApi.supported()', 'if (caps.guard) settingsApi.guardGet()',
-    'if (caps.bridge) applyBridgeStatus(await bridgeApi.status())', 'if (!caps.shellSelfUpdate) return',
+    'if (caps.bridge) applyBridgeStatus(await bridgeApi.status())', 'if (!caps.shellSelfUpdate && !reloadOnly(caps)) return',
   ],
 }
 

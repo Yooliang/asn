@@ -59,8 +59,13 @@ test('#3044 清單上方沒有「通知（數字）」標題；「全部標為�
   assert.ok(!/nt-head|nt-title|\{\{ noticeUnreadN \}\}/.test(list), '清單裡不再有標題與標題旁的未讀數（數字只留在上方分頁）')
   assert.match(list, /<asn-notice-feed-list [^>]*:cats="NOTICE_CATS"[^>]*:unread-count="noticeUnreadN"[\s\S]*?@mark-all="markAllNotices"/, '分類列與按鈕交給共用元件')
   const feed = read('parts/notice-feed-list.mjs')
-  assert.match(feed, /<div class="nt-chips"[^>]*>\s*<button v-for="c in cats"[^\n]*<\/button>\s*<asn-button class="nt-all" :disabled="!unreadCount" @click="\$emit\('markAll'\)">全部標為已讀<\/asn-button>\s*<\/div>/, '按鈕在分類列裡、排在所有分類鈕之後')
+  assert.match(feed, /<div class="nt-chips"[^>]*>\s*<div class="nt-pill">\s*<button v-for="c in cats"[^\n]*<\/button>\s*<\/div>\s*<asn-button v-if="!headOnly" class="nt-all" :disabled="!unreadCount" @click="\$emit\('markAll'\)">全部標為已讀<\/asn-button>\s*<\/div>/, '按鈕在分類列裡、排在所有分類鈕之後')
   assert.match(css, /\.nt-chips \.nt-all\{[^}]*margin-left:auto/, '按鈕靠右')
+  assert.match(css, /\.nt-pill\{[^}]*flex:1 1 100%[^}]*min-height:44px[^}]*border-radius:22px\}/, '分類鈕包在一條長藥丸裡，跟搜尋欄一樣高、一樣圓')
+  assert.match(css, /\.nt-pill \.nt-chip\{[^}]*flex:1 0 auto[^}]*border-radius:18px/, '分類鈕在藥丸裡等比例撐開、選到的那格也是圓的；不縮到比字窄（縮過字寬字會疊在一起）')
+  assert.match(css, /\.nt-pill\{[^}]*overflow-x:auto/, '清單欄再窄也不撐出去：放不下就在藥丸內捲動')
+  assert.doesNotMatch(css.match(/\.nt-pill \.nt-chip\{[^}]*\}/)[0], /min-width/, '不設 min-width:0：格子不准縮到比字窄')
+  assert.match(css, /\.nt-pill \.nt-chip\{[^}]*font-size:var\(--fs-2\)/, '字級用 token，260 寬的清單欄放得下七格')
   assert.ok(!/\.nt-head|\.nt-title/.test(css), '拿掉的標題樣式不留著')
 })
 
@@ -173,7 +178,8 @@ test('「通知」分頁不能固定：右鍵選單不給「固定分頁」，�
 test('正在看通知（左邊選著通知頁籤，或右邊開著通知內容）時，新通知不算未讀、不跳提示', () => {
   const js = jsSource('ui/pages/list/list.js')
   assert.match(js, /const noticeOnScreen = \(\) => railTabNow\(\) === 'notice' \|\| \(ui\.mode === 'merged' && ui\.active === NOTICE_TAB && !coveredByList\(\)\)/)
-  assert.match(js, /const chatShownId = async id => \(id === NOTICE_ID && noticeOnScreen\(\) \? Boolean\(await windowApi\.mainVisible\(\)\) : chatShown\(/)
+  assert.match(js, /const chatSeenBy = \(mainSeen, chatSeen\) => async id => \(id === NOTICE_ID && noticeOnScreen\(\) \? Boolean\(await mainSeen\(\)\) : chatShown\(/)
+  assert.match(js, /const chatWatchedId = chatSeenBy\(\(\) => windowApi\.mainWatched\(\)/)
   assert.match(js, /setRailTabNow\(\(\) => shotTab\.value\)/)
 })
 

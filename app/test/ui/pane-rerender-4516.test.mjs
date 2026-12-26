@@ -13,6 +13,7 @@ const read = rel => fs.readFileSync(new URL(`../../ui/${rel}`, import.meta.url),
 const PANE_TAG = read('pages/list/list.html').match(/<chat-pane v-for="t in mergedTabs"[\s\S]*?<\/chat-pane>/)[0]
 const friendOf = id => ({ id, node: 'M1', agent: id, nick: id, engine: 'claude', status: 'idle' })
 const noop = () => {}
+const NAMES = ['a', 'g_1']
 
 function openList() {
   const renders = {}, nodes = {}
@@ -34,11 +35,11 @@ function openList() {
       s = reactive({ tick: 0, view: 'chat', ui: { active: 'M1/a', mode: 'merged', toolbar: true }, logs: {}, askBox: null, askBody: null })
       const desk = useDeskAsk({ view: ref('list'), paneOnly: ref(''), pendingRows: ref([]), ui: s.ui, friends: ref([]), selfNode: 'n', signedIn: () => true, say: noop, hub: { on: noop, emit: noop } })
       const still = {
-        me: {}, meAv: '', eventHub: {}, skin: 'aero', voice: null, friends: [], selfNode: 'n', lookNow: {}, paneOnly: '', sideFolded: false, sideLocked: false,
+        me: {}, meAv: '', eventHub: {}, skin: 'aero', voice: null, paneNames: () => NAMES, selfNode: 'n', lookNow: {}, paneOnly: '', sideFolded: false, sideLocked: false,
         chatBarApi: {}, termViewApi: {}, remoteViewApi: {}, remoteInputApi: {}, remotePiModelsFor: noop, beingViewed: [], listScreen: {}, peerVerify: null,
-        hub: reactive({ st: { cards: {} }, cardViewOf: () => null }), photoApi: {}, shotApi: {}, usageApi: {}, usageAccount: '', compactLimit: 0, opRunner: { hold: noop, release: noop },
+        hub: reactive({ st: { cards: {}, readErr: {} }, cardViewOf: () => null }), photoApi: {}, shotApi: {}, usageApi: {}, usageAccount: '', compactLimit: 0, opRunner: { hold: noop, release: noop },
         narrow: { viewActive: () => true, paneProps: {}, openUsage: noop, openUrls: noop, onViewer: noop },
-        openMember: noop, backToList: noop, stopBeingViewed: noop, opNoteOf: () => '', opRun: { handing: {} }, avOf: () => '', openGroupMenu: noop, decideCard: noop, submitCard: noop, skipCard: noop, loadOlder: noop,
+        openMember: noop, backToList: noop, stopBeingViewed: noop, opNoteOf: () => '', opRun: { handing: {} }, avOf: () => '', openGroupMenu: noop, decideCard: noop, submitCard: noop, skipCard: noop, retryRoom: noop, loadOlder: noop,
         setPaneCall: noop, sendTo: noop, nudgeTo: noop, addBarRecord: noop, sendAttachTo: noop, toggleDp: noop, openAskTerm: noop,
       }
       return { ...toRefs(s), ...still, wideLogs: reactive({}), mergedTabs: computed(() => tabs), paneRef: desk.paneRef }

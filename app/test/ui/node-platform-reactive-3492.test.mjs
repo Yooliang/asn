@@ -31,9 +31,8 @@ test('#3492 手機判斷也跟著平台資料重算', () => {
   assert.equal(phone.value, true)
 })
 
-test('#3492 名單的「有新版」與「更新」鈕都從 platformOf 拿平台，平台資料由 launch-state 登記', () => {
+test('#3492 名單的「更新」鈕從 platformOf 拿平台，平台資料由 launch-state 登記', () => {
   const roster = src('pages/list/core-roster.mjs')
-  assert.match(roster, /behindLatest = node => behindSiteLatest\(asnBadge\(node\)\?\.version, siteLog\(\), platformOf\(node\), updateFeed\.value\)/)
   assert.match(roster, /remoteBtn = node => remoteUpdateButton\(\{[^\n]*platform: platformOf\(node\)/)
   assert.match(src('pages/list/launch-state.mjs'), /watch\(remoteMachines, m => setNodePlatforms\(m,/)
 })

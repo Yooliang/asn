@@ -10,14 +10,17 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { CATALOG_FILE } from '../../../ci/gen-i18n-catalog.mjs'
+import { tmpDir } from '../helpers/tmp-dir.mjs'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const BASELINE = path.join(ROOT, 'test', 'file-size-baseline.json')
 const LIMIT = 800
 const TEST_LIMIT = 500
-const DIRS = ['src-tauri/src', 'src-tauri/tests', 'ui', 'scripts', 'test', '../build', '../ci', '../plugins', '../release']   // 4b：原本 scripts/ 的腳本搬到 test/smoke 與倉庫根的 build／ci／plugins／release（舊的 scripts 保留，資料夾沒了就略過）
+const DIRS = ['src-tauri/src', 'src-tauri/tests', 'ui', 'scripts', 'test', '../build', '../ci', '../plugins', '../release']
 const EXTS = new Set(['.rs', '.mjs', '.js', '.css'])
 const SKIP_DIRS = new Set(['node_modules', 'target', 'dist', 'gen', '.git'])
+const GENERATED = new Set([path.posix.relative('app', CATALOG_FILE)])
 
 function walk(dir, out) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -37,14 +40,14 @@ const isTestFile = rel =>
   /(^|\/)tests?(_[^/]*)?\.rs$/.test(rel) || /_(self)?tests?\.rs$/.test(rel) || /_it\.rs$/.test(rel) || /\/tests\//.test(rel)
 const limitOf = rel => (isTestFile(rel) ? TEST_LIMIT : LIMIT)
 
-/** 回「相對 app、用斜線」→ 行數，只收超過（各自）上限的 */
-function currentBigFiles() {
+function currentBigFiles(root = ROOT) {
   const big = {}
   for (const d of DIRS) {
-    const dir = path.join(ROOT, d)
+    const dir = path.join(root, d)
     if (!fs.existsSync(dir)) continue
     for (const f of walk(dir, [])) {
-      const rel = path.relative(ROOT, f).split(path.sep).join('/')
+      const rel = path.relative(root, f).split(path.sep).join('/')
+      if (GENERATED.has(rel)) continue
       const n = lineCount(fs.readFileSync(f, 'utf8'))
       if (n > limitOf(rel)) big[rel] = n
     }
@@ -93,4 +96,13 @@ test('檔案長度：新檔不超過上限（程式碼 800、測試檔 500 行�
 test('檔案長度清單：每一筆都真的超過上限（不留空位）', () => {
   const { files } = baseline()
   for (const [f, n] of Object.entries(files)) assert.ok(n > limitOf(f), `${f} 只有 ${n} 行（上限 ${limitOf(f)}），不該在清單裡`)
+})
+
+test('#6762 檔案長度：字串表產出檔不受 800 行限制，同資料夾其他檔照擋', () => {
+  const root = path.join(tmpDir('asn-i18n-6762-'), 'app')
+  const catalog = path.join(root, ...GENERATED.values().next().value.split('/'))
+  fs.mkdirSync(path.dirname(catalog), { recursive: true })
+  fs.writeFileSync(catalog, 'x\n'.repeat(LIMIT + 100))
+  fs.writeFileSync(path.join(path.dirname(catalog), 'other.mjs'), 'x\n'.repeat(LIMIT + 1))
+  assert.deepEqual(currentBigFiles(root), { 'ui/lib/i18n/other.mjs': LIMIT + 1 })
 })

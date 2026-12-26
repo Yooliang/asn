@@ -15,6 +15,6 @@ export const DOC_FIELDS = Object.freeze({
   'launch-prefs': [],
   'pi-auto': ['auto', 'done'],
   'quota-readers': ['grok_usage', 'agy_usage', 'minimax', 'extra_claude_usage', 'extra_claude_refresh'],
-  settings: ['window_name', 'old_names'],
+  settings: ['window_name', 'old_names', 'default_title', 'link_enabled', 'link_uplink', 'link_slow_poll'],
   voice: ['tts_voice', 'tts_auto', 'stt_lang', 'stt_model'],
 })
