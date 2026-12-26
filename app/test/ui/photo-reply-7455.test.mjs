@@ -23,6 +23,17 @@ function pane(t, log, extra = {}) {
   t.after(() => { m.unmount(); keep.unmount() })
   return Object.assign(m, { opened })
 }
+const narrow = (t, m) => {
+  const area = m.document.createElement('section')
+  area.className = 'chat-area m-body'
+  const pane = m.find('.chatpane')
+  pane.replaceWith(area)
+  area.append(pane)
+  t.after(() => area.replaceWith(pane))
+  const at = (el, left, top, width, height) => { el.getBoundingClientRect = () => ({ left, top, width, height, right: left + width, bottom: top + height }) }
+  at(area, 0, 0, 390, 760)
+  return at
+}
 const rightClick = (m, el) => m.trigger(el, 'contextmenu')
 const keys = m => m.findAll('.msg-menu:not(.msg-menu-sub) .msg-menu-item').map(e => e.dataset.key)
 async function longPress(m, el) {
@@ -85,4 +96,29 @@ test('#7455 有字也有照片：從照片叫出來的選單照舊有複製', as
   const m = pane(t, [{ k: 'them', t: Date.now(), text: '看這隻', photos: [pic(1)] }])
   await rightClick(m, m.find('.att-frame'))
   assert.deepEqual(keys(m), ['reply', 'copy', 'select', 'share'])
+})
+
+test('#7455 手機寬度外層對話區也掛著同名樣式：長按照片、檔案卡、文字泡泡，選單都對著那一塊的位置', async t => {
+  const m = pane(t, [{ k: 'them', t: Date.now(), text: '', photos: [pic(1)] }, { k: 'them', t: Date.now(), text: '', photos: [doc(2)] }, { k: 'them', t: Date.now(), text: '看這隻' }])
+  const at = narrow(t, m)
+  for (const [el, top, size, words] of [[m.find('.att-frame'), 232, [123, 123], '貓.webp'], [m.find('.filecard'), 400, [240, 56], '報告.pdf'], [m.find('.msgs .m-body'), 500, [90, 34], '看這隻']]) {
+    at(el, 61, top, ...size)
+    await longPress(m, el)
+    const lift = m.find('.msg-lift')
+    assert.ok(lift.textContent.includes(words))
+    assert.deepEqual([lift.style.left, lift.style.top, lift.style.width], ['61px', `${top}px`, `${size[0]}px`], words)
+    await m.trigger(m.find('.msg-menu-layer'), 'click')
+    assertNoEl(m, '.msg-menu')
+  }
+})
+
+test('#7455 手機寬度長按訊息旁邊的空白：不叫出選單', async t => {
+  const m = pane(t, [{ k: 'them', t: Date.now(), text: '看這隻' }, { k: 'them', t: Date.now(), text: '', photos: [pic(1)] }])
+  narrow(t, m)
+  for (const row of m.findAll('.msgs .msg')) {
+    await longPress(m, row)
+    assertNoEl(m, '.msg-menu')
+    await rightClick(m, row)
+    assertNoEl(m, '.msg-menu')
+  }
 })

@@ -425,7 +425,7 @@ test('#3284 清單頁真的接上：操作框用窄版那一份返回記錄', ()
 
 test('#4291 清單頁真的接上：配對流程交給 bindNarrowClaimBack，用窄版那一份返回記錄', () => {
   const js = read('../../ui/pages/list/list.js')
-  assert.match(js, /const cloudClaim = createCloudClaim\(\{ api: cloudApi, reactive \}\)\n\s+bindNarrowClaimBack\(\{ flow: cloudClaim, sheetNav: \{ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate \} \}\)/)
+  assert.match(js, /const cloudClaim = createCloudClaim\(\{ api: cloudApi, reactive, cloudAdd: caps\.cloudAdd \}\)\n[\s\S]*\n\s+bindNarrowClaimBack\(\{ flow: cloudClaim, sheetNav: \{ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate \} \}\)/)
   assert.match(js, /useNarrowChat\(\{[^\n]*sheetNav: \{ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate \}/)
   const html = read('../../ui/pages/list/list.html')
   assert.match(html, /@viewer="open => narrow\.onViewer\(t\.id, open\)"/)

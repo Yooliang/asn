@@ -3,6 +3,7 @@ import { AsnActions, AsnButton, AsnNote, AsnStatus } from '../core/ui-kit.mjs'
 import { notify } from '../notice/notify.mjs'
 import { machinesByNode } from '../mobile/mobile-launch.mjs'
 import { createPollMemory } from './poll-trouble.mjs'
+import { opShare } from './op-share.mjs'
 import { PARTNER_NAME_MAX } from './partner-name.mjs'
 import { launchersErrorText } from '../launch/launcher-poll.mjs'
 import { ACP_NEWCONV_LABEL, ADOPT_ACK, PI_ADOPT_ACK, LOST_TEXT, OP_LABEL,OP_POLL_MS, OP_PROGRESS_TEXT, PI_MODEL_PICK_ERR, PI_MODEL_REMOTE_NOTE, SELF_PULL_LABEL, buildOpRequest, dialogEngine, infoRows, isRetryUseless, opErrorText, opFormError, opProgressView, piModelChoices, selfPullPid } from './partner-ops.mjs'
@@ -13,12 +14,13 @@ import { switchModelsFor } from '../launch/model-catalog.mjs'
 import { createModelSwitcher } from '../launch/model-switch.mjs'
 import { createModelLoader } from '../launch/local-models.mjs'
 import { TakeoverElsewhere, showTakeoverElsewhere } from './takeover.mjs'
+import { isWeb } from '../../shells/current-shell.mjs'
 
 const errText = e => String(e?.message ?? e ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || '原因不明'
 const rawText = e => String(e?.message ?? e ?? '').trim() || '原因不明'
 
 export async function loadOpsContext(api) {
-  const out = { machines: {}, loaded: false, signedIn: null, checking: false, authError: '', loadError: '' }
+  const out = { machines: {}, loaded: false, signedIn: null, checking: false, authError: '', loadError: '', webShell: isWeb }
   try {
     const st = await api.authStatus?.()
     if (st && typeof st.signed_in === 'boolean') out.signedIn = st.signed_in
@@ -29,30 +31,36 @@ export async function loadOpsContext(api) {
   return out
 }
 
-// 送出當下就失敗的結果句，和電腦回報的失敗（opProgressView）同一個開頭（#2721）
 const failView = text => ({ phase: 'failed', done: true, text: `沒有成功：${text}` })
 
-// 送出一個操作並輪詢到完成或逾時。onUpdate(view) 每次進度都會呼叫；cancelled() 回 true 就停手（對話框被關掉）。
-// 回最後一個 view（被取消回 null）。api 要有 partnerOp／partnerOps（lib/core/tauri.mjs 的 transport）。
-export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}, cancelled = () => false, now = Date.now, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = OP_POLL_MS } = {}) {
-  const sentAt = now()
-  let id = ''
-  try { id = (await api.partnerOp(buildOpRequest(friend, op, input)))?.id ?? '' } catch (e) {
+async function stillGoing(sent, op, readRow, now) {
+  if (!sent) return null
+  const row = await readRow(sent.opId).catch(e => { console.info('[ASN] 查不到原本那次操作的狀態，照常送出', op, rawText(e)); return null })
+  return row && !opProgressView(row, { op, sentAt: sent.sentAt, now: now() }).done ? { ...sent, row } : null
+}
+
+export async function runPartnerOp(api, friend, op, input, { onUpdate = () => {}, cancelled = () => false, now = Date.now, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = OP_POLL_MS, follow = null, onSend = () => {} } = {}) {
+  const readRow = async id => ((await api.partnerOps([id]))?.ops ?? []).find(o => o?.id === id)
+  const before = follow ? await stillGoing(await follow(), op, readRow, now) : null
+  const sentAt = before?.sentAt ?? now()
+  let id = before?.opId ?? ''
+  onSend(id, sentAt)
+  if (!before) try { id = (await api.partnerOp(buildOpRequest(friend, op, input)))?.id ?? '' } catch (e) {
     console.info('[ASN] 夥伴操作送出失敗', op, rawText(e))
     const v = failView(opErrorText(e))
     if (isRetryUseless(e)) v.noRetry = true
     onUpdate(v); return v
   }
   if (!id) { const v = failView('送出失敗，請稍後再試'); onUpdate(v); return v }
-  onUpdate(opProgressView(null, { op, sentAt, now: now() }))
-  const poll = createPollMemory()      // 查不到時沿用上一次讀到的狀態（#2904，poll-trouble.mjs）
+  if (!before) onSend(id, sentAt)
+  onUpdate(opProgressView(before?.row ?? null, { op, sentAt, now: now() }))
+  const poll = createPollMemory()
   for (;;) {
     await sleep(pollMs)
     if (cancelled()) return null
-    // 沿用的那一列連同它的放棄上限：換班常等超過 3 分鐘，一次抖動不能判失敗。從沒讀到過就照「還沒被接手」的上限收尾
-    const row = await poll.read(async () => ((await api.partnerOps([id]))?.ops ?? []).find(o => o?.id === id))
+    const row = await poll.read(() => readRow(id))
     let v = opProgressView(row ??{ status: 'pending' }, { op, sentAt, now: now(), device: friend?.device })
-    if (poll.blind()) {   // 接手過才改口：從沒接手的照原本的收尾
+    if (poll.blind()) {
       if (v.done) v = { phase: 'failed', done: true, text: LOST_TEXT, noRetry: true }
       else v.text = poll.note(v.text)
     }
@@ -87,7 +95,10 @@ const bumpHanding = (id, delta, handing) => {
   else { handingCounts.delete(id); delete handing[id] }
 }
 
-export function createOpRunner({ api, state, onDone = () => {}, onRecord = () => {}, failInBar = null, run = runPartnerOp, setTimer = (f, ms) => setTimeout(f, ms), clearTimer = t => clearTimeout(t), now = Date.now } = {}) {
+export const pageFlights = new Map()
+let flightSerial = 0
+
+export function createOpRunner({ api, state, flights = new Map(), share = flights === pageFlights ? opShare : null, onDone = () => {}, onRecord = () => {}, failInBar = null, run = runPartnerOp, setTimer = (f, ms) => setTimeout(f, ms), clearTimer = t => clearTimeout(t), now = Date.now } = {}) {
   if (state) state.handing = sharedHanding
   const barOk = (friend, op) => typeof failInBar === 'function' && !PAGE_ONLY_OPS.includes(op) && failInBar(friend, op) === true
   const reqs = new Map()
@@ -96,26 +107,39 @@ export function createOpRunner({ api, state, onDone = () => {}, onRecord = () =>
   const token = new Map()
   let current = null
   const holding = new Set()
-  const inFlight = new Map()
-  let serial = 0
   const dropTimer = id => { if (timers.has(id)) { clearTimer(timers.get(id)); timers.delete(id) } due.delete(id) }
   const arm = (id, ms) => {
     if (holding.has(id)) { due.set(id, { at: now() + ms, held: ms }); return }
     due.set(id, { at: now() + ms, held: null }); timers.set(id, setTimer(() => { timers.delete(id); due.delete(id); dismiss(id) }, ms))
   }
+  const shows = flight => token.get(flight.id) === flight.mine && current === flight.id
+  const viewer = {
+    put: flight => { if (flight.last && shows(flight)) state.runs = setRun(state.runs, flight.id, flight.last) },
+    hide: (flight, view) => { const ms = runBanner({ view }).hideMs; if (shows(flight) && ms > 0) arm(flight.id, ms) },
+    fail: (flight, view) => {
+      if (!shows(flight)) return false
+      const { friend, op } = flight.req
+      if (!barOk(friend, op)) { state.runs = clearRun(state.runs, flight.id); return false }
+      state.runs = setRun(state.runs, flight.id, { ...flight.last, view })
+      viewer.hide(flight, view)
+      return true
+    },
+    done: (flight, view) => { viewer.hide(flight, view); if (view.phase === 'done') onDone({ op: flight.req.op, view, friend: flight.req.friend, input: flight.req.input }) },
+  }
+  function watchFlight(flight) {
+    flight.viewers.add(viewer)
+    showOnly(flight.id)
+    dropTimer(flight.id)
+    token.set(flight.id, flight.mine)
+    reqs.set(flight.id, flight.req)
+    viewer.put(flight)
+  }
   async function start(friend, op, input) {
     const id = friend.id
-    const doing = inFlight.get(id) ?? inFlight.set(id, new Map()).get(id)
+    const doing = flights.get(id) ?? flights.set(id, new Map()).get(id)
     const same = doing.get(op)
-    if (same) {
-      showOnly(id)
-      dropTimer(id)
-      token.set(id, same.mine)
-      reqs.set(id, same.req)
-      if (same.last) state.runs = setRun(state.runs, id, same.last)
-      return same.done
-    }
-    const flight = { mine: ++serial, last: null, req: { friend, op, input: { ...input } } }
+    if (same) { watchFlight(same); return same.done }
+    const flight = { id, mine: ++flightSerial, last: null, viewers: new Set(), req: { friend, op, input: { ...input } } }
     doing.set(op, flight)
     flight.done = go(friend, op, input, flight)
     try { return await flight.done } finally { doing.delete(op) }
@@ -126,46 +150,38 @@ export function createOpRunner({ api, state, onDone = () => {}, onRecord = () =>
   }
   async function go(friend, op, input, flight) {
     const id = friend.id
-    showOnly(id)
-    reqs.set(id, flight.req)
-    dropTimer(id)
-    const mine = flight.mine
-    token.set(id, mine)
+    watchFlight(flight)
+    const seq = flight.mine
     const name = friend.nick || friend.agent || ''
     const put = view => {
       if (view?.phase === 'failed') return
-      flight.last = { op, name, view, seq: mine }
-      if (token.get(id) === mine && current === id) state.runs = setRun(state.runs, id, flight.last)
+      flight.last = { op, name, view, seq }
+      for (const w of flight.viewers) w.put(flight)
     }
     put(opProgressView(null, { op }))
     if (op === 'handover') bumpHanding(id, 1, state.handing)
     let v
-    try { v = await run(api, friend, op, input, { onUpdate: put }) } finally { if (op === 'handover') bumpHanding(id, -1, state.handing) }
+    let opId = ''
+    const tell = share && !PAGE_ONLY_OPS.includes(op) ? e => share.tell({ friendId: id, what: op, ...e }) : null
+    const across = tell ? { follow: share.find(id, op) ? () => share.sentOne(id, op) : null, onSend: (x, sentAt) => { opId = x; tell({ opId, sentAt }) } } : {}
+    try { v = await run(api, friend, op, input, { onUpdate: put, ...across }) } finally {
+      if (op === 'handover') bumpHanding(id, -1, state.handing)
+      tell?.({ opId, done: true })
+    }
     if (!v) return v
-    const live = token.get(id) === mine
-    const rec = opLineNote({ op, name, seq: mine, view: v })
-    if (rec?.record === true) onRecord({ friendId: id, text: rec.recText ?? rec.text, tone: v.phase === 'failed' ? 'fail' : 'ok', key: 'op', look: 'event', ...(rec.rid ? { rid: rec.rid } : {}) })
+    const rec = opLineNote({ op, name, seq, view: v })
+    const rid = rec?.rid ?? opId
+    if (rec?.record === true) onRecord({ friendId: id, text: rec.recText ?? rec.text, tone: v.phase === 'failed' ? 'fail' : 'ok', key: 'op', look: 'event', ...(rid ? { rid } : {}) })
     if (v.phase === 'failed') {
-      // 對話開著、底部那一條看得到：失敗那一行留在狀態列並依字數排 6～12 秒退回額度列（#3827），不跳提示
-      if (live && current === id && barOk(friend, op)) {
-        state.runs = setRun(state.runs, id, { op, name, view: v, seq: mine })
-        const ms = runBanner({ view: v }).hideMs
-        if (ms > 0) arm(id, ms)
-        return v
-      }
-      if (live && current === id) state.runs = clearRun(state.runs, id)
+      if ([...flight.viewers].map(w => w.fail(flight, v)).some(Boolean)) return v
       const b = runBanner({ view: v })
       notify('page_failed', { text: name ? `${name}：${b.text}` : b.text })
       return v
     }
-    const ms = runBanner({ view: v }).hideMs
-    if (live && ms > 0 && current === id) arm(id, ms)
-    if (v.phase === 'done') {
-      onDone({ op, view: v, friend, input })
-    }
+    for (const w of flight.viewers) w.done(flight, v)
     return v
   }
-  function dismiss(id) { holding.delete(id); dropTimer(id); token.set(id, ++serial); state.runs = clearRun(state.runs, id) }
+  function dismiss(id) { holding.delete(id); dropTimer(id); token.set(id, ++flightSerial); state.runs = clearRun(state.runs, id) }
   const retry = id => { const r = reqs.get(id); return r ? start(r.friend, r.op, r.input) : Promise.resolve(null) }
   function hold(id) {
     holding.add(id)
@@ -409,7 +425,7 @@ export const PartnerOpDialog = {
     return { text, form, st, submit, close, opStatusKind, T: OP_PROGRESS_TEXT, launchNew,name, pi, piNote, acpModels, acpView, reloadAcp, isSelfPull, PARTNER_NAME_MAX, showTakeoverElsewhere, isClaudeModel, claudeWindow, claudeChoices, claudeNote, pickClaude }
   },
   template: `
-<asn-dialog :title="text.title" @close="close">
+<asn-dialog :title="text.title" :initial-focus="isSelfPull || op === 'rename' ? '.set-input' : ''" @close="close">
   <template v-if="st.phase === 'form'">
     <p class="asn-lead" v-if="text.lead">{{ text.lead }}</p>
     <label class="op-field" v-if="isSelfPull">名字
