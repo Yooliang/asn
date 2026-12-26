@@ -280,6 +280,7 @@ fn _8042_登入成功那一頁讀不到畫面_不當成已經過去() {
         then(&rig, [twice(vec![fresh()]), twice(vec![typed()]), vec![typed()]].concat());
         *rig.runner.inner.get_fail_after.borrow_mut() = Some(readable);
         assert!(go(&rig, &hash).is_err(), "讀得到 {readable} 次");
+        assert!(sent(&rig).iter().filter(|k| k.as_str() == ENTER_KEY).count() <= 2, "讀得到 {readable} 次，Enter 按多了");
     }
 }
 
