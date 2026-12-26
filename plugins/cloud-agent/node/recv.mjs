@@ -7,20 +7,34 @@ const log = makeLog()
 const seen = new Set()
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
+let link = null
+async function openLink() {
+  try { link = (await import('./link.mjs')).startLink({ storeMail, pull, log, version: ASN_VERSION }) }
+  catch (e) { log(`link unavailable: ${e.message}（照舊用門鈴與輪詢收信）`) }
+}
+
+function storeMail(m) {
+  if (seen.has(m.id)) return false
+  appendDurable(cfg.inbox, JSON.stringify(recordOf(m)))
+  seen.add(m.id)
+  log(`mail stored id=${m.id} from=${m.from_node}/${m.from_agent ?? ''} expects_reply=${m.expects_reply ?? '?'}`)
+  return true
+}
+
+const INBOX_FULL = 50
 async function pullMail() {
+  const mark = link?.mark()
   const { messages = [] } = await api('inbox')
   const ackIds = []
+  let stuck = false, fresh = 0
   for (const m of messages) {
     if (!m || typeof m.id !== 'string') continue
-    if (!seen.has(m.id)) {
-      try { appendDurable(cfg.inbox, JSON.stringify(recordOf(m))) }
-      catch (e) { log(`inbox write failed id=${m.id}: ${e.message} (not acked; will retry)`); continue }
-      seen.add(m.id)
-      log(`mail stored id=${m.id} from=${m.from_node}/${m.from_agent ?? ''} expects_reply=${m.expects_reply ?? '?'}`)
-    }
+    try { if (storeMail(m)) fresh++ }
+    catch (e) { stuck = true; log(`inbox write failed id=${m.id}: ${e.message} (not acked; will retry)`); continue }
     ackIds.push(m.id)
   }
   for (let i = 0; i < ackIds.length; i += 100) await api('ack', { method: 'POST', body: { ids: ackIds.slice(i, i + 100) } })
+  if (mark) link.pulled(mark, { stuck, more: fresh > 0 && messages.length >= INBOX_FULL })
 }
 
 const DAY_MS = 86_400_000
@@ -102,7 +116,7 @@ function presence() {
   } catch {}
   return { status: 'idle' }
 }
-const ASN_VERSION = '0.3.52'
+const ASN_VERSION = '0.4.16'
 let latestVersion = null, presenceWarned = false
 const verParts = v => /^\d+\.\d+\.\d+$/.test(v ?? '') ? v.split('.').map(Number) : null
 async function asnPresence() {
@@ -130,19 +144,27 @@ async function roster() {
   await register(agents)
 }
 
+const partnerFile = path.join(cfg.home, 'partner.json')
+function savedPartnerId() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(partnerFile, 'utf8'))
+    return saved.node === cfg.node ? saved.partner_id : null
+  } catch { return null }
+}
 let registered = false, registerWarned = false
 async function register(agents) {
   if (registered) return
   try {
-    const windows = []
+    const windows = [], known = agents.length === 1 ? savedPartnerId() : null
     for (const { name, engine } of agents) {
       const claim_key = crypto.createHash('sha256').update(`${cfg.node}/${name}`).digest('hex').slice(0, 32)
-      const { partner_id } = await api('partner_claim', { method: 'POST', body: { claim_key, engine } })
+      const { partner_id } = known ? { partner_id: known } : await api('partner_claim', { method: 'POST', body: { claim_key, engine } })
       windows.push({ name, partner_id, engine })
     }
     const res = await api('partner_sync', { method: 'POST', body: { windows } })
     registered = true
     const bad = [...(res?.dropped ?? []), ...(res?.refused ?? [])]
+    if (!res.dropped?.length) writeAtomic(partnerFile, JSON.stringify({ node: cfg.node, partner_id: windows.length === 1 && !res.refused?.length ? windows[0].partner_id : null }))
     log(bad.length ? `partner register rejected（名單上不會出現，請告訴人）: ${JSON.stringify(bad)}` : `partner ids ready: ${windows.map(w => w.name).join('、')}`)
   } catch (e) {
     if (!registerWarned) log(`partner register failed: ${e.message}`)
@@ -193,7 +215,7 @@ async function main() {
     try {
       const w = await api('whoami')
       latestVersion = w.latest_version ?? null
-      log(`whoami node=${w.node}`); void connectBell(w.bell_topic); break
+      log(`whoami node=${w.node}`); void connectBell(w.bell_topic); if (cfg.link) void openLink(); break
     } catch (e) {
       log(`whoami failed: ${e.message}`)
       if (e.status === 401) halt('whoami 401')

@@ -63,4 +63,5 @@
 
 .asn-select,.asn-text{box-sizing:border-box; min-width:0; min-height:var(--asn-hit); padding:0 var(--asn-gap-s); font:inherit; font-size:var(--asn-fs); color:var(--asn-fg); background:var(--asn-bg); border:1px solid var(--asn-line); border-radius:var(--asn-radius)}
 .asn-select:focus-visible,.asn-text:focus-visible{outline:2px solid var(--asn-accent); outline-offset:1px}
+.pin-mask{-webkit-text-security:disc}
 .asn-select:disabled,.asn-text:disabled{color:var(--asn-muted); background:var(--asn-bg-soft)}

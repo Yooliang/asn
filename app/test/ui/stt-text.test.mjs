@@ -46,6 +46,11 @@ test('#7596 不轉換之後，簡體的雜訊、片尾字幕、念回來的提�
   for (const s of ['翻译组今天要开会', '字幕组的人来了没有', '后期制作费用多少', '帮我订阅这个频道好吗', '谢谢你', '相关人名单给我', '相关人名你给我看']) assert.equal(normalize(s, names), s, s)
 })
 
+test('#7596 念回來的人名整個是簡體也丟掉；長度不同、只有一個字像、前面是正常話的都留', () => {
+  for (const [name, heard] of [['陳偉', '相关人名：陈伟。'], ['鄭雲龍', '相关人名: 郑云龙。'], ['葉蘭', '请使用正确的标点符号。相关人名：叶兰。']]) assert.equal(normalize(heard, [name]), '', heard)
+  for (const s of ['相關人名：正見、希緒、還有小明', '相關人名正好給你', '我把相關人名：正見、希緒']) assert.equal(normalize(s, ['正見', '希緒']), s)
+})
+
 test('中文字之間的空白拿掉、中英交界保留；半形標點接在中文後換全形', () => {
   assert.equal(normalize('你 好 嗎'), '你好嗎')
   assert.equal(normalize('打開 Chrome 瀏覽器'), '打開 Chrome 瀏覽器')

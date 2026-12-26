@@ -124,6 +124,14 @@ pub(super) async fn relay_device_web_logout_all(app: State<'_, App>, auth: State
 
 #[cfg(feature = "gui")]
 #[tauri::command]
+pub(super) async fn relay_device_web_pin_set(app: State<'_, App>, auth: State<'_, auth::AuthState>, pin: String) -> Result<Value, String> {
+    let r = relay_of(&app)?;
+    let token = account::signing_token(&auth).await;
+    r.device_web_pin_set(&pin, token.as_deref()).await
+}
+
+#[cfg(feature = "gui")]
+#[tauri::command]
 pub(super) async fn relay_partner_succeed(app: State<'_, App>, auth: State<'_, auth::AuthState>, predecessor: String, node: String, name: String) -> Result<Value, String> {
     let r = relay_of(&app)?;
     let token = account::signing_token(&auth).await;

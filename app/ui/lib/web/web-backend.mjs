@@ -1,4 +1,6 @@
+import { timeoutSignal } from './timeout-signal.mjs'
 import { CONNECT_FAILED, OFFLINE_TEXT } from '../notice/plain-errors.mjs'
+import { PIN_CODE, PIN_TEXT } from './web-pin.mjs'
 import { createUplink } from './web-uplink.mjs'
 
 export const WEB_USER_HEADER = 'x-asn-user'
@@ -13,10 +15,16 @@ export const TENANT_INACTIVE_CODE = 'tenant_inactive'
 export const SUSPENDED_CODE = 'auth:tenant_inactive'
 export const SUSPENDED_TEXT = '這個帳號目前停用中'
 export const REQUEST_TIMEOUT_MS = 30_000
+export const RESEND_WAITS_MS = Object.freeze([200, 500, 1000])
 
 export const signedOutError = () => Object.assign(new Error(SIGNED_OUT_TEXT), { code: SIGNED_OUT_CODE })
 
 const offline = () => new Error(`${CONNECT_FAILED}：${OFFLINE_TEXT}`)
+const lost = () => Object.assign(offline(), { lost: true })
+const sameLetter = (action, options) => action === 'send' && typeof options?.body?.client_id === 'string'
+const mayHaveArrived = e => e?.lost === true || (e?.status >= 502 && e?.status <= 504)
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
+
 const queryOf = query => Object.fromEntries(Object.entries(query ?? {}).filter(([, v]) => v !== undefined && v !== null && v !== ''))
 
 const urlOf = (base, action, query) =>
@@ -24,64 +32,84 @@ const urlOf = (base, action, query) =>
 
 const suspended = (status, code) => status === 403 && code === TENANT_INACTIVE_CODE
 
-const failure = (action, status, code, log) => {
+const failure = (action, status, data, log) => {
+  const code = typeof data?.error === 'string' ? data.error : ''
   log('[ASN]', `網頁後台 ${action} 回 ${status} ${code}`)
   if (status === 401) return code ? signedOutError() : offline()
   if (suspended(status, code)) return Object.assign(new Error(SUSPENDED_TEXT), { code: SUSPENDED_CODE })
   if (status === 403 && code === 'web_forbidden') return Object.assign(new Error(FORBIDDEN_TEXT), { code: FORBIDDEN_CODE })
-  if (status === 429) return Object.assign(new Error(TOO_MANY_TEXT), { status, backendCode: code })
-  return Object.assign(new Error(`${action} HTTP ${status} ${code}`.trim()), { status, backendCode: code })
+  if (status === 403 && code === 'web_pin') return Object.assign(new Error(PIN_TEXT.needed), { code: PIN_CODE })
+  if (status === 429) return Object.assign(new Error(TOO_MANY_TEXT), { status, backendCode: code, data })
+  return Object.assign(new Error(`${action} HTTP ${status} ${code}`.trim()), { status, backendCode: code, data })
 }
 
-export function createBackend({ base, session, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn, timeoutMs = REQUEST_TIMEOUT_MS, prepare = null, onSignedOut = null, uplink = () => null }) {
+export function createBackend({ base, session, fetchFn = (...a) => globalThis.fetch(...a), log = console.warn, timeoutMs = REQUEST_TIMEOUT_MS, prepare = null, onSignedOut = null, onPin = null, uplink = () => null, resendWaitsMs = RESEND_WAITS_MS }) {
   const askLink = createUplink({ find: () => uplink(), log })
   const enter = async action => {
     if (prepare) await prepare(action)
     if (!session.signedIn()) throw signedOutError()
   }
-  async function send(action, { query, body, keepalive = false, timeoutMs: waitMs = timeoutMs } = {}) {
-    await enter(action)
+  async function send(action, { query, body, keepalive = false, token = '', timeoutMs: waitMs = timeoutMs } = {}) {
+    if (!token) await enter(action)
     const init = {
       method: body === undefined ? 'GET' : 'POST',
-      headers: { [WEB_USER_HEADER]: `Bearer ${session.token()}`, [WEB_DEVICE_HEADER]: session.deviceId(), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      headers: { [WEB_USER_HEADER]: `Bearer ${token || session.token()}`, [WEB_DEVICE_HEADER]: session.deviceId(), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       ...(keepalive ? { keepalive: true } : {}),
-      signal: AbortSignal.timeout(waitMs),
+      signal: timeoutSignal(waitMs),
     }
     let res
     try { res = await fetchFn(urlOf(base, action, query), init) } catch (e) {
       log('[ASN]', `網頁後台 ${action} 連不上：${e?.name ?? 'Error'}`)
-      throw offline()
+      throw lost()
     }
     if (!res.ok) {
-      let code = ''
-      try { const parsed = await res.json(); code = typeof parsed?.error === 'string' ? parsed.error : '' } catch (e) { log('[ASN]', `網頁後台 ${action} 的錯誤回應不是 JSON：${String(e?.message ?? e)}`) }
+      let data = null
+      try { data = await res.json() } catch (e) { log('[ASN]', `網頁後台 ${action} 的錯誤回應不是 JSON：${String(e?.message ?? e)}`) }
+      const code = typeof data?.error === 'string' ? data.error : ''
       if ((res.status === 401 || code === WEB_FULL_CODE || suspended(res.status, code)) && code && onSignedOut) onSignedOut(code)
-      throw failure(action, res.status, code, log)
+      const err = failure(action, res.status, data, log)
+      if (err.code === PIN_CODE && onPin) onPin(data)
+      throw err
     }
     return res
   }
-  async function viaLink(action, { query, body, keepalive = false } = {}) {
-    if (keepalive || !uplink()) return null
+  async function viaLink(action, { query, body, keepalive = false, token = '' } = {}) {
+    if (keepalive || token || !uplink()) return null
     await enter(action)
     const got = await askLink(action, { q: queryOf(query), b: body ?? null, s: session.token(), d: session.deviceId() })
     if (got.go === 'refused') {
       if (suspended(got.status, got.code) && onSignedOut) onSignedOut(got.code)
-      throw failure(action, got.status, got.code, log)
+      throw failure(action, got.status, { error: got.code }, log)
     }
-    if (got.go === 'lost') throw offline()
+    if (got.go === 'lost') throw lost()
     return got.go === 'done' ? got : null
+  }
+  async function once(action, options) {
+    const linked = await viaLink(action, options)
+    if (linked) return linked.body
+    const res = await send(action, options)
+    let text
+    try { text = await res.text() } catch (e) {
+      log('[ASN]', `網頁後台 ${action} 的回應讀到一半斷了：${e?.name ?? 'Error'}`)
+      throw lost()
+    }
+    if (!text) return null
+    try { return JSON.parse(text) } catch (e) {
+      log('[ASN]', `網頁後台 ${action} 的回應不是 JSON：${String(e?.message ?? e)}`)
+      throw new Error(`${action} 的回應格式不對`)
+    }
   }
   return {
     async call(action, options) {
-      const linked = await viaLink(action, options)
-      if (linked) return linked.body
-      const res = await send(action, options)
-      const text = await res.text()
-      if (!text) return null
-      try { return JSON.parse(text) } catch (e) {
-        log('[ASN]', `網頁後台 ${action} 的回應不是 JSON：${String(e?.message ?? e)}`)
-        throw new Error(`${action} 的回應格式不對`)
+      const waits = sameLetter(action, options) ? resendWaitsMs : []
+      const until = Date.now() + timeoutMs
+      for (let i = 0; ; i++) {
+        try { return await once(action, options) } catch (e) {
+          if (i >= waits.length || !mayHaveArrived(e) || Date.now() >= until) throw e
+          log('[ASN]', `網頁後台 ${action} 沒有等到結果，用同一個編號再寄一次（第 ${i + 1} 次）`)
+          await pause(waits[i])
+        }
       }
     },
     async bytes(action, options) {
