@@ -9,7 +9,7 @@ import { deviceNameOf, nodeNamesOf, nodeFactsOf, nodeKindsOf, unnamedLabelOf } f
 import { WAKE_ENGINES, partnerEngine } from '../partner/partner-ops.mjs'
 import { coalesced, overlayLocal } from '../partner/local-status.mjs'
 import { overlayPresence } from '../partner/presence-status.mjs'
-import { isProcessName, archivedKeysOf, buildFriends, cleanPsm, expectsReplyTo, isAsnWindow, mergeFriends, withoutCloudNode } from '../roster/roster.mjs'
+import { isProcessName, archivedKeysOf, buildFriends, cleanPsm, expectsReplyTo, isAsnWindow, markTwins, mergeFriends, withoutCloudNode } from '../roster/roster.mjs'
 import { friendId, isPartnerId, readSavedArchive } from '../partner-id.mjs'
 import { createContextWatch } from '../account/context-usage.mjs'
 import { announcesLogin } from '../partner/partner-status.mjs'
@@ -18,7 +18,7 @@ import { NOTICE_ID, isLegacyNoticeFriend, isMergedAway, isNoticeFriend, isNotice
 import { hasNudge, hueOf, initial, plain, stripNudge, stripReplyHead, unwrapShell } from '../chat/text.mjs'
 import { friendlySendError } from '../partner/display-only.mjs'
 import { notify, messageText } from '../notice/notify.mjs'
-import { peerName } from '../notice/toast-notify.mjs'
+import { noticePeer } from '../notice/toast-notify.mjs'
 import { clipRecordLine, recordRow, recordSink } from '../notice/notify-sinks.mjs'
 import { cutText } from './value.mjs'
 import { takeChatNote } from '../chat/chat-note.mjs'
@@ -205,14 +205,14 @@ export class AsnCore {
       const f = this.#decorate({ unread: 0, waiting: false, replyTo: null, ...withoutCloudNode(old ?? {}), ...m, backendStatus: m.status, backendNeedsInput: m.needsInput === true, contextPct: m.status === 'offline' ? null : (m.contextPct ?? null), modLoaded: m.modLoaded ?? null, deviceMod: m.deviceMod ?? null, elevated: m.elevated === true })
       next.set(m.id, f)
       if (this.rosterLoaded && !isAsnWindow(f) && announcesLogin(prev.get(m.id), f.status)) {
-        queueMicrotask(() => this.emit('notify', { kind: 'login', friend: f, line: messageText('login_ok', { peer: peerName(f.nick) }), sound: 'login', toast: true }))
+        queueMicrotask(() => this.emit('notify', { kind: 'login', friend: f, line: messageText('login_ok', { peer: noticePeer(f) }), sound: 'login', toast: true }))
       }
     }
     for (const f of this.friends.values()) if (isNoticeFriend(f) || isMergedAway(f)) next.set(f.id, f)
-    this.friends = next
+    this.friends = next; markTwins([...next.values()], node => this.#deviceName(node))
     for (const a of this.contextWatch.update([...next.values()].filter(f => !isAsnWindow(f)))) {
       const f = next.get(a.id)
-      queueMicrotask(() => this.emit('notify', { kind: 'context', friend: f, line: messageText('context_near_full', { peer: peerName(f.nick), pct: a.pct }), pct: a.pct, toast: true }))
+      queueMicrotask(() => this.emit('notify', { kind: 'context', friend: f, line: messageText('context_near_full', { peer: noticePeer(f), pct: a.pct }), pct: a.pct, toast: true }))
     }
     this.cwdOf = new Map(live.map(l => [l.id, '']))
     for (const m of Array.isArray(members) ? members : []) for (const a of Array.isArray(m?.agents) ? m.agents : []) if (a && a.cwd_label && friendId(m.id, a.partner_id)) this.cwdOf.set(friendId(m.id, a.partner_id), String(a.cwd_label))
@@ -398,7 +398,7 @@ export class AsnCore {
         }
         if (quietN) {
           this.log(`spool delivered ${quietN} message(s) quietly`)
-          this.emit('notify', { kind: 'msg', friend: quietLast, line: messageText('digest_msgs', { peer: peerName(quietLast.nick), n: quietN }), count: quietN, sound: 'msg', toast: true, digest: true })
+          this.emit('notify', { kind: 'msg', friend: quietLast, line: messageText('digest_msgs', { peer: noticePeer(quietLast), n: quietN }), count: quietN, sound: 'msg', toast: true, digest: true })
         }
         if (itemErr) this.#setConn('off', '有信件處理失敗（已跳過，詳見記錄）')
       }
@@ -448,7 +448,7 @@ export class AsnCore {
     this.emit('log', r.id)
     if (already && !visible) { if (quiet) return null }
     else if (shown && !quiet) this.emit('notify', { kind: 'msg', friend: f, line: text ? plain(text, { ai: true }) : noticeOf(photos), sound: 'msg', toast: !visible, hasFile: photos.some(a => a.kind === 'file'), at: t, mine: m.from_node === this.selfNode })
-    if (nudge && !quiet && !(already && !visible)) this.emit('notify', { kind: 'nudge', friend: f, line: messageText('nudge_in_toast', { peer: peerName(f.nick) }), sound: 'nudge', toast: !visible, shake: visible })
+    if (nudge && !quiet && !(already && !visible)) this.emit('notify', { kind: 'nudge', friend: f, line: messageText('nudge_in_toast', { peer: noticePeer(f) }), sound: 'nudge', toast: !visible, shake: visible })
     if (typeof m.fanout_id === 'string') void this.syncHistory(r.id, { force: true })
     return f
   }
