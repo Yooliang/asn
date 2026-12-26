@@ -21,12 +21,24 @@ export function createNarrowFourth({ history, st, isNarrow, column, showList, ph
   let inflight = []
   let drained = []
   let returning = false
+  let stepOpen = false
+  let stepHeld = false
 
   const sent = () => inflight.reduce((a, b) => a + b, 0)
   const busy = () => gate.busy() || inflight.length > 0
   const whenSettled = () => (inflight.length ? new Promise(resolve => drained.push(resolve)) : gate.whenSettled())
 
   const whenIdle = run => { if (busy()) void whenSettled().then(() => whenIdle(run)); else run() }
+
+  const push = depth => history.pushState(record(depth), '')
+  const off = () => { held = 0; stepHeld = false; st.viewing = false }
+
+  function syncStep() {
+    if (!st.viewing || stepOpen === stepHeld) return
+    stepHeld = stepOpen
+    if (stepHeld) push(++held)
+    else request(1)
+  }
 
   function request(steps) {
     inflight.push(steps)
@@ -44,10 +56,11 @@ export function createNarrowFourth({ history, st, isNarrow, column, showList, ph
   function show() {
     const layers = narrowPageLayers(st.fourth?.page, ctx())
     if (!layers.length) return false
-    for (let i = 1; i <= layers.length; i++) history.pushState(record(i), '')
+    for (let i = 1; i <= layers.length; i++) push(i)
     held = layers.length
     st.fourth = { ...st.fourth, leftAt: 0 }
     st.viewing = true
+    syncStep()
     return true
   }
 
@@ -60,7 +73,7 @@ export function createNarrowFourth({ history, st, isNarrow, column, showList, ph
 
   function leaveNow(then = {}) {
     if (busy()) return false
-    if (!st.viewing || held < 1) { st.viewing = false; held = 0; finish(then); return true }
+    if (!st.viewing || held < 1) { off(); finish(then); return true }
     gate.go(then, -held)
     return true
   }
@@ -109,6 +122,7 @@ export function createNarrowFourth({ history, st, isNarrow, column, showList, ph
 
   let stepBack = () => false
   const useStepBack = fn => { stepBack = fn }
+  const holdStep = on => { stepOpen = on; whenIdle(syncStep) }
   const stepOrPop = () => { if (!stepBack()) request(1) }
 
   function back() {
@@ -146,7 +160,7 @@ export function createNarrowFourth({ history, st, isNarrow, column, showList, ph
     const page = narrowNormalizePage(raw, ctx())
     if (!page || !st.viewing || busy()) return false
     if (replace && held > 1) history.replaceState(record(held), '')
-    else { history.pushState(record(held + 1), ''); held++ }
+    else push(++held)
     st.fourth = { ...st.fourth, page }
     return true
   }
@@ -160,23 +174,27 @@ export function createNarrowFourth({ history, st, isNarrow, column, showList, ph
   function land(depth) {
     const then = gate.take()
     if (then) {
-      held = 0
-      st.viewing = false
+      off()
       if (st.fourth) st.fourth = { ...st.fourth, leftAt: now() }
       finish(then)
       return
     }
     if (st.viewing) {
       if (depth >= held) return
-      const restore = () => { for (let i = depth + 1; i <= held; i++) history.pushState(record(i), '') }
+      const restore = () => { for (let i = depth + 1; i <= held; i++) push(i) }
       if (guard && inflight.length === 0 && guard.needs()) {
         const from = held
         restore()
         guard.ask(() => { if (!stepBack()) request(from - depth) })
         return
       }
-      if (inflight.length === 0 && stepBack()) { restore(); return }
-      if (depth === 0) { held = 0; st.viewing = false; st.fourth = null; return }
+      if (inflight.length === 0 && stepHeld) {
+        stepHeld = false
+        if (stepBack() === 'busy') { stepHeld = true; history.go(held - depth); return }
+        if (depth === --held) return
+      } else if (inflight.length === 0 && stepBack()) { restore(); return }
+      stepHeld = false
+      if (depth === 0) { off(); st.fourth = null; return }
       held = depth
       st.fourth = { ...st.fourth, page: narrowPageLayers(st.fourth.page, ctx())[depth - 1] }
       return
@@ -206,10 +224,9 @@ export function createNarrowFourth({ history, st, isNarrow, column, showList, ph
 
   function release() {
     if (!st.viewing) return
-    held = 0
-    st.viewing = false
+    off()
     if (st.fourth) st.fourth = { ...st.fourth, leftAt: now() }
   }
 
-  return { open, resume, comeBack, forget, back, close, leave, pushLayer, onPop, check, noticeArrived, holds, release, useStepBack, held: () => held, busy, whenSettled, whenIdle, SLOT: FOURTH_SLOT }
+  return { open, resume, comeBack, forget, back, close, leave, pushLayer, onPop, check, noticeArrived, holds, release, useStepBack, holdStep, held: () => held, busy, whenSettled, whenIdle, SLOT: FOURTH_SLOT }
 }
