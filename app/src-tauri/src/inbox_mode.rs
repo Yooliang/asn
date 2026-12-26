@@ -20,6 +20,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::sync::Notify;
 
+pub(crate) mod host_state;
+
 pub const INBOX_FILE: &str = "inbox.jsonl";
 pub const DONE_FILE: &str = "done.jsonl";
 
@@ -292,6 +294,7 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
         i.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         i
     };
+    let mut host = host_state::HostState::begin(&cfg.dir);
     let (mut roster_t, mut tick) = (every(cfg.roster_ms), every(250));
     roster_t.tick().await;
     tick.tick().await;
@@ -302,6 +305,7 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
     macro_rules! pull {
         ($why:expr) => {{
             let mail = pull_once(&*api, &mut store, &iso, &lg).await;
+            host.note(&cfg.dir, now_ms(), &mail);
             let room = rooms::pull(&*api, &mut store, &mut cursors, now_ms(), &iso, &lg).await;
             match mail.and(room) {
                 Ok(_) => {
@@ -390,3 +394,6 @@ mod rooms_tests;
 
 #[cfg(test)]
 mod partner_tests;
+
+#[cfg(test)]
+mod host_state_tests;

@@ -1,3 +1,4 @@
+import { keepListPlace } from './detail-place.mjs'
 import { TEXT as KNOWN, groupFp, createForgetConfirm, isBlockedPeer, isForgottenDevice } from '../device/known-peers.mjs'
 import { KNOWN_PEER_FAILED_TEXT } from '../notice/plain-errors.mjs'
 import { FpMark, deskFpMark, phoneFpMark } from '../device/fp-mark.mjs'
@@ -15,7 +16,7 @@ import { WEB_LOCK_TEXT } from './web-lock.mjs'
 import { ADD_TEXT } from '../account/add-device.mjs'
 import { AsnAddDevice } from '../../parts/add-device.mjs'
 import { cloudDeviceRow } from './wide-device.mjs'
-import { modStatusLine } from './mod-line.mjs'
+import { modAction, modStatusLine } from './mod-line.mjs'
 import { accountLine, INCOMPLETE_LABEL, INCOMPLETE_REASON, loginIncomplete, usableAtText } from '../account/claude-accounts.mjs'
 import { catByKey, normalizeCatKey } from './settings-cats.mjs'
 import { notInstalledText } from '../launch/tool-status.mjs'
@@ -82,7 +83,7 @@ export const SETTING_OPS = [
   'quota-refresh','quota-mm-add', 'quota-mm-remove', 'quota-share', 'quota-unshare', 'quota-copy', 'quota-close', 'quota-cancel',
   'notify', 'push', 'browser-notify', 'now-playing', 'me-status','me-psm', 'avatar-style', 'skin', 'frame', 'uiScale', 'mode', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim', 'groupOrder', 'sortBy',
   'voice-save', 'voice-install', 'voice-preview', 'voice-mic-settings', 'acct-allow-switch', 'relogin-ask', 'relogin-yes', 'relogin-no', 'relogin-close', 'install-yes', 'install-no', 'install-close', 'install-cancel', 'install-terminal', 'row-switch', 'device-move', 'device-reorder', 'device-show', 'device-remove', 'device-restore', 'roster-refresh',
-  'closeTo', 'autostart', 'guard', 'guard-resume', 'open-link', 'open-guide', 'open-update', 'open-setting', 'launch-remote-control', 'bridge-launch', 'bridge-auto-resume', 'bridge-compact', 'bridge-compact-n', 'bridge-compact-quota', 'tm-handover', 'known-forget', 'known-restore', 'known-refresh', 'device-rename', 'device-rename-clear', 'replace-pick', 'replace-do', 'replace-keep', 'replace-clear', 'known-login-ok', 'bridge-term-server', 'bridge-term-fetch-retry', 'bridge-screen-watch', 'bridge-perm-phone', 'bridge-mobile-view', 'bridge-unaddressed', 'bridge-takeover', 'bridge-takeover-yes', 'bridge-takeover-no', 'autoCheck', 'check-update', 'open-play', 'releases-retry', 'usage-refresh', 'launch-max', 'launch-cwd-add', 'launch-cwd-remove', 'launch-cwd-suggest', 'launch-recheck', 'launch-install-ask', 'launch-install-yes', 'launch-install-no', 'pi-setup-ask', 'pi-setup-install', 'pi-setup-cancel', 'pi-setup-remove', 'avatar-remove', 'pi-login', 'open-ui-log', 'tm-open', 'tm-close', 'tm-ask', 'tm-cancel', 'tm-confirm', 'tm-wake', 'tm-adopt', 'tm-view', 'tm-restart-ask', 'tm-restart-cancel', 'tm-restart-confirm',
+  'closeTo', 'autostart', 'guard', 'guard-resume', 'open-link', 'open-guide', 'open-update', 'open-setting', 'launch-remote-control', 'bridge-launch', 'bridge-auto-resume', 'bridge-compact', 'bridge-compact-n', 'bridge-compact-quota', 'tm-handover', 'known-forget', 'known-restore', 'known-refresh', 'device-rename', 'device-rename-clear', 'replace-pick', 'replace-do', 'replace-keep', 'replace-clear', 'known-login-ok', 'bridge-term-server', 'bridge-term-fetch-retry', 'bridge-screen-watch', 'bridge-perm-phone', 'bridge-mobile-view', 'bridge-unaddressed', 'bridge-takeover', 'bridge-takeover-yes', 'bridge-takeover-no', 'autoCheck', 'check-update', 'open-play', 'releases-retry', 'usage-refresh', 'launch-max', 'launch-cwd-add', 'launch-cwd-remove', 'launch-cwd-suggest', 'launch-recheck', 'launch-install-ask', 'launch-install-yes', 'launch-install-no', 'pi-setup-ask', 'pi-setup-install', 'pi-setup-cancel', 'pi-setup-remove', 'avatar-remove', 'pi-login', 'mod-install', 'open-ui-log', 'tm-open', 'tm-close', 'tm-ask', 'tm-cancel', 'tm-confirm', 'tm-wake', 'tm-adopt', 'tm-view', 'tm-restart-ask', 'tm-restart-cancel', 'tm-restart-confirm',
 ]
 
 export const SettingsPanel = {
@@ -97,7 +98,8 @@ export const SettingsPanel = {
     const isAdvanced = computed(() => cat.value === ADVANCED_KEY || advVendor.value !== '')
     const panelLayout = computed(() => (props.layout === 'stack' ? 'stack' : 'split'))
     const advancedLayout = panelLayout
-    const picked = ref(props.dev)
+    const picked = ref(props.dev), rootEl = ref(null)
+    keepListPlace(picked, () => rootEl.value)
     const askRemove = ref(props.askRemove)
     const allDevs = computed(() => (Array.isArray(props.st.devices) ? props.st.devices : []))
     const add = computed(() => props.cloudClaim?.add ?? null)
@@ -320,9 +322,9 @@ export const SettingsPanel = {
     const { lay: windowLay } = useLayout(props)
     const closeOptions = CLOSE_CHOICES.map(value => ({ value, label: CLOSE_LABEL[value] }))
     const remoteGuide = useRemoteGuide({ dev: () => curDev.value, flow: () => props.remoteCli, installUi: () => props.installUi, unread: () => Boolean(props.st.rosterUnread), act, launch: v => emit('launch', v) })
-    return { numBox, remoteGuide, installPanel, renameFailOf, ADD_TEXT, add, addSt, askRevoke, revocable, revokeNow, startAdd, pairCloud, addCloud, addPc, addCancel, openVendors, keepOpen, panelLayout, detailLayout, deviceHead, peerBlockedLayout, renameTexts, PHONE_KNOWN_TEXT, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, curForgotten, blockedKey, knownReadError, retryKnown, forgetFailLine, deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, deskFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, phoneKnown, forgetBox, forget, gripKey, rowLine,
+    return { numBox, rootEl, remoteGuide, installPanel, renameFailOf, ADD_TEXT, add, addSt, askRevoke, revocable, revokeNow, startAdd, pairCloud, addCloud, addPc, addCancel, openVendors, keepOpen, panelLayout, detailLayout, deviceHead, peerBlockedLayout, renameTexts, PHONE_KNOWN_TEXT, LAUNCH_MAX_NOTE, TM, openTasks, KNOWN, deskFpMark, groupFp, shortFp, NAME_MAX, deviceNameError, view, setView, curBlocked, curForgotten, blockedKey, knownReadError, retryKnown, forgetFailLine, deskRowFp, deskRowBlocked, deviceListLayout, deviceDetailLayout, deviceFp, deskFp, openInfo, renaming, renameText, renameErr, renameStart, renameCancel, renameSave, joined, removed, curKnown, phoneKnown, forgetBox, forget, gripKey, rowLine,
       accountLayout, acctView, acctViewBar, pickAcctView: pickAccountView, wallCells, wallPartners, QUOTA_TEXT, shareKey, mmEmail, mmKey, mmOpen, addMinimax, devRows, cloudSlotOf, rowResult, pickMenu, pressShareYes, accountMenuItems, shareConfirmOf, loginLostOf, loginNotices, reloginHere, reloginAttrs, askLocalRelogin, localReloginRowOf, busyNow, pressDev,
-      act, usageTab, profileLayout, updateList, updateLayout, updateReload, notifyList, notifyLayout, notifyValues, notifyToggle, voiceList, voiceLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, pickFile, USAGE_NOTE, accountLine, termServerHelp, termServerStateLine, termFetchLine, TERM_SERVER_MISSING_NOTE, TERM_FIXED_NOTE, termFixedProblem, termServerWhyLine, keyProtectionNote,
+      act, usageTab, profileLayout, updateList, updateLayout, updateReload, notifyList, notifyLayout, notifyValues, notifyToggle, voiceList, voiceLayout, about, aboutLayout, aboutLogViewer, modLine: modStatusLine, modAction, pickFile, USAGE_NOTE, accountLine, termServerHelp, termServerStateLine, termFetchLine, TERM_SERVER_MISSING_NOTE, TERM_FIXED_NOTE, termFixedProblem, termServerWhyLine, keyProtectionNote,
       rp, REPLACE_TEXT, cat, catIcon, ROSTER_TEXT, usedOnText, DESK_RELOGIN_TEXT, switchTargets, devs, curDev, askRemove, backToList, removeNow, dragKey, overKey, overAfter, gripDown, gripMove, gripUp, gripCancel, DEVICE_TEXT, canRemoveRow, NO_QUOTA_TEXT, isIncomplete: loginIncomplete, INCOMPLETE_LABEL, INCOMPLETE_REASON, usableAt: a => usableAtText(a),
       AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL,
       lookList, lookLayout, caps, WEB_LOCK_TEXT, hostReady: () => host.available,
@@ -331,7 +333,7 @@ export const SettingsPanel = {
       SECURITY_KEY, SECURITY_TEXT, securityAside, phones,
     }
   },
-  template: `<div class="list settings panel-set">
+  template: `<div class="list settings panel-set" ref="rootEl">
       <h2 :class="['panel-h', 'panel-h-tabbed']" v-if="title && !(catKey === 'devices' && curDev) && !acctViewBar">{{ title }}</h2>
       <div class="panel-hbar" v-else-if="title && acctViewBar"><h2 class="panel-h panel-h-tabbed">{{ title }}</h2><asn-account-view-toggle :value="acctView.value" @pick="pickAcctView"></asn-account-view-toggle></div>
       <!-- 頭像風格（#2826）：「個人」底下的一頁，畫面在共用元件 AsnAvatarStylePage -->
@@ -407,7 +409,7 @@ export const SettingsPanel = {
         </template>
         <template #claude>
           <div class="asn-window-set" :class="windowLay">
-          <other-account-auto-panel :layout="advancedLayout" :locked="webLock"></other-account-auto-panel>
+          <other-account-auto-panel :locked="webLock"></other-account-auto-panel>
           <template v-if="caps.bridge">
           <asn-setting-section :title="ADVANCED_TEXT.handoff" :aside="ADVANCED_TEXT.scopeLocal" aria-label="自動交接與提示">
             <template v-if="st.bridge">
@@ -432,7 +434,10 @@ export const SettingsPanel = {
             </asn-setting-row>
           </asn-setting-section>
           <asn-setting-section title="Claude 外掛" aria-label="Claude 外掛" v-if="modLine(st.accounts && st.accounts.mod)">
-            <small class="asn-sec-line" role="status">{{ modLine(st.accounts && st.accounts.mod) }}</small>
+            <small class="asn-sec-line" role="status">{{ modLine(st.accounts.mod, st.accounts.modFresh) }}</small>
+            <div class="asn-sec-line" v-if="modAction(st.accounts.mod)">
+              <asn-button @click="act('mod-install')">{{ modAction(st.accounts.mod) }}</asn-button>
+            </div>
           </asn-setting-section>
           </template>
           <div class="m-card" v-else><asn-note>{{ ADVANCED_TEXT.phoneOthers }}</asn-note></div>
@@ -453,7 +458,8 @@ export const SettingsPanel = {
               <asn-button v-if="st.piSetup.showRemove" :disabled="st.piSetup.busy" @click="act('pi-setup-remove')">{{ st.piSetup.removeLabel }}</asn-button>
               <asn-button v-if="st.piSetup.showLogin" @click="act('pi-login')">{{ st.piSetup.loginLabel }}</asn-button>
             </div>
-            <small v-if="st.piSetup.msg" role="status">{{ st.piSetup.msg }}</small>
+            <asn-status v-if="st.piSetup.msg && st.piSetup.failed" kind="fail" :text="st.piSetup.msg"></asn-status>
+            <small v-else-if="st.piSetup.msg" role="status">{{ st.piSetup.msg }}</small>
           </section>
           <asn-status v-else kind="unreadable" :text="ADVANCED_TEXT.piUnread"></asn-status>
           </template>
@@ -548,6 +554,7 @@ export const SettingsPanel = {
               </table>
             </section>
             <small v-if="st.usage.data.unpriced">{{ st.usage.data.unpriced }}</small>
+            <small v-if="st.usage.data.borrowed">{{ st.usage.data.borrowed }}</small>
             <small>{{ st.usage.data.priceLine }}</small>
           </template>
         </div>

@@ -12,7 +12,7 @@ impl Relay {
             client: reqwest::Client::new(), base, entry: entry::global(), key: std::sync::RwLock::new(key), node, window: Mutex::new(window), old: Mutex::new(vec![]), ack_agent: Mutex::new(HashMap::new()), unaddressed: Mutex::new(vec![]), unaddressed_acked: Mutex::new(vec![]), bridge_on: AtomicBool::new(false), connect_retry_ms: if cfg!(test) { &[][..] } else { &CONNECT_RETRY_MS[..] }, gateway_retry_ms: if cfg!(test) { &[][..] } else { &GATEWAY_RETRY_MS[..] }, log_sink: Mutex::new(None), owner_dir: Mutex::new(None),
             presence: Mutex::new(("online".into(), String::new())), presence_slow: AtomicBool::new(false), presence_ok: AtomicBool::new(false), presence_closed: AtomicBool::new(false), update_requested: AtomicBool::new(false), setup_requested: Mutex::new(None), caps_sources: Mutex::new(Vec::new()),
             presence_wake: tokio::sync::Notify::new(), link: Default::default(), foreground_ms: AtomicU64::new(0), reports_foreground: cfg!(target_os = "android"), now_playing: Default::default(),
-            ui_inbox_ms: AtomicU64::new(0), started_ms: crate::heartbeat::now_ms(), spool: Mutex::new(vec![]), presence_kind: std::sync::OnceLock::new(),
+            ui_inbox_ms: AtomicU64::new(0), started_ms: crate::heartbeat::now_ms(), spool: Mutex::new(vec![]), presence_kind: std::sync::OnceLock::new(), trouble: Mutex::new(None),
             #[cfg(desktop)]
             presence_link: Default::default(),
         }
@@ -134,6 +134,7 @@ impl Relay {
         match self.api_with("asn_presence", Some(body), timeout).await {
             Ok(v) => {
                 self.presence_ok.store(true, Ordering::Relaxed);
+                self.note_trouble(None);
                 #[cfg(desktop)]
                 self.presence_ready_sent(ready_field);
                 if self.presence_slow.swap(false, Ordering::Relaxed) {
@@ -154,7 +155,7 @@ impl Relay {
                 true
             }
             Err(e) => {
-                elog!("asn_presence failed: {e}");
+                self.note_trouble(Some(&e));
                 true
             }
         }
@@ -261,8 +262,11 @@ impl Relay {
         true
     }
 
-    /// 關閉時盡力回報一次離線（失敗、逾時都不擋關閉）；只送一次。在獨立執行緒裡跑，不論從哪個執行緒呼叫都安全。
-    /// 最多等 `OFFLINE_REQUEST_TIMEOUT + OFFLINE_GRACE`：請求自己有逾時，但連線失敗的重試與卡住的工作不准拖住關閉（#3201）
+    pub fn resume_presence(&self) {
+        self.presence_closed.store(false, Ordering::Relaxed);
+        self.presence_wake.notify_one();
+    }
+
     pub fn report_offline_blocking(self: &std::sync::Arc<Self>, version: &str) {
         self.report_offline_within(version, OFFLINE_REQUEST_TIMEOUT, OFFLINE_REQUEST_TIMEOUT + OFFLINE_GRACE);
     }
