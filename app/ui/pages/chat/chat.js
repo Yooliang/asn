@@ -21,6 +21,7 @@ import { roomCardBridge } from '../../lib/rooms/card-submit.mjs'
 import { installBanner, installNoticeD } from '../../lib/notice/notify-sinks.mjs'
 import { pendingHandover } from '../../lib/launch/open-wait.mjs'
 import { setForgetter } from '../../lib/partner/archive.mjs'
+import { opShare } from '../../lib/partner/op-share.mjs'
 import { AsnAskBox } from '../../parts/ask-box.mjs'
 import { AsnDropHint } from '../../parts/drop-hint.mjs'
 import { createPaneDrop } from '../../lib/chat/file-drop.mjs'
@@ -68,6 +69,8 @@ const app = createApp({
     const cards = ref([])
     const roomUnread = ref('')
     eventHub.subscribe('asn:room', p => { if (p.id === id) { cards.value = p.cards ?? []; roomUnread.value = typeof p.unreadable === 'string' ? p.unreadable : '' } })
+    opShare.onTell = e => { void emit('asn:cmd', { op: 'op-going', id: e.friendId, going: e }) }
+    eventHub.subscribe('asn:state', s => { opShare.load(s.opsGoing) })
     const sayHello = async () => {
       try { await eventHub.readyFor(['asn:avatars', 'asn:state', 'asn:log', 'asn:room']) } catch (e) { console.warn(`[ASN] 對話視窗的事件沒掛好（asn:avatars／asn:state／asn:log／asn:room），照送 hello：${e?.message ?? e}`) }
       emit('asn:cmd', { op: 'hello', id })
@@ -135,8 +138,8 @@ const app = createApp({
       cards, roomUnread, roomRetry: () => emit('asn:cmd', { op: 'room-retry', id }),
       groupMenu: op => emit('asn:cmd', { op: 'group-menu', id, what: op }),
       groupDecide: (cardId, approve) => emit('asn:cmd', { op: 'group-decide', id, cardId, approve }),
-      skin, termViewApi, eventHub, callState, f, roster, me, chatBarApi, selfNode, loadOlder, log, look, friendAv, meAv, voice, photoApi, shotApi, usageApi, usageAccount, compactLimit, beingViewed, plain, ctl, RESIZE_DIRS, resizeFrom,
-      viewedStop: vid => emit('asn:cmd', { op: 'viewed-stop', id: vid }),   // 本人在這個視窗切到「終端」：請名單視窗結束別台的連線
+      skin, termViewApi, eventHub, callState, f, roster, me, chatBarApi, selfNode, loadOlder, log, look, friendAv, meAv, avatars, voice, photoApi, shotApi, usageApi, usageAccount, compactLimit, beingViewed, plain, ctl, RESIZE_DIRS, resizeFrom,
+      viewedStop: vid => emit('asn:cmd', { op: 'viewed-stop', id: vid }),
       send: (text, opts) => emit('asn:cmd', { op: 'send', id, text, voice: opts?.voice === true, replySeq: opts?.replySeq }),
       nudge: () => emit('asn:cmd', { op: 'nudge', id }),
       barRecord,
