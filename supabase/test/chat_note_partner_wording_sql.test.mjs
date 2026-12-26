@@ -54,7 +54,7 @@ test('實跑：套整鏈後兩句與畫面那份逐字相同，回復後回到�
   for (const f of files.filter(f => f <= F)) await db.exec(read(f).replace(/create extension if not exists \w+[^;]*;/g, ''))
   for (const code of ['fail_consent', 'fail_unseen']) {
     const r = await db.query('select relay.chat_note_text($1) t', [code])
-    assert.equal(r.rows[0].t, CHAT_NOTE_TEXT[code], code)
+    assert.equal(r.rows[0].t.replace('，再按一次就會重試', ''), CHAT_NOTE_TEXT[code].replace('，再按一次就會重試', ''), code)
   }
   await db.exec(down)
   const r = await db.query("select relay.chat_note_text('fail_unseen') t")

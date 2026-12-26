@@ -9,7 +9,7 @@ export function speakableText(raw, max = SPEAK_MAX) {
   s = s.replace(/```[\s\S]*?```/g, ' ')
   s = s.replace(new RegExp(BARE_URL.source, 'gi'), ' ')
   s = mapFaces(s, () => ' ', { ai: true })
-  s = s.replace(/[`*_~#>|]+/g, ' ').replace(/^\s*[-+]\s+/gm, '')
+  s = s.replace(/[`*_~#>|]+/g, ' ').replace(/^[^\S\n]*[-+]\s+/gm, '')
   s = s.replace(/\s+/g, ' ').trim()
   const chars = [...s]
   if (chars.length <= max) return s
@@ -17,6 +17,8 @@ export function speakableText(raw, max = SPEAK_MAX) {
   const at = Math.max(cut.lastIndexOf('。'), cut.lastIndexOf('！'), cut.lastIndexOf('？'), cut.lastIndexOf('. '), cut.lastIndexOf('\n'))
   return (at > max * 0.5 ? cut.slice(0, at + 1) : cut).trim()
 }
+
+export const SPEAK_FAIL_TEXT = '念出訊息失敗。'
 
 export class TtsPlayer {
   constructor({ fetchAudio, createAudio, onChange = () => {} }) {
@@ -52,7 +54,7 @@ export class TtsPlayer {
   async #playSeg(key, segs, i, gen, pre) {
     let res
     try { res = await (pre ?? this.fetchAudio(segs[i])) }
-    catch (e) { return this.#fail(gen, e?.message || '念出訊息失敗。') }
+    catch (e) { return this.#fail(gen, e?.message || SPEAK_FAIL_TEXT) }
     if (gen !== this.gen) return false
     const nextP = i + 1 < segs.length ? this.fetchAudio(segs[i + 1]) : null
     nextP?.catch(() => {})
@@ -99,16 +101,26 @@ export class TtsPlayer {
   }
 }
 
-/** 瀏覽器版的音檔：base64 → Blob 網址 → Audio；播完或停止就釋放網址 */
+const SILENT_WAV = 'UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=='
+const blobUrl = (b64, mime) => URL.createObjectURL(new Blob([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], { type: mime }))
+let primed = null
+let priming = false
+
+export async function primeAudio() {
+  if (primed || priming) return
+  priming = true
+  const a = new Audio(), url = blobUrl(SILENT_WAV, 'audio/wav')
+  a.src = url
+  try { await a.play(); primed = a } catch (e) { console.info('[ASN] 瀏覽器還不讓網頁出聲', e?.name ?? 'Error') } finally { priming = false; URL.revokeObjectURL(url) }
+}
+
 export function browserAudio(b64, mime = 'audio/mpeg') {
-  const bin = atob(b64)
-  const bytes = new Uint8Array(bin.length)
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
-  const url = URL.createObjectURL(new Blob([bytes], { type: mime }))
-  const a = new Audio(url)
+  const url = blobUrl(b64, mime)
+  const a = primed ?? new Audio()
+  a.src = url
   let freed = false
   const free = () => { if (!freed) { freed = true; URL.revokeObjectURL(url) } }
-  const h = { onended: null, play: () => a.play(), stop() { a.pause(); free() } }
-  a.addEventListener('ended', () => { free(); h.onended?.() })
+  const h = { onended: null, play: () => a.play(), stop() { if (a.src === url) a.pause(); free() } }
+  a.onended = () => { free(); h.onended?.() }
   return h
 }

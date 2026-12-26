@@ -238,7 +238,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if super::claude_screen::login_needs_command(screen) {
             return self.login_command_send(snap, &offer.hash, check);
         }
-        if matches!(kind, K::UsageMenu | K::TrustFolder | K::BypassWarning | K::OtherAccount | K::PlanApproval | K::Login | K::FirstRun) {
+        if super::claude_screen::needs_arrows(screen) || matches!(kind, K::UsageMenu | K::TrustFolder | K::BypassWarning | K::OtherAccount | K::PlanApproval | K::Login | K::FirstRun | K::StartupAsk) {
             let target = screen.options.iter().position(|o| o.n == n).ok_or("這個提示沒有這個選項")?;
             let mut recheck = || -> Result<Option<(usize, String)>, String> {
                 match check() {
@@ -262,6 +262,14 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 }
             };
             return self.usage_send_with(snap, &offer.hash, screen.cursor, target, &mut recheck, USAGE_STEP_WAIT);
+        }
+        if let Some(last) = super::claude_screen::question_digit_rows(screen).filter(|last| screen.cursor > *last) {
+            let mut recheck = || match check() {
+                Ok((s2, sc, p2)) if sc.kind == kind && sc.submit == screen.submit => Ok(Some((sc.cursor, phone_offer(shown, &sc, p2, Some(&s2.cwd)).hash))),
+                Ok(_) => Ok(None),
+                Err(e) => Err(e),
+            };
+            self.question_step_up(snap, &offer.hash, screen.cursor, last, &mut recheck, USAGE_STEP_WAIT)?;
         }
         let dir = self.dir()?;
         self.wez(&dir).send_bytes(&snap.window.sock, snap.pane_id, &n.to_string())
@@ -439,4 +447,29 @@ impl<R: Runner, F: Fs> TermService<R, F> {
             _ => Ok(()),
         }
     }
+
+    pub(super) fn question_step_up(&self, snap: &SessionSnap, want: &str, cursor: usize, last: usize, recheck: &mut dyn FnMut() -> Result<Option<(usize, String)>, String>, wait: std::time::Duration) -> Result<(), String> {
+        let dir = self.dir()?;
+        let w = self.wez(&dir);
+        let mut now = cursor;
+        while now > last {
+            w.send_bytes(&snap.window.sock, snap.pane_id, &encode_keys(&[AnswerKey::Up])?)?;
+            let mut moved = None;
+            for _ in 0..USAGE_STEP_TRIES {
+                std::thread::sleep(wait);
+                match recheck() {
+                    Ok(Some((c, hash))) if hash == want && c < now => {
+                        moved = Some(c);
+                        break;
+                    }
+                    Ok(Some((_, hash))) if hash == want => {}
+                    _ => return Err(QUESTION_STUCK.into()),
+                }
+            }
+            now = moved.ok_or(QUESTION_STUCK)?;
+        }
+        Ok(())
+    }
 }
+
+pub(super) const QUESTION_STUCK: &str = "游標停在要打字的那一格，移不回選項，所以沒有送出。請到那台電腦的畫面上回答";
