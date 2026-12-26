@@ -19,7 +19,7 @@ export const LOCK_NOTICE = '很久沒有人使用。重新登入就能接著用�
 export const LOCK_TITLE = '畫面已鎖住'
 export const LOCK_WAIT_MS = 2_000
 
-export function createWebLogin({ session, store = createCredentialStore(), base, anon, fetchFn, page, backend = null, idle = null, locks = globalThis.navigator?.locks, now = () => Date.now(), timers = globalThis, log = console.warn }) {
+export function createWebLogin({ session, store = createCredentialStore(), base, anon, fetchFn, page, backend = null, idle = null, locks = globalThis.navigator?.locks, now = () => Date.now(), timers = globalThis, log = console.warn, onLogout = () => {} }) {
   let reason = '', locking = false
   const remember = why => { try { if (why) page.session.setItem(NOTICE_KEY, why); else page.session.removeItem(NOTICE_KEY) } catch (e) { log('[ASN]', `網頁登入說明存不進分頁暫存：${String(e?.message ?? e)}`) } }
   const recall = () => { try { return page.session.getItem(NOTICE_KEY) ?? '' } catch (e) { log('[ASN]', `網頁登入說明讀不到：${String(e?.message ?? e)}`); return '' } }
@@ -121,6 +121,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     },
     async logout() {
       await tellBackend()
+      onLogout()
       expire('')
     },
     async lock() {

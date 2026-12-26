@@ -136,6 +136,8 @@ mod partner_op_contract_tests;
 #[cfg(test)]
 mod usage_since_tests;
 #[cfg(test)]
+mod room_again_tests;
+#[cfg(test)]
 mod signed_calls_1812_tests;
 #[cfg(test)]
 mod offline_3201_tests;
@@ -162,6 +164,8 @@ mod closed_port_3031_tests;
 #[cfg(test)]
 pub(crate) mod entry_tests;
 #[cfg(test)]
+mod gz_tests;
+#[cfg(test)]
 mod presence_token_tests;
 #[cfg(test)]
 mod presence_kind_5653_tests;
@@ -171,6 +175,7 @@ mod presence_state_tests;
 pub type CapsSource = std::sync::Arc<dyn Fn() -> Option<Value> + Send + Sync>;
 
 mod entry;
+mod gz;
 mod errors;
 mod bodies;
 mod builders;
