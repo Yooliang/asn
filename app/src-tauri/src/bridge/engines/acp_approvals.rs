@@ -29,11 +29,11 @@ impl Target {
     pub fn is_owner(&self) -> bool {
         self.node == OWNER_NODE && self.agent.is_none()
     }
-    fn hears(&self, node: &str, agent: &str) -> bool {
+    fn hears(&self, from: &Target) -> bool {
         if self.is_owner() {
-            return crate::relay::is_person_alias(node);
+            return crate::relay::is_person_alias(&from.node);
         }
-        self.node == node && self.agent.as_deref().map(|a| a == agent).unwrap_or(true)
+        self.node == from.node && (self.agent.is_none() || self.agent == from.agent)
     }
 }
 
@@ -171,7 +171,8 @@ impl Approvals {
     /// 一封寄給工作者的信：是不是在回覆授權？
     pub fn handle_reply(&self, worker: &WorkerKey, from_node: &str, from_agent: &str, text: &str) -> Handled {
         let no = Handled { handled: false, note: None };
-        let mine: Vec<_> = self.pending_for(worker).into_iter().filter(|(_, _, ts)| ts.iter().any(|t| t.hears(from_node, from_agent))).collect();
+        let from = Target { node: from_node.into(), agent: Some(from_agent.into()) };
+        let mine: Vec<_> = self.pending_for(worker).into_iter().filter(|(_, _, ts)| ts.iter().any(|t| t.hears(&from))).collect();
         if mine.is_empty() {
             return no;
         }
