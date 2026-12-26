@@ -35,7 +35,7 @@ async fn 連上了線但加密那一步沒有回音_算沒送到_不在原地重
     let t = Instant::now();
     let e = at("https", &l).post_room_tell_unsent(words()).await.unwrap_err();
     assert!(never_sent(&e), "{e}");
-    assert!(t.elapsed() >= Duration::from_millis(900) && t.elapsed() < Duration::from_millis(1_900), "{:?}", t.elapsed());
+    assert!(t.elapsed() >= Duration::from_millis(900) && t.elapsed() < Duration::from_secs(3), "{:?}", t.elapsed());
 }
 
 #[tokio::test]

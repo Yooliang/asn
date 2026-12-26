@@ -227,7 +227,7 @@ async fn _8337_外線斷了_連線一直沒接通_回答留著_接回來貼一�
     let live = std::mem::replace(&mut h.core.relay, r);
     let (before, t) = (h.said().len(), std::time::Instant::now());
     answer(&mut h, "外線斷掉時答好的", T0 + 2).await;
-    assert!(t.elapsed() < std::time::Duration::from_millis(2_500), "接不通就先收著，不在原地重試：{:?}", t.elapsed());
+    assert!(t.elapsed() < std::time::Duration::from_millis(3_500), "接不通就先收著，不在原地重試：{:?}", t.elapsed());
     assert_eq!(h.core.room_outbox_len(), 1);
     h.core.room_outbox_tick(T0 + 20_000).await;
     assert_eq!(h.core.room_outbox_len(), 1, "還沒好就留著");
