@@ -76,7 +76,7 @@ test('#7797 更新到一半又來好幾個通知：做完再補一次，不會�
   assert.equal(w.back.calls.filter(c => c === 'relay_rooms').length, 2)
 })
 
-test('#7797 LINE 切到背景時不問後台；切回來馬上補上剛剛錯過的，沒錯過就不多問', async () => {
+test('#7797 LINE 切到背景時不問後台；切回來馬上補上剛剛錯過的，同一下只問一次', async () => {
   const w = world()
   await w.app.open({ kind: 'room', id: 'r1' })
   w.show(false)
@@ -84,10 +84,10 @@ test('#7797 LINE 切到背景時不問後台；切回來馬上補上剛剛錯過
   await w.app.ring({ kind: 'room' })
   assert.deepEqual(w.back.calls, [])
   w.show(true)
-  await w.app.missedBell.wake()
+  await w.app.catchUp.wake()
   assert.deepEqual(w.bodies(), ['你好', '背景來的'])
   w.back.calls.length = 0
-  await w.app.missedBell.wake()
+  await w.app.catchUp.wake()
   assert.deepEqual(w.back.calls, [])
 })
 
