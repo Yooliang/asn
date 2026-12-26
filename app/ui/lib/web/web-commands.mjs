@@ -61,7 +61,7 @@ export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'auth_notice_prefs_set', 'auth_other_account_auto_set', 'auth_skip_login', 'auth_web_idle_set', 'auto_resume_status', 'autostart_blocked',
   'autostart_get', 'autostart_note', 'autostart_set', 'autostart_supported', 'bridge_fill_keyless', 'bridge_remove_keyless', 'bridge_retry_partner_sync', 'bridge_retry_roster',
   'bridge_retry_sys_alert', 'bridge_retry_term_fetch', 'bridge_set_auto_resume', 'bridge_set_compact_handoff', 'bridge_set_mobile_view', 'bridge_set_perm_phone',
-  'bridge_set_remote_launch', 'bridge_set_screen_watch', 'bridge_set_term_server', 'bridge_set_unaddressed_to', 'bridge_status', 'bridge_takeover', 'capture_ui_ready',
+  'bridge_set_remote_launch', 'bridge_set_screen_watch', 'bridge_set_status_nudge', 'bridge_set_term_server', 'bridge_set_unaddressed_to', 'bridge_status', 'bridge_takeover', 'capture_ui_ready',
   'chat_visible', 'claude_account_current', 'claude_account_delete', 'claude_account_save', 'claude_account_switch', 'claude_account_undo', 'claude_accounts_list',
   'claude_login_failed', 'claude_mod_check', 'claude_mod_report', 'claude_quota_state', 'claude_takeover_query', 'claude_takeover_run', 'close_chats', 'close_panels',
   'cloud_agent_approve', 'cloud_agent_claim', 'cloud_agent_create', 'cloud_agent_list', 'cloud_agent_peek', 'cloud_agent_rename', 'cloud_agent_revoke', 'cloud_channel_invite',

@@ -88,6 +88,7 @@ pub struct BridgeSettings {
     pub term_server_on: bool,
     /// 使用者關掉了「夥伴卡住時跳提示」（todo-next-162）。預設是開的，所以記「關」
     pub screen_watch_off: bool,
+    pub status_nudge_off: bool,
     /// 使用者關掉了「權限框傳到其他設備」（#853）。預設是開的，所以記「關」
     pub perm_phone_off: bool,
     /// 使用者關掉了「允許移動設備查看終端」。預設是開的，所以記「關」。關掉後，手機看這台的請求一律拒絕，進行中的也會結束
@@ -101,7 +102,7 @@ pub struct BridgeSettings {
 
 impl Default for BridgeSettings {
     fn default() -> Self {
-        BridgeSettings { enabled: false, allow_takeover: false, allow_remote_launch: false, unaddressed_to: String::new(), auto_resume_off: false, term_server_off: false, term_server_on: false, screen_watch_off: false, perm_phone_off: false, mobile_view_off: false, compact_handoff_off: false, compact_handoff_n: compact::N_DEFAULT, compact_handoff_quota_pct: compact::QUOTA_USED_DEFAULT }
+        BridgeSettings { enabled: false, allow_takeover: false, allow_remote_launch: false, unaddressed_to: String::new(), auto_resume_off: false, term_server_off: false, term_server_on: false, screen_watch_off: false, status_nudge_off: false, perm_phone_off: false, mobile_view_off: false, compact_handoff_off: false, compact_handoff_n: compact::N_DEFAULT, compact_handoff_quota_pct: compact::QUOTA_USED_DEFAULT }
     }
 }
 
@@ -144,7 +145,7 @@ pub fn remote_management_on(data_dir: &Path) -> bool {
     read_settings(data_dir).allow_remote_launch
 }
 fn doc_to_settings(d: &crate::settings::BridgeDoc) -> BridgeSettings {
-    BridgeSettings { enabled: true /* 固定開啟：內建收發室不可關閉（舊設定檔裡的 false 一律忽略） */, allow_takeover: d.allow_takeover, allow_remote_launch: d.allow_remote_launch, unaddressed_to: d.unaddressed_to.clone(), auto_resume_off: d.auto_resume_off, term_server_off: d.term_server_off, term_server_on: d.term_server_on, screen_watch_off: d.screen_watch_off, perm_phone_off: d.perm_phone_off, mobile_view_off: d.mobile_view_off, compact_handoff_off: d.compact_handoff_off, compact_handoff_n: compact::clamp_n(Some(i64::from(d.compact_handoff_n))), compact_handoff_quota_pct: compact::clamp_quota_used(Some(i64::from(d.compact_handoff_quota_pct))) }
+    BridgeSettings { enabled: true /* 固定開啟：內建收發室不可關閉（舊設定檔裡的 false 一律忽略） */, allow_takeover: d.allow_takeover, allow_remote_launch: d.allow_remote_launch, unaddressed_to: d.unaddressed_to.clone(), auto_resume_off: d.auto_resume_off, term_server_off: d.term_server_off, term_server_on: d.term_server_on, screen_watch_off: d.screen_watch_off, status_nudge_off: d.status_nudge_off, perm_phone_off: d.perm_phone_off, mobile_view_off: d.mobile_view_off, compact_handoff_off: d.compact_handoff_off, compact_handoff_n: compact::clamp_n(Some(i64::from(d.compact_handoff_n))), compact_handoff_quota_pct: compact::clamp_quota_used(Some(i64::from(d.compact_handoff_quota_pct))) }
 }
 /// 系統告警代寄的兩個設定（#2440）。不放進 [`BridgeSettings`]：它們沒有畫面、不經 `update_settings` 寫入，
 /// 只由使用者手改 `bridge.json`；寫其他欄位時這兩欄原樣留在檔裡（`BridgeDoc` 有宣告，`apply_settings` 不動它們）
@@ -171,6 +172,7 @@ fn apply_settings(d: &mut crate::settings::BridgeDoc, s: &BridgeSettings) {
     d.term_server_off = s.term_server_off;
     d.term_server_on = s.term_server_on;
     d.screen_watch_off = s.screen_watch_off;
+    d.status_nudge_off = s.status_nudge_off;
     d.perm_phone_off = s.perm_phone_off;
     d.mobile_view_off = s.mobile_view_off;
     d.compact_handoff_off = s.compact_handoff_off;
@@ -218,6 +220,7 @@ pub struct Status {
     pub term_server_locked: bool,
     pub term_server_background: i64,
     pub screen_watch: bool,
+    pub status_nudge: bool,
     pub perm_phone: bool,
     pub mobile_view: bool,
     pub unaddressed_to: String,
@@ -285,7 +288,7 @@ impl Manager {
         let g = self.inner.lock().unwrap();
         let fetch = term_fetch_status();
         let keyless_checked = g.running.as_ref().is_some_and(|r| r.keyless.checked.load(std::sync::atomic::Ordering::SeqCst));
-        Status { enabled: s.enabled, running: g.running.is_some(), legacy: g.running.is_none() && self.legacy(), takeover_allowed: s.allow_takeover, remote_launch: s.allow_remote_launch, auto_resume: !s.auto_resume_off, compact_handoff: !s.compact_handoff_off, compact_handoff_n: s.compact_handoff_n, compact_handoff_quota_pct: s.compact_handoff_quota_pct, screen_watch: !s.screen_watch_off, perm_phone: !s.perm_phone_off, mobile_view: !s.mobile_view_off, term_server: if cfg!(windows) { !s.term_server_off } else { cfg!(linux_term) || s.term_server_on }, term_server_supported: term_server_supported(), term_server_missing: term_server_missing(), term_server_fixed: cfg!(linux_term), term_fetch: fetch.state.to_string(), term_fetch_kind: fetch.kind.to_string(), term_fetch_detail: fetch.detail.clone(), key_protection: crate::keystore::protection_label_cached(&self.data_dir).to_string(), term_server_active: crate::launch::win_term::term_server_active(), term_server_why: crate::launch::term::mux_off_reason(), term_server_locked: crate::launch::win_term::term_server_locked(), term_server_background: crate::launch::term::background_partners_cached(), unaddressed_missing: g.running.as_ref().is_some_and(|r| r.directory.as_ref().is_some_and(|d| r.roster_health.nobody_at(d, &s.unaddressed_to))), unaddressed_to: s.unaddressed_to, roster_fail: g.running.as_ref().is_some_and(|r| r.roster_health.failing()), roster_retrying: g.running.as_ref().is_some_and(|r| r.roster_health.retrying()), sys_alert_fail: g.running.as_ref().is_some_and(|r| r.sys_alert_health.failing()), sys_alert_retrying: g.running.as_ref().is_some_and(|r| r.sys_alert_health.retrying()), partner_sync_fail: g.running.as_ref().is_some_and(|r| r.partner_health.failing()), partner_sync_retrying: g.running.as_ref().is_some_and(|r| r.partner_health.retrying()), partner_directory_fail: g.running.as_ref().is_some_and(|r| r.directory_health.failing()), keyless: g.running.as_ref().map(|r| r.keyless.list.lock().unwrap().clone()).unwrap_or_default(), keyless_checked, keyless_removing: g.running.as_ref().is_some_and(|r| r.keyless.act.retrying()), keyless_remove_fail: g.running.as_ref().is_some_and(|r| r.keyless.act.failing()), error: g.error.clone() }
+        Status { enabled: s.enabled, running: g.running.is_some(), legacy: g.running.is_none() && self.legacy(), takeover_allowed: s.allow_takeover, remote_launch: s.allow_remote_launch, auto_resume: !s.auto_resume_off, compact_handoff: !s.compact_handoff_off, compact_handoff_n: s.compact_handoff_n, compact_handoff_quota_pct: s.compact_handoff_quota_pct, screen_watch: !s.screen_watch_off, status_nudge: !s.status_nudge_off, perm_phone: !s.perm_phone_off, mobile_view: !s.mobile_view_off, term_server: if cfg!(windows) { !s.term_server_off } else { cfg!(linux_term) || s.term_server_on }, term_server_supported: term_server_supported(), term_server_missing: term_server_missing(), term_server_fixed: cfg!(linux_term), term_fetch: fetch.state.to_string(), term_fetch_kind: fetch.kind.to_string(), term_fetch_detail: fetch.detail.clone(), key_protection: crate::keystore::protection_label_cached(&self.data_dir).to_string(), term_server_active: crate::launch::win_term::term_server_active(), term_server_why: crate::launch::term::mux_off_reason(), term_server_locked: crate::launch::win_term::term_server_locked(), term_server_background: crate::launch::term::background_partners_cached(), unaddressed_missing: g.running.as_ref().is_some_and(|r| r.directory.as_ref().is_some_and(|d| r.roster_health.nobody_at(d, &s.unaddressed_to))), unaddressed_to: s.unaddressed_to, roster_fail: g.running.as_ref().is_some_and(|r| r.roster_health.failing()), roster_retrying: g.running.as_ref().is_some_and(|r| r.roster_health.retrying()), sys_alert_fail: g.running.as_ref().is_some_and(|r| r.sys_alert_health.failing()), sys_alert_retrying: g.running.as_ref().is_some_and(|r| r.sys_alert_health.retrying()), partner_sync_fail: g.running.as_ref().is_some_and(|r| r.partner_health.failing()), partner_sync_retrying: g.running.as_ref().is_some_and(|r| r.partner_health.retrying()), partner_directory_fail: g.running.as_ref().is_some_and(|r| r.directory_health.failing()), keyless: g.running.as_ref().map(|r| r.keyless.list.lock().unwrap().clone()).unwrap_or_default(), keyless_checked, keyless_removing: g.running.as_ref().is_some_and(|r| r.keyless.act.retrying()), keyless_remove_fail: g.running.as_ref().is_some_and(|r| r.keyless.act.failing()), error: g.error.clone() }
     }
 
     pub fn retry_roster(&self) -> Result<Status, String> {
@@ -458,6 +461,10 @@ impl Manager {
 
     pub fn set_screen_watch(&self, on: bool) -> Result<Status, String> {
         self.save_setting(|s| s.screen_watch_off = !on)
+    }
+
+    pub fn set_status_nudge(&self, on: bool) -> Result<Status, String> {
+        self.save_setting(|s| s.status_nudge_off = !on)
     }
 
     /// 設定「沒指定收件人的信交給哪個視窗」（空＝交給本人）。不用重啟橋：每封信都重讀設定

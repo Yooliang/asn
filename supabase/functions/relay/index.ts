@@ -49,7 +49,7 @@ import { handleWhoami } from "../_shared/whoami.ts";
 import { webLinkCaps } from "../_shared/link_token.ts";
 import { NODE_ID_RE as ID_RE, UUID_RE as UUID } from "../_shared/id_format.ts";
 import { roomPostAgent, touchActive } from "../_shared/last_active.ts";
-import { parsePartnerStatus, withStatuses } from "../_shared/partner_status.ts";
+import { parsePartnerStatus, parseStatusNudge, withStatuses } from "../_shared/partner_status.ts";
 import { applyLauncher, handleNodeLaunchAction, LAUNCH_ACTIONS } from "../_shared/launch.ts";
 import { handleNodePartnerOpAction, PARTNER_OP_ACTIONS } from "../_shared/partner_ops.ts";
 import { ACCT_ACTIONS, handleAcctAction, requireSignedFlag } from "../_shared/account_switch.ts";
@@ -465,6 +465,13 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     if (data?.error === "not_found") return json(404, { error: "not_found" });
     if (data?.error) return json(400, { error: data.error });
     return json(200, data);
+  }
+  if (action === "status_nudge" && req.method === "POST") {
+    const p = parseStatusNudge(await req.json().catch(() => null));
+    if (!p) return json(400, { error: "bad_request" });
+    const { data, error } = await db.rpc("asn_relay_status_nudge", { p_node: me.id, p_partner_id: p });
+    if (error) { console.error("status nudge check failed"); return json(500, { error: "internal" }); }
+    return json(200, { nudge: data?.nudge === true });
   }
   if (action === "set_avatar" && req.method === "POST") {
     const b = await req.json().catch(() => null);

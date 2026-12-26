@@ -373,6 +373,8 @@ mod launch_bridge {
         #[serde(deserialize_with = "lenient")]
         pub screen_watch_off: bool,
         #[serde(deserialize_with = "lenient")]
+        pub status_nudge_off: bool,
+        #[serde(deserialize_with = "lenient")]
         pub perm_phone_off: bool,
         #[serde(deserialize_with = "lenient")]
         pub mobile_view_off: bool,
@@ -403,6 +405,7 @@ mod launch_bridge {
                 term_server_off: false,
                 term_server_on: false,
                 screen_watch_off: false,
+                status_nudge_off: false,
                 perm_phone_off: false,
                 mobile_view_off: false,
                 compact_handoff_off: false,

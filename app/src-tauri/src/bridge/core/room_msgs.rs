@@ -331,6 +331,11 @@ impl Core {
             Some(t) => Self::with_late_line(head, t, self.hold_auth),
             None => head,
         };
+        if let Some(t) = to.as_ref() {
+            if let Some(line) = self.status_nudge_note(t, false).await {
+                note = if note.is_empty() { line.to_string() } else { format!("{note}\n{line}") };
+            }
+        }
         let rest = format!(
             "{}{}\n{}",
             body,
