@@ -7,6 +7,8 @@ import { createSendOrder } from '../chat/send-order.mjs'
 import { makeRoomApi } from '../core/tauri.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
 import { nextCardRequest, recallCards } from './card-submit.mjs'
+import { latestCall } from '../core/latest-call.mjs'
+import { createReadAgain } from './read-again.mjs'
 
 const CARD_GONE = /\b(already_decided|expired|not_found|ai_left)\b/
 const CARD_STALE = /\bcard_empty\b/
@@ -22,6 +24,19 @@ export function unmatchedNote(r) {
 export function outOfCardsNote(r) {
   const names = cleanNames(r?.out_of_cards)
   return names.length ? { outOfCards: true, names: names.join('、') } : null
+}
+
+export function overLimitNote(r) {
+  const names = cleanNames(r?.over_limit)
+  return names.length ? { overLimit: true, names: names.join('、') } : null
+}
+
+function noteRow(n) {
+  if (n.fail) return tableRecordRow(n.fail.key, { text: n.fail.text }, { t: n.t, id: `fail-${n.fail.n}` })
+  const names = { names: n.names }
+  if (n.outOfCards) return tableRecordRow('room_out_of_cards', names, { t: n.t, id: `cards-${n.t}` })
+  if (n.overLimit) return tableRecordRow('room_mention_over', names, { t: n.t, id: `over-${n.t}` })
+  return tableRecordRow(n.many ? 'room_unmatched_many' : 'room_unmatched_one', names, { t: n.t, id: `unmatched-${n.t}` })
 }
 
 export const RECEIPTS_BACKGROUND_MS = 300_000
@@ -51,29 +66,34 @@ export function createCardGate({ counter = null } = {}) {
   }
 }
 
-export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd = 'relay_room_read', postCmd = 'relay_room_post', attachCmd = 'relay_send_attachment', roomApi = null, photos = false, visible = () => true, now = () => Date.now(), reactive = x => x, onRooms = () => {}, onFail = () => {}, counter = null }) {
+export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd = 'relay_room_read', postCmd = 'relay_room_post', attachCmd = 'relay_send_attachment', roomApi = null, photos = false, visible = () => true, watched = visible, now = () => Date.now(), reactive = x => x, onRooms = () => {}, onFail = () => {}, counter = null }) {
   const api = roomApi ?? makeRoomApi(invoke, { readCmd, postCmd, attachCmd })
   const st = reactive({ rooms: [], loaded: false, err: false, signed: true, logs: {}, cards: {}, note: '', deciding: false, notices: {}, readErr: {} })
   const raw = id => st.rooms.find(r => r?.id === id) ?? null
   const offlineKeysOf = room => new Set(offlineNames(room?.members).map(n => n.key))
+  const missed = ids => st.err || ids.some(id => st.readErr[id] && raw(id))
   const rows = (opts = {}) => roomItems(st.rooms, opts)
   const rowOf = id => rows().find(r => r.id === id) ?? null
   const identityOf = id => memberIdentity(raw(id), selfNode, windowName)
 
-  async function refresh() {
-    counter?.hit('list:refresh')
-    try {
-      const r = await api.rooms()
+  const loadRooms = latestCall({
+    fetch: () => api.rooms(),
+    apply: r => {
       const pushed = new Map(st.rooms.filter(x => x?.pushed === true).map(x => [x.id, x]))
       st.rooms = (Array.isArray(r?.rooms) ? r.rooms : []).map(x => (pushed.get(x?.id)?.last_seq > x.last_seq ? pushed.get(x.id) : x))
       st.err = false; st.loaded = true
       st.signed = r?.signed !== false
       try { onRooms(r) } catch { console.warn('[ASN]', '群組提醒條（onRooms）出錯，不影響群組本身') }
-    } catch (e) { st.err = true; try { onFail(e) } catch { console.warn('[ASN]', '群組失敗回呼（onFail）出錯，群組維持失敗狀態') } }
+    },
+    fail: e => { st.err = true; try { onFail(e) } catch { console.warn('[ASN]', '群組失敗回呼（onFail）出錯，群組維持失敗狀態') } },
+  })
+  async function refresh() {
+    counter?.hit('list:refresh')
+    await loadRooms()
     return st.rooms
   }
 
-  const inView = async id => (await Promise.resolve().then(() => visible(id)).catch(() => false)) === true
+  const inView = async id => (await Promise.resolve().then(() => watched(id)).catch(() => false)) === true
 
   function absorb(room, r) {
     const id = room.id
@@ -115,9 +135,11 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   let reading = new Set()
   const lastReceiptsAt = {}
   let noWakes = false
+  const again = createReadAgain({ read: id => read(id, { force: true }) })
   async function read(id, { force = false, mark } = {}) {
     const room = raw(id), row = rowOf(id)
-    if (!room || !row || reading.has(id)) return false
+    if (!room || !row) return false
+    if (reading.has(id)) { if (force || needsRead(st.logs[id] ?? [], row.lastSeq)) again.busy(id); return false }
     const ident = identityOf(id)
     if (!ident.key) { st.note = '這個群組裡沒有你的身分，沒辦法讀取。'; st.readErr[id] = st.note; return false }
     const log = st.logs[id] ?? []
@@ -134,17 +156,21 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     reading.add(id)
     try {
       const seen = typeof mark === 'boolean' ? mark : await inView(id)
-      const behind = !first && row.lastSeq - readSince(log, row.lastSeq) > ROOM_READ_MAX
-      const since = behind ? row.lastSeq - ROOM_READ_MAX : unread && !first ? Math.max(0, readSince(log, row.lastSeq) - 1) : readSince(log, row.lastSeq)
-      const r = await api.read({ room: id, agent: ident.agent || null, since, limit: first ? ROOM_FIRST_LOAD : ROOM_READ_MAX, mark: seen })
-      if (behind) st.logs[id] = []
+      const top = readSince(log, row.lastSeq)
+      const behind = !first && row.lastSeq - top > ROOM_READ_MAX
+      const since = behind ? row.lastSeq - ROOM_READ_MAX : unread && !first && row.lastSeq - top < ROOM_READ_MAX ? Math.max(0, top - 1) : top
+      const page = from => api.read({ room: id, agent: ident.agent || null, since: from, limit: first ? ROOM_FIRST_LOAD : ROOM_READ_MAX, mark: seen })
+      let r = await page(since)
+      const more = !first && r?.last_seq - since > ROOM_READ_MAX
+      if (more) r = await page(r.last_seq - ROOM_READ_MAX)
+      if ((behind || more) && r?.messages?.[0]?.seq > top + 1) st.logs[id] = []
       absorb(room, r)
       st.myCards[id] = Array.isArray(r?.my_cards) ? r.my_cards : null
       if (seen) for (const m of room.mine ?? []) if (m.member === ident.key) m.unread = 0
       st.note = ''
       delete st.readErr[id]
       return true
-    } catch (e) { st.note = roomErrorText(e) || ROOM_LOAD_FAIL_TEXT; st.readErr[id] = st.note; return false } finally { reading.delete(id) }
+    } catch (e) { st.note = roomErrorText(e) || ROOM_LOAD_FAIL_TEXT; st.readErr[id] = st.note; return false } finally { reading.delete(id); again.ended(id, !st.readErr[id]) }
   }
 
   async function loadBack(id, seq) {
@@ -218,11 +244,15 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
       const r = await inOrder(id, () => api.post({ room: id, body: text, ...(ident.agent ? { from_agent: ident.agent } : {}), ...reply, client_id: key }))
       unsent.delete(id)
       st.note = ''
-      const warns = [unmatchedNote(r), outOfCardsNote(r)].filter(Boolean)
-      if (warns.length) st.notices[id] = [...(st.notices[id] ?? []), ...warns.map(w => ({ seq: Number.isInteger(r?.seq) ? r.seq : null, ...w, t: now() }))].slice(-20)
+      noteMissed(id, r)
       await refresh(); await read(id, { force: true })
       return true
     } catch (e) { unsent.set(id, { text, reply: reply.reply_to, key, t: now() }); st.note = roomErrorText(e); return false }
+  }
+
+  function noteMissed(id, r) {
+    const warns = [unmatchedNote(r), overLimitNote(r), outOfCardsNote(r)].filter(Boolean)
+    if (warns.length) st.notices[id] = [...(st.notices[id] ?? []), ...warns.map(w => ({ seq: Number.isInteger(r?.seq) ? r.seq : null, ...w, t: now() }))].slice(-20)
   }
 
   const unsent = new Map()
@@ -240,8 +270,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   function view(id) {
     const log = st.logs[id] ?? [], notes = st.notices[id]
     if (!notes?.length) return log
-    const sys = n => (n.fail ? tableRecordRow(n.fail.key, { text: n.fail.text }, { t: n.t, id: `fail-${n.fail.n}` }) : n.outOfCards ? tableRecordRow('room_out_of_cards', { names: n.names }, { t: n.t, id: `cards-${n.t}` }) : tableRecordRow(n.many ? 'room_unmatched_many' : 'room_unmatched_one', { names: n.names }, { t: n.t, id: `unmatched-${n.t}` }))
-    const placed = notes.map(n => ({ fail: Boolean(n.fail), row: sys(n), at: n.fail ? log.findLastIndex(e => e.seq <= n.after) : log.findIndex(e => e.seq === n.seq) }))
+    const placed = notes.map(n => ({ fail: Boolean(n.fail), row: noteRow(n), at: n.fail ? log.findLastIndex(e => e.seq <= n.after) : log.findIndex(e => e.seq === n.seq) }))
     const rows = keep => placed.filter(keep).map(p => p.row)
     return [...rows(p => p.at < 0 && p.fail), ...log.flatMap((e, i) => [e, ...rows(p => p.at === i)]), ...rows(p => p.at < 0 && !p.fail)]
   }
@@ -252,9 +281,10 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     if (err) { st.note = err; return false }
     if (!item?.data) { st.note = '沒有內容'; return false }
     try {
-      const sent = await api.attach({ room: id, ...(ident.agent ? { from_agent: ident.agent } : {}), kind: item.kind === 'file' ? 'file' : 'image', caption: String(caption ?? '').trim(), name: item.name, data: item.data, width: item.width, height: item.height, thumb: item.thumb || undefined, ...(item.client_id ? { client_id: item.client_id } : {}) })
+      const sent = await api.attach({ room: id, ...(ident.agent ? { from_agent: ident.agent } : {}), kind: item.kind === 'file' ? 'file' : 'image', caption: String(caption ?? '').trim(), name: item.name, data: item.data, width: item.width, height: item.height, thumb: item.thumb || undefined, ...(Number.isInteger(item.reply_to) && item.reply_to > 0 ? { reply_to: item.reply_to } : {}), ...(item.client_id ? { client_id: item.client_id } : {}) })
       if (typeof sent?.missing_note === 'string' && sent.missing_note) noteFail(id, 'attach_lack', sent.missing_note, Number.isInteger(sent.seq) ? sent.seq : null)
       st.note = ''
+      noteMissed(id, sent)
       await refresh(); await read(id, { force: true })
       return true
     } catch (e) { st.note = roomAttachErrorText(e); return false }
@@ -314,5 +344,5 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     return { more: added > 0 && oldest() > 1, added }
   }
 
-  return { st, raw, rows, rowOf, identityOf, refresh, read, take, loadBack, loadOlder, loadCards, open, view, noteFail, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
+  return { st, raw, missed, rows, rowOf, identityOf, refresh, read, whenReadAgain: again.when, take, loadBack, loadOlder, loadCards, open, view, noteFail, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
 }

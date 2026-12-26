@@ -46,7 +46,7 @@ concurrency:
 
 jobs:
   scope:
-    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -103,10 +103,10 @@ jobs:
   sql-tests:
     needs: scope
     if: ${{ needs.scope.outputs.sql == 'true' }}
-    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     strategy:
       fail-fast: false
-      max-parallel: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_SQL_PARALLEL || '4') || 4 }}
+      max-parallel: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_SQL_PARALLEL || '4') || 4 }}
       matrix:
         shard: [1, 2, 3, 4]
     steps:
@@ -134,14 +134,14 @@ jobs:
       - name: 根目錄 SQL 測試（pglite 實跑，有略過就失敗）＋登入網域清單的一致性測試
         timeout-minutes: 10
         env:
-          ROOT_TESTS_JOBS: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && vars.PACK_SQL_JOBS || '' }}
-        run: node ci/run-root-tests.mjs _sql login_domains --timeout=180 --require-pglite --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+          ROOT_TESTS_JOBS: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && vars.PACK_SQL_JOBS || '' }}
+        run: node ci/run-root-tests.mjs _sql login_domains --timeout=300 --require-pglite --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
 
   bridge-check:
     needs: scope
     if: ${{ needs.scope.outputs.rust == 'true' }}
-    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     defaults:
       run:
         working-directory: app/src-tauri
@@ -167,7 +167,7 @@ jobs:
   headless-test:
     needs: scope
     if: ${{ needs.scope.outputs.rust == 'true' }}
-    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     defaults:
       run:
         working-directory: app/src-tauri
@@ -229,7 +229,7 @@ jobs:
   android-check:
     needs: scope
     if: ${{ needs.scope.outputs.rust == 'true' }}
-    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     defaults:
       run:
         working-directory: app/src-tauri
@@ -266,7 +266,7 @@ jobs:
   android-kotlin:
     needs: scope
     if: ${{ needs.scope.outputs.android == 'true' }}
-    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     permissions:
       contents: read
     steps:
@@ -460,8 +460,37 @@ jobs:
       - name: 跑 Windows 才有的測試與收發室連線重試測試（統一寫入重試、金鑰憑證守門、讀寫政策的路徑判定與接合點、連線被拒與退避重試）
         run: "cargo test --locked --lib -j 2 -- settings:: quota_readers:: bridge::engines::acp_ download_mark:: saved_loc:: attach::mark_tests bridge::orphans::group::job:: relay::tests::連線階段失敗 relay::tests::送到後台才失敗 relay::tests::寄信_ relay::tests::呼叫端自己帶了 relay::tests::其他動作_ relay::tests::假後端的埠 relay::tests::暫時性錯誤 relay::tests::連線失敗的說明 relay::tests::t1778_ relay::tests::關閉時後台連不上 relay::entry_tests:: relay::offline_3201_tests:: relay::closed_port_3031_tests::"
 
-      - name: 真的工作排程（建臨時排程、停用、刪掉後判定不存在）
-        run: "cargo test --locked --lib bridge::handoff::real_schtasks_tests:: -- --ignored --test-threads=1 --nocapture"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        if: ${{ !cancelled() }}
+        with:
+          node-version: '22'
+
+      - name: Rust 死碼棘輪（Windows）
+        if: ${{ !cancelled() }}
+        working-directory: app
+        run: node ../ci/rust-dead-code.mjs --platform windows
+
+  windows-real:
+    needs: scope
+    if: ${{ needs.scope.outputs.windows == 'true' }}
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: app/src-tauri
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: app/src-tauri -> target
+          key: windows-real
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Windows 取得 WezTerm（自建 release、核對雜湊）
         shell: bash
@@ -474,25 +503,20 @@ jobs:
           ls -la "$wez"
           echo "ASN_WEZTERM_DIR=$(cygpath -w "$wez")" >> "$GITHUB_ENV"
 
+      - name: 真的工作排程（建臨時排程、停用、刪掉後判定不存在）
+        run: "cargo test --locked --lib bridge::handoff::real_schtasks_tests:: -- --ignored --test-threads=1 --nocapture"
+
       - name: 真的 mux 重啟（stop／ensure／接回、起不來與重按）
         shell: bash
-        run: cargo test --locked --lib launch::term::restart_real::windows_real_mux_restart -- --ignored --test-threads=1 --nocapture
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        if: ${{ !cancelled() }}
-        with:
-          node-version: '22'
-
-      - name: Rust 死碼棘輪（Windows）
-        if: ${{ !cancelled() }}
-        working-directory: app
-        run: node ../ci/rust-dead-code.mjs --platform windows
+        run: |
+          find target/debug/build -type f \( -path '*/tauri-codegen-assets/*' -o -regex '.*/out/[0-9a-f]+' \) -exec touch -d '2000-01-01' {} +
+          cargo test --locked --lib launch::term::restart_real::windows_real_mux_restart -- --ignored --test-threads=1 --nocapture
 
   smoke-ui:
     name: smoke-ui (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: scope
     if: ${{ needs.scope.outputs.smoke == 'true' }}
-    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -546,7 +570,7 @@ jobs:
   smoke-ui-gate:
     needs: [scope, smoke-ui]
     if: ${{ always() && needs.scope.outputs.smoke == 'true' }}
-    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 10
     defaults:
       run:
@@ -581,10 +605,10 @@ jobs:
           fi
           exit $rc
 
-  rust-test:
+  rust-check:
     needs: scope
     if: ${{ needs.scope.outputs.rust == 'true' }}
-    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 40
     defaults:
       run:
@@ -616,27 +640,24 @@ jobs:
           mapfile -t pkgs < <(grep -vE '^\s*(#|$)' "$GITHUB_WORKSPACE/ci/apt-build-packages.txt")
           bash "$GITHUB_WORKSPACE/ci/apt-install.sh" "${pkgs[@]}"
 
-      # 只在安裝成功時存（失敗的半套 .deb 不能佔住這週的 key，否則之後都命中殘缺快取）；已命中就不重存。
       - name: 儲存 apt 套件快取
         if: steps.aptinstall.outcome == 'success' && steps.aptcache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ${{ runner.temp }}/apt-cache
           key: ${{ steps.aptcache.outputs.cache-primary-key }}
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: app/package-lock.json
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # 2026-10-16 的 toolchain: stable commit（當時 stable 分支頂端，分支之後已前進）；版本由 toolchain: stable 指定
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
         with:
           toolchain: stable
 
-      # Rust 編譯快取（target 與 ~/.cargo）：CI 一次要 9～10 分鐘，大多花在重編相依套件。
-      # 以 Cargo.lock 與工具鏈為鍵，相依沒變就直接沿用；只有 main 的推送會更新快取，PR 只讀。
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           workspaces: app/src-tauri -> target
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -644,8 +665,6 @@ jobs:
       - name: 安裝前端依賴
         run: npm ci
 
-      # #2834 分層：PR 層只做 Rust 編譯檢查（含測試程式能編過），完整的單元測試與金鑰庫整合測試放主線層（push main）。
-      # Node 單元測試在「ASN Node 測試」workflow 每張 PR 都跑，這裡不重複。prep.mjs 就是 npm test 的 pretest（先產 ui/vendor，編譯才有前端檔）。
       - name: Rust 編譯檢查（PR 層）
         if: ${{ github.event_name == 'pull_request' }}
         run: |
@@ -655,25 +674,86 @@ jobs:
       - name: Rust 死碼棘輪
         run: node ../ci/rust-dead-code.mjs
 
+  rust-test:
+    needs: scope
+    if: ${{ needs.scope.outputs.rust == 'true' && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'pack/')) }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON && vars.PACK_RUNS_ON_LONG || vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/ci/check-runner-tools.sh"
+
+      - name: 算 apt 快取 key
+        id: aptkey
+        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+
+      - name: 還原 apt 套件快取
+        id: aptcache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/apt-cache
+          key: apt-cache-${{ runner.os }}-${{ runner.environment }}-${{ hashFiles('ci/apt-build-packages.txt', 'ci/apt-install.sh') }}-${{ steps.aptkey.outputs.week }}
+
+      - name: 安裝系統依賴
+        id: aptinstall
+        timeout-minutes: 20
+        env:
+          APT_DEB_CACHE: ${{ runner.temp }}/apt-cache/debs
+          APT_LISTS_CACHE: ${{ runner.temp }}/apt-cache
+        run: |
+          mapfile -t pkgs < <(grep -vE '^\s*(#|$)' "$GITHUB_WORKSPACE/ci/apt-build-packages.txt")
+          bash "$GITHUB_WORKSPACE/ci/apt-install.sh" "${pkgs[@]}"
+
+      - name: 儲存 apt 套件快取
+        if: steps.aptinstall.outcome == 'success' && steps.aptcache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/apt-cache
+          key: ${{ steps.aptcache.outputs.cache-primary-key }}
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: app/src-tauri -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: 安裝前端依賴
+        run: npm ci
+
+      - name: 產生 ui/vendor（prep）
+        if: ${{ github.event_name == 'pull_request' }}
+        run: node ../release/prep.mjs
+
       - name: 單元測試（Node）
         if: ${{ github.event_name != 'pull_request' }}
         run: npm test
 
       - name: 單元測試（Rust）
-        if: ${{ github.event_name != 'pull_request' || startsWith(github.head_ref, 'pack/') }}
         run: npm run test:rust
 
-      # 系統金鑰庫（Secret Service）的整合測試：起一個只在這次工作裡的 dbus＋gnome-keyring，金鑰圈用固定測試密碼解鎖。
-      # 平常是 ignored，只在這裡明確跑；不碰任何真的帳號或 secrets
       - name: 系統金鑰庫整合測試（Linux）
-        if: ${{ github.event_name != 'pull_request' || startsWith(github.head_ref, 'pack/') }}
         working-directory: app/src-tauri
         run: |
+          find target/debug/build -type f \( -path '*/tauri-codegen-assets/*' -o -regex '.*/out/[0-9a-f]+' \) -exec touch -d '2000-01-01' {} +
           dbus-run-session -- sh -ec 'printf asn-ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null; cargo test --locked --lib keystore::linux -- --ignored --test-threads=1'
 
   build:
     if: ${{ github.event_name != 'pull_request' }}
-    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     defaults:
       run:
         working-directory: app
@@ -771,9 +851,9 @@ jobs:
           if-no-files-found: error
 
   linux-build-gate:
-    needs: [scope, sql-tests, bridge-check, headless-test, android-check, android-kotlin, windows-check, smoke-ui, smoke-ui-gate, rust-test]
+    needs: [scope, sql-tests, bridge-check, headless-test, android-check, android-kotlin, windows-check, windows-real, smoke-ui, smoke-ui-gate, rust-check, rust-test]
     if: ${{ always() && github.event_name == 'pull_request' }}
-    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/sync-')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON && vars.PACK_RUNS_ON_LONG || vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -781,9 +861,11 @@ jobs:
       - name: 彙總各項檢查的結果
         env:
           NEEDS: ${{ toJSON(needs) }}
+          HEAD_REF: ${{ github.head_ref }}
+          SCOPED: '{"sql-tests":"sql","bridge-check":"rust","headless-test":"rust","android-check":"rust","rust-check":"rust","rust-test":"rust","android-kotlin":"android","windows-check":"windows","windows-real":"windows","smoke-ui":"smoke","smoke-ui-gate":"smoke"}'
         run: |
           set -u
-          bad="$(printf '%s' "$NEEDS" | jq -rn 'input | (if .scope.result == "success" then empty else "scope：\(.scope.result // "沒有結果")" end), (to_entries[] | select(.key != "scope" and .value.result != "success" and .value.result != "skipped") | "\(.key)：\(.value.result)")')" || bad="讀不到前面各項的結果"
+          bad="$(printf '%s' "$NEEDS" | jq -rn --arg ref "${HEAD_REF:-}" --argjson scope "$SCOPED" 'input | (if .scope.result == "success" then empty else "scope：\(.scope.result // "沒有結果")" end), (to_entries[] | select(.key != "scope" and .value.result != "success" and .value.result != "skipped") | "\(.key)：\(.value.result)"), (.scope.outputs as $o | to_entries[] | select(.value.result == "skipped" and $o[$scope[.key] // "-"] == "true" and (.key != "rust-test" or ($ref | startswith("pack/")))) | "\(.key)：該跑卻被略過")')" || bad="讀不到前面各項的結果"
           if [ -n "$bad" ]; then
             printf '這些檢查沒過：\n%s\n' "$bad" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1

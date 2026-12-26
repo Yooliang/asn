@@ -15,6 +15,7 @@ import { clearAndFocus, focusCompose, focusComposeNow } from './focus.mjs'
 import { codeOf, copyOut } from '../copy-actions.mjs'
 import { NOTICE_CHAT_LEAD, noticeChatBody, noticeScreen } from '../../notice/notice.mjs'
 import { createJumpLand } from '../jump-land.mjs'
+import { selfNameIn } from '../../mobile/mobile-rooms.mjs'
 import { keepScroll } from '../scrollback.mjs'
 
 const { nextTick, ref, watch, computed, onBeforeUnmount, onMounted } = Vue
@@ -52,13 +53,11 @@ export function usePaneTalk({
       micWrote = false
       focusCompose(composeEl)
     })
-    // ---- 針對某則訊息回覆（#225）：引用顯示在訊息上方，點引用跳回原訊息；群組自動 @ 原作者 ----
-    const canReply = m => !isNotice.value && !!replyTarget(m, { friend: props.friend, meName: props.me.nick, index: 0 })
+    const canReply = m => !isNotice.value && !!replyTarget(m, { friend: props.friend, meName: selfNameIn(props.friend, props.me), index: 0 })
     function startReply(m, i) {
-      replying.value = replyTarget(m, { friend: props.friend, meName: props.me.nick, index: i })
+      replying.value = replyTarget(m, { friend: props.friend, meName: selfNameIn(props.friend, props.me), index: i })
       focusCompose(composeEl)
     }
-    // 手機沒有滑過：點訊息切換下方的回覆與叫醒順序（點到連結、按鈕、引用不算）
     const actAt = ref(-1)
     function tapMsg(i, e) {
       if (e?.target?.closest?.('a,button,input,textarea,.quote,.msg-ref')) return
@@ -81,10 +80,10 @@ export function usePaneTalk({
       const q = msgQuote(m)
       if (isRoom.value) {
         if (Number.isInteger(q?.seq)) return jumpToSeq(q.seq)
-        noteFor('找不到原訊息，可能在更早的紀錄。')
+        noteFor('這則太舊，載不到。')
         return
       }
-      const find = () => { const now = props.log.indexOf(m); return findQuoted(props.log, now >= 0 ? now : i, q, { meName: props.me.nick }) }
+      const find = () => { const now = props.log.indexOf(m); return findQuoted(props.log, now >= 0 ? now : i, q, { meName: selfNameIn(props.friend, props.me) }) }
       let at = find()
       if (at < 0 && props.loadOlder && props.friend) {
         const owner = fid()
@@ -207,6 +206,7 @@ export function usePaneTalk({
       onText: text => dictShow(text),
     }) : null
     const showDictBtn = computed(() => !!dict)
+    const showMicBtn = computed(() => !!props.voice && props.voice.listens !== false)
     const dictPhase = computed(() => dict?.state.phase || 'idle')
     const dictTip = computed(() => DICT_TIP[dictPhase.value] || DICT_TIP.idle)
     const startDictation = () => { dictKey = draftKey.value; dictBase.value = dictShown = draft.value; void dict.start() }
@@ -306,7 +306,7 @@ export function usePaneTalk({
       insertEmo, micClick, canReply, startReply, actAt, tapMsg, cancelReply, msgQuote, jumpTo,
       onRefDown, onRefMove, onRefUp, onRefMenu, onRefKey, spkOff, spkVendorKey, speakerAv, msgKey, msgTier,
       msgStatusTip, spk, speaking, speakTip, speak, micTip, call, showCallBtn, callActive, startCall, hangUp,
-      showDictBtn, dictPhase, dictTip, dictClick, voiceView, voiceEdit, voiceRetry, voiceSend, shownBody, voiceNote, voiceFail, closeDup, dupPressed, docEl,
+      showDictBtn, showMicBtn, dictPhase, dictTip, dictClick, voiceView, voiceEdit, voiceRetry, voiceSend, shownBody, voiceNote, voiceFail, closeDup, dupPressed, docEl,
       onBodyClick, copyMsg
     }
 }
