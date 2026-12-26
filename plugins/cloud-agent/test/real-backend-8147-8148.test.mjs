@@ -294,6 +294,16 @@ test('recv.mjs 真的拿掉一位、加一位：新來的拿新編號，離開�
   assert.deepEqual(took.now, [['乙', A, 'claude']], '乙離開、甲改名叫乙，是甲那一位')
 })
 
+test('recv.mjs 人數變了又沒寫箭頭：一位走了來兩位、兩位都走了來一位，新來的都拿新編號', { skip }, async () => {
+  await freshPartners()
+  forgetSaved()
+  const { 甲: A } = idsOf((await startRecv('甲')).now)
+  const two = idsOf((await startRecv('乙,丙')).now)
+  assert.equal(new Set([A, two['乙'], two['丙']]).size, 3)
+  const one = idsOf((await startRecv('丁')).now)
+  assert.ok(one['丁'] && ![A, two['乙'], two['丙']].includes(one['丁']))
+})
+
 test('recv.mjs 改名的同時有新來的取了舊名字：兩位各有各的編號，順序不影響', { skip }, async () => {
   for (const names of ['甲→丙,乙,甲', '甲,乙,甲→丙']) {
     await freshPartners()
