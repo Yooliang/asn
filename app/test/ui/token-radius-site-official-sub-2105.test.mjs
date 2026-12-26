@@ -5,7 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
 import { maskCommentsAndStrings } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
-import { boundNames, cssUnescape as unescapeCss, lexJs, stripJsComments } from '../helpers/js-import-guard-2105.mjs'
+import { boundNames, cssUnescape as unescapeCss, lexJs, stripJsComments, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'
 import { decodeEntities, sheetLive } from '../helpers/sheet-live-2105.mjs'
 import { foldRefs } from '../helpers/const-fold-2105.mjs'
 
@@ -248,22 +248,12 @@ test('#2105 官網 sub.css 圓角掃描規則：加宣告、改值、刪宣告�
 const EXACT_IMPORTS = [
   "import { radiusDefinitions, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'",
   "import { maskCommentsAndStrings } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'",
-  "import { boundNames, cssUnescape as unescapeCss, lexJs, stripJsComments } from '../helpers/js-import-guard-2105.mjs'",
+  "import { boundNames, cssUnescape as unescapeCss, lexJs, stripJsComments, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'",
   "import { decodeEntities, sheetLive } from '../helpers/sheet-live-2105.mjs'",
   "import { foldRefs } from '../helpers/const-fold-2105.mjs'",
 ]
-const BANNED_NAMES = ['radiusDefinitions', 'scanRadius', 'tokenPropertyRegistrations', 'maskCommentsAndStrings', 'boundNames', 'cssUnescape', 'unescapeCss', 'lexJs', 'measure', 'radiusRules', 'EXPECTED', 'htmlViolations', 'scriptViolations', 'transitiveScripts', 'tagAttrs', 'decodeEntities', 'NAMED_ENTITIES', 'importSpecs', 'stripJsComments', 'stripHtmlComments', 'sheetLive', 'subCssRefs', 'siteFiles', 'foldRefs', 'decodeText']
-const importViolations = source => {
-  const { masked, tokens } = lexJs(source)
-  const maskedLines = masked.split(/\r\n|[\n\r\u2028\u2029]/), sourceLines = source.split(/\r\n|[\n\r\u2028\u2029]/)
-  const skeleton = line => line.replace(/'[^']*'/, m => "'" + ' '.repeat(m.length - 2) + "'")
-  const exactLines = new Set()
-  maskedLines.forEach((line, idx) => { if (EXACT_IMPORTS.some(exact => skeleton(exact) === line && sourceLines[idx] === exact)) exactLines.add(idx) })
-  const violations = EXACT_IMPORTS.filter(exact => !maskedLines.some((line, idx) => skeleton(exact) === line && sourceLines[idx] === exact)).map(exact => 'missing exact import: ' + exact)
-  const bound = boundNames(tokens.filter(token => !exactLines.has(token.line)))
-  for (const name of BANNED_NAMES) if (bound.has(name)) violations.push('local redefinition: ' + name)
-  return violations
-}
+const BANNED_NAMES = ['radiusDefinitions', 'scanRadius', 'tokenPropertyRegistrations', 'maskCommentsAndStrings', 'boundNames', 'cssUnescape', 'unescapeCss', 'lexJs', 'measure', 'radiusRules', 'EXPECTED', 'htmlViolations', 'scriptViolations', 'transitiveScripts', 'tagAttrs', 'decodeEntities', 'NAMED_ENTITIES', 'importSpecs', 'stripJsComments', 'stripHtmlComments', 'sheetLive', 'subCssRefs', 'siteFiles', 'foldRefs', 'decodeText', 'makeImportViolations']
+const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 
 test('#2105 官網 sub.css 守門掃描器只有一份：匯入行完整釘住且不准本地遮蔽，假匯入藏在註釋也不算', () => {
   const self = read('test/ui/token-radius-site-official-sub-2105.test.mjs')

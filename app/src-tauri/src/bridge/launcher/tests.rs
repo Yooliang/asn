@@ -105,6 +105,18 @@ fn 只有_launcher_json_時只認它_自動偵測的_profile_與額外資料夾�
 }
 
 #[test]
+fn 公司共用的網路資料夾_報給手機的路徑拿回來還開得了() {
+    let share = r"\\nas\team\proj";
+    for raw in [r"\\?\UNC\nas\team\proj", share, r"UNC\nas\team\proj"] {
+        let c = LaunchConfig { profiles: Default::default(), cwd_allow: vec![PathBuf::from(raw)], max_per_hour: 6 };
+        assert_eq!(summary(&c)["cwd_allow"], json!([share]), "{raw}");
+        assert_eq!(crate::launch::switch::normalize_cwd(raw), share, "{raw}");
+        #[cfg(windows)]
+        assert_eq!(crate::launch::config::canonical_launch_cwd(raw).unwrap(), PathBuf::from(share), "{raw}");
+    }
+}
+
+#[test]
 fn 同意後加上偵測到的_claude_與額外資料夾_去重_claude_排第一() {
     let d = tempfile::tempdir().unwrap();
     let (a, b) = (d.path().join("a"), d.path().join("b"));
