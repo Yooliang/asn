@@ -23,12 +23,9 @@ const MAP = new Map()
   for (let i = 0; i < Math.min(s.length, t.length); i++) MAP.set(s[i], t[i])
 }
 
-const ALSO_TRADITIONAL = new Set('后云丰几夸尸价广厂党种胜涌虫苹蜡愿')
-const isSimplified = text => [...text].some(c => !ALSO_TRADITIONAL.has(c) && (LETTERS.get(c) ?? MAP.get(c) ?? c) !== c)
-
 export function s2t(text) {
   if (!text) return text
-  const chars = [...placeWords(text, isSimplified(text))]
+  const chars = [...placeWords(text)]
   let out = ''
   for (let i = 0; i < chars.length;) {
     let n = Math.min(WORD_MAX, chars.length - i)
