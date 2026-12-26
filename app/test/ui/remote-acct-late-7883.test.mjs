@@ -74,3 +74,17 @@ test('#7883 視窗一直開著：結果和重讀照舊，關掉後不留讀取�
   await t.answer('NODE-A', reply('a1@example.test'))
   assert.deepEqual([t.emails(), t.r.loading], [[], false])
 })
+
+test('#8264 換看另一台時，還在讀或讀不到，都不留上一台的回報時間和在線', async () => {
+  const t = setup()
+  void t.ui.remoteSelect('NODE-A')
+  await t.answer('NODE-A', { ...reply('a1@example.test'), reported_at: '2026-12-26T01:00:00Z' })
+  assert.deepEqual([t.r.reportedAt, t.r.asnOnline], ['2026-12-26T01:00:00Z', true])
+  void t.ui.remoteSelect('NODE-A')
+  assert.deepEqual([t.r.reportedAt, t.r.asnOnline], ['2026-12-26T01:00:00Z', true])
+  await t.answer('NODE-A', { ...reply('a1@example.test'), reported_at: '2026-12-26T01:00:00Z' })
+  void t.ui.remoteSelect('NODE-B')
+  assert.deepEqual([t.r.reportedAt, t.r.asnOnline], ['', false])
+  await t.answer('NODE-B', new Error('offline'))
+  assert.deepEqual([t.r.reportedAt, t.r.asnOnline], ['', false])
+})
