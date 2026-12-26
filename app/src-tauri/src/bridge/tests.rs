@@ -2822,7 +2822,7 @@ mod respond_it; mod reply_place; mod respond_redo_it; mod respond_pause_it;
 mod rooms_launch; mod room_backlog; mod headless_handoff_it;
 mod self_pull_it; mod owner_alias_5671_it;
 mod elevated_it; mod worker_cannot_start_7700_it;
-mod awaiting_it; mod wake_mode_4814;
+mod awaiting_it; mod owner_offline_7919_it; mod wake_mode_4814;
 mod rename_it; mod bell_pull_4927_it; mod link_ring_6221_it; mod roster_changed_3029_it; mod poll_offset_4927_it; mod slow_poll_6208_it;
 mod name_gate_it;
 mod directory_snapshot_it;
