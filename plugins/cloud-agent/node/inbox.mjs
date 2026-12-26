@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { appendDurable, cfg, ensureDir, externalBlock, readJsonl } from './lib.mjs'
+import crypto from 'node:crypto'
+import { appendDurable, cfg, ensureDir, externalBlock, idArg, readJsonl } from './lib.mjs'
 
 const CLAIM_TTL_MS = 10 * 60 * 1000
 const dir = path.join(cfg.home, 'processing')
@@ -8,7 +9,8 @@ const argv = process.argv.slice(2)
 const mails = readJsonl(cfg.inbox)
 const done = new Set(readJsonl(cfg.done).map(d => d?.id))
 const pick = want => [...new Set(mails.filter(m => m.id === want || (want.length >= 8 && m.id.startsWith(want))).map(m => m.id))]
-const claimedAge = id => { try { return Date.now() - fs.statSync(path.join(dir, id)).mtimeMs } catch { return null } }
+const claimFile = id => path.join(dir, /^[^\s/\\]+$/.test(id) && Buffer.byteLength(id) <= 200 ? id : `id-${crypto.createHash('sha256').update(id).digest('hex')}`)
+const claimedAge = id => { try { return Date.now() - fs.statSync(claimFile(id)).mtimeMs } catch { return null } }
 
 if (argv[0] === '--claim') {
   ensureDir(cfg.home); ensureDir(dir)
@@ -16,7 +18,7 @@ if (argv[0] === '--claim') {
   if (ids.length !== 1) { console.log(ids.length ? '前綴不唯一' : '找不到這封信'); process.exitCode = 1 }
   else if (done.has(ids[0])) { console.log(`已處理過：${ids[0]}`); process.exitCode = 1 }
   else {
-    const f = path.join(dir, ids[0])
+    const f = claimFile(ids[0])
     const tryCreate = () => { fs.writeFileSync(f, JSON.stringify({ pid: process.pid, at: new Date().toISOString() }), { flag: 'wx', mode: 0o600 }) }
     try { tryCreate(); console.log(`claimed ${ids[0]}`) }
     catch (e) {
@@ -33,7 +35,7 @@ if (argv[0] === '--claim') {
     const ids = pick(want)
     if (ids.length !== 1) { console.log(`${ids.length ? '前綴不唯一' : '找不到這封信'}：${want}`); bad++; continue }
     if (!done.has(ids[0])) appendDurable(cfg.done, JSON.stringify({ id: ids[0], done_at: new Date().toISOString() }))
-    try { fs.unlinkSync(path.join(dir, ids[0])) } catch {}
+    try { fs.unlinkSync(claimFile(ids[0])) } catch {}
     console.log(done.has(ids[0]) ? `早就標過了：${ids[0]}` : `done ${ids[0]}`)
   }
   process.exitCode = bad ? 1 : 0
@@ -46,5 +48,5 @@ if (argv[0] === '--claim') {
   const tag = m => { if (done.has(m.id)) return '[已處理] '; const a = claimedAge(m.id); return a !== null && a <= CLAIM_TTL_MS ? '[處理中] ' : '' }
   if (json) for (const m of list) console.log(JSON.stringify({ ...m, done: done.has(m.id), processing: tag(m) === '[處理中] ' }))
   else if (!list.length) console.log(all ? '（信箱是空的）' : '（沒有未處理的信）')
-  else for (const m of list) console.log(`${tag(m)}收件=${m.to_agent || '（未指定）'} 時間=${m.created_at ?? ''}${m.reply_to ? ` 回覆的信=${m.reply_to}` : ''}\n${externalBlock(m)}\n`)
+  else for (const m of list) console.log(`${tag(m)}收件=${m.to_agent || '（未指定）'} 時間=${m.created_at ?? ''}${m.reply_to ? ` 回覆的信=${m.reply_to}` : ''}${m.room ? ` 編號=${idArg(m.id)}` : ''}\n${externalBlock(m)}\n`)
 }

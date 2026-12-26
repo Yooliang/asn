@@ -14,7 +14,7 @@ import { normalizeQr } from '../../ui/lib/device/fp-qr.mjs'
 import { bindShellEvents } from '../../ui/lib/mobile/shell-events.mjs'
 import { createEventHub } from '../../ui/lib/core/event-hub.mjs'
 
-const NAMES = ['tray', 'desktopWindow', 'autostart', 'guard', 'bridge', 'localSpeech', 'readAloud', 'hostAgents', 'claudeLocalLogs', 'push', 'shellSelfUpdate', 'vibrate', 'desktopToast', 'quotaReader', 'taskManager', 'biometric', 'qrShow', 'shellVoice', 'storeUpdate', 'touchKeyboard', 'perfTrace', 'notifySound', 'browserNotify', 'knownPeers', 'accountRoster']
+const NAMES = ['tray', 'desktopWindow', 'autostart', 'guard', 'bridge', 'localSpeech', 'readAloud', 'hostAgents', 'claudeLocalLogs', 'push', 'shellSelfUpdate', 'vibrate', 'desktopToast', 'quotaReader', 'taskManager', 'biometric', 'qrShow', 'shellVoice', 'storeUpdate', 'touchKeyboard', 'perfTrace', 'notifySound', 'browserNotify', 'knownPeers', 'accountRoster', 'cloudAdd']
 const catKeys = SETTING_CATS.map(c => c.key)
 const src = f => readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8')
 
@@ -41,7 +41,7 @@ test('電腦與手機的能力互補（這幾個本來就一邊有一邊沒有�
   assert.equal(capsDesktop.shellSelfUpdate, true, '電腦 shellSelfUpdate')
   assert.equal(capsAndroid.shellSelfUpdate, false, '手機 shellSelfUpdate（由 Google Play 更新）')
   assert.equal(capsWeb.shellSelfUpdate, false, '網頁 shellSelfUpdate')
-  for (const k of ['knownPeers', 'accountRoster']) assert.deepEqual([capsDesktop[k], capsAndroid[k], capsWeb[k]], [true, true, false], k)
+  for (const k of ['knownPeers', 'accountRoster', 'cloudAdd']) assert.deepEqual([capsDesktop[k], capsAndroid[k], capsWeb[k]], [true, true, false], k)
   assert.deepEqual(Object.entries(capsWeb).filter(([, v]) => v).map(([k]) => k), ['readAloud', 'notifySound', 'browserNotify'])
   assert.deepEqual([capsDesktop.notifySound, capsDesktop.browserNotify, capsAndroid.notifySound, capsAndroid.browserNotify], [true, false, false, false])
 })
@@ -72,13 +72,13 @@ test('沒登記就紅：SETTING_CATS 每一類都要在類別需求表明確出�
   assert.ok(isRegistered('frame') && isRegistered('mode') && !isRegistered('不存在的指令'), '需求是 [] 也算登記')
 })
 
-test('手機的設定類別由 caps-android 算出來，等於 10 類（F1 之前的 7 類加 #2923 的進階設定、#5998 的安全性與 #4568 的通知設定，順序固定；語音併在提醒與聲音）', () => {
-  assert.deepEqual(MOBILE_SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'security', 'look', 'notify', 'notices', 'update', 'about'])
+test('手機的設定類別由 caps-android 算出來，等於 11 類（F1 之前的 7 類加 #2923 的進階設定、#5998 的安全性、#5961 的協作與 #4568 的通知設定，順序固定；語音併在提醒與聲音）', () => {
+  assert.deepEqual(MOBILE_SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'security', 'collab', 'look', 'notify', 'notices', 'update', 'about'])
   assert.deepEqual(catsFor(capsAndroid, catKeys), MOBILE_SETTING_KEYS)
 })
 
-test('電腦的設定類別由 caps-desktop 算出來，等於電腦的 11 類（快照；#5998 拿掉啟動設定）', () => {
-  assert.deepEqual(catsFor(capsDesktop, catKeys), ['me', 'devices', 'accounts', 'advanced', 'security', 'look', 'notify', 'notices', 'window', 'update', 'about'])
+test('電腦的設定類別由 caps-desktop 算出來，等於電腦的 12 類（快照；#5998 拿掉啟動設定、#5961 加協作）', () => {
+  assert.deepEqual(catsFor(capsDesktop, catKeys), ['me', 'devices', 'accounts', 'advanced', 'security', 'collab', 'look', 'notify', 'notices', 'window', 'update', 'about'])
   assert.deepEqual(catsFor(capsDesktop, catKeys), catKeys)
   assert.deepEqual(catsFor(capsWeb, catKeys).filter(k => settingNeeds(`cat.${k}`).length), [], '網頁沒有任何能力，需要能力的類別都不該出現')
 })
