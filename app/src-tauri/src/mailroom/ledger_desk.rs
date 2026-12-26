@@ -1,0 +1,212 @@
+use super::inbox_ledger::{count, is_msg, ledger_letter_phase, ledger_letter_step, ledger_window, row_end, seq_of, text, CLAIM_MS, LEDGER_VERSION};
+use super::ledger_files::{flat, number, passed, refuse, Access, Answer, Ledger, Room};
+use super::text_clip::clip_chars;
+use serde_json::{json, Value};
+
+const PREVIEW: usize = 30;
+const WHY: usize = 80;
+
+fn is_person(member: &str) -> bool {
+    member.starts_with("u:")
+}
+
+fn shown(row: &Value, member: &str) -> Value {
+    json!({"seq": row["seq"], "at_ms": row["at_ms"], "msg": row["msg"], "own": row["per"][member]})
+}
+
+fn pick(rows: &[Value], seqs: &Value, member: &str) -> Vec<Value> {
+    let wanted: Vec<i64> = seqs.as_array().into_iter().flatten().filter_map(count).collect();
+    rows.iter().filter(|r| is_msg(r) && wanted.contains(&seq_of(r))).map(|r| shown(r, member)).collect()
+}
+
+fn phase(letter: &Value, now: i64) -> Value {
+    ledger_letter_phase(&json!({"letter": letter, "now": now}))["phase"].take()
+}
+
+pub(crate) fn ledger_list(ledger: &Ledger, member: &str) -> Value {
+    let ids = match ledger.rooms() {
+        Ok(ids) => ids,
+        Err(e) => return e,
+    };
+    let rooms: Vec<Value> = ids
+        .iter()
+        .filter_map(|id| match summary(ledger, id, member) {
+            Ok(v) => Some(v),
+            Err(e) if e["error"] == "not_member" => None,
+            Err(e) => Some(json!({"room": id, "error": e["error"]})),
+        })
+        .collect();
+    json!({"ok": true, "rooms": rooms})
+}
+
+fn summary(ledger: &Ledger, id: &str, member: &str) -> Answer<Value> {
+    let room = ledger.room(&json!({"room": id}), Access::Look)?;
+    let seat = room.seat(member)?;
+    let (visible, read, acked) = (number(&seat["visible_from_seq"]), number(&seat["read_seq"]), number(&seat["cursor"]["acked_seq"]));
+    let rows = room.rows_after(read.min(acked).max(visible))?;
+    let messages: Vec<&Value> = rows.iter().filter(|r| is_msg(r) && seq_of(r) > visible).collect();
+    let (missing, waiting) = match room.advance(member) {
+        Ok(step) => (Value::Null, open_todo(&room, member, &step)),
+        Err(mut e) if e["error"] == "need_views" => (e["ranges"].take(), 0),
+        Err(e) if e["error"] == "need_pull" => (Value::Null, 0),
+        Err(e) => return Err(e),
+    };
+    let spoken = messages.iter().rev().find(|r| r["msg"]["from_kind"] != "system" && r["msg"]["sys_topic"].is_null());
+    let latest = spoken.map(|r| {
+        let msg = &r["msg"];
+        json!({
+            "seq": r["seq"], "at_ms": r["at_ms"], "from": msg["from"], "from_name": msg["from_name"], "trust": msg["trust"],
+            "preview": clip_chars(msg["body"].as_str().unwrap_or_default(), PREVIEW), "files": msg["attachments"].as_array().map_or(0, Vec::len),
+        })
+    });
+    let fresh = messages.iter().filter(|r| seq_of(r) > read).count();
+    Ok(json!({"room": id, "kind": room.kind, "fresh": fresh, "todo": waiting, "missing": missing, "latest": latest}))
+}
+
+fn open_todo(room: &Room, member: &str, step: &Value) -> usize {
+    let letters = room.letters(member);
+    let todo = step["room"]["todo"].as_array().into_iter().flatten().map(|r| number(&r[0]));
+    todo.filter(|seq| letters[seq.to_string()]["end"].is_null()).count()
+}
+
+pub(crate) fn ledger_read(ledger: &Ledger, book: &Value, member: &str, range: &Value) -> Value {
+    flat(read(ledger, book, member, range))
+}
+
+fn read(ledger: &Ledger, book: &Value, member: &str, range: &Value) -> Answer<Value> {
+    let room = ledger.room(book, Access::Look)?;
+    let visible = number(&room.seat(member)?["visible_from_seq"]);
+    let (Some(from), Some(to)) = (count(&range["from"]), count(&range["to"])) else { return Err(refuse("bad_request")) };
+    let from = from.max(visible + 1);
+    let rows = room.rows_after(from - 1)?;
+    let inside = |r: &&Value| row_end(r) >= from && seq_of(r) <= to;
+    let messages: Vec<Value> = rows.iter().filter(inside).filter(|r| is_msg(r)).map(|r| shown(r, member)).collect();
+    let missing: Vec<Value> = rows.iter().filter(inside).filter(|r| r["unseen"] == true).map(|r| json!([seq_of(r).max(from), row_end(r).min(to)])).collect();
+    Ok(json!({"ok": true, "messages": messages, "missing": missing}))
+}
+
+pub(crate) fn ledger_claim(ledger: &Ledger, book: &Value, member: &str, by: &str, now: i64) -> Value {
+    flat(claim(ledger, book, member, by, now))
+}
+
+fn claim(ledger: &Ledger, book: &Value, member: &str, by: &str, now: i64) -> Answer<Value> {
+    let mut room = ledger.room(book, Access::Change)?;
+    let seat = room.seat(member)?.clone();
+    if is_person(member) {
+        return Err(refuse("not_supported"));
+    }
+    if by.is_empty() {
+        return Err(refuse("bad_request"));
+    }
+    let letters = room.letters(member);
+    let mine: Vec<i64> = letters.as_object().into_iter().flatten().filter(|(_, l)| l["by"] == by && phase(l, now) == "held").filter_map(|(seq, _)| seq.parse().ok()).collect();
+    let (rows, got) = match mine.iter().min() {
+        Some(first) => (room.rows_after(first - 1)?, json!({"context": [], "again": mine, "fresh": [], "claim": mine, "more": true, "read_to": seat["read_seq"], "renewed": true})),
+        None => window(&room, &letters, member, &seat, now)?,
+    };
+    let until = now + CLAIM_MS;
+    let events = got["claim"].as_array().into_iter().flatten().map(|seq| json!({"v": LEDGER_VERSION, "e": "claimed", "seq": seq, "m": member, "at": now, "by": by, "until": until})).collect();
+    room.add_events(events)?;
+    room.seats[member]["read_seq"] = got["read_to"].clone();
+    let missing = room.settle(member)?;
+    room.save()?;
+    Ok(json!({
+        "ok": true, "by": by, "until": until, "claimed": got["claim"], "more": got["more"], "renewed": got["renewed"] == true, "missing": missing,
+        "context": pick(&rows, &got["context"], member), "again": pick(&rows, &got["again"], member), "fresh": pick(&rows, &got["fresh"], member),
+    }))
+}
+
+fn window(room: &Room, letters: &Value, member: &str, seat: &Value, now: i64) -> Answer<(Vec<Value>, Value)> {
+    let mut low = number(&seat["read_seq"]).min(number(&seat["cursor"]["acked_seq"])).max(number(&seat["visible_from_seq"]));
+    loop {
+        let rows = room.rows_after(low)?;
+        let got = passed(ledger_window(&json!({"rows": rows, "letters": letters, "member": member, "seat": seat, "last_seq": room.end, "now": now})))?;
+        let start = rows.first().map_or(1, seq_of);
+        if got["context_short"] != true || start <= 1 {
+            return Ok((rows, got));
+        }
+        low = start - 2;
+    }
+}
+
+pub(crate) fn ledger_mark(ledger: &Ledger, book: &Value, member: &str, mark: &Value, now: i64) -> Value {
+    flat(mark_letters(ledger, book, member, mark, now))
+}
+
+fn mark_letters(ledger: &Ledger, book: &Value, member: &str, mark: &Value, now: i64) -> Answer<Value> {
+    let mut room = ledger.room(book, Access::Change)?;
+    let visible = number(&room.seat(member)?["visible_from_seq"]);
+    let bad = || refuse("bad_request");
+    let step = text(&mark["step"]).filter(|s| ["injected", "done", "failed", "replied"].contains(s)).ok_or_else(bad)?;
+    let seqs: Vec<i64> = mark["seqs"].as_array().and_then(|a| a.iter().map(count).collect()).filter(|s: &Vec<i64>| !s.is_empty()).ok_or_else(bad)?;
+    let mut letters = room.letters(member);
+    let rows = room.rows_after(seqs.iter().min().map_or(0, |s| s - 1))?;
+    let (mut events, mut marked, mut refused, mut gave_up) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for seq in seqs {
+        if seq <= visible || !rows.iter().any(|r| is_msg(r) && seq_of(r) == seq) {
+            refused.push(json!([seq, "no_message"]));
+            continue;
+        }
+        let key = seq.to_string();
+        let (first, second) = if step == "done" && !mark["reply_seq"].is_null() { ("done", Some("replied")) } else { (step, None) };
+        for kind in std::iter::once(first).chain(second) {
+            if kind == "replied" && letters[&key]["replied"] == true {
+                continue;
+            }
+            let event = event_of(kind, seq, member, mark, now);
+            let mut after = ledger_letter_step(&json!({"letter": letters[&key], "event": event}));
+            if after["ok"] != true {
+                refused.push(json!([seq, after["refused"].as_str().unwrap_or("bad_request")]));
+                continue;
+            }
+            letters[&key] = after["letter"].take();
+            events.push(event);
+            marked.push(json!([seq, kind]));
+            if kind == "failed" && letters[&key]["end"] == "failed" {
+                gave_up.push(seq);
+            }
+        }
+    }
+    room.add_events(events)?;
+    let missing = room.settle(member)?;
+    room.save()?;
+    Ok(json!({"ok": true, "acked_seq": room.seats[member]["cursor"]["acked_seq"], "marked": marked, "refused": refused, "gave_up": gave_up, "missing": missing}))
+}
+
+fn event_of(kind: &str, seq: i64, member: &str, mark: &Value, now: i64) -> Value {
+    let mut event = json!({"v": LEDGER_VERSION, "e": kind, "seq": seq, "m": member, "at": now});
+    if let Some(by) = text(&mark["by"]) {
+        event["by"] = json!(by);
+    }
+    if kind == "replied" && !mark["reply_seq"].is_null() {
+        event["reply_seq"] = mark["reply_seq"].clone();
+    }
+    if kind == "failed" {
+        if let Some(why) = text(&mark["why"]) {
+            event["why"] = json!(clip_chars(why, WHY));
+        }
+        for flag in ["final", "soon"].into_iter().filter(|f| mark[*f] == true) {
+            event[flag] = json!(true);
+        }
+    }
+    event
+}
+
+pub(crate) fn ledger_mark_read(ledger: &Ledger, book: &Value, member: &str, upto: i64) -> Value {
+    flat(mark_read(ledger, book, member, upto))
+}
+
+fn mark_read(ledger: &Ledger, book: &Value, member: &str, upto: i64) -> Answer<Value> {
+    let mut room = ledger.room(book, Access::Change)?;
+    let read = number(&room.seat(member)?["read_seq"]);
+    if !is_person(member) {
+        return Err(refuse("not_supported"));
+    }
+    if upto < read {
+        elog!("[ledger] {}: ignored a read mark going back from {read} to {upto}", room.id);
+    }
+    let read = upto.min(room.end).max(read);
+    room.seats[member]["read_seq"] = json!(read);
+    room.save()?;
+    Ok(json!({"ok": true, "read_seq": read}))
+}

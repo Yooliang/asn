@@ -15,7 +15,7 @@ use crate::relay::Relay;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::future::Future;
-use std::io::Write;
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::sync::Notify;
@@ -36,23 +36,26 @@ pub fn read_jsonl(path: &Path) -> Vec<Value> {
     String::from_utf8_lossy(&raw).lines().filter_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).collect()
 }
 
-pub fn append_line_durable(path: &Path, line: &str) -> std::io::Result<()> {
+pub fn open_append(path: &Path) -> std::io::Result<std::fs::File> {
     let mut opts = std::fs::OpenOptions::new();
-    opts.create(true).append(true);
+    opts.create(true).read(true).append(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
         opts.mode(0o600);
     }
-    let needs_nl = std::fs::read(path).map(|b| !b.is_empty() && b.last() != Some(&b'\n')).unwrap_or(false);
-    let mut f = opts.open(path)?;
-    let mut data = String::new();
-    if needs_nl {
-        data.push('\n');
+    opts.open(path)
+}
+
+pub fn append_line_durable(path: &Path, line: &str) -> std::io::Result<()> {
+    let mut f = open_append(path)?;
+    let mut last = [b'\n'];
+    if f.seek(SeekFrom::End(0))? > 0 {
+        f.seek(SeekFrom::End(-1))?;
+        f.read_exact(&mut last)?;
     }
-    data.push_str(line);
-    data.push('\n');
-    f.write_all(data.as_bytes())?;
+    let torn = if last == [b'\n'] { "" } else { "\n" };
+    f.write_all(format!("{torn}{line}\n").as_bytes())?;
     f.sync_all()
 }
 
