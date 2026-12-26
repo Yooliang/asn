@@ -27,7 +27,7 @@ export const AsnNoticeFeedList = {
     <slot></slot>
     <ul>
       <li v-for="r in rows" :key="r.key">
-        <button class="buddy nt-row" type="button" :class="{ on: !!selKey && selKey === r.key, 'nt-unread': r.unread }" :disabled="r.inert === true" @click="$emit('open', r.key)">
+        <button class="buddy nt-row" type="button" :class="{ on: !!selKey && selKey === r.key, 'nt-unread': r.unread }" :aria-current="!!selKey && selKey === r.key ? 'true' : null" :disabled="r.inert === true" @click="$emit('open', r.key)">
           <svg class="cat-ic nt-ic" :class="'nt-' + r.cat" viewBox="0 0 24 24" aria-hidden="true"><path :d="NOTICE_CAT_ICON[r.cat]"/></svg>
           <span class="b-text">
             <span class="b-line"><span class="b-nick">{{ r.title }}</span><time class="nt-time">{{ noticeTime(r.t) }}</time></span>

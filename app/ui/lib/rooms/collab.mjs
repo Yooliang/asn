@@ -1,6 +1,7 @@
 import { msgOf } from '../notice/plain-errors.mjs'
 import { makeGroupActApi } from '../core/tauri.mjs'
 import { agoText } from '../account/cloud-invite.mjs'
+import { initial } from '../chat/text.mjs'
 import { GROUP_FAIL_TEXT, groupErrorText } from './groups.mjs'
 
 export const COLLAB_TEXT = Object.freeze({
@@ -50,7 +51,7 @@ export function emptyRowView(r, now = Date.now(), i = 0) {
   return {
     key: `${r?.member || `n${i}`}|${r?.partner_id ?? ''}`,
     name, ai,
-    initial: [...name][0] ?? '?',
+    initial: initial(name),
     line: `${name} · 問「${ai}」`,
     state: [emptyText(r?.empty), ago].filter(Boolean).join(' · '),
     member: r?.member ?? '', partner: r?.partner_id ?? '', room: r?.room ?? null,
@@ -107,7 +108,11 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
     const n = Number(text)
     state.saveMsg = ''
     state.saveError = ''
-    if (!text || count(n) === null) { state.defaultError = COLLAB_TEXT.badDefault; return false }
+    if (!text || count(n) === null) {
+      state.defaultError = COLLAB_TEXT.badDefault
+      if (state.saved) state[kind] = state.saved[kind]
+      return false
+    }
     state.defaultError = ''
     state[kind] = n
     return true
@@ -138,7 +143,7 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
     return {
       key: `${c.member}|${c.partner_id}`,
       name, ai,
-      initial: [...name][0],
+      initial: initial(name),
       line: `${name} · 問「${ai}」`,
       state: `${COLLAB_TEXT.ask} ${c.ask ?? '-'} 張、${COLLAB_TEXT.exec} ${c.exec ?? '-'} 張`,
       member: c.member ?? '', partner: c.partner_id, room: c.room ?? null,
@@ -179,6 +184,8 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
     if (field === 'count') state.grant.count = Number(String(v ?? '').trim() || NaN)
     state.grant.error = ''
   }
+  const typeDefault = (kind, raw) => { if (count(Number(String(raw ?? '').trim() || NaN)) !== null) setDefault(kind, raw) }
+  const typeGrant = raw => { if (Number(raw) >= 1 && Number.isInteger(Number(raw))) setGrant('count', raw) }
   const closeGrant = () => { state.grant = null }
 
   async function submitGrant() {
@@ -205,5 +212,5 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
     }
   }
 
-  return { load, dirty, setDefault, saveDefaults, find, openGrant, setGrant, closeGrant, submitGrant }
+  return { load, dirty, setDefault, typeDefault, saveDefaults, find, openGrant, setGrant, typeGrant, closeGrant, submitGrant }
 }
