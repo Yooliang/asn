@@ -187,13 +187,13 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     state.error = ''; state.note = ''
   }
   function cancelGrant() { state.grant = null }
-  const submitGrant = () => guard(async () => {
+  const submitGrant = () => guard(async live => {
     const g = state.grant
     const id = state.roomId
     if (!g || grantProblem(g)) return
     let res
     try { res = await api.cardGrant(grantBody(id, g)) } catch (e) {
-      if (/\bbad_request\b|張數不對/.test(String(e?.message ?? e))) { state.error = INVITE_CARDS_REFUSED; return }
+      if (live() && /\bbad_request\b|張數不對/.test(String(e?.message ?? e))) { state.error = INVITE_CARDS_REFUSED; return }
       throw e
     }
     if (!onManage(id) || state.grant !== g) { console.info('[ASN] 補卡完成時畫面已換掉', id); return }
