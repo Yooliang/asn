@@ -28,7 +28,7 @@ import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, s
 import { applyStatusRow, chunkIds, collectPollIds } from '../chat/sent-status.mjs'
 import { createSendOrder } from '../chat/send-order.mjs'
 import { OLDER_PAGE, firstHistory, hiddenStep, historySince, historyUnsupported, judgeOlder, lastTalkAt, mergeHistory, mergeMine, olderBeforeIso, olderCursor, untilIdle } from '../chat/history.mjs'
-import { READ_DEBOUNCE_MS, batchOf, cleanMarks, lastIncomingAt, readKey, readSyncSignedOut, readSyncUnsupported, unreadAfter } from '../chat/read-sync.mjs'
+import { READ_DEBOUNCE_MS, batchOf, cleanMarks, lastIncomingAt, readKey, readSyncSignedOut, readSyncUnsupported, savedUnread, unreadAfter } from '../chat/read-sync.mjs'
 import { connReason } from './conn-reason.mjs'
 import { createHistoryRetry } from './history-retry.mjs'
 
@@ -65,15 +65,12 @@ const optStr = (key, v) => (typeof v === 'string' && v.trim() ? { [key]: v.trim(
 export const savedFriendOf = f => ({
   id: f.id, node: f.node, agent: f.agent, nick: f.nick, psm: f.psm, engine: f.engine,
   ...optStr('model', f.model), ...optStr('device', f.device), ...optStr('kind', f.kind),
-  ...(f.partnerId ? { partnerId: f.partnerId } : {}), lastAt: f.lastAt ?? 0, known: true, onRoster: f.onRoster === true,
-  ...(f.cloudNode === true ? { cloudNode: true } : {}),   // 雲端代理節點的夥伴：名單還沒回來（冷啟動、斷網、離線太久不在名單）時，設備的「雲端」標示靠存檔還原的這個鍵（#2867）
-  ...(f.isNotice === true ? { isNotice: true } : {}), ...(isMergedAway(f) ? { mergedInto: f.mergedInto } : {}),   // 「通知」對話與已併進它的舊列（#848）
+  ...(f.partnerId ? { partnerId: f.partnerId } : {}), lastAt: f.lastAt ?? 0, known: true, onRoster: f.onRoster === true, ...(savedUnread(f) ? { unread: savedUnread(f) } : {}),
+  ...(f.cloudNode === true ? { cloudNode: true } : {}),
+  ...(f.isNotice === true ? { isNotice: true } : {}), ...(isMergedAway(f) ? { mergedInto: f.mergedInto } : {}),
 })
-// 讀回存檔的一筆：這三欄只收非空字串（存檔是本機檔，壞掉或被改過的值不帶進畫面）；沒有就不補，畫面照舊退回
-export const restoredFriendOf = ({ model, device, kind, cloudNode, ...rest }) => ({ ...rest, ...optStr('model', model), ...optStr('device', device), ...optStr('kind', kind), ...(cloudNode === true ? { cloudNode: true } : {}) })   // cloudNode 只收布林 true
+export const restoredFriendOf = ({ model, device, kind, cloudNode, ...rest }) => ({ ...rest, ...optStr('model', model), ...optStr('device', device), ...optStr('kind', kind), ...(cloudNode === true ? { cloudNode: true } : {}) })
 
-// 不在名單上也留一列離線的夥伴：有夥伴紀錄（後台記著它的對話，按得到「喚醒」）、引擎能喚醒、沒封存。
-// 本人沒跟它聊過也一樣（只跟其他 AI 往來的夥伴，以前一結束就整列不見，沒有喚醒可按）。只留在這次執行的名單，不寫進存檔
 export const keepsOfflineForWake = f => Boolean(f?.partnerId) && f.archived !== true && WAKE_ENGINES.includes(partnerEngine(f))
 
 export class AsnCore {
@@ -104,13 +101,13 @@ export class AsnCore {
     this.connWhy = ''
     this.itemFails = new Map()
     this.rosterLoaded = false
-    Object.assign(this, { listFails: 0, listFailWhy: '', inboxOk: false })
+    Object.assign(this, { listFails: 0, listFailWhy: '', inboxOk: false, inboxFails: 0 })
     this.unnumbered = []
     this.contextWatch = createContextWatch()
     this.hub = hub ?? createEventHub({ log: m => this.log(m), warn: m => console.warn('[ASN]', m) })
     this.presence = null
     this.timers = []
-    this.paced = createCoreTimers({ screen, network, now, refreshList: () => this.refreshRoster(), pullInbox: () => this.pull('poll'), syncReads: () => this.syncReads(), failing: () => this.conn === 'off', firstListFails: () => (this.rosterLoaded ? 0 : this.listFails), readsDue: () => this.#readsDue(), rosterMs, pollMs: this.pollMs })
+    this.paced = createCoreTimers({ screen, network, now, refreshList: () => this.refreshRoster(), pullInbox: () => this.pull('poll'), syncReads: () => this.syncReads(), failing: () => this.conn === 'off', firstListFails: () => (this.rosterLoaded ? 0 : this.listFails), inboxFails: () => this.inboxFails, readsDue: () => this.#readsDue(), rosterMs, pollMs: this.pollMs })
     this.pulling = this.again = false; this.handed = createHandedMail()
     this.statusPulling = false
     this.statusAgain = false
@@ -143,7 +140,7 @@ export class AsnCore {
     const { friends: currentFriends, logs: savedLogs, moved, dropped, droppedLogs } = readSavedArchive(saved)
     if (moved > 0) this.log(`save: 把 ${moved} 筆舊格式的好友存檔搬成新格式（鍵改成節點/代號，往來記錄一併改鍵）`)
     if (dropped > 0 || droppedLogs > 0) this.log(`save: 丟掉 ${dropped} 筆沒有夥伴代號（或已併進別處）的舊格式好友存檔、${droppedLogs} 份對不到好友的往來記錄`)
-    for (const f of currentFriends) if (f.localArchived !== true) this.friends.set(f.id, this.#decorate({ historyTo: lastTalkAt(savedLogs.get(f.id)), ...restoredFriendOf(f), psm: cleanPsm(f.psm, f.node), status: 'offline', unread: 0, waiting: false, replyTo: null }))
+    for (const f of currentFriends) if (f.localArchived !== true) this.friends.set(f.id, this.#decorate({ historyTo: lastTalkAt(savedLogs.get(f.id)), ...restoredFriendOf(f), psm: cleanPsm(f.psm, f.node), status: 'offline', unread: savedUnread(f), waiting: false, replyTo: null }))
     for (const [id, l] of savedLogs) this.logs.set(id, l)
     if (moved > 0) this.#scheduleSave()
     { const nf = this.friends.get(NOTICE_ID); if (nf) nf.status = 'none' }
@@ -406,8 +403,8 @@ export class AsnCore {
         }
         if (itemErr) this.#setConn('off', '有信件處理失敗（已跳過，詳見記錄）')
       }
-    } catch (e) { this.log(`pull failed (${why}): ${e.message}`); const had = this.inboxOk; this.inboxOk = false; this.#setConn('off', connReason(e)); if (had) this.emit('state') }
-    finally { this.pulling = false }
+      if (!given) this.inboxFails = 0
+    } catch (e) { this.log(`pull failed (${why}): ${e.message}`); const had = this.inboxOk; this.inboxOk = false; this.inboxFails++; this.#setConn('off', connReason(e)); if (had) this.emit('state') } finally { this.pulling = false }
     void this.refreshSentStatus(why)
   }
 
@@ -704,11 +701,9 @@ export class AsnCore {
   markRead(id) {
     const f = this.friends.get(id)
     if (f) this.#advanceRead(id)
-    if (f && f.unread) { f.unread = 0; this.emit('state') }
+    if (f && f.unread) { f.unread = 0; this.#scheduleSave(); this.emit('state') }
   }
 
-  // ---------- 已讀多端同步（設計見 docs/design/READ-SYNC.md） ----------
-  // 本機讀到這位最後一則收到的信：位置只往前，記進待送清單，等節流計時到了一次送出
   #advanceRead(id) {
     const f = this.friends.get(id)
     const key = f && readKey(f)
@@ -753,7 +748,7 @@ export class AsnCore {
       const left = unreadAfter(this.logs.get(f.id), mark)
       if (left < f.unread) { f.unread = left; changed = true }
     }
-    if (changed) this.emit('state')
+    if (changed) { this.#scheduleSave(); this.emit('state') }
   }
   #log(id) { if (!this.logs.has(id)) this.logs.set(id, []); return this.logs.get(id) }
   logOf(id) { return this.logs.get(id) ?? [] }

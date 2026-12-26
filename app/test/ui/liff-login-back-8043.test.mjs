@@ -7,7 +7,7 @@ const session = { deviceId: () => 'D', setToken() {}, clearToken() {}, signedIn:
 
 const open = async ({ loggedIn, inClient, exp }, step) => {
   const asked = []
-  const sdk = { init: async () => {}, isLoggedIn: () => loggedIn, isInClient: () => inClient, login: opts => { asked.push(opts) }, getIDToken: () => 'a.b.c', getDecodedIDToken: () => ({ exp }) }
+  const sdk = { init: async () => {}, isLoggedIn: () => loggedIn, isInClient: () => inClient, login: opts => { asked.push(opts) }, logout() {}, getIDToken: () => 'a.b.c', getDecodedIDToken: () => ({ exp }) }
   const before = Object.getOwnPropertyDescriptor(globalThis, 'location')
   const page = { ...PAGE }
   Object.defineProperty(globalThis, 'location', { value: page, configurable: true })
