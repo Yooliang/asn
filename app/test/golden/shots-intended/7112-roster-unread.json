@@ -1,0 +1,4 @@
+{
+  "reason": "#7112 剛打開時名單讀不到、收信正常：寫讀不到的原因與「重試」，不再寫「這一頁目前沒有視窗。」。",
+  "scenarios": ["m-set-accounts-error", "m-set-devices-error"]
+}

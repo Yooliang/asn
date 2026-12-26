@@ -1,15 +1,16 @@
 import { CALL_MARKER, CALL_SPEAK_MAX, ECHO_GUARD_MS, REPLY_TIMEOUT_MS, logKey, makeRefresh } from '../call/call-session.mjs'
 import { namesJsonOf, normalize } from '../voice/stt-text.mjs'
 import { phoneSttLangTag } from '../voice/voice-prefs.mjs'
-import { speakableText } from '../voice/tts-player.mjs'
 import { speechSegments } from '../voice/speech-split.mjs'
 import { engineKey } from '../roster/tabs.mjs'
 import { plainMessage } from '../notice/plain-errors.mjs'
 import { isAsnWindow } from '../roster/roster.mjs'
 import { isDisplayOnly } from '../partner/display-only.mjs'
-import { CALL_END_NOTE, splitCallEnd } from '../call/call-end.mjs'
+import { CALL_END_NOTE } from '../call/call-end.mjs'
+import { callReply } from '../call/call-reply.mjs'
 import { createMicPermission } from '../voice/mic-permission.mjs'
 import { setNote } from '../voice/voice-note.mjs'
+import { DICT_STALL_MS, DICT_VOICE_LEVEL, DICT_VOICE_MIN, DICT_VOICE_STALL_MAX_MS, DICT_VOICE_STALL_MS } from './mobile-dictation.mjs'
 
 export const MOBILE_PHASE_TEXT = {
   starting: '準備中…',
@@ -43,6 +44,8 @@ const KIND_NOTE = {
   other: '語音辨識出了問題，通話已結束。',
   busy: '語音辨識服務忙碌中，通話已結束。',
 }
+export const SILENT_END_TEXT = '很久沒聽到聲音，通話已結束。'
+export const NOISY_END_TEXT = '一直有聲音卻聽不出說話的內容，通話已結束。'
 
 export function createMobileCall({
   native, send, lang = () => 'zh', reactive = x => x,
@@ -65,16 +68,38 @@ export function createMobileCall({
   const refresh = makeRefresh(state, () => t0, () => (speakingNow() ? 'speaking' : sending ? 'sending' : awaiting > 0 ? 'waiting' : 'listening'))
   const canListen = () => state.active && !!t0 && !state.muted && !closing && !speakingNow() && !guard && !sending && awaiting === 0 && !relistenTimer
 
+  let stallTimer = null, voiceTimer = null, voiceWait = DICT_VOICE_STALL_MS, voiced = 0, partial = ''
+  const armStall = () => { clearTimer(stallTimer); stallTimer = setTimer(() => { stallTimer = null; stalled(true) }, DICT_STALL_MS) }
+  const armVoice = () => { clearTimer(voiceTimer); voiced = 0; voiceTimer = setTimer(() => { voiceTimer = null; voiceCheck() }, voiceWait) }
+  function voiceCheck() {
+    if (!listening) return
+    if (voiced < DICT_VOICE_MIN) return armVoice()
+    voiceWait = Math.min(voiceWait * 2, DICT_VOICE_STALL_MAX_MS)
+    stalled(false)
+  }
+  function stalled(quiet) {
+    if (!listening) return
+    const heard = partial
+    stopListening()
+    log(`通話辨識${heard ? '聽到一半' : ''}沒有新的字，重新開始聽`)
+    if (normalize(heard)) return void handleResult(heard, gen)
+    silent++
+    silentCheck(quiet ? SILENT_END_TEXT : NOISY_END_TEXT)
+  }
+  const disarm = () => { clearTimer(stallTimer); clearTimer(voiceTimer); stallTimer = voiceTimer = null }
+
   function listenIfDue() {
     if (listening || !canListen()) return
-    listening = true
-    try { native.listen(namesJsonOf(hints), false, phoneSttLangTag(lang())) } catch (e) { listening = false; log(`通話開始聽失敗：${e?.message}`) }
+    listening = true; partial = ''
+    try { native.listen(namesJsonOf(hints), false, phoneSttLangTag(lang())) } catch (e) { listening = false; log(`通話開始聽失敗：${e?.message}`); return }
+    armStall(); armVoice()
   }
   function stopListening() {
+    disarm()
     if (!listening) return
     listening = false
     state.level = 0
-    try { native.stopListen() } catch { /* 已停 */ }
+    try { native.stopListen() } catch (e) { log(`通話停止聽失敗：${e?.message}`) }
   }
   const relistenSoon = ms => {
     clearTimer(relistenTimer)
@@ -99,8 +124,8 @@ export function createMobileCall({
     sending = false
     refresh(); relistenSoon(RELISTEN_MS)
   }
-  function silentCheck() {
-    if (silent >= MAX_SILENT) { setNote(state, '很久沒聽到聲音，通話已結束。'); void end({ keepNote: true }); return }
+  function silentCheck(note = SILENT_END_TEXT) {
+    if (silent >= MAX_SILENT) { setNote(state, note); void end({ keepNote: true }); return }
     relistenSoon(RELISTEN_MS)
   }
 
@@ -136,15 +161,25 @@ export function createMobileCall({
     const my = gen
     switch (e.t) {
       case 'perm': perm.answer(e.granted === true); return
-      case 'level': if (state.active && !state.muted && listening) state.level = Math.max(0, Math.min(1, Number(e.v) || 0)); return
-      case 'partial': if (state.active && listening && e.text) state.heard = String(e.text); return
+      case 'level':
+        if (!state.active || state.muted || !listening) return
+        state.level = Math.max(0, Math.min(1, Number(e.v) || 0))
+        if (state.level >= DICT_VOICE_LEVEL) voiced++
+        return
+      case 'partial': {
+        if (!state.active || !listening || !e.text) return
+        const text = String(e.text)
+        if (text !== partial) { partial = text; voiceWait = DICT_VOICE_STALL_MS; armVoice() }
+        armStall()
+        state.heard = text; return
+      }
       case 'result':
-        if (!listening) return   // 靜音、念出、掛斷之後才到的結果丟掉
-        listening = false; state.level = 0
+        if (!listening) return
+        listening = false; state.level = 0; disarm()
         void handleResult(e.text, my); return
       case 'error':
         if (!listening) return
-        listening = false; state.level = 0
+        listening = false; state.level = 0; disarm()
         if (state.active) onError(e.kind); return
       case 'tts-done':
         if (!outstanding.delete(e.id)) return
@@ -168,13 +203,11 @@ export function createMobileCall({
       const key = logKey(m)
       if (seen.has(key)) continue
       seen.add(key)
-      const cut = splitCallEnd(m.text)
-      const text = cut.text.trim()
-      if (cut.ends && sentCalls > 0) closing = true   // 通話對象回覆通話中的信、最後一行是結束記號：念完掛斷
-      if (!text) continue
+      const { ends, shown, say, note } = callReply(m, CALL_SPEAK_MAX)
+      if (ends && sentCalls > 0) closing = true
+      if (!shown && !note) continue
       fresh = true
-      awaiting = 0; clearTimer(replyTimer); state.reply = text; setNote(state, '')
-      const say = speakableText(text, CALL_SPEAK_MAX)
+      awaiting = 0; clearTimer(replyTimer); state.reply = shown; setNote(state, note)
       if (!say) continue
       const segs = speechSegments(say)
       stopListening()
@@ -200,6 +233,7 @@ export function createMobileCall({
     Object.assign(state, { active: true, phase: 'starting', muted: false, seconds: 0, level: 0 })
     seen = new Set((entries ?? []).filter(m => m?.k === 'them').map(logKey))
     listening = sending = guard = closing = false; awaiting = 0; sentCalls = 0; silent = errors = busyCount = 0; outstanding.clear()
+    voiceWait = DICT_VOICE_STALL_MS
     const fail = async msg => {
       setNote(state, msg, true)
       if (my === gen) await end({ keepNote: true })
@@ -227,12 +261,12 @@ export function createMobileCall({
     state.active = false; state.phase = 'idle'; state.level = 0
     if (!keepNote) setNote(state, '')
     if (tick) clearTick(tick)
-    for (const t of [relistenTimer, guardTimer, replyTimer, speakDog]) clearTimer(t)
+    for (const t of [relistenTimer, guardTimer, replyTimer, speakDog, stallTimer, voiceTimer]) clearTimer(t)
     perm.answer(false)
     if (unsub) unsub()
-    tick = unsub = relistenTimer = guardTimer = replyTimer = speakDog = null
+    tick = unsub = relistenTimer = guardTimer = replyTimer = speakDog = stallTimer = voiceTimer = null
     listening = sending = guard = closing = false; awaiting = 0; t0 = 0; outstanding.clear()
-    try { native?.end() } catch { /* 已停 */ }
+    try { native?.end() } catch (e) { log(`通話結束時關閉語音失敗：${e?.message}`) }
     return { seconds }
   }
 

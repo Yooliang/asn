@@ -89,10 +89,10 @@ test('#5232 基準檔只准刪不准加：必須是 PR base（或本機 origin/m
   for (const k of ['warnings', 'allows']) assert.deepEqual(compareCounts(before[k], now[k]).worse, [], `基準檔的 ${k} 只准減少：新的死碼請刪掉，不要放進基準`)
 })
 
-test('#5232 CI 的 rust-test 工作真的跑棘輪腳本（PR 與推 main 都跑）', () => {
+test('#5232 CI 的 rust-check 工作真的跑棘輪腳本（PR 與推 main 都跑）', () => {
   const wf = readLf(path.join(REPO, '.github/workflows/asn-linux-build.yml'))
-  const start = wf.indexOf('\n  rust-test:')
-  assert.ok(start >= 0, '找不到 rust-test 工作')
+  const start = wf.indexOf('\n  rust-check:')
+  assert.ok(start >= 0, '找不到 rust-check 工作')
   const rest = wf.slice(start + 1)
   const next = rest.slice(1).search(/\n  [\w-]+:\n/)
   const job = next < 0 ? rest : rest.slice(0, next + 1)

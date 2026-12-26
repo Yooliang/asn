@@ -1,4 +1,4 @@
-use super::*; mod headless_2863; mod stuck_3786; mod late_3815; mod self_verify_3816; mod claude_same_2498; mod from_note_4404;
+use super::*; mod headless_2863; mod stuck_3786; mod late_3815; mod self_verify_3816; mod claude_same_2498; mod from_note_4404; mod card_cmd_7497;
 use crate::nowin::NoWindow;
 use crate::bridge::launcher::{self, LaunchEnv, Launched, Launcher};
 use crate::bridge::rooms::{room_uuid, ROOM_HINT};
@@ -44,8 +44,7 @@ fn posts(h: &H) -> Vec<Value> {
 fn cursor_file(h: &H) -> Value {
     serde_json::from_str(&std::fs::read_to_string(h.work.path().join("rooms-cursor.json")).unwrap_or_else(|_| "{}".into())).unwrap()
 }
-/// 重新建一個核心（模擬橋重啟），同一個工作資料夾
-async fn restart(h: &mut H, now: u64) {
+pub(super) async fn restart(h: &mut H, now: u64) {
     h.core = new_core(&h.fr, h.work.path(), h.sessions.path(), h.sink.clone(), now);
     h.core.refresh_roster(now).await;
 }
@@ -209,13 +208,13 @@ async fn 群組_轉交失敗在群組留說明不留對應_worker_掛了游標�
     let body = p[0]["body"].as_str().unwrap();
     assert!(body.contains("#2") && body.contains("沒有轉交給 T-視窗甲，對方還沒看到") && !body.contains('@') && !body.contains("找不到視窗"), "{body}");
     assert!(h.core.log.has("forward-fail kind=room"));
-    // 另一則：SENT 後一直沒人回 → 逾時直接清掉，不通知任何人
     set_rooms(&h, vec![room(vec![rmsg(2, json!({"forMe": {"T-視窗甲": true}})), rmsg(3, json!({"forMe": {"T-視窗甲": true}}))], json!([{"member": "T~T-視窗甲", "read_seq": 1}]))]);
     h.core.pull("test", T0 + 3000).await;
     let id3 = fwd(&h.said()).last().unwrap().0.clone();
     worker_ok(&mut h.core, &id3, T0 + 3001).await;
     h.core.tick(T0 + 3001 + 601_000).await;
-    assert!(h.core.pending.is_empty() && h.fr.sent().is_empty() && posts(&h).len() == 1);
+    assert_eq!(h.core.pending.iter().map(|p| (p.id.as_str(), p.state)).collect::<Vec<_>>(), [(id3.as_str(), State::Notified)], "晚到的回答還貼得回群組");
+    assert!(h.fr.sent().is_empty() && posts(&h).len() == 1);
 }
 
 #[tokio::test]
