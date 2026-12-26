@@ -11,7 +11,7 @@ import { DICT_TIP, appendDictation } from '../../mobile/mobile-dictation.mjs'
 import { buildNameHints } from '../../voice/stt-text.mjs'
 import { statusTip, tierOf } from '../sent-status.mjs'
 import { githubUrl, refOf, refRange, refTip } from '../msg-ref.mjs'
-import { clearAndFocus, focusCompose, focusComposeNow } from './focus.mjs'
+import { clearAndFocus, focusCompose, focusComposeOnOpen } from './focus.mjs'
 import { codeOf, copyOut } from '../copy-actions.mjs'
 import { NOTICE_CHAT_LEAD, noticeChatBody, noticeScreen } from '../../notice/notice.mjs'
 import { createJumpLand } from '../jump-land.mjs'
@@ -272,7 +272,7 @@ export function usePaneTalk({
       emit('send', dupCloseText(w.pid))
     }
     const dupPressed = (m, i) => dupDone.value.has(msgKey(m, i))
-    const takeCompose = () => { if (props.active) focusComposeNow(composeEl) }
+    const takeCompose = () => { if (props.active) focusComposeOnOpen(composeEl) }
     onMounted(() => {
       scrollDown()
       if (composeEl.value) takeCompose()
