@@ -47,7 +47,7 @@ async function rpc(db, fn, args = {}) {
 const mails = async (db, topic = 'device_key') => (await db.query(`select body from relay.messages where kind = $1 order by created_at`, [`notice:${topic}`])).rows.map(r => r.body)
 
 const changed = db => rpc(db, 'asn_relay_device_key_alert', { p_node: Z, p_peer: D, p_kind: 'changed', p_fp: fpOf(A) })
-const seen = (db, name, kind) => db.query(`insert into relay.asn_presence (node, window_name, kind, version) values ($1, $2, $3, '0.4.19')`, [Z, name, kind])
+const seen = (db, name, kind) => db.query(`insert into relay.asn_presence (node, window_name, kind, version, status) values ($1, $2, $3, '0.4.19', 'online')`, [Z, name, kind])
 const SCREEN = `家用機：「工作機」的設備金鑰變了\n新指紋 ${fpOf(A)}，已拒絕連線。如果是你重裝了那台，請到「家用機」的設定 → 設備，開「工作機」的「詳情」按「重新認這台」，再連一次；不是的話請不要按，並檢查登入帳號的安全。`
 
 test('沒有畫面的主機收到金鑰變了：不叫人去它沒有的設定頁，說明做得到的辦法', { skip }, async () => {
