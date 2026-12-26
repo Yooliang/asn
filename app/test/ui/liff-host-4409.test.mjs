@@ -23,6 +23,7 @@ const fakeSdk = ({ loggedIn = true, idToken = ID_TOKEN, exp = Infinity, initFail
     isLoggedIn: () => loggedIn,
     isInClient: () => inClient,
     login: () => { calls.push(['login']) },
+    logout: () => { calls.push(['logout']) },
     getIDToken: () => { calls.push(['getIDToken']); return idToken },
     getDecodedIDToken: () => ({ exp }),
   }
