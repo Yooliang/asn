@@ -142,7 +142,8 @@ async fn _8303_後台不收這封詢問_才算沒寄出去() {
     while fr.sent().is_empty() && t0.elapsed() < sec(20) {
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
-    assert_eq!(fr.sent()[0], json!({"to_node": OWNER_NODE, "body": "寄得出去", "from_agent": "小格"}));
+    let got = fr.sent()[0].clone();
+    assert_eq!((got["to_node"].as_str(), got.get("to_agent"), got["body"].as_str(), got["from_agent"].as_str()), (Some(OWNER_NODE), None, Some("寄得出去"), Some("小格")));
     assert!(tokio::time::timeout(std::time::Duration::from_millis(300), good.notified()).await.is_err(), "寄成功不能算沒寄出去");
     {
         let mut s = fr.st.lock().unwrap();
