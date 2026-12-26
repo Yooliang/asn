@@ -1,4 +1,5 @@
 use crate::poll_pace::*;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -128,6 +129,48 @@ async fn _6208_告訴畫面_放慢才開口_恢復說一次要不要補拉_沒�
     assert!(TELL_EVERY * 2 < TELL_GOOD_FOR, "漏一次通知不會讓畫面先跳回原節奏");
 }
 
+#[tokio::test]
+async fn _8011_門鈴接著才多帶名單那一格_斷了立刻再送一次不帶的_沒放慢時門鈴怎麼變都不出聲() {
+    let pace = PollPace::default();
+    let said = Arc::new(Mutex::new(vec![]));
+    let to = said.clone();
+    let task = tokio::spawn(pace.watch().tell(move |v| to.lock().unwrap().push(v)));
+    let mut turns = vec![];
+    let steps: [&dyn Fn(); 9] = [
+        &|| pace.bell(true),
+        &|| pace.bell(false),
+        &|| drop(pace.set(Health::Well, yes)),
+        &|| pace.bell(true),
+        &|| pace.bell(true),
+        &|| pace.bell(false),
+        &|| pace.bell(true),
+        &|| drop(pace.set(Health::Away, yes)),
+        &|| pace.bell(false),
+    ];
+    for step in steps {
+        step();
+        tokio::time::sleep(MS(50)).await;
+        turns.push(std::mem::take(&mut *said.lock().unwrap()));
+    }
+    task.abort();
+    let mail = serde_json::json!({"mail_ms": 600_000, "for_ms": 150_000, "pull": false});
+    let list = serde_json::json!({"mail_ms": 600_000, "list_ms": 300_000, "for_ms": 150_000, "pull": false});
+    let away = serde_json::json!({"mail_ms": null, "for_ms": 0, "pull": false});
+    assert_eq!(turns, [vec![], vec![], vec![mail.clone()], vec![list.clone()], vec![], vec![mail], vec![list], vec![away], vec![]]);
+}
+
+#[tokio::test]
+async fn _8011_門鈴接上或斷掉不會讓其他迴圈提早到期或補拉() {
+    let pace = PollPace::default();
+    let mut polls = pace.watch();
+    pace.set(Health::Well, yes);
+    pace.bell(true);
+    pace.bell(false);
+    assert!(!within(150, polls.due(Poll::Command, SECS(60), Instant::now())).await);
+    assert!(!within(50, polls.refill()).await);
+    assert!(polls.is_slow());
+}
+
 #[test]
 fn _6208_畫面放慢收信時_代收的門檻跟著放寬_不會誤以為畫面當掉() {
     let pace = PollPace::default();
@@ -142,7 +185,7 @@ fn _6208_畫面放慢收信時_代收的門檻跟著放寬_不會誤以為畫面
 
 #[test]
 fn _6208_守門_每個有後援輪詢的迴圈都問同一份節奏_在線與名單回報不問() {
-    let read = |p: &str| std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(p)).unwrap();
+    let read = |p: &str| std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(p)).unwrap();
     for (file, fragment) in [
         ("bridge/mod/start_run.rs", "polls.due(crate::poll_pace::Poll::Mail, poll_dur, pulled)"),
         ("bridge/mod/start_run.rs", "if slow => { core.pull_unpushed(now()).await;"),
@@ -158,10 +201,12 @@ fn _6208_守門_每個有後援輪詢的迴圈都問同一份節奏_在線與名
         ("device/fp_show.rs", "polls.due(Poll::Command, Duration::from_secs(OPEN_POLL_SECS), Instant::now())"),
         ("lib/setup.rs", "r.link.polls.screen_stale(stale)"),
         ("lib/setup.rs", "r.link.polls.watch().tell("),
+        ("bridge/mod/start_run.rs", "link_run::hear_with_bell(rings, url, topic, move |up| rooms_bell.store(up,"),
+        ("lib/setup.rs", "link_run::hear_with_bell(rings, url, topic, move |up| r.link.polls.bell(up), move |ring| {"),
     ] {
         assert!(read(file).contains(fragment), "{file} 要走共用的節奏：{fragment}");
     }
-    for (file, fragment) in [("relay/presence_loop.rs", "poll_pace"), ("relay/presence_loop.rs", "polls."), ("bridge/mod/start_run.rs", "polls.due(crate::poll_pace::Poll::Mail, roster")] {
+    for (file, fragment) in [("relay/presence_loop.rs", "poll_pace"), ("relay/presence_loop.rs", "polls."), ("bridge/mod/start_run.rs", "polls.due(crate::poll_pace::Poll::Mail, roster"), ("bridge/mod/start_run.rs", "polls.bell(")] {
         assert!(!read(file).contains(fragment), "{file} 不能跟著放慢");
     }
     assert!(read("bridge/mod/start_run.rs").contains("_ = roster.tick() => core.refresh_roster(now()).await"));

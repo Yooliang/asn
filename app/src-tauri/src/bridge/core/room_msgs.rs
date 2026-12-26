@@ -29,6 +29,7 @@ impl Core {
 
     pub async fn pull_rooms(&mut self, now: u64) {
         self.now = now;
+        self.rooms_behind = true;
         let list = match self.relay.api("room_list&brief=1", None).await {
             Ok(v) => v.get("rooms").and_then(Value::as_array).cloned().unwrap_or_default(),
             Err(e) => {
@@ -36,6 +37,7 @@ impl Core {
                 return;
             }
         };
+        self.rooms_behind = false;
         for room in list {
             let Some(room_id) = room.get("id").and_then(Value::as_str).map(String::from) else { continue };
             let last_seq = json_u64(room.get("last_seq"));
@@ -52,7 +54,7 @@ impl Core {
                 };
                 let window = rooms::member_window(&member);
                 let as_agent = if window.is_empty() { String::new() } else { format!("&as_agent={}", crate::relay::encode_component(&window)) };
-                for _ in 0..ROOM_PAGES {
+                for page in 1..=ROOM_PAGES {
                     if last_seq <= cur {
                         break;
                     }
@@ -60,6 +62,7 @@ impl Core {
                         Ok(r) => r,
                         Err(e) => {
                             self.log.line(&format!("room_read failed room={room_id} member={member}: {e}"));
+                            self.rooms_behind = true;
                             break;
                         }
                     };
@@ -75,6 +78,7 @@ impl Core {
                         if msg.get("for_me").and_then(Value::as_bool) == Some(true) && !skip && !self.handle_room_msg(&room, &member, msg).await {
                             self.room_dup_queue(&room_id, &member, seq, &msgs);
                             done = false;
+                            self.rooms_behind = true;
                             break;
                         }
                         self.room_dup_passed(&room_id, seq, &member);
@@ -95,6 +99,7 @@ impl Core {
                         }
                         break;
                     }
+                    self.rooms_behind |= page == ROOM_PAGES && last_seq > cur;
                 }
             }
         }

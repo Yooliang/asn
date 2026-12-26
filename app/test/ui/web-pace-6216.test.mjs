@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
-import { createCoreTimers } from '../../ui/lib/core/core-timers.mjs'
+import { createCoreTimers, ROSTER_HIDDEN_MS } from '../../ui/lib/core/core-timers.mjs'
 import { LINK_HIDDEN_MS } from '../../ui/lib/web/web-link.mjs'
-import { PACE_EVENT, PACE_SLOW } from '../../ui/lib/web/web-pace.mjs'
+import { LIST_SLOW_MS, PACE_EVENT, PACE_SLOW } from '../../ui/lib/web/web-pace.mjs'
 import { linkWorld, ME, settle, spin, until } from '../helpers/web-link-rig.mjs'
 import { relayDb, resumeWorld } from '../helpers/web-resume-rig.mjs'
 
@@ -251,4 +251,10 @@ test('#6216 放慢的內容與穩定秒數跟電腦端同一組數字', () => {
   assert.deepEqual(PACE_SLOW, { mail_ms: secs('MAIL_SLOW') * 1000, for_ms: secs('TELL_GOOD_FOR') * 1000, pull: false })
   const steady = Number(/steady: Duration::from_secs\((\d+)\)/.exec(read('../../src-tauri/src/mailroom/link_run.rs'))[1])
   assert.equal(steady * 1000, MIN)
+})
+
+test('#8011 電腦告訴畫面名單多久一次：跟網頁、跟看不到畫面時同一個五分鐘', () => {
+  const rust = fs.readFileSync(new URL('../../src-tauri/src/mailroom/poll_pace.rs', import.meta.url), 'utf8')
+  const slow = Number(/const LIST_SLOW: Duration = Duration::from_secs\((\d+)\)/.exec(rust)[1]) * 1000
+  assert.deepEqual([slow, ROSTER_HIDDEN_MS], [LIST_SLOW_MS, LIST_SLOW_MS])
 })
