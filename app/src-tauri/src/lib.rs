@@ -402,15 +402,12 @@ pub struct App {
 struct StartupInfo {
     node: String,
     window_name: String,
-    /// 設備名稱是使用者自己取過的（settings.json 有 window_name）；沒取過＝系統偵測的預設名
     window_name_custom: bool,
     old_names: Vec<String>,
     error: Option<String>,
-    /// 要先顯示登入畫面：沒有節點金鑰，或有金鑰但還沒登入（除非選了「暫時不登入」）
+    platform: Option<&'static str>,
     needs_login: bool,
-    /// 登入畫面可以顯示「暫時不登入」：只有這台已有節點金鑰時
     can_skip_login: bool,
-    /// 上次登入的方式與頭像（沒登入過就是空）
     last_login: Option<lastlogin::LastLoginView>,
     shot: bool,
     poll_ms: u64,
@@ -431,6 +428,7 @@ fn startup_info(app: State<'_, App>, auth: State<'_, auth::AuthState>) -> Startu
         window_name_custom: read_settings_name(&app.data_dir).is_some(),
         old_names: app.relay.as_ref().map(|r| r.active_names().into_iter().skip(1).collect()).unwrap_or_default(),
         error: app.init_error.clone(),
+        platform: crate::relay::platform_name(),
         needs_login: account::needs_login(app.relay.is_some(), auth.status().signed_in, account::login_skipped(&app.data_dir)),
         can_skip_login: app.relay.is_some(),
         last_login: lastlogin::view(&app.data_dir),

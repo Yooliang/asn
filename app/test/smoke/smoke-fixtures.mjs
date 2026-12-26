@@ -43,7 +43,7 @@ export const fakeTable = ({ signedIn = true, needsLogin = false } = {}) => ({
   main_layout: null,
   invite_pending: null,
   invite_peek: null,
-  open_windows: [],
+  open_windows: [[], []],
   acct_remote_list: { accounts: [] },
   claude_accounts_list: [],
   claude_account_current: null,
