@@ -1,4 +1,4 @@
-import { type AuthUser, bearerToken, type Reply } from "./account.ts";
+import { type AuthUser, bearerToken, type DropLink, type Reply } from "./account.ts";
 import { SIGN_HEADER, signedUserId } from "./owner_sign.ts";
 import { pushNoticeIfDue } from "./notice_push.ts";
 import type { PushDeps } from "./push_ctl.ts";
@@ -29,6 +29,7 @@ export const WEB_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   "send", "sent_status",
   "attach_init", "attach_commit", "attach_url",
   "inbox_peek",
+  "resume",
   "quota_read",
   "account_settings", "account_device_prefs", "account_chat_pins", "account_name",
   "tts", "tts_voices",
@@ -37,6 +38,7 @@ export const WEB_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   "acct_switch_cancel", "group_confirm_decide", "group_ai_add", "group_allow_others", "term_view_start", "term_view_report",
   "group_invite_create", "group_card_grant", "group_card_submit", "group_card_default_set", "group_card_empty_list", "group_card_find",
   "group_note_list",
+  "link_token",
 ]);
 
 export const WEB_READ_ONLY_FIELDS: Readonly<Record<string, readonly string[]>> = {
@@ -53,7 +55,7 @@ export const DEVICE_WEB_ACTIONS: ReadonlySet<string> = new Set(["device_web_sess
 
 export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "device_web_sessions", "device_web_logout", "device_web_logout_all",
-  "register", "reissue", "liff_login", "invite", "site_record_write", "node_create", "node_claim", "node_rotate_key", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "cloud_channel_list", "cloud_channel_invite", "cloud_channels_report",
+  "register", "reissue", "liff_login", "liff_invite_preview", "invite", "site_record_write", "node_create", "node_claim", "node_rotate_key", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "cloud_channel_list", "cloud_channel_invite", "cloud_channels_report",
   "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_device_key", "node_update_request", "node_update_status",
   "device_code_start", "device_code_poll", "device_code_approve", "device_code_peek", "device_key_publish", "device_key_alert", "device_key_bind_start", "device_rename", "leave",
   "device_replace_candidates", "device_replace", "device_replace_dismiss",
@@ -71,7 +73,7 @@ export const WEB_DENIED_ACTIONS: ReadonlySet<string> = new Set([
   "fp_show_request", "fp_show_status", "fp_show_end", "fp_show_take", "fp_show_ack",
   "asn_setup_result", "asn_setup_code_put", "asn_update_result",
   "acct_share_create", "acct_share_revoke", "usage_report", "usage_list", "site_meeting_add", "site_release_upsert", "site_item_upsert", "push_register", "push_unregister",
-  "roster", "bridge_notice", "system_alert", "misroute_notice", "waiting_notice", "node_mismatch_notice", "mux_blind_notice", "mux_down_notice", "mux_resume_notice", "compact_notice", "outbox_bad_notice", "no_plugin_notice", "app_crash_notice", "chat_note",
+  "roster", "bridge_notice", "system_alert", "misroute_notice", "waiting_notice", "node_mismatch_notice", "mux_blind_notice", "mux_down_notice", "mux_resume_notice", "compact_notice", "outbox_bad_notice", "no_plugin_notice", "mail_undone_notice", "app_crash_notice", "chat_note",
   "set_name", "window_rename", "set_avatar", "set_partner_avatar",
   "jev_pair", "presence_token",
   "report", "report_get",
@@ -84,7 +86,7 @@ export type WebActionLevel = "A" | "B" | "C" | "D" | "待定";
 
 export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[]>> = {
   A: [
-    "list", "whoami", "inbox", "ack", "inbox_peek", "chat_history", "read_sync", "avatar", "partner_avatar", "quota_read",
+    "list", "whoami", "inbox", "ack", "inbox_peek", "resume", "chat_history", "read_sync", "avatar", "partner_avatar", "quota_read",
     "room_list", "room_read", "room_pin_get", "group_confirm_list", "group_invite_preview", "group_note_list",
     "group_card_empty_list", "group_card_find",
     "account_settings", "account_device_prefs", "account_chat_pins", "account_name",
@@ -99,11 +101,12 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
     "acct_list", "acct_switch", "acct_switch_status", "acct_switch_cancel",
     "group_confirm_decide", "group_ai_add", "group_allow_others", "term_view_start", "group_card_grant", "group_card_submit",
     "group_card_default_set",
+    "link_token",
   ],
   C: ["term_view_report", "group_invite_create"],
   D: [
     "device_web_sessions", "device_web_logout", "device_web_logout_all",
-    "register", "reissue", "liff_login", "invite", "leave", "node_create", "node_claim", "node_rotate_key", "node_device_key",
+    "register", "reissue", "liff_login", "liff_invite_preview", "invite", "leave", "node_create", "node_claim", "node_rotate_key", "node_device_key",
     "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_update_request", "node_update_status",
     "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "cloud_channel_list", "cloud_channel_invite", "cloud_channels_report",
     "device_code_start", "device_code_poll", "device_code_approve", "device_key_publish", "device_key_alert", "device_key_bind_start",
@@ -121,7 +124,7 @@ export const WEB_ACTION_LEVELS: Readonly<Record<WebActionLevel, readonly string[
     "acct_share_create", "acct_share_revoke", "usage_report", "usage_list", "site_record_write", "site_meeting_add", "site_release_upsert", "site_item_upsert",
     "push_register", "push_unregister",
     "roster", "bridge_notice", "system_alert", "misroute_notice", "waiting_notice", "node_mismatch_notice", "mux_blind_notice", "mux_down_notice", "mux_resume_notice",
-    "compact_notice", "outbox_bad_notice", "no_plugin_notice", "app_crash_notice", "chat_note", "set_partner_avatar", "jev_pair", "presence_token", "report", "report_get",
+    "compact_notice", "outbox_bad_notice", "no_plugin_notice", "mail_undone_notice", "app_crash_notice", "chat_note", "set_partner_avatar", "jev_pair", "presence_token", "report", "report_get",
     "attach_sweep", "group_upgrade", "room_create", "room_add", "room_remove", "room_pin_set", "room_confirm_request", "room_confirm_status",
     "room_card_use", "room_card_request",
   ],
@@ -238,6 +241,7 @@ export interface WebDeps {
   rpc: Rpc;
   sha256Hex: (s: string) => Promise<string>;
   origins: readonly string[];
+  dropLinks?: (tenant: string, nodes: string[]) => Promise<unknown>;
 }
 
 export interface WebMe {
@@ -245,6 +249,7 @@ export interface WebMe {
   bell_topic: string;
   role: string;
   tenant_id: string | null;
+  ends_at?: number;
 }
 
 export interface WebNotice {
@@ -289,20 +294,27 @@ export function webCredentialTokens(req: Request, action: string | null, usesAut
 
 const reply = (status: number, error: string): WebGate => ({ kind: "reply", status, body: { error } });
 
+const textsOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((t): t is string => typeof t === "string" && t.length > 0) : []);
+
 const asRecord = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 
-/** 網頁節點資料庫回的資料整理成固定形狀；缺欄位或型別不對一律回 null */
 function parseMe(v: unknown): WebMe | null {
   const o = asRecord(v);
   if (!o || typeof o.id !== "string" || typeof o.bell_topic !== "string" || typeof o.role !== "string") return null;
-  return { id: o.id, bell_topic: o.bell_topic, role: o.role, tenant_id: typeof o.tenant_id === "string" ? o.tenant_id : null };
+  const ends = typeof o.ends_at === "number" && Number.isInteger(o.ends_at) ? { ends_at: o.ends_at } : {};
+  return { id: o.id, bell_topic: o.bell_topic, role: o.role, tenant_id: typeof o.tenant_id === "string" ? o.tenant_id : null, ...ends };
 }
 
 function parseNotice(v: unknown): WebNotice | null {
   const o = asRecord(v);
   if (!o) return null;
-  const topics = Array.isArray(o.bell_topics) ? o.bell_topics.filter((t): t is string => typeof t === "string" && t.length > 0) : [];
-  return { notify: typeof o.notify === "string" ? o.notify : "failed", bell_topics: topics, mail_id: typeof o.mail_id === "string" ? o.mail_id : null };
+  return { notify: typeof o.notify === "string" ? o.notify : "failed", bell_topics: textsOf(o.bell_topics), mail_id: typeof o.mail_id === "string" ? o.mail_id : null };
+}
+
+function parseEnded(v: unknown): { tenant: string; nodes: string[] } | null {
+  const o = asRecord(v);
+  const nodes = textsOf(o?.nodes);
+  return typeof o?.tenant === "string" && nodes.length > 0 ? { tenant: o.tenant, nodes } : null;
 }
 
 export async function announceWebLogin(
@@ -345,6 +357,8 @@ export async function gateWebRequest(deps: WebDeps, r: WebRequestInfo): Promise<
   if (error) { console.error("web_touch", error); return reply(500, "internal"); }
   const d = asRecord(data);
   if (!d) return reply(500, "internal");
+  const ended = parseEnded(d.ended);
+  if (ended) await deps.dropLinks?.(ended.tenant, ended.nodes);
   switch (d.error) {
     case undefined: break;
     case "signed_out": case "forbidden": case "bad_request": return reply(401, "unauthorized");
@@ -416,11 +430,16 @@ const failWith = (fn: string) => (code: string): ActionReply => {
 };
 const callRpc = (deps: Pick<WebDeps, "rpc">, fn: string, args: Record<string, unknown>) => rpcCall(failWith(fn), true)(deps, fn, args);
 
-const topicsOf = (d: Record<string, unknown>): string[] =>
-  Array.isArray(d.bell_topics) ? d.bell_topics.filter((t): t is string => typeof t === "string" && t.length > 0) : [];
+const topicsOf = (d: Record<string, unknown>): string[] => textsOf(d.bell_topics);
 
-const logoutReply = (d: Record<string, unknown>): ActionReply =>
-  ({ status: 200, body: { ok: true, count: typeof d.count === "number" ? d.count : 0 }, bellTopics: topicsOf(d) });
+const LOGOUT_NODES_MAX = 20;
+const dropAllOf = (d: Record<string, unknown>): DropLink => {
+  const nodes = textsOf(d.nodes);
+  return Array.isArray(d.nodes) && nodes.length === d.nodes.length && nodes.length <= LOGOUT_NODES_MAX ? { nodes } : {};
+};
+
+const logoutReply = (d: Record<string, unknown>, dropLink: DropLink): ActionReply =>
+  ({ status: 200, body: { ok: true, count: typeof d.count === "number" ? d.count : 0 }, bellTopics: topicsOf(d), dropLink });
 
 const nodeOfBody = (b: unknown): string | null => {
   const n = asRecord(b)?.node;
@@ -442,13 +461,13 @@ export async function handleWebAction(
     const { data, error } = await deps.rpc("asn_relay_web_logout_all", { p_user: who.user.id });
     const d = asRecord(data);
     if (error || !d || d.error) { console.error("web_logout_all", error ?? d?.error); return { status: 500, body: { error: "internal" }, bellTopics: [] }; }
-    return logoutReply(d);
+    return logoutReply(d, dropAllOf(d));
   }
   if (action === "web_logout" || action === "web_logout_node") {
     const node = action === "web_logout" ? who.me.id : nodeOfBody(await body());
     if (!node) return failWith("asn_relay_web_logout_one")("bad_request");
     const r = await callRpc(deps, "asn_relay_web_logout_one", { p_user: who.user.id, p_node: node });
-    return "data" in r ? logoutReply(r.data) : r;
+    return "data" in r ? logoutReply(r.data, { node }) : r;
   }
   return null;
 }
@@ -479,5 +498,5 @@ export async function handleDeviceWebAction(
     return failWith(fn)("bad_request");
   }
   const r = await callRpc(deps, fn, { p_user: user, p_actor: me.id, ...args });
-  return "data" in r ? logoutReply(r.data) : r;
+  return "data" in r ? logoutReply(r.data, args.p_node === null ? dropAllOf(r.data) : { node: args.p_node }) : r;
 }

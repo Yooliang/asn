@@ -21,6 +21,7 @@ const sentence = (lang, key, count) => {
 const fill = (text, params) => text.replace(/\{([A-Za-z]\w*)\}/g, (hole, name) => (Object.hasOwn(params, name) ? String(params[name]) : hole))
 
 export function t(key, params = {}) {
+  params ??= {}
   const lang = currentLang()
   const own = sentence(lang, key, params.count)
   if (own === undefined) logMissing(key, lang)

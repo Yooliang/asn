@@ -58,16 +58,11 @@ pub fn from_bool(can: fn(&std::path::Path) -> bool) -> impl Fn(&std::path::Path)
     move |dir| if can(dir) { Ok(()) } else { Err(device_id::NOT_VIEWABLE_HERE.to_string()) }
 }
 
-/// 別台要看這台：有人可以看這台才查。全部驗過才接受，否則拒絕。Hello 接上之前一律拒絕。
-/// `can_view` 回 false（這台還不能被看，例如 Linux 的設備私鑰還沒有系統金鑰庫保護）就不查別台的觀看請求，函式直接結束
 pub async fn run_view_poller<H: ViewPollHost>(host: Arc<H>, relay: Arc<Relay>, data_dir: std::path::PathBuf, me_node: String, wake: Arc<tokio::sync::Notify>, can_view: impl Fn(&std::path::Path) -> Result<(), String>) {
-    if can_view(&data_dir).is_err() {
-        return;
-    }
     let rt = tokio::runtime::Handle::current();
+    let mut polls = relay.link.polls.watch();
     loop {
-        // 門鈴一響（後台建了看畫面／打字的要求會敲這台的門鈴）就馬上查；門鈴斷了或沒響，每 30 秒照常查（#1762、#2161 3b）
-        let _ = view_wake::wait_next(std::time::Duration::from_secs(view_wake::POLL_INTERVAL_SECS), &wake).await;
+        let _ = view_wake::wait_next(std::time::Duration::from_secs(view_wake::POLL_INTERVAL_SECS), &wake, &mut polls).await;
         let verdict = can_view(&data_dir);
         host.gate_result(&data_dir, &verdict);
         if verdict.is_err() {
@@ -259,6 +254,9 @@ pub(crate) mod tests {
     }
     impl FakeBackend {
         pub(crate) fn start(batches: Vec<Vec<Value>>) -> FakeBackend {
+            FakeBackend::answering("term_view_pending", batches)
+        }
+        pub(crate) fn answering(answered: &'static str, batches: Vec<Vec<Value>>) -> FakeBackend {
             let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             let url = format!("http://127.0.0.1:{}/relay", l.local_addr().unwrap().port());
             let seen: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
@@ -286,7 +284,7 @@ pub(crate) mod tests {
                     let text = String::from_utf8_lossy(&buf).to_string();
                     let action = text.split("action=").nth(1).and_then(|r| r.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).next()).unwrap_or("").to_string();
                     let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
-                    let reply = if action == "term_view_pending" {
+                    let reply = if action == answered {
                         json!({ "requests": q.lock().unwrap().pop_front().unwrap_or_default(), "active": [] }).to_string()
                     } else {
                         r#"{"ok":true}"#.to_string()
@@ -309,6 +307,9 @@ pub(crate) mod tests {
     struct FakePort(Arc<Mutex<Vec<String>>>);
     impl view_stream::TPort for FakePort {
         fn window_ok(&mut self) -> bool {
+            false
+        }
+        fn window_gone(&mut self) -> bool {
             false
         }
         fn notify(&mut self) -> Result<(), String> {
@@ -392,13 +393,13 @@ pub(crate) mod tests {
         json!({ "id": id, "from_node": "d", "from_name": "工作機", "from_pub": d.public_b64(), "window_name": "小乙", "expires_s": now + 300, "d_eph_pub": eph.public_b64(), "d_sig": sig })
     }
 
-    fn start(batches: Vec<Vec<Value>>, can_view: bool) -> Rig {
+    fn start(batches: Vec<Vec<Value>>, can_view: fn(&std::path::Path) -> bool) -> Rig {
         let dir = tempfile::tempdir().unwrap();
         bridge::update_settings(dir.path(), |s| s.allow_remote_launch = true).unwrap();
         let backend = FakeBackend::start(batches);
         let relay = Arc::new(Relay::new(backend.url.clone(), "k".into(), "t".into(), "w".into()));
         let (host, wake) = (Arc::new(FakeHost::default()), Arc::new(tokio::sync::Notify::new()));
-        let task = tokio::spawn(run_view_poller(host.clone(), relay, dir.path().to_path_buf(), "t".into(), wake.clone(), move |_| if can_view { Ok(()) } else { Err("測試".to_string()) }));
+        let task = tokio::spawn(run_view_poller(host.clone(), relay, dir.path().to_path_buf(), "t".into(), wake.clone(), move |dir| if can_view(dir) { Ok(()) } else { Err("測試".to_string()) }));
         Rig { host, backend, wake, task, dir }
     }
 
@@ -430,19 +431,58 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn 啟動時能被看_之後每一輪都重檢_變成不能就不查後台() {
         let (_dd, d) = d_key();
-        let rig = start_counting(vec![vec![request(&d, Scope::View)]], 1);
+        let rig = start_counting(vec![vec![], vec![request(&d, Scope::View)]], 1);
         for _ in 0..3 {
             rig.wake.notify_one();
             tokio::time::sleep(Duration::from_millis(150)).await;
         }
-        assert_eq!(rig.backend.count("term_view_pending") + rig.backend.count("term_view_accept"), 0);
+        assert_eq!((rig.backend.count("term_view_pending"), rig.backend.count("term_view_accept")), (1, 0));
         rig.task.abort();
+    }
+
+    #[tokio::test]
+    async fn _6224_觀看請求_門鈴與連線兩條路徑_能看才秒級查_不能看或遠端管理關著整輪不查() {
+        use crate::link_run_tests::cmd::{wake_by, Way};
+        for way in Way::BOTH {
+            for (passes, remote, asked) in [(usize::MAX, true, true), (0, true, false), (usize::MAX, false, false)] {
+                let (_dd, d) = d_key();
+                let rig = start_counting(vec![vec![request(&d, Scope::View)]], passes);
+                bridge::update_settings(rig.dir.path(), |s| s.allow_remote_launch = remote).unwrap();
+                let _line = wake_by(way, "view_req", rig.wake.clone()).await;
+                if asked {
+                    until("查觀看請求並接受", || rig.backend.count("term_view_accept") == 1).await;
+                } else {
+                    tokio::time::sleep(Duration::from_millis(400)).await;
+                    assert_eq!(rig.backend.count("term_view_pending") + rig.backend.count("term_view_accept"), 0, "{way:?} can_view 次數={passes} 遠端管理={remote}");
+                }
+                rig.task.abort();
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn _6208_看畫面請求_連線不健康就立刻補查一次_不等保底() {
+        use crate::poll_pace::Health;
+        let dir = tempfile::tempdir().unwrap();
+        bridge::update_settings(dir.path(), |s| s.allow_remote_launch = true).unwrap();
+        let backend = FakeBackend::start(vec![]);
+        let relay = Arc::new(Relay::new(backend.url.clone(), "k".into(), "t".into(), "w".into()));
+        let task = tokio::spawn(run_view_poller(Arc::new(FakeHost::default()), relay.clone(), dir.path().to_path_buf(), "t".into(), Arc::new(tokio::sync::Notify::new()), |_| Ok(())));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        relay.link.polls.set(Health::Well, || true);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(backend.count("term_view_pending"), 0);
+        relay.link.polls.set(Health::Lost, || true);
+        until("立刻補查", || backend.count("term_view_pending") == 1).await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(backend.count("term_view_pending"), 1, "只補一次");
+        task.abort();
     }
 
     #[tokio::test]
     async fn 這一輪查到請求之後_接受之前再檢一次_變成不能就不接受() {
         let (_dd, d) = d_key();
-        let rig = start_counting(vec![vec![request(&d, Scope::View)]], 2);
+        let rig = start_counting(vec![vec![request(&d, Scope::View)]], 1);
         rig.wake.notify_one();
         until("查過後台", || rig.backend.count("term_view_pending") >= 1).await;
         tokio::time::sleep(Duration::from_millis(300)).await;
@@ -453,10 +493,9 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn 收到請求_驗章_回覆接受_起_run_t() {
         let (_dd, d) = d_key();
-        let rig = start(vec![vec![request(&d, Scope::View)]], true);
+        let rig = start(vec![vec![request(&d, Scope::View)]], |_| true);
         rig.wake.notify_one();
         until("run_t 起來並結束", || rig.host.port_logs.lock().unwrap().iter().any(|l| l.contains("unknown window"))).await;
-        // 回覆接受帶的是這筆的編號與 T 的簽章
         let acc = rig.backend.bodies("term_view_accept");
         assert_eq!(acc.len(), 1);
         assert_eq!(acc[0]["id"], ID);
@@ -477,7 +516,7 @@ pub(crate) mod tests {
     async fn 同一筆重放_第二次被擋_不再接受() {
         let (_dd, d) = d_key();
         let row = request(&d, Scope::View);
-        let rig = start(vec![vec![row.clone()], vec![row]], true);
+        let rig = start(vec![vec![row.clone()], vec![row]], |_| true);
         rig.wake.notify_one();
         until("第一次接受", || rig.backend.count("term_view_accept") == 1 && rig.backend.count("term_view_stop") == 1).await;
         rig.wake.notify_one();
@@ -490,21 +529,35 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn 這台不能被看_整個不啟動() {
+    async fn 這台不能被看_一次後台都不查() {
         let (_dd, d) = d_key();
-        let rig = start(vec![vec![request(&d, Scope::View)]], false);
-        rig.wake.notify_one();
-        // 輪詢直接結束，一次後台都沒查
-        tokio::time::timeout(Duration::from_secs(5), rig.task).await.expect("不能被看就該直接結束").unwrap();
+        let rig = start(vec![vec![request(&d, Scope::View)]], |_| false);
+        for _ in 0..3 {
+            rig.wake.notify_one();
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
         assert_eq!(rig.backend.seen.lock().unwrap().len(), 0, "一個請求都不該送");
         assert!(rig.host.ports.lock().unwrap().is_empty());
-        let _keep = rig.dir;
+        rig.task.abort();
+    }
+
+    #[tokio::test]
+    async fn _7725_啟動時金鑰還沒收進金鑰庫_收好之後不用重開就接受別台來看() {
+        let (_dd, d) = d_key();
+        let rig = start(vec![vec![request(&d, Scope::View)]], |dir| dir.join("sealed").exists());
+        rig.wake.notify_one();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(rig.backend.seen.lock().unwrap().len(), 0, "還沒收好不查後台");
+        std::fs::write(rig.dir.path().join("sealed"), "").unwrap();
+        rig.wake.notify_one();
+        until("接受別台", || rig.backend.count("term_view_accept") == 1).await;
+        rig.task.abort();
     }
 
     #[tokio::test]
     async fn 本機不允許遠端開視窗_一次後台都不查() {
         let (_dd, d) = d_key();
-        let rig = start(vec![vec![request(&d, Scope::View)]], true);
+        let rig = start(vec![vec![request(&d, Scope::View)]], |_| true);
         bridge::update_settings(rig.dir.path(), |s| s.allow_remote_launch = false).unwrap();
         rig.wake.notify_one();
         tokio::time::sleep(Duration::from_millis(500)).await;
@@ -522,7 +575,7 @@ pub(crate) mod tests {
         let (_dd, d) = d_key();
         let mut row = request(&d, Scope::View);
         row["from_platform"] = json!("android");
-        let rig = start(vec![vec![row]], true);
+        let rig = start(vec![vec![row]], |_| true);
         bridge::update_settings(rig.dir.path(), |s| s.mobile_view_off = true).unwrap();
         rig.wake.notify_one();
         until("回報拒絕", || rig.backend.count("term_view_stop") == 1).await;
@@ -539,9 +592,8 @@ pub(crate) mod tests {
         let (_d1, a) = d_key();
         let (_d2, b) = d_key();
         let ids = ["11111111-2222-3333-4444-000000000001", "11111111-2222-3333-4444-000000000002", "11111111-2222-3333-4444-000000000003"];
-        let rig = start(vec![vec![request_with(&a, Scope::View, ids[0])], vec![request_with(&b, Scope::View, ids[1])], vec![request_with(&a, Scope::View, ids[2])]], true);
+        let rig = start(vec![vec![request_with(&a, Scope::View, ids[0])], vec![request_with(&b, Scope::View, ids[1])], vec![request_with(&a, Scope::View, ids[2])]], |_| true);
         let kinds = |rig: &Rig| rig.backend.bodies("device_key_alert").iter().map(|b| b["kind"].as_str().unwrap_or("").to_string()).collect::<Vec<_>>();
-        // 第一次看到：記住並通知 first
         rig.wake.notify_one();
         until("第一筆處理完", || rig.backend.count("term_view_stop") == 1).await;
         assert_eq!(kinds(&rig), vec!["first"]);
@@ -569,7 +621,7 @@ pub(crate) mod tests {
             r
         };
         let ids = ["11111111-2222-3333-4444-000000000001", "11111111-2222-3333-4444-000000000002", "11111111-2222-3333-4444-000000000003"];
-        let rig = start(vec![vec![signed(&a, ids[0])], vec![signed(&b, ids[1])], vec![request_with(&a, Scope::View, ids[2])]], true);
+        let rig = start(vec![vec![signed(&a, ids[0])], vec![signed(&b, ids[1])], vec![request_with(&a, Scope::View, ids[2])]], |_| true);
         let kinds = |rig: &Rig| rig.backend.bodies("device_key_alert").iter().map(|b| b["kind"].as_str().unwrap_or("").to_string()).collect::<Vec<_>>();
         rig.wake.notify_one();
         until("第一筆處理完", || rig.backend.count("term_view_stop") == 1).await;
@@ -592,7 +644,7 @@ pub(crate) mod tests {
         let mut row = request(&a, Scope::View);
         row["from_signed"] = json!(true);
         row["from_pub"] = json!(b.public_b64());
-        let rig = start(vec![vec![row]], true);
+        let rig = start(vec![vec![row]], |_| true);
         rig.wake.notify_one();
         until("回報拒絕", || rig.backend.count("term_view_stop") == 1).await;
         assert!(device_id::live::known(rig.dir.path()).unwrap().peer("d").is_none());
@@ -606,7 +658,7 @@ pub(crate) mod tests {
         let mut phone = request_with(&a, Scope::View, "11111111-2222-3333-4444-000000000001");
         phone["from_platform"] = json!("android");
         let desktop = request_with(&a, Scope::View, "11111111-2222-3333-4444-000000000002");
-        let rig = start(vec![vec![phone, desktop]], true);
+        let rig = start(vec![vec![phone, desktop]], |_| true);
         rig.wake.notify_one();
         until("兩個 port 都組了", || rig.host.port_mobile.lock().unwrap().len() == 2).await;
         assert_eq!(*rig.host.port_mobile.lock().unwrap(), vec![true, false], "手機是 true、電腦是 false");

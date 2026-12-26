@@ -14,6 +14,7 @@ pub struct Script {
     pub not_owned: AtomicBool,
     pub put_gone: AtomicBool,
     pub hold_secret: AtomicBool,
+    pub old_alert: AtomicBool,
     pub last_pub: Mutex<Option<String>>,
     pub fetches: AtomicUsize,
 }
@@ -52,6 +53,7 @@ fn respond(action: &str, body: &Value, s: &Script) -> (u16, Value) {
             (200, v)
         }
         "asn_setup_code_put" if s.put_gone.load(Ordering::SeqCst) => (404, json!({ "error": "not_found" })),
+        "device_key_alert" if s.old_alert.load(Ordering::SeqCst) && body["kind"] == "repaired" => (400, json!({ "error": "bad_request" })),
         "secret_request" => {
             if s.not_owned.load(Ordering::SeqCst) {
                 return (403, json!({ "error": "not_owned" }));

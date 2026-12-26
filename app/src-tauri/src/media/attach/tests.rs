@@ -13,7 +13,7 @@ fn webp(n: usize) -> Vec<u8> {
     v
 }
 fn thumb() -> String { format!("{THUMB_PREFIX}{}", STANDARD.encode(webp(40))) }
-fn payload(extra: Value) -> Value {
+pub(super) fn payload(extra: Value) -> Value {
     let mut m = json!({ "to_node": "W", "to_agent": "W-政策", "name": "貓(1).webp", "data": STANDARD.encode(webp(100)), "width": 640, "height": 480, "thumb": thumb(), "caption": "看這隻" });
     for (k, v) in extra.as_object().unwrap() { m[k] = v.clone(); }
     m
@@ -300,12 +300,9 @@ fn 另存_實際路徑_副檔名對齊型別_控制字元去掉_可執行檔擋�
     assert!(final_path(Path::new("a.pdf"), "application/pdf").is_err());
 }
 
-// ---- 整段流程對本機假伺服器（只聽 127.0.0.1，不碰真實後端） ----
-
 #[derive(Debug, Clone)]
-pub(super) struct Req { method: String, pub(super) path: String, key: Option<String>, user: Option<String>, ctype: Option<String>, body: Vec<u8> }
+pub(super) struct Req { method: String, pub(super) path: String, key: Option<String>, user: Option<String>, ctype: Option<String>, pub(super) body: Vec<u8> }
 
-/// 極簡 HTTP 假伺服器：每個連線讀一個請求、回一個回應；handler 決定內容
 pub(super) fn serve(handler: impl Fn(&Req, u16) -> (u16, Vec<u8>, &'static str) + Send + Sync + 'static) -> (u16, Arc<Mutex<Vec<Req>>>) {
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = l.local_addr().unwrap().port();
@@ -474,7 +471,7 @@ async fn 寄照片到群組_走群組發言_要本人簽章_沒簽章完全不�
         if r.path.starts_with("/storage/up") { return (200, b"{}".to_vec(), "application/json"); }
         if r.path.contains("action=attach_init") { return (200, format!(r#"{{"id":"{ID}","upload_url":"http://127.0.0.1:{port}/storage/up?token=t"}}"#).into_bytes(), "application/json"); }
         if r.path.contains("action=attach_commit") { return (200, br#"{"ok":true}"#.to_vec(), "application/json"); }
-        if r.path.contains("action=room_post") { return (200, br#"{"seq":7}"#.to_vec(), "application/json"); }
+        if r.path.contains("action=room_post") { return (200, format!(r#"{{"seq":7,"unmatched":["小丙"],"out_of_cards":["p01（甲）"],"attachments_missing":["{ID}"]}}"#).into_bytes(), "application/json"); }
         (404, b"{}".to_vec(), "application/json")
     });
     *port_cell.lock().unwrap() = port;
@@ -484,7 +481,7 @@ async fn 寄照片到群組_走群組發言_要本人簽章_沒簽章完全不�
     assert!(e.contains("尚未登入"), "{e}");
     assert!(log.lock().unwrap().is_empty(), "沒簽章時完全沒有打後台");
     let r = send_attachment_signed(&relay, &reqwest::Client::new(), &p, Some("tok-1")).await.unwrap();
-    assert_eq!(r["seq"], 7);
+    assert_eq!(json!([r["seq"], r["missing_note"], r["unmatched"], r["out_of_cards"]]), json!([7, "訊息已送出，但 貓 1 .webp 沒附上，請再寄一次這個附件", ["小丙"], ["p01（甲）"]]));
     let g = log.lock().unwrap();
     let order: Vec<String> = g.iter().map(|q| q.path.split('&').next().unwrap().to_string()).collect();
     assert_eq!(order, ["/relay?action=attach_init", "/storage/up?token=t", "/relay?action=attach_commit", "/relay?action=room_post"]);
@@ -493,7 +490,7 @@ async fn 寄照片到群組_走群組發言_要本人簽章_沒簽章完全不�
     assert_eq!(post["body"], "〔照片〕貓 1 .webp\n看這隻");
     assert_eq!(post["attachment_ids"], json!([ID]), "前端自填的編號不算");
     assert_eq!(post["from_agent"], "T-ASN");
-    assert!(post.get("to_node").is_none());
+    assert!(post.get("to_node").is_none() && post.get("reply_to").is_none());
 }
 
 #[tokio::test]

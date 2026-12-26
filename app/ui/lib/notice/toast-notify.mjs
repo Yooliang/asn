@@ -20,5 +20,6 @@ export const notifyLaunchOk = (name, label, toast) => notify('launch_ok', launch
 export function toastView(q, { isAvatarDataUrl, autoAvatarDataUrl }) {
   const t = { cid: q.get('cid') ?? '', title: q.get('title') ?? '', line: q.get('line') ?? '', status: q.get('status') ?? 'online', hue: Number(q.get('hue')) || 210, dp: q.get('dp') ?? '?' }
   t.src = isAvatarDataUrl(q.get('av')) ? q.get('av') : autoAvatarDataUrl(t.cid)
+  t.say = [t.title, t.line, '開啟對話'].filter(Boolean).join('，')
   return t
 }

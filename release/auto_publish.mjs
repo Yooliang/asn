@@ -28,7 +28,7 @@ import { makeAsnCli, asnCliFail, parsePostFailedMarker } from './asn_cli.mjs'
 import { enqueuePending } from './post_pending.mjs'
 import { POST_FAILED_FIXED, PENDING_WRITE_FAILED_FIXED, SEND_TIMEOUT_MS, READ_TIMEOUT_MS, BACKEND_KIND, BACKEND_PLATFORM } from './post_pending_rules.mjs'
 import { runPostPending } from './post_pending_cmd.mjs'
-import { sweepAfterIdle, realReadPlatforms, FAILED_CAUSE as PLATFORMS_FAILED } from './auto_publish_platforms.mjs'
+import { sweepRound, realReadPlatforms, FAILED_CAUSE as PLATFORMS_FAILED } from './auto_publish_platforms.mjs'
 import { SITE_UPDATE } from './github_release.mjs'
 import { sameVersionRerunHint } from './same_version_hint.mjs'
 
@@ -369,6 +369,7 @@ export async function runOnce(opts, deps) {
 
     alerts.resolve('gh-failed')
     if (nt.ghFailSince !== undefined) { log('gh 已恢復，清掉連續失敗計時'); setN({ ghFailSince: undefined, ghFailNoticed: undefined }) }
+    await sweepRound({ deps, done: state.done, marks: nt.platforms, save: (platforms) => setN({ platforms }), alerts })
 
     const enqueueReport = (kind, key, runId) => {
       const [platform, version] = String(key).split('@')
@@ -376,7 +377,7 @@ export async function runOnce(opts, deps) {
       enqueueOrAlert(opts, deps, alerts, { kind, platform, version, commit: run?.commit }, String(key))
     }
     for (const n of d.notes || []) log(n)
-    if (d.action === 'wait') { log(`等待：${d.reason}`); await sweepAfterIdle({ opts, deps, done: state.done, marks: nt.platforms, save: (platforms) => setN({ platforms }), alerts }); return { outcome: 'wait' } }
+    if (d.action === 'wait') { log(`等待：${d.reason}`); return { outcome: 'wait' } }
     if (d.action === 'report') {
       log(`回報：${d.message}`)
       if (d.result === 'unseeded') log('提示：請先執行 --seed <版號> 播種')

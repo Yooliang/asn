@@ -1,6 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import {
-  ASK_CARDS_DEFAULT, CARDS_MAX, EXEC_CARDS_DEFAULT, handleGroupAction, type GroupDeps, inviteCaps, inviteCards, MEMBER_PERMS,
+  ASK_CARDS_DEFAULT, CARDS_MAX, EXEC_CARDS_DEFAULT, handleGroupAction, type GroupDeps, inviteCaps, inviteCards,
 } from "./groups.ts";
 
 const U = "11111111-1111-1111-1111-111111111111";
@@ -30,9 +30,7 @@ Deno.test("#5896 預設張數：擁有者 12-22 定詢問卡 10、執行卡 3，
 });
 
 Deno.test("#5896 卡片不看權限（擁有者 12-22 拿掉三段權限，依卡行事）：沒給張數補預設，給了照用，0 也可以", () => {
-  for (const perm of [...MEMBER_PERMS, undefined]) {
-    assertEquals(inviteCards(undefined, undefined), { ask: 10, exec: 3 }, String(perm));
-  }
+  assertEquals(inviteCards(undefined, undefined), { ask: 10, exec: 3 });
   assertEquals(inviteCards(null, null), { ask: 10, exec: 3 });
   assertEquals(inviteCards(0, 99), { ask: 0, exec: 99 });
   assertEquals(inviteCards(0, 0), { ask: 0, exec: 0 });

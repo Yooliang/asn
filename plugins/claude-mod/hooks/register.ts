@@ -1,15 +1,17 @@
 import type { Register } from 'claude-code'
-import { bashTargets, buildSendArgv, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, type SendConfig, type StopLike } from './lib'
-import { createOutbox, createTurns, failedText, isOwner, MISSED_BODY, ownerNote, remindText, type Mail, type OutboxIo, type SegmentOutcome } from './turns'
+import { bashTargets, buildSendArgv, createPace, guardBash, isForwarded, planAutoReply, resolveCli, resolveMailbox, startNotice, ownerMailFromText, trackFromText, unwrapDelivery, unwrapForwarded, type SendConfig, type StopLike } from './lib'
+import { createOutbox, createTurns, failedText, isOwner, MISSED_BODY, noticeBody, ownerNote, remindText, type Mail, type OutboxIo, type SegmentOutcome } from './turns'
 import { ABANDONED_NOTE, createControl, POLL_MS, SUBMIT_AS_USER, SUBMIT_WAIT } from './control'
-import { agentsWithin, createStatus, questionDetail, questionPrompt } from './status'
+import { agentsWithin, createStatus, effortOf, effortSaid, questionDetail, questionPrompt } from './status'
 
 const TOOL = 'mcp__asn__asn_send'
+
+const findCli = ($: any, cfg: SendConfig) => resolveCli(cfg, () => $.env.get('LOCALAPPDATA'), async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), p => $.fs.stat(p) as never, p => $.fs.read(p))
 
 function outboxIo($: any, cfg: SendConfig, report?: (outcome: SegmentOutcome) => void): OutboxIo {
   return {
     send: async input => {
-      const c = await resolveCli(cfg, () => $.env.get('LOCALAPPDATA'), p => $.fs.stat(p) as never)
+      const c = await findCli($, cfg)
       const built = buildSendArgv(input, c)
       if ('error' in built) return built.error
       const r = await $.process.run(built.argv, { timeoutMs: 60000 })
@@ -33,6 +35,7 @@ export const register: Register = (on, options) => {
   const ctl = createControl(st, Date.now())
   let ctlTimer: { cancel: () => void } | undefined
   const turns = createTurns()
+  const pace = createPace()
   const outbox = createOutbox(turns)
   let stopSeen: StopLike | undefined
   const cfg = () => ({ asnCliPath: str('asn_cli_path') })
@@ -82,20 +85,22 @@ export const register: Register = (on, options) => {
       return kept
     }
     if (!queued && e.door !== 'prompt') return next(e)
-    const box = queued && isForwarded(text)
+    const box = isForwarded(text)
       ? await mailbox(
           async () => [await $.env.get('ASN_MAILBOX_NAME'), await $.env.get('IRORI_MAILBOX_NAME')],
-          async () => (await resolveCli(cfg(), () => $.env.get('LOCALAPPDATA'), p => $.fs.stat(p) as never)).asnCliPath,
+          async () => (await findCli($, cfg())).asnCliPath,
           argv => $.process.run(argv, { timeoutMs: 15000 }),
           t => $.ui.log(t),
         )
       : undefined
-    const forwarded = queued ? unwrapForwarded(text, box) : undefined
+    const inner = queued ? unwrapForwarded(text, box) : unwrapDelivery(text, box)
+    const forwarded = inner === text ? undefined : inner
     const phoned = e.origin?.kind === 'plugin' && (e.origin as { asUser?: boolean }).asUser ? turns.takePhone(text) : undefined
     const relayed = phoned || queued ? undefined : trackFromText(text, '')
     const ownerMail = forwarded !== undefined ? ownerMailFromText(forwarded) : queued ? undefined : ownerMailFromText(text)
     const owners = phoned ? ownerNote(phoned.mail) : relayed && isOwner(relayed.from) ? ownerNote(relayed) : ownerMail ? ownerNote(ownerMail) : undefined
-    const merged = turns.appended(text, queued, forwarded === undefined ? undefined : trackFromText(forwarded, ''))
+    const sentHere = forwarded === undefined ? undefined : trackFromText(forwarded, '')
+    const merged = !queued && forwarded !== undefined ? turns.opening(sentHere) : turns.appended(text, queued, sentHere)
     const note = [owners, merged].filter(Boolean).join('\n\n')
     if (queued || ownerMail) await outbox.remember(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), ownerMail?.from ?? turns.lastOwner()?.from)
     const last = blocks.map(b => b.type).lastIndexOf('text')
@@ -166,7 +171,7 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => next(e))
 
   on('tool.call', { tool: TOOL }, async ($, e) => {
-    const c = await resolveCli(cfg(), () => $.env.get('LOCALAPPDATA'), p => $.fs.stat(p) as never)
+    const c = await findCli($, cfg())
     const built = buildSendArgv(e as never, c)
     if ('error' in built) return { result: `asn_send 失敗：${built.error}`, isError: true } as never
     const sent = e as unknown as { to?: string; reply_to?: string; body?: string }
@@ -177,7 +182,7 @@ export const register: Register = (on, options) => {
     }
     const to = (sent.to ?? '').trim()
     const outcome = e.agentId === undefined && to ? await outbox.tool(to, sent.body ?? '', (sent.reply_to ?? '').trim().toLowerCase(), run) : (await run()) ? 'sent' : 'failed'
-    if (outcome !== 'failed') turns.replied({ to: sent.to, replyTo: sent.reply_to })
+    if (outcome !== 'failed') turns.replied({ to: sent.to, replyTo: sent.reply_to }, e.agentId === undefined)
     if (outcome === 'duplicate') return { result: '已寄過：這一輪已經寄出同樣內容給同一位收件人，沒有重寄' } as never
     const ok = outcome === 'sent'
     const text = ok ? r.stdout.trim() : `asn_send 失敗（exit ${r.exitCode}）：${(r.stderr || r.stdout).trim()}`
@@ -189,7 +194,7 @@ export const register: Register = (on, options) => {
       const why = guardBash(e.command)
       if (why) return { deny: why }
       const r = await next(e)
-      if (!(r as { isError?: boolean } | undefined)?.isError) for (const t of bashTargets(e.command)) turns.replied(t)
+      if (!(r as { isError?: boolean } | undefined)?.isError) for (const t of bashTargets(e.command)) turns.replied(t, e.agentId === undefined)
       return r
     }).catch(($, e, next) => (next.called ? next(e) : { deny: 'asn 寄信守門發生內部錯誤' }))
   }
@@ -201,14 +206,17 @@ export const register: Register = (on, options) => {
       const box = isForwarded(e.text)
         ? await mailbox(
             async () => [await $.env.get('ASN_MAILBOX_NAME'), await $.env.get('IRORI_MAILBOX_NAME')],
-            async () => (await resolveCli(cfg(), () => $.env.get('LOCALAPPDATA'), p => $.fs.stat(p) as never)).asnCliPath,
+            async () => (await findCli($, cfg())).asnCliPath,
             argv => $.process.run(argv, { timeoutMs: 15000 }),
             t => $.ui.log(t),
           )
         : undefined
-      turns.start(e.turnId, e.text, trackFromText(unwrapDelivery(e.text, box), e.turnId))
+      const letter = unwrapDelivery(e.text, box)
+      const track = trackFromText(letter, e.turnId)
+      pace.heard(letter)
+      turns.start(e.turnId, e.text, track)
       outbox.begin(e.turnId, e.text)
-      await outbox.remember(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), ownerMailFromText(unwrapDelivery(e.text, box))?.from ?? turns.lastOwner()?.from)
+      await outbox.remember(outboxIo($, cfg(), outcome => void st.setSegment(statusIo($), outcome)), ownerMailFromText(letter)?.from ?? turns.lastOwner()?.from)
     }
     if (e.agentId === undefined) st.turnStart({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() }, e.turnId)
     return next(e)
@@ -216,7 +224,7 @@ export const register: Register = (on, options) => {
 
   on('classic.Stop', async ($, e, next) => {
     stopSeen = { background_tasks: e.background_tasks, session_crons: e.session_crons }
-    // #1368：有背景工作時取子代理／teammate 的在跑／閒置（最多等 300ms；拿不到就退回只看 background_tasks）
+    void st.setEffort({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() }, effortOf(e.effort?.level))
     const agents = e.background_tasks?.length ? await agentsWithin(() => $.agent.list(), ms => $.clock.sleep(ms)) : undefined
     st.stop({ home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: p => $.fs.read(p), write: (p, t) => $.fs.write(p, t), sid: () => $.session.id(), log: t => $.ui.log(t), root: $.plugin.root, model: () => $.session.model(), usage: () => $.session.usage() }, { background_tasks: e.background_tasks, session_crons: e.session_crons, agents })
     return next(e)
@@ -229,7 +237,7 @@ export const register: Register = (on, options) => {
     const unsent = e.reason === 'answer' ? failed : []
     if (closed || unsent.length > 0) {
       const send = async (t: Mail, body: string, expectsReply: boolean) => {
-        const c = await resolveCli(cfg(), () => $.env.get('LOCALAPPDATA'), p => $.fs.stat(p) as never)
+        const c = await findCli($, cfg())
         const built = buildSendArgv({ to: t.from, body, expects_reply: expectsReply, reply_to: t.id }, c)
         if ('error' in built) $.ui.log(`asn 自動回信略過：${built.error}`)
         else {
@@ -243,15 +251,18 @@ export const register: Register = (on, options) => {
         const out = closed ? turns.settle(closed, e.reason, (stop?.background_tasks?.length ?? 0) > 0) : { notices: [], remind: [] }
         if (out.auto) {
           const plan = planAutoReply(e.reason, e.answer, stop, out.auto.replied)
-          if ('body' in plan) await send(out.auto, plan.body, plan.expects_reply)
+          if ('body' in plan) {
+            const { body, expects_reply } = pace.reply(out.auto.from, e.answer, plan)
+            await send(out.auto, body, expects_reply)
+          }
         }
         const why = planAutoReply(e.reason, '', undefined, false)
-        for (const m of out.notices) await send(m, e.reason !== 'answer' && 'body' in why ? why.body : MISSED_BODY, false)
+        for (const m of out.notices) await send(m, noticeBody(e.reason !== 'answer' && 'body' in why ? why.body : MISSED_BODY, m.count), false)
         const asks = [...(out.remind.length > 0 ? [remindText(out.remind)] : []), ...(unsent.length > 0 ? [failedText(unsent)] : [])]
         if (asks.length > 0) {
           const missed = async () => {
             $.ui.log('asn 回信提醒送不出去，改寄通知給寄件人')
-            for (const m of turns.giveUp(out.remind)) await send(m, MISSED_BODY, false)
+            for (const m of turns.giveUp(out.remind)) await send(m, noticeBody(MISSED_BODY, m.count), false)
           }
           void Promise.resolve()
             .then(() => $.prompt.submit({ text: asks.join('\n\n') }))
@@ -305,10 +316,13 @@ export const register: Register = (on, options) => {
     }
   }).catch(($, e, next) => next(e))
 
-  // 控制檔排進去的指令真正執行前再確認一次：橋已逾時刪掉控制檔（或換了 id）就不執行（見 control.ts gate）
   on('command.run', async ($, e, next) => {
     const io = { home: async () => (await $.env.get('USERPROFILE')) || (await $.env.get('HOME')), read: (p: string) => $.fs.read(p), write: (p: string, t: string) => $.fs.write(p, t), sid: () => $.session.id(), log: (t: string) => $.ui.log(t), root: $.plugin.root }
-    if (await ctl.gate(io, e)) return next(e)
+    if (await ctl.gate(io, e)) {
+      const ran = await next(e)
+      if (e.command === 'effort') void st.setEffort({ ...io, model: () => $.session.model(), usage: () => $.session.usage() }, effortSaid(ran?.text))
+      return ran
+    }
     return { text: `ASN ${ABANDONED_NOTE}，這個遠端指令沒有執行` }
   }).catch(($, e, next) => next(e))
 

@@ -27,9 +27,9 @@ claude plugin install asn@asn
 
 | 欄位 | 說明 |
 | --- | --- |
-| `asn_cli_path` | ASN 安裝資料夾的 `asn-cli.exe` 完整路徑（ASN 設定頁「寄信指令」可複製）。**優先使用**。留空會自動找 `%LOCALAPPDATA%\ASN\asn-cli.exe`，檔案存在才用。 |
+| `asn_cli_path` | ASN 安裝資料夾的 `asn-cli.exe` 完整路徑（ASN 設定頁「寄信指令」可複製）。**優先使用**。留空會自動找：先看 `%LOCALAPPDATA%\ASN\asn-cli.exe`，再看 `~/.asn/cli.json` 記的位置（ASN 每次打開都會寫），檔案存在才用。 |
 
-順序：`asn_cli_path` → 預設位置的 `asn-cli.exe`；都沒有，`asn_send` 會回「尚未設定」而不寄信。
+順序：`asn_cli_path` → Windows 預設位置 → `~/.asn/cli.json` 記的位置；都沒有，`asn_send` 會回「尚未設定」而不寄信。
 
 ## 第一期做了什麼
 
@@ -51,7 +51,7 @@ mod 把這個視窗的細部狀態寫到本機檔，給 ASN 內建橋讀進 rost
   - `detail`：人看得懂的短字串，例如 `背景工作 2 件`、`背景工作 1 件・閒置 2 件`、`背景工作 0 件・閒置 1 件`（#1368：件數只算在跑的，閒置另外寫）、`ScheduleWakeup 13:20`、`AskUserQuestion：<問題前 80 字>`、`中斷`、`出錯`、`已結束`
   - `at`：寫檔時間（epoch 毫秒）；`turnId`：目前這一輪；`plugin`：`asn@<plugin.json 的 version>`
   - `segment`（選填，#5233）：最近一次 `asn` 區段的寄送結果 `{ id?, ok, detail, at }`；`id` 是回的那封信編號（沒帶編號就沒有），`detail` 是白話原因（不含區段內文，截到 200 字），`at` 是記下的時間。區段沒寄出（不知道本人位址、寄信指令失敗、編號是夥伴的信）寫 `ok:false`，之後寄成功改寫 `ok:true`；橋讀這欄就知道區段有沒有寄出，不必只看視窗內的提醒。
-  - `model`／`context`／`ctxAt`（選填）：拿得到才寫；`waitingTool`（選填）：最近一次跳權限框的工具名（只有名字，不寫指令內容），夥伴卡住太久時收發室拿來通知本人。
+  - `model`／`context`／`ctxAt`（選填）：拿得到才寫；`effort`（選填，#6993）：目前的思考強度（`low`｜`medium`｜`high`｜`xhigh`｜`max`），取自 Stop 事件的 `effort.level` 與 `/effort` 執行後的回覆，換了模型就先不寫，等下一輪結束再補；`waitingTool`（選填）：最近一次跳權限框的工具名（只有名字，不寫指令內容），夥伴卡住太久時收發室拿來通知本人。
   - `tasks`（選填，#539 之三）：`state` 為 `background` 時寫，`[{ id, desc, kind?, st }]`，最多 20 筆，在跑的排前面。`command`（指令全文）與 `last_assistant_message` 不存；說明壓成一行、遮掉像金鑰的字串、截到 60 字。ASN 對話頁「工作項目」按鈕讀它列出本機的背景工作。
     - `st` 只有 `run`（在跑）與 `idle`（閒置）兩種（#1368）。Stop hook 的 `background_tasks` 只放 status 為 running／pending 的工作，teammate 一輪結束後 status 仍是 running，所以閒置要另外看：Stop 時（有背景工作才）呼叫 `$.agent.list()`（最多等 300ms；`agent.list`、`$.clock.sleep`、`setTimeout` 一起比，任一個上限先到就算逾時），用 Claude Code 自己換算好的 status：`running`／`waiting`／`pending` 算在跑、`idle` 算閒置、`completed`／`failed`／`killed` 不列不計，沒看過的值算在跑並用 `console.info` 記一筆。
     - 對應方式：`background_tasks` 裡 `type` 為 `subagent`、`teammate` 的整批改由 `agent.list` 涵蓋（teammate 的任務代號和 `agent.list` 的 id 對不上，所以只看 type）；`background_tasks` 裡這兩種的筆數比 `agent.list` 列得出來的（在跑＋閒置）多時，差額從 `background_tasks` 補算成在跑（優先補 id 不在 `agent.list` 裡的），件數不會比 `background_tasks` 少；其餘（shell、monitor、workflow…）照舊取 `id`、`description`、`type`，一律算在跑。子代理／teammate 那幾筆的 `id`、`desc`、`kind` 取自 `agent.list` 的 `id`、`description`、`type`。
@@ -80,10 +80,10 @@ mod 把這個視窗的細部狀態寫到本機檔，給 ASN 內建橋讀進 rost
 - **提醒**：沒回的本人信有背景工作或排程也照樣提醒一次，再沒回就寄一行通知。內文上限同下，超過截斷並寫「內容過長，已截斷」。
 
 - **記下來信**：`turn.start`（主迴圈，子代理忽略）解析開頭文字。要 `[RELAY 來信]` 開頭、`trust=member|owner`，且 `reply=yes`，或有新版「【要回信】」行（帶回信位址與 id，優先於第一行的 `from`／`id`；舊版只有第一行也能用）。`reply=no`／`?`、寄件人含「收發室」、內文以「［收發室］」開頭、trust 不是 member／owner 的一律不記。使用者自己打字的輪次不記。整段輸入剛好是一包 `<pasted_content id="…">` 時先拆掉外層再解析，包裝前後另有字就不拆。本人信送進視窗時只剩內文（#3908），不走這條：認信資訊由 submit 的 `mail` 欄位另外帶進來，見下面 submit 那段。
-- **代送的來信開一輪**：這一輪的文字若是跨工作階段的外層包裝，且包裝在最前面（前面最多一行引言）、裡面緊接 `[RELAY 來信]`，就照一般來信記下寄件人；不帶包裝的照舊。帶包裝的只認收發室送的（`from-name` 等於收發室視窗名：`ASN_MAILBOX_NAME`，沒設就用 `asn-cli send --whoami` 判定的節點組成 `<節點>-收發室`；併進當輪的代送列同一規則），其他工作階段的訊息不追蹤、不自動回寄。
-- **忙碌時插進當輪的訊息**（`hooks/turns.ts`）：`prompt.submit` 帶 `turnId` 的本人輸入先記著；`session.append` 的 `queued_command` 列（或送出後同一輪又有工具跑完）才算真的併入。沒併入的照舊，等它自己那一輪；還在排隊的會一直記到真的出現為止（跨輪也認）。只有背景工作會讓夥伴信的提醒延後，排程不會；本人的信都不延後。併入後（一般打字、`reply=no`、代送的來信也算；代送列只認外層包裝後第一個抬頭，要回的列入逐封回）整段回答不自動寄給任何人，併入那一列附上指示，要 AI 用 `asn_send` 帶 `reply_to` 逐封回；做完還有沒回的，用 `$.prompt.submit` 提醒一次，再沒回就寄一則固定文字給各自的寄件人。中斷或出錯時直接各自寄那一行。
+- **代送的來信開一輪**：這一輪的文字若是跨工作階段的外層包裝，且包裝在最前面（前面最多一行引言）、裡面緊接 `[RELAY 來信]`，就照一般來信記下寄件人；不帶包裝的照舊。帶包裝的只認收發室送的（`from-name` 等於收發室視窗名：`ASN_MAILBOX_NAME`，沒設就用 `asn-cli send --whoami` 判定的節點組成 `<節點>-收發室`；併進當輪的代送列同一規則），其他工作階段的訊息不追蹤、不自動回寄。兩封以上一起開一輪時，都記進同一輪，整段回答不自動寄，照下一條逐封回。
+- **忙碌時插進當輪的訊息**（`hooks/turns.ts`）：`prompt.submit` 帶 `turnId` 的本人輸入先記著；`session.append` 的 `queued_command` 列（或送出後同一輪又有工具跑完）才算真的併入。沒併入的照舊，等它自己那一輪；還在排隊的會一直記到真的出現為止（跨輪也認）。只有背景工作會讓夥伴信的提醒延後，排程不會；本人的信都不延後。併入後（一般打字、`reply=no`、代送的來信也算；代送列只認外層包裝後第一個抬頭，要回的列入逐封回）整段回答不自動寄給任何人，併入那一列附上指示，要 AI 用 `asn_send` 帶 `reply_to` 逐封回；做完還有沒回的，用 `$.prompt.submit` 提醒一次，再沒回就寄一則固定文字給各自的寄件人。中斷或出錯時直接各自寄那一行。同一位有好幾封時只寄一則，「這封信」改寫成「你傳來的 N 封信」。
 - **本輪已回就不寄**：`asn_send` 的 `to` 等於寄件人或 `reply_to` 等於信件 id；或 Bash 的 send.mjs／asn send／asn-cli send 帶 `--reply-to <id>`／`--to <寄件人>`（成功才算）。
-- **`turn.complete`（同一 turnId、主迴圈，只限夥伴的信）**：`answer` 且沒有背景工作／排程（`classic.Stop`）→ 把 answer 寄回（`--to <from> --reply-to <id>`）；結尾是問句（`?`／`？`，或最後一句含嗎、呢、要不要、是否）→ `--reply` 並在內文前加「（對方在問）」，否則 `--no-reply`；answer 為空寄「（這一輪沒有文字回覆）」；超過 20000 字截斷並註明。`aborted`／`error`／`refusal` → 寄一行「這封信的處理中斷了／出錯了／被拒答了」（`--no-reply`）。
+- **`turn.complete`（同一 turnId、主迴圈，只限夥伴的信）**：`answer` 且沒有背景工作／排程（`classic.Stop`）→ 把 answer 寄回（`--to <from> --reply-to <id>`）；結尾是問句（`?`／`？`，或最後一句含嗎、呢、要不要、是否）→ `--reply` 並在內文前加「（對方在問）」，否則 `--no-reply`；跟同一位連續自動問超過 3 次時照寄、不再要對方回，並寫明先停在這裡；停過一次、或收到對方不是自動問的信（要不要回都算）就重新算；answer 為空寄「（這一輪沒有文字回覆）」；超過 20000 字截斷並註明。`aborted`／`error`／`refusal` → 寄一行「這封信的處理中斷了／出錯了／被拒答了」（`--no-reply`）。
 - **簽章**：自動寄出走同一個 `buildSendArgv`，簽章守門照舊（一律成員身分）。寄信失敗吞掉，最多 `$.ui.log` 一行。
 - **限制**：Stop 與 turn.complete 的先後沒保證，Stop 還沒到時最多等 0.6 秒。有背景工作或排程時整輪不寄，之後真正做完的那一輪若不是同一個 turnId（不是來信觸發）也不會寄；第一版不處理。【要回信】行格式已由 ASN 主線定案：第三行 `【要回信】回信位址=<位址> 信件編號=<id>：…`，只認這兩個欄位（值不含空白，遇空白或全形冒號結束）；第二行「寄件人：」說明含「收發室」也算系統信。
 

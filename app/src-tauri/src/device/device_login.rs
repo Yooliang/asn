@@ -148,6 +148,7 @@ pub async fn poll(client: &reqwest::Client, url: &str, device_code: &str) -> Res
         },
         410 => Ok(Poll::Expired),
         429 if code_of(&v) == "slow_down" => Ok(Poll::Pending),
+        500..=599 => Ok(Poll::Pending),
         _ => Err(error_text(code_of(&v))),
     }
 }
@@ -185,12 +186,19 @@ pub fn save_key_with(dir: &Path, id: &str, key: &str, aead: Option<&dyn crate::a
     if back.trim() != key {
         return Err("金鑰存到這台電腦後讀回不一致，請帳號擁有者重新核准一次".into());
     }
-    // 這台電腦自己的節點代號：還沒有才寫（已經有就不動，同 register.mjs）
-    let node_file = dir.join("node");
-    if !node_file.exists() {
-        std::fs::write(&node_file, id).map_err(|e| format!("存不了節點代號：{e}"))?;
-    }
-    Ok(())
+    crate::settings::atomic::write(&dir.join("node"), id.as_bytes(), crate::settings::atomic::SETTINGS).map_err(|e| format!("存不了節點代號：{e}"))
+}
+
+fn current_node(dir: &Path) -> Option<String> {
+    std::fs::read_to_string(dir.join("node")).ok().map(|s| s.trim().to_string()).filter(|s| crate::identity::valid_id(s))
+}
+
+pub fn relogin_notice(old: &str) -> String {
+    format!("這台已經登入過（節點代號 {old}）。只是要啟動的話，按 Ctrl+C 取消，直接執行 asn-bridge run。繼續核准的話，這台會改用新的節點代號，在 ASN 裡會多一台。")
+}
+
+pub fn switched_text(old: &str, id: &str) -> String {
+    format!("這台原本是 {old}，之後改用 {id}。asn-bridge run 如果還在執行，請重新啟動它；原本那台不用了，可以在 ASN 的設備清單移除。")
 }
 
 pub const APPROVE_PAGE: &str = "https://myasn.app/link/";
@@ -250,6 +258,10 @@ async fn adopt_device_key(url: &str, dir: &Path, id: &str, node_key: &str, pendi
 pub async fn login(client: &reqwest::Client, url: &str, dir: &Path, say: &dyn Fn(&str), keys: &Keys) -> Result<String, String> {
     let pending = crate::device_id::generate_pending()?;
     let st = start_with_pub(client, url, Some(pending.public_b64())).await?;
+    let old = current_node(dir);
+    if let Some(old) = &old {
+        say(&relogin_notice(old));
+    }
     for line in instructions(&st.user_code, st.expires_in) {
         say(&line);
     }
@@ -268,6 +280,9 @@ pub async fn login(client: &reqwest::Client, url: &str, dir: &Path, say: &dyn Fn
                     return Err(unsaved_key_text(&e, crate::relay::Relay::retire_unsaved_node(url, &id, &key).await));
                 }
                 say(&format!("已核准：節點代號 {id}，金鑰已存進 {}（沒有顯示）。接著執行 asn-bridge run。", dir.join(format!("{id}.key")).display()));
+                if let Some(old) = old.as_deref().filter(|o| *o != id) {
+                    say(&switched_text(old, &id));
+                }
                 adopt_device_key(url, dir, &id, &key, &pending, keys, say).await;
                 return Ok(id);
             }
@@ -302,6 +317,9 @@ mod tests {
                 s2.lock().unwrap().push(String::from_utf8_lossy(&buf[..n]).to_string());
                 let (status, body) = script[i.min(script.len() - 1)].clone();
                 i += 1;
+                if status == 0 {
+                    continue;
+                }
                 let _ = write!(c, "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
             }
         });
@@ -380,9 +398,9 @@ mod tests {
             save_key(d.path(), "t1-box", "SECRETKEY_two").unwrap();
             assert_eq!(std::fs::metadata(d.path().join("t1-box.key")).unwrap().permissions().mode() & 0o777, 0o600);
         }
-        // 已有節點代號就不動
         save_key(d.path(), "other", "K2").unwrap();
-        assert_eq!(std::fs::read_to_string(d.path().join("node")).unwrap(), "t1-box");
+        assert_eq!(std::fs::read_to_string(d.path().join("node")).unwrap(), "other");
+        assert!(d.path().join("t1-box.key").exists());
         assert!(save_key(d.path(), "../evil", "K").is_err());
         assert!(!d.path().join("../evil.key").exists());
     }
@@ -425,6 +443,45 @@ mod tests {
         assert!(out.contains("https://myasn.app/link/?code=ABCD-2345"), "login 要印出核准網址\n{out}");
         assert!(!out.contains("SECRETKEY_once_only") && !out.contains("DEVICECODE_secret"), "輸出不含金鑰與裝置碼");
         assert_eq!(seen.lock().unwrap().len(), 4);
+    }
+
+    #[tokio::test]
+    async fn 整個流程_等核准時後台回5xx_繼續等_核准後照樣加入_8013() {
+        let (url, seen) = fake_server(vec![
+            (200, START_OK.into()),
+            (200, r#"{"status":"pending","interval":5}"#.into()),
+            (502, "<html>bad gateway</html>".into()),
+            (504, String::new()),
+            (500, r#"{"error":"internal"}"#.into()),
+            (503, String::new()),
+            (200, APPROVED.into()),
+        ]);
+        let d = tempfile::tempdir().unwrap();
+        let id = login(&reqwest::Client::new(), &url, d.path(), &|_| {}, &crate::key_bind::tests::plain_keys()).await.unwrap();
+        assert_eq!(id, "t1-box");
+        assert_eq!(crate::secret_file::stored_node_key(d.path(), "t1-box"), "SECRETKEY_once_only");
+        assert_eq!(seen.lock().unwrap().len(), 7);
+        let c = reqwest::Client::new();
+        for code in [500u16, 502, 503, 504] {
+            let (u, _) = fake_server(vec![(code, String::new())]);
+            assert_eq!(poll(&c, &u, "x").await.unwrap(), Poll::Pending, "{code}");
+        }
+    }
+
+    #[tokio::test]
+    async fn 整個流程_核准那次回應沒送到_再問一次拿新金鑰存下_8013() {
+        let (url, seen) = fake_server(vec![
+            (200, START_OK.into()),
+            (0, String::new()),
+            (200, r#"{"status":"approved","id":"t1-box","key":"SECRETKEY_second","bell_topic":"bell-x"}"#.into()),
+        ]);
+        let d = tempfile::tempdir().unwrap();
+        let said = Mutex::new(String::new());
+        let id = login(&reqwest::Client::new(), &url, d.path(), &|m| said.lock().unwrap().push_str(m), &crate::key_bind::tests::plain_keys()).await.unwrap();
+        assert_eq!(id, "t1-box");
+        assert_eq!(crate::secret_file::stored_node_key(d.path(), "t1-box"), "SECRETKEY_second");
+        assert!(!said.lock().unwrap().contains("SECRETKEY_second"));
+        assert_eq!(seen.lock().unwrap().len(), 3);
     }
 
     #[tokio::test]

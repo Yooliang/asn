@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
+import { packRunsOnLong } from '../helpers/pack-runs-on.mjs'
 import os from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -52,6 +53,8 @@ export const effectsWorkflowProblems = raw => {
   for (const [jobId, job] of Object.entries(j)) if (jobId !== 'ui-shots-effects-merge' && needsOf(job).includes('ui-shots-effects')) p.push(`${jobId} 不准 needs 分片 job`)
   return p
 }
+
+const RUNS_ON = packRunsOnLong('ubuntu-24.04')
 
 test('分片：三片涵蓋全部情境，無漏無重，同一類的電腦與手機在同一片', () => {
   assert.equal(effectScenarios.length, 23)
@@ -169,7 +172,7 @@ test('合併：齊全時效果被改動會被抓到；分類清單跟著原始�
 test('機敏檢查：分片腳本先跑 findSecrets 再寫出原始紀錄，workflow 的上傳步驟排在錄製步驟之後', () => {
   const src = fs.readFileSync(path.join(appRoot, 'test/smoke/shots/settings-effects.mjs'), 'utf8')
   const block = src.slice(src.indexOf('if (shard) {'), src.indexOf('const latest = {'))
-  const scan = block.indexOf('findSecrets(rawText)'), exit = block.indexOf('process.exit(1)'), write = block.indexOf('fs.writeFileSync(rawFile')
+  const scan = block.indexOf('findSecrets(rawText)'), exit = block.indexOf('exitFlushed(1)'), write = block.indexOf('fs.writeFileSync(rawFile')
   assert.ok(scan > 0 && exit > scan && write > exit, 'findSecrets、發現就結束、才寫檔，順序不能變')
   const steps = stepsOf(jobs(WF)['ui-shots-effects'])
   const run = steps.findIndex(s => /settings-effects\.mjs --shard/.test(String(s.run ?? '')))
@@ -254,11 +257,11 @@ test('workflow：設定項目效果紀錄獨立成分片 job＋合併 job，原 
 test('workflow 守門自我測試：改壞任一條都要紅（改的是記憶體裡的文字）', () => {
   const broken = (from, to) => { assert.ok(WF.includes(from), `找不到要改的段落：${from}`); return effectsWorkflowProblems(WF.replace(from, to)).length }
   assert.ok(broken('shard: [1, 2, 3]', 'shard: [1, 2]') > 0, 'matrix 少一份')
-  assert.ok(broken('    if: ' + SIF + '\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3]', "    if: needs.changes.outputs.effects == 'true'\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3]") > 0, '分片 job 拿掉 pull_request 事件條件')
+  assert.ok(broken('    if: ' + SIF + '\n    runs-on: ' + RUNS_ON + '\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3]', "    if: needs.changes.outputs.effects == 'true'\n    runs-on: ' + RUNS_ON + '\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3]") > 0, '分片 job 拿掉 pull_request 事件條件')
   assert.ok(broken(MIF, "${{ !cancelled() && needs.changes.outputs.effects == 'true' }}") > 0, '合併 job 拿掉 pull_request 事件條件')
   assert.ok(broken('--shard ${{ matrix.shard }}/3', '--shard ${{ matrix.shard }}/2') > 0, '--shard 總數不一致')
   assert.ok(broken('        id: fx\n        continue-on-error: true\n', '        id: fx\n') > 0, '錄製步驟沒有步驟層級 continue-on-error')
-  assert.ok(broken('    if: ' + SIF + '\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3]', '    if: ' + SIF + '\n    continue-on-error: true\n    runs-on: ubuntu-24.04\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3]') > 0, '分片 job 加回 job 層級 continue-on-error')
+  assert.ok(broken('    if: ' + SIF + '\n    runs-on: ' + RUNS_ON + '\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3]', '    if: ' + SIF + '\n    continue-on-error: true\n    runs-on: ' + RUNS_ON + '\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3]') > 0, '分片 job 加回 job 層級 continue-on-error')
   assert.ok(broken('        id: merge\n        continue-on-error: true\n', '        id: merge\n') > 0, '合併步驟沒有步驟層級 continue-on-error')
   assert.ok(broken('    if: ' + MIF + '\n', '    if: ' + MIF + '\n    continue-on-error: true\n') > 0, '合併 job 加回 job 層級 continue-on-error')
   assert.ok(broken('if: ' + MIF, 'if: ' + MIF.replace('!cancelled()', 'always()')) > 0, '合併 job 改回 always()')
