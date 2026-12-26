@@ -19,11 +19,13 @@ import { friendlySendError } from '../partner/display-only.mjs'
 import { notify, messageText } from '../notice/notify.mjs'
 import { peerName } from '../notice/toast-notify.mjs'
 import { clipRecordLine, recordRow, recordSink } from '../notice/notify-sinks.mjs'
+import { cutText } from './value.mjs'
 import { takeChatNote } from '../chat/chat-note.mjs'
 import { createHandedMail } from './handed-mail.mjs'
 import { noticeOf, expiresAt, fileMimeOf, friendlyPhotoError, normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { applyStatusRow, chunkIds, collectPollIds } from '../chat/sent-status.mjs'
-import { OLDER_PAGE, firstHistory, hiddenStep, historyUnsupported, judgeOlder, mergeHistory, mergeMine, olderBeforeIso, olderCursor } from '../chat/history.mjs'
+import { createSendOrder } from '../chat/send-order.mjs'
+import { OLDER_PAGE, firstHistory, hiddenStep, historySince, historyUnsupported, judgeOlder, lastTalkAt, mergeHistory, mergeMine, olderBeforeIso, olderCursor } from '../chat/history.mjs'
 import { READ_DEBOUNCE_MS, batchOf, cleanMarks, lastIncomingAt, readKey, readSyncSignedOut, readSyncUnsupported, unreadAfter } from '../chat/read-sync.mjs'
 import { connReason } from './conn-reason.mjs'
 
@@ -138,12 +140,11 @@ export class AsnCore {
     const { friends: currentFriends, logs: savedLogs, moved, dropped, droppedLogs } = readSavedArchive(saved)
     if (moved > 0) this.log(`save: 把 ${moved} 筆舊格式的好友存檔搬成新格式（鍵改成節點/代號，往來記錄一併改鍵）`)
     if (dropped > 0 || droppedLogs > 0) this.log(`save: 丟掉 ${dropped} 筆沒有夥伴代號（或已併進別處）的舊格式好友存檔、${droppedLogs} 份對不到好友的往來記錄`)
-    // 存檔帶 localArchived 的是舊版「後台沒有這位、只在本機標已封存」的列（#2852 拿掉了那個做法）：不載進名單，往來記錄照載
-    for (const f of currentFriends) if (f.localArchived !== true) this.friends.set(f.id, this.#decorate({ ...restoredFriendOf(f), psm: cleanPsm(f.psm, f.node), status: 'offline', unread: 0, waiting: false, replyTo: null }))
+    for (const f of currentFriends) if (f.localArchived !== true) this.friends.set(f.id, this.#decorate({ historyTo: lastTalkAt(savedLogs.get(f.id)), ...restoredFriendOf(f), psm: cleanPsm(f.psm, f.node), status: 'offline', unread: 0, waiting: false, replyTo: null }))
     for (const [id, l] of savedLogs) this.logs.set(id, l)
-    if (moved > 0) this.#scheduleSave()   // 搬過就把新格式寫回存檔，下次啟動不用再搬
-    { const nf = this.friends.get(NOTICE_ID); if (nf) nf.status = 'none' }   // 通知對話沒有上線狀態（舊列的合併等名單載入、知道哪些節點是同帳號之後才做）
-    this.readDirty = cleanMarks(saved?.readDirty)   // 上次離線時沒送出的已讀位置，連線後補送
+    if (moved > 0) this.#scheduleSave()
+    { const nf = this.friends.get(NOTICE_ID); if (nf) nf.status = 'none' }
+    this.readDirty = cleanMarks(saved?.readDirty)
     this.emit('state')
     await this.refreshRoster()
     await this.pull('startup')
@@ -259,9 +260,8 @@ export class AsnCore {
     if (!this.rosterLoaded && !this.nodeOrder.length) return node === this.selfNode
     return node === this.selfNode || this.nodeOrder.includes(node)
   }
-  // 通知是哪一台設備寄的：信上的設備名優先，其次名單上該節點的設備名，都沒有就寫辨認線索（電腦（代號末 4 碼））
   #deviceNameOf(m) {
-    const own = typeof m.sender_device === 'string' ? m.sender_device.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 60) : ''
+    const own = typeof m.sender_device === 'string' ? cutText(m.sender_device.replace(/[\u0000-\u001f\u007f]/g, ' ').trim(), 60) : ''
     if (own) return own
     return deviceNameOf(m.from_node, { nodeNames: this.nodeNames, friends: [...this.friends.values()] }) || unnamedLabelOf(m.from_node, { friends: [...this.friends.values()] })
   }
@@ -448,14 +448,13 @@ export class AsnCore {
     this.emit('state')
     this.emit('log', r.id)
     if (already && !visible) { if (quiet) return null }
-    else if (shown && !quiet) this.emit('notify', { kind: 'msg', friend: f, line: text ? plain(text) : noticeOf(photos), sound: 'msg', toast: !visible, hasFile: photos.some(a => a.kind === 'file'), at: t, mine: m.from_node === this.selfNode })
+    else if (shown && !quiet) this.emit('notify', { kind: 'msg', friend: f, line: text ? plain(text, { ai: true }) : noticeOf(photos), sound: 'msg', toast: !visible, hasFile: photos.some(a => a.kind === 'file'), at: t, mine: m.from_node === this.selfNode })
     if (nudge && !quiet && !(already && !visible)) this.emit('notify', { kind: 'nudge', friend: f, line: messageText('nudge_in_toast', { peer: peerName(f.nick) }), sound: 'nudge', toast: !visible, shake: visible })
     if (typeof m.fanout_id === 'string') void this.syncHistory(r.id, { force: true })
     return f
   }
 
-  // ---------- 寄信 ----------
-  // opts.voice＝true：語音通話中辨識出來的句子。寄信帶結構化旗標 voice（收信端的收發室據此提醒夥伴），本機記錄也標上，畫面顯示「語音」小標示
+  #inOrder = createSendOrder()
   async send(id, raw, opts = {}) {
     const voice = opts?.voice === true
     const f = this.friends.get(id)
@@ -465,7 +464,7 @@ export class AsnCore {
     if (text.length > MAX_BODY) return { ok: false, error: `內文超過 ${MAX_BODY} 字` }
     const payload = { to_node: f.node, to_agent: f.agent || undefined, body: text, reply_to: f.replyTo || undefined, from_agent: this.windowName, expects_reply: expectsReplyTo(f), ...this.#personFlag(f), ...(voice ? { voice: true } : {}) }
     let sent
-    try { sent = await this.transport.send(payload) } catch (e) { return this.#fail(id, e) }
+    try { sent = await this.#inOrder(id, () => this.transport.send(payload)) } catch (e) { return this.#fail(id, e) }
     const mid = typeof sent?.id === 'string' ? sent.id : null
     this.#pushMine(id, { k: 'me', text, t: this.now(), ...(mid ? { id: mid } : {}), ...(voice ? { voice: true } : {}) })
     f.waiting = expectsReplyTo(f)
@@ -561,8 +560,9 @@ export class AsnCore {
     this.historyBusy.add(id)
     this.historyAt.set(id, this.now())
     try {
-      const r = await this.transport.history(f.node, f.agent || '', f.partnerId || null)
-      const { log, added } = mergeHistory(this.logOf(id), r?.messages, f.nick, { selfNode: this.selfNode, deviceOf: node => this.#deviceName(node) })
+      const { rows, to } = await historySince((...page) => this.transport.history(f.node, f.agent || '', f.partnerId || null, ...page), f.historyTo, e => this.log(`history catch up ${id} failed: ${e.message}`))
+      if (to !== null && to !== f.historyTo) { f.historyTo = to; this.#scheduleSave() }
+      const { log, added } = mergeHistory(this.logOf(id), rows, f.nick, { selfNode: this.selfNode, deviceOf: node => this.#deviceName(node) })
       if (!added) return 0
       this.logs.set(id, log)
       f.known = true
@@ -632,22 +632,25 @@ export class AsnCore {
   }
 
   #markReplied(replyTo, at) {
-    let changed = false
-    for (const lg of this.logs.values()) {
+    const moved = new Set()
+    for (const [id, lg] of this.logs) {
       for (const m of lg) {
         if (m.k === 'me' && m.id === replyTo && !m.repliedAt) {
           m.repliedAt = at
-          changed = true
+          moved.add(id)
         }
       }
     }
-    if (changed) {
-      this.#scheduleSave()
-      this.emit('state')
-    }
+    this.#ticksMoved(moved)
   }
 
-  /** 批次查自己寄出訊息的 delivered_at／acked_at／replied_at */
+  #ticksMoved(ids) {
+    if (!ids.size) return
+    this.#scheduleSave()
+    this.emit('state')
+    for (const id of ids) this.emit('log', id)
+  }
+
   async refreshSentStatus(why = 'poll') {
     if (typeof this.transport.sentStatus !== 'function') return
     if (!STATUS_FORCE_WHY.has(why)) {
@@ -661,22 +664,19 @@ export class AsnCore {
         this.statusAgain = false
         const ids = collectPollIds(this.logs, this.now(), why === 'force' ? new Map() : this.#polledAt)
         if (!ids.length) break
-        let changed = false
+        const moved = new Set()
         for (const batch of chunkIds(ids)) {
           const rows = await this.transport.sentStatus(batch)
           if (!Array.isArray(rows)) continue
           const at = this.now()
           for (const id of batch) this.#polledAt.set(id, at)
           for (const row of rows) {
-            for (const lg of this.logs.values()) {
-              for (const m of lg) if (applyStatusRow(m, row)) changed = true
+            for (const [id, lg] of this.logs) {
+              for (const m of lg) if (applyStatusRow(m, row)) moved.add(id)
             }
           }
         }
-        if (changed) {
-          this.#scheduleSave()
-          this.emit('state')
-        }
+        this.#ticksMoved(moved)
       } while (this.statusAgain)
     } catch (e) { this.log(`sent_status failed (${why}): ${e.message}`) }
     finally {
@@ -755,8 +755,8 @@ export class AsnCore {
     if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = null }
     const withLog = [...this.friends.values()].filter(f => this.logs.has(f.id) || f.known)
     const build = keep => ({
-      friends: withLog.map(savedFriendOf),
-      logs: Object.fromEntries([...this.logs].map(([id, l]) => [id, l.slice(-keep)])),   // 列已經不在名單的（forgetFriend、關掉的程序）記錄也留著；太大時下面從最久沒往來的丟
+      friends: withLog.map(f => ({ ...savedFriendOf(f), ...(Number.isFinite(f.historyTo) ? { historyTo: f.historyTo } : {}) })),
+      logs: Object.fromEntries([...this.logs].map(([id, l]) => [id, l.slice(-keep)])),
       ...(Object.keys(this.readDirty).length ? { readDirty: this.readDirty } : {}),
     })
     try {

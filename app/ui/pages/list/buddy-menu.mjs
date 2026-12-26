@@ -9,7 +9,7 @@ import { engineForProfile } from '../../lib/partner/partner-launch-ui.mjs'
 import { placeMenu, placeSubmenu, submenuNext } from '../../lib/roster/menu-place.mjs'
 import { createRowPress, rowPressBind } from '../../lib/roster/row-press.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
-import { createOpRunner, loadOpsContext, makeOpRun } from '../../lib/partner/partner-ops-ui.mjs'
+import { createOpRunner, loadOpsContext, makeOpRun, pageFlights } from '../../lib/partner/partner-ops-ui.mjs'
 import { LAUNCH_TRACK_POLL_MS } from '../../lib/launch/launcher-poll.mjs'
 import { dialogWatching } from '../../lib/launch/launch-stage.mjs'
 import { initialOpsCtx, opNeverWorks, sharedWhy } from '../../lib/partner/partner-ops.mjs'
@@ -89,7 +89,7 @@ setInterval(() => void loadEnvNotice(localTermApi).then(t => { bridge.envNotice 
 setForgetter(f => core.forgetFriend(f))
 export function closeOpDlg() { opDlg.open = false }
 export const opRun = reactive({ runs: {} })
-export const opRunner = createOpRunner({ api: opsApi, state: opRun, run: makeOpRun({ onArchived: async r => { if (r.ok) await core.refreshRoster() } }), onRecord: e => { if (!isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, e.rid, e.look) }, onDone: d => onPartnerOpDone({ op: d.op, newName: d.input?.newName, friend: d.friend }) })
+export const opRunner = createOpRunner({ api: opsApi, state: opRun, flights: pageFlights, run: makeOpRun({ onArchived: async r => { if (r.ok) await core.refreshRoster() } }), onRecord: e => { if (!isRoomChat(e.friendId)) core.addBarRecord(e.friendId, e.text, e.rid, e.look) }, onDone: d => onPartnerOpDone({ op: d.op, newName: d.input?.newName, friend: d.friend }) })
 async function setArchived(f, archived) {
   await opRunner.start(f, archived ? 'archive' : 'unarchive', {})
 }
@@ -178,14 +178,14 @@ export function buddyMenuTogglePin() { if (buddyPin.value.ok) onBuddyMenuPick(c 
 export const roomMenu = ref(null)
 export const roomMenuPos = reactive({ x: 0, y: 0 })
 export const roomMenuEl = ref(null)
-export const roomMenuItems = computed(() => groupMenuItems({ room: true }))
+export const roomMenuItems = computed(() => groupMenuItems({ room: true, guest: roomMenu.value?.guest === true }))
 export const roomPin = computed(() => (roomMenu.value ? pinMenuItem(chatPins.value, roomMenu.value.chatId) : { label: '釘選', ok: true, why: '' }))
 export function closeRoomMenu() { roomMenu.value = null }
 export async function openRoomMenu(room, e) {
   closeBuddyMenu(); closeLaunchPicker()
   const origin = { x: e?.clientX ?? 0, y: e?.clientY ?? 0 }
   Object.assign(roomMenuPos, origin)
-  roomMenu.value = { chatId: room.chatId, name: room.name }
+  roomMenu.value = { chatId: room.chatId, name: room.name, guest: room.guest === true }
   await nextTick()
   const r = roomMenuEl.value?.getBoundingClientRect()
   if (r) Object.assign(roomMenuPos, placeMenu(origin, { w: r.width, h: r.height }, winSize()))
