@@ -27,8 +27,13 @@ fn setup(launcher_allow: &[&str], prefs: Value) -> Box8226 {
     let (home, data) = (tmp.path().join("home"), tmp.path().join("data"));
     std::fs::create_dir_all(&home).unwrap();
     std::fs::create_dir_all(&data).unwrap();
+    let base = mkdir(&tmp.path().join("base"));
+    let mut allow: Vec<&str> = launcher_allow.to_vec();
+    if allow.is_empty() {
+        allow.push(&base);
+    }
     let file = tmp.path().join("launcher.json");
-    write(&file, json!({ "cwd_allow": launcher_allow, "profiles": { "default": { "label": "一般", "command": "claude", "args": ["-n", "{name}"] } } }));
+    write(&file, json!({ "cwd_allow": allow, "profiles": { "default": { "label": "一般", "command": "claude", "args": ["-n", "{name}"] } } }));
     crate::launch::prefs::launch_prefs_set_sync(&data, prefs).unwrap();
     crate::test_guard::isolate_launcher_file();
     let env = SystemEnv::new(data.clone());
