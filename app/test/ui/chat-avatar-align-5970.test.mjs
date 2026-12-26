@@ -29,7 +29,7 @@ test('#5970 寬版「對話」夥伴列與群組列頭像左邊界相同，「�
   assert.equal(chatBuddy, sp3, '夥伴列邊框加左內距等於群組列左內距，頭像左邊界相同')
   assert.match(rule(shell, '.buddy'), /padding-left:var\(--sp-5\)/, '「夥伴」分頁分組底下的縮排不動')
   const line = read('themes', 'line', 'line.css')
-  assert.match(line, /:root\[data-skin="line"\] \.buddy,:root\[data-skin="line"\] \.room-btn\{gap:var\(--sp-3\);padding:var\(--sp-2\) var\(--sp-3\)\}/, '清新兩種列原本同左內距，差在夥伴列邊框')
+  assert.match(line, /:root\[data-skin="line"\] \.buddy,:root\[data-skin="line"\] \.room-btn\{gap:var\(--sp-2\);padding:var\(--sp-2\) var\(--sp-3\)\}/, '清新兩種列原本同左內距，差在夥伴列邊框')
 })
 
 test('#5970 群組頭像有同色深一階的疊放層，圖釘在最上層，現代與清新是圓的', () => {

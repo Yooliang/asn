@@ -191,9 +191,12 @@ export function useTabsPrefs() {
       bridge.busy = true
       try { applyBridgeStatus(await fn()) } catch (e) { bridge.error = plainMessage(e); say(bridge.error) } finally { bridge.busy = false; bridge.confirm = false }
     }
+    const readBridge = async () => {
+      if (!caps.bridge || bridge.busy) return
+      try { const now = await bridgeApi.status(); if (!bridge.busy) applyBridgeStatus(now) } catch (e) { console.warn('[ASN] 設定頁重讀收發室狀態沒成功', e) }
+    }
     const setBridgeRemoteLaunch = on => runBridge(() => bridgeApi.setRemoteLaunch(on))
     const setBridgeAutoResume = on => runBridge(() => bridgeApi.setAutoResume(on))
-    // 壓縮 N 次自動交接（#1852）：開關與次數存在一起；次數夾在 2～10（跟 Rust 認的範圍一樣），不是數字就維持原本的
     const setBridgeCompact = (on, n, quotaPct) => runBridge(() => bridgeApi.setCompactHandoff(on, clampCompactN(n, bridge.compactN), clampCompactQuota(quotaPct, bridge.compactQuotaPct)))
     const setBridgeTermServer = on => runBridge(() => bridgeApi.setTermServer(on))
     const retryBridgeTermFetch = () => runBridge(() => bridgeApi.retryTermFetch())
@@ -204,5 +207,5 @@ export function useTabsPrefs() {
     const takeoverBridge = () => runBridge(() => bridgeApi.takeover())
     const panelGuide = computed(() => panelItem('guide', ui.panel.guide))
     const panelGuideNote = computed(() => guideFor(ui.panel.guide, shellKind)?.note ?? '')
-  return { tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, morePop, morePos, toggleMore, rail, goTop, chatQuery, chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, emptyText, openAd, avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setUiScale, setCloseTo, setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact, setBridgeTermServer, retryBridgeTermFetch, setBridgePermPhone, setBridgeMobileView, setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide, panelGuideNote }
+  return { tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, morePop, morePos, toggleMore, rail, goTop, chatQuery, chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, emptyText, openAd, avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setUiScale, setCloseTo, setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact, setBridgeTermServer, retryBridgeTermFetch, readBridge, setBridgePermPhone, setBridgeMobileView, setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide, panelGuideNote }
 }

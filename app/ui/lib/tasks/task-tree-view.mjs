@@ -60,7 +60,7 @@ export const TaskNode = {
     <div class="tm-act" @click.stop @keydown.stop>
       <asn-note class="tm-reason" v-if="!node.viewOnly && !node.canStop && node.why">{{ node.why }}</asn-note>
       <asn-button class="tm-view-btn" v-if="node.canView" :disabled="busy" :title="TM.viewTip" :aria-label="TM.view + ' ' + node.name" @click="$emit('act', 'tm-view', node.name)">{{ TM.view }}</asn-button>
-      <asn-button class="tm-handover" v-if="node.canHandover" :disabled="busy" :title="TM.handoverTip" :aria-label="TM.handover + ' ' + node.name" @click="$emit('act', 'tm-handover', node.partnerId)">{{ TM.handover }}</asn-button>
+      <asn-button class="tm-handover" v-if="node.canHandover" :disabled="busy" :title="TM.handoverTip" :aria-label="TM.handover + ' ' + node.name" @click="$emit('act', 'tm-handover', node.partnerId)">{{ node.doing ? TM.handoverDoing : TM.handover }}</asn-button>
       <asn-button state="danger" class="tm-stop" v-if="!node.viewOnly && !node.handing" :disabled="!node.canStop || busy" :title="node.why" :aria-label="TM.stop + ' ' + node.name" @click="$emit('act', 'tm-ask', node.key)">{{ TM.stop }}</asn-button>
       <asn-button class="tm-adopt" v-if="node.canAdopt" :disabled="busy" :title="TM.adoptTip" :aria-label="TM.adopt + ' ' + node.name" @click="$emit('act', 'tm-adopt', node.key)">{{ TM.adopt }}</asn-button>
       <template v-if="restart">

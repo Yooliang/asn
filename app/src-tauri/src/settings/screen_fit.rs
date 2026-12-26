@@ -39,6 +39,11 @@ mod tests {
     }
 
     #[test]
+    fn 名單貼在右邊時調大介面_變寬的那一截往左讓() {
+        assert_eq!(into_area(r(1006, 40, 420, 640), LAPTOP), r(946, 40, 420, 640));
+    }
+
+    #[test]
     fn 左邊或上面還有別的螢幕_照自己那個螢幕算() {
         let left = r(-1920, 0, 1920, 1040);
         assert_eq!(into_area(r(-400, 100, 900, 640), left), r(-900, 100, 900, 640));
@@ -47,12 +52,14 @@ mod tests {
     }
 
     #[test]
-    fn 切換視窗模式與開設定視窗_都經過這一步() {
+    fn 切換視窗模式_開設定視窗_調大介面_都經過這一步() {
         let wins = include_str!("../shell/wins.rs").replace("\r\n", "\n");
         let layout = wins.split("pub fn main_layout(").nth(1).unwrap().split("\n}\n").next().unwrap();
         assert!(layout.contains("fit_screen::place_on_screen(&win, (w, h), recenter);") && !layout.contains(".center()") && !layout.contains(".set_size("));
         let panel = wins.split("pub async fn open_panel(").nth(1).unwrap().split("\n}\n").next().unwrap();
         assert!(panel.contains("fit_screen::place_on_screen(&win, (w, h), false);"));
+        let scale = include_str!("../shell/wins/ui_scale_cmds.rs");
+        assert!(scale.contains("place_on_screen(w, (now.width.max(min_w), now.height.max(min_h)), false);") && !scale.contains(".set_size("));
         let place = include_str!("../shell/wins/fit_screen.rs");
         assert!(place.contains("into_area(start, area)") && place.contains("m.work_area()"), "量的是扣掉工作列的範圍");
     }
