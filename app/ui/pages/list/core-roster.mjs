@@ -204,11 +204,13 @@ let railTabNow = () => ''   // 名單頁籤的 ref 在下面才建立，建立�
 export function setRailTabNow(f) { railTabNow = f }
 const coveredByList = () => narrowColumn() === 'list'
 const noticeOnScreen = () => railTabNow() === 'notice' || (ui.mode === 'merged' && ui.active === NOTICE_TAB && !coveredByList())
-const chatShownId = async id => (id === NOTICE_ID && noticeOnScreen() ? Boolean(await windowApi.mainVisible()) : chatShown(ui, id, { mainVisible: () => windowApi.mainVisible(), chatVisible: cid => windowApi.chatVisible(cid), listOnly: coveredByList }))
+const chatSeenBy = (mainSeen, chatSeen) => async id => (id === NOTICE_ID && noticeOnScreen() ? Boolean(await mainSeen()) : chatShown(ui, id, { mainVisible: mainSeen, chatVisible: chatSeen, listOnly: coveredByList }))
+const chatShownId = chatSeenBy(() => windowApi.mainVisible(), id => windowApi.chatVisible(id))
+const chatWatchedId = chatSeenBy(() => windowApi.mainWatched(), id => windowApi.chatWatched(id))
 const rosterScreen = windowScreen({ ...pageScreen, visible: () => true }, async () => (await windowApi.mainVisible()) !== false || sess.wins.length > 0 || sess.panelWins.length > 0)
 export const core = new AsnCore({
   transport, store: saveHealth.watchStore('chats', store('chats')), selfNode: info.node, windowName: info.window_name,
-  isChatVisible: chatShownId, isActive: () => rosterScreen.visible(), screen: rosterScreen, network: pageNetwork,
+  isChatVisible: chatShownId, isChatWatched: chatWatchedId, isActive: () => rosterScreen.visible(), screen: rosterScreen, network: pageNetwork,
   aliases: info.old_names,
   pollMs: info.poll_ms, rosterMs: info.roster_ms, backlogAfterMs: isPhone || isWeb ? PHONE_BACKLOG_AFTER_MS : 0,
   log: m => console.info('[ASN]', m), ...(isWeb ? { saveLimit: WEB_SAVE_LIMIT } : {}),
@@ -238,23 +240,19 @@ const roomLeft = createRoomLeftWatch({
 })
 export const groupApi = roomLeft.api(createGroupApi(invoke))
 const roomPollCounter = createRoomPollCounter()
-export const hub = createRoomHub({ counter: roomPollCounter, invoke, groupApi, selfNode: info.node, windowName: info.window_name, roomApi: roomsApi, photos: true, reactive, visible: rid => chatShownId(roomChatId(rid)), onRooms: r => { reloginWatch.noteRooms(r); roomLeft.note(r) }, onFail: e => reloginWatch.noteError(e) })
+export const hub = createRoomHub({ counter: roomPollCounter, invoke, groupApi, selfNode: info.node, windowName: info.window_name, roomApi: roomsApi, photos: true, reactive, visible: rid => chatShownId(roomChatId(rid)), watched: rid => chatWatchedId(roomChatId(rid)), onRooms: r => { reloginWatch.noteRooms(r); roomLeft.note(r) }, onFail: e => reloginWatch.noteError(e) })
 export const roomRows = computed(() => hub.rows())
 export const roomsNote = computed(() => roomsNoteText(hub.st))
 const keepRooms = createRowKeeper()
 export const roomFriends = computed(() => keepRooms(roomRows.value.map(r => ({ ...roomPseudoFriend(r), unread: r.unread }))))
 export const openedRooms = new Set()
-let uncoveredUnwatched = false
-const readUncovered = () => {
-  const id = ui.active
-  if (coveredByList() || !id) return
-  uncoveredUnwatched = !document.hasFocus()
-  if (uncoveredUnwatched) return
+export const readNow = id => {
   core.markRead(id === NOTICE_TAB ? NOTICE_ID : id)
-  if (openedRooms.has(id)) void hub.read(roomIdOf(id)).then(() => { pushLog(id); sync() })
+  if (openedRooms.has(id)) void hub.read(roomIdOf(id), { mark: true }).then(() => { pushLog(id); sync() })
 }
-watch(coveredByList, readUncovered)
-window.addEventListener('focus', () => { if (uncoveredUnwatched) readUncovered() })
+const readActive = () => { if (!coveredByList() && ui.active && document.hasFocus()) readNow(ui.active) }
+watch(coveredByList, readActive)
+window.addEventListener('focus', readActive)
 export const rosterUnread = ref(false)
 export const rosterMiss = ref('')
 export const rosterBusy = ref(false)
@@ -330,6 +328,7 @@ const refillViewing = createViewingRefill({
   pushLog, noticeId: NOTICE_ID,
 })
 if (!info.shot) wakeOnForeground(pageScreen, [refillViewing])
+hub.whenReadAgain(rid => { pushLog(roomChatId(rid)); sync() })
 const roomBack = async (id, seq) => { const r = await hub.loadBack(roomIdOf(id), seq); pushLog(id); return r }
 const roomOlder = async id => { const r = await hub.loadOlder(roomIdOf(id)); if (r.added) pushLog(id); return r }
 export const loadOlder = (id, opts) => (opts?.trim ? Promise.resolve({ more: true, added: 0, trimmed: !isRoomChat(id) && core.trimOlder(id) }) : isRoomChat(id) ? (Number.isInteger(opts?.toSeq) ? roomBack(id, opts.toSeq) : roomOlder(id)) : core.loadOlder(id))
