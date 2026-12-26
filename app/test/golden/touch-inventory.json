@@ -587,10 +587,10 @@
    "test": "test/ui/photo-zoom.test.mjs"
   },
   {
-   "key": "title|ui/lib/chat/chatpane/template.mjs|<button class=\"quote\" title=\"'跳到原訊息：' + markdownPlainText(msgQuote(m).excerpt, { ai: true ",
+   "key": "title|ui/lib/chat/chatpane/template.mjs|<button class=\"quote\" title=\"'跳到原訊息：' + quoteText(m, i)\">",
    "kind": "title",
    "file": "ui/lib/chat/chatpane/template.mjs",
-   "anchor": "<button class=\"quote\" title=\"'跳到原訊息：' + markdownPlainText(msgQuote(m).excerpt, { ai: true ",
+   "anchor": "<button class=\"quote\" title=\"'跳到原訊息：' + quoteText(m, i)\">",
    "status": "例外",
    "note": "title 重複可見文字，截斷時才補全，不靠它傳新資訊",
    "test": "test/ui/touch-inventory-3184.test.mjs"
