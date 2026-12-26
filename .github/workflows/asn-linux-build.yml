@@ -642,7 +642,7 @@ jobs:
 
       - name: 儲存 apt 套件快取
         if: steps.aptinstall.outcome == 'success' && steps.aptcache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ${{ runner.temp }}/apt-cache
           key: ${{ steps.aptcache.outputs.cache-primary-key }}
@@ -711,7 +711,7 @@ jobs:
 
       - name: 儲存 apt 套件快取
         if: steps.aptinstall.outcome == 'success' && steps.aptcache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ${{ runner.temp }}/apt-cache
           key: ${{ steps.aptcache.outputs.cache-primary-key }}

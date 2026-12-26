@@ -194,15 +194,13 @@ const splitJobProblems = src => {
     if (!/uses: Swatinem\/rust-cache@/.test(text)) problems.push(`${name} job 沒有 rust-cache`)
     if (!/apt-install\.sh/.test(text)) problems.push(`${name} job 沒有走 apt-install.sh 安裝系統依賴`)
     if (!/^\s+run: npm ci\s*$/m.test(text)) problems.push(`${name} job 沒有 npm ci`)
-    // 失敗不能被吞掉：job 層級的 continue-on-error 會讓單元測試紅了、PR 還是綠的（小悠 #2019 一審）
     if (/^\s*continue-on-error:/m.test(text)) problems.push(`${name} job 不准有 continue-on-error（測試失敗要讓 job 變紅）`)
   }
   const NO_IF = /(?!)/
   if (!/^\s+if: \$\{\{ github\.event_name == 'pull_request' \}\}\n\s+run: node \.\.\/release\/prep\.mjs\s*$/m.test(rust)) problems.push('rust-test 在合併包要先跑 prep.mjs（沒有 npm test 幫忙產 ui/vendor）')
-  // rust-test 的單元測試三步（npm test、test:rust、keyring）不准被條件略過或吞掉失敗：if:、continue-on-error、|| true（含 || 換行接 true）、set +e／set +eu
   for (const [re, okIf] of [[/^\s+run: (?:[^\n]*[;&|]\s*)?npm test\b/m, PR_SKIP], [/^\s+run: (?:[^\n]*[;&|]\s*)?npm run test:rust\b/m, NO_IF], [/keystore::linux -- --ignored/, NO_IF]]) {
     const i = rust.search(re)
-    if (i < 0) continue   // 少了這一步，下面「少了…」那條會報
+    if (i < 0) continue
     const start = rust.lastIndexOf('\n      - ', i)
     const next = rust.indexOf('\n      - ', i)
     const step = rust.slice(start < 0 ? 0 : start, next < 0 ? rust.length : next)
@@ -211,14 +209,12 @@ const splitJobProblems = src => {
     if (/^\s+continue-on-error:/m.test(step)) problems.push(`rust-test 的單元測試步驟不准 continue-on-error：${label}`)
     if (/\|\|\s*(?:true|:)\b|\|\|\s*\n\s*true\b|\bset\s+\+[a-z]*e/.test(step)) problems.push(`rust-test 的單元測試步驟不准 || true／set +e（會吞掉失敗）：${label}`)
   }
-  // rust-test：Node 單元測試 → Rust 單元測試 → keyring 整合測試，順序不能變（npm test 的 pretest 先產 ui/vendor，之後才 cargo test）
   const order = [/^\s+run: npm test\s*$/m, /^\s+run: npm run test:rust\s*$/m, /keystore::linux -- --ignored/]
   const at = order.map(re => rust.search(re))
   if (at.some(i => i < 0)) problems.push('rust-test 少了 npm test、npm run test:rust 或 keyring 整合測試')
   else if (at[0] > at[1] || at[1] > at[2]) problems.push('rust-test 的順序要是 npm test → test:rust → keyring')
   if (/cargo check|rust-dead-code/.test(rust)) problems.push('rust-test 不該再跑編譯檢查或死碼棘輪（在 rust-check）')
   if (/npm run build|xvfb-run|upload-artifact/.test(rust)) problems.push('rust-test 不該做打包、端到端或上傳成品（那是 build 的事）')
-  // build：打包、端到端、上傳成品；不再重複跑單元測試
   if (!/npm run build/.test(build)) problems.push('build 沒有打包（npm run build）')
   if (!/xvfb-run -a node --test .*test\/ui\/e2e\.test\.mjs/.test(build)) problems.push('build 沒有端到端測試')
   if (!/uses: actions\/upload-artifact@/.test(build)) problems.push('build 沒有上傳成品')
