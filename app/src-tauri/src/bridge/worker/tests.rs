@@ -313,15 +313,14 @@ fn 對方視窗扣住信的那一行_解析收件人_其他狀況只記_log() {
     for (content, kind) in [
         ("Cross-session message denied (recipient: @T-甲). The recipient's user declined it; it was not delivered.", "denied"),
         ("Cross-session message refused (recipient: @T-甲). That session is not accepting cross-session messages; it was not delivered.", "refused"),
+        ("Cross-session message expired without approval (recipient: @T-甲). It was never approved, so it wasn't delivered and nothing is waiting in that session.", "expired"),
     ] {
         let r = p.feed(&line(content));
         assert_eq!(r.events, vec![WorkerEvent::DeliveryProblem { kind, recipient: "T-甲".into() }]);
         assert_eq!(r.logs, vec![format!("cross-session {kind} recipient=T-甲")]);
     }
-    // CLI 改字：不當成任何狀況，但留紀錄
     let r = p.feed(&line("Cross-session message parked somewhere (recipient: @T-甲)."));
     assert!(r.events.is_empty() && r.logs[0].starts_with("cross-session notice unrecognized"), "{:?}", r.logs);
-    // 別的 informational 不理；這幾行不算轉交成功
     let r = p.feed(&line("Something else"));
     assert!(r.events.is_empty() && r.logs.is_empty());
 }
