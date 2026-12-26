@@ -1,5 +1,5 @@
 import { LABEL_HIDDEN_MARKS, PARTNER_NAME_MAX } from '../partner/partner-name.mjs'
-import { photoLines } from '../photo/photo.mjs'
+import { FILE_LABEL, PHOTO_LABEL, photoLines } from '../photo/photo.mjs'
 
 export const QUOTE_PREFIX = '↩ 回覆 '
 export const EXCERPT_MAX = 40
@@ -13,7 +13,12 @@ export function splitQuote(text) {
   return { quote: { author: m[1].trim(), excerpt: m[2].trim() }, body: t.slice(m[0].length) }
 }
 
-export const withoutQuote = text => splitQuote(text).body.trim() || String(text ?? '')
+const LABEL_LINES = new RegExp(`^(?:(?:${PHOTO_LABEL}|${FILE_LABEL})[^\\n]*\\n)*`)
+export function withoutQuote(text) {
+  const t = String(text ?? ''), labels = LABEL_LINES.exec(t)[0]
+  const { quote, body } = splitQuote(t.slice(labels.length))
+  return (quote ? body.trim() || labels.trim() : t.trim()) || t
+}
 
 export function excerptOf(text, n = EXCERPT_MAX) {
   const body = splitQuote(text).body
