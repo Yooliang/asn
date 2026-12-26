@@ -61,7 +61,7 @@ Deno.test("#6843 資料庫交出的登入期限跟著節點走；舊資料庫沒
 
 Deno.test("放行清單內的每個動作都能通過", async () => {
   for (const a of WEB_ALLOWED_ACTIONS) {
-    const g = await gateWebRequest(fake().deps, req({ action: a }));
+    const g = await gateWebRequest({ ...fake().deps, pin: true }, req({ action: a }));
     assertEquals(g.kind, "web", a);
   }
 });
@@ -170,6 +170,8 @@ Deno.test("資料庫回的各種錯誤：名額滿 429、帳號停用 403、其�
     return g.kind === "reply" ? g.status : g.kind;
   };
   assertEquals(await code({ error: "too_many" }), 429);
+  const full = await gateWebRequest(fake({ touch: { error: "too_many" } }).deps, req());
+  assertEquals(full.kind === "reply" && (full.body as { error?: string }).error, "web_full", "跟一般的太頻繁分得開");
   assertEquals(await code({ error: "tenant_inactive" }), 403);
   assertEquals(await code({ error: "something_else" }), 400);
   assertEquals(await code({ error: "bad_request" }), 401);
@@ -370,7 +372,7 @@ Deno.test("設備頁的錯誤：別台設備管別人帳號 403 白話；資料�
   const plain = (m: unknown) => typeof m === "string" && !/[A-Za-z_]{4,}/.test(m);
   for (const a of DEVICE_WEB_ACTIONS) {
     const no = signDeps({ error: "not_owner" });
-    const r = await handleDeviceWebAction(no.deps, me, a, "Bearer " + TOKEN, { node: "w1" });
+    const r = await handleDeviceWebAction({ ...no.deps, pin: true }, me, a, "Bearer " + TOKEN, { node: "w1", pin: "482913" });
     assertEquals([r.status, r.body.error, r.bellTopics], [403, "not_owner", []], a);
     assert(plain(r.body.message), a + " 白話");
   }
@@ -666,6 +668,7 @@ Deno.test("沒設推播秘密（fcm 為 null）：安靜不推，不丟例外，
 Deno.test("index.ts：網頁閘道通過後交給 announceWebLogin（background 用 signal.background），推播參數不經用戶端", () => {
   const code = stripLineComments(indexSrc);
   assert(code.includes("await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, web);"));
+  assert(code.includes("if (w.notice) await announceWebLogin({ ring, push: { rpc: async (fn, args) => await db.rpc(fn, args), fcm }, background: signal.background }, { me: web.me, notice: w.notice });"), "重設 PIN 的通知走同一條路");
   const mod = stripLineComments(Deno.readTextFileSync(new URL("web_session.ts", import.meta.url)).replace(/\r\n/g, "\n"));
   assert(mod.includes('pushNoticeIfDue(deps.push, g.me.id, "owner_mail", n.mail_id)'), "類別 owner_mail、節點取自已驗過的登入記錄、信件編號取自資料庫回應");
   assertEquals(mod.includes("notifyPush("), false, "網頁登入通知推不推看資料庫取用結果");

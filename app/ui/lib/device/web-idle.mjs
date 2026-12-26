@@ -7,11 +7,11 @@ import { plainError } from './web-sessions.mjs'
 export const WEB_IDLE_OPTIONS = Object.freeze([60, 240, 720, 1440, 4320, 10080])
 
 export const WEB_IDLE_TEXT = Object.freeze({
-  title: '網頁自動登出',
-  label: '網頁沒在使用多久就自動登出',
-  note: '網頁超過這段時間沒有使用，就會自動登出。不管有沒有在使用，最長 14 天要重新登入一次。',
+  title: '網頁自動鎖住',
+  label: '網頁沒在使用多久就鎖住畫面',
+  note: '網頁超過這段時間沒有人使用，畫面就會鎖住，夥伴照常工作。不管有沒有在使用，最長 14 天要重新登入一次。',
   webOnly: WEB_LOCK_TEXT.readOnly,
-  readFailed: '讀不到自動登出的時間，請稍後再試。',
+  readFailed: '讀不到自動鎖住的時間，請稍後再試。',
   saveFailed: '沒有存成，請稍後再試。',
   options: Object.freeze({ 60: '1 小時', 240: '4 小時', 720: '12 小時', 1440: '1 天', 4320: '3 天', 10080: '7 天' }),
 })
@@ -28,7 +28,7 @@ export function createWebIdle({ state, api = authApi, editable = !isWeb, log = c
       state.value = known(await api.getWebIdle())
       if (state.value === null) state.error = WEB_IDLE_TEXT.readFailed
     } catch (e) {
-      log('[ASN] 讀不到網頁自動登出的時間', msgOf(e))
+      log('[ASN] 讀不到網頁自動鎖住的時間', msgOf(e))
       state.value = null
       state.error = plainError(e, WEB_IDLE_TEXT.readFailed)
     }
@@ -44,7 +44,7 @@ export function createWebIdle({ state, api = authApi, editable = !isWeb, log = c
       state.value = saved
       return true
     } catch (e) {
-      log('[ASN] 網頁自動登出的時間沒存成', msgOf(e))
+      log('[ASN] 網頁自動鎖住的時間沒存成', msgOf(e))
       state.error = plainError(e, WEB_IDLE_TEXT.saveFailed)
       return false
     } finally { state.busy = false }

@@ -27,13 +27,13 @@ claude plugin install asn@asn
 
 | 欄位 | 說明 |
 | --- | --- |
-| `asn_cli_path` | ASN 安裝資料夾的 `asn-cli.exe` 完整路徑（ASN 設定頁「寄信指令」可複製）。**優先使用**。留空會自動找 `%LOCALAPPDATA%\ASN\asn-cli.exe`，檔案存在才用。 |
+| `asn_cli_path` | ASN 安裝資料夾的 `asn-cli.exe` 完整路徑（ASN 設定頁「寄信指令」可複製）。**優先使用**。留空會自動找：先看 `%LOCALAPPDATA%\ASN\asn-cli.exe`，再看 `~/.asn/cli.json` 記的位置（ASN 每次打開都會寫），檔案存在才用。 |
 
-順序：`asn_cli_path` → 預設位置的 `asn-cli.exe`；都沒有，`asn_send` 會回「尚未設定」而不寄信。
+順序：`asn_cli_path` → Windows 預設位置 → `~/.asn/cli.json` 記的位置；都沒有，`asn_send` 會回「尚未設定」而不寄信。
 
 ## 第一期做了什麼
 
-1. **`asn_send` 工具**（`isDeferred:false`，全名 `mcp__asn__asn_send`）：`to`／`room` 二選一、`body` 必填、寄給 `to` 時 `expects_reply`（boolean）必填，對應 `--reply`／`--no-reply`；`reply_to` 選填。實際是呼叫 `asn-cli send`，所以 `replied/`、`sent/` 記號、寄件人判定、額度都照原本行為。回傳 stdout（`sent id=…`）或錯誤。**不會自動帶 reply_to**。
+1. **`asn_send` 工具**（`isDeferred:false`，全名 `mcp__asn__asn_send`）：`to`／`room` 二選一、`body` 必填（只傳檔案時可以不給）、寄給 `to` 時 `expects_reply`（boolean）必填，對應 `--reply`／`--no-reply`；`reply_to` 選填；`files` 選填，最多四個完整路徑，對應 `--file`（#7927）。實際是呼叫 `asn-cli send`，所以 `replied/`、`sent/` 記號、寄件人判定、額度都照原本行為。回傳 stdout（`sent id=…`）或錯誤。**不會自動帶 reply_to**。
 2. **Bash／PowerShell 守門**：命令裡有 `send.mjs`／`asn send`／`asn-cli send`，用了 `--to` 卻沒有 `--reply`／`--no-reply` → 拒絕並提示改用 asn_send。`--room` 不擋。
 3. **本人簽章紅線（ASN#118）**：mod 寄出的信一律是成員身分。`asn_send` 組出的參數、Bash 寄信命令只要出現 `as_person`、`x-asn-user`、`--person`、`ASN_USER…`、`user_token` 之類字樣就擋。mod 不傳任何環境變數給子行程，也不讀任何金鑰檔（金鑰由 asn-cli 自己讀）。
 
@@ -80,10 +80,10 @@ mod 把這個視窗的細部狀態寫到本機檔，給 ASN 內建橋讀進 rost
 - **提醒**：沒回的本人信有背景工作或排程也照樣提醒一次，再沒回就寄一行通知。內文上限同下，超過截斷並寫「內容過長，已截斷」。
 
 - **記下來信**：`turn.start`（主迴圈，子代理忽略）解析開頭文字。要 `[RELAY 來信]` 開頭、`trust=member|owner`，且 `reply=yes`，或有新版「【要回信】」行（帶回信位址與 id，優先於第一行的 `from`／`id`；舊版只有第一行也能用）。`reply=no`／`?`、寄件人含「收發室」、內文以「［收發室］」開頭、trust 不是 member／owner 的一律不記。使用者自己打字的輪次不記。整段輸入剛好是一包 `<pasted_content id="…">` 時先拆掉外層再解析，包裝前後另有字就不拆。本人信送進視窗時只剩內文（#3908），不走這條：認信資訊由 submit 的 `mail` 欄位另外帶進來，見下面 submit 那段。
-- **代送的來信開一輪**：這一輪的文字若是跨工作階段的外層包裝，且包裝在最前面（前面最多一行引言）、裡面緊接 `[RELAY 來信]`，就照一般來信記下寄件人；不帶包裝的照舊。帶包裝的只認收發室送的（`from-name` 等於收發室視窗名：`ASN_MAILBOX_NAME`，沒設就用 `asn-cli send --whoami` 判定的節點組成 `<節點>-收發室`；併進當輪的代送列同一規則），其他工作階段的訊息不追蹤、不自動回寄。
+- **代送的來信開一輪**：這一輪的文字若是跨工作階段的外層包裝，且包裝在最前面（前面最多一行引言）、裡面緊接 `[RELAY 來信]`，就照一般來信記下寄件人；不帶包裝的照舊。帶包裝的只認收發室送的（`from-name` 等於收發室視窗名：`ASN_MAILBOX_NAME`，沒設就用 `asn-cli send --whoami` 判定的節點組成 `<節點>-收發室`；併進當輪的代送列同一規則），其他工作階段的訊息不追蹤、不自動回寄。兩封以上一起開一輪時，都記進同一輪，整段回答不自動寄，照下一條逐封回。
 - **忙碌時插進當輪的訊息**（`hooks/turns.ts`）：`prompt.submit` 帶 `turnId` 的本人輸入先記著；`session.append` 的 `queued_command` 列（或送出後同一輪又有工具跑完）才算真的併入。沒併入的照舊，等它自己那一輪；還在排隊的會一直記到真的出現為止（跨輪也認）。只有背景工作會讓夥伴信的提醒延後，排程不會；本人的信都不延後。併入後（一般打字、`reply=no`、代送的來信也算；代送列只認外層包裝後第一個抬頭，要回的列入逐封回）整段回答不自動寄給任何人，併入那一列附上指示，要 AI 用 `asn_send` 帶 `reply_to` 逐封回；做完還有沒回的，用 `$.prompt.submit` 提醒一次，再沒回就寄一則固定文字給各自的寄件人。中斷或出錯時直接各自寄那一行。同一位有好幾封時只寄一則，「這封信」改寫成「你傳來的 N 封信」。
 - **本輪已回就不寄**：`asn_send` 的 `to` 等於寄件人或 `reply_to` 等於信件 id；或 Bash 的 send.mjs／asn send／asn-cli send 帶 `--reply-to <id>`／`--to <寄件人>`（成功才算）。
-- **`turn.complete`（同一 turnId、主迴圈，只限夥伴的信）**：`answer` 且沒有背景工作／排程（`classic.Stop`）→ 把 answer 寄回（`--to <from> --reply-to <id>`）；結尾是問句（`?`／`？`，或最後一句含嗎、呢、要不要、是否）→ `--reply` 並在內文前加「（對方在問）」，否則 `--no-reply`；answer 為空寄「（這一輪沒有文字回覆）」；超過 20000 字截斷並註明。`aborted`／`error`／`refusal` → 寄一行「這封信的處理中斷了／出錯了／被拒答了」（`--no-reply`）。
+- **`turn.complete`（同一 turnId、主迴圈，只限夥伴的信）**：`answer` 且沒有背景工作／排程（`classic.Stop`）→ 把 answer 寄回（`--to <from> --reply-to <id>`）；結尾是問句（`?`／`？`，或最後一句含嗎、呢、要不要、是否）→ `--reply` 並在內文前加「（對方在問）」，否則 `--no-reply`；跟同一位連續自動問超過 3 次時照寄、不再要對方回，並寫明先停在這裡；停過一次、或收到對方不是自動問的信（要不要回都算）就重新算；answer 為空寄「（這一輪沒有文字回覆）」；超過 20000 字截斷並註明。`aborted`／`error`／`refusal` → 寄一行「這封信的處理中斷了／出錯了／被拒答了」（`--no-reply`）。
 - **簽章**：自動寄出走同一個 `buildSendArgv`，簽章守門照舊（一律成員身分）。寄信失敗吞掉，最多 `$.ui.log` 一行。
 - **限制**：Stop 與 turn.complete 的先後沒保證，Stop 還沒到時最多等 0.6 秒。有背景工作或排程時整輪不寄，之後真正做完的那一輪若不是同一個 turnId（不是來信觸發）也不會寄；第一版不處理。【要回信】行格式已由 ASN 主線定案：第三行 `【要回信】回信位址=<位址> 信件編號=<id>：…`，只認這兩個欄位（值不含空白，遇空白或全形冒號結束）；第二行「寄件人：」說明含「收發室」也算系統信。
 
@@ -93,10 +93,11 @@ ASN 橋（`bridge/partner_ops.rs`，格式見 `docs/design/PARTNER-OPS.md` 第�
 
 - **偵測**：`session.start` 起每 1.5 秒讀一次（`$.clock.every`）；檔案不存在、JSON 壞掉、sessionId 不是英數／`-`／`_`（≤128）一律安靜忽略。
 - **執行**：`rename` → `$.command.run({ command: 'rename', args: arg })`；`model` → `command: 'model'`。完成後在狀態檔加 `control: {id, ok, detail}`（id 原樣回傳、detail 中文 ≤200 字），其餘欄位照舊，之後的狀態更新也會保留這個欄位。
-- **command**（從手機傳 / 指令）：`{"id","op":"command","command","args","at"}`，`command` 只收 `[A-Za-z0-9:_-]{1,64}`（不含開頭斜線），`args` 可空、≤2000 字、不含控制字元；用 `$.command.run({ command, args })` 執行（一樣排到閒置才跑），成功時 `detail` 放指令輸出文字（保留換行，截 1500 字；沒有輸出寫「已執行 /指令」），引擎拒絕（例如未知指令）回 `ok:false` 帶原因。只有本人簽章、以 / 開頭的信會被電腦端轉成這種控制檔。
+- **command**（從手機傳 / 指令）：`{"id","op":"command","command","args","at"}`，`command` 只收 `[A-Za-z0-9:_-]{1,64}`（不含開頭斜線），`args` 可空、≤2000 字、不含控制字元；用 `$.command.run({ command, args })` 執行，成功時 `detail` 放指令輸出文字（保留換行，截 1500 字；沒有輸出寫「已執行 /指令」，切換模型寫換成哪個）。輸出依序取：回來的 `text`、回來的 `context`（`/context` 這類給 AI 看的那份）、Claude 另外寫進對話的 `<local-command-stdout>`（會開畫面的指令，例如 `/effort`、`/model`、`/rename`，回來是空的；只認自己這一筆 `<command-name>` 之後的，最多等 0.5 秒）。視窗沒有這個指令回 `ok:false`「這個視窗沒有 /指令 這個指令」，其他拒絕帶原因。只有本人簽章、以 / 開頭的信會被電腦端轉成這種控制檔。
 - **submit**（本人的信，#3329、#3908）：`{"id","op":"submit","text","at","mail"?}`；`text` 只有信的內文（不帶 `[RELAY 來信]` 抬頭、寄件人行、回信說明與往來記錄位置），要回覆的信另帶 `mail: {"from","id"}`（回信位址與信件編號，格式不合法就拒絕不送）；送出前先用 `turns.expect` 把認信資訊記下，之後那一輪（或忙碌時併進當輪）靠內文對回這封信，自動回信與逐封提醒照舊；不用回覆的信不帶 `mail`、不記。送出被引擎丟掉或出錯就忘掉這份紀錄。文字照代送貼上的規則清理（CRLF／CR 換成 LF、只留 Tab 與換行、去結尾換行、清理後空白拒絕、上限 8192 位元組）；固定用 `$.prompt.submit({ text, wait:false, asUser:true })`，控制檔裡的 `wait`、`asUser` 一律忽略（`asUser:false` 不會被當成來信、不會自動回信）。送出後 poll 立刻處理下一筆（不等 submit 回來，忙碌時它可能要等整輪），結果之後才寫進 `control`：`detail` 是 `submit ms=<毫秒> wait=false asUser=true next=resolved`，被引擎丟掉是 `next=drop reason=…`、丟錯是 `next=error …`，這兩種 `ok:false`。同時可以有多筆在飛。送出前控制檔已不在或換了 `id` 就不送；外掛重新載入前就寫好的 submit 不重送，直接回 `ok:false`。這種信不經過 `prompt.submit` 掛鉤，自動回信靠送出前記下的 `mail` 認信資訊，不靠文字抬頭。
 - **規則**：`at` 超過 2 分鐘的忽略；同一個 `id` 只執行一次；op 不認得、arg 空白／含控制字元／rename 超過 100 字／model 格式不合法 → `ok:false` 帶中文說明，不執行。外掛不刪控制檔（橋會刪）。
-- **橋放棄等待**：`$.command.run` 排到閒置才跑，橋可能已逾時刪掉控制檔。外掛的 `command.run` hook 在真正執行前再讀一次控制檔，不在或 `id` 不同就不執行、不寫結果（只擋自己排進去的那一筆：來源是外掛、指令與參數相同）；已經開始執行無法取消的，跑完發現控制檔不在照樣寫 `control`，`detail` 開頭加「（橋已放棄等待）」。切換模型（`model` 與聊天傳的 `/model 參數` 都一樣）執行前後各讀一次目前模型比對：有變才算切成；沒變時 Claude 回覆維持原模型（例如確認框被取消）、或要求的家族（haiku／sonnet／opus／fable）與目前不同，寫 `ok:false` 與「沒有切換模型」，原文寫進 log；選的就是目前模型不誤判，`default`、`opusplan` 這類分不出家族的維持原行為，模型讀不到就看回覆原文。橋已放棄時有前後比對就照真結果寫，只有比對不出來才寫 `ok:false` 與「無法確認有沒有切換模型」，不冒充成功。
+- **忙的時候先等著**：狀態是 `busy`、`waiting_user` 時先不把指令交給 Claude（交出去就收不回來，外掛自己下的指令也不會經過自己的 `command.run` hook）；每次輪詢與一輪結束時再看，閒下來、同一份請求也還在才執行，等著的不受 2 分鐘限制。橋逾時會刪控制檔，不在就不執行、不寫結果。
+- **橋放棄等待**：已經開始執行無法取消的，跑完發現控制檔不在照樣寫 `control`，`detail` 開頭加「（橋已放棄等待）」。切換模型（`model` 與聊天傳的 `/model 參數` 都一樣）執行前後各讀一次目前模型比對：有變才算切成；沒變時 Claude 回覆維持原模型（例如確認框被取消）、或要求的家族（haiku／sonnet／opus／fable）與目前不同，寫 `ok:false` 與「沒有切換模型」，原文寫進 log；選的就是目前模型不誤判，`default`、`opusplan` 這類分不出家族的維持原行為，模型讀不到就看回覆原文。橋已放棄時有前後比對就照真結果寫，只有比對不出來才寫 `ok:false` 與「無法確認有沒有切換模型」，不冒充成功。
 - **心跳**：狀態檔沒有變化時，計時器定時重寫一次：`at` 換成現在、上下文用量重讀一次（其餘欄位照上次寫出去的內容）。忙碌（`busy`）時每 30 秒一次——一輪可以跑很久、用量一路長到壓縮，橋靠這個數字在快滿時叫夥伴交接；其餘狀態每 5 分鐘一次，讓收發室不會把閒置超過 30 分鐘的視窗當成沒外掛。用量重讀不到就不寫那一欄，不拿上次的數字冒充現在的。還沒寫過狀態、或寫入失敗沒留下內容就不重寫。
 - **選填欄位**：狀態檔另有 `model`（`$.session.model()`）、`context: {used, limit, percent}`（`$.session.usage()`）與 `ctxAt`（那個用量是什麼時候讀的，毫秒；每次寫檔與心跳都重讀，記的是讀之前的時刻），拿不到就不寫。沒有 `ctxAt` 的是舊版外掛，橋不信它的用量新舊。
 - 程式在 `hooks/control.ts`，測試在 `hooks/control.test.ts`。

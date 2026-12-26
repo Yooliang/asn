@@ -98,19 +98,12 @@ pub fn build_launch_cancel_body(id: &str) -> Result<Value, String> {
 
 pub const PARTNER_OPS: [&str; 8] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"];
 
-pub fn valid_model_str(s: &str) -> bool {
-    let n = s.chars().count();
-    (1..=60).contains(&n) && s.chars().all(|c| c.is_ascii_alphanumeric() || "._[]-".contains(c))
-}
-
-/// 夥伴代號欄位（選填，管理視窗與封存共用這一份規則）：沒帶、null、空字串都當沒有；帶了就一定要是格式合格的字串，
-/// 不合格回錯、不能丟掉，也不能退回改用名字認人（丟掉會變成認錯人或沒有人可認）
 fn partner_id_field(o: &serde_json::Map<String, Value>) -> Result<Option<&str>, String> {
     match o.get("partner_id") {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(s)) if s.is_empty() => Ok(None),
         Some(Value::String(s)) if valid_partner_id(s) => Ok(Some(s.as_str())),
-        Some(_) => Err("夥伴編號格式不對".into()),
+        Some(_) => Err("夥伴代號格式不對".into()),
     }
 }
 
@@ -155,7 +148,7 @@ pub fn build_partner_op_body(raw: &Value) -> Result<Value, String> {
         }
         "model" => {
             let m = s("model").unwrap_or("");
-            if !valid_model_str(m) {
+            if !crate::model_id::valid_model_id(m) {
                 return Err("模型名稱不對".into());
             }
             b["model"] = json!(m);
@@ -258,7 +251,7 @@ pub fn build_partner_usage_since_body(raw: &Value) -> Result<Value, String> {
     if !crate::identity::valid_id(node) {
         return Err(format!("電腦代號格式不對：{node}"));
     }
-    let pid = partner_id_field(o)?.ok_or("夥伴編號格式不對")?;
+    let pid = partner_id_field(o)?.ok_or("夥伴代號格式不對")?;
     Ok(json!({ "node": node, "partner_id": pid }))
 }
 
@@ -354,10 +347,9 @@ pub fn build_term_decide_body(id: &str, decision: &str, choice_n: Option<i64>, h
 }
 
 pub fn build_partner_ops_body(ids: &[String]) -> Result<Value, String> {
-    uuid_ids_body(ids, "查詢的編號格式不對")
+    uuid_ids_body(ids, "要查的操作紀錄格式不對")
 }
 
-/// 群組代號：英數、底線、連字號，1～32 字（與後台同一條規則，也和設備代號同一條：identity::valid_id）
 pub fn valid_room_id(s: &str) -> bool {
     crate::identity::valid_id(s)
 }

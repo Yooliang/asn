@@ -110,3 +110,12 @@ async fn 時間跳過一小時且送過失敗_才放棄_紀錄講明() {
     h.core.tick(T0 + 1_000 + 4_400_000).await;
     assert_eq!(asked(&h).len(), 1, "放棄後不再試");
 }
+
+#[tokio::test]
+async fn 無視窗的主機不裝外掛_不叫人去重開() {
+    let mut h = rig(false).await;
+    h.core.cfg.report_asn_window = false;
+    h.core.tick(T0 + 1_000).await;
+    h.core.tick(T0 + 2 * GRACE).await;
+    assert!(asked(&h).is_empty());
+}

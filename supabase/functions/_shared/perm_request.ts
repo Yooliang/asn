@@ -5,6 +5,7 @@
 import { optionalPartnerId } from "./partners.ts";
 import { fail, HASH_RE, type Json, type Reply, UUID_RE } from "./term_request.ts";
 import { rpcCall } from "./rpc_call.ts";
+import { withSecondsLeft } from "./seconds_left.ts";
 import { CIPHER_MAX, CIPHER_MIN, CIPHER_RE, LINK_MAX, LINK_RE, PUB_RE } from "./secret_remote.ts";
 
 export type PermReqDeps = {
@@ -123,8 +124,9 @@ export async function handlePermReqAction(deps: PermReqDeps, me: { id: string },
     if (isReply(r)) return r;
     const topics = Array.isArray(r.data.bell_topics) ? r.data.bell_topics.filter((t: unknown) => typeof t === "string") : [];
     await Promise.all(topics.map((t: string) => deps.ring(t)));
-    if (typeof r.data.id === "string" && r.data.gated !== true) deps.onCreated?.(r.data.id);
-    return { status: 200, body: { id: r.data.id, expires_at: r.data.expires_at } };
+    const quiet = params?.quiet === true;
+    if (typeof r.data.id === "string" && r.data.gated !== true && !quiet) deps.onCreated?.(r.data.id);
+    return { status: 200, body: { id: r.data.id, expires_at: r.data.expires_at, ...(quiet ? { quiet: true } : {}) } };
   }
   if (action === "perm_req_take") {
     const r = await call(deps, "asn_relay_perm_req_take", { p_node: me.id });
@@ -139,7 +141,7 @@ export async function handlePermReqAction(deps: PermReqDeps, me: { id: string },
   if (action === "perm_req_list") {
     if (!signedUser) return fail("forbidden");
     const r = await call(deps, "asn_relay_perm_req_list", { p_actor: me.id, p_signed_user: signedUser });
-    return isReply(r) ? r : { status: 200, body: { requests: r.data.requests ?? [], recent: r.data.recent ?? [] } };
+    return isReply(r) ? r : { status: 200, body: { requests: withSecondsLeft(r.data.requests), recent: r.data.recent ?? [] } };
   }
   if (action === "perm_req_decide") {
     if (!signedUser) return fail("forbidden");

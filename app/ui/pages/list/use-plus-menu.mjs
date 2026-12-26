@@ -6,7 +6,7 @@ export function usePlusMenu(sheetNav, run) {
   function close() { st.open = false }
   function toggle() {
     if (st.open) close()
-    else if (sheet.open()) st.open = true
+    else sheet.openSoon(() => { st.open = true })
   }
   function pick(op) {
     close()

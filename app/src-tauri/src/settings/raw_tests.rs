@@ -44,6 +44,7 @@ fn 白名單外的名稱被拒() {
     assert_eq!(RawName::parse("me"), Ok(RawName::Me));
     assert_eq!(RawName::parse("onboard"), Ok(RawName::Onboard));
     assert_eq!(RawName::parse("chats"), Ok(RawName::Chats));
+    assert_eq!(RawName::parse("drafts"), Ok(RawName::Drafts));
 }
 
 #[test]
@@ -61,7 +62,7 @@ fn 存檔不檢查內容_原文照寫_位元組一模一樣() {
         "{壞掉",
         "",
     ];
-    for (name, file) in [(RawName::Me, "asn-me.json"), (RawName::Onboard, "asn-onboard.json"), (RawName::Chats, "asn-chats.json")] {
+    for (name, file) in [(RawName::Me, "asn-me.json"), (RawName::Onboard, "asn-onboard.json"), (RawName::Chats, "asn-chats.json"), (RawName::Drafts, "asn-chats-drafts.json")] {
         for t in texts {
             save_text(d.path(), name, t).unwrap_or_else(|e| panic!("{file} {t:?}：{e}"));
             assert_eq!(std::fs::read(d.path().join(file)).unwrap(), t.as_bytes(), "{file} {t:?}");
@@ -74,7 +75,7 @@ fn 存檔不檢查內容_原文照寫_位元組一模一樣() {
 fn 修補_舊檔含孤立_surrogate_回白話錯誤_原檔不動_也不搬成壞檔() {
     let d = tempfile::tempdir().unwrap();
     let old = r#"{"keep":1,"s":"\ud83d"}"#;
-    for (name, file) in [(RawName::Me, "asn-me.json"), (RawName::Onboard, "asn-onboard.json"), (RawName::Chats, "asn-chats.json")] {
+    for (name, file) in [(RawName::Me, "asn-me.json"), (RawName::Onboard, "asn-onboard.json"), (RawName::Chats, "asn-chats.json"), (RawName::Drafts, "asn-chats-drafts.json")] {
         put(d.path(), file, old);
         let e = patch_json(d.path(), name, obj(json!({"a":1}))).unwrap_err();
         assert_eq!(e, "[settings:merge] 設定檔內容無法合併，這次沒有存", "{file}");
@@ -188,7 +189,7 @@ fn 修補_過大的內容整筆拒絕() {
 #[test]
 fn 讀取壞檔_回原文_不搬檔不改檔() {
     let d = tempfile::tempdir().unwrap();
-    for (name, file) in [(RawName::Me, "asn-me.json"), (RawName::Onboard, "asn-onboard.json"), (RawName::Chats, "asn-chats.json")] {
+    for (name, file) in [(RawName::Me, "asn-me.json"), (RawName::Onboard, "asn-onboard.json"), (RawName::Chats, "asn-chats.json"), (RawName::Drafts, "asn-chats-drafts.json")] {
         put(d.path(), file, "{壞掉");
         assert_eq!(load_text(d.path(), name).as_deref(), Some("{壞掉"));
         assert_eq!(read(d.path(), file), "{壞掉");
@@ -198,9 +199,8 @@ fn 讀取壞檔_回原文_不搬檔不改檔() {
 
 #[test]
 fn 整份存檔_舊檔是壞檔也直接蓋過去_不留備份() {
-    // 整份存的內容就是畫面的全部狀態，覆蓋就是正確結果；save_text 不讀舊檔、不判斷、不搬檔
     let d = tempfile::tempdir().unwrap();
-    for (name, file) in [(RawName::Me, "asn-me.json"), (RawName::Onboard, "asn-onboard.json"), (RawName::Chats, "asn-chats.json")] {
+    for (name, file) in [(RawName::Me, "asn-me.json"), (RawName::Onboard, "asn-onboard.json"), (RawName::Chats, "asn-chats.json"), (RawName::Drafts, "asn-chats-drafts.json")] {
         put(d.path(), file, "{壞掉");
         save_text(d.path(), name, r#"{"ok":1}"#).unwrap();
         assert_eq!(read(d.path(), file), r#"{"ok":1}"#);
@@ -212,9 +212,8 @@ fn 整份存檔_舊檔是壞檔也直接蓋過去_不留備份() {
 fn 整份存檔_舊檔含孤立_surrogate_連續存兩次_不產生備份() {
     let d = tempfile::tempdir().unwrap();
     let old = r#"{"keep":1,"s":"\ud83d"}"#;
-    // 舊檔 serde 讀不了（但其實是 JS 寫得出來的合法內容）：save_text 不讀舊檔，所以不會搬走它、也不會每次都記一行 log
     let mut results = vec![];
-    for (name, file) in [(RawName::Me, "asn-me.json"), (RawName::Onboard, "asn-onboard.json"), (RawName::Chats, "asn-chats.json")] {
+    for (name, file) in [(RawName::Me, "asn-me.json"), (RawName::Onboard, "asn-onboard.json"), (RawName::Chats, "asn-chats.json"), (RawName::Drafts, "asn-chats-drafts.json")] {
         put(d.path(), file, old);
         for i in 0..2 {
             let text = format!(r#"{{"n":{i},"s":"\ud83d"}}"#);
@@ -233,7 +232,7 @@ fn 整份存檔_寫入失敗時原檔逐字不變_回白話錯誤() {
     let d = tempfile::tempdir().unwrap();
     let old = r#"{"keep": 1,
  "s":"\ud83d"}"#;
-    for (name, file) in [(RawName::Me, "asn-me.json"), (RawName::Onboard, "asn-onboard.json"), (RawName::Chats, "asn-chats.json")] {
+    for (name, file) in [(RawName::Me, "asn-me.json"), (RawName::Onboard, "asn-onboard.json"), (RawName::Chats, "asn-chats.json"), (RawName::Drafts, "asn-chats-drafts.json")] {
         put(d.path(), file, old);
         FAIL_WRITE.with(|f| f.set(true));
         let r = save_text(d.path(), name, r#"{"new":1}"#);
@@ -294,6 +293,7 @@ fn all_docs() -> Vec<(&'static str, fn())> {
         ("MeDoc", assert_keeps_extra::<MeDoc>),
         ("OnboardDoc", assert_keeps_extra::<OnboardDoc>),
         ("ChatsDoc", assert_keeps_extra::<ChatsDoc>),
+        ("DraftsDoc", assert_keeps_extra::<DraftsDoc>),
     ];
     #[cfg(desktop)]
     v.extend([
@@ -452,7 +452,7 @@ fn load_text(dir: &Path, name: RawName) -> Option<String> {
 #[test]
 fn 檔案在卻讀不到要回錯誤_不能當成還沒有這個檔() {
     let d = tempfile::tempdir().unwrap();
-    for (name, file) in [(RawName::Me, "asn-me.json"), (RawName::Onboard, "asn-onboard.json"), (RawName::Chats, "asn-chats.json")] {
+    for (name, file) in [(RawName::Me, "asn-me.json"), (RawName::Onboard, "asn-onboard.json"), (RawName::Chats, "asn-chats.json"), (RawName::Drafts, "asn-chats-drafts.json")] {
         assert_eq!(super::load_text(d.path(), name), Ok(None), "沒有檔是正常的");
         std::os::unix::fs::symlink(d.path().join(file), d.path().join(file)).unwrap();
         let e = super::load_text(d.path(), name).unwrap_err();

@@ -43,14 +43,32 @@ pub fn ext_of(mime: &str) -> Option<&'static str> {
     FILE_TYPES.iter().find(|(_, m)| *m == mime).map(|(e, _)| *e)
 }
 
-/// 內容要跟型別對得上：webp＝RIFF….WEBP、pdf＝%PDF-、zip 系＝PK 檔頭、文字檔前 8 KB 不能有 NUL（排除偽裝的執行檔）
+fn text_ok(b: &[u8]) -> bool {
+    let head = &b[..b.len().min(8192)];
+    match head {
+        [0xFF, 0xFE, ..] | [0xFE, 0xFF, ..] => b.len() % 2 == 0 && !head.chunks_exact(2).any(|c| c == [0, 0]),
+        _ => !head.contains(&0),
+    }
+}
+
 pub fn content_ok(mime: &str, b: &[u8]) -> bool {
     match mime {
         "image/webp" => is_webp(b),
         "application/pdf" => b.starts_with(b"%PDF-"),
-        "text/plain" | "text/markdown" | "application/json" | "text/csv" => !b[..b.len().min(8192)].contains(&0),
+        "text/plain" | "text/markdown" | "application/json" | "text/csv" => text_ok(b),
         m if ext_of(m).is_some() => b.len() >= 4 && b[0] == 0x50 && b[1] == 0x4b && (b[2] == 3 || b[2] == 5),
         _ => false,
+    }
+}
+
+pub fn mismatch_text(mime: &str, b: &[u8]) -> &'static str {
+    let text = matches!(mime, "text/plain" | "text/markdown" | "application/json" | "text/csv");
+    if b.starts_with(&[0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]) && mime.contains(".openxmlformats-") {
+        "這個檔案有加密碼，或其實是舊版的 Word、Excel，傳不了。請拿掉密碼另存一份，或先壓縮成 zip 再傳"
+    } else if text && (b.starts_with(&[0xff, 0xfe]) || b.starts_with(&[0xfe, 0xff])) {
+        "這個檔案存成 Unicode（UTF-16），傳不了。請另存成 UTF-8，或先壓縮成 zip 再傳"
+    } else {
+        "檔案內容跟副檔名對不上，已取消"
     }
 }
 
@@ -147,10 +165,9 @@ pub fn parse_photo(payload: &Value) -> Result<Photo, String> {
     }
     let name = clean_name_or(o.get("name").and_then(Value::as_str).unwrap_or(""), if is_file { "file" } else { "photo.webp" });
     let mime = if is_file {
-        // 副檔名在白名單內才收（exe、bat、ps1、sh、js 等一律不收）；內容也要跟型別對得上，不能改個副檔名就混進來
         let m = file_mime(&name).ok_or("這種檔案不能傳（可傳：pdf、txt、md、json、csv、zip、docx、xlsx、pptx）")?;
         if !content_ok(m, &bytes) {
-            return Err("檔案內容跟副檔名對不上，已取消".into());
+            return Err(mismatch_text(m, &bytes).into());
         }
         m
     } else {
@@ -239,6 +256,10 @@ pub fn missing_attachments_message(names: &[String]) -> Option<String> {
     Some(format!("信已寄出，但 {} 沒附上，請再寄一次{which}", names.join("、")))
 }
 
+pub fn room_missing_message(names: &[String]) -> Option<String> {
+    missing_attachments_message(names).map(|m| m.replacen("信已寄出", "訊息已送出", 1))
+}
+
 pub fn is_uuid(s: &str) -> bool {
     let p: Vec<&str> = s.split('-').collect();
     p.len() == 5 && [8, 4, 4, 4, 12].iter().zip(&p).all(|(n, x)| x.len() == *n && x.chars().all(|c| c.is_ascii_hexdigit()))
@@ -267,6 +288,9 @@ pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, paylo
         if let Some(g) = payload.get("from_agent") {
             rp["from_agent"] = g.clone();
         }
+        if let Some(n) = payload.get("reply_to") {
+            rp["reply_to"] = n.clone();
+        }
         crate::relay::build_room_post_body(&rp)?
     } else {
         let mut send = payload.as_object().cloned().unwrap_or_default();
@@ -279,27 +303,7 @@ pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, paylo
     let key = cid.map(|c| format!("{}\n{c}", relay.node));
     let id = match key.as_deref().and_then(uploaded_of) {
         Some(id) => id,
-        None => {
-            let init = relay.signed_optional("attach_init", Some(init_body(&photo)), token).await.map_err(|e| explain(&e))?;
-            let id = init.get("id").and_then(Value::as_str).filter(|s| is_uuid(s)).ok_or("ASN 沒有給附件編號")?.to_string();
-            let url = init.get("upload_url").and_then(Value::as_str).ok_or("ASN 沒有給上傳網址")?;
-            if !same_host(url, relay.base()) {
-                return Err("上傳網址不在 ASN 的主機上，已取消".into());
-            }
-            let put = http
-                .put(url)
-                .header("content-type", photo.mime)
-                .timeout(Duration::from_secs(120))
-                .body(photo.bytes.clone())
-                .send()
-                .await
-                .map_err(|e| crate::err_code::connect_failed("照片上傳", &crate::relay::net_err(e)))?;
-            if !put.status().is_success() {
-                return Err(format!("照片上傳失敗（HTTP {}）", put.status().as_u16()));
-            }
-            relay.api("attach_commit", Some(json!({ "id": id }))).await.map_err(|e| explain(&e))?;
-            id
-        }
+        None => upload_one(relay, http, init_body(&photo), photo.mime, &photo.bytes, token).await.map_err(|f| f.text(explain, "照片上傳"))?,
     };
     if let Some(k) = &key {
         keep_upload(k, &id);
@@ -323,7 +327,11 @@ pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, paylo
     }
     let sent = sent.map_err(|e| explain(&e))?;
     if room.is_some() {
-        return Ok(json!({ "seq": sent.get("seq"), "attachment_id": id, "name": photo.name, "bytes": photo.bytes.len() }));
+        let mut out = room_sent(&sent, &id, &photo);
+        if let Some(msg) = room_missing_message(&missing_attachment_names(&[photo.name.clone()], &[id.clone()], &sent)) {
+            out["missing_note"] = json!(msg);
+        }
+        return Ok(out);
     }
     let mut out = json!({ "id": sent.get("id"), "attachment_id": id, "name": photo.name, "bytes": photo.bytes.len() });
     if let Some(msg) = missing_attachments_message(&missing_attachment_names(&[photo.name.clone()], &[id.clone()], &sent)) {
@@ -332,7 +340,16 @@ pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, paylo
     Ok(out)
 }
 
-/// 後端錯誤代碼 → 給人看的白話（relay.api 的錯誤形如「attach_init HTTP 413 quota_exceeded」）
+fn room_sent(sent: &Value, id: &str, photo: &Photo) -> Value {
+    let mut out = json!({ "seq": sent.get("seq"), "attachment_id": id, "name": photo.name, "bytes": photo.bytes.len() });
+    for key in ["unmatched", "over_limit", "out_of_cards"] {
+        if let Some(names) = sent.get(key) {
+            out[key] = names.clone();
+        }
+    }
+    out
+}
+
 pub fn explain(e: &str) -> String {
     let pick = |code: &str, msg: &str| if e.contains(code) { Some(msg.to_string()) } else { None };
     pick("quota_exceeded:agent", "AI 視窗傳的附件已經佔滿它的空間（保存 30 天後自動清掉），先等舊的過期或請它少傳一些")
@@ -488,6 +505,15 @@ mod view_tests;
 #[path = "attach/tests.rs"]
 #[cfg(test)]
 mod tests;
+#[path = "attach/utf16_7966_tests.rs"]
+#[cfg(test)]
+mod utf16_7966_tests;
+#[path = "attach/mismatch_tests.rs"]
+#[cfg(test)]
+mod mismatch_tests;
+#[path = "attach/reply_file_8141_tests.rs"]
+#[cfg(test)]
+mod reply_file_8141_tests;
 #[path = "attach/host_tests.rs"]
 #[cfg(test)]
 mod host_tests;
@@ -500,3 +526,6 @@ mod upload_tests;
 #[path = "attach/resend_7944_tests.rs"]
 #[cfg(test)]
 mod resend_7944_tests;
+#[path = "attach/upload.rs"]
+mod upload;
+pub use upload::upload_one;
