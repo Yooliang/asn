@@ -8,7 +8,7 @@ fn offer(key: &str, hash: &str) -> (String, String) {
 }
 
 fn create(key: &str, hash: &str) -> Action {
-    Action::Create { name: key.into(), hash: hash.into() }
+    Action::Create { name: key.into(), hash: hash.into(), quiet: false }
 }
 
 #[test]
@@ -146,7 +146,7 @@ fn 後台說到期了_框還在就馬上重發_不用等滿十分鐘() {
 }
 
 #[test]
-fn 到期重發仍然最多六次() {
+fn 到期重發_會推播的仍然最多六次() {
     let mut t = Tracker::default();
     let o = [offer(&window_key("甲"), "h1")];
     for i in 0..MAX_SENDS {
@@ -154,7 +154,7 @@ fn 到期重發仍然最多六次() {
         t.created(&window_key("甲"), &format!("r{i}"), NOW + u64::from(i));
         assert!(t.closed(&format!("r{i}")).is_some());
     }
-    assert_eq!(t.plan(&o, NOW + 100), vec![]);
+    assert_eq!(t.plan(&o, NOW + 100), vec![Action::Create { name: window_key("甲"), hash: "h1".into(), quiet: true }]);
 }
 
 
@@ -166,7 +166,7 @@ fn 輪詢本體只有一份_視窗版只是呼叫它() {
     assert!(!setup.contains("perm_req_take"));
     let me = crate::settings::src_scan::prod_source(include_str!("perm_remote.rs"));
     assert_eq!(me.matches("pub async fn run_poller(").count(), 1);
-    assert_eq!(me.matches("Tracker::default()").count(), 1);
+    assert_eq!(me.matches("kept::Kept::load(").count(), 1);
 }
 
 #[test]

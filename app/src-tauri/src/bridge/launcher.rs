@@ -227,15 +227,16 @@ impl SystemEnv {
     fn build(&self, consent: bool) -> Result<LaunchConfig, String> {
         self.build_from(self.file.clone(), consent)
     }
-    /// 無視窗版的遠端管理關著就一律不開窗，本機有 launcher.json 也一樣（#2863）；視窗版照舊把那個檔當同意
     pub(crate) fn build_from(&self, file: PathBuf, consent: bool) -> Result<LaunchConfig, String> {
+        self.build_at(file, consent, &crate::identity::home_dir())
+    }
+    pub(crate) fn build_at(&self, file: PathBuf, consent: bool, home: &Path) -> Result<LaunchConfig, String> {
         if self.windowless() && !consent {
             return Err(NO_CONFIG.into());
         }
         let extra = if consent {
             let base = crate::launch::config::load_launch_config_from(&file, None).map(|c| c.cwd_allow).unwrap_or_default();
-            let mut v = crate::launch::cwds::candidates(&crate::identity::home_dir(), &self.data_dir, &base);
-            // 啟動偏好裡使用者明確加過的資料夾（「瀏覽…」）也算
+            let mut v = crate::launch::cwds::candidates(home, &self.data_dir, &base);
             if let Ok(prefs) = crate::launch::prefs::launch_prefs_get_sync(&self.data_dir) {
                 if let Some(a) = prefs.get("cwdAllow").and_then(Value::as_array) {
                     v.extend(a.iter().filter_map(|x| x.as_str().map(String::from)));
@@ -249,6 +250,10 @@ impl SystemEnv {
         let prefs = crate::launch::prefs::launch_prefs_get_sync(&self.data_dir).unwrap_or(Value::Null);
         cfg.max_per_hour = crate::launch::config::effective_max_per_hour(&prefs, Some(cfg.max_per_hour));
         crate::launch::remote_control::apply(&mut cfg, crate::launch::remote_control::pref_on(&self.data_dir));
+        crate::launch::cwds::removed::drop_removed(&prefs, &mut cfg.cwd_allow);
+        if cfg.cwd_allow.is_empty() {
+            return Err(NO_CWD.into());
+        }
         Ok(cfg)
     }
 }

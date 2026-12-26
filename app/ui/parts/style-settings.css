@@ -502,3 +502,8 @@ section.launch-set{padding:0 var(--sp-4)}
 .dv-vtoggle.asn-btn{display:flex;justify-content:flex-start;gap:var(--sp-2);min-height:0;padding:0;border:0;border-radius:0}
 .dv-vtoggle.asn-btn::after{content:'';position:absolute;inset:0}
 .dv-vempty{list-style:none;font-size:var(--fs-2);padding:2px 0}
+.m-card-av,:where(.m-card).m-form{display:flex;flex-direction:column;gap:var(--sp-2);padding:var(--sp-2) 0}
+.m-card-av{align-items:flex-start}
+.m-av-big{border:0;padding:0;cursor:pointer}
+.m-who,.m-hint,.m-acct,.m-err{margin:0}
+:where(.m-card).m-form label{display:flex;flex-direction:column;gap:var(--sp-1)}

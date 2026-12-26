@@ -48,10 +48,10 @@ test('#5998 安全性頁：五項標「全帳號」，網頁自動登出也列�
   assert.equal(SECURITY_ITEMS.filter(i => i.scope === 'account').length, 7)
 })
 
-test('#5998 網頁自動登出：安全性頁與設備頁用同一個元件、讀同一個值，不另存', async () => {
+test('#5998 網頁自動鎖住：安全性頁與設備頁用同一個元件、讀同一個值，不另存', async () => {
   const panel = read('../../ui/lib/settings/settings-panel.mjs')
   const sec = panel.slice(panel.indexOf('cat === SECURITY_KEY'), panel.indexOf("catKey === 'window'"))
   assert.match(sec, /<asn-web-idle :layout="panelLayout"><\/asn-web-idle>/)
   assert.match(panel, /<template #idle><asn-web-idle :layout="deviceListLayout"><\/asn-web-idle><\/template>/)
-  assert.equal(SECURITY_TEXT.webIdleHead, '網頁自動登出')
+  assert.equal(SECURITY_TEXT.webIdleHead, '網頁自動鎖住')
 })
