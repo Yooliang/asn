@@ -34,7 +34,7 @@ test('計時與通知：3 分鐘收起、有新通知讓回、程式直接換分
   assert.match(v, /const fourthVisible = \(\) => \{ if \(document\.visibilityState === 'visible'\) \{ perf\.foreground\(\); narrowFourth\.check\(\) \} \}/, '回到前景要量畫出時間、也要檢查一次')
   assert.match(v, /document\.addEventListener\('visibilitychange', fourthVisible\)/)
   assert.match(v, /document\.removeEventListener\('visibilitychange', fourthVisible\)/, '離開頁面要拆掉監聽')
-  assert.match(v, /watch\(tab, t => \{[\s\S]*?if \(narrowFourthSt\.viewing\) narrowFourth\.leave\(/)
+  assert.match(v, /watch\(tab, \(t, before\) => \{[\s\S]*?if \(narrowFourthSt\.viewing\) narrowFourth\.leave\(/)
 })
 
 test('內頁位置：只有一處，蓋在名單欄內容區上，返回箭頭走 fourthBack，內容掛在 .nf-body', () => {
@@ -60,19 +60,19 @@ test('樣式：內頁位置的 CSS 在 style-shell.css，返回箭頭是手機�
   assert.match(css, /\.nf-host\{flex:1;min-height:0;display:flex;flex-direction:column/)
 })
 
-test('進對話與內頁互斥：進對話前先退內頁、退不掉（正在退）就等退完再進，不丟掉這一次', () => {
+test('進對話與內頁互斥：進對話前先收內頁、收不掉（正在退記錄）就等退完再進，不丟掉這一次', () => {
   const src = core()
   assert.match(src, /if \(!narrowFourthSt\.viewing\) \{ narrowBack\.enter\(\); return \}/)
   assert.match(src, /void narrowFourth\.whenSettled\(\)\.then\(enterChatPane\)/)
 })
 
-test('#3183 接線：進對話退掉的內頁記著要回來，回名單時接回；點別的大分頁或換分頁就忘記', () => {
+test('#3183 接線：進對話收起來的內頁記著要回來，回名單時接回；點別的大分頁或換分頁就忘記', () => {
   const src = core()
   assert.match(src, /narrowFourth\.leave\(\{ run: narrowBack\.enter, returning: true \}\)/)
   assert.match(src, /showList: \(\) => \{ pane\.showList = true; void Promise\.resolve\(\)\.then\(\(\) => narrowBack\.whenSettled\(\)\)\.then\(\(\) => narrowFourth\.comeBack\(\)\) \}/)
   const v = fs.readFileSync(new URL('../../ui/pages/list/use-devices-voice.mjs', import.meta.url), 'utf8')
   assert.match(v, /if \(key !== FOURTH_SLOT\) narrowFourth\.forget\(\)/)
-  assert.match(v, /watch\(tab, t => \{\s*narrowFourth\.forget\(\)/)
+  assert.match(v, /watch\(tab, \(t, before\) => \{\s*if \(topOf\(t\) !== topOf\(before\)\) narrowFourth\.forget\(\)/, '名單更新時在同一個大分頁裡換設備頁籤，不算離開')
 })
 
 test('#4291 第 21 項：有新通知讓回看的是通知最新一則的時間，不看未讀數（#1430 名單重載時未讀數 0→N 不算新通知）', () => {

@@ -16,6 +16,7 @@ mod claude_usage_cmd;
 mod gemini_quota_cmd;
 pub(crate) mod env;
 mod forward_gate_cmd;
+mod photo;
 mod recv;
 mod card;
 mod card_request;
@@ -24,6 +25,7 @@ mod room;
 mod secret;
 mod send;
 mod site_cmd;
+mod text_in;
 mod unsure;
 mod upload;
 mod usage_cmd;
@@ -37,6 +39,7 @@ pub(crate) use caller::http_status;
 pub use caller::process_table;
 pub use recv::iso;
 pub use env::{Env, ProcTable};
+pub use text_in::args_text;
 
 use std::io::{Read, Write};
 
@@ -79,7 +82,7 @@ pub fn is_subcommand(args: &[String]) -> bool {
 
 const TOP_USAGE: &str = "用法：
   asn send   --to <成員代號 | 節點/視窗名> --body \"<內文>\" (--reply | --no-reply) [--reply-to <信件id>] [--file <路徑> ...]
-  asn send   --room <群組id> --body \"<內文>\"
+  asn send   --room <群組id|群組名> --body \"<內文>\"
   asn send   --whoami
   asn who    [名字片段] [--json]   （列出所有夥伴的完整收件位址「節點/視窗名」；不確定 --to 怎麼寫先查這個）
   asn recv   --once | --watch | --peek [--count-only]

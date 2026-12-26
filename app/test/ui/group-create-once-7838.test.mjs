@@ -64,7 +64,7 @@ test('第一次就說編號有人用了：不打開別人的，換一個編號�
 test('退出好了但回應沒傳回來：再按一次就關掉框、名單重抓，不說「你不在這個群組裡」', async () => {
   const answers = ['連線失敗：x', 'HTTP 409 host_must_transfer', 'HTTP 403 not_member']
   let refreshed = 0
-  const invoke = async (_, { action }) => { throw new Error(`${action} ${answers.shift()}`) }
+  const invoke = async (_, { action }) => { if (action === 'group_note_list') return { notes: [] }; throw new Error(`${action} ${answers.shift()}`) }
   const flow = createGroupFlow({ api: createGroupApi(invoke), copy: async () => {}, openRoom: () => {}, refreshRooms: async () => { refreshed++ }, getFriends: () => [], getRoom: () => ({ id: 'g1', name: '群', members: [] }), logOf: () => [] })
   flow.openManage('g1')
   await flow.leave()

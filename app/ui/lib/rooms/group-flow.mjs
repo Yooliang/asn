@@ -1,3 +1,5 @@
+import { latestCall } from '../core/latest-call.mjs'
+import { cardsLoadFailedText, grantBody, grantDoneText, grantProblem, memberCards, withAiLabels } from './member-cards.mjs'
 import { INVITE_CARDS_REFUSED, INVITE_CARDS_UNREAD, INVITE_NOTE, MEMBER_REMOVE_TEXT, SEED_DEFAULT, addableAi, aiChoices, buildCreate, cardDefaultsOf, clampSeed, createError, groupErrorText, inviteBody, inviteCardsProblem, inviteCopyFailed, inviteLead, inviteNoteTooLong, inviteView, isIdTaken, isNotMember, memberRows, newGroupId, parseInviteInput, pastedInvite, pastedLine, previewView, seedPreview, sentCards } from './groups.mjs'
 
 export const VIEWS = ['create', 'invite', 'join', 'manage']
@@ -7,6 +9,7 @@ const blank = () => ({
   target: null, seed: SEED_DEFAULT, lead: '', preview: [], step: '', link: null, copied: '', aiNote: '', sentNote: '', askCards: '', execCards: '', cardsNote: '', sentCards: null,
   input: '', code: '', join: null,
   roomId: '', roomName: '', listName: '', newName: '', members: [], addable: [], host: false, external: false, leaving: false, focusAdd: false, removing: '',
+  cards: {}, grant: null,
 })
 
 export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends, getRoom, logOf, reactive = x => x, web = false, onFriends = () => {} }) {
@@ -144,7 +147,6 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     if (id) openRoom(id)
   })
 
-  // ---------- 成員與設定 ----------
   function loadManage() {
     const r = getRoom(state.roomId)
     if (!r) { state.members = []; state.addable = []; return }
@@ -154,10 +156,27 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     state.addable = addableAi(getFriends(), r.members)
     state.host = r.is_host === true; state.external = r.external === true
   }
+  const onManage = id => state.view === 'manage' && state.roomId === id
+  const fetchCards = latestCall({
+    fetch: async () => {
+      const id = state.roomId
+      try { return { id, notes: (await api.noteList(id))?.notes } } catch (e) { throw Object.assign(e instanceof Error ? e : new Error(String(e)), { roomId: id }) }
+    },
+    apply: ({ id, notes }) => {
+      if (!onManage(id)) return
+      state.cards = withAiLabels(memberCards(notes), state.members); state.cardsNote = ''
+    },
+    fail: e => {
+      console.info('[ASN] 讀成員卡片張數失敗', String(e?.message ?? e))
+      if (onManage(e?.roomId)) state.cardsNote = cardsLoadFailedText(e)
+    },
+  })
+  const loadCards = () => (state.view === 'manage' && state.roomId ? fetchCards() : Promise.resolve())
   function openManage(roomId, { focusAdd = false } = {}) {
     reset({ view: 'manage', roomId, focusAdd })
     loadManage()
     state.newName = state.roomName
+    return loadCards()
   }
   function syncManage() {
     if (state.view !== 'manage' || state.busy) return
@@ -168,6 +187,25 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     if (state.removing && !state.members.some(m => m.ref === state.removing)) state.removing = ''
   }
   const afterChange = async live => { await refreshRooms(); if (live()) loadManage() }
+  function openGrant(member, card) {
+    state.grant = { ref: member.ref, who: member.label, partnerId: card.partnerId, aiName: card.name, ask: card.ask, exec: card.exec, kind: 'ask', mode: 'add', count: '' }
+    state.error = ''; state.note = ''
+  }
+  function cancelGrant() { state.grant = null }
+  const submitGrant = () => guard(async live => {
+    const g = state.grant
+    const id = state.roomId
+    if (!g || grantProblem(g)) return
+    let res
+    try { res = await api.cardGrant(grantBody(id, g)) } catch (e) {
+      if (live() && /\bbad_request\b|張數不對/.test(String(e?.message ?? e))) { state.error = INVITE_CARDS_REFUSED; return }
+      throw e
+    }
+    if (!onManage(id) || state.grant !== g) { console.info('[ASN] 補卡完成時畫面已換掉', id); return }
+    state.grant = null
+    state.note = grantDoneText(g, res)
+    await loadCards()
+  })
   const canRename = () => {
     const n = state.newName.trim()
     return state.host && n !== '' && n !== state.roomName
@@ -213,5 +251,5 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     if (live()) close()
   })
 
-  return { state, close, openCreate, togglePick, createProblem, submitCreate, openInvite, setSeed, confirmInvite, copyLink, revokeInvite, openJoin, pasteInvite, lookup, acceptInvite, openManage, syncManage, canRename, rename, addAi, removeAi, setAllow, askLeave, cancelLeave, leave, canRemove, askRemove, cancelRemove, removeMember, web, INVITE_NOTE }
+  return { state, close, openCreate, togglePick, createProblem, submitCreate, openInvite, setSeed, confirmInvite, copyLink, revokeInvite, openJoin, pasteInvite, lookup, acceptInvite, openManage, syncManage, canRename, rename, addAi, removeAi, setAllow, askLeave, cancelLeave, leave, canRemove, askRemove, cancelRemove, removeMember, loadCards, openGrant, cancelGrant, submitGrant, web, INVITE_NOTE }
 }
