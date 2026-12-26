@@ -81,7 +81,7 @@ import { TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote, termFet
 
 export const SETTING_OPS = [
   'quota-refresh','quota-mm-add', 'quota-mm-remove', 'quota-share', 'quota-unshare', 'quota-copy', 'quota-close', 'quota-cancel',
-  'notify', 'push', 'browser-notify', 'now-playing', 'me-status','me-psm', 'avatar-style', 'skin', 'frame', 'uiScale', 'mode', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim', 'groupOrder', 'sortBy',
+  'notify', 'push', 'browser-notify', 'now-playing', 'me-status','me-psm', 'avatar-style', 'skin', 'frame', 'uiScale', 'mode', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim', 'groupOrder', 'projectOrder', 'sortBy',
   'voice-save', 'voice-install', 'voice-preview', 'voice-mic-settings', 'acct-allow-switch', 'relogin-ask', 'relogin-yes', 'relogin-no', 'relogin-close', 'install-yes', 'install-no', 'install-close', 'install-cancel', 'install-terminal', 'row-switch', 'device-move', 'device-reorder', 'device-show', 'device-remove', 'device-restore', 'roster-refresh',
   'closeTo', 'autostart', 'guard', 'guard-resume', 'open-link', 'open-guide', 'open-update', 'open-setting', 'launch-remote-control', 'bridge-launch', 'bridge-auto-resume', 'bridge-compact', 'bridge-compact-n', 'bridge-compact-quota', 'tm-handover', 'known-forget', 'known-restore', 'known-refresh', 'device-rename', 'device-rename-clear', 'replace-pick', 'replace-do', 'replace-keep', 'replace-clear', 'known-login-ok', 'bridge-term-server', 'bridge-term-fetch-retry', 'bridge-screen-watch', 'bridge-perm-phone', 'bridge-mobile-view', 'bridge-unaddressed', 'bridge-takeover', 'bridge-takeover-yes', 'bridge-takeover-no', 'autoCheck', 'check-update', 'open-play', 'releases-retry', 'usage-refresh', 'launch-max', 'launch-cwd-add', 'launch-cwd-remove', 'launch-cwd-suggest', 'launch-recheck', 'launch-install-ask', 'launch-install-yes', 'launch-install-no', 'pi-setup-ask', 'pi-setup-install', 'pi-setup-cancel', 'pi-setup-remove', 'avatar-remove', 'pi-login', 'mod-install', 'open-ui-log', 'tm-open', 'tm-close', 'tm-ask', 'tm-cancel', 'tm-confirm', 'tm-wake', 'tm-adopt', 'tm-view', 'tm-restart-ask', 'tm-restart-cancel', 'tm-restart-confirm',
 ]
@@ -621,6 +621,7 @@ export const SettingsPanel = {
               <template #under><asn-status v-if="p.known.loginOk" kind="warn" :text="KNOWN.loginOkWarn"></asn-status></template>
             </asn-setting-row>
             <asn-status v-if="!phones.length" kind="empty" :text="SECURITY_TEXT.noPhones"></asn-status>
+            <asn-status v-if="st.known && st.known.loginFail" kind="fail" :text="st.known.loginFail.text"></asn-status>
           </asn-setting-section>
         </template>
         <asn-setting-section v-else><asn-note>{{ SECURITY_TEXT.phoneNote }}</asn-note></asn-setting-section>
@@ -674,6 +675,9 @@ export const SettingsPanel = {
         <asn-setting-section v-if="st.bridge" title="收發信" :aside="st.bridge.running ? '這台的收發信由 ASN 負責' : ''" aria-label="收發信功能">
           <asn-setting-row label="沒指定收件人的信交給" help="寄來的信沒有指定收件視窗時，預設交給你本人，在對話裡標示「沒有指定收件人」。指定的視窗不在線時也會交給你本人。">
             <asn-text :model-value="st.bridge.unaddressedTo" :maxlength="100" :disabled="st.bridge.busy" placeholder="留空＝交給我本人" label="沒指定收件人的信交給哪個視窗" @change="v => act('bridge-unaddressed', v)"></asn-text>
+            <template v-if="st.bridge.unaddressedMissing" #under>
+              <asn-note data-unaddressed-note>現在沒有叫「{{ st.bridge.unaddressedTo }}」的夥伴開著，信會先交給你本人。</asn-note>
+            </template>
           </asn-setting-row>
           <div class="asn-sec-line" v-if="(!st.bridge.running && st.bridge.legacy) || (st.bridge.legacy && st.bridge.takeoverAllowed) || st.bridge.error">
             <small v-if="!st.bridge.running && st.bridge.legacy">這台的收發信功能目前由舊版收發信小程式負責。</small>

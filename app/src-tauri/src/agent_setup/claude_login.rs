@@ -1,7 +1,9 @@
-//! Claude Code 的「授權碼送回型」登入（#628）：`claude auth login --claudeai` 會印出登入網址，授權碼從標準輸入讀；
-//! 登入後用 `claude auth status` 確認（結束碼 0 才算已登入）。不讀、不寫 `.credentials.json`，不用長效權杖的登入方式。
 
-use super::authenticode::{SignatureCheck, SystemSignatureCheck};
+#[cfg(any(not(unix), test))]
+use super::authenticode::SignatureCheck;
+#[cfg(not(unix))]
+use super::authenticode::SystemSignatureCheck;
+#[cfg(any(not(unix), test))]
 use super::claude_install::EXPECTED_SIGNER;
 use super::login::{Limits, LoginEngine, Outcome, Phone, Step};
 use super::proc::{reap_stale, run_capture, RealSpawner};
@@ -183,7 +185,7 @@ pub fn login_state_here() -> LoginState {
     login_state_of(crate::agent_tools::resolve_binary("claude"), &RealCapture)
 }
 
-/// 開始登入前先確認要交出授權碼的那支程式是官方的（簽章有效、簽署者完全等於 Anthropic, PBC）
+#[cfg(any(not(unix), test))]
 pub fn precheck_exe(exe: &Path, sig: &dyn SignatureCheck) -> Result<(), String> {
     let who = sig.signer(exe).map_err(|e| format!("claude.exe 的數位簽章沒通過，沒有開始登入：{e}"))?;
     if who != EXPECTED_SIGNER {
@@ -192,20 +194,41 @@ pub fn precheck_exe(exe: &Path, sig: &dyn SignatureCheck) -> Result<(), String> 
     Ok(())
 }
 
-/// 真的環境：在這台電腦上用手機登入 Claude Code。呼叫端（桌面按鈕、遠端指令）自己負責「本人簽章放行」
-pub fn login_here(phone: &dyn Phone, report: &dyn Fn(Step)) -> Outcome {
-    let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from) else {
-        return Outcome::Failed("找不到使用者資料夾".to_string());
-    };
+#[cfg(not(unix))]
+fn login_exe_here() -> Result<PathBuf, String> {
+    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from).ok_or("找不到使用者資料夾")?;
     let exe = home.join(".local").join("bin").join("claude.exe");
     if !exe.exists() {
-        return Outcome::Failed("還沒有安裝 Claude Code，請先安裝".to_string());
+        return Err("還沒有安裝 Claude Code，請先安裝".to_string());
     }
-    if let Err(e) = precheck_exe(&exe, &SystemSignatureCheck) {
-        return Outcome::Failed(e);
+    precheck_exe(&exe, &SystemSignatureCheck)?;
+    Ok(exe)
+}
+
+#[cfg(unix)]
+fn login_exe_here() -> Result<PathBuf, String> {
+    super::claude_install::safe_exe_here().map_err(not_usable)
+}
+
+#[cfg(unix)]
+fn not_usable(e: super::claude_install::Existing) -> String {
+    use super::claude_install::Existing;
+    match e {
+        Existing::Refused(text, _) => text.to_string(),
+        Existing::Missing => "還沒有安裝 Claude Code，請先安裝".to_string(),
+        _ => "這台電腦的 Claude Code 跑不起來".to_string(),
     }
-    let pid_file = crate::identity::relay_home().join("setup").join("login.pid");
-    // 上次 ASN 被關掉時可能留下的登入程序
+}
+
+pub fn login_here(phone: &dyn Phone, report: &dyn Fn(Step)) -> Outcome {
+    let exe = match login_exe_here() {
+        Ok(p) => p,
+        Err(e) => return Outcome::Failed(e),
+    };
+    login_with(exe, crate::identity::relay_home().join("setup").join("login.pid"), phone, report)
+}
+
+fn login_with(exe: PathBuf, pid_file: PathBuf, phone: &dyn Phone, report: &dyn Fn(Step)) -> Outcome {
     if reap_stale(&pid_file) {
         elog!("已結束上次留下的登入程序");
     }
@@ -434,3 +457,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(all(test, unix))]
+mod unix_tests;

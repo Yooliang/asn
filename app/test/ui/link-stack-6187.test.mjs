@@ -4,9 +4,11 @@ import worker, { AccountLink } from '../../../cloudflare/relay-proxy/worker.js'
 import { LINK_INTERNAL_SECRET_ENV, LINK_INTERNAL_URL_ENV, pushLink, revokeLinks } from '../../../supabase/functions/_shared/link_internal.ts'
 import { handleLinkToken, LINK_WEB_ENV } from '../../../supabase/functions/_shared/link_token.ts'
 import { serveRelay } from '../../../supabase/functions/_shared/link_uplink.ts'
-import { LINK_RENEW_MS } from '../../ui/lib/web/web-link.mjs'
+import { LINK_VERSION_NOTES, makeLink } from '../../ui/lib/link/link-core.mjs'
+import { LINK_RENEW_MS } from '../../ui/lib/link/link-line.mjs'
+import { BELL_MAX_FAILURES } from '../../ui/lib/web/web-bell.mjs'
 import { accept, deliver, fakeState, opening } from '../../../supabase/test/_link_object.mjs'
-import { during, linkWorld, ME, settle } from '../helpers/web-link-rig.mjs'
+import { during, linkWorld, ME, settle, spin, until } from '../helpers/web-link-rig.mjs'
 import { FLAGS, OWN_TRAFFIC } from '../helpers/web-uplink-rig.mjs'
 
 const INTERNAL = 'internal-test-secret-'.padEnd(40, 'i')
@@ -138,4 +140,36 @@ run('#6187 整疊：常駐層旗標關掉，下一次有動靜就把整個帳號
   assert.deepEqual([live().length, world.servers[0].closes[0][0], tab.notice], [0, 4401, ''])
   await pins(tab)
   assert.deepEqual(s.ways(), { https: ['account_chat_pins'], link: [] })
+})
+
+test('#6187 整疊：連線退回備援時，被取代的提示與版本說明都收得到，談好版本不算退回', () => {
+  const heard = frame => {
+    const got = { notes: [], reasons: [] }
+    const transport = { open() {}, close() {}, send() {} }
+    const link = makeLink({ transport, sink() {}, store: { load: () => 0, save() {} }, clock: { now: () => 0, after: () => 1, cancel() {} }, note: a => got.notes.push(a), onFallback: r => got.reasons.push(r) })
+    link.start()
+    transport.onopen()
+    transport.onmessage(frame)
+    return got
+  }
+  assert.deepEqual(heard({ v: 1, t: 'replaced' }), { notes: [{ t: 'fallback', reason: 'replaced' }], reasons: ['replaced'] })
+  assert.deepEqual(heard({ v: 1, t: 'fallback', reason: 'version', why: 'too_old' }), { notes: [{ t: 'fallback', reason: 'version', why: 'too_old' }], reasons: ['version'] })
+  assert.deepEqual(heard({ v: 1, t: 'hello' }), { notes: [{ t: 'agreed', v: 1 }], reasons: [] })
+})
+
+test('#6187 整疊：版本不合時補漏才回來，不當成連線接好了；門鈴也斷了就照樣提示', async () => {
+  let answered
+  const world = linkWorld({ api: action => action === 'resume' ? new Promise(res => { answered = () => res({ status: 200, body: { v: 1, mail: [], rooms: [], cursor: { v: 1, mail: null, rooms: {} }, has_more: false } }) }) : null })
+  try {
+    const tab = world.tab()
+    await until(() => world.sockets.length === 1)
+    await world.sockets[0].accept()
+    await until(() => answered)
+    world.sockets[0].push({ v: 1, t: 'fallback', reason: 'version', why: 'too_old' })
+    answered()
+    await settle()
+    assert.deepEqual([tab.services.link.state(), world.logs.filter(l => l.includes(LINK_VERSION_NOTES.too_old)).length], ['fallback', 1])
+    for (let i = 0; i < BELL_MAX_FAILURES; i += 1) { world.bells.at(-1).drop(1006); if (i < BELL_MAX_FAILURES - 1) tab.bellRetry(); await settle() }
+    assert.equal(tab.notice, 'web_bell_down')
+  } finally { answered?.(); world.end(); await spin() }
 })

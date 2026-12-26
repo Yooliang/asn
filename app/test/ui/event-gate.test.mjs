@@ -192,7 +192,7 @@ export const emitSitesOf = (files, file) => {
 }
 
 export const LIB_WIRING = {
-  'lib/account/account-events.mjs': { 'pages/list/list.js': 'core' },
+  'lib/chat/window-drafts.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'win:eventHub' }, 'lib/account/account-events.mjs': { 'pages/list/list.js': 'core' },
   'lib/launch/agent-install.mjs': { 'pages/list/list.js': 'core', 'pages/panel/panel.js': 'none:設定面板只借 installPanelProps 這個純函式，不經 hub 訂閱' },
   'lib/notice/notice-events.mjs': { 'pages/list/list.js': 'core', 'pages/login/login.js': 'win:inviteHub' },
   'lib/core/progress-events.mjs': { 'pages/list/list.js': 'core', 'pages/chat/chat.js': 'none:只經 voice-ui.mjs 借 sttProgressText 這個純函式，不呼叫會訂閱的 watch* 函式' },

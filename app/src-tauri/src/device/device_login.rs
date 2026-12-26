@@ -45,6 +45,7 @@ pub fn error_text(code: &str) -> String {
         "rate_limited" => "這個網路位址申請得太頻繁了，請一小時後再試".to_string(),
         "expired" => "短碼已經過期，請重新執行 asn-bridge login".to_string(),
         "invalid_device_code" => "後台不認得這次申請，請重新執行 asn-bridge login".to_string(),
+        "tenant_inactive" => crate::relay::TENANT_INACTIVE_TEXT.to_string(),
         "internal" => "伺服器暫時有問題，請稍後再試".to_string(),
         _ => "申請沒有成功，請稍後再試".to_string(),
     }
@@ -370,6 +371,13 @@ mod tests {
         assert!(poll(&c, &u, "x").await.is_err());
         let (u, _) = fake_server(vec![(200, r#"{"status":"approved","id":"ok","key":" "}"#.into())]);
         assert!(poll(&c, &u, "x").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn 輪詢_帳號停用_說帳號停用中() {
+        let (u, _) = fake_server(vec![(403, r#"{"error":"tenant_inactive"}"#.into())]);
+        let e = poll(&reqwest::Client::new(), &u, "x").await.unwrap_err();
+        assert_eq!(e, crate::relay::TENANT_INACTIVE_TEXT);
     }
 
     #[test]

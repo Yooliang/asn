@@ -133,7 +133,7 @@ impl Core {
                 None => self.log.line("worker login failure: no account report to wake (not a desktop build)"),
             }
         }
-        let until = resets_at.map(|s| s * 1000 + QUOTA_MARGIN_MS + (self.quota_jitter)().min(QUOTA_JITTER_MAX_MS)).filter(|u| *u > now).unwrap_or(now + QUOTA_RETRY_MS);
+        let until = resets_at.map(|s| s * 1000 + QUOTA_MARGIN_MS + (self.quota_jitter)().min(QUOTA_JITTER_MAX_MS)).or(was_holding.then_some(self.quota_until)).filter(|u| *u > now).unwrap_or(now + QUOTA_RETRY_MS);
         self.quota_until = self.quota_until.max(until);
         let until = self.quota_until;
         let first_probe = if auth && !was_holding { AUTH_FIRST_PROBE_MS } else { QUOTA_RETRY_MS };
@@ -141,9 +141,10 @@ impl Core {
         self.probe_id = None;
         self.log.line(&format!("worker quota exhausted ({kind}): hold until {} (resets_at={resets_at:?}), next probe {}", taipei_hm(until), taipei_hm(self.next_probe_at)));
         self.quota_ep.get_or_insert_with(Default::default).auth = auth;
-        self.probe_misses = 0; // 收到真的額度事件：試送沒回應的計數歸零
+        self.probe_misses = 0;
         let newly = self.quota_hold_forwarding();
         self.persist();
+        self.hold_first_lines(Some(now));
         for m in newly {
             self.quota_notify_sender(&m).await;
         }

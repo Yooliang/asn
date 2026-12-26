@@ -21,6 +21,7 @@ const fakes = {
   history: { state: null, replaceState() {} },
   document: { body: { inert: false, style: { display: '' } }, visibilityState: 'visible', addEventListener() {}, removeEventListener() {}, querySelector: () => null },
   addEventListener: listen, removeEventListener() {},
+  BroadcastChannel: undefined,
   fetch: async url => { const a = new URL(url).searchParams.get('action'); asked.push(a); return new Response(JSON.stringify(a === 'account_settings' ? { web_idle_minutes: 60 } : {})) },
 }
 for (const [k, v] of Object.entries(fakes)) Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true })

@@ -101,7 +101,7 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 
 動作 `presence_token`（POST，不讀請求內文），邏輯在 `_shared/presence_token.ts`。身分只取自節點金鑰查到的節點（帳號代號、設備代號都不來自請求）；網頁節點、沒有帳號的節點一律 403，網頁級別 D。環境變數 `ASN_PRESENCE_JWT_SECRET` 沒設時回 404，且在金鑰驗證與任何資料庫呼叫之前就回，行為與動作不存在相同；設了才用 HS256 簽憑證。憑證宣告：`role`（authenticated）、`sub` 與 `asn_node`（設備代號）、`asn_tenant`（帳號代號）、`asn_scope`（presence）、`iat`、`exp`（三十分鐘），不放 `nbf`。回應 `{ token, expires_in, topic }`，不准快取；頻道名是 `asn-pres-` 加帳號代號。每節點每分鐘 6 次、每小時 60 次，超過回 429（記憶體限流，實例之間不共用，是軟限）。log 只記節點代號與結果（`presence_token ok`、`rate_limited`、`no_tenant`、`sign_failed`），不記憑證與秘密。
 
-動作 `link_token`（POST，不讀請求內文，#6787），邏輯在 `_shared/link_token.ts`，簽法沿用 `presence_token` 的 `signHs256`。身分只取自節點金鑰查到的節點，網頁則取自這筆網頁登入查到的節點；沒有帳號的節點一律 403。網頁級別 B（#6214），而且要環境變數 `ASN_LINK_WEB` 恰好是 `1` 才發給網頁，沒開回 403 `web_forbidden`（預設關）。環境變數 `ASN_LINK_TOKEN_SECRET` 沒設時回 404，且在金鑰驗證與任何資料庫呼叫之前就回；這把機密跟忙閒頻道那把不同，不沿用專案的 JWT 驗證金鑰，只放後台與 `relay.myasn.app` 的 Worker 兩邊的機密變數，不進 repo、log、文件。憑證宣告只有 `asn_scope`（link）、`asn_tenant`、`asn_node`、`jti`（每張不同的編號，Worker 靠它讓一張只收一次，#6939）、`iat`、`exp`（九十秒，Worker 只收效期不超過一百二十秒的）；上行開著時設備節點另帶 `asn_key`（金鑰標記，#6205），網頁節點另有 `asn_until`（登入滿 14 天的時間，取自 `asn_relay_web_touch` 回的 `node.ends_at`；Worker 把連線到期設成 30 分鐘與它取早，沒有這一欄就是 30 分鐘；閒置最短一檔 1 小時，比連線壽命長，不用帶，#6843），沒有 `role` 與 `sub`，所以不能拿去連忙閒頻道，忙閒憑證也過不了 Worker。回應 `{ token, expires_in }`，不准快取。每節點每分鐘 12 次、每小時 120 次，超過回 429（記憶體限流）。log 只記節點代號與結果，不記憑證。換機密時 Worker 另外認選用的 `ASN_LINK_TOKEN_SECRET_PREVIOUS`（兩把並存、簽發只用 `ASN_LINK_TOKEN_SECRET`），步驟見 `cloudflare/relay-proxy/README.md`「常駐層連線憑證換機密」（#6794）。
+動作 `link_token`（POST，不讀請求內文，#6787），邏輯在 `_shared/link_token.ts`，簽法沿用 `presence_token` 的 `signHs256`。身分只取自節點金鑰查到的節點，網頁則取自這筆網頁登入查到的節點；沒有帳號的節點一律 403。網頁級別 B（#6214），而且要環境變數 `ASN_LINK_WEB` 恰好是 `1` 才發給網頁，沒開回 403 `web_forbidden`（預設關）。環境變數 `ASN_LINK_TOKEN_SECRET` 沒設時回 404，且在金鑰驗證與任何資料庫呼叫之前就回；這把機密跟忙閒頻道那把不同，不沿用專案的 JWT 驗證金鑰，只放後台與 `relay.myasn.app` 的 Worker 兩邊的機密變數，不進 repo、log、文件。憑證宣告只有 `asn_scope`（link）、`asn_tenant`、`asn_node`、`jti`（每張不同的編號，Worker 靠它讓一張只收一次，#6939）、`iat`、`exp`（九十秒，Worker 只收效期不超過一百二十秒的）；上行開著時設備節點另帶 `asn_key`（金鑰標記，#6205），網頁節點另有 `asn_until`（登入滿 14 天的時間，取自 `asn_relay_web_touch` 回的 `node.ends_at`；Worker 把連線到期設成 30 分鐘與它取早，沒有這一欄就是 30 分鐘；閒置最短一檔 1 小時，比連線壽命長，不用帶，#6843），沒有 `role` 與 `sub`，所以不能拿去連忙閒頻道，忙閒憑證也過不了 Worker。回應 `{ token, expires_in }`，不准快取；電腦、手機、雲端節點領的時候，帳號的 `features.link_push` 開著才多帶 `push: true`，沒帶（沒開、查不到、舊後台）時用戶端連線照開，但保底輪詢不放慢（#6187）。每節點每分鐘 12 次、每小時 120 次，超過回 429（記憶體限流）。log 只記節點代號與結果，不記憑證。換機密時 Worker 另外認選用的 `ASN_LINK_TOKEN_SECRET_PREVIOUS`（兩把並存、簽發只用 `ASN_LINK_TOKEN_SECRET`），步驟見 `cloudflare/relay-proxy/README.md`「常駐層連線憑證換機密」（#6794）。
 
 設備用節點金鑰領連線憑證時，後台多問一次 `asn_relay_link_key_until`（`20261226500000_link_key_until.sql`，回復檔在 `supabase/rollback/`，只給 `service_role`）這把是不是現用的（#6187）：現用的照舊；換鑰後還在十分鐘寬限的，憑證帶 `asn_until`＝寬限結束的時間，換鑰後，舊的連線在寬限結束時一起收掉。查不到（例如 migration 還沒套）先發最長十分鐘的連線，不擋。網頁不問這一支，`link_token` 沒開時也不會呼叫。
 
@@ -127,7 +127,7 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 - 回應 `{ v: 1, t: 'res', id, ok, status, b }`，失敗另帶 `err`。`status` 與 `b` 就是 HTTPS 那邊的狀態碼與內文；物件自己產生的失敗是 `too_large`（413）、`busy` 與 `rate_limited`（429）、`unreachable` 與 `response_too_large`（502）、`timeout`（504）、`bad_request`（400）。
 - 身分：電腦、手機、雲端節點用連線憑證裡的金鑰標記，經 `public.asn_relay_auth_link`（migration `20261224340000_link_uplink_auth.sql`）回到同一支 `asn_relay_auth`，每一則都重查，所以撤銷、停用、換金鑰立刻生效。網頁節點每一則都要帶登入憑證與設備代號，走原本的網頁閘道，查出來的節點還要跟這條連線是同一個。
 - 每個請求的內部憑證都帶一個編號（`jti`，#6940），沒帶就是 401。依 `_shared/action_retry.json` 不能安全重送的動作，分派前先用 `public.asn_relay_link_uplink_once`（migration `20261224430000_link_uplink_once.sql`）把編號記進 `relay.link_uplink_used`；同一個編號再來回 409 `duplicate_call`，記不下來回 500，都不分派。能安全重送的動作不記、不多查。表裡只有編號與保留期限（憑證到期後兩分鐘），過期的在下次記的時候清，一次最多一百筆。用戶端看到 `duplicate_call` 代表前一次已經收下，不要自動再送。
-- 只走 HTTPS 的動作（`LINK_HTTPS_ONLY_ACTIONS`，回 403 `https_only`）：發憑證、換金鑰、登記新節點或新設備、看連線來源限流的、回音檔的、會關掉自己這條連線的。
+- 只走 HTTPS 的動作（`LINK_HTTPS_ONLY_ACTIONS`，回 403 `https_only`）：發憑證、換金鑰、登記新節點或新設備、看連線來源限流的、回音檔的、會關掉自己這條連線的、網頁 PIN 的。
 - 開關有兩道：後台的 `ASN_LINK_UPLINK_SECRET`；Worker 的同名機密加 `ASN_LINK_UPLINK_ENABLED` 恰好為 `1`。後台沒設時不認這個標頭，連線憑證也不多帶金鑰標記。
 - 部署順序：migration、Edge、Worker，最後才設機密與旗標（先後台、再 Worker）。
 
@@ -146,6 +146,8 @@ migration `20261219130000_presence_channel_policy.sql` 在 `realtime.messages` �
 網頁連常駐層的帳號旗標（#6216）：後台旗標之外，帳號的 `relay.tenants.features` 裡 `link_push` 要是 `true`（跟 #6213 推內文用同一個），`whoami` 才帶 `web_link`、`link_token` 才發給網頁；由 `asn_relay_link_account` 判斷（`20261224330000_link_account.sql`，回復檔在 `supabase/rollback/`），沒設、查詢出錯都當沒開。把它拿掉，那個帳號新開的網頁就回到只用門鈴；已開著的馬上收不到推送、靠門鈴，連線最長三十分鐘內斷。
 
 `ASN_WEB_ORIGINS`：網頁版的網域（逗號分隔，確切網址，例如 `https://網頁版網域`）。沒設就是空：網頁版的網域不放行（帶 `x-asn-web` 回 403，不寫登入記錄、不建節點、不發通知），也不回跨來源許可。LINE 入口的來源（下面的 `ASN_LIFF_ORIGINS`）走同一條網頁分支、另外算，要整個停用得兩邊都不設。站點建好、設了網域才打開。見 [AUTH.md](AUTH.md) 的「網頁登入」。
+
+`ASN_WEB_PIN`：設成 `1` 才要求網頁版的 PIN（#7891）；沒設就跟原本一樣。順序：先套 migration，再部署 Edge，網頁版的 PIN 畫面上線後才打開，不然網頁會停在要 PIN 卻沒地方輸入。見 [AUTH.md](AUTH.md) 的「網頁登入」。
 
 `ASN_LIFF_ORIGINS`、`ASN_LINE_LOGIN_CHANNEL_ID`：LINE 裡的 LIFF 登入（#4386）。前者是 LIFF 網頁的網域（逗號分隔，確切網址），後者是 LINE Login channel 的 ID；任一個沒設，`liff_login` 回 403、LIFF 來源的預檢與請求都不放行（新入口預設關）。兩個都設了，只認清單裡的來源，網頁版的網域不能打 `liff_login`。LIFF 登入後走網頁路線，所以清單裡的來源也算網頁來源。正式環境什麼時候設，見 #4411。
 

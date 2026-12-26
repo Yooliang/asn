@@ -47,8 +47,12 @@ test('#7609 換分頁、分頁變多、視窗變窄、分頁列剛出現：畫�
   let get, run, opts
   const s = createTabStrip({ ref: v => ({ value: v }), watch: (g, cb, o) => { get = g; run = cb; opts = o }, shown: () => ['a', 12] })
   assert.deepEqual(get(), [null, 'a', 12]); assert.equal(opts.flush, 'post')
-  s.tabBar.value = strip({ on: 10 }); run()
+  let was = get()
+  s.tabBar.value = strip({ on: 10 }); run(get(), was)
   assert.equal(s.tabBar.value.scrollLeft, 320)
+  was = get(); s.tabBar.value.scrollLeft = 0
+  run(get(), was)
+  assert.equal(s.tabBar.value.scrollLeft, 0, '名單更新、分頁沒變：自己捲開的位置不拉回去')
   const read = f => fs.readFileSync(new URL(`../../ui/pages/list/${f}`, import.meta.url), 'utf8')
   assert.match(read('use-devices-voice.mjs'), /createTabStrip\(\{ ref, watch, shown: \(\) => \[ui\.active, view\.value, tabItems\.value\.length, win\.width\] \}\)/)
   assert.match(read('list.html'), /<div class="tabbar" [^\n]* ref="tabBar" @wheel="wheelTabs">/)

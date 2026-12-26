@@ -16,6 +16,7 @@ function setup() {
     api: {
       cardDefaults: async () => ({}), create: slow('create'), inviteCreate: slow('inviteCreate'), inviteRevoke: slow('inviteRevoke'), invitePreview: slow('invitePreview'),
       inviteAccept: slow('inviteAccept'), rename: slow('rename'), aiAdd: slow('aiAdd'), aiRemove: slow('aiRemove'), allowOthers: slow('allowOthers'), leave: slow('leave'), removeMember: slow('removeMember'),
+      cardGrant: slow('cardGrant'), noteList: async () => ({}),
     },
     copy: async () => {}, openRoom: id => opened.push(id), refreshRooms: async () => { refreshed++; onRefresh?.() }, getFriends: () => [], getRoom: id => rooms[id], logOf: () => [],
   })
@@ -94,9 +95,10 @@ test('#7881 撤銷、改名、帶進來、移出、開關晚回來（成功或�
     移出夥伴: t => { t.flow.openManage('甲'); void t.flow.removeAi('T~財務') },
     開關: t => { t.flow.openManage('甲'); void t.flow.setAllow('T~財務', false) },
     移出人: t => { t.flow.openManage('甲'); t.s.members = [{ kind: 'human', ref: 'x:1', label: '王' }]; t.flow.askRemove('x:1'); void t.flow.removeMember('x:1') },
+    補卡: t => { t.flow.openManage('甲'); t.flow.openGrant({ ref: 'x:1', label: '王' }, { partnerId: 'p_00000000000000000001', name: '財務', ask: 0, exec: 0 }); t.s.grant.count = 3; void t.flow.submitGrant() },
   }
   for (const [name, start] of Object.entries(starts)) {
-    for (const reply of [{}, new Error('HTTP 409 room_limit')]) {
+    for (const reply of [{}, new Error('HTTP 409 room_limit'), new Error('HTTP 400 bad_request')]) {
       const t = setup()
       await start(t)
       t.flow.close()

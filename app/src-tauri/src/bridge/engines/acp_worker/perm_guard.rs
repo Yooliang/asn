@@ -33,8 +33,7 @@ impl Guard for WorkerGuard {
                 let s = me.st.lock().unwrap();
                 (s.whose(), s.turn_grant.contains(PLAN))
             };
-            let detail = if plan.is_empty() { "（計畫是空的）".to_string() } else { format!("\n{}", crate::text_clip::clip_chars(&plan, PLAN_MAX)) };
-            let ok = granted || me.ask_human(job.as_ref(), PLAN, PLAN_SUMMARY, &detail).await == Verdict::Allow;
+            let ok = granted || me.ask_human(job.as_ref(), PLAN, PLAN_SUMMARY, &plan_detail(&plan)).await == Verdict::Allow;
             if !ok {
                 me.st.lock().unwrap().turn_grant.insert(PLAN_REFUSED.into());
             }
@@ -103,3 +102,37 @@ pub const PLAN: &str = "plan";
 pub const PLAN_SUMMARY: &str = "照計畫動手";
 const PLAN_REFUSED: &str = "plan-refused";
 const PLAN_MAX: usize = 1500;
+
+fn plan_detail(plan: &str) -> String {
+    if plan.is_empty() {
+        return "（計畫是空的）".to_string();
+    }
+    let plan = redact(plan);
+    let (shown, all) = (crate::text_clip::clip_chars(&plan, PLAN_MAX), plan.chars().count());
+    if all <= PLAN_MAX {
+        return format!("\n{shown}");
+    }
+    format!("\n{shown}\n（計畫共 {all} 字，這裡只到第 {PLAN_MAX} 字。想看完整的再決定，先拒絕，再請它把計畫分成幾段）")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn 計畫先遮再截_換行照留() {
+        assert_eq!(plan_detail("一、先寫檔\n二、再看一次"), "\n一、先寫檔\n二、再看一次");
+        let key = format!("sk-{}", "a1b2c3".repeat(5));
+        let shown = plan_detail(&format!("{} {key}", "字".repeat(PLAN_MAX - 14)));
+        assert!(shown.ends_with("字 ［已遮蔽］") && !shown.contains("sk-"), "截斷點落在金鑰中間也要遮完整：{shown}");
+    }
+
+    #[test]
+    fn 計畫被截短就說清楚_剛好放得下不多一句() {
+        let full = "字".repeat(PLAN_MAX);
+        assert_eq!(plan_detail(&full), format!("\n{full}"));
+        let shown = plan_detail(&format!("{full}丙"));
+        assert!(shown.starts_with(&format!("\n{}", "字".repeat(PLAN_MAX - 1))) && !shown.contains('丙'), "{shown}");
+        assert!(shown.contains("計畫共 1501 字，這裡只到第 1500 字"), "{shown}");
+    }
+}

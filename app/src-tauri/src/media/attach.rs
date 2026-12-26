@@ -43,14 +43,32 @@ pub fn ext_of(mime: &str) -> Option<&'static str> {
     FILE_TYPES.iter().find(|(_, m)| *m == mime).map(|(e, _)| *e)
 }
 
-/// 內容要跟型別對得上：webp＝RIFF….WEBP、pdf＝%PDF-、zip 系＝PK 檔頭、文字檔前 8 KB 不能有 NUL（排除偽裝的執行檔）
+fn text_ok(b: &[u8]) -> bool {
+    let head = &b[..b.len().min(8192)];
+    match head {
+        [0xFF, 0xFE, ..] | [0xFE, 0xFF, ..] => b.len() % 2 == 0 && !head.chunks_exact(2).any(|c| c == [0, 0]),
+        _ => !head.contains(&0),
+    }
+}
+
 pub fn content_ok(mime: &str, b: &[u8]) -> bool {
     match mime {
         "image/webp" => is_webp(b),
         "application/pdf" => b.starts_with(b"%PDF-"),
-        "text/plain" | "text/markdown" | "application/json" | "text/csv" => !b[..b.len().min(8192)].contains(&0),
+        "text/plain" | "text/markdown" | "application/json" | "text/csv" => text_ok(b),
         m if ext_of(m).is_some() => b.len() >= 4 && b[0] == 0x50 && b[1] == 0x4b && (b[2] == 3 || b[2] == 5),
         _ => false,
+    }
+}
+
+pub fn mismatch_text(mime: &str, b: &[u8]) -> &'static str {
+    let text = matches!(mime, "text/plain" | "text/markdown" | "application/json" | "text/csv");
+    if b.starts_with(&[0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]) && mime.contains(".openxmlformats-") {
+        "這個檔案有加密碼，或其實是舊版的 Word、Excel，傳不了。請拿掉密碼另存一份，或先壓縮成 zip 再傳"
+    } else if text && (b.starts_with(&[0xff, 0xfe]) || b.starts_with(&[0xfe, 0xff])) {
+        "這個檔案存成 Unicode（UTF-16），傳不了。請另存成 UTF-8，或先壓縮成 zip 再傳"
+    } else {
+        "檔案內容跟副檔名對不上，已取消"
     }
 }
 
@@ -147,10 +165,9 @@ pub fn parse_photo(payload: &Value) -> Result<Photo, String> {
     }
     let name = clean_name_or(o.get("name").and_then(Value::as_str).unwrap_or(""), if is_file { "file" } else { "photo.webp" });
     let mime = if is_file {
-        // 副檔名在白名單內才收（exe、bat、ps1、sh、js 等一律不收）；內容也要跟型別對得上，不能改個副檔名就混進來
         let m = file_mime(&name).ok_or("這種檔案不能傳（可傳：pdf、txt、md、json、csv、zip、docx、xlsx、pptx）")?;
         if !content_ok(m, &bytes) {
-            return Err("檔案內容跟副檔名對不上，已取消".into());
+            return Err(mismatch_text(m, &bytes).into());
         }
         m
     } else {
@@ -282,20 +299,40 @@ pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, paylo
         crate::relay::build_send_body(&Value::Object(send), &relay.window_name())?
     };
 
-    let id = upload_one(relay, http, init_body(&photo), photo.mime, &photo.bytes, token).await.map_err(|f| f.text(explain, "照片上傳"))?;
+    let cid = payload.get("client_id").and_then(Value::as_str).filter(|c| is_uuid(c));
+    let key = cid.map(|c| format!("{}\n{c}", relay.node));
+    let id = match key.as_deref().and_then(uploaded_of) {
+        Some(id) => id,
+        None => upload_one(relay, http, init_body(&photo), photo.mime, &photo.bytes, token).await.map_err(|f| f.text(explain, "照片上傳"))?,
+    };
+    if let Some(k) = &key {
+        keep_upload(k, &id);
+    }
     if let Value::Object(m) = &mut body {
         m.insert("attachment_ids".into(), json!([id]));
+        if let Some(c) = cid {
+            m.insert("client_id".into(), json!(c));
+        }
     }
+    let sent = if room.is_some() {
+        relay.signed_optional("room_post", Some(body), token).await
+    } else {
+        let body = if signed { body } else { crate::relay::without_person(body) };
+        relay.signed_optional("send", Some(body), token).await
+    };
+    if let Some(k) = &key {
+        if !sent.as_ref().is_err_and(|e| crate::relay::is_transient_api_err(e)) {
+            forget_upload(k);
+        }
+    }
+    let sent = sent.map_err(|e| explain(&e))?;
     if room.is_some() {
-        let sent = relay.signed_optional("room_post", Some(body), token).await.map_err(|e| explain(&e))?;
         let mut out = room_sent(&sent, &id, &photo);
         if let Some(msg) = room_missing_message(&missing_attachment_names(&[photo.name.clone()], &[id.clone()], &sent)) {
             out["missing_note"] = json!(msg);
         }
         return Ok(out);
     }
-    let body = if signed { body } else { crate::relay::without_person(body) };
-    let sent = relay.signed_optional("send", Some(body), token).await.map_err(|e| explain(&e))?;
     let mut out = json!({ "id": sent.get("id"), "attachment_id": id, "name": photo.name, "bytes": photo.bytes.len() });
     if let Some(msg) = missing_attachments_message(&missing_attachment_names(&[photo.name.clone()], &[id.clone()], &sent)) {
         out["missing_note"] = json!(msg);
@@ -406,10 +443,16 @@ pub fn final_path(chosen: &Path, mime: &str) -> Result<PathBuf, String> {
     Ok(dir.join(name))
 }
 
-/// 另存新檔：先問使用者存哪（pick 收「預設檔名、篩選副檔名」，回選好的路徑；按取消回 None），
-/// 選好才換網址、下載、檢查、寫檔；取消＝完全不連線、不寫檔，回 Ok(None)。
-/// 只會寫 pick 回的那一個路徑（final_path 只修正檔名與副檔名）。寫好之後把最終路徑的檔案標記為網路下載（`download_mark`，只有 Windows 真的寫）。
-/// cache＝附件快取（#1493），有副本就不再下載
+const SAVED: crate::settings::atomic::Opts = crate::settings::atomic::Opts { fsync: false, private: false, create_dirs: false };
+
+fn save_failed(kind: std::io::ErrorKind) -> &'static str {
+    match kind {
+        std::io::ErrorKind::StorageFull => "存檔失敗：空間不夠，清出空間或換一個位置再存",
+        std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ReadOnlyFilesystem => "存檔失敗：這個位置不能存，換一個位置再試",
+        _ => "存檔失敗：請換一個位置再試一次",
+    }
+}
+
 pub async fn save_as(
     cache: Option<&crate::attach_cache::AttachCache>,
     relay: &Relay,
@@ -425,8 +468,10 @@ pub async fn save_as(
     let Some(chosen) = pick(&name, filter_ext(&name)) else { return Ok(None) };
     let d = crate::attach_cache::fetch(cache, relay, http, id, None).await?;
     let path = final_path(&chosen, &d.mime)?;
-    std::fs::write(&path, &d.bytes).map_err(|e| format!("存檔失敗：{e}"))?;
-    // 寫好之後把最終路徑的檔案標記為網路下載（與瀏覽器下載相同）；失敗只寫 log，不能讓存檔失敗
+    crate::settings::atomic::write(&path, &d.bytes, SAVED).map_err(|e| {
+        elog!("save as: write failed: {e}");
+        save_failed(e.kind()).to_string()
+    })?;
     crate::download_mark::mark_after_save(&path, &|m| elog!("{m}"));
     Ok(Some(path))
 }
@@ -439,12 +484,41 @@ pub fn view_data_url(mime: &str, bytes: &[u8]) -> Result<String, String> {
     }
 }
 
+const UPLOADED_MAX: usize = 20;
+static UPLOADED: std::sync::Mutex<std::collections::VecDeque<(String, String)>> = std::sync::Mutex::new(std::collections::VecDeque::new());
+
+fn uploaded_of(key: &str) -> Option<String> {
+    UPLOADED.lock().ok()?.iter().find(|(k, _)| k == key).map(|(_, id)| id.clone())
+}
+
+fn keep_upload(key: &str, id: &str) {
+    if let Ok(mut q) = UPLOADED.lock() {
+        q.retain(|(k, _)| k != key);
+        q.push_back((key.to_string(), id.to_string()));
+        while q.len() > UPLOADED_MAX {
+            q.pop_front();
+        }
+    }
+}
+
+fn forget_upload(key: &str) {
+    if let Ok(mut q) = UPLOADED.lock() {
+        q.retain(|(k, _)| k != key);
+    }
+}
+
 #[path = "attach/view_tests.rs"]
 #[cfg(test)]
 mod view_tests;
 #[path = "attach/tests.rs"]
 #[cfg(test)]
 mod tests;
+#[path = "attach/utf16_7966_tests.rs"]
+#[cfg(test)]
+mod utf16_7966_tests;
+#[path = "attach/mismatch_tests.rs"]
+#[cfg(test)]
+mod mismatch_tests;
 #[path = "attach/reply_file_8141_tests.rs"]
 #[cfg(test)]
 mod reply_file_8141_tests;
@@ -457,6 +531,9 @@ mod mark_tests;
 #[path = "attach/upload_tests.rs"]
 #[cfg(test)]
 mod upload_tests;
+#[path = "attach/resend_7944_tests.rs"]
+#[cfg(test)]
+mod resend_7944_tests;
 #[path = "attach/upload.rs"]
 mod upload;
 pub use upload::upload_one;

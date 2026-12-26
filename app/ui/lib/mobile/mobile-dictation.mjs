@@ -45,12 +45,12 @@ const bare = s => normalize(s).replace(/[\s\p{P}]/gu, '')
 const PUNCT_END = /[，。、！？；：,.!?;:…~～]$/
 const PUNCT_START = /^[，。、！？；：,.!?;:…]/
 export const DICT_PERIOD_MIN = 6
-const ASK_END = /(?:嗎|是不是|對不對|好不好|行不行|會不會|能不能|可不可以|要不要|有沒有|怎麼辦)$/
-const ASK_WORD = /什麼|怎麼|怎樣|哪|誰|幾|多少|多久|如何|為何/
-const ASK_ABOUT = /不知道|不曉得|不確定|想知道|想問|看看|確認|告訴我|不管|無論/
+const ASK_END = /(?:[嗎吗]|是不是|[對对]不[對对]|好不好|行不行|[會会]不[會会]|能不能|可不可以|要不要|有[沒没]有|怎[麼么][辦办])$/
+const ASK_WORD = /什[麼么]|怎[麼么]|怎[樣样]|哪|[誰谁]|[幾几]|多少|多久|如何|[為为]何/
+const ASK_ABOUT = /不知道|不[曉晓]得|不[確确]定|想知道|想[問问]|看看|[確确][認认]|告[訴诉]我|不管|[無无][論论]/
 export function isAsking(text) {
   const last = String(text ?? '').split(/[，。！？；,.!?;]/).pop()
-  if (/嗎$/.test(last)) return true
+  if (/[嗎吗]$/.test(last)) return true
   if (ASK_ABOUT.test(last)) return false
   return ASK_END.test(last) || (/呢$/.test(last) && ASK_WORD.test(last))
 }
