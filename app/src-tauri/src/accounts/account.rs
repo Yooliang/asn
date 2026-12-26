@@ -656,18 +656,6 @@ pub mod switch;
 #[path = "account/projects.rs"]
 pub mod projects;
 
-#[tauri::command]
-pub async fn auth_projects_get(app: State<'_, App>, auth: State<'_, AuthState>, have: Option<i64>) -> Result<Value, String> {
-    switch::own(&app.data_dir, &auth)?;
-    projects::get(&auth, have).await
-}
-
-#[tauri::command]
-pub async fn auth_projects_set(app: State<'_, App>, auth: State<'_, AuthState>, projects: Value) -> Result<Value, String> {
-    switch::own(&app.data_dir, &auth)?;
-    projects::set(&auth, projects).await
-}
-
 #[path = "account/tests.rs"]
 #[cfg(test)]
 mod tests;

@@ -51,7 +51,7 @@ fn signed_in(d: &Path, email: &str) -> AuthState {
     auth
 }
 fn body_of(cmd: &str) -> &'static str {
-    let src = include_str!("../account.rs");
+    let src = if cmd.starts_with("auth_projects_") { include_str!("projects.rs") } else { include_str!("../account.rs") };
     let body = &src[src.find(&format!("pub async fn {cmd}(")).unwrap()..];
     &body[..body.find("\n}").unwrap()]
 }
