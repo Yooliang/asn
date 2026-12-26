@@ -55,7 +55,7 @@ import { keepsVoiceCfg, normalizeCfg, shouldAutoSpeak } from '../../lib/voice/vo
 import { computed, reactive, ref, watch } from './boot.mjs'
 import {
   SOUNDS, wakeSounds, autoAddClaude, autoCheck, browserNotify, chatPins, closeTo, devPrefs, frame, info, me, meStore, notifyPrefs,
-  nowPlaying, savedMe, showNowPlaying, skin, tabTitleBase, uiScale
+  nowPlaying, saveHealth, savedMe, showNowPlaying, skin, tabTitleBase, uiScale
 } from './startup-prefs.mjs'
 import {
   avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, noticeD, openedRooms, pane, pendingRows,
@@ -460,7 +460,8 @@ core.on('asn:open', c => void openChat(c.cid))
 await core.ready()
 
 watch([me, chatPins, showNowPlaying, notifyPrefs, skin, frame, uiScale, closeTo, autoAddClaude, autoCheck, dims, devPrefs, () => ui.mode, () => ui.dpMode, () => ui.bubble, () => ui.toolbar, () => ui.collapsed, () => ui.pinnedChat, sizes, () => ui.tabs, () => ui.active, () => ui.panel, () => sess.wins, () => sess.panelWins, () => sess.ready], () => { sync(); saveMe() }, { deep: true })
-export const saveMe = trailingThrottle(() => { const { nick, ...rest } = me; const f = { ...deviceFieldsToSave(devPrefs), chatPins: chatPins.value, me: rest, showNowPlaying: showNowPlaying.value, notify: notifyPrefs.value, skin: skin.value, frame: frame.value, uiScale: uiScale.value, closeTo: closeTo.value, autoAddClaude: autoAddClaude.value, autoUpdate: autoCheck.value, ...dimsToSave(dims), winMode: ui.mode, dpMode: ui.dpMode, bubble: ui.bubble, toolbar: ui.toolbar, dpCollapsed: ui.collapsed, pinnedChat: ui.pinnedChat, splitSize: sizes.split, mergedSize: sizes.merged, guideSize: sizes.guide, settingSize: sizes.setting, session: sess.ready ? currentSession() : sess.saved }; void patchWithFallback(meStore, f, () => ({ ...savedMe, ...f })) }, 600)
+export const saveMe = trailingThrottle(() => { const { nick, ...rest } = me; const f = { ...deviceFieldsToSave(devPrefs), chatPins: chatPins.value, me: rest, showNowPlaying: showNowPlaying.value, notify: notifyPrefs.value, skin: skin.value, frame: frame.value, uiScale: uiScale.value, closeTo: closeTo.value, autoAddClaude: autoAddClaude.value, autoUpdate: autoCheck.value, ...dimsToSave(dims), winMode: ui.mode, dpMode: ui.dpMode, bubble: ui.bubble, toolbar: ui.toolbar, dpCollapsed: ui.collapsed, pinnedChat: ui.pinnedChat, splitSize: sizes.split, mergedSize: sizes.merged, guideSize: sizes.guide, settingSize: sizes.setting, session: sess.ready ? currentSession() : sess.saved }; void patchWithFallback(meStore, f, () => ({ ...savedMe, ...f })).catch(e => console.warn('[ASN] 設定沒存成', e?.message ?? e)) }, 600)
+saveHealth.saveAgain('me', () => saveMe())
 addEventListener('pagehide', () => saveMe.flush())
 watch(() => totalUnread(friends.value), n => { if (caps.tray) void trayApi.setUnread(n).catch(() => {}); else document.title = unreadTitle(tabTitleBase, n) }, { immediate: true })
 watch(() => [me.status, me.psm], () => { void trayApi.setPresence(me.status, me.psm ?? '').catch(() => {}) }, { immediate: true })

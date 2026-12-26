@@ -10,6 +10,7 @@ import {
   authApi, autostartApi, bridgeApi, emit, onUiScale, settingsApi, updateApi, shellApi, store
 } from '../../lib/core/tauri.mjs'
 import { caps, initShellFrame as initFrame, isWeb } from '../../shells/current-shell.mjs'
+import { createSaveHealth } from '../../lib/settings/save-health.mjs'
 import { normalizeUiScale } from '../../lib/settings/ui-scale.mjs'
 import { clampCompactN, clampCompactQuota } from '../../lib/settings/compact-handoff.mjs'
 import { ONBOARD_STORE, markOnboarded, planOnboarding } from '../../lib/onboard/onboard.mjs'
@@ -90,7 +91,8 @@ if (info.error) {
   document.body.textContent = `ASN 無法啟動：${info.error}`
   throw new Error(info.error)
 }
-export const meStore = store('me')
+export const saveHealth = createSaveHealth({ reactive })
+export const meStore = saveHealth.watchStore('me', store('me'))
 export const savedMe = await loadMovedMe(meStore)
 export const devPrefs = reactive(deviceFieldsFromSaved(savedMe))
 export const chatPins = ref(normalizePins(savedMe.chatPins))
