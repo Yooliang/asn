@@ -6,6 +6,7 @@ import { FORBIDDEN_CODE, SIGNED_OUT_CODE, WEB_FULL_CODE, signedOutError } from '
 import { PIN_TEXT, pinAnswer, pinState } from './web-pin.mjs'
 
 export const SIGNED_OUT_NOTICE = '已登出，請重新登入'
+export const LAPSED_NOTICE = { idle_max: '超過 7 天沒有打開，請重新登入', login_max: '登入滿 14 天，請重新登入' }
 export const WEB_FULL_NOTICE = '這個帳號已經在 10 個瀏覽器登入了。請到其中一個瀏覽器的「設定」→「設備」，把用不到的「網頁登入」登出，再回來登入。'
 export const RENEW_TIMEOUT_MS = 8_000
 export const RENEW_RETRY_MS = 5_000
@@ -43,6 +44,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     remember(why)
     changed()
   }
+  const signedOut = raw => LAPSED_NOTICE[store.lapsed(raw)] ?? SIGNED_OUT_NOTICE
   const arm = () => {
     stopTimer()
     const c = store.load()
@@ -61,7 +63,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
       arm()
       return true
     }
-    if (out.code === 'signed_out') { if (session.signedIn()) expire(SIGNED_OUT_NOTICE); return false }
+    if (out.code === 'signed_out') { if (session.signedIn()) expire(signedOut()); return false }
     retryAt = now() + RENEW_RETRY_MS
     log('[ASN]', `網頁登入續期沒成功：${out.code}`)
     return false
@@ -106,9 +108,9 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
   }
   const pinCall = async (action, value, extra = {}) => {
     const token = await freshToken()
-    if (!token) { expire(SIGNED_OUT_NOTICE); page.reload(); return null }
+    if (!token) { expire(signedOut()); page.reload(); return null }
     try { await backend.call(action, { body: { pin: value, ...extra }, token }) } catch (e) {
-      if (e?.code === SIGNED_OUT_CODE) { expire(SIGNED_OUT_NOTICE); page.reload(); return null }
+      if (e?.code === SIGNED_OUT_CODE) { expire(signedOut()); page.reload(); return null }
       if (e?.backendCode === WEB_FULL_CODE) { dropPin(WEB_FULL_NOTICE); return null }
       const known = pinAnswer(e)
       if (known?.kind) remember('', FORGOT_KEY)
@@ -159,10 +161,10 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     }
     if (await stillLocked()) return
     const c = store.load()
-    if (!c) return
+    if (!c) { if (store.lapsed()) expire(signedOut()); return }
     if (store.needsRenew(c)) {
       if (await renew()) return
-      if (store.load()) { session.setToken(c.access); changed() } else expire(SIGNED_OUT_NOTICE)
+      if (store.load()) { session.setToken(c.access); changed() } else expire(signedOut())
       return
     }
     session.setToken(c.access)
@@ -222,18 +224,18 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
       if (locking && action !== 'web_logout') throw signedOutError()
       store.touch()
       const c = store.load()
-      if (!c) { expire(SIGNED_OUT_NOTICE); return }
+      if (!c) { expire(signedOut()); return }
       if (otherAccount(c.access)) { page.reload(); throw signedOutError() }
       if (!store.needsRenew(c)) return
       if (now() >= retryAt && await renew()) return
       if (session.signedIn() && c.expiresAt <= now()) throw new Error(`${CONNECT_FAILED}：${OFFLINE_TEXT}`)
     },
     networkBack() { retryAt = 0 },
-    storageChanged({ key, newValue }) {
+    storageChanged({ key, newValue, oldValue = null }) {
       if (locking || (key !== CREDENTIAL_KEY && key !== null)) return
       const c = newValue ? store.load() : null
       if (pin) { if (!c) page.reload(); return }
-      if (!c) { if (session.signedIn()) expire(SIGNED_OUT_NOTICE); return }
+      if (!c) { if (session.signedIn()) expire(signedOut(oldValue)); return }
       if (!session.signedIn() || otherAccount(c.access)) { page.reload(); return }
       if (c.access === session.token()) return
       session.setToken(c.access)
