@@ -137,10 +137,9 @@
                 </template>
               </ul>
             </div>
-            <new-guide-card v-if="guideOnPartners" :rows="guideRowList" :can-recheck="true" :rechecking="guideRechecking" @recheck="guideRecheck" @act="guideAct" @site="guideSite" @hide="setGuideHidden(true)"></new-guide-card>
+            <new-guide-card v-if="guideOnPartners" :rows="guideRowList" :hint="guideMsg" :can-recheck="true" :rechecking="guideRechecking" @recheck="guideRecheck" @act="guideAct" @site="guideSite" @hide="setGuideHidden(true)"></new-guide-card>
             <div class="gl-pad" v-else-if="!shown.length && rosterMiss && !query.trim()"><asn-status :kind="rosterBusy ? 'busy' : 'unreadable'" :text="rosterBusy ? '' : rosterMiss" retry @retry="rosterRetry"></asn-status></div>
             <div class="empty-list" v-else-if="!shown.length">{{ emptyText }}</div>
-            <asn-status v-if="guideOnPartners && guideMsg" kind="fail" :text="guideMsg"></asn-status>
             <div class="ng-reshow-wrap" v-if="guideReshowPartners"><button type="button" class="ng-reshow" @click="setGuideHidden(false)">{{ GUIDE_TEXT.show }}</button></div>
           </div>
         </template>
@@ -165,10 +164,9 @@
               </asn-roster-row>
             </li>
           </ul>
-          <new-guide-card v-if="guideOnChats" :rows="guideRowList" :can-recheck="true" :rechecking="guideRechecking" @recheck="guideRecheck" @act="guideAct" @site="guideSite" @hide="setGuideHidden(true)"></new-guide-card>
+          <new-guide-card v-if="guideOnChats" :rows="guideRowList" :hint="guideMsg" :can-recheck="true" :rechecking="guideRechecking" @recheck="guideRecheck" @act="guideAct" @site="guideSite" @hide="setGuideHidden(true)"></new-guide-card>
             <div class="gl-pad" v-else-if="!chatRowsPinned.length && rosterMiss && !chatQuery.trim()"><asn-status :kind="rosterBusy ? 'busy' : 'unreadable'" :text="rosterBusy ? '' : rosterMiss" retry @retry="rosterRetry"></asn-status></div>
             <div class="empty-list" v-else-if="!chatRowsPinned.length">{{ chatQuery.trim() ? '找不到符合的對話。' : '還沒有對話。到「夥伴」點一位開始。' }}</div>
-          <asn-status v-if="guideOnChats && guideMsg" kind="fail" :text="guideMsg"></asn-status>
           <div class="ng-reshow-wrap" v-if="guideReshowChats"><button type="button" class="ng-reshow" @click="setGuideHidden(false)">{{ GUIDE_TEXT.show }}</button></div>
           <div class="gl-pad" v-if="roomsNote"><asn-status :kind="hub.st.err ? 'fail' : 'empty'" :text="roomsNote"></asn-status></div>
           <button class="rooms-retry" type="button" v-if="hub.st.err" @click="refreshRooms()">重試</button>
@@ -310,6 +308,7 @@
       </div>
       <template v-for="k in PANEL_KINDS" :key="k">
         <div class="pane panel-pane" v-if="view === 'chat' && ui.active === panelTabId(k) && ui.panel[k]">
+          <asn-status v-if="k === 'guide' && panelGuideNote" kind="warn" :text="panelGuideNote"></asn-status>
           <guide-doc v-if="k === 'guide'" :guide="panelGuide"></guide-doc>
           <template v-else>
             <settings-panel :title="panelTitle(k, ui.panel[k])" :st="settingsState" :cat-key="ui.panel[k]" :me-av="meAv" :profile-api="authApi" device-stack :dev="wideDev" @dev="wideDev = $event" :device-update="wideDevice.devUpdate" :avatar-of="avOf" @device-update="wideDevice.pressDevUpdate" @buddy="wideDevice.openBuddy" @act="applySetting" @avatar-file="pickAvatarFile" :usage-bar="paneOnly !== '' ? narrow.usageBar : null" :account-auth="narrowAccountAuth" :remote-cli="narrowRemoteCli" :cloud-claim="cloudClaim" :cloud-key="wideCloudKey" :keep-key="keepKey" :screen="listScreen" v-bind="widePanel" @launch="openPartnerDlgOn" @usage-bar="narrow.setUsageBar"></settings-panel>

@@ -2,18 +2,6 @@ begin;
 
 set local lock_timeout = '5s';
 
-create or replace function relay.wait_text(p_minutes integer)
- returns text
- language sql
- immutable
- set search_path to ''
-as $function$
-  select case when p_minutes < 120 then p_minutes || ' 分鐘'
-              when p_minutes < 2880 then round(p_minutes / 60.0) || ' 小時'
-              else round(p_minutes / 1440.0) || ' 天' end;
-$function$;
-revoke all on function relay.wait_text(integer) from public, anon, authenticated;
-
 create or replace function public.asn_relay_inbox_watch(p_send boolean DEFAULT false)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -130,11 +118,11 @@ begin
           if v_state.notified_at is null and v_state.alert_since <= now() - interval '10 minutes' then
             v_kind := 'stuck';
             v_quota := public.asn_relay_inbox_quota_line(r.id);
-            v_body := v_name || '：收信可能卡住了' || E'\n' || '還在線，但寄給 ' || v_who || a.cnt15 || ' 封信都沒有送到，最舊的已經等了 ' || relay.wait_text(v_mins) || '。可能要重開 ASN。' || E'\n' || v_quota;
+            v_body := v_name || '：收信可能卡住了' || E'\n' || '還在線，但寄給 ' || v_who || a.cnt15 || ' 封信都沒有送到，最舊的已經等了 ' || v_mins || ' 分鐘。可能要重開 ASN。' || E'\n' || v_quota;
           elsif v_state.notified_at is not null and v_state.notified_at <= now() - interval '24 hours' then
             v_kind := 'remind';
             v_quota := public.asn_relay_inbox_quota_line(r.id);
-            v_body := v_name || '：收信還是卡著' || E'\n' || '寄給 ' || v_who || a.cnt15 || ' 封信沒有送到，最舊的已經等了 ' || relay.wait_text(v_mins) || '。' || E'\n' || v_quota;
+            v_body := v_name || '：收信還是卡著' || E'\n' || '寄給 ' || v_who || a.cnt15 || ' 封信沒有送到，最舊的已經等了 ' || v_mins || ' 分鐘。' || E'\n' || v_quota;
           end if;
         end if;
       elsif v_ok and v_state.state = 'stuck' then
@@ -148,7 +136,7 @@ begin
         else
           v_from := coalesce(v_state.episode_oldest_at, v_state.stuck_since);
           v_kind := 'recover';
-          v_body := v_name || '：收信恢復了' || E'\n' || '卡了約 ' || relay.wait_text((extract(epoch from now() - v_from) / 60)::int) || '，現在都送到了。';
+          v_body := v_name || '：收信恢復了' || E'\n' || '卡了約 ' || (extract(epoch from now() - v_from) / 60)::int || ' 分鐘，現在都送到了。';
         end if;
       else
         update relay.inbox_watch set level = v_level, last_count = a.cnt, last_oldest_at = a.oldest, stuck_agents = a.agents15, orphan_count = a.orphans, updated_at = now()
@@ -199,5 +187,37 @@ begin
   return jsonb_build_object('nodes', v_nodes, 'stuck', v_stuck_n, 'alert', v_alert_n, 'sent', v_sent, 'send_enabled', coalesce(p_send, false));
 end;
 $function$;
+
+revoke all on function public.asn_relay_inbox_watch(boolean) from public, anon, authenticated;
+grant execute on function public.asn_relay_inbox_watch(boolean) to service_role;
+
+create or replace function public.asn_relay_sent_status(p_node text, p_ids uuid[])
+ returns jsonb
+ language sql
+ security definer
+ set search_path to ''
+as $function$
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', m.id,
+        'delivered_at', m.delivered_at,
+        'acked_at', m.acked_at,
+        'replied_at', (
+          select min(r.created_at)
+          from relay.messages r
+          where r.reply_to = m.id
+        )
+      )
+    ),
+    '[]'::jsonb
+  )
+  from relay.messages m
+  where m.from_node = p_node
+    and m.id = any(coalesce(p_ids, array[]::uuid[]));
+$function$;
+
+revoke all on function public.asn_relay_sent_status(text, uuid[]) from public, anon, authenticated;
+grant execute on function public.asn_relay_sent_status(text, uuid[]) to service_role;
 
 commit;

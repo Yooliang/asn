@@ -5,7 +5,7 @@ import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tool
 
 closeAtEnd()
 
-const F = '20261224487700_inbox_watch_wait_text.sql'
+const F = '20261226498000_inbox_watch_wait_text.sql'
 const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 
