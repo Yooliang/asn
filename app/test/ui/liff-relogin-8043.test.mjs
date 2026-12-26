@@ -3,15 +3,20 @@ import assert from 'node:assert/strict'
 import { LIFF_AGAIN_REASON, LIFF_TEXT, LIFF_TRIP_MS, createLiffLogin } from '../../ui/lib/liff/liff-login.mjs'
 import { LiffApp, createLiffApp } from '../../ui/lib/liff/liff-app.mjs'
 import { createLiffHost } from '../../ui/lib/liff/liff-host.mjs'
+import { mountLiff } from '../../ui/lib/liff/liff-boot.mjs'
+import { mountComponent } from '../helpers/render.mjs'
 
 const AGAIN = '重新登入'
 const HOUR = 3_600_000
 const INVITE = '/i/Ab3dEf9hIjKlMn0pQrStUv'
 const START = Date.UTC(2026, 11, 26)
+const MINUTE = 60_000
+const NET_DOWN = Object.assign(new Error('Failed to fetch'), { name: 'TypeError' })
+const sdkError = (code, text = code) => Object.assign(new Error(text), { code })
 const shelf = () => { const kept = new Map(); return { getItem: k => kept.get(k) ?? null, setItem: (k, v) => { kept.set(k, v) } } }
 
 function world({ inClient = false, stale = false, forgets = false, trips = shelf() } = {}) {
-  const w = { at: START, path: INVITE, code: false, line: 0, reloads: 0, logs: [], broken: '' }
+  const w = { at: START, path: INVITE, code: false, line: 0, reloads: 0, logs: [], broken: null }
   let kept = null
   let verifier = false
   let left = false
@@ -19,7 +24,10 @@ function world({ inClient = false, stale = false, forgets = false, trips = shelf
   const leave = path => { left = true; w.path = path }
   const sdk = {
     init: async () => {
-      if (w.broken) throw new Error(w.broken)
+      if (w.broken) {
+        if (w.code) verifier = false
+        throw w.broken
+      }
       if (kept && kept.accessEnds <= w.at) { kept = null; verifier = false }
       if (w.code && !kept && verifier) { kept = issue(); verifier = false }
       if (forgets) kept = null
@@ -100,27 +108,77 @@ test('#8043 從 LINE 回來還是沒登入：停下來，不再自動跳；按�
   }
 })
 
-test('#8043 去 LINE 回來時 LINE 說沒成功：寫沒登入成功並可重新登入；沒去過 LINE 的照舊寫無法使用', async () => {
-  const w = world()
-  assert.equal((await w.page().boot()).reason, 'redirecting')
-  w.broken = 'access_denied'
-  w.at += 5_000
-  const back = w.page()
-  assert.equal((await back.boot()).reason, LIFF_AGAIN_REASON)
-  w.broken = ''
-  assert.deepEqual([(await w.settle(back, back.again())).got, w.line], [{ ok: true }, 2])
-  const fresh = world()
-  fresh.broken = 'bad id'
-  assert.equal((await fresh.page().boot()).reason, 'unusable')
+test('#8043 在 LINE 按取消、或這台時間快一小時以上：在 LINE 停多久回來都寫沒登入成功，可重新登入；沒去過 LINE 的照舊寫無法使用', async () => {
+  for (const why of [sdkError('INIT_FAILED', 'access_denied: User canceled'), sdkError('INVALID_ID_TOKEN', 'Invalid "exp" value in ID_TOKEN')]) {
+    for (const stay of [5_000, 10 * MINUTE]) {
+      const w = world()
+      assert.equal((await w.page().boot()).reason, 'redirecting')
+      w.broken = why
+      w.at += stay
+      const back = w.page()
+      assert.equal((await back.boot()).reason, LIFF_AGAIN_REASON, `${why.code} ${stay}`)
+      w.broken = null
+      assert.deepEqual([(await w.settle(back, back.again())).got, w.line], [{ ok: true }, 2])
+    }
+    const fresh = world()
+    fresh.broken = why
+    assert.equal((await fresh.page().boot()).reason, 'unusable')
+  }
 })
 
-test('#8043 登入成功就不算剛去過：馬上又到期會自己再去一次；馬上重新整理連不上 LINE，照舊寫無法使用', async () => {
+test('#8043 從 LINE 回來時斷線或 LINE 太忙：給「重試」；隔多久、試幾次才接上，都不會自己又跳去 LINE，要按「重新登入」才去', async () => {
+  for (const [why, reason] of [[NET_DOWN, 'offline'], [sdkError('UNKNOWN'), 'busy']]) {
+    const w = world()
+    assert.equal((await w.page().boot()).reason, 'redirecting')
+    w.broken = why
+    w.at += 5_000
+    let page = w.page()
+    for (let i = 0; i < 3; i++) {
+      assert.deepEqual([(await page.boot()).reason, page.stopped(), w.line], [reason, false, 1], `第 ${i + 1} 次`)
+      w.at += 10 * MINUTE
+      page.holdTrip()
+      w.at += 5_000
+      page = w.page()
+    }
+    w.broken = null
+    assert.deepEqual([(await page.boot()).reason, page.stopped(), w.line], [LIFF_AGAIN_REASON, true, 1])
+    assert.deepEqual([(await w.settle(page, page.again())).got, w.line, w.path], [{ ok: true }, 2, INVITE])
+  }
+})
+
+test('#8043 還沒去過 LINE 就斷線：重試接上後照常去登入一次', async () => {
   const w = world()
-  await w.settle()
+  w.broken = NET_DOWN
+  const first = w.page()
+  assert.equal((await first.boot()).reason, 'offline')
+  first.holdTrip()
+  w.broken = null
+  assert.deepEqual([(await w.settle()).got, w.line], [{ ok: true }, 1])
+})
+
+test('#8043 登入成功就不算剛去過，在 LINE 停很久才回來也一樣：馬上又到期會自己再去一次；馬上重新整理連不上 LINE，是檢查網路、可重試', async () => {
+  for (const stay of [5_000, 10 * MINUTE]) {
+    const w = world()
+    assert.equal((await w.page().boot()).reason, 'redirecting')
+    w.at += stay
+    const { login, got } = await w.settle()
+    assert.deepEqual([got, w.line], [{ ok: true }, 1])
+    login.holdTrip()
+    w.sdk.logout()
+    assert.deepEqual([(await w.settle()).got, w.line], [{ ok: true }, 2])
+    w.broken = NET_DOWN
+    assert.equal((await w.page().boot()).reason, 'offline')
+    w.broken = sdkError('INVALID_CONFIG')
+    assert.equal((await w.page().boot()).reason, 'unusable')
+  }
+})
+
+test('#8043 這台的時間往回調過：不算剛去過，照樣自己去一次', async () => {
+  const w = world()
+  assert.equal((await w.page().boot()).reason, 'redirecting')
   w.sdk.logout()
-  assert.deepEqual([(await w.settle()).got, w.line], [{ ok: true }, 2])
-  w.broken = 'Failed to fetch'
-  assert.equal((await w.page().boot()).reason, 'unusable')
+  w.at -= HOUR
+  assert.deepEqual([(await w.page().boot()).reason, w.line], ['redirecting', 2])
 })
 
 test('#8043 還沒離開這一頁又有動作要換登入：照樣是要去 LINE，不會先換成停下來的畫面', async () => {
@@ -188,4 +246,38 @@ test('#8043 用到一半停下來：群組畫面換成同一句話和「重新�
   const app = createLiffApp({ hostCall: host.invoke, nav: () => {}, login, log: () => {} })
   await app.open({ kind: 'list' })
   assert.deepEqual([app.state.page, app.state.text, app.needLogin(), w.line], ['unusable', LIFF_TEXT[LIFF_AGAIN_REASON], true, 1])
+})
+
+const openPage = async login => {
+  let made = null
+  const where = { pathname: INVITE, reload: () => { where.reloads() }, reloads: () => {} }
+  const Vue = { reactive: x => globalThis.Vue?.reactive?.(x) ?? x, createApp: (_c, props) => { made = props; return { component() {}, mount() {} } } }
+  const page = { location: where, history: { state: null, pushState() {}, replaceState() {} }, addEventListener() {} }
+  await mountLiff({ Vue, login, hostCall: async () => ({}), page, log: () => {} }).done
+  return { props: made, where }
+}
+
+test('#8043 從 LINE 回來時斷線：畫面只有「重試」；按了重新載入，接上後畫面只有「重新登入」，按了才去 LINE', async () => {
+  const w = world()
+  assert.equal((await w.page().boot()).reason, 'redirecting')
+  w.broken = NET_DOWN
+  w.at += 5_000
+  const lost = await openPage(w.page())
+  const buttons = m => [...m.container.querySelectorAll('button')].map(b => b.textContent.trim())
+  let next = null
+  lost.where.reloads = () => { next = w.page() }
+  const m = mountComponent(LiffApp, lost.props)
+  try {
+    assert.deepEqual(buttons(m), ['重試'])
+    w.at += 10 * MINUTE
+    w.broken = null
+    m.find('button').click()
+  } finally { m.unmount() }
+  const n = mountComponent(LiffApp, (await openPage(next)).props)
+  try {
+    assert.ok(n.container.textContent.includes(LIFF_TEXT[LIFF_AGAIN_REASON]))
+    assert.deepEqual([buttons(n), w.line], [[AGAIN], 1])
+    n.find('button').click()
+    assert.equal(w.line, 2)
+  } finally { n.unmount() }
 })

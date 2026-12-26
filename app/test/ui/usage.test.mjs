@@ -2,6 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 import { fmtCost, createUsageUi, usageView } from '../../ui/lib/account/usage.mjs'
 import { formatTokenCount } from '../../ui/lib/usage/usage-format.mjs'
 
@@ -31,7 +32,15 @@ test('畫面資料：沒資料夾、沒記錄、沒價目的模型各有說明�
   assert.equal(v.periods[0].cost, '$0.50')
   assert.equal(v.periods[0].models[0].cost, '未列價目')
   assert.match(v.unpriced, /claude-x-9/)
+  assert.equal(v.borrowed, '')
   assert.match(v.priceLine, /2026-10-22/)
+})
+
+test('比價目表新的模型：說明是用同系列前一版的價格估，金額照樣列', () => {
+  const v = usageView({ rootsFound: true, unpricedModels: [], borrowedModels: ['claude-opus-5-9'], periods: [{ key: 'today', messages: 1, costUsd: 20, models: [{ model: 'claude-opus-5-9', priced: true, costUsd: 20, messages: 1 }] }] })
+  assert.match(v.borrowed, /同系列前一版的價格估：claude-opus-5-9/)
+  assert.equal(v.unpriced, '')
+  assert.equal(v.periods[0].models[0].cost, '$20.00')
 })
 
 test('createUsageUi：把本機時差傳給 Rust、載入中不重複呼叫、失敗顯示中文訊息', async () => {
@@ -66,7 +75,7 @@ test('守門：Rust 指令有註冊、前端呼叫的指令名與參數名對得
 })
 
 test('守門：用量掃描不啟動外部程式、不連網、不碰登入檔與 ASN 資料', () => {
-  const rs = src('src-tauri/src/quota/usage.rs').split('#[cfg(test)]')[0]
+  const rs = rustProd(src('src-tauri/src/quota/usage.rs'))
   for (const bad of ['Command::new', 'reqwest', 'std::process', 'NoWindow', '.credentials', '.claude.json', 'claude-accounts', 'npx', 'ccusage']) {
     assert.ok(!rs.includes(bad), `usage.rs 不該出現「${bad}」`)
   }

@@ -1,3 +1,4 @@
+import { OFFLINE_TEXT } from '../notice/plain-errors.mjs'
 import { WEB_DEVICE_HEADER } from '../web/web-backend.mjs'
 import { sessionStore } from '../settings/local-prefs.mjs'
 
@@ -12,14 +13,19 @@ export const LIFF_TRIP_MS = 120_000
 export const LIFF_TEXT = Object.freeze({
   unusable: '無法使用，請聯絡邀請你的人',
   noToken: '讀不到 LINE 的登入資料，請關掉再從 LINE 打開一次',
-  busy: 'ASN 現在太忙，請稍後再從 LINE 打開一次',
-  offline: '連不上 ASN，請檢查網路後再從 LINE 打開一次',
+  busy: 'ASN 現在太忙，請稍後再試一次',
+  offline: OFFLINE_TEXT,
   redirecting: 'LINE 要重新登入一次，畫面會自己重新打開',
   consent: '要先同意 ASN 的隱私權政策才能建立帳號，請關掉再從 LINE 打開一次',
   again: '已經去過 LINE 登入，回來還是沒登入成功。請按「重新登入」再試一次，還是不行就檢查這台的日期和時間',
 })
 
-const reasonOf = status => (status === 429 || status === 503 ? 'busy' : status === 0 ? 'offline' : 'unusable')
+export const LIFF_RETRY_REASONS = Object.freeze(['busy', 'offline'])
+export const canRetry = reason => LIFF_RETRY_REASONS.includes(reason)
+
+const reasonOf = status => (status === 408 || status === 429 || status >= 500 ? 'busy' : status === 0 ? 'offline' : 'unusable')
+const SDK_UNKNOWN = 'UNKNOWN'
+const initReason = e => (e?.name === 'TypeError' ? 'offline' : e?.code === SDK_UNKNOWN ? 'busy' : reasonOf(Number(e?.code)))
 
 export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) => globalThis.fetch(...a), now = () => Date.now(), reload = () => globalThis.location.reload(), here = () => globalThis.location.origin + globalThis.location.pathname, trips = sessionStore(), log = console.warn }) {
   let ready = null
@@ -42,6 +48,7 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
     try { trips?.setItem(LIFF_TRIP_KEY, String(at)) } catch (e) { tripFail('存不進去', e) }
   }
   let lastTrip = readTrip()
+  const awaiting = () => lastTrip > 0
   const cameBack = () => now() >= lastTrip && now() - lastTrip < LIFF_TRIP_MS
   const again = () => {
     noteTrip(now())
@@ -50,10 +57,11 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
     return { ok: false, reason: 'redirecting' }
   }
   const arrived = () => {
-    if (!cameBack()) return
+    if (!awaiting()) return
     lastTrip = NaN
     noteTrip('')
   }
+  const holdTrip = () => { if (awaiting()) noteTrip(now()) }
   const goLine = () => (cameBack() ? fail(LIFF_AGAIN_REASON, '剛去過 LINE，回來還是沒有登入') : again())
   const tokenFresh = () => {
     if (!sdk.isInClient?.() && !sdk.isLoggedIn()) return false
@@ -90,6 +98,7 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
       return { ok: false, reason: LIFF_CONSENT_REASON }
     }
     if (!res.ok) return fail(reasonOf(res.status), `${res.status} ${typeof body?.error === 'string' ? body.error : ''}`.trim())
+    if (body === null) return fail('offline', '回應沒有讀完')
     if (typeof body?.access_token !== 'string' || !body.access_token) return fail('unusable', '回應沒有憑證')
     session.setToken(body.access_token)
     failure = ''
@@ -97,7 +106,10 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
     return { ok: true }
   }
   async function bootOnce() {
-    try { await sdk.init({ liffId }) } catch (e) { return fail(cameBack() ? LIFF_AGAIN_REASON : 'unusable', `初始化失敗 ${String(e?.message ?? e)}`) }
+    try { await sdk.init({ liffId }) } catch (e) {
+      const why = initReason(e)
+      return fail(why === 'unusable' && awaiting() ? LIFF_AGAIN_REASON : why, `初始化失敗 ${String(e?.message ?? e)}`)
+    }
     if (!sdk.isLoggedIn()) return goLine()
     if (!tokenFresh()) return sdk.isInClient?.() ? fail('noToken', 'LINE 給的 ID token 已過期') : relogin()
     return exchange()
@@ -115,7 +127,7 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
     const res = await post(LIFF_PREVIEW_ACTION, { code })
     if (res.offline) return previewFail('offline', `連不上 ${res.offline}`)
     const body = await jsonOf(res, '看邀請')
-    if (!res.ok || typeof body?.valid !== 'boolean') return previewFail(reasonOf(res.ok ? 500 : res.status), `${res.status} ${typeof body?.error === 'string' ? body.error : ''}`.trim())
+    if (!res.ok || typeof body?.valid !== 'boolean') return previewFail(!res.ok ? reasonOf(res.status) : body === null ? 'offline' : 'unusable', `${res.status} ${typeof body?.error === 'string' ? body.error : ''}`.trim())
     const name = v => (typeof v === 'string' && v ? v : '')
     return { ok: true, valid: body.valid, inviter: name(body.inviter_name), room: name(body.room_name) }
   }
@@ -127,6 +139,7 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
     },
     signup,
     again,
+    holdTrip,
     invitePreview,
     failure: () => failure,
     stopped: () => failure === LIFF_AGAIN_REASON,
