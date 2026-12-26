@@ -18,6 +18,7 @@ import { avatarFor } from '../../lib/avatar/avatar.mjs'
 import { normalizeSize, sideAutoFolded, switchMode, toggleCollapsed } from '../../lib/roster/merge.mjs'
 import { narrowShell } from '../../lib/roster/narrow-shell.mjs'
 import { friendId } from '../../lib/partner-id.mjs'
+import { opShare } from '../../lib/partner/op-share.mjs'
 import { createViewedOpener, viewedBarShown } from '../../lib/term/term-viewed.mjs'
 import { trailingThrottle } from '../../lib/chat/session.mjs'
 import { closeChatTab, openChatTab, orderTabs } from '../../lib/roster/ctabs.mjs'
@@ -27,7 +28,7 @@ import { pageAway } from '../../lib/notice/browser-notify.mjs'
 import { patchWithFallback } from '../../lib/settings/settings-save.mjs'
 import { emit, invoke, linkApi, trayApi, voiceApi } from '../../lib/core/tauri.mjs'
 import { caps, isWeb, shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
-import { mountWebLogin } from './web-login-mount.mjs'
+import { mountWebLogin, mountWebLoginIfSignedOut } from './web-login-mount.mjs'
 import { onEachGesture } from '../../shells/web-gesture.mjs'
 import { taskManagerApi } from './ops-transport.mjs'
 import { createTaskManager, initialState as initialTaskState } from '../../lib/tasks/task-manager.mjs'
@@ -90,7 +91,10 @@ export const mergedCalls = reactive({})
 export const setPaneCall = (id, on) => { if (on) mergedCalls[id] = true; else delete mergedCalls[id]; callTick.value++ }
 export const callBeats = createCallBeats({ isLocalCall: () => isCallActive() || (caps.shellVoice && Object.keys(mergedCalls).length > 0) })
 core.hub.on('asn:call', p => { callBeats.onBeat(p); callTick.value++ })
-if (isWeb) core.hub.on('asn:web-signed-out', () => { void mountWebLogin() })
+if (isWeb) {
+  core.hub.on('asn:web-signed-out', () => { void mountWebLogin() })
+  void mountWebLoginIfSignedOut()
+}
 startCallPoll({ anyCall: () => callBeats.anyCall(), pull: why => core.pull(why) })
 export const voiceCfg = reactive(normalizeCfg(keepsVoiceCfg(caps) ? await voiceApi.cfgGet().catch(() => null) : null))
 if (isWeb) onEachGesture(document, () => { wakeSounds(); if (voiceCfg.tts_auto) void primeAudio() })
@@ -151,6 +155,7 @@ export const groupFlow = createGroupFlow({
   openRoom: rid => afterSheetRecord(narrowSheetNav, 'group', () => void openChat(`room:${rid}`)),
   refreshRooms: () => refreshRooms('groupFlow'),
   getFriends: () => friends.value,
+  onFriends: f => watch(friends, f),
   getRoom: rid => hub.raw(rid),
   logOf: f => core.viewOf(f.id),
   web: isWeb,
@@ -340,6 +345,7 @@ export async function retryRoom(id) {
   sync()
 }
 
+opShare.onTell = () => sync()
 core.hub.on('asn:cmd', async c => {
   if (c.op === 'hello') { sync(); emit('asn:avatars', avatars.value); core.trimOlder(c.id); pushLog(c.id); core.markRead(c.id) }
   else if (c.op === 'read') { core.markRead(c.id); if (!isRoomChat(c.id)) void core.syncHistory(c.id) }
@@ -355,6 +361,7 @@ core.hub.on('asn:cmd', async c => {
   else if (c.op === 'room-retry') { if (isRoomChat(c.id)) await retryRoom(c.id) }
   else if (c.op === 'nudge') { if (!isRoomChat(c.id)) await core.nudge(c.id) }
   else if (c.op === 'bar-record') addBarRecord({ friendId: c.id, text: c.text, rid: c.rid, look: c.look })
+  else if (c.op === 'op-going') { opShare.hear(c.going); sync() }
   else if (c.op === 'forget') core.forgetFriend({ id: c.id })
   else if (c.op === 'attach') await sendAttachTo(c.id, c.photo, c.caption, r => { if (c.token) emit('asn:attach-done', { id: c.id, token: c.token, ...r }) })
   else if (c.op === 'viewed-stop') { if (typeof c.id === 'string' && c.id) await stopBeingViewed(c.id) }
