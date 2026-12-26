@@ -153,7 +153,7 @@ async function main() {
     if (!saved || saved.vendor !== claimedArg.vendor || saved.account !== claimedArg.account) console.error(`警告：已有未過期的申請${saved ? `（自報 ${saved.vendor} ${saved.account}）` : '（沒有自報身分）'}，這次給的 --vendor ${claimedArg.vendor} --account ${claimedArg.account} 不會套用，接著等的是原來那組設備碼；要換自報身分，請等設備碼過期後重新申請`)
   }
   if (!c) {
-    const name = cleanName(opt('--name') ?? env('CLOUD_NAMES').split(',')[0])
+    const name = cleanName(opt('--name') ?? (env('CLOUD_NAMES') && cfg.names[0]))
     if (!name) bye(2, '請用 --name <名字> 告訴我你在 ASN 上的名字（1 到 40 個字）')
     const claimed = claimedArg
     const r = await call(base, 'device_code_start', { kind: 'cloud', name, ...(claimed ? { account: { vendor: claimed.vendor, email: claimed.account } } : {}) })

@@ -161,7 +161,11 @@ export const groupFlow = createGroupFlow({
   getRoom: rid => hub.raw(rid),
   logOf: f => core.viewOf(f.id),
   web: isWeb,
+  hasRoom: rid => hub.raw(rid) !== null,
+  spot: () => `${narrowColumn()}|${ui.active}`,
+  watching: () => document.hasFocus(),
 })
+watch(() => hub.raw(groupFlow.state.made?.id), () => groupFlow.syncMade())
 watch(() => [hub.raw(groupFlow.state.roomId), friends.value], () => groupFlow.syncManage())
 const inviteHold = createInviteHold({
   reactive, isMain: () => true,
