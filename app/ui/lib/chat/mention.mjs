@@ -21,11 +21,12 @@ export function mentionTargets(members) {
 }
 
 const NOT_BEFORE = /[A-Za-z0-9._%+\-/@＠]/
+export const LINK_BEFORE = /(?:https?:\/\/|www\.)[^\s<>")\]\u3000-\u303f\uff00-\uffef]*$/
 export function mentionQuery(text, caret) {
   const t = String(text ?? '')
   const c = Number.isInteger(caret) ? Math.min(Math.max(caret, 0), t.length) : t.length
   const at = c > 0 ? Math.max(t.lastIndexOf('@', c - 1), t.lastIndexOf('＠', c - 1)) : -1
-  if (at < 0 || (at > 0 && NOT_BEFORE.test(t[at - 1]))) return null
+  if (at < 0 || (at > 0 && (NOT_BEFORE.test(t[at - 1]) || LINK_BEFORE.test(t.slice(Math.max(0, at - 300), at))))) return null
   const q = t.slice(at + 1, c)
   if (/\s/.test(q) || [...q].length > MENTION_MAX_QUERY) return null
   return { start: at, query: q }

@@ -55,6 +55,7 @@ export const BATCH_SITES: readonly BatchSite[] = [
   { file: "_shared/seconds_left.ts", expr: "!Array.isArray(rows)", times: 1, action: null, label: "替詢問清單補剩餘秒數", rule: "not_input", note: "資料庫回應" },
   { file: "_shared/perm_request.ts", expr: "!Array.isArray(options)", times: 1, action: "perm_req_create", label: "權限框選項", rule: "single_request", note: "同一個確認框的選項" },
   { file: "_shared/perm_request.ts", expr: "!Array.isArray(of)", times: 1, action: "perm_req_create", label: "權限框完整選項", rule: "single_request", note: "同上" },
+  { file: "_shared/rooms.ts", expr: "!Array.isArray(r.data?.rooms)", times: 1, action: null, label: "收發室問群組清單，只回收發室會讀的欄位", rule: "not_input", note: "資料庫回應；不是陣列就照原樣回" },
   { file: "_shared/term_request.ts", expr: "!Array.isArray(b.options)", times: 1, action: "term_req_create", label: "終端代答選項", rule: "single_request", note: "同一個代答請求的選項" },
   { file: "_shared/device_replace.ts", expr: "!Array.isArray(d.cards)", times: 1, action: null, label: "解析資料庫回的換機卡片", rule: "not_input", note: "資料庫回應" },
   { file: "_shared/rooms.ts", expr: "!Array.isArray(res.data?.wake_info)", times: 1, action: null, label: "解析資料庫回的喚醒資訊", rule: "not_input", note: "資料庫回應" },
