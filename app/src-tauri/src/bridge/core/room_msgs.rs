@@ -364,6 +364,7 @@ impl Core {
             Err(e) => {
                 self.remove(&id);
                 self.log.line(&format!("cannot hand room={room_id} #{seq}: {e} (cursor not advanced)"));
+                self.room_worker_down(to.as_ref(), &room_ref, &DisplayName::new(&target)).await;
                 false
             }
         }
