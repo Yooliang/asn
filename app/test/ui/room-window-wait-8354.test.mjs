@@ -6,6 +6,7 @@ import { waitFor } from '../helpers/wait-for.mjs'
 import { injectSource, tableFor } from '../smoke/smoke-inject.mjs'
 import { storeWithMe } from '../smoke/smoke-me.mjs'
 import { GONE_TEXT } from '../../ui/lib/chat/gone-text.mjs'
+import { UNSENT_TEXT } from '../../ui/lib/chat/unsent.mjs'
 import { ROOM_LOAD_FAIL_TEXT } from '../../ui/lib/mobile/mobile-rooms.mjs'
 import { createRoomHub } from '../../ui/lib/rooms/room-hub.mjs'
 
@@ -67,9 +68,11 @@ const talking = win => until(win, l => l.rows.length === SAID.length, '對話畫
 test('#8354：主視窗整頁重開，群組清單還沒讀到：開著的群組視窗對話照舊，剛開的寫正在讀取；讀到就都有對話', async () => {
   const [win, first] = await Promise.all([openWindow(), openList(HERE)])
   assert.deepEqual((await talking(win)).rows, SAID)
-  const list = await reopenList(first, 'wait', { unsent: [{ id: ID, text: '上次沒送出去的', opts: {}, why: '', t: 1 }] })
-  const kept = await until(win, l => l.unsent.length === 1, '沒送到的那句')
-  assert.deepEqual([kept.rows, kept.empty], [SAID, ''])
+  win.act('say', { text: '重開前說的' })
+  await until(win, l => l.unsent.length === 1 && !l.unsent[0].includes(UNSENT_TEXT.busy), '重開前那句沒送到')
+  const list = await reopenList(first, 'wait', { unsent: [{ id: ID, text: '重開前說的', opts: {}, why: '', t: 1 }] })
+  const kept = await until(win, l => l.unsent.some(t => t.includes(UNSENT_TEXT.cut)), '重開後還在的那句')
+  assert.deepEqual([kept.rows, kept.empty, kept.unsent.length], [SAID, '', 1])
   const fresh = await openWindow()
   assert.deepEqual(await fresh.look(), { empty: GONE_TEXT.loading, rows: [], unsent: [] })
 
