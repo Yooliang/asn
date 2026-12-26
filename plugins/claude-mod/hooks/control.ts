@@ -131,16 +131,6 @@ function modelFamily(name: string): string | undefined {
   return MODEL_FAMILIES.find(f => s.includes(f))
 }
 
-const LONG = '[1m]'
-
-function alreadyOn(want: string, now: string): boolean {
-  const w = want.toLowerCase()
-  const n = now.toLowerCase()
-  if (w === n) return true
-  const alias = MODEL_FAMILIES.find(f => w === f || w === f + LONG)
-  return !!alias && modelFamily(n) === alias && w.endsWith(LONG) === n.endsWith(LONG)
-}
-
 async function readModel(io: ControlIo): Promise<string> {
   try {
     const m = await io.model?.()
@@ -156,7 +146,7 @@ type ModelVerdict = { ok: boolean; confirmed: boolean }
 function modelVerdict(want: string, before: string, after: string, said: string): ModelVerdict {
   if (before && after && before !== after) return { ok: true, confirmed: true }
   if (before && after) {
-    if (/kept model as/i.test(said) && alreadyOn(want, after)) return { ok: true, confirmed: true }
+    if (/kept model as/i.test(said) && want.toLowerCase() === after.toLowerCase()) return { ok: true, confirmed: true }
     if (said && !/set model to/i.test(said)) return { ok: false, confirmed: true }
     const wantFamily = modelFamily(want)
     const nowFamily = modelFamily(after)

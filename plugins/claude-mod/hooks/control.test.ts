@@ -320,6 +320,7 @@ test('#7884 模型沒換、Claude 說了原因：同一家族、認不出家族�
     ['opus', "Model 'opus' is not available. Your organization restricts model selection."],
     ['claude-opus-5-5', 'Kept model as Opus 5.6'],
     ['opus[1m]', 'Kept model as Opus 5.6'],
+    ['opus', 'Kept model as Opus 5.6'],
     ['gpt-5', 'Kept model as Opus 5.6'],
   ]) {
     for (const c of await verdicts(want, why, 'claude-opus-5-6')) expect(c).toMatchObject({ ok: false, detail: `沒有切換模型：${why}` })
@@ -327,12 +328,15 @@ test('#7884 模型沒換、Claude 說了原因：同一家族、認不出家族�
 })
 
 test('#7884 選的本來就是現在這個模型：Claude 說維持或說換成同一個，都不說成沒有切換', async () => {
-  for (const [want, now] of [['opus', 'claude-opus-5-6'], ['claude-opus-5-6', 'claude-opus-5-6'], ['Opus[1m]', 'claude-opus-5-6[1m]']]) {
-    for (const reply of ['Kept model as \u001b[1mOpus 5.6\u001b[22m', 'Set model to \u001b[1mOpus 5.6\u001b[22m']) {
-      const [op, slashed] = await verdicts(want, reply, now)
-      expect(op).toMatchObject({ ok: true, detail: `已切換模型為 ${want}` })
-      expect(slashed).toMatchObject({ ok: true, detail: `已切換模型為 ${now}` })
-    }
+  for (const [want, now, reply] of [
+    ['opus', 'claude-opus-5-6', 'Set model to \u001b[1mOpus 5.6\u001b[22m'],
+    ['claude-opus-5-6', 'claude-opus-5-6', 'Set model to \u001b[1mOpus 5.6\u001b[22m'],
+    ['Claude-Opus-5-6[1M]', 'claude-opus-5-6[1m]', 'Kept model as \u001b[1mOpus 5.6\u001b[22m'],
+    ['claude-opus-5-6', 'claude-opus-5-6', 'Kept model as \u001b[1mOpus 5.6\u001b[22m'],
+  ]) {
+    const [op, slashed] = await verdicts(want, reply, now)
+    expect(op).toMatchObject({ ok: true, detail: `已切換模型為 ${want}` })
+    expect(slashed).toMatchObject({ ok: true, detail: `已切換模型為 ${now}` })
   }
 })
 
