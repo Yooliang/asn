@@ -1,5 +1,6 @@
-//! Core：視窗資料、認得的夥伴、重開後等它接回的信。
 use super::*;
+
+const RETURN_SETTLE_MS: u64 = 3_000;
 
 pub(super) type WindowProbe = Arc<dyn Fn(u32) -> (bool, Vec<String>) + Send + Sync>;
 
@@ -87,8 +88,10 @@ impl Core {
             if self.just_closed.contains(id) {
                 continue;
             }
-            self.missing.remove(id);
-            self.seen_run.insert(id.clone());
+            let returned = self.missing.remove(id).is_some();
+            if self.seen_run.insert(id.clone()) || returned {
+                self.retry_at = Some(now + RETURN_SETTLE_MS);
+            }
             if !self.identity.is_unreported(id) {
                 self.known.touch(id, n, e, now);
             }
@@ -139,7 +142,30 @@ impl Core {
         who.iter().find(|w| self.awaiting.contains_key(w)).or_else(|| who.first()).cloned()
     }
 
-    /// 先留著這封信（留在後台信箱，不 ack）。回 false＝這個夥伴已經留了太多封（或目錄查不到代號），這封照原本的做法退回
+    pub(super) fn meant_and_open(&self, m: &Mail) -> Option<PartnerId> {
+        let meant = m.meant.as_ref()?;
+        let taken = m.to_agent.as_deref().is_some_and(|t| self.partner_at(t).is_some());
+        (!taken && self.window(Some(meant)).is_some()).then(|| meant.clone())
+    }
+
+    pub(super) fn owner_waits(&self, m: &Mail, who: &[PartnerId]) -> bool {
+        let sealed = self.known.archived_ids();
+        let since = m.sent_ms.or_else(|| self.await_first.get(&m.id).copied()).unwrap_or(self.now);
+        super::super::mail::is_person_mail(m) && who.iter().any(|id| !sealed.contains(id)) && self.now.saturating_sub(since) < AWAIT_GRACE_MS
+    }
+
+    pub(super) fn owner_unreachable(&self, m: &Mail, who: &[PartnerId], shown: &str) -> Option<String> {
+        let sealed = self.known.archived_ids();
+        if !super::super::mail::is_person_mail(m) || who.iter().all(|id| sealed.contains(id)) {
+            return None;
+        }
+        Some(if self.owner_waits(m, who) {
+            format!("「{shown}」沒有開著，先留著的訊息已經滿了（{AWAIT_MAIL_MAX} 則），這一則沒有送到。叫醒它之後請再傳一次。")
+        } else {
+            format!("「{shown}」{} 小時都沒有開，先留著的這一則沒有送到。叫醒它之後請再傳一次。", AWAIT_GRACE_MS / 3_600_000)
+        })
+    }
+
     pub(super) fn hold_for_return(&mut self, who: &[PartnerId], id: &str) -> bool {
         let Some(key) = self.return_holder(who) else {
             return false;
@@ -159,8 +185,10 @@ impl Core {
                 "terminal service went down, not back yet"
             } else if who.iter().any(|w| self.mux_pending.contains(w)) {
                 "window just disappeared (service may be down or it exited), checking"
-            } else {
+            } else if self.not_seen_since_restart(who) {
                 "window not back yet after restart"
+            } else {
+                "partner is not open, owner's message"
             };
             self.log.line(&format!("id={id} to={shown}: {why}, kept in inbox (waiting up to {} h)", AWAIT_GRACE_MS / 3_600_000));
         }

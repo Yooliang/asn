@@ -21,7 +21,7 @@ export const NewGuideCard = {
         <asn-note v-if="r.note">{{ r.note }}</asn-note>
         <asn-note v-if="r.site">{{ r.site.before }}<a class="ng-link" href="#" role="link" @click.prevent="$emit('site', r.site)">{{ r.site.name }}</a>{{ r.site.after }}</asn-note>
         <asn-note class="ng-edge" v-if="r.site?.edge">{{ T.edgeKeep }}</asn-note>
-        <asn-status kind="warn" v-if="hint && hint.key === r.key && hint.text" role="alert" :text="hint.text"></asn-status>
+        <asn-status :kind="hint.kind || 'warn'" v-if="hint && hint.key === r.key && hint.text" role="alert" :text="hint.text"></asn-status>
       </li>
     </ul>
     <div class="ng-foot">
