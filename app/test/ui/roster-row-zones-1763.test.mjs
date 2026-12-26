@@ -62,7 +62,7 @@ test('_r5a_1763_分區_夥伴頁區塊沒有自刻列_夥伴列與終端列都�
   assert.equal(hasSelfMade(zone), false)
   assert.equal(rows(zone), 2)
   assert.match(zone, /<asn-roster-row kind="term"/)
-  assert.match(zone, /<asn-roster-row :name="emo\(c\.nick\)"/)
+  assert.match(zone, /<asn-roster-row :name="emo\([^"]*c\.nick : nickWithDevice\(c\)\)"/)
 })
 
 test('_r5a_1763_分區_窄版對話分支沒有名單也沒有對話列表', () => {
@@ -75,7 +75,7 @@ test('_r5a_1763_分區_窄版對話分支沒有名單也沒有對話列表', () 
 
 test('_r5a_1763_分區_對話列表的樣式只在電腦分支出現一次', () => {
   assert.equal(html.match(/chat-list/g)?.length, 1)
-  assert.equal(html.match(/<div class="list chat-list" v-else-if="tab === 'chats'">/g)?.length, 1)
+  assert.equal(html.match(/<div class="list chat-list" v-else-if="tab === 'chats'" v-keep-spot>/g)?.length, 1)
 })
 
 test('_r5a_1763_分區_自刻列判定_任何標籤的類別詞元都算_不同詞元不誤判', () => {

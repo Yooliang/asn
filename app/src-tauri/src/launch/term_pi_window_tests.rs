@@ -1,6 +1,8 @@
 use super::*;
 use crate::launch::win_term::WinOpenError;
 
+mod mux_down { include!("term_pi_mux_down_tests.rs"); }
+
 const NONCE: &str = "n0nce";
 
 fn pi_env() -> EnvVars {
@@ -95,4 +97,27 @@ fn _3113_pi_結束後的窗格跟其他夥伴一樣收掉() {
     assert_eq!(rig.svc.sweep_exited(&dir), 1);
     assert_eq!(kill_panes(&rig.runner), 1);
     assert!(rig.svc.inner.lock().unwrap().sessions.is_empty());
+}
+
+#[test]
+fn _7886_從手機關掉_asn_開的_pi_關的是它的窗格_不結束任何程序() {
+    let rig = fixed_rig();
+    let (id, _) = rig.svc.start_pi(Path::new(&rig.cwd), &pi_argv(), &pi_env()).unwrap();
+    assert!(rig.svc.list().iter().any(|t| t.id == id), "終端面板照舊列出這個 pi");
+    rig.svc.stop_partner(&id).expect("ASN 開的 pi 窗格在共用終端服務裡，要關得掉");
+    assert_eq!(kill_panes(&rig.runner), 1);
+    assert!(rig.runner.killed().is_empty(), "只關窗格，不結束終端服務");
+    assert!(!has_row(&rig.svc, &id), "對照表的列拿掉了");
+}
+
+#[test]
+fn _7886_終端服務換過之後_舊服務裡的_pi_列跟其他夥伴一樣收掉() {
+    let (rig, paths) = mux_rig();
+    rig.svc.start_pi(Path::new(&rig.cwd), &pi_argv(), &pi_env()).unwrap();
+    assert_eq!(stored_terms(&rig), 1);
+    std::fs::write(&paths.pid, "4001 1000").unwrap();
+    snap(&rig.svc).expect("新的終端服務活著");
+    assert_eq!(stored_terms(&rig), 0, "舊服務的 pi 列收掉了");
+    assert!(rig.svc.inner.lock().unwrap().sessions.is_empty());
+    assert_eq!(kill_panes(&rig.runner), 0, "只拿掉對照表的列，不關任何窗格");
 }

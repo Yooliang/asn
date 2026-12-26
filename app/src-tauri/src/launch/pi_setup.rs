@@ -417,14 +417,30 @@ pub fn auto_install_real() -> Option<Result<Value, String>> {
     }
 }
 
+const INSTALL_FAILED: &str = "pi 沒有把擴充裝起來。詳細原因已記在紀錄裡，請再試一次；還是不行請把紀錄交給維護的人。";
+const REMOVE_FAILED: &str = "pi 沒有把擴充拿掉。詳細原因已記在紀錄裡，請再試一次；還是不行請把紀錄交給維護的人。";
+
+fn in_words(text: &'static str, detail: &str) -> String {
+    elog!("pi 與 ASN 互通：{detail}");
+    text.to_string()
+}
+
+fn install_in_words(pi: &Path, ext_dir: &Path, auto_dir_has_index: bool, runner: &dyn Runner, files: &dyn Files) -> Result<(), String> {
+    install(pi, ext_dir, auto_dir_has_index, runner, files).map_err(|e| in_words(INSTALL_FAILED, &e))
+}
+
+fn remove_in_words(pi: &Path, ext_dir: Option<&Path>, runner: &dyn Runner, files: &dyn Files) -> Result<(), String> {
+    remove(pi, ext_dir, runner, files).map_err(|e| in_words(REMOVE_FAILED, &e))
+}
+
 pub fn install_real() -> Result<Value, String> {
     let (agent, marker) = real_env();
     let files = RealFiles { agent, marker };
     let pi = real_pi().ok_or(NO_PI_MSG)?;
     let (_, ext, auto) = real_state(&files);
     let ext = ext.ok_or("找不到 ASN 附的 pi 擴充（安裝可能不完整），請重新安裝 ASN")?;
-    install(&pi, &ext, auto, &RealRunner::default(), &files)?;
-    auto_write(&auto_pref_dir(), true, true);   // 使用者自己按了啟用：之後視為允許自動安裝
+    install_in_words(&pi, &ext, auto, &RealRunner::default(), &files)?;
+    auto_write(&auto_pref_dir(), true, true);
     Ok(with_auto(real_state(&files).0.to_json()))
 }
 
@@ -433,8 +449,8 @@ pub fn remove_real() -> Result<Value, String> {
     let files = RealFiles { agent, marker };
     let pi = real_pi().ok_or("這台電腦找不到 pi，沒辦法執行移除")?;
     let (_, ext, _) = real_state(&files);
-    remove(&pi, ext.as_deref(), &RealRunner::default(), &files)?;
-    auto_write(&auto_pref_dir(), false, true);   // 使用者關掉：不再自動裝回
+    remove_in_words(&pi, ext.as_deref(), &RealRunner::default(), &files)?;
+    auto_write(&auto_pref_dir(), false, true);
     Ok(with_auto(real_state(&files).0.to_json()))
 }
 

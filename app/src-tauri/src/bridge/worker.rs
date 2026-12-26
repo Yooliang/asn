@@ -96,29 +96,20 @@ pub struct Parser {
     pub nonce: String,
     inflight: Vec<(String, String)>,
     recent: std::collections::VecDeque<(String, String)>,
-    /// 已經算轉交成功的編號（重新登記就拿掉）：之後才說 FAIL 不算失敗
     sent_ids: std::collections::VecDeque<String>,
     send_calls: HashMap<ToolCallId, PendingCall>,
-    /// 所有 SendMessage 呼叫的 tool_use id（連沒有編號、不在 send_calls 的也記）：工具結果被閘門退回時要認得出來
     send_tids: std::collections::VecDeque<String>,
-    /// SendMessage 呼叫的 tool_use id → 訊息帶的信件編號（認得出編號的才記；最多 64 筆）：被閘門退回時要知道是哪一封
     tid_mail: std::collections::VecDeque<(String, String)>,
-    /// 最近一次被閘門退回的那封信的編號（核心處理 GateDenied 時取走）
     denied_id: Option<String>,
-    /// 這一輪送錯的呼叫（編號, 預定, 實際）：輪結束時才通報，同一輪裡有對的呼叫就先算 Sent
     misrouted_buf: Vec<(String, String, String)>,
-    /// 橋送出每一封第一行的指紋（編號 → sha256）：呼叫的訊息第一行要完全一樣才算數
     heads: HashMap<MailId, String>,
-    /// 走原文替換的編號 → 全文雜湊（hook 讀的 inflight 檔也寫這個）
     bodies: HashMap<MailId, String>,
-    /// 轉交原文（只在記憶體，編號不再等了就丟）：比對 worker 送出的內容用；總量有上限，放不下就記 no-original
     originals: HashMap<MailId, String>,
     originals_bytes: usize,
-    /// inflight 有變動（核心要重寫 hook 讀的 inflight 檔）
     dirty: bool,
-    /// 「工具結果看不懂」的警告已經記過（每次啟動只記第一次，不洗版）
     warned_unrecognized: bool,
     last_cost: f64,
+    tried: tried::Tried,
 }
 
 fn is_id_char(c: char) -> bool {
@@ -200,9 +191,8 @@ pub fn has_foreign_nonce(txt: &str, nonce: &str) -> bool {
 
 impl Parser {
     pub fn new(nonce: &str) -> Parser {
-        Parser { nonce: nonce.into(), inflight: vec![], recent: Default::default(), sent_ids: Default::default(), send_calls: HashMap::new(), send_tids: Default::default(), tid_mail: Default::default(), denied_id: None, misrouted_buf: vec![], heads: HashMap::new(), bodies: HashMap::new(), originals: HashMap::new(), originals_bytes: 0, dirty: false, warned_unrecognized: false, last_cost: 0.0 }
+        Parser { nonce: nonce.into(), inflight: vec![], recent: Default::default(), sent_ids: Default::default(), send_calls: HashMap::new(), send_tids: Default::default(), tid_mail: Default::default(), denied_id: None, misrouted_buf: vec![], heads: HashMap::new(), bodies: HashMap::new(), originals: HashMap::new(), originals_bytes: 0, dirty: false, warned_unrecognized: false, last_cost: 0.0, tried: Default::default() }
     }
-    /// 轉交一封信前登記（id → 目標視窗）
     pub fn register(&mut self, id: &str, to: &str) {
         if self.inflight.len() >= INFLIGHT_MAX {
             let (old, _) = self.inflight.remove(0);
@@ -211,9 +201,9 @@ impl Parser {
         self.inflight.retain(|(i, _)| i != id);
         self.sent_ids.retain(|i| i != id);
         self.inflight.push((id.into(), to.into()));
+        self.tried.handed(id);
         self.dirty = true;
     }
-    /// 同 register，另外記下橋送出那一封第一行的指紋（核對抬頭）
     pub fn register_head(&mut self, id: &str, to: &str, head: String) {
         self.register(id, to);
         self.heads.insert(id.into(), head);
@@ -313,6 +303,10 @@ impl Parser {
         }
     }
 
+    pub fn tried_to_send(&self, id: &str) -> bool {
+        self.tried.has(id)
+    }
+
     pub fn feed(&mut self, line: &str) -> Parsed {
         self.feed_at(line, crate::heartbeat::now_ms())
     }
@@ -322,6 +316,10 @@ impl Parser {
         let mut out = Parsed::default();
         let Ok(ev) = serde_json::from_str::<serde_json::Value>(line) else { return out };
         let ty = ev.get("type").and_then(|v| v.as_str()).unwrap_or("");
+        if ty == "system" && ev.get("subtype").and_then(|v| v.as_str()) == Some("init") {
+            self.tried.turn_started(self.inflight.iter().map(|(id, _)| id.clone()));
+        }
+        out.working = matches!(ty, "assistant" | "user") || (ty == "system" && ev.get("subtype").and_then(|v| v.as_str()) == Some("init"));
         if ty == "system" && ev.get("subtype").and_then(|v| v.as_str()) == Some("informational") {
             let content = ev.get("content").and_then(|v| v.as_str()).unwrap_or("");
             match cross_session_notice(content) {
@@ -371,7 +369,8 @@ impl Parser {
                         self.tid_mail.pop_front();
                     }
                     self.tid_mail.push_back((tid.to_string(), id.clone()));
-                    if !self.bodies.contains_key(&id) {   // 走原文替換的，worker 送的是佔位行，不比內文
+                    self.tried.call(&id);
+                    if !self.bodies.contains_key(&id) {
                         out.logs.push(super::forward_gate::body_compare_line(&id, self.originals.get(&id).map(String::as_str), msg));
                     }
                     let Some(expected) = self.expected_of(&id) else { continue };
@@ -385,9 +384,12 @@ impl Parser {
                     self.send_calls.insert(ToolCallId(tid.into()), PendingCall { id, expected, actual, correct });
                 } else if ty == "user" && ct == "tool_result" {
                     let tid = c.get("tool_use_id").and_then(|v| v.as_str()).unwrap_or("");
-                    // 被轉交閘門退回的 SendMessage（工具結果 is_error，內容是退回理由）：只回報原因分類
                     if let Some(pos) = self.send_tids.iter().position(|t| t == tid) {
                         self.send_tids.remove(pos);
+                        if tool_result_outcome(c) == ToolOutcome::Failed {
+                            let mail = self.tid_mail.iter().find(|(t, _)| t == tid).map(|(_, i)| i.as_str());
+                            self.tried.call_failed(mail, super::forward_gate::classify_deny(&tool_result_text(c)).is_some());
+                        }
                         if c.get("is_error").and_then(|v| v.as_bool()) == Some(true) {
                             if let Some(k) = super::forward_gate::classify_deny(&tool_result_text(c)) {
                                 self.denied_id = self.tid_mail.iter().find(|(t, _)| t == tid).map(|(_, i)| i.clone());
@@ -417,6 +419,7 @@ impl Parser {
             return out;
         }
         out.turn_done = true;
+        out.unsent = self.tried.turn_ended();
         let cost = ev.get("total_cost_usd").and_then(|v| v.as_f64()).unwrap_or(0.0);
         let delta = cost - self.last_cost;
         self.last_cost = cost;
@@ -426,6 +429,8 @@ impl Parser {
             out.events.push(WorkerEvent::Quota { resets_at: None, kind: String::new() });
         } else if ev.get("is_error").and_then(|v| v.as_bool()) == Some(true) && is_auth_text(&txt) {
             out.events.push(WorkerEvent::AuthFailed);
+        } else {
+            out.turn_error = ev.get("is_error").and_then(|v| v.as_bool()) == Some(true);
         }
         let dur = ev.get("duration_ms").and_then(|v| v.as_f64()).unwrap_or(0.0);
         let one_line: String = txt.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(160).collect();
@@ -450,6 +455,7 @@ impl Parser {
                 out.events.push(WorkerEvent::Fail(id, reason.into()));
             }
         }
+        out.unsent.retain(|id| !failed_here.contains(id));
         for (from, text) in parse_replies(&txt, &self.nonce) {
             out.events.push(WorkerEvent::Reply { from, text });
         }
@@ -610,6 +616,11 @@ pub enum WorkerLine {
     Started(u32),
     Line(String),
     Exited(Option<i32>),
+    CannotStart(CannotStart),
+}
+
+fn tell(to: &mpsc::UnboundedSender<WorkerLine>, line: WorkerLine) {
+    let _ = to.send(line);
 }
 
 async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSender<WorkerLine>, log: Arc<dyn Fn(String) + Send + Sync>) {
@@ -623,9 +634,13 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
         if let Err(e) = prep {
             log(format!("mailbox worker prepare failed: {e}"));
         } else {
+            let mut args = build_args(&spec, &settings);
+            if spec.respond.is_none() && start::here_refuses_skip() {
+                args = start::only_listed_tools(args);
+            }
             let mut cmd = tokio::process::Command::new(&spec.bin);
             cmd.no_window()
-                .args(build_args(&spec, &settings))
+                .args(args)
                 .current_dir(&cwd)
                 .stdin(std::process::Stdio::piped())
                 .stdout(std::process::Stdio::piped())
@@ -637,7 +652,10 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
             lead_own_group(&mut cmd);
             match cmd.spawn() {
                 Ok(c) => child = Some(c),
-                Err(e) => log(format!("mailbox worker spawn failed: {e}")),
+                Err(e) => {
+                    log(format!("mailbox worker spawn failed: {e}"));
+                    tell(&line_tx, WorkerLine::CannotStart(CannotStart::of_spawn(&e)));
+                }
             }
         }
         if let Some(mut c) = child {
@@ -654,17 +672,21 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
             let stdout = c.stdout.take();
             let stderr = c.stderr.take();
             let log2 = log.clone();
-            let err_task = tokio::spawn(async move {
+            let (born, refused) = (std::time::Instant::now(), start::Refused::default());
+            let refused2 = refused.clone();
+            let mut err_task = tokio::spawn(async move {
                 if let Some(e) = stderr {
                     let mut lines = BufReader::new(e).lines();
                     while let Ok(Some(l)) = lines.next_line().await {
+                        refused2.note(&l);
                         log2(format!("worker stderr: {}", l.chars().take(300).collect::<String>().trim()));
                     }
                 }
             });
             let mut lines = stdout.map(|o| BufReader::new(o).lines());
             let mut code = None;
-            let mut asked = false; // 是我們叫它停或重啟，不是它自己結束
+            let mut asked = false;
+            let mut got_line = false;
             loop {
                 tokio::select! {
                     msg = in_rx.recv() => match msg {
@@ -677,7 +699,7 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
                         None => break,
                     },
                     l = async { match lines.as_mut() { Some(x) => x.next_line().await, None => std::future::pending().await } } => match l {
-                        Ok(Some(l)) => { let _ = line_tx.send(WorkerLine::Line(l)); }
+                        Ok(Some(l)) => { got_line = true; let _ = line_tx.send(WorkerLine::Line(l)); }
                         _ => break,
                     },
                     _ = sh.kill_now.notified() => {
@@ -702,6 +724,9 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
             if let Ok(st) = tokio::time::timeout(std::time::Duration::from_secs(5), c.wait()).await {
                 code = st.ok().and_then(|s| s.code());
             }
+            if !asked && tokio::time::timeout(std::time::Duration::from_millis(500), &mut err_task).await.is_err() {
+                log("mailbox worker stderr still open after exit".into());
+            }
             err_task.abort();
             sh.pid.store(0, Ordering::SeqCst);
             let f = super::lock::mailbox_pid_file(&spec.work_dir);
@@ -709,7 +734,10 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
                 let _ = std::fs::remove_file(f);
             }
             log(format!("mailbox worker exited code={}", code.map(|c| c.to_string()).unwrap_or_else(|| "?".into())));
-            let _ = line_tx.send(WorkerLine::Exited(code));
+            if let Some(w) = refused.verdict(born.elapsed(), got_line, asked) {
+                tell(&line_tx, WorkerLine::CannotStart(w));
+            }
+            tell(&line_tx, WorkerLine::Exited(code));
         }
         if sh.stop.load(Ordering::SeqCst) {
             break;
@@ -731,7 +759,10 @@ mod to_exact_tests;
 mod group_tests;
 
 mod prompts;
+mod tried;
 mod events;
+mod start;
+pub use self::start::CannotStart;
 #[allow(unused_imports)]
 use self::events::{cross_session_notice, is_limit_text, quota_of_info};
 #[allow(unused_imports)]

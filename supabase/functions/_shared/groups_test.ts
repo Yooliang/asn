@@ -56,10 +56,11 @@ Deno.test("有簽章：每個動作都打對應的資料庫函式，帶的是簽
     const t = mk();
     const r = await handleGroupAction(t.deps, me, action, sample[action]);
     assertEquals(r.status, 200, action + JSON.stringify(r.body));
-    assertEquals(t.calls.length, 1);
-    assertEquals(t.calls[0].fn.startsWith("asn_relay_group_"), true, t.calls[0].fn);
-    assertEquals(t.calls[0].args.p_user, U);
-    assertEquals(t.calls[0].args.p_node, "H", "節點一律是金鑰所屬的，body 不能指定");
+    const g = t.calls.filter((c) => c.fn.startsWith("asn_relay_group_"));
+    assertEquals(g.length, 1, action);
+    assertEquals(t.calls.filter((c) => !c.fn.startsWith("asn_relay_group_")).every((c) => c.fn === "asn_relay_card_default_get" && c.args.p_node === "H"), true, action);
+    assertEquals(g[0].args.p_user, U);
+    assertEquals(g[0].args.p_node, "H", "節點一律是金鑰所屬的，body 不能指定");
   }
 });
 

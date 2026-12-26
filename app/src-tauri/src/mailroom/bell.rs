@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot};
 use tokio_tungstenite::tungstenite::Message;
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Ring {
     Joined,
     Bell(BellKind),
@@ -42,6 +42,7 @@ pub enum BellAction {
     WakeView,
     WakeFpShow,
     WakeAcctSwitch,
+    WakeAcctReport,
 }
 
 fn valid_kind(s: &str) -> bool {
@@ -64,16 +65,27 @@ pub fn bell_kind(payload: &Value) -> BellKind {
     }
 }
 
+fn command_action(kind: &str) -> Option<BellAction> {
+    Some(match kind {
+        "perm_req" => BellAction::WakePerm,
+        "term_req" => BellAction::WakeTerm,
+        "fp_show" => BellAction::WakeFpShow,
+        "secret_req" => BellAction::WakeSecret,
+        "acct_switch" => BellAction::WakeAcctSwitch,
+        "acct_ask" => BellAction::WakeAcctReport,
+        "view_req" => BellAction::WakeView,
+        _ => return None,
+    })
+}
+
 pub fn ring_actions(ring: &Ring) -> Vec<BellAction> {
     let all = |kind: Option<&str>| vec![BellAction::EmitBell(kind.map(str::to_string)), BellAction::WakeSecret, BellAction::WakePerm, BellAction::WakeTerm, BellAction::WakeView, BellAction::WakeAcctSwitch];
     match ring {
         Ring::Joined | Ring::Bell(BellKind::Legacy) => all(None),
-        Ring::Bell(BellKind::Scoped(k)) => match k.as_str() {
-            "perm_req" => vec![BellAction::WakePerm],
-            "term_req" => vec![BellAction::WakeTerm],
-            "fp_show" => vec![BellAction::WakeFpShow],
-            "mail" | "roster" | "room" => vec![BellAction::EmitBell(Some(k.clone()))],
-            other => all(Some(other)),
+        Ring::Bell(BellKind::Scoped(k)) => match (command_action(k), k.as_str()) {
+            (Some(wake), _) => vec![wake],
+            (None, "mail" | "roster" | "room") => vec![BellAction::EmitBell(Some(k.clone()))],
+            (None, other) => all(Some(other)),
         },
         Ring::Bell(BellKind::Report { .. }) => vec![],
         Ring::Down => vec![],
@@ -85,7 +97,7 @@ pub fn ring_actions(ring: &Ring) -> Vec<BellAction> {
 pub fn wakes_mail(ring: &Ring) -> bool {
     match ring {
         Ring::Bell(BellKind::Report { .. }) => false,
-        Ring::Bell(BellKind::Scoped(k)) => !matches!(k.as_str(), "perm_req" | "term_req" | "fp_show" | "roster" | "room"),
+        Ring::Bell(BellKind::Scoped(k)) => command_action(k).is_none() && !matches!(k.as_str(), "roster" | "room"),
         _ => true,
     }
 }
@@ -125,14 +137,16 @@ pub const NOT_CONNECTED: &str = "還沒連上";
 pub const ACK_WAIT: Duration = Duration::from_secs(10);
 const JOIN_REF: &str = "1";
 
-pub fn ws_url(base: &str, anon: &str) -> Option<String> {
+pub fn ws_origin(base: &str) -> Option<String> {
     let u = base.trim_end_matches('/');
     let (scheme, rest) = if let Some(r) = u.strip_prefix("https://") { ("wss", r) } else if let Some(r) = u.strip_prefix("http://") { ("ws", r) } else { return None };
-    let host = rest.split('/').next()?;
-    Some(format!("{scheme}://{host}/realtime/v1/websocket?apikey={}&vsn=1.0.0", crate::relay::encode_component(anon)))
+    Some(format!("{scheme}://{}", rest.split('/').next()?))
 }
 
-/// 門鈴用的加入訊息（不要回條）
+pub fn ws_url(base: &str, anon: &str) -> Option<String> {
+    ws_origin(base).map(|origin| format!("{origin}/realtime/v1/websocket?apikey={}&vsn=1.0.0", crate::relay::encode_component(anon)))
+}
+
 pub fn join_msg(topic: &str, r: u64) -> String {
     join_msg_with(topic, r, false)
 }
@@ -203,6 +217,20 @@ pub fn wake_view(ring: &Ring, wake: &tokio::sync::Notify) {
 
 pub fn wake_perm(ring: &Ring, wake: &tokio::sync::Notify) {
     wake_on(ring, wake, |a| matches!(a, BellAction::WakePerm));
+}
+
+pub fn wake_acct(ring: &Ring, wake: &tokio::sync::Notify) {
+    wake_only(ring, wake, BellAction::WakeAcctSwitch);
+}
+
+pub fn wake_acct_report(ring: &Ring, wake: &tokio::sync::Notify) {
+    wake_only(ring, wake, BellAction::WakeAcctReport);
+}
+
+fn wake_only(ring: &Ring, wake: &tokio::sync::Notify, only: BellAction) {
+    if ring_actions(ring) == [only] {
+        wake.notify_one();
+    }
 }
 
 fn wake_on(ring: &Ring, wake: &tokio::sync::Notify, want: fn(&BellAction) -> bool) {
@@ -586,7 +614,7 @@ pub(crate) mod tests {
     #[test]
     fn 守門_主程式的門鈴回呼走分流_不能退回一響就全叫醒() {
         let lib = crate::settings::src_scan::module_source("lib.rs").replace("\r\n", "\n");
-        let cb = lib.split("bell::run(url, topic, move |ring| {").nth(1).expect("有門鈴回呼").split(".await;").next().unwrap();
+        let cb = lib.split("link_run::hear(rings, url, topic, move |ring| {").nth(1).expect("有門鈴回呼").split(".await;").next().unwrap();
         assert!(cb.contains("bell::ring_actions(ring)"), "回呼要依門鈴種類分流");
         assert!(!cb.contains("relay-report-bell"), "回報門鈴沒有前端接，不再 emit 事件（#2161 第 12 項）");
         assert!(cb.contains("BellAction::WakePerm =>") && cb.contains("perm_wake_bell"), "權限框領取要被門鈴叫醒");
@@ -611,7 +639,6 @@ pub(crate) mod tests {
 
     #[test]
     fn 守門_每個門鈴聽眾都走分流_沒有無條件叫醒的() {
-        // 主程式（lib.rs）走 ring_actions；只管收信的三處走 wakes_mail。新增 bell::run 呼叫者要在這裡登記
         let src = |s: &str| s.replace("\r\n", "\n");
         let files = [
             ("bridge/mod.rs", src(crate::settings::src_scan::module_source("bridge/mod.rs"))),
@@ -619,7 +646,7 @@ pub(crate) mod tests {
             ("inbox_mode.rs", src(include_str!("../inbox_mode.rs"))),
         ];
         for (name, text) in &files {
-            let calls: Vec<&str> = text.split("bell::run(url, topic, ").skip(1).collect();
+            let calls: Vec<&str> = text.split("url, topic, move |ring| ").skip(1).collect();
             assert!(!calls.is_empty(), "{name} 應該有門鈴聽眾（掃不到代表路徑或寫法變了）");
             for c in calls {
                 let head = c.split(".await").next().unwrap();
@@ -627,7 +654,7 @@ pub(crate) mod tests {
             }
         }
         let lib = src(crate::settings::src_scan::module_source("lib.rs"));
-        assert_eq!(lib.matches("bell::run(url, topic, ").count(), 1, "lib.rs 只有主程式一個門鈴聽眾（多了要登記並走分流）");
+        assert_eq!(lib.matches("url, topic, move |ring| ").count(), 1, "lib.rs 只有主程式一個門鈴聽眾（多了要登記並走分流）");
     }
 
     #[test]

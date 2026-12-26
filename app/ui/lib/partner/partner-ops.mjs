@@ -7,6 +7,7 @@ import { sameAsCurrentName } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 import { formatTokenCount } from '../usage/usage-format.mjs'
 import { displayDeviceName } from '../device/device-known.mjs'
+import { isValidModelId } from '../launch/model-id.mjs'
 
 export const OPS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove']
 export const ONLINE_OPS = ['info', 'rename', 'model', 'close', 'handover']
@@ -14,6 +15,7 @@ export const ACP_OPS = ['info', 'rename', 'model', 'close', 'restart', 'handover
 export const ACP_STOPPED_OPS = ['info', 'restart']
 export const OP_LABEL = { info: '詳情', rename: '改名', model: '切換模型', close: '關閉視窗', handover: '換班接手', resume: '喚醒', restart: '重開' }
 export const NOTE_MAX = 1000
+export const OP_TEXT = Object.freeze({ unknownOp: '不認得這個操作', noteTooLong: `補充的話最多 ${NOTE_MAX} 字` })
 export const OP_PROGRESS_TEXT = Object.freeze({
   retry: '重試',
   dismiss: '關閉',
@@ -34,6 +36,7 @@ export const CLOSED_REASONS = Object.freeze({
   headlessNoConsent: '到那台執行 asn-bridge remote on',
   headlessNoCwd: '到那台進要用的資料夾執行一次 claude 並按信任，約一分鐘後會自動更新',
   inboxMode: '收件匣模式不提供遠端管理，請改用 asn-bridge run',
+  respondMode: '自動回信模式不提供遠端管理，請改用 asn-bridge run',
 })
 
 export const REASON = {
@@ -49,6 +52,7 @@ export const REASON = {
   otherEngine: '這位夥伴用的引擎尚未實機驗證，暫不開放從這裡管理視窗',
   alreadyOnline: '這個視窗在線上，不需要喚醒',
   restartOnlyAcp: '「重開」只用在 ASN 內建通道的工作者；一般視窗請用「換班接手」',
+  webRename: '網頁不能改視窗的名字，請在手機或電腦上改',
 }
 const ACP_WHY = {
   resume: '這個夥伴由 ASN 內建通道執行，不需要喚醒；要重新啟動請用「重開」',
@@ -61,28 +65,22 @@ const PI_WHY = {
   handover: '這是 pi 視窗，換班接手還沒開放',
   restart: REASON.restartOnlyAcp,
 }
-const PI_PART_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/
+const PI_PROVIDER_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/
+const isPiModel = s => isValidModelId(s) && !/[[\]]/.test(s)
 export function parsePiModel(input) {
-  const parts = String(input ?? '').trim().split('/')
-  if (parts.length === 1 && PI_PART_RE.test(parts[0])) return { provider: '', model: parts[0] }
-  if (parts.length === 2 && PI_PART_RE.test(parts[0]) && PI_PART_RE.test(parts[1])) return { provider: parts[0], model: parts[1] }
-  return null
+  const spec = String(input ?? '').trim(), cut = spec.indexOf('/')
+  if (cut < 0) return isPiModel(spec) ? { provider: '', model: spec } : null
+  const provider = spec.slice(0, cut), model = spec.slice(cut + 1)
+  return PI_PROVIDER_RE.test(provider) && isPiModel(model) ? { provider, model } : null
 }
 export function piModelWire(input) {
   const m = parsePiModel(input)
   if (!m) return ''
   const w = m.provider ? `${m.provider}[${m.model}]` : m.model
-  return w.length <= 60 ? w : ''
+  return w.length <= 100 ? w : ''
 }
-// 內建通道工作者的模型代號：英數開頭，只能用英數與 . _ -（電腦端還會比對這個工作者可選的模型）
 export const ACP_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/
 export const ACP_MODEL_HINT = '請輸入模型代號，例如 grok-4.6 或 gemini-3.8-flash-high（只能用英數與 . _ -，最多 60 字）'
-/**
- * pi「切換模型」的下拉選單（#443／#444）：這台 pi 列得出來的模型（pi-models.mjs 的 cleanPiModels），依提供者分組。
- * pi 可以跨廠商切換（擁有者 #1062），所以列出所有已登入的提供者，不只開夥伴時選的那家。
- * 只收送得出去的（piModelWire 收得下：英數與 . _ -、合起來 60 字內）；value 是「提供者/模型」，跟輸入框同一個格式。
- * current＝名單上這個 pi 現在的模型（「提供者/模型」），放在選單裡就預選它。回 { groups: [{ provider, options: [{ value, label }] }], selected }
- */
 export function piModelChoices(models, current = '') {
   const groups = []
   for (const m of Array.isArray(models) ? models : []) {
@@ -98,7 +96,7 @@ export function piModelChoices(models, current = '') {
 }
 export const PI_MODEL_PICK_ERR = '請從清單選一個模型'
 export const PI_MODEL_REMOTE_NOTE = '查不到這台的模型清單（要在這台的設定打開「允許我的其他設備替這台開新夥伴」才會有），請照 pi 裡的名稱輸入'
-export const PI_MODEL_HINT = '請輸入模型，例如 claude-sonnet-5 或 anthropic/claude-sonnet-5（只能用英數與 . _ -，合起來最多 60 字）'
+export const PI_MODEL_HINT = '請輸入模型，例如 claude-sonnet-5 或 anthropic/claude-sonnet-5（只能用英數與 . _ : / @ + -，合起來最多 99 字）'
 export const ACP_NEWCONV_LABEL = '開新對話'
 export const STALE_TEXT = 'ASN 版本可能太舊，或沒有在跑'
 export const POLL_FAIL_TEXT = '暫時查不到進度'
@@ -190,6 +188,7 @@ export function isManageable(friend, ctx = {}) {
 }
 
 export const MENU_KEYS = ['info', 'rename', 'model', 'close', 'handover', 'resume', 'restart']
+export const opNeverWorks = (key, friend) => MENU_KEYS.includes(key) && !isProcessEntry(friend) && isAiPartner(friend) && !isManageable(friend)
 export function menuItems(friend, ctx = {}) {
   if (!isAiPartner(friend, ctx)) return []
   const engine = partnerEngine(friend)
@@ -236,21 +235,22 @@ function unpairedReason(key, friend, ctx) {
   return ONLINE_OPS.includes(key) && !friend.partnerId ? notPairedYetText(ctx) : ''
 }
 
-// 在線夥伴的共同條件：要登入、後台支援、電腦在線；詳情是唯讀，不需要那台電腦開放遠端管理，其餘要開放（launcher 不為空）
 function gateReason(key, friend, ctx) {
+  if (key === 'rename' && ctx.webShell === true) return REASON.webRename
   if (loginBlock(ctx)) return loginBlock(ctx)
   if (ctx.supported === false) return REASON.unsupported
   const machine = ctx.machines?.[friend.node]
   if (machine && machine.online === false) return REASON.offline
-  if (isInboxMachine(machine)) return closedWhy(machine)
+  if (isNoManageMode(machine)) return closedWhy(machine)
   if (key !== 'info') {
-    if (!ctx.loaded) return loadBlock(ctx)   // 沒查到設定時也不能確定開放了沒
+    if (!ctx.loaded) return loadBlock(ctx)
     if (!machine?.launcher) return closedWhy(machine)
   }
   return ''
 }
 
-export const isInboxMachine = machine => typeof machine?.launch_closed_reason === 'string' && machine.launch_closed_reason.trim() === CLOSED_REASONS.inboxMode
+const NO_MANAGE_MODES = [CLOSED_REASONS.inboxMode, CLOSED_REASONS.respondMode]
+export const isNoManageMode = machine => typeof machine?.launch_closed_reason === 'string' && NO_MANAGE_MODES.includes(machine.launch_closed_reason.trim())
 
 export function closedWhy(machine) {
   const r = typeof machine?.launch_closed_reason === 'string' ? modernPageNames(machine.launch_closed_reason.trim()) : ''
@@ -270,11 +270,9 @@ function resumeReason(friend, ctx) {
   return ''
 }
 
-// ---------- 請求 ----------
 
-// 送出前的檢查（不通過回中文原因，通過回空字串）。input：{ newName, model, note }
 export function opFormError(friend, op, input = {}, item = null) {
-  if (!OPS.includes(op)) return '不認得這個操作'
+  if (!OPS.includes(op)) return OP_TEXT.unknownOp
   if (item && !item.ok) return item.reason || REASON.unknown
   if (op === 'rename') {
     const n = String(input.newName ?? '').trim()
@@ -286,7 +284,7 @@ export function opFormError(friend, op, input = {}, item = null) {
   else if (op === 'model' && !MODEL_RE.test(String(input.model ?? '').trim())) return '請選一個模型（只能用英數與 . _ [ ] -）'
   if (op === 'handover' && isGrokAdoptable(friend) && input.ack !== true) return '請先勾選確認：接手後要先關掉終端機那個 grok'
   if (op === 'handover' && isPiAdoptable(friend) && input.ack !== true) return '請先勾選確認：會先關掉原本的 pi'
-  if (op === 'handover' && String(input.note ?? '').trim().length > NOTE_MAX) return `補充的話最多 ${NOTE_MAX} 字`
+  if (op === 'handover' && String(input.note ?? '').trim().length > NOTE_MAX) return OP_TEXT.noteTooLong
   return ''
 }
 
@@ -337,8 +335,8 @@ const CODE_TEXT = {
   not_found: '找不到這個視窗（可能剛關掉，或電腦不在線）',
   no_launcher: REASON.closed,
   bad_name: NAME_RULE_ERR,
-  bad_model: '模型名稱只能用英數與 . _ [ ] -，1～60 字',
-  bad_note: `補充的話最多 ${NOTE_MAX} 字`,
+  bad_model: '模型名稱只能用英數與 . _ : / @ + [ ] -，開頭要是英數，1～100 字',
+  bad_note: OP_TEXT.noteTooLong,
   name_taken: '電腦上已經有同名的視窗，換個名字',
   busy: '這個視窗還有一個操作在進行中，等它完成再試；如果是換班卡住了，可以改按「關閉視窗」',
   rate_limited: '這台電腦這個小時管理太多次了，稍後再試',
@@ -418,7 +416,8 @@ export function isNoRecord(detail) {
   const d = String(detail ?? '').replace(/\s+/g, ' ').trim()
   return d === NO_RECORD_TEXT || d === NO_RECORD_CODE
 }
-// 電腦端回報的原因：只留中文說明；'expired'（後台逾時）與看不懂的英文都換成固定句
+const REASON_PASSES = /稍後再試|請重新操作|暫時讀不到/
+const REASON_ENOUGH = /請|可選：|換個|不能|只能|無法|不支援|不合|沒有開|找不到這個|不存在了|已經在線上|的一樣/
 function reasonText(detail) {
   const d = String(detail ?? '').replace(/\s+/g, ' ').trim()
   if (!d) return '沒有說明原因'
@@ -466,18 +465,18 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
         return v
       }
       if (op === 'close' && row.result?.kind === 'acp') { v.text = '已關閉，名單上顯示「已停止」，按「重開」可恢復'; v.log = ['關閉內建通道工作者：只結束這次執行的程序，設定檔沒改；按「重開」或重啟 ASN 後會恢復'] }
+      if (op === 'resume' && row.result?.fresh === true) v.text = '已喚醒。之前沒有對話紀錄，從頭開始。'
       if (op === 'model' && row.result?.saved === false) v.text = '已切換模型，但重開 ASN 後會回到原本的模型。'
       if (op === 'handover') { const l = handoverLog(row.result); if (l.length) v.log = l }
       return v
     }
     case 'failed':
-      if (isUnknownPartner(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${UNKNOWN_PARTNER_PLAIN}`, noRetry: true }   // 任何動作：認不得／已不在，再按也沒用
-      if (isNoPartnerTarget(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${reasonText(row.detail)}`, noRetry: true }   // 句尾自己說了怎麼做（含 #2727 剛開不久那句），不再接重試句
-      // 喚醒找不到對話紀錄：一樣只寫原因（#1907：狀態列不放按鈕，要開新夥伴請從名單的「新增」）
-      if (op === 'resume' && isNoRecord(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${NO_RECORD_TEXT}`, noRetry: true }   // 再按一次也沒用，狀態列不接「再按一次就會重試」
-      if (op === 'resume' && isSessionOwned(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${SESSION_OWNED_TEXT}`, noRetry: true }   // 對話屬於另一位：同樣再按也沒用
-      if (op === 'resume' && isDirectoryTooNew(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${DIRECTORY_TOO_NEW_TEXT}`, noRetry: true }   // 名單存檔是較新版本寫的：這次啟動不會好，要先更新
-      return { phase: 'failed', done: true, text: `沒有成功：${reasonText(row.detail)}` }
+      if (isUnknownPartner(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${UNKNOWN_PARTNER_PLAIN}`, noRetry: true }
+      if (isNoPartnerTarget(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${reasonText(row.detail)}`, noRetry: true }
+      if (op === 'resume' && isNoRecord(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${NO_RECORD_TEXT}`, noRetry: true }
+      if (op === 'resume' && isSessionOwned(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${SESSION_OWNED_TEXT}`, noRetry: true }
+      if (op === 'resume' && isDirectoryTooNew(row.detail)) return { phase: 'failed', done: true, text: `沒有成功：${DIRECTORY_TOO_NEW_TEXT}`, noRetry: true }
+      return { phase: 'failed', done: true, text: `沒有成功：${reasonText(row.detail)}`, ...(REASON_ENOUGH.test(row.detail ?? '') && !REASON_PASSES.test(row.detail) ? { noRetry: true } : {}) }
     case 'unconfirmed': {
       const v = { phase: 'unconfirmed', done: true, text: '已經送出，但還沒確認結果；稍後看看名單。' }
       if (op === 'handover') { const l = handoverLog(row.result); if (l.length) v.log = l }
@@ -593,4 +592,10 @@ export function infoRows(result, friend = null) {
     add('對話接續', !r.has_session ? '還沒有對話紀錄' : r.load_session === true ? '重開後接續上次的對話' : r.load_session === false ? '重開後會開新的對話' : '')
   }
   return rows
+}
+
+const OTHER_STEP_CODES = ['unauthorized', 'forbidden', 'no_launcher', 'bad_name', 'bad_model', 'bad_note', 'bad_request', 'name_taken', 'busy', 'rate_limited', 'protected', 'already_online', 'not_claude']
+export function isRetryUseless(e) {
+  const m = msgOf(e)
+  return isUnknownPartner(m) || isNoPartnerTarget(m) || isSignedOut(e) || m.includes(NO_RECORD_CODE) || OTHER_STEP_CODES.includes(/HTTP \d+\s*(\w*)/.exec(m)?.[1])
 }

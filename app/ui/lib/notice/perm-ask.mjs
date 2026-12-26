@@ -1,4 +1,4 @@
-import { clean, errorText as baseError } from '../term/term-ask.mjs'
+import { askUntil, clean, errorText as baseError } from '../term/term-ask.mjs'
 import { isPartnerId } from '../partner-id.mjs'
 import { isLoginRow, loginOf } from './login-code-ask.mjs'
 
@@ -20,7 +20,7 @@ export function normalizeList(raw, nameOf = () => '', nowMs = Date.now()) {
   const out = []
   for (const r of list) {
     if (!r || typeof r.id !== 'string' || !UUID_RE.test(r.id) || typeof r.body_hash !== 'string' || !HASH_RE.test(r.body_hash)) continue
-    const until = Date.parse(r.expires_at)
+    const until = askUntil(r, nowMs)
     if (!Number.isFinite(until) || until <= nowMs) continue
     const options = Array.isArray(r.options)
       ? r.options.filter(o => o && Number.isInteger(o.n) && o.n >= 1 && o.n <= 9 && typeof o.label === 'string').map(o => ({ n: o.n, label: clean(o.label, 200) }))

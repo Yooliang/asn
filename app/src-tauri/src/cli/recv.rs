@@ -1,13 +1,4 @@
-//! `asn recv`：本機 Claude 視窗自己收仲介寄給它的信，不經收發室、不經任何模型。
-//!   asn recv --once     拉一次，每封印一行 JSON 到 stdout、印完 ack，然後結束
-//!   asn recv --watch    長駐：Realtime 門鈴＋輪詢；每封一行 JSON 到 stdout（給 Claude Code 的 Monitor 用）
-//! 只收「to_agent＝本視窗名」的信（視窗名由父行程鏈／環境變數備援認出，和 asn send 同一套，不能自填）；
-//! 寄給整台機器（沒指定視窗）的總機信不在這裡，仍由收發室橋處理。
-//! --watch 會寫心跳 ~/.asn/machine-<節點>/self-recv/<視窗名>.json（每 30 秒）；橋看到心跳就不再轉交這個視窗的信（心跳過期就照舊轉）。
-//! 每行 JSON：{id, trust, from_node, from_agent, to_agent, reply_to, created_at, expects_reply, body[, attachments]}。診斷訊息只走 stderr。
-//!   asn recv --peek     只看不收：印 {"count":N,"messages":[{id,from,at,preview}]} 一行；不 ack、不改任何狀態（後端 inbox_peek 動作，只 select）；加 --count-only 只印 {"count":N}
-//! 結束碼：1 用法、2 認不出視窗、3 這個視窗已有另一個 recv --watch 在跑、4 後端錯誤。
-use super::caller::{find_caller, identity, relay};
+use super::caller::{explain, find_caller, identity, relay};
 use super::env::Env;
 use super::{Fail, Io, R};
 use crate::bridge::attach::{normalize, notes_for, Attachment};
@@ -172,7 +163,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
             if e.contains("HTTP 404") {
                 Fail::new(4, "查詢未讀失敗：後端還沒支援「只看不收」（inbox_peek 回 404），請等後端部署新版後再試；這次沒有動到任何信。")
             } else {
-                Fail::new(4, format!("查詢未讀失敗：{e}"))
+                Fail::new(4, format!("查詢未讀失敗：{}", explain(e)))
             }
         })?;
         io.outln(&peek_line(&v, a.count_only));
@@ -208,7 +199,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
     }
 
     if a.once {
-        pull_once!().await.map_err(|e| Fail::new(4, format!("收信失敗：{e}")))?;
+        pull_once!().await.map_err(|e| Fail::new(4, format!("收信失敗：{}", explain(e))))?;
         return Ok(0);
     }
 

@@ -1,0 +1,32 @@
+{
+  "_說明": "切換 pi 模型時使用者看到的「提供者/模型」，只用第一個斜線拆開，後面全算模型。畫面（ui/lib/partner/partner-ops.mjs 的 parsePiModel、piModelWire）、電腦端（bridge/engines/pi_control.rs 的 parse_model_spec、bridge/partner_ops.rs 的 pi_model_spec）、pi 擴充（plugins/pi/control.mjs 的 MODEL_RE、PROVIDER_RE）、後台（統一型號規則）讀同一份。wire 是送給後台的寫法，電腦端要還原成 spec。",
+  "accept": [
+    { "spec": "claude-sonnet-5", "provider": "", "model": "claude-sonnet-5", "wire": "claude-sonnet-5" },
+    { "spec": "anthropic/claude-sonnet-5", "provider": "anthropic", "model": "claude-sonnet-5", "wire": "anthropic[claude-sonnet-5]" },
+    { "spec": "openrouter/anthropic/claude-sonnet-5", "provider": "openrouter", "model": "anthropic/claude-sonnet-5", "wire": "openrouter[anthropic/claude-sonnet-5]" },
+    { "spec": "openrouter/meta-llama/llama-3.3-70b-instruct:free", "provider": "openrouter", "model": "meta-llama/llama-3.3-70b-instruct:free", "wire": "openrouter[meta-llama/llama-3.3-70b-instruct:free]" },
+    { "spec": "openrouter/cognitivecomputations/dolphin-mistral-24b-venice-edition:free", "provider": "openrouter", "model": "cognitivecomputations/dolphin-mistral-24b-venice-edition:free", "wire": "openrouter[cognitivecomputations/dolphin-mistral-24b-venice-edition:free]" },
+    { "spec": "p/a/b/c+d", "provider": "p", "model": "a/b/c+d", "wire": "p[a/b/c+d]" },
+    { "spec": "ollama/qwen3:32b", "provider": "ollama", "model": "qwen3:32b", "wire": "ollama[qwen3:32b]" },
+    { "spec": "qwen3:32b", "provider": "", "model": "qwen3:32b", "wire": "qwen3:32b" },
+    { "spec": "google-vertex/claude-opus-5@20261001", "provider": "google-vertex", "model": "claude-opus-5@20261001", "wire": "google-vertex[claude-opus-5@20261001]" },
+    { "spec": "openrouter/mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm", "provider": "openrouter", "model": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm", "wire": "openrouter[mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm]" }
+  ],
+  "reject": [
+    "",
+    "a b",
+    "a/",
+    "/m",
+    "a/b/",
+    "a//b",
+    "openrouter/anthropic/..",
+    "openrouter/../x",
+    "../x/y",
+    "openrouter/opus[1m]",
+    "openrouter/meta/m[1m]",
+    "a:b/c",
+    "a;rm",
+    "openrouter/-x",
+    "中文"
+  ]
+}

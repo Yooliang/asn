@@ -44,6 +44,8 @@ pub fn strip_code(e: &str) -> &str {
     }
 }
 
+pub const NOT_BACKEND: &str = "收到的不是 ASN 的回應";
+
 #[cfg(test)]
 mod error_code_tests {
     use super::{signed_out, strip_code};
