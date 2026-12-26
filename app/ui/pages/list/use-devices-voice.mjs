@@ -19,6 +19,8 @@ import {
   closeAllChatTabs, closeIdleChatTabs, idleTabIds, withCallState,
   closeChatTab, closeOtherChatTabs, closeRightChatTabs, isPinned, toggleChatPin
 } from '../../lib/roster/ctabs.mjs'
+import { createPageMenuKeys } from '../../lib/roster/page-menu-keys.mjs'
+import { createTabKeys } from '../../lib/roster/tab-keys.mjs'
 import { termIdOf } from '../../lib/term/term-chat.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { playUpdateSummary } from '../../lib/update/play-update.mjs'
@@ -30,6 +32,7 @@ import { acctRowRun } from '../../lib/mobile/mobile-acct.mjs'
 import { caps, isPhone, isWeb, shellPorts as shellApi, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { cliInstalled } from '../../lib/partner/partner.mjs'
 import { submenuNext } from '../../lib/roster/menu-place.mjs'
+import { createTabStrip } from '../../lib/roster/tab-strip.mjs'
 import { NOTICE_TAB, isNoticeFriend } from '../../lib/notice/notice.mjs'
 import { activeFriends } from '../../lib/partner/archive.mjs'
 import { loggedOutFromCli, loggedOutFromStates, vendorStatesOf } from '../../lib/launch/auto-run.mjs'
@@ -68,11 +71,11 @@ import {
   closeLaunchPicker, dlgLoginOut, dlgModels, dlgVendors, launchDeviceRowsList, launchPicker, launchPickerKey,
   openPartnerDlg, partnerDlg, partnerModels, pickPartnerModel
 } from './partner-dialog.mjs'
-import { buddyMenu, buddyModel, closeBuddyMenu, closeRoomMenu, roomMenu } from './buddy-menu.mjs'
+import { buddyMenu, buddyModel, buddyModelBtn, closeBuddyMenu, closeRoomMenu, roomMenu } from './buddy-menu.mjs'
 import { createRowPress, rowPressBind } from '../../lib/roster/row-press.mjs'
 import { createPointerSort } from '../../lib/core/pointer-sort.mjs'
 import { chatTabSortOptions, deviceTabSortOptions } from '../../lib/roster/tab-sort.mjs'
-import { applyChatTabClose, callBeats, callTick, enterShownChat, mergedCalls, narrowGoto, openChat, phonePrefs, phoneShell, phoneVoice, setDeviceShown, voiceCfg } from './chat-open.mjs'
+import { activateTab, applyChatTabClose, callBeats, callTick, closeOneChatTab, enterShownChat, mergedCalls, narrowGoto, openChat, phonePrefs, phoneShell, phoneVoice, setDeviceShown, voiceCfg } from './chat-open.mjs'
 import { adI, ads, isTermTab, pageFail, termTabItem, terms } from './ads-terms.mjs'
 
 const sortState = () => reactive({ key: '', over: '', after: false })
@@ -143,8 +146,8 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     watch(() => noticeLastAt(friends.value), (at, before) => { if (isNewNotice(before, at)) narrowFourth.noticeArrived() })
     watch(() => launchUnseen.st.unseen, on => { if (on) narrowFourth.noticeArrived() })
     watch(() => [fourthViewing.value ? '' : topShown.value, launchUnseen.st.unseen], ([t]) => launchUnseen.viewing(t))
-    watch(tab, t => {
-      narrowFourth.forget()
+    watch(tab, (t, before) => {
+      if (topOf(t) !== topOf(before)) narrowFourth.forget()
       narrowFourth.check()
       if (narrowFourthSt.viewing) narrowFourth.leave({ run: () => { if (topOf(t) === FOURTH_SLOT) narrowFourthSt.fourth = null } })
     })
@@ -259,6 +262,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       applyDeviceMove(key, e.key === 'ArrowUp' ? -1 : 1)
       setTimeout(() => document.querySelector(`[data-dev="${CSS.escape(key)}"]`)?.focus(), 0)
     }
+    const { tabBar, wheelTabs } = createTabStrip({ ref, watch, shown: () => [ui.active, view.value, tabItems.value.length, win.width] })
     const tabDrop = sortState()
     const tabSort = createPointerSort(chatTabSortOptions({ drag: tabDrop, ui, onStart: () => headTabPress.up() }))
     const tabDragClass = id => ({
@@ -284,6 +288,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       nodeLabel: n => launchDeviceRowsList.value.find(d => d.key === n)?.label ?? n,
       local: caps.hostAgents,
       rosterOn: caps.accountRoster,
+      selfNode: () => info.node,
       ...(isPhone ? { api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS), switchVendors: ['claude'] } : {}),
     })
     watch(() => accounts.state.mod, m => stateLog.claudeMod(m), { deep: true })
@@ -302,13 +307,13 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     agentInstall.attach(core.hub)
     onBeforeUnmount(() => agentInstall.detach())
     const { guideHidden, setGuideHidden } = useGuideHidden(ref)
-    const guideMsg = ref('')
+    const guideMsg = ref(null)
     const localWindowCount = computed(() => activeFriends(friendsAct.value).filter(f => f.node === info.node && !isNoticeFriend(f) && !isMergedAway(f)).length + launchPending.value.filter(p => p.node === info.node).length)
     const guideCtx = q => ({ hosts: caps.hostAgents, conn: conn.value, rosterLoaded: rosterReady.value, query: q, localWindows: localWindowCount.value, hidden: guideHidden.value })
     const guideStates = computed(() => localVendorStates({
       detected: Object.keys(cliTools.value).length > 0, accountsReady: acctReady.value,
       installed: Object.fromEntries(GUIDE_VENDORS.map(v => [v.key, cliInstalled(cliTools.value, v.tool)])),
-      accounts: { claude: accounts.state.list, grok: accounts.state.grok, codex: accounts.state.codex ? [{ email: codexLine(accounts.state.codex, accounts.state.codexErr), current: true }] : [] },
+      accounts: { claude: accounts.state.list.length ? accounts.state.list : [accounts.state.current].filter(Boolean), grok: accounts.state.grok, codex: accounts.state.codex ? [{ email: codexLine(accounts.state.codex, accounts.state.codexErr), current: true }] : [] },
     }))
     const guideRowList = computed(() => guideRows({ states: guideStates.value, installUi: agentInstallUiOn(), installAvail: Object.fromEntries(Object.entries(cliTools.value).map(([id, t]) => [id, t?.install_available === true])) }))
     const guideHereTab = computed(() => dims.tabDim !== 'device' || skin.value === 'line' || tab.value === info.node)
@@ -326,18 +331,18 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       partnerDlg.step = 2
     }
     async function guideAct(row) {
-      guideMsg.value = ''
+      guideMsg.value = null
       const v = GUIDE_VENDORS.find(x => x.key === row?.key)
       if (!v) return
+      const failed = text => { guideMsg.value = { key: v.key, kind: 'fail', text } }
       if (row.action === 'open') { openGuideWindow(v.key); return }
       if (row.action === 'login') {
-        if (v.key === 'claude') { guideMsg.value = await agentInstall.openTerminal(); return }
-        try { await cliLoginApi.login(v.tool) } catch (e) { guideMsg.value = String(e?.message ?? e) }
+        if (v.key === 'claude') { failed(await agentInstall.openTerminal()); return }
+        try { await cliLoginApi.login(v.tool) } catch (e) { failed(String(e?.message ?? e)) }
         return
       }
-      if (row.action === 'install') { await agentInstall.ask(); await narrowGoto.panel('setting', 'devices') }   // 安裝並登入：跟設備頁同一個確認窗與進度
+      if (row.action === 'install') { await agentInstall.ask(); await narrowGoto.panel('setting', 'devices') }
     }
-    // 官網：用系統瀏覽器開（open_link 只放行 http／https）；只開引導卡列出的那四個網址
     function guideSite(site) {
       if (!GUIDE_VENDORS.some(v => v.url === site?.url)) return
       linkApi.openLink(site.url).catch(e => console.info('[ASN] 開啟官網失敗', String(e?.message ?? e)))
@@ -361,9 +366,20 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       deviceMenu.value = g.node
     }
     const closeDeviceMenu = () => { deviceMenu.value = '' }
+    const pageMenus = createPageMenuKeys([
+      { at: '.av-menu.buddy-subpop', open: () => Boolean(buddyMenu.value) && buddyModel.open, opener: () => buddyModelBtn.value, shut: () => { buddyModel.open = false } },
+      { at: '.av-menu.room-menu', open: () => roomMenu.value, shut: closeRoomMenu },
+      { at: '.av-menu.buddy-menu', open: () => buddyMenu.value, shut: closeBuddyMenu },
+      { at: '.av-menu.ctab-menu', open: () => chatTabMenu.value, shut: closeChatTabMenu },
+      { at: '.av-menu.device-menu', open: () => deviceMenu.value, shut: closeDeviceMenu },
+      { at: '.me-av .av-menu', open: () => avMenu.value, shut: () => { avMenu.value = false } },
+    ], at => document.querySelector(at))
+    document.addEventListener('keydown', pageMenus)
     const headTabPress = createRowPress({ onLong: (t, at) => (t.avatar ? (avMenu.value = !avMenu.value) : t.tab ? openChatTabMenu(t.tab, at) : openDeviceMenu(t.group, at)) })
     const groupHeadPressOf = g => (g.kind === 'archived' ? { onContextmenu: e => e.preventDefault() } : rowPressBind(headTabPress, { group: g }))
-    const chatTabPressOf = id => rowPressBind(headTabPress, { tab: id })
+    const tabKeys = createTabKeys({ ids: () => tabItems.value.map(t => t.id), active: () => ui.active, open: id => activateTab(id), close: id => closeOneChatTab(id), canClose: id => !isChatTabPinned(id) })
+    const chatTabPressOf = id => tabKeys.over(id, rowPressBind(headTabPress, { tab: id }))
+    const chatTabCloseIndex = tabKeys.indexOf
     const avPressOf = () => rowPressBind(headTabPress, { avatar: true })
     const openDeviceAcct = async (node, email = '', vendor = 'claude') => {
       if (!node) return
@@ -412,5 +428,5 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       const missing = otherDeviceNodes().filter(k => !accounts.state.reports[k])
       if (missing.length) void accounts.loadReports(missing)
     }, { immediate: true })
-  return { authPending, catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageStyle, chatPeek, chatPeekStyle, swipeTargetKey, pageSrc, pageDone, pageBroken, tabItems, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, deviceSort, onDeviceTabKey, tabSort, tabDragClass, ttsVoices, voicesFailed, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, avPressOf, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, fourthHead, fourthTitle, topShown, fourthPage, fourthBack }
+  return { authPending, catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageStyle, chatPeek, chatPeekStyle, swipeTargetKey, pageSrc, pageDone, pageBroken, tabItems, tabBar, wheelTabs, mergedTabs, chatTabMenu, closeChatTabMenu, chatTabMenuPos, openChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, hasIdleTabs, menuCloseIdle, menuTogglePin, chatTabMenuPanel, isChatTabPinned, deviceDrag, deviceDrop, deviceSort, onDeviceTabKey, tabSort, tabDragClass, ttsVoices, voicesFailed, sttSt, voiceMsg, sttText, refreshVoice, saveVoice, accounts, usage, agentInstall, reloginFlow, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, guideRechecking, guideRecheck, setGuideHidden, guideAct, guideSite, devicesOpen, deviceMenu, deviceMenuPos, deviceAcct, openDeviceMenu, closeDeviceMenu, groupHeadPressOf, chatTabPressOf, chatTabCloseIndex, avPressOf, openDeviceAcct, deviceMenuSwitch, deviceTree, otherDeviceNodes, fourthViewing, fourthLabel, fourthHead, fourthTitle, topShown, fourthPage, fourthBack }
 }
