@@ -179,11 +179,9 @@ fn open_env() -> Vec<(String, String)> {
     if let Some(env) = TEST_ENV.with(|e| e.borrow().clone()) {
         return env;
     }
-    std::env::vars().collect()
+    crate::appimage::vars()
 }
 
-/// 真實環境：本機開新夥伴與遠端開窗都經這裡。只處理 engine＝codex（其他引擎什麼都沒做）。
-/// model＝開新夥伴選的型號（沒選＝None）；交給 thread/start（見 [`Input::model`]）
 pub(super) fn apply_codex_open_real(args: &mut Vec<String>, command: &str, engine: &str, name: &str, cwd: &str, model: Option<&str>) -> Result<(), String> {
     let env = open_env();
     if engine != "codex" {

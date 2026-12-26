@@ -88,11 +88,8 @@ pub(super) fn open_with_system(path: &Path) -> Result<(), String> {
     }
     #[cfg(not(windows))]
     {
-        std::process::Command::new("xdg-open")
-            .arg(path)
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| e.to_string())
+        let mut cmd = std::process::Command::new("xdg-open");
+        crate::appimage::clean(&mut cmd).arg(path).spawn().map(|_| ()).map_err(|e| e.to_string())
     }
 }
 
@@ -210,10 +207,10 @@ pub(crate) fn spawn_browser(url: &str) -> Result<(), String> {
 
 #[cfg(all(not(windows), desktop))]
 pub(crate) fn spawn_browser(url: &str) -> Result<(), String> {
-    std::process::Command::new("xdg-open").arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
+    let mut cmd = std::process::Command::new("xdg-open");
+    crate::appimage::clean(&mut cmd).arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
-/// 登入用：開系統瀏覽器。電腦版直接叫系統開；安卓版經「開網址」外掛（走系統的 Intent，不能呼叫外部程式）
 #[cfg(feature = "gui")]
 pub(crate) fn open_in_browser(handle: &AppHandle, url: &str) -> Result<(), String> {
     #[cfg(target_os = "android")]
