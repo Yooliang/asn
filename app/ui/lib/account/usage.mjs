@@ -1,6 +1,6 @@
 import { makeUsageApi } from '../core/tauri.mjs'
 import { usageErrorText } from '../notice/plain-errors.mjs'
-import { formatTokenCount } from '../usage/usage-format.mjs'
+import { formatCount } from '../i18n/format.mjs'
 
 export const USAGE_NOTE = '依這台電腦上 Claude Code 的對話記錄估算，不是帳單，也不是訂閱方案的剩餘額度；只在本機計算，不會上傳。'
 
@@ -16,11 +16,11 @@ export function periodView(p) {
   const t = p ?? {}
   return {
     key: t.key, label: t.label,
-    cost: fmtCost(t.costUsd), tokens: formatTokenCount(totalTokens(t)), messages: t.messages || 0,
-    detail: `輸入 ${formatTokenCount(t.input || 0)}、輸出 ${formatTokenCount(t.output || 0)}、快取寫入 ${formatTokenCount(t.cacheWrite || 0)}、快取讀取 ${formatTokenCount(t.cacheRead || 0)}`,
+    cost: fmtCost(t.costUsd), tokens: formatCount(totalTokens(t)), messages: t.messages || 0,
+    detail: `輸入 ${formatCount(t.input || 0)}、輸出 ${formatCount(t.output || 0)}、快取寫入 ${formatCount(t.cacheWrite || 0)}、快取讀取 ${formatCount(t.cacheRead || 0)}`,
     models: (t.models ?? []).map(m => ({
       model: m.model, priced: m.priced !== false,
-      cost: m.priced === false ? '未列價目' : fmtCost(m.costUsd), tokens: formatTokenCount(totalTokens(m)), messages: m.messages || 0,
+      cost: m.priced === false ? '未列價目' : fmtCost(m.costUsd), tokens: formatCount(totalTokens(m)), messages: m.messages || 0,
     })),
   }
 }
