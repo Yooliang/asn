@@ -1,5 +1,5 @@
 import { subscribeTo } from '../core/subscribers.mjs'
-import { OFFLINE_TEXT, isOffline } from '../notice/plain-errors.mjs'
+import { OFFLINE_TEXT, isOffline, plainFailText } from '../notice/plain-errors.mjs'
 
 export const PHOTO_MAX_EDGE = 2048
 export const PHOTO_MAX_BYTES = 5 * 1024 * 1024
@@ -201,7 +201,7 @@ export function photoTitle(p) {
   return [p.name, dim, formatBytes(p.bytes)].filter(Boolean).join('　')
 }
 
-// 通知與對話裡沒有文字時顯示的一句
+export const UPLOAD_FAIL_TEXT = '沒有傳上去，請檢查網路後再試一次。'
 export const PHOTO_NOTICE = '傳來了一張照片'
 export const FILE_NOTICE = '傳來了一個檔案'
 export const noticeOf = list => (list.length && list.every(a => a.kind === 'file') ? FILE_NOTICE : PHOTO_NOTICE)
@@ -213,7 +213,9 @@ export function friendlyPhotoError(msg) {
   if (/file_too_large/.test(e)) return '檔案太大了（照片上限 5 MB、檔案上限 25 MB）。'
   if (/unsupported_type/.test(e)) return 'ASN 不收這種檔案。'
   if (/rate_limited/.test(e)) return '傳得太頻繁了，請稍後再試。'
-  return e || '照片沒有傳出去。'
+  if (!e) return '照片沒有傳出去。'
+  if (/上傳失敗/.test(e)) return UPLOAD_FAIL_TEXT
+  return plainFailText(e, UPLOAD_FAIL_TEXT)
 }
 
 const isPhotoItem = x => x?.kind === 'image' || /^image\//.test(String(x?.type ?? ''))
