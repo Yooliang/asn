@@ -1,5 +1,5 @@
 import { shownPhotos } from '../photo/photo.mjs'
-import { plainNetwork } from '../notice/plain-errors.mjs'
+import { plainNetwork, splitCode } from '../notice/plain-errors.mjs'
 import { createWindowHub as makeWindowHub } from './event-hub.mjs'
 import { host, makeHost, isInjected } from './host.mjs'
 const loadedHost = makeHost()
@@ -30,13 +30,13 @@ export const invoke = async (cmd, args) => {
   try { return await H().invoke(cmd, args) } catch (e) {
     const msg = typeof e === 'string' ? e : (e?.message ?? String(e))
     logFail(cmd, msg)
-    const m = /^\s*\[(settings|report|rename|auth|stt|web):([a-z_]+)\]\s*/.exec(msg)
-    const err = new Error(plainNetwork(m ? msg.slice(m[0].length) : msg))
-    if (m) err.code = `${m[1]}:${m[2]}`
+    const { code, params, text } = splitCode(msg)
+    const err = new Error(plainNetwork(text))
+    if (code) err.code = code
+    if (params) err.params = params
     throw err
   }
 }
-// 開外部連結：沒有 Tauri（純網頁、測試）就什麼都不做，回 undefined（維持 chatpane 以前的 ?. 行為）
 export const openLink = url => (H().available ? invoke('open_link', { url }) : undefined)
 export const listen = (evt, fn) => H().listen(evt, fn)
 const hubListen = (evt, fn, own) => (own && H().listenOwn ? H().listenOwn(evt, fn) : listen(evt, fn))

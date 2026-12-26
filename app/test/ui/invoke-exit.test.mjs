@@ -387,12 +387,13 @@ test('invoke 出口：設定層錯誤的代號拆到 e.code，e.message 只剩�
   assert.equal(cap.lines[0][1], `invoke 失敗：settings_patch ${raw}`, 'log 保留代號')
 })
 
-test('invoke 出口：Error 物件也一樣拆；代號不在開頭、或不是 settings 的不動；沒有代號的不帶 code', async () => {
+test('invoke 出口：Error 物件也一樣拆；任何領域都拆（#6569）；代號不在開頭、或方括號裡不是代號的不動；沒有代號的不帶 code', async () => {
   const cases = [
     [new Error('[settings:merge] 無法合併'), '無法合併', 'settings:merge'],
     ['  [settings:too_big] 存檔太大', '存檔太大', 'settings:too_big'],
     ['前面有字 [settings:write] 不拆', '前面有字 [settings:write] 不拆', undefined],
-    ['[other:x] 別人的代號', '[other:x] 別人的代號', undefined],
+    ['[other:x] 別的領域', '別的領域', 'other:x'],
+    ['[ASN 通知] 不是代號', '[ASN 通知] 不是代號', undefined],
     ['一般錯誤', '一般錯誤', undefined],
   ]
   for (const [thrown, message, code] of cases) {

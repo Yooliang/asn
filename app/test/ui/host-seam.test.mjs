@@ -46,7 +46,7 @@ test('tauri.mjs 只 import photo.mjs、plain-errors.mjs、event-hub.mjs、host.m
   const bare = [...s.matchAll(/^\s*import\s*['"]([^'"]+)['"]/gm)].map(m => m[1])
   assert.deepEqual(bare, [])
   assert.deepEqual(froms.sort(), ['../notice/plain-errors.mjs', '../photo/photo.mjs', './event-hub.mjs', './host.mjs'])
-  assert.doesNotMatch(src(path.join(UI, 'lib/notice/plain-errors.mjs')), /^\s*(import|export\s[^=]*\sfrom)\s/m)
+  assert.doesNotMatch(src(path.join(UI, 'lib/notice/plain-errors.mjs')), /\bimport\b|^\s*export\s[^=]*\sfrom\s/m)
 })
 
 const fakeRaw = () => {

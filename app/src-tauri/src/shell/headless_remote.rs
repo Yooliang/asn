@@ -174,7 +174,8 @@ pub fn execute(data_dir: &Path, cmd: RemoteCmd) -> Result<String, String> {
                 Which::Manage => s.allow_remote_launch = on,
                 Which::Mobile => s.mobile_view_off = !on,
                 Which::Perm => s.perm_phone_off = !on,
-            })?;
+            })
+            .map_err(|e| crate::err_code::strip_code(&e).to_string())?;
             let now = bridge::read_settings(data_dir);
             Ok(confirm_text(which, on, &now))
         }
@@ -415,9 +416,9 @@ mod tests {
     #[test]
     fn 寫不進去_回白話句_不假裝成功() {
         let d = tempfile::tempdir().unwrap();
-        // 資料夾位置被一個檔案佔住：bridge.json 沒辦法建
         let f = d.path().join("file");
         std::fs::write(&f, "x").unwrap();
-        assert!(execute(&f, RemoteCmd::Set(Which::Manage, true)).is_err());
+        let shown = execute(&f, RemoteCmd::Set(Which::Manage, true)).unwrap_err();
+        assert!(!shown.contains('[') && shown.contains("沒有存"), "命令列只印白話句，不露出代碼：{shown}");
     }
 }

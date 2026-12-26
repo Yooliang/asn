@@ -22,7 +22,7 @@ export const WEB_SESSIONS_TEXT = Object.freeze({
 
 export const ALL_KEY = '*'
 
-const INTERNAL_DETAIL = /\bHTTP\b|\b\d{3}\b|\b[a-z]+_[a-z_]+\b|\[[a-z]+:[a-z_]+\]|[A-Za-z]{3,}Error|\bundefined\b|\bnull\b/i
+const INTERNAL_DETAIL = /\bHTTP\b|\b\d{3}\b|\b[a-z]+_[a-z_]+\b|\[[a-z][a-z0-9_]*:[a-z][a-z0-9_]*\]|[A-Za-z]{3,}Error|\bundefined\b|\bnull\b/i
 
 export function sessionsView(raw, now = Date.now()) {
   const list = Array.isArray(raw?.sessions) ? raw.sessions : []

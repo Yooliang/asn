@@ -285,6 +285,7 @@ test('#4400 錯誤白話：中文說明照樣顯示，夾英文代號或狀態�
     [new Error('web_logout_node HTTP 500 internal'), 'X'],
     [new Error('登出失敗 HTTP 500'), 'X'],
     [new Error('登出失敗 [auth:bad_request]'), 'X'],
+    [new Error('登出失敗 [cloud2:retry3]'), 'X'],
     [new Error('登出失敗 HTTP 錯誤'), 'X'],
     [new Error('web_sessions_list HTTP 500 boom'), 'X'],
     [new Error('登出失敗 web_logout_node'), 'X'],

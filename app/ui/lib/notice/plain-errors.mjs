@@ -18,6 +18,39 @@ export const isConnectFailed = msg => String(msg ?? '').includes(CONNECT_FAILED)
 export const isTimeout = msg => String(msg ?? '').includes(TIMED_OUT) || /timed? ?out/i.test(String(msg ?? ''))
 export const isOffline = msg => isConnectFailed(msg) || isTimeout(msg)
 
+const CODE_HEAD = /^\s*\[(?=[^\]]{1,80}\])([a-z][a-z0-9_]*:[a-z][a-z0-9_]*)\]/
+
+const jsonEnd = s => {
+  let depth = 0
+  let quoted = false
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i]
+    if (quoted) {
+      if (c === '\\') i++
+      else if (c === '"') quoted = false
+    } else if (c === '"') quoted = true
+    else if (c === '{') depth++
+    else if (c === '}' && --depth === 0) return i + 1
+  }
+  return 0
+}
+
+const splitParams = s => {
+  const end = s.startsWith('{') ? jsonEnd(s) : 0
+  if (!end) return { text: s }
+  try { return { params: JSON.parse(s.slice(0, end)), text: s.slice(end) } } catch { return { text: s } }
+}
+
+export const splitCode = s => {
+  const raw = String(s ?? '')
+  const head = CODE_HEAD.exec(raw)
+  if (!head) return { text: raw }
+  const { params, text } = splitParams(raw.slice(head[0].length))
+  return { code: head[1], params, text: text.trimStart() }
+}
+
+export const stripCode = s => splitCode(s).text
+
 const NET_JARGON = /error sending request|error trying to connect|error decoding response|operation timed out|connection (?:refused|reset|closed|aborted)|tcp connect error|dns error|client error \(|request or response body error/i
 export const NET_TEXT = '連不上，請檢查網路'
 export function plainNetwork(msg) {
@@ -29,8 +62,6 @@ export function plainNetwork(msg) {
   if (!head || head.startsWith(CONNECT_FAILED)) return `${CONNECT_FAILED}：${OFFLINE_TEXT}${late}`
   return `${head}：${NET_TEXT}${late}`
 }
-
-export const stripCode = s => String(s ?? '').replace(/^\s*\[[a-z]+:[a-z_]+\]\s*/, '')
 
 const BARE_REPLY = /^[a-z][a-z0-9_]* HTTP (\d{3})\b[\x20-\x7e]*$/
 export const plainMessage = (e, fallback) => {
