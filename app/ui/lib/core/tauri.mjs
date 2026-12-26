@@ -1,8 +1,7 @@
-// Tauri 前端小橋：invoke／事件。錯誤一律包成 Error(字串)，讓 AsnCore 用 e.message 處理。
 import { shownPhotos } from '../photo/photo.mjs'
+import { plainNetwork } from '../notice/plain-errors.mjs'
 import { createWindowHub as makeWindowHub } from './event-hub.mjs'
 import { host, makeHost, isInjected } from './host.mjs'
-// 主機：本模組載入當下建一份（和以前載入時讀主機物件的時機一樣）；有人用 setHost 換過就走換進來的，每次呼叫才讀
 const loadedHost = makeHost()
 const H = () => (isInjected() ? host : loadedHost)
 
@@ -32,7 +31,7 @@ export const invoke = async (cmd, args) => {
     const msg = typeof e === 'string' ? e : (e?.message ?? String(e))
     logFail(cmd, msg)
     const m = /^\s*\[(settings|report|rename|auth|stt|web):([a-z_]+)\]\s*/.exec(msg)
-    const err = new Error(m ? msg.slice(m[0].length) : msg)
+    const err = new Error(plainNetwork(m ? msg.slice(m[0].length) : msg))
     if (m) err.code = `${m[1]}:${m[2]}`
     throw err
   }
@@ -111,6 +110,7 @@ export const transport = {
   launchCwdCandidates: () => invoke('launch_cwd_candidates'),
   launchCwdBrowse: () => invoke('launch_cwd_browse'),
   launchCwdRemove: cwd => invoke('launch_cwd_remove', { cwd }),
+  launchCwdAdd: cwd => invoke('launch_cwd_add', { cwd }),
   launchPrefsGet: () => invoke('launch_prefs_get'),
   launchPrefsSet: prefs => invoke('launch_prefs_set', { prefs }),
   claudeQuotaState: () => invoke('claude_quota_state'),
@@ -170,6 +170,11 @@ export const shotApi = {
     return bytes.length ? new Blob([bytes], { type: 'image/png' }) : null
   },
 }
+export const webPinApi = Object.freeze({
+  save: pin => invoke('web_pin_save', { pin }),
+  open: pin => invoke('web_pin_open', { pin }),
+  forgot: () => invoke('web_pin_forgot'),
+})
 export const authApi = {
   status: () => invoke('auth_status'),
   login: provider => { shownPhotos.clear(); return invoke('auth_login', { provider }) },
@@ -201,6 +206,7 @@ export const makeWebSessionsApi = (call = invoke) => ({
   list: () => call('relay_device_web_sessions'),
   logout: node => call('relay_device_web_logout', { node }),
   logoutAll: () => call('relay_device_web_logout_all'),
+  setPin: (pin, old = null) => call('relay_device_web_pin_set', { pin, ...(old === null ? {} : { old }) }),
 })
 export const webSessionsApi = makeWebSessionsApi()
 export const cloudApi = {
@@ -321,8 +327,9 @@ export const windowApi = {
   openWindows: () => invoke('open_windows'),
   mainVisible: () => invoke('main_visible'),
   chatVisible: id => invoke('chat_visible', { id }),
+  mainWatched: () => invoke('window_watched'),
+  chatWatched: id => invoke('window_watched', { id }),
 }
-// 引導第 3 步「連接你的 AI 工具」：檢查／安裝 Claude 的擴充
 export const claudeModApi = {
   check: () => invoke('claude_mod_check'),
 }

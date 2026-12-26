@@ -2,7 +2,7 @@ import { headCallView } from '../call/head-call.mjs'
 import { isDisplayOnly } from '../partner/display-only.mjs'
 import { AsnDialog, closeUnlessBusy } from '../core/dialog.mjs'
 import { LineIcon, itemIcon, isDangerItem } from './line-icons.mjs'
-import { confirmText, copyManualCommand, createModelSwitcher, modelRecord, modelSwitchBlock, submitSwitch } from '../launch/model-switch.mjs'
+import { bindSwitchAsk, confirmText, copyManualCommand, createModelSwitcher, modelRecord, modelSwitchBlock, submitSwitch } from '../launch/model-switch.mjs'
 import { SUBAGENT_POLL_MS, subagentView } from '../tasks/subagents.mjs'
 import { idleCountOf, taskCountOf, taskView } from '../tasks/tasks.mjs'
 import { CONSOLE_QUERY_TIMEOUT_MS, engineForProfile, withTimeout } from '../partner/partner-launch-ui.mjs'
@@ -17,6 +17,7 @@ import { PartnerOpDialog, PartnerOpStrip, createOpRunner, loadOpsContext, pageFl
 import { INVITE_GUEST_WHY, INVITE_MENU_LABEL, INVITE_MENU_NOTE, canInviteFrom } from '../rooms/groups.mjs'
 import { offlineView, roomHeadList } from '../rooms/group-offline.mjs'
 import { placeMenu } from '../roster/menu-place.mjs'
+import { focusMenu, hasFocus, leaveMenu, menuKeydown, openedByKey } from '../core/menu-keys.mjs'
 import { winSize } from '../core/win-size.mjs'
 import { TERM_BACK_TIP, TERM_BTN_TERM, TERM_LABEL, TERM_TIP, TERM_WAITING_NOTE, termButtonView } from '../term/term-entry.mjs'
 import { PLATE_LABEL } from '../partner/partner-status.mjs'
@@ -99,12 +100,11 @@ function modelOpWhy(f, ctx) {
   const it = menuItems(f, ctx.ops ?? {}).find(i => i.key === 'model')
   return it ? it.reason : '這位夥伴不能切換模型'
 }
-// 切換模型：ACP 工作者、pi 視窗走夥伴管理（和右鍵同一套 menuItems：清單讀 switchModelsFor，沒有清單才手動輸入）；其他走 Claude 視窗的切換
 function modelSlot(f, engine, ctx) {
   if (f.pending) return slot('model', BAR_LABEL.model, '視窗還在開啟中')
   if (ctx.phone) return slot('model', BAR_LABEL.model, (isDisplayOnly(f) ? '只能顯示，不能切換' : '') || modelOpWhy(f, ctx))
   if (!ctx.api) return slot('model', BAR_LABEL.model, '這個畫面不能切換模型')
-  if (engine === 'acp' || engine === 'pi') return slot('model', BAR_LABEL.model, modelOpWhy(f, ctx))
+  if (modelViaPartnerOp(f, ctx.selfNode)) return slot('model', BAR_LABEL.model, (engine === 'claude' && isDisplayOnly(f) ? '只能顯示，不能切換' : '') || modelOpWhy(f, ctx))
   const why = (isDisplayOnly(f) ? '只能顯示，不能切換' : '') || modelSwitchBlock(f, { selfNode: ctx.selfNode, engine: friendEngine(f) })
     || (f.status === 'offline' ? OFFLINE_WHY : '') || modelQueryWhy(ctx.modelQuery)
   return slot('model', BAR_LABEL.model, why)
@@ -137,7 +137,10 @@ export function barSlots(friend, ctx = {}) {
     slot('manage', BAR_LABEL.manage, (ctx.manageCount ?? 0) > 0 ? '' : '沒有可管理的項目'),
   ]
 }
-export const modelViaPartnerOp = friend => ['acp', 'pi'].includes(partnerEngine(friend))
+export function modelViaPartnerOp(friend, selfNode) {
+  const engine = partnerEngine(friend)
+  return engine === 'acp' || engine === 'pi' || (engine === 'claude' && Boolean(selfNode && friend?.node) && friend.node !== selfNode)
+}
 
 const inviteItem = () => ({ key: 'invite', label: INVITE_MENU_LABEL, note: INVITE_MENU_NOTE })
 export function groupMenuItems(friend) {
@@ -211,7 +214,7 @@ function takeMenuTurn(shut) {
 }
 
 function usePopover({ emit, anchorOf, blocked = () => false, canPick = it => it.ok !== false, focusBack = false }) {
-  const { ref, reactive, nextTick, onMounted, onBeforeUnmount } = globalThis.Vue
+  const { ref, reactive, nextTick, watch, onMounted, onBeforeUnmount } = globalThis.Vue
   const open = ref(false)
   const btn = ref(null), pop = ref(null)
   const pos = reactive({ x: 0, y: 0, ready: false })
@@ -221,11 +224,21 @@ function usePopover({ emit, anchorOf, blocked = () => false, canPick = it => it.
     const p = placeMenu(anchorOf(btn.value.getBoundingClientRect()), { w: pop.value.offsetWidth, h: pop.value.offsetHeight }, winSize())
     Object.assign(pos, { x: p.x, y: p.y, ready: true })
   }
+  async function enter() {
+    await place()
+    await nextTick()
+    focusMenu(pop.value)
+  }
   const shut = () => { open.value = false }
-  function toggle() { if (blocked()) return; if (!open.value) takeMenuTurn(shut); open.value = !open.value; pos.ready = false; if (open.value) void place() }
+  function toggle(e) { if (blocked()) return; if (!open.value) takeMenuTurn(shut); open.value = !open.value; pos.ready = false; if (open.value) void (openedByKey(e) ? enter() : place()) }
   function pick(it) { if (!canPick(it)) return; open.value = false; emit('pick', it.key) }
+  watch(open, on => { if (!on) leaveMenu(pop.value, btn.value) })
   const onDoc = e => { if (open.value && !btn.value?.contains(e.target) && !pop.value?.contains(e.target)) open.value = false }
-  const onKey = e => { if (e.key === 'Escape' && open.value) { open.value = false; if (focusBack) btn.value?.focus() } }
+  const onKey = e => {
+    if (!open.value) return
+    if (e.key === 'Escape' && focusBack) btn.value?.focus()
+    menuKeydown(e, { menu: pop.value, opener: btn.value, shut })
+  }
   onMounted(() => { document.addEventListener('mousedown', onDoc, true); window.addEventListener('keydown', onKey); window.addEventListener('resize', place) })
   onBeforeUnmount(() => { document.removeEventListener('mousedown', onDoc, true); window.removeEventListener('keydown', onKey); window.removeEventListener('resize', place) })
   return { open, btn, pop, pos, toggle, pick }
@@ -378,7 +391,7 @@ export const ActionBar = {
   },
   emits: ['call', 'ops', 'term', 'back', 'member', 'launch-new', 'op-note', 'op-record'],
   setup(props, { emit }) {
-    const { ref, computed, reactive, watch, onMounted, onBeforeUnmount } = globalThis.Vue
+    const { ref, computed, nextTick, reactive, watch, onMounted, onBeforeUnmount } = globalThis.Vue
     const { tell } = usePaneTell()
     const model = reactive({ open: false, state: 'none', reason: '', current: '', items: [], st: null })
     const subs = reactive({ open: false, q: null })
@@ -505,12 +518,14 @@ export const ActionBar = {
     }
     const shutMenus = () => { model.open = false; subs.open = false; tasks.open = false }
     function toggleSubs() { if (!slot.value.subs.ok) return; takeMenuTurn(shutMenus); subs.open = !subs.open; model.open = false; tasks.open = false; if (subs.open) void loadSubs() }
-    function onModel() {
+    const inlineMenu = () => root.value?.querySelector('.ab-wrap > .ab-menu') ?? null
+    const inlineOpener = () => inlineMenu()?.parentElement.querySelector('.abtn') ?? null
+    function onModel(e) {
       if (!slot.value.model.ok) return
-      if (props.phone || modelViaPartnerOp(props.friend)) { model.open = false; subs.open = false; Object.assign(opDlg, { open: true, item: { key: 'model', ok: true, reason: '' } }); return }
-      void toggleModelMenu()
+      if (props.phone || modelViaPartnerOp(props.friend, props.selfNode)) { model.open = false; subs.open = false; Object.assign(opDlg, { open: true, item: { key: 'model', ok: true, reason: '' } }); return }
+      void toggleModelMenu(openedByKey(e))
     }
-    async function toggleModelMenu() {
+    async function toggleModelMenu(byKey) {
       takeMenuTurn(shutMenus)
       subs.open = false; tasks.open = false
       if (model.open) { model.open = false; return }
@@ -518,13 +533,18 @@ export const ActionBar = {
       model.state = 'checking'
       const st = await switcher.value.query(props.friend?.partnerId)
       Object.assign(model, { state: st.state, reason: st.reason, current: st.current, items: st.items, st })
+      if (!byKey) return
+      await nextTick()
+      if (model.open && hasFocus(inlineOpener())) focusMenu(inlineMenu())
     }
     function pick(item) {
       if (item.disabled || item.checked || !model.st) return
+      leaveMenu(inlineMenu(), inlineOpener())
       Object.assign(dlg, { open: true, target: item, busy: false, error: '', manual: '', done: '', copied: false })
       model.open = false
     }
     const closeDlg = () => closeUnlessBusy(dlg)
+    bindSwitchAsk(watch, dlg, () => props.friend)
     async function submit() {
       const friendId = props.friend?.id, friendName = name.value, st = model.st, targetId = dlg.target.id
       await submitSwitch(dlg, () => switcher.value.run(st, targetId), r => emit('op-record', { friendId, ...modelRecord(friendName, r) }))
@@ -550,9 +570,9 @@ export const ActionBar = {
     }
     const menuOpen = () => model.open || subs.open || tasks.open
     const onDoc = e => { if (menuOpen() && root.value && !root.value.contains(e.target)) shutMenus() }
-    const onEsc = e => { if (e.key === 'Escape' && menuOpen()) shutMenus() }
-    onMounted(() => { document.addEventListener('mousedown', onDoc, true); window.addEventListener('keydown', onEsc); startSubs(); void loadOps() })
-    onBeforeUnmount(() => { document.removeEventListener('mousedown', onDoc, true); window.removeEventListener('keydown', onEsc); stopSubs(); opsRetry.stop() })
+    const onMenuKey = e => { if (menuOpen()) menuKeydown(e, { menu: inlineMenu(), opener: inlineOpener(), shut: shutMenus }) }
+    onMounted(() => { document.addEventListener('mousedown', onDoc, true); window.addEventListener('keydown', onMenuKey); startSubs(); void loadOps() })
+    onBeforeUnmount(() => { document.removeEventListener('mousedown', onDoc, true); window.removeEventListener('keydown', onMenuKey); stopSubs(); opsRetry.stop() })
     watch(() => props.active, a => { if (a) { void loadSubs(); void loadOps() } })
     watch(() => props.friend?.id, () => { model.open = false; subs.open = false; tasks.open = false; tasks.q = null; opDlg.open = false; opsRetry.ok(); startSubs(); void loadOps() })
     watch(() => props.friend?.status, () => { void loadOps() })

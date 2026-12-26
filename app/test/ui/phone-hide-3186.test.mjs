@@ -224,7 +224,7 @@ const GATES = {
     'const guideCtx = q => ({ hosts: caps.hostAgents,',
   ],
   'ui/lib/account/login-panel.mjs': ['if (!props.autostart) return;'],
-  'ui/lib/roster/narrow-profile.mjs': ['<logout-panel :autostart="autostart"'],
+  'ui/lib/roster/narrow-profile.mjs': ['<logout-panel :account="acct.signed_in" :autostart="autostart"'],
   'ui/lib/settings/settings-panel.mjs': [':me-av="meAv" :autostart="caps.autostart"'],
   'ui/pages/list/ads-terms.mjs': ['if (isPhone) return\n  if (info.shot) return'],
   'ui/pages/list/chat-open.mjs': [

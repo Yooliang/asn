@@ -34,12 +34,12 @@ export type RoomMessage = {
 export const keyOf = (node: string, agent?: string | null) => (agent ? `${node}${WINDOW_SEP}${agent}` : node);
 
 const MENTION_END = /[\s\p{P}\p{S}]/u;
-const QUOTE_LINE = /^↩ 回覆 [^：\n]+：[^\n]*(?:\n|$)/u;
+const QUOTE_LINE = /^((?:〔(?:照片|檔案)〕[^\n]*\n)*)↩ 回覆 [^：\n]+：[^\n]*(?:\n|$)/u;
 const LINK_BEFORE = /(?:https?:\/\/|www\.)[^\s<>")\]\u3000-\u303f\uff00-\uffef]*$/;
 const insideAddress = (s: string, at: number, end: number) =>
   LINK_BEFORE.test(s.slice(Math.max(0, at - 300), at)) || (/[a-z0-9._%+-]/.test(s.slice(Math.max(0, at - 1), at)) && /^\.[a-z]/.test(s.slice(end, end + 2)));
 const charAt = (s: string, i: number) => (i < s.length ? String.fromCodePoint(s.codePointAt(i)!) : "");
-export const withoutQuote = (body: string) => body.replace(QUOTE_LINE, "");
+export const withoutQuote = (body: string) => body.replace(QUOTE_LINE, "$1");
 
 export function parseMentions(body: string, members: RoomMember[], max = MAX_MENTIONS): string[] {
   const cands: { text: string; key: string }[] = [];
@@ -267,6 +267,9 @@ function settle(fn: string, { data, error }: { data: Json; error: unknown }): { 
 }
 const isReply = (r: { data: Json } | Reply): r is Reply => "status" in r;
 
+const shownNames = (members: RoomMember[], pick: (key: string) => boolean) =>
+  members.filter((m) => pick(m.key)).map((m) => m.display_label || m.label || m.name);
+
 type Actor = { node: string; agent?: string | null; owner?: boolean };
 const actorArgs = (who: Actor, room: string) => ({ p_node: who.node, p_agent: who.agent ?? null, p_room: room, p_owner: Boolean(who.owner) });
 type Posted = { from?: unknown; suppressed?: unknown };
@@ -280,7 +283,7 @@ async function outOfCards(rpc: RoomDeps["rpc"], room: string, posted: Posted, me
   }
   const refs = new Set(Array.isArray(data?.refs) ? data.refs : []);
   if (!refs.size) return {};
-  const labels = (await membersOf()).filter((m) => refs.has(m.key)).map((m) => m.display_label || m.label || m.name);
+  const labels = shownNames(await membersOf(), (key) => refs.has(key));
   return labels.length ? { out_of_cards: labels } : {};
 }
 
@@ -305,9 +308,11 @@ export async function postMessage(
   const mem = await call(deps, "asn_relay_room_members", who3);
   if (isReply(mem)) return mem;
   const said = withoutQuote(body);
-  const mentions = parseMentions(said, mem.data.members ?? []);
+  const named = parseMentions(said, mem.data.members ?? [], Infinity);
+  const mentions = named.slice(0, MAX_MENTIONS);
   const unmatched = unmatchedMentions(said, mem.data.members ?? []);
-  const reply = { mentions, ...(unmatched.length ? { unmatched } : {}) };
+  const over = shownNames(mem.data.members ?? [], (key) => named.indexOf(key) >= MAX_MENTIONS);
+  const reply = { mentions, ...(unmatched.length ? { unmatched } : {}), ...(over.length ? { over_limit: over } : {}) };
   const args = {
     ...who3, p_body: body, p_mentions: mentions, ...(replyTo ? { p_reply_to_seq: replyTo } : {}), p_ask_default: ASK_CARDS_DEFAULT, p_exec_default: EXEC_CARDS_DEFAULT,
   };
@@ -419,7 +424,11 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
 
   if (action === "room_list") {
     const r = await call(deps, "asn_relay_room_list", { p_node: me.id, p_owner: false });
-    return isReply(r) ? r : { status: 200, body: r.data };
+    if (isReply(r)) return r;
+    if (params.brief !== "1" || !Array.isArray(r.data?.rooms)) return { status: 200, body: r.data };
+    return { status: 200, body: { ...r.data, rooms: r.data.rooms.map(({ id, name, created_at, last_seq, mine }: Json) => ({
+      id, name, created_at, last_seq, mine: (mine ?? []).map((m: Json) => ({ member: m.member, read_seq: m.read_seq })),
+    })) } };
   }
   if (action === "room_pin_get") {
     const r = await call(deps, "asn_relay_room_pin_get", { p_node: me.id, p_agent: agent, p_room: room, p_owner: false });
@@ -484,10 +493,12 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
       }
     }
     messages = messages.map((m: RoomMessage & { for_me: boolean; wake?: Wake }) => withCardDefaults(m, "from_ask_cards", "from_exec_cards"));
+    const brief = params.brief === "1";
+    if (brief) messages = messages.map(({ read_by: _r, unread_by: _u, read_count: _c, read_total: _t, ...m }: Json) => m);
     return { status: 200, body: {
       messages, last_seq: r.data.last_seq,
-      ...(Array.isArray(r.data.reads) ? { reads: r.data.reads } : {}),
-      ...(Array.isArray(r.data.wakes) ? { wakes: r.data.wakes } : {}),
+      ...(!brief && Array.isArray(r.data.reads) ? { reads: r.data.reads } : {}),
+      ...(!brief && Array.isArray(r.data.wakes) ? { wakes: r.data.wakes } : {}),
       ...(Array.isArray(r.data.my_cards) ? { my_cards: r.data.my_cards.map((c: Record<string, unknown>) => withCardDefaults(c, "ask", "exec")) } : {}),
       ...(Array.isArray(r.data.my_card_requests) ? { my_card_requests: r.data.my_card_requests.map((q: Record<string, unknown>) => withCardDefaults(q, "ask", "exec")) } : {}),
     } };

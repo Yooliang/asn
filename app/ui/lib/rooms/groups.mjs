@@ -30,6 +30,7 @@ export const EXEC_CARDS_LABEL = '執行卡'
 export const INVITE_CARDS_HINT = '先帶你在「設定 > 協作」設的張數。有詢問卡就能問你的 AI，有執行卡就能請它動手；填 0 就是不能。對方已經有張數的話，這次的會加上去。'
 export const INVITE_CARDS_BLANK = '照你的預設'
 export const INVITE_CARDS_UNREAD = '目前讀不到你的預設張數；空著送出，就照你在「設定 > 協作」設的張數。'
+export const INVITE_SPENT = '這個邀請已經有人用了，或已經過期，撤銷不了。要請剛加入的人離開，到「成員與設定」移出。'
 export const INVITE_CARDS_REFUSED = '卡片張數要是 0 以上、不超過卡片上限的整數，請改小一點再送。'
 export const INVITE_TWO_LINKS = '對方用哪一種，就傳哪一條。兩條是同一份邀請，只能有一個人用。'
 export const INVITE_FOR_ASN = '對方用 ASN'
@@ -102,12 +103,10 @@ const ERR = {
   internal: '伺服器發生錯誤，晚點再試。',
 }
 const HTTP_STATUS = { 401: 'unauthorized', 403: 'forbidden', 404: 'not_found', 410: 'invite_expired', 429: 'rate_limited' }
-// bad_member 後面接著是哪一位（「bad_member:成員鍵」，鍵是夥伴自己取的名字，可能含任何代碼字樣，所以最先判斷）。
-// choices＝畫面上正在挑的那份清單（aiChoices 的列）：用清單上看到的名字；同名的再補設備名；清單上沒有的取鍵裡的名字。成員鍵本身不顯示
 const BAD_MEMBER_AT = / HTTP \d{3} bad_member:([\s\S]+)$/
 function badMemberText(key, choices) {
   const hit = choices.find(c => c?.key === key)
-  const name = oneLine(safeLabel(hit?.label ?? key.slice(key.indexOf(SEP) + 1)), GROUP_NAME_MAX)
+  const name = oneLine(shownLabel(hit?.label, hit?.label ?? key.slice(key.indexOf(SEP) + 1)), GROUP_NAME_MAX)
   if (!name) return ERR.bad_member
   const twin = hit?.device && choices.some(c => c?.key !== key && c?.label === hit.label)
   return `「${name}」${twin ? `（${oneLine(hit.device, GROUP_NAME_MAX)}）` : ''}不在你的名單裡，帶不進來。`
@@ -299,7 +298,7 @@ export const EXPIRED_CARD_MS = 48 * 3_600_000
 const cardStays = (r, now) => (r.status === 'expired' ? now - r.at < EXPIRED_CARD_MS : now - r.end < DECIDED_CARD_MS)
 export function confirmCards(list, now = Date.now()) {
   const rows = (Array.isArray(list) ? list : []).filter(c => c && typeof c.id === 'string').map(c => {
-    const owner = c.requester_owner ? `（${safeLabel(c.requester_owner)}）` : ''
+    const owner = c.requester_owner ? `（${givenLabel(c.requester_owner)}）` : ''
     return {
       id: c.id, short: String(c.short ?? c.id.slice(0, 8)), kind: String(c.kind ?? 'other'), kindLabel: String(c.kind_label ?? '其他不可回復的操作'),
       summary: String(c.summary ?? ''), requester: `${safeLabel(c.requester_name || 'AI 夥伴')}${owner}`,
@@ -313,10 +312,13 @@ export function confirmCards(list, now = Date.now()) {
 }
 export const pendingCount = list => confirmCards(list).filter(c => c.status === 'pending').length
 
+export const givenLabel = name => baseLabel({ display_label: typeof name === 'string' ? name : '' })
+export const shownLabel = (given, label) => (givenLabel(given) ? givenLabel(label) : safeLabel(label))
+
 export function memberRows(members) {
   const labels = speakerLabels([], members)
   const rows = (Array.isArray(members) ? members : []).filter(Boolean).map(m => ({
-    ref: String(m.key ?? ''), label: safeLabel(labels.get(m.key) || m.display_label || m.label || m.name) || '未知的成員', kind: isAiMember(m) ? 'ai' : 'human',
+    ref: String(m.key ?? ''), label: shownLabel(m.display_label, labels.get(m.key) || baseLabel(m)) || '未知的成員', kind: isAiMember(m) ? 'ai' : 'human',
     host: m.role === 'owner', mine: m.mine === true, allowOthers: m.allow_others !== false,
   }))
   return [...rows.filter(r => r.kind === 'human'), ...rows.filter(r => r.kind === 'ai')]
@@ -347,6 +349,8 @@ export function createGroupApi(invoke) {
     allowOthers: (room, key, allow) => act('group_allow_others', { room, key, allow }),
     confirmDecide: (room, id, approve) => act('group_confirm_decide', { room, id, approve }),
     confirmList: room => act('group_confirm_list', { room }),
+    noteList: room => act('group_note_list', { room }),
+    cardGrant: body => act('group_card_grant', body),
     cardSubmit: (room, id, submit) => act('group_card_submit', { room, id, submit: submit === true }),
   }
 }
