@@ -54,7 +54,7 @@ const click = async (m, el) => { await m.trigger(el, 'click'); await settle(m) }
 const sentOf = (sent, kind) => sent.filter(([k]) => k === kind).map(([, req]) => req)
 
 test('後台四個請求結構要的欄位（讀 Rust 原始碼；改了這裡就要跟著改畫面）', () => {
-  assert.deepEqual(NEED, { subagents: ['partner_id'], tasks: ['partner_id'], query: ['partner_id'], run: ['partner_id', 'pid', 'sessionId', 'model'] })
+  assert.deepEqual(NEED, { subagents: ['partner_id'], tasks: ['partner_id'], query: ['partner_id'], run: ['partner_id', 'pid', 'sessionId'] })
 })
 
 test('功能列：子代理與工作項目的查詢帶夥伴代號，清單出得來', async () => {

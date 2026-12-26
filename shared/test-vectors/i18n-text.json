@@ -1,0 +1,84 @@
+{
+  "cases": [
+    {
+      "lang": "zh-Hant",
+      "key": "common.cancel",
+      "params": {},
+      "expect": "取消"
+    },
+    {
+      "lang": "en",
+      "key": "common.cancel",
+      "params": {},
+      "expect": "Cancel"
+    },
+    {
+      "lang": "en",
+      "key": "accounts.count",
+      "params": {
+        "count": 0
+      },
+      "expect": "0 accounts"
+    },
+    {
+      "lang": "en",
+      "key": "accounts.count",
+      "params": {
+        "count": 1
+      },
+      "expect": "1 account"
+    },
+    {
+      "lang": "en",
+      "key": "accounts.count",
+      "params": {
+        "count": "1"
+      },
+      "expect": "1 account"
+    },
+    {
+      "lang": "en",
+      "key": "accounts.count",
+      "params": {
+        "count": 2
+      },
+      "expect": "2 accounts"
+    },
+    {
+      "lang": "zh-Hant",
+      "key": "accounts.count",
+      "params": {
+        "count": 1
+      },
+      "expect": "1 個帳號"
+    },
+    {
+      "lang": "zh-Hant",
+      "key": "accounts.count",
+      "params": {
+        "count": 2
+      },
+      "expect": "2 個帳號"
+    },
+    {
+      "lang": "en",
+      "key": "chat.no_such_message",
+      "params": {
+        "n": 12
+      },
+      "expect": "Message 12 isn't in this group yet."
+    },
+    {
+      "lang": "zh-Hant",
+      "key": "chat.no_such_message",
+      "params": {},
+      "expect": "群組裡還沒有第 {n} 則。"
+    },
+    {
+      "lang": "en",
+      "key": "test.nowhere",
+      "params": {},
+      "expect": "test.nowhere"
+    }
+  ]
+}

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { trackFromText, unwrapDelivery, unwrapForwarded } from '../../../plugins/claude-mod/hooks/lib.ts'
-import { createTurns, remindText, REMIND_MARK } from '../../../plugins/claude-mod/hooks/turns.ts'
+import { createTurns, MISSED_BODY, noticeBody, remindText, REMIND_MARK } from '../../../plugins/claude-mod/hooks/turns.ts'
 
 const A = '11111111-2222-3333-4444-555555555555'
 const B = '22222222-2222-3333-4444-555555555555'
@@ -90,15 +90,41 @@ test('併入當輪：兩邊都不自動回整段答案，指示逐封回，漏�
   quiet(r.end('t3'))
 })
 
-test('連續插兩封同一位本人的信：逐封認，不帶 reply_to 的回信一次只銷一封', () => {
+test('連續插兩封同一位本人的信：回過一次就全部清掉（#6136）', () => {
   const r = rig()
   r.start('t1', mail(A))
   r.insert(mail(B), 't1')
   const note = r.insert(mail(C), 't1')
   assert.deepEqual([A, B, C].filter(id => note.includes(id)), [A, B, C])
-  r.turns.replied({ to: OWNER })
   r.turns.replied({ to: OWNER, replyTo: C })
-  assert.deepEqual(ids(r.end('t1').remind), [B])
+  quiet(r.end('t1'))
+})
+
+test('同一位的多封併成一則通知：寫出封數，單封維持原句（#6934）', () => {
+  const merged = rig()
+  merged.start('t1', mail(A))
+  merged.insert(mail(B), 't1')
+  merged.insert(mail(C, MEMBER), 't1')
+  const { notices } = merged.end('t1', 'aborted')
+  assert.deepEqual(notices, [{ from: OWNER, id: B, count: 2 }, { from: MEMBER, id: C, count: 1 }])
+  assert.deepEqual(notices.map(m => noticeBody('這封信的處理中斷了', m.count)), ['你傳來的 2 封信的處理中斷了', '這封信的處理中斷了'])
+  assert.match(noticeBody(MISSED_BODY, 2), /^你傳來的 2 封信是在忙別的工作時插進來的，/)
+  assert.equal(noticeBody(MISSED_BODY, 1), MISSED_BODY)
+
+  const gaveUp = rig()
+  gaveUp.start('t1', mail(A))
+  gaveUp.insert(mail(B), 't1')
+  assert.deepEqual(gaveUp.turns.giveUp(gaveUp.end('t1').remind), [{ from: OWNER, id: B, count: 2 }])
+
+  const again = rig()
+  const once = (turnId, text) => {
+    again.start(turnId, '別的工作')
+    again.turns.expect(text, { from: OWNER, id: B })
+    again.turns.appended(text, true, undefined)
+    return again.end(turnId).remind
+  }
+  once('t1', '第一次送達的內文')
+  assert.deepEqual(again.turns.giveUp(once('t2', '第二次送達的內文')), [{ from: OWNER, id: B, count: 1 }])
 })
 
 test('逐封都回過：什麼都不再寄', () => {

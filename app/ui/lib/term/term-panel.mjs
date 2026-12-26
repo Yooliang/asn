@@ -136,15 +136,15 @@ export function candidateRows(list) {
       profile: c.profile, title: clip(c.tab_title, 60).replace(/[\u0000-\u001f\u007f]/g, ' ').trim(), folder: folderName(raw),
       authorized: c.cwd_authorized === true, verified, adopted,
       note: verified ? '' : clip(c.version_note, 120) || 'WezTerm 版本未驗證，只能讀取，不能代答或代送',
-      canAdopt: !adopted,
+      canAdopt: !adopted, id: adopted && typeof c.term_id === 'string' ? c.term_id : '',
     }
   })
 }
 
-/** 使用者按了「接手」：回給 term_adopt 的請求（pid、窗格、建立時間原樣帶回，後端會核對）；列不合格回 null */
+export const releasedRows = (rows, id) => rows.map(c => (c.adopted && c.id === id ? { ...c, adopted: false, canAdopt: true, id: '' } : c))
+
 export const adoptRequest = row => (row && posInt(row.pid, 1) && posInt(row.pane_id) && posInt(row.started_ms, 1) && row.canAdopt ? { pid: row.pid, pane_id: row.pane_id, started_ms: row.started_ms } : null)
 
-// 兩個寫入開關：kind＝answer（代答提問）／send（代送文字）
 export const UNLOCK_TEXT = {
   answer: { label: '允許 ASN 代答提問', ask: '要讓 ASN 能在這個窗格代按提問選項嗎？每次還是要你在 ASN 按「送出」，送前會重讀畫面、確認不是你正在操作的窗格。' },
   send: { label: '允許 ASN 代送文字', ask: '要讓 ASN 能往這個窗格代送文字嗎？每次還是要你在確認框按「確認送出」，送前會重新確認資料夾已授權、不是你正在操作的窗格。' },

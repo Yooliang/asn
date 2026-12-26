@@ -1,4 +1,5 @@
 import { buildHour, buildMain, buildNow, buildPr, buildProgress, mentionedIssues, rollupChecks, toCheck, typicalSeconds } from './lib.mjs';
+import { createOwn } from './own.mjs';
 import { mergeReview } from './pack-rules.mjs';
 import { MAIN, OVERVIEW, REPO, SUITES } from './queries.mjs';
 
@@ -6,15 +7,16 @@ const SLOTS = 60;
 const HOUR = 3600_000;
 
 const slim = (r) => ({
-  id: r.id, name: r.name, event: r.event, status: r.status, head_branch: r.head_branch, head_sha: r.head_sha, created_at: r.created_at, updated_at: r.updated_at,
+  id: r.id, name: r.name, event: r.event, status: r.status, head_branch: r.head_branch, from: r.head_repository?.full_name, head_sha: r.head_sha, created_at: r.created_at, updated_at: r.updated_at,
   check_suite_node_id: r.check_suite_node_id, pull_requests: (r.pull_requests ?? []).slice(0, 1).map((p) => ({ number: p.number })),
 });
 
-export function createCollector({ github, readMilestone, readRelease = async () => null, packer, log, conflicts: before = [] }) {
+export function createCollector({ github, meter, readMilestone, readRelease = async () => null, packer, log, conflicts: before = [], ownMachines = {} }) {
   let round = 0;
   let recent = { passed: [], failed: [] };
   let conflicts = before;
   let failedSuites = [];
+  const own = createOwn({ rest: github.rest, log, numbers: ownMachines });
 
   async function listRuns(query, maxPages = 1) {
     let all = [];
@@ -68,15 +70,13 @@ export function createCollector({ github, readMilestone, readRelease = async () 
     }
   }
 
-  async function collect(now) {
-    const [inProgress, queued, pending, answer, latest] = await Promise.all([
+  async function readChecks(now) {
+    const [inProgress, queued, pending, latest] = await Promise.all([
       listRuns('status=in_progress'),
       listRuns('status=queued', 2),
       listRuns('status=pending'),
-      github.graphql(OVERVIEW),
       round % 2 === 0 ? readRecent(now) : recent,
     ]);
-    const overview = answer.repository;
     recent = latest;
     round += 1;
 
@@ -86,7 +86,13 @@ export function createCollector({ github, readMilestone, readRelease = async () 
     const active = runs.map((r) => r.check_suite_node_id);
     const checks = await suiteChecks([...new Set([...active, ...hourFails.filter((id) => !known.has(id))])]);
     failedSuites = hourFails.map((id) => [id, checks.get(id) ?? known.get(id) ?? []]);
+    return { runs, checks, spots: await own.look({ runs, checksBySuite: checks, now }) };
+  }
 
+  async function collect(now) {
+    const shortUntil = meter.shortUntil();
+    const [checking, answer] = await Promise.all([shortUntil ? null : readChecks(now), github.graphql(OVERVIEW)]);
+    const overview = answer.repository;
     const prNodes = await vouched(overview.pullRequests.nodes);
     const commits = overview.ref.target.history.nodes;
     const ctx = {
@@ -97,11 +103,12 @@ export function createCollector({ github, readMilestone, readRelease = async () 
     const typical = typicalSeconds([...prNodes.map((p) => p.commits.nodes[0]?.commit), ...commits].flatMap(rollupChecks));
     const prs = prNodes.map((p) => buildPr(p, conflicts.includes(p.number), mergeReview));
     conflicts = prs.filter((p) => p.conflict).map((p) => p.n);
+    const must = { prs, main: buildMain(commits), quota: shortUntil ? { shortUntil } : null };
+    if (!checking) return { ...must, pack: await packer.look(overview) };
     const [pack, progress, release] = await Promise.all([packer.look(overview), collectProgress({ prNodes, prs, commits, now }), collectRelease(now)]);
     return {
-      now: { slots: SLOTS, ...buildNow({ runs, checksBySuite: checks, typical, ctx, now }) },
-      prs,
-      main: buildMain(commits),
+      ...must,
+      now: { slots: SLOTS, own: true, ...buildNow({ runs: checking.runs, checksBySuite: checking.checks, spots: checking.spots, typical, ctx, now }) },
       pack,
       hour: buildHour({ ...recent, checksBySuite: new Map(failedSuites), ctx, now }),
       ...progress,
@@ -109,13 +116,13 @@ export function createCollector({ github, readMilestone, readRelease = async () 
     };
   }
 
-  return { collect, conflicts: () => conflicts };
+  return { collect, conflicts: () => conflicts, ownMachines: own.numbers };
 }
 
 
 export const BUSY_MS = 60_000;
 export const IDLE_MS = 240_000;
-export const waitAfter = (data) => (data.now.running.length + data.now.queued.length === 0 ? IDLE_MS : BUSY_MS);
+export const waitAfter = ({ now }) => (now && now.running.length + now.queued.length === 0 ? IDLE_MS : BUSY_MS);
 
 export function changes(data, sent, mark = (text) => text) {
   const next = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, mark(JSON.stringify(v))]));
@@ -123,5 +130,5 @@ export function changes(data, sent, mark = (text) => text) {
   return { next, changed, body: { ...Object.fromEntries(changed.map((k) => [k, data[k]])), updatedAt: { '.sv': 'timestamp' } } };
 }
 
-export const summary = (data, changed, calls) =>
-  `在跑 ${data.now.running.length}、排隊 ${data.now.queued.length}、PR ${data.prs.length}；更新 ${changed.join('、') || '只有時間'}；近一小時 GitHub ${calls} 次`;
+export const summary = ({ now, prs }, changed, quota) =>
+  `${now ? `在跑 ${now.running.length}、排隊 ${now.queued.length}` : '額度不足，只做合併要用的查詢'}、PR ${prs.length}；更新 ${changed.join('、') || '只有時間'}；${quota}`;

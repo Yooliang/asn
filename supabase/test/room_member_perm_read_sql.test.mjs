@@ -1,4 +1,4 @@
-import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
+import { track, closeAtEnd, fastPGlite, useThenClose } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
@@ -61,9 +61,7 @@ const PHN = 'phn7a1', W1 = 'wrk9b2', Q2 = 'oth3c4', Q3 = 'thr5d6', R1 = 'rol8e7'
 const hash = s => createHash('sha256').update(s).digest('hex')
 
 async function boot({ apply = true } = {}) {
-  const db = track(new PGlite())
-  await db.exec(SUPABASE_STUBS)
-  for (const f of files.filter(f => f < F)) await db.exec(runnable(readMigration(f)))
+  const db = track(await PGlite.after([SUPABASE_STUBS, ...files.filter(f => f < F).map(f => runnable(readMigration(f)))]))
   if (apply) await db.exec(mig)
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y'), ('${U3}', 'c@x.y');
@@ -156,13 +154,13 @@ const scenarios = {
 }
 
 test('#4399 實跑：AI 讀者看到級別與備註、只看不能發言、能力欄照實', { skip }, async () => {
-  for (const [name, fn] of Object.entries(scenarios)) await fn(await world()).catch(e => { e.message = `${name}：${e.message}`; throw e })
+  for (const [name, fn] of Object.entries(scenarios)) await useThenClose(await world(), fn).catch(e => { e.message = `${name}：${e.message}`; throw e })
 })
 
 test('#4399 還原驗證：沒套本 migration 時，只有「真人」「沒有級別」兩條仍綠，其餘都紅', { skip }, async () => {
   const green = new Set(['真人讀不到級別與身分備註，回應也沒有能力欄', '沒有級別的成員照舊，不帶級別'])
   for (const [name, fn] of Object.entries(scenarios)) {
-    const outcome = await fn(await world({ apply: false })).then(() => 'green', () => 'red')
+    const outcome = await useThenClose(await world({ apply: false }), fn).then(() => 'green', () => 'red')
     assert.equal(outcome, green.has(name) ? 'green' : 'red', name)
   }
 })
