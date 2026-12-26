@@ -71,6 +71,7 @@ mod respond_gap;
 mod send_back_ops;
 mod roster_upload;
 mod inbox_pull;
+mod first_line;
 mod forward_ops;
 mod unsent;
 pub mod short_fwd;
@@ -476,6 +477,7 @@ pub struct Core {
     pub retry_at: Option<u64>,
     cursors: Cursors,
     held: HeldStore,
+    first_lines: first_line::FirstLines,
     cursor_warned: bool,
     launcher: Option<Arc<Launcher>>,
     partner_ops: Option<Arc<PartnerOps>>,
