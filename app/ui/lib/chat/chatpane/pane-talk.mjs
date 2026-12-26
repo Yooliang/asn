@@ -81,7 +81,7 @@ export function usePaneTalk({
       const q = msgQuote(m)
       if (isRoom.value) {
         if (Number.isInteger(q?.seq)) return jumpToSeq(q.seq)
-        noteFor('找不到原訊息，可能在更早的紀錄。')
+        noteFor('這則太舊，載不到。')
         return
       }
       const find = () => { const now = props.log.indexOf(m); return findQuoted(props.log, now >= 0 ? now : i, q, { meName: props.me.nick }) }
