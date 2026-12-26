@@ -1,4 +1,5 @@
 import { newClientId } from '../../core/client-id.mjs'
+import { composeReply, quoteLine } from '../reply-quote.mjs'
 import { attachmentFromFile } from '../../photo/photo-canvas.mjs'
 import { pendFailText, pendKind, makePreviewUrl, releasePreviewUrl, SENT_HOLD_MS, SENT_POLL_MS } from '../../photo/pending-attach.mjs'
 
@@ -64,16 +65,21 @@ export function usePanePending({ props, fid, attachAndWait, scrollDown, followTa
     }
   }
 
-  async function deliver(id, caption = '') {
+  async function deliver(id, caption = '', reply = null) {
     const h = held.get(id)
     if (!h) return { ok: false, error: '這個附件已經不在了' }
     const { owner, name } = list.value.find(x => x.id === id)
     const seen = mineAttachIds(props.log)
     patch(id, { state: 'busy', error: '' })
+    if (reply) h.reply = reply
+    const asked = h.reply?.sent ? null : h.reply?.target
+    const quote = { reply_to: asked?.seq }
+    if (h.photo) Object.assign(h.photo, quote)
+    if (asked) caption = composeReply(asked, caption.trim() || (asked.mention && `@${asked.mention}`)) || quoteLine(asked.author, asked.excerpt)
     let res
     try {
       if (!h.photo) {
-        h.photo = { ...await attachmentFromFile(h.source), client_id: newClientId() }
+        h.photo = { ...await attachmentFromFile(h.source), client_id: newClientId(), ...quote }
         patch(id, { width: Number(h.photo.width) || 0, height: Number(h.photo.height) || 0 })
       }
       res = await attachAndWait(h.photo, caption, owner, list.value.filter(x => x.owner === owner && x.state === 'wait').map(x => x.name))
@@ -83,6 +89,7 @@ export function usePanePending({ props, fid, attachAndWait, scrollDown, followTa
       if (gone) sayLost(lost)
       else if (busy.value) unsaid.push(lost)
     }
+    if (h.reply && res?.ok !== false) h.reply.sent = true
     if (res?.ok === false) {
       const e = list.value.find(x => x.id === id)
       console.info('[ASN] 附件沒有傳出去，留在對話裡等重送或刪除：', e?.name ?? '', String(res.error ?? ''))
