@@ -51,7 +51,7 @@ test('摘要：照目前的值顯示', () => {
   assert.equal(catSummary('accounts', { devices: [{ online: true }], accountCount: 2, accountCurrent: 'a@x.test' }), '2 個帳號，使用中：a@x.test')
   const look = catSummary('look', { frame: 'native', mode: 'merged', dpMode: 'side', toolbar: 'top', bubble: 'bubble', tabDim: 'device', groupDim: 'status' })
   assert.ok(look.includes('Windows 原生'), look)
-  assert.ok(look.includes('分頁依設備、分組依活躍度'), look)
+  assert.ok(look.includes('分頁依設備、分組依狀態'), look)
   assert.equal(catSummary('notify', { notify: { toast: true, msg: true, nudge: false, file: false } }), '右下角通知、通知聲音、自動念：關')
   assert.equal(catSummary('notify', { notify: { toast: false, msg: false, nudge: false, file: false }, ttsAuto: true }), '全部關閉、自動念：開')
   assert.equal(catSummary('voice', { voiceEnabled: false, notify: { toast: true } }), '右下角通知、念出訊息尚未啟用')

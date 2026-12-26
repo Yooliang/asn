@@ -53,6 +53,16 @@ pub fn current(dir: &Path) -> Result<Option<CodexLogin>, String> {
     Ok(None)
 }
 
+pub fn login_state(dir: &Path) -> crate::claude_login::Login {
+    use crate::claude_login::Login;
+    match current(dir) {
+        Ok(None) => Login::NotLoggedIn,
+        Ok(Some(c)) if c.email.is_empty() => Login::In(c.mode),
+        Ok(Some(c)) => Login::In(c.email),
+        Err(why) => Login::Unreadable(why),
+    }
+}
+
 #[cfg_attr(feature = "gui", tauri::command)]
 pub fn codex_account_current() -> Result<Option<CodexLogin>, String> {
     current(&codex_home())

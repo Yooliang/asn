@@ -48,6 +48,10 @@ export function createCredentialStore({ storage = undefined, now = () => Date.no
       touched = t
       setLocal(CREDENTIAL_KEY, JSON.stringify({ ...c, lastUsedAt: t }), storage)
     },
+    works() {
+      if (getLocal(CREDENTIAL_KEY, storage) !== null) return true
+      return setLocal(CREDENTIAL_KEY, '', storage) && removeLocal(CREDENTIAL_KEY, storage)
+    },
     clear() { touched = 0; return removeLocal(CREDENTIAL_KEY, storage) },
     needsRenew(c = read(storage)) { return !!c && c.expiresAt - now() <= RENEW_MARGIN_MS },
   }
@@ -59,6 +63,9 @@ export function refreshRequest({ base, anon, refresh }) {
     init: { method: 'POST', headers: { apikey: anon, 'content-type': 'application/json' }, body: JSON.stringify({ refresh_token: refresh }) },
   }
 }
+
+const REVOKED = new Set(['refresh_token_not_found', 'refresh_token_already_used', 'session_not_found', 'session_expired', 'invalid_grant', 'user_banned', 'user_not_found'])
+const isRevoked = (status, body) => status >= 400 && status < 500 && [body?.error_code, body?.code, body?.error].some(c => REVOKED.has(c))
 
 export async function renewCredential({ base, anon, store, fetchFn, locks = globalThis.navigator?.locks, now = () => Date.now() }) {
   const run = async () => {
@@ -76,7 +83,7 @@ export async function renewCredential({ base, anon, store, fetchFn, locks = glob
       store.save({ access: body.access_token, refresh: typeof body.refresh_token === 'string' ? body.refresh_token : c.refresh, expiresAt: now() + seconds * 1000 }, { keepLoginAt: c.loginAt })
       return { ok: true, access: body.access_token, renewed: true }
     }
-    if (res.status === 400 || res.status === 401 || res.status === 403) { store.clear(); return { ok: false, code: 'signed_out' } }
+    if (isRevoked(res.status, body)) { store.clear(); return { ok: false, code: 'signed_out' } }
     return { ok: false, code: 'token' }
   }
   return locks?.request ? locks.request(REFRESH_LOCK, run) : run()

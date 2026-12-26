@@ -26,6 +26,7 @@ import { toastSink } from '../../lib/notice/notify-sinks.mjs'
 import { usedModelLabel } from '../../lib/launch/remote-launch-models.mjs'
 import { ONBOARD_STORE } from '../../lib/onboard/onboard.mjs'
 import { resolveTyped } from '../../lib/partner-id.mjs'
+import { noticeStillFor, waitingChatId } from '../../lib/partner/partner-notice.mjs'
 import { singleFlight } from '../../lib/device/new-computer-guide.mjs'
 import { splitMachines } from '../../lib/device/remote-machines.mjs'
 import { platformOf, setNodePlatforms } from '../../lib/device/node-platform.mjs'
@@ -34,30 +35,36 @@ import { createReplaceFlow, newReplaceState, syncAfterReplace } from '../../lib/
 import { followSelfRename, renameDeviceFromPage } from '../../lib/device/device-rename.mjs'
 import { reactive, ref, watch } from './boot.mjs'
 import { pageResult } from '../../lib/notice/notify.mjs'
-import { devSync, info, me, notifyPrefs, reloadReleases } from './startup-prefs.mjs'
+import { devPrefs, devSync, info, me, notifyPrefs, reloadReleases } from './startup-prefs.mjs'
 import { core, sess } from './core-roster.mjs'
 
 bindPanelWins(() => sess.panelWins.length > 0)
 export const listSeen = () => listScreen.visible() || sess.panelWins.length > 0
 const listShown = async () => { await listScreen.refresh(); return listSeen() }
 
-// ---------- 開新夥伴 ----------
 export const cliTools = ref({})
-export const remoteLaunchers = ref({})   // node → launcher 摘要
-// 別台電腦回報的 pi 模型清單（#443／#444）：有就給「切換模型」的下拉選單，沒有回 null（對話框退回輸入框）
+export const remoteLaunchers = ref({})
+export const launchersSeen = ref('loading')
 export function remotePiModelsFor(node) {
   const pm = remoteLaunchers.value[node]?.pi_models
   return Array.isArray(pm) && pm.length ? async () => pm : null
 }
-export const remoteMachines = ref({})   // node → { platform, launch_closed_reason }（0.2 H2：沒開放時說明怎麼開，或那台自己寫的原因）
-watch(remoteMachines, m => setNodePlatforms(m, { node: info.node, phone: isPhone }), { immediate: true })   // 手機還是電腦只有 node-platform.mjs 一份判斷（#1829）
-export const launchPending = ref([])     // 啟動中列
-export const launchTrack = ref([])       // { id, node, name, profile } 遠端 launch uuid
-export const launchNotice = reactive({ open: false, title: '', body: '', logPath: '' })
+export const remoteMachines = ref({})
+watch(remoteMachines, m => setNodePlatforms(m, { node: info.node, phone: isPhone, platform: info.platform }), { immediate: true })
+export const launchPending = ref([])
+export const launchTrack = ref([])
+export const launchNotice = reactive({ open: false, title: '', body: '', logPath: '', goId: '' })
 const launchLogPaths = reactive({ bridgeLog: '', machineDir: '' })
 if (caps.bridge) void logViewApi.relayLogPaths().then(p => { if (p) Object.assign(launchLogPaths, p) }).catch(e => console.warn('[ASN] 讀不到記錄路徑', String(e?.message ?? e)))
 export function showLaunchNotice(notice) {
-  Object.assign(launchNotice, { open: true, logPath: launchNoticeLogPath(notice, launchLogPaths.bridgeLog), title: notice.title, body: notice.body })
+  Object.assign(launchNotice, { open: true, logPath: launchNoticeLogPath(notice, launchLogPaths.bridgeLog), title: notice.title, body: notice.body, goId: '' })
+}
+export function showPartnerWaiting(notice) {
+  showLaunchNotice(notice)
+  launchNotice.goId = waitingChatId(notice.pid, info.node, core.friends)
+}
+export function fillPartnerWaiting(item) {
+  if (launchNotice.open && noticeStillFor(item, launchNotice.body)) launchNotice.goId = waitingChatId(item.partner_id, info.node, core.friends)
 }
 export function closeLaunchNotice() { launchNotice.open = false }
 registerSink('F', toastSink(windowApi, { isOn: () => caps.desktopToast && notifyPrefs.value.toast !== false }))
@@ -92,10 +99,9 @@ export async function setKnownLoginOk(node, on) {
   known.busy = true
   try { await knownDeviceApi.setLoginOk(node, on); known.error = ''; await refreshKnown() } catch (e) { console.info('[ASN] 允許替這台登入沒改成', String(e?.message ?? e)); known.error = knownError(e) } finally { known.busy = false }
 }
-// 新設備第一次連上時「是不是取代舊的」卡片（#1860 H；手機同一份流程 lib/device/device-replace.mjs）。取代後把後台回寫的「已移除」當成拉到的新版併入，不是本機改完再推
 export const replaceSt = reactive(newReplaceState())
 export const replaceFlow = createReplaceFlow({
-  state: replaceSt, api: deviceReplaceApi, log: (...a) => console.info(...a),
+  state: replaceSt, api: deviceReplaceApi, removed: () => devPrefs.deviceRemoved, log: (...a) => console.info(...a),
   beforeReplace: () => devSync.flush(),
   afterReplace: () => syncAfterReplace({ getPrefs: authApi.getDevicePrefs, devSync, refreshRoster: () => core.refreshRoster(), log: (...a) => console.info(...a) }),
 })
@@ -162,9 +168,13 @@ const loadLaunchers = latestCall({
     const { launchers: map, machines: mach } = splitMachines(body)
     remoteLaunchers.value = map
     remoteMachines.value = mach
+    launchersSeen.value = 'ok'
     noteLaunchers(null)
   },
-  fail: noteLaunchers,
+  fail: err => {
+    if (launchersSeen.value !== 'ok') launchersSeen.value = 'failed'
+    noteLaunchers(err)
+  },
 })
 export async function refreshLaunchers() {
   launchersPace.mark()
@@ -181,15 +191,16 @@ export async function launchersLoop() {
   await launchersPace.tick()
   setTimeout(() => void launchersLoop(), LAUNCHERS_TICK_MS)
 }
-export const piSetup = reactive({ raw: null, busy: false, confirm: false, msg: '' })
+export const piSetup = reactive({ raw: null, busy: false, confirm: false, msg: '', failed: false })
+export function sayPiSetup(msg, failed = false) { piSetup.msg = msg; piSetup.failed = failed }
 export async function loadPiSetup() {
   if (!piLocalApi) return
   try { piSetup.raw = await piLocalApi.piSetupStatus() } catch { piSetup.raw = null }
 }
 export async function runPiSetup(call, doneText) {
   if (piSetup.busy) return
-  piSetup.busy = true; piSetup.confirm = false; piSetup.msg = ''
-  try { piSetup.raw = await call(); piSetup.msg = doneText } catch (e) { piSetup.msg = piSetupError(e) } finally { piSetup.busy = false }
+  piSetup.busy = true; piSetup.confirm = false; sayPiSetup('')
+  try { piSetup.raw = await call(); sayPiSetup(doneText) } catch (e) { sayPiSetup(piSetupError(e), true) } finally { piSetup.busy = false }
 }
 if (!info.shot) void reloadReleases()
 let launchPrefsRead = false
@@ -221,7 +232,9 @@ export async function saveLaunchPrefs(change) {
     console.info('[ASN] launch prefs', e.message)
     Object.assign(launchPrefs, before)
     launchMsg.value = `安全性沒有存成功：${plainMessage(e)}`
+    return
   }
+  await loadLaunchPrefs()
 }
 export const cwdReason = rawMessage
 export async function addLaunchCwd() {
@@ -238,18 +251,15 @@ export async function addLaunchCwd() {
 export async function addSuggestedCwd(p) {
   launchCwdMsg.value = ''
   if (!(await ensureLaunchPrefs())) { launchCwdMsg.value = LAUNCH_PREFS_UNREAD; return }
-  const prev = [...launchPrefs.cwdAllow]
-  launchPrefs.cwdAllow = [...prev, p]
-  try { await launchSetupApi.launchPrefsSet(launchPrefsToSave(launchPrefs)); stateLog.cwdAdded(p) } catch (e) {
+  try { await launchSetupApi.launchCwdAdd(p); stateLog.cwdAdded(p); await loadLaunchPrefs() } catch (e) {
     console.info('[ASN] 加入建議資料夾', cwdReason(e))
     stateLog.cwdRejected('加入', cwdReason(e))
-    launchPrefs.cwdAllow = prev
     launchCwdMsg.value = `加入資料夾沒有成功：${cwdReason(e)}`
   }
 }
 export async function removeLaunchCwd(p) {
   launchCwdMsg.value = ''
-  try { launchPrefs.cwdAllow = await launchSetupApi.launchCwdRemove(p); stateLog.cwdRemoved(p) } catch (e) {
+  try { launchPrefs.cwdAllow = await launchSetupApi.launchCwdRemove(p); stateLog.cwdRemoved(p); await loadLaunchPrefs() } catch (e) {
     console.info('[ASN] 移除工作資料夾', cwdReason(e))
     stateLog.cwdRejected('移除', cwdReason(e))
     launchCwdMsg.value = `移除沒有成功：${cwdReason(e)}`
