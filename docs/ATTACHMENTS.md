@@ -56,7 +56,7 @@ bucket `attachments`：**私有**、單檔上限 25 MB、`allowed_mime_types` �
 | `POST attach_init` | 要上傳網址。body：`kind`（image）、`mime`、`name`、`bytes`、`width`、`height`、`thumb`、`sha256`（可空）。檢查白名單、大小、縮圖格式、**每台設備總量**（未過期的附件合計 ≤ 500 MB 且 ≤ 50000 個）、每分鐘 30 次；另可帶標頭 `x-asn-user` 表示本人（見上，額度依寄件人分開算）。回 `{id, upload_url, expires_in, expires_at}`；`upload_url` 是 Storage 的一次性簽名網址，用 `PUT` 傳檔案位元組（`content-type: image/webp`）。 |
 | `POST attach_commit` | body：`id`。後端向 Storage 查實際大小與型別，一致才把 `pending` 改 `ready`；不一致刪檔並回 400。照片（webp）另外讀回整個檔，檔頭不是 webp 就刪檔並回 400 `unsupported_type`；帶 `EXIF` 或 `XMP ` 區塊（拍攝資訊，可能含拍攝位置）就拿掉後寫回同一路徑，再以原檔大小比對申報、把清掉後的大小以 `p_stored_bytes` 交給 `asn_relay_attach_commit` 記下（同時把 sha256 設成空值），照常 `ready`；寫回失敗回 500 `storage_unavailable`、不放行，原檔還在，直接重試（#5998）。資料庫還沒套用 `20261223620000_attach_commit_stored_bytes.sql`（不認得 `p_stored_bytes`）時記不下新大小，照舊刪檔並回 400 `has_metadata`。`unsupported_type` 與這種 `has_metadata` 刪檔後也把那一筆作廢成 `expired`（`asn_relay_attach_reject`），不再佔額度，之後由清理收掉；後台還沒套用 `20261222410000_attach_reject.sql` 時照舊留在 `pending`、只寫 log（#5957）；讀不到檔回 500 `storage_unavailable`、不放行（#4399）。 |
 | `GET attach_url&id=<編號>` | 換下載網址。回 `{url, expires_in, name, mime, bytes}`；不是寄件人、收件人（群組＝成員）一律 404（不分「不存在」與「沒權限」），過期回 410。 |
-| `POST attach_sweep` | 只有 `owner` 角色節點能呼叫：把過期與放棄的上傳真的從 Storage 刪除。`attach_init` 也會順手清最多 20 筆。 |
+| `POST attach_sweep` | 只有 `owner` 角色節點能呼叫：把過期與放棄的上傳真的從 Storage 刪除。`attach_init` 也會順手清最多 20 筆；電腦回報名單時每三小時順手清一輪，不用等有人傳檔案。 |
 | `POST send`（既有） | 新增選填 `attachment_ids`（uuid 陣列，最多 4）。寄出前驗：每個都是自己上傳、`ready`、尚未綁定、未過期；寄出後綁定到這封信。 |
 | `POST room_post`（既有） | 同樣選填 `attachment_ids`；綁定到該群組訊息。 |
 | `GET inbox`、`room_read`（既有） | 每封信多一個 `attachments` 陣列（沒有附件就不帶這欄）。 |
@@ -90,7 +90,7 @@ bucket `attachments`：**私有**、單檔上限 25 MB、`allowed_mime_types` �
 ## 保存與清理
 
 - `relay-purge-attachments`（pg_cron，每天 03:27 UTC，仿 `relay-purge-90d`）：把到期或放棄超過 1 小時的上傳標成 `expired` 並清掉縮圖；`removed_at` 已有值且超過 90 天的列刪除。
-- 實體檔案**只能經 Storage API 刪**（直接刪 `storage.objects` 資料列不會刪到底層檔案），所以由函式的 `attach_sweep`（與 `attach_init` 的順手清理）真的刪檔並寫 `removed_at`。部署後建議由維護者排一個每日呼叫 `attach_sweep` 的排程（見下），否則流量很低時過期檔案會多留一陣子。到期的附件不論檔案是否已刪，下載一律回 410。
+- 實體檔案**只能經 Storage API 刪**（直接刪 `storage.objects` 資料列不會刪到底層檔案），所以由函式的 `attach_sweep`（與 `attach_init` 的順手清理）真的刪檔並寫 `removed_at`。電腦回報名單（`roster`）時也會順手清，同一個執行個體三小時一輪，每輪最多 500 個（`attachments_sweep_tick.ts`），所以沒有人再傳檔案時，過期的也會被刪掉。到期的附件不論檔案是否已刪，下載一律回 410。
 
 ## 用戶端
 
@@ -140,5 +140,4 @@ bucket `attachments`：**私有**、單檔上限 25 MB、`allowed_mime_types` �
 2. 部署函式 `relay`（`node release/backend_deploy.mjs fn`，見 `BACKEND.md`）。
 3. 冒煙：用假金鑰呼叫 `?action=attach_url&id=00000000-0000-0000-0000-000000000000` 應回 401。
 4. 發新版 ASN。
-5. 選用：排每日 `attach_sweep`（例如 owner 節點的排程工作呼叫一次）。
-6. 官網隱私權政策（已改檔）另行部署。
+5. 官網隱私權政策（已改檔）另行部署。

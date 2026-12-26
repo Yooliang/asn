@@ -6,9 +6,11 @@ import { fileURLToPath } from 'node:url'
 import { sheetLoaded } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
 import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { guardsImporting, strayLocals } from '../helpers/guard-scan-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
+const LOCAL_OK = ['token-radius-group-2105', 'token-radius-line-2105', 'token-radius-mobile-css-2105', 'token-radius-shared-look-2105']
 
 test('#5657 sheetLoaded 共用出口：真 link 與 style @import 算載入、media 屬性不擋', () => {
   assert.equal(sheetLoaded('pages/a.html', '<link rel="stylesheet" href="../parts/x.css">', 'parts/x.css'), true)
@@ -23,8 +25,11 @@ test('#5657 sheetLoaded 共用出口：假 link 與註釋裡的 @import 不算�
   assert.equal(sheetLoaded('pages/a.html', '<p>../parts/x.css</p>', 'parts/x.css'), false)
 })
 
-test('#5657 sheetLoaded 已遷八支 radius 守門走共用出口、本地定義不再存在', () => {
-  for (const name of ['token-radius-about-panel-2105', 'token-radius-account-card-2105', 'token-radius-chat-media-2105', 'token-radius-style-base-2105', 'token-radius-mobile-page-2105', 'token-radius-update-panel-2105', 'token-radius-parts-2105', 'token-radius-skin-common-2105']) {
+test('#5657 sheetLoaded 掃到的已遷 radius 守門走共用出口、本地定義不再存在', () => {
+  const migrated = guardsImporting('sheetLoaded', 'token-radius-scan-2105')
+  assert.ok(migrated.length >= 8, '從 token-radius-scan 匯入 sheetLoaded 的守門只掃到 ' + migrated.length + ' 支')
+  assert.deepEqual(strayLocals('sheetLoaded', LOCAL_OK), [])
+  for (const name of migrated) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bsheetLoaded\b[^}]*\} from '\.\.\/helpers\/token-radius-scan-2105\.mjs'$/.test(line))
