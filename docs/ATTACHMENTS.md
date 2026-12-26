@@ -1,6 +1,6 @@
 # 附件（傳照片、傳檔案）設計
 
-狀態：已實作，尚未部署（migration 與函式由負責的 session 自行判斷套用，不需再徵求同意，步驟見最後一節）。對應 [ROADMAP.md](ROADMAP.md) 第 5 項。
+狀態：已上線（最後一節是當初的部署步驟，重建後台時參考）。對應 [ROADMAP.md](ROADMAP.md) 第 5 項。
 
 ## 原則
 
@@ -17,7 +17,7 @@
 - 白名單（副檔名＝型別）：pdf、txt、md、json、csv、zip、docx、xlsx、pptx。單檔 ≤ 25 MB；每台設備未過期附件合計 ≤ 500 MB 且 ≤ 50000 個（照片與檔案共用；靠容量上限管，個數只當保險）。
 - 額度依寄件人分開算（#1723）：每筆附件記「本人」或「AI」（`relay.attachments.sender_kind`；空值＝舊資料，只算設備總量）。本人以登入憑證判定，跟信件 owner_signed 是同一套規則：`attach_init` 帶標頭 `x-asn-user`，資料庫核對該使用者擁有這台設備才記本人，其餘（沒帶、擁有關係不符）記 AI。設備總量不變；另有「AI 上限」（300 MB／50000 個），讓 AI 視窗互寄的截圖擠不掉本人的空間。AI 上限由 Edge 常數 `AI_QUOTA_BYTES`／`AI_QUOTA_COUNT` 決定，2026-11-19 起啟用（本人各設備已換到 ≥0.2.32 帶憑證的版本）；帶本人憑證的上傳不計入 AI 桶。超額回 413 `quota_exceeded`，多帶 `scope`（`device`＝設備總量滿、`agent`＝AI 桶滿）。
 - 不壓縮、不轉檔，位元組原樣上傳。三道檢查：ASN 的 Rust 端（副檔名、內容檔頭、大小）→ 後端 `attach_init`（副檔名與型別一致、大小）→ 後端 `attach_commit`（Storage 實際大小與型別）；下載端（ASN、`attach.mjs`）存檔前再比對一次內容檔頭（pdf＝`%PDF-`、zip／Office＝`PK`、文字檔不得含 NUL）。
-- 顯示：ASN 對話裡是檔案卡（檔名、大小、點一下下載並另存到 `下載\ASN`；md 檔點一下是在 ASN 裡預覽，見下面「文件預覽」）；Claude 視窗與雲端代理收到 `〔檔案〕檔名（2.5 MB）下載：node "…/attach.mjs" --id <編號>`。
+- 顯示：ASN 對話裡是檔案卡（檔名、大小、點一下下載並另存到 `下載\ASN`；md 檔點一下是在 ASN 裡預覽，見下面「文件預覽」）；Claude 視窗收到 `〔檔案〕檔名（2.5 MB）下載：<asn-cli 完整路徑> attach --id <編號>`，雲端代理收到的下載指令是 `node …/attach.mjs --id <編號>`。
 - 授權、30 天保存、清理與照片完全相同。
 
 ## 可重用的送出介面（給之後的截圖標註功能）
@@ -42,7 +42,7 @@ bucket `attachments`：**私有**、單檔上限 25 MB、`allowed_mime_types` �
 | `width`、`height` | 圖片尺寸（可空） |
 | `thumb` | 縮圖：`data:image/webp;base64,…`，≤ 12000 字（約 9 KB），可空 |
 | `sha256` | 內容雜湊（可空，預留去重） |
-| `storage_path` | `<租戶>/<節點>/<附件編號>.webp` |
+| `storage_path` | `<租戶>/<節點>/<附件編號>.webp`（照片）；其他檔案是 `.bin` |
 | `status` | `pending`（已要網址、未確認）→ `ready`（已確認）→ `expired` |
 | `message_id` | 綁定的一對一信件；`room_id`＋`room_seq` 綁定的群組訊息 |
 | `created_at`、`committed_at`、`expires_at`、`removed_at` | `expires_at` 預設建立後 30 天；`removed_at` 是檔案真的從 Storage 刪掉的時間 |
@@ -76,7 +76,7 @@ bucket `attachments`：**私有**、單檔上限 25 MB、`allowed_mime_types` �
 
 - 內文 `body` 照舊必填。寄件端在內文最前面放一行**可讀的替代文字** `〔照片〕檔名`，所以沒升級的用戶端（舊版 ASN、舊橋、舊腳本）看到的是「有一張照片，檔名是…」，不會看到亂碼，也不會壞。
 - 新用戶端讀 `attachments`；舊用戶端不認得這個欄位就忽略。
-- 信件資料表不動，也就不需要改 `irori_relay_send`／`inbox`／`room_*` 這幾個大函式。
+- 信件資料表不動，也就不需要改 `asn_relay_send`／`asn_relay_inbox`／`asn_relay_room_*` 這幾個大函式。
 - 過期後 `expired: true`、`thumb` 為 null。
 - 型別白名單在 `_shared/attachments.ts` 的 `ATTACH_KINDS`／`FILE_TYPES`，要同時更新 migration 的 bucket `allowed_mime_types` 與表的 mime check（有守門測試比對兩邊）。檔案的副檔名必須在白名單且與型別一致（例如 `.exe` 標成任何型別都被擋）。
 
@@ -101,7 +101,7 @@ bucket `attachments`：**私有**、單檔上限 25 MB、`allowed_mime_types` �
   - 上限 200 MB，超過先刪最久沒看的。保留到附件本身的到期時間（畫面從信件的 `expires_at` 帶來），最多存進來起算 30 天。
   - 帳號隔離：`attach-cache/.owner` 記著帳號的雜湊（不留 email 原文）。每次用快取前先對，換人登入、登入過期被登出都會整個清空；下載途中帳號換了就不寫回。登出、登入指令也直接清空。
   - 同一個行程內讀寫排隊（一把鎖），暫存檔名帶隨機尾碼；先寫暫存檔再改名。連結、junction 一律不跟著走。Linux／macOS 資料夾 0700、檔案 0600。
-  - 前端在記憶體記住最近看過的 5 張（`shownPhotos`），同一個畫面再點同一張不必再跨到 Rust。登入、登出、Rust 發 `attach-cache-cleared` 事件時清掉（電腦版每個視窗各自清）。
+  - 前端在記憶體記住最近看過的照片（`shownPhotos`，最多 80 張、合計約 24 MB，畫面上看得到的不丟），同一個畫面再點同一張不必再跨到 Rust。登入、登出、Rust 發 `attach-cache-cleared` 事件時清掉（電腦版每個視窗各自清）。
 - **存檔位置表（#2746，電腦與手機都有）**：附件另存成功之後，本機記一筆「附件編號 → 存到哪」（`src-tauri/src/media/saved_loc.rs`，記錄、修剪、查檔案在不在、取要開的資料夾都只走它）。擁有者 12-06：「記錄下來之後那個位置如果沒東西就應該可以被下載，如果東西存在那就是變成可以開啟資料夾，這樣應該很單純」。
   - 位置與上限：`saved-locations.json`，電腦放機器資料夾、手機放 App 資料夾；上限 1000 筆、90 天（以存檔時間計），只在加入新筆時修剪。**檔案不見了絕不刪筆**（那是「已被移動」，使用者可能之後搬回來）；換帳號不清；讀不到或壞掉就當空表繼續，原文寫進記錄。
   - 電腦存完整路徑，只拿來查在不在、開上一層資料夾；手機存的是給人看的文字（例如「下載/ASN/檔名」）與外殼匯出時拿到的項目位址（`uri`，系統下載清單裡那個項目的位址，格式只收 `content://media/external/downloads/<數字>`，不合格的當作沒有位址、不讓存檔失敗），兩者都只記下來、絕不拿來開任何東西，Rust 也不自己拿位址去查。前端從不帶路徑：查詢 `relay_attachment_saved_state`（一批最多 50 個編號，每個回 `here`＝檔案還在原位、`moved`＝被搬走或刪掉、`unknown`＝查不準；從沒存過的不會出現）、開資料夾 `relay_attachment_reveal`（只收附件編號）。手機的查詢先回有記錄的 `here`，記錄裡有位址的每筆多帶一個選用的 `uri`（電腦版沒有這個欄位），再由手機入口請外殼查（見下一條）；手機在外殼匯出成功之後才呼叫 `relay_attachment_saved_record(id, label, uri)`，同一個附件再存會換成新的 label 與 uri。
@@ -113,7 +113,7 @@ bucket `attachments`：**私有**、單檔上限 25 MB、`allowed_mime_types` �
 - **Claude 視窗（收發室橋轉交）**：橋把信轉給視窗時，在內文後面加一行 `〔照片〕檔名（image/webp，183 KB，1536×2048）下載：<asn-cli 完整路徑> attach --id <編號>`，與內文一起放在既有的外部資料區塊內（`<<<MAIL … MAIL>>>`）。`asn-cli recv` 的 JSON 行同樣把這行附在 `body` 後面，並多一個 `attachments` 欄位。
 - **Codex 視窗與背景夥伴（Gemini、Grok）**（#7795）：橋先下載好再交給它，那一行改成 `〔照片〕檔名（…）已下載到：<完整路徑>`（`bridge/attach_ready.rs`）。Codex 的沙盒不讓指令連網路，給下載指令它跑不動；背景夥伴的「執行指令」設成先問時，也不用為了下載再問一次。存放位置與檢查跟 `asn-cli attach` 同一支。一封信的附件一起等，最多 45 秒；下載不到就照舊給下載指令，原因寫進記錄。等的時候不擋別的信。
 - **雲端代理**：照官網技能產生的看信腳本顯示附件、用它的下載腳本下載；`inbox.jsonl` 保存原始的 `attachments`（不含縮圖）。
-- 下載指令（`asn-cli attach`）：`--id <編號> [--out <路徑>]`，向 `attach_url` 換網址再下載，預設存到工作資料夾的 `attachments/`，檔案權限 600，不覆蓋既有檔案，下載後檢查大小與 webp 檔頭，印出本機路徑。網址只接受與收發室同一主機。
+- 下載指令（`asn-cli attach`）：`--id <編號> [--out <路徑>]`，向 `attach_url` 換網址再下載，預設存到工作資料夾的 `attachments/`，檔案權限 600，不覆蓋既有檔案，下載後檢查大小與 webp 檔頭，印出本機路徑。網址只接受與收發室同一主機，或兩個官方主機（`relay.myasn.app` 與後台專案的 `supabase.co` 網域）互認，互認時只收 https。
 - 檔名與其他欄位來自寄件人，視為外部資料：進替代文字、提示行前一律清掉控制字元、換行與括號；附件編號必須是 uuid 才會組進指令。
 
 ## 相容與風險
