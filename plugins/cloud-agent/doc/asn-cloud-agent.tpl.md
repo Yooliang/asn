@@ -667,7 +667,7 @@ $HOME_DIR/
 - 檔頭：attach.mjs：下載收到的附件。node attach.mjs --id <附件編號> [--out <路徑>]
 - 檔頭：向後端換一次 5 分鐘有效的下載網址 → 下載 → 檢查大小與檔頭 → 存到 <home>/attachments/（權限 600、不覆蓋既有檔案）。
 - 檔頭：exit code：1 用法／目的地已有檔案、2 缺設定、4 後端或下載錯誤。輸出 `saved <路徑>`。
-- `: !b.subarray(0, 8192).includes(0)`：文字檔不得含 NUL
+- `textOk`：文字檔不得含 NUL；開頭有 UTF-16 記號的，看有沒有兩個都是 0 的字
 - `if (!hostOk || u.protocol !== 'https:') throw new Fail(4, '下載網址不在 ASN 的主機上，拒絕下載'…`：防被誘導去抓別的網址
 
 ```js
