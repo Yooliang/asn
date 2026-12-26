@@ -83,7 +83,7 @@ const roomBody = (payload, text, id) => {
   return body
 }
 
-const MISSED_KEYS = ['unmatched', 'out_of_cards']
+const MISSED_KEYS = ['unmatched', 'over_limit', 'out_of_cards']
 const missedOf = sent => Object.fromEntries(MISSED_KEYS.filter(k => sent?.[k] !== undefined).map(k => [k, sent[k]]))
 
 const UPLOADED_MAX = 20

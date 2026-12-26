@@ -322,7 +322,7 @@ pub async fn send_attachment_signed(relay: &Relay, http: &reqwest::Client, paylo
 
 fn room_sent(sent: &Value, id: &str, photo: &Photo) -> Value {
     let mut out = json!({ "seq": sent.get("seq"), "attachment_id": id, "name": photo.name, "bytes": photo.bytes.len() });
-    for key in ["unmatched", "out_of_cards"] {
+    for key in ["unmatched", "over_limit", "out_of_cards"] {
         if let Some(names) = sent.get(key) {
             out[key] = names.clone();
         }
