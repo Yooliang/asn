@@ -43,6 +43,7 @@ mod first_run;
 #[path = "mailroom/heartbeat.rs"] mod heartbeat;
 #[path = "mailroom/self_windows.rs"] #[cfg(desktop)]
 mod self_windows;
+#[path = "mailroom/open_request.rs"] mod open_request;
 #[path = "paths/home.rs"] mod home;
 #[path = "device/identity.rs"] mod identity;
 #[path = "mailroom/invite_link.rs"] mod invite_link;
@@ -292,7 +293,7 @@ use self::relay_cmds::{InviteInbox, deliver_invite, invite_pending, relay_ack, r
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
-use self::relay_cmds::{acct_remote_report, collect_and_report, relay_launch, relay_launchers, report_accounts};
+use self::relay_cmds::{acct_remote_report, collect_and_report, login_turned, relay_launch, relay_launchers, report_accounts};
 #[allow(unused_imports)]
 pub(crate) use self::relay_cmds::{relay_of};
 #[allow(unused_imports)]
@@ -541,14 +542,9 @@ pub fn run() {
         ui_log::settle_after_pid(old, ui_log::AFTER_PID_WAIT, ui_log::AFTER_PID_EXTRA_WAIT, heartbeat::pid_alive, heartbeat::is_asn_process, |l| ui_log::log_info(&exit_log_dir, l));
     }
 
-    // 同一個視窗名只留一個 ASN（另一個還活著就退出，同 recv.mjs 的 exit 3）。
-    // 這個新開的是被邀請連結叫起來的（asn://invite/<碼>）：先把碼放進信箱檔，正在跑的那個 ASN 會取走並跳出「加入群組」
     if let Some(r) = &relay_obj {
         if let Some(h) = heartbeat::other_instance(&work_dir, &r.window_name(), std::process::id()) {
-            let args: Vec<String> = std::env::args().skip(1).collect();
-            if let Some(link) = invite_link::invite_link_from_args(&args) {
-                let _ = invite_link::drop_in_inbox(&work_dir, link.payload());
-            }
+            open_request::hand_over(&work_dir, &std::env::args().skip(1).collect::<Vec<_>>(), h.pid);
             elog!("視窗「{}」已經有一個 ASN 在跑（pid {}）", r.window_name(), h.pid);
             #[cfg(desktop)]
             ui_log::log_exit(&exit_log_dir, &format!("同一個視窗名已經有 ASN 在跑（pid {}），這個不開", h.pid));

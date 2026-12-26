@@ -108,6 +108,7 @@ pub struct Relay {
     started_ms: u64,
     spool: Mutex<Vec<Value>>,
     presence_kind: std::sync::OnceLock<&'static str>,
+    trouble: Mutex<Option<String>>,
     #[cfg(desktop)]
     presence_link: presence_state::Link,
 }
@@ -135,9 +136,13 @@ mod partner_op_contract_tests;
 #[cfg(test)]
 mod usage_since_tests;
 #[cfg(test)]
+mod room_again_tests;
+#[cfg(test)]
 mod signed_calls_1812_tests;
 #[cfg(test)]
 mod offline_3201_tests;
+#[cfg(test)]
+mod not_json_8148_tests;
 #[cfg(test)]
 mod group_rename_tests;
 #[cfg(test)]
@@ -159,6 +164,8 @@ mod closed_port_3031_tests;
 #[cfg(test)]
 pub(crate) mod entry_tests;
 #[cfg(test)]
+mod gz_tests;
+#[cfg(test)]
 mod presence_token_tests;
 #[cfg(test)]
 mod presence_kind_5653_tests;
@@ -168,12 +175,14 @@ mod presence_state_tests;
 pub type CapsSource = std::sync::Arc<dyn Fn() -> Option<Value> + Send + Sync>;
 
 mod entry;
+mod gz;
 mod errors;
 mod bodies;
 mod builders;
 mod client;
 mod inbox_calls;
 mod presence_loop;
+mod trouble;
 #[cfg(desktop)]
 mod presence_state;
 pub(crate) mod presence_token;
@@ -190,7 +199,7 @@ use self::builders::{LAUNCH_NAME_HINT, acct_node_ok, group_node_agent, group_roo
 #[allow(unused_imports)]
 pub(crate) use self::builders::acct_email;
 #[allow(unused_imports)]
-pub use self::builders::{GROUP_ACTIONS, LAUNCH_CWD_MAX_CHARS, PARTNER_OPS, build_acct_ask_body, build_acct_cancel_body, build_acct_list_body, build_acct_status_body, build_acct_switch_body, build_group_body, build_launch_body, build_launch_cancel_body, build_launchers_body, build_partner_archive_body, build_partner_op_body, build_partner_ops_body, build_partner_usage_since_body, build_perm_decide_body, build_read_sync_body, build_room_post_body, build_room_read_action, build_term_decide_body, split_read_sync_marks, system_alert_body, valid_invite_code, valid_launch_name, valid_model_str, valid_room_id};
+pub use self::builders::{GROUP_ACTIONS, LAUNCH_CWD_MAX_CHARS, PARTNER_OPS, build_acct_ask_body, build_acct_cancel_body, build_acct_list_body, build_acct_status_body, build_acct_switch_body, build_group_body, build_launch_body, build_launch_cancel_body, build_launchers_body, build_partner_archive_body, build_partner_op_body, build_partner_ops_body, build_partner_usage_since_body, build_perm_decide_body, build_read_sync_body, build_room_post_body, build_room_read_action, build_term_decide_body, split_read_sync_marks, system_alert_body, valid_invite_code, valid_launch_name, valid_room_id};
 #[allow(unused_imports)]
 use self::errors::{CONNECT_RETRY_MS, GATEWAY_RETRY_MS};
 #[allow(unused_imports)]

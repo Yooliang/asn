@@ -7,33 +7,31 @@ export const ROOM_GROUP_KEY = 'rooms'
 export const ROOM_GROUP_LABEL = '群組對話'
 export const ROOM_EMPTY_HINT = '還沒有群組。你可以自己建立一個，或貼上別人給你的邀請連結加入。'
 export const ROOM_POLL_MS = 60_000
-export const ROOM_FIRST_LOAD = 50        // 第一次打開一個群組，讀最近幾則
-export const ROOM_KEEP = 300             // 畫面上最多留幾則
-export const ROOM_BACK_MAX = 1000        // 點群組訊息編號（#1530）時最多往前補載幾則；更舊的就說載不到
-export const ROOM_KEEP_MAX = ROOM_KEEP + ROOM_BACK_MAX   // 往前補載過之後，畫面上最多留幾則（重開群組才回到 ROOM_KEEP）
+export const ROOM_FIRST_LOAD = 50
+export const ROOM_READ_MAX = 200
+export const ROOM_KEEP = 300
+export const ROOM_BACK_MAX = 1000
+export const ROOM_KEEP_MAX = ROOM_KEEP + ROOM_BACK_MAX
 export const ROOM_BODY_MAX = 20_000
 
-// 對話分頁記的「最後使用」可以是夥伴 id，也可以是 room:<群組代號>
 export const roomChatId = id => `${ROOM_PREFIX}${id}`
 export const isRoomChat = id => typeof id === 'string' && id.startsWith(ROOM_PREFIX) && id.length > ROOM_PREFIX.length
 export const roomIdOf = chatId => (isRoomChat(chatId) ? chatId.slice(ROOM_PREFIX.length) : '')
 
 import { mentionTargets } from '../chat/mention.mjs'
+import { normalizeSearchQuery } from '../chat/search.mjs'
 import { normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { modelVendorKey } from '../roster/vendor-icons.mjs'
 import { offlineNames, quotaOutNames } from '../rooms/group-offline.mjs'
 import { LABEL_HIDDEN_MARKS } from '../partner/partner-name.mjs'
-import { KIND_BADGE, isAiMember, isGuestRoom, kindOf, memberPartners, safeLabel, speakerAvatarSeed, speakerLabels } from '../rooms/groups.mjs'
+import { KIND_BADGE, isAiMember, isGuestRoom, kindOf, memberPartners, roomInitial, safeLabel, speakerAvatarSeed, speakerLabels } from '../rooms/groups.mjs'
+import { cutText } from '../core/value.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
 import { OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 
-const oneLine = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
+const oneLine = (s, n) => cutText(String(s ?? '').replace(/\s+/g, ' ').trim(), n)
 const systemText = s => String(s ?? '').replace(LABEL_HIDDEN_MARKS, '')
 const memberList = r => (Array.isArray(r?.mine) ? r.mine : [])
-// 這個群組裡「我」的未讀（我的各個成員身分加總）
-// 只算「我本人」的未讀（成員鍵以 ~ 開頭＝真人身分：~u:<帳號>、~owner）。我名下 AI 視窗各自的未讀要等它們的橋去讀才會清，不能算進我的徽章，否則數字會一直卡住
-// 每位 AI 成員的狀態（畫面用）：{ [成員鍵]: { vendor: 引擎名（小寫，沒有＝空字串）, off: 離線 } }。
-// 後台沒給 online 欄位（舊後台）就當在線；真人沒有狀態、不放進來
 export function speakerStates(members) {
   const out = {}
   for (const m of Array.isArray(members) ? members : []) {
@@ -48,14 +46,13 @@ export function speakerStates(members) {
 }
 export const roomUnread = r => memberList(r).reduce((n, m) => n + (typeof m?.member === 'string' && m.member.startsWith('~') && Number.isInteger(m?.unread) && m.unread > 0 ? m.unread : 0), 0)
 
-// 名單上的群組列：最近有動靜的在前；搜尋字比對群組名
 export function roomItems(rooms, { query = '', plainText = s => s } = {}) {
-  const q = String(query ?? '').trim().toLowerCase()
+  const q = normalizeSearchQuery(query)
   const rows = []
   for (const r of Array.isArray(rooms) ? rooms : []) {
     if (!r || typeof r.id !== 'string') continue
     const name = String(r.name || '未命名的群組')
-    if (q && !plainText(name).toLowerCase().includes(q)) continue
+    if (q && !normalizeSearchQuery(plainText(name)).includes(q)) continue
     const count = Array.isArray(r.members) ? r.members.length : memberList(r).length
     rows.push({
       id: r.id, chatId: roomChatId(r.id), name, count, unread: roomUnread(r), lastSeq: Number.isInteger(r.last_seq) ? r.last_seq : 0,
@@ -85,7 +82,7 @@ export function memberIdentity(room, selfNode, windowName) {
 }
 
 export function roomPseudoFriend(row) {
-  return { id: row.chatId, nick: row.name, psm: `${row.count} 位成員`, status: 'online', room: true, group: true, node: '', device: '', agent: '', hue: 205, dp: row.name.slice(0, 1), unread: 0, external: row.external === true, host: row.host === true, guest: row.guest === true, mentionable: row.mentionable ?? [], spk: row.spk ?? {}, offline: row.offline ?? [], quotaOut: row.quotaOut ?? [], partners: row.partners ?? {}, lastSeq: Number.isInteger(row.lastSeq) ? row.lastSeq : 0 }
+  return { id: row.chatId, nick: row.name, psm: `${row.count} 位成員`, status: 'online', room: true, group: true, node: '', device: '', agent: '', hue: 205, dp: roomInitial(row.name), unread: 0, external: row.external === true, host: row.host === true, guest: row.guest === true, mentionable: row.mentionable ?? [], spk: row.spk ?? {}, offline: row.offline ?? [], quotaOut: row.quotaOut ?? [], partners: row.partners ?? {}, lastSeq: Number.isInteger(row.lastSeq) ? row.lastSeq : 0 }
 }
 
 const fromLabel = m => {

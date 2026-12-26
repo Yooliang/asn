@@ -261,11 +261,7 @@ pub(super) async fn relay_attachment_save(
 ) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
     let r = relay_of(&app)?;
-    let start = dir_state.0.lock().ok().and_then(|g| g.clone()).filter(|d| d.is_dir()).unwrap_or_else(|| {
-        let d = identity::home_dir().join("Downloads").join("ASN");
-        let _ = std::fs::create_dir_all(&d);
-        d
-    });
+    let start = dir_state.0.lock().ok().and_then(|g| g.clone()).filter(|d| d.is_dir()).unwrap_or_else(|| saved_loc::first_save_dir(handle.path().download_dir().ok(), &identity::home_dir(), &|m| elog!("{m}")));
     let pick = |fname: &str, ext: Option<&'static str>| {
         let mut b = handle.dialog().file().set_title("另存新檔").set_directory(&start).set_file_name(fname);
         if let Some(e) = ext {

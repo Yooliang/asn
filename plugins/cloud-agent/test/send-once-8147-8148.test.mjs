@@ -14,6 +14,7 @@ async function world(replies, work) {
   const server = http.createServer(async (req, res) => {
     let raw = ''
     for await (const p of req) raw += p
+    if (/action=room_list/.test(req.url)) return res.end(JSON.stringify({ rooms: [{ id: 'g1', mine: [{ member: 'cloudx~小真' }] }] }))
     got.push(JSON.parse(raw))
     const r = replies[Math.min(got.length, replies.length) - 1]
     if (r.drop) return req.socket.destroy()
@@ -52,6 +53,7 @@ for (const [name, send] of Object.entries(SENDERS)) {
         assert.match(got[0].client_id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
         assert.equal(new Set(got.map(b => b.client_id)).size, 1)
         assert.equal(/沒有點到 @沒這人/.test(r.said), name.endsWith('post'))
+        if (name.endsWith('post')) assert.deepEqual(new Set(got.map(x => x.as_agent)), new Set(['小真']))
       }),
       ...['<html>blocked</html>', '', '[]', '{"ok":true}'].map(body => world([{ status: 200, body }], async (run, got) => {
         const r = await send(run)
