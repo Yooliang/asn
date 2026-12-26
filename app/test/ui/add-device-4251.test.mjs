@@ -417,7 +417,7 @@ test('#4533 窄版返回鍵：從哪一頁進來的新增頁就退回哪一頁�
     assert.equal(stepBack(), false, '已經在設備頁，照原本退')
     flow.left = 0
     flow.state = { page: 'pc', vendor: 'claude', bind: null, busy: true }
-    assert.equal(stepBack(), true, '忙的時候留在原頁')
+    assert.equal(stepBack(), 'busy', '忙的時候留在原頁')
     assert.equal(flow.left, 0)
     flow.state = { page: 'pc', vendor: 'claude', bind: null }
     st.fourth = { page: { kind: 'setting', cat: 'me' } }
