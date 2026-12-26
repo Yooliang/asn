@@ -35,14 +35,14 @@ export function createBackend({ base, session, fetchFn = (...a) => globalThis.fe
     if (prepare) await prepare(action)
     if (!session.signedIn()) throw signedOutError()
   }
-  async function send(action, { query, body, keepalive = false, token = '' } = {}) {
+  async function send(action, { query, body, keepalive = false, token = '', timeoutMs: waitMs = timeoutMs } = {}) {
     if (!token) await enter(action)
     const init = {
       method: body === undefined ? 'GET' : 'POST',
       headers: { [WEB_USER_HEADER]: `Bearer ${token || session.token()}`, [WEB_DEVICE_HEADER]: session.deviceId(), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       ...(keepalive ? { keepalive: true } : {}),
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: AbortSignal.timeout(waitMs),
     }
     let res
     try { res = await fetchFn(urlOf(base, action, query), init) } catch (e) {

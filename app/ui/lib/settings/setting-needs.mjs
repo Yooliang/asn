@@ -47,7 +47,7 @@ export const ITEM_NEEDS = build(
   group([], 'device-remove', 'file.me.deviceRemoved'),
   group([], 'device-restore'),
   group([], 'device-rename', 'device-rename-clear', 'file.settings.window_name'),
-  group([], 'replace-pick', 'replace-do', 'replace-keep'),
+  group([], 'replace-pick', 'replace-do', 'replace-keep', 'replace-clear'),
   group([], 'known-forget', 'known-restore', 'known-refresh'),
   group([], 'roster-refresh'),
   group([], 'app.web-idle'),

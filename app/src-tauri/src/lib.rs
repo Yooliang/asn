@@ -292,7 +292,7 @@ use self::relay_cmds::{InviteInbox, deliver_invite, invite_pending, relay_ack, r
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
-use self::relay_cmds::{acct_remote_report, collect_and_report, relay_launch, relay_launchers, report_accounts};
+use self::relay_cmds::{acct_remote_report, collect_and_report, login_turned, relay_launch, relay_launchers, report_accounts};
 #[allow(unused_imports)]
 pub(crate) use self::relay_cmds::{relay_of};
 #[allow(unused_imports)]
