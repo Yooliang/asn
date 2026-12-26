@@ -8,6 +8,7 @@ import { rpcCall } from "./rpc_call.ts";
 
 export const WEB_HEADER = "x-asn-web";
 export const WEB_FORBIDDEN = "web_forbidden";
+export const WEB_FULL = "web_full";
 
 export const WEB_DEVICE = /^[A-Za-z0-9_-]{16,64}$/;
 
@@ -366,7 +367,7 @@ export async function gateWebRequest(deps: WebDeps, r: WebRequestInfo): Promise<
     case undefined: break;
     case "signed_out": case "forbidden": case "bad_request": return reply(401, "unauthorized");
     case "unknown": return reply(403, WEB_FORBIDDEN);
-    case "too_many": return reply(429, "too_many");
+    case "too_many": return reply(429, WEB_FULL);
     case "tenant_inactive": return reply(403, "tenant_inactive");
     default: return reply(400, "bad_request");
   }

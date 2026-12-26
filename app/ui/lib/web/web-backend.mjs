@@ -9,6 +9,7 @@ export const SIGNED_OUT_TEXT = '尚未登入，請先登入'
 export const FORBIDDEN_CODE = 'web:forbidden'
 export const FORBIDDEN_TEXT = '網頁版不能做這件事'
 export const TOO_MANY_TEXT = '操作太頻繁，請稍後再試'
+export const WEB_FULL_CODE = 'web_full'
 export const REQUEST_TIMEOUT_MS = 30_000
 
 export const signedOutError = () => Object.assign(new Error(SIGNED_OUT_TEXT), { code: SIGNED_OUT_CODE })
@@ -52,7 +53,8 @@ export function createBackend({ base, session, fetchFn = (...a) => globalThis.fe
     if (!res.ok) {
       let data = null
       try { data = await res.json() } catch (e) { log('[ASN]', `網頁後台 ${action} 的錯誤回應不是 JSON：${String(e?.message ?? e)}`) }
-      if (res.status === 401 && typeof data?.error === 'string' && data.error && onSignedOut) onSignedOut()
+      const code = typeof data?.error === 'string' ? data.error : ''
+      if ((res.status === 401 || code === WEB_FULL_CODE) && code && onSignedOut) onSignedOut(code)
       const err = failure(action, res.status, data, log)
       if (err.code === PIN_CODE && onPin) onPin(data)
       throw err
