@@ -145,8 +145,8 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
     watch(() => noticeLastAt(friends.value), (at, before) => { if (isNewNotice(before, at)) narrowFourth.noticeArrived() })
     watch(() => launchUnseen.st.unseen, on => { if (on) narrowFourth.noticeArrived() })
     watch(() => [fourthViewing.value ? '' : topShown.value, launchUnseen.st.unseen], ([t]) => launchUnseen.viewing(t))
-    watch(tab, t => {
-      narrowFourth.forget()
+    watch(tab, (t, before) => {
+      if (topOf(t) !== topOf(before)) narrowFourth.forget()
       narrowFourth.check()
       if (narrowFourthSt.viewing) narrowFourth.leave({ run: () => { if (topOf(t) === FOURTH_SLOT) narrowFourthSt.fourth = null } })
     })
