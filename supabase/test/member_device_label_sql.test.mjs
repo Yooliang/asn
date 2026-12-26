@@ -14,6 +14,7 @@ import crypto from 'node:crypto'
 
 const DIR = new URL('../migrations/', import.meta.url)
 const MIG = '20261024160000_member_device_label.sql'
+const VIEW = '20261224488300_room_members_view_once.sql'
 const read = f => fs.readFileSync(new URL(f, DIR), 'utf8').replace(/\r\n/g, '\n').replace(/create extension if not exists \w+[^;]*;/g, '')
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()
 
@@ -152,10 +153,11 @@ test('實跑：訊息與回覆引用的作者標示跟成員清單同一個字�
 })
 
 test('還原驗證：自己夥伴改回主人名、或外部成員也拿設備名，對應測試要變紅', { skip }, async () => {
-  const owner = await boot({ mutate: { [MIG]: s => s.replace("select '（' || nullif(btrim(n.name), '') || '）' from relay.nodes n", "select '（' || coalesce(relay.room_owner_name(p_member, p_rt), '?') || '）' from relay.nodes n") } })
+  const swap = (from, to) => s => { assert.ok(s.includes(from)); return s.replace(from, to) }
+  const owner = await boot({ mutate: { [VIEW]: swap("coalesce('（' || x.nname || '）', '')", "'（' || coalesce(x.owner_name, '?') || '）'") } })
   const r1 = await room2(owner)
   assert.notEqual(byName((await membersAs(owner, { node: P1, room: r1, signed: U1 })).members, '財務').display_label, '財務（家用機）', '改回主人名後自己夥伴不再是設備名＝測試有效')
-  const leak = await boot({ mutate: { [MIG]: s => s.replace("else relay.room_display_name(p_room, p_member) || '（' || coalesce(relay.room_owner_name(p_member, p_rt), '?') || '）'", "else relay.room_display_name(p_room, p_member) || '（' || coalesce((select n.name from relay.nodes n where n.id = split_part(p_member, '~', 1)), '?') || '）'") } })
+  const leak = await boot({ mutate: { [VIEW]: swap('when not x.mine then x.owned', "when not x.mine then x.name || '（' || coalesce(x.nname, '?') || '）'") } })
   const r2 = await room2(leak)
   await joinU2(leak, r2)
   const seen = (await membersAs(leak, { node: Q2, room: r2, signed: U2 })).members
