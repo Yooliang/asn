@@ -17,10 +17,11 @@ Deno.test("#1659 守門：離線的 AI 不佔回覆順位，在線的工作佩�
   assertEquals(wakeOrder(BOTH, allOn, "w02~佩佩")!.rank, 2);
 });
 
-Deno.test("#1656 守門：被點名的離線、後台補了在線的 AI 時叫醒那一位，不會講完沒人回", () => {
+Deno.test("#8197 守門：點名的人離線不改叫別人，點名裡有在線的才叫那一位", () => {
   const picked = { from: "~owner", trust: "owner", mentions: ["n40~珊宜", "w02~佩佩"] };
   assertEquals(wokenAis(picked, MEMBERS, "w02~佩佩")!.map((m) => m.key), ["w02~佩佩"]);
   assertEquals(wokenAis(picked, MEMBERS, "aegis"), null);
+  for (const self of ["w02~佩佩", "aegis"]) assertEquals(wokenAis({ ...picked, mentions: ["n40~珊宜"] }, MEMBERS, self), null);
 });
 
 Deno.test("#1656 守門：沒有 online 欄位（舊後台）一律當在線，行為不變", () => {

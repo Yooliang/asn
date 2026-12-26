@@ -86,7 +86,7 @@ Deno.test("room_read：離線的 40珊宜 不再讓工作佩佩延遲；存下�
   assertEquals(set.args.p_info, [{ key: "w02~佩佩", rank: 1, hold: false }, { key: "n40~珊宜", rank: 0, hold: true }]);
 });
 
-Deno.test("被點名的離線、後台在點名裡補了在線的工作佩佩：只叫醒工作佩佩，牧陽不叫", () => {
+Deno.test("點名離線的 40珊宜 和在線的工作佩佩：只叫醒工作佩佩，沒被點名的牧陽不叫", () => {
   const msg = { from: "~owner", trust: "owner", mentions: ["n40~珊宜", "w02~佩佩"] };
   const p = wakeOrder(msg, AIS, "w02~佩佩")!;
   assertEquals([p.rank, p.total, p.before], [1, 1, []]);
@@ -96,7 +96,7 @@ Deno.test("被點名的離線、後台在點名裡補了在線的工作佩佩：
   assertEquals(wakeInfoOf(msg, AIS, "w02~佩佩")!.map((e) => [e.key, e.rank, e.hold]), [["w02~佩佩", 1, false], ["n40~珊宜", 0, true]]);
 });
 
-Deno.test("讀信時不自己補人：點名裡沒有自己就不叫醒，不管被點名的在不在線", () => {
+Deno.test("點名的人離線也不改叫別人：點名裡沒有自己就不叫醒", () => {
   const f = (m: { from: string; trust: string; mentions: string[]; is_seed?: boolean; from_kind?: string }, self = "w02~佩佩") => wokenAis(m, AIS, self);
   assertEquals(f({ from: "~owner", trust: "owner", mentions: ["n40~珊宜"] }), null);
   assertEquals(f({ from: "~owner", trust: "owner", mentions: ["n40~珊宜", "aegis"] }), null);
@@ -108,7 +108,7 @@ Deno.test("讀信時不自己補人：點名裡沒有自己就不叫醒，不管
   assertEquals(f({ from: "~owner", trust: "owner", mentions: ["n40~珊宜"] }, "n40~珊宜")!.map((m) => m.key), ["n40~珊宜"]);
 });
 
-Deno.test("room_read：後台補上的工作佩佩讀到這則會叫醒、順位 1；點名裡沒有他就不叫醒", async () => {
+Deno.test("room_read：點名裡有工作佩佩才叫醒他、順位 1；只點名離線的 40珊宜 就誰都不叫", async () => {
   const read = async (mentions: string[], extra: Record<string, unknown> = {}) => {
     const calls: { fn: string; args: Record<string, unknown> }[] = [];
     const handlers: Record<string, () => unknown> = {
