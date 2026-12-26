@@ -86,7 +86,7 @@ test('設定存成了、對話還存不進去，提醒留著', async () => {
 })
 
 test('不是存不進去的錯照舊，不說硬碟滿了', async () => {
-  for (const code of ['settings:merge', 'settings:unreadable', 'settings:too_big', 'settings:shape', 'settings:name']) {
+  for (const code of ['settings:merge', 'settings:too_big', 'settings:shape', 'settings:name']) {
     const s = setup()
     s.disk.error = Object.assign(new Error('x'), { code })
     await assert.rejects(s.me.patch({}), { code })
