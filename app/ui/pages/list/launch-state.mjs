@@ -262,7 +262,7 @@ export async function addSuggestedCwd(p) {
 }
 export async function removeLaunchCwd(p) {
   launchCwdMsg.value = ''
-  try { launchPrefs.cwdAllow = await launchSetupApi.launchCwdRemove(p); stateLog.cwdRemoved(p) } catch (e) {
+  try { launchPrefs.cwdAllow = await launchSetupApi.launchCwdRemove(p); stateLog.cwdRemoved(p); await loadLaunchPrefs() } catch (e) {
     console.info('[ASN] 移除工作資料夾', cwdReason(e))
     stateLog.cwdRejected('移除', cwdReason(e))
     launchCwdMsg.value = `移除沒有成功：${cwdReason(e)}`
