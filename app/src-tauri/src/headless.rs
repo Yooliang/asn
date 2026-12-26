@@ -261,6 +261,7 @@ fn run(o: RunOpts) -> i32 {
     let window = crate::default_window_name(&id.node);
     let relay = Arc::new(crate::relay::Relay::new(id.base_url.clone(), id.key.clone(), id.node.clone(), window));
     relay.set_owner_dir(work_dir.clone());
+    crate::cli::note::note_here();
     let anon_url = id.anon.as_deref().and_then(|a| crate::bell::ws_url(relay.base(), a));
     if o.inbox {
         return run_inbox(&id.node, &home.primary, work_dir, relay, anon_url, install);
@@ -750,9 +751,7 @@ mod tests {
         const GUI_ONLY: &[&str] = &[
             "presence.rs", "input_consent.rs", "lib.rs", "main.rs", "rt.rs", "headless.rs", "account.rs", "ads.rs", "tray.rs", "updater.rs", "wins.rs", "shot.rs", "tts.rs", "stt.rs", "usage.rs", "cloud_invite.rs", "android.rs",
             "claude_mod.rs", "claude_accounts.rs", "codex_accounts.rs", "dialog.rs", "desktop.rs", "tests.rs", "claude_auth.rs", "web_idle.rs",
-            "relaunch.rs",
-            "fp_show.rs", "account_switch.rs",
-            "guard.rs",
+            "relaunch.rs", "fp_show.rs", "account_switch.rs", "guard.rs",
             "ask_local.rs",
             "webview_watch.rs",
             "ui_scale_cmds.rs", "fixed.rs",

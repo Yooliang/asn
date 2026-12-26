@@ -40,10 +40,9 @@ fn 真的檔案_在_plans_裡才讀() {
     let read = |path: &str| plan_prompt(&RealFs, &screen_with(path), tmp.path(), None);
     assert!(read("~/.claude/plans/a.md").unwrap().text.contains("把設定頁的字改短。"));
     assert!(read(r"~\.claude\plans\a.md").is_some(), "Windows 畫面寫反斜線");
-    for outside in ["~/.claude/plans/../secret.md", "~/.claude/secret.md", "~/.claude/plans/a.txt", "~/.claude/plans/sub/b.md", "~/.claude/plans/none.md", ".claude/plans/a.md"] {
+    for outside in ["~/.claude/plans/../secret.md", "~/.claude/secret.md", "~/.claude/plans/a.txt", "~/.claude/plans/sub/b.md", "~/.claude/plans/none.md"] {
         assert_eq!(read(outside), None, "{outside}");
     }
-    // 換了設定資料夾：舊資料夾裡的檔不算
     assert_eq!(plan_prompt(&RealFs, &screen_with("~/.claude/plans/a.md"), tmp.path(), Some(tmp.path().join("other").into())), None);
 }
 
@@ -82,16 +81,42 @@ fn 不照寫法的路徑_不拿去解析() {
         assert_eq!(plan_prompt(&fs, &screen_with(shown), home, None), None, "{shown}");
         assert!(fs.0.borrow().is_empty(), "{shown}：{:?}", fs.0.borrow());
     };
-    for shown in ["//host/share/.claude/plans/a.md", r"\\host\share\a.md", "~//host/share/a.md", "~/.claude/plans/../a.md", "~/other/a.md", "D:/elsewhere/a.md", ".claude/plans/a.md"] {
+    for shown in ["//host/share/.claude/plans/a.md", r"\\host\share\a.md", "~//host/share/a.md", "~/.claude/plans/../a.md", "~/other/a.md", "D:/elsewhere/a.md"] {
         unasked(shown, &home);
     }
-    // 就算和 plans 的字面對得上，兩個斜線開頭的也不收
     unasked("//host/share/.claude/plans/a.md", Path::new("//host/share"));
-    // 照寫法的兩種：`~` 開頭、完整的 plans 路徑
     for shown in ["~/.claude/plans/a.md".to_string(), format!("{}/.claude/plans/a.md", home.display())] {
         let fs = Asked::default();
         assert!(plan_prompt(&fs, &screen_with(&shown), &home, None).is_some(), "{shown}");
         assert_eq!(fs.0.borrow().len(), 2, "{shown}");
+    }
+}
+
+#[test]
+fn _8026_工作資料夾包住計畫檔_畫面寫從工作資料夾算起的路徑_照樣讀得到() {
+    let home = root();
+    let plans = home.join(".claude").join("plans");
+    for shown in [".claude/plans/a.md", r".claude\plans\a.md", "plans/a.md", "h/.claude/plans/a.md"] {
+        let fs = Asked::default();
+        assert!(plan_prompt(&fs, &screen_with(shown), &home, None).is_some(), "{shown}");
+        assert_eq!(*fs.0.borrow(), [plans.clone(), plans.join("a.md")], "{shown}");
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join(".claude").join("plans");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("a.md"), PLAN).unwrap();
+    let read = |path: &str| plan_prompt(&RealFs, &screen_with(path), tmp.path(), None);
+    assert!(read(".claude/plans/a.md").unwrap().text.contains("把設定頁的字改短。"));
+    assert_eq!(read(".claude/plans/none.md"), None);
+}
+
+#[test]
+fn _8026_不是_plans_尾巴的相對路徑_不拿去解析() {
+    let home = root();
+    for shown in ["a.md", "docs/a.md", "docs/plans/a.md", "claude/plans/a.md", ".claude/a.md", ".claude/plans/sub/a.md", ".claude/plans/../plans/a.md", "./.claude/plans/a.md", "~.claude/plans/a.md"] {
+        let fs = Asked::default();
+        assert_eq!(plan_prompt(&fs, &screen_with(shown), &home, None), None, "{shown}");
+        assert!(fs.0.borrow().is_empty(), "{shown}：{:?}", fs.0.borrow());
     }
 }
 

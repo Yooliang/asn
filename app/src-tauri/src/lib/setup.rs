@@ -140,8 +140,8 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
             }
         });
     }
-    // Claude Code 外掛：啟動後 5 秒在背景安裝一次（找不到 claude 就略過；有標記檔就不再碰；--shot 截圖模式不動）
     if handle.state::<App>().shot.is_none() {
+        cli::note::note_here();
         let h = handle.clone();
         let dir = auto_acct_dir.clone();
         claude_mod::set_report(Some(serde_json::json!({ "state": "checking" })));
