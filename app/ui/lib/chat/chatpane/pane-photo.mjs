@@ -19,12 +19,13 @@ import { fetchLogLine, locate, navState, photoSeq, stepIndex, stepLogLine, swipe
 import { shotFileName } from '../../photo/shot.mjs'
 import { focusHold } from '../../core/dialog.mjs'
 import { clearAndFocus, focusCompose } from './focus.mjs'
+import { selfNameIn } from '../../mobile/mobile-rooms.mjs'
 import { DROP_TEXT } from '../file-drop.mjs'
 
 const { getCurrentInstance, ref, onMounted, onBeforeUnmount, nextTick, reactive, computed, onUpdated, watch } = Vue
 const recentShown = shownPhotos
 
-export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen, msgsEl, composeEl, tell, untell, fid, termCompose, scrollDown, followTail }) {
+export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen, replying, msgsEl, composeEl, tell, untell, fid, termCompose, scrollDown, followTail }) {
     const fileEl = ref(null), photoBusy = ref(false)
     const failBar = (key, e, owner) => tell(key === 'save' ? 'save_failed' : 'photo_failed', { text: plainMessage(e) }, { friendId: owner })
     const openFailText = e => { console.info('[ASN] 附件打不開', rawMessage(e)); return plainChineseError(e, TEXT.openFail) }
@@ -42,17 +43,26 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
     })
     const pending = usePanePending({ props, fid, attachAndWait, scrollDown, followTail, tell, untell, busy: photoBusy })
     const { pendingHere, pendAdd, pendDeliver, onPendAct, onPendNoPrev, onPendSize } = pending
+    function takeReply() {
+      const target = replying.value
+      replying.value = null
+      return target ? { target, sent: false } : null
+    }
+    function giveBackReply(reply, owner) {
+      if (reply && !reply.sent && !replying.value && fid() === owner) replying.value = reply.target
+    }
     async function sendFiles(files) {
       const list = [...(files ?? [])].filter(Boolean)
       if (!list.length || photoBusy.value) return
       photoBusy.value = true
       const owner = fid(), key = draftKey.value
+      const reply = takeReply()
       let caption = draft.value.trim()
       draft.value = ''; pickerOpen.value = false
       const ids = list.slice(0, PICK_MULTI_MAX).map(file => pendAdd(file, null))
       try {
         const r = await sendInOrder(list, async (file, i) => {
-          const res = await pendDeliver(ids[i], caption)
+          const res = await pendDeliver(ids[i], caption, reply)
           if (res?.ok !== false) caption = ''
           return res
         }, (i, n) => { if (!self.isUnmounted) tell('photo_step', { text: queueStepText(i, n) }, { friendId: owner }) })
@@ -60,6 +70,7 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
         if (self.isUnmounted) console.info('[ASN] 對話關掉以後，剩下的檔案都處理完了')
         else if (summary) tell(r.failed.length ? 'photo_failed' : 'photo_done', { text: summary }, { friendId: owner, ...(allNoted(r) ? { record: false } : {}) })
         else withdrawFor(owner, 'photo')
+        if (caption && !drafts.read(key)) giveBackReply(reply, owner)
         if (caption && !drafts.read(key)) drafts.write(key, caption)
       } finally { photoBusy.value = false }
     }
@@ -118,8 +129,9 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       a.busy = true; a.msg = ''
       try {
         const photo = await imageFromBlob(blob, a.name)
-        const key = draftKey.value
-        void pendDeliver(pendAdd(blob, photo), caption).then(res => {
+        const key = draftKey.value, owner = fid(), reply = takeReply()
+        void pendDeliver(pendAdd(blob, photo), caption, reply).then(res => {
+          if (res?.ok === false && caption && !drafts.read(key)) giveBackReply(reply, owner)
           if (res?.ok === false && caption && !drafts.read(key)) drafts.write(key, caption)
         })
         if (caption) draft.value = ''
@@ -315,7 +327,7 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
         if (still()) viewer.value.msg = openFailText(e)
       }
     }
-    const whoOf = m => (m.k === 'me' ? plain(props.me.nick) : plain(m.who || props.friend.nick))
+    const whoOf = m => (m.k === 'me' ? plain(selfNameIn(props.friend, props.me)) : plain(m.who || props.friend.nick))
     const seqNow = () => photoSeq(photoLogNow(), { who: whoOf, now: Date.now() })
     function syncNav() {
       const v = viewer.value; if (!v) return
