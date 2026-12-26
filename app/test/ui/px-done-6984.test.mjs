@@ -31,6 +31,6 @@ test('#6984 清單上每個檔，把任何一處變數換回 px 都會紅', () =
 
 test('#6984 守門認得例外表、微調值與跟畫面一起算的值，不誤抓', () => {
   for (const css of ['.a{font-size:12px}', '.a{font:700 11px/1 serif}', '.a{padding:0 10px}', '.a{gap:8px}', '@media (max-width:700px){.a{margin:6px 0}}', '.a{padding:3px var(--sp-1) 5px}']) assert.equal(check(css).length, 1, css)
-  for (const css of ['.term-badge{font-size:9px}', '.a{font:700 var(--fs-1)/1 serif}', '.a{font-size:var(--fs-2,12px)}', '.a{gap:var(--sp-2,8px)}', '.a{padding:2px 0 48px;margin:-7px 0;border:5px solid;width:12px}', '.a{padding:calc(14px + 1vw)}', '.a{font-size:1.2em}']) assert.deepEqual(check(css), [], css)
+  for (const css of ['.term-badge{font-size:9px}', '.a{font:700 var(--fs-1)/1 serif}', '.a{font:800 var(--fs-3)/22px serif}', '.a{font-size:var(--fs-2,12px)}', '.a{gap:var(--sp-2,8px)}', '.a{padding:2px 0 48px;margin:-7px 0;border:5px solid;width:12px}', '.a{padding:calc(14px + 1vw)}', '.a{font-size:1.2em}']) assert.deepEqual(check(css), [], css)
   assert.equal(check('.rtab{font-size:9px}').length, 1, '例外只給指名的選擇器')
 })

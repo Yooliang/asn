@@ -12,11 +12,6 @@ const rule = (css, selector) => {
   assert.notEqual(at, -1, `找不到規則 ${selector}`)
   return css.slice(at + selector.length + 2, css.indexOf('}', at))
 }
-const px = (body, prop) => {
-  const m = body.match(new RegExp(prop + ':(\\d+)px'))
-  assert.ok(m, `${prop} 要是 px 數字：${body}`)
-  return Number(m[1])
-}
 
 test('#5970 寬版「對話」夥伴列與群組列頭像左邊界相同，「夥伴」分頁縮排不動', () => {
   const shell = read('parts', 'style-shell.css')
@@ -25,12 +20,14 @@ test('#5970 寬版「對話」夥伴列與群組列頭像左邊界相同，「�
   const kit = read('themes', 'base', 'kit.css')
   const sp3 = Number(kit.match(/--sp-3:(\d+)px/)[1])
   const buddyBorder = Number(rule(base, '.buddy').match(/border:(\d+)px/)[1])
-  const chatBuddy = px(rule(shell, ':root[data-skin] .chat-list .buddy'), 'padding-left') + buddyBorder
+  const inset = rule(shell, ':root[data-skin] .chat-list .buddy').match(/padding-left:calc\(var\(--sp-3\) - (\d+)px\)/)
+  assert.ok(inset, '「對話」夥伴列左內距要從 --sp-3 扣掉邊框')
+  const chatBuddy = sp3 - Number(inset[1]) + buddyBorder
   const roomBtn = rule(group, '.room-btn')
   assert.match(roomBtn, /border:0;/, '群組列沒有邊框')
   assert.match(roomBtn, /padding:5px var\(--sp-2\) 5px var\(--sp-3\)/, '群組列左內距是 --sp-3')
   assert.equal(chatBuddy, sp3, '夥伴列邊框加左內距等於群組列左內距，頭像左邊界相同')
-  assert.equal(px(rule(shell, '.buddy'), 'padding-left'), 22, '「夥伴」分頁分組底下的縮排不動')
+  assert.match(rule(shell, '.buddy'), /padding-left:var\(--sp-5\)/, '「夥伴」分頁分組底下的縮排不動')
   const line = read('themes', 'line', 'line.css')
   assert.match(line, /:root\[data-skin="line"\] \.buddy,:root\[data-skin="line"\] \.room-btn\{gap:var\(--sp-2\);padding:var\(--sp-2\) var\(--sp-3\)\}/, '清新兩種列原本同左內距，差在夥伴列邊框')
 })

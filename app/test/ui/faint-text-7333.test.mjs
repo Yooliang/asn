@@ -46,6 +46,6 @@ test('#7333 訊息時間不再打折變淡，送達的勾與離線夥伴的名�
 
 test('#7333 調整列表寬度那條線寬度是 0，鍵盤停住時要畫在看得到的把手上', () => {
   const shell = css('parts/style-shell.css')
-  assert.match(ruleOf(shell, '.list-pane-drag::after'), /width:6px/)
+  assert.match(ruleOf(shell, '.list-pane-drag::after'), /width:8px/)
   assert.match(ruleOf(css('themes/base/shared-look.css'), '.list-pane-drag:focus-visible::after'), /background:var\(--accent\)/)
 })
