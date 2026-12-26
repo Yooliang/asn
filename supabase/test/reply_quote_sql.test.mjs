@@ -122,6 +122,27 @@ test('實跑：引用行不進摘要（回覆的回覆摘要取下面的內容�
   assert.equal(msgOf(out, c.seq).reply_to.excerpt, '@財務（擁有者） 這是我的意見')
 })
 
+test('#8141 實跑：回覆時傳的檔案，內文第一行是檔名、第二行才是引用，摘要一樣不含引用', { skip }, async () => {
+  const db = await boot()
+  const room = await room1(db)
+  const a = await ai(db, room, '要哪一種格式？')
+  const cases = [
+    ['〔檔案〕說明.txt\n↩ 回覆 財務（擁有者）：要哪一種格式？\n@財務（擁有者） 用這種', '〔檔案〕說明.txt @財務（擁有者） 用這種'],
+    ['〔照片〕a.webp\n〔檔案〕b.txt\n↩ 回覆 財務（擁有者）：要哪一種格式？', '〔照片〕a.webp 〔檔案〕b.txt'],
+    ['〔檔案〕說明.txt\n用這種', '〔檔案〕說明.txt 用這種'],
+    ['先看\n↩ 回覆 財務（擁有者）：要哪一種格式？', '先看 ↩ 回覆 財務（擁有者）：要哪一種格式？'],
+  ]
+  for (const [body, want] of cases) {
+    const b = await human(db, room, body, { reply: a.seq })
+    const c = await ai(db, room, '收到', { reply: b.seq })
+    assert.equal(msgOf(await readAs(db, { node: P1, room, signed: U1 }), c.seq).reply_to.excerpt, want)
+  }
+  await db.exec(fs.readFileSync(new URL('../rollback/20261226490000_quote_after_file_down.sql', import.meta.url), 'utf8'))
+  const b = await human(db, room, cases[0][0], { reply: a.seq })
+  const c = await ai(db, room, '收到', { reply: b.seq })
+  assert.match(msgOf(await readAs(db, { node: P1, room, signed: U1 }), c.seq).reply_to.excerpt, /↩ 回覆/, '還原以後回到舊的樣子')
+})
+
 test('實跑：舊用戶端相容——不帶 reply_to 照舊、指向不存在的序號只當沒引用；七個參數的舊呼叫仍可用', { skip }, async () => {
   const db = await boot()
   const room = await room1(db)
@@ -162,8 +183,8 @@ test('還原驗證：拿掉自動 @ 或加入前不外洩的判斷，對應測�
   const a = await ai(noAuto, room, '原話')
   const r = await human(noAuto, room, '好', { reply: a.seq })
   assert.notDeepEqual(msgOf(await readAs(noAuto, { node: P1, room, signed: U1 }), r.seq).mentions, [A], '沒有自動 @ 的版本不該通過原本的斷言')
-  const cutVis = s => s.replace('and q.seq > coalesce(p_vis, 0)', 'and true')   // room_quote 的最新定義在 20261024160000_member_device_label.sql，兩版都要拿掉
-  const leak = await boot({ mutate: { [MIG]: cutVis, '20261024160000_member_device_label.sql': cutVis } })
+  const cutVis = s => s.replace('and q.seq > coalesce(p_vis, 0)', 'and true')
+  const leak = await boot({ mutate: { [MIG]: cutVis, '20261024160000_member_device_label.sql': cutVis, '20261226490000_quote_after_file.sql': cutVis } })
   const room2 = await room1(leak)
   const early = await ai(leak, room2, '機密')
   await joinU2(leak, room2)

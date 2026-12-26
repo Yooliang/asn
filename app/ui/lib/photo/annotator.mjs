@@ -13,6 +13,8 @@ const ICON = {
   mosaic: { d: 'M4 4h5v5H4zM14 4h5v5h-5zM9 9h5v5H9zM4 14h5v5H4zM14 14h5v5h-5z', fill: true },
 }
 
+export const LEAVE_MARKS_TEXT = '還沒送出，再按一次就放棄畫好的標註。'
+
 export const Annotator = {
   name: 'Annotator',
   components: { AsnButton, AsnActions },
@@ -72,6 +74,7 @@ export const Annotator = {
     const baseOp = () => ({ color: color.value })
     function down(e) {
       if (e.button !== 0 || props.busy) return
+      note.value = ''
       if (text.open) commitText()
       const p = pointOf(e)
       if (tool.value === 'text') { openText(e, p); return }
@@ -131,6 +134,7 @@ export const Annotator = {
 
     async function finish() {
       if (props.busy || !bmp) return
+      note.value = ''
       commitText()
       for (const { w, h } of exportPlan(state.w, state.h)) {
         try {
@@ -149,7 +153,11 @@ export const Annotator = {
       }
       note.value = '這個環境不能輸出圖片。'
     }
-    const cancel = () => { if (!props.busy) emit('cancel') }
+    function cancel() {
+      if (props.busy) return
+      if ((hasMarks.value || (text.open && text.value.trim())) && note.value !== LEAVE_MARKS_TEXT) { note.value = LEAVE_MARKS_TEXT; return }
+      emit('cancel')
+    }
 
     function onKey(e) {
       const typing = text.open || e.target === capEl.value
