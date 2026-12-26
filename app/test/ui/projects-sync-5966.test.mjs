@@ -153,7 +153,7 @@ test('還沒跟後台對過就先建的專案，第一次登入會帶上去', as
 })
 
 test('電腦與手機兩份指令清單都有登記專案的讀與寫', () => {
-  assert.equal((srcModule('lib.rs').match(/account::auth_projects_get, account::auth_projects_set/g) ?? []).length, 2)
+  assert.equal((srcModule('lib.rs').match(/account::projects::auth_projects_get, account::projects::auth_projects_set/g) ?? []).length, 2)
 })
 
 test('合併過的那份再正規化一次不會變，送到後台的內容不會每次不同', () => {

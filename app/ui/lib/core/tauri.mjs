@@ -194,7 +194,8 @@ export const authApi = {
   getProjects: have => invoke('auth_projects_get', { have: have ?? null }),
   setProjects: projects => invoke('auth_projects_set', { projects }),
   setDevicePrefs: prefs => invoke('auth_device_prefs_set', { prefs }),
-  bind: () => invoke('auth_bind'),
+  bind: opts => invoke('auth_bind', opts),
+  takeOver: () => invoke('auth_take_over'),
   setLastAvatar: avatar => invoke('last_login_set_avatar', { avatar }),
   skip: () => invoke('auth_skip_login'),
 }

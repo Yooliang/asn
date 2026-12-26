@@ -31,7 +31,7 @@ export const LoginPanel = {
       await refresh()
       emit('changed', msg.value)
     }
-    const login = key => run(async () => { waiting.value = true; clearRosterCache(); await authApi.login(key); waiting.value = false; const out = await authApi.bind(); if (out?.restart_failed) throw new Error(out.restart_failed) })
+    const login = key => run(async () => { waiting.value = true; clearRosterCache(); await authApi.login(key); waiting.value = false; const out = await authApi.bind({ reopen: true }); if (out?.restart_failed) throw new Error(out.restart_failed) })
     const saveName = async () => {
       if (nameBusy.value) return
       const c = checkName(nameText.value)

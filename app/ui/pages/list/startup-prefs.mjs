@@ -20,6 +20,7 @@ import { normalizeProjects, projectView } from '../../lib/roster/projects.mjs'
 import { createProjectsSync } from '../../lib/roster/projects-sync.mjs'
 import { createPinsSync } from '../../lib/chat/pins-sync.mjs'
 import { loadMovedMe } from '../../lib/mobile/legacy-phone-prefs.mjs'
+import { accountMark, chatsOfAccount, ownedByOther } from '../../lib/account/account-switch.mjs'
 import { createDeviceSync } from '../../lib/device/device-sync.mjs'
 import { deviceFieldsFromSaved } from '../../lib/device/device-order.mjs'
 import {
@@ -29,6 +30,7 @@ import {
 import { reloadOnly } from '../../parts/update-panel.mjs'
 import { siteApi } from './ops-transport.mjs'
 import { mountWebLogin } from './web-login-mount.mjs'
+import { mountWebOther } from './web-other-mount.mjs'
 import { mountWebName } from './web-name-mount.mjs'
 import { oneAtATime } from '../../lib/notice/one-sound.mjs'
 import { listScreen, listVisible } from './list-screen.mjs'
@@ -73,6 +75,12 @@ if (info.shot) {
 if (info.needs_login) {
   if (isWeb) await mountWebLogin()
   else location.replace('../login/login.html')
+  await new Promise(() => {})
+}
+const mark = isWeb && !info.error && !info.shot ? await accountMark(authApi.status) : ''
+export const chatsStore = chatsOfAccount(store('chats'), mark)
+if (await ownedByOther(store('chats'), mark)) {
+  mountWebOther()
   await new Promise(() => {})
 }
 if (!info.needs_login && !info.error && !info.shot) {
