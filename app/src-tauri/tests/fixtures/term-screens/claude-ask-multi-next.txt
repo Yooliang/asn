@@ -1,0 +1,14 @@
+  Ask  資料庫 ✔   平台 ✔   Submit
+
+  哪幾個平台要支援？
+    1. [✔] Windows
+           桌機
+    2. [ ] Linux
+           主機
+    3. [ ] Android
+           手機
+  ❯ 4. [ ] Type something else
+       Next
+
+  ↑/↓ to navigate · enter to confirm · ctrl+g to edit in Vim · esc to cancel
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

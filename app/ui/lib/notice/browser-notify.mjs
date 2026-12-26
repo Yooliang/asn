@@ -43,7 +43,7 @@ export function showBrowserNotify(b, { N = globalThis.Notification, focus = () =
   if (!b || permissionOf(N) !== 'granted') return null
   let note
   try {
-    note = new N(b.nick || BROWSER_NOTIFY_TEXT.fallbackTitle, { body: String(b.line ?? ''), tag: `asn-${b.id}` })
+    note = new N(b.nick || BROWSER_NOTIFY_TEXT.fallbackTitle, { body: String(b.line ?? ''), tag: `asn-${b.id}`, renotify: true })
   } catch (e) {
     log(`瀏覽器通知畫不出來：${String(e?.message ?? e)}`)
     return null
