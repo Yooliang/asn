@@ -104,7 +104,7 @@ impl FakeRunner {
     fn args(&self) -> Vec<Vec<String>> {
         self.inner.calls.borrow().iter().map(|(a, _)| a.clone()).collect()
     }
-    fn killed(&self) -> Vec<u32> {
+    pub(super) fn killed(&self) -> Vec<u32> {
         self.inner.tree_killed.borrow().clone()
     }
 }
@@ -1970,7 +1970,7 @@ fn install_gui_sock(home: &Path, pid: u32, files: &Rc<RefCell<HashSet<PathBuf>>>
     files.borrow_mut().insert(wezterm::sock_path(home, pid));
 }
 
-fn make_adopt(pid: u32, pane_id: u64, title: &str, active: bool) -> Rig {
+pub(super) fn make_adopt(pid: u32, pane_id: u64, title: &str, active: bool) -> Rig {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path().join("home");
     std::fs::create_dir_all(&home).unwrap();
@@ -2069,22 +2069,6 @@ fn 接手_解除不殺程序_改名拒絕_重啟清空_解鎖只有本機入口(
     assert!(rig.svc.confirm_send(&id2, "hi", false).unwrap_err().contains("代送"));
     let svc2 = TermService::without_wezterm(rig.store.clone(), rig.home.clone(), rig.runner.clone(), FakeFs { files: rig.files.clone() });
     assert!(svc2.list().is_empty(), "新服務記憶體清空");
-}
-
-#[test]
-fn _7593_接手清單帶著那個窗格的編號_拿它解除後那個窗格又能接手_視窗沒有被關() {
-    let rig = make_adopt(100, 9, "grok.exe", false);
-    let pane = |rig: &Rig| {
-        let c = rig.svc.adopt_candidates(&rig.config).unwrap();
-        c.into_iter().find(|c| c.pane_id == 9).map(|c| (c.already_adopted, c.term_id)).unwrap()
-    };
-    assert_eq!(pane(&rig), (false, String::new()));
-    let id = rig.svc.adopt(100, 9, 1_000, &rig.config).unwrap();
-    assert_eq!(pane(&rig), (true, id));
-    rig.svc.stop(&pane(&rig).1).unwrap();
-    assert_eq!(pane(&rig), (false, String::new()));
-    assert!(rig.svc.list().is_empty());
-    assert!(rig.runner.killed().is_empty());
 }
 
 #[test]
