@@ -28,6 +28,7 @@ import { createNarrowLeaveAsk, narrowLeaveState } from '../../lib/roster/narrow-
 import { createWideKeyLeave } from '../../lib/roster/wide-key-leave.mjs'
 import { bindSheetBack } from '../../lib/mobile/sheet-back.mjs'
 import { createHangUpOnBack } from '../../lib/mobile/phone-call.mjs'
+import { createPostText, createUnsent } from '../../lib/chat/unsent.mjs'
 import { normalizeSession, snapshotSession } from '../../lib/chat/session.mjs'
 import { closeChatTab, normalizePinned } from '../../lib/roster/ctabs.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
@@ -307,11 +308,16 @@ watch(friends, refreshActivity)
 setInterval(refreshActivity, 30_000)
 export const logs = reactive({})
 export const wideLogs = reactive({})
+export const unsent = createUnsent({
+  post: createPostText({ hub, getCore: () => core }),
+  changed: id => pushLog(id),
+})
 export const pushLog = id => {
   const room = isRoomChat(id)
   const wide = room ? hub.view(roomIdOf(id)) : core.viewOf(id)
   const l = room || id === NOTICE_ID ? wide : core.paneViewOf(id)
-  logs[id] = l; wideLogs[id] = wide; emit('asn:log', { id, log: wide })
+  const left = unsent.rows(id)
+  logs[id] = [...l, ...left]; wideLogs[id] = wide; emit('asn:log', { id, log: [...wide, ...left] })
   if (room) emit('asn:room', { id, cards: hub.st.cards[roomIdOf(id)] ?? [], note: hub.st.note, unreadable: hub.st.readErr[roomIdOf(id)] ?? '', cardView: hub.cardViewOf(roomIdOf(id)) })
 }
 if (!info.shot) startForegroundReread({ screen: pageScreen, relogin: reloginWatch, releases, loadReleases: refreshReleases, syncReads: () => core.syncReads(), readPoll: isPhone })

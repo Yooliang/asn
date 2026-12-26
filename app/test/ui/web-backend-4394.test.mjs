@@ -101,6 +101,11 @@ test('#4394 寄信帶本人標記與去重編號、不帶寄件視窗名；內�
   const b = JSON.parse(r.calls[0].body)
   assert.deepEqual([b.to_node, b.to_agent, b.body, b.expects_reply, b.as_person, 'from_agent' in b], [NODE, '小明', '你好', false, true, false])
   assert.match(b.client_id, /^[0-9a-f-]{36}$/)
+  const again = '11111111-2222-4333-8444-555555555555'
+  for (const client_id of [again, 'abc']) await r.host.invoke('relay_send', { payload: { to_node: NODE, body: 'x', expects_reply: true, client_id } })
+  const ids = r.calls.splice(1).map(c => JSON.parse(c.body).client_id)
+  assert.equal(ids[0], again, '重送沿用同一個編號')
+  assert.match(ids[1], /^[0-9a-f-]{36}$/)
   for (const payload of [{ to_node: '壞 節點', body: 'x', expects_reply: true }, { to_node: NODE, body: '  ', expects_reply: true }, { to_node: NODE, body: 'x' }, { to_node: NODE, body: 'a'.repeat(20001), expects_reply: true }]) {
     await assert.rejects(() => r.host.invoke('relay_send', { payload }))
   }
