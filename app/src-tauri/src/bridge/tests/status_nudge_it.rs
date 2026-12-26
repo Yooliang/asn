@@ -1,3 +1,4 @@
+use super::rooms_launch::{rmsg, room, set_rooms};
 use super::*;
 const LINE: &str = "你的近期狀態超過一小時沒更新了";
 
@@ -54,4 +55,21 @@ async fn 開關關掉就不問也不附() {
     h.forward(mail(1, json!({})), T0).await;
     assert_eq!(nudged(&h), [false]);
     assert!(asks(&h).is_empty());
+}
+
+async fn room_said(settings: super::super::BridgeSettings) -> (Vec<String>, usize) {
+    let (mut h, _d) = rig("busy", settings).await;
+    set_rooms(&h, vec![room(vec![rmsg(2, json!({"forMe": {"T-乙": true}}))], json!([{"member": "T~T-乙", "read_seq": 1}]))]);
+    h.core.pull("test", T0).await;
+    (h.said(), asks(&h).len())
+}
+
+#[tokio::test]
+async fn 群組訊息轉給最近有在動的夥伴也附那一句_開關關掉就不附() {
+    let (said, asked) = room_said(Default::default()).await;
+    assert_eq!((said.len(), asked), (1, 1), "{said:?}");
+    assert!(said[0].contains(LINE), "{said:?}");
+    let (said, asked) = room_said(super::super::BridgeSettings { status_nudge_off: true, ..Default::default() }).await;
+    assert_eq!((said.len(), asked), (1, 0), "{said:?}");
+    assert!(!said[0].contains(LINE));
 }

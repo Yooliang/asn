@@ -29,6 +29,6 @@ impl Core {
     }
 
     fn lately_active(&self, to: &PartnerId) -> bool {
-        self.active.get(to).is_some_and(|t| self.now.saturating_sub(*t) < RECENT_MS) || self.roster.iter().any(|w| w.partner_id.as_ref() == Some(to) && w.status.as_deref() == Some("busy"))
+        self.active.get(to).is_some_and(|t| self.now.saturating_sub(*t) < RECENT_MS)
     }
 }
