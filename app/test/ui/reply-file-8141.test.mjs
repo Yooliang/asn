@@ -49,6 +49,7 @@ async function open(t, friend) {
   const reach = n => waitFor(() => calls().length >= n, { what: `送到第 ${n} 次` })
   const reply = async text => {
     await m.trigger(m.find('.msg[data-i="0"] .m-body'), 'contextmenu')
+    await new Promise(r => setTimeout(r, 5))
     await m.trigger(m.find('.msg-menu-item[data-key="reply"]'), 'click')
     assert.ok(m.find('.reply-bar'))
     vm.draft = text
