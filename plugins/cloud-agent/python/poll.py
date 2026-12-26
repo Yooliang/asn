@@ -25,12 +25,13 @@ HALT = os.path.join(HOME, "recv.halt")
 LOCK = os.path.join(HOME, "poll.lock")
 PARTNER = os.path.join(HOME, "partner.json")
 ACCT_STATE = os.path.join(HOME, "acct_report.json")
-NAME = (os.environ.get("ASN_CLOUD_NAMES") or "Agent").split(",")[0].strip()
+_first = [x.strip() for x in (os.environ.get("ASN_CLOUD_NAMES") or "Agent").split(",")[0].split("→")]
+NAME_BEFORE, NAME = _first[0] or _first[-1], _first[-1] or _first[0]
 ENGINE = os.environ.get("ASN_CLOUD_ENGINE") or os.environ.get("ASN_CLOUD_VENDOR") or "agent"
 MODEL = os.environ.get("ASN_CLOUD_MODEL") or ""
 DETAIL = os.environ.get("ASN_CLOUD_DETAIL") or ""
 NODE = os.environ.get("ASN_RELAY_ID") or ""
-ASN_VERSION = "0.4.16"
+ASN_VERSION = "0.4.17"
 LEGACY_RELAY_HOST = "etccgmkrosbzpltudlgt.supabase.co"
 LEGACY_RELAY_URL = f"https://{LEGACY_RELAY_HOST}/functions/v1/relay"
 NEW_RELAY_URL = "https://relay.myasn.app"
@@ -167,7 +168,7 @@ def register_partner():
     try:
         for known in ([partner_id, None] if partner_id else [None]):
             if not known:
-                claim_key = hashlib.sha256(f"{NODE}/{NAME}".encode()).hexdigest()[:32]
+                claim_key = hashlib.sha256(f"{NODE}/{NAME_BEFORE}".encode()).hexdigest()[:32]
                 status, out = api("partner_claim", "POST", {"claim_key": claim_key, "engine": ENGINE})
                 known = out.get("partner_id")
                 if status != 200 or not known:
