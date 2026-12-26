@@ -12,13 +12,24 @@ impl Core {
                 self.end_fwd_turn("worker restarted");
                 self.rotate_note_started();
                 self.rotate_resend();
+                self.respond_redo().await;
             }
             WorkerLine::Exited(_) => {
                 self.respond_open = false;
                 self.end_fwd_turn("worker exited");
+                self.respond_exited().await;
+            }
+            WorkerLine::CannotStart(why) => {
+                self.respond_cannot_start(why.why());
+                self.worker_down.failed(why);
             }
             WorkerLine::Line(line) => {
+                self.worker_down.works();
+                self.respond_line();
                 let r = self.parser.feed_at(&line, now);
+                if self.cfg.respond.is_some() && r.working {
+                    self.respond_open = true;
+                }
                 for l in &r.logs {
                     self.log.line(l);
                 }
@@ -55,25 +66,29 @@ impl Core {
                             }
                             self.on_fail(&id, &reason).await
                         }
-                        WorkerEvent::AuthFailed => self.on_worker_auth_failed().await,
+                        WorkerEvent::AuthFailed => {
+                            self.on_worker_auth_failed().await
+                        }
                         WorkerEvent::DeliveryProblem { kind, recipient } => self.on_delivery_problem(kind, &recipient).await,
                         WorkerEvent::Misrouted { id, expected, actual } => self.on_misrouted(&id, &expected, &actual).await,
                         WorkerEvent::Quota { resets_at, kind } => {
                             if self.cfg.respond.is_some() {
-                                // 自動回信模式不參與扣住：worker 自己回答，沒有「轉交中」可扣，照原本的等回覆逾時流程
-                                self.log.line(&format!("worker quota exhausted ({kind}): respond mode does not hold mail, carrying on"));
+                                self.respond_quota(resets_at, &kind).await;
                             } else {
                                 self.on_quota(resets_at, &kind).await
                             }
                         }
                         WorkerEvent::Reply { from, text } => {
-                            self.quota_release("worker replied"); // 自動回信模式：worker 真的回答了＝額度恢復，下次用完再通知
+                            self.quota_release("worker replied");
                             self.quota_ep = None;
-                            // 自動回信：worker 只扮一個視窗，名字以設定為準（不信模型寫的 from）
+                            self.respond_recovered();
                             let from = self.cfg.respond.clone().unwrap_or(from);
                             self.on_reply(&from, &text, None).await
                         }
                     }
+                }
+                if r.turn_error {
+                    self.respond_error();
                 }
                 if r.restart {
                     self.sink.kill();
@@ -122,6 +137,11 @@ impl Core {
             return;
         }
         if no_reply {
+            let back = Some(Origin::of(&self.pending[i])).filter(|_| !self.bounce_notices.contains(id));
+            if self.told_only.len() >= 200 {
+                self.told_only.clear();
+            }
+            self.told_only.insert(id.into(), (to.clone(), back));
             self.remove(id);
             self.log.line(&format!("forwarded id={id} -> {target} (no-reply mail, no timer)"));
             self.ack_ids(&[id.to_string()]).await;
@@ -136,7 +156,20 @@ impl Core {
         self.ack_ids(&[id.to_string()]).await;
     }
 
-    /// 僅引擎模式才問引擎的專屬說明文字（有本人視窗或 Claude 視窗時維持核心的文字）
+    pub(super) async fn on_held(&mut self, id: &str, hold: Hold) {
+        let Some(i) = self.idx(id).filter(|&i| matches!(self.pending[i].state, State::Waiting | State::Notified)) else { return };
+        self.pending[i].t = self.now + self.cfg.late_keep_ms;
+        self.persist();
+        let p = self.pending[i].clone();
+        self.log.line(&format!("mail held by {} id={id}: {hold:?}", p.target));
+        if let Some(room) = &p.room {
+            self.room_held_notice(&p, room, hold).await;
+        } else if !Self::is_system_notice(&p.from_agent) && !self.bounce_notices.contains(id) {
+            let text = format!("（收發室）{} 還沒開始處理這封信：{}信沒有不見，不用再寄一次。", DisplayName::new(&p.target), hold.why());
+            self.send_back(&Origin::of(&p), &text, p.target_id.as_ref(), None).await;
+        }
+    }
+
     pub(super) fn engine_only_reply(&self, f: impl Fn(&EngineSet) -> Option<String>) -> Option<String> {
         if !self.cfg.engine_only {
             return None;

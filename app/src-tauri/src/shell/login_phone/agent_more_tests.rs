@@ -209,7 +209,11 @@ async fn 手機換了金鑰_沒證明講舊金鑰_有證明才取代並通知換
     rig.agent.handle(ask_of(&b, &new_key.public_b64())).await;
     assert!(rig.last_result().0);
     assert_eq!(device_id::live::known(&rig.work).unwrap().peer(P_NODE).unwrap().sign_pub, new_key.public_b64());
-    assert_eq!(rig.relay_srv.bodies("device_key_alert").last().unwrap()["kind"], "changed");
+    let kinds = |rig: &Rig| rig.relay_srv.bodies("device_key_alert").iter().map(|b| b["kind"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    assert_eq!(kinds(&rig), vec!["repaired"], "配對成功：不寄「已拒絕連線」那一種");
+    rig.relay_srv.script.old_alert.store(true, std::sync::atomic::Ordering::SeqCst);
+    device_id::live::alert(&rig.relay, P_NODE, "repaired", &new_key.public_b64()).await;
+    assert_eq!(kinds(&rig), vec!["repaired", "repaired", "first"], "還沒更新的後台不認得新種類，退回第一次連到那一種");
 }
 
 fn key_of() -> (tempfile::TempDir, device_id::DeviceKey) {

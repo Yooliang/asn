@@ -67,7 +67,7 @@ export const MASK_PROBES = {
 }
 export const PARTNER_MEMBERS = [{ id: 'P', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }]
 export const CONTEXT_FULL_MEMBERS = [{ id: 'P', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo', context_pct: 92 }] }]
-export const MANY_DEVICES = Array.from({ length: 8 }, (_, i) => ({ id: `D${i + 1}`, name: `電腦${i + 1}`, agents: [{ name: `夥伴${i + 1}`, status: 'idle', cwd_label: 'w' }] }))
+export const MANY_DEVICES = Array.from({ length: 30 }, (_, i) => ({ id: `D${i + 1}`, name: `電腦${i + 1}`, agents: [{ name: `夥伴${i + 1}`, status: 'idle', cwd_label: 'w' }] }))
 export const DEVMORE_PROBE = { devMore: true }
 export const PHOTO_ZOOM_ID = '00000000-0000-4000-8000-0000000000aa'
 export const PHOTO_ZOOM_MSGS = [
@@ -188,8 +188,8 @@ export const taskmgrSnapshot = (now = Date.now()) => ({
     { kind: 'process', name: 'pi #5120（前景）', engine: 'pi', pid: 5120, memory_bytes: null, started_ms: null, status: 'running', detail: null, by_asn: null, cwd: '', session_id: null, term_id: null, live: true, inside: null, mux_pid: null },
     { kind: 'mux', name: '終端服務', engine: '', pid: 6000, memory_bytes: 98 * 1024 * 1024, started_ms: now - 2 * 86400_000, status: 'running', detail: null, by_asn: true, cwd: '', session_id: null, term_id: null, live: true, inside: 3, mux_pid: null },
     { kind: 'asn', name: 'ASN', engine: 'asn', pid: 7000, memory_bytes: 310 * 1024 * 1024, started_ms: now - 6 * 3600_000, status: 'running', detail: null, by_asn: true, cwd: '', session_id: null, term_id: null, live: true, inside: null, mux_pid: null },
-  ].map(r => (['claude', 'pi', 'acp'].includes(r.kind) ? { ...r, partner_id: PID('P', r.name) } : r)),   // 夥伴視窗的列帶夥伴代號（本機端問目錄補上，與名單同一個代號）；重複的兩列是同一位夥伴，代號相同
-  known: [{ name: '阿松', engine: 'claude', cwd: 'D:\\work' }],
+  ].map(r => (['claude', 'pi', 'acp'].includes(r.kind) ? { ...r, partner_id: PID('P', r.name) } : r)),
+  known: [{ partner_id: PID('P', '阿松'), name: '阿松', engine: 'claude', cwd: 'D:\\work' }],
 })
 export const TASKMGR_PROBES = { taskmgr: { taskmgr: true } }
 export const DEVBTN_PROBES = { desktop: { devbtn: 'desktop' } }
