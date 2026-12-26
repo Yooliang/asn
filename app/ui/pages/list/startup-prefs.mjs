@@ -4,7 +4,6 @@ import { createUpdateFeed } from '../../lib/update/update-feed.mjs'
 import { notify } from '../../lib/notice/notify.mjs'
 import { normalizeNowPlaying } from '../../lib/roster/now-playing.mjs'
 import { normalizeClose, normalizeFrame, notifyFromSaved } from '../../lib/settings/prefs.mjs'
-import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { createBrowserNotify } from '../../lib/notice/browser-notify.mjs'
 import {
   authApi, autostartApi, bridgeApi, emit, onUiScale, settingsApi, updateApi, shellApi, store
@@ -19,7 +18,7 @@ import { loadMovedMe } from '../../lib/mobile/legacy-phone-prefs.mjs'
 import { createDeviceSync } from '../../lib/device/device-sync.mjs'
 import { deviceFieldsFromSaved } from '../../lib/device/device-order.mjs'
 import {
-  CHECK_MS, autoCheckFromSaved, initialUpdateState, manualResultText, withAvailable, withFailure,
+  CHECK_MS, autoCheckFromSaved, initialUpdateState, manualResultText, updateFailText, withAvailable, withFailure,
   withInstalling
 } from '../../lib/update/update.mjs'
 import { reloadOnly } from '../../parts/update-panel.mjs'
@@ -157,7 +156,7 @@ export const checkUpdate = async (manual = false) => {
     upd.lastCheck = Date.now(); upd.checkErr = ''
     if (manual) upd.manual = manualResultText(found, info.version)
   } catch (e) {
-    upd.checkErr = plainMessage(e)
+    upd.checkErr = updateFailText(e)
     if (manual) upd.manual = upd.checkErr
   } finally { upd.checking = false }
 }
@@ -165,7 +164,7 @@ export const installUpdate = async () => {
   if (upd.phase === 'installing') return
   if (reloadOnly(caps)) return void await updateApi.install()
   setUpd(withInstalling(upd))
-  try { await updateApi.install() } catch (e) { setUpd(withFailure(upd, plainMessage(e))) }
+  try { await updateApi.install() } catch (e) { setUpd(withFailure(upd, updateFailText(e))) }
 }
 export const refreshReleases = () => rereadReleases(releases, f => siteApi.siteReleases(f))
 if (!info.shot) {
