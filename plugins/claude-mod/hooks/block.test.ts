@@ -22,7 +22,7 @@ const rig = async ($: any, on: any, o: Opts = {}) => {
   const logs: string[] = []
   const rows: string[] = []
   const writes: { path: string; doc: { segment?: { id?: string; ok: boolean; detail: string } } }[] = []
-  const state: { control?: string; fail: boolean } = { fail: !!o.fail }
+  const state: { control?: string; fail: boolean; drop?: string } = { fail: !!o.fail }
   const clock = mock.clock(on, { now: Date.now() })
   if (o.brokenStore) {
     on('store.get', () => {
@@ -53,7 +53,7 @@ const rig = async ($: any, on: any, o: Opts = {}) => {
   on('classic.Stop', () => ({}) as never)
   on('prompt.submit', (_: unknown, e: { text: string }) => {
     prompts.push(e.text)
-    return { text: e.text } as never
+    return (state.drop ? { drop: state.drop } : { text: e.text }) as never
   })
   on('session.append', (_: unknown, e: any, next: any) => {
     rows.push(e.message.content.map((b: any) => b.text ?? '').join(''))
@@ -141,6 +141,31 @@ test('沒包也沒用 asn_send：有背景工作與排程照樣提醒，再沒�
   expect(r.ran.length).toBe(1)
   expect(r.ran[0]?.slice(0, 4)).toEqual([CLI, 'send', '--to', OWNER])
   expect(r.ran[0]?.join(' ')).toContain('沒有逐封回覆')
+})
+
+test('#6934 同一位兩封併成一則通知：沒回、中斷、提醒送不出去都寫 2 封', OPT, async ($, on) => {
+  const r = await rig($, on)
+  const twoMails = async () => {
+    await start($, mail(A))
+    await busy($, mail(B))
+    await queued($, mail(B))
+    await stop($)
+  }
+  const missed = sendArgv('你傳來的 2 封信是在忙別的工作時插進來的，AI 沒有逐封回覆。需要回覆請再問一次，或到那個視窗查看。', B)
+  await twoMails()
+  await done($)
+  await start($, r.reminders()[0] as string, 't2')
+  await stop($)
+  await done($, 't2')
+  expect(r.ran).toEqual([missed])
+  await twoMails()
+  await done($, 't1', '', 'aborted')
+  expect(r.ran[1]).toEqual(sendArgv('你傳來的 2 封信的處理中斷了', B))
+  await twoMails()
+  r.state.drop = '忙'
+  await done($)
+  await settle()
+  expect(r.ran.slice(2)).toEqual([missed])
 })
 
 test('一般程式碼區段、包在別的區段裡的 asn 範例不寄；四個反引號可包住含程式碼的內文', () => {

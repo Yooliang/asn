@@ -18,7 +18,7 @@ const outsideCross = (box, e, axis) => {
   return e.clientX < box.left - SORT_CROSS_PX || e.clientX > box.right + SORT_CROSS_PX
 }
 
-export function createPointerSort({ drag, canStart, canDrop = () => true, commit, selector, keyAttr, axis = 'y', threshold = SORT_START_PX, containerOf = el => el.parentElement, pointerTypes = ['mouse', 'pen', 'touch'] }) {
+export function createPointerSort({ drag, canStart, canDrop = () => true, commit, onStart, selector, keyAttr, axis = 'y', threshold = SORT_START_PX, containerOf = el => el.parentElement, pointerTypes = ['mouse', 'pen', 'touch'] }) {
   let armed = null
   let swallow = false
 
@@ -61,6 +61,7 @@ export function createPointerSort({ drag, canStart, canDrop = () => true, commit
 
   function begin() {
     armed.started = true
+    onStart?.()
     Object.assign(drag, { key: armed.key, over: '', after: false })
     armed.el.setPointerCapture?.(armed.id)
     armed.el.addEventListener?.('lostpointercapture', onLost)

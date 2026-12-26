@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cloudWorld, PEM, reply, T0 } from '../test-helpers/cloud-world.mjs';
-import { full, M0, mainCommit, pass, pr, sha } from '../test-helpers/pack-world.mjs';
+import { full, M0, mainCommit, pass, pr, sha, TEN } from '../test-helpers/pack-world.mjs';
 
 const busy = [{ id: 1, name: 'ASN Node 測試', event: 'push', status: 'in_progress', head_branch: 'main', head_sha: M0, created_at: new Date(T0).toISOString(), updated_at: new Date(T0).toISOString(), check_suite_node_id: 's', pull_requests: [] }];
 const errors = (c) => c.logs.filter((l) => l.startsWith('ERROR'));
@@ -27,7 +27,7 @@ test('看板照原本的位置與格式送，私有的東西不會混進去', as
   const c = cloudWorld({ prs: full() });
   assert.equal(await c.boot()(), 'done');
   const shown = c.db.data.get('console');
-  assert.deepEqual(Object.keys(shown).sort(), ['hour', 'main', 'now', 'pack', 'progress', 'progressAt', 'prs', 'release', 'releaseAt', 'updatedAt']);
+  assert.deepEqual(Object.keys(shown).sort(), ['hour', 'main', 'now', 'pack', 'progress', 'progressAt', 'prs', 'quota', 'release', 'releaseAt', 'updatedAt']);
   assert.deepEqual(shown.updatedAt, { '.sv': 'timestamp' });
   assert.ok([...c.db.data.keys()].every((k) => k === 'console' || k.startsWith('collector/')));
 });
@@ -37,7 +37,7 @@ test('試跑：照讀、記下會怎麼做，但不送看板；合併包寫 on �
   assert.equal(await c.boot()(), 'done');
   assert.equal(c.db.data.has('console'), false);
   assert.equal(c.changed().length, 0);
-  assert.ok(c.logs.some((l) => l.includes('（試算）會開一包 5 張')));
+  assert.ok(c.logs.some((l) => l.includes('（試算）會開一包 10 張')));
 });
 
 test('合併包開到一半有人關掉：動手前會再看一次開關', async () => {
@@ -140,15 +140,84 @@ test('只送有變的；換了新的程序也記得送過什麼；隔太久沒�
   assert.ok(sent[2].includes('prs'));
 });
 
-test('一小時的次數上限跨程序接著算，不會因為重開就歸零', async () => {
+test('#6945 一小時打超過 560 次、GitHub 的額度還夠：每分鐘照做，不會停', async () => {
   const c = cloudWorld({ runs: busy });
   for (let i = 0; i < 59; i += 1) {
-    await c.boot(`p${i}`)();
+    assert.equal(await c.boot(`p${i}`)(), 'done', `第 ${i} 分鐘`);
     c.later(1);
   }
-  const hour = c.requests.length;
-  assert.ok(hour <= 560, `打了 ${hour} 次`);
-  assert.ok(errors(c).some((l) => l.includes('先停')));
+  assert.ok(c.requests.length > 560, `打了 ${c.requests.length} 次`);
+  assert.deepEqual(errors(c), []);
+  assert.match(c.logs.at(-1), /額度剩 GraphQL \d+\/5000、REST \d+\/5000$/);
+});
+
+const usedUp = (kind, left, min = 30) => ({ graphql: { left: 5000, reset: T0 + 3600_000 }, core: { left: 5000, reset: T0 + 3600_000 }, [kind]: { left, reset: T0 + min * 60_000 } });
+
+test('#6945 剩下的額度撐不到重置：自動拉長間隔，最長 3 分鐘；重置之後回到每分鐘', async () => {
+  const c = cloudWorld({ runs: busy });
+  c.quota = usedUp('core', 640);
+  const rounds = [];
+  for (let i = 0; i < 40; i += 1) {
+    if ((await c.boot(`p${i}`)()) === 'done') rounds.push(i);
+    c.later(1);
+  }
+  const gaps = rounds.slice(1).map((m, i) => m - rounds[i]);
+  const before = gaps.filter((_, i) => rounds[i + 1] < 30);
+  assert.ok(before.some((g) => g > 1) && gaps.every((g) => g <= 3), gaps.join());
+  assert.deepEqual(gaps.slice(-5), [1, 1, 1, 1, 1]);
+  assert.deepEqual(errors(c), []);
+});
+
+test('#6945 額度低於一成：不抓檢查清單和進度，看板標額度不足；包照開、照合；重置後恢復', async () => {
+  for (const kind of ['core', 'graphql']) {
+    const c = cloudWorld({ pack: 'on', runs: busy, prs: full() });
+    c.quota = usedUp(kind, 450);
+    await c.boot('讀到額度')();
+    const lists = () => c.did('GET', /actions\/runs|compare/).length + c.requests.filter((r) => /milestone\(|refs\/tags|CheckSuite\{id/.test(r.body?.query ?? '')).length;
+    const seen = lists();
+    assert.equal(c.packState().n, 3701);
+    c.prs = [...full(), c.gh.packNode()];
+    c.later(3);
+    assert.equal(await c.boot('額度不足')(), 'done');
+    assert.equal(lists(), seen);
+    assert.equal(c.did('PUT', /pulls\/3701\/merge$/).length, 1);
+    assert.deepEqual(c.db.data.get('console').quota, { shortUntil: c.quota[kind].reset });
+    assert.ok(c.logs.some((l) => l.includes('額度不足，只做合併要用的查詢')));
+    c.later(30);
+    assert.equal(await c.boot('重置後')(), 'done');
+    assert.ok(lists() > seen);
+    assert.equal(c.db.data.get('console').quota, null);
+    assert.deepEqual(errors(c), []);
+  }
+});
+
+test('#6945 額度用到 0、或 GitHub 叫我們等：換了新的程序也記得，時間到之前一次都不送', async () => {
+  const c = cloudWorld({ runs: busy });
+  c.quota = usedUp('graphql', 3, 10);
+  await c.boot('a')();
+  c.quota.graphql.left = 1;
+  c.later(5);
+  await c.boot('b')();
+  const asked = () => c.requests.filter((r) => r.path === '/graphql').length;
+  const seen = asked();
+  c.later(3);
+  assert.equal(await c.boot('c')(), 'failed');
+  assert.equal(asked(), seen);
+  assert.ok(errors(c).some((l) => l.includes('GraphQL 額度用完了，20:10 恢復')));
+  c.later(4);
+  assert.equal(await c.boot('d')(), 'done');
+
+  const w = cloudWorld({ runs: busy });
+  const real = w.fetch;
+  w.fetch = async (url, options) => (String(url).endsWith('/graphql') ? reply(403, { message: 'secondary rate limit' }, { 'retry-after': '300' }) : real(url, options));
+  assert.equal(await w.boot('a')(), 'failed');
+  w.fetch = real;
+  const before = w.requests.length;
+  w.later(3);
+  assert.equal(await w.boot('b')(), 'failed');
+  assert.equal(w.requests.length, before);
+  w.later(3);
+  assert.equal(await w.boot('c')(), 'done');
 });
 
 test('連不上：記錯、看板停在上一份、慢慢退，恢復後照常', async () => {
@@ -172,7 +241,7 @@ test('整段走完：開包、檢查、合進主線，每一步都換一個新�
   const c = cloudWorld({ pack: 'on', runs: busy, prs: full() });
   await c.boot('a')();
   assert.equal(c.packState().n, 3701);
-  assert.deepEqual(c.packState().prs.map((p) => p.n), [11, 12, 13, 14, 15]);
+  assert.deepEqual(c.packState().prs.map((p) => p.n), TEN);
   c.prs = [...full(), c.gh.packNode()];
   c.later(1);
   await c.boot('b')();
@@ -201,7 +270,7 @@ test('工作機開著的包會被認回，不會另外再開一包', async () =>
   c.prs = [...full(), c.gh.packNode()];
   c.later(1);
   await c.boot('b')();
-  assert.deepEqual(c.packState().prs.map((p) => p.n), [11, 12, 13, 14, 15]);
+  assert.deepEqual(c.packState().prs.map((p) => p.n), TEN);
   assert.equal(c.gh.pulls.size, 1);
 });
 
@@ -219,9 +288,9 @@ test('工作機舉著手：線上照送看板，合併包先不動；手放下�
 });
 
 test('改到檢查流程的那張不進包，寫明要人工合', async () => {
-  const c = cloudWorld({ pack: 'on', prs: [...full({ 12: pr(12, { files: ['.github/workflows/a.yml'] }) }), pr(16)] });
+  const c = cloudWorld({ pack: 'on', prs: [...full({ 12: pr(12, { files: ['.github/workflows/a.yml'] }) }), pr(21)] });
   await c.boot()();
-  assert.deepEqual(c.packState().prs.map((p) => p.n), [11, 13, 14, 15, 16]);
+  assert.deepEqual(c.packState().prs.map((p) => p.n), [...TEN.filter((n) => n !== 12), 21]);
   assert.ok(c.logs.some((l) => l.includes('跳過 #12：這張要人工合')));
 });
 
@@ -254,7 +323,7 @@ test('線上看不到組織成員身分：用對儲存庫有沒有寫入權來�
   const ok = cloudWorld({ pack: 'on', prs: c.prs });
   ok.roles = { 甲: 'write', 乙: 'admin' };
   await ok.boot()();
-  assert.equal(ok.packState().prs.length, 5);
+  assert.equal(ok.packState().prs.length, TEN.length);
 
   const bot = cloudWorld({ pack: 'on', prs: full({ 11: pr(11, { head, comments: [by('甲', 'User', 1), by('乙', 'Bot', 2)] }) }) });
   bot.roles = ok.roles;
@@ -274,7 +343,7 @@ test('問不到寫入權：看板照送、席數當零並記錯；合併包不�
   const c = permission(cloudWorld({ pack: 'on', prs: full() }), 500, { message: 'boom' });
   assert.equal(await c.boot()(), 'done');
   const { prs } = c.db.data.get('console');
-  assert.deepEqual(prs.map((p) => [p.n, p.seats, p.rejected]), [11, 12, 13, 14, 15].map((n) => [n, 0, false]));
+  assert.deepEqual(prs.map((p) => [p.n, p.seats, p.rejected]), TEN.map((n) => [n, 0, false]));
   assert.ok(errors(c).some((l) => l.includes('看板') && l.includes('500')));
   assert.equal(c.changed().length, 0);
   assert.equal(c.packState(), null);
