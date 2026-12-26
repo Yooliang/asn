@@ -16,6 +16,7 @@ mod claude_usage_cmd;
 mod gemini_quota_cmd;
 pub(crate) mod env;
 mod forward_gate_cmd;
+mod photo;
 mod recv;
 mod card;
 mod card_request;
@@ -24,6 +25,7 @@ mod room;
 mod secret;
 mod send;
 mod site_cmd;
+mod text_in;
 mod unsure;
 mod upload;
 mod usage_cmd;
@@ -38,6 +40,7 @@ pub(crate) use caller::http_status;
 pub use caller::process_table;
 pub use recv::iso;
 pub use env::{Env, ProcTable};
+pub use text_in::args_text;
 
 use std::io::{Read, Write};
 

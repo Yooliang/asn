@@ -5,7 +5,7 @@ import { InvitePreview } from '../rooms/invite-preview.mjs'
 import { ROOM_LOAD_FAIL_TEXT, ROOM_POLL_MS, roomChatId, roomErrorText, roomIdOf, roomItems, roomPseudoFriend } from '../mobile/mobile-rooms.mjs'
 import { createRoomHub } from '../rooms/room-hub.mjs'
 import { recallCards } from '../rooms/card-submit.mjs'
-import { createPacedQuery } from '../core/paced-query.mjs'
+import { createPacedQuery, soonerAfterFails } from '../core/paced-query.mjs'
 import { createSendAttachTo } from '../photo/attach-send.mjs'
 import { messageText } from '../notice/notify.mjs'
 import { NARROW_CHAT_PANE_PROPS } from '../roster/narrow-chat-view.mjs'
@@ -33,6 +33,7 @@ export const LIFF_LIST_FAIL = '讀不到協作群組'
 export const LIFF_JOINED_FAIL = '已經加入群組，但現在讀不到，請再讀一次'
 export const LIFF_LEFT_TAG = '已移出'
 export const LIFF_ROOM_POLL_MS = ROOM_POLL_MS
+export const LIFF_ROOM_TICK_MS = 10_000
 export const LIFF_PANE_PROPS = Object.freeze({ ...NARROW_CHAT_PANE_PROPS, enterSends: false, active: false, usageBar: false, placeholder: ROOM_CARDS_TEXT.hint })
 export const LIFF_DEAD_INVITE = Object.freeze(['invalid_invite', 'invite_used', 'invite_expired', 'invite_revoked', 'not_found'])
 
@@ -43,6 +44,7 @@ export const deadInvite = e => e != null && DEAD_TEXT.has(groupErrorText(e))
 
 const SHOWN = Object.freeze({ visible: () => true })
 const LIFF_READ_CMD = 'relay_room_read'
+export const LIFF_QUIET_BELLS = Object.freeze(['mail', 'roster'])
 
 export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, log = console.warn, every = (fn, ms) => { const t = setInterval(fn, ms); t?.unref?.(); return t }, screen = SHOWN, now = () => Date.now(), photoApi = null, restart = () => {} }) {
   const state = reactive({ page: 'loading', text: '', retry: false, rooms: [], left: [], list: 'busy', room: '', bar: null, chat: 'busy', chatText: '', consent: { route: null, agree: false, busy: false, lead: '' } })
@@ -105,13 +107,54 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
       if (!quiet) state.list = 'unreadable'
       return
     }
+    listRooms()
+    state.list = 'ready'
+  }
+  function listRooms() {
     state.rooms = roomItems(hub.st.rooms)
     state.left = leftRows(leftRaw).filter(x => !state.rooms.some(a => a.id === x.id))
-    state.list = 'ready'
   }
   const listQuery = createPacedQuery({ run: () => (state.page === 'list' ? loadRooms({ quiet: state.list === 'ready' }) : undefined), shownMs: Infinity, now })
   let polling = null
-  const poll = createPacedQuery({ run: () => refreshRoom(), shown: () => screen.visible(), shownMs: LIFF_ROOM_POLL_MS, hiddenMs: Infinity, now })
+  let fails = 0
+  const poll = createPacedQuery({ run: () => (state.page === 'room' ? refreshShown() : undefined), shown: () => screen.visible(), shownMs: () => soonerAfterFails(fails, LIFF_ROOM_POLL_MS), hiddenMs: Infinity, now })
+  let running = null
+  let again = false
+  let missed = false
+  async function refreshList() {
+    if (state.page !== 'list' || state.list !== 'ready') return
+    await hub.refresh()
+    if (state.page === 'list' && !hub.st.err) listRooms()
+  }
+  function refreshShown() {
+    running ??= (state.page === 'room' ? refreshRoom() : refreshList()).finally(() => {
+      running = null
+      if (!again) return
+      again = false
+      void refreshShown()
+    })
+    return running
+  }
+  async function ring(payload) {
+    if (LIFF_QUIET_BELLS.includes(payload?.kind)) return
+    if (!screen.visible()) {
+      missed = true
+      return
+    }
+    if (running) {
+      again = true
+      return
+    }
+    poll.mark()
+    await refreshShown()
+  }
+  const missedBell = {
+    async wake() {
+      if (!missed || !screen.visible()) return
+      missed = false
+      await refreshShown()
+    },
+  }
   async function refreshRoom() {
     if (state.page !== 'room') return
     const id = state.room
@@ -129,7 +172,8 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     if (state.page === 'room' && state.room === id) settle(id, readErr[id])
   }
   let failSeq = 0
-  function settle(id, err) {
+  function settle(id, err, more = 1) {
+    fails = err ? Math.max(1, fails + more) : 0
     const has = (hub.st.logs[id] ?? []).length > 0
     if (err && !has) {
       state.chat = 'unreadable'
@@ -154,9 +198,10 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     await readRoom(id)
     recallCards(hub.st, id)
     poll.mark()
-    if (polling === null) polling = every(() => void poll.tick(), LIFF_ROOM_POLL_MS)
+    if (polling === null) polling = every(() => void poll.tick(), LIFF_ROOM_TICK_MS)
   }
   const retryRoom = () => (state.page === 'joined' ? openJoined() : readRoom(state.room))
+  hub.whenReadAgain(id => { if (state.page === 'room' && state.room === id) settle(id, readErr[id], 0) })
   const fail = (id, key, text) => {
     failSeq += 1
     hub.noteFail(id, key, text)
@@ -202,7 +247,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     api,
     copy: async () => {},
     openRoom: id => void openJoined(id),
-    refreshRooms: async () => {},
+    refreshRooms: async () => { if (state.page === 'list') await loadRooms() },
     getFriends: () => [],
     getRoom: () => null,
     logOf: () => [],
@@ -259,6 +304,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
   }
   async function open(route) {
     if (stuck) return state.page
+    if (route?.kind !== 'invite') flow.close()
     if (needConsent) return openConsent(route)
     const mine = ++opening
     if (route?.kind === 'invite') {
@@ -288,7 +334,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     return open(route)
   }
   const join = () => (flow.state.code ? flow.acceptInvite() : undefined)
-  return { state, flow, hub, open, openConsent, signup, go, join, loadRooms, unusable, showUnusable, stuck: () => stuck, poll, listQuery, send, attach, cardSubmit, cardSkip, roomView, retryRoom, restart, needLogin: () => login?.stopped?.() === true, loginAgain: () => login.again(), photoApi }
+  return { state, flow, hub, open, openConsent, signup, go, join, loadRooms, unusable, showUnusable, stuck: () => stuck, poll, listQuery, ring, missedBell, send, attach, cardSubmit, cardSkip, roomView, retryRoom, restart, needLogin: () => login?.stopped?.() === true, loginAgain: () => login.again(), photoApi }
 }
 
 export const LiffApp = {
