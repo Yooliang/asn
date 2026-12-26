@@ -23,7 +23,7 @@ const FOUND = { people: [{ name: '林經理', cards: [{ ai_name: '網站夥伴',
 const edge = f => fs.readFileSync(new URL(`../../../supabase/functions/_shared/${f}`, import.meta.url), 'utf8')
 const CARDS_MAX = Number(/export const CARDS_MAX = (\d+);/.exec(edge('card_quota.ts'))[1])
 const CARD_FIND_MAX = Number(/export const CARD_FIND_MAX = (\d+);/.exec(edge('groups.ts'))[1])
-function fakeApi({ list = LIST, fail = {} } = {}) {
+function fakeApi({ list = LIST, fail = {}, holds = 0 } = {}) {
   const calls = []
   let cur = structuredClone(list)
   const api = {
@@ -33,7 +33,7 @@ function fakeApi({ list = LIST, fail = {} } = {}) {
       if (action === 'group_card_empty_list') return cur
       if (action === 'group_card_default_set') { if (body.ask > CARDS_MAX || body.exec > CARDS_MAX) throw new Error('bad_request'); return { ask: body.ask, exec: body.exec } }
       if (action === 'group_card_find') { if ([...body.q].length > CARD_FIND_MAX) throw new Error('bad_request'); return FOUND }
-      if (action === 'group_card_grant') { if (body.count > CARDS_MAX) throw new Error('cards_over_max'); cur = { ...cur, rows: cur.rows.filter(r => !(r.member === body.member && r.partner_id === body.ai)) }; return { remaining: body.count } }
+      if (action === 'group_card_grant') { if (body.count > CARDS_MAX) throw new Error('bad_request'); if (body.count + holds > CARDS_MAX) throw new Error('cards_over_max'); cur = { ...cur, rows: cur.rows.filter(r => !(r.member === body.member && r.partner_id === body.ai)) }; return { remaining: body.count } }
       throw new Error(`沒想到的動作 ${action}`)
     },
   }
@@ -77,15 +77,43 @@ test('清單一列：名字與 AI、用完多久了；執行卡先用完的列�
   assert.doesNotThrow(() => emptyRowView(null, NOW))
 })
 
-test('補卡超過上限：前端不擋，交給後台回 cards_over_max，畫面講白話', async () => {
-  const { state, flow, calls } = make()
+test('#7121 補卡填超過上限的張數：前端不擋，後台退回時說張數的規則，不叫人更新 ASN；改小再按就送得出去', async () => {
+  const { state, flow, calls, logs } = make()
   await flow.load()
   flow.openGrant(state.rows[0])
   flow.setGrant('count', String(CARDS_MAX + 1))
   assert.equal(await flow.submitGrant(), false)
   assert.deepEqual(calls.at(-1), ['group_card_grant', { room: 'g1', member: U1, ai: P1, kind: 'exec', count: CARDS_MAX + 1 }])
-  assert.equal(state.grant.error, '補完會超過卡片上限，請少補一點。')
-  assert.equal(state.grant.error, groupErrorText(new Error('cards_over_max')))
+  assert.equal(state.grant.error, '補卡張數要是 1 以上、不超過卡片上限的整數，請改小一點再補。')
+  assert.ok(logs.some(a => a.join(' ').includes('bad_request')), '原文寫進 log')
+  flow.setGrant('count', 5)
+  assert.equal(await flow.submitGrant(), true)
+})
+
+test('#7121 補完會超過上限、沒權限、連不上：說的話跟以前一樣，不會被張數那句蓋掉', async () => {
+  const over = make({ holds: CARDS_MAX - 1 })
+  await over.flow.load()
+  over.flow.openGrant(over.state.rows[0])
+  over.flow.setGrant('count', 2)
+  assert.equal(await over.flow.submitGrant(), false)
+  assert.equal(over.state.grant.error, '補完會超過卡片上限，請少補一點。')
+  for (const raw of ['forbidden', 'network error', 'relay down: 502']) {
+    const e = new Error(raw)
+    const { state, flow } = make({ fail: { group_card_grant: e, group_card_find: e } })
+    await flow.load()
+    flow.openGrant(state.rows[0])
+    assert.equal(await flow.submitGrant(), false)
+    assert.equal(state.grant.error, groupErrorText(e), raw)
+    await flow.find('林')
+    assert.equal(state.findError, groupErrorText(e), raw)
+  }
+})
+
+test('#7121 假後台退補卡張數與名字長度的代碼，跟真的後台一樣是 bad_request', () => {
+  const src = edge('groups.ts')
+  const body = action => src.slice(src.indexOf(`case "${action}": {`), src.indexOf('return await run(', src.indexOf(`case "${action}": {`)))
+  assert.match(body('group_card_grant'), /n > CARDS_MAX\) return groupFail\("bad_request"\)/)
+  assert.match(body('group_card_find'), /\.length > CARD_FIND_MAX [^\n]*return groupFail\("bad_request"\)/)
 })
 
 test('讀清單：列出用完的人、預設張數；讀不到時畫面講白話、原文寫進 log', async () => {
@@ -160,7 +188,7 @@ test('找人補卡：空字不查；太長交給後台退、講白話；查到�
   assert.equal(state.found, null)
   assert.equal(calls.length, 0, '空字不送出')
   await flow.find('字'.repeat(CARD_FIND_MAX + 1))
-  assert.equal(state.findError, groupErrorText(new Error('bad_request')))
+  assert.equal(state.findError, '要找的名字太長了，請改短一點再找。')
   calls.length = 0
   await flow.find(' 林 ')
   assert.deepEqual(calls, [['group_card_find', { q: '林' }]])

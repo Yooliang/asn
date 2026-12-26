@@ -78,12 +78,15 @@ pub enum Check {
 pub trait DeviceEngine {
     fn exe(&self) -> PathBuf;
     fn args(&self) -> Vec<&'static str>;
-    /// 登入網址只收這些主機（https、完全相等）
     fn url_hosts(&self) -> &'static [&'static str];
-    /// 這一行（去掉前後空白後）是不是代碼
     fn is_code(&self, s: &str) -> bool;
     fn check_login(&self) -> Check;
-    /// 逾時或取消時要不要連子孫一起收。會自己開瀏覽器的（Grok）回 false：瀏覽器可能是它的子程序，連它一起關會把本人的分頁全關掉
+    fn failure_words(&self, _line: &str) -> Option<&'static str> {
+        None
+    }
+    fn says_signed_in(&self, _line: &str) -> bool {
+        false
+    }
     fn kill_whole_tree(&self) -> bool {
         true
     }
@@ -180,9 +183,9 @@ pub fn run_device_login_with(take: &dyn Fn() -> Option<Box<dyn std::any::Any>>, 
         Err(e) => return Outcome::Failed(e),
     };
 
-    // 1. 讀出網址與代碼（網址在前、代碼在後）。內容一行都不記，只算行數
     let (mut url, mut code): (Option<String>, Option<String>) = (None, None);
     let mut lines = 0u32;
+    let mut said = None;
     while url.is_none() || code.is_none() {
         if show.cancelled() {
             stop(eng, proc.as_mut());
@@ -201,7 +204,7 @@ pub fn run_device_login_with(take: &dyn Fn() -> Option<Box<dyn std::any::Any>>, 
                 } else if code.is_none() && eng.is_code(t) {
                     code = Some(t.to_string());
                 }
-                // 讀進來的整行（含網址或代碼）用完就清
+                said = said.or_else(|| eng.failure_words(t));
                 wipe(clean);
                 wipe(raw);
             }
@@ -212,6 +215,9 @@ pub fn run_device_login_with(take: &dyn Fn() -> Option<Box<dyn std::any::Any>>, 
     elog!("裝置碼登入：讀了 {lines} 行輸出（內容不記）");
     let (Some(url), Some(code)) = (url, code) else {
         stop(eng, proc.as_mut());
+        if let Some(why) = said {
+            return Outcome::Failed(why.to_string());
+        }
         return Outcome::NeedTerminal("讀不到登入網址或代碼，請在這台電腦上用終端機登入".to_string());
     };
     let dc = DeviceCode::new(url, code);
@@ -219,7 +225,16 @@ pub fn run_device_login_with(take: &dyn Fn() -> Option<Box<dyn std::any::Any>>, 
     drop(dc);
     report(Step::Shown);
 
-    // 2. 等子程序自己結束（本人在別的設備授權完）；到代碼的有效時間就收掉整棵程序樹
+    let mut signed_in = false;
+    let mut hear = |proc: &mut dyn LoginProc, wait: u64| {
+        while let ReadLine::Line(raw) = proc.read_line(Duration::from_millis(wait)) {
+            let clean = strip_ansi(&raw);
+            said = said.or_else(|| eng.failure_words(clean.trim()));
+            signed_in |= eng.says_signed_in(clean.trim());
+            wipe(clean);
+            wipe(raw);
+        }
+    };
     let exit = loop {
         if show.cancelled() {
             stop(eng, proc.as_mut());
@@ -230,18 +245,20 @@ pub fn run_device_login_with(take: &dyn Fn() -> Option<Box<dyn std::any::Any>>, 
             return Outcome::TimedOut;
         }
         if let Some(c) = proc.wait(lim.poll) {
+            hear(proc.as_mut(), 100);
             break c;
         }
-        // 把輸出讀掉（不記），免得子程序寫滿管線卡住
-        while let ReadLine::Line(_) = proc.read_line(Duration::from_millis(1)) {}
+        hear(proc.as_mut(), 1);
     };
     if exit != 0 {
-        return Outcome::Failed(format!("登入沒有完成（結束碼 {exit}）"));
+        elog!("登入程序結束，結束碼 {exit}，沒有登入成功");
+        return Outcome::Failed(said.unwrap_or(super::login::NOT_DONE).to_string());
     }
     report(Step::Checking);
     match eng.check_login() {
         Check::Yes => Outcome::Verified,
         Check::No => Outcome::Failed("登入程序結束了，但確認不到已登入".to_string()),
+        Check::Unknown(_) if signed_in => Outcome::Verified,
         Check::Unknown(m) => Outcome::Unconfirmed(m),
     }
 }
@@ -252,6 +269,17 @@ pub struct Codex {
 }
 pub const CODEX_HOSTS: [&str; 1] = ["auth.openai.com"];
 const STATUS_TIMEOUT: Duration = Duration::from_secs(30);
+
+fn service_words(why: &str, before_status: &str, no_network: &'static str, busy: &'static str) -> Option<&'static str> {
+    if why.contains("error sending request") {
+        return Some(no_network);
+    }
+    let status = why.split_once(before_status)?.1;
+    (status.starts_with('5') || status.starts_with("429")).then_some(busy)
+}
+
+const CODEX_NO_NETWORK: &str = "這台電腦連不到 Codex 的登入服務，請確認這台電腦的網路，再試一次";
+const CODEX_BUSY: &str = "Codex 的登入服務現在忙不過來，請過幾分鐘再試一次";
 
 impl DeviceEngine for Codex {
     fn exe(&self) -> PathBuf {
@@ -266,6 +294,9 @@ impl DeviceEngine for Codex {
     /// 實測 0.167.0 是 4＋5，收緊到實測的長度（格式改了寧可讀不到、請本人用終端機，也不放寬去猜）
     fn is_code(&self, s: &str) -> bool {
         code_shape(s, 4..=4, 5..=5)
+    }
+    fn failure_words(&self, line: &str) -> Option<&'static str> {
+        service_words(line.strip_prefix("Error logging in: ")?, "status ", CODEX_NO_NETWORK, CODEX_BUSY)
     }
     fn check_login(&self) -> Check {
         codex_status(run_capture(&self.exe, &["login", "status"], STATUS_TIMEOUT))
@@ -293,6 +324,10 @@ pub struct Grok {
 pub const GROK_HOSTS: [&str; 1] = ["accounts.x.ai"];
 pub const GROK_UNCONFIRMED: &str = "無法確認 Grok 已登入，請本人看那台電腦的畫面";
 
+const GROK_NO_NETWORK: &str = "這台電腦連不到 Grok 的登入服務，請確認這台電腦的網路，再試一次";
+const GROK_BUSY: &str = "Grok 的登入服務現在忙不過來，請過幾分鐘再試一次";
+const GROK_DENIED: &str = "授權頁上按了拒絕，沒有登入";
+
 impl DeviceEngine for Grok {
     fn exe(&self) -> PathBuf {
         self.exe.clone()
@@ -306,6 +341,16 @@ impl DeviceEngine for Grok {
     /// 實測 1.0.77 是 4＋4，收緊到實測的長度（格式改了寧可讀不到、請本人用終端機，也不放寬去猜）
     fn is_code(&self, s: &str) -> bool {
         code_shape(s, 4..=4, 4..=4)
+    }
+    fn failure_words(&self, line: &str) -> Option<&'static str> {
+        let why = line.strip_prefix("Error: ")?;
+        if why.starts_with("Authorization denied") {
+            return Some(GROK_DENIED);
+        }
+        service_words(why, "(HTTP ", GROK_NO_NETWORK, GROK_BUSY)
+    }
+    fn says_signed_in(&self, line: &str) -> bool {
+        line.starts_with("✓ Signed in as ")
     }
     fn check_login(&self) -> Check {
         Check::Unknown(GROK_UNCONFIRMED.to_string())
@@ -418,6 +463,9 @@ mod tests {
         fn is_code(&self, s: &str) -> bool {
             code_shape(s, 4..=5, 4..=6)
         }
+        fn failure_words(&self, line: &str) -> Option<&'static str> {
+            Codex { exe: PathBuf::new() }.failure_words(line)
+        }
         fn check_login(&self) -> Check {
             match &self.0 {
                 Check::Yes => Check::Yes,
@@ -451,7 +499,56 @@ mod tests {
         let (sp, _) = spawner(&CODEX_OUT, Some((1, 0)));
         assert_eq!(run_device_login_with(&free, &Eng(Check::Unknown(GROK_UNCONFIRMED.into())), &sp, &FakeShow::default(), &LIM, &|_| {}), Outcome::Unconfirmed(GROK_UNCONFIRMED.into()));
         let (sp, _) = spawner(&CODEX_OUT, Some((1, 2)));
-        assert_eq!(run_device_login_with(&free, &Eng(Check::Yes), &sp, &FakeShow::default(), &LIM, &|_| {}), Outcome::Failed("登入沒有完成（結束碼 2）".into()));
+        assert_eq!(run_device_login_with(&free, &Eng(Check::Yes), &sp, &FakeShow::default(), &LIM, &|_| {}), Outcome::Failed(crate::agent_setup::login::NOT_DONE.into()));
+    }
+
+    #[test]
+    fn _7943_真的_codex_0_180_沒登入成功時_說出是網路還是服務忙() {
+        let run = |shown: bool, said: &str| {
+            let lines: Vec<&str> = if shown { CODEX_OUT.iter().copied().chain([said]).collect() } else { vec![said] };
+            let (sp, _) = spawner(&lines, Some((1, 1)));
+            let lim = Limits { total: Duration::from_secs(5), find: Duration::from_millis(30), poll: Duration::from_millis(1) };
+            run_device_login_with(&free, &Eng(Check::Yes), &sp, &FakeShow::default(), &lim, &|_| {})
+        };
+        let no_network = "Error logging in: error sending request for url (https://auth.openai.com/api/accounts/deviceauth/usercode)";
+        assert_eq!(run(false, no_network), Outcome::Failed(CODEX_NO_NETWORK.into()), "代碼還沒出來就斷網，不能說讀不到代碼");
+        assert_eq!(run(true, no_network), Outcome::Failed(CODEX_NO_NETWORK.into()));
+        assert_eq!(run(false, "Error logging in: device code request failed with status 500 Internal Server Error"), Outcome::Failed(CODEX_BUSY.into()));
+        assert_eq!(run(true, "Error logging in: device auth failed with status 500 Internal Server Error"), Outcome::Failed(CODEX_BUSY.into()));
+        assert_eq!(run(true, "Error logging in: device auth failed with status 400 Bad Request"), Outcome::Failed(crate::agent_setup::login::NOT_DONE.into()));
+        assert!(matches!(run(false, "Error logging in: device code login is not enabled for this Codex server. Use the browser login or verify the server URL."), Outcome::NeedTerminal(_)));
+    }
+
+    #[test]
+    fn _7943_真的_grok_1_0_116_沒登入成功時的每一句() {
+        let grok = Grok { exe: PathBuf::new() };
+        for (said, want) in [
+            ("Error: error sending request for url (https://auth.x.ai/oauth2/device/code): client error (Connect): tunnel error: failed to create underlying connection: tcp connect error: Connection refused (os error 111)", Some(GROK_NO_NETWORK)),
+            ("Error: Device code request failed (HTTP 500 Internal Server Error): {}", Some(GROK_BUSY)),
+            ("Error: Authorization denied. The user rejected the request.", Some(GROK_DENIED)),
+            ("Error: error decoding response body: missing field `error` at line 1 column 2", None),
+            ("Waiting for authorization...", None),
+        ] {
+            assert_eq!(grok.failure_words(said), want, "{said}");
+        }
+    }
+
+    #[test]
+    fn _7972_grok_自己說登入好了而且正常結束_就算登入好() {
+        const SHOWN: [&str; 2] = ["  https://accounts.x.ai/device?user_code=AB12-C3DE", "  AB12-C3DE"];
+        let run = |said: &str, exit: i32| {
+            let lines: Vec<&str> = SHOWN.iter().copied().chain([said]).collect();
+            let (sp, _) = spawner(&lines, Some((1, exit)));
+            run_device_login_with(&free, &Grok { exe: PathBuf::new() }, &sp, &FakeShow::default(), &LIM, &|_| {})
+        };
+        let done = "\r\u{1b}[K✓ Signed in as a@example.com";
+        assert_eq!(run(done, 0), Outcome::Verified);
+        assert_eq!(run(done, 1), Outcome::Failed(crate::agent_setup::login::NOT_DONE.into()), "不是正常結束就不算");
+        for other in ["Waiting for authorization...", "Signed in as a@example.com?", "Not ✓ Signed in as a@example.com"] {
+            assert_eq!(run(other, 0), Outcome::Unconfirmed(GROK_UNCONFIRMED.into()), "{other}");
+        }
+        let (sp, _) = spawner(&CODEX_OUT.iter().copied().chain([done]).collect::<Vec<_>>(), Some((1, 0)));
+        assert_eq!(run_device_login_with(&free, &Eng(Check::Unknown("x".into())), &sp, &FakeShow::default(), &LIM, &|_| {}), Outcome::Unconfirmed("x".into()), "別家不看這一行");
     }
 
     #[test]
@@ -585,7 +682,8 @@ mod tests {
         let src = include_str!("device_login.rs");
         let body = &crate::settings::src_scan::prod_source(src);
         let logs: Vec<&str> = body.lines().filter(|l| l.contains("elog!(")).collect();
-        assert_eq!(logs.len(), 1, "只有一行記行數：{logs:?}");
+        assert_eq!(logs.len(), 2, "只記行數和結束碼：{logs:?}");
+        assert!(logs[1].contains("{exit}") && logs[1].matches('{').count() == 1, "{}", logs[1]);
         assert!(logs[0].contains("{lines}") && !logs[0].contains("raw") && !logs[0].contains("clean") && !logs[0].contains("url") && !logs[0].contains("code"), "{}", logs[0]);
         let decl = &body[body.find("pub struct DeviceCode").unwrap() - 120..body.find("pub struct DeviceCode").unwrap()];
         assert!(!decl.contains("derive"), "DeviceCode 不能 derive（Debug／Clone）");
