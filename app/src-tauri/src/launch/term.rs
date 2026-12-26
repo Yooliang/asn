@@ -587,9 +587,10 @@ mod asked;
 pub use self::asked::{Asked, Question};
 mod screen_actions;
 mod login_send;
+#[cfg(any(term_host, test))]
+mod login_since;
 mod plan_file;
 mod store_ops;
-/// Linux 無視窗版啟動時接上內建終端服務（#2863）
 #[cfg(headless_term)]
 mod headless;
 #[cfg(headless_term)]
@@ -642,6 +643,8 @@ use self::notices::{PHONE_TEXT_MAX, phone_offer};
 use self::notices::{PARTNER_NOTICES, screen_watch_required};
 #[cfg(term_host)]
 pub use self::notices::{askable_partners, askable_window_notices};
+#[cfg(feature = "gui")]
+pub use self::notices::login_still_needed;
 pub(crate) use self::mismatch::logged_detail as mismatch_detail;
 #[cfg(test)]
 pub use self::notices::{askable, askable_windows};
@@ -649,7 +652,7 @@ pub use self::notices::{askable, askable_windows};
 pub use self::notices::{ATTENTION_CODE, PartnerNotice, PhoneOffer, attention_log_line, notice_for};
 #[allow(unused_imports)]
 #[cfg(term_host)]
-pub use self::notices::{partner_notices, partner_phone_answer, partner_phone_offer, window_login_code_send, window_login_url, window_phone_answer, window_phone_offer, screen_watch_set_user_off};
+pub use self::notices::{partner_notices, partner_phone_answer, partner_phone_offer, partner_login_code_send, partner_login_url, window_login_code_send, window_login_url, window_phone_answer, window_phone_offer, screen_watch_set_user_off};
 #[allow(unused_imports)]
 #[cfg(feature = "gui")]
 pub use self::notices::screen_watch_active;

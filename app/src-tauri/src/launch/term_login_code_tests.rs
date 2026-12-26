@@ -1,4 +1,5 @@
 use super::*;
+use crate::launch::term::login_send::LoginAt;
 
 const LF: &str = "\r\n";
 
@@ -46,7 +47,7 @@ fn want(rig: &Rig) -> String {
 }
 
 fn go(rig: &Rig, hash: &str) -> Result<(), String> {
-    rig.svc.window_login_code_send("小乙", hash, CODE.as_bytes())
+    rig.svc.login_code_send(LoginAt::Window("小乙"), hash, CODE.as_bytes())
 }
 
 fn leak_free(err: &str) {
@@ -66,14 +67,25 @@ fn _3867_取框只給固定句子_雜湊不隨輸入列的字或貼錯的提示�
 }
 
 #[test]
+fn _8042_全新的電腦貼授權碼_送得出去() {
+    let (page, filled) = (shot("claude-login-code-first-start.txt"), shot("../claude-2.1.358/first-start-code-typed.txt"));
+    let rig = rig_with(page.clone());
+    let hash = want(&rig);
+    *rig.runner.inner.screen.borrow_mut() = GONE.into();
+    then(&rig, [twice(vec![page]), twice(vec![filled.clone()]), vec![filled, GONE.into(), GONE.into()]].concat());
+    assert_eq!(go(&rig, &hash), Ok(()));
+    assert_eq!(sent(&rig), [CODE, ENTER_KEY]);
+}
+
+#[test]
 fn _3867_取網址_雜湊對得上才給_換了一頁就不給() {
     let rig = rig_with(fresh());
     let hash = want(&rig);
-    let url = rig.svc.window_login_url("小乙", &hash).unwrap();
+    let url = rig.svc.login_url(LoginAt::Window("小乙"), &hash).unwrap();
     assert!(url.starts_with("https://claude.ai/oauth/authorize?code=true&client_id="));
-    assert!(rig.svc.window_login_url("小乙", &"0".repeat(64)).unwrap_err().contains("畫面變了"));
+    assert!(rig.svc.login_url(LoginAt::Window("小乙"), &"0".repeat(64)).unwrap_err().contains("畫面變了"));
     let other = rig_with(fresh().replacen("response_type=code", "response_type=token", 1));
-    assert!(other.svc.window_login_url("小乙", &hash).is_err());
+    assert!(other.svc.login_url(LoginAt::Window("小乙"), &hash).is_err());
     assert!(sent(&rig).is_empty() && sent(&other).is_empty());
 }
 
@@ -217,7 +229,7 @@ fn _3867_按過_enter_之後讀不到畫面_不確定清掉沒有_句子仍講�
 #[test]
 fn _3867_送字檔只有這一處送授權碼_不寫_log_不碰網址() {
     let send = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/term/login_send.rs")).replace("\r\n", "\n");
-    let body = send.split("fn window_login_code_send(").nth(1).unwrap();
+    let body = send.split("fn login_code_send(").nth(1).unwrap();
     assert_eq!(body.matches("send_input(").count(), 1);
     assert!(body.find("login_code_view(").unwrap() < body.find("send_input(").unwrap(), "先重查再送字");
     assert!(body.find("send_input(").unwrap() < body.find("send_enter(").unwrap());
@@ -225,4 +237,99 @@ fn _3867_送字檔只有這一處送授權碼_不寫_log_不碰網址() {
     for banned in ["elog!", "println!", "eprintln!", "log_event", "ui_log", "format!(", "dbg!", "panic!", "{:?}"] {
         assert!(!send.contains(banned), "登入送字的檔案不寫 log、不格式化：{banned}");
     }
+}
+
+fn real_screen(file: &str) -> String {
+    std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(file)).unwrap().replace(LF, "\n")
+}
+
+#[test]
+fn _8042_登入成功那一頁替他按過去_夥伴接著開始() {
+    for (page, done) in [("login-code/claude-login-code-go-back.txt", "claude-2.1.358/login-done.txt"), ("login-code/claude-login-code-first-start.txt", "claude-2.1.358/first-start-login-done.txt")] {
+        let (page, done) = (real_screen(page), real_screen(done));
+        let filled = page.replacen("> \n", "> FAKECODE#FAKESTATE\n", 1);
+        let rig = rig_with(page.clone());
+        let hash = want(&rig);
+        *rig.runner.inner.screen.borrow_mut() = GONE.into();
+        then(&rig, [twice(vec![page]), twice(vec![filled.clone()]), vec![filled, done.clone(), done.clone(), done]].concat());
+        assert_eq!(go(&rig, &hash), Ok(()));
+        assert_eq!(sent(&rig), [CODE, ENTER_KEY, ENTER_KEY]);
+    }
+}
+
+#[test]
+fn _8042_登入成功那一頁按不過去_照實說登入好了_只按一次() {
+    let done = real_screen("claude-2.1.358/login-done.txt");
+    let rig = rig_with(fresh());
+    let hash = want(&rig);
+    *rig.runner.inner.screen.borrow_mut() = done;
+    then(&rig, [twice(vec![fresh()]), twice(vec![typed()]), vec![typed()]].concat());
+    let err = go(&rig, &hash).unwrap_err();
+    assert!(err.starts_with("登入好了") && err.contains("按 Enter"), "{err}");
+    leak_free(&err);
+    assert_eq!(sent(&rig), [CODE, ENTER_KEY, ENTER_KEY]);
+}
+
+#[test]
+fn _7806_授權碼沒被接受_照實說_不當成登入好了_也不再送鍵() {
+    let rig = rig_with(fresh());
+    let hash = want(&rig);
+    let (finishing, rejected) = (real_screen("claude-2.1.358/login-finishing.txt"), real_screen("claude-2.1.358/login-code-rejected.txt"));
+    *rig.runner.inner.screen.borrow_mut() = rejected;
+    then(&rig, [twice(vec![fresh()]), twice(vec![typed()]), vec![typed(), finishing.clone(), finishing.clone(), finishing]].concat());
+    let err = go(&rig, &hash).unwrap_err();
+    assert_eq!(err, "Claude 沒有接受這串授權碼，請再按一次「登入」拿新的");
+    leak_free(&err);
+    assert_eq!(sent(&rig), [CODE, ENTER_KEY]);
+}
+
+#[test]
+fn _7806_授權碼沒被接受之後按登入_只按_enter() {
+    let rig = rig_with(real_screen("claude-2.1.358/login-code-rejected.txt"));
+    let hash = want(&rig);
+    let method = real_screen("term-screens/claude-login-method.txt");
+    let page = real_screen("claude-2.1.358/login-code-rejected.txt");
+    then(&rig, vec![page; 3]);
+    *rig.runner.inner.screen.borrow_mut() = method;
+    assert_eq!(rig.svc.window_phone_answer("小乙", &hash, 1), Ok(()));
+    assert_eq!(sent(&rig), [ENTER_KEY]);
+}
+
+fn partner_rig(screen: String) -> Rig {
+    let rig = rig_with(screen);
+    rig.svc.test_tag_rows();
+    rig.runner.inner.descendants.borrow_mut().push(SESSION_PID);
+    rig
+}
+
+#[test]
+fn _7526_名單上的夥伴停在貼授權碼_也取得到框和網址() {
+    let rig = partner_rig(fresh());
+    let who = code_of("小乙");
+    let o = rig.svc.phone_offer_with(&who, Some(SESSION_PID)).unwrap();
+    assert!(o.is_login_code() && !o.text.contains("http"));
+    let at = LoginAt::Partner(&who, Some(SESSION_PID));
+    assert!(rig.svc.login_url(at, &o.hash).unwrap().starts_with("https://claude.ai/oauth/authorize?code=true&client_id="));
+    assert!(rig.svc.login_url(at, &"0".repeat(64)).unwrap_err().contains("畫面變了"));
+    assert!(rig.svc.login_url(LoginAt::Partner(&who, None), &o.hash).is_err(), "確認不了他還在跑就不給");
+    assert!(rig.svc.login_url(LoginAt::Partner(&code_of("別位"), Some(SESSION_PID)), &o.hash).is_err());
+    assert!(rig.svc.login_url(LoginAt::Window("小乙"), &o.hash).is_err(), "在名單上的不走視窗名那條");
+    assert!(rig.svc.phone_answer_with(&who, &o.hash, 1, Some(SESSION_PID)).is_err(), "這一頁沒有數字可選");
+    assert!(sent(&rig).is_empty(), "取框、取網址不送任何鍵");
+}
+
+#[test]
+fn _7526_名單上的夥伴_授權碼送進他那扇終端_畫面換了就不送() {
+    let who = code_of("小乙");
+    let at = LoginAt::Partner(&who, Some(SESSION_PID));
+    let rig = partner_rig(fresh());
+    let hash = rig.svc.phone_offer_with(&who, Some(SESSION_PID)).unwrap().hash;
+    *rig.runner.inner.screen.borrow_mut() = GONE.into();
+    then(&rig, [twice(vec![fresh()]), twice(vec![typed()]), vec![typed(), GONE.into(), GONE.into()]].concat());
+    assert_eq!(rig.svc.login_code_send(at, &hash, CODE.as_bytes()), Ok(()));
+    assert_eq!(sent(&rig), [CODE, ENTER_KEY]);
+    let rig = partner_rig(GONE.into());
+    let err = rig.svc.login_code_send(at, &hash, CODE.as_bytes()).unwrap_err();
+    leak_free(&err);
+    assert!(sent(&rig).is_empty());
 }
