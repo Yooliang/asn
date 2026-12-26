@@ -136,6 +136,7 @@ impl Core {
             EngineEvent::Reply { from, text, mail_id } => self.on_reply(&from, &text, mail_id).await,
             EngineEvent::Later { from, id, text } => self.on_later(&from, &id, &text).await,
             EngineEvent::Timer { task, asked_by } => self.on_timer(task, asked_by),
+            EngineEvent::Held(id, hold) => self.on_held(&id, hold).await,
             EngineEvent::RosterChanged(engine) => {
                 if let Some(e) = self.engines.clone() {
                     e.refresh_one(engine).await;
