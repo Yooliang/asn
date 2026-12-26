@@ -18,7 +18,7 @@ export const roomChatId = id => `${ROOM_PREFIX}${id}`
 export const isRoomChat = id => typeof id === 'string' && id.startsWith(ROOM_PREFIX) && id.length > ROOM_PREFIX.length
 export const roomIdOf = chatId => (isRoomChat(chatId) ? chatId.slice(ROOM_PREFIX.length) : '')
 
-import { mentionTargets } from '../chat/mention.mjs'
+import { mentionMarks, mentionTargets } from '../chat/mention.mjs'
 import { normalizeSearchQuery } from '../chat/search.mjs'
 import { normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { modelVendorKey } from '../roster/vendor-icons.mjs'
@@ -27,8 +27,11 @@ import { LABEL_HIDDEN_MARKS, visibleName } from '../partner/partner-name.mjs'
 import { KIND_BADGE, givenLabel, isAiMember, isGuestRoom, kindOf, memberPartners, roomInitial, safeLabel, shownLabel, speakerAvatarSeed, speakerLabels } from '../rooms/groups.mjs'
 import { cutText } from '../core/value.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
+import { markdownPlainText } from '../chat/markdown.mjs'
+import { withoutQuote } from '../chat/reply-quote.mjs'
 import { OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 
+const LAST_BODY_CUT = 120
 const oneLine = (s, n) => cutText(String(s ?? '').replace(/\s+/g, ' ').trim(), n)
 const systemText = s => String(s ?? '').replace(LABEL_HIDDEN_MARKS, '')
 const memberList = r => (Array.isArray(r?.mine) ? r.mine : [])
@@ -61,10 +64,10 @@ export function roomItems(rooms, { query = '', plainText = s => s } = {}) {
     const count = Array.isArray(r.members) ? r.members.length : memberList(r).length
     rows.push({
       id: r.id, chatId: roomChatId(r.id), name, count, unread: roomUnread(r), lastSeq: Number.isInteger(r.last_seq) ? r.last_seq : 0,
-      last: r.last_body ? `${r.last_from_name && r.last_from_kind !== 'system' ? `${visibleName(r.last_from_name) || '成員'}：` : ''}${oneLine(r.last_from_kind === 'system' ? systemText(r.last_body) : r.last_body, 40)}` : '',
+      last: r.last_body ? `${r.last_from_name && r.last_from_kind !== 'system' ? `${visibleName(r.last_from_name) || '成員'}：` : ''}${oneLine(r.last_from_kind === 'system' ? systemText(r.last_body) : markdownPlainText(withoutQuote(r.last_body), { ai: r.last_from_kind === 'ai', cut: r.last_body.length >= LAST_BODY_CUT }), 40)}` : '',
       lastAi: r.last_from_kind === 'ai',
       at: Date.parse(r.last_at ?? r.created_at) || 0,
-      external: r.external === true, host: r.is_host === true, guest: isGuestRoom(r), mentionable: mentionTargets(r.members), spk: speakerStates(r.members), offline: offlineNames(r.members), quotaOut: quotaOutNames(r.members), partners: memberPartners(r.members), myName: myRoomName(r.members),
+      external: r.external === true, host: r.is_host === true, guest: isGuestRoom(r), mentionable: mentionTargets(r.members), marks: mentionMarks(r.members), spk: speakerStates(r.members), offline: offlineNames(r.members), quotaOut: quotaOutNames(r.members), partners: memberPartners(r.members), myName: myRoomName(r.members),
     })
   }
   return rows.sort((a, b) => b.at - a.at)
@@ -87,7 +90,7 @@ export function memberIdentity(room, selfNode, windowName) {
 }
 
 export function roomPseudoFriend(row) {
-  return { id: row.chatId, nick: row.name, psm: `${row.count} 位成員`, status: 'online', room: true, group: true, node: '', device: '', agent: '', hue: 205, dp: roomInitial(row.name), unread: 0, external: row.external === true, host: row.host === true, guest: row.guest === true, mentionable: row.mentionable ?? [], spk: row.spk ?? {}, offline: row.offline ?? [], quotaOut: row.quotaOut ?? [], partners: row.partners ?? {}, myName: row.myName ?? '', lastSeq: Number.isInteger(row.lastSeq) ? row.lastSeq : 0 }
+  return { id: row.chatId, nick: row.name, psm: `${row.count} 位成員`, status: 'online', room: true, group: true, node: '', device: '', agent: '', hue: 205, dp: roomInitial(row.name), unread: 0, external: row.external === true, host: row.host === true, guest: row.guest === true, mentionable: row.mentionable ?? [], marks: row.marks ?? {}, spk: row.spk ?? {}, offline: row.offline ?? [], quotaOut: row.quotaOut ?? [], partners: row.partners ?? {}, myName: row.myName ?? '', lastSeq: Number.isInteger(row.lastSeq) ? row.lastSeq : 0 }
 }
 
 const fromLabel = m => {
@@ -200,7 +203,7 @@ export function postError(text, { signedIn, identity }) {
 export function roomErrorText(msg) {
   const s = msgOf(msg)
   if (isSignedOut(msg)) return '要先登入，才能在群組發言。'
-  if (/rate_limited|HTTP 429/.test(s) || msg?.status === 429) return '發言太頻繁了（每小時有上限），晚點再試。'
+  if (/rate_limited|HTTP 429|太頻繁/.test(s) || msg?.status === 429) return '發言太頻繁了（每小時有上限），晚點再試。'
   if (/not_member|HTTP 403|forbidden|unknown_agent/.test(s)) return '你已經不在這個群組裡，沒辦法發言。'
   if (/HTTP 404|not_found/.test(s)) return '找不到這個群組。'
   if (isOffline(s)) return `${OFFLINE_TEXT}。`
@@ -211,6 +214,7 @@ export const roomAttachErrorText = e => {
   return isSignedOut(e) || isOffline(s) || !hasCjk(s) ? roomErrorText(e) : s
 }
 export const ROOM_EMPTY_TEXT = '目前不在任何群組。'
+export const ROOMS_NEED_LOGIN_TEXT = '需要重新登入才看得到所有群組。'
 export const ROOM_GONE_TEXT = '你已經不在這個群組了。'
 export function reconcileRoomChat(lastChat, rooms, { loaded = false, err = false, signed = true } = {}) {
   if (!isRoomChat(lastChat) || !loaded || err || signed === false) return lastChat

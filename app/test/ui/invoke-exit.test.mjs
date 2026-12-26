@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'; import { jsSource } from '../helpers/js-module.mjs'
+import { isOffline, isTimeout } from '../../ui/lib/notice/plain-errors.mjs'
 
 const UI = fileURLToPath(new URL('../../ui', import.meta.url))
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)])
@@ -54,6 +55,30 @@ function capture() {
   console.warn = (...a) => lines.push(a)
   return { lines, restore: () => { console.warn = orig } }
 }
+
+test('#7646 電腦斷網、逾時：給畫面的字是白話，不露出英文、網址、動作名；記錄檔照舊是原文', async () => {
+  const chain = 'error sending request（連線階段：client error (Connect)；tcp connect error；No connection could be made. (os error 10061)）'
+  const cases = {
+    [`partner_op 連線失敗：${chain}`]: '連線失敗：連不上 ASN，請檢查網路',
+    'send 連線失敗：error sending request（逾時：operation timed out）': '連線失敗：連不上 ASN，請檢查網路（逾時）',
+    'inbox 連線失敗：讀回應中斷：error decoding response body（讀回應：connection reset）': '連線失敗：連不上 ASN，請檢查網路',
+    '下載連線失敗：error sending request': '下載連線失敗：連不上，請檢查網路',
+    '下載失敗：error sending request for url (https://x.example/a?token=1)': '下載失敗：連不上，請檢查網路',
+    '登入沒有完成（dns error: failed to lookup address）': '登入沒有完成：連不上，請檢查網路',
+    'error sending request for url (https://x.example)': '連線失敗：連不上 ASN，請檢查網路',
+  }
+  const same = ['send HTTP 500 internal', '讀不到：os error 5', '尚未登入，請先登入', '指令逾時', '連線失敗：連不上 ASN，請檢查網路', '這台電腦沒有開放遠端管理']
+  const cap = capture()
+  try {
+    for (const [raw, text] of [...Object.entries(cases), ...same.map(x => [x, x])]) {
+      const { invoke } = await load(async () => { throw raw })
+      await assert.rejects(invoke('relay_list'), e => { assert.equal(e.message, text); return true })
+    }
+    assert.ok(cap.lines.some(l => l.join(' ').includes('os error 10061')), '記錄檔有原文')
+  } finally { cap.restore() }
+  for (const text of Object.values(cases).filter(t => t.startsWith('連線失敗'))) assert.equal(isOffline(text), true)
+  assert.equal(isTimeout('連線失敗：連不上 ASN，請檢查網路（逾時）'), true)
+})
 
 test('invoke 失敗：記一行 [ASN]、不含 args、限長，e.message 維持原文', async () => {
   const SECRET = 'sk-secret-body-123'

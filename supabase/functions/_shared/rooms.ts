@@ -425,7 +425,11 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
 
   if (action === "room_list") {
     const r = await call(deps, "asn_relay_room_list", { p_node: me.id, p_owner: false });
-    return isReply(r) ? r : { status: 200, body: r.data };
+    if (isReply(r)) return r;
+    if (params.brief !== "1" || !Array.isArray(r.data?.rooms)) return { status: 200, body: r.data };
+    return { status: 200, body: { ...r.data, rooms: r.data.rooms.map(({ id, name, created_at, last_seq, mine }: Json) => ({
+      id, name, created_at, last_seq, mine: (mine ?? []).map((m: Json) => ({ member: m.member, read_seq: m.read_seq })),
+    })) } };
   }
   if (action === "room_pin_get") {
     const r = await call(deps, "asn_relay_room_pin_get", { p_node: me.id, p_agent: agent, p_room: room, p_owner: false });
@@ -490,10 +494,12 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
       }
     }
     messages = messages.map((m: RoomMessage & { for_me: boolean; wake?: Wake }) => withCardDefaults(m, "from_ask_cards", "from_exec_cards"));
+    const brief = params.brief === "1";
+    if (brief) messages = messages.map(({ read_by: _r, unread_by: _u, read_count: _c, read_total: _t, ...m }: Json) => m);
     return { status: 200, body: {
       messages, last_seq: r.data.last_seq,
-      ...(Array.isArray(r.data.reads) ? { reads: r.data.reads } : {}),
-      ...(Array.isArray(r.data.wakes) ? { wakes: r.data.wakes } : {}),
+      ...(!brief && Array.isArray(r.data.reads) ? { reads: r.data.reads } : {}),
+      ...(!brief && Array.isArray(r.data.wakes) ? { wakes: r.data.wakes } : {}),
       ...(Array.isArray(r.data.my_cards) ? { my_cards: r.data.my_cards.map((c: Record<string, unknown>) => withCardDefaults(c, "ask", "exec")) } : {}),
       ...(Array.isArray(r.data.my_card_requests) ? { my_card_requests: r.data.my_card_requests.map((q: Record<string, unknown>) => withCardDefaults(q, "ask", "exec")) } : {}),
     } };

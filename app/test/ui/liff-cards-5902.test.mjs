@@ -129,7 +129,7 @@ test('#5902 LINE 對話頁畫出來：輸入框上方右側一顆「可用額度
   assert.doesNotMatch(html, /type="checkbox"/)
   const tpl = ui('lib/liff/liff-app.mjs')
   assert.match(tpl, /<template #compose-top="top"><asn-room-cards v-if="room\.cards" :rows="room\.cards" :warn="warnOf\(top\.draft\)"><\/asn-room-cards><\/template>/)
-  assert.match(ui('lib/chat/chatpane/template.mjs'), /<slot name="compose-top" :draft="draft" v-if="!isNotice"><\/slot>\n\s*<div class="compose-row"/)
+  assert.match(ui('lib/chat/chatpane/template.mjs'), /<live-part v-if="!isNotice"><slot name="compose-top" :draft="draft"><\/slot><\/live-part>\n\s*<div class="compose-row"/)
 })
 
 test('#5902 按下「可用額度」：列出每個 AI 的名字、詢問卡剩幾張、執行卡剩幾張，用完的標「沒額度」；自己的 AI 寫不限；有提示時同一列左邊放提示', async () => {

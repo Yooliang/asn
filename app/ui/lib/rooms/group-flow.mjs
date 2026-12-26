@@ -104,9 +104,13 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
   }
   const revokeInvite = () => guard(async live => {
     if (!state.link?.id) return
-    await api.inviteRevoke(state.link.id)
+    let spent = false
+    try { await api.inviteRevoke(state.link.id) } catch (e) {
+      if (!/\bnot_found\b/.test(String(e?.message ?? e))) throw e
+      spent = true
+    }
     if (!live()) return
-    state.step = 'revoked'; state.link = null
+    state.step = spent ? 'spent' : 'revoked'; state.link = null
   })
 
   function openJoin(code = '') {

@@ -84,7 +84,7 @@ export function isPromptEcho(raw, names = []) {
   }
   const c = core(raw), clause = core(NAME_HINT_PREFIX), at = c.lastIndexOf(clause)
   const want = [...nameCores.join('')], heard = [...c.slice(at + clause.length)]
-  const namesBack = want.length > 0 && at >= 0 && heard.length === want.length && heard.filter((ch, k) => ch === want[k]).length * 2 >= want.length
+  const namesBack = want.length > 0 && at >= 0 && heard.length === want.length && (/人名\s*[:：]/.test(raw) || heard.filter((ch, k) => ch === want[k]).length * 2 >= want.length)
   return test(c) || (namesBack && (at === 0 || test(c.slice(0, at))))
 }
 
