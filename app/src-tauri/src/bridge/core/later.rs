@@ -1,3 +1,4 @@
+use super::reply_parts::reply_parts;
 use super::*;
 use crate::bridge::engines::acp_worker::OLD_TIMER;
 
@@ -24,11 +25,21 @@ impl Core {
         }
         let o = Origin::of(&p);
         let who = self.partner_seen(from);
-        let (to, sent) = match &p.room {
+        let to = match &p.room {
             Some(_) if rooms::is_no_reply(text) => return,
-            Some(r) => (format!("群組 {}", r.id), self.post_room(r, text).await),
-            None => (Self::node_agent(&o.from_node, &o.from_agent), !matches!(self.send_reply(from, &o, text, None).await, outbox::ReplyOutcome::Failed)),
+            Some(r) => format!("群組 {}", r.id),
+            None => Self::node_agent(&o.from_node, &o.from_agent),
         };
+        let mut sent = true;
+        for part in reply_parts(text) {
+            sent = match &p.room {
+                Some(r) => self.post_room(r, &part).await,
+                None => !matches!(self.send_reply(from, &o, &part, None).await, outbox::ReplyOutcome::Failed),
+            };
+            if !sent {
+                break;
+            }
+        }
         if sent {
             self.corr_note(who.as_ref(), Dir::Replied, from, &to, &o.id, text, &[]);
         }
