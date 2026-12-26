@@ -1,6 +1,4 @@
-// 對話區元件：分開模式的對話視窗（chat.html）與整合模式右邊的分頁內容（list.html）共用同一份版面。
-// 只顯示、只發事件（send／nudge／toggle-dp），不碰網路與 Tauri；信件內文與名稱一律先跳脫才進 v-html（訊息內文走 markdown.mjs，自帶跳脫與白名單淨化）。
-import { renderMarkdown } from './markdown.mjs'
+import { markdownPlainText, renderMarkdown } from './markdown.mjs'
 import { EMO, emo, fmt, fmtDate, initial, plain } from './text.mjs'
 import { AsnAvatar } from '../avatar/avatar-badge.mjs'
 import { AsnAskBox } from '../../parts/ask-box.mjs'
@@ -13,6 +11,7 @@ import { FILE_ACCEPT, formatBytes, photoTitle } from '../photo/photo.mjs'
 import { useGrid } from '../photo/photo-inline.mjs'
 import { AttActions } from '../photo/att-actions.mjs'
 import { AttPhoto } from '../photo/att-photo.mjs'
+import { UNSENT_ACTS, UNSENT_TEXT } from './unsent.mjs'
 import { AttPending } from '../photo/att-pending.mjs'
 import { Annotator } from '../photo/annotator.mjs'
 import { ActionBar } from './actionbar.mjs'
@@ -59,7 +58,7 @@ export const ChatPane = {
   name: 'ChatPane',
   components: { ...UI_KIT, LivePart, UsageBar, Annotator, ActionBar, CallView, ConfirmCards, AsnCardSubmit, AsnAvatar, AsnAskBox, AsnHandoverCard, TermView, RemoteView, RemoteInput, AttActions, AttPhoto, AttPending, OpenWaitPane, TermKeyArea, VoiceScreen, MsgMenu, LineIcon },
   props: { ...CHATPANE_PROPS, ...PANE_MENU_PROPS, askBox: { type: Object, default: null }, askBody: { type: Object, default: null }, handover: { type: Function, default: null }, handoverBusy: { type: Boolean, default: false } },
-  emits: ['send', 'nudge', 'toggle-dp', 'attach', 'call-state', 'group-decide', 'group-card-submit', 'group-card-skip', 'group-menu', 'room-retry', 'remote-started', 'remote-ended', 'back', 'op-hold', 'op-release', 'usage-open', 'urls-open', 'bar-record', 'viewed-stop', 'ask-open', 'viewer'],
+  emits: ['send', 'nudge', 'toggle-dp', 'attach', 'call-state', 'group-decide', 'group-card-submit', 'group-card-skip', 'group-menu', 'room-retry', 'unsent', 'remote-started', 'remote-ended', 'back', 'op-hold', 'op-release', 'usage-open', 'urls-open', 'bar-record', 'viewed-stop', 'ask-open', 'viewer'],
   setup(props, { emit }) {
     const { bar, say, tell, untell, barMsg, fid } = usePaneBar({ props, emit })
     const {
@@ -101,7 +100,11 @@ export const ChatPane = {
       getKeep,setKeep, setHoldUntil, shotOk, viewer, stepViewer, closeViewer, tell, untell, fid, send
     })
     useComposeBack({ props, plusOpen, pickerOpen })
-    const paneMenu = usePaneMenu({ props, draft, replying, composeEl, isRoom, canReply, startReply, copyMsg, shownBody, bodyHtml, lay, isLine, tell })
+    const onUnsent = (m, key) => {
+      if (key === 'edit') { restoreDraft(shownBody(m).text); void nextTick(() => composeEl.value?.focus()) }
+      emit('unsent', m.n, key === 'edit' ? 'remove' : key)
+    }
+    const paneMenu = { ...usePaneMenu({ props, draft, replying, composeEl, isRoom, canReply, startReply, copyMsg, shownBody, bodyHtml, lay, isLine, tell }), UNSENT_ACTS, UNSENT_TEXT, onUnsent }
     const meName = computed(() => selfNameIn(props.friend, props.me))
     const canJump = m => !!(isRoom.value && props.openMember && m && m.k === 'them' && m.fk)
     const jumpLabel = m => `開啟和 ${plain(m.who || props.friend?.nick || '')} 的對話`
@@ -122,7 +125,7 @@ export const ChatPane = {
     watch(handoverShown, on => { if (on) nextTick(() => followTail()) })
     const waitTermOn = ref(false)
     watch(() => props.friend?.id, () => { waitTermOn.value = false })
-    return { ...paneMenu, meName, handoverShown, handoverBusy, waitTermOn, usageV, usageShown, usageRecalc, usageSince, usageSinceReset, barMsg, barLook, bar, say, abEl, canReopen, reopenPartner, opHold, opRelease, opPressHold, opPressRelease, onOpNote, onOpRecord, keyRowShown, pendingTerm, keysUsable, pressKey, copyScreen, copyNote, numberKeyList, urlRow, onUrlRow, openLogin, onRemoteScreen, lineRow, composeFocus, lcToolsOpen, lcTyping, openLcTools, onComposeFocus, onComposeBlur, camEl, openCamera, pickCamera, cameraMissed, cameraCancelled, canJump, jumpLabel, jumpMember, onSpk, isLine, lrows, rkeys, clockLabel, sysLine, sentStateText, plusOpen, onToolbarClick, sendLabel, termCompose, inputPhase, waitSnap, onInputRefused, restoreDraft, tvEl, onTermUsed, rvEl, typingEndedNote, rinEl, setRemoteBar, remoteLive, mSwitch, mToggle, showMsgs, showTerm, TERM_BTN_MSG, TERM_BTN_TERM, paneTermShown, remoteTyping, canRemoteInput, typingShown, INPUT_LABEL, INPUT_TIP, canRemote, remoteOn, remoteShown, termBar, canTermView, termViewOn, termShown, termEntryView, toggleTerm, termViewName, termPartnerId, dupCloseLabel, closeDup, dupPressed, toPsm, displayOnly, composeLocked, DISPLAY_ONLY_TAG, actAt, tapMsg, replying, canReply, startReply, copyMsg, cancelReply, msgQuote, jumpTo, mention, menuEl, mentionMore, syncMore, MENTION_MORE_HINT, bodyHtml, onDraftInput, pickMention, onComposeKey, speakerAv, spkOff, spkVendorKey, isRoom, opsItems, groupItems, pickMenu, isVoiceMsg, showDictBtn, dictPhase, dictTip, dictClick, voiceView, voiceEdit, voiceRetry, voiceSend, shownBody,CALL_END_NOTE, showCallBtn, isAsn, isNotice, noticeDevOf, warn, loginText, renderMarkdown, onBodyClick, onRefDown, onRefMove, onRefUp, onRefMenu, onRefKey, onEnter, call, callActive, startCall, hangUp, micClick, msgKey, msgTier, msgStatusTip, readLabel, readTitle, spk, speaking, speakTip, speak, micTip, docEl, FILE_ACCEPT, formatBytes, STATUS, EMO, sideCol, side, composeHint, composeTitle, collapsed, classes, lay, barArrow, foldTip, draft, pickerOpen, nudgeCooling, msgsEl, composeEl, noteText, olderFailed, retryOlder, onScroll, showLatest, toLatest: scrollDown, scrollDown: followTail, emo, plain, initial, fmt, fmtDate, send, nudge, insertEmo, fileEl, shotOk, annot, annotEl, startShot, annotDone, annotCancel, photoBusy, revealSaved, openSaved, pickPhoto, onPaste, viewer, viewerHere, viewerOpen, expired, openPhoto, saveViewer, closeViewer, holdViewer, stepViewer, swipeDown, swipeUp, swipeCancel, photoTitle,foldLocked, zoom, zoomer, pvStyle, pvTall, onPvLoad, imgsOf, filesOf, picState, picSrc, picBox, picWhy, picActs, picNote, picBig, gridCellPx, attItems, fileItems, fileHint, actPhoto, useGrid, wantInline, NOTICE_SCREEN_LABEL, dropWhy, dropFiles, pendingHere, onPendAct, onPendNoPrev, onPendSize, showMicBtn }
+    return { ...paneMenu, meName, handoverShown, handoverBusy, waitTermOn, usageV, usageShown, usageRecalc, usageSince, usageSinceReset, barMsg, barLook, bar, say, abEl, canReopen, reopenPartner, opHold, opRelease, opPressHold, opPressRelease, onOpNote, onOpRecord, keyRowShown, pendingTerm, keysUsable, pressKey, copyScreen, copyNote, numberKeyList, urlRow, onUrlRow, openLogin, onRemoteScreen, lineRow, composeFocus, lcToolsOpen, lcTyping, openLcTools, onComposeFocus, onComposeBlur, camEl, openCamera, pickCamera, cameraMissed, cameraCancelled, canJump, jumpLabel, jumpMember, onSpk, isLine, lrows, rkeys, clockLabel, sysLine, sentStateText, plusOpen, onToolbarClick, sendLabel, termCompose, inputPhase, waitSnap, onInputRefused, restoreDraft, tvEl, onTermUsed, rvEl, typingEndedNote, rinEl, setRemoteBar, remoteLive, mSwitch, mToggle, showMsgs, showTerm, TERM_BTN_MSG, TERM_BTN_TERM, paneTermShown, remoteTyping, canRemoteInput, typingShown, INPUT_LABEL, INPUT_TIP, canRemote, remoteOn, remoteShown, termBar, canTermView, termViewOn, termShown, termEntryView, toggleTerm, termViewName, termPartnerId, dupCloseLabel, closeDup, dupPressed, toPsm, displayOnly, composeLocked, DISPLAY_ONLY_TAG, actAt, tapMsg, replying, canReply, startReply, copyMsg, cancelReply, msgQuote, jumpTo, mention, menuEl, mentionMore, syncMore, MENTION_MORE_HINT, bodyHtml, onDraftInput, pickMention, onComposeKey, speakerAv, spkOff, spkVendorKey, isRoom, opsItems, groupItems, pickMenu, isVoiceMsg, showDictBtn, dictPhase, dictTip, dictClick, voiceView, voiceEdit, voiceRetry, voiceSend, shownBody,CALL_END_NOTE, showCallBtn, isAsn, isNotice, noticeDevOf, warn, loginText, renderMarkdown, onBodyClick, onRefDown, onRefMove, onRefUp, onRefMenu, onRefKey, onEnter, call, callActive, startCall, hangUp, micClick, msgKey, msgTier, msgStatusTip, readLabel, readTitle, spk, speaking, speakTip, speak, micTip, docEl, FILE_ACCEPT, formatBytes, STATUS, EMO, sideCol, side, composeHint, composeTitle, collapsed, classes, lay, barArrow, foldTip, draft, pickerOpen, nudgeCooling, msgsEl, composeEl, noteText, olderFailed, retryOlder, onScroll, showLatest, toLatest: scrollDown, scrollDown: followTail, emo, plain, markdownPlainText, initial, fmt, fmtDate, send, nudge, insertEmo, fileEl, shotOk, annot, annotEl, startShot, annotDone, annotCancel, photoBusy, revealSaved, openSaved, pickPhoto, onPaste, viewer, viewerHere, viewerOpen, expired, openPhoto, saveViewer, closeViewer, holdViewer, stepViewer, swipeDown, swipeUp, swipeCancel, photoTitle,foldLocked, zoom, zoomer, pvStyle, pvTall, onPvLoad, imgsOf, filesOf, picState, picSrc, picBox, picWhy, picActs, picNote, picBig, gridCellPx, attItems, fileItems, fileHint, actPhoto, useGrid, wantInline, NOTICE_SCREEN_LABEL, dropWhy, dropFiles, pendingHere, onPendAct, onPendNoPrev, onPendSize, showMicBtn }
   },
   template: CHATPANE_TEMPLATE,
 }
