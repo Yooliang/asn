@@ -507,9 +507,7 @@ fn redact_rules() -> &'static [(regex::Regex, &'static str)] {
     RULES.get_or_init(|| {
         let val = r#"(?:"[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s"'&#,;)]+)"#;
         let list: Vec<(String, &'static str)> = vec![
-            // 網址的 帳號:密碼@
             (r"(?i)(^|[^a-z0-9+.-])([a-z][a-z0-9+.-]{0,19}://)[^/\s:@]*:[^/\s@]*@".into(), "${1}${2}［已遮蔽］@"),
-            // Authorization 標頭（含 Bearer／Basic）：整段只遮一次
             (format!(r#"(?i)(authorization["']?[ \t]*[=:][ \t]*)(?:(?:bearer|basic)[ \t]+)?{val}"#), "${1}［已遮蔽］"),
             // 單獨出現的 Bearer 憑證
             (r#"(?i)(?-u:\b)bearer[ \t]+[^\s"'`]+"#.into(), "［已遮蔽］"),
