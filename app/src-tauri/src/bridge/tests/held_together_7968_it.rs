@@ -18,8 +18,8 @@ fn together(count: usize, what: &str, names: &[&str]) -> WorkerLine {
     line(format!("Cross-session messages ({count}) {what} ({word}: {names}). It was never approved, so it wasn't delivered and nothing is waiting in that session. Claude was told."))
 }
 
-fn alone(what: &str, name: &str) -> WorkerLine {
-    line(format!("Cross-session message {what} (recipient: @{name}). Claude in that session hasn't seen it."))
+fn alone(what: &str, who: &str) -> WorkerLine {
+    line(format!("Cross-session message {what} (recipient: @{who}). Claude in that session hasn't seen it."))
 }
 
 async fn deliver(h: &mut H, id: &str, to: &str, now: u64) {
