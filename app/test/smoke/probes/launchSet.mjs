@@ -165,14 +165,13 @@ export const launchSetProbeSource = ({ err = false, mod = 'installed', status = 
   if (!(await waitFor(() => cwdRows().length === 3, 30))) return { ok: false, why: '按「加入資料夾…」後清單沒有多一列：' + cwdRows().length };
   if (calls('launch_cwd_browse').length !== 1) return { ok: false, why: '「加入資料夾…」沒有呼叫挑選資料夾' };
   if (msgOf()) return { ok: false, why: '加入成功不該有錯誤訊息：' + msgOf() };
-  // 建議列「加入」：走整份存檔，帶著原有的三個加上建議的那個
-  const nSet = sets().length;
+  globalThis.__smokeOverride = { ...globalThis.__smokeOverride, launch_cwd_add: want.suggest, launch_prefs_get: { ...base, cwdAllow: [want.a, want.b, want.n, want.suggest] } };
   await real({ click: at(sugRows()[0].querySelector('button')) });
-  const s2 = await waitFor(() => sets().length > nSet ? sets()[sets().length - 1] : null, 30);
-  if (!s2 || (s2[1].prefs.cwdAllow || []).join('｜') !== [want.a, want.b, want.n, want.suggest].join('｜')) return { ok: false, why: '建議列「加入」沒有存成預期的清單：' + JSON.stringify(s2 && s2[1].prefs.cwdAllow) };
+  const s2 = await waitFor(() => calls('launch_cwd_add')[0] || null, 30);
+  if (!s2 || s2[1].cwd !== want.suggest) return { ok: false, why: '建議列「加入」沒有用那個建議資料夾呼叫加入：' + JSON.stringify(s2) };
   if (!(await waitFor(() => cwdRows().length === 4 && sugRows().length === 1, 30))) return { ok: false, why: '加入建議後，清單要多一列、那個建議列要消失（剩另一個）' };
   // 移除第一列
-  globalThis.__smokeOverride = { ...globalThis.__smokeOverride, launch_cwd_remove: [want.b, want.n, want.suggest] };
+  globalThis.__smokeOverride = { ...globalThis.__smokeOverride, launch_cwd_remove: [want.b, want.n, want.suggest], launch_prefs_get: { ...base, cwdAllow: [want.b, want.n, want.suggest] } };
   ${CLICK_CWD_FIRST_JS}
   if (!(await waitFor(() => cwdRows().length === 3 && !cwdRows().some(l => l.textContent.includes(want.a)), 30))) return { ok: false, why: '按「移除」後那一列沒有消失' };
   const rm = calls('launch_cwd_remove');
@@ -191,10 +190,10 @@ export default {
     if (!k) return undefined
     const o = {
       ai_cli_detect: LAUNCH_SET_TOOLS, ...(scenario.state.launchStatus === 'fail' ? {} : { ai_cli_status: scenario.state.launchStatus === 'out' ? LAUNCH_SET_STATUS_OUT : LAUNCH_SET_STATUS }), pi_setup_status: { pi: true, ext: true, installed: true, stale: false }, claude_mod_report: LAUNCH_SET_MODS[scenario.state.launchMod || 'installed'].report,
-      launch_prefs_get: { maxPerHour: 6, maxPerHourEffective: 3, cwdAllow: [CWD_A, CWD_B], recentCwd: [SUGGEST, SUGGEST2] },   // 舊程式寫的 maxPerHour:6 不算；生效值 3（例如 launcher.json 寫的）
+      launch_prefs_get: { maxPerHour: 6, maxPerHourEffective: 3, cwdAllow: [CWD_A, CWD_B], recentCwd: [SUGGEST, SUGGEST2] },
       store_load: storeWithMe(t, ME),
     }
-    if (k === 'ok') { o.launch_prefs_set = null; o.launch_cwd_browse = null; o.launch_cwd_remove = [] }   // 探測用 __smokeOverride 換成這次要的回應
+    if (k === 'ok') { o.launch_prefs_set = null; o.launch_cwd_browse = null; o.launch_cwd_remove = []; o.launch_cwd_add = null }
     return o
   },
 }

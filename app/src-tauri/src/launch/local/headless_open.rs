@@ -11,7 +11,12 @@ const FETCHING: &str = "內建終端需要的 WezTerm 還在下載中，這次�
 const FETCH_FAILED: &str = if cfg!(feature = "gui") {
     "內建終端需要的 WezTerm 下載失敗，這次沒有開窗。請到這台的設定「視窗與系統匣」看原因和怎麼辦，或用套件管理員安裝 wezterm"
 } else {
-    "內建終端需要的 WezTerm 下載失敗，這次沒有開窗。原因在這台的 bridge.log；排除後隔一天重新啟動 asn-bridge run 會再試，或自行安裝 wezterm"
+    "內建終端需要的 WezTerm 下載失敗，這次沒有開窗。原因在這台的 bridge.log；排除後過一分鐘再開一次夥伴會重新下載，或自行安裝 wezterm"
+};
+const FETCH_RETRYING: &str = if cfg!(feature = "gui") {
+    "內建終端需要的 WezTerm 之前沒有下載成功，正在重新下載，這次沒有開窗。請過幾分鐘再試一次；一直不行的話，請到這台的設定「視窗與系統匣」看原因"
+} else {
+    "內建終端需要的 WezTerm 之前沒有下載成功，正在重新下載，這次沒有開窗。請過幾分鐘再試一次；一直不行的話，原因在這台的 bridge.log"
 };
 const RESTART: &str = if cfg!(feature = "gui") { "重開 ASN" } else { "重新啟動 asn-bridge run" };
 
@@ -32,9 +37,11 @@ fn host() -> Option<Arc<dyn WinTermHost>> {
     }
 }
 
-fn missing_text(state: &str) -> &'static str {
-    match state {
+fn fetch_text(base: &Path, now_ms: u64, spawn: &dyn Fn(bool)) -> &'static str {
+    use crate::launch::wezterm_fetch::{retry_on_open, status};
+    match status(base).state {
         "fetching" => FETCHING,
+        "failed" if retry_on_open(base, now_ms, spawn) => FETCH_RETRYING,
         "failed" => FETCH_FAILED,
         _ => NO_WEZTERM,
     }
@@ -47,8 +54,8 @@ fn blocked(host: Option<&dyn WinTermHost>, env_off: Option<&str>) -> Option<Stri
     if host?.available() {
         return None;
     }
-    let state = crate::launch::mux::default_base().map_or("", |b| crate::launch::wezterm_fetch::status(&b).state);
-    Some(missing_text(state).into())
+    let text = crate::launch::mux::default_base().map_or(NO_WEZTERM, |b| fetch_text(&b, crate::heartbeat::now_ms(), &crate::launch::wezterm_fetch::spawn_background));
+    Some(text.into())
 }
 
 fn env_off() -> Option<&'static str> {
@@ -93,4 +100,22 @@ pub(super) fn start_window_headless(title: &str, command: &str, args: &[String],
     let spec = win_term::spec_for(title, command, args, true, win_term::term_env(crate::launch::config::child_env(), env));
     let host = host();
     win_term::open_window_only(blocked(host.as_deref(), env_off()), host.as_deref(), cwd, &spec)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn 開夥伴時缺終端程式_上次失敗過就重新下載並說明() {
+        let base = tempfile::tempdir().unwrap();
+        let root = base.path().join("ASN").join("wezterm");
+        std::fs::create_dir_all(&root).unwrap();
+        let calls = std::cell::Cell::new(0);
+        let text = |now: u64| fetch_text(base.path(), now, &|_| calls.set(calls.get() + 1));
+        assert_eq!((text(0), calls.get()), (NO_WEZTERM, 0));
+        std::fs::write(root.join("fetch-state.json"), r#"{"kind":"network","at_ms":1000000}"#).unwrap();
+        assert_eq!((text(1_000_500), calls.get()), (FETCH_FAILED, 0));
+        assert_eq!((text(1_000_000 + crate::launch::wezterm_fetch::REOPEN_GAP_MS), calls.get()), (FETCH_RETRYING, 1));
+    }
 }

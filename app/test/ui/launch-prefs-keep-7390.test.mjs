@@ -18,6 +18,7 @@ function desk({ reads, set = async () => {} }) {
   const launchSetupApi = {
     launchPrefsGet: async () => { const r = reads.shift(); if (r instanceof Error) throw r; return structuredClone(r ?? disk) },
     launchPrefsSet: async prefs => { await set(); disk = structuredClone(prefs) },
+    launchCwdAdd: async p => { await set(); disk = { ...disk, cwdAllow: [...disk.cwdAllow, p] }; return p },
   }
   const ref = value => ({ value })
   const d = { launchPrefs: normalizeLaunchPrefs(null), launchCwdMsg: ref(''), launchMsg: ref('') }
