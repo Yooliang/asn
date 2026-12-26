@@ -6,12 +6,8 @@ use std::path::{Path, PathBuf};
 
 pub const MAX_CANDIDATES: usize = 15;
 
-/// 正規化成「看起來一致」的路徑字串：去 \\?\ 前綴、Windows 上 / 換成 \、去尾端分隔線（磁碟根目錄除外）。
 pub fn norm_path(s: &str) -> Option<String> {
-    let mut t = s.trim().to_string();
-    if let Some(r) = t.strip_prefix("\\\\?\\") {
-        t = r.to_string();
-    }
+    let mut t = super::local::strip_verbatim_prefix(s.trim());
     if t.is_empty() {
         return None;
     }
