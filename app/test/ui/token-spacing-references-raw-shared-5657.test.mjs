@@ -38,7 +38,7 @@ test('#5657 makeRawReferencesSheet 共用工廠：單變體不拆註解、別的
 
 test('#5657 已遷 spacing 守門走共用工廠建立 references、本地定義不再存在（#6847 自己掃，不列檔名）', () => {
   const names = guardsImporting('makeRawReferencesSheet', 'sheet-live-2105')
-  assert.ok(names.length >= 2, `只掃到 ${names.length} 支走共用 makeRawReferencesSheet 的守門，至少要兩支`)
+  assert.ok(names.length >= 3, `只掃到 ${names.length} 支走共用 makeRawReferencesSheet 的守門，至少要三支`)
   assert.deepEqual(strayLocals('makeRawReferencesSheet', LOCAL_OK), [], '守門不得自己定義 makeRawReferencesSheet')
   assert.deepEqual(Object.keys(PINNED).filter(name => !names.includes(name)), [], '釘住建立行的守門不再走共用 makeRawReferencesSheet')
   const migrated = names.map(name => PINNED[name] ? [name, ...PINNED[name]] : creationOf(name)[0] ?? [name])

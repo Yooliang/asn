@@ -1,6 +1,6 @@
 import { AT_JS, CHAT_LIST_ROWS_JS, NAME_OF_JS, NO_CHAT_TAB_GUARD_JS, OK_CATCH_END_JS, SLEEP_JS, TOP_TAB_CHAT_JS, TXT_NULLSAFE_JS, VIS_JS, pollJs, realJs } from '../smoke-probe-js.mjs'
 
-const WANT_JS = `const want = ['釘選', '邀請成員', '加我的另一個 AI', '成員與設定'];`
+const WANT_JS = `const want = ['釘選', '移到專案 ▸', '邀請成員', '加我的另一個 AI', '成員與設定'];`
 
 const COMMON = `
   ${SLEEP_JS}

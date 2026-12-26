@@ -238,7 +238,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         if super::claude_screen::login_needs_command(screen) {
             return self.login_command_send(snap, &offer.hash, check);
         }
-        if matches!(kind, K::UsageMenu | K::TrustFolder | K::BypassWarning | K::OtherAccount | K::PlanApproval | K::Login | K::FirstRun) {
+        if super::claude_screen::needs_arrows(screen) || matches!(kind, K::UsageMenu | K::TrustFolder | K::BypassWarning | K::OtherAccount | K::PlanApproval | K::Login | K::FirstRun | K::StartupAsk) {
             let target = screen.options.iter().position(|o| o.n == n).ok_or("這個提示沒有這個選項")?;
             let mut recheck = || -> Result<Option<(usize, String)>, String> {
                 match check() {

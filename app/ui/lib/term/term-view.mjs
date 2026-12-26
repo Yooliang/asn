@@ -4,6 +4,7 @@
 import { viewHint } from '../partner/partner-notice.mjs'
 import { plainMessage } from '../notice/plain-errors.mjs'
 import { installWideChars } from './term-width.mjs'
+import { openAtTextScale } from './term-text-scale.mjs'
 import { HISTORY_LINES, atBottom, createHistory, historyScrollTop, historyToWrite, scrollWantsHistory, wheelWantsHistory } from './term-history.mjs'
 import { createLineSender } from './term-line.mjs'
 import { attachTermCopy, copyNoteInto, clearTermSelection, drawUnlessSelecting, hasTermSelection } from './term-copy.mjs'
@@ -433,12 +434,9 @@ export const TermView = {
           await nextTick()
           const t = new Terminal(xtermOptions(size))
           installWideChars(t)
-          // 沒有捲動記錄時，xterm 會把滾輪換成方向鍵送給程式、還攔下事件，外層就捲不動。滾輪一律交給外層
           t.attachCustomWheelEventHandler(() => false)
-          // 有選取時的複製鍵由 term-copy 接；貼上鍵不讓 xterm 吃掉，交給瀏覽器貼上
           attachTermCopy(t, { base: termKeyHandler, onNote: copyNoteInto(inputError) })
-          t.open(host.value)
-          // 打字：xterm 給的按鍵序列原樣送；Rust 端再檢查一次（不是按鍵的序列、不在前景、沒開著都不送）
+          openAtTextScale(t, host.value)
           ime.attach(t.textarea)
           t.onData(d => typed(d, false, ime.recent()))
           xtermRef = t

@@ -98,13 +98,6 @@ pub fn build_launch_cancel_body(id: &str) -> Result<Value, String> {
 
 pub const PARTNER_OPS: [&str; 8] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"];
 
-pub fn valid_model_str(s: &str) -> bool {
-    let n = s.chars().count();
-    (1..=60).contains(&n) && s.chars().all(|c| c.is_ascii_alphanumeric() || "._[]-".contains(c))
-}
-
-/// 夥伴代號欄位（選填，管理視窗與封存共用這一份規則）：沒帶、null、空字串都當沒有；帶了就一定要是格式合格的字串，
-/// 不合格回錯、不能丟掉，也不能退回改用名字認人（丟掉會變成認錯人或沒有人可認）
 fn partner_id_field(o: &serde_json::Map<String, Value>) -> Result<Option<&str>, String> {
     match o.get("partner_id") {
         None | Some(Value::Null) => Ok(None),
@@ -155,7 +148,7 @@ pub fn build_partner_op_body(raw: &Value) -> Result<Value, String> {
         }
         "model" => {
             let m = s("model").unwrap_or("");
-            if !valid_model_str(m) {
+            if !crate::model_id::valid_model_id(m) {
                 return Err("模型名稱不對".into());
             }
             b["model"] = json!(m);
@@ -384,7 +377,6 @@ pub fn build_room_read_action(room: &str, agent: Option<&str>, since: u64, limit
     Ok(a)
 }
 
-/// 群組發言的內容（手機用）：只放行 room／body／from_agent／reply_to 四個欄位
 pub fn build_room_post_body(raw: &Value) -> Result<Value, String> {
     let o = raw.as_object().ok_or("發言的內容格式不對")?;
     let room = o.get("room").and_then(Value::as_str).unwrap_or("");
@@ -402,9 +394,11 @@ pub fn build_room_post_body(raw: &Value) -> Result<Value, String> {
         Some(Value::String(g)) if valid_room_agent(g) => b["from_agent"] = json!(g),
         Some(_) => return Err("視窗名格式不對".into()),
     }
-    // 回覆某則訊息（群組內序號，正整數）；不合格的當沒有引用，訊息照送
     if let Some(n) = o.get("reply_to").and_then(Value::as_u64).filter(|n| (1..1_000_000_000_000_000).contains(n)) {
         b["reply_to"] = json!(n);
+    }
+    if let Some(c) = o.get("client_id").and_then(Value::as_str).filter(|c| is_uuid_str(c)) {
+        b["client_id"] = json!(c);
     }
     Ok(b)
 }
@@ -430,7 +424,10 @@ pub fn valid_invite_code(s: &str) -> bool {
     (16..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-/// 視窗成員鍵「節點~視窗名」：恰好一個 ~、不以 ~ 開頭或結尾、不含控制字元、最多 120 字
+fn new_group_id(s: &str) -> bool {
+    s.len() == 13 && s.starts_with('g') && s[1..].bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
 pub(super) fn valid_window_key(k: &str) -> bool {
     let n = k.chars().count();
     (3..=120).contains(&n) && k.matches('~').count() == 1 && !k.starts_with('~') && !k.ends_with('~') && !k.chars().any(|c| c.is_control())
@@ -499,6 +496,9 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
         "group_create" => {
             b["name"] = json!(o.get("name").and_then(group_name).ok_or("群組名稱要 1 到 60 字")?);
             b["ai"] = json!(window_keys(o.get("ai"), 0, 20)?);
+            if let Some(id) = o.get("id").and_then(Value::as_str).filter(|v| new_group_id(v)) {
+                b["id"] = json!(id);
+            }
         }
         "group_invite_create" => {
             match o.get("kind").and_then(Value::as_str) {

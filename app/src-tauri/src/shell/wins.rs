@@ -32,8 +32,8 @@ pub fn progress_origin(wa_x: i32, wa_y: i32, wa_w: i32, wa_h: i32, sf: f64) -> (
     (wa_x + wa_w - pw - gap, wa_y + wa_h - (th + gap) * TOAST_MAX as i32 - ph - gap)
 }
 
-/// 最後一個進度事件：小窗開得比事件慢時，開起來先向這裡要（setup_progress_snapshot）
 static PROG_LAST: Mutex<Vec<serde_json::Value>> = Mutex::new(Vec::new());
+static PROG_JOB: Mutex<Option<Job>> = Mutex::new(None);
 
 fn is_current_round(round: u64) -> bool {
     PROG_ROUND.load(Ordering::SeqCst) == round
@@ -48,27 +48,29 @@ fn record_progress(ev: &serde_json::Value) {
     }
 }
 
-/// 送一個進度事件給所有視窗（名單裡的進度行與小窗都聽），同時記下來
 pub fn progress_emit(app: &AppHandle, ev: serde_json::Value) {
     record_progress(&ev);
+    tell_progress(app, ev);
+}
+
+fn tell_progress(app: &AppHandle, ev: serde_json::Value) {
     let _ = app.emit("agent-setup", ev);
 }
 
-/// 小窗開起來時向這裡要目前的狀態（最後一個進度，或已經出來的結果）
 #[tauri::command]
 pub fn setup_progress_snapshot() -> Vec<serde_json::Value> {
-    PROG_LAST.lock().unwrap().clone()
+    let job = PROG_JOB.lock().unwrap().as_ref().map(|j| j.event("job"));
+    job.into_iter().chain(PROG_LAST.lock().unwrap().iter().cloned()).collect()
 }
 
-/// 開常駐進度小窗（已經開著就什麼都不做）：置頂、不搶輸入焦點、不進工作列、無邊框透明、可以點（取消鈕），不會自己關，結束後由呼叫端用 close_setup_progress 關。
-/// 主視窗隱藏或最小化時照樣跳出來（它是獨立的視窗）
-/// 回傳這一輪的編號。上一輪的小窗還開著（結果還在顯示）就沿用那個視窗，但清掉舊狀態、送「重來」事件讓畫面回到開頭，舊的計時到了也不會關到這一輪
-pub fn open_setup_progress(app: &AppHandle) -> Result<u64, String> {
+pub fn open_setup_progress(app: &AppHandle, job: Job) -> Result<u64, String> {
     let round = PROG_ROUND.fetch_add(1, Ordering::SeqCst) + 1;
+    let reset = job.event("reset");
     PROG_LAST.lock().unwrap().clear();
+    *PROG_JOB.lock().unwrap() = Some(job);
     if let Some(w) = app.get_webview_window(PROG_LABEL) {
-        let _ = app.emit("agent-setup", serde_json::json!({ "phase": "reset" }));
-        let _ = w.show();   // 舊窗本來就開著，這裡不會再呼叫系統顯示，也就不會搶焦點
+        tell_progress(app, reset);
+        let _ = w.show();
         return Ok(round);
     }
     let origin = app.primary_monitor().ok().flatten().map(|m| {
@@ -100,6 +102,7 @@ pub fn open_setup_progress(app: &AppHandle) -> Result<u64, String> {
     if !cfg!(windows) {
         let _ = w.show();
     }
+    tell_progress(app, reset);
     Ok(round)
 }
 
@@ -391,7 +394,12 @@ pub fn main_visible(app: AppHandle) -> bool {
     app.get_webview_window("list").map(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(true)).unwrap_or(false)
 }
 
-/// 整合模式點好友／點提示：把主視窗叫出來
+#[tauri::command]
+pub fn window_watched(app: AppHandle, id: Option<String>) -> bool {
+    let label = id.map_or_else(|| "list".to_string(), |id| chat_label(&id));
+    app.get_webview_window(&label).is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(true) && crate::window_front::window_in_front(&w))
+}
+
 #[tauri::command]
 pub fn show_main(app: AppHandle) {
     if let Some(w) = app.get_webview_window("list") {
@@ -410,12 +418,35 @@ pub fn main_layout(app: AppHandle, scale: State<'_, ui_scale_cmds::UiScale>, mer
     fit_screen::place_on_screen(&win, (w, h), recenter);
 }
 
+#[derive(Default)]
+pub struct Shaking(Mutex<HashSet<String>>);
+
+impl Shaking {
+    pub fn begin(&self, label: &str) -> bool {
+        self.0.lock().unwrap().insert(label.to_string())
+    }
+    pub fn end(&self, label: &str) {
+        self.0.lock().unwrap().remove(label);
+    }
+}
+
+static SHAKING: std::sync::LazyLock<Shaking> = std::sync::LazyLock::new(Shaking::default);
+
+pub fn movable(minimized: bool, maximized: bool, fullscreen: bool) -> bool {
+    !(minimized || maximized || fullscreen)
+}
+
 #[tauri::command]
 pub fn shake(app: AppHandle, id: String, main: Option<bool>) {
     let label = if main == Some(true) { "list".to_string() } else { chat_label(&id) };
     let Some(w) = app.get_webview_window(&label) else { return };
-    let Ok(origin) = w.outer_position() else { return };
-    let _ = w.unminimize();
+    if !movable(w.is_minimized().unwrap_or(true), w.is_maximized().unwrap_or(true), w.is_fullscreen().unwrap_or(true)) {
+        return;
+    }
+    if !SHAKING.begin(&label) {
+        return;
+    }
+    let Ok(origin) = w.outer_position() else { return SHAKING.end(&label) };
     std::thread::spawn(move || {
         let offs: [(i32, i32); 10] = [(-9, 4), (8, -5), (-7, -3), (7, 5), (-6, 2), (5, -4), (-4, 3), (3, -2), (-2, 1), (0, 0)];
         for (dx, dy) in offs {
@@ -423,6 +454,7 @@ pub fn shake(app: AppHandle, id: String, main: Option<bool>) {
             std::thread::sleep(Duration::from_millis(55));
         }
         let _ = w.set_position(origin);
+        SHAKING.end(&label);
     });
 }
 
@@ -752,6 +784,11 @@ mod fit_screen;
 #[path = "wins/fixed.rs"]
 mod fixed_size;
 pub use fixed_size::fixed;
+
+#[path = "wins/setup_job.rs"]
+mod setup_job;
+pub use setup_job::Job;
+
 #[path = "wins/ui_scale_cmds.rs"]
 pub mod ui_scale_cmds;
 

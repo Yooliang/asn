@@ -69,13 +69,26 @@ test('#7181 名單右鍵：雲端代理與 Codex 不列「切換模型」；別�
   }
   await menu.openBuddyMenu(F('remote', { node: 'other' }), { clientX: 1, clientY: 1 })
   await settle()
-  assert.deepEqual([menu.buddySlots.value.model.ok, menu.buddySlots.value.model.reason], [false, '視窗在另一台電腦上'])
+  assert.equal(menu.buddySlots.value.model.ok, false)
   await menu.openBuddyMenu(F('gemini', { engine: 'gemini' }), { clientX: 1, clientY: 1 })
   await settle()
   assert.equal(menu.buddyModelOp.value, true)
   assert.ok(menu.buddySlots.value, '內建通道的切換模型照舊')
   menu.closeBuddyMenu()
+  assert.equal(menu.buddySlots.value, null, '選單收起來就沒有這一列')
   const html = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8')
   const row = html.slice(html.indexOf('<template v-if="buddySlots">'))
   assert.ok(row.indexOf('buddyModelBtn') > 0 && row.indexOf('buddyModelBtn') < row.indexOf('</template>'), '「切換模型」那一列跟著 buddySlots 顯示')
+})
+
+test('#8048 名單右鍵：別台的 Claude 夥伴走夥伴管理那條，不查這台；這台自己的照舊', async () => {
+  const far = { ...row('p-甲'), node: 'W1' }
+  await menu.openBuddyMenu(far, { clientX: 1, clientY: 1 }); await settle()
+  assert.equal(menu.buddyModelOp.value, true)
+  assert.equal(menu.buddyModel.show, false)
+  assert.equal(menu.buddySlots.value.model.ok, false)
+  assert.notEqual(menu.buddySlots.value.model.reason, '視窗在另一台電腦上')
+  await menu.openBuddyMenu(row('p-甲'), { clientX: 1, clientY: 1 }); await settle()
+  assert.equal(menu.buddyModelOp.value, false)
+  menu.closeBuddyMenu()
 })

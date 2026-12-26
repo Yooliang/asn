@@ -1,5 +1,7 @@
 import { BARE_URL } from './bare-url.mjs'
+import { literalAt } from './literal-names.mjs'
 import { emo, esc, keepsLetters } from './text.mjs'
+import { cutText } from '../core/value.mjs'
 
 const MAX_LEN = 60000
 const CACHE_MAX = 400
@@ -10,7 +12,7 @@ const DOC_BUDGET_MS = 2000
 export const MD_TAGS = {
   p: [], br: [], hr: [], strong: [], em: [], del: [], code: [], pre: ['class'],
   h1: [], h2: [], h3: [], h4: [], h5: [], h6: [],
-  ul: [], ol: [], li: [], blockquote: [],
+  ul: [], ol: ['start'], li: [], blockquote: [],
   table: [], thead: [], tbody: [], tr: [], th: ['class'], td: ['class'],
   a: ['href', 'rel'], div: ['class'], span: ['class', 'title'],
 }
@@ -20,6 +22,7 @@ const HREF_OK = /^(?:https?:\/\/[^\s<>"'`\\]+|mailto:[^\s<>"'`\\]+)$/i
 const PUNCT = '\\`*_{}[]()#+-.!~|>:<"\'&/$%^=,;?@'
 const CELL_BREAK = /^<br ?\/?>/i
 const LATIN = /[A-Za-z0-9]/
+const STAR_AS_IS = /^[：:、，,。；;)）」』】\]]|[、，,；;(（「『【\[]$/
 const GLOB_STAR = /^(?:\/|\.\w)|\/$/
 const isWord = c => !!c && /[\p{L}\p{N}]/u.test(c)
 
@@ -68,9 +71,9 @@ function inline(s, depth = 0, inCell = false) {
   const n = s.length
   while (i < n) {
     const c = s[i]
-    // 反斜線跳脫
+    const name = literalAt(s, i)
+    if (name) { flush(); out += esc(name); i += name.length; continue }
     if (c === '\\' && i + 1 < n && PUNCT.includes(s[i + 1])) { buf += s[i + 1]; i += 2; continue }
-    // 行內程式碼：同樣長度的反引號包住；內容不換表情
     if (c === '`') {
       let j = i; while (s[j] === '`') j++
       const run = s.slice(i, j)
@@ -143,7 +146,7 @@ function inline(s, depth = 0, inCell = false) {
       if (c === '~') tryKind('del', /^~~(?=\S)([\s\S]*?\S)~~/, s.startsWith('~~', i) && /\S/.test(s[i + 2] ?? ''))
       else {
         const q = c === '*' ? '\\*' : '_'
-        const wordOk = c === '*' || !isWord(s[i - 1])   // 底線在字中間不算（snake_case_name）
+        const wordOk = c === '*' || !isWord(s[i - 1])
         if (wordOk) {
           tryKind('strong+em', new RegExp(`^${q}${q}${q}(?=[^\\s${q}])([\\s\\S]*?[^\\s${q}])${q}${q}${q}`),
             s.startsWith(c.repeat(3), i) && !!s[i + 3] && !/\s/.test(s[i + 3]) && s[i + 3] !== c)
@@ -152,6 +155,7 @@ function inline(s, depth = 0, inCell = false) {
           tryKind('em', new RegExp(`^${q}(?=[^\\s${q}])([\\s\\S]*?[^\\s${q}])${q}(?!${q})`),
             !!s[i + 1] && !/\s/.test(s[i + 1]) && s[i + 1] !== c && !(LATIN.test(s[i - 1] ?? '') && LATIN.test(s[i + 1])))
           if (m && c === '_' && isWord(s[i + m[0].length])) m = null
+          if (m && c === '*' && tag === 'em' && (/\d/.test((s[i - 1] ?? '') + (s[i + m[0].length] ?? '')) || STAR_AS_IS.test(m[1]))) m = null
           if (m && c === '*' && GLOB_STAR.test(m[1])) m = null
         }
       }
@@ -318,13 +322,22 @@ function blocks(lines, depth, tight) {
           items[items.length - 1].rest.push(l); i++
         } else break
       }
-      const tagName = ordered ? 'ol' : 'ul'
       const strip = rest => { const ind = Math.min(...rest.filter(x => x.trim()).map(indentOf), 1e9); return rest.map(x => x.replace(/\t/g, '    ').slice(Math.min(ind, indentOf(x)))) }
-      const li = items.map(it => {
+      const liOf = it => {
         const inner = it.rest.length ? blocks([it.head, ...strip(it.rest)], depth + 1, true) : inline(it.head)
         return `<li>${ordered ? inner : inner.replace(/^\[([ xX])\] /, (all, mark) => (mark === ' ' ? '☐ ' : '☑ '))}</li>`
-      }).join('')
-      out.push(`<${tagName}>${li}</${tagName}>`)
+      }
+      if (!ordered) out.push(`<ul>${items.map(liOf).join('')}</ul>`)
+      else {
+        const lazyOnes = items.every(it => it.n === 1)
+        let run = [], start = items[0].n
+        const flushRun = () => { if (run.length) out.push(`<ol${start === 1 ? '' : ` start="${start}"`}>${run.map(liOf).join('')}</ol>`); run = [] }
+        for (const it of items) {
+          if (run.length && !lazyOnes && it.n !== start + run.length) { flushRun(); start = it.n }
+          run.push(it)
+        }
+        flushRun()
+      }
       continue
     }
     const p = [line]
@@ -354,6 +367,7 @@ export function sanitize(html) {
       if (k === 'class' && !v.split(' ').every(x => CLASS_OK.test(x))) return '\u0000'
       if (k === 'rel' && v !== 'noopener noreferrer nofollow') return '\u0000'
       if (k === 'href' && !HREF_OK.test(v.replace(/&amp;/g, '&'))) return '\u0000'
+      if (k.toLowerCase() === 'start' && !/^\d{1,9}$/.test(v)) return '\u0000'
     }
     return ''
   })
@@ -402,6 +416,34 @@ export function handleLinkClick(ev, open) {
   if (!a) return false
   ev.preventDefault?.()
   const url = a.getAttribute('href') || ''
-  if (/^https?:\/\//i.test(url) || /^mailto:/i.test(url)) { try { open(url) } catch { /* 開不了就算了 */ } }
+  if (/^https?:\/\//i.test(url) || /^mailto:/i.test(url)) { try { open(url) } catch { console.warn('[ASN]', 'open link failed') } }
   return true
+}
+
+const PLAIN_BLOCK = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'pre', 'blockquote', 'tr', 'br', 'hr'])
+const PLAIN_ENTITY = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&amp;': '&' }
+const PLAIN_SOURCE = 600
+const odd = (text, mark) => (text.split(mark).length - 1) % 2 === 1
+const closeCut = text => {
+  let s = text.trimEnd().replace(/…$/, '').trimEnd().replace(/\[([^\][]*)\]\([^()\s]*$/, '$1')
+  if (odd(s, '```')) s += '\n```'
+  else if (odd(s.replaceAll('```', ''), '`')) s += '`'
+  return odd(s.replace(/```[^]*?```|`[^`]*`/g, ''), '**') ? `${s.replace(/\*+$/, '')}**` : s
+}
+export function markdownPlainText(src, opts) {
+  const text = String(src ?? '')
+  const more = /…\s*$/.test(text)
+  const from = more || opts?.cut || text.length > PLAIN_SOURCE ? closeCut(cutText(text, PLAIN_SOURCE)) : text
+  const stack = []
+  let out = ''
+  for (const m of renderMarkdown(from, opts).matchAll(/<(\/?)([a-z][a-z0-9]*)[^>]*>|([^<]+)/g)) {
+    if (m[3] !== undefined) { out += m[3]; continue }
+    const close = m[1] === '/', tag = m[2]
+    if (!close && (tag === 'ol' || tag === 'ul')) stack.push({ tag, n: Number(/ start="(\d+)"/.exec(m[0])?.[1] ?? 1) - 1 })
+    else if (close && (tag === 'ol' || tag === 'ul')) { stack.pop(); out += ' ' }
+    else if (!close && tag === 'li') { const top = stack.at(-1); out += top?.tag === 'ol' ? ` ${++top.n}. ` : ' ' }
+    else if (PLAIN_BLOCK.has(tag) || (!close && (tag === 'td' || tag === 'th'))) out += ' '
+  }
+  const plain = out.replace(/&(?:lt|gt|quot|amp);|&#39;/g, e => PLAIN_ENTITY[e]).replace(/\s+/g, ' ').trim()
+  return plain ? plain + (more ? '…' : '') : text.replace(/\s+/g, ' ').trim()
 }

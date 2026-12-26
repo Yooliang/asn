@@ -11,32 +11,38 @@ const warn = (what, e) => console.warn('[ASN] 瀏覽器憑證' + what, String(e?
 
 export const expiredReason = (c, now) => (now - c.loginAt >= LOGIN_MAX_MS ? 'login_max' : now - c.lastUsedAt >= IDLE_MAX_MS ? 'idle_max' : '')
 
-function read(storage) {
-  const raw = getLocal(CREDENTIAL_KEY, storage)
-  if (raw === null) return null
+function parse(raw) {
   try {
     const c = JSON.parse(raw)
     const ok = c && typeof c.access === 'string' && c.access !== '' && typeof c.refresh === 'string' && [c.expiresAt, c.loginAt, c.lastUsedAt].every(Number.isFinite)
     if (ok) return c
   } catch (e) { warn('格式不對', e) }
-  removeLocal(CREDENTIAL_KEY, storage)
   return null
 }
 
+function read(storage) {
+  const raw = getLocal(CREDENTIAL_KEY, storage)
+  if (raw === null) return null
+  const c = parse(raw)
+  if (!c) removeLocal(CREDENTIAL_KEY, storage)
+  return c
+}
+
 export function createCredentialStore({ storage = undefined, now = () => Date.now() } = {}) {
-  let touched = 0
+  let touched = 0, gone = ''
   return {
     save(tokens, { keepLoginAt = null } = {}) {
       const t = now()
       const c = { access: tokens.access, refresh: tokens.refresh, expiresAt: tokens.expiresAt, loginAt: keepLoginAt ?? t, lastUsedAt: t }
       touched = t
+      gone = ''
       return setLocal(CREDENTIAL_KEY, JSON.stringify(c), storage)
     },
     load() {
       const c = read(storage)
       if (!c) return null
       const why = expiredReason(c, now())
-      if (why) { removeLocal(CREDENTIAL_KEY, storage); return null }
+      if (why) { gone = why; removeLocal(CREDENTIAL_KEY, storage); return null }
       return c
     },
     touch() {
@@ -44,9 +50,18 @@ export function createCredentialStore({ storage = undefined, now = () => Date.no
       if (t - touched < TOUCH_EVERY_MS) return
       const c = read(storage)
       if (!c) return
-      if (expiredReason(c, t)) { removeLocal(CREDENTIAL_KEY, storage); touched = 0; return }
+      const why = expiredReason(c, t)
+      if (why) { gone = why; removeLocal(CREDENTIAL_KEY, storage); touched = 0; return }
       touched = t
       setLocal(CREDENTIAL_KEY, JSON.stringify({ ...c, lastUsedAt: t }), storage)
+    },
+    lapsed(raw = null) {
+      const c = raw ? parse(raw) : null
+      return c ? expiredReason(c, now()) : gone
+    },
+    works() {
+      if (getLocal(CREDENTIAL_KEY, storage) !== null) return true
+      return setLocal(CREDENTIAL_KEY, '', storage) && removeLocal(CREDENTIAL_KEY, storage)
     },
     clear() { touched = 0; return removeLocal(CREDENTIAL_KEY, storage) },
     needsRenew(c = read(storage)) { return !!c && c.expiresAt - now() <= RENEW_MARGIN_MS },
@@ -59,6 +74,9 @@ export function refreshRequest({ base, anon, refresh }) {
     init: { method: 'POST', headers: { apikey: anon, 'content-type': 'application/json' }, body: JSON.stringify({ refresh_token: refresh }) },
   }
 }
+
+const REVOKED = new Set(['refresh_token_not_found', 'refresh_token_already_used', 'session_not_found', 'session_expired', 'invalid_grant', 'user_banned', 'user_not_found'])
+const isRevoked = (status, body) => status >= 400 && status < 500 && [body?.error_code, body?.code, body?.error].some(c => REVOKED.has(c))
 
 export async function renewCredential({ base, anon, store, fetchFn, locks = globalThis.navigator?.locks, now = () => Date.now() }) {
   const run = async () => {
@@ -76,7 +94,7 @@ export async function renewCredential({ base, anon, store, fetchFn, locks = glob
       store.save({ access: body.access_token, refresh: typeof body.refresh_token === 'string' ? body.refresh_token : c.refresh, expiresAt: now() + seconds * 1000 }, { keepLoginAt: c.loginAt })
       return { ok: true, access: body.access_token, renewed: true }
     }
-    if (res.status === 400 || res.status === 401 || res.status === 403) { store.clear(); return { ok: false, code: 'signed_out' } }
+    if (isRevoked(res.status, body)) { store.clear(); return { ok: false, code: 'signed_out' } }
     return { ok: false, code: 'token' }
   }
   return locks?.request ? locks.request(REFRESH_LOCK, run) : run()

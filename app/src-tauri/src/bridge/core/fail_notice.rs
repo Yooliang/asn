@@ -1,20 +1,31 @@
 use super::dup::{ROOM_DUP_CLOSED, ROOM_DUP_GAVE_UP, ROOM_DUP_KIND};
 use super::*;
 use crate::bridge::engines::acp_policy::upstream_5xx;
+use crate::bridge::engines::acp_worker::RECEIVED;
 
 const MAIL_NOTICE_HEAD: &str = "[收發室] ";
-const ROOM_NOTICE_HEAD: &str = "（收發室）群組訊息 #";
+const HELD_NOTICE_HEAD: &str = "（收發室）";
+pub(super) const ROOM_NOTICE_HEAD: &str = "（收發室）群組訊息 #";
 const ROOM_NOTICE_GAP_MS: u64 = 600_000;
 const WORKER_FAIL_WARN_AT: u32 = 3;
 const WORKER_FAIL_WARN_EVERY: u32 = 10;
+const SPENT: Option<&str> = Some("額度用完了");
+
+pub(super) fn quota_spent(why: &str) -> bool {
+    room_fail_reason(why) == SPENT
+}
+
+fn unfinished(why: &str) -> Option<&'static str> {
+    why.contains(RECEIVED).then(|| if why.contains("可能做了一半") { "這一輪可能做了一半，先看一下再重新點名。" } else { "需要它處理請重新點名。" })
+}
 
 fn room_fail_reason(why: &str) -> Option<&'static str> {
     let w = why.to_lowercase();
     let has = |k: &str| why.contains(k) || w.contains(k);
     if has("需要登入") || has("登入失效") {
         Some("需要重新登入")
-    } else if has("額度用完") || Core::is_payment_error(why) {
-        Some("額度用完了")
+    } else if (has("額度用完了") && !has(RECEIVED)) || Core::is_payment_error(why) {
+        SPENT
     } else if has("超過整輪上限") {
         Some("處理超過整輪上限，已中止")
     } else if has("太久沒有動靜") {
@@ -23,7 +34,13 @@ fn room_fail_reason(why: &str) -> Option<&'static str> {
         Some("它想寫檔或執行指令，被擋下了")
     } else if has("沒有產出回覆文字") {
         Some("它沒有產出回覆")
-    } else if has("沒有在跑") || has("被關閉") || has("被停止") || has("正在關閉") || has("起不來") || has("中途結束") {
+    } else if has("中途結束") {
+        Some("它的程式中途結束了")
+    } else if has("中途被停止") {
+        Some("它被停止了")
+    } else if has("網路斷線") {
+        Some("網路斷線")
+    } else if has("沒有在跑") || has("被關閉") || has("被停止") || has("正在關閉") || has("起不來") {
         Some("它的工作者沒在跑")
     } else if has("前面還排著") {
         Some("前面排太多信，這則先沒收")
@@ -56,15 +73,20 @@ fn room_notice_text(seq: u64, shown: &DisplayName, skipped: u32, timed_out: bool
     let name = shown.to_string().replace('@', "");
     let more = if skipped > 0 { format!("這段時間另有 {skipped} 則情況相同。") } else { String::new() };
     if why == ELEVATED_WHY {
-        // 對方是系統管理員身分開的視窗：重新點名也一樣轉不進去，不叫人重點名
         return format!("{ROOM_NOTICE_HEAD}{seq} 轉交給 {name} 沒有成功：{why}{more}");
+    }
+    if room_fail_reason(why) == SPENT && !reply_blocked && !timed_out {
+        return format!("{ROOM_NOTICE_HEAD}{seq} {name} 的額度用完了（或被限流），這則可能沒做完，先看一下再重新點名。{more}");
     }
     if !reply_blocked && !timed_out {
         if let Some(code) = upstream_5xx(why) {
-            // 信有轉交到，是工作者這一輪被上游擋下：不能寫「沒有轉交」（#1366，西川的調查）
             let v = vendor_display(vendor);
             return format!("{ROOM_NOTICE_HEAD}{seq} {name} 收到了，但 {v} 那邊暫時出錯（{code}），這一輪沒有處理，請稍後再點名。{more}");
         }
+    }
+    if let Some(next) = unfinished(why).filter(|_| !reply_blocked && !timed_out) {
+        let r = room_fail_reason(why).unwrap_or("這一輪出錯了");
+        return format!("{ROOM_NOTICE_HEAD}{seq} {name} {RECEIVED}沒有做完：{r}。{next}{more}");
     }
     let what = if reply_blocked {
         format!("{name} 收到了，但它的回覆被內容過濾擋下，沒有回到群組。")
@@ -102,12 +124,15 @@ fn room_delivery_text(seq: u64, shown: &DisplayName, kind: &str, skipped: u32) -
     let what = match kind {
         "denied" => format!("可能被 {name} 視窗的使用者拒絕了，沒有送進去。"),
         "refused" => format!("可能沒送進 {name} 視窗：對方目前不接受其他視窗的信。"),
+        "expired" => format!("沒有送進 {name} 視窗：確認框太久沒有人按，已經收掉了。需要對方處理請重新點名。"),
         _ => format!("可能卡在 {name} 視窗的確認框，對方還沒看到。需要有人在那台電腦上按確認。"),
     };
     let more = if skipped > 0 { format!("這段時間另有 {skipped} 則情況相同。") } else { String::new() };
     format!("{ROOM_NOTICE_HEAD}{seq} {what}{more}收發室不會重送。")
 }
 
+#[cfg(test)]
+mod unfinished_tests;
 #[cfg(test)]
 mod notice_tests {
     use super::*;
@@ -133,7 +158,6 @@ mod notice_tests {
     fn guard_1486_群組失敗通知帶出原因_只寫固定的白話分類_不寫原文() {
         let cases = [
             ("Gemini審查 需要登入：帳號登入失效或還沒登入。請登入 agy", "需要重新登入"),
-            ("Gemini審查 的額度用完了（或被限流），請稍後再試。", "額度用完了"),
             ("Gemini審查 處理這封信太久沒有動靜（超過 5 分鐘），已中止這一輪。", "處理太久沒有動靜"),
             ("Gemini審查 處理這封信超過整輪上限（30 分鐘），已中止這一輪。事情太長的話，請拆小一點再寄。", "處理超過整輪上限"),
             ("Gemini審查 想做不被允許的事：寫入檔案（D:/Github/x/asn-gemini-review/a.html）（…）", "它想寫檔或執行指令，被擋下了"),
@@ -245,7 +269,7 @@ impl Core {
     }
 
     pub(super) fn is_notice_body(body: &str) -> bool {
-        body.starts_with(MAIL_NOTICE_HEAD) || body.starts_with(ROOM_NOTICE_HEAD)
+        body.starts_with(MAIL_NOTICE_HEAD) || body.starts_with(HELD_NOTICE_HEAD)
     }
 
     pub(super) fn count_forward_fail(&self, kind: &str, id: &str, shown: &DisplayName) {
@@ -314,7 +338,20 @@ impl Core {
         }
     }
 
-    /// 收件工作者實際用的那家：名單上這位的引擎名（ACP 工作者回報的 gemini 等），沒有就用引擎代號；名單上沒有這個工作者回 None
+    pub(super) async fn room_held_notice(&mut self, p: &Pending, room: &RoomRef, hold: Hold) {
+        let key = NoticeKey::of(&room.id, &format!("{hold:?}"), p.target_id.as_ref(), &p.target);
+        if self.room_notice_turn(&key).is_none() {
+            self.log.line(&format!("room held notice skipped room={} #{}: posted recently for {}", room.id, room.seq, p.target));
+            return;
+        }
+        let name = p.target.replace('@', "");
+        let posted = self.post_room(room, &format!("{ROOM_NOTICE_HEAD}{} 還排著，{name} 還沒開始處理：{}不用重新點名。", room.seq, hold.why())).await;
+        self.log.line(&format!("room held notice room={} #{} -> {} posted={posted}", room.id, room.seq, p.target));
+        if posted {
+            self.room_fail_notices.insert(key, (self.now, 0));
+        }
+    }
+
     fn worker_vendor(&self, to: Option<&PartnerId>) -> Option<String> {
         let w = self.window(to).filter(|w| w.engine != "claude")?;
         Some(w.engine_label.clone().filter(|l| !l.trim().is_empty()).unwrap_or_else(|| w.engine.clone()))

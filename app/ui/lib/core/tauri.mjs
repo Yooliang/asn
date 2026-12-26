@@ -1,8 +1,7 @@
-// Tauri 前端小橋：invoke／事件。錯誤一律包成 Error(字串)，讓 AsnCore 用 e.message 處理。
 import { shownPhotos } from '../photo/photo.mjs'
+import { plainNetwork } from '../notice/plain-errors.mjs'
 import { createWindowHub as makeWindowHub } from './event-hub.mjs'
 import { host, makeHost, isInjected } from './host.mjs'
-// 主機：本模組載入當下建一份（和以前載入時讀主機物件的時機一樣）；有人用 setHost 換過就走換進來的，每次呼叫才讀
 const loadedHost = makeHost()
 const H = () => (isInjected() ? host : loadedHost)
 
@@ -32,7 +31,7 @@ export const invoke = async (cmd, args) => {
     const msg = typeof e === 'string' ? e : (e?.message ?? String(e))
     logFail(cmd, msg)
     const m = /^\s*\[(settings|report|rename|auth|stt|web):([a-z_]+)\]\s*/.exec(msg)
-    const err = new Error(m ? msg.slice(m[0].length) : msg)
+    const err = new Error(plainNetwork(m ? msg.slice(m[0].length) : msg))
     if (m) err.code = `${m[1]}:${m[2]}`
     throw err
   }
@@ -111,6 +110,7 @@ export const transport = {
   launchCwdCandidates: () => invoke('launch_cwd_candidates'),
   launchCwdBrowse: () => invoke('launch_cwd_browse'),
   launchCwdRemove: cwd => invoke('launch_cwd_remove', { cwd }),
+  launchCwdAdd: cwd => invoke('launch_cwd_add', { cwd }),
   launchPrefsGet: () => invoke('launch_prefs_get'),
   launchPrefsSet: prefs => invoke('launch_prefs_set', { prefs }),
   claudeQuotaState: () => invoke('claude_quota_state'),
@@ -170,6 +170,11 @@ export const shotApi = {
     return bytes.length ? new Blob([bytes], { type: 'image/png' }) : null
   },
 }
+export const webPinApi = Object.freeze({
+  save: pin => invoke('web_pin_save', { pin }),
+  open: pin => invoke('web_pin_open', { pin }),
+  forgot: () => invoke('web_pin_forgot'),
+})
 export const authApi = {
   status: () => invoke('auth_status'),
   login: provider => { shownPhotos.clear(); return invoke('auth_login', { provider }) },
@@ -186,6 +191,8 @@ export const authApi = {
   setNoticePref: (topic, level) => invoke('auth_notice_prefs_set', { topic, level }),
   getChatPins: () => invoke('auth_chat_pins_get'),
   setChatPins: pins => invoke('auth_chat_pins_set', { pins }),
+  getProjects: have => invoke('auth_projects_get', { have: have ?? null }),
+  setProjects: projects => invoke('auth_projects_set', { projects }),
   setDevicePrefs: prefs => invoke('auth_device_prefs_set', { prefs }),
   bind: () => invoke('auth_bind'),
   setLastAvatar: avatar => invoke('last_login_set_avatar', { avatar }),
@@ -201,6 +208,7 @@ export const makeWebSessionsApi = (call = invoke) => ({
   list: () => call('relay_device_web_sessions'),
   logout: node => call('relay_device_web_logout', { node }),
   logoutAll: () => call('relay_device_web_logout_all'),
+  setPin: (pin, old = null) => call('relay_device_web_pin_set', { pin, ...(old === null ? {} : { old }) }),
 })
 export const webSessionsApi = makeWebSessionsApi()
 export const cloudApi = {
@@ -321,8 +329,9 @@ export const windowApi = {
   openWindows: () => invoke('open_windows'),
   mainVisible: () => invoke('main_visible'),
   chatVisible: id => invoke('chat_visible', { id }),
+  mainWatched: () => invoke('window_watched'),
+  chatWatched: id => invoke('window_watched', { id }),
 }
-// 引導第 3 步「連接你的 AI 工具」：檢查／安裝 Claude 的擴充
 export const claudeModApi = {
   check: () => invoke('claude_mod_check'),
 }
@@ -468,6 +477,7 @@ export const makeAccountsApi = (call = invoke, { roster = 'acct_roster', remoteL
   grokList: () => call('grok_accounts_list'),
   codexCurrent: () => call('codex_account_current'),
   modReport: () => call('claude_mod_report'),
+  modInstall: () => call('claude_mod_check', { again: true }),
   loginFailed: () => call('claude_login_failed'),
   quotaState: () => call('claude_quota_state'),
   save: () => call('claude_account_save'),
@@ -498,6 +508,7 @@ export async function initFrame(hub = createWindowHub()) {
   hub.on('asn:ui-scale', pct => uiScaleListeners.forEach(fn => fn(pct)))
   try { await uiScaleApi.apply() } catch (e) { console.info('[ASN] 介面大小套不上', String(e?.message ?? e)) }
   installScaleKeys()
+  holdPageOnReloadKeys()
   await hub.ready()
 }
 const uiScaleListeners = new Set()
@@ -520,6 +531,11 @@ export function installScaleKeys(target = globalThis, step = uiScaleApi.step) {
     if (delta === null) return
     e.preventDefault()
     void Promise.resolve(step(delta)).catch(err => console.info('[ASN] 介面大小改不了', String(err?.message ?? err)))
+  }, true)
+}
+export function holdPageOnReloadKeys(target = globalThis) {
+  target.addEventListener?.('keydown', e => {
+    if (e.key === 'F5' || (e.ctrlKey && !e.altKey && e.key?.toLowerCase() === 'r')) e.preventDefault()
   }, true)
 }
 export const RESIZE_DIRS = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']

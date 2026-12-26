@@ -14,6 +14,7 @@ import { RELAY_URL_FILE } from '../build/lib/vendor-files.mjs'
 import { ANON_KEY, RELAY_URL } from '../shared/backend-config.mjs'
 import { WEB_CONFIG_FILE, webConfigSource } from '../build/lib/web-config.mjs'
 import { insertWebBoot } from '../app/ui/lib/web/web-boot-tag.mjs'
+import { insertWebBootFail } from '../app/ui/lib/web/web-boot-fail-tag.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 export const DIST = path.join(here, 'dist')
@@ -51,7 +52,7 @@ export const prepareListPage = html => {
   if (!html.includes(VUE_TAG)) throw new Error('list.html 找不到載入 Vue 的那一行，網頁版樣板沒地方接')
   if (html.split(LIST_SCRIPT_TAG).length !== 2) throw new Error('list.html 找不到唯一一行載入 list.js，根網址打開時接不上清單頁程式')
   const { inner, html: emptied } = splitRoot(html)
-  return { rootTemplate: inner, html: insertWebBoot(emptied.replace(VUE_TAG, `${VUE_TAG}\n${TEMPLATES_TAG}`).replace(LIST_SCRIPT_TAG, ROOT_SAFE_LIST_SCRIPT_TAG)) }
+  return { rootTemplate: inner, html: insertWebBootFail(insertWebBoot(emptied.replace(VUE_TAG, `${VUE_TAG}\n${TEMPLATES_TAG}`).replace(LIST_SCRIPT_TAG, ROOT_SAFE_LIST_SCRIPT_TAG))) }
 }
 
 export const prepareListScript = source => {
@@ -87,7 +88,7 @@ export const buildWebapp = async ({ repo = repoRoot, out = DIST, ref = '', prep 
     writeFileDeep(path.join(built, VUE_FILE), fs.readFileSync(runtimeFile))
     writeFileDeep(path.join(built, 'vendor', RELAY_URL_FILE), relayUrlSource(RELAY_URL))
     writeFileDeep(path.join(built, 'vendor', WEB_CONFIG_FILE), webConfigSource({ relayUrl: RELAY_URL, anonKey: ANON_KEY, version: JSON.parse(fs.readFileSync(path.join(staging, 'app', 'package.json'), 'utf8')).version }))
-    const files = bundleScripts({ repo, built, entries: BUNDLE_ENTRIES })
+    const files = await bundleScripts({ repo, built, entries: BUNDLE_ENTRIES })
     log(`網頁版程式：合成 ${files.length} 個檔`)
     log(`網頁版樣板：預先編譯 ${templates.length} 份加根畫面`)
     return { templates: templates.length }

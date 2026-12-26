@@ -52,6 +52,7 @@ export function fakeTime() {
     now: () => at,
     set: (fn, ms) => { id += 1; rows.set(id, { fn, due: at + ms }); return id },
     clear: n => { rows.delete(n) },
+    jump: ms => { at += ms },
     async pass(ms) {
       const end = at + ms
       for (;;) {

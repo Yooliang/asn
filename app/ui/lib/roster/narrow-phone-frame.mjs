@@ -49,3 +49,7 @@ export function narrowHeadKind({ paneOnly, fourthViewing, isDevice, tab } = {}) 
   if (tab === 'chats') return 'chats'
   return ''
 }
+
+export const ROSTER_EMPTY_TEXT = '這一頁目前沒有視窗。'
+const NOT_COMPUTER = new Set(['web', 'phone'])
+export const noComputerYet = ({ hosts, rosterLoaded, nodeKinds, nodeNames }) => hosts !== true && rosterLoaded === true && Object.keys({ ...nodeNames, ...nodeKinds }).every(id => NOT_COMPUTER.has(nodeKinds?.[id]))

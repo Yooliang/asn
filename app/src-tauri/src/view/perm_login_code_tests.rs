@@ -236,7 +236,7 @@ fn _3867_沒送成的登入碼請求_同一頁還在就再發一筆_重開前只
     assert_eq!(t.take("r1"), Some(("甲".to_string(), "h1".to_string())));
     assert!(t.plan(&o, 4_000).is_empty(), "拿過之後同一頁不再發");
     t.reopen("甲");
-    assert_eq!(t.plan(&o, 7_000), vec![Action::Create { name: "甲".into(), hash: "h1".into() }]);
+    assert_eq!(t.plan(&o, 7_000), vec![Action::Create { name: "甲".into(), hash: "h1".into(), quiet: false }]);
     t.created("甲", "r2", 7_000);
     assert!(t.plan(&o, 10_000).is_empty(), "發出去之後又只發一次");
 }

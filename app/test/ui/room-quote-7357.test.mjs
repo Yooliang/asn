@@ -15,14 +15,16 @@ const G = 'g0123456789ab', LAST = 130
 const me = { key: '~u:u1', label: '我', member_kind: 'human', mine: true }
 const ai = { key: 'W~甲', label: '甲', member_kind: 'ai', mine: true }
 
-function backend({ visibleFrom = 1, quote = { seq: 7, from: 'W~甲', from_label: '甲', excerpt: '好' }, lastBody = '照這則做', page = 200, late = () => null } = {}) {
-  const row = seq => ({ seq, body: seq === LAST ? lastBody : seq === 7 || seq === 100 ? '好' : `第 ${seq} 則`, from: 'W~甲', from_kind: 'ai', at: '2026-12-24T00:00:00Z', ...(seq === LAST && quote ? { reply_to: quote } : {}) })
+function backend({ visibleFrom = 1, expired = 0, goneAfterRead = false, page = 200, late = () => null } = {}) {
+  const from = Math.max(visibleFrom, expired + 1)
+  const quote = () => (from <= 7 || goneAfterRead ? { seq: 7, from: 'W~甲', from_kind: 'ai', from_label: '甲', excerpt: '好' } : null)
+  const row = seq => ({ seq, body: seq === LAST ? '↩ 回覆 甲：好\n照這則做' : seq === 7 || seq === 100 ? '好' : `第 ${seq} 則`, from: 'W~甲', from_kind: 'ai', at: '2026-12-24T00:00:00Z', reply_to: seq === LAST ? quote() : null })
   return async (cmd, args) => {
     if (cmd === 'relay_rooms') return { rooms: [{ id: G, name: '客戶群', last_seq: LAST, mine: [{ member: '~u:u1', unread: 0 }], members: [me, ai] }], left_rooms: [] }
     if (cmd !== 'relay_room_read') return {}
     await late(args)
     const messages = []
-    for (let s = Math.max(args.since + 1, visibleFrom); s <= LAST && messages.length < (args.since < 80 ? Math.min(args.limit, page) : args.limit); s++) messages.push(row(s))
+    for (let s = Math.max(args.since + 1, from); s <= LAST && messages.length < (args.since < 80 ? Math.min(args.limit, page) : args.limit); s++) messages.push(row(s))
     return { messages, last_seq: LAST }
   }
 }
@@ -59,41 +61,44 @@ test('#7357 群組點引用：原訊息還沒載入就往前載，跳到那一�
   } finally { m.unmount() }
 })
 
-test('#7357 群組點引用：原訊息在加入以前，照實說載不到', async () => {
-  const m = await open(backend({ visibleFrom: 60 }))
-  try {
-    await m.trigger(m.find('.quote'), 'click')
-    await settle(m)
-    assert.equal(m.findAll('.msg.flash').length, 0)
-    assert.match(m.container.textContent, /這則太舊，載不到。/)
-  } finally { m.unmount() }
-})
+const TOO_OLD = '這則太舊，載不到。'
+const tooOld = async m => {
+  assert.equal(m.find('.quote').textContent.replace(/\s+/g, ''), '甲好', '引用照樣看得到是哪一句')
+  const n = texts(m).length
+  await m.trigger(m.find('.quote'), 'click')
+  await settle(m)
+  assert.equal(texts(m).length, n)
+  assert.equal(m.findAll('.msg.flash').length, 0, '不跳到同樣字的另一則')
+  assert.equal(m.container.textContent.includes(TOO_OLD), true, TOO_OLD)
+  assert.doesNotMatch(m.container.textContent, /找不到原訊息/)
+}
+for (const [why, opts] of [['在加入以前', { visibleFrom: 60 }], ['已經過期', { expired: 59 }]]) {
+  test(`#7357 群組點引用：原訊息${why}（後台不給編號），說太舊載不到`, async () => {
+    const m = await open(backend(opts))
+    try { await tooOld(m) } finally { m.unmount() }
+  })
+}
 
-test('#7357 LINE 入口點引用也載得到', async () => {
-  const call = backend()
+async function openLiff(call) {
   let app = null
   const m = mountComponent({ components: { LiffApp }, setup() { app = createLiffApp({ hostCall: call, nav() {}, reactive: globalThis.Vue.reactive, every: () => 0 }); return { app } }, template: '<LiffApp :app="app"/>' }, {}, { globals: { requestAnimationFrame: f => setTimeout(f) } })
+  m.app.component('chat-pane', ChatPane)
+  await app.open({ kind: 'room', id: G })
+  await settle(m)
+  watchFlash(m)
+  return m
+}
+
+test('#7357 LINE 入口點引用也載得到；原訊息在加入以前一樣說太舊載不到', async () => {
+  const m = await openLiff(backend())
   try {
-    m.app.component('chat-pane', ChatPane)
-    await app.open({ kind: 'room', id: G })
-    await settle(m)
-    watchFlash(m)
     await m.trigger(m.find('.quote'), 'click')
     await settle(m)
     assert.equal(texts(m)[0], '好')
     assert.equal(m.find('.msg.flash')?.getAttribute('data-i'), '0')
   } finally { m.unmount() }
-})
-
-test('#7357 群組點引用：原訊息已經過期，照實說找不到，不跳到同樣字的另一則', async () => {
-  const m = await open(backend({ quote: null, lastBody: '↩ 回覆 甲：好\n照這則做' }))
-  try {
-    await m.trigger(m.find('.quote'), 'click')
-    await settle(m)
-    assert.equal(texts(m).length, 50)
-    assert.equal(m.findAll('.msg.flash').length, 0)
-    assert.match(m.container.textContent, /找不到原訊息，可能在更早的紀錄。/)
-  } finally { m.unmount() }
+  const old = await openLiff(backend({ visibleFrom: 60 }))
+  try { await tooOld(old) } finally { old.unmount() }
 })
 
 test('#7357 往前載到一半斷線：不留缺口，畫面停在原處；再點一次就到', async () => {
@@ -126,8 +131,8 @@ test('#7357 往前載的時候原本的紀錄換成新的一段：這次不接�
   } finally { m.unmount() }
 })
 
-test('#7357 往前載而找不到原訊息：看到的那一段停在原處', async () => {
-  const m = await open(backend({ visibleFrom: 60 }))
+test('#7357 往前載而找不到原訊息：看到的那一段停在原處，說太舊載不到', async () => {
+  const m = await open(backend({ expired: 59, goneAfterRead: true }))
   const box = m.find('.msgs')
   try {
     Object.defineProperty(box, 'scrollHeight', { get: () => m.hub.st.logs[G].length * 40 })
@@ -135,6 +140,7 @@ test('#7357 往前載而找不到原訊息：看到的那一段停在原處', as
     await m.trigger(m.find('.quote'), 'click')
     await settle(m)
     assert.equal(box.scrollTop, 900 + 21 * 40)
+    assert.equal(m.container.textContent.includes(TOO_OLD), true)
   } finally { m.unmount() }
 })
 

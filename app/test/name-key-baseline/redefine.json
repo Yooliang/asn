@@ -87,6 +87,7 @@
   { "file": "supabase/migrations/20261224120500_room_post_client_id.sql", "fn": "public.asn_relay_room_post_reply", "count": 3, "reason": "重定義：先拿掉舊簽名，同名建回多兩個非名字參數（用戶端的冪等鍵與第一次的回應，皆有預設值，舊呼叫照常；#6205）；認發言者沿用前一版（20261222600000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261224150000_inbox_resume_cursor.sql", "fn": "public.asn_relay_inbox", "count": 1, "reason": "重定義：先拿掉舊簽名，同名建回多三個非名字參數（游標的寫入時間與編號、每頁上限，皆有預設；斷線補漏 resume 用，#6215）；排除視窗名那一處沿用前一版（20261212160000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261224460000_partner_succeed_rooms.sql", "fn": "public.asn_relay_partner_succeed", "count": 9, "reason": "重定義：接手時把群組成員、張數、扣卡與請求紀錄、叫醒紀錄從被換掉的編號換到留下的編號（#6855）；只用夥伴編號搬，p_name／current_name 的比對與寫入沿用前一版（20261211150000），處數不增加", "task": "E2" },
+  { "file": "supabase/migrations/20261225030000_account_name_rooms.sql", "fn": "public.asn_account_name", "count": 3, "reason": "重定義：改自己的帳號名時，自己在群組成員列抄的名字一起改（#7779）；用 user_id 與 ~u: 成員鍵認人，p_name 是要改成的新名字，沿用前一版（20261022090000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261225090000_invite_limit_words.sql", "fn": "public.asn_relay_group_invite_create", "count": 4, "reason": "重定義：發邀請前先看群組數、人數，發太多換成自己的代碼（#8023），簽名不變；p_src_agent 是來源視窗名，四處沿用前一版（20261222100000），處數不增加", "task": "E2" }
  ]
 }
