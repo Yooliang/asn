@@ -61,7 +61,7 @@ jobs:
           rm -rf "$HOME/.asn"
           timeout 120 sh -c 'cat "$INSTALL_SCRIPT" | sh' </dev/null >"$RUNNER_TEMP/logs/first.txt" 2>&1 || true
           cat "$RUNNER_TEMP/logs/first.txt"
-          grep -Eq 'https://myasn\.app/link/\?code=[A-Z0-9]{4}-[A-Z0-9]{4}' "$RUNNER_TEMP/logs/first.txt"
+          grep -Eq '短碼：[A-Z0-9]{4}-[A-Z0-9]{4}' "$RUNNER_TEMP/logs/first.txt"
           grep -q '核准前請確認' "$RUNNER_TEMP/logs/first.txt"
           test ! -e "$HOME/.asn/node"
           bridge="$HOME/.local/lib/asn-bridge/asn-bridge"

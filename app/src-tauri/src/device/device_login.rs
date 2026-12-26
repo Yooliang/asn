@@ -202,7 +202,8 @@ pub fn switched_text(old: &str, id: &str) -> String {
     format!("這台原本是 {old}，之後改用 {id}。asn-bridge run 如果還在執行，請重新啟動它；原本那台不用了，可以在 ASN 的設備清單移除。")
 }
 
-pub const APPROVE_PAGE: &str = "https://myasn.app/link/";
+pub const ENTER_CODE_TEXT: &str = "請在已登入 ASN 的手機或電腦輸入這組碼";
+pub const ENTER_CODE_WHERE: &str = "輸入的地方：打開「設定 → 設備」，按「＋雲端設備」，再按「下一步」。";
 
 fn unsaved_key_text(save_err: &str, retired: Result<(), String>) -> String {
     match retired {
@@ -211,19 +212,12 @@ fn unsaved_key_text(save_err: &str, retired: Result<(), String>) -> String {
     }
 }
 
-pub fn approve_url(user_code: &str) -> String {
-    format!("{APPROVE_PAGE}?code={user_code}")
-}
-
-/// 主機上印給人看的說明：方法一網址（手機或電腦瀏覽器，登入後按「核准」），方法二電腦版輸入短碼。兩種都印，短碼一定在。
 pub fn instructions(user_code: &str, expires_in: u64) -> Vec<String> {
     vec![
-        "要讓這台主機加入你的 ASN，請擇一核准（兩種都需要登入你的 ASN 帳號）：".to_string(),
-        "核准時會嘗試一併登記這台的設備金鑰；登記成功後，你的電腦和手機連它時不用再核對指紋（要後台支援才會成功，成不成功之後可用 asn-bridge remote status 確認）。".to_string(),
-        "方法一：用手機或電腦的瀏覽器打開下面的網址，登入後按「核准」。".to_string(),
-        format!("  {}", approve_url(user_code)),
-        "方法二：在已登入的 ASN 電腦版，打開「設定 → 帳號 → 雲端代理」，按「輸入短碼核准主機」，輸入下面的短碼並為這台主機取名。".to_string(),
+        format!("要讓這台主機加入你的 ASN，{ENTER_CODE_TEXT}："),
         format!("短碼：{user_code}"),
+        ENTER_CODE_WHERE.to_string(),
+        "核准時會嘗試一併登記這台的設備金鑰；登記成功後，你的電腦和手機連它時不用再核對指紋（要後台支援才會成功，成不成功之後可用 asn-bridge remote status 確認）。".to_string(),
         "核准前請確認：核准畫面上的短碼，必須和這裡顯示的一模一樣；不一樣就不要核准。".to_string(),
         format!("（{} 分鐘內有效；等待核准中，按 Ctrl+C 可取消）", (expires_in / 60).max(1)),
     ]
@@ -448,7 +442,7 @@ mod tests {
         assert_eq!(crate::secret_file::stored_node_key(d.path(), "t1-box"), "SECRETKEY_once_only");
         let out = said.lock().unwrap().clone();
         assert!(out.contains("ABCD-2345") && out.contains("t1-box"), "{out}");
-        assert!(out.contains("https://myasn.app/link/?code=ABCD-2345"), "login 要印出核准網址\n{out}");
+        assert!(out.contains(ENTER_CODE_TEXT) && !out.contains("://") && !out.contains("myasn.app"), "只能在已登入的 ASN 核准，不印網址\n{out}");
         assert!(!out.contains("SECRETKEY_once_only") && !out.contains("DEVICECODE_secret"), "輸出不含金鑰與裝置碼");
         assert_eq!(seen.lock().unwrap().len(), 4);
     }
@@ -541,18 +535,13 @@ mod tests {
     }
 
     #[test]
-    fn 說明_網址帶短碼_備案短碼也印_並提醒核對() {
-        assert_eq!(APPROVE_PAGE, "https://myasn.app/link/");
-        assert_eq!(approve_url("ABCD-2345"), "https://myasn.app/link/?code=ABCD-2345");
+    fn 說明_請到已登入的_asn_輸入短碼_不印任何網址_並提醒核對_4161() {
         let t = instructions("ABCD-2345", 600).join("\n");
-        assert!(t.contains("https://myasn.app/link/?code=ABCD-2345"), "{t}");
-        assert!(t.contains("短碼：ABCD-2345"), "備案：電腦版輸入短碼也要印\n{t}");
-        assert!(t.contains("輸入短碼核准主機"), "{t}");
+        assert!(t.contains("請在已登入 ASN 的手機或電腦輸入這組碼：\n短碼：ABCD-2345\n"), "{t}");
+        assert!(t.contains(ENTER_CODE_WHERE), "要寫在哪裡輸入\n{t}");
+        assert!(!t.contains("://") && !t.contains("myasn.app") && !t.contains("瀏覽器"), "{t}");
         assert!(t.contains("必須和這裡顯示的一模一樣"), "要提醒核對短碼\n{t}");
         assert!(t.contains("10 分鐘"), "{t}");
-        let u = approve_url("ABCD-2345");
-        assert_eq!(u.matches('?').count(), 1);
-        assert!(!u.contains('&') && !u.contains('#'));
     }
 
     #[tokio::test]

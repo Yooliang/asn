@@ -174,10 +174,9 @@ pub fn spawn_publish(relay: &std::sync::Arc<Relay>, work_dir: &Path) -> crate::r
 pub fn instructions(user_code: &str, expires_in: u64) -> Vec<String> {
     vec![
         "這台主機的設備金鑰還沒有登記為你本人的設備。登記後，你的電腦和手機連這台時就不用再核對指紋。".to_string(),
-        "請用已登入你 ASN 帳號的手機或電腦瀏覽器，打開下面這個網頁：".to_string(),
-        format!("  {}", crate::device_login::APPROVE_PAGE),
-        "在頁面上輸入下面的 8 碼短碼，再按「核准」：".to_string(),
+        format!("{}：", crate::device_login::ENTER_CODE_TEXT),
         format!("短碼：{user_code}"),
+        crate::device_login::ENTER_CODE_WHERE.to_string(),
         format!("（短碼 {} 分鐘內有效，只能用一次；等待核准中，按 Ctrl+C 可取消）", (expires_in / 60).max(1)),
     ]
 }

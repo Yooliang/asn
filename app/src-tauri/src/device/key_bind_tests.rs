@@ -233,7 +233,7 @@ async fn 其他失敗照舊固定間隔重試_不當成待核准() {
 }
 
 #[tokio::test]
-async fn 補核准_印出的網址不含短碼_短碼另行顯示_signed_為真才完成() {
+async fn 補核准_只印短碼不印網址_signed_為真才完成() {
     let api = FakeApi::start();
     api.on("device_key_publish", 409, SIGN_REQUIRED).on("device_key_publish", 409, SIGN_REQUIRED).on("device_key_publish", 200, UNSIGNED).on("device_key_publish", 200, SIGNED);
     api.on("device_key_bind_start", 200, BIND_OK);
@@ -244,12 +244,9 @@ async fn 補核准_印出的網址不含短碼_短碼另行顯示_signed_為真�
     assert_eq!(end, BindEnd::Done);
     let out = said.lock().unwrap().clone();
     let text = out.join("\n");
-    let url_line = out.iter().find(|l| l.contains("https://")).expect("要印網址");
-    assert_eq!(url_line.trim(), "https://myasn.app/link/");
-    assert!(!url_line.contains('?') && !url_line.contains("ABCD") && !url_line.contains("2345"), "網址不帶短碼：{url_line}");
+    assert!(!text.contains("://") && !text.contains("myasn.app") && !text.contains("網頁"), "只能在已登入的 ASN 核准，不印網址：{text}");
     assert!(out.iter().any(|l| l.trim() == "短碼：ABCD-2345"), "短碼另行顯示：{text}");
-    assert!(out.iter().all(|l| !(l.contains("https://") && l.contains("ABCD-2345"))), "短碼和網址不在同一行");
-    assert!(text.contains("網頁") && text.contains("8 碼") && text.contains("10 分鐘"), "白話說明：到哪、輸入什麼、幾分鐘有效：{text}");
+    assert!(text.contains(crate::device_login::ENTER_CODE_TEXT) && text.contains(crate::device_login::ENTER_CODE_WHERE) && text.contains("10 分鐘"), "白話說明：到哪、輸入什麼、幾分鐘有效：{text}");
     assert!(!logged.lock().unwrap().join("\n").contains("ABCD") && !logged.lock().unwrap().join("\n").contains("2345"), "短碼不進 log");
     assert_eq!(api.count("device_key_bind_start"), 1);
     assert_eq!(api.count("device_key_publish"), 4, "先查一次、輪詢三次，signed 為真就停");
@@ -264,7 +261,7 @@ async fn 補核准_印出的網址不含短碼_短碼另行顯示_signed_為真�
 }
 
 #[tokio::test]
-async fn 補核准_後台給的網址無論是什麼_印出的網頁都是固定那一個() {
+async fn 補核准_舊後台還給網址時_不管內容是什麼都不印_4161() {
     for verify in ["https://asnmessenger.web.app/link/?code=ABCD-2345", "https://evil.example/phish", "javascript:alert(1)", "http://asnmessenger.web.app/link/", ""] {
         let api = FakeApi::start();
         api.on("device_key_publish", 200, UNSIGNED).on("device_key_publish", 200, SIGNED);
@@ -273,13 +270,9 @@ async fn 補核准_後台給的網址無論是什麼_印出的網頁都是固定
         let (said, say) = lines();
         bind(&relay_of(&api), d.path(), plain_loader(), &say, &|_| {}, POLL).await.unwrap();
         let out = said.lock().unwrap().clone();
-        let urls: Vec<&String> = out.iter().filter(|l| l.contains("://") || l.contains("evil")).collect();
-        assert_eq!(urls.len(), 1, "{verify}：{out:?}");
-        assert_eq!(urls[0].trim(), crate::device_login::APPROVE_PAGE, "{verify}");
-        assert!(!urls[0].contains('?') && !urls[0].contains('#'), "{verify}");
+        assert!(out.iter().any(|l| l == "短碼：ABCD-2345"), "{verify}：{out:?}");
+        assert!(out.iter().all(|l| !l.contains("://") && !l.contains("evil") && !l.contains("javascript")), "{verify}：{out:?}");
     }
-    let t = instructions("ABCD-2345", 600).join("\n");
-    assert!(t.contains("https://myasn.app/link/\n") && !t.contains("link/?code"), "{t}");
 }
 
 #[tokio::test]
