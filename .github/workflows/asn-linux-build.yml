@@ -585,7 +585,7 @@ jobs:
   rust-test:
     needs: scope
     if: ${{ needs.scope.outputs.rust == 'true' }}
-    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON && vars.PACK_RUNS_ON_LONG || vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 40
     defaults:
       run:
@@ -774,7 +774,7 @@ jobs:
   linux-build-gate:
     needs: [scope, sql-tests, bridge-check, headless-test, android-check, android-kotlin, windows-check, smoke-ui, smoke-ui-gate, rust-test]
     if: ${{ always() && github.event_name == 'pull_request' }}
-    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON && vars.PACK_RUNS_ON_LONG || vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 5
     permissions:
       contents: read
