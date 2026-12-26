@@ -23,24 +23,26 @@ async function pullMail() {
   for (let i = 0; i < ackIds.length; i += 100) await api('ack', { method: 'POST', body: { ids: ackIds.slice(i, i + 100) } })
 }
 
+const DAY_MS = 86_400_000
 function readCursors() { try { return JSON.parse(fs.readFileSync(cfg.rooms, 'utf8')) } catch { return {} } }
 async function pullRooms() {
   let list
-  try { list = await api('room_list') } catch (e) { if (e.status === 403 || e.status === 404) return; throw e }
+  try { list = await api('room_list', { query: '&brief=1' }) } catch (e) { if (e.status === 403 || e.status === 404) return; throw e }
   const cur = readCursors()
   let dirty = false
   for (const room of list?.rooms ?? []) {
     for (const mine of room.mine ?? []) {
       const key = `${room.id}|${mine.member}`
-      if (cur[key] === undefined) { cur[key] = room.last_seq ?? 0; dirty = true; continue }
+      const first = cur[key] === undefined
+      if (first) { cur[key] = Math.max(mine.read_seq ?? room.last_seq ?? 0, (room.last_seq ?? 0) - 200); dirty = true }
       const agent = mine.member.includes('~') ? mine.member.split('~').slice(1).join('~') : ''
       for (let round = 0; round < 5; round++) {
-        const q = `&room=${encodeURIComponent(room.id)}&since=${cur[key]}&limit=200${agent ? '&as_agent=' + encodeURIComponent(agent) : ''}`
+        const q = `&room=${encodeURIComponent(room.id)}&since=${cur[key]}&limit=200&brief=1${agent ? '&as_agent=' + encodeURIComponent(agent) : ''}`
         const r = await api('room_read', { query: q })
         const msgs = r?.messages ?? []
         for (const m of msgs) {
           const id = `room:${room.id}:${m.seq}:${mine.member}`
-          if (!m.for_me || seen.has(id)) continue
+          if (!m.for_me || seen.has(id) || (first && !(Date.now() - Date.parse(m.at) < DAY_MS))) continue
           try {
             appendDurable(cfg.inbox, JSON.stringify({
               id, room: room.id, seq: m.seq, trust: m.trust ?? null, from_node: m.from, from_agent: m.from_name ?? null,

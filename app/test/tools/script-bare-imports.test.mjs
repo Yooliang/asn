@@ -8,7 +8,7 @@ import { importSpecs } from '../helpers/import-specs.mjs'
 
 const repo = fileURLToPath(new URL('../../../', import.meta.url))
 const DIRS = ['release', 'build', 'ci']
-const BUNDLED = new Set(['build/dicebear-entry.mjs', 'build/liff-entry.mjs'])
+const BUNDLED = new Set(['build/dicebear-entry.mjs', 'build/liff-entry.mjs', 'build/webp-encoder-entry.mjs'])
 
 const bareSpecs = (src) => importSpecs(src).filter((s) => !s.startsWith('.') && !s.startsWith('/') && !s.startsWith('node:') && !builtinModules.includes(s))
 

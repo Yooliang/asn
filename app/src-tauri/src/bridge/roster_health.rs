@@ -1,12 +1,13 @@
-//! 名單上傳的健康狀態（#2504）：橋（Core）寫、設定頁／主畫面讀（經 `Status`）。
-//! 一個 `Arc` 同時交給橋與管理端，不用全域變數，測試之間互不干擾。
-//! - `failing`：連續上傳失敗已滿 5 分鐘（和 #2503 寫 log 的門檻同一個）；成功一次就清掉
-//! - 「重試」：畫面按了才要求橋馬上重傳一次；重傳進行中再按不會多觸發（`retrying`）
+use super::known::collides;
+use crate::partner::directory::PartnerDirectory;
+use crate::partner::id::PartnerId;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 
 #[derive(Default)]
 pub struct RosterHealth {
     failing: AtomicBool,
+    seats: Mutex<Option<Vec<(PartnerId, Option<String>)>>>,
     retrying: AtomicBool,
     retry_req: AtomicBool,
 }
@@ -23,6 +24,18 @@ pub type DirectoryHealth = RosterHealth;
 impl RosterHealth {
     pub fn failing(&self) -> bool {
         self.failing.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn set_seats(&self, seats: Vec<(PartnerId, Option<String>)>) {
+        *self.seats.lock().unwrap() = Some(seats);
+    }
+
+    pub fn nobody_at(&self, directory: &PartnerDirectory, address: &str) -> bool {
+        let seats = self.seats.lock().unwrap();
+        let Some(seats) = seats.as_ref().filter(|_| !address.trim().is_empty()) else { return false };
+        let by_alias = |a: &str| seats.iter().filter(|(_, alias)| alias.as_deref().is_some_and(|x| collides(x, a))).map(|(id, _)| id.clone()).collect();
+        let hits = super::core::ids_at(directory, None, address, by_alias);
+        !seats.iter().any(|(id, _)| hits.contains(id))
     }
 
     pub fn retrying(&self) -> bool {

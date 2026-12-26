@@ -71,6 +71,57 @@ export const edgeScopeOf = files => {
   return { edge: hits.length > 0, hits }
 }
 
+export const RUST_READS = [
+  'docs/design/MAIL-HEADER.md',
+  'docs/設定值清單.md',
+  'docs/通知種類.md',
+  'app/ui/lib/account/claude-accounts.mjs',
+  'app/ui/lib/account/context-usage.mjs',
+  'app/ui/lib/launch/pi-models.mjs',
+  'app/ui/lib/launch/stuck-screens.mjs',
+  'app/ui/lib/partner/partner-ops.mjs',
+  'app/ui/pages/askpass/askpass.html',
+  'app/ui/pages/askpass/askpass.js',
+  'app/ui/pages/list/list.js',
+  'app/test/fixtures/partner-op-request.json',
+  'app/test/golden/op-note-3163.json',
+  'app/test/golden/relay-entry-cases.json',
+  'app/test/golden/rust-dead-code-baseline.json',
+  'site_official/public/ads.json',
+  'site_official/public/update/latest.json',
+  'supabase/functions/_shared/action_retry.json',
+  'supabase/functions/_shared/asn_presence.ts',
+  'supabase/functions/_shared/card_quota.ts',
+  'supabase/functions/_shared/groups.ts',
+  'supabase/functions/_shared/login_domains.json',
+  'supabase/functions/_shared/login_link_cases.json',
+  'supabase/functions/_shared/reserved_sender_cases.json',
+  'supabase/functions/_shared/term_view_contract.json',
+  'supabase/functions/_shared/waiting_notice.ts',
+  'supabase/migrations/20261107110000_term_views.sql',
+  'supabase/migrations/20261215080000_perm_req_window_ask.sql',
+  'supabase/migrations/20261218010000_patrol_failed_alert.sql',
+  'supabase/migrations/20261219040000_waiting_notice_external_imports_title.sql',
+]
+
+export const RUST_SKIP = [
+  /^(README|AGENTS|CLAUDE|SECURITY|THIRD_PARTY_NOTICES)\.md$|^LICENSE$/,
+  /^(docs|site_official|site_console|site_demo|site_webapp|site_liff|site_download|cloudflare|archive)\//,
+  /^\.github\/(?!workflows\/asn-linux-build\.yml$)/,
+  /^app\/ui\/(lib|pages|parts|shells|themes|img)\//,
+  /^app\/test\/(ui|tools|rust|logic|helpers|text-rules|name-key-baseline|smoke|golden|fixtures)\//,
+  /^app\/test\/[^/]+-baseline\.json$/,
+  /^supabase\/(functions|migrations|rollback|tools)\//,
+  /^supabase\/test\/[^/]+\.mjs$/,
+]
+
+export const rustScopeOf = files => {
+  const list = files.map(f => f.trim()).filter(Boolean)
+  if (!list.length) return { rust: true, hits: [] }
+  const hits = list.filter(f => RUST_READS.includes(f) || !RUST_SKIP.some(re => re.test(f)))
+  return { rust: hits.length > 0, hits }
+}
+
 export const DEMO_DEPLOY_RE = /^(\.github\/workflows\/demo-deploy\.yml$|ci\/demo_deploy\.mjs$|release\/FIREBASE_TOOLS_VERSION$|release\/online_checks\.mjs$)/
 
 export const demoScopeOf = files => {
@@ -103,6 +154,10 @@ if (isMainScript(import.meta.url) && workflowArg > 0) {
   const { edge, hits } = edgeScopeOf(fs.readFileSync(0, 'utf8').split('\n'))
   for (const f of hits) console.error(`命中後端函式檢查範圍：${f}`)
   console.log(`edge=${edge}`)
+} else if (isMainScript(import.meta.url) && process.argv.includes('--rust')) {
+  const { rust, hits } = rustScopeOf(fs.readFileSync(0, 'utf8').split('\n'))
+  for (const f of hits) console.error(`命中 Rust 檢查範圍：${f}`)
+  console.log(`rust=${rust}`)
 } else if (isMainScript(import.meta.url)) {
   const { shots, effects, preview, hits } = scopeOf(fs.readFileSync(0, 'utf8').split('\n'))
   for (const [f, k] of hits) console.error(`命中畫面比對範圍：${f}（${k}）`)

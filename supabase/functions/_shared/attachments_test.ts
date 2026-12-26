@@ -1,7 +1,7 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import {
   AI_QUOTA_BYTES, AI_QUOTA_COUNT, ATTACH_KINDS, type AttachDeps, bindAttachments, checkAttachInit, checkThumb, cleanName, handleAttachAction, parseAttachmentIds,
-  prepareAttachments, reconcileAttachments, sendReply, QUOTA_BYTES, QUOTA_COUNT, sweepExpired, type StorageDeps, THUMB_MAX_CHARS, withAttachments, withRoomAttachments,
+  bindRoomAttachments, prepareAttachments, reconcileAttachments, sendReply, QUOTA_BYTES, QUOTA_COUNT, sweepExpired, type StorageDeps, THUMB_MAX_CHARS, withAttachments, withRoomAttachments,
 } from "./attachments.ts";
 
 const U = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
@@ -24,6 +24,7 @@ function fakeDeps(opts: {
     signDownload: (p, secs, name) => Promise.resolve(opts.signOk === false ? null : `https://s.example/dl/${p}?t=${secs}&n=${encodeURIComponent(name)}`),
     remove: (paths) => { removed.push(paths); return Promise.resolve(opts.removeOk !== false); },
     read: () => Promise.resolve(Uint8Array.from(atob("UklGRjgAAABXRUJQVlA4ICwAAADwAQCdASoQABAAAoBCJaACdLoB+AAF9AAA/ccf+QXq3zbdv/iGej1LgAAAAA=="), (c) => c.charCodeAt(0))),
+    write: () => Promise.resolve(true),
   };
   const deps: AttachDeps = {
     storage,
@@ -226,7 +227,7 @@ Deno.test("prepareAttachments／bindAttachments：沒附件不碰資料庫；壞
   assertEquals(await bindAttachments(fakeDeps({ rpc: () => ({ __error: 1 }) }).deps, "H", [U(1)], { messageId: U(9) }), 0);
 });
 
-Deno.test("withAttachments：只給有附件的信加 attachments 欄位（白名單欄位）；沒附件的信原樣；查詢失敗不擋收信", async () => {
+Deno.test("withAttachments：只給有附件的信加 attachments 欄位（白名單欄位）；沒附件的信原樣；查詢失敗整批算失敗，資料庫還沒有那支函式才照舊", async () => {
   const msgs = [{ id: U(1), body: "a" }, { id: U(2), body: "b" }];
   const rows = [{ message_id: U(2), room_seq: null, id: U(50), kind: "image", name: "p.webp", mime: "image/webp", bytes: 9, width: 1, height: 2, thumb: THUMB, expires_at: "2026-11-19T00:00:00Z", expired: false, secret: "x" }];
   const { deps, calls } = fakeDeps({ rpc: () => rows });
@@ -234,7 +235,10 @@ Deno.test("withAttachments：只給有附件的信加 attachments 欄位（白�
   assertEquals(out[0], msgs[0]);
   assertEquals(out[1].attachments, [{ id: U(50), kind: "image", name: "p.webp", mime: "image/webp", bytes: 9, width: 1, height: 2, thumb: THUMB, expires_at: "2026-11-19T00:00:00Z", expired: false }]);
   assertEquals(calls[0].args, { p_message_ids: [U(1), U(2)], p_room: null, p_seqs: null });
-  assertEquals(await withAttachments(fakeDeps({ rpc: () => ({ __error: 1 }) }).deps, msgs), msgs);
+  assertEquals(await withAttachments(fakeDeps({ rpc: () => ({ __error: 1 }) }).deps, msgs), null);
+  assertEquals(await withRoomAttachments(fakeDeps({ rpc: () => ({ __error: 1 }) }).deps, "r1", [{ seq: 1 }]), null);
+  const old = { rpc: () => Promise.resolve({ data: null, error: { code: "PGRST202" } }) };
+  assertEquals([await withAttachments(old, msgs), await withRoomAttachments(old, "r1", [{ seq: 1 }])], [msgs, [{ seq: 1 }]]);
   assertEquals(await withAttachments(none(), []), []);
   function none() { return fakeDeps().deps; }
 });
@@ -249,7 +253,31 @@ Deno.test("withRoomAttachments：依群組內序號對應", async () => {
   assertEquals(calls[0].args, { p_message_ids: null, p_room: "r1", p_seqs: [1, 2] });
 });
 
-// ---- 下面是「接線」守門：index.ts 是 Deno.serve 入口沒辦法直接 import，這裡讀原始碼確認 ----
+Deno.test("群組附件：接完核對，沒接上再接一次；還是沒有才回缺哪幾個；核對不到當成沒接上", async () => {
+  const run = async (failBinds: number, failReads = 0, ids = [U(1), U(2)]) => {
+    const bound = new Set<string>();
+    let binds = 0, reads = 0;
+    const { deps, calls } = fakeDeps({
+      rpc: (fn, args) => {
+        if (fn === "asn_relay_attach_bind") {
+          if (binds++ < failBinds) return { __error: 1 };
+          for (const id of args.p_ids as string[]) if (id !== U(9)) bound.add(id);
+          return { bound: bound.size };
+        }
+        assertEquals([args.p_room, args.p_seqs], ["r1", [4]]);
+        return reads++ < failReads ? { __error: 1 } : [...bound].map((id) => ({ room_seq: 4, id }));
+      },
+    });
+    return [await bindRoomAttachments(deps, "H", ids, "r1", 4), calls.filter((c) => c.fn === "asn_relay_attach_bind").length];
+  };
+  assertEquals(await run(0), [[], 1]);
+  assertEquals(await run(1), [[], 2]);
+  assertEquals(await run(2), [[U(1), U(2)], 2]);
+  assertEquals(await run(0, 0, [U(1), U(9)]), [[U(9)], 2]);
+  assertEquals(await run(0, 1), [[], 2]);
+  assertEquals(await run(0, 0, []), [[], 0]);
+});
+
 
 const read = (rel: string) => Deno.readTextFile(new URL(rel, import.meta.url));
 
@@ -258,15 +286,18 @@ Deno.test("relay/index.ts：附件動作在節點驗證之後；send 寄出前�
   const at = (s: string, from = 0) => src.indexOf(s, from);
   assert(at("ATTACH_ACTIONS.has(action)") > at("asn_relay_auth"), "附件動作要在金鑰驗證之後");
   const send = src.slice(at('action === "send"'), at("// 遠端開視窗"));
-  assert(send.includes("prepareAttachments") && send.includes("reconcileAttachments") && send.includes("ring(t, MAIL_BELL)"));
+  assert(send.includes("prepareAttachments") && send.includes("reconcileAttachments") && send.includes("ring(t, MAIL_BELL"));
   assert(send.indexOf("prepareAttachments") < send.indexOf("sendWithClientId("), "先驗附件再寄信");
-  assert(send.indexOf("const missing = await reconcileAttachments") < send.indexOf("ring(t, MAIL_BELL)"), "先綁再敲門鈴");
+  assert(send.indexOf("const missing = await reconcileAttachments") < send.indexOf("ring(t, MAIL_BELL"), "先綁再敲門鈴");
   assert(send.includes("me.id"), "綁定與驗證的節點是金鑰所屬節點");
-  // #1205：lookup 命中、idem 回 duplicate、第一次寄，三條路都要補綁＋核對
   assertEquals((send.match(/reconcileAttachments[(]/g) ?? []).length, 3, "三條路都走補綁＋核對");
   assert(send.includes("sendReply("), "回應統一由 sendReply 組");
   assertEquals((src.match(/withAttachments\(/g) ?? []).length >= 2, true, "兩種 inbox 都要附帶附件");
-  assert(src.includes("withRoomAttachments") && src.includes("beforeRing"));
+  assert(src.includes("missing = await bindRoomAttachments(") && src.includes("r.body.attachments_missing = missing"));
+  assertEquals((src.match(/await with(Room)?Attachments\(/g) ?? []).length, 4);
+  assertEquals((src.match(/messages \? json\(200, \{[^}]*messages \}\) : json\(500, \{ error: "internal" \}\)/g) ?? []).length, 2, "查附件失敗時收信算失敗");
+  assert(src.includes('if (!r.body.messages) return json(500, { error: "internal" });'));
+  assert(src.includes('if (error) { console.error("asn_relay_roster_has failed"); return null; }'));
   assert(src.includes('"attachments"') && src.includes("createSignedUploadUrl") && src.includes("createSignedUrl"));
 });
 

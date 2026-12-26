@@ -41,7 +41,7 @@ fn 認不出的框只送框本身_不帶上面的對話() {
 fn 沒有編號_兩個游標_引用的提問_都不給按鈕() {
     let unnumbered = "──────────────────────────────\n Pick one\n\n ❯ Keep going\n   Stop here\n";
     let two_cursors = NEW_MENU.replace("   2. Stop here", " ❯ 2. Stop here");
-    let echo = include_str!("../../../tests/fixtures/term-screens/claude-firstrun-theme.txt").replace("\r\n", "\n");
+    let echo = include_str!("../../../tests/fixtures/term-screens/claude-firstrun-theme.txt").replace("\r\n", "\n").replace("Let's get started.", "");
     for text in [unnumbered.to_string(), two_cursors, echo] {
         let Some(screen) = classify(&text) else { continue };
         if screen.kind == K::Attention && !screen.pickable {
