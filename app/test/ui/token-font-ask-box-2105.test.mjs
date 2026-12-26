@@ -10,6 +10,7 @@ import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-gu
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { fontVarRefs } from '../helpers/token-font-page-2105.mjs'
 
+import { pagesOf, pathsOf } from '../helpers/sheet-pages-2105.mjs'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 
@@ -19,8 +20,9 @@ const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'
 const GUARD_IMPORT = "import { boundNames, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
 const PAGE_IMPORT = "import { fontVarRefs } from '../helpers/token-font-page-2105.mjs'"
-const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT, PAGE_IMPORT])
-const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'cssUnescape', 'unescapeCss', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'kitScopeDefs', 'makeFontValueOk', 'fontVarRefs', 'makeImportViolations'])
+const PAGES_IMPORT = "import { pagesOf, pathsOf } from '../helpers/sheet-pages-2105.mjs'"
+const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT, PAGE_IMPORT, PAGES_IMPORT])
+const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', 'fsDefinitions', 'loadsKitCss', 'sheetLive', 'linkTags', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'lexJs', 'cssUnescape', 'unescapeCss', 'scan', 'declsOf', 'fontDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'FS_NAME', 'TOKEN_NAME', 'FS_VAR', 'kitScopeDefs', 'makeFontValueOk', 'fontVarRefs', 'makeImportViolations', 'pagesOf', 'pathsOf'])
 const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 
 const fontValueOk = makeFontValueOk([/^inherit$/i])
@@ -183,9 +185,9 @@ test('#2105 載入 ask-box 的頁面都有以啟用中的 link 載入定義 toke
     .filter(f => String(f).endsWith('.html'))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'parts/ask-box.css')).sort()
-  assert.deepEqual(loading, ['chat/chat.html', 'list/list.html'], '載入 ask-box.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
+  assert.deepEqual(loading, pagesOf('parts/ask-box.css'), '載入 ask-box.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
   const referencing = fs.readdirSync(path.join(root, 'ui'), { recursive: true }).map(f => String(f).split(path.sep).join('/')).filter(f => /\.html$/i.test(f) && /ask-box\.css/i.test(read(`ui/${f}`).replace(/<!--[\s\S]*?-->/g, ''))).sort()
-  assert.deepEqual(referencing, ['pages/chat/chat.html', 'pages/list/list.html'], '引用 ask-box.css 的 HTML（含 @import／preload／pages 外）恰為載入兩頁，新增引用要確認 kit.css 並更新守門')
+  assert.deepEqual(referencing, pathsOf('parts/ask-box.css'), '引用 ask-box.css 的 HTML（含 @import／preload／pages 外）恰為載入兩頁，新增引用要確認 kit.css 並更新守門')
   for (const f of loading) {
     const html = read(`ui/pages/${f}`)
     assert.doesNotMatch(html, /--fs-[1-4][ \t]*:/, `${f} 頁面內不准重定義字級 token（style 區塊／inline style 都算）`)
@@ -245,7 +247,7 @@ test('#2105 kit.css 載入判定與字級掃描器只有一份：匯入行完整
   assert.deepEqual(SP_TOKENS, { '--sp-1': '4px', '--sp-2': '8px', '--sp-3': '12px', '--sp-4': '16px', '--sp-5': '24px' })
   assert.throws(() => { FS_TOKENS['--fs-3'] = '9px' }, TypeError, '改 FS_TOKENS 的值要丟錯')
   assert.equal(FS_TOKENS['--fs-3'], '16px')
-  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT + '\n' + PAGE_IMPORT
+  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT + '\n' + PAGE_IMPORT + '\n' + PAGES_IMPORT
   assert.deepEqual(importViolations(text), [], 'ask-box 守門要完整匯入共用掃描器、loadsKitCss 與 sheetLive 且不准本地遮蔽')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過')
   for (const exact of EXACT_IMPORTS) {
