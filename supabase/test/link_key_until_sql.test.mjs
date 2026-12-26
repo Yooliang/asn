@@ -5,7 +5,7 @@ import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tool
 import { LINK_KEY_GRACE_SECONDS } from '../functions/_shared/link_token.ts'
 
 closeAtEnd()
-const F = '20261226497000_link_key_until.sql'
+const F = '20261226500000_link_key_until.sql'
 const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 const T = 'aaaaaaaa-0000-0000-0000-000000000001'
