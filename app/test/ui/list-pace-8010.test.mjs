@@ -67,7 +67,7 @@ function openPage(tab) {
     AsnCore: class extends AsnCore { constructor(o) { super({ ...o, now: time.now, log: () => {} }) } },
     transport: { list: hit('list', { members: [] }), inbox: hit('inbox', { messages: [] }), ack: async () => {}, readSync: async () => ({ marks: {} }), sentStatus: async () => [] },
     store: () => ({ load: async () => null, save: async () => {} }),
-    roomPollCounter: { hit() {} }, openedRooms: new Set([roomChatId('g1')]), sync() {}, pushLog() {}, remoteLaunchers: {}, remoteMachines: {},
+    roomPollCounter: { hit() {} }, openedRooms: new Set([roomChatId('g1')]), sync() {}, pushLog() {}, remoteLaunchers: {}, remoteMachines: {}, launchersSeen: { value: 'loading' },
     launchApi: { launchers: hit('launchers', {}) }, refreshKnown: async () => {}, replacePace: { tick: async () => {}, wake: async () => {} }, setInterval: every, setTimeout: time.set, Date: { now: time.now },
   }
   const page = new Function(...Object.keys(env), CODE)(...Object.values(env))
