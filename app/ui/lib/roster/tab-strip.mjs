@@ -17,6 +17,6 @@ export function wheelTabs(e) {
 
 export function createTabStrip({ ref, watch, shown }) {
   const tabBar = ref(null)
-  watch(() => [tabBar.value, ...shown()], () => revealTab(tabBar.value), { flush: 'post' })
+  watch(() => [tabBar.value, ...shown()], (now, was) => { if (now.some((v, i) => v !== was[i])) revealTab(tabBar.value) }, { flush: 'post' })
   return { tabBar, wheelTabs }
 }
