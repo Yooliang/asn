@@ -170,6 +170,11 @@ export const shotApi = {
     return bytes.length ? new Blob([bytes], { type: 'image/png' }) : null
   },
 }
+export const webPinApi = Object.freeze({
+  save: pin => invoke('web_pin_save', { pin }),
+  open: pin => invoke('web_pin_open', { pin }),
+  forgot: () => invoke('web_pin_forgot'),
+})
 export const authApi = {
   status: () => invoke('auth_status'),
   login: provider => { shownPhotos.clear(); return invoke('auth_login', { provider }) },
@@ -201,6 +206,7 @@ export const makeWebSessionsApi = (call = invoke) => ({
   list: () => call('relay_device_web_sessions'),
   logout: node => call('relay_device_web_logout', { node }),
   logoutAll: () => call('relay_device_web_logout_all'),
+  setPin: (pin, old = null) => call('relay_device_web_pin_set', { pin, ...(old === null ? {} : { old }) }),
 })
 export const webSessionsApi = makeWebSessionsApi()
 export const cloudApi = {

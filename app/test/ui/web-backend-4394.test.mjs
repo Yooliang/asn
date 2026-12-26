@@ -65,6 +65,7 @@ const ROWS = [
   ['auth_account_name_set', { name: '小明' }, 'account_name', 'POST'],
   ['relay_device_web_logout', { node: NODE }, 'web_logout_node', 'POST'],
   ['relay_device_web_logout_all', {}, 'web_logout_all', 'POST'],
+  ['relay_device_web_pin_set', {}, 'web_pin_set', 'POST'],
   ['relay_group', { action: 'group_create', body: { name: 'x', ai: [] } }, 'group_create', 'POST'],
   ['tts_speak', { text: '你好' }, 'tts', 'POST'],
   ['relay_attachment_fetch', { id: UUID1 }, 'attach_url', 'GET'],
