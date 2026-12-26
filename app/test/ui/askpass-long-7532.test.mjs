@@ -21,5 +21,5 @@ test('#7532 要密碼的小視窗：說明再長，只有說明那一區會捲�
 
 test('#7532 說明那一區是表單的直接子層，視窗大小照舊', () => {
   assert.match(read('../../ui/pages/askpass/askpass.html'), /<form [^>]*class="ap-form"[^>]*>\s*<h1 class="ap-h">[^\n]*\n\s*<dl class="ap-info">/)
-  assert.match(read('../../src-tauri/src/askpass/dialog.rs'), /wins::fixed\(ask, \(460\.0, 400\.0\)\)/)
+  assert.match(read('../../src-tauri/src/askpass/dialog.rs'), /wins::fixed\(ask, k, \(460\.0, 400\.0\)\)/)
 })
