@@ -36,7 +36,7 @@ html.toast-page,html.toast-page body{background:transparent}
 .red{position:absolute;top:3px;right:5px;width:9px;height:9px;border-radius:50%}
 .content{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;border-left-width:1px;border-left-style:solid;z-index:1}
 .more-wrap{position:relative;z-index:20}
-.more-pop{position:absolute;left:34px;top:0;z-index:9;margin:0;padding:3px;list-style:none;min-width:130px;border-width:1px;border-style:solid;border-radius:var(--radius-1)}
+.more-pop{position:fixed;z-index:62;box-sizing:border-box;max-height:calc(100vh - var(--sp-2));overflow-y:auto;margin:0;padding:3px;list-style:none;min-width:130px;border-width:1px;border-style:solid;border-radius:var(--radius-1)}
 .more-pop button{position:relative;display:block;width:100%;text-align:left;border-width:1px;border-style:solid;padding:var(--sp-1) 18px var(--sp-1) var(--sp-2);border-radius:3px;cursor:pointer;white-space:nowrap}
 .more-pop .red{top:8px;right:6px}
 .g-head .box{display:inline-grid;place-items:center;width:11px;height:11px;border-width:1px;border-style:solid;border-radius:2px;font-size:10px;line-height:1;flex:none;margin-right:2px}
@@ -110,7 +110,7 @@ html.toast-page,html.toast-page body{background:transparent}
 .list-pane-drag{display:none;flex:none;width:0;margin:0 -3px;position:relative;cursor:col-resize;touch-action:none;z-index:3}
 .list-pane-drag::after{content:"";position:absolute;top:0;bottom:0;left:-3px;width:6px;cursor:col-resize}
 .shell.merged:not(.only-list):not(.only-chat):not(.narrow-frame) > .list-pane-drag{display:block}
-.list-pane-drag:focus-visible{outline-width:2px;outline-style:solid;outline-offset:-2px}
+.list-pane-drag:focus-visible{outline:0}
 .shell.only-list > .chat-area,.shell.only-chat > .chat-area{display:flex;position:absolute;left:0;right:0;top:32px;bottom:0}
 .shell.only-list > .chat-area{visibility:hidden}
 .shell.only-chat > .chat-area{visibility:visible}
@@ -152,10 +152,20 @@ html.toast-page,html.toast-page body{background:transparent}
 .pane-back{flex:none;align-self:center;height:26px;margin-right:var(--sp-1);padding:0 10px 0 7px;border-width:1px;border-style:solid;border-radius:5px;font:inherit;font-weight:600;cursor:pointer}
 .pane-back:focus-visible{outline-width:2px;outline-style:solid;outline-offset:1px}
 .chat-area{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
+@media (max-height:300px){
+  :root[data-input="touch"] .shell.merged > .chat-area :is(.toolbar,.typing,.to-line),:root[data-input="touch"] #app.win .shell.merged > .chat-area .compose-main > .toolbar,:root[data-input="touch"] .shell.merged > .list-pane > .ad-wrap{display:none}
+  :root[data-input="touch"] .shell.merged:not(.narrow-frame) > .chat-area :is(.tabbar,.actionbar,.mbar){display:none}
+  :root[data-input="touch"] .shell.merged:not(.narrow-frame) > .chat-area .composer textarea{height:44px}
+  :root[data-input="touch"] .shell.narrow-frame.only-chat > .list-pane > .m-tabs{visibility:hidden}
+  :root[data-input="touch"] .shell.narrow-frame.only-chat > .chat-area{top:0;bottom:0}
+  :root[data-input="touch"] .shell.narrow-frame.only-chat > .chat-area .m-chathead{height:44px}
+  :root[data-input="touch"] .shell.narrow-frame.only-chat > .chat-area .m-chathead .m-conn{display:none}
+}
 .tabbar{position:relative;z-index:2;flex:none;display:flex;gap:2px;align-items:flex-end;height:31px;margin-bottom:-1px;overflow-x:auto;overflow-y:hidden;padding:0 2px 1px 0}
 .tabbar::-webkit-scrollbar{height:0}
 .ctab{flex:none;display:flex;align-items:center;gap:6px;max-width:190px;height:26px;padding:0 var(--sp-1) 0 9px;cursor:pointer;border-width:1px;border-style:solid;border-bottom:0;border-radius:5px 5px 0 0}
 .ctab.on{height:30px;margin-bottom:-1px;font-weight:600;cursor:default}
+.ctab:focus-visible{outline-offset:-2px}
 .ctab .dot{margin-top:0;width:10px;height:10px}
 .ctab-name{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ctab-x{flex:none;width:18px;height:18px;padding:0;border:0;border-radius:3px;font-size:10px;cursor:pointer}
@@ -219,11 +229,13 @@ html.frame-native .titlebar,html.frame-native .rz{display:none}
 .login-avatar img{display:block;width:100%;height:100%;border-radius:9px;object-fit:cover}
 .login-avatar.is-logo img{object-fit:contain;padding:var(--sp-3);box-sizing:border-box}
 .login-btn{position:relative}
+.login-pin{display:contents}
+.login-pin .asn-text{text-align:center}
 .login-last{position:absolute;right:6px;top:-8px;padding:1px var(--sp-2);border-radius:999px;font-size:10px;font-weight:600;line-height:15px;border-width:1px;border-style:solid;pointer-events:none}
 .login-avatar::after{content:"";position:absolute;left:5px;right:5px;top:5px;height:46%;border-radius:9px 9px 60% 60%/9px 9px 22% 22%;pointer-events:none}
 .login-h{margin:var(--sp-1) 0 0;font-size:20px}
 .login-sub{margin:0 0 var(--sp-2);text-wrap:balance;font-size:13px}
-.login-url{word-break:break-all;user-select:all}
+.login-url{word-break:break-all;-webkit-user-select:all;user-select:all}
 .login-card .asn-note,.login-card .asn-status{justify-content:center;text-align:center;text-wrap:balance}
 .login-cancel{align-self:center}
 .login-skip{align-self:center;margin-top:var(--sp-1);padding:2px var(--sp-1);border:0;font:inherit;font-size:12px;opacity:.85;text-decoration:underline;cursor:pointer}
@@ -268,6 +280,6 @@ html.frame-native .win{padding:6px;border:0}
 .g-step b{flex:none;width:20px;height:20px;margin-top:1px;border-radius:50%;font-size:12px;line-height:20px;text-align:center}
 .g-step span{min-width:0;overflow-wrap:anywhere}
 .g-code{margin:var(--sp-1) 0 6px 28px;padding:6px var(--sp-2);border-width:1px;border-style:solid;border-radius:3px;overflow-x:auto}
-.g-code code{font:12px/1.5 Consolas,"Cascadia Mono",monospace;white-space:pre;user-select:text}
+.g-code code{font:12px/1.5 Consolas,"Cascadia Mono",monospace;white-space:pre;-webkit-user-select:text;user-select:text}
 
-#web-login{position:fixed;inset:0;z-index:9000;display:flex;flex-direction:column}
+#web-login,#web-name{position:fixed;inset:0;z-index:9000;display:flex;flex-direction:column}

@@ -1,4 +1,5 @@
 #![cfg_attr(not(test), allow(dead_code))]
+use super::claude_screen::{status_code, ClaudeScreenKind};
 use crate::key_tables::{TermIdSet, TermIdTable};
 
 pub const ENV_SCREEN_WATCH: &str = "ASN_SCREEN_WATCH";
@@ -19,31 +20,19 @@ pub fn require_enabled(value: Option<&str>) -> Result<(), String> {
     check_allowed(enabled(value), user_off())
 }
 
-/// 一輪的間隔
 pub const TICK_MS: u64 = 5_000;
-/// 一輪進行中（或不知道狀態）的視窗多久讀一次
 const FREQUENT_MS: u64 = 5_000;
-/// 閒置的視窗多久讀一次：權限提示只在一輪進行中出現，但登入失效、額度用完是停在閒置畫面
 const SLOW_MS: u64 = 60_000;
-/// 所有視窗加起來，一分鐘最多讀幾次
 const MAX_READS_PER_MIN: u32 = 30;
 const MINUTE_MS: u64 = 60_000;
-/// 幾扇視窗在這段時間內都讀失敗，就請終端服務監看馬上重看一次（#1887）：一扇失敗常是那扇自己的事，兩扇以上多半是服務出問題
 const WAKE_WINDOWS: usize = 2;
 const WAKE_WITHIN_MS: u64 = 60_000;
-/// 叫醒過之後，至少隔這麼久才再叫一次（監看一輪本來就 30 秒）
 const WAKE_COOLDOWN_MS: u64 = 60_000;
-/// 讀失敗的退避上限
 const MAX_BACKOFF_MS: u64 = 300_000;
-/// 讀畫面被暫停略過後，多久再排一次
 const SKIP_RETRY_MS: u64 = 10_000;
-/// 退避等到這麼久（含）以上才寫一行紀錄，免得每次小失敗都洗版
 const BACKOFF_LOG_MS: u64 = 60_000;
-/// 空記憶體低於這個值就暫停
 pub(super) const PAUSE_BELOW_BYTES: u64 = 3 * 1024 * 1024 * 1024;
-/// 多久寫一行開銷紀錄
 const REPORT_EVERY_MS: u64 = 600_000;
-/// 還沒有 session 檔的視窗，第一次看到後多久內還讀畫面：信任提示、略過權限警告、登入都出現在這段時間，之後就不再花這個開銷
 const EARLY_MS: u64 = 600_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,7 +50,6 @@ impl Pace {
     }
 }
 
-/// 外掛回報的狀態 → 讀的頻率。閒置才放慢；沒有外掛、狀態不明都照一般頻率（信任提示與登入出現在外掛載入之前）
 pub fn pace_of(mod_state: Option<&str>) -> Pace {
     if mod_state == Some("idle") {
         Pace::Slow
@@ -70,7 +58,14 @@ pub fn pace_of(mod_state: Option<&str>) -> Pace {
     }
 }
 
-/// 連續失敗、下次要等很久時寫進紀錄的一行：只有視窗編號、次數、秒數，不含任何畫面內容
+pub fn window_pace(changing: bool, word: impl Fn(&str, &str) -> Option<String>) -> Pace {
+    if changing || word(crate::bridge::roster::SCREEN_DIR, "code").as_deref() == Some(status_code(ClaudeScreenKind::SwitchModel)) {
+        Pace::Frequent
+    } else {
+        pace_of(word("status", "state").as_deref())
+    }
+}
+
 pub fn backoff_line(id: &str, fails: u32, wait_ms: u64) -> String {
     format!("讀畫面 {id} 連續失敗 {fails} 次，下次在 {} 秒後", wait_ms / 1000)
 }
@@ -78,6 +73,11 @@ pub fn backoff_line(id: &str, fails: u32, wait_ms: u64) -> String {
 /// 還沒有 session 檔的視窗過了前期、不再讀畫面時寫進紀錄的一行（每扇只寫一次）
 pub fn early_stop_line(id: &str) -> String {
     format!("讀畫面 {id} 沒有對話紀錄檔，已超過 {} 分鐘，不再讀這扇視窗的畫面", EARLY_MS / 60_000)
+}
+
+struct Asking {
+    code: Option<&'static str>,
+    since: u64,
 }
 
 #[derive(Default)]
@@ -88,6 +88,7 @@ pub struct Schedule {
     failed_at: TermIdTable<u64>,
     last_wake: Option<u64>,
     first_seen: TermIdTable<u64>,
+    asking: TermIdTable<Asking>,
     early_stopped: TermIdSet,
     window_start: u64,
     window_reads: u32,
@@ -99,14 +100,28 @@ pub struct Schedule {
 }
 
 impl Schedule {
-    /// 還沒有 session 檔的視窗要不要讀：第一次看到後的一段時間內才讀。`current`＝現在表上所有的視窗，關掉的就忘記
     pub fn early(&mut self, id: &str, now: u64, current: &[&str]) -> bool {
         self.first_seen.retain(|k, _| current.contains(&k.as_str()));
         let first = *self.first_seen.entry(id.to_string()).or_insert(now);
-        now.saturating_sub(first) < EARLY_MS
+        self.asking.retain(|k, _| current.contains(&k.as_str()));
+        now.saturating_sub(first) < EARLY_MS || self.asking.get(id).is_some_and(|a| a.code.is_some() || now.saturating_sub(a.since) < EARLY_MS)
     }
 
-    /// 沒有 session 檔的視窗已經過了前期、這一輪不讀它：第一次回一行紀錄，之後回 None。`current`＝現在表上所有的視窗，關掉的就忘記
+    pub fn note_asking(&mut self, id: &str, code: Option<&'static str>, now: u64) {
+        if self.asking.get(id).and_then(|a| a.code) != code {
+            self.asking.insert(id.to_string(), Asking { code, since: now });
+        }
+    }
+
+    pub fn early_pace(&self, id: &str, now: u64) -> Pace {
+        let recent = |at: &u64| now.saturating_sub(*at) < EARLY_MS;
+        if self.first_seen.get(id).is_some_and(recent) || self.asking.get(id).is_some_and(|a| recent(&a.since)) {
+            Pace::Frequent
+        } else {
+            Pace::Slow
+        }
+    }
+
     pub fn early_stopped(&mut self, id: &str, current: &[&str]) -> Option<String> {
         self.early_stopped.retain(|k| current.contains(&k.as_str()));
         self.early_stopped.insert(id.to_string()).then(|| early_stop_line(id))
@@ -235,6 +250,23 @@ mod tests {
     }
 
     #[test]
+    fn _7904_閒置的視窗_切換還沒做完或停在切換模型那一問就照一般頻率讀() {
+        let pace = |changing: bool, state: Option<&str>, code: Option<&str>| {
+            window_pace(changing, |dir, key| match (dir, key) {
+                ("status", "state") => state.map(String::from),
+                (crate::bridge::roster::SCREEN_DIR, "code") => code.map(String::from),
+                other => panic!("{other:?}"),
+            })
+        };
+        assert_eq!(pace(false, None, None), Pace::Frequent, "沒有外掛狀態檔");
+        assert_eq!(pace(false, Some("idle"), None), Pace::Slow);
+        assert_eq!(pace(true, Some("idle"), None), Pace::Frequent, "Claude 可能停下來問");
+        assert_eq!(pace(false, Some("idle"), Some("switch_model")), Pace::Frequent, "回答之後名單要馬上跟著收");
+        assert_eq!(pace(false, Some("idle"), Some("usage_limit")), Pace::Slow, "額度用完會停很久，照舊慢慢讀");
+        assert_eq!(pace(false, Some("busy"), None), Pace::Frequent);
+    }
+
+    #[test]
     fn 閒置才放慢_沒有外掛或狀態不明照一般頻率() {
         assert_eq!(pace_of(Some("idle")), Pace::Slow);
         for s in [None, Some("busy"), Some("waiting_user"), Some("怪東西")] {
@@ -340,6 +372,44 @@ mod tests {
         s.early("w0", NOW, &["w0"]);
         s.early("w1", NOW, &["w1"]);
         assert!(!s.first_seen.contains_key("w0"), "關掉的視窗就忘記");
+    }
+
+    #[test]
+    fn _8021_還停在要人選的畫面就一直讀_久了放慢_換頁又變快() {
+        let mut s = Schedule::default();
+        let later = NOW + 3 * EARLY_MS;
+        assert!(s.early("w0", NOW, &["w0"]));
+        s.note_asking("w0", Some("trust"), NOW);
+        assert_eq!(s.early_pace("w0", NOW + EARLY_MS - 1), Pace::Frequent);
+        assert!(s.early("w0", later, &["w0"]), "還在等人");
+        s.note_asking("w0", Some("trust"), later);
+        assert_eq!(s.early_pace("w0", later), Pace::Slow, "同一頁等很久，不佔別扇的次數");
+        s.note_asking("w0", Some("bypass_warning"), later);
+        assert_eq!(s.early_pace("w0", later), Pace::Frequent, "換了一頁");
+        s.note_asking("w0", None, later + 1);
+        assert_eq!(s.early_pace("w0", later + 1), Pace::Frequent, "剛按完，下一頁可能馬上出來");
+        assert!(s.early("w0", later + EARLY_MS, &["w0"]));
+        assert!(!s.early("w0", later + 1 + EARLY_MS, &["w0"]), "沒有再等人，照舊只再讀十分鐘");
+        s.note_asking("w0", Some("trust"), later);
+        assert!(s.early("w1", later, &["w1"]) && s.asking.is_empty(), "關掉的視窗就忘記");
+    }
+
+    #[test]
+    fn _8021_從來沒在等人的視窗照舊十分鐘() {
+        let mut s = Schedule::default();
+        s.early("w0", NOW, &["w0"]);
+        s.note_asking("w0", None, NOW + 1);
+        assert!(s.asking.is_empty());
+        assert!(!s.early("w0", NOW + EARLY_MS, &["w0"]));
+        assert_eq!(s.early_pace("w0", NOW + EARLY_MS), Pace::Slow);
+    }
+
+    #[test]
+    fn _8021_守門_讀到畫面才記有沒有在等人() {
+        let watch = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/term/watch.rs"));
+        assert!(watch.contains("None if schedule.early(id, now, &ids) => windows.push((id.clone(), schedule.early_pace(id, now))),"));
+        let note = "if result.is_ok() {\n                    schedule.note_asking(&id, notices.get(&id).map(|n| n.code), now);\n                }";
+        assert!(watch.find("record_notice(").unwrap() < watch.replace("\r\n", "\n").find(note).expect("讀失敗不算沒在等"), "先更新提醒再記");
     }
 
     #[test]

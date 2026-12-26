@@ -22,10 +22,11 @@ const FIXED_LAYERS = {
   '.msg-menu-layer': '訊息長按選單的整層遮罩，不是抽屜',
   '.msg-menu-layer .msg-menu-done': '訊息選單的「完成」鈕，貼在選單層裡',
   'body > .callview.mobile': '通話全螢幕，不是抽屜',
-  '#web-login': '網頁版登入全螢幕，不是抽屜',
+  '#web-login,#web-name': '網頁版登入與取名全螢幕，不是抽屜',
   '.asn-more-back': '「更多」選單的透明點擊攔截層，不畫面板',
   '.m-plus-back': '加號選單的透明點擊攔截層，不畫面板',
   '#app[v-cloak]~.boot-fail': '啟動失敗訊息，畫面還沒掛好時用',
+  '.web-boot-note': '網頁版與 LINE 入口載不完的說明，畫面還沒掛好時用',
   '#app[v-cloak]~#splash': '啟動畫面，畫面還沒掛好時用',
 }
 const UPDATE = 'ASN_GOLDEN_UPDATE=1 node --test test/ui/m-ops-ratchet.test.mjs'

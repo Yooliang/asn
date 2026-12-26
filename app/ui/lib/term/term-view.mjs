@@ -4,12 +4,13 @@
 import { viewHint } from '../partner/partner-notice.mjs'
 import { plainMessage } from '../notice/plain-errors.mjs'
 import { installWideChars } from './term-width.mjs'
+import { openAtTextScale } from './term-text-scale.mjs'
 import { HISTORY_LINES, atBottom, createHistory, historyScrollTop, historyToWrite, scrollWantsHistory, wheelWantsHistory } from './term-history.mjs'
 import { createLineSender } from './term-line.mjs'
 import { attachTermCopy, copyNoteInto, clearTermSelection, drawUnlessSelecting, hasTermSelection } from './term-copy.mjs'
 import { PASTE_IMAGE, createAskFocus, takePaste } from './term-paste.mjs'
 import { AsnButton, AsnConfirm } from '../core/ui-kit.mjs'
-import { createFollow, followScrollTo, followTarget, latestVisible } from './term-follow.mjs'
+import { createFollow, followScrollTo, followTarget, lastTextRow, latestTarget, latestVisible } from './term-follow.mjs'
 export const HINT_POLL_MS = 3_000
 const { ref, watch, onMounted, onBeforeUnmount, nextTick } = globalThis.Vue ?? {}
 
@@ -291,17 +292,17 @@ export const TermView = {
     onMounted(() => { void refreshHint(); hintTimer = setInterval(() => void refreshHint(), HINT_POLL_MS) })
     onBeforeUnmount(() => clearInterval(hintTimer))
     let xtermRef = null
-    let session = null, follow = createFollow(), lastRow = 0, lastRows = DEFAULT_ROWS
-    // 窗格比區塊高時，游標（輸入框、權限框）常在下面：跟著捲，使用者往上看時不打擾
-    const target = () => {
+    let session = null, follow = createFollow(), lastRow = 0, lastText = 0, lastRows = DEFAULT_ROWS
+    const target = (aim = followTarget) => {
       const el = host.value, screen = el?.querySelector('.xterm-screen')
       if (!screen) return 0
-      return followTarget({ cursorRow: lastRow, rowHeight: screen.clientHeight / lastRows, clientHeight: el.clientHeight, scrollHeight: el.scrollHeight })
+      return aim({ cursorRow: lastRow, textRow: lastText, rowHeight: screen.clientHeight / lastRows, clientHeight: el.clientHeight, scrollHeight: el.scrollHeight })
     }
     const followCursor = frame => {
-      if (session?.frozen()) return   // 看歷史時不動捲動位置
+      if (session?.frozen()) return
       lastRow = Math.max(0, Number(frame?.meta?.cursor_y) || 0)
       lastRows = Number(frame?.meta?.rows) || DEFAULT_ROWS
+      lastText = lastTextRow(frameToWrite(frame))
       const t = followScrollTo({ following: follow.following(), current: host.value.scrollTop, target: target() })
       if (t === null) return
       follow.place(t)
@@ -310,7 +311,7 @@ export const TermView = {
     const maxTop = () => Math.max(0, host.value.scrollHeight - host.value.clientHeight)
     const refreshBehind = () => { behind.value = latestVisible(follow.following(), !!session?.frozen()) }
     const toBottom = () => {
-      const top = maxTop()
+      const top = target(latestTarget)
       follow.resume(top)
       host.value.scrollTop = top
     }
@@ -331,14 +332,11 @@ export const TermView = {
       if (scrollWantsHistory({ scrollTop: el.scrollTop, max, mine })) session?.wantHistory()
       refreshBehind()
     }
-    // 滾輪往上、而且已在最頂（含內容沒超過容器、本來就捲不動）：想看更舊的
     const onPullUp = ev => { if (wheelWantsHistory({ deltaY: ev.deltaY, scrollTop: host.value.scrollTop })) session?.wantHistory() }
     const jumpLatest = () => { resumeLive(); behind.value = false }
-    // 打字就回到最新（asn#3005，和一般終端一樣）：停在舊內容時鍵有送出、畫面卻不動，看起來像沒反應。
-    // 歷史還在讀的也算：不然送完鍵歷史才到，畫面又凍住
-    const catchUp = () => { session?.clearSelection(); if (latestVisible(follow.following(), !!session?.frozen()) || session?.historyState() === 'loading') jumpLatest() }
-    // 歷史狀態變了：載入中顯示小字；凍結後保持使用者看到的位置不跳（原本的畫面部分留在原處，歷史出現在上方）
-    let snap = { max: 0, rowHeight: 0 }   // 去要歷史那一刻的外層可捲高度與列高：xterm 拉高之後這兩個值就變了
+    const pastText = () => !!host.value && !atBottom(target(latestTarget), host.value.scrollTop)
+    const catchUp = () => { session?.clearSelection(); if (latestVisible(follow.following(), !!session?.frozen()) || session?.historyState() === 'loading' || pastText()) jumpLatest() }
+    let snap = { max: 0, rowHeight: 0 }
     const onHistoryState = (state, info) => {
       histLoading.value = state === 'loading'
       histCut.value = state === 'frozen' && !!info?.cut
@@ -436,12 +434,9 @@ export const TermView = {
           await nextTick()
           const t = new Terminal(xtermOptions(size))
           installWideChars(t)
-          // 沒有捲動記錄時，xterm 會把滾輪換成方向鍵送給程式、還攔下事件，外層就捲不動。滾輪一律交給外層
           t.attachCustomWheelEventHandler(() => false)
-          // 有選取時的複製鍵由 term-copy 接；貼上鍵不讓 xterm 吃掉，交給瀏覽器貼上
           attachTermCopy(t, { base: termKeyHandler, onNote: copyNoteInto(inputError) })
-          t.open(host.value)
-          // 打字：xterm 給的按鍵序列原樣送；Rust 端再檢查一次（不是按鍵的序列、不在前景、沒開著都不送）
+          openAtTextScale(t, host.value)
           ime.attach(t.textarea)
           t.onData(d => typed(d, false, ime.recent()))
           xtermRef = t

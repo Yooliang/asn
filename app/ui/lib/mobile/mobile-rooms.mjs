@@ -7,33 +7,34 @@ export const ROOM_GROUP_KEY = 'rooms'
 export const ROOM_GROUP_LABEL = '群組對話'
 export const ROOM_EMPTY_HINT = '還沒有群組。你可以自己建立一個，或貼上別人給你的邀請連結加入。'
 export const ROOM_POLL_MS = 60_000
-export const ROOM_FIRST_LOAD = 50        // 第一次打開一個群組，讀最近幾則
-export const ROOM_KEEP = 300             // 畫面上最多留幾則
-export const ROOM_BACK_MAX = 1000        // 點群組訊息編號（#1530）時最多往前補載幾則；更舊的就說載不到
-export const ROOM_KEEP_MAX = ROOM_KEEP + ROOM_BACK_MAX   // 往前補載過之後，畫面上最多留幾則（重開群組才回到 ROOM_KEEP）
+export const ROOM_FIRST_LOAD = 50
+export const ROOM_READ_MAX = 200
+export const ROOM_KEEP = 300
+export const ROOM_BACK_MAX = 1000
+export const ROOM_KEEP_MAX = ROOM_KEEP + ROOM_BACK_MAX
 export const ROOM_BODY_MAX = 20_000
 
-// 對話分頁記的「最後使用」可以是夥伴 id，也可以是 room:<群組代號>
 export const roomChatId = id => `${ROOM_PREFIX}${id}`
 export const isRoomChat = id => typeof id === 'string' && id.startsWith(ROOM_PREFIX) && id.length > ROOM_PREFIX.length
 export const roomIdOf = chatId => (isRoomChat(chatId) ? chatId.slice(ROOM_PREFIX.length) : '')
 
-import { mentionTargets } from '../chat/mention.mjs'
+import { mentionMarks, mentionTargets } from '../chat/mention.mjs'
+import { normalizeSearchQuery } from '../chat/search.mjs'
 import { normalizePhotos, stripPhotoLines } from '../photo/photo.mjs'
 import { modelVendorKey } from '../roster/vendor-icons.mjs'
 import { offlineNames, quotaOutNames } from '../rooms/group-offline.mjs'
 import { LABEL_HIDDEN_MARKS } from '../partner/partner-name.mjs'
-import { KIND_BADGE, isAiMember, isGuestRoom, kindOf, memberPartners, safeLabel, speakerAvatarSeed, speakerLabels } from '../rooms/groups.mjs'
+import { KIND_BADGE, givenLabel, isAiMember, isGuestRoom, kindOf, memberPartners, roomInitial, safeLabel, shownLabel, speakerAvatarSeed, speakerLabels } from '../rooms/groups.mjs'
+import { cutText } from '../core/value.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
+import { markdownPlainText } from '../chat/markdown.mjs'
+import { withoutQuote } from '../chat/reply-quote.mjs'
 import { OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 
-const oneLine = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
+const LAST_BODY_CUT = 120
+const oneLine = (s, n) => cutText(String(s ?? '').replace(/\s+/g, ' ').trim(), n)
 const systemText = s => String(s ?? '').replace(LABEL_HIDDEN_MARKS, '')
 const memberList = r => (Array.isArray(r?.mine) ? r.mine : [])
-// 這個群組裡「我」的未讀（我的各個成員身分加總）
-// 只算「我本人」的未讀（成員鍵以 ~ 開頭＝真人身分：~u:<帳號>、~owner）。我名下 AI 視窗各自的未讀要等它們的橋去讀才會清，不能算進我的徽章，否則數字會一直卡住
-// 每位 AI 成員的狀態（畫面用）：{ [成員鍵]: { vendor: 引擎名（小寫，沒有＝空字串）, off: 離線 } }。
-// 後台沒給 online 欄位（舊後台）就當在線；真人沒有狀態、不放進來
 export function speakerStates(members) {
   const out = {}
   for (const m of Array.isArray(members) ? members : []) {
@@ -46,23 +47,27 @@ export function speakerStates(members) {
   }
   return out
 }
+export function myRoomName(members) {
+  const me = (Array.isArray(members) ? members : []).find(m => m?.mine === true && !isAiMember(m))
+  return me ? safeLabel(speakerLabels([], members).get(me.key) ?? '') : ''
+}
+export const selfNameIn = (friend, me) => (friend?.room === true && friend.myName ? friend.myName : String(me?.nick ?? ''))
 export const roomUnread = r => memberList(r).reduce((n, m) => n + (typeof m?.member === 'string' && m.member.startsWith('~') && Number.isInteger(m?.unread) && m.unread > 0 ? m.unread : 0), 0)
 
-// 名單上的群組列：最近有動靜的在前；搜尋字比對群組名
 export function roomItems(rooms, { query = '', plainText = s => s } = {}) {
-  const q = String(query ?? '').trim().toLowerCase()
+  const q = normalizeSearchQuery(query)
   const rows = []
   for (const r of Array.isArray(rooms) ? rooms : []) {
     if (!r || typeof r.id !== 'string') continue
     const name = String(r.name || '未命名的群組')
-    if (q && !plainText(name).toLowerCase().includes(q)) continue
+    if (q && !normalizeSearchQuery(plainText(name)).includes(q)) continue
     const count = Array.isArray(r.members) ? r.members.length : memberList(r).length
     rows.push({
       id: r.id, chatId: roomChatId(r.id), name, count, unread: roomUnread(r), lastSeq: Number.isInteger(r.last_seq) ? r.last_seq : 0,
-      last: r.last_body ? `${r.last_from_name && r.last_from_kind !== 'system' ? `${r.last_from_name}：` : ''}${oneLine(r.last_from_kind === 'system' ? systemText(r.last_body) : r.last_body, 40)}` : '',
+      last: r.last_body ? `${r.last_from_name && r.last_from_kind !== 'system' ? `${r.last_from_name}：` : ''}${oneLine(r.last_from_kind === 'system' ? systemText(r.last_body) : markdownPlainText(withoutQuote(r.last_body), { ai: r.last_from_kind === 'ai', cut: r.last_body.length >= LAST_BODY_CUT }), 40)}` : '',
       lastAi: r.last_from_kind === 'ai',
       at: Date.parse(r.last_at ?? r.created_at) || 0,
-      external: r.external === true, host: r.is_host === true, guest: isGuestRoom(r), mentionable: mentionTargets(r.members), spk: speakerStates(r.members), offline: offlineNames(r.members), quotaOut: quotaOutNames(r.members), partners: memberPartners(r.members),
+      external: r.external === true, host: r.is_host === true, guest: isGuestRoom(r), mentionable: mentionTargets(r.members), marks: mentionMarks(r.members), spk: speakerStates(r.members), offline: offlineNames(r.members), quotaOut: quotaOutNames(r.members), partners: memberPartners(r.members), myName: myRoomName(r.members),
     })
   }
   return rows.sort((a, b) => b.at - a.at)
@@ -85,7 +90,7 @@ export function memberIdentity(room, selfNode, windowName) {
 }
 
 export function roomPseudoFriend(row) {
-  return { id: row.chatId, nick: row.name, psm: `${row.count} 位成員`, status: 'online', room: true, group: true, node: '', device: '', agent: '', hue: 205, dp: row.name.slice(0, 1), unread: 0, external: row.external === true, host: row.host === true, guest: row.guest === true, mentionable: row.mentionable ?? [], spk: row.spk ?? {}, offline: row.offline ?? [], quotaOut: row.quotaOut ?? [], partners: row.partners ?? {}, lastSeq: Number.isInteger(row.lastSeq) ? row.lastSeq : 0 }
+  return { id: row.chatId, nick: row.name, psm: `${row.count} 位成員`, status: 'online', room: true, group: true, node: '', device: '', agent: '', hue: 205, dp: roomInitial(row.name), unread: 0, external: row.external === true, host: row.host === true, guest: row.guest === true, mentionable: row.mentionable ?? [], marks: row.marks ?? {}, spk: row.spk ?? {}, offline: row.offline ?? [], quotaOut: row.quotaOut ?? [], partners: row.partners ?? {}, myName: row.myName ?? '', lastSeq: Number.isInteger(row.lastSeq) ? row.lastSeq : 0 }
 }
 
 const fromLabel = m => {
@@ -95,29 +100,20 @@ const fromLabel = m => {
   const i = f.indexOf('~')
   return i > 0 ? safeLabel(f.slice(i + 1)) || '成員' : '成員'
 }
-// 後台的訊息 → 對話記錄。誰是「我」：後台標 relation＝mine（我本人）；舊後台沒有 relation 就看發言者鍵是不是我的成員身分。
-// 我的 AI（mine_ai）和別人一樣顯示發言者行與徽章。系統訊息（某某加入了群組、待主持人確認…）是置中的小字。
-// members（選填）是群組成員清單：拿來讓同名的發言者分得開（第二位起加「（2）」）
-// 後台算好的引用（被回覆的那則的作者與摘要）→ 畫面用的 { seq, author, excerpt }；沒有、或原訊息讀者看不到就是 null。作者用同一套標示（同名加「（2）」）
-// 後台存在訊息上的叫醒順序（#231）→ 訊息下方的標籤 [{ label, off }]（依順序，被略過的 off 排最後）。
-// 只有 0～1 位被叫醒且沒人被略過時不顯示（回空陣列）；標示一律過 safeLabel，不會出現節點代號或 x: 代號
-// offlineKeys：目前離線的成員鍵（group-offline.mjs 的 offlineNames）；被略過、而且那時離線的那位多標 offline（#1656：後台排順位時不排離線的人，畫面灰色加「離線」）
 export function wakeTags(info, offlineKeys = null) {
   if (!Array.isArray(info)) return []
-  const tags = info.filter(e => e && typeof e === 'object').map(e => ({ label: (s => (/^x:/.test(s) ? '' : s) || '成員')(safeLabel(typeof e.label === 'string' ? e.label : '')), off: e.hold === true, offline: e.hold === true && typeof e.key === 'string' && !!offlineKeys && offlineKeys.has(e.key), rank: Number.isInteger(e.rank) ? e.rank : 0 }))
+  const tags = info.filter(e => e && typeof e === 'object').map(e => ({ label: (s => (/^x:/.test(s) ? '' : s) || '成員')(givenLabel(e.label)), off: e.hold === true, offline: e.hold === true && typeof e.key === 'string' && !!offlineKeys && offlineKeys.has(e.key), rank: Number.isInteger(e.rank) ? e.rank : 0 }))
   const on = tags.filter(t => !t.off).sort((a, b) => a.rank - b.rank)
   const off = tags.filter(t => t.off)
   if (!off.length && on.length < 2) return []
   return [...on, ...off].map(({ label, off: o, offline }) => ({ label, off: o, ...(offline ? { offline: true } : {}) }))
 }
-const replyOf = (r, labels) => (r && Number.isInteger(r.seq) ? { seq: r.seq, author: safeLabel(labels.get(r.from) || r.from_display_label || r.from_label || '') || '成員', excerpt: oneLine(r.excerpt, 80) } : null)
-// 後台的已讀狀況 → 畫面用的 { n, total, by, un }；沒有（舊後台、系統訊息）或格式不對回 null。名單過 safeLabel，不會出現節點代號或 x: 代號
+const replyOf = (r, labels) => (r && Number.isInteger(r.seq) ? { seq: r.seq, author: shownLabel(r.from_display_label, labels.get(r.from) || r.from_display_label || r.from_label) || '成員', excerpt: oneLine(r.excerpt, 80) } : null)
 export function readInfo(e) {
   if (!e || !Number.isInteger(e.read_count) || !Number.isInteger(e.read_total) || e.read_total < 0) return null
-  const names = a => (Array.isArray(a) ? a : []).map(x => safeLabel(typeof x === 'string' ? x : '')).filter(x => x && !/^x:/.test(x))
+  const names = a => (Array.isArray(a) ? a : []).map(givenLabel).filter(x => x && !/^x:/.test(x))
   return { n: Math.min(e.read_count, e.read_total), total: e.read_total, by: names(e.read_by), un: names(e.unread_by) }
 }
-// 訊息下方小字：N＝0 不顯示；全部都讀了顯示「全部已讀」；否則「已讀 N」
 export function readLabel(rd) {
   if (!rd || !(rd.n > 0)) return ''
   return rd.total > 0 && rd.n >= rd.total ? '全部已讀' : `已讀 ${rd.n}`
@@ -207,7 +203,7 @@ export function postError(text, { signedIn, identity }) {
 export function roomErrorText(msg) {
   const s = msgOf(msg)
   if (isSignedOut(msg)) return '要先登入，才能在群組發言。'
-  if (/rate_limited|HTTP 429/.test(s) || msg?.status === 429) return '發言太頻繁了（每小時有上限），晚點再試。'
+  if (/rate_limited|HTTP 429|太頻繁/.test(s) || msg?.status === 429) return '發言太頻繁了（每小時有上限），晚點再試。'
   if (/not_member|HTTP 403|forbidden|unknown_agent/.test(s)) return '你已經不在這個群組裡，沒辦法發言。'
   if (/HTTP 404|not_found/.test(s)) return '找不到這個群組。'
   if (isOffline(s)) return `${OFFLINE_TEXT}。`
@@ -218,6 +214,7 @@ export const roomAttachErrorText = e => {
   return isSignedOut(e) || isOffline(s) || !hasCjk(s) ? roomErrorText(e) : s
 }
 export const ROOM_EMPTY_TEXT = '目前不在任何群組。'
+export const ROOMS_NEED_LOGIN_TEXT = '需要重新登入才看得到所有群組。'
 export const ROOM_GONE_TEXT = '你已經不在這個群組了。'
 export function reconcileRoomChat(lastChat, rooms, { loaded = false, err = false, signed = true } = {}) {
   if (!isRoomChat(lastChat) || !loaded || err || signed === false) return lastChat

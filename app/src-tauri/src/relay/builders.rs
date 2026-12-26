@@ -98,19 +98,12 @@ pub fn build_launch_cancel_body(id: &str) -> Result<Value, String> {
 
 pub const PARTNER_OPS: [&str; 8] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"];
 
-pub fn valid_model_str(s: &str) -> bool {
-    let n = s.chars().count();
-    (1..=60).contains(&n) && s.chars().all(|c| c.is_ascii_alphanumeric() || "._[]-".contains(c))
-}
-
-/// 夥伴代號欄位（選填，管理視窗與封存共用這一份規則）：沒帶、null、空字串都當沒有；帶了就一定要是格式合格的字串，
-/// 不合格回錯、不能丟掉，也不能退回改用名字認人（丟掉會變成認錯人或沒有人可認）
 fn partner_id_field(o: &serde_json::Map<String, Value>) -> Result<Option<&str>, String> {
     match o.get("partner_id") {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(s)) if s.is_empty() => Ok(None),
         Some(Value::String(s)) if valid_partner_id(s) => Ok(Some(s.as_str())),
-        Some(_) => Err("夥伴編號格式不對".into()),
+        Some(_) => Err("夥伴代號格式不對".into()),
     }
 }
 
@@ -155,7 +148,7 @@ pub fn build_partner_op_body(raw: &Value) -> Result<Value, String> {
         }
         "model" => {
             let m = s("model").unwrap_or("");
-            if !valid_model_str(m) {
+            if !crate::model_id::valid_model_id(m) {
                 return Err("模型名稱不對".into());
             }
             b["model"] = json!(m);
@@ -258,7 +251,7 @@ pub fn build_partner_usage_since_body(raw: &Value) -> Result<Value, String> {
     if !crate::identity::valid_id(node) {
         return Err(format!("電腦代號格式不對：{node}"));
     }
-    let pid = partner_id_field(o)?.ok_or("夥伴編號格式不對")?;
+    let pid = partner_id_field(o)?.ok_or("夥伴代號格式不對")?;
     Ok(json!({ "node": node, "partner_id": pid }))
 }
 
@@ -354,10 +347,9 @@ pub fn build_term_decide_body(id: &str, decision: &str, choice_n: Option<i64>, h
 }
 
 pub fn build_partner_ops_body(ids: &[String]) -> Result<Value, String> {
-    uuid_ids_body(ids, "查詢的編號格式不對")
+    uuid_ids_body(ids, "要查的操作紀錄格式不對")
 }
 
-/// 群組代號：英數、底線、連字號，1～32 字（與後台同一條規則，也和設備代號同一條：identity::valid_id）
 pub fn valid_room_id(s: &str) -> bool {
     crate::identity::valid_id(s)
 }
@@ -431,7 +423,10 @@ pub fn valid_invite_code(s: &str) -> bool {
     (16..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-/// 視窗成員鍵「節點~視窗名」：恰好一個 ~、不以 ~ 開頭或結尾、不含控制字元、最多 120 字
+fn new_group_id(s: &str) -> bool {
+    s.len() == 13 && s.starts_with('g') && s[1..].bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
 pub(super) fn valid_window_key(k: &str) -> bool {
     let n = k.chars().count();
     (3..=120).contains(&n) && k.matches('~').count() == 1 && !k.starts_with('~') && !k.ends_with('~') && !k.chars().any(|c| c.is_control())
@@ -500,6 +495,9 @@ pub fn build_group_body(action: &str, raw: &Value) -> Result<Value, String> {
         "group_create" => {
             b["name"] = json!(o.get("name").and_then(group_name).ok_or("群組名稱要 1 到 60 字")?);
             b["ai"] = json!(window_keys(o.get("ai"), 0, 20)?);
+            if let Some(id) = o.get("id").and_then(Value::as_str).filter(|v| new_group_id(v)) {
+                b["id"] = json!(id);
+            }
         }
         "group_invite_create" => {
             match o.get("kind").and_then(Value::as_str) {

@@ -143,6 +143,10 @@ fn 電腦名稱清理() {
     assert_eq!(computer_name(env("")), "我的電腦");
     assert_eq!(computer_name(env("字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字")).chars().count(), 40);
     assert_eq!(computer_name(|k| if k == "HOSTNAME" { Some("linuxbox".into()) } else { None }), "linuxbox");
+    assert_eq!(computer_name(|k| (k == "HOSTNAME").then(|| "linuxbox.lan".into())), "linuxbox");
+    for none in ["localhost", "localhost.localdomain", ""] {
+        assert_eq!(computer_name(|k| (k == "HOSTNAME").then(|| none.into())), computer_name(|_| None), "{none}");
+    }
 }
 
 #[test]
@@ -223,4 +227,10 @@ fn 綁定結果_成功_已綁_舊租戶沒認領不擋_其他失敗也不擋() {
 fn 名下節點比對() {
     let nodes = json!([{ "id": "H" }, { "id": "t5-x" }]);
     assert!(node_in_list(&nodes, "H") && !node_in_list(&nodes, "W") && !node_in_list(&Value::Null, "H"));
+}
+
+#[test]
+fn 帳號層設定讀回來_連同是哪個帳號的() {
+    assert_eq!(setting_view(&json!({ "pins": { "rev": 1 }, "owner": "u1", "x": 1 }), "pins"), json!({ "pins": { "rev": 1 }, "owner": "u1" }));
+    assert_eq!(setting_view(&json!({}), "pins"), json!({ "pins": null, "owner": null }));
 }

@@ -139,6 +139,20 @@ fn 進度事件只留最新一個且結果出來後不被晚到的進度蓋掉()
     record_progress(&json!({"phase": "late"}));
     assert_eq!(setup_progress_snapshot(), vec![json!({"phase": "done", "ok": true})]);
     PROG_LAST.lock().unwrap().clear();
+    record_progress(&json!({"phase": "a"}));
+    *PROG_JOB.lock().unwrap() = Some(Job::Relogin);
+    assert_eq!(setup_progress_snapshot(), vec![json!({"phase": "job", "job": "relogin", "name": ""}), json!({"phase": "a"})], "小窗開得比事件慢，也知道這一輪在做什麼");
+    *PROG_JOB.lock().unwrap() = None;
+    PROG_LAST.lock().unwrap().clear();
+}
+
+#[test]
+fn 小窗的種類_四種各一個_別家的帶名字() {
+    use serde_json::json;
+    assert_eq!(Job::Here.event("reset"), json!({"phase": "reset", "job": "here", "name": ""}));
+    assert_eq!(Job::Install.event("reset"), json!({"phase": "reset", "job": "install", "name": ""}));
+    assert_eq!(Job::Relogin.event("job"), json!({"phase": "job", "job": "relogin", "name": ""}));
+    assert_eq!(Job::Login("Codex".into()).event("job"), json!({"phase": "job", "job": "login", "name": "Codex"}));
 }
 
 #[test]
@@ -226,4 +240,37 @@ fn _2968_外框收回照目前設定_只有名單對話面板照設定() {
     assert!(!decorations_for("askpass-1", true));
     assert!(!decorations_for("setup-progress", true));
     assert!(!decorations_for("toast-0-1", true));
+}
+
+#[test]
+fn 震動_最大化和全螢幕的視窗不搬() {
+    assert!(movable(false, false, false));
+    for (min, max, full) in [(true, false, false), (false, true, false), (false, false, true)] {
+        assert!(!movable(min, max, full));
+    }
+}
+
+#[test]
+fn 震動_還在抖的時候不重來_不然回不到原位() {
+    let s = Shaking::default();
+    assert!(s.begin("list"));
+    assert!(!s.begin("list"));
+    assert!(s.begin("chat-1"), "別扇不受影響");
+    s.end("list");
+    assert!(s.begin("list"));
+}
+
+#[test]
+fn 震動_真的照這兩個判斷做_放回原位才放行下一次() {
+    let src = crate::settings::src_scan::prod_source(include_str!("../wins.rs"));
+    let body: String = src.split("pub fn shake(").nth(1).unwrap().split("\n}").next().unwrap().split_whitespace().collect();
+    let steps = [
+        "if!movable(w.is_minimized().unwrap_or(true),w.is_maximized().unwrap_or(true),w.is_fullscreen().unwrap_or(true)){return;}",
+        "if!SHAKING.begin(&label){return;}",
+        "letOk(origin)=w.outer_position()else{returnSHAKING.end(&label)};",
+        "std::thread::spawn(",
+        "w.set_position(origin);SHAKING.end(&label);",
+    ];
+    let at: Vec<_> = steps.iter().map(|s| body.find(s).unwrap_or_else(|| panic!("少了「{s}」：{body}"))).collect();
+    assert!(at.is_sorted(), "順序要是：能不能搬、是不是還在抖、記位置、開始抖、放回原位再放行");
 }

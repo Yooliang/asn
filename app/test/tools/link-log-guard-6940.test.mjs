@@ -140,6 +140,7 @@ test('#6940 常駐層掛在連線上的資料：只准原本那份加上節點�
   const bad = [
     'ws.serializeAttachment({ ...att, last: command.frame.body })', 'ws.serializeAttachment(command.frame)', 'const att = command.frame; ws.serializeAttachment({ ...att, connExp: 0 })',
     'const att = ws.deserializeAttachment(); att.last = command.frame; ws.serializeAttachment({ ...att })', 'const node = command.frame.body; ws.serializeAttachment({ node })', 'const keep = { v: command.frame }; ws.serializeAttachment({ ...keep })',
+    'const msg = command.frame; ws.serializeAttachment({ ...ws.deserializeAttachment(), takes: msg.kind })', 'const msg = command.frame; ws.serializeAttachment({ ...ws.deserializeAttachment(), takes: [msg.kind] })',
     'ws.serializeAttachment.call(ws, command.frame)', 'const put = ws.serializeAttachment; put(command.frame)', 'this.state.abort(command.frame.body)', 'const c = new AbortController(); c.abort(command.frame)',
   ]
   for (const line of bad) assert.ok(logLeaks(inWorker(line)).length > 0, line)

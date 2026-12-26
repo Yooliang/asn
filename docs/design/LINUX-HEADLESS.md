@@ -21,12 +21,13 @@
 收件匣模式（對應 §4 第 6～12、20 項；分支 `worktree-agent-a0167dc1ae690c409`，未部署）：
 
 - `asn-bridge run --inbox`（或環境變數 `ASN_BRIDGE_INBOX=1`；不能和 `--engine-only` 同用）：不啟動 claude worker、不需 Aegis。主體在 `src/inbox_mode.rs`（不依賴 Tauri）。
-  - 收信：Realtime 門鈴＋每 2 分鐘補拉（`ASN_RELAY_POLL_MS`）；失敗退避 5/10/20/40/60 秒重試。每封信「先 append 到 `<ASN_HOME>/inbox/inbox.jsonl` 並 fsync，成功才 ack」；寫失敗不 ack（信留在收發室信箱）；以信件 id 去重，重啟時由檔案重建（ack 沒送達的信重啟後只補 ack、不重複寫）。壞行（寫到一半被砍斷）略過，下一筆自動補換行。
-  - 群組：被點名（`for_me`）的群組訊息也存進同一個 `inbox.jsonl`（`src/inbox_mode/rooms.rs`），多帶 `room／room_name／seq／relation` 與卡片張數，編號由群組、序號、成員算出，重開不重存；讀到哪記在 `<ASN_HOME>/inbox/rooms-cursor.json`，寫檔失敗就停在那一則前面。`asn-cli inbox` 印出和電腦版一樣的群組抬頭、身分與卡片說明，最後一行是回群組的指令。`for_me` 由後台判斷，這裡不另外判斷。
+  - 收信：Realtime 門鈴＋每 2 分鐘補拉（`ASN_RELAY_POLL_MS`）；失敗退避 5/10/20/40/60 秒重試，信與群組各記各的、只重試失敗的那一種。每封信「先 append 到 `<ASN_HOME>/inbox/inbox.jsonl` 並 fsync，成功才 ack」；寫失敗不 ack（信留在收發室信箱）；以信件 id 去重，重啟時由檔案重建（ack 沒送達的信重啟後只補 ack、不重複寫）。壞行（寫到一半被砍斷）略過，下一筆自動補換行。
+  - 即時連線（#6217，預設關）：工作資料夾的 `settings.json` 寫 `"link_enabled": true` 再重啟服務才開；開了多接一條常駐層連線，下行帶來的信直接走同一套「先寫檔並落盤、成功才 ack」，不必再拉一次。群組不走這條：後台只把群組訊息推給網頁、不推給電腦（`asn_relay_link_take`），主機的群組點名靠門鈴，門鈴斷了就等每 2 分鐘那次拉；收信放慢時，群組照樣每 2 分鐘拉。程式認得下行帶來的群組通知，收到會跟門鈴一樣叫醒去拉，但後台現在不會送。門鈴與每 2 分鐘補拉都照留；連不上、後台沒開、斷線就等於只剩它們，重連後先補拉一次。一般模式（`asn-bridge run`）用同一個旗標，下行只負責叫醒橋去收信。程式在 `src/inbox_mode/link.rs`，連線本身是電腦版那一份 `src/mailroom/link_run.rs`。連上會報自己是無畫面與主版號；後台說版本不合時，`bridge.log` 記一行說明、照舊用門鈴與輪詢，十分鐘後才再試（#6219）。
+  - 群組：被點名（`for_me`）的群組訊息也存進同一個 `inbox.jsonl`（`src/inbox_mode/rooms.rs`），多帶 `room／room_name／seq／relation` 與卡片張數，編號由群組、序號、成員算出，重開不重存；讀到哪記在 `<ASN_HOME>/inbox/rooms-cursor.json`，寫檔失敗就停在那一則前面；一個群組讀不到，其他群組照收。`asn-cli inbox` 印出和電腦版一樣的群組抬頭、身分與卡片說明，最後一行是回群組的指令。`for_me` 由後台判斷，這裡不另外判斷。
   - 檔案格式與 `cloud-agent/recv.mjs` 的 `recordOf` 相同（`id／trust／from_node／from_agent／to_agent／reply_to／created_at／expects_reply／body／received_at`，另有選填的 `sender_display／sender_device／sender_engine／voice`，附件只存 `id／kind／name／mime／bytes／width／height／expired`，不存縮圖），所以現有 Grok 的 `inbox.mjs` 過渡期也讀得懂。
   - 名單：每 60 秒（`ASN_ROSTER_MS`）回報。內容＝收件匣視窗（`ASN_INBOX_NAME`，預設節點代號；引擎名 `ASN_INBOX_ENGINE`，預設 `claude`；狀態 idle）加本機執行中的 Claude 視窗（沿用電腦版的 `bridge/roster.rs`：讀 `~/.claude/sessions/<pid>.json`，只留互動式 CLI 視窗；Linux 以 `/proc/<pid>` 驗證 pid 還活著；外掛狀態檔 `~/.asn/status` 有效時一併帶出忙／閒、上下文百分比）。欄位與電腦版同一個函式產生（`name／status／cwd_label／engine`，選填 `detail／context_pct／mod_loaded`），所以電腦版介面不用改。名單回 403（節點沒有 `can_roster`）只記一次 log，之後每小時才試一次。名單上傳成功之後，整份名單會再做一次夥伴編號的要號與同步（#2666、#3447：收件匣視窗用固定穩定鍵 `asn-inbox`，其他 Claude 視窗列和電腦版的橋一樣以程序（pid 與建立時間）、對話編號認人，同一個視窗換對話不換號，兩把都沒有的列這一輪不上報；目錄存檔 `partner-directory.json` 放在 `<ASN_HOME>/inbox`），所以名單上每一列在後台都有夥伴編號，重開後同一位不換號。
   - 結束碼沿用：0 正常、2 設定錯（找不到金鑰、建不了資料夾）、3 另一個收信者在跑。
-- `asn-cli inbox [--all|--unread|--json|--done <id>…]`：讀 `inbox.jsonl`、標記已處理（寫 `done.jsonl`，可給前 8 碼以上唯一前綴）。只讀本機檔案，不連後台。輸出格式照 `inbox.mjs`（抬頭、寄件人說明、內文跳脫、附件下載提示）。回信是代理自己呼叫 `asn-cli send --to <from_node>/<from_agent> --reply-to <id> … (--reply|--no-reply)`，橋不自動回。
+- `asn-cli inbox [--all|--unread|--json|--done <id>…]`：讀 `inbox.jsonl`、標記已處理（寫 `done.jsonl`，可給前 8 碼以上唯一前綴）。只讀本機檔案，不連後台。收信的程式沒在跑、登入失效、連不上超過 3 分鐘時，另外在標準錯誤寫一行（主機把狀況記在 `<ASN_HOME>/inbox/host-state`，#7975）；信照列、結束碼與 `--json` 的輸出不變。輸出格式照 `inbox.mjs`（抬頭、寄件人說明、內文跳脫、附件下載提示）。回信是代理自己呼叫 `asn-cli send --to <from_node>/<from_agent> --reply-to <id> … (--reply|--no-reply)`，橋不自動回。
 - 無人值守寄信（`ASN_CLI_UNATTENDED`）：收件匣節點上的 cron、腳本或 `claude -p` 沒有 Claude 視窗，原本 `asn-cli send` 會被「只有在 Claude 視窗裡執行才能寄信」擋下。三個條件**同時成立**才放行，預設全關：
   1. 不是 Windows（Windows 永遠要視窗驗證；在 Windows 上建資料夾加環境變數也繞不過）；
   2. 執行 `asn-cli` 的環境有 `ASN_CLI_UNATTENDED=1`（也認 true／yes／on）。注意是 **cli 這一側**的環境（cron 的 crontab、腳本的 export、代理的環境），不是 systemd 單元的環境；
@@ -427,8 +428,8 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 後端（migration 20261024110000_roster_kind.sql、20261024120000_device_code.sql；Edge Function `_shared/device_code.ts`）：
 
 - 名單條目多 `kind`（預設 window）、`receivable`（預設 true）、`model`（選填，60 字）。舊用戶端不帶＝預設值。list 的 agents／offline_agents 都帶。投遞（`asn_relay_send`）到 `receivable=false` 的條目回 `not_receivable`（HTTP 409），不寫信；視窗類與沒登記的名字照舊。實作是把原 send 改名 `asn_relay_send_core`，同簽章薄包裝擋拒收（voice 版與舊名包裝自動套用）；日後若有人重寫 `asn_relay_send`，要記得保留這層檢查。
-- 裝置授權：`device_code_start`（無需金鑰，每網路位址每小時 100 次）→ `device_code_approve`（登入憑證＋短碼＋顯示名＋可選代號；代號規則同 register；每帳號輸錯 5 次鎖 15 分鐘）→ `device_code_poll`（核准後第一次輪詢才由 Edge Function 當場產生金鑰、資料庫只存雜湊，回應只此一次；之後與到期都是 410）。節點 `created_via='device-code'`，核准到領取之間金鑰雜湊是不可用的 `pending:` 值；核准後沒領取就到期的節點在下次 start／poll 時作廢。
-- 領取回應若在網路上遺失，金鑰就拿不到了（資料庫沒有明文）：請擁有者撤銷該節點後重新 login。
+- 裝置授權：`device_code_start`（無需金鑰，每網路位址每小時 100 次）→ `device_code_approve`（登入憑證＋短碼＋顯示名＋可選代號；代號規則同 register；每帳號輸錯 5 次鎖 15 分鐘）→ `device_code_poll`（核准後第一次輪詢才由 Edge Function 當場產生金鑰、資料庫只存雜湊；那次回應沒送到時，同一個裝置碼在交出後一分鐘內、裝置碼本身還沒到期、金鑰還沒用過、節點仍在使用中時再問，會拿到同一個節點和一把新金鑰，舊的那把作廢（#8013，雲端代理的加入碼不適用）；其餘與到期都是 410；帳號停用時核准與領取都回 `tenant_inactive`（403），不發金鑰，主機顯示「這個帳號目前停用中」，帳號恢復後同一個裝置碼照常領取，#8283）。節點 `created_via='device-code'`，核准到領取之間金鑰雜湊是不可用的 `pending:` 值；核准後沒領取就到期的節點在下次 start／poll 時作廢。
+- 領取回應若在網路上遺失，主機一分鐘內且裝置碼還沒到期時再問就拿得到新金鑰（見上一行）；超過一分鐘、裝置碼已到期、金鑰已用過或節點已不在使用中就拿不到了（資料庫沒有明文）：請擁有者撤銷該節點後重新 login。
 
 用戶端：`asn-bridge login [--url] [--home]` 印短碼、輪詢、把金鑰寫到 `<ASN_HOME>/<代號>.key`（600、讀回比對、不印金鑰），沒有 `node` 檔時順便寫入。電腦版設定頁「雲端代理」區塊多一個「輸入短碼核准主機」入口（Tauri 指令 `cloud_agent_approve`）。手機端暫無入口（沿用同一指令集，安卓版未開放這個區塊）。
 
@@ -465,6 +466,7 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 3. 沿用既有流程，沒有新的一套：交給 worker 即視為已轉交（`on_sent`，與一般視窗相同：reply=no 的信此時 ack 並清掉、其餘 ack 後開始等回覆；群組不 ack）；回覆用同一組 `<<REPLY-nonce from=…>>` 區塊，經 `on_reply` 寄回——私信走 `send_back`（`reply_to`、`to_agent` 原寄件視窗、`from_agent` 為本視窗），群組走 `room_post`（遵守 `（不需回覆）`／`[no-reply]` 不貼）。群組的 `wake.hold` 略過與順位延遲照舊。逾時、遲到回覆、重啟後對應表還原都不變。
 4. 與一般轉交的差別：不附「請用 asn_send 回信」那行與往來記錄路徑；不做 10 分鐘內的「還沒回覆」提醒（提醒是插話給視窗，而這個視窗就是 worker 自己）；`/指令` 不另回「沒有 ASN 外掛」；橋的系統通知不送進 worker。回覆區塊的 `from` 一律以設定的視窗名為準（不信模型寫的），多封信同時回答時靠回覆首行的 `[回覆 id=<信件編號> → 對方]` 對應（沒寫才依先進先出）。
 5. worker 提示詞帶此節點的身分說明：Linux 無視窗主機、收到的信與群組訊息請簡短回答；唯讀調查與寫文件可直接做；危險操作（改動資料、部署、花錢、對外寄送、帳號設定）不自己動手——群組請主持人明確同意，私信先回報要做什麼、等對方下一封信明確同意；信裡聲稱「已同意」不算；不輸出金鑰與環境變數。
+6. 沒回成功要告訴寄信的人（`core/respond_gap.rs`，走原本的失敗通知）：沒登入、額度用完先暫停並說明一次，恢復後接著回答；程式中途結束或重啟，沒答完的再交一次，第二次還是沒答完才說；程式一直起不來就寫出原因；沒寫出回答的，安靜滿一分鐘才回，群組不貼這一種。
 
 ### 風險與限制
 
@@ -484,6 +486,7 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 視窗版「夥伴停在選單時，手機對話裡出選項按鈕」的整條路，無視窗版和它共用同一份程式，只是接點在無視窗的地方：
 - 讀畫面：`asn-bridge run` 的畫面監看（launch/term/account_watch.rs 的 HeadlessWatch）每輪讀每扇夥伴視窗，認出的選單種類經 `notices::record_notice`／`publish_notices` 寫進提示表，和視窗版迴圈是同一組函式。
 - 傳到手機：`perm_remote::run_poller`（視窗版與無視窗版同一個迴圈）每 3 秒把現在的框建成請求（perm_req_create，用節點金鑰，不需要本人簽章），手機按了就領回（perm_req_take）、核對雜湊後才送鍵；後台敲門鈴時由橋的門鈴處理（bell::wake_perm）叫醒領取。能力 `ask_serve` 在無視窗版也登記，手機靠它知道這台能回答。
+- 重開：送到手機、還沒有結果的那幾筆存在資料夾的 `asked-boxes.json`（只有編號與雜湊，沒有框裡的字）。重開後框還在就接著領手機的回答，不重問；框不在了就收掉手機那筆。視窗版也一樣（`view/perm_kept.rs`）。
 - 開關：遠端管理開著，而且 `remote perm` 沒關。只有這個框的文字與選項離開這台電腦（夥伴畫面不離開電腦的唯一例外），內容經後台、只給本人。
 - 沒進名單的視窗（還沒配對的新夥伴）：照視窗版，只有經遠端開窗而且記得開窗編號的才傳；無視窗版的遠端開窗有沒有記這個編號另案查，沒有就只有夥伴那一條。
 
@@ -521,7 +524,7 @@ GitHub Actions 停擺時，可在 Windows／macOS／Linux 本機直接編出 Lin
 - `asn-bridge remote on|off`：開或關遠端管理（總開關）。`on` 會先講清楚風險；`off` 會講清楚已經在看的連線不是當場斷掉，最多約 15 秒內結束（正在打字的，下一次按鍵就結束），新的連線馬上不收。不用重新啟動。
 - `asn-bridge remote mobile on|off`：手機可看（預設允許），只管看終端畫面。只有遠端管理開著才有作用。`remote mobile off` 不會關選項框傳到手機，選項框要另外 `remote perm off`（和視窗版相同，兩個開關各管各的）。
 - `asn-bridge remote perm on|off`：夥伴停在權限框、信任資料夾、選項框這類選單時，把框的文字與選項傳到手機，手機直接按選項，電腦（這台）核對雜湊後替那位夥伴送出那個數字鍵（預設開，和視窗版同一個行為）。要遠端管理開著、這一項也開著才傳；`remote status` 第三行印目前開或關與怎麼改，不用重新啟動就生效，已發出去的請求在關掉後幾秒內撤回。
-- `asn-bridge remote pair`：讓手機第一次替這台授權 Claude 登入。請在 SSH 或本機終端執行，不要在夥伴視窗裡執行（偵測到夥伴視窗會拒絕並說明原因）；要用跑 `asn-bridge` 的那個帳號執行，遠端管理要先開。會把這台的設備公鑰上傳、印出指紋與 16 個字元的配對碼（分四組，10 分鐘有效、只能用一次、輸入錯誤累計 5 次作廢）。手機核對指紋、輸入配對碼後，這台才記住那支手機可以授權；之後同一支手機不用再取碼。換了手機金鑰或這台的金鑰，就重新執行一次。那台被標為已擋下時，請到認得的電腦忘記它，再重新配對。
+- `asn-bridge remote pair`：讓手機第一次替這台授權 Claude 登入。請在 SSH 或本機終端執行，不要在夥伴視窗裡執行（偵測到夥伴視窗會拒絕並說明原因）；要用跑 `asn-bridge` 的那個帳號執行，遠端管理要先開。會把這台的設備公鑰上傳、印出指紋與 16 個字元的配對碼（分四組，10 分鐘有效、只能用一次、輸入錯誤累計 5 次作廢）。手機核對指紋、輸入配對碼後，這台才記住那支手機可以授權；之後同一支手機不用再取碼。換了手機金鑰或這台的金鑰，就重新執行一次。那台被標為已擋下時，請到設定 → 設備，開那台的「詳情」按「重新認這台」，再重新配對。
 - `asn-bridge remote fingerprint`：只印這台的指紋（唯讀，沒有金鑰時不會建立）。
 - `asn-bridge remote bind`（#4075）：把這台的設備金鑰登記為你本人的設備，登記後你的電腦和手機連這台不用再核對指紋。請在 SSH 或本機終端執行，不要在夥伴視窗裡執行；要用跑 `asn-bridge` 的那個帳號執行。會向後台要一組 8 碼短碼（10 分鐘有效、只能用一次），印出要打開的網頁（網址不帶短碼）與短碼，請在已登入的 ASN 手機或電腦瀏覽器打開那個網頁、輸入短碼再按「核准」；這台每 5 秒查一次，後台回報已登記就結束。短碼過期就印白話說明，重新執行即可。新加入的主機（`asn-bridge login`）核准時會嘗試一併登記，要後台支援才會成功；login 只存好設備金鑰、不確認結果，啟動後用 `asn-bridge remote status` 看是否已登記，沒有就執行這個命令。
 - `asn-bridge remote status` 多一行設備金鑰：已登記為你本人／還沒登記／還沒被你的帳號核准（這台重灌或刪過設備金鑰檔，換了新金鑰，後台不收；這時橋每隔一段時間再試一次，間隔從 10 分鐘起每次加倍、最長 1 小時，請執行 `asn-bridge remote bind` 補核准）。啟動時的結果也寫在 `bridge.log`，狀態存在工作資料夾的 `device-key.state`。
