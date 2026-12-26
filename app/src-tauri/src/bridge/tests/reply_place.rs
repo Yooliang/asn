@@ -127,3 +127,24 @@ async fn 視窗回了收發室提醒它的那則_不寄給還在等回覆的別�
     h.core.on_worker_line(res(&reply_block("T-甲", &format!("[回覆 id={id} → 對方]\n好的我補上"))), T0 + 2).await;
     assert!(told(&h).is_empty());
 }
+
+#[tokio::test]
+async fn 不用回的信交出去後重開_視窗才回_照樣寄給那封信自己的寄件人() {
+    let mut h = harness(&[("T-甲", "idle")]).await;
+    h.forward(mail(1, json!({"to_agent": "T-甲"})), T0).await;
+    h.forward(mail(5, json!({"to_agent": "T-甲", "from_agent": "W-會計", "expects_reply": false})), T0 + 1).await;
+    let mut b = new_core(&h.fr, h.work.path(), h.sessions.path(), h.sink.clone(), T0 + 2);
+    b.refresh_roster(T0 + 2).await;
+    b.on_worker_line(res(&reply_block("T-甲", &format!("[回覆 id={} → 對方]\n金額好像不對", uid(5)))), T0 + 3).await;
+    let s = h.fr.sent();
+    assert_eq!((s.len(), s[0]["reply_to"].as_str(), s[0]["to_agent"].as_str()), (1, Some(uid(5).as_str()), Some("W-會計")));
+}
+
+#[tokio::test]
+async fn 別的視窗引用了不是給它的那封_照舊回到它自己在等的那則() {
+    let mut h = harness(&[("T-甲", "idle"), ("T-乙", "idle")]).await;
+    h.forward(mail(1, json!({"to_agent": "T-乙"})), T0).await;
+    h.forward(mail(5, json!({"to_agent": "T-甲", "from_agent": "W-會計", "expects_reply": false})), T0 + 1).await;
+    h.core.on_worker_line(res(&reply_block("T-乙", &format!("[回覆 id={} → 對方]\n好了", uid(5)))), T0 + 2).await;
+    assert_eq!(told(&h), [(uid(1), "好了".to_string())]);
+}

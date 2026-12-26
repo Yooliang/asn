@@ -88,8 +88,9 @@ impl Core {
         channel_turns::prune(&self.cfg.work_dir);
         self.pending = keep.into_iter().filter(|p| !(p.state == State::Forwarding && self.typed_book.stage(&p.id).is_some())).collect();
         self.last_requester = st.last;
+        self.told_only = st.told.into_iter().map(|(id, to, from)| (MailId::from(id.as_str()), (to, from.map(|(from_node, from_agent)| Origin { id, from_node, from_agent })))).collect();
+        self.respond_note_left();
         self.restore_ack_retry(st.ack_retry);
-        // 存下來的額度重置時間再驗一次範圍：已過去或超過 8 天就當作沒有
         if st.quota_until > self.now && st.quota_until <= self.now + 8 * 86_400_000 {
             self.quota_until = st.quota_until;
             self.quota_ep = Some(QuotaEpisode { auth: st.quota_auth, ..Default::default() });
@@ -152,6 +153,10 @@ impl Core {
         }
         if !self.timers.is_empty() {
             snap["timers"] = self.timers.iter().map(|(t, p)| json!({ "task": t, "mail": pending::to_record(p) })).collect();
+        }
+        if !self.told_only.is_empty() {
+            let told: BTreeMap<&str, Value> = self.told_only.iter().map(|(id, (to, o))| (id.as_str(), json!({ "to": to, "from_node": o.as_ref().map(|o| &o.from_node), "from_agent": o.as_ref().map(|o| &o.from_agent) }))).collect();
+            snap["toldOnly"] = json!(told);
         }
         if !self.ack_retry.is_empty() {
             snap["ackRetry"] = json!(self.ack_retry);

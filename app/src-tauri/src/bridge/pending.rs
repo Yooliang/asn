@@ -53,21 +53,18 @@ pub struct Pending {
     pub no_reply: bool,
     pub replied: bool,
     pub notified_at: Option<u64>,
-    /// 已提醒過收件視窗（只提醒一次；存檔，重啟不重提醒）
     pub nudged: bool,
-    /// 寄件人說明（給收件視窗提醒用；不存檔，沒有時退回寄件視窗名）
     pub sender_desc: String,
-    /// 群組訊息（沒有就是一般來信）
     pub room: Option<RoomRef>,
-    /// 交給內建通道、這一輪結束才 ack 的信：重開後要重新拉（#828）
     pub channel: bool,
+    pub redo: Option<String>,
 }
 
 impl Pending {
     pub fn new(id: &str, from_node: &str, from_agent: &str, target: &str, now: u64, no_reply: bool) -> Pending {
         Pending {
             id: id.into(), from_node: from_node.into(), from_agent: from_agent.into(), target: target.into(),
-            target_id: None, state: State::Forwarding, t0: now, t: now, no_reply, replied: false, notified_at: None, nudged: false, sender_desc: String::new(), room: None, channel: false,
+            target_id: None, state: State::Forwarding, t0: now, t: now, no_reply, replied: false, notified_at: None, nudged: false, sender_desc: String::new(), room: None, channel: false, redo: None,
         }
     }
 }
@@ -81,15 +78,18 @@ pub struct LastReq {
 }
 
 pub fn to_record(p: &Pending) -> Value {
-    json!({
+    let mut r = json!({
         "id": p.id, "from_node": p.from_node, "from_agent": p.from_agent, "target": p.target, "target_id": p.target_id,
         "state": p.state.name(), "t0": p.t0, "t": p.t, "noReply": p.no_reply, "replied": p.replied,
         "notifiedAt": p.notified_at, "nudged": p.nudged, "channel": p.channel,
         "room": p.room.as_ref().map(|r| json!({ "id": r.id, "seq": r.seq, "window": if r.window.is_empty() { Value::Null } else { json!(r.window) }, "member": if r.member.is_empty() { Value::Null } else { json!(r.member) } })),
-    })
+    });
+    if let Some(text) = &p.redo {
+        r["redo"] = json!(text);
+    }
+    r
 }
 
-/// 快照：只含 waiting／notified／held（forwarding 重啟後由 inbox 重送；done 不用留）
 pub fn snapshot(pending: &[Pending], last: &HashMap<PartnerId, LastReq>) -> Value {
     let items: Vec<Value> = pending.iter().filter(|p| matches!(p.state, State::Waiting | State::Notified | State::Held)).map(to_record).collect();
     let mut lr = Map::new();
@@ -128,28 +128,26 @@ fn from_record(r: &Value) -> Option<Pending> {
         target_id: s("target_id").and_then(|i| i.parse().ok()),
         state, t0, t, no_reply: r.get("noReply").and_then(Value::as_bool).unwrap_or(false), replied: r.get("replied").and_then(Value::as_bool).unwrap_or(false),
         notified_at: if state == State::Notified { notified_at } else { None }, nudged: r.get("nudged").and_then(Value::as_bool).unwrap_or(false), channel: r.get("channel").and_then(Value::as_bool).unwrap_or(false), sender_desc: String::new(), room,
+        redo: s("redo").map(str::to_string),
     })
 }
 
+const REDO_KEEP_MS: u64 = 8 * 86_400_000;
+
 pub struct Loaded {
     pub pending: Vec<Pending>,
-    /// 上一位寄件人（鍵是收件夥伴的代號；舊版以名字為鍵的不讀）
     pub last: HashMap<PartnerId, LastReq>,
     pub dropped: usize,
     pub error: Option<String>,
-    /// 收發室 worker 額度重置時間（毫秒，0＝沒有；範圍由呼叫端驗）
     pub quota_until: u64,
-    /// 扣住的原因是收發室登入失效（不是額度用完）；重開後沿用，新寄件人才不會收到假的額度重置時間
     pub quota_auth: bool,
-    /// 因登入失效而扣住的個人信編號（重送時延遲抬頭寫登入失效）
     pub held_auth: Vec<String>,
-    /// ack 失敗、等著補的信
     pub ack_retry: Vec<String>,
+    pub told: Vec<(String, Option<PartnerId>, Option<(String, String)>)>,
 }
 
-/// 讀檔＋清過期
 pub fn load_state(file: &Path, now: u64, keep_ms: u64) -> Loaded {
-    let mut out = Loaded { pending: vec![], last: Default::default(), dropped: 0, error: None, quota_until: 0, quota_auth: false, held_auth: vec![], ack_retry: vec![] };
+    let mut out = Loaded { pending: vec![], last: Default::default(), dropped: 0, error: None, quota_until: 0, quota_auth: false, held_auth: vec![], ack_retry: vec![], told: vec![] };
     let raw = match std::fs::read_to_string(file) {
         Ok(r) => r,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return out,
@@ -172,10 +170,14 @@ pub fn load_state(file: &Path, now: u64, keep_ms: u64) -> Loaded {
     out.quota_until = data.get("quotaUntil").and_then(num).unwrap_or(0);
     out.quota_auth = data.get("quotaAuth").and_then(Value::as_bool).unwrap_or(false);
     out.ack_retry = data.get("ackRetry").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(String::from).take(500).collect()).unwrap_or_default();
+    out.told = data.get("toldOnly").and_then(Value::as_object).map(|o| o.iter().take(200).map(|(id, v)| {
+        let s = |k: &str| v.get(k).and_then(Value::as_str);
+        (id.clone(), s("to").and_then(|t| t.parse().ok()), s("from_node").map(|n| (n.to_string(), s("from_agent").unwrap_or("").to_string())))
+    }).collect()).unwrap_or_default();
     out.held_auth = data.get("heldAuth").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(String::from).take(500).collect()).unwrap_or_default();
     for r in data.get("pending").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]) {
         match from_record(r) {
-            Some(p) if now.saturating_sub(if p.state == State::Notified { p.notified_at.unwrap_or(0) } else { p.t0 }) <= keep_ms => out.pending.push(p),
+            Some(p) if now.saturating_sub(if p.state == State::Notified { p.notified_at.unwrap_or(0) } else { p.t0 }) <= if p.redo.is_some() { keep_ms.max(REDO_KEEP_MS) } else { keep_ms } => out.pending.push(p),
             _ => out.dropped += 1,
         }
     }

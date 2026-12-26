@@ -76,6 +76,8 @@ mod inbound_mail;
 mod worker_events;
 mod worker_down;
 mod reply_notices;
+mod respond_redo;
+mod respond_pause;
 mod later;
 pub(crate) mod room_msgs;
 mod tick_ops;
@@ -531,7 +533,11 @@ pub struct Core {
     pub(super) rotate: rotate::RotateState,
     misroute_notified: HashSet<MailId>,
     fwd_origin: HashMap<MailId, Origin>,
-    told_only: HashMap<MailId, Option<Origin>>,
+    told_only: HashMap<MailId, (Option<PartnerId>, Option<Origin>)>,
+    respond_left: HashSet<MailId>,
+    respond_pause: Option<respond_pause::Pause>,
+    respond_told: HashSet<SenderKey>,
+    redo_parts: HashMap<MailId, u32>,
     recent_forwards: Vec<held_notice::Forwarded>,
     past: std::collections::VecDeque<Pending>,
     timers: Vec<(String, Pending)>,

@@ -1,5 +1,5 @@
 use super::*;
-use crate::bridge::engines::acp_worker::{half_done, RECEIVED};
+use crate::bridge::engines::acp_worker::RECEIVED;
 
 const QUIET_MS: u64 = 60_000;
 
@@ -7,7 +7,6 @@ const QUIET_MS: u64 = 60_000;
 pub(super) struct RespondGap {
     from: Option<u64>,
     quiet_since: Option<u64>,
-    turn_why: Option<String>,
     no_start: Option<&'static str>,
 }
 
@@ -21,32 +20,17 @@ impl Core {
         self.respond_gap.no_start = Some(why);
     }
 
-    pub(super) fn respond_note(&mut self, what: &str) {
-        if let Some(name) = &self.cfg.respond {
-            self.respond_gap.turn_why = Some(format!("{name} {what}"));
-        }
-    }
-
-    pub(super) async fn respond_turn_done(&mut self) {
-        if let Some(why) = self.respond_gap.turn_why.take() {
-            self.respond_fail_all(&why, true).await;
-        }
-    }
-
     pub(super) async fn respond_exited(&mut self) {
-        let Some(name) = self.cfg.respond.clone() else { return };
-        self.respond_gap.turn_why = None;
-        let why = match self.respond_gap.no_start.take() {
-            Some(why) => format!("{name} 起不來：{why}。好了再寄一次。"),
-            None => half_done(&name, "它的程式中途結束了。"),
-        };
-        self.respond_fail_all(&why, true).await;
+        if let (Some(name), Some(why)) = (self.cfg.respond.clone(), self.respond_gap.no_start.take()) {
+            self.respond_fail_all(&format!("{name} 起不來：{why}。好了再寄一次。"), true).await;
+        }
+        self.respond_note_left();
     }
 
     pub(super) async fn respond_tick(&mut self) {
         let Some(name) = self.cfg.respond.clone() else { return };
         self.respond_gap.from.get_or_insert(self.now);
-        if self.respond_open {
+        if self.respond_open || self.respond_pause.is_some() || !self.respond_left.is_empty() {
             self.respond_gap.quiet_since = None;
             return;
         }
@@ -54,6 +38,10 @@ impl Core {
         if self.now.saturating_sub(since) >= QUIET_MS {
             self.respond_fail_all(&format!("{name} {RECEIVED}沒有寫出回答。需要它處理請再寄一次。"), false).await;
         }
+    }
+
+    pub(super) fn respond_answered(&self, p: &Pending) -> bool {
+        self.replied_directly(&p.id) || self.sent_to_sender(p)
     }
 
     async fn respond_fail_all(&mut self, why: &str, rooms: bool) {
@@ -65,7 +53,7 @@ impl Core {
             .cloned()
             .collect();
         for p in open {
-            if (p.room.is_some() && !rooms) || self.replied_directly(&p.id) || self.sent_to_sender(&p) {
+            if (p.room.is_some() && !rooms) || self.respond_answered(&p) {
                 continue;
             }
             self.on_fail(&p.id, why).await;

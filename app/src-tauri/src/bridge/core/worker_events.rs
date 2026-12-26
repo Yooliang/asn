@@ -12,6 +12,7 @@ impl Core {
                 self.end_fwd_turn("worker restarted");
                 self.rotate_note_started();
                 self.rotate_resend();
+                self.respond_redo().await;
             }
             WorkerLine::Exited(_) => {
                 self.respond_open = false;
@@ -26,6 +27,9 @@ impl Core {
                 self.worker_down.works();
                 self.respond_line();
                 let r = self.parser.feed_at(&line, now);
+                if self.cfg.respond.is_some() && r.working {
+                    self.respond_open = true;
+                }
                 for l in &r.logs {
                     self.log.line(l);
                 }
@@ -63,30 +67,28 @@ impl Core {
                             self.on_fail(&id, &reason).await
                         }
                         WorkerEvent::AuthFailed => {
-                            self.respond_note("需要登入：那台主機的 Claude 登入失效或還沒登入。請在那台主機登入 Claude，好了再寄一次。");
                             self.on_worker_auth_failed().await
                         }
                         WorkerEvent::DeliveryProblem { kind, recipient } => self.on_delivery_problem(kind, &recipient).await,
                         WorkerEvent::Misrouted { id, expected, actual } => self.on_misrouted(&id, &expected, &actual).await,
                         WorkerEvent::Quota { resets_at, kind } => {
                             if self.cfg.respond.is_some() {
-                                self.respond_note("的額度用完了（或被限流），請稍後再寄一次。");
-                                self.log.line(&format!("worker quota exhausted ({kind}): respond mode does not hold mail, carrying on"));
+                                self.respond_quota(resets_at, &kind).await;
                             } else {
                                 self.on_quota(resets_at, &kind).await
                             }
                         }
                         WorkerEvent::Reply { from, text } => {
-                            self.quota_release("worker replied"); // 自動回信模式：worker 真的回答了＝額度恢復，下次用完再通知
+                            self.quota_release("worker replied");
                             self.quota_ep = None;
-                            // 自動回信：worker 只扮一個視窗，名字以設定為準（不信模型寫的 from）
+                            self.respond_recovered();
                             let from = self.cfg.respond.clone().unwrap_or(from);
                             self.on_reply(&from, &text, None).await
                         }
                     }
                 }
-                if r.turn_done {
-                    self.respond_turn_done().await;
+                if r.turn_error {
+                    self.respond_error();
                 }
                 if r.restart {
                     self.sink.kill();
@@ -136,11 +138,11 @@ impl Core {
         }
         if no_reply {
             let back = Some(Origin::of(&self.pending[i])).filter(|_| !self.bounce_notices.contains(id));
-            self.remove(id);
-            if self.told_only.len() >= 400 {
+            if self.told_only.len() >= 200 {
                 self.told_only.clear();
             }
-            self.told_only.insert(id.into(), back);
+            self.told_only.insert(id.into(), (to.clone(), back));
+            self.remove(id);
             self.log.line(&format!("forwarded id={id} -> {target} (no-reply mail, no timer)"));
             self.ack_ids(&[id.to_string()]).await;
             return;

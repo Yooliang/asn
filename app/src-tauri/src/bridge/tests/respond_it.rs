@@ -271,32 +271,6 @@ fn failed(txt: &str) -> WorkerLine {
 }
 
 #[tokio::test]
-async fn 沒回成功_登入失效與額度用完_這一輪結束就告訴寄件人原因() {
-    for (txt, want) in [("Invalid API key · Please run /login", "T-linux 需要登入"), ("You've hit your limit · resets 3pm", "T-linux 的額度用完了")] {
-        let mut h = respond_harness().await;
-        asked(&mut h, 1, T0).await;
-        h.core.on_worker_line(failed(txt), T0 + 50).await;
-        let t = told(&h);
-        assert_eq!((t.len(), t[0].0.as_str()), (1, uid(1).as_str()), "{txt}");
-        assert!(t[0].1.contains(want), "{}", t[0].1);
-        assert!(h.core.pending.is_empty());
-    }
-}
-
-#[tokio::test]
-async fn 沒回成功_程式中途結束_沒答的才通知_答過的不通知() {
-    let mut h = respond_harness().await;
-    asked(&mut h, 1, T0).await;
-    asked(&mut h, 2, T0 + 5).await;
-    h.core.on_worker_line(res(&reply_block(ME, &format!("[回覆 id={} → 對方]\n好了", uid(1)))), T0 + 10).await;
-    h.core.on_worker_line(WorkerLine::Exited(Some(1)), T0 + 20).await;
-    let t = told(&h);
-    assert_eq!(t.iter().map(|x| x.0.clone()).collect::<Vec<_>>(), [uid(1), uid(2)]);
-    assert_eq!(t[0].1, "好了");
-    assert!(t[1].1.starts_with("[收發室] T-linux 收到了，但沒有做完：它的程式中途結束了。"), "{}", t[1].1);
-}
-
-#[tokio::test]
 async fn 沒回成功_root_帳號起不來_寫出原因() {
     let mut h = respond_harness().await;
     asked(&mut h, 1, T0).await;
@@ -326,32 +300,22 @@ async fn 沒回成功_這一輪沒寫出回答_安靜一分鐘才通知_還在�
 }
 
 #[tokio::test]
-async fn 沒回成功_群組點名_程式中途結束貼一則說明() {
+async fn 沒回成功_程式中途結束_先再交一次_用指令直接回過的不再交() {
     let mut h = respond_harness().await;
-    set_room(&h, "T~T-linux", vec![rmsg(2, json!({"forMe": {ME: true}}))]);
-    h.core.pull("test", T0).await;
-    h.core.on_worker_line(WorkerLine::Exited(None), T0 + 20).await;
-    let p = posts(&h);
-    assert_eq!(p.len(), 1);
-    assert!(p[0]["body"].as_str().unwrap().contains("群組訊息 #2 T-linux 收到了，但沒有做完"), "{}", p[0]["body"]);
-}
-
-#[tokio::test]
-async fn 沒回成功_用指令直接回過的_不再通知() {
-    let mut h = respond_harness().await;
-    for n in [1, 2, 3] {
+    for n in [1, 2, 3, 4] {
         asked(&mut h, n, T0 + u64::from(n)).await;
     }
+    h.core.on_worker_line(res(&reply_block(ME, &format!("[回覆 id={} → 對方]\n好了", uid(1)))), T0 + 10).await;
     let replied = h.core.cfg.work_dir.join("replied");
     std::fs::create_dir_all(&replied).unwrap();
-    std::fs::write(replied.join(uid(1)), "").unwrap();
-    h.core.on_worker_line(WorkerLine::Exited(None), T0 + 20).await;
-    assert_eq!(told(&h).iter().map(|x| x.0.clone()).collect::<Vec<_>>(), [uid(2), uid(3)]);
-    asked(&mut h, 4, T0 + 100).await;
-    let p = h.core.pending.iter().find(|p| p.id == uid(4)).unwrap().clone();
-    let d = h.core.cfg.work_dir.join("sent");
-    std::fs::create_dir_all(&d).unwrap();
-    std::fs::write(d.join(crate::bridge::core::sent_mark_name(&p.target, &p.from_node, "")), (T0 + 110).to_string()).unwrap();
-    h.core.on_worker_line(WorkerLine::Exited(None), T0 + 120).await;
-    assert_eq!(told(&h).len(), 2);
+    std::fs::write(replied.join(uid(2)), "").unwrap();
+    let before = h.said().len();
+    h.core.on_worker_line(WorkerLine::Exited(Some(1)), T0 + 20).await;
+    h.core.tick(T0 + 30).await;
+    h.core.tick(T0 + 100_000).await;
+    assert_eq!(told(&h).len(), 1, "還沒重新開好，不急著說沒回答");
+    h.core.on_worker_line(WorkerLine::Started(2), T0 + 100_010).await;
+    let again = h.said()[before..].to_vec();
+    assert!(again.len() == 2 && again[0].contains(&uid(3)) && again[1].contains(&uid(4)), "{again:?}");
+    assert_eq!(told(&h).len(), 1);
 }

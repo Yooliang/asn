@@ -319,6 +319,7 @@ impl Parser {
         if ty == "system" && ev.get("subtype").and_then(|v| v.as_str()) == Some("init") {
             self.tried.turn_started(self.inflight.iter().map(|(id, _)| id.clone()));
         }
+        out.working = matches!(ty, "assistant" | "user") || (ty == "system" && ev.get("subtype").and_then(|v| v.as_str()) == Some("init"));
         if ty == "system" && ev.get("subtype").and_then(|v| v.as_str()) == Some("informational") {
             let content = ev.get("content").and_then(|v| v.as_str()).unwrap_or("");
             match cross_session_notice(content) {
@@ -428,6 +429,8 @@ impl Parser {
             out.events.push(WorkerEvent::Quota { resets_at: None, kind: String::new() });
         } else if ev.get("is_error").and_then(|v| v.as_bool()) == Some(true) && is_auth_text(&txt) {
             out.events.push(WorkerEvent::AuthFailed);
+        } else {
+            out.turn_error = ev.get("is_error").and_then(|v| v.as_bool()) == Some(true);
         }
         let dur = ev.get("duration_ms").and_then(|v| v.as_f64()).unwrap_or(0.0);
         let one_line: String = txt.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(160).collect();
