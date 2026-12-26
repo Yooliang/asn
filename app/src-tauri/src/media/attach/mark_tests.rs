@@ -44,7 +44,7 @@ async fn 另存_按取消或寫檔失敗_都不留標記_也不多出檔() {
     assert_eq!(save_pdf(None).await, Ok(None), "按取消");
     let missing_dir = dir.path().join("沒有這個資料夾").join("a.pdf");
     let e = save_pdf(Some(missing_dir.clone())).await.unwrap_err();
-    assert!(e.starts_with("存檔失敗："), "{e}");
+    assert_eq!(e, "存檔失敗：請換一個位置再試一次");
     assert!(!missing_dir.exists() && !missing_dir.parent().unwrap().exists());
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0, "什麼都沒多出來");
 }
@@ -67,4 +67,34 @@ async fn 另存_覆蓋存同一個路徑_標記補回來() {
     assert!(crate::download_mark::has_mark(&chosen), "覆蓋存檔之後又標記回來");
     assert_eq!(std::fs::read(&chosen).unwrap(), PDF);
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn 存不進去時講得出下一步() {
+    use std::io::ErrorKind::*;
+    assert_eq!(save_failed(StorageFull), "存檔失敗：空間不夠，清出空間或換一個位置再存");
+    for kind in [PermissionDenied, ReadOnlyFilesystem] {
+        assert_eq!(save_failed(kind), "存檔失敗：這個位置不能存，換一個位置再試");
+    }
+    assert_eq!(save_failed(Other), "存檔失敗：請換一個位置再試一次");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn 蓋掉舊檔_整份寫好才換上_中途失敗舊的還在() {
+    use std::io::Read;
+    let dir = tempfile::tempdir().unwrap();
+    let chosen = dir.path().join("報告.pdf");
+    std::fs::write(&chosen, b"old").unwrap();
+    let mut before = std::fs::File::open(&chosen).unwrap();
+    save_pdf(Some(chosen.clone())).await.unwrap();
+    let mut kept = Vec::new();
+    before.read_to_end(&mut kept).unwrap();
+    assert_eq!(kept, b"old", "不在舊檔上面直接寫");
+    assert_eq!(std::fs::read(&chosen).unwrap(), PDF);
+
+    let taken = dir.path().join("資料夾.pdf");
+    std::fs::create_dir(&taken).unwrap();
+    assert!(save_pdf(Some(taken)).await.unwrap_err().starts_with("存檔失敗："));
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2, "沒存成不留半個檔");
 }

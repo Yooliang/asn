@@ -423,10 +423,16 @@ pub fn final_path(chosen: &Path, mime: &str) -> Result<PathBuf, String> {
     Ok(dir.join(name))
 }
 
-/// 另存新檔：先問使用者存哪（pick 收「預設檔名、篩選副檔名」，回選好的路徑；按取消回 None），
-/// 選好才換網址、下載、檢查、寫檔；取消＝完全不連線、不寫檔，回 Ok(None)。
-/// 只會寫 pick 回的那一個路徑（final_path 只修正檔名與副檔名）。寫好之後把最終路徑的檔案標記為網路下載（`download_mark`，只有 Windows 真的寫）。
-/// cache＝附件快取（#1493），有副本就不再下載
+const SAVED: crate::settings::atomic::Opts = crate::settings::atomic::Opts { fsync: false, private: false, create_dirs: false };
+
+fn save_failed(kind: std::io::ErrorKind) -> &'static str {
+    match kind {
+        std::io::ErrorKind::StorageFull => "存檔失敗：空間不夠，清出空間或換一個位置再存",
+        std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ReadOnlyFilesystem => "存檔失敗：這個位置不能存，換一個位置再試",
+        _ => "存檔失敗：請換一個位置再試一次",
+    }
+}
+
 pub async fn save_as(
     cache: Option<&crate::attach_cache::AttachCache>,
     relay: &Relay,
@@ -442,8 +448,10 @@ pub async fn save_as(
     let Some(chosen) = pick(&name, filter_ext(&name)) else { return Ok(None) };
     let d = crate::attach_cache::fetch(cache, relay, http, id, None).await?;
     let path = final_path(&chosen, &d.mime)?;
-    std::fs::write(&path, &d.bytes).map_err(|e| format!("存檔失敗：{e}"))?;
-    // 寫好之後把最終路徑的檔案標記為網路下載（與瀏覽器下載相同）；失敗只寫 log，不能讓存檔失敗
+    crate::settings::atomic::write(&path, &d.bytes, SAVED).map_err(|e| {
+        elog!("save as: write failed: {e}");
+        save_failed(e.kind()).to_string()
+    })?;
     crate::download_mark::mark_after_save(&path, &|m| elog!("{m}"));
     Ok(Some(path))
 }
