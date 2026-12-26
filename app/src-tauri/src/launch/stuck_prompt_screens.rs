@@ -167,7 +167,7 @@ mod tests {
     #[test]
     fn 自己打開的選擇清單_閒置與執行中_不通知() {
         for (text, name) in [
-            fx!("claude-firstrun-theme"),
+            fx!("../claude-2.1.358/theme-command"),
             fx!("claude-model-picker"),
             fx!("claude-resume-picker"),
             fx!("claude-idle-auto-mode"),
@@ -190,6 +190,14 @@ mod tests {
             fx!("claude-limit-menu.real"),
             fx!("claude-limit-weekly.real"),
             fx!("claude-bypass-warning.synthetic"),
+            fx!("../claude-2.1.358/bypass-warning"),
+            fx!("claude-firstrun-theme"),
+            fx!("../claude-2.1.358/first-run-theme"),
+            fx!("../claude-2.1.358/first-run-notes"),
+            fx!("../claude-2.1.358/mcp-one"),
+            fx!("../claude-2.1.358/mcp-many"),
+            fx!("../claude-2.1.358/api-key"),
+            fx!("../claude-2.1.358/settings-error"),
             fx!("claude-limit-menu-auto-armed.synthetic"),
             fx!("claude-limit-menu-paid-first.synthetic"),
         ] {

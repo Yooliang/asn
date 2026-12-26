@@ -75,6 +75,7 @@ test('#7181 名單右鍵：雲端代理與 Codex 不列「切換模型」；別�
   assert.equal(menu.buddyModelOp.value, true)
   assert.ok(menu.buddySlots.value, '內建通道的切換模型照舊')
   menu.closeBuddyMenu()
+  assert.equal(menu.buddySlots.value, null, '選單收起來就沒有這一列')
   const html = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8')
   const rows = html.slice(html.indexOf('<template v-for="it in buddyMenuView.rows"'))
   assert.match(rows, /<li v-if="it\.key === 'model' && !buddyModelOp"[^>]*>\s*<button [^>]*:ref="setBuddyModelBtn"/, '「切換模型」那一列跟著選單清單裡的 model 顯示')

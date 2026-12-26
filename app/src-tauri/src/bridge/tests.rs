@@ -43,26 +43,18 @@ struct FState {
     launches: Vec<Value>,
     launch_results: Vec<Value>, launch_cancels: Vec<Value>, launch_cancel_results: Vec<Value>,
     launch_pending_calls: usize,
-    /// 夥伴 ID（#109）：收到的 partner_sync 請求；partner_resp 為 None＝後台沒這個動作（404）；partner_fail＝回 500
     partner_posts: Vec<Value>,
     partner_resp: Option<Value>,
-    partner_fail: bool, claims: claim_it::ClaimFake, // 夥伴編號的發放（partner_claim，#2903）
-    /// partner_sync 回 400（這一批內容被後台擋下；#2505：不能當成「後台不支援」）
+    partner_fail: bool, claims: claim_it::ClaimFake,
     partner_bad: bool,
-    /// 節點信箱一次最多回幾封（0＝不限；真後台是 50，由舊到新）
     inbox_page: usize,
-    /// 新後台：認得 inbox 的 exclude 參數，不回寄給這些視窗名的信（舊後台＝false，參數被忽略）
     honor_exclude: bool,
-    /// 每次 inbox 請求的完整請求行
     inbox_queries: Vec<String>,
-    /// send 的 reply_to 在這份名單內就回 400（模擬後台明確拒絕；Aegis 引擎測「寄回成功才 ack」用）。不用 500：500 起算暫時性錯誤，會進寄件匣（#1135）
     send_fail_reply_to: Vec<String>,
-    /// 核對轉交對象：本人通知（misroute_notice）收到的請求；misroute_status 不為 0 就回這個狀態碼（模擬後台沒這個動作或壞了）
     misroute_notices: Vec<Value>,
-    wait_notices: Vec<Value>,         // 夥伴卡在框上的通知（waiting_notice）收到的請求
-    wait_notice_status: u16,          // 不為 0 就回這個狀態碼
-    wait_notice_reject_partner: bool, // 帶了夥伴代號的回 400（後台不認得那個代號）
-    /// 終端服務中斷的通知（mux_down_notice）收到的請求；mux_notice_status 不為 0 就回這個狀態碼；mux_notice_notify 空字串＝sent
+    wait_notices: Vec<Value>,
+    wait_notice_status: u16,
+    wait_notice_reject_partner: bool,
     mux_notices: Vec<Value>,
     mux_notice_status: u16,
     mux_notice_notify: String,
@@ -248,6 +240,7 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
                 }
             }
         }
+        "send" | "room_post" if s.send_fail_reply_to.iter().any(|x| body["reply_to"] == x.as_str() || body["body"].as_str().is_some_and(|b| b.contains(x))) => (400, json!({"error": "bad_request"})),
         "room_post" => {
             s.room_posts.push(body.clone());
             if s.room_post_status == 0 || s.room_post_status == 200 { (200, json!({"seq": 99})) } else { (s.room_post_status, json!({"error": "rate"})) }
@@ -293,7 +286,6 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
             s.acked.extend(ids);
             (200, json!({"acked": n}))
         }
-        "send" if body["reply_to"].as_str().is_some_and(|r| s.send_fail_reply_to.iter().any(|x| x == r)) => (400, json!({"error": "bad_request"})),
         "send" => {
             if let Some(c) = body["client_id"].as_str() {
                 s.seen_cids.push(c.to_string());
@@ -1454,7 +1446,7 @@ async fn 收件視窗提醒_五分鐘閒置沒回_只提醒一次() {
     h.core.tick(T0 + 301_000).await;
     let said = h.said();
     assert_eq!(said.len(), base + 1);
-    assert!(said[base].contains(&format!("\n（收發室提醒）你還沒回覆 W-政策（成員身分） 的信 {}，若已處理完請用 asn_send 寄回結果 id=", uid(1))), "{}", said[base]);
+    assert!(said[base].contains(&format!("\n（收發室提醒）你還沒回覆 W-政策（成員身分） 的信 {0}，若已處理完請用 asn_send（to=W/W-政策、reply_to={0}）或 {1} 寄回結果 id=", uid(1), crate::bridge::mail::reply_cmd("W/W-政策", &uid(1)))), "{}", said[base]);
     h.core.tick(T0 + 350_000).await;
     h.core.tick(T0 + 450_000).await;
     assert_eq!(h.said().len(), base + 1, "只提醒一次");
@@ -2814,7 +2806,7 @@ mod ack_it; mod view_flags_2863;
 mod drain_it;
 mod outbox_it;
 mod sys_alert_it;
-mod reply_fail_it;
+mod reply_fail_it; mod odd_names_it;
 mod aegis_it;
 mod engines_it;
 mod pi_it;
@@ -2822,7 +2814,7 @@ mod quota_it; mod quota_jitter_1938_it;
 mod exact_it;
 mod e2e_real;
 mod gate_it;
-mod rotate_it; mod forward_full_it; mod forward_short_it; mod forward_norm_it; mod forward_fail_it; mod forward_exact_default_it; mod forward_reselftest_it; mod forward_notapplied_it;
+mod rotate_it; mod forward_full_it; mod forward_short_it; mod forward_norm_it; mod forward_fail_it; mod unsent_it; mod forward_exact_default_it; mod forward_reselftest_it; mod forward_notapplied_it;
 mod mux_it; mod claude_dirs_it; mod presence_it;
 mod wait_it;
 mod stuck_prompt_it; mod auto_continue_it; mod owner_submit_it; mod no_plugin_hint_it; mod no_plugin_notice_it;
@@ -2830,11 +2822,11 @@ mod respond_it;
 mod rooms_launch; mod room_backlog; mod headless_handoff_it;
 mod self_pull_it; mod owner_alias_5671_it;
 mod elevated_it;
-mod awaiting_it; mod wake_mode_4814;
+mod awaiting_it; mod owner_offline_7919_it; mod wake_mode_4814;
 mod rename_it; mod bell_pull_4927_it; mod link_ring_6221_it; mod roster_changed_3029_it; mod poll_offset_4927_it; mod slow_poll_6208_it;
 mod name_gate_it;
 mod directory_snapshot_it;
-mod close_known_it; mod archive_retry_5983_it; mod acp_admin_lazy_3952_it; mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it; mod launch_partner_id_it; mod launch_cancel_3891_it; mod rekey_followup_it; mod launch_guard_it; mod hold_forwards_it; mod launcher_reply_it; mod owner_replied_mark_it;
+mod close_known_it; mod archive_retry_5983_it; mod acp_admin_lazy_3952_it; mod identity_it; mod claim_it; mod reply_same_name_it; mod pending_unbound_it; mod corrlog_header_it; mod room_notice_absent_it; mod keyless_fill_it; mod launch_partner_id_it; mod launch_cancel_3891_it; mod rekey_followup_it; mod launch_guard_it; mod hold_forwards_it; mod launcher_reply_it; mod owner_replied_mark_it; mod pi_first_line_7849_it; mod nudge_address_it;
 
 
 

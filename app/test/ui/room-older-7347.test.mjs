@@ -51,7 +51,7 @@ async function open(b) {
     loadOlder: async (id, opts) => { if (opts?.trim) return { more: true, added: 0 }; const r = await hub.loadOlder(G); props.log = hub.view(G); return r } })))
   const s = scroller(m)
   await s.toBottom()
-  return { m, hub, s }
+  return { m, hub, s, get props() { return props } }
 }
 
 test('#7347 群組超過 50 則：往上捲一批一批載到第 1 則，才寫沒有更早的', async () => {
@@ -156,4 +156,58 @@ test('#7347 名單頁把群組的往上載入接到群組讀取', () => {
   const src = fs.readFileSync(new URL('../../ui/pages/list/core-roster.mjs', import.meta.url), 'utf8')
   assert.match(src, /hub\.loadOlder\(roomIdOf\(id\)\)/)
   assert.match(src, /roomBack\(id, opts\.toSeq\) : roomOlder\(id\)/)
+})
+
+test('#7783 開著的群組一次多了六百則：直接停在最新的，剛送的看得到；往上捲補得到舊的，序號沒有缺', async () => {
+  const b = backend({ last: 60 })
+  const p = await open(b)
+  try {
+    for (let i = 0; i < 4; i++) await p.s.toTop()
+    assert.match(p.s.texts(), new RegExp(END))
+    await p.s.toBottom()
+    b.last = 660
+    await p.hub.refresh(); await p.hub.read(G)
+    p.props.log = p.hub.view(G); await p.s.settle()
+    const seqs = () => p.hub.st.logs[G].map(e => e.seq)
+    assert.deepEqual([seqs()[0], seqs().at(-1), seqs().length], [461, 660, 200])
+    assert.match(p.s.texts(), /第 660 則/)
+    for (let i = 0; i < 12 && seqs()[0] > 1; i++) { await p.s.toBottom(); await p.s.toTop() }
+    assert.deepEqual(seqs(), Array.from({ length: 660 }, (_, i) => i + 1))
+  } finally { p.m.unmount() }
+})
+
+test('#7783 落後 200 則以內照舊接著讀，原本畫面上的留著；讀不到時畫面上的不清掉', async () => {
+  const b = backend({ last: 60 })
+  const hub = hubOf(b)
+  await hub.open(G)
+  b.last = 260
+  await hub.refresh(); await hub.read(G)
+  assert.deepEqual([hub.st.logs[G][0].seq, hub.st.logs[G].at(-1).seq, hub.st.logs[G].length], [11, 260, 250])
+  b.last = 900; await hub.refresh(); b.down = true
+  assert.equal(await hub.read(G), false)
+  assert.equal(hub.st.logs[G].at(-1).seq, 260)
+})
+
+test('#7783 一對一捲到最早一則再回到最下面（上面的收起來了），再往上捲照樣載得到', async () => {
+  const all = Array.from({ length: 120 }, (_, i) => ({ k: 'them', id: `m${i}`, text: `信 ${i}`, t: 1000 + i }))
+  let shown = 50, props = null
+  const m = mountComponent(ChatPane, V => (props = V.reactive({ friend: { id: 'W/甲', node: 'W', agent: '甲', nick: '甲', status: 'online' }, log: all.slice(-shown), active: true, noBar: true,
+    loadOlder: async (id, opts) => {
+      const had = shown
+      shown = opts?.trim ? 50 : Math.min(all.length, shown + 50)
+      props.log = all.slice(-shown)
+      return opts?.trim ? { more: true, added: 0 } : { more: shown < all.length, added: shown - had }
+    } })))
+  try {
+    const s = scroller(m)
+    await s.toBottom()
+    for (let i = 0; i < 3; i++) await s.toTop()
+    assert.equal(s.rows(), 120)
+    assert.match(s.texts(), new RegExp(END))
+    await s.toBottom()
+    assert.equal(s.rows(), 50)
+    assert.doesNotMatch(s.texts(), new RegExp(END))
+    for (let i = 0; i < 3; i++) await s.toTop()
+    assert.equal(s.rows(), 120)
+  } finally { m.unmount() }
 })

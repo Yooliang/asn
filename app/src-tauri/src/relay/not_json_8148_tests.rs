@@ -1,0 +1,160 @@
+use super::*;
+use crate::bridge::core::BridgeLog;
+use crate::cli::testsupport::{Fake, Req, Resp};
+use crate::inbox_mode::{read_jsonl, run_loop, InboxCfg, InboxStore, INBOX_FILE};
+use std::sync::Arc;
+
+const PAGE: &str = "<!doctype html>\n<html><title>Attention Required</title></html>";
+const MAIL: &str = "aaaaaaaa-0000-0000-0000-000000000001";
+static FAST: [u64; 3] = [5, 5, 5];
+
+fn page(text: &str) -> Resp {
+    Resp { status: 200, ctype: "text/html", body: text.as_bytes().to_vec() }
+}
+
+fn relay(b: &Fake) -> Relay {
+    Relay::new(b.url(), "k".into(), "T".into(), "T".into()).with_connect_retry(&FAST).with_gateway_retry(&FAST)
+}
+
+fn page_first(times: usize, then: impl Fn(&Req) -> Value + Send + Sync + 'static) -> Fake {
+    let n = AtomicU64::new(0);
+    Fake::start(move |req, _| if n.fetch_add(1, Ordering::SeqCst) < times as u64 { page(PAGE) } else { Resp::ok(then(req)) })
+}
+
+#[tokio::test]
+async fn 記錄只留網頁的開頭_讀不懂的其他內容不寫進記錄() {
+    for (body, kept) in [(PAGE, true), ("{\"messages\":[{\"body\":\"Attention", false)] {
+        let b = Fake::start(move |_, _| page(body));
+        let r = relay(&b);
+        let lines = Arc::new(Mutex::new(Vec::<String>::new()));
+        let l2 = lines.clone();
+        r.set_log_sink(Arc::new(move |s: &str| l2.lock().unwrap().push(s.to_string())));
+        assert!(r.api("inbox", None).await.is_err() && r.api_status("bridge_notice", json!({})).await.is_err());
+        let lines = lines.lock().unwrap();
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert!(lines.iter().all(|l| l.contains("HTTP 200") && l.contains("Attention") == kept), "{lines:?}");
+    }
+}
+
+async fn until(what: &str, ok: impl Fn() -> bool) {
+    for _ in 0..500 {
+        if ok() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("等不到：{what}");
+}
+
+#[tokio::test]
+async fn 回的不是_json_就算代碼是_200_也不當成功_歸成可以再試_不自己重打() {
+    for text in [PAGE, "", "OK", "{\"id\":\"m"] {
+        let s = text.to_string();
+        let b = Fake::start(move |_, _| page(&s));
+        let r = relay(&b);
+        for action in ["ack", "inbox", "room_post"] {
+            let e = r.api(action, Some(json!({}))).await.unwrap_err();
+            assert_eq!(e, format!("{action} 連線失敗：收到的不是 ASN 的回應"));
+            assert!(is_transient_api_err(&e), "{e}");
+        }
+        let e = r.api_status("bridge_notice", json!({})).await.unwrap_err();
+        assert!(is_transient_api_err(&e), "{e}");
+        assert!(r.call_with_key("k", "node_rotate_key", Some(json!({}))).await.is_err());
+        assert_eq!(b.actions(), ["ack", "inbox", "room_post", "bridge_notice", "node_rotate_key"], "各只打一次");
+    }
+}
+
+#[tokio::test]
+async fn 後台回的_json_照收_拒絕的代碼照舊帶出來() {
+    for v in [json!({}), json!({"ok": true}), json!([1]), Value::Null] {
+        let sent = v.clone();
+        let b = Fake::start(move |_, _| Resp::ok(sent.clone()));
+        let r = relay(&b);
+        assert_eq!(r.api("ack", Some(json!({}))).await, Ok(v.clone()));
+        assert_eq!(r.api_status("bridge_notice", json!({})).await, Ok((200, v)));
+    }
+    let b = Fake::start(|_, _| Resp { status: 403, ctype: "text/html", body: PAGE.into() });
+    let r = relay(&b);
+    assert_eq!(r.api("send", Some(json!({"body": "x"}))).await, Err("send HTTP 403".into()));
+    assert_eq!(r.api_status("bridge_notice", json!({})).await, Ok((403, Value::Null)));
+}
+
+#[tokio::test]
+async fn 寄信碰到擋下來的網頁_用同一個編號再試_一直被擋才說失敗() {
+    let ids = |b: &Fake| b.of("send").iter().map(|r| r.json()["client_id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    let b = page_first(2, |_| json!({"id": "m1"}));
+    assert_eq!(relay(&b).api("send", Some(json!({"to_node": "x", "body": "y"}))).await, Ok(json!({"id": "m1"})));
+    let got = ids(&b);
+    assert_eq!(got.len(), 3);
+    assert!(got.iter().all(|i| *i == got[0]), "{got:?}");
+
+    let b = page_first(usize::MAX, |_| json!({}));
+    let e = relay(&b).api("send", Some(json!({"to_node": "x", "body": "y"}))).await.unwrap_err();
+    assert!(is_transient_api_err(&e), "寄件匣要收得下來再寄：{e}");
+    let got = ids(&b);
+    assert_eq!(got.len(), 4, "第一次加三次重試就停");
+    assert!(got.iter().all(|i| *i == got[0]), "{got:?}");
+}
+
+#[tokio::test]
+async fn 心跳碰到擋下來的網頁_不算回報成功_照原本間隔再試_恢復就接回() {
+    let b = page_first(3, |_| json!({"ok": true}));
+    let r = Arc::new(relay(&b));
+    let r2 = r.clone();
+    let began = std::time::Instant::now();
+    let h = tokio::spawn(async move { presence_loop(&r2, "0.0.0", Duration::from_millis(1), Duration::from_millis(100), || async {}).await });
+    until("三次回報", || b.count() >= 3).await;
+    assert!(began.elapsed() >= Duration::from_millis(200), "每次隔 100 毫秒，不連打：{:?}", began.elapsed());
+    assert!(!r.presence_reported());
+    until("恢復後的回報", || r.presence_reported()).await;
+    assert_eq!(b.count(), 4);
+    assert!(!h.is_finished());
+    h.abort();
+}
+
+#[tokio::test]
+async fn 無畫面主機收信碰到擋下來的網頁_退避再試_恢復後收到信且只存一封() {
+    let d = tempfile::tempdir().unwrap();
+    let blocked = Arc::new(AtomicBool::new(true));
+    let (b2, acked) = (blocked.clone(), AtomicBool::new(false));
+    let b = Fake::start(move |req, _| {
+        if b2.load(Ordering::SeqCst) {
+            return page(PAGE);
+        }
+        match req.action().as_str() {
+            "inbox" if acked.load(Ordering::SeqCst) => Resp::ok(json!({"messages": []})),
+            "inbox" => Resp::ok(json!({"messages": [{"id": MAIL, "from_node": "W", "from_agent": "甲", "to_node": "T", "to_agent": "T", "body": "x"}]})),
+            "ack" => {
+                acked.store(true, Ordering::SeqCst);
+                Resp::ok(json!({"acked": 1}))
+            }
+            "room_list" => Resp::ok(json!({"rooms": []})),
+            _ => Resp::ok(json!({"ok": true})),
+        }
+    });
+    let cfg = InboxCfg {
+        name: "T".into(),
+        engine: "inbox".into(),
+        dir: d.path().to_path_buf(),
+        sessions_dir: d.path().join("s").into(),
+        status_dir: d.path().join("t"),
+        poll_ms: 60_000,
+        roster_ms: 60_000,
+        backoff_ms: vec![300],
+        roster_403_retry_ms: 60_000,
+        legacy_env: Vec::new,
+        scan: |_| vec![],
+    };
+    let r = Arc::new(Relay::new(b.url(), "k".into(), "T".into(), "T".into()));
+    let (wake, stop) = (Arc::new(tokio::sync::Notify::new()), Arc::new(tokio::sync::Notify::new()));
+    let h = tokio::spawn(run_loop(r, InboxStore::open(d.path()).unwrap(), cfg, Arc::new(BridgeLog::new(None)), wake, stop.clone()));
+    let began = std::time::Instant::now();
+    until("三次收信", || b.of("inbox").len() >= 3).await;
+    assert!(began.elapsed() >= Duration::from_millis(500), "兩次之間至少隔 300 毫秒：{:?}", began.elapsed());
+    blocked.store(false, Ordering::SeqCst);
+    until("信確認收下", || !b.of("ack").is_empty()).await;
+    let mails = read_jsonl(&d.path().join(INBOX_FILE));
+    assert_eq!(mails.iter().map(|m| m["id"].as_str().unwrap()).collect::<Vec<_>>(), [MAIL]);
+    stop.notify_one();
+    h.await.unwrap();
+}

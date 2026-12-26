@@ -20,6 +20,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::sync::Notify;
 
+pub(crate) mod host_state;
+
 pub const INBOX_FILE: &str = "inbox.jsonl";
 pub const DONE_FILE: &str = "done.jsonl";
 
@@ -28,15 +30,12 @@ pub fn inbox_dir(relay_home: &Path) -> PathBuf {
     relay_home.join("inbox")
 }
 
-// ---- 檔案 ---------------------------------------------------------------------------------------
 
-/// 讀 JSONL：壞行（寫到一半被砍斷的最後一行等）直接略過
 pub fn read_jsonl(path: &Path) -> Vec<Value> {
-    let Ok(text) = std::fs::read_to_string(path) else { return vec![] };
-    text.lines().filter_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).collect()
+    let Ok(raw) = std::fs::read(path) else { return vec![] };
+    String::from_utf8_lossy(&raw).lines().filter_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).collect()
 }
 
-/// 附加一行並 fsync（成功回傳才代表資料已落到磁碟）。檔案不是以換行結尾（上次寫到一半）時先補一個換行，免得黏在壞行後面
 pub fn append_line_durable(path: &Path, line: &str) -> std::io::Result<()> {
     let mut opts = std::fs::OpenOptions::new();
     opts.create(true).append(true);
@@ -295,6 +294,7 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
         i.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         i
     };
+    let mut host = host_state::HostState::begin(&cfg.dir);
     let (mut roster_t, mut tick) = (every(cfg.roster_ms), every(250));
     roster_t.tick().await;
     tick.tick().await;
@@ -305,6 +305,7 @@ pub async fn run_loop<A: MailApi>(api: Arc<A>, mut store: InboxStore, cfg: Inbox
     macro_rules! pull {
         ($why:expr) => {{
             let mail = pull_once(&*api, &mut store, &iso, &lg).await;
+            host.note(&cfg.dir, now_ms(), &mail);
             let room = rooms::pull(&*api, &mut store, &mut cursors, now_ms(), &iso, &lg).await;
             match mail.and(room) {
                 Ok(_) => {
@@ -393,3 +394,6 @@ mod rooms_tests;
 
 #[cfg(test)]
 mod partner_tests;
+
+#[cfg(test)]
+mod host_state_tests;

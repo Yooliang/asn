@@ -108,6 +108,7 @@ pub struct Relay {
     started_ms: u64,
     spool: Mutex<Vec<Value>>,
     presence_kind: std::sync::OnceLock<&'static str>,
+    trouble: Mutex<Option<String>>,
     #[cfg(desktop)]
     presence_link: presence_state::Link,
 }
@@ -139,6 +140,8 @@ mod signed_calls_1812_tests;
 #[cfg(test)]
 mod offline_3201_tests;
 #[cfg(test)]
+mod not_json_8148_tests;
+#[cfg(test)]
 mod group_rename_tests;
 #[cfg(test)]
 mod group_cards_5904_tests;
@@ -150,6 +153,8 @@ mod group_member_remove_4407_tests;
 mod group_invite_note_6062_tests;
 #[cfg(test)]
 mod launch_body_6862_tests;
+#[cfg(test)]
+mod partner_op_body_6863_tests;
 #[cfg(test)]
 mod group_invite_cards_5901_tests;
 #[cfg(test)]
@@ -172,6 +177,7 @@ mod builders;
 mod client;
 mod inbox_calls;
 mod presence_loop;
+mod trouble;
 #[cfg(desktop)]
 mod presence_state;
 pub(crate) mod presence_token;
