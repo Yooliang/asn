@@ -648,7 +648,7 @@ mod tests;
 
 mod cmdline;
 #[allow(unused_imports)]
-use self::cmdline::{first_command};
+pub(crate) use self::cmdline::first_command;
 #[cfg(test)]
 pub(crate) use self::cmdline::rewrite_args;
 #[allow(unused_imports)]

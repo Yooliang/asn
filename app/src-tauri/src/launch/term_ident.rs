@@ -265,16 +265,16 @@ impl<R: Runner, F: Fs> TermService<R, F> {
         self.inner.lock().unwrap().sessions.iter().find(|s| s.id == row).and_then(session_key)
     }
 
-    /// 收發橋認完人之後：記下每一位在哪一列；認不出的略過。
-    /// - 已進到對話、認到現行的列：代號寫到列上（一位只記在一列，別列上的清掉），有變才存檔。監看認人讀的是這一份
-    /// - 還在等本人按確認的視窗、認到暫時接不回的列：不寫到列上（監看不多算列），只記在看畫面用的那份
-    ///   （`viewable`，只放記憶體，每次整份換掉）
+    pub(super) fn is_codex_row(&self, row: &str) -> bool {
+        self.inner.lock().unwrap().sessions.iter().any(|s| s.id == row && s.engine == crate::bridge::engines::codex::ENGINE_ID)
+    }
+
     pub(crate) fn note_partners(&self, os: &dyn Os, seen: &[TermSeen]) -> Result<(), String> {
         let mut on_rows: Vec<(String, &PartnerId)> = Vec::new();
         let mut viewable: Vec<(TermId, PartnerId)> = Vec::new();
         for s in seen {
             match self.spot_of(os, s) {
-                Some(Spot::Current(row)) if !s.waiting => on_rows.push((row, &s.partner)),
+                Some(Spot::Current(row)) if !s.waiting && !self.is_codex_row(&row) => on_rows.push((row, &s.partner)),
                 Some(Spot::Current(row)) => viewable.extend(self.key_of_row(&row).map(|key| (key, s.partner.clone()))),
                 Some(Spot::Parked(key)) => viewable.push((key, s.partner.clone())),
                 None => {}

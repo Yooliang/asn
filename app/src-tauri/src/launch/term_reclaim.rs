@@ -434,6 +434,7 @@ impl<R: Runner, F: Fs> TermService<R, F> {
                 cwd: term.cwd.clone(),
                 send_granted: term.send_granted,
                 kind: term.kind.clone(),
+                engine: term.engine.clone(),
                 session_id: term.session_id.clone(),
                 exit_nonce: term.exit_nonce.clone(),
                 partner_id: term.partner_id.clone(),

@@ -47,8 +47,9 @@ fn claude_記成_claude_並帶對話編號_其他程式記成_window() {
     assert_eq!((s.kind, s.session_id.as_deref(), s.hidden), (KIND_CLAUDE, Some("sid-9"), true));
     assert_eq!(s.argv, sv(&[r"C:\bin\claude.exe", "-n", "小乙", "--resume", "sid-9"]), "指令與參數原樣，一個字都不改");
     let c = spec_for("小丙", "cmd.exe", &sv(&["/c", "codex", "resume", "t1"]), false, BTreeMap::new());
-    assert_eq!((c.kind, c.session_id), (KIND_WINDOW, None));
-    // 外殼包著的 claude 也記成 claude（#622）；包著 cd x; claude 的不算
+    assert_eq!((c.kind, c.engine, c.session_id.as_deref()), (KIND_WINDOW, "codex", Some("t1")));
+    let g = spec_for("小己", "grok", &sv(&["resume", "t1"]), false, BTreeMap::new());
+    assert_eq!((g.kind, g.engine, g.session_id), (KIND_WINDOW, "", None));
     let p = spec_for("小丁", "powershell", &sv(&["-NoExit", "-Command", "claude -n 小丁"]), false, BTreeMap::new());
     assert_eq!(p.kind, KIND_CLAUDE);
     assert_eq!(p.argv, sv(&["powershell", "-NoExit", "-Command", "claude -n 小丁"]), "指令與參數原樣");

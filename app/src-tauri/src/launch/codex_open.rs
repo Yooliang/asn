@@ -1,11 +1,4 @@
-//! 開 Codex 夥伴的唯一出口（#2485）：開窗前先用 app-server 建好一段新對話，再用對話代號接續。
-//! 為什麼：Codex 沒有「開新對話並取名」的旗標，`codex resume <名字>` 對沒有內容的對話（含剛取名、還沒送過話的）
-//! 一律回「No saved session found」就結束。所以新名字要先用 app-server 建好有名字的對話並放一則種子訊息，
-//! 之後才能 `codex … resume <代號>` 接上（一律用代號，名字可能重複）。
-//! 開新夥伴填的名字一律算新夥伴（擁有者 2026-11-30 裁定）：不因為同名去接上一段對話，要延續舊對話只有本人從名單喚醒或指定接班。
-//! 名字索引（session_index.jsonl）只用來找「同名的候選代號」，在不在一律問 app-server（thread/read）；
-//! 同名的舊對話現在只擋一件事：它正被某個視窗開著時不再開第二個同名視窗（兩個視窗寫同一段對話會互相覆蓋）。
-//! app-server 由這裡自己開、自己關（見 [`server`]）；任何一步失敗都關乾淨，原文進 ui.log，畫面只講白話。
+mod opened;
 mod server;
 mod trust;
 #[cfg(test)]
@@ -13,6 +6,7 @@ mod trust_tests;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use opened::codex_window;
 use super::profiles::shell_quote;
 use server::{AppServer, Launch, Server, ThreadState};
 use crate::key_tables::ThreadIdSet;
