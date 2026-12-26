@@ -8,8 +8,7 @@ export function useAddPick(sheetNav) {
   return {
     st,
     open(vendor) {
-      if (choosing || st.vendor || !sheet.open()) return
-      st.vendor = vendor
+      sheet.openSoon(() => { st.vendor = vendor }, () => !choosing && !st.vendor)
     },
     close() { st.vendor = '' },
     choose(run) {

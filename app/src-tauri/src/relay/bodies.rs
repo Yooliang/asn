@@ -1,8 +1,6 @@
-//! 各種請求的本文怎麼組：寄信、歷史、確認、改名、在線回報、收件匣動作。
 use super::*;
+use super::builders::is_uuid_str;
 
-/// 前端交來的寄信內容 → 要送給後端的 body。from_agent 一律換成本程式的視窗名（前端不能自填），
-/// 只放行 to_node／to_agent／body／reply_to／from_agent／expects_reply（外加選填 as_person、voice）；expects_reply 一定要明說（布林）。
 pub fn build_send_body(payload: &Value, window: &str) -> Result<Value, String> {
     let o = payload.as_object().ok_or("寄信內容格式不對")?;
     let to_node = o.get("to_node").and_then(Value::as_str).unwrap_or("");
@@ -30,6 +28,9 @@ pub fn build_send_body(payload: &Value, window: &str) -> Result<Value, String> {
         m.insert("to_agent".into(), json!(a));
     }
     m.insert("body".into(), json!(body));
+    if let Some(c) = o.get("client_id").and_then(Value::as_str).filter(|s| is_uuid_str(s)) {
+        m.insert("client_id".into(), json!(c));
+    }
     if let Some(r) = o.get("reply_to").and_then(Value::as_str).filter(|s| !s.is_empty()) {
         m.insert("reply_to".into(), json!(r));
     }

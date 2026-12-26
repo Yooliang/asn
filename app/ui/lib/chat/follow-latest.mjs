@@ -5,7 +5,7 @@ import { isIncoming } from './read-sync.mjs'
 const { computed, ref, nextTick } = Vue
 
 const rowKey = m => (m?.id ? `i${m.id}` : Number.isFinite(m?.seq) ? `s${m.seq}` : `${m?.k}|${m?.t}|${m?.text ?? ''}`)
-const isOwn = m => m?.k === 'me' || (m?.k === 'sys' && m.nudge === true && m.mine === true)
+const isOwn = m => m?.k === 'me' || m?.k === 'unsent' || (m?.k === 'sys' && m.nudge === true && m.mine === true)
 
 export function rowKeys(log) {
   const seen = new Map()
@@ -39,8 +39,18 @@ export function latestCorrectionStep(state, sample) {
   return { done: false, reason: 'correct', top: sample.targetTop, state: next }
 }
 
+const sizeOf = el => `${el.clientWidth}x${el.clientHeight}`
+const offsetIn = (el, row) => row.getBoundingClientRect().top - el.getBoundingClientRect().top
+
+function topRow(el) {
+  const rows = el.querySelectorAll('.msg[data-i]'), top = el.getBoundingClientRect().top
+  let lo = 0, hi = rows.length
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (rows[mid].getBoundingClientRect().bottom > top) hi = mid; else lo = mid + 1 }
+  return rows[lo] ?? null
+}
+
 export function useFollowLatest(msgsEl) {
-  let pinned = true, lastTop = 0, correctionGen = 0
+  let pinned = true, atEnd = true, lastTop = 0, correctionGen = 0, size = '', place = null
   const missed = ref(false)
   const askSeen = ref(false)
   const showLatest = computed(() => missed.value && !askSeen.value)
@@ -94,24 +104,43 @@ export function useFollowLatest(msgsEl) {
     noteAsk()
     const el = msgsEl.value
     if (!el || !el.clientHeight) return
-    if (el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_SLACK) { pinned = true; missed.value = false }
+    if (size && sizeOf(el) !== size) return noteSize()
+    atEnd = el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_SLACK
+    if (atEnd) { pinned = true; missed.value = false }
     else if (el.scrollTop < lastTop) { pinned = false; correctionGen++ }
     lastTop = el.scrollTop
+    const row = topRow(el)
+    place = row && { row, offset: offsetIn(el, row) }
+  }
+
+  const noteSize = () => {
+    const el = msgsEl.value
+    if (!el || !el.clientHeight) return
+    const changed = size && sizeOf(el) !== size
+    size = sizeOf(el)
+    if (!changed) return
+    if (place?.row.isConnected) {
+      el.scrollTop += offsetIn(el, place.row) - place.offset
+      lastTop = el.scrollTop
+    }
+    if (!pinned || !atEnd) return
+    el.scrollTop = el.scrollHeight
+    lastTop = el.scrollTop
+    if (!askAt()) void goLatest()
   }
 
   const holdRow = (next, prev) => {
     correctionGen++
     const el = msgsEl.value
     if (!el || !el.clientHeight) return
-    const boxTop = () => el.getBoundingClientRect().top
-    const row = [...el.querySelectorAll('.msg[data-i]')].find(r => r.getBoundingClientRect().bottom > boxTop())
+    const row = topRow(el)
     const m = row && prev[Number(row.dataset.i)]
     if (!m) return
-    const key = rowKey(m), offset = row.getBoundingClientRect().top - boxTop()
+    const key = rowKey(m), offset = offsetIn(el, row)
     nextTick(() => {
       const at = next.findIndex(x => rowKey(x) === key)
       const same = at < 0 ? null : el.querySelector(`.msg[data-i="${at}"]`)
-      if (same) el.scrollTop += same.getBoundingClientRect().top - boxTop() - offset
+      if (same) el.scrollTop += offsetIn(el, same) - offset
       lastTop = el.scrollTop
     })
   }
@@ -119,7 +148,8 @@ export function useFollowLatest(msgsEl) {
   const onLog = (next, prev, busy) => {
     noteScroll()
     const fresh = appended(next ?? [], prev ?? [])
-    if (!busy && fresh.some(isOwn)) return goLatest()
+    const replaced = prev?.length > 0 && next?.length > 0 && fresh.length === next.length
+    if (!busy && (replaced || fresh.some(isOwn))) return goLatest()
     if (!pinned && fresh.some(isIncoming)) missed.value = true
     if (busy) return
     const ask = askAt()
@@ -128,5 +158,7 @@ export function useFollowLatest(msgsEl) {
     else goLatest()
   }
 
-  return { showLatest, goLatest, followTail, noteAsk, noteScroll, onLog }
+  const atLatest = () => pinned
+
+  return { showLatest, goLatest, followTail, atLatest, noteAsk, noteScroll, noteSize, onLog }
 }

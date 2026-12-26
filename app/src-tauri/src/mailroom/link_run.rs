@@ -1,5 +1,5 @@
 use crate::bell::{bell_kind, Ring};
-use crate::link_core::{LinkConfig, LinkCore, LINK_CLOSE_REPLACED};
+use crate::link_core::{version_note, LinkConfig, LinkCore, LINK_CLOSE_REPLACED};
 use crate::link_uplink::{Answer, Desk, Door};
 use crate::poll_pace::{Health, PollPace};
 use crate::relay::presence_token::{fail_kind_of_err, parse_token, renew_delay, retry_delay, FailKind};
@@ -119,12 +119,12 @@ impl Front {
     }
 }
 
-async fn refill(mut front: Front, ring: Arc<dyn Fn(Ring) + Send + Sync>) {
+async fn refill(mut front: Front, ring: RingTo) {
     front.here().await;
     loop {
         front.gone().await;
         front.here().await;
-        ring(Ring::Joined);
+        ring(Ring::Joined, &Value::Null);
     }
 }
 
@@ -147,11 +147,14 @@ pub(crate) async fn hear(mut rings: broadcast::Receiver<Ring>, url: String, topi
     tokio::join!(crate::bell::run(url, topic, move |ring| lock(&by_bell)(ring)), by_link);
 }
 
+pub(crate) type RingTo = Arc<dyn Fn(Ring, &Value) + Send + Sync>;
+pub(crate) type LogTo = Arc<dyn Fn(&str) + Send + Sync>;
+
 #[derive(Clone)]
-pub(crate) struct Sinks {
-    pub(crate) ring: Arc<dyn Fn(Ring) + Send + Sync>,
-    pub(crate) health: Arc<dyn Fn(Health) + Send + Sync>,
-    pub(crate) log: Arc<dyn Fn(&str) + Send + Sync>,
+struct Sinks {
+    ring: RingTo,
+    health: Arc<dyn Fn(Health) + Send + Sync>,
+    log: LogTo,
 }
 
 #[derive(Clone, Copy)]
@@ -196,15 +199,16 @@ struct Fall {
     kind: FailKind,
     why: String,
     code: Option<u16>,
+    note: Option<&'static str>,
 }
 
 impl Fall {
     fn soon(why: impl Into<String>) -> Fall {
-        Fall { kind: FailKind::Transient, why: why.into(), code: None }
+        Fall { kind: FailKind::Transient, why: why.into(), code: None, note: None }
     }
 
     fn of(why: String) -> Fall {
-        Fall { kind: fail_kind_of_err(&why), why, code: None }
+        Fall { kind: fail_kind_of_err(&why), why, code: None, note: None }
     }
 
     fn closed(code: Option<u16>) -> Fall {
@@ -213,14 +217,14 @@ impl Fall {
             _ => FailKind::Transient,
         };
         let why = code.map_or_else(|| "連線斷了".to_string(), |c| format!("常駐層關閉連線（{c}）"));
-        Fall { kind, why, code }
+        Fall { kind, why, code, note: None }
     }
 
     fn told(actions: &[Value]) -> Fall {
         if actions.iter().any(|a| is(a, "fallback") && a["reason"] == "replaced") {
             return Fall { code: Some(LINK_CLOSE_REPLACED as u16), ..Fall::soon("常駐層通知，同一台有另一條連線接手") };
         }
-        Fall::soon("心跳沒有回應，或常駐層請這台先退回門鈴")
+        Fall { note: mismatch_note(actions), ..Fall::soon("心跳沒有回應，或常駐層請這台先退回門鈴") }
     }
 
     fn replaced(&self) -> bool {
@@ -236,8 +240,9 @@ struct Link<F> {
     core: LinkCore,
     born: Instant,
     failures: u32,
-    told: Option<FailKind>,
+    told: Option<&'static str>,
     pressed: Option<Instant>,
+    mismatched: bool,
     desk: Desk,
 }
 
@@ -250,6 +255,10 @@ pub(crate) async fn fetched<Fut: Future>(f: &mut Option<Pin<Box<Fut>>>) -> Fut::
 
 fn is(action: &Value, t: &str) -> bool {
     action["t"] == t
+}
+
+fn mismatch_note(actions: &[Value]) -> Option<&'static str> {
+    actions.iter().find_map(|a| a["why"].as_str()).map(version_note)
 }
 
 impl<F, Fut> Link<F>
@@ -292,13 +301,16 @@ where
             if is(action, "send") {
                 ws.send(Message::text(self.desk.text(&action["frame"]))).await.map_err(|e| Fall::soon(e.to_string()))?;
             } else if is(action, "deliver") || is(action, "bell") {
-                (self.sinks.ring)(Ring::Bell(bell_kind(&json!({ "kind": frame["kind"] }))));
+                (self.sinks.ring)(Ring::Bell(bell_kind(&json!({ "kind": frame["kind"] }))), frame);
             } else if is(action, "resync") {
-                (self.sinks.ring)(Ring::Joined);
+                (self.sinks.ring)(Ring::Joined, &Value::Null);
                 self.feed(json!({"t": "resynced", "cursor": frame["seq"]}));
             } else if is(action, "close") {
                 ws.close(None).await.ok();
                 return Err(Fall::told(&actions));
+            } else if is(action, "agreed") && std::mem::take(&mut self.mismatched) {
+                self.told = None;
+                (self.sinks.log)("版本對上了，恢復即時連線");
             }
         }
         Ok(())
@@ -320,7 +332,7 @@ where
         if let Err(fall) = self.act(opened, &Value::Null, &mut ws).await {
             return Some(fall);
         }
-        (self.sinks.ring)(Ring::Joined);
+        (self.sinks.ring)(Ring::Joined, &Value::Null);
         let mut renew_at = tokio::time::Instant::now() + renew_delay(self.pace.life, (self.pace.jitter)());
         let mut renew_fails = 0u32;
         let mut fetching: Option<Pin<Box<Fut>>> = None;
@@ -408,11 +420,15 @@ where
             self.failures = self.failures.saturating_add(1);
         }
         let floor = self.pace.pause(fall.kind, steady, self.failures);
-        self.feed(json!({"t": "closed", "code": fall.code}));
+        let closed = self.feed(json!({"t": "closed", "code": fall.code}));
+        let note = fall.note.or(mismatch_note(&closed));
+        self.mismatched |= note.is_some();
         let mut wait = self.until_due().unwrap_or_default().max(floor);
-        if self.told != Some(fall.kind) {
-            self.told = Some(fall.kind);
-            (self.sinks.log)(&format!("{}，{} 秒後再試，先照舊用門鈴：{}", told_text(fall.kind), wait.as_secs_f64().round(), fall.why));
+        let text = note.unwrap_or(told_text(fall.kind));
+        if self.told != Some(text) {
+            self.told = Some(text);
+            let detail = if note.is_some() { String::new() } else { format!("，先照舊用門鈴：{}", fall.why) };
+            (self.sinks.log)(&format!("{text}，{} 秒後再試{detail}", wait.as_secs_f64().round()));
         }
         let offer = fall.replaced() && !self.pressed.take().is_some_and(|at| at.elapsed() < self.pace.steady);
         let relay = front.relay.clone();
@@ -482,12 +498,13 @@ fn told_text(kind: FailKind) -> &'static str {
     }
 }
 
-async fn run<F, Fut>(url: String, fetch: F, pace: Pace, sinks: Sinks, desk: Desk, front: Front)
+async fn run<F, Fut>(url: String, fetch: F, pace: Pace, sinks: Sinks, desk: Desk, front: Front, kind: &'static str)
 where
     F: Fn() -> Fut,
     Fut: Future<Output = Result<Value, String>>,
 {
-    Link { url, fetch, pace, sinks, core: LinkCore::new(pace.core), born: Instant::now(), failures: 0, told: None, pressed: None, desk }.run(front).await
+    let core = LinkCore::new(pace.core).with_hello(kind, env!("CARGO_PKG_VERSION"));
+    Link { url, fetch, pace, sinks, core, born: Instant::now(), failures: 0, told: None, pressed: None, mismatched: false, desk }.run(front).await
 }
 
 pub(crate) fn link_url(base: &str) -> Option<String> {
@@ -502,6 +519,12 @@ pub(crate) fn start(relay: Arc<Relay>, data_dir: &Path, tell: impl Fn(bool) + Se
 }
 
 pub(crate) fn start_with(relay: Arc<Relay>, data_dir: &Path, pace: Pace) -> Option<crate::rt::JoinHandle<()>> {
+    let kind = relay.link_kind();
+    let (ring_to, log_to) = (relay.clone(), relay.clone());
+    start_to(relay, data_dir, pace, Arc::new(move |r, _| ring_to.link.ring(r)), Arc::new(move |l| log_to.log_line(l)), kind)
+}
+
+pub(crate) fn start_to(relay: Arc<Relay>, data_dir: &Path, pace: Pace, ring: RingTo, log: LogTo, kind: &'static str) -> Option<crate::rt::JoinHandle<()>> {
     let flags = crate::settings::peek_in::<crate::settings::NamesDoc>(data_dir).value;
     if !flags.link_enabled {
         return None;
@@ -510,14 +533,13 @@ pub(crate) fn start_with(relay: Arc<Relay>, data_dir: &Path, pace: Pace) -> Opti
     relay.link.on.store(true, Ordering::Relaxed);
     let front = Front::of(relay.clone());
     let desk = Desk::new(flags.link_uplink.then(|| relay.link.door.clone()));
-    let (ring_to, log_to) = (relay.clone(), relay.clone());
-    let (health_to, dir) = (relay.clone(), data_dir.to_path_buf());
+    let (health_to, dir, tell) = (relay.clone(), data_dir.to_path_buf(), log.clone());
     let health = move |h| {
         if let Some(line) = health_to.link.polls.set(h, || crate::settings::peek_in::<crate::settings::NamesDoc>(&dir).value.link_slow_poll) {
-            health_to.log_line(line);
+            tell(line);
         }
     };
-    let sinks = Sinks { ring: Arc::new(move |r| ring_to.link.ring(r)), health: Arc::new(health), log: Arc::new(move |l| log_to.log_line(l)) };
+    let sinks = Sinks { ring, health: Arc::new(health), log };
     let fetch = move || {
         let r = relay.clone();
         async move {
@@ -529,6 +551,6 @@ pub(crate) fn start_with(relay: Arc<Relay>, data_dir: &Path, pace: Pace) -> Opti
         }
     };
     Some(crate::rt::spawn(async move {
-        tokio::join!(refill(front.clone(), sinks.ring.clone()), run(url, fetch, pace, sinks, desk, front));
+        tokio::join!(refill(front.clone(), sinks.ring.clone()), run(url, fetch, pace, sinks, desk, front, kind));
     }))
 }

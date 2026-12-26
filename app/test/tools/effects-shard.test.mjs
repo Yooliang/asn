@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
-import { packRunsOn } from '../helpers/pack-runs-on.mjs'
+import { packRunsOnLong } from '../helpers/pack-runs-on.mjs'
 import os from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -54,9 +54,9 @@ export const effectsWorkflowProblems = raw => {
   return p
 }
 
-const RUNS_ON = packRunsOn('ubuntu-24.04')
+const RUNS_ON = packRunsOnLong('ubuntu-24.04')
 
-test('分片：三片涵蓋全部情境，無漏無重，同一類的電腦與手機在同一片', () => {
+test('分片：四片涵蓋全部情境，無漏無重，同一類的電腦與手機在同一片', () => {
   assert.equal(effectScenarios.length, 23)
   const cats = new Set(effectScenarios.map(catOf))
   const flat = EFFECT_SHARD_CATS.flat()
@@ -74,22 +74,22 @@ test('分片：三片涵蓋全部情境，無漏無重，同一類的電腦與�
     const owners = new Set(EFFECT_SHARD_CATS.map((l, i) => (l.includes(cat) ? i : -1)).filter(i => i >= 0))
     assert.equal(owners.size, 1, `${cat} 的電腦與手機要同一片`)
   }
-  assert.ok(EFFECT_SHARD_CATS[0].includes('accounts') && EFFECT_SHARD_CATS[1].includes('me') && EFFECT_SHARD_CATS[2].includes('devices'), 'accounts、me、devices 各占一片')
+  assert.ok(EFFECT_SHARD_CATS[0].includes('accounts') && EFFECT_SHARD_CATS[2].includes('devices') && EFFECT_SHARD_CATS[3].includes('me'), 'accounts、devices、me 各占一片')
 })
 
 test('分片參數：格式、範圍、搭配重錄或 --only 都報錯', () => {
-  assert.deepEqual(parseShard('2/3'), { index: 2, total: 3 })
-  for (const bad of ['0/3', '4/3', '1/2', 'x', '', '1/3/3']) assert.equal(parseShard(bad), null, bad)
+  assert.deepEqual(parseShard('2/4'), { index: 2, total: 4 })
+  for (const bad of ['0/4', '5/4', '1/3', 'x', '', '1/4/4']) assert.equal(parseShard(bad), null, bad)
   assert.equal(shardArgProblem({ shard: '', update: true, only: [] }), '')
-  assert.equal(shardArgProblem({ shard: '1/3', update: false, only: [] }), '')
-  assert.match(shardArgProblem({ shard: '1/3', update: true, only: [] }), /重錄 golden 不能搭配 --shard/)
-  assert.match(shardArgProblem({ shard: '1/3', update: false, only: ['me'] }), /不能搭配 --only/)
-  assert.match(shardArgProblem({ shard: '9/3', update: false, only: [] }), /--shard 要寫成/)
+  assert.equal(shardArgProblem({ shard: '1/4', update: false, only: [] }), '')
+  assert.match(shardArgProblem({ shard: '1/4', update: true, only: [] }), /重錄 golden 不能搭配 --shard/)
+  assert.match(shardArgProblem({ shard: '1/4', update: false, only: ['me'] }), /不能搭配 --only/)
+  assert.match(shardArgProblem({ shard: '9/4', update: false, only: [] }), /--shard 要寫成/)
 })
 
 test('--shard 搭 ASN_GOLDEN_UPDATE=1 真的會結束碼 2 並說明，不碰 golden', () => {
   const before = fs.readFileSync(path.join(appRoot, 'test/golden/settings-effects.json'))
-  const r = spawnSync(process.execPath, ['test/smoke/shots/settings-effects.mjs', '--shard', '1/3'], { cwd: appRoot, env: { ...process.env, ASN_GOLDEN_UPDATE: '1' }, encoding: 'utf8', timeout: 60000 })
+  const r = spawnSync(process.execPath, ['test/smoke/shots/settings-effects.mjs', '--shard', '1/4'], { cwd: appRoot, env: { ...process.env, ASN_GOLDEN_UPDATE: '1' }, encoding: 'utf8', timeout: 60000 })
   assert.equal(r.status, 2)
   assert.match(r.stderr, /重錄 golden 不能搭配 --shard/)
   assert.ok(before.equals(fs.readFileSync(path.join(appRoot, 'test/golden/settings-effects.json'))))
@@ -113,7 +113,7 @@ const shardsOf = entries => EFFECT_SHARD_CATS.map((_, i) => {
 const fullGolden = () => ({ ...golden, entries: finalizeEffects(rawEntries(), { deskCats, phoneCats }) })
 const merge = (shards, extra = {}) => compareMergedShards({ golden: fullGolden(), shards, expectedScenarios: effectScenarios.map(s => s.name), ...extra })
 
-test('合併：三片的原始紀錄合併後，比對結果與全量一致（預設值跟著寫要看全部分類才扣得準）', () => {
+test('合併：四片的原始紀錄合併後，比對結果與全量一致（預設值跟著寫要看全部分類才扣得準）', () => {
   const raw = rawEntries()
   assert.ok(raw.filter(e => e.prefs.includes(NOISE) || e.prefs.some(p => p.path === NOISE.path)).length >= 3, '前提：至少 3 筆帶底噪（分屬三片）')
   const full = finalizeEffects(raw, { deskCats, phoneCats })
@@ -129,14 +129,14 @@ const EXPECTED = effectScenarios.map(s => s.name)
 
 test('先驗分片：齊全才算齊；缺一片、某片有失敗情境、情境數不符各自判未齊，且不做 golden 比對', () => {
   assert.equal(validateShards(shardsOf(rawEntries()), EXPECTED).complete, true)
-  const missing = merge(shardsOf(rawEntries()).slice(0, 2))
+  const missing = merge(shardsOf(rawEntries()).slice(0, 3))
   assert.equal(missing.incomplete, true)
   assert.equal(missing.ok, false)
   assert.equal(missing.cmp, null)
-  assert.deepEqual(missing.missingShards, ['3/3'])
+  assert.deepEqual(missing.missingShards, ['4/4'])
   assert.ok(missing.missingScenarios.length > 0)
   const failedShards = shardsOf(rawEntries())
-  failedShards[1].failed = ['m-set-me-aero：沒有掛上']
+  failedShards[3].failed = ['m-set-me-aero：沒有掛上']
   const failed = merge(failedShards)
   assert.equal(failed.incomplete, true)
   assert.equal(failed.cmp, null)
@@ -210,7 +210,7 @@ test('壞檔：原始檔讀不到、JSON 壞、內容不是物件都算分片未
 
 test('合併腳本：某片 JSON 壞掉不丟例外，印分片未齊與檔案、結束碼 1、不寫出結果', () => {
   const good = shardsOf(rawEntries()).map(s => JSON.stringify(s))
-  const r = runMerge([good[0], '{壞掉', good[2]])
+  const r = runMerge([good[0], '{壞掉', ...good.slice(2)])
   assert.equal(r.status, 1)
   assert.match(r.stderr, new RegExp(INCOMPLETE_MARK))
   assert.match(r.stderr, /settings-effects-1-2/)
@@ -256,12 +256,12 @@ test('workflow：設定項目效果紀錄獨立成分片 job＋合併 job，原 
 
 test('workflow 守門自我測試：改壞任一條都要紅（改的是記憶體裡的文字）', () => {
   const broken = (from, to) => { assert.ok(WF.includes(from), `找不到要改的段落：${from}`); return effectsWorkflowProblems(WF.replace(from, to)).length }
-  assert.ok(broken('shard: [1, 2, 3]', 'shard: [1, 2]') > 0, 'matrix 少一份')
-  assert.ok(broken('    if: ' + SIF + '\n    runs-on: ' + RUNS_ON + '\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3]', "    if: needs.changes.outputs.effects == 'true'\n    runs-on: ' + RUNS_ON + '\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3]") > 0, '分片 job 拿掉 pull_request 事件條件')
+  assert.ok(broken('shard: [1, 2, 3, 4]', 'shard: [1, 2, 3]') > 0, 'matrix 少一份')
+  assert.ok(broken('    if: ' + SIF + '\n    runs-on: ' + RUNS_ON + '\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4]', "    if: needs.changes.outputs.effects == 'true'\n    runs-on: ' + RUNS_ON + '\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4]") > 0, '分片 job 拿掉 pull_request 事件條件')
   assert.ok(broken(MIF, "${{ !cancelled() && needs.changes.outputs.effects == 'true' }}") > 0, '合併 job 拿掉 pull_request 事件條件')
-  assert.ok(broken('--shard ${{ matrix.shard }}/3', '--shard ${{ matrix.shard }}/2') > 0, '--shard 總數不一致')
+  assert.ok(broken('--shard ${{ matrix.shard }}/4', '--shard ${{ matrix.shard }}/3') > 0, '--shard 總數不一致')
   assert.ok(broken('        id: fx\n        continue-on-error: true\n', '        id: fx\n') > 0, '錄製步驟沒有步驟層級 continue-on-error')
-  assert.ok(broken('    if: ' + SIF + '\n    runs-on: ' + RUNS_ON + '\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3]', '    if: ' + SIF + '\n    continue-on-error: true\n    runs-on: ' + RUNS_ON + '\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3]') > 0, '分片 job 加回 job 層級 continue-on-error')
+  assert.ok(broken('    if: ' + SIF + '\n    runs-on: ' + RUNS_ON + '\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4]', '    if: ' + SIF + '\n    continue-on-error: true\n    runs-on: ' + RUNS_ON + '\n    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4]') > 0, '分片 job 加回 job 層級 continue-on-error')
   assert.ok(broken('        id: merge\n        continue-on-error: true\n', '        id: merge\n') > 0, '合併步驟沒有步驟層級 continue-on-error')
   assert.ok(broken('    if: ' + MIF + '\n', '    if: ' + MIF + '\n    continue-on-error: true\n') > 0, '合併 job 加回 job 層級 continue-on-error')
   assert.ok(broken('if: ' + MIF, 'if: ' + MIF.replace('!cancelled()', 'always()')) > 0, '合併 job 改回 always()')

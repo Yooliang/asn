@@ -5,6 +5,7 @@ import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { sanitizeClaudeMod } from '../functions/_shared/claude_mod.ts'
 
 const mig = fs.readFileSync(new URL('../migrations/20261023090000_mod_status.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -43,6 +44,27 @@ async function setup() {
 }
 const setMod = async (db, node, m) => (await db.query('select public.asn_relay_set_claude_mod($1, $2::jsonb) r', [node, JSON.stringify(m)])).rows[0].r
 const list = async db => (await db.query('select public.asn_relay_list($1) r', [T1])).rows[0].r
+
+test('實跑（pglite）：電腦的四種回報經 relay 整理後交給資料庫函式都收下（#8006）', { skip }, async () => {
+  const db = await setup()
+  const reports = [
+    [{ state: 'installed', version: '0.4.2' }, { state: 'installed', version: '0.4.2' }],
+    [{ state: 'installed' }, { state: 'installed' }],
+    [{ state: 'no_claude' }, { state: 'no_claude' }],
+    [{ state: 'removed' }, { state: 'removed' }],
+    [{ state: 'failed', reason: '安裝外掛失敗：網路不通' }, { state: 'failed', reason: '安裝外掛失敗：網路不通' }],
+    [{ state: 'update_failed', reason: '更新外掛失敗：磁碟滿了' }, { state: 'update_failed', reason: '更新外掛失敗：磁碟滿了' }],
+    [{ state: 'checking', version: '', reason: '  ' }, { state: 'checking' }],
+  ]
+  for (const [report, stored] of reports) {
+    const cm = sanitizeClaudeMod(report)
+    assert.ok(cm, JSON.stringify(report))
+    assert.deepEqual(await setMod(db, 'H', cm), { ok: true }, JSON.stringify(report))
+    const { updated_at, ...got } = (await list(db)).find(n => n.id === 'H').claude_mod
+    assert.ok(updated_at)
+    assert.deepEqual(got, stored, JSON.stringify(report))
+  }
+})
 
 test('實跑（pglite）：set_claude_mod 驗格式、只動自己節點，list 帶出', { skip }, async () => {
   const db = await setup()

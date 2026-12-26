@@ -2,13 +2,15 @@
 use super::*;
 
 impl Core {
-    // ---- 遠端開視窗 ----
-    /// 新視窗出現後：馬上刷新名單（別台看得到、也才轉交得到），有第一句話就當成 owner 的來信經收發室送進去（id＝launch id）
     pub async fn on_launched(&mut self, ev: Launched, now: u64) {
         self.now = now;
+        if let Some(e) = self.engines.clone() {
+            e.refresh_one("pi").await;
+        }
         self.refresh_roster(now).await;
         self.note_launched_id(&ev);
-        if let Some(body) = ev.first_message {
+        if let Some(body) = ev.first_message.clone() {
+            self.keep_first_line(&ev, &body);
             let m = Mail { id: ev.id, from_node: ev.requested_by, from_agent: None, to_agent: Some(ev.partner_id.unwrap_or(ev.name)), body, trust: "owner".into(), expects_reply: None, attachments: vec![], ..Default::default() };
             self.handle_mail(m).await;
         }
@@ -30,7 +32,10 @@ impl Core {
         }
         self.pending[i].nudged = true;
         let who = if p.sender_desc.is_empty() { if p.from_agent.is_empty() { "對方".to_string() } else { p.from_agent.clone() } } else { p.sender_desc.clone() };
-        let text = format!("（收發室提醒）你還沒回覆 {who} 的信 {id}，若已處理完請用 asn_send 寄回結果");
+        let to = if crate::relay::is_person_alias(&p.from_agent) { p.from_agent.to_string() } else { Self::node_agent(&p.from_node, &p.from_agent) };
+        let cmd = mail::reply_cmd(&to, id);
+        let how = if self.window_has_plugin(p.target_id.as_ref()) { format!("asn_send（to={to}、reply_to={id}）或 {cmd}") } else { cmd };
+        let text = format!("（收發室提醒）你還沒回覆 {who} 的信 {id}，若已處理完請用 {how} 寄回結果");
         self.tell_window(p.target_id.as_ref(), &text);
         self.log.line(&format!("nudged window {} for id={id}", p.target));
         self.persist();
@@ -65,8 +70,21 @@ impl Core {
         self.log.line(&format!("reply wait over id={id} -> {}: no notice to sender (read status shows)", p.target));
     }
 
+    fn keep_room_late(&mut self, id: &str) {
+        let Some(i) = self.idx(id) else { return };
+        if self.pending[i].replied {
+            self.remove(id);
+            return;
+        }
+        self.pending[i].state = State::Notified;
+        self.pending[i].notified_at = Some(self.now);
+        self.persist();
+        self.evict_notified();
+        self.log.line(&format!("room reply wait over id={id} -> {}: a later answer still goes to that room", self.pending.iter().find(|p| p.id == id).map(|p| p.target.as_str()).unwrap_or("")));
+    }
+
     pub(super) fn evict_notified(&mut self) {
-        let mut list: Vec<(String, u64)> = self.pending.iter().filter(|p| p.state == State::Notified).map(|p| (p.id.clone(), p.notified_at.unwrap_or(0))).collect();
+        let mut list: Vec<(String, (bool, u64))> = self.pending.iter().filter(|p| p.state == State::Notified).map(|p| (p.id.clone(), (p.room.is_none(), p.notified_at.unwrap_or(0)))).collect();
         list.sort_by_key(|x| x.1);
         let over = list.len().saturating_sub(self.cfg.late_max);
         for (id, _) in list.into_iter().take(over) {
@@ -82,11 +100,13 @@ impl Core {
             e.poll();
         }
         self.keyless_tick();
+        self.respond_tick().await;
         self.prune_inflight();
         self.roster_retry_tick(now).await;
         self.partner_retry_tick(now).await;
         self.release_held(now).await;
         self.quota_tick(now).await;
+        self.respond_pause_tick(now).await;
         self.flush_owner_receipts(now).await;
         self.wait_notice_tick(now).await;
         self.rotate_tick(now).await;
@@ -108,8 +128,8 @@ impl Core {
         self.outbox_bad_notice_tick(now).await;
         self.sys_alert_tick(now).await;
         self.outbox_tick(now).await;
+        self.room_outbox_tick(now).await;
         self.selftest_tick(now).await;
-        // 收信暫停的時間變了（開始扣住、或恢復）：馬上重報名單把值帶給後台（還沒報過第一次的交給啟動時的名單）
         if self.hold_sent.is_some_and(|h| h != self.inbox_hold_until() || self.hold_cap_due()) && now.saturating_sub(self.hold_try_at) >= self.cfg.watch_gap_ms {
             self.hold_try_at = now;
             self.refresh_roster(now).await;
@@ -149,8 +169,7 @@ impl Core {
                     self.remove(&id);
                     continue;
                 }
-                // 收發室沒回報，但對方已經回了這封（或已寄信給原寄件人）＝其實有轉到：不寄「轉交逾時」
-                if self.replied_directly(&id) || self.sent_to_sender(&p) {
+                if self.answered_anyway(&p) {
                     self.log.line(&format!("forward unconfirmed but {} already replied id={id}: no timeout notice", p.target));
                     self.ack_ids(&[id.clone()]).await;
                     self.remove(&id);
@@ -171,13 +190,13 @@ impl Core {
                 self.remove(&id);
             } else if p.state == State::Waiting && now.saturating_sub(p.t) > self.cfg.reply_timeout_ms {
                 if p.room.is_some() {
-                    self.remove(&id); // 群組訊息逾時不通知，直接清掉
+                    self.keep_room_late(&id);
                 } else {
                     self.settle_timeout(&id).await;
                 }
             } else if p.state == State::Waiting && !p.nudged && !p.no_reply && p.room.is_none() && now.saturating_sub(p.t) > self.cfg.nudge_ms && !self.defers_ack(p.target_id.as_ref()) && !self.is_respond(p.target_id.as_ref()) {
                 self.nudge_window(&id).await;
-            } else if p.state == State::Notified && now.saturating_sub(p.notified_at.unwrap_or(now)) > self.cfg.late_keep_ms {
+            } else if p.state == State::Notified && now.saturating_sub(p.notified_at.unwrap_or(now)) > self.cfg.late_keep_ms && !(p.redo.is_some() && (self.respond_pause.is_some() || self.respond_left.contains(&p.id))) {
                 self.remove(&id);
                 self.log.line(&format!("late-reply slot expired id={id}"));
             }
