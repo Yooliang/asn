@@ -32,7 +32,7 @@ export const TEXT = {
   stripTitle: '這台還沒確認指紋',
   stripButton: '確認指紋',
   sheetTitle: name => `確認「${name}」的指紋`,
-  sheetBody: '請看那台電腦的設定頁，選出和那裡顯示的「這台電腦的指紋」完全一樣的那一組。',
+  sheetBody: `到那台電腦的 設定 → 設備，開那台自己的「詳情」，按開「${KNOWN_TEXT.ownFpToggle}」，選出和那裡完全一樣的那一組。`,
   noneOption: '都不一樣',
   cancel: '取消',
   wrong: '選的和電腦上顯示的不一樣，這次沒有記住。10 分鐘後才能再確認。',

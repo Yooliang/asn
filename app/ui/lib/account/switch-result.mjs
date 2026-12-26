@@ -3,6 +3,7 @@
 // 成功＝綠色（約 6 秒後自己消失）；失敗＝紅色（留著到再按一次）；不跳框。原文（錯誤代碼、回應內容）只進 log。
 
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline } from '../notice/plain-errors.mjs'
+import { SECURITY_TEXT } from '../settings/security.mjs'
 
 export const SWITCH_RESULT_OK_MS = 6000    // 成功那一句停留多久
 export const SWITCH_SYNC_MS = 30000         // 成功後等列表更新最多多久，期間那一列維持「切換中…」
@@ -29,7 +30,7 @@ export const SWITCH_CANCEL_TEXT = Object.freeze({
 
 export const NOT_SIGNED_IN_TEXT = '尚未登入，請先到「設定 → 個人」登入。'
 export const SWITCH_NOT_ALLOWED_DETAIL = '這台沒有允許切換帳號'
-export const SWITCH_NOT_ALLOWED_TEXT = '那台沒有允許切換帳號，請到那台的「設定 → 設備」打開。'
+export const SWITCH_NOT_ALLOWED_TEXT = `那台沒有允許切換帳號，請到那台的 設定 → 安全性 打開「${SECURITY_TEXT.allowSwitch}」。`
 export const notAllowedText = st => (st?.status === 'denied' && st.detail === SWITCH_NOT_ALLOWED_DETAIL ? SWITCH_NOT_ALLOWED_TEXT : '')
 
 export const SWITCH_RESULT_TEXT = Object.freeze({
