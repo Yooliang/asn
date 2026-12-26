@@ -43,7 +43,12 @@ const CASES = [
   {
     file: '.github/workflows/asn-release-linux.yml',
     job: 'linux-site-record',
-    want: pinned('linux-site-publish', '30', [],'node release/ci_site_record.mjs --version "${TAG#linux-v}" --linux'),
+    want: pinned(
+      'linux-site-publish',
+      '45',
+      [{ env: { TAG: '${{ github.ref_name }}' }, run: run('node release/wait_site_latest.mjs --version "${TAG#linux-v}" --linux') }],
+      'node release/ci_site_record.mjs --version "${TAG#linux-v}" --linux',
+    ),
   },
 ]
 

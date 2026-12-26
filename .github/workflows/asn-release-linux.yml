@@ -617,7 +617,7 @@ jobs:
     needs: linux-site-publish
     if: vars.ASN_CI_PUBLISH == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     environment: site-record
     permissions:
       contents: read
@@ -632,6 +632,13 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
+
+      - name: 等官網 latest.json 換成這一版並有 Linux 項
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          node release/wait_site_latest.mjs --version "${TAG#linux-v}" --linux
 
       - name: 寫官網版本紀錄（金鑰只在這一步的 env）
         env:
