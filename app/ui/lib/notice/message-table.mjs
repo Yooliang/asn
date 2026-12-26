@@ -268,7 +268,7 @@ export const MESSAGES = Object.freeze([
     adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
     level: 'warn', priority: P.relogin, seconds: 0,
     text: '{text}', slots: { text: '白話' }, action: RELOGIN_BAR_ACTION,
-    when: '這台已有節點金鑰、收發信照常，但登入掉了（或選了暫時不登入）；按 × 就先不再提，登入之後又掉才會再出現；電腦與手機各自給「這台電腦」或「這支手機」的那一句',
+    when: '這台已有節點金鑰、收發信照常，但登入掉了；按 × 就先不再提，登入之後又掉才會再出現；電腦與手機各自給「這台電腦」或「這支手機」的那一句',
   }),
   Object.freeze({
     key: 'settings_unread',

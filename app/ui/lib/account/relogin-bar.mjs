@@ -16,7 +16,7 @@ export const roomsUnsigned = r => r?.signed === false
 export const roomsLoginLost = r => r?.signed === false && (r?.reason === 'login_expired' || r?.reason === 'not_signed_in')
 export const looksLikeLoginLost = e => isSignedOut(e) || /\b401\b|登入已過期|請重新登入/.test(msgOf(e))
 
-export function createReloginWatch({ status, hub = null, canSkipLogin, reactive = x => x, onSignedIn = () => {} }) {
+export function createReloginWatch({ status, hub = null, hasNode, reactive = x => x, onSignedIn = () => {} }) {
   const st = reactive({ show: false, notSaved: false, notSavedShow: false, signedIn: false })
   let unsub = null
   let dismissed = false
@@ -32,14 +32,14 @@ export function createReloginWatch({ status, hub = null, canSkipLogin, reactive 
       const s = await status()
       st.notSaved = s?.login_not_saved === true
       const nowIn = s?.signed_in === true
-      if (nowIn && wasSignedIn === false) troubled = false   // 重新登入了
+      if (nowIn && wasSignedIn === false) troubled = false
       if (nowIn && !troubled) dismissed = false
-      if (nowIn && wasSignedIn === false) onSignedIn()   // 從未登入變成已登入
+      if (nowIn && wasSignedIn === false) onSignedIn()
       if (s?.signed_in === true || s?.signed_in === false) { wasSignedIn = nowIn; st.signedIn = nowIn }
       const known = s?.signed_in === true ? true : s?.signed_in === false ? false : null
-      const hasNode = canSkipLogin() === true
-      reloginApplies = showReloginBar(hasNode, troubled ? false : known, false)
-      st.show = showReloginBar(hasNode, troubled ? false : known, dismissed)
+      const ownNode = hasNode() === true
+      reloginApplies = showReloginBar(ownNode, troubled ? false : known, false)
+      st.show = showReloginBar(ownNode, troubled ? false : known, dismissed)
       syncNotSaved()
     } catch { st.show = false; st.notSaved = false; reloginApplies = false; syncNotSaved() }
     return st.show

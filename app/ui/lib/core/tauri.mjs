@@ -187,9 +187,9 @@ export const authApi = {
   getChatPins: () => invoke('auth_chat_pins_get'),
   setChatPins: pins => invoke('auth_chat_pins_set', { pins }),
   setDevicePrefs: prefs => invoke('auth_device_prefs_set', { prefs }),
-  bind: () => invoke('auth_bind'),
+  bind: opts => invoke('auth_bind', opts),
+  takeOver: () => invoke('auth_take_over'),
   setLastAvatar: avatar => invoke('last_login_set_avatar', { avatar }),
-  skip: () => invoke('auth_skip_login'),
 }
 export const makeDeviceReplaceApi = (call = invoke) => ({
   candidates: () => call('relay_device_replace_candidates'),

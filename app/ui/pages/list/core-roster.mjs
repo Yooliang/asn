@@ -32,7 +32,7 @@ import { normalizeSession, snapshotSession } from '../../lib/chat/session.mjs'
 import { closeChatTab, normalizePinned } from '../../lib/roster/ctabs.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import {
-  authApi, bindRustEvents, bridgeApi, emit, invoke, linkRetryApi, updateApi, store
+  authApi, bindRustEvents, bridgeApi, emit, invoke, linkRetryApi, updateApi
 } from '../../lib/core/tauri.mjs'
 import { caps, isPhone, isWeb, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { transportsFor } from '../../shells/transports.mjs'
@@ -54,11 +54,11 @@ import { watchUpdateProgress } from '../../lib/core/progress-events.mjs'
 import { pruneRemoved } from '../../lib/device/device-order.mjs'
 import { withProgress } from '../../lib/update/update.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
-import { devPrefs, info, installUpdate, me, refreshReleases, releases, savedMe, setUpd, skin, upd, updateFeed } from './startup-prefs.mjs'
+import { chatsStore, devPrefs, info, installUpdate, me, refreshReleases, releases, savedMe, setUpd, skin, upd, updateFeed } from './startup-prefs.mjs'
 
 let onSignedIn = () => {}
 export function setOnSignedIn(f) { onSignedIn = f }
-const reloginWatch = createReloginWatch({ status: () => authApi.status(), canSkipLogin: () => info.can_skip_login === true, reactive, onSignedIn: () => onSignedIn() })
+const reloginWatch = createReloginWatch({ status: () => authApi.status(), hasNode: () => info.has_node === true, reactive, onSignedIn: () => onSignedIn() })
 export const reloginBar = reloginWatch.st
 export const dismissReloginBar = reloginWatch.dismiss
 export const dismissNotSaved = reloginWatch.dismissNotSaved
@@ -202,10 +202,9 @@ export function setRailTabNow(f) { railTabNow = f }
 const coveredByList = () => narrowColumn() === 'list'
 const noticeOnScreen = () => railTabNow() === 'notice' || (ui.mode === 'merged' && ui.active === NOTICE_TAB && !coveredByList())
 const chatShownId = async id => (id === NOTICE_ID && noticeOnScreen() ? Boolean(await windowApi.mainVisible()) : chatShown(ui, id, { mainVisible: () => windowApi.mainVisible(), chatVisible: cid => windowApi.chatVisible(cid), listOnly: coveredByList }))
-// 名單定時查詢看不看得到（#2161）：問視窗本身（縮到系統匣、最小化時網頁的可見狀態不一定會變）；分開模式開著對話、指引或設定視窗也算看得到（它們吃同一份名單）
 const rosterScreen = windowScreen({ ...pageScreen, visible: () => true }, async () => (await windowApi.mainVisible()) !== false || sess.wins.length > 0 || sess.panelWins.length > 0)
 export const core = new AsnCore({
-  transport, store: store('chats'), selfNode: info.node, windowName: info.window_name,
+  transport, store: chatsStore, selfNode: info.node, windowName: info.window_name,
   isChatVisible: chatShownId, isActive: () => rosterScreen.visible(), screen: rosterScreen, network: pageNetwork,
   aliases: info.old_names,
   pollMs: info.poll_ms, rosterMs: info.roster_ms, backlogAfterMs: isPhone || isWeb ? PHONE_BACKLOG_AFTER_MS : 0,

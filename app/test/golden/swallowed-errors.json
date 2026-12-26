@@ -131,7 +131,7 @@
     "app/src-tauri/src/lib/relay_ui_cmds.rs": 2,
     "app/src-tauri/src/lib/remote_setup.rs": 6,
     "app/src-tauri/src/lib/settings_cmds.rs": 1,
-    "app/src-tauri/src/lib/setup.rs": 12,
+    "app/src-tauri/src/lib/setup.rs": 11,
     "app/src-tauri/src/lib/term_view_cmds.rs": 11,
     "app/src-tauri/src/lib/view_backend.rs": 6,
     "app/src-tauri/src/lib/view_poller.rs": 2,

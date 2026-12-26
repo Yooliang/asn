@@ -235,8 +235,6 @@ html.frame-native .titlebar,html.frame-native .rz{display:none}
 .login-url{word-break:break-all;user-select:all}
 .login-card .asn-note,.login-card .asn-status{justify-content:center;text-align:center;text-wrap:balance}
 .login-cancel{align-self:center}
-.login-skip{align-self:center;margin-top:var(--sp-1);padding:2px var(--sp-1);border:0;font:inherit;font-size:12px;opacity:.85;text-decoration:underline;cursor:pointer}
-.login-skip:hover{opacity:1}
 .login-set .login-state{margin:var(--sp-1) 0;font-weight:600}
 html.frame-native .win{padding:6px;border:0}
 .ctab.home img{display:block;flex:none}

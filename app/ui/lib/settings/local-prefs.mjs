@@ -1,4 +1,5 @@
 export const LOCAL_KEYS = ['asnSkin', 'asnCloudNodes', 'asnNewComputerGuideHidden', 'asnUsageBar', 'asnNoticeDismissedBatch', 'asnNoticeNotified', 'asnAvatarStyle', 'asnAccountOpen', 'asnAccountView', 'asnRosterCache', 'asnWebStore', 'asnWebDevice', 'asnBrowserCredential', 'asnBrowserNotify', 'asnListPaneW', 'asnLinkCursor', 'asnResumeCursor']
+const KEEP_KEYS = ['asnSkin', 'asnUsageBar', 'asnAvatarStyle', 'asnListPaneW', 'asnWebDevice', 'asnBrowserCredential']
 const check = key => { if (!LOCAL_KEYS.includes(key)) throw new Error(`本機偏好的鍵不在允許清單裡：${key}（要新增請同時改 local-prefs.mjs 與守門測試）`) }
 const defaultStorage = () => { try { return globalThis.localStorage ?? null } catch { return null } }
 const warn = (what, key, e) => console.warn('[ASN] 本機偏好' + what, key, String(e?.message ?? e))
@@ -19,3 +20,4 @@ export function removeLocal(key, storage = defaultStorage()) {
   if (!storage) return false
   try { storage.removeItem(key); return true } catch (e) { warn('刪不掉', key, e); return false }
 }
+export const forgetAccountLocals = (storage = defaultStorage()) => LOCAL_KEYS.filter(k => !KEEP_KEYS.includes(k)).forEach(k => removeLocal(k, storage))

@@ -160,15 +160,13 @@ pub(super) fn setup(app: &mut tauri::App, ctx: SetupCtx) -> Result<(), Box<dyn s
         }
     }
     }
-    // 已登入且這台有節點金鑰：每次啟動在背景綁一次到帳號（舊租戶還沒被認領時會失敗，不擋使用，下次啟動再試）
     if relay_obj.is_some() && handle.state::<auth::AuthState>().status().signed_in {
         let h = handle.clone();
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-            let _ = account::bind_this(&h.state::<App>(), &h.state::<auth::AuthState>()).await;
+            account::switch::bind_at_startup(&h.state::<App>(), &h.state::<auth::AuthState>(), &h).await;
         });
     }
-    // 上次電腦版意外關閉：連得上後台就通知本人一次（記號是 lib.rs 開機時判定寫的；沒有記號什麼都不做，見 guard/crash_notice.rs）
     #[cfg(desktop)]
     if let (Some(r), Some(gd), true) = (handle.state::<App>().relay.clone(), guard::guard_dir(), handle.state::<App>().shot.is_none()) {
         let wd = handle.state::<App>().work_dir.clone();

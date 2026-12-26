@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import * as Vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { bindNext, PENDING_HINT, PROVIDERS, SKIP_LABEL, accountView, canStart, errorText, needsDeviceSetup, phaseText, providerKeys, showSkip } from '../../ui/lib/account/login.mjs'
+import { bindNext, PENDING_HINT, PROVIDERS, accountView, canStart, errorText, needsDeviceSetup, phaseText, providerKeys } from '../../ui/lib/account/login.mjs'
 import { LoginPanel } from '../../ui/lib/account/login-panel.mjs'
 import { defaultExe, runShot, shotCaptureSupported } from '../smoke/shots/shot.mjs'
 import { assertShotNotBlank } from '../shot-png.mjs'
@@ -30,7 +30,6 @@ test('#2204 綁定成功但重新啟動失敗：停在請自己重開的畫面�
   assert.deepEqual(bindNext({ state: 'created' }), { action: 'wait' }, '重啟成功：等它自己重開')
   for (const s of ['bound', 'pending']) assert.deepEqual(bindNext({ state: s }), { action: 'enter' })
   assert.equal(canStart('restart'), false)
-  assert.equal(showSkip(true, 'restart'), false)
   const js = read('ui/pages/login/login.js'), html = read('ui/pages/login/login.html')
   assert.ok(js.includes("phase.value = 'restart'") && js.includes('bindNext(out)'), 'login.js 要用 bindNext 並停在 restart')
   assert.ok(read('ui/lib/account/login-panel.mjs').includes('out?.restart_failed'), '設定頁也要顯示提示')
@@ -82,16 +81,6 @@ test('新電腦判斷：沒有節點金鑰且已登入才建立節點', () => {
   assert.equal(needsDeviceSetup(false, null), false)
 })
 
-test('「暫時不登入」連結：只有已有節點金鑰、而且不在登入途中才顯示', () => {
-  assert.equal(showSkip(true, 'idle'), true)
-  assert.equal(showSkip(true, 'error'), true)
-  assert.equal(showSkip(true, 'waiting'), false)
-  assert.equal(showSkip(true, 'setting'), false)
-  assert.equal(showSkip(false, 'idle'), false, '新電腦沒有金鑰可用，不給這個選項')
-  assert.equal(showSkip(undefined, 'idle'), false)
-  assert.equal(SKIP_LABEL, '暫時不登入（只用這台電腦的金鑰）')
-})
-
 test('設定頁登入區塊元件：未登入時有兩個登入鈕、沒有登出與認領', async () => {
   globalThis.Vue = Vue
   const html = await renderToString(Vue.createSSRApp({ render: () => Vue.h(LoginPanel) }))
@@ -104,7 +93,7 @@ test('守門：前端用到的帳號指令，Rust 端都有註冊；前端檔案
   const api = read('ui/lib/core/tauri.mjs')
   const used = [...api.slice(api.indexOf('export const authApi')).matchAll(/invoke\('(auth_[a-z_]+)'/g)].map(m => m[1])
   assert.ok(used.length >= 6)
-  assert.ok(used.includes('auth_bind') && used.includes('auth_skip_login'))
+  assert.ok(used.includes('auth_bind') && !used.includes('auth_skip_login'))
   assert.ok(!used.includes('auth_claim_this') && !used.includes('auth_setup_device'), '手動連到帳號的指令已拿掉')
   const lib = srcModule('lib.rs')
   for (const c of used) assert.ok(lib.includes(`account::${c}`) || lib.includes(`web_idle::${c}`), `lib.rs 沒註冊 ${c}`)
@@ -113,25 +102,23 @@ test('守門：前端用到的帳號指令，Rust 端都有註冊；前端檔案
   }
 })
 
-test('守門：沒登入（且沒選暫時不登入）或沒有節點金鑰時，名單視窗轉去登入畫面，而且在「無法啟動」之前', () => {
+test('守門：沒登入或沒有節點金鑰時，名單視窗轉去登入畫面，而且在「無法啟動」之前', () => {
   const hub = jsSource('ui/pages/list/list.js')
   const a = hub.indexOf('if (info.needs_login)')
   const b = hub.indexOf('if (info.error)')
   assert.ok(a > 0 && b > a)
   assert.ok(hub.slice(a, b).includes("location.replace('../login/login.html')"))
   const lib = srcModule('lib.rs')
-  assert.ok(lib.includes('needs_login: account::needs_login(app.relay.is_some(), auth.status().signed_in, account::login_skipped(&app.data_dir))'))
-  assert.ok(lib.includes('can_skip_login: app.relay.is_some()'), '只有已有節點金鑰才給「暫時不登入」')
+  assert.ok(lib.includes('needs_login: account::needs_login(app.relay.is_some(), auth.status().signed_in || account::shot_without_login(&app.data_dir, app.shot.is_some()))'))
+  assert.ok(lib.includes('account::drop_old_skip(&data_dir, shot.is_some());'), '以前按過的記號，開起來就清掉')
+  assert.doesNotMatch(read('ui/pages/login/login.html'), /不登入|skip/)
   assert.ok(lib.includes('is_some() && handle.state::<auth::AuthState>().status().signed_in'), '已登入的舊電腦每次啟動在背景再綁一次')
 })
 
-test('守門：只有 --shot 才有假登入，而且「暫時不登入」在沒有金鑰時會被 Rust 端擋下', () => {
+test('守門：只有 --shot 才有假登入', () => {
   const lib = srcModule('lib.rs')
   const at = lib.indexOf('ASN_SHOT_LOGIN')
   assert.ok(at > 0 && lib.slice(Math.max(0, at - 200), at).includes('if shot.is_some()'))
-  const acct = read('src-tauri/src/accounts/account.rs')
-  const fn = acct.slice(acct.indexOf('pub fn auth_skip_login'), acct.indexOf('pub fn auth_skip_login') + 400)
-  assert.ok(fn.includes('app.relay.is_none()'))
 })
 
 test('守門：登出只清登入權杖，不刪節點金鑰', () => {
