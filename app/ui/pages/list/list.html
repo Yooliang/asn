@@ -324,7 +324,7 @@
             <div class="hero-tx" v-if="!pageSrc(a)">
               <h2>{{ a.title }}</h2>
               <p>{{ a.sub }}</p>
-              <button class="hero-cta" type="button" :disabled="!a.url" :class="{ link: a.url }" @click="openAd(a)">{{ a.cta }} ›</button>
+              <button v-if="a.cta" class="hero-cta" type="button" :disabled="!a.url" :class="{ link: a.url }" @click="openAd(a)">{{ a.cta }} ›</button>
             </div>
             <div class="hero-art" v-if="!pageSrc(a)" aria-hidden="true"><i></i><i></i><i></i></div>
           </section>

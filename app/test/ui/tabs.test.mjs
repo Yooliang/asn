@@ -291,6 +291,9 @@ test('守門：廣告不用任何 AdSense／外部廣告程式碼；點廣告一
   const html = fs.readFileSync(new URL('pages/list/list.html', dir), 'utf8')
   assert.equal(html.split(':disabled="!a.url"').length - 1, 3, '底部小廣告、「開始」頁大幅廣告（樣板與網頁版各一顆）的按鈕，沒網址時都要停用')
   assert.equal(html.split('@click="openAd(a)"').length - 1, 3, '各處點廣告都走 openAd')
+  assert.equal(ADS.find(a => a.key === 'cloud-agent').cta, '', '邀請雲端代理那則沒有按鈕文字')
+  assert.equal(html.split('v-if="a.cta" class="hero-cta').length - 1, 2, '大幅廣告兩顆按鈕（官網大頁、內建大圖）都要有按鈕文字才畫，沒文字不畫空按鈕')
+  assert.ok(html.includes('<em v-if="a.cta">'), '底部小廣告有按鈕文字才畫')
 })
 
 test('群組的未讀：所有群組未讀加總；沒有未讀、壞資料都是 0；「對話」分頁的紅點算進去', () => {
