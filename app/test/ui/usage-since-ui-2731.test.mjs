@@ -44,7 +44,7 @@ test('電腦：明細裡第一次按「重新起算」只進就地確認（鈕�
     assertNoEl(m, '.usage-pop-since-btn.is-stale'); assert.equal(m.find('.usage-pop-since-btn').textContent.trim(), '重新起算'); assert.equal(m.find('.usage-pop-since-btn').getAttribute('aria-disabled'), 'false'); assertNoEl(m, '.usage-pop-since .usage-pop-small', '確認的說明收掉')
     assert.equal(m.find('.usage-tokens > b').textContent, '0', '剛起算就是從 0 起'); assertNoEl(m, '.usage-since-mark', '起算日期不放條上'); assert.doesNotMatch(m.find('.usage-bar').cloneNode(true).textContent.replace(m.find('.usage-pop').textContent, ''), /起/)
     const rows = m.findAll('.usage-pop .usage-row').map(r => [r.querySelector('.usage-row-lab').textContent, r.querySelector('b').textContent, !!r.querySelector('svg.usage-ic-flag')])
-    assert.deepEqual(rows, [[`自 ${stampFull(t, Date.now())} 起`, '0', true], ['全部（含起算前）', '168 萬', false], ['本視窗', '41 萬', false], ['之前的視窗', '127 萬', false]])
+    assert.deepEqual(rows, [[`自 ${stampFull(t, Date.now())} 起`, '0', true], ['全部（含起算前）', '168 萬', false], ['本視窗', '41 萬', false], ['其中子代理', '9 萬', false], ['之前的視窗', '127 萬', false]])
   } finally { m.unmount() }
 })
 

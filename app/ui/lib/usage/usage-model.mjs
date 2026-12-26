@@ -28,6 +28,7 @@ export const USAGE_TEXT = Object.freeze({
   tokenDialog: '累積 token 明細',
   total: '這位夥伴合計',
   here: '本視窗',
+  sub: '其中子代理',
   before: '之前的視窗',
   cache: n => `快取讀取 ${n}`,
   acctUnknown: '帳號不明',
@@ -87,7 +88,8 @@ export function mergeLocalUsage(synced, local) {
   const st = base.tokens && typeof base.tokens === 'object' ? base.tokens : null
   const here = countOf(local.here)
   const before = Math.max(countOf(local.before) ?? 0, countOf(st?.before) ?? 0)
-  const tokens = { total: Math.max(local.total, (here ?? 0) + before), here, before, sub: countOf(local.sub), cacheRead: countOf(local.cache_read) }
+  const sameChat = here !== null && here >= (countOf(st?.here) ?? 0) && (countOf(local.before) ?? 0) <= (countOf(st?.before) ?? 0)
+  const tokens = { total: Math.max(local.total, (here ?? 0) + before), here, before, sub: sameChat ? countOf(st?.sub) : null, cacheRead: countOf(local.cache_read) }
   const customConfig = typeof local.custom_config === 'boolean' ? local.custom_config : typeof base.customConfig === 'boolean' ? base.customConfig : null
   const syncedTotal = countOf(st?.total), since = countOf(base.sinceTotal)
   const sinceTotal = since === null || syncedTotal === null ? since : since + Math.max(0, tokens.total - syncedTotal)
