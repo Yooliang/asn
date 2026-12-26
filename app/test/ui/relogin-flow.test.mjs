@@ -130,7 +130,7 @@ test('接線：電腦版指令清單補了兩個註冊（指令本身沒改）�
   const lib = srcModule('lib.rs')
   assert.ok(lib.includes('account::update_remote_status, account::setup_remote_request, account::setup_remote_status,'), '電腦版清單有兩個指令')
   assert.match(lib, /fn claude_login_failed\(\) -> bool \{\s+claude_relogin_evidence\(\)\.is_some\(\)\s+\}/, '本機的入口和手機要求重新登入看同一個判定')
-  assert.match(lib, /fn claude_screen_says_login\(\) -> bool \{\s+launch::term::login_still_needed\(&login_watch::credentials_updated_since\)\s+\}/)
+  assert.match(lib, /fn claude_screen_says_login\(\) -> bool \{\s+launch::term::login_still_needed\(&claude_dirs::logged_in_since\)\s+\}/)
   assert.equal((lib.match(/claude_login_failed,/g) ?? []).length, 1, '只註冊在電腦版清單')
   const panel = read('ui/lib/settings/settings-panel.mjs'), js = jsSource('ui/pages/list/list.js')
   for (const op of ['relogin-ask', 'relogin-yes', 'relogin-no', 'relogin-close']) assert.ok(js.includes(`case '${op}'`), op)
