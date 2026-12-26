@@ -8,16 +8,37 @@ impl Guard for WorkerGuard {
     fn ask_permission(&self, info: Req) -> BoxFut<'static, bool> {
         let me = self.0.clone();
         Box::pin(async move {
-            let job = me.st.lock().unwrap().running_job.clone();
+            let job = me.st.lock().unwrap().whose();
             let (mut verdict, reason) = decide(&me.cfg_now().permissions, &info, &me.i.cfg.cwd);
+            if info.category != "read" && info.category != "internal" && me.st.lock().unwrap().turn_grant.contains(PLAN_REFUSED) {
+                verdict = Verdict::Deny;
+            }
             if verdict == Verdict::Ask && me.st.lock().unwrap().turn_grant.contains(&info.category) {
                 verdict = Verdict::Allow;
             }
             if verdict == Verdict::Ask {
-                verdict = me.ask_human(job.as_ref(), &info.category, &info.summary).await;
+                verdict = me.ask_human(job.as_ref(), &info.category, &info.summary, "").await;
             }
             me.log(format!("權限請求 {} → {}（{reason}）", info.summary, verdict.name()));
             verdict == Verdict::Allow
+        })
+    }
+    fn aside(&self, a: crate::bridge::engines::acp_aside::Aside) {
+        self.0.aside(a);
+    }
+    fn ask_plan(&self, plan: String) -> BoxFut<'static, bool> {
+        let me = self.0.clone();
+        Box::pin(async move {
+            let (job, granted) = {
+                let s = me.st.lock().unwrap();
+                (s.whose(), s.turn_grant.contains(PLAN))
+            };
+            let ok = granted || me.ask_human(job.as_ref(), PLAN, PLAN_SUMMARY, &plan_detail(&plan)).await == Verdict::Allow;
+            if !ok {
+                me.st.lock().unwrap().turn_grant.insert(PLAN_REFUSED.into());
+            }
+            me.log(format!("計畫核准 → {ok}"));
+            ok
         })
     }
     fn check_tool(&self, info: &Req, state: &str, full_access: bool, brain: Option<&std::path::Path>) -> Result<(), String> {
@@ -74,5 +95,28 @@ impl Guard for WorkerGuard {
             return Ok(());
         }
         Err(format!("{}不被允許：{reason}", category_label(c)))
+    }
+}
+
+pub const PLAN: &str = "plan";
+pub const PLAN_SUMMARY: &str = "照計畫動手";
+const PLAN_REFUSED: &str = "plan-refused";
+const PLAN_MAX: usize = 1500;
+
+fn plan_detail(plan: &str) -> String {
+    if plan.is_empty() { "（計畫是空的）".to_string() } else { format!("\n{}", crate::text_clip::clip_chars(&redact(plan), PLAN_MAX)) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn 計畫先遮再截_換行照留() {
+        assert_eq!(plan_detail("一、先寫檔\n二、再看一次"), "\n一、先寫檔\n二、再看一次");
+        let key = format!("sk-{}", "a1b2c3".repeat(5));
+        let shown = plan_detail(&format!("{} {key}", "字".repeat(PLAN_MAX - 14)));
+        assert!(shown.ends_with("字 ［已遮蔽］") && !shown.contains("sk-"), "截斷點落在金鑰中間也要遮完整：{shown}");
+        assert_eq!(plan_detail(&format!("{key} {}", "字".repeat(PLAN_MAX * 2))).chars().count(), PLAN_MAX + 1);
     }
 }
