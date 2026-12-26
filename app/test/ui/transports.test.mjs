@@ -156,15 +156,15 @@ test('desktopOnly 啟動設定：電腦拿現有那份傳輸、指令與參數�
   await withFakeHost(async calls => {
     const a = d.desktopOnly.launchSetup
     await a.cliDetect(); await a.cliStatus(true); await a.cliInstall('claude'); await a.launchPrefsGet(); await a.launchPrefsSet({ maxPerHourSet: 3 })
-    await a.launchCwdCandidates(); await a.launchCwdBrowse(); await a.launchCwdRemove('D:\\Work')
+    await a.launchCwdCandidates(); await a.launchCwdBrowse(); await a.launchCwdRemove('D:\\Work'); await a.launchCwdAdd('D:\\New')
     assert.deepEqual(JSON.parse(JSON.stringify(calls.map(c => [c[0], c[1] ?? null]))), [
       ['ai_cli_detect', null], ['ai_cli_status', { force: true }], ['ai_cli_install', { toolId: 'claude' }], ['launch_prefs_get', null],
-      ['launch_prefs_set', { prefs: { maxPerHourSet: 3 } }], ['launch_cwd_candidates', null], ['launch_cwd_browse', null], ['launch_cwd_remove', { cwd: 'D:\\Work' }],
+      ['launch_prefs_set', { prefs: { maxPerHourSet: 3 } }], ['launch_cwd_candidates', null], ['launch_cwd_browse', null], ['launch_cwd_remove', { cwd: 'D:\\Work' }], ['launch_cwd_add', { cwd: 'D:\\New' }],
     ])
   })
   const broken = { ...DEFAULT_IMPLS, desktop: { ...DEFAULT_IMPLS.desktop, desktopOnly: { ...DEFAULT_IMPLS.desktop.desktopOnly, launchSetup: {} } } }
   assert.throws(() => transportsFor(capsDesktop, broken), /desktop 傳輸缺少方法：desktopOnly\.launchSetup\.cliDetect/)
-  assert.equal(DESKTOP_ONLY_METHODS.launchSetup.length, 9)
+  assert.equal(DESKTOP_ONLY_METHODS.launchSetup.length, 10)
 })
 
 test('desktopOnly 本機終端、夥伴提醒與本機啟動：指令與參數不變，缺哪一組都丟錯', async () => {

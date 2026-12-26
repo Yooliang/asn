@@ -115,3 +115,45 @@ pub(crate) fn backoff_active(at_ms: u64, now_ms: u64) -> bool {
     let diff = if now_ms >= at_ms { now_ms - at_ms } else { at_ms - now_ms };
     diff < BACKOFF_MS
 }
+
+pub(crate) const REOPEN_GAP_MS: u64 = 60_000;
+
+fn reopen_due(last: Option<(FailKind, u64)>, now_ms: u64) -> bool {
+    last.is_some_and(|(kind, at_ms)| !matches!(kind, FailKind::Unsupported | FailKind::Unrunnable) && now_ms.abs_diff(at_ms) >= REOPEN_GAP_MS)
+}
+
+pub(crate) fn retry_on_open(base: &Path, now_ms: u64, spawn: &dyn Fn(bool)) -> bool {
+    let due = reopen_due(read_fail(&fetch_root(base)), now_ms);
+    if due {
+        spawn(true);
+    }
+    due
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn 開夥伴時_上次下載失敗滿一分鐘就重新下載_不等一天() {
+        let base = tempfile::tempdir().unwrap();
+        let root = fetch_root(base.path());
+        std::fs::create_dir_all(&root).unwrap();
+        let now = 100 * REOPEN_GAP_MS;
+        let calls = std::cell::RefCell::new(Vec::new());
+        let open = |at: u64, kind: FailKind| {
+            write_fail(&root, kind, at);
+            calls.borrow_mut().clear();
+            (retry_on_open(base.path(), now, &|force| calls.borrow_mut().push(force)), calls.borrow().clone())
+        };
+        for kind in [FailKind::Network, FailKind::Disk, FailKind::Mismatch, FailKind::Other] {
+            assert_eq!(open(now - REOPEN_GAP_MS, kind), (true, vec![true]), "{kind:?}");
+            assert_eq!(open(now - REOPEN_GAP_MS + 1, kind), (false, vec![]), "剛失敗不馬上再連：{kind:?}");
+        }
+        for kind in [FailKind::Unsupported, FailKind::Unrunnable] {
+            assert_eq!(open(0, kind), (false, vec![]), "再下載一次也沒有用：{kind:?}");
+        }
+        clear_fail(&root);
+        assert!(!retry_on_open(base.path(), now, &|_| panic!("沒有失敗過")));
+    }
+}
