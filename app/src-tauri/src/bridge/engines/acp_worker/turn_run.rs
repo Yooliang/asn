@@ -290,10 +290,9 @@ impl Worker {
                     ev(EngineEvent::Replied(job.id.clone()));
                 } else if text.is_empty() {
                     let why = if res.denied.is_empty() { String::new() } else { format!("（它想做的事被政策拒絕了：{}）", res.denied.iter().take(3).map(|d| d.summary.clone()).collect::<Vec<_>>().join("；")) };
-                    ev(EngineEvent::Fail(job.id.clone(), format!("{name} 沒有產出回覆文字{why}")));
+                    ev(EngineEvent::Fail(job.id.clone(), format!("{name} {RECEIVED}沒有產出回覆文字{why}")));
                 } else {
-                    let body = if text.chars().count() > MAX_REPLY_CHARS { format!("{}\n…（太長，已截斷）", text.chars().take(MAX_REPLY_CHARS).collect::<String>()) } else { text };
-                    ev(EngineEvent::Reply { from: name.clone(), text: format!("{body}{}", self.note_denied(&res.denied)), mail_id: Some(job.id.clone()) });
+                    ev(EngineEvent::Reply { from: name.clone(), text: format!("{text}{}", self.note_denied(&res.denied)), mail_id: Some(job.id.clone()) });
                     ev(EngineEvent::Replied(job.id.clone()));
                 }
             }

@@ -6,7 +6,9 @@ import { createWebSession } from '../../ui/lib/web/web-session.mjs'
 import { createBackend } from '../../ui/lib/web/web-backend.mjs'
 import { createWebHost } from '../../ui/lib/web/web-host.mjs'
 import { createCredentialStore, IDLE_MAX_MS } from '../../ui/lib/account/browser-credential.mjs'
-import { BROWSER_LOGIN_STASH } from '../../ui/lib/account/browser-login.mjs'
+import { BROWSER_LOGIN_STASH, LOGIN_CANNOT_STORE } from '../../ui/lib/account/browser-login.mjs'
+import { AsnWebLoginGate } from '../../ui/parts/web-login-gate.mjs'
+import { mountComponent } from '../helpers/render.mjs'
 
 globalThis.crypto ??= webcrypto
 
@@ -113,7 +115,7 @@ test('#4400 快到期時請求前先續期，用新憑證打後台；續期被�
   await r.backend.call('list')
   assert.equal(seen, 'Bearer AT2')
   assert.equal(r.store.load().refresh, 'RT2')
-  const dead = rig({ fetchFn: async () => ({ status: 400, json: async () => ({}) }) })
+  const dead = rig({ fetchFn: async () => ({ status: 400, json: async () => ({ error: 'invalid_grant' }) }) })
   dead.store.save({ access: 'AT', refresh: 'RT', expiresAt: 1000 + 30 * 1000 })
   await dead.login.boot()
   assert.equal(dead.session.signedIn(), false)
@@ -162,7 +164,7 @@ test('#4400 網頁主機：啟動資訊在登入判斷完才回，沒登入要�
 
 test('#4400 登入中途續期被拒：登出並說明；用過就把最後使用時間往後推；開頁判斷只做一次', async () => {
   let refreshCalls = 0
-  const r = rig({ fetchFn: async () => { refreshCalls += 1; return { status: 400, json: async () => ({}) } } })
+  const r = rig({ fetchFn: async () => { refreshCalls += 1; return { status: 400, json: async () => ({ error: 'invalid_grant' }) } } })
   r.store.save({ access: 'AT', refresh: 'RT', expiresAt: 1000 + 300 * 1000 })
   await Promise.all([r.login.boot(), r.login.boot()])
   assert.equal(r.session.signedIn(), true)
@@ -204,4 +206,37 @@ test('#4400 登入狀態把登入失敗說明帶給畫面；只帶 error 的回�
   assert.equal(st.failure, LOGIN_FAILED_TEXT.denied)
   assert.equal(r.state.cleaned, 1)
   assert.equal(r.state.search, '')
+})
+
+test('#7380 瀏覽器擋了網站資料或空間滿了：說明要怎麼做，不跳走，也不露出程式的英文', async () => {
+  const full = { getItem: () => null, removeItem() {}, setItem() { throw new Error('The quota has been exceeded.') } }
+  for (const storage of [null, full]) {
+    const r = rig()
+    const went = []
+    const login = createWebLogin({ session: r.session, store: r.store, base: BASE, anon: 'anon', fetchFn: tokenOk(), page: { ...r.page, session: storage, assign: u => went.push(u) }, locks: mutex(), now: r.k.now, timers: noTimers, log: () => {} })
+    await assert.rejects(login.login('google'), { message: LOGIN_CANNOT_STORE })
+    assert.deepEqual(went, [])
+  }
+  assert.match(LOGIN_CANNOT_STORE, /允許 Cookie 和網站資料/)
+})
+
+test('#7380 登入頁按登入、瀏覽器存不了網站資料：畫面是中文說明，程式的英文只進記錄', async () => {
+  const broken = { getItem: () => null, removeItem() {}, setItem() { throw new Error('QuotaExceededError: The quota has been exceeded.') } }
+  for (const [storage, raw] of [[null, /null/], [broken, /quota has been exceeded/]]) {
+    const r = rig()
+    const login = createWebLogin({ session: r.session, store: r.store, base: BASE, anon: 'anon', fetchFn: tokenOk(), page: { ...r.page, session: storage }, locks: mutex(), now: r.k.now, timers: noTimers, log: () => {} })
+    const logged = [], warn = console.warn
+    console.warn = (...a) => logged.push(a.join(' '))
+    const m = mountComponent(AsnWebLoginGate, { start: key => login.login(key) })
+    try {
+      await m.trigger(m.findByText('用 Google 登入'), 'click')
+      for (let i = 0; i < 50 && !m.find('[role="alert"]'); i++) { await new Promise(res => setTimeout(res, 0)); await m.nextTick() }
+      assert.ok(m.find('[role="alert"]'), '要看得到說明')
+      const shown = m.find('[role="alert"]').textContent.trim()
+      assert.equal(shown, LOGIN_CANNOT_STORE)
+      assert.doesNotMatch(shown, /null|object|quota|setItem/i)
+      assert.ok(logged.some(l => raw.test(l)), '原本的錯誤要寫進記錄')
+      assert.deepEqual(r.state.assigned, [])
+    } finally { console.warn = warn; m.unmount() }
+  }
 })
