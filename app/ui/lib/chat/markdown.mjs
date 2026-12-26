@@ -20,6 +20,7 @@ const HREF_OK = /^(?:https?:\/\/[^\s<>"'`\\]+|mailto:[^\s<>"'`\\]+)$/i
 const PUNCT = '\\`*_{}[]()#+-.!~|>:<"\'&/$%^=,;?@'
 const CELL_BREAK = /^<br ?\/?>/i
 const LATIN = /[A-Za-z0-9]/
+const GLOB_STAR = /^(?:\/|\.\w)|\/$/
 const isWord = c => !!c && /[\p{L}\p{N}]/u.test(c)
 
 function linkOf(url) {
@@ -55,6 +56,7 @@ function trimUrl(u) {
 }
 
 const LINK = /^\[((?:\\.|[^\]\\])*)\]\(\s*(?!\s)(<[^>\s]*>|(?:[^\s()]|\([^\s()]*\)|\()*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/
+const NOT_SHOWN = /^(?:["']|<?(?:javascript|data|vbscript):)/i
 const TITLE_ONLY_LINK = /^\[((?:\\.|[^\]\\])*)\]\(\s+(?:"[^"]*"|'[^']*')\s*\)/
 
 function inline(s, depth = 0, inCell = false) {
@@ -101,6 +103,11 @@ function inline(s, depth = 0, inCell = false) {
       if (m) {
         const url = linkOf((m[2] ?? '').replace(/^<|>$/g, ''))
         if (!url && /[^\x21-\x7e]/.test(m[2] ?? '')) { buf += c; i++; continue }
+        if (!url && m[2] && !docMode && !NOT_SHOWN.test(m[2])) {
+          flush()
+          out += `[${inline(m[1], depth + 1, inCell)}]${esc(m[0].slice(m[1].length + 2))}`
+          i += m[0].length; continue
+        }
         if (url && s[i - 1] === '!' && s[i - 2] !== '\\') buf = buf.slice(0, -1)
         flush()
         out += url ? aTag(url, m[1].trim() ? inline(m[1], depth + 1, inCell) : esc(url)) : inline(m[1], depth + 1, inCell)
@@ -145,6 +152,7 @@ function inline(s, depth = 0, inCell = false) {
           tryKind('em', new RegExp(`^${q}(?=[^\\s${q}])([\\s\\S]*?[^\\s${q}])${q}(?!${q})`),
             !!s[i + 1] && !/\s/.test(s[i + 1]) && s[i + 1] !== c && !(LATIN.test(s[i - 1] ?? '') && LATIN.test(s[i + 1])))
           if (m && c === '_' && isWord(s[i + m[0].length])) m = null
+          if (m && c === '*' && GLOB_STAR.test(m[1])) m = null
         }
       }
       if (m && tag) {
@@ -166,7 +174,7 @@ const FENCE_MARK = /^ {0,3}(`{3,}|~{3,})/
 const HR = /^ {0,3}([-*_])(?: *\1){2,} *$/
 const HEAD_MARK = /^ {0,3}(#{1,6})[ \t]+/
 const LINE_SEP = /[\p{Zl}\p{Zp}]/u
-const QUOTE = /^ {0,3}>(?!\s?[._\-/wo]*<(?![a-z/!]))\s?/i
+const QUOTE = /^ {0,3}>(?!=?\d)(?!\s?[._\-/wo]*<(?![a-z/!]))\s?/i
 const ULI = /^(\s*)[-*+][ \t]+(?![ \t])(.*)$/
 const OLI = /^(\s*)(\d{1,9})[.)][ \t]+(?![ \t])(.*)$/
 const SEP = /^\|?\s*:?-+:?(?:\s*\|\s*:?-+:?)*(?:\s*\|)?$/
@@ -192,8 +200,9 @@ function headingOf(line) {
   return { level: m[1].length, text: rest.slice(0, hash < end && before < hash ? before : end) }
 }
 
-const BAR = c => c === '|' || c === '\uFF5C'
-function cells(line, loose = false) {
+const HALF_BAR = c => c === '|'
+const ANY_BAR = c => c === '|' || c === '\uFF5C'
+function cells(line, loose = false, BAR = ANY_BAR) {
   let t = line.trim()
   if (BAR(t[0])) t = t.slice(1)
   if (BAR(t.at(-1)) && t.at(-2) !== '\\') t = t.slice(0, -1)
@@ -222,6 +231,13 @@ function looseTable(lines, i) {
   for (let r; k < lines.length && (r = looseRow(lines[k])) && r.length === head.length; k++) if (!r.every(c => LOOSE_SEP.test(c))) rows.push(r)
   return rows.length ? { head, rows, end: k } : null
 }
+const gfmRow = (line, half, n) => {
+  const row = half && line.includes('|') ? cells(line, false, HALF_BAR) : null
+  if (row?.length === n) return row
+  const any = cells(line)
+  return row && any.length !== n ? row : any
+}
+const fitRow = (row, n) => (row.length > n ? [...row.slice(0, n - 1), row.slice(n - 1).join(' | ').replace(/(?: \| *)+$/, '')] : row)
 const gfmTableAt = (lines, i) => hasBar(lines[i]) && i + 1 < lines.length && lines[i + 1].includes('-') && isSep(lines[i + 1])
 const tableHtml = (head, rows, al = []) => {
   const cell = (tag, t, k) => `<${tag}${al[k] ? ` class="${al[k]}"` : ''}>${inline(t, 0, true)}</${tag}>`
@@ -258,14 +274,13 @@ function blocks(lines, depth, tight) {
       out.push(`<blockquote>${blocks(q, depth + 1, false)}</blockquote>`)
       continue
     }
-    // 表格：標題列＋分隔列
     if (gfmTableAt(lines, i)) {
-      const head = cells(line), sep = cells(lines[i + 1])
+      const sep = cells(lines[i + 1]), half = cells(line, false, HALF_BAR).length === sep.length, head = half ? cells(line, false, HALF_BAR) : cells(line)
       if (head.length === sep.length) {
         const al = sep.map(c => (c.startsWith(':') && c.endsWith(':') ? 'al-c' : c.endsWith(':') ? 'al-r' : c.startsWith(':') ? 'al-l' : ''))
         const rows = []
         i += 2
-        while (i < lines.length && lines[i].trim() && hasBar(lines[i])) rows.push(cells(lines[i++]))
+        while (i < lines.length && lines[i].trim() && hasBar(lines[i])) rows.push(fitRow(gfmRow(lines[i++], half, head.length), head.length))
         out.push(tableHtml(head, rows, al))
         continue
       }

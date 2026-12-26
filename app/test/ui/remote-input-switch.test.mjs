@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import { SETTING_OPS } from '../../ui/lib/settings/settings-panel.mjs'
 import { normalizeView } from '../../ui/lib/device/known-peers.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const panel = read('../../ui/lib/settings/settings-panel.mjs'), list = jsSource('ui/pages/list/list.js'), bridgeRs = srcModule('bridge/mod.rs'), lib = srcModule('lib.rs') + read('../../src-tauri/src/view/live_port.rs'), poll = read('../../src-tauri/src/view/view_poll.rs')
@@ -35,8 +36,8 @@ test('#3888 Rust 沒有打字開關欄位與指令，舊存檔欄位下次寫入
 })
 
 test('#3888 守門：打字請求不看另外的開關，進行中的打字只看能不能連過去', () => {
-  assert.ok(!poll.split('#[cfg(test)]')[0].includes('input_allowed'))
-  assert.ok(!poll.split('#[cfg(test)]')[0].includes('Refused::InputOff'))
+  assert.ok(!rustProd(poll).includes('input_allowed'))
+  assert.ok(!rustProd(poll).includes('Refused::InputOff'))
   assert.match(lib, /st\.view_allowed\(self\.mobile\)/)
   assert.ok(!lib.includes('input_allowed'))
 })
