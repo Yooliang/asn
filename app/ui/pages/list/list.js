@@ -33,6 +33,7 @@ import { advancedVendorOf } from '../../lib/settings/advanced.mjs'
 import { DIMS, groupOptions, normalizeSortBy, rosterPick } from '../../lib/roster/dims.mjs'
 import { createReportScheduler } from '../../lib/core/report-reload.mjs'
 import { emo, initial, plain } from '../../lib/chat/text.mjs'
+import { nickWithDevice } from '../../lib/roster/twin-device.mjs'
 import { ChatPane } from '../../lib/chat/chatpane.mjs'
 import { TermView } from '../../lib/term/term-view.mjs'
 import { ActionBar } from '../../lib/chat/actionbar.mjs'
@@ -589,7 +590,7 @@ const app = createApp({
       reloginBar, localNotices, localConfirm, dismissLocalNotice, actLocalNotice, askLocalNotice, cancelLocalNotice, confirmLocalNotice, roomsNote, refreshRooms,
       frame, FRAMES, FRAME_LABEL, setFrame, closeTo, CLOSE_CHOICES, CLOSE_LABEL, setCloseTo, trayOk, autostart, setAutostart, RESIZE_DIRS, resizeFrom, avMenu,
       contextLabel, avOf, avatars, elevatedBadge, meAv, headLock: isWeb ? WEB_LOCK_TEXT : null, avBusy, avMsg, avFile, selfHasUpload, pickAvatar, removeAvatar,
-      openMember, ui, MODES, MODE_LABEL, setMode, tabItems, tabBar, wheelTabs, mergedTabs, paneNames, logs, wideLogs, sendTo: sendMsg, nudgeTo, addBarRecord, sendAttachTo, loadOlder, photoApi, shotApi, usageApi: phoneUsageApi ?? usageApi, usageAccount,compactLimit, activateTab, closeChatTab: closeOneChatTab, toggleDp, plain,
+      openMember, ui, MODES, MODE_LABEL, setMode, tabItems, tabBar, wheelTabs, mergedTabs, paneNames, logs, wideLogs, sendTo: sendMsg, nudgeTo, addBarRecord, sendAttachTo, loadOlder, photoApi, shotApi, usageApi: phoneUsageApi ?? usageApi, usageAccount,compactLimit, activateTab, closeChatTab: closeOneChatTab, toggleDp, plain, nickWithDevice,
       chatTabMenu, chatTabMenuPanel, chatTabMenuPos, openChatTabMenu, closeChatTabMenu, tabPinLabel, menuCloseTab, menuCloseOther, menuCloseRight, menuCloseAll, menuCloseIdle, hasIdleTabs, setPaneCall, menuTogglePin, isChatTabPinned,
       tabSort, tabDragClass,
       caps, MY_STATUS: MY_STATUS_OPTIONS, selfDeviceName, CONN_LABEL, connWhy, rosterMiss, rosterBusy, rosterRetry, TOP_TABS_LINE, FIXED_TABS, TOP_TABS, top, goTop, chatRows, chatQuery, chatsUnreadN, partnersUnread, listTimeText, chatRowsPinned, isChatPinned, buddyMenuTitle, buddyPin, buddyMenuTogglePin, roomMenu, roomMenuPos, roomMenuEl, roomMenuItems, roomPin, openRoomMenu, listRowPressOf, roomMenuTogglePin, roomMenuPick, onPartnerOpDone, GUIDE_ENTRY_LABEL, GUIDE_ENTRY_SUB, ads, adImageSrc, pageSrc, pageDone, pageBroken, DIMS, dims, setTabDim, groupOptions, dev, dimTab: computed(() => dims.tabDim), isDevice, moreOn, moreOpen, moreWrap, morePop, morePos, toggleMore, rail, moreUnreadN, me, nowPlayingText: computed(() => nowPlayingLine(nowPlaying.value)), notifyPrefs, friends, conn, shown, query, onlyView, onlyOptions, ONLY_VIEW_ARIA, collapsed,
