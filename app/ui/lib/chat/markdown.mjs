@@ -1,4 +1,5 @@
 import { BARE_URL } from './bare-url.mjs'
+import { literalAt } from './literal-names.mjs'
 import { emo, esc, keepsLetters } from './text.mjs'
 
 const MAX_LEN = 60000
@@ -68,9 +69,9 @@ function inline(s, depth = 0, inCell = false) {
   const n = s.length
   while (i < n) {
     const c = s[i]
-    // 反斜線跳脫
+    const name = literalAt(s, i)
+    if (name) { flush(); out += esc(name); i += name.length; continue }
     if (c === '\\' && i + 1 < n && PUNCT.includes(s[i + 1])) { buf += s[i + 1]; i += 2; continue }
-    // 行內程式碼：同樣長度的反引號包住；內容不換表情
     if (c === '`') {
       let j = i; while (s[j] === '`') j++
       const run = s.slice(i, j)
