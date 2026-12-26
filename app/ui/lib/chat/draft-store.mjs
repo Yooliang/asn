@@ -3,6 +3,8 @@ let keeper = null
 
 export const setDraftKeeper = k => { keeper = k }
 
+export const cleanDrafts = texts => Object.fromEntries(Object.entries(texts ?? {}).filter(([key, text]) => key && typeof text === 'string' && text))
+
 export const draftKeyOf = friend => friend?.partnerId || friend?.id || ''
 
 function makeStore() {

@@ -47,7 +47,9 @@ import {
   normalizeDpMode
 } from '../../lib/roster/merge.mjs'
 import { planRestore, sameSession } from '../../lib/chat/session.mjs'
-import { draftsOf } from '../../lib/chat/draft-store.mjs'
+import { draftsOf, setDraftKeeper } from '../../lib/chat/draft-store.mjs'
+import { createAppDrafts } from '../../lib/chat/app-drafts.mjs'
+import { pageVisibility } from '../../shells/page-visibility.mjs'
 import { keepWindowDrafts } from '../../lib/chat/window-drafts.mjs'
 import { orderTabs } from '../../lib/roster/ctabs.mjs'
 import { nowPlayingLine } from '../../lib/roster/now-playing.mjs'
@@ -678,6 +680,7 @@ app.component('asn-group-head', AsnGroupHead)
 await loadAvatarStyle(currentAvatarStyle())
 app.provide(NOTICE_API, authApi)
 app.provide(TAKEOVER_API, taskManagerApi)
+if (!isWeb && !info.shot) setDraftKeeper(await createAppDrafts({ store: store('drafts'), onHide: fn => pageVisibility.watch(shown => { if (!shown) void fn() }) }))
 keepWindowDrafts({ hub: core.hub, emit, drafts: draftsOf(app) })
 app.provide(PANE_TELL, termTell.api)
 const root = app.mount('#app')
