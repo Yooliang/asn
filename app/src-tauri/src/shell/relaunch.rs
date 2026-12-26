@@ -56,9 +56,8 @@ pub async fn relaunch_and_exit(handle: &tauri::AppHandle, work_dir: &Path, reaso
     let pid = std::process::id();
     let mgr = handle.state::<crate::bridge::Manager>();
     let res = run_steps(
-        || std::env::current_exe().map_err(|e| e.to_string()).and_then(|p| exe_usable(&p)),
+        || crate::appimage::app_file().map_err(|e| e.to_string()).and_then(|p| exe_usable(&p)),
         || mgr.drain_for_relaunch(DRAIN_TIMEOUT),
-        // 不用 tauri 的 AppHandle 重開：它讓新程序繼承本程序的 stderr，斷掉的管線會一路傳下去（#1771）
         crate::ui_log::relaunch_self,
         |was_running| {
             if let Some(gd) = crate::guard::guard_dir() {

@@ -248,7 +248,7 @@ impl Config {
             perm_wake: None,
             acct_wake: false,
             engines_pi_added: engines.pi_added,
-            engine_env: std::env::vars().collect(),
+            engine_env: crate::appimage::vars(),
             agents_file: if cfg!(test) { work_dir_agents } else { crate::envc::get_os("ASN_AGENTS_FILE").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| crate::identity::relay_home().join("agents.json")) },
             home: if cfg!(test) { work_dir_home } else { home },
             engine_refresh_ms: env_u64("ASN_ROSTER_MS", 60_000),

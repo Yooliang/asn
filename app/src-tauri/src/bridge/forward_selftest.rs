@@ -301,11 +301,9 @@ fn serve(l: TcpListener, st: Arc<Mutex<Shared>>, stop: Arc<AtomicBool>) {
     }
 }
 
-// ───────── 起兩個隔離的 claude ─────────
-
-/// 隔離環境：不帶任何 CLAUDE／ANTHROPIC 開頭與金鑰、權杖類的環境變數；模型指向本機假伺服器，設定資料夾獨立
 fn child_env(cfg: &Path, port: u16, role: &str) -> Vec<(String, String)> {
-    let mut e: Vec<(String, String)> = std::env::vars()
+    let mut e: Vec<(String, String)> = crate::appimage::vars()
+        .into_iter()
         .filter(|(k, _)| {
             let u = k.to_ascii_uppercase();
             !(u.starts_with("CLAUDE") || u.starts_with("ANTHROPIC") || ["KEY", "TOKEN", "SECRET", "PASSWORD"].iter().any(|w| u.contains(w)))

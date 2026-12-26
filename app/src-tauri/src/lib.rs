@@ -44,7 +44,7 @@ mod first_run;
 #[path = "mailroom/self_windows.rs"] #[cfg(desktop)]
 mod self_windows;
 #[path = "mailroom/open_request.rs"] mod open_request;
-#[path = "paths/home.rs"] mod home;
+#[path = "paths/home.rs"] mod home; #[path = "paths/appimage.rs"] mod appimage; #[path = "paths/bundled.rs"] #[cfg(desktop)] mod bundled;
 #[path = "device/identity.rs"] mod identity;
 #[path = "mailroom/invite_link.rs"] mod invite_link;
 #[path = "accounts/lastlogin.rs"] mod lastlogin;
@@ -407,7 +407,7 @@ struct StartupInfo {
     error: Option<String>,
     platform: Option<&'static str>,
     needs_login: bool,
-    can_skip_login: bool,
+    has_node: bool,
     last_login: Option<lastlogin::LastLoginView>,
     shot: bool,
     poll_ms: u64,
@@ -429,8 +429,8 @@ fn startup_info(app: State<'_, App>, auth: State<'_, auth::AuthState>) -> Startu
         old_names: app.relay.as_ref().map(|r| r.active_names().into_iter().skip(1).collect()).unwrap_or_default(),
         error: app.init_error.clone(),
         platform: crate::relay::platform_name(),
-        needs_login: account::needs_login(app.relay.is_some(), auth.status().signed_in, account::login_skipped(&app.data_dir)),
-        can_skip_login: app.relay.is_some(),
+        needs_login: account::needs_login(app.relay.is_some(), auth.status().signed_in || account::shot_without_login(&app.data_dir, app.shot.is_some())) || account::switch::held(&app.data_dir, &auth),
+        has_node: app.relay.is_some(),
         last_login: lastlogin::view(&app.data_dir),
         shot: app.shot.is_some(),
         poll_ms: env_ms("ASN_POLL_MS", 120_000),
@@ -493,12 +493,15 @@ pub fn run() {
         }
     }
 
-    // 資料資料夾：Windows 是 %APPDATA%\tw.yooliang.asn（舊識別資料夾的內容首次啟動時複製過來，見 datadir.rs）
     let data_dir = crate::envc::get_os("ASN_DATA").map(PathBuf::from).unwrap_or_else(|| datadir::startup(&work_dir, shot.is_some()));
+    #[cfg(desktop)]
+    if let Some(old) = ui_log::after_pid(&args) {
+        ui_log::settle_after_pid(old, ui_log::AFTER_PID_WAIT, ui_log::AFTER_PID_EXTRA_WAIT, heartbeat::pid_alive, heartbeat::is_asn_process, |l| ui_log::log_info(&exit_log_dir, l));
+    }
+    account::drop_old_skip(&data_dir, shot.is_some());
+    account::switch::finish_at_startup(&data_dir, &identity::relay_home(), &node);
     settings::init(settings::Roots { data: data_dir.clone(), home: identity::relay_home(), work: (!work_dir.as_os_str().is_empty()).then(|| work_dir.clone()) });
-    settings::atomic::sweep_stale_in_background([Some(data_dir.clone()), Some(identity::relay_home()), (!work_dir.as_os_str().is_empty()).then(|| work_dir.clone())].into_iter().flatten().collect()); // #2171 清崩潰殘留的暫存檔（背景）
-    // 新裝電腦的預設值（#1617）：要在任何東西寫進 data_dir／work_dir 之前判斷（之後它們就不是空的了）。
-    // 截圖模式與 ASN_DATA 覆蓋（開發、測試用，不是真的安裝）不跑；沒有節點時 work_dir 是空路徑，當作沒有
+    settings::atomic::sweep_stale_in_background([Some(data_dir.clone()), Some(identity::relay_home()), (!work_dir.as_os_str().is_empty()).then(|| work_dir.clone())].into_iter().flatten().collect());
     #[cfg(all(desktop, feature = "gui"))]
     if !is_shot && crate::envc::get_os("ASN_DATA").is_none() {
         let wd = (!work_dir.as_os_str().is_empty()).then_some(work_dir.as_path());
@@ -532,13 +535,6 @@ pub fn run() {
         r.set_old_names(old);
         Arc::new(r)
     });
-
-    // 自己重開的新程序（--after-pid <舊 pid>）：先等舊的結束再做同名檢查，不然舊的心跳還新鮮會被判成同名已在跑（#581 審）
-    #[cfg(desktop)]
-    if let Some(old) = ui_log::after_pid(&args) {
-        // 10 秒等不到再多等 110 秒（#2204）；還是等不到就由下面的同名檢查擋下新的（舊的仍在跑，不會兩邊都沒）
-        ui_log::settle_after_pid(old, ui_log::AFTER_PID_WAIT, ui_log::AFTER_PID_EXTRA_WAIT, heartbeat::pid_alive, heartbeat::is_asn_process, |l| ui_log::log_info(&exit_log_dir, l));
-    }
 
     if let Some(r) = &relay_obj {
         if let Some(h) = heartbeat::other_instance(&work_dir, &r.window_name(), std::process::id()) {
@@ -702,7 +698,7 @@ pub fn run() {
             settings_cmds::voice_cfg_get, settings_cmds::voice_cfg_set, tts::tts_voices, tts::tts_speak, stt::stt_status, stt::stt_install, stt::stt_transcribe,
             agent_tools::ai_cli_detect, agent_tools::ai_cli_status, agent_tools::ai_cli_install, agent_tools::ai_cli_login, stt::stt_cancel,
             wins::open_chat, wins::open_panel, wins::ui_scale_cmds::ui_scale_apply, wins::ui_scale_cmds::ui_scale_set, wins::ui_scale_cmds::ui_scale_step, wins::close_panels, wins::chat_visible, wins::window_watched, wins::close_chats, wins::open_windows, wins::main_visible, wins::show_main, wins::main_layout, wins::shake, wins::show_toast, wins::toast_painted, wins::toast_click, wins::setup_progress_snapshot, wins::win_ctl, wins::frame_native, wins::set_frame, wins::take_shot, system_cmds::capture_ui_ready,
-            account::auth_status, account::last_login_set_avatar, account::auth_login, account::auth_cancel, account::auth_logout, account::auth_account_info, account::auth_account_name_set, account::auth_other_account_auto_get, account::auth_other_account_auto_set, web_idle::auth_web_idle_get, web_idle::auth_web_idle_set,account::auth_device_prefs_get, account::auth_device_prefs_set, account::auth_chat_pins_get, account::auth_chat_pins_set, account::auth_projects_get, account::auth_projects_set, account::auth_notice_prefs_get, account::auth_notice_prefs_set, account::auth_bind, account::auth_skip_login, account::update_remote_request, account::update_remote_status, account::setup_remote_request, account::setup_remote_status, account::setup_device_request, account::setup_device_fetch, account::setup_device_cancel, account::claude_auth::setup_node_state, account::claude_auth::setup_node_key_fetch, account::claude_auth::setup_node_pair_clear,
+            account::auth_status, account::last_login_set_avatar, account::auth_login, account::auth_cancel, account::auth_locked, account::auth_unlock, account::auth_logout, account::auth_take_over, account::auth_account_info, account::auth_account_name_set, account::auth_other_account_auto_get, account::auth_other_account_auto_set, web_idle::auth_web_idle_get, web_idle::auth_web_idle_set,account::auth_device_prefs_get, account::auth_device_prefs_set, account::auth_chat_pins_get, account::auth_chat_pins_set, account::auth_projects_get, account::auth_projects_set, account::auth_notice_prefs_get, account::auth_notice_prefs_set, account::auth_bind, account::update_remote_request, account::update_remote_status, account::setup_remote_request, account::setup_remote_status, account::setup_device_request, account::setup_device_fetch, account::setup_device_cancel, account::claude_auth::setup_node_state, account::claude_auth::setup_node_key_fetch, account::claude_auth::setup_node_pair_clear,
             cloud_invite::cloud_agent_create, cloud_invite::cloud_agent_list, cloud_invite::cloud_agent_revoke, cloud_invite::cloud_agent_rename, cloud_invite::cloud_agent_approve, cloud_invite::cloud_agent_peek, cloud_invite::cloud_agent_claim, cloud_invite::cloud_channel_list, cloud_invite::cloud_channel_invite,
             site_releases::site_releases, site_releases::update_feed::update_feed, tray::set_close_to_tray, tray::set_tray_unread, tray::tray_available, tray::autostart_supported, tray::autostart_get, tray::autostart_blocked, tray::autostart_note, guard::guard_get, guard::guard_set, guard::guard_resume, tray::autostart_set, updater::update_check, updater::update_install, perm_remote::ask_local::partner_ask_offer, perm_remote::ask_local::partner_ask_choose, relay_cmds::perm_req_list, relay_cmds::perm_req_decide, relay_cmds::perm_req_reply, relay_cmds::secret_req_pending, relay_cmds::secret_req_reply,
         ]);
@@ -710,7 +706,7 @@ pub fn run() {
     let builder = builder.invoke_handler(tauri::generate_handler![
         startup_info, relay_cmds::relay_list, relay_cmds::relay_inbox, relay_cmds::relay_ack, relay_cmds::relay_rooms, relay_cmds::relay_group, relay_cmds::invite_pending, relay_cmds::invite_peek, relay_ui_cmds::relay_send, relay_ui_cmds::relay_chat_history, relay_ui_cmds::relay_read_sync, relay_ui_cmds::relay_sent_status, relay_ui_cmds::relay_send_attachment, relay_ui_cmds::relay_attachment_fetch, relay_ui_cmds::relay_avatar, relay_ui_cmds::relay_partner_avatar, relay_ui_cmds::relay_set_avatar,
         settings_cmds::set_presence, settings_cmds::set_foreground, settings_cmds::link_replaced, settings_cmds::link_retry, settings_cmds::device_name_align, settings_cmds::store_load, settings_cmds::store_save, settings_cmds::settings_patch, settings_cmds::quit_app, system_cmds::capture_ui_ready, system_cmds::shot_frontend_log, system_cmds::ui_log, system_cmds::log_report_preview, system_cmds::log_report_send, system_cmds::open_link,
-        account::auth_status, account::last_login_set_avatar, account::auth_login, account::auth_cancel, account::auth_logout, account::auth_account_info, account::auth_account_name_set, account::auth_other_account_auto_get, account::auth_other_account_auto_set, web_idle::auth_web_idle_get, web_idle::auth_web_idle_set, account::auth_device_prefs_get, account::auth_device_prefs_set, account::auth_chat_pins_get, account::auth_chat_pins_set, account::auth_projects_get, account::auth_projects_set, account::auth_notice_prefs_get, account::auth_notice_prefs_set, account::auth_bind,
+        account::auth_status, account::last_login_set_avatar, account::auth_login, account::auth_cancel, account::auth_locked, account::auth_unlock, account::auth_logout, account::auth_take_over, account::auth_account_info, account::auth_account_name_set, account::auth_other_account_auto_get, account::auth_other_account_auto_set, web_idle::auth_web_idle_get, web_idle::auth_web_idle_set, account::auth_device_prefs_get, account::auth_device_prefs_set, account::auth_chat_pins_get, account::auth_chat_pins_set, account::auth_projects_get, account::auth_projects_set, account::auth_notice_prefs_get, account::auth_notice_prefs_set, account::auth_bind,
         account::update_remote_request, account::update_remote_status, account::setup_remote_request, account::setup_remote_status, account::setup_device_request, account::setup_device_fetch, account::setup_device_cancel, account::claude_auth::setup_node_state, account::claude_auth::setup_node_key_fetch, account::claude_auth::setup_node_pair_clear,
         cloud_invite::cloud_agent_create, cloud_invite::cloud_agent_list, cloud_invite::cloud_agent_revoke, cloud_invite::cloud_agent_rename, cloud_invite::cloud_agent_approve, cloud_invite::cloud_agent_peek, cloud_invite::cloud_agent_claim, cloud_invite::cloud_channel_list, cloud_invite::cloud_channel_invite,
         site_releases::site_releases, site_releases::update_feed::update_feed, android::relay_attachment_save, android::relay_attachment_saved_state, android::relay_attachment_saved_record, android::android_launchers, android::android_launch_cancel, android::android_push_register, android::android_push_unregister, android::android_launch, android::android_partner_op, android::android_partner_ops, android::android_partner_archive, android::android_partner_usage_since, android::android_acct_list, android::android_acct_roster, android::android_acct_switch, android::android_acct_status, android::android_acct_cancel, android::term_view_remote_available, android::term_view_remote_start, android::term_view_remote_input, android::term_view_remote_set, android::term_view_remote_stop, android::term_view_remote_granted, android::term_view_remote_revoke,android::android_known_list, android::android_known_challenge, android::android_known_answer, android::android_known_token, android::android_known_confirm, android::android_known_forget, android::android_known_restore, android::android_known_rename, android::android_term_req_list, android::android_term_req_decide, relay_cmds::perm_req_list, relay_cmds::perm_req_decide, relay_cmds::perm_req_reply, relay_cmds::secret_req_pending, relay_cmds::secret_req_reply, android::android_room_read, android::android_room_post, relay_ui_cmds::relay_partner_list, relay_ui_cmds::relay_device_replace_candidates, relay_ui_cmds::relay_device_replace, relay_ui_cmds::relay_device_replace_dismiss, relay_ui_cmds::relay_device_web_sessions, relay_ui_cmds::relay_device_web_logout, relay_ui_cmds::relay_device_web_logout_all, relay_ui_cmds::relay_device_web_pin_set, relay_ui_cmds::relay_partner_succeed,

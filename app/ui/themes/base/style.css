@@ -409,7 +409,6 @@ button,input,select,textarea{color:inherit}
 .me-dp:hover{filter:brightness(1.07)}
 .login-h{color:var(--title-fg)}
 .login-sub{color:var(--muted)}
-.login-skip{background:none;color:var(--link)}
 html.frame-native .win{box-shadow:none}
 .chat-stack > .pane:only-child{background:linear-gradient(var(--panel-head),var(--panel) 80px)}
 .home-pane{background:var(--panel)}

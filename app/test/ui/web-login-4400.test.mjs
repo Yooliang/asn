@@ -167,7 +167,7 @@ test('#4400 網頁主機：啟動資訊在登入判斷完才回，沒登入要�
   assert.equal(info.needs_login, true)
   assert.equal(info.version, '1.2.3')
   assert.equal(info.node, '')
-  assert.equal(info.can_skip_login, false)
+  assert.equal(info.has_node, false)
   assert.equal(info.shot, false)
   const inn = rig()
   inn.store.save({ access: 'AT', refresh: 'RT', expiresAt: 1000 + 3600 * 1000 })

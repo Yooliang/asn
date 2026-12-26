@@ -21,15 +21,12 @@ const TOAST_MS: u64 = 4000;
 const PROG_W: f64 = 360.0;
 const PROG_H: f64 = 208.0;
 const PROG_LABEL: &str = "setup-progress";
-/// 第幾輪：每次開小窗加一。結束後的自動關窗要帶著自己那一輪的編號，編號不同就不關（新的一輪已經接手）
 static PROG_ROUND: AtomicU64 = AtomicU64::new(0);
-/// 做完之後多久自己關（秒）
 pub const PROG_DONE_SECS: u64 = 8;
 
-/// 小窗的位置（物理像素）：貼工作區右下角，疊在 3 個提示視窗的位置之上，永遠不會跟任何一個提示重疊
 pub fn progress_origin(wa_x: i32, wa_y: i32, wa_w: i32, wa_h: i32, sf: f64) -> (i32, i32) {
     let (pw, ph, th, gap) = ((PROG_W * sf) as i32, (PROG_H * sf) as i32, (TOAST_H * sf) as i32, (TOAST_GAP * sf) as i32);
-    (wa_x + wa_w - pw - gap, wa_y + wa_h - (th + gap) * TOAST_MAX as i32 - ph - gap)
+    (wa_x + wa_w - pw - gap, (wa_y + wa_h - (th + gap) * TOAST_MAX as i32 - ph - gap).max(wa_y))
 }
 
 static PROG_LAST: Mutex<Vec<serde_json::Value>> = Mutex::new(Vec::new());
@@ -73,14 +70,15 @@ pub fn open_setup_progress(app: &AppHandle, job: Job) -> Result<u64, String> {
         let _ = w.show();
         return Ok(round);
     }
+    let k = ui_scale_cmds::current(app);
     let origin = app.primary_monitor().ok().flatten().map(|m| {
         let wa = m.work_area();
         let sf = m.scale_factor();
-        let (x, y) = progress_origin(wa.position.x, wa.position.y, wa.size.width as i32, wa.size.height as i32, sf);
+        let (x, y) = progress_origin(wa.position.x, wa.position.y, wa.size.width as i32, wa.size.height as i32, sf * k);
         (x, y, sf)
     });
     let progress = WebviewWindowBuilder::new(app, PROG_LABEL, WebviewUrl::App("pages/setup-progress/setup-progress.html".into()));
-    let mut builder = fixed(progress, (PROG_W, PROG_H))
+    let mut builder = fixed(progress, k, (PROG_W, PROG_H))
         .title("ASN 安裝並登入")
         .decorations(false)
         .transparent(true)
@@ -96,8 +94,9 @@ pub fn open_setup_progress(app: &AppHandle, job: Job) -> Result<u64, String> {
         builder = builder.position(x as f64 / sf, y as f64 / sf);
     }
     let w = builder.build().map_err(|e| e.to_string())?;
+    fill_fixed(&w, k);
     if let Some((x, y, _)) = origin {
-        let _ = w.set_position(PhysicalPosition::new(x, y));   // 建窗時的位置是邏輯座標；多螢幕縮放不同時這裡校正
+        let _ = w.set_position(PhysicalPosition::new(x, y));
     }
     if !cfg!(windows) {
         let _ = w.show();
@@ -522,16 +521,16 @@ pub async fn show_toast(app: AppHandle, slots: State<'_, Slots>, state: State<'_
     let label = format!("toast-{}-{}", slot, SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
     let status = if ["online", "busy", "away", "offline"].contains(&toast.status.as_str()) { toast.status.as_str() } else { "online" };
     let url = toast_url(&toast, status);
-    // 貼工作區右下角（扣掉工作列），第 slot 則往上疊
+    let k = ui_scale_cmds::current(&app);
     let origin = app.primary_monitor().ok().flatten().map(|m| {
         let sf = m.scale_factor();
         let wa = m.work_area();
-        let (tw, th, gap) = ((TOAST_W * sf) as i32, (TOAST_H * sf) as i32, (TOAST_GAP * sf) as i32);
+        let (tw, th, gap) = ((TOAST_W * sf * k) as i32, (TOAST_H * sf * k) as i32, (TOAST_GAP * sf * k) as i32);
         let x = wa.position.x + wa.size.width as i32 - tw - gap;
         let y = wa.position.y + wa.size.height as i32 - (th + gap) * (slot as i32 + 1);
         (x, y, sf)
     });
-    let mut builder = fixed(WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(url.into())), (TOAST_W, TOAST_H))
+    let mut builder = fixed(WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(url.into())), k, (TOAST_W, TOAST_H))
         .title("ASN 提示")
         .decorations(false)
         .transparent(true)
@@ -554,12 +553,13 @@ pub async fn show_toast(app: AppHandle, slots: State<'_, Slots>, state: State<'_
         Ok(w) => w,
         Err(e) => { release(&app, slot); return Err(e.to_string()); }
     };
+    fill_fixed(&w, k);
     let (a_ev, l_ev) = (app.clone(), label.clone());
     w.on_window_event(move |ev| {
         if let WindowEvent::Destroyed = ev { a_ev.state::<Painted>().forget(&l_ev); }
     });
     if let Some((x, y, _)) = origin {
-        let _ = w.set_position(PhysicalPosition::new(x, y));   // 建窗時的位置是邏輯座標；多螢幕縮放不同時這裡校正
+        let _ = w.set_position(PhysicalPosition::new(x, y));
     }
     if !cfg!(windows) {
         let _ = w.show();
@@ -783,7 +783,7 @@ mod fit_screen;
 
 #[path = "wins/fixed.rs"]
 mod fixed_size;
-pub use fixed_size::fixed;
+pub use fixed_size::{fill_fixed, fixed};
 
 #[path = "wins/setup_job.rs"]
 mod setup_job;

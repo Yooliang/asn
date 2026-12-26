@@ -96,10 +96,9 @@ pub fn autostart_supported() -> bool {
     cfg!(any(windows, target_os = "linux"))
 }
 
-/// 這份 ASN 有沒有開自動啟動（以系統上真實的登錄值／.desktop 檔為準，不另存一份）。--shot 測試模式不碰系統。
 #[tauri::command]
 pub fn autostart_get(app: State<'_, crate::App>) -> bool {
-    app.shot.is_none() && std::env::current_exe().is_ok_and(|exe| autostart_mine(&exe))
+    app.shot.is_none() && crate::appimage::app_file().is_ok_and(|exe| autostart_mine(&exe))
 }
 
 #[tauri::command]
@@ -107,7 +106,7 @@ pub fn autostart_set(app: State<'_, crate::App>, on: bool) -> Result<(), String>
     if app.shot.is_some() {
         return Err("--shot 模式不改系統設定".into());
     }
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe = crate::appimage::app_file().map_err(|e| e.to_string())?;
     autostart_check(on, &exe)?;
     if !on && !autostart_mine(&exe) {
         elog!("開機啟動：沒有這份 ASN 的啟動項，不刪任何東西");
@@ -128,15 +127,11 @@ pub fn is_dev_build_path(exe: &std::path::Path) -> bool {
     p.contains("\\target\\release\\") || p.contains("\\target\\debug\\")
 }
 
-/// 這個執行檔不能開機啟動時的中文原因（正式版回 None）。設定頁用它顯示原因、把開關反灰
 #[tauri::command]
 pub fn autostart_blocked() -> Option<String> {
-    std::env::current_exe().ok().filter(|e| is_dev_build_path(e)).map(|_| DEV_BUILD_AUTOSTART_MSG.to_string())
+    crate::appimage::app_file().ok().filter(|e| is_dev_build_path(e)).map(|_| DEV_BUILD_AUTOSTART_MSG.to_string())
 }
 
-/// 設定頁在開關旁多提示的一句（不影響能不能開，沒有就回 None）：開機啟動項指向另一份還在的 ASN（#3191）。
-/// 開發版不提示（它已經被 `autostart_blocked` 擋下，也不去讀系統啟動項）。
-/// entry＝讀系統啟動項的函式（None＝沒有；Some(None)＝有但看不出指到哪；Some(Some(路徑))＝指到那個執行檔）
 pub fn autostart_other_copy_note(
     exe: &std::path::Path,
     entry: impl FnOnce() -> Option<Option<std::path::PathBuf>>,
@@ -150,13 +145,25 @@ pub fn autostart_other_copy_note(
 
 #[tauri::command]
 pub fn autostart_note() -> Option<String> {
-    let exe = std::env::current_exe().ok()?;
+    let exe = crate::appimage::app_file().ok()?;
     autostart_other_copy_note(&exe, sys::entry, std::path::Path::exists).map(str::to_string)
 }
 
-/// 系統裡那一項（開機啟動的啟動項、自動重新開啟的排程）能不能當成這份 ASN 的：不是的話畫面當沒開、按關也不動它（#2411）。
-/// 指向自己的算；正式版另外把指向開發版、或檔案已經不在的算進來（以前誤寫、搬家留下的要清得掉）。
-/// 看不出指到哪（None）：正式版算，開發版不算。
+fn moved_away(entry: Option<Option<std::path::PathBuf>>, exe: &std::path::Path, exists: impl Fn(&std::path::Path) -> bool) -> bool {
+    !is_dev_build_path(exe) && entry.flatten().is_some_and(|t| !exists(&t))
+}
+
+pub fn repair_autostart() {
+    let Ok(exe) = crate::appimage::app_file() else { return };
+    if !cfg!(target_os = "linux") || !moved_away(sys::entry(), &exe, std::path::Path::exists) {
+        return;
+    }
+    match sys::set(true, &exe) {
+        Ok(()) => elog!("開機啟動：原本指到的檔案不在了，已改成這一份"),
+        Err(e) => elog!("開機啟動：原本指到的檔案不在了，改寫失敗：{e}"),
+    }
+}
+
 pub fn entry_is_ours(target: Option<&std::path::Path>, exe: &std::path::Path, exists: impl Fn(&std::path::Path) -> bool) -> bool {
     let installed = !is_dev_build_path(exe);
     match target {
@@ -373,6 +380,20 @@ mod tests {
         assert_eq!(autostart_check(true, dev).unwrap_err(), "開發版不能設定開機自動啟動，請用正式安裝的 ASN");
         assert!(autostart_check(false, dev).is_ok(), "關閉要放行，才清得掉以前誤寫的項目");
         assert!(autostart_check(true, Path::new(r"C:\Program Files\ASN\asn.exe")).is_ok());
+    }
+
+    #[test]
+    fn 啟動項指到的檔案不在了才改寫_開發版不動() {
+        use std::path::{Path, PathBuf};
+        let image = Path::new("/home/me/ASN.AppImage");
+        let mount = PathBuf::from("/tmp/.mount_ASN_0aBcDe/usr/bin/asn");
+        assert!(moved_away(Some(Some(mount.clone())), image, |_| false));
+        assert!(!moved_away(Some(Some(mount.clone())), image, |_| true), "檔案還在的不碰");
+        assert!(!moved_away(Some(None), image, |_| false), "看不出指到哪的不碰");
+        assert!(!moved_away(None, image, |_| false), "沒開自動啟動的不會被打開");
+        assert!(!moved_away(Some(Some(mount)), Path::new("/src/target/release/asn"), |_| false));
+        let src = crate::settings::src_scan::prod_source(include_str!("tray.rs"));
+        assert!(!src.contains("current_exe()"), "啟動項要寫 appimage::app_file()，AppImage 的執行檔路徑關掉就不見");
     }
 
     #[test]

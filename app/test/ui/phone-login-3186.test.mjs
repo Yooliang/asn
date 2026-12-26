@@ -65,10 +65,10 @@ test('#3186 手機登入中的字樣講手機、提醒自己切回來；電腦�
   assert.doesNotMatch(phaseText('waiting', 'google'), /切回來/)
 })
 
-test('#3186 手機載共用的登入與引導頁：走外殼的視窗接法、建好節點請外殼重開、沒有「暫時不登入」', () => {
+test('#3186 手機載共用的登入與引導頁：走外殼的視窗接法、建好節點請外殼重開', () => {
   const login = jsSource('ui/pages/login/login.js'), onboard = jsSource('ui/pages/onboard/onboard.js')
   assert.ok(login.includes('initShellFrame as initFrame') && onboard.includes('initShellFrame as initFrame'))
-  assert.ok(login.includes('const canSkip = !isPhone && info.can_skip_login === true'))
+  assert.ok(login.includes('const stillRunning = !isPhone && info.has_node === true'))
   assert.match(login, /next\.action === 'wait' && isPhone[\s\S]{0,200}bridge\.relaunch\(\)/)
   assert.ok(onboard.includes('phone: isPhone'), '改名走手機自己的指令')
   assert.ok(onboard.includes('if (piLocalApi) connect.value = true; else return finish()'), '沒有本機工具的平台跳過連接工具那一步')

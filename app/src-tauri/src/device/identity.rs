@@ -199,6 +199,10 @@ pub struct Identity {
     pub anon: Option<String>,
 }
 
+pub fn from_env() -> bool {
+    ["ASN_RELAY_ID", "ASN_RELAY_KEY"].iter().any(|k| crate::envc::get(k).is_some_and(|v| !v.trim().is_empty()))
+}
+
 pub fn resolve() -> Result<Identity, String> {
     resolve_in(&crate::home::resolve())
 }
