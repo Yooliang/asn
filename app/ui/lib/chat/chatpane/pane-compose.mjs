@@ -131,6 +131,7 @@ export function usePaneCompose({
     })
     const checkShown = () => { void checkTop(); void checkEmpty() }
     onMounted(() => nextTick(checkEmpty))
+    watch(() => props.friend?.historyFailed, (failed, was) => { if (was && !failed && olderFailed.value && !props.log.length) older[props.friend.id] = undefined })
     watch(() => props.friend?.id, () => { armed = true; scrollDown(); nextTick(checkShown) }, { flush: 'sync' })
     let usingTerm = false
     const onTermUsed = () => { usingTerm = true }
@@ -273,6 +274,9 @@ export function usePaneCompose({
       ev.preventDefault()
       send()
     }
+    const sizeWatch = typeof ResizeObserver === 'function' ? new ResizeObserver(follow.noteSize) : null
+    watch(msgsEl, el => { sizeWatch?.disconnect(); if (el) sizeWatch?.observe(el) }, { flush: 'post' })
+    onBeforeUnmount(() => sizeWatch?.disconnect())
     function nudge() {
       if (nudgeCooling.value) return
       nudgeCooling.value = true; setTimeout(() => { nudgeCooling.value = false }, 2500)
