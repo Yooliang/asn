@@ -40,7 +40,7 @@ test('設備改名：名字只有一個（後台）、最多 40 字；只有 dev
   assert.ok(info.length > 500 && old.length > 100)
   assert.doesNotMatch(info + old, /v-html/, '名字只當文字')
   assert.match(dp, /<h3 class="dv-name">\{\{ dev\.identity\.title \}\}<\/h3>/, '現在的名字（空白時是辨認線索）在頁首')
-  assert.match(info, /<asn-button @click="\$emit\('rename-start'\)">\{\{ ACTION_TEXT\.rename \}\}<\/asn-button>/, '改名只在動作區（#1829），不在上方那排按鈕')
+  assert.match(info, /<asn-button :disabled="!!renameLocked" @click="\$emit\('rename-start'\)">\{\{ ACTION_TEXT\.rename \}\}<\/asn-button>/, '改名只在動作區（#1829），不在上方那排按鈕')
   assert.match(panel, /@rename-start="renameStart"/, '殼把元件的 rename-start 接回 renameStart')
   assert.doesNotMatch(panel, /setView\('rename'\)/)
   assert.match(info, /v-model="renameText"/)
