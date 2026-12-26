@@ -19,6 +19,7 @@ import { hasNudge, hueOf, initial, plain, stripNudge, stripReplyHead, unwrapShel
 import { friendlySendError } from '../partner/display-only.mjs'
 import { notify, messageText } from '../notice/notify.mjs'
 import { noticePeer } from '../notice/toast-notify.mjs'
+import { quietTally } from '../chat/quiet-tally.mjs'
 import { clipRecordLine, recordRow, recordSink } from '../notice/notify-sinks.mjs'
 import { cutText } from './value.mjs'
 import { takeChatNote } from '../chat/chat-note.mjs'
@@ -55,6 +56,7 @@ function withTimeout(p, ms, what) {
 const ACK_CHUNK = 100
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const ITEM_RETRY_MAX = 3
+export const INBOX_PAGE = 50
 export const SPOOL_QUIET_OVER = 3
 export const BACKLOG_READ_WAIT_MS = 5_000
 export const PHONE_BACKLOG_AFTER_MS = 5 * 60_000
@@ -357,6 +359,7 @@ export class AsnCore {
     if (given) this.handed.add(given)
     if (!given || given.some(m => !forMe(m))) this.again = true
     if (this.pulling) return
+    const done = new Set(), tally = quietTally({ log: s => this.log(s), show: n => this.emit('notify', n) })
     this.pulling = true; if (!given) this.paced.inbox.mark()
     try {
       while (this.again || this.handed.waiting()) {
@@ -365,16 +368,16 @@ export class AsnCore {
         const backlog = m => m?.spooled === true || (this.backlogAfterMs > 0 && this.now() - (Date.parse(m?.created_at) || this.now()) > this.backlogAfterMs)
         const fresh = messages.filter(m => backlog(m) && forMe(m) && !this.seen.has(m.id))
         if (this.backlogAfterMs > 0 && fresh.length) await withTimeout(this.syncReads(true), Math.min(this.stepMs, BACKLOG_READ_WAIT_MS), 'readSync').catch(e => this.log(`read_sync skipped: ${e.message}`))
-        const quiet = fresh.length > SPOOL_QUIET_OVER; let quietN = 0, quietLast = null
+        const quiet = tally.started() || fresh.length > SPOOL_QUIET_OVER
         for (const m of messages) {
           if (!forMe(m)) continue
           try {
-            if (!this.seen.has(m.id) && !this.handed.again(m)) {
+            if (!this.seen.has(m.id) && !done.has(m.id) && !this.handed.again(m)) {
               this.seen.add(m.id)
               if (!takeChatNote(m, { friends: this.friends, logOf: id => this.#log(id), changed: id => { this.#scheduleSave(); this.emit('log', id) }, log: s => this.log(s), now: () => this.now() })) {
                 const q = quiet && backlog(m)
                 const f = await this.#incoming(m, { quiet: q || m.shared === true })
-                if (q && f && m.shared !== true) { quietN++; quietLast = f }
+                if (q && m.shared !== true) tally.add(f)
               }
             }
             this.itemFails.delete(m.id)
@@ -399,14 +402,12 @@ export class AsnCore {
           for (let i = 0; i < ids.length; i += ACK_CHUNK) await this.transport.ack(ids.slice(i, i + ACK_CHUNK))
           ids.forEach(i => this.seen.delete(i)); this.handed.settled(ids)
         }
-        if (quietN) {
-          this.log(`spool delivered ${quietN} message(s) quietly`)
-          this.emit('notify', { kind: 'msg', friend: quietLast, line: messageText('digest_msgs', { peer: noticePeer(quietLast), n: quietN }), count: quietN, sound: 'msg', toast: true, digest: true })
-        }
+        if (messages.length >= INBOX_PAGE && ids.some(i => !done.has(i))) this.again = true
+        ids.forEach(i => done.add(i))
         if (itemErr) this.#setConn('off', '有信件處理失敗（已跳過，詳見記錄）')
       }
       if (!given) this.inboxFails = 0
-    } catch (e) { this.log(`pull failed (${why}): ${e.message}`); const had = this.inboxOk; this.inboxOk = false; this.inboxFails++; this.#setConn('off', connReason(e)); if (had) this.emit('state') } finally { this.pulling = false }
+    } catch (e) { this.log(`pull failed (${why}): ${e.message}`); const had = this.inboxOk; this.inboxOk = false; this.inboxFails++; this.#setConn('off', connReason(e)); if (had) this.emit('state') } finally { tally.flush(); this.pulling = false }
     void this.refreshSentStatus(why)
   }
 
