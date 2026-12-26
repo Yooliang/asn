@@ -49,7 +49,7 @@ test('#6827 附件送不出去：訊息串尾端留一行；發言改成把那�
 test('#6827 群組窗格讀不到又沒有訊息：原位說讀不到並給重試；有訊息或沒錯就不出', async () => {
   const m = await mountPane(backend(), [], { log: [], extra: () => ({ friend: { id: 'room:g1', nick: '財務小組', room: true, status: 'idle' }, roomUnread: '群組暫時讀不到，請稍後再試。' }) })
   try {
-    const st = m.find('.conv-main > .asn-status.k-unreadable')
+    const st = m.find('.msgs > .asn-status.k-unreadable')
     assert.ok(st, '原位有讀不到的說明')
     assert.equal(st.querySelector('span').textContent, '群組暫時讀不到，請稍後再試。')
     await m.trigger(st.querySelector('.asn-status-retry'), 'click')

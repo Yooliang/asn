@@ -275,8 +275,10 @@
 :root[data-skin="line"] .m-chat .m-plate-head .m-plate-name{font-size:17px;font-weight:700}
 :root[data-skin="line"] .m-chat.is-room .m-plate-head .m-plate-sub{display:none}
 :root[data-skin="line"] .m-chat .m-plate-head .m-plate.is-offline .m-plate-name{color:var(--fg)}
-:root[data-skin="line"] .m-chat .m-plate-head .m-plate.is-offline .m-plate-sub{color:var(--muted)}
-:root[data-skin="line"] .m-chat .m-plate-head .m-plate-count{flex:none;font-size:14px;color:var(--muted)}
+:root[data-skin="line"] .m-chat .m-plate-head .m-plate-sub,:root[data-skin="line"] .m-chat .m-plate-head .m-plate.is-offline .m-plate-sub{color:var(--line-bg-ink)}
+:root[data-skin="line"] .m-chat .m-plate-head .m-plate-count{flex:none;font-size:14px;color:var(--line-bg-ink)}
+:root[data-skin="line"] .msgs .asn-status.k-unreadable,:root[data-skin="line"] .msgs .asn-status-retry{color:var(--line-bg-ink)}
+:root[data-skin="line"] .msgs .asn-status-retry{text-decoration:underline}
 :root[data-skin="line"] .m-chat .m-plate-head .m-head-term,:root[data-skin="line"] .m-chat .m-plate-head .m-head-call,:root[data-skin="line"] .m-chat .m-plate-head > .m-head-more{display:grid;place-items:center;flex:none;width:40px;height:40px;margin:0;border:0;border-radius:50%;background:transparent;color:var(--fg)}
 :root[data-skin="line"] .m-chat .m-plate-head .m-head-term.on{background:var(--ls-soft);color:var(--accent)}
 :root[data-skin="line"] .m-chat .m-plate-head .m-head-call:disabled{opacity:.45}

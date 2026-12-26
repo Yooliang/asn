@@ -12,7 +12,7 @@ const open = async ({ loggedIn, inClient, exp }, step) => {
   const page = { ...PAGE }
   Object.defineProperty(globalThis, 'location', { value: page, configurable: true })
   try {
-    const login = createLiffLogin({ sdk, liffId: 'x', base: 'https://relay.example.test', session, fetchFn: async () => { throw new Error('不該打到後台') }, now: () => 10_000, log: () => {} })
+    const login = createLiffLogin({ sdk, liffId: 'x', base: 'https://relay.example.test', session, fetchFn: async () => ({ ok: false, status: 401, json: async () => ({ error: 'unauthorized' }) }), now: () => 10_000, log: () => {} })
     return { out: await login[step](), asked, reloads: page.reloads }
   } finally {
     if (before) Object.defineProperty(globalThis, 'location', before)

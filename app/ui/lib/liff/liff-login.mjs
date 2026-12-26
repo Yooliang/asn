@@ -82,8 +82,9 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
   }
   const holdTrip = () => { if (awaiting()) noteTrip(now()) }
   const goLine = () => (cameBack() ? fail(LIFF_AGAIN_REASON, '剛去過 LINE，回來還是沒有登入') : again())
+  const signedOut = () => !sdk.isInClient?.() && !sdk.isLoggedIn()
   const tokenFresh = () => {
-    if (!sdk.isInClient?.() && !sdk.isLoggedIn()) return false
+    if (signedOut()) return false
     const exp = Number(sdk.getDecodedIDToken?.()?.exp)
     return !Number.isFinite(exp) || exp * 1000 > now()
   }
@@ -106,7 +107,8 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
   const jsonOf = async (res, what) => {
     try { return await res.json() } catch (e) { log('[ASN]', `${what}的回應不是 JSON：${String(e?.message ?? e)}`); return null }
   }
-  async function exchange(consent = false) {
+  const refused = () => (sdk.isInClient?.() || tokenFresh() ? fail('noToken', '後台說 ID token 無效') : relogin())
+  async function exchange({ consent = false, onRefused = refused } = {}) {
     const idToken = sdk.getIDToken()
     if (typeof idToken !== 'string' || !idToken) return fail('noToken', '沒有 ID token')
     const res = await post(LIFF_LOGIN_ACTION, consent ? { id_token: idToken, consent: LIFF_SIGNUP_CONSENT_VERSION } : { id_token: idToken })
@@ -116,6 +118,7 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
       log('[ASN]', 'LINE 登入：還沒有 ASN 帳號，要先同意才建立')
       return { ok: false, reason: LIFF_CONSENT_REASON }
     }
+    if (res.status === 401) return onRefused()
     if (!res.ok) return fail(reasonOf(res.status), `${res.status} ${typeof body?.error === 'string' ? body.error : ''}`.trim())
     if (body === null) return fail('offline', '回應沒有讀完')
     if (typeof body?.access_token !== 'string' || !body.access_token) return fail('unusable', '回應沒有憑證')
@@ -128,7 +131,6 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
       return fail(why === 'unusable' && awaiting() ? LIFF_AGAIN_REASON : why, `初始化失敗 ${String(e?.message ?? e)}`)
     }
     if (!sdk.isLoggedIn()) return goLine()
-    if (!tokenFresh()) return sdk.isInClient?.() ? fail('noToken', 'LINE 給的 ID token 已過期') : relogin()
     return together(() => exchange())
   }
   async function renewOnce() {
@@ -137,9 +139,9 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
       reload()
       return { ok: false, reason: 'redirecting' }
     }
-    return together(() => (tokenFresh() ? exchange() : relogin()))
+    return together(() => (tokenFresh() ? exchange({ onRefused: relogin }) : relogin()))
   }
-  const signup = () => together(() => (tokenFresh() ? exchange(true) : relogin()))
+  const signup = () => together(() => (signedOut() ? relogin() : exchange({ consent: true, onRefused: relogin })))
   async function invitePreview(code) {
     const res = await post(LIFF_PREVIEW_ACTION, { code })
     if (res.offline) return previewFail('offline', `連不上 ${res.offline}`)

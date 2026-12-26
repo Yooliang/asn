@@ -1,0 +1,12 @@
+{
+  "reason": "#7607 LINE 外觀手機版對話抬頭的狀態、人數原本是灰字放在淡藍底上，對比 2.6 看不清楚，改成那片底上本來就在用的深藍灰（--line-bg-ink），對比 5.2；只變字色，位置和大小不變。list-msg-menu-touch-line 是選單的半透明底透出抬頭的字色，色差 1",
+  "scenarios": [
+    "list-390-chat-line",
+    "list-390-chat-ops-line",
+    "list-390-swipe-line",
+    "list-line-desk-narrow",
+    "list-msg-menu-touch-line",
+    "list-narrow-chat-mount-390-line",
+    "list-narrow-chat-mount-500-line"
+  ]
+}
