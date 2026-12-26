@@ -499,7 +499,11 @@ async fn account_setting_get(auth: &AuthState, action: &str, key: &str) -> Resul
     let c = ctx()?;
     let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     let v = call(&c.client, &c.relay_url, &token, action, None, json!({})).await?;
-    Ok(json!({ key: v.get(key).cloned().unwrap_or(Value::Null) }))
+    Ok(setting_view(&v, key))
+}
+
+fn setting_view(v: &Value, key: &str) -> Value {
+    json!({ key: v.get(key).cloned().unwrap_or(Value::Null), "owner": v.get("owner").cloned().unwrap_or(Value::Null) })
 }
 
 #[tauri::command]
@@ -640,6 +644,19 @@ pub mod claude_auth;
 
 #[path = "account/account_switch.rs"]
 pub mod switch;
+
+#[path = "account/projects.rs"]
+pub mod projects;
+
+#[tauri::command]
+pub async fn auth_projects_get(auth: State<'_, AuthState>, have: Option<i64>) -> Result<Value, String> {
+    projects::get(&auth, have).await
+}
+
+#[tauri::command]
+pub async fn auth_projects_set(auth: State<'_, AuthState>, projects: Value) -> Result<Value, String> {
+    projects::set(&auth, projects).await
+}
 
 #[path = "account/tests.rs"]
 #[cfg(test)]

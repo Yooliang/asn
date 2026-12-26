@@ -4,7 +4,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { EMPTY_PINS, normalizePins, pinChat, pinnedTargets, unpinChat } from '../../ui/lib/chat/chat-pins.mjs'
-import { COOLDOWN_RETRY_MS, MAX_SEND, canonPins, createPinsSync, syncPinsOnce } from '../../ui/lib/chat/pins-sync.mjs'
+import { canonPins, createPinsSync, syncPinsOnce } from '../../ui/lib/chat/pins-sync.mjs'
+import { COOLDOWN_RETRY_MS, MAX_SEND } from '../../ui/lib/core/merge-sync.mjs'
 import { activeFriends } from '../../ui/lib/partner/archive.mjs'
 import { filterChatRows } from '../../ui/lib/roster/recent.mjs'
 import { friendMatchesQuery } from '../../ui/lib/chat/search.mjs'
@@ -168,15 +169,17 @@ test('舊格式的釘選（節點/名字）：同步時整筆被丟掉、不搬�
   assert.ok(srv.sets.every(s => s.pins.every(p => !p.id.includes('舊名字'))), '送上去的內容沒有舊格式的鍵')
 })
 
-// ---- 控制器 ----
-function rig({ signed = true, remote = null, local = EMPTY_PINS, debounceMs = 1500 } = {}) {
+function rig({ signed = true, remote = null, local = EMPTY_PINS, debounceMs = 1500, owner = '', account } = {}) {
   const clock = { timers: [], t: 0 }
   const schedule = (fn, ms) => { const h = { fn, at: clock.t + ms, done: false }; clock.timers.push(h); return h }
   const clear = h => { if (h) h.done = true }
   const srv = fakeServer({ initial: remote })
-  const state = { pins: local }
+  const state = { pins: local, owner }
+  const { get } = srv.api
+  srv.account = account
+  srv.api.get = async () => ({ ...(await get()), ...(srv.account && { owner: srv.account }) })
   const sync = createPinsSync({
-    getPins: () => state.pins, setPins: s => { state.pins = s }, api: srv.api, canSync: async () => signed,
+    getPins: () => state.pins, setPins: s => { state.pins = s }, getOwner: () => state.owner, setOwner: id => { state.owner = id }, api: srv.api, canSync: async () => signed,
     schedule, clear, wait: async () => {}, debounceMs, everyMs: 120_000, onError: e => { state.err = e },
   })
   const flush = () => new Promise(r => setImmediate(r))
@@ -246,7 +249,32 @@ test('控制器：後台出錯只記下來，不丟出去、本機不動', async
   t.sync.stop()
 })
 
-// ---- 封存優先、搜尋時照條件過濾 ----
+test('釘選跟著帳號走：這台記的是別的帳號，就用現在這個帳號自己的，舊的不送上去', async () => {
+  const t = rig({ remote: S([E(k('B'), 200)], [], 3), local: S([E(k('A'), 100)], [E(k('舊'), 90)], 9), owner: 'account-a', account: 'account-b' })
+  t.sync.start(); await t.tick(0); await t.tick(3000)
+  assert.deepEqual([ids(t.state.pins), t.state.pins.unpinned, t.state.owner], [ks(['B']), [], 'account-b'])
+  assert.equal(t.srv.sets.length, 0)
+  t.state.pins = pinChat(t.state.pins, k('C'), 300).state; t.sync.noteLocal(); await t.tick(2000)
+  assert.deepEqual(ids(t.srv.cur), ks(['B', 'C']))
+  t.sync.stop()
+})
+
+test('釘選跟著帳號走：新帳號還沒釘過任何對話，也不會收到舊的', async () => {
+  const t = rig({ local: S([E(k('A'), 100)], [], 1), owner: 'account-a', account: 'account-b' })
+  t.sync.start(); await t.tick(0); await t.tick(3000)
+  assert.deepEqual([ids(t.state.pins), t.srv.cur, t.srv.sets.length], [[], null, 0])
+  t.sync.stop()
+})
+
+test('同一個帳號、第一次對、後台還沒回是哪個帳號：這台釘過的照舊合併', async () => {
+  for (const [owner, account] of [['account-a', 'account-a'], ['', 'account-a'], ['account-a', undefined]]) {
+    const t = rig({ remote: S([E(k('B'), 200)], [], 3), local: S([E(k('A'), 100)], [], 1), owner, account })
+    t.sync.start(); await t.tick(0)
+    assert.deepEqual([ids(t.srv.cur), t.state.owner], [ks(['A', 'B']), 'account-a'])
+    t.sync.stop()
+  }
+})
+
 const q = name => fid('Q', name)
 test('封存優先：已封存的夥伴就算釘選了也不顯示，釘選紀錄保留；解除封存就回到最上面', () => {
   const pins = S([E(q('demo'), 100), E(q('小工'), 200), E(q('舊人'), 300)], [], 3)

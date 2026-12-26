@@ -226,7 +226,7 @@
     "app/ui/pages/list/buddy-menu.mjs": 3,
     "app/ui/pages/list/chat-open.mjs": 6,
     "app/ui/pages/list/core-roster.mjs": 2,
-    "app/ui/pages/list/startup-prefs.mjs": 7,
+    "app/ui/pages/list/startup-prefs.mjs": 6,
     "app/ui/pages/list/use-devices-voice.mjs": 4,
     "app/ui/pages/list/use-tabs-prefs.mjs": 3,
     "app/ui/pages/login/login.js": 2,
