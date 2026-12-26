@@ -24,6 +24,7 @@ async function stack({ flags = {}, worker: over = {} } = {}) {
   env.ASN_LINK = { idFromName: n => n, get: () => ({ fetch: req => object.fetch(req) }) }
   const envOf = k => world.env[k]
   const rpc = async (fn, args) => {
+    if (fn === 'asn_relay_link_key_until') return { data: { current: true }, error: null }
     if (fn !== 'asn_relay_link_uplink_once') return { data: [], error: null }
     const fresh = !world.once.has(args.p_jti)
     world.once.add(args.p_jti)

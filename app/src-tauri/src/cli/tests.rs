@@ -21,14 +21,18 @@ mod inbox_tests;
 #[cfg(target_os = "linux")]
 mod linux_partner_tests;
 mod not_json_8148_tests;
+mod photo_tests;
 mod recv_tests;
 mod room_missing_tests;
 mod room_tests;
+mod secret_blip_tests;
 mod secret_tests;
 mod send_name_tests;
 mod send_quota_tests;
+mod mention_over_tests;
 mod send_room_tests;
 mod send_tests;
+mod send_text_tests;
 mod site_tests;
 mod quota_chain_tests;
 mod who_tests;
@@ -120,10 +124,13 @@ pub fn fx(url: &str, window: Option<&str>) -> Fx {
     Fx { _d: d, home, env, window_alive: flag }
 }
 
-/// 跑一個子命令，回（結束碼, stdout, stderr）
 pub fn go(env: &Env, args: &[&str], stdin: &str) -> (i32, String, String) {
+    go_bytes(env, args, stdin.as_bytes())
+}
+
+pub fn go_bytes(env: &Env, args: &[&str], stdin: &[u8]) -> (i32, String, String) {
     let a: Vec<String> = args.iter().map(|s| s.to_string()).collect();
-    let (mut out, mut err, mut inp) = (Vec::new(), Vec::new(), std::io::Cursor::new(stdin.as_bytes().to_vec()));
+    let (mut out, mut err, mut inp) = (Vec::new(), Vec::new(), std::io::Cursor::new(stdin.to_vec()));
     let code = {
         let mut io = Io { out: &mut out, err: &mut err, stdin: &mut inp };
         run(&a, env, &mut io)

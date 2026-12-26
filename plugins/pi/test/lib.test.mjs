@@ -106,3 +106,22 @@ test('runSend：真 execFile 打 127.0.0.1 假伺服器（node -e 當假 asn-cli
   assert.deepEqual(r, { ok: true, text: 'sent id=fake' })
   assert.equal(got, '--to|X|--reply')
 })
+
+test('要傳的檔案：跟在後面一個一個給、可以沒有內文、最多四個、路徑不當成簽章字樣', () => {
+  assert.deepEqual(buildSendArgv({ to: 'PC1', body: '畫面', expects_reply: false, files: ['/t/a b.png', ' ', '/t/報告.pdf'] }, CLI).argv.slice(1), ['send', '--to', 'PC1', '--body', '畫面', '--no-reply', '--file', '/t/a b.png', '--file', '/t/報告.pdf'])
+  const only = { room: 'r1', files: ['/t/as_person.png'] }
+  assert.deepEqual(buildSendArgv(only, CLI).argv.slice(1), ['send', '--room', 'r1', '--file', '/t/as_person.png'])
+  assert.equal(guardAsnSendInput(only), undefined)
+  assert.match(buildSendArgv({ room: 'r1', files: [] }, CLI).error, /body 必填/)
+  assert.match(buildSendArgv({ room: 'r1', files: [1, 2, 3, 4, 5] }, CLI).error, /最多傳 4 個/)
+  assert.equal(buildSendArgv({ room: 'r1', files: [1, 2, 3, 4, undefined] }, CLI).argv.at(-1), '4')
+  assert.equal(guardAsnSendInput(undefined), undefined)
+})
+
+test('帶檔案的信給足時間；少附一個算寄出，說明照給', async () => {
+  const seen = []
+  const exec = code => (_f, _a, o, cb) => { seen.push(o.timeout); cb(code ? Object.assign(new Error('x'), { code }) : null, 'sent id=1\n', code ? 'a.png 沒附上' : '') }
+  assert.deepEqual(await runSend(['cli', 'send', '--file', '/t/a.png'], exec(5)), { ok: true, text: 'sent id=1\na.png 沒附上' })
+  assert.equal((await runSend(['cli', 'send'], exec(4))).ok, false)
+  assert.deepEqual(seen, [300000, 60000])
+})
