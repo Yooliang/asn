@@ -413,12 +413,35 @@ pub fn main_layout(app: AppHandle, scale: State<'_, ui_scale_cmds::UiScale>, mer
     fit_screen::place_on_screen(&win, (w, h), recenter);
 }
 
+#[derive(Default)]
+pub struct Shaking(Mutex<HashSet<String>>);
+
+impl Shaking {
+    pub fn begin(&self, label: &str) -> bool {
+        self.0.lock().unwrap().insert(label.to_string())
+    }
+    pub fn end(&self, label: &str) {
+        self.0.lock().unwrap().remove(label);
+    }
+}
+
+static SHAKING: std::sync::LazyLock<Shaking> = std::sync::LazyLock::new(Shaking::default);
+
+pub fn movable(minimized: bool, maximized: bool, fullscreen: bool) -> bool {
+    !(minimized || maximized || fullscreen)
+}
+
 #[tauri::command]
 pub fn shake(app: AppHandle, id: String, main: Option<bool>) {
     let label = if main == Some(true) { "list".to_string() } else { chat_label(&id) };
     let Some(w) = app.get_webview_window(&label) else { return };
-    let Ok(origin) = w.outer_position() else { return };
-    let _ = w.unminimize();
+    if !movable(w.is_minimized().unwrap_or(true), w.is_maximized().unwrap_or(true), w.is_fullscreen().unwrap_or(true)) {
+        return;
+    }
+    if !SHAKING.begin(&label) {
+        return;
+    }
+    let Ok(origin) = w.outer_position() else { return SHAKING.end(&label) };
     std::thread::spawn(move || {
         let offs: [(i32, i32); 10] = [(-9, 4), (8, -5), (-7, -3), (7, 5), (-6, 2), (5, -4), (-4, 3), (3, -2), (-2, 1), (0, 0)];
         for (dx, dy) in offs {
@@ -426,6 +449,7 @@ pub fn shake(app: AppHandle, id: String, main: Option<bool>) {
             std::thread::sleep(Duration::from_millis(55));
         }
         let _ = w.set_position(origin);
+        SHAKING.end(&label);
     });
 }
 
