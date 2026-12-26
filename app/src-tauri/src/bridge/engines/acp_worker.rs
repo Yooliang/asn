@@ -11,13 +11,10 @@ use crate::bridge::mail_id::MailId;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 
-const MAX_REPLY_CHARS: usize = 18_000; // 仲介單封上限 20000 字
 const OWNER_NOTICE_COOLDOWN_MS: u64 = 3_600_000;
 const REVIVE_AFTER_MS: u64 = 60_000;
-/// 登入失效（401）自動重開驅動的冷卻：每個工作者一小時最多一次（#517）
 const AUTH_RETRY_COOLDOWN_MS: u64 = 60 * 60 * 1000;
 const KEEPALIVE_MS: u64 = 20_000;
-/// 網路暫時斷線：等這麼久再試一次（毫秒）。測試會調小
 static NET_RETRY_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(10_000);
 #[cfg(test)]
 pub fn set_net_retry_ms_for_test(ms: u64) {
@@ -49,12 +46,16 @@ pub trait Guard: Send + Sync {
 
 pub use super::acp_client::ContextRead;
 
-pub fn remember_context(last: &mut Option<(String, (u64, u64))>, sid: &str, read: ContextRead) -> Option<(u64, u64)> {
+pub type ContextUsage = (u64, Option<u64>);
+
+pub fn remember_context(last: &mut Option<(String, ContextUsage)>, sid: &str, read: ContextRead) -> Option<ContextUsage> {
+    let mut keep = |usage: ContextUsage| {
+        *last = (!sid.is_empty()).then(|| (sid.to_string(), usage));
+        Some(usage)
+    };
     match read {
-        ContextRead::Known(used, size) => {
-            *last = (!sid.is_empty()).then(|| (sid.to_string(), (used, size)));
-            Some((used, size))
-        }
+        ContextRead::Known(used, size) => keep((used, Some(size))),
+        ContextRead::UsedOnly(used) => keep((used, None)),
         ContextRead::Unknown => {
             *last = None;
             None
@@ -207,7 +208,7 @@ fn roster_status(admin_stopped: bool, health: Health, busy: bool) -> &'static st
 struct St {
     health: Health,
     health_reason: String,
-    last_context: Option<(String, (u64, u64))>,
+    last_context: Option<(String, ContextUsage)>,
     last_try_at: u64,
     starting: bool,
     running: bool,
@@ -344,7 +345,7 @@ impl Worker {
     pub fn pid(&self) -> u32 {
         self.st.lock().unwrap().driver.as_ref().filter(|d| d.alive()).map_or(0, |d| d.pid())
     }
-    pub fn context_usage(&self) -> Option<(u64, u64)> {
+    pub fn context_usage(&self) -> Option<ContextUsage> {
         let stored = self.session_id();
         let mut s = self.st.lock().unwrap();
         let (sid, read) = match s.driver.as_ref().filter(|d| d.alive()) {
@@ -420,10 +421,8 @@ impl Worker {
         };
         let timeout = self.i.cfg.ask.timeout_ms;
         let (id, mut rx) = self.i.approvals.ask(&key, summary, targets.clone(), timeout);
-        let requester = job.filter(|j| !j.sender_node.is_empty()).map(|j| format!("{}/{}", j.sender_node, j.sender_agent)).unwrap_or_default();
-        let body = ask_text(&name, &id, &format!("{summary}{detail}"), &requester, timeout);
         for t in &targets {
-            self.send_notice(t, body.clone());
+            self.send_notice(t, ask_text(&name, &id, &format!("{summary}{detail}"), &requester_for(job, t), timeout));
         }
         self.log(format!("等授權 {id}：{summary}"));
         let mut keep = tokio::time::interval_at(tokio::time::Instant::now() + std::time::Duration::from_millis(KEEPALIVE_MS), std::time::Duration::from_millis(KEEPALIVE_MS));
@@ -674,8 +673,13 @@ mod stop_during_start_tests;
 mod context_tests;
 
 mod fail_notice;
+pub use self::fail_notice::half_done;
+pub(in crate::bridge) use self::fail_notice::RECEIVED;
+use self::fail_notice::requester_for;
 mod turn_run;
 mod perm_guard;
 #[allow(unused_imports)]
 use self::perm_guard::{WorkerGuard};
 pub use self::perm_guard::{PLAN, PLAN_SUMMARY};
+#[cfg(test)]
+mod fail_notice_tests;

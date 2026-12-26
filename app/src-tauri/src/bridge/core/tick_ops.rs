@@ -2,10 +2,11 @@
 use super::*;
 
 impl Core {
-    // ---- 遠端開視窗 ----
-    /// 新視窗出現後：馬上刷新名單（別台看得到、也才轉交得到），有第一句話就當成 owner 的來信經收發室送進去（id＝launch id）
     pub async fn on_launched(&mut self, ev: Launched, now: u64) {
         self.now = now;
+        if let Some(e) = self.engines.clone() {
+            e.refresh_one("pi").await;
+        }
         self.refresh_roster(now).await;
         self.note_launched_id(&ev);
         if let Some(body) = ev.first_message {
@@ -30,7 +31,10 @@ impl Core {
         }
         self.pending[i].nudged = true;
         let who = if p.sender_desc.is_empty() { if p.from_agent.is_empty() { "對方".to_string() } else { p.from_agent.clone() } } else { p.sender_desc.clone() };
-        let text = format!("（收發室提醒）你還沒回覆 {who} 的信 {id}，若已處理完請用 asn_send 寄回結果");
+        let to = if crate::relay::is_person_alias(&p.from_agent) { p.from_agent.to_string() } else { Self::node_agent(&p.from_node, &p.from_agent) };
+        let cmd = mail::reply_cmd(&to, id);
+        let how = if self.window_has_plugin(p.target_id.as_ref()) { format!("asn_send（to={to}、reply_to={id}）或 {cmd}") } else { cmd };
+        let text = format!("（收發室提醒）你還沒回覆 {who} 的信 {id}，若已處理完請用 {how} 寄回結果");
         self.tell_window(p.target_id.as_ref(), &text);
         self.log.line(&format!("nudged window {} for id={id}", p.target));
         self.persist();
@@ -149,8 +153,7 @@ impl Core {
                     self.remove(&id);
                     continue;
                 }
-                // 收發室沒回報，但對方已經回了這封（或已寄信給原寄件人）＝其實有轉到：不寄「轉交逾時」
-                if self.replied_directly(&id) || self.sent_to_sender(&p) {
+                if self.answered_anyway(&p) {
                     self.log.line(&format!("forward unconfirmed but {} already replied id={id}: no timeout notice", p.target));
                     self.ack_ids(&[id.clone()]).await;
                     self.remove(&id);

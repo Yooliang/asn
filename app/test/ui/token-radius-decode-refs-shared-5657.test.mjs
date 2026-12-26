@@ -4,11 +4,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { decodeRefs } from '../helpers/token-radius-scan-2105.mjs'
-import { bannedNamesOf, boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { guardsImporting, strayLocals } from '../helpers/guard-scan-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
-const migrated = ['token-radius-kit-2105', 'token-radius-relogin-drawer-2105', 'token-radius-style-shell-2105']
+const migrated = guardsImporting('decodeRefs', 'token-radius-scan-2105')
+const LOCAL_OK = ['token-radius-about-panel-2105', 'token-radius-launch-stage-2105', 'token-radius-modern-2105', 'token-radius-skin-common-2105', 'token-radius-style-settings-2105', 'token-radius-voice-screen-2105', 'token-spacing-about-panel-2105', 'token-spacing-ask-box-2105', 'token-spacing-kit-2105', 'token-spacing-launch-stage-2105', 'token-spacing-update-panel-2105', 'token-spacing-voice-screen-2105']
 const importsRadiusDecodeRefs = source => {
   const { masked } = lexJs(source)
   const namespaces = []
@@ -58,9 +61,9 @@ test('#5657 radius decodeRefs 共用出口：與三支守門原本地定義逐�
   assert.equal(decodeRefs('&apos;kit.css&apos;'), '&apos;kit.css&apos;')
 })
 
-test('#5657 已遷三支 radius 守門走共用 decodeRefs、本地定義不再存在', () => {
-  assert.equal(migrated.length, 3)
-  assert.equal(new Set(migrated).size, migrated.length)
+test('#5657 掃到的已遷 radius 守門走共用 decodeRefs、本地定義不再存在', () => {
+  assert.ok(migrated.length >= 3, '從 token-radius-scan 匯入 decodeRefs 的守門只掃到 ' + migrated.length + ' 支')
+  assert.deepEqual(strayLocals('decodeRefs', LOCAL_OK), [])
   for (const name of migrated) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
     const lines = splitLines(source)
@@ -74,7 +77,7 @@ test('#5657 已遷三支 radius 守門走共用 decodeRefs、本地定義不再�
   }
 })
 
-test('#5657 全樹守門目錄掃描：token-.*-2105 裡從 token-radius-scan 匯入 decodeRefs 的恰為登記三支', () => {
+test('#5657 全樹守門目錄掃描：token-.*-2105 裡從 token-radius-scan 匯入 decodeRefs 的，與共用出口掃到的已遷名單一致', () => {
   const found = fs.readdirSync(here, { recursive: true }).map(name => String(name).split(path.sep).join('/')).filter(name => /(?:^|\/)token-[^/]*-2105\.test\.mjs$/.test(name) && !name.endsWith('token-radius-decode-refs-shared-5657.test.mjs')).filter(name => importsRadiusDecodeRefs(fs.readFileSync(path.join(here, name), 'utf8'))).map(name => path.basename(name).replace(/\.test\.mjs$/, '')).sort()
   assert.deepEqual(found, [...migrated].sort())
 })
