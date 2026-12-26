@@ -500,6 +500,7 @@ export async function initFrame(hub = createWindowHub()) {
   hub.on('asn:ui-scale', pct => uiScaleListeners.forEach(fn => fn(pct)))
   try { await uiScaleApi.apply() } catch (e) { console.info('[ASN] 介面大小套不上', String(e?.message ?? e)) }
   installScaleKeys()
+  holdPageOnReloadKeys()
   await hub.ready()
 }
 const uiScaleListeners = new Set()
@@ -522,6 +523,11 @@ export function installScaleKeys(target = globalThis, step = uiScaleApi.step) {
     if (delta === null) return
     e.preventDefault()
     void Promise.resolve(step(delta)).catch(err => console.info('[ASN] 介面大小改不了', String(err?.message ?? err)))
+  }, true)
+}
+export function holdPageOnReloadKeys(target = globalThis) {
+  target.addEventListener?.('keydown', e => {
+    if (e.key === 'F5' || (e.ctrlKey && !e.altKey && e.key?.toLowerCase() === 'r')) e.preventDefault()
   }, true)
 }
 export const RESIZE_DIRS = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
