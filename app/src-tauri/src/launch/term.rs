@@ -555,7 +555,6 @@ mod live_mux;
 #[path = "term_live_svc_crash.rs"]
 mod live_svc_crash;
 
-/// #1860 F PR3：Windows 真實 mux 重啟整合測試（#[ignore]，CI 的 windows-check 明跑）
 #[cfg(all(test, windows, feature = "gui"))]
 #[path = "term_restart_real.rs"]
 mod restart_real;
