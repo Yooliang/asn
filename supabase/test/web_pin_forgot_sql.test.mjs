@@ -52,7 +52,7 @@ test('#7891 實跑：剛重新登入的那一筆可以直接設新的 PIN；錯�
   const b = await boot()
   await b.touch(S(1)); await b.op(S(1), 'set', PIN)
   const other = (await b.touch(S(2), H(2))).node.id; await b.op(S(2), 'open', PIN)
-  await b.touch(S(3), H(3))
+  const mine = (await b.touch(S(3), H(3))).node.id
   for (let i = 0; i < 5; i++) await b.op(S(3), 'open', BAD)
   assert.equal((await b.touch(S(3), H(3))).pin, 'wait')
   const r = await b.raw(S(3), 'forgot', NEW)
@@ -63,7 +63,8 @@ test('#7891 實跑：剛重新登入的那一筆可以直接設新的 PIN；錯�
   assert.deepEqual(await b.op(S(2), 'open', NEW), { ok: true })
   assert.deepEqual(await b.events(), ['web_pin_set', 'web_pin_wait', 'web_pin_reset'])
   const mail = (await b.db.query(`select to_node, body from relay.messages where kind = 'notice:web_login' and body like '%PIN 重設了%'`)).rows
-  assert.deepEqual(mail.map(m => m.to_node), ['npc1']); assert.match(mail[0].body, /如果不是你/)
+  const told = mail.map(m => m.to_node)
+  assert.ok(told.includes('npc1') && told.includes(other)); assert.ok(!told.includes(mine)); assert.match(mail[0].body, /如果不是你/)
 })
 
 test('#7891 實跑：鎖住的畫面不能直接重設，要重新登入：打開過的、登入超過 10 分鐘的都不收，PIN 不變', { skip }, async () => {
