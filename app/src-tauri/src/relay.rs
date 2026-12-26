@@ -164,6 +164,8 @@ mod closed_port_3031_tests;
 #[cfg(test)]
 pub(crate) mod entry_tests;
 #[cfg(test)]
+mod gz_tests;
+#[cfg(test)]
 mod presence_token_tests;
 #[cfg(test)]
 mod presence_kind_5653_tests;
@@ -175,6 +177,7 @@ mod presence_state_tests;
 pub type CapsSource = std::sync::Arc<dyn Fn() -> Option<Value> + Send + Sync>;
 
 mod entry;
+mod gz;
 mod errors;
 mod bodies;
 mod builders;
