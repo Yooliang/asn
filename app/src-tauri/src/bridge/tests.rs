@@ -218,13 +218,13 @@ fn route(st: &Arc<Mutex<FState>>, head: &str, body: Value) -> (u16, Value, Strin
             s.bridge_notices.push(body);
             (200, json!({"ok": true, "notify": "sent"}))
         }
-        "room_list" => { s.room_lists += 1;
+        "room_list" if q.get("brief").is_some_and(|v| v == "1") => { s.room_lists += 1;
             let rooms: Vec<Value> = s.rooms.iter().map(|r| json!({"id": r["id"], "name": r["name"], "last_seq": r["last_seq"], "created_at": r["created_at"], "mine": r["mine"]})).collect();
             (200, json!({"rooms": rooms}))
         }
         "room_read" => {
             let (room, as_agent, since) = (q.get("room").cloned().unwrap_or_default(), q.get("as_agent").cloned(), q.get("since").and_then(|v| v.parse::<u64>().ok()));
-            s.room_reads.push(json!({"room": room, "as_agent": as_agent, "since": since, "mark": q.get("mark")}));
+            s.room_reads.push(json!({"room": room, "as_agent": as_agent, "since": since, "mark": q.get("mark"), "brief": q.get("brief")}));
             let since = since.unwrap_or(0);
             let as_key = as_agent.unwrap_or_default();
             match s.rooms.iter().find(|r| r["id"] == room.as_str()) {
