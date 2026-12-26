@@ -30,11 +30,12 @@ export function createWebServices({ backend, session, base, anon, version, scree
     shown = key
     if (key) notice.show({ onAction: reconnect }, key)
   }
-  const link = createWebLink({ backend, base, emit, screen, version, ...linkDeps, onState: state => { linked = state; tell() } })
+  const link = createWebLink({ backend, base, emit, screen, version, ...linkDeps, bellUp: () => bell.joined(), onState: state => { linked = state; tell() } })
   const bell = createBell({
     backend, base, anon, emit, ...bellDeps,
     onWho: who => link.configure(who),
     onDown: tell,
+    onLost: () => link.bellLost(),
     onUp: () => { hide(); if (linked === 'replaced') tell() },
   })
   const presence = createPresence({ backend, session, version, screen, win, tabs })
