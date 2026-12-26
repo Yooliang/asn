@@ -46,9 +46,17 @@ export function behindSiteLatest(version, releases, platform = '', feed = null) 
   return Boolean(latest) && compareVersion(version, latest) < 0
 }
 
-export function remoteUpdateButton({ mine, node, version, releases, platform = '', self = false, phone = false, localErr = '', feed = null }) {
-  if (self || phone) return null
+export function remoteUpdateButton({ mine, node, version, releases, platform = '', self = false, phone = false, localErr = '', feed = null, local }) {
+  if (phone) return null
+  if (self) return selfUpdateView(local)
   return remoteUpdateView(mine, node, behindSiteLatest(version, releases, platform, feed), localErr)
+}
+
+export function selfUpdateView({ phase, error } = {}) {
+  if (phase === 'available') return { label: '更新', busy: false, tone: 'idle', title: '下載並安裝新版，完成後會自動重開' }
+  if (phase === 'installing') return { label: '更新中…', busy: true, tone: 'busy', title: '正在下載、安裝，完成後會自動重開' }
+  if (phase === 'failed') return { label: '更新失敗，重試', busy: false, tone: 'err', title: error || '更新失敗' }
+  return null
 }
 
 export function remoteUpdateView(mine, node, outdated, localErr = '') {

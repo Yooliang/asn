@@ -11,6 +11,7 @@ const RULES: Array<{ what: string; pattern: RegExp; only: string[]; use: string 
   { what: "換權杖的網址", pattern: /oauth2\.googleapis\.com\/token/, only: ["_shared/signal.ts"], use: "signal.ts 的 TOKEN_URL" },
   { what: "JSON 回應", pattern: /new Response\(JSON\.stringify\(/, only: ["_shared/http_json.ts"], use: "http_json.ts 的 json" },
   { what: "控制字元", pattern: /\[\\u0000-\\u001f\\u007f\]/, only: ["_shared/control_chars.ts"], use: "control_chars.ts 的 hasControl／CONTROL_CHARS" },
+  { what: "只能一行", pattern: /\\p\{Cc\}\\p\{Zl\}\\p\{Zp\}|\/\\p\{Cc\}\/u/, only: ["_shared/groups.ts"], use: "groups.ts 的 NOT_ONE_LINE" },
   { what: "夥伴編號格式", pattern: /p_\[0-9a-f\]\{20\}/, only: ["_shared/partner_name.ts"], use: "partner_name.ts 的 PARTNER_ID_RE" },
   { what: "百分比取整", pattern: /<= 100 \? Math\.round\(/, only: ["_shared/roster.ts"], use: "roster.ts 的 contextPct" },
   { what: "資料庫沒有這支函式", pattern: /PGRST202/, only: ["_shared/account_me.ts"], use: "account_me.ts 的 rpcMissing" },

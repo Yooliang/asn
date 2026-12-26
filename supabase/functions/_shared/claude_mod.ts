@@ -5,7 +5,7 @@
 import { CONTROL_CHARS_ALL } from "./control_chars.ts";
 
 export const MOD_STATES =["installed", "removed", "no_claude", "failed", "update_failed", "checking"] as const;
-export type ClaudeMod = { state: string; version: string | null; reason: string | null };
+export type ClaudeMod = { state: string; version?: string; reason?: string };
 
 const VERSION_RE = /^[0-9A-Za-z.+-]{0,32}$/;
 
@@ -13,16 +13,15 @@ export function sanitizeClaudeMod(m: unknown): ClaudeMod | null {
   if (!m || typeof m !== "object" || Array.isArray(m)) return null;
   const o = m as Record<string, unknown>;
   if (typeof o.state !== "string" || !(MOD_STATES as readonly string[]).includes(o.state)) return null;
-  let version: string | null = null;
+  const out: ClaudeMod = { state: o.state };
   if (o.version != null) {
     if (typeof o.version !== "string" || !VERSION_RE.test(o.version)) return null;
-    version = o.version || null;
+    if (o.version) out.version = o.version;
   }
-  let reason: string | null = null;
   if (o.reason != null) {
     if (typeof o.reason !== "string") return null;
     const r = o.reason.replace(CONTROL_CHARS_ALL, " ").trim();
-    reason = r ? [...r].slice(0, 120).join("") : null;
+    if (r) out.reason = [...r].slice(0, 120).join("");
   }
-  return { state: o.state, version, reason };
+  return out;
 }
