@@ -146,7 +146,8 @@ type ModelVerdict = { ok: boolean; confirmed: boolean }
 function modelVerdict(want: string, before: string, after: string, said: string): ModelVerdict {
   if (before && after && before !== after) return { ok: true, confirmed: true }
   if (before && after) {
-    if (/kept model as/i.test(said)) return { ok: false, confirmed: true }
+    if (/kept model as/i.test(said) && want.toLowerCase() === after.toLowerCase()) return { ok: true, confirmed: true }
+    if (said && !/set model to/i.test(said)) return { ok: false, confirmed: true }
     const wantFamily = modelFamily(want)
     const nowFamily = modelFamily(after)
     if (wantFamily && nowFamily && wantFamily !== nowFamily) return { ok: false, confirmed: true }
