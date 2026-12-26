@@ -67,7 +67,7 @@ export const MASK_PROBES = {
 }
 export const PARTNER_MEMBERS = [{ id: 'P', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }]
 export const CONTEXT_FULL_MEMBERS = [{ id: 'P', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo', context_pct: 92 }] }]
-export const MANY_DEVICES = Array.from({ length: 8 }, (_, i) => ({ id: `D${i + 1}`, name: `電腦${i + 1}`, agents: [{ name: `夥伴${i + 1}`, status: 'idle', cwd_label: 'w' }] }))
+export const MANY_DEVICES = Array.from({ length: 30 }, (_, i) => ({ id: `D${i + 1}`, name: `電腦${i + 1}`, agents: [{ name: `夥伴${i + 1}`, status: 'idle', cwd_label: 'w' }] }))
 export const DEVMORE_PROBE = { devMore: true }
 export const PHOTO_ZOOM_ID = '00000000-0000-4000-8000-0000000000aa'
 export const PHOTO_ZOOM_MSGS = [

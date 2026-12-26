@@ -1,5 +1,8 @@
 export const WAKE_GAP_MS = 30_000
 const TICK_SLACK_MS = 5_000
+const FAIL_RETRY_MS = 10_000
+
+export const soonerAfterFails = (fails, everyMs, firstMs = FAIL_RETRY_MS) => (fails > 0 ? Math.min(everyMs, firstMs * 2 ** (fails - 1)) : everyMs)
 
 export function createPacedQuery({ run, shown = () => true, shownMs = 0, hiddenMs = shownMs, online = () => true, offlineMs = hiddenMs, now = () => Date.now() }) {
   let at = -Infinity

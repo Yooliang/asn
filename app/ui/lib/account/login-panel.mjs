@@ -81,7 +81,7 @@ export const OtherAccountAutoPanel = {
 
 export const LogoutPanel = {
   components: { ...UI_KIT },
-  props: { autostart: { type: Boolean, default: true }, beforeLogout: { type: Function, default: null } },
+  props: { autostart: { type: Boolean, default: true }, beforeLogout: { type: Function, default: null }, account: { type: Boolean, default: false } },
   emits: ['changed'],
   setup(props, { emit }) {
     const { ref, computed, onMounted, watch, nextTick } = globalThis.Vue
@@ -109,6 +109,7 @@ export const LogoutPanel = {
       emit('changed')
     }
     const loadAutostart = async () => { if (!props.autostart) return; try { autostartOn.value = (await autostartApi.get()) === true } catch { autostartOn.value = false } }
+    watch(() => props.account, on => { if (on) msg.value = ''; void refresh() })
     onMounted(() => { void refresh(); void loadAutostart() })
     return { signedIn, busy, msg, asking, autostartOn, askEl, phone, ask, cancel, logout, LOGOUT_NOTE, LOGOUT_PHONE_NOTE, LOGOUT_ONLY_LABEL, LOGOUT_STOP_LABEL, LOGOUT_STOP_NOTE, LOGOUT_STOP_AUTOSTART_NOTE, LOGOUT_CANCEL_LABEL }
   },
