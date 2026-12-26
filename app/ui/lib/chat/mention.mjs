@@ -49,13 +49,17 @@ export function applyMention(text, q, label) {
   return { text: t.slice(0, q.start) + ins + gap + next, caret: q.start + ins.length + 1 }
 }
 
-// ---- 顯示：把已轉成安全 HTML 的內文裡的 @名字 包成小標記 ----
 const BOUNDARY = '(?![-_])(?=$|[\\s\\p{P}\\p{S}])'
-// 內文是 renderMarkdown 的輸出（已跳脫、已淨化）；只動標籤之間的文字，程式碼與連結裡不動。labels 是成員完整標示
-export function markMentions(html, labels) {
-  const names = [...new Set((Array.isArray(labels) ? labels : []).filter(Boolean))].sort((a, b) => b.length - a.length)
+export function mentionMarks(members) {
+  const all = (Array.isArray(members) ? members : []).filter(Boolean)
+  const clean = list => [...new Set(list.map(v => safeLabel(v)).filter(Boolean))]
+  return { labels: clean(all.flatMap(m => [m.display_label, m.label, m.name])), aiNames: clean(all.filter(isAiMember).map(m => m.name)) }
+}
+
+export function markMentions(html, labels = [], aiNames = []) {
+  const names = [...new Set([...labels, ...aiNames])].sort((a, b) => b.length - a.length)
   if (!names.length || !String(html).includes('@')) return String(html)
-  const alt = names.map(n => esc(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
+  const alt = names.map(n => esc(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + (aiNames.includes(n) ? '(?:（[^（）<]{1,60}）)?' : '')).join('|')
   const re = new RegExp(`@(${alt})${BOUNDARY}`, 'giu')
   let skip = 0
   return String(html).split(/(<[^>]+>)/).map(seg => {

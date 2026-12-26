@@ -1,5 +1,6 @@
 import { BARE_URL } from './bare-url.mjs'
 import { emo, esc, keepsLetters } from './text.mjs'
+import { cutText } from '../core/value.mjs'
 
 const MAX_LEN = 60000
 const CACHE_MAX = 400
@@ -408,11 +409,21 @@ export function handleLinkClick(ev, open) {
 
 const PLAIN_BLOCK = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'pre', 'blockquote', 'tr', 'br', 'hr'])
 const PLAIN_ENTITY = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&amp;': '&' }
+const PLAIN_SOURCE = 600
+const odd = (text, mark) => (text.split(mark).length - 1) % 2 === 1
+const closeCut = text => {
+  let s = text.trimEnd().replace(/…$/, '').trimEnd().replace(/\[([^\][]*)\]\([^()\s]*$/, '$1')
+  if (odd(s, '```')) s += '\n```'
+  else if (odd(s.replaceAll('```', ''), '`')) s += '`'
+  return odd(s, '**') ? `${s.replace(/\*+$/, '')}**` : s
+}
 export function markdownPlainText(src, opts) {
   const text = String(src ?? '')
+  const more = /…\s*$/.test(text)
+  const from = more || opts?.cut || text.length > PLAIN_SOURCE ? closeCut(cutText(text, PLAIN_SOURCE)) : text
   const stack = []
   let out = ''
-  for (const m of renderMarkdown(text, opts).matchAll(/<(\/?)([a-z][a-z0-9]*)[^>]*>|([^<]+)/g)) {
+  for (const m of renderMarkdown(from, opts).matchAll(/<(\/?)([a-z][a-z0-9]*)[^>]*>|([^<]+)/g)) {
     if (m[3] !== undefined) { out += m[3]; continue }
     const close = m[1] === '/', tag = m[2]
     if (!close && (tag === 'ol' || tag === 'ul')) stack.push({ tag, n: Number(/ start="(\d+)"/.exec(m[0])?.[1] ?? 1) - 1 })
@@ -421,5 +432,5 @@ export function markdownPlainText(src, opts) {
     else if (PLAIN_BLOCK.has(tag) || (!close && (tag === 'td' || tag === 'th'))) out += ' '
   }
   const plain = out.replace(/&(?:lt|gt|quot|amp);|&#39;/g, e => PLAIN_ENTITY[e]).replace(/\s+/g, ' ').trim()
-  return plain || text.replace(/\s+/g, ' ').trim()
+  return plain ? plain + (more ? '…' : '') : text.replace(/\s+/g, ' ').trim()
 }

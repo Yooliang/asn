@@ -13,6 +13,7 @@ import { cutText } from '../core/value.mjs'
 import { DEFAULT_VIBRATE_PREFS } from '../notice/notify-plan.mjs'
 import { markdownPlainText } from '../chat/markdown.mjs'
 import { fromAi } from '../chat/text.mjs'
+import { withoutQuote } from '../chat/reply-quote.mjs'
 
 export const TABS = ['list', 'chats', 'me', 'notice']
 export const TAB_LABEL = { chats: '對話', list: '夥伴', notice: NOTICE_LABEL, me: '設定' }
@@ -46,7 +47,7 @@ export function lastWords(log) {
   for (let i = (log?.length ?? 0) - 1; i >= 0; i--) {
     const m = log[i]
     if (m?.k !== 'them') continue
-    const t = markdownPlainText(m.text, { ai: fromAi(m) })
+    const t = markdownPlainText(withoutQuote(m.text), { ai: fromAi(m) })
     if (t) return cutText(t, LAST_WORDS_MAX)
     if (Array.isArray(m.photos) && m.photos.length) return noticeOf(m.photos)
   }
