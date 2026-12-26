@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { liffRoute } from '../../ui/lib/liff/liff-route.mjs'
-import { LIFF_PANE_PROPS, LIFF_ROOM_POLL_MS, createLiffApp } from '../../ui/lib/liff/liff-app.mjs'
+import { LIFF_PANE_PROPS, LIFF_ROOM_POLL_MS, LIFF_ROOM_TICK_MS, createLiffApp } from '../../ui/lib/liff/liff-app.mjs'
 import { mountLiff } from '../../ui/lib/liff/liff-boot.mjs'
 import { createLiffHost } from '../../ui/lib/liff/liff-host.mjs'
 import { LIFF_TEXT } from '../../ui/lib/liff/liff-login.mjs'
@@ -173,7 +173,7 @@ test('#4409 對話頁：停在對話頁時照定時查詢的出口每隔一段�
   let shown = true
   const w = world({ room_list: () => ({ body: { rooms } }), room_read: { body: { messages: MSGS } } }, { shown: () => shown })
   await w.app.open(liffRoute('/c/r1'))
-  assert.deepEqual(w.timers.map(t => t.ms), [ROOM_POLL_MS])
+  assert.deepEqual(w.timers.map(t => t.ms), [LIFF_ROOM_TICK_MS])
   await w.app.open(liffRoute('/c/r1'))
   assert.equal(w.timers.length, 1, '同一個計時器，不重複開')
   const before = w.seen.length

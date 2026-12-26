@@ -233,7 +233,7 @@ html.frame-native .titlebar,html.frame-native .rz{display:none}
 .login-avatar::after{content:"";position:absolute;left:5px;right:5px;top:5px;height:46%;border-radius:9px 9px 60% 60%/9px 9px 22% 22%;pointer-events:none}
 .login-h{margin:var(--sp-1) 0 0;font-size:20px}
 .login-sub{margin:0 0 var(--sp-2);text-wrap:balance;font-size:13px}
-.login-url{word-break:break-all;user-select:all}
+.login-url{word-break:break-all;-webkit-user-select:all;user-select:all}
 .login-card .asn-note,.login-card .asn-status{justify-content:center;text-align:center;text-wrap:balance}
 .login-cancel{align-self:center}
 .login-skip{align-self:center;margin-top:var(--sp-1);padding:2px var(--sp-1);border:0;font:inherit;font-size:12px;opacity:.85;text-decoration:underline;cursor:pointer}
@@ -278,6 +278,6 @@ html.frame-native .win{padding:6px;border:0}
 .g-step b{flex:none;width:20px;height:20px;margin-top:1px;border-radius:50%;font-size:12px;line-height:20px;text-align:center}
 .g-step span{min-width:0;overflow-wrap:anywhere}
 .g-code{margin:var(--sp-1) 0 6px 28px;padding:6px var(--sp-2);border-width:1px;border-style:solid;border-radius:3px;overflow-x:auto}
-.g-code code{font:12px/1.5 Consolas,"Cascadia Mono",monospace;white-space:pre;user-select:text}
+.g-code code{font:12px/1.5 Consolas,"Cascadia Mono",monospace;white-space:pre;-webkit-user-select:text;user-select:text}
 
 #web-login,#web-name{position:fixed;inset:0;z-index:9000;display:flex;flex-direction:column}

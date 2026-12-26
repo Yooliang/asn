@@ -26,7 +26,7 @@ function setup({ host = true, web = false, respond = {}, members = humans, react
   const rooms = { v: room(host, members) }
   let refreshed = 0
   const invoke = async (cmd, args) => {
-    calls.push([cmd, args])
+    if (args.action !== 'group_note_list') calls.push([cmd, args])
     const r = respond[args.action]
     if (r instanceof Error) throw r
     return typeof r === 'function' ? r(args.body) : r ?? { ok: true }

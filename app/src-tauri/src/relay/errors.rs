@@ -105,6 +105,8 @@ pub fn device_web_error(e: &str) -> String {
 
 pub const BAD_REQUEST_TEXT: &str = "這個操作這次沒辦法送出，請把 ASN 更新到最新版再試。";
 
+pub const TENANT_INACTIVE_TEXT: &str = "這個帳號目前停用中";
+
 pub const SIGN_HEADER: &str = "x-asn-user";
 
 pub const MAX_BODY: usize = 20000;

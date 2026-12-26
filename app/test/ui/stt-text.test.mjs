@@ -1,8 +1,6 @@
-// 語音辨識文字整理（移植自 Irori 的 VoiceActivityTests／SttText 測試）：整句靜音幻覺丟掉，真正的話（就算提到這些字）保留。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fullWidthPunctuation, isHallucination, normalize, s2t } from '../../ui/lib/voice/stt-text.mjs'
-import { SIMPLIFIED, TRADITIONAL } from '../../ui/lib/voice/s2t-table.mjs'
+import { fullWidthPunctuation, isHallucination, normalize } from '../../ui/lib/voice/stt-text.mjs'
 
 const DROPPED = [
   '（字幕製作:貝爾）', '字幕製作：貝爾', '(字幕製作:貝爾）', '字幕by索蘭婭', '中文字幕志愿者 李宗盛',
@@ -37,13 +35,15 @@ test('雜訊標記、只剩標點都算空；括號整段去掉', () => {
   assert.equal(normalize('你好 [音樂] 嗎'), '你好嗎')
 })
 
-test('簡轉繁：字對字，有歧義的不動', () => {
-  assert.equal(s2t('谢谢观看'), '謝謝觀看')
-  assert.equal(s2t('今天天气很好，我们去海边'), '今天天氣很好，我們去海邊')
-  assert.equal(s2t('hello 123'), 'hello 123')
-  assert.equal(normalize('请帮我订一张机票'), '請幫我訂一張機票')
-  assert.equal([...SIMPLIFIED].length, [...TRADITIONAL].length)
-  assert.equal([...SIMPLIFIED].length, 2571)
+test('#7596 辨識出什麼就是什麼：簡體、繁體、同音字都不改', () => {
+  for (const s of ['请帮我订一张机票', '这个价格准备好了吗', '他在公司里', '明天要去太麻里', '卡路里', '古人云', '自制力', '在群組裡說']) assert.equal(normalize(s), s)
+})
+
+test('#7596 不轉換之後，簡體的雜訊、片尾字幕、念回來的提示詞照樣丟掉，簡體的真話照樣留', () => {
+  const names = ['正見', '希緒']
+  for (const s of ['谢谢大家的收看。', '感谢观看', '谢谢收听', '请不吝点赞 订阅 转发 打赏支持明镜与点点栏目', '由 Amara.org 社区提供的字幕', '中文字幕提供：小明', '字幕制作：贝尔', '翻译组 李宗盛', '时间轴制作：小明', '后期制作', '压制组 小明', '壓制組 小明', '我们下期再见', '本期节目就到这里', '欢迎订阅我们的频道', '优优独播剧场', '以下是繁体中文的句子，请使用正确的标点符号。', '请使用正确的标点符号。']) assert.equal(normalize(s), '', s)
+  for (const s of ['相关人名：正见、希绪。', '请使用正确的标点符号。相关人名：正见、希绪。']) assert.equal(normalize(s, names), '', s)
+  for (const s of ['翻译组今天要开会', '字幕组的人来了没有', '后期制作费用多少', '帮我订阅这个频道好吗', '谢谢你', '相关人名单给我', '相关人名你给我看']) assert.equal(normalize(s, names), s, s)
 })
 
 test('中文字之間的空白拿掉、中英交界保留；半形標點接在中文後換全形', () => {
