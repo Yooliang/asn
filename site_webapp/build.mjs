@@ -1,6 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { BUNDLE_DIR, bundleScripts, useBundled } from '../build/lib/bundle-scripts.mjs'
+import { WEB_BOOT_SRC } from '../app/ui/lib/web/web-boot-tag.mjs'
 import { writeFileDeep } from '../build/lib/file-out.mjs'
 import { isMainScript, repoRoot } from '../build/lib/root.mjs'
 import { listFiles } from '../build/lib/scan-files.mjs'
@@ -27,6 +29,18 @@ const VUE_TAG = '<script src="../../vendor/vue.global.prod.js"></script>'
 const TEMPLATES_TAG = `<script src="../../${TEMPLATE_FILE}"></script>`
 const LIST_SCRIPT_TAG = '<script type="module" src="list.js"></script>'
 const ROOT_SAFE_LIST_SCRIPT_TAG = `<script type="module" src="../../${LIST_SCRIPT}"></script>`
+
+const APP_TAG = '<div id="app" class="win" v-cloak></div>'
+const SPLASH_RE = /<div id="splash" role="status">.*?<\/div>\n?/
+const BUNDLE_ENTRIES = Object.freeze({ boot: 'lib/web/web-boot.mjs', list: LIST_SCRIPT })
+
+const SPLASH_STYLE = '<style>#app[v-cloak]~#splash{display:flex;position:fixed;inset:0;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--title-fg)}#splash img{width:72px;height:72px}</style>'
+
+export const splashFirst = html => {
+  const splash = SPLASH_RE.exec(html)?.[0]
+  if (!splash || html.split(APP_TAG).length !== 2 || !html.includes('</head>')) throw new Error('list.html 找不到「啟動中」或根元素，載入時會整段空白')
+  return html.replace(splash, '').replace(APP_TAG, `${APP_TAG}\n${splash.trim()}`).replace('</head>', `${SPLASH_STYLE}\n</head>`)
+}
 
 const leftOut = rel => {
   const parts = rel.split(path.sep)
@@ -64,12 +78,17 @@ export const buildWebapp = async ({ repo = repoRoot, out = DIST, ref = '', prep 
     assertAllCollected({ missing, failed })
     const page = prepareListPage(fs.readFileSync(path.join(ui, LIST_PAGE), 'utf8'))
     copyUi(ui, built)
-    writeFileDeep(path.join(built, LIST_PAGE), page.html)
+    writeFileDeep(path.join(built, LIST_PAGE), useBundled(splashFirst(page.html), [
+      [WEB_BOOT_SRC, `../../${BUNDLE_DIR}/boot.js`],
+      [`../../${LIST_SCRIPT}`, `../../${BUNDLE_DIR}/list.js`],
+    ]))
     writeFileDeep(path.join(built, LIST_SCRIPT), prepareListScript(fs.readFileSync(path.join(ui, LIST_SCRIPT), 'utf8')))
     writeFileDeep(path.join(built, TEMPLATE_FILE), templatesScript({ compiler, templates, rootTemplate: page.rootTemplate }))
     writeFileDeep(path.join(built, VUE_FILE), fs.readFileSync(runtimeFile))
     writeFileDeep(path.join(built, 'vendor', RELAY_URL_FILE), relayUrlSource(RELAY_URL))
     writeFileDeep(path.join(built, 'vendor', WEB_CONFIG_FILE), webConfigSource({ relayUrl: RELAY_URL, anonKey: ANON_KEY, version: JSON.parse(fs.readFileSync(path.join(staging, 'app', 'package.json'), 'utf8')).version }))
+    const files = await bundleScripts({ repo, built, entries: BUNDLE_ENTRIES })
+    log(`網頁版程式：合成 ${files.length} 個檔`)
     log(`網頁版樣板：預先編譯 ${templates.length} 份加根畫面`)
     return { templates: templates.length }
   },

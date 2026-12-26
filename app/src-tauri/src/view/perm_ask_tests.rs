@@ -264,3 +264,40 @@ async fn _5059_每輪掃完照這台建成過的詢問卡整份公布_上一輪�
     assert!(asked(made), "這台建成過詢問卡的要公布，卡住提示才不重複補（框不見要連三輪才撤，這一輪還算）");
     assert!(!asked(gone), "公布是整份換掉，上一輪的不留");
 }
+
+#[cfg(term_host)]
+#[tokio::test]
+async fn _6222_權限回答_門鈴與連線兩條路徑_叫醒後領取_不是這台問的或內容變了都不執行_沒登入不領() {
+    use crate::link_run_tests::cmd::{wake_by, Way};
+    use crate::view_poll::tests::FakeBackend;
+    use std::sync::Arc;
+    use std::time::Duration;
+    let (mine, stranger) = ("11111111-2222-4333-8444-000000000001", "11111111-2222-4333-8444-000000000002");
+    let row = |id: &str, hash: &str| json!({ "id": id, "choice_n": 1, "body_hash": hash });
+    for way in Way::BOTH {
+        let d = tempfile::tempdir().unwrap();
+        let backend = FakeBackend::answering("perm_req_take", vec![vec![row(stranger, &"a".repeat(64)), row(mine, &"b".repeat(64))]]);
+        let relay = Arc::new(crate::relay::Relay::new(backend.url.clone(), "k".into(), "W".into(), "W".into()));
+        let terms = Arc::new(crate::launch::term::live_for_test(d.path()));
+        let wake = Arc::new(tokio::sync::Notify::new());
+        let _line = wake_by(way, "perm_req", wake.clone()).await;
+        tokio::time::timeout(Duration::from_secs(5), wake.notified()).await.expect("秒級內叫醒");
+        let mut tracker = Tracker::default();
+        let key = window_key("小乙");
+        for _ in 0..5 {
+            tracker.plan(&[offer(&key, &"a".repeat(64))], NOW);
+        }
+        tracker.created(&key, mine, NOW);
+        assert!(should_take(tracker.has_active(), 0, TAKE_FALLBACK_SECS, true), "叫醒就領，不等保底");
+        assert!(live::take_step(&relay, &terms, d.path(), &mut tracker).await);
+        let results = backend.bodies("perm_req_result");
+        let told: Vec<_> = results.iter().map(|b| (b["id"].as_str().unwrap(), b["status"].as_str().unwrap(), b["detail"].as_str().unwrap())).collect();
+        assert_eq!(told, vec![(stranger, "failed", GONE_TEXT), (mine, "failed", CHANGED_TEXT)], "{way:?}");
+
+        let task = tokio::spawn(run_poller(relay, terms, d.path().to_path_buf(), wake.clone(), || false));
+        wake.notify_one();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(backend.count("perm_req_take"), 1, "{way:?}：沒登入不領");
+        task.abort();
+    }
+}

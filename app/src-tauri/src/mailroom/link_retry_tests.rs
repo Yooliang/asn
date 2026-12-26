@@ -24,7 +24,7 @@ async fn renewed_with(s: &mut Server) -> String {
 #[tokio::test]
 async fn _6221_穩定一分鐘以上才斷的_失敗次數歸零重算() {
     static ASKED: Mutex<Vec<u32>> = Mutex::new(vec![]);
-    let s = server(vec![token("tok-1")], |nth, heard| match heard {
+    let s = server(tokens(9), |nth, heard| match heard {
         Some(PING) if nth == 3 => vec![Do::Close(1000)],
         Some(_) if nth != 3 => vec![Do::Close(1000)],
         _ => vec![],
@@ -86,12 +86,10 @@ async fn _6221_握手被拒_丟掉那張憑證_下次換新的() {
 }
 
 #[tokio::test]
-async fn _6221_快到期的憑證不拿去重連_留十五秒緩衝() {
-    for (secs, second) in [(14, "tok-2"), (30, "tok-1")] {
-        let mut s = server(vec![(200, json!({"token": "tok-1", "expires_in": secs})), token("tok-2")], |nth, heard| if nth == 1 && heard.is_some() { vec![Do::Close(1000)] } else { vec![] }).await;
-        let _rig = rig(&s.base, on(), pace());
-        assert_eq!(offers(&mut s, 2).await, ["tok-1", second], "剩 {secs} 秒");
-    }
+async fn _6939_續期用過的憑證不拿去重連_重連再換一張() {
+    let mut s = server(tokens(3), |nth, heard| if nth == 1 && heard.is_some_and(|t| t.contains("renew")) { vec![Do::Close(1000)] } else { vec![] }).await;
+    let _rig = rig(&s.base, on(), Pace { life: Duration::from_millis(200), jitter: || 10, ..pace() });
+    assert_eq!(offers(&mut s, 2).await, ["tok-1", "tok-3"]);
 }
 
 #[tokio::test]
@@ -113,4 +111,18 @@ fn _6221_截圖模式不啟動連線() {
     assert_eq!(lib.matches("link_run::start(").count(), 1, "只有一處啟動");
     let before = lib.split("link_run::start(").next().unwrap().trim_end();
     assert!(before.ends_with("if handle.state::<App>().shot.is_none() {"), "啟動要包在「不是截圖模式」裡");
+}
+
+#[tokio::test]
+async fn _6939_剛換的憑證被常駐層退回_先短暫重試_連三次才當成沒開放() {
+    static ASKED: Mutex<Vec<(bool, u32)>> = Mutex::new(vec![]);
+    let mut s = server(vec![token(REJECTED); 4], |_, _| vec![]).await;
+    let rest = |kind, n| {
+        ASKED.lock().unwrap().push((kind == FailKind::Refused, n));
+        Duration::from_millis(20)
+    };
+    let _rig = rig(&s.base, on(), Pace { rest, ..pace() });
+    assert_eq!(offers(&mut s, 4).await, [REJECTED; 4]);
+    assert_eq!(ASKED.lock().unwrap()[..3], [(false, 1), (false, 2), (false, 3)]);
+    quiet(&mut s.seen, 1).await;
 }

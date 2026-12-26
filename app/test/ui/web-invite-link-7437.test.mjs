@@ -152,7 +152,7 @@ const bootBody = () => {
 }
 function boot(page) {
   const invites = createInviteBox({ storage: page.session })
-  new Function('page', 'invites', 'takeChatLink', 'cleanedChatUrl', 'takeInviteLink', 'cleanedInviteUrl', 'takeOpenedOutside', bootBody())(page, invites, takeChatLink, cleanedChatUrl, takeInviteLink, cleanedInviteUrl, takeOpenedOutside)
+  new Function('page', 'login', 'stopIosFocusZoom', 'invites', 'takeChatLink', 'cleanedChatUrl', 'takeInviteLink', 'cleanedInviteUrl', 'takeOpenedOutside', bootBody())({ onStorage: () => {}, onOnline: () => {}, ...page }, { storageChanged() {}, networkBack() {} }, () => {}, invites, takeChatLink, cleanedChatUrl, takeInviteLink, cleanedInviteUrl, takeOpenedOutside)
   return invites
 }
 

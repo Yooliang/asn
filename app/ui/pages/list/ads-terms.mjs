@@ -2,7 +2,7 @@ import { ADS, DEVICE_TAB_MAX, normalizeTab, pickAds } from '../../lib/roster/tab
 import { pageTabs, rosterPick } from '../../lib/roster/dims.mjs'
 import { closeChatTab, openChatTab } from '../../lib/roster/ctabs.mjs'
 import {
-  TERM_CLOSE_KEY, closeTermRun, termBarBlocked, termCloseTitle, termManageItems, composerView,
+  TERM_CLOSE_KEY, TERM_RELEASE_KEY, closeTermRun, releaseTermRun, termBarBlocked, termCloseTitle, termManageItems, composerView,
   screenText, termFriendId, termFriends, termIdOf, timelineAdd, timelineSet
 } from '../../lib/term/term-chat.mjs'
 import { createPartnerNoticePoller, noticeStillFor } from '../../lib/partner/partner-notice.mjs'
@@ -15,11 +15,12 @@ import {
   sendDraftView, sendRequest, sentText, trackHeld, unlockRequest, willSendText
 } from '../../lib/term/term-panel.mjs'
 import { plainMessage, termRemoteErrorText } from '../../lib/notice/plain-errors.mjs'
+import { pageResult } from '../../lib/notice/notify.mjs'
 import { termRemoteApi, trayApi, shellApi } from '../../lib/core/tauri.mjs'
 import { MODEL_CATALOG, pendingFriend, withLaunchId } from '../../lib/partner/partner.mjs'
 import { bumpRecentCwd } from '../../lib/launch/launch-prefs.mjs'
 import { foregroundOnlyProfile } from '../../lib/partner/partner-launch-ui.mjs'
-import { existingPartnerNoticeText, initialMessageDropped, modelNotAppliedNoticeText, sendFirstMessageOrNotice } from '../../lib/partner/partner-launch-notify.mjs'
+import { existingPartnerNoticeText, initialMessageDropped, modelNotAppliedNoticeText, sendFirstMessageOrNotice, createFirstMessages } from '../../lib/partner/partner-launch-notify.mjs'
 import { resolveNewTyped, resolveTyped } from '../../lib/partner-id.mjs'
 import { piLaunchArgs } from '../../lib/launch/pi-models.mjs'
 import { FAIL_PREFIX, MODEL_PICK_ERR, buildLaunchRequest as remoteLaunchRequest, launchErrorText, launchProgressView } from '../../lib/mobile/mobile-launch.mjs'
@@ -34,7 +35,7 @@ import {
 } from './core-roster.mjs'
 import {
   closeLaunchNotice, launchNotice, launchPending, launchPrefs, launchTrack, launchersPace, refreshKnown, remoteLaunchers, replacePace,
-  saveLaunchPrefs, showLaunchNotice
+  saveLaunchPrefs, showLaunchNotice, showPartnerWaiting, fillPartnerWaiting
 } from './launch-state.mjs'
 import { listScreen } from './list-screen.mjs'
 import { wakeOnForeground } from '../../lib/core/paced-query.mjs'
@@ -85,8 +86,10 @@ export async function submitPartnerDlg() {
       showPartnerProgress({ ...launchProgressView(null, false), canCancel: true }, r.id)
       followPartnerLaunch({ id: r.id, node: partnerDlg.node, name: partnerDlg.name.trim(), model: body.model ?? '', canCancel: true, pendingId: pend.id }, launchApi)
     }
-    if (partnerDlg.node === info.node) Object.assign(launchPrefs, bumpRecentCwd(launchPrefs, partnerDlg.cwd))
-    void saveLaunchPrefs()
+    if (partnerDlg.node === info.node) {
+      const cwd = partnerDlg.cwd
+      void saveLaunchPrefs(prefs => ({ recentCwd: bumpRecentCwd(prefs, cwd).recentCwd }))
+    }
     if (partnerDlg.node === info.node) {
       if (existingHit || noticed) closePartnerDlg()
       else {
@@ -94,22 +97,25 @@ export async function submitPartnerDlg() {
         followPartnerLaunch({ id: LOCAL_LAUNCH_ID, node: partnerDlg.node, name: partnerDlg.name.trim(), model: '' }, { launchers: async () => ({ launches: [{ id: LOCAL_LAUNCH_ID, status: 'ok' }] }) })
       }
     }
-    if (partnerDlg.node === info.node && !foregroundOnly && !existingHit && partnerDlg.firstMessage.trim()) {
-      const first = { node: partnerDlg.node, name: partnerDlg.name.trim(), text: partnerDlg.firstMessage.trim() }
-      setTimeout(() => {
-        const target = resolveNewTyped([...core.friends.values()], first.node, first.name, beforeIds)
-        void sendFirstMessageOrNotice({ target, name: first.name, text: first.text, send: (id, text) => core.send(id, text), show: showLaunchNotice })
-      }, 8000)
+    if (partnerDlg.node === info.node && !existingHit) {
+      const first = { node: partnerDlg.node, name: partnerDlg.name.trim(), text: foregroundOnly ? '' : partnerDlg.firstMessage.trim() }
+      void sendWhenOnline({
+        name: first.name, text: first.text,
+        find: () => resolveNewTyped([...core.friends.values()], first.node, first.name, beforeIds),
+        deliver: target => sendFirstMessageOrNotice({ target, name: first.name, text: first.text, send: (id, text) => core.send(id, text), show: showLaunchNotice }),
+      })
     }
   } catch (e) {
     launchPending.value = launchPending.value.filter(p => p.id !== pend.id)
-    if (partnerDlg.progress) showPartnerProgress({ phase: 'failed', text: `${FAIL_PREFIX}${plainMessage(e)}` })
-    else partnerDlg.error = plainMessage(e)
+    const why = partnerDlg.node === info.node ? plainMessage(e) : launchErrorText(e)
+    if (partnerDlg.progress) showPartnerProgress({ phase: 'failed', text: `${FAIL_PREFIX}${why}` })
+    else partnerDlg.error = why
     partnerDlg.open = true
   } finally { partnerDlg.busy = false }
 }
 
 const LOCAL_LAUNCH_ID = 'local'
+const sendWhenOnline = createFirstMessages()
 let followSeq = 0
 let paintSeq = 0
 function showPartnerProgress(view, id = partnerDlg.progress?.id ?? '') {
@@ -133,7 +139,7 @@ function followPartnerLaunch(t, api) {
     onUpdate: v => {
       if (showing()) partnerDlg.progress = { ...withReached(partnerDlg.progress, v), id: partnerDlg.progress.id }
       stopped = v.stopped === true
-      if (v.vphase === 'cancelled') dropCancelledLaunch(t.id, t.pendingId)
+      if (v.vphase === 'cancelled' || (v.vphase === 'failed' && showing())) dropCancelledLaunch(t.id, t.pendingId)
       else if (showing() && isFinalLaunch(v.vphase)) launchTrack.value = launchTrack.value.filter(x => x.id !== t.id)
     },
   }).then(appeared => {
@@ -341,13 +347,13 @@ export function openWaitingTerm() {
   const r = terms.rows.find(x => x.state === 'waiting_user')
   if (r) void openTermTab(r.id)
 }
-// 終端分頁上方的功能列（#904）：把終端列組成和夥伴一樣的物件；簡版功能列不向後端查詢，所以 api 給空物件即可
 export const termPaneFriend = computed(() => termFriends(termPaneRow.value ? [termPaneRow.value] : [], { selfNode: info.node })[0] ?? null)
 export const termBarApi = Object.freeze({})
-export const termBarBlockedView = computed(() => termBarBlocked(termPaneRow.value))
+export const termBarBlockedView = termBarBlocked()
 export const termBarOps = computed(() => termManageItems(termPaneRow.value))
 export const termClose = reactive({ open: false, id: '', title: '', busy: false, error: '' })
 export function onTermBarOp(key) {
+  if (key === TERM_RELEASE_KEY) return void adoptRelease(termPaneRow.value).then(error => { if (error) pageResult(error, 'fail') })
   if (key !== TERM_CLOSE_KEY || !termPaneRow.value || termPaneRow.value.adopted) return
   Object.assign(termClose, { open: true, id: termPaneRow.value.id, title: termCloseTitle(termPaneRow.value), busy: false, error: '' })
 }
@@ -387,10 +393,14 @@ export async function adoptDo(row) {
     adopt.rows = candidateRows(await localTermApi.termAdoptCandidates())
   } catch (e) { adopt.error = String(e?.message ?? e) } finally { adopt.busy = '' }
 }
-export async function adoptRelease(row) {   // 解除接手：後端只是忘掉它，不結束那個程式
-  if (!row?.adopted || adopt.busy) return
-  adopt.busy = row.id; adopt.error = ''
-  try { await localTermApi.termStop({ id: row.id }); adopt.note = '已解除接手（那個視窗沒有被關掉）'; void termPoller?.tickNow() } catch (e) { adopt.error = String(e?.message ?? e) } finally { adopt.busy = '' }
+export async function adoptRelease(row) {
+  if (!row?.adopted || adopt.busy) return ''
+  adopt.busy = row.id
+  const r = await releaseTermRun(localTermApi, row)
+  adopt.busy = ''
+  adopt.error = r.error
+  if (r.ok) { adopt.note = '已解除接手（那個視窗沒有被關掉）'; void termPoller?.tickNow() }
+  return r.error
 }
 export function adoptUnlockAsk(row, kind) { adopt.unlockAsk = unlockRequest(row, kind) ? { id: row.id, kind, text: UNLOCK_TEXT[kind].ask, title: row.title } : null; adopt.error = '' }
 export function adoptUnlockCancel() { adopt.unlockAsk = null }
@@ -405,7 +415,7 @@ function closeGoneNotice(item) {
   if (launchNotice.open && noticeStillFor(item, launchNotice.body)) closeLaunchNotice()
 }
 if (!info.shot) { void refreshKnown(); void replacePace.tick(); setInterval(() => { void refreshKnown(); void replacePace.tick() }, 60_000); wakeOnForeground(listScreen, [replacePace, launchersPace, roomsPace]) }
-if (!info.shot && partnerNoticeApi) createPartnerNoticePoller({ fetch: () => partnerNoticeApi.partnerNotices(), show: showLaunchNotice, onGone: closeGoneNotice }).start()
+if (!info.shot && partnerNoticeApi) createPartnerNoticePoller({ fetch: () => partnerNoticeApi.partnerNotices(), show: showPartnerWaiting, onStill: fillPartnerWaiting, onGone: closeGoneNotice }).start()
 if (!info.shot && partnerNoticeApi?.autoResumeStatus) createAutoResumePoller({ fetch: () => partnerNoticeApi.autoResumeStatus(), show: showLaunchNotice, log: line => console.info('[ASN]', line) }).start()
 let termSince = {}
 const termPoller = info.shot || !localTermApi ? null : createTermPoller({

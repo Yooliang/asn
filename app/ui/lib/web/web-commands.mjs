@@ -1,16 +1,17 @@
 import { isPartnerId } from '../partner-id.mjs'
 import { CONNECT_FAILED } from '../notice/plain-errors.mjs'
 import { bad, nodeOf, idList, object, sendBody, historyBody, readSyncBody, roomReadQuery, roomPostBody, ACK_MAX, STATUS_MAX } from './web-requests.mjs'
-import { launchBody, launchCancelBody, launchersBody, phoneLikeError } from './web-remote-ops.mjs'
+import { launchBody, launchCancelBody, launchersBody, partnerArchiveBody, partnerOpBody, partnerOpsBody, partnerUsageSinceBody, phoneLikeError } from './web-remote-ops.mjs'
 
 export const WEB_NAME_TEXT = Object.freeze({ readFailed: '讀不到帳號名稱，請稍後再試。', saveFailed: '名字沒有存成功，請稍後再試。' })
+export const WEB_READ_TEXT = Object.freeze({ otherAccountAuto: '這項設定暫時讀不到，請稍後再試' })
 
 const plainNameError = text => e => {
   if (e?.code || e?.status === 429 || String(e?.message ?? '').startsWith(CONNECT_FAILED)) return null
   throw Object.assign(new Error(text), { cause: e })
 }
 
-export const WEB_LOCAL_COMMANDS = Object.freeze(['open_link', 'store_load', 'store_save', 'settings_patch', 'startup_info', 'auth_status', 'auth_login', 'auth_logout', 'voice_cfg_get', 'voice_cfg_set', 'update_feed', 'invite_pending'])
+export const WEB_LOCAL_COMMANDS = Object.freeze(['open_link', 'store_load', 'store_save', 'settings_patch', 'startup_info', 'auth_status', 'auth_login', 'auth_logout', 'voice_cfg_get', 'voice_cfg_set', 'update_feed', 'update_check', 'update_install', 'invite_pending'])
 export const WEB_CUSTOM_COMMANDS = Object.freeze(['relay_group', 'relay_send_attachment', 'relay_attachment_fetch', 'relay_attachment_save', 'tts_speak', 'site_releases'])
 
 export const WEB_BACKEND_COMMANDS = Object.freeze({
@@ -35,11 +36,16 @@ export const WEB_BACKEND_COMMANDS = Object.freeze({
   relay_device_web_logout_all: { action: 'web_logout_all', body: () => ({}) },
   auth_account_info: { action: 'account_name', body: () => ({ fill_default: false }), reshape: v => ({ owner_name: typeof v?.name === 'string' ? v.name : '' }), onError: plainNameError(WEB_NAME_TEXT.readFailed) },
   auth_account_name_set: { action: 'account_name', body: ({ name }) => { if (typeof name !== 'string') throw bad('帳號名稱格式不對'); return { name } }, reshape: v => v?.name ?? '', onError: plainNameError(WEB_NAME_TEXT.saveFailed) },
+  auth_other_account_auto_get: { action: 'account_settings', body: () => ({}), reshape: v => { if (typeof v?.other_account_auto !== 'boolean') throw new Error(WEB_READ_TEXT.otherAccountAuto); return v.other_account_auto } },
   auth_web_idle_get: { action: 'account_settings', body: () => ({}), reshape: v => v?.web_idle_minutes ?? null },
   tts_voices: { action: 'tts_voices' },
   android_launchers: { action: 'launchers', body: launchersBody, onError: phoneLikeError('launchers') },
   android_launch: { action: 'launch', body: launchBody, onError: phoneLikeError('launch') },
   android_launch_cancel: { action: 'launch_cancel', body: launchCancelBody, onError: phoneLikeError('launch_cancel') },
+  android_partner_op: { action: 'partner_op', body: partnerOpBody, onError: phoneLikeError('partner_op') },
+  android_partner_ops: { action: 'partner_ops', body: partnerOpsBody, onError: phoneLikeError('partner_ops') },
+  android_partner_archive: { action: 'partner_archive', body: partnerArchiveBody, onError: phoneLikeError('partner_archive') },
+  android_partner_usage_since: { action: 'partner_usage_since', body: partnerUsageSinceBody, onError: phoneLikeError('partner_usage_since') },
 })
 
 export const WEB_SUPPORTED_COMMANDS = Object.freeze([...WEB_LOCAL_COMMANDS, ...Object.keys(WEB_BACKEND_COMMANDS), ...WEB_CUSTOM_COMMANDS])
@@ -49,10 +55,10 @@ export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'agent_setup_cancel', 'agent_setup_plan', 'agent_setup_remote_allow_get', 'agent_setup_remote_allow_set', 'agent_setup_start', 'ai_cli_detect', 'ai_cli_install',
   'ai_cli_login', 'ai_cli_status', 'android_acct_cancel', 'android_acct_list', 'android_acct_roster', 'android_acct_status', 'android_acct_switch', 'android_known_answer',
   'android_known_challenge', 'android_known_confirm', 'android_known_forget', 'android_known_list', 'android_known_restore', 'android_known_token',
-  'android_partner_archive', 'android_partner_op', 'android_partner_ops', 'android_partner_usage_since', 'android_push_register',
+  'android_push_register',
   'android_push_unregister', 'android_term_req_decide', 'android_term_req_list', 'askpass_answer', 'askpass_info',
   'auth_bind', 'auth_cancel', 'auth_notice_prefs_get',
-  'auth_notice_prefs_set', 'auth_other_account_auto_get', 'auth_other_account_auto_set', 'auth_skip_login', 'auth_web_idle_set', 'auto_resume_status', 'autostart_blocked',
+  'auth_notice_prefs_set', 'auth_other_account_auto_set', 'auth_skip_login', 'auth_web_idle_set', 'auto_resume_status', 'autostart_blocked',
   'autostart_get', 'autostart_note', 'autostart_set', 'autostart_supported', 'bridge_fill_keyless', 'bridge_remove_keyless', 'bridge_retry_partner_sync', 'bridge_retry_roster',
   'bridge_retry_sys_alert', 'bridge_retry_term_fetch', 'bridge_set_auto_resume', 'bridge_set_compact_handoff', 'bridge_set_mobile_view', 'bridge_set_perm_phone',
   'bridge_set_remote_launch', 'bridge_set_screen_watch', 'bridge_set_term_server', 'bridge_set_unaddressed_to', 'bridge_status', 'bridge_takeover', 'capture_ui_ready',
@@ -62,7 +68,7 @@ export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'cloud_channel_list', 'codex_account_current', 'compact_handoff_request', 'device_known_answer', 'device_known_challenge', 'device_known_forget', 'device_known_list',
   'device_known_login_ok', 'device_known_restore', 'device_name_align', 'device_own_fingerprint', 'device_own_fingerprint_qr', 'exportFile', 'exportedStillThere',
   'fp_show_cancel', 'frame_native', 'grok_account_switch', 'grok_accounts_list', 'guard_get', 'guard_resume', 'guard_set', 'invite_peek',
-  'keepAwake', 'last_login_set_avatar', 'launch_cwd_browse', 'launch_cwd_candidates', 'launch_cwd_remove', 'launch_prefs_get', 'launch_prefs_set', 'local_windows',
+  'keepAwake', 'last_login_set_avatar', 'launch_cwd_browse', 'launch_cwd_candidates', 'launch_cwd_remove', 'launch_prefs_get', 'launch_prefs_set', 'link_replaced', 'link_retry', 'local_windows',
   'log_report_preview', 'log_report_send', 'main_layout', 'main_visible', 'model_switch_query', 'model_switch_run', 'openDownloads', 'open_chat', 'open_machine_log_dir',
   'open_panel', 'open_ui_log', 'open_url', 'open_windows', 'partner_ask_choose', 'partner_ask_offer', 'partner_launch_local', 'partner_notices', 'partner_notices_active',
   'partner_repo', 'perm_req_decide', 'perm_req_list', 'perm_req_reply', 'pi_models', 'pi_providers', 'pi_setup_install', 'pi_setup_remove', 'pi_setup_status',
@@ -78,6 +84,6 @@ export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'term_remote_offer_send', 'term_remote_pending', 'term_remote_withdraw', 'term_send', 'term_status', 'term_stop', 'term_view_available', 'term_view_close',
   'term_view_history', 'term_view_input', 'term_view_open', 'term_view_pane', 'term_view_remote_available', 'term_view_remote_granted', 'term_view_remote_input',
   'term_view_remote_revoke', 'term_view_remote_set', 'term_view_remote_start', 'term_view_remote_stop', 'term_view_set', 'term_view_state', 'term_viewed_stop',
-  'toast_click', 'toast_painted', 'tray_available', 'ui_log', 'update_check', 'update_install', 'update_remote_request', 'update_remote_status',
+  'toast_click', 'toast_painted', 'tray_available', 'ui_log', 'update_remote_request', 'update_remote_status',
   'usage_get', 'usage_recalc', 'usage_summary', 'vibrate', 'win_ctl',
 ])

@@ -5,11 +5,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const src = f => fs.readFileSync(path.join(root, 'src-tauri/src', f), 'utf8').replace(/\r\n/g, '\n')
-const prod = t => t.split('#[cfg(test)]')[0]
+const prod = rustProd
 const body = (t, from, to) => {
   const a = t.split(from)[1]
   assert.ok(a, `找不到 ${from}`)
@@ -46,7 +47,10 @@ test('本機新增、遠端開窗、開機接回都呼叫同一個信任函式�
 
 test('信任寫到 Claude 實際讀的那份：CLAUDE_CONFIG_DIR 優先，失敗記 ui.log', () => {
   const pre = prod(src('launch/pretrust.rs'))
-  assert.ok(pre.includes('CLAUDE_CONFIG_DIR'))
+  assert.ok(pre.includes('trust_dir(&claude_home(), crate::claude_dirs::env_value())'))
+  const dirs = prod(src('vendors/claude/claude_dirs.rs'))
+  assert.match(dirs, /const ENV: &str = "CLAUDE_CONFIG_DIR";/)
+  assert.match(dirs, /fn env_value\(\) -> Option<OsString> \{\n\s*std::env::var_os\(ENV\)/)
   assert.ok(pre.includes('ui_log::append'))
   assert.ok(pre.includes('開夥伴前沒能把工作資料夾標成已信任'))
 })

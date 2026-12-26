@@ -41,10 +41,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # 判斷這張 PR 有沒有動到共用畫面路徑。輸出 run=true／false。判斷不了（git 出錯）一律當 true：寧可多跑，不可靜默略過。
   changes:
     name: 判斷是否動到畫面
-    runs-on: ubuntu-24.04
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 5
     outputs:
       run: ${{ steps.diff.outputs.run }}
@@ -55,7 +54,10 @@ jobs:
         with:
           fetch-depth: 2
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/ci/check-runner-tools.sh"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
 
@@ -98,16 +100,25 @@ jobs:
   ui-shots:
     needs: changes
     if: needs.changes.outputs.run == 'true' && github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 45
     steps:
-      # 這張 PR 合併後的樣子（pull_request 預設拿到的是「PR 合進目標分支」的暫時提交）；深度 2 才拿得到它的第一個父提交
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: 清掉上一次留在機器上的工作目錄與暫存
+        shell: bash
+        run: |
+          set -euo pipefail
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete
+          rm -rf "$RUNNER_TEMP/ui-shots"
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           path: new
           fetch-depth: 2
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/new/ci/check-runner-tools.sh"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
 
@@ -218,7 +229,7 @@ jobs:
     name: 預覽站瀏覽器檢查（${{ matrix.skin }}）
     needs: changes
     if: needs.changes.outputs.preview == 'true' && (github.event_name == 'pull_request' || github.event_name == 'push')
-    runs-on: ubuntu-24.04
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -226,6 +237,9 @@ jobs:
         skin: [aero, modern, line]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/ci/check-runner-tools.sh"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -273,10 +287,13 @@ jobs:
     name: 網頁版建置與瀏覽器檢查
     needs: changes
     if: needs.changes.outputs.preview == 'true' && (github.event_name == 'pull_request' || github.event_name == 'push')
-    runs-on: ubuntu-24.04
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/ci/check-runner-tools.sh"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -304,7 +321,7 @@ jobs:
     name: 預覽站瀏覽器檢查
     needs: [changes, web-preview, web-app]
     if: always() && (github.event_name == 'pull_request' || github.event_name == 'push')
-    runs-on: ubuntu-24.04
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 5
     steps:
       - name: 依是否動到預覽站判斷結果
@@ -336,7 +353,7 @@ jobs:
     name: 設定項目效果紀錄 ${{ matrix.shard }}/3
     needs: changes
     if: needs.changes.outputs.effects == 'true' && github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -347,6 +364,9 @@ jobs:
         with:
           path: new
           fetch-depth: 1
+
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/new/ci/check-runner-tools.sh"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -418,13 +438,16 @@ jobs:
     name: 設定項目效果紀錄（合併比對）
     needs: [changes, ui-shots-effects]
     if: ${{ !cancelled() && needs.changes.outputs.effects == 'true' && github.event_name == 'pull_request' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           path: new
           fetch-depth: 1
+
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/new/ci/check-runner-tools.sh"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -483,7 +506,7 @@ jobs:
     name: 手機畫面比對 ${{ matrix.shard }}/6
     needs: changes
     if: needs.changes.outputs.run == 'true' && github.event_name == 'pull_request'
-    runs-on: ${{ (github.event.pull_request.head.repo.fork && fromJSON('"ubuntu-24.04"')) || fromJSON(vars.UI_SHOTS_RUNS_ON || '"ubuntu-24.04"') }}
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -502,7 +525,10 @@ jobs:
           path: new
           fetch-depth: 2
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/new/ci/check-runner-tools.sh"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
 
@@ -580,7 +606,7 @@ jobs:
     name: 手機畫面比對（彙總）
     needs: [changes, ui-shots-mobile]
     if: always() && github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 5
     steps:
       - name: 依是否動到畫面判斷結果
@@ -608,13 +634,23 @@ jobs:
   ui-shots-repeat:
     name: 單情境連跑
     if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ ((github.event_name == 'pull_request' && (startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && fromJSON(vars.PACK_RUNS_ON || '"ubuntu-24.04"') || fromJSON('"ubuntu-24.04"') }}
     timeout-minutes: 120
     steps:
+      - name: 清掉上一次留在機器上的工作目錄與暫存
+        shell: bash
+        run: |
+          set -euo pipefail
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete
+          rm -rf "$RUNNER_TEMP/ui-shots"
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           path: new
           fetch-depth: 1
+
+      - name: 開跑前檢查機器工具
+        run: bash "$GITHUB_WORKSPACE/new/ci/check-runner-tools.sh"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
