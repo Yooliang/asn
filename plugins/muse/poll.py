@@ -28,11 +28,38 @@ def run_helper(config_path, *args):
 
 
 def read_jsonl(path):
+    records = []
     try:
-        with open(path, encoding="utf-8") as f:
-            return [json.loads(line) for line in f if line.strip()]
+        with open(path, "rb") as f:
+            lines = f.readlines()
     except FileNotFoundError:
-        return []
+        return records
+    for line in lines:
+        try:
+            record = json.loads(line.decode("utf-8"))
+        except ValueError:
+            continue
+        if isinstance(record, dict):
+            records.append(record)
+    return records
+
+
+def seal_partial_line(path):
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            if f.tell() == 0:
+                return
+            f.seek(-1, os.SEEK_END)
+            if f.read(1) == b"\n":
+                return
+    except FileNotFoundError:
+        return
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND, 0o600)
+    with os.fdopen(fd, "ab") as f:
+        f.write(b"\n")
+        f.flush()
+        os.fsync(f.fileno())
 
 
 def append_durable(path, record):
@@ -108,7 +135,9 @@ def main(argv=None):
         print(json.dumps({"status": 200, "skipped": "another poll is running", "new": []},
                          ensure_ascii=False))
         return 0
-    seen = {m.get("id") for m in read_jsonl(inbox_path)}
+    seal_partial_line(inbox_path)
+    seen = {m.get("id") for m in read_jsonl(inbox_path)
+            if isinstance(m.get("id"), str)}
     fast = args.fast or args.rooms_only
     who = {"status": 200, "result": {}} if fast else run_helper(args.config, "whoami")
     if who.get("status") == 401:
@@ -174,6 +203,7 @@ def main(argv=None):
     except Exception:
         cursors = {}
     dirty = False
+    rooms_moved = False
     rooms = run_helper(args.config, "room_list")
     if rooms.get("status") == 401:
         asn.write_recv_halt(state_dir)
@@ -184,6 +214,9 @@ def main(argv=None):
                 if key not in cursors:
                     cursors[key] = max(0, (room.get("last_seq") or 0) - 200)
                     dirty = True
+                last_seq = room.get("last_seq")
+                if isinstance(last_seq, int) and last_seq <= cursors[key]:
+                    continue
                 member = mine.get("member", "")
                 agent = member.split("~", 1)[1] if "~" in member else config.agent_name
                 result = run_helper(args.config, "room_read", "--room", str(room.get("id")),
@@ -205,12 +238,15 @@ def main(argv=None):
                         "reply_to": None, "created_at": message.get("at"),
                         "expects_reply": None, "body": message.get("body"),
                     }
+                    if message.get("attachments"):
+                        record["attachments"] = message["attachments"]
                     append_durable(inbox_path, record)
                     seen.add(rid)
                     new.append(record)
                 if room_messages:
                     cursors[key] = room_messages[-1]["seq"]
                     dirty = True
+                    rooms_moved = True
     if dirty:
         write_json_durable(rooms_path, cursors)
     if new:
@@ -228,6 +264,7 @@ def main(argv=None):
         "roster": roster.get("result", {}),
         "acct_report": acct_report.get("result", {}) if acct_report else None,
         "inbox_count": len(messages),
+        "rooms_moved": rooms_moved,
         "new": new,
     }, ensure_ascii=False))
     return 0 if rooms.get("status") == 200 else 5

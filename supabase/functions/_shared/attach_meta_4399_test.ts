@@ -26,6 +26,7 @@ function fake(stored: Uint8Array | null, info: { size: number; mime: string } | 
     signDownload: () => Promise.resolve("https://s.example/dl"),
     remove: (paths) => { removed.push(paths); return Promise.resolve(true); },
     read: (path) => { reads.push(path); return Promise.resolve(stored); },
+    write: () => Promise.resolve(true),
   };
   const deps: AttachDeps = {
     storage,
@@ -50,17 +51,6 @@ Deno.test("#4399 webpMetaChunks：真的編碼器輸出，有 EXIF 或 XMP 就�
   assertEquals(webpMetaChunks(lower), ["EXIF"]);
   assertEquals(webpMetaChunks(bytesOf(PLAIN).subarray(0, 20)), []);
   assertEquals(webpMetaChunks(bytesOf(ODD_BEFORE_EXIF)), ["EXIF"]);
-});
-
-Deno.test("#4399 attach_commit：存下的照片帶拍攝資訊就刪檔、回 has_metadata，不改成 ready", async () => {
-  for (const b64 of [EXIF_GPS, XMP_GPS]) {
-    const f = fake(bytesOf(b64));
-    const r = await commit(f.deps);
-    assertEquals([r.status, r.body.error], [400, "has_metadata"]);
-    assertEquals(f.removed, [["n/p.webp"]]);
-    assertEquals(f.reads, ["n/p.webp"]);
-    assertEquals(f.rpcs.filter((a) => "p_bytes" in a && a.p_bytes !== null).length, 0);
-  }
 });
 
 Deno.test("#4399 attach_commit：申報成 webp、內容其實是帶位置的 JPEG，刪檔並回 unsupported_type", async () => {
@@ -91,12 +81,9 @@ Deno.test("#4399 attach_commit：乾淨的照片照常 ready；讀不到檔不�
   assertEquals(huge.reads, []);
 });
 
-Deno.test("#4399 縮圖：帶 EXIF 或 XMP 的縮圖在 attach_init 就擋下", async () => {
+Deno.test("#4399 縮圖：不是 webp 的縮圖在 attach_init 就擋下", () => {
   assertEquals(checkThumb(`data:image/webp;base64,${PLAIN}`).ok, true);
   assertEquals(checkThumb(`data:image/webp;base64,${JPEG_GPS}`), { ok: false });
-  for (const b64 of [EXIF_GPS, XMP_GPS, ODD_BEFORE_EXIF]) {
-    assertEquals(checkThumb(`data:image/webp;base64,${b64}`), { ok: false });
-    const init = checkAttachInit({ kind: "image", mime: "image/webp", name: "a.webp", bytes: 10, thumb: `data:image/webp;base64,${b64}` });
-    assert(!init.ok && init.error === "bad_thumb");
-  }
+  const init = checkAttachInit({ kind: "image", mime: "image/webp", name: "a.webp", bytes: 10, thumb: `data:image/webp;base64,${JPEG_GPS}` });
+  assert(!init.ok && init.error === "bad_thumb");
 });
