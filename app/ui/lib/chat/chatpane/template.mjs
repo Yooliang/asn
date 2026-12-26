@@ -76,11 +76,11 @@ export const CHATPANE_TEMPLATE = `
               <div class="call-end-note" v-if="shownBody(m).ends">{{ CALL_END_NOTE }}</div>
               <div class="photos" v-if="m.photos && m.photos.length">
                 <div class="att-grid" v-if="useGrid(imgsOf(m).length)" :style="{ '--gw': gridCellPx + 'px' }">
-                  <att-photo v-for="p in imgsOf(m)" :key="p.id" :p="p" :state="picState(p)" :src="picSrc(p)" :box="picBox(p)" :cell="gridCellPx" :title="photoTitle(p)" :big-text="picBig(p)" :can-open="!!photoApi" @open="openPhoto(p)" @retry="wantInline(p, true)" @load="wantInline(p, true)"></att-photo>
+                  <att-photo v-for="p in imgsOf(m)" :key="p.id" :p="p" :state="picState(p)" :src="picSrc(p)" :box="picBox(p)" :cell="gridCellPx" :title="photoTitle(p)" :big-text="picBig(p)" :texts="picWhy(p)" :can-open="!!photoApi" @open="openPhoto(p)" @retry="wantInline(p, true)" @load="wantInline(p, true)"></att-photo>
                 </div>
                 <template v-else>
                   <div class="att" v-for="p in imgsOf(m)" :key="p.id">
-                    <att-photo :p="p" :state="picState(p)" :src="picSrc(p)" :box="picBox(p)" :title="photoTitle(p)" :big-text="picBig(p)" :can-open="!!photoApi" @open="openPhoto(p)" @retry="wantInline(p, true)" @load="wantInline(p, true)"></att-photo>
+                    <att-photo :p="p" :state="picState(p)" :src="picSrc(p)" :box="picBox(p)" :title="photoTitle(p)" :big-text="picBig(p)" :texts="picWhy(p)" :can-open="!!photoApi" @open="openPhoto(p)" @retry="wantInline(p, true)" @load="wantInline(p, true)"></att-photo>
                     <att-actions v-if="photoApi && picActs(p) !== 'none'" :items="attItems(p)" :off="picActs(p) === 'off'" :note="picNote(p)" :label="'照片：' + p.name" @act="k => actPhoto(p, k)"></att-actions>
                   </div>
                 </template>

@@ -65,7 +65,7 @@ export function createCardGate({ counter = null } = {}) {
   }
 }
 
-export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd = 'relay_room_read', postCmd = 'relay_room_post', attachCmd = 'relay_send_attachment', roomApi = null, photos = false, visible = () => true, now = () => Date.now(), reactive = x => x, onRooms = () => {}, onFail = () => {}, counter = null }) {
+export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd = 'relay_room_read', postCmd = 'relay_room_post', attachCmd = 'relay_send_attachment', roomApi = null, photos = false, visible = () => true, watched = visible, now = () => Date.now(), reactive = x => x, onRooms = () => {}, onFail = () => {}, counter = null }) {
   const api = roomApi ?? makeRoomApi(invoke, { readCmd, postCmd, attachCmd })
   const st = reactive({ rooms: [], loaded: false, err: false, signed: true, logs: {}, cards: {}, note: '', deciding: false, decideErr: {}, notices: {}, readErr: {} })
   const raw = id => st.rooms.find(r => r?.id === id) ?? null
@@ -92,7 +92,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     return st.rooms
   }
 
-  const inView = async id => (await Promise.resolve().then(() => visible(id)).catch(() => false)) === true
+  const inView = async id => (await Promise.resolve().then(() => watched(id)).catch(() => false)) === true
 
   function absorb(room, r) {
     const id = room.id

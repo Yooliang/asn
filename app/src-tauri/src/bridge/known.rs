@@ -439,6 +439,7 @@ pub(crate) fn test_id(tag: &str) -> PartnerId {
 }
 
 mod alias;
+pub(super) use alias::collides;
 mod archive_checked;
 mod archived_workers;
 mod modes;
