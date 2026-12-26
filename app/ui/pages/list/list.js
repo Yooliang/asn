@@ -602,7 +602,7 @@ const app = createApp({
       GUIDE_TEXT, panelGuideNote, guideRechecking, guideRecheck, guideHidden, guideMsg, guideRowList, guideOnPartners, guideOnChats, guideReshowPartners, guideReshowChats, setGuideHidden, guideAct, guideSite,
       tab, adI, hub, roomRows, groupFlow, openGroupMenu, decideCard, submitCard, skipCard, retryRoom, actUnsent, partnerGroups, emptyText, openAd, stepAd, jumpAd, groupHeading, groupUnread, lampSay, statusNote, tabSay, remoteBtn, requestRemoteUpdate,
       narrowDevice, wideDev, wideDevice,
-      GUIDES, view, settingCats: wideSettingCats({ phone: isPhone }), widePanel: widePhonePanelProps({ phone: isPhone, peerVerify, caps }), catSub, PANEL_KINDS, panelTabId, panelGuide, panelTitle, openPanel, closePanel, settingsState, applySetting, pickAvatarFile,
+      GUIDES, view, settingCats: wideSettingCats({ phone: isPhone, caps }), widePanel: widePhonePanelProps({ phone: isPhone, peerVerify, caps }), catSub, PANEL_KINDS, panelTabId, panelGuide, panelTitle, openPanel, closePanel, settingsState, applySetting, pickAvatarFile,
       selfNode: info.node, opDialogApi, chatBarApi, piLocalApi, remotePiModelsFor, emo, initial, openChat, ctl, vendorIcon: vendorIconSvg,
       searchInput, focusSearch, launchPicker, launchPickerPos, launchPickerEl, openLaunchPicker, closeLaunchPicker, LAUNCH_DEVICES_TEXT, launchDeviceRows: launchDeviceRowsList, launchDisableReason: launchDisableReasonFor, pickPartnerDevice, partnerDevKey, partnerCanNext, partnerNext,
       termBarMsg, terms, termPrompt, termWill, termPick, termConfirm, termDismiss,
