@@ -33,9 +33,9 @@ pub(super) fn claude_screen_says_login() -> bool {
 pub(super) async fn run_remote_setup(handle: AppHandle, relay: Arc<Relay>, ask: relay::SetupAsk) {
     use agent_setup::remote::{gate, Gate};
     if ask.mode == relay::LOGIN_WINDOW_MODE {
-        let allowed = agent_setup::switch::remote_allowed(&handle.state::<App>().data_dir);
+        let launch_on = bridge::remote_management_on(&handle.state::<App>().data_dir);
         let token = account::signing_token(&handle.state::<auth::AuthState>()).await;
-        return launch::pi_login::answer(&relay, &ask, allowed, token.as_deref(), launch::pi_login::open_real).await;
+        return launch::pi_login::answer(&relay, &ask, launch_on, token.as_deref(), launch::pi_login::open_real).await;
     }
     if ask.mode == "relogin" {
         return run_remote_relogin(handle, relay, ask).await;

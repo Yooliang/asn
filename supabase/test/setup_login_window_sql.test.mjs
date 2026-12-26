@@ -5,7 +5,7 @@ import { SRC, MIG as PHONE, GATE, grab, rd, skip, boot, U1, U2 } from './_setup_
 
 closeAtEnd()
 
-const FILE = '20261223530000_setup_login_window'
+const FILE = '20261226760000_setup_login_window'
 const MIG = rd(`migrations/${FILE}.sql`)
 const DOWN = rd(`rollback/${FILE}_down.sql`)
 const FRESH = grab(rd('migrations/20261212234600_node_caps_no_rewrite.sql'), 'create or replace function relay.node_cap_fresh(')

@@ -1,5 +1,5 @@
 use super::*;
-use crate::agent_setup::remote::{REFUSE_NOT_SIGNED_IN, REFUSE_OTHER_ACCOUNT, REFUSE_SWITCH_OFF};
+use crate::agent_setup::remote::{REFUSE_NOT_SIGNED_IN, REFUSE_OTHER_ACCOUNT};
 use crate::launch::profiles::pi_profile;
 use crate::relay::tests::fake_server;
 use std::path::PathBuf;
@@ -97,10 +97,10 @@ async fn _6602_別台要求_過了把關才開_開成才回報成功() {
 }
 
 #[tokio::test]
-async fn _6602_別台要求_沿用安裝並登入的把關_不放寬() {
+async fn _6602_別台要求_看開新夥伴的開關_身分檢查不放寬() {
     let (mine, other) = (token(U1), token(U2));
     for (kind, allowed, tok, why) in [
-        ("pi", false, Some(mine.as_str()), REFUSE_SWITCH_OFF),
+        ("pi", false, Some(mine.as_str()), "這台電腦沒有開啟「允許我的其他設備替這台開新夥伴」"),
         ("pi", true, None, REFUSE_NOT_SIGNED_IN),
         ("pi", true, Some(other.as_str()), REFUSE_OTHER_ACCOUNT),
         ("claude", true, Some(mine.as_str()), REFUSE_BAD_REQUEST),
@@ -118,11 +118,16 @@ async fn _6602_別台要求_開不了終端_回白話原因_原文不外送() {
 }
 
 #[test]
-fn _6602_開關開著而且有_pi_才回報這項能力() {
-    assert_eq!(caps(true, true), Some(json!({ "login_window": 1 })));
-    assert_eq!((caps(false, true), caps(true, false)), (None, None));
+fn _6602_開著允許別台開新夥伴而且有_pi_才回報這項能力_只開安裝並登入的開關不算() {
     let d = tempfile::tempdir().unwrap();
-    assert_eq!(caps_real(d.path()), None, "開關預設關");
+    assert_eq!(caps(d.path(), || true), None, "沒設過當關");
+    crate::agent_setup::switch::set_remote_allowed(d.path(), true).unwrap();
+    assert_eq!(caps(d.path(), || true), None, "只開「允許從手機替這台安裝並登入」");
+    assert_eq!(caps_real(d.path()), None);
+    crate::agent_setup::switch::set_remote_allowed(d.path(), false).unwrap();
+    crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
+    assert_eq!(caps(d.path(), || true), Some(json!({ "login_window": 1 })));
+    assert_eq!(caps(d.path(), || false), None, "沒有 pi");
 }
 
 #[test]
@@ -133,7 +138,9 @@ fn _6602_接線_請求入口分到這裡_能力有回報_本機指令有註冊()
     let (mine, refuse) = (body.find("launch::pi_login::answer(").unwrap(), body.find("ask.mode != \"install\"").unwrap());
     assert!(mine < refuse, "要在「不認得的模式一律拒絕」之前分出去");
     assert!(body[..mine].contains("ask.mode == relay::LOGIN_WINDOW_MODE"));
-    assert!(body[..mine + 200].contains("agent_setup::switch::remote_allowed("));
+    assert!(body[..mine].contains("let launch_on = bridge::remote_management_on("));
+    assert!(body[mine..mine + 80].contains("answer(&relay, &ask, launch_on, "));
+    assert!(!body[..mine].contains("remote_allowed("), "不看安裝並登入的開關");
     assert!(lib.contains("r.set_caps_source(relay::LOGIN_WINDOW_MODE, "));
     assert!(lib[lib.find("generate_handler![").unwrap()..].contains("pi_login_open,"));
 }
