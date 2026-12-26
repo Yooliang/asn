@@ -170,6 +170,8 @@ mod presence_token_tests;
 #[cfg(test)]
 mod presence_kind_5653_tests;
 #[cfg(test)]
+mod send_again_7111_tests;
+#[cfg(test)]
 mod presence_state_tests;
 
 pub type CapsSource = std::sync::Arc<dyn Fn() -> Option<Value> + Send + Sync>;
@@ -203,7 +205,7 @@ pub use self::builders::{GROUP_ACTIONS, LAUNCH_CWD_MAX_CHARS, PARTNER_OPS, build
 #[allow(unused_imports)]
 use self::errors::{CONNECT_RETRY_MS, GATEWAY_RETRY_MS};
 #[allow(unused_imports)]
-pub use self::errors::{BAD_REQUEST_TEXT, CODE_RENAME_FAILED, CODE_RENAME_INVALID_NAME, CODE_RENAME_LOGIN_EXPIRED, CODE_RENAME_RATE_LIMITED, CODE_RENAME_UNSIGNED, CODE_RENAME_UNSUPPORTED, DEVICE_RENAME_LOGIN, DEVICE_REPLACE_LOGIN, MAX_BODY, NUDGE_HINT, SIGN_HEADER, device_rename_error, device_replace_error, device_web_error, encode_component, fallback_due, ui_seen_text};
+pub use self::errors::{BAD_REQUEST_TEXT, CODE_RENAME_FAILED, CODE_RENAME_INVALID_NAME, CODE_RENAME_LOGIN_EXPIRED, CODE_RENAME_RATE_LIMITED, CODE_RENAME_UNSIGNED, CODE_RENAME_UNSUPPORTED, DEVICE_RENAME_LOGIN, DEVICE_REPLACE_LOGIN, MAX_BODY, NUDGE_HINT, SIGN_HEADER, TENANT_INACTIVE_TEXT, device_rename_error, device_replace_error, device_web_error, encode_component, fallback_due, ui_seen_text, web_pin_error};
 #[allow(unused_imports)]
 pub(crate) use self::errors::{BODY_LOG_CHARS, body_excerpt, is_safe_read, is_transient_api_err, jitter_rand, jittered_ms, long_token_ranges, mask_group_keep_lines, mask_long_tokens, net_err, new_client_id, server_error_line, with_client_id};
 
