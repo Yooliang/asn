@@ -53,34 +53,29 @@
 
 :root[data-skin="line"] .mbtn:hover{background:var(--ls-hover)}
 :root[data-skin="line"] .mbtn.on{border-color:var(--accent);color:var(--accent)}
-:root[data-skin="line"] .mbtn.mbtn-offline{width:auto;min-width:36px;padding:0 14px;border-radius:999px;font-size:12.5px;white-space:nowrap;color:var(--fg)}
+:root[data-skin="line"] .mbtn.mbtn-offline{width:auto;min-width:36px;padding:0 var(--sp-4);border-radius:999px;font-size:var(--fs-2);white-space:nowrap;color:var(--fg)}
 :root[data-skin="line"] .mbtn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 
-/* 左欄：對話清單的選取態（白底卡片＋陰影、14px 圓角） */
 :root[data-skin="line"] .buddy,:root[data-skin="line"] .room-btn{border-radius:14px}
 :root[data-skin="line"] .buddy.on,:root[data-skin="line"] .room-btn.on{background:var(--panel);border-color:transparent;box-shadow:0 1px 2px rgba(20,30,25,.05),0 8px 24px rgba(20,30,25,.06)}
-/* 搜尋列旁的「＋」（開新視窗）：36px 圓鈕，和搜尋鈕一樣大；原本在用戶區裡的那顆藏起來 */
 :root[data-skin="line"] .search-plus:hover{background:var(--ls-hover)}
 :root[data-skin="line"] .search .search-ic{width:36px;height:36px;border-radius:50%}
 
-/* 左欄底部用戶區：移到最下面（廣告框在它正上方），32px 頭像、名字、「在線・這台電腦」 */
-:root[data-skin="line"] .list-pane > .me{order:99;align-items:center;gap:10px;padding:10px 14px;border-top:1px solid #e6e4df;border-bottom:0;background:var(--panel)}
+:root[data-skin="line"] .list-pane > .me{order:99;align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-4);border-top:1px solid #e6e4df;border-bottom:0;background:var(--panel)}
 
-/* .ad 填滿外框：外框已有邊和圓角，裡面不再畫一圈（上面「名單」那段的 .ad 邊框在這裡收掉） */
 :root[data-skin="line"] .ad.link:hover{filter:none;background:var(--ls-hover)}
-:root[data-skin="line"] .ad-new{top:6px;right:8px;left:auto;width:auto;padding:0 7px;transform:none;border-radius:999px;background:var(--ls-soft);color:var(--accent);font:600 10px/16px var(--font-ui);letter-spacing:.04em;text-shadow:none;box-shadow:none}
+:root[data-skin="line"] .ad-new{top:6px;right:8px;left:auto;width:auto;padding:0 var(--sp-2);transform:none;border-radius:999px;background:var(--ls-soft);color:var(--accent);font:600 10px/16px var(--font-ui);letter-spacing:.04em;text-shadow:none;box-shadow:none}
 
 :root[data-skin="line"] .m-plate-head > .m-pic,:root[data-skin="line"] .m-plate-head > .m-head-tx,:root[data-skin="line"] .m-plate-head > .m-head-more{display:none}
 :root[data-skin="line"] .m-plate-head .m-head-term.on{border-color:var(--accent);background:var(--ls-soft)}
 :root[data-skin="line"] .m-chat .m-term-switch{display:none}
 :root[data-skin="line"] .compose-row{padding:var(--sp-2) var(--sp-3);border-top:1px solid #e6e4df;background:var(--panel)}
-:root[data-skin="line"] .compose-main{position:relative;flex:1;flex-direction:row;align-items:flex-end;gap:6px;box-sizing:border-box;width:100%;max-width:none;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
+:root[data-skin="line"] .compose-main{position:relative;flex:1;flex-direction:row;align-items:flex-end;gap:var(--sp-2);box-sizing:border-box;width:100%;max-width:none;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
 :root[data-skin="line"] .m-chat .compose-row{padding:var(--sp-2) var(--sp-3) calc(var(--sp-2) + env(safe-area-inset-bottom,0px));border-top:1px solid #e6e4df;background:var(--panel)}
 :root[data-skin="line"] .m-chat .compose-main{min-height:0;max-width:none;padding:0;border:0;border-radius:0;background:transparent}
 :root[data-skin="line"] .compose-main .composer{display:contents}
-:root[data-skin="line"] .compose-main .composer textarea{flex:1;min-width:0;order:3;align-self:flex-end;box-sizing:border-box;height:40px;min-height:40px;max-height:150px;margin:0;padding:9px 42px 9px 14px;border:0;border-radius:20px;background:#eef0f3;font-size:14px;line-height:22px;resize:none;overflow-y:hidden}
-:root[data-skin="line"] .m-chat .compose-main .composer textarea{font-size:15px;min-height:40px;padding:9px 42px 9px 14px}
-/* 左「＋」、右語音輸入：40px 圓鈕 */
+:root[data-skin="line"] .compose-main .composer textarea{flex:1;min-width:0;order:3;align-self:flex-end;box-sizing:border-box;height:40px;min-height:40px;max-height:150px;margin:0;padding:var(--sp-2) 42px var(--sp-2) var(--sp-4);border:0;border-radius:20px;background:#eef0f3;font-size:var(--fs-3);line-height:22px;resize:none;overflow-y:hidden}
+:root[data-skin="line"] .m-chat .compose-main .composer textarea{font-size:var(--fs-2);min-height:40px;padding:var(--sp-2) 42px var(--sp-2) var(--sp-4)}
 :root[data-skin="line"] .compose-main .mc-plus,:root[data-skin="line"] .compose-main .lc-photo,:root[data-skin="line"] .compose-main .mc-dict{display:grid;place-items:center;flex:none;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:transparent;color:#6b706c;cursor:pointer;font:inherit}
 :root[data-skin="line"] .compose-main .mc-plus{order:1}
 :root[data-skin="line"] .compose-main .lc-photo{order:2}
@@ -92,7 +87,7 @@
 :root[data-skin="line"] .compose-main .lc-emo[aria-expanded="true"]{color:var(--accent)}
 :root[data-skin="line"] .compose-main .lc-emo:disabled{opacity:.45;cursor:default}
 :root[data-skin="line"] .compose-main .lc-picker{left:auto;right:12px;bottom:calc(100% + 8px);width:max-content;grid-template-columns:repeat(6,36px);border:1px solid #e6e4df;border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
-:root[data-skin="line"] .compose-main .lc-picker button{height:34px;font-size:18px;border-radius:8px}
+:root[data-skin="line"] .compose-main .lc-picker button{height:34px;font-size:var(--fs-4);border-radius:8px}
 :root[data-skin="line"] .m-chat .compose-main .lc-picker{left:12px;width:auto;grid-template-columns:repeat(6,1fr)}
 :root[data-skin="line"] .compose-main .lc-photo:focus-visible,:root[data-skin="line"] .compose-main .lc-emo:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 :root[data-skin="line"] .compose-main .mc-dict{order:7;grid-auto-flow:column;gap:var(--sp-1);width:auto;min-width:40px}
@@ -135,23 +130,19 @@
 :root[data-skin="line"]{
   --line-me:#9be685; --line-them:#ffffff; --line-bg:#a9bde2; --line-bg-ink:#34445f; --line-green:#22b14c;
 }
-/* 基準字級：電腦 15px、手機 16px（比現代大一級） */
-:root[data-skin="line"] body{font-size:15px}
-:root[data-skin="line"] body.m-body{font-size:16px}
+:root[data-skin="line"] body{font-size:var(--fs-3)}
+:root[data-skin="line"] body.m-body{font-size:var(--fs-3)}
 
-/* ---------- 對話底色：整片淡藍純色（不加雲紋）；輸入框膠囊維持白色 ---------- */
 :root[data-skin="line"] .chatpane-main,:root[data-skin="line"] .conv,:root[data-skin="line"] .conv-main,:root[data-skin="line"] .msgs,
 :root[data-skin="line"] .compose-row,:root[data-skin="line"] .mbar,:root[data-skin="line"] .m-chat,:root[data-skin="line"] .m-chat .msgs,
 :root[data-skin="line"] .m-chat .conv-main{background:var(--line-bg)}
-/* #1517 之 2：輸入區整條白底（手機原本被上面的藍底蓋過） */
 :root[data-skin="line"] .compose-row,:root[data-skin="line"] .m-chat .compose-row,:root[data-skin="line"] .compose-main,:root[data-skin="line"] .m-chat .compose-main{background:#fff}
-/* 淡藍底上的灰字（名字、時間、狀態、「沒有更早的了」）要用較深的藍灰才讀得到 */
 :root[data-skin="line"] .msgs{--muted:var(--line-bg-ink);--msg-st-muted:var(--line-bg-ink);--msg-st-read:#14507a}
-:root[data-skin="line"] .older-note{text-align:center;color:var(--line-bg-ink);font-size:12.5px}
+:root[data-skin="line"] .older-note{text-align:center;color:var(--line-bg-ink);font-size:var(--fs-2)}
 
 :root[data-skin="line"] .msg .m-body.tone-them,:root[data-skin="line"] .msg .m-body.tone-me,:root[data-skin="line"] .msg .m-body.tone-same,
 :root[data-skin="line"] .m-chat .msg .m-body.tone-them,:root[data-skin="line"] .m-chat .msg .m-body.tone-me,:root[data-skin="line"] .m-chat .msg .m-body.tone-same{
-  position:relative;padding:var(--sp-2) 13px;border-radius:17px;font-size:15px;line-height:1.5;color:#1b1f24}
+  position:relative;padding:var(--sp-2) var(--sp-3);border-radius:17px;font-size:var(--fs-2);line-height:1.5;color:#1b1f24}
 :root[data-skin="line"] .msg .m-body.tone-them,:root[data-skin="line"] .m-chat .msg .m-body.tone-them{background:var(--line-them);border-top-left-radius:var(--radius-1)}
 :root[data-skin="line"] .msg .m-body.tone-me,:root[data-skin="line"] .msg .m-body.tone-same,
 :root[data-skin="line"] .m-chat .msg .m-body.tone-me,:root[data-skin="line"] .m-chat .msg .m-body.tone-same{background:var(--line-me);border-top-right-radius:var(--radius-1)}
@@ -167,7 +158,7 @@
 :root[data-skin="line"] .msg .m-main:has(.filecard),:root[data-skin="line"] .dp-inline .msg .m-main:has(.filecard){max-width:100%}
 :root[data-skin="line"] .msg .m-main:has(.photos),:root[data-skin="line"] .dp-inline .msg .m-main:has(.photos){max-width:100%}
 :root[data-skin="line"] .msg .m-av-me{display:none}
-:root[data-skin="line"] .sys{display:block;width:fit-content;max-width:92%;margin:var(--sp-1) auto;padding:3px 14px;border:0;border-radius:999px;background:#5d7399;color:#fff;font-size:12.5px;overflow-wrap:anywhere;text-align:center}
+:root[data-skin="line"] .sys{display:block;width:fit-content;max-width:92%;margin:var(--sp-1) auto;padding:3px var(--sp-4);border:0;border-radius:999px;background:#5d7399;color:#fff;font-size:var(--fs-2);overflow-wrap:anywhere;text-align:center}
 :root[data-skin="line"] .sys.nudge{background:#fff;color:var(--busy)}
 :root[data-skin="line"] .sys:empty{display:none}
 
@@ -176,17 +167,17 @@
 :root[data-skin="line"] .buddy .dp.xs>span,:root[data-skin="line"] .room-btn .dp.xs>span{font-size:18px}
 :root[data-skin="line"] .buddy .dp.xs::before,:root[data-skin="line"] .room-btn .dp.xs::before{width:14px;height:14px}
 :root[data-skin="line"] .room-av-wrap::after{transform:translate(5px,-5px)}
-:root[data-skin="line"] .b-nick{font-size:15px;font-weight:600;color:var(--fg)}
+:root[data-skin="line"] .b-nick{font-size:var(--fs-4);font-weight:600;color:var(--fg)}
+:root[data-skin="line"] .shell:not(.narrow-frame) .list-pane .b-nick{font-size:var(--fs-3)}
 :root[data-skin="line"] .buddy.offline .b-nick{color:var(--muted)}
-:root[data-skin="line"] .b-psm{font-size:13px;color:var(--muted)}
+:root[data-skin="line"] .b-psm{font-size:var(--fs-2);color:var(--muted)}
 :root[data-skin="line"] .room-btn .b-line,:root[data-skin="line"] .buddy:has(> .room-av-wrap) .b-line{flex-wrap:wrap;height:20px;overflow:hidden}
 :root[data-skin="line"] .m-av-wrap,:root[data-skin="line"] .m-av-wrap .dp{width:48px;height:48px}
 :root[data-skin="line"] .m-buddy{gap:var(--sp-3)}
 :root[data-skin="line"] .buddy,:root[data-skin="line"] .room-btn,:root[data-skin="line"] .m-buddy{position:relative}
-:root[data-skin="line"] .buddy > .l-time,:root[data-skin="line"] .room-btn > .l-time,:root[data-skin="line"] .m-buddy > .l-time{position:absolute;top:12px;right:12px;font-size:12px;line-height:16px;color:var(--muted);white-space:nowrap;pointer-events:none}
-:root[data-skin="line"] .buddy .unread,:root[data-skin="line"] .room-btn .unread,:root[data-skin="line"] .m-buddy .unread{position:absolute;right:12px;bottom:12px;box-sizing:border-box;min-width:20px;height:20px;margin:0;padding:0 6px;border-radius:10px;font-size:12px;font-weight:600;line-height:20px;text-align:center;background:var(--accent);color:#fff}
+:root[data-skin="line"] .buddy > .l-time,:root[data-skin="line"] .room-btn > .l-time,:root[data-skin="line"] .m-buddy > .l-time{position:absolute;top:12px;right:12px;font-size:var(--fs-2);line-height:16px;color:var(--muted);white-space:nowrap;pointer-events:none}
+:root[data-skin="line"] .buddy .unread,:root[data-skin="line"] .room-btn .unread,:root[data-skin="line"] .m-buddy .unread{position:absolute;right:12px;bottom:12px;box-sizing:border-box;min-width:20px;height:20px;margin:0;padding:0 var(--sp-2);border-radius:10px;font-size:var(--fs-2);font-weight:600;line-height:20px;text-align:center;background:var(--accent);color:#fff}
 :root[data-skin="line"] .buddy:has(> .l-time) > .b-text,:root[data-skin="line"] .room-btn:has(> .l-time) > .b-text,:root[data-skin="line"] .m-buddy:has(> .l-time) > .b-text,:root[data-skin="line"] .buddy:has(> .unread) > .b-text,:root[data-skin="line"] .room-btn:has(> .unread) > .b-text,:root[data-skin="line"] .m-buddy:has(> .unread) > .b-text{padding-right:58px}
-/* 名單大手（#3090）固定排在時間與未讀那一欄的左邊（每一列的手對齊）；那 58px 改由手留，名字不用再讓一次 */
 :root[data-skin="line"] .buddy > .asn-waithand,:root[data-skin="line"] .m-buddy > .asn-waithand{margin-right:58px}
 :root[data-skin="line"] .buddy:has(> .asn-waithand) > .b-text,:root[data-skin="line"] .m-buddy:has(> .asn-waithand) > .b-text{padding-right:0}
 
@@ -199,9 +190,10 @@
 :root[data-skin="line"] .search-plus{position:absolute;z-index:5;right:16px;bottom:16px;width:52px;height:52px;border:0;background:var(--line-green);color:#fff;box-shadow:0 4px 12px rgba(0,0,0,.22)}
 :root[data-skin="line"] .search-plus:hover{background:#1c9a41}
 :root[data-skin="line"] .search-plus svg{width:22px;height:22px}
+:root[data-skin="line"] .content:has(.search-plus) .ng-foot{margin-right:48px}
 :root[data-skin="line"] .content:has(.search-plus) .list::after{content:"";display:block;height:84px}
 
-:root[data-skin="line"] .empty-list{padding:56px var(--sp-4);font-size:14px;color:var(--muted)}
+:root[data-skin="line"] .empty-list{padding:56px var(--sp-4);font-size:var(--fs-3);color:var(--muted)}
 :root[data-skin="line"] .empty-list::before{content:"";display:block;width:56px;height:56px;margin:0 auto var(--sp-3);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c3cad6' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5h16v11H9l-5 4z'/%3E%3C/svg%3E") center/contain no-repeat}
 
 :root[data-skin="line"]{--line:#ebedf0}
@@ -212,7 +204,7 @@
 :root[data-skin="line"] .list-pane{position:relative;box-sizing:border-box;padding-left:60px}
 :root[data-skin="line"] .shell.merged > .list-pane{width:var(--list-pane-w,300px)}
 :root[data-skin="line"] .shell.merged.only-list > .list-pane{width:auto}
-:root[data-skin="line"] .top-tabs{position:absolute;z-index:4;left:0;top:0;bottom:0;width:60px;box-sizing:border-box;flex-direction:column;align-items:center;gap:6px;padding:14px 0;border:0;background:#2b2f38}
+:root[data-skin="line"] .top-tabs{position:absolute;z-index:4;left:0;top:0;bottom:0;width:60px;box-sizing:border-box;flex-direction:column;align-items:center;gap:var(--sp-2);padding:var(--sp-3) 0;border:0;background:#2b2f38}
 :root[data-skin="line"] .ttab{position:relative;flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:12px;background:transparent;color:#9aa3b2}
 :root[data-skin="line"] .ttab:hover{background:rgba(255,255,255,.08);color:#fff}
 :root[data-skin="line"] .ttab.on{margin:0;background:rgba(255,255,255,.14);color:#fff}
@@ -228,19 +220,20 @@
 :root[data-skin="line"] .shell.only-chat[data-line-chat] > .chat-area{bottom:0}
 
 :root[data-skin="line"] .m-tabs{order:99;height:58px;border-top:1px solid var(--line);border-bottom:0;background:var(--panel)}
-:root[data-skin="line"] .m-tabs button{height:58px;flex-direction:column;gap:2px;font-size:11.5px;font-weight:600}
+:root[data-skin="line"] .m-tabs button{height:58px;flex-direction:column;gap:2px;font-size:var(--fs-1);font-weight:600}
 :root[data-skin="line"] .m-tabs .m-tab-ic{width:24px;height:24px}
 :root[data-skin="line"] .m-tabs .red{top:7px;right:calc(50% - 22px)}
 :root[data-skin="line"] .m-ind{top:0;bottom:auto;height:3px;border:0;border-radius:0 0 3px 3px;background:var(--accent);background-clip:border-box;clip-path:inset(0 30% 0 30%)}
 
-:root[data-skin="line"] .l-day{display:block;width:fit-content;max-width:92%;margin:6px auto;padding:3px 14px;border-radius:999px;background:#5d7399;color:#fff;font-size:12.5px;text-align:center}
-:root[data-skin="line"] .l-name{margin:0 0 2px 2px;font-size:12.5px;line-height:1.3;color:var(--line-bg-ink)}
+:root[data-skin="line"] .l-day{display:block;width:fit-content;max-width:92%;margin:var(--sp-1) auto;padding:3px var(--sp-4);border-radius:999px;background:#5d7399;color:#fff;font-size:var(--fs-2);text-align:center}
+:root[data-skin="line"] .l-name{margin:0 0 2px 2px;font-size:var(--fs-2);line-height:1.3;color:var(--line-bg-ink)}
 :root[data-skin="line"] .l-name .who-dev{color:var(--line-bg-ink)}
-:root[data-skin="line"] .l-line{display:flex;align-items:flex-end;gap:6px;min-width:0}
+:root[data-skin="line"] .l-line{display:flex;align-items:flex-end;gap:var(--sp-2);min-width:0}
 :root[data-skin="line"] .msg.mine .l-line{justify-content:flex-end}
 :root[data-skin="line"] .l-line > .m-body{flex:0 1 auto;min-width:0}
-:root[data-skin="line"] .l-meta{flex:none;order:2;display:flex;flex-direction:column;align-items:flex-start;gap:1px;font-size:11.5px;line-height:1.25;color:var(--line-bg-ink);white-space:nowrap}
+:root[data-skin="line"] .l-meta{flex:none;order:2;display:flex;flex-direction:column;align-items:flex-start;gap:1px;font-size:var(--fs-1);line-height:1.25;color:var(--line-bg-ink);white-space:nowrap}
 :root[data-skin="line"] .msg.mine .l-meta{order:0;align-items:flex-end}
+:root[data-skin="line"] .m-body .older-note,:root[data-skin="line"] .m-body .sys,:root[data-skin="line"] .m-body .l-day,:root[data-skin="line"] .m-body .l-name{font-size:var(--fs-1)}
 :root[data-skin="line"] .l-meta .l-st{font-weight:600}
 :root[data-skin="line"] .l-meta .l-st.st-read,:root[data-skin="line"] .l-meta .l-st.st-replied,:root[data-skin="line"] .l-meta .l-rd.all{color:#14507a}
 :root[data-skin="line"] .l-meta .spk{order:-1;align-self:flex-start;margin:0 0 2px;padding:0;border:0;background:transparent;color:var(--line-bg-ink);cursor:pointer}
@@ -251,15 +244,15 @@
 :root[data-skin="line"] .msg.l-cont .m-body.tone-them,:root[data-skin="line"] .m-chat .msg.l-cont .m-body.tone-them{border-top-left-radius:17px}
 :root[data-skin="line"] .msg.l-cont .m-body.tone-me,:root[data-skin="line"] .msg.l-cont .m-body.tone-same,:root[data-skin="line"] .m-chat .msg.l-cont .m-body.tone-me,:root[data-skin="line"] .m-chat .msg.l-cont .m-body.tone-same{border-top-right-radius:17px}
 
-:root[data-skin="line"] .mbar,:root[data-skin="line"] .mbar:has(.mbar-offline){display:flex;gap:var(--sp-2);padding:0 14px 0 10px;border-bottom:1px solid var(--line);background:var(--panel)}
+:root[data-skin="line"] .mbar,:root[data-skin="line"] .mbar:has(.mbar-offline){display:flex;gap:var(--sp-2);padding:0 var(--sp-4) 0 var(--sp-3);border-bottom:1px solid var(--line);background:var(--panel)}
 :root[data-skin="line"] .mbar-back{flex:none;display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--fg);cursor:pointer}
 :root[data-skin="line"] .mbar-back:hover{background:var(--ls-hover)}
 :root[data-skin="line"] .mbar-back:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 :root[data-skin="line"] .mbar-plate,:root[data-skin="line"] .mbar-plate.is-offline{grid-column:auto;flex:1 1 auto;justify-content:flex-start;padding:0 var(--sp-1);border:0;border-radius:0;background:transparent;box-shadow:none}
 :root[data-skin="line"] .mbar-plate .mbar-av{display:none}
-:root[data-skin="line"] .mbar-name{font-size:16px;font-weight:700}
+:root[data-skin="line"] .mbar-name{font-size:var(--fs-4);font-weight:700}
 :root[data-skin="line"] .mbar-plate.is-room .mbar-sub{display:none}
-:root[data-skin="line"] .mbar-count{flex:none;font-size:13px;color:var(--muted)}
+:root[data-skin="line"] .mbar-count{flex:none;font-size:var(--fs-2);color:var(--muted)}
 :root[data-skin="line"] .mbar-acts{grid-column:auto;flex:none;gap:var(--sp-1)}
 :root[data-skin="line"] .mbtn{border:0;background:transparent;color:var(--fg)}
 :root[data-skin="line"] .mbtn:hover{background:var(--ls-hover)}
@@ -268,15 +261,15 @@
 :root[data-skin="line"] .mbtn.mbtn-wake{color:#c4463d}
 :root[data-skin="line"] .shell.only-chat:has(.mbar-back) .tabbar{display:none}
 
-:root[data-skin="line"] .m-chat .m-plate-head,:root[data-skin="line"] .m-chat.is-room .m-plate-head:has(.m-head-offline){display:flex;grid-template-columns:none;gap:2px;padding:6px var(--sp-2) 6px var(--sp-1)}
+:root[data-skin="line"] .m-chat .m-plate-head,:root[data-skin="line"] .m-chat.is-room .m-plate-head:has(.m-head-offline){display:flex;grid-template-columns:none;gap:2px;padding:var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-1)}
 :root[data-skin="line"] .m-chat .m-plate-head .m-back{flex:none;width:40px;height:40px;border:0;background:transparent;color:var(--fg)}
 :root[data-skin="line"] .m-chat .m-plate-head .m-plate,:root[data-skin="line"] .m-chat .m-plate-head .m-plate.is-offline{flex:1 1 auto;justify-self:auto;justify-content:flex-start;min-width:0;height:40px;padding:0 var(--sp-1);border:0;border-radius:0;background:transparent;box-shadow:none}
 :root[data-skin="line"] .m-chat .m-plate-head .m-plate-pic{display:none}
-:root[data-skin="line"] .m-chat .m-plate-head .m-plate-name{font-size:17px;font-weight:700}
+:root[data-skin="line"] .m-chat .m-plate-head .m-plate-name{font-size:var(--fs-4);font-weight:700}
 :root[data-skin="line"] .m-chat.is-room .m-plate-head .m-plate-sub{display:none}
 :root[data-skin="line"] .m-chat .m-plate-head .m-plate.is-offline .m-plate-name{color:var(--fg)}
 :root[data-skin="line"] .m-chat .m-plate-head .m-plate.is-offline .m-plate-sub{color:var(--muted)}
-:root[data-skin="line"] .m-chat .m-plate-head .m-plate-count{flex:none;font-size:14px;color:var(--muted)}
+:root[data-skin="line"] .m-chat .m-plate-head .m-plate-count{flex:none;font-size:var(--fs-2);color:var(--muted)}
 :root[data-skin="line"] .m-chat .m-plate-head .m-head-term,:root[data-skin="line"] .m-chat .m-plate-head .m-head-call,:root[data-skin="line"] .m-chat .m-plate-head > .m-head-more{display:grid;place-items:center;flex:none;width:40px;height:40px;margin:0;border:0;border-radius:50%;background:transparent;color:var(--fg)}
 :root[data-skin="line"] .m-chat .m-plate-head .m-head-term.on{background:var(--ls-soft);color:var(--accent)}
 :root[data-skin="line"] .m-chat .m-plate-head .m-head-call:disabled{opacity:.45}
@@ -294,11 +287,11 @@
 :root[data-skin="line"] .compose-main .lc-more:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 :root[data-skin="line"] .m-chathead,:root[data-skin="line"] .m-chathead.is-busy,:root[data-skin="line"] .m-chathead.is-offline{background:var(--line-bg);border-bottom-color:transparent;color:var(--fg);--muted:var(--line-bg-ink)}
 :root[data-skin="line"] .m-chathead.is-busy .m-title,:root[data-skin="line"] .m-chathead.is-busy .m-conn,:root[data-skin="line"] .m-chathead.is-busy .m-icon-btn{color:inherit}
-:root[data-skin="line"] .l-busy{display:inline-block;margin-left:1px;padding:0 6px;border-radius:999px;background:#ffd54a;color:#3a2a00;font-weight:600;line-height:1.5}
-:root[data-skin="line"] #app.win .list-pane > .me{order:0;padding:var(--sp-3) 14px;border-top:0;border-bottom:1px solid #e6e4df}
+:root[data-skin="line"] .l-busy{display:inline-block;margin-left:1px;padding:0 var(--sp-2);border-radius:999px;background:#ffd54a;color:#3a2a00;font-weight:600;line-height:1.5}
+:root[data-skin="line"] #app.win .list-pane > .me{order:0;padding:var(--sp-3) var(--sp-4);border-top:0;border-bottom:1px solid #e6e4df}
 :root[data-skin="line"] #app.win .list-pane > .me .me-dp{width:40px;height:40px}
 :root[data-skin="line"] #app.win .list-pane > .me .av-menu{top:calc(100% + 4px);bottom:auto}
-:root[data-skin="line"] #app.win .list .g-head{padding:var(--sp-2) 14px var(--sp-1)}
+:root[data-skin="line"] #app.win .list .g-head{padding:var(--sp-2) var(--sp-4) var(--sp-1)}
 :root[data-skin="line"] #app.win .chatpane-main:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .conv:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .conv-main:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .msgs:where(:not(.m-chat *)){background:#fff}
 :root[data-skin="line"] #app.win .conv:where(:not(.m-chat *)){padding:0;gap:0;overflow:hidden}
 :root[data-skin="line"] #app.win .conv-main:where(:not(.m-chat *)){border:0;border-radius:0;overflow:hidden}
@@ -307,16 +300,16 @@
 :root[data-skin="line"] #app.win .msg .m-body.tone-them:where(:not(.m-chat *))::before{background:#eef0f3}
 :root[data-skin="line"] #app.win .compose-row:where(:not(.m-chat *)){padding:0;border-top:1px solid #e6e4df;background:#fff}
 :root[data-skin="line"] #app.win .compose-main.lc-row:where(:not(.m-chat *)){flex-direction:column;align-items:stretch;gap:0;background:#fff}
-:root[data-skin="line"] #app.win .compose-main.lc-row > .toolbar:where(:not(.m-chat *)){display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:2px;position:relative;padding:6px var(--sp-2) 0;border:0;background:transparent}
+:root[data-skin="line"] #app.win .compose-main.lc-row > .toolbar:where(:not(.m-chat *)){display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:2px;position:relative;padding:var(--sp-1) var(--sp-2) 0;border:0;background:transparent}
 :root[data-skin="line"] #app.win .compose-main.lc-row > .toolbar .tool:where(:not(.m-chat *)){width:34px;height:34px;min-height:34px;justify-content:center;gap:0;padding:0;border-radius:8px;color:var(--muted)}
 :root[data-skin="line"] #app.win .compose-main.lc-row > .toolbar .tool:where(:not(.m-chat *))::after{content:none}
 :root[data-skin="line"] #app.win .compose-main.lc-row > .toolbar .tool[aria-expanded="true"]:where(:not(.m-chat *)){background:var(--ls-soft);color:var(--accent)}
 :root[data-skin="line"] #app.win .compose-main.lc-row > .toolbar .tool.mic:where(:not(.m-chat *)){display:none}
 :root[data-skin="line"] #app.win .compose-main.lc-row > .toolbar .picker:where(:not(.m-chat *)){bottom:calc(100% + 4px);top:auto}
-:root[data-skin="line"] #app.win .compose-main.lc-row .composer:where(:not(.m-chat *)){display:flex;align-items:flex-end;gap:6px;padding:var(--sp-1) var(--sp-2) var(--sp-2)}
-:root[data-skin="line"] #app.win .compose-main.lc-row .composer textarea:where(:not(.m-chat *)){order:0;height:56px;min-height:56px;padding:6px;border-radius:0;background:#fff}
+:root[data-skin="line"] #app.win .compose-main.lc-row .composer:where(:not(.m-chat *)){display:flex;align-items:flex-end;gap:var(--sp-2);padding:var(--sp-1) var(--sp-2) var(--sp-2)}
+:root[data-skin="line"] #app.win .compose-main.lc-row .composer textarea:where(:not(.m-chat *)){order:0;height:56px;min-height:56px;padding:var(--sp-1) var(--sp-2);border-radius:0;background:#fff}
 :root[data-skin="line"] #app.win .tb-bottom .compose-main.lc-row:where(:not(.m-chat *)){flex-direction:column-reverse}
-:root[data-skin="line"] #app.win .tb-bottom .compose-main.lc-row > .toolbar:where(:not(.m-chat *)){padding:0 var(--sp-2) 6px}
+:root[data-skin="line"] #app.win .tb-bottom .compose-main.lc-row > .toolbar:where(:not(.m-chat *)){padding:0 var(--sp-2) var(--sp-1)}
 :root[data-skin="line"] #app.win .tb-bottom .compose-main.lc-row .composer:where(:not(.m-chat *)){padding:var(--sp-2) var(--sp-2) var(--sp-1)}
 :root[data-skin="line"] #app.win .compose-main.lc-row .mc-plus:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .compose-main.lc-row .lc-photo:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .compose-main.lc-row .lc-emo:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .compose-main.lc-row .lc-more:where(:not(.m-chat *)){display:none}
 :root[data-skin="line"] #app.win .compose-main.lc-row > .reply-bar:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .compose-main.lc-row > .voice-install:where(:not(.m-chat *)){bottom:calc(100% + 8px)}
@@ -332,9 +325,8 @@
 :root[data-skin="line"] .m-chat .compose-main .composer .composer-send{order:7}
 :root[data-skin="line"] .m-dv-row.sel{background:var(--ls-soft);box-shadow:inset 3px 0 0 var(--accent)}
 :root[data-skin="line"] .pin-dot{right:-2px;bottom:-2px;width:18px;height:18px;padding:2px;border:2px solid var(--panel);box-shadow:none}
-:root[data-skin="line"] .avb.xl .pin-dot{right:4px;bottom:4px;width:26px;height:26px;padding:5px;border-width:3px}
+:root[data-skin="line"] .avb.xl .pin-dot{right:4px;bottom:4px;width:26px;height:26px;padding:var(--sp-1);border-width:3px}
 
-/* ---------- 看大圖的另存、關閉與左右切換（#1728）：LINE 風格＝實心綠圓鈕＋白色線條圖示；關閉是白底圓鈕＋深灰 ×；到頭的那一顆透明度 .35。只用顏色和形狀，不放任何商標字樣 ---------- */
 :root[data-skin="line"]{--att-r:14px}
 :root[data-skin="line"] .photo-viewer .pv-btn{border:0;border-radius:50%;background:var(--accent);color:#fff;box-shadow:none}
 :root[data-skin="line"] .photo-viewer .pv-btn:hover:not(:disabled){background:#178a49}
