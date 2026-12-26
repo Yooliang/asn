@@ -56,7 +56,7 @@ test('#7453 三種新訊息通知顯示排版後文字，自動念出仍拿原�
     assert.equal(calls[0].line, PLAIN)
   } finally { off() }
   assert.equal(n.line, RAW)
-  assert.equal(speakableText('先看\n```js\nconst secret = 1\n```\n再說'), '先看 再說')
+  assert.equal(speakableText('先看\n```js\nconst secret = 1\n```\n再說'), '先看，再說')
 })
 
 test('#7453 夥伴訊息的選項代號 (A)/(C) 在名單與通知原樣，不變表情（#7716 轉傳）', async () => {
