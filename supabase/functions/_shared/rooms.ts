@@ -114,30 +114,8 @@ const labelCmp = (a: RoomMember, b: RoomMember) => {
   const x = wakeSortKey(a), y = wakeSortKey(b);
   return x < y ? -1 : x > y ? 1 : a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
 };
-/**
- * 退回叫醒（#1656）：真人發的訊息點名了某些 AI，但被點名的全是離線的 AI（沒有任何在線的 AI、也沒有點名真人）時，
- * 就改叫醒群組裡在線的 AI（發言者除外），免得「講完沒人回」。條件刻意收窄：
- * - 只有真人發的訊息（AI 發的不退回，避免 AI 互相叫來叫去）；開頭紀錄、系統訊息不算
- * - 每一個被點名的鍵都對得到成員、而且都是離線的 AI（有點名真人、跨租戶對不到的、在線的 AI，都不退回）
- * - 沒有「純觀察」的成員種類（群組角色只有 owner／admin／member，AI 視窗都是一般成員），所以不另外排除
- */
-export function fallbackWake(msg: WakeMsg, members: RoomMember[], selfKey = ""): boolean {
-  const mentions = msg.mentions ?? [];
-  if (!mentions.length || msg.is_seed || msg.from_kind === "system") return false;
-  if (!senderIsHuman(msg, members)) return false;
-  return mentions.every((k) => {
-    const m = members.find((x) => x.key === k);
-    // 讀者自己正在讀，就是在線（名單的在線時間可能剛好過期）：被點名的是讀者自己就不退回
-    return !!m && isAiMember(m) && !isOnline(m) && m.key !== selfKey;
-  });
-}
-/** 被這則訊息叫醒的 AI（含讀者自己），依固定規則（顯示標示）排序；讀者自己不在叫醒範圍回 null */
 export function wokenAis(msg: WakeMsg, members: RoomMember[], selfKey: string): RoomMember[] | null {
   if (msg.from === selfKey) return null;
-  if (fallbackWake(msg, members, selfKey)) {
-    const on = [...new Map(members.filter((m) => isAiMember(m) && (isOnline(m) || m.key === selfKey) && m.key !== msg.from).map((m) => [m.key, m])).values()].sort(labelCmp);
-    return on.some((m) => m.key === selfKey) ? on : null;
-  }
   if (!shouldRespond(msg, selfKey)) return null;
   const woken = members.filter((m) => (m.key === selfKey || (isAiMember(m) && isOnline(m) && shouldRespond({ ...msg, wake_ok: true }, m.key))));
   const uniq = [...new Map(woken.map((m) => [m.key, m])).values()];
@@ -432,20 +410,15 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
     });
     if (isReply(r)) return r;
     const selfKey = r.data.key as string;
-    // AI 發的、沒點名任何人的訊息：for_me 先一律 false，要等成員名單與排序判斷算完才可能轉真（失敗＝誰都不叫醒）
     const silentAi = (m: RoomMessage) => m.from_kind === "ai" && !(m.mentions ?? []).length;
     let messages = (r.data.messages ?? []).map((m: RoomMessage) => ({ ...m, for_me: shouldRespond(m, selfKey) && !silentAi(m) }));
-    // 順位（#230）：有 for_me 的信才查成員名單；查不到就不附（橋當作第一順位，照舊立即處理）
-    // 退回叫醒（#1656）：點名了別人（不是我）的真人訊息，也要看名單才知道被點名的是不是全離線
-    const maybeFallback = (m: RoomMessage & { for_me: boolean }) => !m.for_me && (m.mentions ?? []).length > 0 && m.from !== selfKey && !m.is_seed && m.from_kind !== "system";
-    if (messages.some((m: RoomMessage & { for_me: boolean }) => m.for_me || (silentAi(m) && m.from !== selfKey && !m.is_seed) || maybeFallback(m))) {
+    if (messages.some((m: RoomMessage & { for_me: boolean }) => m.for_me || (silentAi(m) && m.from !== selfKey && !m.is_seed))) {
       const mem = await deps.rpc("asn_relay_room_members", { p_node: me.id, p_agent: agent, p_room: room, p_owner: false });
       const members: RoomMember[] | null = !mem.error && Array.isArray(mem.data?.members) ? mem.data.members : null;
       if (members) {
         const out: (RoomMessage & { for_me: boolean; wake?: Wake })[] = [];
         for (let i = 0; i < messages.length; i++) {
-          let m = messages[i] as RoomMessage & { for_me: boolean };
-          if (maybeFallback(m) && fallbackWake(m, members, selfKey) && wokenAis(m, members, selfKey)) m = { ...m, for_me: true };
+          const m = messages[i] as RoomMessage & { for_me: boolean };
           if (isSilentAiMsg(m, members)) {
             if (m.from === selfKey) { out.push({ ...m, for_me: false }); continue; }
             const res = await silentAiWake(deps, me.id, agent, room, m, members, selfKey, messages.slice(Math.max(0, i - 6), i));
