@@ -43,3 +43,18 @@ async fn _7970_沒人回_沒有人可以問_計畫是空的_都不會停在規�
         still_edits(&mut h, 3).await;
     }
 }
+
+#[tokio::test]
+async fn _7970_先拒絕_改了計畫再問_這次允許就改得了檔() {
+    let mut h = grok(json!(["sender"]), 20_000).await;
+    h.put_pull(to_agent(1, "小格", "@@PLAN 第一版\n@@PLAN 第二版\n@@EDIT ok.txt")).await;
+    for (n, word) in ["拒絕", "允許"].into_iter().enumerate() {
+        h.wait("詢問", |h| h.notices.lock().unwrap().len() > n).await;
+        let asked = h.notices.lock().unwrap()[n].body.clone();
+        let id: String = asked.split("［授權詢問 ").nth(1).unwrap().chars().take(4).collect();
+        h.put_pull(mail(n as u32 + 2, json!({"to_agent": "小格", "body": format!("{word} {id}"), "expects_reply": true}))).await;
+    }
+    h.wait("回信", |h| answer_to(h, 1).is_some()).await;
+    let b = answer_to(&h, 1).unwrap();
+    assert!(b.contains("plan:abandoned,plan:approved,edit:allowed"), "{b}");
+}

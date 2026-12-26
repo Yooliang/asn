@@ -582,7 +582,7 @@ impl ProcWorker {
         let (line_tx, line_rx) = mpsc::unbounded_channel();
         let w = ProcWorker { sh: sh.clone(), work_dir: spec.work_dir.clone() };
         let log = Arc::new(log);
-        crate::rt::spawn(supervise(spec, sh, line_tx, log));
+        crate::rt::spawn(supervise(spec, sh, line_tx, log, Arc::new(crate::agent_tools::resolve_binary)));
         (w, line_rx)
     }
     /// 結束：不再重啟，關掉自己啟動的 worker（記下的 PID，連它的子孫）並刪 mailbox.pid
@@ -623,7 +623,7 @@ fn tell(to: &mpsc::UnboundedSender<WorkerLine>, line: WorkerLine) {
     let _ = to.send(line);
 }
 
-async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSender<WorkerLine>, log: Arc<dyn Fn(String) + Send + Sync>) {
+async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSender<WorkerLine>, log: Arc<dyn Fn(String) + Send + Sync>, find: start::Find) {
     let mut restarts = 0u32;
     while !sh.stop.load(Ordering::SeqCst) {
         let settings = spec.work_dir.join("mailbox-settings.json");
@@ -638,7 +638,7 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
             if spec.respond.is_none() && start::here_refuses_skip() {
                 args = start::only_listed_tools(args);
             }
-            let mut cmd = tokio::process::Command::new(&spec.bin);
+            let mut cmd = tokio::process::Command::new(start::bin_now(&spec.bin, &find));
             cmd.no_window()
                 .args(args)
                 .current_dir(&cwd)

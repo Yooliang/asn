@@ -37,6 +37,8 @@ impl Guard for WorkerGuard {
             let ok = granted || me.ask_human(job.as_ref(), PLAN, PLAN_SUMMARY, &detail).await == Verdict::Allow;
             if !ok {
                 me.st.lock().unwrap().turn_grant.insert(PLAN_REFUSED.into());
+            } else {
+                me.st.lock().unwrap().turn_grant.remove(PLAN_REFUSED);
             }
             me.log(format!("計畫核准 → {ok}"));
             ok
