@@ -1,12 +1,13 @@
 import { hueOf, initial, plain } from '../chat/text.mjs'
 import { unnamedLabelOf } from '../device/device-known.mjs'
 import { pctOf } from '../account/context-usage.mjs'
+import { localStart } from './start-time.mjs'
 import { isLegacyNoticeName, isMergedAway, isNoticeFriend } from '../notice/notice.mjs'
 import { AWAITING_STATUS, awaitingName, isAwaitingEntry } from '../partner/awaiting.mjs'
 import { LIVE_SCREEN_STATUSES, RAW_STATUS, screenStatusOf } from '../partner/partner-status.mjs'
 import { friendId, isPartnerId, procFriendId, procPidOf } from '../partner-id.mjs'
+import { byName } from '../core/value.mjs'
 
-// 後台給的這台電腦的 Claude 外掛狀態（claude_mod：state／version／reason）→ 乾淨的物件；舊後台沒有或格式不對＝null
 const MOD_STATES = new Set(['installed', 'removed', 'no_claude', 'failed', 'update_failed', 'checking'])
 export function modOf(m) {
   if (!m || typeof m !== 'object' || Array.isArray(m) || !MOD_STATES.has(m.state)) return null
@@ -79,13 +80,11 @@ export function statusOf(raw, isProc = false) {
   return screenStatusOf(raw)
 }
 
-// 舊存檔的個人訊息是「節點／資料夾」或單獨節點名；設備已由頁籤表示，只留資料夾
 export const cleanPsm = (psm, node) => { const s = String(psm ?? ''); return s === node ? '' : s.replace(/^[^／]*／/, '') }
 
-// 個人訊息＝資料夾；Claude Code 外掛回報了說明（背景工作中／等你回答…，純中文、最多 80 字）就接在後面。舊後台沒有 detail 欄位＝只有資料夾
 export function psmOf(a) {
   const cwd = a?.cwd_label ? String(a.cwd_label) : ''
-  const d = typeof a?.detail === 'string' ? a.detail.replace(/\s+/g, ' ').trim().slice(0, 80) : ''
+  const d = typeof a?.detail === 'string' ? localStart(a.detail.replace(/\s+/g, ' ').trim().slice(0, 80)) : ''
   return cwd && d ? `${cwd}・${d}` : cwd || d
 }
 
@@ -185,12 +184,11 @@ export const isKeyArchived = (keys, f) => Boolean(keys && keys.size && f?.partne
 export function mergeFriends(known, live, archivedKeys = new Set()) {
   const map = new Map()
   for (const k of known) map.set(k.id, { ...k, status: 'offline', archived: false, listed: false })
-  for (const l of live) map.set(l.id, { ...withoutCloudNode(map.get(l.id) ?? {}), ...l, listed: true })   // 雲端代理節點與否以這次名單為準，舊列的 cloudNode 不留
+  for (const l of live) map.set(l.id, { ...withoutCloudNode(map.get(l.id) ?? {}), ...l, listed: true })
   return [...map.values()].map(f => ({ ...f, archived: f.archived === true || isKeyArchived(archivedKeys, f), hue: hueOf(f.id), dp: initial(f.nick) }))
-    .sort((a, b) => a.nick.localeCompare(b.nick, 'zh-Hant'))
+    .sort((a, b) => byName(a.nick, b.nick))
 }
 
-// 依設備分組（跟收發室名單一樣一台機器一組）：自己這台排第一，其餘照設備名；組內線上／忙碌在前、離線在後。q＝搜尋字（已轉小寫）
 export function groupByDevice(friends, { selfNode, match = () => true } = {}) {
   const groups = new Map(), noName = new Set()
   for (const f of friends) {
@@ -202,8 +200,8 @@ export function groupByDevice(friends, { selfNode, match = () => true } = {}) {
     g.items.push(f)
   }
   const rank = s => (s === 'offline' ? 1 : 0)
-  for (const g of groups.values()) g.items.sort((a, b) => rank(a.status) - rank(b.status) || a.nick.localeCompare(b.nick, 'zh-Hant'))
-  return [...groups.values()].sort((a, b) => (b.key === selfNode) - (a.key === selfNode) || a.label.localeCompare(b.label, 'zh-Hant'))
+  for (const g of groups.values()) g.items.sort((a, b) => rank(a.status) - rank(b.status) || byName(a.nick, b.nick))
+  return [...groups.values()].sort((a, b) => (b.key === selfNode) - (a.key === selfNode) || byName(a.label, b.label))
 }
 
 export function markTwins(friends, deviceOf) {

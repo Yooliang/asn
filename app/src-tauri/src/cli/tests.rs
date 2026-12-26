@@ -16,7 +16,9 @@ mod card_request_tests;
 mod confirm_tests;
 mod has_metadata_4399_tests;
 mod image_hint_tests;
+mod inbox_host_tests;
 mod inbox_tests;
+mod not_json_8148_tests;
 mod recv_tests;
 mod room_missing_tests;
 mod room_tests;
@@ -28,6 +30,7 @@ mod site_tests;
 mod quota_chain_tests;
 mod who_tests;
 mod unattended_tests;
+mod unsure_tests;
 mod unit_tests;
 mod usage_tests;
 mod plain_words_tests;
@@ -81,6 +84,7 @@ pub fn fx(url: &str, window: Option<&str>) -> Fx {
     let env = Env {
         relay_home: home.join(".asn"),
         relay_home_fallback: None,
+        pi_windows: crate::bridge::engines::pi::windows_dir(&home),
         sessions_dir: sessions.into(),
         self_pid: SELF_PID,
         relay_id: Some("T".into()),

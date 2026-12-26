@@ -1,12 +1,17 @@
 use super::dup::{ROOM_DUP_CLOSED, ROOM_DUP_GAVE_UP, ROOM_DUP_KIND};
 use super::*;
 use crate::bridge::engines::acp_policy::upstream_5xx;
+use crate::bridge::engines::acp_worker::RECEIVED;
 
 const MAIL_NOTICE_HEAD: &str = "[收發室] ";
 const ROOM_NOTICE_HEAD: &str = "（收發室）群組訊息 #";
 const ROOM_NOTICE_GAP_MS: u64 = 600_000;
 const WORKER_FAIL_WARN_AT: u32 = 3;
 const WORKER_FAIL_WARN_EVERY: u32 = 10;
+
+fn unfinished(why: &str) -> Option<&'static str> {
+    why.contains(RECEIVED).then(|| if why.contains("可能做了一半") { "這一輪可能做了一半，先看一下再重新點名。" } else { "需要它處理請重新點名。" })
+}
 
 fn room_fail_reason(why: &str) -> Option<&'static str> {
     let w = why.to_lowercase();
@@ -23,7 +28,13 @@ fn room_fail_reason(why: &str) -> Option<&'static str> {
         Some("它想寫檔或執行指令，被擋下了")
     } else if has("沒有產出回覆文字") {
         Some("它沒有產出回覆")
-    } else if has("沒有在跑") || has("被關閉") || has("被停止") || has("正在關閉") || has("起不來") || has("中途結束") {
+    } else if has("中途結束") {
+        Some("它的程式中途結束了")
+    } else if has("中途被停止") {
+        Some("它被停止了")
+    } else if has("網路斷線") {
+        Some("網路斷線")
+    } else if has("沒有在跑") || has("被關閉") || has("被停止") || has("正在關閉") || has("起不來") {
         Some("它的工作者沒在跑")
     } else if has("前面還排著") {
         Some("前面排太多信，這則先沒收")
@@ -66,6 +77,10 @@ fn room_notice_text(seq: u64, shown: &DisplayName, skipped: u32, timed_out: bool
             return format!("{ROOM_NOTICE_HEAD}{seq} {name} 收到了，但 {v} 那邊暫時出錯（{code}），這一輪沒有處理，請稍後再點名。{more}");
         }
     }
+    if let Some(next) = unfinished(why).filter(|_| !reply_blocked && !timed_out) {
+        let r = room_fail_reason(why).unwrap_or("這一輪出錯了");
+        return format!("{ROOM_NOTICE_HEAD}{seq} {name} {RECEIVED}沒有做完：{r}。{next}{more}");
+    }
     let what = if reply_blocked {
         format!("{name} 收到了，但它的回覆被內容過濾擋下，沒有回到群組。")
     } else if timed_out {
@@ -102,12 +117,15 @@ fn room_delivery_text(seq: u64, shown: &DisplayName, kind: &str, skipped: u32) -
     let what = match kind {
         "denied" => format!("可能被 {name} 視窗的使用者拒絕了，沒有送進去。"),
         "refused" => format!("可能沒送進 {name} 視窗：對方目前不接受其他視窗的信。"),
+        "expired" => format!("沒有送進 {name} 視窗：確認框太久沒有人按，已經收掉了。需要對方處理請重新點名。"),
         _ => format!("可能卡在 {name} 視窗的確認框，對方還沒看到。需要有人在那台電腦上按確認。"),
     };
     let more = if skipped > 0 { format!("這段時間另有 {skipped} 則情況相同。") } else { String::new() };
     format!("{ROOM_NOTICE_HEAD}{seq} {what}{more}收發室不會重送。")
 }
 
+#[cfg(test)]
+mod unfinished_tests;
 #[cfg(test)]
 mod notice_tests {
     use super::*;

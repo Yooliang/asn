@@ -229,9 +229,9 @@ test('#4291 第 2 項窄版看大圖：開大圖推一筆記錄，返回鍵只�
 
 test('#1537 窄版看大圖靠對話窗格送「看圖開關」：開關都送 viewer，看圖開著時窗格被拆掉也補送關，不留多的記錄', () => {
   const pane = jsSource('ui/lib/chat/chatpane.mjs')
-  assert.match(pane, /watch\(\(\) => !!viewer\.value, open => emit\('viewer', open\)\)/)
+  assert.match(pane, /overlayOpen = computed\(\(\) => !!viewer\.value \|\| !!annot\.value\)[\s\S]*watch\(overlayOpen, open => emit\('viewer', open\)\)/)
   assert.match(pane, /emits: \[[^\]]*'viewer'\]/)
-  assert.match(pane, /onBeforeUnmount\(\(\) => \{ if \(viewer\.value\) emit\('viewer', false\) \}\)/, '看圖開著時窗格被拆掉也要送「關」')
+  assert.match(pane, /onBeforeUnmount\(\(\) => \{ if \(overlayOpen\.value\) emit\('viewer', false\) \}\)/, '看圖開著時窗格被拆掉也要送「關」')
 })
 
 test('#4291 第 2 項窄版看大圖：用關閉鈕關掉、或換了對話對象，都退掉那一筆記錄，不留殘記錄', async () => {
@@ -425,7 +425,7 @@ test('#3284 清單頁真的接上：操作框用窄版那一份返回記錄', ()
 
 test('#4291 清單頁真的接上：配對流程交給 bindNarrowClaimBack，用窄版那一份返回記錄', () => {
   const js = read('../../ui/pages/list/list.js')
-  assert.match(js, /const cloudClaim = createCloudClaim\(\{ api: cloudApi, reactive, cloudAdd: caps\.cloudAdd \}\)\n\s+bindNarrowClaimBack\(\{ flow: cloudClaim, sheetNav: \{ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate \} \}\)/)
+  assert.match(js, /const cloudClaim = createCloudClaim\(\{ api: cloudApi, reactive, cloudAdd: caps\.cloudAdd \}\)\n[\s\S]*\n\s+bindNarrowClaimBack\(\{ flow: cloudClaim, sheetNav: \{ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate \} \}\)/)
   assert.match(js, /useNarrowChat\(\{[^\n]*sheetNav: \{ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate \}/)
   const html = read('../../ui/pages/list/list.html')
   assert.match(html, /@viewer="open => narrow\.onViewer\(t\.id, open\)"/)
