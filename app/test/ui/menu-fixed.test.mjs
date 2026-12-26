@@ -67,7 +67,7 @@ test('對話上方「管理」：右鍵的 partnerMenuItems 拿掉喚醒（在�
     const items = managePanelItems(f, ctx, [], { selfNode: 'H' })
     const fixed = FIXED.filter(k => k !== 'model' && k !== 'resume' && !opNeverWorks(k, f) && (!ACP_ONLY_OPS.includes(k) || phoneOpApplies(k, f))).map(k => `p:${k}`)
     assert.deepEqual(items.map(i => i.key), fixed, name)
-    assert.deepEqual(items, partnerMenuItems(f, ctx).filter(i => i.key !== 'p:resume'), `${name}：管理＝右鍵拿掉喚醒`)
+    assert.deepEqual(items.map(({ sep, ...i }) => i), partnerMenuItems(f, ctx).filter(i => i.key !== 'p:resume'), `${name}：管理＝右鍵拿掉喚醒`)
     assert.equal(partnerMenuItems(f, ctx).some(i => i.key === 'p:resume'), phoneOpApplies('resume', f), `${name}：右鍵的喚醒只在用得到時才列（離線、不是內建通道；#1557）`)
     for (const i of items) assert.ok(i.reason.length <= 20, `${name} ${i.key}：${i.reason}`)
     assert.ok(!items.some(i => i.key === 'p:console' || i.key === 'p:model'), name)

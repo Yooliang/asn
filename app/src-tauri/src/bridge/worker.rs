@@ -322,6 +322,11 @@ impl Parser {
         out.working = matches!(ty, "assistant" | "user") || (ty == "system" && ev.get("subtype").and_then(|v| v.as_str()) == Some("init"));
         if ty == "system" && ev.get("subtype").and_then(|v| v.as_str()) == Some("informational") {
             let content = ev.get("content").and_then(|v| v.as_str()).unwrap_or("");
+            if let Some((kind, recipients, more, count)) = cross_session_batch(content) {
+                out.logs.push(format!("cross-session {kind} count={count} more={more} recipients={}", recipients.join(", ").chars().take(200).collect::<String>()));
+                out.events.push(WorkerEvent::DeliveryProblems { kind, recipients, more, count });
+                return out;
+            }
             match cross_session_notice(content) {
                 Some((Some(kind), Some(recipient))) => {
                     out.logs.push(format!("cross-session {kind} recipient={}", recipient.chars().take(80).collect::<String>()));
@@ -582,10 +587,9 @@ impl ProcWorker {
         let (line_tx, line_rx) = mpsc::unbounded_channel();
         let w = ProcWorker { sh: sh.clone(), work_dir: spec.work_dir.clone() };
         let log = Arc::new(log);
-        crate::rt::spawn(supervise(spec, sh, line_tx, log));
+        crate::rt::spawn(supervise(spec, sh, line_tx, log, Arc::new(crate::agent_tools::resolve_binary)));
         (w, line_rx)
     }
-    /// 結束：不再重啟，關掉自己啟動的 worker（記下的 PID，連它的子孫）並刪 mailbox.pid
     pub fn stop(&self) {
         self.sh.stop.store(true, Ordering::SeqCst);
         self.sh.kill_now.notify_one();
@@ -623,7 +627,7 @@ fn tell(to: &mpsc::UnboundedSender<WorkerLine>, line: WorkerLine) {
     let _ = to.send(line);
 }
 
-async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSender<WorkerLine>, log: Arc<dyn Fn(String) + Send + Sync>) {
+async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSender<WorkerLine>, log: Arc<dyn Fn(String) + Send + Sync>, find: start::Find) {
     let mut restarts = 0u32;
     while !sh.stop.load(Ordering::SeqCst) {
         let settings = spec.work_dir.join("mailbox-settings.json");
@@ -638,7 +642,7 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
             if spec.respond.is_none() && start::here_refuses_skip() {
                 args = start::only_listed_tools(args);
             }
-            let mut cmd = tokio::process::Command::new(&spec.bin);
+            let mut cmd = tokio::process::Command::new(start::bin_now(&spec.bin, &find));
             cmd.no_window()
                 .args(args)
                 .current_dir(&cwd)
@@ -755,6 +759,8 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
 mod tests;
 #[cfg(test)]
 mod to_exact_tests;
+#[cfg(test)]
+mod together_tests;
 #[cfg(all(test, target_os = "linux"))]
 mod group_tests;
 
@@ -764,7 +770,7 @@ mod events;
 mod start;
 pub use self::start::CannotStart;
 #[allow(unused_imports)]
-use self::events::{cross_session_notice, is_limit_text, quota_of_info};
+use self::events::{cross_session_batch, cross_session_notice, is_limit_text, quota_of_info};
 #[allow(unused_imports)]
 pub use self::events::{Parsed, WorkerEvent, is_auth_text, valid_resets_at};
 #[allow(unused_imports)]
