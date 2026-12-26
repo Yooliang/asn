@@ -82,7 +82,7 @@ test('#2751 ExportedItem.stillThere：丟例外的項目仍是 unknown，但每�
 })
 
 test('#2751 失敗代碼：Kotlin 的常數、Kotlin 單元測試、前端的 BRIDGE_FAIL_CODES 三邊逐個對得上', () => {
-  const region = itemKt.slice(itemKt.indexOf('// ---------- 失敗的回報（#2751）'), itemKt.indexOf('const val OK_JSON'))
+  const region = itemKt.slice(itemKt.indexOf('const val OLD_ANDROID'), itemKt.indexOf('const val OK_JSON'))
   assert.ok(region.length > 200, '找得到失敗代碼那一段')
   const kotlinCodes = [...region.matchAll(/const val [A-Z_]+ = "([a-z_]+)"/g)].map(m => m[1])
   assert.deepEqual([...kotlinCodes].sort(), [...BRIDGE_FAIL_CODES].sort(), 'Kotlin 與前端的代碼要一模一樣')

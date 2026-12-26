@@ -49,7 +49,7 @@ export const runsOnProblems = files => {
       const where = `${file} 的 ${name}`
       if (usesVar && !movable.includes(name)) p.push(`${where} 不在可以搬到自架機器的名單上，runs-on 不准讀 ${VAR}`)
       if (usesVar && SECRET_OR_WRITE.test(t)) p.push(`${where} 用到密鑰或寫入權限，不准搬到自架機器`)
-      if (usesVar && !ro.includes(PACK_COND)) p.push(`${where} 少了「本倉庫的合併包分支，或主線 push」的條件，其餘一律用 GitHub 機器`)
+      if (usesVar && !ro.includes(PACK_COND)) p.push(`${where} 少了「本倉庫的合併包或版號合回分支，或主線 push」的條件，其餘一律用 GitHub 機器`)
       if (usesVar) {
         const label = /\|\| fromJSON\('"([\w.-]+)"'\) \}\}$/.exec(ro)?.[1]
         if (!label || ro !== expr(label)) p.push(`${where} 的 runs-on 寫法不是固定的那一句（兩個退路的標籤要一致）`)
@@ -89,7 +89,8 @@ test('#6972 守門自我測試：改壞任一條都要紅（改的是記憶體�
   const ub = expr('ubuntu-24.04')
   assert.ok(broken('asn-node-tests.yml', ub, 'self-hosted') > 0, '寫死 self-hosted')
   assert.ok(broken('asn-node-tests.yml', ub, 'ubuntu-24.04') > 0, '拿掉變數')
-  assert.ok(broken('asn-node-tests.yml', ub, ub.replace("startsWith(github.head_ref, 'pack/') && ", '')) > 0, '拿掉「合併包」條件')
+  assert.ok(broken('asn-node-tests.yml', ub, ub.replace("(startsWith(github.head_ref, 'pack/') || startsWith(github.head_ref, 'release/')) && ", '')) > 0, '拿掉「合併包」條件')
+  assert.ok(broken('asn-node-tests.yml', ub, ub.replace(" || startsWith(github.head_ref, 'release/')", '')) > 0, '拿掉「發版線」條件')
   assert.ok(broken('asn-node-tests.yml', ub, ub.replace(SAME_REPO, '')) > 0, '拿掉只認本倉庫的條件')
   assert.ok(broken('asn-node-tests.yml', ub, ub.replace(` || (${EVT} == 'push' && github.ref == 'refs/heads/main')`, '')) > 0, '拿掉主線 push 的條件')
   assert.ok(broken('asn-node-tests.yml', ub, ub.replace("github.ref == 'refs/heads/main'", "github.ref == 'refs/heads/x'")) > 0, '主線條件改成別的分支')
