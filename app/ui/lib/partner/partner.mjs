@@ -3,6 +3,9 @@ import { MODEL_CATALOG } from '../launch/model-catalog.mjs'
 import { hasTyped } from '../partner-id.mjs'
 import { OPENING_TEXT } from '../launch/open-wait.mjs'
 import { stuckFromRow, stuckShortOf } from '../launch/stuck-where.mjs'
+import { NO_PROJECT_KEY, PROJECT_DIM } from '../roster/dims.mjs'
+import { NO_PROJECT_LABEL } from '../roster/projects.mjs'
+import { displayVendorKey, engineLabel } from '../roster/tabs.mjs'
 
 export { MODEL_CATALOG } from '../launch/model-catalog.mjs'
 
@@ -60,8 +63,20 @@ export function applyLaunchStuck(pending, tracks, rows) {
   return changed ? next : pending
 }
 
-export function injectPendingGroups(groups, pending) {
+const homeGroupOf = (groupDim, p) => {
+  if (groupDim === PROJECT_DIM) return { key: NO_PROJECT_KEY, kind: PROJECT_DIM, project: '', label: NO_PROJECT_LABEL }
+  if (groupDim !== 'engine') return null
+  const k = displayVendorKey(p)
+  return { key: `engine:${k}`, kind: 'engine', label: engineLabel(k) }
+}
+export function injectPendingGroups(groups, pending, groupDim = '') {
   if (!pending.length) return groups
+  if (homeGroupOf(groupDim, pending[0])) {
+    return pending.reduceRight((out, p) => {
+      const home = homeGroupOf(groupDim, p)
+      return out.some(g => g.key === home.key) ? out.map(g => (g.key === home.key ? { ...g, items: [p, ...g.items] } : g)) : [...out, { ...home, items: [p] }]
+    }, groups)
+  }
   const inGroup = (g, p) => (g.kind === 'device' && g.node === p.node) || g.key === 'status:pending' || g.kind === 'none'
   const loose = pending.filter(p => !groups.some(g => inGroup(g, p)))
   const out = groups.map(g => {
@@ -74,6 +89,11 @@ export function injectPendingGroups(groups, pending) {
 // 還沒出現在名單上的啟動中列（使用者打的名字 → 名單上有沒有這位：partner-id.mjs 的打字入口）
 export function resolvePending(pending, friends) {
   return pending.filter(p => !hasTyped(friends, p.node, p.agent))
+}
+
+export function settlePending(pending, friends) {
+  const still = resolvePending(pending.value, friends)
+  if (still.length !== pending.value.length) pending.value = still
 }
 
 export const DISMISS_PENDING_KEY = 'dismiss-pending'

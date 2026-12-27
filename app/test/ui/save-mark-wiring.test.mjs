@@ -6,12 +6,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { srcModule } from '../helpers/rs-module.mjs'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../src-tauri/src')
 const read = rel => fs.readFileSync(path.join(SRC, rel), 'utf8').replace(/\r\n/g, '\n')
-// 只看正式的程式行：測試模組宣告都在檔尾、整行註解（含文件註解）不算
-const code = text => text.split('\n').filter(l => !l.trim().startsWith('//')).join('\n')   // 整行註解不算
-const prod = text => code(text.split('#[cfg(test)]')[0])   // 只適合測試模組宣告在檔尾的檔（download_mark.rs、saved_loc.rs）
+const code = text => text.split('\n').filter(l => !l.trim().startsWith('//')).join('\n')
+const prod = text => code(rustProd(text))
 const isTestFile = rel => /(^|\/)tests?\.rs$|_tests\.rs$/.test(rel)
 
 function walk(dir, out = []) {
@@ -30,7 +30,7 @@ test('存檔補下載標記：attach::save_as 寫檔成功之後、回傳之前�
   const body = attach.slice(start, attach.indexOf('pub fn data_url(', start))
   assert.ok(body.length > 300, '切得到 save_as 本體')
   const fin = body.indexOf('let path = final_path(&chosen, &d.mime)?;')
-  const write = body.indexOf('std::fs::write(&path, &d.bytes)')
+  const write = body.indexOf('crate::settings::atomic::write(&path, &d.bytes, SAVED).map_err(')
   const mark = body.indexOf('crate::download_mark::mark_after_save(&path, &|m| elog!("{m}"));')
   const ret = body.indexOf('Ok(Some(path))')
   assert.ok(fin > 0 && write > fin, '先算出最終路徑、再寫檔')

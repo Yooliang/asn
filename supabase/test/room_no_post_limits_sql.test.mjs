@@ -51,9 +51,7 @@ const BASE = [
 ].join('\n')
 
 async function boot({ upTo = null, extra = null } = {}) {
-  const db = track(new PGlite())
-  await db.exec(BASE)
-  for (const f of files.filter(f => !upTo || f < upTo)) await db.exec(read(f))
+  const db = track(await PGlite.after([BASE, ...files.filter(f => !upTo || f < upTo).map(read)]))
   if (extra) await db.exec(extra)
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y');

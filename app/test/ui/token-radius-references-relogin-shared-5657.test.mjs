@@ -1,13 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { makeReferencesReloginDrawer } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { strayLocals, tokenGuards } from '../helpers/guard-scan-2105.mjs'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
+const LOCAL_OK = ['token-radius-modern-2105', 'token-spacing-relogin-drawer-2105']
 const decodeRefs = text => text.replaceAll('%2e', '.')
 const stripLineComments = text => text.replace(/\/\/[^\n]*/g, '')
 const referencesReloginDrawer = makeReferencesReloginDrawer(decodeRefs, stripLineComments)
@@ -25,20 +24,18 @@ test('#5657 referencesReloginDrawer 共用工廠：註釋裡的引用與別的�
   assert.equal(referencesReloginDrawer('pages/a.html', '<p>relogin-drawer</p>'), false)
 })
 
-test('#5657 已遷三支 radius 守門走共用工廠建立 referencesReloginDrawer、本地定義不再存在', () => {
-  const migrated = ['token-radius-kit-2105', 'token-radius-relogin-drawer-2105', 'token-radius-style-shell-2105']
-  assert.equal(migrated.length, 3)
-  assert.equal(new Set(migrated).size, migrated.length)
-  const users = fs.readdirSync(here).filter(name => /^token-radius-.*-2105\.test\.mjs$/.test(name) && fs.readFileSync(path.join(here, name), 'utf8').includes('makeReferencesReloginDrawer')).map(name => name.replace(/\.test\.mjs$/, '')).sort()
-  assert.deepEqual(users, [...migrated].sort(), '用共用工廠的 radius 守門恰為登記三支，新增遷移要同步登記')
+test('#5657 已遷守門走共用工廠建立 referencesReloginDrawer、本地定義不再存在', () => {
+  const migrated = [...tokenGuards()].filter(([, source]) => source.includes('makeReferencesReloginDrawer')).map(([name]) => name)
+  assert.ok(migrated.length >= 3, `掃到 ${migrated.length} 支守門走共用 makeReferencesReloginDrawer，不該少於 3 支`)
+  assert.deepEqual(strayLocals('referencesReloginDrawer', [...migrated, ...LOCAL_OK]), [], '不在准許名單裡的守門不得再有本地 referencesReloginDrawer')
   for (const name of migrated) {
-    const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')
+    const source = tokenGuards().get(name)
     const lines = splitLines(source)
     const importLine = lines.find(line => /^import \{[^}]*\bmakeReferencesReloginDrawer\b[^}]*\} from '\.\.\/helpers\/token-radius-scan-2105\.mjs'$/.test(line))
     assert.ok(importLine, name + ' 要有一行真匯入從 token-radius-scan 匯入 makeReferencesReloginDrawer')
     assert.ok(importLine.match(/\{([^}]+)\}/)[1].split(',').map(s => s.trim()).includes('makeReferencesReloginDrawer'), name + ' 匯入清單要有裸名 makeReferencesReloginDrawer、不准別名頂替')
-    const bannedLine = lines.find(line => line.startsWith('const BANNED_NAMES ='))
-    assert.ok(bannedLine && bannedLine.includes("'makeReferencesReloginDrawer'"), name + ' 的 BANNED_NAMES 那行要釘住 makeReferencesReloginDrawer')
+    const banned = bannedNamesOf(lines.join('\n')) ?? []
+    assert.ok(banned.includes('makeReferencesReloginDrawer'), name + ' 的 BANNED_NAMES 那行要釘住 makeReferencesReloginDrawer')
     const creations = lines.filter(line => line === 'const referencesReloginDrawer = makeReferencesReloginDrawer(decodeRefs, stripLineComments)')
     assert.equal(creations.length, 1, name + ' 的 referencesReloginDrawer 只能由共用工廠建立一次、傳入自家 decodeRefs 與 stripLineComments')
     const rest = lines.filter(line => line !== importLine && line !== creations[0]).join('\n')

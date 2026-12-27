@@ -195,3 +195,46 @@ fn 按下_enter_後讀不到計畫_不算成功() {
     then(&rig, vec![plan(), plan_on_manual(), plan().replace("p.md", "q.md")]);
     assert_eq!(answer(&rig, &o.hash, 2), Err(USAGE_UNSURE.into()));
 }
+
+fn plain_permission() -> String {
+    include_str!("../../tests/fixtures/plain-permission/claude-2.1.358-auto-mode.txt").replace("\r\n", "\n")
+}
+fn plain_permission_on_yes() -> String {
+    plain_permission().replace(" ❯ No", "   No").replace("   Yes", " ❯ Yes")
+}
+
+#[test]
+fn _8005_沒有編號的權限框_按同意走方向鍵_按拒絕直接_enter_都不送數字() {
+    let rig = rig_with(plain_permission());
+    let o = offer(&rig);
+    assert_eq!(labels(&o), vec![(1, "No"), (2, "Yes")]);
+    then(&rig, vec![plain_permission(), plain_permission_on_yes(), AFTER.into()]);
+    assert_eq!(answer(&rig, &o.hash, 2), Ok(()));
+    assert_eq!(sent(&rig), [DOWN, ENTER]);
+
+    let rig = rig_with(plain_permission());
+    then(&rig, vec![plain_permission(), AFTER.into()]);
+    assert_eq!(answer(&rig, &o.hash, 1), Ok(()));
+    assert_eq!(sent(&rig), [ENTER]);
+}
+
+#[test]
+fn _8005_沒有編號的權限框_指令裡夾著像選項的字_算看不出全貌_舊手機只給拒絕() {
+    let clear = offer(&rig_with(plain_permission()));
+    assert!(clear.risk.is_clear() && clear.options.len() == 2);
+    for cmd in [" cat << E\n ❯ No\n   Yes\n E", " cat << E\n 1. Yes\n 2. No\n E", " cat << E\n 1. Yes\n 2. No\n 後面\n 還有\n 幾行\n E"] {
+        let o = offer(&rig_with(plain_permission().replacen("╌\n touch /tmp/w/fkr/pp2\n╌", &format!("╌\n{cmd}\n╌"), 1)));
+        assert!(o.text.contains(cmd) && o.risk.uncertain, "{cmd}");
+        assert_eq!(o.options.iter().map(|x| x.n).collect::<Vec<_>>(), [1], "{cmd}");
+        assert_eq!(labels(&o), vec![(1, "No"), (2, "Yes")]);
+    }
+}
+
+#[test]
+fn _8005_沒有編號的權限框_走到一半指令換了_不按_enter() {
+    let rig = rig_with(plain_permission());
+    let o = offer(&rig);
+    then(&rig, vec![plain_permission(), plain_permission_on_yes().replace("touch", "rm -rf")]);
+    assert!(answer(&rig, &o.hash, 2).unwrap_err().contains("沒有按 Enter"));
+    assert_eq!(sent(&rig), [DOWN]);
+}

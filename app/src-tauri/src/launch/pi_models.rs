@@ -1,8 +1,6 @@
-//! 開新夥伴「經 pi」要用的資料（#351）：pi 現在能列哪些模型、各提供者有沒有登入。
-//! 資料都由 pi 自己回答：`pi --list-models`（只列已設好憑證的提供者）與 `pi auth check --provider X --json`。
-//! 絕不加 `--credentials`、不碰 `pi auth print-*`：不讀、不印任何憑證。
 use serde::Serialize;
 use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -21,7 +19,7 @@ fn store<T>(slot: &Mutex<Option<(Instant, T)>>, v: T) {
 
 const LIST_TIMEOUT_SECS: u64 = 10;
 const MAX_MODELS: usize = 300;
-/// 要問登入狀態的提供者：固定清單，不接受外面傳進來的名字（不會把使用者輸入拼進指令）
+const READ_MAX: usize = 5_000;
 pub const KNOWN_PROVIDERS: [&str; 8] = ["anthropic", "openai-codex", "openai", "xai", "google", "deepseek", "minimax", "qwen"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -65,14 +63,29 @@ pub fn parse_models(text: &str) -> Vec<PiModel> {
         }
         let yes = |s: &str| s.eq_ignore_ascii_case("yes");
         out.push(PiModel { provider: provider.into(), model: model.into(), context: cols[2].chars().take(12).collect(), thinking: yes(cols[4]), images: yes(cols[5]) });
-        if out.len() >= MAX_MODELS {
+        if out.len() >= READ_MAX {
             break;
         }
     }
-    out
+    share_cap(out, MAX_MODELS, |m| m.provider.clone())
 }
 
-/// `pi auth check --json` 的一行 → "ready"／"not_ready"／"missing"（pi 沒有這個提供者）／"unknown"
+pub(crate) fn share_cap<T, Provider: Eq + std::hash::Hash>(rows: Vec<T>, cap: usize, provider: impl Fn(&T) -> Provider) -> Vec<T> {
+    if rows.len() <= cap {
+        return rows;
+    }
+    let mut seats: Vec<(usize, usize)> = Vec::with_capacity(rows.len());
+    let mut taken: HashMap<Provider, usize> = HashMap::new();
+    for (i, r) in rows.iter().enumerate() {
+        let n = taken.entry(provider(r)).or_insert(0);
+        seats.push((*n, i));
+        *n += 1;
+    }
+    seats.sort_unstable();
+    let kept: HashSet<usize> = seats.into_iter().take(cap).map(|(_, i)| i).collect();
+    rows.into_iter().enumerate().filter(|(i, _)| kept.contains(i)).map(|(_, r)| r).collect()
+}
+
 pub fn parse_auth(text: &str) -> &'static str {
     let Some(v) = text.lines().find_map(|l| serde_json::from_str::<Value>(l.trim()).ok()) else { return "unknown" };
     match (v.get("status").and_then(Value::as_str), v.get("reason").and_then(Value::as_str)) {
@@ -83,16 +96,10 @@ pub fn parse_auth(text: &str) -> &'static str {
     }
 }
 
-/// force＝true 略過快取（使用者剛登入或剛設好憑證）。查失敗（沒有 pi、逾時）的空結果不進快取，下次再試
-/// 名單回報附的模型清單（#443／#444）用的快取：名單每輪都會組摘要，pi --list-models 要開外部程序，所以另外留 10 分鐘
 pub const SUMMARY_TTL: Duration = Duration::from_secs(600);
 static SUMMARY_CACHE: Mutex<Option<(Instant, Vec<PiModel>)>> = Mutex::new(None);
-/// 名單回報最多帶這麼多筆（後台也只收 200 筆）
 pub const SUMMARY_MAX: usize = 200;
 
-/// 給啟動設定摘要的 [{ provider, model }]：只有這兩欄、最多 200 筆（不帶憑證、路徑或其他設定）。
-/// 只讀快取、不等（#454）：快取過期或還沒有時，在背景執行緒重查一次（同時只跑一個），這一輪先用舊的，第一次就先不帶。
-/// summary() 是同步函式，名單每輪都會叫它；pi --list-models 要開外部程序，不能卡住呼叫它的執行緒
 pub fn summary_models() -> Vec<serde_json::Value> {
     summary_with(&SUMMARY_CACHE, &SUMMARY_REFRESHING, Instant::now(), || models_real(false), &|job| {
         std::thread::spawn(job);
@@ -129,7 +136,7 @@ pub(crate) fn summary_with(cache: &'static Slot, busy: &'static std::sync::atomi
             }
         }));
     }
-    list.iter().take(SUMMARY_MAX).map(|m| serde_json::json!({ "provider": m.provider, "model": m.model })).collect()
+    share_cap(list, SUMMARY_MAX, |m| m.provider.clone()).iter().map(|m| serde_json::json!({ "provider": m.provider, "model": m.model, "thinking": m.thinking })).collect()
 }
 
 pub fn models_real(force: bool) -> Vec<PiModel> {
@@ -185,7 +192,7 @@ mod tests {
         static RUNS: AtomicUsize = AtomicUsize::new(0);
         let jobs: std::cell::RefCell<Vec<Job>> = std::cell::RefCell::new(vec![]);
         let spawn = |j: Job| jobs.borrow_mut().push(j);
-        let m = |p: &str, id: &str| PiModel { provider: p.into(), model: id.into(), context: String::new(), thinking: false, images: false };
+        let m = |p: &str, id: &str| PiModel { provider: p.into(), model: id.into(), context: String::new(), thinking: true, images: false };
         let fetch = move || {
             RUNS.fetch_add(1, Ordering::SeqCst);
             vec![m("minimax", "MiniMax-M3.1-Flash")]
@@ -198,11 +205,9 @@ mod tests {
         assert_eq!(RUNS.load(Ordering::SeqCst), 0, "呼叫的人不等，也不在自己的執行緒上跑 pi");
         let j = jobs.borrow_mut().pop().unwrap();
         j();
-        // 算好之後：直接讀快取，不再排
         let v = summary_with(&CACHE, &BUSY, Instant::now(), fetch, &spawn);
-        assert_eq!(v, vec![serde_json::json!({ "provider": "minimax", "model": "MiniMax-M3.1-Flash" })]);
+        assert_eq!(v, vec![serde_json::json!({ "provider": "minimax", "model": "MiniMax-M3.1-Flash", "thinking": true })]);
         assert!(jobs.borrow().is_empty());
-        // 過期：先回舊的，背景再重查一次
         let later = Instant::now() + SUMMARY_TTL + Duration::from_secs(1);
         assert_eq!(summary_with(&CACHE, &BUSY, later, fetch, &spawn).len(), 1, "過期時先用舊的");
         assert_eq!(jobs.borrow().len(), 1);
@@ -260,6 +265,36 @@ deepseek      deepseek-v4-pro             1M       384K     yes       no    \n";
     fn 上限_最多三百筆() {
         let big: String = (0..400).map(|i| format!("p  m{i}  1M 1K yes yes\n")).collect();
         assert_eq!(parse_models(&big).len(), MAX_MODELS);
+    }
+
+    fn crowded() -> String {
+        let row = |p: &str, m: String| format!("{p}  {m}  1M 1K yes yes\n");
+        (0..9).map(|i| row("anthropic", format!("a{i}"))).chain((0..432).map(|i| row("openrouter", format!("v/m{i}")))).chain((0..4).map(|i| row("xai", format!("grok-{i}")))).collect()
+    }
+
+    #[test]
+    fn 一家模型太多時_其他家照樣全在_順序不變() {
+        let m = parse_models(&crowded());
+        let of = |p: &str| m.iter().filter(|x| x.provider == p).map(|x| x.model.clone()).collect::<Vec<_>>();
+        assert_eq!(m.len(), MAX_MODELS);
+        assert_eq!(of("anthropic").len(), 9);
+        assert_eq!(of("xai"), ["grok-0", "grok-1", "grok-2", "grok-3"]);
+        assert_eq!(of("openrouter"), (0..MAX_MODELS - 13).map(|i| format!("v/m{i}")).collect::<Vec<_>>());
+        assert_eq!(m.last().unwrap().provider, "xai", "照 pi 列的先後");
+        let few = "b  m1  1M 1K yes yes\na  m2  1M 1K yes yes\nb  m3  1M 1K yes yes\n";
+        assert_eq!(parse_models(few).iter().map(|x| x.model.as_str()).collect::<Vec<_>>(), ["m1", "m2", "m3"]);
+    }
+
+    #[test]
+    fn 報給別台的清單_一家模型太多時_其他家也都在() {
+        use std::sync::atomic::AtomicBool;
+        static SLOT: Mutex<Option<(Instant, Vec<PiModel>)>> = Mutex::new(None);
+        static BUSY: AtomicBool = AtomicBool::new(false);
+        *SLOT.lock().unwrap() = Some((Instant::now(), parse_models(&crowded())));
+        let v = summary_with(&SLOT, &BUSY, Instant::now(), Vec::new, &|_| panic!("還新鮮，不重查"));
+        assert_eq!(v.len(), SUMMARY_MAX);
+        assert_eq!(v.iter().filter(|x| x["provider"] == "xai").count(), 4);
+        assert_eq!(v.iter().filter(|x| x["provider"] == "anthropic").count(), 9);
     }
 
     #[test]

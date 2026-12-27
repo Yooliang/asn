@@ -5,7 +5,8 @@ export type Target = { to?: string; replyTo?: string }
 export type Item = Mail & { replied: boolean; reminded: boolean }
 export type Entry = { probe: string; mail?: Mail; replied: boolean; toolAfter: boolean; arrived: boolean }
 export type Closed = { here: Item[]; mixed: boolean }
-export type Outcome = { auto?: Item; notices: Mail[]; remind: Mail[] }
+export type Notice = Mail & { count: number }
+export type Outcome = { auto?: Item; notices: Notice[]; remind: Mail[] }
 
 export const REMIND_MARK = '〔ASN 回信提醒〕'
 export const MISSED_BODY = '這封信是在忙別的工作時插進來的，AI 沒有逐封回覆。需要回覆請再問一次，或到那個視窗查看。'
@@ -19,7 +20,11 @@ const list = (mails: readonly Mail[]): string => mails.map(m => `- to=${m.from} 
 
 export const isOwner = (from: string): boolean => from.startsWith('u:')
 
-const oncePerSender = (mails: readonly Item[]): Item[] => [...new Map(mails.map(m => [m.from, m])).values()]
+const oncePerSender = (mails: readonly Item[]): Notice[] =>
+  [...new Map(mails.map(m => [m.from, m])).values()].map(({ from, id }) => ({ from, id, count: new Set(mails.filter(m => m.from === from).map(m => m.id)).size }))
+
+export const noticeBody = (body: string, count: number): string =>
+  count > 1 ? body.replace(/^這封信/, `你傳來的 ${count} 封信`) : body
 
 export const ownerNote = (mail?: Mail): string =>
   `〔ASN〕這句是擁有者從 ASN（手機）傳來的，他看不到終端。要給他的回覆用 \`\`\`asn${mail ? ` ${mail.id}` : ''} 區段包起來，包住的部分才會寄到他手機；沒包的不寄。`
@@ -42,6 +47,7 @@ export function createTurns() {
   let waiting: Entry[] = []
   let owed: Item[] = []
   let phoned: { probe: string; mail?: Mail }[] = []
+  let landed: (Mail | undefined)[] = []
 
   const whole = (e: Entry, flat: string) => (e.probe.length >= SHORT_TYPED ? flat.includes(e.probe) : flat === e.probe)
 
@@ -103,9 +109,12 @@ export function createTurns() {
       for (const e of waiting) e.toolAfter = false
       if (mail) add(mail, false)
       for (const e of hits) if (e.mail) add(e.mail, e.replied)
+      const beside = landed
+      landed = []
+      for (const m of beside) if (m) add(m, false)
       for (const i of items) disown(i.id)
       const own = hits.some(e => e.mail && flat === e.probe)
-      if (items.length > 1 || (items.length > 0 && ((!mail && !own) || hits.some(e => !e.mail)))) mixed = true
+      if (items.length > 1 || (items.length > 0 && beside.includes(undefined)) || (items.length > 0 && ((!mail && !own) || hits.some(e => !e.mail)))) mixed = true
     },
 
     toolDone() {
@@ -134,6 +143,13 @@ export function createTurns() {
       }
       const open = items.filter(i => !i.replied)
       return open.length > 0 ? mergedNote(open) : undefined
+    },
+
+    opening(mail: Mail | undefined): string | undefined {
+      if (mail && items.some(i => i.id === mail.id)) return undefined
+      landed = [...landed, mail].slice(-KEPT)
+      const open = landed.filter(m => m !== undefined)
+      return landed.length > 1 && open.length > 0 ? mergedNote(open) : undefined
     },
 
     phone(text: string, mail: Mail | undefined): () => void {
@@ -217,7 +233,7 @@ export function createTurns() {
       return { ...(auto ? { auto } : {}), notices: oncePerSender(notices), remind }
     },
 
-    giveUp(mails: readonly Mail[]): Mail[] {
+    giveUp(mails: readonly Mail[]): Notice[] {
       const gone = owed.filter(i => mails.some(m => m.id === i.id))
       owed = owed.filter(i => !gone.includes(i))
       return oncePerSender(gone.filter(i => !i.replied))

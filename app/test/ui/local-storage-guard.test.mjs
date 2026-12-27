@@ -6,6 +6,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { stripSlashComments } from '../helpers/name-key-strip.mjs'
+import { ONBOARD_STORE } from '../../ui/lib/onboard/onboard.mjs'
 import { LOCAL_KEYS, getLocal, setLocal, removeLocal } from '../../ui/lib/settings/local-prefs.mjs'
 
 const UI = fileURLToPath(new URL('../../ui', import.meta.url))
@@ -33,19 +35,20 @@ test('明列例外都還在用（沒用了就從例外清單拿掉）', () => {
   for (const e of EXCEPTIONS) assert.match(src(path.join(UI, e)), /localStorage/, e)
 })
 
-test('呼叫 store(\'xxx\') 的名稱只准是 me、onboard、chats（對應後端 RawName 白名單）', () => {
-  const ok = new Set(['me', 'onboard', 'chats'])
+test('呼叫 store(\'xxx\') 的名稱只准是 me、onboard、chats、drafts（對應後端 RawName 白名單）', () => {
+  const ok = new Set(['me', 'onboard', 'chats', 'drafts'])
   const seen = []
-  for (const f of files) for (const m of src(f).matchAll(/(?<![\w.$])store\(\s*(['"`])([^'"`]*)\1/g)) seen.push([rel(f), m[2]])
-  assert.ok(seen.length >= 4, '掃得到 store( 呼叫')
+  for (const f of files) for (const m of stripSlashComments(src(f)).matchAll(/(?<![\w.$])store\(\s*(['"`])([^'"`]*)\1/g)) seen.push([rel(f), m[2]])
+  for (const f of files) for (const m of stripSlashComments(src(f)).matchAll(/(?<![\w.$])store\(\s*ONBOARD_STORE\b/g)) seen.push([rel(f), ONBOARD_STORE])
+  assert.deepEqual([...new Set(seen.map(([, n]) => n))].sort(), [...ok].sort(), '掃得到 store( 呼叫：四個名稱都至少有一處真的呼叫')
   const bad = seen.filter(([, n]) => !ok.has(n)).map(([f, n]) => `${f}：${n}`)
   assert.deepEqual(bad, [], `store 名稱不在白名單：${bad.join('；')}`)
 })
 
-test('也不准用 makeStore(\'xxx\') 直接建新名稱（名稱同樣只准 me、onboard、chats）', () => {
-  const ok = new Set(['me', 'onboard', 'chats'])
+test('也不准用 makeStore(\'xxx\') 直接建新名稱（名稱同樣只准 me、onboard、chats、drafts）', () => {
+  const ok = new Set(['me', 'onboard', 'chats', 'drafts'])
   const seen = []
-  for (const f of files) for (const m of src(f).matchAll(/(?<![\w.$])makeStore\(\s*(['"`])([^'"`]*)\1/g)) seen.push([rel(f), m[2]])
+  for (const f of files) for (const m of stripSlashComments(src(f)).matchAll(/(?<![\w.$])makeStore\(\s*(['"`])([^'"`]*)\1/g)) seen.push([rel(f), m[2]])
   const bad = seen.filter(([, n]) => !ok.has(n)).map(([f, n]) => `${f}：${n}`)
   assert.deepEqual(bad, [], `makeStore 名稱不在白名單：${bad.join('；')}`)
 })

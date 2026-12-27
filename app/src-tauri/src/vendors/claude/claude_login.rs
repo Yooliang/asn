@@ -66,12 +66,15 @@ pub fn read_login(path: &Path) -> Login {
     }
 }
 
-/// Claude 自己改寫這個檔不是一次寫完的：讀不到時隔一下再讀一次，免得把「寫到一半」當成讀不到
 pub fn read_login_retry(path: &Path, wait: std::time::Duration) -> Login {
-    match read_login(path) {
+    read_twice(&|| read_login(path), wait)
+}
+
+fn read_twice(read: &dyn Fn() -> Login, wait: std::time::Duration) -> Login {
+    match read() {
         Login::Unreadable(_) => {
             std::thread::sleep(wait);
-            read_login(path)
+            read()
         }
         other => other,
     }
@@ -150,136 +153,181 @@ pub fn verify_switched(path: &Path, expected: &str, wait: std::time::Duration) -
     }
 }
 
-// ---------- 監看（手機沒有本機 Claude，不編進去） ----------
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod watch {
     use super::*;
     use notify::{RecursiveMode, Watcher};
-    use std::sync::{mpsc, Arc, Mutex};
+    use std::sync::mpsc;
     use std::time::Duration;
 
-    /// 事件碰到的檔是不是 `.claude.json`：其他檔（同資料夾別的檔、整棵樹的雜訊）一律丟掉，不排讀取（#1927 二審）
-    pub(super) fn hits_login_file(e: &notify::Event, name: &std::ffi::OsStr) -> bool {
-        e.paths.iter().any(|p| p.file_name() == Some(name))
+    const SETTLE: Duration = Duration::from_millis(400);
+    const REOPEN: Duration = Duration::from_secs(60);
+
+    type Events = mpsc::Receiver<Result<notify::Event, notify::Error>>;
+
+    pub struct Target {
+        pub who: &'static str,
+        pub file: &'static str,
+        pub dirs: Vec<PathBuf>,
+        pub read: Box<dyn Fn() -> Login + Send>,
     }
 
-    /// 監看中的把手：放掉就停
+    #[cfg(test)]
     pub struct Handle {
         _w: notify::RecommendedWatcher,
     }
 
-    /// 開始監看 `path`：盯它所在的資料夾（檔案常是「寫暫存檔再改名」，盯檔案本身會漏），只理會這個檔名的事件。
-    /// 事件停下 `debounce` 之後才讀一次，帳號有變就呼叫 `on_change`。開始前先讀一次當基準。
-    /// 開不起來（資料夾不存在、系統不給）回錯誤原因，呼叫端要記 log。
+    pub(super) fn hits_login_file(e: &notify::Event, name: &std::ffi::OsStr) -> bool {
+        use notify::event::{AccessKind, AccessMode, EventKind};
+        let only_read = matches!(e.kind, EventKind::Access(k) if k != AccessKind::Close(AccessMode::Write));
+        !only_read && e.paths.iter().any(|p| p.file_name() == Some(name))
+    }
+
+    fn folder_replaced(e: &notify::Event, dirs: &[PathBuf]) -> bool {
+        use notify::event::{EventKind, ModifyKind};
+        matches!(e.kind, EventKind::Remove(_) | EventKind::Modify(ModifyKind::Name(_))) && e.paths.iter().any(|p| dirs.contains(p))
+    }
+
+    impl Target {
+        pub fn claude(home: PathBuf, cfg: Option<OsString>) -> Target {
+            let dirs = std::iter::once(home.clone()).chain(cfg.iter().map(PathBuf::from)).collect();
+            Target { who: "Claude", file: ".claude.json", dirs, read: Box::new(move || read_login(&live_json_path(&home, cfg.clone()))) }
+        }
+
+        pub fn codex(dir: PathBuf) -> Target {
+            Target { who: "Codex", file: "auth.json", dirs: vec![dir.clone()], read: Box::new(move || crate::codex_accounts::login_state(&dir)) }
+        }
+
+        pub fn grok(home: PathBuf) -> Target {
+            Target { who: "Grok", file: "auth.json", dirs: vec![crate::grok_accounts::login_dir(&home)], read: Box::new(move || crate::grok_accounts::login_state(&home)) }
+        }
+
+        fn open(&self) -> Result<(notify::RecommendedWatcher, Events), String> {
+            let (tx, rx) = mpsc::channel();
+            let mut w = notify::recommended_watcher(move |ev| {
+                let _ = tx.send(ev);
+            })
+            .map_err(|e| format!("建立監看失敗：{e}"))?;
+            let results: Vec<_> = self.dirs.iter().map(|d| w.watch(d, RecursiveMode::NonRecursive)).collect();
+            if results.iter().any(|r| r.is_ok()) {
+                return Ok((w, rx));
+            }
+            Err(results.into_iter().find_map(|r| r.err()).map_or("沒有所在的資料夾".into(), |e| format!("監看資料夾失敗：{e}")))
+        }
+
+        fn check(&self, tracker: &mut Tracker, settle: Duration, on_change: &dyn Fn(Change)) {
+            if let Some(c) = tracker.observe(read_twice(&self.read, settle)) {
+                on_change(c);
+            }
+        }
+
+        fn follow(&self, events: &Events, tracker: &mut Tracker, settle: Duration, on_change: &dyn Fn(Change)) {
+            let name = std::ffi::OsString::from(self.file);
+            while let Ok(first) = events.recv() {
+                let deadline = std::time::Instant::now() + settle * 8;
+                let (mut dirty, mut replaced, mut next) = (false, false, Some(first));
+                while let Some(ev) = next.take() {
+                    match &ev {
+                        Ok(e) => {
+                            dirty |= hits_login_file(e, &name);
+                            replaced |= folder_replaced(e, &self.dirs);
+                        }
+                        Err(e) => {
+                            log(&format!("監看 {} 登入檔時出錯，重讀一次：{e}", self.who));
+                            dirty = true;
+                        }
+                    }
+                    if std::time::Instant::now() < deadline {
+                        next = events.recv_timeout(settle).ok();
+                    }
+                }
+                replaced |= !self.dirs.iter().any(|d| d.is_dir());
+                if dirty || replaced {
+                    self.check(tracker, settle, on_change);
+                }
+                if replaced {
+                    return;
+                }
+            }
+        }
+
+        pub fn follow_forever(&self, settle: Duration, reopen: Duration, on_change: &dyn Fn(Change)) {
+            let mut tracker = Tracker::default();
+            let mut logged: Option<String> = None;
+            loop {
+                match self.open() {
+                    Ok((_w, events)) => {
+                        if logged.take().is_some() {
+                            log(&format!("已重新開始監看 {} 目前登入的帳號", self.who));
+                        }
+                        self.check(&mut tracker, settle, on_change);
+                        self.follow(&events, &mut tracker, settle, on_change);
+                    }
+                    Err(why) => {
+                        self.check(&mut tracker, settle, on_change);
+                        if self.dirs.iter().any(|d| d.is_dir()) && logged.as_deref() != Some(why.as_str()) {
+                            log(&format!("沒辦法監看 {} 登入檔的變化，改成每分鐘看一次（{why}）", self.who));
+                            logged = Some(why);
+                        }
+                        std::thread::sleep(reopen);
+                    }
+                }
+            }
+        }
+    }
+
+    #[cfg(test)]
     pub fn start(path: PathBuf, debounce: Duration, on_change: impl Fn(Change) + Send + 'static) -> Result<Handle, String> {
         let dir = path.parent().ok_or("沒有所在的資料夾")?.to_path_buf();
         start_dirs(vec![dir], move || path.clone(), debounce, on_change)
     }
 
-    /// 同時盯好幾個資料夾，每次要讀時才用 `resolve` 算出現在該讀哪一份：
-    /// 自訂設定資料夾裡的 `.claude.json` 是之後才建立的也盯得到（#1927 一審）。至少要有一個資料夾開得起來，開不起來的記 log
+    #[cfg(test)]
     pub fn start_dirs(dirs: Vec<PathBuf>, resolve: impl Fn() -> PathBuf + Send + 'static, debounce: Duration, on_change: impl Fn(Change) + Send + 'static) -> Result<Handle, String> {
-        let name = std::ffi::OsString::from(".claude.json");
-        let path = resolve();
-        let tracker = Arc::new(Mutex::new(Tracker::default()));
-        let first = tracker.lock().unwrap_or_else(|e| e.into_inner()).observe(read_login_retry(&path, debounce));
-        let (tx, rx) = mpsc::channel::<Result<notify::Event, notify::Error>>();
-        let mut w = notify::recommended_watcher(move |ev| {
-            let _ = tx.send(ev);
-        })
-        .map_err(|e| format!("建立監看失敗：{e}"))?;
-        let mut last_err = String::new();
-        let mut opened = 0;
-        for d in &dirs {
-            match w.watch(d, RecursiveMode::NonRecursive) {
-                Ok(()) => opened += 1,
-                Err(e) => last_err = format!("監看資料夾失敗：{e}"),
-            }
-        }
-        if opened == 0 {
-            return Err(last_err);
-        }
-        if let Some(c) = first {
-            on_change(c);
-        }
-        std::thread::spawn(move || {
-            // 沒有收件端時（Handle 放掉、watcher 跟著結束）recv 回錯誤，執行緒就結束
-            while let Ok(ev) = rx.recv() {
-                let mut dirty = match &ev {
-                    Ok(e) => hits_login_file(e, &name),
-                    Err(e) => {
-                        log(&format!("監看 Claude 登入檔時出錯，重讀一次：{e}"));
-                        true
-                    }
-                };
-                // 同一陣子的一串事件合成一次；資料夾裡別的檔案一直在動時也最多等這麼久，不會一直拖著不讀
-                let deadline = std::time::Instant::now() + debounce * 8;
-                while let Ok(more) = rx.recv_timeout(debounce) {
-                    dirty |= match &more {
-                        Ok(e) => hits_login_file(e, &name),
-                        Err(_) => true,
-                    };
-                    if std::time::Instant::now() >= deadline {
-                        break;
-                    }
-                }
-                if !dirty {
-                    continue;
-                }
-                let change = tracker.lock().unwrap_or_else(|e| e.into_inner()).observe(read_login_retry(&resolve(), debounce));
-                if let Some(c) = change {
-                    on_change(c);
-                }
-            }
-        });
+        start_target(Target { who: "Claude", file: ".claude.json", dirs, read: Box::new(move || read_login(&resolve())) }, debounce, on_change)
+    }
+
+    #[cfg(test)]
+    pub fn start_target(target: Target, settle: Duration, on_change: impl Fn(Change) + Send + 'static) -> Result<Handle, String> {
+        let (w, events) = target.open()?;
+        let mut tracker = Tracker::default();
+        target.check(&mut tracker, settle, &on_change);
+        std::thread::spawn(move || target.follow(&events, &mut tracker, settle, &on_change));
         Ok(Handle { _w: w })
     }
 
-    /// 背景監看真實的登入檔：開不起來就記 log、每分鐘再試（只在開不起來時才會再試，平常不輪詢）。
-    /// 帳號有變：記 log、叫醒帳號回報、叫額度立刻重查。
-    #[cfg_attr(not(feature = "gui"), allow(dead_code))]
+    pub fn change_line(who: &str, c: &Change) -> String {
+        match c {
+            Change::Email(e) if who == "Claude" => format!("Claude 目前登入的帳號換成 {e}，立刻回報"),
+            Change::Email(_) => format!("{who} 目前登入的帳號變了，立刻回報"),
+            Change::LoggedOut => format!("{who} 目前沒有登入的帳號，立刻回報"),
+            Change::Unreadable(r) => format!("{who}：{UNREADABLE_TEXT}：{r}"),
+        }
+    }
+
+    pub fn on_login_change(who: &str, c: &Change, wake: &dyn Fn()) {
+        log(&change_line(who, c));
+        if who == "Claude" {
+            crate::claude_quota::kick();
+        }
+        wake();
+    }
+
     pub fn spawn_watch(home: PathBuf) {
-        std::thread::spawn(move || {
-            let cfg = std::env::var_os("CLAUDE_CONFIG_DIR").filter(|v| !v.is_empty());
-            let mut dirs = vec![home.clone()];
-            if let Some(c) = &cfg {
-                dirs.push(PathBuf::from(c));
-            }
-            let mut logged: Option<String> = None;
-            loop {
-                match start_dirs(dirs.clone(), { let (h, c) = (home.clone(), cfg.clone()); move || live_json_path(&h, c.clone()) }, Duration::from_millis(400), |c| {
-                    match &c {
-                        Change::Email(e) => log(&format!("Claude 目前登入的帳號換成 {e}，立刻回報")),
-                        Change::LoggedOut => log("Claude 目前沒有登入的帳號，立刻回報"),
-                        Change::Unreadable(r) => log(&format!("{UNREADABLE_TEXT}：{r}")),
-                    }
-                    crate::claude_quota::kick();
-                    wake_report();
-                }) {
-                    Ok(_handle) => {
-                        if logged.take().is_some() {
-                            log("已重新開始監看 Claude 目前登入的帳號");
-                        }
-                        // 把手要一直留著；這條執行緒沒別的事，停在這裡
-                        loop {
-                            std::thread::park();
-                        }
-                    }
-                    Err(why) => {
-                        if logged.as_deref() != Some(why.as_str()) {
-                            log(&format!("{UNREADABLE_TEXT}：沒辦法監看登入檔的變化（{why}）"));
-                            logged = Some(why);
-                        }
-                        std::thread::sleep(Duration::from_secs(60));
-                    }
-                }
-            }
-        });
+        let cfg = std::env::var_os("CLAUDE_CONFIG_DIR").filter(|v| !v.is_empty());
+        for target in [Target::claude(home, cfg), Target::codex(crate::codex_accounts::codex_home()), Target::grok(crate::grok_accounts::grok_home())] {
+            std::thread::spawn(move || target.follow_forever(SETTLE, REOPEN, &|c| on_login_change(target.who, &c, &wake_report)));
+        }
     }
 }
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-pub use watch::{spawn_watch, start, start_dirs, Handle};
+pub use watch::spawn_watch;
+#[cfg(all(test, not(any(target_os = "android", target_os = "ios"))))]
+pub use watch::{change_line, on_login_change, start, start_dirs, start_target, Target};
 
 #[path = "claude_login/tests.rs"]
 #[cfg(test)]
 mod tests;
+#[path = "claude_login/watch_tests.rs"]
+#[cfg(test)]
+mod watch_tests;

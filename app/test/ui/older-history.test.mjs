@@ -81,6 +81,9 @@ test('純邏輯：捲動補償與觸發條件', () => {
   assert.equal(olderNote('done'), '沒有更早的訊息了（訊息保存 90 天）')
   assert.equal(olderNote('done', false), '')
   assert.equal(olderNote(undefined), '')
+  assert.equal(olderNote('failed'), '更早的訊息載不到。')
+  assert.equal(olderNote('failed', false), '這個對話的訊息載不到。')
+  assert.equal(olderNote('loading', false), '')
 })
 
 test('loadOlder：以最早一則的時間當 before，去重後接在前面；回來滿一頁＝還有更多', async () => {
@@ -198,4 +201,31 @@ test('接線（靜態）：三個宿主都不再 slice(-200)、都把 loadOlder 
   assert.match(pane, /@scroll\.passive="onScroll"/)
   assert.match(pane, /keepScroll\(keep\.top, keep\.h, el\.scrollHeight\)/)
   assert.match(pane, /follow\.onLog\(next, prev, Boolean\(keep\)\)/, '載入更舊的信時不能被拉到底')
+})
+
+test('打開對話時記錄載不到：說得出是載不到，再問一次就補回來；沒登入和本來就沒有記錄不算', async () => {
+  const st = { error: 'HTTP 503' }
+  const calls = []
+  const all = Array.from({ length: 30 }, (_, i) => row(i))
+  await withCore(async (...a) => { calls.push(a); if (st.error) throw new Error(st.error); return backend(st.all ?? all)(...a) }, async core => {
+    assert.equal(await core.syncHistory(FID), 0)
+    assert.deepEqual(await core.loadOlder(FID), { more: true, added: 0, error: true })
+    st.error = ''
+    assert.deepEqual(await core.loadOlder(FID), { more: true, added: 30 })
+    assert.equal(texts(core).length, 30)
+  })
+  st.error = ''; st.all = []; calls.length = 0
+  await withCore(async (...a) => { calls.push(a); return { messages: [] } }, async core => {
+    await core.syncHistory(FID)
+    assert.deepEqual(await core.loadOlder(FID), { more: false, added: 0 })
+    assert.equal(calls.length, 1, '問過、沒有記錄：不再多問')
+  })
+  const out = { on: true }
+  await withCore(async (...a) => { if (out.on) throw new Error('尚未登入'); return backend(all)(...a) }, async core => {
+    assert.equal((await core.loadOlder(FID)).error, undefined)
+    core.logs.set(FID, [{ k: 'them', text: '舊的', t: Date.parse(at(200)), id: U(9) }])
+    assert.deepEqual(await core.loadOlder(FID), { more: true, added: 0, error: true, signedOut: true }, '有舊訊息、沒登入：說得出是沒登入')
+    out.on = false
+    assert.equal((await core.loadOlder(FID)).added, 30, '登入後照樣補得回來')
+  })
 })

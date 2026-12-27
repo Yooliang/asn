@@ -16,10 +16,10 @@ const SAMPLE = [
 test('預設：分頁依設備、分組依狀態', () => assert.deepEqual(DEFAULT_DIMS, { tabDim: 'device', groupDim: 'status' }))
 
 test('選項連動：分組選項排除分頁維度；撞到時自動改剩下兩個裡的第一個', () => {
-  assert.deepEqual(groupOptions('device').map(d => d.key), ['status', 'engine', 'none'])
-  assert.deepEqual(groupOptions('engine').map(d => d.key), ['status', 'device', 'none'])
-  assert.deepEqual(groupOptions('status').map(d => d.key), ['engine', 'device', 'none'])
-  assert.deepEqual(groupOptions('none').map(d => d.key), ['status', 'engine', 'device', 'none'])
+  assert.deepEqual(groupOptions('device').map(d => d.key), ['none', 'status', 'engine', 'project'])
+  assert.deepEqual(groupOptions('engine').map(d => d.key), ['none', 'status', 'device', 'project'])
+  assert.deepEqual(groupOptions('status').map(d => d.key), ['none', 'engine', 'device', 'project'])
+  assert.deepEqual(groupOptions('none').map(d => d.key), ['none', 'status', 'engine', 'device', 'project'])
   assert.deepEqual(withTabDim({ tabDim: 'device', groupDim: 'status' }, 'status'), { tabDim: 'status', groupDim: 'engine' })
   assert.deepEqual(withTabDim({ tabDim: 'device', groupDim: 'engine' }, 'engine'), { tabDim: 'engine', groupDim: 'status' })
   assert.deepEqual(withTabDim({ tabDim: 'device', groupDim: 'engine' }, 'status'), { tabDim: 'status', groupDim: 'engine' })
@@ -28,7 +28,7 @@ test('選項連動：分組選項排除分頁維度；撞到時自動改剩下�
 
 test('#2077 LINE 外觀下分組選項不排除分頁依，存檔重讀也保留同值；其他外觀照舊', () => {
   for (const tabDim of ['status', 'engine', 'device']) {
-    assert.deepEqual(groupOptions(tabDim, 'line').map(d => d.key), ['status', 'engine', 'device', 'none'])
+    assert.deepEqual(groupOptions(tabDim, 'line').map(d => d.key), ['none', 'status', 'engine', 'device', 'project'])
     assert.deepEqual(loadDims({ skin: 'line', tabDim, groupDim: tabDim }), { tabDim, groupDim: tabDim })
     assert.notEqual(loadDims({ skin: 'aero', tabDim, groupDim: tabDim }).groupDim, tabDim)
     assert.notEqual(loadDims({ tabDim, groupDim: tabDim }).groupDim, tabDim)

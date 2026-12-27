@@ -31,11 +31,15 @@ export function mountWebName({ auth, finish, vue = globalThis.Vue } = {}) {
       }
       app?.unmount()
       host.remove()
-      if (root) root.style.display = ''
+      if (root) {
+        root.setAttribute('v-cloak', '')
+        root.style.display = ''
+      }
       resolve(signedIn)
     }
     const props = { api: webNameApi(auth), onDone: close, onSkip: close }
     app = vue.createApp({ render: () => vue.h(AsnWebNameGate, props) })
     app.mount(host)
+    if (root && host.firstElementChild) root.removeAttribute('v-cloak')
   })
 }

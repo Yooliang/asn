@@ -7,6 +7,8 @@ mod detect;
 
 pub use detect::resolve_binary;
 mod install;
+#[cfg(not(windows))]
+mod login_terminal;
 pub mod models;
 mod status;
 mod types;

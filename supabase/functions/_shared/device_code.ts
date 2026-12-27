@@ -26,9 +26,6 @@ export const CLOUD_EXPIRES_IN_SECONDS = 600;
 export const BIND_EXPIRES_IN_SECONDS = 600;
 export const POLL_INTERVAL_SECONDS = 5;
 
-export const approvePageUrl = (): string => `${WEB_APPROVE_ORIGIN}/link/`;
-export const approveUrl = (userCode: string): string => `${approvePageUrl()}?code=${userCode}`;
-
 export interface DeviceCodeDeps {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
   verifyJwt: (token: string) => Promise<AuthUser | null>;
@@ -150,7 +147,6 @@ export async function handleDeviceCodeAction(
         status: 200,
         body: {
           user_code: userCode, device_code: deviceCode, expires_in: client.kind ? CLOUD_EXPIRES_IN_SECONDS : EXPIRES_IN_SECONDS, interval: typeof d.interval === "number" ? d.interval : POLL_INTERVAL_SECONDS,
-          ...(client.kind ? { verify_url: approveUrl(userCode) } : {}),
         },
       };
     }
@@ -216,7 +212,6 @@ export async function handleDeviceCodeAction(
   if (action === "device_code_poll") {
     const b = asObj(req.body);
     if (typeof b.device_code !== "string" || b.device_code.length < 8 || b.device_code.length > 200) return { status: 400, body: { error: "bad_request" } };
-    // 金鑰在這裡當場產生；只有「核准後第一次輪詢」會被資料庫採用，其餘情形直接丟掉
     const { key } = deps.newSecrets();
     const { data, error } = await deps.rpc("asn_device_code_poll", {
       p_device_hash: await deviceHash(deps, b.device_code), p_key_hash: await deps.sha256Hex(key),

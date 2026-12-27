@@ -419,3 +419,5 @@ fn 編號與路徑進表前先檢查() {
 mod open_tests;
 #[path = "uri_tests.rs"]
 mod uri_tests;
+#[path = "first_dir_tests.rs"]
+mod first_dir_tests;
