@@ -33,6 +33,11 @@
           "status": "todo",
           "why": "開好以後可以換；它要先開一段對話才列得出型號，為了列清單會在使用者的紀錄裡留下空對話，所以開的時候不讓選"
         },
+        "folder-limit": {
+          "status": "done",
+          "why": "用真的 dsh 0.3.0-rc.4 在 Linux 試過，沒在 Windows 試過；對話被你改成都不用問，就不接回、改開新的",
+          "proof": "app/src-tauri/src/bridge/tests/engines_it/acp_options_1917_it.rs#deepseek_自己的程式_1917_每次都帶上_asn_的限制_而且排在最後"
+        },
         "mail-in": {
           "status": "done",
           "why": "沒有用真的金鑰、也沒在 Windows 試過"
