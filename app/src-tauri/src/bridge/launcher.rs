@@ -54,6 +54,9 @@ pub trait LaunchEnv: Send + Sync {
     fn claude_same_window(&self, _engine: &str, _window_title: &str) -> Option<String> {
         None
     }
+    fn own_logins(&self) -> Vec<(String, &'static str)> {
+        Vec::new()
+    }
     fn pi_listed(&self, _provider: &str, _model: &str) -> bool {
         false
     }
@@ -421,6 +424,7 @@ impl Launcher {
                 let mut s = summary(&c);
                 s["launch_model"] = json!(true);
                 s["launch_model_vendors"] = json!(remote_model_vendors());
+                own_login::put(&mut s["profiles"], &self.env.own_logins());
                 if c.profiles.values().any(|p| p.engine == "pi") {
                     let models = crate::launch::pi_models::summary_models();
                     if !models.is_empty() {
@@ -772,6 +776,7 @@ mod here_7443;
 mod codex_1917;
 pub(crate) mod cancel;
 mod fresh;
+mod own_login;
 mod open_titles; pub use open_titles::open_titles;
 mod late;
 mod self_verify;
