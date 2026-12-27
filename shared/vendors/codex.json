@@ -153,8 +153,8 @@
           "why": "寫好了，還沒進主線；入口先關著等真機試"
         },
         "subagents": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "子代理寫好了，跟著 Codex 管理的入口一起先關著；背景指令還看不到"
         },
         "stuck": {
           "status": "ready",

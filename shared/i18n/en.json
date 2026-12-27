@@ -3,7 +3,7 @@
   "accounts.count_other": "{count} accounts",
   "chat.no_such_message": "Message {n} isn't in this group yet.",
   "common.cancel": "Cancel",
-  "flags.codex_manage": "Details, rename, close, wake, takeover and automatic handover for Codex partners",
+  "flags.codex_manage": "Details, rename, close, wake, takeover, automatic handover and subagents for Codex partners",
   "handoff.either": "Claude or Codex",
   "handoff.quota_help": "When context use reaches 80%, if this {who} window has already been compacted one time fewer than the number above, and neither the 5-hour nor the weekly quota has passed the percentage you entered, the work is handed to a new window before the next compaction. For example, with 2: after 1 compaction, the handover happens the next time use reaches 80%. If quota use is over that percentage or cannot be read, you only get a reminder by email. When this is off you also only get the reminder, with no automatic handover.",
   "info.effort": "Reasoning effort",

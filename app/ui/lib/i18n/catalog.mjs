@@ -3,7 +3,7 @@ export const CATALOG = {
   "accounts.count_other": { "zh-Hant": "{count} 個帳號", "en": "{count} accounts" },
   "chat.no_such_message": { "zh-Hant": "群組裡還沒有第 {n} 則。", "en": "Message {n} isn't in this group yet." },
   "common.cancel": { "zh-Hant": "取消", "en": "Cancel" },
-  "flags.codex_manage": { "zh-Hant": "Codex 夥伴的詳情、改名、關閉、喚醒、接手和自動交接", "en": "Details, rename, close, wake, takeover and automatic handover for Codex partners" },
+  "flags.codex_manage": { "zh-Hant": "Codex 夥伴的詳情、改名、關閉、喚醒、接手、自動交接和子代理", "en": "Details, rename, close, wake, takeover, automatic handover and subagents for Codex partners" },
   "handoff.either": { "zh-Hant": "Claude 或 Codex", "en": "Claude or Codex" },
   "handoff.quota_help": { "zh-Hant": "用量到 80% 時，如果這個 {who} 視窗已經壓縮過「數字減 1」次、5 小時與每週總額度又還沒用到上面填的百分比，就趕在下一次壓縮之前自動交給新視窗。例如填 2：壓縮過 1 次之後，用量再到 80% 就交接。額度用超過填的百分比、或讀不到額度，就只寄信提醒。關掉也只寄信提醒，不會自動交接。", "en": "When context use reaches 80%, if this {who} window has already been compacted one time fewer than the number above, and neither the 5-hour nor the weekly quota has passed the percentage you entered, the work is handed to a new window before the next compaction. For example, with 2: after 1 compaction, the handover happens the next time use reaches 80%. If quota use is over that percentage or cannot be read, you only get a reminder by email. When this is off you also only get the reminder, with no automatic handover." },
   "info.effort": { "zh-Hant": "思考強度", "en": "Reasoning effort" },
