@@ -96,7 +96,7 @@ export const CHATPANE_TEMPLATE = `
           </div>
         </template>
         <div class="msg mine pend-msg" :class="'al-' + lay('me').align" v-for="e in pendingHere" :key="e.id" :data-pend-row="e.id">
-          <div class="m-main"><div class="who" v-if="!isLine">{{ plain(meName) }}</div><div class="photos"><att-pending :e="e" :phone="phone" @act="k => onPendAct(e.id, k)" @noprev="onPendNoPrev(e.id)" @size="s => onPendSize(e.id, s)"></att-pending></div></div>
+          <div class="m-main"><div class="who" v-if="!isLine">{{ plain(meName) }}</div><div class="photos"><att-pending :e="e" :phone="phone" @act="k => onPendAct(e.id, k)" @noprev="onPendNoPrev(e.id)" @size="s => onPendSize(e.id, s)"></att-pending></div><div class="m-body" :class="'tone-' + lay('me').tone" v-if="e.caption">{{ e.caption }}</div></div>
         </div>
         <slot name="msgs-tail"><asn-ask-box v-if="askBox" :box="askBox" :body="askBody" @open="$emit('ask-open')"></asn-ask-box><asn-handover-card v-else-if="handoverShown" :busy="handoverBusy" @handover="handover(friend, $event)"></asn-handover-card></slot>
       </div>
@@ -210,7 +210,7 @@ export const CHATPANE_TEMPLATE = `
     <call-view v-if="callActive" :state="call.state" :name="plain(friend.nick)" :avatar="friendAv" :hue="friend.hue" :status="friend.status" :phase-text="callApi && callApi.phaseText" @hangup="hangUp" @mute="call.toggleMute()"></call-view>
   </teleport>
   <voice-screen v-if="voiceView" :view="voiceView" @edit="voiceEdit" @retry="voiceRetry" @send="voiceSend"></voice-screen>
-  <teleport to="body" v-if="annot"><annotator ref="annotEl" :blob="annot.blob" :caption="draft.trim()" :busy="annot.busy" :message="annot.msg" @done="annotDone" @cancel="annotCancel"></annotator></teleport>
+  <teleport to="body" v-if="annot"><annotator ref="annotEl" :blob="annot.blob" :caption="draft.trim()" :enter-sends="enterSends" :busy="annot.busy" :message="annot.msg" @done="annotDone" @cancel="annotCancel"></annotator></teleport>
   <teleport to="body" v-if="viewer">
   <div class="photo-viewer" :ref="holdViewer" tabindex="-1" :class="{ 'pv-multi': viewer.total > 1 }" @click.self="closeViewer" role="dialog" aria-modal="true" :aria-label="viewer.doc ? '預覽文件' : '放大看照片'">
     <div class="pv-bar">

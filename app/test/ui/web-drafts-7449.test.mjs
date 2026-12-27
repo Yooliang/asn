@@ -81,7 +81,7 @@ test('#7449 存的內容壞掉、太大、瀏覽器不給存：照常打字，�
   assert.deepEqual(drafts.load(), {})
   assert.equal(storage.getItem(DRAFTS_KEY), null)
   drafts.save({ [ROOM]: '字'.repeat(DRAFTS_MAX) })
-  assert.match(said.at(-1), /打到一半的字太多，這次不存/)
+  assert.match(said.at(-1), /drafts 太多，這次不存/)
   assert.equal(storage.getItem(DRAFTS_KEY), null)
   const full = createWebDrafts({ storage: { ...memStore(), setItem() { throw new Error('QuotaExceededError') } }, owner: () => 'a@example.com', log: quiet })
   assert.doesNotThrow(() => full.save({ [ROOM]: '字' }))

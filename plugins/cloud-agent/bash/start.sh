@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
 set -u
 APP="$(cd "$(dirname "$0")" && pwd)"
+load_env() {
+  local line key given=" "
+  for key in $(compgen -e); do [ -z "${!key:-}" ] || given+="${key/#IRORI_/ASN_} "; done
+  while IFS= read -r line || [ -n "$line" ]; do
+    [[ $line =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || continue
+    key="${BASH_REMATCH[2]}"
+    [[ $given == *" ${key/#IRORI_/ASN_} "* ]] || eval "export $key=${BASH_REMATCH[3]}"
+  done < "$APP/relay.env"
+}
+if [ -r "$APP/relay.env" ]; then load_env; fi
 HOME_DIR="${ASN_CLOUD_HOME:-${IRORI_CLOUD_HOME:-$HOME/asn-relay}}"
 mkdir -p "$HOME_DIR" && chmod 700 "$HOME_DIR"
 export PATH="$HOME_DIR/.node/bin:$PATH"
@@ -19,20 +29,37 @@ install_node() {
 }
 
 alive() {
-  local pid; pid="$(cat "$1" 2>/dev/null)" || return 1
-  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && { [ ! -r "/proc/$pid/cmdline" ] || tr '\0' ' ' < "/proc/$pid/cmdline" | grep -q "$2"; }
+  local pid arg; pid="$(cat "$1" 2>/dev/null)" || return 1
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 1
+  [ -r "/proc/$pid/cmdline" ] || return 0
+  while IFS= read -r -d '' arg; do
+    [[ $arg == /* ]] || arg="/proc/$pid/cwd/$arg"
+    [ "$arg" -ef "$2" ] && return 0
+  done < "/proc/$pid/cmdline"
+  return 1
 }
+halted() { [ -e "$HOME_DIR/recv.halt" ] && echo "[asn] 金鑰失效而停止（$HOME_DIR/recv.halt）；請通知人，處理後刪掉這個檔再啟動" >&2; }
 
 ensure() {
-  if [ -e "$HOME_DIR/recv.halt" ]; then echo "[asn] 金鑰失效而停止（$HOME_DIR/recv.halt）；請通知人，處理後刪掉這個檔再啟動" >&2; return 1; fi
+  if halted; then return 1; fi
   node_ok || { echo "[asn] 安裝 Node 22…"; install_node || { echo "[asn] Node 安裝失敗" >&2; return 1; }; }
-  if alive "$HOME_DIR/recv.pid" recv.mjs; then return 0; fi
+  if alive "$HOME_DIR/recv.pid" "$APP/recv.mjs"; then return 0; fi
   nohup setsid node "$APP/recv.mjs" >> "$HOME_DIR/recv.out" 2>&1 &
-  echo "[asn] recv 已啟動（記錄：$HOME_DIR/recv.log）"
+  local pid=$! tries
+  for tries in {1..75}; do
+    if alive "$HOME_DIR/recv.pid" "$APP/recv.mjs" || ! kill -0 "$pid" 2>/dev/null; then break; fi
+    sleep 0.2
+  done
+  sleep 1
+  if alive "$HOME_DIR/recv.pid" "$APP/recv.mjs"; then echo "[asn] recv 已啟動（記錄：$HOME_DIR/recv.log）"; return 0; fi
+  if halted; then return 1; fi
+  echo "[asn] recv 沒有啟動成功，$HOME_DIR/recv.out 最後幾行：" >&2
+  tail -n 5 "$HOME_DIR/recv.out" >&2
+  return 1
 }
 
 if [ "${1:-}" = "--loop" ]; then
-  if alive "$HOME_DIR/start.pid" start.sh; then exit 0; fi
+  if alive "$HOME_DIR/start.pid" "$APP/start.sh"; then exit 0; fi
   echo $$ > "$HOME_DIR/start.pid"
   while true; do ensure || true; sleep 60; done
 else

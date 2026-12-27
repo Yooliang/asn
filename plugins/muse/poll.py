@@ -64,8 +64,10 @@ def seal_partial_line(path):
 
 def append_durable(path, record):
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    with open(path, "rb") as f:
+        cut = f.seek(0, os.SEEK_END) > 0 and f.seek(-1, os.SEEK_END) >= 0 and f.read(1) != b"\n"
     with os.fdopen(fd, "a", encoding="utf-8") as f:
-        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+        f.write(("\n" if cut else "") + json.dumps(record, ensure_ascii=False) + "\n")
         f.flush()
         os.fsync(f.fileno())
 
@@ -107,6 +109,15 @@ def mail_record(message):
     if message.get("attachments"):
         record["attachments"] = message["attachments"]
     return record
+
+
+def take_old_cursor(cursors, room, member):
+    lead = f"{room.get('id')}|{member.split('~', 1)[0]}~"
+    listed = {f"{room.get('id')}|{m.get('member')}" for m in room.get("mine", []) or []}
+    mine = [k for k in cursors if k.startswith(lead) and k not in listed] if "~" in member else []
+    if mine:
+        cursors[f"{room.get('id')}|{member}"] = max(cursors.pop(k) for k in mine)
+    return bool(mine)
 
 
 def main(argv=None):
@@ -211,6 +222,8 @@ def main(argv=None):
         for room in rooms.get("result", {}).get("rooms", []) or []:
             for mine in room.get("mine", []) or []:
                 key = f"{room.get('id')}|{mine.get('member')}"
+                if key not in cursors and take_old_cursor(cursors, room, mine.get("member") or ""):
+                    dirty = True
                 if key not in cursors:
                     cursors[key] = max(0, (room.get("last_seq") or 0) - 200)
                     dirty = True

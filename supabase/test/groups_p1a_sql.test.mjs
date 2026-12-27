@@ -216,6 +216,23 @@ test('實跑：邀請——一人使用、24 小時、用掉／過期／撤銷�
   assert.equal((await invite(db2, { by: U2, node: P1 })).r.error, 'forbidden')
 })
 
+test('#8437 撤銷邀請：同一個撤銷兩次都說已撤銷；過期沒人用的也撤銷得掉；有人用了才說有人用了；別人的說找不到', { skip }, async () => {
+  const db = await boot(); await seedConversation(db, 2)
+  const revoke = (id, who = { p_user: U1, p_node: P1 }) => rpc(db, 'asn_relay_group_invite_revoke', { ...who, p_id: id })
+  const at = async id => (await q(db, `select revoked_at from relay.person_invites where id = '${id}'`))[0].revoked_at
+  const twice = (await invite(db, {})).r.id
+  assert.deepEqual(await revoke(twice), { ok: true })
+  const first = await at(twice)
+  assert.deepEqual([await revoke(twice), await at(twice)], [{ ok: true }, first])
+  const late = (await invite(db, {})).r.id
+  await db.exec(`update relay.person_invites set expires_at = now() - interval '1 hour' where id = '${late}'`)
+  assert.deepEqual(await revoke(late), { ok: true })
+  const used = await invite(db, {})
+  assert.ok(!(await accept(db, used.h)).error)
+  assert.deepEqual([await revoke(used.r.id), await at(used.r.id)], [{ error: 'invite_used' }, null])
+  assert.deepEqual(await revoke((await invite(db, {})).r.id, { p_user: U2, p_node: Q2 }), { error: 'not_found' })
+})
+
 test('實跑：群組邀請（來源是既有群組）——一次性；加入後只看得到加入之後的訊息', { skip }, async () => {
   const db = await boot()
   const g = await rpc(db, 'asn_relay_group_create', { p_user: U1, p_node: P1, p_name: '財務討論', p_ai: [`${W1}~財務`] })
@@ -564,7 +581,7 @@ test('還原驗證：拿掉一次性 → 同一個邀請能被第二個人接受
     const a = `if i.used_at is not null then return jsonb_build_object('error', 'invite_used'); end if;\n  if i.expires_at <= now() then return jsonb_build_object('error', 'invite_expired'); end if;\n  if i.created_by_user = p_user`
     assert.ok(s.includes(a)); return s.replace(a, `if i.expires_at <= now() then return jsonb_build_object('error', 'invite_expired'); end if;\n  if i.created_by_user = p_user`)
   }
-  const db = await boot({ mutate: { [M_ACTIONS]: cut, '20261208235500_group_cap_all_paths.sql': cut, '20261221920000_invite_perm.sql': cut, '20261221940000_invite_rejoin.sql': cut, '20261222100000_invite_cards.sql': cut, '20261225090000_invite_limit_words.sql': cut } })
+  const db = await boot({ mutate: { [M_ACTIONS]: cut, '20261208235500_group_cap_all_paths.sql': cut, '20261221920000_invite_perm.sql': cut, '20261221940000_invite_rejoin.sql': cut, '20261227480000_group_upgrade_by_partner.sql': cut, '20261222100000_invite_cards.sql': cut, '20261225090000_invite_limit_words.sql': cut } })
   await seedConversation(db, 4)
   const inv = await invite(db, {})
   assert.ok((await accept(db, inv.h)).room_id)
