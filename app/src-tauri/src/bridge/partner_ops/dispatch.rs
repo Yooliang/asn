@@ -21,6 +21,7 @@ impl PartnerOps {
             }
         };
         self.warned.store(false, Ordering::Relaxed);
+        self.results.resend();
         for o in v.get("ops").and_then(Value::as_array).cloned().unwrap_or_default() {
             self.begin(Op::parse(&o));
         }
@@ -79,10 +80,9 @@ impl PartnerOps {
         if let Some(res) = &r.result {
             body["result"] = res.clone();
         }
-        if let Err(e) = self.relay.api("partner_op_result", Some(body)).await {
-            self.log.line(&format!("partner_op_result failed id={}: {e}", op.id));
-        }
+        let kept = self.results.keep("partner_op_result", body);
         self.handover_done(&op.id);
+        self.results.send(kept).await;
     }
 
     /// 守門 6：內建收發室 log 與該夥伴的往來記錄（誰下的令、何時、做了什麼、結果）。
