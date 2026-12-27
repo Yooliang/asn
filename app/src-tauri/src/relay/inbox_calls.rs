@@ -6,6 +6,10 @@ impl Relay {
         self.api("list", None).await
     }
 
+    pub async fn list_with_quota(&self) -> Result<Value, String> {
+        self.api("list&quota=1", None).await
+    }
+
     /// 橋把一封沒指定收件視窗的信交給本人：留在信箱（不 ack），等 ASN 畫面收下。回傳 true＝新收到（同一封重複交來回 false）
     pub fn hold_unaddressed(&self, raw: Value) -> bool {
         let Some(id) = raw.get("id").and_then(Value::as_str).map(String::from) else { return false };

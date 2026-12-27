@@ -68,7 +68,7 @@ export function buildStatusArgv(i: { text?: unknown }, c: SendConfig): BuildResu
   return { argv: [cli, 'status', text || '--clear'] }
 }
 
-export const WHO_DESCRIPTION = '查夥伴的完整收件位址（節點/視窗名）、在不在線、在哪台電腦。寄信前不確定位址就先查，asn_send 的 to 照第一欄寫。'
+export const WHO_DESCRIPTION = '查夥伴的完整收件位址（節點/視窗名）、在不在線、在哪台電腦、額度夠不夠（同一個主人的夥伴才有）。寄信前不確定位址就先查，asn_send 的 to 照第一欄寫。'
 export const WHO_NAME_HINT = '名字、位址或電腦名稱的一段，不分大小寫，選填；不給就列出全部'
 
 export function buildWhoArgv(i: { name?: unknown }, c: SendConfig): BuildResult {

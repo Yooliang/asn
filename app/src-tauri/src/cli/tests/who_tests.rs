@@ -1,6 +1,6 @@
 //! asn who：名單 → 完整收件位址（#320）
 use super::*;
-use crate::cli::who::{who_line, who_rows};
+use crate::cli::who::{quota_text, who_line, who_rows};
 
 fn members() -> Value {
     json!([
@@ -54,4 +54,49 @@ fn who_指令_印位址_json_與參數錯誤() {
     let e = Fake::start(|_: &Req, _| Resp::json(500, json!({"error": "internal"})));
     let f2 = fx(&e.url(), Some("T-視窗甲"));
     assert_eq!(go(&f2.env, &["who"], "").0, 4);
+}
+
+fn quota(state: &str, resets_at: Option<&str>) -> Value {
+    json!({"state": state, "window": null, "resets_at": resets_at, "read_at": "2026-12-27T12:12:00Z"})
+}
+
+#[test]
+fn who_額度_有給才多一段_別的主人沒有_json_原樣帶出() {
+    let used_up = quota("exhausted", Some("2026-12-27T14:30:00Z"));
+    let listed = json!({"members": [
+        {"id": "W", "name": "公司機", "agents": [{"name": "asn真", "quota": used_up}, {"name": "別人的"}], "offline_agents": [{"name": "舊視窗", "quota": quota("unknown", None)}]},
+        {"id": "T", "name": "家用機", "agents": [{"name": "雯雯", "quota": quota("ok", None)}]},
+    ]});
+    let b = Fake::start(move |_: &Req, _| Resp::ok(listed.clone()));
+    let f = fx(&b.url(), Some("T-視窗甲"));
+    let (c, out, err) = go(&f.env, &["who"], "");
+    assert_eq!(c, 0, "{err}");
+    assert_eq!(out.lines().collect::<Vec<_>>(), vec![
+        "T/雯雯\t在線\t家用機（本機）\t額度還夠",
+        "W/asn真\t在線\t公司機\t額度用完了，12/27 22:30 恢復",
+        "W/別人的\t在線\t公司機",
+        "W/舊視窗\t離線\t公司機\t查不到額度",
+    ]);
+    assert_eq!(b.of("list")[0].param("quota").as_deref(), Some("1"));
+    let (_, out, _) = go(&f.env, &["who", "公司機", "--json"], "");
+    let v: Value = serde_json::from_str(out.trim()).unwrap();
+    assert_eq!(v[0]["quota"], used_up);
+    assert!(v[1].get("quota").is_none(), "{out}");
+}
+
+#[test]
+fn who_額度的句子和提示的正本一樣() {
+    let vectors: Value = serde_json::from_str(include_str!("../../../../../shared/test-vectors/mail-tips.json")).unwrap();
+    let (mut checked, mut states) = (0, std::collections::BTreeSet::new());
+    for case in vectors["cases"].as_array().unwrap() {
+        for s in case["tips"]["status"].as_array().into_iter().flatten() {
+            let said = quota_text(&s["quota"]);
+            assert!(!said.is_empty() && !said.contains('{') && case["text"].as_str().unwrap().contains(&format!("：{said}")), "{said}");
+            states.insert(s["quota"]["state"].as_str().unwrap().to_string());
+            checked += 1;
+        }
+    }
+    assert!(checked >= 6 && states.len() == 4, "{states:?}");
+    assert_eq!(quota_text(&quota("exhausted", Some("壞掉的時間"))), quota_text(&quota("exhausted", None)));
+    assert_eq!(quota_text(&quota("沒看過的", None)), quota_text(&quota("unknown", None)));
 }

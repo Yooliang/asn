@@ -10,8 +10,11 @@ use serde_json::{json, Value};
 
 const USAGE: &str = "用法：
   asn who [名字片段] [--json]
-  列出所有夥伴的完整收件位址（節點/視窗名）、在不在線、在哪台電腦。寄信時 --to 照第一欄寫。
-  名字片段：只列名字或位址含這段字的（不分大小寫）。--json：每位一個物件（address、node、name、online、device、receivable、background、here）。";
+  列出所有夥伴的完整收件位址（節點/視窗名）、在不在線、在哪台電腦、額度夠不夠（只有同一個主人的夥伴才有）。寄信時 --to 照第一欄寫。
+  名字片段：只列名字或位址含這段字的（不分大小寫）。--json：每位一個物件（address、node、name、online、device、receivable、background、here；有額度資料的多一個 quota）。";
+
+const TIPS: &str = include_str!("../../../../shared/mail-tips.json");
+const QUOTA_WORDS: &str = "/status/quota";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct WhoRow {
@@ -23,6 +26,7 @@ pub struct WhoRow {
     pub receivable: bool,
     pub background: bool,
     pub here: bool,
+    pub quota: Option<Value>,
 }
 
 /// 後端 list 的 members → 一位夥伴一列。背景運行（hidden）的照列、另外標出；本機那台排最前，其餘依位址排。
@@ -41,13 +45,30 @@ pub fn who_rows(members: &Value, my_node: &str, filter: &str) -> Vec<WhoRow> {
                 }
                 let receivable = ag.get("receivable").and_then(Value::as_bool) != Some(false);
                 let background = ag.get("hidden").and_then(Value::as_bool) == Some(true);
-                rows.push(WhoRow { address, node: node.to_string(), name: name.to_string(), online, device: device.clone(), receivable, background, here: node == my_node });
+                rows.push(WhoRow { address, node: node.to_string(), name: name.to_string(), online, device: device.clone(), receivable, background, here: node == my_node, quota: ag.get("quota").filter(|q| q.is_object()).cloned() });
             }
         }
     }
     rows.sort_by(|a, b| b.here.cmp(&a.here).then_with(|| a.address.to_lowercase().cmp(&b.address.to_lowercase())));
     rows.dedup_by(|a, b| a.address == b.address);
     rows
+}
+
+fn short_taipei(at: &str) -> Option<String> {
+    let full = super::room::taipei(at);
+    let (_, day_time) = full.split_once('/').filter(|_| full != at)?;
+    day_time.rsplit_once(':').map(|(minute, _)| minute.to_string())
+}
+
+pub fn quota_text(q: &Value) -> String {
+    let words: Value = serde_json::from_str(TIPS).expect("shared/mail-tips.json");
+    let word = |k: &str| words.pointer(QUOTA_WORDS).and_then(|w| w.get(k)).and_then(Value::as_str);
+    let resets = q.get("resets_at").and_then(Value::as_str).and_then(short_taipei);
+    let state = match (q.get("state").and_then(Value::as_str).unwrap_or(""), &resets) {
+        ("exhausted", None) => "exhausted_no_reset",
+        (s, _) => s,
+    };
+    word(state).or_else(|| word("unknown")).unwrap_or_default().replace("{resets}", resets.as_deref().unwrap_or_default())
 }
 
 pub fn who_line(r: &WhoRow) -> String {
@@ -59,7 +80,8 @@ pub fn who_line(r: &WhoRow) -> String {
         tags.push("背景運行");
     }
     let here = if r.here { "（本機）" } else { "" };
-    format!("{}\t{}\t{}{here}", r.address, tags.join("、"), r.device)
+    let quota = r.quota.as_ref().map(|q| format!("\t{}", quota_text(q))).unwrap_or_default();
+    format!("{}\t{}\t{}{here}{quota}", r.address, tags.join("、"), r.device)
 }
 
 pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
@@ -77,12 +99,18 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         }
     }
     let id = identity(env, true)?;
-    let r = relay(&id, "").list().await.map_err(backend)?;
+    let r = relay(&id, "").list_with_quota().await.map_err(backend)?;
     let rows = who_rows(r.get("members").unwrap_or(&Value::Null), &id.node, &filter);
     if json_out {
         let v: Vec<Value> = rows
             .iter()
-            .map(|r| json!({"address": r.address, "node": r.node, "name": r.name, "online": r.online, "device": r.device, "receivable": r.receivable, "background": r.background, "here": r.here}))
+            .map(|r| {
+                let mut v = json!({"address": r.address, "node": r.node, "name": r.name, "online": r.online, "device": r.device, "receivable": r.receivable, "background": r.background, "here": r.here});
+                if let Some(q) = &r.quota {
+                    v["quota"] = q.clone();
+                }
+                v
+            })
             .collect();
         io.outln(&Value::Array(v).to_string());
     } else if rows.is_empty() {

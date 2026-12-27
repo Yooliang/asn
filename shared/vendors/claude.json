@@ -145,11 +145,11 @@
         },
         "phone-login": {
           "status": "todo",
-          "why": "Anthropic 不准別的程式代做 Claude 帳號登入，要先決定做不做"
+          "why": "Anthropic 不准別的程式代做 Claude 帳號登入，擁有者 2026-12-27 決定先不做"
         },
         "quota": {
           "status": "todo",
-          "why": "用 pi 扣的是加購用量，不是方案額度；看方案額度會誤導，要看也是看加購用量，先決定做不做"
+          "why": "用 pi 扣的是加購用量，不是方案額度；看方案額度會誤導，擁有者 2026-12-27 決定先不做"
         },
         "limit-told": {
           "status": "done"
