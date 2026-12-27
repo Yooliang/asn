@@ -1,4 +1,4 @@
-import { switchRounds } from './switch-wait.mjs'
+import { switchRounds, switchStillText } from './switch-wait.mjs'
 import { fetchRoster, normalizeQuotaState, rosterOk, unreportedLogins } from './account-roster.mjs'
 import { loadRosterCache, saveRosterCache } from './roster-cache.mjs'
 import { REPORT_RETRY_MS } from '../device/device-state.mjs'
@@ -6,7 +6,7 @@ import { nextReport, reportsDue } from '../core/report-reload.mjs'
 import { acctErrorText } from './acct-error.mjs'
 import { accountsErrorText as errText } from '../notice/plain-errors.mjs'
 import { makeAccountsApi } from '../core/tauri.mjs'
-import { createSwitchTracker, notAllowedText, notTakenText, switchRowKey, switchStillText } from './switch-result.mjs'
+import { createSwitchTracker, notAllowedText, notTakenText, switchRowKey } from './switch-result.mjs'
 
 export const CURRENT_UNREADABLE = '讀不到目前登入的帳號'   // 跟 Rust claude_login::UNREADABLE_TEXT 同一句
 export const SWITCH_NOTICE = '已切換，開著的 Claude 視窗不用重開。'

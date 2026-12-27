@@ -1,7 +1,7 @@
 
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline } from '../notice/plain-errors.mjs'
 import { SECURITY_TEXT } from '../settings/security.mjs'
-import { t } from '../i18n/t.mjs'
+import { switchStillText } from './switch-wait.mjs'
 
 export const SWITCH_RESULT_OK_MS = 6000
 export const SWITCH_SYNC_MS = 30000
@@ -11,8 +11,6 @@ export const SWITCH_NOT_TAKEN_MS = 30000
 export const SWITCH_NOT_TAKEN_TEXT = '那台還沒收到，最多等 3 分鐘。'
 export const SWITCH_BUSY_TEXT = '那台還有一個切換在處理中，最久 10 分鐘會自動作廢，請稍後再試。'
 export const notTakenText = (st, waitedMs) => (st?.status === 'pending' && waitedMs >= SWITCH_NOT_TAKEN_MS ? SWITCH_NOT_TAKEN_TEXT : '')
-
-export const switchStillText = status => (status === 'taken' ? t('accounts.switch_still_taken') : t('accounts.switch_still_sent'))
 
 export const SWITCH_CANCELLED_DETAIL = '發起端取消了這次切換'
 export const SWITCH_CANCEL_TEXT = Object.freeze({

@@ -1,6 +1,9 @@
+import { t } from '../i18n/t.mjs'
 import { createPollMemory } from '../partner/poll-trouble.mjs'
 
 export const SWITCH_TAKEN_MS = 10 * 60_000
+
+export const switchStillText = status => (status === 'taken' ? t('accounts.switch_still_taken') : t('accounts.switch_still_sent'))
 
 export async function* switchRounds({ id, read, sleep, pollMs, pollMax }) {
   const poll = createPollMemory()
