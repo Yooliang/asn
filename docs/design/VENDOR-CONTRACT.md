@@ -2,7 +2,7 @@
 
 七家：Claude、Codex、Gemini、Grok、Muse、DeepSeek、MiniMax。每一家要做齊哪些項目、每項收什麼交什麼、做不到時畫面怎麼講，都定在這裡，只有一份。
 
-- 定義：`shared/vendors/contract.json`，36 項，現在第 2 版。
+- 定義：`shared/vendors/contract.json`，36 項，現在第 4 版。
 - 每一家做到哪：`shared/vendors/<廠商>.json`，一家一個檔，各改各的，不會互相撞。
 - 經 pi、雲端代理共用的那些項目：`shared/vendors/routes/pi.json`、`shared/vendors/routes/cloud.json`，只寫一份。
 
@@ -81,6 +81,92 @@ pi 自己另外登入，看不出登入的是哪個帳號。所以這一家只�
 它的對話壞了、寫不出交接時，`ask` 回失敗，結果帶 `"next": "new_chat"`。畫面看到就給「開新對話」，按了送操作 `new_chat`：不要交接，直接換一段新的。這是本人按的，不自動做。
 
 `handover` 對背景的 Gemini、Grok 現在等於直接開新對話。改成會寫交接之後，原本那個意思就由 `new_chat` 接手，兩個名字不要混用。
+
+## 額度的兩種形狀
+
+一個帳號的額度交這兩種之一，不要兩種都交，也不要把錢換算成幾成：
+
+| 形狀 | 給誰用 | 內容 |
+|---|---|---|
+| `windows` | 用幾成算的：Claude、Codex、Gemini、Grok、Muse、MiniMax | 一段一筆：`name`（`five_hour`、`weekly`…）、`left_pct`（剩幾成，0～100）、`resets_at`、`read_at` |
+| `balance` | 用錢算的：DeepSeek | 一份：`usable`（還能不能用，照那一家說的）、`amounts`（一種幣別一筆：`currency` 三個大寫字母、`left` 照原樣的數字字串）、`read_at` |
+
+```json
+{ "vendor": "deepseek", "balance": { "usable": true, "amounts": [{ "currency": "CNY", "left": "110.00" }], "read_at": "2026-12-27T05:00:00Z" } }
+```
+
+- 用完看 `usable`，不看金額是不是零。那一家沒說能不能用，才看是不是每一種幣別都是零。
+- 沒有重置時間，畫面不寫「何時恢復」，寫「餘額用完，要先加值」。
+- 金額用字串，不轉浮點數；幾種幣別就列幾筆，不加總、不換匯。
+- 讀不到就整份不交，不交零。
+- 金額只留在讀到它的那台電腦，先不送後台。後台現在也只收 `windows`。別台要看得到，得先決定金額能不能上傳。
+
+## 開的時候選型號：哪幾家能選
+
+電腦在啟動設定摘要裡回報 `launch_model_vendors`，例如 `["claude", "gemini"]`。別台的畫面只給清單裡有的那幾家選型號。
+
+- 舊版電腦沒有這一項，當成只有 Claude、Gemini 能選。這兩家以外的寫「那台電腦的 ASN 版本較舊，不能選型號，請先更新」。
+- 新的一家做好收型號之後，把自己的代號加進 `app/src-tauri/src/bridge/launcher/remote_model.rs` 的 `REMOTE_MODEL_VENDORS`，再到 `app/ui/lib/launch/model-catalog.mjs` 的 `LAUNCH_MODEL_RUN` 寫它是哪一種開法。測試會真的送一個型號進去，回報說能選卻不收，或收了沒回報，都會紅。
+- 畫面判斷只問 `app/ui/lib/launch/remote-launch-models.mjs` 的 `remoteModelVendors`。
+
+## 思考強度怎麼帶
+
+名字沿用 #6995、#6999 那一串（#7049、#7053、#7055），不另取：
+
+| 哪裡 | 欄位 | 內容 |
+|---|---|---|
+| 送操作 `model` | `effort` | 那一家自己的檔名，小寫英文 1～16 字，例如 `high`。可以跟 `model` 一起送，也可以只送它 |
+| `model` 的結果 | `effort` | 實際變成的那一檔，不是照選的那一檔回 |
+| 詳情 `info` 的結果 | `effort` | 目前這一檔 |
+| 詳情 `info` 的結果 | `efforts` | 這個型號可以選的，由低到高，例如 `["low", "high"]` |
+
+- 讀不到目前那一檔，就不帶 `effort`，不猜。
+- 沒有強度可調、或列不出有哪幾檔，就不帶 `efforts`，畫面不顯示那一段。
+- 檔名給人看的字由畫面翻，電腦端只送代號。
+- `efforts` 是這次新增的，Claude 與 pi 的檔位是固定的，照舊可以不送。後台收 `effort` 的部分在 #7049，那張進主線之前，別台電腦送不過去。
+
+## 接手自己開的
+
+各家寫一支 `<廠商>_adopt.rs`，照 `grok_adopt.rs`、`pi_adopt.rs` 現在的樣子，不另做一層：
+
+- `proc_pid`：名單上那一列程序的標籤換成程序編號；不是這一家的回空。
+- `resolve`：從程序編號找出唯一那段對話，回 `Found`，至少有 `session_id`、`cwd`。對到零段或多段、記錄過期，回白話原因，什麼都不動。
+- 找到之後的重開、名字、資料夾檢查，用 `dispatch.rs` 現成的路。
+
+Claude 的接手（`takeover.rs`）有自己的登記檔可以對，不走這一支。
+
+## 看懂終端在問什麼
+
+畫面種類只有一份清單：`app/src-tauri/src/launch/screen_catalog.rs` 的 `SCREEN_CATALOG`。名單說明、提醒、終端上的提示都從它查。
+
+- 種類用 Codex 那一串（#6446 分支）已經寫好的 `ScreenKind`：`Claude(…)`、`CodexApproval`。新的一家加一個自己的種類和一列說明，不要另開一份清單，也不要塞進 Claude 的種類。這個型別由 Codex 那條帶進主線，這裡不重寫一份。
+- 判斷寫在 `<廠商>_screen.rs`，收畫面文字，回種類與選項。有一點對不上就當認不得，不給按鈕。寧可漏報，不可給錯按鈕。
+- 樣本放 `app/src-tauri/tests/fixtures/term-screens/`，用真的畫面；合成的檔名要寫 `synthetic`。
+
+## 狀態來源
+
+忙、閒、等回答、額度用完，由 `app/ui/lib/partner/partner-state.mjs` 的 `STATE_SOURCES` 決定哪個來源說了算。Muse 現在三種都認：忙閒、等回答、額度用完（`status` 送 `quota`）。
+
+最近進度時間 `progress_at` 要等 #7107、#7101 進主線。進了之後，Muse 用同一個欄位名送，那兩張只收 Claude 的那一行要一起放寬。
+
+## 資料庫檔與部署先後
+
+各條線都還沒部署。合的時候照這個順序，全部先套資料庫，再部署後台程式（`relay`），最後才發電腦版。
+
+| 順序 | 資料庫檔 | 哪一條 | 改什麼 |
+|---|---|---|---|
+| 1 | `20261227213000_partner_account_via_pi.sql` | 共用接口 | 經 pi 的夥伴用哪個帳號 |
+| 2 | `20261227214000_launcher_model_vendors.sql` | 共用接口 | 存下「哪幾家能選型號」 |
+| 3 | `20261227215000_partner_op_resume_codex.sql` | Codex | `asn_relay_partner_op` 放行叫回 Codex |
+| 4 | `20261228100000_partner_op_interrupt.sql` | Gemini、Grok | 收 `interrupt`、`new_chat` |
+| 5 | `20261228110000_cloud_partner_ops.sql` | Claude（雲端） | 雲端夥伴收得到改名與詳情 |
+
+- 第 3、4、5 支都在改同一支函式 `asn_relay_partner_op`，做法是在現有的函式裡換掉一小段，所以三支疊得起來。
+- **#7049 的 `20261224174500_partner_op_effort.sql` 要排在這三支之前。** 它整支重寫同一支函式，後套會把上面三支的改動蓋掉，不會報錯。如果它晚到，套完它之後要把第 3、4、5 支再套一次；這三支重套沒有害處。
+- #7107 的 `20261224475000_roster_progress_at.sql` 要在 #6355 之後，跟上面五支不碰同一支函式。
+- 後台程式改到的有 `partner_ops.ts`（操作名單）、`asn_presence.ts`（雲端夥伴的能力）、`launch.ts`（哪幾家能選型號）。先部署後台、還沒套資料庫的話，叫停和雲端夥伴的能力會被資料庫退回。
+- 要退回時順序相反：先退後台程式，再從第 5 支往回套 `supabase/rollback/` 的回復檔。
+- 再加資料庫檔之前，先看這張表和各條分支用過的號，選一個沒人用的，加進表裡。
 
 ## 規矩
 

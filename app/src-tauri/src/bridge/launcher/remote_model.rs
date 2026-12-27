@@ -1,8 +1,8 @@
-//! 遠端指定的型號怎麼用：型號欄位、型號方案、背景夥伴型號的確認。
 use super::*;
 use crate::agent_tools::models::Vendor;
 
-/// 遠端指定的型號怎麼用（#2353 第③階段）
+pub const REMOTE_MODEL_VENDORS: [&str; 2] = ["claude", "gemini"];
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum RemoteModel {
     /// 沒指定：行為跟以前完全相同
@@ -60,4 +60,22 @@ pub(super) fn bg_model_valid(m: &str) -> bool {
 pub fn confirmed_bg_model(work_dir: &Path, key: &WorkerKey, model: &str) -> Option<String> {
     let rec = super::engines::acp_models::read(&work_dir.join(super::engines::acp_models::MODELS_FILE)).ok()?;
     rec.get(key).filter(|m| m.as_str() == model).cloned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn 回報能選型號的廠牌_跟真的收不收一致_1917() {
+        let prof = |engine: &str, mode: LaunchMode| Profile { label: "x".into(), command: "c".into(), args: vec![], engine: engine.into(), mode, disabled: false, disabled_reason: String::new() };
+        let cases = [("claude", prof("claude", LaunchMode::Window)), ("codex", prof("codex", LaunchMode::Window)), ("gemini", prof("acp", LaunchMode::Background)), ("grok", prof("acp", LaunchMode::Background)), ("muse", prof("muse", LaunchMode::Window))];
+        for v in REMOTE_MODEL_VENDORS {
+            assert!(cases.iter().any(|(id, _)| *id == v), "{v} 加進回報，這裡也要加它的開法");
+        }
+        for (id, p) in &cases {
+            let taken = remote_model_plan(&json!({ "model": "m-1" }), id, p, &|_| Ok(true)).is_ok();
+            assert_eq!(taken, REMOTE_MODEL_VENDORS.contains(id), "{id}：回報說能選，就一定要收；收了就要回報");
+        }
+    }
 }

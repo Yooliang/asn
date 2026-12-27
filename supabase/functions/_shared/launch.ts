@@ -225,6 +225,9 @@ function capProfiles(list: Json[], dropped: string[]): Json[] {
   return kept;
 }
 
+const VENDOR_ID_RE = /^[a-z]{1,16}$/;
+const LAUNCH_VENDORS_MAX = 12;
+
 // dropped：丟掉一筆就推一個原因代碼（不含內容原文）
 export function sanitizeLauncher(l: Json, dropped: string[] = []): Json | null | { error: string } {
   if (l === null) return null;
@@ -250,9 +253,8 @@ export function sanitizeLauncher(l: Json, dropped: string[] = []): Json | null |
   }
   const out: Json = { profiles: capProfiles(profiles, dropped), cwd_allow: cwds };
   if (Number.isInteger(l.max_per_hour)) out.max_per_hour = l.max_per_hour;
-  // 能力旗標：電腦端能依 launch 的 model 開窗才送 true；只收布林值，其他型別丟掉
   if (typeof l.launch_model === "boolean") out.launch_model = l.launch_model;
-  // 整份太大：從後面逐筆丟資料夾（20 筆啟動設定自己放得下）
+  if (Array.isArray(l.launch_model_vendors)) out.launch_model_vendors = (l.launch_model_vendors as unknown[]).filter((v) => typeof v === "string" && VENDOR_ID_RE.test(v)).slice(0, LAUNCH_VENDORS_MAX);
   while (out.cwd_allow.length && jsonbTextBytes(out) > LAUNCHER_BYTES_MAX) {
     out.cwd_allow.pop();
     dropped.push("too_big");
