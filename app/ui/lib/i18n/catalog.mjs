@@ -1,6 +1,7 @@
 export const CATALOG = {
   "accounts.count_one": { "en": "{count} account" },
   "accounts.count_other": { "zh-Hant": "{count} 個帳號", "en": "{count} accounts" },
+  "advanced.deepseek_sub": { "zh-Hant": "官方程式的安裝與登入，目前是預覽版", "en": "Install and sign in to the official program (preview)" },
   "chat.no_such_message": { "zh-Hant": "群組裡還沒有第 {n} 則。", "en": "Message {n} isn't in this group yet." },
   "common.cancel": { "zh-Hant": "取消", "en": "Cancel" },
   "deepseek.fail_bad_key": { "zh-Hant": "金鑰的格式不對，請重新貼上。", "en": "That doesn't look like a key. Paste it again." },
@@ -22,5 +23,14 @@ export const CATALOG = {
   "deepseek.saved": { "zh-Hant": "已加入。", "en": "Key added." },
   "deepseek.title": { "zh-Hant": "DeepSeek", "en": "DeepSeek" },
   "deepseek.used_up": { "zh-Hant": "餘額用完，要先加值。", "en": "Your balance is used up. Top up to keep going." },
+  "launch.own_background": { "zh-Hant": "在背景執行，可以收發信", "en": "Runs in the background, can send and receive mail" },
+  "launch.own_logged_out": { "zh-Hant": "{vendor} 還沒登入，請先到設定 → 進階設定登入再開。", "en": "{vendor} is not signed in. Sign in under Settings → Advanced first." },
+  "launch.own_mode": { "zh-Hant": "在背景執行，收到信才起來", "en": "Runs in the background and wakes up on mail" },
+  "launch.own_no_term": { "zh-Hant": "它沒有終端畫面", "en": "It has no terminal screen" },
+  "launch.own_or_pi": { "zh-Hant": "可以改經 pi 開", "en": "Can also be opened through pi" },
+  "own_login.button": { "zh-Hant": "開登入網頁", "en": "Open sign-in page" },
+  "own_login.failed": { "zh-Hant": "登入網頁沒有打開：{why}", "en": "The sign-in page did not open: {why}" },
+  "own_login.label": { "zh-Hant": "帳號或金鑰", "en": "Account or key" },
+  "own_login.opened": { "zh-Hant": "已經開了一個終端機，它會打開登入網頁。登入或貼上金鑰以後，就可以開夥伴了。", "en": "A terminal is open and will bring up the sign-in page. Once you sign in or paste a key, you can open a partner." },
   "setup.login_window_unavailable": { "zh-Hant": "那台電腦開不了登入視窗，請到那台電腦登入", "en": "That computer can't open a sign-in window. Please sign in on that computer." },
 }

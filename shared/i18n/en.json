@@ -1,6 +1,7 @@
 {
   "accounts.count_one": "{count} account",
   "accounts.count_other": "{count} accounts",
+  "advanced.deepseek_sub": "Install and sign in to the official program (preview)",
   "chat.no_such_message": "Message {n} isn't in this group yet.",
   "common.cancel": "Cancel",
   "deepseek.fail_bad_key": "That doesn't look like a key. Paste it again.",
@@ -22,5 +23,14 @@
   "deepseek.saved": "Key added.",
   "deepseek.title": "DeepSeek",
   "deepseek.used_up": "Your balance is used up. Top up to keep going.",
+  "launch.own_background": "Runs in the background, can send and receive mail",
+  "launch.own_logged_out": "{vendor} is not signed in. Sign in under Settings → Advanced first.",
+  "launch.own_mode": "Runs in the background and wakes up on mail",
+  "launch.own_no_term": "It has no terminal screen",
+  "launch.own_or_pi": "Can also be opened through pi",
+  "own_login.button": "Open sign-in page",
+  "own_login.failed": "The sign-in page did not open: {why}",
+  "own_login.label": "Account or key",
+  "own_login.opened": "A terminal is open and will bring up the sign-in page. Once you sign in or paste a key, you can open a partner.",
   "setup.login_window_unavailable": "That computer can't open a sign-in window. Please sign in on that computer."
 }

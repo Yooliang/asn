@@ -137,7 +137,6 @@ pub fn build_cfg(env: &dyn QueueEnv, req: &Req, work_dir: &Path) -> Result<Worke
         "env_pass": if req.profile == "deepseek" { json!(["DSH_HOME"]) } else { json!([]) },
     });
     let (mut cfg, _warnings) = normalize_worker(&raw, work_dir, 0).map_err(|e| format!("工作者設定不合法：{e}"))?;
-    // 項目帶了型號就用項目的（建工作者時不再被記下的模型蓋掉，見 acp.rs 的 make_worker_with）
     if let Some(m) = &req.model {
         cfg.model = m.clone();
     }

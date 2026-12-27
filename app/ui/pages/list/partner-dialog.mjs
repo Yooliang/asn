@@ -17,7 +17,7 @@ import { launchModelChoices, vendorRows } from '../../lib/launch/model-catalog.m
 import { createModelLoader, viewsSetter } from '../../lib/launch/local-models.mjs'
 import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piVendorState, providerStates } from '../../lib/launch/pi-models.mjs'
 import { PI_ONLY_CHANNELS, launchPiChoice, launchVendorCards, remotePi } from '../../lib/mobile/mobile-launch.mjs'
-import { autoRunFor, vendorCards } from '../../lib/launch/auto-run.mjs'
+import { autoRunFor, eitherRow, vendorCards } from '../../lib/launch/auto-run.mjs'
 import { deviceNameOf } from '../../lib/device/device-known.mjs'
 import { launchChips, launchStage } from '../../lib/launch/launch-stage.mjs'
 import { caps } from '../../shells/current-shell.mjs'
@@ -27,7 +27,7 @@ import { computed, reactive, ref, watch } from './boot.mjs'
 import { bridge, devPrefs, info } from './startup-prefs.mjs'
 import { asnMap, cloudOnline, friends, nodeNames, nodeOrder } from './core-roster.mjs'
 import {
-  cliTools, cwdReason, defaultCwdAllowFromCli, launchPrefs, loadLaunchPrefs, refreshCliStatus,
+  cliStatus, cliTools, cwdReason, defaultCwdAllowFromCli, launchPrefs, loadLaunchPrefs, refreshCliStatus,
   launchersSeen, refreshCliTools, refreshLaunchers, remoteLaunchers, remoteMachines, stateLog
 } from './launch-state.mjs'
 
@@ -57,7 +57,9 @@ export const piChoice = computed(() => (dlgRemote.value ? launchPiChoice(dlgRow.
 const piOnlyRows = computed(() => (PI_VIA_READY && partnerDlg.node === info.node
   ? PI_ONLY_VENDORS.map(v => {
     const s = piVendorState(v.id, piInfo.models, piInfo.providers, { known: piInfo.done && cliInstalled(cliTools.value, 'pi') })
-    return { ...v, viaPiOnly: true, profileId: 'pi', toolId: 'pi', mode: 'window', modeLabel: '', installed: cliInstalled(cliTools.value, 'pi') && !s.missing, channels: PI_ONLY_CHANNELS, piLoggedOut: s.loggedOut }
+    const piHere = cliInstalled(cliTools.value, 'pi')
+    return eitherRow({ ...v, viaPiOnly: true, profileId: 'pi', toolId: 'pi', mode: 'window', modeLabel: '', installed: piHere && !s.missing, channels: PI_ONLY_CHANNELS, piLoggedOut: s.loggedOut },
+      { piInstalled: piHere, piLoggedIn: !s.loggedOut && !s.missing, ownInstalled: cliInstalled(cliTools.value, v.id), ownLogin: cliStatus.value?.[v.id]?.login })
   })
   : []))
 export const dlgVendors = computed(() => {

@@ -135,7 +135,6 @@ pub(crate) fn dsh_profile(exe: &str) -> Profile {
     }
 }
 
-/// Grok 官方安裝程式把執行檔放在 ~/.grok/bin，而且不一定加進 PATH：PATH 找不到時看這個固定位置（否則「開新夥伴」永遠沒有 Grok）
 fn grok_home_binary(home: &Path) -> Option<std::path::PathBuf> {
     ["grok.exe", "grok"].iter().map(|n| home.join(".grok").join("bin").join(n)).find(|p| p.is_file())
 }

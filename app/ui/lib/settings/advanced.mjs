@@ -1,4 +1,5 @@
 import { SECURITY_SCOPE_TEXT } from './security.mjs'
+import { t } from '../i18n/t.mjs'
 
 export const ADVANCED_KEY = 'advanced'
 
@@ -7,6 +8,7 @@ export const ADVANCED_VENDORS = Object.freeze([
   { key: 'codex', title: 'Codex', sub: '命令列工具的安裝與登入' },
   { key: 'gemini', title: 'Gemini', sub: '命令列工具的安裝與登入' },
   { key: 'grok', title: 'Grok', sub: '命令列工具的安裝與登入' },
+  { key: 'deepseek', title: 'DeepSeek', sub: t('advanced.deepseek_sub') },
   { key: 'pi', title: 'pi', sub: '與 ASN 互通' },
 ].map(v => Object.freeze(v)))
 

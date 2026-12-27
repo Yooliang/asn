@@ -1,5 +1,6 @@
 {
   "accounts.count_other": "{count} 個帳號",
+  "advanced.deepseek_sub": "官方程式的安裝與登入，目前是預覽版",
   "chat.no_such_message": "群組裡還沒有第 {n} 則。",
   "common.cancel": "取消",
   "deepseek.fail_bad_key": "金鑰的格式不對，請重新貼上。",
@@ -21,5 +22,14 @@
   "deepseek.saved": "已加入。",
   "deepseek.title": "DeepSeek",
   "deepseek.used_up": "餘額用完，要先加值。",
+  "launch.own_background": "在背景執行，可以收發信",
+  "launch.own_logged_out": "{vendor} 還沒登入，請先到設定 → 進階設定登入再開。",
+  "launch.own_mode": "在背景執行，收到信才起來",
+  "launch.own_no_term": "它沒有終端畫面",
+  "launch.own_or_pi": "可以改經 pi 開",
+  "own_login.button": "開登入網頁",
+  "own_login.failed": "登入網頁沒有打開：{why}",
+  "own_login.label": "帳號或金鑰",
+  "own_login.opened": "已經開了一個終端機，它會打開登入網頁。登入或貼上金鑰以後，就可以開夥伴了。",
   "setup.login_window_unavailable": "那台電腦開不了登入視窗，請到那台電腦登入"
 }
