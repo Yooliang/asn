@@ -3,9 +3,9 @@ use crate::bridge::engines::{self, EngineCtx, EngineEvent, EngineSet, Notice, Pi
 use crate::bridge::engines::acp_admin::by_shown::ByShown;
 use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
-mod agy_steps_it; mod rename_3951_it;
+mod agy_steps_it; mod rename_3951_it; mod acp_down_it; mod acp_refused_7748_it; mod grok_handover_7824_it;
 mod reply_id_it; mod half_done_it; mod long_reply_it; mod acp_plan_it; mod acp_later_it;
-mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it;
+mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it; mod quota_spent_8277_it;
 fn now() -> u64 {
     crate::heartbeat::now_ms()
 }
@@ -333,7 +333,7 @@ async fn acp_啟動時要求登入_名單標_login_required_寄信得到說明_�
     h.put_pull(to_agent(1, "Gemini", "在嗎")).await;
     h.wait("失敗說明", |h| h.bodies().iter().any(|b| b.contains("需要登入"))).await;
     let b = h.bodies().into_iter().find(|b| b.contains("需要登入")).unwrap();
-    assert!(b.starts_with("[收發室] 轉交給 Gemini 失敗：") && b.contains("請登入 node"), "{b}");
+    assert!(b.starts_with("[收發室] 轉交給 Gemini 失敗：") && b.contains("請在那台電腦登入 node，好了再寄一次。") && !b.contains("錯誤"), "{b}");
     assert!(h.fr.acked().contains(&uid(1)), "信沒有被吞：已通知寄件人並 ack");
 }
 
@@ -402,12 +402,8 @@ async fn acp_指令不存在_名單上不出現_寄信得到明確說明() {
     }
     assert!(h.core.roster.is_empty(), "起不來的工作者不列入名單：{}", h.log_text());
     h.put_pull(to_agent(1, "Gemini", "在嗎")).await;
-    assert!(h.bodies().iter().any(|b| b.contains("找不到名叫「Gemini」的 session")), "{:?}", h.bodies());
+    assert!(h.bodies().iter().any(|b| b.contains("Gemini 工作者目前沒有在跑：起不來：這台電腦找不到 irori-no-such-command-xyz")), "{:?}", h.bodies());
 }
-
-// ================================================================================================
-// agy 原生 stream-json
-// ================================================================================================
 
 #[tokio::test]
 async fn agy_收信回覆_同一段對話_重啟後_resume() {
@@ -1313,8 +1309,7 @@ async fn codex_沒登入_額度用完_名單標示_轉交明確失敗() {
     let a = h.last_roster()["agents"].as_array().unwrap().clone();
     assert!(a.iter().any(|x| x["name"] == "視窗甲" && x["status"] == "limit"), "{a:?}");
     h.put_pull(to_agent(2, "視窗甲", "x")).await;
-    h.wait("額度失敗說明", |h| h.bodies().iter().any(|b| b.contains("Codex 額度用完了"))).await;
-    // 恢復後名單回到 idle
+    h.wait("額度失敗說明", |h| h.bodies().iter().any(|b| b.contains("視窗甲 的額度用完了"))).await;
     cx.set_state(|s| s["limit"] = json!(false));
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     h.set.refresh_all().await;
@@ -1329,7 +1324,7 @@ async fn codex_turn_失敗_額度在處理中用完_回報原因() {
     let cx = codex_fx(d.path(), threads(), &OPEN, true, false, &[("FAKE_CODEX_TURN", "fail")]);
     let mut h = codex_eh(&cx, &[]).await;
     h.put_pull(to_agent(1, "視窗甲", "x")).await;
-    h.wait("失敗原因", |h| h.bodies().iter().any(|b| b.contains("轉交給 視窗甲 失敗：Codex 額度用完了"))).await;
+    h.wait("失敗原因", |h| h.bodies().iter().any(|b| b.contains("視窗甲 的額度用完了"))).await;
 }
 
 #[tokio::test]

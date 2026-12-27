@@ -9,6 +9,11 @@ pub(super) const ROOM_NOTICE_HEAD: &str = "（收發室）群組訊息 #";
 const ROOM_NOTICE_GAP_MS: u64 = 600_000;
 const WORKER_FAIL_WARN_AT: u32 = 3;
 const WORKER_FAIL_WARN_EVERY: u32 = 10;
+const SPENT: Option<&str> = Some("額度用完了");
+
+pub(super) fn quota_spent(why: &str) -> bool {
+    room_fail_reason(why) == SPENT
+}
 
 fn unfinished(why: &str) -> Option<&'static str> {
     why.contains(RECEIVED).then(|| if why.contains("可能做了一半") { "這一輪可能做了一半，先看一下再重新點名。" } else { "需要它處理請重新點名。" })
@@ -19,8 +24,8 @@ fn room_fail_reason(why: &str) -> Option<&'static str> {
     let has = |k: &str| why.contains(k) || w.contains(k);
     if has("需要登入") || has("登入失效") {
         Some("需要重新登入")
-    } else if has("額度用完") || Core::is_payment_error(why) {
-        Some("額度用完了")
+    } else if (has("額度用完了") && !has(RECEIVED)) || Core::is_payment_error(why) {
+        SPENT
     } else if has("超過整輪上限") {
         Some("處理超過整輪上限，已中止")
     } else if has("太久沒有動靜") {
@@ -68,12 +73,13 @@ fn room_notice_text(seq: u64, shown: &DisplayName, skipped: u32, timed_out: bool
     let name = shown.to_string().replace('@', "");
     let more = if skipped > 0 { format!("這段時間另有 {skipped} 則情況相同。") } else { String::new() };
     if why == ELEVATED_WHY {
-        // 對方是系統管理員身分開的視窗：重新點名也一樣轉不進去，不叫人重點名
         return format!("{ROOM_NOTICE_HEAD}{seq} 轉交給 {name} 沒有成功：{why}{more}");
+    }
+    if room_fail_reason(why) == SPENT && !reply_blocked && !timed_out {
+        return format!("{ROOM_NOTICE_HEAD}{seq} {name} 的額度用完了（或被限流），這則可能沒做完，先看一下再重新點名。{more}");
     }
     if !reply_blocked && !timed_out {
         if let Some(code) = upstream_5xx(why) {
-            // 信有轉交到，是工作者這一輪被上游擋下：不能寫「沒有轉交」（#1366，西川的調查）
             let v = vendor_display(vendor);
             return format!("{ROOM_NOTICE_HEAD}{seq} {name} 收到了，但 {v} 那邊暫時出錯（{code}），這一輪沒有處理，請稍後再點名。{more}");
         }
@@ -152,7 +158,6 @@ mod notice_tests {
     fn guard_1486_群組失敗通知帶出原因_只寫固定的白話分類_不寫原文() {
         let cases = [
             ("Gemini審查 需要登入：帳號登入失效或還沒登入。請登入 agy", "需要重新登入"),
-            ("Gemini審查 的額度用完了（或被限流），請稍後再試。", "額度用完了"),
             ("Gemini審查 處理這封信太久沒有動靜（超過 5 分鐘），已中止這一輪。", "處理太久沒有動靜"),
             ("Gemini審查 處理這封信超過整輪上限（30 分鐘），已中止這一輪。事情太長的話，請拆小一點再寄。", "處理超過整輪上限"),
             ("Gemini審查 想做不被允許的事：寫入檔案（D:/Github/x/asn-gemini-review/a.html）（…）", "它想寫檔或執行指令，被擋下了"),

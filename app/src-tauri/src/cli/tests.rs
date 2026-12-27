@@ -41,6 +41,7 @@ mod unsure_tests;
 mod unit_tests;
 mod usage_tests;
 mod plain_words_tests;
+mod status_tests;
 
 pub const SELF_PID: u32 = 9001;
 pub const BASH_PID: u32 = 9002;

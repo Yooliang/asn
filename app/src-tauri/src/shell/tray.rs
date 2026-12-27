@@ -18,21 +18,47 @@ impl Default for CloseToTray {
     }
 }
 
-/// 系統匣圖示建立失敗（例如 Linux 沒有 appindicator）：此時關閉一律結束，免得視窗藏起來叫不回來
 #[derive(Default)]
 pub struct TrayFailed(pub AtomicBool);
 
-/// 系統匣圖示的提示文字
+#[cfg(target_os = "linux")]
+#[path = "tray_host.rs"]
+mod host;
+#[cfg(not(target_os = "linux"))]
+mod host {
+    pub(crate) fn shows_icons() -> bool {
+        true
+    }
+    pub(crate) fn if_none_shows_up(_: impl Fn() + 'static) {}
+}
+
+fn icon_there(failed: &TrayFailed, shows: impl FnOnce() -> bool) -> bool {
+    !failed.0.load(Ordering::Relaxed) && shows()
+}
+
 pub fn tooltip(unread: u32) -> String {
     if unread == 0 { "ASN 即時通".into() } else { format!("ASN 即時通（{unread} 則未讀）") }
 }
 
-/// 關閉名單視窗時要不要攔下改成隱藏
-pub fn should_hide_on_close(close: &CloseToTray, failed: &TrayFailed) -> bool {
-    close.0.load(Ordering::Relaxed) && !failed.0.load(Ordering::Relaxed)
+fn hides(close: &CloseToTray, failed: &TrayFailed, shows: impl FnOnce() -> bool) -> bool {
+    close.0.load(Ordering::Relaxed) && icon_there(failed, shows)
 }
 
-/// 開機：照存檔設定關閉行為
+pub fn should_hide_on_close(close: &CloseToTray, failed: &TrayFailed) -> bool {
+    hides(close, failed, host::shows_icons)
+}
+
+pub fn start_hidden(app: &AppHandle) {
+    if app.state::<TrayFailed>().0.load(Ordering::Relaxed) {
+        return;
+    }
+    if let Some(Err(e)) = app.get_webview_window("list").map(|w| w.hide()) {
+        elog!("開機常駐時名單收不起來：{e}");
+    }
+    let app = app.clone();
+    host::if_none_shows_up(move || crate::wins::show_main(app.clone()));
+}
+
 pub fn init(app: &AppHandle, to_tray: bool) {
     app.state::<CloseToTray>().0.store(to_tray, Ordering::Relaxed);
 }
@@ -82,15 +108,11 @@ pub fn set_tray_unread(app: AppHandle, n: u32) {
     }
 }
 
-/// 設定頁開機時問：系統匣是不是真的建起來了（沒有的話「縮到系統匣」不會生效）
 #[tauri::command]
 pub fn tray_available(failed: State<'_, TrayFailed>) -> bool {
-    !failed.0.load(Ordering::Relaxed)
+    icon_there(&failed, host::shows_icons)
 }
 
-// ───────── 登入時自動啟動 ─────────
-
-/// 這個系統支不支援（不支援就隱藏開關）
 #[tauri::command]
 pub fn autostart_supported() -> bool {
     cfg!(any(windows, target_os = "linux"))
@@ -332,14 +354,16 @@ mod tests {
     use std::path::Path;
 
     #[test]
-    fn 攔下關閉的條件_要選了縮到系統匣且圖示真的建起來() {
+    fn 攔下關閉的條件_要選了縮到系統匣而且桌面真的看得到圖示() {
         let (c, f) = (CloseToTray::default(), TrayFailed::default());
-        assert!(should_hide_on_close(&c, &f));
+        assert!(hides(&c, &f, || true));
+        assert!(!hides(&c, &f, || false), "桌面沒有放圖示的地方就不能藏視窗（#7728）");
+        assert!(!icon_there(&f, || false), "設定頁也要照實說");
         c.0.store(false, Ordering::Relaxed);
-        assert!(!should_hide_on_close(&c, &f));
+        assert!(!hides(&c, &f, || true));
         c.0.store(true, Ordering::Relaxed);
         f.0.store(true, Ordering::Relaxed);
-        assert!(!should_hide_on_close(&c, &f), "沒有系統匣圖示就不能藏視窗");
+        assert!(!hides(&c, &f, || true), "沒有系統匣圖示就不能藏視窗");
     }
 
     #[test]
