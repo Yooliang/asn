@@ -26,8 +26,8 @@
           "status": "done"
         },
         "pick-model": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "只能在這台電腦開的時候選，開在別台還不行；沒在真的 Windows 上試過"
         },
         "mail-in": {
           "status": "done"
@@ -79,8 +79,8 @@
           "status": "done"
         },
         "effort": {
-          "status": "todo",
-          "why": "查過做得到，還沒寫",
+          "status": "partial",
+          "why": "電腦端調得動，選的畫面等切換模型那一串；沒在真的 Windows 上試過",
           "issues": [
             6998
           ]
@@ -101,8 +101,8 @@
           ]
         },
         "interrupt": {
-          "status": "todo",
-          "why": "還沒寫",
+          "status": "ready",
+          "why": "電腦端寫好在分支，按鈕還沒接；沒在真機試過",
           "issues": [
             7962
           ]
