@@ -647,6 +647,7 @@ mod compact;
 mod dup;
 mod handoff_ask;
 mod handoff_wait;
+mod handover;
 mod inherit;
 mod launch_inherit;
 mod restart_left;
