@@ -261,7 +261,7 @@ export const SettingsPanel = {
     }
     const renaming = ref(false), renameText = ref('')
     const renameErr = computed(() => (renameText.value.trim() === '' ? '' : deviceNameError(renameText.value)))
-    const renameStart = () => { renameText.value = curDev.value?.named ? curDev.value.label : ''; renaming.value = true; clearCloudMsg(); act('device-rename-clear') }
+    const renameStart = () => { renameText.value = curDev.value?.named ? curDev.value.name || curDev.value.label : ''; renaming.value = true; clearCloudMsg(); act('device-rename-clear') }
     const renameCancel = () => { renameText.value = ''; renaming.value = false; clearCloudMsg(); act('device-rename-clear') }
     const renameTexts = { label: PHONE_KNOWN_TEXT.renameLabel, hint: PHONE_KNOWN_TEXT.renameHint, save: PHONE_KNOWN_TEXT.renameSave, cancel: PHONE_KNOWN_TEXT.renameCancel }
     const renameSave = () => {

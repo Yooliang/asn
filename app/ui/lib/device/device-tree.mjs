@@ -1,4 +1,4 @@
-import { deviceNameOf, isWebNode, unnamedLabelOf } from './device-known.mjs'
+import { deviceNameOf, displayDeviceName, isWebNode, unnamedLabelOf } from './device-known.mjs'
 import { launchDeviceRows } from '../partner/partner-launch-ui.mjs'
 import { partnerEngine } from '../partner/partner-ops.mjs'
 import { DEVICE_DETAIL_TEXT, deviceFriends, isDeviceHidden, isDeviceOnline, isDeviceRemoved } from './device-order.mjs'
@@ -46,7 +46,7 @@ function accountView(rows, { loggedOut = false } = {}) {
   return { text: accountLine(cur), reported: true, extra: others.length ? `另有 ${others.length} 個帳號：${others.map(accountLine).join('、')}` : '' }
 }
 
-export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], deviceOrder = [], shown = [], removed = [], selfNode = '', asn = {}, launchers = {}, machines = {}, reports = {}, self = {}, roster = null, claudeState = null, selfIsPhone = false, selfIsWeb = false, now = Date.now(), cloudNodes = [], nodeNames = null, nodeFacts = null, nodeKinds = null, version = '', cloudOnline = [], asnLast = {}, cloudState = {} } = {}) {
+export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], deviceOrder = [], shown = [], removed = [], selfNode = '', asn = {}, launchers = {}, machines = {}, reports = {}, self = {}, roster = null, claudeState = null, selfIsPhone = false, selfIsWeb = false, now = Date.now(), cloudNodes = [], nodeNames = null, realNames = null, nodeFacts = null, nodeKinds = null, version = '', cloudOnline = [], asnLast = {}, cloudState = {} } = {}) {
   const friends = deviceFriends(allFriends)
   const rows = launchDeviceRows(friends, { selfNode, nodeNames, nodeOrder, deviceOrder, withMembers: true, cloudOnline }).filter(d => !isWebNode(d.key, nodeKinds) && !(selfIsWeb && d.key === selfNode))
   const look = rosterLookup(roster)
@@ -143,7 +143,7 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
     const reportStatus = deviceReportStatus({ rep, online: isOn, self: isSelf, phone, cloud, now })   // 別台帳號回報在畫面上的四種狀態之一（#2158）
     const asnVersion = deviceAsn(asn[node])?.version || (isSelf ? version : '') || asnLast[node]?.version || ''
     return {
-      key: node, label, named: Boolean(named), identity: deviceIdentity({ node, label, named: Boolean(named), platform, phone, online: isOn, createdMs: nodeFacts?.[node]?.createdMs ?? 0, seenMs: nodeFacts?.[node]?.seenMs ?? 0, version: asnVersion, now }), self: isSelf, platform, phone, cloud, missing, cloudStore, stateLine: deviceStateLine({ vendors, missing, phone, online: isOn, self: isSelf, cloud }), reportStatus, reportTag: reportStatus === 'failed' ? REPORT_TEXT.failedTag : '', reportNote: reportNote(reportStatus), hidden: mine.length > 0 && isDeviceHidden(node, friends, { selfNode, shown, cloudOnline }), removed: isDeviceRemoved(node, removed, { selfNode }), kind: phone ? '手機' : '電腦', kindLabel: deviceKindLabel({ kind: phone ? '手機' : '電腦', cloud }), online: isOn, onlineText: isOn ? '在線' : '離線中',
+      key: node, label, name: displayDeviceName(realNames?.[node]) || named, named: Boolean(named), identity: deviceIdentity({ node, label, named: Boolean(named), platform, phone, online: isOn, createdMs: nodeFacts?.[node]?.createdMs ?? 0, seenMs: nodeFacts?.[node]?.seenMs ?? 0, version: asnVersion, now }), self: isSelf, platform, phone, cloud, missing, cloudStore, stateLine: deviceStateLine({ vendors, missing, phone, online: isOn, self: isSelf, cloud }), reportStatus, reportTag: reportStatus === 'failed' ? REPORT_TEXT.failedTag : '', reportNote: reportNote(reportStatus), hidden: mine.length > 0 && isDeviceHidden(node, friends, { selfNode, shown, cloudOnline }), removed: isDeviceRemoved(node, removed, { selfNode }), kind: phone ? '手機' : '電腦', kindLabel: deviceKindLabel({ kind: phone ? '手機' : '電腦', cloud }), online: isOn, onlineText: isOn ? '在線' : '離線中',
       reportedText: ago ? `帳號最後回報：${ago}` : (!isSelf && rep?.error ? '帳號回報讀取失敗' : ''),
       asnOnline: isSelf || rep?.asnOnline === true, ...(rep?.authState ? { authState: rep.authState } : {}), asnVersion, cloudKind: cloud ? DEVICE_DETAIL_TEXT.cloudKinds[cloudState[node]?.kind] ?? '' : '', updateState: cloud ? cloudState[node]?.updateState ?? '' : '', asnLastAt: asnLast[node]?.updatedAt || '', caps: machines[node]?.caps ?? null, vendors, empty: vendors.length ? '' : '這台設備還沒有回報任何廠商',
     }

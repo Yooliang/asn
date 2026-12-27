@@ -102,7 +102,7 @@ test('#1829 在線的設備不能移除：按鈕變灰並說明原因（本機�
 })
 
 test('#1829 名字空白時，改名框預設是空的，不把「未命名設備」「這台電腦」塞進去', () => {
-  assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /renameText\.value = curDev\.value\?\.named \? curDev\.value\.label : ''/)
+  assert.match(read('../../ui/lib/settings/settings-panel.mjs'), /renameText\.value = curDev\.value\?\.named \? curDev\.value\.name \|\| curDev\.value\.label : ''/)
   assert.doesNotMatch(read('../../ui/lib/settings/settings-panel.mjs'), /renameText\.value = curDev\.value\?\.label \?\? ''/)
 })
 

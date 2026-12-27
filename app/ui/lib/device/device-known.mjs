@@ -1,4 +1,4 @@
-import { dateText, unnamedClue } from './device-identity.mjs'
+import { dateText, nodeTail, unnamedClue } from './device-identity.mjs'
 import { isPhoneNode } from './node-platform.mjs'
 import { byName } from '../core/value.mjs'
 export const NAME_MAX = 40
@@ -55,12 +55,34 @@ export function nodeKindsOf(members) {
 }
 
 export function nodeOrderOf(members) {
-  const nodeNames = nodeNamesOf(members)
-  const nameOf = id => deviceNameOf(id, { nodeNames })
+  const names = nodeNamesOf(members)
+  const nameOf = id => displayDeviceName(names[id])
   return (Array.isArray(members) ? members : []).map(m => m?.id).filter(x => typeof x === 'string').sort((a, b) => !nameOf(a) - !nameOf(b) || byName(nameOf(a), nameOf(b)))
 }
 
 export const isWebNode = (node, nodeKinds) => nodeKinds?.[node] === 'web'
+
+export const nameWithTail = (node, name) => `${name}（${nodeTail(node)}）`
+
+export function sameNameLabels(nodeNames, { friends = [], nodeKinds = null, removed = [], selfNode = '' } = {}) {
+  const names = {}
+  for (const f of friends ?? []) if (f?.node && f.device) names[f.node] ??= f.device
+  Object.assign(names, nodeNames)
+  const listed = Object.keys(nodeNames ?? {}).length > 0
+  const inUse = n => (!listed || n in nodeNames) && (n === selfNode || !(removed ?? []).includes(n))
+  const nodes = Object.keys(names).filter(n => !isWebNode(n, nodeKinds) && displayDeviceName(names[n]))
+  const byName = new Map()
+  for (const n of nodes) byName.set(displayDeviceName(names[n]), [...(byName.get(displayDeviceName(names[n])) ?? []), n])
+  const clash = (n, same) => same.some(k => k !== n && (inUse(k) || !inUse(n)))
+  return Object.fromEntries([...byName].flatMap(([name, same]) => same.filter(n => clash(n, same)).map(n => [n, nameWithTail(n, name)])))
+}
+
+export function withDeviceLabels(snap, { removed = [] } = {}) {
+  const labels = sameNameLabels(snap.nodeNames, { friends: snap.friends, nodeKinds: snap.nodeKinds, selfNode: snap.selfNode, removed })
+  const nodeNames = Object.fromEntries(Object.entries(snap.nodeNames).map(([n, name]) => [n, labels[n] ?? name]))
+  const friends = snap.friends.map(f => (f.device && labels[f.node] ? { ...f, device: labels[f.node] } : f))
+  return { ...snap, realNames: snap.nodeNames, nodeNames, friends }
+}
 
 export function deviceNameOf(node, { nodeNames = null, friends = [], fallback = '' } = {}) {
   return displayDeviceName(nodeNames?.[node]) || displayDeviceName((friends ?? []).find(f => f?.node === node && f.device)?.device) || displayDeviceName(fallback)
@@ -90,11 +112,12 @@ export function deviceNameError(name) {
  * 回 { byNode: { node: 紀錄 }, old: 不在任何一列裡的紀錄（含已永久移除的設備，要有地方能取消授權或忘記） }
  */
 export function joinKnown(devs, peers) {
-  const inList = new Set((devs ?? []).map(d => d?.key).filter(Boolean))
+  const inList = new Map((devs ?? []).filter(d => d?.key).map(d => [d.key, d]))
   const byNode = {}, old = []
   for (const p of Array.isArray(peers) ? peers : []) {
     if (!p?.node) continue
-    byNode[p.node] = p
+    const row = inList.get(p.node)
+    byNode[p.node] = row?.name && row.name === p.label ? { ...p, label: row.label } : p
     if (!inList.has(p.node)) old.push(p)
   }
   return { byNode, old }
@@ -110,10 +133,11 @@ export function joinKnown(devs, peers) {
 export function removedDevices(rows, peers) {
   const list = Array.isArray(rows) ? rows : []
   const inRows = new Set(list.map(d => d?.key).filter(Boolean))
-  const live = new Set(list.filter(d => d && !d.removed && d.label).map(d => d.label))
+  const live = new Set(list.filter(d => d && !d.removed && d.label).map(d => d.name || d.label))
   const restore = list.filter(d => d?.removed).map(d => ({ key: d.key, label: d.label, kind: 'restore', firstSeen: '' }))
-  // 名單還沒讀到（一台設備都沒有）時，不要把所有紀錄暫時當成「只剩紀錄」
-  const forget = (!list.length ? [] : Array.isArray(peers) ? peers : []).filter(p => p?.node && !inRows.has(p.node) && !live.has(p.label))
+  const gone = (!list.length ? [] : Array.isArray(peers) ? peers : []).filter(p => p?.node && !inRows.has(p.node) && !live.has(p.label))
+  const twin = p => gone.some(q => q !== p && q.label === p.label) || list.some(d => d?.removed && (d.name || d.label) === p.label)
+  const forget = gone.map(p => (twin(p) && displayDeviceName(p.label) ? { ...p, label: nameWithTail(p.node, p.label) } : p))
     .map(p => ({ key: p.node, label: p.label, kind: 'forget', firstSeen: dateText(p.firstSeenMs), peer: p }))
   return { items: [...restore, ...forget], count: restore.length + forget.length }
 }
