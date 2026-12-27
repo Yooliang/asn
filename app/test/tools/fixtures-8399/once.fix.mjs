@@ -7,5 +7,5 @@ const before = fs.existsSync(mark) ? fs.readFileSync(mark, 'utf8').length : 0
 fs.appendFileSync(mark, 'x')
 
 test('第一次慢到超時，之後正常', () => {
-  if (before === 0) setTimeout(() => {}, 30000)
+  if (before === 0) setTimeout(() => {}, 45000)
 })
