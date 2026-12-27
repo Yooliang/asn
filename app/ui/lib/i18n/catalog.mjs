@@ -18,4 +18,6 @@ export const CATALOG = {
   "login.other_yes": { "zh-Hant": "刪掉，改成我的", "en": "Delete and make it mine" },
   "login.sub": { "zh-Hant": "登入後，{device}會自動出現在你的名單裡。", "en": "After you sign in, {device} will show up in your list." },
   "login.welcome": { "zh-Hant": "歡迎使用 ASN", "en": "Welcome to ASN" },
+  "update.available_closed": { "zh-Hant": "有新版 {version}，按「立即檢查」就會再出現「更新」", "en": "Version {version} is available. Choose \"Check now\" to show \"Update\" again." },
+  "update.failed_closed": { "zh-Hant": "上次更新失敗，按「立即檢查」再試一次", "en": "The last update failed. Choose \"Check now\" to try again." },
 }

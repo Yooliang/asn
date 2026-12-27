@@ -17,5 +17,7 @@
   "login.other_title": "Another account is using {device}",
   "login.other_yes": "Delete and make it mine",
   "login.sub": "After you sign in, {device} will show up in your list.",
-  "login.welcome": "Welcome to ASN"
+  "login.welcome": "Welcome to ASN",
+  "update.available_closed": "Version {version} is available. Choose \"Check now\" to show \"Update\" again.",
+  "update.failed_closed": "The last update failed. Choose \"Check now\" to try again."
 }

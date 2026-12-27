@@ -16,5 +16,7 @@
   "login.other_title": "{device}是別的帳號的",
   "login.other_yes": "刪掉，改成我的",
   "login.sub": "登入後，{device}會自動出現在你的名單裡。",
-  "login.welcome": "歡迎使用 ASN"
+  "login.welcome": "歡迎使用 ASN",
+  "update.available_closed": "有新版 {version}，按「立即檢查」就會再出現「更新」",
+  "update.failed_closed": "上次更新失敗，按「立即檢查」再試一次"
 }
