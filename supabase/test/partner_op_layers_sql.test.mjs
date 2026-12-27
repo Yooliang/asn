@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { PARTNER_OPS } from '../functions/_shared/partner_ops.ts'
 import { CAPS_KEYS } from '../functions/_shared/asn_presence.ts'
+import { REPORT_VENDORS, parseSwitch } from '../functions/_shared/account_switch.ts'
 
 closeAtEnd()
 const codex = JSON.parse(fs.readFileSync(new URL('../../shared/vendors/codex.json', import.meta.url), 'utf8'))
@@ -62,4 +63,18 @@ test('#1917 整支重寫的檔後套：發版前的對帳看得出被蓋掉；�
   assert.deepEqual(lost.map(d => [d.key.split('(')[0], d.kind]), [['public.asn_relay_partner_op', 'different']])
   for (const f of patches) await db.exec(read(f))
   assert.deepEqual(compare(want, await snap()), [])
+})
+
+test('#1917 從別台切換帳號：後台放行的廠牌和資料庫收的，照檔名順序套完是同一份', { skip }, async () => {
+  const db = await boot(() => true)
+  const asked = [...REPORT_VENDORS]
+  const edge = asked.filter(vendor => parseSwitch({ node: PC2, vendor, email: 'a@x.tw' }).error !== 'bad_vendor')
+  const kept = []
+  for (const vendor of asked) {
+    const r = await one(db, 'public.asn_relay_acct_switch($1, $2, $3, $4, $5)', [PC, PC2, vendor, 'a@x.tw', U1])
+    assert.ok(['bad_vendor', 'asn_offline'].includes(r.error), JSON.stringify(r))
+    if (r.error !== 'bad_vendor') kept.push(vendor)
+  }
+  assert.ok(edge.includes('claude') && !edge.includes('muse'))
+  assert.deepEqual(kept, edge)
 })
