@@ -91,9 +91,16 @@ def subscription_detail_from_text(text):
 
 def subscription_detail(config):
     try:
-        return subscription_detail_from_text(asn.subscription_status_text(config))
-    except Exception:
+        text = asn.subscription_status_text(config)
+        detail = subscription_detail_from_text(text)
+    except Exception as exc:
+        print(f"subscription_status: {type(exc).__name__}", file=sys.stderr)
         return None
+    try:
+        asn.write_quota(config, text)
+    except OSError as exc:
+        print(f"quota.json: {type(exc).__name__}", file=sys.stderr)
+    return detail
 
 
 def mail_record(message):
@@ -251,7 +258,7 @@ def main(argv=None):
         write_json_durable(rooms_path, cursors)
     if new:
         try:
-            if asn.read_presence(config)["status"] == "idle":
+            if not asn.quota_out(config) and asn.read_presence(config)["status"] == "idle":
                 asn.write_presence(config, "busy", detail="處理 ASN 信件", tasks=len(new))
             roster = run_helper(args.config, "roster",
                                 *(("--detail", detail) if detail else ()))

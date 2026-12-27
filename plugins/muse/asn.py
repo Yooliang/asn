@@ -122,6 +122,9 @@ def load_config(env=None, config_path=None):
     return config
 
 
+HALT_UNAUTHORIZED = "unauthorized"
+
+
 def halt_path(state_dir):
     return os.path.join(state_dir, "recv.halt")
 
@@ -134,7 +137,7 @@ def write_recv_halt(state_dir):
     os.makedirs(state_dir, mode=0o700, exist_ok=True)
     fd = os.open(halt_path(state_dir), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write("unauthorized\n")
+        f.write(HALT_UNAUTHORIZED + "\n")
         f.flush()
         os.fsync(f.fileno())
 
@@ -319,13 +322,7 @@ def reset_timezone(suffix, config):
     return datetime.now().astimezone().tzinfo
 
 
-def build_acct_body(text, config, now=None, email=None, plan=None, node_id=None):
-    parsed = parse_subscription(text)
-    if parsed is None:
-        return None
-    now = now or datetime.now(timezone.utc)
-    resets_at = None
-    reset = parsed["reset"]
+def reset_moment(reset, config, now):
     if reset and reset[0] in MONTHS and reset[2] is not None:
         hour = int(reset[2]) % 12 + (12 if reset[4] == "PM" else 0)
         tz = reset_timezone(reset[5], config)
@@ -336,8 +333,67 @@ def build_acct_body(text, config, now=None, email=None, plan=None, node_id=None)
             except ValueError:
                 continue
             if now - half_year <= moment <= now + half_year:
-                resets_at = moment.isoformat()
-                break
+                return moment
+    return None
+
+
+QUOTA_KEEP_SECS = 3600
+TAIPEI = timezone(timedelta(hours=8))
+
+
+def quota_path(config):
+    return os.path.join(config.resolved_state_dir(), "quota.json")
+
+
+def write_quota(config, text, now=None):
+    parsed = parse_subscription(text)
+    if parsed is None and not (text or "").strip():
+        return
+    now = now or datetime.now(timezone.utc)
+    reset = parsed["reset"] if parsed else None
+    try:
+        moment = reset_moment(reset, config, now)
+    except KeyError as exc:
+        print(f"timezone: {type(exc).__name__}", file=sys.stderr)
+        moment = None
+    os.makedirs(config.resolved_state_dir(), mode=0o700, exist_ok=True)
+    tmp = f"{quota_path(config)}.{os.getpid()}.tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump({"used_pct": parsed["used_pct"] if parsed else None,
+                   "resets_at": moment.timestamp() if moment else None,
+                   "reset_day": f"{MONTHS[reset[0]]}/{reset[1]}" if reset and reset[0] in MONTHS else None,
+                   "read_at": now.timestamp()}, f)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, quota_path(config))
+
+
+def quota_out(config, now=None):
+    try:
+        with open(quota_path(config), encoding="utf-8") as f:
+            data = json.load(f)
+        used, resets_at, read_at = data["used_pct"], data["resets_at"], data["read_at"]
+        now = now if now is not None else time.time()
+        if used < 100 or not -300 <= now - read_at <= QUOTA_KEEP_SECS:
+            return None
+        if resets_at is None:
+            return "額度用完" + (f"，{data['reset_day']} 重置" if data.get("reset_day") else "")
+        if now >= resets_at:
+            return None
+        when, today = (datetime.fromtimestamp(t, TAIPEI) for t in (resets_at, now))
+        day = "" if when.date() == today.date() else f"{when.month}/{when.day} "
+        return f"額度用完，台北時間 {day}{when:%H:%M} 重置"
+    except (OSError, ValueError, KeyError, TypeError, OverflowError):
+        return None
+
+
+def build_acct_body(text, config, now=None, email=None, plan=None, node_id=None):
+    parsed = parse_subscription(text)
+    if parsed is None:
+        return None
+    now = now or datetime.now(timezone.utc)
+    moment = reset_moment(parsed["reset"], config, now)
     resolved_email = email or config.account_email
     if not resolved_email:
         resolved_node = node_id or config.node_id
@@ -351,7 +407,7 @@ def build_acct_body(text, config, now=None, email=None, plan=None, node_id=None)
         "plan": resolved_plan,
         "current": True,
         "windows": [{"name": "weekly", "left_pct": 100 - parsed["used_pct"],
-                     "resets_at": resets_at,
+                     "resets_at": moment.isoformat() if moment else None,
                      "read_at": now.strftime("%Y-%m-%dT%H:%M:%SZ")}],
     }]}
 
@@ -662,6 +718,9 @@ def main(argv=None):
             detail = merge_detail(None if explicit else presence["detail"],
                                   getattr(args, "detail", None)
                                   if args.cmd == "roster" else None)
+            out_of_quota = None if explicit else quota_out(config)
+            if out_of_quota:
+                agent["status"], detail = "quota", out_of_quota
             if detail:
                 agent["detail"] = detail
             status, out = api("roster", method="POST", config=config,

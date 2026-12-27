@@ -140,8 +140,8 @@
           "status": "done"
         },
         "limit-told": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "名單會寫額度用完與幾點恢復，寄件人寄信時也會看到提醒；共用狀態要收 Muse 的「額度用完」；還沒另外通知本人。金鑰被拒時連不進 ASN，名單只顯示離線"
         },
         "accounts": {
           "status": "na",
