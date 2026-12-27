@@ -13,9 +13,10 @@ export function profileFieldsState(ref, api, errorText, { accountName, setAccoun
     const sent = nameDraft.value, c = checkName(sent)
     if (!c.ok) { nameDraft.value = accountName(); flash(c.error); return }
     nameErr.value = ''
-    const same = () => { if (nameDraft.value === sent) nameDraft.value = c.name }
-    if (c.name === accountName()) { same(); return }
-    try { setAccountName(await api.setAccountName(c.name)); same() }
+    const typed = c.name
+    const tidy = () => { if (nameDraft.value === sent) nameDraft.value = typed }
+    if (typed === accountName()) { tidy(); return }
+    try { setAccountName(await api.setAccountName(typed)); tidy() }
     catch (e) { nameErr.value = errorText(e); nameUnsaved.value = true }
   }
   const commitName = async () => {

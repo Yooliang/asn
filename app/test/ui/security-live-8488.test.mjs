@@ -46,6 +46,7 @@ const settle = async () => { for (let i = 0; i < 12; i++) await new Promise(r =>
 const row = name => [...doc.querySelectorAll('.asn-row')].find(r => r.querySelector('.asn-row-label')?.textContent === name)
 const on = name => row(name)?.querySelector('.asn-toggle').getAttribute('aria-checked')
 const press = name => row(name).querySelector('.asn-toggle').dispatchEvent(new win.Event('click', { bubbles: true }))
+const why = name => row(name).querySelector('.asn-status.k-fail')?.textContent ?? ''
 const { ui } = await import('../../ui/pages/list/core-roster.mjs')
 const go = async (cat, name) => { ui.panel.setting = cat; await waitFor(() => (name ? row(name) : !row(VIEW)), { timeout: 8000, what: cat }); await settle() }
 const fivePlus = () => ['允許我的其他設備替這台開新夥伴', VIEW, SECURITY_TEXT.permPhone, SECURITY_TEXT.remoteControl, SECURITY_TEXT.allowSwitch].map(on)
@@ -86,30 +87,29 @@ test('#8488 斷線時按開關：開關不動，那一列下面寫原因，重�
   for (const name of ['允許我的其他設備替這台開新夥伴', VIEW, SECURITY_TEXT.permPhone, SECURITY_TEXT.remoteControl, SECURITY_TEXT.allowSwitch]) {
     press(name)
     await settle()
-    const why = () => row(name).querySelector('.asn-status.k-fail')?.textContent ?? ''
-    assert.match(why(), /連不上/, name)
+    assert.match(why(name), /連不上/, name)
     assert.equal(on(name), 'true', name)
     await quarter()
-    assert.match(why(), /連不上/, `重讀之後：${name}`)
+    assert.match(why(name), /連不上/, `重讀之後：${name}`)
   }
   back.down = false
   press(VIEW)
   await settle()
-  assert.deepEqual([on(VIEW), row(VIEW).querySelector('.k-fail')], ['false', null])
+  assert.deepEqual([on(VIEW), why(VIEW)], ['false', ''])
   press(SECURITY_TEXT.remoteControl)
   await settle()
-  assert.deepEqual([on(SECURITY_TEXT.remoteControl), row(SECURITY_TEXT.remoteControl).querySelector('.k-fail')], ['false', null])
+  assert.deepEqual([on(SECURITY_TEXT.remoteControl), why(SECURITY_TEXT.remoteControl)], ['false', ''])
 })
 
 test('#8488 失敗的原因離開那一頁就收掉，回來不會還掛著', async () => {
   back.down = true
   press(VIEW)
   await settle()
-  assert.ok(row(VIEW).querySelector('.k-fail'))
+  assert.match(why(VIEW), /連不上/)
   back.down = false
   await go('look')
   await go('security', VIEW)
-  assert.equal(row(VIEW).querySelector('.k-fail'), null)
+  assert.equal(why(VIEW), '')
 })
 
 test('#8488 正在切的時候讀回來的舊值不會把開關彈回去', async () => {
