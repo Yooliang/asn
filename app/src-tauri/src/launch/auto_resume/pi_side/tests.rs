@@ -61,8 +61,8 @@ impl Rig {
     }
 }
 
-fn pi_entry(name: &str, sid: &str) -> KnownEntry {
-    let mut e = entry(name);
+fn pi_entry(shown: &str, sid: &str) -> KnownEntry {
+    let mut e = entry(shown);
     e.engine = PI.into();
     e.facts.session = sid.into();
     e

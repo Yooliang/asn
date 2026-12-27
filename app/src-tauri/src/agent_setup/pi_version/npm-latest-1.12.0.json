@@ -1,0 +1,41 @@
+{
+ "name": "@earendil-works/pi-coding-agent",
+ "version": "1.12.0",
+ "_id": "@earendil-works/pi-coding-agent@1.12.0",
+ "bin": {
+  "pi": "dist/bundle/cli.js"
+ },
+ "engines": {
+  "node": ">=22.19.0"
+ },
+ "homepage": "https://github.com/earendil-works/pi#readme",
+ "repository": {
+  "url": "git+https://github.com/earendil-works/pi.git",
+  "type": "git",
+  "directory": "packages/coding-agent"
+ },
+ "license": "MIT",
+ "dist": {
+  "shasum": "5a23b5234b5053655486e445f0d1138980d54c5a",
+  "tarball": "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.12.0.tgz",
+  "fileCount": 1359,
+  "integrity": "sha512-DI7YaoRnLoudJD1Foj+eN1aqTuXowMkM8Biix+IAstlSNPOMSdcESqQO8/YGLenf/JZOBzt5Cgc4FZs+ZANtXQ==",
+  "signatures": [
+   {
+    "sig": "MEQCIBjjeO4Y2J9boqDYhgbkvF1JCXeDM3nJt89vgZJHfnyIAiBZBEp6Vq0MqPGayfADCjYeflDQW/I2u3Nq7fuxITCgPA==",
+    "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+   },
+   {
+    "sig": "MEQCIAMZUqIPOkVSjRXBU0MGudhIiXHJWAlBXFpitGu7SRmCAiAv6oPK02pjrCsxELzdjV0wNDHp8d009bJGttnH2PllbA==",
+    "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+   }
+  ],
+  "attestations": {
+   "url": "https://registry.npmjs.org/-/npm/v1/attestations/@earendil-works%2fpi-coding-agent@1.12.0",
+   "provenance": {
+    "predicateType": "https://slsa.dev/provenance/v1"
+   }
+  },
+  "unpackedSize": 25752361
+ }
+}

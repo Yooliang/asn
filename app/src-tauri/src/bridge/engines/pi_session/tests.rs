@@ -32,8 +32,8 @@ impl Os for OneProc {
     }
 }
 
-fn os(name: &'static str, line: &str, started: Option<u64>) -> OneProc {
-    OneProc { name, line: line.into(), started }
+fn os(program: &'static str, line: &str, started: Option<u64>) -> OneProc {
+    OneProc { name: program, line: line.into(), started }
 }
 
 fn register(home: &Path, at: u64) {

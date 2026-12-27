@@ -43,8 +43,8 @@ impl Deps for World {
     fn report(&self, _s: &Status) {}
 }
 
-fn pi(name: &str) -> KnownEntry {
-    let mut e = entry(name);
+fn pi(shown: &str) -> KnownEntry {
+    let mut e = entry(shown);
     e.engine = "pi".into();
     e
 }

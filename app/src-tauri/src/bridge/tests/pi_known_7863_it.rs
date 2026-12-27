@@ -45,8 +45,8 @@ fn picked(work: &std::path::Path, now: u64) -> Vec<String> {
 async fn _7863_名單上的_pi_記下對話編號與資料夾_重開機後挑得到() {
     let (work, now) = known_after_round(true).await;
     let k = Known::load(&work.path().join(KNOWN_FILE), now);
-    let e = k.entries().into_iter().find(|e| e.name == "pi-demo").expect("記進認得的夥伴");
-    assert_eq!((e.engine.as_str(), e.facts.session.as_str(), e.facts.cwd.as_str(), e.facts.asn_opened), ("pi", SID, "D:/g/demo", true));
+    let e = k.entries().into_iter().find(|e| e.facts.session == SID).expect("記進認得的夥伴");
+    assert_eq!((e.engine.as_str(), e.name.as_str(), e.facts.cwd.as_str(), e.facts.asn_opened), ("pi", "pi-demo", "D:/g/demo", true));
     assert!(e.facts.perm.is_empty(), "Claude 的權限旗標不記到 pi 身上");
     assert_eq!(k.mode_of(SID), None);
     assert_eq!(k.home_of(SID, e.id.as_ref().unwrap()), None, "記了會讓喚醒走成開 Claude");

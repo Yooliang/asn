@@ -2,8 +2,7 @@
   "route": "pi",
   "items": {
     "detect": {
-      "status": "partial",
-      "why": "查不到最新版"
+      "status": "done"
     },
     "install": {
       "status": "todo",
@@ -50,8 +49,8 @@
       "status": "done"
     },
     "come-back": {
-      "status": "todo",
-      "why": "還沒寫",
+      "status": "done",
+      "why": "雲端 Linux 電腦上用真的 pi 試過；Windows 沒有實際試過",
       "issues": [
         7863
       ]
