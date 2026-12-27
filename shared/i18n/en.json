@@ -55,6 +55,7 @@
   "settings.security_web_note": "To change the other items, go to Settings in ASN on your phone or computer.",
   "update.available_closed": "Version {version} is available. Choose \"Check now\" to show \"Update\" again.",
   "update.failed_closed": "The last update failed. Choose \"Check now\" to try again.",
+  "voice.minute_full": "That's one minute, so recording stopped. Press the microphone again to continue.",
   "web.invite_bad_code": "The invite code in the link isn't valid, so it's ignored (length {n})",
   "web.invite_clear_failed": "Couldn't clear the invite from the link: {why}",
   "web.invite_no_session": "Tab storage isn't available, so the invite from the link stays on this page only and is lost after the sign-in redirect",
