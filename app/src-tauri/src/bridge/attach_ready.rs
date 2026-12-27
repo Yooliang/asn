@@ -1,6 +1,7 @@
 use super::attach::{is_note, AFTER_DOWNLOAD};
 use super::engines::BoxFut;
 use crate::attach::is_uuid;
+use crate::partner::id::PartnerId;
 use crate::relay::Relay;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -62,7 +63,7 @@ impl AttachReady {
 }
 
 #[derive(Default)]
-pub struct Lines(Mutex<HashMap<(String, String), Receiver<()>>>);
+pub struct Lines(Mutex<HashMap<PartnerId, Receiver<()>>>);
 
 pub struct Turn {
     before: Option<Receiver<()>>,
@@ -70,15 +71,14 @@ pub struct Turn {
 }
 
 impl Lines {
-    pub fn join(&self, engine: &str, to: &str, waits: bool) -> Option<Turn> {
+    pub fn join(&self, to: &PartnerId, waits: bool) -> Option<Turn> {
         let mut lines = self.0.lock().unwrap();
         lines.retain(|_, last| last.try_recv() == Err(TryRecvError::Empty));
-        let who = (engine.to_string(), to.to_string());
-        if !waits && !lines.contains_key(&who) {
+        if !waits && !lines.contains_key(to) {
             return None;
         }
         let (_done, last) = channel();
-        Some(Turn { before: lines.insert(who, last), _done })
+        Some(Turn { before: lines.insert(to.clone(), last), _done })
     }
 }
 

@@ -40,6 +40,7 @@ mod claude_state_4487_tests;
 use super::attach_ready::{AttachReady, Lines, Turn};
 use super::roster::Window;
 use crate::hex_lower::hex_of;
+use crate::partner::id::PartnerId;
 use std::collections::HashMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -420,10 +421,10 @@ impl EngineSet {
         let g = self.cache.lock().unwrap();
         self.engines.iter().flat_map(|e| g.get(e.id()).cloned().unwrap_or_default()).collect()
     }
-    pub fn deliver(&self, engine: &str, id: &str, to: &str, text: &str) -> Result<(), String> {
+    pub fn deliver(&self, engine: &str, at: &PartnerId, id: &str, to: &str, text: &str) -> Result<(), String> {
         match self.engines.iter().find(|e| e.id() == engine) {
             Some(e) => {
-                let Some((files, mut turn)) = self.files_for(engine, to, text) else { return e.deliver(id, to, text) };
+                let Some((files, mut turn)) = self.files_for(engine, at, text) else { return e.deliver(id, to, text) };
                 let (e, events, id, to, text) = (e.clone(), self.events.clone(), id.to_string(), to.to_string(), text.to_string());
                 crate::rt::spawn(async move {
                     let text = files.fill(text).await;
@@ -442,9 +443,9 @@ impl EngineSet {
     pub fn set_files(&self, f: AttachReady) {
         *self.files.lock().unwrap() = Some(f);
     }
-    fn files_for(&self, engine: &str, to: &str, text: &str) -> Option<(AttachReady, Turn)> {
+    fn files_for(&self, engine: &str, at: &PartnerId, text: &str) -> Option<(AttachReady, Turn)> {
         let files = matches!(engine, "codex" | "acp").then(|| self.files.lock().unwrap().clone())??;
-        let turn = self.lines.join(engine, to, files.wanted(text))?;
+        let turn = self.lines.join(at, files.wanted(text))?;
         Some((files, turn))
     }
     pub fn spawn_refresher(self: &Arc<Self>, every_ms: u64) -> crate::rt::JoinHandle<()> {
