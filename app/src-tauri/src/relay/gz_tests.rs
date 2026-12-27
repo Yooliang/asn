@@ -36,7 +36,7 @@ const GZ: &str = "content-encoding: gzip\r\n";
 
 #[tokio::test]
 async fn _7660_呼叫後台說收壓縮的_回來的內容解開後跟沒壓縮一樣() {
-    let text = json!({ "windows": (0..200).map(|i| json!({ "name": format!("夥伴{i}"), "status": "忙碌" })).collect::<Vec<_>>() }).to_string();
+    let text = json!({ "members": (0..200).map(|i| json!({ "name": format!("夥伴{i}"), "status": "忙碌" })).collect::<Vec<_>>() }).to_string();
     let small = packed(&text);
     assert!(small.len() * 5 < text.len());
     let (gz, seen) = server("200 OK", GZ, small).await;
