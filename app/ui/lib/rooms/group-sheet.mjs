@@ -56,7 +56,7 @@ export const GroupSheet = {
           <legend>要帶進群組的我的夥伴（可以不選）</legend>
           <label class="gs-pick" v-for="c in s.choices" :key="c.key">
             <input type="checkbox" :checked="s.picks.includes(c.key)" @change="flow.togglePick(c.key)">
-            <span class="gs-pick-name">{{ c.label }}</span><small class="gs-sub" v-if="aiRowInfo(c).device">{{ aiRowInfo(c).device }}</small><small class="gs-sub off" v-if="aiRowInfo(c).offline">{{ aiRowInfo(c).offlineText }}</small>
+            <span class="gs-who"><span class="gs-pick-name">{{ c.label }}</span><small class="gs-sub" v-if="aiRowInfo(c).device">{{ aiRowInfo(c).device }}</small><small class="gs-sub off" v-if="aiRowInfo(c).offline">{{ aiRowInfo(c).offlineText }}</small></span>
           </label>
         </fieldset>
         <asn-status v-else-if="roster" :kind="roster.kind" :text="roster.text" retry @retry="$emit('roster-retry')"></asn-status>
@@ -145,7 +145,7 @@ export const GroupSheet = {
         <h3 class="gs-h">真人</h3>
         <ul class="gs-members">
           <template v-for="m in humans" :key="m.ref">
-            <li><span class="gs-av human" aria-hidden="true">{{ initial(m.label) }}</span><span class="gs-name">{{ m.label }}</span><small class="gs-badge" v-if="m.host">主持人</small><small class="gs-badge" v-if="m.mine">你</small><small class="gs-sub" v-if="flow.noteOf(m)">{{ AI_NOTE_LABEL }}：{{ flow.noteOf(m) }}</small><asn-button v-if="flow.isInviter(m)" :disabled="s.busy || flow.web || s.editingNote === m.ref" :aria-describedby="flow.web ? 'gs-note-web' : null" @click="flow.openNote(m.ref)">{{ MEMBER_NOTE_TEXT.button }}</asn-button><asn-button v-if="flow.canRemove(m)" state="danger" :disabled="s.busy || flow.web || s.removing === m.ref" :aria-describedby="flow.web ? 'gs-rm-web' : null" @click="flow.askRemove(m.ref)">{{ MEMBER_REMOVE_TEXT.button }}</asn-button></li>
+            <li><span class="gs-av human" aria-hidden="true">{{ initial(m.label) }}</span><span class="gs-who"><span class="gs-name">{{ m.label }}</span><small class="gs-badge" v-if="m.host">主持人</small><small class="gs-badge" v-if="m.mine">你</small><small class="gs-sub" v-if="flow.noteOf(m)">{{ AI_NOTE_LABEL }}：{{ flow.noteOf(m) }}</small></span><asn-button v-if="flow.isInviter(m)" :disabled="s.busy || flow.web || s.editingNote === m.ref" :aria-describedby="flow.web ? 'gs-note-web' : null" @click="flow.openNote(m.ref)">{{ MEMBER_NOTE_TEXT.button }}</asn-button><asn-button v-if="flow.canRemove(m)" state="danger" :disabled="s.busy || flow.web || s.removing === m.ref" :aria-describedby="flow.web ? 'gs-rm-web' : null" @click="flow.askRemove(m.ref)">{{ MEMBER_REMOVE_TEXT.button }}</asn-button></li>
             <li v-if="s.editingNote === m.ref">
               <fieldset class="gs-fs">
                 <label class="gs-field">
@@ -199,18 +199,18 @@ export const GroupSheet = {
         </ul>
         <h3 class="gs-h" ref="addHead" :class="{ 'gs-focus': s.focusAdd }">加我的另一個 AI</h3>
         <ul class="gs-members">
-          <li v-for="a in s.addable" :key="a.key"><span class="gs-av ai" aria-hidden="true">{{ initial(a.label) }}</span><span class="gs-name">{{ a.label }}</span><small class="gs-sub" v-if="aiRowInfo(a).device">{{ aiRowInfo(a).device }}</small><small class="gs-sub off" v-if="aiRowInfo(a).offline">{{ aiRowInfo(a).offlineText }}</small><asn-button :disabled="s.busy" @click="flow.addAi(a.key)">帶進來</asn-button></li>
+          <li v-for="a in s.addable" :key="a.key"><span class="gs-av ai" aria-hidden="true">{{ initial(a.label) }}</span><span class="gs-who"><span class="gs-name">{{ a.label }}</span><small class="gs-sub" v-if="aiRowInfo(a).device">{{ aiRowInfo(a).device }}</small><small class="gs-sub off" v-if="aiRowInfo(a).offline">{{ aiRowInfo(a).offlineText }}</small></span><asn-button :disabled="s.busy" @click="flow.addAi(a.key)">帶進來</asn-button></li>
           <li v-if="!s.addable.length && roster"><asn-status :kind="roster.kind" :text="roster.text" retry @retry="$emit('roster-retry')"></asn-status></li>
           <li class="gs-empty" v-else-if="!s.addable.length">你名下沒有其他夥伴可以帶進來。</li>
         </ul>
         <asn-note>{{ PRIVACY_NOTE }}</asn-note>
-        <asn-status v-if="s.leaving" kind="warn" text="確定要退出這個群組嗎？你和你帶進來的夥伴都會一起退出。"></asn-status>
       </template>
 
       <asn-note v-if="s.note" role="status">{{ s.note }}</asn-note>
     </div>
 
     <asn-status class="gs-status" v-if="s.error" kind="fail" :text="s.error"></asn-status>
+    <div class="gs-status" v-if="s.view === 'manage' && s.leaving"><asn-confirm danger text="確定要退出這個群組嗎？你和你帶進來的夥伴都會一起退出。" yes="退出群組" no="先不要" :busy="s.busy" @yes="flow.leave()" @no="flow.cancelLeave()"></asn-confirm></div>
     <footer class="gs-foot">
       <template v-if="made">
         <asn-button @click="flow.close()">{{ GROUP_MADE_TEXT.close }}</asn-button>
@@ -237,14 +237,8 @@ export const GroupSheet = {
         <asn-button level="primary" v-else :disabled="s.busy" @click="flow.acceptInvite()">{{ s.busy ? '加入中…' : '加入群組' }}</asn-button>
       </template>
       <template v-else-if="s.view === 'manage'">
-        <template v-if="s.leaving">
-          <asn-button @click="flow.cancelLeave()">先不要</asn-button>
-          <asn-button state="danger" :disabled="s.busy" @click="flow.leave()">退出群組</asn-button>
-        </template>
-        <template v-else>
-          <asn-button state="danger" @click="flow.askLeave()">退出群組</asn-button>
-          <asn-button level="primary" @click="flow.close()">完成</asn-button>
-        </template>
+        <asn-button state="danger" :disabled="s.leaving" @click="flow.askLeave()">退出群組</asn-button>
+        <asn-button level="primary" @click="flow.close()">完成</asn-button>
       </template>
     </footer>
 </asn-dialog>`,

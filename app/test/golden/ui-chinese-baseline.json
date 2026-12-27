@@ -220,7 +220,7 @@
     "app/ui/lib/rooms/collab.mjs": 42,
     "app/ui/lib/rooms/group-flow.mjs": 8,
     "app/ui/lib/rooms/group-offline.mjs": 6,
-    "app/ui/lib/rooms/group-sheet.mjs": 55,
+    "app/ui/lib/rooms/group-sheet.mjs": 53,
     "app/ui/lib/rooms/groups.mjs": 95,
     "app/ui/lib/rooms/invite-hold.mjs": 3,
     "app/ui/lib/rooms/invite-preview.mjs": 1,
