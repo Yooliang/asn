@@ -727,7 +727,7 @@ async function restoreOpenSession(r) {
     ui.tabs = tabs
     if (!ui.active || !tabs.includes(ui.active)) ui.active = (tabs.includes(r.active) ? r.active : '') || (tabs.includes(savedMe.lastChat) ? savedMe.lastChat : '') || tabs.at(-1) || ''
     rooms = tabs.filter(isRoomChat)
-    for (const id of rooms) openedRooms.add(id)   // 群組分頁要持續讀新訊息（不經 openRoomChat：它會把主視窗拉到前面）
+    for (const id of rooms) openedRooms.add(id)
     for (const id of tabs) if (!isPanelTab(id)) pushLog(id)
     if (ui.active && !isPanelTab(ui.active) && !isRoomChat(ui.active)) { core.markRead(ui.active); void core.syncHistory(ui.active) }
     narrowBack.catchUp()
