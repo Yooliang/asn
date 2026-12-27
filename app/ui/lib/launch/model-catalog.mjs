@@ -13,6 +13,8 @@ export const MODEL_CATALOG = [
   { id: 'pi', toolId: 'pi', profileId: 'pi', label: 'pi', mode: 'window', modeLabel: '開在 ASN 終端', foregroundOnly: true, channelOnly: true, channels: { term: { status: 'window', why: '開在 ASN 終端，靠 pi 擴充收發信' }, acp: { status: 'no', why: 'pi 不支援' }, pi: { status: 'ok', why: '可以切換提供者和模型' } } },
 ]
 
+export const catalogLabel = id => MODEL_CATALOG.find(m => m.id === id)?.label ?? id
+
 export const isTermProfile = p => p?.mode === 'term' || (typeof p?.id === 'string' && MODEL_CATALOG.some(m => p.id === `${m.id}-term`))
 
 export const CHANNEL_LABEL = { acp: 'acp通道', pi: 'asn終端（pi shell）', term: 'asn終端（原生 cli）' }
@@ -125,7 +127,7 @@ export function switchModelsFor(engine, { piModels = null } = {}) {
  * 回 { show, kind: 'aliases'|'list'|'', vendor, models, note }；kind 'list' 的清單要向本機讀（vendor 是 agent_models 的廠牌），models 先給空的。
  */
 export const LAUNCH_MODEL_RUN = { claude: 'term', codex: 'term', gemini: 'acp', grok: 'acp' }
-const LOCAL_ONLY_VENDORS = ['codex', 'grok']
+const LOCAL_ONLY_VENDORS = ['codex']
 export const NO_ENGINE_NOTE = '這個啟動設定沒有寫明是哪一家，不能指定型號'
 // 視窗開法只認 profile 明寫 engine 與這一家同名（claude→claude、codex→codex），背景（內建通道）不看
 const engineAccepts = (vendorId, run, engine) => run === 'acp' || engine === vendorId

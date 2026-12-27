@@ -1,7 +1,7 @@
 use super::*;
 use crate::agent_tools::models::Vendor;
 
-pub const REMOTE_MODEL_VENDORS: [&str; 2] = ["claude", "gemini"];
+pub const REMOTE_MODEL_VENDORS: [&str; 3] = ["claude", "gemini", "grok"];
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum RemoteModel {
@@ -74,7 +74,7 @@ mod tests {
             assert!(cases.iter().any(|(id, _)| *id == v), "{v} 加進回報，這裡也要加它的開法");
         }
         for (id, p) in &cases {
-            let taken = remote_model_plan(&json!({ "model": "m-1" }), id, p, &|_| Ok(true)).is_ok();
+            let taken = remote_model_plan(&json!({ "model": "m-1" }), id, p, &|_, _| Ok(true)).is_ok();
             assert_eq!(taken, REMOTE_MODEL_VENDORS.contains(id), "{id}：回報說能選，就一定要收；收了就要回報");
         }
     }

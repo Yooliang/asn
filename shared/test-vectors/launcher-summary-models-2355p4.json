@@ -3,7 +3,8 @@
   "launch_model": true,
   "launch_model_vendors": [
     "claude",
-    "gemini"
+    "gemini",
+    "grok"
   ],
   "models": [
     {

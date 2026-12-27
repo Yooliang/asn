@@ -27,7 +27,7 @@
         },
         "pick-model": {
           "status": "done",
-          "why": "只能在這台電腦開的時候選，開在別台還不行；沒在真的 Windows 上試過"
+          "why": "開在別台時，那台的 ASN 要先更新才選得到；沒在真的 Windows 上試過"
         },
         "mail-in": {
           "status": "done"
@@ -80,7 +80,7 @@
         },
         "effort": {
           "status": "partial",
-          "why": "電腦端調得動，選的畫面等切換模型那一串；沒在真的 Windows 上試過",
+          "why": "這台調得動，詳情也列得出可以選的；選的畫面等切換模型那一串，別台要等後台收得到思考強度（#7049）；沒在真的 Windows 上試過",
           "issues": [
             6998
           ]

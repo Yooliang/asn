@@ -351,7 +351,7 @@ impl AcpAdmin for AcpAdminImpl {
         let s = self.find(key)?.snapshot();
         let model = Some(s.model.trim()).filter(|m| !m.is_empty());
         let [r, w, e, n] = s.permissions;
-        Some(json!({
+        let mut out = json!({
             "pid": s.pid,
             "model": model,
             "engine": s.engine_label,
@@ -363,7 +363,14 @@ impl AcpAdmin for AcpAdminImpl {
             "process_running": s.process_running,
             "has_session": s.has_session,
             "load_session": s.load_session,
-        }))
+        });
+        if let Some(e) = s.effort {
+            out["efforts"] = json!(e.levels);
+            if e.has(&e.now) {
+                out["effort"] = json!(e.now);
+            }
+        }
+        Some(out)
     }
 
     fn restart(&self, key: &WorkerKey) -> Result<Value, String> {
@@ -391,7 +398,7 @@ impl AcpAdmin for AcpAdminImpl {
     fn set_effort(&self, key: &WorkerKey, level: &str) -> Result<Value, String> {
         let w = self.find(key).ok_or_else(|| self.missing(key))?;
         let pid = w.admin_set_effort(level)?;
-        Ok(json!({ "kind": "acp", "pid": pid, "effort": level, "restarted": false }))
+        Ok(json!({ "kind": "acp", "pid": pid, "effort": w.snapshot().effort.map(|e| e.now), "restarted": false }))
     }
 
     fn remove(&self, key: &WorkerKey) -> Result<Value, String> {

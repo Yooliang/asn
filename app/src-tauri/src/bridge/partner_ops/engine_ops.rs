@@ -1,6 +1,33 @@
 //! PartnerOps：內建通道、pi、接手（grok 等）各引擎的遠端操作。
 use super::*;
 
+fn switch_acp(acp: &dyn AcpAdmin, key: &WorkerKey, model: &str, effort: &str) -> OpResult {
+    let switched = match (model, effort) {
+        ("", e) if !e.is_empty() => None,
+        _ => match acp.set_model(key, model) {
+            Ok(r) => Some(r),
+            Err(e) => return failed(e),
+        },
+    };
+    let model_text = switched.as_ref().map(|r| {
+        let how = if r["restarted"] == json!(true) { "工作者帶同一段對話重開了，對話保留" } else { "沒有重開，對話保留" };
+        let keep = if r["saved"] == json!(false) { "；但沒能記下來，重開 ASN 後會回到原本的模型" } else { "" };
+        format!("已切換模型：{how}{keep}")
+    });
+    if effort.is_empty() {
+        return ok(model_text.unwrap_or_default(), switched);
+    }
+    match (acp.set_effort(key, effort), switched) {
+        (Ok(r), Some(mut all)) => {
+            all["effort"] = r["effort"].clone();
+            ok(format!("{}；思考強度也換好了", model_text.unwrap_or_default()), Some(all))
+        }
+        (Ok(r), None) => ok("已調整思考強度：沒有重開，對話保留", Some(r)),
+        (Err(e), Some(_)) => failed(format!("模型已換成 {model}，但是{e}")),
+        (Err(e), None) => failed(e),
+    }
+}
+
 impl PartnerOps {
     /// 收發室管理的 ACP 工作者（`key` 是它的固定編號鍵，`op.name` 是夥伴目錄記的現名）：只支援詳情、重開、換班接手、關閉（停止本次執行）、切換模型、移除、改名，其餘回「這類夥伴不支援」。
     /// 動的是工作者驅動記錄在案的 pid，不找程序、不比對名稱；同名的 Claude 視窗還活著時不猜
@@ -26,15 +53,7 @@ impl PartnerOps {
                     return failed(CONSENT_OFF);
                 }
                 if op.op == "model" {
-                    // 模型代號由工作者再比對可選清單（Grok：agent 列出的；agy：agy models），不在清單裡就拒絕
-                    return match acp.set_model(key, op.model.trim()) {
-                        Ok(r) => {
-                            let how = if r["restarted"] == json!(true) { "工作者帶同一段對話重開了，對話保留" } else { "沒有重開，對話保留" };
-                            let keep = if r["saved"] == json!(false) { "；但沒能記下來，重開 ASN 後會回到原本的模型" } else { "" };
-                            ok(&format!("已切換模型：{how}{keep}"), Some(r))
-                        }
-                        Err(e) => failed(e),
-                    };
+                    return switch_acp(acp, key, op.model.trim(), op.effort.trim());
                 }
                 if op.op == "remove" {
                     self.stage(op, "closing");

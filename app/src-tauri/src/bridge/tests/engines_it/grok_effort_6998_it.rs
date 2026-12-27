@@ -50,3 +50,17 @@ async fn 記下的型號沒套用成_名單寫它實際在用的那個() {
     h.set.refresh_all().await;
     assert_eq!(h.set.windows().pop().and_then(|w| w.model.clone()).as_deref(), Some("grok-4.7"));
 }
+
+#[tokio::test]
+async fn _6998_grok_的詳情_帶目前這一檔與可以選的_型號沒有檔位就都不帶() {
+    let grok = worker("Grok", "acp", json!({ "roster_engine": "grok" }));
+    let h = eh(Some(json!([grok])), &[("FAKE_ACP_MODELS", "grok-4.6,grok-mini"), ("FAKE_ACP_EFFORTS", "grok-4.6=xhigh/high/low")], "acp", &[]).await;
+    let admin = ByShown(h.set.acp_admin().unwrap());
+    wait_pid(&admin, "Grok", |_| true).await;
+    set_effort_blocking(&admin, "Grok", "xhigh").await.unwrap();
+    let v = admin.info("Grok").unwrap();
+    assert_eq!((&v["effort"], &v["efforts"]), (&json!("xhigh"), &json!(["low", "high", "xhigh"])));
+    set_model_blocking(&admin, "Grok", "grok-mini").await.unwrap();
+    let v = admin.info("Grok").unwrap();
+    assert!(v.get("effort").is_none() && v.get("efforts").is_none(), "{v}");
+}

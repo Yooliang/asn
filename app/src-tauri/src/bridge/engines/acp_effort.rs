@@ -5,32 +5,30 @@ pub const EFFORT_OPTION: &str = "reasoning_effort";
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Effort {
     pub now: String,
-    pub levels: Vec<(String, String)>,
+    pub levels: Vec<String>,
+}
+
+const LOW_TO_HIGH: [&str; 7] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+fn valid_level(v: &str) -> bool {
+    (1..=16).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_lowercase())
 }
 
 pub fn effort_of(options: &Value) -> Option<Effort> {
     let row = options.as_array()?.iter().find(|o| o.get("id").and_then(Value::as_str) == Some(EFFORT_OPTION))?;
     let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).map(String::from);
-    let levels: Vec<(String, String)> = row
-        .get("options")?
-        .as_array()?
-        .iter()
-        .filter_map(|o| {
-            let id = text(o, "value").filter(|v| super::acp_models::valid_model(v))?;
-            let name = text(o, "name").filter(|n| !n.trim().is_empty()).unwrap_or_else(|| id.clone());
-            Some((id, name))
-        })
-        .collect();
+    let mut levels: Vec<String> = row.get("options")?.as_array()?.iter().filter_map(|o| text(o, "value").filter(|v| valid_level(v))).collect();
+    levels.sort_by_key(|v| LOW_TO_HIGH.iter().position(|k| k == v).unwrap_or(LOW_TO_HIGH.len()));
     (!levels.is_empty()).then(|| Effort { now: text(row, "currentValue").unwrap_or_default(), levels })
 }
 
 impl Effort {
     pub fn has(&self, level: &str) -> bool {
-        self.levels.iter().any(|(id, _)| id == level)
+        self.levels.iter().any(|id| id == level)
     }
 
     pub fn not_listed(&self, level: &str) -> String {
-        format!("目前的型號沒有「{level}」這一檔思考強度。可選：{}", self.levels.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>().join("、"))
+        format!("目前的型號沒有「{level}」這一檔思考強度。可選：{}", self.levels.join("、"))
     }
 }
 
@@ -49,10 +47,18 @@ mod tests {
     fn _6998_真的_grok_開場回應_讀得出檔位與目前的值() {
         let r = real();
         let e = effort_of(&r["session_new"]["configOptions"]).unwrap();
-        assert_eq!(e, Effort { now: "high".into(), levels: vec![("low".into(), "Low".into()), ("high".into(), "High".into())] });
+        assert_eq!(e, Effort { now: "high".into(), levels: vec!["low".into(), "high".into()] });
         assert_eq!(effort_of(&r["set_low"]["configOptions"]).unwrap().now, "low");
         assert!(e.has("low") && !e.has("max"));
         assert!(e.not_listed("max").ends_with("可選：low、high"));
+    }
+
+    #[test]
+    fn _6998_真的_grok_由高到低列_交出去的由低到高() {
+        let told = &real()["session_new"]["models"]["availableModels"][0]["_meta"]["reasoningEfforts"];
+        assert_eq!(told[0]["value"], "xhigh");
+        let e = effort_of(&json!([{ "id": "reasoning_effort", "currentValue": "high", "options": told }])).unwrap();
+        assert_eq!(e.levels, ["low", "medium", "high", "xhigh"]);
     }
 
     #[test]
