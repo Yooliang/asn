@@ -57,11 +57,8 @@ export const REASON = {
 const ACP_WHY = {
   resume: '這個夥伴由 ASN 內建通道執行，不需要喚醒；要重新啟動請用「重開」',
 }
-// pi 視窗：開放「切換模型」「改名」（0.2 A4；經 pi 擴充的控制檔，電腦端見 bridge/engines/pi_control.rs）與「關閉」（只結束那個 pi 與子孫，見 partner_ops.rs close_pi）；
-// 離線時可「喚醒」（#468，電腦端見 partner_ops.rs resume_pi）；其餘電腦端還沒接，反灰並各自說明。改名要新版的 pi 擴充，舊擴充電腦端會回「請更新擴充」
-export const PI_OPS = ['rename', 'model', 'close']
+export const PI_OPS = ['info', 'rename', 'model', 'close']
 const PI_WHY = {
-  info: '這是 pi 視窗，詳情還沒開放',
   handover: '這是 pi 視窗，換班接手還沒開放',
   restart: REASON.restartOnlyAcp,
 }
@@ -575,9 +572,8 @@ export function infoRows(result, friend = null) {
   add('外殼', names.join(' → '))
   const mod = pick(r, 'mod', 'mod_installed', 'asn_mod')
   const modOn = typeof mod === 'boolean' ? mod : mod && typeof mod === 'object' ? mod.installed !== false : null
-  const devMod = friend && typeof friend === 'object' ? friend.deviceMod : null
+  const devMod = String(engine ?? '').toLowerCase() !== 'pi' && friend && typeof friend === 'object' ? friend.deviceMod : null
   if (devMod) {
-    // 這個視窗有沒有載入：詳情是電腦當場查的，優先；沒有才用名單帶的
     const loaded = modOn != null ? modOn : typeof friend.modLoaded === 'boolean' ? friend.modLoaded : null
     add('Claude 外掛', claudeModText(devMod, loaded))
   } else if (modOn != null) add('ASN 外掛', modOn ? '已安裝' : '沒有安裝')

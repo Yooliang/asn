@@ -677,6 +677,7 @@ mod typed_name;
 use self::typed_name::NameScope;
 pub(crate) use self::handoff_ask::{ask_handoff_text, AskFacts, Notifier};
 mod window_find;
+mod window_info;
 mod takeover;
 mod takeover_perm;
 #[cfg(feature = "gui")]

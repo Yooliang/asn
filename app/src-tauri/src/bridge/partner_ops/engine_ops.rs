@@ -115,7 +115,6 @@ impl PartnerOps {
         r
     }
 
-    /// pi 視窗：開放「切換模型」「改名」（走擴充的控制檔管道，見 engines/pi_control.rs；pi 忙碌時排隊）與「關閉」
     pub(super) fn execute_pi(&self, op: &Op, window: &roster::Window) -> OpResult {
         if op.op == "close" {
             return self.close_pi(op, window);
@@ -127,8 +126,11 @@ impl PartnerOps {
             }
             return r;
         }
+        if op.op == "info" {
+            return self.info_pi(window);
+        }
         if op.op != "model" {
-            return failed("pi 視窗目前只能切換模型、改名和關閉，其他操作尚未開放");
+            return failed("pi 視窗目前只能看詳情、切換模型、改名和關閉，其他操作尚未開放");
         }
         let os = self.env.os();
         let env = super::engines::pi_control::SetModelEnv { now: &|| self.env.now_ms(), alive: &|p| os.alive(p), sleep: &|ms| self.env.pi_sleep(ms), wait_ms: self.env.pi_wait_ms(), poll_ms: 500 };
