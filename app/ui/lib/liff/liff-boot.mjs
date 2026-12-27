@@ -4,6 +4,7 @@ import { createBackLayer } from './liff-layer.mjs'
 import { liffPath, liffRoute } from './liff-route.mjs'
 import { wakeOnForeground } from '../core/paced-query.mjs'
 import { guardImeKeys } from '../core/ime-keys.mjs'
+import { keepHandlersOnClockBack } from '../core/clock-back.mjs'
 import { setDraftKeeper } from '../chat/draft-store.mjs'
 
 export const LIFF_HISTORY_MARK = 'asnLiff'
@@ -47,6 +48,7 @@ export function mountLiff({ Vue, login, hostCall, page, parts = {}, screen = nul
     },
   })
   guardImeKeys(page)
+  keepHandlersOnClockBack(page)
   page.addEventListener('popstate', () => { if (!layer.popped()) void app.open(liffRoute(page.location.pathname)) })
   if (screen) wakeOnForeground(screen, [app.catchUp, app.poll, app.listQuery])
   return { app, done: entry.done.then(() => landed).then(() => mounted) }
