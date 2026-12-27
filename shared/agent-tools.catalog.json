@@ -11,10 +11,12 @@
         "kind": "verified"
       },
       "loginCommand": [
-        "claude"
+        "claude",
+        "auth",
+        "login"
       ],
       "install_blurb": "將從 Anthropic 官方網站下載 Claude Code，比對檔案雜湊、驗過數位簽章後才安裝。",
-      "login_blurb": "終端機會啟動 Claude Code，依畫面在瀏覽器完成登入。"
+      "login_blurb": "瀏覽器會打開 Claude 的登入頁，依畫面完成登入。"
     },
     {
       "id": "codex",
@@ -25,10 +27,11 @@
         "kind": "manual"
       },
       "loginCommand": [
-        "codex"
+        "codex",
+        "login"
       ],
       "install_blurb": "ASN 還不能替你安裝 Codex，請到 OpenAI 官網照說明安裝；裝好後 ASN 會自動偵測。",
-      "login_blurb": "請在終端機選擇使用 ChatGPT 登入。"
+      "login_blurb": "瀏覽器會打開 ChatGPT 的登入頁，依畫面完成登入。"
     },
     {
       "id": "agy",

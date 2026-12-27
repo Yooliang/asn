@@ -6,8 +6,8 @@ import { readMigration, runnable } from '../tools/schema-lib.mjs'
 import { dmFixture, one, all, U1, U2, T1, PHN, PC, W1, W2, WEB, CLD, Q2, QW, P1, P2, P9, ME, AI1, AI2 } from './_dm_fixture.mjs'
 
 closeAtEnd()
-const API = '20261224020400_pair_api.sql'
-const INDEXES = ['20261224020100_room_messages_push_due_idx.sql', '20261224020200_room_messages_node_at_idx.sql', '20261224020300_rooms_pair_b_idx.sql']
+const API = '20261227500600_pair_api.sql'
+const INDEXES = ['20261227500300_room_messages_push_due_idx.sql', '20261227500400_room_messages_node_at_idx.sql', '20261227500500_rooms_pair_b_idx.sql']
 const downOf = f => readMigration(`../rollback/${f.replace('.sql', '_down.sql')}`)
 const { open, skip } = await dmFixture()
 
@@ -435,15 +435,15 @@ test('#3069 靜態：索引不擋寫入、一支只做一件；沒有刪資料�
   }
   assert.deepEqual(destructiveParts(readMigration(API)), [])
   for (const sql of [readMigration(API), downOf(API)]) assert.match(sql, /^begin;\n\nset local lock_timeout = '5s';$/m)
-  const { db } = await open()
+  const { db } = await open({ upto: '20261227500750' })
   const left = () => all(db, `select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('relay', 'public') and (p.proname ~ '^(asn_relay_)?pair_' or p.proname in ('dm_actor', 'dm_state', 'dm_name', 'dm_who', 'dm_rooms_on_node', 'dm_nodes', 'dm_identity_has_node', 'asn_relay_room_ack', 'asn_relay_room_delivered'))`)
   assert.ok((await left()).length > 20)
-  await db.exec(downOf('20261224020500_pair_hooks.sql'))
+  await db.exec(downOf('20261227500700_pair_hooks.sql'))
   await db.exec(downOf(API))
   assert.deepEqual(await left(), [])
   assert.equal(await one(db, `select count(*)::int from pg_trigger where tgname like 'room_cursors_%gone'`), 0)
   await db.exec(runnable(readMigration(API)))
-  await db.exec(runnable(readMigration('20261224020500_pair_hooks.sql')))
+  await db.exec(runnable(readMigration('20261227500700_pair_hooks.sql')))
   assert.ok((await left()).length > 20, '退回之後可以再套')
 })
 
@@ -468,6 +468,8 @@ for (const [why, from, to, check] of [
     async s => { const room = await talk(s, 4); await s.delivered(ai1, room, 3); return (await s.delivered(ai1, room, 1)).delivered_seq < 3 }],
   ['水位不停在看不到的那則前面', "\n     and m.seq > coalesce((select k.visible_from_seq from relay.room_members k where k.room_id = p_room and k.identity = p_identity), 0)", '',
     async s => { const room = await talk(s, 5); await s.db.exec(JOINED_LATE(room)); return (await s.ack(ai1, room, [3, 4, 5])).acked_seq === 0 }],
+  ['寄信順手推已讀時不管看不到的那幾則', 'greatest(me.read_seq, me.visible_from_seq)', 'me.read_seq',
+    async s => { const room = await talk(s, 2); await s.db.exec(JOINED_LATE(room)); await s.post(ai1, room, '回'); return await one(s.db, `select read_seq::int from relay.room_members where identity = '${AI1}'`) !== 3 }],
   ['附件只給兩端的設備', ' and relay.dm_identity_has_node(m.identity, p_node))\n$function$;', ')\n$function$;',
     async s => { const { room } = await s.openWith(ai1, { p_peer_partner: P2 }); return one(s.db, 'select relay.pair_attach_ok($1, $2)', [PC, room]) }],
   ['同步鈴只敲有回報支援的', "n.id is distinct from p_except and relay.node_cap_fresh(n.id, 'dm_sync')", 'n.id is distinct from p_except',

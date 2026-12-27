@@ -62,7 +62,7 @@ async function sentAttachments(deps: PairDeps, node: string, ids: string[], room
   const { data, error } = await deps.rpc("asn_relay_pair_sent", { p_node: node, p_client_id: null, p_room: room, p_seq: seq, p_attachments: ids });
   if (error) {
     console.error("asn_relay_pair_sent", error);
-    return [];
+    return ids;
   }
   return Array.isArray(data?.missing) ? data.missing : [];
 }

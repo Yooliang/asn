@@ -6,8 +6,8 @@ import { destructiveParts } from '../../release/migration_risk.mjs'
 import { SNAPSHOT_SQL, SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tools/schema-lib.mjs'
 
 closeAtEnd()
-const F = '20261224010000_dm_room_schema.sql'
-const IDX = '20261224010100_room_messages_client_uidx.sql'
+const F = '20261227500000_dm_room_schema.sql'
+const IDX = '20261227500100_room_messages_client_uidx.sql'
 const downOf = f => readMigration(`../rollback/${f.replace('.sql', '_down.sql')}`)
 const mig = readMigration(F)
 const down = downOf(F)
@@ -20,7 +20,6 @@ const GROUP_ONLY = {
   'relay.group_limit_hit': [[" and r.kind = 'group'", ''], [" and r.kind = 'group'", '']],
   'relay.report_can_read': [[" and r.kind = 'group'", '']],
   'public.asn_relay_attach_access': [["\n     and exists (select 1 from relay.rooms g where g.id = a.room_id and g.kind = 'group')", '']],
-  'public.asn_relay_group_list': [[" and r.kind = 'group'", ''], [" and r.kind = 'group'", '']],
 }
 const bare = sql => sql.split('\n').filter(l => !/^\s*--/.test(l)).join('\n')
 const fnOf = (sql, name) => {
@@ -31,7 +30,7 @@ const fnOf = (sql, name) => {
 }
 const lastDefiner = name => before.filter(f => readMigration(f).toLowerCase().includes(`create or replace function ${name}(`)).at(-1)
 
-test('#3069 靜態：八支函式以最後一版為底，只多「只看群組」的條件；回復檔換回上一版', () => {
+test('#3069 靜態：七支函式以最後一版為底，只多「只看群組」的條件；回復檔換回上一版', () => {
   for (const [name, cuts] of Object.entries(GROUP_ONLY)) {
     const prev = bare(fnOf(readMigration(lastDefiner(name)), name))
     let now = fnOf(mig, name)
@@ -51,8 +50,8 @@ test('#3069 靜態：會自動部署，所以不含刪資料、鎖等太久就�
   }
   assert.match(mig, /on relay\.rooms \(pair_a, pair_b\) where kind = 'pair'/)
   assert.doesNotMatch(mig, /index [^;]*on relay\.room_messages/)
-  assert.match(readMigration(IDX), /^create unique index concurrently room_messages_client_uidx [^;]+;\n$/)
-  assert.match(downOf(IDX), /^drop index concurrently if exists relay\.room_messages_client_uidx;\n$/)
+  assert.match(readMigration(IDX), /^create unique index concurrently room_messages_from_client_uidx [^;]+;\n$/)
+  assert.match(downOf(IDX), /^drop index concurrently if exists relay\.room_messages_from_client_uidx;\n$/)
 })
 
 const PGlite = await fastPGlite()
@@ -163,17 +162,10 @@ test('#3069 兩人對話只收唯一鍵上的那兩個身分，第三個人、�
   assert.equal(await one(db, `select count(*)::int from relay.room_members where room_id = $1`, [g.id]), 3)
 })
 
-test('#3069 列群組的地方看不到兩人對話：清單、離開過的、群組數上限、同群組可看回報', { skip }, async () => {
+test('#3069 數群組與看回報的地方不算兩人對話：群組數上限、同群組可看回報', { skip }, async () => {
   const { db, rpc } = await open()
   const g = await rpc('asn_relay_group_create', { p_user: U1, p_node: PHN, p_name: '案子', p_ai: [`${W1}~p01`] })
   await meAndAi(db)
-  const list = (node, user) => rpc('asn_relay_group_list', { p_node: node, p_owner: false, p_signed_user: user })
-  assert.deepEqual((await list(PHN, U1)).rooms.map(r => r.id), [g.id])
-  assert.deepEqual((await list(W1, null)).rooms.map(r => r.id), [g.id])
-  await db.exec(`update relay.room_members set left_at = now() where room_id = 'pair1'`)
-  assert.deepEqual((await list(PHN, U1)).left_rooms, [])
-  await db.exec(`update relay.room_members set left_at = null where room_id = 'pair1'`)
-
   const hit = creating => one(db, `select relay.group_limit_hit('${U1}', $1)`, [creating])
   for (let i = 0; i < 60; i++) {
     await addPair(db, `many${i}`, ME, `n:many${i}`)
@@ -292,7 +284,7 @@ test('#3069 同一台同一個 client_id 只能有一則；別台可以相同，
   const C = 'cccccccc-0000-0000-0000-000000000001'
   const put = (seq, node, client) => db.query(`insert into relay.room_messages(room_id, seq, from_member, trust, body, from_node, client_id) values ('pair1', $1, 'x', 'member', 'b', $2, $3)`, [seq, node, client])
   await put(10, W1, C)
-  await assert.rejects(put(11, W1, C), /room_messages_client_uidx/)
+  await assert.rejects(put(11, W1, C), /room_messages_from_client_uidx/)
   await put(12, W2, C)
   await put(13, W1, null)
   await put(14, W1, null)
@@ -324,4 +316,44 @@ test('#3069 回復檔：沒有兩人對話時回到套用前的樣子；已經�
   const changed = Object.keys(old.functions).filter(k => back.functions[k] !== old.functions[k])
   assert.deepEqual(changed, ['public.asn_relay_attach_access(p_node text, p_id uuid)'], '只有這支原本帶註釋，回復檔不帶註釋所以指紋不同，內容由上面的靜態測試比對')
   assert.deepEqual(await one(db, `select features from relay.tenants where owner_user = '${U1}'`), { ai_wake_limit: 7 })
+})
+
+const ROOM_POST_KEY = `
+  alter table relay.room_messages add column if not exists client_node text;
+  alter table relay.room_messages add column if not exists client_id uuid;
+  alter table relay.room_messages add column if not exists client_reply jsonb;
+  create unique index if not exists room_messages_client_uidx
+    on relay.room_messages (room_id, client_node, client_id) where client_id is not null;`
+const ROOM_POST_KEY_DOWN = `
+  drop index if exists relay.room_messages_client_uidx;
+  alter table relay.room_messages drop column if exists client_reply;
+  alter table relay.room_messages drop column if exists client_id;
+  alter table relay.room_messages drop column if exists client_node;`
+const clientParts = async db => (await db.query(`
+  select attname as part from pg_attribute where attrelid = 'relay.room_messages'::regclass and attname like 'client\\_%' and not attisdropped
+  union all
+  select indexrelid::regclass || ' ' || (regexp_match(pg_get_indexdef(indexrelid), '\\((.*?)\\)'))[1] from pg_index
+   where indrelid = 'relay.room_messages'::regclass and indisunique and indisvalid and pg_get_indexdef(indexrelid) like '%client_id%'`)).rows.map(r => r.part).sort()
+const PAIR_INDEX = 'relay.room_messages_from_client_uidx from_node, client_id'
+const GROUP_PARTS = ['client_id', 'client_node', 'client_reply', 'relay.room_messages_client_uidx room_id, client_node, client_id']
+const BOTH = [...GROUP_PARTS, PAIR_INDEX].sort()
+
+test('#3069 和群組發言冪等鍵（#6825）共用 client_id 欄位：誰先套都行，兩支唯一索引都在；只退這張時不動群組那邊的欄位與索引', { skip }, async () => {
+  const apply = async (db, steps) => { for (const s of steps) await db.exec(s) }
+  const pair = [mig, readMigration(IDX)], pairDown = [downOf(IDX), down]
+  const order = async (first, second) => {
+    const { db } = await open(false)
+    await apply(db, [...first, ...second])
+    assert.deepEqual(await clientParts(db), BOTH)
+    return db
+  }
+  const groupFirst = await order([ROOM_POST_KEY], pair)
+  await apply(groupFirst, pairDown)
+  assert.deepEqual(await clientParts(groupFirst), GROUP_PARTS, '退這張，群組那邊完整留著')
+  await apply(groupFirst, pair)
+  assert.deepEqual(await clientParts(groupFirst), BOTH, '退完可以再套')
+
+  const pairFirst = await order(pair, [ROOM_POST_KEY])
+  await apply(pairFirst, [...pairDown, ROOM_POST_KEY_DOWN])
+  assert.deepEqual(await clientParts(pairFirst), [], '先退這張、再退群組那張，兩邊都清乾淨')
 })

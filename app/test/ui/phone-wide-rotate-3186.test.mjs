@@ -212,8 +212,8 @@ test('#3186 寬版手機：自己那台沒有夥伴就不列頁籤；有夥伴�
   assert.deepEqual(status, pageTabs(others, 'status', { selfNode: 'P' }).all.map(t => t.key))
 })
 
-test('#3186 守門：只有手機的寬版要求不列本機頁籤，窄版照舊', () => {
-  assert.match(read('../../ui/pages/list/core-roster.mjs'), /export const hidesOwnTab = \(\) => isPhone && !isNarrow\(\{ mode: ui\.mode, width: win\.width \}\)/)
+test('#3186 #7125 守門：手機與網頁版的寬版要求不列自己的頁籤，桌面版與窄版照舊', () => {
+  assert.match(read('../../ui/pages/list/core-roster.mjs'), /export const hidesOwnTab = \(\) => \(isPhone \|\| isWeb\) && !isNarrow\(\{ mode: ui\.mode, width: win\.width \}\)/)
   assert.match(read('../../ui/pages/list/ads-terms.mjs'), /hideEmptySelf: hidesOwnTab\(\) \}\)/)
 })
 

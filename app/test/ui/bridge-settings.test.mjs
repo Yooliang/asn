@@ -60,9 +60,10 @@ test('錯誤訊息照實顯示', async () => {
 test('守門：新增的指令都在清單裡，樞紐接得住，Rust 端有註冊對應指令', () => {
   for (const op of ['bridge-launch', 'bridge-takeover', 'bridge-takeover-yes', 'bridge-takeover-no']) assert.ok(SETTING_OPS.includes(op), op)
   const list = jsSource('ui/pages/list/list.js')
-  // bridge_set_enabled 還在 Rust 端註冊，但收發室已固定開啟，前端不再呼叫
-  const ex = fs.readFileSync(new URL('../../ui/lib/core/tauri.mjs', import.meta.url), 'utf8')   // 指令名在出口；list.js 走 bridgeApi
-  for (const [cmd, call] of [['bridge_status', 'bridgeApi.status()'], ['bridge_set_remote_launch', 'bridgeApi.setRemoteLaunch(on)'], ['bridge_takeover', 'bridgeApi.takeover()']]) {
+  const ex = fs.readFileSync(new URL('../../ui/lib/core/tauri.mjs', import.meta.url), 'utf8')
+  assert.match(ex, /setRemoteLaunch: on => accountThen\('remote_launch', on, \(\) => invoke\('bridge_status'\)\)/, '#5998 允許開新夥伴改成全帳號，寫帳號設定再讀現況')
+  assert.ok(list.includes('bridgeApi.setRemoteLaunch(on)'))
+  for (const [cmd, call] of [['bridge_status', 'bridgeApi.status()'], ['bridge_takeover', 'bridgeApi.takeover()']]) {
     assert.ok(ex.includes(`invoke('${cmd}'`) && list.includes(call), `前端呼叫 ${cmd}`)
     assert.ok(srcModule('lib.rs').includes(`${cmd},`), `lib.rs 註冊 ${cmd}`)
   }

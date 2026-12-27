@@ -13,6 +13,7 @@ import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { avatarFromFile } from '../../lib/avatar/avatar-canvas.mjs'
 import { RESIZE_DIRS, authApi, createWindowHub, ctl, emit, fpShowCancel, initFrame, knownDeviceApi, resizeFrom, siteApi, cloudApi } from '../../lib/core/tauri.mjs'
 import { NOTICE_API } from '../../lib/settings/notice-prefs.mjs'
+import { LOGIN_URL_HUB } from '../../lib/account/login-url.mjs'
 import { TAKEOVER_API } from '../../lib/partner/takeover.mjs'
 import { takeoverApi } from './takeover-api.mjs'
 import { createReleasesLoader } from '../../lib/update/releases.mjs'
@@ -23,6 +24,7 @@ import { AsnCloudClaim } from '../../parts/cloud-claim.mjs'
 import { createCloudClaim } from '../../lib/account/cloud-claim.mjs'
 import { installUiLog } from '../../lib/core/ui-log.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
+import { guardImeKeys } from '../../lib/core/ime-keys.mjs'
 import { pageScreen } from '../../shells/page-screen.mjs'
 import { FpQrCanvas, QR_TEXT, normalizeQr } from '../../lib/device/fp-qr.mjs'
 import { FP_SHOW_TEXT, FP_SHOW_WINDOW_MS, applyFpShow, groupFp16 } from '../../lib/device/fp-show.mjs'
@@ -30,6 +32,7 @@ import { AsnButton, AsnStatus } from '../../lib/core/ui-kit.mjs'
 import { capsDesktop } from '../../shells/caps-desktop.mjs'
 export const caps = capsDesktop
 import { ATTRS_DESKTOP, applyPlatformAttrs } from '../../shells/platform-attrs.mjs'
+import { guardBlankScreen } from '../../lib/core/blank-guard.mjs'
 applyPlatformAttrs(document.documentElement, ATTRS_DESKTOP)
 installUiLog({ source: 'panel' })
 
@@ -120,6 +123,9 @@ app.component('asn-button', AsnButton)
 app.component('asn-status', AsnStatus)
 await loadAvatarStyle(currentAvatarStyle())
 app.provide(NOTICE_API, authApi)
+app.provide(LOGIN_URL_HUB, eventHub)
 app.provide(TAKEOVER_API, takeoverApi)
 app.mount('#app')
+guardBlankScreen(document.getElementById('app'))
 blockContextMenu(document)
+guardImeKeys(window)

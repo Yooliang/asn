@@ -133,16 +133,20 @@ test('#5711 取名畫面收尾：登入已失效就不記完成旗標、回報�
 test('#5711 取名畫面真的掛上再收尾：登入還在就記完成旗標；登入已失效就不記、回報沒登入；連點跳過只收尾一次', async () => {
   const dummy = mountComponent({ template: '<div id="app"></div>' }, {})
   try {
+    dummy.document.getElementById('app').setAttribute('v-cloak', '')
     for (const [signed, marked] of [[true, 1], [false, 0]]) {
       let finished = 0
       const auth = { status: async () => ({ signed_in: signed }), setAccountName: async n => n }
       const pending = mountWebName({ auth, finish: async () => { finished++ }, vue: dummy.Vue })
+      const root = dummy.document.getElementById('app')
+      assert.equal(root.hasAttribute('v-cloak'), false, '#7565 取名時不算還在載入，15 秒後不能蓋上載不完的說明')
       const skip = [...dummy.document.querySelectorAll('#web-name button')].find(b => b.textContent.includes(TEXT.skip))
       assert.ok(skip, '畫面上有先跳過')
       skip.click(); skip.click()
       assert.equal(await pending, signed)
       assert.equal(finished, marked)
       assert.ok(!dummy.document.getElementById('web-name'), '畫面拆掉')
+      assert.equal(root.hasAttribute('v-cloak'), true, '#7565 取完名字，主畫面還沒出來前算載入中')
     }
   } finally { dummy.unmount() }
 })

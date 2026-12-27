@@ -236,6 +236,42 @@
    "test": "test/ui/btn-ask-box-2105.test.mjs"
   },
   {
+   "key": "drag|ui/lib/chat/file-drop.mjs|addEventListener('dragenter', enter)",
+   "kind": "drag",
+   "file": "ui/lib/chat/file-drop.mjs",
+   "anchor": "addEventListener('dragenter', enter)",
+   "status": "已有觸控替代",
+   "note": "把檔案拖進視窗是電腦限定的快捷；手機用輸入列的選檔鈕與貼上送出，走同一個送檔流程",
+   "test": "test/ui/file-drop-6041.test.mjs"
+  },
+  {
+   "key": "drag|ui/lib/chat/file-drop.mjs|addEventListener('dragleave', leave)",
+   "kind": "drag",
+   "file": "ui/lib/chat/file-drop.mjs",
+   "anchor": "addEventListener('dragleave', leave)",
+   "status": "已有觸控替代",
+   "note": "拖著檔案離開視窗就收起放開提示；手機用輸入列的選檔鈕與貼上送出，走同一個送檔流程",
+   "test": "test/ui/file-drop-6041.test.mjs"
+  },
+  {
+   "key": "drag|ui/lib/chat/file-drop.mjs|addEventListener('dragover', move)",
+   "kind": "drag",
+   "file": "ui/lib/chat/file-drop.mjs",
+   "anchor": "addEventListener('dragover', move)",
+   "status": "已有觸控替代",
+   "note": "拖著檔案移動時決定游標顯示複製或禁止；手機用輸入列的選檔鈕與貼上送出，走同一個送檔流程",
+   "test": "test/ui/file-drop-6041.test.mjs"
+  },
+  {
+   "key": "drag|ui/lib/chat/file-drop.mjs|addEventListener('drop', drop)",
+   "kind": "drag",
+   "file": "ui/lib/chat/file-drop.mjs",
+   "anchor": "addEventListener('drop', drop)",
+   "status": "已有觸控替代",
+   "note": "放開檔案就送出給目前開著的對話；手機用輸入列的選檔鈕與貼上送出，走同一個送檔流程",
+   "test": "test/ui/file-drop-6041.test.mjs"
+  },
+  {
    "key": "drag|ui/lib/roster/row-press.mjs|onDragstart: () => press.up()",
    "kind": "drag",
    "file": "ui/lib/roster/row-press.mjs",
@@ -315,15 +351,6 @@
    "status": "已有觸控替代",
    "note": "長按顯示額度回報時間",
    "test": "test/ui/account-card-2698.test.mjs"
-  },
-  {
-   "key": "hover|ui/parts/style-shell.css|.login-skip:hover",
-   "kind": "hover",
-   "file": "ui/parts/style-shell.css",
-   "anchor": ".login-skip:hover",
-   "status": "例外",
-   "note": "按鈕本來就可見，hover 只把不透明度補滿",
-   "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
    "key": "hover|ui/parts/style-shell.css|.me-dp:hover::after,.me-dp:focus-visible::after",
@@ -551,10 +578,10 @@
    "test": "test/ui/photo-zoom.test.mjs"
   },
   {
-   "key": "title|ui/lib/chat/chatpane/template.mjs|<button class=\"quote\" title=\"'跳到原訊息：' + plain(msgQuote(m).excerpt)\">",
+   "key": "title|ui/lib/chat/chatpane/template.mjs|<button class=\"quote\" title=\"'跳到原訊息：' + quoteText(m, i)\">",
    "kind": "title",
    "file": "ui/lib/chat/chatpane/template.mjs",
-   "anchor": "<button class=\"quote\" title=\"'跳到原訊息：' + plain(msgQuote(m).excerpt)\">",
+   "anchor": "<button class=\"quote\" title=\"'跳到原訊息：' + quoteText(m, i)\">",
    "status": "例外",
    "note": "title 重複可見文字，截斷時才補全，不靠它傳新資訊",
    "test": "test/ui/touch-inventory-3184.test.mjs"
@@ -902,6 +929,15 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
+   "key": "title|ui/lib/settings/settings-panel.mjs|<asn-setting-section title=\"SECURITY_TEXT.limitsHead\">",
+   "kind": "title",
+   "file": "ui/lib/settings/settings-panel.mjs",
+   "anchor": "<asn-setting-section title=\"SECURITY_TEXT.limitsHead\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
    "key": "title|ui/lib/settings/settings-panel.mjs|<asn-setting-section title=\"SECURITY_TEXT.loginHead\">",
    "kind": "title",
    "file": "ui/lib/settings/settings-panel.mjs",
@@ -924,6 +960,15 @@
    "kind": "title",
    "file": "ui/lib/settings/settings-panel.mjs",
    "anchor": "<asn-setting-section title=\"SECURITY_TEXT.viewHead\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
+   "key": "title|ui/lib/settings/settings-panel.mjs|<asn-setting-section title=\"SECURITY_TEXT.webIdleHead\">",
+   "kind": "title",
+   "file": "ui/lib/settings/settings-panel.mjs",
+   "anchor": "<asn-setting-section title=\"SECURITY_TEXT.webIdleHead\">",
    "status": "例外",
    "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
    "test": "test/ui/dialog-shell.test.mjs"
@@ -1136,6 +1181,15 @@
    "test": "test/ui/dialog-shell.test.mjs"
   },
   {
+   "key": "title|ui/pages/list/list.html|<asn-project-menu title=\"projectMenu.title\">",
+   "kind": "title",
+   "file": "ui/pages/list/list.html",
+   "anchor": "<asn-project-menu title=\"projectMenu.title\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/project-menu-5966.test.mjs"
+  },
+  {
    "key": "title|ui/pages/list/list.html|<button class=\"pdevice\" title=\"launchDisableReason(d.key) || d.label\">",
    "kind": "title",
    "file": "ui/pages/list/list.html",
@@ -1244,6 +1298,15 @@
    "test": "test/ui/touch-inventory-3184.test.mjs"
   },
   {
+   "key": "title|ui/pages/list/list.html|<div class=\"ctab\" title=\"plain(nickWithDevice(t))\">",
+   "kind": "title",
+   "file": "ui/pages/list/list.html",
+   "anchor": "<div class=\"ctab\" title=\"plain(nickWithDevice(t))\">",
+   "status": "例外",
+   "note": "title 重複分頁上看得到的名字，aria-label 多念狀態與未讀",
+   "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
    "key": "title|ui/pages/list/list.html|<iframe class=\"hero-page\" title=\"a.title\">",
    "kind": "title",
    "file": "ui/pages/list/list.html",
@@ -1251,6 +1314,24 @@
    "status": "例外",
    "note": "iframe 的無障礙名稱，不是 hover 提示",
    "test": "test/ui/touch-inventory-3184.test.mjs"
+  },
+  {
+   "key": "title|ui/pages/list/list.html|<input class=\"ghost psm-input\" title=\"headLock ? headLock.psm : null\">",
+   "kind": "title",
+   "file": "ui/pages/list/list.html",
+   "anchor": "<input class=\"ghost psm-input\" title=\"headLock ? headLock.psm : null\">",
+   "status": "變灰說明",
+   "note": "網頁版輸入格變灰，格子裡直接寫「個人訊息請在手機或電腦寫」",
+   "test": "test/ui/web-me-head-7109.test.mjs"
+  },
+  {
+   "key": "title|ui/pages/list/list.html|<select class=\"ghost status-sel\" title=\"headLock ? headLock.status : null\">",
+   "kind": "title",
+   "file": "ui/pages/list/list.html",
+   "anchor": "<select class=\"ghost status-sel\" title=\"headLock ? headLock.status : null\">",
+   "status": "已有觸控替代",
+   "note": "設定「個人」頁的狀態下方有同一句可見文字",
+   "test": "test/ui/web-me-head-7109.test.mjs"
   },
   {
    "key": "title|ui/pages/list/list.html|<settings-panel title=\"panelTitle(k, ui.panel[k])\">",
@@ -1541,6 +1622,15 @@
    "test": "test/ui/phone-frame-3498.test.mjs"
   },
   {
+   "key": "title|ui/parts/project-dialogs.mjs|<asn-dialog title=\"DLG_TITLE[dlg.kind]\">",
+   "kind": "title",
+   "file": "ui/parts/project-dialogs.mjs",
+   "anchor": "<asn-dialog title=\"DLG_TITLE[dlg.kind]\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/project-menu-5966.test.mjs"
+  },
+  {
    "key": "title|ui/parts/quota-wall-drawer.mjs|<asn-dialog class=\"asn-qdrawer\" title=\"T.drawerTitle\">",
    "kind": "title",
    "file": "ui/parts/quota-wall-drawer.mjs",
@@ -1590,6 +1680,15 @@
    "kind": "title",
    "file": "ui/parts/secret-sheet.mjs",
    "anchor": "<asn-dialog title=\"T.title\">",
+   "status": "例外",
+   "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
+   "test": "test/ui/dialog-shell.test.mjs"
+  },
+  {
+   "key": "title|ui/parts/security-account.mjs|<asn-setting-section title=\"SECURITY_TEXT.photoHead\">",
+   "kind": "title",
+   "file": "ui/parts/security-account.mjs",
+   "anchor": "<asn-setting-section title=\"SECURITY_TEXT.photoHead\">",
    "status": "例外",
    "note": "元件 title prop 是畫面上的可見標題，不是 hover 提示",
    "test": "test/ui/dialog-shell.test.mjs"

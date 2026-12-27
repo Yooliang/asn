@@ -1,3 +1,4 @@
+use super::acp_client::{token_count, ContextRead};
 use super::acp_config::WorkerCfg;
 use super::acp_policy::{agy_brain, agy_internal_read, agy_own_step_output, agy_user_home, describe_agy_tool, is_registered_agy_tool, no_path_note, redact, sensitive_write, WorkerError};
 use super::acp_sensitive::ReadTool;
@@ -44,9 +45,19 @@ struct Shared {
     rpc: Mutex<Option<Rpc>>,
     cur: Mutex<Option<Cur>>,
     last_activity: AtomicU64,
+    context: Mutex<Option<(String, u64)>>,
 }
 
 impl Shared {
+    fn new(sid: String) -> Shared {
+        Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), rpc: Mutex::new(None), cur: Mutex::new(None), last_activity: AtomicU64::new(0), context: Mutex::new(None) }
+    }
+
+    fn context_read(&self) -> ContextRead {
+        let sid = self.sid.lock().unwrap().clone();
+        self.context.lock().unwrap().as_ref().filter(|(s, _)| *s == sid).map_or(ContextRead::Unheard, |(_, used)| ContextRead::UsedOnly(*used))
+    }
+
     fn finish(&self, r: Result<TurnResult, WorkerError>) {
         let c = self.cur.lock().unwrap().take();
         if let Some(mut c) = c {
@@ -69,10 +80,9 @@ pub struct AgyDriver {
 impl AgyDriver {
     pub fn new(a: DriverArgs) -> AgyDriver {
         let sid = a.session_id.clone();
-        AgyDriver { a, sh: Arc::new(Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), rpc: Mutex::new(None), cur: Mutex::new(None), last_activity: AtomicU64::new(0) }) }
+        AgyDriver { a, sh: Arc::new(Shared::new(sid)) }
     }
 
-    /// 殺掉行程並依原因結案這一輪（violation 帶政策說明）
     fn kill(&self, why: &'static str) {
         kill_with(&self.sh, why);
     }
@@ -156,11 +166,27 @@ fn on_unparsed(sh: &Arc<Shared>, a: &DriverArgs, u: UnparsedLine) {
     kill_with(sh, "violation");
 }
 
+fn context_of_response(s: &Value) -> Option<u64> {
+    let text = |k: &str| s.get(k).and_then(Value::as_str);
+    if text("step_type") != Some("agent_response") || text("state") != Some("DONE") {
+        return None;
+    }
+    let usage = s.get("usage")?;
+    let cached = if usage.get("cache_read_tokens").is_some() { token_count(usage, "cache_read_tokens")? } else { 0 };
+    Some(token_count(usage, "input_tokens")?.saturating_add(cached)).filter(|n| *n > 0)
+}
+
 fn on_step(sh: &Arc<Shared>, a: &DriverArgs, s: Value) {
     if let Some(conv) = s.get("conversation_id").and_then(Value::as_str).filter(|c| !c.is_empty()) {
         let mut g = sh.sid.lock().unwrap();
         if g.is_empty() {
             *g = conv.to_string();
+        }
+    }
+    if let Some(used) = context_of_response(&s) {
+        let sid = sh.sid.lock().unwrap().clone();
+        if s.get("conversation_id").and_then(Value::as_str).is_none_or(|c| c.is_empty() || c == sid) {
+            *sh.context.lock().unwrap() = Some((sid, used));
         }
     }
     if let Some(ms) = agy_quiet::timer_wait_ms(s.get("tool_name").and_then(Value::as_str).unwrap_or(""), s.pointer("/tool_info/parameters")).filter(|_| s.get("state").and_then(Value::as_str) != Some("ERROR")) {
@@ -272,8 +298,10 @@ impl Driver for AgyDriver {
         self.sh.rpc.lock().unwrap().as_ref().filter(|r| r.alive()).map(|r| r.pid()).unwrap_or(0)
     }
     fn load_session(&self) -> Option<bool> {
-        // agy 靠 conversation 編號接續
         Some(true)
+    }
+    fn context_read(&self) -> ContextRead {
+        self.sh.context_read()
     }
     fn touch(&self) {
         self.sh.last_activity.store(now_ms(), Ordering::SeqCst);
@@ -300,7 +328,7 @@ impl Driver for AgyDriver {
                 on_exit: Arc::new(move |why| {
                     let rpc = sh_exit.rpc.lock().unwrap().clone();
                     let tail = rpc.map(|r| r.stderr_tail().join(" | ")).unwrap_or_default();
-                    sh_exit.finish(Err(WorkerError::classify(&tail, "crash", format!("行程結束了（{why}）{}", if tail.is_empty() { String::new() } else { format!("：{tail}") }))));
+                    sh_exit.finish(Err(WorkerError::classify(&tail, "crash", format!("{why}{}", if tail.is_empty() { String::new() } else { format!("：{tail}") }))));
                     on_exit(tail);
                 }),
                 on_end: Some(Arc::new(move || pids.remove(rpc_cell2.load(Ordering::SeqCst) as u32))),
@@ -363,10 +391,9 @@ pub(crate) fn run_events_for_test(a: &DriverArgs, events: Vec<Value>) -> Option<
     run_lines_for_test(a, events.into_iter().map(Ok).collect())
 }
 
-/// 測試用：同上，但可以夾「解析不了的一行」（Err）
 #[cfg(test)]
 pub(crate) fn run_lines_for_test(a: &DriverArgs, lines: Vec<Result<Value, UnparsedLine>>) -> Option<WorkerError> {
-    let sh = Arc::new(Shared { sid: Mutex::new(String::new()), resume_lost: AtomicBool::new(false), rpc: Mutex::new(None), cur: Mutex::new(None), last_activity: AtomicU64::new(0) });
+    let sh = Arc::new(Shared::new(String::new()));
     let (tx, mut rx) = oneshot::channel();
     *sh.cur.lock().unwrap() = Some(Cur { tx: Some(tx), denied: vec![], seen: HashSet::new(), violation: None, tools: false, wait_until: 0, timers: HashSet::new() });
     for l in lines {
@@ -380,3 +407,6 @@ pub(crate) fn run_lines_for_test(a: &DriverArgs, lines: Vec<Result<Value, Unpars
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod context_tests;

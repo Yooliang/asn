@@ -43,6 +43,7 @@ export function createAskSheets({ reactive, askApi, signedIn, visible, deviceNam
   }
 
   async function checkTermReqs() {
+    if (tq.cur && !tq.busy) return dropDecided()
     if (!idle()) return
     let list
     try { list = termList(await askApi.termReqList(), deviceName) } catch (e) { console.info('[ASN] 查終端請求失敗，下一輪再查', String(e?.message ?? e)); return }
@@ -51,6 +52,15 @@ export function createAskSheets({ reactive, askApi, signedIn, visible, deviceNam
     Object.assign(tq, { cur: next, choice: null, error: '', busy: false, left: next.secondsLeft })
     clearIntervalFn(tqTimer)
     tqTimer = setIntervalFn(() => { if (tq.left > 0) tq.left -= 1; else { tqDismissed.add(tq.cur?.id); leaveTerm() } }, 1000)
+  }
+
+  async function dropDecided() {
+    if (!signedIn() || !visible()) return
+    const id = tq.cur.id
+    let raw
+    try { raw = await askApi.termReqList() } catch (e) { console.info('[ASN] 查終端請求失敗，下一輪再查', String(e?.message ?? e)); return }
+    if (!Array.isArray(raw?.requests)) return
+    if (tq.cur?.id === id && !tq.busy && !raw.requests.some(r => r?.id === id)) leaveTerm()
   }
 
   const leaveSecret = secClose

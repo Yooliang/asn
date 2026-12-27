@@ -1,6 +1,6 @@
 import { dateText, unnamedClue } from './device-identity.mjs'
 import { isPhoneNode } from './node-platform.mjs'
-// 設備名規則（和後台一致）與「設備列表 × 認得的電腦」的對應。純函式，node 也能載入（測試）。
+import { byName } from '../core/value.mjs'
 export const NAME_MAX = 40
 export const NAME_RULE_HINT = '名字不合規則：1～40 字，不能含「指紋」兩個字，也不能像指紋（8 個英數字連在一起，或 4 碼＋空白＋4 碼）'
 
@@ -52,6 +52,12 @@ export function nodeKindsOf(members) {
     if (k) out[m.id] = k
   }
   return out
+}
+
+export function nodeOrderOf(members) {
+  const nodeNames = nodeNamesOf(members)
+  const nameOf = id => deviceNameOf(id, { nodeNames })
+  return (Array.isArray(members) ? members : []).map(m => m?.id).filter(x => typeof x === 'string').sort((a, b) => !nameOf(a) - !nameOf(b) || byName(nameOf(a), nameOf(b)))
 }
 
 export const isWebNode = (node, nodeKinds) => nodeKinds?.[node] === 'web'

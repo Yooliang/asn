@@ -263,7 +263,7 @@ test('#3521 接線：配對只從帳號卡的雲端欄進來，設備清單不�
   assert.doesNotMatch(read('../../ui/parts/device-list.mjs'), /claim/i)
   const list = read('../../ui/pages/list/list.html')
   assert.equal((list.match(/<settings-panel [^>]*:cloud-claim="cloudClaim"/g) || []).length, 2)
-  assert.match(read('../../ui/pages/list/list.js'), /const cloudClaim = createCloudClaim\(\{ api: cloudApi, reactive \}\)/)
+  assert.match(read('../../ui/pages/list/list.js'), /const cloudClaim = createCloudClaim\(\{ api: cloudApi, reactive, cloudAdd: caps\.cloudAdd \}\)/)
   assert.match(read('../../ui/pages/panel/panel.html'), /<settings-panel [^>]*:cloud-claim="cloudClaim"/)
   assert.match(read('../../ui/pages/panel/panel.js'), /const cloudClaim = createCloudClaim\(\{ api: cloudApi, reactive \}\)/)
   const tauri = read('../../ui/lib/core/tauri.mjs')

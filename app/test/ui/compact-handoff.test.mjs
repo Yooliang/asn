@@ -103,7 +103,9 @@ test('交接中的列只顯示原因；整個工作管理員的範本裡沒有�
 test('控制器：交接中的列按停止不會開確認框；按「交接」只送夥伴代號', async () => {
   const sent = []
   const snap = { rows: [row({ compact: { count: 3, state: 'handing' } }), row({ pid: 101, name: '西川', session_id: 'sid-2', partner_id: 'p_00000000000000000002', compact: { count: 3, state: 'remind' } })], known: [] }
+  const told = []
   const tm = createTaskManager({
+    tell: text => { told.push(text) },
     api: { taskManagerList: async () => snap, compactHandoffRequest: async n => { sent.push(n) } },
     getFriends: () => [friend(), friend({ agent: '西川', partnerId: 'p_00000000000000000002' })], getSelfNode: () => SELF, getOpsCtx: () => OPS_OK, now: () => NOW,
     setTimer: () => 0, clearTimer: () => {}, log: () => {},
@@ -116,22 +118,8 @@ test('控制器：交接中的列按停止不會開確認框；按「交接」�
   assert.equal(tm.view().rows[1].partnerId, 'p_00000000000000000002')
   await tm.handover('p_00000000000000000002')
   assert.deepEqual(sent, ['p_00000000000000000002'])
-  assert.equal(tm.state.note, TEXT.handoverAsked)
+  assert.deepEqual(told, [])
   tm.close()
-})
-
-test('#2990 控制器：按「交接」先說已請這台電腦交接；電腦端回那位在忙，換成這次沒有交接', async () => {
-  let answer
-  const tm = createTaskManager({
-    api: { taskManagerList: async () => ({ rows: [], known: [] }), compactHandoffRequest: () => new Promise(r => { answer = r }) },
-    getFriends: () => [], getSelfNode: () => SELF, getOpsCtx: () => OPS_OK, now: () => NOW,
-    setTimer: () => 0, clearTimer: () => {}, log: () => {},
-  })
-  const going = tm.handover('p_00000000000000000002')
-  assert.equal(tm.view().note, '已請這台電腦交接，幾秒後清單會更新。')
-  answer(true)
-  await going
-  assert.equal(tm.view().note, '這位正在處理另一個操作，這次沒有交接')
 })
 
 test('設定頁：開關與次數放在「進階設定 → Claude」（#2923），視窗與系統匣不留一份，文字照設計稿', () => {
