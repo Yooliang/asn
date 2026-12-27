@@ -208,13 +208,13 @@ test('終端遠端、已知電腦、連結、托盤出口：指令名與參數�
   await t.viewedStop('v1'); await t.offerAnswer({ id: 1 }); await t.offerSend({ id: 2 }); await t.withdraw('t1'); await t.pending()
   await l.relayLogPaths()
   await m.linkApi.openLink('https://a'); await m.linkApi.openUrl('https://b'); await m.linkApi.invitePending()
-  await m.trayApi.setUnread(3); await m.trayApi.setPresence('on', ''); await m.trayApi.setNowPlaying(true); await m.trayApi.adsFetch()
+  await m.trayApi.setUnread(3); await m.trayApi.setNotes(1, ['a']); await m.trayApi.setPresence('on', ''); await m.trayApi.setNowPlaying(true); await m.trayApi.adsFetch()
   assert.deepEqual(calls, [
     ['device_own_fingerprint', undefined], ['device_own_fingerprint_qr', undefined], ['device_known_list', undefined], ['device_known_login_ok', { node: 'n1', on: true }], ['device_known_login_ok', { node: 'n1', on: false }], ['device_known_forget', { node: 'n1' }],
     ['term_viewed_stop', { id: 'v1' }], ['term_remote_offer_answer', { req: { id: 1 } }], ['term_remote_offer_send', { req: { id: 2 } }], ['term_remote_withdraw', { id: 't1' }], ['term_remote_pending', undefined],
     ['relay_log_paths', undefined],
     ['open_link', { url: 'https://a' }], ['open_url', { url: 'https://b' }], ['invite_pending', undefined],
-    ['set_tray_unread', { n: 3 }], ['set_presence', { status: 'on', psm: '' }], ['set_now_playing', { on: true }], ['ads_fetch', undefined],
+    ['set_tray_unread', { n: 3 }], ['set_tray_notes', { waiting: 1, quota: ['a'] }], ['set_presence', { status: 'on', psm: '' }], ['set_now_playing', { on: true }], ['ads_fetch', undefined],
   ])
 })
 
@@ -314,14 +314,14 @@ test('帳號卡出口：指令名與參數形狀不變', async () => {
   const calls = []
   const m = await load(async (cmd, args) => { calls.push([cmd, args]); return null })
   const api = m.makeAccountsApi()
-  await api.roster(); await api.list(); await api.current(); await api.grokList(); await api.codexCurrent(); await api.modReport(); await api.loginFailed(); await api.quotaState()
+  await api.roster(); await api.list(); await api.current(); await api.grokList(); await api.codexCurrent(); await api.modReport(); await api.loginFailed(); await api.quotaState(); await api.localQuota()
   await api.save(); await api.switchTo('a@x.test'); await api.remove('a@x.test'); await api.undo(); await api.grokSwitch('a@x.test')
   await api.remoteReport(); await api.remoteList('N1'); await api.remoteRequest('N1', 'a@x.test', 'claude'); await api.remoteStatus(['i1'])
   await api.remotePending(); await api.remoteApply('i1', false); await api.remoteApply('i2', true); await api.remoteDecline('i1'); await api.allowGet(); await api.allowSet(true)
   await m.cliLoginApi.login('pi')
   assert.deepEqual(calls, [
     ['acct_roster', undefined], ['claude_accounts_list', undefined], ['claude_account_current', undefined], ['grok_accounts_list', undefined],
-    ['codex_account_current', undefined], ['claude_mod_report', undefined], ['claude_login_failed', undefined], ['claude_quota_state', undefined],
+    ['codex_account_current', undefined], ['claude_mod_report', undefined], ['claude_login_failed', undefined], ['claude_quota_state', undefined], ['acct_local_quota', undefined],
     ['claude_account_save', undefined], ['claude_account_switch', { email: 'a@x.test' }], ['claude_account_delete', { email: 'a@x.test' }], ['claude_account_undo', undefined], ['grok_account_switch', { email: 'a@x.test' }],
     ['acct_remote_report', undefined], ['acct_remote_list', { node: 'N1' }], ['acct_remote_request', { node: 'N1', email: 'a@x.test', vendor: 'claude' }], ['acct_remote_status', { ids: ['i1'] }],
     ['acct_remote_pending', undefined], ['acct_remote_apply', { id: 'i1', confirmed: false }], ['acct_remote_apply', { id: 'i2', confirmed: true }], ['acct_remote_decline', { id: 'i1' }],

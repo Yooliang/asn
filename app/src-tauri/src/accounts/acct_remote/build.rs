@@ -93,9 +93,12 @@ pub fn report_attempts(list: &[AccountInfo], codex: Option<&CodexLogin>, claude_
     out
 }
 
-/// 登入失效（login_watch.rs 判定）：在「使用中」的 Claude 那列多帶 `login_failed:true`（和 `login_incomplete` 一樣，只有真的才帶）。
-/// 舊後台若因不認得這個欄位以 HTTP 400 退回整份，退路會接著送不帶這個欄位的原版（[`send_attempts`] 只在 400 才往下一份），
-/// 所以回報不會因為多這個欄位整份失敗。沒失效就原樣回傳。
+pub fn local_rows(list: &[AccountInfo], codex: Option<&CodexLogin>, claude_windows: &HashMap<String, Vec<Value>>, grok: &[crate::grok_accounts::GrokAccount], codex_windows: &[Value], gemini: &[Value], extras: &crate::quota_readers::ReaderExtras) -> Vec<Value> {
+    let full = build_report_all(list, codex, claude_windows, grok, codex_windows, gemini);
+    let first = with_reader_rows(vec![full], extras).into_iter().next();
+    first.and_then(|mut v| v["accounts"].as_array_mut().map(std::mem::take)).unwrap_or_default()
+}
+
 pub fn with_login_failed(attempts: Vec<Value>, failed: bool) -> Vec<Value> {
     if !failed {
         return attempts;

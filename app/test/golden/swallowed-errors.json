@@ -161,7 +161,6 @@
     "app/src-tauri/src/shell/first_run.rs": 1,
     "app/src-tauri/src/shell/nowin.rs": 2,
     "app/src-tauri/src/shell/self_update.rs": 16,
-    "app/src-tauri/src/shell/tray.rs": 1,
     "app/src-tauri/src/shell/updater.rs": 3,
     "app/src-tauri/src/shell/wins.rs": 43,
     "app/src-tauri/src/statusline_restore.rs": 3,

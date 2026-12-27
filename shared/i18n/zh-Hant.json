@@ -3,6 +3,11 @@
   "chat.line_too_often": "開得太頻繁了，請五分鐘後再來",
   "chat.no_such_message": "群組裡還沒有第 {n} 則。",
   "common.cancel": "取消",
+  "quota.reset_hours_minutes": "約 {hours} 小時 {minutes} 分後重置",
+  "tray.quota_line": "{vendor}：{windows}",
+  "tray.quota_low": "{name}剩 {pct}%（{reset}）",
+  "tray.quota_separator": "、",
+  "tray.quota_window": "{name}剩 {pct}%",
   "update.available_closed": "有新版 {version}，按「立即檢查」就會再出現「更新」",
   "update.failed_closed": "上次更新失敗，按「立即檢查」再試一次"
 }

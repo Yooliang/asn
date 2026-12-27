@@ -223,8 +223,7 @@ export function resetRoster(now = SMOKE_NOW, { passed = false } = {}) {
 }
 const RESET_WEEK_TEXT = resetWhen(resetRoster().accounts[0].windows[1].resets_at, SMOKE_NOW)
 export const RESET_PROBES = {
-  // 圓環（每週）＋週重置時間在上、5 小時橫條（占格寬 80%、置中）＋它的重置時間在下
-  resets: { quota: '.dv-my', fiveShare: 0.8, want: { claude: ['Claude', '72%', '每週', RESET_WEEK_TEXT, '5 小時', '40%', '約 3 小時後重置'] } },
+  resets: { quota: '.dv-my', fiveShare: 0.8, want: { claude: ['Claude', '72%', '每週', RESET_WEEK_TEXT, '5 小時', '40%', '約 3 小時 10 分後重置'] } },
   passed: { quota: '.dv-my', want: { claude: ['Claude', '72%', '每週'] }, absent: { claude: ['5 小時', '40%'] } },
 }
 export const noticeMails = (now = Date.now()) => [

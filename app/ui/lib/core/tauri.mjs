@@ -403,9 +403,9 @@ export const linkApi = {
   openUrl: url => invoke('open_url', { url }),
   invitePending: () => invoke('invite_pending'),
 }
-// 系統匣與狀態回報（#2106 ⑨）：未讀總數、在線狀態、正在聽的歌、官網廣告。開關與讀取都在 Rust
 export const trayApi = {
   setUnread: n => invoke('set_tray_unread', { n }),
+  setNotes: (waiting, quota) => invoke('set_tray_notes', { waiting, quota }),
   setPresence: (status, psm) => invoke('set_presence', { status, psm }),
   setNowPlaying: on => invoke('set_now_playing', { on }),
   adsFetch: () => invoke('ads_fetch'),
@@ -481,6 +481,7 @@ export const makeAccountsApi = (call = invoke, { roster = 'acct_roster', remoteL
   modInstall: () => call('claude_mod_check', { again: true }),
   loginFailed: () => call('claude_login_failed'),
   quotaState: () => call('claude_quota_state'),
+  localQuota: () => call('acct_local_quota'),
   save: () => call('claude_account_save'),
   switchTo: email => call('claude_account_switch', { email }),
   remove: email => call('claude_account_delete', { email }),

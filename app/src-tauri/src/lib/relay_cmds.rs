@@ -237,7 +237,23 @@ pub(super) async fn acct_remote_report(app: State<'_, App>) -> Result<Value, Str
     report_accounts(relay, app.work_dir.clone()).await
 }
 
-/// 回報一次並留紀錄。背景工作和畫面都走這裡；不用本人登入，只要這台有節點金鑰
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
+pub(super) async fn acct_local_quota(app: State<'_, App>) -> Result<Vec<Value>, String> {
+    let work_dir = app.work_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let now_ms = heartbeat::now_ms() as i64;
+        let others = acct_remote::other_logins(&work_dir);
+        let quotas = claude_quota::report_windows(&claude_accounts::claude_home(), crate::claude_dirs::env_value(), now_ms);
+        let gemini = gemini_quota::report_rows(&gemini_quota::load_all(&identity::home_dir()), now_ms);
+        let extras = quota_readers::report_extras(now_ms);
+        acct_remote::local_rows(&claude_accounts::local_list(), others.codex.as_ref(), &quotas, &others.grok, &others.codex_windows, &gemini, &extras)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 pub(super) async fn report_accounts(relay: Arc<Relay>, work_dir: std::path::PathBuf) -> Result<Value, String> {

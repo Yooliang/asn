@@ -1,7 +1,5 @@
-//! 系統匣：關閉視窗時縮到系統匣（可改成結束程式）、系統匣圖示（左鍵叫回、右鍵「開啟」「結束」、提示文字帶未讀數）、
-//! 登入系統時自動啟動（Windows 寫 HKCU Run、Linux 寫 XDG autostart；其他系統不支援）。
-//! 縮到系統匣時只是把名單視窗藏起來：程序、收信、心跳、門鈴與右下角提示都照常（提示視窗是獨立視窗）。
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, State};
@@ -36,8 +34,39 @@ fn icon_there(failed: &TrayFailed, shows: impl FnOnce() -> bool) -> bool {
     !failed.0.load(Ordering::Relaxed) && shows()
 }
 
-pub fn tooltip(unread: u32) -> String {
-    if unread == 0 { "ASN 即時通".into() } else { format!("ASN 即時通（{unread} 則未讀）") }
+const TIP_MAX_UTF16: usize = 127;
+
+#[derive(Default)]
+struct Tip {
+    unread: u32,
+    waiting: u32,
+    quota: Vec<String>,
+}
+
+#[derive(Default)]
+pub struct TrayTip(Mutex<Tip>);
+
+fn tooltip(tip: &Tip) -> String {
+    let counts: Vec<String> = [(tip.unread, "則未讀"), (tip.waiting, "位等待選擇")].iter().filter(|(n, _)| *n > 0).map(|(n, what)| format!("{n} {what}")).collect();
+    let mut text = if counts.is_empty() { "ASN 即時通".to_string() } else { format!("ASN 即時通（{}）", counts.join("，")) };
+    for line in &tip.quota {
+        if text.encode_utf16().count() + 1 + line.encode_utf16().count() <= TIP_MAX_UTF16 {
+            text.push('\n');
+            text.push_str(line);
+        }
+    }
+    text
+}
+
+fn retip(app: &AppHandle, change: impl FnOnce(&mut Tip)) {
+    let state = app.state::<TrayTip>();
+    let mut tip = state.0.lock().unwrap_or_else(|e| e.into_inner());
+    change(&mut tip);
+    let text = tooltip(&tip);
+    drop(tip);
+    if let Some(Err(e)) = app.tray_by_id(TRAY_ID).map(|t| t.set_tooltip(Some(text))) {
+        elog!("系統匣提示文字沒更新：{e}");
+    }
 }
 
 fn hides(close: &CloseToTray, failed: &TrayFailed, shows: impl FnOnce() -> bool) -> bool {
@@ -75,7 +104,7 @@ pub fn build(app: &AppHandle) {
         let quit = MenuItem::with_id(app, "quit", "結束", true, None::<&str>)?;
         let menu = Menu::with_items(app, &[&open, &quit])?;
         let mut b = TrayIconBuilder::with_id(TRAY_ID)
-            .tooltip(tooltip(0))
+            .tooltip(tooltip(&Tip::default()))
             .menu(&menu)
             .show_menu_on_left_click(false)
             .on_menu_event(|app, ev| match ev.id().as_ref() {
@@ -100,12 +129,17 @@ pub fn build(app: &AppHandle) {
     }
 }
 
-/// 前端回報目前總未讀數，更新圖示的提示文字
 #[tauri::command]
 pub fn set_tray_unread(app: AppHandle, n: u32) {
-    if let Some(t) = app.tray_by_id(TRAY_ID) {
-        let _ = t.set_tooltip(Some(tooltip(n)));
-    }
+    retip(&app, |tip| tip.unread = n);
+}
+
+#[tauri::command]
+pub fn set_tray_notes(app: AppHandle, waiting: u32, quota: Vec<String>) {
+    retip(&app, |tip| {
+        tip.waiting = waiting;
+        tip.quota = quota;
+    });
 }
 
 #[tauri::command]
@@ -368,8 +402,24 @@ mod tests {
 
     #[test]
     fn 提示文字帶未讀數() {
-        assert_eq!(tooltip(0), "ASN 即時通");
-        assert_eq!(tooltip(3), "ASN 即時通（3 則未讀）");
+        assert_eq!(tooltip(&Tip::default()), "ASN 即時通");
+        assert_eq!(tooltip(&Tip { unread: 3, ..Tip::default() }), "ASN 即時通（3 則未讀）");
+    }
+
+    #[test]
+    fn 提示文字帶等待選擇的人數與每家的額度() {
+        assert_eq!(tooltip(&Tip { waiting: 1, ..Tip::default() }), "ASN 即時通（1 位等待選擇）");
+        let quota = vec!["Claude：5 小時剩 42%、每週剩 80%".to_string(), "Codex：每週剩 61%".to_string()];
+        assert_eq!(tooltip(&Tip { unread: 3, waiting: 2, quota }), "ASN 即時通（3 則未讀，2 位等待選擇）\nClaude：5 小時剩 42%、每週剩 80%\nCodex：每週剩 61%");
+    }
+
+    #[test]
+    fn 提示文字超過視窗系統的上限時整行拿掉_不切在字中間() {
+        let long = "Claude：5 小時剩 8%（約 1 小時 35 分後重置）、每週剩 9%（約 5 小時 40 分後重置）".to_string();
+        let text = tooltip(&Tip { unread: 3, waiting: 2, quota: vec![long.clone(), long.clone(), long.clone(), "Grok：每週剩 61%".into()] });
+        assert!(text.encode_utf16().count() <= TIP_MAX_UTF16, "{}", text.encode_utf16().count());
+        assert!(text.lines().skip(1).all(|l| l == long || l == "Grok：每週剩 61%"), "{text}");
+        assert!(text.ends_with("Grok：每週剩 61%"), "放得下的後面幾家照樣列");
     }
 
     #[test]

@@ -88,6 +88,7 @@
     ]
   },
   "notShared": {
-    "app/ui/lib/settings/notice-prefs.mjs#NOTICE_API": "通知設定元件的注入代號，只有兩個頁面 provide、元件本身 inject，不是行為出口"
+    "app/ui/lib/settings/notice-prefs.mjs#NOTICE_API": "通知設定元件的注入代號，只有兩個頁面 provide、元件本身 inject，不是行為出口",
+    "app/ui/lib/roster/tabs.mjs#engineLabel": "代號換成顯示名的對照小函式，不是行為出口"
   }
 }
