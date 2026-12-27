@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { callers, functionNamed, innermost, lookup, pieces, scan, statementEnd, trim } from './ts-scan.mjs'
+import { callers, functionOf, innermost, lookup, pieces, scan, statementEnd, trim } from './ts-scan.mjs'
 
 const ROOT = fileURLToPath(new URL('../functions/', import.meta.url))
 const NAME = /^[A-Za-z_$][\w$]*$/
@@ -31,14 +31,14 @@ function ternary(f, a, b) {
 export function rpcCalls(sources = functionSources()) {
   const files = scan(sources), busy = new Set(), direct = []
 
-  const assigned = (f, name, d) => [...f.code.slice(...d.scope).matchAll(new RegExp(`(?<![\\w$.])${name.replaceAll('$', '\\$')}\\s*=(?![=>])`, 'g'))]
+  const assigned = (f, id, d) => [...f.code.slice(...d.scope).matchAll(new RegExp(`(?<![\\w$.])${id.replaceAll('$', '\\$')}\\s*=(?![=>])`, 'g'))]
     .map(m => m.index + m[0].length + d.scope[0]).filter(i => d.fn || i > d.at)
 
   function branches(f, t, env) {
-    const name = f.code.slice(...t.test), d = NAME.test(name) && lookup(f, name, t.test[0])
-    const steady = d && (d.fixed || !assigned(f, name, d).length)
-    const knew = steady && env.when?.find(w => w.f === f && w.at === d.at && w.name === name)
-    const now = is => (steady ? { ...env, when: [...env.when ?? [], { f, at: d.at, name, is }] } : env)
+    const id = f.code.slice(...t.test), d = NAME.test(id) && lookup(f, id, t.test[0])
+    const steady = d && (d.fixed || !assigned(f, id, d).length)
+    const knew = steady && env.when?.find(w => w.f === f && w.at === d.at && w.id === id)
+    const now = is => (steady ? { ...env, when: [...env.when ?? [], { f, at: d.at, id, is }] } : env)
     return knew ? [[knew.is ? t.yes : t.no, env]] : [[t.yes, now(true)], [t.no, now(false)]]
   }
 
@@ -48,8 +48,8 @@ export function rpcCalls(sources = functionSources()) {
     if (!d?.fixed || !d.init || f.code[d.init[0]] !== '{' || f.pair[d.init[0]] !== d.init[1] - 1 || !key) return null
     const rows = pieces(f, d.init[0] + 1, d.init[1] - 1, [',']).filter(([x, y]) => y > x).map(([x, y]) => f.code.slice(x, y).match(/^["']?([\w$]+)["']?\s*:\s*["']([\w$]+)["']$/))
     if (!rows.every(Boolean)) return null
-    const is = env.key && env.key.f === f && env.key.at === key.at && env.key.name === m[2] ? env.key.is : null
-    return rows.filter(r => is === null || r[1] === is).map(r => ({ value: r[2], env: { ...env, key: { f, at: key.at, name: m[2], is: r[1], fn: key.fn } } }))
+    const is = env.key && env.key.f === f && env.key.at === key.at && env.key.id === m[2] ? env.key.is : null
+    return rows.filter(r => is === null || r[1] === is).map(r => ({ value: r[2], env: { ...env, key: { f, at: key.at, id: m[2], is: r[1], fn: key.fn } } }))
   }
 
   function values(f, a, b, env) {
@@ -71,20 +71,20 @@ export function rpcCalls(sources = functionSources()) {
     return each.every(Boolean) ? each.flat() : null
   }
 
-  function narrowed(f, name, at, d, all) {
+  function narrowed(f, id, at, d, all) {
     for (let p = f.parent[at]; p > d.at; p = f.parent[p]) {
       const close = f.code[p] === '{' ? f.code.slice(0, p).trimEnd().length - 1 : -1
       if (f.code[close] !== ')' || !/\bif\s*$/.test(f.code.slice(0, f.pair[close]))) continue
       for (const [a, b] of pieces(f, f.pair[close] + 1, close, ['&&'])) {
         const m = f.code.slice(a, b).match(/^(?:["']([\w$]+)["'] in ([\w$]+)|([\w$]+)\.([\w$]+) === true)$/)
-        if (m && (m[2] ?? m[3]) === name) all = all.filter(s => s.includes(m[1] ?? m[4]))
+        if (m && (m[2] ?? m[3]) === id) all = all.filter(s => s.includes(m[1] ?? m[4]))
       }
     }
     return all.length ? all : null
   }
 
   function returned(f, fn, env) {
-    const key = `${f.name}:${fn.open}`
+    const key = `${f.file}:${fn.open}`
     if (busy.has(key)) return null
     busy.add(key)
     const spots = !fn.block ? [fn.body] : [...f.code.slice(...fn.body).matchAll(/(?<![\w$.])return(?![\w$])/g)].map(m => m.index + fn.body[0])
@@ -96,8 +96,8 @@ export function rpcCalls(sources = functionSources()) {
 
   function given(f, d, env) {
     const { fn, i } = d, k = env.key
-    if (k?.f === f && k.fn === fn && k.name !== fn.params[i].name) return union(direct.filter(c => c.fn === k.is).map(c => c.args))
-    const from = callers(files, f, fn), key = `${f.name}:${fn.open}:${i}`
+    if (k?.f === f && k.fn === fn && k.id !== fn.params[i].id) return union(direct.filter(c => c.fn === k.is).map(c => c.args))
+    const from = callers(files, f, fn), key = `${f.file}:${fn.open}:${i}`
     if (!from || busy.has(key)) return null
     busy.add(key)
     const all = union(from.map(c => {
@@ -110,12 +110,12 @@ export function rpcCalls(sources = functionSources()) {
     return all
   }
 
-  function valueOf(f, name, at, env) {
-    const d = lookup(f, name, at)
+  function valueOf(f, id, at, env) {
+    const d = lookup(f, id, at)
     if (!d?.clear) return null
-    const code = f.code.slice(...d.scope), plain = name.replaceAll('$', '\\$'), word = `(?<![\\w$.])${plain}`
+    const code = f.code.slice(...d.scope), plain = id.replaceAll('$', '\\$'), word = `(?<![\\w$.])${plain}`
     if (new RegExp(`${word}\\s*\\[|\\bdelete\\s+${plain}\\s*\\[`).test(code)) return null
-    const sets = assigned(f, name, d).map(i => forms(f, ...trim(f, i, statementEnd(f, i, ';,')), env))
+    const sets = assigned(f, id, d).map(i => forms(f, ...trim(f, i, statementEnd(f, i, ';,')), env))
     const first = d.fn ? [given(f, d, env)] : d.init ? [forms(f, ...d.init, env)] : []
     let all = union([...first, ...sets])
     if (all && d.rest) all = unique(all.map(s => s.filter(k => !d.rest.includes(k))))
@@ -128,7 +128,7 @@ export function rpcCalls(sources = functionSources()) {
       }
     }
     for (const m of code.matchAll(new RegExp(`\\bdelete\\s+${plain}\\.([\\w$]+)`, 'g'))) all = all && unique(all.flatMap(s => [s, s.filter(k => k !== m[1])]))
-    return all && narrowed(f, name, at, d, all)
+    return all && narrowed(f, id, at, d, all)
   }
 
   function keysOf(f, a, b, env) {
@@ -162,7 +162,7 @@ export function rpcCalls(sources = functionSources()) {
     if (NAME.test(e)) return valueOf(f, e, a, env)
     const call = e.match(/^([\w$]+)\s*\(/)
     if (!call || f.pair[a + call[0].length - 1] !== b - 1) return null
-    const to = functionNamed(files, f, call[1], a)
+    const to = functionOf(files, f, call[1], a)
     return to && returned(to.f, to.fn, {})
   }
 
@@ -173,7 +173,7 @@ export function rpcCalls(sources = functionSources()) {
       if (!callee || NOT_RPC.test(callee) || f.functions.some(fn => fn.open === open)) continue
       const args = pieces(f, open + 1, f.pair[open], [',']).filter(([a, b]) => b > a)
       const lead = args.findIndex(([a, b]) => !/^[\w$.]+$/.test(f.code.slice(a, b)))
-      const at = `${f.name}:${f.src.slice(0, open).split('\n').length}`
+      const at = `${f.file}:${f.src.slice(0, open).split('\n').length}`
       let hit = null
       for (let i = 0; i < args.length && (lead < 0 || i <= lead) && !hit; i++) {
         const names = values(f, ...args[i], {})?.filter(n => n.value.startsWith('asn_'))
@@ -191,9 +191,9 @@ export function rpcCalls(sources = functionSources()) {
   for (const { f, at, callee, args } of passing.filter(p => isRpc(p.callee) || wrappers.has(p.callee))) {
     const texts = args.map(([a, b]) => f.code.slice(a, b))
     const owners = args.map(([a], i) => (NAME.test(texts[i]) && lookup(f, texts[i], a)?.fn) || null)
-    const which = owners.findIndex((fn, i) => fn && /^[\w$]+(\s*:\s*string)?$/.test(fn.params.find(p => p.name === texts[i]).text))
+    const which = owners.findIndex((fn, i) => fn && /^[\w$]+(\s*:\s*string)?$/.test(fn.params.find(p => p.id === texts[i]).text))
     const next = texts[which + 1]?.match(/^([\w$]+)(?:\(([\w$]*)\))?$/), fn = owners[which]
-    const kept = next && fn?.params.some(p => p.name === (SAME_KEYS.includes(next[1]) ? next[2] : next[1]))
+    const kept = next && fn?.params.some(p => p.id === (SAME_KEYS.includes(next[1]) ? next[2] : next[1]))
     if (fn ? !kept : isRpc(callee)) out.push({ fn: '（讀不出是哪一支）', at, args: null })
   }
   return out
