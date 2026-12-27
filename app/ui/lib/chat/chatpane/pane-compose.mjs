@@ -10,11 +10,11 @@ import { applyMention, markMentions, mentionOptions, mentionQuery } from '../men
 import { KEYS_TEXT, joinWrapped, findLoginUrls, findNumberedOptions, numberKeys, urlRowView } from '../../term/term-keys.mjs'
 import { loginNote, warnKind } from '../../call/head-tone.mjs'
 import { displayOnlyHint, isDisplayOnly, remoteComposeOn } from '../../partner/display-only.mjs'
-import { keepScroll, olderNote, rearmed, startsLater, wantsOlder } from '../scrollback.mjs'
+import { TOP_THRESHOLD, keepScroll, olderNote, rearmed, startsLater, wantsOlder } from '../scrollback.mjs'
 import { DAY_CHECK_MS, composeFieldHeight, lineRows, sameDay } from '../line-chat.mjs'
 import { linkRefs, parseRepo, refRange } from '../msg-ref.mjs'
 import { withCodeCopy } from '../copy-actions.mjs'
-import { focusComposeNow } from './focus.mjs'
+import { focusComposeOnOpen } from './focus.mjs'
 import { rowKeys, useFollowLatest } from '../follow-latest.mjs'
 import { BOTTOM_SLACK } from '../../term/term-history.mjs'
 
@@ -94,24 +94,31 @@ export function usePaneCompose({
       if (!reading) return scrollDown()
     }
     let loadedMore = false
+    watch(() => [props.friend?.id, rkeys.value[0]], ([id, top], [wasId, wasTop]) => { if (id === wasId && top !== wasTop && older[id] === 'done') older[id] = undefined })
     function trimAtBottom(el) {
       const f = props.friend
       if (!loadedMore || !f || !props.loadOlder || el.scrollHeight - el.scrollTop - el.clientHeight > BOTTOM_SLACK) return
       loadedMore = false
       void props.loadOlder(f.id, { trim: true })
     }
+    function holdOlder() {
+      if (follow.atLatest()) return false
+      loadedMore = true
+      return true
+    }
     async function checkTop() {
       const el = msgsEl.value, f = props.friend
       if (!el || !f || !props.loadOlder || keep || Date.now() < holdUntil) return
       if (!wantsOlder({ top: el.scrollTop, state: olderFailed.value ? undefined : older[f.id], armed, visible: el.clientHeight > 0, hasLog: props.log.length > 0 })) return
       const id = f.id
+      const short = el.scrollHeight - el.clientHeight <= TOP_THRESHOLD
       older[id] = 'loading'
       await nextTick()
       keep = { top: el.scrollTop, h: el.scrollHeight }
       let r
       try { r = await props.loadOlder(id) } catch { r = { more: true, added: 0, error: true } }
       if (r?.error) armed = false
-      if (r?.added > 0) loadedMore = true
+      if (r?.added > 0 && !short) loadedMore = true
       older[id] = r?.error && !r.signedOut ? 'failed' : r && r.more === false ? 'done' : undefined
       await nextTick()
       await applyKeep()
@@ -138,7 +145,7 @@ export function usePaneCompose({
     let usingTerm = false
     const onTermUsed = () => { usingTerm = true }
     watch(termShown, on => { if (!on) usingTerm = false })
-    const focusBack = () => { if (!(termShown.value && usingTerm && tvEl.value?.takeFocus?.())) focusComposeNow(composeEl) }
+    const focusBack = () => { if (!(termShown.value && usingTerm && tvEl.value?.takeFocus?.())) focusComposeOnOpen(composeEl) }
     watch(() => props.active, a => { if (a) { scrollDown(); nextTick(() => { focusBack(); checkShown() }) } })
     let unsentKey = ''
     function sendToTerm(text) {
@@ -286,7 +293,7 @@ export function usePaneCompose({
     return {
       composeLocked, tvEl, onTermUsed, abEl, canReopen, reopenPartner, termCompose, composeHint, composeTitle, sendLabel,
       collapsed, classes, side, displayOnly, loginText, isNotice, warn, barArrow, foldLocked, foldTip, lay,
-      isLine, lineRow, lrows, rkeys, scrollDown, followTail: follow.followTail, showLatest: follow.showLatest, getKeep, setKeep, setHoldUntil, noteText, olderFailed, retryOlder, onScroll, onRemoteScreen,
+      isLine, lineRow, lrows, rkeys, scrollDown, followTail: follow.followTail, showLatest: follow.showLatest, getKeep, setKeep, setHoldUntil, holdOlder, noteText, olderFailed, retryOlder, onScroll, onRemoteScreen,
       keyRowShown, pendingTerm, keysUsable, pressKey, waitSnap, numberKeyList, urlRow, onUrlRow, copyNote, copyScreen, openLogin,
       restoreDraft, send, mention, menuEl, mentionMore, syncMore, bodyHtml, composeFocus, lcToolsOpen,
       lcTyping, openLcTools, onComposeFocus, onComposeBlur, onDraftInput, pickMention, onComposeKey, onEnter,

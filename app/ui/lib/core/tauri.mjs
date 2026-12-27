@@ -191,6 +191,8 @@ export const authApi = {
   setNoticePref: (topic, level) => invoke('auth_notice_prefs_set', { topic, level }),
   getChatPins: () => invoke('auth_chat_pins_get'),
   setChatPins: pins => invoke('auth_chat_pins_set', { pins }),
+  getProjects: have => invoke('auth_projects_get', { have: have ?? null }),
+  setProjects: projects => invoke('auth_projects_set', { projects }),
   setDevicePrefs: prefs => invoke('auth_device_prefs_set', { prefs }),
   bind: () => invoke('auth_bind'),
   setLastAvatar: avatar => invoke('last_login_set_avatar', { avatar }),
@@ -456,6 +458,7 @@ export const bridgeApi = {
   setPermPhone: on => invoke('bridge_set_perm_phone', { on }),
   setMobileView: on => invoke('bridge_set_mobile_view', { on }),
   setScreenWatch: on => invoke('bridge_set_screen_watch', { on }),
+  setStatusNudge: on => invoke('bridge_set_status_nudge', { on }),
   setUnaddressedTo: name => invoke('bridge_set_unaddressed_to', { name }),
   takeover: () => invoke('bridge_takeover', { confirmed: true }),
 }

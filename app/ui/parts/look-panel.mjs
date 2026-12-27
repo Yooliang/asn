@@ -1,7 +1,8 @@
 import { BUBBLES, DP_MODES, MODES, TOOLBARS, TOOLBAR_LABEL, hasSideCol, msgLayout, normalizeMode, sideOf } from '../lib/roster/merge.mjs'
 import { SKINS, SKIN_LABEL } from '../lib/settings/skin.mjs'
 import { FRAMES, FRAME_LABEL, isNativeFrame } from '../lib/settings/prefs.mjs'
-import { GROUP_DIMS, TAB_DIMS, groupOptions, groupOrderRows, moveGroupOrder, normalizeSortBy, rosterAtDefault, rosterResetPicks, shownGroupDim, sortByChoices, sortByUsedBy } from '../lib/roster/dims.mjs'
+import { GROUP_DIMS, PROJECT_DIM, TAB_DIMS, groupOptions, groupOrderRows, moveGroupOrder, normalizeSortBy, projectGroupKey, rosterAtDefault, rosterResetPicks, shownGroupDim, sortByChoices, sortByUsedBy } from '../lib/roster/dims.mjs'
+import { moveProjectOrder } from '../lib/roster/projects.mjs'
 import { lookShows } from '../lib/settings/settings-cats.mjs'
 import { settingNeeds } from '../lib/settings/setting-needs.mjs'
 import { UI_SCALES, UI_SCALE_LABEL, normalizeUiScale } from '../lib/settings/ui-scale.mjs'
@@ -94,6 +95,8 @@ export const LOOK_SORT_HELP_NO_TAB = '每一段裡夥伴的先後。最後對話
 export const LOOK_RESET_DONE = '已經是預設'
 export const LOOK_GROUP_ORDER = '組的先後'
 export const LOOK_GROUP_ORDER_HELP = '名單裡各組的排列順序，用上下鈕調整，這台自己的設定。「待處理」那一組固定在最前面；這裡沒列到的組（像新出現的廠商）跟著原本在它上面的那一組。'
+const LOOK_GROUP_ORDER_PROJECT = '「未分類」固定在專案後面。'
+const LOOK_GROUP_ORDER_NO_PROJECT = '還沒有專案。在名單的對話上按右鍵（手機長按），選「移到專案」就能新增。'
 export const LOOK_GROUP_ORDER_DEVICE = '各設備之間的先後照設備順序，在設備頁調整。'
 
 const PREVIEW_OF = { win: ['frame', 'mode'], chat: ['dpMode', 'bubble'] }
@@ -181,9 +184,10 @@ export const AsnLookPanel = {
     const resetKeys = items => items.map(o => o.key)
     const resetDone = items => rosterAtDefault(props.values, resetKeys(items), { skin: props.skin, narrow: narrow.value })
     const resetRoster = items => rosterResetPicks(resetKeys(items)).forEach(p => emit('pick', p))
-    const orderRows = computed(() => groupOrderRows(groupDim.value, props.values.groupOrder, { rooms: narrow.value }))
-    const orderNote = computed(() => (groupDim.value === 'device' ? LOOK_GROUP_ORDER_DEVICE : ''))
-    const moveOrder = (key, dir) => emit('pick', { key: 'groupOrder', value: moveGroupOrder(groupDim.value, props.values.groupOrder, key, dir, { rooms: narrow.value }) })
+    const projectList = computed(() => (Array.isArray(props.values.projects) ? props.values.projects : []))
+    const orderRows = computed(() => groupOrderRows(groupDim.value, props.values.groupOrder, { rooms: narrow.value, projects: { list: projectList.value } }))
+    const orderNote = computed(() => (groupDim.value === 'device' ? LOOK_GROUP_ORDER_DEVICE : groupDim.value === PROJECT_DIM ? (projectList.value.length ? LOOK_GROUP_ORDER_PROJECT : LOOK_GROUP_ORDER_NO_PROJECT) : ''))
+    const moveOrder = (key, dir) => (groupDim.value === PROJECT_DIM ? emit('pick', { key: 'projectOrder', value: moveProjectOrder(projectList.value, key.slice(projectGroupKey('').length), dir) }) : emit('pick', { key: 'groupOrder', value: moveGroupOrder(groupDim.value, props.values.groupOrder, key, dir, { rooms: narrow.value }) }))
     return { narrow, hasSkin, shown, sections, optionsOf, valueOf, helpOf, resetDone, resetRoster, orderRows, orderNote, moveOrder, LOOK_OWN_DEVICE, LOOK_RESET, LOOK_RESET_DONE, LOOK_GROUP_ORDER, LOOK_GROUP_ORDER_HELP }
   },
   template: `<asn-skin-picker v-if="hasSkin" :skin="skin" @pick="k => $emit('skin', k)"></asn-skin-picker>
@@ -192,7 +196,7 @@ export const AsnLookPanel = {
       <h3 class="asn-look-sec-h">{{ sec.title }}</h3>
       <span v-if="sec.roster" class="asn-look-own">{{ LOOK_OWN_DEVICE }}</span>
     </div>
-    <div v-for="o in sec.items" :key="o.key" class="asn-look-opt is-split" :style="'--look-chars:' + o.label.length"><span class="asn-look-opt-lab">{{ o.label }}</span>
+    <div v-for="o in sec.items" :key="o.key" class="asn-look-opt is-split" :class="{ 'is-tab-dim': o.key === 'tabDim' }" :style="'--look-chars:' + o.label.length"><span class="asn-look-opt-lab">{{ o.label }}</span>
       <asn-help :text="helpOf(o.key)" :label="o.label + '說明'"></asn-help>
       <asn-segmented :options="optionsOf(o.key)" :value="valueOf(o.key)" :label="o.label" @pick="v => $emit('pick', { key: o.key, value: v })"></asn-segmented>
     </div>
@@ -202,7 +206,7 @@ export const AsnLookPanel = {
     <div v-if="sec.roster" class="asn-look-opt is-split is-top" style="--look-chars:4"><span class="asn-look-opt-lab">{{ LOOK_GROUP_ORDER }}</span>
       <asn-help :text="LOOK_GROUP_ORDER_HELP" :label="LOOK_GROUP_ORDER + '說明'"></asn-help>
       <div class="asn-look-order">
-        <ul :class="[narrow ? 'm-dv-list' : 'dv-list', 'asn-look-order-list']" :aria-label="LOOK_GROUP_ORDER">
+        <ul :class="[narrow ? 'm-dv-list' : 'dv-list', 'asn-look-order-list']" v-if="orderRows.length" :aria-label="LOOK_GROUP_ORDER">
           <asn-list-row v-for="(r, i) in orderRows" :key="r.key" :layout="layout" class="asn-look-order-row">{{ r.label }}<template #action><asn-actions>
               <asn-button :disabled="i === 0" :title="i === 0 ? '已經在最上面' : '往上移'" :aria-label="r.label + '往上移'" @click="moveOrder(r.key, -1)">↑</asn-button>
               <asn-button :disabled="i === orderRows.length - 1" :title="i === orderRows.length - 1 ? '已經在最下面' : '往下移'" :aria-label="r.label + '往下移'" @click="moveOrder(r.key, 1)">↓</asn-button>

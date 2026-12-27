@@ -12,7 +12,7 @@ const DOC_BUDGET_MS = 2000
 export const MD_TAGS = {
   p: [], br: [], hr: [], strong: [], em: [], del: [], code: [], pre: ['class'],
   h1: [], h2: [], h3: [], h4: [], h5: [], h6: [],
-  ul: [], ol: [], li: [], blockquote: [],
+  ul: [], ol: ['start'], li: [], blockquote: [],
   table: [], thead: [], tbody: [], tr: [], th: ['class'], td: ['class'],
   a: ['href', 'rel'], div: ['class'], span: ['class', 'title'],
 }
@@ -322,13 +322,22 @@ function blocks(lines, depth, tight) {
           items[items.length - 1].rest.push(l); i++
         } else break
       }
-      const tagName = ordered ? 'ol' : 'ul'
       const strip = rest => { const ind = Math.min(...rest.filter(x => x.trim()).map(indentOf), 1e9); return rest.map(x => x.replace(/\t/g, '    ').slice(Math.min(ind, indentOf(x)))) }
-      const li = items.map(it => {
+      const liOf = it => {
         const inner = it.rest.length ? blocks([it.head, ...strip(it.rest)], depth + 1, true) : inline(it.head)
         return `<li>${ordered ? inner : inner.replace(/^\[([ xX])\] /, (all, mark) => (mark === ' ' ? '☐ ' : '☑ '))}</li>`
-      }).join('')
-      out.push(`<${tagName}>${li}</${tagName}>`)
+      }
+      if (!ordered) out.push(`<ul>${items.map(liOf).join('')}</ul>`)
+      else {
+        const lazyOnes = items.every(it => it.n === 1)
+        let run = [], start = items[0].n
+        const flushRun = () => { if (run.length) out.push(`<ol${start === 1 ? '' : ` start="${start}"`}>${run.map(liOf).join('')}</ol>`); run = [] }
+        for (const it of items) {
+          if (run.length && !lazyOnes && it.n !== start + run.length) { flushRun(); start = it.n }
+          run.push(it)
+        }
+        flushRun()
+      }
       continue
     }
     const p = [line]
@@ -358,6 +367,7 @@ export function sanitize(html) {
       if (k === 'class' && !v.split(' ').every(x => CLASS_OK.test(x))) return '\u0000'
       if (k === 'rel' && v !== 'noopener noreferrer nofollow') return '\u0000'
       if (k === 'href' && !HREF_OK.test(v.replace(/&amp;/g, '&'))) return '\u0000'
+      if (k.toLowerCase() === 'start' && !/^\d{1,9}$/.test(v)) return '\u0000'
     }
     return ''
   })
@@ -416,9 +426,13 @@ const PLAIN_SOURCE = 600
 const odd = (text, mark) => (text.split(mark).length - 1) % 2 === 1
 const closeCut = text => {
   let s = text.trimEnd().replace(/…$/, '').trimEnd().replace(/\[([^\][]*)\]\([^()\s]*$/, '$1')
+  if (s.match(/`+/g)?.length % 2) s = s.replace(/`+$/, '').trimEnd()
   if (odd(s, '```')) s += '\n```'
   else if (odd(s.replaceAll('```', ''), '`')) s += '`'
-  return odd(s.replace(/```[^]*?```|`[^`]*`/g, ''), '**') ? `${s.replace(/\*+$/, '')}**` : s
+  const bold = t => odd(t.replace(/```[^]*?```|`[^`]*`/g, ''), '**')
+  if (!bold(s)) return s
+  s = s.replace(/\*+$/, '').trimEnd()
+  return bold(s) ? `${s}**` : s
 }
 export function markdownPlainText(src, opts) {
   const text = String(src ?? '')
@@ -436,4 +450,36 @@ export function markdownPlainText(src, opts) {
   }
   const plain = out.replace(/&(?:lt|gt|quot|amp);|&#39;/g, e => PLAIN_ENTITY[e]).replace(/\s+/g, ' ').trim()
   return plain ? plain + (more ? '…' : '') : text.replace(/\s+/g, ' ').trim()
+}
+
+const CODE_SPAN = /(^|[^`])((`+)[^`](?:[^]*?[^`])??\3)(?!`)/g
+const DASH_CELL = '\\s*(?::?-{2,}:?|:-:?|-:)\\s*'
+const RULE_ROW = new RegExp(`\\|?${DASH_CELL}(?:\\|${DASH_CELL})+\\|?|\\|${DASH_CELL}\\||\\|(?::?-:?\\|){2,}`, 'g')
+const RULE_ROW_CUT = /\|(?:\s?:?-|:?|\s?\|\s?:?)-[\s:|-]*$/
+const BAR = /\\?\|/g
+const dropBars = (t, last = Infinity) => {
+  const at = [...t.matchAll(BAR)].filter(m => m[0] === '|').map(m => m.index).slice(-last)
+  return t.replace(BAR, (bar, i) => (at.includes(i) ? ' ' : bar))
+}
+function flatTables(t, cut) {
+  const row = new RegExp(RULE_ROW).exec(t), at = row?.index ?? (cut ? t.search(RULE_ROW_CUT) : -1)
+  if (at < 0) return t
+  const rule = row?.[0] ?? '', whole = rule && !(cut && at + rule.length === t.length)
+  const cols = rule.match(/-+/g)?.length, head = whole ? (rule.startsWith('|') ? cols + 1 : cols - 1) : Infinity
+  return `${dropBars(t.slice(0, at), head)} ${dropBars(t.slice(at).replace(RULE_ROW, ' ').replace(cut ? RULE_ROW_CUT : /$^/, ' '))}`
+}
+export function flatMarkdownText(src, { ai, cut = false } = {}) {
+  const raw = String(src ?? '').replace(/\s+/g, ' ').trim(), more = raw.endsWith('…')
+  const text = cutText(more ? raw.slice(0, -1) : raw, PLAIN_SOURCE).trim(), half = cut || more || raw.length > PLAIN_SOURCE
+  const codes = []
+  const hide = code => `\0${codes.push(code) - 1}\0`
+  let t = text.replaceAll('\0', '').replace(CODE_SPAN, (all, before, code) => before + hide(code))
+  if (half) t = t.replace(/`+$/, '').replace(/(`+)([^`]*)$/, (all, tick, rest) => hide(`${tick}${rest.trim()}${tick}`))
+  t = flatTables(t.replace(/(^|\s)(?:#{1,6}|\*{3,})(?=\s)/g, '$1'), half)
+  if (half) t = t.replace(/(^|\s)#{1,6}$/, '')
+  while (codes.length) {
+    const code = codes.pop()
+    t = t.replace(`\0${codes.length}\0`, () => code)
+  }
+  return markdownPlainText(`${t.trim() ? t : text}${more ? '…' : ''}`, { ai, cut: half })
 }
