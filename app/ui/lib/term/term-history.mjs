@@ -5,13 +5,7 @@ export const HISTORY_COOLDOWN_MS = 5000
 export const BOTTOM_SLACK = 2
 export const NUDGE_ROWS = 3
 
-/**
- * 把後端給的「歷史＋畫面」文字組成要寫給 xterm 的內容。最後 meta.rows 行是目前畫面，在那之前的都是歷史。
- * 輸出：清掉重畫、全部行用 CRLF 接起來、游標放回畫面裡的位置（要加上歷史行數）。
- * 行數不足 rows（沒有歷史、或資料不完整）：histCount＝0，totalRows＝rows。
- */
 export function historyToWrite(text, meta) {
-  // 和 frameToWrite 一樣：整份最後多一個裸換行，先去掉這一個，再去掉最後一列的結尾，剩下的就是一列一個元素
   const full = String(text ?? '').replace(/\r?\n/g, '\r\n').replace(/(\r\n)$/, '')
   const lines = full.split('\r\n')
   if (lines.length && lines[lines.length - 1] === '') lines.pop()
