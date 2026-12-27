@@ -75,6 +75,7 @@ export function usePaneCompose({
     let armed = true, keep = null, holdUntil = 0
     const getKeep = () => keep, setKeep = v => { keep = v }, setHoldUntil = v => { holdUntil = v }
     const noteText = computed(() => olderNote(older[props.friend?.id], props.log.length > 0))
+    const atEnd = id => ['done', 'full'].includes(older[id])
     const olderFailed = computed(() => older[props.friend?.id] === 'failed')
     function retryOlder() { armed = true; void (props.log.length ? checkTop() : checkEmpty()) }
     async function checkEmpty() {
@@ -94,7 +95,7 @@ export function usePaneCompose({
       if (!reading) return scrollDown()
     }
     let loadedMore = false
-    watch(() => [props.friend?.id, rkeys.value[0]], ([id, top], [wasId, wasTop]) => { if (id === wasId && top !== wasTop && older[id] === 'done') older[id] = undefined })
+    watch(() => [props.friend?.id, rkeys.value[0]], ([id, top], [wasId, wasTop]) => { if (id === wasId && top !== wasTop && atEnd(id)) older[id] = undefined })
     function trimAtBottom(el) {
       const f = props.friend
       if (!loadedMore || !f || !props.loadOlder || el.scrollHeight - el.scrollTop - el.clientHeight > BOTTOM_SLACK) return
@@ -119,7 +120,7 @@ export function usePaneCompose({
       try { r = await props.loadOlder(id) } catch { r = { more: true, added: 0, error: true } }
       if (r?.error) armed = false
       if (r?.added > 0 && !short) loadedMore = true
-      older[id] = r?.error && !r.signedOut ? 'failed' : r && r.more === false ? 'done' : undefined
+      older[id] = r?.error && !r.signedOut ? 'failed' : r && r.more === false ? (r.full ? 'full' : 'done') : undefined
       await nextTick()
       await applyKeep()
       await checkTop()
@@ -133,7 +134,7 @@ export function usePaneCompose({
       void checkTop()
     }
     watch(() => props.log, (next, prev) => {
-      if (older[props.friend?.id] === 'done' && startsLater(next, prev)) older[props.friend.id] = undefined
+      if (atEnd(props.friend?.id) && startsLater(next, prev)) older[props.friend.id] = undefined
       follow.onLog(next, prev, Boolean(keep))
       if (next.length && !prev?.length && olderFailed.value) { armed = true; older[props.friend.id] = undefined }
       nextTick(checkTop)
@@ -188,12 +189,9 @@ export function usePaneCompose({
       else if (row.kind === 'many') emit('urls-open')
     }
     onBeforeUnmount(() => clearTimeout(copyTimer))
-    // 沒送進終端的字放回輸入框（輸入框已經有新的字就接在後面，不蓋掉）
     function restoreDraft(text) {
       const t = String(text ?? '')
-      if (!t) return
-      const key = unsentKey || draftKey.value, now = drafts.read(key)
-      drafts.write(key, now.trim() ? t + '\n' + now : t)
+      if (t) drafts.back(unsentKey || draftKey.value, t)
     }
     function send() {
       if (termCompose.value) { const t = draft.value.trim(); if (t) sendToTerm(t); return }

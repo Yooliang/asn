@@ -7,6 +7,7 @@ export const CATALOG = {
   "accounts.switch_list_bad": { "zh-Hant": "要查的切換帳號紀錄格式不對", "en": "Invalid list of account switches to look up" },
   "chat.line_too_often": { "zh-Hant": "開得太頻繁了，請五分鐘後再來", "en": "You've opened this too often. Come back in five minutes." },
   "chat.no_such_message": { "zh-Hant": "群組裡還沒有第 {n} 則。", "en": "Message {n} isn't in this group yet." },
+  "chat.older_full": { "zh-Hant": "這裡最多顯示最近 {n} 則，更早的沒有刪掉，只是這裡看不到。", "en": "Only the latest {n} messages are shown here. Older ones haven't been deleted." },
   "common.cancel": { "zh-Hant": "取消", "en": "Cancel" },
   "device.this_browser": { "zh-Hant": "這個瀏覽器", "en": "this browser" },
   "device.this_computer": { "zh-Hant": "這台電腦", "en": "this computer" },

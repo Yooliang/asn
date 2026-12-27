@@ -8,7 +8,8 @@ const dir = path.join(cfg.home, 'processing')
 const argv = process.argv.slice(2)
 const mails = readJsonl(cfg.inbox)
 const done = new Set(readJsonl(cfg.done).map(d => d?.id))
-const pick = want => [...new Set(mails.filter(m => m.id === want || (want.length >= 8 && m.id.startsWith(want))).map(m => m.id))]
+const allIds = [...new Set(mails.map(m => m.id))]
+const pick = want => (allIds.includes(want) ? [want] : allIds.filter(id => want.length >= 8 && id?.startsWith(want)))
 const claimFile = id => path.join(dir, /^[^\s/\\]+$/.test(id) && Buffer.byteLength(id) <= 200 ? id : `id-${crypto.createHash('sha256').update(id).digest('hex')}`)
 const claimedAge = id => { try { return Date.now() - fs.statSync(claimFile(id)).mtimeMs } catch { return null } }
 
