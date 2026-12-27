@@ -82,6 +82,14 @@ test('按 × 關掉更新橫幅：自動檢查不吵，自己按「立即檢查�
   assert.match(host.current()?.text ?? '', /9\.9\.2/, '失敗關掉後，再按立即檢查')
 })
 
+test('關掉「有新版」之後去更新又失敗：失敗的橫幅照樣出現', () => {
+  const closed = withHidden(withAvailable(initialUpdateState(), { version: '9.9.1' }))
+  assert.equal(updateBarOn(closed, 'available'), false)
+  assert.equal(updateBarOn(withFailure(withInstalling(closed), '新版沒有下載完'), 'failed'), true)
+  assert.equal(updateBarOn(withInstalling(closed), 'installing'), true, '開始安裝就清掉')
+  assert.equal(updateBarOn(withFailure(closed, '新版沒有下載完'), 'failed'), true, '失敗也會清掉')
+})
+
 test('設定的更新頁：橫幅關掉了就不叫人去按名單上方的按鈕', () => {
   const info = { version: '9.9.9' }
   assert.match(updateStatus({ phase: 'available', info }).head, /名單上方的「更新」/)
@@ -96,6 +104,11 @@ test('接線：檢查和安裝失敗都經過白話，兩條橫幅的關閉都�
   const prefs = src('startup-prefs.mjs'), list = src('list.js')
   assert.equal(prefs.split('updateFailText(e)').length - 1, 2)
   assert.match(prefs, /withAvailable\(upd, found, manual\)/)
-  assert.equal(list.split('onClose: hideUpdateBar').length - 1, 2)
+  assert.match(prefs, /hideUpdateBar = \(\) => setUpd\(withHidden\(upd\)\)/)
+  for (const [key, phase] of [['update_available', 'available'], ['update_failed', 'failed']]) {
+    const line = list.split('\n').find(l => l.includes(`bindBanner(watch, '${key}'`)) ?? ''
+    assert.ok(line.includes(`on: updateBarOn(upd, '${phase}')`), `${key} 開不開要看有沒有被關掉`)
+    assert.ok(line.includes('onClose: hideUpdateBar'), `${key} 按 × 要記下來`)
+  }
   assert.match(list, /hidden: upd\.hidden/)
 })
