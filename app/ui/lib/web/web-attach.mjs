@@ -58,7 +58,7 @@ export const sameHost = (url, base) => {
 
 export const ATTACH_TEXT = Object.freeze({
   quota_exceeded_agent: 'AI 視窗傳的附件已經佔滿它的空間（保存 30 天後自動清掉），先等舊的過期或請它少傳一些',
-  quota_exceeded: '這台設備的照片空間滿了（保存 30 天後自動清掉），晚點再傳',
+  quota_exceeded: '這台設備的附件空間滿了（保存 30 天後自動清掉），晚點再傳',
   file_too_large: '檔案太大了（照片上限 5 MB、檔案上限 25 MB）',
   unsupported_type: 'ASN 不收這種檔案',
   rate_limited: '傳得太頻繁了，請稍後再試',
