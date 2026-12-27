@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { importSpecs } from '../helpers/import-specs.mjs'
+import { LINUX_SMOKE } from '../../../ci/scope.mjs'
 
 const repo = new URL('../../../', import.meta.url)
 const read = f => fs.readFileSync(new URL(f, repo), 'utf8').replace(/\r\n/g, '\n')
@@ -32,10 +33,8 @@ const reads = () => {
 }
 
 test('#3437 冒煙會匯入或讀取的檔，改了都要跑冒煙（新增一支沒進範圍，這條會紅）', () => {
-  const workflow = read('.github/workflows/asn-linux-build.yml')
-  const pattern = new RegExp(/grep -Eq '([^']+)'; then smk=true/.exec(workflow)[1])
   const found = reads()
   assert.ok(found.size > 150, `推導失效：只找到 ${found.size} 個檔`)
   for (const want of ['app/ui/lib/core/tauri.mjs', 'app/test/fake-relay.mjs', 'app/test/helpers/tmp-dir.mjs', 'app/test/fixtures/pi-list-models-30home.txt', 'app/src-tauri/src/lib.rs', 'app/src-tauri/tests/fixtures/agy-models/sample.txt', 'app/src-tauri/tests/fixtures/codex-models/debug-models.json']) assert.ok(found.has(want), `推導失效：沒找到 ${want}`)
-  assert.deepEqual([...found].filter(f => !pattern.test(f)), [], '這些檔冒煙會用到，要加進 asn-linux-build.yml 的 smk 判斷')
+  assert.deepEqual([...found].filter(f => !LINUX_SMOKE.test(f)), [], '這些檔冒煙會用到，要加進 ci/scope.mjs 的 LINUX_SMOKE')
 })

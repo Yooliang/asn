@@ -11,8 +11,8 @@ import { spawnSync } from 'node:child_process'
 import { parseWorkflowYaml, WorkflowYamlError } from '../helpers/workflow-yaml.mjs'
 import { loadWorkflow, parseFailure, isMap, stepsOf } from '../helpers/workflow-model.mjs'
 import { importSpecs } from '../helpers/import-specs.mjs'
-import { BASH, JQ, posix, scopeStepRun, runScopeStep, runGateStep, needsJson } from '../helpers/workflow-pr-gate.mjs'
-import { evaluate, extractMergeSha, pathsMatch } from '../../../ci/premerge-check.mjs'
+import { BASH, JQ, posix, scopeStepRun, runGateStep, needsJson } from '../helpers/workflow-pr-gate.mjs'
+import { LINUX_SMOKE, scopeOf } from '../../../ci/scope.mjs'
 
 const root = new URL('../../../', import.meta.url)
 const read = rel => fs.readFileSync(new URL(rel, root), 'utf8').replace(/\r\n/g, '\n')
@@ -150,99 +150,8 @@ test('真的檔：主線失敗通知監看的每個名稱，都對得上某支 w
   for (const n of watched) assert.ok(names.has(n), `監看名稱「${n}」沒有對應的 workflow name:`)
 })
 
-const linuxBuildWf = () => loadWorkflow(read('.github/workflows/asn-linux-build.yml'), 'asn-linux-build.yml').wf
-const scopeRun = () => scopeStepRun(linuxBuildWf().jobs.scope)
-const runScope = (event, files, fail = false, checkedOut = true) => runScopeStep(linuxBuildWf().jobs.scope, event, files, fail, checkedOut)
-const ALL = { windows: 'true', android: 'true', smoke: 'true', sql: 'true', core: 'true', rust: 'true' }
-const NONE = { windows: 'false', android: 'false', smoke: 'false', sql: 'true', core: 'true', rust: 'true' }
-const OFF = { windows: 'false', android: 'false', smoke: 'false', sql: 'false', core: 'false', rust: 'false' }
-const SCOPE_TABLE = [
-  ['push main', 'push', ['docs/x.md'], ALL],
-  ['gh 失敗', 'pull_request', ['app/ui/x.mjs'], ALL, true],
-  ['沒有檔名', 'pull_request', [], ALL],
-  ['只改 docs', 'pull_request', ['docs/開發紀律.md'], OFF],
-  ['只改 Rust', 'pull_request', ['app/src-tauri/src/x.rs'], { ...NONE, windows: 'true', sql: 'false' }],
-  ['只改手機專案', 'pull_request', ['app/src-tauri/gen/android/app/x.kt'], { ...NONE, android: 'true', sql: 'false' }],
-  ['Cargo 設定', 'pull_request', ['app/src-tauri/Cargo.lock'], { ...NONE, windows: 'true', android: 'true', sql: 'false' }],
-  ['只改 Rust 的其他資料夾與測試檔：sql 不跑', 'pull_request', ['app/src-tauri/src/bridge/core.rs', 'app/src-tauri/tests/fixtures/term-screens/a.txt', 'app/src-tauri/src/inbox_mode/partner_tests.rs'], { ...NONE, windows: 'true', sql: 'false' }],
-  ['Rust 加後台檔：sql 照跑', 'pull_request', ['app/src-tauri/src/x.rs', 'supabase/migrations/1.sql'], { ...NONE, windows: 'true', sql: 'true' }],
-  ['Rust 加文件：sql 不跑（文件不是 SQL 測試讀的，#3437）', 'pull_request', ['app/src-tauri/src/x.rs', 'docs/a.md'], { ...NONE, windows: 'true', sql: 'false' }],
-  ['SQL 測試讀 link.rs', 'pull_request', ['app/src-tauri/src/secret_remote/link.rs'], { ...NONE, windows: 'true', sql: 'true' }],
-  ['SQL 測試讀 device_login.rs', 'pull_request', ['app/src-tauri/src/agent_setup/device_login.rs'], { ...NONE, windows: 'true', sql: 'true' }],
-  ['SQL 測試讀 claude_login.rs', 'pull_request', ['app/src-tauri/src/agent_setup/claude_login.rs'], { ...NONE, windows: 'true', sql: 'true' }],
-  ['SQL 測試讀 device_relay.rs', 'pull_request', ['app/src-tauri/src/device/device_relay.rs'], { ...NONE, windows: 'true', sql: 'true' }],
-  ['SQL 測試讀 inbox_mode.rs', 'pull_request', ['app/src-tauri/src/inbox_mode.rs'], { ...NONE, windows: 'true', sql: 'true' }],
-  ['同名不同路徑不誤判', 'pull_request', ['app/src-tauri/src/bridge/link.rs', 'app/src-tauri/src/x/inbox_mode.rs'], { ...NONE, windows: 'true', sql: 'false' }],
-  ['只改畫面頁面：sql 不跑（#3437）', 'pull_request', ['app/ui/pages/x.mjs'], { ...NONE, rust: 'false', smoke: 'true', sql: 'false' }],
-  ['只改畫面共用層裡 SQL 測試會匯入的檔：sql 照跑（#3437）', 'pull_request', ['app/ui/lib/chat/chat-note.mjs'], { ...NONE, rust: 'false', smoke: 'true', sql: 'true' }],
-  ['只改畫面共用層裡 SQL 測試碰不到的檔：sql 不跑（#3437）', 'pull_request', ['app/ui/lib/x.mjs'], { ...NONE, rust: 'false', smoke: 'true', sql: 'false' }],
-  ['只改通知種類登記表：sql 與 rust 照跑、其餘不跑（SQL 測試與 Rust 測試都會讀，#3437）', 'pull_request', ['docs/通知種類.md'], NONE],
-  ['只改用量供應商文件：sql 照跑、其餘不跑（SQL 測試會讀，core 覆寫不准蓋掉，#3437）', 'pull_request', ['docs/design/USAGE-VENDORS.md'], { ...OFF, sql: 'true' }],
-  ['只改後台函式共用檔：sql 照跑、其餘不跑（SQL 測試會匯入，core 覆寫不准蓋掉，#3437）', 'pull_request', ['supabase/functions/_shared/partners.ts'], { ...OFF, sql: 'true' }],
-  ['只改冒煙測試資料', 'pull_request', ['app/test/smoke/x.mjs'], { ...NONE, rust: 'false', smoke: 'true', sql: 'false' }],
-  ['只改冒煙會讀的 Rust 指令登記：冒煙要跑（#3437）', 'pull_request', ['app/src-tauri/src/lib.rs'], { ...NONE, windows: 'true', smoke: 'true', sql: 'false' }],
-  ['只改冒煙用的假後台：冒煙要跑（#3437）', 'pull_request', ['app/test/fake-relay.mjs'], { ...NONE, smoke: 'true', sql: 'false' }],
-  ['只改截圖工具：這支不管的資料夾，整支都不跑', 'pull_request', ['relay/asn/scripts/smoke-ui.mjs'], OFF],
-  ['已不存在的 relay/asn/scripts 跟核心檔一起改：不觸發冒煙（#4888 死樣式）', 'pull_request', ['app/test/ui/x.test.mjs', 'relay/asn/scripts/smoke/x.mjs', 'relay/asn/scripts/ui-shots/x.mjs', 'relay/asn/scripts/settings-effects/x.mjs'], { ...NONE, sql: 'true' }],
-  ['只改官網：這支不管的資料夾，整支都不跑', 'pull_request', ['site_official/public/index.html'], OFF],
-  ['只改後台網址設定的原始檔：要跑冒煙', 'pull_request', ['shared/backend-config.mjs'], { ...NONE, smoke: 'true' }],
-  ['只改別的 workflow', 'pull_request', ['.github/workflows/site-deploy.yml'], OFF],
-  ['文件加畫面：照常跑', 'pull_request', ['docs/a.md', 'app/ui/x.mjs'], { ...NONE, smoke: 'true' }],
-  ['只改 prep.mjs', 'pull_request', ['release/prep.mjs'], { ...NONE, smoke: 'true', sql: 'false' }],
-  ['app/package.json', 'pull_request', ['app/package.json'], { ...NONE, smoke: 'true', sql: 'false' }],
-  ['app/package-lock.json', 'pull_request', ['app/package-lock.json'], { ...NONE, smoke: 'true', sql: 'false' }],
-  ['build/ 底下', 'pull_request', ['build/x.mjs'], { ...NONE, windows: 'true', smoke: 'true', sql: 'false' }],
-  ['ci/retry-external.sh', 'pull_request', ['ci/retry-external.sh'], { ...NONE, windows: 'true' }],
-  ['只改測試：sql 不跑（#3437）', 'pull_request', ['app/test/ui/x.test.mjs'], { ...NONE, rust: 'false', sql: 'false' }],
-  ['搬出 app/ui（舊檔名也算）', 'pull_request', ['docs/moved.md', 'app/ui/pages/old.mjs'], { ...NONE, rust: 'false', smoke: 'true', sql: 'false' }],
-  ['本檔', 'pull_request', ['.github/workflows/asn-linux-build.yml'], ALL],
-  ['shared 底下其他資料檔：不跑冒煙', 'pull_request', ['shared/test-vectors/a.json'], NONE],
-  ['長得像但不是（app/uix、builder/）', 'pull_request', ['app/uix/a.js', 'builder/a'], NONE],
-  ['長得像但不是（builder/、appx/）：整支都不跑', 'pull_request', ['builder/a', 'appx/b'], OFF],
-  ['畫面檔名帶引號與命令替換', 'pull_request', ['app/ui/$(touch PWNED3)".js'], { ...NONE, smoke: 'true' }],
-  ['檔名帶引號與命令替換只當字串', 'pull_request', ['docs/$(touch PWNED).md', 'docs/"; touch PWNED2; echo ".md'], OFF],
-]
-test('scope：「檔名清單 → core／rust／windows／android／smoke／sql」的表（假 gh 實跑那段 shell；樣式寫漏或改壞會紅）', { skip: BASH ? false : '找不到 bash（Windows 需要 Git Bash）' }, () => {
-  assert.match(scopeRun(), /previous_filename/, '列檔要同時取改名前的舊檔名')
-  for (const [label, event, files, want, fail] of SCOPE_TABLE) {
-    const { got, extra } = runScope(event, files, fail)
-    assert.deepEqual(got, want, label)
-    assert.deepEqual(extra, [], `${label}：檔名被當成命令執行了（多出檔案 ${extra.join('、')}）`)
-  }
-})
-
 const linuxBuild = () => loadWorkflow(read('.github/workflows/asn-linux-build.yml'), 'asn-linux-build.yml').wf
-const CORE_SAMPLES = ['docs/開發紀律.md', 'docs/release/a.md', 'docs/releasex.md', 'site/a.html', 'site_official/public/index.html', 'shared/backend-config.mjs', 'relay/asn/scripts/smoke-ui.mjs', 'supabase/functions/x/index.ts', 'supabase/functions/_shared/login_domains.json', 'supabase/functions/_shared/secret_remote.ts', 'supabase/functions/_shared/other.ts', 'supabase/migrations/1.sql', 'supabase/rollback/1.sql', 'supabase/test/a.test.mjs', 'supabase/tools/a.mjs', 'supabase/config.toml', '.github/workflows/asn-linux-build.yml', '.github/workflows/site-deploy.yml', 'ci/run-root-tests.mjs', 'ci/retry-external.sh', 'ci/x/y.mjs', 'release/a.mjs', 'build/a.mjs', 'plugins/a/b.json', 'deploy/a.sh', 'app/a.mjs', 'shared/a.json', 'README.md', 'patches/wezterm/a.patch']
-test('#3893 PR 不再用路徑篩選觸發，改由 scope 的 core 決定；core 認的檔跟推主線的路徑清單一模一樣（兩邊不准分家）', { skip: BASH ? false : '找不到 bash（Windows 需要 Git Bash）' }, () => {
-  const on = linuxBuild().doc.on
-  assert.equal(on.pull_request, null, 'pull_request 底下不准再寫條件，每張 PR 都要觸發，閘才會回報')
-  const pushPaths = on.push.paths
-  assert.ok(pushPaths.length >= 15 && pushPaths.includes('app/**'), `推主線的路徑清單讀不到：${pushPaths}`)
-  const samples = [...CORE_SAMPLES, ...pushPaths.map(p => p.replace('**', 'x/y.txt'))]
-  for (const f of samples) {
-    const want = pathsMatch(pushPaths, f) ? 'true' : 'false'
-    assert.equal(runScope('pull_request', [f]).got.core, want, `${f}：推主線會${want === 'true' ? '' : '不'}跑，PR 的 core 要一樣`)
-  }
-})
-
-test('#3893 scope 取不出程式或判斷失敗時，core 當成在範圍', { skip: BASH ? false : '找不到 bash（Windows 需要 Git Bash）' }, () => {
-  assert.equal(runScope('pull_request', ['docs/a.md']).got.core, 'false')
-  assert.equal(runScope('pull_request', ['docs/a.md'], false, false).got.core, 'true')
-})
-
-test('#3893 純文件 PR 只跑 scope 和閘、不取出完整程式：合併前檢查從 scope 的紀錄拿到這輪測的合併提交，判可合', { skip: BASH ? false : '找不到 bash（Windows 需要 Git Bash）' }, () => {
-  const { got, log } = runScope('pull_request', ['docs/開發紀律.md'])
-  assert.deepEqual(got, OFF)
-  const merge = 'c'.repeat(40)
-  assert.equal(extractMergeSha(log, 1), merge, `scope 的紀錄沒有這輪的合併提交：${log}`)
-  assert.equal(extractMergeSha(log, 2), null, '別張 PR 的不算')
-  assert.equal(runScope('push', ['app/a.mjs']).log.includes(merge), false, '推主線不印')
-  const head = 'a'.repeat(40), mainTip = 'b'.repeat(40)
-  const result = evaluate({ prHeadSha: head, mainTip, workflows: [{ name: 'ASN Linux 建置', shouldRun: true, run: { status: 'completed', conclusion: 'success' }, merge: { sha: extractMergeSha(log, 1), parents: [mainTip, head] } }] })
-  assert.deepEqual(result.reasons, [])
-  assert.equal(result.ok, true)
-})
-
+const scopeRun = () => scopeStepRun(linuxBuild().jobs.scope)
 const runGate = needs => runGateStep(linuxBuild().jobs['linux-build-gate'], needs)
 const needsOf = needsJson
 const GATE_TABLE = [
@@ -365,38 +274,40 @@ const relativeImportsOf = (file, seen = new Set(), source = read) => {
 
 const skipWithoutBash = { skip: BASH ? false : '找不到 bash（Windows 需要 Git Bash）' }
 
-test('#3258 畫面比對：prep.mjs 本身、它相對匯入的檔（連帶匯入）、打包入口與相依清單，改了都要跑比對', skipWithoutBash, () => {
+test('#3258 畫面比對：prep.mjs 本身、它相對匯入的檔（連帶匯入）、打包入口與相依清單，改了都要跑比對', () => {
   const imports = relativeImportsOf('release/prep.mjs')
   assert.ok(imports.includes('build/lib/root.mjs') && imports.includes('app/ui/lib/avatar/avatar-styles.mjs'), `匯入推導失效：${imports.join('、')}`)
   assert.match(read('release/prep.mjs'), /'\.\.\/build', 'dicebear-entry\.mjs'/, '打包入口換了：下面的清單要跟著改')
   for (const f of ['release/prep.mjs', ...imports, 'build/dicebear-entry.mjs', 'app/package.json', 'app/package-lock.json']) {
     assert.ok(fs.existsSync(new URL(f, root)), `${f}：檔案不存在`)
-    assert.equal(shotsDecision([f]), 'run=true', `${f}：會改到 ui/vendor 或畫面，要跑比對`)
+    assert.equal(scopeOf([f]).shots, true, `${f}：會改到 ui/vendor 或畫面，要跑比對`)
   }
 })
 
 test('#3745 Linux 建置的冒煙條件：prep 從後端網址設定檔取後端網址，改那個檔要跑冒煙（#4380 起原始檔在 shared/）', () => {
-  const pattern = new RegExp(/grep -Eq '([^']+)'; then smk=true/.exec(read('.github/workflows/asn-linux-build.yml'))[1])
-  assert.match('shared/backend-config.mjs', pattern)
-  assert.doesNotMatch('site_official/public/index.html', pattern)
+  assert.match('shared/backend-config.mjs', LINUX_SMOKE)
+  assert.doesNotMatch('site_official/public/index.html', LINUX_SMOKE)
 })
 
-test('#3258 畫面比對：不影響畫面輸入的檔不跑比對', skipWithoutBash, () => {
+test('#3258 畫面比對：不影響畫面輸入的檔不跑比對', () => {
   for (const f of ['docs/開發紀律.md', 'app/test/ui/x.test.mjs', 'supabase/functions/x/index.ts', 'release/tag_check.mjs', 'build/wezterm-pins.json', 'app/src-tauri/Cargo.lock', 'app/src-tauri/src/bridge/core.rs', 'app/src-tauri/tests/fixtures/term-screens/a.txt']) {
-    assert.equal(shotsDecision(['docs/a.md', f]), 'run=false', f)
+    assert.equal(scopeOf(['docs/a.md', f]).shots, false, f)
   }
 })
 
-test('#3398 畫面比對：表外路徑與被畫面工具匯入的檔，一律跑比對（失敗關閉）', skipWithoutBash, () => {
+test('#3398 畫面比對：表外路徑與被畫面工具匯入的檔，一律跑比對（失敗關閉）', () => {
   for (const f of ['build/lib/file-out.mjs', 'app/package.json.bak', 'app/unknown/x.bin', 'unknown-top/x.mjs', 'app/src-tauri/tests/fixtures/codex-models/debug-models.json', 'app/src-tauri/src/lib.rs', 'app/src-tauri/tests/fixtures/agy-models/sample.txt', 'app/test/fake-relay.mjs', 'app/test/smoke/lib/cdp-lib.mjs', 'ci/other.mjs', '.github/workflows/asn-linux-build.yml', 'app/ui/lib/x.mjs', 'app/ui/parts/x.mjs', 'app/ui/themes/x.css', 'app/ui/shells/x.mjs', 'shared/x.json']) {
-    assert.equal(shotsDecision(['docs/a.md', f]), 'run=true', f)
+    assert.equal(scopeOf(['docs/a.md', f]).shots, true, f)
   }
 })
 
-test('#3398 設定項目效果紀錄：只有設定效果相關的改動才跑，其他畫面改動不跑', skipWithoutBash, () => {
-  const effectsOf = f => shotsOutputs(['docs/a.md', f]).effects
-  for (const f of ['app/ui/lib/settings/x.mjs', 'app/ui/parts/setting-home.mjs', 'app/test/golden/settings-effects.json', 'app/test/smoke/shots/settings-effects.mjs', 'ci/other.mjs']) assert.equal(effectsOf(f), 'true', f)
-  for (const f of ['app/ui/img/logo.svg', 'app/test/golden/hit-targets-baseline.json', 'app/test/tools/hit-targets.test.mjs', 'docs/x.md']) assert.equal(effectsOf(f), 'false', f)
+test('#3398 設定項目效果紀錄：只有設定效果相關的改動才跑，其他畫面改動不跑', () => {
+  const effectsOf = f => scopeOf(['docs/a.md', f]).effects
+  for (const f of ['app/ui/lib/settings/x.mjs', 'app/ui/parts/setting-home.mjs', 'app/test/golden/settings-effects.json', 'app/test/smoke/shots/settings-effects.mjs', 'ci/other.mjs']) assert.equal(effectsOf(f), true, f)
+  for (const f of ['app/ui/img/logo.svg', 'app/test/golden/hit-targets-baseline.json', 'app/test/tools/hit-targets.test.mjs', 'docs/x.md']) assert.equal(effectsOf(f), false, f)
+})
+
+test('#3398 畫面比對那段 shell 真的跑：兩個輸出照改到的檔分開給', skipWithoutBash, () => {
   assert.deepEqual(shotsOutputs(['app/test/golden/settings-effects.json']), { run: 'false', effects: 'true', preview: 'false' })
   assert.deepEqual(shotsOutputs(['app/ui/img/logo.svg']), { run: 'true', effects: 'false', preview: 'true' })
 })
