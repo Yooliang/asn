@@ -14,7 +14,7 @@ const page = await openPage('pages/list/list.html', { state: { signedIn: true },
   bridge_status: { enabled: true, running: true, remote_launch: true, mobile_view: true, perm_phone: true, error: null }, launch_prefs_get: { claudeRemoteControl: true }, acct_remote_allow_get: true,
 } })
 const { doc, win } = page
-const back = { account: { keep_photo_location: true, remote_launch: true, mobile_view: true, perm_phone: true, remote_control: true, allow_switch: true }, here: null, note: '', down: false, hold: {}, sets: [], reads: 0 }
+const back = { account: { keep_photo_location: true, remote_launch: true, mobile_view: true, perm_phone: true, remote_control: true, allow_switch: true }, here: null, note: '', down: false, hold: {}, wait: {}, sets: [], reads: 0 }
 back.here = { ...back.account }
 const bridge = () => ({ enabled: true, running: true, remote_launch: back.here.remote_launch, mobile_view: back.here.mobile_view, perm_phone: back.here.perm_phone, error: null })
 const answers = {
@@ -32,6 +32,7 @@ const answers = {
 }
 globalThis.__smokeAround.push(async (cmd, args, next) => {
   if (!answers[cmd]) return next(cmd, args)
+  await back.wait[cmd]
   const value = await answers[cmd](args)
   await back.hold[cmd]
   return value
@@ -127,6 +128,23 @@ test('#8488 正在切的時候讀回來的舊值不會把開關彈回去', async
     await settle()
     assert.equal(on(name), now, name)
   }
+})
+
+test('#8488 還在存的時候輪到重讀：不讀，存好之後開關停在剛按的那一邊', async () => {
+  const name = SECURITY_TEXT.remoteControl, was = on(name)
+  let saved, read
+  back.wait.auth_account_security_set = new Promise(r => { saved = r })
+  back.hold.launch_prefs_get = new Promise(r => { read = r })
+  press(name)
+  await quarter()
+  saved()
+  await settle()
+  assert.notEqual(on(name), was)
+  read()
+  await settle()
+  assert.notEqual(on(name), was)
+  back.wait = {}
+  back.hold = {}
 })
 
 test('#8488 還沒從帳號讀到設定時，安全性頁和 Claude 進階頁都寫出那句說明；讀到就收掉', async () => {

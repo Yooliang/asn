@@ -105,6 +105,12 @@ test('#8488 還沒存進去就聽到別頁存檔：自己剛按的留著，別�
   assert.equal(two.notify.value.nudge, false)
   await two.save()
   assert.equal((await two.onDisk()).nudge, false)
+  await two.flip('nudge', true)
+  two.storage.setItem = () => { throw new Error('空間滿了') }
+  await assert.rejects(two.save())
+  two.storage.setItem = real
+  await one.set('msg', true)
+  assert.equal(two.notify.value.nudge, true, '改回跟開頁時一樣、但還沒存進去的也留著')
 })
 
 test('#8488 兩個分頁：自動念出新訊息和外觀，一頁改了另一頁馬上跟著', async () => {

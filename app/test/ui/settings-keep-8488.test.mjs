@@ -192,6 +192,7 @@ test('#8488 手機的安全性頁開著時，別台改的一分鐘內跟上；�
   seen = true
   m.unmount()
   t.mock.timers.tick(180_000)
+  await new Promise(r => setTimeout(r, 0))
   assert.equal(reads, before)
 })
 
