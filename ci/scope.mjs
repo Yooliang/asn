@@ -141,6 +141,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/chat/copy-actions.mjs',
   'app/ui/lib/chat/literal-names.mjs',
   'app/ui/lib/chat/markdown.mjs',
+  'app/ui/lib/chat/mention-match.mjs',
   'app/ui/lib/chat/pair-transport.mjs',
   'app/ui/lib/chat/reply-quote.mjs',
   'app/ui/lib/chat/text.mjs',
