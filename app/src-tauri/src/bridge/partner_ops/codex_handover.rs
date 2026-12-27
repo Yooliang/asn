@@ -1,5 +1,5 @@
 use super::codex_manage::CODEX_ENGINE;
-use super::handoff_ask::{HANDOFF_DETAIL_RULES, HANDOFF_WAIT_NEXT};
+use super::handoff_ask::ask_handoff_reply_text;
 use super::handover::HandoverSide;
 use super::*;
 use crate::bridge::engines::codex_ops;
@@ -17,11 +17,7 @@ const NO_HANDOFF_WORDS: &str = "（收發室）使用者替你換了一段新的
 const NOT_SEEN: &str = "新的 Codex 視窗開了，但一直沒看到它接上（可能停在確認畫面，請到電腦前看一下）";
 
 fn ask_text(op: &Op) -> String {
-    let who = if op.ask.who == Notifier::System { "系統" } else { "使用者" };
-    let used = op.ask.ctx_pct.map(|p| format!("，目前上下文為 {p}%")).unwrap_or_default();
-    format!(
-        "（收發室）{who}通知該換手了{used}，手上有子代理就讓它做完收尾，再寫交接。請把交接全文直接寫在你這一輪的最後回覆裡，不要存成檔案，也不用另外寄信；ASN 會把它交給下一任。\n{HANDOFF_DETAIL_RULES}\n{HANDOFF_WAIT_NEXT}"
-    )
+    ask_handoff_reply_text(op.ask.who, op.ask.ctx_pct, op.ask.compactions)
 }
 
 fn broken(why: &str) -> OpResult {

@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const mig = read('../migrations/20261228130000_partner_op_with_handoff.sql')
-const down = read('../rollback/20261228130000_partner_op_with_handoff_down.sql')
+const mig = read('../migrations/20261228140000_partner_op_with_handoff.sql')
+const down = read('../rollback/20261228140000_partner_op_with_handoff_down.sql')
 const now = read('../migrations/20261208190000_node_online_rule.sql')
 
 const PGlite = await fastPGlite()

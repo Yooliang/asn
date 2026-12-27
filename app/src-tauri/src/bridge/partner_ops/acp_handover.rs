@@ -1,10 +1,9 @@
 use super::engines::acp_config::WorkerKey;
-use super::handover::HandoverSide;
+use super::handover::{wrote_none, HandoverSide};
 use super::*;
 
 const STAYS: &str = "換班沒做成，它照舊";
 const NEXT_RETRY: &str = "可以再試一次";
-const NEXT_NEW_CHAT: &str = "可以再試一次，或從選單按「開新對話」：不要交接，直接換一段新的";
 
 pub(super) struct AcpSide<'a> {
     pub ops: &'a PartnerOps,
@@ -34,9 +33,7 @@ impl HandoverSide for AcpSide<'_> {
         let facts = self.op.ask;
         let wrote = self.acp.write_handoff(self.key, &handoff_ask::ask_handoff_reply_text(facts.who, facts.ctx_pct, facts.compactions));
         wrote.map(Some).map_err(|no| {
-            let next = if no.try_new_chat { NEXT_NEW_CHAT } else { NEXT_RETRY };
-            let result = no.try_new_chat.then(|| json!({ "kind": "acp", "next": NEW_CHAT }));
-            OpResult { result, ..failed(format!("{}。{STAYS}。{next}", no.why)) }
+            if no.try_new_chat { wrote_none(&no.why) } else { failed(format!("{}。{STAYS}。{NEXT_RETRY}", no.why)) }
         })
     }
 

@@ -46,7 +46,7 @@ test('#1917 做完的那一句照實說：有寫交接、舊版電腦端直接�
 })
 
 test('#1917 寫不出交接的那一句帶著下一步，選單上真的有那一項', () => {
-  const detail = '它原本的對話接不回來了，寫不出交接。換班沒做成，它照舊。可以再試一次，或從選單按「開新對話」：不要交接，直接換一段新的'
+  const detail = '它原本的對話接不回來了，寫不出交接。換班沒做成，舊視窗還在。可以再試一次，或按『關閉視窗』，或從選單按「開新對話」：不要交接，直接換一段新的'
   const v = opProgressView({ status: 'failed', detail, result: { kind: 'acp', next: 'new_chat' } }, { op: 'handover' })
   assert.match(v.text, /從選單按「開新對話」/)
   assert.equal(row(F('gemini'), 'new_chat', 'more').label.replace('…', ''), '開新對話')

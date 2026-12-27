@@ -118,7 +118,7 @@ import {
 import { dialogTitle as deviceAcctTitle, dialogView as deviceAcctViewOf } from '../../lib/device/device-acct-dialog.mjs'
 import { deviceNameError, deviceNameOf } from '../../lib/device/device-known.mjs'
 import { alignDeviceName, syncPendingDeviceName } from '../../lib/device/device-rename.mjs'
-import { progressText, updateNoticeText, updateStatus } from '../../lib/update/update.mjs'
+import { progressText, updateBarOn, updateNoticeText, updateStatus } from '../../lib/update/update.mjs'
 import {
   AUTO_CHOICES, AUTO_LABEL, STT_LANGS, STT_LANG_LABEL, STT_MODELS, STT_MODEL_LABEL, keepsVoiceCfg
 } from '../../lib/voice/voice-prefs.mjs'
@@ -126,7 +126,7 @@ import { MY_STATUS_OPTIONS } from '../../lib/partner/partner-status.mjs'
 import { createApp, reactive, ref, computed, watch, nextTick, onBeforeUnmount } from './boot.mjs'
 import {
   CONN_LABEL, autoAddClaude, autoCheck, autostart, bridge, browserNotify, checkUpdate, closeTo,
-  devPrefs, frame, guard, info, installUpdate, isChatPinned, me, meStore,
+  devPrefs, frame, guard, hideUpdateBar, info, installUpdate, isChatPinned, me, meStore,
   notifyPrefs, nowPlaying, projectsShown, releases, reloadReleases, saveHealth, savedMe, setProjectOrder, showNowPlaying, skin, trayOk, uiScale, upd, updateFeed
 } from './startup-prefs.mjs'
 import { runShots } from './shot-run.mjs'
@@ -149,6 +149,7 @@ import { listScreen } from './list-screen.mjs'
 import { pageNetwork } from '../../shells/page-screen.mjs'
 import { PANE_TELL } from '../../lib/chat/chatpane/pane-bar.mjs'
 import { NOTICE_API } from '../../lib/settings/notice-prefs.mjs'
+import { LOGIN_URL_HUB } from '../../lib/account/login-url.mjs'
 import { TAKEOVER_API } from '../../lib/partner/takeover.mjs'
 import { taskManagerApi } from './ops-transport.mjs'
 import { createTermTell } from './term-tell.mjs'
@@ -156,7 +157,7 @@ import {
   addLaunchCwd, addSuggestedCwd, cliStatus, cliStatusBusy, cliTools, closeLaunchNotice,
   forgetKnown, restoreKnown, known, launchCwdMsg,launchMsg, launchNotice, launchPrefs, loadPiSetup, openLaunchLogFolder, piSetup,
   refreshCliStatus, refreshCliTools, refreshKnown, remotePiModelsFor, removeLaunchCwd, renameDevice, replaceFlow,
-  ensureLaunchPrefs, launchPrefsUnread, listSeen, replacePace, replaceSt, runPiSetup, saveLaunchPrefs, sayPiSetup, setKnownLoginOk, stopBeingViewed,
+  ensureLaunchPrefs, launchPrefsUnread, listSeen, replacePace, replaceSt, runPiSetup, saveLaunchPrefs, sayPiSetup, setKnownLoginOk, setRemoteControl, stopBeingViewed,
   toolInstall, uiLogMsg
 } from './launch-state.mjs'
 import {
@@ -189,11 +190,12 @@ import {
   partnerAct, selfDeviceName, setTabDim, submitPartnerDlg, termBarApi,
   termBarBlockedView, termBarOps, termClose, termCloseCancel, termCloseConfirm, termComposer,
   termConfirm, termDismiss, termPane, termPaneActive, termPaneAnswer, termPaneFriend, termPaneRow,
-  termPick, termPrompt, termRoster, termSend, termSendAsk, termSendBack, termSendConfirm,
+  termPick, termPrompt, termSend, termSendAsk, termSendBack, termSendConfirm,
   termSendConfirmView, termSendDraft, termSendOpen, termSendPhone, termSendRow, termTimeline,
   termWaitCount, termWill, terms, termsClose
 } from './ads-terms.mjs'
 import { useTabsPrefs } from './use-tabs-prefs.mjs'
+import { withTermRows } from './term-rows.mjs'
 import { useDevicesVoice } from './use-devices-voice.mjs'
 import { useDeskAsk } from './use-desk-ask.mjs'
 import { useNarrowChat } from './use-narrow-chat.mjs'
@@ -250,7 +252,7 @@ const app = createApp({
       setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact,
       setBridgeTermServer, retryBridgeTermFetch, readBridge, setBridgePermPhone, setBridgeMobileView,
       setBridgeScreenWatch, setBridgeStatusNudge, setBridgeUnaddressed, takeoverBridge, panelGuide, panelGuideNote
-    } = useTabsPrefs()
+    } = withTermRows(useTabsPrefs())
     const cloudClaim = createCloudClaim({ api: cloudApi, reactive, cloudAdd: caps.cloudAdd })
     const {
       catSub, view, paneOnly, sideFolded, sideLocked, toggleDp, backToList, pickTop, pageSrc, chatHint, swipe, swipeStart, swipeMove, swipeEnd, swipeStyle, pagerStyle, pagerMoved, pageStyle, chatPeek, chatPeekStyle, swipeTargetKey, pageDone, pageBroken,
@@ -313,9 +315,9 @@ const app = createApp({
     bindBanner(watch, 'partner_sync_failed', () => ({ on: partnerSync.show, busy: partnerSync.retrying }), { onAction: retryPartnerSync })
     bindBanner(watch, 'partner_directory_failed', () => ({ on: partnerSync.directory }), { onAction: openLaunchLogFolder })
     bindBanner(watch, 'link_replaced', () => ({ on: linkReplaced.show }), { onAction: retryLink })
-    bindBanner(watch, 'update_available', () => ({ on: upd.phase === 'available', slots: { text: updateNoticeText(upd.info) } }), { onAction: installUpdate })
+    bindBanner(watch, 'update_available', () => ({ on: updateBarOn(upd, 'available'), slots: { text: updateNoticeText(upd.info) } }), { onAction: installUpdate, onClose: hideUpdateBar })
     bindBanner(watch, 'update_running', () => ({ on: upd.phase === 'installing', slots: { text: progressText(upd.done, upd.total) } }))
-    bindBanner(watch, 'update_failed', () => ({ on: upd.phase === 'failed', slots: { text: upd.error } }), { onAction: installUpdate })
+    bindBanner(watch, 'update_failed', () => ({ on: updateBarOn(upd, 'failed'), slots: { text: upd.error } }), { onAction: installUpdate, onClose: hideUpdateBar })
     bindNarrowClaimBack({ flow: cloudClaim, sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate } })
     const addPick = useAddPick({ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
     const quotaWall = useQuotaWall({ nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate })
@@ -398,7 +400,7 @@ const app = createApp({
       renameError: known.renameError, renameNode: renameNode.value,
       known: known.shown ? { peers: known.peers, forgotten: known.forgotten, busy: known.busy, error: known.error, listError: known.listError, loginFail: known.loginFail, forgetFail: known.forgetFail, ownFp: known.ownFp } : null,
       bridge: bridge.shown ? { compactHandoff: bridge.compactHandoff, compactN: bridge.compactN, compactQuotaPct: bridge.compactQuotaPct, enabled: bridge.enabled, running: bridge.running, legacy: bridge.legacy, takeoverAllowed: bridge.takeoverAllowed, remoteLaunch: bridge.remoteLaunch, autoResume: bridge.autoResume, screenWatch: bridge.screenWatch, statusNudge: bridge.statusNudge, permPhone: bridge.permPhone, mobileView: bridge.mobileView, termServer: bridge.termServer, termServerSupported: bridge.termServerSupported, termServerMissing: bridge.termServerMissing, termServerFixed: bridge.termServerFixed, keyProtection: bridge.keyProtection, termServerActive: bridge.termServerActive, termServerWhy: bridge.termServerWhy, envNotice: bridge.envNotice,termServerLocked: bridge.termServerLocked, termServerBackground: bridge.termServerBackground, termFetch: bridge.termFetch, termFetchKind: bridge.termFetchKind, termFetchDetail: bridge.termFetchDetail, unaddressedTo: bridge.unaddressedTo, unaddressedMissing: bridge.unaddressedMissing, error: bridge.error, busy: bridge.busy, confirm: bridge.confirm } : null,
-      autoCheck: autoCheck.value, upd: { checking: upd.checking, installing: upd.phase === 'installing', manual: upd.manual, status: updateStatus({ checking: upd.checking, phase: upd.phase, info: upd.info, lastCheck: upd.lastCheck, error: upd.checkErr, current: info.version }) },
+      autoCheck: autoCheck.value, upd: { checking: upd.checking, installing: upd.phase === 'installing', manual: upd.manual, status: updateStatus({ checking: upd.checking, phase: upd.phase, info: upd.info, lastCheck: upd.lastCheck, error: upd.checkErr, current: info.version, hidden: upd.hidden }) },
       usage: { loading: usage.state.loading, error: usage.state.error, data: usage.state.data, updated: usage.state.updated },
       launch: { tools: launchToolRows.value.map(t => ({ ...t, view: toolStatusView(cliStatus.value[t.toolId ?? t.id], cliStatusBusy.value), install: installRowView({ enabled: launchInstallOn(), toolId: t.toolId ?? t.id, installAvail: cliTools.value[t.toolId ?? t.id]?.install_available, installed: t.installed, status: cliStatus.value[t.toolId ?? t.id], ui: toolInstall.state }) })), checking: cliStatusBusy.value, maxPerHour: launchPrefs.maxPerHour, claudeRemoteControl: launchPrefs.claudeRemoteControl === true, cwdList: launchPrefs.cwdAllow, cwdSuggest: suggestCwds(launchPrefs.cwdAllow, launchPrefs.recentCwd, 3, platformOf(info.node)), cwdMsg: launchCwdMsg.value, msg: launchMsg.value, unread: launchPrefsUnread.value },
       piSetup: piSetupView(piSetup.raw, piSetup),
@@ -504,7 +506,7 @@ const app = createApp({
         case 'releases-retry': await reloadReleases(true); break
         case 'usage-refresh': await usage.refresh(); break
         case 'launch-max': { const n = clampMaxPerHour(value); await saveLaunchPrefs(() => ({ maxPerHour: n, maxPerHourSet: n })); break }
-        case 'launch-remote-control': await saveLaunchPrefs(() => ({ claudeRemoteControl: value === true })); break
+        case 'launch-remote-control': await setRemoteControl(value === true); break
         case 'launch-cwd-add': await addLaunchCwd(); break
         case 'launch-cwd-remove': await removeLaunchCwd(String(value ?? '')); break
         case 'launch-cwd-suggest': await addSuggestedCwd(String(value ?? '')); break
@@ -615,7 +617,7 @@ const app = createApp({
       searchInput, focusSearch, launchPicker, launchPickerPos, launchPickerEl, openLaunchPicker, closeLaunchPicker, LAUNCH_DEVICES_TEXT, launchDeviceRows: launchDeviceRowsList, launchDisableReason: launchDisableReasonFor, pickPartnerDevice, partnerDevKey, partnerCanNext, partnerNext,
       termBarMsg, terms, termPrompt, termWill, termPick, termConfirm, termDismiss,
       termSend, termSendRow, termSendDraft, termSendConfirmView, termSendOpen, termsClose, termSendAsk, termSendPhone, termSendBack, termSendConfirm,
-      beingViewed, stopBeingViewed, termViewApi, remoteViewApi: mineViewApi, remoteInputApi: deskRemoteInput, termPane, termPaneRow, termPaneFriend, termBarApi, termBarBlocked: termBarBlockedView, termBarOps, onTermBarOp, termClose, termCloseCancel, termCloseConfirm,termPaneActive, termRoster, termComposer, openTermTab, termPaneAnswer, termTimeline, entryLabel,
+      beingViewed, stopBeingViewed, termViewApi, remoteViewApi: mineViewApi, remoteInputApi: deskRemoteInput, termPane, termPaneRow, termPaneFriend, termBarApi, termBarBlocked: termBarBlockedView, termBarOps, onTermBarOp, termClose, termCloseCancel, termCloseConfirm,termPaneActive, termComposer, openTermTab, termPaneAnswer, termTimeline, entryLabel,
       dlgRow, dlgVendors, dlgRemote, PI_REMOTE_VERSION_NOTE, piChoice, dlgAuto, dlgPiPick, partnerCanRun, launchModel, reloadLaunchModels, termWaitCount, openWaitingTerm,
       adopt, adoptLoad, adoptClose, adoptDo, adoptRelease, adoptUnlockAsk, adoptUnlockCancel, adoptUnlockConfirm,
       partnerActions, partnerChips, partnerAct, LAUNCH_ACTION_TEXT,
@@ -698,6 +700,7 @@ app.component('asn-roster-row', AsnRosterRow)
 app.component('asn-group-head', AsnGroupHead)
 await loadAvatarStyle(currentAvatarStyle())
 app.provide(NOTICE_API, authApi)
+app.provide(LOGIN_URL_HUB, core.hub)
 app.provide(TAKEOVER_API, taskManagerApi)
 if (!isWeb && !info.shot) setDraftKeeper(await createAppDrafts({ store: store('drafts'), onHide: fn => pageVisibility.watch(shown => { if (!shown) void fn() }) }))
 keepWindowDrafts({ hub: core.hub, emit, drafts: draftsOf(app) })

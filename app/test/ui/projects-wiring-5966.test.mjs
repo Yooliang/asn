@@ -57,7 +57,9 @@ const prefs = await import('../../ui/pages/list/startup-prefs.mjs')
 const roster = await import('../../ui/pages/list/core-roster.mjs')
 await import('../../ui/pages/list/chat-open.mjs')
 const { useTabsPrefs } = await import('../../ui/pages/list/use-tabs-prefs.mjs')
-const page = Vue.effectScope().run(() => useTabsPrefs())
+const { terms } = await import('../../ui/pages/list/ads-terms.mjs')
+const { withTermRows } = await import('../../ui/pages/list/term-rows.mjs')
+const page = Vue.effectScope().run(() => withTermRows(useTabsPrefs()))
 
 const plan = () => page.partnerGroups.value.map(g => [g.label, g.items.map(f => f.nick)])
 const setCalls = () => calls.filter(c => c[0] === 'auth_projects_set')
@@ -89,6 +91,20 @@ test('窄版分組依專案：群組只在專案裡出現一次，不另外多�
     roster.dims.groupDim = 'device'
     assert.equal(plan().some(([label]) => label === ROOM_GROUP_LABEL), true)
   } finally { roster.win.width = width; roster.dims.groupDim = 'project' }
+})
+
+test('#7594 這台開著終端：窄版、寬版名單都列得出來，換到對話分頁不列', () => {
+  const width = roster.win.width, tab = page.tab.value
+  const shown = () => page.partnerGroups.value.flatMap(g => (g.terms ?? []).map(t => t.termId))
+  terms.rows = [{ id: '5', profile: 'codex', folder: '專案', title: 'codex #5', state: 'idle' }]
+  try {
+    page.tab.value = 'idle'
+    assert.deepEqual(shown(), ['5'])
+    page.tab.value = 'chats'
+    assert.deepEqual(shown(), [])
+    roster.win.width = 390
+    assert.deepEqual(shown(), ['5'])
+  } finally { terms.rows = []; roster.win.width = width; page.tab.value = tab }
 })
 
 test('改了專案：存進這台的設定，也送到後台', async () => {

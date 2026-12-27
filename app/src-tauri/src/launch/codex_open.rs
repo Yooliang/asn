@@ -1,6 +1,7 @@
 pub(crate) mod desk;
 mod daemon;
 mod mail_tool;
+mod opened;
 mod server;
 pub(crate) mod stop;
 pub(crate) mod succeed;
@@ -14,6 +15,7 @@ mod trust_tests;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use opened::codex_window;
 use super::profiles::shell_quote;
 use server::{AppServer, Launch, Server, ThreadState};
 use crate::key_tables::ThreadIdSet;

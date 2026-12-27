@@ -99,7 +99,7 @@ async fn pi_這一輪出錯_寄件人收到原因_只說一次_名單標出來_�
         ("429: You have exceeded your current quota", "quota", "小派 的額度用完了（或被限流），這封可能沒做完，再寄一次之前先看一下。"),
         ("You have hit your ChatGPT usage limit (plus plan). Try again in ~43 min.", "quota", "小派 的額度用完了（或被限流），這封可能沒做完，再寄一次之前先看一下。"),
         ("402: Payment Required", "idle", "小派 的額度用完了（或被限流），這封可能沒做完，再寄一次之前先看一下。"),
-        (r#"400 {"type":"error","error":{"type":"invalid_request_error","message":"Third-party apps now draw from your extra usage, not your plan limits. Add more at claude.ai/settings/usage and keep going."#, "quota", "小派 的額度用完了（或被限流），這封可能沒做完，再寄一次之前先看一下。"),
+        (r#"400 {"type":"error","error":{"type":"invalid_request_error","message":"Third-party apps now draw from your extra usage, not your plan limits. Add more at claude.ai/settings/usage and keep going."#, "quota", "小派 的加購用量用完了（Claude 經 pi 扣的是加購用量，不是方案額度，要到 Claude 網站的用量設定加購才能繼續），這封可能沒做完，再寄一次之前先看一下。"),
         (r#"400 {"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase cr"#, "quota", "小派 的額度用完了（或被限流），這封可能沒做完，再寄一次之前先看一下。"),
         ("模型不認得這個參數", "idle", "轉交給 小派 失敗：小派 這一輪出錯：模型不認得這個參數"),
     ];

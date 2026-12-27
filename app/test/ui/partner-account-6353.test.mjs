@@ -10,6 +10,7 @@ import { displayVendorKey } from '../../ui/lib/roster/tabs.mjs'
 import { vendorBadgeHtml, vendorIconSvg } from '../../ui/lib/roster/vendor-icons.mjs'
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
 import { withDeviceBuddies } from '../../ui/lib/device/device-buddies.mjs'
+import { usageAccountOf } from '../../ui/lib/usage/usage-account.mjs'
 import { usageOf } from '../../ui/lib/roster/roster.mjs'
 
 const V = JSON.parse(fs.readFileSync(new URL('../../../shared/test-vectors/partner-account.json', import.meta.url), 'utf8'))
@@ -38,6 +39,17 @@ function pageAccounts(c, devices) {
 test('#6353 夥伴用哪個帳號：帳號頁抽屜照共用案例逐筆答對', () => {
   assert.ok(V.cases.length >= 20)
   for (const c of V.cases) assert.deepEqual(pageAccounts(c, V.devices), c.expect, c.name)
+})
+
+test('#1917 用量那一格寫的帳號：經 pi 用 Codex 的和電腦上的 Muse Code，跟帳號頁同一條規則', () => {
+  let checked = 0
+  for (const c of V.cases) for (const p of c.partners.filter(p => needsOwnReport(p) || (String(p.engine ?? '').toLowerCase() === 'pi' && ['codex', ''].includes(accountVendorOf(p))))) {
+    const got = usageAccountOf(p, rosterJson(c, now))
+    assert.equal(got.email || null, c.expect[p.id], `${c.name}：${p.id}`)
+    assert.equal(got.unknown === true, c.expect[p.id] === null)
+    checked++
+  }
+  assert.ok(checked >= 15)
 })
 
 test('#6353 只有「那台現在算不算數」兩邊看的東西不同：帳號頁看設備在不在線', () => {

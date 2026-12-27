@@ -103,7 +103,7 @@ fn _1917_背景夥伴寫不出交接_不換班_對話壞了才說可以開新對
         (res.detail, res.result.map(|v| v["next"].clone()))
     };
     assert_eq!(run(false), ("原因甲。換班沒做成，它照舊。可以再試一次".into(), None));
-    assert_eq!(run(true), ("原因甲。換班沒做成，它照舊。可以再試一次，或從選單按「開新對話」：不要交接，直接換一段新的".into(), Some(json!("new_chat"))));
+    assert_eq!(run(true), ("原因甲。換班沒做成，舊視窗還在。可以再試一次，或按『關閉視窗』，或從選單按「開新對話」：不要交接，直接換一段新的".into(), Some(json!("new_chat"))));
 }
 
 #[test]

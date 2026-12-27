@@ -128,14 +128,14 @@ Deno.test("#2355 P4 整條路：Rust 摘要的 models、launch_model → 後台 
   assertEquals([claude.show, claude.kind], [true, "aliases"]);
   assertEquals(claude.models.map((m: { id: string }) => m.id), ["fable", "opus", "sonnet", "haiku"]);
 
-  // 沒帶 launch_model（舊電腦／舊版 ASN）：不出下拉，只有一句說明
-  const { launch_model: _drop, ...noFlag } = sent;
+  const { launch_model: _drop, launch_model_vendors: _which, ...noFlag } = sent;
   const old = sanitizeLauncher(noFlag) as Record<string, unknown>;
   const oldRows = remoteModelRows(old) as { id: string; profileId: string }[];
   const oldChoice = remoteLaunchModelChoice(old, oldRows.find((r) => r.id === "gemini")!, "acp");
   assertEquals([oldChoice.show, oldChoice.note], [false, NONE_TEXT]);
+  const newer = remoteLaunchModelChoice({ ...stored, launch_model_vendors: ["claude"] }, gem, "acp");
+  assertEquals([newer.show, newer.note], [false, "那台電腦現在不能替這一家選型號，會用它自己的設定"]);
 
-  // 完全沒有 models（更舊的電腦）：modelState 是 none
   const { models: _m, ...noModels } = sent;
   const none = sanitizeLauncher(noModels) as Record<string, unknown>;
   assertEquals(modelState(none, "gemini", { where: "remote" }).state, "none");

@@ -78,7 +78,7 @@ fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bo
         no_fallback: false,
         cwd_label_override: None,
         detail: (v.get("ext").and_then(Value::as_u64).unwrap_or(0) < USAGE_EXT).then(|| OLD_EXT_DETAIL.to_string()),
-        context_pct, context_used, context_limit,
+        context_pct, context_used, context_limit, progress_at: None,
         mod_loaded: true,
         model: model_label(&v),
         hidden: None,

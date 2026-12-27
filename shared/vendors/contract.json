@@ -1,5 +1,5 @@
 {
-  "version": 12,
+  "version": 13,
   "vendors": [
     "claude",
     "codex",
@@ -402,7 +402,7 @@
       "name": "換班接手（舊的寫交接、新的接著做）",
       "takes": "夥伴代號、給新一任的話（選填）",
       "gives": "交接檔位置、新視窗或新對話、沿用的型號；等交接時進來的信排給新的那一任；交接沒寫完就不關舊的",
-      "cannot": "它的對話已經壞了、寫不出交接時，回失敗並帶 next＝new_chat，畫面給「開新對話」",
+      "cannot": "它的對話已經壞了、寫不出交接時，回失敗並帶 next＝new_chat，那句話寫明從選單按「開新對話」；失敗那一行不放按鈕",
       "claude": [
         "app/src-tauri/src/bridge/partner_ops/handover.rs#ClaudeSide"
       ],
@@ -434,7 +434,8 @@
       "sharedOn": [
         "pi",
         "cloud"
-      ]
+      ],
+      "note": "經 pi 或自己有帳號的，額度看自己那一家的，巡檢的那一列用 own_quota 帶進來，沒帶才看 Claude 的。用錢算、沒有上限的（DeepSeek）不擋自動換班；讀到餘額用完才只提醒。"
     },
     {
       "id": "adopt",
@@ -475,7 +476,7 @@
         "pi",
         "cloud"
       ],
-      "note": "送到電腦的操作叫 interrupt。各家只做「怎麼停」；畫面按鈕、後台允許清單、電腦端收單各家共用一份。Claude 現在是在它的終端按 Esc，沒有專用按鈕。",
+      "note": "送到電腦的操作叫 interrupt。各家只做「怎麼停」；畫面按鈕、後台允許清單、電腦端收單各家共用一份。Claude 現在是在它的終端按 Esc，沒有專用按鈕。所以 Claude 寫 partial。",
       "op": "interrupt"
     },
     {
@@ -609,7 +610,7 @@
         "pi",
         "cloud"
       ],
-      "note": "最近進度時間的欄位叫 progress_at，等 #7107、#7101 進主線才收；進了之後 Muse 也用同一個名字送。"
+      "note": "最近進度時間的欄位叫 progress_at，等 #7107、#7101 進主線才收；進了之後 Muse 也用同一個名字送。五分鐘沒動靜就自動停下、跟寄件人說沒做完，是另一回事：它不會在名單上寫「可能停住了」，所以只有自動停下的寫 partial，不寫 done。"
     },
     {
       "id": "context",
@@ -680,7 +681,8 @@
         "app/src-tauri/src/bridge/engines/acp_policy.rs#classify_failure",
         "app/src-tauri/src/bridge/core/fail_notice.rs"
       ],
-      "sharedOn": []
+      "sharedOn": [],
+      "note": "送太快被擋（例如 429 但沒說額度用完）不是額度用完：不報、不扣住信、不跟寄件人說，過一會兒再試。"
     },
     {
       "id": "accounts",
@@ -697,5 +699,19 @@
       ],
       "sharedOn": []
     }
-  ]
+  ],
+  "sameProgram": {
+    "acp": {
+      "vendors": [
+        "gemini",
+        "grok",
+        "muse",
+        "deepseek",
+        "minimax"
+      ],
+      "items": [
+        "stuck"
+      ]
+    }
+  }
 }

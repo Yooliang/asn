@@ -1,6 +1,7 @@
 use super::*;
 
 const NOW: u64 = 1_000_000;
+pub(crate) static USER_OFF_TEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn offer(key: &str, hash: &str) -> (String, String) {
     (key.to_string(), hash.to_string())
@@ -36,6 +37,7 @@ fn 能力名稱與後台三處一致() {
 
 #[test]
 fn 能力來源_開著帶_關著不帶_合起來只有一個物件() {
+    let _g = USER_OFF_TEST.lock().unwrap_or_else(|e| e.into_inner());
     assert_eq!(serve_caps().unwrap(), serde_json::json!({ "ask_serve": 1 }));
     assert_eq!(show_caps().unwrap(), serde_json::json!({ "ask_show": 2 }));
     assert_eq!(crate::relay::merge_caps([serve_caps(), show_caps()]), Some(serde_json::json!({ "ask_serve": 1, "ask_show": 2 })));
@@ -205,11 +207,8 @@ fn 無視窗版的開關每輪重讀_啟動時先照設定關一次_要在第一
 fn _2863_選項框傳到手機的開關_遠端管理開且沒關選項框才開_四種組合() {
     let d = tempfile::tempdir().unwrap();
     for (manage, perm_off_set, expect_off) in [(true, false, false), (true, true, true), (false, false, true), (false, true, true)] {
-        crate::bridge::update_settings(d.path(), |s| {
-            s.allow_remote_launch = manage;
-            s.perm_phone_off = perm_off_set;
-        })
-        .unwrap();
+        crate::settings::account_security::put(d.path(), "remote_launch", manage).unwrap();
+        crate::settings::account_security::put(d.path(), "perm_phone", !perm_off_set).unwrap();
         assert_eq!(crate::headless::perm_off(d.path()), expect_off, "遠端管理 {manage}、選項框關閉 {perm_off_set}");
     }
 }

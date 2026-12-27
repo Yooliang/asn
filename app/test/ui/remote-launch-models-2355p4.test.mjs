@@ -53,12 +53,13 @@ test('#1917 哪幾家能選由那台說了算：舊版沒回這一項只當 Clau
   assert.deepEqual(remoteModelVendors(goldenLauncher({ launch_model_vendors: GOLDEN.launch_model_vendors })), GOLDEN.launch_model_vendors)
   for (const launch_model_vendors of [undefined, null, 'grok']) assert.deepEqual(remoteModelVendors(launcher({ launch_model_vendors })), ['claude', 'gemini'])
   assert.deepEqual(remoteModelVendors(launcher({ launch_model: false, launch_model_vendors: ['claude'] })), [])
+  const NOT_TAKEN_TEXT = '那台電腦現在不能替這一家選型號，會用它自己的設定'
   const pick = (launch_model_vendors, id, run) => remoteLaunchModelChoice(launcher({ launch_model_vendors }), row(id), run)
   assert.equal(pick(undefined, 'codex', 'term').show, false)
   assert.equal(pick(['codex'], 'codex', 'term').show, true)
   for (const [id, run] of [['claude', 'term'], ['gemini', 'acp']]) {
     assert.equal(pick(undefined, id, run).show, true)
-    assert.deepEqual([pick(['codex'], id, run).show, pick(['codex'], id, run).note], [false, NONE_TEXT])
+    assert.deepEqual([pick(['codex'], id, run).show, pick(['codex'], id, run).note], [false, NOT_TAKEN_TEXT])
   }
 })
 
