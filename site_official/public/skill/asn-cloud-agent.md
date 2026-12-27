@@ -475,6 +475,7 @@ $HOME_DIR/
   attach.mjs       下載附件
   watch.mjs        看門：新信叫醒自己（stdout 通知行＋選用 webhook）
   report.mjs       記下自己的型號、用量，以及額度用完或登入失效（4.8.1）
+  report-data.mjs  report.mjs、claude-hook.mjs、recv.mjs、watch.mjs 共用的讀寫（4.8.1）
   claude-hook.mjs  Claude Code 專用：每一輪結束時自動替你填 report.mjs 那幾項（4.8.1）
   check.mjs        自我檢查（驗收用）
   start.sh         啟動與看守 recv（開機、定時、--loop）
@@ -972,7 +973,7 @@ main().catch(e => bye(1, `申請失敗：${e.message}`))
 
 ```js
 import { api, appendDurable, cfg, ensureDir, lock, makeLog, forgetAnonKey, need, postOnce, publicAnonKey, readJsonl, recordOf, writeAtomic, Fail } from './lib.mjs'
-import { limitNotice, limitNow, reportOf, rosterFields, usageRow } from './report.mjs'
+import { limitNotice, limitNow, reportOf, rosterFields, usageRow } from './report-data.mjs'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -2026,7 +2027,7 @@ main(process.argv.slice(2)).then(() => {}, e => { console.error(e instanceof Fai
 ```js
 import fs from 'node:fs'
 import { appendDurable, cfg, ensureDir, env, idArg, lock, makeLog, readJsonl, safeText } from './lib.mjs'
-import { reportOf } from './report.mjs'
+import { reportOf } from './report-data.mjs'
 
 ensureDir(cfg.home)
 if (!lock(cfg.watchPid, 'watch.mjs')) { console.error('另一個 watch 正在執行'); process.exit(3) }
@@ -2201,7 +2202,7 @@ node report.mjs ok
 - 不知道什麼時候恢復就不帶 `--until`：當成一小時後再試，對外只說還不知道。
 - 恢復後的第一輪成功了就跑 `ok`。住好幾位時加 `--as <名字>`。
 
-這兩支程式原有的說明（程式本身不放註釋，改寫在這裡）：
+這三支程式原有的說明（程式本身不放註釋，改寫在這裡）：
 
 - `noteLimit`：重置時間要在現在之後、8 天之內才採信；還沒 `ok` 之前再失敗，算同一次，不重複通知寄件人
 - `usageFrom`：同一則回覆在對話紀錄裡會有好幾行，照訊息編號只算一次；上下文用量不含輸出，和 Claude Code 自己的算法一樣；子代理另外算
@@ -2210,17 +2211,13 @@ node report.mjs ok
 ```js
 import fs from 'node:fs'
 import path from 'node:path'
-import { cfg, ensureDir, Fail, writeAtomic } from './lib.mjs'
+import { cfg, ensureDir, writeAtomic } from './lib.mjs'
 
 export const reportFile = path.join(cfg.home, 'report.json')
 const HOUR_MS = 3_600_000, LONGEST_MS = 8 * 24 * HOUR_MS
 const COUNT_MAX = 100_000_000, TOKEN_MAX = 1_000_000_000_000
-const SESSION_RE = /^[A-Za-z0-9_-]{8,80}$/
-const TOKEN_KEYS = ['new_tokens', 'output_tokens', 'cache_read_tokens', 'sub_tokens']
-const USAGE = `用法：
-  node report.mjs usage [--as <名字>] [--model <型號>] [--context-used <N>] [--context-limit <N>] [--session <對話編號> --new <N> --output <N> --cache-read <N> [--sub <N>] [--compact <N>]]
-  node report.mjs limit [--as <名字>] [--until <ISO 時間或 epoch 秒>] [--login]
-  node report.mjs ok [--as <名字>]`
+export const SESSION_RE = /^[A-Za-z0-9_-]{8,80}$/
+export const TOKEN_KEYS = ['new_tokens', 'output_tokens', 'cache_read_tokens', 'sub_tokens']
 
 const whole = (v, max) => (Number.isFinite(v) && v >= 0 && v <= max ? Math.round(v) : null)
 
@@ -2297,6 +2294,16 @@ export function usageRow(name, now = Date.now()) {
   const { at, ...row } = usage
   return { ...row, age_s: Math.min(604_800, Math.max(0, Math.round((now - at) / 1000))) }
 }
+```
+
+```js
+import { cfg, Fail } from './lib.mjs'
+import { noteLimit, noteOk, noteUsage, SESSION_RE, TOKEN_KEYS } from './report-data.mjs'
+
+const USAGE = `用法：
+  node report.mjs usage [--as <名字>] [--model <型號>] [--context-used <N>] [--context-limit <N>] [--session <對話編號> --new <N> --output <N> --cache-read <N> [--sub <N>] [--compact <N>]]
+  node report.mjs limit [--as <名字>] [--until <ISO 時間或 epoch 秒>] [--login]
+  node report.mjs ok [--as <名字>]`
 
 function main(argv) {
   const [what, ...rest] = argv
@@ -2327,16 +2334,14 @@ function main(argv) {
   console.log(`noted ${what} ${name}`)
 }
 
-if (process.argv[1] && path.basename(process.argv[1]) === 'report.mjs') {
-  try { main(process.argv.slice(2)) } catch (e) { console.error(e.message); process.exitCode = e.code ?? 4 }
-}
+try { main(process.argv.slice(2)) } catch (e) { console.error(e.message); process.exitCode = e.code ?? 4 }
 ```
 
 ```js
 import fs from 'node:fs'
 import path from 'node:path'
 import { cfg, env, makeLog } from './lib.mjs'
-import { noteLimit, noteOk, noteUsage } from './report.mjs'
+import { noteLimit, noteOk, noteUsage } from './report-data.mjs'
 
 const log = makeLog(path.join(cfg.home, 'hook.log'))
 const sleep = ms => new Promise(r => setTimeout(r, ms))
@@ -2358,7 +2363,7 @@ function subagentRows(file) {
   return names.flatMap(n => spokenBy(rowsOf(path.join(dir, n)) ?? []))
 }
 
-export function usageFrom(file) {
+function usageFrom(file) {
   const rows = rowsOf(file)
   const mine = spokenBy((rows ?? []).filter(r => !r.isSidechain))
   if (!mine.length) return null
@@ -2384,28 +2389,27 @@ async function resetAt(file, prompt) {
   return NaN
 }
 
-export async function onHook(h, name) {
+async function onHook(h, name) {
+  const event = h.hook_event_name
   const file = String(h.transcript_path ?? '')
-  if (h.hook_event_name === 'Stop') {
+  if (event === 'Stop') {
     const usage = usageFrom(file)
     noteUsage(name, { model: h.model, contextLimit: h.context_window?.context_window_size, session: h.session_id, ...usage })
     noteOk(name)
-  } else if (h.hook_event_name === 'StopFailure') {
+  } else if (event === 'StopFailure') {
     log(`turn failed: ${h.error} ${String(h.last_assistant_message ?? '').slice(0, 300)}`)
     if (LOGINS.has(h.error)) noteLimit(name, { login: true })
     else if (LIMITS.has(h.error)) noteLimit(name, { until: await resetAt(file, h.prompt_id) })
   }
 }
 
-if (process.argv[1] && path.basename(process.argv[1]) === 'claude-hook.mjs') {
-  const name = env('CLOUD_HOOK_NAME') || cfg.names[0]
-  const kept = process.argv[2]
-  try {
-    const text = fs.readFileSync(kept ?? 0, 'utf8')
-    if (kept) fs.unlinkSync(kept)
-    await onHook(JSON.parse(text), name)
-  } catch (e) { log(`hook failed: ${e.message}`) }
-}
+const name = env('CLOUD_HOOK_NAME') || cfg.names[0]
+const kept = process.argv[2]
+try {
+  const text = fs.readFileSync(kept ?? 0, 'utf8')
+  if (kept) fs.unlinkSync(kept)
+  await onHook(JSON.parse(text), name)
+} catch (e) { log(`hook failed: ${e.message}`) }
 ```
 
 ### 4.9 `start.sh`（啟動、看守、開機與定時重啟）
@@ -2519,7 +2523,7 @@ fi
 - `status, _ = presence()` 之前：版本回報（2.7.2）：跟 roster 同節奏；失敗不擋收信，呼叫端不用看結果
 - `if latest:`：後台給了最新版號才報 update_state，不知道就不帶、不編造
 - `NAME_BEFORE, NAME = …`：`舊名→新名` 是改名（2.7.1）；沒有登記檔時用舊名字要回原編號
-- `def self_report():`：讀 `report.json`（4.8.1），名單、用量與額度用完的說明和 `recv.mjs` 一樣；`report.mjs`、`lib.mjs` 要放在同一個資料夾
+- `def self_report():`：讀 `report.json`（4.8.1），名單、用量與額度用完的說明和 `recv.mjs` 一樣；`report.mjs`、`report-data.mjs`、`lib.mjs` 要放在同一個資料夾
 
 ```python
 #!/usr/bin/env python3

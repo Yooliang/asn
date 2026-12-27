@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import { appendDurable, cfg, ensureDir, env, idArg, lock, makeLog, readJsonl, safeText } from './lib.mjs'
-import { reportOf } from './report.mjs'
+import { reportOf } from './report-data.mjs'
 
 ensureDir(cfg.home)
 if (!lock(cfg.watchPid, 'watch.mjs')) { console.error('另一個 watch 正在執行'); process.exit(3) }

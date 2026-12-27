@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { cfg, env, makeLog } from './lib.mjs'
-import { noteLimit, noteOk, noteUsage } from './report.mjs'
+import { noteLimit, noteOk, noteUsage } from './report-data.mjs'
 
 const log = makeLog(path.join(cfg.home, 'hook.log'))
 const sleep = ms => new Promise(r => setTimeout(r, ms))
@@ -23,7 +23,7 @@ function subagentRows(file) {
   return names.flatMap(n => spokenBy(rowsOf(path.join(dir, n)) ?? []))
 }
 
-export function usageFrom(file) {
+function usageFrom(file) {
   const rows = rowsOf(file)
   const mine = spokenBy((rows ?? []).filter(r => !r.isSidechain))
   if (!mine.length) return null
@@ -49,25 +49,24 @@ async function resetAt(file, prompt) {
   return NaN
 }
 
-export async function onHook(h, name) {
+async function onHook(h, name) {
+  const event = h.hook_event_name
   const file = String(h.transcript_path ?? '')
-  if (h.hook_event_name === 'Stop') {
+  if (event === 'Stop') {
     const usage = usageFrom(file)
     noteUsage(name, { model: h.model, contextLimit: h.context_window?.context_window_size, session: h.session_id, ...usage })
     noteOk(name)
-  } else if (h.hook_event_name === 'StopFailure') {
+  } else if (event === 'StopFailure') {
     log(`turn failed: ${h.error} ${String(h.last_assistant_message ?? '').slice(0, 300)}`)
     if (LOGINS.has(h.error)) noteLimit(name, { login: true })
     else if (LIMITS.has(h.error)) noteLimit(name, { until: await resetAt(file, h.prompt_id) })
   }
 }
 
-if (process.argv[1] && path.basename(process.argv[1]) === 'claude-hook.mjs') {
-  const name = env('CLOUD_HOOK_NAME') || cfg.names[0]
-  const kept = process.argv[2]
-  try {
-    const text = fs.readFileSync(kept ?? 0, 'utf8')
-    if (kept) fs.unlinkSync(kept)
-    await onHook(JSON.parse(text), name)
-  } catch (e) { log(`hook failed: ${e.message}`) }
-}
+const name = env('CLOUD_HOOK_NAME') || cfg.names[0]
+const kept = process.argv[2]
+try {
+  const text = fs.readFileSync(kept ?? 0, 'utf8')
+  if (kept) fs.unlinkSync(kept)
+  await onHook(JSON.parse(text), name)
+} catch (e) { log(`hook failed: ${e.message}`) }
