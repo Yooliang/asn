@@ -121,6 +121,11 @@ test('沒有人回答就不替主人決定：在那邊先答了、或請求過�
   await w.db.exec(`update relay.perm_requests set expires_at = now() - interval '1 second' where id = '${late.id}'`)
   assert.equal(await second.done, null)
   assert.notEqual((await press(late, 1)).status, 200)
+  const third = hook(REAL.PermissionRequest)
+  const other = await until('手機看到', pending)
+  fs.mkdirSync(path.join(d, 'answers'), { recursive: true })
+  fs.writeFileSync(path.join(d, 'answers', `${other.id}.json`), JSON.stringify({ choice: 1, hash: 'f'.repeat(64) }))
+  assert.equal(await third.done, null, '回答的不是這一次問的內容，不照做')
 })
 
 test('Claude 問選擇題：選項搬到手機，選了就照原題回答；選「自己打字」就留給原本的畫面', { skip }, async () => {
