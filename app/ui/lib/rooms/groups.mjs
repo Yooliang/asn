@@ -6,6 +6,7 @@ import { visibleName } from '../partner/partner-name.mjs'
 import { friendId, isPartnerId } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
 import { byName } from '../core/value.mjs'
+import { t } from '../i18n/t.mjs'
 
 export const SEED_DEFAULT = 40
 export const SEED_MAX = 50
@@ -21,11 +22,11 @@ export const MEMBER_REMOVE_TEXT = Object.freeze({
   done: name => `已把${name}移出群組。`,
 })
 export const MEMBER_NOTE_TEXT = Object.freeze({
-  button: '改備註',
-  save: '儲存',
-  cancel: '先不要',
-  web: '請在手機或電腦上操作',
-  done: name => `已更新${name}的身分備註。`,
+  get button() { return t('groups.member_note_button') },
+  get save() { return t('groups.member_note_save') },
+  get cancel() { return t('login.other_no') },
+  get web() { return t('groups.member_note_web') },
+  done: name => t('groups.member_note_done', { name }),
 })
 const quoted = name => (name ? `「${name}」` : '')
 export const GROUP_MADE_TEXT = Object.freeze({
@@ -115,7 +116,7 @@ const ERR = {
   no_account: '請先登入 ASN 並建立帳號。',
   host_must_transfer: '你是主持人，群組裡還有其他真人，要先把他們移出群組，才能退出。',
   not_host_remove: '只有主持人可以把人移出群組。',
-  not_inviter: '只有邀請這位的人可以改他的身分備註。',
+  get not_inviter() { return t('groups.member_note_not_inviter') },
   already_decided: '這個請求已經處理過了。',
   expired: '這個請求已過期。',
   card_empty: CARD_EMPTY_TEXT,
