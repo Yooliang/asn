@@ -257,7 +257,7 @@ export function usePaneCompose({
     onMounted(() => nextTick(fitCompose))
     function onDraftInput() {
       if (!isRoom.value) return
-      const q = mentionQuery(draft.value, composeEl.value?.selectionStart)
+      const q = mentionQuery(draft.value, composeEl.value?.selectionStart, props.friend?.mentionable)
       const options = q ? mentionOptions(props.friend?.mentionable, q.query) : []
       mention.value = q && options.length ? { q, options, idx: 0 } : null
       mentionMore.value = false

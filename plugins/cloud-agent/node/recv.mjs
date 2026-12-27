@@ -183,11 +183,11 @@ async function partnersOf(agents) {
   }
   return people
 }
-function savePartners(people) {
+function savePartners(people, listed) {
   const ids = {}
   for (const who of people) ids[who.asWritten] = who.partner_id
   for (const who of people) ids[claimKey(who.name)] ??= who.partner_id
-  writeAtomic(cfg.partner, JSON.stringify({ node: cfg.node, partner_id: people.length === 1 ? people[0].partner_id : null, ids, former: formerNames() }))
+  writeAtomic(cfg.partner, JSON.stringify({ node: cfg.node, partner_id: people.length === 1 ? people[0].partner_id : null, ids, listed, former: formerNames() }))
 }
 let registered = false, registerWarned = false
 async function register(agents) {
@@ -198,7 +198,8 @@ async function register(agents) {
     const res = await api('partner_sync', { method: 'POST', body: { windows } })
     registered = true
     const bad = [...(res?.dropped ?? []), ...(res?.refused ?? [])]
-    if (!res.dropped?.length) savePartners(people.filter(who => !res.refused?.includes(who.partner_id)))
+    const given = id => (res.refused?.includes(id) ? null : id)
+    if (!res.dropped?.length) savePartners(people.filter(who => given(who.partner_id)), { names: cfg.names, ids: people.map(who => given(who.partner_id)) })
     log(bad.length ? `partner register rejected（名單上不會出現，請告訴人）: ${JSON.stringify(bad)}` : `partner ids ready: ${windows.map(w => w.name).join('、')}`)
   } catch (e) {
     if (!registerWarned) log(`partner register failed: ${e.message}`)

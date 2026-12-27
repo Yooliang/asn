@@ -320,6 +320,7 @@ export async function openPanel(kind, key, node) {
   const samePage = key === 'devices' && ui.active === panelTabId('setting') && kind === 'setting'
   if (!samePage && heldForKey(() => openPanel(kind, key, node))) return
   ui.panel[kind] = key
+  if (kind === 'setting') ui.settingVisits = (ui.settingVisits || 0) + 1
   if (kind === 'setting' && key === 'devices') { void replacePace.wake(); void launchersPace.wake() }
   if (ui.mode === 'merged') {
     Object.assign(ui, openChatTab(ui, panelTabId(kind), ui.pinnedChat))
@@ -454,6 +455,7 @@ core.on('window-spool', () => void core.pull('spool'))
 window.addEventListener('focus', () => core.refreshRosterSoon())
 core.on('asn:open', c => void openChat(c.cid))
 await core.ready()
+watch(() => ui.active === panelTabId('setting'), on => { if (on) ui.settingVisits = (ui.settingVisits || 0) + 1 }, { flush: 'sync' })
 
 watch([me, chatPins, chatPinsOwner, projects, projectsOwner, projectOrder, showNowPlaying, notifyPrefs, skin, frame, uiScale, closeTo, autoAddClaude, autoCheck, dims, devPrefs, () => ui.mode, () => ui.dpMode, () => ui.bubble, () => ui.toolbar, () => ui.collapsed, () => ui.pinnedChat, sizes, () => ui.tabs, () => ui.active, () => ui.panel, () => sess.wins, () => sess.panelWins, () => sess.ready], () => { sync(); saveMe() }, { deep: true })
 export const saveMe = trailingThrottle(() => { const { nick, ...rest } = me; const f = { ...deviceFieldsToSave(devPrefs), chatPins: chatPins.value, chatPinsOwner: chatPinsOwner.value, projects: projects.value, projectsOwner: projectsOwner.value, projectOrder: projectOrder.value, me: rest, showNowPlaying: showNowPlaying.value, notify: notifyPrefs.value, skin: skin.value, frame: frame.value, uiScale: uiScale.value, closeTo: closeTo.value, autoAddClaude: autoAddClaude.value, autoUpdate: autoCheck.value, ...dimsToSave(dims), winMode: ui.mode, dpMode: ui.dpMode, bubble: ui.bubble, toolbar: ui.toolbar, dpCollapsed: ui.collapsed, pinnedChat: ui.pinnedChat, splitSize: sizes.split, mergedSize: sizes.merged, guideSize: sizes.guide, settingSize: sizes.setting, session: sess.ready ? currentSession() : sess.saved }; void patchWithFallback(meStore, f, () => ({ ...savedMe, ...f })).catch(e => console.warn('[ASN] 設定沒存成', e?.message ?? e)) }, 600)
