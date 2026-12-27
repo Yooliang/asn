@@ -2,9 +2,11 @@ import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { AsnButton, AsnNote, AsnStatus } from '../../lib/core/ui-kit.mjs'
 import { AsnLoginShell } from '../../parts/login-shell.mjs'
 import { AsnOtherAccountChoice } from '../../parts/other-account-choice.mjs'
-import { LAST_USED_LABEL, bindNext, PROVIDERS, STILL_RUNNING_NOTE, UNLOCK_LABEL, canStart, errorText, isLocked, otherAccountText, phaseText } from '../../lib/account/login.mjs'
+import { LAST_USED_LABEL, bindNext, PROVIDERS, STILL_RUNNING_NOTE, UNLOCK_LABEL, canStart, errorText, isLocked, phaseText } from '../../lib/account/login.mjs'
 import { createKeyringLock } from '../../lib/account/keyring-lock.mjs'
 import { COPY_LOGIN_URL, NO_BROWSER_TEXT, createLoginUrl } from '../../lib/account/login-url.mjs'
+import { deviceName, otherAccountText } from '../../lib/account/login-text.mjs'
+import { t } from '../../lib/i18n/t.mjs'
 import { clearRosterCache } from '../../lib/account/roster-cache.mjs'
 import { forgetAccountLocals } from '../../lib/settings/local-prefs.mjs'
 import { RESIZE_DIRS, authApi, createWindowHub, ctl, mobileStateApi, resizeFrom, shellApi } from '../../lib/core/tauri.mjs'
@@ -27,7 +29,8 @@ const app = createApp({
     const urlHub = createWindowHub()
     const { st: manual, clear: dropUrl, press: copyUrl } = createLoginUrl({ reactive, hub: urlHub })
     const note = computed(() => (manual.url ? NO_BROWSER_TEXT : '') || phaseText(phase.value, provider.value, isPhone ? 'phone' : ''))
-    const deviceNoun = isPhone ? '這支手機' : '這台電腦'
+    const device = isPhone ? 'phone' : 'computer'
+    const deviceNoun = computed(() => deviceName(device))
     const stillRunning = !isPhone && info.has_node === true
     const lastProvider = info.last_login?.provider || ''
     const lastAvatar = info.last_login?.avatar || ''
@@ -49,7 +52,7 @@ const app = createApp({
         go(await authApi.bind())
       } catch (e) { error.value = errorText(e); phase.value = 'error' }
     }
-    const heading = computed(() => (phase.value === 'other' ? otherAccountText(deviceNoun).title : '歡迎使用 ASN'))
+    const heading = computed(() => (phase.value === 'other' ? otherAccountText(device).title : t('login.welcome')))
     const back = async () => { clearRosterCache(); await authApi.logout(false); location.reload() }
     const take = async () => { const out = await authApi.takeOver(); forgetAccountLocals(); go(out) }
     const lock = createKeyringLock({
@@ -84,7 +87,7 @@ const app = createApp({
       void mobileStateApi.invitePeek().then(inviteHold.receive).catch(e => console.info('[ASN] 邀請碼只讀查詢失敗', String(e?.message ?? e)))
     }
     const inviteHeld = computed(() => inviteHold.st.held)
-    return { INVITE_HELD_TEXT, inviteHeld, isPhone, deviceNoun, STILL_RUNNING_NOTE, LAST_USED_LABEL, lastProvider, lastAvatar, PROVIDERS, RESIZE_DIRS, resizeFrom, ctl, phase, error, note, canStart, stillRunning, start, resume, isLocked, unlock, UNLOCK_LABEL, manual, copyUrl, COPY_LOGIN_URL, heading, back, take, cancel: () => authApi.cancel(), quit: () => shellApi.quitApp() }
+    return { INVITE_HELD_TEXT, inviteHeld, isPhone, device, deviceNoun, STILL_RUNNING_NOTE, LAST_USED_LABEL, lastProvider, lastAvatar, PROVIDERS, RESIZE_DIRS, resizeFrom, ctl, phase, error, note, canStart, stillRunning, start, resume, isLocked, unlock, UNLOCK_LABEL, manual, copyUrl, COPY_LOGIN_URL, heading, back, take, cancel: () => authApi.cancel(), quit: () => shellApi.quitApp() }
   },
 })
 app.component('asn-login-shell', AsnLoginShell)

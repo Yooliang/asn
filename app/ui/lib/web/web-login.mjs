@@ -1,3 +1,4 @@
+import { sinceMs } from '../core/paced-query.mjs'
 import { timeoutSignal } from './timeout-signal.mjs'
 import { LOGIN_CANNOT_STORE, startBrowserLogin, finishBrowserLogin } from '../account/browser-login.mjs'
 import { createCredentialStore, renewCredential, CREDENTIAL_KEY, RENEW_MARGIN_MS } from '../account/browser-credential.mjs'
@@ -40,6 +41,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
   let failure = ''
   let pin = null
   let timer = null
+  let due = ''
   const watchers = new Set()
   const changed = () => { for (const fn of [...watchers]) fn() }
   const stopTimer = () => { if (timer !== null) { timers.clearTimeout(timer); timer = null } }
@@ -58,14 +60,14 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     stopTimer()
     const c = store.load()
     if (!c) return
-    timer = timers.setTimeout(() => { void renew() }, Math.max(1000, c.expiresAt - now() - RENEW_MARGIN_MS))
+    timer = timers.setTimeout(() => { due = c.access; void renew() }, Math.max(1000, c.expiresAt - now() - RENEW_MARGIN_MS))
   }
   const boundedFetch = (url, init) => fetchFn(url, { ...init, signal: timeoutSignal(RENEW_TIMEOUT_MS) })
   let renewing = null
-  let retryAt = 0
+  let failedAt = -Infinity
   const renew = () => (renewing ??= renewOnce().finally(() => { renewing = null }))
   async function renewOnce() {
-    const out = await renewCredential({ base, anon, store, fetchFn: boundedFetch, locks, now })
+    const out = await renewCredential({ base, anon, store, fetchFn: boundedFetch, locks, now, due })
     if (out.ok) {
       if (otherAccount(out.access)) { page.reload(); return false }
       session.setToken(out.access)
@@ -73,7 +75,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
       return true
     }
     if (out.code === 'signed_out') { if (session.signedIn()) expire(signedOut()); return false }
-    retryAt = now() + RENEW_RETRY_MS
+    failedAt = now()
     log('[ASN]', `網頁登入續期沒成功：${out.code}`)
     return false
   }
@@ -244,11 +246,11 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
       const c = store.load()
       if (!c) { expire(signedOut()); return }
       if (otherAccount(c.access)) { page.reload(); throw signedOutError() }
-      if (!store.needsRenew(c)) return
-      if (now() >= retryAt && await renew()) return
+      if (c.access !== due && !store.needsRenew(c)) return
+      if (sinceMs(failedAt, now()) >= RENEW_RETRY_MS && await renew()) return
       if (session.signedIn() && c.expiresAt <= now()) throw new Error(`${CONNECT_FAILED}：${OFFLINE_TEXT}`)
     },
-    networkBack() { retryAt = 0 },
+    networkBack() { failedAt = -Infinity },
     storageChanged({ key, newValue, oldValue = null }) {
       if (locking || (key !== CREDENTIAL_KEY && key !== null)) return
       const c = newValue ? store.load() : null

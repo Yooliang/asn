@@ -39,16 +39,6 @@ export function errorText(e) {
   return s || '登入沒有完成，請再試一次'
 }
 
-export const otherAccountText = noun => ({
-  title: `${noun}是別的帳號的`,
-  sub: `你可以用回原本的帳號，或把${noun}改成你的。`,
-  back: '用回原本的帳號',
-  take: `把${noun}改成我的`,
-  confirm: `${noun}存的訊息、照片、名字和設定會刪掉，刪了回不來。${noun === '這台電腦' ? '夥伴資料夾裡的檔案不會動。' : ''}${noun === '這個瀏覽器' ? '' : `原本帳號的設備清單裡，${noun}會變成離線。`}`,
-  yes: '刪掉，改成我的',
-  no: '先不要',
-})
-
 export const isLocked = phase => phase === 'locked' || phase === 'unlocking'
 
 export const canStart = phase => phase === 'idle' || phase === 'error'
@@ -82,6 +72,7 @@ export const LOGIN_NOT_SAVED_ACTION = '重新登入'
 export const showReloginBar = (hasNode, signedIn, dismissed) => hasNode === true && signedIn === false && dismissed !== true
 export const LOGOUT_NOTE = '登出後，這台電腦還會繼續收發信、回報帳號，夥伴照常工作；只是不能在這裡打字和管理，切換帳號也會暫停。'
 export const LOGOUT_PHONE_NOTE = '登出後會回到登入畫面，這支手機不再收到通知，重新登入才能看訊息和回信。電腦上的夥伴照常工作。'
+export const LOGOUT_WEB_NOTE = '登出後會回到登入畫面，這個瀏覽器不再收到新訊息，重新登入才能看訊息和回信。電腦上的夥伴照常工作。'
 export const LOGOUT_ONLY_LABEL = '只登出'
 export const LOGOUT_STOP_LABEL = '登出並關閉 ASN'
 export const LOGOUT_STOP_NOTE = '選「登出並關閉 ASN」：關閉後這台電腦停止收發信，下次開啟 ASN 才會恢復。'
