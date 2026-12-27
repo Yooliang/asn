@@ -98,6 +98,7 @@ fn has_relation(msg: &Value) -> bool {
     room_header("", msg).contains(" relation=")
 }
 
+#[cfg(test)]
 pub fn room_text(room_name: &str, room_id: &str, msg: &Value, attach_cmd: Option<&str>) -> String {
     room_text_for_window(room_name, room_id, msg, attach_cmd, None, 0, "respond", true)
 }

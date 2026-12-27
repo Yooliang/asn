@@ -1,8 +1,9 @@
 import { confirmCards } from './groups.mjs'
-import { ROOM_BACK_MAX, ROOM_FIRST_LOAD, ROOM_KEEP_MAX, ROOM_LOAD_FAIL_TEXT, ROOM_READ_MAX, applyReads, applyWakes, hasPendingReads, hasPendingWakes, mergeRoomLog, memberIdentity, needsRead, postError, readSince, roomAttachErrorText, roomErrorText, roomItems, roomLog } from '../mobile/mobile-rooms.mjs'
+import { ROOM_BACK_MAX, ROOM_FIRST_LOAD, ROOM_KEEP_MAX, ROOM_LOAD_FAIL_TEXT, ROOM_READ_MAX, WAKE_WAIT_MS, applyReads, applyWakes, hasPendingReads, hasPendingWakes, mergeRoomLog, memberIdentity, needsRead, postError, readSince, roomAttachErrorText, roomErrorText, roomItems, roomLog } from '../mobile/mobile-rooms.mjs'
 import { groupErrorText } from './groups.mjs'
 import { offlineNames } from './group-offline.mjs'
 import { newClientId } from '../core/client-id.mjs'
+import { sinceMs } from '../core/paced-query.mjs'
 import { createSendOrder } from '../chat/send-order.mjs'
 import { makeRoomApi } from '../core/tauri.mjs'
 import { tableRecordRow } from '../notice/notify-sinks.mjs'
@@ -68,7 +69,7 @@ export function createCardGate({ counter = null } = {}) {
 
 export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd = 'relay_room_read', postCmd = 'relay_room_post', attachCmd = 'relay_send_attachment', roomApi = null, photos = false, visible = () => true, watched = visible, now = () => Date.now(), reactive = x => x, onRooms = () => {}, onFail = () => {}, counter = null }) {
   const api = roomApi ?? makeRoomApi(invoke, { readCmd, postCmd, attachCmd })
-  const st = reactive({ rooms: [], loaded: false, err: false, signed: true, logs: {}, cards: {}, note: '', deciding: false, notices: {}, readErr: {} })
+  const st = reactive({ rooms: [], loaded: false, err: false, signed: true, logs: {}, cards: {}, note: '', deciding: false, decideErr: {}, notices: {}, readErr: {} })
   const raw = id => st.rooms.find(r => r?.id === id) ?? null
   const offlineKeysOf = room => new Set(offlineNames(room?.members).map(n => n.key))
   const missed = ids => st.err || ids.some(id => st.readErr[id] && raw(id))
@@ -209,9 +210,8 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   async function refreshReceipts(id, ident, log, force = false) {
     const wakeWait = !noWakes && hasPendingWakes(log, now())
     if (!hasPendingReads(log) && !wakeWait) return false
-    // 背景群組（沒在看）5 分鐘才補查一次；看得見的每次都查，剛變成看得見的那一刻也馬上查（#2161 F3）
     const seen = (await Promise.resolve().then(() => visible(id)).catch(() => false)) === true
-    if (!force && !seen && Number.isFinite(lastReceiptsAt[id]) && now() - lastReceiptsAt[id] < RECEIPTS_BACKGROUND_MS) { counter?.hit('receipts:skippedBackground', id); return false }
+    if (!force && !seen && Number.isFinite(lastReceiptsAt[id]) && sinceMs(lastReceiptsAt[id], now()) < RECEIPTS_BACKGROUND_MS) { counter?.hit('receipts:skippedBackground', id); return false }
     lastReceiptsAt[id] = now()
     if (counter) { if (hasPendingReads(log)) counter.hit('receipts:reads', id); if (wakeWait) counter.hit('receipts:wakes', id) }
     try {
@@ -224,25 +224,34 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     return false
   }
 
+  const withDecideErr = cards => (cards ?? []).map(c => ({ ...c, error: st.decideErr[c.id] ?? '' }))
+  async function awaitingReads() {
+    const since = now() - WAKE_WAIT_MS
+    for (const [id, log] of Object.entries(st.logs)) if (raw(id) && hasPendingReads(log.filter(e => e?.t > since)) && await inView(id)) return true
+    return false
+  }
+
   async function loadCards(id, why = 'other') {
     if (!raw(id)) return
     counter?.hit(`cards:${why}`, id)
     const r = await groupApi.confirmList(id).catch(() => null)
-    if (r) st.cards[id] = confirmCards(r.confirms)
+    if (r) st.cards[id] = withDecideErr(confirmCards(r.confirms))
   }
 
   async function open(id, { mark } = {}) { await refresh(); await Promise.all([read(id, { force: true, mark }), loadCards(id)]); recallCards(st, id) }
 
+  const postStop = (text, identity) => (st.loaded ? postError(text, { signedIn: true, identity }) : ROOM_LOAD_FAIL_TEXT)
   const inOrder = createSendOrder()
   async function post(id, text, opts = {}) {
     const ident = identityOf(id)
-    const err = postError(text, { signedIn: true, identity: ident })
+    const err = postStop(text, ident)
     if (err) { st.note = err; return false }
     const reply = Number.isInteger(opts?.replySeq) && opts.replySeq > 0 ? { reply_to: opts.replySeq } : {}
-    const key = postKeyOf(id, text, reply)
+    const key = opts?.clientId ?? postKeyOf(id, text, reply)
     try {
       const r = await inOrder(id, () => api.post({ room: id, body: text, ...(ident.agent ? { from_agent: ident.agent } : {}), ...reply, client_id: key }))
       unsent.delete(id)
+      opts?.sent?.(r?.seq)
       st.note = ''
       noteMissed(id, r)
       await refresh(); await read(id, { force: true })
@@ -277,7 +286,7 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
 
   async function postAttachment(id, item, caption = '') {
     const ident = identityOf(id)
-    const err = postError('附件', { signedIn: true, identity: ident })
+    const err = postStop('附件', ident)
     if (err) { st.note = err; return false }
     if (!item?.data) { st.note = '沒有內容'; return false }
     try {
@@ -293,12 +302,13 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
   async function decide(id, cardId, approve) {
     if (st.deciding) return false
     st.deciding = true
+    delete st.decideErr[cardId]
     try {
       await groupApi.confirmDecide(id, cardId, approve === true)
       st.note = ''
       await Promise.all([loadCards(id), read(id, { force: true })])
       return true
-    } catch (e) { st.note = groupErrorText(e); await loadCards(id); return false } finally { st.deciding = false }
+    } catch (e) { st.note = groupErrorText(e); st.decideErr[cardId] = st.note; await loadCards(id); st.cards[id] = withDecideErr(st.cards[id]); return false } finally { st.deciding = false }
   }
 
   Object.assign(st, { cardAsks: {}, myCards: {}, cardSkip: {}, cardLater: {}, cardErr: {}, cardBusy: {} })
@@ -344,5 +354,5 @@ export function createRoomHub({ invoke, groupApi, selfNode, windowName, readCmd 
     return { more: added > 0 && oldest() > 1, added }
   }
 
-  return { st, raw, missed, rows, rowOf, identityOf, refresh, read, whenReadAgain: again.when, take, loadBack, loadOlder, loadCards, open, view, noteFail, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
+  return { st, raw, missed, rows, rowOf, identityOf, refresh, read, whenReadAgain: again.when, awaitingReads, take, loadBack, loadOlder, loadCards, open, view, noteFail, post, postAttachment, decide, cardAskOf, cardViewOf, skipCard, cardSubmit }
 }

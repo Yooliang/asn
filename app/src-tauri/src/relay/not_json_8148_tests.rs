@@ -138,6 +138,7 @@ async fn 無畫面主機收信碰到擋下來的網頁_退避再試_恢復後收
         dir: d.path().to_path_buf(),
         sessions_dir: d.path().join("s").into(),
         status_dir: d.path().join("t"),
+        inflow: Default::default(),
         poll_ms: 60_000,
         roster_ms: 60_000,
         backoff_ms: vec![300],

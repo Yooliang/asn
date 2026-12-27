@@ -2,7 +2,7 @@ import { openLink } from '../../core/tauri.mjs'
 import { handleLinkClick } from '../markdown.mjs'
 import { autoAvatarDataUrl, avatarSrc } from '../../avatar/avatar.mjs'
 import { memberFace } from '../../rooms/groups.mjs'
-import { findQuoted, replyTarget, splitQuote } from '../reply-quote.mjs'
+import { findQuoted, quoteShown, replyTarget, splitQuote } from '../reply-quote.mjs'
 import { keyDir } from '../../photo/photo-nav.mjs'
 import { canCallPartner } from '../../mobile/mobile-call.mjs'
 import { splitCallEnd } from '../../call/call-end.mjs'
@@ -11,7 +11,7 @@ import { DICT_TIP, appendDictation } from '../../mobile/mobile-dictation.mjs'
 import { buildNameHints } from '../../voice/stt-text.mjs'
 import { statusTip, tierOf } from '../sent-status.mjs'
 import { githubUrl, refOf, refRange, refTip } from '../msg-ref.mjs'
-import { clearAndFocus, focusCompose, focusComposeNow } from './focus.mjs'
+import { clearAndFocus, focusCompose, focusComposeOnOpen } from './focus.mjs'
 import { codeOf, copyOut } from '../copy-actions.mjs'
 import { NOTICE_CHAT_LEAD, noticeChatBody, noticeScreen } from '../../notice/notice.mjs'
 import { createJumpLand } from '../jump-land.mjs'
@@ -65,6 +65,14 @@ export function usePaneTalk({
     }
     const cancelReply = () => clearAndFocus(replying, composeEl)
     const msgQuote = m => m?.reply ?? splitQuote(m?.text).quote
+    const quoteTexts = new WeakMap()
+    function quoteText(m, i) {
+      const q = msgQuote(m), kept = quoteTexts.get(m)
+      if (kept?.excerpt === q.excerpt && (kept.found || kept.first === props.log[0])) return kept.text
+      const now = { excerpt: q.excerpt, first: props.log[0], ...quoteShown(q, props.log[findQuoted(props.log, i, q, { meName: selfNameIn(props.friend, props.me) })]) }
+      quoteTexts.set(m, now)
+      return now.text
+    }
     const noteFor = text => tell('jump_note', { text })
     const jumpLand = createJumpLand()
     onBeforeUnmount(() => jumpLand.stop())
@@ -272,7 +280,7 @@ export function usePaneTalk({
       emit('send', dupCloseText(w.pid))
     }
     const dupPressed = (m, i) => dupDone.value.has(msgKey(m, i))
-    const takeCompose = () => { if (props.active) focusComposeNow(composeEl) }
+    const takeCompose = () => { if (props.active) focusComposeOnOpen(composeEl) }
     onMounted(() => {
       scrollDown()
       if (composeEl.value) takeCompose()
@@ -303,7 +311,7 @@ export function usePaneTalk({
       handleLinkClick(ev, url => openLink(url))
     }
     return {
-      insertEmo, micClick, canReply, startReply, actAt, tapMsg, cancelReply, msgQuote, jumpTo,
+      insertEmo, micClick, canReply, startReply, actAt, tapMsg, cancelReply, msgQuote, quoteText, jumpTo,
       onRefDown, onRefMove, onRefUp, onRefMenu, onRefKey, spkOff, spkVendorKey, speakerAv, msgKey, msgTier,
       msgStatusTip, spk, speaking, speakTip, speak, micTip, call, showCallBtn, callActive, startCall, hangUp,
       showDictBtn, showMicBtn, dictPhase, dictTip, dictClick, voiceView, voiceEdit, voiceRetry, voiceSend, shownBody, voiceNote, voiceFail, closeDup, dupPressed, docEl,

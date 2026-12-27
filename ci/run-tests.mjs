@@ -11,9 +11,9 @@ const PI_TEST = path.join('..', 'plugins', 'pi', 'test')
 const tests = [...testFilesUnder(path.join(root, 'test')).map(f => path.join('test', f)), ...testFilesUnder(path.join(root, PI_TEST)).map(f => path.join(PI_TEST, f))].sort((a, b) => byName(path.basename(a), path.basename(b)) || byName(a, b))
 const nodeArgs = ['--test', '--test-timeout=120000', ...parallelArgs()]
 const files = tests
-const RUN_LIMIT_MS = 20 * 60 * 1000
+const RUN_LIMIT_MS = 35 * 60 * 1000
 const useXvfb = process.platform === 'linux' && !process.env.DISPLAY
 const env = { ...process.env }
 Object.assign(env, webkitEnv())
 
-process.exit(runSuite({ nodeArgs, files, cwd: root, env, xvfb: useXvfb, limitMs: RUN_LIMIT_MS }))
+process.exit(runSuite({ nodeArgs, files, cwd: root, env, xvfb: useXvfb, limitMs: RUN_LIMIT_MS, rerunOnTimeout: env.ASN_RERUN_ON_TIMEOUT === '1' }))

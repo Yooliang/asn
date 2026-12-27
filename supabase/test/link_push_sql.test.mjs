@@ -17,6 +17,7 @@ import { signedRpc } from '../functions/_shared/groups.ts'
 closeAtEnd()
 const MIG = '20261224300000_link_push.sql'
 const DOWN = `../rollback/${MIG.replace('.sql', '_down.sql')}`
+const LATER_DOWN = '../rollback/20261227200000_link_take_pin_down.sql'
 const PGlite = await fastPGlite()
 const skip = PGlite ? false : '沒有安裝 @electric-sql/pglite'
 
@@ -438,6 +439,7 @@ test('#6213 回復再重套：序號接著往上走，不會退回舊號讓端�
   await w.post('pc1', '小甲', '一')
   await w.post('pc1', '小甲', '二')
   const before = w.to('web1').at(-1).seq
+  await w.db.exec(readMigration(LATER_DOWN))
   await w.db.exec(readMigration(DOWN))
   const objects = `select (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'relay' and c.relname ~ '^link_(seq|log)(_|$)')
     + (select count(*) from pg_proc where proname in ('link_mail_view', 'asn_relay_link_take')) n`

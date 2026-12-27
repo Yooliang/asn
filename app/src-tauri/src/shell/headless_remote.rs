@@ -1,8 +1,3 @@
-//! `asn-bridge remote on|off|status`（#2863）：無視窗橋沒有設定頁，遠端管理的兩個開關用這個子命令看與改。
-//! 讀一律走 `bridge::read_settings`、寫一律走 `bridge::update_settings`（唯一會動 bridge.json 的路徑），這裡不另寫一份讀寫。
-//! - 遠端管理＝bridge.json 的 allow_remote_launch：總開關（看畫面、開關視窗、打字都要它開著）
-//! - 手機可看＝!mobile_view_off（預設允許），只有遠端管理開著才有作用；連得過去就能打字，沒有另外的打字開關
-//! 輸出給人看的字不出現欄位名；欄位名只留在這份註解與 log。
 use crate::bridge::{self, BridgeSettings};
 use crate::device_id::{self, KnownPeer, KnownPeers};
 use std::path::Path;
@@ -116,46 +111,21 @@ pub const PAIR_NEEDS_BACKEND: &str = "配對要連後台，請直接執行 asn-b
 
 pub const BIND_NEEDS_BACKEND: &str = "登記設備金鑰要連後台，請直接執行 asn-bridge remote bind";
 
-const NEED_MANAGE: &str = "先 asn-bridge remote on";
+pub const ON_ACCOUNT: &str = "這一項改成全帳號了，這台不能單獨改。請到電腦版 ASN 的「設定 → 安全性」改，這台約一分鐘內跟上。";
 
 fn word(on: bool) -> &'static str {
     if on { "開" } else { "關" }
 }
 
-/// 兩項的白話狀態。遠端管理關著時，手機可看顯示「無作用」（它自己的值仍照實寫在括號裡）
 pub fn status_text(s: &BridgeSettings) -> String {
-    let manage = s.allow_remote_launch;
-    let mobile = !s.mobile_view_off;
-    let sub = |on: bool, cmd: &str| {
-        if manage {
-            format!("{}（要{}：asn-bridge remote {cmd} {}）", word(on), word(!on), if on { "off" } else { "on" })
-        } else {
-            format!("無作用（{NEED_MANAGE}；它自己設的是{}）", word(on))
-        }
-    };
     format!(
-        "遠端管理：{}（要{}：asn-bridge remote {}）\n手機可看：{}\n選項框傳到手機：{}",
-        word(manage),
-        word(!manage),
-        if manage { "off" } else { "on" },
-        sub(mobile, "mobile"),
-        sub(!s.perm_phone_off, "perm"),
+        "遠端管理（全帳號）：{}\n手機可看（全帳號）：{}\n選項框傳到手機（全帳號）：{}\n這三項要到電腦版 ASN 的「設定 → 安全性」改。\n要讓手機授權這台，請在 SSH 或本機終端執行 asn-bridge remote pair。",
+        word(s.allow_remote_launch),
+        word(!s.mobile_view_off),
+        word(!s.perm_phone_off),
     )
 }
 
-fn confirm_text(which: Which, on: bool, s: &BridgeSettings) -> String {
-    match (which, on) {
-        (Which::Manage, true) => "已開啟遠端管理。\n注意：同一個帳號的其他設備現在可以看這台的終端畫面、替這台開關視窗；手機可看目前也是開的（可用 asn-bridge remote mobile off 關掉）。\n要再關閉請執行 asn-bridge remote off。\n要讓手機授權這台，請在 SSH 或本機終端執行 asn-bridge remote pair。".to_string()
-            + if cfg!(target_os = "linux") { "\n這台如果還沒有內建終端需要的 WezTerm，要重新啟動 asn-bridge run 之後才會開始下載。" } else { "" },
-        (Which::Manage, false) => "已關閉遠端管理。其他設備不能再看這台的畫面，也不能替這台開關視窗或打字，不用重新啟動。\n新的連線馬上不收；已經在看的連線不是當場斷掉，最多約 15 秒內會被結束（正在打字的，下一次按鍵就結束）。".into(),
-        (Which::Mobile, true) => format!("已允許手機查看這台的終端。{}", if s.allow_remote_launch { "" } else { "目前遠端管理是關的，要先 asn-bridge remote on 才有作用。" }),
-        (Which::Perm, true) => format!("已允許把夥伴停在選單時的選項框傳到手機（只有權限框與選項框的文字和選項，手機按了才替那位夥伴送出那個數字）。{}", if s.allow_remote_launch { "" } else { "目前遠端管理是關的，要先 asn-bridge remote on 才有作用。" }),
-        (Which::Perm, false) => "已不再把選項框傳到手機；已經傳出去的最多幾秒內會被撤回，不用重新啟動。".into(),
-        (Which::Mobile, false) => "已不允許手機查看這台的終端（其他電腦仍照遠端管理的設定）；已經在看的手機最多約 15 秒內會被結束。".into(),
-    }
-}
-
-/// 執行一個命令：`data_dir` 是橋的工作資料夾（bridge.json 所在）。回要印給人看的字；寫不進去回白話句（系統原文由 update_settings 記 log）
 pub fn execute(data_dir: &Path, cmd: RemoteCmd) -> Result<String, String> {
     match cmd {
         RemoteCmd::Status => {
@@ -164,20 +134,13 @@ pub fn execute(data_dir: &Path, cmd: RemoteCmd) -> Result<String, String> {
                 PHONES_UNREADABLE.to_string()
             });
             let key_line = crate::key_bind::status_line(crate::key_bind::read_state(data_dir));
-            Ok(format!("{}\n{key_line}\n{phones}", status_text(&bridge::read_settings(data_dir))))
+            let pending = crate::settings::account_security::pending_note(crate::settings::account_security::known(data_dir)).map(|n| format!("{n}\n")).unwrap_or_default();
+            Ok(format!("{pending}{}\n{key_line}\n{phones}", status_text(&bridge::read_settings(data_dir))))
         }
         RemoteCmd::ForgetPhone(who) => forget_phone(data_dir, &who),
         RemoteCmd::Pair(_) => Err(PAIR_NEEDS_BACKEND.to_string()),
         RemoteCmd::Bind => Err(BIND_NEEDS_BACKEND.to_string()),
-        RemoteCmd::Set(which, on) => {
-            bridge::update_settings(data_dir, |s| match which {
-                Which::Manage => s.allow_remote_launch = on,
-                Which::Mobile => s.mobile_view_off = !on,
-                Which::Perm => s.perm_phone_off = !on,
-            })?;
-            let now = bridge::read_settings(data_dir);
-            Ok(confirm_text(which, on, &now))
-        }
+        RemoteCmd::Set(_, _) => Err(ON_ACCOUNT.to_string()),
     }
 }
 
@@ -229,9 +192,6 @@ mod tests {
     fn a(v: &[&str]) -> Vec<String> {
         v.iter().map(|s| s.to_string()).collect()
     }
-    fn on_file(dir: &Path) -> BridgeSettings {
-        bridge::read_settings(dir)
-    }
 
     #[test]
     fn _3888_解析_兩個開關與_status_沒有遠端打字開關() {
@@ -253,75 +213,31 @@ mod tests {
     }
 
     #[test]
-    fn 開_寫進檔案_也讀得回來_輸出有警告且不出現欄位名() {
+    fn _5998_開關改成全帳號_這台不能單獨改_檔案不動() {
         let d = tempfile::tempdir().unwrap();
-        let out = execute(d.path(), RemoteCmd::Set(Which::Manage, true)).unwrap();
-        assert!(on_file(d.path()).allow_remote_launch);
-        assert!(std::fs::read_to_string(d.path().join("bridge.json")).unwrap().contains("allow_remote_launch"));
-        assert!(out.contains("其他設備") && out.contains("終端畫面") && out.contains("開關視窗"), "{out}");
-        for field in ["allow_remote_launch", "remote_input_off", "mobile_view_off"] {
-            assert!(!out.contains(field), "輸出不能出現欄位名 {field}");
+        for (which, on) in [(Which::Manage, true), (Which::Manage, false), (Which::Mobile, false), (Which::Perm, false)] {
+            assert_eq!(execute(d.path(), RemoteCmd::Set(which, on)), Err(ON_ACCOUNT.to_string()));
         }
+        assert!(!d.path().join("bridge.json").exists());
+        assert!(!crate::settings::account_security::cache_path(d.path()).exists());
     }
 
     #[test]
-    fn 關_寫進檔案_並老實說明已連線不是當場斷() {
+    fn _5998_status_照帳號值_寫明全帳號_不出現欄位名() {
         let d = tempfile::tempdir().unwrap();
-        bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
-        let out = execute(d.path(), RemoteCmd::Set(Which::Manage, false)).unwrap();
-        assert!(!on_file(d.path()).allow_remote_launch, "關了就要寫成關");
-        assert!(out.contains("不是當場斷掉") && out.contains("15 秒"), "{out}");
-    }
-
-    #[test]
-    fn _3888_手機可看_只動自己的欄位_其餘原樣() {
-        let d = tempfile::tempdir().unwrap();
-        bridge::update_settings(d.path(), |s| { s.allow_remote_launch = true; s.auto_resume_off = true; }).unwrap();
-        execute(d.path(), RemoteCmd::Set(Which::Mobile, false)).unwrap();
-        let s = on_file(d.path());
-        assert!(s.mobile_view_off && s.allow_remote_launch && s.auto_resume_off);
-        assert!(!std::fs::read_to_string(d.path().join("bridge.json")).unwrap().contains("remote_input_off"));
-    }
-
-    #[test]
-    fn status_遠端管理關著_手機可看顯示無作用() {
-        let d = tempfile::tempdir().unwrap();
+        bridge::update_settings(d.path(), |s| { s.allow_remote_launch = false; s.mobile_view_off = true; s.perm_phone_off = true; }).unwrap();
         let t = execute(d.path(), RemoteCmd::Status).unwrap();
-        assert!(t.contains("遠端管理：關") && t.contains("asn-bridge remote on"), "{t}");
-        assert_eq!(t.matches("無作用（先 asn-bridge remote on").count(), 2, "{t}");
-        assert!(!t.contains("遠端打字"), "{t}");
-        for field in ["allow_remote_launch", "remote_input_off", "mobile_view_off"] {
-            assert!(!t.contains(field));
+        assert!(t.starts_with("還沒從帳號讀到安全性設定") && t.contains("遠端管理（全帳號）：關") && t.contains("手機可看（全帳號）：關") && t.contains("選項框傳到手機（全帳號）：關"), "還沒讀到帳號值，這台原本關著的不打開，並說明還沒讀到：{t}");
+        assert!(crate::settings::account_security::save_from(d.path(), &serde_json::json!({ "security": {} })));
+        let t = execute(d.path(), RemoteCmd::Status).unwrap();
+        assert!(!t.contains("還沒從帳號讀到") && t.contains("遠端管理（全帳號）：開") && t.contains("手機可看（全帳號）：開") && t.contains("選項框傳到手機（全帳號）：開"), "讀到帳號值照帳號值，不看這台舊的設定：{t}");
+        crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
+        crate::settings::account_security::put(d.path(), "mobile_view", false).unwrap();
+        let t = execute(d.path(), RemoteCmd::Status).unwrap();
+        assert!(t.contains("遠端管理（全帳號）：關") && t.contains("手機可看（全帳號）：關") && t.contains("設定 → 安全性"), "{t}");
+        for field in ["allow_remote_launch", "remote_input_off", "mobile_view_off", "perm_phone_off", "remote_launch"] {
+            assert!(!t.contains(field), "{field}");
         }
-    }
-
-    #[test]
-    fn _3888_status_遠端管理開著_只顯示手機可看_沒有遠端打字() {
-        let d = tempfile::tempdir().unwrap();
-        bridge::update_settings(d.path(), |s| { s.allow_remote_launch = true; s.mobile_view_off = true; }).unwrap();
-        let t = execute(d.path(), RemoteCmd::Status).unwrap();
-        assert!(!t.contains("無作用"), "{t}");
-        assert!(t.contains("遠端管理：開（要關：asn-bridge remote off）"), "{t}");
-        assert!(!t.contains("遠端打字"), "{t}");
-        assert!(t.contains("手機可看：關（要開：asn-bridge remote mobile on）"), "{t}");
-    }
-
-    #[test]
-    fn _2863_選項框傳到手機_預設開_status_印出怎麼關_關了只動自己的欄位() {
-        let d = tempfile::tempdir().unwrap();
-        bridge::update_settings(d.path(), |s| { s.allow_remote_launch = true; s.auto_resume_off = true; }).unwrap();
-        let t = execute(d.path(), RemoteCmd::Status).unwrap();
-        assert!(t.contains("選項框傳到手機：開（要關：asn-bridge remote perm off）"), "{t}");
-        assert!(!t.contains("perm_phone_off"), "{t}");
-        let out = execute(d.path(), RemoteCmd::Set(Which::Perm, false)).unwrap();
-        let s = on_file(d.path());
-        assert!(s.perm_phone_off && s.allow_remote_launch && s.auto_resume_off && !s.mobile_view_off);
-        assert!(out.contains("不再把選項框傳到手機"), "{out}");
-        assert!(execute(d.path(), RemoteCmd::Status).unwrap().contains("選項框傳到手機：關（要開：asn-bridge remote perm on）"));
-        assert_eq!(parse(&a(&["perm", "on"])).unwrap(), RemoteCmd::Set(Which::Perm, true));
-        assert_eq!(parse(&a(&["perm", "off"])).unwrap(), RemoteCmd::Set(Which::Perm, false));
-        assert!(parse(&a(&["perm"])).is_err());
-        assert!(crate::headless::usage().contains("remote perm on|off"));
     }
 
     #[test]
@@ -341,8 +257,9 @@ mod tests {
         assert!(execute(d.path(), RemoteCmd::Status).unwrap().ends_with(NO_PHONES));
         device_id::live::pair_phone(d.path(), "P1", "甲的手機", "pkA", 1_765_526_400_000).unwrap();
         device_id::live::see(d.path(), "P2", "只看過", "pkB", 1_765_526_400_000).unwrap();
+        crate::settings::account_security::put(d.path(), "remote_launch", true).unwrap();
         let t = execute(d.path(), RemoteCmd::Status).unwrap();
-        assert!(t.contains("遠端管理：關"), "{t}");
+        assert!(t.contains("遠端管理（全帳號）：開"), "{t}");
         assert!(t.contains("已配對的手機（1 支；要忘記一支：asn-bridge remote forget-phone"), "{t}");
         assert!(t.contains(&format!("甲的手機　指紋 {}　配對時間 2025-12-12T08:00:00Z", device_id::fp_grouped("pkA"))), "{t}");
         assert!(!t.contains("只看過"), "{t}");
@@ -380,7 +297,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         std::fs::write(d.path().join("device_known.json"), "{壞").unwrap();
         let t = execute(d.path(), RemoteCmd::Status).unwrap();
-        assert!(t.contains("遠端管理：") && t.ends_with(PHONES_UNREADABLE), "{t}");
+        assert!(t.contains("遠端管理（全帳號）：") && t.ends_with(PHONES_UNREADABLE), "{t}");
     }
 
     #[test]

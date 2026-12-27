@@ -1,4 +1,5 @@
 import worker from '../../../cloudflare/relay-proxy/worker.js'
+import { LINK_INTERNAL_SECRET_ENV, LINK_INTERNAL_URL_ENV } from '../../../supabase/functions/_shared/link_internal.ts'
 import { handleLinkToken, LINK_SECRET_ENV, LINK_WEB_ENV, webLinkCaps } from '../../../supabase/functions/_shared/link_token.ts'
 import { handleWhoami } from '../../../supabase/functions/_shared/whoami.ts'
 import { createBackend } from '../../ui/lib/web/web-backend.mjs'
@@ -69,7 +70,9 @@ export function fakeTime() {
   }
 }
 
-export function linkWorld({ env = { [LINK_SECRET_ENV]: SECRET, [LINK_WEB_ENV]: '1' }, locks = fakeLocks(), inbox = () => [], issue = null, api = null, channel } = {}) {
+export const INTERNAL_ENV = { [LINK_INTERNAL_SECRET_ENV]: 'inner-test-secret-'.padEnd(40, 'i'), [LINK_INTERNAL_URL_ENV]: 'https://relay.example.test/link/internal' }
+
+export function linkWorld({ env = { [LINK_SECRET_ENV]: SECRET, [LINK_WEB_ENV]: '1', ...INTERNAL_ENV }, locks = fakeLocks(), inbox = () => [], issue = null, api = null, channel } = {}) {
   const world = { env, locks, sockets: [], bells: [], calls: [], logs: [], issued: [], tenants: [], tabs: [], uplink: null, tokenShift: 0, pong: true, account: true, spread: 0 }
   const envOf = k => world.env[k]
   const accountFlag = async () => ({ data: world.account, error: null })
