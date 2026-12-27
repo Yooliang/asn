@@ -227,16 +227,19 @@ Claude 的接手（`takeover.rs`）有自己的登記檔可以對，不走這一
 | 1 | `20261227213000_partner_account_via_pi.sql` | 共用接口 | 經 pi 的夥伴用哪個帳號 |
 | 2 | `20261227214000_launcher_model_vendors.sql` | 共用接口 | 存下「哪幾家能選型號」 |
 | 3 | `20261227215000_partner_op_resume_codex.sql` | Codex | `asn_relay_partner_op` 放行叫回 Codex |
-| 4 | `20261228100000_partner_op_interrupt.sql` | Gemini、Grok | 收 `interrupt`、`new_chat` |
-| 5 | `20261228110000_cloud_partner_ops.sql` | Claude（雲端） | 雲端夥伴收得到改名與詳情 |
+| 4 | `20261227216000_acct_switch_codex.sql` | Codex | 從別台切換帳號也收 Codex |
+| 5 | `20261228100000_partner_op_interrupt.sql` | Gemini、Grok | 收 `interrupt`、`new_chat` |
+| 6 | `20261228110000_cloud_partner_ops.sql` | Claude（雲端） | 雲端夥伴收得到改名與詳情 |
 
-- 第 3、4、5 支都在改同一支函式 `asn_relay_partner_op`，做法是在現有的函式裡換掉一小段，所以三支疊得起來。
+- 第 3、5、6 支都在改同一支函式 `asn_relay_partner_op`，做法是在現有的函式裡換掉一小段，所以三支疊得起來。
 - **#7049 的 `20261224174500_partner_op_effort.sql` 要排在這三支之前。** 它整支重寫同一支函式，後套會把上面三支，還有主線已經有的 `20261226496000_partner_op_pi_model.sql` 一起蓋掉，套的當下不會報錯。如果它晚到，套完它之後把這四支照順序再套一次；重套沒有害處。
 - 兩道擋：`supabase/test/partner_op_layers_sql.test.mjs` 照檔名順序套完全部的檔，後台、狀態表說做得到的，那支函式卻不收，就會紅；線上套的順序不對，發後台程式前的 `schema-check` 會列出這支函式不同，不要發。
-- #7107 的 `20261224475000_roster_progress_at.sql` 要在 #6355 之後，跟上面五支不碰同一支函式。
+- 第 4 支改的是 `asn_relay_acct_switch`，上面其他幾支都不碰這支函式。後台的 `parseSwitch` 要一起放行；只改一邊，同一支測試會紅。
+- **第 6 支還會整支重寫 `asn_relay_set_node_caps`（節點能回報哪些能力）。** #6764 的 `20261226760000_setup_login_window.sql` 也重寫它，要排在第 6 支之前，後套會讓雲端夥伴的能力被退回。兩人聊天室 #6833、#7731 的 `20261224020500_pair_hooks.sql` 也重寫它，多一個 `dm_sync`，第 6 支現在沒有這個；哪邊後合，哪邊要把對方的能力補進自己那支。`node_caps_cloud_presence_sql.test.mjs` 會拿後台的名單和檔名最後那一支比，少了就紅。
+- #7107 的 `20261224475000_roster_progress_at.sql` 要在 #6355 之後，跟上面六支不碰同一支函式。
 - 後台程式改到的有 `partner_ops.ts`（操作名單）、`asn_presence.ts`（雲端夥伴的能力）、`launch.ts`（哪幾家能選型號）。先部署後台、還沒套資料庫的話，叫停和雲端夥伴的能力會被資料庫退回。
-- 雲端夥伴那一支多一步：先套第 5 支，再部署後台，**最後才更新雲端代理範本**。範本先更新的話，雲端夥伴回報的能力整包會被後台退回。
-- 要退回時順序相反：先退雲端代理範本，再退後台程式，最後從第 5 支往回套 `supabase/rollback/` 的回復檔。
+- 雲端夥伴那一支多一步：先套第 6 支，再部署後台，**最後才更新雲端代理範本**。範本先更新的話，雲端夥伴回報的能力整包會被後台退回。
+- 要退回時順序相反：先退雲端代理範本，再退後台程式，最後從第 6 支往回套 `supabase/rollback/` 的回復檔。
 - 再加資料庫檔之前，先看這張表和各條分支用過的號，選一個沒人用的，加進表裡。
 
 ## 規矩
