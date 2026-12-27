@@ -108,32 +108,37 @@ const AUTH_KINDS: [&str; 2] = ["oauth", "api_key"];
 const AUTH_KIND_TTL: Duration = Duration::from_secs(600);
 const AUTH_ASK_AGAIN: Duration = Duration::from_secs(60);
 
-type AuthKinds = HashMap<&'static str, (Instant, Option<&'static str>)>;
+const AUTH_ASK_MAX: usize = 32;
+
+type AuthKinds = HashMap<String, (Instant, Option<&'static str>)>;
 static AUTH_KINDS_SEEN: Mutex<Option<AuthKinds>> = Mutex::new(None);
 
-pub(crate) fn auth_kind_with(seen: &'static Mutex<Option<AuthKinds>>, provider: &str, now: Instant, ask: impl FnOnce(&'static str) -> Option<&'static str> + Send + 'static, spawn: &dyn Fn(Job)) -> Option<&'static str> {
-    let provider = KNOWN_PROVIDERS.into_iter().find(|p| p.eq_ignore_ascii_case(provider))?;
+pub(crate) fn auth_kind_with(seen: &'static Mutex<Option<AuthKinds>>, provider: &str, now: Instant, ask: impl FnOnce(&str) -> Option<&'static str> + Send + 'static, spawn: &dyn Fn(Job)) -> Option<&'static str> {
+    let provider = Some(provider.to_ascii_lowercase()).filter(|p| safe_name(p) && !p.contains('/'))?;
     let known = {
         let mut g = seen.lock().unwrap_or_else(|e| e.into_inner());
         let all = g.get_or_insert_with(HashMap::new);
-        let known = all.get(provider).copied();
+        let known = all.get(&provider).copied();
+        if known.is_none() && all.len() >= AUTH_ASK_MAX {
+            return None;
+        }
         let keep = |(at, kind): (Instant, Option<&str>)| now.saturating_duration_since(at) < if kind.is_some() { AUTH_KIND_TTL } else { AUTH_ASK_AGAIN };
         if known.is_some_and(keep) {
             return known.and_then(|(_, kind)| kind);
         }
         let last = known.and_then(|(_, kind)| kind);
-        all.insert(provider, (now, last));
+        all.insert(provider.clone(), (now, last));
         last
     };
     spawn(Box::new(move || {
-        let kind = ask(provider);
+        let kind = ask(&provider);
         seen.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(provider, (Instant::now(), kind));
     }));
     known
 }
 
 pub fn auth_kind(provider: &str) -> Option<&'static str> {
-    let ask = |p: &'static str| super::pi_setup::run_pi(&["auth", "check", "--provider", p, "--json", "--no-refresh"], LIST_TIMEOUT_SECS).ok().and_then(|(_, out)| parse_auth_kind(&out));
+    let ask = |p: &str| super::pi_setup::run_pi(&["auth", "check", "--provider", p, "--json", "--no-refresh"], LIST_TIMEOUT_SECS).ok().and_then(|(_, out)| parse_auth_kind(&out));
     auth_kind_with(&AUTH_KINDS_SEEN, provider, Instant::now(), ask, &|job| {
         std::thread::spawn(job);
     })
@@ -372,8 +377,17 @@ deepseek      deepseek-v4-pro             1M       384K     yes       no    \n";
         assert_eq!(auth_kind_with(&SEEN, "xai", later, |_| None, &keep), Some("oauth"));
         assert_eq!(run(), 1);
         assert_eq!(auth_kind_with(&SEEN, "xai", Instant::now(), |_| panic!("一分鐘內不再問"), &keep), None, "登出了就不再說是帳號");
-        assert_eq!(auth_kind_with(&SEEN, "別家", t0, |_| panic!("不認得的提供者不去問"), &keep), None);
+        for bad in ["", "--resume", "a b", "別家", "a/b"] {
+            assert_eq!(auth_kind_with(&SEEN, bad, t0, |_| panic!("不當參數送"), &keep), None, "{bad}");
+        }
         assert!(jobs.borrow().is_empty());
+        assert_eq!(auth_kind_with(&SEEN, "meta", t0, |p| (p == "meta").then_some("api_key"), &keep), None);
+        run();
+        assert_eq!(auth_kind_with(&SEEN, "meta", Instant::now(), |_| panic!("剛問過"), &keep), Some("api_key"), "哪一家都問得到，不只 Grok");
+        for i in 0..100 {
+            auth_kind_with(&SEEN, &format!("p{i}"), t0, |_| None, &keep);
+        }
+        assert_eq!(jobs.borrow().len(), AUTH_ASK_MAX - 2, "亂填的提供者再多也只問這麼多家");
     }
 
     /// 真的跑這台的 pi（需要有裝 pi）：cargo test -- --ignored 才會跑

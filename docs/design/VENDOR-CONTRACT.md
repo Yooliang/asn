@@ -133,7 +133,7 @@ Muse 有兩種，用引擎名分，不靠猜：
 
 Claude 那一列的依據：npm 套件 `@earendil-works/pi-coding-agent` 1.12.0 的 `dist/modes/interactive/interactive-mode.js`，常數 `ANTHROPIC_SUBSCRIPTION_AUTH_WARNING`（第 173 行）。提供者是 `anthropic`、而且是用訂閱登入時，`maybeWarnAboutAnthropicSubscriptionAuth` 會顯示它，原文寫「draws from extra usage and is billed per token, not your Claude plan limits」。用金鑰的本來就不是方案額度。這是 pi 的說法，沒有拿真的帳號對過扣款。
 
-**Grok 經 pi：**已接上。`pi auth check --provider xai --json` 會回 `authType`（`oauth` 或 `api_key`），電腦端由 `launch/pi_models.rs` 的 `auth_kind` 在背景問，十分鐘內沿用。用 pi 1.12.0 試過，兩種都回得對。
+**Grok 經 pi：**已接上。`pi auth check --provider xai --json` 會回 `authType`（`oauth` 或 `api_key`），電腦端由 `launch/pi_models.rs` 的 `auth_kind` 在背景問，十分鐘內沿用。用 pi 1.12.0 試過，兩種都回得對。哪一家的提供者都能問，不只 `xai`；要不要算進訂閱帳號，另外由 `partner-vendor.mjs` 的 `PI_NEEDS_SIGN_IN` 和後台 `partner_account` 決定（`meta` 只分得出來，先不算）。
 
 - 只取 `authType`，不帶 `--credentials`，不讀憑證檔。
 - 名單上經 pi 的夥伴多一個欄位 `pi_auth`：`oauth` 或 `api_key`；問不到就不帶，不猜。
