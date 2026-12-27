@@ -201,6 +201,18 @@ test('#8437 兩位都離開了、或只有改名的那位離開了：照舊不�
   }
 })
 
+test('#8437 還原檔套下去回到前一版，再套一次又是新的', { skip }, async () => {
+  const db = await boot()
+  const fns = async () => (await db.query(`select pg_get_functiondef(p.oid) d from pg_proc p where p.proname in ('window_rename_members', 'asn_relay_group_invite_revoke') order by p.proname`)).rows.map(r => r.d)
+  const now = await fns()
+  await db.exec(fs.readFileSync(new URL(`../rollback/${MIG4.replace('.sql', '_down.sql')}`, import.meta.url), 'utf8'))
+  const back = await fns()
+  assert.ok(now.length === 2 && back.every((d, i) => d !== now[i]))
+  assert.doesNotMatch(back.join(), /invite_used|x[.]left_at is not null/)
+  await db.exec(read(MIG4))
+  assert.deepEqual(await fns(), now)
+})
+
 test('實跑：自訂的顯示名不被改名覆蓋', { skip }, async () => {
   const db = await boot()
   const room = await setup(db)
