@@ -34,6 +34,7 @@ export const CATALOG = {
   "partner.handover_bg_fail": { "zh-Hant": "寫不出交接就不換，原本的對話留著", "en": "If it can't write the notes, nothing changes and the current conversation stays" },
   "partner.handover_bg_new": { "zh-Hant": "寫好才換一段新的對話；等的時候進來的信，也交給新的對話做", "en": "The new conversation starts once the notes are ready, and takes any messages that arrive meanwhile" },
   "partner.handover_bg_old": { "zh-Hant": "已開新對話。那台電腦的 ASN 還不會請它寫交接，更新後才會", "en": "Started a new conversation. ASN on that computer can't ask for handover notes until it's updated" },
+  "partner.handover_bg_old_pc": { "zh-Hant": "那台電腦的 ASN 還沒更新的話，會直接開新對話、不寫交接，之前聊過的不會帶過去", "en": "If ASN on that computer has not been updated, it just starts a new chat: no handoff is written and nothing said before is carried over" },
   "partner.handover_bg_write": { "zh-Hant": "先請它把手上的事寫成交接；不想等可以按「停下這一輪」取消", "en": "It writes handover notes first. To cancel while waiting, use \"Stop this turn\"" },
   "partner.interrupt": { "zh-Hant": "停下這一輪", "en": "Stop this turn" },
   "partner.interrupt_ask": { "zh-Hant": "要讓「{name}」停下正在做的這一輪嗎？", "en": "Stop what \"{name}\" is working on right now?" },

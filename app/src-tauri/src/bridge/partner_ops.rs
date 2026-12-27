@@ -53,16 +53,22 @@ pub(crate) fn handover_prompt(shown: &DisplayName, note: &str, transcript: Optio
         s.push_str("\n注意：前任沒有寫完交接，上面的交接檔可能不存在或不完整，請以對話紀錄為主。");
     }
     s.push_str("\n交接檔裡若列有只存在前任視窗裡的排程（CronCreate 這類），第一件事先把它們排回去，再做別的。");
-    let note = note.trim();
-    if !note.is_empty() {
-        s.push_str("\n前任交代：");
-        s.push_str(&note.chars().take(1000).collect::<String>());
-    }
+    s.push_str(&left_word(note));
     s
 }
 
-/// 夥伴 ID（沒有就用視窗名）轉成資料夾名：只留英數、中文、- 與 _，其他一律換成 _，最長 60 字
-/// 受保護的視窗：收發室、目前的 ASN 視窗名、ASN 自己的工作者程序（遠端管理不得關閉／清除）
+pub(crate) fn told_prompt(shown: &DisplayName, note: &str, handoff: &str) -> String {
+    let note = left_word(note);
+    format!("你是『{shown}』的下一任，前任的上下文用完了。前任的交接全文附在最後，不用另外找檔案，照著把手上的工作接著做下去。\n交接裡若列有只存在前任那邊的排程，第一件事先把它們排回去，再做別的。{note}\n\n以下是前任交出來的交接：\n{}", super::mail::escape_body(handoff))
+}
+
+fn left_word(note: &str) -> String {
+    match note.trim() {
+        "" => String::new(),
+        note => format!("\n前任交代：{}", note.chars().take(1000).collect::<String>()),
+    }
+}
+
 pub(crate) fn is_protected(name: &str, pid: u32, mailbox: &str, asn_window: &str, worker_pid: u32) -> bool {
     name == mailbox || name == asn_window || (pid != 0 && pid == worker_pid)
 }
@@ -362,6 +368,7 @@ pub(crate) struct Op {
     pub model: String,
     pub session_id: String,
     pub note: String,
+    pub with_handoff: bool,
     pub by: String,
     pub by_label: String,
     pub created_at: String,
@@ -378,7 +385,7 @@ pub(crate) struct Op {
 impl Op {
     fn parse(v: &Value) -> Op {
         let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
-        Op { id: s("id"), name: s("name"), op: s("op"), new_name: s("new_name"), model: s("model"), session_id: s("session_id"), note: s("note"), by: s("requested_by"), by_label: s("requested_by_label"), created_at: s("created_at"), partner_id: s("partner_id"), ask: AskFacts::default(), abandon: None }
+        Op { id: s("id"), name: s("name"), op: s("op"), new_name: s("new_name"), model: s("model"), session_id: s("session_id"), note: s("note"), with_handoff: v.get("with_handoff") == Some(&json!(true)), by: s("requested_by"), by_label: s("requested_by_label"), created_at: s("created_at"), partner_id: s("partner_id"), ask: AskFacts::default(), abandon: None }
     }
     fn who(&self) -> String {
         let l = clean(&self.by_label, 40);

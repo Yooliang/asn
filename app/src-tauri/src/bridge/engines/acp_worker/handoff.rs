@@ -84,7 +84,7 @@ impl Worker {
                 self.log(format!("寫交接失敗 code={}：{}", e.code, e.message));
                 self.drop_broken_driver(e.code);
                 let why = self.no_handoff_why(&e);
-                let may_recover = matches!(e.code, "auth" | "quota" | "stopped" | halt::HALTED) || e.spawn_failed || is_network_error(&e.message) || upstream_5xx(&e.message).is_some();
+                let may_recover = matches!(e.code, "auth" | "quota" | "stopped" | halt::HALTED) || e.spawn_failed || e.may_be_offline();
                 return Err(if !same_talk { NoHandoff::give_up(LOST_TALK) } else if may_recover { NoHandoff::stay(why) } else { NoHandoff::give_up(why) });
             }
         };
@@ -112,7 +112,7 @@ impl Worker {
             "crash" if e.spawn_failed => "它的程式開不起來".into(),
             "crash" => "它的程式中途結束了，沒寫完交接".into(),
             "violation" => "它想做不被允許的事，已中止，沒寫完交接".into(),
-            _ if is_network_error(&e.message) || upstream_5xx(&e.message).is_some() => "它那邊的服務暫時連不上".into(),
+            _ if e.may_be_offline() => "它那邊的服務暫時連不上".into(),
             _ => "寫交接的時候出錯了".into(),
         }
     }
@@ -131,23 +131,28 @@ impl Worker {
     }
 
     pub fn take_over(self: &Arc<Self>, first_words: &str, wait: Duration) -> Result<u32, String> {
-        {
-            let s = self.st.lock().unwrap();
-            Self::free_to_swap(&s)?;
-        }
-        self.fresh_talk(first_words, wait, "換班接手")
+        self.fresh_talk(first_words, wait, "換班接手", Self::free_to_swap)
     }
 
     pub fn admin_new_chat(self: &Arc<Self>, note: &str, wait: Duration) -> Result<u32, String> {
-        {
-            let s = self.st.lock().unwrap();
-            Self::admin_busy(&s)?;
-        }
         let first_words = admin::handover_prompt(&DisplayName::new(&self.i.cfg.name), note, &self.history(None));
-        self.fresh_talk(&first_words, wait, "開新對話")
+        self.fresh_talk(&first_words, wait, "開新對話", Self::admin_busy)
     }
 
-    fn fresh_talk(self: &Arc<Self>, first_words: &str, wait: Duration, what: &str) -> Result<u32, String> {
+    pub(super) fn fresh_talk(self: &Arc<Self>, first_words: &str, wait: Duration, what: &str, free: fn(&St) -> Result<(), String>) -> Result<u32, String> {
+        let already_held = {
+            let mut s = self.st.lock().unwrap();
+            free(&s)?;
+            std::mem::replace(&mut s.held, true)
+        };
+        let r = self.swap_talk(first_words, wait, what);
+        if !already_held {
+            self.hold_mail(false);
+        }
+        r
+    }
+
+    fn swap_talk(self: &Arc<Self>, first_words: &str, wait: Duration, what: &str) -> Result<u32, String> {
         let cfg = &self.i.cfg;
         let old_id = self.i.store.get(cfg);
         let (d, was) = {
@@ -166,15 +171,12 @@ impl Worker {
         self.log(format!("遠端管理：{what}（結束程序 pid={pid}，換一段新的對話）"));
         self.revive_after_admin_stop();
         self.warm();
-        if let Err(why) = self.wait_started(wait) {
+        let opened = self.wait_started(wait).and_then(|()| if self.st.lock().unwrap().driver.is_some() { Ok(()) } else { Err("等了很久還沒開起來".into()) });
+        if let Err(why) = opened {
             self.log(format!("{what}：新的對話開不起來，換回原本那一段：{why}"));
             let (need_preamble, handover, stopped) = was;
-            self.i.store.set(cfg, &old_id);
-            self.i.store.set_intro(cfg, handover.as_deref().unwrap_or_default());
-            let mut s = self.st.lock().unwrap();
-            s.need_preamble = need_preamble;
-            s.handover = handover;
-            s.admin_stopped = stopped;
+            self.back_to_old_talk(cfg, &old_id, need_preamble, handover);
+            self.st.lock().unwrap().admin_stopped = stopped;
             return Err(why);
         }
         Ok(pid)

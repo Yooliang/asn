@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 pub const ADOPT_WAIT_MS: u64 = 60_000;
 
 const NO_HANDOVER_YET: &str = "這台電腦的 ASN 還不能替這類工作者換班";
-const NEW_TALK_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+const NEW_TALK_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
 
 pub trait AcpAdmin: Send + Sync {
     fn has_worker(&self, key: &WorkerKey) -> bool;

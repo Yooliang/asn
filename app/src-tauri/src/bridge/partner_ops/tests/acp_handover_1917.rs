@@ -66,7 +66,7 @@ impl AcpAdmin for Handing {
 fn hand_over(r: &Rig, extra: Value) -> OpResult {
     let id = rig_engine(r, "acp", "Gemini", None, None).to_string();
     let note = extra["note"].as_str().unwrap_or_default();
-    r.ops.execute(&mk_op("handover", json!({ "name": "Gemini", "partner_id": id, "note": note })))
+    r.ops.execute(&mk_op("handover", json!({ "name": "Gemini", "partner_id": id, "note": note, "with_handoff": true })))
 }
 
 fn handing(r: &Rig, wrote: Wrote, opened: Result<Value, String>) -> Arc<Handing> {
@@ -85,7 +85,8 @@ fn _1917_背景夥伴換班_用回覆交出交接_帶進新對話_等的時候�
     let ask = a.said("請它寫");
     assert!(ask.contains("用這一則回覆寫出交接全文") && ask.contains("還沒做完的事") && !ask.contains(".md"), "{ask}");
     let first = a.said("換新對話");
-    assert!(first.starts_with("前任的交接全文附在這段話後面，不用另外去讀交接檔。\n你是『Gemini』的下一任") && first.contains("前任交代：先回王小姐") && first.ends_with("報價單做到第三頁"), "{first}");
+    assert!(first.starts_with("你是『Gemini』的下一任") && first.contains("交接全文附在最後") && first.contains("前任交代：先回王小姐") && first.ends_with("報價單做到第三頁"), "{first}");
+    assert!(!first.contains(".md") && !first.contains("讀交接檔"), "工作資料夾外的檔案它不一定讀得到，不叫它去讀：{first}");
     let v = res.result.unwrap();
     assert_eq!((v["kind"].as_str(), v["handoff_done"].clone()), (Some("acp"), json!(true)));
     assert_eq!(std::fs::read_to_string(v["handoff_path"].as_str().unwrap()).unwrap(), "報價單做到第三頁");
@@ -122,7 +123,7 @@ fn _1917_等它寫交接的時候_停下這一輪放行_別的操作照舊排隊
     let (ops, seen) = (r.ops.clone(), Arc::new(Mutex::new(vec![])));
     let (s2, key) = (seen.clone(), id.to_string());
     *a.while_writing.lock().unwrap() = Some(Box::new(move || s2.lock().unwrap().extend(["interrupt", "close", "restart", "new_chat"].map(|o| ops.close_allowed_during_handoff(o, &key)))));
-    let res = r.ops.execute(&mk_op("handover", json!({ "name": "Gemini", "partner_id": id.to_string() })));
+    let res = r.ops.execute(&mk_op("handover", json!({ "name": "Gemini", "partner_id": id.to_string(), "with_handoff": true })));
     assert_eq!(res.status, "ok", "{}", res.detail);
     assert_eq!(*seen.lock().unwrap(), [true, true, false, false]);
 }
@@ -138,4 +139,16 @@ fn _1917_開新對話_不請它寫交接_還沒接的引擎回不支援() {
     let res = r.run("new_chat", json!({}));
     assert_eq!((res.status, res.detail.as_str()), ("failed", UNSUPPORTED));
     assert!(r.terminated().is_empty() && r.launched().is_empty());
+}
+
+#[test]
+fn _1917_舊版畫面的開新對話送的是換班_沒說要寫交接就直接開新的() {
+    for extra in [json!({}), json!({ "with_handoff": false }), json!({ "with_handoff": "true" })] {
+        let r = rig(Opt::default());
+        let a = with_acp(&r, &["Gemini"]);
+        let res = acp_run(&r, "handover", extra.clone());
+        assert_eq!((res.status, res.detail.as_str()), ("ok", "已開新對話：沒有請它寫交接，新對話只帶著最近往來的信"), "{extra}");
+        assert_eq!(*a.calls.lock().unwrap(), ["new_chat Gemini []"]);
+        assert!(res.result.unwrap().get("handoff_done").is_none());
+    }
 }
