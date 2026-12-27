@@ -64,7 +64,7 @@ async fn 兩人對話帶了編號_回應讀失敗或閘道503_同一個編號再
     for first in [None, Some(503)] {
         let (port, seen) = flaky_server(first);
         let r = Relay::new(format!("http://127.0.0.1:{port}/relay"), "k".into(), "n".into(), "w".into()).with_connect_retry(&FAST_RETRY);
-        assert_eq!(r.api("room_post", Some(json!({"room": "x", "body": "y", "client_id": CID}))).await, Ok(json!({"id": "m1"})));
+        assert_eq!(r.api("room_post", Some(json!({"room": "x", "body": "y", "client_id": CID}))).await, Ok(json!({"id": "m1", "seq": 1})));
         let g = seen.lock().unwrap();
         assert_eq!(g.iter().map(|q| client_id_of(q)).collect::<Vec<_>>(), vec![Some(CID.to_string()); 2]);
     }
