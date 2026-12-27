@@ -253,7 +253,7 @@ export const GroupSheet = {
 export const ConfirmCards = {
   name: 'ConfirmCards',
   components: { AsnButton, AsnStatus },
-  props: { cards: { type: Array, default: () => [] }, busy: { type: Boolean, default: false } },
+  props: { cards: { type: Array, default: () => [] } },
   emits: ['decide'],
   template: `
 <div class="gc-list" v-if="cards.length" aria-label="待主持人確認的請求">
@@ -263,8 +263,8 @@ export const ConfirmCards = {
     <div class="gc-who">請求的夥伴：{{ c.requester }}</div>
     <asn-status v-if="c.error" kind="fail" :text="c.error"></asn-status>
     <div class="gc-act" v-if="c.canDecide">
-      <asn-button :disabled="busy" @click="$emit('decide', c.id, false)">拒絕</asn-button>
-      <asn-button level="primary" :disabled="busy" @click="$emit('decide', c.id, true)">同意</asn-button>
+      <asn-button :disabled="c.busy" @click="$emit('decide', c.id, false)">拒絕</asn-button>
+      <asn-button level="primary" :disabled="c.busy" @click="$emit('decide', c.id, true)">同意</asn-button>
     </div>
     <div class="gc-wait" v-else-if="c.status === 'pending'">要由主持人確認，確認前這位夥伴不會執行。</div>
   </article>
