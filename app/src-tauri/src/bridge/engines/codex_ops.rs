@@ -99,8 +99,45 @@ pub(crate) fn resolve(os: &dyn Os, table: &[Proc], directory: &PartnerDirectory,
     last
 }
 
-/// 命令列的 resume 目標等於 `word` 的 Codex 程序：剛好一個才算，多個或沒有都回錯
+fn holding(os: &dyn Os, table: &[Proc], talk: &str) -> Option<CodexTarget> {
+    let pid = os.codex_window(talk)?;
+    let codex = |pid: u32| os.cmdline(pid).map(|line| parse_cmdline(&line)).filter(|args| is_codex_cmd(args));
+    let top = crate::launch::switch::ancestors(table, pid).into_iter().filter(|p| codex(*p).is_some()).last().unwrap_or(pid);
+    Some(CodexTarget { pid: top, args: codex(top)?, resume_target: talk.to_string() })
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct OpenTalk {
+    pub id: String,
+    pub cwd: String,
+    pub touched_ms: u64,
+}
+
+const NOT_A_WINDOW: [&str; 8] = ["app-server", "exec", "e", "review", "mcp", "mcp-server", "login", "sandbox"];
+
+pub(crate) fn only_one_in_folder(os: &dyn Os, table: &[Proc], talk: &str, open: &[OpenTalk]) -> Option<CodexTarget> {
+    let folder = |cwd: &str| crate::launch::config::canonical_launch_cwd(&crate::launch::local::strip_verbatim_prefix(cwd)).ok();
+    let mine = open.iter().find(|t| t.id == talk)?;
+    let here = folder(&mine.cwd)?;
+    if open.iter().filter(|t| folder(&t.cwd).as_ref() == Some(&here)).count() != 1 {
+        return None;
+    }
+    let seen: Vec<(u32, Vec<String>)> = table
+        .iter()
+        .filter(|p| p.pid != 0 && os.alive(p.pid))
+        .filter_map(|p| Some((p.pid, parse_cmdline(&os.cmdline(p.pid)?))))
+        .filter(|(pid, args)| is_codex_cmd(args) && !args.iter().any(|a| NOT_A_WINDOW.contains(&a.as_str())) && os.cwd(*pid).and_then(|c| folder(&c)).as_ref() == Some(&here))
+        .collect();
+    let mut tops = seen.iter().filter(|(pid, _)| !crate::launch::switch::ancestors(table, *pid).iter().any(|a| a != pid && seen.iter().any(|(p, _)| p == a)));
+    let ((pid, args), None) = (tops.next()?, tops.next()) else { return None };
+    let started = os.started_ms(*pid)?;
+    (started <= mine.touched_ms).then(|| CodexTarget { pid: *pid, args: args.clone(), resume_target: talk.to_string() })
+}
+
 fn find_resuming(os: &dyn Os, table: &[Proc], word: &str) -> Result<CodexTarget, String> {
+    if let Some(found) = holding(os, table, word) {
+        return Ok(found);
+    }
     let mut hits: Vec<CodexTarget> = vec![];
     for p in table {
         if p.pid == 0 || !os.alive(p.pid) {
@@ -138,15 +175,13 @@ fn guard(os: &dyn Os, table: &[Proc], t: &CodexTarget) -> Result<(Option<u32>, V
     Ok((host, allowed, in_windows_terminal(table, t.pid)))
 }
 
-/// 關閉 Codex 視窗。使用者自己開的視窗（沒有 ASN 承載殼）不送關閉訊息，只結束 codex 與子孫，留下終端機
-pub(crate) fn close(os: &dyn Os, timing: &Timing, directory: &PartnerDirectory, id: &PartnerId, status: Option<&str>) -> Result<Value, String> {
+pub(crate) fn close(os: &dyn Os, timing: &Timing, find: &dyn Fn() -> Result<CodexTarget, String>, status: Option<&str>) -> Result<Value, String> {
     if !is_idle(status) {
         return Err("對話進行中，等它閒置再關閉".into());
     }
+    let t = find()?;
     let table = os.processes();
-    let t = resolve(os, &table, directory, id)?;
     let (host, allowed, _) = guard(os, &table, &t)?;
-    // 使用者自己開的才會留下終端機分頁；ASN 開的（自帶終端或舊式主控台）整扇收掉
     let kept = !opened_by_asn(os, &table, t.pid);
     close_session(os, timing, t.pid, &allowed, host, host.is_some())?;
     Ok(json!({ "pid": t.pid, "kept_terminal": kept, "detail": if kept { "已結束 Codex；原本的終端機分頁會留下" } else { "已關閉視窗" } }))
@@ -212,10 +247,11 @@ mod tests {
         closed_msgs: RefCell<Vec<u32>>,
         own: u32,
         refuse_terminate: bool,
+        talk_at: Option<(&'static str, u32)>,
     }
     impl FakeOs {
         fn new(own: u32) -> Self {
-            FakeOs { procs: RefCell::new(vec![]), cmd: RefCell::new(HashMap::new()), dead: RefCell::new(vec![]), terminated: RefCell::new(vec![]), closed_msgs: RefCell::new(vec![]), own, refuse_terminate: false }
+            FakeOs { procs: RefCell::new(vec![]), cmd: RefCell::new(HashMap::new()), dead: RefCell::new(vec![]), terminated: RefCell::new(vec![]), closed_msgs: RefCell::new(vec![]), own, refuse_terminate: false, talk_at: None }
         }
         fn add(&self, pid: u32, ppid: u32, exe: &str, line: &str) {
             self.procs.borrow_mut().push(Proc { pid, ppid, name: exe.to_string() });
@@ -223,6 +259,9 @@ mod tests {
         }
     }
     impl Os for FakeOs {
+        fn codex_window(&self, talk: &str) -> Option<u32> {
+            self.talk_at.filter(|(t, _)| *t == talk).map(|(_, pid)| pid)
+        }
         fn cmdline(&self, pid: u32) -> Option<String> {
             self.cmd.borrow().get(&pid).cloned()
         }
@@ -248,6 +287,9 @@ mod tests {
             self.own
         }
         fn sleep(&self, _ms: u64) {}
+    }
+    fn close(os: &dyn Os, timing: &Timing, directory: &PartnerDirectory, id: &PartnerId, status: Option<&str>) -> Result<Value, String> {
+        super::close(os, timing, &|| resolve(os, &os.processes(), directory, id), status)
     }
     fn fast() -> Timing {
         Timing { close_grace_ms: 0, gone_wait_ms: 0, appear_wait_ms: 0, poll_ms: 1 }
@@ -291,6 +333,22 @@ mod tests {
         fn first(&self) -> &PartnerId {
             &self.ids[0]
         }
+    }
+
+    #[test]
+    fn _4976_視窗裡打過_new_命令列還寫著舊的那段_照握著對話的程序找_包裝程序取最上層() {
+        let mut os = FakeOs::new(1);
+        os.add(5, 4, "bash", "bash");
+        os.add(10, 5, "node", "node /x/codex.js resume thread-OLD");
+        os.add(11, 10, "codex", "/x/codex resume thread-OLD");
+        os.add(20, 5, "codex", "/x/codex resume thread-NEW");
+        let b = Book::new(&[("小乙", Some("thread-NEW"))]);
+        assert_eq!(resolve(&os, &os.processes(), &b.dir, b.first()).unwrap().pid, 20);
+        os.talk_at = Some(("thread-NEW", 11));
+        assert_eq!(resolve(&os, &os.processes(), &b.dir, b.first()).unwrap().pid, 10, "真正握著這段對話的那一扇才算");
+        assert_eq!(window_of_session(&os, "thread-NEW"), Some(10), "叫停也用同一個找法");
+        os.talk_at = Some(("thread-NEW", 5));
+        assert_eq!(resolve(&os, &os.processes(), &b.dir, b.first()).unwrap().pid, 20, "握著的不是 Codex 就不採信");
     }
 
     #[test]

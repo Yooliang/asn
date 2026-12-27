@@ -3,7 +3,7 @@
   "accounts.count_other": "{count} accounts",
   "chat.no_such_message": "Message {n} isn't in this group yet.",
   "common.cancel": "Cancel",
-  "flags.codex_manage": "Details, rename, close and wake for Codex partners, and picking a model when opening Codex on another computer",
+  "flags.codex_manage": "Details, rename, close, wake and takeover for Codex partners",
   "info.effort": "Reasoning effort",
   "models.partial_elsewhere": "This list comes from Codex on that computer. Its default model may be missing.",
   "ops.codex_no_model": "This is a Codex window. Switching its model isn't available yet.",
@@ -36,6 +36,8 @@
   "rename.codex_footer_later": "The name at the bottom of its window changes the next time it is reopened.",
   "rename.codex_keeps_window": "The window stays open and the conversation is kept.",
   "settings.auto_handover_who": "Only Claude windows hand over automatically. ASN can't count compactions for other partners, so use \"Hand over\" for them yourself.",
+  "takeover.codex_closes": "The original Codex window will be closed. Its terminal stays open.",
+  "takeover.codex_options": "Permissions and other options you added to that window are not carried over. It reopens with this computer's Codex launch settings.",
   "usage.used_only": "{used} used",
   "usage.used_only_about": "Context used: how much of this window the conversation takes up right now. This model doesn't report a limit, so only the amount used is shown.",
   "usage.used_only_tip": "{used} used. This model doesn't report a limit"

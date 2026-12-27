@@ -12,6 +12,7 @@ const CODEX_NAME_TAKEN: &str = "這台電腦已經有同名的視窗，換個名
 const CODEX_NAME_OPEN: &str = "這台電腦已經有同名的視窗開著，不能喚醒；請先關掉那個視窗，或改它的名字";
 const CODEX_UNCONFIRMED: &str = "Codex 視窗開了，但一直沒看到它接上原本的對話（可能停在確認畫面，請到電腦前看一下）";
 const CODEX_MAIL_WAITS: &str = "停下來了，對話還在；之後的信要等有人在它的視窗送出一句話，才會接著處理";
+const RELEASE_TRIES: u64 = 3;
 const CODEX_LINGERS: &str = "已關閉視窗；Codex 的背景服務還留著這段對話，名單可能晚一點才會更新";
 
 impl PartnerOps {
@@ -41,10 +42,26 @@ impl PartnerOps {
         match desk.look(sid) {
             Err(e) => failed(e),
             Ok(None) => failed(CODEX_GONE),
-            Ok(Some(look)) if op.op == "info" => self.info_codex(partner, &look),
+            Ok(Some(look)) if op.op == "info" => self.info_codex(partner, sid, &look),
             Ok(Some(look)) if op.op == "close" => self.close_codex(op, partner, sid, &look),
             Ok(Some(look)) => self.codex_successor(op, partner, sid, look),
         }
+    }
+
+    pub(super) fn codex_target(&self, id: &PartnerId, sid: &str) -> Result<codex_ops::CodexTarget, String> {
+        let directory = self.directory.lock().unwrap().clone().ok_or(CODEX_GONE)?;
+        let os = self.env.os();
+        let table = os.processes();
+        codex_ops::resolve(os, &table, &directory, id).or_else(|why| codex_ops::only_one_in_folder(os, &table, sid, &self.env.codex_desk().open_talks()).ok_or(why))
+    }
+
+    pub(super) fn codex_let_go(&self, sid: &str) -> bool {
+        let (os, t, desk) = (self.env.os(), self.env.timing(), self.env.codex_desk());
+        let gone = || !desk.is_open(sid);
+        gone() || (0..RELEASE_TRIES).any(|_| {
+            desk.release(sid);
+            switch::wait_until(os, t.gone_wait_ms / RELEASE_TRIES, t.poll_ms, gone)
+        })
     }
 
     fn interrupt_codex(&self, sid: &str) -> OpResult {
@@ -87,24 +104,20 @@ impl PartnerOps {
         if !self.env.allow_remote() {
             return failed(CONSENT_OFF);
         }
-        let Some(directory) = self.directory.lock().unwrap().clone() else { return failed(CODEX_GONE) };
         self.stage(op, "closing");
-        let done = match codex_ops::close(self.env.os(), &self.env.timing(), &directory, &partner.id, Some(look.status)) {
+        let done = match codex_ops::close(self.env.os(), &self.env.timing(), &|| self.codex_target(&partner.id, sid), Some(look.status)) {
             Ok(v) => v,
             Err(e) => return failed(e),
         };
-        let desk = self.env.codex_desk();
-        let t = self.env.timing();
-        let freed = switch::wait_until(self.env.os(), t.gone_wait_ms, t.poll_ms, || !desk.is_open(sid));
+        let freed = self.codex_let_go(sid);
         let detail = if freed { done["detail"].as_str().unwrap_or_default() } else { CODEX_LINGERS };
         ok(detail, Some(json!({ "engine": CODEX_ENGINE, "pid": done["pid"], "kept_terminal": done["kept_terminal"] })))
     }
 
-    fn info_codex(&self, partner: &Partner, look: &Look) -> OpResult {
+    fn info_codex(&self, partner: &Partner, sid: &str, look: &Look) -> OpResult {
         let os = self.env.os();
         let table = os.processes();
-        let directory = self.directory.lock().unwrap().clone();
-        let pid = directory.and_then(|d| codex_ops::resolve(os, &table, &d, &partner.id).ok()).map(|t| t.pid);
+        let pid = self.codex_target(&partner.id, sid).ok().map(|t| t.pid);
         let mut r = json!({ "engine": CODEX_ENGINE, "status": look.status });
         if let Some(m) = &look.model {
             r["model"] = json!(clean(m, 80));

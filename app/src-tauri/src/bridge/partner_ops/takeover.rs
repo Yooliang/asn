@@ -37,14 +37,14 @@ impl Site {
     }
 }
 
-struct Stopped {
-    stage: &'static str,
-    reason: String,
-    manual: String,
-    closed: bool,
+pub(super) struct Stopped {
+    pub stage: &'static str,
+    pub reason: String,
+    pub manual: String,
+    pub closed: bool,
 }
 
-fn refuse(reason: impl Into<String>) -> Stopped {
+pub(super) fn refuse(reason: impl Into<String>) -> Stopped {
     Stopped { stage: "check", reason: reason.into(), manual: String::new(), closed: false }
 }
 
@@ -59,10 +59,10 @@ struct Ready {
 const NOT_ON_THIS_SYSTEM: &str = "這台的系統還不能接手。請自己關掉原本的視窗，再按「喚醒」";
 const NOT_READY: &str = "ASN 的收發室還沒啟動好，原本的視窗沒有關閉。稍等一下再按一次接手";
 const TAKEOVER_BUSY: &str = "這位夥伴正在做別的操作，原本的視窗沒有關閉。等它做完再按一次接手";
-const WINDOW_CHANGED: &str = "這位夥伴的視窗已經換了，請重新操作";
-const ALREADY_ASN: &str = "這扇視窗本來就是 ASN 開的，不用接手，直接按「終端」看畫面";
-const STILL_WORKING: &str = "這位夥伴還在忙（或讀不到它忙不忙），原本的視窗沒有關閉。等它做完再按一次接手";
-const NOTHING_TO_RESUME: &str = "這位夥伴還沒講過話，沒有對話可以接著開，原本的視窗沒有關閉。講一句話之後再接手";
+pub(super) const WINDOW_CHANGED: &str = "這位夥伴的視窗已經換了，請重新操作";
+pub(super) const ALREADY_ASN: &str = "這扇視窗本來就是 ASN 開的，不用接手，直接按「終端」看畫面";
+pub(super) const STILL_WORKING: &str = "這位夥伴還在忙（或讀不到它忙不忙），原本的視窗沒有關閉。等它做完再按一次接手";
+pub(super) const NOTHING_TO_RESUME: &str = "這位夥伴還沒講過話，沒有對話可以接著開，原本的視窗沒有關閉。講一句話之後再接手";
 const OTHER_RECORD_PLACE: &str = "重開後讀不到原本的對話（它用的是另一個 Claude 設定資料夾，或是在別的工作資料夾開始的），原本的視窗沒有關閉";
 const NO_PROFILE: &str = "這台電腦還沒有可用的 Claude，原本的視窗沒有關閉。請到這台的 設定 → 進階設定 → Claude 確認安裝與登入狀態，再按一次";
 const NO_PROGRAM: &str = "找不到啟動 Claude 要用的程式，重開一定會失敗，原本的視窗沒有關閉。請到這台的 設定 → 進階設定 → Claude 確認安裝狀態";
@@ -74,7 +74,7 @@ const OTHER_VALUE_FLAGS: [&str; 34] = [
     "--resume", "-r", "--permission-mode", "--settings", "--effort", "--append-system-prompt", "--system-prompt", "--agent", "--fallback-model", "--debug-file", "--agents", "--autocompact", "--plugin-dir", "--plugin-url", "--setting-sources", "--system-prompt-snapshot", "--input-format", "--output-format", "--json-schema", "--max-budget-usd", "--permission-prompts", "--environment", "--remote-control-session-name-prefix", "--prompt-suggestions", "--from-pr", "--cloud", "--teleport", "--debug", "-d", "--append-system-prompt-file", "--system-prompt-file", "--permission-prompt-tool", "--max-turns", "--max-thinking-tokens",
 ];
 
-fn unsupported(os: &str) -> Option<&'static str> {
+pub(super) fn unsupported(os: &str) -> Option<&'static str> {
     (os != "windows" && os != "linux").then_some(NOT_ON_THIS_SYSTEM)
 }
 
@@ -103,7 +103,7 @@ fn without_first_prompt(args: &[String]) -> Vec<String> {
     out
 }
 
-fn program_found(program: &str, cwd: &Path, path: Option<&str>, os: &str) -> bool {
+pub(super) fn program_found(program: &str, cwd: &Path, path: Option<&str>, os: &str) -> bool {
     let endings: &[&str] = if os == "windows" { &["", ".exe", ".cmd", ".bat"] } else { &[""] };
     let is_there = |base: PathBuf| endings.iter().any(|e| {
         let mut name = base.clone().into_os_string();
@@ -143,6 +143,9 @@ impl PartnerOps {
             return Err(refuse(why));
         }
         let _turn = self.turn_guard(req.partner_id.to_string()).ok_or_else(|| refuse(TAKEOVER_BUSY))?;
+        if self.runs_codex(&req.partner_id) {
+            return self.takeover_codex(req, site);
+        }
         let ready = self.takeover_ready(req, site)?;
         if !self.env.claim_opening(&req.session_id, &ready.partner) {
             return Err(refuse(format!("{}，原本的視窗沒有關閉。請稍候幾秒再看名單", crate::launch::opening::BUSY)));
@@ -155,6 +158,9 @@ impl PartnerOps {
     }
 
     pub(super) fn takeover_look_at(&self, partner: &PartnerId, site: &Site) -> Value {
+        if self.runs_codex(partner) {
+            return self.takeover_codex_look(partner, site);
+        }
         let hits = self.partner_windows(std::slice::from_ref(partner));
         let os = self.env.os();
         let table = os.processes();

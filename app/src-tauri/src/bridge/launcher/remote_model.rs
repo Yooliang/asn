@@ -9,9 +9,7 @@ pub(super) fn remote_model_vendors() -> Vec<&'static str> {
 #[derive(Debug, Clone, PartialEq)]
 pub enum RemoteModel {
     None,
-    /// Claude 視窗：開窗時帶單一參數 `--model=<值>`
     Arg(String),
-    /// Gemini（agy）背景夥伴：型號放進佇列項目，工作者建起來時優先採用；工作者用它啟動成功才照固定編號鍵記下
     Record(String),
 }
 

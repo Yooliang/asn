@@ -44,9 +44,9 @@ async fn _1917_codex_叫停後補的那一句和它的回答不寄給任何人_�
     while let Ok(ev) = h.rx.try_recv() {
         h.core.on_engine_event(ev, now()).await;
     }
-    assert!(h.fr.sent().is_empty(), "{:?}", h.fr.sent());
+    let mailed = |h: &EH| -> Vec<String> { h.fr.sent().iter().map(|m| m["body"].as_str().unwrap().to_string()).filter(|b| !b.contains("它的視窗被按過中斷")).collect() };
+    assert!(mailed(&h).is_empty(), "{:?}", h.fr.sent());
     add(turn("mail", 30, &Cx::message(&cx.queues()[0]), "看完了"));
-    h.wait("信的回覆", |h| !h.fr.sent().is_empty()).await;
-    let bodies: Vec<String> = h.fr.sent().iter().map(|m| m["body"].as_str().unwrap().to_string()).collect();
-    assert_eq!(bodies, ["看完了"]);
+    h.wait("信的回覆", |h| !mailed(h).is_empty()).await;
+    assert_eq!(mailed(&h), ["看完了"]);
 }
