@@ -1,7 +1,3 @@
-// 錯誤轉白話集中＋空 catch 清理（#2106 ②）
-// (a) 「已清理檔案」清單：這些檔不准有沒註解的空 catch（之後每張搬完就把檔加進來）
-// (b) plain-errors.mjs 的字與搬之前一字不差（畫面上顯示的文字不能變）
-// (c) 原檔照舊匯出同一份函式
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -11,25 +7,40 @@ import { TEXT, errorText } from '../../ui/lib/mobile/mobile-known-peers.mjs'; im
 
 const UI = fileURLToPath(new URL('../../ui/', import.meta.url))
 const read = f => fs.readFileSync(UI + f, 'utf8').replace(/\r\n/g, '\n')
+const UI_CODE = fs.readdirSync(UI, { recursive: true }).map(f => f.replaceAll('\\', '/')).filter(f => /\.(?:m?js|html)$/.test(f) && !f.startsWith('vendor/')).sort()
+const isTail = (file, tail) => `/${file}`.endsWith(`/${tail}`)
+const atTail = tail => UI_CODE.filter(f => isTail(f, tail))
 
-// 已清理檔案：搬完一張就加進來
-export const CLEANED = ['lib/voice/voice-ui.mjs', 'lib/rooms/room-hub.mjs', 'lib/mobile/mobile-known-peers.mjs', 'lib/launch/agent-install.mjs', 'lib/mobile/mobile-remote-view.mjs', 'pages/shot/shot.js', 'pages/onboard/onboard.js', 'pages/login/login.js', 'lib/account/relogin-flow.mjs', 'pages/askpass/askpass.js', 'pages/setup-progress/setup-progress.js', 'pages/toast/toast.js', 'lib/device/device-rename.mjs', 'lib/term/term-chat.mjs', 'lib/settings/view-log.mjs', 'lib/rooms/groups.mjs', 'lib/account/login-panel.mjs', 'lib/account/usage.mjs', 'lib/core/ui-log.mjs', 'lib/account/claude-accounts.mjs', 'lib/account/quota-readers.mjs', 'lib/account/account-roster.mjs']
+const CATCH_ALLOW = [
+  { why: '畫面出來之前就跑的純腳本，那時沒有紀錄出口，讀不到就維持預設外觀', files: { 'skin-boot.js': 2 } },
+  { why: '放掉麥克風或播放中的聲音，早就停了也算完成', files: { 'call-session.mjs': 2, 'mic.mjs': 2, 'voice-input.mjs': 1, 'tts-player.mjs': 1 } },
+  { why: '本機記住的外觀或清單存取不到就當沒記', files: { 'skin.mjs': 2, 'cloud-memory.mjs': 1 } },
+  { why: '叫出視窗、托盤數字、頭像同步這類附帶動作，失敗不擋主流程；要不要補紀錄還沒逐處看（#6848）', files: { 'chat-open.mjs': 5, 'list.js': 2, 'use-devices-voice.mjs': 3, 'startup-prefs.mjs': 2, 'use-tabs-prefs.mjs': 1, 'core-roster.mjs': 1, 'buddy-menu.mjs': 2 } },
+  { why: '存檔排隊，前一支失敗由那一支自己丟錯，不擋後一支', files: { 'tauri.mjs': 1 } },
+  { why: '輪詢或查詢失敗就等下一次；要不要補紀錄還沒逐處看（#6848）', files: { 'call-poll.mjs': 1, 'ask-session.mjs': 1, 'partner-notice.mjs': 1, 'pane-talk.mjs': 1, 'term-remote.mjs': 3, 'onboard.mjs': 1 } },
+]
+const catchLimits = Object.assign({}, ...CATCH_ALLOW.map(a => a.files))
+const limitOf = (limits, f) => Object.entries(limits).find(([tail]) => isTail(f, tail))?.[1] ?? 0
+const overLimit = (counts, limits) => Object.entries(counts).filter(([f, n]) => n > limitOf(limits, f)).map(([f, n]) => `${f} 有 ${n} 處沒註解的空 catch`)
 
-// 沒有任何內容（連註解都沒有）的空 catch：catch { }、catch (e) { }、.catch(() => { })、.catch(e => { })
+const FIXED_WARN = ['voice-ui.mjs', 'room-hub.mjs', 'mobile-known-peers.mjs', 'agent-install.mjs', 'mobile-remote-view.mjs', 'shot.js', 'onboard.js', 'login.js', 'relogin-flow.mjs', 'askpass.js', 'setup-progress.js', 'toast.js', 'device-rename.mjs', 'term-chat.mjs', 'view-log.mjs', 'groups.mjs', 'login-panel.mjs', 'usage.mjs', 'ui-log.mjs', 'claude-accounts.mjs', 'quota-readers.mjs', 'account-roster.mjs']
+
 export const EMPTY_CATCH = /\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}|\.catch\(\s*(?:\([^)]*\)|\w+)\s*=>\s*\{\s*\}\s*\)/g
 
-test('已清理的檔案：沒有沒註解的空 catch（要嘛 console.warn，要嘛留一行理由）', () => {
-  for (const f of CLEANED) {
-    const bad = read(f).match(EMPTY_CATCH) ?? []
-    assert.deepEqual(bad, [], `${f} 有沒註解的空 catch：${bad.join(' ｜ ')}`)
-  }
+test('app/ui 每一支：沒有沒註解的空 catch（要嘛 console.warn，要嘛留一行理由），舊的只准減少', () => {
+  assert.ok(UI_CODE.length >= 430, `只掃到 ${UI_CODE.length} 支，app/ui 可能沒掃全`)
+  const counts = Object.fromEntries(UI_CODE.map(f => [f, (read(f).match(EMPTY_CATCH) ?? []).length]))
+  assert.deepEqual(overLimit(counts, catchLimits), [])
+  assert.deepEqual(Object.keys(catchLimits).filter(n => atTail(n).length > 1), [], '放行的檔名不只一支，請在名字前加上資料夾')
+  assert.deepEqual(FIXED_WARN.filter(n => n in catchLimits), [], '清理過的檔不能再放行')
+  assert.deepEqual(overLimit({ 'a/new.mjs': 1, 'b/old.mjs': 2, 'c/less.mjs': 1 }, { 'old.mjs': 1, 'less.mjs': 2, 'gone.mjs': 1 }), ['a/new.mjs 有 1 處沒註解的空 catch', 'b/old.mjs 有 2 處沒註解的空 catch'])
 })
 
 const LIST_PART1 = [
   ['const autostart = reactive', 'export const autoCheck = ref('],
-  ['const checkUpdate =', 'setInterval(() => { void refreshReleases(); if (autoCheck.value) void checkUpdate() }, CHECK_MS)'], ['let onSignedIn', '// 看別台畫面（#597）'],
+  ['const checkUpdate =', 'setInterval(() => { void refreshReleases(); if (autoCheck.value) void checkUpdate() }, CHECK_MS)'], ['let onSignedIn', 'export const mineViewApi = {'],
   ['const setFrame = async', 'const panelGuide = computed'],
-  ['const ttsVoices = ref', '// 設定頁「帳號」'],
+  ['const ttsVoices = ref', 'const accounts = createAccountsUi('],
 ]
 test('list.js 第一批搬過的區段：沒有沒註解的空 catch、畫面不直接放 e.message', () => {
   const s = jsSource('ui/pages/list/list.js')
@@ -48,7 +59,11 @@ test('空 catch 偵測本身有效：會抓到四種寫法、放行有註解的'
 })
 
 test('已清理的檔案：console.warn 只記固定文字，不放變數（避免把內容、token 寫進 log）', () => {
-  for (const f of CLEANED) for (const m of read(f).matchAll(/console\.warn\(([^)]*)\)/g)) assert.match(m[1], /^'\[ASN\]', '[^'$]*'$/, `${f}：${m[0]}`)
+  for (const tail of FIXED_WARN) {
+    const found = atTail(tail)
+    assert.equal(found.length, 1, `${tail} 在 app/ui 要剛好一支，找到：${found.join('、') || '沒有'}`)
+    for (const m of read(found[0]).matchAll(/console\.warn\(([^)]*)\)/g)) assert.match(m[1], /^'\[ASN\]', '[^'$]*'$/, `${found[0]}：${m[0]}`)
+  }
 })
 
 test('畫面文字與搬之前一字不差', () => {

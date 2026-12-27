@@ -12,7 +12,7 @@ fn unread_threads() -> Vec<Value> {
 }
 
 #[tokio::test]
-async fn codex_turns_list_讀不到_名單是狀態不明不是閒置_codex_條目帶來源_claude_不帶_4488() {
+async fn codex_turns_list_讀不到_名單是狀態不明不是閒置_codex_條目帶_codex_來源_claude_帶自己的來源_4488() {
     let d = tempfile::tempdir().unwrap();
     let cx = codex_fx(d.path(), unread_threads(), &[CA, CB], true, false, &[]);
     let h = codex_eh(&cx, &[("T-甲", "idle")]).await;
@@ -24,7 +24,7 @@ async fn codex_turns_list_讀不到_名單是狀態不明不是閒置_codex_條�
     assert_eq!(in_folder(&agents, "proj-a")["status"], "idle", "{agents:?}");
     assert_eq!(in_folder(&agents, "proj-a")["state_source"], "codex-app-server", "{agents:?}");
     let claude = agents.iter().find(|a| a["engine"] == "claude").unwrap_or_else(|| panic!("{agents:?}"));
-    assert!(claude.get("state_source").is_none(), "{agents:?}");
+    assert_eq!(claude["state_source"], "claude-session", "{agents:?}");
     assert!(cx.calls().iter().any(|c| c["method"] == "thread/turns/list" && c["params"]["threadId"] == CB), "真的有去讀 turn");
 }
 

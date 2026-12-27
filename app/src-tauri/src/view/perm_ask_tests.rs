@@ -7,7 +7,7 @@ fn offer(key: &str, hash: &str) -> (String, String) {
 }
 
 fn create(key: &str, hash: &str) -> Action {
-    Action::Create { name: key.into(), hash: hash.into() }
+    Action::Create { name: key.into(), hash: hash.into(), quiet: false }
 }
 
 #[test]
@@ -144,7 +144,7 @@ fn 後台說到期了_框還在就馬上重發_不用等滿十分鐘() {
 }
 
 #[test]
-fn 到期重發仍然最多六次() {
+fn 到期重發_會推播的仍然最多六次() {
     let mut t = Tracker::default();
     let o = [offer(&window_key("甲"), "h1")];
     for i in 0..MAX_SENDS {
@@ -152,7 +152,7 @@ fn 到期重發仍然最多六次() {
         t.created(&window_key("甲"), &format!("r{i}"), NOW + u64::from(i));
         assert!(t.closed(&format!("r{i}")).is_some());
     }
-    assert_eq!(t.plan(&o, NOW + 100), vec![]);
+    assert_eq!(t.plan(&o, NOW + 100), vec![Action::Create { name: window_key("甲"), hash: "h1".into(), quiet: true }]);
 }
 
 
@@ -164,7 +164,7 @@ fn 輪詢本體只有一份_視窗版只是呼叫它() {
     assert!(!setup.contains("perm_req_take"));
     let me = crate::settings::src_scan::prod_source(include_str!("perm_remote.rs"));
     assert_eq!(me.matches("pub async fn run_poller(").count(), 1);
-    assert_eq!(me.matches("Tracker::default()").count(), 1);
+    assert_eq!(me.matches("kept::Kept::load(").count(), 1);
 }
 
 #[test]
@@ -263,4 +263,64 @@ async fn _5059_每輪掃完照這台建成過的詢問卡整份公布_上一輪�
     assert!(!super::live::tick(&relay, &terms, d.path(), &mut t, false).await, "這輪不領取");
     assert!(asked(made), "這台建成過詢問卡的要公布，卡住提示才不重複補（框不見要連三輪才撤，這一輪還算）");
     assert!(!asked(gone), "公布是整份換掉，上一輪的不留");
+}
+
+#[cfg(term_host)]
+#[tokio::test]
+async fn _6222_權限回答_門鈴與連線兩條路徑_叫醒後領取_不是這台問的或內容變了都不執行_沒登入不領() {
+    use crate::link_run_tests::cmd::{wake_by, Way};
+    use crate::view_poll::tests::FakeBackend;
+    use std::sync::Arc;
+    use std::time::Duration;
+    let (mine, stranger) = ("11111111-2222-4333-8444-000000000001", "11111111-2222-4333-8444-000000000002");
+    let row = |id: &str, hash: &str| json!({ "id": id, "choice_n": 1, "body_hash": hash });
+    for way in Way::BOTH {
+        let d = tempfile::tempdir().unwrap();
+        let backend = FakeBackend::answering("perm_req_take", vec![vec![row(stranger, &"a".repeat(64)), row(mine, &"b".repeat(64))]]);
+        let relay = Arc::new(crate::relay::Relay::new(backend.url.clone(), "k".into(), "W".into(), "W".into()));
+        let terms = Arc::new(crate::launch::term::live_for_test(d.path()));
+        let wake = Arc::new(tokio::sync::Notify::new());
+        let _line = wake_by(way, "perm_req", wake.clone()).await;
+        tokio::time::timeout(Duration::from_secs(5), wake.notified()).await.expect("秒級內叫醒");
+        let mut tracker = Tracker::default();
+        let key = window_key("小乙");
+        for _ in 0..5 {
+            tracker.plan(&[offer(&key, &"a".repeat(64))], NOW);
+        }
+        tracker.created(&key, mine, NOW);
+        assert!(should_take(tracker.has_active(), 0, TAKE_FALLBACK_SECS, true), "叫醒就領，不等保底");
+        assert!(live::take_step(&relay, &terms, d.path(), &mut tracker).await);
+        let results = backend.bodies("perm_req_result");
+        let told: Vec<_> = results.iter().map(|b| (b["id"].as_str().unwrap(), b["status"].as_str().unwrap(), b["detail"].as_str().unwrap())).collect();
+        assert_eq!(told, vec![(stranger, "failed", GONE_TEXT), (mine, "failed", CHANGED_TEXT)], "{way:?}");
+
+        let task = tokio::spawn(run_poller(relay, terms, d.path().to_path_buf(), wake.clone(), || false));
+        wake.notify_one();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(backend.count("perm_req_take"), 1, "{way:?}：沒登入不領");
+        task.abort();
+    }
+}
+
+#[test]
+fn _8021_新視窗停在同一頁三小時_畫面一直讀_手機的框也一直在() {
+    use crate::launch::screen_watch::Schedule;
+    let (mut schedule, mut t) = (Schedule::default(), Tracker::default());
+    let key = window_key("甲");
+    let mut asked = 0;
+    for at in (0..3 * 3_600_000).step_by(TICK_SECS as usize * 1000).map(|ms| NOW + ms) {
+        let minute = (at - NOW) / 60_000;
+        assert!(schedule.early("w0", at, &["w0"]), "第 {minute} 分鐘還在讀畫面");
+        schedule.note_asking("w0", Some("trust"), at);
+        for action in t.plan(&[offer(&key, "h1")], at) {
+            let quiet = asked >= 6;
+            assert_eq!(action, Action::Create { name: key.clone(), hash: "h1".into(), quiet }, "第 {minute} 分鐘");
+            asked += 1;
+            t.asked(&key, &format!("r{asked}"), at, quiet.then_some(true));
+        }
+        assert!(t.has_active(), "第 {minute} 分鐘手機的框還按得到");
+    }
+    assert_eq!(asked, 18, "十分鐘一筆，不多發；第七筆起不響");
+    assert_eq!(t.take("r18"), Some((key.clone(), "h1".to_string())));
+    assert_eq!(t.plan(&[offer(&key, "h1")], NOW + 4 * 3_600_000), vec![], "按過的同一個框不再發");
 }

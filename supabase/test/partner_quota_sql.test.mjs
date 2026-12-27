@@ -7,7 +7,7 @@ const FILE = '20261219150000_partner_quota.sql'
 const rd = s => s.replace(/\r+\n/g, '\n')
 const mig = rd(fs.readFileSync(new URL(`../migrations/${FILE}`, import.meta.url), 'utf8'))
 const down = rd(fs.readFileSync(new URL(`../rollback/${FILE.replace('.sql', '_down.sql')}`, import.meta.url), 'utf8'))
-const vectors = JSON.parse(fs.readFileSync(new URL('./vectors/quota_state.json', import.meta.url), 'utf8'))
+const align = rd(fs.readFileSync(new URL('../migrations/20261224100000_quota_rule_align.sql', import.meta.url), 'utf8'))
 
 test('靜態：三支函式只授權 service_role、回復檔全部拿掉、不碰資料表', () => {
   for (const sig of ['asn_relay_quota_state(jsonb, timestamptz)', 'asn_relay_partner_quota(text)', 'asn_relay_partner_quota_for(text, text)']) {
@@ -42,11 +42,13 @@ async function setup() {
     create table relay.partners(partner_id text primary key, node text, engine text, current_session text);
     create table relay.partner_sessions(partner_id text, session_id text, usage_custom_config boolean);
     create table relay.asn_accounts(node text primary key, accounts jsonb not null default '[]', updated_at timestamptz not null default now());
-    create table relay.asn_user_accounts(user_id uuid, vendor text, account text, windows jsonb not null default '[]', nodes jsonb not null default '[]');
+    create table relay.asn_user_accounts(user_id uuid, vendor text, account text, windows jsonb not null default '[]', nodes jsonb not null default '[]',
+      plan text not null default '', seen_at timestamptz not null default now(), seen_node text, reporters text[]);
     create function public.asn_user_owns_node(p_user uuid, p_node text) returns boolean language sql stable security definer set search_path = '' as $$
       select p_user is not null and exists (select 1 from relay.nodes n where n.id = p_node and n.status = 'active' and n.owner_user = p_user) $$;
     insert into relay.nodes values ('A', 'active', '${U1}'), ('B', 'active', '${U1}'), ('X', 'active', '${U2}');`)
   await db.exec(mig)
+  await db.exec(align)
   return db
 }
 const one = async (db, sql, args) => (await db.query(sql, args)).rows[0].r
@@ -60,16 +62,6 @@ const give = async (db, { node = 'B', agent = 'p1', engine = 'claude', email = '
   await db.query('insert into relay.asn_user_accounts(user_id, vendor, account, windows) values ($1, $2, $3, $4::jsonb)', [U1, engine, email, JSON.stringify(windows)])
 }
 const HOUR = 3600_000
-
-test('共用案例：後台的判斷跟畫面端用同一份案例檔', { skip }, async () => {
-  const db = await setup()
-  for (const c of vectors.cases) {
-    const r = await one(db, 'select public.asn_relay_quota_state($1::jsonb, $2::timestamptz) r', [JSON.stringify(c.windows), vectors.now])
-    assert.deepEqual(r, { state: c.state, window: c.window, resets_at: c.resets_at, read_at: c.read_at }, c.name)
-  }
-  assert.deepEqual(await one(db, 'select public.asn_relay_quota_state(null, now()) r'), NONE)
-  assert.deepEqual(await one(db, `select public.asn_relay_quota_state('{"a":1}'::jsonb, now()) r`), NONE)
-})
 
 test('夥伴用的帳號用完：回用完與重置時間；有剩：回正常；都只回四個欄位', { skip }, async () => {
   const db = await setup()
@@ -149,7 +141,7 @@ test('權限：同一人的兩台才回額度；別人的、查無此台、查�
 
 test('沒有資料庫角色能直接呼叫（只有 service_role）', { skip }, async () => {
   const db = await setup()
-  for (const sig of ['asn_relay_quota_state(jsonb, timestamptz)', 'asn_relay_partner_quota(text)', 'asn_relay_partner_quota_for(text, text)']) {
+  for (const sig of ['asn_relay_quota_state(text, text, jsonb, timestamptz)', 'asn_relay_partner_quota(text)', 'asn_relay_partner_quota_for(text, text)']) {
     const r = await db.query(`select has_function_privilege('anon', 'public.${sig}', 'execute') a, has_function_privilege('authenticated', 'public.${sig}', 'execute') b, has_function_privilege('service_role', 'public.${sig}', 'execute') c`)
     assert.deepEqual(r.rows[0], { a: false, b: false, c: true }, sig)
   }

@@ -6,6 +6,7 @@ pub mod acp;
 pub mod aegis;
 pub mod acp_admin;
 pub mod acp_agy;
+pub mod acp_aside;
 pub mod acp_approvals;
 pub mod acp_client;
 pub mod acp_config;
@@ -24,6 +25,7 @@ pub mod grok_adopt;
 pub mod mail_notes;
 pub mod partner_queue;
 pub mod pi;
+mod pi_fail;
 #[allow(dead_code)]
 pub mod pi_control;
 #[allow(dead_code)]
@@ -32,9 +34,13 @@ pub mod pi_args;
 pub mod rpc;
 #[cfg(test)]
 mod golden;
+#[cfg(test)]
+mod claude_state_4487_tests;
 
+use super::attach_ready::{AttachReady, Lines, Turn};
 use super::roster::Window;
 use crate::hex_lower::hex_of;
+use crate::partner::id::PartnerId;
 use std::collections::HashMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -44,8 +50,30 @@ use tokio::sync::mpsc;
 
 pub type BoxFut<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-pub fn state_source_of(engine: &str) -> Option<&'static str> {
-    (engine == codex::ENGINE_ID).then_some(codex::STATE_SOURCE)
+pub const CLAUDE_PLUGIN_SOURCE: &str = "claude-plugin";
+pub const CLAUDE_SESSION_SOURCE: &str = "claude-session";
+
+pub fn state_source_of(w: &Window) -> Option<&'static str> {
+    match w.engine.as_str() {
+        codex::ENGINE_ID => Some(codex::STATE_SOURCE),
+        "claude" if w.pid != 0 => Some(if w.mod_loaded { CLAUDE_PLUGIN_SOURCE } else { CLAUDE_SESSION_SOURCE }),
+        _ => None,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hold {
+    Paused,
+    Closed,
+}
+
+impl Hold {
+    pub fn why(self) -> &'static str {
+        match self {
+            Hold::Paused => "它的視窗被按過中斷，要有人在那個視窗送出一句話，才會接著處理。",
+            Hold::Closed => "它的視窗關掉了，下次打開時才會接著處理。",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -55,9 +83,12 @@ pub enum EngineEvent {
     UpstreamFail { id: String, reason: String, retryable: bool },
     TurnOk { worker: String, id: String },
     Reply { from: String, text: String, mail_id: Option<String> },
+    Later { from: String, id: String, text: String },
+    Timer { task: String, asked_by: Option<String> },
     RosterChanged(&'static str),
     RosterRefreshed,
     Replied(String),
+    Held(String, Hold),
 }
 pub type EventTx = mpsc::UnboundedSender<EngineEvent>;
 
@@ -68,6 +99,7 @@ pub struct Notice {
     pub to_agent: Option<String>,
     pub body: String,
     pub from_agent: String,
+    pub lost: Arc<tokio::sync::Notify>,
 }
 pub type Notifier = Arc<dyn Fn(Notice) + Send + Sync>;
 
@@ -131,7 +163,9 @@ pub trait Engine: Send + Sync {
     fn unreachable_reply(&self, _name: &str) -> Option<String> {
         None
     }
-    /// 沒指定收件人、又沒有可用的預設視窗時，這個引擎要寄回的說明（只在「僅引擎」模式採用）；None＝交給本人
+    fn down_reply(&self, _asked: &str) -> Option<String> {
+        None
+    }
     fn unaddressed_reply(&self) -> Option<String> {
         None
     }
@@ -269,6 +303,8 @@ pub struct EngineSet {
     engines: Vec<Arc<dyn Engine>>,
     cache: Mutex<HashMap<&'static str, Vec<Window>>>,
     events: EventTx,
+    files: Mutex<Option<AttachReady>>,
+    lines: Lines,
 }
 
 fn signature(ws: &[Window]) -> Vec<(String, String, Option<String>, String)> {
@@ -277,9 +313,8 @@ fn signature(ws: &[Window]) -> Vec<(String, String, Option<String>, String)> {
 
 impl EngineSet {
     pub fn new(engines: Vec<Arc<dyn Engine>>, events: EventTx) -> Arc<EngineSet> {
-        Arc::new(EngineSet { engines, cache: Mutex::new(HashMap::new()), events })
+        Arc::new(EngineSet { engines, cache: Mutex::new(HashMap::new()), events, files: Mutex::new(None), lines: Lines::default() })
     }
-    /// 有沒有載入這個引擎（例如 "pi"）
     pub fn has(&self, id: &str) -> bool {
         self.engines.iter().any(|e| e.id() == id)
     }
@@ -339,6 +374,9 @@ impl EngineSet {
     pub fn unreachable_reply(&self, name: &str) -> Option<String> {
         self.engines.iter().find_map(|e| e.unreachable_reply(name))
     }
+    pub fn down_reply(&self, asked: &str) -> Option<String> {
+        self.engines.iter().find_map(|e| e.down_reply(asked))
+    }
     pub fn unaddressed_reply(&self) -> Option<String> {
         self.engines.iter().find_map(|e| e.unaddressed_reply())
     }
@@ -383,11 +421,32 @@ impl EngineSet {
         let g = self.cache.lock().unwrap();
         self.engines.iter().flat_map(|e| g.get(e.id()).cloned().unwrap_or_default()).collect()
     }
-    pub fn deliver(&self, engine: &str, id: &str, to: &str, text: &str) -> Result<(), String> {
+    pub fn deliver(&self, engine: &str, at: &PartnerId, id: &str, to: &str, text: &str) -> Result<(), String> {
         match self.engines.iter().find(|e| e.id() == engine) {
-            Some(e) => e.deliver(id, to, text),
+            Some(e) => {
+                let Some((files, mut turn)) = self.files_for(engine, at, text) else { return e.deliver(id, to, text) };
+                let (e, events, id, to, text) = (e.clone(), self.events.clone(), id.to_string(), to.to_string(), text.to_string());
+                crate::rt::spawn(async move {
+                    let text = files.fill(text).await;
+                    turn.come().await;
+                    if let Err(why) = e.deliver(&id, &to, &text) {
+                        if events.send(EngineEvent::Fail(id, why)).is_err() {
+                            (files.log)("附件下載好了，但收發室已經停止，這封等下次啟動再送".into());
+                        }
+                    }
+                });
+                Ok(())
+            }
             None => Err(format!("沒有載入「{engine}」引擎")),
         }
+    }
+    pub fn set_files(&self, f: AttachReady) {
+        *self.files.lock().unwrap() = Some(f);
+    }
+    fn files_for(&self, engine: &str, at: &PartnerId, text: &str) -> Option<(AttachReady, Turn)> {
+        let files = matches!(engine, "codex" | "acp").then(|| self.files.lock().unwrap().clone())??;
+        let turn = self.lines.join(at, files.wanted(text))?;
+        Some((files, turn))
     }
     pub fn spawn_refresher(self: &Arc<Self>, every_ms: u64) -> crate::rt::JoinHandle<()> {
         let me = self.clone();

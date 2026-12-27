@@ -4,9 +4,8 @@ import { settingMe, storeWithMe } from '../smoke-me.mjs'
 
 const ME = settingMe('advanced:claude')
 const patch = (list, id, o) => list.map(t => (t.id === id ? { ...t, ...o } : t))
-const tools = mode => ({ ...LAUNCH_SET_TOOLS, tools: patch(LAUNCH_SET_TOOLS.tools, 'claude', mode === 'install' ? { binary_found: false, version: '' } : {}) })
+const tools = mode => ({ ...LAUNCH_SET_TOOLS, tools: patch(LAUNCH_SET_TOOLS.tools, 'claude', mode === 'install' ? { binary_found: false, version: '', install_blurb: '將從 Anthropic 官方網站下載 Claude Code，比對檔案雜湊、驗過數位簽章後才安裝。' } : {}) })
 const status = mode => ({ ...LAUNCH_SET_STATUS, tools: patch(LAUNCH_SET_STATUS.tools, 'claude', mode === 'install' ? { installed: false, version: '', version_state: 'unknown' } : { version_state: 'behind', latest: '2.1.0' }) })
-// 裝好／更新好之後重查回來的樣子
 const toolsAfter = { ...LAUNCH_SET_TOOLS, tools: patch(LAUNCH_SET_TOOLS.tools, 'claude', { binary_found: true, version: '2.1.0' }) }
 const statusAfter = { ...LAUNCH_SET_STATUS, tools: patch(LAUNCH_SET_STATUS.tools, 'claude', { installed: true, version: '2.1.0', version_state: 'latest', latest: '' }) }
 
@@ -20,7 +19,7 @@ export const launchInstallProbeSource = ({ mode = 'install', end = 'idle' } = {}
   ${pollJs('waitFor', 60)}
   ${CALLS_JS}
   ${GO_VENDOR_JS}
-  if (!(await waitFor(() => document.querySelector('.launch-set .launch-tools')))) return { ok: false, why: '打開存著的進階設定 Claude 頁，找不到工具狀態' };
+  if (!(await waitFor(() => document.querySelector('.launch-set .asn-row')))) return { ok: false, why: '打開存著的進階設定 Claude 頁，找不到工具狀態' };
   for (const key of ['codex', 'gemini', 'grok', 'pi']) {
     const other = await goVendor(key);
     if (!other) return { ok: false, why: '進階設定「' + key + '」那一頁找不到工具狀態' };
@@ -29,16 +28,16 @@ export const launchInstallProbeSource = ({ mode = 'install', end = 'idle' } = {}
   const box = await goVendor('claude');
   ${NO_LAUNCH_BOX_GUARD_JS}
   if (want.end === 'off') {
-    const ready = await waitFor(() => { const r = [...box.querySelectorAll('.launch-tools li')]; return r.length === 1 && !box.querySelector('.launch-tools').textContent.includes('檢查中') && r[0].querySelector(want.mode === 'update' ? '.launch-latest' : '.launch-state') ? r : null });
-    if (!ready) return { ok: false, why: '工具狀態沒有載入：' + box.querySelector('.launch-tools').textContent.trim() };
-    if (box.querySelector('.launch-tools button, .launch-act, .launch-install-box') || /進行安裝|進行更新/.test(box.textContent)) return { ok: false, why: '旗標關著時 Claude 也不該有進行安裝／進行更新鈕：' + box.querySelector('.launch-tools').textContent.trim() };
+    const ready = await waitFor(() => { const r = [...box.querySelectorAll('.asn-row')]; return r.length === 1 && !box.textContent.includes('檢查中') && r[0].querySelector(want.mode === 'update' ? '.launch-latest' : '.launch-state') ? r : null });
+    if (!ready) return { ok: false, why: '工具狀態沒有載入：' + box.textContent.trim() };
+    if (box.querySelector('.launch-act, .launch-install-box') || /進行安裝|進行更新/.test(box.textContent)) return { ok: false, why: '旗標關著時 Claude 也不該有進行安裝／進行更新鈕：' + box.textContent.trim() };
     return { ok: true, why: '' };
   }
-  const rows = await waitFor(() => { const r = [...box.querySelectorAll('.launch-tools li')]; return r.length === 1 && r[0].querySelector('.launch-act') ? r : null });
-  if (!rows) return { ok: false, why: '工具狀態沒有載入：' + [...box.querySelectorAll('.launch-tools li')].map(l => l.textContent.trim()).join('｜') };
+  const rows = await waitFor(() => { const r = [...box.querySelectorAll('.asn-row')]; return r.length === 1 && r[0].querySelector('.launch-act') ? r : null });
+  if (!rows) return { ok: false, why: '工具狀態沒有載入：' + [...box.querySelectorAll('.asn-row')].map(l => l.textContent.trim()).join('｜') };
   const btnOf = li => li && [...li.querySelectorAll('button.launch-act')].find(vis);
   const claude = rows[0];
-  if (claude.querySelector('.launch-name').textContent.trim() !== 'Claude') return { ok: false, why: 'Claude 那一頁的工具不是 Claude：' + claude.textContent.trim() };
+  if (!box.querySelector('.asn-sec-title').textContent.includes('Claude Code 命令列工具')) return { ok: false, why: 'Claude 那一頁的工具不是 Claude：' + claude.textContent.trim() };
   const b = await waitFor(() => btnOf(claude));
   if (!b || b.textContent.trim() !== want.label) return { ok: false, why: 'Claude 那一列要有「' + want.label + '」：' + claude.textContent.trim() };
   if (box.querySelectorAll('button.launch-act').length !== 1) return { ok: false, why: '整頁只該有一顆進行安裝／更新鈕' };

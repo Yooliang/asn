@@ -11,8 +11,10 @@ export const BROWSER_NOTIFY_TEXT = Object.freeze({
   fallbackTitle: 'ASN',
 })
 
-export function permissionOf(N = globalThis.Notification) {
-  if (typeof N !== 'function' || typeof N.requestPermission !== 'function') return 'unsupported'
+const androidChromium = ua => /\bAndroid\b/.test(ua) && /\bChrome\//.test(ua)
+
+export function permissionOf(N = globalThis.Notification, ua = globalThis.navigator?.userAgent ?? '') {
+  if (typeof N !== 'function' || typeof N.requestPermission !== 'function' || androidChromium(ua)) return 'unsupported'
   return N.permission === 'granted' || N.permission === 'denied' ? N.permission : 'default'
 }
 
@@ -41,7 +43,7 @@ export function showBrowserNotify(b, { N = globalThis.Notification, focus = () =
   if (!b || permissionOf(N) !== 'granted') return null
   let note
   try {
-    note = new N(b.nick || BROWSER_NOTIFY_TEXT.fallbackTitle, { body: String(b.line ?? ''), tag: `asn-${b.id}` })
+    note = new N(b.nick || BROWSER_NOTIFY_TEXT.fallbackTitle, { body: String(b.line ?? ''), tag: `asn-${b.id}`, renotify: true })
   } catch (e) {
     log(`瀏覽器通知畫不出來：${String(e?.message ?? e)}`)
     return null

@@ -1,10 +1,10 @@
-import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
+import { track, closeAtEnd, fastPGlite, useThenClose } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tools/schema-lib.mjs'
 
 closeAtEnd()
-const F = '20261224910000_room_perm_read_stop.sql'
+const F = '20261227430000_room_perm_read_stop.sql'
 const mig = readMigration(F)
 const down = readMigration(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const files = migrationFiles()
@@ -132,13 +132,13 @@ const scenarios = {
 }
 
 test('#6867 實跑：不寫也不回級別與能力欄，身分備註只給邀請人的 AI，扣卡結果還在', { skip }, async () => {
-  for (const [name, fn] of Object.entries(scenarios)) await fn(await world()).catch(e => { e.message = `${name}：${e.message}`; throw e })
+  for (const [name, fn] of Object.entries(scenarios)) await useThenClose(await world(), fn).catch(e => { e.message = `${name}：${e.message}`; throw e })
 })
 
 test('#6867 還原驗證：沒套這張時，只有「真人」「扣卡結果照舊」仍綠，其餘都紅', { skip }, async () => {
   const green = new Set(['真人讀群組：沒有級別、身分備註與能力欄', '扣卡結果照舊：被點名的 AI 讀得到 card_state'])
   for (const [name, fn] of Object.entries(scenarios)) {
-    const outcome = await fn(await world({ apply: false })).then(() => 'green', () => 'red')
+    const outcome = await useThenClose(await world({ apply: false }), fn).then(() => 'green', () => 'red')
     assert.equal(outcome, green.has(name) ? 'green' : 'red', name)
   }
 })
@@ -153,7 +153,7 @@ test('#6867 還原驗證：身分備註整段拆掉，或不看是不是邀請�
     assert.equal(mig.split(cut).length, 2, cut)
     const sql = mig.replace(cut, to)
     for (const [label, fn] of Object.entries(scenarios)) {
-      const outcome = await fn(await world({ sql })).then(() => 'green', () => 'red')
+      const outcome = await useThenClose(await world({ sql }), fn).then(() => 'green', () => 'red')
       assert.equal(outcome, label === red ? 'red' : 'green', `${cut.trim()}：${label}`)
     }
   }

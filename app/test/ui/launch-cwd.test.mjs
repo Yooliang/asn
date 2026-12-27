@@ -7,6 +7,7 @@ import { CWD_EMPTY_HINT, CWD_MAX, mergeCwdLists, withPickedCwd } from '../../ui/
 import { defaultExe, e2eTmpDir, runShot, shotCaptureSupported } from '../smoke/shots/shot.mjs'
 import { assertShotNotBlank } from '../shot-png.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = f => fs.readFileSync(path.join(root, f), 'utf8')
@@ -38,14 +39,13 @@ test('空清單的提示字與接線：下拉旁有瀏覽鈕、空時顯示提�
   assert.match(CWD_EMPTY_HINT, /瀏覽/)
   const lib = srcModule('lib.rs')
   const used = [...read('ui/lib/core/tauri.mjs').matchAll(/invoke\('(launch_cwd_[a-z_]+)'/g)].map(m => m[1]).sort()
-  assert.deepEqual(used, ['launch_cwd_browse', 'launch_cwd_candidates', 'launch_cwd_remove'])
+  assert.deepEqual(used, ['launch_cwd_add', 'launch_cwd_browse', 'launch_cwd_candidates', 'launch_cwd_remove'])
   for (const c of used) assert.ok(new RegExp(`async fn ${c}\\b`).test(lib) && lib.includes(`${c},`), `${c} 沒註冊`)
 })
 
 test('遠端啟動不因本機同意而擴大：同意只寫 launch-prefs.json，Rust 端不改 launcher.json', () => {
-  const cwds = read('src-tauri/src/launch/cwds.rs').split('#[cfg(test)]')[0]
+  const cwds = rustProd(read('src-tauri/src/launch/cwds.rs'))
   assert.doesNotMatch(cwds, /launcher_config_path|launcher\.json"\)/)
-  // 放行邏輯只掛在本機啟動；遠端的 relay_launch 不經過它
   assert.match(read('src-tauri/src/launch/local.rs'), /grant_local_cwd/)
   assert.doesNotMatch(read('src-tauri/src/launch/mod.rs'), /grant_local_cwd/)
 })

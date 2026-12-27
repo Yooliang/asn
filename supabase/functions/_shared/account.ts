@@ -8,7 +8,7 @@ import { CONTROL_CHARS } from "./control_chars.ts";
 import { NODE_ID_RE, UUID_RE as UUID } from "./id_format.ts";
 import { WEB_IDLE_OPTIONS } from "./web_idle.ts";
 
-export const ACCOUNT_ACTIONS = new Set(["account_bootstrap", "node_create", "node_claim", "node_update_request", "node_update_status", "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_device_key", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "account_name", "account_settings", "account_device_prefs", "account_chat_pins", "account_notice_prefs"]);
+export const ACCOUNT_ACTIONS = new Set(["account_bootstrap", "node_create", "node_claim", "node_update_request", "node_update_status", "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_device_key", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "account_name", "account_settings", "account_device_prefs", "account_chat_pins", "account_projects", "account_notice_prefs"]);
 
 export interface AuthUser {
   id: string;
@@ -30,11 +30,13 @@ export interface AccountDeps {
 export interface Reply {
   status: number;
   body: Record<string, unknown>;
+  dropLink?: DropLink;
 }
+
+export type DropLink = { node?: string; nodes?: string[] };
 
 const DEVICE_ID = /^[A-Za-z0-9_-]{16,64}$/;
 
-/** 取 Authorization 標頭的 Bearer 憑證；格式不對回 null */
 export function bearerToken(header: string | null | undefined): string | null {
   if (!header) return null;
   const m = /^Bearer\s+([A-Za-z0-9._~+/=-]{20,4096})$/.exec(header.trim());
@@ -128,6 +130,36 @@ export function cleanChatPins(v: unknown): { pins: { id: string; at: number }[];
   return { pins, unpinned, rev: o.rev };
 }
 
+const PROJECT_ID = /^[a-z0-9]{6,16}$/;
+const PROJECTS_MAX = 30, PROJECT_REMOVED_MAX = 100, PROJECT_MEMBERS_MAX = 400, PROJECT_NAME_MAX = 20;
+const isProjectId = (v: unknown): v is string => typeof v === "string" && PROJECT_ID.test(v);
+const isStamp = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
+
+function cleanEach<T>(v: unknown, max: number, one: (o: Record<string, unknown>) => T | null): T[] | null {
+  if (!Array.isArray(v) || v.length > max) return null;
+  const out: T[] = [];
+  for (const e of v) {
+    const item = e && typeof e === "object" && !Array.isArray(e) ? one(e as Record<string, unknown>) : null;
+    if (!item) return null;
+    out.push(item);
+  }
+  return out;
+}
+
+export function cleanProjects(v: unknown) {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  const projects = cleanEach(o.projects, PROJECTS_MAX, ({ id, name, born, at }) =>
+    isProjectId(id) && typeof name === "string" && name !== "" && [...name].length <= PROJECT_NAME_MAX && !CONTROL_CHARS.test(name) && isStamp(born) && isStamp(at) ? { id, name, born, at } : null);
+  const removed = cleanEach(o.removed, PROJECT_REMOVED_MAX, ({ id, at, into }) =>
+    isProjectId(id) && isStamp(at) && (into === undefined || isProjectId(into)) ? { id, at, ...(into !== undefined && { into }) } : null);
+  const members = cleanEach(o.members, PROJECT_MEMBERS_MAX, ({ chat, project, at }) =>
+    typeof chat === "string" && chat !== "" && chat.length <= CHAT_ID_MAX && !CONTROL_CHARS.test(chat) && (project === "" || isProjectId(project)) && isStamp(at) ? { chat, project, at } : null);
+  if (!projects || !removed || !members) return null;
+  if (typeof o.rev !== "number" || !Number.isSafeInteger(o.rev) || o.rev < 0) return null;
+  return { projects, removed, members, rev: o.rev };
+}
+
 function mapError(code: string): Reply {
   return { status: ERR_STATUS[code] ?? 400, body: { error: code } };
 }
@@ -183,11 +215,10 @@ export async function handleAccountAction(
     if (error) { console.error("node_create", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
-    return { status: 200, body: { id: d.id, key, bell_topic: d.bell_topic, rotated: d.rotated === true } };
+    const reply = { status: 200, body: { id: d.id, key, bell_topic: d.bell_topic, rotated: d.rotated === true } };
+    return d.rotated === true && typeof d.id === "string" ? { ...reply, dropLink: { node: d.id } } : reply;
   }
 
-  // 帳號層的「我的名字」（所有設備共用，migration 20261022090000_owner_sender_display.sql）：
-  // body 帶 name ＝改；沒帶＝讀。一律要本人的登入憑證（上面已驗過）。預設值取登入資料的 name，沒有就 email @ 前面那段。
   if (action === "account_name") {
     const o = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
     let name: string | null = null;
@@ -248,9 +279,6 @@ export async function handleAccountAction(
     return { status: 200, body: d?.stale === true ? { prefs: d.prefs ?? null, stale: true } : { prefs: d?.prefs ?? null } };
   }
 
-  // 對話釘選同步（migration 20261116100000_account_chat_pins.sql）：pins／unpinned／rev（遞增版本號）。
-  // body 帶 pins ＝寫（rev 必須是現有 rev＋1，否則不寫入、回現有的並帶 stale，由用戶端合併後重送）；沒帶＝讀（沒設過為 null）。
-  // 回應：{ pins, stale? }；rate_limited ＝ 429、too_large ＝ 413。一律要本人的登入憑證。
   if (action === "account_chat_pins") {
     const o = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
     let pins: Record<string, unknown> | null = null;
@@ -262,7 +290,22 @@ export async function handleAccountAction(
     if (error) { console.error("account_chat_pins", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
-    return { status: 200, body: d?.stale === true ? { pins: d.pins ?? null, stale: true } : { pins: d?.pins ?? null } };
+    return { status: 200, body: { pins: d?.pins ?? null, owner: user.id, ...(d?.stale === true && { stale: true }) } };
+  }
+
+  if (action === "account_projects") {
+    const o = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+    let projects: ReturnType<typeof cleanProjects> = null;
+    if (o.projects !== undefined && o.projects !== null) {
+      projects = cleanProjects(o.projects);
+      if (!projects) return { status: 400, body: { error: "bad_request" } };
+    }
+    const have = isStamp(o.have) ? o.have : null;
+    const { data, error } = await deps.rpc("asn_account_projects", { p_user: user.id, p_projects: projects, p_have: have });
+    if (error) { console.error("account_projects", error); return { status: 500, body: { error: "internal" } }; }
+    const d = data as Record<string, unknown>;
+    if (typeof d?.error === "string") return mapError(d.error);
+    return { status: 200, body: { projects: d?.projects ?? null, ...(typeof d?.owner === "string" && { owner: d.owner }), ...(d?.stale === true && { stale: true }), ...(d?.same === true && { same: true }) } };
   }
 
   if (action === "account_notice_prefs") {
@@ -391,10 +434,9 @@ export async function handleAccountAction(
     if (error) { console.error("cloud_node_revoke", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
-    return { status: 200, body: { ok: true } };
+    return { status: 200, body: { ok: true }, dropLink: { node } };
   }
 
-  // 本人替雲端設備改名（#837，migration 20261106120000_cloud_node_rename.sql）：只改設備名，bot 名由代理自己回報
   if (action === "cloud_node_rename") {
     const b = body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {};
     const name = cleanDisplayName(b.name);

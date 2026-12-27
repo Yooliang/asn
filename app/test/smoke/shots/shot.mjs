@@ -3,7 +3,7 @@ import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 import { FAKE_KEY, startFakeRelay } from '../../fake-relay.mjs'
 import { demoUploadUrl, pngDataUrl } from '../../png.mjs'
-import { isMainScript, root } from '../../../../build/lib/root.mjs'
+import { exitFlushed, isMainScript, root } from '../../../../build/lib/root.mjs'
 import { webkitEnv } from '../../../../build/lib/webkit-env.mjs'
 import { tmpDir } from '../../helpers/tmp-dir.mjs'
 
@@ -120,5 +120,5 @@ if (isMainScript(import.meta.url)) {
   const r = await runShot(out, process.argv[3] ?? defaultExe, { me: process.env.ASN_SHOT_ME ? JSON.parse(process.env.ASN_SHOT_ME) : null, avatars: process.env.ASN_SHOT_AVATARS === '1', noKey: process.env.ASN_SHOT_NOKEY === '1', login: process.env.ASN_SHOT_LOGIN || 'skipped', lastLogin: process.env.ASN_SHOT_LASTLOGIN ? JSON.parse(process.env.ASN_SHOT_LASTLOGIN) : null })
   console.log(`exit=${r.code} files=${r.files.join(',')} sent=${r.relay.sent.length}`)
   if (r.log.trim()) console.log(r.log.trim())
-  process.exit(r.code === 0 ? 0 : 1)
+  await exitFlushed(r.code === 0 ? 0 : 1)
 }

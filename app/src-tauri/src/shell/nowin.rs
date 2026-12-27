@@ -10,9 +10,6 @@ pub trait NoWindow {
     fn no_window(&mut self) -> &mut Self;
 }
 
-// 背景子程序的標準輸入預設給 null，不要繼承 ASN 自己的：ASN 是 GUI 程式，標準代號可能是沒有的、或被 AttachConsole／FreeConsole
-// 搞成失效的（#596：`taskkill` 因此啟動失敗、錯誤 6「控制代碼無效」，看畫面的 GUI 與空的 mux 都收不掉）。
-// 呼叫端之後再 `.stdin(...)` 會覆蓋這個預設（要餵 stdin 的照常用 piped）。
 impl NoWindow for std::process::Command {
     fn no_window(&mut self) -> &mut Self {
         #[cfg(windows)]
@@ -20,8 +17,7 @@ impl NoWindow for std::process::Command {
             use std::os::windows::process::CommandExt;
             self.creation_flags(NO_WINDOW);
         }
-        self.stdin(std::process::Stdio::null());
-        self
+        crate::appimage::clean(self).stdin(std::process::Stdio::null())
     }
 }
 
@@ -31,6 +27,7 @@ impl NoWindow for tokio::process::Command {
         {
             self.creation_flags(NO_WINDOW);
         }
+        crate::appimage::clean(self.as_std_mut());
         self.stdin(std::process::Stdio::null());
         self
     }
@@ -40,14 +37,12 @@ impl NoWindow for tokio::process::Command {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    /// 刻意要開視窗的位置（檔案相對 src 的路徑, 該處 Command::new 那一行含有的字串；空字串＝整個檔案）。
-    /// 其餘每個 `Command::new` 都必須在同一段陳述式內呼叫 `.no_window()`（或 creation_flags）。
     const INTENDED_WINDOW: &[(&str, &str)] = &[
-        ("launch/local.rs", ""),                             // 開 Claude／Codex 的終端機視窗（Start-Process 或 Linux 終端機）
-        ("launch/local/sh_wrap_tests.rs", ""),               // local.rs 切檔後搬出去的測試檔：在 Linux 上實際跑 sh 包裝腳本（不是正式碼）
-        ("agent_tools/install.rs", "Command::new(\"cmd\")"), // 登入用終端機（cmd /C start）
-        ("agent_tools/install.rs", "Command::new(term)"),    // Linux 登入用終端機
-        ("lib/system_cmds.rs", "Command::new(\"explorer\")"),     // 使用者要看的資料夾視窗（lib.rs 切檔後在 lib/system_cmds.rs）
+        ("launch/local.rs", ""),
+        ("launch/local/sh_wrap_tests.rs", ""),
+        ("agent_tools/install.rs", "Command::new(\"cmd\")"),
+        ("agent_tools/login_terminal.rs", "Command::new(terminal)"),
+        ("lib/system_cmds.rs", "Command::new(\"explorer\")"),
         ("lib/system_cmds.rs", "Command::new(\"xdg-open\")"),
     ];
 

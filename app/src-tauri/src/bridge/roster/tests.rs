@@ -397,9 +397,9 @@ fn 清理過時狀態檔_只刪合法檔名且完整且過期且已結束或_ses
 #[test]
 fn 名單回報_有說明才帶_detail_欄位_沒有就和以前一模一樣() {
     let mut w = Window::claude("T-甲", Some("busy".into()), "D:\\a\\b", 1, 0, None);
-    assert_eq!(roster_body(&[w.clone()], None, Value::Null)["agents"][0], json!({"name":"T-甲","status":"busy","cwd_label":"b","engine":"claude"}));
+    assert_eq!(roster_body(&[w.clone()], None, Value::Null)["agents"][0], json!({"name":"T-甲","status":"busy","cwd_label":"b","engine":"claude","state_source":"claude-session"}));
     w.detail = Some("背景工作 2 件".into());
-    assert_eq!(roster_body(&[w], None, Value::Null)["agents"][0], json!({"name":"T-甲","status":"busy","cwd_label":"b","engine":"claude","detail":"背景工作 2 件"}));
+    assert_eq!(roster_body(&[w], None, Value::Null)["agents"][0], json!({"name":"T-甲","status":"busy","cwd_label":"b","engine":"claude","detail":"背景工作 2 件","state_source":"claude-session"}));
 }
 
 #[test]
@@ -455,9 +455,8 @@ fn 回報內容格式_含_asn_視窗名_launcher_摘要或_null() {
     let b = roster_body(&[w.clone()], Some("T-ASN"), Value::Null);
     assert_eq!(b["launcher"], Value::Null);
     assert_eq!(roster_body(&[w.clone()], None, json!({"profiles": []}))["launcher"], json!({"profiles": []}));
-    assert_eq!(b["agents"][0], json!({"name":"T-甲","status":"idle","cwd_label":"b","engine":"claude"}));
+    assert_eq!(b["agents"][0], json!({"name":"T-甲","status":"idle","cwd_label":"b","engine":"claude","state_source":"claude-session"}));
     assert_eq!(b["agents"][1], json!({"name":"T-ASN","status":"idle","cwd_label":"","engine":"asn"}));
-    // 不給 ASN 視窗名就只有 Claude 視窗；與視窗同名不重複列
     assert_eq!(roster_body(&[w], None, Value::Null)["agents"].as_array().unwrap().len(), 1);
     let w2 = Window::claude("T-ASN", None, "", 2, 0, None);
     assert_eq!(roster_body(&[w2], Some("T-ASN"), Value::Null)["agents"].as_array().unwrap().len(), 1);
@@ -493,9 +492,9 @@ fn 外掛狀態檔_上下文百分比_已用除以壓縮窗_小數四捨五入_�
 #[test]
 fn 名單回報_有上下文百分比才帶_context_pct_欄位_沒有就和以前一模一樣() {
     let mut w = Window::claude("T-甲", Some("busy".into()), "/a/b", 1, 0, None);
-    assert_eq!(roster_body(&[w.clone()], None, Value::Null)["agents"][0], json!({"name":"T-甲","status":"busy","cwd_label":"b","engine":"claude"}));
+    assert_eq!(roster_body(&[w.clone()], None, Value::Null)["agents"][0], json!({"name":"T-甲","status":"busy","cwd_label":"b","engine":"claude","state_source":"claude-session"}));
     w.context_pct = Some(85);
-    assert_eq!(roster_body(&[w], None, Value::Null)["agents"][0], json!({"name":"T-甲","status":"busy","cwd_label":"b","engine":"claude","context_pct":85}));
+    assert_eq!(roster_body(&[w], None, Value::Null)["agents"][0], json!({"name":"T-甲","status":"busy","cwd_label":"b","engine":"claude","context_pct":85,"state_source":"claude-session"}));
 }
 
 #[test]

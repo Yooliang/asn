@@ -73,7 +73,7 @@ test('#5412 AsnChoiceGroup：radiogroup、aria-label、卡片放插槽', () => {
 
 test('#5412 樣式只有一份在共用元件檔：選取、停用、短標示、強調色都在，共用件不寫死廠牌', () => {
   const css = read('parts/choice-card.css'), js = read('parts/choice-card.mjs')
-  for (const re of [/\.asn-choice\{border:1px solid var\(--line\);background:var\(--panel-soft\)/, /\.asn-choice\.on\{font-weight:600;border-color:var\(--accent\);background:#e6f1fc\}/, /\.asn-choice\.off\{opacity:\.45;cursor:default\}/, /\.asn-choice-tag\.is-accent\{color:var\(--accent\)\}/]) assert.match(css, re)
+  for (const re of [/\.asn-choice\{border:1px solid var\(--line\);background:var\(--panel-soft\)/, /\.asn-choice\.on\{font-weight:600;border-color:var\(--accent\);background:#e6f1fc\}/, /\.asn-choice\.off\{opacity:\.55;cursor:default\}/, /\.asn-choice-tag\.is-accent\{color:var\(--accent\)\}/]) assert.match(css, re)
   assert.ok(!/claude|codex|gemini|grok/i.test(css + js))
 })
 

@@ -56,10 +56,11 @@ Deno.test("有簽章：每個動作都打對應的資料庫函式，帶的是簽
     const t = mk();
     const r = await handleGroupAction(t.deps, me, action, sample[action]);
     assertEquals(r.status, 200, action + JSON.stringify(r.body));
-    assertEquals(t.calls.length, 1);
-    assertEquals(t.calls[0].fn.startsWith("asn_relay_group_"), true, t.calls[0].fn);
-    assertEquals(t.calls[0].args.p_user, U);
-    assertEquals(t.calls[0].args.p_node, "H", "節點一律是金鑰所屬的，body 不能指定");
+    const g = t.calls.filter((c) => c.fn.startsWith("asn_relay_group_"));
+    assertEquals(g.length, 1, action);
+    assertEquals(t.calls.filter((c) => !c.fn.startsWith("asn_relay_group_")).every((c) => c.fn === "asn_relay_card_default_get" && c.args.p_node === "H"), true, action);
+    assertEquals(g[0].args.p_user, U);
+    assertEquals(g[0].args.p_node, "H", "節點一律是金鑰所屬的，body 不能指定");
   }
 });
 
@@ -68,6 +69,18 @@ Deno.test("body 想偽造使用者或節點：被忽略", async () => {
   await handleGroupAction(t.deps, me, "group_create", { name: "群", p_user: "x", user: "x", node: "OTHER", p_node: "OTHER" });
   assertEquals(t.calls[0].args.p_user, U);
   assertEquals(t.calls[0].args.p_node, "H");
+});
+
+Deno.test("建立群組帶編號：照著往下送；沒帶就不送；格式不對擋下", async () => {
+  const t = mk();
+  await handleGroupAction(t.deps, me, "group_create", { name: "群", id: "g0123456789ab" });
+  await handleGroupAction(t.deps, me, "group_create", { name: "群" });
+  const sent = t.calls.filter((c) => c.fn === "asn_relay_group_create").map((c) => c.args);
+  assertEquals(sent[0].p_id, "g0123456789ab");
+  assert(!("p_id" in sent[1]));
+  for (const id of ["g1", "G0123456789AB", "g0123456789abc", 7, null]) {
+    assertEquals((await handleGroupAction(t.deps, me, "group_create", { name: "群", id })).status, 400, String(id));
+  }
 });
 
 const INVITE_V = JSON.parse(await Deno.readTextFile(new URL("../../../shared/test-vectors/invite-link.json", import.meta.url)));

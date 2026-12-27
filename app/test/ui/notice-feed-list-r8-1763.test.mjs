@@ -71,17 +71,16 @@ test('_r8_1763_filterNoticeFeed_本機項沒有類型_只在全部出現', () =>
   for (const cat of NOTICE_CATS.slice(1)) assert.ok(!filterNoticeFeed(feed, cat.key).some(m => m.k === 'local'), cat.key)
 })
 
-test('_r8_1763_窄版_看得到分類與全部標為已讀_沒未讀時變灰', async () => {
+test('_r8_1763_窄版_看得到分類_沒有全部標為已讀（進頁就自動已讀）', async () => {
   const m = mountComponent(AsnNoticePage, { unreadCount: 0 })
   assert.deepEqual(chips(m), NOTICE_CATS.map(c => c.label))
-  assert.equal(allBtn(m).disabled, true)
+  assert.ok(!allBtn(m))
   assertNoEl(m, '.nt-row')
   assert.equal(m.find('.empty-list').textContent, '還沒有通知。')
   m.unmount()
   const u = mountComponent(AsnNoticePage, { unreadCount: 2 })
-  assert.equal(allBtn(u).disabled, false)
-  await u.trigger(allBtn(u), 'click')
-  assert.deepEqual(u.emitted('markAll'), [[]])
+  assert.ok(!allBtn(u))
+  assert.deepEqual(u.emitted('markAll'), [])
   u.unmount()
 })
 

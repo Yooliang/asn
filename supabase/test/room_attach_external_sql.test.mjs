@@ -122,7 +122,7 @@ test('實跑：一對一附件別的帳號仍然下載不到；退出群組後�
   assert.equal((await access(db, Q2, one)).error, 'not_found', '同群組的外部成員也不能下載一對一附件')
   assert.equal((await access(db, R3, one)).error, 'not_found')
   assert.equal((await access(db, Q2)).path, 'p/a.pdf', '群組附件在退出前下載得到')
-  assert.deepEqual(await rpc(db, 'asn_relay_group_leave', { p_user: U2, p_node: Q2, p_room: room }), { ok: true })
+  assert.equal((await rpc(db, 'asn_relay_group_leave', { p_user: U2, p_node: Q2, p_room: room })).ok, true)
   assert.equal((await access(db, Q2)).error, 'not_found', '外部成員退出後下載不到')
   assert.equal((await access(db, P1)).path, 'p/a.pdf', '還在群組的人照常')
 })

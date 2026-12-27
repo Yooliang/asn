@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import * as groups from '../../ui/lib/rooms/groups.mjs'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8').replace(/\r\n/g, '\n')
@@ -87,7 +88,7 @@ const SCAN = ['app/ui', 'app/src-tauri/src', 'supabase/functions', 'site_officia
 const LINK_RE = /asn:(?:\\?\/){2}invite|\\?\/i\\?\/(?!i\.(?:js|css)\b)/i
 const isTestFile = f => /(_test\.ts|\.test\.m?js|(^|\/)tests?(\.rs|\/))/.test(f)
 function inviteLinkHits(file, text) {
-  const body = file.endsWith('.rs') ? text.split(/^\s*#\[cfg\(test\)\]/m)[0] : text
+  const body = file.endsWith('.rs') ? rustProd(text) : text
   return body.split('\n').map((l, i) => ({ file, line: i + 1, text: l.trim() }))
     .filter(l => !/^(\/\/|\/\*|\*|<!--)/.test(l.text) && LINK_RE.test(l.text))
 }

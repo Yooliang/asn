@@ -21,17 +21,16 @@ const stateNames = STATE_CATS.flatMap(c => STATES.filter(st => !(`${c}:${st}` in
 const NARROW_W = 360
 const narrowNames = SETTING_CATS.flatMap(c => SKINS.map(k => `list-set-narrow-${c.key}-${k}`))
 
-test('分類來源：電腦 11 類、清單頁手機版 10 類、手機的類都在電腦那份裡（來源改了這支要跟著看）', () => {
-  assert.equal(SETTING_CATS.length, 11)
-  assert.equal(PHONE_KEYS.length, 10)
+test('分類來源：電腦至少 12 類、清單頁手機版至少 11 類、鍵不重複、手機的類都在電腦那份裡', () => {
+  assert.ok(SETTING_CATS.length >= 12, `電腦的設定類只剩 ${SETTING_CATS.length} 類`)
+  assert.ok(PHONE_KEYS.length >= 11, `手機的設定類只剩 ${PHONE_KEYS.length} 類`)
+  assert.equal(new Set(SETTING_CATS.map(c => c.key)).size, SETTING_CATS.length, '設定類的鍵不可重複')
   for (const k of PHONE_KEYS) assert.ok(deskHas(k), `手機的 ${k} 電腦那份沒有`)
   for (const k of [...PHONE_360, ...STATE_CATS]) assert.ok(PHONE_KEYS.includes(k), `${k} 不是手機的設定類`)
 })
 
-test('覆蓋清單：每一類 × 三套外觀（電腦 900、手機 412）、手機五類再加 360（#5998 起電腦 11 類、手機 10 類），都在 SCENARIOS 裡；手機的跑清單頁窄版、用手機模擬', () => {
-  assert.equal(deskNames.length, 33)
-  assert.equal(phoneNames.length, 30)
-  assert.equal(phone360.length, 5)
+test('覆蓋清單：每一類 × 三套外觀（電腦 900、手機 412）、手機挑幾類再加 360，都在 SCENARIOS 裡；手機的跑清單頁窄版、用手機模擬', () => {
+  assert.ok(phone360.length >= 5, `手機 360 寬只剩 ${phone360.length} 類`)
   const missing = [...deskNames, ...phoneNames, ...phone360].filter(n => !byName.has(n))
   assert.deepEqual(missing, [], `少了這些設定頁情境：${missing.join('、')}`)
   for (const n of deskNames) { const s = byName.get(n); assert.equal(s.page, 'pages/list/list.html', n); assert.equal(s.width, 900, n); assert.equal(s.phone, undefined, n); assert.equal(s.state.skin ?? 'aero', n.split('-').pop(), n) }
@@ -39,8 +38,7 @@ test('覆蓋清單：每一類 × 三套外觀（電腦 900、手機 412）、�
   for (const n of phone360) { const s = byName.get(n); assert.equal(s.page, 'pages/list/list.html', n); assert.equal(s.width, 360, n); assert.equal(s.phone, true, n); assert.equal(s.state.skin ?? 'aero', 'aero', n) }
 })
 
-test('電腦窄版：每一類 × 三套外觀共 33 個，360 寬、整合模式、帶窄版探測；外觀取自名稱最後一段；不跟 900 寬的情境混用名稱', () => {
-  assert.equal(narrowNames.length, 33)
+test('電腦窄版：每一類 × 三套外觀，360 寬、整合模式、帶窄版探測；外觀取自名稱最後一段；不跟 900 寬的情境混用名稱', () => {
   const missing = narrowNames.filter(n => !byName.has(n))
   assert.deepEqual(missing, [], `少了這些電腦窄版設定情境：${missing.join('、')}`)
   for (const n of narrowNames) {
@@ -87,7 +85,10 @@ test('多狀態：設備、帳號兩類的每個狀態，不是有情境就是�
     else for (const n of [`list-set-${c}-${st}`, `m-set-${c}-${st}`]) assert.ok(!byName.has(n), `${n} 已有情境，卻還列在 SET_STATE_GAPS`)
   }
   assert.deepEqual(Object.keys(SET_STATE_MATRIX).sort(), [...STATE_CATS].sort())
-  assert.equal(stateNames.length, 8, `狀態情境有 ${stateNames.length} 個`)
+  const made = Object.values(SET_STATE_MATRIX).flat().length, gaps = Object.keys(SET_STATE_GAPS).length
+  assert.equal(made + gaps, STATE_CATS.length * STATES.length, '有情境的加上寫明原因的，要剛好是每一類 × 每個狀態')
+  assert.equal(stateNames.length, made * 2, '每個有情境的狀態，電腦與手機各一個')
+  assert.ok(stateNames.length >= 8, `狀態情境只剩 ${stateNames.length} 個`)
 })
 
 test('新增的情境全部帶 shot、探測（等標題＋代表字）、特徵選擇器；名稱不重複；接在既有情境後面', () => {

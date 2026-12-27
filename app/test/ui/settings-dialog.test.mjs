@@ -12,12 +12,17 @@ import { withIdentity } from '../helpers/with-identity.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
 import { styleCss } from '../helpers/ui-css.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 import { NOTICE_API } from '../../ui/lib/settings/notice-prefs.mjs'
+import { host, setHost, makeHost } from '../../ui/lib/core/host.mjs'
+
+const realHost = host
+
+const COLLAB_LIST = { defaults: { ask: 10, exec: 3 }, rows: [{ member: 'x:00000000-0000-4000-8000-000000000001', name: '王小姐', ai_name: '財務', partner_id: 'p_00000000000000000001', ask: 2, exec: 0, empty: ['exec'], empty_at: '2026-12-22T10:00:00Z', room: 'g1' }] }
 
 const read = f => fs.readFileSync(new URL(`../../ui/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
-test('分類：十一類（設備與帳號拆成設備、帳號；進階設定排在帳號後、安全性排在進階設定後、啟動設定拿掉（#5998）；雲端代理併進設備頁；語音併進提醒與聲音；通知設定排在它後面；用量搬進設備詳情頁）、順序與鍵固定、標題與圖示都有、鍵不重複', () => {
-  assert.deepEqual(SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'security', 'look', 'notify', 'notices', 'window', 'update', 'about'])
-  assert.deepEqual(SETTING_CATS.map(c => c.title), ['個人', '設備', '帳號', '進階設定', '安全性', '外觀', '提醒與聲音', '通知設定', '視窗與系統匣', '更新', '關於'])
+test('分類：十二類（設備與帳號拆成設備、帳號；進階設定排在帳號後、安全性排在進階設定後、協作排在安全性後、啟動設定拿掉（#5998）；雲端代理併進設備頁；語音併進提醒與聲音；通知設定排在它後面；用量搬進設備詳情頁）、順序與鍵固定、標題與圖示都有、鍵不重複', () => {
+  assert.deepEqual(SETTING_KEYS, ['me', 'devices', 'accounts', 'advanced', 'security', 'collab', 'look', 'notify', 'notices', 'window', 'update', 'about'])
+  assert.deepEqual(SETTING_CATS.map(c => c.title), ['個人', '設備', '帳號', '進階設定', '安全性', '協作', '外觀', '提醒與聲音', '通知設定', '視窗與系統匣', '更新', '關於'])
   assert.equal(catByKey('usage').key, 'devices', '舊的「用量」入口指到設備頁')
   assert.equal(normalizeCatKey('usage'), 'devices')
   assert.equal(new Set(SETTING_KEYS).size, SETTING_CATS.length)
@@ -46,7 +51,7 @@ test('摘要：照目前的值顯示', () => {
   assert.equal(catSummary('accounts', { devices: [{ online: true }], accountCount: 2, accountCurrent: 'a@x.test' }), '2 個帳號，使用中：a@x.test')
   const look = catSummary('look', { frame: 'native', mode: 'merged', dpMode: 'side', toolbar: 'top', bubble: 'bubble', tabDim: 'device', groupDim: 'status' })
   assert.ok(look.includes('Windows 原生'), look)
-  assert.ok(look.includes('分頁依設備、分組依活躍度'), look)
+  assert.ok(look.includes('分頁依設備、分組依狀態'), look)
   assert.equal(catSummary('notify', { notify: { toast: true, msg: true, nudge: false, file: false } }), '右下角通知、通知聲音、自動念：關')
   assert.equal(catSummary('notify', { notify: { toast: false, msg: false, nudge: false, file: false }, ttsAuto: true }), '全部關閉、自動念：開')
   assert.equal(catSummary('voice', { voiceEnabled: false, notify: { toast: true } }), '右下角通知、念出訊息尚未啟用')
@@ -113,6 +118,7 @@ test('設定表單：每一類都轉得出來，各類原本的項目都在', as
     accounts: ['現在讀不到帳號列表'],
     advanced: ['換帳號、交接、提示、外掛', '與 ASN 互通'],
     security: ['僅限這台電腦', '別的設備一小時最多替這台開', '可以開新夥伴的資料夾'],
+    collab: ['別人用你的 AI：預設可用額度', '用完了、需要補', '王小姐 · 問「財務」'],
     look: ['視窗外框', '視窗模式', '頭像模式', '工具列位置', '文字底色', '分頁依', '分組依'],
     notify: ['右下角通知', '通知聲音', '震動聲音', '收到檔案聲音', '念出訊息的聲音', '收到新訊息自動念', '語音輸入的語言', '語音辨識模型', '下載語音辨識', '曉曉', '尚未安裝'],
     notices: ['終端服務中斷與接回', '換班接手等太久', '不能調整'],
@@ -122,13 +128,14 @@ test('設定表單：每一類都轉得出來，各類原本的項目都在', as
   }
   assert.deepEqual(Object.keys(want), SETTING_KEYS, '每一類都有檢查')
   for (const [key, words] of Object.entries(want)) {
-    await withCat(key, undefined, async (m) => {
-      if (key === 'notices') { await new Promise(r => setTimeout(r, 0)); await m.nextTick() }
+    if (key === 'collab') setHost(makeHost({ core: { invoke: async (cmd, a) => (cmd === 'relay_group' && a.action === 'group_card_empty_list' ? COLLAB_LIST : null) } }))
+    try { await withCat(key, undefined, async (m) => {
+      if (key === 'notices' || key === 'collab') { for (let i = 0; i < 3; i++) { await new Promise(r => setTimeout(r, 0)); await m.nextTick() } }
       if (key === 'me') await waitFor(() => m.container.textContent.includes('尚未登入'), { what: '登入狀態' })
       const html = seen(m)
       for (const w of words) assert.ok(html.includes(w), `${key} 少了「${w}」`)
       for (const [other, ow] of Object.entries(want)) if (other !== key && other !== 'about') assert.ok(!html.includes(ow.at(-1)), `${key} 混進了 ${other} 的「${ow.at(-1)}」`)
-    })
+    }) } finally { setHost(realHost) }
   }
 })
 
@@ -205,10 +212,9 @@ test('守門：元件送出的每個指令，樞紐的 applySetting 都接得住
 test('守門：每個舊設定項目的行為綁定都還在（改走樞紐指令，存檔欄位不變）', () => {
   const hub = jsSource('ui/pages/list/list.js')
   for (const k of ['setFrame(value)', 'setMode(value)', 'setTabDim(value)', 'saveVoice(value)', 'installFromSettings()', 'accounts.switchTo(value)', 'accounts.remove(value)', 'accounts.remoteSwitch(', 'accounts.setAllowSwitch(',
-    'setCloseTo(value)', 'setAutostart(', 'checkUpdate(true)', 'saveLaunchPrefs()', 'addLaunchCwd()', 'removeLaunchCwd(', 'addSuggestedCwd(', 'removeAvatar()', 'notifyWith(notifyPrefs.value', 'normalizeDpMode(value)', 'normalizeBubble(value)']) {
+    'setCloseTo(value)', 'setAutostart(', 'checkUpdate(true)', 'saveLaunchPrefs(', 'addLaunchCwd()', 'removeLaunchCwd(', 'addSuggestedCwd(', 'removeAvatar()', 'notifyWith(notifyPrefs.value', 'normalizeDpMode(value)', 'normalizeBubble(value)']) {
     assert.ok(hub.includes(k), `樞紐缺 ${k}`)
   }
-  // 存檔格式不變：還是這些欄位
   for (const f of ['notify: notifyPrefs.value', 'frame: frame.value', 'closeTo: closeTo.value', 'autoUpdate: autoCheck.value', 'tabDim: dims.tabDim', 'groupDim: dims.groupDim', 'winMode: ui.mode', 'dpMode: ui.dpMode', 'bubble: ui.bubble', 'toolbar: ui.toolbar', 'splitSize: sizes.split', 'mergedSize: sizes.merged']) {
     assert.ok(hub.includes(f), `存檔欄位 ${f}`)
   }
