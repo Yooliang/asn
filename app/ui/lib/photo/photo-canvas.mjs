@@ -19,7 +19,7 @@ async function locationOf(blob, wanted) {
     const exif = gpsExif(new Uint8Array(await blob.arrayBuffer()))
     return exif && (await wanted()) ? exif : null
   } catch (e) {
-    console.warn('[photo] 讀不到照片的拍攝位置，這張先不帶位置', e)
+    console.warn('[photo] location unreadable, sending without it', e)
     return null
   }
 }
@@ -27,7 +27,7 @@ async function locationOf(blob, wanted) {
 function withLocation(buf, exif, w, h) {
   if (!exif) return buf
   const out = webpWithExif(buf, exif, w, h)
-  if (!out) console.warn('[photo] 拍攝位置放不回壓好的照片，這張先不帶位置')
+  if (!out) console.warn('[photo] location could not be put back, sending without it')
   return out ?? buf
 }
 
