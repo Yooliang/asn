@@ -345,11 +345,9 @@ pub(crate) fn is_idle(status: Option<&str>) -> bool {
     status.map(|s| s.trim().eq_ignore_ascii_case("idle")).unwrap_or(false)
 }
 
-/// 工作資料夾正規化：去掉 Windows 的 \\?\ 前綴與尾端斜線（磁碟根目錄 C:\ 保留）。比對用，不改大小寫
 pub(crate) fn normalize_cwd(p: &str) -> String {
-    let t = p.trim().trim_start_matches(r"\\?\");
+    let t = local::strip_verbatim_prefix(p.trim());
     let trimmed = t.trim_end_matches(['\\', '/']);
-    // 只剩磁碟機代號（C:）＝根目錄，補回一條斜線
     if trimmed.len() == 2 && trimmed.ends_with(':') {
         return format!("{trimmed}\\");
     }

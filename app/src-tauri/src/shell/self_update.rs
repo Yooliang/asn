@@ -245,7 +245,7 @@ fn prepare_in(env: &Env, dir: &Path) -> Result<Plan, Fail> {
         return Ok(Plan::Latest);
     }
     if !linux_released(latest.as_ref()) {
-        elog!("self-update: latest.json {version} has no {LINUX_SITE_KEY} entry, treating as latest");
+        elog!("[ASN] 自我更新：{version} {}", crate::site_releases::update_feed::no_platform_note(&[LINUX_SITE_KEY.to_string()]));
         return Ok(Plan::Latest);
     }
     let work = dir.join(DOWNLOAD_DIR);

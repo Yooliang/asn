@@ -2,6 +2,8 @@ export const ROW_PRESS_MS = 500
 export const ROW_PRESS_MOVE_PX = 10
 const CLICK_GUARD_MS = 800
 
+export const isMenuKey = e => !e.isComposing && (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))
+
 export function createRowPress({ ms = ROW_PRESS_MS, setTimer = (f, t) => setTimeout(f, t), clearTimer = id => clearTimeout(id), now = () => Date.now(), onLong } = {}) {
   let timer = 0
   let origin = null
@@ -39,6 +41,12 @@ export function createRowPress({ ms = ROW_PRESS_MS, setTimer = (f, t) => setTime
       if (!wasPressing && now() - upAt < CLICK_GUARD_MS) return
       fire(id, { clientX: e?.clientX ?? 0, clientY: e?.clientY ?? 0 })
     },
+    key(id, e) {
+      if (!id || !isMenuKey(e)) return
+      e.preventDefault()
+      const r = e.target.getBoundingClientRect()
+      fire(id, { clientX: r.left, clientY: r.bottom })
+    },
     lastAt() { return Math.max(firedAt, upAt) },
     swallowClick() { return now() - upAt < CLICK_GUARD_MS },
   }
@@ -52,6 +60,7 @@ export function rowPressBind(press, id) {
     onPointercancel: () => press.up(),
     onPointerleave: () => press.up(),
     onDragstart: () => press.up(),
+    onKeydown: e => press.key(id, e),
     onContextmenu: e => { e.preventDefault(); press.menu(id, e) },
     onClickCapture: e => { if (press.swallowClick()) { e.stopImmediatePropagation(); e.preventDefault() } },
   }

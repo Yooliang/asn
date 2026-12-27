@@ -86,6 +86,7 @@ const defaults = () => {
     { token: 'bridge-launch', startsWith: '程式預設關', code: [[BRIDGE, /impl Default for BridgeSettings[\s\S]*?\ballow_remote_launch: false/], ['src-tauri/src/shell/first_run.rs', /allow_remote_launch = true/]] },
     bridgeOn('bridge-auto-resume', 'auto_resume_off'),
     bridgeOn('bridge-screen-watch', 'screen_watch_off'),
+    bridgeOn('bridge-status-nudge', 'status_nudge_off'),
     bridgeOn('bridge-perm-phone', 'perm_phone_off'),
     bridgeOn('bridge-mobile-view', 'mobile_view_off'),
     { ...bridgeOn('bridge-compact', 'compact_handoff_off'), includes: [`${rustConst(readFile('src-tauri/src/bridge/compact.rs'), 'N_DEFAULT')} 次`] },

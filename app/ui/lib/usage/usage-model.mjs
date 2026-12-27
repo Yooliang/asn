@@ -63,6 +63,13 @@ export function ageText(ms) {
   return `${Math.round(h / 24)} 天前`
 }
 
+const ageMsOf = sec => (typeof sec === 'number' && Number.isFinite(sec) && sec >= 0 ? sec * 1000 : null)
+const ageLabel = ms => (ms === null || ms < 120_000 ? '剛剛' : ageText(ms))
+export function ageStep(sec) {
+  const ms = ageMsOf(sec)
+  return ms !== null && ms > USAGE_STALE_MS ? `stale ${ageLabel(ms)}` : ageLabel(ms)
+}
+
 export const calcFailText = usageRecalcErrorText
 
 export function mergeLocalUsage(synced, local) {
@@ -101,7 +108,7 @@ export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, acco
 
   const calc = local?.running ? 'running' : local?.error ? 'failed' : uu.calc === 'running' || uu.calc === 'failed' ? uu.calc : 'idle'
   const failText = calc === 'failed' ? (local?.error ? local.error : calcFailText(uu.calcError)) : ''
-  const ageMs = typeof uu.ageSec === 'number' && Number.isFinite(uu.ageSec) && uu.ageSec >= 0 ? uu.ageSec * 1000 : null
+  const ageMs = ageMsOf(uu.ageSec)
   const device = nameOf(uu.device)
   const stale = calc !== 'running' && ageMs !== null && ageMs > staleMs ? { age: ageText(ageMs), device, title: USAGE_TEXT.stale(ageText(ageMs), device), note: USAGE_TEXT.staleNote(ageText(ageMs), device) } : null
   const pt = sincePoint(uu)
@@ -110,7 +117,7 @@ export function usageView(friend, { staleMs = USAGE_STALE_MS, local = null, acco
     rows: sinceRows(t, pt, now, USAGE_TEXT),
     cache: countOf(t.cacheRead) !== null ? USAGE_TEXT.cache(formatCount(t.cacheRead)) : '',
     tipLines: USAGE_TEXT.tokensTipLines(countOf(t.cacheRead) !== null),
-    meta: stale ? '' : USAGE_TEXT.metaLine(device, ageMs === null ? '剛剛' : ageMs < 120000 ? '剛剛' : ageText(ageMs)),
+    meta: stale ? '' : USAGE_TEXT.metaLine(device, ageLabel(ageMs)),
   }
   const cannot = !isLocal ? USAGE_TEXT.recalcRemote : friend?.status === 'offline' ? USAGE_TEXT.recalcClosed : ''
   let recalc

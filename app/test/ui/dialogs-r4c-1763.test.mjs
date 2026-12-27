@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { mountComponent } from '../helpers/render.mjs'
+import { assertNoEl, mountComponent } from '../helpers/render.mjs'
 import { AsnTermClose } from '../../ui/parts/term-dialogs.mjs'
 import { AsnAcctDone, AsnAcctIncoming, AsnDeviceAcct } from '../../ui/parts/account-dialogs.mjs'
 import { AsnLaunchNotice, AsnModelDlg } from '../../ui/parts/launch-dialogs.mjs'
@@ -127,6 +127,14 @@ test('#1763 R4c 啟動通知：有記錄檔時可以開資料夾', using(AsnLaun
 
 test('#1763 R4c 啟動通知：沒有記錄檔只剩「知道了」', using(AsnLaunchNotice, { notice: { title: '已改為前台顯示', body: '請看終端', logPath: '' } }, async m => {
   assert.deepEqual(labels(m), ['知道了'])
+}))
+
+test('#7986 夥伴在等你處理：框上有「前往」，按了帶出是哪個對話；沒有記錄檔', using(AsnLaunchNotice, { notice: { title: '夥伴在等你回答', body: '「小甲」在等你同意一項操作', logPath: '', goId: 'n1/p_1' } }, async m => {
+  assert.deepEqual(labels(m), ['知道了', '前往'])
+  assertNoEl(m, '.asn-note')
+  await press(m, buttons(m)[1])
+  assert.deepEqual(m.emitted('go'), [['n1/p_1']])
+  assert.equal(m.emitted('close').length, 0)
 }))
 
 const remote = { asnOnline: true, msg: '', list: [{ email: 'a@x.test', current: true }, { email: 'b@x.test' }, { email: 'c@x.test', login_incomplete: true }] }

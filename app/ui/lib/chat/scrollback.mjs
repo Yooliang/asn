@@ -18,3 +18,9 @@ export function olderNote(state, hasLog = true) {
   if (state === 'done' && hasLog) return '沒有更早的訊息了（訊息保存 90 天）'
   return ''
 }
+
+export function startsLater(next, prev) {
+  const a = next?.[0], b = prev?.[0]
+  if (!a || !b) return false
+  return Number.isInteger(a.seq) && Number.isInteger(b.seq) ? a.seq > b.seq : a.t > b.t
+}

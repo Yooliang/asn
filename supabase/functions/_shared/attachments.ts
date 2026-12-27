@@ -361,28 +361,47 @@ export function sendReply(id: string, missing: string[]): Reply {
   return { status: 200, body: missing.length ? { id, attachments_missing: missing } : { id } };
 }
 
-/** 回一對一信件時附帶 attachments（沒有附件的信不加這個欄位）。查詢失敗就原樣回，不擋收信。 */
+async function attachRows(deps: { rpc: Rpc }, args: Record<string, unknown>): Promise<Json[] | null> {
+  const { data, error } = await deps.rpc("asn_relay_attach_for", args);
+  if (!error) return Array.isArray(data) ? data : [];
+  if (rpcMissing(error)) return [];
+  console.error("attach_for", error);
+  return null;
+}
+
 export async function withAttachments(deps: { rpc: Rpc }, messages: Json): Promise<Json> {
   if (!Array.isArray(messages) || !messages.length) return messages;
   const ids = messages.map((m) => m?.id).filter(isUuid);
   if (!ids.length) return messages;
-  const { data, error } = await deps.rpc("asn_relay_attach_for", { p_message_ids: ids, p_room: null, p_seqs: null });
-  if (error || !Array.isArray(data)) { if (error) console.error("attach_for", error); return messages; }
+  const data = await attachRows(deps, { p_message_ids: ids, p_room: null, p_seqs: null });
+  if (!data) return null;
   const by = new Map<string, AttachmentInfo[]>();
   for (const a of data) if (a?.message_id) by.set(a.message_id, [...(by.get(a.message_id) ?? []), publicInfo(a)]);
   return messages.map((m) => (by.has(m?.id) ? { ...m, attachments: by.get(m.id) } : m));
 }
 
-/** 回群組訊息時附帶 attachments（依群組內序號）。 */
 export async function withRoomAttachments(deps: { rpc: Rpc }, room: string, messages: Json): Promise<Json> {
   if (!Array.isArray(messages) || !messages.length) return messages;
   const seqs = messages.map((m) => m?.seq).filter((s) => typeof s === "number");
   if (!seqs.length) return messages;
-  const { data, error } = await deps.rpc("asn_relay_attach_for", { p_message_ids: null, p_room: room, p_seqs: seqs });
-  if (error || !Array.isArray(data)) { if (error) console.error("attach_for", error); return messages; }
+  const data = await attachRows(deps, { p_message_ids: null, p_room: room, p_seqs: seqs });
+  if (!data) return null;
   const by = new Map<number, AttachmentInfo[]>();
   for (const a of data) if (typeof a?.room_seq === "number") by.set(a.room_seq, [...(by.get(a.room_seq) ?? []), publicInfo(a)]);
   return messages.map((m) => (by.has(m?.seq) ? { ...m, attachments: by.get(m.seq) } : m));
+}
+
+export async function bindRoomAttachments(deps: { rpc: Rpc }, nodeId: string, ids: string[], room: string, seq: number): Promise<string[]> {
+  let missing = ids;
+  for (let i = 0; i < 2 && missing.length; i++) {
+    await bindAttachments(deps, nodeId, missing, { room, seq });
+    const rows = await attachRows(deps, { p_message_ids: null, p_room: room, p_seqs: [seq] });
+    if (!rows) continue;
+    const there = new Set(rows.map((a) => a?.id));
+    missing = ids.filter((id) => !there.has(id));
+  }
+  if (missing.length) console.warn("room_post attachments missing", room, seq, missing.length);
+  return missing;
 }
 
 export async function rejectAttachment(deps: { rpc: Rpc }, nodeId: string, id: string): Promise<boolean> {

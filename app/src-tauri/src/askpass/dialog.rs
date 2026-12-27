@@ -115,10 +115,9 @@ impl Confirmer for TauriConfirmer {
             }
             let rx = self.state.register(req);
             let _cleanup = Cleanup { app: self.app.clone(), state: self.state.clone(), id };
-            let built = WebviewWindowBuilder::new(&self.app, label(id), WebviewUrl::App(format!("pages/askpass/askpass.html?id={id}").into()))
+            let ask = WebviewWindowBuilder::new(&self.app, label(id), WebviewUrl::App(format!("pages/askpass/askpass.html?id={id}").into()));
+            let built = crate::wins::fixed(ask, (460.0, 400.0))
                 .title("ASN 密碼請求")
-                .inner_size(460.0, 400.0)
-                .resizable(false)
                 .always_on_top(true)
                 .center()
                 .focused(true)
