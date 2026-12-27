@@ -1,12 +1,13 @@
+import { newClientId } from '../core/client-id.mjs'
 import { latestCall } from '../core/latest-call.mjs'
 import { cardsLoadFailedText, grantBody, grantDoneText, grantProblem, memberCards, withAiLabels } from './member-cards.mjs'
-import { INVITE_CARDS_REFUSED, INVITE_CARDS_UNREAD, INVITE_NOTE, MEMBER_REMOVE_TEXT, SEED_DEFAULT, addableAi, aiChoices, buildCreate, cardDefaultsOf, clampSeed, createError, groupErrorText, inviteBody, inviteCardsProblem, inviteCopyFailed, inviteLead, inviteNoteTooLong, inviteView, isIdTaken, isNotMember, memberRows, newGroupId, parseInviteInput, pastedInvite, pastedLine, previewView, seedPreview, sentCards } from './groups.mjs'
+import { INVITE_CARDS_REFUSED, INVITE_CARDS_UNREAD, INVITE_CONSENT_NEEDED, INVITE_NOTE, MEMBER_REMOVE_TEXT, SEED_DEFAULT, addableAi, aiChoices, buildCreate, cardDefaultsOf, clampSeed, createError, groupErrorText, inviteBody, inviteCardsProblem, inviteCopyFailed, inviteLead, inviteNoteTooLong, inviteView, isIdTaken, isNotMember, memberRows, newGroupId, parseInviteInput, pastedInvite, pastedLine, previewView, seedPreview, sentCards } from './groups.mjs'
 
 export const VIEWS = ['create', 'invite', 'join', 'manage']
 const blank = () => ({
   view: '', busy: false, error: '', note: '',
   name: '', picks: [], choices: [], newId: '',
-  target: null, seed: SEED_DEFAULT, lead: '', preview: [], step: '', link: null, copied: '', aiNote: '', sentNote: '', askCards: '', execCards: '', cardsNote: '', sentCards: null,
+  target: null, seed: SEED_DEFAULT, lead: '', preview: [], step: '', link: null, copied: '', aiNote: '', sentNote: '', askCards: '', execCards: '', cardsNote: '', sentCards: null, consent: false,
   input: '', code: '', join: null,
   roomId: '', roomName: '', listName: '', newName: '', members: [], addable: [], host: false, external: false, leaving: false, focusAdd: false, removing: '',
   cards: {}, grant: null,
@@ -116,7 +117,8 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
   function setSeed(v) { state.seed = clampSeed(v); refreshPreview() }
   const confirmInvite = () => guard(async live => {
     if (inviteNoteTooLong(state.aiNote) || inviteCardsProblem(state.askCards, state.execCards)) return
-    const body = inviteBody(state.target, state.seed, state.aiNote, { ask: state.askCards, exec: state.execCards })
+    if (state.consent !== true) { state.error = INVITE_CONSENT_NEEDED; return }
+    const body = inviteBody(state.target, state.seed, state.aiNote, { ask: state.askCards, exec: state.execCards }, true)
     let res
     try { res = await api.inviteCreate(body) } catch (e) {
       if ((body.ask_cards ?? body.exec_cards) !== undefined && /\bbad_request\b/.test(String(e?.message ?? e)) && live()) { state.error = INVITE_CARDS_REFUSED; return }
@@ -218,7 +220,7 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
   }
   const afterChange = async live => { await refreshRooms(); if (live()) loadManage() }
   function openGrant(member, card) {
-    state.grant = { ref: member.ref, who: member.label, partnerId: card.partnerId, aiName: card.name, ask: card.ask, exec: card.exec, kind: 'ask', mode: 'add', count: '' }
+    state.grant = { ref: member.ref, who: member.label, partnerId: card.partnerId, aiName: card.name, ask: card.ask, exec: card.exec, kind: 'ask', mode: 'add', count: '', clientId: newClientId() }
     state.error = ''; state.note = ''
   }
   function cancelGrant() { state.grant = null }
