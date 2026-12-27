@@ -113,6 +113,10 @@ pub fn read_context_usage(rollout: &Path, chunk: usize, max_bytes: u64) -> Optio
     })
 }
 
+pub fn last_count<T>(rollout: &Path, pick: impl Fn(&serde_json::Value) -> Option<T>) -> Option<T> {
+    scan_tail(rollout, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES, "\"type\":\"token_count\"", pick)
+}
+
 pub const ROLLOUT_CHUNK: usize = 1 << 18;
 pub const ROLLOUT_MAX_BYTES: u64 = 8 << 20;
 

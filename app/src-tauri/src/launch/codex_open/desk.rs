@@ -43,7 +43,10 @@ pub(crate) struct Look {
 
 pub(crate) trait Desk: Send + Sync {
     fn recorded(&self, id: &str) -> bool;
-    fn is_open(&self, id: &str) -> bool;
+    fn is_open(&self, id: &str) -> bool {
+        self.opened_ms(id).is_some()
+    }
+    fn opened_ms(&self, id: &str) -> Option<u64>;
     fn open_labels(&self, except: &str) -> Vec<String>;
     fn label_taken(&self, asked: &str, except: &str) -> bool {
         crate::bridge::partner_ops::PartnerOps::any_called(&self.open_labels(except), asked)
@@ -122,9 +125,9 @@ impl Desk for RealDesk {
         read_name_index(&Place::here().home).0.contains_key(id)
     }
 
-    fn is_open(&self, id: &str) -> bool {
+    fn opened_ms(&self, id: &str) -> Option<u64> {
         let at = Place::here();
-        held_since_ms(&at.home, id, at.exists_only).is_some()
+        held_since_ms(&at.home, id, at.exists_only)
     }
 
     fn open_labels(&self, except: &str) -> Vec<String> {

@@ -99,7 +99,7 @@ struct Table {
 
 impl Desk for Table {
     fn recorded(&self, _id: &str) -> bool { true }
-    fn is_open(&self, _id: &str) -> bool { false }
+    fn opened_ms(&self, _id: &str) -> Option<u64> { None }
     fn open_labels(&self, _except: &str) -> Vec<String> { self.taken.iter().map(|t| t.to_string()).collect() }
     fn look(&self, _id: &str) -> Result<Option<Look>, String> { Ok(self.look.clone()) }
     fn rename(&self, _id: &str, _label: &str) -> Result<(), String> { panic!("接回不改名") }

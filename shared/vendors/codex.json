@@ -109,8 +109,8 @@
           "why": "寫好了，還沒進主線；入口先關著等真機試"
         },
         "auto-handover": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "寫好了，還沒進主線；入口跟著 Codex 管理一起先關著，等真機試"
         },
         "adopt": {
           "status": "ready",

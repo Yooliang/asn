@@ -26,6 +26,8 @@ pub(super) struct FakeDesk {
     pub stop: Mutex<Option<Result<Stopped, String>>>,
     pub closes_while_asked: AtomicBool,
     pub talks: Mutex<Vec<OpenTalk>>,
+    pub opened_at: std::sync::atomic::AtomicU64,
+    pub now: std::sync::atomic::AtomicU64,
     pub released: Mutex<Vec<String>>,
     pub lets_go: AtomicBool,
 }
@@ -54,8 +56,8 @@ impl Desk for FakeDesk {
     fn recorded(&self, id: &str) -> bool {
         self.names.lock().unwrap().iter().any(|(i, _)| i == id)
     }
-    fn is_open(&self, id: &str) -> bool {
-        self.open.lock().unwrap().iter().any(|o| o == id)
+    fn opened_ms(&self, id: &str) -> Option<u64> {
+        self.open.lock().unwrap().iter().any(|o| o == id).then(|| self.opened_at.load(Ordering::SeqCst))
     }
     fn open_labels(&self, except: &str) -> Vec<String> {
         self.names.lock().unwrap().iter().filter(|(id, _)| id != except && self.is_open(id)).map(|(_, shown)| shown.clone()).collect()
@@ -130,7 +132,7 @@ impl OpsEnv for CodexEnv {
     fn os(&self) -> &dyn Os { self.base.os() }
     fn allow_remote(&self) -> bool { self.base.allow_remote() }
     fn launch(&self, plan: &Plan) -> Result<(), String> { self.base.launch(plan) }
-    fn now_ms(&self) -> u64 { self.base.now_ms() }
+    fn now_ms(&self) -> u64 { Some(self.desk.now.load(Ordering::SeqCst)).filter(|t| *t > 0).unwrap_or_else(|| self.base.now_ms()) }
     fn timing(&self) -> Timing { self.base.timing() }
     fn mod_wait_ms(&self) -> u64 { self.base.mod_wait_ms() }
     fn mod_probe_ms(&self) -> u64 { self.base.mod_probe_ms() }

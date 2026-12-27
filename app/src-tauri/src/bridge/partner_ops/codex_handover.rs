@@ -105,6 +105,10 @@ impl HandoverSide for CodexSide<'_> {
                 Answer::Done(text) => return Ok(Some(text)),
                 Answer::Broke(why) => return Err(broken(why.trim_end_matches('。'))),
                 Answer::Paused => return Err(failed(handoff_wait::fail_text(PRESSED_STOP))),
+                Answer::Waiting if self.op.abandon.as_ref().is_some_and(|f| f.load(Ordering::SeqCst)) => {
+                    self.ops.log.line(&format!("codex handover: compacted again while the handoff was being written, round abandoned, partner={}", self.id));
+                    return Err(abandoned(handoff_wait::abandon_text(self.op.ask.who == Notifier::System)));
+                }
                 Answer::Waiting => {}
             }
             if !desk.is_open(&self.sid) {
