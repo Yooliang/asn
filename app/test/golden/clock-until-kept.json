@@ -11,7 +11,7 @@
   "到期時間是後台給的": {
     "lib/notice/ask-session.mjs": 1,
     "lib/rooms/card-submit.mjs": 1,
-    "lib/web/web-login.mjs": 1
+    "lib/web/web-login.mjs": 2
   },
   "已經自己處理時鐘往回": {
     "lib/link/inbox-ledger.mjs": 2,
