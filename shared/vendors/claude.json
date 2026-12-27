@@ -30,10 +30,6 @@
         "pick-model": {
           "status": "done"
         },
-        "folder-limit": {
-          "status": "na",
-          "why": "ASN 沒有另外設這道限制，照它自己的權限設定"
-        },
         "mail-in": {
           "status": "done"
         },

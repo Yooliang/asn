@@ -36,10 +36,6 @@
           "status": "done",
           "why": "只有在那台電腦前"
         },
-        "folder-limit": {
-          "status": "na",
-          "why": "ASN 沒有另外設資料夾限制，靠 Codex 自己的沙盒，開的時候指定只能寫工作資料夾"
-        },
         "mail-in": {
           "status": "done",
           "why": "在視窗打 /new 後，信還送到舊對話",

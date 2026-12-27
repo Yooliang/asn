@@ -1,5 +1,5 @@
 {
-  "version": 10,
+  "version": 12,
   "vendors": [
     "claude",
     "codex",
@@ -151,27 +151,6 @@
         "cloud"
       ],
       "note": "別台電腦能選哪幾家，看那台回報的 launch_model_vendors；沒回這一項的舊版只當 Claude、Gemini 能選。"
-    },
-    {
-      "id": "folder-limit",
-      "group": "安全",
-      "name": "你把它設成「都不用問」時，資料夾限制還是有效",
-      "takes": "程式開好對話時回報的設定，和它每一次要動手前的詢問",
-      "gives": "寫檔超出工作資料夾、讀放密碼的地方，都在動手前擋下",
-      "cannot": "改不回「先問」就不讓它開始，寄件人收到原因；只能事後發現的寫 partial，完全擋不住的寫 cannot，開之前要講明",
-      "claude": [
-        "app/src-tauri/src/launch/profiles.rs#CLAUDE_DEFAULT_ARGS"
-      ],
-      "plug": [
-        "app/src-tauri/src/bridge/engines/acp_policy.rs#decide",
-        "app/src-tauri/src/bridge/engines/acp_worker/perm_guard.rs#WorkerGuard"
-      ],
-      "sharedOn": [
-        "pi",
-        "cloud"
-      ],
-      "proof": true,
-      "note": "寫 done 或 partial 都要在 proof 指到那支測試。執行指令照舊放行，不在這條限制裡。做法和測法見 VENDOR-CONTRACT.md 的「設成都不用問時」。"
     },
     {
       "id": "mail-in",
