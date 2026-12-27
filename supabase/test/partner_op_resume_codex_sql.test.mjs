@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
 const DIR = new URL('../migrations/', import.meta.url)
-const F = '20261227214000_partner_op_resume_codex.sql'
+const F = '20261227215000_partner_op_resume_codex.sql'
 const read = p => fs.readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r+\n/g, '\n')
 const files = fs.readdirSync(DIR).filter(f => f.endsWith('.sql')).sort()
 const mig = read(`../migrations/${F}`)
