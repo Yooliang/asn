@@ -1,8 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountComponent } from '../helpers/render.mjs'
+import { waitFor } from '../helpers/wait-for.mjs'
 import { autoAvatarDataUrl } from '../../ui/lib/avatar/avatar.mjs'
-import { avatarStyleBroken, loadAvatarStyle } from '../../ui/lib/avatar/avatar-style.mjs'
+import { loadAvatarStyle } from '../../ui/lib/avatar/avatar-style.mjs'
 import { AVATAR_STYLE_TEXT, AVATAR_STYLES } from '../../ui/lib/avatar/avatar-styles.mjs'
 
 globalThis.__TAURI__ = { core: { invoke: async () => null } }
@@ -26,14 +27,13 @@ test('#8457 斷線時載不到的風格：畫頭像不會一直重試；網路�
   await quiet(async () => { for (const id of SPLIT) assert.equal(await loadAvatarStyle(id, () => { tries++; return offline() }), null) })
   assert.equal(tries, SPLIT.length)
   const drawn = autoAvatarDataUrl('H/H-ASN', SPLIT[0])
-  await new Promise(r => setTimeout(r, 100))
-  assert.equal(avatarStyleBroken(SPLIT[0]), true, '畫頭像不自己重試')
+  await quiet(() => loadAvatarStyle(SPLIT[0], () => { tries++; return offline() }))
+  assert.equal(tries, SPLIT.length + 1, '畫頭像不自己重試，開口要載才載')
   const p = page()
   try {
     assert.deepEqual(p.off(), SPLIT)
     assert.equal(p.words(SPLIT[0]), AVATAR_STYLE_TEXT.broken)
-    for (let i = 0; i < 200 && p.off().length; i++) { await new Promise(r => setTimeout(r, 10)); await p.m.nextTick() }
-    assert.deepEqual(p.off(), [])
+    await waitFor(() => p.off().length === 0, { what: '載不到的風格都重載到、變回能選' })
     assert.ok(!p.m.find(`.avs-card[data-style="${SPLIT[0]}"] input`).disabled)
     assert.notEqual(autoAvatarDataUrl('H/H-ASN', SPLIT[0]), drawn, '載到之後畫的是那一種')
   } finally { p.m.unmount() }
