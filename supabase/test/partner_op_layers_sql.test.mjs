@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { PARTNER_OPS } from '../functions/_shared/partner_ops.ts'
 import { CAPS_KEYS } from '../functions/_shared/asn_presence.ts'
+import { BIND_VENDORS } from '../functions/_shared/device_code.ts'
 import { REPORT_VENDORS, parseSwitch } from '../functions/_shared/account_switch.ts'
 
 closeAtEnd()
@@ -86,4 +87,20 @@ test('#1917 從別台切換帳號：後台放行的廠牌，照檔名順序套�
   }
   assert.deepEqual(stuck, GROK_STUCK)
   assert.deepEqual([...saved, ...stuck].sort(), [...edge].sort())
+})
+
+test('#1917 雲端代理登入時自報廠牌：後台放行的，照檔名順序套完開碼和核准都收；沒放行的不收', { skip }, async () => {
+  const db = await boot(() => true)
+  const start = (key, vendor) => one(db, "public.asn_device_code_start(p_ip_hash => $1, p_device_hash => $2, p_user_hash => $3, p_interval => 5, p_kind => 'cloud', p_label => '小雲', p_claim_vendor => $4, p_claim_account => $5)", [`ip-${key}`, `dev-${key}`, `usr-${key}`, vendor, vendor && 'a@x.tw'])
+  const approve = (key, vendor) => one(db, "public.asn_device_code_approve(p_user => $1, p_user_hash => $2, p_node_id => null, p_name => null, p_bell_topic => $3, p_vendor => $4, p_account => 'a@x.tw')", [U1, `usr-${key}`, `bell-${key}`, vendor])
+  const started = [], approved = []
+  for (const vendor of REPORT_VENDORS) {
+    if ((await start(vendor, vendor)).error !== 'bad_request') started.push(vendor)
+    await start(`bind-${vendor}`, null)
+    const r = await approve(`bind-${vendor}`, vendor)
+    if (r.bind_vendor === vendor) approved.push(vendor)
+    else assert.equal(r.error, 'bad_request', `${vendor} ${JSON.stringify(r)}`)
+  }
+  assert.deepEqual(started.sort(), [...BIND_VENDORS].sort())
+  assert.deepEqual(approved.sort(), [...BIND_VENDORS].sort())
 })
