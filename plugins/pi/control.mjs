@@ -106,7 +106,7 @@ export function runCommand({ command, args }, { commands, compact, send }) {
     compact(args)
     return { ok: true, did: 'compacting' }
   }
-  if (!commands().some(c => c?.name === command)) return { ok: false, error: 'terminal_only' }
+  if (!new Set(commands().map(c => c?.name)).has(command)) return { ok: false, error: 'terminal_only' }
   send(args ? `/${command} ${args}` : `/${command}`)
   return { ok: true, did: 'sent' }
 }

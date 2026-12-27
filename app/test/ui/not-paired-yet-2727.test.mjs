@@ -138,7 +138,7 @@ test('#2727 pi 視窗沒有代號：pi 能做的線上操作反灰成同一句�
   const pi = FRESH({ engine: 'pi', kind: 'pi' })
   for (const i of menuItems(pi, ctx).filter(i => PI_OPS.includes(i.key))) assert.deepEqual([i.ok, i.reason], [false, NOT_PAIRED_YET_TEXT], i.key)
   for (const i of menuItems(pi, ctx).filter(i => !PI_OPS.includes(i.key) && ONLINE_OPS.includes(i.key))) assert.notEqual(i.reason, NOT_PAIRED_YET_TEXT, `${i.key} 用 pi 自己的說明`)
-  assert.ok(menuItems(W('老pi', { engine: 'pi', kind: 'pi' }), ctx).filter(i => PI_OPS.includes(i.key)).every(i => i.ok), '有代號的 pi 照常能用')
+  assert.ok(menuItems(W('老pi', { engine: 'pi', kind: 'pi', status: 'busy' }), ctx).filter(i => PI_OPS.includes(i.key)).every(i => i.ok), '有代號的 pi 照常能用')
 })
 
 // 反灰原因的優先序（實際行為，鎖住）：登入失效、電腦離線、電腦沒開放遠端管理、設定還沒查到，都排在「剛開不久」之前；
