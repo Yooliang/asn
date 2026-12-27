@@ -120,7 +120,7 @@ export const LOST_TEXT = '沒有查到結果，請查看名單確認'
 
 const NON_AI_KINDS = new Set(['owner', 'person', 'human', 'phone', 'mobile', 'android', 'room', 'group'])
 const CLOUD_ENGINES = new Set(['cloud', 'cloud-agent'])
-const ACP_ENGINES = new Set(['gemini', 'agy', 'antigravity', 'acp'])
+const ACP_ENGINES = new Set(['gemini', 'agy', 'antigravity', 'acp', 'deepseek'])
 
 export const initialOpsCtx = () => ({ machines: {}, loaded: false, signedIn: null, checking: true, authError: '', loadError: '' })
 

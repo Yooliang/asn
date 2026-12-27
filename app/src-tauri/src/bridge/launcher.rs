@@ -122,7 +122,7 @@ pub fn remote_allowed(id: &str, p: &Profile) -> bool {
     }
     match p.mode {
         LaunchMode::Window => p.engine.is_empty() || p.engine == "claude" || p.engine == "pi" || crate::launch::codex_open::desk::opens_remotely(&p.engine),
-        LaunchMode::Background => (id == "grok" || id == "gemini") && p.engine == "acp",
+        LaunchMode::Background => ["grok", "gemini", "deepseek"].contains(&id) && p.engine == "acp",
     }
 }
 
@@ -291,6 +291,9 @@ impl LaunchEnv for SystemEnv {
     }
     fn claude_same_window(&self, engine: &str, window_title: &str) -> Option<String> {
         crate::launch::resume_name::ensure_open_not_claude_same(engine, window_title).err()
+    }
+    fn own_logins(&self) -> Vec<(String, &'static str)> {
+        own_login::of_this_computer()
     }
     fn pi_listed(&self, provider: &str, model: &str) -> bool {
         crate::launch::pi_models::models_real(false).iter().any(|m| m.provider == provider && m.model == model)

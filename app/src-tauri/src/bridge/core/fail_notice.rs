@@ -63,6 +63,7 @@ fn vendor_display(engine: Option<&str>) -> String {
     match engine.map(|e| e.trim().to_lowercase()).as_deref() {
         Some("gemini") | Some("agy") => "Gemini".into(),
         Some("grok") => "Grok".into(),
+        Some("deepseek") => "DeepSeek".into(),
         Some("claude") => "Claude".into(),
         Some("codex") => "Codex".into(),
         Some("pi") => "pi".into(),
@@ -232,7 +233,8 @@ mod notice_tests {
         assert_eq!(vendor_display(Some("codex")), "Codex");
         assert_eq!(vendor_display(Some("claude")), "Claude");
         assert_eq!(vendor_display(Some("pi")), "pi");
-        assert_eq!(vendor_display(Some("deepseek")), "deepseek", "認不得的照原樣");
+        assert_eq!(vendor_display(Some("deepseek")), "DeepSeek");
+        assert_eq!(vendor_display(Some("newone")), "newone", "認不得的照原樣");
         assert_eq!(vendor_display(Some("")), "AI 服務");
         assert_eq!(vendor_display(None), "AI 服務");
     }

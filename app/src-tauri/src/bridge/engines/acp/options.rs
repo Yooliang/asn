@@ -3,6 +3,12 @@ use super::super::acp_models::valid_model;
 use super::super::rpc::RpcError;
 use serde_json::Value;
 
+pub(super) fn session_models(r: &Value) -> Option<(Vec<String>, Option<String>)> {
+    let m = r.get("models")?;
+    let list = m.get("availableModels").and_then(Value::as_array).into_iter().flatten().filter_map(|x| x.get("modelId").and_then(Value::as_str)).filter(|x| valid_model(x)).map(String::from).collect();
+    Some((list, m.get("currentModelId").and_then(Value::as_str).map(String::from)))
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Reopen {
     Load,
@@ -51,7 +57,7 @@ fn parts_of(value: &str) -> Vec<String> {
 
 impl ModelOption {
     pub(super) fn of(resp: &Value) -> Option<ModelOption> {
-        if super::session_models(resp).is_some_and(|(listed, _)| !listed.is_empty()) {
+        if session_models(resp).is_some_and(|(listed, _)| !listed.is_empty()) {
             return None;
         }
         let options = resp.get("configOptions")?.as_array()?;
@@ -127,7 +133,7 @@ mod tests {
         let opened = &real["session_new"];
         assert!(opened["configOptions"].is_array(), "樣本要兩份都有才測得到");
         assert_eq!(ModelOption::of(opened), None, "有值就會改送 session/set_config_option，Grok 的換法就變了");
-        assert_eq!(super::super::session_models(opened).unwrap().1.as_deref(), Some("loc-a"));
+        assert_eq!(session_models(opened).unwrap().1.as_deref(), Some("loc-a"));
         let mut empty = opened.clone();
         empty["models"] = json!({"availableModels": []});
         assert_eq!(ModelOption::of(&empty).unwrap().models().1.as_deref(), Some("loc-a"), "models 是空的才看選項");

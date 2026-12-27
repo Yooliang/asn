@@ -5,15 +5,13 @@ declare
   v_fn oid;
   v_def text;
 begin
-  select p.oid into strict v_fn from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-   where n.nspname = 'public' and p.proname = 'asn_relay_roster';
+  v_fn := 'public.asn_relay_roster(text, jsonb)'::regprocedure;
   v_def := pg_get_functiondef(v_fn);
   v_def := replace(v_def, 'insert into relay.roster (pi_auth, node, name,', 'insert into relay.roster (node, name,');
   v_def := replace(v_def, 'select distinct on (a.v->>''name'') case when a.v->>''pi_auth'' in (''oauth'', ''api_key'') then a.v->>''pi_auth'' end, p_node,', 'select distinct on (a.v->>''name'') p_node,');
   execute v_def;
 
-  select p.oid into strict v_fn from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-   where n.nspname = 'public' and p.proname = 'asn_relay_list';
+  v_fn := 'public.asn_relay_list(uuid, boolean)'::regprocedure;
   v_def := pg_get_functiondef(v_fn);
   v_def := replace(v_def, '''model'', r.model, ''pi_auth'', r.pi_auth, ''hidden'', r.hidden, ''elevated'', r.elevated,', '''model'', r.model, ''hidden'', r.hidden, ''elevated'', r.elevated,');
   execute v_def;

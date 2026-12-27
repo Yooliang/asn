@@ -6,10 +6,10 @@ import { deviceFriends, isDeviceOnline, launchDeviceEntries } from '../device/de
 import { unnamedLabelOf } from '../device/device-known.mjs'
 import { MODEL_CATALOG, vendorRows } from '../launch/model-catalog.mjs'
 import { PI_ONLY_VENDORS, cleanPiModels, piChoiceFor, piLaunchArgs, piOnlyVendorRows, piStandIn, piVendorState } from '../launch/pi-models.mjs'
-import { vendorCards } from '../launch/auto-run.mjs'
+import { eitherRow, vendorCards } from '../launch/auto-run.mjs'
 import { isValidModelId } from '../launch/model-id.mjs'
 import { stuckFromRow, stuckTextOf } from '../launch/stuck-where.mjs'
-import { remoteLaunchModelChoice } from '../launch/remote-launch-models.mjs'
+import { ownProgramOf, remoteLaunchModelChoice } from '../launch/remote-launch-models.mjs'
 import { PARTNER_NAME_MAX } from '../partner/partner-name.mjs'
 import { resolveTyped } from '../partner-id.mjs'
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline, isSignedOut, msgOf } from '../notice/plain-errors.mjs'
@@ -125,10 +125,13 @@ export function launchVendorCards(launcher, { loggedOut = {} } = {}) {
   const piOut = {}
   const piOnly = PI_ONLY_VENDORS.map(v => {
     const row = byId.get(v.id)
-    if (row) return { ...row, installed: true }
+    const mine = ownProgramOf(launcher, v.id)
+    const own = { piInstalled: pi.installed, ownInstalled: mine.installed, ownLogin: mine.login }
+    if (row) return eitherRow({ ...row, installed: true }, { ...own, piLoggedIn: true })
     const s = piVendorState(v.id, pi.models, {}, { known: pi.models.length > 0 })   // 那台沒回報模型清單＝不知道有沒有登入，不標
-    piOut[v.id] = s.loggedOut
-    return { ...v, viaPiOnly: true, profileId: 'pi', toolId: 'pi', label: v.label, mode: 'window', modeLabel: '', channels: PI_ONLY_CHANNELS, installed: pi.installed && !s.missing }
+    const picked = eitherRow({ ...v, viaPiOnly: true, profileId: 'pi', toolId: 'pi', label: v.label, mode: 'window', modeLabel: '', channels: PI_ONLY_CHANNELS, installed: pi.installed && !s.missing }, { ...own, piLoggedIn: !s.loggedOut && !s.missing })
+    piOut[v.id] = picked.viaPiOnly === true && s.loggedOut
+    return picked
   })
   return vendorCards([...listed, ...custom, ...piOnly], { loggedOut: { ...loggedOut, ...piOut } })
 }

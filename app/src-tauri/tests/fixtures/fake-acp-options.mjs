@@ -42,11 +42,22 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
     return out({ id, result: { configOptions: optionsAt(read(params.sessionId), 'session/set_config_option') } })
   }
   if (method === 'session/prompt') {
-    const s = read(params.sessionId)
-    s.turns++
-    save(params.sessionId, s)
-    out({ method: 'session/update', params: { sessionId: params.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `[第${s.turns}輪 模型=${JSON.parse(s.model).at(-1)}]` } } } })
-    return out({ id, result: { stopReason: 'end_turn' } })
+    const text = params.prompt.map(p => p.text).join('')
+    if (text.includes('@@NOKEY')) return out({ id, ...seen.no_key })
+    const reading = /@@READ (\S+)/.exec(text)
+    if (reading) {
+      out({ method: 'session/update', params: { sessionId: params.sessionId, update: { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'read', kind: 'other', status: 'in_progress', rawInput: { file_path: reading[1] } } } })
+      return void setTimeout(() => answer(id, params, '讀完了'), 1500)
+    }
+    return answer(id, params, '')
   }
   if (id != null) out({ id, error: { code: -32601, message: `"Method not found": ${method}`, data: { method } } })
 })
+
+function answer(id, params, extra) {
+  const s = read(params.sessionId)
+  s.turns++
+  save(params.sessionId, s)
+  out({ method: 'session/update', params: { sessionId: params.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `${extra}[第${s.turns}輪 模型=${JSON.parse(s.model).at(-1)}]` } } } })
+  out({ id, result: { stopReason: 'end_turn' } })
+}

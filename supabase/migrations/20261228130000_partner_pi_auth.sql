@@ -7,8 +7,7 @@ declare
   v_fn oid;
   v_def text;
 begin
-  select p.oid into strict v_fn from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-   where n.nspname = 'public' and p.proname = 'asn_relay_roster';
+  v_fn := 'public.asn_relay_roster(text, jsonb)'::regprocedure;
   v_def := pg_get_functiondef(v_fn);
   if position('pi_auth' in v_def) = 0 then
     if array_length(string_to_array(v_def, 'insert into relay.roster (node, name,'), 1) is distinct from 2 then
@@ -22,8 +21,7 @@ begin
     execute v_def;
   end if;
 
-  select p.oid into strict v_fn from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-   where n.nspname = 'public' and p.proname = 'asn_relay_list';
+  v_fn := 'public.asn_relay_list(uuid, boolean)'::regprocedure;
   v_def := pg_get_functiondef(v_fn);
   if position('pi_auth' in v_def) = 0 then
     if array_length(string_to_array(v_def, '''model'', r.model, ''hidden'', r.hidden, ''elevated'', r.elevated,'), 1) is distinct from 3 then

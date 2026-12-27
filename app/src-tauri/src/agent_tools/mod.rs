@@ -13,7 +13,7 @@ pub mod models;
 mod status;
 mod types;
 
-pub use status::{compare_versions, status_here, ToolsStatusSnapshot, VersionState};
+pub use status::{compare_versions, login_for, status_here, ToolsStatusSnapshot, VersionState};
 pub use types::{InstallResult, ToolDetectRow, ToolsDetectSnapshot};
 
 use catalog::{tool, InstallKind, tools};
@@ -163,7 +163,7 @@ mod tests {
 
     #[test]
     fn 工具清單載入() {
-        assert_eq!(tools().len(), 5);
+        assert_eq!(tools().len(), 6);
     }
 
     #[test]
