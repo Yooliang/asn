@@ -12,7 +12,7 @@ export const remoteModelVendors = launcher => {
 }
 
 export function ownProgramOf(launcher, vendor) {
-  const own = (Array.isArray(launcher?.profiles) ? launcher.profiles : []).find(p => p?.engine === vendor && p.mode === 'background')
+  const own = (Array.isArray(launcher?.profiles) ? launcher.profiles : []).find(p => p?.id === vendor && p.mode === 'background')
   return own ? { installed: true, login: ['in', 'out'].includes(own.login) ? own.login : 'unknown' } : { installed: false, login: 'unknown' }
 }
 
