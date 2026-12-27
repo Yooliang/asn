@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 import { createLiffShare } from './liff-share.mjs'
 import { OFFLINE_TEXT } from '../notice/plain-errors.mjs'
 import { WEB_DEVICE_HEADER } from '../web/web-backend.mjs'
@@ -8,6 +9,7 @@ export const LIFF_PREVIEW_ACTION = 'liff_invite_preview'
 export const LIFF_SIGNUP_CONSENT_VERSION = '4409-v1'
 const SIGNUP_CONSENT_REQUIRED = 'signup_consent_required'
 export const LIFF_CONSENT_REASON = 'consent'
+const LINE_TOO_OFTEN = 'line_too_often'
 export const LIFF_AGAIN_REASON = 'again'
 export const LIFF_TRIP_KEY = 'asnLiffLoginAt'
 export const LIFF_TRIP_MS = 120_000
@@ -15,13 +17,14 @@ export const LIFF_TEXT = Object.freeze({
   unusable: '無法使用，請聯絡邀請你的人',
   noToken: '讀不到 LINE 的登入資料，請關掉再從 LINE 打開一次',
   busy: 'ASN 現在太忙，請稍後再試一次',
+  get often() { return t('chat.line_too_often') },
   offline: OFFLINE_TEXT,
   redirecting: 'LINE 要重新登入一次，畫面會自己重新打開',
   consent: '要先同意 ASN 的隱私權政策才能建立帳號，請關掉再從 LINE 打開一次',
   again: '已經去過 LINE 登入，回來還是沒登入成功。請按「重新登入」再試一次，還是不行就檢查這台的日期和時間',
 })
 
-export const LIFF_RETRY_REASONS = Object.freeze(['busy', 'offline'])
+export const LIFF_RETRY_REASONS = Object.freeze(['busy', 'often', 'offline'])
 export const canRetry = reason => LIFF_RETRY_REASONS.includes(reason)
 
 const reasonOf = status => (status === 408 || status === 429 || status >= 500 ? 'busy' : status === 0 ? 'offline' : 'unusable')
@@ -119,7 +122,7 @@ export function createLiffLogin({ sdk, liffId, base, session, fetchFn = (...a) =
       return { ok: false, reason: LIFF_CONSENT_REASON }
     }
     if (res.status === 401) return onRefused()
-    if (!res.ok) return fail(reasonOf(res.status), `${res.status} ${typeof body?.error === 'string' ? body.error : ''}`.trim())
+    if (!res.ok) return fail(body?.error === LINE_TOO_OFTEN ? 'often' : reasonOf(res.status), `${res.status} ${typeof body?.error === 'string' ? body.error : ''}`.trim())
     if (body === null) return fail('offline', '回應沒有讀完')
     if (typeof body?.access_token !== 'string' || !body.access_token) return fail('unusable', '回應沒有憑證')
     keep(body.access_token, { who: share.whoOf(idToken, session.deviceId()), at: now() })
