@@ -13,7 +13,7 @@ const BASE = 'https://relay.example.test'
 const memory = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), has: k => m.has(k) } }
 const mutex = () => { let tail = Promise.resolve(); return { request: (_n, fn) => { const r = tail.then(fn); tail = r.then(() => {}, () => {}); return r } } }
 const noTimers = { setTimeout: () => 1, clearTimeout: () => {} }
-const answer = (status, error) => async () => ({ ok: status < 400, status, text: async () => JSON.stringify(error ? { error } : {}), json: async () => (error ? { error } : {}) })
+const answer = (status, error) => async () => ({ ok: status < 400, status, text: async () => JSON.stringify(error ? { error } : { members: [] }), json: async () => (error ? { error } : { members: [] }) })
 
 function rig({ reply, line = null }) {
   const local = memory()
@@ -68,6 +68,6 @@ test('帳號沒停用：其他 403 不登出，401 照舊說「已登出，請�
   assert.equal(out.login.status().reason, SIGNED_OUT_NOTICE)
   const ok = rig({ reply: answer(200) })
   await ok.login.boot()
-  assert.deepEqual(await ok.backend.call('list'), {})
+  assert.deepEqual(await ok.backend.call('list'), { members: [] })
   assert.equal(ok.session.signedIn(), true)
 })

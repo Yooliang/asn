@@ -60,6 +60,17 @@ def relay_key():
     raise RuntimeError("wire relay_key() to the platform secure connector; never hardcode, print, or write the key to a file")
 
 
+MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"list":["members","list"],"room_list":["rooms","list"],"inbox":["messages","list"],"inbox_peek":["messages","list"]}
+SHAPE = {"string": lambda v: isinstance(v, str), "count": lambda v: type(v) is int and v >= 0, "list": lambda v: isinstance(v, list)}
+
+
+def from_backend(action, out):
+    if action not in MUST_HAVE:
+        return True
+    key, shape = MUST_HAVE[action]
+    return SHAPE[shape](out.get(key))
+
+
 def api(action, method="GET", body=None, query=""):
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(
@@ -68,7 +79,9 @@ def api(action, method="GET", body=None, query=""):
     try:
         with urllib.request.urlopen(req, timeout=20) as res:
             out = json.loads(res.read() or b"{}")
-            return (res.status, out) if isinstance(out, dict) else (0, {"error": "non_object_response"})
+            if not isinstance(out, dict):
+                return 0, {"error": "non_object_response"}
+            return (res.status, out) if from_backend(action, out) else (0, {"error": "non_asn_response"})
     except urllib.error.HTTPError as e:
         try:
             out = json.loads(e.read() or b"{}")
