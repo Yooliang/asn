@@ -382,16 +382,6 @@ function quotaNoteOf(u, now) {
   return ago ? `${QUOTA_FAIL_TEXT[code]}，${QUOTA_LINES.lastOk} ${ago}` : QUOTA_FAIL_TEXT[code]
 }
 
-/**
- * 帳號卡的「用在哪幾台」：一台一列（#2111 ②、#2110、#1858，電腦與手機共用這一個函式）。
- * devices＝設備樹（{ key, label, self, hidden, removed, phone, kind, vendors }）；usedOn＝後台回報的 [{ node, label, current }]；
- * opts.switchingNode＝正在切換的那台（該列顯示「切換中…」）；opts.vendors＝這個平台能切換的服務（預設 Claude、Grok）。
- * 回 [{ node, label, self, current, state: 'current'|'switch'|'busy'|'blocked', reason, quotaNote? }]，使用中的排前面。
- * 不列：設備代號在設備樹找不到的舊紀錄、已隱藏、已永久移除、沒登入這個帳號的設備。
- * 本機以本機帳號庫（設備樹裡本機自己的帳號）為準：它說在用就是「使用中」，不管後台列表怎麼說。
- * 某台回報了額度讀不到（usedOn 那一格有 quotaFail，#3196）：那一列多一個 quotaNote，寫白話原因與最後成功的時間（opts.now＝現在，預設系統時間）；
- * 沒回報問題的台沒有這個鍵；離線中的列不加（不拿舊回報說話）；已經寫了「登入已失效」的列不再重複寫登入過期。
- */
 export function accountDeviceRows(devices, vendor, email, usedOn, opts = {}) {
   const mail = String(email ?? '').trim().toLowerCase()
   const now = Number.isFinite(opts.now) ? opts.now : Date.now()

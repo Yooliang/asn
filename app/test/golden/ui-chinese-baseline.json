@@ -12,7 +12,7 @@
     "app/ui/lib/account/auth-words.mjs": 28,
     "app/ui/lib/account/browser-credential.mjs": 4,
     "app/ui/lib/account/browser-login.mjs": 8,
-    "app/ui/lib/account/claude-accounts.mjs": 37,
+    "app/ui/lib/account/claude-accounts.mjs": 36,
     "app/ui/lib/account/cloud-channels.mjs": 28,
     "app/ui/lib/account/cloud-claim.mjs": 42,
     "app/ui/lib/account/cloud-invite.mjs": 9,
