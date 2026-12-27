@@ -13,7 +13,10 @@ function quoteOf(json) {
   try {
     const q = JSON.parse(json)
     return typeof q?.author === 'string' && typeof q.excerpt === 'string' ? q : null
-  } catch { return null }
+  } catch (e) {
+    console.info('[ASN] draft quote unreadable', String(e?.message ?? e))
+    return null
+  }
 }
 
 export const draftKeyOf = friend => friend?.partnerId || friend?.id || ''

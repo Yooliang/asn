@@ -35,7 +35,7 @@ async function liff(t) {
   const m = mountComponent({ components: { LiffApp }, setup() { app = createLiffApp({ hostCall: call, nav() {}, reactive: globalThis.Vue.reactive, every: () => 0 }); return { app } }, template: '<LiffApp :app="app"/>' }, {}, { globals: { requestAnimationFrame: f => setTimeout(f) } })
   m.app.component('chat-pane', ChatPane)
   t.after(() => m.unmount())
-  const pane = () => { let found = null; const walk = v => { if (v?.component) { if (v.component.type.name === 'ChatPane') found = v.component; walk(v.component.subTree) } for (const c of Array.isArray(v?.children) ? v.children : []) if (c && typeof c === 'object') walk(c) }; walk(m.app._instance?.subTree ?? m.app._container._vnode); return found }
+  const pane = () => { let found = null; const walk = v => { if (v?.component) { if (v.component.type === ChatPane) found = v.component; walk(v.component.subTree) } for (const c of Array.isArray(v?.children) ? v.children : []) if (c && typeof c === 'object') walk(c) }; walk(m.app._instance?.subTree ?? m.app._container._vnode); return found }
   return {
     m, posts, wait, app, pane,
     go: async to => { await app.open(to); await settle(m) },
