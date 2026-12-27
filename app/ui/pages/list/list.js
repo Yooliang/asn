@@ -730,6 +730,7 @@ async function restoreOpenSession(r) {
     for (const id of rooms) openedRooms.add(id)   // 群組分頁要持續讀新訊息（不經 openRoomChat：它會把主視窗拉到前面）
     for (const id of tabs) if (!isPanelTab(id)) pushLog(id)
     if (ui.active && !isPanelTab(ui.active) && !isRoomChat(ui.active)) { core.markRead(ui.active); void core.syncHistory(ui.active) }
+    narrowBack.catchUp()
   } else {
     for (const id of withoutNoticeTabs(r.windows)) await openChat(id)
     for (const kind of r.panelWindows) await openPanel(kind, ui.panel[kind])
