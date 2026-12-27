@@ -1,0 +1,153 @@
+{
+  "id": "muse",
+  "label": "Muse",
+  "routes": {
+    "local": {
+      "supported": false,
+      "why": "只在它自己的雲端跑，電腦上沒有程式"
+    },
+    "pi": {
+      "supported": false,
+      "why": "pi 沒有這個提供者"
+    },
+    "cloud": {
+      "own": true,
+      "items": {
+        "detect": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "install": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "login": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "phone-login": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "open": {
+          "status": "done"
+        },
+        "open-remote": {
+          "status": "done"
+        },
+        "pick-model": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "mail-in": {
+          "status": "done"
+        },
+        "mail-out": {
+          "status": "done"
+        },
+        "room": {
+          "status": "done"
+        },
+        "file-in": {
+          "status": "done"
+        },
+        "file-out": {
+          "status": "partial",
+          "why": "只能寄圖片（webp）"
+        },
+        "call": {
+          "status": "done"
+        },
+        "slash": {
+          "status": "todo",
+          "why": "只當一般文字送過去"
+        },
+        "rename": {
+          "status": "partial",
+          "why": "要在它自己那邊改"
+        },
+        "close": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "resume": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "come-back": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "switch-model": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "effort": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "handover": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "auto-handover": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "adopt": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "interrupt": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "busy": {
+          "status": "done"
+        },
+        "waiting": {
+          "status": "done"
+        },
+        "answer": {
+          "status": "partial",
+          "why": "只能回信，平台自己的確認框看不到"
+        },
+        "terminal": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "info": {
+          "status": "partial",
+          "why": "只有基本資料"
+        },
+        "subagents": {
+          "status": "partial",
+          "why": "只看得到它自己報的件數"
+        },
+        "stuck": {
+          "status": "todo",
+          "why": "拿不到「最近有進度」的時間"
+        },
+        "context": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "tokens": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "quota": {
+          "status": "done"
+        },
+        "limit-told": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "accounts": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        }
+      }
+    }
+  }
+}
