@@ -45,76 +45,10 @@ async fn dsh() -> (EH, tempfile::TempDir) {
 }
 
 #[tokio::test]
-async fn deepseek_自己的程式_1917_讀檔照讀取規則判定_一般的檔照常() {
-    let (mut h, home) = dsh().await;
-    let key = home.path().join(".ssh").join("id_ed25519");
-    h.put_pull(to_agent(1, "Deep", &format!("@@READ {}", key.display()))).await;
-    h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
-    let b = &h.bodies()[0];
-    assert!(b.contains("想做不被允許的事") && b.contains("已立刻中止") && !b.contains("讀完了"), "{b}");
-    h.put_pull(to_agent(2, "Deep", "@@READ /opt/readme.txt")).await;
-    h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
-    assert!(h.bodies()[1].contains("讀完了"), "停掉之後下一封要照常：{}", h.bodies()[1]);
-}
-
-#[tokio::test]
 async fn deepseek_自己的程式_1917_沒有金鑰時說清楚去哪裡登入() {
     let (mut h, _home) = dsh().await;
     h.put_pull(to_agent(1, "Deep", "@@NOKEY")).await;
     h.wait("回覆", |h| h.fr.sent().len() == 1).await;
     let b = &h.bodies()[0];
     assert!(b.contains("Deep 需要登入") && b.contains("執行 dsh web") && !b.contains("DEEPSEEK_API_KEY"), "{b}");
-}
-
-#[tokio::test]
-async fn deepseek_自己的程式_1917_開對話時帶上權限設定() {
-    let (mut h, home) = dsh().await;
-    h.put_pull(to_agent(1, "Deep", "one")).await;
-    h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
-    let started = std::fs::read_to_string(home.path().join("argv.jsonl")).unwrap();
-    let args: Vec<String> = serde_json::from_str(started.lines().last().unwrap()).unwrap();
-    assert_eq!(args.len(), 2, "{args:?}");
-    assert_eq!(args[0], "--patch");
-    let limits = std::fs::read_to_string(&args[1]).unwrap();
-    for must in ["mode: workspace-write", "policy: ask", "defaultPreset: workspace-write", "additionalWritableRoots: []", "runnerCommand: []"] {
-        assert!(limits.contains(must), "少了 {must}");
-    }
-    assert!(!limits.contains("sandbox: danger-full-access") && !limits.contains("never"), "{limits}");
-}
-
-#[tokio::test]
-async fn deepseek_自己的程式_1917_接回前核對權限設定_不符就開新的() {
-    let real: Value = serde_json::from_str(include_str!("../../../../tests/fixtures/acp-options/dsh-session-record-0.3.0-rc.4.json")).unwrap();
-    for changed in [Some(real["other"].to_string()), Some("看不懂".into()), None] {
-        let (mut h, home) = dsh().await;
-        h.put_pull(to_agent(1, "Deep", "one")).await;
-        h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
-        let before = session_of(&h, "wid-Deep");
-        let record = home.path().join(".dsh/storages/session_projcache/sessions").join(format!("{}.json", before));
-        match &changed {
-            Some(text) => std::fs::write(&record, text).unwrap(),
-            None => std::fs::remove_file(&record).unwrap(),
-        }
-        h.restart().await;
-        h.put_pull(to_agent(2, "Deep", "two")).await;
-        h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
-        assert!(h.bodies()[1].contains("[第1輪"), "{changed:?}：{}", h.bodies()[1]);
-        assert_ne!(session_of(&h, "wid-Deep"), before);
-        assert!(h.log_text().contains("權限設定和 ASN 要的不一樣"), "{}", h.log_text());
-    }
-}
-
-#[tokio::test]
-async fn deepseek_自己的程式_1917_接回前核對權限設定_紀錄不是最新就開新的() {
-    let (mut h, home) = dsh().await;
-    h.put_pull(to_agent(1, "Deep", "one")).await;
-    h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
-    let before = session_of(&h, "wid-Deep");
-    let log = home.path().join(".dsh/sessions/--work--").join(&before).join("session.v4.jsonl.zstd");
-    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
-    std::fs::File::options().write(true).open(&log).unwrap().set_modified(later).unwrap();
-    h.restart().await;
-    h.put_pull(to_agent(2, "Deep", "two")).await;
-    h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
-    assert_ne!(session_of(&h, "wid-Deep"), before);
 }

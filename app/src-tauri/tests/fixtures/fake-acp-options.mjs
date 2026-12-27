@@ -6,18 +6,7 @@ const seen = JSON.parse(fs.readFileSync(new URL('./acp-options/dsh-0.3.0-rc.4.js
 const stateDir = process.env.FAKE_ACP_STATE
 const file = id => path.join(stateDir, `${id}.json`)
 const read = id => JSON.parse(fs.readFileSync(file(id), 'utf8'))
-const records = JSON.parse(fs.readFileSync(new URL('./acp-options/dsh-session-record-0.3.0-rc.4.json', import.meta.url), 'utf8'))
-const home = process.env.HOME === stateDir ? path.join(stateDir, '.dsh') : ''
-if (home) fs.appendFileSync(path.join(stateDir, 'argv.jsonl'), JSON.stringify(process.argv.slice(2)) + '\n')
-const save = (id, s) => {
-  fs.writeFileSync(file(id), JSON.stringify(s))
-  if (!home) return
-  const log = path.join(home, 'sessions', '--work--', id)
-  const cache = path.join(home, 'storages', 'session_projcache', 'sessions')
-  for (const d of [log, cache]) fs.mkdirSync(d, { recursive: true })
-  fs.writeFileSync(path.join(log, 'session.v4.jsonl.zstd'), '')
-  fs.writeFileSync(path.join(cache, `${id}.json`), JSON.stringify(records.asks))
-}
+const save = (id, s) => fs.writeFileSync(file(id), JSON.stringify(s))
 const out = o => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n')
 const clone = o => structuredClone(o)
 const optionsAt = value => {
@@ -49,20 +38,15 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
   if (method === 'session/prompt') {
     const text = params.prompt.map(p => p.text).join('')
     if (text.includes('@@NOKEY')) return out({ id, ...seen.no_key })
-    const reading = /@@READ (\S+)/.exec(text)
-    if (reading) {
-      out({ method: 'session/update', params: { sessionId: params.sessionId, update: { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'read', kind: 'other', status: 'in_progress', rawInput: { file_path: reading[1] } } } })
-      return void setTimeout(() => answer(id, params, '讀完了'), 1500)
-    }
-    return answer(id, params, '')
+    return answer(id, params)
   }
   if (id != null) out({ id, error: { code: -32601, message: `"Method not found": ${method}`, data: { method } } })
 })
 
-function answer(id, params, extra) {
+function answer(id, params) {
   const s = read(params.sessionId)
   s.turns++
   save(params.sessionId, s)
-  out({ method: 'session/update', params: { sessionId: params.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `${extra}[第${s.turns}輪 模型=${JSON.parse(s.model).at(-1)}]` } } } })
+  out({ method: 'session/update', params: { sessionId: params.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `[第${s.turns}輪 模型=${JSON.parse(s.model).at(-1)}]` } } } })
   out({ id, result: { stopReason: 'end_turn' } })
 }

@@ -197,9 +197,6 @@ impl PidBook {
         }
         self.save(&g);
     }
-    pub fn dir(&self) -> &Path {
-        self.file.parent().unwrap_or(Path::new(""))
-    }
     pub fn remove(&self, pid: u32) {
         let mut g = self.pids.lock().unwrap();
         g.retain(|p| *p != pid);

@@ -26,8 +26,7 @@ impl Reopen {
         self != Reopen::Never
     }
 
-    pub(super) async fn run(self, client: &AcpClient, allowed: Result<(), RpcError>, sid: &str, cwd: &str) -> Result<Value, RpcError> {
-        allowed?;
+    pub(super) async fn run(self, client: &AcpClient, sid: &str, cwd: &str) -> Result<Value, RpcError> {
         match self {
             Reopen::Load => client.load_session(sid, cwd).await,
             Reopen::Resume => client.resume_session(sid, cwd).await,

@@ -15,7 +15,6 @@ fn fake_client(dir: &tempfile::TempDir, usage: &str, log: crate::bridge::engines
         log,
         on_permission: Arc::new(|_| -> BoxFut<'static, bool> { Box::pin(async { false }) }),
         on_aside: Arc::new(|_| {}),
-        on_update: Arc::new(|_| {}),
         on_plan: Arc::new(|_| -> BoxFut<'static, bool> { Box::pin(async { false }) }),
         on_activity: Arc::new(|| {}),
         on_exit: Arc::new(|_| {}),
