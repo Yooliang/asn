@@ -6,6 +6,7 @@
   "accounts.switch_list_bad": "要查的切換帳號紀錄格式不對",
   "chat.line_too_often": "開得太頻繁了，請五分鐘後再來",
   "chat.no_such_message": "群組裡還沒有第 {n} 則。",
+  "chat.older_full": "這裡最多顯示最近 {n} 則，更早的沒有刪掉，只是這裡看不到。",
   "common.cancel": "取消",
   "device.this_browser": "這個瀏覽器",
   "device.this_computer": "這台電腦",
