@@ -7,7 +7,7 @@ import { mountComponent } from '../helpers/render.mjs'
 import { linkWorld, settle } from '../helpers/web-link-rig.mjs'
 import { fakes, mine, mine2, theirs } from '../helpers/desk-ask-rig.mjs'
 import { LINK_DEFAULTS } from '../../ui/lib/link/link-core.mjs'
-import { neverBack } from '../../ui/lib/core/clock-back.mjs'
+import { neverBack } from '../../ui/lib/link/link-line.mjs'
 import { createHistory, HISTORY_COOLDOWN_MS } from '../../ui/lib/term/term-history.mjs'
 import { createDeskAskApi } from '../../ui/lib/notice/desk-ask-api.mjs'
 

@@ -1,5 +1,4 @@
 import { LINK_VERSION_NOTES, makeLink } from './link-core.mjs'
-import { neverBack } from '../core/clock-back.mjs'
 
 export const LINK_PROTOCOL = 'asn-link.v1'
 export const LINK_RENEW_MS = 25 * 60_000
@@ -15,6 +14,15 @@ export const socketOrigin = base => {
   return `${u.protocol === 'http:' ? 'ws' : 'wss'}://${u.host}`
 }
 export const linkUrl = base => `${socketOrigin(base)}/link`
+
+export function neverBack(now) {
+  let last = -Infinity, shift = 0
+  return () => {
+    const raw = now()
+    if (raw + shift < last) shift = last - raw
+    return (last = raw + shift)
+  }
+}
 
 function createLinkTransport({ url, fetchToken, makeSocket, setTimer, clearTimer, now, random, spreadMs, pack, unpack, onDial, onOpen, onLost, onSettled, accept, log }) {
   let round = 0
