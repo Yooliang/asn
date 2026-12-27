@@ -34,6 +34,7 @@ mod held_notice;
 mod login_notice;
 mod stuck_prompt_notice;
 mod auto_continue_notice;
+pub(in crate::bridge) mod account_security_sync;
 mod misroute;
 pub mod rotate;
 mod quota;
@@ -46,6 +47,7 @@ mod compact_notice;
 #[cfg(desktop)]
 mod usage_tick;
 mod archive_sync;
+mod clock_back;
 mod wait_notice;
 mod outbox;
 mod room_outbox;
@@ -339,7 +341,7 @@ const QUOTA_JITTER_MAX_MS: u64 = 60_000;
 const QUOTA_RETRY_MS: u64 = 3_600_000;
 const AUTH_FIRST_PROBE_MS: u64 = 300_000;
 const CHANNEL_RESEND_NOTE: &str = "（收發室）這封因收發室重開重送，上一輪可能做到一半，先確認現況再動手。";
-const CHANNEL_GIVE_UP: &str = "收發室重開時這封信沒有處理完，已重送一次仍沒做完。上一輪可能做到一半，請確認現況後再寄";
+const CHANNEL_GIVE_UP: &str = "ASN 中途重開了兩次。";
 
 struct HeldItem {
     mail: Mail,
@@ -462,6 +464,8 @@ pub struct Core {
     persist_failed: bool,
     pruned_at: u64,
     fail_step: usize,
+    rooms_behind: bool,
+    pub(super) rooms_bell: Arc<std::sync::atomic::AtomicBool>,
     pub retry_at: Option<u64>,
     cursors: Cursors,
     held: HeldStore,
@@ -491,6 +495,7 @@ pub struct Core {
     own_device: std::sync::Mutex<(Option<String>, u64)>,
     mod_src: Arc<dyn Fn() -> Option<Value> + Send + Sync>,
     mod_sent: Option<(String, u64)>,
+    pub security_applied: Arc<dyn Fn(&std::path::Path) + Send + Sync>,
     legacy_src: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
     roster_fp: Option<String>,
     roster_at: u64,
@@ -591,6 +596,7 @@ pub struct Core {
     name_rule_told: HashMap<name_notice::ToldKey, String>,
     relabel_told: HashMap<name_notice::ToldKey, (String, String)>,
     terms_noted: (Vec<crate::launch::term::term_ident::TermSeen>, u64, u64),
+    room_gave_up: Vec<String>,
     term_noter: term_note::TermNoter,
     term_layout: term_note::TermLayout,
     typed_book: Arc<typed_mail::TypedBook>,

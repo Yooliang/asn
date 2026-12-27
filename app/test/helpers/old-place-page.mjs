@@ -1,33 +1,10 @@
 import fs from 'node:fs'
-import { createRequire } from 'node:module'
-import { Window } from 'happy-dom'
 import { waitFor } from './wait-for.mjs'
+import { openPage, out } from './whole-page.mjs'
 
 const HEAD = 100, AREA = 520
 const COUNT = Number(process.argv[2])
-const pageSource = fs.readFileSync(0, 'utf8')
-const g = globalThis, out = g.console.log.bind(g.console)
-g.console = { ...g.console, log() {}, info() {}, warn() {}, error() {} }
-const page = new URL('../../ui/pages/list/list.html', import.meta.url)
-const W = new Window({ url: 'http://tauri.localhost/pages/list/list.html', width: 1200, height: 780, settings: { disableJavaScriptFileLoading: true, disableCSSFileLoading: true, handleDisabledFileLoadingAsSuccess: true } })
-W.document.write(fs.readFileSync(page, 'utf8').replace(/<script[\s\S]*?<\/script>/g, '').replace(/<link[^>]*rel="stylesheet"[^>]*>/g, ''))
-const put = (k, v) => Object.defineProperty(g, k, { value: v, configurable: true, writable: true, enumerable: true })
-for (const k of Object.getOwnPropertyNames(W)) if (!(k in g)) put(k, W[k])
-for (const k of ['window', 'document', 'location', 'history', 'navigator', 'localStorage', 'sessionStorage', 'Event', 'MouseEvent', 'CustomEvent', 'KeyboardEvent']) put(k, k === 'window' ? W : W[k])
-for (const k of ['addEventListener', 'removeEventListener', 'dispatchEvent', 'getComputedStyle', 'matchMedia', 'requestAnimationFrame', 'cancelAnimationFrame']) put(k, W[k].bind(W))
-put('fetch', async () => { throw new Error('沒有網路') })
-const watchers = []
-put('ResizeObserver', class {
-  constructor(cb) { this.cb = cb; this.on = new Set(); watchers.push(this) }
-  observe(el) { this.on.add(el) }
-  unobserve(el) { this.on.delete(el) }
-  disconnect() { this.on.clear() }
-})
-const run = (0, eval)
-run(pageSource)
-W.__TAURI__ = g.__TAURI__
-run(`${fs.readFileSync(createRequire(import.meta.url).resolve('vue/dist/vue.global.prod.js'), 'utf8')};globalThis.Vue=Vue`)
-W.Vue = g.Vue
+const { W, watchers } = openPage('pages/list/list.html', { source: fs.readFileSync(0, 'utf8') })
 await import('../../ui/pages/list/list.js')
 
 const msgs = () => W.document.querySelector('.pane:not(.pane-off) .msgs')

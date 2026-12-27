@@ -47,7 +47,7 @@ test('#3147 電腦、網頁的設備頁與手機的設備頁：在線的雲端�
     assert.equal(by.cloud.hidden, false, where)
     assert.equal(by['pc-off'].online, false, where)
     assert.equal(by['cloud-off'].online, false, where)
-    assert.deepEqual(rows.map(d => d.key), ['me', 'cloud', 'pc-off', 'cloud-off'], `${where}：在線的排在前面`)
+    assert.deepEqual(rows.map(d => d.key), ['me', 'cloud', 'cloud-off', 'pc-off'], `${where}：在線的排在前面，其他照名字`)
   }
 })
 

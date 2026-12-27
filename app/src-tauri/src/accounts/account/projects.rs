@@ -1,6 +1,8 @@
-use super::{call, ctx};
+use super::{call, ctx, switch};
 use crate::auth::AuthState;
+use crate::App;
 use serde_json::{json, Value};
+use tauri::State;
 
 const MAX_STAMP: i64 = 9_007_199_254_740_991;
 
@@ -46,7 +48,7 @@ pub fn clean_projects(v: &Value) -> Result<Value, String> {
     Ok(json!({ "projects": projects, "removed": removed, "members": members, "rev": rev }))
 }
 
-pub async fn get(auth: &AuthState, have: Option<i64>) -> Result<Value, String> {
+async fn get(auth: &AuthState, have: Option<i64>) -> Result<Value, String> {
     let c = ctx()?;
     let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
     let body = have.filter(|a| (1..=MAX_STAMP).contains(a)).map_or_else(|| json!({}), |a| json!({ "have": a }));
@@ -54,7 +56,7 @@ pub async fn get(auth: &AuthState, have: Option<i64>) -> Result<Value, String> {
     Ok(json!({ "projects": v.get("projects").cloned().unwrap_or(Value::Null), "owner": v.get("owner").cloned().unwrap_or(Value::Null), "same": v.get("same").and_then(Value::as_bool).unwrap_or(false) }))
 }
 
-pub async fn set(auth: &AuthState, projects: Value) -> Result<Value, String> {
+async fn set(auth: &AuthState, projects: Value) -> Result<Value, String> {
     let projects = clean_projects(&projects)?;
     let c = ctx()?;
     let token = auth.access_token(&c.client, &c.auth_base(), &c.anon).await?;
@@ -63,6 +65,18 @@ pub async fn set(auth: &AuthState, projects: Value) -> Result<Value, String> {
         Err(e) if e.code == "rate_limited" || e.code == "too_large" => Ok(json!({ "projects": Value::Null, "stale": false, "rate_limited": e.code == "rate_limited", "too_large": e.code == "too_large" })),
         Err(e) => Err(e.into()),
     }
+}
+
+#[tauri::command]
+pub async fn auth_projects_get(app: State<'_, App>, auth: State<'_, AuthState>, have: Option<i64>) -> Result<Value, String> {
+    switch::own(&app.data_dir, &auth)?;
+    get(&auth, have).await
+}
+
+#[tauri::command]
+pub async fn auth_projects_set(app: State<'_, App>, auth: State<'_, AuthState>, projects: Value) -> Result<Value, String> {
+    switch::own(&app.data_dir, &auth)?;
+    set(&auth, projects).await
 }
 
 #[cfg(test)]

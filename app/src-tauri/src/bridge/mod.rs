@@ -1,8 +1,6 @@
-//! ASN 內建收發室橋（全 Rust）。Claude 引擎見 worker.rs；ACP 背景工作者與 Codex 見 engines/。設計見 docs/design/BRIDGE-RUST.md、BRIDGE-ENGINES.md。
-//! 預設關閉：設定「讓 ASN 負責這台的收發室」打開才啟動；關閉時 ASN 的行為與以前完全一樣。
-//! 舊 Node 橋在跑（bridge.pid 的 pid 活著）時內建橋不啟動，設定頁顯示由舊版負責。
 pub mod attach;
 pub mod channel_turns;
+pub mod clock_step;
 pub mod core;
 pub mod corrlog;
 pub mod dup_session;
@@ -29,7 +27,7 @@ pub mod notice_route;
 pub mod orphans;
 pub mod partner_ops;
 pub mod pending;
-pub mod procscan;
+pub mod procscan; pub mod attach_ready;
 pub mod roster;
 pub mod roster_health;
 pub mod slash;
@@ -126,8 +124,32 @@ fn term_fetch_status() -> crate::launch::wezterm_fetch::FetchStatus {
     crate::launch::mux::default_base().map_or(none, |b| crate::launch::wezterm_fetch::status_with_fallback(&b, crate::launch::wezterm::locate(&crate::launch::wezterm::RealFs).is_ok()))
 }
 
+static PERM_NEEDS_MANAGEMENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn perm_needs_management() {
+    PERM_NEEDS_MANAGEMENT.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+pub fn perm_phone_off(data_dir: &Path, needs_management: bool) -> bool {
+    let s = read_settings(data_dir);
+    s.perm_phone_off || (needs_management && !s.allow_remote_launch)
+}
+pub fn refresh_perm_phone(data_dir: &Path) {
+    crate::perm_remote::set_user_off(perm_phone_off(data_dir, PERM_NEEDS_MANAGEMENT.load(std::sync::atomic::Ordering::SeqCst)));
+}
+
 pub fn read_settings(data_dir: &Path) -> BridgeSettings {
+    let file = read_settings_file(data_dir);
+    let local = crate::settings::account_security::AccountSecurity { remote_launch: file.allow_remote_launch, mobile_view: !file.mobile_view_off, perm_phone: !file.perm_phone_off, ..crate::settings::account_security::LOCAL_ALL_ON };
+    let a = crate::settings::account_security::no_looser(crate::settings::account_security::read(data_dir), local);
+    with_account(file, a)
+}
+pub fn read_settings_file(data_dir: &Path) -> BridgeSettings {
     doc_to_settings(&crate::settings::peek_in::<crate::settings::BridgeDoc>(data_dir).value)
+}
+pub fn with_account(mut s: BridgeSettings, a: crate::settings::account_security::AccountSecurity) -> BridgeSettings {
+    s.allow_remote_launch = a.remote_launch;
+    s.mobile_view_off = !a.mobile_view;
+    s.perm_phone_off = !a.perm_phone;
+    s
 }
 pub fn remote_management_on(data_dir: &Path) -> bool {
     read_settings(data_dir).allow_remote_launch

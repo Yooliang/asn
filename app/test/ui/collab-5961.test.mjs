@@ -27,7 +27,7 @@ function fakeApi({ list = LIST, fail = {}, holds = 0 } = {}) {
   const calls = []
   let cur = structuredClone(list)
   const api = {
-    act: async (action, body) => {
+    act: async (action, { client_id, ...body }) => {
       calls.push([action, body])
       if (fail[action]) throw fail[action]
       if (action === 'group_card_empty_list') return cur
