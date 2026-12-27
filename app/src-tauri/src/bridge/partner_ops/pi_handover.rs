@@ -6,10 +6,10 @@ use crate::partner::id::SessionId;
 const NO_MODEL: &str = "看不出這個 pi 現在用哪個型號，換班後可能會變成別的，所以沒有換班；請先更新 ASN 的 pi 擴充，或在 pi 裡選一次型號";
 const KEY_IN_ARGS: &str = "這個 pi 的 API key 是開的時候用 --api-key 給的，新的 pi 拿不到，所以沒有換班；請先在 pi 裡登入這一家再試";
 
-struct PiSide<'a> {
-    ops: &'a PartnerOps,
-    op: &'a Op,
-    window: &'a roster::Window,
+pub(super) struct PiSide<'a> {
+    pub(super) ops: &'a PartnerOps,
+    pub(super) op: &'a Op,
+    pub(super) window: &'a roster::Window,
 }
 
 struct Carried {

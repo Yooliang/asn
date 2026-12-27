@@ -23,7 +23,6 @@ export const CATALOG = {
   "partner.interrupt_idle": { "zh-Hant": "它現在沒有在做事，不用停", "en": "It isn't working on anything right now" },
   "partner.interrupt_kept": { "zh-Hant": "已經做完的部分會留著，還沒做完的不會自己補做", "en": "Finished work is kept. Unfinished work isn't picked up again on its own" },
   "partner.interrupt_old": { "zh-Hant": "那台電腦的 ASN 還不能停下這一輪，請先更新", "en": "ASN on that computer can't stop a turn yet. Update it first" },
-  "partner.interrupt_pi": { "zh-Hant": "pi 視窗還不能從這裡停下", "en": "pi windows can't be stopped from here yet" },
   "partner.interrupt_queue": { "zh-Hant": "對話留著；排在後面的信會接著做", "en": "The conversation is kept, and queued messages are handled next" },
   "partner.interrupt_sender": { "zh-Hant": "寄這封信的人會收到「沒有做完」", "en": "Whoever sent this message is told it wasn't finished" },
   "partner.new_chat": { "zh-Hant": "開新對話", "en": "New conversation" },

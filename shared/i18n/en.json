@@ -23,7 +23,6 @@
   "partner.interrupt_idle": "It isn't working on anything right now",
   "partner.interrupt_kept": "Finished work is kept. Unfinished work isn't picked up again on its own",
   "partner.interrupt_old": "ASN on that computer can't stop a turn yet. Update it first",
-  "partner.interrupt_pi": "pi windows can't be stopped from here yet",
   "partner.interrupt_queue": "The conversation is kept, and queued messages are handled next",
   "partner.interrupt_sender": "Whoever sent this message is told it wasn't finished",
   "partner.new_chat": "New conversation",

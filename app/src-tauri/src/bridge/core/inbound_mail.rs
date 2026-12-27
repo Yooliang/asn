@@ -138,7 +138,7 @@ impl Core {
                 }
                 return Some(target);
             }
-            let worker = po.as_ref().is_some_and(|po| po.is_background_worker(&to));
+            let worker = po.as_ref().is_some_and(|po| po.takes_commands_here(&to));
             let sid = if self.engine_of(Some(&to)) == "claude" { po.as_ref().and_then(|po| po.command_target(&to)) } else { None };
             let job = CommandJob { mail_id: m.id.clone(), partner: to.clone(), window: target.clone(), command: cmd.command.clone(), args: cmd.args, from_node: m.from_node.clone(), from_agent: from_agent.clone(), sender: p.sender_desc.clone(), reply_from: self.cfg.mailbox_name.clone() };
             match (po, sid) {

@@ -124,7 +124,7 @@ pub struct SetModelEnv<'a> {
 
 /// 這個 pi 視窗現在是不是忙碌中（找不到回 None）
 fn window_busy(home: &Path, sid: &str, now_ms: u64, alive: &dyn Fn(u32) -> bool) -> Option<bool> {
-    read_windows(&windows_dir(home), now_ms, alive).into_iter().find(|w| w.session_id.as_deref() == Some(sid)).map(|w| w.status.as_deref() == Some("busy"))
+    read_windows(&windows_dir(home), now_ms, alive).into_iter().find(|w| w.session_id.as_deref() == Some(sid)).map(|w| matches!(w.status.as_deref(), Some("busy" | "waiting")))
 }
 
 fn queued(provider: Option<&str>, model: &str) -> Value {
@@ -187,7 +187,78 @@ pub fn set_name(home: &Path, sid: &str, new_name: &str, env: &SetModelEnv) -> Re
     })
 }
 
-/// 寫好請求之後的共同流程：pi 忙就回排隊；閒著就等結果；逾時時剛好變忙也算排隊，還是閒著就刪掉請求回「沒有回應」
+pub const SELF_OPS_EXT: u64 = 6;
+pub const OLD_EXT_SELF_OPS: &str = "這個 pi 的 ASN 擴充太舊，還不能這樣做；請更新 pi 的 ASN 擴充並重開 pi 再試";
+const NOT_WORKING: &str = "它現在沒有在做事，不用停";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Ran {
+    Queued,
+    Compacting,
+    Sent,
+    TerminalOnly,
+}
+
+fn ready_for_self_ops(home: &Path, sid: &str, env: &SetModelEnv) -> Result<u64, String> {
+    let start = (env.now)();
+    live_window(home, sid, start, env.alive).ok_or(NO_PI_WINDOW)?;
+    if window_ext(home, sid) < SELF_OPS_EXT {
+        return Err(OLD_EXT_SELF_OPS.into());
+    }
+    Ok(start)
+}
+
+fn done(v: &Value) -> bool {
+    v.get("ok").and_then(Value::as_bool) == Some(true)
+}
+
+pub fn abort(home: &Path, sid: &str, env: &SetModelEnv) -> Result<(), String> {
+    let start = ready_for_self_ops(home, sid, env)?;
+    if window_busy(home, sid, start, env.alive) != Some(true) {
+        return Err(NOT_WORKING.into());
+    }
+    let id = next_request_id('a', start);
+    write_request(home, sid, &id, &json!({ "v": 1, "id": id, "op": "abort", "at": start }))?;
+    let mut waited = 0;
+    loop {
+        if let Some(r) = read_control_result(home, sid, &id) {
+            return if done(&r) { Ok(()) } else { Err(NOT_WORKING.into()) };
+        }
+        if waited >= env.wait_ms {
+            withdraw(home, sid, &id)?;
+            return Err(NO_ANSWER.into());
+        }
+        (env.sleep)(env.poll_ms);
+        waited += env.poll_ms;
+    }
+}
+
+pub fn run_command(home: &Path, sid: &str, command: &str, args: &str, env: &SetModelEnv) -> Result<Ran, String> {
+    let start = ready_for_self_ops(home, sid, env)?;
+    let id = next_request_id('c', start);
+    write_request(home, sid, &id, &json!({ "v": 1, "id": id, "op": "run_command", "command": command, "args": args, "at": start }))?;
+    let r = await_request(home, sid, &id, env, json!({ "did": "queued" }), |v| match v.get("error").and_then(Value::as_str) {
+        _ if done(v) => Ok(v.clone()),
+        Some("terminal_only") => Ok(json!({ "did": "terminal_only" })),
+        _ => Err("pi 沒能執行這個指令".to_string()),
+    })?;
+    Ok(match r.get("did").and_then(Value::as_str) {
+        Some("queued") => Ran::Queued,
+        Some("compacting") => Ran::Compacting,
+        Some("terminal_only") => Ran::TerminalOnly,
+        _ => Ran::Sent,
+    })
+}
+
+const NO_ANSWER: &str = "pi 沒有回應（可能是 pi 的 ASN 擴充太舊，請更新擴充後再試）";
+
+fn withdraw(home: &Path, sid: &str, id: &str) -> Result<(), String> {
+    match std::fs::remove_file(control_dir(home).join(sid).join(format!("{id}.json"))) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("pi 沒有回應，這個請求也收不回來，之後可能會照做：{e}")),
+        _ => Ok(()),
+    }
+}
+
 fn await_request(home: &Path, sid: &str, id: &str, env: &SetModelEnv, queued_v: Value, outcome: impl Fn(&Value) -> Result<Value, String>) -> Result<Value, String> {
     if window_busy(home, sid, (env.now)(), env.alive) == Some(true) {
         return Ok(queued_v);
@@ -201,8 +272,8 @@ fn await_request(home: &Path, sid: &str, id: &str, env: &SetModelEnv, queued_v: 
             if window_busy(home, sid, (env.now)(), env.alive) == Some(true) {
                 return Ok(queued_v);
             }
-            let _ = std::fs::remove_file(control_dir(home).join(sid).join(format!("{id}.json")));
-            return Err("pi 沒有回應（可能是 pi 的 ASN 擴充太舊，請更新擴充後再試）".into());
+            withdraw(home, sid, id)?;
+            return Err(NO_ANSWER.into());
         }
         (env.sleep)(env.poll_ms);
         waited += env.poll_ms;

@@ -16,7 +16,12 @@ pub(super) fn status_of(v: &Value) -> Option<&'static str> {
     }
 }
 
+const ABORTED: &str = "aborted";
+
 fn why(shown: &str, error: &str) -> String {
+    if error == ABORTED {
+        return super::acp_worker::half_done(shown, "中途被停止。");
+    }
     match classify_failure(error) {
         Some("quota") => format!("{shown} 的額度用完了（或被限流），請稍後再試。"),
         Some("auth") => format!("{shown} 需要登入：帳號登入失效或還沒登入。請在那台電腦登入 pi，好了再寄一次。"),

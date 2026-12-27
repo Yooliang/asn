@@ -22,7 +22,6 @@
   "partner.interrupt_idle": "它現在沒有在做事，不用停",
   "partner.interrupt_kept": "已經做完的部分會留著，還沒做完的不會自己補做",
   "partner.interrupt_old": "那台電腦的 ASN 還不能停下這一輪，請先更新",
-  "partner.interrupt_pi": "pi 視窗還不能從這裡停下",
   "partner.interrupt_queue": "對話留著；排在後面的信會接著做",
   "partner.interrupt_sender": "寄這封信的人會收到「沒有做完」",
   "partner.new_chat": "開新對話",

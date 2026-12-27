@@ -5,8 +5,8 @@ import { dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent'
 import { Type } from 'typebox'
-import { ASN_NAME_ENTRY, ackEntry, asnNameFrom, formatInjection, nextEntries, pruneDone, removeWindow, resolveWindowName, turnError, usageTotalsOf, validSessionId, windowRecord, writeWindow } from './inbox.mjs'
-import { nextRequests, pickModel, pruneControl, writeResult } from './control.mjs'
+import { ASN_NAME_ENTRY, ackEntry, asnNameFrom, compactionsOf, formatInjection, nextEntries, pruneDone, removeWindow, resolveWindowName, subagentNames, turnError, usageTotalsOf, validSessionId, windowRecord, writeWindow } from './inbox.mjs'
+import { BUSY_OPS, nextRequests, pickModel, pruneControl, runCommand, writeResult } from './control.mjs'
 import { MAX_FILES, buildSendArgv, buildStatusArgv, guardAsnSendInput, guardBash, resolveConfig, runSend } from './lib.mjs'
 
 const HEARTBEAT_MS = 60_000
@@ -42,6 +42,14 @@ function contextOf(ctx: { getContextUsage?: () => unknown }) {
 function totalsOf(ctx: { sessionManager: { getEntries: () => unknown; getHeader: () => unknown } }) {
   try {
     return usageTotalsOf(ctx.sessionManager.getEntries(), ctx.sessionManager.getHeader())
+  } catch {
+    return null
+  }
+}
+
+function compactionsIn(ctx: { sessionManager: { getEntries: () => unknown; getHeader: () => unknown } }) {
+  try {
+    return compactionsOf(ctx.sessionManager.getEntries(), ctx.sessionManager.getHeader())
   } catch {
     return null
   }
@@ -123,6 +131,10 @@ function registerInbox(pi: ExtensionAPI) {
   let error = ''
   let failedMails: { mail: string; error: string }[] = []
   let controlBusy = false
+  let asking: { kind?: string; title?: string } | null = null
+  let progressAt = 0
+  let halted = false
+  const subagents = new Map<string, { id: string; name: string; at: number }[]>()
   let asnName: { name: string; sessionWins: boolean } | null = null
 
   const stop = () => {
@@ -147,7 +159,7 @@ function registerInbox(pi: ExtensionAPI) {
     beat = () => {
       try {
         const name = resolveWindowName({ env: process.env, sessionName: pi.getSessionName(), cwd: ctx.cwd, asn: asnName })
-        writeWindow(windowsDir, windowRecord({ sessionId: id, name, pid: process.pid, cwd: ctx.cwd, state, model: ctx.model?.id, provider: ctx.model?.provider, context: contextOf(ctx), totals: totalsOf(ctx), error, failedMails, at: Date.now() }))
+        writeWindow(windowsDir, windowRecord({ sessionId: id, name, pid: process.pid, cwd: ctx.cwd, state, model: ctx.model?.id, provider: ctx.model?.provider, context: contextOf(ctx), totals: totalsOf(ctx), error, failedMails, asking, progressAt, compactions: compactionsIn(ctx), subagents: [...subagents.values()].flat(), at: Date.now() }))
       } catch {}
     }
     const poll = () => {
@@ -168,16 +180,34 @@ function registerInbox(pi: ExtensionAPI) {
         }
       } catch {}
     }
-    // 第三期：遠端控制（目前只有 set_model）。橋把請求寫成檔案，這裡呼叫 pi.setModel 再把結果寫回檔案（見 control.mjs）。
-    // 工作進行中不動（換模型換到一半的那一輪行為不明），等閒置再處理；橋端有逾時
     const pollControl = async () => {
-      if (controlBusy || !ctx.isIdle()) return
+      const idle = ctx.isIdle()
+      for (const r of nextRequests(controlDir, id, seenControl, 3, BUSY_OPS)) {
+        if (!idle) {
+          halted = true
+          ctx.abort()
+        }
+        writeResult(controlDir, id, r.id, idle ? { ok: false, error: 'idle' } : { ok: true, did: 'aborted' })
+      }
+      if (controlBusy || !idle) return
       controlBusy = true
       try {
         for (const r of nextRequests(controlDir, id, seenControl, 3)) {
-          let result: { ok: boolean; model?: string; provider?: string; name?: string; error?: string; providers?: string[] }
+          let result: { ok: boolean; did?: string; model?: string; provider?: string; name?: string; error?: string; providers?: string[] }
+          if (r.op === 'run_command') {
+            try {
+              result = runCommand(r, {
+                commands: () => pi.getCommands(),
+                compact: (more: string) => ctx.compact({ ...(more ? { customInstructions: more } : {}), onComplete: () => beat(), onError: (e: Error) => ctx.hasUI && ctx.ui.notify(`壓縮沒有成功：${e.message}`, 'error') }),
+                send: (line: string) => pi.sendUserMessage(line, { expandPromptTemplates: true }),
+              })
+            } catch {
+              result = { ok: false, error: 'failed' }
+            }
+            writeResult(controlDir, id, r.id, result)
+            return
+          }
           if (r.op === 'set_name') {
-            // 改名：先改 pi 的 session 名，再記一筆「ASN 改過名」（比 session_info 新，重開後照 ASN 給的）
             try {
               pi.setSessionName(r.name)
               pi.appendEntry(ASN_NAME_ENTRY, { name: r.name })
@@ -224,6 +254,34 @@ function registerInbox(pi: ExtensionAPI) {
   pi.on('agent_start', async () => {
     state = 'busy'
     error = ''
+    halted = false
+    progressAt = Date.now()
+    beat()
+  })
+  const moved = () => {
+    progressAt = Date.now()
+  }
+  pi.on('turn_start', async () => moved())
+  pi.on('message_update', async () => moved())
+  pi.on('tool_execution_update', async () => moved())
+  pi.on('tool_execution_start', async (event) => {
+    moved()
+    if (event.toolName !== 'subagent') return
+    subagents.set(event.toolCallId, subagentNames(event.args).map((name: string, n: number) => ({ id: `${event.toolCallId}-${n}`, name, at: Date.now() })))
+    beat()
+  })
+  pi.on('tool_execution_end', async (event) => {
+    moved()
+    if (subagents.delete(event.toolCallId)) beat()
+  })
+  pi.on('session_compact', async () => beat())
+  pi.on('ui_prompt_start', async (event) => {
+    asking = { kind: event.kind, title: event.title }
+    beat()
+  })
+  pi.on('ui_prompt_end', async () => {
+    asking = null
+    moved()
     beat()
   })
   pi.on('agent_end', async (event) => {
@@ -231,7 +289,9 @@ function registerInbox(pi: ExtensionAPI) {
   })
   pi.on('agent_settled', async () => {
     state = 'idle'
-    if (error && mail) failedMails = [...failedMails, { mail, error }].slice(-10)
+    subagents.clear()
+    const why = halted ? 'aborted' : error
+    if (why && mail) failedMails = [...failedMails, { mail, error: why }].slice(-10)
     mail = ''
     beat()
   })

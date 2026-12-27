@@ -13,7 +13,7 @@ const PRESSED_STOP: &str = "它的視窗被按過中斷，要有人先在那裡�
 const EMPTY_HANDOFF: &str = "它回了話，但沒有交接的內容";
 const TOOK_TOO_LONG: &str = "等了很久（最長 3 小時），交接還沒寫完";
 const GO: &str = "（收發室）你是剛接手的下一任。前面那一則就是前任留給你的交代，照著它把手上的工作接下去。";
-const NO_HANDOFF_WORDS: &str = "（收發室）使用者替你換了一段新的對話，前一段沒有留下交接。需要知道之前做到哪，可以讀前一段對話的紀錄";
+pub(super) const NO_HANDOFF_WORDS: &str = "（收發室）使用者替你換了一段新的對話，前一段沒有留下交接。需要知道之前做到哪，可以讀前一段對話的紀錄";
 const NOT_SEEN: &str = "新的 Codex 視窗開了，但一直沒看到它接上（可能停在確認畫面，請到電腦前看一下）";
 
 fn ask_text(op: &Op) -> String {

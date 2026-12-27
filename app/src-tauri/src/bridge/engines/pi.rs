@@ -32,6 +32,8 @@ pub fn inbox_dir(home: &Path) -> PathBuf {
 }
 
 pub const USAGE_EXT: u64 = 3;
+const WAITS_FOR_YOU: &str = "等你回答";
+const ASKED_MAX: usize = 60;
 pub const OLD_EXT_DETAIL: &str = "ASN 的 pi 擴充較舊，請更新";
 
 fn clean_name(s: &str) -> String {
@@ -63,7 +65,8 @@ fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bo
     if name.is_empty() {
         return None;
     }
-    let status = if v.get("state").and_then(Value::as_str) == Some("busy") { "busy" } else { super::pi_fail::status_of(&v).unwrap_or("idle") };
+    let asking = v.get("asking").filter(|a| a.is_object());
+    let status = if asking.is_some() { "waiting" } else if v.get("state").and_then(Value::as_str) == Some("busy") { "busy" } else { super::pi_fail::status_of(&v).unwrap_or("idle") };
     let cwd = v.get("cwd").and_then(Value::as_str).unwrap_or("");
     let (context_pct, context_used, context_limit) = context_fields(&v);
     Some(Window {
@@ -77,7 +80,7 @@ fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bo
         engine_label: None,
         no_fallback: false,
         cwd_label_override: None,
-        detail: (v.get("ext").and_then(Value::as_u64).unwrap_or(0) < USAGE_EXT).then(|| OLD_EXT_DETAIL.to_string()),
+        detail: asking.map(asked).or_else(|| (v.get("ext").and_then(Value::as_u64).unwrap_or(0) < USAGE_EXT).then(|| OLD_EXT_DETAIL.to_string())),
         context_pct, context_used, context_limit,
         mod_loaded: true,
         model: model_label(&v),
@@ -87,6 +90,15 @@ fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bo
         partner_id: None,
         worker_id: None,
     })
+}
+
+fn asked(asking: &Value) -> String {
+    let title = clean_line(asking.get("title").and_then(Value::as_str).unwrap_or_default(), ASKED_MAX);
+    if title.is_empty() { WAITS_FOR_YOU.into() } else { format!("{WAITS_FOR_YOU}：{title}") }
+}
+
+fn clean_line(s: &str, max: usize) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ").chars().filter(|c| !c.is_control()).take(max).collect()
 }
 
 fn context_fields(v: &Value) -> (Option<u8>, Option<u64>, Option<u64>) {

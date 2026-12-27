@@ -148,12 +148,13 @@ impl PartnerOps {
         if op.op == "handover" {
             return self.handover_pi(op, window);
         }
-        if op.op != "model" {
-            return failed("pi 視窗目前只能看詳情、切換模型、改名、換班和關閉，其他操作尚未開放");
+        if op.op == INTERRUPT {
+            return self.interrupt_pi(window);
         }
-        let os = self.env.os();
-        let env = super::engines::pi_control::SetModelEnv { now: &|| self.env.now_ms(), alive: &|p| os.alive(p), sleep: &|ms| self.env.pi_sleep(ms), wait_ms: self.env.pi_wait_ms(), poll_ms: 500 };
-        match super::engines::pi_control::set_model(&self.env.pi_home(), window.session_id.as_deref().unwrap_or_default(), &pi_model_spec(&op.model), &env) {
+        if op.op != "model" {
+            return failed("pi 視窗不能重開，已經開著的也不用喚醒");
+        }
+        match self.pi_control_env(|env| super::engines::pi_control::set_model(&self.env.pi_home(), window.session_id.as_deref().unwrap_or_default(), &pi_model_spec(&op.model), env)) {
             Ok(v) if v.get("queued").and_then(Value::as_bool) == Some(true) => ok(
                 "pi 正在忙，已排隊：做完這一輪就會切換模型",
                 Some(json!({ "engine": "pi", "queued": true, "model": v.get("model"), "provider": v.get("provider") })),
@@ -176,12 +177,10 @@ impl PartnerOps {
         if !self.env.allow_remote() {
             return failed(CONSENT_OFF);
         }
-        let os = self.env.os();
         if self.typed_name_in_use(new, NameScope::Windows { awaiting: false }) {
             return failed("這台電腦已經有同名的視窗，換個名字");
         }
-        let env = super::engines::pi_control::SetModelEnv { now: &|| self.env.now_ms(), alive: &|p| os.alive(p), sleep: &|ms| self.env.pi_sleep(ms), wait_ms: self.env.pi_wait_ms(), poll_ms: 500 };
-        match super::engines::pi_control::set_name(&self.env.pi_home(), window.session_id.as_deref().unwrap_or_default(), new, &env) {
+        match self.pi_control_env(|env| super::engines::pi_control::set_name(&self.env.pi_home(), window.session_id.as_deref().unwrap_or_default(), new, env)) {
             Ok(v) if v.get("queued").and_then(Value::as_bool) == Some(true) => ok("pi 正在忙，已排隊：做完這一輪就會改名", Some(json!({ "engine": "pi", "queued": true, "new_name": new }))),
             Ok(_) => ok("已改名", Some(json!({ "engine": "pi", "new_name": new }))),
             Err(e) => failed(e),

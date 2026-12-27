@@ -704,6 +704,7 @@ mod takeover_perm;
 pub(crate) use self::takeover::{takeover, takeover_look, TakeoverLookReq, TakeoverReq};
 mod engine_ops;
 mod pi_handover;
+mod pi_self;
 mod codex_handover;
 mod codex_manage;
 mod dispatch;

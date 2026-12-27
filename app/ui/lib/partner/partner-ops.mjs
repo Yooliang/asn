@@ -58,20 +58,15 @@ export const REASON = {
   restartOnlyAcp: '「重開」只用在 ASN 內建通道的工作者；一般視窗請用「換班接手」',
   get notWorking() { return t('partner.interrupt_idle') },
   get claudeInterrupt() { return t('partner.interrupt_claude') },
-  get piInterrupt() { return t('partner.interrupt_pi') },
   get newChatWho() { return t('partner.new_chat_who') },
   webRename: '網頁不能改視窗的名字，請在手機或電腦上改',
 }
 const ACP_WHY = {
   resume: '這個夥伴由 ASN 內建通道執行，不需要喚醒；要重新啟動請用「重開」',
 }
-export const PI_OPS = ['info', 'rename', 'model', 'handover', 'close']
+export const PI_OPS = ['info', 'rename', 'model', 'handover', 'close', INTERRUPT_OP, NEW_CHAT_OP]
 const lostArgsText = r => (r.dropped_args?.length ? t('partner.args_lost', { n: r.dropped_args.length }) : r.dropped_args === null && r.kept_terminal === true ? t('partner.args_unread') : '')
-const PI_WHY = {
-  get [INTERRUPT_OP]() { return REASON.piInterrupt },
-  get [NEW_CHAT_OP]() { return REASON.newChatWho },
-  restart: REASON.restartOnlyAcp,
-}
+const PI_WHY = { restart: REASON.restartOnlyAcp }
 export const CODEX_OPS = ['info', 'rename', 'close', 'handover', 'interrupt', 'new_chat']
 const CODEX_WHY = {
   get model() { return t('ops.codex_no_model') },
@@ -222,10 +217,10 @@ function itemReason(key, friend, engine, offline, ctx) {
   if (engine === 'other') return REASON.otherEngine
   const label = OP_LABEL[key]
   if (engine === 'pi') {
-    if (key === 'resume') return offline ? resumeReason(friend, ctx) : REASON.alreadyOnline   // 喚醒（#468）：關掉的 pi 用同一段對話重開
+    if (key === 'resume') return offline ? resumeReason(friend, ctx) : REASON.alreadyOnline
     if (!PI_OPS.includes(key)) return PI_WHY[key]
     if (offline) return `這個 pi 視窗已離線，現在不能「${label}」`
-    return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx)
+    return gateReason(key, friend, ctx) || unpairedReason(key, friend, ctx) || (key === INTERRUPT_OP && !mayBeWorking(friend) ? REASON.notWorking : '')
   }
   if (engine === 'codex') {
     if (key === 'resume') return offline ? resumeReason(friend, ctx) : REASON.alreadyOnline

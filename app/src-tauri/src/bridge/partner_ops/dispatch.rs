@@ -214,11 +214,11 @@ impl PartnerOps {
     /// pi 那一位：照目錄記的對話編號或程序找它現在登記的視窗；沒開著的只能喚醒
     pub(super) fn execute_pi_partner(&self, op: &Op, partner: &Partner) -> OpResult {
         match self.pi_window_of(partner) {
-            // 切換模型、改名、關閉底下照登記的視窗名找（`read_windows` 讀出來的名字不重複），交給它找到的那一扇的名字
+            Some(window) if op.op == NEW_CHAT => self.new_chat_pi(op, &window, partner),
             Some(window) => self.execute_pi(&Op { name: window.name.clone(), ..op.clone() }, &window),
             None => match op.op.as_str() {
                 "resume" => self.resume(op),
-                "restart" | "remove" | INTERRUPT | NEW_CHAT => failed(UNSUPPORTED),
+                "restart" | "remove" => failed(UNSUPPORTED),
                 _ => failed(PI_WINDOW_GONE),
             },
         }
