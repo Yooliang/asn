@@ -5,6 +5,8 @@ export const CATALOG = {
   "accounts.email_bad": { "zh-Hant": "email 格式不對", "en": "Invalid email format" },
   "accounts.switch_bad": { "zh-Hant": "這次切換帳號的紀錄格式不對", "en": "Invalid account switch record" },
   "accounts.switch_list_bad": { "zh-Hant": "要查的切換帳號紀錄格式不對", "en": "Invalid list of account switches to look up" },
+  "accounts.switch_still_sent": { "zh-Hant": "已送出，還在等那台回應。晚點看帳號清單有沒有換過去。", "en": "Sent. Still waiting for that device to respond. Check the account list later to see if it switched." },
+  "accounts.switch_still_taken": { "zh-Hant": "還在等那台按同意，結果還沒回來。晚點看帳號清單有沒有換過去。", "en": "Still waiting for someone to approve on that device. Check the account list later to see if it switched." },
   "chat.line_too_often": { "zh-Hant": "開得太頻繁了，請五分鐘後再來", "en": "You've opened this too often. Come back in five minutes." },
   "chat.no_such_message": { "zh-Hant": "群組裡還沒有第 {n} 則。", "en": "Message {n} isn't in this group yet." },
   "chat.older_full": { "zh-Hant": "這裡最多顯示最近 {n} 則，更早的沒有刪掉，只是這裡看不到。", "en": "Only the latest {n} messages are shown here. Older ones haven't been deleted." },

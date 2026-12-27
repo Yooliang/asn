@@ -1,6 +1,7 @@
 
 import { BAD_REQUEST_TEXT, OFFLINE_TEXT, hasCjk, isOffline } from '../notice/plain-errors.mjs'
 import { SECURITY_TEXT } from '../settings/security.mjs'
+import { t } from '../i18n/t.mjs'
 
 export const SWITCH_RESULT_OK_MS = 6000
 export const SWITCH_SYNC_MS = 30000
@@ -10,6 +11,8 @@ export const SWITCH_NOT_TAKEN_MS = 30000
 export const SWITCH_NOT_TAKEN_TEXT = '那台還沒收到，最多等 3 分鐘。'
 export const SWITCH_BUSY_TEXT = '那台還有一個切換在處理中，最久 10 分鐘會自動作廢，請稍後再試。'
 export const notTakenText = (st, waitedMs) => (st?.status === 'pending' && waitedMs >= SWITCH_NOT_TAKEN_MS ? SWITCH_NOT_TAKEN_TEXT : '')
+
+export const switchStillText = status => (status === 'taken' ? t('accounts.switch_still_taken') : t('accounts.switch_still_sent'))
 
 export const SWITCH_CANCELLED_DETAIL = '發起端取消了這次切換'
 export const SWITCH_CANCEL_TEXT = Object.freeze({
@@ -57,7 +60,7 @@ const failRaw = f => (f?.error ? errRaw(f.error) : f ? JSON.stringify(f) : '')
  */
 export function switchFailReason(f) {
   const x = f ?? {}
-  if (x.code === 'timeout') return '那台沒有回應，請稍後再試。'
+  if (x.code === 'timeout') return switchStillText(x.status)
   if (x.code === 'missing') return '查不到這次切換的結果，請稍後再試。'
   if (x.code === 'no_id') return '後台沒有收到這次切換，請稍後再試。'
   if (x.status === 'denied') return notAllowedText(x) || '那台的使用者沒有同意。'
@@ -116,6 +119,14 @@ export function createSwitchTracker({ state, log = () => {}, sleep = ms => new P
       clearLater(key, seq)
       return state[key]
     }
+    const reread = async () => { try { await reload() } catch (e) { log('[帳號切換] 重讀帳號列表失敗：', key, errRaw(e)) } }
+    const inUse = () => { try { return synced() === true } catch (e) { log('[帳號切換] 判斷列表有沒有更新失敗：', key, errRaw(e)); return false } }
+    if (r?.fail?.code === 'timeout') {
+      log('[帳號切換] 還沒等到結果：', key, failRaw(r.fail))
+      await reread()
+      if (!inUse()) { put(key, { phase: 'waiting', text: switchFailReason(r.fail), seq }); return state[key] }
+      r = { ok: true }
+    }
     if (!r?.ok) {
       log('[帳號切換] 沒有切換成功：', key, failRaw(r?.fail))
       put(key, { phase: 'fail', text: SWITCH_RESULT_TEXT.fail(switchFailReason(r?.fail)), seq })
@@ -124,11 +135,9 @@ export function createSwitchTracker({ state, log = () => {}, sleep = ms => new P
     const deadline = now() + syncMs
     let ok = false
     for (;;) {
-      try { await reload() } catch (e) { log('[帳號切換] 切換後重讀列表失敗：', key, errRaw(e)) }
-      if (state[key]?.seq !== seq) return state[key] ?? null   // 期間又按了別的（理論上被擋掉），不蓋掉新的
-      let now1 = false
-      try { now1 = synced() === true } catch (e) { log('[帳號切換] 判斷列表有沒有更新失敗：', key, errRaw(e)) }
-      if (now1) { ok = true; break }
+      await reread()
+      if (state[key]?.seq !== seq) return state[key] ?? null
+      if (inUse()) { ok = true; break }
       if (now() >= deadline) break
       await sleep(pollMs)
     }

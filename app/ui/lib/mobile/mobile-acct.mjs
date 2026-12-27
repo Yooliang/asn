@@ -9,7 +9,8 @@ import { buildDeviceTree } from '../device/device-tree.mjs'
 import { withDeviceBuddies } from '../device/device-buddies.mjs'
 import { REPORT_RETRY_MS, shouldRetryReport } from '../device/device-state.mjs'
 import { nextReport } from '../core/report-reload.mjs'
-import { SWITCH_CANCELLED_DETAIL, SWITCH_CANCEL_TEXT, cancelFailText, notTakenText, switchFailReason } from '../account/switch-result.mjs'
+import { SWITCH_CANCELLED_DETAIL, SWITCH_CANCEL_TEXT, cancelFailText, notTakenText, switchFailReason, switchStillText } from '../account/switch-result.mjs'
+import { switchRounds } from '../account/switch-wait.mjs'
 import { acctErrorText } from '../account/acct-error.mjs'
 import { uniqueStrings } from '../core/value.mjs'
 
@@ -107,24 +108,20 @@ export async function runAcctSwitch(transport, node, email, { onUpdate = () => {
       } finally { asking = false }
     },
   } : null
-  for (let i = 0; i < pollMax; i++) {
-    await sleep(pollMs)
-    if (stopped) return emit(stopped)
-    let st
-    try { st = ((await transport.acctStatus([sent.id]))?.switches ?? []).find(x => x.id === sent.id) } catch (e) { return emit({ phase: 'failed', text: acctErrorText(e), done: true, fail: { error: e } }) }
+  const read = () => (stopped ? null : transport.acctStatus([sent.id]))
+  for await (const { st, waited, last: end, tell, trouble, why } of switchRounds({ id: sent.id, read, sleep, pollMs, pollMax })) {
     if (stopped) return emit(stopped)
     if (!st) return emit({ phase: 'failed', text: '查不到這個指令的結果。', done: true, fail: { code: 'missing' } })
     if (st.status === 'failed' && st.detail === SWITCH_CANCELLED_DETAIL) return emit(cancelled)
-    const waited = (i + 1) * pollMs
-    const text = remoteStatusText(st, email, waited)
+    const text = tell(remoteStatusText(st, email, waited))
     if (isFinalStatus(st.status)) return emit({ phase: st.status === 'ok' ? 'done' : 'failed', text, done: true, ...(st.status === 'ok' ? {} : { fail: { status: st.status, detail: st.detail } }) })
+    if (end) return emit({ phase: 'waiting', text: switchStillText(st.status), done: true, fail: { code: 'timeout', status: st.status, detail: why } })
     const slow = notTakenText(st, waited)
     const offer = cancel && slow && cancelNote !== SWITCH_CANCEL_TEXT.taken && cancelNote !== SWITCH_CANCEL_TEXT.over
     last = { phase: 'waiting', text, done: false, ...(offer ? { cancel } : {}) }
     if (asking) continue
-    emit({ ...last, note: cancelNote ? (st.status === 'taken' ? SWITCH_CANCEL_TEXT.taken : cancelNote) : slow })
+    emit({ ...last, note: cancelNote ? (st.status === 'taken' ? SWITCH_CANCEL_TEXT.taken : cancelNote) : trouble || slow })
   }
-  return emit({ phase: 'failed', text: '等太久了，那台電腦沒有回應；稍後再看它的帳號清單。', done: true, fail: { code: 'timeout' } })
 }
 
 // 「設備與帳號」內頁上方的兩個分頁（#650）；預設「設備」

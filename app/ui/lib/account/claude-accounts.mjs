@@ -5,7 +5,8 @@ import { nextReport, reportsDue } from '../core/report-reload.mjs'
 import { acctErrorText } from './acct-error.mjs'
 import { accountsErrorText as errText } from '../notice/plain-errors.mjs'
 import { makeAccountsApi } from '../core/tauri.mjs'
-import { createSwitchTracker, notAllowedText, notTakenText, switchRowKey } from './switch-result.mjs'
+import { createSwitchTracker, notAllowedText, notTakenText, switchRowKey, switchStillText } from './switch-result.mjs'
+import { switchRounds } from './switch-wait.mjs'
 
 export const CURRENT_UNREADABLE = '讀不到目前登入的帳號'   // 跟 Rust claude_login::UNREADABLE_TEXT 同一句
 export const SWITCH_NOTICE = '已切換，開著的 Claude 視窗不用重開。'
@@ -202,18 +203,13 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     try {
       const sent = await api.remoteRequest(node, email, vendor)
       onMsg(remoteStatusText({ status: 'pending' }))
-      for (let i = 0; i < pollMax; i++) {
-        await sleep(pollMs)
-        const v = await api.remoteStatus([sent.id])
-        const st = (v?.switches ?? []).find(x => x.id === sent.id)
+      for await (const { st, waited, last, tell, trouble, why } of switchRounds({ id: sent.id, read: () => api.remoteStatus([sent.id]), sleep, pollMs, pollMax })) {
         if (!st) { onMsg('查不到這個指令的結果。'); return { ok: false, fail: { code: 'missing' } } }
-        const waited = (i + 1) * pollMs
-        onMsg(remoteStatusText(st, email, waited))
-        onNote(notTakenText(st, waited))
+        onMsg(tell(remoteStatusText(st, email, waited)))
+        onNote(trouble || notTakenText(st, waited))
         if (isFinalStatus(st.status)) return st.status === 'ok' ? { ok: true } : { ok: false, fail: { status: st.status, detail: st.detail } }
-        if (i === pollMax - 1) { onMsg('等太久了，對方電腦沒有回應；稍後再看對方的帳號清單。'); return { ok: false, fail: { code: 'timeout' } } }
+        if (last) { onMsg(switchStillText(st.status)); return { ok: false, fail: { code: 'timeout', status: st.status, detail: why } } }
       }
-      return { ok: false, fail: { code: 'timeout' } }
     } catch (e) { return { ok: false, fail: { error: e } } }
   }
   const remoteSwitch = async email => {
