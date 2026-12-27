@@ -592,7 +592,6 @@ pub(crate) struct PartnerOps {
     /// 喚醒目錄沒有列的離線夥伴時，開窗前登記的「對話 → 代號」：收發橋每輪認人之前取走、寫進夥伴目錄（見 partner_ops/inherit.rs，#2706）
     /// 本機副本（`local_twin`）和原本那份共用同一個清單：收發橋只讀原本那份
     inherits: Arc<Mutex<Vec<(crate::partner::id::SessionId, PartnerId)>>>,
-    /// 手機開新夥伴時預留編號的那幾段對話（見 partner_ops/launch_inherit.rs，#2903）：收發橋取走後等視窗帶著它出現，期間不替新視窗向後台要號
     launch_armed: Mutex<Vec<crate::partner::id::SessionId>>,
     compact: Mutex<compact::CompactState>,
     record_left: Mutex<restart_left::Record>,
@@ -601,7 +600,6 @@ pub(crate) struct PartnerOps {
 
 const CLOSED_MAX: usize = 200;
 
-/// 同一位夥伴同時只處理一個操作：這一次輪到了沒有（#2498 3c-2、#2479）
 #[derive(Debug, PartialEq, Eq)]
 enum Turn {
     /// 輪到了，做完要放掉

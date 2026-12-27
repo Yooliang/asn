@@ -85,8 +85,6 @@ impl PartnerOps {
         self.results.send(kept).await;
     }
 
-    /// 守門 6：內建收發室 log 與該夥伴的往來記錄（誰下的令、何時、做了什麼、結果）。
-    /// 往來記錄寫到指令帶的代號那一位；沒帶或目錄認不得就只記 log，不拿指令帶的名字找人
     pub(super) fn record(&self, op: &Op, r: &OpResult) {
         let what = op.what();
         let who = op.who();

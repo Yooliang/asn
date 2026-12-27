@@ -2,9 +2,18 @@ use super::*;
 use crate::relay::tests::fake_server;
 use serde_json::json;
 
-fn dead() -> String {
+fn hangs_up() -> (String, Arc<Mutex<usize>>) {
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    format!("http://{}/relay", l.local_addr().unwrap())
+    let url = format!("http://{}/relay", l.local_addr().unwrap());
+    let hits = Arc::new(Mutex::new(0));
+    let h2 = hits.clone();
+    std::thread::spawn(move || {
+        for c in l.incoming().flatten() {
+            *h2.lock().unwrap() += 1;
+            drop(c);
+        }
+    });
+    (url, hits)
 }
 
 fn outbox(url: String, file: PathBuf, again: &'static [u64]) -> Arc<ResultOutbox> {
@@ -38,9 +47,26 @@ async fn _8493_連不上時一輪只試一筆_後台單筆出錯不擋別筆() {
     let (url, seen) = fake_server(500);
     outbox(url, f.clone(), &[]).resend_round().await;
     assert_eq!(seen.lock().unwrap().len(), 2);
-    let o = outbox(dead(), f, &[]);
+    let (url, hits) = hangs_up();
+    let o = outbox(url, f, &[]);
     o.resend_round().await;
+    assert_eq!(*hits.lock().unwrap(), 1);
     assert_eq!(o.waiting().len(), 2, "都還留著");
+}
+
+#[tokio::test]
+async fn _8493_先前那次晚到_不刪後來的結果_正在送的補報不重送() {
+    let d = tempfile::tempdir().unwrap();
+    let (url, seen) = fake_server(200);
+    let o = outbox(url, d.path().join("r.json"), &[]);
+    let first = o.keep("launch_result", json!({ "id": "a", "status": "unconfirmed" }));
+    let last = o.keep("launch_result", json!({ "id": "a", "status": "ok" }));
+    o.resend_round().await;
+    assert_eq!(seen.lock().unwrap().len(), 0, "兩次都還在送");
+    o.send(first).await;
+    assert_eq!(o.waiting().iter().map(|x| x.body["status"].clone()).collect::<Vec<_>>(), ["ok"]);
+    o.send(last).await;
+    assert!(o.waiting().is_empty());
 }
 
 #[tokio::test]
