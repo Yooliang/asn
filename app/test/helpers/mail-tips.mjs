@@ -26,15 +26,18 @@ function statusLine(s, S) {
 
 export function tipsText(tips, { catalog = TIPS, vendor = tips?.vendor } = {}) {
   if (!tips || tips.v !== catalog.v) return ''
-  const key = catalog.vendors[vendor] ? vendor : 'auto'
-  const lines = [
-    `${catalog.head} ${fill(catalog.about, { v: tips.v, at: taipei(tips.at) })}`,
-    ...catalog.common.filter(c => !(c.skip ?? []).includes(key)).map(c => c.text),
-    ...catalog.vendors[key],
-    ...(tips.acts ?? []).filter(a => catalog.acts[a]).map(a => catalog.acts[a]),
-    ...(tips.status ?? []).map(s => statusLine(s, catalog.status)),
-    ...(tips.now ? [fill(catalog.status.late, { at: taipei(tips.now.at) }), ...tips.now.status.map(s => statusLine(s, catalog.status))] : []),
-    catalog.foot,
+  const { fixed, changing, foot } = catalog
+  const key = fixed.vendors[vendor] ? vendor : 'auto'
+  const changed = [
+    ...(tips.acts ?? []).filter(a => changing.acts[a]).map(a => changing.acts[a]),
+    ...(tips.status ?? []).map(s => statusLine(s, changing.status)),
+    ...(tips.now ? [fill(changing.status.late, { at: taipei(tips.now.at) }), ...tips.now.status.map(s => statusLine(s, changing.status))] : []),
   ]
-  return lines.join('\n')
+  return [
+    `${fixed.head} ${fill(fixed.about, { v: tips.v })}`,
+    ...fixed.common.filter(c => !(c.skip ?? []).includes(key)).map(c => c.text),
+    ...fixed.vendors[key],
+    ...(changed.length ? [`${changing.head} ${fill(changing.about, { at: taipei(tips.at) })}`, ...changed] : []),
+    foot,
+  ].join('\n')
 }

@@ -148,7 +148,7 @@ test('#1917 列缺口：看得出哪一家缺哪一項，共用的有標出來�
   const codex = gapsOf(d, { vendor: 'codex' }).filter(r => r.route === 'local').map(r => r.id)
   assert.ok(codex.includes('rename') && !codex.includes('mail-in'))
   assert.equal(gapsOf(d, { vendor: 'minimax' }).find(r => r.route === 'pi' && r.id === 'handover').shared, true)
-  const off = gapsOf(copy(), { vendor: 'minimax' }).filter(r => r.route === 'cloud')
+  const off = gapsOf(copy(), { vendor: 'deepseek' }).filter(r => r.route === 'cloud')
   assert.deepEqual(off.map(r => [r.id, r.status]), [['*', 'cannot']], '整種開法用不到的也要列，不能看起來像沒缺')
   assert.ok(off[0].why)
   const run = spawnSync(process.execPath, [path.join(ROOT, 'app/test/tools/vendor-gaps.mjs'), 'codex', '--all'], { encoding: 'utf8' })

@@ -14,7 +14,7 @@ const codex = JSON.parse(fs.readFileSync(new URL('../../shared/vendors/codex.jso
 const CLAIMED = {
   interrupt: PARTNER_OPS.includes('interrupt'),
   new_chat: PARTNER_OPS.includes('new_chat'),
-  codex_resume: ['done', 'partial', 'ready'].includes(codex.routes.local.items.resume.status),
+  codex_resume: ['done', 'partial'].includes(codex.routes.local.items.resume.status) || files.some(f => f.endsWith('_partner_op_resume_codex.sql')),
   cloud_rename: CAPS_KEYS.includes('partner_ops'),
 }
 const NAME = 'function public.asn_relay_partner_op('
