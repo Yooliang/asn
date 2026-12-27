@@ -6,7 +6,10 @@
     },
     "install": {
       "status": "todo",
-      "why": "還沒寫"
+      "why": "npm 官方有雜湊、簽章和出處證明，等擁有者定能不能照這個一鍵安裝",
+      "issues": [
+        6593
+      ]
     },
     "open": {
       "status": "done"
