@@ -27,7 +27,7 @@ import { arrangeMenu } from '../../lib/partner/partner-menu.mjs'
 import { pinMenuItem } from '../../lib/chat/chat-pins.mjs'
 import { computed, nextTick, reactive, ref, watch } from './boot.mjs'
 import { bridge, chatPins, info, togglePinChat } from './startup-prefs.mjs'
-import { asnMap, core, friends } from './core-roster.mjs'
+import { asnLastMap, asnMap, core, friends } from './core-roster.mjs'
 import { isRoomChat } from '../../lib/mobile/mobile-rooms.mjs'
 import { openProjectPick } from './project-menu.mjs'
 import {
@@ -77,7 +77,7 @@ export async function refreshOpsCtx() {
   Object.assign(opsCtx, ctx)
   if (ctx.signedIn === null || !ctx.loaded) opsCtxAt = 0
 }
-export const buddyOpsCtx = computed(() => ({ ...opsCtx, friends: friends.value, asn: asnMap.value }))
+export const buddyOpsCtx = computed(() => ({ ...opsCtx, friends: friends.value, asn: asnMap.value, asnLast: asnLastMap.value, selfNode: info.node }))
 export const buddyOpItems = computed(() => partnerMenuItems(buddyMenuFriend.value, buddyOpsCtx.value).map(i => ({ ...i, key: i.key.slice(2) })))
 export const opDlg = reactive({ open: false, op: '', friend: null, item: null, taken: [] })
 export function openPartnerOp(it) {

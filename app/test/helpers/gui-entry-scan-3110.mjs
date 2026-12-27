@@ -58,6 +58,7 @@ export const GATE_ALLOWED = [
   { file: 'launch/term/facade.rs', impl: 'impl super::win_term::WinTermHost for LiveTerms', fn: 'service', callee: 'service_for', count: 1, reason: 'WinTermHost::service 覆寫的服務狀態來源，第三參數是 MUX_OFF_REASON 有沒有記下開不成原因；PiTermHost::service 覆寫轉呼叫這支，兩支覆寫本體另逐字斷言，刪掉 Pi 覆寫退回 trait 預設 On 會紅' },
   { file: 'launch/term/watch.rs', impl: '', fn: 'live_with', callee: 'service_for', count: 1, reason: '啟動時算面板服務狀態，只在 background 時寫入，第三參數是 blocked || locked' },
   { file: 'launch/term/watch.rs', impl: '', fn: 'live_with', callee: 'set_panel_service', count: 1, reason: '全正式碼唯一一處寫面板服務狀態，就在 watch 的 if background 裡寫 service_for 的結果；別處再寫（例如寫死 On）會被登記擋下' },
+  { file: 'launch/term/grok_resume.rs', impl: 'impl<R: Runner, F: Fs> TermService<R, F>', fn: 'grok_ready', callee: 'panel_error', count: 1, reason: '接手 Grok 開終端之前先擋服務沒在用（#6519）；resume_grok 開窗前先呼叫 grok_ready' },
   { file: 'launch/term/open.rs', impl: 'impl<R: Runner, F: Fs> TermService<R, F>', fn: 'start', callee: 'panel_error', count: 1, reason: '面板入口 start 開頭擋下服務沒在用，解析指令與開窗之前' },
 ]
 

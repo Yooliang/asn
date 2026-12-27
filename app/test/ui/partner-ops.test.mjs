@@ -47,7 +47,8 @@ test('接手：送出前一定要勾「我已了解」（二次確認），沒�
   const { ADOPT_ACK } = await import('../../ui/lib/partner/partner-ops.mjs')
   const f = GROK()
   const item = menuItems(f, ctx).find(i => i.key === 'handover')
-  assert.match(ADOPT_ACK, /關掉終端機/)
+  assert.match(ADOPT_ACK, /會先關掉原本的 grok（終端機留著）/)
+  assert.match(ADOPT_ACK, /看不到它忙不忙，正在做的事會被中斷/)
   assert.match(opFormError(f, 'handover', { note: '' }, item), /勾選/)
   assert.equal(opFormError(f, 'handover', { ack: true }, item), '')
   assert.equal(opFormError(W('H', '小文'), 'handover', {}, menuItems(W('H', '小文'), ctx).find(i => i.key === 'handover')), '', '一般夥伴不受影響')
@@ -55,15 +56,34 @@ test('接手：送出前一定要勾「我已了解」（二次確認），沒�
   assert.ok(!('partner_id' in buildOpRequest(f, 'handover', { ack: true })))
 })
 
-test('接手完成：一行字說專屬工作者載入了同一段對話；成功後不再重複「先關掉終端機那個 grok」（接手前確認視窗已有）；不出現交接檔與「新視窗」', () => {
-  const v = opProgressView({ status: 'ok', result: { kind: 'adopt', name: 'grok-接手-專案', already: false } }, { op: 'handover' })
+test('#6519 接手 Grok 完成：說在哪個 ASN 終端接回、原本的已關閉；失敗帶手動接回的指令', () => {
+  const done = opProgressView({ status: 'ok', result: { kind: 'grok_term', name: 'grok-接手-專案', old_pid: 65324 } }, { op: 'handover' })
+  assert.equal(done.text, '已接手，在 ASN 終端「grok-接手-專案」接回同一段對話，原本的 grok 已關閉')
+  assert.equal(done.done, true)
+  const cmd = "cd '/home/a/專案' && 'grok' '--resume' '01a16c6d-6842-71c0-a78d-911586798d88'"
+  const failed = opProgressView({ status: 'failed', detail: `原本的 grok 已關閉，新的沒開起來。對話還在，可以手動接回：${cmd}（終端服務沒有回應）` }, { op: 'handover' })
+  assert.ok(failed.text.includes(cmd), failed.text)
+})
+
+test('#6523 接手 Grok 有參數沒帶過來：畫面只講件數，名稱進記錄；讀不到參數要講', () => {
+  const view = extra => opProgressView({ status: 'ok', result: { kind: 'grok_term', name: 'g', old_pid: 1, ...extra } }, { op: 'handover' })
+  const lost = view({ dropped_args: ['--rules', '--effort'], args_read: true })
+  assert.equal(lost.text, '已接手，在 ASN 終端「g」接回同一段對話，原本的 grok 已關閉，有 2 個啟動參數沒帶過來')
+  assert.match(lost.log.join(''), /--rules --effort/)
+  assert.match(view({ dropped_args: [], args_read: false }).text, /讀不到原本的啟動參數，用預設開/)
+  assert.doesNotMatch(view({ dropped_args: [], args_read: true }).text, /參數/)
+})
+
+test('#6512 接手完成：一行字說專屬工作者載入了同一段對話、原本的已關閉；不出現交接檔與「新視窗」', () => {
+  const v = opProgressView({ status: 'ok', result: { kind: 'adopt', name: 'grok-接手-專案', already: false, closed: true } }, { op: 'handover' })
   assert.equal(v.phase, 'done')
-  assert.equal(v.text, '已接手，專屬工作者「grok-接手-專案」載入了同一段對話')
+  assert.equal(v.text, '已接手，專屬工作者「grok-接手-專案」載入了同一段對話，原本的 grok 已關閉')
   assert.doesNotMatch(v.text, /關掉終端機|新視窗|交接檔/)
   assert.equal(v.extra, undefined)
   assert.equal(v.steps, undefined)
   assert.equal(v.log, undefined, '接手 grok 沒有要寫進 log 的補充')
-  assert.equal(opProgressView({ status: 'ok', result: { kind: 'adopt', name: 'x', already: true } }, { op: 'handover' }).text, '已經接手過了（專屬工作者「x」）')
+  assert.equal(opProgressView({ status: 'ok', result: { kind: 'adopt', name: 'x', already: true, closed: true } }, { op: 'handover' }).text, '已經接手過了（專屬工作者「x」），原本的 grok 已關閉')
+  assert.equal(opProgressView({ status: 'ok', result: { kind: 'adopt', name: 'x', already: false } }, { op: 'handover' }).text, '已接手，專屬工作者「x」載入了同一段對話。那台電腦的 ASN 是舊版，請自己關掉終端機那個 grok', '舊版電腦不會替人關，結果要講')
   assert.match(opProgressView({ status: 'failed', detail: '找不到這個 grok 正在用的對話，所以不接手' }, { op: 'handover' }).text, /沒有成功：找不到這個 grok/)
 })
 

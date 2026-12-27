@@ -1,13 +1,9 @@
 use super::acp_config::{WorkerCfg, WorkerKey};
-use super::acp_worker::admin::LoadState;
 use super::acp_worker::{Store, WorkerHandle};
 use super::{EngineEvent, EventTx, KeylessList};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-
-/// 接手載入對話最多等這麼久（毫秒）：子程序冷啟動加 session/load
-pub const ADOPT_WAIT_MS: u64 = 60_000;
 
 pub trait AcpAdmin: Send + Sync {
     fn has_worker(&self, key: &WorkerKey) -> bool;
@@ -34,11 +30,9 @@ pub trait AcpAdmin: Send + Sync {
     fn rename(&self, _key: &WorkerKey, _new_name: &str) -> Result<Value, String> {
         Err("這台電腦的 ASN 還不能替這類工作者改名".into())
     }
-    /// 換班接手（清掉對話後重開，第一則提示是接班說明）
     fn handover(&self, key: &WorkerKey, note: &str) -> Result<Value, String>;
-    /// 接手：另開一個專屬的 Grok 工作者，載入指定的對話（session）。會等到載入成功或失敗才回；只動自己新開的工作者，不碰任何既有程序
-    fn adopt(&self, _session_id: &str, _cwd: &str) -> Result<Value, String> {
-        Err("沒有可以接手的 Grok 工作者設定".into())
+    fn session_holder(&self, _session_id: &str) -> Option<String> {
+        None
     }
 }
 
@@ -109,15 +103,8 @@ pub struct AcpAdminImpl {
 pub struct AdoptEnv {
     pub make: Arc<dyn Fn(Arc<WorkerCfg>) -> WorkerHandle + Send + Sync>,
     pub store: Arc<Store>,
-    pub file: PathBuf,
-    pub events: EventTx,
-    pub wait_ms: u64,
-    /// 沒有現成的 Grok 工作者時，用「開新夥伴」的 grok 啟動設定（授權、白名單、執行檔檢查都照開新夥伴那條路）做接手的底；參數是要接手的資料夾
-    pub base: Arc<dyn Fn(&str) -> Result<WorkerCfg, String> + Send + Sync>,
 }
 
-/// 接手名冊（重啟後把專屬工作者建回來）：[(name, session_id, cwd, worker_id)]。舊的那一筆沒有 worker_id 就是空字串，不補。
-/// 沒有檔案＝空名冊；檔在但讀不到（被占用、權限）或讀不懂回錯，讓呼叫端記 log、不把「讀不到」當成「沒有人」
 pub fn try_read_adopted(file: &Path) -> Result<Vec<(String, String, String, String)>, String> {
     super::partner_queue::try_read_roster(file, "接手夥伴記錄", "adopted", "session_id")
 }
@@ -161,19 +148,6 @@ pub fn is_handed_over(file: &Path, key: &WorkerKey) -> bool {
     rows.as_ref().and_then(|v| v["adopted"].as_array()).is_some_and(|a| a.iter().any(|e| key.is_row(e) && e["handed_over"] == true))
 }
 
-fn remember_adopted(file: &Path, row: Value) -> Result<(), String> {
-    edit_adopted(file, |arr| {
-        let key = WorkerKey::of_row(&row);
-        arr.retain(|e| match WorkerKey::of_row(e) {
-            Some(old) => key.as_ref() != Some(&old),
-            None => e.get("name") != row.get("name"),
-        });
-        arr.push(row);
-        Ok(())
-    })
-}
-
-/// 從接手名冊的內容拿掉 `key` 那一位的各筆
 fn drop_rows(rows: &mut Vec<Value>, key: &WorkerKey) {
     rows.retain(|e| !key.is_row(e));
 }
@@ -302,6 +276,10 @@ impl AcpAdminImpl {
             return Err("還沒有對話，請先寄一封信給它".into());
         }
         Ok((i, roster))
+    }
+
+    fn holder_in(&self, env: &AdoptEnv, session_id: &str) -> Option<String> {
+        self.workers.lock().unwrap().iter().find(|s| !session_id.is_empty() && env.store.get(s.handle.cfg()) == session_id).map(|s| s.name.clone())
     }
 
     fn move_files(&self, store: &Arc<Store>, roster: Roster, key: &WorkerKey, name: &str, new_name: &str) -> Result<(), String> {
@@ -479,73 +457,12 @@ impl AcpAdmin for AcpAdminImpl {
         Ok(json!({ "kind": "acp", "pid": pid, "handoff_done": false }))
     }
 
-    fn adopt(&self, session_id: &str, cwd: &str) -> Result<Value, String> {
-        let env = (self.adopt)().ok_or("沒有可以接手的 Grok 工作者設定")?;
-        let using = self.workers.lock().unwrap().iter().find(|s| !session_id.is_empty() && env.store.get(s.handle.cfg()) == session_id).map(|s| s.name.clone());
-        if let Some(name) = using {
-            return Ok(json!({ "kind": "adopt", "name": name, "already": true }));
-        }
-        // 以現有的 Grok 工作者（名單引擎 grok、標準 ACP）的設定為底；沒有就不做，不猜指令
-        let existing = self
-            .workers
-            .lock()
-            .unwrap()
-            .iter()
-            .map(|s| s.handle.cfg().clone())
-            .find(|c| c.roster_engine == "grok" && c.protocol == "acp" && !c.adopted);
-        let base = match existing {
-            Some(c) => c,
-            None => (env.base)(cwd)?,
-        };
-        let mut name = super::grok_adopt::worker_name(cwd, "");
-        if let Some(w) = self.holder_of(&name) {
-            if env.store.get(w.cfg()) == session_id {
-                return Ok(json!({ "kind": "adopt", "name": name, "already": true }));
-            }
-            name = super::grok_adopt::worker_name(cwd, session_id);
-            if let Some(w) = self.holder_of(&name) {
-                if env.store.get(w.cfg()) == session_id {
-                    return Ok(json!({ "kind": "adopt", "name": name, "already": true }));
-                }
-                return Err("已經有同名的專屬工作者在用別的對話，沒辦法再開".into());
-            }
-        }
-        let cfg = Arc::new(super::grok_adopt::adopted_cfg(&base, &name, cwd, session_id));
-        env.store.set(&cfg, session_id);
-        let w = (env.make)(cfg.clone());
-        let slot = Slot::of(w.clone()).ok_or("這個工作者的設定不完整，沒辦法開起來")?;
-        let key = slot.key.clone();
-        w.mark_adopted();
-        self.workers.lock().unwrap().push(slot);
-        w.start();
-        let t0 = std::time::Instant::now();
-        let outcome = loop {
-            match w.load_state(session_id) {
-                LoadState::Ready => break Ok(()),
-                LoadState::Failed(e) => break Err(e),
-                LoadState::Loading => {}
-            }
-            if t0.elapsed().as_millis() as u64 > env.wait_ms {
-                break Err("等了太久，對話還沒載入完".to_string());
-            }
-            std::thread::sleep(std::time::Duration::from_millis(50));
-        };
-        if let Err(e) = outcome {
-            w.stop();
-            self.workers.lock().unwrap().retain(|s| s.key != key);
-            env.store.clear(&cfg);
-            return Err(format!("專屬工作者沒能載入那段對話，已撤掉：{e}"));
-        }
-        // 成功才寫進接手名冊。寫不進去時工作者照跑，只是重啟後不會回來：記一行
-        if let Err(e) = remember_adopted(&env.file, json!({ "name": name, "session_id": session_id, "cwd": cwd, "worker_id": cfg.worker_id })) {
-            env.store.note(format!("acp: adopted roster not saved, this worker will not survive a restart: {e}"));
-        }
-        let _ = env.events.send(EngineEvent::RosterChanged("acp"));
-        Ok(json!({ "kind": "adopt", "name": name, "already": false }))
+    fn session_holder(&self, session_id: &str) -> Option<String> {
+        self.holder_in(&(self.adopt)()?, session_id)
     }
+
 }
 
-/// 測試用：照畫面上的名字找到那一位的固定編號鍵，再叫管理入口
 #[cfg(test)]
 pub mod by_shown {
     use super::{AcpAdmin, WorkerKey};
@@ -584,11 +501,11 @@ pub mod by_shown {
         pub fn rename(&self, shown: &str, to: &str) -> Result<Value, String> {
             self.0.rename(&self.key(shown), to)
         }
+        pub fn session_holder(&self, session_id: &str) -> Option<String> {
+            self.0.session_holder(session_id)
+        }
         pub fn handover(&self, shown: &str, note: &str) -> Result<Value, String> {
             self.0.handover(&self.key(shown), note)
-        }
-        pub fn adopt(&self, session_id: &str, cwd: &str) -> Result<Value, String> {
-            self.0.adopt(session_id, cwd)
         }
     }
 }
@@ -627,32 +544,22 @@ mod tests {
         let f = d.path().join("acp-adopted.json");
         let old = json!({ "name": "舊的", "session_id": "sess-old", "cwd": "C:/old", "extra": 1 });
         let odd = json!({ "note": "讀不出名字的一筆" });
+        let row = |n: &str, s: &str, c: &str, k: &str| json!({ "name": n, "session_id": s, "cwd": c, "worker_id": k });
         std::fs::write(&f, json!({ "version": 1, "adopted": [old, odd] }).to_string()).unwrap();
         assert_eq!(read_adopted(&f), vec![("舊的".to_string(), "sess-old".to_string(), "C:/old".to_string(), String::new())], "舊筆沒有編號就是空的");
+        std::fs::write(&f, json!({ "version": 1, "adopted": [old, odd, row("甲", "sess-a", "C:/a", "k1"), row("乙", "sess-b", "C:/b", "k2")] }).to_string()).unwrap();
         let raw = || serde_json::from_str::<Value>(&std::fs::read_to_string(&f).unwrap()).unwrap()["adopted"].clone();
-        let row = |n: &str, s: &str, c: &str, k: &str| json!({ "name": n, "session_id": s, "cwd": c, "worker_id": k });
         let key = |k: &str| WorkerKey::new(k).unwrap();
-        remember_adopted(&f, row("甲", "sess-a", "C:/a", "k1")).unwrap();
-        assert_eq!(raw(), json!([old, odd, row("甲", "sess-a", "C:/a", "k1")]));
         rename_adopted(&f, &key("k1"), "乙").unwrap();
-        assert_eq!(raw(), json!([old, odd, row("乙", "sess-a", "C:/a", "k1")]));
+        assert_eq!(raw(), json!([old, odd, row("乙", "sess-a", "C:/a", "k1"), row("乙", "sess-b", "C:/b", "k2")]), "同名而鍵不同是兩位，只改指到的那一位");
         assert!(rename_adopted(&f, &key("k9"), "丁").is_err(), "沒有這一把鍵");
-        // 同名而鍵不同是兩位，都留著；同一把鍵才取代
-        remember_adopted(&f, row("乙", "sess-b", "C:/b", "k2")).unwrap();
-        assert_eq!(raw(), json!([old, odd, row("乙", "sess-a", "C:/a", "k1"), row("乙", "sess-b", "C:/b", "k2")]));
-        remember_adopted(&f, row("乙二", "sess-b2", "C:/b2", "k2")).unwrap();
-        assert_eq!(raw(), json!([old, odd, row("乙", "sess-a", "C:/a", "k1"), row("乙二", "sess-b2", "C:/b2", "k2")]), "同一把鍵＝新值");
         let gone = || edit_adopted(&f, |arr| {
             drop_rows(arr, &key("k2"));
             Ok(())
         });
         gone().unwrap();
         assert_eq!(raw(), json!([old, odd, row("乙", "sess-a", "C:/a", "k1")]), "只刪指到的那一位");
-        // 同名而沒有固定編號鍵的舊筆清掉
-        remember_adopted(&f, row("舊的", "sess-n", "C:/n", "k4")).unwrap();
-        assert_eq!(raw(), json!([odd, row("乙", "sess-a", "C:/a", "k1"), row("舊的", "sess-n", "C:/n", "k4")]));
         std::fs::write(&f, "{壞").unwrap();
-        assert!(remember_adopted(&f, row("丙", "sess-c", "C:/c", "k3")).is_err());
         assert!(rename_adopted(&f, &key("k1"), "丙").is_err());
         assert!(gone().is_err());
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "{壞", "舊內容不能被洗掉");

@@ -39,7 +39,7 @@
    "app/src-tauri/src/bridge/engines/acp_worker/admin.rs": 1,
    "app/src-tauri/src/bridge/engines/aegis.rs": 5,
    "app/src-tauri/src/bridge/engines/golden.rs": 2,
-   "app/src-tauri/src/bridge/engines/grok_adopt.rs": 2,
+   "app/src-tauri/src/bridge/engines/grok_adopt.rs": 1,
    "app/src-tauri/src/bridge/engines/mod.rs": 2,
    "app/src-tauri/src/bridge/engines/partner_queue.rs": 3,
    "app/src-tauri/src/bridge/engines/pi_control.rs": 3,

@@ -94,10 +94,13 @@
           "why": "還沒寫"
         },
         "adopt": {
-          "status": "partial",
-          "why": "原本那個不會先關，補好的在分支",
+          "status": "done",
+          "why": "接回後在 ASN 終端，看得到畫面但收不到信；沒在真的 Windows 上試過",
           "issues": [
-            6512
+            6512,
+            6519,
+            6523,
+            6526
           ]
         },
         "interrupt": {
