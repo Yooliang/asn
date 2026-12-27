@@ -1,8 +1,5 @@
 import { sinceMs } from '../core/paced-query.mjs'
 
-// 終端畫面往上看更早的內容（#904 B3）。平常每幅只送畫面；人往上捲到頂、或停在不是底部時，才向後端要「一次」歷史，
-// 拿到之後凍結重畫（新的畫面幅只存起來），直到使用者回到底部或按「回到最新」才恢復。這裡只放純函式與狀態機，不碰 xterm 與 DOM。
-
 /** 一次向後端要幾行歷史（後端夾在 1..1000） */
 export const HISTORY_LINES = 1000
 /** 這次沒有歷史、或讀取失敗之後，多久內不再要 */
@@ -59,15 +56,6 @@ export function historyScrollTop({ oldTop, oldMax, histCount, rowHeight, newMax 
   return Math.min(Math.max(0, newMax), Math.max(0, top))
 }
 
-/**
- * 歷史的狀態機：'live'（平常）→ 'loading'（已經去要了）→ 'frozen'（拿到歷史、凍結重畫）→ 回 'live'。
- * 時間由呼叫端傳入（毫秒），好測。
- *   request(now)        → 代號（>0＝去要）或 0（不要要）：不在 live、或還在冷卻都不要；要的過程中重複呼叫不重複要
- *   loaded(代號, 歷史行數, now) → true＝凍結；false＝沒有歷史（回 live、冷卻）或代號過期（什麼都不做）
- *   failed(代號, now)   → 回 live、冷卻
- *   frame(f)            → 存下最新一幅；回傳這幅要不要畫（凍結時 false）
- *   release()           → 回 live；原本是凍結就回最新一幅（拿去重畫），否則 null；載入中也取消那次載入
- */
 export function createHistory({ cooldownMs = HISTORY_COOLDOWN_MS } = {}) {
   let state = 'live', token = 0, coolAt = -Infinity, latest = null
   return {

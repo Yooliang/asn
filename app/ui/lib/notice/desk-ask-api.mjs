@@ -73,10 +73,10 @@ export function createDeskAskApi({ friend, selfNode, local, remote, now = Date.n
     let result
     try {
       const noted = await local.choose(partnerId, args.hash, args.choiceN)
-      result = { id: args.id, status: 'done', ...(noted === true ? { detail: 'noted' } : {}) }   // 和別台的結果同一個欄位
+      result = { id: args.id, status: 'done', ...(noted === true ? { detail: 'noted' } : {}) }
       sent = { id: args.id, at: now() }
     } catch (e) {
-      result = { id: args.id, status: 'failed', detail: String(e?.message ?? e) }   // 沒送成要寫在框裡和對話裡
+      result = { id: args.id, status: 'failed', detail: String(e?.message ?? e) }
     }
     shown = null
     results = [...results.filter(r => r.id !== args.id), result].slice(-KEPT_RESULTS)
