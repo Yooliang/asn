@@ -5,7 +5,6 @@ import fs from 'node:fs'
 import { createBackend } from '../../ui/lib/web/web-backend.mjs'
 import { createWebSession } from '../../ui/lib/web/web-session.mjs'
 import { createWebHost } from '../../ui/lib/web/web-host.mjs'
-import { launchBody } from '../../ui/lib/web/web-remote-ops.mjs'
 import { setHost } from '../../ui/lib/core/host.mjs'
 import { DEFAULT_IMPLS, transportsFor } from '../../ui/shells/transports.mjs'
 import { capsWeb } from '../../ui/shells/caps-web.mjs'
@@ -17,7 +16,6 @@ globalThis.crypto ??= webcrypto
 const BASE = 'https://relay.example.test'
 const UUID1 = '11111111-1111-4111-8111-111111111111'
 const VECTORS = JSON.parse(fs.readFileSync(new URL('../../../shared/test-vectors/launch-body.json', import.meta.url), 'utf8'))
-const noKey = ({ client_id, ...rest }) => rest
 const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)) }, removeItem: k => { m.delete(k) } } }
 
 function webRig(reply = () => ({ json: {} })) {
@@ -51,8 +49,7 @@ test('#6862 送給後台的內容和手機相同：跟 Rust 讀同一份向量�
     const r = webRig(() => ({ json: { id: UUID1 } }))
     if (c.out) {
       assert.deepEqual(await r.api.launch(c.in), { id: UUID1 }, JSON.stringify(c.in))
-      assert.deepEqual([r.calls[0].action, noKey(r.calls[0].body)], ['launch', noKey(c.out)], JSON.stringify(c.in))
-      assert.deepEqual(launchBody({ body: c.in }), c.out)
+      assert.deepEqual([r.calls[0].action, r.calls[0].body], ['launch', c.out], JSON.stringify(c.in))
     } else {
       await assert.rejects(r.api.launch(c.in), e => e.message === c.error, JSON.stringify(c.in))
       assert.equal(r.calls.length, 0)
@@ -97,5 +94,5 @@ test('#6862 對方離線：後台把沒被取走的那次標失敗，網頁追�
 
 test('#6862 替別台開送出失敗時畫面用白話，不把後台代碼原樣貼出來', () => {
   const src = fs.readFileSync(new URL('../../ui/pages/list/ads-terms.mjs', import.meta.url), 'utf8')
-  assert.match(src, /await launchApi\.launch\(body\)\.catch\(e => \{ throw new Error\(launchErrorText\(e\)\) \}\)/)
+  assert.match(src, /await sendLaunch\(body, body => launchApi\.launch\(body\)\)\.catch\(e => \{ throw new Error\(launchErrorText\(e\)\) \}\)/)
 })

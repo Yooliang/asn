@@ -18,7 +18,6 @@ export function createSamePress({ newId = newClientId, now = Date.now } = {}) {
 }
 
 const samePress = createSamePress()
-const isRecord = v => typeof v === 'object' && v !== null && !Array.isArray(v)
 
-export const sendLaunch = (body, send) => (isRecord(body) ? samePress(`launch ${body.node} ${body.name}`, body, send) : send(body))
-export const sendPartnerOp = (body, send) => (isRecord(body) && body.op !== 'info' ? samePress(`op ${body.node} ${body.partner_id || body.name}`, body, send) : send(body))
+export const sendLaunch = (body, send) => samePress(`launch ${body.node} ${body.name}`, body, send)
+export const sendPartnerOp = (body, send) => (body.op === 'info' ? send(body) : samePress(`op ${body.node} ${body.partner_id ?? body.name}`, body, send))

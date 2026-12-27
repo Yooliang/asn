@@ -5,7 +5,6 @@ import fs from 'node:fs'
 import { createBackend } from '../../ui/lib/web/web-backend.mjs'
 import { createWebSession } from '../../ui/lib/web/web-session.mjs'
 import { createWebHost } from '../../ui/lib/web/web-host.mjs'
-import { partnerOpBody } from '../../ui/lib/web/web-remote-ops.mjs'
 import { setHost } from '../../ui/lib/core/host.mjs'
 import { DEFAULT_IMPLS, transportsFor } from '../../ui/shells/transports.mjs'
 import { capsWeb } from '../../ui/shells/caps-web.mjs'
@@ -21,7 +20,6 @@ globalThis.crypto ??= webcrypto
 const BASE = 'https://relay.example.test'
 const OP_ID = '11111111-1111-4111-8111-111111111111'
 const VECTORS = JSON.parse(fs.readFileSync(new URL('../../../shared/test-vectors/partner-op-body.json', import.meta.url), 'utf8'))
-const noKey = ({ client_id, ...rest }) => rest
 const memory = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)) }, removeItem: k => { m.delete(k) } } }
 const friend = { id: 'n_abc123/claude', partnerId: 'p_0123456789abcdef0123', node: 'n_abc123', agent: '夥伴-1', nick: '夥伴-1', status: 'idle', engine: 'claude', kind: 'claude' }
 
@@ -57,8 +55,7 @@ test('#6863 送給後台的內容和手機相同：跟 Rust 讀同一份向量�
         assert.equal(r.calls.length, 0)
       } else {
         await run
-        assert.deepEqual([r.calls[0].action, r.calls[0].method, noKey(r.calls[0].body)], [action, 'POST', noKey(c.out)], JSON.stringify(c))
-        if (key === 'op') assert.deepEqual(partnerOpBody({ body: c.in }), c.out)
+        assert.deepEqual([r.calls[0].action, r.calls[0].method, r.calls[0].body], [action, 'POST', c.out], JSON.stringify(c))
         assert.equal(r.calls[0].headers['x-asn-user'], 'Bearer header.payload.signature')
       }
     }
@@ -72,7 +69,8 @@ test('#6863 關閉、換模型：網頁送出、查進度一路走到完成', as
     const last = await runPartnerOp(r.api, friend, op, input, { onUpdate: v => views.push(v), sleep: async () => {} })
     assert.equal(last.phase, 'done', op)
     assert.deepEqual(r.calls.map(c => c.action), ['partner_op', 'partner_ops'])
-    assert.deepEqual(noKey(r.calls[0].body), { node: friend.node, partner_id: friend.partnerId, ...want })
+    const { client_id, ...sent } = r.calls[0].body
+    assert.deepEqual(sent, { node: friend.node, partner_id: friend.partnerId, ...want })
     assert.deepEqual(r.calls[1].body, { ids: [OP_ID] })
   }
 })

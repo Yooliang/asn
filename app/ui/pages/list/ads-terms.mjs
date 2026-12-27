@@ -9,6 +9,7 @@ import {
 } from '../../lib/term/term-chat.mjs'
 import { createPartnerNoticePoller, noticeStillFor } from '../../lib/partner/partner-notice.mjs'
 import { closeUnlessBusy } from '../../lib/core/dialog.mjs'
+import { sendLaunch } from '../../lib/core/client-id.mjs'
 import { launchApi, launchSetupApi, localTermApi, partnerNoticeApi } from './ops-transport.mjs'
 import { isPhone } from '../../shells/current-shell.mjs'
 import { createAutoResumePoller } from '../../lib/launch/auto-resume.mjs'
@@ -81,7 +82,7 @@ export async function submitPartnerDlg() {
       if (partnerDlg.model && !launchModelPick.value) throw new Error(MODEL_PICK_ERR)
       const body = remoteLaunchRequest({ node: partnerDlg.node, profile: partnerDlg.profile, name: partnerDlg.name, cwd: partnerDlg.cwd, first: partnerDlg.firstMessage, piModel: partnerDlg.piModel }, { run: dlgAuto.value.run, row: dlgRow.value, launcher: dlgRemoteLauncher.value, model: launchModelPick.value })
       if (!body) throw new Error('那台的 pi 模型清單裡沒有這個模型，請重新選一次')
-      const r = await launchApi.launch(body).catch(e => { throw new Error(launchErrorText(e)) })
+      const r = await sendLaunch(body, body => launchApi.launch(body)).catch(e => { throw new Error(launchErrorText(e)) })
       if (!r?.id) throw new Error('送出失敗')
       launchPending.value = withLaunchId(launchPending.value, pend.id, r.id)
       launchTrack.value = [...launchTrack.value, { id: r.id, node: partnerDlg.node, name: partnerDlg.name.trim(), profile: partnerDlg.profile, model: body.model ?? '', pendingId: pend.id }]

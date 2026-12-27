@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { jsSource } from '../helpers/js-module.mjs'
 import { host, setHost } from '../../ui/lib/core/host.mjs'
-import { SAME_PRESS_MS, createSamePress } from '../../ui/lib/core/client-id.mjs'
+import { SAME_PRESS_MS, createSamePress, sendLaunch, sendPartnerOp } from '../../ui/lib/core/client-id.mjs'
 import { capsAndroid } from '../../ui/shells/caps-android.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { capsWeb } from '../../ui/shells/caps-web.mjs'
@@ -36,8 +36,8 @@ const quiet = p => p.catch(e => e)
 test('#8491 電腦、手機、網頁：開夥伴與視窗操作沒收到回應，照樣再按帶同一個編號；收到了、改了內容就換新的', async t => {
   for (const [kind, caps] of SHELLS) {
     for (const [send, body, changed] of [
-      [b => transportsFor(caps).launch.launch(b), { node: 'n1', name: `甲-${kind}`, cwd: 'C:/x', first_message: '看信' }, { first_message: '改一句' }],
-      [b => transportsFor(caps).partnerOps.partnerOp(b), { node: 'n1', partner_id: `p-${kind}`, op: 'handover' }, { note: '接著做' }],
+      [b => sendLaunch(b, transportsFor(caps).launch.launch), { node: 'n1', name: `甲-${kind}`, cwd: 'C:/x', first_message: '看信' }, { first_message: '改一句' }],
+      [b => sendPartnerOp(b, transportsFor(caps).partnerOps.partnerOp), { node: 'n1', partner_id: `p-${kind}`, op: 'handover' }, { note: '接著做' }],
     ]) {
       const sent = fakeHost(t, [DOWN, DOWN, DOWN, REFUSED, { id: 'a' }, { id: 'b' }])
       for (const b of [body, body, { ...body, ...changed }, body, body, body]) await quiet(send(b))
@@ -53,7 +53,7 @@ test('#8491 電腦、手機、網頁：開夥伴與視窗操作沒收到回應�
 test('#8491 同一位夥伴別的操作成功過，之前斷掉的那次就不再接回；別位夥伴的不受影響', async t => {
   const api = transportsFor(capsWeb).partnerOps
   const sent = fakeHost(t, [DOWN, DOWN, { id: 'woke' }])
-  const op = (partner_id, o) => quiet(api.partnerOp({ node: 'n1', partner_id, op: o }))
+  const op = (partner_id, o) => quiet(sendPartnerOp({ node: 'n1', partner_id, op: o }, api.partnerOp))
   await op('p-1', 'close'); await op('p-2', 'close'); await op('p-1', 'resume'); await op('p-1', 'close'); await op('p-2', 'close')
   const [one, two, , one2, two2] = ids(sent)
   assert.notEqual(one2, one)
@@ -62,7 +62,7 @@ test('#8491 同一位夥伴別的操作成功過，之前斷掉的那次就不�
 
 test('#8491 看詳情不帶編號，每次都問新的', async t => {
   const sent = fakeHost(t, [DOWN])
-  for (let i = 0; i < 2; i++) await quiet(transportsFor(capsAndroid).partnerOps.partnerOp({ node: 'n1', partner_id: 'p-9', op: 'info' }))
+  for (let i = 0; i < 2; i++) await quiet(sendPartnerOp({ node: 'n1', partner_id: 'p-9', op: 'info' }, transportsFor(capsAndroid).partnerOps.partnerOp))
   assert.deepEqual(ids(sent), [undefined, undefined])
 })
 
@@ -83,7 +83,7 @@ function page(name) {
   const followed = []
   const known = {
     partnerDlg, launchErrorText, plainMessage, FAIL_PREFIX, launchProgressView, withLaunchId, withReached, pendingFriend, foregroundOnlyProfile,
-    launchApi: transportsFor(capsWeb).launch, remoteLaunchRequest: buildLaunchRequest, info: { node: 'me' }, MODEL_CATALOG: [], core: { friends: new Map() },
+    sendLaunch, launchApi: transportsFor(capsWeb).launch, remoteLaunchRequest: buildLaunchRequest, info: { node: 'me' }, MODEL_CATALOG: [], core: { friends: new Map() },
     partnerCanRun: { value: true }, dlgAuto: { value: { run: 'term' } }, dlgRow: { value: remoteModelRows(launcher)[0] }, dlgRemoteLauncher: { value: launcher },
     launchModelPick: { value: '' }, partnerInTermService: { value: false }, launchPending: { value: [] }, launchTrack: { value: [] }, followPartnerLaunch: x => followed.push(x.id),
   }

@@ -35,7 +35,7 @@ const run = (api, friend, op, input, extra = {}) => {
 test('送出並輪詢：只送 node／name／op 與該動作的欄位，進度逐段回報到完成', async () => {
   const api = fakeApi([{ status: 'pending' }, { status: 'taken', detail: 'stage:handoff' }, { status: 'taken', detail: 'stage:closing' }, { status: 'ok', result: { handoff_path: 'D:/h/a.md', handoff_done: true } }])
   const { v, seen } = await run(api, F('H', '小文'), 'handover', { note: ' 先看 PR ', newName: 'x', model: 'y' })
-  assert.deepEqual(api.calls.op, [{ node: 'H', name: '小文', op: 'handover', note: '先看 PR' }])
+  assert.deepEqual(api.calls.op.map(({ client_id, ...rest }) => rest), [{ node: 'H', name: '小文', op: 'handover', note: '先看 PR' }])
   assert.deepEqual(api.calls.ops, [['op-1'], ['op-1'], ['op-1'], ['op-1']])
   assert.deepEqual(seen.map(x => x.text), ['正在發送指令…', '正在發送指令…', '請前任寫交接中…（第 1／3 步）', '關閉前任視窗中…（第 2／3 步）', '已換班，新視窗接手了'])
   assert.equal(v.phase, 'done'); assert.deepEqual(v.log, ['交接檔：D:/h/a.md']); assert.equal(v.extra, undefined)
@@ -49,7 +49,7 @@ test('送出失敗：沒登入、後台代碼都翻成中文，不洩漏英文�
   assert.match(r.v.text, /已經在線上/)
   const api = fakeApi([{ status: 'taken' }, { status: 'ok' }])
   r = await run(api, F('H', '小離', { status: 'offline' }), 'resume', { newName: 'x' })
-  assert.deepEqual(api.calls.op, [{ node: 'H', name: '小離', op: 'resume' }])
+  assert.deepEqual(api.calls.op.map(({ client_id, ...rest }) => rest), [{ node: 'H', name: '小離', op: 'resume' }])
   assert.equal(r.v.text, '已喚醒，視窗開好了。')
 })
 
