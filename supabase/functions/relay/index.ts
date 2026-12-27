@@ -20,6 +20,7 @@ import { handleDeviceRename } from "../_shared/device_rename.ts";
 import { clientIp } from "../_shared/client_ip.ts";
 import { handleDeviceReplace, handleDeviceReplaceCandidates, handleDeviceReplaceDismiss } from "../_shared/device_replace.ts";
 import { findSentByClientId, parseClientId, sendWithClientId } from "../_shared/send_client_id.ts";
+import { withMailTips, withRoomTips } from "../_shared/mail_tips.ts";
 import { recipientQuota, withRecipientQuota } from "../_shared/recipient_quota.ts";
 import { bellTopicsOf, handleChatHistory, personArgs, voiceArgs } from "../_shared/account_me.ts";
 import { normalizeRosterAgents, planRosterGroupSync, rosterBellTopics, rosterDropped } from "../_shared/roster.ts";
@@ -924,7 +925,8 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     const r = await handleAgentInbox({ rpc: async (fn, args) => await db.rpc(fn, args) }, me, "inbox", url.searchParams.get("agent"), undefined, url.searchParams.get("partner_id"));
     if (r.status !== 200) return json(r.status, r.body);
     const messages = await withAttachments({ rpc }, (r.body as { messages: unknown }).messages);
-    return messages ? json(200, { ...(r.body as object), messages }) : json(500, { error: "internal" });
+    if (!messages) return json(500, { error: "internal" });
+    return json(200, await withMailTips(rpc, me.id, { ...(r.body as object), messages }, Object.fromEntries(url.searchParams)));
   }
   if (action === "inbox_peek" && req.method === "GET") {
     const r = await handleAgentInbox({ rpc: async (fn, args) => await db.rpc(fn, args) }, me, "inbox_peek", url.searchParams.get("agent"), undefined, url.searchParams.get("partner_id"));
@@ -939,7 +941,8 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     const { data, error } = await readNodeInbox((fn, args) => db.rpc(fn, args), me.id, url.searchParams.get("exclude"));
     if (error) { console.error(error); return json(500, { error: "internal" }); }
     const messages = await withAttachments({ rpc }, data ?? []);
-    return messages ? json(200, { messages }) : json(500, { error: "internal" });
+    if (!messages) return json(500, { error: "internal" });
+    return json(200, await withMailTips(rpc, me.id, { messages }, Object.fromEntries(url.searchParams)));
   }
   if (action === "ack" && req.method === "POST") {
     const b = await req.json().catch(() => null);
@@ -1194,6 +1197,7 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
     if (action === "room_read" && r.status === 200 && typeof params.room === "string") {
       r.body.messages = await withRoomAttachments({ rpc }, params.room, r.body.messages);
       if (!r.body.messages) return json(500, { error: "internal" });
+      r.body = await withRoomTips(rpc, me.id, r.body, params);
     }
     if (missing.length && r.status === 200) r.body.attachments_missing = missing;
     return json(r.status, r.body);

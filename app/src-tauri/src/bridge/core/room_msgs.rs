@@ -62,7 +62,7 @@ impl Core {
                     if last_seq <= cur {
                         break;
                     }
-                    let res = match self.relay.api(&format!("room_read&room={}{as_agent}&since={cur}&limit={ROOM_PAGE}&brief=1", crate::relay::encode_component(&room_id)), None).await {
+                    let res = match self.api_with_tips(&format!("room_read&room={}{as_agent}&since={cur}&limit={ROOM_PAGE}&brief=1", crate::relay::encode_component(&room_id))).await {
                         Ok(r) => r,
                         Err(e) => {
                             self.log.line(&format!("room_read failed room={room_id} member={member}: {e}"));
@@ -213,7 +213,7 @@ impl Core {
         let window = rooms::member_window(&h.member);
         let as_agent = if window.is_empty() { String::new() } else { format!("&as_agent={}", crate::relay::encode_component(&window)) };
         let since = h.seq.saturating_sub(1);
-        let res = self.relay.api(&format!("room_read&room={}{as_agent}&since={since}&limit=100&brief=1", crate::relay::encode_component(&h.room_id)), None).await;
+        let res = self.api_with_tips(&format!("room_read&room={}{as_agent}&since={since}&limit=100&brief=1", crate::relay::encode_component(&h.room_id))).await;
         let mut delivered = false;
         match res {
             Err(e) => self.log.line(&format!("held room_read failed room={} #{}: {e}", h.room_id, h.seq)),
@@ -331,8 +331,16 @@ impl Core {
         }
         let prev = self.room_context(&room_id, member, seq).await;
         let pre_engine = if self.is_respond(to.as_ref()) { "respond".to_string() } else { self.engine_of(to.as_ref()) };
-        let body = rooms::room_body(msg, self.cfg.attach_cmd.as_deref());
-        let mut head = rooms::room_text_for_window(&room_name, &room_id, msg, self.cfg.attach_cmd.as_deref(), self.cfg.room_cmd.as_deref(), waited_ms, &pre_engine, self.window_has_plugin(to.as_ref()));
+        let has_plugin = self.window_has_plugin(to.as_ref());
+        let section = self.tips_section(msg.get("tips"), &pre_engine, has_plugin);
+        let bare = section.as_ref().and(msg.get("tips")).map(|tips| {
+            let mut m = msg.clone();
+            m["body"] = json!(mail::tips::body_without_acts(raw_body, tips));
+            m
+        });
+        let msg_shown = bare.as_ref().unwrap_or(msg);
+        let body = rooms::room_body(msg_shown, self.cfg.attach_cmd.as_deref());
+        let mut head = rooms::room_text_tips(&room_name, &room_id, msg_shown, self.cfg.attach_cmd.as_deref(), self.cfg.room_cmd.as_deref(), waited_ms, &pre_engine, has_plugin, section.as_deref());
         head.truncate(head.len() - body.len());
         let head = match late {
             Some(t) => Self::with_late_line(head, t, self.hold_auth),
