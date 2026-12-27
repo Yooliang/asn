@@ -526,10 +526,12 @@ const VERDICT_TEXT = { allow: '允許', ask: '詢問', deny: '拒絕' }
 const pick = (o, ...keys) => { for (const k of keys) if (o[k] != null && o[k] !== '') return o[k] }
 const short = (v, n = 200) => String(v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n)
 
-// 「Claude 外掛」一列的文字。mod＝這台電腦回報的外掛狀態（modOf 的結果）；loaded＝這個視窗有沒有載入（true／false／null 不知道）。純中文
+const CLAUDE_SAID = /[：（][^：（\u4e00-\u9fff]*[A-Za-z]{3}.*$/
+
 export function claudeModText(mod, loaded = null) {
   if (!mod || typeof mod !== 'object') return ''
-  const why = hasCjk(mod.reason ?? '') ? short(mod.reason, 60) : ''
+  const said = String(mod.reason ?? '').replace(CLAUDE_SAID, '')
+  const why = hasCjk(said) ? short(said, 60) : ''
   const ver = mod.version ? ` ${short(mod.version, 32)}` : ''
   switch (mod.state) {
     case 'installed':
