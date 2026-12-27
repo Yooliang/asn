@@ -103,25 +103,23 @@ impl LatestCache {
 static CACHE: std::sync::LazyLock<LatestCache> = std::sync::LazyLock::new(LatestCache::default);
 
 fn latest_from_vendor(id: &str, fetch: &dyn Fetch) -> Option<Result<String, String>> {
-    use crate::agent_setup::{agy_install, claude_install, codex_install};
+    use crate::agent_setup::{agy_install, claude_install, codex_install, pi_version};
     match id {
         "claude" => Some(claude_install::latest_version(fetch)),
         "codex" => Some(codex_install::latest_version(fetch)),
         "agy" => Some(agy_install::latest_version(fetch)),
+        "pi" => Some(pi_version::latest_version(fetch)),
         _ => None,
     }
 }
 
-/// 這家目前官方最新版；沒有來源、查不到、逾時、看不懂都是 None
 pub fn latest_for(cache: &LatestCache, id: &str, now: Instant, force: bool, fetch: &dyn Fetch) -> Option<String> {
-    // 先問有沒有來源：沒有來源的家不進快取、不發任何請求
-    if !matches!(id, "claude" | "codex" | "agy") {
+    if !matches!(id, "claude" | "codex" | "agy" | "pi") {
         return None;
     }
     cache.get(id, now, force, || latest_from_vendor(id, fetch).unwrap_or_else(|| Err("沒有官方來源".into())))
 }
 
-/// 版本狀態與要顯示的最新版（只有「有新版」才帶版本號）
 pub fn version_view(installed: &str, latest: Option<&str>) -> (VersionState, String) {
     let Some(l) = latest else { return (VersionState::Unknown, String::new()) };
     let s = compare_versions(installed, l);
@@ -217,6 +215,8 @@ pub fn status_here(force: bool) -> ToolsStatusSnapshot {
 
 mod grok;
 #[cfg(test)]
+mod pi_latest_tests;
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::agent_setup::claude_login::LoginState;
@@ -280,12 +280,9 @@ mod tests {
         let t = Instant::now();
         assert_eq!(latest_for(&cache, "claude", t, false, &f).as_deref(), Some("2.0.31"));
         assert_eq!(latest_for(&cache, "codex", t, false, &f).as_deref(), Some("0.48.0"));
-        // Grok、pi 沒有官方來源：不發任何請求
         let before = f.log.borrow().len();
         assert_eq!(latest_for(&cache, "grok", t, false, &f), None);
-        assert_eq!(latest_for(&cache, "pi", t, false, &f), None);
         assert_eq!(f.log.borrow().len(), before);
-        // 只連安裝流程已在用的官方網址
         assert!(f.log.borrow().iter().all(|u| u == CLAUDE_URL || u == CODEX_URL), "{:?}", f.log.borrow());
     }
 

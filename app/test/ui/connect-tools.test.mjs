@@ -38,7 +38,7 @@ test('沒偵測到 pi：就算勾了也不裝，照實說明；登入只是幫�
   const r = await runConnect({ pi: true, mod: true }, o, { piDetected: false })
   assert.ok(!calls.some(c => c[0] === 'pi'))
   assert.equal(r.find(x => x.key === 'pi').text, CONNECT_TEXT.piMissing)
-  assert.equal(CONNECT_TEXT.piLoginNote, '請在打開的視窗輸入 /login，ASN 不會看到你的登入資料')
+  assert.equal(CONNECT_TEXT.piLoginNote, '打開的視窗已經打好 /login，按 Enter 就開始登入。ASN 不會看到你的登入資料')
   assert.match(PI_DOC_URL, /^https:\/\/github\.com\//)
 })
 

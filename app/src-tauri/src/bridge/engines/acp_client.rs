@@ -221,8 +221,19 @@ impl AcpClient {
         self.turns.lock().unwrap().switched(model_id);
         Ok(())
     }
+    pub async fn set_option(&self, sid: &str, option_id: &str, value: &str) -> Result<Value, RpcError> {
+        let r = self.rpc.request("session/set_config_option", json!({ "sessionId": sid, "configId": option_id, "value": value }), REQUEST_TIMEOUT_MS).await?;
+        keep_effort(&self.effort, sid, &r);
+        Ok(r)
+    }
     pub async fn load_session(&self, sid: &str, cwd: &str) -> Result<Value, RpcError> {
-        let r = self.rpc.request("session/load", json!({ "sessionId": sid, "cwd": cwd, "mcpServers": [] }), REQUEST_TIMEOUT_MS).await?;
+        self.reopen("session/load", sid, cwd).await
+    }
+    pub async fn resume_session(&self, sid: &str, cwd: &str) -> Result<Value, RpcError> {
+        self.reopen("session/resume", sid, cwd).await
+    }
+    async fn reopen(&self, method: &str, sid: &str, cwd: &str) -> Result<Value, RpcError> {
+        let r = self.rpc.request(method, json!({ "sessionId": sid, "cwd": cwd, "mcpServers": [] }), REQUEST_TIMEOUT_MS).await?;
         self.chunks.lock().unwrap().insert(sid.to_string(), Talk::default());
         *self.main.lock().unwrap() = sid.to_string();
         keep_effort(&self.effort, sid, &r);
@@ -231,9 +242,7 @@ impl AcpClient {
     }
     pub async fn set_effort(&self, sid: &str, level: &str) -> Result<(), RpcError> {
         let option = self.effort(sid).ok_or_else(|| RpcError { message: NO_EFFORT.into(), code: None })?.option;
-        let r = self.rpc.request("session/set_config_option", json!({ "sessionId": sid, "configId": option, "value": level }), REQUEST_TIMEOUT_MS).await?;
-        keep_effort(&self.effort, sid, &r);
-        Ok(())
+        self.set_option(sid, &option, level).await.map(|_| ())
     }
     pub fn effort(&self, sid: &str) -> Option<Effort> {
         self.effort.lock().unwrap().get(sid).cloned()

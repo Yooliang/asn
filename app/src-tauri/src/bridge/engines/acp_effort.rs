@@ -12,7 +12,7 @@ pub struct Effort {
     pub levels: Vec<String>,
 }
 
-const LOW_TO_HIGH: [&str; 7] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+const LOW_TO_HIGH: [&str; 8] = ["off", "none", "minimal", "low", "medium", "high", "xhigh", "max"];
 
 fn valid_level(v: &str) -> bool {
     (1..=16).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_lowercase())

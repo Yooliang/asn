@@ -35,6 +35,7 @@ pub mod pi_adopt;
 pub mod pi_args;
 pub mod grok_args;
 pub mod grok_seen;
+pub mod pi_session;
 pub mod rpc;
 #[cfg(test)]
 mod golden;

@@ -2,12 +2,14 @@
   "route": "pi",
   "items": {
     "detect": {
-      "status": "partial",
-      "why": "查不到最新版"
+      "status": "done"
     },
     "install": {
       "status": "todo",
-      "why": "還沒寫"
+      "why": "npm 官方有雜湊、簽章和出處證明，等擁有者定能不能照這個一鍵安裝",
+      "issues": [
+        6593
+      ]
     },
     "open": {
       "status": "done"
@@ -50,8 +52,8 @@
       "status": "done"
     },
     "come-back": {
-      "status": "todo",
-      "why": "還沒寫",
+      "status": "done",
+      "why": "雲端 Linux 電腦上用真的 pi 試過；Windows 沒有實際試過",
       "issues": [
         7863
       ]
