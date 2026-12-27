@@ -4,7 +4,7 @@ pub(crate) const ROOM_ACK_MAX: usize = 100;
 pub(crate) const ROOM_PENDING_MAX: i64 = 50;
 const MAX_SAFE: i64 = 9_007_199_254_740_991;
 
-type Ranges = Vec<(i64, i64)>;
+pub(crate) type Ranges = Vec<(i64, i64)>;
 
 struct Cursor {
     delivered_seq: i64,
@@ -40,7 +40,7 @@ fn seq(v: &Value) -> Option<i64> {
     int(v).filter(|n| *n >= 0)
 }
 
-fn norm(ranges: impl IntoIterator<Item = (i64, i64)>) -> Ranges {
+pub(crate) fn norm(ranges: impl IntoIterator<Item = (i64, i64)>) -> Ranges {
     let mut sorted: Ranges = ranges.into_iter().filter(|(lo, hi)| lo <= hi).collect();
     sorted.sort();
     let mut out: Ranges = Vec::new();
@@ -53,7 +53,7 @@ fn norm(ranges: impl IntoIterator<Item = (i64, i64)>) -> Ranges {
     out
 }
 
-fn clip(ranges: &[(i64, i64)], lo: i64, hi: i64) -> Ranges {
+pub(crate) fn clip(ranges: &[(i64, i64)], lo: i64, hi: i64) -> Ranges {
     norm(ranges.iter().map(|(a, b)| ((*a).max(lo), (*b).min(hi))))
 }
 
@@ -84,7 +84,7 @@ fn minus(ranges: &[(i64, i64)], cut: &[(i64, i64)]) -> Ranges {
     out
 }
 
-fn read_ranges(v: &Value) -> Option<Ranges> {
+pub(crate) fn read_ranges(v: &Value) -> Option<Ranges> {
     if v.is_null() {
         return Some(Vec::new());
     }
@@ -116,7 +116,7 @@ fn read_both(cursor: &Value, room: &Value) -> Option<(Cursor, Room)> {
     (c.acked_seq <= r.last_seq && top <= r.last_seq).then_some((c, r))
 }
 
-fn ranges_json(ranges: &[(i64, i64)]) -> Value {
+pub(crate) fn ranges_json(ranges: &[(i64, i64)]) -> Value {
     Value::Array(ranges.iter().map(|(lo, hi)| json!([lo, hi])).collect())
 }
 

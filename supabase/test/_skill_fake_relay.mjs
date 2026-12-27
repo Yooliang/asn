@@ -92,7 +92,7 @@ export async function startFakeRelay({ node = 'grok', rosterStatus = 200, onAck 
     }
     if (action === 'partner_claim') {
       if (st.partnerClaimStatus !== 200) return out(st.partnerClaimStatus, { error: 'claim_failed' })
-      return out(200, { partner_id: 'p_fake_partner' })
+      return out(200, { partner_id: st.partnerIdOf?.(body.claim_key) ?? 'p_fake_partner' })
     }
     if (action === 'partner_sync') {
       if (st.partnerSyncStatus !== 200) return out(st.partnerSyncStatus, { error: 'sync_failed' })

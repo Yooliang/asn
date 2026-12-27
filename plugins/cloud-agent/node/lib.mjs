@@ -51,6 +51,22 @@ export const cfg = {
   keyFile: path.join(HOME, 'relay.key'),
   envFile: path.join(HOME, 'relay.env'),
   claim: path.join(HOME, 'claim.json'),
+  partner: path.join(HOME, 'partner.json'),
+}
+
+export function savedPartnerFile() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(cfg.partner, 'utf8'))
+    if (saved.node === cfg.node) return saved
+  } catch {}
+  return {}
+}
+
+export function ownerOf(m) {
+  const to = m.to_agent
+  if (!to || cfg.names.includes(to)) return to || cfg.names[0]
+  const now = people.find(said => said.includes(to))?.at(-1) ?? savedPartnerFile().former?.[to]
+  return cfg.names.includes(now) ? now : cfg.names[0]
 }
 
 export function relayKey() {
