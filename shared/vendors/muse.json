@@ -32,10 +32,6 @@
           "status": "todo",
           "why": "還沒寫"
         },
-        "folder-limit": {
-          "status": "todo",
-          "why": "用真的程式驗過才改；結果先記在不公開的筆記"
-        },
         "mail-in": {
           "status": "todo",
           "why": "還沒寫"
@@ -99,10 +95,6 @@
         "adopt": {
           "status": "todo",
           "why": "還沒寫"
-        },
-        "secret-read": {
-          "status": "todo",
-          "why": "用真的程式驗過才改；結果先記在不公開的筆記"
         },
         "interrupt": {
           "status": "todo",
@@ -191,10 +183,6 @@
           "status": "na",
           "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
         },
-        "folder-limit": {
-          "status": "na",
-          "why": "跑在雲端，碰不到你的電腦"
-        },
         "mail-in": {
           "status": "done"
         },
@@ -253,10 +241,6 @@
         "adopt": {
           "status": "na",
           "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
-        },
-        "secret-read": {
-          "status": "na",
-          "why": "跑在雲端，碰不到你的電腦"
         },
         "interrupt": {
           "status": "na",

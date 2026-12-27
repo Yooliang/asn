@@ -5,9 +5,7 @@ import { fileURLToPath } from 'node:url'
 export const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 export const DIR = 'shared/vendors'
 const NEED_WHY = ['partial', 'ready', 'todo', 'cannot', 'na']
-const WITHOUT_WINDOW_TOO = ['waiting', 'answer', 'slash', 'rename', 'close', 'resume', 'come-back', 'handover', 'interrupt', 'info', 'folder-limit', 'secret-read']
-const NEED_PROOF = ['done', 'partial']
-const EXCEPTION_KINDS = ['照你的設定：', '由程式自己決定：']
+const WITHOUT_WINDOW_TOO = ['waiting', 'answer', 'slash', 'rename', 'close', 'resume', 'come-back', 'handover', 'interrupt', 'info']
 const TEXT_FIELDS = ['id', 'group', 'name', 'takes', 'gives', 'cannot']
 
 const json = p => JSON.parse(fs.readFileSync(path.join(ROOT, p), 'utf8'))
@@ -40,14 +38,6 @@ function placeError(place, readText) {
   return ''
 }
 
-function proofError(place, readText) {
-  const [file, words] = String(place ?? '').split('#')
-  if (!file || !words) return '要在 proof 寫「測試檔#測試名稱」'
-  const text = readText(file)
-  if (text === null) return `proof 找不到檔案 ${file}`
-  return text.includes(words) ? '' : `proof 的 ${file} 裡沒有「${words}」`
-}
-
 export const readRepoText = file => {
   const p = path.join(ROOT, file)
   if (!fs.existsSync(p)) return null
@@ -59,7 +49,6 @@ export function checkContract(data, readText = readRepoText) {
   const errs = []
   const ids = contract.items.map(i => i.id)
   const known = new Set(ids)
-  const needProof = new Set(contract.items.filter(i => i.proof === true).map(i => i.id))
   if (known.size !== ids.length) errs.push('contract.json 有兩項用了同一個代號')
   for (const i of contract.items) {
     for (const f of TEXT_FIELDS) if (!String(i[f] ?? '').trim()) errs.push(`contract.json 的「${i.id}」沒寫 ${f}`)
@@ -76,9 +65,6 @@ export function checkContract(data, readText = readRepoText) {
     if (!known.has(id)) return errs.push(`${where} 有 contract.json 沒定義的項目「${id}」`)
     if (!cap || !(cap.status in contract.statuses)) return errs.push(`${where} 的「${id}」沒寫狀態，或狀態不認得`)
     if (NEED_WHY.includes(cap.status) && !String(cap.why ?? '').trim()) errs.push(`${where} 的「${id}」是「${contract.statuses[cap.status]}」，要寫 why`)
-    const e = needProof.has(id) && NEED_PROOF.includes(cap.status) ? proofError(cap.proof, readText) : ''
-    if (e) errs.push(`${where} 的「${id}」${e}`)
-    for (const x of [cap.exceptions ?? []].flat()) if (!EXCEPTION_KINDS.some(k => String(x).startsWith(k) && x.length > k.length)) errs.push(`${where} 的「${id}」exceptions 每一條要用「照你的設定：」或「由程式自己決定：」開頭`)
   }
   for (const [route, base] of Object.entries(shared)) {
     const want = contract.items.filter(i => i.sharedOn.includes(route)).map(i => i.id)

@@ -33,10 +33,6 @@
           "status": "todo",
           "why": "還沒寫"
         },
-        "folder-limit": {
-          "status": "todo",
-          "why": "用真的程式驗過才改；結果先記在不公開的筆記"
-        },
         "mail-in": {
           "status": "todo",
           "why": "還沒寫"
@@ -100,10 +96,6 @@
         "adopt": {
           "status": "todo",
           "why": "它沒有終端版；網頁畫面開的對話能不能接，還沒查"
-        },
-        "secret-read": {
-          "status": "todo",
-          "why": "用真的程式驗過才改；結果先記在不公開的筆記"
         },
         "interrupt": {
           "status": "todo",

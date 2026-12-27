@@ -18,10 +18,6 @@
     "pick-model": {
       "status": "done"
     },
-    "folder-limit": {
-      "status": "na",
-      "why": "ASN 沒有另外設這道限制，照它自己的權限設定"
-    },
     "mail-in": {
       "status": "done"
     },
@@ -81,10 +77,6 @@
     },
     "adopt": {
       "status": "done"
-    },
-    "secret-read": {
-      "status": "todo",
-      "why": "用真的程式驗過才改；結果先記在不公開的筆記"
     },
     "interrupt": {
       "status": "partial",
