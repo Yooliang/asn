@@ -74,8 +74,6 @@ export function acctButtonDevices(groups, selfNode) {
 export const acctRosterView = (roster, { friends = [], nodeNames = null, selfNode = '', now = Date.now() } = {}) =>
   rosterView(roster, { nodeLabel: nodeLabelOf(friends, { nodeNames }), now })
 
-// 送出切換並等結果。transport：{ acctSwitch(node, email) → { id }, acctStatus(ids) → { switches } }
-// 每次狀態變化都用 onUpdate 回報 { phase: sending|waiting|done|failed, text, done }；最後也回傳最後一個
 export async function runAcctSwitch(transport, node, email, { vendor, onUpdate = () => {}, sleep = ms => new Promise(r => setTimeout(r, ms)), pollMs = 3000, pollMax = 80 } = {}) {
   const emit = v => { onUpdate(v); return v }
   emit({ phase: 'sending', text: '送出中…', done: false })

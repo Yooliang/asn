@@ -456,7 +456,9 @@ fn 切換帳號_請求內容只有設備_廠商_email() {
     assert_eq!(build_acct_list_body("W-2_a").unwrap(), json!({ "node": "W-2_a" }));
     assert!(build_acct_list_body("").is_err() && build_acct_list_body("a b").is_err() && build_acct_list_body(&"x".repeat(33)).is_err());
     assert_eq!(build_acct_switch_body("W", "claude", " B@X.test ").unwrap(), json!({ "node": "W", "vendor": "claude", "email": "b@x.test" }));
-    assert_eq!(build_acct_switch_body("W", "grok", "b@x.test").unwrap()["vendor"], "grok");
+    for ok in ["grok", "codex"] {
+        assert_eq!(build_acct_switch_body("W", ok, "b@x.test").unwrap()["vendor"], ok);
+    }
     for bad in ["", "gemini", "Grok"] {
         assert!(build_acct_switch_body("W", bad, "b@x.test").is_err(), "{bad}");
     }
