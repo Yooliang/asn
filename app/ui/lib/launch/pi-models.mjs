@@ -60,10 +60,13 @@ export function providerStates(list) {
   return out
 }
 
-const STAND_IN_VENDORS = Object.freeze(['gemini'])
-export function piStandIn(row, { installed = false, models = [], providers = {}, channels = null } = {}) {
-  if (row?.installed !== false || !installed || !STAND_IN_VENDORS.includes(row.id) || !piChoiceFor(row.id, models, providers).ok) return row
-  return { ...row, viaPiOnly: true, profileId: 'pi', toolId: 'pi', mode: 'window', modeLabel: '', installed: true, channels }
+export const STAND_IN_VENDORS = Object.freeze(['gemini'])
+export function piStandIn(row, { installed = false, models = [], providers = {}, channels = null, tellUnread = false } = {}) {
+  if (row?.installed !== false || !installed || !STAND_IN_VENDORS.includes(row.id)) return row
+  const known = models.length > 0 || Object.keys(providers).length > 0
+  const { missing, loggedOut } = piVendorState(row.id, models, providers, { known })
+  if (missing || (!known && !tellUnread)) return row
+  return { ...row, viaPiOnly: true, profileId: 'pi', toolId: 'pi', mode: 'window', modeLabel: '', installed: true, channels, piLoggedOut: loggedOut, piUnread: !known }
 }
 
 export function piOnlyVendorRows(models, providers = {}) {

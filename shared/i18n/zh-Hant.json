@@ -23,6 +23,8 @@
   "deepseek.used_up": "餘額用完，要先加值。",
   "flags.codex_manage": "Codex 夥伴的詳情、改名、關閉、喚醒和接手",
   "info.effort": "思考強度",
+  "launch.pi_no_list": "查不到那台的 pi 模型清單。pi 還沒登入的話，先到那台電腦開 pi 打 /login；登入過的話，到那台電腦的設定打開「允許我的其他設備替這台開新夥伴」",
+  "launch.pi_unread": "查不到 pi",
   "models.partial_elsewhere": "清單來自那台的 Codex，預設用的型號可能不在裡面",
   "ops.codex_no_model": "這是 Codex 視窗，切換模型還沒開放",
   "ops.codex_offline": "這個 Codex 視窗已離線，要先喚醒才能「{action}」",

@@ -24,6 +24,8 @@
   "deepseek.used_up": "Your balance is used up. Top up to keep going.",
   "flags.codex_manage": "Details, rename, close, wake and takeover for Codex partners",
   "info.effort": "Reasoning effort",
+  "launch.pi_no_list": "Can't read pi's model list on that computer. If pi isn't signed in yet, open pi there and type /login. If it is, turn on \"Let my other devices open new partners on this computer\" in that computer's settings",
+  "launch.pi_unread": "Can't read pi",
   "models.partial_elsewhere": "This list comes from Codex on that computer. Its default model may be missing.",
   "ops.codex_no_model": "This is a Codex window. Switching its model isn't available yet.",
   "ops.codex_offline": "This Codex window is offline. Wake it first to use “{action}”.",

@@ -24,6 +24,8 @@ export const CATALOG = {
   "deepseek.used_up": { "zh-Hant": "餘額用完，要先加值。", "en": "Your balance is used up. Top up to keep going." },
   "flags.codex_manage": { "zh-Hant": "Codex 夥伴的詳情、改名、關閉、喚醒和接手", "en": "Details, rename, close, wake and takeover for Codex partners" },
   "info.effort": { "zh-Hant": "思考強度", "en": "Reasoning effort" },
+  "launch.pi_no_list": { "zh-Hant": "查不到那台的 pi 模型清單。pi 還沒登入的話，先到那台電腦開 pi 打 /login；登入過的話，到那台電腦的設定打開「允許我的其他設備替這台開新夥伴」", "en": "Can't read pi's model list on that computer. If pi isn't signed in yet, open pi there and type /login. If it is, turn on \"Let my other devices open new partners on this computer\" in that computer's settings" },
+  "launch.pi_unread": { "zh-Hant": "查不到 pi", "en": "Can't read pi" },
   "models.partial_elsewhere": { "zh-Hant": "清單來自那台的 Codex，預設用的型號可能不在裡面", "en": "This list comes from Codex on that computer. Its default model may be missing." },
   "ops.codex_no_model": { "zh-Hant": "這是 Codex 視窗，切換模型還沒開放", "en": "This is a Codex window. Switching its model isn't available yet." },
   "ops.codex_offline": { "zh-Hant": "這個 Codex 視窗已離線，要先喚醒才能「{action}」", "en": "This Codex window is offline. Wake it first to use “{action}”." },
