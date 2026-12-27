@@ -16,18 +16,18 @@ const AT = '2026-12-27T00:00:00Z', G = 'g0123456789ab', ME = { key: '~u:me', lab
 const pal = n => ({ id: `M1/p${n}`, node: 'M1', agent: `a${n}`, nick: `夥伴${n}`, engine: 'claude', status: 'idle', partnerId: 'p_' + String(n).repeat(20) })
 const said = n => ({ seq: n, from: 'x:1', relation: 'other', from_kind: 'human', from_label: '阿明', body: `第 ${n} 則`, at: AT })
 
-function mounted(t, state, wire = {}) {
-  let props = null
+function mounted(t, state, wire = {}, Pane = ChatPane) {
+  let props = null, pane = null
   const info = console.info
   console.info = () => {}
-  const m = mountComponent({ props: ['s'], setup: p => () => Vue.h(ChatPane, { ...p.s, ...wire }) }, V => ({ s: (props = V.reactive({ me: { nick: '小良', status: 'online' }, noBar: true, active: true, ...state })) }), { globals: { requestAnimationFrame: f => setTimeout(f) } })
+  const m = mountComponent({ props: ['s'], setup: p => () => Vue.h(Pane, { ...p.s, ...wire, ref: el => { pane = el ?? pane } }) }, V => ({ s: (props = V.reactive({ me: { nick: '小良', status: 'online' }, noBar: true, active: true, ...state })) }), { globals: { requestAnimationFrame: f => setTimeout(f) } })
   let up = true
   const close = () => { if (up) { up = false; m.unmount() } }
   t.after(() => { close(); console.info = info })
   const settle = async () => { for (let i = 0; i < 8; i++) { await new Promise(r => setTimeout(r)); await m.nextTick() } }
   const box = () => m.find('textarea')
   return {
-    m, props, settle, close, box,
+    m, props, settle, close, box, vm: () => pane,
     type: async text => { await m.trigger(box(), 'input', { value: text }); await settle() },
     submit: async () => { await m.trigger(box().closest('form'), 'submit'); await settle() },
     press: async (row, key) => { await m.trigger(row.querySelector(`[data-act="${key}"]`), 'click'); await settle() },
@@ -214,4 +214,24 @@ test('#8441 群組往上捲到這裡放得下的上限：講明最多顯示幾�
     assert.match(w.m.container.textContent, text)
     w.close()
   }
+})
+
+test('#8441 在一位的終端送過字，換到另一位按修改：字放進正在看的這個輸入框', async t => {
+  const FakeTerm = { name: 'TermView', props: ['friend', 'phone', 'compose', 'bar', 'readOnly', 'initial'], setup(_, { expose }) { expose({ sendLine: () => {}, takeFocus: () => false }); return () => null } }
+  const Pane = { ...ChatPane, components: { ...ChatPane.components, TermView: FakeTerm } }
+  const termViewApi = { state: async () => ({ state: 'ok' }), input: async () => {} }
+  const w = mounted(t, { friend: pal(5), selfNode: 'M1', log: [], termViewApi }, {}, Pane)
+  await w.settle()
+  w.vm().toggleTerm()
+  await w.settle()
+  await w.type('給五號終端的指令')
+  await w.submit()
+  assert.equal(w.box().value, '')
+  Object.assign(w.props, { friend: pal(6), log: [{ k: 'unsent', id: 'unsent-1', n: 1, text: '沒送到的那句', why: '沒連上', busy: false, first: false, t: 1 }] })
+  await w.settle()
+  await w.press(w.m.find('.unsent'), 'edit')
+  assert.equal(w.box().value, '沒送到的那句')
+  w.props.friend = pal(5)
+  await w.settle()
+  assert.equal(w.box().value, '')
 })
