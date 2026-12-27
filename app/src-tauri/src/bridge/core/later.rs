@@ -25,17 +25,17 @@ impl Core {
         }
         let o = Origin::of(&p);
         let who = self.partner_seen(from);
-        let to = match &p.room {
-            Some(_) if rooms::is_no_reply(text) => return,
-            Some(r) => format!("群組 {}", r.id),
-            None => Self::node_agent(&o.from_node, &o.from_agent),
-        };
+        if let Some(r) = &p.room {
+            if rooms::is_no_reply(text) {
+                return;
+            }
+            let ok = self.post_room_parts(from, &o.id, r, text).await;
+            return self.log.line(&format!("later result from {from} id={id} posted={ok}"));
+        }
+        let to = Self::node_agent(&o.from_node, &o.from_agent);
         let mut sent = true;
         for part in reply_parts(text) {
-            sent = match &p.room {
-                Some(r) => self.post_room(r, &part).await,
-                None => !matches!(self.send_reply(from, &o, &part, None).await, outbox::ReplyOutcome::Failed),
-            };
+            sent = !matches!(self.send_reply(from, &o, &part, None).await, outbox::ReplyOutcome::Failed);
             if !sent {
                 break;
             }

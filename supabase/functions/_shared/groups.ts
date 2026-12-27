@@ -12,6 +12,7 @@ import { liffOrigins } from "./liff_login.ts";
 import { PARTNER_ID_RE } from "./partner_name.ts";
 import { ASK_CARDS_DEFAULT, CARDS_MAX, EXEC_CARDS_DEFAULT, withCardDefaults } from "./card_quota.ts";
 import { replySeq } from "./rooms.ts";
+import { parseClientId } from "./send_client_id.ts";
 
 export const GROUP_ACTIONS = new Set([
   "group_create", "group_invite_create", "group_invite_revoke", "group_invite_preview", "group_invite_accept",
@@ -127,7 +128,7 @@ export function signedRpc(
 export const inviteLink = (code: string) => INVITE_LINK_BASE + code;
 
 export const AI_NOTE_MAX = 50;
-export const CONSENT_VERSION = "2993-v9";
+export const CONSENT_VERSION = "4398-v1";
 export { ASK_CARDS_DEFAULT, CARDS_MAX, EXEC_CARDS_DEFAULT } from "./card_quota.ts";
 export const LIFF_INVITE_ORIGIN = "https://liff.line.me/";
 export const LIFF_INVITE_PATH = "/i/";
@@ -381,10 +382,13 @@ export async function handleGroupAction(deps: GroupDeps, me: { id: string }, act
       if (typeof b.ai !== "string" || !PARTNER_ID_RE.test(b.ai)) return groupFail("bad_request");
       const set = b.set === true;
       if (typeof n !== "number" || !Number.isInteger(n) || n < (set ? 0 : 1) || n > CARDS_MAX) return groupFail("bad_request");
-      return posted(await run("asn_relay_group_card_grant", {
+      const cid = parseClientId(b.client_id);
+      if (!cid.ok) return groupFail("bad_request");
+      const done = await run("asn_relay_group_card_grant", {
         ...base, p_room: r, p_member: b.member, p_ai_partner: b.ai, p_kind: b.kind, p_count: n, p_max: CARDS_MAX, p_set: set,
-        p_ask_default: ASK_CARDS_DEFAULT, p_exec_default: EXEC_CARDS_DEFAULT,
-      }), r);
+        p_ask_default: ASK_CARDS_DEFAULT, p_exec_default: EXEC_CARDS_DEFAULT, ...(cid.id ? { p_client_id: cid.id } : {}),
+      });
+      return done.body?.repeat === true ? done : posted(done, r);
     }
     case "group_card_submit": {
       const r = room(b.room);
