@@ -986,7 +986,13 @@ fn 守門_接回的名字只問出口() {
     assert!(wake.contains("ensure_name_free(") && wake.contains("!= Some(sid)"), "喚醒：現名再查一次，等上線比對話編號");
     let sw_all = crate::settings::src_scan::prod_source(crate::settings::src_scan::module_source("launch/switch.rs"));
     assert!(body(&sw_all, "pub(crate) fn run_with_plugin(").contains("is_compliant(&target.name)"), "換模型入口要驗視窗現名");
-    assert!(body(&ops, "fn handover(&self, op: &Op, t: switch::Target)").contains("is_compliant(&t.name)"), "換班入口要驗視窗現名");
+    let method = |sig: &str| body(&ops, sig).split("\n    }\n").next().unwrap().to_string();
+    assert!(method("fn handover(&self, op: &Op, t: switch::Target)").contains("self.handover_with(op, &ClaudeSide {"), "Claude 的換班要走共用流程");
+    let side = body(&ops, "impl HandoverSide for ClaudeSide<'_>");
+    let ready = side.split("fn ready(").nth(1).unwrap().split("\n    }\n").next().unwrap();
+    assert!(ready.contains("if !is_compliant(&t.name)"), "換班入口要驗視窗現名");
+    let flow = method("fn handover_with(&self, op: &Op, side: &dyn HandoverSide)");
+    assert!(flow.find("= side.ready()").expect("換班要先問能不能換") < flow.find("side.ask(").unwrap(), "驗過現名才請它寫交接");
     assert!(body(&ops, "fn rename(&self, op: &Op, t: switch::Target)").contains("is_compliant(new)"), "改名入口要驗新名字");
     assert!(body(&sw_all, "fn rewrite_args_with(").contains("is_compliant(name)"), "重組參數的保險層（#2898：本體是 rewrite_args_with，named／fresh_session 只經由它，守門在 bridge/name_gate.rs）");
     let rd = auto.split("impl Deps for RealDeps").nth(1).unwrap();
