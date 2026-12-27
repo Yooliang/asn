@@ -1,4 +1,4 @@
-import list.js（互相 import 載入會卡住），需要的東西由外面傳進來或從前面的檔案 import。
+import { switchableVendors } from '../../lib/account/switch-vendors.mjs'
 import { isMergedAway } from '../../lib/notice/notice.mjs'
 import { AD_PAGE_MS, TOP_TABS, adPageUrl, topOf } from '../../lib/roster/tabs.mjs'
 import { isPanelTab, panelTabItem } from '../../lib/settings/panels.mjs'
