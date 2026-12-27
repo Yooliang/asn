@@ -118,6 +118,9 @@ impl State {
     fn failed(email: &str, status: Status) -> State {
         State { email: Some(email.to_string()), status, read_at: None, windows: vec![], org: None, fail: None, last_ok_ms: None }
     }
+    fn read(email: String, windows: Vec<Value>, org: Option<OrgInfo>, now_ms: i64) -> State {
+        State { email: Some(email), status: Status::Ok, read_at: Some(iso_secs(now_ms)), windows, org, fail: None, last_ok_ms: Some(now_ms) }
+    }
     /// 這一輪的訂閱狀態；沒有回應過就是不明
     pub fn sub(&self) -> Sub {
         self.org.as_ref().map_or(Sub::Unknown, |o| claude_accounts::subscription_state(o.organization_type.as_deref(), o.subscription_status.as_deref()))
@@ -142,6 +145,15 @@ pub enum Skip {
 pub trait Net {
     fn profile(&self, cred: &[u8]) -> Result<Value, HttpFail>;
     fn usage(&self, cred: &[u8]) -> Result<Value, HttpFail>;
+    fn can_ask(&self) -> bool {
+        false
+    }
+    fn ask(&self, _home: &Path, _cfg_env: Option<OsString>, _now_ms: i64) -> Asked {
+        Asked::Failed(ask::NOT_READY)
+    }
+    fn asked(&self) -> Option<Result<(), &'static str>> {
+        None
+    }
 }
 
 pub struct HttpNet {
@@ -238,7 +250,11 @@ pub fn query_ex(net: &dyn Net, cred: &[u8], now_ms: i64, expect: Option<&str>) -
 
 fn query_usage(net: &dyn Net, cred: &[u8], now_ms: i64, email: String) -> Result<(String, Vec<Value>), QueryFail> {
     let usage = net.usage(cred).map_err(QueryFail::Http)?;
-    let usage = clamp_usage(&usage);
+    Ok((email, windows_of(&usage, now_ms)?))
+}
+
+fn windows_of(usage: &Value, now_ms: i64) -> Result<Vec<Value>, QueryFail> {
+    let usage = clamp_usage(usage);
     let windows = crate::claude_extra::parse_usage(&usage, now_ms);
     // 區塊存在（不是 null）卻讀不出來：不是「這個帳號沒有這個窗」
     for (key, name) in [("five_hour", "five_hour"), ("seven_day", "weekly")] {
@@ -246,7 +262,7 @@ fn query_usage(net: &dyn Net, cred: &[u8], now_ms: i64, email: String) -> Result
             return Err(QueryFail::Unreadable);
         }
     }
-    Ok((email, windows))
+    Ok(windows)
 }
 
 pub fn live_email(home: &Path, cfg_env: Option<OsString>) -> Option<String> {
@@ -270,6 +286,14 @@ pub fn read_round(home: &Path, cfg_env: Option<OsString>, now_ms: i64, net: &dyn
     let Some(email) = live_email(home, cfg_env.clone()) else { return Ok((State::none(None), None)) };
     if busy() {
         return Err(Skip::Switching);
+    }
+    if net.can_ask() {
+        match net.ask(home, cfg_env.clone(), now_ms) {
+            Asked::Busy => return Err(Skip::Switching),
+            Asked::Windows(windows) if !busy() && live_email(home, cfg_env.clone()).as_deref() == Some(email.as_str()) => return Ok((State::read(email, windows, None, now_ms), None)),
+            Asked::Windows(_) => return Err(Skip::Changed),
+            Asked::Failed(_) => {}
+        }
     }
     // 憑證：沒有、讀不出來、沒有 access token、本地看已過期，都是「登入過期」，不連網
     let cred = std::fs::read(live_cred_path(home, cfg_env.clone())).unwrap_or_default();
@@ -295,7 +319,7 @@ pub fn read_round(home: &Path, cfg_env: Option<OsString>, now_ms: i64, net: &dyn
         // 介面變了或回應不齊：照實顯示讀不到，不補 0
         return failed(Status::Unavailable, HttpFail::Other);
     }
-    Ok((State { email: Some(email), status: Status::Ok, read_at: Some(iso_secs(now_ms)), windows, org, fail: None, last_ok_ms: Some(now_ms) }, None))
+    Ok((State::read(email, windows, org, now_ms), None))
 }
 
 // ---------- 除錯用：只印回應的欄位結構 ----------
@@ -510,6 +534,9 @@ pub struct Loop {
     sub_log: SubLog,
     /// 上一輪觀察的是哪個帳號：換帳號就重新開始，不拿 A 的狀態跟 B 比
     sub_email: Option<String>,
+    checked: ask::Checked,
+    source: ask::SourceLog,
+    expired_mark: Option<Option<i64>>,
 }
 
 impl Loop {
@@ -543,10 +570,18 @@ impl Loop {
             self.gate = Gate::default();
             self.no_login_mark = None;
         }
+        if self.expired_mark.is_some_and(|m| m != mark) {
+            self.gate = Gate::default();
+            self.expired_mark = None;
+        }
         if !self.gate.due(now_ms, mark) {
             return false;
         }
-        match read_round(home, cfg_env, now_ms, net, busy) {
+        let round = self.checked.check(home, cfg_env.clone(), now_ms, net, busy).and_then(|_| read_round(home, cfg_env.clone(), now_ms, net, busy));
+        if let Some(line) = self.source.note(net.asked()) {
+            log(line);
+        }
+        match round {
             // 沒查：不算失敗、不退避，下一分鐘再看
             Err(skip) => {
                 for line in self.skips.note(skip, now_ms, claude_accounts::lock_holder()) {
@@ -554,8 +589,10 @@ impl Loop {
                 }
                 false
             }
-            Ok((state, None)) => {
+            Ok((mut state, None)) => {
                 self.gate.success(now_ms);
+                self.expired_mark = None;
+                self.checked.fill(&mut state);
                 // 讀不到之後又讀到了：記一行恢復（#3196），事後才分得出「恢復」還是「一直逾時」；沒登入不算恢復
                 if self.logged.take().is_some() && state.status == Status::Ok {
                     log("額度讀取 Claude：已恢復".to_string());
@@ -568,7 +605,9 @@ impl Loop {
             }
             Ok((mut state, Some(f))) => {
                 state.fail = Some(fail_of(f));
-                let failure = if f == HttpFail::Unauthorized { Failure::Auth } else { Failure::Other(fail_text(f).into()) };
+                let expired = f == HttpFail::Unauthorized;
+                self.expired_mark = (expired && net.can_ask()).then(|| Self::mark(home, &cfg_env));
+                let failure = if expired && self.expired_mark.is_none() { Failure::Auth } else { Failure::Other(fail_text(f).into()) };
                 // 登入過期用憑證檔的記號：檔案變了才再試；其他失敗指數退避（上限 6 小時）
                 self.gate.failure(&failure, now_ms, mark);
                 self.skips.clear();
@@ -588,9 +627,14 @@ impl Loop {
 /// 背景迴圈：每分鐘看一次（查詢本身每 10 分鐘一次）。查詢在背景執行緒跑，不佔畫面。
 /// 一輪讀取超過 60 秒沒回來就記 log、迴圈照常繼續，不會卡死（#3197；細節見 `stall.rs`）
 pub async fn run_loop(home: std::path::PathBuf, cfg_env: Option<OsString>, log: impl Fn(String) + Sync + Send + 'static) {
-    let make_net: std::sync::Arc<dyn Fn() -> Box<dyn Net + Send> + Send + Sync> = std::sync::Arc::new(|| Box::new(HttpNet::real()));
+    let make_net: std::sync::Arc<dyn Fn() -> Box<dyn Net + Send> + Send + Sync> = std::sync::Arc::new(|| Box::new(ask::AskFirst::real()));
     stall::run_rounds(home, cfg_env, std::sync::Arc::new(log), stall::REAL, make_net, claude_accounts::switch_busy, || KICKS.load(Ordering::SeqCst), None).await
 }
+
+#[path = "claude_quota/ask.rs"]
+mod ask;
+pub(crate) use ask::asks_usage;
+pub use ask::Asked;
 
 #[path = "claude_quota/stall.rs"]
 mod stall;
@@ -605,6 +649,9 @@ mod stall_tests;
 #[path = "claude_quota/fail_tests.rs"]
 #[cfg(test)]
 mod fail_tests;
+#[path = "claude_quota/ask_tests.rs"]
+#[cfg(test)]
+mod ask_tests;
 #[path = "claude_quota/config_dir_3456_tests.rs"]
 #[cfg(test)]
 mod config_dir_3456_tests;

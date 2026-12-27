@@ -1,8 +1,21 @@
-# Claude 額度：ASN 直接向 Claude 查（#1883）
+# Claude 額度：先請 Claude Code 自己報，查不到才直接查（#1883）
 
-額度不再靠狀態列掛鉤、對話紀錄猜帳號。ASN（Rust）在本機讀目前登入的 access token，直接向 Claude 查 5 小時與每週額度，再把（設備、email、數字、時間）回報給後台。
+擁有者 2026-12-27：「兩者都用 指令優先」。先跑 `claude` 的 `/usage`，沒有結果才照下面的「做法」由 ASN 直接向 Claude 查；兩種都查不到才顯示查不到。
 
-## 做法
+## 先問 Claude Code
+
+- 指令：`claude -p /usage --output-format stream-json --verbose --no-session-persistence --safe-mode`，讀回覆裡的 `usage_report.rate_limits.limits`（`session` 是 5 小時，`weekly_all` 是每週，`percent` 是已用）。2.1.273 起才有；更舊的不執行，免得把 `/usage` 當成一句話問出去。
+- 這份資料官方標明是實驗性的，之後可能改。欄位缺了、換名字、數字超出範圍，都當成看不懂，不猜，改走直接查。
+- 不存對話紀錄、不載入使用者的外掛和掛勾、不開視窗，最多等 30 秒。名單不把這支短程序當成夥伴。
+- 回覆只要顯示用掉 token，就不採用，ASN 這次開著期間也不再用指令。
+- 執行時握著切換帳號的那把鎖：Claude 發現登入快過期會自己換新並寫回登入檔，不能和切換同時寫。鎖被別人拿著，這一輪不查。
+- 回覆裡沒有帳號，所以問的前後各讀一次 `.claude.json` 的 email，不一樣就丟掉重查。
+- 指令也沒有訂閱狀態。ASN 每小時（或登入檔有變時）用現成的 access token 查一次帳號資料，核對帳號並取訂閱狀態；對不上這一輪不查。
+- log 只在來源改變時記一行，寫明是 Claude Code 自己報的，或為什麼改成直接查。
+
+額度不靠狀態列掛鉤、對話紀錄猜帳號。退回直接查時，ASN（Rust）在本機讀目前登入的 access token，直接向 Claude 查 5 小時與每週額度，再把（設備、email、數字、時間）回報給後台。
+
+## 做法（直接查）
 
 1. **查**：每台電腦只查自己目前登入的那一個帳號，每 10 分鐘一次，切換帳號後立刻一次。目前登入的帳號以 `.claude.json` 的 oauthAccount email 為準；跟憑證檔對不上（切換進行到一半）這一輪不查，下一輪再查；查詢不跟切換同時跑。
 2. **送**：隨帳號回報（`acct_report`）送出，每個窗 `{ name, left_pct, resets_at, read_at }`。沒有任何設備在用的帳號，不查。
@@ -21,7 +34,7 @@
 
 ## 安全
 
-- 只用現成的 access token，不做 refresh（refresh 可能讓 Claude 視窗的登入失效）。過期就標「登入過期」，等使用者用那個帳號開 Claude 後自然恢復。
+- ASN 自己只用現成的 access token，不做 refresh（refresh 可能讓 Claude 視窗的登入失效）。過期就標「登入過期」，等使用者用那個帳號開 Claude 後自然恢復。
 - 憑證只在本機記憶體裡用：不離開本機、不寫 log、不顯示、不進錯誤訊息或上傳內容。
 - 查詢介面不是公開文件的；介面變了就照實顯示「暫時查不到」並記 log。
 

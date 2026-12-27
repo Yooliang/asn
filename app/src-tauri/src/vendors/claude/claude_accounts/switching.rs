@@ -166,6 +166,22 @@ pub(super) fn lock_as(who: &'static str) -> LockGuard<'static> {
     lock_on(&LOCK, who)
 }
 
+pub(crate) fn try_hold(who: &'static str) -> Option<LockGuard<'static>> {
+    let g = match LOCK.try_lock() {
+        Ok(g) => g,
+        Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
+        Err(std::sync::TryLockError::WouldBlock) => return None,
+    };
+    let seq = HOLD_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+    *HOLDER.lock().unwrap_or_else(|e| e.into_inner()) = Some(Hold { who, at: std::time::Instant::now(), seq });
+    Some(LockGuard {
+        _g: g,
+        mine: true,
+        #[cfg(test)]
+        _q: None,
+    })
+}
+
 #[cfg(test)]
 pub(crate) fn lock_for_test(who: &'static str) -> (LockGuard<'static>, std::sync::MutexGuard<'static, ()>) {
     let q = queue_for_test();

@@ -192,6 +192,9 @@ fn is_run(engine: &str, args: &[String]) -> bool {
         return false;
     }
     if engine == "claude" {
+        if crate::claude_quota::asks_usage(args) {
+            return false;
+        }
         return args.iter().any(|a| a == "-p" || a == "--print" || a.starts_with("--print="));
     }
     true

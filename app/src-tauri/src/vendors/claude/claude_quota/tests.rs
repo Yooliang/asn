@@ -5,7 +5,7 @@ mod segmented_3543_tests;
 #[path = "tests/fake_server.rs"]
 mod fake_server;
 use fake_server::http;
-pub(super) use fake_server::{profile_ok, serve, usage_ok, Fake};
+pub(super) use fake_server::{ok_json, profile_ok, serve, usage_ok, Fake};
 
 pub(super) const NOW: i64 = 1_792_843_200_000;
 const TOKEN: &str = "FAKE-ACCESS-SENTINEL-7f3a91";

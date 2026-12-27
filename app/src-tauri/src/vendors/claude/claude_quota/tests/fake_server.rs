@@ -46,6 +46,10 @@ pub(in super::super) fn serve(profile: String, usage: String) -> Fake {
     Fake { net: HttpNet::at(&format!("{base}/api/oauth/profile"), &format!("{base}/api/oauth/usage")), hits }
 }
 
+pub(in super::super) fn ok_json(body: &str) -> String {
+    http("200 OK", body)
+}
+
 pub(in super::super) fn profile_ok(email: &str) -> String {
     http("200 OK", &json!({ "account": { "uuid": "u-1", "email": email }, "organization": { "uuid": "o" } }).to_string())
 }

@@ -299,10 +299,18 @@ pub(super) fn run_capture_opt(exe: &Path, args: &[&str], cwd: Option<&Path>, tim
     run_capture_core(exe, args, cwd, None, timeout, o)
 }
 
+pub const RAN_TOO_LONG: &str = "指令跑太久，已結束它";
+
+const fn env_opts(max_out: u64) -> CaptureOpts {
+    CaptureOpts { poll: Duration::from_millis(50), max_out: Some(max_out), spawn_fail: "無法執行指令", wait_fail: "等不到指令結束", timed_out: RAN_TOO_LONG }
+}
+
 pub fn run_capture_env(exe: &Path, args: &[&str], timeout: Duration, env: &[(String, String)]) -> Result<(i32, String), String> {
-    const OPTS: CaptureOpts =
-        CaptureOpts { poll: Duration::from_millis(50), max_out: Some(8192), spawn_fail: "無法執行指令", wait_fail: "等不到指令結束", timed_out: "指令跑太久，已結束它" };
-    run_capture_core(exe, args, None, Some(env), timeout, &OPTS).map(|(code, out)| (code, out.unwrap_or_default()))
+    run_capture_core(exe, args, None, Some(env), timeout, &env_opts(8192)).map(|(code, out)| (code, out.unwrap_or_default()))
+}
+
+pub fn run_capture_in(exe: &Path, args: &[&str], cwd: &Path, timeout: Duration, env: &[(String, String)], max_out: u64) -> Result<(i32, String), String> {
+    run_capture_core(exe, args, Some(cwd), Some(env), timeout, &env_opts(max_out)).map(|(code, out)| (code, out.unwrap_or_default()))
 }
 
 fn run_capture_core(exe: &Path, args: &[&str], cwd: Option<&Path>, env: Option<&[(String, String)]>, timeout: Duration, o: &CaptureOpts) -> Result<(i32, Option<String>), String> {

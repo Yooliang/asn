@@ -296,7 +296,7 @@ use self::switching::{ABSENT_CJ, ABSENT_CRED, LOCK, SWITCH_SEQ, bump_switch_seq,
 #[allow(unused_imports)]
 pub use self::switching::{check_switched, finish_switch, recheck_switched, switch_impl, switch_seq, switch_to, switch_verified, undo_last_switch};
 #[allow(unused_imports)]
-pub(crate) use self::switching::{HoldInfo, lock_holder, switch_busy};
+pub(crate) use self::switching::{HoldInfo, lock_holder, switch_busy, try_hold};
 #[cfg(test)]
 pub(crate) use self::switching::lock_for_test;
 
