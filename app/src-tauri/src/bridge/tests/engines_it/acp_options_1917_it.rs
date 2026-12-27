@@ -45,7 +45,7 @@ async fn dsh() -> (EH, tempfile::TempDir) {
 }
 
 #[tokio::test]
-async fn deepseek_自己的程式_1917_沒先問就去讀放金鑰的地方_當場停掉_讀一般的檔照常() {
+async fn deepseek_自己的程式_1917_讀檔照讀取規則判定_一般的檔照常() {
     let (mut h, home) = dsh().await;
     let key = home.path().join(".ssh").join("id_ed25519");
     h.put_pull(to_agent(1, "Deep", &format!("@@READ {}", key.display()))).await;
@@ -67,7 +67,7 @@ async fn deepseek_自己的程式_1917_沒有金鑰時說清楚去哪裡登入()
 }
 
 #[tokio::test]
-async fn deepseek_自己的程式_1917_每次都帶上_asn_的限制_而且排在最後() {
+async fn deepseek_自己的程式_1917_開對話時帶上權限設定() {
     let (mut h, home) = dsh().await;
     h.put_pull(to_agent(1, "Deep", "one")).await;
     h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
@@ -83,9 +83,9 @@ async fn deepseek_自己的程式_1917_每次都帶上_asn_的限制_而且排�
 }
 
 #[tokio::test]
-async fn deepseek_自己的程式_1917_對話被改成不先問_或看不出來_就不接回_改開新的() {
+async fn deepseek_自己的程式_1917_接回前核對權限設定_不符就開新的() {
     let real: Value = serde_json::from_str(include_str!("../../../../tests/fixtures/acp-options/dsh-session-record-0.3.0-rc.4.json")).unwrap();
-    for changed in [Some(real["full_access"].to_string()), Some("看不懂".into()), None] {
+    for changed in [Some(real["other"].to_string()), Some("看不懂".into()), None] {
         let (mut h, home) = dsh().await;
         h.put_pull(to_agent(1, "Deep", "one")).await;
         h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
@@ -100,12 +100,12 @@ async fn deepseek_自己的程式_1917_對話被改成不先問_或看不出來_
         h.wait("回覆2", |h| h.fr.sent().len() == 2).await;
         assert!(h.bodies()[1].contains("[第1輪"), "{changed:?}：{}", h.bodies()[1]);
         assert_ne!(session_of(&h, "wid-Deep"), before);
-        assert!(h.log_text().contains("擋不住它，所以不接回"), "{}", h.log_text());
+        assert!(h.log_text().contains("權限設定和 ASN 要的不一樣"), "{}", h.log_text());
     }
 }
 
 #[tokio::test]
-async fn deepseek_自己的程式_1917_對話的紀錄比狀態新_看不出最後設成什麼_也不接回() {
+async fn deepseek_自己的程式_1917_接回前核對權限設定_紀錄不是最新就開新的() {
     let (mut h, home) = dsh().await;
     h.put_pull(to_agent(1, "Deep", "one")).await;
     h.wait("回覆1", |h| h.fr.sent().len() == 1).await;

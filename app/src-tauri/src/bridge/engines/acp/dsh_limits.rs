@@ -9,7 +9,7 @@ use std::time::SystemTime;
 
 const LIMITS: &str = include_str!("dsh_limits.yml");
 const LIMITS_FILE: &str = "dsh-limits.yml";
-const LET_GO: &str = "這段對話在 DeepSeek 裡設成動手前不先問、不限資料夾，或看不出設成什麼，ASN 擋不住它，所以不接回";
+const LET_GO: &str = "這段對話的權限設定和 ASN 要的不一樣，或核對不出來，改開新的";
 
 pub(super) struct DshLimits {
     homes: Option<Vec<PathBuf>>,

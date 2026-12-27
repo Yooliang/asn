@@ -35,8 +35,8 @@
         },
         "folder-limit": {
           "status": "done",
-          "why": "用真的 dsh 0.3.0-rc.4 在 Linux 試過，沒在 Windows 試過；對話被你改成都不用問，就不接回、改開新的",
-          "proof": "app/src-tauri/src/bridge/tests/engines_it/acp_options_1917_it.rs#deepseek_自己的程式_1917_每次都帶上_asn_的限制_而且排在最後"
+          "why": "用真的 dsh 0.3.0-rc.4 在 Linux 試過，沒在 Windows 試過",
+          "proof": "app/src-tauri/src/bridge/tests/engines_it/acp_options_1917_it.rs#deepseek_自己的程式_1917_開對話時帶上權限設定"
         },
         "mail-in": {
           "status": "done",
