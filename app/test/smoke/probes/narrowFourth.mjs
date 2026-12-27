@@ -16,6 +16,7 @@ export const narrowFourthProbeSource = () => `(async () => {
   const onKey = () => keyOf(document.querySelector('.list-pane .m-tabs button.on'));
   const host = () => document.querySelector('.nf-host');
   const depth = () => (history.state && history.state.asnNarrow === 'narrow-page' ? history.state.depth : 0);
+  const reopened = depth() === 0 && !!history.state && history.state.asnNarrow === 'narrow-chat';
   if (shown(backBtn())) { backBtn().click(); if (!await until(() => listShown(list()) && !shown(backBtn()))) return { ok: false, why: '「‹ 名單」沒有回到名單' } }
   if (!listShown(list())) return { ok: false, why: '一開始應該能回到名單欄' };
   if (tabs().length !== 4) return { ok: false, why: '大分頁應有 4 個，實際 ' + tabs().length };
@@ -23,7 +24,7 @@ export const narrowFourthProbeSource = () => `(async () => {
   if (slotText() !== '通知') return { ok: false, why: '沒有內頁時第 4 格應寫「通知」，實際「' + slotText() + '」' };
   const api = px();
   if (!api || !api.narrowFourth || !api.GUIDES || !api.GUIDES.length) return { ok: false, why: '拿不到名單頁的 narrowFourth 或指引清單' };
-  const base = history.length;
+  const base = history.length - (reopened ? 1 : 0);
   if (api.narrowFourth.open({ kind: 'guide', guide: api.GUIDES[0].key }) !== true) return { ok: false, why: 'open 指引單篇回 false' };
   if (!await until(() => shown(host()))) return { ok: false, why: '開了內頁，內頁位置沒出現' };
   if (history.length !== base + 2 || depth() !== 2) return { ok: false, why: '兩層的內頁應推兩筆記錄（長度 ' + base + ' → ' + history.length + '，depth ' + depth() + '）' };
