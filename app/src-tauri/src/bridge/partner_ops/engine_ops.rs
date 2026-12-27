@@ -86,7 +86,7 @@ impl PartnerOps {
                         Err(e) => failed(format!("舊的關掉了，但沒有重新開起來：{e}")),
                     };
                 }
-                if op.op == NEW_CHAT {
+                if op.op == NEW_CHAT || !op.with_handoff {
                     self.stage(op, "opening");
                     return match acp.new_chat(key, &op.note) {
                         Ok(r) => ok("已開新對話：沒有請它寫交接，新對話只帶著最近往來的信", Some(r)),

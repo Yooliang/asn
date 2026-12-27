@@ -5,6 +5,11 @@ use std::cell::RefCell;
 const NO_HANDOFF_TEXT: &str = "它沒有寫出交接";
 const HANDOFF_NOT_SAVED: &str = "它交出的交接存不下來";
 const HANDOFF_FOLLOWS: &str = "以下是前任交出來的交接：";
+const OR_NEW_CHAT: &str = "，或從選單按「開新對話」：不要交接，直接換一段新的";
+
+pub(super) fn wrote_none(why: &str) -> OpResult {
+    OpResult { result: Some(json!({ "next": "new_chat" })), ..failed(format!("{}{OR_NEW_CHAT}", handoff_wait::fail_text(why.trim_end_matches('。')))) }
+}
 
 pub(super) trait HandoverSide {
     fn shown(&self) -> DisplayName;
@@ -32,13 +37,13 @@ impl Drop for HeldMail<'_> {
     }
 }
 
-fn save_handoff(path: &Path, text: &str) -> Result<(), String> {
+fn save_handoff(path: &Path, text: &str) -> Result<(), OpResult> {
     if text.trim().is_empty() {
-        return Err(handoff_wait::fail_text(NO_HANDOFF_TEXT));
+        return Err(wrote_none(NO_HANDOFF_TEXT));
     }
     crate::settings::atomic::write(path, text.as_bytes(), crate::settings::atomic::STATE).map_err(|e| {
         elog!("[換班] 交接檔寫不進去：{e}");
-        handoff_wait::fail_text(HANDOFF_NOT_SAVED)
+        failed(handoff_wait::fail_text(HANDOFF_NOT_SAVED))
     })
 }
 
@@ -83,11 +88,11 @@ impl PartnerOps {
             Err(stopped) => return stopped,
         };
         if let Some(text) = told.as_deref() {
-            if let Err(why) = save_handoff(&path, text) {
-                return failed(why);
+            if let Err(stopped) = save_handoff(&path, text) {
+                return stopped;
             }
         }
-        if let Err(why) = side.unchanged() {
+        if let Err(why) = side.unchanged().and_then(|_| side.alone()) {
             return failed(why);
         }
         let mut first_words = handover_prompt(&side.shown(), &op.note, transcript.as_deref(), &path, true);
@@ -164,7 +169,7 @@ impl HandoverSide for ClaudeSide<'_> {
             }
         }
         self.seen.replace(now);
-        self.alone()
+        Ok(())
     }
 
     fn replace(&self, partner: &PartnerId, transcript: Option<&Path>, first_words: &str) -> OpResult {

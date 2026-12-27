@@ -19,6 +19,7 @@
     { "label": "關閉", "friend": "H/p_2e72c0eb51db5e04bc3e", "op": "close", "input": {}, "body": { "node": "H", "partner_id": "p_2e72c0eb51db5e04bc3e", "op": "close" } },
     { "label": "換班接手（附補充的話）", "friend": "H/p_2e72c0eb51db5e04bc3e", "op": "handover", "input": { "note": " 接著做 " }, "body": { "node": "H", "partner_id": "p_2e72c0eb51db5e04bc3e", "op": "handover", "note": "接著做" } },
     { "label": "換班接手（沒有補充的話）", "friend": "H/p_2e72c0eb51db5e04bc3e", "op": "handover", "input": { "note": "  " }, "body": { "node": "H", "partner_id": "p_2e72c0eb51db5e04bc3e", "op": "handover" } },
+    { "label": "背景夥伴換班接手（說明要先寫交接，舊版畫面不會帶）", "friend": "H/p_b798c144a919efdd6767", "op": "handover", "input": { "note": "接著做" }, "body": { "node": "H", "partner_id": "p_b798c144a919efdd6767", "op": "handover", "note": "接著做", "with_handoff": true } },
     { "label": "喚醒（多填的欄位不送）", "friend": "H/p_2e72c0eb51db5e04bc3e", "op": "resume", "input": { "newName": "x", "note": "y" }, "body": { "node": "H", "partner_id": "p_2e72c0eb51db5e04bc3e", "op": "resume" } },
     { "label": "重開（多填的欄位不送）", "friend": "H/p_b798c144a919efdd6767", "op": "restart", "input": { "newName": "x", "note": "y", "model": "z" }, "body": { "node": "H", "partner_id": "p_b798c144a919efdd6767", "op": "restart" } },
     { "label": "移除", "friend": "H/p_b798c144a919efdd6767", "op": "remove", "input": {}, "body": { "node": "H", "partner_id": "p_b798c144a919efdd6767", "op": "remove" } },

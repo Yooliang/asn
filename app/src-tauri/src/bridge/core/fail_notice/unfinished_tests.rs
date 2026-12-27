@@ -53,6 +53,14 @@ fn _8277_額度用完_402_被限流_都是同一句_哪一家寫的原因都一�
 }
 
 #[test]
+fn _1917_加購用量用完_私信和群組都講要加購_不叫人等() {
+    let why = format!("小派 的{EXTRA_SPENT}。");
+    let says = "Gemini 的加購用量用完了（Claude 經 pi 扣的是加購用量，不是方案額度，要到 Claude 網站的用量設定加購才能繼續），這";
+    assert_eq!(Core::fail_notice_text(&DisplayName::new("Gemini"), &why), format!("[收發室] {says}封可能沒做完，再寄一次之前先看一下。"));
+    assert_eq!(room(&why, false, false), format!("（收發室）群組訊息 #7 {says}則可能沒做完，先看一下再重新點名。"));
+}
+
+#[test]
 fn _8277_登入失效和別的錯誤照舊_原因裡剛好有額度用完的字也不算() {
     let auth = "Gemini 需要登入：帳號登入失效或還沒登入。請登入 agy，好了再寄一次。";
     assert_eq!(Core::fail_notice_text(&DisplayName::new("Gemini"), auth), format!("[收發室] 轉交給 Gemini 失敗：{auth}"));

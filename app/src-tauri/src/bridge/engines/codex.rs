@@ -484,7 +484,7 @@ impl Inner {
                     no_fallback: false,
                     cwd_label_override: Some(cwd_label(&cwd)),
                     detail: paused.then_some(PAUSED_DETAIL).or(follow.unspoken.contains(id).then_some(new_talk::UNSPOKEN)).map(str::to_string),
-                    context_pct, context_used, context_limit,
+                    context_pct, context_used, context_limit, progress_at: None,
                     mod_loaded: false,
                     model: None,
                     hidden: None,

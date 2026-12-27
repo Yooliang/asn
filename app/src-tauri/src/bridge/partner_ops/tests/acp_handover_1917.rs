@@ -75,7 +75,7 @@ impl AcpAdmin for Handing {
 fn hand_over(r: &Rig, extra: Value) -> OpResult {
     let id = rig_engine(r, "acp", "Gemini", None, None).to_string();
     let note = extra["note"].as_str().unwrap_or_default();
-    r.ops.execute(&mk_op("handover", json!({ "name": "Gemini", "partner_id": id, "note": note })))
+    r.ops.execute(&mk_op("handover", json!({ "name": "Gemini", "partner_id": id, "note": note, "with_handoff": true })))
 }
 
 fn handing(r: &Rig, wrote: Wrote, opened: Result<Value, String>) -> Arc<Handing> {
@@ -131,7 +131,7 @@ fn _1917_等它寫交接的時候_停下這一輪放行_別的操作照舊排隊
     let (ops, seen) = (r.ops.clone(), Arc::new(Mutex::new(vec![])));
     let (s2, key) = (seen.clone(), id.to_string());
     *a.while_writing.lock().unwrap() = Some(Box::new(move || s2.lock().unwrap().extend(["interrupt", "close", "restart", "new_chat"].map(|o| ops.close_allowed_during_handoff(o, &key)))));
-    let res = r.ops.execute(&mk_op("handover", json!({ "name": "Gemini", "partner_id": id.to_string() })));
+    let res = r.ops.execute(&mk_op("handover", json!({ "name": "Gemini", "partner_id": id.to_string(), "with_handoff": true })));
     assert_eq!(res.status, "ok", "{}", res.detail);
     assert_eq!(*seen.lock().unwrap(), [true, true, false, false]);
 }
@@ -147,6 +147,18 @@ fn _1917_開新對話_不請它寫交接_還沒接的引擎回不支援() {
     let res = r.run("new_chat", json!({}));
     assert_eq!((res.status, res.detail.as_str()), ("failed", UNSUPPORTED));
     assert!(r.terminated().is_empty() && r.launched().is_empty());
+}
+
+#[test]
+fn _1917_舊版畫面的開新對話送的是換班_沒說要寫交接就直接開新的() {
+    for extra in [json!({}), json!({ "with_handoff": false }), json!({ "with_handoff": "true" })] {
+        let r = rig(Opt::default());
+        let a = with_acp(&r, &["Gemini"]);
+        let res = acp_run(&r, "handover", extra.clone());
+        assert_eq!((res.status, res.detail.as_str()), ("ok", "已開新對話：沒有請它寫交接，新對話只帶著最近往來的信"), "{extra}");
+        assert_eq!(*a.calls.lock().unwrap(), ["new_chat Gemini []"]);
+        assert!(res.result.unwrap().get("handoff_done").is_none());
+    }
 }
 
 const GROK_TALK: &str = "01a2b6d7-26f4-7980-aa85-89b4c72b4cd7";

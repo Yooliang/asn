@@ -1,5 +1,6 @@
-import { api, appendDurable, cfg, ensureDir, lock, makeLog, forgetAnonKey, need, postOnce, publicAnonKey, readJsonl, recordOf, writeAtomic, Fail } from './lib.mjs'
+import { api, appendDurable, cfg, ensureDir, env, lock, makeLog, forgetAnonKey, need, ownerOf, postOnce, publicAnonKey, readJsonl, recordOf, savedPartnerFile, writeAtomic, Fail } from './lib.mjs'
 import { takeOps } from './ops.mjs'
+import { takeAnswers } from './asking.mjs'
 import { limitNotice, limitNow, reportOf, rosterFields, usageRow } from './report-data.mjs'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -41,6 +42,7 @@ async function pullMail() {
 }
 
 const toldFile = path.join(cfg.home, 'limit-told.jsonl')
+const TRY_LATER = new Set([401, 408, 425, 429])
 let telling = false
 async function tellSenders() {
   const limits = new Map(cfg.names.map(name => [name, limitNow(name)]).filter(([, limit]) => limit))
@@ -49,7 +51,7 @@ async function tellSenders() {
   try {
     const done = new Set(readJsonl(cfg.done).map(d => d?.id)), told = new Set(readJsonl(toldFile).map(t => t?.key))
     for (const m of readJsonl(cfg.inbox)) {
-      const name = cfg.names.includes(m?.to_agent) ? m.to_agent : cfg.names[0]
+      const name = ownerOf(m)
       const limit = limits.get(name)
       const key = JSON.stringify([name, limit?.at, m?.from_node, m?.from_agent])
       if (!limit || m.room || m.expects_reply !== true || done.has(m.id) || told.has(key) || Date.parse(m.received_at) < limit.at - 600_000) continue
@@ -58,6 +60,7 @@ async function tellSenders() {
         log(`limit notice sent id=${m.id}`)
       } catch (e) {
         log(`limit notice failed id=${m.id}: ${e.message}`)
+        if (TRY_LATER.has(e.status)) break
         if (!e.unsure && !(e.status >= 400 && e.status < 500)) continue
       }
       told.add(key); appendDurable(toldFile, JSON.stringify({ key }))
@@ -130,7 +133,8 @@ function bellScope(m) {
   const inner = m.payload?.payload
   const kind = inner && typeof inner === 'object' ? inner.kind : undefined
   if (kind === 'room') return 'rooms'
-  if (kind === 'perm_req' || kind === 'term_req' || kind === 'fp_show' || kind === 'roster') return null
+  if (kind === 'perm_req') { void takeAnswers().catch(e => log(`perm_req_take failed: ${e.message}`)); return null }
+  if (kind === 'term_req' || kind === 'fp_show' || kind === 'roster') return null
   if (kind === 'report' && typeof inner.node === 'string') return null
   return 'full'
 }
@@ -144,7 +148,7 @@ function presence() {
   } catch {}
   return { status: 'idle' }
 }
-const ASN_VERSION = '0.4.17'
+const ASN_VERSION = '0.4.18'
 let latestVersion = null, presenceWarned = false
 const verParts = v => /^\d+\.\d+\.\d+$/.test(v ?? '') ? v.split('.').map(Number) : null
 async function asnPresence() {
@@ -175,6 +179,7 @@ async function roster(change) {
   }
   await register(agents)
   await syncUsage(agents)
+  await syncQuota()
 }
 
 let heldUntil
@@ -205,13 +210,34 @@ async function syncUsage(agents) {
   }
 }
 
-const partnerFile = path.join(cfg.home, 'partner.json')
-function savedPartners() {
+const QUOTA_EVERY_MS = 5 * 60_000, QUOTA_AGAIN_MS = 10 * 60_000
+let quotaSent = '', quotaAt = 0
+async function syncQuota() {
+  const vendor = env('CLOUD_VENDOR'), email = env('CLOUD_ACCOUNT')
+  const latest = cfg.names.flatMap(name => reportOf(name).quota ?? []).sort((a, b) => Date.parse(b.read_at) - Date.parse(a.read_at))
+  const windows = [...new Map(latest.reverse().map(({ window, ...left }) => [window, { name: window, ...left }])).values()].sort((a, b) => (a.name < b.name ? -1 : 1))
+  const mark = JSON.stringify(windows.map(({ read_at, ...left }) => left))
+  if (!vendor || !email || !windows.length || Date.now() - quotaAt < (mark === quotaSent ? QUOTA_AGAIN_MS : QUOTA_EVERY_MS)) return
+  quotaAt = Date.now()
   try {
-    const saved = JSON.parse(fs.readFileSync(partnerFile, 'utf8'))
-    if (saved.node === cfg.node) return saved.ids ?? { only: saved.partner_id }
-  } catch {}
-  return {}
+    const r = await api('acct_report', { method: 'POST', body: { accounts: [{ vendor, email, current: true, windows }] } })
+    if (r.dropped?.length) throw new Error('帳號格式不對')
+    quotaSent = mark
+  } catch (e) { log(`quota report failed: ${e.message}（額度回報失敗不擋收信，五分鐘後再試）`) }
+}
+
+function savedPartners() {
+  const saved = savedPartnerFile()
+  return saved.ids ?? (saved.node ? { only: saved.partner_id } : {})
+}
+function formerNames() {
+  const former = { ...savedPartnerFile().former }
+  for (const said of cfg.people) for (const old of said.slice(0, -1)) {
+    for (const name of Object.keys(former)) if (former[name] === old) former[name] = said.at(-1)
+    former[old] = said.at(-1)
+  }
+  for (const name of cfg.names) delete former[name]
+  return former
 }
 function claimKey(name) {
   const claim_key = crypto.createHash('sha256').update(`${cfg.node}/${name}`).digest('hex').slice(0, 32)
@@ -242,7 +268,7 @@ function savePartners(people) {
   const ids = {}
   for (const who of people) ids[who.asWritten] = who.partner_id
   for (const who of people) ids[claimKey(who.name)] ??= who.partner_id
-  writeAtomic(partnerFile, JSON.stringify({ node: cfg.node, partner_id: people.length === 1 ? people[0].partner_id : null, ids }))
+  writeAtomic(cfg.partner, JSON.stringify({ node: cfg.node, partner_id: people.length === 1 ? people[0].partner_id : null, ids, former: formerNames() }))
 }
 let registered = false, registerWarned = false
 async function register(agents) {
