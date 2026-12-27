@@ -2427,16 +2427,12 @@
    "input": "勾選",
    "calls": [
     {
-     "cmd": "launch_prefs_set",
+     "cmd": "auth_account_security_set",
      "args": {
-      "prefs": {
-       "claudeRemoteControl": true,
-       "cwdAllow": [],
-       "recentCwd": [],
-       "showAdvanced": false
-      }
+      "key": "remote_control",
+      "on": true
      },
-     "err": "command launch_prefs_set not found"
+     "err": "command auth_account_security_set not found"
     }
    ],
    "prefs": [],
@@ -3388,11 +3384,12 @@
    "input": "勾選",
    "calls": [
     {
-     "cmd": "acct_remote_allow_set",
+     "cmd": "auth_account_security_set",
      "args": {
+      "key": "allow_switch",
       "on": false
      },
-     "err": "command acct_remote_allow_set not found"
+     "err": "command auth_account_security_set not found"
     }
    ],
    "prefs": [],
@@ -8673,7 +8670,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -8686,7 +8683,7 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": "desk"
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -8699,7 +8696,20 @@
    "prefs": [],
    "storage": [],
    "dialog": null,
-   "platformOnly": "desk"
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "security",
+   "kind": "button",
+   "label": "？",
+   "nth": 4,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
   },
   {
    "platform": "desk",
@@ -8734,17 +8744,61 @@
   {
    "platform": "desk",
    "cat": "security",
+   "kind": "select",
+   "label": "網頁沒在使用多久就鎖住畫面",
+   "nth": 1,
+   "input": "選「12 小時」",
+   "calls": [
+    {
+     "cmd": "auth_web_idle_set",
+     "args": {
+      "minutes": 720
+     },
+     "err": "command auth_web_idle_set not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "security",
+   "kind": "switch",
+   "label": "傳圖時保留位置",
+   "nth": 1,
+   "input": "勾選",
+   "calls": [
+    {
+     "cmd": "auth_account_security_set",
+     "args": {
+      "key": "keep_photo_location",
+      "on": true
+     },
+     "err": "command auth_account_security_set not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "desk",
+   "cat": "security",
    "kind": "switch",
    "label": "允許別台設備替這台切換帳號",
    "nth": 1,
    "input": "勾選",
    "calls": [
     {
-     "cmd": "acct_remote_allow_set",
+     "cmd": "auth_account_security_set",
      "args": {
+      "key": "allow_switch",
       "on": false
      },
-     "err": "command acct_remote_allow_set not found"
+     "err": "command auth_account_security_set not found"
     }
    ],
    "prefs": [],
@@ -8789,16 +8843,12 @@
    "input": "勾選",
    "calls": [
     {
-     "cmd": "launch_prefs_set",
+     "cmd": "auth_account_security_set",
      "args": {
-      "prefs": {
-       "claudeRemoteControl": true,
-       "cwdAllow": [],
-       "recentCwd": [],
-       "showAdvanced": false
-      }
+      "key": "remote_control",
+      "on": true
      },
-     "err": "command launch_prefs_set not found"
+     "err": "command auth_account_security_set not found"
     }
    ],
    "prefs": [],
@@ -14680,6 +14730,62 @@
    "storage": [],
    "dialog": null,
    "platformOnly": "phone"
+  },
+  {
+   "platform": "phone",
+   "cat": "security",
+   "kind": "button",
+   "label": "？",
+   "nth": 1,
+   "input": "按一下",
+   "calls": [],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "security",
+   "kind": "select",
+   "label": "網頁沒在使用多久就鎖住畫面",
+   "nth": 1,
+   "input": "選「12 小時」",
+   "calls": [
+    {
+     "cmd": "auth_web_idle_set",
+     "args": {
+      "minutes": 720
+     },
+     "err": "command auth_web_idle_set not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
+  },
+  {
+   "platform": "phone",
+   "cat": "security",
+   "kind": "switch",
+   "label": "傳圖時保留位置",
+   "nth": 1,
+   "input": "勾選",
+   "calls": [
+    {
+     "cmd": "auth_account_security_set",
+     "args": {
+      "key": "keep_photo_location",
+      "on": true
+     },
+     "err": "command auth_account_security_set not found"
+    }
+   ],
+   "prefs": [],
+   "storage": [],
+   "dialog": null,
+   "platformOnly": null
   },
   {
    "platform": "phone",

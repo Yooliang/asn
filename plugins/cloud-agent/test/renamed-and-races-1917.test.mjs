@@ -106,8 +106,9 @@ test('住兩位、其中一位改過名：寄到舊名字的信由那一位說�
 
 test('先用箭頭改過名、又在 ASN 改一次：寄到最早那個名字的信還是算給同一位', async () => {
   renamed({ 小風: NOW }, { 小風: NOW })
-  const r = await script("console.log(['小芳', '小風', '小雨', '小雲', '不認得', undefined].map(to_agent => lib.ownerOf({ to_agent })).join())", envOf({ ASN_CLOUD_NAMES: `${WAS},小芳→小風` }))
-  assert.equal(r.stdout.trim(), [NOW, NOW, NOW, WAS, WAS, WAS].join())
+  fs.writeFileSync(file('partner.json'), JSON.stringify({ node: NODE, ids: {}, former: { 小花: '小風' } }))
+  const r = await script("console.log(['小花', '小芳', '小風', '小雨', '小雲', '不認得', undefined].map(to_agent => lib.ownerOf({ to_agent })).join())", envOf({ ASN_CLOUD_NAMES: `${WAS},小芳→小風` }))
+  assert.equal(r.stdout.trim(), [NOW, NOW, NOW, NOW, WAS, WAS, WAS].join())
 })
 
 test('說明寄太快被擋下：沒寄成的下一輪再寄，不當成說過了', async () => {

@@ -47,7 +47,7 @@ test('靜態：四支函式只改限流數字；回復檔換回現行本體；�
   }
 })
 
-test('靜態：LINE 登入每 IP 上限 600，每 LINE 帳號上限不動', () => {
+test('靜態：LINE 登入每 IP 上限 600，每 LINE 帳號五分鐘 10 次', () => {
   assert.ok(liff.includes('export const LIFF_IP_MAX_PER_HOUR = 600;'))
-  assert.ok(liff.includes('export const LIFF_LINE_MAX_PER_HOUR = 10;'))
+  assert.ok(liff.includes('export const LIFF_LINE_MAX_PER_5_MIN = 10;'))
 })

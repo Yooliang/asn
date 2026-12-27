@@ -71,7 +71,7 @@ test('合法 rename：執行 /rename、狀態檔加 control，id 原樣回傳', 
 })
 
 test('合法 model：執行 /model', async () => {
-  const r = rig({ control: req({ id: 'm1', op: 'model', arg: 'opus[1m]' }) })
+  const r = rig({ control: req({ id: 'm1', op: 'model', arg: 'opus[1m]' }), models: ['claude-sonnet-5-5', 'claude-opus-5-6[1m]'] })
   await r.ctl.poll(r.io)
   expect(r.runs).toEqual([{ command: 'model', args: 'opus[1m]' }])
   expect(r.last()).toMatchObject({ control: { id: 'm1', ok: true } })
@@ -208,7 +208,7 @@ test('model／context 拿不到就不寫這兩欄', async () => {
 const cmd = (extra: Doc = {}) => JSON.stringify({ id: 'c1', op: 'command', command: 'status', at: NOW - 1000, ...extra })
 
 test('command：執行任意 / 指令，detail 放輸出文字（保留換行、截 1500 字）', async () => {
-  const r = rig({ control: cmd({ command: 'model', args: ' opus ' }), runText: '第一行\n第二行' })
+  const r = rig({ control: cmd({ command: 'model', args: ' opus ' }), runText: '第一行\n第二行', models: ['claude-sonnet-5-5', 'claude-opus-5-6'] })
   await r.ctl.poll(r.io)
   expect(r.runs).toEqual([{ command: 'model', args: 'opus' }])
   expect(r.last()).toMatchObject({ control: { id: 'c1', ok: true, detail: '第一行\n第二行' } })
@@ -472,7 +472,7 @@ test('切換模型跑完橋已放棄、模型讀不到：ok:false，無法確認
   const ran = queued(r, () => { file = undefined })
   await r.ctl.poll(r.io)
   expect(ran).toEqual(['model'])
-  expect(r.last()).toMatchObject({ control: { id: 'm3', ok: false, detail: '（橋已放棄等待）無法確認有沒有切換模型' } })
+  expect(r.last()).toMatchObject({ control: { id: 'm3', ok: false, detail: '（橋已放棄等待）無法確認有沒有切換模型，Claude 說：輸出' } })
   expect(r.logs.some(l => l.includes('無法確認有沒有切換模型') && l.includes('輸出'))).toBe(true)
 })
 
@@ -681,4 +681,42 @@ test('#4828 認信資訊帶要不要回覆：布林照收、不是布林就拒�
   for (const reply of ['yes', 1, null]) {
     expect(parseControl(sub({ text: '幫我看一下', mail: { from: 'u:3cda66252c34', id, reply } }), NOW).kind).toBe('reject')
   }
+})
+
+const blind = async (want: string, reply: string, models: string[] = ['', '']) => {
+  const got: { ok: boolean; detail: string }[] = []
+  const logs: string[] = []
+  for (const control of [req({ op: 'model', arg: want }), cmd({ command: 'model', args: want })]) {
+    const looks = [...models]
+    const r = slash(control, reply ? out(reply) : '', { model: () => looks.shift() ?? '' })
+    await r.ctl.poll(r.io)
+    got.push(r.last().control as { ok: boolean; detail: string })
+    logs.push(...r.logs)
+  }
+  return { got, logs }
+}
+
+test('切換模型時讀不到目前是哪個模型、Claude 也沒說換成了：說無法確認，不說已切換，原文寫進 log', async () => {
+  for (const models of [['', ''], ['claude-sonnet-5-5', ''], ['', 'claude-opus-5-6']]) {
+    const { got, logs } = await blind('claude-opus-9-9', '', models)
+    expect(got.map(c => [c.ok, c.detail])).toEqual([[false, '無法確認有沒有切換模型'], [false, '無法確認有沒有切換模型']])
+    expect(logs.filter(l => l.includes('無法確認有沒有切換模型') && l.includes('（空）')).length).toBe(2)
+  }
+  const why = 'Unable to validate model: gpt-5 was not found'
+  const { got, logs } = await blind('gpt-5', why)
+  for (const c of got) expect(c).toMatchObject({ ok: false, detail: `無法確認有沒有切換模型，Claude 說：${why}` })
+  expect(logs.filter(l => l.includes(why)).length).toBe(2)
+})
+
+test('切換模型讀得到換完的模型、但沒變也沒聽到 Claude 說什麼、又認不出要的是哪一家：說無法確認', async () => {
+  const { got } = await blind('gpt-5', '', ['claude-opus-5-6', 'claude-opus-5-6'])
+  for (const c of got) expect(c).toMatchObject({ ok: false, detail: '無法確認有沒有切換模型' })
+})
+
+test('切換模型前讀不到、但 Claude 說換成了，或換完就是要的那個：照舊說已切換；換完是別家：說沒有切換', async () => {
+  for (const c of (await blind('haiku', 'Set model to Haiku 5.5')).got) expect(c).toMatchObject({ ok: true, detail: '已切換模型為 haiku' })
+  const [op, slashed] = (await blind('haiku', '', ['', 'claude-haiku-5-5'])).got
+  expect(op).toMatchObject({ ok: true, detail: '已切換模型為 haiku' })
+  expect(slashed).toMatchObject({ ok: true, detail: '已切換模型為 claude-haiku-5-5' })
+  for (const c of (await blind('haiku', '', ['', 'claude-sonnet-5-5'])).got) expect(c).toMatchObject({ ok: false, detail: '沒有切換模型（目前還是 claude-sonnet-5-5）' })
 })

@@ -68,6 +68,23 @@ export const cfg = {
   keyFile: path.join(HOME, 'relay.key'),
   envFile: path.join(HOME, 'relay.env'),
   claim: path.join(HOME, 'claim.json'),
+  partner: path.join(HOME, 'partner.json'),
+}
+
+export function savedPartnerFile() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(cfg.partner, 'utf8'))
+    if (saved.node === cfg.node) return saved
+  } catch {}
+  return {}
+}
+
+export function ownerOf(m) {
+  const names = cfg.names, said = m.to_agent
+  if (!said || names.includes(said)) return said || names[0]
+  const written = people.find(p => p.includes(said))?.at(-1) ?? savedPartnerFile().former?.[said] ?? said
+  const now = nameOf(written)
+  return names.includes(now) ? now : names[0]
 }
 
 export function relayKey() {
@@ -201,12 +218,6 @@ export function makeLog(file = cfg.log) {
       fs.appendFileSync(file, line, { mode: 0o600 }); size += line.length
     } catch {}
   }
-}
-
-export function ownerOf(m) {
-  const names = cfg.names, said = m.to_agent, written = names.includes(said) ? said : people.find(p => p.includes(said))?.at(-1) ?? said
-  const to = said ? nameOf(written) : ''
-  return names.includes(to) ? to : names[0]
 }
 
 export function saveName(i, name) {
