@@ -4,6 +4,7 @@
 
 import { quotaShareErrorText } from '../notice/plain-errors.mjs'
 import { makeQuotaReadersApi } from '../core/tauri.mjs'
+import { t } from '../i18n/t.mjs'
 
 export const QUOTA_TEXT = {
   title: '這台讀額度',
@@ -52,7 +53,7 @@ export const QUOTA_TEXT = {
   removed: '已移除。',
   failGeneric: '沒有成功，請稍後再試。',
   failInput: '請確認 email 與 key 都填了。',
-  failLocked: '系統金鑰圈鎖著，解鎖後再按一次「加入」。',
+  get failLocked() { return t('quota.key_locked') },
   failFull: '最多 2 個帳號，請先移除一個。',
   failShare: '現在無法變更查詢代碼，請稍後再試。',
   failLogin: '要先登入才能變更查詢代碼。',

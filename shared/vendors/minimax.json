@@ -4,7 +4,7 @@
   "routes": {
     "local": {
       "supported": false,
-      "why": "沒有自己的命令列程式，用 API 經 pi 使用"
+      "why": "它有自己的程式 MiniMax Code（mcode），ASN 還沒接；現在用 API 經 pi 使用"
     },
     "pi": {
       "items": {
@@ -33,7 +33,7 @@
     },
     "cloud": {
       "supported": false,
-      "why": "沒有自己的雲端代理"
+      "why": "它有自己的雲端代理 MaxClaw，ASN 還沒接，也沒試過接不接得上"
     }
   }
 }

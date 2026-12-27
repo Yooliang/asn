@@ -669,11 +669,12 @@ pub fn classify_failure(text: &str) -> Option<&'static str> {
         || squeezed.contains("out of credits")
         || squeezed.contains("extra usage")
         || squeezed.contains("credit balance is too low")
+        || ["insufficient balance", "insufficient_balance", "insufficient credit"].iter().any(|k| squeezed.contains(k))
         || squeezed.contains("額度");
     if quota {
         return Some("quota");
     }
-    let auth = ["not logged in", "not loggedin", "not signed in", "not signedin", "authenticat", "unauthori", "oauth", "invalid_grant", "invalid grant", "請登入", "尚未登入", "登入失效"].iter().any(|k| squeezed.contains(k))
+    let auth = ["not logged in", "not loggedin", "not signed in", "not signedin", "authenticat", "unauthori", "oauth", "invalid_grant", "invalid grant", "invalid api key", "invalid_api_key", "請登入", "尚未登入", "登入失效"].iter().any(|k| squeezed.contains(k))
         || ["login", "log in", "sign in", "credential", "credentials"].iter().any(|k| {
             let mut from = 0;
             while let Some(i) = squeezed[from..].find(k) {

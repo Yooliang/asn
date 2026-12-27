@@ -2,5 +2,6 @@
   "accounts.count_one": "{count} account",
   "accounts.count_other": "{count} accounts",
   "chat.no_such_message": "Message {n} isn't in this group yet.",
-  "common.cancel": "Cancel"
+  "common.cancel": "Cancel",
+  "quota.key_locked": "Your system keyring is locked. Unlock it, then press Add again."
 }
