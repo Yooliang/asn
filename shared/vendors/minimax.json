@@ -3,8 +3,152 @@
   "label": "MiniMax",
   "routes": {
     "local": {
-      "supported": false,
-      "why": "沒有自己的命令列程式，用 API 經 pi 使用"
+      "items": {
+        "detect": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "install": {
+          "status": "todo",
+          "why": "官方程式 MiniMax Code（mcode）用 npm 裝，一鍵安裝還沒寫"
+        },
+        "login": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "phone-login": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "open": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "open-remote": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "pick-model": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "mail-in": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "mail-out": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "room": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "file-in": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "file-out": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "call": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "slash": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "rename": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "close": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "resume": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "come-back": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "switch-model": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "effort": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "handover": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "auto-handover": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "adopt": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "interrupt": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "busy": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "waiting": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "answer": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "terminal": {
+          "status": "todo",
+          "why": "背景跑時沒有畫面；它有終端版，另開還沒寫"
+        },
+        "info": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "subagents": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "stuck": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "context": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "tokens": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "quota": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "limit-told": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "accounts": {
+          "status": "todo",
+          "why": "還沒寫"
+        }
+      }
     },
     "pi": {
       "items": {
