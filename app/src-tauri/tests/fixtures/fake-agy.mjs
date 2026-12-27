@@ -46,7 +46,10 @@ if (process.env.FAKE_AGY_TREE) {
   fs.writeFileSync(base + '.c', String(c.pid))
 }
 const flag = n => argv.includes(n)
-const opt = n => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : '' }
+const opt = n => { const i = argv.lastIndexOf(n); return i >= 0 ? argv[i + 1] : '' }
+const settings = { ...JSON.parse(process.env.FAKE_AGY_SETTINGS || '{}'), ...JSON.parse(opt('--settings') || '{}'), ...JSON.parse(process.env.FAKE_AGY_MANAGED || '{}') }
+const neverAsks = flag('--dangerously-skip-permissions') || settings.toolPermission === 'always-proceed'
+const runsAlone = neverAsks || (settings.agentMode === 'auto' && settings.toolPermission !== 'strict')
 const stateDir = process.env.FAKE_AGY_STATE || ''
 const out = o => process.stdout.write(JSON.stringify(o) + '\n')
 const stateFile = id => path.join(stateDir, `${id}.json`)
@@ -69,10 +72,18 @@ const rl = readline.createInterface({ input: process.stdin })
 let chain = Promise.resolve()
 rl.on('line', line => { chain = chain.then(() => handle(line)).catch(e => { process.stderr.write(String(e)); process.exit(4) }) })
 
+function sendInit() {
+  if (inited) return
+  inited = true
+  if (process.env.FAKE_AGY_INIT === 'none') return
+  out({ event: 'init', conversation_id: conv, init: { cwd: process.cwd(), tools: ['view_file', 'write_to_file', 'run_command'], ...(process.env.FAKE_AGY_INIT === 'old' ? {} : { permission_mode: neverAsks ? 'always-proceed' : settings.toolPermission || 'request-review' }) } })
+}
+if (process.env.FAKE_AGY_INIT === 'start') sendInit()
+
 async function handle(line) {
   const m = JSON.parse(line)
   const content = String(m.message?.content ?? '')
-  if (!inited) { inited = true; out({ event: 'init', conversation_id: conv, init: { cwd: process.cwd(), tools: ['view_file', 'write_to_file', 'run_command'] } }) }
+  sendInit()
   turns++
   saveTurns(conv, turns)
   out({ event: 'step_update', step_update: { conversation_id: conv, step_index: step++, state: 'DONE', step_type: 'user_input' } })
@@ -125,7 +136,7 @@ async function handle(line) {
     const si = step++
     const tool = { name: 'run_command', parameters: { CommandLine: t[1].trim() } }
     out({ event: 'step_update', step_update: { conversation_id: conv, step_index: si, state: 'ACTIVE', step_type: 'tool', tool_name: 'run_command', tool_info: tool } })
-    if (flag('--dangerously-skip-permissions')) {
+    if (runsAlone) {
       out({ event: 'step_update', step_update: { conversation_id: conv, step_index: si, state: 'DONE', step_type: 'tool', tool_name: 'run_command', tool_info: tool } })
       return resultOf(`ran: ${t[1].trim()} (${flags})`)
     }
