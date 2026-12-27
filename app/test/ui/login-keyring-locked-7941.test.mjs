@@ -70,7 +70,7 @@ test('登入畫面：鎖著時只有說明和解鎖，不給登入按鈕；接�
   assert.ok(!PHASES.filter(p => !['locked', 'unlocking'].includes(p)).some(isLocked))
   const html = read('ui/pages/login/login.html'), js = read('ui/pages/login/login.js')
   const part = html.split('v-else-if="isLocked(phase)"')[1].split('</template>')[0]
-  assert.match(part, /@click="unlock">{{ UNLOCK_LABEL }}/)
+  assert.match(part, /@click="unlock">{{ t\('login\.keyring_unlock'\) }}/)
   assert.doesNotMatch(part, /PROVIDERS|start\(/)
   assert.match(js, /if \(await lock\.check\(\)\) return true\n\s+if \(!\(await authApi\.status\(\)/)
   assert.match(js, /const resumed = vm\.resume\(\)/)

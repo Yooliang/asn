@@ -1,13 +1,12 @@
 // 登入畫面與設定頁「帳號登入」區塊的純邏輯（node 與瀏覽器都能跑，不碰 Tauri）。
 // 權杖與金鑰都在 Rust 端；這裡只處理「現在是什麼狀態、要顯示什麼字」。
+import { t } from '../i18n/t.mjs'
+
 export const PROVIDERS = [
   { key: 'google', label: '用 Google 登入', name: 'Google' },
   { key: 'github', label: '用 GitHub 登入', name: 'GitHub' },
 ]
 export const providerKeys = () => PROVIDERS.map(p => p.key)
-
-export const KEYRING_LOCKED_TEXT = '這台電腦的登入由系統金鑰庫保管，金鑰庫現在鎖著。解鎖後會自動接下去。'
-export const UNLOCK_LABEL = '解鎖'
 
 export const PHASES = ['idle', 'waiting', 'setting', 'error', 'restart', 'other', 'locked', 'unlocking']
 
@@ -16,8 +15,8 @@ export function phaseText(phase, provider = '', device = '') {
   const phone = device === 'phone'
   switch (phase) {
     case 'waiting': return `請在瀏覽器完成${name ? ` ${name} ` : ''}登入，完成後回到這裡。${phone ? '（瀏覽器登入完會自動回到 ASN；沒有回來的話，請自己切回來。）' : ''}`
-    case 'locked': return KEYRING_LOCKED_TEXT
-    case 'unlocking': return '請在跳出來的視窗輸入密碼。'
+    case 'locked': return t('login.keyring_locked')
+    case 'unlocking': return t('login.keyring_unlocking')
     case 'setting': return `登入完成，正在設定${phone ? '這支手機' : '這台電腦'}…`
     default: return ''
   }

@@ -41,7 +41,7 @@
       <asn-other-account-choice v-if="phase === 'other'" :device="device" :back="back" :take="take"></asn-other-account-choice>
       <template v-else-if="isLocked(phase)">
       <asn-note role="status">{{ note }}</asn-note>
-      <asn-button class="login-btn" level="primary" :disabled="phase === 'unlocking'" @click="unlock">{{ UNLOCK_LABEL }}</asn-button>
+      <asn-button class="login-btn" level="primary" :disabled="phase === 'unlocking'" @click="unlock">{{ t('login.keyring_unlock') }}</asn-button>
       <asn-status kind="fail" v-if="error" role="alert" :text="error"></asn-status>
       </template>
       <template v-else>
@@ -49,7 +49,7 @@
       <asn-note v-if="stillRunning" role="status">{{ STILL_RUNNING_NOTE }}</asn-note>
       <asn-button v-for="p in PROVIDERS" :key="p.key" class="login-btn" level="primary" :disabled="!canStart(phase)" @click="start(p.key)">{{ p.label }}<span class="login-last" v-if="lastProvider === p.key">{{ LAST_USED_LABEL }}</span></asn-button>
       <asn-note v-if="note" role="status">{{ note }}</asn-note>
-      <asn-button class="login-cancel" level="secondary" v-if="manual.url" @click="copyUrl">{{ COPY_LOGIN_URL }}</asn-button>
+      <asn-button class="login-cancel" level="secondary" v-if="manual.url" @click="copyUrl">{{ t('login.copy_url') }}</asn-button>
       <asn-note v-if="manual.note" role="status">{{ manual.note }}</asn-note>
       <asn-note v-if="inviteHeld" role="status">{{ INVITE_HELD_TEXT }}</asn-note>
       <asn-button class="login-cancel" level="secondary" v-if="phase === 'waiting'" @click="cancel">取消</asn-button>
