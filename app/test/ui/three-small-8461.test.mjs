@@ -151,11 +151,12 @@ async function browser() {
     const mod = await import(`../../ui/lib/web/web-looking.mjs?tab=${name}-${Math.random()}`)
     const tabs = createWebTabs({ channel: join(), scope: () => account, clock: () => state.at })
     mod.setLookingTabs(tabs)
-    const page = { tabs, chat: CHAT, focus: false, alive: true, heard: [], subs: [], beat: null }
+    const page = { tabs, chat: CHAT, focus: false, alive: true, heard: [], subs: { shown: [], focus: [], blur: [] }, beat: null }
     const doc = { visibilityState: 'visible', hasFocus: () => page.focus }
-    const sub = fn => { page.subs.push(fn) }
-    mod.tellLooking(() => (pageAway(doc) ? '' : page.chat), { screen: { onVisibility: sub, onFocus: sub, onBlur: sub }, every: fn => { page.beat = fn } })
-    page.turn = focus => { page.focus = focus; for (const fn of page.subs) fn() }
+    const on = what => fn => { page.subs[what].push(fn) }
+    mod.tellLooking(() => (pageAway(doc) ? '' : page.chat), { screen: { onVisibility: on('shown'), onFocus: on('focus'), onBlur: on('blur') }, every: fn => { page.beat = fn } })
+    page.turn = focus => { page.focus = focus; for (const fn of page.subs[focus ? 'focus' : 'blur']) fn() }
+    page.hide = () => { doc.visibilityState = 'hidden'; for (const fn of page.subs.shown) fn() }
     page.core = new AsnCore({
       transport: { list: async () => ({ members: [HOST] }), inbox: () => tabs.inbox(async () => ({ messages: [...state.box] })), ack: ids => tabs.ack(ids, async own => { state.box = state.box.filter(x => !own.includes(x.id)) }) },
       store: memStore(), selfNode: 'n1', windowName: '網頁', isChatVisible: async () => page.focus, log: () => {},
@@ -208,7 +209,8 @@ test('#8461 兩個分頁：沒有人在看，或看的是別段對話、別的�
 
 test('#8461 看著的那頁切到背景、關掉馬上恢復會跳；當掉的最多五秒就恢復', async () => {
   for (const [how, gone] of [
-    ['切到背景', (b, p) => p.turn(false)],
+    ['換到別的視窗', (b, p) => p.turn(false)],
+    ['切到背景', (b, p) => p.hide()],
     ['關掉', (b, p) => { p.alive = false; p.tabs.leaving() }],
     ['當掉', (b, p) => { p.alive = false; b.pass(5000) }],
   ]) {
