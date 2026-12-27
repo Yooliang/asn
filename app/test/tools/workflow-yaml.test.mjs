@@ -180,6 +180,8 @@ const SCOPE_TABLE = [
   ['只改用量供應商文件：sql 照跑、其餘不跑（SQL 測試會讀，core 覆寫不准蓋掉，#3437）', 'pull_request', ['docs/design/USAGE-VENDORS.md'], { ...OFF, sql: 'true' }],
   ['只改後台函式共用檔：sql 照跑、其餘不跑（SQL 測試會匯入，core 覆寫不准蓋掉，#3437）', 'pull_request', ['supabase/functions/_shared/partners.ts'], { ...OFF, sql: 'true' }],
   ['只改冒煙測試資料', 'pull_request', ['app/test/smoke/x.mjs'], { ...NONE, rust: 'false', smoke: 'true', sql: 'false' }],
+  ['只改冒煙會讀的 Rust 指令登記：冒煙要跑（#3437）', 'pull_request', ['app/src-tauri/src/lib.rs'], { ...NONE, windows: 'true', smoke: 'true', sql: 'false' }],
+  ['只改冒煙用的假後台：冒煙要跑（#3437）', 'pull_request', ['app/test/fake-relay.mjs'], { ...NONE, smoke: 'true', sql: 'false' }],
   ['只改截圖工具：這支不管的資料夾，整支都不跑', 'pull_request', ['relay/asn/scripts/smoke-ui.mjs'], OFF],
   ['已不存在的 relay/asn/scripts 跟核心檔一起改：不觸發冒煙（#4888 死樣式）', 'pull_request', ['app/test/ui/x.test.mjs', 'relay/asn/scripts/smoke/x.mjs', 'relay/asn/scripts/ui-shots/x.mjs', 'relay/asn/scripts/settings-effects/x.mjs'], { ...NONE, sql: 'true' }],
   ['只改官網：這支不管的資料夾，整支都不跑', 'pull_request', ['site_official/public/index.html'], OFF],

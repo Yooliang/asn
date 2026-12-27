@@ -18,7 +18,7 @@ const KIND_BY_EXT = Object.freeze({
 
 export const UNSCANNED_EXT = Object.freeze([
   '.json', '.jsonl', '.txt', '.tsv', '.md', '.lock', '.sig', '.pub', '.xz', '.jar', '.exe', '.bat',
-  '.png', '.webp', '.woff', '.ico', '.gitignore', '.gitattributes', '.firebaserc', '.editorconfig',
+  '.png', '.jpg', '.webp', '.woff', '.ico', '.gitignore', '.gitattributes', '.firebaserc', '.editorconfig',
 ])
 
 export const STRIP = Object.freeze({
