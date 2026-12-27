@@ -4,12 +4,13 @@ import { createBackLayer } from './liff-layer.mjs'
 import { liffPath, liffRoute } from './liff-route.mjs'
 import { wakeOnForeground } from '../core/paced-query.mjs'
 import { guardImeKeys } from '../core/ime-keys.mjs'
+import { setDraftKeeper } from '../chat/draft-store.mjs'
 
 export const LIFF_HISTORY_MARK = 'asnLiff'
 export const LIFF_LIST_BELOW = Object.freeze(['room', 'invite'])
 const MARK = Object.freeze({ [LIFF_HISTORY_MARK]: true })
 
-export function mountLiff({ Vue, login, hostCall, page, parts = {}, screen = null, photoApi = null, el = '#app', log = console.warn }) {
+export function mountLiff({ Vue, login, hostCall, page, parts = {}, screen = null, photoApi = null, keep = null, el = '#app', log = console.warn }) {
   const nav = (path, { replace = false } = {}) => page.history[replace ? 'replaceState' : 'pushState'](MARK, '', path)
   const listBelow = shown => {
     if (!LIFF_LIST_BELOW.includes(shown) || page.history.state?.[LIFF_HISTORY_MARK]) return
@@ -17,7 +18,8 @@ export function mountLiff({ Vue, login, hostCall, page, parts = {}, screen = nul
     nav(liffPath({ kind: 'list' }), { replace: true })
     nav(`${pathname}${search}${hash}`)
   }
-  const app = createLiffApp({ hostCall, nav, login, reactive: Vue.reactive, log, photoApi, restart: () => { login.holdTrip?.(); page.location.reload() }, ...(screen ? { screen } : {}) })
+  const app = createLiffApp({ hostCall, nav, login, reactive: Vue.reactive, log, photoApi, keep: keep?.unsent, restart: () => { login.holdTrip?.(); page.location.reload() }, ...(screen ? { screen } : {}) })
+  if (keep) setDraftKeeper(keep.drafts)
   const layer = createBackLayer({ push: () => nav(page.location.pathname), history: page.history })
   let mounted = false
   const mount = () => {

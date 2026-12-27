@@ -9,9 +9,11 @@ import { sendBody } from './web-requests.mjs'
 import { speakBytes } from './web-speak.mjs'
 import { WEB_MAIL_AGENT, WEB_WINDOW_NAME } from './web-presence.mjs'
 import { normalizeCfg } from '../voice/voice-prefs.mjs'
+import { keepOtherTabs } from './web-unsent.mjs'
+import { WEB_STORE_KEY } from './web-save-limit.mjs'
 
-export const WEB_STORE_KEY = 'asnWebStore'
 export const WEB_VOICE_STORE = 'voice'
+const WEB_CHATS_STORE = 'chats'
 const VOICE_BAD = '念出設定的格式不對，沒有存'
 
 
@@ -81,7 +83,7 @@ export function createWebHost({ storage = undefined, openTab = openInNewTab, bac
       if (!openTab(url)) throw new Error(POPUP_BLOCKED)
     },
     store_load: ({ name }) => { const all = readStore(storage); return hasOwn(all, name) ? all[name] : null },
-    store_save: ({ name, text }) => { writeStore(storage, { ...readStore(storage), [name]: String(text) }) },
+    store_save: ({ name: file, text }) => { const all = readStore(storage); writeStore(storage, { ...all, [file]: file === WEB_CHATS_STORE && hasOwn(all, file) ? keepOtherTabs(all[file], String(text)) : String(text) }) },
     startup_info: async () => { if (auth) await auth.boot(); return webStartupInfo({ signedIn: auth ? auth.status().signed_in : false, version }) },
     auth_status: async () => { if (auth) await auth.boot(); const st = auth ? auth.status() : { signed_in: false, reason: '', failure: '' }; return { signed_in: st.signed_in, email: st.email || null, login_not_saved: false, notice: st.reason, failure: st.failure, ...(st.pin ? { pin: st.pin } : {}) } },
     auth_login: ({ provider }) => { if (!auth) throw webUnsupported(); return auth.login(provider) },

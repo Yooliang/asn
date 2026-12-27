@@ -41,8 +41,8 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       else if (self.vnode.props?.onAttach) void self.vnode.props.onAttach(photo, caption, done, owner)
       else done({ ok: false, error: '對話已經關掉' })
     })
-    const pending = usePanePending({ props, fid, attachAndWait, scrollDown, followTail, tell, untell, busy: photoBusy })
-    const { pendingHere, pendAdd, pendDeliver, onPendAct, onPendNoPrev, onPendSize } = pending
+    const pending = usePanePending({ props, fid, draftKey, drafts, replying, giveBack, attachAndWait, scrollDown, followTail, tell, untell, busy: photoBusy })
+    const { pendingHere, pendAdd, pendDeliver, pendSaid, onPendAct, onPendNoPrev, onPendSize } = pending
     function takeReply() {
       const target = replying.value
       replying.value = null
@@ -50,6 +50,14 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
     }
     function giveBackReply(reply, owner) {
       if (reply && !reply.sent && !replying.value && fid() === owner) replying.value = reply.target
+    }
+    function giveBack(ids, caption, { key, owner, reply }) {
+      if (!caption) return
+      const inBox = !drafts.read(key)
+      pendSaid(ids, caption, key, inBox)
+      if (!inBox) return
+      giveBackReply(reply, owner)
+      drafts.write(key, caption)
     }
     async function sendFiles(files) {
       const list = [...(files ?? [])].filter(Boolean)
@@ -70,8 +78,7 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
         if (self.isUnmounted) console.info('[ASN] 對話關掉以後，剩下的檔案都處理完了')
         else if (summary) tell(r.failed.length ? 'photo_failed' : 'photo_done', { text: summary }, { friendId: owner, ...(allNoted(r) ? { record: false } : {}) })
         else withdrawFor(owner, 'photo')
-        if (caption && !drafts.read(key)) giveBackReply(reply, owner)
-        if (caption && !drafts.read(key)) drafts.write(key, caption)
+        giveBack(ids, caption, { key, owner, reply })
       } finally { photoBusy.value = false }
     }
     function pickPhoto(ev) { const fs = [...(ev.target.files ?? [])]; ev.target.value = ''; void sendFiles(fs) }
@@ -130,9 +137,9 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
       try {
         const photo = await imageFromBlob(blob, a.name)
         const key = draftKey.value, owner = fid(), reply = takeReply()
-        void pendDeliver(pendAdd(blob, photo), caption, reply).then(res => {
-          if (res?.ok === false && caption && !drafts.read(key)) giveBackReply(reply, owner)
-          if (res?.ok === false && caption && !drafts.read(key)) drafts.write(key, caption)
+        const id = pendAdd(blob, photo)
+        void pendDeliver(id, caption, reply).then(res => {
+          if (res?.ok === false) giveBack([id], caption, { key, owner, reply })
         })
         if (caption) draft.value = ''
         annot.value = null
