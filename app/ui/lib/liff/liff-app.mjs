@@ -49,7 +49,7 @@ const SHOWN = Object.freeze({ visible: () => true })
 const LIFF_READ_CMD = 'relay_room_read'
 export const LIFF_QUIET_BELLS = Object.freeze(['mail', 'roster'])
 
-export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, log = console.warn, every = (fn, ms) => { const t = setInterval(fn, ms); t?.unref?.(); return t }, screen = SHOWN, now = () => Date.now(), photoApi = null, restart = () => {} }) {
+export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, log = console.warn, every = (fn, ms) => { const t = setInterval(fn, ms); t?.unref?.(); return t }, screen = SHOWN, now = () => Date.now(), photoApi = null, restart = () => {}, keep = null }) {
   const state = reactive({ page: 'loading', text: '', retry: false, rooms: [], left: [], list: 'busy', room: '', bar: null, unsentAt: 0, chat: 'busy', chatText: '', consent: { route: null, agree: false, busy: false, lead: '' } })
   let needConsent = false
   let stuck = false
@@ -224,9 +224,15 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
   }
   const unsent = createUnsent({
     post: createPostText({ hub, getCore: () => null }),
-    changed: () => { state.unsentAt += 1 },
+    changed: () => { state.unsentAt += 1; keep?.save(unsent.saved()) },
     now,
   })
+  let restored = !keep
+  function restoreUnsent() {
+    if (restored) return
+    restored = true
+    unsent.restore(keep.load().unsent)
+  }
   async function send(text, opts) {
     const id = state.room
     state.bar = null
@@ -344,6 +350,7 @@ export function createLiffApp({ hostCall, nav, login = null, reactive = x => x, 
     if (stuck) return state.page
     if (route?.kind !== 'invite') flow.close()
     if (needConsent) return openConsent(route)
+    restoreUnsent()
     const mine = ++opening
     if (route?.kind === 'invite') {
       state.page = 'loading'
@@ -383,6 +390,11 @@ export const LiffApp = {
     const j = props.app.flow.state
     const c = s.consent
     const room = globalThis.Vue.computed(() => props.app.roomView())
+    const listEl = globalThis.Vue.ref(null)
+    const listShown = () => s.page === 'list' && s.list === 'ready'
+    let listTop = 0
+    globalThis.Vue.watch(listShown, on => { if (!on) listTop = listEl.value?.scrollTop ?? 0 })
+    globalThis.Vue.watch(listShown, on => { if (on && listEl.value) listEl.value.scrollTop = listTop }, { flush: 'post' })
     const warnOf = draft => cardWarn(draft, room.value?.cards)
     const loadOlder = (id, opts) => {
       if (opts?.trim) return Promise.resolve({ more: true, added: 0 })
@@ -394,7 +406,7 @@ export const LiffApp = {
       props.layer?.open(close)
       return () => props.layer?.closed()
     }
-    return { s, j, c, room, warnOf, loadOlder, pane, onViewer, menuHold, LIFF_TITLE, LIFF_LIST_EMPTY, LIFF_LIST_FAIL, LIFF_LEFT_TAG, LIFF_PANE_PROPS, LIFF_CONSENT_TEXT, PRIVACY_NOTE, PRIVACY_POLICY_URL }
+    return { s, j, c, room, warnOf, listEl, loadOlder, pane, onViewer, menuHold, LIFF_TITLE, LIFF_LIST_EMPTY, LIFF_LIST_FAIL, LIFF_LEFT_TAG, LIFF_PANE_PROPS, LIFF_CONSENT_TEXT, PRIVACY_NOTE, PRIVACY_POLICY_URL }
   },
   template: `<main class="liff" :class="'liff-' + s.page">
   <div class="liff-g" v-if="s.page === 'unusable'"><asn-status :kind="s.retry ? 'unreadable' : 'empty'" :text="s.text" :retry="s.retry" @retry="app.restart()"></asn-status></div>
@@ -425,7 +437,7 @@ export const LiffApp = {
   </template>
   <template v-else-if="s.page === 'list'">
     <header class="liff-bar"><h1 class="liff-title">{{ LIFF_TITLE.list }}</h1></header>
-    <section class="liff-body liff-list">
+    <section class="liff-body liff-list" ref="listEl">
       <asn-status v-if="s.list === 'busy'" kind="busy"></asn-status>
       <div class="liff-g" v-else-if="s.list === 'unreadable'"><asn-status kind="unreadable" :text="LIFF_LIST_FAIL" retry @retry="app.loadRooms()"></asn-status></div>
       <div class="liff-g" v-else-if="!s.rooms.length && !s.left.length"><asn-status :text="LIFF_LIST_EMPTY"></asn-status></div>

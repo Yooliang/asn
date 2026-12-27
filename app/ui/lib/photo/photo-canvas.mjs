@@ -2,6 +2,7 @@ import { gpsExif, webpWithExif } from './photo-location.mjs'
 import { photoLocationWanted } from '../settings/account-security.mjs'
 import { FILE_EXT_TEXT, FILE_MAX_BYTES, PHOTO_MAX_BYTES, PHOTO_PICK_MAX, THUMB_EDGE, cleanPhotoName, fileMimeOf, fitSize, isThumb, photoPlan, webpName } from './photo.mjs'
 import { createWebpCanvas, blobBase64 } from './webp-canvas.mjs'
+import { toBase64 } from '../voice/wav.mjs'
 
 const { blobOf, dataUrlOf } = createWebpCanvas()
 
@@ -32,12 +33,6 @@ function withLocation(buf, exif, w, h) {
 }
 
 const bytesOf = async blob => new Uint8Array(await blob.arrayBuffer())
-
-function toBase64(buf) {
-  let s = ''
-  for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000))
-  return btoa(s)
-}
 
 export async function imageFromBlob(blob, name = 'photo', { keepLocation = photoLocationWanted } = {}) {
   if (!blob || !/^image\//.test(blob.type)) throw new Error('請選一個圖片檔。')

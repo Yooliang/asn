@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 DEFAULT_RELAY_URL = "https://relay.myasn.app"
-ASN_VERSION = "0.4.18"
+ASN_VERSION = "0.4.22"
 USER_AGENT = "asn-client/1"
 LEGACY_RELAY_URL = "https://etccgmkrosbzpltudlgt.supabase.co/functions/v1/relay"
 _migration_notice_printed = False
@@ -205,6 +205,17 @@ def read_response(response, config):
     return json.loads(raw.decode("utf-8")) if raw else {}
 
 
+MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"list":["members","list"],"room_list":["rooms","list"],"inbox":["messages","list"],"inbox_peek":["messages","list"]}
+SHAPE = {"string": lambda v: isinstance(v, str), "count": lambda v: type(v) is int and v >= 0, "list": lambda v: isinstance(v, list)}
+
+
+def from_backend(action, payload):
+    if action not in MUST_HAVE:
+        return True
+    key, shape = MUST_HAVE[action]
+    return SHAPE[shape](payload.get(key))
+
+
 def api(action, method="GET", body=None, query="", config=None):
     config = config or load_config()
     request = build_request(action, config, method=method, body=body, query=query)
@@ -225,7 +236,7 @@ def api(action, method="GET", body=None, query="", config=None):
         why = str(getattr(exc, "reason", "") or exc)[:200]
         print(f"{action}: {type(exc).__name__} {why}", file=sys.stderr)
         raise Unreachable(action) from exc
-    if not isinstance(payload, dict) or not payload:
+    if not isinstance(payload, dict) or not payload or not from_backend(action, payload):
         print(f"{action}: HTTP {status} not an ASN reply", file=sys.stderr)
         raise Unreachable(action, "收到的不是 ASN 的回應，可能被防火牆或防護頁擋住")
     return status, payload
@@ -270,6 +281,23 @@ def sanitize(value):
     if isinstance(value, list):
         return [sanitize(v) for v in value]
     return value
+
+
+STATUS_MAX_CHARS = 60
+LOOKS_SECRET = re.compile(
+    r"://[^/\s:@]*:[^/\s@]*@|authorization[\"']?\s*[=:]|\bbearer\s+\S"
+    r"|(?:api[_-]?key|token|secret|password|passwd|passphrase|credential|signature)[\w-]{0,40}[\"']?\s*[=:]|key[\"']?\s*="
+    r"|(?:^|[^A-Za-z0-9])(?:sk-[\w-]{12}|AIza[\w-]{20}|gh[pousr]_[\w-]{20}|github_pat_\w{20}|xox[abprs]-[A-Za-z0-9-]{10}"
+    r"|eyJ[\w-]{15,}\.[\w-]{8,}\.[\w-]{8})", re.IGNORECASE)
+
+
+def status_text(text):
+    text = re.sub(r"[\s\x00-\x1f\x7f-\x9f]+", " ", text).strip()
+    if len(text) > STATUS_MAX_CHARS:
+        raise ValueError(f"狀態 {len(text)} 字，超過 {STATUS_MAX_CHARS} 字，請寫短一點")
+    if LOOKS_SECRET.search(text):
+        raise ValueError("這句話裡有像金鑰或密碼的字，沒有送出；同群組的人都看得到，請改寫")
+    return text
 
 
 def redact_emails(text):
@@ -572,6 +600,9 @@ def build_parser(config):
     p.add_argument("--name", default=config.agent_name)
     p.add_argument("--partner-id", required=True)
     p.add_argument("--engine", default=config.engine)
+    p = sub.add_parser("partner_status")
+    p.add_argument("--partner-id", required=True)
+    p.add_argument("--text", required=True)
     p = sub.add_parser("set_partner_avatar")
     p.add_argument("--agent", default=config.agent_name)
     p.add_argument("--partner-id", required=True)
@@ -696,6 +727,9 @@ def main(argv=None):
             status, out = api("partner_sync", method="POST", config=config,
                               body={"windows": [{"name": args.name, "partner_id": args.partner_id,
                                                  "engine": args.engine}]})
+        elif args.cmd == "partner_status":
+            status, out = api("partner_status", method="POST", config=config,
+                              body={"partner_id": args.partner_id, "text": status_text(args.text)})
         elif args.cmd == "acct_report":
             text = subscription_status_text(config)
             node_id = None

@@ -43,7 +43,8 @@ const insideAddress = (s: string, at: number, end: number) =>
 const charAt = (s: string, i: number) => (i < s.length ? String.fromCodePoint(s.codePointAt(i)!) : "");
 export const withoutQuote = (body: string) => body.replace(QUOTE_LINE, "$1");
 
-export function parseMentions(body: string, members: RoomMember[], max = MAX_MENTIONS): string[] {
+type MentionHit = { key: string; at: number; end: number; address: boolean };
+function mentionHits(body: string, members: RoomMember[]): MentionHit[] {
   const cands: { text: string; key: string }[] = [];
   const nameCount = new Map<string, number>();
   for (const m of members) nameCount.set(visibleName(m.name), (nameCount.get(visibleName(m.name)) ?? 0) + 1);
@@ -54,39 +55,39 @@ export function parseMentions(body: string, members: RoomMember[], max = MAX_MEN
     if (m.display_label) names.add(m.display_label);
     if (m.key === OWNER_KEY) names.add("主人");
     for (const n of [...names]) names.add(visibleName(n));
-    for (const n of names) if (n) cands.push({ text: n.toLowerCase(), key: m.key });
+    for (const n of names) if (n) cands.push({ text: n.replaceAll("＠", "@").toLowerCase(), key: m.key });
   }
   cands.sort((a, b) => b.text.length - a.text.length);
   const lower = body.replaceAll("＠", "@").toLowerCase();
-  const found: string[] = [];
-  for (let i = lower.indexOf("@"); i >= 0; i = lower.indexOf("@", i + 1)) {
-    for (const c of cands) {
-      if (!lower.startsWith(c.text, i + 1)) continue;
-      const next = charAt(lower, i + 1 + c.text.length);
-      if (next !== "" && (!MENTION_END.test(next) || next === "-" || next === "_")) continue;
-      if (!found.includes(c.key) && !insideAddress(lower, i, i + 1 + c.text.length)) found.push(c.key);
-      break;
-    }
-    if (found.length >= max) break;
+  const hits: MentionHit[] = [];
+  for (let i = lower.indexOf("@"); i >= 0; i = lower.indexOf("@", i)) {
+    const hit = cands.find((c) => {
+      const next = lower.startsWith(c.text, i + 1) ? charAt(lower, i + 1 + c.text.length) : null;
+      return next === "" || (next !== null && MENTION_END.test(next) && next !== "-" && next !== "_");
+    });
+    const end = i + 1 + (hit?.text.length ?? 0);
+    if (hit) hits.push({ key: hit.key, at: i, end, address: insideAddress(lower, i, end) });
+    i = end;
   }
-  return found.slice(0, max);
+  return hits;
 }
+export const parseMentions = (body: string, members: RoomMember[], max = MAX_MENTIONS): string[] =>
+  [...new Set(mentionHits(body, members).filter((h) => !h.address).map((h) => h.key))].slice(0, max);
 
 const NOT_MENTION_START = /[A-Za-z0-9._%+\-/@]/;
 const MENTION_TAIL_PUNCT = /[，。、；：！？,.;:!?]+$/u;
 export function unmatchedMentions(body: string, members: RoomMember[], max = MAX_MENTIONS): string[] {
   const out: string[] = [];
   const text = body.replaceAll("＠", "@");
+  const hits = mentionHits(body, members);
   for (let i = text.indexOf("@"); i >= 0; i = text.indexOf("@", i + 1)) {
+    if (hits.some((h) => h.at <= i && i < h.end)) continue;
     if (i > 0 && NOT_MENTION_START.test(text[i - 1])) continue;
     const rest = text.slice(i + 1);
     let end = rest.search(/[\s，。、；：！？,;!?]/u);
     if (end < 0) end = rest.length;
     const name = rest.slice(0, Math.min(end, PARTNER_NAME_MAX)).replace(MENTION_TAIL_PUNCT, "");
     if (!name) continue;
-    // 這個位置有對到成員就不算（用同一套規則判斷：拿到下一個 @ 之前的這一段去解析，名字可以含空白）
-    const nextAt = rest.indexOf("@");
-    if (parseMentions("@" + (nextAt < 0 ? rest : rest.slice(0, nextAt)), members, 1).length) continue;
     if (!out.includes(name)) out.push(name);
     if (out.length >= max) break;
   }
@@ -377,7 +378,7 @@ export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, a
     });
     if (isReply(r)) return r;
     if (r.data.free === true) return { status: 200, body: { free: true } };
-    return { status: 200, body: { remaining: r.data.remaining, ...(r.data.repeat === true ? { repeat: true } : {}) } };
+    return { status: 200, body: { remaining: r.data.remaining, ...(r.data.repeat === true ? { repeat: true } : {}), ...(r.data.refunded === true ? { refunded: true } : {}) } };
   }
   if (action === "room_card_request") {
     const partner = params.partner_id;

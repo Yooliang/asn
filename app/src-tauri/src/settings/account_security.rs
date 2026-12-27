@@ -62,6 +62,10 @@ pub fn cache_path(data_dir: &Path) -> PathBuf {
 
 pub fn save(data_dir: &Path, security: &Map<String, Value>) -> Result<(), String> {
     let text = Value::Object(security.clone()).to_string();
+    if std::fs::read_to_string(cache_path(data_dir)).is_ok_and(|old| old == text) {
+        BROKEN_LOGGED.store(false, Ordering::SeqCst);
+        return Ok(());
+    }
     super::atomic::write(&cache_path(data_dir), text.as_bytes(), super::atomic::STATE).map(|()| BROKEN_LOGGED.store(false, Ordering::SeqCst)).map_err(|e| {
         elog!("[ASN] 帳號安全性設定存不進這台（{e}）");
         "帳號的安全性設定存不進這台電腦".to_string()

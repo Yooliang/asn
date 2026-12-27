@@ -355,7 +355,7 @@
     "app/ui/pages/list/use-tabs-prefs.mjs": 1,
     "app/ui/pages/list/web-login-mount.mjs": 1,
     "app/ui/pages/list/web-name-mount.mjs": 3,
-    "app/ui/pages/login/login.html": 5,
+    "app/ui/pages/login/login.html": 4,
     "app/ui/pages/login/login.js": 1,
     "app/ui/pages/onboard/onboard.html": 3,
     "app/ui/pages/panel/panel.html": 4,

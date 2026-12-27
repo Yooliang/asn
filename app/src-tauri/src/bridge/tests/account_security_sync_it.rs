@@ -5,8 +5,12 @@ fn flags(perm_phone: bool) -> Value {
     json!({ "other_account_auto": true, "security": { "remote_launch": true, "perm_phone": perm_phone } })
 }
 
+static TICK_TESTS: Mutex<()> = Mutex::new(());
+
 #[tokio::test]
+#[allow(clippy::await_holding_lock)]
 async fn 每分鐘同步_存下帳號值並更新權限框開關_後台沒帶或連不上就不動副本也不碰開關() {
+    let _g = TICK_TESTS.lock().unwrap_or_else(|e| e.into_inner());
     let mut h = harness(&[("T-乙", "idle")]).await;
     let data = tempfile::tempdir().unwrap();
     h.core.cfg.data_dir = Some(data.path().to_path_buf());
@@ -84,4 +88,27 @@ fn 權限框開關只有一個算法_無視窗版另外要遠端管理開著() {
     assert_eq!(crate::headless::perm_off(d.path()), crate::bridge::perm_phone_off(d.path(), true));
     let head = crate::settings::src_scan::prod_source(include_str!("../../headless.rs"));
     assert_eq!(head.matches("crate::bridge::perm_needs_management();").count(), 2, "無視窗版不論有沒有內建終端，啟動時都先說好要看遠端管理，每分鐘同步才照同一個算法");
+}
+
+#[tokio::test]
+#[allow(clippy::await_holding_lock)]
+async fn 連不上帳號安全性設定_只在開始連不上和恢復時各記一行() {
+    let _g = TICK_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = harness(&[("T-乙", "idle")]).await;
+    let data = tempfile::tempdir().unwrap();
+    h.core.cfg.data_dir = Some(data.path().to_path_buf());
+    h.core.security_applied = Arc::new(|_| {});
+    let far = u64::MAX / 4;
+    let count = |h: &H, what: &str| h.core.log.recent().iter().filter(|l| l.contains(what)).count();
+    h.fr.st.lock().unwrap().account_flags = None;
+    for i in 0..3 {
+        h.core.account_security_tick(far + i * SYNC_GAP).await;
+    }
+    assert_eq!(count(&h, "account-security failed"), 1, "一直連不上只記第一次");
+    h.fr.st.lock().unwrap().account_flags = Some(flags(true));
+    h.core.account_security_tick(far + 3 * SYNC_GAP).await;
+    assert_eq!(count(&h, "account-security: reachable again"), 1);
+    h.fr.st.lock().unwrap().account_flags = None;
+    h.core.account_security_tick(far + 4 * SYNC_GAP).await;
+    assert_eq!(count(&h, "account-security failed"), 2, "恢復後又斷，再記一次");
 }

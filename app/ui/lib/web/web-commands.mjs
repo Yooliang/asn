@@ -2,7 +2,7 @@ import { pinAnswer } from './web-pin.mjs'
 import { isPartnerId } from '../partner-id.mjs'
 import { CONNECT_FAILED } from '../notice/plain-errors.mjs'
 import { bad, nodeOf, idList, object, sendBody, historyBody, readSyncBody, roomReadQuery, roomPostBody, ACK_MAX, STATUS_MAX } from './web-requests.mjs'
-import { launchBody, launchCancelBody, launchersBody, partnerArchiveBody, partnerOpBody, partnerOpsBody, partnerUsageSinceBody, phoneLikeError } from './web-remote-ops.mjs'
+import { acctCancelBody, acctListBody, acctStatusBody, acctSwitchBody, launchBody, launchCancelBody, launchersBody, partnerArchiveBody, partnerOpBody, partnerOpsBody, partnerUsageSinceBody, phoneLikeError } from './web-remote-ops.mjs'
 
 export const WEB_NAME_TEXT = Object.freeze({ readFailed: '讀不到帳號名稱，請稍後再試。', saveFailed: '名字沒有存成功，請稍後再試。' })
 export const WEB_READ_TEXT = Object.freeze({ otherAccountAuto: '這項設定暫時讀不到，請稍後再試' })
@@ -12,7 +12,7 @@ const plainNameError = text => e => {
   throw Object.assign(new Error(text), { cause: e })
 }
 
-export const WEB_LOCAL_COMMANDS = Object.freeze(['open_link', 'store_load', 'store_save', 'settings_patch', 'startup_info', 'auth_status', 'auth_login', 'auth_logout', 'web_pin_save', 'web_pin_open', 'web_pin_forgot', 'voice_cfg_get', 'voice_cfg_set', 'update_feed', 'update_check', 'update_install'])
+export const WEB_LOCAL_COMMANDS = Object.freeze(['open_link', 'store_load', 'store_save', 'settings_patch', 'startup_info', 'auth_status', 'auth_login', 'auth_logout', 'web_pin_save', 'web_pin_open', 'web_pin_forgot', 'voice_cfg_get', 'voice_cfg_set', 'update_feed', 'update_check', 'update_install', 'invite_pending'])
 export const WEB_CUSTOM_COMMANDS = Object.freeze(['relay_group', 'relay_send_attachment', 'relay_attachment_fetch', 'relay_attachment_save', 'tts_speak', 'site_releases'])
 
 export const WEB_BACKEND_COMMANDS = Object.freeze({
@@ -51,6 +51,10 @@ export const WEB_BACKEND_COMMANDS = Object.freeze({
   android_partner_ops: { action: 'partner_ops', body: partnerOpsBody, onError: phoneLikeError('partner_ops') },
   android_partner_archive: { action: 'partner_archive', body: partnerArchiveBody, onError: phoneLikeError('partner_archive') },
   android_partner_usage_since: { action: 'partner_usage_since', body: partnerUsageSinceBody, onError: phoneLikeError('partner_usage_since') },
+  android_acct_list: { action: 'acct_list', body: acctListBody, onError: phoneLikeError('acct_list') },
+  android_acct_switch: { action: 'acct_switch', body: acctSwitchBody, onError: phoneLikeError('acct_switch') },
+  android_acct_status: { action: 'acct_switch_status', body: acctStatusBody, onError: phoneLikeError('acct_switch_status') },
+  android_acct_cancel: { action: 'acct_switch_cancel', body: acctCancelBody, onError: phoneLikeError('acct_switch_cancel') },
 })
 
 export const WEB_SUPPORTED_COMMANDS = Object.freeze([...WEB_LOCAL_COMMANDS, ...Object.keys(WEB_BACKEND_COMMANDS), ...WEB_CUSTOM_COMMANDS])
@@ -58,7 +62,7 @@ export const WEB_SUPPORTED_COMMANDS = Object.freeze([...WEB_LOCAL_COMMANDS, ...O
 export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'acct_remote_allow_get', 'acct_remote_apply', 'acct_remote_decline', 'acct_remote_pending', 'acct_remote_report', 'ads_fetch', 'agent_models',
   'agent_setup_cancel', 'agent_setup_plan', 'agent_setup_remote_allow_get', 'agent_setup_remote_allow_set', 'agent_setup_start', 'ai_cli_detect', 'ai_cli_install',
-  'ai_cli_login', 'ai_cli_status', 'android_acct_cancel', 'android_acct_list', 'android_acct_roster', 'android_acct_status', 'android_acct_switch', 'android_known_answer',
+  'ai_cli_login', 'ai_cli_status', 'android_acct_roster', 'android_known_answer',
   'android_known_challenge', 'android_known_confirm', 'android_known_forget', 'android_known_list', 'android_known_restore', 'android_known_token',
   'android_push_register',
   'android_push_unregister', 'android_term_req_decide', 'android_term_req_list', 'askpass_answer', 'askpass_info',
@@ -72,7 +76,7 @@ export const WEB_UNSUPPORTED_COMMANDS = Object.freeze([
   'cloud_agent_approve', 'cloud_agent_claim', 'cloud_agent_create', 'cloud_agent_list', 'cloud_agent_peek', 'cloud_agent_rename', 'cloud_agent_revoke', 'cloud_channel_invite',
   'cloud_channel_list', 'codex_account_current', 'compact_handoff_request', 'device_known_answer', 'device_known_challenge', 'device_known_forget', 'device_known_list',
   'device_known_login_ok', 'device_known_restore', 'device_name_align', 'device_own_fingerprint', 'device_own_fingerprint_qr', 'exportFile', 'exportedStillThere',
-  'fp_show_cancel', 'frame_native', 'grok_account_switch', 'grok_accounts_list', 'guard_get', 'guard_resume', 'guard_set', 'invite_peek', 'invite_pending',
+  'fp_show_cancel', 'frame_native', 'grok_account_switch', 'grok_accounts_list', 'guard_get', 'guard_resume', 'guard_set', 'invite_peek',
   'keepAwake', 'last_login_set_avatar', 'launch_cwd_add', 'launch_cwd_browse', 'launch_cwd_candidates', 'launch_cwd_remove', 'launch_prefs_get', 'launch_prefs_set', 'link_replaced', 'link_retry', 'local_windows',
   'log_report_preview', 'log_report_send', 'main_layout', 'main_visible', 'window_watched', 'model_switch_query', 'model_switch_run', 'openDownloads', 'open_chat', 'open_machine_log_dir',
   'open_panel', 'open_ui_log', 'open_url', 'open_windows', 'partner_ask_choose', 'partner_ask_offer', 'partner_launch_local', 'partner_notices', 'partner_notices_active',

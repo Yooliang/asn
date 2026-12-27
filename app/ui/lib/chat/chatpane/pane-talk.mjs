@@ -58,6 +58,13 @@ export function usePaneTalk({
       replying.value = replyTarget(m, { friend: props.friend, meName: selfNameIn(props.friend, props.me), index: i })
       focusCompose(composeEl)
     }
+    function replyAgain(m) {
+      const quote = splitQuote(m.text).quote
+      if (!quote || (replying.value && draft.value.trim())) return
+      const i = Number.isInteger(m.replySeq) ? props.log.findIndex(x => x.seq === m.replySeq) : findQuoted(props.log, props.log.length, quote, { meName: selfNameIn(props.friend, props.me) })
+      if (i >= 0) startReply(props.log[i], i)
+      else replying.value = { ...quote, shown: quoteShown(quote).text, seq: m.replySeq, mention: '' }
+    }
     const actAt = ref(-1)
     function tapMsg(i, e) {
       if (e?.target?.closest?.('a,button,input,textarea,.quote,.msg-ref')) return
@@ -66,10 +73,11 @@ export function usePaneTalk({
     const cancelReply = () => clearAndFocus(replying, composeEl)
     const msgQuote = m => m?.reply ?? splitQuote(m?.text).quote
     const quoteTexts = new WeakMap()
+    const whoSaid = () => ({ meName: selfNameIn(props.friend, props.me), nick: isRoom.value ? '' : props.friend?.nick })
     function quoteText(m, i) {
       const q = msgQuote(m), kept = quoteTexts.get(m)
       if (kept?.excerpt === q.excerpt && (kept.found || kept.first === props.log[0])) return kept.text
-      const now = { excerpt: q.excerpt, first: props.log[0], ...quoteShown(q, props.log[findQuoted(props.log, i, q, { meName: selfNameIn(props.friend, props.me) })]) }
+      const now = { excerpt: q.excerpt, first: props.log[0], ...quoteShown(q, props.log[findQuoted(props.log, i, q, whoSaid())]) }
       quoteTexts.set(m, now)
       return now.text
     }
@@ -91,7 +99,7 @@ export function usePaneTalk({
         noteFor('這則太舊，載不到。')
         return
       }
-      const find = () => { const now = props.log.indexOf(m); return findQuoted(props.log, now >= 0 ? now : i, q, { meName: selfNameIn(props.friend, props.me) }) }
+      const find = () => { const now = props.log.indexOf(m); return findQuoted(props.log, now >= 0 ? now : i, q, whoSaid()) }
       let at = find()
       if (at < 0 && props.loadOlder && props.friend) {
         const owner = fid()
@@ -311,7 +319,7 @@ export function usePaneTalk({
       handleLinkClick(ev, url => openLink(url))
     }
     return {
-      insertEmo, micClick, canReply, startReply, actAt, tapMsg, cancelReply, msgQuote, quoteText, jumpTo,
+      insertEmo, micClick, canReply, startReply, replyAgain, actAt, tapMsg, cancelReply, msgQuote, quoteText, jumpTo,
       onRefDown, onRefMove, onRefUp, onRefMenu, onRefKey, spkOff, spkVendorKey, speakerAv, msgKey, msgTier,
       msgStatusTip, spk, speaking, speakTip, speak, micTip, call, showCallBtn, callActive, startCall, hangUp,
       showDictBtn, showMicBtn, dictPhase, dictTip, dictClick, voiceView, voiceEdit, voiceRetry, voiceSend, shownBody, voiceNote, voiceFail, closeDup, dupPressed, docEl,

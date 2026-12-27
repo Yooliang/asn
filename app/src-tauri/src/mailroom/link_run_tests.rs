@@ -75,6 +75,10 @@ fn tokens(n: usize) -> Vec<(u16, Value)> {
     (1..=n).map(|i| token(&format!("tok-{i}"))).collect()
 }
 
+pub(crate) fn via_https() -> Value {
+    json!({"via": "https", "id": "m1", "seq": 1, "members": [], "rooms": [], "messages": []})
+}
+
 fn msg(seq: i64, kind: &str) -> Value {
     json!({"v": 1, "t": "msg", "seq": seq, "kind": kind, "node": "node-b", "b": {"body": "內文"}})
 }
@@ -87,7 +91,7 @@ async fn answer_token(mut sock: TcpStream, script: &Script) {
     }
     if !head.contains("action=link_token ") {
         script.tx.send(Seen::Http(head)).unwrap();
-        return reply(sock, 200, &json!({"via": "https"})).await;
+        return reply(sock, 200, &via_https()).await;
     }
     let (status, body) = script.tokens.lock().unwrap().pop_front().unwrap_or((404, json!({"error": "not_found"})));
     script.tx.send(Seen::Token(head.lines().next().unwrap_or_default().to_string())).unwrap();
@@ -159,7 +163,7 @@ pub(crate) async fn server(tokens: Vec<(u16, Value)>, say: impl Fn(usize, Option
     let base = format!("http://{}/relay", listener.local_addr().unwrap());
     let (tx, seen) = mpsc::unbounded_channel();
     let (gone_tx, gone) = mpsc::unbounded_channel();
-    let mail = Arc::new(Mutex::new(json!([])));
+    let mail = Arc::new(Mutex::new(json!({"messages": []})));
     let script = Arc::new(Script { tokens: Mutex::new(tokens.into()), opened: Mutex::new(0), used: Mutex::default(), say: Box::new(say), tx, gone: gone_tx, mail: mail.clone() });
     tokio::spawn(async move {
         while let Ok((sock, _)) = listener.accept().await {
