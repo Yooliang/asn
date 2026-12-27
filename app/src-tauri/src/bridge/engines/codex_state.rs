@@ -113,6 +113,42 @@ pub fn read_context_usage(rollout: &Path, chunk: usize, max_bytes: u64) -> Optio
     })
 }
 
+pub(crate) fn born_ms(id: &str) -> Option<u64> {
+    let head: String = id.chars().filter(|c| *c != '-').take(13).collect();
+    (head.len() == 13 && head.ends_with('7')).then(|| u64::from_str_radix(&head[..12], 16).ok()).flatten()
+}
+
+const DAY_MS: u64 = 86_400_000;
+
+pub fn rollout_of(home: &Path, id: &str) -> Option<std::path::PathBuf> {
+    let born = born_ms(id)?;
+    let end = format!("-{id}.jsonl");
+    [born, born.saturating_sub(DAY_MS), born + DAY_MS].into_iter().find_map(|at| {
+        let day = crate::quota_core::iso_secs(at as i64);
+        let dir = home.join("sessions").join(&day[..4]).join(&day[5..7]).join(&day[8..10]);
+        std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).find(|p| p.file_name().is_some_and(|f| f.to_string_lossy().ends_with(&end)))
+    })
+}
+
+pub fn first_row(rollout: &Path) -> Option<serde_json::Value> {
+    let mut line = String::new();
+    BufReader::new(std::fs::File::open(rollout).ok()?).read_line(&mut line).ok()?;
+    serde_json::from_str(&line).ok()
+}
+
+pub fn turn_going(rollout: &Path) -> bool {
+    let last = scan_tail(rollout, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES, "\"type\":\"event_msg\"", |j| match j.pointer("/payload/type")?.as_str()? {
+        "task_started" => Some(true),
+        "task_complete" | "turn_aborted" => Some(false),
+        _ => None,
+    });
+    last == Some(true)
+}
+
+pub fn last_count<T>(rollout: &Path, pick: impl Fn(&serde_json::Value) -> Option<T>) -> Option<T> {
+    scan_tail(rollout, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES, "\"type\":\"token_count\"", pick)
+}
+
 pub const ROLLOUT_CHUNK: usize = 1 << 18;
 pub const ROLLOUT_MAX_BYTES: u64 = 8 << 20;
 

@@ -11,11 +11,11 @@ import { deviceIdentity } from './device-identity.mjs'
 import { isPhoneNode } from './node-platform.mjs'
 import { deviceAsn, isCloudAgentDevice } from './presence.mjs'
 import { ROSTER_TEXT, nodeLabelOf, rosterAccountsOn, rosterLookup, rosterQuota, selfClaudeQuota } from '../account/account-roster.mjs'
+import { canSwitchVendor } from '../account/switch-vendors.mjs'
 import { modelVendorKey } from '../roster/vendor-icons.mjs'
 import { CORE_VENDORS, STATE, STATE_TEXT, deviceKindLabel, REPORT_TEXT, deviceReportStatus, deviceStateLine, engineEvidence, installAction, isCloudNode, loginAction, localReloginAction, authorizeAction, rememberCloud, reportFreshness, reportNote, vendorState } from './device-state.mjs'
 
 export const NOT_REPORTED = '未回報'
-// 引擎名稱 → 廠商鍵（gpt 與 codex 是同一家）；asn 視窗與其他不算廠商
 const VENDOR_OF = { gpt: 'codex', [MUSE_CODE_ENGINE]: 'muse' }
 const SKIP = new Set(['asn', 'other', ''])
 export const VENDOR_LABEL = { claude: 'Claude', codex: 'OpenAI（Codex）', gemini: 'Gemini', grok: 'Grok', pi: 'Pi', acp: 'ACP 工作者', deepseek: 'DeepSeek', minimax: 'MiniMax', aegis: 'Aegis' }
@@ -99,7 +99,7 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
       if (accts.claude.length) keys.add('claude')
       accts.grok = (self.grok ?? []).map(a => ({ email: a.email, plan: '', current: a.current === true }))
       if (accts.grok.length) keys.add('grok')
-      if (self.codex?.loggedIn) { keys.add('codex'); accts.codex = [{ email: self.codex.text, plan: '', current: true }] }
+      if (self.codex?.loggedIn) { keys.add('codex'); accts.codex = [{ email: self.codex.text, plan: '', current: true }, ...(self.codex.saved ?? []).filter(a => a.email !== self.codex.text).map(a => ({ email: a.email, plan: a.plan, current: false }))] }
     } else if (rep && !rep.error) {
       for (const a of rep.accounts ?? []) {
         const k = vendorKey(a?.vendor)
@@ -116,19 +116,13 @@ export function buildDeviceTree({ friends: allFriends = [], nodeOrder = [], devi
     const vendors = [...keys].sort((a, b) => engineRank(a) - engineRank(b) || a.localeCompare(b)).map(k => {
       const list = accts[k] ?? []
       const v = accountView(list, { loggedOut: isSelf && (k === 'claude' || k === 'codex') })
-      // Claude 與 Grok 的帳號能切換，而且對方電腦的 ASN 要在線、至少有兩個帳號
-      const canPick = (k === 'claude' || k === 'grok') && !isSelf && list.length >= 2
+      const canPick = canSwitchVendor(k) && !isSelf && list.length >= 2
       const switchable = canPick && rep?.asnOnline === true
-      // pi：列出它背後用的廠商（Claude、DeepSeek…）；只有一家時圖示也換成那一家，對不到就維持 Pi 的圖與名字
       const via = k === 'pi' ? piBackends(mine) : []
-      // 有 Gemini 但列表裡沒有它的帳號：還沒讀到額度，提示開 Gemini 視窗
       const note = k === 'gemini' && !list.length ? { note: ROSTER_TEXT.geminiOff } : {}
-      // 這一家在這台的狀態（已登入／登入失效／已安裝還沒登入／沒登入／未安裝／還沒收到回報）：給「設備」頁用，帳號頁不看
       const st = vendorState({ isSelf, rep, accounts: list, installed: installedOf(k), now })
       const action = installAction({ vendor: k, isSelf, phone, online: isOn, asnOnline: rep?.asnOnline, state: st.state })
-      // 從手機替這台登入（只登入、不安裝）：別台電腦上已裝未登入的 Codex
       const login = loginAction({ vendor: k, isSelf, phone, online: isOn, asnOnline: rep?.asnOnline, state: st.state })
-      // 從手機要別台重新登入 Claude（#1512 C）：那台回報登入失效時才有入口
       const relogin = authorizeAction({ vendor: k, isSelf, phone, online: isOn, asnOnline: rep?.asnOnline, state: st.state, caps: machines[node]?.caps ?? null }) ?? localReloginAction({ vendor: k, isSelf, phone, state: st.state })
       return { key: k, label: vendorLabel(k), state: st.state, stateText: st.text, ...(st.reason ? { stateReason: st.reason } : {}), ...(action ? { action } : {}), ...(login ? { login } : {}), ...(relogin ? { relogin } : {}), ...note, ...(via.length ? { via: via.map(x => PI_VIA_LABEL[x]).join('、'), iconKey: via.length === 1 ? via[0] : 'pi' } : {}), account: v.text, reported: v.reported, extra: v.extra, accounts: list, switchable, switchHint: canPick && !switchable ? '對方電腦的 ASN 沒有在線，無法切換' : '' }
     })

@@ -369,7 +369,7 @@ fn refresh_targets(sc: &mut Scanner, book: &mut Book, roots: &[PathBuf], rollout
             told.remove(sid);
             if let Ok((_, c)) = apply(book, who, sid, read, false, now_ms) {
                 changed |= c;
-                rows.extend(book.row(who, sid, None, true, now_ms));
+                rows.extend(book.row(who, sid, *compact, compact.is_none(), now_ms));
             }
             continue;
         }

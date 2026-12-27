@@ -139,6 +139,11 @@ impl Core {
                 return Some(target);
             }
             let worker = po.as_ref().is_some_and(|po| po.takes_commands_here(&to));
+            if let Some((po, sid)) = po.as_ref().and_then(|po| Some((po, po.codex_command_target(&to)?))) {
+                self.log.line(&format!("id={} from={}/{} is a slash command /{} for {target}: handled for the codex window", m.id, m.from_node, from_agent, cmd.command));
+                po.start_codex_command(CommandJob { mail_id: m.id.clone(), partner: to.clone(), window: target.clone(), command: cmd.command, args: cmd.args, from_node: m.from_node.clone(), from_agent: from_agent.clone(), sender: p.sender_desc.clone(), reply_from: self.cfg.mailbox_name.clone() }, sid);
+                return Some(target);
+            }
             let sid = if self.engine_of(Some(&to)) == "claude" { po.as_ref().and_then(|po| po.command_target(&to)) } else { None };
             let job = CommandJob { mail_id: m.id.clone(), partner: to.clone(), window: target.clone(), command: cmd.command.clone(), args: cmd.args, from_node: m.from_node.clone(), from_agent: from_agent.clone(), sender: p.sender_desc.clone(), reply_from: self.cfg.mailbox_name.clone() };
             match (po, sid) {

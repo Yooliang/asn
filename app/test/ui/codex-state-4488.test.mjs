@@ -82,3 +82,9 @@ test('#4488 名單條目不帶最近進度時間：忙很久也只是忙碌，�
   assert.equal(Object.prototype.hasOwnProperty.call(rosterEntryReport(entry(1, OPEN, { last_progress_at: NOW - 60 * 60 * 1000 }), true), 'lastProgressAt'), false)
   assert.equal(stateOf(entry(1, OPEN, { last_progress_at: NOW - 60 * 60 * 1000 })).state, 'busy')
 })
+
+test('#7006 Codex 忙碌但對話檔很久沒動，契約回報可能停滯；剛動過的還是忙碌', () => {
+  assert.equal(stateOf(entry(8, OPEN, { progress_at: NOW - 11 * 60 * 1000 })).state, 'maybe_stuck')
+  assert.equal(stateOf(entry(8, OPEN, { progress_at: NOW - 9 * 60 * 1000 })).state, 'busy')
+  assert.equal(stateOf(entry(8, OPEN)).state, 'busy', '沒有時間就不提醒')
+})

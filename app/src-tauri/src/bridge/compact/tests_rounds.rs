@@ -9,17 +9,14 @@ const MIN: u64 = 60_000;
 const N: u32 = 2;
 const S1: &str = "sess-0001-aaaa";
 
-/// 一個視窗：已壓縮 `count` 次、最近一筆壓縮標記在 `marker`、外掛讀那個用量的時間是 `at`（狀態檔的 ctxAt）、用量 `pct`
 fn win(count: u32, marker: u64, at: u64, pct: u8) -> Win {
-    Win { sid: S1.into(), name: "小悠".into(), count, custom_config: false, context: Some(Ctx { pct, at }), last_compact_ms: marker }
+    Win { sid: S1.into(), name: "小悠".into(), count, custom_config: false, context: Some(Ctx { pct, at }), last_compact_ms: marker, quota: None }
 }
-/// 從來讀不到用量的視窗
 fn blind(count: u32) -> Win {
-    Win { sid: S1.into(), name: "小悠".into(), count, custom_config: false, context: None, last_compact_ms: 0 }
+    Win { sid: S1.into(), name: "小悠".into(), count, custom_config: false, context: None, last_compact_ms: 0, quota: None }
 }
-/// 這一刻讀不到用量（狀態檔剛好寫到一半、剛好過期……）的視窗；最近一筆壓縮標記在 `marker`
 fn dark(count: u32, marker: u64) -> Win {
-    Win { sid: S1.into(), name: "小悠".into(), count, custom_config: false, context: None, last_compact_ms: marker }
+    Win { sid: S1.into(), name: "小悠".into(), count, custom_config: false, context: None, last_compact_ms: marker, quota: None }
 }
 fn go(t: &mut Tracker, w: &Win, now: u64) -> Vec<Act> {
     t.step(&Input { wins: std::slice::from_ref(w), enabled: true, n: N, quota_used_pct: 80, quota: &Quota::Known { five: 62.0, week: 55.0 }, manual: &[], now })

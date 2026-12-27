@@ -158,7 +158,8 @@ migration → relay 函式 → 發 ASN（電腦版與安卓同一版）。順序
 | 等待中外掛沒了、或輪到時視窗已換掉 | 「沒執行 /指令：…」 |
 
 - 背景跑的 Gemini、Grok（名單上 engine 是 acp）沒有終端，由收發室自己接（`partner_ops/worker_slash.rs`，#1917）：`/model 型號`＝選單的切換模型、`/model`＝說現在用哪個、`/new` 和 `/clear`＝開新對話、`/stop`＝停下這一輪，走的是同一份遠端操作，沒開遠端管理一樣不做；其他指令不送給它，回信講為什麼、這裡能用哪幾個、要當一般文字送怎麼打。
-- 沒有外掛的視窗（舊視窗、Codex、自己開的 Gemini、狀態檔過期）：照舊當普通信投遞，另回一封「這個視窗沒有 ASN 外掛，/指令 只能當文字送過去」（只說一次）。
+- Codex 視窗（`ASN_CODEX_MANAGE` 打開時，`bridge/partner_ops/codex_slash.rs`＋`launch/codex_open/slash.rs`）：只收 `/compact`、`/review 要看什麼`、`/status`、`/rename 新名字`，其他的不送過去，回「在這裡不能用」和可以用的那幾個。壓縮和檢查等它閒下來才打進它的視窗（在 Codex 背景服務裡的走背景服務），打字框有草稿就不碰；檢查做完把結論寄回來，最多等 30 分鐘。狀態由 ASN 自己回答，改名走跟「改名」按鈕同一條路。
+- 沒有外掛的視窗（舊視窗、沒打開管理的 Codex、自己開的 Gemini、狀態檔過期）：照舊當普通信投遞，另回一封「這個視窗沒有 ASN 外掛，/指令 只能當文字送過去」（只說一次）。
 - 同一封信處理中或已做完，再看到它不會重複執行；做完但 ack 沒成功的下一輪補 ack。
 - 往來記錄（`Dir::Op`）與內建收發室 log（`slash_command id=… window=… command=… -> ok／failed`）都有紀錄；log 不寫參數內容，只寫字數。
 

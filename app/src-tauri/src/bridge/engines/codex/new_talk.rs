@@ -1,6 +1,6 @@
 use super::holder::{talks_per_window, Held};
 use super::Inner;
-use crate::bridge::engines::codex_state::every_label_of;
+use crate::bridge::engines::codex_state::{born_ms, every_label_of};
 use crate::key_tables::ThreadIdSet;
 use crate::partner::id::SessionId;
 use serde_json::json;
@@ -22,11 +22,6 @@ pub(crate) fn take_moved(mine: impl Fn(&SessionId) -> bool) -> Vec<(SessionId, S
     let (take, keep) = std::mem::take(&mut *all).into_iter().partition(|(from, _)| mine(from));
     *all = keep;
     take
-}
-
-fn born_ms(id: &str) -> Option<u64> {
-    let head: String = id.chars().filter(|c| *c != '-').take(13).collect();
-    (head.len() == 13 && head.ends_with('7')).then(|| u64::from_str_radix(&head[..12], 16).ok()).flatten()
 }
 
 impl Inner {

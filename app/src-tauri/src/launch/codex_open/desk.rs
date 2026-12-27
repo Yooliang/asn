@@ -1,4 +1,5 @@
 use super::server::{AppServer, Server};
+use super::slash::{self, Order};
 use super::stop::{self, Stopped};
 use super::succeed::{self, Asked, Seat};
 use super::{add_run_config, daemon, append_resume, open_env, real_launch, strip_own_resume};
@@ -43,7 +44,10 @@ pub(crate) struct Look {
 
 pub(crate) trait Desk: Send + Sync {
     fn recorded(&self, id: &str) -> bool;
-    fn is_open(&self, id: &str) -> bool;
+    fn is_open(&self, id: &str) -> bool {
+        self.opened_ms(id).is_some()
+    }
+    fn opened_ms(&self, id: &str) -> Option<u64>;
     fn open_labels(&self, except: &str) -> Vec<String>;
     fn label_taken(&self, asked: &str, except: &str) -> bool {
         crate::bridge::partner_ops::PartnerOps::any_called(&self.open_labels(except), asked)
@@ -55,6 +59,7 @@ pub(crate) trait Desk: Send + Sync {
     fn ask(&self, id: &str, who: &str, text: &str) -> Result<Box<dyn Asked>, String>;
     fn start_new(&self, config: &LaunchConfig, seat: &Seat, words: &str, made: &mut dyn FnMut(&str)) -> Result<(u32, String), String>;
     fn stop_turn(&self, os: &dyn Os, pid: Option<u32>, id: &str) -> Result<Stopped, String>;
+    fn run_slash(&self, os: &dyn Os, pid: Option<u32>, id: &str, order: &Order, idle_ms: u64, sent: &mut dyn FnMut()) -> Result<String, String>;
     fn hold_mail(&self, id: &str, hold: bool);
     fn open_talks(&self) -> Vec<OpenTalk>;
     fn release(&self, id: &str);
@@ -122,9 +127,9 @@ impl Desk for RealDesk {
         read_name_index(&Place::here().home).0.contains_key(id)
     }
 
-    fn is_open(&self, id: &str) -> bool {
+    fn opened_ms(&self, id: &str) -> Option<u64> {
         let at = Place::here();
-        held_since_ms(&at.home, id, at.exists_only).is_some()
+        held_since_ms(&at.home, id, at.exists_only)
     }
 
     fn open_labels(&self, except: &str) -> Vec<String> {
@@ -178,6 +183,10 @@ impl Desk for RealDesk {
 
     fn stop_turn(&self, os: &dyn Os, pid: Option<u32>, id: &str) -> Result<Stopped, String> {
         stop::stop_real(os, pid, id)
+    }
+
+    fn run_slash(&self, os: &dyn Os, pid: Option<u32>, id: &str, order: &Order, idle_ms: u64, sent: &mut dyn FnMut()) -> Result<String, String> {
+        slash::run_real(os, pid, id, order, idle_ms, sent)
     }
 
     fn hold_mail(&self, id: &str, hold: bool) {

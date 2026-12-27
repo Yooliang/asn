@@ -82,4 +82,6 @@ function claudeScreenReport(entry) {
   return status ? { source: CLAUDE_SCREEN, status } : null
 }
 
-export const rosterEntryReport = (entry, online) => ({ partnerId: entry?.partner_id, source: entry?.state_source, online, status: entry?.status, ...claudeScreenReport(entry) })
+const progressReport = entry => (entry?.state_source === 'codex-app-server' && Number.isFinite(entry.progress_at) ? { lastProgressAt: entry.progress_at } : null)
+
+export const rosterEntryReport = (entry, online) => ({ partnerId: entry?.partner_id, source: entry?.state_source, online, status: entry?.status, ...progressReport(entry), ...claudeScreenReport(entry) })
