@@ -116,7 +116,7 @@ function presence() {
   } catch {}
   return { status: 'idle' }
 }
-const ASN_VERSION = '0.4.14'
+const ASN_VERSION = '0.4.17'
 let latestVersion = null, presenceWarned = false
 const verParts = v => /^\d+\.\d+\.\d+$/.test(v ?? '') ? v.split('.').map(Number) : null
 async function asnPresence() {
@@ -144,19 +144,55 @@ async function roster() {
   await register(agents)
 }
 
+const partnerFile = path.join(cfg.home, 'partner.json')
+function savedPartners() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(partnerFile, 'utf8'))
+    if (saved.node === cfg.node) return saved.ids ?? { only: saved.partner_id }
+  } catch {}
+  return {}
+}
+function claimKey(name) {
+  const claim_key = crypto.createHash('sha256').update(`${cfg.node}/${name}`).digest('hex').slice(0, 32)
+  return claim_key
+}
+async function partnersOf(agents) {
+  const saved = savedPartners(), taken = new Set()
+  const people = agents.map((agent, i) => {
+    const said = cfg.people[i].map(x => x.slice(0, 60))
+    return { ...agent, renamed: said.length > 1, asWritten: claimKey(said.join('→')), before: claimKey(said[0]) }
+  })
+  const renamedFirst = [...people].sort((a, b) => b.renamed - a.renamed)
+  const take = (who, id) => { if (id && !taken.has(id)) { taken.add(id); who.partner_id = id } }
+  for (const who of renamedFirst) take(who, saved[who.asWritten] ?? saved[who.before])
+  const lastIds = [...new Set(Object.values(saved))]
+  if (people.length === 1 && lastIds.length === 1 && !people[0].partner_id) take(people[0], lastIds[0])
+  for (const who of renamedFirst) {
+    let claim_key = who.before
+    for (let tries = 0; !who.partner_id && tries <= people.length; tries++) {
+      take(who, (await api('partner_claim', { method: 'POST', body: { claim_key, engine: who.engine } })).partner_id)
+      claim_key = claimKey(claim_key)
+    }
+    if (!who.partner_id) throw new Error('後台沒有給夥伴編號')
+  }
+  return people
+}
+function savePartners(people) {
+  const ids = {}
+  for (const who of people) ids[who.asWritten] = who.partner_id
+  for (const who of people) ids[claimKey(who.name)] ??= who.partner_id
+  writeAtomic(partnerFile, JSON.stringify({ node: cfg.node, partner_id: people.length === 1 ? people[0].partner_id : null, ids }))
+}
 let registered = false, registerWarned = false
 async function register(agents) {
   if (registered) return
   try {
-    const windows = []
-    for (const { name, engine } of agents) {
-      const claim_key = crypto.createHash('sha256').update(`${cfg.node}/${name}`).digest('hex').slice(0, 32)
-      const { partner_id } = await api('partner_claim', { method: 'POST', body: { claim_key, engine } })
-      windows.push({ name, partner_id, engine })
-    }
+    const people = await partnersOf(agents)
+    const windows = people.map(({ name, partner_id, engine }) => ({ name, partner_id, engine }))
     const res = await api('partner_sync', { method: 'POST', body: { windows } })
     registered = true
     const bad = [...(res?.dropped ?? []), ...(res?.refused ?? [])]
+    if (!res.dropped?.length) savePartners(people.filter(who => !res.refused?.includes(who.partner_id)))
     log(bad.length ? `partner register rejected（名單上不會出現，請告訴人）: ${JSON.stringify(bad)}` : `partner ids ready: ${windows.map(w => w.name).join('、')}`)
   } catch (e) {
     if (!registerWarned) log(`partner register failed: ${e.message}`)

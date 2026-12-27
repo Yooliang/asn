@@ -262,8 +262,8 @@ fn 網址必須與收發室同主機() {
 
 #[test]
 fn 錯誤代碼轉白話() {
-    assert!(explain("attach_init HTTP 413 quota_exceeded").contains("空間滿了"));
-    assert!(explain("attach_init HTTP 413 quota_exceeded:device").contains("空間滿了"));
+    assert!(explain("attach_init HTTP 413 quota_exceeded").contains("附件空間滿了"));
+    assert!(explain("attach_init HTTP 413 quota_exceeded:device").contains("附件空間滿了"));
     assert!(explain("attach_init HTTP 413 quota_exceeded:agent").contains("AI 視窗"));
     assert!(explain("attach_init HTTP 413 file_too_large").contains("5 MB"));
     assert!(explain("attach_init HTTP 404").contains("還不支援"));
