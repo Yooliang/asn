@@ -40,3 +40,34 @@ async fn 還沒說出去又重開一次_之後照樣說() {
     h.core.pull_rooms(now()).await;
     assert_eq!(posts(&h).len(), 1, "{:?}", posts(&h));
 }
+
+#[tokio::test]
+async fn 補說貼失敗_下次照樣說_重開也記得_貼成功就不再說() {
+    let mut h = twice("agy-stream").await;
+    h.fr.st.lock().unwrap().room_post_status = 503;
+    h.core.pull_rooms(now()).await;
+    assert_eq!(posts(&h).len(), 1, "{:?}", posts(&h));
+    h.restart().await;
+    h.core.pull_rooms(now()).await;
+    h.core.room_outbox_tick(now()).await;
+    assert_eq!(posts(&h).len(), 2, "後台還沒好：再試一次，留著");
+    assert_eq!(h.core.room_outbox_len(), 1);
+    h.fr.st.lock().unwrap().room_post_status = 200;
+    h.core.room_outbox_tick(now() + 600_000).await;
+    let t = posts(&h);
+    assert_eq!((t.len(), h.core.room_outbox_len()), (3, 0), "{t:?}");
+    assert_eq!(t[0], t[2], "同一句、同一個編號，後台認得是同一則");
+    h.restart().await;
+    h.core.pull_rooms(now()).await;
+    h.core.room_outbox_tick(now() + 1_200_000).await;
+    assert_eq!(posts(&h).len(), 3);
+}
+
+#[tokio::test]
+async fn 補說被後台明確拒絕_不一直重貼() {
+    let mut h = twice("agy-stream").await;
+    h.fr.st.lock().unwrap().room_post_status = 403;
+    h.core.pull_rooms(now()).await;
+    h.core.room_outbox_tick(now() + 600_000).await;
+    assert_eq!((posts(&h).len(), h.core.room_outbox_len()), (1, 0), "{:?}", posts(&h));
+}
