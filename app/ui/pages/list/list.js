@@ -105,6 +105,7 @@ import { PI_REMOTE_VERSION_NOTE } from '../../lib/mobile/mobile-launch.mjs'
 import { PARTNER_NAME_MAX } from '../../lib/partner/partner-name.mjs'
 import { accountLine, codexLine } from '../../lib/account/claude-accounts.mjs'
 import { createQuotaReaders, quotaReadersView } from '../../lib/account/quota-readers.mjs'
+import { createDeepseekBalance } from '../../lib/account/deepseek-balance.mjs'
 import { installView } from '../../lib/launch/agent-install.mjs'
 import { reloginSnap } from '../../lib/account/relogin-flow.mjs'
 import { pressReloginAsk } from '../../lib/account/auth-entry.mjs'
@@ -352,6 +353,8 @@ const app = createApp({
     }))
     const quotaReaders = createQuotaReaders({ invoke, onShareChanged: () => { void accounts.refreshRoster() }, reactive })
     if (caps.quotaReader) void quotaReaders.load()
+    const deepseek = createDeepseekBalance({ invoke, reactive })
+    if (caps.quotaReader) void deepseek.load()
     // 帳號卡設備列的「切換」：不跳框，結果在那一列下方原位顯示；成功後重讀列表，卡片頂端與設備列一起變（#2111 ③）
     const switchAccountRow = v => {
       const vendor = v?.vendor === 'grok' ? 'grok' : 'claude'
@@ -382,7 +385,7 @@ const app = createApp({
       tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked === true, groupOrder: dims.groupOrder ?? [], sortBy: normalizeSortBy(dims.sortBy), projects: projectsShown.value.list.map(p => ({ id: p.id, name: p.name })),
       voice: caps.shellVoice ? phoneVoice.view() : { cfg: { tts_voice: voiceCfg.tts_voice, tts_auto: voiceCfg.tts_auto, stt_lang: voiceCfg.stt_lang, stt_model: voiceCfg.stt_model }, enabled: ttsVoices.value.enabled, voices: ttsVoices.value.voices, voicesFailed: voicesFailed.value, sttReady: Boolean(sttSt.value?.ready), installBusy: voice.state.install.busy, note: voice.state.install.text || voiceMsg.value, sttHelp: sttText.value },
       taskMgr: taskMgr.view(),
-      devices: deviceTree.value, rosterUnread: rosterUnread.value, myAccounts: myAccounts.value, quotaReaders: quotaReadersView(quotaReaders.state),
+      devices: deviceTree.value, rosterUnread: rosterUnread.value, myAccounts: myAccounts.value, quotaReaders: { ...quotaReadersView(quotaReaders.state), deepseek: { ...deepseek.state } },
       install: installView(agentInstall.state),
       relogin: reloginSnap(reloginFlow.state),
       accounts: {
@@ -436,6 +439,9 @@ const app = createApp({
         case 'quota-refresh': await quotaReaders.setRefresh(value); break
         case 'quota-mm-add': await quotaReaders.addMinimax(value); break
         case 'quota-mm-remove': await quotaReaders.removeMinimax(value); break
+        case 'deepseek-key-save': await deepseek.saveKey(value); break
+        case 'deepseek-key-remove': await deepseek.removeKey(); break
+        case 'deepseek-balance-read': await deepseek.read(); break
         case 'quota-share': await quotaReaders.share(value); break
         case 'quota-unshare': await quotaReaders.unshare(value); break
         case 'quota-copy': await quotaReaders.copyCode(); break

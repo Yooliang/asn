@@ -61,6 +61,7 @@ export const ITEM_NEEDS = build(
   // 三、帳號
   group(['quotaReader'], 'quota-refresh', 'file.quota-readers.extra_claude_refresh'),
   group(['quotaReader'], 'quota-mm-add', 'quota-mm-remove', 'file.quota-readers.minimax'),
+  group(['quotaReader'], 'deepseek-key-save', 'deepseek-key-remove', 'deepseek-balance-read'),
   group(['quotaReader'], 'quota-share', 'quota-unshare', 'quota-copy', 'quota-close', 'quota-cancel'),
   group([], 'open-setting'),
   group([], 'app.other-account-auto'),
