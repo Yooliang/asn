@@ -36,7 +36,7 @@ export function emo(s = '', opts) {
   return esc(text).replace(/\uE000/g, () => marks.shift())
 }
 export const plain = (s = '', opts) => mapFaces(String(s ?? ''), (_, icon) => icon, opts)
-export const initial = s => (plain(s).match(/\p{Script=Han}|\p{L}|\p{N}/u) || ['?'])[0]
+export const initial = s => plain(s).match(/\p{Script=Han}|\p{L}|\p{N}/u)?.[0] ?? plain(s).match(/\p{Extended_Pictographic}/u)?.[0] ?? '?'
 export const oneLine = s => String(s ?? '').replace(/\s+/g, ' ').trim()
 
 const pad = n => String(n).padStart(2, '0')

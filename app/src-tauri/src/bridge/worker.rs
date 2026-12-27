@@ -319,8 +319,14 @@ impl Parser {
         if ty == "system" && ev.get("subtype").and_then(|v| v.as_str()) == Some("init") {
             self.tried.turn_started(self.inflight.iter().map(|(id, _)| id.clone()));
         }
+        out.working = matches!(ty, "assistant" | "user") || (ty == "system" && ev.get("subtype").and_then(|v| v.as_str()) == Some("init"));
         if ty == "system" && ev.get("subtype").and_then(|v| v.as_str()) == Some("informational") {
             let content = ev.get("content").and_then(|v| v.as_str()).unwrap_or("");
+            if let Some((kind, recipients, more, count)) = cross_session_batch(content) {
+                out.logs.push(format!("cross-session {kind} count={count} more={more} recipients={}", recipients.join(", ").chars().take(200).collect::<String>()));
+                out.events.push(WorkerEvent::DeliveryProblems { kind, recipients, more, count });
+                return out;
+            }
             match cross_session_notice(content) {
                 Some((Some(kind), Some(recipient))) => {
                     out.logs.push(format!("cross-session {kind} recipient={}", recipient.chars().take(80).collect::<String>()));
@@ -428,6 +434,8 @@ impl Parser {
             out.events.push(WorkerEvent::Quota { resets_at: None, kind: String::new() });
         } else if ev.get("is_error").and_then(|v| v.as_bool()) == Some(true) && is_auth_text(&txt) {
             out.events.push(WorkerEvent::AuthFailed);
+        } else {
+            out.turn_error = ev.get("is_error").and_then(|v| v.as_bool()) == Some(true);
         }
         let dur = ev.get("duration_ms").and_then(|v| v.as_f64()).unwrap_or(0.0);
         let one_line: String = txt.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(160).collect();
@@ -579,10 +587,9 @@ impl ProcWorker {
         let (line_tx, line_rx) = mpsc::unbounded_channel();
         let w = ProcWorker { sh: sh.clone(), work_dir: spec.work_dir.clone() };
         let log = Arc::new(log);
-        crate::rt::spawn(supervise(spec, sh, line_tx, log));
+        crate::rt::spawn(supervise(spec, sh, line_tx, log, Arc::new(crate::agent_tools::resolve_binary)));
         (w, line_rx)
     }
-    /// 結束：不再重啟，關掉自己啟動的 worker（記下的 PID，連它的子孫）並刪 mailbox.pid
     pub fn stop(&self) {
         self.sh.stop.store(true, Ordering::SeqCst);
         self.sh.kill_now.notify_one();
@@ -613,9 +620,14 @@ pub enum WorkerLine {
     Started(u32),
     Line(String),
     Exited(Option<i32>),
+    CannotStart(CannotStart),
 }
 
-async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSender<WorkerLine>, log: Arc<dyn Fn(String) + Send + Sync>) {
+fn tell(to: &mpsc::UnboundedSender<WorkerLine>, line: WorkerLine) {
+    let _ = to.send(line);
+}
+
+async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSender<WorkerLine>, log: Arc<dyn Fn(String) + Send + Sync>, find: start::Find) {
     let mut restarts = 0u32;
     while !sh.stop.load(Ordering::SeqCst) {
         let settings = spec.work_dir.join("mailbox-settings.json");
@@ -626,9 +638,13 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
         if let Err(e) = prep {
             log(format!("mailbox worker prepare failed: {e}"));
         } else {
-            let mut cmd = tokio::process::Command::new(&spec.bin);
+            let mut args = build_args(&spec, &settings);
+            if spec.respond.is_none() && start::here_refuses_skip() {
+                args = start::only_listed_tools(args);
+            }
+            let mut cmd = tokio::process::Command::new(start::bin_now(&spec.bin, &find));
             cmd.no_window()
-                .args(build_args(&spec, &settings))
+                .args(args)
                 .current_dir(&cwd)
                 .stdin(std::process::Stdio::piped())
                 .stdout(std::process::Stdio::piped())
@@ -640,7 +656,10 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
             lead_own_group(&mut cmd);
             match cmd.spawn() {
                 Ok(c) => child = Some(c),
-                Err(e) => log(format!("mailbox worker spawn failed: {e}")),
+                Err(e) => {
+                    log(format!("mailbox worker spawn failed: {e}"));
+                    tell(&line_tx, WorkerLine::CannotStart(CannotStart::of_spawn(&e)));
+                }
             }
         }
         if let Some(mut c) = child {
@@ -657,17 +676,21 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
             let stdout = c.stdout.take();
             let stderr = c.stderr.take();
             let log2 = log.clone();
-            let err_task = tokio::spawn(async move {
+            let (born, refused) = (std::time::Instant::now(), start::Refused::default());
+            let refused2 = refused.clone();
+            let mut err_task = tokio::spawn(async move {
                 if let Some(e) = stderr {
                     let mut lines = BufReader::new(e).lines();
                     while let Ok(Some(l)) = lines.next_line().await {
+                        refused2.note(&l);
                         log2(format!("worker stderr: {}", l.chars().take(300).collect::<String>().trim()));
                     }
                 }
             });
             let mut lines = stdout.map(|o| BufReader::new(o).lines());
             let mut code = None;
-            let mut asked = false; // 是我們叫它停或重啟，不是它自己結束
+            let mut asked = false;
+            let mut got_line = false;
             loop {
                 tokio::select! {
                     msg = in_rx.recv() => match msg {
@@ -680,7 +703,7 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
                         None => break,
                     },
                     l = async { match lines.as_mut() { Some(x) => x.next_line().await, None => std::future::pending().await } } => match l {
-                        Ok(Some(l)) => { let _ = line_tx.send(WorkerLine::Line(l)); }
+                        Ok(Some(l)) => { got_line = true; let _ = line_tx.send(WorkerLine::Line(l)); }
                         _ => break,
                     },
                     _ = sh.kill_now.notified() => {
@@ -705,6 +728,9 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
             if let Ok(st) = tokio::time::timeout(std::time::Duration::from_secs(5), c.wait()).await {
                 code = st.ok().and_then(|s| s.code());
             }
+            if !asked && tokio::time::timeout(std::time::Duration::from_millis(500), &mut err_task).await.is_err() {
+                log("mailbox worker stderr still open after exit".into());
+            }
             err_task.abort();
             sh.pid.store(0, Ordering::SeqCst);
             let f = super::lock::mailbox_pid_file(&spec.work_dir);
@@ -712,7 +738,10 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
                 let _ = std::fs::remove_file(f);
             }
             log(format!("mailbox worker exited code={}", code.map(|c| c.to_string()).unwrap_or_else(|| "?".into())));
-            let _ = line_tx.send(WorkerLine::Exited(code));
+            if let Some(w) = refused.verdict(born.elapsed(), got_line, asked) {
+                tell(&line_tx, WorkerLine::CannotStart(w));
+            }
+            tell(&line_tx, WorkerLine::Exited(code));
         }
         if sh.stop.load(Ordering::SeqCst) {
             break;
@@ -730,14 +759,18 @@ async fn supervise(spec: WorkerSpec, sh: Arc<Shared>, line_tx: mpsc::UnboundedSe
 mod tests;
 #[cfg(test)]
 mod to_exact_tests;
+#[cfg(test)]
+mod together_tests;
 #[cfg(all(test, target_os = "linux"))]
 mod group_tests;
 
 mod prompts;
 mod tried;
 mod events;
+mod start;
+pub use self::start::CannotStart;
 #[allow(unused_imports)]
-use self::events::{cross_session_notice, is_limit_text, quota_of_info};
+use self::events::{cross_session_batch, cross_session_notice, is_limit_text, quota_of_info};
 #[allow(unused_imports)]
 pub use self::events::{Parsed, WorkerEvent, is_auth_text, valid_resets_at};
 #[allow(unused_imports)]

@@ -5,7 +5,8 @@ const FORGET_MS = 24 * 3600_000;
 const active = (c) => c.state === 'run' || c.state === 'queue';
 const machineOf = (runner) => createHash('sha256').update(runner.replace(/-\d+-\d+$/, '')).digest('hex').slice(0, 12);
 
-export const mayUseOwn = ({ event, head_branch: branch, from }) => (event === 'pull_request' && Boolean(branch?.startsWith('pack/')) && from === REPO) || (event === 'push' && branch === MAIN);
+export const OWN_BRANCHES = ['pack/', 'release/'];
+export const mayUseOwn = ({ event, head_branch: branch, from }) => (event === 'pull_request' && from === REPO && OWN_BRANCHES.some((head) => branch?.startsWith(head))) || (event === 'push' && branch === MAIN);
 
 export function placeOf({ labels, runner_name: runner }) {
   if (!labels.includes('self-hosted')) return { own: false };

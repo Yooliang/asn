@@ -11,7 +11,7 @@ import { CUT_WINDOW, pickCutCommit } from './release_gate.mjs'
 import { COMMIT_PATHS, FILES, nextPatch, SKIPPED_NOTE, readVersions, taipeiDate, writeVersions } from './release-tag.mjs'
 import { LINE_FLOOR, nextVersion } from './version_line.mjs'
 import { checkText, LIMITS } from './site_record_check.mjs'
-import { capNotes, splitInternal } from './release_notes_tidy.mjs'
+import { capNotes, dropTicketPrefix, splitInternal } from './release_notes_tidy.mjs'
 import { abandonedRef, isSyncTitle, lineTitleOf, taggedVersions } from './release_line.mjs'
 import { OPEN_PR_FULL, OPEN_PR_LIMIT, openListFull } from './line_check.mjs'
 import { DEFAULT_REPO } from './tag_check.mjs'
@@ -37,7 +37,7 @@ export function noteOf(title) {
   const added = /^(?:新功能|新增|加入|加上|支援)/.test(text) || /^feat/i.test(title)
   const kind = added ? '新增' : /^改善/.test(text) ? '改善' : isFixTitle(title) ? '修正' : '改善'
   const body = text.replace(/^(?:(?:新功能|新增|改善|修正|修好|修復)[:：]?|修(?![改訂])[:：]?)\s*/, '')
-  return `${kind}：${body || text}`
+  return `${kind}：${dropTicketPrefix(body) || body || text}`
 }
 
 export function composeNotes(members) {

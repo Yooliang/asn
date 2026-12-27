@@ -12,6 +12,7 @@ import { LoginPanel } from '../../ui/lib/account/login-panel.mjs'
 import { defaultExe, runShot, shotCaptureSupported } from '../smoke/shots/shot.mjs'
 import { assertShotNotBlank } from '../shot-png.mjs'
 import { demoUploadUrl } from '../png.mjs'
+import { fnCode } from '../helpers/rust-guard.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 
 const read = f => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -106,7 +107,7 @@ test('守門：前端用到的帳號指令，Rust 端都有註冊；前端檔案
   assert.ok(used.includes('auth_bind') && used.includes('auth_skip_login'))
   assert.ok(!used.includes('auth_claim_this') && !used.includes('auth_setup_device'), '手動連到帳號的指令已拿掉')
   const lib = srcModule('lib.rs')
-  for (const c of used) assert.ok(lib.includes(`account::${c}`) || lib.includes(`web_idle::${c}`), `lib.rs 沒註冊 ${c}`)
+  for (const c of used) assert.ok(lib.includes(`account::${c}`) || lib.includes(`web_idle::${c}`) || lib.includes(`account::projects::${c}`), `lib.rs 沒註冊 ${c}`)
   for (const f of ['ui/pages/login/login.js', 'ui/pages/login/login.html', 'ui/lib/account/login.mjs', 'ui/lib/account/login-panel.mjs']) {
     assert.ok(!/access_token|refresh_token|x-relay-key|localStorage|auth_token|device_id/.test(read(f)), `${f} 不該碰權杖或金鑰`)
   }
@@ -135,7 +136,7 @@ test('守門：只有 --shot 才有假登入，而且「暫時不登入」在沒
 
 test('守門：登出只清登入權杖，不刪節點金鑰', () => {
   const acct = read('src-tauri/src/accounts/account.rs')
-  const fn = acct.slice(acct.indexOf('pub async fn auth_logout'), acct.indexOf('/// 帳號資訊'))
+  const fn = fnCode(acct, 'pub async fn auth_logout')
   assert.ok(fn.includes('auth.sign_out()'))
   assert.ok(!/remove_file|\.key|relay_home/.test(fn))
 })

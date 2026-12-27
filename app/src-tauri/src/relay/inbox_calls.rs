@@ -42,16 +42,34 @@ impl Relay {
         self.spool.lock().unwrap().len()
     }
 
-    pub(super) fn save_spool(&self) {
-        let Some(dir) = self.owner_dir.lock().unwrap().clone() else { return };
-        let t = serde_json::to_string(&*self.spool.lock().unwrap()).unwrap_or_else(|_| "[]".into());
-        if let Err(e) = std::fs::write(dir.join(SPOOL_FILE), t) {
-            elog!("spool save failed: {e}");
-        }
+    fn write_spool(&self, mails: &[Value]) -> bool {
+        let Some(dir) = self.owner_dir.lock().unwrap().clone() else { return true };
+        let t = serde_json::to_string(mails).unwrap_or_else(|_| "[]".into());
+        crate::settings::atomic::write(&dir.join(SPOOL_FILE), t.as_bytes(), crate::settings::atomic::QUEUE).map_err(|e| elog!("spool save failed: {e}")).is_ok()
     }
 
-    /// 畫面沒在收信時代收寄給本機 ASN 視窗的信：存進代收區、存檔、再向後台 ack（delivered_at 才會有值）。
-    /// 畫面一開始收信（inbox）就把代收區交給它，所以兩邊不會各處理一次。回傳這次新代收的封數
+    fn take_into_spool(&self, mine: Vec<Value>) -> (Vec<String>, usize) {
+        let mut held = self.spool.lock().unwrap();
+        let mut next = held.clone();
+        let mut safe = vec![];
+        for m in mine {
+            let Some(id) = m.get("id").and_then(Value::as_str).map(String::from) else { continue };
+            if !next.iter().any(|x| x.get("id").and_then(Value::as_str) == Some(id.as_str())) {
+                if next.len() >= SPOOL_MAX {
+                    continue;
+                }
+                next.push(m);
+            }
+            safe.push(id);
+        }
+        if safe.is_empty() || !self.write_spool(&next) {
+            return (vec![], 0);
+        }
+        let added = next.len() - held.len();
+        *held = next;
+        (safe, added)
+    }
+
     pub async fn fallback_tick(&self, now: u64, stale_ms: u64) -> Result<usize, String> {
         if !fallback_due(now, self.ui_inbox_at(), self.started_ms, stale_ms) {
             return Ok(0);
@@ -60,26 +78,11 @@ impl Relay {
         for w in self.active_names() {
             let v = self.api(&format!("inbox&agent={}", encode_component(&w)), None).await?;
             let mine: Vec<Value> = v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default().into_iter().filter(|m| m.get("to_agent").and_then(Value::as_str) == Some(w.as_str())).collect();
-            let ids: Vec<String> = mine.iter().filter_map(|m| m.get("id").and_then(Value::as_str).map(String::from)).collect();
+            let (ids, new) = self.take_into_spool(mine);
             if ids.is_empty() {
                 continue;
             }
-            {
-                let mut sp = self.spool.lock().unwrap();
-                for m in mine {
-                    let id = m.get("id").and_then(Value::as_str).unwrap_or("");
-                    if !sp.iter().any(|x| x.get("id").and_then(Value::as_str) == Some(id)) {
-                        sp.push(m);
-                        added += 1;
-                    }
-                }
-                let n = sp.len();
-                if n > SPOOL_MAX {
-                    sp.drain(..n - SPOOL_MAX);
-                }
-            }
-            self.save_spool();
-            // 先存好再 ack：ack 失敗下一輪重抓，代收區以信件 id 去重
+            added += new;
             self.api(&format!("ack&agent={}", encode_component(&w)), Some(build_ack_body(&ids)?)).await?;
         }
         Ok(added)
@@ -172,11 +175,11 @@ impl Relay {
             let mut sp = self.spool.lock().unwrap();
             let had: Vec<String> = ids.iter().filter(|i| sp.iter().any(|m| m.get("id").and_then(Value::as_str) == Some(i.as_str()))).cloned().collect();
             sp.retain(|m| !m.get("id").and_then(Value::as_str).map(|i| had.iter().any(|h| h == i)).unwrap_or(false));
+            if !had.is_empty() {
+                self.write_spool(&sp);
+            }
             had
         };
-        if !spooled.is_empty() {
-            self.save_spool();
-        }
         let ids: Vec<String> = ids.iter().filter(|i| !spooled.contains(i)).cloned().collect();
         let ids = &ids[..];
         if ids.is_empty() {

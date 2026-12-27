@@ -90,6 +90,8 @@ test('手機要求的那一輪：沒按按鈕也會跟著顯示進度；上一�
   ui.onEvent({ phase: 'reset' })
   assert.equal(s.stage, 'running')
   assert.deepEqual(plain(s.view), plain(initialView()))
+  ui.onEvent({ phase: 'reset', job: 'relogin', name: '' })
+  assert.equal(s.view.title, '正在依你手機的要求重新登入 Claude Code')
   ui.onEvent({ phase: 'done', ok: true, text: 'x' })
   ui.onEvent({ phase: 'checking', text: '新的一輪' })
   assert.equal(s.stage, 'running')

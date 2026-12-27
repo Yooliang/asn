@@ -7,6 +7,7 @@
 use super::catalog::{tool, InstallKind, ToolDef};
 use super::detect::binary_on_path;
 use super::types::InstallResult;
+#[cfg(windows)]
 use std::process::Command;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -155,7 +156,7 @@ fn windows_login_cmdline(program: &str, args: &[String]) -> String {
 }
 
 #[cfg(any(not(windows), test))]
-fn unix_login_line(program: &str, args: &[String]) -> String {
+pub(super) fn unix_login_line(program: &str, args: &[String]) -> String {
     std::iter::once(program).chain(args.iter().map(String::as_str)).map(crate::launch::profiles::shell_quote).collect::<Vec<_>>().join(" ")
 }
 
@@ -174,20 +175,7 @@ fn spawn_interactive_terminal(program: &str, args: &[String]) -> Result<(), Stri
     }
     #[cfg(not(windows))]
     {
-        let inner = format!("{}; echo; echo '登入完成後可關閉此視窗。'; exec bash", unix_login_line(program, args));
-        for (term, term_args) in [
-            ("x-terminal-emulator", vec!["-e", "bash", "-lc", &inner]),
-            ("gnome-terminal", vec!["--", "bash", "-lc", &inner]),
-            ("konsole", vec!["-e", "bash", "-lc", &inner]),
-            ("xfce4-terminal", vec!["-e", "bash", "-lc", &inner]),
-            ("xterm", vec!["-e", "bash", "-lc", &inner]),
-        ] {
-            if binary_on_path(term) {
-                Command::new(term).current_dir(crate::identity::home_dir()).args(term_args).spawn().map_err(|e| format!("無法開啟登入用終端機：{e}"))?;
-                return Ok(());
-            }
-        }
-        Err("找不到圖形終端機；請手動開啟終端機執行登入。".into())
+        super::login_terminal::open(program, args)
     }
 }
 

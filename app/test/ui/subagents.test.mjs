@@ -6,6 +6,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { SUBAGENT_POLL_MS, canOfferSubagents, subagentView } from '../../ui/lib/tasks/subagents.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const read = f => fs.readFileSync(path.join(root, f), 'utf8')
@@ -51,5 +52,5 @@ test('前端指令名稱和後端一致，且註冊進 invoke_handler；後端�
   assert.match(lib, /async fn subagents_query\(/)
   assert.match(lib, /model_switch_run, subagents_query,/)
   const rs = read('src-tauri/src/launch/subagents.rs')
-  assert.ok(!/Command::new|spawn\(/.test(rs.split('#[cfg(test)]')[0]), '不啟動子程序')
+  assert.ok(!/Command::new|spawn\(/.test(rustProd(rs)), '不啟動子程序')
 })

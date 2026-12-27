@@ -57,6 +57,7 @@ test('#3521 參考實作 claim.mjs：給設備碼、人從帳號卡配對後拿�
     assert.match(envFile, /^ASN_CLOUD_NAMES='小真'$/m)
     assert.match(envFile, /^ASN_CLOUD_ACCOUNT='me@example\.com'$/m)
     assert.match(envFile, /^ASN_CLOUD_VENDOR='claude'$/m)
+    assert.match(envFile, /^ASN_CLOUD_ENGINE='claude'$/m)
     assert.ok(!envFile.includes(ISSUED_KEY), 'relay.env 不放金鑰')
     const sent = await runNode([path.join(d, 'send.mjs'), '--to', 'W', '--body', '你好', '--no-reply'], cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url, ASN_RELAY_ID: 'cloudx' }))
     assert.equal(sent.status, 0, sent.stderr)
@@ -68,6 +69,18 @@ test('#3521 參考實作 claim.mjs：給設備碼、人從帳號卡配對後拿�
     assert.equal(again2.status, 0, again2.stderr)
     assert.equal(st.reqs.filter(q => q.action === 'acct_report').length, 2, '--report 照 relay.env 記的帳號再回報一次')
   } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
+})
+
+test('claim.mjs 沒給 --name 就用設定裡的第一位；正在改名（舊名→新名）時用新名字申請；都沒有就請人給名字，不拿預設名字去申請', async () => {
+  for (const [names, want] of [['小真,小明', '小真'], ['小真→小華,小明', '小華'], ['', null]]) {
+    const st = await startFakeRelay({ node: 'cloudx' }), d = tmp()
+    try {
+      install(d)
+      const r = await runNode([path.join(d, 'claim.mjs'), '--no-wait'], cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url, ASN_CLOUD_NAMES: names }))
+      assert.equal(r.status, want ? 6 : 2, r.stderr)
+      assert.deepEqual(st.claimStarts, want ? [{ kind: 'cloud', name: want }] : [], names)
+    } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
+  }
 })
 
 test('#3521 claim.mjs：用網址核准、沒有綁帳號時照樣加入，但不回報帳號；--report 也不亂報', async () => {
@@ -207,6 +220,7 @@ test('#3534 claim.mjs --join：用加入碼一次拿到金鑰（只存 relay.key
     assert.match(envFile, /^ASN_CLOUD_NAMES='小明'\\''s'$/m)
     assert.match(envFile, /^ASN_CLOUD_JOINED='1'$/m)
     assert.doesNotMatch(envFile, /ASN_CLOUD_ACCOUNT|ASN_CLOUD_VENDOR/, '加入碼核准沒帶帳號，舊帳號值清掉')
+    assert.doesNotMatch(envFile, /ASN_CLOUD_ENGINE/, '說明沒帶廠牌就不猜')
     assert.ok(!envFile.includes(JOIN_CODE) && !envFile.includes(ISSUED_KEY), 'relay.env 不放加入碼與金鑰')
     const again = await runNode([path.join(d, 'claim.mjs'), '--join', JOIN_CODE, '--name', '小明'], env)
     assert.equal(again.status, 3, '已有金鑰就不覆蓋')
@@ -284,4 +298,44 @@ test('#3521 claim.mjs 讀官網公開設定的寫法要對得上原始檔 shared
   assert.ok(re.test(config), '官網的 config.mjs 改了寫法，claim.mjs 會讀不到後端網址')
   assert.match(doc, /設備碼/)
   assert.doesNotMatch(doc.slice(doc.indexOf('### 1.1'), doc.indexOf('### 1.2')), /短碼|配對碼|驗證碼/)
+})
+
+test('claim.mjs：廠牌存成名單上的圖示；人自己設過的不改，不認得的不寫', async () => {
+  const cases = [
+    { claimAccount: { vendor: 'codex', email: 'me@example.com' }, args: ['--name', '小真', '--vendor', 'claude', '--account', 'me@example.com'], want: 'codex' },
+    { claimAccount: null, args: ['--name', '小真', '--vendor', 'claude', '--account', 'me@example.com'], want: 'claude' },
+    { claimAccount: null, args: ['--name', '小真'], want: null },
+    { args: ['--join', JOIN_CODE, '--name', '小明', '--vendor', 'grok'], want: 'grok' },
+    { args: ['--join', JOIN_CODE, '--name', '小明', '--vendor', 'other'], want: null },
+    { args: ['--join', JOIN_CODE, '--name', '小明', '--vendor', 'grok'], before: "ASN_CLOUD_ENGINE='pi'\n", want: 'pi' },
+  ]
+  for (const c of cases) {
+    const st = await startFakeRelay({ node: 'cloude' })
+    if (c.claimAccount) st.claimAccount = c.claimAccount
+    const d = tmp()
+    try {
+      install(d)
+      if (c.before) fs.writeFileSync(path.join(d, 'relay.env'), c.before)
+      const r = await runNode([path.join(d, 'claim.mjs'), ...c.args], cleanEnv({ ASN_CLOUD_HOME: d, ASN_RELAY_URL: st.url }))
+      assert.equal(r.status, 0, r.stdout + r.stderr)
+      const got = /^ASN_CLOUD_ENGINE='(.*)'$/m.exec(fs.readFileSync(path.join(d, 'relay.env'), 'utf8'))?.[1] ?? null
+      assert.equal(got, c.want, c.args.join(' '))
+    } finally { await st.close(); fs.rmSync(d, { recursive: true, force: true }) }
+  }
+})
+
+test('名單的廠牌：先看 ASN_CLOUD_ENGINE，沒有就用配對帳號的廠牌，Node 與 Python 一樣', async () => {
+  const d = tmp()
+  try {
+    install(d)
+    fs.writeFileSync(path.join(d, 'poll.py'), pollSource())
+    const base = { ASN_CLOUD_HOME: d, ASN_RELAY_URL: 'http://127.0.0.1:1', ASN_RELAY_ID: 'cloude', ASN_CLOUD_NAMES: '小真' }
+    for (const [extra, want] of [[{}, 'agent'], [{ ASN_CLOUD_VENDOR: 'claude' }, 'claude'], [{ ASN_CLOUD_VENDOR: 'claude', ASN_CLOUD_ENGINE: 'pi' }, 'pi']]) {
+      const env = cleanEnv({ ...base, ...extra })
+      const node = await runNode(['--input-type=module', '-e', `import { cfg } from ${JSON.stringify(path.join(d, 'lib.mjs'))}; process.stdout.write(cfg.engine)`], env)
+      assert.equal(node.stdout, want, node.stderr)
+      const py = await runPython(['-c', `import sys; sys.path.insert(0, ${JSON.stringify(d)}); import poll; sys.stdout.write(poll.ENGINE)`], env)
+      assert.equal(py.stdout, want, py.stderr)
+    }
+  } finally { fs.rmSync(d, { recursive: true, force: true }) }
 })

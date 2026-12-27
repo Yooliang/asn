@@ -1,5 +1,7 @@
 import { ADS, DEVICE_TAB_MAX, normalizeTab, pickAds } from '../../lib/roster/tabs.mjs'
-import { pageTabs, rosterPick } from '../../lib/roster/dims.mjs'
+import { PROJECT_DIM, pageTabs, rosterPick, shownGroupDim } from '../../lib/roster/dims.mjs'
+import { isNarrow } from '../../lib/roster/merge.mjs'
+import { projectRoomRows } from '../../lib/roster/project-rows.mjs'
 import { closeChatTab, openChatTab } from '../../lib/roster/ctabs.mjs'
 import {
   TERM_CLOSE_KEY, TERM_RELEASE_KEY, closeTermRun, releaseTermRun, termBarBlocked, termCloseTitle, termManageItems, composerView,
@@ -11,7 +13,7 @@ import { launchApi, launchSetupApi, localTermApi, partnerNoticeApi } from './ops
 import { isPhone } from '../../shells/current-shell.mjs'
 import { createAutoResumePoller } from '../../lib/launch/auto-resume.mjs'
 import {
-  UNLOCK_TEXT, adoptRequest, answerRequest, candidateRows, createTermPoller, promptKey, sendConfirmView,
+  UNLOCK_TEXT, adoptRequest, answerRequest, candidateRows, createTermPoller, promptKey, releasedRows, sendConfirmView,
   sendDraftView, sendRequest, sentText, trackHeld, unlockRequest, willSendText
 } from '../../lib/term/term-panel.mjs'
 import { plainMessage, termRemoteErrorText } from '../../lib/notice/plain-errors.mjs'
@@ -31,7 +33,7 @@ import { deviceNameOf } from '../../lib/device/device-known.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
 import { devPrefs, info, savedMe, skin } from './startup-prefs.mjs'
 import {
-  cloudOnline, core, dims, enterChatPane, friends, friendsAct, heldForKey, hidesOwnTab, launchUnseen, nodeNames, nodeOrder, roomsPace, setRailTabNow, sync, ui
+  activityTick, cloudOnline, core, dims, enterChatPane, friends, friendsAct, heldForKey, hidesOwnTab, launchUnseen, nodeNames, nodeOrder, roomRows, roomsPace, setRailTabNow, sync, ui, win
 } from './core-roster.mjs'
 import {
   closeLaunchNotice, launchNotice, launchPending, launchPrefs, launchTrack, launchersPace, refreshKnown, remoteLaunchers, replacePace,
@@ -186,7 +188,10 @@ export function partnerAct(a) {
 export const setTabDim = v => Object.assign(dims, rosterPick(dims, 'tabDim', v, { skin: skin.value }))
 export const selfDeviceName = computed(() => deviceNameOf(info.node, { nodeNames: nodeNames.value, friends: friends.value, fallback: info.window_name }) || info.window_name)
 export const railMax = ref(DEVICE_TAB_MAX)
-export const pages = computed(() => pageTabs(friendsAct.value, dims.tabDim, { selfNode: info.node, selfName: selfDeviceName.value, nodeNames: nodeNames.value, nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, cloudOnline: cloudOnline.value, max: railMax.value, hideEmptySelf: hidesOwnTab() }))
+export const shownDim = computed(() => shownGroupDim({ narrow: isNarrow({ mode: ui.mode, width: win.width }), skin: skin.value, tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked }))
+export const byProject = computed(() => shownDim.value === PROJECT_DIM)
+export const projectRooms = computed(() => { void activityTick.value; return byProject.value ? projectRoomRows(roomRows.value) : [] })
+export const pages = computed(() => pageTabs(friendsAct.value, dims.tabDim, { selfNode: info.node, selfName: selfDeviceName.value, nodeNames: nodeNames.value, nodeOrder: nodeOrder.value, deviceOrder: devPrefs.deviceOrder, shown: devPrefs.deviceShown, removed: devPrefs.deviceRemoved, cloudOnline: cloudOnline.value, rooms: projectRooms.value, max: railMax.value, hideEmptySelf: hidesOwnTab() }))
 
 const startTab = info.shot ? normalizeTab(savedMe.shotTab) : ''
 export const shotTab = ref(startTab || (dims.tabDim === 'device' ? info.node : ''))
@@ -395,11 +400,15 @@ export async function adoptDo(row) {
 }
 export async function adoptRelease(row) {
   if (!row?.adopted || adopt.busy) return ''
-  adopt.busy = row.id
+  adopt.busy = row.id; adopt.note = ''
   const r = await releaseTermRun(localTermApi, row)
   adopt.busy = ''
   adopt.error = r.error
-  if (r.ok) { adopt.note = '已解除接手（那個視窗沒有被關掉）'; void termPoller?.tickNow() }
+  if (r.ok) {
+    adopt.note = '已解除接手（那個視窗沒有被關掉）'
+    adopt.rows = releasedRows(adopt.rows, row.id)
+    void termPoller?.tickNow()
+  }
   return r.error
 }
 export function adoptUnlockAsk(row, kind) { adopt.unlockAsk = unlockRequest(row, kind) ? { id: row.id, kind, text: UNLOCK_TEXT[kind].ask, title: row.title } : null; adopt.error = '' }

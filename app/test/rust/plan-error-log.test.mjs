@@ -1,11 +1,11 @@
-// 帳號方案變動與非登入類錯誤代碼寫進記錄（方便排查）：靜態守門，鎖住登入類清單不變、記錄只寫固定句型
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 import { srcModule, srcProdModule } from '../helpers/rs-module.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
 const read = f => fs.readFileSync(new URL(`../../src-tauri/src/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const prod = f => read(f).split('#[cfg(test)]')[0]
+const prod = f => rustProd(read(f))
 
 test('登入類錯誤清單不變，其餘錯誤只記代碼', () => {
   const s = prod('accounts/login_watch.rs')

@@ -193,7 +193,7 @@ test('#4358 每個代號的副標跟著代號走：不在等人就不寫要你�
   const expected = {
     permission: answer, trust: answer, external_imports: answer, bypass_warning: answer, login: answer, login_code: answer,
     usage_menu: answer, other_account: answer, plan_approval: answer,
-    question: answer, question_view: answer, attention: answer, switch_model: answer, first_run: answer,
+    question: answer, question_view: answer, attention: answer, switch_model: answer, first_run: answer, startup_ask: answer,
     usage_limit: '等額度恢復後才能繼續。',
     held_message: '要你處理才會繼續。請用跳出的提示框，或到那台設備上處理。',
     unknown: '要你處理才會繼續。按「看畫面」可以看它停在哪。',
