@@ -5,7 +5,10 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
+import { guardsImporting, strayLocals } from '../helpers/guard-scan-2105.mjs'
 
+const LOCAL_OK = []
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 
@@ -26,21 +29,10 @@ test('#5657 spDefinitions 共用出口：註解與字串裡的假定義不算，
   assert.deepEqual(spDefinitions(':root{--sp\\-2:99px}'), [{ token: '--sp-2', value: '99px' }])
 })
 
-test('#5657 已用六十六支守門走共用 spDefinitions、本地定義不再存在', () => {
-  const names = [
-    'token-font-about-panel-2105', 'token-font-account-card-2105', 'token-font-aero-2105', 'token-font-ask-box-2105', 'token-font-chat-media-2105', 'token-font-choice-card-2105', 'token-font-group-2105',
-    'token-font-launch-stage-2105', 'token-font-line-2105', 'token-font-mobile-css-2105', 'token-font-mobile-page-2105', 'token-font-modern-2105', 'token-font-parts-2105', 'token-font-relogin-drawer-2105',
-    'token-font-shared-look-2105', 'token-font-skin-common-2105', 'token-font-style-base-2105', 'token-font-style-settings-2105', 'token-font-style-shell-2105', 'token-font-update-panel-2105', 'token-font-voice-screen-2105',
-    'token-radius-about-panel-2105', 'token-radius-account-card-2105', 'token-radius-aero-2105', 'token-radius-ask-box-2105', 'token-radius-chat-media-2105', 'token-radius-choice-card-2105', 'token-radius-group-2105',
-    'token-radius-kit-2105', 'token-radius-launch-stage-2105', 'token-radius-line-2105', 'token-radius-mobile-css-2105', 'token-radius-mobile-page-2105', 'token-radius-modern-2105', 'token-radius-parts-2105',
-    'token-radius-relogin-drawer-2105', 'token-radius-shared-look-2105', 'token-radius-skin-common-2105', 'token-radius-style-base-2105', 'token-radius-style-settings-2105', 'token-radius-style-shell-2105', 'token-radius-update-panel-2105',
-    'token-radius-voice-screen-2105', 'token-spacing-about-panel-2105', 'token-spacing-account-card-2105', 'token-spacing-aero-2105', 'token-spacing-ask-box-2105', 'token-spacing-chat-media-2105', 'token-spacing-choice-card-2105',
-    'token-spacing-group-2105', 'token-spacing-kit-2105', 'token-spacing-launch-stage-2105', 'token-spacing-line-2105', 'token-spacing-mobile-css-2105', 'token-spacing-mobile-page-2105', 'token-spacing-modern-2105',
-    'token-spacing-open-wait-2105', 'token-spacing-parts-2105', 'token-spacing-relogin-drawer-2105', 'token-spacing-shared-look-2105', 'token-spacing-skin-common-2105', 'token-spacing-style-base-2105', 'token-spacing-style-settings-2105',
-    'token-spacing-style-shell-2105', 'token-spacing-update-panel-2105', 'token-spacing-voice-screen-2105',
-  ]
-  assert.equal(names.length, 66)
-  assert.equal(new Set(names).size, names.length)
+test('#5657 守門走共用 spDefinitions、本地定義不再存在', () => {
+  const names = guardsImporting('spDefinitions', 'token-spacing-relogin-drawer-scan-2105')
+  assert.ok(names.length >= 66, `只掃到 ${names.length} 支守門匯入 spDefinitions`)
+  assert.deepEqual(strayLocals('spDefinitions', LOCAL_OK), [], '沒列進 LOCAL_OK 的守門不得自己定義 spDefinitions')
   const usesShared = source => {
     const masked = lexJs(source).masked
     if (/import\s*\{[^}]*\bspDefinitions\b[^}]*\}\s*from\s*(['"]) {53}\1;?/.test(masked)) return true
@@ -60,14 +52,7 @@ test('#5657 已用六十六支守門走共用 spDefinitions、本地定義不再
     assert.ok(importLine.match(/\{([^}]+)\}/)[1].split(',').map(s => s.trim()).includes('spDefinitions'), name + ' 匯入清單要有裸名 spDefinitions、不准別名頂替')
     const maskedLines = splitLines(lexJs(source).masked)
     assert.ok(maskedLines.some(line => /^import \{[^}]*\bspDefinitions\b[^}]*\} from /.test(line)), name + ' 匯入要是真語句、不是註解或字串裡的同形行')
-    const bannedLines = maskedLines.map((line, i) => [line, i]).filter(([line]) => line.startsWith('const BANNED_NAMES ='))
-    assert.equal(bannedLines.length, 1, name + ' BANNED_NAMES 真宣告恰一處、shadow 宣告不算')
-    const bannedAt = bannedLines[0][1]
-    assert.ok(/^const BANNED_NAMES = (?:Object\.freeze\()?\[[^\]]*\]\)?;?$/.test(maskedLines[bannedAt]), name + ' BANNED_NAMES 要是陣列宣告、字串或同行第二宣告不算釘住')
-    const bannedLine = lines[bannedAt]
-    const rawNames = [...bannedLine.matchAll(/'([^']*)'/g)].map(m => m[1])
-    const maskedNames = [...maskedLines[bannedAt].matchAll(/'([^']*)'/g)].map(m => m[1])
-    assert.ok(rawNames.length === maskedNames.length && rawNames.includes('spDefinitions') && maskedNames[rawNames.indexOf('spDefinitions')].trim() === '', name + ' 的 BANNED_NAMES 陣列裡要真釘住 spDefinitions、尾註假釘不算')
+    assert.ok((bannedNamesOf(source) ?? []).includes('spDefinitions'), name + ' 的 BANNED_NAMES 陣列裡要真釘住 spDefinitions、尾註假釘不算')
     const rest = lines.filter(line => line !== importLine).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('spDefinitions'), name + ' 不得在匯入行之外綁定 spDefinitions')
     const tokens = lexJs(source).tokens

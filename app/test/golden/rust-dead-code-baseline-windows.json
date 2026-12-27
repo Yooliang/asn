@@ -58,9 +58,6 @@
     "src/bridge/partner_ops.rs": {
       "by": 1
     },
-    "src/bridge/rooms.rs": {
-      "room_text": 1
-    },
     "src/bridge/roster.rs": {
       "context_pct": 1,
       "read_local": 1
@@ -171,7 +168,6 @@
       "view_backend_see": 1
     },
     "src/mailroom/bell.rs": {
-      "Down": 1,
       "classify": 1,
       "join_msg": 1
     },

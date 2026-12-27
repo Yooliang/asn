@@ -30,7 +30,7 @@ const SAYS = {
   line_identities: {
     line_user_id: 'LINE 給我們的使用者代號', user_id: '對應到你的 ASN 帳號', auth_email: '一個收不到信的內部地址',
     created_at: '第一次與最近一次登入的時間', last_login_at: '第一次與最近一次登入的時間',
-    consent_version: '你同意本政策的版本與時間', consent_at: '你同意本政策的版本與時間',
+    line_name: '最近一次登入帶來的 LINE 顯示名稱', consent_version: '你同意本政策的版本與時間', consent_at: '你同意本政策的版本與時間',
   },
   line_login_hits: { id: '計算一小時內的次數', ip_hash: 'IP 位址與 LINE 使用者代號的雜湊值', line_hash: 'IP 位址與 LINE 使用者代號的雜湊值', at: '超過一小時的就不再使用' },
   line_push_log: { id: '每一則的時間', user_id: 'LINE 通知的紀錄，會在帳號刪除時一併刪除', room_id: '哪個群組的哪一則訊息', seq: '哪個群組的哪一則訊息', prev_seq: '每個群組通知到哪一則', at: '每一則的時間', result: '有沒有傳成功', error: '有沒有傳成功' },
@@ -46,7 +46,7 @@ test('#7149 LINE 的每張資料表、每一欄都在隱私權政策裡寫到；
 })
 
 test('#7149 寫「帳號刪除時一併刪除」的表，資料庫真的跟著帳號刪', () => {
-  assert.ok(text.includes('LINE 使用者代號、同意與登入時間，以及 LINE 通知的紀錄，會在帳號刪除時一併刪除'))
+  assert.ok(text.includes('LINE 使用者代號、LINE 顯示名稱、同意與登入時間，以及 LINE 通知的紀錄，會在帳號刪除時一併刪除'))
   for (const t of ['line_identities', 'line_push_log', 'line_push_state']) {
     const made = sql.map(s => new RegExp(`create table (?:if not exists )?relay\\.${t} \\(([\\s\\S]*?)\\n\\);`).exec(s)?.[1]).find(Boolean)
     assert.match(made, /user_id uuid not null references auth\.users \(id\) on delete cascade/, t)

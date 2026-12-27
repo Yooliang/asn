@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 const sent = []
 globalThis.__TAURI__ = { core: { invoke: async (cmd, args) => { sent.push([cmd, args ?? null]); return cmd === 'bridge_status' ? { remote_launch: true } : cmd === 'auth_status' ? { signed_in: true } : null } } }
@@ -49,22 +50,22 @@ test('#5998 安全性頁：五項標「全帳號」，網頁自動登出也列�
   assert.equal(SECURITY_ITEMS.filter(i => i.scope === 'account').length, 7)
 })
 
-test('#5998 網頁自動登出：安全性頁與設備頁用同一個元件、讀同一個值，不另存', async () => {
+test('#5998 網頁自動鎖住：安全性頁與設備頁用同一個元件、讀同一個值，不另存', async () => {
   const panel = read('../../ui/lib/settings/settings-panel.mjs')
   const sec = panel.slice(panel.indexOf('cat === SECURITY_KEY'), panel.indexOf("catKey === 'window'"))
   assert.match(sec, /<asn-web-idle :layout="panelLayout"><\/asn-web-idle>/)
   assert.match(panel, /<template #idle><asn-web-idle :layout="deviceListLayout"><\/asn-web-idle><\/template>/)
-  assert.equal(SECURITY_TEXT.webIdleHead, '網頁自動登出')
+  assert.equal(SECURITY_TEXT.webIdleHead, '網頁自動鎖住')
 })
 
 test('#7019 四支寫這台本機鍵的舊指令收掉：電腦端、畫面、測試與冒煙都找不到名字（這支除外）', () => {
-  const self = new URL(import.meta.url).pathname
-  const roots = ['../../src-tauri/src', '../../ui', '../../test'].map(r => new URL(r + '/', import.meta.url).pathname)
+  const self = fileURLToPath(import.meta.url)
+  const roots = ['../../src-tauri/src', '../../ui', '../../test'].map(r => fileURLToPath(new URL(r + '/', import.meta.url)))
   const hits = []
   for (const root of roots) {
     for (const rel of fs.readdirSync(root, { recursive: true })) {
       const file = root + rel
-      if (file === self || !/\.(rs|mjs|js|html|json)$/.test(file) || file.includes('/vendor/') || !fs.statSync(file).isFile()) continue
+      if (file === self || !/\.(rs|mjs|js|html|json)$/.test(file) || /[\\/]vendor[\\/]/.test(file) || !fs.statSync(file).isFile()) continue
       const text = fs.readFileSync(file, 'utf8')
       for (const name of OLD_LOCAL_CMDS) if (new RegExp(`\\b${name}\\b`).test(text)) hits.push(`${rel}：${name}`)
     }

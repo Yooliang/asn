@@ -45,7 +45,7 @@ const CLAUDE: &str = "claude";
 fn 沒裝過_先查再加來源再安裝_參數與順序正確_且不帶disable() {
     let (_t, m, d) = dirs();
     let f = Fake::new(vec![ok("[]")]);
-    let r = install_with(&f, Path::new(CLAUDE), &m, &d, 77, true);
+    let r = install_with(&f, Path::new(CLAUDE), &m, &d, 77, (true, false));
     assert_eq!(r, Outcome::Installed("1.2.3".into()));
     assert_eq!(r.line(), "Claude 外掛：已安裝（版本 1.2.3）");
     assert_eq!(f.log(), vec!["plugin list --json".to_string(), format!("plugin marketplace add {}", m.display()), "plugin install asn@asn --scope user".to_string()]);
@@ -68,7 +68,7 @@ fn no_toggle(f: &Fake) {
 fn 第一次且已安裝版本相同_只補標記_不動任何東西() {
     let (_t, m, d) = dirs();
     let f = Fake::new(vec![ok(r#"[{"id":"asn@asn","enabled":false,"scope":"user","version":"1.2.3"}]"#)]);
-    assert_eq!(install_with(&f, Path::new(CLAUDE), &m, &d, 1, true), Outcome::Installed("1.2.3".into()));
+    assert_eq!(install_with(&f, Path::new(CLAUDE), &m, &d, 1, (true, false)), Outcome::Installed("1.2.3".into()));
     assert_eq!(f.log(), vec!["plugin list --json".to_string()]);
     assert!(marker(&d).is_some());
 }
@@ -146,12 +146,15 @@ fn 解析list輸出() {
     assert_eq!(parse_listing("No plugins installed"), None);
 }
 
-/// 走入口 run()：用暫存資料夾放一個假的 claude 檔讓 find_claude 找得到（Fake 不會真的執行它）
 fn run_with_claude(f: &Fake, m: &Path, d: &Path) -> Outcome {
+    run_asked(f, m, d, false)
+}
+
+fn run_asked(f: &Fake, m: &Path, d: &Path, again: bool) -> Outcome {
     let bin = d.parent().unwrap().join("fakebin");
     std::fs::create_dir_all(&bin).unwrap();
     std::fs::write(bin.join(if cfg!(windows) { "claude.exe" } else { "claude" }), "").unwrap();
-    run(f, bin.as_os_str(), &[], m, d, 9)
+    run(f, bin.as_os_str(), &[], m, d, 9, again)
 }
 
 #[test]
@@ -159,18 +162,52 @@ fn 有標記就完全不碰claude() {
     let (_t, m, d) = dirs();
     write_marker(&d, &m, 5);
     let f = Fake::new(vec![]);
-    // PATH 故意是空的：有標記時連找 claude 都不做
-    let r = run(&f, OsStr::new(""), &[], &m, &d, 9);
+    let r = run(&f, OsStr::new(""), &[], &m, &d, 9, false);
     assert_eq!(r, Outcome::Installed("1.2.3".into()));
     assert!(f.log().is_empty());
     assert_eq!(marker(&d).unwrap()["installedAt"], 5, "標記不被改寫");
 }
 
 #[test]
+fn _7931_按裝回來_沒有外掛就照第一次裝_沒裝成就下次開啟再試() {
+    let (_t, m, d) = dirs();
+    write_marker(&d, &m, 5);
+    let bad_try = Fake::new(vec![ok("[]"), ok(""), bad("network down")]);
+    assert_eq!(run_asked(&bad_try, &m, &d, true), Outcome::Failed("安裝外掛失敗：network down".into()));
+    assert!(marker(&d).is_none(), "不留標記，下次開啟 ASN 會自己再試");
+    let f = Fake::new(vec![ok("[]")]);
+    assert_eq!(run_asked(&f, &m, &d, true), Outcome::Installed("1.2.3".into()));
+    assert_eq!(f.log().last().map(String::as_str), Some("plugin install asn@asn --scope user"));
+    assert_eq!(marker(&d).unwrap()["installedAt"], 9);
+}
+
+#[test]
+fn _7931_ASN_換了資料夾_外掛來源改指到新的_不去讀舊資料夾() {
+    const HERE: &str = r#"[{"id":"asn@asn","enabled":true,"scope":"user","version":"1.2.3"}]"#;
+    let (t, m, d) = dirs();
+    let add = format!("plugin marketplace add {}", m.display());
+    write_marker(&d, &m, 5);
+    let old = t.path().join("old").join("claude-mod");
+    let body = serde_json::json!({ "installedVersion": "1.2.3", "installedAt": 1, "dir": old.to_string_lossy() });
+    std::fs::write(d.join(MARKER_FILE), body.to_string()).unwrap();
+    let f = Fake::new(vec![ok(HERE)]);
+    assert_eq!(run_with_claude(&f, &m, &d), Outcome::Installed("1.2.3".into()));
+    assert_eq!(f.log(), vec!["plugin list --json".to_string(), add.clone(), "plugin update asn@asn --scope user".to_string()]);
+    assert_eq!(marker(&d).unwrap()["dir"].as_str(), Some(m.to_string_lossy().as_ref()));
+    let again = Fake::new(vec![ok(HERE)]);
+    assert_eq!(run_asked(&again, &m, &d, true), Outcome::Installed("1.2.3".into()));
+    assert!(again.log().contains(&add), "清單上有、來源壞了也修得回來：{:?}", again.log());
+    std::fs::write(d.join(MARKER_FILE), body.to_string()).unwrap();
+    let older = Fake::new(vec![ok(HERE), bad("already exists")]);
+    assert_eq!(run_with_claude(&older, &m, &d), Outcome::Installed("1.2.3".into()));
+    assert_eq!(older.log()[2], "plugin marketplace update asn", "舊版 Claude 不讓重加，就照原本的做法");
+}
+
+#[test]
 fn 找不到claude_安靜略過_不留標記() {
     let (t, m, d) = dirs();
     let f = Fake::new(vec![]);
-    let r = run(&f, t.path().as_os_str(), &[], &m, &d, 1);
+    let r = run(&f, t.path().as_os_str(), &[], &m, &d, 1, false);
     assert_eq!(r, Outcome::NoClaude);
     assert_eq!(r.line(), "Claude 外掛：未安裝（找不到 Claude Code）");
     assert!(f.log().is_empty() && marker(&d).is_none());
@@ -180,7 +217,7 @@ fn 找不到claude_安靜略過_不留標記() {
 fn list不支援json_退回純文字查詢_版本不明就走更新() {
     let (_t, m, d) = dirs();
     let f = Fake::new(vec![bad("unknown option --json"), ok("  asn@asn  v0.1.0  enabled")]);
-    assert_eq!(install_with(&f, Path::new(CLAUDE), &m, &d, 1, true), Outcome::Installed("1.2.3".into()));
+    assert_eq!(install_with(&f, Path::new(CLAUDE), &m, &d, 1, (true, false)), Outcome::Installed("1.2.3".into()));
     assert_eq!(f.log(), vec!["plugin list --json".to_string(), "plugin list".to_string(), "plugin marketplace update asn".to_string(), "plugin update asn@asn --scope user".to_string()]);
     no_toggle(&f);
 }
@@ -189,7 +226,7 @@ fn list不支援json_退回純文字查詢_版本不明就走更新() {
 fn 來源已存在_加入失敗但列表有asn_就繼續安裝() {
     let (_t, m, d) = dirs();
     let f = Fake::new(vec![ok("[]"), bad("marketplace asn already exists"), ok("asn  (local)")]);
-    assert_eq!(install_with(&f, Path::new(CLAUDE), &m, &d, 1, true), Outcome::Installed("1.2.3".into()));
+    assert_eq!(install_with(&f, Path::new(CLAUDE), &m, &d, 1, (true, false)), Outcome::Installed("1.2.3".into()));
     assert_eq!(f.log().last().unwrap(), "plugin install asn@asn --scope user");
 }
 
@@ -197,7 +234,7 @@ fn 來源已存在_加入失敗但列表有asn_就繼續安裝() {
 fn 安裝失敗_回報原因_不留標記_下次啟動會再試() {
     let (_t, m, d) = dirs();
     let f = Fake::new(vec![ok("[]"), ok(""), bad("\nboom: 需要互動設定\nmore")]);
-    let r = install_with(&f, Path::new(CLAUDE), &m, &d, 1, true);
+    let r = install_with(&f, Path::new(CLAUDE), &m, &d, 1, (true, false));
     assert_eq!(r, Outcome::Failed("安裝外掛失敗：boom: 需要互動設定".into()));
     assert_eq!(r.line(), "Claude 外掛：安裝失敗：安裝外掛失敗：boom: 需要互動設定");
     assert!(marker(&d).is_none());
@@ -209,7 +246,7 @@ fn 沒有外掛檔案_回報失敗_不跑任何指令() {
     let bin = t.path().join(if cfg!(windows) { "claude.exe" } else { "claude" });
     std::fs::write(&bin, "").unwrap();
     let f = Fake::new(vec![]);
-    let r = run(&f, t.path().as_os_str(), &[], &t.path().join("沒有這個"), &d, 1);
+    let r = run(&f, t.path().as_os_str(), &[], &t.path().join("沒有這個"), &d, 1, false);
     assert_eq!(r, Outcome::Failed("安裝資料夾裡找不到外掛檔案".into()));
     assert!(f.log().is_empty());
 }
@@ -268,7 +305,7 @@ fn 真子程序_完整流程的參數順序_環境乾淨_用暫存home不碰真�
     );
     let home_s = fake_home.to_string_lossy().into_owned();
     let runner = RealRunner { env: test_env(&[("USERPROFILE", &home_s), ("HOME", &home_s)]), timeout: Duration::from_secs(30) };
-    let r = run(&runner, bin_dir.as_os_str(), &[], &m, &d, 3);
+    let r = run(&runner, bin_dir.as_os_str(), &[], &m, &d, 3, false);
     assert_eq!(r, Outcome::Installed("1.2.3".into()), "{r:?}");
     let calls: Vec<String> = std::fs::read_to_string(&log).unwrap().lines().map(|l| l.trim().to_string()).collect();
     assert_eq!(calls, vec!["plugin list --json".to_string(), format!("plugin marketplace add {}", m.display()), "plugin install asn@asn --scope user".to_string()]);

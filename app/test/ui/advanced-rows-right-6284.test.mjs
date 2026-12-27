@@ -22,6 +22,7 @@ const st = { devices: [], myAccounts: null, bridge: BRIDGE, accounts: { list: []
 const ROWS = [
   [OTHER_ACCOUNT_AUTO_LABEL, OTHER_ACCOUNT_AUTO_LABEL],
   ['壓縮', '壓縮'],
+  ['近期狀態回報', '近期狀態回報'],
   ['夥伴卡住時跳提示', '夥伴卡住時跳提示'],
   [SECURITY_TEXT.permPhone, SECURITY_TEXT.permPhone],
   [SECURITY_TEXT.remoteControl, SECURITY_TEXT.remoteControl],

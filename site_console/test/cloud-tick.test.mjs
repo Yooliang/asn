@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cloudWorld, PEM, reply, T0 } from '../test-helpers/cloud-world.mjs';
-import { full, M0, mainCommit, pass, pr, sha } from '../test-helpers/pack-world.mjs';
+import { full, M0, mainCommit, pass, pr, sha, TEN } from '../test-helpers/pack-world.mjs';
 
 const busy = [{ id: 1, name: 'ASN Node 測試', event: 'push', status: 'in_progress', head_branch: 'main', head_sha: M0, created_at: new Date(T0).toISOString(), updated_at: new Date(T0).toISOString(), check_suite_node_id: 's', pull_requests: [] }];
 const errors = (c) => c.logs.filter((l) => l.startsWith('ERROR'));
@@ -37,7 +37,7 @@ test('試跑：照讀、記下會怎麼做，但不送看板；合併包寫 on �
   assert.equal(await c.boot()(), 'done');
   assert.equal(c.db.data.has('console'), false);
   assert.equal(c.changed().length, 0);
-  assert.ok(c.logs.some((l) => l.includes('（試算）會開一包 5 張')));
+  assert.ok(c.logs.some((l) => l.includes('（試算）會開一包 10 張')));
 });
 
 test('合併包開到一半有人關掉：動手前會再看一次開關', async () => {
@@ -241,7 +241,7 @@ test('整段走完：開包、檢查、合進主線，每一步都換一個新�
   const c = cloudWorld({ pack: 'on', runs: busy, prs: full() });
   await c.boot('a')();
   assert.equal(c.packState().n, 3701);
-  assert.deepEqual(c.packState().prs.map((p) => p.n), [11, 12, 13, 14, 15]);
+  assert.deepEqual(c.packState().prs.map((p) => p.n), TEN);
   c.prs = [...full(), c.gh.packNode()];
   c.later(1);
   await c.boot('b')();
@@ -270,7 +270,7 @@ test('工作機開著的包會被認回，不會另外再開一包', async () =>
   c.prs = [...full(), c.gh.packNode()];
   c.later(1);
   await c.boot('b')();
-  assert.deepEqual(c.packState().prs.map((p) => p.n), [11, 12, 13, 14, 15]);
+  assert.deepEqual(c.packState().prs.map((p) => p.n), TEN);
   assert.equal(c.gh.pulls.size, 1);
 });
 
@@ -288,9 +288,9 @@ test('工作機舉著手：線上照送看板，合併包先不動；手放下�
 });
 
 test('改到檢查流程的那張不進包，寫明要人工合', async () => {
-  const c = cloudWorld({ pack: 'on', prs: [...full({ 12: pr(12, { files: ['.github/workflows/a.yml'] }) }), pr(16)] });
+  const c = cloudWorld({ pack: 'on', prs: [...full({ 12: pr(12, { files: ['.github/workflows/a.yml'] }) }), pr(21)] });
   await c.boot()();
-  assert.deepEqual(c.packState().prs.map((p) => p.n), [11, 13, 14, 15, 16]);
+  assert.deepEqual(c.packState().prs.map((p) => p.n), [...TEN.filter((n) => n !== 12), 21]);
   assert.ok(c.logs.some((l) => l.includes('跳過 #12：這張要人工合')));
 });
 
@@ -323,7 +323,7 @@ test('線上看不到組織成員身分：用對儲存庫有沒有寫入權來�
   const ok = cloudWorld({ pack: 'on', prs: c.prs });
   ok.roles = { 甲: 'write', 乙: 'admin' };
   await ok.boot()();
-  assert.equal(ok.packState().prs.length, 5);
+  assert.equal(ok.packState().prs.length, TEN.length);
 
   const bot = cloudWorld({ pack: 'on', prs: full({ 11: pr(11, { head, comments: [by('甲', 'User', 1), by('乙', 'Bot', 2)] }) }) });
   bot.roles = ok.roles;
@@ -343,7 +343,7 @@ test('問不到寫入權：看板照送、席數當零並記錯；合併包不�
   const c = permission(cloudWorld({ pack: 'on', prs: full() }), 500, { message: 'boom' });
   assert.equal(await c.boot()(), 'done');
   const { prs } = c.db.data.get('console');
-  assert.deepEqual(prs.map((p) => [p.n, p.seats, p.rejected]), [11, 12, 13, 14, 15].map((n) => [n, 0, false]));
+  assert.deepEqual(prs.map((p) => [p.n, p.seats, p.rejected]), TEN.map((n) => [n, 0, false]));
   assert.ok(errors(c).some((l) => l.includes('看板') && l.includes('500')));
   assert.equal(c.changed().length, 0);
   assert.equal(c.packState(), null);

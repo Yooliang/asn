@@ -3,8 +3,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import worker, { AccountLink } from '../../cloudflare/relay-proxy/worker.js'
 import { accept, fakeState, now, opening, PROTO } from './_link_object.mjs'
-import { tokenOf, WEB_ORIGIN, withEnv } from './_relay_entry.mjs'
-import { browser, get, PC, pc, phone, post, skip, U1, world } from './_retry_world.mjs'
+import { sha, tokenOf, WEB_ORIGIN, withEnv } from './_relay_entry.mjs'
+import { browser, get, id, PC, pc, phone, post, skip, U1, world } from './_retry_world.mjs'
 import { uplinkEnv } from './_uplink_call.mjs'
 
 closeAtEnd()
@@ -55,6 +55,14 @@ test('#6187 整疊（真的後台、真的常駐層、真的資料庫）：網�
   assert.deepEqual([mail.status, heard(desk), heard(ph)], [200, [['mail', ['網頁寄一封']]], []], JSON.stringify(mail))
 })
 
+test('#6187 整疊：電腦領憑證時知道這個帳號推不推下行，帳號旗標拿掉後下一張就不帶', { skip }, async t => {
+  const { w, join } = await stack(t)
+  assert.equal((await w.ok('link_token', post(pc))).push, true)
+  await w.db.exec(`update relay.tenants set features = features - 'link_push' where owner_user = '${U1}'`)
+  assert.equal('push' in await w.ok('link_token', post(pc)), false)
+  assert.ok(await join(pc), '連線照接得上，只是不放慢')
+})
+
 test('#6187 整疊：讀群組從上行來不記編號，續期用新憑證、用過的不收', { skip }, async t => {
   const { w, object, token, offer, join, ask } = await stack(t)
   const ph = await join(phone)
@@ -93,4 +101,27 @@ test('#6187 整疊：旗標全關時，憑證動作回 404、身分回應不多�
   assert.deepEqual([r.status, inner, r.rpcs.filter(f => /link/.test(f))], [200, [], []])
   await w.ok('web_logout_all', post(browser))
   assert.deepEqual(inner, [])
+})
+
+test('#6187 換鑰後，舊的連線在寬限結束時一起收掉：連上與續期都只給到寬限結束，到了就關；新鑰的連線照舊三十分鐘', { skip }, async t => {
+  const { w, object, token, join } = await stack(t)
+  const rotated = await w.ok('node_rotate_key', post(pc, { new_hash: sha('key-pc-next'), rotation_id: id(6187) }))
+  assert.equal(rotated.ok, true)
+  await w.db.exec(`update relay.nodes set prev_key_until = now() + interval '7 minutes' where id = '${PC}'`)
+  const until = (await w.db.query(`select floor(extract(epoch from prev_key_until))::int n from relay.nodes where id = '${PC}'`)).rows[0].n
+  const realNow = Date.now
+  t.after(() => { Date.now = realNow })
+  Date.now = () => realNow() + 7000
+  const ws = await join(pc)
+  assert.equal(ws.attachment.connExp, until)
+  ws.serializeAttachment({ ...ws.attachment, tokenExp: now() + 10, connExp: now() + 1000 })
+  await object.webSocketMessage(ws, JSON.stringify({ t: 'renew', token: await token(pc) }))
+  assert.deepEqual([said(ws, 'renewed'), ws.attachment.connExp], [[{ t: 'renewed', exp: until }], until])
+  Date.now = () => (until + 1) * 1000
+  await object.alarm()
+  assert.deepEqual(ws.closes, [[4401, 'expired']])
+  Date.now = () => realNow() + 9000
+  const fresh = await join({ as: 'key-pc-next' })
+  assert.ok(Math.abs(fresh.attachment.connExp - now() - 1800) <= 2, String(fresh.attachment.connExp - now()))
+  assert.equal((await w.call('link_token', post(pc))).status, 401)
 })
