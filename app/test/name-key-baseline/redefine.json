@@ -90,6 +90,6 @@
   { "file": "supabase/migrations/20261225030000_account_name_rooms.sql", "fn": "public.asn_account_name", "count": 3, "reason": "重定義：改自己的帳號名時，自己在群組成員列抄的名字一起改（#7779）；用 user_id 與 ~u: 成員鍵認人，p_name 是要改成的新名字，沿用前一版（20261022090000），處數不增加", "task": "E2" },
   { "file": "supabase/migrations/20261225090000_invite_limit_words.sql", "fn": "public.asn_relay_group_invite_create", "count": 4, "reason": "重定義：發邀請前先看群組數、人數，發太多換成自己的代碼（#8023），簽名不變；p_src_agent 是來源視窗名，四處沿用前一版（20261222100000），處數不增加", "task": "E2" },
     {"file": "supabase/migrations/20261227100000_partner_status_nudge.sql", "fn": "public.asn_relay_touch_active", "count": 6, "reason": "重定義：寄信與群組發言成功時另記最後寄出時間（#8301）；簽名不變，認人寫法沿用前一版（20261028180000），併在原本那一句更新裡，處數不增加", "task": "E2"},
-    {"file": "supabase/migrations/20261228100000_partner_op_interrupt.sql", "fn": "public.asn_relay_partner_op", "count": 10, "reason": "重定義：動作清單多 interrupt（#7962）；其餘程式沿用前一版（20261208190000），簽名不變，處數不增加", "task": "E2"}
+    {"file": "supabase/migrations/20261228100000_partner_op_interrupt.sql", "fn": "public.asn_relay_partner_op", "count": 10, "reason": "重定義：動作清單多 interrupt（#7962）和 new_chat（#1917），等交接時放行 interrupt；其餘程式沿用前一版（20261208190000），簽名不變，處數不增加", "task": "E2"}
   ]
 }

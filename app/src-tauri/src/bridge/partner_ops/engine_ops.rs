@@ -22,7 +22,7 @@ impl PartnerOps {
                 Ok(r) => ok("已停下這一輪，對話留著；寄件人會收到「沒有做完」", Some(r)),
                 Err(e) => failed(e),
             },
-            "restart" | "handover" | "close" | "model" | "remove" | "rename" => {
+            "restart" | "handover" | NEW_CHAT | "close" | "model" | "remove" | "rename" => {
                 if op.op == "rename" {
                     return self.rename_acp(op, key, acp);
                 }
@@ -67,14 +67,14 @@ impl PartnerOps {
                         Err(e) => failed(format!("舊的關掉了，但沒有重新開起來：{e}")),
                     };
                 }
-                self.stage(op, "closing");
-                match acp.handover(key, &op.note) {
-                    Ok(r) => {
-                        self.stage(op, "opening");
-                        ok("已清掉前任的對話並重開；這類夥伴沒有請前任寫交接，新對話收到接班說明", Some(r))
-                    }
-                    Err(e) => failed(e),
+                if op.op == NEW_CHAT {
+                    self.stage(op, "opening");
+                    return match acp.new_chat(key, &op.note) {
+                        Ok(r) => ok("已開新對話：沒有請它寫交接，新對話只帶著最近往來的信", Some(r)),
+                        Err(e) => failed(format!("沒有開新對話，原本的還在：{e}")),
+                    };
                 }
+                self.handover_with(op, &acp_handover::AcpSide { ops: self, op, key, acp })
             }
             _ => failed(UNSUPPORTED),
         }

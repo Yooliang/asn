@@ -218,7 +218,7 @@ impl Worker {
             s.need_preamble = false;
             s.handover = None;
         }
-        // agy 的指令被它自己拒絕了，而政策是 ask：事後問人，同意就用放行模式重跑這一輪
+        self.i.store.set_intro(&cfg, "");
         let exec_denied: Vec<Denied> = res.denied.iter().filter(|x| x.category == "execute").cloned().collect();
         if !exec_denied.is_empty() && cfg.permissions.rule("execute") == Verdict::Ask && d.supports_retry_with_grant() && !job.no_reply {
             let summary = exec_denied.iter().take(3).map(|x| x.summary.clone()).collect::<Vec<_>>().join("；");
@@ -251,7 +251,7 @@ impl Worker {
     pub(super) async fn pump_inner(self: Arc<Self>) {
         let job = {
             let mut s = self.st.lock().unwrap();
-            if s.running || s.stopping {
+            if s.running || s.held || s.stopping {
                 return;
             }
             let Some(j) = s.queue.pop_front() else { return };
@@ -272,10 +272,7 @@ impl Worker {
         let mut keep_mark = false;
         match self.run_turn(&job).await {
             Ok(res) => {
-                if self.st.lock().unwrap().health != Health::Ok {
-                    self.set_health(Health::Ok, "");
-                }
-                crate::quota_readers::note_agy_reply(&self.i.cfg.roster_engine, now_ms() as i64);
+                self.turn_went_well();
                 ev(EngineEvent::TurnOk { worker: name.clone(), id: job.id.clone() });
                 let said = res.text.trim();
                 let text = if job.room { said.trim_end_matches(crate::bridge::engines::acp::STOPPED_AT_REFUSAL).trim_end() } else { said }.to_string();
@@ -314,27 +311,40 @@ impl Worker {
                         ev(EngineEvent::Fail(job.id.clone(), self.explain(&err)));
                     }
                 }
-                if matches!(err.code, "timeout" | "turn-too-long" | "violation" | "crash" | "auth" | "quota") {
-                    let d = self.st.lock().unwrap().driver.take();
-                    if let Some(d) = d {
-                        d.stop();
-                    }
-                }
+                self.drop_broken_driver(err.code);
             }
         }
         if !keep_mark {
             crate::bridge::channel_turns::clear_started(&self.i.work_dir, &job.id);
         }
-        let more = {
-            let mut s = self.st.lock().unwrap();
-            s.running = false;
-            s.running_job = None;
-            self.halt.reset();
-            s.turn_grant.clear();
-            !s.queue.is_empty() && !s.stopping
-        };
-        if more {
+        if self.turn_over() {
             self.pump();
         }
+    }
+
+    pub(super) fn turn_went_well(&self) {
+        if self.st.lock().unwrap().health != Health::Ok {
+            self.set_health(Health::Ok, "");
+        }
+        crate::quota_readers::note_agy_reply(&self.i.cfg.roster_engine, now_ms() as i64);
+    }
+
+    pub(super) fn drop_broken_driver(&self, code: &str) {
+        if !matches!(code, "timeout" | "turn-too-long" | "violation" | "crash" | "auth" | "quota") {
+            return;
+        }
+        let d = self.st.lock().unwrap().driver.take();
+        if let Some(d) = d {
+            d.stop();
+        }
+    }
+
+    pub(super) fn turn_over(&self) -> bool {
+        let mut s = self.st.lock().unwrap();
+        s.running = false;
+        s.running_job = None;
+        self.halt.reset();
+        s.turn_grant.clear();
+        !s.queue.is_empty() && !s.stopping
     }
 }

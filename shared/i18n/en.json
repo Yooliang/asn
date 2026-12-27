@@ -3,6 +3,12 @@
   "accounts.count_other": "{count} accounts",
   "chat.no_such_message": "Message {n} isn't in this group yet.",
   "common.cancel": "Cancel",
+  "partner.handover_bg_ask": "Hand \"{name}\" over to a fresh conversation?",
+  "partner.handover_bg_done": "Handed over. The new conversation has the notes and carries on with the next message",
+  "partner.handover_bg_fail": "If it can't write the notes, nothing changes and the current conversation stays",
+  "partner.handover_bg_new": "The new conversation starts once the notes are ready, and takes any messages that arrive meanwhile",
+  "partner.handover_bg_old": "Started a new conversation. ASN on that computer can't ask for handover notes until it's updated",
+  "partner.handover_bg_write": "It writes handover notes first. To cancel while waiting, use \"Stop this turn\"",
   "partner.interrupt": "Stop this turn",
   "partner.interrupt_ask": "Stop what \"{name}\" is working on right now?",
   "partner.interrupt_claude": "Press Esc in its terminal view to stop it",
@@ -12,5 +18,13 @@
   "partner.interrupt_old": "ASN on that computer can't stop a turn yet. Update it first",
   "partner.interrupt_pi": "pi windows can't be stopped from here yet",
   "partner.interrupt_queue": "The conversation is kept, and queued messages are handled next",
-  "partner.interrupt_sender": "Whoever sent this message is told it wasn't finished"
+  "partner.interrupt_sender": "Whoever sent this message is told it wasn't finished",
+  "partner.new_chat": "New conversation",
+  "partner.new_chat_ask": "Start a new conversation for \"{name}\"?",
+  "partner.new_chat_done": "New conversation started. It doesn't remember what was said before",
+  "partner.new_chat_fix": "Use this when the conversation is broken and keeps failing",
+  "partner.new_chat_forget": "No handover notes, so it won't remember what was said before",
+  "partner.new_chat_mail": "The new conversation only gets the most recent messages ASN has kept",
+  "partner.new_chat_old": "ASN on that computer can't do this yet. Update it first",
+  "partner.new_chat_who": "Not available for this kind of partner yet"
 }

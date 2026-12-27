@@ -91,6 +91,7 @@ export const MENU_ICON = {
   resume: 'wake',
   restart: 'restart',
   interrupt: 'halt',
+  new_chat: 'msg',
   remove: 'remove',
   archive: 'archive',
   unarchive: 'archive',

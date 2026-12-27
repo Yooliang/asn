@@ -11,10 +11,10 @@ const OLD = "'info', 'rename', 'model', 'close', 'handover', 'resume', 'restart'
 const code = sql => sql.slice(sql.indexOf('create or replace function public.asn_relay_partner_op('), sql.lastIndexOf('commit;'))
   .split('\n').map(l => l.replace(/\s*-- .*$/, '').trimEnd()).filter(Boolean).join('\n')
 
-test('#7962 靜態：只在動作清單加 interrupt，函式其餘、權限與上一版相同；回復檔換回上一版，不刪資料', () => {
-  assert.equal(code(mig), code(prev).replace(OLD, `${OLD}, 'interrupt'`))
+test('#7962 #1917 靜態：只在動作清單加 interrupt、new_chat，等交接時多放行 interrupt，函式其餘、權限與上一版相同；回復檔換回上一版，不刪資料', () => {
+  assert.equal(code(mig), code(prev).replace(OLD, `${OLD}, 'interrupt', 'new_chat'`).replace("p_op = 'close' and op = 'handover'", "p_op in ('close', 'interrupt') and op = 'handover'"))
   assert.equal(code(down), code(prev))
-  assert.equal((mig.match(/'remove', 'interrupt'/g) ?? []).length, 2)
+  assert.equal((mig.match(/'remove', 'interrupt', 'new_chat'/g) ?? []).length, 2)
   for (const f of [mig, down]) { assert.match(f, /^begin;$/m); assert.match(f, /^commit;$/m); assert.doesNotMatch(f, /delete |truncate |drop table/i) }
 })
 
@@ -62,6 +62,16 @@ test('#7962 實跑：interrupt 收得下並寫進資料表；沒開放遠端管�
   await db.exec("update relay.partner_ops set status = 'ok', done_at = now()")
   assert.ok((await op('restart')).id)
   assert.equal((await op('bogus')).error, 'bad_request')
+})
+
+test('#1917 實跑：等它寫交接的時候收得下停下這一輪，開新對話要等；平常 new_chat 收得下', { skip }, async () => {
+  const { db, op } = await boot()
+  assert.ok((await op('handover')).id)
+  await db.exec("update relay.partner_ops set status = 'taken'")
+  assert.equal((await op('new_chat')).error, 'busy')
+  assert.ok((await op('interrupt')).id)
+  await db.exec("update relay.partner_ops set status = 'ok', done_at = now()")
+  assert.ok((await op('new_chat')).id)
 })
 
 test('#7962 實跑：回復檔在已經有 interrupt 紀錄時也套得上，紀錄留著、之後不再收', { skip }, async () => {

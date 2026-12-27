@@ -2,7 +2,7 @@ begin;
 
 alter table relay.partner_ops drop constraint if exists partner_ops_op_check;
 alter table relay.partner_ops add constraint partner_ops_op_check
-  check (op in ('info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove', 'interrupt'));
+  check (op in ('info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove', 'interrupt', 'new_chat'));
 
 create or replace function public.asn_relay_partner_op(p_actor text, p_signed_user uuid, p_node text, p_name text, p_op text, p_new_name text, p_model text, p_note text, p_partner_id text default null)
  returns jsonb
@@ -21,7 +21,7 @@ declare
   v_name text := p_name;
   v_pid text;
 begin
-  if p_op is null or p_op not in ('info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove', 'interrupt')
+  if p_op is null or p_op not in ('info', 'rename', 'model', 'close', 'handover', 'resume', 'restart', 'remove', 'interrupt', 'new_chat')
      or (p_partner_id is not null and p_partner_id !~ '^p_[0-9a-f]{20}$')
      or (p_partner_id is null and (v_name is null or char_length(v_name) not between 1 and 80)) then
     return jsonb_build_object('error', 'bad_request');
@@ -118,7 +118,7 @@ begin
   end if;
   if exists (select 1 from relay.partner_ops where node = p_node and (lower(name) = lower(v_name) or partner_id = p_partner_id)
              and status in ('pending', 'taken')
-             and not (p_op = 'close' and op = 'handover')
+             and not (p_op in ('close', 'interrupt') and op = 'handover')
              and created_at > now() - case when op = 'handover' then interval '20 minutes' else interval '10 minutes' end) then
     return jsonb_build_object('error', 'busy');
   end if;
