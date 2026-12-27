@@ -55,10 +55,11 @@ pub(crate) mod stuck_notice;
 pub(crate) mod stuck_prompt;
 #[cfg_attr(not(all(feature = "gui", desktop)), allow(dead_code))]
 pub(crate) mod awaiting;
-#[cfg(test)]
 pub(crate) mod progress;
 #[cfg(test)]
 mod progress_tests;
+#[cfg(test)]
+mod stall_watch_7006_tests;
 pub(crate) mod window_launch;
 pub mod auto_resume;
 #[cfg_attr(not(desktop), allow(dead_code))]
