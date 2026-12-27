@@ -466,7 +466,7 @@ impl Relay {
             self.log_server_error(name, status, 1, text.as_deref().unwrap_or(""));
         }
         let Some(text) = text else { return Ok((status, Value::Null)) };
-        match reply_json(status, &text) {
+        match reply_json(name, status, &text) {
             Some(v) => Ok((status, v)),
             None => {
                 self.log_not_backend(name, status, 1, &text);
@@ -531,7 +531,7 @@ impl Relay {
                     };
                     let status = status.as_u16();
                     let why = match text_res {
-                        Ok(t) => match reply_json(status, &t) {
+                        Ok(t) => match reply_json(name, status, &t) {
                             Some(v) => break (status, v),
                             None => {
                                 self.log_not_backend(name, status, attempt + gw_attempt + 1, &t);
@@ -593,10 +593,26 @@ impl Relay {
     }
 }
 
-fn reply_json(status: u16, text: &str) -> Option<Value> {
+type Shape = fn(&Value) -> bool;
+const MUST_HAVE: [(&str, &str, Shape); 6] = [
+    ("send", "id", Value::is_string),
+    ("room_post", "seq", Value::is_u64),
+    ("list", "members", Value::is_array),
+    ("room_list", "rooms", Value::is_array),
+    ("inbox", "messages", Value::is_array),
+    ("inbox_peek", "messages", Value::is_array),
+];
+
+fn from_backend(action: &str, v: &Value) -> bool {
+    MUST_HAVE.iter().find(|(known, _, _)| *known == action).is_none_or(|(_, key, shape)| v.get(key).is_some_and(shape))
+}
+
+fn reply_json(action: &str, status: u16, text: &str) -> Option<Value> {
+    let ok = (200..300).contains(&status);
     match serde_json::from_str(text) {
+        Ok(v) if ok && !from_backend(action, &v) => None,
         Ok(v) => Some(v),
-        Err(_) if (200..300).contains(&status) => None,
+        Err(_) if ok => None,
         Err(_) => Some(Value::Null),
     }
 }
