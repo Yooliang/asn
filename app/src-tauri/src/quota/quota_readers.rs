@@ -1,8 +1,3 @@
-//! - Grok：讀 `~/.grok/auth.json` 的 key 查用量。只讀不換新；被拒就標「要重新登入」，auth.json 沒變之前不再打。
-//! - MiniMax：key 由使用者在設定頁輸入，放 Windows 憑證管理員；不寫檔案、不放環境變數，存好後讀不回畫面。HTTP 永遠 200，要看 `base_resp`。
-//! - 每 10 分鐘最多讀一次，失敗退避；缺值就不送那個窗，不補 0。
-//!
-//! 紅線：不碰 `~/.claude`；金鑰、權杖與對方回應內容不進 log，也不進回報，回報只有 email 與數字。
 use crate::claude_accounts::normalize_email;
 use crate::quota_core::iso_secs;
 use crate::settings::QuotaReadersDoc;
@@ -21,7 +16,6 @@ const BACKOFF_MAX_MS: i64 = 6 * 60 * 60_000;
 const KEEP_MS: i64 = 60 * 60_000;
 const HTTP_TIMEOUT_SECS: u64 = 20;
 const AGY_TIMEOUT_SECS: u64 = 30;
-/// 空記憶體低於這個就不開 agy（跟其他會開程序的背景工作同一條線，見 launch/screen_watch.rs 的 PAUSE_BELOW_BYTES）
 const AGY_PAUSE_BELOW_BYTES: u64 = 3 * 1024 * 1024 * 1024;
 pub const MAX_MINIMAX: usize = 2;
 const GROK_URL: &str = "https://cli-chat-proxy.grok.com/v1/billing?format=credits";
@@ -136,6 +130,9 @@ pub mod cred {
 #[path = "quota_readers/tests.rs"]
 #[cfg(test)]
 mod tests;
+#[path = "quota_readers/minimax_tests.rs"]
+#[cfg(test)]
+mod minimax_tests;
 #[path = "quota_readers/agy_tests.rs"]
 #[cfg(test)]
 mod agy_tests;
@@ -165,14 +162,9 @@ use self::agy::{judge_agy, log_emails, signed_out, usable_partner};
 #[cfg(not(test))]
 use self::creds::{cred_target};
 #[allow(unused_imports)]
-#[cfg(not(windows))]
-use self::creds::{delete_minimax_key, minimax_key, store_minimax_key};
-#[allow(unused_imports)]
 #[cfg(test)]
 use self::creds::{CRED_TEST_PREFIX, cred_target};
-#[allow(unused_imports)]
-#[cfg(windows)]
-use self::creds::{delete_minimax_key, minimax_key, store_minimax_key};
+use self::creds::{delete_minimax_key, has_minimax_key, minimax_key, minimax_supported, store_minimax_key};
 #[allow(unused_imports)]
 #[cfg_attr(not(windows), allow(dead_code))]
 use self::creds::{CRED_PREFIX};
@@ -182,6 +174,8 @@ pub use self::parse::{agy_statusline, grok_login, parse_grok, parse_minimax};
 pub(crate) use self::parse::{grok_reset_shape, iso_or_none, iso_shape, parse_iso_flex, window};
 #[allow(unused_imports)]
 use self::readers::{agy_paused, modified_ms, read_agy, read_grok, read_minimax, run_with_timeout, Cut};
+#[cfg(test)]
+use self::readers::first_region;
 #[allow(unused_imports)]
 #[cfg(not(windows))]
 use self::readers::{kill_tree};

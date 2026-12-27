@@ -24,6 +24,7 @@ pub const BROKEN: &str = "存檔解不開";
 pub enum Purpose {
     AuthToken,
     DeviceKey,
+    MiniMaxKey,
 }
 
 impl Purpose {
@@ -31,6 +32,7 @@ impl Purpose {
         match self {
             Purpose::AuthToken => "auth-token",
             Purpose::DeviceKey => "device-key",
+            Purpose::MiniMaxKey => "minimax-key",
         }
     }
 }

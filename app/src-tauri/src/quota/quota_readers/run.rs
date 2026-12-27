@@ -66,9 +66,9 @@ pub(super) async fn tick(home: &Path, grok_home: &Path, gates: &mut Gates, agy: 
         if !gate.due(now_ms, None) {
             continue;
         }
-        match minimax_key(email) {
-            None => note_minimax(log, gate, email, &Failure::Other("找不到 key".into()), now_ms),
-            Some(key) => match read_minimax(&key, now_ms).await {
+        match minimax_key(home, email) {
+            Err(why) => note_minimax(log, gate, email, &Failure::Other(why), now_ms),
+            Ok(key) => match read_minimax(&key, now_ms).await {
                 Ok(w) => {
                     gate.success(now_ms);
                     set_failure(&format!("minimax:{email}"), None);

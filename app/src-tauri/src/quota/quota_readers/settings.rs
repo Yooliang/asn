@@ -92,7 +92,6 @@ pub(super) fn clean_key(key: &str) -> Option<&str> {
     (!k.is_empty() && k.len() <= 512 && !k.chars().any(char::is_control)).then_some(k)
 }
 
-/// 先存 key 再寫設定：中途失敗頂多多一筆用不到的憑證，不會有設定指著不存在的 key。key 不進檔案、不回傳。
 pub fn add_minimax(home: &Path, email: &str, key: &str) -> Result<(), String> {
     let email = normalize_email(email).ok_or("email 格式不對")?;
     let key = clean_key(key).ok_or("key 格式不對")?;
@@ -100,7 +99,7 @@ pub fn add_minimax(home: &Path, email: &str, key: &str) -> Result<(), String> {
     if !s.minimax.contains(&email) && s.minimax.len() >= MAX_MINIMAX {
         return Err("帳號已滿".into());
     }
-    store_minimax_key(&email, key)?;
+    store_minimax_key(home, &email, key)?;
     update_settings(home, |s| {
         if !s.minimax.contains(&email) {
             s.minimax.push(email);
@@ -113,14 +112,12 @@ pub fn add_minimax(home: &Path, email: &str, key: &str) -> Result<(), String> {
 pub fn remove_minimax(home: &Path, email: &str) -> Result<(), String> {
     let email = normalize_email(email).ok_or("email 格式不對")?;
     update_settings(home, |s| s.minimax.retain(|e| *e != email))?;
-    delete_minimax_key(&email);
     changed();
-    Ok(())
+    delete_minimax_key(home, &email)
 }
 
-/// 設定頁要的資料：開關、帳號、有沒有存 key、最近的失敗原因。沒有 key 本身。
 pub fn view(home: &Path) -> Value {
-    let mut v = view_with(home, cfg!(windows), |e| minimax_key(e).is_some());
+    let mut v = view_with(home, minimax_supported(home), |e| has_minimax_key(home, e));
     v["grok_installed"] = json!(crate::agent_tools::resolve_binary("grok").is_some());
     v
 }

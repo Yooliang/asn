@@ -23,7 +23,7 @@ export const QUOTA_TEXT = {
   refreshStopped: '換新失敗就不會再試，請重新登入該帳號，或關閉後再打開。',
   minimax: 'MiniMax',
   minimaxNote: 'key 只存在這台電腦，存好後不會再顯示。最多 2 個帳號。',
-  minimaxUnsupported: '只能在 Windows 電腦設定。',
+  minimaxUnsupported: '這台電腦沒有系統金鑰圈，不能存 key。請到 Windows，或有金鑰圈的 Linux 電腦設定。',
   minimaxOpen: '加入帳號',
   minimaxCount: n => `已存 ${n} 個帳號。`,
   minimaxEmail: '帳號 email',
@@ -52,6 +52,7 @@ export const QUOTA_TEXT = {
   removed: '已移除。',
   failGeneric: '沒有成功，請稍後再試。',
   failInput: '請確認 email 與 key 都填了。',
+  failLocked: '系統金鑰圈鎖著，解鎖後再按一次「加入」。',
   failFull: '最多 2 個帳號，請先移除一個。',
   failShare: '現在無法變更查詢代碼，請稍後再試。',
   failLogin: '要先登入才能變更查詢代碼。',
@@ -96,13 +97,10 @@ export function shareConfirmOf(confirm, key) {
 }
 
 export function createQuotaReaders({ invoke, reactive = x => x, onShareChanged = () => {}, clipboard = t => globalThis.navigator.clipboard.writeText(t), log = (...a) => console.info(...a) }) {
-  const api = makeQuotaReadersApi(invoke)   // 指令名與參數形狀都在 lib/core/tauri.mjs 的出口（#2106 ⑬）
-  // msg＝讀額度設定（MiniMax、自動換新）的訊息，只在「設備 → 這台 → 這台讀額度」顯示；
-  // shareMsg＝查詢代碼（產生、撤銷、複製）的訊息 { key, text }，顯示在帳號頁那張帳號卡上。兩邊各寫各的，不共用一個欄位
+  const api = makeQuotaReadersApi(invoke)
   const s = reactive({ ...EMPTY, busy: false, msg: '', shareMsg: null, code: null, copied: false, confirm: '' })
   const apply = v => { Object.assign(s, normalizeReaders(v)) }
-  const fail = (text, e) => { s.msg = text; log('[額度來源]', typeof e === 'string' ? e : e?.message ?? String(e)) }
-  // 查詢代碼的失敗：白話寫在那張帳號卡上（shareMsg），原文進 log
+  const fail = (text, e) => { s.msg = e?.code === 'settings:key_locked' ? QUOTA_TEXT.failLocked : text; log('[額度來源]', typeof e === 'string' ? e : e?.message ?? String(e)) }
   const shareFailed = (key, text, e) => { s.shareMsg = { key, text }; log('[額度來源]', typeof e === 'string' ? e : e?.message ?? String(e)) }
   const run = async (failText, work) => {
     if (s.busy) return false
