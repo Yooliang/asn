@@ -6,6 +6,7 @@ import { ROOT, capsOf, checkContract, gapsOf, loadVendors, readRepoText } from '
 import { OPS, WAKE_ENGINES, menuItems } from '../../ui/lib/partner/partner-ops.mjs'
 import { machinesByNode } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { launchModelChoices } from '../../ui/lib/launch/model-catalog.mjs'
+import { MUSE_CODE_ENGINE } from '../../ui/lib/partner/partner-vendor.mjs'
 
 const data = loadVendors()
 const copy = () => structuredClone(data)
@@ -61,14 +62,14 @@ const can = (engine, key) => menuItems(partner(engine, key === 'resume' ? 'offli
 const MENU = { rename: 'rename', close: 'close', 'switch-model': 'model', handover: 'handover', info: 'info' }
 
 test('#1917 表上寫的要和夥伴選單真的按得動的一樣：改名、關閉、切換模型、換班、詳情', () => {
-  const rows = [...['claude', 'codex', 'gemini', 'grok'].map(v => [v, 'local', v]), ['deepseek', 'pi', 'pi']]
+  const rows = [...['claude', 'codex', 'gemini', 'grok'].map(v => [v, 'local', v]), ['muse', 'local', MUSE_CODE_ENGINE], ['deepseek', 'pi', 'pi']]
   for (const [vendor, route, engine] of rows) {
     for (const [id, key] of Object.entries(MENU)) assert.equal(can(engine, key), works(vendor, route, id), `${vendor}（${route}）的「${id}」：表和選單對不上，改了程式要一起改表`)
   }
 })
 
 test('#1917 表上寫的要和「叫回來」真的收的引擎一樣', () => {
-  for (const [vendor, route, engine] of [['claude', 'local', 'claude'], ['codex', 'local', 'codex'], ['deepseek', 'pi', 'pi']]) {
+  for (const [vendor, route, engine] of [['claude', 'local', 'claude'], ['codex', 'local', 'codex'], ['muse', 'local', MUSE_CODE_ENGINE], ['deepseek', 'pi', 'pi']]) {
     assert.equal(WAKE_ENGINES.includes(engine), works(vendor, route, 'resume'), engine)
     assert.equal(can(engine, 'resume'), works(vendor, route, 'resume'), engine)
   }
@@ -76,17 +77,17 @@ test('#1917 表上寫的要和「叫回來」真的收的引擎一樣', () => {
 
 test('#1917 表上寫的要和一鍵安裝的工具目錄一樣', () => {
   const tools = JSON.parse(code('shared/agent-tools.catalog.json')).tools
-  for (const [vendor, route, tool] of [['claude', 'local', 'claude'], ['codex', 'local', 'codex'], ['gemini', 'local', 'agy'], ['grok', 'local', 'grok'], ['deepseek', 'pi', 'pi']]) {
-    assert.equal(tools.find(t => t.id === tool).install.kind === 'verified', works(vendor, route, 'install'), tool)
+  for (const [vendor, route, tool] of [['claude', 'local', 'claude'], ['codex', 'local', 'codex'], ['gemini', 'local', 'agy'], ['grok', 'local', 'grok'], ['muse', 'local', 'muse'], ['deepseek', 'pi', 'pi']]) {
+    assert.equal(tools.find(t => t.id === tool)?.install.kind === 'verified', works(vendor, route, 'install'), tool)
   }
 })
 
 test('#1917 表上寫的要和遠端開窗放行的廠牌、開的時候選型號的廠牌一樣', () => {
   const allowed = body(code('app/src-tauri/src/bridge/launcher.rs'), 'remote_allowed')
-  for (const [vendor, route, name] of [['claude', 'local', 'claude'], ['codex', 'local', 'codex'], ['gemini', 'local', 'gemini'], ['grok', 'local', 'grok'], ['deepseek', 'pi', 'pi']]) {
+  for (const [vendor, route, name] of [['claude', 'local', 'claude'], ['codex', 'local', 'codex'], ['gemini', 'local', 'gemini'], ['grok', 'local', 'grok'], ['muse', 'local', MUSE_CODE_ENGINE], ['deepseek', 'pi', 'pi']]) {
     assert.equal(allowed.includes(`"${name}"`), works(vendor, route, 'open-remote'), name)
   }
-  for (const [vendor, run] of [['claude', 'term'], ['codex', 'term'], ['gemini', 'acp'], ['grok', 'acp']]) {
+  for (const [vendor, run] of [['claude', 'term'], ['codex', 'term'], ['gemini', 'acp'], ['grok', 'acp'], ['muse', 'acp']]) {
     assert.equal(launchModelChoices(vendor, run, { engine: vendor }).show, works(vendor, 'local', 'pick-model'), vendor)
   }
 })

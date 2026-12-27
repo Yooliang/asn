@@ -2,7 +2,7 @@
 
 七家：Claude、Codex、Gemini、Grok、Muse、DeepSeek、MiniMax。每一家要做齊哪些項目、每項收什麼交什麼、做不到時畫面怎麼講，都定在這裡，只有一份。
 
-- 定義：`shared/vendors/contract.json`，36 項，現在第 4 版。
+- 定義：`shared/vendors/contract.json`，36 項，現在第 5 版。
 - 每一家做到哪：`shared/vendors/<廠商>.json`，一家一個檔，各改各的，不會互相撞。
 - 經 pi、雲端代理共用的那些項目：`shared/vendors/routes/pi.json`、`shared/vendors/routes/cloud.json`，只寫一份。
 
@@ -12,7 +12,7 @@
 
 | 開法 | 是什麼 | 哪幾家 |
 |---|---|---|
-| `local` | 電腦上自己的程式 | Claude、Codex、Gemini、Grok |
+| `local` | 電腦上自己的程式 | Claude、Codex、Gemini、Grok、Muse（Muse Code，指令 `muse`） |
 | `pi` | 經 pi 這個殼 | Claude、Codex、Grok、DeepSeek、MiniMax |
 | `cloud` | 跑在雲端，用公開範本接進來 | Claude、Codex、Grok；Muse 用它自己的外掛（`own`） |
 
@@ -37,6 +37,21 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 ## Claude 收發信是另一條
 
 其他家收信都實作 `app/src-tauri/src/bridge/engines/mod.rs` 的 `Engine`。Claude 走自己的收發室工作者（`app/src-tauri/src/bridge/worker.rs`），不經過 `Engine`，這次不搬。兩條交回來的結果相同：已轉交、失敗加原因、回覆全文。新的一家一律實作 `Engine`，不照抄 Claude 那條。
+
+## Muse：電腦上的和雲端的怎麼分
+
+Muse 有兩種，用引擎名分，不靠猜：
+
+| | 引擎名 | 狀態來源 | 帳號怎麼算 |
+|---|---|---|---|
+| 電腦上的 Muse Code | `muse-code` | `muse-serve`（接上時加進 `STATE_SOURCES`） | 那台自己回報在用的 Muse 帳號才算 |
+| 雲端的 Muse | `muse` | `muse-heartbeat` | 照舊：有回報照回報，只有一個帳號就算那一個 |
+
+- 名單條目、啟動設定的 `engine` 都寫 `muse-code`；啟動設定的代號和工具目錄的代號用 `muse`。
+- 要知道「是哪一家」，用 `app/ui/lib/partner/partner-vendor.mjs` 的 `vendorOfEngine`，兩種都回 `muse`。圖示、名單分組、設備頁已經走這支。
+- 不把雲端那個帳號算給電腦上的，因為兩邊的登入分開，額度是不是同一份還沒查到。
+- 官方說明（dev.meta.ai/docs/muse-code）寫了：Windows、Mac、Linux 都能跑；`muse exec` 做完一件就結束；`muse serve` 是有版本的連線協定，`muse schema` 印出格式；登入用瀏覽器或金鑰。做成背景夥伴接 `muse serve`，實作 `Engine`，不要讀畫面。
+- 還要接的地方：程序掃描（`procscan.rs`）、寄件人與失敗通知裡的引擎名（`mail.rs`、`fail_notice.rs`）、`partnerEngine`、`remote_allowed`、工具目錄、`auto-run.mjs`。做好一項就把 `muse.json` 的 `local` 改掉，測試會拿選單、安裝、遠端開、選型號來對。
 
 ## 經 pi 時算哪一家
 
@@ -107,6 +122,7 @@ pi 自己另外登入，看不出登入的是哪個帳號。所以這一家只�
 
 - 舊版電腦沒有這一項，當成只有 Claude、Gemini 能選。這兩家以外的寫「那台電腦的 ASN 版本較舊，不能選型號，請先更新」。
 - 新的一家做好收型號之後，把自己的代號加進 `app/src-tauri/src/bridge/launcher/remote_model.rs` 的 `REMOTE_MODEL_VENDORS`，再到 `app/ui/lib/launch/model-catalog.mjs` 的 `LAUNCH_MODEL_RUN` 寫它是哪一種開法。測試會真的送一個型號進去，回報說能選卻不收，或收了沒回報，都會紅。
+- 入口還關著的那一家，在同一檔的 `remote_model_vendors` 裡濾掉，入口開了才回報。測試用 `told_is_what_we_take` 開、關各驗一次。Codex 就是這樣接。
 - 畫面判斷只問 `app/ui/lib/launch/remote-launch-models.mjs` 的 `remoteModelVendors`。
 
 ## 思考強度怎麼帶
@@ -162,10 +178,12 @@ Claude 的接手（`takeover.rs`）有自己的登記檔可以對，不走這一
 | 5 | `20261228110000_cloud_partner_ops.sql` | Claude（雲端） | 雲端夥伴收得到改名與詳情 |
 
 - 第 3、4、5 支都在改同一支函式 `asn_relay_partner_op`，做法是在現有的函式裡換掉一小段，所以三支疊得起來。
-- **#7049 的 `20261224174500_partner_op_effort.sql` 要排在這三支之前。** 它整支重寫同一支函式，後套會把上面三支的改動蓋掉，不會報錯。如果它晚到，套完它之後要把第 3、4、5 支再套一次；這三支重套沒有害處。
+- **#7049 的 `20261224174500_partner_op_effort.sql` 要排在這三支之前。** 它整支重寫同一支函式，後套會把上面三支，還有主線已經有的 `20261226496000_partner_op_pi_model.sql` 一起蓋掉，套的當下不會報錯。如果它晚到，套完它之後把這四支照順序再套一次；重套沒有害處。
+- 兩道擋：`supabase/test/partner_op_layers_sql.test.mjs` 照檔名順序套完全部的檔，後台、狀態表說做得到的，那支函式卻不收，就會紅；線上套的順序不對，發後台程式前的 `schema-check` 會列出這支函式不同，不要發。
 - #7107 的 `20261224475000_roster_progress_at.sql` 要在 #6355 之後，跟上面五支不碰同一支函式。
 - 後台程式改到的有 `partner_ops.ts`（操作名單）、`asn_presence.ts`（雲端夥伴的能力）、`launch.ts`（哪幾家能選型號）。先部署後台、還沒套資料庫的話，叫停和雲端夥伴的能力會被資料庫退回。
-- 要退回時順序相反：先退後台程式，再從第 5 支往回套 `supabase/rollback/` 的回復檔。
+- 雲端夥伴那一支多一步：先套第 5 支，再部署後台，**最後才更新雲端代理範本**。範本先更新的話，雲端夥伴回報的能力整包會被後台退回。
+- 要退回時順序相反：先退雲端代理範本，再退後台程式，最後從第 5 支往回套 `supabase/rollback/` 的回復檔。
 - 再加資料庫檔之前，先看這張表和各條分支用過的號，選一個沒人用的，加進表裡。
 
 ## 規矩
