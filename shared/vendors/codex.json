@@ -29,8 +29,8 @@
           "status": "done"
         },
         "open-remote": {
-          "status": "todo",
-          "why": "遠端清單不列 Codex"
+          "status": "ready",
+          "why": "寫好了，還沒進主線；入口先關著等真機試"
         },
         "pick-model": {
           "status": "done",
@@ -44,8 +44,8 @@
           ]
         },
         "mail-out": {
-          "status": "todo",
-          "why": "還沒寫",
+          "status": "ready",
+          "why": "寫好了，還沒進主線；沒有在 Windows、Mac 真機試過",
           "issues": [
             7814
           ]
@@ -61,8 +61,8 @@
           ]
         },
         "file-out": {
-          "status": "todo",
-          "why": "還沒寫",
+          "status": "ready",
+          "why": "寫好了，還沒進主線；一次最多 4 個、只能寄工作資料夾裡的檔，沒有在 Windows、Mac 真機試過",
           "issues": [
             7814
           ]
@@ -75,20 +75,20 @@
           "why": "只當一般文字送過去"
         },
         "rename": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "寫好了，還沒進主線；入口先關著等真機試，它視窗最下面那行名字要重開才會換"
         },
         "close": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "寫好了，還沒進主線；入口先關著等真機試"
         },
         "resume": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "寫好了，還沒進主線；入口先關著等真機試"
         },
         "come-back": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "寫好了，還沒進主線；入口先關著等真機試"
         },
         "switch-model": {
           "status": "ready",
@@ -105,8 +105,8 @@
           ]
         },
         "handover": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "寫好了，還沒進主線；入口先關著等真機試"
         },
         "auto-handover": {
           "status": "todo",
@@ -120,8 +120,8 @@
           ]
         },
         "interrupt": {
-          "status": "todo",
-          "why": "只能到它的視窗按"
+          "status": "ready",
+          "why": "電腦端怎麼停寫好了，等共用的按鈕接上；沒有在 Windows、Mac 真機試過"
         },
         "busy": {
           "status": "done"
@@ -149,8 +149,8 @@
           ]
         },
         "info": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "ready",
+          "why": "寫好了，還沒進主線；入口先關著等真機試"
         },
         "subagents": {
           "status": "todo",

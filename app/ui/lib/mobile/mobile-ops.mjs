@@ -66,14 +66,15 @@ export const hideAfterMs = v => (v?.phase === 'done' && !(v.rows ?? []).length ?
 export const viewUpdater = (st, token, currentToken) => v => { if (token === currentToken()) st.view = v }
 
 export const PHONE_HIDDEN_OPS = ['console']
-export const ACP_ONLY_OPS = ['restart', NEW_CHAT_OP]
-export const WHEN_FITS_OPS = [INTERRUPT_OP, 'resume', ...ACP_ONLY_OPS]
+export const ACP_ONLY_OPS = ['restart']
+export const WHEN_FITS_OPS = [INTERRUPT_OP, NEW_CHAT_OP, 'resume', ...ACP_ONLY_OPS]
 export function phoneOpApplies(key, friend) {
   if (PHONE_HIDDEN_OPS.includes(key)) return false
   if (!friend) return true
   const engine = partnerEngine(friend)
   if (opNeverWorks(key, friend)) return false
   if (key === INTERRUPT_OP) return mayBeWorking(friend)
+  if (key === NEW_CHAT_OP) return engine === 'acp' || engine === 'codex'
   if (key === 'resume') return friend.status === 'offline' && engine !== 'acp'
   if (ACP_ONLY_OPS.includes(key)) return engine === 'acp'
   return true

@@ -27,4 +27,5 @@ export const CATALOG = {
   "partner.new_chat_mail": { "zh-Hant": "新的對話只帶著收發室記的往來記錄（最近的一段）", "en": "The new conversation only gets the most recent messages ASN has kept" },
   "partner.new_chat_old": { "zh-Hant": "那台電腦的 ASN 還不能這樣開新對話，請先更新", "en": "ASN on that computer can't do this yet. Update it first" },
   "partner.new_chat_who": { "zh-Hant": "這種夥伴還不能從這裡開新對話", "en": "Not available for this kind of partner yet" },
+  "partner.new_chat_window": { "zh-Hant": "會關掉現在的視窗，用同一個名字再開一個", "en": "The current window closes and a new one opens with the same name" },
 }

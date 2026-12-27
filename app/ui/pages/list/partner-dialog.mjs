@@ -74,17 +74,11 @@ export const dlgAuto = computed(() => autoRunFor(dlgRow.value, {
   piReady: PI_VIA_READY && piChoice.value.ok,
   piWhy: PI_VIA_READY && !piChoice.value.ok ? piChoice.value.why : '',
 }))
-// 第 2 頁「型號」（#539 之四）：這家有清單、開在這台才出現；預設＝不指定（照原本的開法）。清單跟「切換模型」同一份（switchModelsFor）
-// 只能經 pi 的廠牌（DeepSeek、MiniMax）同一格改成 pi 的模型清單（dlgPiPick）
-// #2355 P3：清單向本機讀（agent_models）。Claude 讀不到清單，放別名；別台電腦的下拉是 P4，這裡不出。讀取狀態與 pending 自動再問都在 local-models.mjs
-// #2355 P4：替別台開也有下拉。清單來自那台回報的摘要（remoteLaunchers[node].models），那台沒有回報 launch_model 就不出下拉、寫一句說明（remote-launch-models.mjs）；
-// 「再查一次」只是重新向後台問一次（那台會自己定期更新，沒辦法從這裡叫它重讀）
 const launchModelViews = ref({})
 const remoteModelViews = ref({})
-// Codex 的型號代號走統一規則（後端 launch_model_plan 對 Codex 也只驗統一規則），不套切換模型的窄規則（narrow）
 const modelLoader = createModelLoader({ fetch: a => modelsApi.agentModels(a), vendorLabel: v => (v === 'gemini' ? 'Gemini' : v === 'codex' ? 'Codex' : v), narrow: v => v !== 'codex', onChange: viewsSetter(launchModelViews) })
 const remoteModelLoader = createModelLoader({
-  where: 'remote', vendorLabel: v => (v === 'gemini' ? 'Gemini' : v),
+  where: 'remote', vendorLabel: v => (v === 'gemini' ? 'Gemini' : v === 'codex' ? 'Codex' : v), narrow: v => v !== 'codex',
   fetch: async ({ force, retry }) => { if (force || retry) await refreshLaunchers(); return remoteLaunchers.value[partnerDlg.node] ?? null },
   onChange: viewsSetter(remoteModelViews),
 })

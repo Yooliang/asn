@@ -115,12 +115,8 @@ function cleanModels(list, narrow) {
   return { models: out, dropped, narrowed }
 }
 
-/**
- * 「清單不保證完整」的一句資訊級說明（#2353 第④階段，位置在型號欄位下方，不是警告）。
- * 只由探測結果帶的標記 partial（Codex 的清單只列可選的、預設用的型號可能不在裡面）決定要不要出現；程式裡不寫任何具體型號名。
- * 電腦版與手機版共用這一個常數與 modelState 的 hint 欄位
- */
 export const PARTIAL_LIST_NOTE = '清單來自這台的 Codex，預設用的型號可能不在裡面'
+export const PARTIAL_LIST_NOTE_REMOTE = '清單來自那台的 Codex，預設用的型號可能不在裡面'
 
 const result = (state, models, note, canRetry, hint = '') => ({ state, models, note, canRetry, hint })
 
@@ -162,8 +158,7 @@ export function modelState(source, vendorId, ctx = {}) {
     if (dropped) console.info('[型號清單]', vendorId, `有 ${dropped} 筆格式不正確，已略過`)
     if (narrowed) console.info(`[型號清單] ${vendorId} 有 ${narrowed} 筆因切換模型的格式限制先不列出`)
     if (!models.length) return unavailable(failNote('ok', label, where))
-    // 只認明確的 true；後台沒放行這個欄位（被丟掉）時就是沒有標記，照常顯示、不顯示那句、不出錯
-    const hint = entry.partial === true ? PARTIAL_LIST_NOTE : ''
+    const hint = entry.partial !== true ? '' : where === 'local' ? PARTIAL_LIST_NOTE : PARTIAL_LIST_NOTE_REMOTE
     if (entry.stale === true) {
       console.info('[型號清單]', vendorId, '沿用上次的清單', code)
       return result('stale', models, staleNote(entry.age_s), true, hint)

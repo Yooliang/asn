@@ -1,9 +1,5 @@
-// 開新夥伴 UI 用模型清單（瀏覽器可載入；勿 import Node 模組）。
-// 與 shared/launcher-profiles.mjs 的 MODEL_CATALOG 保持同步（test/ui/partner.test.mjs 會比對）。
-
 import { CLAUDE_ALIASES, CLAUDE_ALIAS_LABEL } from './remote-models.mjs'
-
-/** @typedef {'window'|'background'} LaunchMode */
+import { codexManageOn } from '../core/flags.mjs'
 
 export const MODEL_CATALOG = [
   { id: 'claude', toolId: 'claude', profileId: 'claude', label: 'Claude', mode: 'window', modeLabel: '開在 ASN 終端，可以收發信', channels: { term: { status: 'window', why: '開在 ASN 終端，靠 ASN 外掛收發信' }, acp: { status: 'no', why: 'Claude 不支援' }, pi: { status: 'untested', why: 'pi 可以用 Claude 訂閱登入' } } },
@@ -133,7 +129,7 @@ const engineAccepts = (vendorId, run, engine) => run === 'acp' || engine === ven
 export function launchModelChoices(vendorId, run, { engine = '', remote = false } = {}) {
   const none = { show: false, kind: '', vendor: '', models: [], note: '' }
   if (LAUNCH_MODEL_RUN[vendorId] !== run) return none
-  if (remote && LOCAL_ONLY_VENDORS.includes(vendorId)) return none
+  if (remote && LOCAL_ONLY_VENDORS.includes(vendorId) && !codexManageOn()) return none
   if (!engineAccepts(vendorId, run, engine)) return engine === '' ? { ...none, note: NO_ENGINE_NOTE } : none
   if (vendorId === 'claude') return { show: true, kind: 'aliases', vendor: '', models: CLAUDE_ALIAS_MODELS.map(m => ({ id: m.id, label: `${m.label}・${CLAUDE_ALIAS_LABEL}` })), note: '' }
   return { show: true, kind: 'list', vendor: vendorId, models: [], note: '' }

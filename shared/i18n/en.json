@@ -26,5 +26,6 @@
   "partner.new_chat_forget": "No handover notes, so it won't remember what was said before",
   "partner.new_chat_mail": "The new conversation only gets the most recent messages ASN has kept",
   "partner.new_chat_old": "ASN on that computer can't do this yet. Update it first",
-  "partner.new_chat_who": "Not available for this kind of partner yet"
+  "partner.new_chat_who": "Not available for this kind of partner yet",
+  "partner.new_chat_window": "The current window closes and a new one opens with the same name"
 }
