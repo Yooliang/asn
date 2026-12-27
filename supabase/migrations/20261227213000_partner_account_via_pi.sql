@@ -36,6 +36,7 @@ begin
         when 'openai-codex' then 'codex'
         when 'xai' then 'grok'
         when 'minimax' then 'minimax'
+        when 'minimax-cn' then 'minimax'
       end end;
   end if;
   if v_node is null or v_engine is null or v_engine not in ('claude', 'codex', 'grok', 'gemini', 'minimax', 'muse') then

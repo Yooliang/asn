@@ -2,7 +2,7 @@
 
 七家：Claude、Codex、Gemini、Grok、Muse、DeepSeek、MiniMax。每一家要做齊哪些項目、每項收什麼交什麼、做不到時畫面怎麼講，都定在這裡，只有一份。
 
-- 定義：`shared/vendors/contract.json`，36 項，現在第 5 版。
+- 定義：`shared/vendors/contract.json`，36 項，現在第 6 版。
 - 每一家做到哪：`shared/vendors/<廠商>.json`，一家一個檔，各改各的，不會互相撞。
 - 經 pi、雲端代理共用的那些項目：`shared/vendors/routes/pi.json`、`shared/vendors/routes/cloud.json`，只寫一份。
 
@@ -12,7 +12,7 @@
 
 | 開法 | 是什麼 | 哪幾家 |
 |---|---|---|
-| `local` | 電腦上自己的程式 | Claude、Codex、Gemini、Grok、Muse（Muse Code，指令 `muse`） |
+| `local` | 電腦上自己的程式 | 七家都有。Muse 是 Muse Code（指令 `muse`）、DeepSeek 是 DeepSeek Harness（`dsh`）、MiniMax 是 MiniMax Code（`mcode`） |
 | `pi` | 經 pi 這個殼 | Claude、Codex、Grok、DeepSeek、MiniMax |
 | `cloud` | 跑在雲端，用公開範本接進來 | Claude、Codex、Grok；Muse 用它自己的外掛（`own`） |
 
@@ -37,6 +37,34 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 ## Claude 收發信是另一條
 
 其他家收信都實作 `app/src-tauri/src/bridge/engines/mod.rs` 的 `Engine`。Claude 走自己的收發室工作者（`app/src-tauri/src/bridge/worker.rs`），不經過 `Engine`，這次不搬。兩條交回來的結果相同：已轉交、失敗加原因、回覆全文。新的一家一律實作 `Engine`，不照抄 Claude 那條。
+
+## 只有背景、沒有視窗的怎麼標
+
+`local` 的意思是「電腦上自己的程式」，不管有沒有畫面。分兩種：
+
+| | 哪幾家 | 怎麼標 |
+|---|---|---|
+| 有終端版，收信在背景跑 | Gemini、Grok、MiniMax | 照常。`terminal` 照實寫：另開終端版看得到但收不到信，就是 `partial` |
+| 完全沒有終端版 | DeepSeek | 廠商檔的 `local` 加 `"window": false`，`terminal` 寫 `na` |
+
+- 只有「看它的終端畫面」這一項算不適用。等你回答、替你回答、打「/」指令、改名、關閉、叫回來、換班、停下這一輪、詳情，都不靠畫面，沒做就寫 `todo`，不能寫 `na`。測試會擋。
+- 引擎名就用廠商代號 `deepseek`、`minimax`；經 pi 的還是 `pi`，不會混。
+
+## 走 ACP 的共用能力
+
+Gemini、Grok、DeepSeek、MiniMax 都走同一個 ACP 引擎。下面三件做在共用的檔裡，看程式自己宣告會什麼來決定，不看是哪一家，各家不要另補一份：
+
+| 能力 | 怎麼決定 | 誰寫 |
+|---|---|---|
+| 接回舊對話 | 宣告 `agentCapabilities.loadSession` 就照現在用 `session/load`；沒有、但宣告了 `agentCapabilities.sessionCapabilities.resume` 就用 `session/resume`；都沒有才開新的，並說接不回來。接手也走同一支 | DeepSeek 那條，寫在 `acp_client.rs`，`acp.rs` 只呼叫 |
+| 換型號 | 回應裡的 `configOptions` 有型號那一項（`category` 是 `model`，沒寫 `category` 才看 `id` 是 `model`）就用 `session/set_config_option`；沒有才用現在的 `session/set_model` | DeepSeek 那條，寫在 `acp_client.rs` |
+| 思考強度 | 同上，找 `category` 是 `thought_level` 的那一項，沒寫才看 `id` 是 `reasoning_effort` | Grok 那條，在已經寫好的 `acp_effort.rs` 補上看 `category` |
+
+目前確定非補不可的只有 DeepSeek 的 `dsh`，所以前兩件由那條寫。第十二路實際連過 `mcode` 0.9.2（接假模型）：`session/load` 就接得上，不必等這兩件；`session/set_model` 換不換得動還沒確認。沒登入時開對話會回「Authentication required」，可以拿來判斷沒登入。
+
+- 換完以程式回來的 `currentValue` 為準，不照送出去的算成功。
+- Gemini、Grok 原本的行為不能變，兩條都要留著現有的測試。
+- 依據是 ACP 官方的 session setup 與 session config options 兩頁。各家程式真的宣告了什麼，要拿實際回應當測試資料。
 
 ## Muse：電腦上的和雲端的怎麼分
 
@@ -65,7 +93,7 @@ Muse 有兩種，用引擎名分，不靠猜：
 | `openai-codex` | Codex |
 | `xai` | Grok |
 | `deepseek` | DeepSeek |
-| `minimax` | MiniMax |
+| `minimax`、`minimax-cn`（中國版） | MiniMax |
 | 其他（`openai` 金鑰、`google`、`openrouter`…） | 都不算，不猜 |
 
 pi 自己另外登入，看不出登入的是哪個帳號。所以這一家只有一個帳號、而且那台對得到它時才算；有兩個以上就不算。要更準，得由 pi 回報登入的帳號。
@@ -89,7 +117,7 @@ pi 自己另外登入，看不出登入的是哪個帳號。所以這一家只�
 | `alone` | 同一段對話沒有別的視窗開著；沒有這種情形就回 `Ok` |
 | `transcript` | 前任對話紀錄的檔案，沒有就 `None` |
 | `ask(path)` | 請它寫交接，等到寫完。自己寫進 `path` 的回 `Ok(None)`；用回覆交出來的回 `Ok(Some(全文))`，流程會存檔，也放進新對話的開頭。寫不成回 `Err(結果)`，舊的留著 |
-| `hold_mail(true／false)` | 等交接時進來的信先留著，換好或沒換成都會放開。自己排佇列的背景夥伴一定要做；視窗型的信本來就留在收發室，用預設就好 |
+| `hold_mail(true／false)` | 等交接時進來的信先留著，換好或沒換成都會放開。自己排佇列的背景夥伴一定要做；信還留在收發室的（Claude 視窗）用預設就好。**信已經進了夥伴自己收件匣的也要做**，例如 pi：信一到就寫進 pi 的收件匣，不先扣住，等交接時會被舊的那一位讀走。請它寫交接的那一封要能越過扣住的信送到 |
 | `unchanged` | 等的這段時間沒有換成別的視窗或對話 |
 | `replace` | 關舊的、開新的，第一句話用給的那一段。舊的關不掉或新的開不起來，照實回失敗 |
 
