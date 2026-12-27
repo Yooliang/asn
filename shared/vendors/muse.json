@@ -152,7 +152,7 @@
     },
     "pi": {
       "supported": false,
-      "why": "pi 沒有這個提供者"
+      "why": "pi 0.86.1 起有 meta 這個提供者（/login meta 或金鑰），ASN 還沒接上"
     },
     "cloud": {
       "own": true,
