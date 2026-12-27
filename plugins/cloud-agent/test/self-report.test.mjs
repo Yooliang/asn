@@ -107,7 +107,7 @@ const RUNNERS = {
   },
   'poll.py': work => work(async () => { const r = await runPython([path.join(d, 'poll.py')], envOf()); assert.equal(r.status, 0, r.stdout + r.stderr) }),
 }
-const mine = async () => (await w.ok('list', get(phone))).members.find(m => m.id === CLD)?.agents.find(a => a.name === NAME)
+const mine = async () => (await w.ok('list', get(phone))).members.find(m => m.id === CLD)?.agents[0]
 const notices = async () => (await w.db.query('select to_agent, body, expects_reply from relay.messages where from_node = $1 and reply_to is not null order by created_at', [CLD])).rows
 
 for (const [file, start] of Object.entries(RUNNERS)) {

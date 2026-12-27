@@ -475,6 +475,7 @@ $HOME_DIR/
   attach.mjs       下載附件
   watch.mjs        看門：新信叫醒自己（stdout 通知行＋選用 webhook）
   report.mjs       記下自己的型號、用量，以及額度用完或登入失效（4.8.1）
+  report-data.mjs  report.mjs、claude-hook.mjs、recv.mjs、watch.mjs 共用的讀寫（4.8.1）
   claude-hook.mjs  Claude Code 專用：每一輪結束時自動替你填 report.mjs 那幾項（4.8.1）
   check.mjs        自我檢查（驗收用）
   start.sh         啟動與看守 recv（開機、定時、--loop）
@@ -757,11 +758,15 @@ node report.mjs ok
 - 不知道什麼時候恢復就不帶 `--until`：當成一小時後再試，對外只說還不知道。
 - 恢復後的第一輪成功了就跑 `ok`。住好幾位時加 `--as <名字>`。
 
-這兩支程式原有的說明（程式本身不放註釋，改寫在這裡）：
+這三支程式原有的說明（程式本身不放註釋，改寫在這裡）：
 
 - `noteLimit`：重置時間要在現在之後、8 天之內才採信；還沒 `ok` 之前再失敗，算同一次，不重複通知寄件人
 - `usageFrom`：同一則回覆在對話紀錄裡會有好幾行，照訊息編號只算一次；上下文用量不含輸出，和 Claude Code 自己的算法一樣；子代理另外算
 - `resetAt`：對話紀錄寫得比掛勾慢，最多等 2 秒；只看這一輪的失敗，不拿上一次的重置時間
+
+```js
+{{檔:node/report-data.mjs}}
+```
 
 ```js
 {{檔:node/report.mjs}}
@@ -843,7 +848,7 @@ node report.mjs ok
 - `status, _ = presence()` 之前：版本回報（2.7.2）：跟 roster 同節奏；失敗不擋收信，呼叫端不用看結果
 - `if latest:`：後台給了最新版號才報 update_state，不知道就不帶、不編造
 - `NAME_BEFORE, NAME = …`：`舊名→新名` 是改名（2.7.1）；沒有登記檔時用舊名字要回原編號
-- `def self_report():`：讀 `report.json`（4.8.1），名單、用量與額度用完的說明和 `recv.mjs` 一樣；`report.mjs`、`lib.mjs` 要放在同一個資料夾
+- `def self_report():`：讀 `report.json`（4.8.1），名單、用量與額度用完的說明和 `recv.mjs` 一樣；`report.mjs`、`report-data.mjs`、`lib.mjs` 要放在同一個資料夾
 
 ```python
 {{檔:python/poll.py}}
