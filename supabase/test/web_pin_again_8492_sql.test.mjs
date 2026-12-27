@@ -116,6 +116,8 @@ test('#8492 別人的編號對自己沒有用，也看不出有沒有這個編�
   assert.deepEqual(await s.change(C, null, undefined, 2, U2), OK)
   assert.deepEqual(await s.change(B, A, K1, 2, U2), wrong(4))
   assert.deepEqual(await s.change(B, A, K2, 2, U2), wrong(3))
+  const same = { p_user: U2, p_session: S(2), p_op: 'set', p_hash: (await s.row()).pin_hash, p_old: '0'.repeat(64), p_key: K1 }
+  assert.deepEqual((await s.w.rpc('asn_relay_web_pin', same)).data, { error: 'pin_wrong', left: 2 })
   assert.deepEqual(await s.change(B, A, K1), OK)
 })
 
