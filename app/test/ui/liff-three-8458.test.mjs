@@ -26,15 +26,16 @@ const actionOf = url => new URL(url).searchParams.get('action')
 const browser = start => {
   const entries = [{ path: start, state: null }]
   let at = 0
+  let left = 0
   const listeners = {}
   const url = () => new URL(entries[at].path, ORIGIN)
   const history = {
     get state() { return entries[at].state },
     pushState: (state, _t, path) => { entries.splice(at + 1, Infinity, { path, state }); at += 1 },
     replaceState: (state, _t, path) => { entries[at] = { path, state } },
-    back: () => { if (at > 0) { at -= 1; listeners.popstate?.() } },
+    back: () => { setImmediate(() => { if (at > 0) { at -= 1; listeners.popstate?.() } else left += 1 }) },
   }
-  return { history, paths: () => entries.map(e => e.path), at: () => at, addEventListener: (k, fn) => { listeners[k] = fn }, location: { get pathname() { return url().pathname }, get search() { return url().search }, get hash() { return url().hash }, reload() {} } }
+  return { history, paths: () => entries.map(e => e.path), at: () => at, left: () => left, addEventListener: (k, fn) => { listeners[k] = fn }, location: { get pathname() { return url().pathname }, get search() { return url().search }, get hash() { return url().hash }, reload() {} } }
 }
 
 async function phone(start, { rooms = [row('r1', '案子'), row('r2', '另一案')], joined = false } = {}) {
@@ -90,11 +91,14 @@ test('#8458 等群組的時候按重試：讀到就打開那個群組，歷程�
 test('#8458 等群組的時候按「回群組清單」：停在清單，網路好了也不會被帶進群組；清單再上一頁就離開', async () => {
   const w = await phone('/c/r1')
   try {
+    void w.app.toList()
     await w.press(TO_LIST)
-    assert.deepEqual([w.page.location.pathname, w.page.at(), w.app.state.page], ['/', 0, 'list'])
+    assert.deepEqual([w.page.location.pathname, w.page.at(), w.page.left(), w.app.state.page], ['/', 0, 0, 'list'], '連按兩下也只退一步')
     w.down = false
     await w.again()
     assert.deepEqual([w.app.state.page, w.app.state.list], ['list', 'ready'])
+    await w.back()
+    assert.equal(w.page.left(), 1)
   } finally { w.end() }
 })
 

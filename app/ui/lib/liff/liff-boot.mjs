@@ -18,7 +18,8 @@ export function mountLiff({ Vue, login, hostCall, page, parts = {}, screen = nul
     nav(liffPath({ kind: 'list' }), { replace: true })
     nav(`${pathname}${search}${hash}`)
   }
-  const app = createLiffApp({ hostCall, nav, login, reactive: Vue.reactive, log, photoApi, keep: keep?.unsent, back: () => page.history.back(), restart: () => { login.holdTrip?.(); page.location.reload() }, ...(screen ? { screen } : {}) })
+  const openHere = () => void app.open(liffRoute(page.location.pathname))
+  const app = createLiffApp({ hostCall, nav, login, reactive: Vue.reactive, log, photoApi, keep: keep?.unsent, back: () => layer.leave(openHere), restart: () => { login.holdTrip?.(); page.location.reload() }, ...(screen ? { screen } : {}) })
   if (keep) setDraftKeeper(keep.drafts)
   const layer = createBackLayer({ push: () => nav(page.location.pathname), history: page.history })
   let mounted = false
@@ -47,7 +48,7 @@ export function mountLiff({ Vue, login, hostCall, page, parts = {}, screen = nul
     },
   })
   guardImeKeys(page)
-  page.addEventListener('popstate', () => { if (!layer.popped()) void app.open(liffRoute(page.location.pathname)) })
+  page.addEventListener('popstate', () => { if (!layer.popped()) openHere() })
   if (screen) wakeOnForeground(screen, [app.catchUp, app.poll, app.listQuery])
   return { app, done: entry.done.then(() => landed).then(() => mounted) }
 }
