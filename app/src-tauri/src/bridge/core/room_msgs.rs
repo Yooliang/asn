@@ -38,6 +38,10 @@ impl Core {
             }
         };
         self.rooms_behind = false;
+        for id in std::mem::take(&mut self.room_gave_up) {
+            let Some(who) = self.idx(&id).map(|i| self.pending[i].target.clone()) else { continue };
+            self.on_fail(&id, &crate::bridge::engines::acp_worker::half_done(&who, CHANNEL_GIVE_UP)).await;
+        }
         for room in list {
             let Some(room_id) = room.get("id").and_then(Value::as_str).map(String::from) else { continue };
             let last_seq = json_u64(room.get("last_seq"));
