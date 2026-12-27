@@ -112,6 +112,10 @@ fn clean_line(s: &str, max: usize) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ").chars().filter(|c| !c.is_control()).take(max).collect()
 }
 
+fn reads_tips(home: &Path, sid: &str) -> bool {
+    read_record(&windows_dir(home).join(format!("{sid}.json"))).is_some_and(|v| v["tips"] == 1)
+}
+
 fn context_fields(v: &Value) -> (Option<u8>, Option<u64>, Option<u64>) {
     let used = v.get("contextUsed").and_then(Value::as_u64).filter(|n| *n > 0);
     let limit = v.get("contextLimit").and_then(Value::as_u64).filter(|n| *n > 0);
@@ -385,7 +389,8 @@ impl Engine for PiEngine {
         let ws = read_windows(&windows_dir(&self.home), now, crate::heartbeat::pid_alive);
         let w = ws.iter().find(|w| w.name == to).ok_or_else(|| format!("pi 視窗「{to}」不在線"))?;
         let sid = w.session_id.clone().ok_or("pi 視窗還沒準備好收信")?;
-        write_inbox(&self.home, &sid, id, to, text, now)?;
+        let old = (!reads_tips(&self.home, &sid)).then(|| crate::bridge::mail::tips::for_old_pi(text)).flatten();
+        write_inbox(&self.home, &sid, id, to, old.as_deref().unwrap_or(text), now)?;
         self.ctx.log(format!("pi: mail id={id} spooled for {to}"));
         let _ = self.ctx.events.send(EngineEvent::Sent(id.to_string()));
         Ok(())

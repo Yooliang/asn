@@ -8,9 +8,9 @@ import { CALL_MARKER } from '../../ui/lib/call/call-session.mjs'
 
 const read = p => fs.readFileSync(new URL(`../../../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const V = JSON.parse(read('shared/test-vectors/mail-tips.json'))
-const common = id => TIPS.common.find(c => c.id === id).text
+const common = id => TIPS.fixed.common.find(c => c.id === id).text
 
-test('#1917 ASN 提示：四段照順序組成一段，每一例的字都對', () => {
+test('#1917 ASN 提示：固定、變動兩段照順序組，實際對話不在裡面，每一例的字都對', () => {
   assert.ok(V.cases.length >= 8)
   for (const c of V.cases) assert.equal(tipsText(c.tips, { vendor: c.vendor }), c.text, c.name)
 })
@@ -26,13 +26,13 @@ test('#1917 ASN 提示的正本，跟各端現在寫死的那幾句一字不差'
   assert.ok(mail.includes(`RESPONSIVE_HEAD: &str = "${common('background')}"`))
   const tail = /RESPONSIVE_TAIL: &str = "([^"]+)"/.exec(mail)[1]
   assert.ok(common('address').startsWith(tail))
-  assert.ok(mail.includes(`VOICE_NOTE: &str = "（語音通話：${TIPS.acts.voice}）"`))
+  assert.ok(mail.includes(`VOICE_NOTE: &str = "（語音通話：${TIPS.changing.acts.voice}）"`))
   const claude = read('app/src-tauri/src/vendors/claude/claude_mail.rs')
-  assert.ok(claude.includes(`Some("${TIPS.vendors.claude[0]}")`) && claude.includes(`"${TIPS.vendors.claude_no_mod[0]}"`))
+  assert.ok(claude.includes(`Some("${TIPS.fixed.vendors.claude[0]}")`) && claude.includes(`"${TIPS.fixed.vendors.claude_no_mod[0]}"`))
   const pi = /Some\("(要請擁有者決定時[^"]+)，"\)/.exec(read('app/src-tauri/src/bridge/engines/pi.rs'))[1]
-  assert.equal(TIPS.vendors.pi[0], `${pi}。`)
-  assert.equal(TIPS.acts.nudge, NUDGE_HINT)
-  assert.equal(`（${TIPS.acts.call}）`, CALL_MARKER)
+  assert.equal(TIPS.fixed.vendors.pi[0], `${pi}。`)
+  assert.equal(TIPS.changing.acts.nudge, NUDGE_HINT)
+  assert.equal(`（${TIPS.changing.acts.call}）`, CALL_MARKER)
 })
 
 test('#1917 回答會自動寄回去的夥伴，不叫它把事情丟到背景', () => {
