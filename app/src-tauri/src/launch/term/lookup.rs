@@ -70,11 +70,10 @@ impl<R: Runner, F: Fs> TermService<R, F> {
 
     pub fn list(&self) -> Vec<TermListed> {
         let g = self.inner.lock().unwrap();
-        // 夥伴視窗（claude／window）這一階段不進終端面板（不能從那裡讀畫面、送字）
         let mut out: Vec<TermListed> = g
             .sessions
             .iter()
-            .filter(|s| s.kind.is_empty())
+            .filter(|s| !super::open_wait::is_partner_window(&s.profile, &s.kind))
             .map(|s| TermListed {
                 id: s.id.clone(),
                 profile: s.profile.clone(),

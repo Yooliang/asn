@@ -3,6 +3,9 @@ use super::*;
 use crate::bridge::engines::acp_policy::upstream_5xx;
 use crate::bridge::engines::acp_worker::RECEIVED;
 
+mod plain_why;
+pub(super) use plain_why::plain_why;
+
 const MAIL_NOTICE_HEAD: &str = "[收發室] ";
 const HELD_NOTICE_HEAD: &str = "（收發室）";
 pub(super) const ROOM_NOTICE_HEAD: &str = "（收發室）群組訊息 #";
@@ -38,6 +41,8 @@ fn room_fail_reason(why: &str) -> Option<&'static str> {
         Some("它的程式中途結束了")
     } else if has("中途被停止") {
         Some("它被停止了")
+    } else if has("ASN 中途重開") {
+        Some("ASN 中途重開了兩次")
     } else if has("網路斷線") {
         Some("網路斷線")
     } else if has("沒有在跑") || has("被關閉") || has("被停止") || has("正在關閉") || has("起不來") {
