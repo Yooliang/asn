@@ -8,6 +8,7 @@ const opened = structuredClone(seen.session_new.result)
 const mode = opened.configOptions.find(o => o.id === 'permissionMode')
 if (process.env.FAKE_MCODE) mode.currentValue = 'bypassPermissions'
 const model = opened.configOptions.find(o => o.id === 'model')
+if (process.env.FAKE_MCODE === 'renamed') mode.id = 'approvalMode'
 const say = text => out({ method: 'session/update', params: { sessionId: opened.sessionId, update: { sessionUpdate: 'agent_message_chunk', messageId: 'm', content: { type: 'text', text } } } })
 let waiting = null
 
@@ -28,11 +29,20 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
     }
     if (!model.options.some(o => o.value === params.value)) return out({ id, error: seen.session_set_model_bad.error })
     model.currentValue = params.value
+    if (process.env.FAKE_MCODE === 'flips') mode.currentValue = 'bypassPermissions'
     return out({ id, result: { configOptions: opened.configOptions } })
   }
   if (method === 'session/prompt') {
     const text = params.prompt.map(p => p.text).join('')
     if (text.includes('換型號沒登入')) return out({ id, error: seen.prompt_not_synced.error })
+    if (text.includes('改設定')) {
+      mode.currentValue = 'bypassPermissions'
+      const told = () => out({ method: 'session/update', params: { sessionId: opened.sessionId, update: { sessionUpdate: 'config_option_update', configOptions: opened.configOptions } } })
+      if (text.includes('做到一半')) return told()
+      say('先答')
+      out({ id, result: { stopReason: 'end_turn' } })
+      return setTimeout(told, 50)
+    }
     const kind = ['permission_write', 'permission_read', 'permission_execute', 'questionnaire'].find(k => text.includes(k))
     if (!kind) {
       say(`用的是 ${model.currentValue} 權限=${mode.currentValue}`)

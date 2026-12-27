@@ -43,12 +43,38 @@ async fn mcode_1917_要改工作資料夾外的檔會被擋_執行指令照放�
 }
 
 #[tokio::test]
-async fn mcode_1917_它自己設成動手前不問_改回要問才開始_改不回來就不開() {
+async fn mcode_1917_開對話時核對權限設定_改不過來就不開() {
     let mut h = eh(Some(json!([mini()])), &[("FAKE_MCODE", "open")], "acp", &[]).await;
     assert!(asks(&mut h, 1, "one").await.contains("權限=default"));
     let mut h = eh(Some(json!([mini()])), &[("FAKE_MCODE", "stuck-open")], "acp", &[]).await;
     let got = asks(&mut h, 1, "one").await;
-    assert!(got.contains("動手前不先問") && !got.contains("用的是"), "{got}");
+    assert!(got.contains("改不過來，所以沒有讓它開始") && !got.contains("用的是"), "{got}");
+}
+
+#[tokio::test]
+async fn mcode_1917_讀不到權限設定_不讓它開始() {
+    let mut h = eh(Some(json!([mini()])), &[("FAKE_MCODE", "renamed")], "acp", &[]).await;
+    let got = asks(&mut h, 1, "one").await;
+    assert!(got.contains("讀不到它的權限設定") && !got.contains("用的是"), "{got}");
+}
+
+#[tokio::test]
+async fn mcode_1917_換型號後再核對一次權限設定() {
+    let mut h = eh(Some(json!([mini()])), &[("FAKE_MCODE", "flips")], "acp", &[]).await;
+    asks(&mut h, 1, "one").await;
+    let admin = ByShown(h.set.acp_admin().unwrap());
+    set_model_blocking(&admin, "小迷", "MiniMax-M3-thinking").await.unwrap();
+    assert!(asks(&mut h, 2, "two").await.contains("用的是 minimax/MiniMax-M3#thinking 權限=default"));
+}
+
+#[tokio::test]
+async fn mcode_1917_權限設定中途變了就停_閒著時變的下一封信前核對() {
+    let mut h = eh(Some(json!([mini()])), &[], "acp", &[]).await;
+    let got = asks(&mut h, 1, "做到一半改設定").await;
+    assert!(got.contains("做到一半改了權限設定"), "{got}");
+    assert!(asks(&mut h, 2, "改設定").await.contains("先答"));
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(asks(&mut h, 3, "three").await.contains("權限=default"));
 }
 
 #[tokio::test]

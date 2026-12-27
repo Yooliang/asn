@@ -35,6 +35,7 @@ struct Shared {
     models: Mutex<(Vec<String>, Option<String>)>,
     model_option: Mutex<Option<ModelOption>>,
     violation: Mutex<Option<(String, String)>>,
+    unasked: Mutex<Option<Value>>,
 }
 
 pub fn session_models(r: &Value) -> Option<(Vec<String>, Option<String>)> {
@@ -56,7 +57,7 @@ pub(crate) fn roster_session_ok(s: &str) -> bool {
 impl AcpDriver {
     pub fn new(a: DriverArgs) -> AcpDriver {
         let sid = a.session_id.clone();
-        AcpDriver { a, sh: Arc::new(Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), client: Mutex::new(None), denied: Mutex::new(None), last_activity: AtomicU64::new(0), stopped: AtomicBool::new(false), can_load: AtomicU8::new(0), models: Mutex::new((vec![], None)), model_option: Mutex::new(None), violation: Mutex::new(None) }) }
+        AcpDriver { a, sh: Arc::new(Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), client: Mutex::new(None), denied: Mutex::new(None), last_activity: AtomicU64::new(0), stopped: AtomicBool::new(false), can_load: AtomicU8::new(0), models: Mutex::new((vec![], None)), model_option: Mutex::new(None), violation: Mutex::new(None), unasked: Mutex::new(None) }) }
     }
 
     async fn apply_recorded_model(&self, client: &AcpClient, sid: &str) {
@@ -88,11 +89,9 @@ impl AcpDriver {
 
     async fn send_model(&self, client: &AcpClient, sid: &str, model: &str) -> Result<(), RpcError> {
         let option = self.sh.model_option.lock().unwrap().clone();
-        let after = switch_model(client, option.as_ref(), sid, model).await?;
-        if let Some(o) = after {
-            self.keep_option(o);
-        }
-        Ok(())
+        let Some((after, told)) = switch_model(client, option.as_ref(), sid, model).await? else { return Ok(()) };
+        self.keep_option(after);
+        asks::keep_asking(client, sid, &self.a.cfg, Some(&told)).await.inspect_err(|_| client.stop())
     }
 
     fn classify(&self, e: &RpcError, ctx: &str) -> WorkerError {
@@ -259,7 +258,7 @@ impl Driver for AcpDriver {
                     resp = Some(r);
                 }
                 *self.sh.sid.lock().unwrap() = sid.clone();
-                asks::keep_asking(&client, &sid, resp.as_ref()).await?;
+                asks::keep_asking(&client, &sid, &cfg, resp.as_ref()).await?;
                 if let Some(m) = resp.as_ref().and_then(session_models) {
                     *self.sh.models.lock().unwrap() = m;
                 }
@@ -282,6 +281,8 @@ impl Driver for AcpDriver {
     fn turn(&self, text: String, timeout_ms: u64, max_ms: u64) -> BoxFut<'_, Result<TurnResult, WorkerError>> {
         Box::pin(async move {
             let Some(client) = self.sh.client.lock().unwrap().clone().filter(|c| c.alive()) else { return Err(WorkerError::new("crash", "ACP agent 沒有在跑")) };
+            let sid = self.session_id();
+            asks::before_turn(&client, &self.sh, &sid, &self.a.cfg).await.map_err(|e| self.classify(&e, ""))?;
             {
                 let mut d = self.sh.denied.lock().unwrap();
                 if d.is_some() {
@@ -289,7 +290,6 @@ impl Driver for AcpDriver {
                 }
                 *d = Some(vec![]);
             }
-            let sid = self.session_id();
             let started = now_ms();
             self.touch();
             let prompt = client.prompt(&sid, &text, max_ms + 5000);

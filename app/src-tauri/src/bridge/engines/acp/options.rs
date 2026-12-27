@@ -83,13 +83,13 @@ impl ModelOption {
     }
 }
 
-pub(super) async fn switch_model(client: &AcpClient, option: Option<&ModelOption>, sid: &str, model: &str) -> Result<Option<ModelOption>, RpcError> {
+pub(super) async fn switch_model(client: &AcpClient, option: Option<&ModelOption>, sid: &str, model: &str) -> Result<Option<(ModelOption, Value)>, RpcError> {
     let Some(option) = option else { return client.set_model(sid, model).await.map(|_| None) };
     let fail = |message: String| Err(RpcError { message, code: None });
     let Some(value) = option.value_of(model) else { return fail(format!("可選的模型裡沒有 {model}")) };
-    let after = ModelOption::of(&client.set_option(sid, &option.id, value).await?);
-    match after {
-        Some(o) if o.current.as_deref() == Some(model) => Ok(Some(o)),
+    let told = client.set_option(sid, &option.id, value).await?;
+    match ModelOption::of(&told) {
+        Some(o) if o.current.as_deref() == Some(model) => Ok(Some((o, told))),
         other => fail(format!("送出 {model} 後，程式回報用的是 {}", other.and_then(|o| o.current).unwrap_or_else(|| "（沒有說）".into()))),
     }
 }
