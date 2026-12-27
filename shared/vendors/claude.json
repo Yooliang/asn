@@ -1,0 +1,196 @@
+{
+  "id": "claude",
+  "label": "Claude",
+  "routes": {
+    "local": {
+      "items": {
+        "detect": {
+          "status": "done"
+        },
+        "install": {
+          "status": "done",
+          "why": "只有 Windows"
+        },
+        "login": {
+          "status": "done"
+        },
+        "phone-login": {
+          "status": "partial",
+          "why": "部分情況走不完",
+          "issues": [
+            8247
+          ]
+        },
+        "open": {
+          "status": "done"
+        },
+        "open-remote": {
+          "status": "done"
+        },
+        "pick-model": {
+          "status": "done"
+        },
+        "mail-in": {
+          "status": "done"
+        },
+        "mail-out": {
+          "status": "done"
+        },
+        "room": {
+          "status": "done"
+        },
+        "file-in": {
+          "status": "done"
+        },
+        "file-out": {
+          "status": "done"
+        },
+        "call": {
+          "status": "done"
+        },
+        "slash": {
+          "status": "done",
+          "why": "有些指令的回話看不到",
+          "issues": [
+            7884
+          ]
+        },
+        "rename": {
+          "status": "done"
+        },
+        "close": {
+          "status": "done"
+        },
+        "resume": {
+          "status": "done"
+        },
+        "come-back": {
+          "status": "done"
+        },
+        "switch-model": {
+          "status": "done"
+        },
+        "effort": {
+          "status": "ready",
+          "why": "寫好了，還沒進主線",
+          "issues": [
+            7027,
+            7049,
+            7051
+          ]
+        },
+        "handover": {
+          "status": "done"
+        },
+        "auto-handover": {
+          "status": "done"
+        },
+        "adopt": {
+          "status": "done"
+        },
+        "interrupt": {
+          "status": "done"
+        },
+        "busy": {
+          "status": "done"
+        },
+        "waiting": {
+          "status": "done"
+        },
+        "answer": {
+          "status": "done"
+        },
+        "terminal": {
+          "status": "done"
+        },
+        "info": {
+          "status": "done"
+        },
+        "subagents": {
+          "status": "done"
+        },
+        "stuck": {
+          "status": "ready",
+          "why": "寫好了，還沒進主線",
+          "issues": [
+            7101,
+            7107
+          ]
+        },
+        "context": {
+          "status": "done"
+        },
+        "tokens": {
+          "status": "done"
+        },
+        "quota": {
+          "status": "done"
+        },
+        "limit-told": {
+          "status": "done"
+        },
+        "accounts": {
+          "status": "done"
+        }
+      }
+    },
+    "pi": {
+      "items": {
+        "login": {
+          "status": "partial",
+          "why": "打得開 pi，但要自己輸入登入指令",
+          "issues": [
+            6764
+          ]
+        },
+        "phone-login": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "quota": {
+          "status": "todo",
+          "why": "經 pi 使用時讀不到這一家的帳號額度"
+        },
+        "limit-told": {
+          "status": "done"
+        },
+        "accounts": {
+          "status": "na",
+          "why": "它靠換模型就能換家"
+        }
+      }
+    },
+    "cloud": {
+      "items": {
+        "detect": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "install": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "login": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "phone-login": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        },
+        "quota": {
+          "status": "partial",
+          "why": "要代理自己送數字上來"
+        },
+        "limit-told": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "accounts": {
+          "status": "na",
+          "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
+        }
+      }
+    }
+  }
+}

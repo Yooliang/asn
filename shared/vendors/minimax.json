@@ -1,0 +1,39 @@
+{
+  "id": "minimax",
+  "label": "MiniMax",
+  "routes": {
+    "local": {
+      "supported": false,
+      "why": "沒有自己的命令列程式，用 API 經 pi 使用"
+    },
+    "pi": {
+      "items": {
+        "login": {
+          "status": "partial",
+          "why": "打得開 pi，但要自己輸入登入指令",
+          "issues": [
+            6764
+          ]
+        },
+        "phone-login": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "quota": {
+          "status": "done"
+        },
+        "limit-told": {
+          "status": "done"
+        },
+        "accounts": {
+          "status": "na",
+          "why": "它靠換模型就能換家"
+        }
+      }
+    },
+    "cloud": {
+      "supported": false,
+      "why": "沒有自己的雲端代理"
+    }
+  }
+}
