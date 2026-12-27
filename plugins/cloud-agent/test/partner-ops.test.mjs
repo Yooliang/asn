@@ -67,7 +67,7 @@ for (const [file, start] of Object.entries(RUNNERS)) {
     let partner, room
     await start(async round => {
       [partner] = await online(round)
-      room = (await w.ok('group_create', post(phone, { name: '改名', ai: [`${CLD}~${NAME}`] }))).id
+      room = (await w.ok('group_create', post(phone, { name: '改名', ai: [`${CLD}~小雲`] }))).id
       await w.ok('room_post', post(phone, { room, body: `@${NAME} 舊的事` }))
       await round()
       await until('收到舊的點名', () => fs.existsSync(path.join(d, 'inbox.jsonl')) && inbox().length === 1)

@@ -581,7 +581,7 @@ function renames() {
   try { kept = JSON.parse(fs.readFileSync(renamedFile, 'utf8')) ?? {} } catch {}
   return kept.node === env('RELAY_ID') ? { names: kept.names ?? {}, former: kept.former ?? {} } : { names: {}, former: {} }
 }
-const nowNamed = (written, { names } = renames()) => (typeof names[written] === 'string' && names[written] ? names[written] : written)
+const shownAs = (written, { names } = renames()) => (typeof names[written] === 'string' && names[written] ? names[written] : written)
 export function nameOf(said) {
   if (cfg.names.includes(said)) return said
   const { names, former } = renames()
@@ -595,7 +595,7 @@ export const cfg = {
   node: env('RELAY_ID'),
   anonKey: env('RELAY_ANON_KEY'),
   people,
-  get names() { const kept = renames(); return people.map(p => nowNamed(p.at(-1), kept)) },
+  get names() { const kept = renames(); return people.map(p => shownAs(p.at(-1), kept)) },
   engine: env('CLOUD_ENGINE') || env('CLOUD_VENDOR') || 'agent',
   pollMs: Number(env('RECV_POLL_MS') || 120_000),
   link: env('CLOUD_LINK') === '1',
@@ -738,7 +738,8 @@ export function ownerOf(m) {
 
 export function saveName(i, name) {
   const was = cfg.names[i], { names, former } = renames()
-  const moved = Object.fromEntries(Object.entries({ ...former, [was]: was }).filter(([old]) => old !== name).map(([old, now]) => [old, now === was ? name : now]))
+  const moved = Object.fromEntries(Object.entries({ ...former, [was]: was }).map(([old, now]) => [old, now === was ? name : now]))
+  delete moved[name]
   writeAtomic(renamedFile, JSON.stringify({ node: cfg.node, names: { ...names, [cfg.people[i].at(-1)]: name }, former: moved }))
 }
 
@@ -1946,7 +1947,7 @@ main(process.argv.slice(2)).then(() => {}, e => { console.error(e instanceof Fai
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { appendDurable, cfg, ensureDir, externalBlock, idArg, nameOf, ownerOf, readJsonl } from './lib.mjs'
+import { appendDurable, cfg, ensureDir, externalBlock, idArg, nameOf, ownerOf as owner, readJsonl } from './lib.mjs'
 
 const CLAIM_TTL_MS = 10 * 60 * 1000
 const dir = path.join(cfg.home, 'processing')
@@ -1986,9 +1987,9 @@ if (argv[0] === '--claim') {
   process.exitCode = bad ? 1 : 0
 } else {
   const all = argv.includes('--all'), json = argv.includes('--json')
-  const ai = argv.indexOf('--agent'), agent = ai >= 0 ? argv[ai + 1] : null
+  const ai = argv.indexOf('--agent'), agent = ai >= 0 && argv[ai + 1] ? nameOf(argv[ai + 1]) : null
   const seen = new Set()
-  const list = mails.filter(m => m?.id && !seen.has(m.id) && seen.add(m.id)).filter(m => all || !done.has(m.id)).filter(m => !agent || ownerOf(m) === nameOf(agent))
+  const list = mails.filter(m => m?.id && !seen.has(m.id) && seen.add(m.id)).filter(m => all || !done.has(m.id)).filter(m => !agent || owner(m) === agent)
   const tag = m => { if (done.has(m.id)) return '[已處理] '; const a = claimedAge(m.id); return a !== null && a <= CLAIM_TTL_MS ? '[處理中] ' : '' }
   if (json) for (const m of list) console.log(JSON.stringify({ ...m, done: done.has(m.id), processing: tag(m) === '[處理中] ' }))
   else if (!list.length) console.log(all ? '（信箱是空的）' : '（沒有未處理的信）')
@@ -2494,7 +2495,6 @@ try {
 import { api, cfg, saveName } from './lib.mjs'
 import { moveReport, reportOf, rosterFields } from './report-data.mjs'
 
-const NAME_OK = /^[A-Za-z0-9\u4e00-\u9fff][A-Za-z0-9\u4e00-\u9fff-]{0,59}$/
 const RESEND_MS = [500, 1500, 4000]
 const no = detail => ({ status: 'failed', detail })
 
@@ -2508,8 +2508,7 @@ function info(name, presence) {
 }
 
 async function rename(people, i, name, renamed) {
-  if (!NAME_OK.test(name ?? '')) return no('新名字只能用英數、連字號、中文，1～60 字，不能以連字號開頭')
-  if (cfg.names.some((n, k) => k !== i && n.toLowerCase() === name.toLowerCase())) return no('這裡已經有同名的雲端夥伴，請換個名字')
+  if (!name) return no('沒有收到新名字，請再試一次')
   const windows = people.map(({ name: now, partner_id, engine }, k) => ({ name: k === i ? name : now, partner_id, engine }))
   let res
   try { res = await api('partner_sync', { method: 'POST', body: { windows } }) }
@@ -2527,7 +2526,7 @@ async function rename(people, i, name, renamed) {
 }
 
 async function run(op, { people, presence, renamed }) {
-  const i = people.findIndex(p => (op.partner_id ? p.partner_id === op.partner_id : p.name === op.name))
+  const i = people.findIndex(p => p.partner_id && p.partner_id === op.partner_id)
   if (i < 0) return no('這個雲端節點上沒有這位夥伴，請重新整理名單')
   if (op.op === 'info') return { status: 'ok', result: info(cfg.names[i], presence()) }
   if (op.op === 'rename') return await rename(people, i, op.new_name, renamed)
@@ -3027,9 +3026,6 @@ def sync_usage():
         write_json(USAGE_SENT, usage)
 
 
-NAME_OK = re.compile(r"[A-Za-z0-9\u4e00-\u9fff][A-Za-z0-9\u4e00-\u9fff-]{0,59}")
-
-
 def info():
     report, now_ms = self_report(), time.time() * 1000
     limit = limit_now(now_ms)
@@ -3056,8 +3052,8 @@ def keep_name(was, name):
 
 def rename(name):
     global NAME
-    if not NAME_OK.fullmatch(name or ""):
-        return {"status": "failed", "detail": "新名字只能用英數、連字號、中文，1～60 字，不能以連字號開頭"}
+    if not name:
+        return {"status": "failed", "detail": "沒有收到新名字，請再試一次"}
     was, partner = NAME, read_json(PARTNER, {})
     window = {"name": name, "partner_id": partner.get("partner_id"), "engine": ENGINE}
     status, out = api("partner_sync", "POST", {"windows": [window]})
@@ -3074,7 +3070,7 @@ def rename(name):
 
 
 def run_op(op):
-    if op.get("partner_id") and op["partner_id"] != read_json(PARTNER, {}).get("partner_id"):
+    if not op.get("partner_id") or op["partner_id"] != read_json(PARTNER, {}).get("partner_id"):
         return {"status": "failed", "detail": "這個雲端節點上沒有這位夥伴，請重新整理名單"}
     if op.get("op") == "info":
         return {"status": "ok", "result": info()}

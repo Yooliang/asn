@@ -32,7 +32,7 @@ function renames() {
   try { kept = JSON.parse(fs.readFileSync(renamedFile, 'utf8')) ?? {} } catch {}
   return kept.node === env('RELAY_ID') ? { names: kept.names ?? {}, former: kept.former ?? {} } : { names: {}, former: {} }
 }
-const nowNamed = (written, { names } = renames()) => (typeof names[written] === 'string' && names[written] ? names[written] : written)
+const shownAs = (written, { names } = renames()) => (typeof names[written] === 'string' && names[written] ? names[written] : written)
 export function nameOf(said) {
   if (cfg.names.includes(said)) return said
   const { names, former } = renames()
@@ -46,7 +46,7 @@ export const cfg = {
   node: env('RELAY_ID'),
   anonKey: env('RELAY_ANON_KEY'),
   people,
-  get names() { const kept = renames(); return people.map(p => nowNamed(p.at(-1), kept)) },
+  get names() { const kept = renames(); return people.map(p => shownAs(p.at(-1), kept)) },
   engine: env('CLOUD_ENGINE') || env('CLOUD_VENDOR') || 'agent',
   pollMs: Number(env('RECV_POLL_MS') || 120_000),
   link: env('CLOUD_LINK') === '1',
@@ -189,7 +189,8 @@ export function ownerOf(m) {
 
 export function saveName(i, name) {
   const was = cfg.names[i], { names, former } = renames()
-  const moved = Object.fromEntries(Object.entries({ ...former, [was]: was }).filter(([old]) => old !== name).map(([old, now]) => [old, now === was ? name : now]))
+  const moved = Object.fromEntries(Object.entries({ ...former, [was]: was }).map(([old, now]) => [old, now === was ? name : now]))
+  delete moved[name]
   writeAtomic(renamedFile, JSON.stringify({ node: cfg.node, names: { ...names, [cfg.people[i].at(-1)]: name }, former: moved }))
 }
 

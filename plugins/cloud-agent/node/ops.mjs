@@ -1,7 +1,6 @@
 import { api, cfg, saveName } from './lib.mjs'
 import { moveReport, reportOf, rosterFields } from './report-data.mjs'
 
-const NAME_OK = /^[A-Za-z0-9\u4e00-\u9fff][A-Za-z0-9\u4e00-\u9fff-]{0,59}$/
 const RESEND_MS = [500, 1500, 4000]
 const no = detail => ({ status: 'failed', detail })
 
@@ -15,8 +14,7 @@ function info(name, presence) {
 }
 
 async function rename(people, i, name, renamed) {
-  if (!NAME_OK.test(name ?? '')) return no('新名字只能用英數、連字號、中文，1～60 字，不能以連字號開頭')
-  if (cfg.names.some((n, k) => k !== i && n.toLowerCase() === name.toLowerCase())) return no('這裡已經有同名的雲端夥伴，請換個名字')
+  if (!name) return no('沒有收到新名字，請再試一次')
   const windows = people.map(({ name: now, partner_id, engine }, k) => ({ name: k === i ? name : now, partner_id, engine }))
   let res
   try { res = await api('partner_sync', { method: 'POST', body: { windows } }) }
@@ -34,7 +32,7 @@ async function rename(people, i, name, renamed) {
 }
 
 async function run(op, { people, presence, renamed }) {
-  const i = people.findIndex(p => (op.partner_id ? p.partner_id === op.partner_id : p.name === op.name))
+  const i = people.findIndex(p => p.partner_id && p.partner_id === op.partner_id)
   if (i < 0) return no('這個雲端節點上沒有這位夥伴，請重新整理名單')
   if (op.op === 'info') return { status: 'ok', result: info(cfg.names[i], presence()) }
   if (op.op === 'rename') return await rename(people, i, op.new_name, renamed)

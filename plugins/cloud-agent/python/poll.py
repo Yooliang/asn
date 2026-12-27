@@ -352,9 +352,6 @@ def sync_usage():
         write_json(USAGE_SENT, usage)
 
 
-NAME_OK = re.compile(r"[A-Za-z0-9\u4e00-\u9fff][A-Za-z0-9\u4e00-\u9fff-]{0,59}")
-
-
 def info():
     report, now_ms = self_report(), time.time() * 1000
     limit = limit_now(now_ms)
@@ -381,8 +378,8 @@ def keep_name(was, name):
 
 def rename(name):
     global NAME
-    if not NAME_OK.fullmatch(name or ""):
-        return {"status": "failed", "detail": "新名字只能用英數、連字號、中文，1～60 字，不能以連字號開頭"}
+    if not name:
+        return {"status": "failed", "detail": "沒有收到新名字，請再試一次"}
     was, partner = NAME, read_json(PARTNER, {})
     window = {"name": name, "partner_id": partner.get("partner_id"), "engine": ENGINE}
     status, out = api("partner_sync", "POST", {"windows": [window]})
@@ -399,7 +396,7 @@ def rename(name):
 
 
 def run_op(op):
-    if op.get("partner_id") and op["partner_id"] != read_json(PARTNER, {}).get("partner_id"):
+    if not op.get("partner_id") or op["partner_id"] != read_json(PARTNER, {}).get("partner_id"):
         return {"status": "failed", "detail": "這個雲端節點上沒有這位夥伴，請重新整理名單"}
     if op.get("op") == "info":
         return {"status": "ok", "result": info()}
