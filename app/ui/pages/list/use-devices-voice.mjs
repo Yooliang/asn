@@ -289,7 +289,7 @@ export function useDevicesVoice({ tab, goTop, query, dev, chatQuery, chatRowsPin
       local: caps.hostAgents,
       rosterOn: caps.accountRoster,
       selfNode: () => info.node,
-      ...(isPhone ? { api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS), switchVendors: ['claude'] } : {}),
+      ...(isPhone ? { api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS), switchVendors: ['claude', 'grok'] } : {}),
     })
     watch(() => accounts.state.mod, m => stateLog.claudeMod(m), { deep: true })
     const acctReady = ref(false)

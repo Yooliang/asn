@@ -14,7 +14,7 @@ begin
     return jsonb_build_object('error', 'bad_request');
   end if;
   for v_k in select jsonb_object_keys(p_caps) loop
-    if v_k not in ('login_phone', 'ask_serve', 'ask_show', 'cloud_presence', 'room_perm', 'partner_ops', 'login_window')
+    if v_k not in ('login_phone', 'ask_serve', 'ask_show', 'cloud_presence', 'room_perm', 'login_window', 'partner_ops')
        or jsonb_typeof(p_caps -> v_k) <> 'number'
        or (p_caps ->> v_k) !~ '^([1-9]|[1-9][0-9])$' then
       return jsonb_build_object('error', 'bad_request');

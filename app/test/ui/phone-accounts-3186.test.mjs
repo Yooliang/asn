@@ -47,8 +47,8 @@ test('#3186 手機那張對照表的指令都註冊在手機版', () => {
   for (const name of Object.values(PHONE_ACCOUNT_CMDS)) assert.ok(lib.includes(`android::${name}`), name)
 })
 
-test('#3186 清單頁在手機上傳手機那張指令表，同一行宣告只有 Claude 可切，並交給設定頁', () => {
-  assert.ok(jsSource('ui/pages/list/use-devices-voice.mjs').includes("...(isPhone ? { api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS), switchVendors: ['claude'] } : {}),"))
+test('#3186 清單頁在手機上傳手機那張指令表，同一行宣告 Claude、Grok 可切，並交給設定頁', () => {
+  assert.ok(jsSource('ui/pages/list/use-devices-voice.mjs').includes("...(isPhone ? { api: makeAccountsApi(invoke, PHONE_ACCOUNT_CMDS), switchVendors: ['claude', 'grok'] } : {}),"))
   assert.ok(jsSource('ui/pages/list/list.js').includes('switchVendors: accounts.state.switchVendors'))
 })
 
@@ -71,11 +71,12 @@ const blockedCount = async (switchVendors, props) => {
   } finally { m.unmount() }
 }
 
-test('#3186 只有 Claude 可切跟著指令表走：窄版和寬版（手機橫放）Grok 那一列都變灰並附原因', async () => {
+test('#3186 能切哪幾家跟著宣告走：沒宣告 Grok 的時候，窄版和寬版（手機橫放）那一列都變灰並附原因；宣告了就能按', async () => {
   const declared = createAccountsUi({ invoke: async () => null, switchVendors: ['claude'], reactive: o => o, local: false }).state.switchVendors
   const wide = { layout: 'split', catKey: 'accounts' }
   assert.ok(await blockedCount(declared, narrowPanelProps(acctPage(''), { acctTab: 'accounts', phone: true })) > 0)
   assert.ok(await blockedCount(declared, wide) > 0, '寬版面不帶手機旗標也要擋')
+  assert.equal(await blockedCount(['claude', 'grok'], narrowPanelProps(acctPage(''), { acctTab: 'accounts', phone: true })), 0)
   assert.equal(await blockedCount(null, wide), 0, '電腦照舊可切')
 })
 

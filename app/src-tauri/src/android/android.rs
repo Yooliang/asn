@@ -162,10 +162,10 @@ pub async fn android_acct_roster(app: State<'_, App>, auth: State<'_, crate::aut
 
 /// 送出「切換成這個 email」的指令（對方電腦預設要使用者按同意才會換）。要本人簽章；沒登入回錯，不打後台。回 { id }
 #[tauri::command]
-pub async fn android_acct_switch(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, node: String, email: String) -> Result<serde_json::Value, String> {
+pub async fn android_acct_switch(app: State<'_, App>, auth: State<'_, crate::auth::AuthState>, node: String, email: String, vendor: Option<String>) -> Result<serde_json::Value, String> {
     let r = relay_of(&app)?;
     let token = crate::account::signing_token(&auth).await;
-    r.acct_switch_signed(&node, &email, token.as_deref()).await
+    r.acct_switch_signed(&node, vendor.as_deref().unwrap_or("claude"), &email, token.as_deref()).await
 }
 
 /// 查切換指令的結果（pending／taken／ok／failed／denied 與失敗原因）。回 { switches: [...] }
