@@ -3,13 +3,11 @@
 //   - id：一對一用夥伴的對話鍵（節點/夥伴代號，改名不換鍵），群組用 room:<群組代號>；舊格式（節點/名字）的紀錄讀回時整筆丟掉
 //   - at：釘選（或取消釘選）當下的毫秒時間；釘選的排序用它，合併兩份時也看它
 //   - unpinned：取消釘選的紀錄，合併時才知道「這個 id 是被取消的，不是沒釘過」
-//   - rev：每改一次加一
-// 同一個 id 只會在 pins 或 unpinned 其中一邊（normalize 會收斂）。
 import { isChatKey } from '../partner-id.mjs'
 import { isPositive as validAt, oldestGone } from '../core/value.mjs'
 
 export const MAX_PINS = 50
-export const MAX_UNPINNED = 200   // 取消紀錄只留最近的這麼多筆，免得越存越大
+export const MAX_UNPINNED = 200
 export const PIN_LIMIT_TEXT = `最多只能釘選 ${MAX_PINS} 個對話，請先取消一些再釘選。`
 export const EMPTY_PINS = Object.freeze({ pins: Object.freeze([]), unpinned: Object.freeze([]), rev: 0 })
 
