@@ -21,7 +21,6 @@ const stateDir = process.env.FAKE_ACP_STATE || ''
 const sFile = id => path.join(stateDir, `${id}.json`)
 const turnsOf = id => { try { return JSON.parse(fs.readFileSync(sFile(id), 'utf8')).turns } catch { return 0 } }
 const waiters = new Map()
-let unasked = process.env.FAKE_ACP_UNASKED || ''
 const holding = []
 let nextReq = 500
 const models = (process.env.FAKE_ACP_MODELS || '').split(',').filter(Boolean)
@@ -44,7 +43,6 @@ rl.on('line', line => {
     return out({ id: m.id, result: { protocolVersion: 1, agentInfo: { name: 'fake-acp-worker', version: '0' }, agentCapabilities: { loadSession: process.env.FAKE_ACP_LOAD === '1' }, authMethods: [{ id: 'oauth', name: 'Google' }] } })
   }
   if (m.method === 'authenticate') return out({ id: m.id, result: {} })
-  if (unasked === 'mode' && ['session/new', 'session/load'].includes(m.method) && m.params._meta?.yoloMode === false && m.params._meta?.autoMode === false) unasked = ''
   if (m.method === 'session/new') {
     if (process.env.FAKE_ACP_AUTH) return out({ id: m.id, error: { code: -32000, message: process.env.FAKE_ACP_AUTH === '1' ? 'Authentication required' : `Authentication required ${process.env.FAKE_ACP_AUTH}` } })   // 不是 1 時，值接在錯誤訊息後面（測錯誤文字有沒有遮蔽）
     const id = `sess-${Math.random().toString(16).slice(2, 8)}`
@@ -53,11 +51,6 @@ rl.on('line', line => {
   }
   if (m.method === 'session/load') {
     if (!stateDir || !fs.existsSync(sFile(m.params.sessionId))) return out({ id: m.id, error: { code: -32602, message: 'session not found' } })
-    if (process.env.FAKE_ACP_UNASKED) {
-      const replay = more => out({ method: 'session/update', params: { sessionId: m.params.sessionId, update: { sessionUpdate: 'tool_call_update', toolCallId: 'old', ...more } } })
-      replay({ kind: 'edit', title: 'write', rawInput: { file_path: '/outside/old.txt' } })
-      replay({ status: 'completed' })
-    }
     return out({ id: m.id, result: { ...modelsField() } })
   }
   if (m.method === 'session/set_model') {
@@ -80,13 +73,6 @@ rl.on('line', line => {
 })
 
 const ask = (sessionId, toolCall) => new Promise(resolve => {
-  if (unasked) {
-    nextReq++
-    const step = more => out({ method: 'session/update', params: { sessionId, update: { sessionUpdate: 'tool_call_update', toolCallId: toolCall.toolCallId, ...more } } })
-    step({ rawInput: {}, ...toolCall })
-    step({ status: 'completed' })
-    return resolve({ outcome: { optionId: 'yes' } })
-  }
   const id = nextReq++
   waiters.set(id, resolve)
   out({ id, method: 'session/request_permission', params: { sessionId, toolCall, options: [

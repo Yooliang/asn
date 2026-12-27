@@ -3,7 +3,7 @@ use super::super::acp_models::valid_model;
 use super::super::rpc::RpcError;
 use serde_json::Value;
 
-pub(super) fn session_models(r: &Value) -> Option<(Vec<String>, Option<String>)> {
+pub(crate) fn session_models(r: &Value) -> Option<(Vec<String>, Option<String>)> {
     let m = r.get("models")?;
     let list = m.get("availableModels").and_then(Value::as_array).into_iter().flatten().filter_map(|x| x.get("modelId").and_then(Value::as_str)).filter(|x| valid_model(x)).map(String::from).collect();
     Some((list, m.get("currentModelId").and_then(Value::as_str).map(String::from)))
