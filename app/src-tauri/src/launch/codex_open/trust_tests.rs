@@ -17,14 +17,14 @@ fn trusted(command: &str, args: Vec<String>, cwd: &str, windows: bool) -> (Vec<S
 }
 
 #[test]
-fn 唯一出口開出來的參數帶著只限這次的資料夾信任() {
-    // 使用者自己寫了接續寫法：出口不開 app-server 就放行，信任照樣要帶
+fn 唯一出口開出來的參數帶著只限這次的資料夾信任與寄信工具() {
     let mut a = sv(&["/c", r"C:\npm\codex.cmd", "resume", "--last"]);
-    // 設定目錄指到暫存資料夾，不讀測試機的 Codex 設定
     let home = tempfile::tempdir().unwrap();
     TEST_ENV.with(|e| *e.borrow_mut() = Some(vec![("CODEX_HOME".to_string(), home.path().to_string_lossy().into_owned())]));
     assert_eq!(apply_codex_open_real(&mut a, "cmd.exe", "codex", "小信任", r"C:\w\專 案", None), Ok(()));
-    assert_eq!(a, sv(&["/c", r"C:\npm\codex.cmd", "-c",r"projects={'C:\w\專 案'={trust_level='trusted'}}", "resume", "--last"]));
+    let tool = a.iter().position(|x| x.starts_with("mcp_servers.asn_mail={")).expect("開窗要帶寄信工具（#7814）");
+    a.drain(tool - 1..=tool);
+    assert_eq!(a, sv(&["/c", r"C:\npm\codex.cmd", "-c", r"projects={'C:\w\專 案'={trust_level='trusted'}}", "resume", "--last"]));
 }
 
 #[test]

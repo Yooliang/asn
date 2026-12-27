@@ -2,7 +2,7 @@
 //! 不這樣做的話，沒信任過的資料夾一開就停在「信不信任」的詢問畫面，夥伴一直連不上。
 //! 用 `-c` 啟動參數，不寫進使用者的 config.toml（Codex 0.153.4 實測）。
 
-use super::{is_string_form, shell_quote};
+use super::insert_config;
 use std::path::{Path, PathBuf};
 
 /// 比對用的寫法：去掉 `\\?\` 前綴與結尾分隔符號；Windows 不分大小寫與斜線方向
@@ -53,8 +53,7 @@ fn has_record(codex_home: &Path, cwd: &str, windows: bool, log: &dyn Fn(String))
     Ok(projects.keys().any(|k| dirs.contains(&norm(k, windows))))
 }
 
-/// 放不進 TOML 單引號字串、或經 `cmd /c` 會被當成指令符號的字元
-const UNSAFE: [char; 8] = ['\'', '"', '&', '<', '>', '|', '^', '%'];
+pub(super) const UNSAFE: [char; 8] = ['\'', '"', '&', '<', '>', '|', '^', '%'];
 
 /// 把信任這個資料夾的 `-c` 插在 `resume` 之前（沒有就放最後）。放不進命令列的路徑不加：Codex 照舊自己問
 pub(super) fn add_trust(args: &mut Vec<String>, command: &str, cwd: &str, windows: bool, codex_home: &Path, log: &dyn Fn(String)) {
@@ -90,11 +89,5 @@ pub(super) fn add_trust(args: &mut Vec<String>, command: &str, cwd: &str, window
             return;
         }
     }
-    if is_string_form(command, args) {
-        let at = args[1].rfind(" resume ").unwrap_or(args[1].len());
-        args[1].insert_str(at, &format!(" -c {}", shell_quote(&value)));
-    } else {
-        let at = args.iter().position(|a| a == "resume").unwrap_or(args.len());
-        args.splice(at..at, ["-c".to_string(), value]);
-    }
+    insert_config(args, command, &value);
 }

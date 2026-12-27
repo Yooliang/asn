@@ -6,6 +6,7 @@
 //! 名字索引（session_index.jsonl）只用來找「同名的候選代號」，在不在一律問 app-server（thread/read）；
 //! 同名的舊對話現在只擋一件事：它正被某個視窗開著時不再開第二個同名視窗（兩個視窗寫同一段對話會互相覆蓋）。
 //! app-server 由這裡自己開、自己關（見 [`server`]）；任何一步失敗都關乾淨，原文進 ui.log，畫面只講白話。
+mod mail_tool;
 mod server;
 mod trust;
 #[cfg(test)]
@@ -134,6 +135,16 @@ fn append_resume(args: &[String], command: &str, thread_id: &str) -> Vec<String>
     out
 }
 
+fn insert_config(args: &mut Vec<String>, command: &str, value: &str) {
+    if is_string_form(command, args) {
+        let at = args[1].rfind(" resume ").unwrap_or(args[1].len());
+        args[1].insert_str(at, &format!(" -c {}", shell_quote(value)));
+    } else {
+        let at = args.iter().position(|a| a == "resume").unwrap_or(args.len());
+        args.splice(at..at, ["-c".to_string(), value.to_string()]);
+    }
+}
+
 /// 組好最後的啟動參數（直接改 args）：建一段新對話，尾端補 `resume <新代號>`；使用者自己寫了別的接續寫法就不碰
 #[allow(clippy::too_many_arguments)]
 fn apply_core(
@@ -200,6 +211,7 @@ pub(super) fn apply_codex_open_real(args: &mut Vec<String>, command: &str, engin
     if out.is_ok() {
         let home = crate::bridge::engines::codex::codex_home(&env, &crate::identity::home_dir());
         trust::add_trust(args, command, cwd, cfg!(windows), &home, &|m| elog!("{m}"));
+        mail_tool::add_mail_tool(args, command, crate::cli::cli_exe().as_deref(), &|m| elog!("{m}"));
     }
     super::opening::release("", typed);
     out
