@@ -5,7 +5,6 @@ export const PUSH_MAX_RETRY = 8
 export const PUSH_UNREGISTER_MS = 5_000
 export const PUSH_SYNC_MIN_MS = 60_000
 
-// 設定頁「通知」分頁的文字（只寫白話；內容要打開 App 才看得到）
 export const PUSH_TEXT = {
   label: 'App 關著時也通知我',
   note: 'App 關著時，有新訊息會在手機上跳通知，只告訴你「有新訊息」，內容要打開 App 才看得到。',
