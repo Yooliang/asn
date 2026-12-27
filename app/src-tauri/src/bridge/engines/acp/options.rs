@@ -1,6 +1,7 @@
 use super::super::acp_client::AcpClient;
 use super::super::acp_models::valid_model;
 use super::super::rpc::RpcError;
+use super::AcpDriver;
 use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,14 +84,48 @@ impl ModelOption {
     }
 }
 
-pub(super) async fn switch_model(client: &AcpClient, option: Option<&ModelOption>, sid: &str, model: &str) -> Result<Option<ModelOption>, RpcError> {
+async fn switch_model(client: &AcpClient, option: Option<&ModelOption>, sid: &str, model: &str) -> Result<Option<ModelOption>, RpcError> {
     let Some(option) = option else { return client.set_model(sid, model).await.map(|_| None) };
     let fail = |message: String| Err(RpcError { message, code: None });
     let Some(value) = option.value_of(model) else { return fail(format!("可選的模型裡沒有 {model}")) };
-    let after = ModelOption::of(&client.set_option(sid, &option.id, value).await?);
-    match after {
+    let told = client.set_option(sid, &option.id, value).await?;
+    match ModelOption::of(&told) {
         Some(o) if o.current.as_deref() == Some(model) => Ok(Some(o)),
         other => fail(format!("送出 {model} 後，程式回報用的是 {}", other.and_then(|o| o.current).unwrap_or_else(|| "（沒有說）".into()))),
+    }
+}
+
+impl AcpDriver {
+    pub(super) async fn apply_recorded_model(&self, client: &AcpClient, sid: &str) {
+        let want = self.a.cfg.model.trim();
+        let (list, now) = self.sh.models.lock().unwrap().clone();
+        if want.is_empty() || now.as_deref() == Some(want) {
+            return;
+        }
+        if !list.iter().any(|m| m == want) {
+            (self.a.log)(format!("記下的模型 {want} 不在這個 agent 列出的可選模型裡，照預設跑"));
+            return;
+        }
+        match self.send_model(client, sid, want).await {
+            Ok(()) => {
+                self.sh.models.lock().unwrap().1 = Some(want.to_string());
+                (self.a.log)(format!("已套用記下的模型 {want}"));
+            }
+            Err(e) => (self.a.log)(format!("套用記下的模型 {want} 失敗，照預設跑：{}", e.message)),
+        }
+    }
+
+    pub(super) fn keep_option(&self, o: ModelOption) {
+        *self.sh.models.lock().unwrap() = o.models();
+        *self.sh.model_option.lock().unwrap() = Some(o);
+    }
+
+    pub(super) async fn send_model(&self, client: &AcpClient, sid: &str, model: &str) -> Result<(), RpcError> {
+        let option = self.sh.model_option.lock().unwrap().clone();
+        if let Some(after) = switch_model(client, option.as_ref(), sid, model).await? {
+            self.keep_option(after);
+        }
+        Ok(())
     }
 }
 

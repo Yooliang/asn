@@ -1,7 +1,6 @@
-mod asks;
 mod options;
 mod roster;
-use options::{switch_model, ModelOption, Reopen};
+use options::{ModelOption, Reopen};
 use super::acp_approvals::{parse_mail_text, Approvals};
 use super::acp_admin::{holding, names_clash, Slot};
 use super::acp_client::{AcpClient, AcpOpts};
@@ -55,42 +54,6 @@ impl AcpDriver {
     pub fn new(a: DriverArgs) -> AcpDriver {
         let sid = a.session_id.clone();
         AcpDriver { a, sh: Arc::new(Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), client: Mutex::new(None), denied: Mutex::new(None), last_activity: AtomicU64::new(0), stopped: AtomicBool::new(false), can_load: AtomicU8::new(0), models: Mutex::new((vec![], None)), model_option: Mutex::new(None) }) }
-    }
-
-    async fn apply_recorded_model(&self, client: &AcpClient, sid: &str) {
-        let want = self.a.cfg.model.trim();
-        if want.is_empty() {
-            return;
-        }
-        let (list, cur) = self.sh.models.lock().unwrap().clone();
-        if cur.as_deref() == Some(want) {
-            return;
-        }
-        if !list.iter().any(|m| m == want) {
-            (self.a.log)(format!("記下的模型 {want} 不在這個 agent 列出的可選模型裡，照預設跑"));
-            return;
-        }
-        match self.send_model(client, sid, want).await {
-            Ok(()) => {
-                self.sh.models.lock().unwrap().1 = Some(want.to_string());
-                (self.a.log)(format!("已套用記下的模型 {want}"));
-            }
-            Err(e) => (self.a.log)(format!("套用記下的模型 {want} 失敗，照預設跑：{}", e.message)),
-        }
-    }
-
-    fn keep_option(&self, o: ModelOption) {
-        *self.sh.models.lock().unwrap() = o.models();
-        *self.sh.model_option.lock().unwrap() = Some(o);
-    }
-
-    async fn send_model(&self, client: &AcpClient, sid: &str, model: &str) -> Result<(), RpcError> {
-        let option = self.sh.model_option.lock().unwrap().clone();
-        let after = switch_model(client, option.as_ref(), sid, model).await?;
-        if let Some(o) = after {
-            self.keep_option(o);
-        }
-        Ok(())
     }
 
     fn classify(&self, e: &RpcError, ctx: &str) -> WorkerError {
@@ -156,8 +119,9 @@ impl Driver for AcpDriver {
         Box::pin(async move {
             let cfg = self.a.cfg.clone();
             let env = acp_clean_env(&self.a.env, &cfg.env_pass);
-            let (sh_perm, guard, lg_perm) = (self.sh.clone(), self.a.guard.clone(), self.a.log.clone());
+            let (sh_perm, guard) = (self.sh.clone(), self.a.guard.clone());
             let (sh_plan, guard_plan, guard_aside) = (self.sh.clone(), self.a.guard.clone(), self.a.guard.clone());
+            let lg_perm = self.a.log.clone();
             let (sh_act, sh_exit, on_exit) = (self.sh.clone(), self.sh.clone(), self.a.on_exit.clone());
             let (pids, pid_cell) = (self.a.pids.clone(), Arc::new(AtomicU64::new(0)));
             let pid_cell2 = pid_cell.clone();
@@ -254,7 +218,6 @@ impl Driver for AcpDriver {
                     resp = Some(r);
                 }
                 *self.sh.sid.lock().unwrap() = sid.clone();
-                asks::keep_asking(&client, &sid, resp.as_ref()).await?;
                 if let Some(m) = resp.as_ref().and_then(session_models) {
                     *self.sh.models.lock().unwrap() = m;
                 }
@@ -277,6 +240,7 @@ impl Driver for AcpDriver {
     fn turn(&self, text: String, timeout_ms: u64, max_ms: u64) -> BoxFut<'_, Result<TurnResult, WorkerError>> {
         Box::pin(async move {
             let Some(client) = self.sh.client.lock().unwrap().clone().filter(|c| c.alive()) else { return Err(WorkerError::new("crash", "ACP agent 沒有在跑")) };
+            let sid = self.session_id();
             {
                 let mut d = self.sh.denied.lock().unwrap();
                 if d.is_some() {
@@ -284,7 +248,6 @@ impl Driver for AcpDriver {
                 }
                 *d = Some(vec![]);
             }
-            let sid = self.session_id();
             let started = now_ms();
             self.touch();
             let prompt = client.prompt(&sid, &text, max_ms + 5000);
