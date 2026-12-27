@@ -565,6 +565,7 @@ pub(crate) struct CommandJob {
 
 pub(crate) struct PartnerOps {
     relay: Arc<Relay>,
+    results: Arc<super::result_outbox::ResultOutbox>,
     log: Arc<BridgeLog>,
     corr: CorrLog,
     handoff_dir: PathBuf,
@@ -592,14 +593,18 @@ pub(crate) struct PartnerOps {
     /// 喚醒目錄沒有列的離線夥伴時，開窗前登記的「對話 → 代號」：收發橋每輪認人之前取走、寫進夥伴目錄（見 partner_ops/inherit.rs，#2706）
     /// 本機副本（`local_twin`）和原本那份共用同一個清單：收發橋只讀原本那份
     inherits: Arc<Mutex<Vec<(crate::partner::id::SessionId, PartnerId)>>>,
+    /// 手機開新夥伴時預留編號的那幾段對話（見 partner_ops/launch_inherit.rs，#2903）：收發橋取走後等視窗帶著它出現，期間不替新視窗向後台要號
     launch_armed: Mutex<Vec<crate::partner::id::SessionId>>,
+    /// 壓縮 N 次自動交接的巡檢狀態（#1852，見 partner_ops/compact.rs）
     compact: Mutex<compact::CompactState>,
+    /// 以前的程序留下的遠端換班回報到哪了（#2284，見 partner_ops/restart_left.rs）
     record_left: Mutex<restart_left::Record>,
-    results: Arc<super::result_outbox::ResultOutbox>,
 }
 
+/// 記著還沒被收發室取走的關閉名字最多幾個（收發室不在時不會無限長大）
 const CLOSED_MAX: usize = 200;
 
+/// 同一位夥伴同時只處理一個操作：這一次輪到了沒有（#2498 3c-2、#2479）
 #[derive(Debug, PartialEq, Eq)]
 enum Turn {
     /// 輪到了，做完要放掉
