@@ -108,6 +108,10 @@ pub(super) async fn term_view_remote_start(window: tauri::WebviewWindow, app: St
     let relay = relay_of(&app)?;
     let backend = LiveBackend { app: window.app_handle().clone(), relay: relay.clone(), data_dir: app.data_dir.clone() };
     let view_d::Begun { id, session: s, eph, topic, target } = view_d::begin(&backend, views.inner(), inputs.inner(), &app.node, to_node, partner, machine, scope, auth::now_ms()).await?;
+    let (open, viewing) = (views.inner().clone(), id.clone());
+    window.on_window_event(move |ev| {
+        if let tauri::WindowEvent::Destroyed = ev { open.set(&viewing, view_remote::Want::Ended); }
+    });
     start_remote_view(window.app_handle().clone(), window.label().to_string(), relay, app.data_dir.clone(), views.inner().clone(), inputs.inner().clone(), url, topic, s.clone(), eph, target);
     Ok(view_d::started_json(&id, s.expires_s, scope))
 }
