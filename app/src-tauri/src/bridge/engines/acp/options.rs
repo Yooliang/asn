@@ -1,6 +1,7 @@
 use super::super::acp_client::AcpClient;
 use super::super::acp_models::valid_model;
 use super::super::rpc::RpcError;
+use super::{asks, AcpDriver};
 use serde_json::Value;
 
 pub(super) fn session_models(r: &Value) -> Option<(Vec<String>, Option<String>)> {
@@ -89,14 +90,55 @@ impl ModelOption {
     }
 }
 
-pub(super) async fn switch_model(client: &AcpClient, option: Option<&ModelOption>, sid: &str, model: &str) -> Result<Option<ModelOption>, RpcError> {
+async fn switch_model(client: &AcpClient, option: Option<&ModelOption>, sid: &str, model: &str) -> Result<Option<(ModelOption, Value)>, RpcError> {
     let Some(option) = option else { return client.set_model(sid, model).await.map(|_| None) };
     let fail = |message: String| Err(RpcError { message, code: None });
     let Some(value) = option.value_of(model) else { return fail(format!("可選的模型裡沒有 {model}")) };
-    let after = ModelOption::of(&client.set_option(sid, &option.id, value).await?);
-    match after {
-        Some(o) if o.current.as_deref() == Some(model) => Ok(Some(o)),
+    let told = client.set_option(sid, &option.id, value).await?;
+    match ModelOption::of(&told) {
+        Some(o) if o.current.as_deref() == Some(model) => Ok(Some((o, told))),
         other => fail(format!("送出 {model} 後，程式回報用的是 {}", other.and_then(|o| o.current).unwrap_or_else(|| "（沒有說）".into()))),
+    }
+}
+
+impl AcpDriver {
+    pub(super) async fn apply_recorded_model(&self, client: &AcpClient, sid: &str) -> Result<(), RpcError> {
+        let want = self.a.cfg.model.trim();
+        let (list, now) = self.sh.models.lock().unwrap().clone();
+        if want.is_empty() || now.as_deref() == Some(want) {
+            return Ok(());
+        }
+        if !list.iter().any(|m| m == want) {
+            (self.a.log)(format!("記下的模型 {want} 不在這個 agent 列出的可選模型裡，照預設跑"));
+            return Ok(());
+        }
+        match self.send_model(client, sid, want).await {
+            Ok(told) => {
+                self.sh.models.lock().unwrap().1 = Some(want.to_string());
+                (self.a.log)(format!("已套用記下的模型 {want}"));
+                self.recheck(client, sid, told.as_ref()).await
+            }
+            Err(e) => {
+                (self.a.log)(format!("套用記下的模型 {want} 失敗，照預設跑：{}", e.message));
+                Ok(())
+            }
+        }
+    }
+
+    pub(super) fn keep_option(&self, o: ModelOption) {
+        *self.sh.models.lock().unwrap() = o.models();
+        *self.sh.model_option.lock().unwrap() = Some(o);
+    }
+
+    pub(super) async fn send_model(&self, client: &AcpClient, sid: &str, model: &str) -> Result<Option<Value>, RpcError> {
+        let option = self.sh.model_option.lock().unwrap().clone();
+        let Some((after, told)) = switch_model(client, option.as_ref(), sid, model).await? else { return Ok(None) };
+        self.keep_option(after);
+        Ok(Some(told))
+    }
+
+    pub(super) async fn recheck(&self, client: &AcpClient, sid: &str, told: Option<&Value>) -> Result<(), RpcError> {
+        asks::keep_asking(client, sid, &self.a.cfg, told, &self.a.log).await.inspect_err(|_| client.stop())
     }
 }
 

@@ -105,11 +105,13 @@ pub fn claim(work_dir: &Path) -> Result<Vec<String>, String> {
     Ok(String::from_utf8_lossy(&bytes).lines().map(|l| l.trim().trim_start_matches('\u{feff}').to_string()).filter(|l| !l.is_empty()).collect())
 }
 
+pub const ACP_VENDORS: [&str; 3] = ["grok", "minimax", "deepseek"];
+
 pub fn protocol_and_roster(profile_id: &str) -> (&'static str, &'static str) {
+    if let Some(vendor) = ACP_VENDORS.into_iter().find(|v| *v == profile_id) {
+        return ("acp", vendor);
+    }
     match profile_id {
-        "grok" => ("acp", "grok"),
-        "minimax" => ("acp", "minimax"),
-        "deepseek" => ("acp", "deepseek"),
         "gemini" => ("agy-stream", "gemini"),
         _ => ("agy-stream", "acp"),
     }

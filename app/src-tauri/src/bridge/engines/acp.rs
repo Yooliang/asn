@@ -2,7 +2,7 @@ mod asks;
 mod options;
 mod roster;
 mod steps;
-use options::{session_models, switch_model, ModelOption, Reopen};
+use options::{session_models, ModelOption, Reopen};
 use super::acp_approvals::{parse_mail_text, Approvals};
 use super::acp_admin::{holding, names_clash, Slot};
 use super::acp_client::{AcpClient, AcpOpts};
@@ -40,6 +40,7 @@ struct Shared {
     models: Mutex<(Vec<String>, Option<String>)>,
     model_option: Mutex<Option<ModelOption>>,
     violation: Mutex<Option<(String, String)>>,
+    unasked: Mutex<Option<Value>>,
 }
 
 pub struct AcpDriver {
@@ -55,41 +56,7 @@ pub(crate) fn roster_session_ok(s: &str) -> bool {
 impl AcpDriver {
     pub fn new(a: DriverArgs) -> AcpDriver {
         let sid = a.session_id.clone();
-        AcpDriver { a, sh: Arc::new(Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), client: Mutex::new(None), denied: Mutex::new(None), last_activity: AtomicU64::new(0), stopped: AtomicBool::new(false), can_load: AtomicU8::new(0), models: Mutex::new((vec![], None)), model_option: Mutex::new(None), violation: Mutex::new(None) }) }
-    }
-
-    async fn apply_recorded_model(&self, client: &AcpClient, sid: &str) {
-        let want = self.a.cfg.model.trim();
-        if want.is_empty() {
-            return;
-        }
-        let (list, cur) = self.sh.models.lock().unwrap().clone();
-        if cur.as_deref() == Some(want) {
-            return;
-        }
-        if !list.iter().any(|m| m == want) {
-            (self.a.log)(format!("記下的模型 {want} 不在這個 agent 列出的可選模型裡，照預設跑"));
-            return;
-        }
-        match self.send_model(client, sid, want).await {
-            Ok(()) => {
-                self.sh.models.lock().unwrap().1 = Some(want.to_string());
-                (self.a.log)(format!("已套用記下的模型 {want}"));
-            }
-            Err(e) => (self.a.log)(format!("套用記下的模型 {want} 失敗，照預設跑：{}", e.message)),
-        }
-    }
-
-    fn keep_option(&self, o: ModelOption) {
-        *self.sh.models.lock().unwrap() = o.models();
-        *self.sh.model_option.lock().unwrap() = Some(o);
-    }
-
-    async fn send_model(&self, client: &AcpClient, sid: &str, model: &str) -> Result<(), RpcError> {
-        let option = self.sh.model_option.lock().unwrap().clone();
-        let after = switch_model(client, option.as_ref(), sid, model).await?;
-        after.into_iter().for_each(|o| self.keep_option(o));
-        Ok(())
+        AcpDriver { a, sh: Arc::new(Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), client: Mutex::new(None), denied: Mutex::new(None), last_activity: AtomicU64::new(0), stopped: AtomicBool::new(false), can_load: AtomicU8::new(0), models: Mutex::new((vec![], None)), model_option: Mutex::new(None), violation: Mutex::new(None), unasked: Mutex::new(None) }) }
     }
 
     fn classify(&self, e: &RpcError, ctx: &str) -> WorkerError {
@@ -141,9 +108,9 @@ impl Driver for AcpDriver {
     fn set_model(&self, model: String) -> BoxFut<'_, Result<(), String>> {
         Box::pin(async move {
             let (client, sid) = super::acp_effort::ready(self.sh.client.lock().unwrap().clone().filter(|c| c.alive()), self.session_id())?;
-            self.send_model(&client, &sid, &model).await.map_err(|e| format!("工作者拒絕切換模型：{}", clip_chars(&e.message, 200)))?;
+            let told = self.send_model(&client, &sid, &model).await.map_err(|e| format!("工作者拒絕切換模型：{}", clip_chars(&e.message, 200)))?;
             self.sh.models.lock().unwrap().1 = Some(model);
-            Ok(())
+            self.recheck(&client, &sid, told.as_ref()).await.map_err(|e| e.message)
         })
     }
     fn background(&self) -> Vec<super::acp_board::Live> {
@@ -273,12 +240,12 @@ impl Driver for AcpDriver {
                     resp = Some(r);
                 }
                 *self.sh.sid.lock().unwrap() = sid.clone();
-                asks::keep_asking(&client, &sid, resp.as_ref()).await?;
+                asks::keep_asking(&client, &sid, &cfg, resp.as_ref(), &self.a.log).await?;
                 if let Some(m) = resp.as_ref().and_then(session_models) {
                     *self.sh.models.lock().unwrap() = m;
                 }
                 resp.as_ref().and_then(ModelOption::of).into_iter().for_each(|o| self.keep_option(o));
-                self.apply_recorded_model(&client, &sid).await;
+                self.apply_recorded_model(&client, &sid).await?;
                 Ok(())
             }
             .await;
@@ -294,6 +261,7 @@ impl Driver for AcpDriver {
     fn turn(&self, text: String, timeout_ms: u64, max_ms: u64) -> BoxFut<'_, Result<TurnResult, WorkerError>> {
         Box::pin(async move {
             let Some(client) = self.sh.client.lock().unwrap().clone().filter(|c| c.alive()) else { return Err(WorkerError::new("crash", "ACP agent 沒有在跑")) };
+            let sid = self.session_id();
             {
                 let mut d = self.sh.denied.lock().unwrap();
                 if d.is_some() {
@@ -301,7 +269,10 @@ impl Driver for AcpDriver {
                 }
                 *d = Some(vec![]);
             }
-            let sid = self.session_id();
+            if let Err(e) = asks::before_turn(&client, &self.sh, &sid, &self.a.cfg, &self.a.log).await {
+                self.sh.denied.lock().unwrap().take();
+                return Err(steps::violation_of(&self.sh).unwrap_or_else(|| self.classify(&e, "")));
+            }
             let started = now_ms();
             self.touch();
             let prompt = client.prompt(&sid, &text, max_ms + 5000);

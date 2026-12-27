@@ -34,10 +34,13 @@ pub(super) fn unasked_step(update: &Value) -> Option<Req> {
 }
 
 pub(super) fn watch(sh: &Shared, guard: &dyn Guard, log: &super::super::rpc::Log, update: &Value) {
-    let Some(req) = unasked_step(update) else { return };
-    let Err(why) = guard.check_tool(&req, "", false, None) else { return };
-    log(format!("policy violation: {} ({why}) → 結束這一輪", req.summary));
-    *sh.violation.lock().unwrap() = Some((why, req.summary));
+    let crossed = super::asks::heard(sh, update).or_else(|| {
+        let req = unasked_step(update)?;
+        guard.check_tool(&req, "", false, None).err().map(|why| (why, req.summary))
+    });
+    let Some((why, summary)) = crossed else { return };
+    log(format!("policy violation: {summary} ({why}) → 結束這一輪"));
+    *sh.violation.lock().unwrap() = Some((why, summary));
     if let Some(client) = sh.client.lock().unwrap().as_ref() {
         AcpClient::stop(client);
     }
