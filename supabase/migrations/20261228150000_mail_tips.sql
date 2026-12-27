@@ -221,6 +221,9 @@ create or replace function relay.room_messages_keep_tips()
 as $function$
 begin
   begin
+    if new.is_seed or new.from_kind is not distinct from 'system' then
+      return null;
+    end if;
     perform relay.room_tip_keep(new, array(
       select coalesce(m.partner_id, relay.room_member_partner(m.member)) from relay.room_members m
        where m.room_id = new.room_id and m.left_at is null and m.member = any(new.mentions) and m.member <> all(new.suppressed)
@@ -234,7 +237,7 @@ $function$;
 revoke all on function relay.room_messages_keep_tips() from public, anon, authenticated;
 drop trigger if exists room_messages_keep_tips on relay.room_messages;
 create trigger room_messages_keep_tips after insert on relay.room_messages for each row
-  when (cardinality(new.mentions) > 0 and not new.is_seed and new.from_kind is distinct from 'system')
+  when (cardinality(new.mentions) > 0)
   execute function relay.room_messages_keep_tips();
 
 create or replace function relay.mail_tip_view(p_tip relay.mail_tips, p_from_partner text, p_from_name text)

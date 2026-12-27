@@ -3,7 +3,7 @@ use crate::bridge::engines::{self, EngineCtx, EngineEvent, EngineSet, Notice, Pi
 use crate::bridge::engines::acp_admin::by_shown::ByShown;
 use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
-mod agy_steps_it; mod attach_ready_7795_it; mod rename_3951_it; mod acp_down_it; mod acp_refused_7748_it; mod grok_handover_7824_it;
+mod agy_steps_it; mod attach_ready_7795_it; mod rename_3951_it; mod acp_down_it; mod acp_tips_1917_it; mod acp_refused_7748_it; mod grok_handover_7824_it;
 mod reply_id_it; mod half_done_it; mod long_reply_it; mod acp_plan_it; mod acp_later_it; mod reopen_twice_it;
 mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it; mod quota_spent_8277_it;
 fn now() -> u64 {
@@ -281,18 +281,6 @@ async fn acp_ask_逾時一律拒絕_並通知已自動拒絕_沒有人可問直�
     h2.wait("回覆", |h| h.core.log.has("forwarded id=")).await;
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     assert!(h2.notices.lock().unwrap().is_empty());
-}
-
-#[tokio::test]
-async fn acp_回允許的信帶著提示區段_照樣放行_不會被提示裡的字當成不准() {
-    let ask = json!({"notify": ["sender"], "timeout_ms": 20000});
-    let mut h = eh(Some(json!([worker("Gemini", "acp", json!({"permissions": {"execute": "ask"}, "ask": ask}))])), &[], "acp", &[]).await;
-    h.put_pull(to_agent(1, "Gemini", "@@EXEC ls -la")).await;
-    h.wait("授權詢問寄出", |h| !h.notices.lock().unwrap().is_empty()).await;
-    let tips = json!({"v": 1, "at": "2026-12-27T12:15:00Z", "vendor": "auto", "acts": [], "status": [{"who": "self", "quota": {"state": "ok"}}]});
-    h.put_pull(mail(2, json!({"to_agent": "Gemini", "body": "允許", "expects_reply": true, "tips": tips}))).await;
-    h.wait("最後回覆", |h| h.bodies().iter().any(|b| b.contains("execute:"))).await;
-    assert!(h.bodies().iter().any(|b| b.contains("execute:allowed")), "{:?}", h.bodies());
 }
 
 #[tokio::test]
