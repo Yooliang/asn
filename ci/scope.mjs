@@ -150,6 +150,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/core/freshness.mjs',
   'app/ui/lib/core/host.mjs',
   'app/ui/lib/core/merge-sync.mjs',
+  'app/ui/lib/core/paced-query.mjs',
   'app/ui/lib/core/report-bus.mjs',
   'app/ui/lib/core/report-reload.mjs',
   'app/ui/lib/core/rust-bridge.mjs',
