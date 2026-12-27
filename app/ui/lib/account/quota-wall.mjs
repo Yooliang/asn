@@ -1,5 +1,6 @@
 import { plain } from '../chat/text.mjs'
 import { NO_NODE_VENDORS } from './account-roster.mjs'
+import { accountVendorOf, isViaPi } from '../partner/partner-vendor.mjs'
 import { RING_LOW_BELOW, RING_WARN_BELOW, arcOf, quotaWallView } from './quota-ring.mjs'
 
 export const QUOTA_WALL_TEXT = Object.freeze({
@@ -31,7 +32,6 @@ export function quotaWallCells(vendors, { loginLostOf = () => false } = {}) {
   }))
 }
 
-const engineOf = f => String(f?.engine ?? '').trim().toLowerCase() || 'claude'
 const reachable = d => Boolean(d) && (d.self === true || d.online !== false)
 
 const mailOf = v => String(v ?? '').trim().toLowerCase()
@@ -53,18 +53,19 @@ function deviceAccountOf(group, d) {
   return evidence.length === 1 ? evidence[0] : ''
 }
 
-const ownLogin = f => engineOf(f) === 'claude' && f?.usage?.customConfig === true
+const ownLogin = f => !isViaPi(f) && accountVendorOf(f) === 'claude' && f?.usage?.customConfig === true
 
 export function accountPartners(vendors, cell, devices) {
   const group = (Array.isArray(vendors) ? vendors : []).find(v => v.key === cell?.vendor)
   const mine = group?.accounts?.find(a => a.account === cell.account)
   if (!mine) return []
+  const lone = group.accounts.length === 1
   const out = []
   const seen = new Set()
   for (const d of Array.isArray(devices) ? devices : []) {
     if (!reachable(d) || !Array.isArray(d.buddies) || deviceAccountOf(group, d) !== mailOf(mine.account)) continue
     for (const f of d.buddies) {
-      if (!f?.id || seen.has(f.id) || engineOf(f) !== cell.vendor || ownLogin(f)) continue
+      if (!f?.id || seen.has(f.id) || accountVendorOf(f) !== cell.vendor || ownLogin(f) || (isViaPi(f) && !lone)) continue
       seen.add(f.id)
       out.push({ id: f.id, name: plain(f.nick), device: d.label ?? '' })
     }
