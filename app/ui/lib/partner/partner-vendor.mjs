@@ -1,7 +1,8 @@
 import { OTHER_REGIONS, VENDOR_PI_PROVIDER } from '../launch/pi-models.mjs'
 
 const lower = v => String(v ?? '').trim().toLowerCase()
-const VENDOR_BY_PROVIDER = new Map(Object.entries(VENDOR_PI_PROVIDER).flatMap(([vendor, provider]) => [provider, ...(OTHER_REGIONS[vendor] ?? [])].map(p => [p, vendor])))
+export const PI_BILLED_APART = Object.freeze(['claude'])
+const VENDOR_BY_PROVIDER = new Map(Object.entries(VENDOR_PI_PROVIDER).filter(([vendor]) => !PI_BILLED_APART.includes(vendor)).flatMap(([vendor, provider]) => [provider, ...(OTHER_REGIONS[vendor] ?? [])].map(p => [p, vendor])))
 
 export const MUSE_CODE_ENGINE = 'muse-code'
 const VENDOR_BY_ENGINE = new Map([[MUSE_CODE_ENGINE, 'muse']])

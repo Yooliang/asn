@@ -2,7 +2,7 @@
 
 七家：Claude、Codex、Gemini、Grok、Muse、DeepSeek、MiniMax。每一家要做齊哪些項目、每項收什麼交什麼、做不到時畫面怎麼講，都定在這裡，只有一份。
 
-- 定義：`shared/vendors/contract.json`，36 項，現在第 6 版。
+- 定義：`shared/vendors/contract.json`，36 項，現在第 7 版。
 - 每一家做到哪：`shared/vendors/<廠商>.json`，一家一個檔，各改各的，不會互相撞。
 - 經 pi、雲端代理共用的那些項目：`shared/vendors/routes/pi.json`、`shared/vendors/routes/cloud.json`，只寫一份。
 
@@ -13,10 +13,10 @@
 | 開法 | 是什麼 | 哪幾家 |
 |---|---|---|
 | `local` | 電腦上自己的程式 | 七家都有。Muse 是 Muse Code（指令 `muse`）、DeepSeek 是 DeepSeek Harness（`dsh`）、MiniMax 是 MiniMax Code（`mcode`） |
-| `pi` | 經 pi 這個殼 | Claude、Codex、Grok、DeepSeek、MiniMax |
+| `pi` | 經 pi 這個殼 | Claude、Codex、Gemini（Google AI Ultra 或金鑰）、Grok、DeepSeek、MiniMax。Muse 可以走 `meta`（pi 0.86.1 起），還沒接 |
 | `cloud` | 跑在雲端，用公開範本接進來 | Claude、Codex、Grok；Muse 用它自己的外掛（`own`） |
 
-pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這類，五家經 pi 走的是同一支程式，做一次五家都有。所以 `contract.json` 每一項有 `sharedOn`：
+pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這類，各家經 pi 走的是同一支程式，做一次全部都有。所以 `contract.json` 每一項有 `sharedOn`：
 
 - 列在 `sharedOn` 的開法：由一條線做，狀態只改 `routes/` 那一份；各家自己的檔再寫會被測試擋下。
 - 沒列的（登入、帳號額度、額度用完怎麼講、多帳號）：各家不同，寫在各家自己的檔。
@@ -50,6 +50,31 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 - 只有「看它的終端畫面」這一項算不適用。等你回答、替你回答、打「/」指令、改名、關閉、叫回來、換班、停下這一輪、詳情，都不靠畫面，沒做就寫 `todo`，不能寫 `na`。測試會擋。
 - 引擎名就用廠商代號 `deepseek`、`minimax`；經 pi 的還是 `pi`，不會混。
 
+## 自己的程式和 pi 都裝了，開新夥伴用哪一種
+
+只有 DeepSeek、MiniMax 會碰到。畫面照舊一家一列，不給使用者選開法。由上往下，第一個符合的就用：
+
+| 順序 | 那台電腦的情況 | 開法 |
+|---|---|---|
+| 1 | pi 裝了，而且這一家在 pi 裡登入了 | 經 pi，跟現在一樣 |
+| 2 | 自己的程式裝了，確定登入了 | 用自己的程式 |
+| 3 | 沒裝 pi，自己的程式裝了，看不出有沒有登入 | 用自己的程式；開的時候才知道沒登入，就照實說並帶去登入 |
+| 4 | 沒裝 pi，自己的程式裝了，確定沒登入 | 不開，標「尚未登入」，帶去登入自己的程式 |
+| 5 | 其他 | 照現在經 pi 的說明走（沒裝、沒登入） |
+
+- 自己的程式要在狀態表的 `open` 寫好了，第 2～4 列才算數；還沒寫好之前一律經 pi。
+- 別台電腦照那台回報的判斷。舊版沒回報自己的程式，就當沒裝。
+- 只管開新的。已經有的夥伴叫回來、換班，都用它原本那一種。
+- 寫成一支共用的判斷，放在 `app/ui/lib/launch/auto-run.mjs`，手機、電腦、網頁同一份；DeepSeek 那條寫，MiniMax 直接用。上表每一列都要有測試。
+
+為什麼先 pi：
+
+- #2354（擁有者 2026-11-26 要拿掉「運行」選項）的表寫明 DeepSeek、MiniMax 經 pi 開在 ASN 終端，比 #931 晚，也直接講這兩家。
+- #931 在 2026-11-07 記下的決定是「預設改為 asn終端（原生 cli）」。「終端、背景、pi」這個順序是程式裡照它寫的，單上沒有這樣一句；當時也還不知道這兩家有自己的程式。
+- 兩種開法登入的可能是不同帳號或金鑰，自動換會換掉扣誰的錢；DeepSeek 換過去還會沒有終端畫面。原本好好的人不能被悄悄換掉。
+
+要改成自己的程式優先，等它在真機上收發信都試過，再問擁有者。
+
 ## 走 ACP 的共用能力
 
 Gemini、Grok、DeepSeek、MiniMax 都走同一個 ACP 引擎。下面三件做在共用的檔裡，看程式自己宣告會什麼來決定，不看是哪一家，各家不要另補一份：
@@ -60,7 +85,7 @@ Gemini、Grok、DeepSeek、MiniMax 都走同一個 ACP 引擎。下面三件做�
 | 換型號 | 開場回應裡有 `models` 就照現在用 `session/set_model`（Grok 兩種都給，走這條才不會改到它原本的行為）。沒有 `models`、但 `configOptions` 有型號那一項（`category` 是 `model`，沒寫 `category` 才看 `id` 是 `model`）就用 `session/set_config_option` | DeepSeek 那條，`acp/options.rs` 的 `ModelOption`、`switch_model` |
 | 思考強度 | 在 `configOptions` 裡找 `category` 是 `thought_level` 的那一項，沒寫才看 `id` 是 `reasoning_effort` | Grok 那條，在已經寫好的 `acp_effort.rs` 補上看 `category` |
 
-目前確定非補不可的只有 DeepSeek 的 `dsh`，所以前兩件由那條寫。第十二路實際連過 `mcode` 0.9.2（接假模型）：`session/load` 就接得上，不必等這兩件；`session/set_model` 換不換得動還沒確認。沒登入時開對話會回「Authentication required」，可以拿來判斷沒登入。
+目前確定非補不可的只有 DeepSeek 的 `dsh`，所以前兩件由那條寫。第十二路實際連過 `mcode` 0.9.2（接假模型）：`session/load` 就接得上，不必等這兩件；換型號用 `session/set_model` 就換得動。沒登入有兩種說法，兩種都要認：開對話時回「Authentication required」；換到 MiniMax 的型號再送信時回「managed OAuth bearer is not synced」。
 
 - 用 `session/set_config_option` 換完，以回應裡的 `currentValue` 為準，不照送出去的算成功；可以選的清單也用回應裡的更新，換了型號清單可能會變。
 - Gemini、Grok 原本的行為不能變，兩條都要留著現有的測試。
@@ -89,12 +114,15 @@ Muse 有兩種，用引擎名分，不靠猜：
 
 | pi 的提供者 | 算哪一家 |
 |---|---|
-| `anthropic` | Claude |
 | `openai-codex` | Codex |
 | `xai` | Grok |
 | `deepseek` | DeepSeek |
 | `minimax`、`minimax-cn`（中國版） | MiniMax |
-| 其他（`openai` 金鑰、`google`、`openrouter`…） | 都不算，不猜 |
+| `anthropic` | 不算。pi 自己寫明：用 Claude 訂閱登入時扣的是加購用量，不是方案額度。算進去會把還能用的夥伴講成額度用完 |
+| `google-ai-ultra`、`meta` | 不算。`google-ai-ultra` 用的是 pi 專用的每月額度，跟 Gemini 自己的程式分開；`meta` 是不是同一份額度還沒查到 |
+| 其他（`openai`、`google`、`openrouter`…） | 都不算，可能是金鑰也可能是訂閱，不猜 |
+
+Claude 那一列的依據：npm 套件 `@earendil-works/pi-coding-agent` 1.12.0 的 `dist/modes/interactive/interactive-mode.js`，常數 `ANTHROPIC_SUBSCRIPTION_AUTH_WARNING`（第 173 行）。提供者是 `anthropic`、而且是用訂閱登入時，`maybeWarnAboutAnthropicSubscriptionAuth` 會顯示它，原文寫「draws from extra usage and is billed per token, not your Claude plan limits」。用金鑰的本來就不是方案額度。這是 pi 的說法，沒有拿真的帳號對過扣款。
 
 pi 自己另外登入，看不出登入的是哪個帳號。所以這一家只有一個帳號、而且那台對得到它時才算；有兩個以上就不算。要更準，得由 pi 回報登入的帳號。
 
@@ -202,22 +230,27 @@ Claude 的接手（`takeover.rs`）有自己的登記檔可以對，不走這一
 | 1 | `20261227213000_partner_account_via_pi.sql` | 共用接口 | 經 pi 的夥伴用哪個帳號 |
 | 2 | `20261227214000_launcher_model_vendors.sql` | 共用接口 | 存下「哪幾家能選型號」 |
 | 3 | `20261227215000_partner_op_resume_codex.sql` | Codex | `asn_relay_partner_op` 放行叫回 Codex |
-| 4 | `20261228100000_partner_op_interrupt.sql` | Gemini、Grok | 收 `interrupt`、`new_chat` |
-| 5 | `20261228110000_cloud_partner_ops.sql` | Claude（雲端） | 雲端夥伴收得到改名與詳情 |
+| 4 | `20261227216000_acct_switch_codex.sql` | Codex | 從別台切換帳號收 Grok、Codex |
+| 5 | `20261228100000_partner_op_interrupt.sql` | Gemini、Grok | 收 `interrupt`、`new_chat` |
+| 6 | `20261228110000_cloud_partner_ops.sql` | Claude（雲端） | 雲端夥伴收得到改名與詳情 |
+| 7 | `20261228120000_cloud_claim_gemini.sql` | Gemini | 雲端代理登入時能自報 Gemini |
 
-- 第 3、4、5 支都在改同一支函式 `asn_relay_partner_op`，做法是在現有的函式裡換掉一小段，所以三支疊得起來。
+- 第 7 支改 `relay.device_codes` 的兩個廠牌限制、`asn_device_code_start` 和 `asn_device_code_approve`，上面幾支都不碰。後台的 `BIND_VENDORS` 要一起放行，只改一邊會紅。先套它，再部署後台和官網文件。
+- 第 3、5、6 支都在改同一支函式 `asn_relay_partner_op`，做法是在現有的函式裡換掉一小段，所以三支疊得起來。
 - **#7049 的 `20261224174500_partner_op_effort.sql` 要排在這三支之前。** 它整支重寫同一支函式，後套會把上面三支，還有主線已經有的 `20261226496000_partner_op_pi_model.sql` 一起蓋掉，套的當下不會報錯。如果它晚到，套完它之後把這四支照順序再套一次；重套沒有害處。
 - 兩道擋：`supabase/test/partner_op_layers_sql.test.mjs` 照檔名順序套完全部的檔，後台、狀態表說做得到的，那支函式卻不收，就會紅；線上套的順序不對，發後台程式前的 `schema-check` 會列出這支函式不同，不要發。
-- #7107 的 `20261224475000_roster_progress_at.sql` 要在 #6355 之後，跟上面五支不碰同一支函式。
+- 第 4 支改的是 `asn_relay_acct_switch` 和指令表 `relay.account_switches` 的廠牌限制，上面其他幾支都不碰。**主線現在從別台切換 Grok 會失敗**：函式收，指令表只准 Claude，存不進去；這一支一起修好。後台的 `parseSwitch` 要一起放行；只改一邊，同一支測試會紅。
+- **第 6 支還會整支重寫 `asn_relay_set_node_caps`（節點能回報哪些能力）。** #6764 的 `20261226760000_setup_login_window.sql` 也重寫它，要排在第 6 支之前，後套會讓雲端夥伴的能力被退回。兩人聊天室 #6833、#7731 的 `20261224020500_pair_hooks.sql` 也重寫它，多一個 `dm_sync`，第 6 支現在沒有這個；哪邊後合，哪邊要把對方的能力補進自己那支。`node_caps_cloud_presence_sql.test.mjs` 會拿後台的名單和檔名最後那一支比，少了就紅。
+- #7107 的 `20261224475000_roster_progress_at.sql` 要在 #6355 之後，跟上面七支不碰同一支函式。
 - 後台程式改到的有 `partner_ops.ts`（操作名單）、`asn_presence.ts`（雲端夥伴的能力）、`launch.ts`（哪幾家能選型號）。先部署後台、還沒套資料庫的話，叫停和雲端夥伴的能力會被資料庫退回。
-- 雲端夥伴那一支多一步：先套第 5 支，再部署後台，**最後才更新雲端代理範本**。範本先更新的話，雲端夥伴回報的能力整包會被後台退回。
-- 要退回時順序相反：先退雲端代理範本，再退後台程式，最後從第 5 支往回套 `supabase/rollback/` 的回復檔。
+- 雲端夥伴那一支多一步：先套第 6 支，再部署後台，**最後才更新雲端代理範本**。範本先更新的話，雲端夥伴回報的能力整包會被後台退回。
+- 要退回時順序相反：先退雲端代理範本，再退後台程式，最後從第 7 支往回套 `supabase/rollback/` 的回復檔。
 - 再加資料庫檔之前，先看這張表和各條分支用過的號，選一個沒人用的，加進表裡。
 
 ## 規矩
 
 1. 定義只有一份。不夠用時回報給共用接口這條線改，各家不自己加欄位、不另寫一份。
-2. 程式做好了，同一次改動把自己那個檔的狀態改掉。改名、關閉、切換模型、換班、詳情、叫回來、安裝、遠端開、選型號，測試會拿表和程式對，只改一邊會紅。
+2. 程式做好了，同一次改動把自己那個檔的狀態改掉。程式和狀態在同一條分支上，就直接寫 `done`，合進去才對得上；`ready` 只用在程式在另一張還沒合的 PR。寫好但沒真的試過的，`why` 要說沒試過什麼；整個開法都沒真的接過（例如 Gemini 的雲端），在那個開法加一行 `note` 說明。改名、關閉、切換模型、換班、詳情、叫回來、安裝、遠端開、選型號，測試會拿表和程式對，只改一邊會紅。
 3. 切換模型和思考強度的畫面由 #7027 起那一串處理，各家不要動。
 4. 沒在真機試過的，`why` 或說明裡照實寫。
 

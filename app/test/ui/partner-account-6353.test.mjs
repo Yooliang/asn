@@ -5,7 +5,7 @@ import { NO_NODE, reportAt, rosterJson } from '../../../supabase/test/_partner_a
 import { rosterView } from '../../ui/lib/account/account-roster.mjs'
 import { accountPartners } from '../../ui/lib/account/quota-wall.mjs'
 import { OTHER_REGIONS, VENDOR_PI_PROVIDER } from '../../ui/lib/launch/pi-models.mjs'
-import { accountVendorOf, needsOwnReport } from '../../ui/lib/partner/partner-vendor.mjs'
+import { accountVendorOf, needsOwnReport, PI_BILLED_APART } from '../../ui/lib/partner/partner-vendor.mjs'
 import { displayVendorKey } from '../../ui/lib/roster/tabs.mjs'
 import { vendorBadgeHtml, vendorIconSvg } from '../../ui/lib/roster/vendor-icons.mjs'
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
@@ -50,11 +50,11 @@ test('#6353 後台測試吃同一份案例', () => {
   for (const f of ['partner-account.json', 'quota-state.json']) assert.ok(sql.includes(`shared/test-vectors/${f}`), f)
 })
 
-const PROVIDERS = Object.entries(VENDOR_PI_PROVIDER).flatMap(([vendor, provider]) => [provider, ...(OTHER_REGIONS[vendor] ?? [])].map(p => [p, vendor]))
+const PROVIDERS = Object.entries(VENDOR_PI_PROVIDER).filter(([vendor]) => !PI_BILLED_APART.includes(vendor)).flatMap(([vendor, provider]) => [provider, ...(OTHER_REGIONS[vendor] ?? [])].map(p => [p, vendor]))
 
 test('#1917 經 pi 時算哪一家：照提供者對回廠商，對不到就空白', () => {
   for (const [provider, vendor] of PROVIDERS) assert.equal(accountVendorOf({ engine: 'pi', model: `${provider}/x` }), vendor)
-  for (const model of ['openai/gpt-5', 'openrouter/deepseek/deepseek-chat', 'deepseek-chat', '/x', '', null]) assert.equal(accountVendorOf({ engine: ' PI ', model }), '', String(model))
+  for (const model of ['anthropic/claude-opus-5-6', 'openai/gpt-5', 'openrouter/deepseek/deepseek-chat', 'deepseek-chat', '/x', '', null]) assert.equal(accountVendorOf({ engine: ' PI ', model }), '', String(model))
   assert.equal(accountVendorOf({ engine: '', model: 'xai/grok-4' }), 'claude')
   assert.equal(accountVendorOf({ engine: 'Codex' }), 'codex')
 })
