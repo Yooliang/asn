@@ -9,9 +9,7 @@ pub(super) fn remote_model_vendors() -> Vec<&'static str> {
 #[derive(Debug, Clone, PartialEq)]
 pub enum RemoteModel {
     None,
-    /// Claude 視窗：開窗時帶單一參數 `--model=<值>`
     Arg(String),
-    /// Gemini（agy）背景夥伴：型號放進佇列項目，工作者建起來時優先採用；工作者用它啟動成功才照固定編號鍵記下
     Record(String),
 }
 
@@ -65,10 +63,9 @@ pub fn confirmed_bg_model(work_dir: &Path, key: &WorkerKey, model: &str) -> Opti
 mod tests {
     use super::*;
 
-    #[test]
-    fn 回報能選型號的廠牌_跟真的收不收一致_1917() {
+    fn told_is_what_we_take() {
         let prof = |engine: &str, mode: LaunchMode| Profile { label: "x".into(), command: "c".into(), args: vec![], engine: engine.into(), mode, disabled: false, disabled_reason: String::new() };
-        let cases = [("claude", prof("claude", LaunchMode::Window)), ("codex", prof("codex", LaunchMode::Window)), ("gemini", prof("acp", LaunchMode::Background)), ("grok", prof("acp", LaunchMode::Background)), ("muse", prof("muse", LaunchMode::Window))];
+        let cases = [("claude", prof("claude", LaunchMode::Window)), ("codex", prof("codex", LaunchMode::Window)), ("gemini", prof("acp", LaunchMode::Background)), ("grok", prof("acp", LaunchMode::Background)), ("muse", prof("muse-code", LaunchMode::Background))];
         for v in REMOTE_MODEL_VENDORS {
             assert!(cases.iter().any(|(id, _)| *id == v), "{v} 加進回報，這裡也要加它的開法");
         }
@@ -82,5 +79,10 @@ mod tests {
             }
         }
         crate::launch::codex_open::desk::TEST_MANAGE.set(None);
+    }
+
+    #[test]
+    fn 回報能選型號的廠牌_跟真的收不收一致_1917() {
+        told_is_what_we_take();
     }
 }

@@ -21,7 +21,7 @@ export function cleanPiModels(list) {
   return out
 }
 
-const OTHER_REGIONS = Object.freeze({ minimax: ['minimax-cn'] })
+export const OTHER_REGIONS = Object.freeze({ minimax: ['minimax-cn'] })
 
 export function piChoiceFor(vendorId, models, providers = {}) {
   const provider = VENDOR_PI_PROVIDER[vendorId] ?? ''
