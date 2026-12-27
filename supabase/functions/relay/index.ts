@@ -1168,7 +1168,10 @@ async function handle(req: Request, link: LinkCaller | null): Promise<Response> 
         }, me, action, params);
         if (r.status !== 403 || r.body.error !== "not_member" || action === "room_delivered" || action === "room_ack") {
           if (action === "room_post" && r.status === 200) await touchActive(rpc, me.id, roomPostAgent(params));
-          if (action === "room_read" && r.status === 200) r.body.messages = await withRoomAttachments({ rpc }, params.room, r.body.messages);
+          if (action === "room_read" && r.status === 200) {
+            r.body.messages = await withRoomAttachments({ rpc }, params.room, r.body.messages);
+            if (!r.body.messages) return json(500, { error: "internal" });
+          }
           return json(r.status, r.body);
         }
       }

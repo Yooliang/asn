@@ -124,6 +124,19 @@ test('#3069 新舊版同時收：新版處理完的舊版不再給，舊版處�
   assert.equal(await one(w.db, `select count(*)::int from relay.rooms where kind = 'pair'`), 1)
 })
 
+test('#3069 讀對話時查不到附件：跟群組一樣算失敗，不當成沒有附件；恢復後照常', { skip }, async () => {
+  const w = await world()
+  const { room } = await w.ok(w.e.call(PHN, U1, 'pair_open', { partner_id: P1 }))
+  await w.ok(w.e.call(PC, U1, 'room_post', { room, body: '看圖' }))
+  const read = () => w.e.call(PHN, U1, 'room_read', { room, since: 0 })
+  const attachFor = await one(w.db, `select pg_get_functiondef('public.asn_relay_attach_for(uuid[], text, bigint[])'::regprocedure)`)
+  await w.db.exec(`create or replace function public.asn_relay_attach_for(p_message_ids uuid[], p_room text, p_seqs bigint[]) returns jsonb language plpgsql as $f$ begin raise exception 'timeout'; end $f$`)
+  const lost = await read()
+  assert.deepEqual([lost.status, lost.body.error], [500, 'internal'])
+  await w.db.exec(attachFor)
+  assert.deepEqual(bodies((await w.ok(read())).messages), ['看圖'])
+})
+
 test('#3069 有回報同步鈴的本人設備：舊版手機寄出後，新版電腦收得到同步鈴；推播照舊只推一次', { skip }, async () => {
   const w = await world()
   await w.rpc('asn_relay_set_node_caps', { p_node: PC, p_caps: { dm_sync: 1 } })
