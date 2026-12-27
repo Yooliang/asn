@@ -20,14 +20,21 @@ const NUDGE_HINT: &str = "對方在呼叫你：先回一個震動（寄一封內
 const LEGACY_NUDGE_HINT: &str = "想回應的話，就回一個震動：寄一封內文只有「（你的名字 傳送了一個震動）」的信，不用另外回信。";
 const NUDGE_TAIL: &str = " 傳送了一個震動）";
 
-/// 等於 Node 版的 `/^（[^（）\r\n]{1,80} 傳送了一個震動）$/`
 fn is_nudge_line(s: &str) -> bool {
     let Some(mid) = s.strip_prefix('（').and_then(|x| x.strip_suffix(NUDGE_TAIL)) else { return false };
     let n = mid.chars().count();
-    (1..=80).contains(&n) && !mid.chars().any(|c| matches!(c, '（' | '）' | '\r' | '\n'))
+    let mut inside = false;
+    for c in mid.chars() {
+        match c {
+            '\r' | '\n' => return false,
+            '（' | '）' if inside == (c == '（') => return false,
+            '（' | '）' => inside = !inside,
+            _ => {}
+        }
+    }
+    (1..=80).contains(&n) && !inside
 }
 
-/// 回的震動只有第一行（不帶提示，對方不會再回，不會來回震動）
 pub fn nudge_reply_body(name: &str) -> String {
     format!("（{} 傳送了一個震動）", name.trim())
 }
@@ -392,10 +399,10 @@ mod tests {
 
     #[test]
     fn 震動句判斷_與_node_正規式一致() {
-        for ok in ["（擁有者 傳送了一個震動）", "（W-政策 傳送了一個震動）", "（a b 傳送了一個震動）", "（  傳送了一個震動）"] {
+        for ok in ["（擁有者 傳送了一個震動）", "（W-政策 傳送了一個震動）", "（佩佩（測試機） 傳送了一個震動）", "（甲（1）乙（2） 傳送了一個震動）", "（a b 傳送了一個震動）", "（  傳送了一個震動）"] {
             assert!(is_nudge_line(ok), "{ok}");
         }
-        for bad in ["（傳送了一個震動）", "（ 傳送了一個震動）", "前面（擁有者 傳送了一個震動）", "（小（良 傳送了一個震動）", "（擁有者 傳送了一個震動）後面", "你好", ""] {
+        for bad in ["（傳送了一個震動）", "（ 傳送了一個震動）", "（甲）乙（丙 傳送了一個震動）", "（甲（乙（丙）） 傳送了一個震動）", "前面（擁有者 傳送了一個震動）", "（小（良 傳送了一個震動）", "（擁有者 傳送了一個震動）後面", "你好", ""] {
             assert!(!is_nudge_line(bad), "{bad}");
         }
         assert!(is_nudge_line(&format!("（{} 傳送了一個震動）", "字".repeat(80))));

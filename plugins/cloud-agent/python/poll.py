@@ -15,6 +15,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from datetime import datetime, timedelta, timezone
 
 HOME = os.environ.get("ASN_CLOUD_HOME") or os.path.expanduser("~/asn-relay")
@@ -24,12 +25,13 @@ HALT = os.path.join(HOME, "recv.halt")
 LOCK = os.path.join(HOME, "poll.lock")
 PARTNER = os.path.join(HOME, "partner.json")
 ACCT_STATE = os.path.join(HOME, "acct_report.json")
-NAME = (os.environ.get("ASN_CLOUD_NAMES") or "Agent").split(",")[0].strip()
-ENGINE = os.environ.get("ASN_CLOUD_ENGINE") or "agent"
+_first = [x.strip() for x in (os.environ.get("ASN_CLOUD_NAMES") or "Agent").split(",")[0].split("→")]
+NAME_BEFORE, NAME = _first[0] or _first[-1], _first[-1] or _first[0]
+ENGINE = os.environ.get("ASN_CLOUD_ENGINE") or os.environ.get("ASN_CLOUD_VENDOR") or "agent"
 MODEL = os.environ.get("ASN_CLOUD_MODEL") or ""
 DETAIL = os.environ.get("ASN_CLOUD_DETAIL") or ""
 NODE = os.environ.get("ASN_RELAY_ID") or ""
-ASN_VERSION = "0.3.52"
+ASN_VERSION = "0.4.22"
 LEGACY_RELAY_HOST = "etccgmkrosbzpltudlgt.supabase.co"
 LEGACY_RELAY_URL = f"https://{LEGACY_RELAY_HOST}/functions/v1/relay"
 NEW_RELAY_URL = "https://relay.myasn.app"
@@ -58,6 +60,17 @@ def relay_key():
     raise RuntimeError("wire relay_key() to the platform secure connector; never hardcode, print, or write the key to a file")
 
 
+MUST_HAVE = {"send":["id","string"],"room_post":["seq","count"],"list":["members","list"],"room_list":["rooms","list"],"inbox":["messages","list"],"inbox_peek":["messages","list"]}
+SHAPE = {"string": lambda v: isinstance(v, str), "count": lambda v: type(v) is int and v >= 0, "list": lambda v: isinstance(v, list)}
+
+
+def from_backend(action, out):
+    if action not in MUST_HAVE:
+        return True
+    key, shape = MUST_HAVE[action]
+    return SHAPE[shape](out.get(key))
+
+
 def api(action, method="GET", body=None, query=""):
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(
@@ -66,7 +79,9 @@ def api(action, method="GET", body=None, query=""):
     try:
         with urllib.request.urlopen(req, timeout=20) as res:
             out = json.loads(res.read() or b"{}")
-            return (res.status, out) if isinstance(out, dict) else (0, {"error": "non_object_response"})
+            if not isinstance(out, dict):
+                return 0, {"error": "non_object_response"}
+            return (res.status, out) if from_backend(action, out) else (0, {"error": "non_asn_response"})
     except urllib.error.HTTPError as e:
         try:
             out = json.loads(e.read() or b"{}")
@@ -158,21 +173,29 @@ def seen_ids():
 
 
 def register_partner():
-    if os.path.exists(PARTNER):
+    saved = read_json(PARTNER, {})
+    saved = saved if isinstance(saved, dict) else {}
+    partner_id = saved.get("partner_id") if saved.get("node", NODE) == NODE else None
+    if partner_id and (saved.get("node"), saved.get("name"), saved.get("engine")) == (NODE, NAME, ENGINE):
         return True
     try:
-        claim_key = hashlib.sha256(f"{NODE}/{NAME}".encode()).hexdigest()[:32]
-        status, out = api("partner_claim", "POST", {"claim_key": claim_key, "engine": ENGINE})
-        if status != 200 or not out.get("partner_id"):
-            return False
-        windows = [{"name": NAME, "partner_id": out["partner_id"], "engine": ENGINE}]
-        status, out = api("partner_sync", "POST", {"windows": windows})
-        if status != 200 or out.get("dropped") or out.get("refused"):
-            return False
+        for known in ([partner_id, None] if partner_id else [None]):
+            if not known:
+                claim_key = hashlib.sha256(f"{NODE}/{NAME_BEFORE}".encode()).hexdigest()[:32]
+                status, out = api("partner_claim", "POST", {"claim_key": claim_key, "engine": ENGINE})
+                known = out.get("partner_id")
+                if status != 200 or not known:
+                    return False
+            window = {"name": NAME, "partner_id": known, "engine": ENGINE}
+            status, out = api("partner_sync", "POST", {"windows": [window]})
+            if status != 200 or out.get("dropped"):
+                return False
+            if not out.get("refused"):
+                write_json(PARTNER, {**window, "node": NODE})
+                return True
     except Exception:
-        return False
-    write_json(PARTNER, windows[0])
-    return True
+        pass
+    return False
 
 
 def presence():
@@ -232,6 +255,14 @@ def pull_mail(seen, new):
     return 200, None
 
 
+def is_recent(at):
+    try:
+        t = datetime.fromisoformat(re.sub(r"\.\d+", "", str(at)).replace("Z", "+00:00"))
+        return datetime.now(timezone.utc) - t < timedelta(days=1)
+    except (TypeError, ValueError):
+        return False
+
+
 def pull_rooms(seen, new):
     status, out = api("room_list")
     if status != 200:
@@ -241,12 +272,14 @@ def pull_rooms(seen, new):
     for room in out.get("rooms", []) or []:
         for mine in room.get("mine", []) or []:
             key = f"{room.get('id')}|{mine.get('member')}"
-            if key not in cursors:
-                cursors[key] = room.get("last_seq") or 0
-                dirty = True
-                continue
+            first = key not in cursors
+            since = cursors.get(key)
+            if first:
+                last = room.get("last_seq") or 0
+                read = mine.get("read_seq")
+                since = max(last if read is None else read, last - 200)
             agent = mine["member"].split("~", 1)[1] if "~" in mine.get("member", "") else ""
-            q = "&room=" + urllib.parse.quote(str(room.get("id"))) + f"&since={cursors[key]}&limit=200"
+            q = "&room=" + urllib.parse.quote(str(room.get("id"))) + f"&since={since}&limit=200"
             if agent:
                 q += "&as_agent=" + urllib.parse.quote(agent)
             status, r = api("room_read", query=q)
@@ -254,7 +287,7 @@ def pull_rooms(seen, new):
                 continue
             for m in r.get("messages", []) or []:
                 rid = f"room:{room.get('id')}:{m.get('seq')}:{mine.get('member')}"
-                if not m.get("for_me") or rid in seen:
+                if not m.get("for_me") or rid in seen or (first and not is_recent(m.get("at"))):
                     continue
                 rec = {"id": rid, "room": room.get("id"), "seq": m.get("seq"), "trust": m.get("trust"),
                        "from_node": m.get("from"), "from_agent": m.get("from_name"), "to_agent": agent or None,
@@ -264,8 +297,8 @@ def pull_rooms(seen, new):
                 append_durable(INBOX, rec)
                 seen.add(rid)
                 new.append(rec)
-            if r.get("messages"):
-                cursors[key] = r["messages"][-1]["seq"]
+            if first or r.get("messages"):
+                cursors[key] = r["messages"][-1]["seq"] if r.get("messages") else since
                 dirty = True
     if dirty:
         write_json(ROOMS, cursors)
@@ -334,17 +367,120 @@ def poll():
         os.close(lock_fd)
 
 
+RESEND_SECS = (0.5, 1.5, 4)
+MAX_BODY = 20000
+
+
+def post_once(action, body, answer):
+    text = body["body"].rstrip()
+    if not text:
+        raise ValueError("內文是空的，沒有送出")
+    if len(text) > MAX_BODY:
+        raise ValueError(f"內文 {len(text)} 字，超過 {MAX_BODY} 字，沒有送出；請縮短或分開送")
+    body = {**body, "body": text, "client_id": str(uuid.uuid4())}
+    unsure = False
+    for wait in (*RESEND_SECS, None):
+        status, out = api(action, "POST", body)
+        if status == 200 and out.get(answer):
+            return status, out
+        if status == 200:
+            status, out = 0, {"error": "unexpected_response"}
+        refused = 0 < status < 500
+        unsure = unsure or not refused
+        if refused or wait is None:
+            return status, {**out, "unsure": unsure}
+        time.sleep(wait)
+
+
 def send(to_node, body, expects_reply, to_agent=None, reply_to=None):
+    to_node, _, window = to_node.partition("/")
+    to_agent = to_agent or window
     if to_node == NODE:
-        raise ValueError("refusing to send to own node")
+        raise ValueError("收件人是自己這個節點，沒有寄出")
     if not re.fullmatch(r"(u:)?[A-Za-z0-9_-]{1,64}", to_node):
-        raise ValueError("bad to_node")
-    payload = {"to_node": to_node, "body": body[:20000], "from_agent": NAME, "expects_reply": bool(expects_reply)}
+        raise ValueError("收件人格式不對，要寫 節點/視窗、節點，或 u:<帳號代號>")
+    payload = {"to_node": to_node, "body": body, "from_agent": NAME, "expects_reply": bool(expects_reply)}
     if to_agent:
         payload["to_agent"] = to_agent
     if reply_to:
         payload["reply_to"] = reply_to
-    return api("send", "POST", payload)
+    return post_once("send", payload, "id")
+
+
+def room_post(room, body):
+    return post_once("room_post", {"room": room, "body": body, "as_agent": NAME}, "seq")
+
+
+STATUS_MAX_CHARS = 60
+LOOKS_SECRET = re.compile(
+    r"://[^/\s:@]*:[^/\s@]*@|authorization[\"']?\s*[=:]|\bbearer\s+\S"
+    r"|(?:api[_-]?key|token|secret|password|passwd|passphrase|credential|signature)[\w-]{0,40}[\"']?\s*[=:]|key[\"']?\s*="
+    r"|(?:^|[^A-Za-z0-9])(?:sk-[\w-]{12}|AIza[\w-]{20}|gh[pousr]_[\w-]{20}|github_pat_\w{20}|xox[abprs]-[A-Za-z0-9-]{10}"
+    r"|eyJ[\w-]{15,}\.[\w-]{8,}\.[\w-]{8})", re.IGNORECASE)
+
+
+def tell_status(text):
+    text = re.sub(r"[\s\x00-\x1f\x7f-\x9f]+", " ", text).strip()
+    if len(text) > STATUS_MAX_CHARS:
+        raise ValueError(f"狀態 {len(text)} 字，超過 {STATUS_MAX_CHARS} 字，請寫短一點")
+    if LOOKS_SECRET.search(text):
+        raise ValueError("這句話裡有像金鑰或密碼的字，沒有送出；同群組的人都看得到，請改寫")
+    saved = read_json(PARTNER, {})
+    saved = saved if isinstance(saved, dict) else {}
+    if saved.get("node") != NODE or saved.get("name") != NAME or not saved.get("partner_id"):
+        raise ValueError("還沒有夥伴編號：先跑一輪 python3 poll.py，登記好再回報")
+    return api("partner_status", "POST", {"partner_id": saved["partner_id"], "text": text})
+
+
+USAGE = """用法（send、post 的內文從標準輸入讀）：
+  python3 poll.py send <節點>[/<視窗>]|u:<帳號代號> --reply|--no-reply [<來信編號>]
+  python3 poll.py post <群組代號>
+  python3 poll.py status "<一句話>"|--clear"""
+
+
+def status_command(argv):
+    if len(argv) != 1 or not argv[0].strip() or (argv[0].startswith("--") and argv[0] != "--clear"):
+        print(USAGE, file=sys.stderr)
+        return 1
+    try:
+        status, out = tell_status("" if argv[0] == "--clear" else argv[0])
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 1
+    print(json.dumps([status, out], ensure_ascii=False))
+    if status == 200:
+        return 0
+    print(f"狀態沒有更新（HTTP {status} {out.get('error') or ''}）", file=sys.stderr)
+    return 4
+
+
+def command(argv):
+    if argv[0] == "status":
+        return status_command(argv[1:])
+    is_send = argv[0] == "send" and len(argv) in (3, 4) and argv[2] in ("--reply", "--no-reply")
+    if not is_send and not (argv[0] == "post" and len(argv) == 2):
+        print(USAGE, file=sys.stderr)
+        return 1
+    try:
+        if is_send:
+            status, out = send(argv[1], sys.stdin.read(), argv[2] == "--reply", reply_to=argv[3] if len(argv) > 3 else None)
+        else:
+            status, out = room_post(argv[1], sys.stdin.read())
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 1
+    print(json.dumps([status, out], ensure_ascii=False))
+    if status == 200:
+        if out.get("unmatched"):
+            print("提醒：這則已貼出，但沒有點到 " + "、".join(f"@{n}" for n in out["unmatched"]) + "，群組裡沒有這個名字。", file=sys.stderr)
+        return 0
+    if not out["unsure"]:
+        print(f"沒有送出（HTTP {status} {out.get('error') or ''}）", file=sys.stderr)
+    elif is_send:
+        print("不確定這封信有沒有寄出，先問對方有沒有收到再重寄", file=sys.stderr)
+    else:
+        print("不確定這則有沒有貼出去，先問群組裡的人有沒有看到再重貼", file=sys.stderr)
+    return 4
 
 
 def parse_reset(text, year=None, now=None):
@@ -390,8 +526,4 @@ def acct_report(email, used_pct, resets_at, plan=None):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1 and sys.argv[1] == "send":
-        print(json.dumps(send(sys.argv[2], sys.stdin.read(), sys.argv[3] == "--reply",
-                              reply_to=sys.argv[4] if len(sys.argv) > 4 else None), ensure_ascii=False))
-    else:
-        raise SystemExit(poll())
+    raise SystemExit(command(sys.argv[1:]) if len(sys.argv) > 1 else poll())

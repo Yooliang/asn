@@ -1,4 +1,4 @@
-import { track, closeAtEnd, fastPGlite } from './_pglite_close.mjs'
+import { track, closeAtEnd, fastPGlite, useThenClose } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
@@ -44,9 +44,7 @@ const PHN = 'phn7a1', WEB = 'webu2a', Q3 = 'thr5d6'
 const hash = s => createHash('sha256').update(s).digest('hex')
 
 async function boot(apply) {
-  const db = track(new PGlite())
-  await db.exec(SUPABASE_STUBS)
-  for (const f of files.filter(f => f < F)) await db.exec(runnable(readMigration(f)))
+  const db = track(await PGlite.after([SUPABASE_STUBS, ...files.filter(f => f < F).map(f => runnable(readMigration(f)))]))
   if (apply) await db.exec(mig)
   await db.exec(`
     insert into auth.users(id, email) values ('${U1}', 'a@x.y'), ('${U2}', 'b@x.y'), ('${U3}', 'c@x.y');
@@ -125,13 +123,13 @@ const scenarios = {
 }
 
 test('#4399 實跑：已加入的人再點同一個邀請直接進群組；別人與退出的人照舊失效；只有網頁登入的帳號也能接受', { skip }, async () => {
-  for (const [name, fn] of Object.entries(scenarios)) await fn(await world()).catch(e => { e.message = `${name}：${e.message}`; throw e })
+  for (const [name, fn] of Object.entries(scenarios)) await useThenClose(await world(), fn).catch(e => { e.message = `${name}：${e.message}`; throw e })
 })
 
 test('#4399 還原驗證：沒套本 migration 時，「再點用過的連結」「過期之後再點」「一對一升級」會紅，其餘仍綠', { skip }, async () => {
   const red = new Set(['同一個人再點用過的連結：看邀請與接受都回已加入與群組', '過期之後再點：已加入的照樣直接進群組', '一對一升級的邀請：再點回升級出的群組'])
   for (const [name, fn] of Object.entries(scenarios)) {
-    const outcome = await fn(await world(false)).then(() => 'green', () => 'red')
+    const outcome = await useThenClose(await world(false), fn).then(() => 'green', () => 'red')
     assert.equal(outcome, red.has(name) ? 'red' : 'green', name)
   }
 })

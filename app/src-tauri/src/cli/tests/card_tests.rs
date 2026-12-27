@@ -90,6 +90,17 @@ fn 問的人已離開群組_結束碼_11() {
 }
 
 #[test]
+fn 後台查不到主人_不說成離開群組_結束碼_13() {
+    let b = card_backend(|_| Resp::json(409, json!({"error": "no_owner"})));
+    let f = known(&b.url());
+    for kind in ["ask", "exec"] {
+        let (c, out, err) = go(&f.env, &["room", "card-use", "--room", "g1", "--seq", "7", "--kind", kind], "");
+        assert_eq!(c, 13, "{kind}：{err}");
+        assert!(err.contains("後台查不到這台電腦的主人，扣不了卡") && !err.contains("已經不在群組裡") && !out.contains("已扣"), "{kind}：{err}");
+    }
+}
+
+#[test]
 fn 狀態碼不同也認錯誤代碼_找不到那則訊息與其他後端錯誤各有結束碼() {
     for status in [400, 403, 409, 422] {
         assert_eq!(failure("ask", &format!("room_card_use HTTP {status} card_empty")).code, 10, "{status}");

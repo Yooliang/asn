@@ -1,5 +1,6 @@
 import { alarmText } from './alarm.js';
 import { subscribe } from './feed.js';
+import { githubJobs, ownMachines, ownNote, ownWaiting, verdictText } from './machines.js';
 import { heading, leftLabel, progressNote } from './progress-title.js';
 import { clockOffset, ago, clock, day, minutes } from './time.js';
 
@@ -56,7 +57,7 @@ function normalize(raw) {
   return {
     updatedAt: raw.updatedAt ?? 0,
     shortUntil: raw.quota?.shortUntil ?? 0,
-    now: { slots: now.slots ?? 60, running: now.running ?? [], queued: now.queued ?? [], stuck: now.stuck ?? { n: 0 } },
+    now: { slots: now.slots ?? 60, own: now.own === true, running: now.running ?? [], queued: now.queued ?? [], stuck: now.stuck ?? { n: 0 } },
     prs: (raw.prs ?? []).map((p) => ({ ...p, failed: p.failed ?? [] })),
     pack: raw.pack ? { ...raw.pack, prs: raw.pack.prs ?? [], reason: raw.pack.reason ?? '' } : null,
     main: { rounds: (raw.main?.rounds ?? []).map((r) => ({ ...r, failed: r.failed ?? [] })) },
@@ -72,18 +73,6 @@ const serverNow = () => Date.now() + clockOffset();
 const isStale = () => data !== null && serverNow() - data.updatedAt > STALE_MS;
 const viewNow = () => (isStale() ? data.updatedAt : Math.max(serverNow(), data.updatedAt));
 
-
-function verdictText({ now }) {
-  const { running, queued, slots } = now;
-  if (!running.length && !queued.length) return '現在沒有檢查在跑。';
-  if (!queued.length) return '不塞，送進來的馬上就跑。';
-  const wait = minutes(viewNow() - queued[0].since);
-  const top = byKind(queued).sort((a, b) => b.items.length - a.items.length)[0]?.name ?? '其他';
-  const free = slots - running.length;
-  const ready = queued.filter((q) => !q.id.startsWith('r')).length;
-  if (ready > free) return `塞住了：${slots} 台${free > 0 ? `用了 ${running.length} 台` : '全滿'}，最久的等了 ${wait}，排最多的是「${top}」。`;
-  return `不塞，還有 ${free} 台空著。排隊的在等自己的前一輪跑完，最久 ${wait}。`;
-}
 
 function drawLamps(d) {
   const round = d.main.rounds[0];
@@ -114,21 +103,42 @@ function berth(job) {
   );
 }
 
-function drawMachines({ now }) {
-  const box = $('berths');
+function berths(box, jobs) {
   const have = new Map([...box.querySelectorAll('a.berth')].map((el) => [el.dataset.key, el]));
-  const jobs = now.running.map((j) => {
+  return jobs.map((j) => {
     const el = have.get(j.id);
     return el && el.classList.contains('old') === Boolean(j.old) ? el : berth(j);
   });
+}
+
+function drawMachines({ now }) {
+  const box = $('berths');
+  const jobs = berths(box, githubJobs(now));
   const free = Array.from({ length: Math.max(0, now.slots - jobs.length) }, () => h('div', { class: 'berth free', 'aria-hidden': 'true' }));
   box.replaceChildren(...jobs, ...free);
   const empty = now.slots - jobs.length;
   setText($('machines-note'), empty > 0 ? `${jobs.length} 台在跑，空 ${empty} 台` : `${jobs.length} 台全滿`);
 }
 
+function drawOwn({ now }) {
+  const box = $('own');
+  setText($('own-note'), ownNote(now));
+  if (!now.own) {
+    console.info('[主控台] 資料裡沒有自己的機器，收集程式可能還沒換新');
+    box.replaceChildren(h('p', { class: 'clear' }, '暫時讀不到。'));
+    return;
+  }
+  const groups = ownMachines(now);
+  const waiting = ownWaiting(now);
+  box.replaceChildren(
+    ...(groups.length
+      ? groups.map((g) => h('div', { class: 'machine' }, h('h3', {}, g.name, h('small', {}, `${g.jobs.length} 項在跑`)), h('div', { class: 'berths' }, ...berths(box, g.jobs))))
+      : [h('p', { class: 'clear' }, '現在沒有檢查在自己的機器上跑。')]),
+    waiting.length ? h('p', { class: 'aside' }, `還有 ${waiting.length} 項在等自己的機器，最久 `, h('span', { 'data-since': waiting[0].since })) : '');
+}
+
 function tickMachines(t) {
-  for (const el of $('berths').querySelectorAll('a.berth')) {
+  for (const el of document.querySelectorAll('a.berth')) {
     const secs = Math.max(0, (t - Number(el.dataset.start)) / 1000);
     const typ = Number(el.dataset.typ) || 0;
     const slow = typ > 0 && secs > typ * 1.5 && secs > 300;
@@ -375,7 +385,7 @@ function tickRelease() {
   setText($('release-note'), old ? `資料停在 ${clock(releaseAt)}` : release ? `${release.version} → ${release.next}，${counted}／${release.need} 包` : '');
 }
 
-const PARTS = { now: [drawMachines, drawQueue], prs: [drawPrs], pack: [drawPack], main: [drawMain], hour: [drawHour], progress: [drawProgress], release: [drawRelease] };
+const PARTS = { now: [drawOwn, drawMachines, drawQueue], prs: [drawPrs], pack: [drawPack], main: [drawMain], hour: [drawHour], progress: [drawProgress], release: [drawRelease] };
 
 function draw() {
   for (const [key, fns] of Object.entries(PARTS)) {
@@ -407,7 +417,7 @@ function tick() {
   alarm.hidden = !message;
   setText(alarm, message);
   setText($('stamp-text'), `最後更新 ${clock(at)}（${ago(serverNow() - at)}）`);
-  setText($('verdict'), stale ? '下面是停住那一刻的樣子，不是現在。' : verdictText(data));
+  setText($('verdict'), stale ? '下面是停住那一刻的樣子，不是現在。' : verdictText(data.now, viewNow(), byKind));
   const t = viewNow();
   tickMachines(t);
   tickWaits(t);

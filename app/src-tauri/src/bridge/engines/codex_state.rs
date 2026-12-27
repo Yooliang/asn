@@ -52,11 +52,23 @@ fn held(path: &Path) -> bool {
     }
 }
 #[cfg(not(windows))]
-fn held(_path: &Path) -> bool {
-    true // 非 Windows 只看檔案在不在
+fn held(path: &Path) -> bool {
+    match std::fs::OpenOptions::new().read(true).write(true).open(path) {
+        Ok(f) => f.try_lock().is_err(),
+        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+    }
 }
 
-/// 正被某個行程開著的 thread id 集合。exists_only＝只看鎖檔在不在（測試與不支援的平台用）
+pub fn held_since_ms(home: &Path, id: &str, exists_only: bool) -> Option<u64> {
+    let path = home.join("thread-writer-locks").join(format!("{id}.lock"));
+    let meta = std::fs::metadata(&path).ok()?;
+    if !exists_only && !held(&path) {
+        return None;
+    }
+    let at = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+    Some(at.map_or(0, |d| d.as_millis() as u64))
+}
+
 pub fn locked_thread_ids(home: &Path, exists_only: bool) -> crate::key_tables::ThreadIdSet {
     let dir = home.join("thread-writer-locks");
     let Ok(rd) = std::fs::read_dir(&dir) else { return HashSet::new() };
@@ -264,6 +276,25 @@ mod tests {
         let ids = locked_thread_ids(d.path(), true);
         assert_eq!(ids.into_iter().collect::<Vec<_>>(), vec![A.to_string()]);
         assert!(locked_thread_ids(&d.path().join("none"), true).is_empty());
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn 視窗整個被關掉留下的鎖檔_沒人鎖著就不算開著_7689() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().join("thread-writer-locks");
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join(format!("{A}.lock"));
+        std::fs::write(&f, "").unwrap();
+        assert!(locked_thread_ids(d.path(), false).is_empty(), "殘檔：沒人鎖著");
+        assert_eq!(held_since_ms(d.path(), A, false), None);
+        let owner = std::fs::OpenOptions::new().read(true).write(true).open(&f).unwrap();
+        owner.lock().unwrap();
+        assert_eq!(locked_thread_ids(d.path(), false).len(), 1, "有人鎖著");
+        assert!(held_since_ms(d.path(), A, false).is_some_and(|t| t > 0));
+        drop(owner);
+        assert!(locked_thread_ids(d.path(), false).is_empty(), "查的時候沒有把鎖留在自己手上，放掉就不算開著");
+        assert_eq!(held_since_ms(d.path(), B, false), None, "沒有這個檔");
     }
 
     #[cfg(windows)]

@@ -6,8 +6,8 @@ import { readMigration, runnable } from '../tools/schema-lib.mjs'
 import { dmFixture, one, all, U1, U2, T1, PHN, PC, W1, W2, WEB, CLD, Q2, QW, P1, P2, P9, ME, AI1, AI2 } from './_dm_fixture.mjs'
 
 closeAtEnd()
-const API = '20261224020400_pair_api.sql'
-const INDEXES = ['20261224020100_room_messages_push_due_idx.sql', '20261224020200_room_messages_node_at_idx.sql', '20261224020300_rooms_pair_b_idx.sql']
+const API = '20261227500600_pair_api.sql'
+const INDEXES = ['20261227500300_room_messages_push_due_idx.sql', '20261227500400_room_messages_node_at_idx.sql', '20261227500500_rooms_pair_b_idx.sql']
 const downOf = f => readMigration(`../rollback/${f.replace('.sql', '_down.sql')}`)
 const { open, skip } = await dmFixture()
 
@@ -435,15 +435,15 @@ test('#3069 靜態：索引不擋寫入、一支只做一件；沒有刪資料�
   }
   assert.deepEqual(destructiveParts(readMigration(API)), [])
   for (const sql of [readMigration(API), downOf(API)]) assert.match(sql, /^begin;\n\nset local lock_timeout = '5s';$/m)
-  const { db } = await open()
+  const { db } = await open({ upto: '20261227500750' })
   const left = () => all(db, `select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('relay', 'public') and (p.proname ~ '^(asn_relay_)?pair_' or p.proname in ('dm_actor', 'dm_state', 'dm_name', 'dm_who', 'dm_rooms_on_node', 'dm_nodes', 'dm_identity_has_node', 'asn_relay_room_ack', 'asn_relay_room_delivered'))`)
   assert.ok((await left()).length > 20)
-  await db.exec(downOf('20261224020500_pair_hooks.sql'))
+  await db.exec(downOf('20261227500700_pair_hooks.sql'))
   await db.exec(downOf(API))
   assert.deepEqual(await left(), [])
   assert.equal(await one(db, `select count(*)::int from pg_trigger where tgname like 'room_cursors_%gone'`), 0)
   await db.exec(runnable(readMigration(API)))
-  await db.exec(runnable(readMigration('20261224020500_pair_hooks.sql')))
+  await db.exec(runnable(readMigration('20261227500700_pair_hooks.sql')))
   assert.ok((await left()).length > 20, '退回之後可以再套')
 })
 

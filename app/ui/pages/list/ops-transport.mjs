@@ -8,5 +8,5 @@ export const { launchSetup: launchSetupApi, localTerm: localTermApi, partnerNoti
 export const { remoteSetup: remoteSetupApi } = picked.phoneOnly ?? {}
 export const opDialogApi = chatBarApi ?? { ...opsApi, ...launchApi }
 export const phoneBarApi = picked.kind === 'phone' ? Object.freeze({ ...opDialogApi, ...modelsApi, authStatus: () => authApi.status() }) : null
-export const phoneUsageApi = picked.kind === 'phone' ? { partnerUsageSince: body => opsApi.partnerUsageSince(body) } : null
+export const phoneUsageApi = picked.kind !== 'desktop' ? { partnerUsageSince: body => opsApi.partnerUsageSince(body) } : null
 export const narrowPeerVerifyApi = picked.kind === 'phone' ? peerVerifyApi : null

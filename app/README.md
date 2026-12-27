@@ -40,7 +40,7 @@ npm run build        # 出 asn 二進位、bundle/deb/*.deb、bundle/appimage/*.
 
 已知差異：開允許清單內的網址用 `xdg-open`；提示音在 WebKitGTK 上可能要先點過視窗才有聲（不像 WebView2 可背景播放）；右下角置頂提示在 Wayland 上「不搶焦點」行為需實機確認；`--shot` 端到端截圖與 `test/smoke/lib/mem.mjs` 僅 Windows。
 
-關掉好友名單視窗＝結束程式。
+關掉好友名單視窗預設縮到系統匣、繼續收信；設定「視窗與系統匣」的「關閉視窗時」可以改成結束程式。
 
 ## 身分與心跳
 
@@ -168,8 +168,8 @@ ASN_SHOT_ME='{"winMode":"merged","shotNoChat":true}' node test/smoke/shots/shot.
 node test/smoke/shots/shot.mjs <資料夾>   # （環境變數 ASN_SHOT_AVATARS=1 會示範設備上傳的大頭貼）開假 relay＋真的 asn.exe，名單＋對話＋提示各截一張 PNG（需要真桌面，沙盒裡會是黑的）
 node test/smoke/lib/mem.mjs             # 量閒置記憶體
 ASN_SHOT_NOKEY=1 node test/smoke/shots/shot.mjs <資料夾>        # 模擬沒有節點金鑰的新電腦，只截登入畫面（tabs-login.png）
-ASN_SHOT_LOGIN=none node test/smoke/shots/shot.mjs <資料夾>     # 已有金鑰、還沒登入：只截登入畫面（含「暫時不登入」連結）
-ASN_SHOT_LOGIN=<email> node test/smoke/shots/shot.mjs <資料夾>  # 模擬已登入：啟動後自動把這台綁到帳號（假後端收得到 node_claim）；不給 ASN_SHOT_LOGIN 時是「已有金鑰、選了暫時不登入」，照舊進名單
+ASN_SHOT_LOGIN=none node test/smoke/shots/shot.mjs <資料夾>     # 已有金鑰、還沒登入：只截登入畫面
+ASN_SHOT_LOGIN=<email> node test/smoke/shots/shot.mjs <資料夾>  # 模擬已登入：啟動後自動把這台綁到帳號（假後端收得到 node_claim）；不給 ASN_SHOT_LOGIN 時用只有截圖模式認得的記號直接進名單
 ```
 
 所有測試與截圖只連 `127.0.0.1` 的假 relay（`test/fake-relay.mjs`），不碰真實後端；`--shot` 若 `ASN_RELAY_URL` 不是本機會直接拒絕。

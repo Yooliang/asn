@@ -161,6 +161,16 @@ pub async fn publish_until_known<S: Fn(&str) + ?Sized>(relay: &Relay, dir: &Path
     }
 }
 
+#[cfg(desktop)]
+pub fn spawn_publish(relay: &std::sync::Arc<Relay>, work_dir: &Path) -> crate::rt::JoinHandle<()> {
+    let (relay, dir) = (relay.clone(), work_dir.to_path_buf());
+    crate::rt::spawn(async move {
+        let log = crate::bridge::core::BridgeLog::new(Some(dir.join("bridge.log")));
+        let say = |line: &str| log.line(&format!("{LOG_PREFIX}{line}"));
+        publish_until_known(&relay, &dir, std::sync::Arc::new(crate::device_id::live::key), &say, RETRY).await;
+    })
+}
+
 pub fn instructions(user_code: &str, expires_in: u64) -> Vec<String> {
     vec![
         "這台主機的設備金鑰還沒有登記為你本人的設備。登記後，你的電腦和手機連這台時就不用再核對指紋。".to_string(),

@@ -150,6 +150,7 @@ pub fn end_text(reason: &str) -> &'static str {
     match reason {
         "rejected" => "那台沒有接受，可能是現在沒有這個夥伴的畫面，或是那台沒有允許別台看",
         "mobile_off" => "這台電腦不允許移動設備查看終端",
+        "clock_off" => "那台電腦的時間不準，所以看不了。請在那台的系統設定打開「自動設定時間」，再試一次",
         "busy" => "那台有另一個確認還沒處理，請先到那台電腦把它按掉，再重新開始",
         "input_off" => "那台的版本還關著遠端打字，請先更新那台的 ASN，再重新開始",
         "held_prompt" => "對方畫面出現需要本人確認的框，這次觀看和遠端輸入都已經結束。請在那台電腦的畫面上處理完再重新開始",
@@ -160,6 +161,7 @@ pub fn end_text(reason: &str) -> &'static str {
         "input_untrusted" => "這位夥伴的工作資料夾在那台還沒有授權，不能從別台打字。把它「關閉視窗」再「喚醒」一次就可以了。",
         "input_stalled" | "input_stopped" => "網路不穩，打字已經停止，最後幾個字可能沒送到",
         "read_failed" => "那台電腦暫時讀不到畫面，可以試著重新啟動那台的終端服務，或稍後再看一次",
+        "window_gone" => "這位夥伴的視窗關掉或重開了，這次觀看已經結束",
         "seal_failed" => "那台電腦這次沒能把畫面傳過來，請稍後再看一次；一直這樣的話，請重新啟動那台的 ASN",
         "ctl_lost" => "那台電腦連不上伺服器，已經停止傳畫面，等它連上網路後再看一次",
         "not_allowed" => "那台電腦剛剛關掉了允許別台查看，這次觀看已經結束",
@@ -275,7 +277,7 @@ mod tests {
         v.remove("s3");
         assert_eq!(v.take_end("s3"), None);
         assert_eq!(end_text("read_failed"), "那台電腦暫時讀不到畫面，可以試著重新啟動那台的終端服務，或稍後再看一次");
-        for code in ["read_failed", "seal_failed", "ctl_lost", "not_allowed", "session_gone", "input_idle", "input_stopped", "input_untrusted"] {
+        for code in ["read_failed", "window_gone", "seal_failed", "ctl_lost", "not_allowed", "session_gone", "input_idle", "input_stopped", "input_untrusted"] {
             let t = end_text(code);
             assert_ne!(t, end_text("沒有這個代碼"), "{code} 要有自己的一句話");
             assert!(!t.contains('_') && t.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)), "{t}");

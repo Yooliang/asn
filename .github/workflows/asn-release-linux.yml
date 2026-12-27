@@ -98,7 +98,7 @@ jobs:
   linux:
     needs: guard
     if: needs.guard.outputs.auto == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 90
     permissions:
       contents: read
@@ -111,7 +111,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # apt 套件：只還原 .deb 快取、不儲存（快取由 main 上的 CI 更新；這裡不寫快取）
       - name: 算 apt 快取 key
         id: aptkey
         working-directory: ${{ github.workspace }}
@@ -121,10 +120,10 @@ jobs:
 
       - name: 還原 apt 套件快取
         id: aptcache
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ${{ runner.temp }}/apt-cache
-          key: apt-cache-${{ runner.os }}-${{ hashFiles('ci/apt-build-packages.txt', 'ci/apt-install.sh') }}-${{ steps.aptkey.outputs.week }}
+          key: apt-cache-${{ runner.os }}-${{ runner.environment }}-22.04-${{ hashFiles('ci/apt-build-packages.txt', 'ci/apt-install.sh') }}-${{ steps.aptkey.outputs.week }}
 
       - name: 安裝系統依賴
         id: aptinstall
@@ -137,7 +136,14 @@ jobs:
           mapfile -t pkgs < <(grep -vE '^\s*(#|$)' "$GITHUB_WORKSPACE/ci/apt-build-packages.txt")
           bash "$GITHUB_WORKSPACE/ci/apt-install.sh" "${pkgs[@]}"
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - name: 儲存 apt 套件快取
+        if: steps.aptinstall.outcome == 'success' && steps.aptcache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/apt-cache
+          key: ${{ steps.aptcache.outputs.cache-primary-key }}
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
           cache: npm
@@ -147,10 +153,10 @@ jobs:
         with:
           toolchain: stable
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           workspaces: app/src-tauri -> target
-          key: release-linux
+          key: release-linux-22.04
           save-if: false
 
       - name: 安裝前端依賴
@@ -182,15 +188,15 @@ jobs:
           node ../release/prep.mjs
           node ../build/build-hooks-exe.mjs
 
-      # npm run build 用 tauri.nosign.conf.json（createUpdaterArtifacts=false，不產更新器檔與 .sig），Linux 只會有 deb 與 AppImage；
-      # 打包 AppImage 會從 GitHub 抓工具，外部服務 5xx／逾時才重試（最多 3 次），其他失敗照常紅
       - name: 建置 deb 與 AppImage
         env:
-          # build.rs 看到它又帶了 test-hooks feature 就在編譯期失敗
           ASN_SHIPPING_BUILD: '1'
         run: |
           set -euo pipefail
-          bash "$GITHUB_WORKSPACE/ci/retry-external.sh" "建置 deb 與 AppImage" --before 'rm -rf "$GITHUB_WORKSPACE/app/src-tauri/target/release/bundle/appimage" "$HOME/.cache/tauri"' -- npm run build
+          bash "$GITHUB_WORKSPACE/ci/retry-external.sh" "建置 deb 與 AppImage" --before 'rm -rf "$GITHUB_WORKSPACE/app/src-tauri/target/release/bundle/appimage" "$HOME/.cache/tauri"' -- npm run build -- --verbose
+
+      - name: 檢查 AppImage 帶齊要用的檔
+        run: bash "$GITHUB_WORKSPACE/ci/check-appimage.sh" src-tauri/target/release/bundle/appimage/ASN.AppDir 2.35
 
       - name: 需要成品的測試（端到端）
         timeout-minutes: 15
@@ -207,6 +213,13 @@ jobs:
         run: |
           set -euo pipefail
           xvfb-run -a node ../build/hooks-proof.mjs
+
+      - name: 安裝中文字型（冒煙量版面要用）
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          bash "$GITHUB_WORKSPACE/ci/apt-install.sh" --no-install-recommends fonts-droid-fallback
+          [ -n "$(fc-list :lang=zh)" ] || { echo "裝完仍然沒有中文字型" >&2; exit 1; }
 
       - name: 冒煙測試（畫面啟動）
         run: |
@@ -259,9 +272,9 @@ jobs:
         with:
           node-version: '22'
 
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # 2026-10-16 的 toolchain: stable commit（當時 stable 分支頂端，分支之後已前進）；版本由 toolchain: stable 指定
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
         with:
-          toolchain: stable
+          toolchain: 1.100.1
 
       - name: 安裝交叉編譯工具
         timeout-minutes: 15
@@ -584,6 +597,7 @@ jobs:
           NEEDS_JSON: ${{ toJSON(needs) }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           GUARD_STEP: ${{ needs.guard.outputs.failed_step }}
+          ASN_CI_PUBLISH: ${{ vars.ASN_CI_PUBLISH == 'true' }}
         run: |
           set -euo pipefail
           node release/notify_run.mjs --out "$RUNNER_TEMP/notify.md"
@@ -607,7 +621,7 @@ jobs:
     needs: linux-site-publish
     if: vars.ASN_CI_PUBLISH == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     environment: site-record
     permissions:
       contents: read
@@ -622,6 +636,13 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
+
+      - name: 等官網 latest.json 換成這一版並有 Linux 項
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          node release/wait_site_latest.mjs --version "${TAG#linux-v}" --linux
 
       - name: 寫官網版本紀錄（金鑰只在這一步的 env）
         env:

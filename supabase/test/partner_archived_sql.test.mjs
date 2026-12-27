@@ -110,10 +110,10 @@ test('實跑：整條 migration 套完，讀封存表的資料庫函式只有登
     where p.prosrc ilike '%partner_archives%' order by 1`)).rows
   assert.deepEqual(rows.map(r => r.f), [
     'public.asn_relay_list',
-    'public.asn_relay_pair_post',
     'public.asn_relay_partner_archive',
     'public.asn_relay_partner_sync',
     'relay.messages_unarchive_sender',
+    'relay.pair_put',
     'relay.partner_archived',
   ])
   const listSrc = rows.find(r => r.f === 'public.asn_relay_list').s

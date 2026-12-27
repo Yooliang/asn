@@ -43,18 +43,13 @@ impl Opts {
     }
 }
 
-/// 失敗原因。訊息都是固定文字或後台的錯誤代碼，不含任何密文或密碼
 #[derive(Debug, PartialEq)]
 pub enum Failure {
-    /// 本人按了取消
     Denied,
-    /// 沒有人在期限內確認
     Expired,
-    /// 後台或網路的問題
     Backend(String),
-    /// 這邊（請求端）取消了：不再等，回來的密文也丟棄不開封
+    SentButLost,
     Cancelled,
-    /// 取回的密文解不開（金鑰不對、被竄改、編號對不上）：**不交付任何東西**
     DecryptFailed,
 }
 
@@ -65,6 +60,7 @@ impl std::fmt::Display for Failure {
             Failure::Expired => f.write_str("等不到確認，請求已過期"),
             Failure::Cancelled => f.write_str("已取消，沒有取得密碼"),
             Failure::Backend(e) => write!(f, "{}", crate::err_code::strip_code(e)),
+            Failure::SentButLost => f.write_str("你已經送出，但剛好斷線沒收到，請再要一次"),
             Failure::DecryptFailed => f.write_str("收到的內容解不開，已丟棄，沒有交付任何東西"),
         }
     }
@@ -76,6 +72,8 @@ pub struct StartInfo<'a> {
     pub fingerprint: &'a str,
     pub seconds_left: u64,
 }
+
+const NET_GRACE: Duration = Duration::from_millis(if cfg!(test) { 100 } else { 10_000 });
 
 pub async fn request_secret(be: &dyn Backend, opts: &Opts, on_start: &mut dyn FnMut(&StartInfo)) -> Result<Zeroizing<Vec<u8>>, Failure> {
     let is_cancelled = || opts.cancel.is_some_and(|c| c());
@@ -96,14 +94,21 @@ pub async fn request_secret(be: &dyn Backend, opts: &Opts, on_start: &mut dyn Fn
     };
     let started = wire::parse_started(&started_json).map_err(Failure::Backend)?;
     on_start(&StartInfo { id: &started.id, fingerprint: &fingerprint(&pub_b64), seconds_left: started.seconds_left });
-    // 本地也自己算一次期限（後台說過期就會回 expired；這裡多給 10 秒的網路寬限，免得後台不回應時永遠等下去）
-    let deadline = Instant::now() + Duration::from_secs(started.seconds_left + 10);
+    let deadline = Instant::now() + Duration::from_secs(started.seconds_left) + NET_GRACE;
     let fetch_body = wire::build_fetch_body(&started.id).map_err(Failure::Backend)?;
     loop {
         if is_cancelled() {
             return Err(Failure::Cancelled);
         }
-        match wire::parse_fetched(&be.fetch(fetch_body.clone()).await.map_err(Failure::Backend)?).map_err(Failure::Backend)? {
+        let fetched = match be.fetch(fetch_body.clone()).await {
+            Ok(v) => v,
+            Err(e) if crate::relay::is_transient_api_err(&e) && Instant::now() < deadline => {
+                tokio::time::sleep(opts.poll).await;
+                continue;
+            }
+            Err(e) => return Err(Failure::Backend(e)),
+        };
+        match wire::parse_fetched(&fetched).map_err(Failure::Backend)? {
             Fetched::Pending => {
                 if Instant::now() >= deadline {
                     return Err(Failure::Expired);
@@ -112,13 +117,11 @@ pub async fn request_secret(be: &dyn Backend, opts: &Opts, on_start: &mut dyn Fn
             }
             Fetched::Denied => return Err(Failure::Denied),
             Fetched::Expired => return Err(Failure::Expired),
-            Fetched::Delivered => return Err(Failure::Backend("這筆請求的密文已被取走過".into())),
+            Fetched::Delivered => return Err(Failure::SentButLost),
             Fetched::Answered(cipher) => {
-                // 取消了：連解密都不做，授權碼不交出去（私鑰隨 key 丟棄）
                 if is_cancelled() {
                     return Err(Failure::Cancelled);
                 }
-                // key 在這裡被消耗：解密不論成敗，私鑰都沒了
                 return key.open(&started.id, &cipher).map_err(|e: CryptoError| {
                     let _ = e;
                     Failure::DecryptFailed

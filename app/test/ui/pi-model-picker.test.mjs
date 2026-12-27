@@ -8,7 +8,7 @@ import { cleanPiModels } from '../../ui/lib/launch/pi-models.mjs'; import { jsSo
 const MODELS = [
   { provider: 'minimax', model: 'MiniMax-M2.7' }, { provider: 'minimax', model: 'MiniMax-M3.1-Flash' },
   { provider: 'openai-codex', model: 'gpt-6' }, { provider: 'anthropic', model: 'claude-sonnet-5' },
-  { provider: 'weird', model: 'a:b@c' },   // 後台的模型欄位收不下（: @）：不列
+  { provider: 'weird', model: 'a[b]' },
 ]
 
 test('列出所有已登入的提供者（可以跨廠商），依提供者分組；送不出去的不列', () => {
@@ -30,5 +30,5 @@ test('第 2 步：手機與別台電腦用那台啟動設定摘要的 pi_models 
   assert.match(jsSource('ui/lib/partner/partner-ops-ui.mjs'), /if \(pi\.groups && !pi\.groups\.some\(g => g\.options\.some\(o => o\.value === form\.model\)\)\) \{ st\.error = PI_MODEL_PICK_ERR; return \}/, '選單外的不送')
   const l = jsSource('ui/pages/list/list.js')
   assert.match(l, /const pm = remoteLaunchers\.value\[node\]\?\.pi_models/)
-  assert.deepEqual(piModelChoices(cleanPiModels([{ provider: 'p', model: 'a@b' }, { provider: 'p', model: 'ok-1' }])).groups[0].options.map(o => o.value), ['p/ok-1'])
+  assert.deepEqual(piModelChoices(cleanPiModels([{ provider: 'p', model: 'a[b]' }, { provider: 'p', model: 'ok-1' }])).groups[0].options.map(o => o.value), ['p/ok-1'])
 })

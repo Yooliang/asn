@@ -30,13 +30,15 @@ export const parsePolicy = value => {
   return { directives: out, dup }
 }
 
+export const SCRIPT_SRC = "'self' 'wasm-unsafe-eval'"
+
 export const policyProblems = (value, relay = RELAY_URL) => {
   if (typeof value !== 'string' || !value.trim()) return ['沒有安全政策']
   const host = new URL(relay).host
   const { directives, dup } = parsePolicy(value)
   const problems = dup.map(d => `安全政策的 ${d} 寫了兩次`)
-  if ((directives.get('script-src') ?? []).join(' ') !== "'self'") problems.push(`script-src 要只有 'self'，現在是「${(directives.get('script-src') ?? []).join(' ')}」`)
-  if (/unsafe-eval/i.test(value)) problems.push('安全政策不能有 unsafe-eval')
+  if ((directives.get('script-src') ?? []).join(' ') !== SCRIPT_SRC) problems.push(`script-src 要只有 ${SCRIPT_SRC}，現在是「${(directives.get('script-src') ?? []).join(' ')}」`)
+  if (/'unsafe-eval'/i.test(value)) problems.push('安全政策不能有 unsafe-eval')
   const connect = [...(directives.get('connect-src') ?? [])].sort()
   const want = [`https://${host}`, `wss://${host}`].sort()
   if (connect.join(' ') !== want.join(' ')) problems.push(`connect-src 只能有 ${want.join(' 與 ')}，現在是「${connect.join(' ')}」`)

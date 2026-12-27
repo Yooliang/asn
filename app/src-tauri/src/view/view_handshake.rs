@@ -145,10 +145,9 @@ pub fn d_start(key: &DeviceKey, s: &Session, now_s: i64) -> Result<(Eph, String)
     Ok((eph, sig))
 }
 
-/// T 收到請求：用本機記住的 D 公鑰（d_pub）驗，全部驗過才接受。回（T 的一次性公鑰, T 的簽章, 這次的金鑰）
 pub fn t_accept(d_pub: &str, key: &DeviceKey, s: &Session, d_eph: &str, d_sig: &str, now_s: i64) -> Result<(String, String, SessionKey), String> {
     if !s.live_at(now_s) {
-        return Err("這次觀看已經過期".into());
+        return Err(OUT_OF_TIME.into());
     }
     if !device_id::verify(d_pub, &s.d_message(d_eph), d_sig) {
         return Err("對方的簽章對不上".into());
@@ -171,6 +170,8 @@ pub fn d_finish(t_pub: &str, eph: Eph, s: &Session, t_eph: &str, t_sig: &str, no
     }
     derive(eph, s, &d_eph, t_eph, t_eph)
 }
+
+pub const OUT_OF_TIME: &str = "這次觀看已經過期";
 
 #[cfg(test)]
 mod tests {

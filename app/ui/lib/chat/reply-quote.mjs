@@ -1,15 +1,14 @@
-// 針對某則訊息回覆（#225）的純邏輯：摘要、引用行、回覆對象、組出要送的內文、點引用找回原訊息。電腦版與手機版共用。
-// 引用以固定格式的「第一行」寫進內文：「↩ 回覆 作者：摘要」。這樣舊版用戶端看到的就是這行文字，
-// AI 收到的信也有明確的引用；新版用戶端把這一行拆出來畫成引用列。群組另外由後台記下被回覆的序號（用來點回原訊息、自動 @ 原作者）。
-// 給人看的文字純繁體中文；不顯示任何成員鍵或代號。
-
 import { LABEL_HIDDEN_MARKS, PARTNER_NAME_MAX } from '../partner/partner-name.mjs'
+import { FILE_LABEL, PHOTO_LABEL, photoLines } from '../photo/photo.mjs'
+import { cutText } from '../core/value.mjs'
+import { flatMarkdownText, markdownPlainText } from './markdown.mjs'
+import { hasMention } from './mention-match.mjs'
 
 export const QUOTE_PREFIX = '↩ 回覆 '
 export const EXCERPT_MAX = 40
+const ROOM_EXCERPT_MAX = 80
 const QUOTE_RE = new RegExp(`^↩ 回覆 ([^：\\n]{1,${PARTNER_NAME_MAX}})：([^\\n]*)(?:\\n|$)`)
 
-// 拆出第一行的引用：{ quote: { author, excerpt } | null, body }
 export function splitQuote(text) {
   const t = String(text ?? '')
   const m = QUOTE_RE.exec(t)
@@ -17,36 +16,55 @@ export function splitQuote(text) {
   return { quote: { author: m[1].trim(), excerpt: m[2].trim() }, body: t.slice(m[0].length) }
 }
 
-// 一行摘要：去掉開頭的引用行、空白壓成一個、超過 n 字加刪節號
-export function excerptOf(text, n = EXCERPT_MAX) {
-  const body = splitQuote(text).body
-  const t = body.replace(/\s+/g, ' ').trim()
+const LABEL_LINES = new RegExp(`^(?:(?:${PHOTO_LABEL}|${FILE_LABEL})[^\\n]*\\n)*`)
+export function withoutQuote(text) {
+  const t = String(text ?? ''), labels = LABEL_LINES.exec(t)[0]
+  const { quote, body } = splitQuote(t.slice(labels.length))
+  return (quote ? body.trim() || labels.trim() : t.trim()) || t
+}
+
+const oneLine = text => String(text ?? '').replace(/\s+/g, ' ').trim()
+const cutLine = (t, n) => {
   const chars = [...t]
-  if (chars.length <= n || (chars.length === n + 1 && t.endsWith('…'))) return t
-  return `${chars.slice(0, n).join('')}…`
+  return chars.length <= n || (chars.length === n + 1 && t.endsWith('…')) ? t : `${chars.slice(0, n).join('')}…`
+}
+export const excerptOf = (text, n = EXCERPT_MAX) => cutLine(oneLine(splitQuote(text).body), n)
+
+export const roomExcerpt = raw => ({ excerpt: cutText(oneLine(raw), ROOM_EXCERPT_MAX), ...([...String(raw ?? '')].length >= ROOM_EXCERPT_MAX ? { cut: true } : {}) })
+
+export const quotable = m => (splitQuote(m?.text).body.trim() ? m.text : photoLines(m?.photos))
+
+const SHOWN = { ai: true }
+const quotedSource = (quote, m) => {
+  const body = splitQuote(quotable(m)).body, said = oneLine(quote.excerpt), head = said.replace(/…$/, '').trim()
+  const cut = quote.cut === true || head !== said
+  return [body, `${photoLines(m?.photos)}\n${body}`].find(t => oneLine(t) === said || (cut && head && oneLine(t).startsWith(head)))
+}
+export function quoteShown(quote, m = null) {
+  const source = m ? quotedSource(quote, m) : undefined
+  return source === undefined
+    ? { found: false, text: flatMarkdownText(quote?.excerpt, { ...SHOWN, cut: quote?.cut === true }) }
+    : { found: true, text: cutLine(markdownPlainText(source, SHOWN), Number.isInteger(quote.seq) ? ROOM_EXCERPT_MAX : EXCERPT_MAX) }
 }
 
 const cleanAuthor = a => [...String(a ?? '').replace(/[\p{Cc}\p{Zl}\p{Zp}：「」『』[\]【】]/gu, '').replace(LABEL_HIDDEN_MARKS, '')].slice(0, PARTNER_NAME_MAX).join('').trim()
 export const quoteLine = (author, text) => `${QUOTE_PREFIX}${cleanAuthor(author) || '對方'}：${excerptOf(text)}`
 
-// 點了某一則的「回覆」：回 { author, excerpt, seq, index, mention }；系統訊息、沒有文字的不能回覆。
-// mention：群組裡回覆別人，自動 @ 對方（只在對方是可點名的成員時）；回覆自己、個人聊天不 @
 export function replyTarget(m, { friend, meName, index } = {}) {
   if (!m || m.k === 'sys') return null
-  const excerpt = excerptOf(m.text)
+  const excerpt = excerptOf(quotable(m))
   if (!excerpt) return null
   const mine = m.k === 'me'
   const author = mine ? String(meName || '我') : String(m.who || friend?.nick || '對方')
   const can = friend?.room === true && !mine && (friend.mentionable ?? []).some(t => t.label === author)
-  return { author, excerpt, seq: Number.isInteger(m.seq) ? m.seq : undefined, index, mention: can ? author : '' }
+  return { author, excerpt, shown: quoteShown({ excerpt }, m).text, seq: Number.isInteger(m.seq) ? m.seq : undefined, index, mention: can ? author : '', ...(can ? { names: friend.mentionable.map(t => t.label) } : {}) }
 }
 
-// 組出要送的內文：引用行＋（自動 @ 對方）＋使用者打的字；沒打字回空字串
 export function composeReply(target, draft) {
   let d = String(draft ?? '').trim()
   if (!d) return ''
   if (!target) return d
-  if (target.mention && !d.includes(`@${target.mention}`)) d = `@${target.mention} ${d}`
+  if (target.mention && !hasMention(d, target.mention, target.names ?? [])) d = `@${target.mention} ${d}`
   return `${QUOTE_PREFIX}${cleanAuthor(target.author) || '對方'}：${target.excerpt}\n${d}`
 }
 
@@ -66,7 +84,7 @@ export function findQuoted(log, index, quote, { meName } = {}) {
     const m = log[i]
     if (!m || m.k === 'sys') continue
     if (byMe ? m.k !== 'me' : m.k !== 'them' || (m.who && cleanAuthor(m.who) !== author)) continue
-    if (excerptOf(m.text, 1e9).startsWith(ex)) return i
+    if (excerptOf(quotable(m), 1e9).startsWith(ex)) return i
   }
   return -1
 }

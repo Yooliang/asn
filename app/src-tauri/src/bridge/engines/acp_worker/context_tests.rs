@@ -67,13 +67,13 @@ fn put(w: &Worker, sid: &str, read: ContextRead) -> Arc<Probe> {
 fn 內容用量_2760_收過新值才記_說不合理就清_沒聽到時只給同一段對話() {
     let mut last = None;
     assert_eq!(remember_context(&mut last, "s1", ContextRead::Unheard), None);
-    assert_eq!(remember_context(&mut last, "s1", ContextRead::Known(10, 100)), Some((10, 100)));
-    assert_eq!(remember_context(&mut last, "s1", ContextRead::Unheard), Some((10, 100)));
+    assert_eq!(remember_context(&mut last, "s1", ContextRead::Known(10, 100)), Some((10, Some(100))));
+    assert_eq!(remember_context(&mut last, "s1", ContextRead::Unheard), Some((10, Some(100))));
     assert_eq!(remember_context(&mut last, "s2", ContextRead::Unheard), None, "換了對話不沿用");
-    assert_eq!(remember_context(&mut last, "s1", ContextRead::Known(30, 100)), Some((30, 100)));
+    assert_eq!(remember_context(&mut last, "s1", ContextRead::Known(30, 100)), Some((30, Some(100))));
     assert_eq!(remember_context(&mut last, "s1", ContextRead::Unknown), None);
     assert_eq!(remember_context(&mut last, "s1", ContextRead::Unheard), None, "說過不合理之後不再拿舊值出來");
-    assert_eq!(remember_context(&mut last, "", ContextRead::Known(5, 10)), Some((5, 10)));
+    assert_eq!(remember_context(&mut last, "", ContextRead::Known(5, 10)), Some((5, Some(10))));
     assert_eq!(remember_context(&mut last, "", ContextRead::Unheard), None, "還沒有對話編號時不記，免得換班後對上別段");
 }
 
@@ -85,15 +85,15 @@ async fn 內容用量_2760_驅動死了或換新驅動還沒送用量_名單保�
     assert_eq!(w.session_id(), "s1");
     assert_eq!(w.context_usage(), None);
     let d = put(&w, "s1", ContextRead::Known(1000, 4000));
-    assert_eq!(w.context_usage(), Some((1000, 4000)));
+    assert_eq!(w.context_usage(), Some((1000, Some(4000))));
     d.stop();
-    assert_eq!(w.context_usage(), Some((1000, 4000)), "驅動死了保留最後已知值");
+    assert_eq!(w.context_usage(), Some((1000, Some(4000))), "驅動死了保留最後已知值");
     w.st.lock().unwrap().driver = None;
-    assert_eq!(w.context_usage(), Some((1000, 4000)), "沒有驅動也保留");
+    assert_eq!(w.context_usage(), Some((1000, Some(4000))), "沒有驅動也保留");
     put(&w, "s1", ContextRead::Unheard);
-    assert_eq!(w.context_usage(), Some((1000, 4000)), "新驅動接回同一段對話、還沒送用量時沿用");
+    assert_eq!(w.context_usage(), Some((1000, Some(4000))), "新驅動接回同一段對話、還沒送用量時沿用");
     put(&w, "s1", ContextRead::Known(2000, 4000));
-    assert_eq!(w.context_usage(), Some((2000, 4000)));
+    assert_eq!(w.context_usage(), Some((2000, Some(4000))));
     put(&w, "s1", ContextRead::Unknown);
     assert_eq!(w.context_usage(), None, "送來不合理的值：清掉，不繼續顯示舊數字");
     put(&w, "s1", ContextRead::Unheard);
@@ -106,11 +106,26 @@ async fn 內容用量_2760_接不回舊對話改開新的_帳本還沒更新也�
     let w = worker(dir.path());
     w.i.store.set(&w.i.cfg, "s1");
     put(&w, "s1", ContextRead::Known(3800, 4000));
-    assert_eq!(w.context_usage(), Some((3800, 4000)));
+    assert_eq!(w.context_usage(), Some((3800, Some(4000))));
     put(&w, "s2", ContextRead::Unheard);
     assert_eq!(w.context_usage(), None, "驅動已改開 s2，帳本還是 s1：不拿 s1 的值");
     w.st.lock().unwrap().driver = None;
-    assert_eq!(w.context_usage(), Some((3800, 4000)), "驅動沒了才回到帳本的對話");
+    assert_eq!(w.context_usage(), Some((3800, Some(4000))), "驅動沒了才回到帳本的對話");
     w.i.store.set(&w.i.cfg, "s2");
     assert_eq!(w.context_usage(), None, "帳本換了對話不拿上一段的值");
+}
+
+#[tokio::test]
+async fn _6492_沒有上限的已用_同一段對話沿用_換對話就沒有() {
+    let dir = tempfile::tempdir().unwrap();
+    let w = worker(dir.path());
+    w.i.store.set(&w.i.cfg, "s1");
+    let d = put(&w, "s1", ContextRead::UsedOnly(11_562));
+    assert_eq!(w.context_usage(), Some((11_562, None)));
+    d.stop();
+    assert_eq!(w.context_usage(), Some((11_562, None)), "驅動停掉保留最後的值");
+    put(&w, "s1", ContextRead::Unheard);
+    assert_eq!(w.context_usage(), Some((11_562, None)), "重新起來、還沒回話時沿用");
+    put(&w, "s2", ContextRead::Unheard);
+    assert_eq!(w.context_usage(), None, "換了對話不沿用");
 }

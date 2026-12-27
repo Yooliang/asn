@@ -11,14 +11,19 @@ const verText = v => {
 export const MOD_LINES = {
   installed: mod => `已安裝${verText(mod.version)}，ASN 更新時會一起更新`,
   checking: () => '正在檢查…',
+  installing: () => '正在安裝…',
   no_claude: () => '這台電腦沒有 Claude，裝好 Claude 後重新開啟 ASN 會自動安裝',
-  removed: () => '外掛已被移除，ASN 不會自動重裝',
+  removed: () => '外掛已被移除，夥伴的回答可能送不到手機和對話視窗',
   failed: () => `安裝沒有成功，${RETRY}`,
   update_failed: () => `更新沒有成功，${RETRY}`,
 }
 
-/** 沒有回報（還沒檢查、截圖模式、舊版 Rust）或認不得的狀態＝空字串，畫面不顯示這一行 */
-export function modStatusLine(mod) {
+const MOD_ACTIONS = { removed: '裝回來', failed: '再試一次', update_failed: '再試一次' }
+
+export const modAction = mod => MOD_ACTIONS[mod?.state] ?? ''
+
+export function modStatusLine(mod, fresh = false) {
   const f = mod && typeof mod === 'object' ? MOD_LINES[mod.state] : undefined
-  return f ? f(mod) : ''
+  if (!f) return ''
+  return fresh && mod.state === 'installed' ? `已安裝${verText(mod.version)}。開著的夥伴要重開視窗才會接上` : f(mod)
 }
