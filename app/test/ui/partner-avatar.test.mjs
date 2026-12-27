@@ -79,6 +79,25 @@ test('同步：設備頭像與夥伴頭像共存，各取各的；夥伴編號�
   await core.stop()
 })
 
+test('#8009 頭像格式不對記住該更新時間，同一張不每輪重抓；更新時間變了才再抓', async () => {
+  let members = [node([agent('壞圖', P2, 't1')])]
+  const byPartner = { [P2]: 'data:image/svg+xml;base64,PHN2Zz4=' }
+  const { core, calls } = setup(() => members, byPartner)
+  await core.refreshRoster()
+  await core.refreshRoster()
+  await core.refreshRoster()
+  assert.deepEqual(calls, [`partner:${P2}`], '同一更新時間的壞圖只抓一次')
+  assert.deepEqual(core.avatarMap(), {})
+  byPartner[P2] = PNG2
+  members = [node([agent('壞圖', P2, 't2')])]
+  await core.refreshRoster()
+  assert.deepEqual(calls, [`partner:${P2}`, `partner:${P2}`], '更新時間變了才再抓')
+  assert.equal(core.avatarMap()[partnerAvatarKey(P2)], PNG2)
+  await core.refreshRoster()
+  assert.equal(calls.length, 2, '抓到好圖後照舊不重取')
+  await core.stop()
+})
+
 test('舊傳輸層沒有 partnerAvatar：夥伴這一層略過，設備頭像照常', async () => {
   const members = [node([agent('小文', P1, 't1')], { avatar_updated_at: 'n1' })]
   const { core, calls } = setup(() => members, {}, { withPartnerApi: false })

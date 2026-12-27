@@ -81,6 +81,7 @@ export class AsnCore {
   #lastStatusAt = null
   #unnumberedOffline = []
   #polledAt = new Map()
+  #badAvatars = new Map()
   #onVisible = null
   unsent = null
   constructor({ transport, store, selfNode, windowName, isChatVisible = async () => false, isChatWatched = isChatVisible, isActive = () => typeof document === 'undefined' || document.visibilityState !== 'hidden', now = () => Date.now(), log = () => {}, pollMs = 120_000, rosterMs = 60_000, localMs = 2_000, soonGapMs = 1_000, statusPollMs = STATUS_POLL_MS, aliases = [], backlogAfterMs = 0, stepMs = STEP_MS, hub = null, screen = null, network = null, listPace = null, saveLimit = { size: byteLength, max: SAVE_BUDGET } }) {
@@ -325,12 +326,13 @@ export class AsnCore {
     }
     let changed = false
     for (const key of [...this.avatars.keys()]) if (!want.has(key)) { this.avatars.delete(key); changed = true }
+    for (const key of [...this.#badAvatars.keys()]) if (!want.has(key)) this.#badAvatars.delete(key)
     for (const [key, [at, fetchOne]] of want) {
-      if (this.avatars.get(key)?.at === at) continue
+      if (this.avatars.get(key)?.at === at || this.#badAvatars.get(key) === at) continue
       try {
         const r = await fetchOne()
-        if (isAvatarDataUrl(r?.avatar)) { this.avatars.set(key, { at, data: r.avatar }); changed = true }
-        else this.log(`avatar ${key}: 格式不合，略過`)
+        if (isAvatarDataUrl(r?.avatar)) { this.avatars.set(key, { at, data: r.avatar }); this.#badAvatars.delete(key); changed = true }
+        else { this.#badAvatars.set(key, at); this.log(`avatar ${key}: 格式不合，略過`) }
       } catch (e) { this.log(`avatar ${key} failed: ${e.message}`) }
     }
     if (changed) this.emit('avatars')
