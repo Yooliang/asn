@@ -148,7 +148,7 @@
     "app/ui/lib/mobile/mobile-ops.mjs": 4,
     "app/ui/lib/mobile/mobile-push.mjs": 8,
     "app/ui/lib/mobile/mobile-remote-view.mjs": 2,
-    "app/ui/lib/mobile/mobile-rooms.mjs": 24,
+    "app/ui/lib/mobile/mobile-rooms.mjs": 22,
     "app/ui/lib/mobile/mobile-saved.mjs": 13,
     "app/ui/lib/mobile/mobile-setup.mjs": 32,
     "app/ui/lib/mobile/mobile-speak.mjs": 6,
