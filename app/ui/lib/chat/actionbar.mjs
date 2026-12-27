@@ -412,7 +412,7 @@ export const ActionBar = {
     const engine = computed(() => friendEngine(props.friend))
     const name = computed(() => props.friend?.agent || props.friend?.nick || '')
     const isRoom = computed(() => props.friend?.room === true)
-    const subView = computed(() => subagentView(subs.q))
+    const subView = computed(() => subagentView(subs.q, engine.value))
     const taskList = computed(() => taskView(tasks.q, slot.value.tasks.count, slot.value.tasks.idle))
     const lite = computed(() => Boolean(props.blocked))
     const headWake = computed(() => headCallView(props.friend, opsCtx).kind === 'wake')

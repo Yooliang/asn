@@ -55,18 +55,22 @@ impl PartnerOps {
         self.handover_with(op, &ClaudeSide { ops: self, op, seen: RefCell::new(t) })
     }
 
-    pub(super) fn ask_in_window(&self, op: &Op, t: &switch::Target, path: &Path, tell: impl FnOnce(&str) -> Result<(), String>) -> Result<Option<String>, OpResult> {
+    pub(super) fn ask_in_window(&self, op: &Op, t: &switch::Target, path: &Path, tell: impl FnOnce(&str) -> Result<(), String>, gave_up: &dyn Fn() -> Option<String>) -> Result<Option<String>, OpResult> {
         let label = clean(&t.name, PARTNER_NAME_MAX);
         if let Err(e) = tell(&ask_handoff_text(op.ask.who, op.ask.ctx_pct, op.ask.compactions, path)) {
             self.log.line(&format!("partner_op handover: cannot ask {label} to write handoff: {}", clean(&e, 120)));
             return Err(failed(handoff_wait::fail_text("沒能請它寫交接（訊息送不進那個視窗）")));
         }
-        match self.wait_for_handoff(op, t, path) {
+        match self.wait_for_handoff(op, t, path, gave_up) {
             handoff_wait::HandoffWait::Written => Ok(None),
             handoff_wait::HandoffWait::WindowGone => Err(failed(format!("舊視窗在等交接的時候被關掉了，{}", handoff_wait::FAIL_NEXT_GONE))),
             handoff_wait::HandoffWait::Abandoned => {
                 self.log.line(&format!("partner_op handover: {label} was compacted again while the handoff was being written, round abandoned, old window left open (path {})", path.display()));
                 Err(abandoned(handoff_wait::abandon_text(op.ask.who == Notifier::System)))
+            }
+            handoff_wait::HandoffWait::GaveUp(why) => {
+                self.log.line(&format!("partner_op handover: {label} failed on the handoff request, old window left open"));
+                Err(failed(handoff_wait::fail_text(why.trim_end_matches('。'))))
             }
             handoff_wait::HandoffWait::TimedOut => {
                 self.log.line(&format!("partner_op handover: {label} did not finish the handoff in time, old window left open (path {})", path.display()));
@@ -156,7 +160,7 @@ impl HandoverSide for ClaudeSide<'_> {
 
     fn ask(&self, path: &Path) -> Result<Option<String>, OpResult> {
         let t = self.seen.borrow();
-        self.ops.ask_in_window(self.op, &t, path, |text| self.ops.env.tell(&t.name, text))
+        self.ops.ask_in_window(self.op, &t, path, |text| self.ops.env.tell(&t.name, text), &|| None)
     }
 
     fn unchanged(&self) -> Result<(), String> {

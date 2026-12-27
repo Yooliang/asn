@@ -1,9 +1,10 @@
-use super::engines::{pi, pi_args, pi_control};
+use super::engines::{pi, pi_args, pi_control, pi_fail};
 use super::*;
 use crate::launch::pi_models::safe_name;
 use crate::partner::id::SessionId;
 
 const NO_MODEL: &str = "看不出這個 pi 現在用哪個型號，換班後可能會變成別的，所以沒有換班；請先更新 ASN 的 pi 擴充，或在 pi 裡選一次型號";
+const NOT_A_WINDOW: &str = "這個 pi 沒有開在視窗裡，是別的程式在用它，所以沒有換班";
 const KEY_IN_ARGS: &str = "這個 pi 的 API key 是開的時候用 --api-key 給的，新的 pi 拿不到，所以沒有換班；請先在 pi 裡登入這一家再試";
 
 pub(super) struct PiSide<'a> {
@@ -103,6 +104,9 @@ impl PiSide<'_> {
         if !is_compliant(&self.current_name()) {
             return Err(crate::launch::resume_name::NAME_RULE_TEXT.into());
         }
+        if self.record(self.sid()).is_some_and(|v| !pi::in_a_window(&v)) {
+            return Err(NOT_A_WINDOW.into());
+        }
         self.ops.reopen_preflight()?;
         if self.shares_name() {
             return Err(HANDOVER_SAME_NAME.into());
@@ -164,7 +168,7 @@ impl handover::HandoverSide for PiSide<'_> {
         let w = self.window;
         let t = switch::Target { pid: w.pid, session_id: self.sid().into(), name: w.name.clone(), cwd: w.cwd.clone(), status: w.status.clone(), args: vec![] };
         let (home, id) = (self.ops.env.pi_home(), crate::rand_id::uuid_v4());
-        let told = self.ops.ask_in_window(self.op, &t, path, |text| pi::write_past_hold(&home, self.sid(), &id, &w.name, text, self.ops.env.now_ms()));
+        let told = self.ops.ask_in_window(self.op, &t, path, |text| pi::write_past_hold(&home, self.sid(), &id, &w.name, text, self.ops.env.now_ms()), &|| self.record(self.sid()).and_then(|v| pi_fail::of_mail(&v, &id)));
         if told.is_err() {
             self.note_trouble("the unanswered handoff request is still in the inbox", pi::drop_mail(&home, self.sid(), &id));
         }

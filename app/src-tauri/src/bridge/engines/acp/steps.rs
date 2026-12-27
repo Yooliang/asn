@@ -25,6 +25,9 @@ pub(super) fn unasked_step(update: &Value) -> Option<Req> {
     };
     let mut call = update.clone();
     call["kind"] = json!(kind);
+    if let Some(p) = call.pointer_mut("/rawInput/pattern").filter(|p| title == "glob" && p.as_str().is_some_and(|p| p.starts_with(['{', '[']))) {
+        *p = json!(format!("./{}", p.as_str().unwrap_or_default()));
+    }
     let mut req = describe_acp_request(&json!({ "toolCall": call }));
     req.tool = title.to_string();
     Some(req)
@@ -61,6 +64,13 @@ mod tests {
         assert_eq!((read.category.as_str(), read.paths.clone()), ("read", vec!["/etc/hostname".to_string()]));
         assert_eq!(unasked_step(&step("grep", "other", json!({"pattern": "x", "path": "/a"}))).unwrap().category, "read");
         assert_eq!(unasked_step(&step("bash", "other", json!({"command": "ls"}))).unwrap().category, "execute");
+    }
+
+    #[test]
+    fn 沒先問就動手的步驟_1917_找檔的樣式用大括號開頭_不當成看不懂的參數() {
+        let of = |pattern: &str| unasked_step(&step("glob", "other", json!({"pattern": pattern}))).unwrap().paths;
+        assert_eq!(of("{src,app}/**/*.ts"), ["./{src,app}/**/*.ts"]);
+        assert_eq!(of("/home/u/.ssh/*"), ["/home/u/.ssh/*"]);
     }
 
     #[test]

@@ -2,7 +2,7 @@ use super::*;
 use crate::bridge::compact::{Ctx, Quota, Win};
 use crate::bridge::engines::pi;
 
-const SID: &str = "psid";
+const SID: &str = "0198f000-1111-7222-8333-444444444444";
 
 fn talking(ext: u64, extra: Value) -> Rig {
     let r = rig(Opt::default());
@@ -33,7 +33,7 @@ fn row(at: u64) -> Value {
 fn _1917_pi_自動交接_次數和用量照擴充送的_太舊的擴充不管() {
     let w = win(&talking(6, json!({}))).unwrap();
     assert_eq!((w.name.as_str(), w.count, w.context, w.last_compact_ms), ("小丙", 1, Some(Ctx { pct: 85, at: NOW }), NOW - 60_000));
-    assert_eq!(win(&talking(6, json!({ "compactions": null, "contextUsed": null }))).map(|w| (w.count, w.context)), Some((0, None)), "剛壓縮完它還沒算出用量");
+    assert_eq!(win(&talking(6, json!({ "compactions": null, "lastCompactAt": null, "contextUsed": null }))).map(|w| (w.count, w.context)), Some((0, None)), "剛打開還沒算出用量");
     assert!(win(&talking(5, json!({}))).is_none(), "沒送次數的舊擴充，不能當成壓縮過 0 次");
 }
 
@@ -63,4 +63,31 @@ async fn _1917_pi_自動交接_快滿就走換班_沒開就不動() {
         }
         assert_eq!(r.log.has("開始交接「小丙」"), on, "{:?}", r.log.recent());
     }
+}
+
+#[tokio::test]
+async fn _1917_pi_自動交接_剛壓縮完還沒算出用量_不當成快滿() {
+    let r = talking(6, json!({ "compactions": 3, "contextUsed": null }));
+    r.ops.compact_round(true, 2, 98, not_this).await;
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert!(!r.log.has("開始交接"), "{:?}", r.log.recent());
+}
+
+#[test]
+fn _1917_pi_自動交接_額度用完_沒登入_不是開在視窗裡的_都不動它() {
+    for (why, extra) in [("額度用完", json!({ "error": "402 Insufficient Balance" })), ("沒登入", json!({ "error": "401 invalid api key" })), ("別的程式在用", json!({ "mode": "rpc" }))] {
+        assert!(win(&talking(6, extra)).is_none(), "{why}");
+    }
+    assert!(win(&talking(6, json!({ "mode": "tui" }))).is_some());
+}
+
+#[test]
+fn _1917_pi_子代理_照夥伴代號找到那段對話_程序不在就不看() {
+    use crate::launch::subagents::SubagentsReq;
+    let r = talking(6, json!({}));
+    let directory = r.ops.directory.lock().unwrap().clone().unwrap();
+    let who = directory.list().into_iter().find(|p| p.engine.0 == "pi").unwrap();
+    let (who, began) = (who.id, who.process.unwrap().1);
+    let talk = |alive: bool| SubagentsReq { partner_id: who.clone(), window: None, codex_talk: None, pi_talk: None }.addressed(Some(&directory), &|_| Some(began).filter(|_| alive)).pi_talk;
+    assert_eq!((talk(true).as_deref(), talk(false)), (Some(SID), None));
 }

@@ -29,6 +29,11 @@ fn why(shown: &str, error: &str) -> String {
     }
 }
 
+pub(crate) fn of_mail(record: &Value, mail: &str) -> Option<String> {
+    let shown = record["name"].as_str().unwrap_or("pi");
+    record["failedMails"].as_array()?.iter().find(|row| row["mail"] == mail).and_then(error_of).map(|e| why(shown, e))
+}
+
 pub(super) fn fresh(windows: &[Window], record: impl Fn(&Window) -> Option<Value>, told: &mut HashSet<MailId>) -> Vec<(String, String)> {
     let mut out = vec![];
     for w in windows {

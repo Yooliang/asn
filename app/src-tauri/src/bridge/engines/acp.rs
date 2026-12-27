@@ -1,3 +1,4 @@
+mod asks;
 mod options;
 mod roster;
 mod steps;
@@ -255,6 +256,7 @@ impl Driver for AcpDriver {
                     resp = Some(r);
                 }
                 *self.sh.sid.lock().unwrap() = sid.clone();
+                asks::keep_asking(&client, &sid, resp.as_ref()).await?;
                 if let Some(m) = resp.as_ref().and_then(session_models) {
                     *self.sh.models.lock().unwrap() = m;
                 }

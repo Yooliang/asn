@@ -54,6 +54,7 @@ pub(super) fn logged_in(exe: &Path, args: &[&str], timeout: Duration) -> Option<
 }
 
 const TOLD_TTL: Duration = Duration::from_secs(300);
+const NOT_IN_TTL: Duration = Duration::from_secs(30);
 
 #[derive(Default)]
 struct Told {
@@ -63,7 +64,8 @@ struct Told {
 
 fn last_told(told: &'static Mutex<Told>, now: Instant, ask: fn() -> &'static str, spawn: &dyn Fn(Box<dyn FnOnce() + Send>)) -> &'static str {
     let mut g = told.lock().unwrap_or_else(|e| e.into_inner());
-    if g.asked.is_none_or(|at| now.saturating_duration_since(at) >= TOLD_TTL) {
+    let keep = if g.state == "in" { TOLD_TTL } else { NOT_IN_TTL };
+    if g.asked.is_none_or(|at| now.saturating_duration_since(at) >= keep) {
         g.asked = Some(now);
         spawn(Box::new(move || {
             let state = ask();
@@ -154,9 +156,11 @@ mod tests {
         let jobs: RefCell<Vec<Box<dyn FnOnce() + Send>>> = RefCell::new(vec![]);
         let at = |now: Instant| last_told(&TOLD, now, || "out", &|j| jobs.borrow_mut().push(j));
         let t = Instant::now();
-        assert_eq!((at(t), at(t + Duration::from_secs(299)), jobs.borrow().len()), ("", "", 1), "還沒問到就先不說，也不重複問");
+        assert_eq!((at(t), at(t + Duration::from_secs(29)), jobs.borrow().len()), ("", "", 1), "還沒問到就先不說，也不重複問");
         jobs.borrow_mut().pop().unwrap()();
-        assert_eq!((at(t + Duration::from_secs(299)), jobs.borrow().len()), ("out", 0));
-        assert_eq!((at(t + TOLD_TTL), jobs.borrow().len()), ("out", 1), "再問的時候先給上次的答案");
+        assert_eq!((at(t + Duration::from_secs(29)), jobs.borrow().len()), ("out", 0));
+        assert_eq!((at(t + NOT_IN_TTL), jobs.borrow().len()), ("out", 1), "沒登入的快一點再問，再問的時候先給上次的答案");
+        TOLD.lock().unwrap().state = "in";
+        assert_eq!((at(t + NOT_IN_TTL * 3), jobs.borrow().len()), ("in", 1), "登入了就久一點再問");
     }
 }

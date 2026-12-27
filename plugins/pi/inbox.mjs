@@ -122,7 +122,7 @@ export function subagentNames(args) {
   return (many ?? [args]).slice(0, TASKS_MAX).map(t => [t?.agent, t?.task].filter(v => typeof v === 'string' && v.trim()).join('：').replace(/\s+/g, ' ').trim().slice(0, TASK_NAME_MAX) || 'subagent')
 }
 
-export function windowRecord({ sessionId, name, pid, cwd, state, model, provider, context, totals, error, failedMails, asking, progressAt, compactions, subagents, at }) {
+export function windowRecord({ sessionId, name, pid, cwd, state, model, provider, context, totals, error, failedMails, asking, progressAt, compactions, subagents, mode, at }) {
   const rec = { v: 1, engine: 'pi', ext: EXT_VERSION, sessionId, name, pid, cwd: String(cwd ?? ''), state: state === 'busy' ? 'busy' : 'idle' }
   if (model) rec.model = String(model).slice(0, 80)
   if (model && provider) rec.provider = String(provider).slice(0, 40)
@@ -135,6 +135,7 @@ export function windowRecord({ sessionId, name, pid, cwd, state, model, provider
   const t = tokensOf(totals)
   if (t?.some(n => n > 0)) rec.usageTotal = Object.fromEntries(TOKEN_KEYS.map((k, i) => [k, t[i]]))
   if (state === 'busy' && Number.isFinite(progressAt)) rec.progressAt = progressAt
+  if (mode && mode !== 'tui') rec.mode = mode
   if (asking) rec.asking = { kind: String(asking.kind ?? '').slice(0, 20), title: String(asking.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) }
   if (compactions?.count) {
     rec.compactions = compactions.count

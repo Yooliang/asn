@@ -215,6 +215,35 @@ fn pi_換班_交接沒寫出來_或等的時候換了一段對話_舊的都不�
 }
 
 #[test]
+fn pi_換班_它寫不了交接_馬上說原因_不等三小時_信還給它() {
+    for (error, told) in [("402 Insufficient Balance", "額度用完了"), ("aborted", "中途被停止")] {
+        let r = scene();
+        r.env.write_on_tell.store(false, Ordering::SeqCst);
+        r.env.wait_ms.store(1_000_000, Ordering::SeqCst);
+        let (home, cwd) = (r.env.pi_home.clone(), project(&r));
+        mail(&home, OLD, "early");
+        pi_is_awake(&r, move || {
+            let read: Vec<String> = std::fs::read_dir(inbox(&home, OLD).join("done")).into_iter().flatten().flatten().filter_map(|e| Some(e.path().file_stem()?.to_str()?.to_string())).collect();
+            let failed: Vec<Value> = read.iter().map(|id| json!({ "mail": id, "error": error })).collect();
+            put(&home, OLD, 4001, json!({ "cwd": cwd.clone(), "model": "MiniMax-M3.1", "provider": "minimax", "failedMails": failed }));
+        });
+        let res = hand_over(&r);
+        assert!(res.status == "failed" && res.detail.contains(told) && res.detail.contains("舊視窗還在"), "{}", res.detail);
+        assert!(r.os().slept.load(Ordering::SeqCst) < 100_000, "{error}");
+        untouched(&r);
+    }
+}
+
+#[test]
+fn pi_換班_別的程式在用的_pi_不關它() {
+    let r = scene_with(true, json!({ "mode": "rpc" }));
+    let res = hand_over(&r);
+    assert!(res.status == "failed" && res.detail.contains("別的程式在用"), "{}", res.detail);
+    assert!(asked().is_empty());
+    untouched(&r);
+}
+
+#[test]
 fn pi_換班_等的時候改了名字_新的用新名字() {
     let r = scene();
     let (home, cwd) = (r.env.pi_home.clone(), project(&r));

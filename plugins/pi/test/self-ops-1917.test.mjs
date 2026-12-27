@@ -17,7 +17,7 @@ nodeModule.registerHooks({
 const { default: extension } = await import('../index.ts')
 const SID = '33333333-3333-4333-8333-333333333333'
 
-async function open(t, { idle = true, commands = [], entries = [] } = {}) {
+async function open(t, { mode = 'tui', idle = true, commands = [], entries = [] } = {}) {
   const home = tmpDir('pi-self-ops-')
   t.mock.timers.enable({ apis: ['setInterval'] })
   const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE }
@@ -33,7 +33,7 @@ async function open(t, { idle = true, commands = [], entries = [] } = {}) {
     sendUserMessage: (text, options) => seen.typed.push([text, options]),
   }
   const ctx = {
-    mode: 'tui', cwd: home, hasUI: true,
+    mode, cwd: home, hasUI: true,
     ui: { notify: text => seen.notes.push(text), setStatus: () => {} },
     isIdle: () => seen.idle,
     abort: () => { seen.aborted++ },
@@ -52,7 +52,7 @@ async function open(t, { idle = true, commands = [], entries = [] } = {}) {
   const dir = path.join(home, '.asn', 'pi-control', SID)
   fs.mkdirSync(dir, { recursive: true })
   const ask = async (id, req) => {
-    fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify({ v: 1, id, at: 1, ...req }))
+    fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify({ v: 1, id, at: Date.now(), ...req }))
     t.mock.timers.tick(2000)
     await new Promise(resolve => setImmediate(resolve))
     const f = path.join(dir, `${id}.result.json`)
@@ -173,4 +173,15 @@ test('名單：這個視窗打開後壓縮過幾次、最近一次是什麼時�
   const s = await open(t, { entries: [{ type: 'compaction', timestamp: at(-60) }, ...entries] })
   assert.deepEqual([s.record().compactions, s.record().lastCompactAt], [2, Date.parse(at(3))])
   assert.equal(compactionsOf(entries, { parentSession: '/p.jsonl', timestamp: at(2) }).count, 1)
+})
+
+test('上一次排著沒做的「/」指令，重開後不補做', async t => {
+  const s = await open(t, { commands: [{ name: 'fix' }] })
+  assert.equal(await s.ask('old', { op: 'run_command', command: 'fix', at: Date.now() - 3 * 86_400_000 }), null)
+  assert.deepEqual(s.seen.typed, [])
+  assert.equal(s.record().mode, undefined)
+})
+
+test('名單：不是開在視窗裡的 pi 會標出來，ASN 才不會替它換班', async t => {
+  assert.equal((await open(t, { mode: 'rpc' })).record().mode, 'rpc')
 })

@@ -42,7 +42,9 @@ export const CATALOG = {
   "own_login.button": { "zh-Hant": "開登入網頁", "en": "Open sign-in page" },
   "own_login.failed": { "zh-Hant": "登入網頁沒有打開：{why}", "en": "The sign-in page did not open: {why}" },
   "own_login.label": { "zh-Hant": "帳號或金鑰", "en": "Account or key" },
+  "own_login.label_account": { "zh-Hant": "帳號", "en": "Account" },
   "own_login.opened": { "zh-Hant": "已經開了一個終端機，它會打開登入網頁。登入或貼上金鑰以後，就可以開夥伴了。", "en": "A terminal is open and will bring up the sign-in page. Once you sign in or paste a key, you can open a partner." },
+  "own_login.opened_account": { "zh-Hant": "已經開了一個終端機，它會打開登入網頁。登入以後，就可以開夥伴了。", "en": "A terminal is open and will bring up the sign-in page. Once you sign in, you can open a partner." },
   "partner.args_lost": { "zh-Hant": "，有 {n} 個啟動參數沒帶過去", "en": ", {n} launch options were not carried over" },
   "partner.args_unread": { "zh-Hant": "，它原本的啟動參數讀不到，沒帶過去", "en": ", its launch options could not be read and were not carried over" },
   "partner.handover_bg_ask": { "zh-Hant": "要讓「{name}」換班接手嗎？", "en": "Hand \"{name}\" over to a fresh conversation?" },
@@ -73,6 +75,8 @@ export const CATALOG = {
   "rename.codex_footer_later": { "zh-Hant": "它視窗最下面那行名字，下次重開才會換", "en": "The name at the bottom of its window changes the next time it is reopened." },
   "rename.codex_keeps_window": { "zh-Hant": "視窗不會關，對話保留", "en": "The window stays open and the conversation is kept." },
   "setup.login_window_unavailable": { "zh-Hant": "那台電腦開不了登入視窗，請到那台電腦登入", "en": "That computer can't open a sign-in window. Please sign in on that computer." },
+  "subagents.none": { "zh-Hant": "目前沒有子代理在執行", "en": "No subagents running" },
+  "subagents.none_pi": { "zh-Hant": "沒有看到 pi 用 subagent 工具開的子代理", "en": "No subagents started with pi's subagent tool" },
   "takeover.codex_closes": { "zh-Hant": "會關掉原本的 Codex 視窗，原本的終端機留著。", "en": "The original Codex window will be closed. Its terminal stays open." },
   "takeover.codex_options": { "zh-Hant": "原本視窗自己加的權限和其他啟動選項帶不過來，會照這台電腦的 Codex 啟動設定開。", "en": "Permissions and other options you added to that window are not carried over. It reopens with this computer's Codex launch settings." },
 }

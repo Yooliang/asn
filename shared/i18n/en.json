@@ -42,7 +42,9 @@
   "own_login.button": "Open sign-in page",
   "own_login.failed": "The sign-in page did not open: {why}",
   "own_login.label": "Account or key",
+  "own_login.label_account": "Account",
   "own_login.opened": "A terminal is open and will bring up the sign-in page. Once you sign in or paste a key, you can open a partner.",
+  "own_login.opened_account": "A terminal is open and will bring up the sign-in page. Once you sign in, you can open a partner.",
   "partner.args_lost": ", {n} launch options were not carried over",
   "partner.args_unread": ", its launch options could not be read and were not carried over",
   "partner.handover_bg_ask": "Hand \"{name}\" over to a fresh conversation?",
@@ -73,6 +75,8 @@
   "rename.codex_footer_later": "The name at the bottom of its window changes the next time it is reopened.",
   "rename.codex_keeps_window": "The window stays open and the conversation is kept.",
   "setup.login_window_unavailable": "That computer can't open a sign-in window. Please sign in on that computer.",
+  "subagents.none": "No subagents running",
+  "subagents.none_pi": "No subagents started with pi's subagent tool",
   "takeover.codex_closes": "The original Codex window will be closed. Its terminal stays open.",
   "takeover.codex_options": "Permissions and other options you added to that window are not carried over. It reopens with this computer's Codex launch settings."
 }

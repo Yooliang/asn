@@ -405,9 +405,9 @@ export const SettingsPanel = {
                   <asn-status class="launch-install-box" v-if="t.install.result" :kind="t.install.result.ok ? 'ok' : 'fail'" :text="t.install.result.text"></asn-status>
                 </template>
               </asn-setting-row>
-              <asn-setting-row v-if="t.installed && st.ownLogin?.vendors.includes(t.id)" :label="st.ownLogin.label">
+              <asn-setting-row v-if="t.installed && st.ownLogin?.vendors.includes(t.id)" :label="st.ownLogin.labels[t.id]">
                 <asn-button :disabled="st.ownLogin.busy" @click="act('own-login', t.id)">{{ st.ownLogin.button }}</asn-button>
-                <template #under v-if="st.ownLogin.text"><asn-status :kind="st.ownLogin.kind" :text="st.ownLogin.text"></asn-status></template>
+                <template #under v-if="st.ownLogin.text && st.ownLogin.id === t.id"><asn-status :kind="st.ownLogin.kind" :text="st.ownLogin.text"></asn-status></template>
               </asn-setting-row>
             </asn-setting-section>
             <asn-status v-if="!advancedTools(st.launch?.tools, vendor).length" kind="unreadable" :text="ADVANCED_TEXT.unread"></asn-status>

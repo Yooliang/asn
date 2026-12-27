@@ -167,7 +167,7 @@ function registerInbox(pi: ExtensionAPI) {
     beat = () => {
       try {
         const name = resolveWindowName({ env: process.env, sessionName: pi.getSessionName(), cwd: ctx.cwd, asn: asnName })
-        writeWindow(windowsDir, windowRecord({ sessionId: id, name, pid: process.pid, cwd: ctx.cwd, state, model: ctx.model?.id, provider: ctx.model?.provider, context: contextOf(ctx), totals: totalsOf(ctx), error, failedMails, asking, progressAt, compactions: compactionsIn(ctx), subagents: [...subagents.values()].flat(), at: Date.now() }))
+        writeWindow(windowsDir, windowRecord({ sessionId: id, name, pid: process.pid, cwd: ctx.cwd, state, model: ctx.model?.id, provider: ctx.model?.provider, context: contextOf(ctx), totals: totalsOf(ctx), error, failedMails, asking, progressAt, compactions: compactionsIn(ctx), subagents: [...subagents.values()].flat(), mode: ctx.mode, at: Date.now() }))
       } catch {}
     }
     const poll = () => {
@@ -203,6 +203,7 @@ function registerInbox(pi: ExtensionAPI) {
         for (const r of nextRequests(controlDir, id, seenControl, 3)) {
           let result: { ok: boolean; did?: string; model?: string; provider?: string; name?: string; error?: string; providers?: string[] }
           if (r.op === 'run_command') {
+            if (r.at < openedAt) continue
             try {
               result = runCommand(r, {
                 commands: () => pi.getCommands(),

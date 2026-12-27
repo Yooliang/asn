@@ -1,5 +1,6 @@
 import { partnerEngine } from '../partner/partner-ops.mjs'
 import { codexManageOn } from '../core/flags.mjs'
+import { t } from '../i18n/t.mjs'
 
 export const hasSubagents = engine => engine === 'claude' || engine === 'pi' || (engine === 'codex' && codexManageOn())
 
@@ -12,7 +13,7 @@ export function canOfferSubagents(friend, { selfNode, engine }) {
   return friend.node === selfNode
 }
 
-export function subagentView(q) {
+export function subagentView(q, engine = '') {
   const items = Array.isArray(q?.items) ? q.items.map(it => ({
     id: String(it?.id ?? ''),
     text: String(it?.description || '').trim() || '（沒有描述）',
@@ -25,6 +26,6 @@ export function subagentView(q) {
     more: Math.max(0, count - items.length),
     label: count > 0 ? `子代理 ${count}` : '子代理',
     tip: count > 0 ? `這個代理正在跑 ${count} 個子代理，按一下看各自在做什麼` : '看這個代理有沒有子代理正在跑',
-    empty: !q ? '檢查中…' : q.known === false ? '現在看不到子代理' : '目前沒有子代理在執行',
+    empty: !q ? '檢查中…' : q.known === false ? '現在看不到子代理' : engine === 'pi' ? t('subagents.none_pi') : t('subagents.none'),
   }
 }

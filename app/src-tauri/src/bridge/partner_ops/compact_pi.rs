@@ -26,12 +26,14 @@ impl PartnerOps {
         let minimax = self.env.minimax_quota(now as i64);
         let win = |p: Partner| {
             let shown = p.display.to_string();
-            let window = self.pi_window_of(&p).filter(|w| !(self.protect)(&shown, w.pid))?;
+            let window = self.pi_window_of(&p).filter(|w| !(self.protect)(&shown, w.pid) && !matches!(w.status.as_deref(), Some("quota" | "login-required")))?;
             let sid = window.session_id?;
-            let record = pi::read_record(&dir.join(format!("{sid}.json"))).filter(|v| v["ext"].as_u64().unwrap_or(0) >= pi_control::SELF_OPS_EXT)?;
+            let record = pi::read_record(&dir.join(format!("{sid}.json"))).filter(|v| v["ext"].as_u64().unwrap_or(0) >= pi_control::SELF_OPS_EXT && pi::in_a_window(v))?;
             let number = |k: &str| record[k].as_u64().unwrap_or(0);
             let quota = quota_of(record["provider"].as_str().unwrap_or_default(), &minimax, now);
-            Some(Win { count: number("compactions") as u32, custom_config: false, context: window.context_pct.map(|pct| Ctx { pct, at: window.updated_at }), last_compact_ms: number("lastCompactAt"), quota: Some(quota), sid, name: shown })
+            let compacted = number("lastCompactAt");
+            let context = window.context_pct.map(|pct| Ctx { pct, at: window.updated_at }).or((compacted > 0).then_some(Ctx { pct: 0, at: compacted }));
+            Some(Win { count: number("compactions") as u32, custom_config: false, context, last_compact_ms: compacted, quota: Some(quota), sid, name: shown })
         };
         directory.list().into_iter().filter(|p| p.engine.0 == "pi" && !matches!(p.presence, Presence::Offline { .. })).filter_map(win).collect()
     }

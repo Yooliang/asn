@@ -93,8 +93,12 @@ fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bo
     })
 }
 
-pub(crate) fn running_tasks(home: &Path, sid: &str) -> Option<Vec<crate::launch::subagents::Running>> {
-    let v = read_record(&windows_dir(home).join(format!("{sid}.json"))).filter(|v| v["sessionId"] == sid && v["ext"].as_u64().unwrap_or(0) >= super::pi_control::SELF_OPS_EXT)?;
+pub(crate) fn in_a_window(record: &Value) -> bool {
+    record["mode"].as_str().is_none_or(|m| m == "tui")
+}
+
+pub(crate) fn running_tasks(home: &Path, sid: &str, now_ms: u64) -> Option<Vec<crate::launch::subagents::Running>> {
+    let v = read_record(&windows_dir(home).join(format!("{sid}.json"))).filter(|v| v["sessionId"] == sid && v["ext"].as_u64().unwrap_or(0) >= super::pi_control::SELF_OPS_EXT && v["at"].as_u64().is_some_and(|at| now_ms.abs_diff(at) <= WINDOW_MAX_AGE_MS))?;
     let text = |t: &Value, k: &str| t[k].as_str().unwrap_or_default().to_string();
     Some(v["subagents"].as_array().into_iter().flatten().map(|t| crate::launch::subagents::Running { id: text(t, "id"), description: clean_line(&text(t, "name"), ASKED_MAX), kind: String::new() }).collect())
 }

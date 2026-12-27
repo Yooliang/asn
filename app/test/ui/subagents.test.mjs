@@ -64,3 +64,8 @@ test('#1917 Codex 的子代理：入口打開才查，沒打開照舊反灰', ()
     assert.equal(canOfferSubagents(codex, { selfNode: 'W', engine: 'codex' }), false, '別台看不到')
   } finally { delete globalThis.__smokeCodexManage }
 })
+
+test('#1917 pi 只看得到用 subagent 工具開的，沒看到就這樣講，不說成沒有', () => {
+  assert.equal(subagentView({ known: true, count: 0 }, 'pi').empty, '沒有看到 pi 用 subagent 工具開的子代理')
+  assert.equal(subagentView({ known: true, count: 0 }, 'claude').empty, '目前沒有子代理在執行')
+})

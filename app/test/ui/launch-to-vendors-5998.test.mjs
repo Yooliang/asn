@@ -134,7 +134,7 @@ test('#5998 接線：打開進階設定任一家時查一次工具狀態；不�
 
 test('#1917 電腦：DeepSeek、MiniMax 裝了官方程式，那一頁有「開登入網頁」；別家沒有', async () => {
   const { createOwnLogin } = await import('../../ui/lib/launch/own-login.mjs')
-  const ownLogin = { ...createOwnLogin().state, kind: 'fail', text: '登入網頁沒有打開' }
+  const ownLogin = { ...createOwnLogin().state, id: 'deepseek', kind: 'fail', text: '登入網頁沒有打開' }
   const m = desk(advancedKey('deepseek'), { ownLogin })
   try {
     await m.trigger(m.findByText('開登入網頁'), 'click')
@@ -145,6 +145,7 @@ test('#1917 電腦：DeepSeek、MiniMax 裝了官方程式，那一頁有「開�
   try {
     await minimax.trigger(minimax.findByText('開登入網頁'), 'click')
     assert.deepEqual(minimax.emitted('act'), [['own-login', 'minimax']])
+    assert.ok(!textOf(minimax).includes('登入網頁沒有打開') && !textOf(minimax).includes('金鑰'), '別家的結果不寫在這一頁；它只能用帳號登入')
   } finally { minimax.unmount() }
   const grok = desk(advancedKey('grok'), { ownLogin })
   try { assert.ok(!textOf(grok).includes('開登入網頁')) } finally { grok.unmount() }

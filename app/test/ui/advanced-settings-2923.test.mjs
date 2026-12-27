@@ -47,7 +47,7 @@ test('#2923 分類排在「帳號」後面、手機也有；各家與副標照�
   assert.equal(keys.indexOf('advanced'), keys.indexOf('accounts') + 1)
   assert.equal(MOBILE_SETTING_KEYS.indexOf('advanced'), MOBILE_SETTING_KEYS.indexOf('accounts') + 1)
   assert.equal(catSummary('advanced'), '各家 AI 的安裝、登入與專屬設定', '#5998 工具清單搬進各家')
-  assert.deepEqual(ADVANCED_VENDORS.map(v => [v.title, v.sub]), [['Claude', '換帳號、交接、提示、外掛'], ['Codex', '命令列工具的安裝與登入'], ['Gemini', '命令列工具的安裝與登入'], ['Grok', '命令列工具的安裝與登入'], ['DeepSeek', '官方程式的安裝與登入，目前是預覽版'], ['pi', '與 ASN 互通']])
+  assert.deepEqual(ADVANCED_VENDORS.map(v => [v.title, v.sub]), [['Claude', '換帳號、交接、提示、外掛'], ['Codex', '命令列工具的安裝與登入'], ['Gemini', '命令列工具的安裝與登入'], ['Grok', '命令列工具的安裝與登入'], ['DeepSeek', '官方程式的安裝與登入，目前是預覽版'], ['MiniMax', '官方程式的安裝與登入'], ['pi', '與 ASN 互通']])
   assert.equal(panelTitle('setting', 'advanced'), '設定：進階設定')
   assert.equal(panelTitle('setting', 'advanced:claude'), '設定：Claude')
   assert.equal(panelItem('setting', 'advanced:nope'), null, '認不得的家不開')

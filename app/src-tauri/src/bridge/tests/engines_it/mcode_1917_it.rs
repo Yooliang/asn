@@ -39,6 +39,16 @@ async fn mcode_1917_要改工作資料夾外的檔會被擋_執行指令照放�
     let mut h = eh(Some(json!([mini()])), &[], "acp", &[]).await;
     assert!(asks(&mut h, 1, "permission_write").await.contains("permission_write=deny"));
     assert!(asks(&mut h, 2, "questionnaire").await.contains("要哪個？"), "擋過一次之後照常");
+    assert!(asks(&mut h, 3, "permission_execute").await.contains("permission_execute=allow"));
+}
+
+#[tokio::test]
+async fn mcode_1917_它自己設成動手前不問_改回要問才開始_改不回來就不開() {
+    let mut h = eh(Some(json!([mini()])), &[("FAKE_MCODE", "open")], "acp", &[]).await;
+    assert!(asks(&mut h, 1, "one").await.contains("權限=default"));
+    let mut h = eh(Some(json!([mini()])), &[("FAKE_MCODE", "stuck-open")], "acp", &[]).await;
+    let got = asks(&mut h, 1, "one").await;
+    assert!(got.contains("動手前不先問") && !got.contains("用的是"), "{got}");
 }
 
 #[tokio::test]

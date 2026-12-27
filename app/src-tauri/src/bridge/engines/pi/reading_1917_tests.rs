@@ -28,12 +28,14 @@ fn _1917_pi_忙超過十分鐘沒進展才帶最後進展的時間() {
 #[test]
 fn _1917_pi_子代理照擴充送的列出_舊擴充和別的對話回看不到() {
     let h = tempfile::tempdir().unwrap();
-    let names = |sid: &str| running_tasks(h.path(), sid).map(|l| l.into_iter().map(|r| (r.id, r.description)).collect::<Vec<_>>());
+    let names = |sid: &str| running_tasks(h.path(), sid, NOW).map(|l| l.into_iter().map(|r| (r.id, r.description)).collect::<Vec<_>>());
     assert_eq!(names(SID), None, "沒有登記檔");
     put(h.path(), json!({ "subagents": [{ "id": "t1-0", "name": "scout：找\n檔案", "at": NOW }] }));
     assert_eq!(names(SID), Some(vec![("t1-0".into(), "scout：找 檔案".into())]));
     put(h.path(), json!({ "subagents": [] }));
     assert_eq!(names(SID), Some(vec![]), "看得到，只是現在沒有");
+    put(h.path(), json!({ "subagents": [{ "id": "t1-0", "name": "scout" }], "at": NOW - WINDOW_MAX_AGE_MS - 1 }));
+    assert_eq!(names(SID), None, "擴充很久沒更新了，不拿舊的當現在");
     put(h.path(), json!({ "ext": 5 }));
     assert_eq!(names(SID), None, "舊擴充沒送，不能說成沒有");
 }

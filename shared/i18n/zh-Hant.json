@@ -41,7 +41,9 @@
   "own_login.button": "開登入網頁",
   "own_login.failed": "登入網頁沒有打開：{why}",
   "own_login.label": "帳號或金鑰",
+  "own_login.label_account": "帳號",
   "own_login.opened": "已經開了一個終端機，它會打開登入網頁。登入或貼上金鑰以後，就可以開夥伴了。",
+  "own_login.opened_account": "已經開了一個終端機，它會打開登入網頁。登入以後，就可以開夥伴了。",
   "partner.args_lost": "，有 {n} 個啟動參數沒帶過去",
   "partner.args_unread": "，它原本的啟動參數讀不到，沒帶過去",
   "partner.handover_bg_ask": "要讓「{name}」換班接手嗎？",
@@ -72,6 +74,8 @@
   "rename.codex_footer_later": "它視窗最下面那行名字，下次重開才會換",
   "rename.codex_keeps_window": "視窗不會關，對話保留",
   "setup.login_window_unavailable": "那台電腦開不了登入視窗，請到那台電腦登入",
+  "subagents.none": "目前沒有子代理在執行",
+  "subagents.none_pi": "沒有看到 pi 用 subagent 工具開的子代理",
   "takeover.codex_closes": "會關掉原本的 Codex 視窗，原本的終端機留著。",
   "takeover.codex_options": "原本視窗自己加的權限和其他啟動選項帶不過來，會照這台電腦的 Codex 啟動設定開。"
 }

@@ -198,7 +198,7 @@ pub fn subagents_query(req: SubagentsReq) -> Result<Value, String> {
         return Ok(super::codex_open::agents::running(talk).map_or_else(|| none(false), listed));
     }
     if let Some(talk) = &req.pi_talk {
-        return Ok(crate::bridge::engines::pi::running_tasks(&crate::identity::home_dir(), talk).map_or_else(|| none(false), listed));
+        return Ok(crate::bridge::engines::pi::running_tasks(&crate::identity::home_dir(), talk, crate::heartbeat::now_ms()).map_or_else(|| none(false), listed));
     }
     Ok(query_with(crate::claude_dirs::session_dirs(), req.window.and_then(Result::ok), alive, SystemTime::now(), started_at))
 }

@@ -128,6 +128,7 @@ test('#4485 maybe_stuck 門檻：忙碌而且可靠的最近進度時間超過 1
   assert.equal(stateOf({ lastProgressAt: NOW - MAYBE_STUCK_AFTER_MS }), 'busy')
   assert.equal(stateOf({ lastProgressAt: NOW - 1 }), 'busy')
   assert.equal(stateOf({ source: 'codex-app-server', lastProgressAt: NOW - 30 * MIN }), 'maybe_stuck')
+  assert.equal(stateOf({ source: 'pi-registry', lastProgressAt: NOW - 30 * MIN }), 'maybe_stuck')
 })
 
 test('#4485 maybe_stuck 只看可靠的進度時間：缺、未來、不是數字、0、沒有現在時間都不算停滯', () => {
