@@ -46,7 +46,7 @@ pub trait Guard: Send + Sync {
     fn aside(&self, a: super::acp_aside::Aside);
 }
 
-pub use super::acp_client::{ContextRead, Spent};
+pub use super::acp_client::{Compacted, ContextRead, Spent};
 
 pub type ContextUsage = (u64, Option<u64>);
 
@@ -97,6 +97,9 @@ pub trait Driver: Send + Sync {
     }
     fn context_read(&self) -> ContextRead {
         ContextRead::Unheard
+    }
+    fn compacted(&self) -> Option<Compacted> {
+        None
     }
     fn take_spent(&self) -> Option<Spent> {
         None
@@ -375,6 +378,9 @@ impl Worker {
     }
     pub fn background(&self) -> Vec<super::acp_board::Live> {
         self.st.lock().unwrap().driver.as_ref().map(|d| d.background()).unwrap_or_default()
+    }
+    pub fn compacted(&self) -> Option<Compacted> {
+        self.st.lock().unwrap().driver.as_ref().filter(|d| d.alive())?.compacted()
     }
     pub fn context_usage(&self) -> Option<ContextUsage> {
         let stored = self.session_id();

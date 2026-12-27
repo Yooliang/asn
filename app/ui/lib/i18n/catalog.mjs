@@ -72,7 +72,7 @@ export const CATALOG = {
   "pi.gemini_plan": { "zh-Hant": "經 pi 用你的 Google AI Ultra 訂閱。每 7 天要在 pi 重新登入一次，Google 可能會查看對話內容。", "en": "Runs through pi on your Google AI Ultra plan. Sign in again in pi every 7 days. Google may review what is said." },
   "rename.codex_footer_later": { "zh-Hant": "它視窗最下面那行名字，下次重開才會換", "en": "The name at the bottom of its window changes the next time it is reopened." },
   "rename.codex_keeps_window": { "zh-Hant": "視窗不會關，對話保留", "en": "The window stays open and the conversation is kept." },
-  "settings.auto_handover_who": { "zh-Hant": "只有 Claude 視窗會自動交接。其他夥伴讀不到壓縮次數，要換就自己按「換班接手」。", "en": "Only Claude windows hand over automatically. ASN can't count compactions for other partners, so use \"Hand over\" for them yourself." },
+  "settings.auto_handover_who": { "zh-Hant": "Claude 視窗和 Grok 背景夥伴會自動交接。其他夥伴讀不到壓縮次數，要換就自己按「換班接手」。", "en": "Claude windows and background Grok partners hand over automatically. ASN can't count compactions for other partners, so use \"Hand over\" for them yourself." },
   "setup.login_window_unavailable": { "zh-Hant": "那台電腦開不了登入視窗，請到那台電腦登入", "en": "That computer can't open a sign-in window. Please sign in on that computer." },
   "takeover.codex_closes": { "zh-Hant": "會關掉原本的 Codex 視窗，原本的終端機留著。", "en": "The original Codex window will be closed. Its terminal stays open." },
   "takeover.codex_options": { "zh-Hant": "原本視窗自己加的權限和其他啟動選項帶不過來，會照這台電腦的 Codex 啟動設定開。", "en": "Permissions and other options you added to that window are not carried over. It reopens with this computer's Codex launch settings." },

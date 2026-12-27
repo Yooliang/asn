@@ -1,4 +1,5 @@
 use super::*;
+use crate::bridge::compact::{Ctx, Quota, Win};
 use crate::bridge::engines::acp_worker::handoff::NoHandoff;
 
 type Wrote = Result<String, NoHandoff>;
@@ -8,6 +9,7 @@ struct Handing {
     opened: Result<Value, String>,
     calls: Mutex<Vec<(String, String)>>,
     while_writing: Mutex<Option<Box<dyn Fn() + Send>>>,
+    wins: Vec<Win>,
 }
 
 impl Handing {
@@ -57,6 +59,9 @@ impl AcpAdmin for Handing {
         }
         self.wrote.clone()
     }
+    fn compact_wins(&self) -> Vec<Win> {
+        self.wins.clone()
+    }
     fn take_over(&self, _: &WorkerKey, first_words: &str) -> Result<Value, String> {
         self.note("換新對話", first_words);
         self.opened.clone()
@@ -70,7 +75,7 @@ fn hand_over(r: &Rig, extra: Value) -> OpResult {
 }
 
 fn handing(r: &Rig, wrote: Wrote, opened: Result<Value, String>) -> Arc<Handing> {
-    let a = Arc::new(Handing { wrote, opened, calls: Mutex::default(), while_writing: Mutex::default() });
+    let a = Arc::new(Handing { wrote, opened, calls: Mutex::default(), while_writing: Mutex::default(), wins: vec![] });
     r.ops.set_acp(a.clone());
     a
 }
@@ -138,4 +143,42 @@ fn _1917_開新對話_不請它寫交接_還沒接的引擎回不支援() {
     let res = r.run("new_chat", json!({}));
     assert_eq!((res.status, res.detail.as_str()), ("failed", UNSUPPORTED));
     assert!(r.terminated().is_empty() && r.launched().is_empty());
+}
+
+const GROK_TALK: &str = "01a2b6d7-26f4-7980-aa85-89b4c72b4cd7";
+
+fn claude_quota_untouched(_now: i64) -> (Quota, Option<String>) {
+    panic!("只有背景夥伴要交接時，不讀 Claude 的額度")
+}
+
+async fn patrol(compacted: u32, pct: Option<u8>, left: Quota) -> (Vec<String>, String) {
+    let r = rig(Opt::default());
+    rig_engine(&r, "acp", "Gemini", Some(GROK_TALK), None);
+    let win = Win { sid: GROK_TALK.into(), name: "Gemini".into(), count: compacted, custom_config: false, context: pct.map(|pct| Ctx { pct, at: NOW - 1_000 }), last_compact_ms: NOW - 2_000, own_quota: Some(left) };
+    let a = Arc::new(Handing { wrote: Ok("做到第三頁".into()), opened: Ok(json!({ "kind": "acp", "pid": 7 })), calls: Mutex::default(), while_writing: Mutex::default(), wins: vec![win] });
+    r.ops.set_acp(a.clone());
+    r.ops.compact_round_with(vec![], true, 2, 98, claude_quota_untouched).await;
+    for _ in 0..40 {
+        if a.steps().last().is_some_and(|s| s == "信放行") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    let ask = if a.steps().is_empty() { String::new() } else { a.said("請它寫") };
+    (a.steps(), ask)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn _1917_背景夥伴說它壓縮過_又快滿了_自動換班_問的話帶次數和用量() {
+    let (steps, ask) = patrol(1, Some(85), Quota::WeeklyOnly { week: 40.0 }).await;
+    assert_eq!(steps, ["信先留著", "請它寫", "換新對話", "信放行"]);
+    assert!(ask.contains("85") && ask.contains('1'), "{ask}");
+    assert_eq!(patrol(2, None, Quota::WeeklyOnly { week: 40.0 }).await.0.len(), 4, "讀不到用量，壓縮次數到了也換");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn _1917_背景夥伴還沒快滿_或自己的額度不夠_讀不到_都不自動換班() {
+    for (pct, left) in [(Some(60), Quota::WeeklyOnly { week: 40.0 }), (Some(85), Quota::WeeklyOnly { week: 1.0 }), (Some(85), Quota::Unknown)] {
+        assert_eq!(patrol(1, pct, left.clone()).await.0, Vec::<String>::new(), "{pct:?} {left:?}");
+    }
 }

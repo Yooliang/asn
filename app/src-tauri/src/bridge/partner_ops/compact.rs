@@ -214,6 +214,7 @@ impl PartnerOps {
         own.inherits = self.inherits.clone();
         // 「換班等前任」的清單也交到原本那份：等交接期間遠端按「關閉」照換班的規則放行（#2990；操作位由 `run_handover` 在原本那份佔）
         own.handing = self.handing.clone();
+        own.acp = Mutex::new(self.acp_admin());
         if let Some(directory) = self.directory.lock().unwrap().clone() {
             twin.set_directory(directory);
         }
@@ -351,7 +352,7 @@ impl PartnerOps {
                     // 上下文用量：外掛狀態檔的 context.percent 與外掛讀那個用量的時間 ctxAt（效期與名單用的同一份判斷）；
                     // 讀不到（沒有狀態檔、舊版外掛沒有 ctxAt、沒有用量欄位）就是 None：從來沒讀到過的退回壓縮完才叫，讀到過的先等（見 compact/gauge.rs）
                     let context = roster::read_mod_context(&self.dirs.status, sid, self.env.now_ms()).map(|(pct, at)| compact::Ctx { pct, at });
-                    wins.push(Win { sid: sid.to_string(), name: name.to_string(), count, custom_config: custom, context, last_compact_ms })
+                    wins.push(Win { sid: sid.to_string(), name: name.to_string(), count, custom_config: custom, context, last_compact_ms, own_quota: None })
                 }
                 Err(e) => self.log.line(&format!("compact: 讀不到「{}」的對話紀錄：{}", clean(name, PARTNER_NAME_MAX), clean(&e.to_string(), 80))),
             }
@@ -362,6 +363,8 @@ impl PartnerOps {
         // 只把「是不是自訂設定資料夾」的布林交給用量畫面（原因字串可能含路徑，不外傳）
         #[cfg(all(feature = "gui", desktop))]
         crate::bridge::usage_totals::publish_custom(wins.iter().map(|w| (w.sid.clone(), w.custom_config)));
+        drop(st);
+        wins.extend(self.acp_admin().map(|a| a.compact_wins()).unwrap_or_default());
         wins
     }
 
@@ -406,13 +409,13 @@ impl PartnerOps {
             // 額度只在有視窗輪數到 N 時才讀（平常什麼都不用查）；讀不到就是 Unknown，只會提醒。
             // 這是「可能要叫」的寬鬆條件（沒看用量、也沒看這一輪叫過沒有）：真正要不要叫由狀態機判斷
             let near = |w: &Win| compact::round_of(w.count) >= n;
-            let (quota, quota_why) = if wins.iter().any(near) { read_quota(now as i64) } else { (compact::Quota::Unknown, None) };
+            let (quota, quota_why) = if wins.iter().any(|w| near(w) && w.own_quota.is_none()) { read_quota(now as i64) } else { (compact::Quota::Unknown, None) };
             let mut st = me.compact.lock().unwrap_or_else(|e| e.into_inner());
             // 正在等前任寫交接的視窗：壓縮次數增加了就通知等待迴圈作罷（交接中的視窗狀態機不碰，所以這一步要在這裡做）
             st.flag_recompressed(&wins);
             // 只記原因代碼給 log 用（#2409）：視窗被當成自訂設定資料夾時記那個來源，否則記額度那一邊的原因
             let prev = std::mem::take(&mut st.reasons);
-            for w in wins.iter().filter(|w| near(w)) {
+            for w in wins.iter().filter(|w| near(w) && w.own_quota.is_none()) {
                 let why = if w.custom_config { st.custom_why.get(&w.sid).cloned() } else { quota_why.clone() };
                 if let Some(r) = why {
                     // 額度資料沒有 5 小時窗、改只看每週：每個視窗記一次，讓人分得出走的是哪條路（只有代碼，不含帳號）

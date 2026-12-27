@@ -11,7 +11,7 @@ fn boundary(ms: u64) -> String {
 }
 /// 讀不到用量的視窗（沒有狀態檔）：走「壓縮完才叫」，已壓縮次數 ≥ N 才觸發（用量與輪數的規則見 tests_rounds.rs）
 fn win(sid: &str, name: &str, count: u32) -> Win {
-    Win { sid: sid.into(), name: name.into(), count, custom_config: false, context: None, last_compact_ms: 0 }
+    Win { sid: sid.into(), name: name.into(), count, custom_config: false, context: None, last_compact_ms: 0, own_quota: None }
 }
 fn ok_quota() -> Quota {
     Quota::Known { five: 62.0, week: 55.0 }

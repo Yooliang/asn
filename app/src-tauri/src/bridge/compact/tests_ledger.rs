@@ -15,7 +15,7 @@ const S2: &str = "sess-0002-bbbb";
 /// 已壓縮 `count` 次、用量 `pct`%、讀數比最近一筆壓縮標記新的視窗
 fn win(sid: &str, count: u32, pct: u8) -> Win {
     let marker = if count == 0 { 0 } else { T0 + u64::from(count) * 10 * MIN };
-    Win { sid: sid.into(), name: "小悠".into(), count, custom_config: false, context: Some(Ctx { pct, at: marker + 30_000 }), last_compact_ms: marker }
+    Win { sid: sid.into(), name: "小悠".into(), count, custom_config: false, context: Some(Ctx { pct, at: marker + 30_000 }), last_compact_ms: marker, own_quota: None }
 }
 fn go(t: &mut Tracker, wins: &[Win], now: u64) -> Vec<Act> {
     t.step(&Input { wins, enabled: true, n: N, quota_used_pct: 80, quota: &Quota::Known { five: 62.0, week: 55.0 }, manual: &[], now })

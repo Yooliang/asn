@@ -90,8 +90,8 @@
           "why": "用真的 Grok 接假模型試過，沒在 Windows 試；換好後等下一封信來才接著做"
         },
         "auto-handover": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "Grok 自己壓縮時會講，照這台設定的次數和每週額度走同一套；用真的 Grok 接假模型試過，沒在 Windows 試"
         },
         "adopt": {
           "status": "done",

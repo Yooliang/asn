@@ -71,7 +71,7 @@
   "pi.gemini_plan": "經 pi 用你的 Google AI Ultra 訂閱。每 7 天要在 pi 重新登入一次，Google 可能會查看對話內容。",
   "rename.codex_footer_later": "它視窗最下面那行名字，下次重開才會換",
   "rename.codex_keeps_window": "視窗不會關，對話保留",
-  "settings.auto_handover_who": "只有 Claude 視窗會自動交接。其他夥伴讀不到壓縮次數，要換就自己按「換班接手」。",
+  "settings.auto_handover_who": "Claude 視窗和 Grok 背景夥伴會自動交接。其他夥伴讀不到壓縮次數，要換就自己按「換班接手」。",
   "setup.login_window_unavailable": "那台電腦開不了登入視窗，請到那台電腦登入",
   "takeover.codex_closes": "會關掉原本的 Codex 視窗，原本的終端機留著。",
   "takeover.codex_options": "原本視窗自己加的權限和其他啟動選項帶不過來，會照這台電腦的 Codex 啟動設定開。",

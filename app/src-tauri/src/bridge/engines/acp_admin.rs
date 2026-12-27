@@ -51,6 +51,9 @@ pub trait AcpAdmin: Send + Sync {
     fn session_holder(&self, _session_id: &str) -> Option<String> {
         None
     }
+    fn compact_wins(&self) -> Vec<crate::bridge::compact::Win> {
+        vec![]
+    }
 }
 
 /// 工作者清單的一位：以固定編號鍵認人；`name` 是顯示名，也是寄信的收件地址（改名＝整筆換掉）
@@ -520,6 +523,10 @@ impl AcpAdmin for AcpAdminImpl {
         self.holder_in(&(self.adopt)()?, session_id)
     }
 
+    fn compact_wins(&self) -> Vec<crate::bridge::compact::Win> {
+        let all: Vec<WorkerHandle> = self.workers.lock().unwrap().iter().map(|s| s.handle.clone()).collect();
+        all.iter().filter_map(|w| w.compact_win()).collect()
+    }
 }
 
 #[cfg(test)]

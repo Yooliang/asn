@@ -106,3 +106,22 @@ async fn _7808_數字缺了或不合理_整輪不記_不用猜的() {
         assert_eq!(spent_in_a_turn(bad).await, None, "{bad}");
     }
 }
+
+#[tokio::test]
+async fn _1917_程式說壓縮好了才算一次_失敗不算_用量要看壓縮後那一輪的() {
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = dir.path().display().to_string();
+    let c = client(&dir, &[]);
+    c.initialize().await.unwrap();
+    let sid = c.new_session(&cwd).await.unwrap();
+    c.prompt(&sid, "@@NOCOMPACT", 10_000).await.unwrap();
+    assert_eq!(c.compacted(&sid), None, "壓縮沒成功不算");
+    c.prompt(&sid, "@@COMPACT", 10_000).await.unwrap();
+    c.prompt(&sid, "@@COMPACT", 10_000).await.unwrap();
+    let seen = c.compacted(&sid).unwrap();
+    assert_eq!(seen.times, 2);
+    assert!(seen.last_ms > 0 && seen.read_ms >= seen.last_ms, "{seen:?}");
+    c.new_session(&cwd).await.unwrap();
+    assert_eq!(c.compacted(&sid), None, "換了對話就從零算");
+    c.stop();
+}
