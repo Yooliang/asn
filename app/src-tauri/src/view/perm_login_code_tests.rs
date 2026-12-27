@@ -296,3 +296,16 @@ fn _7526_守門_這台自己的對話不出貼授權碼的框_瀏覽器已經開
     let local = crate::settings::src_scan::prod_source(include_str!("ask_local.rs"));
     assert!(local.contains(".filter(|o| !o.is_login_code())"));
 }
+
+#[cfg(term_host)]
+#[test]
+fn _7526_送碼前重查_已經不在等的夥伴或視窗_不送() {
+    use super::login_code_req::still_there;
+    assert!(still_there(&Whose::Partner("p_00000000000000007526".parse().unwrap())).is_none());
+    assert!(still_there(&Whose::Window("7526 沒有這扇".into())).is_none());
+    let src = include_str!("perm_login_code.rs");
+    let finish = src.split("async fn finish(").nth(1).unwrap();
+    let gone = finish.find("let Some(origin) = still_there(&whose) else").expect("送之前要重查");
+    assert!(finish[gone..].find("return Ended::Gone").unwrap() < finish[gone..].find("_login_code_send(").unwrap());
+    assert!(!finish[..gone].contains("_login_code_send("));
+}

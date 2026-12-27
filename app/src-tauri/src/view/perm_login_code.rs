@@ -123,7 +123,7 @@ impl Ended {
 }
 
 #[cfg(term_host)]
-fn still_there(whose: &Whose) -> Option<Origin> {
+pub(super) fn still_there(whose: &Whose) -> Option<Origin> {
     use crate::launch::term::{askable_partners, askable_window_notices};
     match whose {
         Whose::Window(name) => askable_window_notices().into_iter().find(|w| super::window_key(&w.name) == super::window_key(name)).map(|notice| Origin::Window { notice, launch_id: Default::default() }),

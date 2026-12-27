@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { webcrypto } from 'node:crypto'
+import { AsnAccountSwitch } from '../../ui/parts/account-card.mjs'
 import { createAccountsUi } from '../../ui/lib/account/claude-accounts.mjs'
 import { DEVICE_ROW_TEXT } from '../../ui/lib/account/account-roster.mjs'
 import { SWITCH_CANCEL_TEXT } from '../../ui/lib/account/switch-result.mjs'
@@ -109,4 +110,16 @@ test('#7164 電腦、手機的授權頁沒有多出切換鈕，照舊在帳號�
     const { m } = await authPage({ caps })
     try { assert.equal(m.findAll('.dv-acct .dv-devbtn').length, 0) } finally { m.unmount() }
   }
+})
+
+test('#7164 手機不能切換的那一列：按鈕留著但不能按，下面寫原因；使用中的列沒有鈕', () => {
+  const show = row => mountComponent({ components: { AsnAccountSwitch }, setup: () => ({ row }), template: '<div><asn-account-switch :row="row"></asn-account-switch></div>' })
+  const no = show({ state: 'blocked', look: 'blocked', reason: '這台要更新 ASN 才能切換' })
+  try {
+    assert.equal(no.find('.dv-devbtn').disabled, true)
+    assert.equal(no.find('.dv-devbtn').textContent.trim(), DEVICE_ROW_TEXT.blocked)
+    assert.match(no.find('small').textContent, /這台要更新 ASN/)
+  } finally { no.unmount() }
+  const using = show({ state: 'current', look: 'current', reason: '' })
+  try { assert.equal(using.findAll('.dv-devbtn').length, 0) } finally { using.unmount() }
 })
