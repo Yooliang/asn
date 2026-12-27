@@ -74,6 +74,7 @@ class Config:
     subscription_status_cmd: str = "subscription-status"
     acct_interval_secs: int = 300
     extra: dict = field(default_factory=dict)
+    configured_name: str = ""
 
     def resolved_platform(self):
         if self.platform:
@@ -119,10 +120,39 @@ def load_config(env=None, config_path=None):
             _migration_notice_printed = True
         config.relay_url = migrated
     validate_relay_url(config.relay_url)
+    config.configured_name = config.agent_name
+    renamed = read_renamed(config)
+    if renamed and renamed["to"]:
+        config.agent_name = renamed["to"]
     return config
 
 
 HALT_UNAUTHORIZED = "unauthorized"
+
+
+def renamed_path(config):
+    return os.path.join(config.resolved_state_dir(), "renamed.json")
+
+
+def read_renamed(config):
+    try:
+        with open(renamed_path(config), encoding="utf-8") as f:
+            data = json.load(f)
+        record = {k: data[k] for k in ("from", "to", "former", "partner_id", "pending")}
+        if not (isinstance(record["former"], list)
+                and all(isinstance(n, (str, type(None))) for n in (record["to"], record["pending"]))):
+            raise ValueError("renamed.json")
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print(f"renamed.json: {type(exc).__name__}", file=sys.stderr)
+        return None
+    return record if record["from"] == config.configured_name else None
+
+
+def former_names(config):
+    record = read_renamed(config)
+    return [config.agent_name, *reversed(record["former"])] if record else []
 
 
 def halt_path(state_dir):
@@ -748,7 +778,8 @@ def main(argv=None):
         elif args.cmd == "sent_status":
             status, out = api("sent_status", method="POST", body={"ids": args.ids[:50]}, config=config)
         elif args.cmd == "partner_claim":
-            key = claim_key(own_node_id(config), args.name)
+            first_name = config.configured_name if args.name == config.agent_name else args.name
+            key = claim_key(own_node_id(config), first_name)
             status, out = api("partner_claim", method="POST", config=config,
                               body={"claim_key": key, "engine": args.engine})
         elif args.cmd == "partner_sync":

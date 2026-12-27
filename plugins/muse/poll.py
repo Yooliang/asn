@@ -9,6 +9,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import asn
+import ops
 
 HELPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "asn.py")
 
@@ -103,6 +104,22 @@ def subscription_detail(config):
     return detail
 
 
+def carry_cursor(cursors, key, former):
+    node = key.partition("~")[0]
+    for name in former:
+        if f"{node}~{name}" in cursors:
+            cursors[key] = cursors.pop(f"{node}~{name}")
+            return
+
+
+def manage_partner(config):
+    try:
+        return ops.handle_pending(config)
+    except Exception as exc:
+        print(f"partner_ops: {type(exc).__name__}", file=sys.stderr)
+        return False
+
+
 def mail_record(message):
     record = {
         "id": message.get("id"), "trust": message.get("trust"),
@@ -189,6 +206,8 @@ def main(argv=None):
         print(json.dumps({"status": inbox.get("status") or 0, "error": "inbox failed",
                           "halted": halted, "new": []}, ensure_ascii=False))
         return 5
+    if not args.rooms_only and manage_partner(config):
+        run_helper(args.config, "roster")
     messages = inbox.get("result", {}).get("messages", [])
     new = []
     ack_ids = []
@@ -210,6 +229,7 @@ def main(argv=None):
     except Exception:
         cursors = {}
     dirty = False
+    former = asn.former_names(config)
     rooms_moved = False
     rooms = run_helper(args.config, "room_list")
     if rooms.get("status") == 401:
@@ -218,6 +238,9 @@ def main(argv=None):
         for room in rooms.get("result", {}).get("rooms", []) or []:
             for mine in room.get("mine", []) or []:
                 key = f"{room.get('id')}|{mine.get('member')}"
+                if key not in cursors:
+                    carry_cursor(cursors, key, former)
+                    dirty = True
                 if key not in cursors:
                     cursors[key] = max(0, (room.get("last_seq") or 0) - 200)
                     dirty = True
