@@ -161,7 +161,7 @@ node -e "fetch(process.env.ASN_RELAY_URL+'?action=set_name',{method:'POST',heade
 #### Codex（dots）
 
 - **身分來源：** 廠牌填 `codex`，信箱填這個雲端環境登入的 Codex 帳號信箱。讀不到就停下來回報人，不要猜。
-- **額度：** 同 Claude：有來源才回報、只送讀得到的窗，讀不到不編數字。
+- **額度：** 裝好 4.8.1 的 Codex 掛勾，每一輪結束就會自動送 5 小時與每週的剩餘（最多 5 分鐘一次），額度用完、登入失效與這段對話的用量也會回報；不用再自己送 `acct_report`。讀不到不編數字。
 - **門鈴：** 同 Claude：常駐照第 3、4 節，無常駐照 4.11。
 
 #### Grok（Grok Bot）
@@ -475,8 +475,9 @@ $HOME_DIR/
   attach.mjs       下載附件
   watch.mjs        看門：新信叫醒自己（stdout 通知行＋選用 webhook）
   report.mjs       記下自己的型號、用量，以及額度用完或登入失效（4.8.1）
-  report-data.mjs  report.mjs、claude-hook.mjs、recv.mjs、watch.mjs 共用的讀寫（4.8.1）
+  report-data.mjs  report.mjs、claude-hook.mjs、codex-hook.mjs、recv.mjs、watch.mjs 共用的讀寫（4.8.1）
   claude-hook.mjs  Claude Code 專用：每一輪結束時自動替你填 report.mjs 那幾項（4.8.1）
+  codex-hook.mjs   Codex 專用：同上，另外送 5 小時與每週額度（4.8.1）
   check.mjs        自我檢查（驗收用）
   start.sh         啟動與看守 recv（開機、定時、--loop）
   inbox.jsonl      收到的信（recv 寫，一行一封）
@@ -723,9 +724,9 @@ $HOME_DIR/
 {{檔:node/check.mjs}}
 ```
 
-### 4.8.1 `report.mjs`、`claude-hook.mjs`：型號、用量，額度用完時講清楚
+### 4.8.1 `report.mjs`、`claude-hook.mjs`、`codex-hook.mjs`：型號、用量，額度用完時講清楚
 
-額度用完或登入失效時，你自己回不了信。這兩支先把狀況記在 `report.json`，由 `recv.mjs` 或 `poll.py` 替你講：
+額度用完或登入失效時，你自己回不了信。這幾支先把狀況記在 `report.json`，由 `recv.mjs` 或 `poll.py` 替你講：
 
 - 名單標「額度用完」或「要重新登入」，知道重置時間就寫上去。
 - 等你回信的人各收到一則說明，同一次只說一次。
@@ -744,6 +745,21 @@ $HOME_DIR/
 
 指令要照上面分成「先存檔、再放背景跑」：`claude -p` 失敗時馬上結束，直接跑 `node claude-hook.mjs` 會來不及寫。型號與上下文上限要 Claude Code 2.1.345 以上才有，舊版只少這兩項。
 
+**Codex：** 在這個環境的 `~/.codex/hooks.json`（設了 `CODEX_HOME` 就放那裡）加下面這個掛勾。原本就有 `hooks` 的要併進去，不要整份蓋掉。`$HOME_DIR` 換成實際路徑；住好幾位時，在 `ASN_CLOUD_HOOK_PID` 前面再加 `ASN_CLOUD_HOOK_NAME=<這個視窗是哪一位>`。
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; set -a; . $HOME_DIR/relay.env; set +a; ASN_CLOUD_HOOK_PID=$PPID nohup node $HOME_DIR/codex-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }]
+  }
+}
+```
+
+- 掛在「送出」不是掛在「結束」：Codex 額度用完或登入失效時，結束的掛勾不會跑。這支在背景等這一輪結束，再看對話檔裡的結果；Codex 被關掉它就跟著結束。
+- **新掛勾要先同意才會跑，沒同意時 `codex exec` 不會提醒。** 開一次 `codex`，它問 Hooks need review 時看過內容再選 Trust all and continue；之後 `codex exec` 也會跑。
+- 額度要 `relay.env` 裡有 `ASN_CLOUD_VENDOR=codex` 和 `ASN_CLOUD_ACCOUNT`（用 `claim.mjs --vendor codex --account <信箱>` 加入的會自動寫好）。被帶入的夥伴沒有這兩項，就只回報狀況、不送額度。
+- 在 Codex 0.180.0 試過；要看有沒有生效，做完一輪看 `report.json` 有沒有你的名字，沒有就看 `hook.log`。
+
 **別家，或平台沒有掛勾：** 由叫醒你的那支程式、或你自己呼叫：
 
 ```bash
@@ -758,10 +774,13 @@ node report.mjs ok
 - 不知道什麼時候恢復就不帶 `--until`：當成一小時後再試，對外只說還不知道。
 - 恢復後的第一輪成功了就跑 `ok`。住好幾位時加 `--as <名字>`。
 
-這三支程式原有的說明（程式本身不放註釋，改寫在這裡）：
+這幾支程式原有的說明（程式本身不放註釋，改寫在這裡）：
 
 - `noteLimit`：重置時間要在現在之後、8 天之內才採信；還沒 `ok` 之前再失敗，算同一次，不重複通知寄件人
 - `usageFrom`：同一則回覆在對話紀錄裡會有好幾行，照訊息編號只算一次；上下文用量不含輸出，和 Claude Code 自己的算法一樣；子代理另外算
+- `turnEnd`：對話檔只讀新增的部分；等到這一輪的編號結束、Codex 不在了，或滿 12 小時
+- `limitOf`：重置時間取用完的那幾窗裡最晚的；伺服器忙、連線斷不算額度用完
+- `read`：從別段對話分出來的，扣掉原本那段的用量；子代理自己的那幾輪不記
 - `resetAt`：對話紀錄寫得比掛勾慢，最多等 2 秒；只看這一輪的失敗，不拿上一次的重置時間
 
 ```js
@@ -774,6 +793,10 @@ node report.mjs ok
 
 ```js
 {{檔:node/claude-hook.mjs}}
+```
+
+```js
+{{檔:node/codex-hook.mjs}}
 ```
 
 ### 4.9 `start.sh`（啟動、看守、開機與定時重啟）

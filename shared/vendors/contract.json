@@ -22,10 +22,7 @@
     "cannot": "這一家做不到",
     "na": "這種開法用不到"
   },
-  "opsPending": [
-    "interrupt",
-    "new_chat"
-  ],
+  "opsPending": [],
   "items": [
     {
       "id": "detect",

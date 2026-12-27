@@ -1,10 +1,13 @@
 use super::*;
 
-pub const REMOTE_MODEL_VENDORS: [&str; 2] = ["claude", "gemini"];
+pub const REMOTE_MODEL_VENDORS: [&str; 3] = ["claude", "codex", "gemini"];
+
+pub(super) fn remote_model_vendors() -> Vec<&'static str> {
+    REMOTE_MODEL_VENDORS.into_iter().filter(|v| *v != super::engines::codex::ENGINE_ID || crate::launch::codex_open::desk::manage_on()).collect()
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum RemoteModel {
-    /// 沒指定：行為跟以前完全相同
     None,
     /// Claude 視窗：開窗時帶單一參數 `--model=<值>`
     Arg(String),
@@ -69,9 +72,15 @@ mod tests {
         for v in REMOTE_MODEL_VENDORS {
             assert!(cases.iter().any(|(id, _)| *id == v), "{v} 加進回報，這裡也要加它的開法");
         }
-        for (id, p) in &cases {
-            let taken = remote_model_plan(&json!({ "model": "m-1" }), id, p, &|_| Ok(true)).is_ok();
-            assert_eq!(taken, REMOTE_MODEL_VENDORS.contains(id), "{id}：回報說能選，就一定要收；收了就要回報");
+        for on in [false, true] {
+            crate::launch::codex_open::desk::TEST_MANAGE.set(Some(on));
+            let told = remote_model_vendors();
+            assert_eq!(told.contains(&"codex"), on);
+            for (id, p) in &cases {
+                let taken = remote_model_plan(&json!({ "model": "m-1" }), id, p, &|_| Ok(true)).is_ok();
+                assert_eq!(taken, told.contains(id), "{id}：回報說能選，就一定要收；收了就要回報");
+            }
         }
+        crate::launch::codex_open::desk::TEST_MANAGE.set(None);
     }
 }

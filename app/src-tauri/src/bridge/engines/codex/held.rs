@@ -1,7 +1,7 @@
 use super::{turn_open, Hold, Out};
 use serde_json::Value;
 
-pub(super) fn queue_paused(t: &Value) -> bool {
+pub(crate) fn queue_paused(t: &Value) -> bool {
     t.get("status").and_then(Value::as_str) == Some("interrupted") && !turn_open(t)
 }
 

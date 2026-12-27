@@ -18,7 +18,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-const KNOWN_OPS: [&str; 8] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove"];
+const INTERRUPT: &str = "interrupt";
+const NEW_CHAT: &str = "new_chat";
+const KNOWN_OPS: [&str; 10] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove", "interrupt", "new_chat"];
 pub(crate) const DETAIL_MAX: usize = 500;
 const NEW_NAME_HINT: &str = concat!("新名字只能用英數、連字號、中文，1～", partner_name_max!(), " 字，不能以連字號開頭");
 pub(crate) const RESULT_MAX_BYTES: usize = 4096;
@@ -194,6 +196,12 @@ pub(crate) trait OpsEnv: Send + Sync {
     /// 照夥伴代號找，同名的別位不會混進來。預設沒有
     fn screen_code(&self, _partner: &PartnerId) -> Option<&'static str> {
         None
+    }
+    fn codex_manage(&self) -> bool {
+        crate::launch::codex_open::desk::manage_on()
+    }
+    fn codex_desk(&self) -> &dyn crate::launch::codex_open::desk::Desk {
+        &crate::launch::codex_open::desk::RealDesk
     }
     fn relabel_terminal(&self, _old: &str, _new: &str) {}
     fn relabel_pi_terminal(&self, _old: &str, _new: &str) {}
@@ -392,6 +400,8 @@ impl Op {
             "handover" => "換班接手".into(),
             "resume" => "喚醒視窗".into(),
             "restart" => "重開".into(),
+            INTERRUPT => "停下這一輪".into(),
+            NEW_CHAT => "開新對話".into(),
             o => format!("不認得的動作 {}", clean(o, 20)),
         }
     }
@@ -663,6 +673,7 @@ impl PartnerOps {
 }
 
 mod addressed;
+mod acp_handover;
 mod compact;
 mod dup;
 mod handoff_ask;
@@ -672,6 +683,7 @@ mod inherit;
 mod launch_inherit;
 mod restart_left;
 mod slash_wait;
+mod worker_slash;
 pub(crate) mod chat_note;
 
 #[cfg(test)]
@@ -692,6 +704,8 @@ mod takeover_perm;
 pub(crate) use self::takeover::{takeover, takeover_look, TakeoverLookReq, TakeoverReq};
 mod engine_ops;
 mod pi_handover;
+mod codex_handover;
+mod codex_manage;
 mod dispatch;
 mod mod_ops;
 mod basic_ops;

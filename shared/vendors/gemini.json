@@ -59,15 +59,15 @@
           "status": "done"
         },
         "slash": {
-          "status": "todo",
-          "why": "只當一般文字送過去，背景跑時也沒有終端可打"
+          "status": "done",
+          "why": "/model、/new、/clear、/stop 由收發室代做；其他的擋下來講原因，不送給它"
         },
         "rename": {
           "status": "done"
         },
         "close": {
           "status": "done",
-          "why": "忙的時候關不掉",
+          "why": "忙的時候要先按「停下這一輪」",
           "issues": [
             7962
           ]
@@ -89,12 +89,15 @@
           ]
         },
         "handover": {
-          "status": "partial",
-          "why": "只會開新對話，不寫交接"
+          "status": "done",
+          "why": "沒有在真機試過，換好後等下一封信來才接著做"
         },
         "auto-handover": {
           "status": "todo",
-          "why": "還沒寫"
+          "why": "它只說用了多少，沒說上限，算不出快滿了；上限怎麼來等擁有者選",
+          "issues": [
+            6486
+          ]
         },
         "adopt": {
           "status": "partial",
@@ -104,8 +107,8 @@
           ]
         },
         "interrupt": {
-          "status": "todo",
-          "why": "還沒寫",
+          "status": "done",
+          "why": "沒有在真機試過",
           "issues": [
             7962
           ]
@@ -133,11 +136,11 @@
         },
         "subagents": {
           "status": "todo",
-          "why": "還沒寫"
+          "why": "讀得到它開了幾個，讀不到叫什麼、做完沒有；要真機的樣本才寫得準"
         },
         "stuck": {
-          "status": "todo",
-          "why": "拿不到「最近有進度」的時間"
+          "status": "done",
+          "why": "不等人發現：五分鐘沒有動靜就自動中止這一輪，並寫信告訴寄件人"
         },
         "context": {
           "status": "partial",
@@ -161,7 +164,7 @@
         },
         "accounts": {
           "status": "todo",
-          "why": "還沒寫"
+          "why": "還查不到現在登入的是哪個帳號，要先有真機的樣本"
         }
       }
     },

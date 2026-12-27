@@ -1,9 +1,4 @@
-// 開新夥伴 UI 用模型清單（瀏覽器可載入；勿 import Node 模組）。
-// 與 shared/launcher-profiles.mjs 的 MODEL_CATALOG 保持同步（test/ui/partner.test.mjs 會比對）。
-
 import { CLAUDE_ALIASES, CLAUDE_ALIAS_LABEL } from './remote-models.mjs'
-
-/** @typedef {'window'|'background'} LaunchMode */
 
 export const MODEL_CATALOG = [
   { id: 'claude', toolId: 'claude', profileId: 'claude', label: 'Claude', mode: 'window', modeLabel: '開在 ASN 終端，可以收發信', channels: { term: { status: 'window', why: '開在 ASN 終端，靠 ASN 外掛收發信' }, acp: { status: 'no', why: 'Claude 不支援' }, pi: { status: 'untested', why: 'pi 可以用 Claude 訂閱登入' } } },

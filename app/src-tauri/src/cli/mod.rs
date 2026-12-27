@@ -13,6 +13,7 @@ pub mod note;
 pub(crate) mod caller;
 mod quota_cmd;
 mod claude_usage_cmd;
+pub(crate) mod codex_mail;
 mod gemini_quota_cmd;
 pub(crate) mod env;
 mod forward_gate_cmd;
@@ -74,7 +75,7 @@ impl Io<'_> {
     }
 }
 
-pub const SUBCOMMANDS: [&str; 15] = ["send", "status", "recv", "room", "attach", "avatar", "secret", "usage", "inbox", "claude-quota", "claude-usage", "gemini-quota", "who", "site", "forward-gate"];
+pub const SUBCOMMANDS: [&str; 16] = ["send", "status", "recv", "room", "attach", "avatar", "secret", "usage", "inbox", "claude-quota", "claude-usage", "gemini-quota", "who", "site", "forward-gate", codex_mail::SUBCOMMAND];
 
 pub fn is_subcommand(args: &[String]) -> bool {
     args.first().map(|a| SUBCOMMANDS.contains(&a.as_str())).unwrap_or(false)
@@ -103,9 +104,9 @@ const TOP_USAGE: &str = "用法：
   asn claude-quota --chain < 狀態列資料   （舊版的狀態列串接，只剩把輸入交給原本的狀態列；額度已改由 ASN 直接查詢）
   asn forward-gate --dir <worker 資料夾> < hook 輸入   （收發室 worker 的 PreToolUse hook：核對轉交對象，使用者不用自己呼叫）
   asn gemini-quota  < 狀態列資料   （ASN 開的 agy 視窗自動帶上：記下目前 Gemini 帳號的剩餘額度，印一行狀態）
+  asn codex-mail   （ASN 開的 Codex 視窗自動帶上：讓 Codex 寄信、附檔案，使用者不用自己呼叫）
 各子命令加 --help 看詳細說明。身分（節點、寄件視窗名）自動判定，不能自填。";
 
-/// 跑一個子命令；回結束碼。不論成功失敗，錯誤都印到 io.err
 pub fn run(args: &[String], env: &Env, io: &mut Io) -> i32 {
     let Some(sub) = args.first() else {
         io.errln(TOP_USAGE);
@@ -136,7 +137,7 @@ pub fn run(args: &[String], env: &Env, io: &mut Io) -> i32 {
             "who" => who::main(rest, env, io).await,
             "site" => site_cmd::main(rest, env, io).await,
             "forward-gate" => forward_gate_cmd::main(rest, env, io).await,
-            // 無視窗版自己更新時，換檔前用它確認新的執行檔跑得起來、版本對（#2863）
+            codex_mail::SUBCOMMAND => codex_mail::main(rest, env, io).await,
             "--version" | "-V" => {
                 io.outln(&format!("asn-cli {}", env!("CARGO_PKG_VERSION")));
                 Ok(0)

@@ -1,13 +1,14 @@
-//! 開 Codex 夥伴的唯一出口（#2485）：開窗前先用 app-server 建好一段新對話，再用對話代號接續。
-//! 為什麼：Codex 沒有「開新對話並取名」的旗標，`codex resume <名字>` 對沒有內容的對話（含剛取名、還沒送過話的）
-//! 一律回「No saved session found」就結束。所以新名字要先用 app-server 建好有名字的對話並放一則種子訊息，
-//! 之後才能 `codex … resume <代號>` 接上（一律用代號，名字可能重複）。
-//! 開新夥伴填的名字一律算新夥伴（擁有者 2026-11-30 裁定）：不因為同名去接上一段對話，要延續舊對話只有本人從名單喚醒或指定接班。
-//! 名字索引（session_index.jsonl）只用來找「同名的候選代號」，在不在一律問 app-server（thread/read）；
-//! 同名的舊對話現在只擋一件事：它正被某個視窗開著時不再開第二個同名視窗（兩個視窗寫同一段對話會互相覆蓋）。
-//! app-server 由這裡自己開、自己關（見 [`server`]）；任何一步失敗都關乾淨，原文進 ui.log，畫面只講白話。
+pub(crate) mod desk;
+mod daemon;
+mod mail_tool;
 mod server;
+pub(crate) mod stop;
+pub(crate) mod succeed;
 mod trust;
+#[cfg(test)]
+mod desk_tests;
+#[cfg(test)]
+mod talk_tests;
 #[cfg(test)]
 mod trust_tests;
 #[cfg(test)]
@@ -134,7 +135,16 @@ fn append_resume(args: &[String], command: &str, thread_id: &str) -> Vec<String>
     out
 }
 
-/// 組好最後的啟動參數（直接改 args）：建一段新對話，尾端補 `resume <新代號>`；使用者自己寫了別的接續寫法就不碰
+fn insert_config(args: &mut Vec<String>, command: &str, value: &str) {
+    if is_string_form(command, args) {
+        let at = args[1].rfind(" resume ").unwrap_or(args[1].len());
+        args[1].insert_str(at, &format!(" -c {}", shell_quote(value)));
+    } else {
+        let at = args.iter().position(|a| a == "resume").unwrap_or(args.len());
+        args.splice(at..at, ["-c".to_string(), value.to_string()]);
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn apply_core(
     args: &mut Vec<String>,
@@ -198,11 +208,16 @@ pub(super) fn apply_codex_open_real(args: &mut Vec<String>, command: &str, engin
     }
     let out = apply_real_inner(args, command, name, cwd, model, &env);
     if out.is_ok() {
-        let home = crate::bridge::engines::codex::codex_home(&env, &crate::identity::home_dir());
-        trust::add_trust(args, command, cwd, cfg!(windows), &home, &|m| elog!("{m}"));
+        add_run_config(args, command, cwd, &env);
     }
     super::opening::release("", typed);
     out
+}
+
+fn add_run_config(args: &mut Vec<String>, command: &str, cwd: &str, env: &[(String, String)]) {
+    let home = crate::bridge::engines::codex::codex_home(env, &crate::identity::home_dir());
+    trust::add_trust(args, command, cwd, cfg!(windows), &home, &|m| elog!("{m}"));
+    mail_tool::add_mail_tool(args, command, crate::cli::cli_exe().as_deref(), &|m| elog!("{m}"));
 }
 
 fn apply_real_inner(args: &mut Vec<String>, command: &str, name: &str, cwd: &str, model: Option<&str>, env: &[(String, String)]) -> Result<(), String> {
@@ -219,23 +234,23 @@ fn apply_real_inner(args: &mut Vec<String>, command: &str, name: &str, cwd: &str
     apply_core(args, command, name, candidates, &locked, cwd, model, &mut open, &log)
 }
 
-/// app-server 的執行檔與環境：先認測試／使用者指定的（ASN_CODEX_SCRIPT、ASN_CODEX_BIN）與 npm 安裝，
-/// 再用開窗設定用的同一個偵測（resolve_binary），免得設定找得到、這裡卻找不到
-fn real_launch(env: &[(String, String)], cwd: &str) -> Result<Launch, String> {
+pub(crate) fn codex_command(env: &[(String, String)]) -> Result<(String, Vec<String>), String> {
     use crate::bridge::engines::codex::{resolve_codex, CodexBin};
     let bin = resolve_codex(env);
-    let (command, mut args) = if bin != (CodexBin { command: "codex".into(), pre: vec![] }) {
-        (bin.command, bin.pre)
-    } else {
-        let p = crate::agent_tools::resolve_binary("codex").ok_or_else(|| "找不到 codex 執行檔".to_string())?;
-        let path = p.to_string_lossy().into_owned();
-        let low = path.to_lowercase();
-        if cfg!(windows) && (low.ends_with(".cmd") || low.ends_with(".bat")) {
-            (std::env::var("ComSpec").unwrap_or_else(|_| "cmd.exe".into()), vec!["/c".into(), path])
-        } else {
-            (path, vec![])
-        }
-    };
+    if bin != (CodexBin { command: "codex".into(), pre: vec![] }) {
+        return Ok((bin.command, bin.pre));
+    }
+    let p = crate::agent_tools::resolve_binary("codex").ok_or_else(|| "找不到 codex 執行檔".to_string())?;
+    let path = p.to_string_lossy().into_owned();
+    let low = path.to_lowercase();
+    if cfg!(windows) && (low.ends_with(".cmd") || low.ends_with(".bat")) {
+        return Ok((std::env::var("ComSpec").unwrap_or_else(|_| "cmd.exe".into()), vec!["/c".into(), path]));
+    }
+    Ok((path, vec![]))
+}
+
+fn real_launch(env: &[(String, String)], cwd: &str) -> Result<Launch, String> {
+    let (command, mut args) = codex_command(env)?;
     args.push("app-server".into());
     Ok(Launch {
         command,
