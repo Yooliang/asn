@@ -3,11 +3,16 @@ import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { guardBlankScreen } from '../../lib/core/blank-guard.mjs'
 import { guardImeKeys } from '../../lib/core/ime-keys.mjs'
 import { ChatPane } from '../../lib/chat/chatpane.mjs'
+import { splitPane } from '../../lib/chat/split-chat.mjs'
 import { avatarSrc, selfAvatarSrc } from '../../lib/avatar/avatar.mjs'
 import { currentAvatarStyle, loadAvatarStyle, syncAvatarStyle } from '../../lib/avatar/avatar-style.mjs'
 import { normalizeLook } from '../../lib/roster/merge.mjs'
 import { effectiveLook, initSkin, normalizeSkin } from '../../lib/settings/skin.mjs'
 import { plain } from '../../lib/chat/text.mjs'
+import { draftKeyOf, draftsOf } from '../../lib/chat/draft-store.mjs'
+import { followWindowDraft } from '../../lib/chat/window-drafts.mjs'
+import { createHeldLog, goneText, holdRoom } from '../../lib/chat/gone-text.mjs'
+import { nickWithDevice } from '../../lib/roster/twin-device.mjs'
 import { memberFriendId } from '../../lib/rooms/groups.mjs'
 import { createMic } from '../../lib/voice/mic.mjs'
 import { browserAudio } from '../../lib/voice/tts-player.mjs'
@@ -33,6 +38,7 @@ installUiLog({ source: 'chat' })
 
 const { createApp, ref, computed, onMounted, reactive, watch } = Vue
 const { deskAsk: deskAskApi, chatBar: chatBarApi } = transportsFor(caps).desktopOnly ?? {}
+const { remoteView, remoteInput: remoteInputApi } = transportsFor(caps)
 await initFrame()
 const id = new URLSearchParams(location.search).get('id') ?? ''
 setForgetter(f => { void emit('asn:cmd', { op: 'forget', id: f.id }); return true })
@@ -43,8 +49,8 @@ const app = createApp({
   setup() {
     const snap = ref(null), log = ref([])
     const f = computed(() => snap.value?.friends.find(x => x.id === id) ?? null)
-    const roster = computed(() => snap.value?.friends ?? [])   // 名單上的夥伴：通話辨識偏向這些名字
-    // 暫時列的視窗（#3113）：那一列消失了就請名單視窗開那位夥伴的對話，這扇收掉
+    const gone = computed(() => goneText(id, snap.value !== null, snap.value?.signedIn, snap.value?.roomsRead))
+    const roster = computed(() => snap.value?.friends ?? [])
     if (id.startsWith('pending:')) watch(f, (now, was) => {
       if (now || !was) return
       const to = pendingHandover([was], [], roster.value)[0].to
@@ -52,20 +58,20 @@ const app = createApp({
       ctl('close')
     })
     const me = computed(() => snap.value?.me ?? { nick: '我', status: 'online' })
-    // 外觀：開窗時讀一次，之後別的視窗改了會改 <html data-skin>（skin-boot.js），這裡跟著看；LINE 固定頭像在旁、底色自動（只在讀的時候覆寫，不寫回）
     const skin = ref(initSkin())
     new MutationObserver(() => { skin.value = normalizeSkin(document.documentElement.dataset.skin) }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-skin'] })
-    const look = computed(() => effectiveLook(skin.value, normalizeLook(snap.value?.ui)))   // 頭像模式／文字底色／收合：由樞紐（設定頁）決定
-    const avatars = ref({})   // 各設備上傳的大頭貼（節點 → data URL），由樞紐推送
+    const look = computed(() => effectiveLook(skin.value, normalizeLook(snap.value?.ui)))
+    const avatars = ref({})
     const friendAv = computed(() => (f.value ? avatarSrc(f.value, { avatars: avatars.value }) : ''))
     const meAv = computed(() => selfAvatarSrc({ selfNode: snap.value?.selfNode ?? '', windowName: snap.value?.windowName ?? '', avatars: avatars.value }))
-    const eventHub = createWindowHub()   // 終端畫面與語音共用同一座事件中心（#2038 PR-6）；tauri.mjs 與 initFrame 各自另有一座，只訂不相干的事件
-    const voice = createVoiceUi({ invoke, hub: eventHub, createMic, createAudio: browserAudio, reactive })   // 念出訊息＋語音輸入（金鑰與辨識都在 Rust 端）
-    // 視窗之間的事件（名單視窗的樞紐送來）：同一座事件中心，視窗關閉時一起消失，不單獨退訂
+    const eventHub = createWindowHub()
+    const voice = createVoiceUi({ invoke, hub: eventHub, createMic, createAudio: browserAudio, reactive })
     eventHub.subscribe('asn:avatars', a => { avatars.value = a ?? {} })
     eventHub.subscribe('asn:avatar-style', syncAvatarStyle)
-    eventHub.subscribe('asn:state', s => { snap.value = s })
-    eventHub.subscribe('asn:log', p => { if (p.id === id) log.value = p.log })
+    eventHub.subscribe('asn:state', s => { snap.value = holdRoom(id, s, snap.value) })
+    const heldLog = createHeldLog()
+    eventHub.subscribe('asn:log', p => { if (p.id === id) log.value = heldLog(p) })
+    followWindowDraft({ hub: eventHub, emit, drafts: draftsOf(app), key: () => draftKeyOf(f.value), watch })
     const cards = ref([])
     const roomUnread = ref('')
     eventHub.subscribe('asn:room', p => { if (p.id === id) { cards.value = p.cards ?? []; roomUnread.value = typeof p.unreadable === 'string' ? p.unreadable : '' } })
@@ -106,9 +112,8 @@ const app = createApp({
       emit('asn:cmd', { op: 'open-chat', id })
       return true
     }
-    // 傳附件：請名單視窗的樞紐代送，等它回報這一張的結果（一次選多張時一張一張等，#1497）
     let attachSeq = 0
-    const attach = async (photo, caption, done) => {
+    const attach = async (photo, caption, done, _owner, left) => {
       const token = `${Date.now().toString(36)}-${++attachSeq}`
       let off = () => {}, timer = null, over = false
       const finish = r => { if (over) return; over = true; clearTimeout(timer); off(); if (typeof done === 'function') done(r) }
@@ -116,7 +121,7 @@ const app = createApp({
       timer = setTimeout(() => finish({ ok: false, error: '等太久沒有結果，請看對話裡有沒有出現' }), 170_000)
       try { await eventHub.readyFor(['asn:attach-done']) } catch (e) { console.warn(`[ASN] 事件 asn:attach-done 沒掛好，照送（聽不到就只能等逾時）：${e?.message ?? e}`) }
       if (over) return
-      emit('asn:cmd', { op: 'attach', id, photo, caption, token })
+      emit('asn:cmd', { op: 'attach', id, photo, caption, token, left })
     }
     const barRecord = e => emit('asn:cmd', { op: 'bar-record', id: e?.friendId || id, text: e?.text, rid: e?.rid, look: e?.look })
     const paneEl = ref(null)
@@ -132,13 +137,15 @@ const app = createApp({
       fileDrop: fileDrop.state,
       ...roomCardBridge({ hub: eventHub, id, emit, ref }),
       paneScreen,
+      ...splitPane({ id, remoteView, hub: eventHub, emit, snap: () => snap.value, bar: () => paneEl.value?.abEl, computed }), remoteInputApi,
+      gone,
       pageNetwork,
       paneEl,
       openMember,
-      cards, roomUnread, roomRetry: () => emit('asn:cmd', { op: 'room-retry', id }),
+      cards, roomUnread, roomRetry: () => emit('asn:cmd', { op: 'room-retry', id }), actUnsent: (n, key) => emit('asn:cmd', { op: 'unsent', id, n, key }),
       groupMenu: op => emit('asn:cmd', { op: 'group-menu', id, what: op }),
       groupDecide: (cardId, approve) => emit('asn:cmd', { op: 'group-decide', id, cardId, approve }),
-      skin, termViewApi, eventHub, callState, f, roster, me, chatBarApi, selfNode, loadOlder, log, look, friendAv, meAv, avatars, voice, photoApi, shotApi, usageApi, usageAccount, compactLimit, beingViewed, plain, ctl, RESIZE_DIRS, resizeFrom,
+      skin, termViewApi, eventHub, callState, f, roster, me, chatBarApi, selfNode, loadOlder, log, look, friendAv, meAv, avatars, voice, photoApi, shotApi, usageApi, usageAccount, compactLimit, beingViewed, plain, nickWithDevice, ctl, RESIZE_DIRS, resizeFrom,
       viewedStop: vid => emit('asn:cmd', { op: 'viewed-stop', id: vid }),
       send: (text, opts) => emit('asn:cmd', { op: 'send', id, text, voice: opts?.voice === true, replySeq: opts?.replySeq }),
       nudge: () => emit('asn:cmd', { op: 'nudge', id }),

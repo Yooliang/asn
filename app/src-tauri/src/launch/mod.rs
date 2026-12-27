@@ -220,7 +220,11 @@ pub async fn model_switch_run(req: SwitchRunReq, plugin: std::sync::Arc<switch::
 pub async fn launch_prefs_get(data_dir: PathBuf) -> Result<Value, String> {
     blocking_timeout(move || {
         let prefs = launch_prefs_get_sync(&data_dir)?;
-        Ok(with_effective_max(prefs, config::file_max_per_hour(&config::launcher_config_path())))
+        let mut p = with_effective_max(prefs, config::file_max_per_hour(&config::launcher_config_path()));
+        let read = crate::settings::account_security::read(&data_dir);
+        p[remote_control::PREF_KEY] = serde_json::json!(remote_control::on_with(&data_dir, read));
+        p["accountSecurityPending"] = serde_json::json!(crate::settings::account_security::pending_note(read.1));
+        Ok(p)
     })
     .await
 }
@@ -241,6 +245,7 @@ pub fn launch_prefs_set_checked(data_dir: &std::path::Path, mut prefs: Value) ->
     prefs::launch_prefs_try_update(data_dir, |current| {
         cwds::check_prefs_write(current, &prefs).inspect_err(|e| elog!("[launch] 啟動設定存檔被拒：{e}"))?;
         prefs::keep_saved_cwds(current, &mut prefs);
+        cwds::removed::carry(current, &mut prefs);
         *current = prefs;
         Ok::<(), String>(())
     })?

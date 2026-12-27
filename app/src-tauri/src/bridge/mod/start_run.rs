@@ -13,6 +13,22 @@ impl WorkerSink for NoWorker {
     fn kill(&self) {}
 }
 
+pub(super) fn engine_notifier(relay: Arc<Relay>, log: Arc<BridgeLog>) -> engines::Notifier {
+    Arc::new(move |n: Notice| {
+        let (r, l) = (relay.clone(), log.clone());
+        crate::rt::spawn(async move {
+            let mut b = json!({ "to_node": n.to_node, "body": n.body, "from_agent": n.from_agent });
+            if let Some(a) = &n.to_agent {
+                b["to_agent"] = json!(a);
+            }
+            if let Err(e) = r.api("send", Some(b)).await {
+                l.line(&format!("engine notice to {} failed: {e}", n.to_node));
+                n.lost.notify_one();
+            }
+        });
+    })
+}
+
 pub struct Running {
     pub(super) shutdown: Arc<Notify>,
     pub(super) worker: Option<ProcWorker>,
@@ -174,23 +190,8 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
         }
         rx
     });
-    // 其他引擎（ACP 背景工作者、Codex）：沒有設定檔也沒有 ~/.codex 就是 None，行為和以前完全一樣
     let (ev_tx, ev_rx) = mpsc::unbounded_channel::<EngineEvent>();
-    let notify: engines::Notifier = {
-        let (r, l) = (relay.clone(), log.clone());
-        Arc::new(move |n: Notice| {
-            let (r, l) = (r.clone(), l.clone());
-            crate::rt::spawn(async move {
-                let mut b = json!({ "to_node": n.to_node, "body": n.body, "from_agent": n.from_agent });
-                if let Some(a) = &n.to_agent {
-                    b["to_agent"] = json!(a);
-                }
-                if let Err(e) = r.api("send", Some(b)).await {
-                    l.line(&format!("engine notice to {} failed: {e}", n.to_node));
-                }
-            });
-        })
-    };
+    let notify = engine_notifier(relay.clone(), log.clone());
     let ectx = EngineCtx {
         log: {
             let l = log.clone();
@@ -223,6 +224,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
     let keyless = core.keyless_state();
     let directory = Some(core.directory_handle());
     let ops = core.partner_ops_handle();
+    let rooms_bell = core.rooms_bell.clone();
     crate::launch::term::hand_directory(directory.clone());
     let mut tasks = vec![];
     let loop_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -244,7 +246,7 @@ pub fn start_with(cfg: Config, relay: Arc<Relay>, anon_url: Option<String>, laun
             let rings = relay.link.subscribe();
             tasks.push(crate::rt::spawn(async move {
                 let topic = crate::bell::await_topic(|| relay.api("whoami", None), |e| l2.line(&format!("whoami failed: {e}"))).await;
-                crate::link_run::hear(rings, url, topic, move |ring| {
+                crate::link_run::hear_with_bell(rings, url, topic, move |up| rooms_bell.store(up, std::sync::atomic::Ordering::Relaxed), move |ring| {
                     if let Some(v) = &view_wake {
                         crate::bell::wake_view(ring, v);
                     }
@@ -294,6 +296,7 @@ pub async fn run_loop(mut core: Core, mut lines: mpsc::UnboundedReceiver<WorkerL
         e.poll();
         let _ = tokio::time::timeout(std::time::Duration::from_secs(8), e.refresh_all()).await;
     }
+    core.trim_waits(now());
     core.refresh_roster(now()).await;
     core.pull("startup", now()).await;
     let poll_dur = std::time::Duration::from_millis(core.cfg.poll_ms.max(10));
@@ -301,6 +304,7 @@ pub async fn run_loop(mut core: Core, mut lines: mpsc::UnboundedReceiver<WorkerL
     let mut pace = core.relay.link.polls.watch();
     let mut pulled = std::time::Instant::now();
     let mut asked = pulled;
+    let mut clock = clock_step::ClockStep::new(pulled, now());
     loop {
         let (slow, unpushed_at) = (polls.is_slow(), asked.max(pulled) + poll_dur);
         tokio::select! {
@@ -316,6 +320,7 @@ pub async fn run_loop(mut core: Core, mut lines: mpsc::UnboundedReceiver<WorkerL
             _ = roster.tick() => core.refresh_roster(now()).await,
             _ = watch.tick(), if watch_on => { core.watch_local(now()).await; }
             _ = tick.tick() => {
+                if let Some(ms) = clock.back_by(std::time::Instant::now(), now()) { core.clock_back(ms, now()); }
                 core.tick(now()).await;
                 if core.retry_due(now()) { core.pull("retry", now()).await; pulled = std::time::Instant::now(); }
             }

@@ -66,9 +66,9 @@ test('#2426 預設值：沒存過、不是 true 一律關', () => {
   assert.equal(normalizeLaunchPrefs({ claudeRemoteControl: true }).claudeRemoteControl, true)
 })
 
-test('#2426 接線：list.js 寫進啟動偏好並存檔、畫面狀態帶值、設定值清單同名', () => {
+test('#2426 接線：list.js 寫進帳號設定（#5998 全帳號）、畫面狀態帶值、設定值清單同名', () => {
   const js = read('ui/pages/list/list.js')
-  assert.match(js, /case 'launch-remote-control': await saveLaunchPrefs\(\(\) => \(\{ claudeRemoteControl: value === true \}\)\); break/)
+  assert.match(js, /case 'launch-remote-control': await setRemoteControl\(value === true\); break/)
   assert.match(js, /claudeRemoteControl: launchPrefs\.claudeRemoteControl === true/)
   assert.ok(settingNeeds('launch-remote-control').includes('hostAgents'))
   assert.ok(settingNeeds('file.launch-prefs.claudeRemoteControl').includes('hostAgents'))

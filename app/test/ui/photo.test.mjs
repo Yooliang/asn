@@ -495,7 +495,7 @@ test('一次選多張（#1497）：依序送、一張失敗不連累其他張、
 test('一次選多張接線：兩個選檔都能多選；外層送完回報結果（名單、手機、對話視窗）', () => {
   const pane = jsSource('ui/lib/chat/chatpane.mjs')
   assert.equal((pane.match(/type="file"[^>]*multiple/g) ?? []).length, 2)
-  assert.match(pane, /emit\('attach', photo, caption, done\)/)
+  assert.match(pane, /emit\('attach', photo, caption, done, owner, left\)/)
   assert.match(pane, /if \(res\?\.ok !== false\) caption = ''/, '說明掛在第一張送成功的上面')
   assert.match(pane, /if \(caption && !drafts\.read\(key\)\) drafts\.write\(key, caption\)/, '說明沒跟著出去就還給輸入框')
   const annotSrc = pane.slice(pane.indexOf('function openAnnot'), pane.indexOf('function annotCancel'))
@@ -506,7 +506,7 @@ test('一次選多張接線：兩個選檔都能多選；外層送完回報結�
   const chat = read('ui/pages/chat/chat.js')
   const sub = chat.indexOf("eventHub.subscribe('asn:attach-done'")
   const ready = chat.indexOf("eventHub.readyFor(['asn:attach-done'])")
-  const send = chat.indexOf("emit('asn:cmd', { op: 'attach', id, photo, caption, token })")
+  const send = chat.indexOf("emit('asn:cmd', { op: 'attach', id, photo, caption, token, left })")
   assert.ok(sub >= 0 && ready >= 0 && send >= 0, `找不到訂閱／等註冊／送出的其中一段：${sub} ${ready} ${send}`)
   assert.ok(sub < ready && ready < send, '先訂閱、等註冊完、才送出')
   assert.match(chat, /finish\(\{ ok: r\.ok !== false, error: r\.error \?\? '', \.\.\.\(r\.noted === true \? \{ noted: true \} : \{\}\) \}\)/, '獨立對話視窗也要知道名單視窗已經在訊息串留過行（#7365）')

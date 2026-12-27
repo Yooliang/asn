@@ -1,19 +1,24 @@
-import { LOGOUT_CANCEL_LABEL, LOGOUT_DONE_TEXT, LOGOUT_NOTE, LOGOUT_ONLY_LABEL, LOGOUT_PHONE_NOTE, LOGOUT_STOP_AUTOSTART_NOTE, LOGOUT_STOP_DONE_TEXT, LOGOUT_STOP_LABEL, LOGOUT_STOP_NOTE, PROVIDERS, accountView, errorText } from './login.mjs'
+import { LOGOUT_CANCEL_LABEL, LOGOUT_DONE_TEXT, LOGOUT_NOTE, LOGOUT_ONLY_LABEL, LOGOUT_PHONE_NOTE, LOGOUT_STOP_AUTOSTART_NOTE, LOGOUT_STOP_DONE_TEXT, LOGOUT_STOP_LABEL, LOGOUT_STOP_NOTE, LOGOUT_WEB_NOTE, PROVIDERS, accountView, errorText } from './login.mjs'
 import { authApi, autostartApi } from '../core/tauri.mjs'
 import { isWeb } from '../../shells/current-shell.mjs'
+import { LOGIN_URL_HUB, createLoginUrl } from './login-url.mjs'
 import { clearRosterCache } from './roster-cache.mjs'
 import { checkName } from '../onboard/onboard.mjs'
 import { accountDisplayName } from '../mobile/mobile.mjs'
 import { UI_KIT } from '../core/ui-kit.mjs'
 import { otherAccountAutoState } from '../settings/other-account-auto.mjs'
 import { AsnOtherAccountAuto } from '../../parts/other-account-auto.mjs'
+import { plainMessage } from '../notice/plain-errors.mjs'
+import { t } from '../i18n/t.mjs'
 
 export const LoginPanel = {
   components: { ...UI_KIT },
   props: { locked: { type: Boolean, default: isWeb } },
   emits: ['changed'],
   setup(props, { emit }) {
-    const { ref, computed, onMounted } = globalThis.Vue
+    const { ref, reactive, computed, inject, onMounted, onUnmounted } = globalThis.Vue
+    const { st: manual, clear: dropUrl, press: copyUrl, off } = createLoginUrl({ reactive, hub: inject(LOGIN_URL_HUB, null) })
+    onUnmounted(off)
     const status = ref(null), info = ref(null), busy = ref(false), msg = ref(''), waiting = ref(false)
     const nameText = ref(''), nameBusy = ref(false), nameMsg = ref('')
     const view = computed(() => accountView(status.value, info.value))
@@ -26,12 +31,12 @@ export const LoginPanel = {
     }
     const run = async (fn, ok = '') => {
       if (busy.value) return
-      busy.value = true; msg.value = ''
-      try { await fn(); if (ok) msg.value = ok } catch (e) { msg.value = errorText(e) } finally { busy.value = false; waiting.value = false }
+      busy.value = true; msg.value = ''; dropUrl()
+      try { await fn(); if (ok) msg.value = ok } catch (e) { msg.value = errorText(e) } finally { busy.value = false; waiting.value = false; dropUrl() }
       await refresh()
       emit('changed', msg.value)
     }
-    const login = key => run(async () => { waiting.value = true; clearRosterCache(); await authApi.login(key); waiting.value = false; const out = await authApi.bind(); if (out?.restart_failed) throw new Error(out.restart_failed) })
+    const login = key => run(async () => { waiting.value = true; clearRosterCache(); await authApi.login(key); waiting.value = false; const out = await authApi.bind({ reopen: true }); if (out?.restart_failed) throw new Error(out.restart_failed) })
     const saveName = async () => {
       if (nameBusy.value) return
       const c = checkName(nameText.value)
@@ -40,7 +45,7 @@ export const LoginPanel = {
       try { nameText.value = await authApi.setAccountName(c.name); nameMsg.value = '已儲存。' } catch (e) { nameMsg.value = errorText(e) } finally { nameBusy.value = false }
     }
     onMounted(refresh)
-    return { nameText, nameBusy, nameMsg, saveName, PROVIDERS, view, busy, msg, waiting, login, cancel: () => authApi.cancel() }
+    return { nameText, nameBusy, nameMsg, saveName, PROVIDERS, view, busy, msg, waiting, manual, copyUrl, t, login, cancel: () => authApi.cancel() }
   },
   template: `<section class="set-card login-set" aria-label="登入狀態">
       <header class="vendor-h"><b>登入狀態</b><small>Google／GitHub</small></header>
@@ -48,6 +53,7 @@ export const LoginPanel = {
       <small>{{ view.detail }}</small>
       <div class="av-btns" v-if="!view.signedIn">
         <asn-button v-for="p in PROVIDERS" :key="p.key" :disabled="busy" @click="login(p.key)">{{ p.label }}</asn-button>
+        <asn-button v-if="manual.url" @click="copyUrl">{{ t('login.copy_url') }}</asn-button>
         <asn-button v-if="waiting" @click="cancel">取消</asn-button>
       </div>
       <label class="login-name" v-if="view.signedIn">我的名字
@@ -55,7 +61,8 @@ export const LoginPanel = {
         <small>帳號的名字，所有設備共用。</small>
       </label>
       <small v-if="nameMsg" role="status">{{ nameMsg }}</small>
-      <small v-if="waiting" role="status">請在瀏覽器完成登入，完成後回到這裡。</small>
+      <small v-if="waiting" role="status">{{ manual.url ? t('login.no_browser') : '請在瀏覽器完成登入，完成後回到這裡。' }}</small>
+      <small v-if="manual.note" role="status">{{ manual.note }}</small>
       <small role="status">{{ msg }}</small>
     </section>`,
 }
@@ -66,13 +73,13 @@ export const OtherAccountAutoPanel = {
   setup() {
     const { ref, onMounted } = globalThis.Vue
     const shown = ref(false)
-    const auto = otherAccountAutoState(ref, authApi, errorText)
+    const auto = otherAccountAutoState(ref, authApi, plainMessage)
     onMounted(async () => {
       try {
         if (!(await authApi.status())?.signed_in) return
         shown.value = true
         await auto.load()
-      } catch (e) { shown.value = true; auto.msg.value = errorText(e) }
+      } catch (e) { shown.value = true; auto.msg.value = plainMessage(e) }
     })
     return { shown, on: auto.on, busy: auto.busy, msg: auto.msg, toggle: auto.toggle }
   },
@@ -81,12 +88,13 @@ export const OtherAccountAutoPanel = {
 
 export const LogoutPanel = {
   components: { ...UI_KIT },
-  props: { autostart: { type: Boolean, default: true }, beforeLogout: { type: Function, default: null } },
+  props: { autostart: { type: Boolean, default: true }, web: { type: Boolean, default: false }, beforeLogout: { type: Function, default: null }, account: { type: Boolean, default: false } },
   emits: ['changed'],
   setup(props, { emit }) {
     const { ref, computed, onMounted, watch, nextTick } = globalThis.Vue
     const signedIn = ref(false), busy = ref(false), msg = ref(''), asking = ref(false), autostartOn = ref(false), askEl = ref(null)
     const phone = computed(() => !props.autostart)
+    const leaveNote = computed(() => (props.web ? LOGOUT_WEB_NOTE : LOGOUT_PHONE_NOTE))
     const refresh = async () => { try { signedIn.value = !!(await authApi.status())?.signed_in } catch (e) { msg.value = errorText(e) } }
     const ask = () => {
       if (busy.value) return
@@ -109,12 +117,13 @@ export const LogoutPanel = {
       emit('changed')
     }
     const loadAutostart = async () => { if (!props.autostart) return; try { autostartOn.value = (await autostartApi.get()) === true } catch { autostartOn.value = false } }
+    watch(() => props.account, on => { if (on) msg.value = ''; void refresh() })
     onMounted(() => { void refresh(); void loadAutostart() })
-    return { signedIn, busy, msg, asking, autostartOn, askEl, phone, ask, cancel, logout, LOGOUT_NOTE, LOGOUT_PHONE_NOTE, LOGOUT_ONLY_LABEL, LOGOUT_STOP_LABEL, LOGOUT_STOP_NOTE, LOGOUT_STOP_AUTOSTART_NOTE, LOGOUT_CANCEL_LABEL }
+    return { signedIn, busy, msg, asking, autostartOn, askEl, phone, leaveNote, ask, cancel, logout, LOGOUT_NOTE, LOGOUT_ONLY_LABEL, LOGOUT_STOP_LABEL, LOGOUT_STOP_NOTE, LOGOUT_STOP_AUTOSTART_NOTE, LOGOUT_CANCEL_LABEL }
   },
   template: `<div class="logout-set" v-if="signedIn || msg">
       <div class="av-btns" v-if="signedIn && !asking"><asn-button state="danger" :disabled="busy" @click="ask">登出</asn-button></div>
-      <asn-confirm v-if="signedIn && asking && phone" danger :text="LOGOUT_PHONE_NOTE" yes="登出" :no="LOGOUT_CANCEL_LABEL" :busy="busy" @yes="logout(false)" @no="cancel"></asn-confirm>
+      <asn-confirm v-if="signedIn && asking && phone" danger :text="leaveNote" yes="登出" :no="LOGOUT_CANCEL_LABEL" :busy="busy" @yes="logout(false)" @no="cancel"></asn-confirm>
       <div class="logout-ask" ref="askEl" v-if="signedIn && asking && !phone" role="alertdialog" aria-label="確認登出">
         <small>{{ LOGOUT_NOTE }}</small>
         <small>{{ LOGOUT_STOP_NOTE }}<template v-if="autostartOn"> {{ LOGOUT_STOP_AUTOSTART_NOTE }}</template></small>

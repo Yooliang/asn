@@ -117,7 +117,7 @@ impl Core {
                 self.log.line(&format!("id={} target {target} not found; notice to mailbox sender not sent", m.id));
             } else {
                 let awaiting = self.is_awaiting_partner(&target).await;
-                let text = awaiting.then(|| crate::launch::awaiting::mail_reply_for(&target, self.headless_viewable())).or_else(|| self.engine_only_reply(|e| e.unreachable_reply(&target))).or_else(|| self.owner_unreachable(&m, &offline, &target)).unwrap_or_else(|| format!("找不到名叫「{target}」的 session（目前可達：{names}）{}", self.unreachable_note(&offline)));
+                let text = awaiting.then(|| crate::launch::awaiting::mail_reply_for(&target, self.headless_viewable())).or_else(|| self.engines.as_ref()?.down_reply(&target)).or_else(|| self.engine_only_reply(|e| e.unreachable_reply(&target))).or_else(|| self.owner_unreachable(&m, &offline, &target)).unwrap_or_else(|| format!("找不到名叫「{target}」的 session（目前可達：{names}）{}", self.unreachable_note(&offline)));
                 self.send_back(&Origin::of(&p), &text, None, None).await;
             }
             self.ack_ids(&[m.id.clone()]).await;
@@ -157,12 +157,15 @@ impl Core {
             self.on_fail(&m.id, ELEVATED_WHY).await;
             return None;
         }
-        // 收發室 worker 額度還沒重置：先扣住（不送 worker、不 ack），重置後依序重送
         if self.quota_active(self.now) && self.via_worker(Some(&to)) && !self.probing && !self.is_respond(Some(&to)) {
-            // 已達扣住上限的信不收：回傳收件視窗名，下一輪拉信排除它，才拉得到信箱裡其他視窗的信
             return if self.quota_hold_mail(p, &m, raw).await { None } else { Some(target) };
         }
-        // 收發室 worker 一輪只交一封：它這一輪還沒結束就先不收這封（留在信箱，這一輪結束馬上再拉；順序不變）
+        if self.respond_paused(Some(&to)) {
+            if !no_reply {
+                self.respond_tell(&Origin::of(&p)).await;
+            }
+            return Some(target);
+        }
         if self.via_worker(Some(&to)) && !self.is_respond(Some(&to)) && self.fwd_busy(&format!("id={}", m.id)) {
             return Some(target);
         }
@@ -179,7 +182,7 @@ impl Core {
         if self.channel_back.remove(&m.id) {
             if channel_turns::resent(&self.cfg.work_dir, &m.id) {
                 self.log.line(&format!("id={} channel mail unfinished after one resend: giving up", m.id));
-                self.on_fail(&m.id, CHANNEL_GIVE_UP).await;
+                self.on_fail(&m.id, &crate::bridge::engines::acp_worker::half_done(&target, CHANNEL_GIVE_UP)).await;
                 return None;
             }
             if channel_turns::started(&self.cfg.work_dir, &m.id) {
@@ -197,6 +200,9 @@ impl Core {
         self.persist();
         let body = attach::notes_for(&mail::escape_body(&m.body), &m.attachments, self.cfg.attach_cmd.as_deref());
         let pre_engine = if self.is_respond(Some(&to)) { "respond".to_string() } else { self.engine_of(Some(&to)) };
+        if let Some(line) = self.status_nudge_note(&to, m.trust == "owner").await {
+            note = if note.is_empty() { line.to_string() } else { format!("{note}\n{line}") };
+        }
         let pre_body = format!("{}\n{}{}{}", mail_head(&m, &self.engine_label_of(Some(&to))), mail::insert_await_line(mail::preamble_late_kind(&m, &pre_engine, late, self.held_auth.contains(&m.id), self.window_has_plugin(Some(&to))), await_at), if resend_note.is_empty() { String::new() } else { format!("{resend_note}\n") }, if note.is_empty() { String::new() } else { format!("{note}\n") });
         let text = self.with_path_line(format!("{pre_body}{body}"), Some(&to));
         let mut typed = false;
@@ -248,6 +254,9 @@ impl Core {
             Err(e) => {
                 self.remove(&m.id);
                 self.log.line(&format!("cannot hand id={}: {e} (left in inbox)", m.id));
+                if !m.is_system_notice() {
+                    self.tell_worker_down(Some(&to), &origin).await;
+                }
                 return Some(target);
             }
         }

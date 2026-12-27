@@ -1,3 +1,4 @@
+import { t } from '../i18n/t.mjs'
 import { isValidModelId } from '../launch/model-id.mjs'
 import { isPartnerId } from '../partner-id.mjs'
 import { NOTE_MAX, OPS, OP_TEXT, REASON } from '../partner/partner-ops.mjs'
@@ -74,7 +75,6 @@ export const phoneLikeError = action => e => {
 
 export const PARTNER_NAME_CHARS = 80
 export const OPS_IDS_MAX = 20
-const MODEL_STR = /^[A-Za-z0-9._[\]-]{1,60}$/
 const nodeField = o => { const node = textOf(o, 'node'); if (!NODE_ID.test(node)) throw bad(`電腦代號格式不對：${node}`); return node }
 const okName = n => typeof n === 'string' && n !== '' && chars(n) <= PARTNER_NAME_CHARS && !CONTROL.test(n)
 
@@ -103,7 +103,7 @@ export function partnerOpBody({ body }) {
   const out = { node, op, ...ids }
   if (op === 'model') {
     const m = textOf(body, 'model')
-    if (!MODEL_STR.test(m)) throw bad('模型名稱不對')
+    if (!isValidModelId(m)) throw bad('模型名稱不對')
     out.model = m
   }
   if (op === 'handover' && !absent(body.note)) {
@@ -133,4 +133,38 @@ export function partnerUsageSinceBody({ body }) {
   const pid = partnerIdField(body)
   if (pid === null) throw bad('夥伴代號格式不對')
   return { node, partner_id: pid }
+}
+
+export const ACCT_EMAIL_MIN = 3
+export const ACCT_EMAIL_MAX = 120
+const EMAIL_BAD_CHAR = /[\s\u0000-\u001f\u007f-\u009f/\\:*?"<>|]/u
+const acctNode = node => { if (typeof node !== 'string' || !NODE_ID.test(node)) throw bad(t('accounts.device_bad')); return node }
+
+export function acctEmail(raw) {
+  if (typeof raw !== 'string') return null
+  const t = raw.trim().toLowerCase()
+  const at = t.indexOf('@')
+  if (at < 0) return null
+  const user = t.slice(0, at), host = t.slice(at + 1)
+  const n = chars(t)
+  return n >= ACCT_EMAIL_MIN && n <= ACCT_EMAIL_MAX && user && host && !host.includes('@') && !EMAIL_BAD_CHAR.test(t) ? t : null
+}
+
+export const acctListBody = ({ node }) => ({ node: acctNode(node) })
+
+export function acctSwitchBody({ node, email }) {
+  const n = acctNode(node)
+  const e = acctEmail(email)
+  if (e === null) throw bad(t('accounts.email_bad'))
+  return { node: n, vendor: 'claude', email: e }
+}
+
+export function acctStatusBody({ ids }) {
+  if (Array.isArray(ids) && ids.length >= 1 && ids.length <= OPS_IDS_MAX && ids.every(i => typeof i === 'string' && UUID.test(i))) return { ids }
+  throw bad(t('accounts.switch_list_bad'))
+}
+
+export function acctCancelBody({ id }) {
+  if (typeof id === 'string' && UUID.test(id)) return { id }
+  throw bad(t('accounts.switch_bad'))
 }

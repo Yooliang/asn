@@ -21,7 +21,7 @@ test('指引清單：五篇、順序與鍵固定、每篇有標題與副標、�
 
 test('指引內容的出處：各篇提到的關鍵步驟都在（對照 repo 文件）', () => {
   const text = k => guideByKey(k).blocks.map(b => b.t).join('\n')
-  assert.ok(/1 到 40 個字/.test(text('start')) && /不會回報給別人/.test(text('start')))
+  assert.ok(/1 到 40 個字/.test(text('start')) && /選「顯示為離線」時，你其他設備的名單/.test(text('start')))
   assert.ok(/登入/.test(text('bridge')) && /固定開啟/.test(text('bridge')) && /bridge\.log/.test(text('bridge')) && /改由 ASN 負責/.test(text('bridge')))
   assert.ok(!/邀請碼|Node\.js 22|解除安裝\.cmd|zip/.test(text('bridge')), '不再有舊版 Node 橋的安裝步驟')
   assert.ok(/＋雲端代理/.test(text('cloud')) && /ASN_RELAY_KEY/.test(text('cloud')) && /inbox\.mjs/.test(text('cloud')) && /send\.mjs/.test(text('cloud')) && /--reply-to/.test(text('cloud')))
@@ -71,6 +71,12 @@ test('#7065 「群組怎麼用」提到的按鈕、選單、分頁都是畫面�
   assert.deepEqual([...quoted].filter(q => !onScreen.has(q)), [])
   for (const must of [...picker, ...groupMenuItems({ room: true }).map(i => i.label)]) assert.ok(quoted.has(must), `沒有提到「${must}」`)
   assert.doesNotMatch(blocks.map(b => b.t).join('\n'), /只能「看」|都不在 ASN 裡做|「視窗」分類|寄信指令/)
+})
+
+test('#7065 寫到 Windows 資料夾位置的地方，同一句也寫 Linux 的位置', () => {
+  const lines = GUIDES.flatMap(g => g.blocks).map(b => b.t).filter(t => t.includes('%USERPROFILE%'))
+  assert.equal(lines.length, 3)
+  for (const t of lines) assert.match(t, /（Linux 是 ~\/\.asn/)
 })
 
 test('守門：指引畫面一律用文字插值（沒有 v-html）；點一篇開聊天窗（整合＝右邊分頁、分離＝獨立視窗），不再彈對話框；沒有任何外部腳本', () => {

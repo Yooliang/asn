@@ -1,10 +1,10 @@
 import { AccountLink } from '../../../cloudflare/relay-proxy/worker.js'
 import { LINK_UPLINK_SECRET_ENV, serveRelay } from '../../../supabase/functions/_shared/link_uplink.ts'
 import { LINK_SECRET_ENV, LINK_WEB_ENV, LINK_WEB_UPLINK_ENV } from '../../../supabase/functions/_shared/link_token.ts'
-import { during, linkWorld, ME, SECRET, settle } from './web-link-rig.mjs'
+import { during, INTERNAL_ENV, linkWorld, ME, SECRET, settle } from './web-link-rig.mjs'
 
 const UPLINK = 'uplink-test-secret-'.padEnd(40, 'u')
-export const FLAGS = { [LINK_SECRET_ENV]: SECRET, [LINK_WEB_ENV]: '1', [LINK_UPLINK_SECRET_ENV]: UPLINK, [LINK_WEB_UPLINK_ENV]: '1' }
+export const FLAGS = { ...INTERNAL_ENV, [LINK_SECRET_ENV]: SECRET, [LINK_WEB_ENV]: '1', [LINK_UPLINK_SECRET_ENV]: UPLINK, [LINK_WEB_UPLINK_ENV]: '1' }
 export const OWN_TRAFFIC = ['whoami', 'link_token', 'asn_presence', 'room_list', 'resume']
 
 function backendObject(world) {

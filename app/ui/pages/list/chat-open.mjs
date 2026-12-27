@@ -3,17 +3,19 @@
 import { PANEL_KINDS, isPanelTab, panelItem, panelTabId, panelTitle, splitTabs } from '../../lib/settings/panels.mjs'
 import { normalizeCatKey } from '../../lib/settings/settings-cats.mjs'
 import { plain } from '../../lib/chat/text.mjs'
+import { nickWithDevice } from '../../lib/roster/twin-device.mjs'
 import { createGroupFlow } from '../../lib/rooms/group-flow.mjs'
 import { bellJobs } from '../../lib/rooms/bell-rooms.mjs'
 import { createInviteHold } from '../../lib/rooms/invite-hold.mjs'
 import { createSendAttachTo } from '../../lib/photo/attach-send.mjs'
+import { LEFT_CLOSED_TEXT, createLeftWatch } from '../../lib/photo/attach-left.mjs'
 import { copyText, memberFriendId } from '../../lib/rooms/groups.mjs'
-import { isRoomChat, roomIdOf } from '../../lib/mobile/mobile-rooms.mjs'
+import { isRoomChat, roomIdOf, totalUnreadWithRooms } from '../../lib/mobile/mobile-rooms.mjs'
 import { androidBridge } from '../../shells/android-bridge.mjs'
 import { bindShellEvents } from '../../lib/mobile/shell-events.mjs'
 import { speakerFor } from '../../lib/mobile/mobile-speak.mjs'
 import { phonePrefsSaver } from './phone-vibrate.mjs'
-import { createPhoneVoice } from './phone-voice.mjs'
+import { createPhoneVoice, hushWhenAway } from './phone-voice.mjs'
 import { avatarFor } from '../../lib/avatar/avatar.mjs'
 import { normalizeSize, sideAutoFolded, switchMode, toggleCollapsed } from '../../lib/roster/merge.mjs'
 import { narrowShell } from '../../lib/roster/narrow-shell.mjs'
@@ -53,13 +55,13 @@ import { dimsToSave } from '../../lib/roster/dims.mjs'
 import { keepsVoiceCfg, normalizeCfg, shouldAutoSpeak } from '../../lib/voice/voice-prefs.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
 import {
-  SOUNDS, wakeSounds, autoAddClaude, autoCheck, browserNotify, chatPins, closeTo, devPrefs, frame, info, me, meStore, notifyPrefs,
-  nowPlaying, savedMe, showNowPlaying, skin, tabTitleBase, uiScale
+  SOUNDS, wakeSounds, autoAddClaude, autoCheck, browserNotify, chatPins, chatPinsOwner, closeTo, devPrefs, frame, info, listPace, me, meStore, notifyPrefs, projectOrder, projects, projectsOwner,
+  nowPlaying, saveHealth, savedMe, showNowPlaying, skin, tabTitleBase, uiScale
 } from './startup-prefs.mjs'
 import {
-  avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, noticeD, openedRooms, pane, pendingRows,
-  pushLog, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere, narrowHangUpOnBack, narrowSheetNav, setChatBack,
-  heldForKey
+  avatars, beingViewed, core, currentSession, dims, enterChatPane, friends, groupApi, hub, loadOlder, logs, mineViewApi, noticeD, openedRooms, pane, pendingRows,
+  pushLog, unsent, refreshRooms, roomBells, roomFriends, sess, sizes, sync, ui, win, narrowBack, narrowColumn, narrowFourth, narrowFourthSt, narrowSetSt, modeHere, narrowHangUpOnBack, narrowSheetNav, setChatBack,
+  heldForKey, readNow
 } from './core-roster.mjs'
 import { afterSheetRecord } from '../../lib/mobile/sheet-back.mjs'
 import { createNarrowGoto } from '../../lib/roster/narrow-goto.mjs'
@@ -84,6 +86,7 @@ export const phonePrefs = reactive({ value: savedMe.mobilePrefs })
 export const savePhonePrefs = phonePrefsSaver({ store: meStore, base: savedMe, resave: () => saveMe() })
 export const phoneVoice = createPhoneVoice({ prefs: phonePrefs, save: savePhonePrefs, read: phoneShell?.read, call: phoneShell?.call, reactive, log: m => console.info('[ASN]', m) })
 export const readAloud = speakerFor({ shellVoice: caps.shellVoice, phoneRead: phoneShell?.read, desktop: voice, voice: () => phoneVoice.cfg().tts_voice, reactive, log: m => console.info('[ASN]', m) })
+if (caps.shellVoice) hushWhenAway(window, () => readAloud?.stop(), phoneVoice.stopPreview)
 export const phoneDict = caps.shellVoice ? createPhoneDictApi({ shell: phoneShell, reactive, log: m => console.info('[ASN]', m), lang: () => phoneVoice.cfg().stt_lang }) : null
 export const phoneCall = caps.shellVoice ? createPhoneCallApi({ shell: phoneShell, send: (id, text, opts) => core.send(id, text, opts), reactive, log: m => console.info('[ASN]', m), holdBack: narrowHangUpOnBack.hold, lang: () => phoneVoice.cfg().stt_lang }) : null
 export const callTick = ref(0)
@@ -122,10 +125,9 @@ async function openRoomChat(id) {
     await windowApi.openChat(id, `${plain(f.nick)} - 對話`)
     sync(); pushLog(id)
   }
-  await hub.open(rid)
+  await hub.open(rid, { mark: true })
   pushLog(id); sync()
 }
-// 對話上方「群組」與「管理」的選單動作：邀請別人加入、加我的另一個 AI、成員與設定（開在名單視窗；分開模式的對話視窗也是請名單視窗代開）
 export async function openGroupMenu(chatId, what) {
   await shellApi.showMain().catch(() => {})
   if (isRoomChat(chatId)) {
@@ -159,7 +161,11 @@ export const groupFlow = createGroupFlow({
   getRoom: rid => hub.raw(rid),
   logOf: f => core.viewOf(f.id),
   web: isWeb,
+  hasRoom: rid => hub.raw(rid) !== null,
+  spot: () => `${narrowColumn()}|${ui.active}`,
+  watching: () => document.hasFocus(),
 })
+watch(() => hub.raw(groupFlow.state.made?.id), () => groupFlow.syncMade())
 watch(() => [hub.raw(groupFlow.state.roomId), friends.value], () => groupFlow.syncManage())
 const inviteHold = createInviteHold({
   reactive, isMain: () => true,
@@ -255,7 +261,7 @@ export async function openChat(id) {
     sync()
     return
   }
-  await windowApi.openChat(id, `${plain(f.nick)} - 對話`)
+  await windowApi.openChat(id, `${plain(nickWithDevice(f))} - 對話`)
   sync(); pushLog(id)
 }
 
@@ -334,26 +340,23 @@ export async function closePanel(kind) {
   else await windowApi.closePanels(kind)
 }
 
-async function roomSend(id, text, replySeq) {
-  const rid = roomIdOf(id)
-  if (!(await hub.post(rid, text, { replySeq }))) hub.noteFail(rid, 'send_lost', hub.st.note)
-  pushLog(id)
-}
 export async function retryRoom(id) {
   await hub.read(roomIdOf(id), { force: true })
   pushLog(id)
   sync()
 }
 
+const leftFiles = createLeftWatch({
+  isOpen: async id => (await windowApi.openWindows())[0].includes(id),
+  say: (id, names) => sendAttachTo(id, { name: names, lost: LEFT_CLOSED_TEXT }, ''),
+})
 opShare.onTell = () => sync()
 core.hub.on('asn:cmd', async c => {
-  if (c.op === 'hello') { sync(); emit('asn:avatars', avatars.value); core.trimOlder(c.id); pushLog(c.id); core.markRead(c.id) }
-  else if (c.op === 'read') { core.markRead(c.id); if (!isRoomChat(c.id)) void core.syncHistory(c.id) }
+  if (c.op === 'hello') { leftFiles.reopened(c.id); sync(); emit('asn:avatars', avatars.value); core.trimOlder(c.id); pushLog(c.id); core.markRead(c.id) }
+  else if (c.op === 'read') { readNow(c.id); if (!isRoomChat(c.id)) void core.syncHistory(c.id) }
   else if (c.op === 'dp') { if (sideAutoFolded({ mode: ui.mode, width: win.width, collapsed: ui.collapsed })) return; ui.collapsed = toggleCollapsed(ui.collapsed) }
-  else if (c.op === 'send') {
-    if (isRoomChat(c.id)) await roomSend(c.id, c.text, c.replySeq)
-    else { const r = await core.send(c.id, c.text, { voice: c.voice === true }); if (!r.ok) console.info('[ASN] send failed', r.error) }
-  }
+  else if (c.op === 'send') await unsent.send(c.id, c.text, { voice: c.voice === true, replySeq: c.replySeq })
+  else if (c.op === 'unsent') await unsent.act(c.id, c.n, c.key)
   else if (c.op === 'group-menu') await openGroupMenu(c.id, c.what)
   else if (c.op === 'group-decide') await decideCard(c.id, c.cardId, c.approve === true)
   else if (c.op === 'group-card-submit') await submitCard(c.id, c.reqId, c.submit === true)
@@ -362,18 +365,16 @@ core.hub.on('asn:cmd', async c => {
   else if (c.op === 'nudge') { if (!isRoomChat(c.id)) await core.nudge(c.id) }
   else if (c.op === 'bar-record') addBarRecord({ friendId: c.id, text: c.text, rid: c.rid, look: c.look })
   else if (c.op === 'op-going') { opShare.hear(c.going); sync() }
-  else if (c.op === 'forget') core.forgetFriend({ id: c.id })
-  else if (c.op === 'attach') await sendAttachTo(c.id, c.photo, c.caption, r => { if (c.token) emit('asn:attach-done', { id: c.id, token: c.token, ...r }) })
+  else if (c.op === 'forget') { core.forgetFriend({ id: c.id }); unsent.clear(c.id) }
+  else if (c.op === 'attach') { const sent = leftFiles.arrived(c.id, c.left); await sendAttachTo(c.id, c.photo, c.caption, r => { if (c.token) emit('asn:attach-done', { id: c.id, token: c.token, ...r }) }); void sent() }
+  else if (c.op === 'mine-view') emit('asn:mine-view', { node: c.node, ok: await mineViewApi.available(c.node).catch(e => { console.info('[ASN] mine-view check failed', String(e?.message ?? e)); return null }) })
   else if (c.op === 'viewed-stop') { if (typeof c.id === 'string' && c.id) await stopBeingViewed(c.id) }
   else if (c.op === 'open-chat') { if (typeof c.id === 'string' && core.friends.has(c.id)) await openChat(c.id) }
   else if (c.op === 'older') { const r = await loadOlder(c.id, Number.isInteger(c.toSeq) ? { toSeq: c.toSeq } : c.trim === true ? { trim: true } : undefined); emit('asn:older', { id: c.id, toSeq: c.toSeq, ...r }) }
 })
 await core.hub.ready()
-const sendTo = async (id, text, opts) => { const r = await core.send(id, text, opts); if (!r.ok) console.info('[ASN] send failed', r.error) }
-export const sendMsg = async (id, text, opts) => {
-  if (isRoomChat(id)) { await roomSend(id, text, opts?.replySeq); return }
-  await sendTo(id, text, opts)
-}
+export const sendMsg = async (id, text, opts) => { await unsent.send(id, text, opts) }
+export const actUnsent = (id, n, key) => unsent.act(id, n, key)
 export const nudgeTo = id => (isRoomChat(id) ? undefined : core.nudge(id))
 export const addBarRecord = e => {
   if (isRoomChat(e?.friendId)) return false
@@ -385,7 +386,7 @@ export const addBarRecord = e => {
 const attachOne = createSendAttachTo({ hub, getCore: () => core, afterRoomPost: pushLog })
 export const sendAttachTo = async (id, item, caption, done) => {
   const r = await attachOne(id, item, caption, done)
-  if (isRoomChat(id) && r?.ok === false) { hub.noteFail(roomIdOf(id), 'send_failed', r.error); pushLog(id) }
+  if (isRoomChat(id) && r?.ok === false) { hub.noteFail(roomIdOf(id), 'send_failed', r.line); pushLog(id) }
   return r
 }
 export const activateTab = id => { if (id !== ui.active && heldForKey(() => activateTab(id))) return; ui.active = id; if (id === panelTabId('setting') && ui.panel.setting === 'devices') { void replacePace.wake(); void launchersPace.wake() }; core.markRead(id); sync(); if (isRoomChat(id) && openedRooms.has(id)) { void hub.read(roomIdOf(id)).then(() => { pushLog(id); sync() }); void hub.loadCards(roomIdOf(id), 'activateTab') } }
@@ -448,16 +449,17 @@ async function barPaneShown() {
 export const bellTaps = []
 core.on('relay-bell', p => { const j = bellJobs(p); if (j.mail) void core.pull('bell', p?.mail ?? null); if (j.roster) core.refreshRosterSoon(); roomBells.ring(p); if (j.rest) { refreshLaunchersOnBell(); for (const tap of bellTaps) tap() } })
 core.on('relay-presence', p => core.setPresence(p))
-core.on('relay-pace', p => core.paced.setPace(p))
+core.on('relay-pace', p => { core.paced.setPace(p); listPace.set(p) })
 core.on('window-spool', () => void core.pull('spool'))
 window.addEventListener('focus', () => core.refreshRosterSoon())
 core.on('asn:open', c => void openChat(c.cid))
 await core.ready()
 
-watch([me, chatPins, showNowPlaying, notifyPrefs, skin, frame, uiScale, closeTo, autoAddClaude, autoCheck, dims, devPrefs, () => ui.mode, () => ui.dpMode, () => ui.bubble, () => ui.toolbar, () => ui.collapsed, () => ui.pinnedChat, sizes, () => ui.tabs, () => ui.active, () => ui.panel, () => sess.wins, () => sess.panelWins, () => sess.ready], () => { sync(); saveMe() }, { deep: true })
-export const saveMe = trailingThrottle(() => { const { nick, ...rest } = me; const f = { ...deviceFieldsToSave(devPrefs), chatPins: chatPins.value, me: rest, showNowPlaying: showNowPlaying.value, notify: notifyPrefs.value, skin: skin.value, frame: frame.value, uiScale: uiScale.value, closeTo: closeTo.value, autoAddClaude: autoAddClaude.value, autoUpdate: autoCheck.value, ...dimsToSave(dims), winMode: ui.mode, dpMode: ui.dpMode, bubble: ui.bubble, toolbar: ui.toolbar, dpCollapsed: ui.collapsed, pinnedChat: ui.pinnedChat, splitSize: sizes.split, mergedSize: sizes.merged, guideSize: sizes.guide, settingSize: sizes.setting, session: sess.ready ? currentSession() : sess.saved }; void patchWithFallback(meStore, f, () => ({ ...savedMe, ...f })) }, 600)
-addEventListener('pagehide', () => saveMe.flush())
-watch(() => totalUnread(friends.value), n => { if (caps.tray) void trayApi.setUnread(n).catch(() => {}); else document.title = unreadTitle(tabTitleBase, n) }, { immediate: true })
+watch([me, chatPins, chatPinsOwner, projects, projectsOwner, projectOrder, showNowPlaying, notifyPrefs, skin, frame, uiScale, closeTo, autoAddClaude, autoCheck, dims, devPrefs, () => ui.mode, () => ui.dpMode, () => ui.bubble, () => ui.toolbar, () => ui.collapsed, () => ui.pinnedChat, sizes, () => ui.tabs, () => ui.active, () => ui.panel, () => sess.wins, () => sess.panelWins, () => sess.ready], () => { sync(); saveMe() }, { deep: true })
+export const saveMe = trailingThrottle(() => { const { nick, ...rest } = me; const f = { ...deviceFieldsToSave(devPrefs), chatPins: chatPins.value, chatPinsOwner: chatPinsOwner.value, projects: projects.value, projectsOwner: projectsOwner.value, projectOrder: projectOrder.value, me: rest, showNowPlaying: showNowPlaying.value, notify: notifyPrefs.value, skin: skin.value, frame: frame.value, uiScale: uiScale.value, closeTo: closeTo.value, autoAddClaude: autoAddClaude.value, autoUpdate: autoCheck.value, ...dimsToSave(dims), winMode: ui.mode, dpMode: ui.dpMode, bubble: ui.bubble, toolbar: ui.toolbar, dpCollapsed: ui.collapsed, pinnedChat: ui.pinnedChat, splitSize: sizes.split, mergedSize: sizes.merged, guideSize: sizes.guide, settingSize: sizes.setting, session: sess.ready ? currentSession() : sess.saved }; void patchWithFallback(meStore, f, () => ({ ...savedMe, ...f })).catch(e => console.warn('[ASN] 設定沒存成', e?.message ?? e)) }, 600)
+saveHealth.saveAgain('me', () => saveMe())
+addEventListener('pagehide', () => { saveHealth.saveAll(); saveMe.flush() })
+watch(() => (caps.tray ? totalUnread(friends.value) : totalUnreadWithRooms(totalUnread(friends.value), hub.st.rooms)), n => { if (caps.tray) void trayApi.setUnread(n).catch(() => {}); else document.title = unreadTitle(tabTitleBase, n) }, { immediate: true })
 watch(() => [me.status, me.psm], () => { void trayApi.setPresence(me.status, me.psm ?? '').catch(() => {}) }, { immediate: true })
 watchNowPlaying(core.hub, { isOn: () => showNowPlaying.value, setText: t => { nowPlaying.value = t } })
 watch(showNowPlaying, on => {

@@ -78,8 +78,8 @@ async fn 外掛有載入的視窗_說明維持原本那句() {
 #[tokio::test]
 async fn 沒有外掛的視窗收群組信_給回這個群組的指令() {
     let msg = json!({"id": uid(9), "from": "W-政策", "body": "群組內文", "seq": 3});
-    let with = crate::bridge::rooms::room_text_for_window("G", "g1", &msg, None, 0, "claude", true);
-    let without = crate::bridge::rooms::room_text_for_window("G", "g1", &msg, None, 0, "claude", false);
+    let with = crate::bridge::rooms::room_text_for_window("G", "g1", &msg, None, None, 0, "claude", true);
+    let without = crate::bridge::rooms::room_text_for_window("G", "g1", &msg, None, None, 0, "claude", false);
     assert!(with.contains("回覆擁有者要用 ```asn <編號> 區段包起來才會寄出") && !with.contains("沒有載入 ASN 外掛"));
     assert!(without.contains("沒有載入 ASN 外掛") && !without.contains("回覆擁有者要用 ```asn"));
     assert!(without.contains(" send --room g1 --body \"內文\"") && !with.contains("--room g1"), "{without}");

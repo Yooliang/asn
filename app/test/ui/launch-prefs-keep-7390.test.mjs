@@ -5,6 +5,7 @@ import { mountComponent } from '../helpers/render.mjs'
 import { capsDesktop } from '../../ui/shells/caps-desktop.mjs'
 import { LAUNCH_PREFS_UNREAD, bumpRecentCwd, clampMaxPerHour, launchPrefsToSave, normalizeLaunchPrefs } from '../../ui/lib/launch/launch-prefs.mjs'
 import { numberBoxValue } from '../../ui/lib/settings/number-box.mjs'
+import { t } from '../../ui/lib/i18n/t.mjs'
 
 const src = fs.readFileSync(new URL('../../ui/pages/list/launch-state.mjs', import.meta.url), 'utf8')
 const cut = (from, to) => { const i = src.indexOf(from), j = src.indexOf(to, i); assert.ok(i >= 0 && j > i, `${from} … ${to}`); return src.slice(i, j).replaceAll('export ', '') }
@@ -18,12 +19,13 @@ function desk({ reads, set = async () => {} }) {
   const launchSetupApi = {
     launchPrefsGet: async () => { const r = reads.shift(); if (r instanceof Error) throw r; return structuredClone(r ?? disk) },
     launchPrefsSet: async prefs => { await set(); disk = structuredClone(prefs) },
+    launchCwdAdd: async p => { await set(); disk = { ...disk, cwdAllow: [...disk.cwdAllow, p] }; return p },
   }
   const ref = value => ({ value })
   const d = { launchPrefs: normalizeLaunchPrefs(null), launchCwdMsg: ref(''), launchMsg: ref('') }
   const body = `${cut('let launchPrefsRead', 'export function defaultCwdAllowFromCli')}\n${cut('export async function saveLaunchPrefs', 'export const cwdReason')}\n${cut('export async function addSuggestedCwd', 'export async function removeLaunchCwd')}\nreturn { loadLaunchPrefs, saveLaunchPrefs, addSuggestedCwd, launchPrefsUnread }`
-  const fns = new Function('ref', 'launchSetupApi', 'launchPrefs', 'launchCwdMsg', 'launchMsg', 'normalizeLaunchPrefs', 'launchPrefsToSave', 'LAUNCH_PREFS_UNREAD', 'plainMessage', 'cwdReason', 'stateLog', 'console', body)(
-    ref, launchSetupApi, d.launchPrefs, d.launchCwdMsg, d.launchMsg, normalizeLaunchPrefs, launchPrefsToSave, LAUNCH_PREFS_UNREAD, e => e.message, e => e.message, { cwdAdded() {}, cwdRejected() {} }, { info() {} })
+  const fns = new Function('ref', 'launchSetupApi', 'launchPrefs', 'launchCwdMsg', 'launchMsg', 'normalizeLaunchPrefs', 'launchPrefsToSave', 'LAUNCH_PREFS_UNREAD', 'plainMessage', 'cwdReason', 'stateLog', 'console', 't', body)(
+    ref, launchSetupApi, d.launchPrefs, d.launchCwdMsg, d.launchMsg, normalizeLaunchPrefs, launchPrefsToSave, LAUNCH_PREFS_UNREAD, e => e.message, e => e.message, { cwdAdded() {}, cwdRejected() {} }, { info() {} }, t)
   return { ...d, ...fns, disk: () => disk }
 }
 

@@ -18,12 +18,15 @@ import { pendingFriend } from '../../ui/lib/partner/partner.mjs'
 import { createPartnerNoticePoller } from '../../ui/lib/partner/partner-notice.mjs'
 import { AsnCore } from '../../ui/lib/core/core.mjs'
 import { memStore } from '../helpers.mjs'
+import { launchNoticeLogPath } from '../../ui/lib/launch/auto-resume.mjs'
 
 test('遠端啟動失敗通知文案', () => {
   const n = launchFailedNoticeText('小幫手', '工作資料夾不在允許清單')
   assert.equal(n.title, '開新夥伴失敗')
   assert.match(n.body, /小幫手/)
   assert.match(n.body, /不在允許清單/)
+  assert.match(n.body, /那台電腦的記錄檔/)
+  assert.equal(launchNoticeLogPath(n, 'C:\\這台\\bridge.log'), '', '失敗發生在另一台，不放這台的記錄檔與開啟按鈕')
 })
 
 test('#4973 findInvisibleLaunchTimeouts：只挑本機開在終端服務而且逾時的', () => {

@@ -128,6 +128,17 @@ async fn 手機取消_子程序收掉_授權碼沒有交出去() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn 授權碼送回來時剛好斷線_說本人送出了但那台沒收到() {
+    let rig = Rig::new();
+    rig.pair_phone();
+    rig.relay_srv.script.delivered.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (_, ask) = rig.request(None);
+    rig.agent.handle(ask).await;
+    assert_eq!(rig.last_result(), (false, run::SENT_LOST_TEXT.to_string()));
+    assert_eq!(rig.fake.read("got_code"), "");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn 後台說那台沒綁定帳號_不白等_固定一句_子程序收掉() {
     let rig = Rig::new();
     rig.pair_phone();
@@ -209,7 +220,11 @@ async fn 手機換了金鑰_沒證明講舊金鑰_有證明才取代並通知換
     rig.agent.handle(ask_of(&b, &new_key.public_b64())).await;
     assert!(rig.last_result().0);
     assert_eq!(device_id::live::known(&rig.work).unwrap().peer(P_NODE).unwrap().sign_pub, new_key.public_b64());
-    assert_eq!(rig.relay_srv.bodies("device_key_alert").last().unwrap()["kind"], "changed");
+    let kinds = |rig: &Rig| rig.relay_srv.bodies("device_key_alert").iter().map(|b| b["kind"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    assert_eq!(kinds(&rig), vec!["repaired"], "配對成功：不寄「已拒絕連線」那一種");
+    rig.relay_srv.script.old_alert.store(true, std::sync::atomic::Ordering::SeqCst);
+    device_id::live::alert(&rig.relay, P_NODE, "repaired", &new_key.public_b64()).await;
+    assert_eq!(kinds(&rig), vec!["repaired", "repaired", "first"], "還沒更新的後台不認得新種類，退回第一次連到那一種");
 }
 
 fn key_of() -> (tempfile::TempDir, device_id::DeviceKey) {

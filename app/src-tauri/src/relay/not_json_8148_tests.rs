@@ -138,6 +138,7 @@ async fn 無畫面主機收信碰到擋下來的網頁_退避再試_恢復後收
         dir: d.path().to_path_buf(),
         sessions_dir: d.path().join("s").into(),
         status_dir: d.path().join("t"),
+        inflow: Default::default(),
         poll_ms: 60_000,
         roster_ms: 60_000,
         backoff_ms: vec![300],
@@ -157,4 +158,52 @@ async fn 無畫面主機收信碰到擋下來的網頁_退避再試_恢復後收
     assert_eq!(mails.iter().map(|m| m["id"].as_str().unwrap()).collect::<Vec<_>>(), [MAIL]);
     stop.notify_one();
     h.await.unwrap();
+}
+
+const LOOKS_FINE: [&str; 7] = ["{\"blocked\":true}", "{}", "[]", "\"ok\"", "{\"id\":null,\"seq\":null}", "{\"id\":7,\"seq\":\"1\"}", "{\"members\":{},\"rooms\":\"x\",\"messages\":\"blocked\"}"];
+
+fn json_page(text: &'static str) -> Fake {
+    Fake::start(move |_, _| Resp { status: 200, ctype: "application/json", body: text.as_bytes().to_vec() })
+}
+
+#[tokio::test]
+async fn 回的是_json_卻缺了該有的欄位_寄信_群組_名單_收信都不當成功() {
+    for text in LOOKS_FINE {
+        let b = json_page(text);
+        let r = relay(&b);
+        for (action, body) in [("send", Some(json!({"to_node": "x", "body": "y"}))), ("room_post", Some(json!({"room": "r1", "body": "y"}))), ("list", None), ("room_list", None), ("inbox", None), ("inbox_peek&agent=x", None)] {
+            let name = action.split('&').next().unwrap_or(action);
+            let e = r.api(action, body).await.unwrap_err();
+            assert_eq!(e, format!("{name} 連線失敗：收到的不是 ASN 的回應"), "{text} {action}");
+            assert!(is_transient_api_err(&e), "{e}");
+        }
+        let ids = b.of("send").iter().map(|q| q.json()["client_id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        assert_eq!(ids.len(), 4, "{text}：寄信用同一個編號再試三次就停");
+        assert!(ids.iter().all(|i| *i == ids[0]), "{ids:?}");
+        assert_eq!(["room_post", "list", "room_list", "inbox", "inbox_peek"].map(|a| b.of(a).len()), [1, 1, 1, 1, 1], "{text}：沒帶編號的群組發言和讀的都只打一次");
+    }
+}
+
+#[tokio::test]
+async fn 後台正常的回應都有該有的欄位_照收() {
+    let b = Fake::start(|req, _| {
+        Resp::ok(match req.action().as_str() {
+            "send" => json!({"id": "m1", "bell_topic": "t"}),
+            "room_post" => json!({"seq": 3}),
+            "list" => json!({"members": []}),
+            "room_list" => json!({"rooms": []}),
+            "inbox" => json!({"messages": []}),
+            "inbox_peek" => json!({"count": 0, "messages": []}),
+            _ => json!({}),
+        })
+    });
+    let r = relay(&b);
+    assert_eq!(r.api("send", Some(json!({"to_node": "x", "body": "y"}))).await, Ok(json!({"id": "m1", "bell_topic": "t"})));
+    assert_eq!(r.api("room_post", Some(json!({"room": "r1", "body": "y"}))).await, Ok(json!({"seq": 3})));
+    assert_eq!(r.api("list", None).await, Ok(json!({"members": []})));
+    assert_eq!(r.api("room_list", None).await, Ok(json!({"rooms": []})));
+    assert_eq!(r.api("inbox", None).await, Ok(json!({"messages": []})));
+    assert_eq!(r.api("inbox_peek&agent=x", None).await, Ok(json!({"count": 0, "messages": []})));
+    assert_eq!(r.api("ack", Some(json!({}))).await, Ok(json!({})));
+    assert_eq!(b.count(), 7, "都只打一次");
 }

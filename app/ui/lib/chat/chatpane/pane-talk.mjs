@@ -2,7 +2,7 @@ import { openLink } from '../../core/tauri.mjs'
 import { handleLinkClick } from '../markdown.mjs'
 import { autoAvatarDataUrl, avatarSrc } from '../../avatar/avatar.mjs'
 import { memberFace } from '../../rooms/groups.mjs'
-import { findQuoted, replyTarget, splitQuote } from '../reply-quote.mjs'
+import { findQuoted, quoteShown, replyTarget, splitQuote } from '../reply-quote.mjs'
 import { keyDir } from '../../photo/photo-nav.mjs'
 import { canCallPartner } from '../../mobile/mobile-call.mjs'
 import { splitCallEnd } from '../../call/call-end.mjs'
@@ -11,10 +11,11 @@ import { DICT_TIP, appendDictation } from '../../mobile/mobile-dictation.mjs'
 import { buildNameHints } from '../../voice/stt-text.mjs'
 import { statusTip, tierOf } from '../sent-status.mjs'
 import { githubUrl, refOf, refRange, refTip } from '../msg-ref.mjs'
-import { clearAndFocus, focusCompose, focusComposeNow } from './focus.mjs'
+import { clearAndFocus, focusCompose, focusComposeOnOpen } from './focus.mjs'
 import { codeOf, copyOut } from '../copy-actions.mjs'
 import { NOTICE_CHAT_LEAD, noticeChatBody, noticeScreen } from '../../notice/notice.mjs'
 import { createJumpLand } from '../jump-land.mjs'
+import { selfNameIn } from '../../mobile/mobile-rooms.mjs'
 import { keepScroll } from '../scrollback.mjs'
 
 const { nextTick, ref, watch, computed, onBeforeUnmount, onMounted } = Vue
@@ -52,13 +53,11 @@ export function usePaneTalk({
       micWrote = false
       focusCompose(composeEl)
     })
-    // ---- 針對某則訊息回覆（#225）：引用顯示在訊息上方，點引用跳回原訊息；群組自動 @ 原作者 ----
-    const canReply = m => !isNotice.value && !!replyTarget(m, { friend: props.friend, meName: props.me.nick, index: 0 })
+    const canReply = m => !isNotice.value && !!replyTarget(m, { friend: props.friend, meName: selfNameIn(props.friend, props.me), index: 0 })
     function startReply(m, i) {
-      replying.value = replyTarget(m, { friend: props.friend, meName: props.me.nick, index: i })
+      replying.value = replyTarget(m, { friend: props.friend, meName: selfNameIn(props.friend, props.me), index: i })
       focusCompose(composeEl)
     }
-    // 手機沒有滑過：點訊息切換下方的回覆與叫醒順序（點到連結、按鈕、引用不算）
     const actAt = ref(-1)
     function tapMsg(i, e) {
       if (e?.target?.closest?.('a,button,input,textarea,.quote,.msg-ref')) return
@@ -66,6 +65,14 @@ export function usePaneTalk({
     }
     const cancelReply = () => clearAndFocus(replying, composeEl)
     const msgQuote = m => m?.reply ?? splitQuote(m?.text).quote
+    const quoteTexts = new WeakMap()
+    function quoteText(m, i) {
+      const q = msgQuote(m), kept = quoteTexts.get(m)
+      if (kept?.excerpt === q.excerpt && (kept.found || kept.first === props.log[0])) return kept.text
+      const now = { excerpt: q.excerpt, first: props.log[0], ...quoteShown(q, props.log[findQuoted(props.log, i, q, { meName: selfNameIn(props.friend, props.me) })]) }
+      quoteTexts.set(m, now)
+      return now.text
+    }
     const noteFor = text => tell('jump_note', { text })
     const jumpLand = createJumpLand()
     onBeforeUnmount(() => jumpLand.stop())
@@ -84,7 +91,7 @@ export function usePaneTalk({
         noteFor('這則太舊，載不到。')
         return
       }
-      const find = () => { const now = props.log.indexOf(m); return findQuoted(props.log, now >= 0 ? now : i, q, { meName: props.me.nick }) }
+      const find = () => { const now = props.log.indexOf(m); return findQuoted(props.log, now >= 0 ? now : i, q, { meName: selfNameIn(props.friend, props.me) }) }
       let at = find()
       if (at < 0 && props.loadOlder && props.friend) {
         const owner = fid()
@@ -273,7 +280,7 @@ export function usePaneTalk({
       emit('send', dupCloseText(w.pid))
     }
     const dupPressed = (m, i) => dupDone.value.has(msgKey(m, i))
-    const takeCompose = () => { if (props.active) focusComposeNow(composeEl) }
+    const takeCompose = () => { if (props.active) focusComposeOnOpen(composeEl) }
     onMounted(() => {
       scrollDown()
       if (composeEl.value) takeCompose()
@@ -304,7 +311,7 @@ export function usePaneTalk({
       handleLinkClick(ev, url => openLink(url))
     }
     return {
-      insertEmo, micClick, canReply, startReply, actAt, tapMsg, cancelReply, msgQuote, jumpTo,
+      insertEmo, micClick, canReply, startReply, actAt, tapMsg, cancelReply, msgQuote, quoteText, jumpTo,
       onRefDown, onRefMove, onRefUp, onRefMenu, onRefKey, spkOff, spkVendorKey, speakerAv, msgKey, msgTier,
       msgStatusTip, spk, speaking, speakTip, speak, micTip, call, showCallBtn, callActive, startCall, hangUp,
       showDictBtn, showMicBtn, dictPhase, dictTip, dictClick, voiceView, voiceEdit, voiceRetry, voiceSend, shownBody, voiceNote, voiceFail, closeDup, dupPressed, docEl,

@@ -18,7 +18,7 @@ const ROOT_JOBS = /^ {10}ROOT_TESTS_JOBS: \$\{\{ (.+) \}\}$/
 const linesOf = (files, re, needle) => Object.entries(files).flatMap(([file, src]) =>
   src.split('\n').map((l, i) => [file, i + 1, re.exec(l)?.[1]]).filter(([, , e]) => e && e.includes(needle)))
 
-const evaluate = (expr, ctx) => {
+const evaluate = (expr, ctx, more = {}) => {
   const github = {
     event_name: ctx.event,
     head_ref: ctx.head ?? '',
@@ -26,7 +26,7 @@ const evaluate = (expr, ctx) => {
     repository: REPO,
     event: { pull_request: { head: { repo: { full_name: ctx.headRepo ?? '' } } } },
   }
-  const vars = { PACK_RUNS_ON: JSON.stringify(SELF), PACK_SQL_JOBS: '3', PACK_SQL_PARALLEL: '6' }
+  const vars = { PACK_RUNS_ON: JSON.stringify(SELF), PACK_SQL_JOBS: '3', PACK_SQL_PARALLEL: '6', ...more }
   return new Function('github', 'vars', 'fromJSON', 'startsWith', `return (${expr})`)(github, vars, JSON.parse, (s, p) => s.startsWith(p))
 }
 
@@ -92,4 +92,23 @@ test('#8104 守門本身會紅：退回只放行合併包、縮回只認版號�
   assert.ok(bad("'release/'", "'release'") > 0, '拿掉斜線')
   assert.ok(bad(SAME_REPO, '') > 0, '拿掉只認本倉庫')
   assert.ok(bad("github.ref == 'refs/heads/main'", "startsWith(github.ref, 'refs/heads/')") > 0, '主線條件放寬成任何分支的 push')
+})
+
+test('#7062 長任務：兩個變數都設了才集中到有長任務標籤的機器，少一個就跟其他工作一樣', () => {
+  const one = [...SELF, 'pack-long']
+  const long = linesOf(FILES, RUNS_ON, 'vars.PACK_RUNS_ON_LONG')
+  assert.equal(long.length, 5)
+  const set = JSON.stringify(one)
+  for (const [file, line, expr] of long) {
+    for (const [name, ctx, onSelf] of CASES) {
+      const where = `${file}:${line} ${name}`
+      assert.deepEqual(evaluate(expr, ctx, { PACK_RUNS_ON_LONG: set }), onSelf ? one : 'ubuntu-24.04', where)
+      assert.deepEqual(evaluate(expr, ctx, { PACK_RUNS_ON_LONG: '' }), onSelf ? SELF : 'ubuntu-24.04', `${where}（長任務變數沒設）`)
+      assert.deepEqual(evaluate(expr, ctx, { PACK_RUNS_ON: '', PACK_RUNS_ON_LONG: set }), 'ubuntu-24.04', `${where}（只設長任務變數）`)
+    }
+  }
+  for (const [file, line, expr] of linesOf(FILES, RUNS_ON, 'vars.PACK_RUNS_ON')) {
+    if (long.some(([f, l]) => f === file && l === line)) continue
+    assert.deepEqual(evaluate(expr, CASES[0][1], { PACK_RUNS_ON_LONG: set }), SELF, `${file}:${line} 其他工作不受長任務變數影響`)
+  }
 })
