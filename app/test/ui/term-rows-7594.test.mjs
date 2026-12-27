@@ -6,7 +6,7 @@ import { DEFAULT_DIMS } from '../../ui/lib/roster/dims.mjs'
 import { rosterShownGroups } from '../../ui/lib/chat/search.mjs'
 import { withArchivedGroup } from '../../ui/lib/partner/archive.mjs'
 import { termFriends } from '../../ui/lib/term/term-chat.mjs'
-import { holdsTerms, termsOnPage, withTermGroup } from '../../ui/lib/roster/term-group.mjs'
+import { termsOnPage, withTermGroup } from '../../ui/lib/roster/term-group.mjs'
 import { PID, fid } from '../fake-relay.mjs'
 import { jsSource } from '../helpers/js-module.mjs'
 
@@ -17,7 +17,7 @@ const page = o => ({ tabDim: 'device', tabKey: 'P', groupDim: 'status', selfNode
 const roster = (o, { friends = FRIENDS, archived = [] } = {}) => {
   const p = page(o), terms = termsOnPage(TERMS, p)
   const groups = withTermGroup(withArchivedGroup(rosterShownGroups(friends, p), archived), terms, 'P')
-  return groups.map(g => ({ heading: groupHeading(g), rows: [...g.items.map(f => f.nick), ...(holdsTerms(g, 'P') ? terms.map(t => t.nick) : [])] }))
+  return groups.map(g => ({ heading: groupHeading(g), rows: [...g.items.map(f => f.nick), ...(g.terms ?? []).map(t => t.nick)] }))
 }
 const termHeads = r => r.filter(g => g.rows.some(n => /codex|grok/.test(n))).map(g => g.heading)
 
@@ -54,10 +54,8 @@ test('#7594 只有終端、沒有夥伴也看得到；已封存照舊在最後�
 test('#7594 沒有終端就沒有「終端」那一組；名單頁寬版與窄版都接上，只有終端時不寫沒有視窗', () => {
   const groups = rosterShownGroups(FRIENDS, page({}))
   assert.equal(withTermGroup(groups, [], 'P'), groups)
-  const js = jsSource('ui/pages/list/use-tabs-prefs.mjs')
-  const at = js.slice(js.indexOf('const partnerGroups ='), js.indexOf('const onlyLabel ='))
-  assert.equal(at.split('withTermGroup(placedGroups(), termRows.value, info.node)').length, 3)
+  assert.match(jsSource('ui/pages/list/list.js'), /\} = withTermRows\(useTabsPrefs\(\)\)/)
   const html = fs.readFileSync(new URL('../../ui/pages/list/list.html', import.meta.url), 'utf8')
-  assert.match(html, /v-else-if="!shown\.length && !termRows\.length">\{\{ emptyText \}\}/)
-  assert.match(html, /<li v-for="r in termsIn\(g\)" :key="r\.id">\s*<asn-roster-row kind="term"/)
+  assert.match(html, /v-else-if="!shown\.length && !partnerGroups\.some\(g => g\.terms\)">\{\{ emptyText \}\}/)
+  assert.match(html, /<li v-for="r in g\.terms" :key="r\.id">\s*<asn-roster-row kind="term"/)
 })

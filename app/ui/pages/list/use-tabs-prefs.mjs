@@ -33,7 +33,6 @@ import {
   setLastSyncedAvatar, ui, win
 } from './core-roster.mjs'
 import { isNarrow } from '../../lib/roster/merge.mjs'
-import { holdsTerms, termsOnPage, withTermGroup } from '../../lib/roster/term-group.mjs'
 import { placeSubmenu } from '../../lib/roster/menu-place.mjs'
 import { winSize } from '../../lib/core/win-size.mjs'
 import { withRoomsGroup } from '../../lib/roster/narrow-chat-tab.mjs'
@@ -41,7 +40,7 @@ import { ROSTER_EMPTY_TEXT, keepOnlyView, narrowRosterPlan, noComputerYet, onlyE
 import { LAUNCH_DEVICES_TEXT } from '../../lib/partner/partner-launch-ui.mjs'
 import { caps, isWeb } from '../../shells/current-shell.mjs'
 import { launchPending } from './launch-state.mjs'
-import { adI, ads, byProject, pages, projectRooms, railMax, selfDeviceName, shotTab, shownDim, termRoster } from './ads-terms.mjs'
+import { adI, ads, byProject, pages, projectRooms, railMax, selfDeviceName, shotTab, shownDim } from './ads-terms.mjs'
 
 export function useTabsPrefs() {
     const tab = shotTab, moreOpen = ref(false)
@@ -131,20 +130,14 @@ export function useTabsPrefs() {
       wide: () => !isNarrow({ mode: ui.mode, width: win.width }), tab: () => tab.value, open: key => { tab.value = key },
     })
     watch([rosterReady, dev, roomRows], firstLook.look, { immediate: true })
-    const pagePlan = computed(() => {
-      const { flat, tabKey, groupDim } = narrowRosterPlan({ narrow: isNarrow({ mode: ui.mode, width: win.width }), skin: skin.value, tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked, tab: tab.value, only: keepOnlyView(onlyView.value, onlyOptions.value) })
-      return { tabDim: dims.tabDim, tabKey, groupDim, selfNode: info.node, selfName: selfDeviceName.value, nodeNames: nodeNames.value, deviceOrder: devPrefs.deviceOrder, groupOrder: dims.groupOrder, sortBy: dims.sortBy, projects: projectsShown.value, rooms: projectRooms.value, searchKey: flat ? tabKey : null, query: query.value, plainText: plain, pins: chatPins.value }
-    })
-    const pageOpen = computed(() => isDevice.value || isNarrow({ mode: ui.mode, width: win.width }))
     const shown = computed(() => {
-      if (!pageOpen.value) return []
-      const o = pagePlan.value, { tabKey, groupDim } = o
+      if (!isDevice.value && !isNarrow({ mode: ui.mode, width: win.width })) return []
+      const { flat, tabKey, groupDim } = narrowRosterPlan({ narrow: isNarrow({ mode: ui.mode, width: win.width }), skin: skin.value, tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked, tab: tab.value, only: keepOnlyView(onlyView.value, onlyOptions.value) })
+      const o = { tabDim: dims.tabDim, tabKey, groupDim, selfNode: info.node, selfName: selfDeviceName.value, nodeNames: nodeNames.value, deviceOrder: devPrefs.deviceOrder, groupOrder: dims.groupOrder, sortBy: dims.sortBy, projects: projectsShown.value, rooms: projectRooms.value, searchKey: flat ? tabKey : null, query: query.value, plainText: plain, pins: chatPins.value }
       const base = withoutNoticeItems(rosterShownGroups(activeFriends(friendsAct.value), o))
       const archived = rosterShownGroups(archivedFriends(friendsAct.value), { ...o, rooms: [] }).flatMap(g => g.items).filter(f => !isNoticeFriend(f))
       return withArchivedGroup(injectPendingGroups(base, launchPending.value.filter(p => !tabKey || dims.tabDim !== 'device' || p.node === tabKey), groupDim), archived)
     })
-    const termRows = computed(() => (pageOpen.value ? termsOnPage(termRoster.value, pagePlan.value) : []))
-    const termsIn = g => (holdsTerms(g, info.node) ? termRows.value : [])
     const narrowRooms = computed(() => (!byProject.value && isNarrow({ mode: ui.mode, width: win.width }) ? hub.rows({ query: query.value, plainText: plain }) : []))
     const onlyView = ref('')
     const onlyOptions = computed(() => (isNarrow({ mode: ui.mode, width: win.width }) ? onlyViewOptions(dims.tabDim, dev.value.all, skin.value) : []))
@@ -153,8 +146,8 @@ export function useTabsPrefs() {
     const placedGroups = () => withPinnedGroup(placeGroups(withUnreadGroup(withRoomsGroup(shown.value, narrowRooms.value), chatAll.value, normalizeSearchQuery(query.value), lastOf, shownDim.value), dims.groupOrder), chatPins.value, rosterOrder(chatPins.value, dims.sortBy))
     const partnerGroups = computed(() => {
       const narrow = isNarrow({ mode: ui.mode, width: win.width })
-      if (narrow) return withPartnerLines(withTermGroup(placedGroups(), termRows.value, info.node), lineOf)
-      return isDevice.value ? withTermGroup(placedGroups(), termRows.value, info.node) : []
+      if (narrow) return withPartnerLines(placedGroups(), lineOf)
+      return isDevice.value ? placedGroups() : []
     })
     const onlyLabel = computed(() => onlyOptions.value.find(o => o.value && o.value === onlyView.value)?.label ?? '')
     const emptyText = computed(() => (normalizeSearchQuery(query.value) ? searchEmptyText(onlyLabel.value) : conn.value === 'off' ? ROSTER_LOAD_FAIL_TEXT : conn.value !== 'on' ? ROSTER_CONNECTING_TEXT : onlyLabel.value ? onlyEmptyText(onlyLabel.value) : noComputerYet({ hosts: caps.hostAgents, rosterLoaded: rosterReady.value, nodeKinds: nodeKinds.value, nodeNames: nodeNames.value }) ? LAUNCH_DEVICES_TEXT.none : ROSTER_EMPTY_TEXT))
@@ -213,9 +206,10 @@ export function useTabsPrefs() {
     const setBridgePermPhone = on => runBridge(() => bridgeApi.setPermPhone(on))
     const setBridgeMobileView = on => runBridge(() => bridgeApi.setMobileView(on))
     const setBridgeScreenWatch = on => runBridge(() => bridgeApi.setScreenWatch(on))
+    const setBridgeStatusNudge = on => runBridge(() => bridgeApi.setStatusNudge(on))
     const setBridgeUnaddressed = name => runBridge(() => bridgeApi.setUnaddressedTo(String(name ?? '')))
     const takeoverBridge = () => runBridge(() => bridgeApi.takeover())
     const panelGuide = computed(() => panelItem('guide', ui.panel.guide))
     const panelGuideNote = computed(() => guideFor(ui.panel.guide, shellKind)?.note ?? '')
-  return { tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, morePop, morePos, toggleMore, rail, goTop, chatQuery, chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, termsIn, termRows, emptyText, openAd, avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setUiScale, setCloseTo, setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact, setBridgeTermServer, retryBridgeTermFetch, readBridge, setBridgePermPhone, setBridgeMobileView, setBridgeScreenWatch, setBridgeUnaddressed, takeoverBridge, panelGuide, panelGuideNote }
+  return { tab, moreOpen, stepAd, jumpAd, query, collapsed, dev, isDevice, top, moreWrap, morePop, morePos, toggleMore, rail, goTop, chatQuery, chatRows, chatRowsPinned, chatsUnreadN, partnersUnread, moreOn, moreUnreadN, onlyView, onlyOptions, shown, partnerGroups, emptyText, openAd, avBusy, avMsg, avFile, selfHasUpload, say, avMenu, pickAvatar, uploadPicked, removeAvatar, setFrame, setUiScale, setCloseTo, setGuard, resumeGuard, setAutostart, setBridgeRemoteLaunch, setBridgeAutoResume, setBridgeCompact, setBridgeTermServer, retryBridgeTermFetch, readBridge, setBridgePermPhone, setBridgeMobileView, setBridgeScreenWatch, setBridgeStatusNudge, setBridgeUnaddressed, takeoverBridge, panelGuide, panelGuideNote }
 }

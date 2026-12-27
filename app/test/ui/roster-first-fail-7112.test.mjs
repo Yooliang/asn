@@ -46,7 +46,7 @@ function mount(q = '') {
   const box = win.document.createElement('div')
   const app = Vue.createApp({
     components: { 'asn-status': AsnStatus },
-    setup: () => ({ ...roster, shown: [], termRows: [], chatRowsPinned: [], query: q, chatQuery: q, emptyText: '這一頁目前沒有視窗。' }),
+    setup: () => ({ ...roster, shown: [], partnerGroups: [], chatRowsPinned: [], query: q, chatQuery: q, emptyText: '這一頁目前沒有視窗。' }),
     template: `<div><section class="p">${emptyBlock('shown')}</section><section class="c">${emptyBlock('chatRowsPinned')}</section></div>`,
   })
   app.mount(box)

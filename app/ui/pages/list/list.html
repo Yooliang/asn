@@ -125,8 +125,8 @@
                   </asn-roster-row>
                   <asn-ask-box v-if="c.pending && rowAskBox && rowAskBody && rowAskBody.ask.friendId === c.id" :box="rowAskBox" :body="rowAskBody" @pointerdown.stop @contextmenu.stop></asn-ask-box>
                 </li>
-                <template v-if="termsIn(g).length">
-                  <li v-for="r in termsIn(g)" :key="r.id">
+                <template v-if="g.terms">
+                  <li v-for="r in g.terms" :key="r.id">
                     <asn-roster-row kind="term" :name="r.nick" :tag="r.termBadge" :psm="r.psm || ''" @open="openTermTab(r.termId)">
                       <template #avatar><asn-avatar glyph=">_" :friend="r" :status="r.status" :off="false"></asn-avatar></template>
                     </asn-roster-row>
@@ -136,7 +136,7 @@
             </div>
             <new-guide-card v-if="guideOnPartners" :rows="guideRowList" :hint="guideMsg" :can-recheck="true" :rechecking="guideRechecking" @recheck="guideRecheck" @act="guideAct" @site="guideSite" @hide="setGuideHidden(true)"></new-guide-card>
             <div class="gl-pad" v-else-if="!shown.length && rosterMiss && !query.trim()"><asn-status :kind="rosterBusy ? 'busy' : 'unreadable'" :text="rosterBusy ? '' : rosterMiss" retry @retry="rosterRetry"></asn-status></div>
-            <div class="empty-list" v-else-if="!shown.length && !termRows.length">{{ emptyText }}</div>
+            <div class="empty-list" v-else-if="!shown.length && !partnerGroups.some(g => g.terms)">{{ emptyText }}</div>
             <div class="ng-reshow-wrap" v-if="guideReshowPartners"><button type="button" class="ng-reshow" @click="setGuideHidden(false)">{{ GUIDE_TEXT.show }}</button></div>
           </div>
         </template>
@@ -347,13 +347,14 @@
     <li><button type="button" role="menuitem" @click="buddyMenuOpenChat">開啟對話</button></li>
     <li v-if="isProjectChat(buddyMenu)"><button type="button" role="menuitem" aria-haspopup="menu" @click="buddyMenuProject">{{ PROJECT_MOVE_LABEL }} ▸</button></li>
     <li class="menu-note menu-shared" v-for="n in buddyMenuView.notes" :key="n" role="note">{{ n }}</li>
-    <template v-if="buddySlots">
-      <li v-if="!buddyModelOp" class="model-sub">
-        <button type="button" role="menuitem" ref="buddyModelBtn" aria-haspopup="true" :aria-expanded="buddyModel.open" :class="{ off: !buddySubEnabled }" :aria-disabled="buddySubEnabled ? 'false' : 'true'" aria-describedby="buddy-why-model" :title="buddyModelWhy" @mouseenter="subEvent('hover')" @mouseleave="subEvent('leave', 180)" @click="subEvent('click')" @keydown.right.prevent="subEvent('right')" @keydown.left.prevent="subEvent('leave')"><span class="mi-t">{{ buddyModelLabel }}</span><small class="asn-why" id="buddy-why-model" v-if="!buddySubEnabled && buddyWhyOf('model')">{{ buddyWhyOf('model') }}</small></button>
+    <template v-for="it in buddyMenuView.rows" :key="it.key">
+      <li class="ab-sep" v-if="it.sep" role="separator"></li>
+      <li v-if="it.key === 'model' && !buddyModelOp" class="model-sub">
+        <button type="button" role="menuitem" :ref="setBuddyModelBtn" aria-haspopup="true" :aria-expanded="buddyModel.open" :class="{ off: !buddySubEnabled }" :aria-disabled="buddySubEnabled ? 'false' : 'true'" aria-describedby="buddy-why-model" :title="buddyModelWhy" @mouseenter="subEvent('hover')" @mouseleave="subEvent('leave', 180)" @click="subEvent('click')" @keydown.right.prevent="subEvent('right')" @keydown.left.prevent="subEvent('leave')"><span class="mi-t">{{ buddyModelLabel }}</span><small class="asn-why" id="buddy-why-model" v-if="!buddySubEnabled && buddyWhyOf('model')">{{ buddyWhyOf('model') }}</small></button>
       </li>
-      <li v-else><button type="button" role="menuitem" :class="{ off: !buddyModelItem.ok }" :aria-disabled="buddyModelItem.ok ? 'false' : 'true'" aria-describedby="buddy-why-model" :title="buddyModelItem.reason" @click="openPartnerOp(buddyModelItem)"><span class="mi-t">切換模型…</span><small class="asn-why" id="buddy-why-model" v-if="!buddyModelItem.ok && buddyWhyOf('model')">{{ buddyWhyOf('model') }}</small></button></li>
+      <li v-else-if="it.key === 'model'"><button type="button" role="menuitem" :class="{ off: !buddyModelItem.ok }" :aria-disabled="buddyModelItem.ok ? 'false' : 'true'" aria-describedby="buddy-why-model" :title="buddyModelItem.reason" @click="openPartnerOp(buddyModelItem)"><span class="mi-t">切換模型…</span><small class="asn-why" id="buddy-why-model" v-if="!buddyModelItem.ok && buddyWhyOf('model')">{{ buddyWhyOf('model') }}</small></button></li>
+      <li v-else><button type="button" role="menuitem" :class="{ off: !it.ok }" :aria-disabled="it.ok ? 'false' : 'true'" :aria-describedby="it.ok ? null : 'buddy-why-' + it.key" :title="it.reason" @click="openPartnerOp(it)"><span class="mi-t">{{ it.label }}</span><small class="asn-why" :id="'buddy-why-' + it.key" v-if="!it.ok && buddyWhyOf(it.key)">{{ buddyWhyOf(it.key) }}</small></button></li>
     </template>
-    <li v-for="it in buddyOpItems" :key="it.key"><button type="button" role="menuitem" :class="{ off: !it.ok }" :aria-disabled="it.ok ? 'false' : 'true'" :aria-describedby="it.ok ? null : 'buddy-why-' + it.key" :title="it.reason" @click="openPartnerOp(it)"><span class="mi-t">{{ it.label }}</span><small class="asn-why" :id="'buddy-why-' + it.key" v-if="!it.ok && buddyWhyOf(it.key)">{{ buddyWhyOf(it.key) }}</small></button></li>
   </ul>
   <ul class="av-menu buddy-menu room-menu" v-if="roomMenu" ref="roomMenuEl" :style="{ left: roomMenuPos.x + 'px', top: roomMenuPos.y + 'px' }" role="menu" @click.stop>
     <li class="menu-title" role="presentation">{{ roomMenu.name }}</li>

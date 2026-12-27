@@ -88,6 +88,18 @@ async fn 被點名的群組訊息存進收件匣_沒點名的不存_重開不重
 }
 
 #[tokio::test]
+async fn _7539_對方送出執行卡的那一則_存進收件匣時留著是哪一張卡() {
+    let r = room_with(0, "2026-10-26T00:00:00Z");
+    let card = json!({"id": "3a662400-0e32-490d-ae4d-0867a6161fb8", "short": "3a662400", "seq": 1, "status": "submitted"});
+    let mut m = say(2, "@T-收件匣 做「存成 Excel」", true);
+    m["card_request"] = card.clone();
+    r.msgs.lock().unwrap().push(m);
+    let mut b = open(tempfile::tempdir().unwrap());
+    assert_eq!(pull(&r, &mut b).await, Ok(1));
+    assert_eq!(all_mails(&b.dir)[0]["card_request"], card);
+}
+
+#[tokio::test]
 async fn 離線很久_超過一頁_後面的點名也收得到() {
     let r = room_with(3, "2026-01-01T00:00:00Z");
     r.msgs.lock().unwrap().extend((1..=260).map(|n| say(n, &format!("第 {n} 則"), n == 2 || n == 4 || n == 260)));
