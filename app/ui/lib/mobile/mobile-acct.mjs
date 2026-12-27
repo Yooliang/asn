@@ -124,7 +124,6 @@ export async function runAcctSwitch(transport, node, email, { onUpdate = () => {
   }
 }
 
-// 「設備與帳號」內頁上方的兩個分頁（#650）；預設「設備」
 export const ACCT_TABS = Object.freeze([{ key: 'devices', label: '設備' }, { key: 'accounts', label: '帳號' }])
 export const acctTabOf = v => (v === 'accounts' ? 'accounts' : 'devices')
 

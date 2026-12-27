@@ -107,10 +107,6 @@ export function deviceNameError(name) {
   return ''
 }
 
-/**
- * 設備列表（畫面上畫出來的列）和認得的電腦對起來：列的 key 就是紀錄的 node。
- * 回 { byNode: { node: 紀錄 }, old: 不在任何一列裡的紀錄（含已永久移除的設備，要有地方能取消授權或忘記） }
- */
 export function joinKnown(devs, peers) {
   const inList = new Map((devs ?? []).filter(d => d?.key).map(d => [d.key, d]))
   const byNode = {}, old = []

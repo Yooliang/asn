@@ -8,13 +8,13 @@
 // 後台沒部署、沒登入、回錯（404／forbidden）時一律當「沒有列表」（null），畫面退回各設備自己回報的數字。
 import { STATE } from '../device/device-state.mjs'
 import { deviceNameOf } from '../device/device-known.mjs'
-import { nodeTail } from '../device/device-identity.mjs'
 import { agoText } from './cloud-invite.mjs'
 import { QUOTA_LINES, planLabel, quotaBar, resetIn } from './account-quota.mjs'
 import { FIVE_HOUR_STALE_MS, STALE_MS } from '../core/freshness.mjs'
 import { inDevicePageOrder } from '../device/device-order.mjs'
 import { unnamedLabelOf } from '../device/device-known.mjs'
 import { pctOf } from './context-usage.mjs'
+import { nodeTail } from '../device/device-identity.mjs'
 
 export const ROSTER_TEXT = {
   title: '我的帳號',
@@ -65,13 +65,12 @@ const windowMinutes = name => { const m = /^w(\d+)$/.exec(String(name ?? '')); r
 /** 設備名截到 max 個字（以字元計，中文一字算一個） */
 export function shortDevice(label, max = DEVICE_MAX, node = '') {
   const chars = Array.from(String(label ?? '').trim())
-  if (!chars.length) return unnamedLabelOf(node)   // 沒名字：寫「電腦（X7K2）」這種辨認線索（和通知同一個寫法）；連代號都沒有只寫「電腦」
+  if (!chars.length) return unnamedLabelOf(node)
   const tail = Array.from(nodeTail(node) ? `（${nodeTail(node)}）` : '')
   const cut = tail.length && chars.join('').endsWith(tail.join('')) ? tail : []
   return chars.length > max ? [...chars.slice(0, Math.min(chars.length - cut.length, max)), ...cut].join('') : chars.join('')
 }
 
-/** 節點 → 設備名稱：名單裡那台的 device 欄；對不到寫「電腦（代號末 4 碼）」這種辨認線索，本機也一樣（#1829、#1803） */
 export function nodeLabelOf(friends = [], { nodeNames = null } = {}) {
   return node => deviceNameOf(node, { nodeNames, friends }) || unnamedLabelOf(node, { friends })
 }

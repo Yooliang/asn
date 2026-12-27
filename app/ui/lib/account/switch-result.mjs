@@ -54,10 +54,6 @@ const GENERIC = '請稍後再試。'   // 接在「沒有切換成功：」後�
 const errRaw = e => (typeof e === 'string' ? e : e?.message || '')
 const failRaw = f => (f?.error ? errRaw(f.error) : f ? JSON.stringify(f) : '')
 
-/**
- * 失敗原因的白話。f＝{ error?（例外或字串）, status?（'denied'｜'failed'）, detail?, code?（'timeout'｜'missing'｜'no_id'） }
- * 回一句以句號結尾的話；錯誤代碼、狀態碼、英文原文一律不放進去（呼叫端把原文寫進 log）。
- */
 export function switchFailReason(f) {
   const x = f ?? {}
   if (x.code === 'timeout') return switchStillText(x.status)
