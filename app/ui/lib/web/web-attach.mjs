@@ -1,3 +1,4 @@
+import { timeoutSignal } from './timeout-signal.mjs'
 import { parseUrl } from '../core/parse-url.mjs'
 import { FILE_MAX_BYTES, FILE_TYPES, PHOTO_MAX_BYTES, cleanPhotoName, fileMimeOf, photoText } from '../photo/photo.mjs'
 import { UUID, NODE_ID, WEB_BODY_MAX, bodyTooLong, clientIdOf } from './web-requests.mjs'
@@ -57,7 +58,7 @@ export const sameHost = (url, base) => {
 
 export const ATTACH_TEXT = Object.freeze({
   quota_exceeded_agent: 'AI 視窗傳的附件已經佔滿它的空間（保存 30 天後自動清掉），先等舊的過期或請它少傳一些',
-  quota_exceeded: '這台設備的照片空間滿了（保存 30 天後自動清掉），晚點再傳',
+  quota_exceeded: '這台設備的附件空間滿了（保存 30 天後自動清掉），晚點再傳',
   file_too_large: '檔案太大了（照片上限 5 MB、檔案上限 25 MB）',
   unsupported_type: 'ASN 不收這種檔案',
   rate_limited: '傳得太頻繁了，請稍後再試',
@@ -99,7 +100,7 @@ async function uploadPhoto({ backend, base, fetchFn, log }, photo) {
   if (typeof init.upload_url !== 'string') throw new Error('ASN 沒有給上傳網址')
   if (!sameHost(init.upload_url, base)) throw new Error('上傳網址不在 ASN 的主機上，已取消')
   let put
-  try { put = await fetchFn(init.upload_url, { method: 'PUT', headers: { 'content-type': photo.mime }, body: photo.bytes, signal: AbortSignal.timeout(120_000) }) } catch (e) {
+  try { put = await fetchFn(init.upload_url, { method: 'PUT', headers: { 'content-type': photo.mime }, body: photo.bytes, signal: timeoutSignal(120_000) }) } catch (e) {
     log('[ASN]', `網頁附件上傳失敗：${e?.name ?? 'Error'}`)
     throw new Error('照片上傳失敗，請檢查網路後再試')
   }
@@ -147,7 +148,7 @@ async function loadAttachment({ backend, base, fetchFn = (...a) => globalThis.fe
   const info = await attachmentInfo({ backend, base }, id)
   const { mime } = info
   let res
-  try { res = await fetchFn(info.url, { signal: AbortSignal.timeout(120_000) }) } catch (e) {
+  try { res = await fetchFn(info.url, { signal: timeoutSignal(120_000) }) } catch (e) {
     log('[ASN]', `網頁附件下載失敗：${e?.name ?? 'Error'}`)
     throw new Error('下載失敗，請檢查網路後再試')
   }

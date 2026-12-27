@@ -10,11 +10,27 @@ pub enum WorkerEvent {
     Quota { resets_at: Option<u64>, kind: String },
     AuthFailed,
     DeliveryProblem { kind: &'static str, recipient: String },
+    DeliveryProblems { kind: &'static str, recipients: Vec<String>, more: bool, count: usize },
+}
+
+const DELIVERY_KINDS: [(&str, &str); 5] = [("held by the receiving session", "held"), ("released after approval", "released"), ("denied", "denied"), ("refused", "refused"), ("expired without approval", "expired")];
+
+pub(super) fn cross_session_batch(content: &str) -> Option<(&'static str, Vec<String>, bool, usize)> {
+    let (count, rest) = content.strip_prefix("Cross-session messages (")?.split_once(") ")?;
+    let (kind, rest) = DELIVERY_KINDS.into_iter().find_map(|(prefix, kind)| Some((kind, rest.strip_prefix(prefix)?)))?;
+    let list = rest.strip_prefix(" (recipients: @").or_else(|| rest.strip_prefix(" (recipient: @"))?;
+    let end = list.find(").").or_else(|| list.find(')'))?;
+    let (list, more) = list[..end].strip_suffix(", …").map_or((&list[..end], false), |l| (l, true));
+    let recipients: Vec<String> = list.split(", @").map(String::from).collect();
+    let count = count.parse().ok()?;
+    (recipients.len() + usize::from(more) <= count).then_some((kind, recipients, more, count))
 }
 
 pub(super) fn cross_session_notice(content: &str) -> Option<(Option<&'static str>, Option<String>)> {
-    let rest = content.strip_prefix("Cross-session message ")?;
-    let kind = [("held by the receiving session", "held"), ("released after approval", "released"), ("denied", "denied"), ("refused", "refused"), ("expired without approval", "expired")]
+    let Some(rest) = content.strip_prefix("Cross-session message ") else {
+        return content.starts_with("Cross-session ").then_some((None, None));
+    };
+    let kind = DELIVERY_KINDS
         .into_iter()
         .find(|(prefix, _)| rest.strip_prefix(prefix).is_some_and(|r| r.starts_with(" (recipient: @")))
         .map(|(_, kind)| kind);

@@ -28,10 +28,12 @@ export const textStroke = color => (color === '#ffffff' || color === '#fdd835' ?
 export const textBackdrop = color => (color === '#ffffff' || color === '#fdd835' ? 'rgba(0,0,0,.5)' : 'rgba(255,255,255,.55)')
 export const textFont = px => `600 ${px}px "Microsoft JhengHei","PingFang TC","Noto Sans CJK TC",sans-serif`
 export const textPad = px => px / 4
+const glyphs = globalThis.Intl?.Segmenter ? new Intl.Segmenter('zh-Hant', { granularity: 'grapheme' }) : null
+const glyphsOf = line => (glyphs ? Array.from(glyphs.segment(line), g => g.segment) : [...line])
 export function wrapText(text, maxW, measure) {
   return String(text ?? '').split('\n').map(line => {
     const rows = ['']
-    for (const c of line) {
+    for (const c of glyphsOf(line)) {
       const at = rows.length - 1
       if (maxW > 0 && c !== ' ' && rows[at] && measure(rows[at] + c) > maxW) rows.push(c)
       else rows[at] += c
