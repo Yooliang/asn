@@ -59,6 +59,7 @@ impl Hands for Fake {
         Ok(())
     }
     fn type_when_empty(&self, _p: &str, text: &str) -> Result<bool, String> { assert!(text.contains("不要接著做它")); self.did.borrow_mut().push("type".into()); Ok(self.empty) }
+    fn takes_words(&self) -> Result<(), crate::bridge::engines::codex_state::NoOutsideWords> { Ok(()) }
     fn turns(&self) -> Result<Value, String> { panic!("叫停不列對話輪次") }
     fn daemon_do(&self, method: &'static str, _params: Value) -> Result<(), String> { panic!("叫停不送 {method}") }
     fn sleep(&self, _ms: u64) {}

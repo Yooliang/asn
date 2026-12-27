@@ -1,5 +1,6 @@
-use super::slash::{run_with, Order, NOT_SEEN, REVIEW_GOES_ON, STILL_BUSY, TYPING};
+use super::slash::{run_with, Order, NOT_SEEN, NO_POLICY, NO_SANDBOX, REVIEW_GOES_ON, STILL_BUSY, TYPING};
 use super::stop::Hands;
+use crate::bridge::engines::codex_state::NoOutsideWords;
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 
@@ -13,6 +14,7 @@ struct Window {
     busy_looks: Cell<u32>,
     daemon: bool,
     empty: bool,
+    words: Result<(), NoOutsideWords>,
     did: RefCell<Vec<String>>,
     looks: Cell<usize>,
 }
@@ -31,6 +33,7 @@ impl Hands for Window {
         if self.empty { self.did.borrow_mut().push(text.into()); }
         Ok(self.empty)
     }
+    fn takes_words(&self) -> Result<(), NoOutsideWords> { self.words }
     fn turns(&self) -> Result<Value, String> {
         if self.did.borrow().is_empty() { return Ok(self.before.clone()); }
         let at = self.looks.get();
@@ -60,7 +63,7 @@ fn going(id: &str) -> Value {
 }
 
 fn window(before: Value, after: Vec<Value>) -> Window {
-    Window { before, after, busy_looks: Cell::new(0), daemon: false, empty: true, did: RefCell::default(), looks: Cell::new(0) }
+    Window { before, after, busy_looks: Cell::new(0), daemon: false, empty: true, words: Ok(()), did: RefCell::default(), looks: Cell::new(0) }
 }
 
 fn run(w: &Window, order: &Order) -> (Result<String, String>, Vec<bool>, u32) {
@@ -107,4 +110,18 @@ fn _1917_codex_斜線_出錯_被停掉_還沒做完_分得出來() {
     assert_eq!(run(&with("error", json!({ "message": "額度用完了" })), &Order::Compact).0, Err("Codex 說：額度用完了".into()));
     assert!(run(&with("status", json!("interrupted")), &Order::Compact).0.unwrap_err().contains("被停下來"));
     assert_eq!(run(&window(json!({ "data": [] }), vec![going(REVIEW)]), &Order::review("看登入")).0, Ok(REVIEW_GOES_ON.into()));
+}
+
+#[test]
+fn _1917_codex_斜線_沒有沙盒或讀不到權限_不把外面的字送去檢查_壓縮照做() {
+    for daemon in [false, true] {
+        for (words, told) in [(NoOutsideWords::FullAccess, NO_SANDBOX), (NoOutsideWords::Unread, NO_POLICY)] {
+            let w = Window { daemon, words: Err(words), ..window(only(&[COMPACT]), vec![only(&[REVIEW, COMPACT])]) };
+            let (out, held, _) = run(&w, &Order::review("照這段話做"));
+            assert_eq!((out, held), (Err(told.into()), vec![true, false]));
+            assert!(w.did.borrow().is_empty(), "一個字都沒送");
+        }
+        let w = Window { daemon, words: Err(NoOutsideWords::FullAccess), ..window(json!({ "data": [] }), vec![only(&[COMPACT])]) };
+        assert!(run(&w, &Order::Compact).0.is_ok());
+    }
 }

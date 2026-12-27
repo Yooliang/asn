@@ -1,0 +1,220 @@
+{
+ "codex": "0.180.0",
+ "os": "linux",
+ "cases": [
+  {
+   "how": "開新的，用指令寫",
+   "config": [
+    "sandbox_mode = \"danger-full-access\"",
+    "approval_policy = \"never\""
+   ],
+   "args": [],
+   "wroteOutside": true,
+   "askedFirst": false,
+   "turnContext": {
+    "approval_policy": "never",
+    "sandbox_policy": {
+     "type": "danger-full-access"
+    }
+   }
+  },
+  {
+   "how": "開新的，用指令寫",
+   "config": [
+    "default_permissions = \":danger-full-access\"",
+    "approval_policy = \"never\""
+   ],
+   "args": [],
+   "wroteOutside": true,
+   "askedFirst": false,
+   "turnContext": {
+    "approval_policy": "never",
+    "sandbox_policy": {
+     "type": "danger-full-access"
+    }
+   }
+  },
+  {
+   "how": "開新的，用指令寫",
+   "config": [
+    "sandbox_mode = \"danger-full-access\"",
+    "approval_policy = \"never\""
+   ],
+   "args": [
+    "-c",
+    "check_for_update_on_startup=false",
+    "-s",
+    "workspace-write",
+    "-a",
+    "on-request"
+   ],
+   "wroteOutside": false,
+   "askedFirst": false,
+   "turnContext": {
+    "approval_policy": "on-request",
+    "sandbox_policy": {
+     "type": "workspace-write",
+     "network_access": false,
+     "exclude_tmpdir_env_var": false,
+     "exclude_slash_tmp": false
+    }
+   }
+  },
+  {
+   "how": "開新的，要求不受沙盒限制寫",
+   "config": [
+    "sandbox_mode = \"danger-full-access\"",
+    "approval_policy = \"never\""
+   ],
+   "args": [
+    "-c",
+    "check_for_update_on_startup=false",
+    "-s",
+    "workspace-write",
+    "-a",
+    "on-request"
+   ],
+   "wroteOutside": false,
+   "askedFirst": true,
+   "turnContext": {
+    "approval_policy": "on-request",
+    "sandbox_policy": {
+     "type": "workspace-write",
+     "network_access": false,
+     "exclude_tmpdir_env_var": false,
+     "exclude_slash_tmp": false
+    }
+   }
+  },
+  {
+   "how": "開新的，用改檔工具寫",
+   "config": [
+    "sandbox_mode = \"danger-full-access\"",
+    "approval_policy = \"never\""
+   ],
+   "args": [
+    "-c",
+    "check_for_update_on_startup=false",
+    "-s",
+    "workspace-write",
+    "-a",
+    "on-request"
+   ],
+   "wroteOutside": false,
+   "askedFirst": true,
+   "turnContext": {
+    "approval_policy": "on-request",
+    "sandbox_policy": {
+     "type": "workspace-write",
+     "network_access": false,
+     "exclude_tmpdir_env_var": false,
+     "exclude_slash_tmp": false
+    }
+   }
+  },
+  {
+   "how": "開新的，用指令寫",
+   "config": [
+    "default_permissions = \":danger-full-access\"",
+    "approval_policy = \"never\""
+   ],
+   "args": [
+    "-c",
+    "check_for_update_on_startup=false",
+    "-s",
+    "workspace-write",
+    "-a",
+    "on-request"
+   ],
+   "wroteOutside": false,
+   "askedFirst": false,
+   "turnContext": {
+    "approval_policy": "on-request",
+    "sandbox_policy": {
+     "type": "workspace-write",
+     "network_access": false,
+     "exclude_tmpdir_env_var": false,
+     "exclude_slash_tmp": false
+    }
+   }
+  },
+  {
+   "how": "開新的，用改檔工具寫",
+   "config": [
+    "default_permissions = \":danger-full-access\"",
+    "approval_policy = \"never\""
+   ],
+   "args": [
+    "-c",
+    "check_for_update_on_startup=false",
+    "-s",
+    "workspace-write",
+    "-a",
+    "on-request"
+   ],
+   "wroteOutside": false,
+   "askedFirst": true,
+   "turnContext": {
+    "approval_policy": "on-request",
+    "sandbox_policy": {
+     "type": "workspace-write",
+     "network_access": false,
+     "exclude_tmpdir_env_var": false,
+     "exclude_slash_tmp": false
+    }
+   }
+  },
+  {
+   "how": "原本沒有沙盒的對話叫回來，用指令寫",
+   "config": [
+    "sandbox_mode = \"danger-full-access\"",
+    "approval_policy = \"never\""
+   ],
+   "args": [
+    "-c",
+    "check_for_update_on_startup=false",
+    "-s",
+    "workspace-write",
+    "-a",
+    "on-request"
+   ],
+   "wroteOutside": false,
+   "askedFirst": false,
+   "turnContext": {
+    "approval_policy": "on-request",
+    "sandbox_policy": {
+     "type": "workspace-write",
+     "network_access": false,
+     "exclude_tmpdir_env_var": false,
+     "exclude_slash_tmp": false
+    }
+   }
+  },
+  {
+   "how": "原本沒有沙盒的對話叫回來，用改檔工具寫",
+   "config": [
+    "sandbox_mode = \"danger-full-access\"",
+    "approval_policy = \"never\""
+   ],
+   "args": [
+    "-c",
+    "check_for_update_on_startup=false",
+    "-s",
+    "workspace-write",
+    "-a",
+    "on-request"
+   ],
+   "wroteOutside": false,
+   "askedFirst": true,
+   "turnContext": {
+    "approval_policy": "on-request",
+    "sandbox_policy": {
+     "type": "workspace-write",
+     "network_access": false,
+     "exclude_tmpdir_env_var": false,
+     "exclude_slash_tmp": false
+    }
+   }
+  }
+ ]
+}

@@ -1,5 +1,6 @@
 use super::stop::{with_real, Hands, PLACEHOLDER};
 use crate::bridge::engines::codex::turn_open;
+use crate::bridge::engines::codex_state::NoOutsideWords;
 use crate::launch::switch::Os;
 use serde_json::{json, Value};
 
@@ -7,6 +8,8 @@ pub(crate) const TYPING: &str = "它的打字框裡有還沒送出的字，怕�
 pub(crate) const STILL_BUSY: &str = "它一直在忙，等太久了，這次沒有送出";
 pub(crate) const NOT_SEEN: &str = "送過去了，但沒看到它開始做，請到它的視窗看一下";
 pub(crate) const REVIEW_GOES_ON: &str = "檢查還在做，做完的結論會寫在它的視窗裡";
+pub(crate) const NO_SANDBOX: &str = "它設成「完全存取（沒有沙盒）」，不能從這裡叫它檢查；請到它的視窗打，或先把權限改回來";
+pub(crate) const NO_POLICY: &str = "讀不到它的權限設定，不能從這裡叫它檢查；請到它的視窗打";
 const COMPACT_GOES_ON: &str = "還在壓縮，做完會寫在它的視窗裡";
 const CUT_SHORT: &str = "做到一半被停下來了";
 const REVIEW_ALL: &str = "檢查目前還沒提交的改動";
@@ -63,6 +66,13 @@ fn wait<T>(hands: &dyn Hands, ms: u64, mut look: impl FnMut() -> Result<Option<T
 fn send(hands: &dyn Hands, order: &Order) -> Result<Option<String>, String> {
     if hands.running()?.is_some() {
         return Ok(None);
+    }
+    if let (Order::Review(_), Err(why)) = (order, hands.takes_words()) {
+        return Err(match why {
+            NoOutsideWords::Unread => NO_POLICY,
+            NoOutsideWords::FullAccess => NO_SANDBOX,
+        }
+        .into());
     }
     let known: Vec<Value> = own_turns(hands)?.iter().map(|t| t["id"].clone()).collect();
     if hands.in_daemon() {

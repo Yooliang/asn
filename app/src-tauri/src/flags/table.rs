@@ -83,7 +83,7 @@ pub static FLAGS: &[Flag] = &[
     prod("ASN_CODEX_DRAIN_WARN_MS", old!("CODEX_DRAIN_WARN_MS"), "180000", "排空警告（毫秒）", &["bridge/engines/codex.rs"], NO_ENGINE),
     prod("ASN_CODEX_MAX_MAIL_CHARS", old!("CODEX_MAX_MAIL_CHARS"), "12000", "單封信字數上限（Windows 命令列限制）", &["bridge/engines/codex.rs"], NO_ENGINE),
     prod("ASN_CODEX_LOCK_MODE", old!("CODEX_LOCK_MODE"), "Windows 預設非 exists；其他平台 exists", "鎖模式", &["bridge/engines/codex.rs"], NO_ENGINE),
-    prod("ASN_CODEX_ALLOW_FULL_ACCESS", old!("CODEX_ALLOW_FULL_ACCESS"), "關（設 1 才放行）", "放行「完全存取」模式的 Codex 視窗", &["bridge/engines/codex.rs"], NO_ENGINE),
+    prod("ASN_CODEX_ALLOW_FULL_ACCESS", old!("CODEX_ALLOW_FULL_ACCESS"), "關（設 1 才放行）", "放行「完全存取」模式的 Codex 視窗", &["bridge/engines/codex_state.rs"], NO_ENGINE),
     prod("ASN_CODEX_REPLY_NOTE", old!("CODEX_REPLY_NOTE"), "開（設 0 關）", "回信加註", &["bridge/engines/codex.rs"], NO_ENGINE),
     prod("ASN_CODEX_SKIP_VERSION_CHECK", old!("CODEX_SKIP_VERSION_CHECK"), "關（設 1 略過）", "略過 Codex 最低版本檢查", &["bridge/engines/codex.rs"], NO_ENGINE),
     prod("ASN_CODEX_MANAGE", None, "關（設 1 開）", "Codex 視窗的詳情、改名、關閉、喚醒、接手、自動交接、子代理、「/」指令、切換帳號、重開機後自動接回，和從手機或別台開 Codex（還沒在真機試過，先關著）", &["launch/codex_open/desk.rs"], Pin::Value("false")).typed(Typed::Exact1),

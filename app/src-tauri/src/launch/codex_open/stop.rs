@@ -2,7 +2,7 @@ use super::daemon::{self, Step};
 use super::server::Server;
 use super::desk::Place;
 use crate::bridge::engines::codex::{cut_off, turn_open};
-use crate::bridge::engines::codex_state::held_since_ms;
+use crate::bridge::engines::codex_state::{held_since_ms, rollout_of, takes_outside_words, NoOutsideWords, ALLOW_FULL_ACCESS};
 use crate::launch::switch::Os;
 use serde_json::{json, Value};
 
@@ -32,6 +32,7 @@ pub(crate) trait Hands {
     fn press_esc(&self) -> Result<(), String>;
     fn type_when_empty(&self, placeholder: &str, text: &str) -> Result<bool, String>;
     fn turns(&self) -> Result<Value, String>;
+    fn takes_words(&self) -> Result<(), NoOutsideWords>;
     fn daemon_do(&self, method: &'static str, params: Value) -> Result<(), String>;
     fn sleep(&self, ms: u64);
 }
@@ -132,6 +133,11 @@ impl Hands for Real<'_> {
             elog!("[Codex 指令] 讀不到對話 {} 的狀態：{e}", self.id);
             UNREAD.to_string()
         })
+    }
+
+    fn takes_words(&self) -> Result<(), NoOutsideWords> {
+        let allow_full = crate::bridge::engines::env_get(&self.at.env, ALLOW_FULL_ACCESS).as_deref() == Some("1");
+        takes_outside_words(rollout_of(&self.at.home, self.id).as_deref(), allow_full)
     }
 
     fn daemon_do(&self, method: &'static str, mut params: Value) -> Result<(), String> {

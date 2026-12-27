@@ -1,5 +1,5 @@
 use super::acp_worker::half_done;
-use super::codex_state::{held_since_ms, is_full_access, locked_thread_ids, read_context_usage, read_name_index, read_policy, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES};
+use super::codex_state::{held_since_ms, locked_thread_ids, read_context_usage, read_name_index, takes_outside_words, NoOutsideWords, ALLOW_FULL_ACCESS, ROLLOUT_CHUNK, ROLLOUT_MAX_BYTES};
 use super::rpc::{Rpc, SpawnOpts};
 use super::{codex_child_env, env_get, BoxFut, Engine, EngineCtx, EngineEvent, Hold};
 use crate::bridge::roster::Window;
@@ -270,7 +270,7 @@ impl CodexEngine {
             drain_warn_ms: num(&env, "ASN_CODEX_DRAIN_WARN_MS", 180_000),
             max_mail_chars: num(&env, "ASN_CODEX_MAX_MAIL_CHARS", 12_000) as usize,
             exists_only: flag("ASN_CODEX_LOCK_MODE").as_deref() == Some("exists"),
-            allow_full_access: flag("ASN_CODEX_ALLOW_FULL_ACCESS").as_deref() == Some("1"),
+            allow_full_access: flag(ALLOW_FULL_ACCESS).as_deref() == Some("1"),
             reply_note: flag("ASN_CODEX_REPLY_NOTE").as_deref() != Some("0"),
             skip_version: flag("ASN_CODEX_SKIP_VERSION_CHECK").as_deref() == Some("1"),
             probed: tokio::sync::OnceCell::new(),
@@ -558,15 +558,13 @@ impl Inner {
         if n > self.max_mail_chars {
             return self.fail(&id, format!("信太長（{n} 字，上限 {}），Codex 轉交走命令列放不下", self.max_mail_chars));
         }
-        let policy = w.path.as_deref().and_then(|p| read_policy(std::path::Path::new(p), 1 << 20, 64 << 20));
-        // 讀不到權限設定＝不知道是不是完全存取：寧可不轉（fail-closed）
-        let Some(policy) = policy.or_else(|| self.allow_full_access.then(|| super::codex_state::Policy { approval: String::new(), sandbox: String::new() })) else {
-            return self.fail(&id, format!("讀不到 Codex 視窗「{to}」的權限設定，ASN 不把外部來信轉進去（要放行請設 ASN_CODEX_ALLOW_FULL_ACCESS=1）"));
-        };
-        if is_full_access(&policy) && !self.allow_full_access {
-            return self.fail(&id, format!("Codex 視窗「{to}」是「完全存取（沒有沙盒）」模式，ASN 不把外部來信轉進去（要放行請設 ASN_CODEX_ALLOW_FULL_ACCESS=1）"));
+        if let Err(why) = takes_outside_words(w.path.as_deref().map(std::path::Path::new), self.allow_full_access) {
+            let what = match why {
+                NoOutsideWords::Unread => format!("讀不到 Codex 視窗「{to}」的權限設定"),
+                NoOutsideWords::FullAccess => format!("Codex 視窗「{to}」是「完全存取（沒有沙盒）」模式"),
+            };
+            return self.fail(&id, format!("{what}，ASN 不把外部來信轉進去（要放行請設 {ALLOW_FULL_ACCESS}=1）"));
         }
-        // --message=<內文>（連在一起）：內文若以 -- 開頭，分開寫會被 codex 的參數解析器當成旗標而失敗
         let args = vec!["queue".to_string(), "--thread".to_string(), w.thread_id.clone(), format!("--message={}", self.wrap(&id, &text))];
         if let Err(e) = run_codex(&self.bin, &args, &self.cenv, &self.ctx.work_dir, 30_000).await {
             return self.fail(&id, format!("排進 Codex 佇列失敗：{}", e.chars().take(200).collect::<String>()));
