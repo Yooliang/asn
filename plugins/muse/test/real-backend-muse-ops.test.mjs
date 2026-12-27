@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { buildFriends } from '../../../app/ui/lib/roster/roster.mjs'
 import { infoRows, menuItems } from '../../../app/ui/lib/partner/partner-ops.mjs'
+import { partnerStateOf, rosterEntryReport } from '../../../app/ui/lib/partner/partner-state.mjs'
 import { closeAtEnd, keepUntilEnd } from '../../../supabase/test/_pglite_close.mjs'
 import { CLD, U2, get, phone, post, skip, world } from '../../../supabase/test/_retry_world.mjs'
 
@@ -16,6 +17,7 @@ const CLOUD = { as: 'key-cloud' }
 const PARTNER = 'p_' + 'a'.repeat(20)
 closeAtEnd()
 let w, server, state, down
+const heard = []
 
 before(async () => {
   if (skip) return
@@ -27,6 +29,7 @@ before(async () => {
     const parts = []
     for await (const p of req) parts.push(p)
     const url = new URL(req.url, 'http://x')
+    if (url.searchParams.get('action') === 'roster') heard.push(JSON.parse(Buffer.concat(parts)).agents[0].state_source)
     const real = () => w.handle(new Request('http://relay.test/relay' + url.search, { method: req.method,
       headers: { 'x-relay-key': req.headers['x-relay-key'], 'content-type': 'application/json' }, body: req.method === 'POST' ? Buffer.concat(parts) : undefined }))
     const reply = turn.then(() => (down === url.searchParams.get('action') ? new Response('{"error":"internal"}', { status: 500 }) : real()))
@@ -105,6 +108,20 @@ test('改名前處理過的群組點名，改名後不會再來一次', { skip }
   assert.equal((await answer(id)).status, 'ok')
   assert.deepEqual(JSON.parse((await poll()).out).new, [])
   await w.db.exec(`update relay.partner_ops set done_at = done_at - interval '10 minutes' where done_at is not null`)
+})
+
+test('額度用完：名單寫額度用完與哪天恢復，共用狀態也判得出是被額度擋住，不是閒著', { skip }, async () => {
+  const quota = path.join(state, 'quota.json')
+  fs.writeFileSync(quota, JSON.stringify({ used_pct: 100, resets_at: null, reset_day: '1/3', read_at: Date.now() / 1000 }))
+  await beat()
+  const entry = (await w.ok('list', get(phone))).members.find(m => m.id === CLD).agents[0]
+  assert.deepEqual([entry.status, entry.detail], ['quota', '額度用完，1/3 重置'])
+  assert.equal((await canDo()).friend.status, 'quota')
+  const seen = partnerStateOf(rosterEntryReport({ ...entry, state_source: heard.at(-1) }, true), Date.now())
+  assert.deepEqual([seen.state, seen.heldBy], ['held', 'quota'])
+  fs.rmSync(quota)
+  await beat()
+  assert.equal((await canDo()).friend.status, 'busy', '回到原本在處理信的狀態')
 })
 
 test('從 ASN 改名：還是同一位、群組裡也跟著改、下一次報到用新名字', { skip }, async () => {
