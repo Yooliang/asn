@@ -13,10 +13,12 @@ use tokio::sync::oneshot;
 
 use crate::heartbeat::now_ms;
 
-const ASK_FIRST: &str = r#"{"agentMode":"default","toolPermission":"request-review"}"#;
+mod session_settings;
+use session_settings::session_settings;
+
 const ASKS: [&str; 2] = ["request-review", "strict"];
-const REFUSED: &str = "ASN 確認不了 agy 動手前會先問（設定改不回來，或這一版沒有回報），擋不住它，所以沒有讓它開始。請把 agy 更新到最新版再寄一次";
-const UNSURE: &str = "agy 沒有回報動手前會不會先問";
+const REFUSED: &str = "ASN 核對不了 agy 這次的權限設定，所以沒有讓它開始。請把 agy 更新到最新版再寄一次";
+const UNSURE: &str = "agy 沒有回報這次的權限設定";
 
 pub fn agy_args(cfg: &WorkerCfg, session_id: &str, full_access: bool) -> Vec<String> {
     let mut a = cfg.args.clone();
@@ -29,8 +31,6 @@ pub fn agy_args(cfg: &WorkerCfg, session_id: &str, full_access: bool) -> Vec<Str
     }
     if full_access {
         a.push("--dangerously-skip-permissions".into());
-    } else {
-        a.extend(["--settings", ASK_FIRST].map(String::from));
     }
     a
 }
@@ -339,9 +339,11 @@ impl Driver for AgyDriver {
             let (sh_bad, a_bad) = (self.sh.clone(), self.a.clone());
             let (sh_exit, on_exit, rpc_cell) = (self.sh.clone(), self.a.on_exit.clone(), Arc::new(AtomicU64::new(0)));
             let (pids, rpc_cell2) = (self.a.pids.clone(), rpc_cell.clone());
+            let mut args = agy_args(&cfg, &self.a.session_id, self.a.full_access);
+            args.extend(["--settings".to_string(), session_settings(&cfg.permissions, &self.a.env, !self.a.full_access, &*self.a.log)]);
             let rpc = Rpc::spawn(SpawnOpts {
                 command: cfg.command.clone(),
-                args: agy_args(&cfg, &self.a.session_id, self.a.full_access),
+                args,
                 cwd: cfg.cwd.clone(),
                 env,
                 jsonrpc: false,

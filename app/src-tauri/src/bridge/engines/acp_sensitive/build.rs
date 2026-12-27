@@ -96,6 +96,7 @@ impl SensitiveRoots {
             other_home_parents,
             local_names,
             homes: home_strs,
+            listed: paths,
             home_paths: homes.to_vec(),
             brains: homes.iter().map(|h| agy_brain(h)).collect(),
             exempt_dirs: vec![],

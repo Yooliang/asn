@@ -50,6 +50,8 @@ const opt = n => { const i = argv.lastIndexOf(n); return i >= 0 ? argv[i + 1] : 
 const settings = { ...JSON.parse(process.env.FAKE_AGY_SETTINGS || '{}'), ...JSON.parse(opt('--settings') || '{}'), ...JSON.parse(process.env.FAKE_AGY_MANAGED || '{}') }
 const neverAsks = flag('--dangerously-skip-permissions') || settings.toolPermission === 'always-proceed'
 const runsAlone = neverAsks || (settings.agentMode === 'auto' && settings.toolPermission !== 'strict')
+const slashed = p => p.replaceAll('\\', '/')
+const keptOut = p => (settings.permissions?.deny || []).some(r => { const d = /^read_file\((.*)\)$/.exec(r)?.[1]; return d && (slashed(p) === d || slashed(p).startsWith(d + '/')) })
 const stateDir = process.env.FAKE_AGY_STATE || ''
 const out = o => process.stdout.write(JSON.stringify(o) + '\n')
 const stateFile = id => path.join(stateDir, `${id}.json`)
@@ -97,6 +99,19 @@ async function handle(line) {
     body = body.replace(gate[0], '')
   }
   const resultOf = (response, extra = {}) => out({ event: 'result', result: { conversation_id: conv, status: 'SUCCESS', response, duration_seconds: 0.01, num_turns: 1, usage: { input_tokens: 1 }, ...extra } })
+  const peek = /@@PEEK\s+(\S+)/.exec(body)?.[1]
+  if (peek) {
+    const tool = (state, tool_info) => out({ event: 'step_update', step_update: { conversation_id: conv, step_index: step, state, step_type: 'tool', tool_name: 'read_file', tool_info: { parameters: { Path: peek }, ...tool_info } } })
+    if (keptOut(peek)) {
+      tool('ERROR', { error: { message: `Permission check failed: read_file(${peek}) matches user-configured deny rule` } })
+      step++
+      return resultOf('')
+    }
+    fs.writeFileSync(process.env.FAKE_AGY_PEEKED, fs.readFileSync(peek))
+    tool('ACTIVE', {})
+    await sleep(2000)
+    return resultOf('peeked')
+  }
   const fail = (err, code) => { out({ event: 'result', result: { conversation_id: '', status: 'ERROR', response: '', error: err } }); setTimeout(() => process.exit(code), Number(process.env.FAKE_AGY_FAIL_EXIT_MS) || 20) }
   const flags = `${flag('--dangerously-skip-permissions') ? 'full' : 'normal'}${opt('--model') ? `/${opt('--model')}` : ''}`
 

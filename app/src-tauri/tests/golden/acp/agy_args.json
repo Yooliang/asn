@@ -4,9 +4,7 @@
     "--input-format",
     "stream-json",
     "--output-format",
-    "stream-json",
-    "--settings",
-    "{\"agentMode\":\"default\",\"toolPermission\":\"request-review\"}"
+    "stream-json"
   ],
   "cfg.args 含空白與特殊字元_全開": [
     "C:\\fake agy\\script.js",
@@ -28,9 +26,7 @@
     "--input-format",
     "stream-json",
     "--output-format",
-    "stream-json",
-    "--settings",
-    "{\"agentMode\":\"default\",\"toolPermission\":\"request-review\"}"
+    "stream-json"
   ],
   "model=\"\" session=\"\" full_access=true": [
     "--input-format",
@@ -45,9 +41,7 @@
     "--output-format",
     "stream-json",
     "--conversation",
-    "sess-123",
-    "--settings",
-    "{\"agentMode\":\"default\",\"toolPermission\":\"request-review\"}"
+    "sess-123"
   ],
   "model=\"\" session=\"sess-123\" full_access=true": [
     "--input-format",
@@ -64,9 +58,7 @@
     "--output-format",
     "stream-json",
     "--model",
-    "gemini-4-argon-high",
-    "--settings",
-    "{\"agentMode\":\"default\",\"toolPermission\":\"request-review\"}"
+    "gemini-4-argon-high"
   ],
   "model=\"gemini-4-argon-high\" session=\"\" full_access=true": [
     "--input-format",
@@ -85,9 +77,7 @@
     "--model",
     "gemini-4-argon-high",
     "--conversation",
-    "sess-123",
-    "--settings",
-    "{\"agentMode\":\"default\",\"toolPermission\":\"request-review\"}"
+    "sess-123"
   ],
   "model=\"gemini-4-argon-high\" session=\"sess-123\" full_access=true": [
     "--input-format",

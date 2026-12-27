@@ -34,8 +34,8 @@
         },
         "folder-limit": {
           "status": "partial",
-          "why": "寫檔和讀密碼位置是做了才看得到，看到就停掉那一輪，寫的那一下可能已經成了；只測過假的程式",
-          "proof": "app/src-tauri/src/bridge/tests/engines_it/agy_ask_first_1917_it.rs#_1917_agy_准許執行的夥伴照舊放行_寫到資料夾外照舊中止"
+          "why": "只測過假的程式",
+          "proof": "app/src-tauri/src/bridge/tests/engines_it/agy_ask_first_1917_it.rs#_1917_agy_准許執行的照舊_資料夾限制照舊"
         },
         "mail-in": {
           "status": "done"
