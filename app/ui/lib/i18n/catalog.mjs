@@ -11,4 +11,6 @@ export const CATALOG = {
   "settings.security_remote_launch_note": { "zh-Hant": "打開後，你自己的其他設備（手機、別台電腦）可以替你的電腦開新夥伴、看畫面。改一次，同一個帳號、已更新到新版 ASN 的電腦都照這個做。", "en": "When this is on, your other devices (phone, other computers) can start partners on your computers and view their screens. Change it once and every computer on the same account that has the new version of ASN follows." },
   "settings.security_save_failed": { "zh-Hant": "這項設定沒有存成，請稍後再試。", "en": "This setting wasn't saved. Please try again later." },
   "settings.security_unread": { "zh-Hant": "這項設定暫時讀不到，請稍後再試。", "en": "This setting can't be read right now. Please try again later." },
+  "update.available_closed": { "zh-Hant": "有新版 {version}，按「立即檢查」就會再出現「更新」", "en": "Version {version} is available. Choose \"Check now\" to show \"Update\" again." },
+  "update.failed_closed": { "zh-Hant": "上次更新失敗，按「立即檢查」再試一次", "en": "The last update failed. Choose \"Check now\" to try again." },
 }

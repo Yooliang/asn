@@ -36,7 +36,8 @@ import { followSelfRename, renameDeviceFromPage } from '../../lib/device/device-
 import { reactive, ref, watch } from './boot.mjs'
 import { pageResult } from '../../lib/notice/notify.mjs'
 import { devPrefs, devSync, info, listPace, me, notifyPrefs, reloadReleases } from './startup-prefs.mjs'
-import { core, sess } from './core-roster.mjs'
+import { core, sess, setPiModelsNow } from './core-roster.mjs'
+import { piModelsOf } from '../../lib/chat/split-chat.mjs'
 import { t } from '../../lib/i18n/t.mjs'
 
 bindPanelWins(() => sess.panelWins.length > 0)
@@ -50,6 +51,7 @@ export function remotePiModelsFor(node) {
   const pm = remoteLaunchers.value[node]?.pi_models
   return Array.isArray(pm) && pm.length ? async () => pm : null
 }
+setPiModelsNow(() => piModelsOf(remoteLaunchers.value))
 export const remoteMachines = ref({})
 watch(remoteMachines, m => setNodePlatforms(m, { node: info.node, phone: isPhone, platform: info.platform }), { immediate: true })
 export const launchPending = ref([])

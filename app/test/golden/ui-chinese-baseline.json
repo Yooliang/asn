@@ -224,7 +224,7 @@
     "app/ui/lib/rooms/groups.mjs": 95,
     "app/ui/lib/rooms/invite-hold.mjs": 3,
     "app/ui/lib/rooms/invite-preview.mjs": 1,
-    "app/ui/lib/rooms/member-cards.mjs": 16,
+    "app/ui/lib/rooms/member-cards.mjs": 15,
     "app/ui/lib/rooms/room-cards.mjs": 9,
     "app/ui/lib/rooms/room-hub.mjs": 6,
     "app/ui/lib/rooms/room-poll-counter.mjs": 4,

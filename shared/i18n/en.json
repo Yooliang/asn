@@ -10,5 +10,7 @@
   "settings.security_photo_location_note": "When this is on, photos you send keep where they were taken, and the people and AIs who get them can see it. When it's off, photos are still sent, just without the location. Change it once and all your devices follow. Some phones remove the location when you pick a photo, so those photos won't have one even when this is on.",
   "settings.security_remote_launch_note": "When this is on, your other devices (phone, other computers) can start partners on your computers and view their screens. Change it once and every computer on the same account that has the new version of ASN follows.",
   "settings.security_save_failed": "This setting wasn't saved. Please try again later.",
-  "settings.security_unread": "This setting can't be read right now. Please try again later."
+  "settings.security_unread": "This setting can't be read right now. Please try again later.",
+  "update.available_closed": "Version {version} is available. Choose \"Check now\" to show \"Update\" again.",
+  "update.failed_closed": "The last update failed. Choose \"Check now\" to try again."
 }
