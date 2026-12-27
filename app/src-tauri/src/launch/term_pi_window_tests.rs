@@ -264,6 +264,14 @@ fn _8320_兩位_pi_標題同名_分不出是哪一位時都不改() {
 }
 
 #[test]
+fn _8320_兩位_claude_夥伴標題同名_照舊都改() {
+    let rig = fixed_rig();
+    open_partner(&rig);
+    open_partner(&rig);
+    assert_eq!(rig.svc.relabel_partner("小乙", "小丙"), Relabel::Done { rows: 2 });
+}
+
+#[test]
 fn _8320_守門_pi_改名的出口在正式建置接到終端服務() {
     let part = |file: &str, from: &str, end: &str| {
         let src = crate::settings::src_scan::module_source(file).replace("\r\n", "\n");
