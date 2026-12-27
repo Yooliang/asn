@@ -151,7 +151,7 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     if (!state.link?.id) return
     let spent = false
     try { await api.inviteRevoke(state.link.id) } catch (e) {
-      if (!/\bnot_found\b/.test(String(e?.message ?? e))) throw e
+      if (!/\b(invite_used|not_found)\b/.test(String(e?.message ?? e))) throw e
       spent = true
     }
     if (!live()) return
