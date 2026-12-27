@@ -32,10 +32,6 @@
         "pick-model": {
           "status": "done"
         },
-        "folder-limit": {
-          "status": "todo",
-          "why": "用真的程式驗過才改；結果先記在不公開的筆記"
-        },
         "mail-in": {
           "status": "done"
         },
@@ -109,10 +105,6 @@
           "issues": [
             4977
           ]
-        },
-        "secret-read": {
-          "status": "todo",
-          "why": "用真的程式驗過才改；結果先記在不公開的筆記"
         },
         "interrupt": {
           "status": "done",

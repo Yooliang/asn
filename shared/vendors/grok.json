@@ -29,10 +29,6 @@
           "status": "done",
           "why": "開在別台時，那台的 ASN 要先更新才選得到；沒在真的 Windows 上試過"
         },
-        "folder-limit": {
-          "status": "todo",
-          "why": "用真的程式驗過才改；結果先記在不公開的筆記"
-        },
         "mail-in": {
           "status": "done"
         },
@@ -106,10 +102,6 @@
             6523,
             6526
           ]
-        },
-        "secret-read": {
-          "status": "todo",
-          "why": "用真的程式驗過才改；結果先記在不公開的筆記"
         },
         "interrupt": {
           "status": "done",

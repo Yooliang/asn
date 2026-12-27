@@ -36,10 +36,6 @@
           "status": "done",
           "why": "在那台電腦前能選；從別台選也寫好了，跟著從別台開的入口一起先關著"
         },
-        "folder-limit": {
-          "status": "ready",
-          "why": "寫好了，程式和測試在 Codex 那條分支"
-        },
         "mail-in": {
           "status": "done",
           "why": "在視窗打 /new 後，信還送到舊對話",
@@ -122,10 +118,6 @@
           "issues": [
             4976
           ]
-        },
-        "secret-read": {
-          "status": "todo",
-          "why": "用真的程式驗過才改；結果先記在不公開的筆記"
         },
         "interrupt": {
           "status": "ready",
