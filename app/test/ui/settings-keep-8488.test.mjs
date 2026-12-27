@@ -2,6 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { NarrowProfile } from '../../ui/lib/roster/narrow-profile.mjs'
 import { COLLAB_TEXT } from '../../ui/lib/rooms/collab.mjs'
+import { PHOTO_LOCATION_KEY } from '../../ui/lib/settings/account-security.mjs'
+import { SecurityAccountPanel } from '../../ui/lib/settings/security-account-panel.mjs'
+import { SECURITY_TEXT } from '../../ui/lib/settings/security.mjs'
 import { AsnCollabPanel } from '../../ui/parts/collab-panel.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 
@@ -151,4 +154,58 @@ test('#8488 協作預設張數：存檔前讀不到最新的就不存，打的�
     await p.save()
     assert.deepEqual([p.back.sent, p.shown()], [[{ ask: 20, exec: 1 }], ['20', '1']])
   } finally { p.m.unmount() }
+})
+
+test('#8488 手機的安全性頁開著時，別台改的一分鐘內跟上；剛按的不會被晚到的舊值蓋掉；讀不到就留著；離開就停', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const store = { [PHOTO_LOCATION_KEY]: false, remote_launch: true, mobile_view: true, perm_phone: true, remote_control: true, allow_switch: true }
+  let reads = 0, held = null, down = false, seen = true
+  const api = {
+    status: async () => ({ signed_in: true }),
+    getAccountSecurity: async () => { reads++; const now = { ...store }; await held; if (down) throw new Error('連不上'); return now },
+    setAccountSecurity: async (key, v) => { store[key] = v; return { ...store } },
+  }
+  const screen = { visible: () => seen, refresh: async () => {}, onVisibility: () => () => {} }
+  const m = mountComponent(SecurityAccountPanel, { api, editable: true, phoneRows: true, screen })
+  const box = () => m.findAll('button.asn-toggle').find(e => e.getAttribute('aria-label') === SECURITY_TEXT.mobileView)
+  const minute = async () => { t.mock.timers.tick(60_000); await settle(m) }
+  await settle(m)
+  store.mobile_view = false
+  await minute()
+  assert.equal(box().getAttribute('aria-checked'), 'false')
+  let open
+  held = new Promise(r => { open = r })
+  await minute()
+  held = null
+  await m.trigger(box(), 'click')
+  await settle(m)
+  open()
+  await settle(m)
+  assert.equal(box().getAttribute('aria-checked'), 'true')
+  down = true
+  await minute()
+  assert.deepEqual([box().getAttribute('aria-checked'), box().disabled, m.findAll('.k-fail').length], ['true', false, 0])
+  seen = false
+  const before = reads
+  await minute()
+  assert.equal(reads, before)
+  seen = true
+  m.unmount()
+  t.mock.timers.tick(180_000)
+  assert.equal(reads, before)
+})
+
+test('#8488 手機的安全性頁一開始讀不到，連上之後自己好，不用離開再進來', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  let down = true
+  const api = { status: async () => ({ signed_in: true }), getAccountSecurity: async () => { if (down) throw new Error('連不上'); return { [PHOTO_LOCATION_KEY]: true } } }
+  const m = mountComponent(SecurityAccountPanel, { api })
+  try {
+    await settle(m)
+    assert.equal(m.findAll('.k-fail').length, 1)
+    down = false
+    t.mock.timers.tick(60_000)
+    await settle(m)
+    assert.deepEqual([m.findAll('.k-fail').length, m.find('button.asn-toggle').getAttribute('aria-checked')], [0, 'true'])
+  } finally { m.unmount() }
 })
