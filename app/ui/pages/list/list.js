@@ -433,6 +433,7 @@ const app = createApp({
         case 'row-switch': await switchAccountRow(value); break
         case 'acct-remove': await (value && typeof value === 'object' ? accounts.remove(String(value.email ?? ''), value.confirmed === true) : accounts.remove(value)); break
         case 'acct-allow-switch': await accounts.setAllowSwitch(value === true); break
+        case 'quota-reload': await quotaReaders.load(); break
         case 'quota-refresh': await quotaReaders.setRefresh(value); break
         case 'quota-mm-add': await quotaReaders.addMinimax(value); break
         case 'quota-mm-remove': await quotaReaders.removeMinimax(value); break

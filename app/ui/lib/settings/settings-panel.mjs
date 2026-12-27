@@ -80,7 +80,7 @@ import { AsnAuthEntry } from '../../parts/auth-entry.mjs'
 import { TERM_SERVER_MISSING_NOTE, termServerWhyLine, keyProtectionNote, termFetchLine, termServerHelp, termServerStateLine, TERM_FIXED_NOTE, termFixedProblem } from '../term/term-server-setting.mjs'
 
 export const SETTING_OPS = [
-  'quota-refresh','quota-mm-add', 'quota-mm-remove', 'quota-share', 'quota-unshare', 'quota-copy', 'quota-close', 'quota-cancel',
+  'quota-reload', 'quota-refresh', 'quota-mm-add', 'quota-mm-remove', 'quota-share', 'quota-unshare', 'quota-copy', 'quota-close', 'quota-cancel',
   'notify', 'push', 'browser-notify', 'now-playing', 'me-status','me-psm', 'avatar-style', 'skin', 'frame', 'uiScale', 'mode', 'dpMode', 'toolbar', 'bubble', 'tabDim', 'groupDim', 'groupOrder', 'projectOrder', 'sortBy',
   'voice-save', 'voice-install', 'voice-preview', 'voice-mic-settings', 'acct-allow-switch', 'relogin-ask', 'relogin-yes', 'relogin-no', 'relogin-close', 'install-yes', 'install-no', 'install-close', 'install-cancel', 'install-terminal', 'row-switch', 'device-move', 'device-reorder', 'device-show', 'device-remove', 'device-restore', 'roster-refresh',
   'closeTo', 'autostart', 'guard', 'guard-resume', 'open-link', 'open-guide', 'open-update', 'open-setting', 'launch-remote-control', 'bridge-launch', 'bridge-auto-resume', 'bridge-compact', 'bridge-compact-n', 'bridge-compact-quota', 'tm-handover', 'known-forget', 'known-restore', 'known-refresh', 'device-rename', 'device-rename-clear', 'replace-pick', 'replace-do', 'replace-keep', 'replace-clear', 'known-login-ok', 'bridge-term-server', 'bridge-term-fetch-retry', 'bridge-screen-watch', 'bridge-status-nudge', 'bridge-perm-phone', 'bridge-mobile-view', 'bridge-unaddressed', 'bridge-takeover', 'bridge-takeover-yes', 'bridge-takeover-no', 'autoCheck', 'check-update', 'open-play', 'releases-retry', 'usage-refresh', 'launch-max', 'launch-cwd-add', 'launch-cwd-remove', 'launch-cwd-suggest', 'launch-recheck', 'launch-install-ask', 'launch-install-yes', 'launch-install-no', 'pi-setup-ask', 'pi-setup-install', 'pi-setup-cancel', 'pi-setup-remove', 'avatar-remove', 'pi-login', 'mod-install', 'open-ui-log', 'tm-open', 'tm-close', 'tm-ask', 'tm-cancel', 'tm-confirm', 'tm-wake', 'tm-adopt', 'tm-view', 'tm-restart-ask', 'tm-restart-cancel', 'tm-restart-confirm',
@@ -310,13 +310,14 @@ export const SettingsPanel = {
     const forget = createForgetConfirm({ box: forgetBox, forget: id => act('known-forget', id) })
     const mmEmail = ref('')
     const mmKey = ref('')
-    const mmOpen = ref(false)   // 「加入帳號」按下去才展開輸入欄
-    const addMinimax = () => {
-      act('quota-mm-add', { email: mmEmail.value, key: mmKey.value })
-      mmKey.value = ''
-      mmEmail.value = ''
+    const mmOpen = ref(false)
+    const addMinimax = () => act('quota-mm-add', { email: mmEmail.value, key: mmKey.value })
+    watch(() => props.st.quotaReaders?.added, (now, before) => {
+      if (!now || now === before) return
+      mmKey.value = mmEmail.value = ''
       mmOpen.value = false
-    }
+    })
+    watch(() => props.catKey === 'devices' && curDev.value?.self === true && caps.quotaReader === true, on => { if (on) act('quota-reload') }, { immediate: true })
     const pickFile = ev => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) emit('avatar-file', f) }
     const installPanel = computed(() => (props.installUi ? installPanelProps(props.st.install) : null))
     const { lay: windowLay } = useLayout(props)

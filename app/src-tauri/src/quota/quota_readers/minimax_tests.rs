@@ -38,12 +38,13 @@ async fn minimax_兩個地區都試_一邊收了就算數() {
     assert_eq!(read(Err(down.clone()), Ok(2)).await.0, Ok(2), "國際版連不上也要試中國版");
     assert_eq!(read(Err(Failure::Auth), Err(Failure::Auth)).await.0, Err(Failure::Auth), "兩邊都拒絕才算 key 無效");
     assert_eq!(read(Err(down.clone()), Err(Failure::Auth)).await.0, Err(down.clone()), "有一邊連不上就不能說 key 無效");
-    assert_eq!(read(Err(Failure::Auth), Err(down.clone())).await.0, Err(down));
+    assert_eq!(read(Err(Failure::Auth), Err(down.clone())).await.0, Err(down.clone()));
+    assert_eq!(read(Err(Failure::WrongKey), Err(down.clone())).await.0, Err(down), "另一邊連不上，還不能說不是方案的 key");
     assert_eq!(read(Err(Failure::WrongKey), Err(Failure::Auth)).await.0, Err(Failure::WrongKey));
 }
 
 #[cfg(target_os = "linux")]
-mod minimax_key_on_linux {
+pub(super) mod minimax_key_on_linux {
     use super::super::creds::{delete_sealed, keyring_guards, read_sealed, sealed_path, write_sealed, NO_KEY};
     use crate::keystore::{is_sealed, SecretStore, StoreErr, LOCKED};
     use std::sync::Mutex;
@@ -78,6 +79,25 @@ mod minimax_key_on_linux {
         }
         fn ready(&self) -> Result<(), StoreErr> {
             self.works()
+        }
+    }
+
+    thread_local! {
+        static RING: &'static Ring = Box::leak(Box::default());
+    }
+
+    #[derive(Clone, Copy)]
+    pub(in super::super) struct TestRing;
+
+    impl SecretStore for TestRing {
+        fn get(&self, attrs: &[(String, String)]) -> Result<Option<Zeroizing<Vec<u8>>>, StoreErr> {
+            RING.with(|r| r.get(attrs))
+        }
+        fn create(&self, attrs: &[(String, String)], secret: &[u8]) -> Result<(), StoreErr> {
+            RING.with(|r| r.create(attrs, secret))
+        }
+        fn ready(&self) -> Result<(), StoreErr> {
+            RING.with(|r| r.ready())
         }
     }
 
@@ -140,5 +160,64 @@ mod minimax_key_on_linux {
         assert!(read_sealed(&ring, d.path(), "b@x.test").is_err());
         std::fs::write(sealed_path(d.path(), "a@x.test"), "plain").unwrap();
         assert_eq!(read_sealed(&ring, d.path(), "a@x.test"), Err(NO_KEY.into()));
+    }
+
+    #[test]
+    fn 加入_看得到_移除_整條都走金鑰圈() {
+        use super::super::{add_minimax, load_settings, minimax_key, remove_minimax, view, FAILURES};
+        let d = home();
+        let who = "wired@x.test";
+        super::super::set_failure(&format!("minimax:{who}"), Some("舊的失敗".into()));
+        add_minimax(d.path(), who, "key-of-wired").unwrap();
+        let v = view(d.path());
+        assert_eq!((&v["minimax_supported"], &v["minimax"]), (&serde_json::json!(true), &serde_json::json!([{ "email": who, "has_key": true }])));
+        assert!(v["status"]["minimax"].get(who).is_none(), "換了 key，舊的失敗不能還掛著");
+        assert_eq!(minimax_key(d.path(), who).as_deref(), Ok("key-of-wired"));
+        RING.with(|r| r.breaks(Some(StoreErr::Unavailable)));
+        let v = view(d.path());
+        assert_eq!((&v["minimax_supported"], &v["minimax"][0]["email"]), (&serde_json::json!(false), &serde_json::json!(who)), "金鑰圈不在，存過的帳號還是列得出來");
+        remove_minimax(d.path(), who).unwrap();
+        assert!(load_settings(d.path()).minimax.is_empty() && !sealed_path(d.path(), who).exists());
+        assert!(!FAILURES.lock().unwrap().contains_key(&format!("minimax:{who}")));
+    }
+
+    #[test]
+    fn 刪不掉_key_就照實說_帳號還在() {
+        use super::super::{load_settings, remove_minimax, settings_path};
+        let d = home();
+        std::fs::write(settings_path(d.path()), r#"{"minimax":["stuck@x.test"]}"#).unwrap();
+        std::fs::create_dir_all(sealed_path(d.path(), "stuck@x.test").join("x")).unwrap();
+        assert!(remove_minimax(d.path(), "stuck@x.test").is_err());
+        assert_eq!(load_settings(d.path()).minimax, ["stuck@x.test"]);
+    }
+
+    #[tokio::test]
+    async fn 背景讀取_金鑰圈鎖著每分鐘再看一次_不越等越久_原因進_log() {
+        use super::super::{add_minimax, tick, update_settings, AgyEnv, Gates, FAILURES};
+        let d = home();
+        let who = "locked@x.test";
+        add_minimax(d.path(), who, "key-of-locked").unwrap();
+        update_settings(d.path(), |s| (s.grok_usage, s.agy_usage, s.extra_claude_usage) = (false, false, false)).unwrap();
+        let logs = Mutex::new(vec![]);
+        let mut gates = Gates::default();
+        let bad = sealed_path(d.path(), who);
+        std::fs::write(&bad, "plain").unwrap();
+        for i in 0..4 {
+            tick(d.path(), d.path(), &mut gates, &AgyEnv::default(), super::NOW + i * 60_000, None, &|l| logs.lock().unwrap().push(l)).await;
+            assert!(gates.minimax[who].due(super::NOW + (i + 1) * 60_000, None), "第 {i} 次之後一分鐘就再看");
+        }
+        assert_eq!(FAILURES.lock().unwrap()[&format!("minimax:{who}")], "讀不到存好的 key，請移除後重新加入");
+        assert_eq!(logs.lock().unwrap().len(), 1, "同一個原因只記一次");
+        FAILURES.lock().unwrap().remove(&format!("minimax:{who}"));
+    }
+
+    #[test]
+    fn 存好的_key_讀不到時_說的都是做得到的事() {
+        use super::super::{Failure, Source};
+        let said = |why: &str| Failure::Stored(why.into()).user_text(Source::MiniMax);
+        assert_eq!(said(LOCKED), "系統金鑰圈鎖著，解鎖後一分鐘內會自動再讀");
+        for why in [NO_KEY, "存檔解不開", "系統金鑰庫裡找不到這台的金鑰，需要重新登入或重新配對"] {
+            assert_eq!(said(why), "讀不到存好的 key，請移除後重新加入", "{why}");
+        }
     }
 }

@@ -97,7 +97,7 @@ test('#2111 ④ MiniMax：沒有開關只有「加入帳號」；這台不能存
   assert.ok(!/data-reader="minimax"[\s\S]*?<\/li>/.exec(ok)[0].includes('type="checkbox"'), 'MiniMax 那一列沒有開關')
   const no = await render('devices', st(readers({ minimaxSupported: false })), { dev: 'H' })
   const row2 = /data-reader="minimax"[\s\S]*?<\/li>/.exec(no)[0]
-  assert.ok(text(row2).includes('這台電腦沒有系統金鑰圈，不能存 key。'))
+  assert.ok(text(row2).includes('這台電腦現在不能存 key。'))
   assert.ok(!row2.includes('<button'), '不放鈕')
   assert.ok(!no.includes('type="password"'), '也沒有輸入欄')
 })
@@ -109,7 +109,7 @@ test('#2111 ④ 手機沒有讀額度的設定，所以手機的「設備 → �
 test('#2111 ④ 說明文字只留能動手的話；自動換新的風險與警告還在', () => {
   assert.ok(!('agyNote' in QUOTA_TEXT) && !('extraNote' in QUOTA_TEXT) && !('thisPc' in QUOTA_TEXT))
   assert.ok(!('agyShort' in QUOTA_TEXT))
-  assert.equal(QUOTA_TEXT.minimaxUnsupported, '這台電腦沒有系統金鑰圈，不能存 key。請到 Windows，或有金鑰圈的 Linux 電腦設定。')
+  assert.equal(QUOTA_TEXT.minimaxUnsupported, '這台電腦現在不能存 key。請到 Windows，或有系統金鑰圈的 Linux 電腦設定。')
   assert.match(QUOTA_TEXT.refreshRisk, /可能隨時失效.*服務條款/)
   assert.match(QUOTA_TEXT.refreshWarn, /只能有一個程式在換新.*被登出/)
 })

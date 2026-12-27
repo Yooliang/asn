@@ -6,9 +6,7 @@ use super::*;
 pub struct Settings {
     pub grok_usage: bool,
     pub agy_usage: bool,
-    /// 要讀的 MiniMax 帳號 email；key 在憑證管理員
     pub minimax: Vec<String>,
-    /// 讀專用資料夾裡的 Claude 額外帳號
     pub extra_claude_usage: bool,
     /// 額外帳號快到期時自動換新（要先開上面那個；同一個帳號只能有一支程式在換）
     pub extra_claude_refresh: bool,
@@ -102,18 +100,21 @@ pub fn add_minimax(home: &Path, email: &str, key: &str) -> Result<(), String> {
     store_minimax_key(home, &email, key)?;
     update_settings(home, |s| {
         if !s.minimax.contains(&email) {
-            s.minimax.push(email);
+            s.minimax.push(email.clone());
         }
     })?;
+    set_failure(&format!("minimax:{email}"), None);
     changed();
     Ok(())
 }
 
 pub fn remove_minimax(home: &Path, email: &str) -> Result<(), String> {
     let email = normalize_email(email).ok_or("email 格式不對")?;
+    delete_minimax_key(home, &email)?;
     update_settings(home, |s| s.minimax.retain(|e| *e != email))?;
+    set_failure(&format!("minimax:{email}"), None);
     changed();
-    delete_minimax_key(home, &email)
+    Ok(())
 }
 
 pub fn view(home: &Path) -> Value {

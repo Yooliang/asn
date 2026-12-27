@@ -62,12 +62,13 @@ pub(super) async fn tick(home: &Path, grok_home: &Path, gates: &mut Gates, agy: 
     }
     for email in &s.minimax {
         let gate = gates.minimax.entry(email.clone()).or_default();
-        // key 在憑證管理員看不到修改時間：被拒後要重開 ASN 或換 key（設定畫面會清掉這個狀態）才再試
         if !gate.due(now_ms, None) {
             continue;
         }
-        match minimax_key(home, email) {
-            Err(why) => note_minimax(log, gate, email, &Failure::Other(why), now_ms),
+        let (at, who) = (home.to_path_buf(), email.clone());
+        let key = tokio::task::spawn_blocking(move || minimax_key(&at, &who)).await.unwrap_or_else(|e| Err(e.to_string()));
+        match key {
+            Err(why) => note_minimax(log, gate, email, &Failure::Stored(why), now_ms),
             Ok(key) => match read_minimax(&key, now_ms).await {
                 Ok(w) => {
                     gate.success(now_ms);

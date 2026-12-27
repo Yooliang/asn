@@ -260,3 +260,20 @@ test('設定頁：Gemini 自動讀取，沒有開關也沒有說明，讀不到�
   assert.ok(!t.includes('agyShort') && !('agyShort' in QUOTA_TEXT), '不放說明')
   assert.match(t, /:text="quota\.status\.agy"/)
 })
+
+test('加入 MiniMax 後自己回來看結果：key 被拒就顯示，不用重開畫面；沒事看幾次就停', async () => {
+  const mail = 'm@x.test'
+  const listed = status => ({ ...off, minimax: [{ email: mail, has_key: true }], status: { minimax: status ? { [mail]: status } : {} } })
+  for (const [answers, looks] of [[['', 'MiniMax 不接受這把 key，請移除後重新加入'], 2], [[''], 6]]) {
+    const waits = []
+    let n = 0
+    const invoke = async cmd => (cmd === 'quota_minimax_add' ? listed('') : listed(answers[Math.min(n++, answers.length - 1)]))
+    const ui = createQuotaReaders({ invoke, later: fn => waits.push(fn), log: () => {} })
+    assert.equal(await ui.addMinimax({ email: 'M@x.test', key: SECRET }), true)
+    assert.equal(ui.state.added, 1)
+    while (waits.length) await waits.shift()()
+    assert.equal(n, looks)
+    assert.equal(ui.state.minimax[0].status, answers.at(-1))
+    assert.equal(ui.state.msg, answers.at(-1) ? '' : QUOTA_TEXT.added)
+  }
+})

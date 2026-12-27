@@ -73,7 +73,7 @@ export const AsnDeviceDesk = {
           <asn-button class="dv-qbtn" v-if="quota.minimaxSupported && quota.minimax.length < 2 && !mmOpen" :disabled="quota.busy" @click="mmOpen = true">{{ QUOTA_TEXT.minimaxOpen }}</asn-button>
         </li>
       </ul>
-      <template v-if="quota.minimaxSupported">
+      <template v-if="quota.minimaxSupported || quota.minimax.length">
         <ul class="dv-accts" v-if="quota.minimax.length">
           <li class="dv-acct" v-for="m in quota.minimax" :key="m.email">
             <span class="dv-mail">{{ m.email }}</span>
@@ -82,7 +82,7 @@ export const AsnDeviceDesk = {
             <asn-status kind="fail" v-else-if="m.status" :text="m.status"></asn-status>
           </li>
         </ul>
-        <form class="dv-mm" v-if="mmOpen && quota.minimax.length < 2" @submit.prevent="$emit('mm-add')">
+        <form class="dv-mm" v-if="quota.minimaxSupported && mmOpen && quota.minimax.length < 2" @submit.prevent="$emit('mm-add')">
           <input type="email" autocomplete="off" :placeholder="QUOTA_TEXT.minimaxEmail" :aria-label="QUOTA_TEXT.minimaxEmail" v-model="mmEmail" />
           <input type="password" autocomplete="off" :placeholder="QUOTA_TEXT.minimaxKey" :aria-label="QUOTA_TEXT.minimaxKey" v-model="mmKey" />
           <asn-button type="submit" :disabled="quota.busy">{{ QUOTA_TEXT.minimaxAdd }}</asn-button>

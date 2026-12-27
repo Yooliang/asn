@@ -164,7 +164,7 @@ use self::creds::{cred_target};
 #[allow(unused_imports)]
 #[cfg(test)]
 use self::creds::{CRED_TEST_PREFIX, cred_target};
-use self::creds::{delete_minimax_key, has_minimax_key, minimax_key, minimax_supported, store_minimax_key};
+use self::creds::{delete_minimax_key, has_minimax_key, key_help, STORED_AGAIN_MS, minimax_key, minimax_supported, store_minimax_key};
 #[allow(unused_imports)]
 #[cfg_attr(not(windows), allow(dead_code))]
 use self::creds::{CRED_PREFIX};

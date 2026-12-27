@@ -5,6 +5,7 @@ use super::*;
 pub enum Failure {
     Auth,
     WrongKey,
+    Stored(String),
     Other(String),
 }
 
@@ -24,7 +25,7 @@ impl Failure {
         match self {
             Failure::Auth => "登入失效，要重新登入".into(),
             Failure::WrongKey => "不是訂閱方案的 key".into(),
-            Failure::Other(s) => s.clone(),
+            Failure::Stored(s) | Failure::Other(s) => s.clone(),
         }
     }
 
@@ -35,6 +36,7 @@ impl Failure {
             (Failure::Auth, Source::Grok) => "Grok 登入已過期，請在這台開一次 Grok 或重新登入".into(),
             (Failure::Auth, Source::Gemini) => "Gemini 登入已過期，請在這台開一次 agy 或重新登入".into(),
             (Failure::Auth, Source::MiniMax) => "MiniMax 不接受這把 key，請移除後重新加入".into(),
+            (Failure::Stored(why), _) => key_help(why).into(),
             (Failure::WrongKey, _) => "這把 key 查不到方案額度，請移除後改用訂閱方案的 key".into(),
             (Failure::Auth, Source::ClaudeExtra(name)) => format!("Claude（{name}）登入已過期，請重新登入這個帳號"),
             (Failure::Other(s), Source::ClaudeExtra(name)) => format!("Claude（{name}）：{}", plain_other(s)),
@@ -74,6 +76,11 @@ impl Gate {
         let refused = matches!(f, Failure::Auth | Failure::WrongKey);
         let first = self.fails == 0 || (refused && self.rejected.is_none());
         self.fails = self.fails.saturating_add(1);
+        if matches!(f, Failure::Stored(_)) {
+            self.next_at = now_ms + STORED_AGAIN_MS;
+            self.rejected = None;
+            return first;
+        }
         let wait = READ_EVERY_MS.saturating_mul(1i64 << (self.fails - 1).min(16)).min(BACKOFF_MAX_MS);
         self.next_at = now_ms + wait;
         self.rejected = refused.then_some(mark);

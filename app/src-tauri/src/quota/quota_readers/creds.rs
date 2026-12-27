@@ -21,6 +21,17 @@ pub(super) fn cred_target(email: &str) -> String {
 }
 
 pub(super) const NO_KEY: &str = "找不到 key";
+pub(super) const STORED_AGAIN_MS: i64 = 60_000;
+
+pub(super) fn key_help(why: &str) -> &'static str {
+    if why == crate::keystore::LOCKED {
+        "系統金鑰圈鎖著，解鎖後一分鐘內會自動再讀"
+    } else if why == NO_KEYRING {
+        "這台電腦現在連不到系統金鑰圈，讀不到存好的 key；請打開金鑰圈後重開 ASN"
+    } else {
+        "讀不到存好的 key，請移除後重新加入"
+    }
+}
 
 #[cfg(windows)]
 mod place {
@@ -51,7 +62,10 @@ mod place {
 #[cfg(target_os = "linux")]
 mod place {
     use super::*;
+    #[cfg(not(test))]
     use crate::keystore::linux::LinuxStore;
+    #[cfg(test)]
+    use super::minimax_tests::minimax_key_on_linux::TestRing as LinuxStore;
 
     pub fn read(home: &Path, email: &str) -> Result<String, String> {
         read_sealed(LinuxStore, home, email)
@@ -101,7 +115,6 @@ mod place {
 
 pub(super) use place::{delete as delete_minimax_key, has as has_minimax_key, read as minimax_key, supported as minimax_supported, write as store_minimax_key};
 
-#[cfg(not(windows))]
 pub(super) const NO_KEYRING: &str = "這台沒有系統金鑰庫";
 
 #[cfg(target_os = "linux")]
@@ -133,7 +146,7 @@ mod sealed {
     }
 
     pub fn read_sealed<S: SecretStore>(store: S, home: &Path, email: &str) -> Result<String, String> {
-        let bytes = std::fs::read(sealed_path(home, email)).map_err(|_| NO_KEY.to_string())?;
+        let bytes = std::fs::read(sealed_path(home, email)).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { NO_KEY.to_string() } else { format!("讀不到 key 的存檔：{e}") })?;
         if !is_sealed(&bytes) {
             return Err(NO_KEY.into());
         }

@@ -45,7 +45,7 @@ where
     for url in urls {
         match read(url).await {
             Err(Failure::Auth) => {}
-            Err(f) if told == Failure::Auth => told = f,
+            Err(f) if told == Failure::Auth || (told == Failure::WrongKey && f != Failure::WrongKey) => told = f,
             Err(_) => {}
             ok => return ok,
         }
