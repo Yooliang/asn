@@ -1,0 +1,111 @@
+{
+  "UserPromptSubmit": {
+    "session_id": "1bac5a14-85f9-4439-a102-28cfabcda8ba",
+    "transcript_path": "TRANSCRIPT",
+    "cwd": "/work",
+    "prompt_id": "c2381d5c-5147-4161-acc5-1c49b20d9330",
+    "permission_mode": "default",
+    "hook_event_name": "UserPromptSubmit",
+    "prompt": "MAINPROMPT 做事"
+  },
+  "SubagentStart": {
+    "session_id": "1bac5a14-85f9-4439-a102-28cfabcda8ba",
+    "transcript_path": "TRANSCRIPT",
+    "cwd": "/work",
+    "prompt_id": "c2381d5c-5147-4161-acc5-1c49b20d9330",
+    "agent_id": "ae4990864de81b257",
+    "agent_type": "general-purpose",
+    "hook_event_name": "SubagentStart"
+  },
+  "Stop": {
+    "session_id": "1bac5a14-85f9-4439-a102-28cfabcda8ba",
+    "transcript_path": "TRANSCRIPT",
+    "cwd": "/work",
+    "prompt_id": "c2381d5c-5147-4161-acc5-1c49b20d9330",
+    "permission_mode": "default",
+    "effort": {
+      "level": "medium"
+    },
+    "model": "claude-opus-5-6",
+    "context_window": {
+      "context_window_size": 1000000
+    },
+    "hook_event_name": "Stop",
+    "stop_hook_active": false,
+    "last_assistant_message": "好",
+    "background_tasks": [
+      {
+        "id": "ae4990864de81b257",
+        "type": "subagent",
+        "status": "running",
+        "description": "查程式",
+        "agent_type": "general-purpose"
+      }
+    ],
+    "session_crons": []
+  },
+  "SubagentStop": {
+    "session_id": "1bac5a14-85f9-4439-a102-28cfabcda8ba",
+    "transcript_path": "TRANSCRIPT",
+    "cwd": "/work",
+    "prompt_id": "c2381d5c-5147-4161-acc5-1c49b20d9330",
+    "permission_mode": "default",
+    "agent_id": "ae4990864de81b257",
+    "agent_type": "general-purpose",
+    "effort": {
+      "level": "medium"
+    },
+    "model": "claude-opus-5-6",
+    "context_window": {
+      "context_window_size": 1000000
+    },
+    "hook_event_name": "SubagentStop",
+    "stop_hook_active": false,
+    "agent_transcript_path": "TRANSCRIPT",
+    "last_assistant_message": "好",
+    "background_tasks": [
+      {
+        "id": "ae4990864de81b257",
+        "type": "subagent",
+        "status": "running",
+        "description": "查程式",
+        "agent_type": "general-purpose"
+      }
+    ],
+    "session_crons": []
+  },
+  "PermissionRequest": {
+    "session_id": "b252ffe4-3ad3-489e-a45a-427eb7813614",
+    "transcript_path": "TRANSCRIPT",
+    "cwd": "/work",
+    "prompt_id": "474b9402-a438-47ed-9166-d940402749d3",
+    "permission_mode": "default",
+    "effort": {
+      "level": "medium"
+    },
+    "model": "claude-opus-5-6",
+    "context_window": {
+      "context_window_size": 1000000
+    },
+    "hook_event_name": "PermissionRequest",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "touch /work/marker",
+      "description": "建一個檔"
+    }
+  },
+  "agentMeta": {
+    "agentType": "general-purpose",
+    "isBuiltIn": true,
+    "launchedWithDefaults": true,
+    "description": "查程式",
+    "toolUseId": "toolu_1",
+    "spawnDepth": 1,
+    "requestShape": "background",
+    "requestNonInteractive": true,
+    "model": "claude-opus-5-6",
+    "modelNotNamed": true,
+    "pickedEffortModel": "claude-opus-5-6",
+    "finished": true
+  }
+}

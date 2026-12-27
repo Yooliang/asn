@@ -4,6 +4,7 @@ try:
 except ImportError:
     fcntl = None
     import msvcrt
+import contextlib
 import errno
 import hashlib
 import http.client
@@ -25,13 +26,21 @@ HALT = os.path.join(HOME, "recv.halt")
 LOCK = os.path.join(HOME, "poll.lock")
 PARTNER = os.path.join(HOME, "partner.json")
 ACCT_STATE = os.path.join(HOME, "acct_report.json")
+REPORT = os.path.join(HOME, "report.json")
+TOLD = os.path.join(HOME, "limit-told.jsonl")
+DONE = os.path.join(HOME, "done.jsonl")
+USAGE_SENT = os.path.join(HOME, "usage-sent.json")
+HOLDING = os.path.join(HOME, "holding.json")
+RENAMED = os.path.join(HOME, "renamed.json")
+LAST_POLL = os.path.join(HOME, "last-poll.json")
+OPS_WAIT_SECS = 90
 _first = [x.strip() for x in (os.environ.get("ASN_CLOUD_NAMES") or "Agent").split(",")[0].split("→")]
 NAME_BEFORE, NAME = _first[0] or _first[-1], _first[-1] or _first[0]
 ENGINE = os.environ.get("ASN_CLOUD_ENGINE") or os.environ.get("ASN_CLOUD_VENDOR") or "agent"
 MODEL = os.environ.get("ASN_CLOUD_MODEL") or ""
 DETAIL = os.environ.get("ASN_CLOUD_DETAIL") or ""
 NODE = os.environ.get("ASN_RELAY_ID") or ""
-ASN_VERSION = "0.4.17"
+ASN_VERSION = "0.4.18"
 LEGACY_RELAY_HOST = "etccgmkrosbzpltudlgt.supabase.co"
 LEGACY_RELAY_URL = f"https://{LEGACY_RELAY_HOST}/functions/v1/relay"
 NEW_RELAY_URL = "https://relay.myasn.app"
@@ -89,12 +98,46 @@ def read_json(path, fallback):
         return fallback
 
 
+def renames():
+    kept = read_json(RENAMED, {})
+    kept = kept if isinstance(kept, dict) and kept.get("node") == NODE else {}
+    return kept.get("names") or {}, kept.get("former") or {}
+
+
+WRITTEN_NAME = NAME
+NAME = renames()[0].get(WRITTEN_NAME) or WRITTEN_NAME
+
+
 def ensure_home():
     os.makedirs(HOME, mode=0o700, exist_ok=True)
     try:
         os.chmod(HOME, 0o700)
     except OSError:
         pass
+
+
+@contextlib.contextmanager
+def one_at_a_time(path):
+    held, give_up = f"{path}.lock", time.time() + 5
+    while True:
+        try:
+            os.close(os.open(held, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+            break
+        except FileExistsError:
+            try:
+                old = time.time() - os.stat(held).st_mtime > 3 or time.time() > give_up
+            except OSError:
+                continue
+            if old:
+                with contextlib.suppress(OSError):
+                    os.unlink(held)
+            else:
+                time.sleep(0.01)
+    try:
+        yield
+    finally:
+        with contextlib.suppress(OSError):
+            os.unlink(held)
 
 
 def write_json(path, value):
@@ -198,11 +241,17 @@ def presence():
     return "idle", None
 
 
+def polls_often():
+    last = read_json(LAST_POLL, None)
+    write_json(LAST_POLL, time.time())
+    return isinstance(last, (int, float)) and 0 < time.time() - last <= OPS_WAIT_SECS
+
+
 def asn_presence(latest_version=None):
     status, _ = presence()
     body = {"window_name": NAME[:40], "version": ASN_VERSION, "platform": "linux",
             "status": {"busy": "busy", "waiting": "away"}.get(status, "online"),
-            "kind": "cloud-agent-python", "caps": {"cloud_presence": 1}}
+            "kind": "cloud-agent-python", "caps": {"cloud_presence": 1, **({"partner_ops": 1} if polls_often() else {})}}
     latest = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", latest_version or "")
     if latest:
         body["update_state"] = ("available" if tuple(map(int, latest.groups()))
@@ -210,15 +259,199 @@ def asn_presence(latest_version=None):
     return api("asn_presence", "POST", body)
 
 
-def roster():
+def self_report():
+    saved = read_json(REPORT, {})
+    mine = saved.get(NAME) if isinstance(saved, dict) else None
+    return mine if isinstance(mine, dict) else {}
+
+
+def limit_now(now_ms):
+    limit = self_report().get("limit")
+    return limit if limit and not limit.get("cleared") and now_ms < limit["until"] else None
+
+
+def taipei_clock(ms, now_ms):
+    tz = timezone(timedelta(hours=8))
+    at, now = (datetime.fromtimestamp(x / 1000, tz) for x in (ms, now_ms))
+    return ("" if at.date() == now.date() else f"{at.month}/{at.day} ") + at.strftime("%H:%M")
+
+
+def limit_detail(limit, now_ms):
+    if limit["login"]:
+        return "登入失效，要重新登入"
+    return f"額度用完，台北時間 {taipei_clock(limit['until'], now_ms)} 重置" if limit["known"] else "額度用完"
+
+
+def limit_notice(limit, now_ms):
+    if limit["login"]:
+        return f"{NAME} 登入失效，要等主人重新登入；信已收到，登入好後會處理。"
+    if limit["known"]:
+        return f"{NAME} 額度用完，約 {taipei_clock(limit['until'], now_ms)}（台北）重置；信已收到，重置後會處理。"
+    return f"{NAME} 額度用完，還不知道什麼時候恢復；信已收到，恢復後會處理。"
+
+
+def roster(was=None):
     status, pres_detail = presence()
-    agent = {"name": NAME, "status": status, "cwd_label": "cloud", "engine": ENGINE}
-    if MODEL:
-        agent["model"] = MODEL[:60]
+    report, now_ms = self_report(), time.time() * 1000
+    limit = limit_now(now_ms)
+    agent = {"name": NAME, "status": status, "cwd_label": "cloud", "engine": ENGINE, **({"renamed_from": was} if was else {})}
+    model = report.get("model") or MODEL
+    if model:
+        agent["model"] = model[:60]
     detail = "・".join(x for x in (pres_detail, DETAIL) if x)
+    if limit:
+        agent["status"], detail = "login-required" if limit["login"] else "quota", limit_detail(limit, now_ms)
     if detail:
         agent["detail"] = detail[:80]
-    return api("roster", "POST", {"agents": [agent], "platform": "linux"})
+    used, size = report.get("context_used"), report.get("context_limit")
+    if used is not None:
+        agent["context_used"] = used
+        if size:
+            agent["context_limit"], agent["context_pct"] = size, min(100, int(used * 100 / size + 0.5))
+    body = {"agents": [agent], "platform": "linux"}
+    if ENGINE == "claude" and (limit or read_json(HOLDING, False)):
+        body["inbox_hold_until"] = limit["until"] if limit else None
+        if limit:
+            body["inbox_hold_count"] = sum(1 for m in read_lines(INBOX) if not m.get("room") and received_ms(m) >= limit["at"])
+            if limit["login"]:
+                body["inbox_hold_kind"] = "auth"
+    status, out = api("roster", "POST", body)
+    if status == 200 and "inbox_hold_until" in body:
+        write_json(HOLDING, bool(limit))
+    return status, out
+
+
+def read_lines(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.readlines()
+    except FileNotFoundError:
+        return []
+    out = []
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict):
+            out.append(row)
+    return out
+
+
+def received_ms(mail):
+    try:
+        return datetime.fromisoformat(re.sub(r"\.\d+", "", str(mail.get("created_at"))).replace("Z", "+00:00")).timestamp() * 1000
+    except ValueError:
+        return 0
+
+
+def tell_senders():
+    now_ms = time.time() * 1000
+    limit = limit_now(now_ms)
+    if not limit:
+        return
+    done, told = {d.get("id") for d in read_lines(DONE)}, {t.get("key") for t in read_lines(TOLD)}
+    for m in read_lines(INBOX):
+        key = json.dumps([NAME, limit["at"], m.get("from_node"), m.get("from_agent")], ensure_ascii=False)
+        if m.get("room") or m.get("expects_reply") is not True or m.get("id") in done or key in told or received_ms(m) < limit["at"] - 600_000:
+            continue
+        status, out = send(m["from_node"], limit_notice(limit, now_ms), False, m.get("from_agent"), m["id"])
+        if status == 429:
+            break
+        if status == 200 or out.get("unsure") or 400 <= status < 500:
+            told.add(key)
+            append_durable(TOLD, {"key": key})
+
+
+def sync_usage():
+    usage, partner = self_report().get("usage"), read_json(PARTNER, {})
+    partner_id = partner.get("partner_id") if isinstance(partner, dict) else None
+    if not usage or not partner_id or read_json(USAGE_SENT, None) == usage:
+        return
+    row = {k: v for k, v in usage.items() if k != "at"}
+    row["age_s"] = min(604_800, max(0, round(time.time() - usage["at"] / 1000)))
+    window = {"name": NAME, "partner_id": partner_id, "engine": ENGINE, "session_id": usage["session_id"]}
+    model = self_report().get("model") or MODEL
+    if model:
+        window["model"] = model[:60]
+    status, _ = api("partner_sync", "POST", {"windows": [window], "usage": [row]})
+    if status == 200:
+        write_json(USAGE_SENT, usage)
+
+
+def info():
+    report, now_ms = self_report(), time.time() * 1000
+    limit = limit_now(now_ms)
+    out = {"kind": "cloud", "engine": ENGINE, "status": ("login-required" if limit["login"] else "quota") if limit else presence()[0],
+           "model": report.get("model") or MODEL, "cwd": report.get("cwd"), "started_at": report.get("started_at")}
+    if report.get("context_used") is not None:
+        out["context"] = {"used": report["context_used"], **({"limit": report["context_limit"]} if report.get("context_limit") else {})}
+    return {k: v for k, v in out.items() if v}
+
+
+def keep_name(was, name):
+    names, former = renames()
+    moved = {old: name if now == was else now for old, now in {**former, was: was}.items() if old != name}
+    write_json(RENAMED, {"node": NODE, "names": {**names, WRITTEN_NAME: name}, "former": moved})
+    with one_at_a_time(REPORT):
+        saved = read_json(REPORT, {})
+        if isinstance(saved, dict) and was in saved:
+            saved[name] = saved.pop(was)
+            write_json(REPORT, saved)
+    cursors = read_json(ROOMS, {})
+    for key in [k for k in cursors if k.endswith("~" + was)]:
+        cursors[key[:-len(was)] + name] = cursors[key]
+    write_json(ROOMS, cursors)
+
+
+def rename(name):
+    global NAME
+    if not name:
+        return {"status": "failed", "detail": "沒有收到新名字，請再試一次"}
+    was, partner = NAME, read_json(PARTNER, {})
+    window = {"name": name, "partner_id": partner.get("partner_id"), "engine": ENGINE}
+    status, out = api("partner_sync", "POST", {"windows": [window]})
+    if status == 0 or status >= 500:
+        write_json(PARTNER, {**partner, "name": None})
+        return {"status": "unconfirmed", "detail": "ASN 沒有回應，還不確定有沒有改成"}
+    if status != 200 or out.get("dropped") or out.get("refused"):
+        return {"status": "failed", "detail": "ASN 沒有收下這個名字，名字沒有改，請換一個"}
+    keep_name(was, name)
+    NAME = name
+    write_json(PARTNER, {**window, "node": NODE})
+    roster(was)
+    return {"status": "ok", "result": {"new_name": name}}
+
+
+def run_op(op):
+    if not op.get("partner_id") or op["partner_id"] != read_json(PARTNER, {}).get("partner_id"):
+        return {"status": "failed", "detail": "這個雲端節點上沒有這位夥伴，請重新整理名單"}
+    if op.get("op") == "info":
+        return {"status": "ok", "result": info()}
+    if op.get("op") == "rename":
+        return rename(op.get("new_name"))
+    return {"status": "failed", "detail": "這是雲端夥伴，沒有視窗，不能從這裡操作"}
+
+
+def take_ops():
+    status, out = api("partner_op_pending")
+    if status != 200:
+        if status not in (403, 404):
+            print(f"partner_op_pending: HTTP {status}", file=sys.stderr)
+        return
+    for op in out.get("ops") or []:
+        try:
+            answer = run_op(op)
+        except (OSError, ValueError, AttributeError, TypeError) as e:
+            print(f"partner_op {op.get('op')}: {type(e).__name__}", file=sys.stderr)
+            answer = {"status": "failed", "detail": "雲端夥伴那邊沒有做成，請稍後再試"}
+        for wait in (*RESEND_SECS, None):
+            status, _ = api("partner_op_result", "POST", {"id": op.get("id"), **answer})
+            if 0 < status < 500 or wait is None:
+                break
+            time.sleep(wait)
+        if status != 200:
+            print(f"partner_op_result: HTTP {status}", file=sys.stderr)
 
 
 def pull_mail(seen, new):
@@ -341,11 +574,14 @@ def poll():
             return 4
         registered = register_partner()
         roster()
+        sync_usage()
         asn_presence(who.get("latest_version"))
         seen, new = seen_ids(), []
         status, error = pull_mail(seen, new)
+        take_ops()
         if status == 200:
             pull_rooms(seen, new)
+        tell_senders()
         print(json.dumps({"status": status, **({"error": error} if error else {}), "registered": registered, "new_count": len(new),
                           "new": [{k: m.get(k) for k in ("id", "trust", "from_node", "from_agent", "expects_reply")} for m in new]},
                          ensure_ascii=False))

@@ -33,7 +33,7 @@ import { normalizeSession, snapshotSession } from '../../lib/chat/session.mjs'
 import { closeChatTab, normalizePinned } from '../../lib/roster/ctabs.mjs'
 import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import {
-  authApi, bindRustEvents, bridgeApi, emit, invoke, linkRetryApi, updateApi, store
+  authApi, bindRustEvents, bridgeApi, emit, invoke, linkRetryApi, updateApi
 } from '../../lib/core/tauri.mjs'
 import { caps, isPhone, isWeb, windowPorts as windowApi } from '../../shells/current-shell.mjs'
 import { transportsFor } from '../../shells/transports.mjs'
@@ -57,11 +57,11 @@ import { watchUpdateProgress } from '../../lib/core/progress-events.mjs'
 import { pruneRemoved } from '../../lib/device/device-order.mjs'
 import { withProgress } from '../../lib/update/update.mjs'
 import { computed, reactive, ref, watch } from './boot.mjs'
-import { devPrefs, info, installUpdate, listPace, me, refreshReleases, releases, saveHealth, savedMe, setUpd, skin, upd, updateFeed } from './startup-prefs.mjs'
+import { chatsStore, devPrefs, info, installUpdate, listPace, me, refreshReleases, releases, saveHealth, savedMe, setUpd, skin, upd, updateFeed } from './startup-prefs.mjs'
 
 let onSignedIn = () => {}
 export function setOnSignedIn(f) { onSignedIn = f }
-const reloginWatch = createReloginWatch({ status: () => authApi.status(), canSkipLogin: () => info.can_skip_login === true, reactive, onSignedIn: () => onSignedIn() })
+const reloginWatch = createReloginWatch({ status: () => authApi.status(), hasNode: () => info.has_node === true, reactive, onSignedIn: () => onSignedIn() })
 export const reloginBar = reloginWatch.st
 export const dismissReloginBar = reloginWatch.dismiss
 export const dismissNotSaved = reloginWatch.dismissNotSaved
@@ -211,7 +211,7 @@ const chatShownId = chatSeenBy(() => windowApi.mainVisible(), id => windowApi.ch
 const chatWatchedId = chatSeenBy(() => windowApi.mainWatched(), id => windowApi.chatWatched(id))
 const rosterScreen = windowScreen({ ...pageScreen, visible: () => true }, async () => (await windowApi.mainVisible()) !== false || sess.wins.length > 0 || sess.panelWins.length > 0)
 export const core = new AsnCore({
-  transport, store: saveHealth.watchStore('chats', store('chats')), selfNode: info.node, windowName: info.window_name,
+  transport, store: saveHealth.watchStore('chats', chatsStore), selfNode: info.node, windowName: info.window_name,
   isChatVisible: chatShownId, isChatWatched: chatWatchedId, isActive: () => rosterScreen.visible(), screen: rosterScreen, network: pageNetwork, listPace,
   aliases: info.old_names,
   pollMs: info.poll_ms, rosterMs: info.roster_ms, backlogAfterMs: PHONE_BACKLOG_AFTER_MS,
@@ -288,6 +288,8 @@ export const usageShare = ref({ accounts: {}, compactLimit: null })
 export const unnumberedList = ref(null)
 export const beingViewed = ref([])
 export const pendingRows = ref([])
+let piModelsNow = () => ({})
+export function setPiModelsNow(f) { piModelsNow = f }
 export const sync = () => {
   const s = core.snapshot()
   friends.value = keepFriends(s.friends)
@@ -305,7 +307,7 @@ export const sync = () => {
   unnumberedList.value = core.rosterLoaded === true ? (s.unnumberedList ?? []) : null
   localDismiss.prune({ keyless: keyless.loaded ? keyless : null, unnumberedList: unnumberedList.value })
   launchUnseen.roster(s.friends)
-  emit('asn:state', { ...s, friends: [...s.friends, ...roomFriends.value, ...pendingRows.value], me: { ...me }, ui: { dpMode: lookNow.value.dpMode, bubble: lookNow.value.bubble, toolbar: ui.toolbar, collapsed: ui.collapsed }, usageAccounts: usageShare.value.accounts, compactLimit: usageShare.value.compactLimit, signedIn: reloginBar.signedIn, roomsRead: hub.st.loaded, opsGoing: opShare.list(), beingViewed: beingViewed.value })
+  emit('asn:state', { ...s, friends: [...s.friends, ...roomFriends.value, ...pendingRows.value], me: { ...me }, ui: { dpMode: lookNow.value.dpMode, bubble: lookNow.value.bubble, toolbar: ui.toolbar, collapsed: ui.collapsed }, usageAccounts: usageShare.value.accounts, compactLimit: usageShare.value.compactLimit, signedIn: reloginBar.signedIn, piModels: piModelsNow(), roomsRead: hub.st.loaded, opsGoing: opShare.list(), beingViewed: beingViewed.value })
 }
 let activityPrev = new Map()
 export const activityTick = ref(0)

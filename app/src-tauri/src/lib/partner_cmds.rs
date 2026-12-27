@@ -290,6 +290,13 @@ pub(super) async fn pi_setup_install() -> Result<Value, String> {
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
+pub(super) async fn pi_login_open() -> Result<Value, String> {
+    launch::blocking_timeout(launch::pi_login::open_real).await
+}
+
+#[cfg(feature = "gui")]
+#[cfg(desktop)]
+#[tauri::command]
 pub(super) async fn pi_setup_remove() -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(launch::pi_setup::remove_real).await.map_err(|e| e.to_string())?
 }

@@ -9,6 +9,7 @@ export const draftKeyOf = friend => friend?.partnerId || friend?.id || ''
 
 function makeStore() {
   const all = Vue.ref(keeper?.load() ?? {})
+  keeper?.onLate?.(texts => { all.value = { ...texts, ...all.value } })
   return {
     read: key => all.value[key] ?? '',
     write(key, text) {
