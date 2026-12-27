@@ -59,6 +59,7 @@ fn _7863_正在開的_pi_照命令列帶的對話檔認_別段對話與別種程
     let line = format!("node /usr/bin/pi -e ext.ts --approve --session {file}");
     assert!(held_by_process(&os("node", &line, None), file));
     assert!(held_by_process(&os("node.exe", &format!("\"C:\\n\\node.exe\" cli.js \"--session\" \"{file}\""), None), file), "Windows 的命令列有引號");
+    assert!(held_by_process(&os("node.exe", r"node cli.js --session C:\Users\U\a.jsonl", None), "c:/users/u/a.jsonl"), "同一個檔，斜線與大小寫寫法不同");
     assert!(!held_by_process(&os("node", &line, None), "/home/u/other.jsonl"));
     assert!(!held_by_process(&os("vim", &line, None), file));
 }

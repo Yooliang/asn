@@ -58,8 +58,8 @@
           "why": "沒有用真的金鑰、也沒在 Windows 試過"
         },
         "slash": {
-          "status": "todo",
-          "why": "只當一般文字送過去，也沒有終端可打"
+          "status": "done",
+          "why": "跟 Gemini、Grok 同一套，還沒用真的 dsh 試過"
         },
         "rename": {
           "status": "done",
@@ -86,8 +86,8 @@
           "why": "還沒寫"
         },
         "handover": {
-          "status": "partial",
-          "why": "只會開新對話，不寫交接"
+          "status": "done",
+          "why": "跟 Gemini、Grok 同一套，還沒用真的 dsh 試過"
         },
         "auto-handover": {
           "status": "todo",
@@ -98,8 +98,8 @@
           "why": "它沒有終端版；網頁畫面開的對話能不能接，還沒查"
         },
         "interrupt": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "跟 Gemini、Grok 同一套，還沒用真的 dsh 試過"
         },
         "busy": {
           "status": "done",

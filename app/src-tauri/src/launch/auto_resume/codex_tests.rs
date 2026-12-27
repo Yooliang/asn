@@ -69,7 +69,7 @@ fn _1917_重開機後_codex_也接回_開關沒開就照舊不接() {
     assert_eq!(names(all), ["甲", "小寇"], "只接 ASN 開的");
     let w = world(Login::In);
     let st = run(vec![entry("甲"), codex("小寇")], &w);
-    assert_eq!((st.resumed.as_slice(), st.failed.len()), (["甲".to_string(), "小寇".to_string()].as_slice(), 0));
+    assert_eq!((st.resumed.as_slice(), st.failed.len()), (["小寇".to_string(), "甲".to_string()].as_slice(), 0));
 }
 
 #[test]

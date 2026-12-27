@@ -37,6 +37,20 @@ async fn acp_送了換型號_1917_程式說還是舊的_不算成功() {
     assert_eq!(admin.info("Deep").unwrap()["model"], json!("deepseek-v4-flash"));
 }
 
+#[tokio::test]
+async fn acp_送了換型號_1917_程式換到第三種_算沒成功_名單寫真正在用的() {
+    let state = tempfile::tempdir().unwrap();
+    let agent = worker("Deep", "acp", json!({"args": [fake("fake-acp-options.mjs")], "env_pass": ["FAKE_ACP_STATE", "FAKE_ACP_LANDS"]}));
+    let lands = r#"["deepseek-official","deepseek-flash"]"#;
+    let mut h = eh(Some(json!([agent])), &[("FAKE_ACP_STATE", &state.path().display().to_string()), ("FAKE_ACP_LANDS", lands)], "acp", &[]).await;
+    h.put_pull(to_agent(1, "Deep", "one")).await;
+    h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
+    let admin = ByShown(h.set.acp_admin().unwrap());
+    let e = set_model_blocking(&admin, "Deep", "deepseek-v4-pro").await.unwrap_err();
+    assert!(e.contains("deepseek-flash"), "{e}");
+    assert_eq!(admin.info("Deep").unwrap()["model"], json!("deepseek-flash"));
+}
+
 async fn dsh() -> (EH, tempfile::TempDir) {
     let state = tempfile::tempdir().unwrap();
     let agent = worker("Deep", "acp", json!({"args": [fake("fake-acp-options.mjs")], "roster_engine": "deepseek"}));

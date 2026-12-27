@@ -596,13 +596,14 @@ impl Worker {
             return;
         }
         if !d.runs_model(&model) {
+            let told = pending.is_some() || d.current_model().is_some();
             let mut s = self.st.lock().unwrap();
-            if s.model == model && (pending.is_some() || d.current_model().is_some()) {
+            if s.model == model && told {
                 s.model_off = true;
                 s.record_model_pending = pending;
             }
             drop(s);
-            self.log(format!("型號 {model} 沒有套上，照程式自己的型號跑"));
+            self.log(if told { format!("型號 {model} 沒有套上，照程式自己的型號跑") } else { format!("程式沒說現在用哪個型號，看不出 {model} 有沒有套上") });
             return;
         }
         self.st.lock().unwrap().model_off = false;
