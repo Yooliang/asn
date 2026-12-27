@@ -58,6 +58,7 @@ impl Core {
         let (rback, keep): (Vec<Pending>, Vec<Pending>) = keep.into_iter().partition(|p| p.channel && !p.replied && p.state != State::Done && p.room.as_ref().is_some_and(|r| !r.member.is_empty()));
         self.room_redo = self.load_room_redo();
         let mut low: HashMap<String, u64> = HashMap::new();
+        let mut gave_up: Vec<Pending> = Vec::new();
         for p in rback {
             let Some(r) = p.room.clone() else { continue };
             let ck = Cursors::key(&r.id, &r.member);
@@ -66,6 +67,7 @@ impl Core {
                 if let Some(e) = self.room_redo.get_mut(&ck) {
                     e.1.remove(&p.id);
                 }
+                gave_up.push(p);
                 continue;
             }
             if let Err(e) = channel_turns::mark_resent(&self.cfg.work_dir, &p.id) {
@@ -89,6 +91,8 @@ impl Core {
         }
         channel_turns::prune(&self.cfg.work_dir);
         self.pending = keep.into_iter().filter(|p| !(p.state == State::Forwarding && self.typed_book.stage(&p.id).is_some())).collect();
+        self.room_gave_up = gave_up.iter().map(|p| p.id.clone()).collect();
+        self.pending.extend(gave_up);
         self.last_requester = st.last;
         self.told_only = st.told.into_iter().map(|(id, to, from)| (MailId::from(id.as_str()), (to, from.map(|(from_node, from_agent)| Origin { id, from_node, from_agent })))).collect();
         self.respond_note_left();
