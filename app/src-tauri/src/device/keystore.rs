@@ -13,7 +13,6 @@ use sha2::{Digest, Sha256};
 use std::path::Path;
 use zeroize::Zeroizing;
 
-/// 包過的檔案開頭
 pub const PREFIX: &[u8] = b"ss1:";
 pub const LOCKED: &str = "系統金鑰庫鎖著，請解鎖後再試";
 pub const NOT_FOUND: &str = "系統金鑰庫裡找不到這台的金鑰，需要重新登入或重新配對";

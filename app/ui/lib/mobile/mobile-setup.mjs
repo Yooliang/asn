@@ -1,4 +1,3 @@
-import { t } from '../i18n/t.mjs'
 import { isSignedOut, plainReported } from '../notice/plain-errors.mjs'
 import { t } from '../i18n/t.mjs'
 export const POLL_MS = 5000

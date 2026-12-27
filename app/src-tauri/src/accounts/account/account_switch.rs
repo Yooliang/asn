@@ -39,19 +39,12 @@ fn save<T: Serialize>(file: &Path, v: &T) -> Result<(), String> {
     atomic::write(file, text.as_bytes(), atomic::SETTINGS).map_err(|e| format!("存不了設定：{e}"))
 }
 
-fn drop_file(file: &Path) -> std::io::Result<()> {
-    match std::fs::remove_file(file) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
-        _ => Ok(()),
-    }
-}
-
 pub fn blocked(data_dir: &Path) -> bool {
     read::<Owner>(&data_dir.join(OWNER_FILE)) == Some(Owner::Other)
 }
 
 fn forget(data_dir: &Path) -> Result<(), String> {
-    drop_file(&data_dir.join(OWNER_FILE)).map_err(|e| format!("清不掉設定：{e}"))
+    atomic::remove(&data_dir.join(OWNER_FILE)).map_err(|e| format!("清不掉設定：{e}"))
 }
 
 pub fn held(data_dir: &Path, auth: &AuthState) -> bool {
@@ -99,7 +92,7 @@ pub fn begin(data_dir: &Path, from: &str, to: &str, write_node: impl FnOnce() ->
     let file = data_dir.join(SWITCH_FILE);
     save(&file, &Switch { from: from.into(), to: to.into() })?;
     if let Err(e) = write_node() {
-        if let Err(left) = drop_file(&file) {
+        if let Err(left) = atomic::remove(&file) {
             elog!("[ASN] 換帳號的記號清不掉：{left}");
         }
         return Err(e);
@@ -117,7 +110,7 @@ pub fn finish_at_startup(data_dir: &Path, relay_home: &Path, node: &str) {
             return;
         }
     }
-    if let Err(e) = drop_file(&file) {
+    if let Err(e) = atomic::remove(&file) {
         elog!("[ASN] 換帳號的記號清不掉：{e}");
     }
 }
@@ -125,7 +118,7 @@ pub fn finish_at_startup(data_dir: &Path, relay_home: &Path, node: &str) {
 fn clear(data_dir: &Path, relay_home: &Path, from: &str) -> Vec<PathBuf> {
     let mut left = vec![];
     let mut gone = |p: PathBuf| {
-        let r = if p.is_dir() { std::fs::remove_dir_all(&p) } else { drop_file(&p) };
+        let r = if p.is_dir() { std::fs::remove_dir_all(&p) } else { atomic::remove(&p) };
         if r.is_err() {
             left.push(p);
         }

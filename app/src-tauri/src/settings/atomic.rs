@@ -188,6 +188,13 @@ fn stale_pid(name: &str) -> Option<u32> {
     pid.parse().ok()
 }
 
+pub fn remove(path: &Path) -> io::Result<()> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
 /// 清掉崩潰或斷電後殘留的暫存檔：只掃傳入資料夾那一層；只刪一般檔案、格式嚴格相符、pid 不是自己、
 /// 且修改時間早於 10 分鐘的。不查 pid 是否還活著（pid 會重用、Windows 上也不可靠），
 /// 靠 10 分鐘保險避免刪到另一個 ASN 行程（asn-cli、asn-bridge）正在寫的檔。回傳刪掉幾個；失敗跳過。

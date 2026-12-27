@@ -258,19 +258,12 @@ pub fn mail_goes_to(home: &Path, sid: &str, next: Option<&str>) -> std::io::Resu
     let file = inbox_dir(home).join(sid).join(NEXT_FILE);
     match next {
         Some(next) => crate::settings::atomic::write(&file, next.as_bytes(), crate::settings::atomic::STATE).map_err(|e| std::io::Error::other(e.to_string())),
-        None => gone(&file),
-    }
-}
-
-fn gone(file: &Path) -> std::io::Result<()> {
-    match std::fs::remove_file(file) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
-        _ => Ok(()),
+        None => crate::settings::atomic::remove(&file),
     }
 }
 
 pub fn drop_mail(home: &Path, sid: &str, id: &str) -> std::io::Result<()> {
-    gone(&inbox_dir(home).join(sid).join(format!("{id}.json")))
+    crate::settings::atomic::remove(&inbox_dir(home).join(sid).join(format!("{id}.json")))
 }
 
 pub fn settle_held(home: &Path, online: impl Fn(&str) -> bool) -> std::io::Result<usize> {
@@ -283,7 +276,7 @@ pub fn settle_held(home: &Path, online: impl Fn(&str) -> bool) -> std::io::Resul
         let Some(to) = next.into_iter().chain([own]).find(|s| online(s)) else { continue };
         moved += move_mail(&dir.join(HELD_DIR), &inbox_dir(home).join(to))?;
         std::fs::remove_dir_all(dir.join(HELD_DIR))?;
-        gone(&dir.join(NEXT_FILE))?;
+        crate::settings::atomic::remove(&dir.join(NEXT_FILE))?;
     }
     Ok(moved)
 }
