@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "vendors": [
     "claude",
     "codex",
@@ -22,6 +22,9 @@
     "cannot": "這一家做不到",
     "na": "這種開法用不到"
   },
+  "opsPending": [
+    "new_chat"
+  ],
   "items": [
     {
       "id": "detect",
@@ -292,7 +295,8 @@
       "sharedOn": [
         "pi",
         "cloud"
-      ]
+      ],
+      "op": "rename"
     },
     {
       "id": "close",
@@ -311,7 +315,8 @@
       "sharedOn": [
         "pi",
         "cloud"
-      ]
+      ],
+      "op": "close"
     },
     {
       "id": "resume",
@@ -330,7 +335,8 @@
       "sharedOn": [
         "pi",
         "cloud"
-      ]
+      ],
+      "op": "resume"
     },
     {
       "id": "come-back",
@@ -368,7 +374,8 @@
         "pi",
         "cloud"
       ],
-      "note": "畫面統一由切換模型那一串（7027 起）處理，各家不要另做畫面。"
+      "note": "畫面統一由切換模型那一串（7027 起）處理，各家不要另做畫面。",
+      "op": "model"
     },
     {
       "id": "effort",
@@ -387,25 +394,30 @@
         "pi",
         "cloud"
       ],
-      "note": "跟切換模型同一個畫面，同一串處理。"
+      "note": "跟切換模型同一個畫面，同一串處理。",
+      "op": "model"
     },
     {
       "id": "handover",
       "group": "管理",
       "name": "換班接手（舊的寫交接、新的接著做）",
       "takes": "夥伴代號、給新一任的話（選填）",
-      "gives": "交接檔位置、新視窗、沿用的型號；交接沒寫完就不關舊的",
-      "cannot": "寫不了交接的，按鈕名稱要改成「開新對話」，不能叫換班",
+      "gives": "交接檔位置、新視窗或新對話、沿用的型號；等交接時進來的信排給新的那一任；交接沒寫完就不關舊的",
+      "cannot": "它的對話已經壞了、寫不出交接時，回失敗並帶 next＝new_chat，畫面給「開新對話」",
       "claude": [
-        "app/src-tauri/src/bridge/partner_ops/resume_ops.rs#handover"
+        "app/src-tauri/src/bridge/partner_ops/handover.rs#ClaudeSide"
       ],
       "plug": [
+        "app/src-tauri/src/bridge/partner_ops/handover.rs#HandoverSide",
         "app/src-tauri/src/bridge/partner_ops/dispatch.rs#execute"
       ],
       "sharedOn": [
         "pi",
         "cloud"
-      ]
+      ],
+      "op": "handover",
+      "escape": "new_chat",
+      "note": "流程只有一份（handover_with），各家只實作 HandoverSide。做法見 VENDOR-CONTRACT.md 的「換班怎麼接」。"
     },
     {
       "id": "auto-handover",
@@ -442,14 +454,15 @@
       "sharedOn": [
         "pi",
         "cloud"
-      ]
+      ],
+      "op": "handover"
     },
     {
       "id": "interrupt",
       "group": "管理",
       "name": "做到一半叫它停",
       "takes": "夥伴代號",
-      "gives": "停下了、它本來就沒在做、或停不下來加原因；對話留著，寄件人收到「沒有做完」",
+      "gives": "ok＝停下來了；失敗＝它本來就沒在做，或停不下來，帶原因。對話留著，寄件人收到「沒有做完」",
       "cannot": "停不了的，按鈕變灰並寫原因",
       "claude": [
         "app/ui/lib/term/term-keys.mjs"
@@ -462,7 +475,8 @@
         "pi",
         "cloud"
       ],
-      "note": "Claude 現在是在它的終端按 Esc，沒有專用按鈕。沒有畫面的夥伴用引擎自己的取消指令，按鈕各家共用一顆。"
+      "note": "送到電腦的操作叫 interrupt。各家只做「怎麼停」；畫面按鈕、後台允許清單、電腦端收單各家共用一份。Claude 現在是在它的終端按 Esc，沒有專用按鈕。",
+      "op": "interrupt"
     },
     {
       "id": "busy",
@@ -543,7 +557,7 @@
       "group": "看狀態",
       "name": "詳情（型號、資料夾、開了多久）",
       "takes": "夥伴代號",
-      "gives": "型號、工作資料夾、開始時間、對話編號；讀不到的欄位不送",
+      "gives": "型號、工作資料夾、開始時間、是不是 ASN 開的、上下文用量；讀不到的欄位不送，對話編號不送",
       "cannot": "讀不到的那一列寫「讀不到」，不整塊消失",
       "claude": [
         "app/src-tauri/src/bridge/partner_ops/basic_ops.rs#info"
@@ -554,7 +568,8 @@
       "sharedOn": [
         "pi",
         "cloud"
-      ]
+      ],
+      "op": "info"
     },
     {
       "id": "subagents",

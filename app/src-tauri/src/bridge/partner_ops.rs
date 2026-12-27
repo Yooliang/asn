@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 const INTERRUPT: &str = "interrupt";
-const KNOWN_OPS: [&str; 9] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove", INTERRUPT];
+const KNOWN_OPS: [&str; 9] = ["info", "rename", "model", "close", "handover", "resume", "restart", "remove", "interrupt"];
 pub(crate) const DETAIL_MAX: usize = 500;
 const NEW_NAME_HINT: &str = concat!("新名字只能用英數、連字號、中文，1～", partner_name_max!(), " 字，不能以連字號開頭");
 pub(crate) const RESULT_MAX_BYTES: usize = 4096;
@@ -662,6 +662,7 @@ mod compact;
 mod dup;
 mod handoff_ask;
 mod handoff_wait;
+mod handover;
 mod inherit;
 mod launch_inherit;
 mod restart_left;
