@@ -69,8 +69,8 @@ begin
   update relay.room_confirms set status = case when p_approve then 'approved' else 'denied' end,
     decided_at = now(), decided_by_user = p_user, signed = true where id = c.id;
   v_seq := relay.room_append(p_room, v_hk, 'owner',
-    case when p_approve then '【主持人已確認 #' || v_short || '】可以執行：' || c.summary
-         else '【主持人已拒絕 #' || v_short || '】不要執行：' || c.summary end,
+    case when p_approve then '【主人已確認 #' || v_short || '】可以執行：' || c.summary
+         else '【主人已拒絕 #' || v_short || '】不要執行：' || c.summary end,
     array[c.requester], 'human', false, p_user);
   update relay.room_confirms set decision_seq = v_seq where id = c.id;
   return jsonb_build_object('id', c.id, 'status', case when p_approve then 'approved' else 'denied' end, 'seq', v_seq,
