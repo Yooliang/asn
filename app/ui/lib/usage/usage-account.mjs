@@ -1,7 +1,9 @@
 import { rosterAccountsOn } from '../account/account-roster.mjs'
+import { accountVendorOf, isViaPi } from '../partner/partner-vendor.mjs'
 
 const UNKNOWN = { vendor: 'claude', email: '', unknown: true }
 const engineOf = f => String(f?.engine || 'claude').toLowerCase()
+const accountsOf = (roster, vendor) => (Array.isArray(roster?.accounts) ? roster.accounts : []).filter(e => String(e?.vendor ?? '').toLowerCase() === vendor && e?.account)
 const customFlagOf = f => f?.usage?.customConfig
 
 export function usageAccountOf(friend, roster, rosterOn = true) {
@@ -9,8 +11,10 @@ export function usageAccountOf(friend, roster, rosterOn = true) {
   if (!friend) return null
   const engine = engineOf(friend)
   if (engine !== 'claude') {
-    const own = friend.node ? rosterAccountsOn(roster, engine, friend.node).filter(a => a.current) : []
-    return own.length === 1 && own[0].email ? { vendor: engine, email: own[0].email } : { vendor: engine, email: '', unknown: true }
+    const vendor = accountVendorOf(friend)
+    const own = vendor && friend.node ? rosterAccountsOn(roster, vendor, friend.node).filter(a => a.current) : []
+    const sure = own.length === 1 && own[0].email && (!isViaPi(friend) || accountsOf(roster, vendor).length === 1)
+    return sure ? { vendor, email: own[0].email } : { vendor: vendor || engine, email: '', unknown: true }
   }
   if (customFlagOf(friend) === true) return { ...UNKNOWN }
   const using = friend.node ? rosterAccountsOn(roster, 'claude', friend.node).filter(a => a.current) : []

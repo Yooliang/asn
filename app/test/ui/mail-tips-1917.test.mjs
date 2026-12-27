@@ -1,0 +1,63 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { TIPS, stampOf, tipsText } from '../helpers/mail-tips.mjs'
+import { ledgerFill, ledgerHotRow, ledgerScan } from '../../ui/lib/link/inbox-ledger.mjs'
+import { NUDGE_HINT } from '../../ui/lib/chat/text.mjs'
+import { CALL_MARKER } from '../../ui/lib/call/call-session.mjs'
+
+const read = p => fs.readFileSync(new URL(`../../../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const V = JSON.parse(read('shared/test-vectors/mail-tips.json'))
+const common = id => TIPS.common.find(c => c.id === id).text
+
+test('#1917 ASN 提示：四段照順序組成一段，每一例的字都對', () => {
+  assert.ok(V.cases.length >= 8)
+  for (const c of V.cases) assert.equal(tipsText(c.tips, { vendor: c.vendor }), c.text, c.name)
+})
+
+test('#1917 ASN 提示：改了字沒加版本號會紅，舊信才查得回當時的字', () => {
+  assert.equal(V.stamps[TIPS.v], stampOf(TIPS), '改了 shared/mail-tips.json 就把 v 加一，並在 shared/test-vectors/mail-tips.json 的 stamps 加上這一版')
+  assert.equal(Math.max(...Object.keys(V.stamps).map(Number)), TIPS.v)
+  assert.equal(tipsText({ ...V.cases[0].tips, v: TIPS.v + 1 }), '', '手上沒有那一版的字就不組，不拿別版的字充數')
+})
+
+test('#1917 ASN 提示的正本，跟各端現在寫死的那幾句一字不差', () => {
+  const mail = read('app/src-tauri/src/bridge/mail.rs')
+  assert.ok(mail.includes(`RESPONSIVE_HEAD: &str = "${common('background')}"`))
+  const tail = /RESPONSIVE_TAIL: &str = "([^"]+)"/.exec(mail)[1]
+  assert.ok(common('address').startsWith(tail))
+  assert.ok(mail.includes(`VOICE_NOTE: &str = "（語音通話：${TIPS.acts.voice}）"`))
+  const claude = read('app/src-tauri/src/vendors/claude/claude_mail.rs')
+  assert.ok(claude.includes(`Some("${TIPS.vendors.claude[0]}")`) && claude.includes(`"${TIPS.vendors.claude_no_mod[0]}"`))
+  const pi = /Some\("(要請擁有者決定時[^"]+)，"\)/.exec(read('app/src-tauri/src/bridge/engines/pi.rs'))[1]
+  assert.equal(TIPS.vendors.pi[0], `${pi}。`)
+  assert.equal(TIPS.acts.nudge, NUDGE_HINT)
+  assert.equal(`（${TIPS.acts.call}）`, CALL_MARKER)
+})
+
+test('#1917 回答會自動寄回去的夥伴，不叫它把事情丟到背景', () => {
+  const told = tipsText({ v: 1, at: '2026-12-27T12:15:00Z', vendor: 'auto', acts: [], status: [] })
+  assert.ok(!told.includes(common('background')) && told.includes(common('secret')))
+})
+
+const tipsFor = who => ({ v: 1, at: '2026-12-27T12:15:00Z', vendor: 'claude', acts: [], status: [{ who: 'self', quota: { state: who } }] })
+const said = { seq: 7, from: 'u:3cda66252c34', body: '嗨', at: '2026-12-27T12:15:00Z', for_me: true }
+
+test('#1917 本機帳本：提示放在各人自己的格子，和內文分開；加這一欄不用升版本，沒有這一欄的舊紀錄照讀', () => {
+  const { row } = ledgerHotRow({ views: { 'p:a': { ...said, tips: tipsFor('ok') }, 'p:b': { ...said, tips: tipsFor('exhausted') } } })
+  assert.equal(row.v, 1)
+  assert.equal(row.msg.body, '嗨')
+  assert.equal('tips' in row.msg, false)
+  assert.deepEqual([row.per['p:a'].tips.status[0].quota.state, row.per['p:b'].tips.status[0].quota.state], ['ok', 'exhausted'])
+  const { row: old } = ledgerHotRow({ views: { 'p:a': { ...said, seq: 6 } } })
+  const back = ledgerScan({ lines: [JSON.stringify(old), JSON.stringify(row)] })
+  assert.deepEqual([back.bad, back.holes, back.rows.length], [[], [], 2])
+  assert.equal(back.rows[0].per['p:a'].tips, undefined)
+})
+
+test('#1917 本機帳本：替後來的人補格子、再拉一次，都不會蓋掉當時記的提示', () => {
+  const first = ledgerHotRow({ views: { 'p:a': { ...said, tips: tipsFor('exhausted') } } }).row
+  const again = ledgerHotRow({ views: { 'p:a': { ...said, tips: tipsFor('ok') } } }).row
+  const got = ledgerFill({ rows: [first], member: 'p:a', since: 6, got: [again], last_seq: 7, full: false })
+  assert.equal(got.rows[0].per['p:a'].tips.status[0].quota.state, 'exhausted')
+})

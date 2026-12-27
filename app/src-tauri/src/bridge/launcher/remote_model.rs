@@ -65,7 +65,7 @@ mod tests {
 
     fn told_is_what_we_take() {
         let prof = |engine: &str, mode: LaunchMode| Profile { label: "x".into(), command: "c".into(), args: vec![], engine: engine.into(), mode, disabled: false, disabled_reason: String::new() };
-        let cases = [("claude", prof("claude", LaunchMode::Window)), ("codex", prof("codex", LaunchMode::Window)), ("gemini", prof("acp", LaunchMode::Background)), ("grok", prof("acp", LaunchMode::Background)), ("muse", prof("muse-code", LaunchMode::Background))];
+        let cases = [("claude", prof("claude", LaunchMode::Window)), ("codex", prof("codex", LaunchMode::Window)), ("gemini", prof("acp", LaunchMode::Background)), ("grok", prof("acp", LaunchMode::Background)), ("muse", prof("muse-code", LaunchMode::Background)), ("deepseek", prof("acp", LaunchMode::Background)), ("minimax", prof("acp", LaunchMode::Background))];
         for v in REMOTE_MODEL_VENDORS {
             assert!(cases.iter().any(|(id, _)| *id == v), "{v} 加進回報，這裡也要加它的開法");
         }

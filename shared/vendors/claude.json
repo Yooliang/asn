@@ -89,7 +89,8 @@
           "status": "done"
         },
         "interrupt": {
-          "status": "done"
+          "status": "partial",
+          "why": "要到它的終端畫面按 Esc，沒有專用按鈕，寄件人也收不到「沒有做完」"
         },
         "busy": {
           "status": "done"

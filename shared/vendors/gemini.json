@@ -136,8 +136,8 @@
           "why": "還沒寫"
         },
         "stuck": {
-          "status": "todo",
-          "why": "拿不到「最近有進度」的時間"
+          "status": "partial",
+          "why": "五分鐘沒有動靜就自動停下這一輪，並寫信告訴寄件人；名單上不會寫「可能停住了」"
         },
         "context": {
           "status": "partial",
@@ -167,11 +167,13 @@
     },
     "pi": {
       "supported": false,
-      "why": "pi 不支援 Gemini 訂閱登入"
+      "status": "todo",
+      "why": "pi 的 google-ai-ultra 收 AI Ultra 帳號，ASN 這邊寫好了，程式在 Gemini 那條，還沒併進來"
     },
     "cloud": {
       "supported": false,
-      "why": "還沒有 Gemini 的雲端代理接進來過"
+      "why": "還沒有 Gemini 的雲端代理接進來過；程式在 Gemini 那條，還沒併進來",
+      "status": "todo"
     }
   }
 }

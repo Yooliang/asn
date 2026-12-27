@@ -2,6 +2,7 @@
 // 清單來源是那台回報的摘要（launcher.models，經 modelState 整理）；讀取、再問、「再查一次」由 local-models.mjs 的 createModelLoader（where: 'remote'）負責。
 import { NONE_TEXT, PENDING_TEXT } from './remote-models.mjs'
 import { CLAUDE_ALIAS_MODELS, launchModelChoices } from './model-catalog.mjs'
+import { t } from '../i18n/t.mjs'
 import { localProfileEngine } from '../partner/partner-launch-ui.mjs'
 
 const VENDORS_BEFORE_REPORT = Object.freeze(['claude', 'gemini'])
@@ -19,7 +20,7 @@ export function ownProgramOf(launcher, vendor) {
 export function remoteLaunchModelChoice(launcher, row, run) {
   const taken = remoteModelVendors(launcher).includes(row?.id)
   const c = launchModelChoices(row?.id, run, { engine: localProfileEngine(row?.profileId, launcher), remote: !taken })
-  return !c.show || taken ? c : { show: false, kind: '', vendor: '', models: [], note: NONE_TEXT }
+  return !c.show || taken ? c : { show: false, kind: '', vendor: '', models: [], note: Array.isArray(launcher?.launch_model_vendors) ? t('launch.model_not_taken') : NONE_TEXT }
 }
 
 export function launchModelView(choice, view) {

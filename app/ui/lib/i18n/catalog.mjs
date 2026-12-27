@@ -8,6 +8,7 @@ export const CATALOG = {
   "device.this_browser": { "zh-Hant": "這個瀏覽器", "en": "this browser" },
   "device.this_computer": { "zh-Hant": "這台電腦", "en": "this computer" },
   "device.this_phone": { "zh-Hant": "這支手機", "en": "this phone" },
+  "launch.model_not_taken": { "zh-Hant": "那台電腦現在不能替這一家選型號，會用它自己的設定", "en": "That computer can’t pick a model for this one right now. It will use its own setting." },
   "login.copy_url": { "zh-Hant": "複製登入網址", "en": "Copy sign-in link" },
   "login.copy_url_failed": { "zh-Hant": "複製不了，再按一次試試。", "en": "Couldn't copy it. Try again." },
   "login.keyring_locked": { "zh-Hant": "這台電腦的登入由系統金鑰庫保管，金鑰庫現在鎖著。解鎖後會自動接下去。", "en": "The system keyring keeps this computer's sign-in, and it's locked. ASN continues on its own once you unlock it." },

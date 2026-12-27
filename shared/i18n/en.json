@@ -8,6 +8,7 @@
   "device.this_browser": "this browser",
   "device.this_computer": "this computer",
   "device.this_phone": "this phone",
+  "launch.model_not_taken": "That computer can’t pick a model for this one right now. It will use its own setting.",
   "login.copy_url": "Copy sign-in link",
   "login.copy_url_failed": "Couldn't copy it. Try again.",
   "login.keyring_locked": "The system keyring keeps this computer's sign-in, and it's locked. ASN continues on its own once you unlock it.",

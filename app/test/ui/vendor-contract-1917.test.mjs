@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
 import path from 'node:path'
 import { ROOT, capsOf, checkContract, gapsOf, loadVendors, readRepoText } from '../helpers/vendor-contract.mjs'
 import { OPS, WAKE_ENGINES, menuItems } from '../../ui/lib/partner/partner-ops.mjs'
@@ -31,6 +32,8 @@ test('#1917 少寫一項、狀態亂寫、沒寫原因、多一家或少一家�
     [d => { d.vendors.muse.routes.pi = { supported: false, why: '' } }, /muse\.json 的 pi 不支援，要寫 why/],
     [d => { d.vendors.deepseek.routes.local.items.terminal = { status: 'done' } }, /deepseek\.json 的 local 沒有終端畫面，「terminal」要寫 na/],
     [d => { d.vendors.deepseek.routes.local.items.answer = { status: 'na', why: '沒有畫面' } }, /「answer」沒有終端畫面也做得到，不能寫 na/],
+    [d => { d.vendors.muse.routes.pi = { supported: false, status: 'done', why: '接不上' } }, /muse\.json 的 pi 整種開法用不到時，狀態只能寫 todo、cannot/],
+    [d => { d.vendors.grok.routes.local.items.stuck = { status: 'done' } }, /「stuck」是 acp 共用的同一支程式，狀態要一樣：gemini 寫 partial、grok 寫 done/],
     [d => { delete d.shared.pi.items.handover }, /routes\/pi\.json 少了「handover」/],
   ]
   for (const [spoil, want] of broken) {
@@ -54,7 +57,7 @@ test('#1917 定義指到的檔搬走、函式改名，會紅', () => {
   d.contract.items[0].plug = ['shared/沒有這個檔.json', 'app/src-tauri/src/bridge/slash.rs#no_such_fn']
   const got = checkContract(d).join('\n')
   assert.match(got, /找不到檔案 shared\/沒有這個檔\.json/)
-  assert.match(got, /slash\.rs 裡沒有 no_such_fn/)
+  assert.match(got, /slash\.rs 裡沒有定義 no_such_fn/)
 })
 
 const machines = machinesByNode({ machines: [{ node: 'H', launcher: { profiles: [{ id: 'claude' }], cwd_allow: ['D:/x'] }, online: true }] })
@@ -108,10 +111,29 @@ test('#1917 定義裡的操作名稱要跟程式收的一樣；還沒接上的�
   }
 })
 
-test('#1917 換班的流程只有一份：Claude 也走 handover_with，別處不另寫一條請前任寫交接', () => {
-  const rs = code('app/src-tauri/src/bridge/partner_ops/handover.rs')
-  assert.match(rs, /self\.handover_with\(op, &ClaudeSide/)
-  assert.doesNotMatch(code('app/src-tauri/src/bridge/partner_ops/resume_ops.rs'), /ask_handoff_text|wait_for_handoff/)
+test('#1917 叫停：操作還沒接上時沒有一家能寫能用；接上之後，選單按得動的才寫能用', () => {
+  const pending = data.contract.opsPending.includes('interrupt')
+  for (const [vendor, engine] of [['claude', 'claude'], ['codex', 'codex'], ['gemini', 'gemini'], ['grok', 'grok'], ['muse', MUSE_CODE_ENGINE], ['deepseek', 'deepseek'], ['minimax', 'minimax']]) {
+    const item = menuItems(partner(engine), ctx).find(i => i.key === 'interrupt')
+    const done = capsOf(data, vendor, 'local').interrupt.status === 'done'
+    if (pending || !item?.ok) assert.equal(done, false, `${vendor} 的「interrupt」：畫面上按不動，不能寫能用`)
+  }
+})
+
+const HANDOVER_HOME = ['handover.rs', 'handoff_ask.rs', 'handoff_wait.rs']
+const asksForHandoff = files => files.filter(([name, text]) => !HANDOVER_HOME.includes(name) && /\b(?:ask_handoff_text|wait_for_handoff|HANDOFF_DETAIL_RULES)\b/.test(text)).map(([name]) => name)
+
+test('#1917 換班的流程只有一份：Claude 也走 handover_with；請前任寫交接的話、等它寫完，整個資料夾別處都不另寫', () => {
+  const dir = 'app/src-tauri/src/bridge/partner_ops'
+  assert.match(code(`${dir}/handover.rs`), /self\.handover_with\(op, &ClaudeSide/)
+  const files = fs.readdirSync(path.join(ROOT, dir)).filter(f => f.endsWith('.rs') && !f.endsWith('_tests.rs') && f !== 'tests.rs').map(f => [f, code(`${dir}/${f}`).replace(/^\s*\/\/.*$/gm, '')])
+  assert.ok(files.length > 20)
+  assert.deepEqual(asksForHandoff(files), [])
+  assert.deepEqual(asksForHandoff([...files, ['codex_new.rs', 'self.wait_for_handoff(op, t, path)']]), ['codex_new.rs'])
+})
+
+test('#1917 說明寫的版本和項目數，跟定義檔一樣', () => {
+  assert.match(code('docs/design/VENDOR-CONTRACT.md'), new RegExp(`contract\\.json\`，${data.contract.items.length} 項，現在第 ${data.contract.version} 版`))
 })
 
 test('#1917 pi 還不會自己回來時表上不能寫好了；會了之後表要跟著改', () => {
@@ -126,6 +148,9 @@ test('#1917 列缺口：看得出哪一家缺哪一項，共用的有標出來�
   const codex = gapsOf(d, { vendor: 'codex' }).filter(r => r.route === 'local').map(r => r.id)
   assert.ok(codex.includes('rename') && !codex.includes('mail-in'))
   assert.equal(gapsOf(d, { vendor: 'minimax' }).find(r => r.route === 'pi' && r.id === 'handover').shared, true)
+  const off = gapsOf(copy(), { vendor: 'minimax' }).filter(r => r.route === 'cloud')
+  assert.deepEqual(off.map(r => [r.id, r.status]), [['*', 'cannot']], '整種開法用不到的也要列，不能看起來像沒缺')
+  assert.ok(off[0].why)
   const run = spawnSync(process.execPath, [path.join(ROOT, 'app/test/tools/vendor-gaps.mjs'), 'codex', '--all'], { encoding: 'utf8' })
   assert.equal(run.status, 0, run.stderr)
   assert.match(run.stdout, /｜rename｜改名/)

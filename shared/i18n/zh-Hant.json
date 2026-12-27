@@ -7,6 +7,7 @@
   "device.this_browser": "這個瀏覽器",
   "device.this_computer": "這台電腦",
   "device.this_phone": "這支手機",
+  "launch.model_not_taken": "那台電腦現在不能替這一家選型號，會用它自己的設定",
   "login.copy_url": "複製登入網址",
   "login.copy_url_failed": "複製不了，再按一次試試。",
   "login.keyring_locked": "這台電腦的登入由系統金鑰庫保管，金鑰庫現在鎖著。解鎖後會自動接下去。",
