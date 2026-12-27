@@ -73,3 +73,42 @@ async fn _8000_定時是誰交代的_重開後還記得_不用回的不寄_取�
     assert_eq!(room_bodies(&h)[1], "群組的的結果");
     assert!(replies_to(&h, 2).is_empty() && replies_to(&h, 3).len() == 1, "{:?}", h.fr.sent());
 }
+
+async fn late_in_room(what: &str) -> (EH, tempfile::TempDir, PathBuf) {
+    let (mut h, dir) = grok("Gemini").await;
+    let gate = dir.path().join("late");
+    room_for(&h, vec![(2, &format!("@@BG {what}={}", gate.display()))]);
+    h.core.pull_rooms(now()).await;
+    (h, dir, gate)
+}
+
+#[tokio::test]
+async fn _8337_背景工作的結果貼出去時斷線_先留著_排在前一則後面_接回來照順序各貼一次() {
+    let (mut h, _dir, gate) = late_in_room("檢查").await;
+    let live = std::mem::replace(&mut h.core.relay, super::super::room_net_it::dead());
+    h.wait("第一句留著", |h| h.core.room_outbox_len() == 1).await;
+    std::fs::write(&gate, "").unwrap();
+    h.wait("結果也留著", |h| h.core.room_outbox_len() == 2).await;
+    assert!(room_bodies(&h).is_empty(), "{:?}", room_bodies(&h));
+    h.core.relay = live;
+    h.core.room_outbox_tick(now() + 20_000).await;
+    h.core.room_outbox_tick(now() + 600_000).await;
+    let got = room_bodies(&h);
+    assert_eq!((got.len(), got[1].as_str(), h.core.room_outbox_len()), (2, "檢查的結果", 0), "{got:?}");
+}
+
+#[tokio::test]
+async fn _8337_背景工作的結果遇到外線斷了_太長也整份留著_接回來照順序貼完() {
+    let (mut h, _dir, gate) = late_in_room(&"長".repeat(19_000)).await;
+    h.wait("先貼一句", |h| !room_bodies(h).is_empty()).await;
+    let before = room_bodies(&h).len();
+    let (_l, r) = super::super::room_net_it::wall();
+    let live = std::mem::replace(&mut h.core.relay, r);
+    std::fs::write(&gate, "").unwrap();
+    h.wait("兩段都留著", |h| h.core.room_outbox_len() == 2).await;
+    h.core.relay = live;
+    h.core.room_outbox_tick(now() + 20_000).await;
+    let got = room_bodies(&h);
+    assert_eq!(got.len(), before + 2);
+    assert!(got[before].contains("接下一則") && got[before + 1].ends_with("的結果"));
+}

@@ -29,6 +29,7 @@ impl Core {
 
     pub async fn pull_rooms(&mut self, now: u64) {
         self.now = now;
+        self.rooms_behind = true;
         let list = match self.relay.api("room_list&brief=1", None).await {
             Ok(v) => v.get("rooms").and_then(Value::as_array).cloned().unwrap_or_default(),
             Err(e) => {
@@ -36,6 +37,7 @@ impl Core {
                 return;
             }
         };
+        self.rooms_behind = false;
         for id in std::mem::take(&mut self.room_gave_up) {
             let Some(who) = self.idx(&id).map(|i| self.pending[i].target.clone()) else { continue };
             self.on_fail(&id, &crate::bridge::engines::acp_worker::half_done(&who, CHANNEL_GIVE_UP)).await;
@@ -56,7 +58,7 @@ impl Core {
                 };
                 let window = rooms::member_window(&member);
                 let as_agent = if window.is_empty() { String::new() } else { format!("&as_agent={}", crate::relay::encode_component(&window)) };
-                for _ in 0..ROOM_PAGES {
+                for page in 1..=ROOM_PAGES {
                     if last_seq <= cur {
                         break;
                     }
@@ -64,6 +66,7 @@ impl Core {
                         Ok(r) => r,
                         Err(e) => {
                             self.log.line(&format!("room_read failed room={room_id} member={member}: {e}"));
+                            self.rooms_behind = true;
                             break;
                         }
                     };
@@ -79,6 +82,7 @@ impl Core {
                         if msg.get("for_me").and_then(Value::as_bool) == Some(true) && !skip && !self.handle_room_msg(&room, &member, msg).await {
                             self.room_dup_queue(&room_id, &member, seq, &msgs);
                             done = false;
+                            self.rooms_behind = true;
                             break;
                         }
                         self.room_dup_passed(&room_id, seq, &member);
@@ -99,6 +103,7 @@ impl Core {
                         }
                         break;
                     }
+                    self.rooms_behind |= page == ROOM_PAGES && last_seq > cur;
                 }
             }
         }
@@ -405,15 +410,17 @@ impl Core {
     }
 
     pub(super) async fn post_room_why(&self, r: &RoomRef, body: &str) -> Result<(), String> {
-        self.post_room_as(r, body, &crate::relay::new_client_id()).await
+        let res = self.relay.api("room_post", Some(room_post_body(r, body, &crate::relay::new_client_id()))).await;
+        self.room_posted(r, res)
     }
 
     pub(super) async fn post_room_as(&self, r: &RoomRef, body: &str, client_id: &str) -> Result<(), String> {
-        let mut b = json!({ "room": r.id, "body": body, "client_id": client_id });
-        if !r.window.is_empty() {
-            b["from_agent"] = json!(r.window);
-        }
-        match self.relay.api("room_post", Some(b)).await {
+        let res = self.relay.post_room_tell_unsent(room_post_body(r, body, client_id)).await;
+        self.room_posted(r, res)
+    }
+
+    fn room_posted(&self, r: &RoomRef, res: Result<Value, String>) -> Result<(), String> {
+        match res {
             Ok(_) => Ok(()),
             Err(e) => {
                 if e.contains("HTTP 429") {
@@ -425,4 +432,12 @@ impl Core {
             }
         }
     }
+}
+
+fn room_post_body(r: &RoomRef, body: &str, client_id: &str) -> Value {
+    let mut b = json!({ "room": r.id, "body": body, "client_id": client_id });
+    if !r.window.is_empty() {
+        b["from_agent"] = json!(r.window);
+    }
+    b
 }
