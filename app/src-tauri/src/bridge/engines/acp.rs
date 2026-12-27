@@ -1,6 +1,7 @@
 mod options;
 mod roster;
-use options::{session_models, ModelOption, Reopen};
+pub(crate) use options::session_models;
+use options::{ModelOption, Reopen};
 use super::acp_approvals::{parse_mail_text, Approvals};
 use super::acp_admin::{holding, names_clash, Slot};
 use super::acp_client::{AcpClient, AcpOpts};
