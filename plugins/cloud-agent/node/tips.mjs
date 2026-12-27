@@ -6,26 +6,32 @@ import { cfg, ensureDir, externalBlock, writeAtomic } from './lib.mjs'
 const BUNDLED = path.join(path.dirname(fileURLToPath(import.meta.url)), 'mail-tips.json')
 const NAME_MAX = 40
 const ENGINES = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', agy: 'Antigravity' }
-const NUDGE_LINE = /^（(?=.{1,80} 傳送了一個震動）$)(?:[^（）]|（[^（）]*）)+ 傳送了一個震動）$/
+const OLD_NUDGE = '想回應的話，就回一個震動：寄一封內文只有「（你的名字 傳送了一個震動）」的信，不用另外回信。'
+const OLD_CALL = '（語音通話中，請簡短口語回答）'
+const ASK_MAX = 10
 
 const readJson = file => { try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return null } }
 const keptFile = v => path.join(cfg.home, 'tips', `${v}.json`)
 const isVersion = v => Number.isSafeInteger(v) && v > 0
 const texts = rows => Array.isArray(rows) && rows.every(r => typeof r === 'string')
-const usable = c => isVersion(c?.v) && [c.head, c.foot, c.about, c.status?.from, c.status?.self, c.status?.line, c.status?.line_with_state, c.status?.late].every(t => typeof t === 'string')
-  && Array.isArray(c.common) && c.common.every(x => typeof x?.text === 'string') && texts(c.vendors?.auto) && Object.values(c.vendors).every(texts)
-  && [c.acts, c.status.quota, c.status.state].every(group => group && texts(Object.values(group)))
+const usable = c => {
+  const { fixed, changing, foot } = c ?? {}, S = changing?.status
+  return isVersion(c?.v) && texts([foot, fixed?.head, fixed?.about, changing?.head, changing?.about, S?.from, S?.self, S?.line, S?.line_with_state, S?.late])
+    && Array.isArray(fixed.common) && fixed.common.every(x => typeof x?.text === 'string') && texts(fixed.vendors?.auto) && Object.values(fixed.vendors).every(texts)
+    && [changing.acts, S.quota, S.state].every(group => group && texts(Object.values(group)))
+}
 
 const bundled = () => readJson(BUNDLED)
 function catalogOf(v) {
   const own = bundled()
   if (v === undefined || own?.v === v) return own
-  return isVersion(v) ? readJson(keptFile(v)) : null
+  const kept = isVersion(v) ? readJson(keptFile(v)) : null
+  return usable(kept) ? kept : null
 }
 
 export const lackingOf = versions => [...new Set(versions)].filter(v => isVersion(v) && !catalogOf(v))
 
-export const askForTips = lacking => `&tips=1${lacking.length ? `&tip_texts=${lacking.join(',')}` : ''}`
+export const askForTips = lacking => `&tips=1${lacking.length ? `&tip_texts=${lacking.slice(0, ASK_MAX).join(',')}` : ''}`
 
 export function keepTexts(list) {
   if (!Array.isArray(list)) return
@@ -56,31 +62,28 @@ function statusLine(s, S) {
 export function tipsText(tips, vendor = tips?.vendor) {
   const c = tips && catalogOf(tips.v)
   if (!c) return ''
-  const key = Object.hasOwn(c.vendors, vendor ?? '') ? vendor : 'auto'
+  const { fixed, changing, foot } = c
+  const key = Object.hasOwn(fixed.vendors, vendor ?? '') ? vendor : 'auto'
+  const lines = rows => rows.map(s => statusLine(s, changing.status))
+  const changed = [
+    ...(tips.acts ?? []).filter(a => Object.hasOwn(changing.acts, a)).map(a => changing.acts[a]),
+    ...lines(tips.status ?? []),
+    ...(tips.now ? [fill(changing.status.late, { at: taipei(tips.now.at) }), ...lines(tips.now.status)] : []),
+  ]
   return [
-    `${c.head} ${fill(c.about, { v: tips.v, at: taipei(tips.at) })}`,
-    ...c.common.filter(x => !(x.skip ?? []).includes(key)).map(x => x.text),
-    ...c.vendors[key],
-    ...(tips.acts ?? []).filter(a => Object.hasOwn(c.acts, a)).map(a => c.acts[a]),
-    ...(tips.status ?? []).map(s => statusLine(s, c.status)),
-    ...(tips.now ? [fill(c.status.late, { at: taipei(tips.now.at) }), ...tips.now.status.map(s => statusLine(s, c.status))] : []),
-    c.foot,
+    `${fixed.head} ${fill(fixed.about, { v: tips.v })}`,
+    ...fixed.common.filter(x => !(x.skip ?? []).includes(key)).map(x => x.text),
+    ...fixed.vendors[key],
+    ...(changed.length ? [`${changing.head} ${fill(changing.about, { at: taipei(tips.at) })}`, ...changed] : []),
+    foot,
   ].join('\n')
 }
 
-const callLine = c => `（${c.acts.call}）`
-function ownTips(m) {
-  const c = catalogOf()
-  if (!c) return null
-  const [first, second] = String(m.body ?? '').split('\n').map(l => l.trim())
-  const seen = { nudge: NUDGE_LINE.test(first) && second === c.acts.nudge, voice: m.voice === true, call: first === callLine(c), group: Boolean(m.room) }
-  return { v: c.v, at: m.received_at ?? m.created_at, vendor: 'cloud', acts: Object.keys(seen).filter(k => seen[k]), status: [] }
-}
-
 function withoutTold(body, acts, v) {
-  const lines = String(body ?? '').split('\n'), known = [catalogOf(v), bundled()].filter(Boolean)
-  if (acts.includes('call') && known.some(c => lines[0]?.trim() === callLine(c))) lines.shift()
-  if (acts.includes('nudge') && known.some(c => lines[1]?.trim() === c.acts.nudge)) lines.splice(1, 1)
+  const lines = String(body ?? '').split('\n')
+  const told = act => [catalogOf(v), bundled()].map(c => c?.changing?.acts?.[act]).filter(Boolean)
+  if (acts.includes('nudge') && [OLD_NUDGE, ...told('nudge')].includes(lines[1]?.trim())) lines.splice(1, 1)
+  if (acts.includes('call') && lines.length > 1 && [OLD_CALL, ...told('call').map(t => `（${t}）`)].includes(lines[0].trim())) lines.shift()
   return lines.join('\n')
 }
 
@@ -102,14 +105,13 @@ export function senderLine(m) {
   return `寄件人：${name}（${where ? `${where}，` : ''}${status}）`
 }
 
-export function mailParts(m, { fresh = true } = {}) {
-  const given = m.tips ?? (fresh ? ownTips(m) : null)
+export function mailParts(m) {
   let tips = ''
-  try { tips = tipsText(given) } catch (e) { console.error(`這封信的 ASN 提示讀不懂，先不顯示，信照常處理（${e.message}）`) }
-  return { sender_line: senderLine(m), tips_text: tips, body: tips ? withoutTold(m.body, given.acts ?? [], given.v) : m.body }
+  try { tips = tipsText(m.tips, 'cloud') } catch (e) { console.error(`這封信的 ASN 提示讀不懂，先不顯示，信照常處理（${e.message}）`) }
+  return { sender_line: senderLine(m), tips_text: tips, body: tips ? withoutTold(m.body, m.tips.acts ?? [], m.tips.v) : m.body }
 }
 
-export function mailText(m, how) {
-  const { sender_line, tips_text, body } = mailParts(m, how)
+export function mailText(m) {
+  const { sender_line, tips_text, body } = mailParts(m)
   return [sender_line, ...(tips_text ? [tips_text] : []), externalBlock({ ...m, body })].join('\n')
 }

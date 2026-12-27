@@ -17,13 +17,12 @@ async function openLink() {
   catch (e) { log(`link unavailable: ${e.message}（照舊用門鈴與輪詢收信）`) }
 }
 
-const lacking = new Set(), asked = new Set()
+const TIPS_AGAIN_MS = 600_000
+const lacking = new Set(), asked = new Map()
+const dueTips = () => [...lacking].filter(v => !(Date.now() - asked.get(v) < TIPS_AGAIN_MS))
 const wantTips = mails => lackingOf(mails.map(m => m?.tips?.v)).forEach(v => lacking.add(v))
 async function fillTips() {
-  const fresh = [...lacking].filter(v => !asked.has(v))
-  if (!fresh.length) return
-  fresh.forEach(v => asked.add(v))
-  await pullMail()
+  if (dueTips().length) await pullMail()
 }
 
 function storeMail(m) {
@@ -38,7 +37,9 @@ function storeMail(m) {
 const INBOX_FULL = 50
 async function pullMail() {
   const mark = link?.mark()
-  const { messages = [], tip_texts } = await api('inbox', { query: askForTips([...lacking]) })
+  const want = dueTips()
+  want.forEach(v => asked.set(v, Date.now()))
+  const { messages = [], tip_texts } = await api('inbox', { query: askForTips(want) })
   keepTexts(tip_texts)
   const still = lackingOf([...lacking])
   for (const v of [...lacking]) if (!still.includes(v)) lacking.delete(v)

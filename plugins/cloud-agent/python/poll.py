@@ -33,6 +33,8 @@ USAGE_SENT = os.path.join(HOME, "usage-sent.json")
 HOLDING = os.path.join(HOME, "holding.json")
 RENAMED = os.path.join(HOME, "renamed.json")
 TIPS = os.path.join(HOME, "tips")
+TIPS_ASKED = os.path.join(TIPS, "asked.json")
+TIPS_AGAIN_SECS = 600
 BUNDLED_TIPS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mail-tips.json")
 LAST_POLL = os.path.join(HOME, "last-poll.json")
 OPS_WAIT_SECS = 90
@@ -479,16 +481,26 @@ def lacking_tips():
     return sorted(v for v in {v for v in wanted if is_version(v)} if v != bundled.get("v") and not os.path.exists(os.path.join(TIPS, f"{v}.json")))
 
 
+def due_tips():
+    asked, now = read_json(TIPS_ASKED, {}), time.time()
+    asked = {v: at for v, at in asked.items() if isinstance(at, (int, float)) and 0 <= now - at < TIPS_AGAIN_SECS} if isinstance(asked, dict) else {}
+    due = [v for v in lacking_tips() if str(v) not in asked][:10]
+    if due:
+        os.makedirs(TIPS, mode=0o700, exist_ok=True)
+        write_json(TIPS_ASKED, {**asked, **{str(v): now for v in due}})
+    return due
+
+
 def keep_texts(texts):
     for c in texts if isinstance(texts, list) else []:
-        if isinstance(c, dict) and is_version(c.get("v")) and not os.path.exists(os.path.join(TIPS, f"{c['v']}.json")):
+        if isinstance(c, dict) and is_version(c.get("v")) and all(isinstance(c.get(k), dict) for k in ("fixed", "changing")) and not os.path.exists(os.path.join(TIPS, f"{c['v']}.json")):
             os.makedirs(TIPS, mode=0o700, exist_ok=True)
             write_json(os.path.join(TIPS, f"{c['v']}.json"), c)
 
 
-def pull_mail(seen, new):
-    lacking = lacking_tips()
-    status, out = api("inbox", query="&tips=1" + ("&tip_texts=" + ",".join(map(str, lacking)) if lacking else ""))
+def pull_mail(seen, new, texts=None):
+    texts = due_tips() if texts is None else texts
+    status, out = api("inbox", query="&tips=1" + ("&tip_texts=" + ",".join(map(str, texts)) if texts else ""))
     if status != 200:
         return status, out.get("error")
     keep_texts(out.get("tip_texts"))
@@ -616,8 +628,9 @@ def poll():
         take_ops()
         if status == 200:
             pull_rooms(seen, new)
-            if any(isinstance(m.get("tips"), dict) for m in new) and lacking_tips():
-                pull_mail(seen, new)
+            texts = due_tips()
+            if texts:
+                pull_mail(seen, new, texts)
         tell_senders()
         print(json.dumps({"status": status, **({"error": error} if error else {}), "registered": registered, "new_count": len(new),
                           "new": [{k: m.get(k) for k in ("id", "trust", "from_node", "from_agent", "expects_reply")} for m in new]},

@@ -14,7 +14,7 @@ const USAGE: &str = "用法：
   名字片段：只列名字或位址含這段字的（不分大小寫）。--json：每位一個物件（address、node、name、online、device、receivable、background、here；有額度資料的多一個 quota）。";
 
 const TIPS: &str = include_str!("../../../../shared/mail-tips.json");
-const QUOTA_WORDS: &str = "/status/quota";
+const QUOTA_WORDS: &str = "/changing/status/quota";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct WhoRow {

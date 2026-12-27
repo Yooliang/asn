@@ -46,9 +46,9 @@ if (argv[0] === '--claim') {
   const seen = new Set()
   const list = mails.filter(m => m?.id && !seen.has(m.id) && seen.add(m.id)).filter(m => all || !done.has(m.id)).filter(m => !agent || owner(m) === agent)
   const toLine = m => !m.to_agent ? '（未指定）' : cfg.names.includes(m.to_agent) ? m.to_agent : `${owner(m)}（信上寫 ${m.to_agent}）`
-  const partsOf = m => { const { sender_line, tips_text } = mailParts(m, { fresh: !done.has(m.id) }); return { sender_line, tips_text } }
+  const partsOf = m => { const { sender_line, tips_text } = mailParts(m); return { sender_line, tips_text } }
   const tag = m => { if (done.has(m.id)) return '[已處理] '; const a = claimedAge(m.id); return a !== null && a <= CLAIM_TTL_MS ? '[處理中] ' : '' }
   if (json) for (const m of list) console.log(JSON.stringify({ ...m, ...partsOf(m), done: done.has(m.id), processing: tag(m) === '[處理中] ' }))
   else if (!list.length) console.log(all ? '（信箱是空的）' : '（沒有未處理的信）')
-  else for (const m of list) console.log(`${tag(m)}收件=${toLine(m)} 時間=${m.created_at ?? ''}${m.reply_to ? ` 回覆的信=${m.reply_to}` : ''}${m.room ? ` 編號=${idArg(m.id)}` : ''}\n${mailText(m, { fresh: !done.has(m.id) })}\n`)
+  else for (const m of list) console.log(`${tag(m)}收件=${toLine(m)} 時間=${m.created_at ?? ''}${m.reply_to ? ` 回覆的信=${m.reply_to}` : ''}${m.room ? ` 編號=${idArg(m.id)}` : ''}\n${mailText(m)}\n`)
 }
