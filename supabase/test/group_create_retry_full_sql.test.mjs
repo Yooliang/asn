@@ -5,7 +5,7 @@ import { SUPABASE_STUBS, migrationFiles, readMigration, runnable } from '../tool
 import { destructiveParts } from '../../release/migration_risk.mjs'
 
 closeAtEnd()
-const F = '20261226720000_group_create_retry_full.sql'
+const F = '20261227110000_group_create_retry_full.sql'
 const PREV = '20261214900000_group_name_check.sql'
 const files = migrationFiles()
 const mig = readMigration(F)
