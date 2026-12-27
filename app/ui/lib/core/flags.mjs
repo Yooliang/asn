@@ -4,6 +4,10 @@ export const LAUNCH_INSTALL_BTN = false
 
 export const PI_VIA_READY = true
 
+export const CODEX_MANAGE_UI = false
+
+export const codexManageOn = () => CODEX_MANAGE_UI === true || globalThis.__smokeCodexManage === true
+
 export const launchInstallOn = () => LAUNCH_INSTALL_BTN === true || globalThis.__smokeLaunchInstallBtn === true
 
 export const agentInstallUiOn = () => AGENT_INSTALL_UI === true || globalThis.__smokeAgentInstallUi === true
@@ -28,5 +32,12 @@ export const FLAGS = Object.freeze([
     value: PI_VIA_READY,
     purpose: '開新夥伴對話框的「經 pi」選項是否就緒',
     readers: Object.freeze(['ui/pages/list/list.js']),
+  }),
+  Object.freeze({
+    name: 'CODEX_MANAGE_UI',
+    value: CODEX_MANAGE_UI,
+    purpose: 'Codex 夥伴的詳情、改名、關閉、喚醒，和替別台開 Codex 時選型號',
+    readers: Object.freeze(['ui/lib/launch/model-catalog.mjs', 'ui/lib/partner/partner-ops.mjs']),
+    via: Object.freeze(['codexManageOn']),
   }),
 ])

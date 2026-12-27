@@ -25,5 +25,6 @@
   "partner.new_chat_forget": "不寫交接，它不會記得之前聊過的內容",
   "partner.new_chat_mail": "新的對話只帶著收發室記的往來記錄（最近的一段）",
   "partner.new_chat_old": "那台電腦的 ASN 還不能這樣開新對話，請先更新",
-  "partner.new_chat_who": "這種夥伴還不能從這裡開新對話"
+  "partner.new_chat_who": "這種夥伴還不能從這裡開新對話",
+  "partner.new_chat_window": "會關掉現在的視窗，用同一個名字再開一個"
 }

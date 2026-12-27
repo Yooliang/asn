@@ -13,6 +13,7 @@ mod attach_tests;
 mod avatar_tests;
 mod card_tests;
 mod card_request_tests;
+mod codex_mail_tests;
 mod confirm_tests;
 mod has_metadata_4399_tests;
 mod image_hint_tests;

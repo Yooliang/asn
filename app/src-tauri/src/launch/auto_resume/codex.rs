@@ -1,0 +1,54 @@
+use super::KnownEntry;
+#[cfg(term_host)]
+use super::RealDeps;
+#[cfg(term_host)]
+use crate::partner::id::SessionId;
+use crate::launch::codex_open::desk::{codex_profile, manage_on, Desk, RealDesk, MSG_NO_PROFILE};
+use crate::launch::config::{check_launch, LaunchConfig, LaunchReq};
+use crate::launch::opening::{self, Opener};
+use std::path::Path;
+
+pub(super) fn back(e: &KnownEntry) -> bool {
+    e.engine == crate::bridge::engines::codex::ENGINE_ID && manage_on()
+}
+
+#[cfg_attr(not(term_host), allow(dead_code))]
+pub(super) fn is_open(e: &KnownEntry) -> bool {
+    RealDesk.is_open(&e.facts.session)
+}
+
+#[cfg_attr(not(term_host), allow(dead_code))]
+pub(super) fn open(config: &LaunchConfig, e: &KnownEntry, desk: &dyn Desk) -> Result<u32, String> {
+    let session = e.facts.session.as_str();
+    let look = desk.look(session)?.ok_or("找不到原本的對話紀錄")?;
+    let profile = codex_profile(config).ok_or(MSG_NO_PROFILE)?;
+    if !Path::new(&look.cwd).is_dir() {
+        return Err(format!("原本的工作資料夾（{}）已經不存在或不能用", look.cwd));
+    }
+    let mut req = LaunchReq { profile: &profile, name: &e.name, cwd: look.cwd.clone() };
+    check_launch(config, &mut req, &[], 0)?;
+    if desk.name_open(&e.name, session) {
+        return Err("已經有同名的 Codex 視窗開著".into());
+    }
+    let opener = Opener::of(e.id.as_ref());
+    if !opening::claim(session, opener.clone()) {
+        return Err(opening::BUSY.to_string());
+    }
+    let cwd = crate::launch::local::strip_verbatim_prefix(&req.cwd);
+    let opened = desk.resume(config, &e.name, &cwd, session);
+    if opened.is_err() {
+        opening::release(session, opener);
+    }
+    opened
+}
+
+#[cfg(term_host)]
+impl RealDeps {
+    pub(super) fn note_native(&self, e: &KnownEntry) {
+        if crate::launch::win_term::take_native_why().is_some() {
+            if let (Ok(sid), Ok(mut n)) = (e.facts.session.parse::<SessionId>(), self.native.lock()) {
+                n.insert(sid);
+            }
+        }
+    }
+}

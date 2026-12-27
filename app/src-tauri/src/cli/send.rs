@@ -1,4 +1,4 @@
-use super::caller::{backend, find_caller, identity, relay, whoami};
+use super::caller::{backend, find_caller, identity, relay, whoami, Caller};
 use super::env::Env;
 use super::upload::{attachment_text, prepare_files, tall_image_hint, upload_items, EXIT_ATTACH_MISSING, MAX_FILES};
 use super::{Fail, Io, R};
@@ -159,6 +159,10 @@ fn explain(e: String, more: &str) -> Fail {
 }
 
 pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
+    post(argv, env, io, &|| find_caller(env, "寄信")).await
+}
+
+pub async fn post(argv: &[String], env: &Env, io: &mut Io<'_>, sender: &dyn Fn() -> R<Caller>) -> R<i32> {
     let a = parse_args(argv)?;
     if a.help {
         io.outln(&usage());
@@ -213,8 +217,7 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
         }
     }
     let id = identity(env, true)?;
-    let me = find_caller(env, "寄信")?; // 先認人，再寄
-    // 同節點可以寄（例如寄給本機的 ASN）：信經後端回到本機橋，照一般信轉交。只擋「寄給自己這個視窗」
+    let me = sender()?;
     if to_node == id.node && !to_agent.is_empty() && me.is_me(&to_agent) {
         return Err(Fail::new(1, format!("收件人就是你自己（{}/{}）；不能寄給自己", id.node, me.name)));
     }
