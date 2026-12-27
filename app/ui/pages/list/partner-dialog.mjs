@@ -74,9 +74,6 @@ export const dlgAuto = computed(() => autoRunFor(dlgRow.value, {
   piReady: PI_VIA_READY && piChoice.value.ok,
   piWhy: PI_VIA_READY && !piChoice.value.ok ? piChoice.value.why : '',
 }))
-// 第 2 頁「型號」（#539 之四）：這家有清單、開在這台才出現；預設＝不指定（照原本的開法）。清單跟「切換模型」同一份（switchModelsFor）
-// 只能經 pi 的廠牌（DeepSeek、MiniMax）同一格改成 pi 的模型清單（dlgPiPick）
-// #2355 P3：清單向本機讀（agent_models）。Claude 讀不到清單，放別名；別台電腦的下拉是 P4，這裡不出。讀取狀態與 pending 自動再問都在 local-models.mjs
 const launchModelViews = ref({})
 const remoteModelViews = ref({})
 const modelLoader = createModelLoader({ fetch: a => modelsApi.agentModels(a), vendorLabel: v => (v === 'gemini' ? 'Gemini' : v === 'codex' ? 'Codex' : v), narrow: v => v !== 'codex', onChange: viewsSetter(launchModelViews) })

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { ROOT, capsOf, checkContract, gapsOf, loadVendors, readRepoText } from '../helpers/vendor-contract.mjs'
-import { WAKE_ENGINES, menuItems } from '../../ui/lib/partner/partner-ops.mjs'
+import { OPS, WAKE_ENGINES, menuItems } from '../../ui/lib/partner/partner-ops.mjs'
 import { machinesByNode } from '../../ui/lib/mobile/mobile-launch.mjs'
 import { launchModelChoices } from '../../ui/lib/launch/model-catalog.mjs'
 
@@ -23,7 +23,7 @@ test('#1917 少寫一項、狀態亂寫、沒寫原因、多一家或少一家�
   const broken = [
     [d => { delete d.vendors.codex.routes.local.items.rename }, /codex\.json 的 local 少了「rename」/],
     [d => { d.vendors.grok.routes.local.items.close.status = '應該可以' }, /grok\.json 的 local 的「close」沒寫狀態/],
-    [d => { delete d.vendors.codex.routes.local.items.rename.why }, /codex\.json 的 local 的「rename」是「還沒做」，要寫 why/],
+    [d => { d.vendors.codex.routes.local.items.rename = { status: 'todo' } }, /codex\.json 的 local 的「rename」是「還沒做」，要寫 why/],
     [d => { d.vendors.gemini.routes.local.items.dance = { status: 'done' } }, /沒定義的項目「dance」/],
     [d => { delete d.vendors.minimax }, /對不上/],
     [d => { delete d.vendors.muse.routes.pi }, /muse\.json 的 pi 沒寫/],
@@ -91,16 +91,36 @@ test('#1917 表上寫的要和遠端開窗放行的廠牌、開的時候選型�
   }
 })
 
+test('#1917 定義裡的操作名稱要跟程式收的一樣；還沒接上的列在待接，接上了要拿掉', () => {
+  const { items, opsPending } = data.contract
+  const known = JSON.parse(`[${/const KNOWN_OPS: \[&str; \d+\] = \[([^\]]+)\]/.exec(code('app/src-tauri/src/bridge/partner_ops.rs'))[1]}]`)
+  for (const i of items) for (const op of [i.op, i.escape].filter(Boolean)) assert.ok(known.includes(op) || opsPending.includes(op), `「${i.id}」的操作 ${op} 程式不認得，也沒列在待接`)
+  for (const op of opsPending) {
+    assert.ok(!known.includes(op) && !OPS.includes(op), `${op} 已經接上了，從 contract.json 的 opsPending 拿掉`)
+    assert.ok(items.some(i => i.op === op || i.escape === op), `${op} 沒有哪一項在用`)
+  }
+})
+
+test('#1917 換班的流程只有一份：Claude 也走 handover_with，別處不另寫一條請前任寫交接', () => {
+  const rs = code('app/src-tauri/src/bridge/partner_ops/handover.rs')
+  assert.match(rs, /self\.handover_with\(op, &ClaudeSide/)
+  assert.doesNotMatch(code('app/src-tauri/src/bridge/partner_ops/resume_ops.rs'), /ask_handoff_text|wait_for_handoff/)
+})
+
 test('#1917 pi 還不會自己回來時表上不能寫好了；會了之後表要跟著改', () => {
   assert.equal(code('app/src-tauri/src/launch/auto_resume.rs').includes('PI_MANUAL'), !works('deepseek', 'pi', 'come-back'))
 })
 
 test('#1917 列缺口：看得出哪一家缺哪一項，共用的有標出來；指令印得出來', () => {
-  const codex = gapsOf(data, { vendor: 'codex' }).filter(r => r.route === 'local').map(r => r.id)
-  assert.ok(codex.includes('handover') && !codex.includes('mail-in'))
-  assert.equal(gapsOf(data, { vendor: 'minimax' }).find(r => r.id === 'handover').shared, true)
-  const run = spawnSync(process.execPath, [path.join(ROOT, 'app/test/tools/vendor-gaps.mjs'), 'codex'], { encoding: 'utf8' })
+  const d = copy()
+  d.vendors.codex.routes.local.items.rename = { status: 'todo', why: '還沒寫' }
+  d.vendors.codex.routes.local.items['mail-in'] = { status: 'done' }
+  d.shared.pi.items.handover = { status: 'todo', why: '還沒寫' }
+  const codex = gapsOf(d, { vendor: 'codex' }).filter(r => r.route === 'local').map(r => r.id)
+  assert.ok(codex.includes('rename') && !codex.includes('mail-in'))
+  assert.equal(gapsOf(d, { vendor: 'minimax' }).find(r => r.id === 'handover').shared, true)
+  const run = spawnSync(process.execPath, [path.join(ROOT, 'app/test/tools/vendor-gaps.mjs'), 'codex', '--all'], { encoding: 'utf8' })
   assert.equal(run.status, 0, run.stderr)
-  assert.match(run.stdout, /還沒做｜rename｜改名/)
+  assert.match(run.stdout, /｜rename｜改名/)
   assert.equal(spawnSync(process.execPath, [path.join(ROOT, 'app/test/tools/vendor-gaps.mjs'), '沒這家'], { encoding: 'utf8' }).status, 1)
 })

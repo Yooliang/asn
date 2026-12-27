@@ -37,7 +37,7 @@ impl PartnerOps {
         match desk.look(sid) {
             Err(e) => failed(e),
             Ok(None) => failed(CODEX_GONE),
-            Ok(Some(look)) if op.op == "info" => self.info_codex(partner, sid, &look),
+            Ok(Some(look)) if op.op == "info" => self.info_codex(partner, &look),
             Ok(Some(look)) => self.close_codex(op, partner, sid, &look),
         }
     }
@@ -83,12 +83,12 @@ impl PartnerOps {
         ok(detail, Some(json!({ "engine": CODEX_ENGINE, "pid": done["pid"], "kept_terminal": done["kept_terminal"] })))
     }
 
-    fn info_codex(&self, partner: &Partner, sid: &str, look: &Look) -> OpResult {
+    fn info_codex(&self, partner: &Partner, look: &Look) -> OpResult {
         let os = self.env.os();
         let table = os.processes();
         let directory = self.directory.lock().unwrap().clone();
         let pid = directory.and_then(|d| codex_ops::resolve(os, &table, &d, &partner.id).ok()).map(|t| t.pid);
-        let mut r = json!({ "engine": CODEX_ENGINE, "session_id": sid, "status": look.status });
+        let mut r = json!({ "engine": CODEX_ENGINE, "status": look.status });
         if let Some(m) = &look.model {
             r["model"] = json!(clean(m, 80));
         }

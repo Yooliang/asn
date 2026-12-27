@@ -228,7 +228,8 @@ fn _1917_codex_詳情_交出型號_思考強度_資料夾_時間_對話編號_�
     c.set_look("busy");
     let v = c.run("info", json!({})).result.unwrap();
     assert_eq!((&v["engine"], &v["model"], &v["effort"], &v["status"]), (&json!("codex"), &json!("gpt-6-sol"), &json!("high"), &json!("busy")));
-    assert_eq!((&v["session_id"], &v["started_at"], &v["pid"], &v["opened_by"]), (&json!(T), &json!(1_798_346_948_000u64), &json!(610), &json!("user")));
+    assert_eq!((&v["started_at"], &v["pid"], &v["opened_by"]), (&json!(1_798_346_948_000u64), &json!(610), &json!("user")));
+    assert_eq!(v.get("session_id"), None, "共用接口：對話編號不送");
     assert_eq!(v["cwd"], json!(c.r.work.to_string_lossy()));
     assert!(v.get("context").is_none());
 
