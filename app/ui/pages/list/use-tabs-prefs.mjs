@@ -29,7 +29,7 @@ import {
   projectsShown, savedMe, skin, uiScale
 } from './startup-prefs.mjs'
 import {
-  activityTick, avatars, conn, core, dims, friendsAct, hidesOwnTab, hub, nodeKinds, nodeNames, refreshRooms, roomRows, roomsPace, rosterReady,
+  activityTick, avatars, conn, core, dims, friendsAct, hidesOwnTab, hub, keptDevices, nodeKinds, nodeNames, refreshRooms, roomRows, roomsPace, rosterReady,
   setLastSyncedAvatar, ui, win
 } from './core-roster.mjs'
 import { isNarrow } from '../../lib/roster/merge.mjs'
@@ -134,8 +134,9 @@ export function useTabsPrefs() {
       if (!isDevice.value && !isNarrow({ mode: ui.mode, width: win.width })) return []
       const { flat, tabKey, groupDim } = narrowRosterPlan({ narrow: isNarrow({ mode: ui.mode, width: win.width }), skin: skin.value, tabDim: dims.tabDim, groupDim: dims.groupDim, groupPicked: dims.groupPicked, tab: tab.value, only: keepOnlyView(onlyView.value, onlyOptions.value) })
       const o = { tabDim: dims.tabDim, tabKey, groupDim, selfNode: info.node, selfName: selfDeviceName.value, nodeNames: nodeNames.value, deviceOrder: devPrefs.deviceOrder, groupOrder: dims.groupOrder, sortBy: dims.sortBy, projects: projectsShown.value, rooms: projectRooms.value, searchKey: flat ? tabKey : null, query: query.value, plainText: plain, pins: chatPins.value }
-      const base = withoutNoticeItems(rosterShownGroups(activeFriends(friendsAct.value), o))
-      const archived = rosterShownGroups(archivedFriends(friendsAct.value), { ...o, rooms: [] }).flatMap(g => g.items).filter(f => !isNoticeFriend(f))
+      const rows = keptDevices(friendsAct.value)
+      const base = withoutNoticeItems(rosterShownGroups(activeFriends(rows), o))
+      const archived = rosterShownGroups(archivedFriends(rows), { ...o, rooms: [] }).flatMap(g => g.items).filter(f => !isNoticeFriend(f))
       return withArchivedGroup(injectPendingGroups(base, launchPending.value.filter(p => !tabKey || dims.tabDim !== 'device' || p.node === tabKey), groupDim), archived)
     })
     const narrowRooms = computed(() => (!byProject.value && isNarrow({ mode: ui.mode, width: win.width }) ? hub.rows({ query: query.value, plainText: plain }) : []))
