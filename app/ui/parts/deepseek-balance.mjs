@@ -2,7 +2,7 @@ import { AsnButton, AsnStatus } from '../lib/core/ui-kit.mjs'
 import { t } from '../lib/i18n/t.mjs'
 import { formatCheckTime } from '../lib/update/update.mjs'
 import { QUOTA_TEXT } from '../lib/account/quota-readers.mjs'
-import { amountsText, failText, needsRead } from '../lib/account/deepseek-balance.mjs'
+import { amountsText, failText, balanceStale } from '../lib/account/deepseek-balance.mjs'
 
 export const AsnDeepseekBalance = {
   name: 'AsnDeepseekBalance',
@@ -19,7 +19,7 @@ export const AsnDeepseekBalance = {
       key.value = ''
       open.value = false
     }
-    onMounted(() => { if (needsRead(props.st)) act('deepseek-balance-read') })
+    onMounted(() => { if (balanceStale(props.st)) act('deepseek-balance-read') })
     return { act, t, QUOTA_TEXT, open, key, save, amountsText, failText, formatCheckTime }
   },
   template: `<li class="dv-qrow" data-reader="deepseek">

@@ -579,8 +579,6 @@ impl Worker {
         super::acp_models::set(file, &key, model)
     }
 
-    /// 驅動用佇列項目帶來的型號啟動成功了：把「實際套用的型號」（st.model）記下來（見 acp_models），只寫一次。
-    /// 啟動失敗走不到這裡，所以檔案不會被動到；寫不進去只記 log（這次執行照型號跑，重開 ASN 後回到原本的）
     fn record_started_model(&self, d: &dyn Driver) {
         let (pending, model) = {
             let mut s = self.st.lock().unwrap();
@@ -591,7 +589,7 @@ impl Worker {
         }
         if !d.runs_model(&model) {
             let mut s = self.st.lock().unwrap();
-            if s.model == model {
+            if s.model == model && (pending.is_some() || d.current_model().is_some()) {
                 s.model.clear();
             }
             drop(s);

@@ -58,8 +58,8 @@
           "why": "沒有實際試過"
         },
         "slash": {
-          "status": "todo",
-          "why": "只當一般文字送過去，背景跑時也沒有終端可打"
+          "status": "done",
+          "why": "/model、/new、/clear、/stop 由收發室代做，其他的擋下來講原因；沒有實際試過"
         },
         "rename": {
           "status": "done",
@@ -86,8 +86,8 @@
           "why": "查過做得到，還沒寫"
         },
         "handover": {
-          "status": "partial",
-          "why": "只會開新對話，不寫交接"
+          "status": "done",
+          "why": "寫好交接再換新對話，下一封信來才接著做；沒有實際試過"
         },
         "auto-handover": {
           "status": "todo",
@@ -98,8 +98,8 @@
           "why": "還沒寫"
         },
         "interrupt": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "沒有實際試過"
         },
         "busy": {
           "status": "done",
@@ -126,8 +126,8 @@
           "why": "還沒寫"
         },
         "stuck": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "done",
+          "why": "五分鐘沒有動靜就自動中止這一輪，並寫信告訴寄件人；沒有實際試過"
         },
         "context": {
           "status": "done",
@@ -156,7 +156,7 @@
       "items": {
         "login": {
           "status": "partial",
-          "why": "打得開 pi，要自己打 /login meta；沒登入時開新夥伴那頁還不會提示可以經 pi。用 Meta 帳號算 Muse 訂閱，用金鑰照用量另外計費，這台會寫是哪一種，別台看不出來",
+          "why": "打得開 pi，要自己打 /login meta；沒登入時開新夥伴那頁會講怎麼登入。用 Meta 帳號算 Muse 訂閱，用金鑰照用量另外計費，這台會寫是哪一種，別台看不出來",
           "issues": [
             6764
           ]

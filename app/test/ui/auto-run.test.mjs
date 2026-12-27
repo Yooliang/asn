@@ -133,7 +133,7 @@ test('別台的廠牌卡：那台沒有的標尚未安裝（反灰）；只能�
   const brief = cards => cards.map(c => [c.id, c.badge.text, c.disabled])
   assert.deepEqual(brief(launchVendorCards({ profiles: prof(['claude']), cwd_allow: ['D:/work'] })), [['claude', '終端畫面', false], ['gemini', '尚未安裝', true], ['grok', '尚未安裝', true], ['muse', 'ASN 要先更新', true], ['deepseek', '尚未安裝', true], ['minimax', '尚未安裝', true]], '只有 Claude：其餘都尚未安裝，DeepSeek、MiniMax 也是（沒有 pi）')
   const L = { profiles: prof(['claude', 'gemini', 'pi']), cwd_allow: ['D:/work'], pi_models: [{ provider: 'minimax', model: 'MiniMax-M3' }] }
-  assert.deepEqual(brief(launchVendorCards(L)), [['claude', '終端畫面', false], ['gemini', '無終端畫面', false], ['minimax', '終端畫面', false], ['deepseek', '尚未登入', false], ['grok', '尚未安裝', true], ['muse', 'ASN 要先更新', true]], '有 pi 與模型清單：清單裡只有 minimax → deepseek 尚未登入、minimax 可選')
+  assert.deepEqual(brief(launchVendorCards(L)), [['claude', '終端畫面', false], ['gemini', '無終端畫面', false], ['minimax', '終端畫面', false], ['muse', '尚未登入', false], ['deepseek', '尚未登入', false], ['grok', '尚未安裝', true]], '有 pi 與模型清單：清單裡只有 minimax → deepseek 尚未登入、minimax 可選')
   const noList = launchVendorCards({ profiles: prof(['claude', 'pi']), cwd_allow: ['D:/work'] })
   assert.deepEqual(brief(noList).filter(([id]) => id === 'deepseek' || id === 'minimax'), [['deepseek', '終端畫面', false], ['minimax', '終端畫面', false]], '有 pi 但那台沒回報模型清單：不知道有沒有登入，不標尚未登入、不反灰，只標開法')
   const out = loggedOutFromStates({ claude: STATE.LOGGED_OUT, grok: STATE.INSTALLED_LOGGED_OUT, gemini: STATE.LOGGED_OUT })

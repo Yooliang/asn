@@ -129,7 +129,7 @@ impl Driver for AcpDriver {
         self.sh.models.lock().unwrap().1.clone()
     }
     fn runs_model(&self, model: &str) -> bool {
-        self.a.cfg.roster_engine != "muse-code" || self.current_model().as_deref() == Some(model)
+        self.current_model().as_deref() == Some(model)
     }
     fn context_read(&self) -> ContextRead {
         let sid = self.session_id();

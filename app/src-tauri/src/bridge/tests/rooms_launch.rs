@@ -1939,7 +1939,6 @@ fn 守門_啟動端不寫型號記錄_型號只放佇列項目由工作者啟動
     assert!(!src.contains("acp_models::set(") && !src.contains("record_background_model") && !src.contains("restore_background_model"), "啟動端（launcher）不能寫型號紀錄");
     let begin = src.split("async fn begin(self: &Arc<Self>").nth(1).unwrap().split("async fn begin_term").next().unwrap();
     assert!(begin.contains("m2.as_deref()"), "型號要帶進 enqueue_background");
-    // 工作者端：啟動成功（ensure_driver 的 r? 之後）才記
     let w = crate::settings::src_scan::prod_source(include_str!("../engines/acp_worker.rs")).to_string();
     let ens = w.split("let r = d.start().await;").nth(1).unwrap();
     let (ok, rec) = (ens.find("r?;").unwrap(), ens.find("self.record_started_model(").unwrap());

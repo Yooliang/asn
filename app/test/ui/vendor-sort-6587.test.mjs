@@ -86,7 +86,7 @@ test('#6587 替別台開（真回報格式＋真 pi 清單）：畫面上能選�
   dlg.partnerDlg.node = 'desk2'
   try {
     const shown = await shownVendors()
-    assert.deepEqual(shown, [['Gemini', '無終端畫面'], ['MiniMax', '終端畫面'], ['Claude', '尚未登入'], ['DeepSeek', '尚未登入'], ['Grok', '尚未安裝'], ['Muse', 'ASN 要先更新']])
+    assert.deepEqual(shown, [['Gemini', '無終端畫面'], ['MiniMax', '終端畫面'], ['Claude', '尚未登入'], ['Muse', '尚未登入'], ['DeepSeek', '尚未登入'], ['Grok', '尚未安裝']])
     const narrow = launchVendorCards(remoteLaunchers.value.desk2, { loggedOut: { claude: true } }).map(v => [v.label, v.badge.text])
     assert.deepEqual(shown, narrow, '窄版用同一份資料與順序')
   } finally { dlg.partnerDlg.node = ''; dlg.dlgLoginOut.value = {}; remoteLaunchers.value = {} }
@@ -98,6 +98,6 @@ test('#6587 開在這台（真 pi 清單）：畫面上能選的在上，尚未�
   dlg.dlgLoginOut.value = { codex: true }
   dlg.partnerDlg.node = 'self'
   try {
-    assert.deepEqual(await shownVendors(), [['Claude', '終端畫面'], ['Gemini', '無終端畫面'], ['MiniMax', '終端畫面'], ['Codex', '尚未登入'], ['DeepSeek', '尚未登入'], ['Grok', '尚未安裝'], ['Muse', '尚未安裝']])
+    assert.deepEqual(await shownVendors(), [['Claude', '終端畫面'], ['Gemini', '無終端畫面'], ['MiniMax', '終端畫面'], ['Codex', '尚未登入'], ['Muse', '尚未登入'], ['DeepSeek', '尚未登入'], ['Grok', '尚未安裝']])
   } finally { dlg.partnerDlg.node = ''; dlg.dlgLoginOut.value = {}; cliTools.value = {} }
 })

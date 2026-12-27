@@ -29,7 +29,11 @@ test('#1917 別台沒裝 Muse Code、pi 有 Muse：卡片能選，開出來走 p
   assert.match(launchPiChoice(card, launcher).note, /看不出是哪一種/)
   const req = buildLaunchRequest({ node: 'H', name: '小繆', cwd: 'D:/w', first: '', profile: 'pi' }, { run: 'pi', row: card, launcher })
   assert.deepEqual([req.profile, req.pi_provider, req.pi_model], ['pi', 'meta', MUSE.model])
-  assert.equal(launchVendorCards({ ...launcher, pi_models: [] }).find(c => c.id === 'muse').disabled, true)
+  const out = launchVendorCards({ ...launcher, pi_models: [{ provider: 'minimax', model: 'MiniMax-M3' }] }).find(c => c.id === 'muse')
+  assert.deepEqual([out.disabled, out.badge.text], [false, '尚未登入'])
+  const how = launchPiChoice(out, { ...launcher, pi_models: [{ provider: 'minimax', model: 'MiniMax-M3' }] })
+  assert.equal(how.ok, false)
+  assert.match(how.why, /\/login meta/)
   const own = { ...launcher, profiles: [...launcher.profiles, { id: 'muse', mode: 'background' }] }
   assert.notEqual(launchVendorCards(own).find(c => c.id === 'muse').profileId, 'pi')
 })
