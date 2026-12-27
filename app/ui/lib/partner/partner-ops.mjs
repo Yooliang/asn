@@ -99,7 +99,6 @@ export const PI_MODEL_REMOTE_NOTE = '查不到這台的模型清單（要在這�
 export const PI_MODEL_HINT = '請輸入模型，例如 claude-sonnet-5 或 anthropic/claude-sonnet-5（只能用英數與 . _ : / @ + -，合起來最多 99 字）'
 export const ACP_NEWCONV_LABEL = '開新對話'
 export const STALE_TEXT = 'ASN 版本可能太舊，或沒有在跑'
-export { POLL_FAIL_TEXT } from './poll-trouble.mjs'
 export const LOST_TEXT = '沒有查到結果，請查看名單確認'
 
 const NON_AI_KINDS = new Set(['owner', 'person', 'human', 'phone', 'mobile', 'android', 'room', 'group'])

@@ -337,7 +337,7 @@ const app = createApp({
     const narrowAsks = reactive(useNarrowAsks({
       reactive, enabled: () => isPhone, drawerEnabled: () => accountAuthApi?.supported?.() === true, askApi: mobileAskApi, accountAuth: accountAuthApi, verifyApi: peerVerifyApi,
       openLink: linkApi.openLink, notify: pageResult, readClipboard: () => navigator.clipboard.readText(), signedIn: () => reloginBar.signedIn, visible: () => listScreen.visible(),
-      deviceName: node => deviceNameOf(node, { nodeNames: nodeNames.value, friends: friends.value }), realName: node => displayDeviceName(realNames.value[node]), bellTaps, onAuthorized: ({ node, account, healthy }) => { if (!healthy) authPending.start(node, account); void accounts.refreshRoster(); void accounts.loadReports([node]) },
+      deviceName: node => deviceNameOf(node, { nodeNames: nodeNames.value, friends: friends.value }), realLabel: node => displayDeviceName(realNames.value[node]), bellTaps, onAuthorized: ({ node, account, healthy }) => { if (!healthy) authPending.start(node, account); void accounts.refreshRoster(); void accounts.loadReports([node]) },
       sheetNav: { nav: narrowSheetNav, push: pushNarrowSheet, gate: narrowSheetGate }, onVisible: fn => listScreen.onVisibility(fn),
     }))
     const narrowAccountAuth = Object.freeze({ ...accountAuthApi, authorize: pick => narrowAsks.openRelogin(pick) })

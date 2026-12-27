@@ -10,6 +10,7 @@
   "chat.no_such_message": "群組裡還沒有第 {n} 則。",
   "chat.older_full": "這裡最多顯示最近 {n} 則，更早的沒有刪掉，只是這裡看不到。",
   "common.cancel": "取消",
+  "common.progress_unknown": "暫時查不到進度",
   "device.this_browser": "這個瀏覽器",
   "device.this_computer": "這台電腦",
   "device.this_phone": "這支手機",

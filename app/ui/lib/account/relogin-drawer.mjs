@@ -114,7 +114,7 @@ export function pickRequest(raw, { node, label, used, shortId = '' }) {
   return rows.find(r => LOGIN_PROGRAMS.includes(r.program) && !carriesShortId(r.purpose) && isClaudeLink(r.link)) ?? null
 }
 
-const fresh = () => ({ active: false, node: '', label: '', name: '', account: '', route: 'legacy', step: 'prepare', req: null, left: 0, deadline: 0, code: '', error: '', openErr: '', note: '', reason: '', canBack: false, healthy: false, needsPair: false, trusted: false, options: [], challengeId: '', pairCode: '', pairError: '', picking: false })
+const fresh = () => ({ active: false, node: '', label: '', realLabel: '', account: '', route: 'legacy', step: 'prepare', req: null, left: 0, deadline: 0, code: '', error: '', openErr: '', note: '', reason: '', canBack: false, healthy: false, needsPair: false, trusted: false, options: [], challengeId: '', pairCode: '', pairError: '', picking: false })
 
 export function createReloginDrawer({ setupApi, askApi, authApi = null, verifyApi = null, openPage, readClipboard, notify, onAuthorized = () => {}, onClose = () => {}, reactive = x => x, now = () => Date.now(), setIntervalFn = setInterval, clearIntervalFn = clearInterval }) {
   const setup = setupApi ?? authApi
@@ -290,8 +290,8 @@ export function createReloginDrawer({ setupApi, askApi, authApi = null, verifyAp
   async function pollFlow(list) {
     const g = gen
     if (device() && !shortId) return sending || !rid ? undefined : fetchDevice(g)
-    if (list && device() && matchCount(list, { node: s.node, label: s.name, used, shortId }) > 1) { rid = ''; return fail(FLOW_TEXT.several, false) }
-    const found = list ? pickRequest(list, { node: s.node, label: s.name, used, shortId: device() ? shortId : '' }) : null
+    if (list && device() && matchCount(list, { node: s.node, label: s.realLabel, used, shortId }) > 1) { rid = ''; return fail(FLOW_TEXT.several, false) }
+    const found = list ? pickRequest(list, { node: s.node, label: s.realLabel, used, shortId: device() ? shortId : '' }) : null
     if (found) {
       const linked = device() ? { ...found, link: readyUrl, linkHost: loginLinkHost(readyUrl) ?? '' } : found
       if (s.req?.id !== found.id) return onRequest(linked)
@@ -372,12 +372,12 @@ export function createReloginDrawer({ setupApi, askApi, authApi = null, verifyAp
     Object.assign(s, { needsPair: true, trusted, step: 'pair', note: '' })
   }
 
-  async function open(node, label, account = '', { route = 'legacy', name = '' } = {}) {
+  async function open(node, label, account = '', { route = 'legacy', realLabel = '' } = {}) {
     if (running && s.node === node && s.step !== 'fail') { s.active = true; return }
     abandoned.delete(node)
     close()
     const asDevice = route === 'device' && authApi !== null
-    Object.assign(s, { active: true, node: String(node ?? ''), label: String(label ?? ''), name: String(name || (label ?? '')), account: String(account ?? ''), route: asDevice ? 'device' : 'legacy' })
+    Object.assign(s, { active: true, node: String(node ?? ''), label: String(label ?? ''), realLabel: String(realLabel || (label ?? '')), account: String(account ?? ''), route: asDevice ? 'device' : 'legacy' })
     running = true; renewing = false; renews = 0
     startTimers()
     if (asDevice) return beginDevice()
@@ -402,7 +402,7 @@ export function createReloginDrawer({ setupApi, askApi, authApi = null, verifyAp
     if (s.trusted) return Object.assign(s, { step: 'pairCode', pairError: '', pairCode: '' })
     s.picking = true
     let r = null
-    try { r = await authApi.nodeKey(s.node, s.name) } catch (e) {
+    try { r = await authApi.nodeKey(s.node, s.realLabel) } catch (e) {
       if (g !== gen) return
       s.picking = false
       return fail(setupErrorText(e), false)
@@ -456,7 +456,7 @@ export function createReloginDrawer({ setupApi, askApi, authApi = null, verifyAp
       if (s.step === 'signing') { s.active = false; return }
       if (s.step === 'prepare') {
         if (device()) return close()
-        abandoned.set(s.node, { label: s.name, ...watch }); return close()
+        abandoned.set(s.node, { label: s.realLabel, ...watch }); return close()
       }
       const id = s.req?.id
       if (id) refused.add(s.node)
@@ -491,7 +491,7 @@ export function createReloginDrawer({ setupApi, askApi, authApi = null, verifyAp
     s.code = text; s.error = ''
   }
 
-  const sought = () => ({ node: s.node, label: s.name })
+  const sought = () => ({ node: s.node, label: s.realLabel })
   const claimsDevice = r => r?.program === AUTH_PROGRAM && running && device() && sameDevice(r.nodeName, sought()) && (shortId === '' || String(r.purpose ?? '').endsWith(shortIdMark(shortId)))
   const claims = r => claimsDevice(r) || (LOGIN_PROGRAMS.includes(r?.program) && !device() && ((running && sameDevice(r.nodeName, sought())) || [...abandoned].some(([node, a]) => sameDevice(r.nodeName, { node, label: a.label }))))
 

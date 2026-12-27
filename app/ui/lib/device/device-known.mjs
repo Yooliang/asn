@@ -113,7 +113,7 @@ export function joinKnown(devs, peers) {
   for (const p of Array.isArray(peers) ? peers : []) {
     if (!p?.node) continue
     const row = inList.get(p.node)
-    byNode[p.node] = row?.name && row.name === p.label ? { ...p, label: row.label } : p
+    byNode[p.node] = row?.realLabel && row.realLabel === p.label ? { ...p, label: row.label } : p
     if (!inList.has(p.node)) old.push(p)
   }
   return { byNode, old }
@@ -129,10 +129,10 @@ export function joinKnown(devs, peers) {
 export function removedDevices(rows, peers) {
   const list = Array.isArray(rows) ? rows : []
   const inRows = new Set(list.map(d => d?.key).filter(Boolean))
-  const live = new Set(list.filter(d => d && !d.removed && d.label).map(d => d.name || d.label))
+  const live = new Set(list.filter(d => d && !d.removed && d.label).map(d => d.realLabel || d.label))
   const restore = list.filter(d => d?.removed).map(d => ({ key: d.key, label: d.label, kind: 'restore', firstSeen: '' }))
   const gone = (!list.length ? [] : Array.isArray(peers) ? peers : []).filter(p => p?.node && !inRows.has(p.node) && !live.has(p.label))
-  const twin = p => gone.some(q => q !== p && q.label === p.label) || list.some(d => d?.removed && (d.name || d.label) === p.label)
+  const twin = p => gone.some(q => q !== p && q.label === p.label) || list.some(d => d?.removed && (d.realLabel || d.label) === p.label)
   const forget = gone.map(p => (twin(p) && displayDeviceName(p.label) ? { ...p, label: nameWithTail(p.node, p.label) } : p))
     .map(p => ({ key: p.node, label: p.label, kind: 'forget', firstSeen: dateText(p.firstSeenMs), peer: p }))
   return { items: [...restore, ...forget], count: restore.length + forget.length }

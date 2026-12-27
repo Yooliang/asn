@@ -146,7 +146,7 @@ test('名單上已經沒有的舊設備只標它自己，現在用的那台照�
 
 test('改名框帶的是真的名字，不把末 4 碼存回去', async () => {
   await load(PAIR)
-  assert.deepEqual(treeNow().filter(d => d.key === A).map(d => [d.label, d.name, d.named]), [['ubuntu（1111）', 'ubuntu', true]])
+  assert.deepEqual(treeNow().filter(d => d.key === A).map(d => [d.label, d.realLabel, d.named]), [['ubuntu（1111）', 'ubuntu', true]])
 })
 
 test('認得的紀錄照代號對到那一台；同名舊紀錄照舊併進現在那一列；只剩紀錄的兩台同名也分得出來', async () => {
@@ -165,7 +165,7 @@ test('從手機替那台授權：標題看得出是哪一台，記下來的名�
   const asks = useNarrowAsks({
     reactive: Vue.reactive, enabled: () => false, drawerEnabled: () => true, askApi: {}, accountAuth: r.api, verifyApi: { challenge: async () => ({ state: 'ok', id: 'CH1', options: [] }) },
     openLink: async () => {}, notify: () => {}, readClipboard: async () => '', signedIn: () => true, visible: () => true, bellTaps: [], onAuthorized: () => {}, setIntervalFn: () => 0,
-    deviceName: () => 'ubuntu（1111）', realName: () => 'ubuntu', sheetNav: { nav, push: () => true, gate: { busy: () => false, whenSettled: async () => {} } },
+    deviceName: () => 'ubuntu（1111）', realLabel: () => 'ubuntu', sheetNav: { nav, push: () => true, gate: { busy: () => false, whenSettled: async () => {} } },
   })
   asks.openRelogin({ node: A, label: 'ubuntu（1111）', account: 'a@x.test', route: 'device' })
   await settle()
@@ -174,7 +174,7 @@ test('從手機替那台授權：標題看得出是哪一台，記下來的名�
   await press('next')
   assert.deepEqual(r.w.calls.find(c => c[0] === 'nodeKey'), ['nodeKey', A, 'ubuntu'], '這個名字會寫進這支手機記住的設備')
   assert.equal(claims({ nodeName: 'ubuntu', program: 'Claude Code 授權' }), true, '後台的請求只帶原本的名字')
-  assert.match(jsSource('ui/pages/list/list.js'), /realName: node => displayDeviceName\(realNames\.value\[node\]\)/)
+  assert.match(jsSource('ui/pages/list/list.js'), /realLabel: node => displayDeviceName\(realNames\.value\[node\]\)/)
 })
 
 test('新設備取代卡：同名的看得出是哪一台，沿用的名字寫原本的', async () => {

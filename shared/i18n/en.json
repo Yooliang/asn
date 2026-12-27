@@ -11,6 +11,7 @@
   "chat.no_such_message": "Message {n} isn't in this group yet.",
   "chat.older_full": "Only the latest {n} messages are shown here. Older ones haven't been deleted.",
   "common.cancel": "Cancel",
+  "common.progress_unknown": "Can't check progress right now",
   "device.this_browser": "this browser",
   "device.this_computer": "this computer",
   "device.this_phone": "this phone",

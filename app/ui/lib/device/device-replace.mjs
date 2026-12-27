@@ -44,18 +44,18 @@ export function replaceCardsView(raw, { now = Date.now(), pick = {}, removed = [
     if (removed.includes(node)) continue
     const cands = (Array.isArray(c?.candidates) ? c.candidates : [])
       .filter(x => str(x?.node) && !removed.includes(str(x.node)))
-      .map(x => ({ id: str(x.node), name: str(x.name) || '舊設備', line: lastSeenText(x.last_seen, now), renames: x.renames !== false }))
+      .map(x => ({ id: str(x.node), real: str(x.name) || '舊設備', line: lastSeenText(x.last_seen, now), renames: x.renames !== false }))
     if (!node || !cands.length) continue
     const real = str(c.name) || '新設備'
-    const shown = (id, name) => ([real, ...cands.map(x => x.name)].filter(n => n === name).length > 1 ? nameWithTail(id, name) : name)
-    for (const x of cands) x.label = shown(x.id, x.name)
+    const shown = (id, own) => ([real, ...cands.map(x => x.real)].filter(r => r === own).length > 1 ? nameWithTail(id, own) : own)
+    for (const x of cands) x.label = shown(x.id, x.real)
     const name = shown(node, real)
     const sel = cands.some(x => x.id === pick[node]) ? pick[node] : cands[0].id
-    const { label: selLabel, name: selName, renames } = cands.find(x => x.id === sel)
+    const { label: selLabel, real: selReal, renames } = cands.find(x => x.id === sel)
     out.push({
       id: node, phone: isPhoneDevice({ platform: str(c.platform) }), name, sel,
       title: REPLACE_TEXT.title(isPhoneDevice({ platform: str(c.platform) })), intro: REPLACE_TEXT.intro(name),
-      candidates: cands, keepLabel: REPLACE_TEXT.keep, replaceLabel: REPLACE_TEXT.replace(selLabel), explain: REPLACE_TEXT.explain(selLabel, renames, selName),
+      candidates: cands, keepLabel: REPLACE_TEXT.keep, replaceLabel: REPLACE_TEXT.replace(selLabel), explain: REPLACE_TEXT.explain(selLabel, renames, selReal),
     })
   }
   return out
@@ -99,7 +99,7 @@ export function createReplaceFlow({ state, api, beforeReplace = async () => true
     if (!ready) { state.error = REPLACE_TEXT.syncFirst; state.busy = ''; return false }
     try {
       const r = await api.replace(newNode, oldNode)
-      state.note = replaceDoneNote({ already: r?.already === true, renamed: r?.renamed === true }, old.name)
+      state.note = replaceDoneNote({ already: r?.already === true, renamed: r?.renamed === true }, old.real)
     } catch (e) { fail('取代', e); state.busy = ''; return false }
     try { await afterReplace(oldNode, newNode) } catch (e) { log('[ASN] 取代後更新畫面沒成功', msgOf(e)) }
     await load()
