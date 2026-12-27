@@ -68,8 +68,7 @@
       ]
     },
     "handover": {
-      "status": "todo",
-      "why": "還沒寫"
+      "status": "done"
     },
     "auto-handover": {
       "status": "todo",

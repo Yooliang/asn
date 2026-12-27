@@ -169,6 +169,12 @@ impl OpsEnv for LocalEnv {
     fn launch_pi_session(&self, config: &LaunchConfig, name: &str, cwd: &str, session_file: &str) -> Result<u32, String> {
         self.0.launch_pi_session(config, name, cwd, session_file)
     }
+    fn launch_pi_fresh(&self, config: &LaunchConfig, name: &str, cwd: &str, session_id: &str, first_words: &str) -> Result<u32, String> {
+        self.0.launch_pi_fresh(config, name, cwd, session_id, first_words)
+    }
+    fn pi_can_join(&self) -> Result<(), String> {
+        self.0.pi_can_join()
+    }
     fn session_partners(&self, session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         self.0.session_partners(session)
     }

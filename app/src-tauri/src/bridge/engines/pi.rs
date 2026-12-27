@@ -39,7 +39,7 @@ fn clean_name(s: &str) -> String {
     t.trim().chars().take(PARTNER_NAME_MAX).collect::<String>().trim().to_string()
 }
 
-fn read_record(path: &Path) -> Option<Value> {
+pub(in crate::bridge) fn read_record(path: &Path) -> Option<Value> {
     if std::fs::metadata(path).ok()?.len() > WINDOW_MAX_BYTES {
         return None;
     }
@@ -181,7 +181,22 @@ pub fn write_inbox(home: &Path, sid: &str, id: &str, to: &str, text: &str, now_m
     crate::settings::atomic::write(&target, body.as_bytes(), crate::settings::atomic::QUEUE).map_err(|e| format!("寫入收件匣失敗：{e}"))
 }
 
-/// 順手清理：登記檔 pid 已死且超過一天沒更新的刪掉；沒有對應登記檔、超過 7 天沒動的收件匣整個刪掉。回傳刪了幾項
+pub fn carry_inbox(home: &Path, from: &str, to: &str) -> std::io::Result<usize> {
+    let (old, new) = (inbox_dir(home).join(from), inbox_dir(home).join(to));
+    let waiting: Vec<_> = match std::fs::read_dir(&old) {
+        Ok(rd) => rd.flatten().map(|e| e.path()).filter(|p| p.is_file() && p.extension().is_some_and(|x| x == "json")).collect(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => vec![],
+        Err(e) => return Err(e),
+    };
+    if !waiting.is_empty() {
+        std::fs::create_dir_all(&new)?;
+    }
+    for mail in &waiting {
+        std::fs::rename(mail, new.join(mail.file_name().unwrap_or_default()))?;
+    }
+    Ok(waiting.len())
+}
+
 pub fn cleanup(home: &Path, now_ms: u64, alive: impl Fn(u32) -> bool) -> usize {
     let (wd, ib) = (windows_dir(home), inbox_dir(home));
     let mut n = 0;

@@ -175,11 +175,18 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn pi_agent_dir(&self) -> PathBuf {
         crate::launch::pi_setup::agent_dir(std::env::var("PI_CODING_AGENT_DIR").ok().as_deref(), &crate::identity::home_dir())
     }
-    /// 接手（0.2 A5）：用本機 pi 的啟動設定，在 cwd 用 --session 開一個由 ASN 管理的 pi。回外層視窗 PID（測試換成假的）
     fn launch_pi_session(&self, config: &LaunchConfig, name: &str, cwd: &str, session_file: &str) -> Result<u32, String> {
         crate::launch::local::start_pi_session(config, name, cwd, session_file)
     }
-    /// 終端對照表裡記著這個對話編號的夥伴視窗列（同編號兩列以上＝空）。喚醒被擋時用它分辨「是不是 ASN 開的、卡住的接回」。預設沒有
+    fn launch_pi_fresh(&self, config: &LaunchConfig, name: &str, cwd: &str, session_id: &str, first_words: &str) -> Result<u32, String> {
+        crate::launch::local::start_pi_fresh(config, name, cwd, session_id, first_words)
+    }
+    fn pi_can_join(&self) -> Result<(), String> {
+        match crate::launch::pi::resolve_ext_state() {
+            crate::launch::pi::ExtState::Missing => Err(crate::launch::pi::NO_EXTENSION_MSG.into()),
+            _ => Ok(()),
+        }
+    }
     fn session_partners(&self, _session: &str) -> Vec<crate::launch::stuck_resume::PartnerRef> {
         Vec::new()
     }
@@ -684,6 +691,7 @@ mod takeover_perm;
 #[cfg(feature = "gui")]
 pub(crate) use self::takeover::{takeover, takeover_look, TakeoverLookReq, TakeoverReq};
 mod engine_ops;
+mod pi_handover;
 mod dispatch;
 mod mod_ops;
 mod basic_ops;

@@ -1,7 +1,7 @@
 use crate::launch::pi_models::safe_name;
 
 const CARRIED: [&str; 2] = ["--provider", "--model"];
-const REPLACED: [&str; 6] = ["--session", "--fork", "-c", "--continue", "-r", "--resume"];
+const REPLACED: [&str; 7] = ["--session", "--session-id", "--fork", "-c", "--continue", "-r", "--resume"];
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Reopen {

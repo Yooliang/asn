@@ -57,11 +57,8 @@ export const REASON = {
 const ACP_WHY = {
   resume: '這個夥伴由 ASN 內建通道執行，不需要喚醒；要重新啟動請用「重開」',
 }
-export const PI_OPS = ['info', 'rename', 'model', 'close']
-const PI_WHY = {
-  handover: '這是 pi 視窗，換班接手還沒開放',
-  restart: REASON.restartOnlyAcp,
-}
+export const PI_OPS = ['info', 'rename', 'model', 'handover', 'close']
+const PI_WHY = { restart: REASON.restartOnlyAcp }
 const PI_PROVIDER_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,49}$/
 const isPiModel = s => isValidModelId(s) && !/[[\]]/.test(s)
 export function parsePiModel(input) {
@@ -466,6 +463,7 @@ function progressOf(row, { op = row?.op, sentAt = 0, now = Date.now() } = {}) {
       if (op === 'resume' && row.result?.fresh === true) v.text = '已喚醒。之前沒有對話紀錄，從頭開始。'
       if (op === 'model' && row.result?.saved === false) v.text = '已切換模型，但重開 ASN 後會回到原本的模型。'
       if (op === 'handover') { const l = handoverLog(row.result); if (l.length) v.log = l }
+      if (op === 'handover' && row.result?.engine === 'pi' && row.result.dropped_args?.length) v.text += `，有 ${row.result.dropped_args.length} 個啟動參數沒帶過去`
       return v
     }
     case 'failed':

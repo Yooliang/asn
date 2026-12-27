@@ -55,6 +55,26 @@ impl PartnerOps {
         self.handover_with(op, &ClaudeSide { ops: self, op, seen: RefCell::new(t) })
     }
 
+    pub(super) fn ask_in_window(&self, op: &Op, t: &switch::Target, path: &Path) -> Result<Option<String>, OpResult> {
+        let label = clean(&t.name, PARTNER_NAME_MAX);
+        if let Err(e) = self.env.tell(&t.name, &ask_handoff_text(op.ask.who, op.ask.ctx_pct, op.ask.compactions, path)) {
+            self.log.line(&format!("partner_op handover: cannot ask {label} to write handoff: {}", clean(&e, 120)));
+            return Err(failed(handoff_wait::fail_text("沒能請它寫交接（訊息送不進那個視窗）")));
+        }
+        match self.wait_for_handoff(op, t, path) {
+            handoff_wait::HandoffWait::Written => Ok(None),
+            handoff_wait::HandoffWait::WindowGone => Err(failed(format!("舊視窗在等交接的時候被關掉了，{}", handoff_wait::FAIL_NEXT_GONE))),
+            handoff_wait::HandoffWait::Abandoned => {
+                self.log.line(&format!("partner_op handover: {label} was compacted again while the handoff was being written, round abandoned, old window left open (path {})", path.display()));
+                Err(abandoned(handoff_wait::abandon_text(op.ask.who == Notifier::System)))
+            }
+            handoff_wait::HandoffWait::TimedOut => {
+                self.log.line(&format!("partner_op handover: {label} did not finish the handoff in time, old window left open (path {})", path.display()));
+                Err(failed(handoff_wait::fail_text("等了很久（最長 3 小時），交接還沒寫完")))
+            }
+        }
+    }
+
     pub(super) fn handover_with(&self, op: &Op, side: &dyn HandoverSide) -> OpResult {
         if let Err(why) = side.ready() {
             return failed(why);
@@ -135,24 +155,7 @@ impl HandoverSide for ClaudeSide<'_> {
     }
 
     fn ask(&self, path: &Path) -> Result<Option<String>, OpResult> {
-        let (ops, op, t) = (self.ops, self.op, self.seen.borrow());
-        let label = clean(&t.name, PARTNER_NAME_MAX);
-        if let Err(e) = ops.env.tell(&t.name, &ask_handoff_text(op.ask.who, op.ask.ctx_pct, op.ask.compactions, path)) {
-            ops.log.line(&format!("partner_op handover: cannot ask {label} to write handoff: {}", clean(&e, 120)));
-            return Err(failed(handoff_wait::fail_text("沒能請它寫交接（訊息送不進那個視窗）")));
-        }
-        match ops.wait_for_handoff(op, &t, path) {
-            handoff_wait::HandoffWait::Written => Ok(None),
-            handoff_wait::HandoffWait::WindowGone => Err(failed(format!("舊視窗在等交接的時候被關掉了，{}", handoff_wait::FAIL_NEXT_GONE))),
-            handoff_wait::HandoffWait::Abandoned => {
-                ops.log.line(&format!("partner_op handover: {label} was compacted again while the handoff was being written, round abandoned, old window left open (path {})", path.display()));
-                Err(abandoned(handoff_wait::abandon_text(op.ask.who == Notifier::System)))
-            }
-            handoff_wait::HandoffWait::TimedOut => {
-                ops.log.line(&format!("partner_op handover: {label} did not finish the handoff in time, old window left open (path {})", path.display()));
-                Err(failed(handoff_wait::fail_text("等了很久（最長 3 小時），交接還沒寫完")))
-            }
-        }
+        self.ops.ask_in_window(self.op, &self.seen.borrow(), path)
     }
 
     fn unchanged(&self) -> Result<(), String> {
