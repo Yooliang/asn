@@ -38,7 +38,7 @@
         },
         "mail-in": {
           "status": "done",
-          "why": "在視窗打 /new 後，信還送到舊對話",
+          "why": "在視窗打 /new 後，信會跟到新的那段（Linux 寫好了，還沒進主線；Windows、Mac 還認不出來）",
           "issues": [
             7743
           ]
