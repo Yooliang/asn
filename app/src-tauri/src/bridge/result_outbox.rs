@@ -123,7 +123,14 @@ impl ResultOutbox {
     }
 
     async fn send_one(&self, item: &Unsent) -> Sent {
-        let sent = match self.relay.api(&item.action, Some(item.body.clone())).await {
+        let body = Some(item.body.clone());
+        let answer = match item.action.as_str() {
+            "partner_op_result" => self.relay.api("partner_op_result", body).await,
+            "launch_result" => self.relay.api("launch_result", body).await,
+            "launch_cancel_result" => self.relay.api("launch_cancel_result", body).await,
+            _ => Err("HTTP 404 not_found".to_string()),
+        };
+        let sent = match answer {
             Ok(_) => Sent::Arrived,
             Err(e) if e.ends_with("HTTP 404 not_found") || e.contains(" HTTP 400") => Sent::Over,
             Err(e) => return Sent::Later(e),

@@ -70,13 +70,16 @@ async fn _8493_先前那次晚到_不刪後來的結果_正在送的補報不重
 }
 
 #[tokio::test]
-async fn _8493_留超過七天的不再送_檔案壞掉當成沒有() {
+async fn _8493_留超過七天的_不是結果的都不送_檔案壞掉當成沒有() {
     let d = tempfile::tempdir().unwrap();
     let f = d.path().join("r.json");
     let (url, seen) = fake_server(200);
     let o = outbox(url, f.clone(), &[]);
     std::fs::write(&f, json!([{ "action": "launch_result", "id": "old", "body": { "id": "old" }, "at_ms": now_ms() - KEEP_MS - 1 }]).to_string()).unwrap();
     o.resend_round().await;
+    std::fs::write(&f, json!([{ "action": "leave", "id": "x", "body": { "id": "x" }, "at_ms": now_ms() }]).to_string()).unwrap();
+    o.resend_round().await;
+    assert!(o.waiting().is_empty());
     std::fs::write(&f, "{壞掉").unwrap();
     o.resend_round().await;
     assert_eq!(seen.lock().unwrap().len(), 0);
