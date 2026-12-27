@@ -24,11 +24,6 @@ const npmText = (upd, tool) => upd
   : { confirm: t('tool_install.npm_confirm_install', { tool }), running: t('tool_install.npm_running_install', { tool }) }
 const offered = (toolId, installKind) => toolId === 'claude' || installKind === 'npm'
 
-/**
- * 這一列該不該有鈕：旗標開、只有 Claude、這台能由 ASN 安裝（install_available，目前只有 Windows）才可能有。
- * 沒裝 → install；裝了且狀態是「有新版」→ update；已是最新版、暫時查不到、裝了但查不到最新 → 不放。
- * → 'install' | 'update' | null
- */
 export function installBtnKind({ enabled = LAUNCH_INSTALL_BTN, toolId, installKind, installAvail, installed, status } = {}) {
   if (enabled !== true || !offered(toolId, installKind) || installAvail !== true) return null
   if (installed === false) return 'install'

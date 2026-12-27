@@ -1,12 +1,9 @@
-//! 工具清單：與 `shared/agent-tools.catalog.json` 同步（issue #23／#48 共用）。
-
 use serde::Deserialize;
 
 const CATALOG_JSON: &str = include_str!("../../../../shared/agent-tools.catalog.json");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstallKind {
-    /// 請使用者到官網安裝；ASN 只偵測
     Manual,
     Verified,
     Npm,

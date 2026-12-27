@@ -1,5 +1,3 @@
-//! 使用者明確按下安裝後，才呼叫安裝流程；成功後可選擇開啟「登入用」終端機（不是一般啟動捷徑）。
-
 use super::catalog::{tool, InstallKind, ToolDef};
 use super::detect::binary_on_path;
 use super::types::InstallResult;
@@ -132,7 +130,6 @@ fn run_npm(def: &ToolDef) -> Result<String, String> {
     })
 }
 
-/// 驗證式安裝的分派：只認寫好流程的工具，其餘就算清單標了 `verified` 也不裝（清單是資料，流程才是把關）
 fn run_verified(def: &ToolDef) -> Result<String, String> {
     #[cfg(windows)]
     {
@@ -277,8 +274,6 @@ mod tests {
         assert!(e.contains("請到官網"), "{e}");
     }
 
-    /// 一行程式碼像不像「把下載來的腳本直接執行」或 npm 全域安裝；像的話回原因。
-    /// 比對字串用拼接組出來，免得守衛自己被自己抓到；只認真正會執行的寫法，不抓 `confirm `、閉包 `|_| sh` 這類巧合
     const NPM_GLOBAL: &str = "npm 全域安裝";
 
     fn suspicious(line: &str) -> Option<&'static str> {
@@ -314,7 +309,6 @@ mod tests {
 
     #[test]
     fn 守衛認得舊的寫法_也不誤抓巧合() {
-        // 舊版 install.rs 實際有過的三種（拼接組出，不讓守衛掃到這個測試本身）
         let old_ps = ["\"Set-ExecutionPolicy ...; ", "ir", "m {url} | ", "iex\""].concat();
         let old_sh = ["let script = format!(\"", "curl -fsSL {url} | ", "bash\");"].concat();
         let old_npm = [".args([\"install\", ", "\"-g\", package])"].concat();
@@ -356,7 +350,6 @@ mod tests {
         assert!(src.contains("resolve_binary(&def.binary)"), "open_login_terminal 要用 resolve_binary 的結果");
     }
 
-    /// 守衛（#933 PR-1）：整個 Rust 程式碼裡不能再有「把下載來的腳本直接執行」或 npm 全域安裝。只看程式碼行（略過 `//` 開頭的註解行）
     #[test]
     fn 原始碼裡沒有執行下載腳本_npm_全域安裝只有共用那一份() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
