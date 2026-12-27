@@ -96,5 +96,5 @@ test('名字裡塞節點代號、成員代號或 @：不會顯示成別人的名
       assert.ok(mentionTargets(members).some(t => t.label === '阿海') && mentionTargets(members).some(t => t.label === '小虎（家用機）'))
     }
   })
-  assert.deepEqual(mentionTargets([...real, ...names.map((n, i) => human(`x:ffff000${i}`, n))]).map(t => t.label), ['阿海', 'x~阿海', '阿海 x:0b9c8f3a-1111', '小虎（家用機）'])
+  assert.deepEqual(mentionTargets([...real, ...names.map((n, i) => human(`x:ffff000${i}`, n))]).map(t => t.label), ['阿海', 'x~阿海', '阿海 x:0b9c8f3a-1111', '阿海@x', '小虎（家用機）'])
 })

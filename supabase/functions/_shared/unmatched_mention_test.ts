@@ -1,6 +1,6 @@
 // #898：群組點名不在群組裡的夥伴。發言者要知道沒點到；這種訊息不能當成「沒點名的 AI 訊息」去叫醒別人。
 import { assertEquals } from "jsr:@std/assert@1";
-import { isSilentAiMsg, postMessage, type RoomDeps, type RoomMember, unmatchedMentions } from "./rooms.ts";
+import { isSilentAiMsg, parseMentions, postMessage, type RoomDeps, type RoomMember, unmatchedMentions } from "./rooms.ts";
 
 const MEMBERS: RoomMember[] = [
   { key: "~owner", name: "擁有者", role: "owner", kind: "owner", node_role: "owner" },
@@ -48,4 +48,12 @@ Deno.test("postMessage：回應帶 unmatched（只有內文裡打的名字）；
   assertEquals((r.body as Record<string, unknown>).unmatched, ["Test-Gemini（30家用）"]);
   const ok = await postMessage(mk(), { node: "H", agent: "asn西川" }, "r1", "@Gemini審查 看一下");
   assertEquals("unmatched" in (ok.body as Record<string, unknown>), false);
+});
+
+Deno.test("#8426 名字裡有 @ 或連續空格：認到那一位，不說前半截不在群組，也不多叫後半截那位", () => {
+  const m: RoomMember[] = ["小明@台南", "台南", "Amy  Lin", "阿海＠高雄"].map((name, i) => ({ key: `x:${i}`, name, label: name, display_label: name, kind: "human", member_kind: "human" }));
+  assertEquals(parseMentions("@小明@台南 在嗎", m), ["x:0"]);
+  assertEquals(parseMentions("@Amy  Lin 和 @阿海＠高雄 在嗎", m), ["x:2", "x:3"]);
+  for (const x of m) assertEquals(unmatchedMentions(`@${x.name} 在嗎`, m), []);
+  assertEquals(unmatchedMentions("@小明@台南 @阿保 在嗎", m), ["阿保"]);
 });

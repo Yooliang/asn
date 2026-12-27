@@ -2,6 +2,7 @@ import { LABEL_HIDDEN_MARKS, PARTNER_NAME_MAX } from '../partner/partner-name.mj
 import { FILE_LABEL, PHOTO_LABEL, photoLines } from '../photo/photo.mjs'
 import { cutText } from '../core/value.mjs'
 import { flatMarkdownText, markdownPlainText } from './markdown.mjs'
+import { hasMention } from './mention-match.mjs'
 
 export const QUOTE_PREFIX = '↩ 回覆 '
 export const EXCERPT_MAX = 40
@@ -56,14 +57,14 @@ export function replyTarget(m, { friend, meName, index } = {}) {
   const mine = m.k === 'me'
   const author = mine ? String(meName || '我') : String(m.who || friend?.nick || '對方')
   const can = friend?.room === true && !mine && (friend.mentionable ?? []).some(t => t.label === author)
-  return { author, excerpt, shown: quoteShown({ excerpt }, m).text, seq: Number.isInteger(m.seq) ? m.seq : undefined, index, mention: can ? author : '' }
+  return { author, excerpt, shown: quoteShown({ excerpt }, m).text, seq: Number.isInteger(m.seq) ? m.seq : undefined, index, mention: can ? author : '', ...(can ? { names: friend.mentionable.map(t => t.label) } : {}) }
 }
 
 export function composeReply(target, draft) {
   let d = String(draft ?? '').trim()
   if (!d) return ''
   if (!target) return d
-  if (target.mention && !d.includes(`@${target.mention}`)) d = `@${target.mention} ${d}`
+  if (target.mention && !hasMention(d, target.mention, target.names ?? [])) d = `@${target.mention} ${d}`
   return `${QUOTE_PREFIX}${cleanAuthor(target.author) || '對方'}：${target.excerpt}\n${d}`
 }
 
