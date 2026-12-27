@@ -355,7 +355,6 @@ const app = createApp({
     if (caps.quotaReader) void quotaReaders.load()
     const deepseek = createDeepseekBalance({ invoke, reactive })
     if (caps.quotaReader) void deepseek.load()
-    // 帳號卡設備列的「切換」：不跳框，結果在那一列下方原位顯示；成功後重讀列表，卡片頂端與設備列一起變（#2111 ③）
     const switchAccountRow = v => {
       const vendor = v?.vendor === 'grok' ? 'grok' : 'claude'
       const email = String(v?.email ?? ''), node = String(v?.node ?? '')
