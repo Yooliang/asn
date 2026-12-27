@@ -2,5 +2,7 @@
   "accounts.count_one": "{count} account",
   "accounts.count_other": "{count} accounts",
   "chat.no_such_message": "Message {n} isn't in this group yet.",
-  "common.cancel": "Cancel"
+  "common.cancel": "Cancel",
+  "update.available_closed": "Version {version} is available. Choose \"Check now\" to show \"Update\" again.",
+  "update.failed_closed": "The last update failed. Choose \"Check now\" to try again."
 }

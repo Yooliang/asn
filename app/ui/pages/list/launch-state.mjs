@@ -35,8 +35,9 @@ import { createReplaceFlow, newReplaceState, syncAfterReplace } from '../../lib/
 import { followSelfRename, renameDeviceFromPage } from '../../lib/device/device-rename.mjs'
 import { reactive, ref, watch } from './boot.mjs'
 import { pageResult } from '../../lib/notice/notify.mjs'
-import { devPrefs, devSync, info, me, notifyPrefs, reloadReleases } from './startup-prefs.mjs'
-import { core, sess } from './core-roster.mjs'
+import { devPrefs, devSync, info, listPace, me, notifyPrefs, reloadReleases } from './startup-prefs.mjs'
+import { core, sess, setPiModelsNow } from './core-roster.mjs'
+import { piModelsOf } from '../../lib/chat/split-chat.mjs'
 
 bindPanelWins(() => sess.panelWins.length > 0)
 export const listSeen = () => listScreen.visible() || sess.panelWins.length > 0
@@ -49,6 +50,7 @@ export function remotePiModelsFor(node) {
   const pm = remoteLaunchers.value[node]?.pi_models
   return Array.isArray(pm) && pm.length ? async () => pm : null
 }
+setPiModelsNow(() => piModelsOf(remoteLaunchers.value))
 export const remoteMachines = ref({})
 watch(remoteMachines, m => setNodePlatforms(m, { node: info.node, phone: isPhone, platform: info.platform }), { immediate: true })
 export const launchPending = ref([])
@@ -156,7 +158,8 @@ export const refreshCliTools = singleFlight(async () => {
 })
 let launchersDelay = LAUNCHERS_LIST_POLL_MS
 let launchersDenied = false
-export const launchersPace = createPacedQuery({ run: () => refreshLaunchers(), shown: listShown, shownMs: () => launchersDelay, hiddenMs: LAUNCHERS_HIDDEN_POLL_MS })
+export const launchersPace = createPacedQuery({ run: () => refreshLaunchers(), shown: listShown, shownMs: () => listPace.ms(launchersDelay), hiddenMs: LAUNCHERS_HIDDEN_POLL_MS })
+listPace.onTurn(() => void launchersPace.wake(true))
 function noteLaunchers(err) {
   const denied = !!err && isAuthDenied(err)
   if (denied !== launchersDenied) console.info('[ASN] 查各電腦啟動設定', denied ? `被後台擋下，改成較長間隔重查：${err.message}` : '恢復正常')
