@@ -1,5 +1,6 @@
 import { nudgeBody } from '../chat/text.mjs'
 import { newClientId } from '../core/client-id.mjs'
+import { t } from '../i18n/t.mjs'
 import { isPartnerId } from '../partner-id.mjs'
 import { webUnsupported } from './web-errors.mjs'
 import { WEB_WINDOW_NAME } from './web-presence.mjs'
@@ -88,8 +89,8 @@ export function roomPostBody({ body }, newId = newClientId) {
 export const WEB_PAIR_ACTIONS = Object.freeze(['pair_open', 'room_read', 'room_post', 'room_delivered', 'room_ack'])
 
 export function pairRequest({ action, body }) {
-  if (!WEB_PAIR_ACTIONS.includes(action)) throw bad('不認得的兩人對話動作')
-  return { action, body: object(body ?? {}, '兩人對話的內容') }
+  if (!WEB_PAIR_ACTIONS.includes(action)) throw bad(t('web.pair_unknown_action'))
+  return { action, body: object(body ?? {}, t('web.pair_body')) }
 }
 
 export function groupRequest({ action, body }) {

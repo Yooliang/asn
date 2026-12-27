@@ -2,7 +2,7 @@ import { closeAtEnd } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { destructiveParts } from '../../release/migration_risk.mjs'
-import { readMigration } from '../tools/schema-lib.mjs'
+import { readMigration, runnable } from '../tools/schema-lib.mjs'
 import { compatWorlds } from './_dm_world.mjs'
 import { one, all, U1, T1, PHN, PC, W1, W2, P1 } from './_dm_fixture.mjs'
 
@@ -183,4 +183,25 @@ test('#3069 還原驗證：四步拿掉以後，兩人對話的信確認不了�
   const bad = await world()
   await bad.db.exec(down)
   assert.deepEqual(await check(bad), [0, [], { error: 'bad_request' }, 1])
+})
+
+const GROUP_ONLY = {
+  'relay.room_is_member': 1, 'relay.room_human_member': 1, 'relay.room_in_tenant': 1, 'relay.room_host': 1,
+  'relay.group_limit_hit': 2, 'relay.report_can_read': 1, 'public.asn_relay_attach_access': 1, 'public.asn_relay_group_list': 2,
+}
+const missingGroupOnly = async db => {
+  const out = []
+  for (const [fn, times] of Object.entries(GROUP_ONLY)) {
+    const [schema, name] = fn.split('.')
+    const rows = await all(db, 'select p.prosrc s from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = $1 and p.proname = $2', [schema, name])
+    if (!rows.length || rows.some(r => r.s.split("kind = 'group'").length - 1 < times)) out.push(fn)
+  }
+  return out
+}
+
+test('#3069 全部更新檔依序套完，八支函式的最後定義都還只看群組；後面的更新檔蓋掉就紅', { skip }, async () => {
+  const { db } = await open()
+  assert.deepEqual(await missingGroupOnly(db), [])
+  await db.exec(runnable(readMigration('20261224488600_no_sitewide_scan.sql')))
+  assert.deepEqual(await missingGroupOnly(db), ['public.asn_relay_group_list'])
 })

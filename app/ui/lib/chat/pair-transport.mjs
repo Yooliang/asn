@@ -1,3 +1,5 @@
+import { t } from '../i18n/t.mjs'
+
 export const PAIR_ROOM_RE = /^dm-[0-9a-f]{20}$/
 export const RESEND_MS = 10 * 60_000
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -37,7 +39,7 @@ export function withPairs(base, { dm, now, newId }) {
 
   async function roomFor(payload) {
     const r = await base.pair('pair_open', { node: payload.to_node, ...(payload.to_agent ? { agent: payload.to_agent } : {}) })
-    if (!isRoom(r?.room)) throw new Error('兩人對話開不起來')
+    if (!isRoom(r?.room)) throw new Error(t('chat.pair_not_opened'))
     return r.room
   }
 
@@ -45,7 +47,7 @@ export function withPairs(base, { dm, now, newId }) {
     const client_id = resend.take(room, payload.body)
     try {
       const r = await base.pair('room_post', { room, body: payload.body, client_id, ...(reply ? { reply_to: reply } : {}), ...(typeof payload.expects_reply === 'boolean' ? { expects_reply: payload.expects_reply } : {}), ...(payload.voice === true ? { voice: true } : {}) })
-      if (!seqOf(r?.seq) || !isId(r?.id)) throw new Error('兩人對話沒有回寄出的序號')
+      if (!seqOf(r?.seq) || !isId(r?.id)) throw new Error(t('chat.pair_no_seq'))
       return r
     } catch (e) { resend.keep(room, payload.body, client_id); throw e }
   }

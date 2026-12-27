@@ -10,7 +10,7 @@ closeAtEnd()
 const HOOKS = '20261227450700_pair_hooks.sql'
 const FIRST = '20261227450200_dm_identity.sql'
 const SUCCEED = '20261227450800_pair_succeed.sql', COMPAT = '20261227451100_pair_compat.sql', STEPS = '20261227451600_pair_steps.sql'
-const STACK_END = '20261224030000'
+const STACK_END = '20261227450750'
 const downOf = f => readMigration(`../rollback/${f.replace('.sql', '_down.sql')}`)
 const mig = readMigration(HOOKS), down = downOf(HOOKS)
 const succeed = readMigration(SUCCEED), succeedDown = downOf(SUCCEED)

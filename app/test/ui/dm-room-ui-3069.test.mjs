@@ -219,7 +219,7 @@ test('核心：開關開著，兩人對話的信進同一位夥伴的對話、�
 test('接線：名單頁的核心包上兩人對話，群組列表回來時順便記開關；Rust 與網頁都有 relay_pair', () => {
   const roster = fs.readFileSync(new URL('../../ui/pages/list/core-roster.mjs', import.meta.url), 'utf8')
   assert.ok(roster.includes('transport: withPairs(transport, { dm })'))
-  assert.ok(roster.includes('onRooms: r => { reloginWatch.noteRooms(r); dm.note(r) }'))
+  assert.ok(roster.includes('onRooms: r => { reloginWatch.noteRooms(r); roomLeft.note(r); dm.note(r) }'))
   const tauri = fs.readFileSync(new URL('../../ui/lib/core/tauri.mjs', import.meta.url), 'utf8')
   assert.ok(tauri.includes("pair: (action, body) => call('relay_pair', { action, body })"))
   const lib = fs.readFileSync(new URL('../../src-tauri/src/lib.rs', import.meta.url), 'utf8')

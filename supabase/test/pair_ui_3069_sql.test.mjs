@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { makeRelayApi } from '../../app/ui/lib/core/tauri.mjs'
 import { createDmState, withPairs } from '../../app/ui/lib/chat/pair-transport.mjs'
-import { createWebHost } from '../../app/ui/lib/web/web-host.mjs'
+import { historyBody, pairRequest, readSyncBody, sendBody } from '../../app/ui/lib/web/web-requests.mjs'
 import { compatWorlds, PC_WIN, PHONE_WIN } from './_dm_world.mjs'
 import { one, U1, PHN, PC, W1, WEB, P1 } from './_dm_fixture.mjs'
 
@@ -29,8 +29,16 @@ function shell(w, node, win) {
     relay_read_sync: ({ body }) => hit('read_sync', body),
     relay_pair: ({ action, body }) => hit(action, body),
   }
-  const web = createWebHost({ backend: { call: (action, { query, body } = {}) => hit(action, body, Object.entries(query ?? {}).map(([k, v]) => `&${k}=${encodeURIComponent(v)}`).join('')) } })
-  const api = makeRelayApi(win === null ? web.invoke : (cmd, args) => app[cmd](args ?? {}))
+  const web = {
+    relay_inbox: () => hit('inbox'),
+    relay_ack: ({ ids }) => hit('ack', { ids }),
+    relay_send: args => hit('send', sendBody(args)),
+    relay_chat_history: args => hit('chat_history', historyBody(args)),
+    relay_rooms: () => hit('room_list'),
+    relay_read_sync: args => hit('read_sync', readSyncBody(args)),
+    relay_pair: args => { const { action, body } = pairRequest(args); return hit(action, body) },
+  }
+  const api = makeRelayApi((cmd, args) => (win === null ? web : app)[cmd](args ?? {}))
   const start = () => { const dm = createDmState(); return { dm, t: withPairs(api, { dm }) } }
   return Object.assign(out, { api, start })
 }
