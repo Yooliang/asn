@@ -8,6 +8,7 @@ export const UNSENT_TEXT = Object.freeze({ busy: PEND_TEXT.busy, unknown: '現�
 const [RETRY, REMOVE] = PEND_ACTS
 export const UNSENT_ACTS = Object.freeze([RETRY, Object.freeze({ key: 'edit', label: '修改' }), REMOVE])
 
+const CLOCK_OFF_MS = 600_000
 const KEEP_ROWS = 50
 const KEEP_CHARS = 200_000
 const keptOpts = ({ voice, replySeq, clientId } = {}) => ({ ...(voice === true ? { voice } : {}), ...(Number.isInteger(replySeq) ? { replySeq } : {}), ...(typeof clientId === 'string' && clientId ? { clientId } : {}) })
@@ -35,6 +36,7 @@ export const createPostText = ({ hub, getCore }) => async (id, text, opts) => {
     opts?.after?.(hub.raw(roomIdOf(id))?.last_seq)
     return (await hub.post(roomIdOf(id), text, { replySeq: opts?.replySeq, clientId: opts?.clientId, sent: opts?.sent })) ? { ok: true } : { ok: false, error: hub.st.note }
   }
+  opts?.known?.(getCore().logOf(id))
   const r = await getCore().send(id, text, { ...opts, keep: true })
   if (r.ok) return r
   console.info('[ASN] send failed', r.error)
@@ -44,14 +46,17 @@ export const createPostText = ({ hub, getCore }) => async (id, text, opts) => {
 export function createUnsent({ post, changed = () => {}, now = () => Date.now(), newId = () => globalThis.crypto?.randomUUID?.() }) {
   const kept = new Map(), confirmed = new Map(), gone = new Set()
   let last = 0
-  const confirmedOf = id => confirmed.get(id) ?? confirmed.set(id, new Set()).get(id)
+  const confirmedOf = id => confirmed.get(id) ?? confirmed.set(id, new Map()).get(id)
+  const keyOf = m => m.seq ?? m.id
+  const lately = (e, m) => m.k === 'me' && m.text === e.text && m.seq === undefined && textOf(m.id) && !m.from && !m.photos && m.t > e.t - CLOCK_OFF_MS
+  const isIt = (e, m) => Number.isInteger(e.after) ? m.k === 'me' && m.seq > e.after && m.text === e.text : e.known?.includes(m.id) === false && lately(e, m)
   function noteArrived(id, log) {
     const list = kept.get(id) ?? []
-    const taken = new Set([...confirmedOf(id), ...list.map(e => e.back)])
+    const taken = new Set([...confirmedOf(id).keys(), ...list.map(e => e.back)])
     for (const e of list) {
-      if (e.back || e.seq || !Number.isInteger(e.after)) continue
-      e.back = log.find(m => m.k === 'me' && m.seq > e.after && m.text === e.text && !taken.has(m.seq))?.seq
-      taken.add(e.back)
+      if (e.back || e.seq) continue
+      const it = log.find(m => isIt(e, m) && !taken.has(keyOf(m)))
+      if (it) taken.add(e.back = keyOf(it))
     }
   }
   function rows(id, log = []) {
@@ -64,14 +69,15 @@ export function createUnsent({ post, changed = () => {}, now = () => Date.now(),
   async function attempt(id, e) {
     e.busy = true
     changed(id)
-    const sent = seq => {
-      if (!Number.isInteger(seq)) return drop(id, e.n)
-      e.seq = seq
-      confirmedOf(id).add(seq)
-      for (const other of kept.get(id)) if (other !== e && other.back === seq) { other.back = undefined; if (gone.has(markOf(other))) other.mark = newId() }
+    const sent = key => {
+      if (key !== undefined) confirmedOf(id).set(key, e.text)
+      if (Number.isInteger(key)) e.seq = key
+      else drop(id, e.n)
+      for (const other of kept.get(id)) if (other !== e && key !== undefined && other.back === key) { other.back = undefined; if (gone.has(markOf(other))) other.mark = newId() }
     }
     const after = seq => { if (Number.isInteger(seq)) e.after ??= seq }
-    const r = await post(id, e.text, { ...e.opts, sent, after })
+    const known = log => { e.known ??= log.filter(m => lately(e, m)).map(m => m.id) }
+    const r = await post(id, e.text, { ...e.opts, sent, after, known })
     const ok = r?.ok !== false || e.elsewhere === true
     e.busy = e.first = false
     if (ok) drop(id, e.n)
@@ -93,18 +99,19 @@ export function createUnsent({ post, changed = () => {}, now = () => Date.now(),
     drop(id, n)
     changed(id)
   }
+  const takenLike = (id, text) => [...[...confirmedOf(id)].filter(([, said]) => said === text).map(([key]) => key), ...kept.get(id).filter(e => e.text === text).flatMap(e => e.back ?? [])]
   function saved() {
     for (const e of [...kept.values()].flat()) if (e.seq || e.back) settled(e); else e.stored = true
-    const all = [...kept].flatMap(([id, l]) => l.filter(e => !e.seq && !e.back).map(({ text, opts, mark, why, busy, t, after }) => ({ id, text, opts: keptOpts(opts), ...(mark && { mark }), why: busy ? '' : why, t, ...(after >= 0 && { after, confirmed: [...confirmedOf(id), ...l.flatMap(e => e.back ?? [])].filter(seq => seq > after) }) })))
+    const all = [...kept].flatMap(([id, l]) => l.filter(e => !e.seq && !e.back).map(({ text, opts, mark, why, busy, t, after, known }) => ({ id, text, opts: keptOpts(opts), ...(mark && { mark }), why: busy ? '' : why, t, ...(after >= 0 && { after }), ...(known && { known }), ...((after >= 0 || known) && { confirmed: takenLike(id, text).filter(key => known || key > after) }) })))
     return savedUnsent(fitUnsent(all), [...gone])
   }
   function restore(list) {
     const good = wholeRows(list)
     const back = new Map()
-    for (const { id, text, opts, mark, why, t, after, confirmed: known } of good) {
+    for (const { id, text, opts, mark, why, t, after, known, confirmed: taken } of good) {
       last += 1
-      for (const seq of Array.isArray(known) ? known : []) confirmedOf(id).add(seq)
-      const e = { n: last, text, opts: { clientId: newId(), ...keptOpts(opts ?? {}) }, mark: textOf(mark), stored: true, why: typeof why === 'string' && why ? why : UNSENT_TEXT.cut, busy: false, first: false, t: Number.isFinite(t) ? t : now(), after: Number.isInteger(after) ? after : undefined }
+      for (const key of Array.isArray(taken) ? taken : []) confirmedOf(id).set(key, text)
+      const e = { n: last, text, opts: { clientId: newId(), ...keptOpts(opts ?? {}) }, mark: textOf(mark), stored: true, why: typeof why === 'string' && why ? why : UNSENT_TEXT.cut, busy: false, first: false, t: Number.isFinite(t) ? t : now(), after: Number.isInteger(after) ? after : undefined, known: Array.isArray(known) ? marksIn(known) : undefined }
       back.set(id, [...(back.get(id) ?? []), e])
     }
     for (const [id, l] of back) { kept.set(id, [...l, ...(kept.get(id) ?? [])]); changed(id) }

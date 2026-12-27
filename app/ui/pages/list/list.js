@@ -7,6 +7,7 @@ import { listTimeText } from '../../lib/chat/line-chat.mjs'
 import { blockContextMenu } from '../../lib/core/nomenu.mjs'
 import { guardBlankScreen } from '../../lib/core/blank-guard.mjs'
 import { guardImeKeys } from '../../lib/core/ime-keys.mjs'
+import { keepHandlersOnClockBack } from '../../lib/core/clock-back.mjs'
 import { createListPaneDrag } from '../../lib/roster/list-pane-drag.mjs'
 import { keepSpot } from '../../lib/roster/keep-spot.mjs'
 import { normalizeSkin } from '../../lib/settings/skin.mjs'
@@ -751,3 +752,4 @@ if (!info.shot) {
 if (info.shot) await runShots(root)
 blockContextMenu(document)
 guardImeKeys(window)
+keepHandlersOnClockBack(window)
