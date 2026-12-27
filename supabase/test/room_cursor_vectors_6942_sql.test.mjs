@@ -1,11 +1,12 @@
 import { closeAtEnd } from './_pglite_close.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { migrationFiles } from '../tools/schema-lib.mjs'
 import fs from 'node:fs'
 import { dmFixture, one, all, U1, PHN, W1, P1, ME, AI1 } from './_dm_fixture.mjs'
 
 closeAtEnd()
-const API = '20261224020400_pair_api.sql'
+const API = migrationFiles().find(f => f.endsWith('_pair_api.sql'))
 const V = JSON.parse(fs.readFileSync(new URL('../../shared/test-vectors/room-cursor.json', import.meta.url), 'utf8'))
 const ROWS_PER_SPAN = 200
 const LONG_AGO = '2020-01-01T00:00:00Z'
