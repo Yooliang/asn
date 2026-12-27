@@ -8,14 +8,16 @@ import { sheetLive } from '../helpers/sheet-live-2105.mjs'
 import { RADIUS_TOKENS, decodeLooseEntities, kitScopeDefs, radiusDefinitions, radiusVarRefs, resolveLoose, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'
 import { boundNames, cssUnescape, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'
 import { TOKENS as SP_TOKENS, maskCommentsAndStrings, propertyInitialValues, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'
+import { pagesOf } from '../helpers/sheet-pages-2105.mjs'
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), read = rel => fs.readFileSync(path.join(root, rel), 'utf8')
 const SCANNER_IMPORT = "import { RADIUS_TOKENS, decodeLooseEntities, kitScopeDefs, radiusDefinitions, radiusVarRefs, resolveLoose, scanRadius, tokenPropertyRegistrations } from '../helpers/token-radius-scan-2105.mjs'"
 const KIT_IMPORT = "import { loadsKitCss } from '../helpers/kit-css-load.mjs'"
 const SHEET_IMPORT = "import { sheetLive } from '../helpers/sheet-live-2105.mjs'"
 const GUARD_IMPORT = "import { boundNames, cssUnescape, lexJs, makeImportViolations } from '../helpers/js-import-guard-2105.mjs'"
 const SPACING_IMPORT = "import { TOKENS as SP_TOKENS, maskCommentsAndStrings, propertyInitialValues, spDefinitions } from '../helpers/token-spacing-relogin-drawer-scan-2105.mjs'"
-const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT])
-const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'scanRadius', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'cssUnescape', 'lexJs', 'scan', 'declsOf', 'radiusDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME', 'kitScopeDefs', 'radiusVarRefs', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'resolveLoose', 'resolveHrefLoose', 'makeImportViolations'])
+const PAGES_IMPORT = "import { pagesOf } from '../helpers/sheet-pages-2105.mjs'";
+const EXACT_IMPORTS = Object.freeze([SCANNER_IMPORT, KIT_IMPORT, SHEET_IMPORT, GUARD_IMPORT, SPACING_IMPORT, PAGES_IMPORT])
+const BANNED_NAMES = Object.freeze(['RADIUS_TOKENS', 'scanRadius', 'radiusDefinitions', 'tokenPropertyRegistrations', 'loadsKitCss', 'sheetLive', 'tagAttrs', 'resolveHref', 'decodeEntities', 'entityChar', 'NAMED_ENTITIES', 'RAW_TEXT', 'BREAKOUT', 'INTEGRATION', 'boundNames', 'cssUnescape', 'lexJs', 'scan', 'declsOf', 'radiusDecls', 'maskCommentsAndStrings', 'customProps', 'hardcodedPx', 'pxByProp', 'varSpans', 'plainPx', 'propertyInitialValues', 'cssTrim', 'SP_TOKENS', 'spDefinitions', 'TOKENS', 'EXACT', 'RADIUS_NAME', 'TOKEN_NAME', 'RADIUS_VAR', 'SP_NAME', 'kitScopeDefs', 'radiusVarRefs', 'decodeLooseEntities', 'LOOSE_ENTITIES', 'resolveLoose', 'resolveHrefLoose', 'makeImportViolations', 'pagesOf'])
 const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 const looseBlankForeign = html => {
   const stack = [], out = [], blank = text => text.replace(/[^\n\r]/g, ' '), foreign = () => stack.length > 0 && stack[stack.length - 1].kind !== 'html'
@@ -183,7 +185,7 @@ test('#2105 載入 mobile.css 的頁面都有以啟用中的 link 載入定義 t
     .filter(f => /\.html?$/i.test(String(f)))
     .map(f => String(f).split(path.sep).join('/'))
   const loading = pages.filter(f => sheetLoaded(`pages/${f}`, read(`ui/pages/${f}`), 'themes/base/mobile.css')).sort()
-  assert.deepEqual(loading, ['liff/liff.html', 'list/list.html', 'panel/panel.html'], '載入 mobile.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
+  assert.deepEqual(loading, pagesOf('themes/base/mobile.css'), '載入 mobile.css 的頁面清單變了，新增頁面要確認有載入 kit.css 並更新這支守門')
   for (const f of loading) {
     assert.ok(loadsKitCss(read(`ui/pages/${f}`)), `${f} 用了 var(--radius-1) 卻沒以 link href 載入 kit.css`)
     assert.ok(sheetLive(`pages/${f}`, read(`ui/pages/${f}`), 'themes/base/kit.css'), `${f} 的 kit.css 連結要是啟用中的 stylesheet（rel 含 stylesheet 且非 alternate、無 disabled、media 缺省或 all／screen、href 解析後恰為 themes/base/kit.css）`)
@@ -245,7 +247,7 @@ test('#2105 kit.css 載入判定與圓角掃描器只有一份：匯入行完整
   assert.deepEqual(RADIUS_TOKENS, { '--radius-1': '4px' })
   assert.throws(() => { RADIUS_TOKENS['--radius-1'] = '9px' }, TypeError, '改 RADIUS_TOKENS 的值要丟錯')
   assert.equal(RADIUS_TOKENS['--radius-1'], '4px')
-  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT
+  const exactImports = SCANNER_IMPORT + '\n' + KIT_IMPORT + '\n' + SHEET_IMPORT + '\n' + GUARD_IMPORT + '\n' + SPACING_IMPORT + '\n' + PAGES_IMPORT
   assert.deepEqual(importViolations(text), [], 'mobile-css 圓角守門要完整匯入共用掃描器與 loadsKitCss 且不准本地遮蔽')
   assert.deepEqual(importViolations(exactImports), [], '正常完整匯入行要通過')
   for (const banned of ['sheetLive', 'tagAttrs', 'resolveHref', 'decodeEntities', 'NAMED_ENTITIES']) assert.notDeepEqual(importViolations(exactImports + '\nconst ' + banned + ' = evil'), [], banned + ' 本地遮蔽共用 sheetLive 出口要被抓到')
