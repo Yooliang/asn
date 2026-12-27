@@ -30,3 +30,11 @@ export const RETRY_KEY_OF = Object.freeze({
   room_post: "client_id",
   room_read: "since",
 })
+export const MUST_HAVE = Object.freeze({
+  send: ["id","string"],
+  room_post: ["seq","count"],
+  list: ["members","list"],
+  room_list: ["rooms","list"],
+  inbox: ["messages","list"],
+  inbox_peek: ["messages","list"],
+})

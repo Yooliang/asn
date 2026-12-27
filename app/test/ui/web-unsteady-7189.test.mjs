@@ -32,7 +32,7 @@ function rig({ fetchFn = offline, expiresAt = START - HOUR, access = JIA } = {})
   const store = createCredentialStore({ storage: local, now })
   const page = { session: memory(), search: () => '', clean: () => {}, reload: () => { state.reloads += 1 } }
   const hooks = {}
-  const backend = createBackend({ base: BASE, session, log: () => {}, prepare: () => hooks.login?.prepare(), onSignedOut: () => hooks.login?.expireFromBackend(), fetchFn: async (_u, init) => { state.sent.push(init.headers['x-asn-user']); return { ok: true, status: 200, text: async () => '{}' } } })
+  const backend = createBackend({ base: BASE, session, log: () => {}, prepare: () => hooks.login?.prepare(), onSignedOut: () => hooks.login?.expireFromBackend(), fetchFn: async (_u, init) => { state.sent.push(init.headers['x-asn-user']); return { ok: true, status: 200, text: async () => '{"members":[]}' } } })
   const login = createWebLogin({ session, store, base: BASE, anon: 'anon', page, backend, now, log: () => {}, locks: { request: (_n, fn) => fn() }, timers: { setTimeout: () => 1, clearTimeout: () => {} }, fetchFn: (u, init) => { state.tokenCalls.push(init); return state.fetchFn(u, init) } })
   hooks.login = login
   store.save({ access, refresh: 'RT', expiresAt })
