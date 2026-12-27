@@ -17,7 +17,7 @@ export const FORGOT_KEY = 'asnWebPinForgot'
 export const LOGIN_FAILED_TEXT = {
   state: '登入沒有完成：這次登入的驗證對不上，請再登入一次',
   denied: '登入被取消了，請再登入一次',
-  network: '登入沒有完成：連不上 ASN，請檢查網路後再登入一次',
+  network: '登入沒有完成：連不上 ASN。網路好了之後，重新整理這一頁就會接著登入',
   token: '登入沒有完成，請再登入一次',
 }
 export const LOGIN_TOKEN_FAILED = LOGIN_FAILED_TEXT.token
@@ -39,6 +39,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     return store.works()
   }
   let failure = ''
+  let halfway = false
   let pin = null
   let timer = null
   let due = ''
@@ -80,8 +81,10 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     return false
   }
   const tellBackend = async () => {
-    if (!backend || !session.signedIn()) return
-    try { await backend.ping('web_logout', { body: {} }) } catch (e) { log('[ASN]', `網頁登出通知後台失敗：${String(e?.message ?? e)}`) }
+    if (!backend) return
+    const c = store.load()
+    const token = c?.expiresAt > now() ? c.access : await freshToken()
+    try { if (token) await backend.ping('web_logout', { body: {}, token, keepalive: true, timeoutMs: RENEW_TIMEOUT_MS }) } catch (e) { log('[ASN]', `網頁登出通知後台失敗：${String(e?.message ?? e)}`) }
   }
   const within = work => Promise.race([work, new Promise(done => timers.setTimeout(done, LOCK_WAIT_MS))])
   const freshToken = async () => {
@@ -140,8 +143,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     return null
   }
   const leavePin = async why => {
-    const token = await freshToken()
-    try { if (token) await backend.ping('web_logout', { body: {}, token }) } catch (e) { log('[ASN]', `網頁登出通知後台失敗：${String(e?.message ?? e)}`) }
+    await within(tellBackend())
     dropPin(why)
   }
   const stillLocked = async () => {
@@ -152,13 +154,18 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     expire(LOCK_NOTICE)
     return true
   }
+  const dropReturn = () => {
+    if (halfway) page.clean()
+    halfway = false
+  }
   let booting = null
   const bootOnce = async () => {
     reason = recall()
     const search = page.search()
     if (/[?&](state|code|error)=/.test(search)) {
-      const out = await finishBrowserLogin({ base, anon, storage: page.session, search, fetchFn, now: now() })
-      page.clean()
+      const out = await finishBrowserLogin({ base, anon, storage: page.session, search, fetchFn: boundedFetch, now: now() })
+      halfway = out.code === 'network'
+      if (!halfway) page.clean()
       if (out.ok && store.save(out)) {
         idle?.begin()
         reason = ''
@@ -201,6 +208,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
       if (!store.works()) throw new Error(LOGIN_CANNOT_STORE)
       const url = await startBrowserLogin({ base, provider, storage: page.session, origin: page.origin(), pathname: page.pathname() })
       if (!url) throw new Error('不支援這種登入方式')
+      dropReturn()
       page.assign(url)
     },
     async logout() {
@@ -210,7 +218,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
         await leavePin('')
         return
       }
-      await tellBackend()
+      await within(tellBackend())
       onLogout()
       expire('')
     },
@@ -256,7 +264,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
       const c = newValue ? store.load() : null
       if (pin) { if (!c && store.lapsed(oldValue)) dropPin(signedOut(oldValue)); else if (!c) page.reload(); return }
       if (!c) { if (session.signedIn()) expire(signedOut(oldValue)); return }
-      if (!session.signedIn() || otherAccount(c.access)) { page.reload(); return }
+      if (!session.signedIn() || otherAccount(c.access)) { dropReturn(); page.reload(); return }
       if (c.access === session.token()) return
       session.setToken(c.access)
       arm()
