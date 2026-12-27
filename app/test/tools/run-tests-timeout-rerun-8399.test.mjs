@@ -17,7 +17,7 @@ function suite(name, rerunOnTimeout = true) {
   const code = runSuite({ nodeArgs: ['--test'], files: [path.join(FIX, `${name}.fix.mjs`)], cwd: FIX, env, xvfb: false, limitMs: LIMIT, say: l => said.push(l), stdio: 'pipe', rerunOnTimeout })
   const mark = path.join(dir, `${name}.count`)
   const text = fs.existsSync(mark) ? fs.readFileSync(mark, 'utf8') : ''
-  return { code, said, runs: name === 'once' ? Number(text) : text.length }
+  return { code, said, runs: text.length }
 }
 
 const reruns = said => said.filter(l => l.includes('第一次超時、已自動重跑一次')).length
