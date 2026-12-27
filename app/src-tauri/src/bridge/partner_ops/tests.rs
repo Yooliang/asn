@@ -116,10 +116,8 @@ struct FakeEnv {
     /// 模擬前任收到信就把交接寫好
     write_on_tell: AtomicBool,
     tell_fails: AtomicBool,
-    /// pi 視窗的家目錄（登記檔與控制檔）；pi_reply＝假擴充每次被等待時要回的結果（None＝不回，模擬 pi 忙碌）
     pi_home: PathBuf,
     pi_reply: Mutex<Option<Value>>, minimax: Mutex<Vec<Value>>, deepseek: Mutex<Option<bool>>,
-    /// 接手開的 pi：(名字, 資料夾, 對話檔)；pi_launch_fail＝開不起來；pi_launch_registers＝開了之後擴充有沒有登記上名單
     pi_launched: Mutex<Vec<(String, String, String)>>,
     pi_launch_fail: AtomicBool,
     pi_launch_registers: AtomicBool,
@@ -136,7 +134,7 @@ struct FakeEnv {
     notices: Mutex<Vec<(String, Option<usize>, u64, u64)>>,
     notice_result: Mutex<Option<Result<String, String>>>,
     /// 夥伴改名後要求同步終端對照表的紀錄 (舊名, 新名)（#2471）
-    relabeled: Mutex<Vec<(String, String)>>, remote_control: AtomicBool, blocked: Mutex<Option<String>>, blocked_after: AtomicUsize, auto_off: AtomicBool,   // #2863 3c：開不了新視窗的原因（None＝開得成）；前 N 次問還回「開得成」（模擬中途才壞掉）
+    relabeled: Mutex<Vec<(String, String)>>, remote_control: AtomicBool, blocked: Mutex<Option<String>>, blocked_after: AtomicUsize, auto_off: AtomicBool,
 }
 
 impl OpsEnv for FakeEnv { fn minimax_quota(&self, _now: i64) -> Vec<Value> { self.minimax.lock().unwrap().clone() } fn deepseek_usable(&self, _now: i64) -> Option<bool> { *self.deepseek.lock().unwrap() }

@@ -169,10 +169,8 @@ impl Progress {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Quota {
     Known { five: f64, week: f64 },
-    /// 這個帳號的額度資料沒有 5 小時窗（用量回應裡 five_hour 是 null，見 `claude_quota::query_usage`），而且這份資料夠新：只看每週（#2409 第 2 步）
     WeeklyOnly { week: f64 },
     PaidByUse { usable: bool },
-    /// 讀不到、過期、登入失效、這個視窗用自訂設定資料夾：一律當不確定
     Unknown,
 }
 
@@ -259,11 +257,9 @@ pub fn quota_with_reason(v: &Value, custom: Option<&str>, view_why: Option<&str>
 /// 沒自動交接的原因（通知信與畫面「請交接」用）
 #[derive(Clone, Debug, PartialEq)]
 pub enum Why {
-    /// 額度不夠：哪一個窗（"5 小時"／"每週"）剩幾 %
     Quota { which: &'static str, pct: u32, limit: u32 },
     NoBalance,
     Unknown,
-    /// 設定沒勾
     Off,
     /// 自動交接做了但沒成功（狀態用；寄信走 `MailKind::FailedRetry`）
     Failed,
@@ -718,7 +714,6 @@ pub fn mail_fields(k: &MailKind) -> (&'static str, Option<&'static str>, Option<
         MailKind::Remind(Why::Quota { which, pct, .. }) => ("remind_quota", Some(which), Some(*pct)),
         MailKind::Remind(Why::Unknown | Why::NoBalance) => ("remind_unknown", None, None),
         MailKind::Remind(Why::Off) => ("remind_off", None, None),
-        // 舊橋寄的種類：新橋失敗改寄下面那一種（每一輪叫了沒成功寄一封），後台仍認得它
         MailKind::Remind(Why::Failed) => ("remind_failed", None, None),
         MailKind::FailedRetry => ("remind_failed_retry", None, None),
         MailKind::Unconfirmed => ("auto_noshow", None, None),
