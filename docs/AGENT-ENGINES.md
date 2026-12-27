@@ -75,7 +75,7 @@
   - `pi --mode rpc`：stdin／stdout 一行一則 JSON，指令有 `prompt`、`steer`、`follow_up`、`abort`、`get_state`、`get_last_assistant_text`、`new_session`、`switch_session`…，事件有 `agent_end`、`agent_settled`。**實測**：在 `irori-probe` 資料夾用白名單環境啟動，`get_state` 立即回傳（含 `sessionName`、`isStreaming`）。但這是「Irori 啟動的 pi 行程」，文件沒有附著到使用者已開的互動 pi 的方式（[rpc.md](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/rpc.md)）。
   - `--mode json`（單次事件流）、TypeScript SDK、ACP 轉接器（社群 `pi-acp`，登錄表有）。
   - **擴充**（可以放進使用者自己開的互動視窗）：擴充 API 有 `pi.sendUserMessage()`（「像使用者打的一樣，一定觸發一輪」），官方範例 `examples/extensions/file-trigger.ts` 的註解就是「監看觸發檔，把內容注入對話。給外部系統對 agent 發訊息用」。所以做法是：寫一個 `irori-inbox` 擴充，`session_start` 時在 `~/.asn/…/pi-inbox/<視窗名>/` 登記並監看，收到信就 `sendUserMessage`，`agent_end` 時把最後回覆寫回。**這只是設計，我沒有實作也沒有跑**（跑了會花模型額度，且要動使用者的擴充設定）。
-  - **2026-10-24 更新（#135 第二期，已實作、單元與整合測試通過，尚未用真的 pi 實測）**：上面「只是設計」的 `irori-inbox` 已做成 `plugins/pi/` 的收信功能＋橋內建的 `pi` 引擎（`bridge/engines/pi.rs`）。對照本機 pi 1.4.0 型別確認可行：`session_start` 起計時器（`session_shutdown` 清）、`pi.sendMessage({customType,content,display},{triggerTurn,deliverAs})` 注入（閒置立刻開一輪，忙碌用 `followUp` 排在整輪之後）、`ctx.ui.notify/setStatus`、`ctx.sessionManager.getSessionId()`、`pi.getSessionName()`。做法：擴充每 60 秒寫 `~/.asn/pi-windows/<sessionId>.json`（名單用，含 pid、idle／busy），橋把信寫成 `~/.asn/pi-inbox/<sessionId>/<信件編號>.json`，擴充每 2 秒掃、注入後移到 `done/`（去重）；pi 用 `asn_send`（`reply_to`）自己回信，核心照 Claude 視窗的方式認直接回覆與提醒。同一個 pi 不再被程序掃描重複列成「僅顯示」。限制：只有互動（tui）與 rpc 模式能收；`-p`／json 單次執行不登記。細節見 `plugins/pi/README.md`。
+  - **2026-10-24 更新（#135 第二期，已實作、單元與整合測試通過；12-25 用真的 pi 1.11.0 配假模型走過）**：上面「只是設計」的 `irori-inbox` 已做成 `plugins/pi/` 的收信功能＋橋內建的 `pi` 引擎（`bridge/engines/pi.rs`）。對照本機 pi 1.4.0 型別確認可行：`session_start` 起計時器（`session_shutdown` 清）、`pi.sendMessage({customType,content,display},{triggerTurn})` 注入（閒置立刻開一輪，忙碌時信留在收件匣，閒下來再注入）、`ctx.ui.notify/setStatus`、`ctx.sessionManager.getSessionId()`、`pi.getSessionName()`。做法：擴充每 60 秒寫 `~/.asn/pi-windows/<sessionId>.json`（名單用，含 pid、idle／busy），橋把信寫成 `~/.asn/pi-inbox/<sessionId>/<信件編號>.json`，擴充每 2 秒掃、注入後移到 `done/`（去重）；pi 用 `asn_send`（`reply_to`）自己回信，核心照 Claude 視窗的方式認直接回覆與提醒。同一個 pi 不再被程序掃描重複列成「僅顯示」。限制：只有互動（tui）與 rpc 模式能收；`-p`／json 單次執行不登記。細節見 `plugins/pi/README.md`。
 - **「把 pi 當成 Irori 的一種引擎轉接器，是否比逐家整合省事？」**
   - 只在「視窗本來就是 pi」時才成立（你的公司 Aegis 流程正是這樣）。這時一個 `pi` 轉接器（RPC＋擴充）就同時涵蓋 pi 背後所有模型，包含 Grok 訂閱、ChatGPT 訂閱、Aegis 成員。
   - **不成立的地方**：它不能替代 Claude Code／Codex／agy 的視窗——那些是各家官方 harness，行為、外掛、記憶、帳務都不同。若想「全部改用 pi 開」，等於換掉使用者的日常工具，並讓 Claude 改按 token 另計，這不是轉接器的事，是產品決定。
@@ -293,7 +293,7 @@ ACP 路線（標準 ACP agent）的權限是**真的預防**：agent 要做事�
 ```
 
 - 類別：`read`（讀、搜尋、思考）、`write`（寫、刪、搬）、`execute`（執行指令）、`network`（抓網頁／搜尋）、`other`（分不出類別）。
-- `ask`＝問人：轉接器把「哪個工作者想做什麼（檔案或指令的摘要，已遮蔽疑似金鑰／token）」寄給 `ask.notify`（預設 `"sender"`＝原寄件人；可寫 `{"node":"PC1"}` 寄給指定的節點（例如帳號擁有者的 ASN），由他決定），**回信寫給工作者**：「允許 ABCD」「拒絕 ABCD」「全部允許 ABCD」（全部允許＝這一輪之後的同類請求都放行，下一輪重新問）。只有被問的節點的回覆算數（別人冒名不算，會被當成一般來信送進模型）；沒附編號時只認單純的一個表態（「允許」「拒絕」「好」「ok」），免得「好的，我晚點看」被當成放行。`ask.timeout_ms`（預設 5 分鐘）內沒回就**自動拒絕**並通知被問的人。
+- `ask`＝問人：轉接器把「哪個工作者想做什麼（檔案或指令的摘要，已遮蔽疑似金鑰／token）」寄給 `ask.notify`（預設 `"sender"`＝原寄件人，群組裡點名時改寄給這位夥伴的主人、只認主人本人的回覆，寄不出去就在群組說問不到主人、那件事先沒做；可寫 `{"node":"PC1"}` 寄給指定的節點（例如帳號擁有者的 ASN），由他決定），**回信寫給工作者**：「允許 ABCD」「拒絕 ABCD」「全部允許 ABCD」（全部允許＝這一輪之後的同類請求都放行，下一輪重新問）。只有被問的節點的回覆算數（別人冒名不算，會被當成一般來信送進模型）；沒附編號時只認單純的一個表態（「允許」「拒絕」「好」「ok」），免得「好的，我晚點看」被當成放行。`ask.timeout_ms`（預設 5 分鐘）內沒回就**自動拒絕**並通知被問的人。
 - **agy-stream 的限制**：agy 無頭模式不能在執行中暫停，所以 `write`、`network`、`other` 設 `ask` 會自動降成 `deny`（log 提醒）。`execute:"ask"` 以「事後問」實作：指令被 agy 擋下後，問你要不要放行，同意就用放行模式（`--dangerously-skip-permissions`，只這一輪、resume 同一段對話）請它重做，之後回到一般模式。
 - **標準 ACP 路線**：`write`／`execute`／`network` 都能真的「先問再做」。要用真能問的 agent（例如 Grok Build `grok agent stdio`，**這台沒裝、未實測**；社群 agy 包裝不會送請求，設 ask 也不會被問）。
 - 範本與預設政策：`read`、`write`、`execute`、`network` 預設 `allow`，`other` 預設 `deny`；有路徑的寫入以 `allow_dirs`（預設只有工作資料夾）為界，資料夾外一律拒絕；讀取可以讀這台電腦上的檔，只擋敏感位置（登入資料、金鑰、各工具的設定與對話記錄）。**升級後行為改變**：手寫 `allow_dirs` 用來收窄讀取的，升級後讀取不再受它限制，只有寫入照舊。**敏感讀取清單是防誤觸和提示注入的第一層，不是邊界；要完全封閉，請把 `execute` 和 `network` 都設成 `deny`。** agy 是事後才看到步驟，命中敏感位置會整輪中止，但那一次讀取可能已經發生，所以不要當成「一定擋得住」；**agy 被中止，不代表資料沒有送出去**。已知限制：在大小寫不分的檔案系統（例如 macOS 預設）上，只有 Windows 版會把路徑比對轉成小寫，其他平台的大小寫寫法差異不在比對範圍內。**執行指令沒有路徑可查，工作資料夾不是沙盒**：agy 開著放行模式時指令能碰到資料夾外，邊界只靠專用空資料夾、角色說明與可信的寄件人。要收緊就在 agents.json 明寫 `deny`。提示注入若引誘它把資料帶進網址有外洩風險，要全封閉就把 `network` 設 `deny`。
@@ -303,13 +303,13 @@ ACP 路線（標準 ACP agent）的權限是**真的預防**：agent 要做事�
 | 情況 | 偵測 | 名單狀態 | 回報 |
 |---|---|---|---|
 | 沒登入／登入失效（agy 要 Google 瀏覽器登入；ACP 的 `Authentication required`） | 結果的 `error` 或 stderr／JSON-RPC 錯誤文字符合「not logged in／login／authentication／unauthenticated／401…」；ACP 在啟動握手時就會發現 | `login-required`（手機聯絡人顯示「需要登入」，詳細頁紅字「需要到電腦前登入」） | 寄件人收到「Gemini 需要登入… 請到這台電腦前在終端機執行 agy 完成 Google 瀏覽器登入，好了再寄一次」；`ask.notify` 裡指定的人（非寄件人）另外收到一封，同一狀態一小時最多一次 |
-| 額度用完／被限流 | 文字符合「quota／rate limit／RESOURCE_EXHAUSTED／429／usage limit」（先判額度再判登入） | `quota`（「額度用完」） | 同上，說明「額度用完，請稍後再試」 |
+| 額度用完／被限流 | 文字符合「quota／rate limit／RESOURCE_EXHAUSTED／429／usage limit」（先判額度再判登入） | `quota`（「額度用完」） | 寄件人收到「[收發室] Gemini 的額度用完了（或被限流），這封可能沒做完，再寄一次之前先看一下。」群組寫「…這則可能沒做完，先看一下再重新點名。」每一家（含 402 要付款）都是同一句；`ask.notify` 裡指定的人照舊另外收到一封 |
 | 一輪太久沒動靜 | 看門狗：`turn_timeout_ms`（預設 5 分鐘，任何事件／等人授權都會重計）；`turn_max_ms` 總上限 30 分鐘 | 不變 | 殺掉該行程、回報「處理太久沒有動靜，已中止這一輪」；下一封自動重啟並 resume |
 | 行程中途死掉／指令不存在 | 結束碼＋stderr 尾端 | 起不來（找不到指令）→ 從名單消失，每分鐘重試；寄信得到「工作者目前沒有在跑：原因」 | 寄件人收到說明 |
 | 違反政策（絆線） | 見 9.2 | 不變 | 「Gemini 想做不被允許的事：寫入：檔案：X（原因）。已立刻中止這一輪；若是寫檔，檔案可能已經被寫入」 |
 | 佇列太長 | `queue_max`（預設 10，含正在處理的那封） | `busy` | 超過的信立刻回「前面還排著 N 封信，這封先不收」 |
 
-**登入狀態的恢復**：`login-required`／`quota` 不擋信（每封信都還是會試一次），所以你登入完之後寄一封，成功就自動回 `idle`。一律不吞信：成功→回覆；失敗→`[收發室] 轉交給 Gemini 失敗：…`（含 reply_to）。
+**登入狀態的恢復**：`login-required`／`quota` 不擋信（每封信都還是會試一次），所以你登入完之後寄一封，成功就自動回 `idle`。一律不吞信：成功→回覆；失敗→`[收發室] 轉交給 Gemini 失敗：…`（含 reply_to；額度用完是上表那一句）。
 
 登入的實際步驟（人工、不能自動化）：在那台電腦開終端機執行 `agy`，照畫面用 Google 帳號完成瀏覽器登入；子行程只讀 agy 自己存在使用者家目錄的憑證檔，橋不碰任何金鑰。
 

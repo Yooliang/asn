@@ -7,40 +7,56 @@ const log = makeLog()
 const seen = new Set()
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
+let link = null
+async function openLink() {
+  try { link = (await import('./link.mjs')).startLink({ storeMail, pull, log, version: ASN_VERSION }) }
+  catch (e) { log(`link unavailable: ${e.message}（照舊用門鈴與輪詢收信）`) }
+}
+
+function storeMail(m) {
+  if (seen.has(m.id)) return false
+  appendDurable(cfg.inbox, JSON.stringify(recordOf(m)))
+  seen.add(m.id)
+  log(`mail stored id=${m.id} from=${m.from_node}/${m.from_agent ?? ''} expects_reply=${m.expects_reply ?? '?'}`)
+  return true
+}
+
+const INBOX_FULL = 50
 async function pullMail() {
+  const mark = link?.mark()
   const { messages = [] } = await api('inbox')
   const ackIds = []
+  let stuck = false, fresh = 0
   for (const m of messages) {
     if (!m || typeof m.id !== 'string') continue
-    if (!seen.has(m.id)) {
-      try { appendDurable(cfg.inbox, JSON.stringify(recordOf(m))) }
-      catch (e) { log(`inbox write failed id=${m.id}: ${e.message} (not acked; will retry)`); continue }
-      seen.add(m.id)
-      log(`mail stored id=${m.id} from=${m.from_node}/${m.from_agent ?? ''} expects_reply=${m.expects_reply ?? '?'}`)
-    }
+    try { if (storeMail(m)) fresh++ }
+    catch (e) { stuck = true; log(`inbox write failed id=${m.id}: ${e.message} (not acked; will retry)`); continue }
     ackIds.push(m.id)
   }
   for (let i = 0; i < ackIds.length; i += 100) await api('ack', { method: 'POST', body: { ids: ackIds.slice(i, i + 100) } })
+  if (mark) link.pulled(mark, { stuck, more: fresh > 0 && messages.length >= INBOX_FULL })
 }
 
+const DAY_MS = 86_400_000
 function readCursors() { try { return JSON.parse(fs.readFileSync(cfg.rooms, 'utf8')) } catch { return {} } }
 async function pullRooms() {
   let list
-  try { list = await api('room_list') } catch (e) { if (e.status === 403 || e.status === 404) return; throw e }
+  try { list = await api('room_list', { query: '&brief=1' }) } catch (e) { if (e.status === 403 || e.status === 404) return; throw e }
   const cur = readCursors()
   let dirty = false
   for (const room of list?.rooms ?? []) {
     for (const mine of room.mine ?? []) {
       const key = `${room.id}|${mine.member}`
-      if (cur[key] === undefined) { cur[key] = room.last_seq ?? 0; dirty = true; continue }
+      const first = cur[key] === undefined
+      if (first) { cur[key] = Math.max(mine.read_seq ?? room.last_seq ?? 0, (room.last_seq ?? 0) - 200); dirty = true }
       const agent = mine.member.includes('~') ? mine.member.split('~').slice(1).join('~') : ''
       for (let round = 0; round < 5; round++) {
-        const q = `&room=${encodeURIComponent(room.id)}&since=${cur[key]}&limit=200${agent ? '&as_agent=' + encodeURIComponent(agent) : ''}`
+        const q = `&room=${encodeURIComponent(room.id)}&since=${cur[key]}&limit=200&brief=1${agent ? '&as_agent=' + encodeURIComponent(agent) : ''}`
         const r = await api('room_read', { query: q })
         const msgs = r?.messages ?? []
         for (const m of msgs) {
           const id = `room:${room.id}:${m.seq}:${mine.member}`
-          if (!m.for_me || seen.has(id)) continue
+          if (!m.for_me || seen.has(id) || (first && !(Date.now() - Date.parse(m.at) < DAY_MS))) continue
           try {
             appendDurable(cfg.inbox, JSON.stringify({
               id, room: room.id, seq: m.seq, trust: m.trust ?? null, from_node: m.from, from_agent: m.from_name ?? null,
@@ -100,7 +116,7 @@ function presence() {
   } catch {}
   return { status: 'idle' }
 }
-const ASN_VERSION = '0.3.52'
+const ASN_VERSION = '0.4.17'
 let latestVersion = null, presenceWarned = false
 const verParts = v => /^\d+\.\d+\.\d+$/.test(v ?? '') ? v.split('.').map(Number) : null
 async function asnPresence() {
@@ -128,19 +144,55 @@ async function roster() {
   await register(agents)
 }
 
+const partnerFile = path.join(cfg.home, 'partner.json')
+function savedPartners() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(partnerFile, 'utf8'))
+    if (saved.node === cfg.node) return saved.ids ?? { only: saved.partner_id }
+  } catch {}
+  return {}
+}
+function claimKey(name) {
+  const claim_key = crypto.createHash('sha256').update(`${cfg.node}/${name}`).digest('hex').slice(0, 32)
+  return claim_key
+}
+async function partnersOf(agents) {
+  const saved = savedPartners(), taken = new Set()
+  const people = agents.map((agent, i) => {
+    const said = cfg.people[i].map(x => x.slice(0, 60))
+    return { ...agent, renamed: said.length > 1, asWritten: claimKey(said.join('→')), before: claimKey(said[0]) }
+  })
+  const renamedFirst = [...people].sort((a, b) => b.renamed - a.renamed)
+  const take = (who, id) => { if (id && !taken.has(id)) { taken.add(id); who.partner_id = id } }
+  for (const who of renamedFirst) take(who, saved[who.asWritten] ?? saved[who.before])
+  const lastIds = [...new Set(Object.values(saved))]
+  if (people.length === 1 && lastIds.length === 1 && !people[0].partner_id) take(people[0], lastIds[0])
+  for (const who of renamedFirst) {
+    let claim_key = who.before
+    for (let tries = 0; !who.partner_id && tries <= people.length; tries++) {
+      take(who, (await api('partner_claim', { method: 'POST', body: { claim_key, engine: who.engine } })).partner_id)
+      claim_key = claimKey(claim_key)
+    }
+    if (!who.partner_id) throw new Error('後台沒有給夥伴編號')
+  }
+  return people
+}
+function savePartners(people) {
+  const ids = {}
+  for (const who of people) ids[who.asWritten] = who.partner_id
+  for (const who of people) ids[claimKey(who.name)] ??= who.partner_id
+  writeAtomic(partnerFile, JSON.stringify({ node: cfg.node, partner_id: people.length === 1 ? people[0].partner_id : null, ids }))
+}
 let registered = false, registerWarned = false
 async function register(agents) {
   if (registered) return
   try {
-    const windows = []
-    for (const { name, engine } of agents) {
-      const claim_key = crypto.createHash('sha256').update(`${cfg.node}/${name}`).digest('hex').slice(0, 32)
-      const { partner_id } = await api('partner_claim', { method: 'POST', body: { claim_key, engine } })
-      windows.push({ name, partner_id, engine })
-    }
+    const people = await partnersOf(agents)
+    const windows = people.map(({ name, partner_id, engine }) => ({ name, partner_id, engine }))
     const res = await api('partner_sync', { method: 'POST', body: { windows } })
     registered = true
     const bad = [...(res?.dropped ?? []), ...(res?.refused ?? [])]
+    if (!res.dropped?.length) savePartners(people.filter(who => !res.refused?.includes(who.partner_id)))
     log(bad.length ? `partner register rejected（名單上不會出現，請告訴人）: ${JSON.stringify(bad)}` : `partner ids ready: ${windows.map(w => w.name).join('、')}`)
   } catch (e) {
     if (!registerWarned) log(`partner register failed: ${e.message}`)
@@ -191,7 +243,7 @@ async function main() {
     try {
       const w = await api('whoami')
       latestVersion = w.latest_version ?? null
-      log(`whoami node=${w.node}`); void connectBell(w.bell_topic); break
+      log(`whoami node=${w.node}`); void connectBell(w.bell_topic); if (cfg.link) void openLink(); break
     } catch (e) {
       log(`whoami failed: ${e.message}`)
       if (e.status === 401) halt('whoami 401')

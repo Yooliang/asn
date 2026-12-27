@@ -107,10 +107,16 @@ pub fn machine_node(relay_home: &Path, env_id: Option<String>, alive: impl Fn(u3
         return Ok(keyed[0].clone());
     }
     let cand = if !live.is_empty() { live } else if !keyed.is_empty() { keyed } else { ids.iter().collect() };
-    Err(format!(
-        "認不出這台機器的節點代號（候選：{}）：設環境變數 ASN_RELAY_ID，或在 %USERPROFILE%\\.asn\\node 寫上節點代號",
-        if cand.is_empty() { "無".to_string() } else { cand.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("、") }
-    ))
+    Err(unknown_node(relay_home, &cand))
+}
+
+fn unknown_node(relay_home: &Path, cand: &[&String]) -> String {
+    let file = relay_home.join("node");
+    if cand.is_empty() {
+        return format!("這台還沒有登入過 ASN（{} 沒有節點代號）：有畫面的電腦請打開 ASN 登入，沒有畫面的主機請執行 asn-bridge login", file.display());
+    }
+    let ids = cand.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("、");
+    format!("分不出這台要用哪一個節點（找到：{ids}）：請把要用的那一個寫進 {}，或用環境變數 ASN_RELAY_ID 指定", file.display())
 }
 
 pub fn read_key(relay_home: &Path, node: &str, env_key: Option<String>) -> Result<String, String> {
@@ -251,6 +257,20 @@ pub fn resolve_parts(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn 還沒登入就說要登入_不叫_linux_的人去找_windows_的資料夾() {
+        let d = tempfile::tempdir().unwrap();
+        let e = machine_node(d.path(), None, |_| false).unwrap_err();
+        assert!(e.contains("還沒有登入過") && e.contains("asn-bridge login"), "{e}");
+        assert!(e.contains(d.path().join("node").to_str().unwrap()), "{e}");
+        assert!(!e.contains("USERPROFILE"), "{e}");
+        for id in ["A", "B"] {
+            fs::create_dir_all(work_dir(d.path(), id)).unwrap();
+        }
+        let e = machine_node(d.path(), None, |_| false).unwrap_err();
+        assert!(e.contains('A') && e.contains('B') && e.contains("ASN_RELAY_ID") && !e.contains("USERPROFILE"), "{e}");
+    }
 
     fn dir() -> tempfile::TempDir {
         tempfile::tempdir().unwrap()

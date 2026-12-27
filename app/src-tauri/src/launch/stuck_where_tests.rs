@@ -17,7 +17,7 @@ fn _3786_真畫面逐種判斷_沿用清單裡的代號() {
         (screen!("term-screens", "claude-trust-folder"), "trust"),
         (screen!("term-screens", "claude-bypass-warning.synthetic"), "bypass_warning"),
         (screen!("term-screens", "claude-login-method"), "login"),
-        (screen!("term-screens", "claude-firstrun-theme"), "attention"),
+        (screen!("term-screens", "claude-firstrun-theme"), "first_run"),
         (screen!("term-screens", "claude-permission-bash"), "permission"),
         (screen!("term-screens", "claude-limit-menu.real"), "usage_menu"),
         (screen!("term-screens", "claude-plan-approval"), "plan_approval"),

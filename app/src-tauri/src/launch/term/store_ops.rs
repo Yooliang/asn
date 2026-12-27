@@ -100,14 +100,13 @@ impl<R: Runner, F: Fs> TermService<R, F> {
     pub fn adopt_candidates(&self, config: &LaunchConfig) -> Result<Vec<TermAdoptCandidate>, String> {
         let dir = self.dir()?;
         let w = self.wez(&dir);
-        let keys = {
+        let adopted = {
             let g = self.inner.lock().unwrap();
-            g.adopted.iter().map(|s| (s.window.gui_pid, s.pane_id)).collect::<Vec<_>>()
+            g.adopted.iter().map(|s| (s.window.gui_pid, s.pane_id, s.id.clone())).collect::<Vec<_>>()
         };
-        Ok(term_adopt::scan_candidates(&self.home, &w, &self.fs, &self.runner, config, &keys))
+        Ok(term_adopt::scan_candidates(&self.home, &w, &self.fs, &self.runner, config, &adopted))
     }
 
-    /// 使用者在桌面清單按「接手」後呼叫。只存記憶體，不寫對照表檔。
     pub fn adopt(&self, pid: u32, pane_id: u64, started_ms: u64, config: &LaunchConfig) -> Result<String, String> {
         let dir = self.dir()?;
         let w = self.wez(&dir);

@@ -375,7 +375,7 @@ test('4 action 全釘 40 碼 SHA：uses 至少 10 個；壞例子（@v4、短 SH
 })
 
 test('5 checkout 都 persist-credentials: false（至少 4 個）；壞例子會紅', () => {
-  assert.ok(flagged(mutate('        with:\n          persist-credentials: false\n\n      # apt', '        with:\n          fetch-depth: 1\n\n      # apt'), /persist-credentials/))
+  assert.ok(flagged(mutate('        with:\n          persist-credentials: false\n\n      - name: 算 apt 快取 key', '        with:\n          fetch-depth: 1\n\n      - name: 算 apt 快取 key'), /persist-credentials/))
 })
 
 test('6 下游看 auto、順序、notify always()：壞例子會紅', () => {

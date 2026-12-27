@@ -45,19 +45,28 @@ const bare = s => normalize(s).replace(/[\s\p{P}]/gu, '')
 const PUNCT_END = /[，。、！？；：,.!?;:…~～]$/
 const PUNCT_START = /^[，。、！？；：,.!?;:…]/
 export const DICT_PERIOD_MIN = 6
+const ASK_END = /(?:[嗎吗]|是不是|[對对]不[對对]|好不好|行不行|[會会]不[會会]|能不能|可不可以|要不要|有[沒没]有|怎[麼么][辦办])$/
+const ASK_WORD = /什[麼么]|怎[麼么]|怎[樣样]|哪|[誰谁]|[幾几]|多少|多久|如何|[為为]何/
+const ASK_ABOUT = /不知道|不[曉晓]得|不[確确]定|想知道|想[問问]|看看|[確确][認认]|告[訴诉]我|不管|[無无][論论]/
+export function isAsking(text) {
+  const last = String(text ?? '').split(/[，。！？；,.!?;]/).pop()
+  if (/[嗎吗]$/.test(last)) return true
+  if (ASK_ABOUT.test(last)) return false
+  return ASK_END.test(last) || (/呢$/.test(last) && ASK_WORD.test(last))
+}
 
 export function joinSegments(done, piece) {
   const cur = String(done ?? ''), add = String(piece ?? '').trim()
   if (/[,.!?;:]$/.test(cur) && /^[A-Za-z0-9]/.test(add)) return `${cur} ${add}`
   const plain = !cur || !add || PUNCT_END.test(cur) || PUNCT_START.test(add) || (/[A-Za-z0-9]$/.test(cur) && /^[A-Za-z0-9]/.test(add))
-  return plain ? appendDictation(cur, add) : `${cur}，${add}`
+  return plain ? appendDictation(cur, add) : `${cur}${isAsking(cur) ? '？' : '，'}${add}`
 }
 
 export function closeSentence(text) {
   const s = String(text ?? '')
   const spoken = [...s.replace(/[\s\p{P}]/gu, '')]
   if (spoken.length < DICT_PERIOD_MIN || PUNCT_END.test(s) || !/[㐀-鿿]/.test(s)) return s
-  return `${s}。`
+  return `${s}${isAsking(s) ? '？' : '。'}`
 }
 
 export function createMobileDictation({

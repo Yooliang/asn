@@ -56,6 +56,17 @@ const SEND_SET_JS = `const sendSet = async payload => {
     console.error('[預覽] 畫面沒有收指令的入口：' + payload.op);
   };`
 
+export const DEMO_REFUSED_TEXT = '示範站不會真的執行這個動作'
+export const REFUSE_JS = `(() => {
+  window.__smokeAround.push(async (cmd, args, next) => {
+    try { return await next(cmd, args) } catch (e) {
+      if (!/^command \\S+ not found$/i.test(String(e?.message ?? e))) throw e;
+      console.info('[預覽] 沒有假資料的指令：' + cmd);
+      throw ${JSON.stringify(DEMO_REFUSED_TEXT)};
+    }
+  });
+})();`
+
 export const FRAME_JS = `(() => {
   const native = new URLSearchParams(location.search).get('frame') === '0';
   window.__smokeAround.push(async (cmd, args, next) => (cmd === 'frame_native' ? native : next(cmd, args)));
@@ -141,4 +152,4 @@ export const SCENARIO_JS = `(() => {
   addEventListener('storage', e => { if (e.key === KEY && pick(location.search, e.newValue) !== window.__demoScenario) location.reload() });
 })();`
 
-export const pageShimSource = ({ backend, steps, skins, scenario = false, route = null }) => [...(scenario ? [SCENARIO_JS] : []), STORAGE_JS, LINKS_JS, FRAMED_JS, backend, FRAME_JS, ...(route === null ? [] : [liffRouteJs(route)]), skinJs(skins), stepsJs(steps)].join('\n')
+export const pageShimSource = ({ backend, steps, skins, scenario = false, route = null }) => [...(scenario ? [SCENARIO_JS] : []), STORAGE_JS, LINKS_JS, FRAMED_JS, backend, REFUSE_JS, FRAME_JS, ...(route === null ? [] : [liffRouteJs(route)]), skinJs(skins), stepsJs(steps)].join('\n')

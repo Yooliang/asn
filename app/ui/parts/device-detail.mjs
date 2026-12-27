@@ -54,7 +54,7 @@ export const AsnDeviceDetail = {
   },
   emits: ['back', 'act', 'pane', 'rename-start', 'rename-save', 'rename-cancel', 'show-back', 'remove-ask', 'remove-yes', 'remove-no', 'revoke-ask', 'revoke-yes', 'revoke-no', 'mm-add', 'asn-update', 'buddy', 'update:nameModel', 'update:mmOpenModel', 'update:mmEmailModel', 'update:mmKeyModel'],
   setup(props, { emit }) {
-    const { computed, ref, watch } = globalThis.Vue
+    const { computed, nextTick, ref, watch } = globalThis.Vue
     const stack = useStack(props)
     const act = (op, value) => emit('act', op, value)
     const renameText = computed({ get: () => props.nameModel, set: v => emit('update:nameModel', v) })
@@ -63,6 +63,9 @@ export const AsnDeviceDetail = {
     const mmKey = computed({ get: () => props.mmKeyModel, set: v => emit('update:mmKeyModel', v) })
     const curCanRemove = computed(() => canRemoveRow(props.dev))
     const curCanShowBack = computed(() => canShowBackRow(props.dev))
+    const renameBox = ref(null)
+    const show = el => el?.scrollIntoView?.({ block: 'nearest' })
+    watch(() => props.renaming, on => { if (on) void nextTick(() => { const box = renameBox.value; box?.focus(); box?.select(); show(box?.form) }) })
     const dnBad = computed(() => deviceNameError(props.nameModel))
     const asnShown = computed(() => true)
     const buddiesShown = computed(() => Boolean(props.dev.buddies) && !(props.guided && !props.dev.buddies.length))
@@ -80,7 +83,7 @@ export const AsnDeviceDetail = {
     const want = authWant()
     watch(() => [want.wantedDevice, props.dev.key, authShown.value], () => { if (takeAuthWant(want, props.dev.key, authShown.value)) pick('auth') }, { immediate: true })
     const shownBuddies = computed(() => (allShown.value ? props.dev.buddies ?? [] : (props.dev.buddies ?? []).slice(0, DETAIL_BUDDIES_SHOWN)))
-    return { ADD_TEXT, stack, act, renameText, mmOpen, mmEmail, mmKey, curCanRemove, curCanShowBack, dnBad, asnShown, buddiesShown, fingerShown, allShown, shownBuddies, authShown, current, pick, BUDDIES_SHOWN: DETAIL_BUDDIES_SHOWN, IDENTITY_TEXT, ACTION_TEXT, DEVICE_DETAIL_TEXT, DEVICE_TEXT, NAME_MAX, deviceNameError }
+    return { ADD_TEXT, renameBox, stack, act, renameText, mmOpen, mmEmail, mmKey, curCanRemove, curCanShowBack, dnBad, asnShown, buddiesShown, fingerShown, allShown, shownBuddies, authShown, current, pick, BUDDIES_SHOWN: DETAIL_BUDDIES_SHOWN, IDENTITY_TEXT, ACTION_TEXT, DEVICE_DETAIL_TEXT, DEVICE_TEXT, NAME_MAX, deviceNameError }
   },
   template: `<section class="dv-dev" v-if="!stack" :aria-label="dev.identity.title">
       <div class="dv-dev-h">
@@ -98,16 +101,17 @@ export const AsnDeviceDetail = {
       <div class="dv-cards" v-else-if="current === 'info'">
         <div class="set-card">
           <h3 class="set-h">{{ IDENTITY_TEXT.title }}</h3>
-          <asn-status kind="fail" v-if="renameFail" :text="renameFail"></asn-status>
+          <asn-status kind="fail" v-if="renameFail && !renaming" :text="renameFail"></asn-status>
           <device-identity :identity="dev.identity" :note="dev.reportNote ? dev.reportNote.text : ''" :kind="dev.reportNote ? dev.reportNote.kind : 'ok'"></device-identity>
         </div>
         <asn-device-desk :dev="dev" :known="known" :device-fp="deviceFp" :known-st="knownSt" :quota="quota" :quota-text="quotaText" :accounts="accounts" v-model:mm-open-model="mmOpen" v-model:mm-email-model="mmEmail" v-model:mm-key-model="mmKey" @act="act" @mm-add="$emit('mm-add')"></asn-device-desk>
         <div class="set-card dvid-actions">
           <h3 class="set-h">{{ ACTION_TEXT.title }}</h3>
           <form class="dv-rename" v-if="renaming" @submit.prevent="$emit('rename-save')">
-            <input type="text" :maxlength="NAME_MAX" autocomplete="off" v-model="renameText" aria-label="這台設備的名字" />
+            <input ref="renameBox" type="text" :maxlength="NAME_MAX" autocomplete="off" v-model="renameText" aria-label="這台設備的名字" />
             <small>所有設備都會顯示這個名字</small>
             <asn-status kind="fail" v-if="nameHint" :text="nameHint"></asn-status>
+            <asn-status kind="fail" v-else-if="renameFail" :text="renameFail"></asn-status>
             <asn-actions class="dv-card-act"><asn-button @click="$emit('rename-cancel')">取消</asn-button><asn-button level="primary" type="submit" :disabled="!!deviceNameError(renameText) || (knownSt && knownSt.busy)">儲存</asn-button></asn-actions>
           </form>
           <div class="dv-card-act" v-else>
@@ -137,7 +141,7 @@ export const AsnDeviceDetail = {
       <slot name="usage" v-if="current === 'usage'"></slot>
       <asn-device-auth v-if="current === 'auth'" :dev="dev"><template #auth-row="p"><slot name="auth-row" v-bind="p"></slot></template><template #auth-new="p"><slot name="auth-new" v-bind="p"></slot></template></asn-device-auth>
       <div class="m-dv-info" v-else-if="current === 'info'">
-        <asn-status kind="fail" v-if="renameFail" :text="renameFail"></asn-status>
+        <asn-status kind="fail" v-if="renameFail && !renaming" :text="renameFail"></asn-status>
         <device-identity :identity="dev.identity" :mark="{ platform: dev.platform, cloud: dev.cloud, kind: dev.kindLabel || dev.kind }" :first-seen-ms="!dev.self && known ? known.firstSeenMs : 0" :note="dev.reportNote ? dev.reportNote.text : ''" :kind="dev.reportNote ? dev.reportNote.kind : 'ok'"></device-identity>
         <div v-if="asnShown">
           <h4 class="m-dv-sech">{{ DEVICE_DETAIL_TEXT.asn }}</h4>
@@ -168,9 +172,10 @@ export const AsnDeviceDetail = {
         <template v-if="knownSt"><asn-device-desk :dev="dev" :known="known" :device-fp="deviceFp" :known-st="knownSt" :quota="quota" :quota-text="quotaText" :accounts="accounts" v-model:mm-open-model="mmOpen" v-model:mm-email-model="mmEmail" v-model:mm-key-model="mmKey" @act="act" @mm-add="$emit('mm-add')"></asn-device-desk></template>
         <div>
           <form class="m-known-edit" v-if="renaming" @submit.prevent="$emit('rename-save')">
-            <input class="m-input" type="text" :maxlength="NAME_MAX" autocomplete="off" v-model="renameText" :aria-label="renameTexts.label" />
+            <input ref="renameBox" class="m-input" type="text" :maxlength="NAME_MAX" autocomplete="off" v-model="renameText" :aria-label="renameTexts.label" />
             <small class="m-fine">{{ renameTexts.hint }}</small>
             <asn-status kind="fail" v-if="nameHint" :text="nameHint"></asn-status>
+            <asn-status kind="fail" v-else-if="renameFail" :text="renameFail"></asn-status>
             <asn-status kind="fail" v-if="nameErr" :text="nameErr"></asn-status>
             <span class="m-dv-btns"><asn-button :disabled="nameBusy" @click="$emit('rename-cancel')">{{ renameTexts.cancel }}</asn-button><asn-button level="primary" type="submit" :disabled="nameBusy || !!dnBad">{{ renameTexts.save }}</asn-button></span>
           </form>

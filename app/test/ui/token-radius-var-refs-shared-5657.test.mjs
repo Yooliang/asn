@@ -4,10 +4,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { radiusVarRefs, scanRadius } from '../helpers/token-radius-scan-2105.mjs'
-import { bannedNamesOf, boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const splitLines = source => source.split(/\r?\n/)
+const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
 
 test('#5657 radius radiusVarRefs 共用出口：圓角宣告引用的變數逐一列出，與原本地版等價', () => {
   assert.deepEqual(radiusVarRefs('.a{border-radius:var(--radius-1)}'), ['--radius-1'])
@@ -29,9 +30,9 @@ test('#5657 radius radiusVarRefs 共用出口：像 var 的識別字與非圓角
   assert.deepEqual(radiusVarRefs('.a{border-radius:4px}'), [])
 })
 
-test('#5657 radius radiusVarRefs 已遷十八支守門走共用出口、本地定義不再存在', () => {
-  const migrated = ['token-radius-launch-stage-2105', 'token-radius-mobile-css-2105', 'token-radius-voice-screen-2105', 'token-radius-style-settings-2105', 'token-radius-style-shell-2105', 'token-radius-group-2105', 'token-radius-kit-2105', 'token-radius-modern-2105', 'token-radius-shared-look-2105', 'token-radius-about-panel-2105', 'token-radius-account-card-2105', 'token-radius-ask-box-2105', 'token-radius-chat-media-2105', 'token-radius-style-base-2105', 'token-radius-update-panel-2105', 'token-radius-line-2105', 'token-radius-mobile-page-2105', 'token-radius-parts-2105']
-  assert.equal(migrated.length, 18)
+test('#5657 radius radiusVarRefs 已遷十九支守門走共用出口、本地定義不再存在', () => {
+  const migrated = ['token-radius-launch-stage-2105', 'token-radius-mobile-css-2105', 'token-radius-voice-screen-2105', 'token-radius-style-settings-2105', 'token-radius-style-shell-2105', 'token-radius-group-2105', 'token-radius-kit-2105', 'token-radius-modern-2105', 'token-radius-shared-look-2105', 'token-radius-about-panel-2105', 'token-radius-account-card-2105', 'token-radius-ask-box-2105', 'token-radius-chat-media-2105', 'token-radius-style-base-2105', 'token-radius-update-panel-2105', 'token-radius-line-2105', 'token-radius-mobile-page-2105', 'token-radius-parts-2105', 'token-radius-skin-common-2105']
+  assert.equal(migrated.length, 19)
   assert.equal(new Set(migrated).size, migrated.length)
   for (const name of migrated) {
     const source = fs.readFileSync(path.join(here, name + '.test.mjs'), 'utf8')

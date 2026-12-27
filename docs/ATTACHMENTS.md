@@ -1,6 +1,6 @@
 # 附件（傳照片、傳檔案）設計
 
-狀態：已實作，尚未部署（migration 與函式由負責的 session 自行判斷套用，不需再徵求同意，步驟見最後一節）。對應 [ROADMAP.md](ROADMAP.md) 第 5 項。
+狀態：已上線（最後一節是當初的部署步驟，重建後台時參考）。對應 [ROADMAP.md](ROADMAP.md) 第 5 項。
 
 ## 原則
 
@@ -10,19 +10,20 @@
 - 預設保存 30 天，之後檔案與縮圖都刪；信的文字仍依訊息規則保存 90 天。每台設備有總量上限。
 - 金鑰只在各端的程式裡（ASN 的 Rust、`send/recv` 腳本）；網頁介面與模型拿不到。
 - 照片不帶拍攝資訊（#4399、#5998）：ASN 電腦版、手機與網頁選圖後用畫布重畫成 webp，原圖的 EXIF（含拍攝位置）不會跟過去；後台在 `attach_commit` 再讀回整個檔，先確認檔頭真的是 webp（不是就刪檔、回 `unsupported_type`），再把 `EXIF`／`XMP ` 區塊拿掉（同時改 RIFF 長度、清掉 VP8X 的 EXIF／XMP 旗標，影像區塊不動）寫回原路徑，照片照收、不退回；`attach_init` 的縮圖也一樣清掉再存。自己上傳 webp 的命令列與外掛（`asn-cli`、Muse）不用先去掉。清掉之後存下的檔變小，資料庫記的大小改成存檔大小、申報的 sha256 作廢（設成空值），下載端照常用記下的大小比對。「傳圖時保留位置」開關還沒做，現在一律清掉（#5998）。
-- 型別用白名單：照片只收 webp（5 MB）；一般檔案收 pdf、txt、md、json、csv、zip、docx、xlsx、pptx（25 MB，不壓縮、不轉檔），可執行檔一律擋。新增型別只要加白名單一列，不改流程。
+- 型別用白名單：照片只收 webp（5 MB；夥伴用 `asn-cli send --file` 給的 png、jpg 先在本機轉成 webp，見「用戶端」）；一般檔案收 pdf、txt、md、json、csv、zip、docx、xlsx、pptx（25 MB，不壓縮、不轉檔），可執行檔一律擋。新增型別只要加白名單一列，不改流程。
 
 ## 一般檔案（kind=file）
 
 - 白名單（副檔名＝型別）：pdf、txt、md、json、csv、zip、docx、xlsx、pptx。單檔 ≤ 25 MB；每台設備未過期附件合計 ≤ 500 MB 且 ≤ 50000 個（照片與檔案共用；靠容量上限管，個數只當保險）。
 - 額度依寄件人分開算（#1723）：每筆附件記「本人」或「AI」（`relay.attachments.sender_kind`；空值＝舊資料，只算設備總量）。本人以登入憑證判定，跟信件 owner_signed 是同一套規則：`attach_init` 帶標頭 `x-asn-user`，資料庫核對該使用者擁有這台設備才記本人，其餘（沒帶、擁有關係不符）記 AI。設備總量不變；另有「AI 上限」（300 MB／50000 個），讓 AI 視窗互寄的截圖擠不掉本人的空間。AI 上限由 Edge 常數 `AI_QUOTA_BYTES`／`AI_QUOTA_COUNT` 決定，2026-11-19 起啟用（本人各設備已換到 ≥0.2.32 帶憑證的版本）；帶本人憑證的上傳不計入 AI 桶。超額回 413 `quota_exceeded`，多帶 `scope`（`device`＝設備總量滿、`agent`＝AI 桶滿）。
-- 不壓縮、不轉檔，位元組原樣上傳。三道檢查：ASN 的 Rust 端（副檔名、內容檔頭、大小）→ 後端 `attach_init`（副檔名與型別一致、大小）→ 後端 `attach_commit`（Storage 實際大小與型別）；下載端（ASN、`attach.mjs`）存檔前再比對一次內容檔頭（pdf＝`%PDF-`、zip／Office＝`PK`、文字檔不得含 NUL）。
-- 顯示：ASN 對話裡是檔案卡（檔名、大小、點一下下載並另存到 `下載\ASN`；md 檔點一下是在 ASN 裡預覽，見下面「文件預覽」）；Claude 視窗與雲端代理收到 `〔檔案〕檔名（2.5 MB）下載：node "…/attach.mjs" --id <編號>`。
+- 不壓縮、不轉檔，位元組原樣上傳。三道檢查：ASN 的 Rust 端（副檔名、內容檔頭、大小）→ 後端 `attach_init`（副檔名與型別一致、大小）→ 後端 `attach_commit`（Storage 實際大小與型別）；下載端（ASN、`attach.mjs`）存檔前再比對一次內容檔頭（pdf＝`%PDF-`、zip／Office＝`PK`、文字檔不得含 NUL；開頭有 UTF-16 記號的，看有沒有兩個都是 0 的字）。
+- 顯示：ASN 對話裡是檔案卡（檔名、大小、點一下下載並另存到 `下載\ASN`；md 檔點一下是在 ASN 裡預覽，見下面「文件預覽」）；Claude 視窗收到 `〔檔案〕檔名（2.5 MB）下載：<asn-cli 完整路徑> attach --id <編號>`，雲端代理收到的下載指令是 `node …/attach.mjs --id <編號>`。
 - 授權、30 天保存、清理與照片完全相同。
 
 ## 可重用的送出介面（給之後的截圖標註功能）
 
 - 前端：`photo-canvas.mjs` 的 `imageFromBlob(blob, name)`（任何圖片 Blob → 縮圖、轉 webp、附縮圖）、`fileFromBlob(blob, name)`、`attachmentFromFile(file)`；再交給 `core.sendAttachment(id, item, caption)`。截圖功能只要把標註後的 canvas 轉成 Blob 呼叫這兩步（已實作：`annotator.mjs` 輸出 PNG Blob → `imageFromBlob`，見 `app/README.md` 的「截圖與標註」）。
+- 瀏覽器自己不會輸出 webp 時（Safari、iPhone 上的所有瀏覽器與 LINE，#7128）：`webp-canvas.mjs` 改用自帶的編碼器（`ui/vendor/webp-encoder.mjs`，用到才下載），送出的格式不變。網頁版與 LINE 入口的安全政策因此多一個 `'wasm-unsafe-eval'`，只准跑 WebAssembly，不准 `eval`。
 - Rust：`relay_send_attachment`（payload 見 `attach.rs` 的 `parse_photo`）。
 
 ## 資料表與 bucket（migration `20261020000500_attachments.sql`）
@@ -41,7 +42,7 @@ bucket `attachments`：**私有**、單檔上限 25 MB、`allowed_mime_types` �
 | `width`、`height` | 圖片尺寸（可空） |
 | `thumb` | 縮圖：`data:image/webp;base64,…`，≤ 12000 字（約 9 KB），可空 |
 | `sha256` | 內容雜湊（可空，預留去重） |
-| `storage_path` | `<租戶>/<節點>/<附件編號>.webp` |
+| `storage_path` | `<租戶>/<節點>/<附件編號>.webp`（照片）；其他檔案是 `.bin` |
 | `status` | `pending`（已要網址、未確認）→ `ready`（已確認）→ `expired` |
 | `message_id` | 綁定的一對一信件；`room_id`＋`room_seq` 綁定的群組訊息 |
 | `created_at`、`committed_at`、`expires_at`、`removed_at` | `expires_at` 預設建立後 30 天；`removed_at` 是檔案真的從 Storage 刪掉的時間 |
@@ -55,7 +56,7 @@ bucket `attachments`：**私有**、單檔上限 25 MB、`allowed_mime_types` �
 | `POST attach_init` | 要上傳網址。body：`kind`（image）、`mime`、`name`、`bytes`、`width`、`height`、`thumb`、`sha256`（可空）。檢查白名單、大小、縮圖格式、**每台設備總量**（未過期的附件合計 ≤ 500 MB 且 ≤ 50000 個）、每分鐘 30 次；另可帶標頭 `x-asn-user` 表示本人（見上，額度依寄件人分開算）。回 `{id, upload_url, expires_in, expires_at}`；`upload_url` 是 Storage 的一次性簽名網址，用 `PUT` 傳檔案位元組（`content-type: image/webp`）。 |
 | `POST attach_commit` | body：`id`。後端向 Storage 查實際大小與型別，一致才把 `pending` 改 `ready`；不一致刪檔並回 400。照片（webp）另外讀回整個檔，檔頭不是 webp 就刪檔並回 400 `unsupported_type`；帶 `EXIF` 或 `XMP ` 區塊（拍攝資訊，可能含拍攝位置）就拿掉後寫回同一路徑，再以原檔大小比對申報、把清掉後的大小以 `p_stored_bytes` 交給 `asn_relay_attach_commit` 記下（同時把 sha256 設成空值），照常 `ready`；寫回失敗回 500 `storage_unavailable`、不放行，原檔還在，直接重試（#5998）。資料庫還沒套用 `20261223620000_attach_commit_stored_bytes.sql`（不認得 `p_stored_bytes`）時記不下新大小，照舊刪檔並回 400 `has_metadata`。`unsupported_type` 與這種 `has_metadata` 刪檔後也把那一筆作廢成 `expired`（`asn_relay_attach_reject`），不再佔額度，之後由清理收掉；後台還沒套用 `20261222410000_attach_reject.sql` 時照舊留在 `pending`、只寫 log（#5957）；讀不到檔回 500 `storage_unavailable`、不放行（#4399）。 |
 | `GET attach_url&id=<編號>` | 換下載網址。回 `{url, expires_in, name, mime, bytes}`；不是寄件人、收件人（群組＝成員）一律 404（不分「不存在」與「沒權限」），過期回 410。 |
-| `POST attach_sweep` | 只有 `owner` 角色節點能呼叫：把過期與放棄的上傳真的從 Storage 刪除。`attach_init` 也會順手清最多 20 筆。 |
+| `POST attach_sweep` | 只有 `owner` 角色節點能呼叫：把過期與放棄的上傳真的從 Storage 刪除。`attach_init` 也會順手清最多 20 筆；電腦回報名單時每三小時順手清一輪，不用等有人傳檔案。 |
 | `POST send`（既有） | 新增選填 `attachment_ids`（uuid 陣列，最多 4）。寄出前驗：每個都是自己上傳、`ready`、尚未綁定、未過期；寄出後綁定到這封信。 |
 | `POST room_post`（既有） | 同樣選填 `attachment_ids`；綁定到該群組訊息。 |
 | `GET inbox`、`room_read`（既有） | 每封信多一個 `attachments` 陣列（沒有附件就不帶這欄）。 |
@@ -75,7 +76,7 @@ bucket `attachments`：**私有**、單檔上限 25 MB、`allowed_mime_types` �
 
 - 內文 `body` 照舊必填。寄件端在內文最前面放一行**可讀的替代文字** `〔照片〕檔名`，所以沒升級的用戶端（舊版 ASN、舊橋、舊腳本）看到的是「有一張照片，檔名是…」，不會看到亂碼，也不會壞。
 - 新用戶端讀 `attachments`；舊用戶端不認得這個欄位就忽略。
-- 信件資料表不動，也就不需要改 `irori_relay_send`／`inbox`／`room_*` 這幾個大函式。
+- 信件資料表不動，也就不需要改 `asn_relay_send`／`asn_relay_inbox`／`asn_relay_room_*` 這幾個大函式。
 - 過期後 `expired: true`、`thumb` 為 null。
 - 型別白名單在 `_shared/attachments.ts` 的 `ATTACH_KINDS`／`FILE_TYPES`，要同時更新 migration 的 bucket `allowed_mime_types` 與表的 mime check（有守門測試比對兩邊）。檔案的副檔名必須在白名單且與型別一致（例如 `.exe` 標成任何型別都被擋）。
 
@@ -89,18 +90,19 @@ bucket `attachments`：**私有**、單檔上限 25 MB、`allowed_mime_types` �
 ## 保存與清理
 
 - `relay-purge-attachments`（pg_cron，每天 03:27 UTC，仿 `relay-purge-90d`）：把到期或放棄超過 1 小時的上傳標成 `expired` 並清掉縮圖；`removed_at` 已有值且超過 90 天的列刪除。
-- 實體檔案**只能經 Storage API 刪**（直接刪 `storage.objects` 資料列不會刪到底層檔案），所以由函式的 `attach_sweep`（與 `attach_init` 的順手清理）真的刪檔並寫 `removed_at`。部署後建議由維護者排一個每日呼叫 `attach_sweep` 的排程（見下），否則流量很低時過期檔案會多留一陣子。到期的附件不論檔案是否已刪，下載一律回 410。
+- 實體檔案**只能經 Storage API 刪**（直接刪 `storage.objects` 資料列不會刪到底層檔案），所以由函式的 `attach_sweep`（與 `attach_init` 的順手清理）真的刪檔並寫 `removed_at`。電腦回報名單（`roster`）時也會順手清，同一個執行個體三小時一輪，每輪最多 500 個（`attachments_sweep_tick.ts`），所以沒有人再傳檔案時，過期的也會被刪掉。到期的附件不論檔案是否已刪，下載一律回 410。
 
 ## 用戶端
 
 - **ASN 電腦版**：選圖（或貼上）→ 前端畫布縮到長邊 2048（長圖以短邊 1280 保底、總像素 ≤ 8 MP；`fitPhoto`）並轉 webp（逐步降品質到 ≤ 5 MB，再不行逐輪縮小，最後退回只看長邊的舊規則）、另做 256 長邊縮圖 → 交 Rust 指令 `relay_send_attachment`。Rust 檢查檔頭是 webp、大小 ≤ 5 MB、縮圖格式，才依序 `attach_init` → `PUT` → `attach_commit` → `send`（金鑰只在 Rust）。對話裡顯示縮圖，點了放大（Rust 指令 `relay_attachment_fetch` 取回整張，轉成 data URL 顯示），可「另存」（`relay_attachment_save`，存到 `下載\ASN\`）。
+- **命令列 `asn-cli send --file`（夥伴寄照片，#7927）**：webp 原檔寄出；png、jpg（原檔至多 25 MB）在本機解開、照拍攝方向轉正、縮到跟電腦版同一套尺寸，編成無損 webp，超過 5 MB 就換下一級尺寸（`src-tauri/src/cli/photo.rs`）。拍攝資訊不會帶過去；帶長寬，不帶縮圖。其他圖片格式擋下。
 - **附件快取（#1493，電腦與手機都有）**：放大看與另存都先讀本機副本（`src-tauri/src/media/attach_cache.rs`），沒有才換網址下載；同一張第二次打開不再連線。
   - 位置：系統的 App 快取資料夾底下的 `attach-cache/<節點>/`（電腦＝`%LOCALAPPDATA%\tw.yooliang.asn`，手機＝App 的 cache，不在下載資料夾）。檔名只用附件編號（uuid，小寫），寄件人給的檔名只寫在旁邊的說明檔。
   - 只存下載後通過大小、型別、檔頭檢查的檔；讀出來時再驗一次，不對就刪掉重抓。
   - 上限 200 MB，超過先刪最久沒看的。保留到附件本身的到期時間（畫面從信件的 `expires_at` 帶來），最多存進來起算 30 天。
   - 帳號隔離：`attach-cache/.owner` 記著帳號的雜湊（不留 email 原文）。每次用快取前先對，換人登入、登入過期被登出都會整個清空；下載途中帳號換了就不寫回。登出、登入指令也直接清空。
   - 同一個行程內讀寫排隊（一把鎖），暫存檔名帶隨機尾碼；先寫暫存檔再改名。連結、junction 一律不跟著走。Linux／macOS 資料夾 0700、檔案 0600。
-  - 前端在記憶體記住最近看過的 5 張（`shownPhotos`），同一個畫面再點同一張不必再跨到 Rust。登入、登出、Rust 發 `attach-cache-cleared` 事件時清掉（電腦版每個視窗各自清）。
+  - 前端在記憶體記住最近看過的照片（`shownPhotos`，最多 80 張、合計約 24 MB，畫面上看得到的不丟），同一個畫面再點同一張不必再跨到 Rust。登入、登出、Rust 發 `attach-cache-cleared` 事件時清掉（電腦版每個視窗各自清）。
 - **存檔位置表（#2746，電腦與手機都有）**：附件另存成功之後，本機記一筆「附件編號 → 存到哪」（`src-tauri/src/media/saved_loc.rs`，記錄、修剪、查檔案在不在、取要開的資料夾都只走它）。擁有者 12-06：「記錄下來之後那個位置如果沒東西就應該可以被下載，如果東西存在那就是變成可以開啟資料夾，這樣應該很單純」。
   - 位置與上限：`saved-locations.json`，電腦放機器資料夾、手機放 App 資料夾；上限 1000 筆、90 天（以存檔時間計），只在加入新筆時修剪。**檔案不見了絕不刪筆**（那是「已被移動」，使用者可能之後搬回來）；換帳號不清；讀不到或壞掉就當空表繼續，原文寫進記錄。
   - 電腦存完整路徑，只拿來查在不在、開上一層資料夾；手機存的是給人看的文字（例如「下載/ASN/檔名」）與外殼匯出時拿到的項目位址（`uri`，系統下載清單裡那個項目的位址，格式只收 `content://media/external/downloads/<數字>`，不合格的當作沒有位址、不讓存檔失敗），兩者都只記下來、絕不拿來開任何東西，Rust 也不自己拿位址去查。前端從不帶路徑：查詢 `relay_attachment_saved_state`（一批最多 50 個編號，每個回 `here`＝檔案還在原位、`moved`＝被搬走或刪掉、`unknown`＝查不準；從沒存過的不會出現）、開資料夾 `relay_attachment_reveal`（只收附件編號）。手機的查詢先回有記錄的 `here`，記錄裡有位址的每筆多帶一個選用的 `uri`（電腦版沒有這個欄位），再由手機入口請外殼查（見下一條）；手機在外殼匯出成功之後才呼叫 `relay_attachment_saved_record(id, label, uri)`，同一個附件再存會換成新的 label 與 uri。
@@ -111,7 +113,7 @@ bucket `attachments`：**私有**、單檔上限 25 MB、`allowed_mime_types` �
 - **文件預覽（#3000，電腦與手機同一套）**：md 檔點檔案卡是在 ASN 裡看（開在看大圖那一層）。內容走和放大看照片同一支 `relay_attachment_fetch`（同樣的授權、大小與檔頭檢查、快取），Rust 只對 `view_data_url` 放行的型別回內容。上限 512 KB（超過就不下載，請使用者另存），只認 UTF-8。轉畫面用訊息那套 Markdown 渲染與淨化：不執行任何程式、不載入外部圖片或資源、連結一律交給系統瀏覽器；超過一萬字的單一段落原樣顯示；很長的內容整份改當純文字（避免畫面卡住）。卡片第二行與手機的「儲存｜分享」見 `docs/畫面規範.md` 的附件動作列。
 - **Claude 視窗（收發室橋轉交）**：橋把信轉給視窗時，在內文後面加一行 `〔照片〕檔名（image/webp，183 KB，1536×2048）下載：<asn-cli 完整路徑> attach --id <編號>`，與內文一起放在既有的外部資料區塊內（`<<<MAIL … MAIL>>>`）。`asn-cli recv` 的 JSON 行同樣把這行附在 `body` 後面，並多一個 `attachments` 欄位。
 - **雲端代理**：照官網技能產生的看信腳本顯示附件、用它的下載腳本下載；`inbox.jsonl` 保存原始的 `attachments`（不含縮圖）。
-- 下載指令（`asn-cli attach`）：`--id <編號> [--out <路徑>]`，向 `attach_url` 換網址再下載，預設存到工作資料夾的 `attachments/`，檔案權限 600，不覆蓋既有檔案，下載後檢查大小與 webp 檔頭，印出本機路徑。網址只接受與收發室同一主機。
+- 下載指令（`asn-cli attach`）：`--id <編號> [--out <路徑>]`，向 `attach_url` 換網址再下載，預設存到工作資料夾的 `attachments/`，檔案權限 600，不覆蓋既有檔案，下載後檢查大小與 webp 檔頭，印出本機路徑。網址只接受與收發室同一主機，或兩個官方主機（`relay.myasn.app` 與後台專案的 `supabase.co` 網域）互認，互認時只收 https。
 - 檔名與其他欄位來自寄件人，視為外部資料：進替代文字、提示行前一律清掉控制字元、換行與括號；附件編號必須是 uuid 才會組進指令。
 
 ## 相容與風險
@@ -138,5 +140,4 @@ bucket `attachments`：**私有**、單檔上限 25 MB、`allowed_mime_types` �
 2. 部署函式 `relay`（`node release/backend_deploy.mjs fn`，見 `BACKEND.md`）。
 3. 冒煙：用假金鑰呼叫 `?action=attach_url&id=00000000-0000-0000-0000-000000000000` 應回 401。
 4. 發新版 ASN。
-5. 選用：排每日 `attach_sweep`（例如 owner 節點的排程工作呼叫一次）。
-6. 官網隱私權政策（已改檔）另行部署。
+5. 官網隱私權政策（已改檔）另行部署。

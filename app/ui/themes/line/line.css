@@ -11,7 +11,7 @@
   --title-fg:#22252a;
   --panel:#ffffff; --panel-soft:#f4f6f9; --panel-head:#eef0f3; --line:#e4e7ec;
   --fg:#22252a; --muted:#6b7078; --link:#1f9d55;
-  --accent:#1f9d55; --msg-st-read:#1f9d55; --msg-st-muted:#9aa0a6;
+  --accent:#1f9d55; --msg-st-read:#1f9d55; --msg-st-muted:#6b7078;
   --ls-hover:#f0f2f5; --ls-soft:#dff3e6;
   --online:#3aa76d;
   --quota-ok:var(--accent); --quota-warn:#e0a030; --quota-low:#c4463d;
@@ -171,7 +171,7 @@
 :root[data-skin="line"] .sys.nudge{background:#fff;color:var(--busy)}
 :root[data-skin="line"] .sys:empty{display:none}
 
-:root[data-skin="line"] .buddy,:root[data-skin="line"] .room-btn{gap:var(--sp-3);padding:var(--sp-2) var(--sp-3)}
+:root[data-skin="line"] .buddy,:root[data-skin="line"] .room-btn{gap:var(--sp-2);padding:var(--sp-2) var(--sp-3)}
 :root[data-skin="line"] .buddy .dp.xs,:root[data-skin="line"] .room-btn .dp.xs{width:48px;height:48px}
 :root[data-skin="line"] .buddy .dp.xs>span,:root[data-skin="line"] .room-btn .dp.xs>span{font-size:18px}
 :root[data-skin="line"] .buddy .dp.xs::before,:root[data-skin="line"] .room-btn .dp.xs::before{width:14px;height:14px}
@@ -179,6 +179,7 @@
 :root[data-skin="line"] .b-nick{font-size:15px;font-weight:600;color:var(--fg)}
 :root[data-skin="line"] .buddy.offline .b-nick{color:var(--muted)}
 :root[data-skin="line"] .b-psm{font-size:13px;color:var(--muted)}
+:root[data-skin="line"] .room-btn .b-line,:root[data-skin="line"] .buddy:has(> .room-av-wrap) .b-line{flex-wrap:wrap;height:20px;overflow:hidden}
 :root[data-skin="line"] .m-av-wrap,:root[data-skin="line"] .m-av-wrap .dp{width:48px;height:48px}
 :root[data-skin="line"] .m-buddy{gap:var(--sp-3)}
 :root[data-skin="line"] .buddy,:root[data-skin="line"] .room-btn,:root[data-skin="line"] .m-buddy{position:relative}
@@ -291,8 +292,7 @@
 :root[data-skin="line"] .compose-main.lc-typing .mc-plus,:root[data-skin="line"] .compose-main.lc-typing .lc-photo{display:none}
 :root[data-skin="line"] .compose-main .lc-more:hover{background:var(--ls-hover)}
 :root[data-skin="line"] .compose-main .lc-more:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-/* #1517 之 4：標題列一律跟對話區同一個藍底，忙碌時不整條變黃；只把「忙碌」包成黃色小標籤（.l-busy 只在 LINE 輸出） */
-:root[data-skin="line"] .m-chathead,:root[data-skin="line"] .m-chathead.is-busy,:root[data-skin="line"] .m-chathead.is-offline{background:var(--line-bg);border-bottom-color:transparent;color:var(--fg)}
+:root[data-skin="line"] .m-chathead,:root[data-skin="line"] .m-chathead.is-busy,:root[data-skin="line"] .m-chathead.is-offline{background:var(--line-bg);border-bottom-color:transparent;color:var(--fg);--muted:var(--line-bg-ink)}
 :root[data-skin="line"] .m-chathead.is-busy .m-title,:root[data-skin="line"] .m-chathead.is-busy .m-conn,:root[data-skin="line"] .m-chathead.is-busy .m-icon-btn{color:inherit}
 :root[data-skin="line"] .l-busy{display:inline-block;margin-left:1px;padding:0 6px;border-radius:999px;background:#ffd54a;color:#3a2a00;font-weight:600;line-height:1.5}
 :root[data-skin="line"] #app.win .list-pane > .me{order:0;padding:var(--sp-3) 14px;border-top:0;border-bottom:1px solid #e6e4df}
@@ -302,7 +302,7 @@
 :root[data-skin="line"] #app.win .chatpane-main:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .conv:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .conv-main:where(:not(.m-chat *)),:root[data-skin="line"] #app.win .msgs:where(:not(.m-chat *)){background:#fff}
 :root[data-skin="line"] #app.win .conv:where(:not(.m-chat *)){padding:0;gap:0;overflow:hidden}
 :root[data-skin="line"] #app.win .conv-main:where(:not(.m-chat *)){border:0;border-radius:0;overflow:hidden}
-:root[data-skin="line"] #app.win .msgs:where(:not(.m-chat *)){overflow-x:hidden;--muted:#8a8f99;--msg-st-muted:#8a8f99;--msg-st-read:#2f6fb5}
+:root[data-skin="line"] #app.win .msgs:where(:not(.m-chat *)){overflow-x:hidden;--muted:#6b7078;--msg-st-muted:#6b7078;--msg-st-read:#2f6fb5}
 :root[data-skin="line"] #app.win .msg .m-body.tone-them:where(:not(.m-chat *)){background:#eef0f3}
 :root[data-skin="line"] #app.win .msg .m-body.tone-them:where(:not(.m-chat *))::before{background:#eef0f3}
 :root[data-skin="line"] #app.win .compose-row:where(:not(.m-chat *)){padding:0;border-top:1px solid #e6e4df;background:#fff}

@@ -21,15 +21,15 @@ export const AsnAvatar = {
   name: 'AsnAvatar',
   components: { PinDot },
   props: {
-    src: { type: String, default: '' },          // 頭像圖；沒有就看 glyph
-    glyph: { type: String, default: '' },        // 沒有圖時放的字（例如終端的 >_）
-    friend: { type: Object, default: null },     // 夥伴：用來推廠商圖示；不傳＝不顯示小方塊
-    vendor: { type: String, default: '' },       // 只知道廠商鍵時用（群組發言者）
+    src: { type: String, default: '' },
+    glyph: { type: String, default: '' },
+    friend: { type: Object, default: null },
+    vendor: { type: String, default: '' },
     size: { type: String, default: 'xs' },
-    status: { type: String, default: 'online' }, // 外框顏色（online／busy／away／offline）
-    off: { type: Boolean, default: null },       // 整顆灰階；沒給就看 status 是不是離線
-    hue: { type: Number, default: null },
-    pinned: { type: Boolean, default: false },   // 釘選的對話：狀態燈變成圖釘（#1479、#1729）
+    status: { type: String, default: 'online' },
+    off: { type: Boolean, default: null },
+    hue: { type: Number, default: null }, say: { type: String, default: '' },
+    pinned: { type: Boolean, default: false },
   },
   data() { return { uid: `av${++seq}` } },
   computed: {
@@ -38,5 +38,5 @@ export const AsnAvatar = {
     badge() { return withUniqueIds(avatarBadgeHtml({ friend: this.friend, vendor: this.vendor }), this.uid) },
     hueStyle() { return Number.isFinite(this.hue) ? { '--h': this.hue } : null },
   },
-  template: `<span class="avb" :class="[sizeClass, { off: isOff, pinned }]"><span class="dp" :class="[sizeClass, 'st-' + status]" :style="hueStyle"><span v-if="src"><img :src="src" alt="" draggable="false"></span><span v-else-if="glyph" class="term-glyph" aria-hidden="true">{{ glyph }}</span><span v-else></span></span><span class="avb-v" aria-hidden="true" v-if="badge" v-html="badge"></span><pin-dot v-if="pinned" :status="status"></pin-dot></span>`,
+  template: `<span class="avb" :class="[sizeClass, { off: isOff, pinned }]"><span class="dp" :class="[sizeClass, 'st-' + status]" :role="say ? 'img' : null" :aria-label="say || null" :style="hueStyle"><span v-if="src"><img :src="src" alt="" draggable="false"></span><span v-else-if="glyph" class="term-glyph" aria-hidden="true">{{ glyph }}</span><span v-else></span></span><span class="avb-v" aria-hidden="true" v-if="badge" v-html="badge"></span><pin-dot v-if="pinned" :status="status"></pin-dot></span>`,
 }

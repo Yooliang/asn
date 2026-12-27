@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fsDefinitions } from '../helpers/token-font-scan-2105.mjs'
 import { boundNames, lexJs } from '../helpers/js-import-guard-2105.mjs'
+import { bannedNamesOf } from '../helpers/banned-names-2105.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const splitLines = source => source.split(/\r\n|[\n\r\u2028\u2029]/)
@@ -46,14 +47,7 @@ test('#5657 已用二十二支 font 守門走共用 fsDefinitions、本地定義
     assert.ok(importLine.match(/\{([^}]+)\}/)[1].split(',').map(s => s.trim()).includes('fsDefinitions'), name + ' 匯入清單要有裸名 fsDefinitions、不准別名頂替')
     const maskedLines = splitLines(lexJs(source).masked)
     assert.ok(maskedLines.some(line => /^import \{[^}]*\bfsDefinitions\b[^}]*\} from /.test(line)), name + ' 匯入要是真語句、不是註解或字串裡的同形行')
-    const bannedLines = maskedLines.map((line, i) => [line, i]).filter(([line]) => line.startsWith('const BANNED_NAMES ='))
-    assert.equal(bannedLines.length, 1, name + ' BANNED_NAMES 真宣告恰一處、shadow 宣告不算')
-    const bannedAt = bannedLines[0][1]
-    assert.ok(/^const BANNED_NAMES = (?:Object\.freeze\()?\[[^\]]*\]\)?;?$/.test(maskedLines[bannedAt]), name + ' BANNED_NAMES 要是陣列宣告、字串或同行第二宣告不算釘住')
-    const bannedLine = lines[bannedAt]
-    const rawNames = [...bannedLine.matchAll(/'([^']*)'/g)].map(m => m[1])
-    const maskedNames = [...maskedLines[bannedAt].matchAll(/'([^']*)'/g)].map(m => m[1])
-    assert.ok(rawNames.length === maskedNames.length && rawNames.includes('fsDefinitions') && maskedNames[rawNames.indexOf('fsDefinitions')].trim() === '', name + ' 的 BANNED_NAMES 陣列裡要真釘住 fsDefinitions、尾註假釘不算')
+    assert.ok((bannedNamesOf(source) ?? []).includes('fsDefinitions'), name + ' 的 BANNED_NAMES 陣列裡要真釘住 fsDefinitions、尾註假釘不算')
     const rest = lines.filter(line => line !== importLine).join('\n')
     assert.ok(!boundNames(lexJs(rest).tokens).has('fsDefinitions'), name + ' 不得在匯入行之外綁定 fsDefinitions')
     const tokens = lexJs(source).tokens

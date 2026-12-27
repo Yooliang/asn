@@ -1,9 +1,3 @@
-// 「設備」頁每一台、每一家 AI 的狀態（純邏輯，node 與瀏覽器都能跑；todo-next-174 的 B，#650）。
-// 目標是把原本混成一句的幾種情況分開：
-//   已登入／登入失效／已安裝但還沒登入／沒有登入／未安裝／還沒收到這台的回報——
-// 尤其「沒登入」和「沒回報」：別台每 5 分鐘回報一次帳號，超過 15 分鐘沒收到（或從沒收到、讀取失敗）就是「沒回報」，
-// 不能說成「沒登入」；也不知道有沒有裝時不亂說「未安裝」。
-// 資料來源都是現有的，沒有新的後台回報：帳號回報（reports[node]）、啟動器回報（launchers[node].profiles）、名單的引擎、本機偵測。
 import { loginFailed } from '../account/claude-accounts.mjs'
 
 import { REPORT_FRESH_MS } from '../core/freshness.mjs'

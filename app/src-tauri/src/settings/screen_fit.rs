@@ -1,0 +1,66 @@
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rect {
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+}
+
+pub fn into_area(win: Rect, area: Rect) -> Rect {
+    let (w, h) = (win.w.min(area.w), win.h.min(area.h));
+    Rect { x: win.x.min(area.x + area.w - w).max(area.x), y: win.y.min(area.y + area.h - h).max(area.y), w, h }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LAPTOP: Rect = Rect { x: 0, y: 0, w: 1366, h: 728 };
+
+    fn r(x: i32, y: i32, w: i32, h: i32) -> Rect {
+        Rect { x, y, w, h }
+    }
+
+    #[test]
+    fn 放得下的不動() {
+        assert_eq!(into_area(r(100, 60, 900, 640), LAPTOP), r(100, 60, 900, 640));
+    }
+
+    #[test]
+    fn 記住的大小比這個螢幕大_縮到放得下_上緣看得到() {
+        assert_eq!(into_area(r(-217, -286, 1800, 1300), LAPTOP), r(0, 0, 1366, 728));
+        assert_eq!(into_area(r(233, -286, 900, 1300), LAPTOP), r(233, 0, 900, 728));
+    }
+
+    #[test]
+    fn 名單貼在右邊時變寬_往左移到整個看得到() {
+        assert_eq!(into_area(r(1006, 40, 900, 640), LAPTOP), r(466, 40, 900, 640));
+        assert_eq!(into_area(r(40, 400, 900, 640), LAPTOP), r(40, 88, 900, 640));
+    }
+
+    #[test]
+    fn 名單貼在右邊時調大介面_變寬的那一截往左讓() {
+        assert_eq!(into_area(r(1006, 40, 420, 640), LAPTOP), r(946, 40, 420, 640));
+    }
+
+    #[test]
+    fn 左邊或上面還有別的螢幕_照自己那個螢幕算() {
+        let left = r(-1920, 0, 1920, 1040);
+        assert_eq!(into_area(r(-400, 100, 900, 640), left), r(-900, 100, 900, 640));
+        assert_eq!(into_area(r(-1900, 100, 900, 640), left), r(-1900, 100, 900, 640));
+        assert_eq!(into_area(r(100, -500, 900, 900), r(0, -1080, 1920, 1040)), r(100, -940, 900, 900));
+    }
+
+    #[test]
+    fn 切換視窗模式_開設定視窗_調大介面_都經過這一步() {
+        let wins = include_str!("../shell/wins.rs").replace("\r\n", "\n");
+        let layout = wins.split("pub fn main_layout(").nth(1).unwrap().split("\n}\n").next().unwrap();
+        assert!(layout.contains("fit_screen::place_on_screen(&win, (w, h), recenter);") && !layout.contains(".center()") && !layout.contains(".set_size("));
+        let panel = wins.split("pub async fn open_panel(").nth(1).unwrap().split("\n}\n").next().unwrap();
+        assert!(panel.contains("fit_screen::place_on_screen(&win, (w, h), false);"));
+        let scale = include_str!("../shell/wins/ui_scale_cmds.rs");
+        assert!(scale.contains("place_on_screen(w, (now.width.max(min_w), now.height.max(min_h)), false);") && !scale.contains(".set_size("));
+        let place = include_str!("../shell/wins/fit_screen.rs");
+        assert!(place.contains("into_area(start, area)") && place.contains("m.work_area()"), "量的是扣掉工作列的範圍");
+    }
+}

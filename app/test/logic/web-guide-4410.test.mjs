@@ -73,8 +73,6 @@ test('#5721 網頁版使用說明：網頁不能做的不只 8 碼核准，每�
 test('#5721 網頁版使用說明：網頁還在做的每一類，網頁殼現在真的不支援', async () => {
   const list = pending()
   const rows = [
-    { says: /關掉或封存 AI 視窗/, group: 'partnerOps' },
-    { says: /換模型/, group: 'models' },
     { says: /切換或登入 AI 的帳號/, group: 'accountAuth' },
     { says: /看畫面/, group: 'remoteView' },
     { says: /遠端打字/, group: 'remoteInput' },
@@ -92,4 +90,13 @@ test('#6862 網頁版使用說明：網頁能替別台電腦開新夥伴，還�
   assert.ok(!/開新的 AI 視窗/.test(pending()), '網頁已經能開新夥伴，還在做的清單要拿掉')
   assert.match(doc(), /替你的其他電腦開新的 AI 視窗也能在網頁上做/)
   assert.match(doc(), /只能開在別台電腦上/)
+})
+
+test('#6863 網頁版使用說明：關閉、封存、換模型網頁能做，改視窗名字仍寫不能做', () => {
+  assert.equal(DEFAULT_IMPLS.web.partnerOps, DEFAULT_IMPLS.phone.partnerOps, '網頁殼管理夥伴走手機那一套')
+  assert.equal(DEFAULT_IMPLS.web.models, DEFAULT_IMPLS.phone.models)
+  assert.ok(!/關掉或封存|換模型/.test(pending()), '網頁已經能關閉、封存、換模型，還在做的清單要拿掉')
+  assert.match(doc(), /管理別台電腦上的 AI 視窗也能在網頁上做：[^。]*換模型、關閉[^。]*封存/)
+  assert.match(cannot(), /改設備、視窗的名字/)
+  assert.match(doc(), /只有改視窗的名字網頁還不能做/)
 })
