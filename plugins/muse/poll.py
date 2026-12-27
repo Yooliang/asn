@@ -142,7 +142,7 @@ def keep_given(record, message, keys):
 
 
 def pull_tip_texts(config_path, state_dir, records):
-    missing = tips.missing_versions(state_dir, records)
+    missing = tips.versions_to_ask(state_dir, records, time.time())
     if not missing:
         return
     got = run_helper(config_path, "inbox", "--tips", "--tip-texts", ",".join(map(str, missing)))
@@ -150,6 +150,15 @@ def pull_tip_texts(config_path, state_dir, records):
     left = tips.missing_versions(state_dir, records)
     if left:
         print(f"tips: text_missing {left}", file=sys.stderr)
+
+
+def not_done(state_dir, records):
+    try:
+        done = {row.get("id") for row in read_jsonl(os.path.join(state_dir, "done.jsonl"))}
+    except OSError as exc:
+        print(f"done.jsonl: {type(exc).__name__}", file=sys.stderr)
+        done = set()
+    return [record for record in records if record.get("id") not in done]
 
 
 def main(argv=None):
@@ -179,8 +188,8 @@ def main(argv=None):
                          ensure_ascii=False))
         return 0
     seal_partial_line(inbox_path)
-    seen = {m.get("id") for m in read_jsonl(inbox_path)
-            if isinstance(m.get("id"), str)}
+    kept = [m for m in read_jsonl(inbox_path) if isinstance(m.get("id"), str)]
+    seen = {m["id"] for m in kept}
     fast = args.fast or args.rooms_only
     who = {"status": 200, "result": {}} if fast else run_helper(args.config, "whoami")
     if who.get("status") == 401:
@@ -238,7 +247,7 @@ def main(argv=None):
             seen.add(mid)
             new.append(record)
         ack_ids.append(mid)
-    pull_tip_texts(args.config, state_dir, new)
+    pull_tip_texts(args.config, state_dir, [*not_done(state_dir, kept), *new])
     if ack_ids:
         run_helper(args.config, "ack", *ack_ids[:100])
     if not args.rooms_only and manage_partner(config):

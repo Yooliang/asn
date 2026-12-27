@@ -161,3 +161,17 @@ test('雲端夥伴做不到的（關閉）馬上說不行，不讓人等到逾�
   assert.equal(got.status, 'failed')
   assert.match(got.detail, /雲端夥伴/)
 })
+test('後台給的提示：信和群組點名都分成提示和對方的話，提示有自己的額度那一行（#1917）', { skip }, async () => {
+  await w.ok('send', post(phone, { to_node: CLD, to_agent: '小華', body: '這是對方說的' }))
+  await w.ok('room_post', post(phone, { room: w.room, body: '@小華 群組裡說的' }))
+  const got = JSON.parse((await poll()).out).new
+  assert.equal(got.length, 2)
+  const shown = async id => JSON.parse((await run('inbox.py', 'list', '--id', id)).out).result.messages[0]
+  const [mail, room] = await Promise.all(got.map(m => shown(m.id)))
+  assert.deepEqual([mail.body, room.body], ['這是對方說的', '@小華 群組裡說的'])
+  for (const m of [mail, room]) {
+    assert.match(m.asn_tips, /^\[ASN 提示 固定\][^]*在你這台的安全保管裡設好[^]*\[ASN 提示 變動\][^]*你自己：[^]*\[ASN 提示結束\]$/)
+    assert.match(m.sender, /^寄件人：/)
+  }
+  assert.ok(room.asn_tips.includes('群組裡點名夥伴') && !mail.asn_tips.includes('群組裡點名夥伴'))
+})

@@ -24,8 +24,9 @@ def read(path):
 
 CASES = json.loads(read("shared/test-vectors/mail-tips.json"))["cases"]
 WORDS = json.loads(read("shared/mail-tips.json"))
-NUDGE = f"（阿明 傳送了一個震動）\n{WORDS['acts']['nudge']}"
-CALL = f"（{WORDS['acts']['call']}）"
+ACTS = WORDS["changing"]["acts"]
+NUDGE = f"（阿明 傳送了一個震動）\n{ACTS['nudge']}"
+CALL = f"（{ACTS['call']}）"
 AT = "2026-12-27T12:15:00Z"
 MAIL = {"id": "11111111-aaaa", "from_node": "H", "from_agent": "asn", "to_agent": "夥伴甲", "trust": "member",
         "created_at": AT, "expects_reply": True, "body": "嗨", "sender_device": "家用機", "sender_engine": "claude"}
@@ -48,9 +49,9 @@ class WordsTest(unittest.TestCase):
         listed = re.search(r"const BODY_ESCAPE_HEADS: \[&str; \d+\] = \[(.*?)\];", source, re.S).group(1)
         heads = re.findall(r'"([^"]+)"', listed)
         for name in re.findall(r"\b([A-Z_]+_(?:HEAD|LINE))\b", listed):
-            for path in ("mail.rs", "rooms.rs", "core/short_fwd.rs"):
+            for path in ("mail.rs", "mail/tips.rs", "rooms.rs", "core/short_fwd.rs"):
                 heads += re.findall(rf'const {name}: &str = "([^"]+)"', read(f"app/src-tauri/src/bridge/{path}"))
-        self.assertGreaterEqual(len(heads), 20)
+        self.assertGreaterEqual(len(heads), 21)
         self.assertEqual([], [h for h in heads if not h.startswith(tips.ESCAPE_HEADS)])
 
     def test_sender_lines_match_the_written_examples(self):
@@ -86,32 +87,44 @@ class ShownMailTest(unittest.TestCase):
         self.assertIn("sender", item)
         self.assertNotIn("asn_tips", item)
 
-    def test_older_backend_gets_the_first_three_parts(self):
-        item = self.shown()
-        for line in (WORDS["common"][0]["text"], *WORDS["vendors"]["muse"]):
-            self.assertIn(line, item["asn_tips"])
-        self.assertNotIn("你自己：", item["asn_tips"])
-        self.assertIn(WORDS["acts"]["group"], self.shown(room="g1")["asn_tips"])
-        self.assertIn(WORDS["acts"]["voice"], self.shown(voice=True)["asn_tips"])
+    def test_a_mail_without_tips_stays_as_it_was(self):
+        for extra in ({}, {"room": "g1"}, {"voice": True}, {"body": NUDGE}, {"body": f"{CALL}\n喂"}):
+            with self.subTest(extra):
+                item = self.shown(**extra)
+                self.assertNotIn("asn_tips", item)
+                self.assertEqual({**MAIL, **extra}["body"], item["body"])
 
-    def test_nudge_and_call_words_move_into_the_tips(self):
-        for given in ({}, {"tips": {**GIVEN, "acts": ["nudge"]}}):
-            item = self.shown(body=NUDGE, **given)
-            self.assertIn(WORDS["acts"]["nudge"], item["asn_tips"])
-            self.assertEqual("（阿明 傳送了一個震動）", item["body"])
-        call = self.shown(body=f"{CALL}\n喂")
-        self.assertIn(WORDS["acts"]["call"], call["asn_tips"])
-        self.assertEqual("喂", call["body"])
+    def test_three_parts_and_the_changing_one_goes_away_when_empty(self):
+        item = self.shown(tips={**GIVEN, "acts": ["group"], "vendor": "cloud"})
+        order = ("[ASN 提示 固定]", WORDS["fixed"]["vendors"]["muse"][0], "[ASN 提示 變動] 這封信當時的狀況，12/27 20:15", ACTS["group"], "[ASN 提示結束]")
+        found = [item["asn_tips"].find(part) for part in order]
+        self.assertEqual(sorted(found), found)
+        self.assertGreaterEqual(found[0], 0)
+        self.assertNotIn("變動", self.shown(tips={**GIVEN, "status": []})["asn_tips"])
 
-    def test_a_nudge_back_does_not_ask_for_another(self):
-        self.assertNotIn(WORDS["acts"]["nudge"], self.shown(body="（阿明 傳送了一個震動）")["asn_tips"])
+    def test_nudge_and_call_lines_already_in_the_tips_leave_the_body(self):
+        nudge, call = {"tips": {**GIVEN, "acts": ["nudge"]}}, {"tips": {**GIVEN, "acts": ["call"]}}
+        first = "（阿明 傳送了一個震動）"
+        for body in (NUDGE, f"{first}\n{tips.OLD_NUDGE}"):
+            self.assertEqual(first, self.shown(body=body, **nudge)["body"])
+        for line in (CALL, tips.OLD_CALL):
+            self.assertEqual("喂", self.shown(body=f"{line}\n喂", **call)["body"])
+        self.assertEqual(f"{first}\n別的話", self.shown(body=f"{first}\n別的話", **nudge)["body"])
+        self.assertEqual(NUDGE, self.shown(body=NUDGE, tips=GIVEN)["body"])
+
+    def test_old_lines_are_the_ones_the_desktop_knows(self):
+        self.assertIn(f'"{tips.OLD_NUDGE}"', read("app/src-tauri/src/bridge/engines/aegis.rs"))
+        self.assertIn(f'"{tips.OLD_CALL}"', read("app/src-tauri/src/bridge/mail/tips.rs"))
 
     def test_broken_tips_never_hide_the_mail(self):
         for bad in ({"v": 1}, {**GIVEN, "at": 5}, {**GIVEN, "status": ["x"]}, {**GIVEN, "now": {"at": AT}}):
             with self.subTest(bad), contextlib.redirect_stderr(io.StringIO()):
-                item = self.shown(tips=bad)
-                self.assertEqual("嗨", item["body"])
-                self.assertIn(WORDS["common"][0]["text"], item["asn_tips"])
+                self.assertEqual("嗨", self.shown(tips=bad)["body"])
+
+    def test_words_that_came_with_the_program_are_kept_for_later(self):
+        self.shown(tips=GIVEN)
+        with mock.patch.object(tips, "bundled", return_value={**WORDS, "v": 2}):
+            self.assertIn(WORDS["fixed"]["common"][0]["text"], self.shown(tips=GIVEN)["asn_tips"])
 
     def test_words_of_a_version_not_here_are_not_guessed(self):
         with contextlib.redirect_stderr(io.StringIO()) as said:
@@ -122,9 +135,13 @@ class ShownMailTest(unittest.TestCase):
 
 
 class PullTest(unittest.TestCase):
-    def poll(self, backend):
+    def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
+        self.folder = folder
+
+    def poll(self, backend):
+        folder = self.folder
         config = os.path.join(folder.name, "config.json")
         with open(config, "w", encoding="utf-8") as f:
             json.dump({"state_dir": folder.name, "agent_name": "夥伴甲"}, f)
@@ -141,13 +158,14 @@ class PullTest(unittest.TestCase):
             return json.loads(out.getvalue())
 
         with mock.patch.object(poll, "run_helper", side_effect=helper), mock.patch.object(poll, "manage_partner", return_value=False), \
+                mock.patch.object(poll.fcntl, "flock"), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(0, poll.main(["--config", config, "--fast"]))
         mails, _, _ = inbox.read_records(folder.name)
         return [inbox.present(folder.name, mail, set(), True) for mail in mails], calls
 
     def test_new_words_are_fetched_once_before_the_mail_is_confirmed(self):
-        newer = {**WORDS, "v": 2, "common": [{"id": "who", "text": "新的一句"}]}
+        newer = {**WORDS, "v": 2, "fixed": {**WORDS["fixed"], "common": [{"id": "who", "text": "新的一句"}]}}
 
         def backend(action, query):
             if action == "inbox":
@@ -166,16 +184,37 @@ class PullTest(unittest.TestCase):
         (mail, room), calls = self.poll(backend)
         self.assertIn("新的一句", mail["asn_tips"])
         self.assertIn("寄件人：小寇（工作機）", room["sender"])
-        self.assertIn(WORDS["acts"]["group"], room["asn_tips"])
+        self.assertIn(ACTS["group"], room["asn_tips"])
         self.assertEqual(["inbox", "inbox", "ack"], [action for action, _ in calls][:3])
         self.assertEqual(1, sum("tip_texts" in query for _, query in calls))
+
+    def test_words_not_given_are_asked_again_after_ten_minutes(self):
+        given = []
+
+        def backend(action, query):
+            if action == "inbox":
+                fresh = [] if given else [{**MAIL, "tips": {**GIVEN, "v": 2}}]
+                given.append(query)
+                late = {"tip_texts": [{**WORDS, "v": 2}]} if "tip_texts=2" in query and self.ready else {}
+                return 200, {"messages": fresh, **late}
+            return 200, {"rooms": []} if action == "room_list" else {"ok": True}
+
+        def asked(at):
+            with mock.patch.object(poll.time, "time", return_value=at):
+                (mail,), calls = self.poll(backend)
+            return "asn_tips" in mail, sum("tip_texts" in query for _, query in calls)
+
+        self.ready = False
+        self.assertEqual([(False, 1), (False, 0), (False, 1)], [asked(at) for at in (10000, 10590, 10601)])
+        self.ready = True
+        self.assertEqual([(True, 1), (True, 0)], [asked(at) for at in (11300, 12000)])
 
     def test_older_backend_is_not_asked_for_words(self):
         def backend(action, query):
             return 200, {"messages": [MAIL]} if action == "inbox" else {"rooms": []} if action == "room_list" else {"ok": True}
 
         (mail,), calls = self.poll(backend)
-        self.assertIn(WORDS["vendors"]["muse"][0], mail["asn_tips"])
+        self.assertNotIn("asn_tips", mail)
         self.assertFalse(any("tip_texts" in query for _, query in calls))
 
 

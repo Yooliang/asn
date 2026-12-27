@@ -8,7 +8,12 @@ from datetime import datetime, timedelta, timezone
 VENDOR = "muse"
 BUNDLED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mail-tips.json")
 TAIPEI = timezone(timedelta(hours=8))
-NUDGE_LINE = re.compile(r"（(?=.{1,80} 傳送了一個震動）$)(?:[^（）\r\n]|（[^（）\r\n]*）)+ 傳送了一個震動）")
+OLD_NUDGE = "想回應的話，就回一個震動：寄一封內文只有「（你的名字 傳送了一個震動）」的信，不用另外回信。"
+OLD_CALL = "（語音通話中，請簡短口語回答）"
+SAMPLE_AT = "2026-01-01T00:00:00Z"
+ASK_AGAIN_SECS = 600
+ASK_MAX = 10
+UNREADABLE = (KeyError, TypeError, ValueError, AttributeError)
 NAME_MAX = 60
 HIDDEN = re.compile("[「」『』\\[\\]【】\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
 ENGINES = {"claude": "Claude", "codex": "Codex", "gemini": "Gemini", "grok": "Grok",
@@ -34,23 +39,60 @@ def stored_path(state_dir, version):
 
 
 def is_version(value):
-    return isinstance(value, int) and not isinstance(value, bool) and 0 < value < 10 ** 9
+    return isinstance(value, int) and not isinstance(value, bool) and 0 < value < 10 ** 6
+
+
+def usable(catalog):
+    now = {"at": SAMPLE_AT, "status": [{"who": "from", "quota": {"state": "unknown"}, "state": "idle"}]}
+    try:
+        marks = (catalog["fixed"]["head"], catalog["changing"]["head"], catalog["foot"])
+        return bool(is_version(catalog["v"]) and all(mark.startswith("[ASN 提示") for mark in marks) and all(
+            compose({"v": catalog["v"], "at": SAMPLE_AT, "acts": list(catalog["changing"]["acts"]),
+                     "status": [{"who": "self"}], "now": now}, catalog, vendor)
+            for vendor in (*catalog["fixed"]["vendors"], None)))
+    except UNREADABLE:
+        return False
+
+
+def write_json(path, value):
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(value, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def save_text(state_dir, catalog):
+    try:
+        write_json(stored_path(state_dir, catalog["v"]), catalog)
+    except OSError as exc:
+        print(f"tips/{catalog['v']}.json: {type(exc).__name__}", file=sys.stderr)
+
+
+def read_text(state_dir, version):
+    try:
+        with open(stored_path(state_dir, version), encoding="utf-8") as f:
+            catalog = json.load(f)
+        if usable(catalog) and catalog["v"] == version:
+            return catalog
+        print(f"tips/{version}.json: unreadable", file=sys.stderr)
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError) as exc:
+        print(f"tips/{version}.json: {type(exc).__name__}", file=sys.stderr)
+    return None
 
 
 def catalog_of(state_dir, version):
-    own = bundled()
-    if version == own["v"]:
-        return own
     if not is_version(version):
         return None
-    try:
-        with open(stored_path(state_dir, version), encoding="utf-8") as f:
-            return json.load(f)
-    except FileNotFoundError:
-        return None
-    except (OSError, ValueError) as exc:
-        print(f"tips/{version}.json: {type(exc).__name__}", file=sys.stderr)
-        return None
+    kept = read_text(state_dir, version)
+    own = bundled()
+    if version != own["v"]:
+        return kept
+    if kept is None:
+        save_text(state_dir, own)
+    return own
 
 
 def missing_versions(state_dir, records):
@@ -58,20 +100,37 @@ def missing_versions(state_dir, records):
     return sorted(v for v in wanted if is_version(v) and catalog_of(state_dir, v) is None)
 
 
+def asked_path(state_dir):
+    return os.path.join(state_dir, "tips", "asked.json")
+
+
+def versions_to_ask(state_dir, records, now):
+    missing = missing_versions(state_dir, records)
+    if not missing:
+        return []
+    try:
+        with open(asked_path(state_dir), encoding="utf-8") as f:
+            asked = {str(key): float(at) for key, at in json.load(f).items()}
+    except FileNotFoundError:
+        asked = {}
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        print(f"tips/asked.json: {type(exc).__name__}", file=sys.stderr)
+        asked = {}
+    due = [v for v in missing if not 0 <= now - asked.get(str(v), -ASK_AGAIN_SECS) < ASK_AGAIN_SECS][:ASK_MAX]
+    if due:
+        try:
+            write_json(asked_path(state_dir), {**asked, **{str(v): now for v in due}})
+        except OSError as exc:
+            print(f"tips/asked.json: {type(exc).__name__}", file=sys.stderr)
+    return due
+
+
 def save_texts(state_dir, texts, wanted):
     for catalog in texts if isinstance(texts, list) else []:
-        version = catalog.get("v") if isinstance(catalog, dict) else None
-        if version not in wanted:
-            continue
-        try:
-            compose({"v": version, "at": "2026-01-01T00:00:00Z"}, catalog)
-            os.makedirs(os.path.join(state_dir, "tips"), mode=0o700, exist_ok=True)
-            tmp = f"{stored_path(state_dir, version)}.{os.getpid()}.tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(catalog, f, ensure_ascii=False)
-            os.replace(tmp, stored_path(state_dir, version))
-        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
-            print(f"tips/{version}.json: {type(exc).__name__}", file=sys.stderr)
+        if not usable(catalog):
+            print("tips: a version came back unreadable", file=sys.stderr)
+        elif catalog["v"] in wanted:
+            save_text(state_dir, catalog)
 
 
 def moment(value):
@@ -111,41 +170,30 @@ def status_line(row, words):
 def compose(tips, catalog, vendor=None):
     if tips["v"] != catalog["v"]:
         return ""
+    fixed, changing = catalog["fixed"], catalog["changing"]
     vendor = vendor or tips.get("vendor")
-    key = vendor if vendor in catalog["vendors"] else "auto"
+    key = vendor if vendor in fixed["vendors"] else "auto"
+    changed = [changing["acts"][act] for act in tips.get("acts") or [] if act in changing["acts"]]
+    changed += [status_line(row, changing["status"]) for row in tips.get("status") or []]
     now = tips.get("now")
-    lines = [
-        f"{catalog['head']} {fill(catalog['about'], v=tips['v'], at=taipei(tips['at']))}",
-        *(row["text"] for row in catalog["common"] if key not in row.get("skip", ())),
-        *catalog["vendors"][key],
-        *(catalog["acts"][act] for act in tips.get("acts") or [] if act in catalog["acts"]),
-        *(status_line(row, catalog["status"]) for row in tips.get("status") or []),
-    ]
     if now:
-        lines.append(fill(catalog["status"]["late"], at=taipei(now["at"])))
-        lines += [status_line(row, catalog["status"]) for row in now["status"]]
-    return "\n".join([*lines, catalog["foot"]])
+        changed.append(fill(changing["status"]["late"], at=taipei(now["at"])))
+        changed += [status_line(row, changing["status"]) for row in now["status"]]
+    if changed:
+        changed.insert(0, f"{changing['head']} {fill(changing['about'], at=taipei(tips['at']))}")
+    return "\n".join([
+        f"{fixed['head']} {fill(fixed['about'], v=tips['v'])}",
+        *(row["text"] for row in fixed["common"] if key not in row.get("skip", ())),
+        *fixed["vendors"][key], *changed, catalog["foot"]])
 
 
-def acts_seen(mail, catalog):
-    first, _, rest = str(mail.get("body") or "").partition("\n")
-    nudged = NUDGE_LINE.fullmatch(first.strip()) and rest.split("\n")[0].strip() == catalog["acts"]["nudge"]
-    return [act for act, seen in (
-        ("nudge", nudged), ("voice", mail.get("voice") is True),
-        ("call", first.strip() == f"（{catalog['acts']['call']}）"), ("group", mail.get("room"))) if seen]
-
-
-def own_tips(mail, catalog):
-    at = mail.get("created_at")
-    return {"v": catalog["v"], "at": at if moment(at) else datetime.now(timezone.utc).isoformat(),
-            "vendor": VENDOR, "acts": acts_seen(mail, catalog), "status": []}
-
-
-def drop_acted_lines(body, acts, catalog):
+def drop_acted_lines(body, acts, catalogs):
     lines = body.split("\n")
-    if "nudge" in acts and len(lines) > 1 and lines[1].strip() == catalog["acts"]["nudge"]:
+    nudges = {OLD_NUDGE, *(c["changing"]["acts"].get("nudge") for c in catalogs)}
+    calls = {OLD_CALL, *(f"（{c['changing']['acts'].get('call')}）" for c in catalogs)}
+    if "nudge" in acts and len(lines) > 1 and lines[1].strip() in nudges:
         del lines[1]
-    if "call" in acts and lines[0].strip() == f"（{catalog['acts']['call']}）":
+    if "call" in acts and len(lines) > 1 and lines[0].strip() in calls:
         del lines[0]
     return "\n".join(lines)
 
@@ -164,12 +212,10 @@ def show(state_dir, mail, body):
             return "", escape_body(body)
         try:
             return (compose(given, catalog, VENDOR),
-                    escape_body(drop_acted_lines(body, given.get("acts") or [], catalog)))
-        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+                    escape_body(drop_acted_lines(body, given.get("acts") or [], (bundled(), catalog))))
+        except UNREADABLE as exc:
             print(f"tips: {type(exc).__name__}", file=sys.stderr)
-    catalog = bundled()
-    tips = own_tips(mail, catalog)
-    return compose(tips, catalog), escape_body(drop_acted_lines(body, tips["acts"], catalog))
+    return "", escape_body(body)
 
 
 def label(value):
