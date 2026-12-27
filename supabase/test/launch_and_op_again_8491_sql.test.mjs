@@ -70,10 +70,11 @@ test('#8491 開夥伴的回應斷掉再按：回原本那一筆、接著顯示�
   assert.deepEqual(await launches(s), [{ name: '小助手', status: 'taken', first_message: '幫我看信' }])
 })
 
-test('#8491 還沒開始就連斷三次也一樣；內容改了（名字、第一句話、資料夾）就是另一次', { skip }, async () => {
+test('#8491 連斷三次再按也只有一筆；內容改了（名字、第一句話、資料夾）就是另一次', { skip }, async () => {
   const s = await boot(`update relay.nodes set launcher = jsonb_set(launcher, '{cwd_allow}', '["C:/x","C:/y"]') where id = 'pc1';`)
   s.net.lost = 3
   for (let i = 0; i < 3; i++) await lost(s.launch.launch(WANT))
+  await s.launch.launch(WANT)
   assert.equal((await launches(s)).length, 1)
   for (const change of [{ first_message: '改一句' }, { cwd: 'C:/y' }]) {
     const e = await s.launch.launch({ ...WANT, ...change }).catch(x => x)
