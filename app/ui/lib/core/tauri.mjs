@@ -179,6 +179,8 @@ export const authApi = {
   status: () => invoke('auth_status'),
   login: provider => { shownPhotos.clear(); return invoke('auth_login', { provider }) },
   cancel: () => invoke('auth_cancel'),
+  locked: () => invoke('auth_locked'),
+  unlock: () => invoke('auth_unlock'),
   logout: (stop = false) => { shownPhotos.clear(); return invoke('auth_logout', { stop: stop === true }) },
   accountInfo: () => invoke('auth_account_info'),
   setAccountName: name => invoke('auth_account_name_set', { name }),
@@ -194,9 +196,9 @@ export const authApi = {
   getProjects: have => invoke('auth_projects_get', { have: have ?? null }),
   setProjects: projects => invoke('auth_projects_set', { projects }),
   setDevicePrefs: prefs => invoke('auth_device_prefs_set', { prefs }),
-  bind: () => invoke('auth_bind'),
+  bind: opts => invoke('auth_bind', opts),
+  takeOver: () => invoke('auth_take_over'),
   setLastAvatar: avatar => invoke('last_login_set_avatar', { avatar }),
-  skip: () => invoke('auth_skip_login'),
 }
 export const makeDeviceReplaceApi = (call = invoke) => ({
   candidates: () => call('relay_device_replace_candidates'),

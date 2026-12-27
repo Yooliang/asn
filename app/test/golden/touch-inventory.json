@@ -353,15 +353,6 @@
    "test": "test/ui/account-card-2698.test.mjs"
   },
   {
-   "key": "hover|ui/parts/style-shell.css|.login-skip:hover",
-   "kind": "hover",
-   "file": "ui/parts/style-shell.css",
-   "anchor": ".login-skip:hover",
-   "status": "例外",
-   "note": "按鈕本來就可見，hover 只把不透明度補滿",
-   "test": "test/ui/touch-inventory-3184.test.mjs"
-  },
-  {
    "key": "hover|ui/parts/style-shell.css|.me-dp:hover::after,.me-dp:focus-visible::after",
    "kind": "hover",
    "file": "ui/parts/style-shell.css",
