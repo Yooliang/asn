@@ -99,6 +99,7 @@ test('#8354：重開後群組清單一直讀不到：對話照舊，剛開的說
 
   await reopenList(cut, LEFT)
   for (const w of [win, fresh]) await until(w, l => l.empty === GONE_TEXT.room && l.rows.length === 0, '說已經不在這個群組')
+  for (const page of [...pages]) page.close()
 })
 
 test('#8354：群組清單還沒讀到就送訊息、送檔案：說群組暫時讀不到，不說不在這個群組裡', async () => {
