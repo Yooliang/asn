@@ -65,14 +65,14 @@ test('讀狀態出錯、還沒建立設備：都不回登入畫面', async () =>
 })
 
 test('登入畫面說得出為什麼回來', () => {
-  assert.equal(loginSubText(LOGIN_OUT_URL.slice(LOGIN_OUT_URL.indexOf('?')), '這台電腦'), '登入過期了，請重新登入。')
-  assert.equal(loginSubText('', '這支手機'), '登入後，這支手機會自動出現在你的名單裡。')
+  assert.equal(loginSubText(LOGIN_OUT_URL.slice(LOGIN_OUT_URL.indexOf('?')), 'computer'), '登入過期了，請重新登入。')
+  assert.equal(loginSubText('', 'phone'), '登入後，這支手機會自動出現在你的名單裡。')
 })
 
 test('登入頁的副標接的是這一句，不是寫死的字', () => {
   assert.match(read('pages/login/login.html'), /<p class="login-sub">\{\{ sub \}\}<\/p>/)
   const js = read('pages/login/login.js')
-  assert.match(js, /const sub = loginSubText\(location\.search, deviceNoun\)/)
+  assert.match(js, /const sub = computed\(\(\) => loginSubText\(location\.search, device\)\)/)
   assert.match(js.slice(js.indexOf('return { INVITE_HELD_TEXT')).split('\n')[0], /[ ,]sub,/)
 })
 

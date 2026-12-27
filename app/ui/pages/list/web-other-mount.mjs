@@ -5,7 +5,7 @@ import { otherAccountText } from '../../lib/account/login.mjs'
 import { clearRosterCache } from '../../lib/account/roster-cache.mjs'
 import { forgetAccountLocals } from '../../lib/settings/local-prefs.mjs'
 
-const NOUN = '這個瀏覽器'
+const DEVICE = 'browser'
 
 export function mountWebOther({ vue = globalThis.Vue, auth = authApi, forget = forgetAccountLocals, clearCache = clearRosterCache, reload = () => globalThis.location.reload() } = {}) {
   const host = globalThis.document.createElement('div')
@@ -13,8 +13,8 @@ export function mountWebOther({ vue = globalThis.Vue, auth = authApi, forget = f
   globalThis.document.body.appendChild(host)
   const root = globalThis.document.getElementById('app')
   if (root) root.style.display = 'none'
-  const props = { noun: NOUN, back: async () => { clearCache(); await auth.logout(false); reload() }, take: async () => { forget(); reload() } }
-  const app = vue.createApp({ render: () => vue.h(AsnLoginShell, { heading: otherAccountText(NOUN).title }, () => vue.h(AsnOtherAccountChoice, props)) })
+  const props = { device: DEVICE, back: async () => { clearCache(); await auth.logout(false); reload() }, take: async () => { forget(); reload() } }
+  const app = vue.createApp({ render: () => vue.h(AsnLoginShell, { heading: otherAccountText(DEVICE).title }, () => vue.h(AsnOtherAccountChoice, props)) })
   app.mount(host)
   if (root && host.firstElementChild) root.removeAttribute('v-cloak')
   return app

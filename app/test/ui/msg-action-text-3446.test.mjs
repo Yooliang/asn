@@ -129,7 +129,7 @@ for (const pg of PHONE_PAGES) for (const skin of SKINS) {
         const rules = pseudoRule(m.document, { el })
         assert.ok(rules.some(r => /attr\(data-label\)/.test(r.style.content)), `「${label}」要有用 data-label 撐寬的那層`)
         const sizer = rules.find(r => /attr\(data-label\)/.test(r.style.content)).style
-        assert.equal(sizer.fontSize, '16px', `「${label}」撐寬的那層要用原本的 16px`)
+        assert.equal(sizer.fontSize, 'var(--fs-3)', `「${label}」撐寬的那層要用原本的 16px`)
         assert.equal(sizer.height, '0px', `「${label}」撐寬的那層不能多佔高度`)
         assert.equal(sizer.visibility, 'hidden', `「${label}」撐寬的那層看不見`)
       }

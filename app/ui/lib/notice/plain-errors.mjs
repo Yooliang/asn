@@ -27,7 +27,14 @@ export function plainNetwork(msg) {
   const head = s.slice(0, at).replace(/[\s：:（(]+$/, '').replace(new RegExp(`^[a-z][a-z0-9_]* (?=${CONNECT_FAILED})`), '')
   const late = isTimeout(s) ? `（${TIMED_OUT}）` : ''
   if (!head || head.startsWith(CONNECT_FAILED)) return `${CONNECT_FAILED}：${OFFLINE_TEXT}${late}`
+  if (head.startsWith('連不上')) return `${head}，請檢查網路${late}`
   return `${head}：${NET_TEXT}${late}`
+}
+export function plainReported(raw) {
+  const said = String(raw ?? '')
+  const text = plainNetwork(said)
+  if (text !== said) console.warn('[ASN]', `回報的失敗原文：${said}`)
+  return text
 }
 
 export const stripCode = s => String(s ?? '').replace(/^\s*\[[a-z]+:[a-z_]+\]\s*/, '')
