@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { rustProd } from '../helpers/rust-source-scan.mjs'
 
 const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../src-tauri/src')
 const read = rel => fs.readFileSync(path.join(SRC, rel), 'utf8').replace(/\r\n/g, '\n')
@@ -23,7 +24,7 @@ test('#2760 Codex、pi、ACP 的內容用量百分比都叫 roster 的 usage_pct
 test('#2760 引擎資料夾裡不另寫一份整數百分比算式', () => {
   const hits = rustFiles(path.join(SRC, 'bridge/engines'))
     .filter(f => !/(_tests?|_it)\.rs$|[\\/]tests?([_\\/]|\.rs$)/.test(f))
-    .flatMap(f => fs.readFileSync(f, 'utf8').split(/#\[cfg\(test\)\]\s*mod tests\s*\{/)[0].split(/\r?\n/).map((l, i) => [path.relative(SRC, f), i + 1, l]))
+    .flatMap(f => rustProd(fs.readFileSync(f, 'utf8')).split(/\r?\n/).map((l, i) => [path.relative(SRC, f), i + 1, l]))
     .filter(([, , l]) => PCT_FORMULA.test(l))
     .map(([f, n, l]) => `${f}:${n} ${l.trim()}`)
   assert.deepEqual(hits, [])

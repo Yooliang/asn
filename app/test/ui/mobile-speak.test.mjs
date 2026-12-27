@@ -67,7 +67,7 @@ function clock() {
 
 test('喇叭鈕：念出的內容走共用去格式，不念出 Markdown 符號、程式碼、網址', () => {
   const n = fakeNative()
-  const sp = createMobileSpeaker({ native: n })
+  const sp = createMobileSpeaker({ native: n, ...clock() })
   const raw = '## 標題\n**重點**：看 https://x.example/a 這裡\n```js\nconst a = 1\n```\n- 第一項'
   sp.speak('k1', raw)
   const said = n.spoken.map(s => s.text).join('')
@@ -77,7 +77,7 @@ test('喇叭鈕：念出的內容走共用去格式，不念出 Markdown 符號�
 })
 test('喇叭鈕：念的時候是停止鈕，同一則再按就停；按另一則換過去', () => {
   const n = fakeNative()
-  const sp = createMobileSpeaker({ native: n })
+  const sp = createMobileSpeaker({ native: n, ...clock() })
   sp.speak('a', '第一則。')
   assert.equal(sp.state.tts.key, 'a'); assert.equal(sp.state.tts.phase, 'speaking')
   sp.speak('a', '第一則。')
@@ -97,19 +97,19 @@ test('喇叭鈕：念完（外殼回報）回到可按；外殼一直沒回報�
 })
 test('喇叭鈕：外殼回報錯誤 → 回到可按、畫面有白話錯誤、log 有原文', () => {
   const n = fakeNative(), logs = []
-  const sp = createMobileSpeaker({ native: n, log: m => logs.push(m) })
+  const sp = createMobileSpeaker({ native: n, ...clock(), log: m => logs.push(m) })
   sp.speak('a', '一句話。')
   n.emit({ t: 'read-error', message: '這支手機沒有中文語音' })
   assert.equal(sp.state.tts.phase, 'idle'); assert.match(sp.state.tts.error, /念不出來/); assert.ok(logs.length >= 1)
 })
 test('喇叭鈕：念出時帶設定的聲音', () => {
   const n = fakeNative()
-  createMobileSpeaker({ native: n, voice: () => 'cmn-tw-x-abc-local' }).speak('a', '一句話。')
+  createMobileSpeaker({ native: n, ...clock(), voice: () => 'cmn-tw-x-abc-local' }).speak('a', '一句話。')
   assert.equal(n.spoken[0].voice, 'cmn-tw-x-abc-local')
 })
 test('自動念排隊：最多 3 則，超過丟掉最舊的', () => {
   const n = fakeNative()
-  const sp = createMobileSpeaker({ native: n })
+  const sp = createMobileSpeaker({ native: n, ...clock() })
   sp.speakAuto('k0', '零。')
   for (let i = 1; i <= AUTO_QUEUE_MAX + 2; i++) sp.speakAuto(`k${i}`, `第${i}則。`)
   n.emit({ t: 'read-done', id: n.spoken[0].id })
@@ -169,6 +169,7 @@ test('清單頁朗讀：語音交給外殼時拿到手機朗讀器，念出走�
   assert.equal(n.spoken.length, 1)
   assert.equal(n.spoken[0].voice, 'cmn-tw-x-abc-local')
   assert.deepEqual(desktopCalls, [])
+  sp.stop()
 })
 
 test('清單頁朗讀：電腦拿原本那支；手機沒有語音合成就沒有朗讀器（不出喇叭鈕）', () => {

@@ -1,17 +1,11 @@
-//! 遠端要求的安裝、重新登入與裝置登入流程。
 use super::*;
 
-/// 手機要求「替這台登入 Claude」、而 Claude 顯示已登入時，這台本機有沒有登入已經失效的證據（#1512 C）。
-/// 只認對話紀錄的失效判定（login_watch，要是新的判定）。讀畫面的結果只拿來顯示入口與標籤，不當放行的證據。
-/// 回的原因只進 log
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 pub(super) fn claude_relogin_evidence() -> Option<&'static str> {
-    login_watch::failed_recently(heartbeat::now_ms() as i64).then_some("對話紀錄判定登入失效")
+    login_watch::failed_recently(heartbeat::now_ms() as i64).then_some("對話紀錄判定登入失效").or_else(|| claude_screen_says_login().then_some("夥伴的終端還在等登入"))
 }
 
-/// 這台本機的 Claude 是不是剛被判定登入失效（只讀，#1645）：和手機要求重新登入時看的是同一個判定（login_watch，要是新的判定）。
-/// 給電腦版設備頁決定要不要出現本機的「重新登入 Claude」；沒判定過、太舊、沒失效都回 false
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 #[tauri::command]
@@ -19,15 +13,12 @@ pub(super) fn claude_login_failed() -> bool {
     claude_relogin_evidence().is_some()
 }
 
-/// 讀畫面（背景工作最新的判斷）有沒有夥伴視窗停在「要重新登入」（Please run /login）
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 pub(super) fn claude_screen_says_login() -> bool {
-    let login = launch::claude_screen::status_code(launch::claude_screen::ClaudeScreenKind::Login);
-    launch::term::partner_notices().iter().any(|n| n.code == login)
+    launch::term::login_still_needed(&claude_dirs::logged_in_since)
 }
 
-/// 手機觸發的安裝並登入（presence 回應帶來的請求）：本機三道把關過了才開始，開始時跳出看得見的通知（附取消），結果回報到手機
 #[cfg(feature = "gui")]
 #[cfg(desktop)]
 pub(super) async fn run_remote_setup(handle: AppHandle, relay: Arc<Relay>, ask: relay::SetupAsk) {
@@ -58,8 +49,7 @@ pub(super) async fn run_remote_setup(handle: AppHandle, relay: Arc<Relay>, ask: 
         relay.report_setup_result(false, "這台電腦正在安裝並登入，請稍後再試", None).await;
         return;
     }
-    // 右下角的常駐進度小窗：人在電腦前看得到、能取消，是不跳本機確認窗的前提。開不起來就不開始，回報手機
-    let round = match wins::open_setup_progress(&handle) {
+    let round = match wins::open_setup_progress(&handle, wins::Job::Install) {
         Ok(r) => r,
         Err(e) => {
             elog!("開進度小窗失敗，不開始安裝：{e}");
@@ -141,8 +131,7 @@ pub(super) async fn run_remote_relogin(handle: AppHandle, relay: Arc<Relay>, ask
         report_relogin(&handle, &relay, false, "這台電腦正在安裝或登入，請稍後再試").await;
         return;
     }
-    // 右下角的常駐進度小窗：人在電腦前看得到、能取消。開不起來就不開始，回報手機
-    let round = match wins::open_setup_progress(&handle) {
+    let round = match wins::open_setup_progress(&handle, wins::Job::Relogin) {
         Ok(r) => r,
         Err(e) => {
             elog!("開進度小窗失敗，不重新登入：{e}");
@@ -280,8 +269,7 @@ pub(super) async fn run_remote_device_login(handle: AppHandle, relay: Arc<Relay>
             return;
         }
     };
-    // 右下角的常駐進度小窗：人在電腦前看得到、能取消。開不起來就不開始
-    let round = match wins::open_setup_progress(&handle) {
+    let round = match wins::open_setup_progress(&handle, wins::Job::Login(name.to_string())) {
         Ok(r) => r,
         Err(e) => {
             elog!("開進度小窗失敗，不開始登入：{e}");
@@ -335,9 +323,8 @@ pub(super) async fn run_remote_device_login(handle: AppHandle, relay: Arc<Relay>
     let _ = sender.await;
     let why = *stop.lock().unwrap_or_else(|e| e.into_inner());
     let (ok, text) = dr::report_of(&outcome, &ask.kind, why);
-    wins::progress_emit(&handle, serde_json::json!({ "phase": "done", "ok": ok, "text": text }));
+    wins::progress_emit(&handle, serde_json::json!({ "phase": "done", "ok": ok, "unsure": matches!(outcome, agent_setup::device_login::Outcome::Unconfirmed(_)), "text": text }));
     relay.report_setup_result(ok, &text, None).await;
-    // 結果留在畫面上幾秒讓人看到，再自己關
     tokio::time::sleep(std::time::Duration::from_secs(wins::PROG_DONE_SECS)).await;
     wins::close_setup_progress(&handle, round);
 }
@@ -361,8 +348,7 @@ pub(super) async fn agent_setup_start(app: State<'_, App>, auth: State<'_, auth:
     if agent_setup::setup::is_busy() {
         return Err("這台電腦正在安裝並登入，請等它做完".to_string());
     }
-    // 人就在電腦前：右下角的進度小窗跟手機要求時是同一個（開不起來也沒關係，設備頁裡也看得到進度）
-    let round = wins::open_setup_progress(&handle).map_err(|e| elog!("開進度小窗失敗：{e}")).ok();
+    let round = wins::open_setup_progress(&handle, wins::Job::Here).map_err(|e| elog!("開進度小窗失敗：{e}")).ok();
     let (h1, h2) = (handle.clone(), handle.clone());
     let started = agent_setup::setup::start_claude(
         relay,

@@ -9,6 +9,7 @@ export const LINE_PUSH_TOKEN_ENV = "ASN_LINE_PUSH_TOKEN";
 export const LINE_PUSH_TEXT = "ASN 有新回覆";
 export const LINE_PUSH_DAY_MAX = 5;
 export const LINE_PUSH_TIMEOUT_MS = 5000;
+export const LINE_PUSH_READ_WAIT_MS = 10_000;
 
 export type LinePushResult = { result: "sent" | "failed" | "quota"; error: string | null };
 export type LinePushDeps = {
@@ -17,7 +18,10 @@ export type LinePushDeps = {
   roomUrl: (room: string) => string | null;
   fetchFn?: typeof fetch;
   log?: (...a: unknown[]) => void;
+  wait?: (ms: number) => Promise<void>;
 };
+
+const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 export function linePushDeps(env: (k: string) => string | undefined, rpc: Rpc, fetchFn?: typeof fetch): LinePushDeps | null {
   const token = (env(LINE_PUSH_TOKEN_ENV) ?? "").trim();
@@ -47,11 +51,12 @@ async function sendOne(deps: LinePushDeps, to: string, url: string): Promise<Lin
   return { result: "failed", error: `http_${res.status}` };
 }
 
-export async function linePushAfterPost(deps: LinePushDeps | null, room: string, seq: number): Promise<number> {
+export async function linePushAfterPost(deps: LinePushDeps | null, room: string, seq: number | null): Promise<number> {
   if (!deps) return 0;
   const log = deps.log ?? console.warn;
   const url = deps.roomUrl(room);
-  if (!url || !Number.isInteger(seq) || seq < 1) return 0;
+  if (!url || (seq !== null && (!Number.isInteger(seq) || seq < 1))) return 0;
+  await (deps.wait ?? sleep)(LINE_PUSH_READ_WAIT_MS);
   const { data, error } = await deps.rpc("asn_relay_line_push_claim", { p_room: room, p_seq: seq, p_day_max: LINE_PUSH_DAY_MAX });
   if (error || !Array.isArray(data?.targets)) {
     log("line_push claim", error ? (rpcMissing(error) ? "rpc_missing" : "rpc_error") : (data?.error ?? "bad_reply"), room);

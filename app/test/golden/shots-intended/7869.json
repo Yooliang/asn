@@ -1,0 +1,21 @@
+{
+  "reason": "#7869 LINE 外觀的名單列（夥伴、群組、設備、設定選單共用同一種列）：圖示和名字之間從 12 改成 8 像素，字往左 4 像素、多 4 像素的位置；其他外觀不變。",
+  "scenarios": [
+    "acct-shot-line-desktop",
+    "list-390-account-line",
+    "list-390-device-line",
+    "list-390-inner-line",
+    "list-390-plus-line",
+    "list-390-roster-line",
+    "list-390-settings-line",
+    "list-390-swipe-line",
+    "list-line-narrow",
+    "list-merged-pane-780-line",
+    "list-set-narrow-accounts-line",
+    "list-set-narrow-devices-line",
+    "list-term-view-line",
+    "list-term-waitcolor-line",
+    "m-set-accounts-line",
+    "m-set-devices-line"
+  ]
+}

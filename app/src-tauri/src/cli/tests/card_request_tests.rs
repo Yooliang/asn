@@ -76,11 +76,12 @@ fn 問的人是主人_不用開直接做() {
 }
 
 #[test]
-fn 三種失敗各自的字與結束碼() {
-    let cases: [(fn(&serde_json::Value) -> Resp, i32, &str); 3] = [
+fn 每種失敗各自的字與結束碼() {
+    let cases: [(fn(&serde_json::Value) -> Resp, i32, &str); 4] = [
         (|_| Resp::json(409, json!({"error": "card_empty"})), 10, "對方的執行卡用完了，請對方找這個 AI 的主人補卡"),
         (|_| Resp::json(409, json!({"error": "already_requested"})), 12, "這一則已經開過執行卡請求了"),
         (|_| Resp::json(403, json!({"error": "forbidden"})), 11, "問的人已經不在群組裡"),
+        (|_| Resp::json(409, json!({"error": "no_owner"})), 13, "後台查不到這台電腦的主人，開不了執行卡請求；先不要動手"),
     ];
     for (reply, code, text) in cases {
         let b = request_backend(reply);
@@ -88,6 +89,7 @@ fn 三種失敗各自的字與結束碼() {
         let (c, out, err) = go(&f.env, &["room", "card-request", "--room", "g1", "--seq", "7", "--summary", "做"], "");
         assert_eq!(c, code, "{text}：{err}");
         assert!(err.contains(text) && !out.contains("送出前不要動手"), "{err}");
+        assert_eq!(err.contains("已經不在群組裡"), code == 11, "只有真的離開才講離開：{err}");
     }
 }
 

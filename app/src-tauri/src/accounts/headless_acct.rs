@@ -56,22 +56,20 @@ pub fn unreadable_line(login: &Login) -> Option<String> {
     }
 }
 
-/// 無視窗版的帳號背景工作：定時回報帳號清單、取別台送來的切換指令並執行。`data_dir` 放取走記錄與許可設定
 pub async fn run(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::PathBuf) {
+    claude_login::spawn_watch(claude_accounts::claude_home());
     let log2 = log.clone();
+    let report_dir = data_dir.clone();
     let data_dir_auto = data_dir.clone();
-    // 遠端管理總開關（bridge 設定的 allow_remote_launch，預設關）：每一輪取之前重讀，關著就不取、也不碰網路（與自我更新、看畫面同一條原則）
     let (gate_dir, log3) = (data_dir.clone(), log.clone());
     let incoming = crate::acct_remote::run_incoming_gated(relay.clone(), data_dir, crate::acct_remote::ASK_NO_SCREEN, move |l| log2.line(&l), || {}, gate_of(gate_dir, move |l| log3.line(&l)));
     let quota_log = log.clone();
     let quota = crate::claude_quota::run_loop(crate::claude_accounts::claude_home(), crate::claude_dirs::env_value(), move |l| quota_log.line(&l));
     let auto_log = log.clone();
     let auto = claude_accounts::auto_loop_with(data_dir_auto, claude_accounts::AUTO_FIRST, claude_accounts::auto_every(), claude_accounts::claude_home, |_| {}, move |l| auto_log.line(&l));
-    tokio::join!(report_loop(relay, log), incoming, quota, auto);
+    tokio::join!(report_loop(relay, log, report_dir), incoming, quota, auto);
 }
 
-/// 取切換指令的閘：每次被問都重讀總開關（不快取），開關的狀態每次改變（含第一次）交給 `note` 記一行，同一個狀態不重複記。
-/// 無視窗版的取指令迴圈每一輪問它一次；關著就不取、也不碰網路
 pub fn gate_of(work_dir: std::path::PathBuf, note: impl Fn(String) + Send + Sync + 'static) -> impl Fn() -> bool + Send + Sync + 'static {
     gate_with_lines(work_dir, GATE_ON_LINE, GATE_OFF_LINE, note)
 }
@@ -97,12 +95,12 @@ pub fn gather(home: &Path, cfg_env: Option<OsString>, library: impl FnOnce() -> 
     (login, list)
 }
 
-/// 定時回報：啟動後 5 秒起每 5 分鐘一次（同電腦版）。失敗也繼續，下一輪再試
-async fn report_loop(relay: Arc<Relay>, log: Arc<BridgeLog>) {
+async fn report_loop(relay: Arc<Relay>, log: Arc<BridgeLog>, data_dir: std::path::PathBuf) {
     let report_log = Arc::new(Mutex::new(crate::acct_remote::ReportLog::new()));
     let last_unreadable: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
-    crate::acct_remote::report_loop(Duration::from_secs(5), Duration::from_secs(300), move || {
-        let (relay, log, report_log, last) = (relay.clone(), log.clone(), report_log.clone(), last_unreadable.clone());
+    let polls = relay.link.polls.watch();
+    crate::acct_remote::report_loop(polls, Duration::from_secs(5), Duration::from_secs(300), || async { false }, move || {
+        let (relay, log, report_log, last, data_dir) = (relay.clone(), log.clone(), report_log.clone(), last_unreadable.clone(), data_dir.clone());
         async move {
             let (login, accounts) = tokio::task::spawn_blocking(|| {
                 let (home, cfg_env) = live_login_paths();
@@ -121,14 +119,14 @@ async fn report_loop(relay: Arc<Relay>, log: Arc<BridgeLog>) {
                 }
                 *last.lock().unwrap_or_else(|e| e.into_inner()) = now;
             }
-            let (quotas, quota_fail) = tokio::task::spawn_blocking(|| {
+            let (others, quotas, quota_fail) = tokio::task::spawn_blocking(move || {
                 let (home, cfg_env) = live_login_paths();
                 let now = crate::heartbeat::now_ms() as i64;
-                (crate::claude_quota::report_windows(&home, cfg_env.clone(), now), crate::claude_quota::report_fail(&home, cfg_env, now))
+                (crate::acct_remote::other_logins(&data_dir), crate::claude_quota::report_windows(&home, cfg_env.clone(), now), crate::claude_quota::report_fail(&home, cfg_env, now))
             })
             .await
             .unwrap_or_default();
-            let r = crate::acct_remote::report(&relay, &accounts, None, &quotas, &[], &[], &[], false, (None, Sub::Unknown), quota_fail.as_ref(), &|l| log.line(&l)).await;
+            let r = crate::acct_remote::report(&relay, &accounts, others.codex.as_ref(), &quotas, &others.grok, &others.codex_windows, &[], false, (None, Sub::Unknown), quota_fail.as_ref(), &|l| log.line(&l)).await;
             if let Some(l) = report_log.lock().unwrap_or_else(|e| e.into_inner()).line(&r) {
                 log.line(&l);
             }
@@ -258,32 +256,37 @@ mod tests {
     }
 
     #[test]
-    fn 遠端管理總開關_每次重讀_預設關() {
+    fn 遠端管理總開關_每次重讀_照帳號值_起始開() {
         let d = tempfile::tempdir().unwrap();
         let on = crate::bridge::remote_management_on;
-        assert!(!on(d.path()), "沒設定過＝關");
-        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
+        assert!(!on(d.path()), "還沒讀到帳號值，這台原本關著就關");
+        assert!(crate::settings::account_security::save_from(d.path(), &serde_json::json!({ "security": {} })));
+        assert!(on(d.path()), "後台回了、帳號沒設過＝照起始值（開）");
+        crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
+        assert!(!on(d.path()), "帳號關了下一次就生效");
+        crate::settings::account_security::put(d.path(), "remote_launch", true).unwrap();
         assert!(on(d.path()));
-        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = false).unwrap();
+        crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
         assert!(!on(d.path()), "關回去下一次就生效");
-        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
-        std::fs::write(d.path().join("bridge.json"), "{壞掉").unwrap();
-        assert!(!on(d.path()), "設定檔壞了＝關");
+        std::fs::write(crate::settings::account_security::cache_path(d.path()), "{壞掉").unwrap();
+        assert!(!on(d.path()), "帳號值的副本壞了，不比這台原本的寬");
     }
     #[test]
     fn 取指令的閘_同一個閘在呼叫之間翻開關_每次都照當下的設定() {
         let d = tempfile::tempdir().unwrap();
+        crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
         let gate = gate_of(d.path().to_path_buf(), |_| {});
-        assert!(!gate(), "預設關");
-        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
+        assert!(!gate(), "帳號關著");
+        crate::settings::account_security::put(d.path(), "remote_launch", true).unwrap();
         assert!(gate(), "同一個閘，開了就取");
-        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = false).unwrap();
+        crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
         assert!(!gate(), "再關回去就不取（不是啟動時讀一次）");
     }
 
     #[test]
     fn 取指令的閘_狀態改變才記一行_連續關著只記一行() {
         let d = tempfile::tempdir().unwrap();
+        crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
         let logs: std::sync::Arc<Mutex<Vec<String>>> = Default::default();
         let l2 = logs.clone();
         let gate = gate_of(d.path().to_path_buf(), move |l| l2.lock().unwrap().push(l));
@@ -291,10 +294,10 @@ mod tests {
             gate();
         }
         assert_eq!(*logs.lock().unwrap(), [GATE_OFF_LINE], "第一輪記一行，連續關著不重複");
-        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = true).unwrap();
+        crate::settings::account_security::put(d.path(), "remote_launch", true).unwrap();
         gate();
         gate();
-        crate::bridge::update_settings(d.path(), |s| s.allow_remote_launch = false).unwrap();
+        crate::settings::account_security::put(d.path(), "remote_launch", false).unwrap();
         gate();
         assert_eq!(*logs.lock().unwrap(), [GATE_OFF_LINE, GATE_ON_LINE, GATE_OFF_LINE]);
         assert!(GATE_OFF_LINE.contains("關著") && GATE_ON_LINE.contains("已開"), "白話");

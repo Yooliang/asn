@@ -66,9 +66,32 @@ pub(crate) fn restrict_dir(d: &Path) {
 #[cfg(not(unix))]
 pub(crate) fn restrict_dir(_: &Path) {}
 
+#[cfg(any(windows, test))]
+fn qualified(user: &str, domain: &str) -> Option<String> {
+    match (user, domain) {
+        ("", _) => None,
+        (u, "") => Some(u.into()),
+        (u, d) => Some(format!(r"{d}\{u}")),
+    }
+}
+
+#[cfg(windows)]
+pub(crate) fn windows_account() -> Option<String> {
+    let var = |k| std::env::var(k).unwrap_or_default();
+    qualified(&var("USERNAME"), &var("USERDOMAIN"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn 給_windows_的帳號一律帶上電腦或網域名() {
+        assert_eq!(qualified("amy", "amy").as_deref(), Some(r"amy\amy"), "電腦跟使用者同名時，只寫 amy 會被認成整台電腦");
+        assert_eq!(qualified("amy", "CORP").as_deref(), Some(r"CORP\amy"));
+        assert_eq!(qualified("amy", "").as_deref(), Some("amy"));
+        assert_eq!(qualified("", "CORP"), None);
+    }
 
     #[cfg(unix)]
     fn mode(p: &Path) -> u32 {

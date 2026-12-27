@@ -159,7 +159,7 @@ test('Edge 擋下載的小提醒：只在有官網連結的列，樣板放在官
   const lines = view.split(/\r?\n/)
   const siteAt = lines.findIndex(l => l.includes('v-if="r.site"') && l.includes('ng-link'))
   assert.ok(siteAt >= 0)
-  assert.match(lines[siteAt + 1], /v-if="r\.site"/)
+  assert.match(lines[siteAt + 1], /v-if="r\.site\?\.edge"/)
   assert.match(lines[siteAt + 1], /\{\{ T\.edgeKeep \}\}/)
 })
 
