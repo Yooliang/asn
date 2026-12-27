@@ -1,7 +1,7 @@
 import { authApi } from '../core/tauri.mjs'
 import { msgOf } from '../notice/plain-errors.mjs'
 import { plainError } from '../device/web-sessions.mjs'
-import { WEB_IDLE_TEXT } from '../device/web-idle.mjs'
+import { WEB_IDLE_TEXT } from '../device/web-idle-text.mjs'
 
 export const PHOTO_LOCATION_KEY = 'keep_photo_location'
 

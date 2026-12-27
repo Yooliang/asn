@@ -1,4 +1,4 @@
-import { WEB_IDLE_TEXT } from '../device/web-idle.mjs'
+import { WEB_IDLE_TEXT } from '../device/web-idle-text.mjs'
 
 export const SECURITY_KEY = 'security'
 
