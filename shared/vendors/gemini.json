@@ -196,6 +196,7 @@
       }
     },
     "cloud": {
+      "note": "照 Google 的說明寫好，還沒真的接過",
       "items": {
         "detect": {
           "status": "na",
