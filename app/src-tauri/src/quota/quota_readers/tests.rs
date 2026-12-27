@@ -111,6 +111,47 @@ fn minimax_http_200_failure_is_failure() {
 }
 
 #[test]
+fn minimax_key_無效或不是方案的_key_講得出來_而且不再重試() {
+    let said = |code: i64| parse_minimax(&json!({"base_resp": {"status_code": code, "status_msg": "不該出現的原文"}}), NOW).unwrap_err();
+    for code in [1004, 2049] {
+        assert_eq!(said(code), Failure::Auth, "{code}：HTTP 是 200，但 key 被拒");
+    }
+    assert_eq!(said(2057), Failure::WrongKey);
+    for code in [1002, 2062, 1033] {
+        assert_eq!(said(code), Failure::Other(format!("回傳失敗狀態 {code}")), "暫時的失敗照舊會再試");
+        assert_eq!(said(code).user_text(Source::MiniMax), "暫時讀不到額度，稍後會自動重試");
+    }
+    assert_eq!(Failure::WrongKey.user_text(Source::MiniMax), "這把 key 查不到方案額度，請移除後改用訂閱方案的 key");
+    for refused in [Failure::Auth, Failure::WrongKey] {
+        let mut g = Gate::default();
+        assert!(g.failure(&refused, NOW, None));
+        assert!(!g.due(NOW + 365 * 24 * HOUR, None), "{refused:?}：換 key 之前不再打");
+    }
+}
+
+#[tokio::test]
+async fn minimax_兩個地區都試_一邊收了就算數() {
+    async fn read(world: Result<u8, Failure>, china: Result<u8, Failure>) -> (Result<u8, Failure>, Vec<&'static str>) {
+        let asked = std::cell::RefCell::new(vec![]);
+        let got = first_region(&MINIMAX_URLS, |url| {
+            asked.borrow_mut().push(url);
+            let answer = if url.contains("minimax.io") { world.clone() } else { china.clone() };
+            async move { answer }
+        })
+        .await;
+        (got, asked.into_inner())
+    }
+    let down = Failure::Other("連線失敗".into());
+    assert_eq!(read(Ok(1), Ok(2)).await, (Ok(1), vec![MINIMAX_URLS[0]]), "國際版收了就不把 key 送去中國版");
+    assert_eq!(read(Err(Failure::Auth), Ok(2)).await.0, Ok(2), "中國版的 key");
+    assert_eq!(read(Err(down.clone()), Ok(2)).await.0, Ok(2), "國際版連不上也要試中國版");
+    assert_eq!(read(Err(Failure::Auth), Err(Failure::Auth)).await.0, Err(Failure::Auth), "兩邊都拒絕才算 key 無效");
+    assert_eq!(read(Err(down.clone()), Err(Failure::Auth)).await.0, Err(down.clone()), "有一邊連不上就不能說 key 無效");
+    assert_eq!(read(Err(Failure::Auth), Err(down.clone())).await.0, Err(down));
+    assert_eq!(read(Err(Failure::WrongKey), Err(Failure::Auth)).await.0, Err(Failure::WrongKey));
+}
+
+#[test]
 fn minimax_weekly_status_and_missing() {
     let mut v = minimax_ok();
     v["model_remains"][1]["current_weekly_status"] = json!(2);
@@ -401,7 +442,7 @@ fn 登入失效時畫面文字各家一句_不含細節_log_文字不變() {
     let a = Failure::Auth;
     assert_eq!(a.user_text(Source::Grok), "Grok 登入已過期，請在這台開一次 Grok 或重新登入");
     assert_eq!(a.user_text(Source::Gemini), "Gemini 登入已過期，請在這台開一次 agy 或重新登入");
-    assert_eq!(a.user_text(Source::MiniMax), "MiniMax 登入已過期，請重新輸入 key");
+    assert_eq!(a.user_text(Source::MiniMax), "MiniMax 不接受這把 key，請移除後重新加入");
     assert_eq!(a.user_text(Source::ClaudeExtra("工作")), "Claude（工作）登入已過期，請重新登入這個帳號");
     for who in [Source::Grok, Source::Gemini, Source::MiniMax, Source::ClaudeExtra("工作")] {
         let t = a.user_text(who);

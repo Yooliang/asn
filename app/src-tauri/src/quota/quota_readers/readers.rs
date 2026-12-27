@@ -30,8 +30,27 @@ pub(super) async fn read_grok(key: &str, now_ms: i64) -> Result<(Vec<Value>, Opt
 }
 
 pub(super) async fn read_minimax(key: &str, now_ms: i64) -> Result<Vec<Value>, Failure> {
-    let req = client()?.get(MINIMAX_URL).bearer_auth(key).header("user-agent", "asn-quota-reader");
-    parse_minimax(&get_json(req).await?, now_ms)
+    first_region(&MINIMAX_URLS, |url| async move {
+        let req = client()?.get(url).bearer_auth(key).header("user-agent", "asn-quota-reader");
+        parse_minimax(&get_json(req).await?, now_ms)
+    })
+    .await
+}
+
+pub(super) async fn first_region<T, Fut>(urls: &[&'static str], read: impl Fn(&'static str) -> Fut) -> Result<T, Failure>
+where
+    Fut: std::future::Future<Output = Result<T, Failure>>,
+{
+    let mut told = Failure::Auth;
+    for url in urls {
+        match read(url).await {
+            Err(Failure::Auth) => {}
+            Err(f) if told == Failure::Auth => told = f,
+            Err(_) => {}
+            ok => return ok,
+        }
+    }
+    Err(told)
 }
 
 pub(super) async fn read_agy(home: &Path, bin: &Path, now_ms: i64) -> Result<(), Failure> {

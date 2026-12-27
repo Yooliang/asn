@@ -23,10 +23,9 @@ const HTTP_TIMEOUT_SECS: u64 = 20;
 const AGY_TIMEOUT_SECS: u64 = 30;
 /// 空記憶體低於這個就不開 agy（跟其他會開程序的背景工作同一條線，見 launch/screen_watch.rs 的 PAUSE_BELOW_BYTES）
 const AGY_PAUSE_BELOW_BYTES: u64 = 3 * 1024 * 1024 * 1024;
-/// MiniMax 帳號最多幾個（回報總筆數有上限）
 pub const MAX_MINIMAX: usize = 2;
 const GROK_URL: &str = "https://cli-chat-proxy.grok.com/v1/billing?format=credits";
-const MINIMAX_URL: &str = "https://api.minimax.io/v1/token_plan/remains";
+const MINIMAX_URLS: [&str; 2] = ["https://api.minimax.io/v1/token_plan/remains", "https://api.minimax.cn/v1/token_plan/remains"];
 const AGY_GROUP: &str = "Gemini Models";
 
 #[cfg(windows)]
