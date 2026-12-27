@@ -1,8 +1,9 @@
 import { visibleName } from '../partner/partner-name.mjs'
 import { newClientId } from '../core/client-id.mjs'
 import { latestCall } from '../core/latest-call.mjs'
+import { msgOf } from '../notice/plain-errors.mjs'
 import { CARDS_LOAD_FAILED, grantBody, grantDoneText, grantProblem, memberCards, withAiLabels } from './member-cards.mjs'
-import { INVITE_CARDS_REFUSED, INVITE_CARDS_UNREAD, INVITE_CONSENT_NEEDED, INVITE_NOTE, MEMBER_REMOVE_TEXT, SEED_DEFAULT, addableAi, aiChoices, buildCreate, cardDefaultsOf, clampSeed, createError, groupErrorText, inviteBody, inviteCardsProblem, inviteCopyFailed, inviteLead, inviteNoteTooLong, inviteView, isIdTaken, isNotMember, memberRows, newGroupId, parseInviteInput, pastedInvite, pastedLine, previewView, seedPreview, sentCards } from './groups.mjs'
+import { INVITE_CARDS_REFUSED, INVITE_CARDS_UNREAD, INVITE_CONSENT_NEEDED, INVITE_NOTE, MEMBER_REMOVE_TEXT, SEED_DEFAULT, addableAi, aiChoices, buildCreate, cardDefaultsOf, cardsRefused, clampSeed, createError, groupErrorText, inviteBody, inviteCardsProblem, inviteCopyFailed, inviteLead, inviteNoteTooLong, inviteView, isIdTaken, isNotMember, memberRows, newGroupId, parseInviteInput, pastedInvite, pastedLine, previewView, seedPreview, sentCards } from './groups.mjs'
 
 export const VIEWS = ['create', 'invite', 'join', 'manage']
 const blank = () => ({
@@ -122,7 +123,7 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     const body = inviteBody(state.target, state.seed, state.aiNote, { ask: state.askCards, exec: state.execCards }, true)
     let res
     try { res = await api.inviteCreate(body) } catch (e) {
-      if ((body.ask_cards ?? body.exec_cards) !== undefined && /\bbad_request\b/.test(String(e?.message ?? e)) && live()) { state.error = INVITE_CARDS_REFUSED; return }
+      if ((body.ask_cards ?? body.exec_cards) !== undefined && cardsRefused(e) && live()) { state.error = INVITE_CARDS_REFUSED; return }
       throw e
     }
     if (!live()) return
@@ -230,13 +231,19 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     state.error = ''; state.note = ''
   }
   function cancelGrant() { state.grant = null }
+  async function recount(id, g) {
+    await loadCards()
+    const now = onManage(id) && state.grant === g ? state.cards[g.ref]?.find(c => c.partnerId === g.partnerId) : null
+    if (now) Object.assign(g, { ask: now.ask, exec: now.exec })
+  }
   const submitGrant = () => guard(async live => {
     const g = state.grant
     const id = state.roomId
     if (!g || grantProblem(g)) return
     let res
     try { res = await api.cardGrant(grantBody(id, g)) } catch (e) {
-      if (live() && /\bbad_request\b|張數不對/.test(String(e?.message ?? e))) { state.error = INVITE_CARDS_REFUSED; return }
+      if (live() && cardsRefused(e)) { state.error = INVITE_CARDS_REFUSED; return }
+      if (/\bcards_over_max\b/.test(msgOf(e))) void recount(id, g)
       throw e
     }
     if (!onManage(id) || state.grant !== g) { console.info('[ASN] 補卡完成時畫面已換掉', id); return }

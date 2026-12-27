@@ -191,7 +191,7 @@ test('#4401 分頁標題顯示未讀數：沒有未讀照原標題，超過 99 �
 test('#4401 接線：沒有系統匣的殼把未讀數寫在分頁標題，有系統匣的照舊寫系統匣；來信時帶開關與分頁是否在背景，跳通知只走 showBrowserNotify', () => {
   const src = read('pages/list/chat-open.mjs')
   assert.ok(src.includes("if (caps.tray) void trayApi.setUnread(n).catch(() => {}); else document.title = unreadTitle(tabTitleBase, n)"))
-  assert.ok(src.includes('browserOn: browserNotify.isOn(), tabHidden: pageAway(document) })'))
+  assert.ok(src.includes('browserOn: browserNotify.isOn(), tabHidden: pageAway(document), seenElsewhere: lookedAtElsewhere(n.friend?.id) })'))
   assert.ok(src.includes('if (plan.browser) browserNotify.show(plan.browser, { open: id => openChat(id) })'))
   assert.ok(read('pages/list/startup-prefs.mjs').includes('document.title = tabTitleBase'))
   const list = read('pages/list/list.js')

@@ -3,7 +3,9 @@ import { makeGroupActApi } from '../core/tauri.mjs'
 import { newClientId } from '../core/client-id.mjs'
 import { agoText } from '../account/cloud-invite.mjs'
 import { initial } from '../chat/text.mjs'
-import { GROUP_FAIL_TEXT, groupErrorText } from './groups.mjs'
+import { GROUP_FAIL_TEXT, cardsRefused, groupErrorText } from './groups.mjs'
+import { CARD_LIMIT_TEXT, cardRoomText } from './card-limit.mjs'
+import { t } from '../i18n/t.mjs'
 import { visibleName } from '../partner/partner-name.mjs'
 
 export const COLLAB_TEXT = Object.freeze({
@@ -32,16 +34,15 @@ export const COLLAB_TEXT = Object.freeze({
   readFailed: '讀不到協作的資料，請稍後再試。',
   refreshFailed: '補好了，但清單沒能重新整理，晚點再回來看。',
   noDefaults: '目前讀不到你的預設額度，晚點再試；讀不到的這段時間，別人第一次問你的 AI 時照系統原本的張數開始算。',
-  badDefault: '預設張數要是 0 以上、不超過卡片上限的整數，這次的改動沒有套用。',
+  badDefault: CARD_LIMIT_TEXT.defaultBad,
   badCount: '補卡張數要是 1 以上的整數。',
-  grantRefused: '補卡張數要是 1 以上、不超過卡片上限的整數，請改小一點再補。',
+  grantRefused: CARD_LIMIT_TEXT.grantBad,
   findRefused: '要找的名字太長了，請改短一點再找。',
 })
 
 const KIND_LABEL = { ask: '詢問卡', exec: '執行卡' }
 const KIND_TEXT = { ask: COLLAB_TEXT.ask, exec: COLLAB_TEXT.exec }
 const count = v => (Number.isInteger(v) && v >= 0 ? v : null)
-const DEFAULT_REFUSED = /\bbad_request\b|預設張數不對/
 const refusedOr = (e, text) => (/\bbad_request\b/.test(msgOf(e)) ? text : groupErrorText(e))
 
 export function emptyText(kinds) {
@@ -61,7 +62,7 @@ export function emptyRowView(r, now = Date.now(), i = 0) {
     line: `${name} · 問「${ai}」`,
     state: [emptyText(r?.empty), ago].filter(Boolean).join(' · '),
     member: r?.member ?? '', partner: r?.partner_id ?? '', room: r?.room ?? null,
-    kind: Array.isArray(r?.empty) && r.empty[0] === 'exec' ? 'exec' : 'ask',
+    kind: Array.isArray(r?.empty) && r.empty[0] === 'exec' ? 'exec' : 'ask', now: { ask: count(r?.ask), exec: count(r?.exec) },
   }
 }
 
@@ -136,7 +137,7 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
       return true
     } catch (e) {
       log('[ASN] 存不了預設可用額度', msgOf(e))
-      state.saveError = DEFAULT_REFUSED.test(msgOf(e)) ? COLLAB_TEXT.badDefault : groupErrorText(e)
+      state.saveError = cardsRefused(e) ? COLLAB_TEXT.badDefault : groupErrorText(e)
       return false
     } finally {
       state.saving = false
@@ -153,7 +154,7 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
       line: `${name} · 問「${ai}」`,
       state: `${COLLAB_TEXT.ask} ${c.ask ?? '-'} 張、${COLLAB_TEXT.exec} ${c.exec ?? '-'} 張`,
       member: c.member ?? '', partner: c.partner_id, room: c.room ?? null,
-      kind: c.exec === 0 && c.ask !== 0 ? 'exec' : 'ask',
+      kind: c.exec === 0 && c.ask !== 0 ? 'exec' : 'ask', now: { ask: count(c.ask), exec: count(c.exec) },
     }
   }))
 
@@ -194,6 +195,15 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
   const typeGrant = raw => { if (Number(raw) >= 1 && Number.isInteger(Number(raw))) setGrant('count', raw) }
   const closeGrant = () => { state.grant = null }
 
+  async function recount(g) {
+    try {
+      const r = await api.act('group_card_find', { q: g.row.name })
+      const now = foundRows(Array.isArray(r?.people) ? r.people : []).find(x => x.member === g.row.member && x.partner === g.row.partner)?.now
+      if (now) g.row = { ...g.row, now }
+    } catch (e) { log('[ASN]', t('cards.recount_failed', { why: msgOf(e) })) }
+  }
+  const grantRoom = () => (state.grant ? cardRoomText(state.grant.row.now?.[state.grant.kind]) : '')
+
   async function submitGrant() {
     const g = state.grant
     if (!g || g.busy) return false
@@ -212,12 +222,13 @@ export function createCollab({ state, api = makeGroupActApi(), now = () => Date.
       return true
     } catch (e) {
       log('[ASN] 補卡失敗', msgOf(e))
-      g.error = refusedOr(e, COLLAB_TEXT.grantRefused)
+      g.error = cardsRefused(e) ? COLLAB_TEXT.grantRefused : groupErrorText(e)
+      if (/\bcards_over_max\b/.test(msgOf(e))) void recount(g)
       return false
     } finally {
       g.busy = false
     }
   }
 
-  return { load, dirty, setDefault, typeDefault, saveDefaults, find, openGrant, setGrant, typeGrant, closeGrant, submitGrant }
+  return { load, dirty, setDefault, typeDefault, saveDefaults, find, openGrant, setGrant, typeGrant, closeGrant, grantRoom, submitGrant }
 }

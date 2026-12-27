@@ -84,7 +84,7 @@ test('#7121 補卡填超過上限的張數：前端不擋，後台退回時說�
   flow.setGrant('count', String(CARDS_MAX + 1))
   assert.equal(await flow.submitGrant(), false)
   assert.deepEqual(calls.at(-1), ['group_card_grant', { room: 'g1', member: U1, ai: P1, kind: 'exec', count: CARDS_MAX + 1 }])
-  assert.equal(state.grant.error, '補卡張數要是 1 以上、不超過卡片上限的整數，請改小一點再補。')
+  assert.equal(state.grant.error, `補卡張數要是 1 到 ${CARDS_MAX} 的整數，請改小一點再補。`)
   assert.ok(logs.some(a => a.join(' ').includes('bad_request')), '原文寫進 log')
   flow.setGrant('count', 5)
   assert.equal(await flow.submitGrant(), true)
@@ -96,7 +96,7 @@ test('#7121 補完會超過上限、沒權限、連不上：說的話跟以前�
   over.flow.openGrant(over.state.rows[0])
   over.flow.setGrant('count', 2)
   assert.equal(await over.flow.submitGrant(), false)
-  assert.equal(over.state.grant.error, '補完會超過卡片上限，請少補一點。')
+  assert.equal(over.state.grant.error, `補完會超過 ${CARDS_MAX} 張的上限，請少補一點。`)
   for (const raw of ['forbidden', 'network error', 'relay down: 502']) {
     const e = new Error(raw)
     const { state, flow } = make({ fail: { group_card_grant: e, group_card_find: e } })
