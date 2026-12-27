@@ -1,4 +1,6 @@
+use super::acp_client::AcpClient;
 use serde_json::Value;
+use std::sync::Arc;
 
 pub const EFFORT_OPTION: &str = "reasoning_effort";
 
@@ -29,6 +31,24 @@ impl Effort {
 
     pub fn not_listed(&self, level: &str) -> String {
         format!("目前的型號沒有「{level}」這一檔思考強度。可選：{}", self.levels.join("、"))
+    }
+}
+
+pub async fn switch(client: Option<Arc<AcpClient>>, sid: String, level: String, log: Arc<dyn Fn(String) + Send + Sync>) -> Result<(), String> {
+    let client = client.ok_or("工作者沒有在跑")?;
+    if sid.is_empty() {
+        return Err("工作者還沒有對話，稍後再試".into());
+    }
+    client.set_effort(&sid, &level).await.map_err(|e| {
+        log(format!("調思考強度 {level} 被拒絕：{}", e.message));
+        "工作者拒絕調整思考強度".to_string()
+    })?;
+    match client.effort(&sid) {
+        Some(e) if e.now == level => Ok(()),
+        other => {
+            log(format!("調思考強度 {level} 之後，工作者說目前是 {}", other.map(|e| e.now).unwrap_or_else(|| "沒有這一項".into())));
+            Err("思考強度沒有換成，請再試一次".into())
+        }
     }
 }
 
