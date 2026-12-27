@@ -46,12 +46,7 @@ if (process.env.FAKE_AGY_TREE) {
   fs.writeFileSync(base + '.c', String(c.pid))
 }
 const flag = n => argv.includes(n)
-const opt = n => { const i = argv.lastIndexOf(n); return i >= 0 ? argv[i + 1] : '' }
-const settings = { ...JSON.parse(process.env.FAKE_AGY_SETTINGS || '{}'), ...JSON.parse(opt('--settings') || '{}'), ...JSON.parse(process.env.FAKE_AGY_MANAGED || '{}') }
-const neverAsks = flag('--dangerously-skip-permissions') || settings.toolPermission === 'always-proceed'
-const runsAlone = neverAsks || (settings.agentMode === 'auto' && settings.toolPermission !== 'strict')
-const slashed = p => p.replaceAll('\\', '/')
-const keptOut = p => (settings.permissions?.deny || []).some(r => { const d = /^read_file\((.*)\)$/.exec(r)?.[1]; return d && (slashed(p) === d || slashed(p).startsWith(d + '/')) })
+const opt = n => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : '' }
 const stateDir = process.env.FAKE_AGY_STATE || ''
 const out = o => process.stdout.write(JSON.stringify(o) + '\n')
 const stateFile = id => path.join(stateDir, `${id}.json`)
@@ -74,18 +69,10 @@ const rl = readline.createInterface({ input: process.stdin })
 let chain = Promise.resolve()
 rl.on('line', line => { chain = chain.then(() => handle(line)).catch(e => { process.stderr.write(String(e)); process.exit(4) }) })
 
-function sendInit() {
-  if (inited) return
-  inited = true
-  if (process.env.FAKE_AGY_INIT === 'none') return
-  out({ event: 'init', conversation_id: conv, init: { cwd: process.cwd(), tools: ['view_file', 'write_to_file', 'run_command'], ...(process.env.FAKE_AGY_INIT === 'old' ? {} : { permission_mode: neverAsks ? 'always-proceed' : settings.toolPermission || 'request-review' }) } })
-}
-if (process.env.FAKE_AGY_INIT === 'start') sendInit()
-
 async function handle(line) {
   const m = JSON.parse(line)
   const content = String(m.message?.content ?? '')
-  sendInit()
+  if (!inited) { inited = true; out({ event: 'init', conversation_id: conv, init: { cwd: process.cwd(), tools: ['view_file', 'write_to_file', 'run_command'] } }) }
   turns++
   saveTurns(conv, turns)
   out({ event: 'step_update', step_update: { conversation_id: conv, step_index: step++, state: 'DONE', step_type: 'user_input' } })
@@ -99,19 +86,6 @@ async function handle(line) {
     body = body.replace(gate[0], '')
   }
   const resultOf = (response, extra = {}) => out({ event: 'result', result: { conversation_id: conv, status: 'SUCCESS', response, duration_seconds: 0.01, num_turns: 1, usage: { input_tokens: 1 }, ...extra } })
-  const peek = /@@PEEK\s+(\S+)/.exec(body)?.[1]
-  if (peek) {
-    const tool = (state, tool_info) => out({ event: 'step_update', step_update: { conversation_id: conv, step_index: step, state, step_type: 'tool', tool_name: 'read_file', tool_info: { parameters: { Path: peek }, ...tool_info } } })
-    if (keptOut(peek)) {
-      tool('ERROR', { error: { message: `Permission check failed: read_file(${peek}) matches user-configured deny rule` } })
-      step++
-      return resultOf('')
-    }
-    fs.writeFileSync(process.env.FAKE_AGY_PEEKED, fs.readFileSync(peek))
-    tool('ACTIVE', {})
-    await sleep(2000)
-    return resultOf('peeked')
-  }
   const fail = (err, code) => { out({ event: 'result', result: { conversation_id: '', status: 'ERROR', response: '', error: err } }); setTimeout(() => process.exit(code), Number(process.env.FAKE_AGY_FAIL_EXIT_MS) || 20) }
   const flags = `${flag('--dangerously-skip-permissions') ? 'full' : 'normal'}${opt('--model') ? `/${opt('--model')}` : ''}`
 
@@ -151,7 +125,7 @@ async function handle(line) {
     const si = step++
     const tool = { name: 'run_command', parameters: { CommandLine: t[1].trim() } }
     out({ event: 'step_update', step_update: { conversation_id: conv, step_index: si, state: 'ACTIVE', step_type: 'tool', tool_name: 'run_command', tool_info: tool } })
-    if (runsAlone) {
+    if (flag('--dangerously-skip-permissions')) {
       out({ event: 'step_update', step_update: { conversation_id: conv, step_index: si, state: 'DONE', step_type: 'tool', tool_name: 'run_command', tool_info: tool } })
       return resultOf(`ran: ${t[1].trim()} (${flags})`)
     }

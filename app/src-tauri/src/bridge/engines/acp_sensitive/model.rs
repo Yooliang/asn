@@ -118,11 +118,12 @@ pub struct SensitiveRoots {
     pub(super) prefix_files: Vec<(String, String)>,
     /// 其他使用者的家目錄所在的資料夾（已正規化）
     pub(super) other_home_parents: Vec<String>,
+    /// 指向本機的主機名（小寫）：`\\<名>\C$\` 這種寫法轉回本機磁碟機
     pub(super) local_names: Vec<String>,
     pub(super) homes: Vec<String>,
-    pub(super) listed: Vec<PathBuf>,
     pub(super) home_paths: Vec<PathBuf>,
     pub(super) brains: Vec<PathBuf>,
+    /// 明確放行的資料夾（已正規化）：自己的工作資料夾、附件下載資料夾、agy 的內建說明檔。見 exempt.rs
     pub(super) exempt_dirs: Vec<String>,
     pub(super) env: Vec<(String, String)>,
     pub(super) canon: Canon,

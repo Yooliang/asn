@@ -17,8 +17,6 @@ pub use exempt::{homes_from, roots_for_worker, ATTACHMENTS_READABLE};
 #[cfg(test)]
 pub use exempt::env_without_homes;
 mod fragments;
-mod keep_out;
-pub use keep_out::KeepOut;
 mod jsonstr;
 use jsonstr::{container_like, json_container};
 #[cfg(test)]

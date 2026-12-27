@@ -13,13 +13,7 @@ use tokio::sync::oneshot;
 
 use crate::heartbeat::now_ms;
 
-mod session_settings;
-use session_settings::session_settings;
-
-const ASKS: [&str; 2] = ["request-review", "strict"];
-const REFUSED: &str = "ASN 核對不了 agy 這次的權限設定，所以沒有讓它開始。請把 agy 更新到最新版再寄一次";
-const UNSURE: &str = "agy 沒有回報這次的權限設定";
-
+/// cfg.args 放最前面（可放額外旗標；測試時放假 agy 的腳本路徑），後面才是這個驅動需要的旗標
 pub fn agy_args(cfg: &WorkerCfg, session_id: &str, full_access: bool) -> Vec<String> {
     let mut a = cfg.args.clone();
     a.extend(["--input-format", "stream-json", "--output-format", "stream-json"].map(String::from));
@@ -48,8 +42,6 @@ struct Cur {
 struct Shared {
     sid: Mutex<String>,
     resume_lost: AtomicBool,
-    asks: AtomicBool,
-    refused: AtomicBool,
     rpc: Mutex<Option<Rpc>>,
     cur: Mutex<Option<Cur>>,
     last_activity: AtomicU64,
@@ -58,7 +50,7 @@ struct Shared {
 
 impl Shared {
     fn new(sid: String) -> Shared {
-        Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), asks: AtomicBool::new(false), refused: AtomicBool::new(false), rpc: Mutex::new(None), cur: Mutex::new(None), last_activity: AtomicU64::new(0), context: Mutex::new(None) }
+        Shared { sid: Mutex::new(sid), resume_lost: AtomicBool::new(false), rpc: Mutex::new(None), cur: Mutex::new(None), last_activity: AtomicU64::new(0), context: Mutex::new(None) }
     }
 
     fn context_read(&self) -> ContextRead {
@@ -133,15 +125,6 @@ fn kill_with(sh: &Arc<Shared>, why: &'static str) {
     }
 }
 
-fn refuse(sh: &Arc<Shared>, a: &DriverArgs) {
-    sh.refused.store(true, Ordering::SeqCst);
-    (a.log)(REFUSED.to_string());
-    sh.finish(Err(WorkerError::new("agent", REFUSED)));
-    if let Some(r) = sh.rpc.lock().unwrap().as_ref() {
-        r.kill_now();
-    }
-}
-
 fn on_event(sh: &Arc<Shared>, a: &DriverArgs, ev: Value) {
     if sh.cur.lock().unwrap().is_some() {
         sh.last_activity.store(now_ms(), Ordering::SeqCst);
@@ -156,11 +139,6 @@ fn on_event(sh: &Arc<Shared>, a: &DriverArgs, ev: Value) {
             }
             if !conv.is_empty() {
                 *sh.sid.lock().unwrap() = conv.to_string();
-            }
-            let asks = ev.pointer("/init/permission_mode").and_then(Value::as_str).is_some_and(|m| ASKS.contains(&m));
-            sh.asks.store(asks, Ordering::SeqCst);
-            if !a.full_access && !asks {
-                refuse(sh, a);
             }
         }
         "step_update" => {
@@ -260,9 +238,7 @@ fn on_step(sh: &Arc<Shared>, a: &DriverArgs, s: Value) {
     if info.category == "read" && info.read_tool == ReadTool::Single && (own_output(conv.as_str()) || agy_quiet::subagent_convs(&brain, &conv).iter().any(|c| own_output(c.as_str()))) {
         return;
     }
-    let known = a.full_access || sh.asks.load(Ordering::SeqCst);
-    let verdict = if known { a.guard.check_tool(&info, state, a.full_access, Some(brain.as_path())) } else { Err(UNSURE.to_string()) };
-    if let Err(reason) = verdict {
+    if let Err(reason) = a.guard.check_tool(&info, state, a.full_access, Some(brain.as_path())) {
         let redirect = (info.category == "write" && !info.paths.is_empty() && !sensitive_write(&info.paths, &home, &a.cfg.cwd, a.cfg.permissions.sensitive.as_deref())).then(|| info.paths.join("、"));
         let reread = (info.category == "read" && agy_internal_read(&info.paths, &brain, &a.cfg.cwd)).then(|| info.paths.join("、"));
         if let Some(c) = sh.cur.lock().unwrap().as_mut() {
@@ -316,7 +292,7 @@ impl Driver for AgyDriver {
         self.sh.resume_lost.load(Ordering::SeqCst)
     }
     fn alive(&self) -> bool {
-        !self.sh.refused.load(Ordering::SeqCst) && self.sh.rpc.lock().unwrap().as_ref().map(|r| r.alive()).unwrap_or(false)
+        self.sh.rpc.lock().unwrap().as_ref().map(|r| r.alive()).unwrap_or(false)
     }
     fn pid(&self) -> u32 {
         self.sh.rpc.lock().unwrap().as_ref().filter(|r| r.alive()).map(|r| r.pid()).unwrap_or(0)
@@ -339,11 +315,9 @@ impl Driver for AgyDriver {
             let (sh_bad, a_bad) = (self.sh.clone(), self.a.clone());
             let (sh_exit, on_exit, rpc_cell) = (self.sh.clone(), self.a.on_exit.clone(), Arc::new(AtomicU64::new(0)));
             let (pids, rpc_cell2) = (self.a.pids.clone(), rpc_cell.clone());
-            let mut args = agy_args(&cfg, &self.a.session_id, self.a.full_access);
-            args.extend(["--settings".to_string(), session_settings(&cfg.permissions, &self.a.env, !self.a.full_access, &*self.a.log)]);
             let rpc = Rpc::spawn(SpawnOpts {
                 command: cfg.command.clone(),
-                args,
+                args: agy_args(&cfg, &self.a.session_id, self.a.full_access),
                 cwd: cfg.cwd.clone(),
                 env,
                 jsonrpc: false,
@@ -377,9 +351,6 @@ impl Driver for AgyDriver {
 
     fn turn(&self, text: String, timeout_ms: u64, max_ms: u64) -> BoxFut<'_, Result<TurnResult, WorkerError>> {
         Box::pin(async move {
-            if self.sh.refused.load(Ordering::SeqCst) {
-                return Err(WorkerError::new("agent", REFUSED));
-            }
             let Some(rpc) = self.sh.rpc.lock().unwrap().clone().filter(|r| r.alive()) else { return Err(WorkerError::new("crash", "agy 行程沒有在跑")) };
             let (tx, mut rx) = oneshot::channel();
             {
@@ -423,7 +394,6 @@ pub(crate) fn run_events_for_test(a: &DriverArgs, events: Vec<Value>) -> Option<
 #[cfg(test)]
 pub(crate) fn run_lines_for_test(a: &DriverArgs, lines: Vec<Result<Value, UnparsedLine>>) -> Option<WorkerError> {
     let sh = Arc::new(Shared::new(String::new()));
-    sh.asks.store(true, Ordering::SeqCst);
     let (tx, mut rx) = oneshot::channel();
     *sh.cur.lock().unwrap() = Some(Cur { tx: Some(tx), denied: vec![], seen: HashSet::new(), violation: None, tools: false, wait_until: 0, timers: HashSet::new() });
     for l in lines {

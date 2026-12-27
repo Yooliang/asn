@@ -33,9 +33,8 @@
           "status": "done"
         },
         "folder-limit": {
-          "status": "partial",
-          "why": "只測過假的程式",
-          "proof": "app/src-tauri/src/bridge/tests/engines_it/agy_ask_first_1917_it.rs#_1917_agy_准許執行的照舊_資料夾限制照舊"
+          "status": "na",
+          "why": "由程式自己的設定決定，ASN 不另外補"
         },
         "mail-in": {
           "status": "done"
