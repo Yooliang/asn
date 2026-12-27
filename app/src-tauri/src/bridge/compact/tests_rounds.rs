@@ -10,13 +10,13 @@ const N: u32 = 2;
 const S1: &str = "sess-0001-aaaa";
 
 fn win(count: u32, marker: u64, at: u64, pct: u8) -> Win {
-    Win { sid: S1.into(), name: "小悠".into(), count, custom_config: false, context: Some(Ctx { pct, at }), last_compact_ms: marker, quota: None }
+    Win { sid: S1.into(), name: "小悠".into(), count, custom_config: false, context: Some(Ctx { pct, at }), last_compact_ms: marker, own_quota: None }
 }
 fn blind(count: u32) -> Win {
-    Win { sid: S1.into(), name: "小悠".into(), count, custom_config: false, context: None, last_compact_ms: 0, quota: None }
+    Win { sid: S1.into(), name: "小悠".into(), count, custom_config: false, context: None, last_compact_ms: 0, own_quota: None }
 }
 fn dark(count: u32, marker: u64) -> Win {
-    Win { sid: S1.into(), name: "小悠".into(), count, custom_config: false, context: None, last_compact_ms: marker, quota: None }
+    Win { sid: S1.into(), name: "小悠".into(), count, custom_config: false, context: None, last_compact_ms: marker, own_quota: None }
 }
 fn go(t: &mut Tracker, w: &Win, now: u64) -> Vec<Act> {
     t.step(&Input { wins: std::slice::from_ref(w), enabled: true, n: N, quota_used_pct: 80, quota: &Quota::Known { five: 62.0, week: 55.0 }, manual: &[], now })

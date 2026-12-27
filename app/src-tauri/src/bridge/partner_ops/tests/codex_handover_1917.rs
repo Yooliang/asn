@@ -24,7 +24,7 @@ fn _1917_codex_換班_用回覆交出交接_存檔_新對話沿用型號和強�
     assert_eq!((&v["session_id"], &v["pid"], &v["model"], &v["handoff_done"]), (&json!(NEW), &json!(4322), &json!("gpt-6-sol"), &json!(true)));
 
     let asked = c.desk.asked.lock().unwrap().clone();
-    assert!(asked.len() == 1 && asked[0].contains("寫在你這一輪的最後回覆裡") && !asked[0].contains("交接寫到"), "{asked:?}");
+    assert_eq!(asked, [crate::bridge::partner_ops::handoff_ask::ask_handoff_reply_text(crate::bridge::partner_ops::handoff_ask::Notifier::User, None, None)]);
     let started = c.desk.started.lock().unwrap().clone();
     let Started { name, cwd, model, effort, words } = started[0].clone();
     assert_eq!((started.len(), name.as_str(), model.as_deref(), effort.as_deref()), (1, "小寇", Some("gpt-6-sol"), Some("high")));

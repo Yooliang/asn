@@ -48,10 +48,13 @@ test('#1917 改名的對話框先講清楚：它視窗最下面那行要重開�
   assert.deepEqual(opDialogText('rename', '小寇', '', 'claude').points, [])
 })
 
-test('#1917 替別台開 Codex：那台回報 Codex 能選才選得到型號，選的型號會跟著送出去；舊版那台沒回報就沒有', async () => {
+test('#1917 替別台開 Codex：那台回報 Codex 能選才選得到型號，選的型號會跟著送出去；舊版那台沒回報就沒有，並寫明要更新', async () => {
   const old = { launch_model: true, profiles: [{ id: 'codex', engine: 'codex' }], models: [{ vendor: 'codex', status: 'ok', code: 'ok', partial: true, models: [{ id: 'gpt-6-sol', name: 'Sol' }] }] }
   const row = { id: 'codex', profileId: 'codex' }
-  assert.equal(remoteLaunchModelChoice(old, row, 'term').show, false)
+  const why = l => { const c = remoteLaunchModelChoice(l, row, 'term'); return [c.show, c.note] }
+  assert.deepEqual(why(old), [false, '那台電腦的 ASN 版本較舊，不能選型號，請先更新'])
+  assert.deepEqual(why({ ...old, launch_model: undefined }), [false, '那台電腦的 ASN 版本較舊，不能選型號，請先更新'])
+  assert.deepEqual(why({ ...old, launch_model_vendors: ['claude', 'gemini'] }), [false, '那台電腦現在不能替這一家選型號，會用它自己的設定'])
   const launcher = { ...old, launch_model_vendors: ['claude', 'codex', 'gemini'] }
   const choice = remoteLaunchModelChoice(launcher, row, 'term')
   assert.deepEqual([choice.show, choice.kind, choice.vendor], [true, 'list', 'codex'])

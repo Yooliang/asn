@@ -99,14 +99,16 @@ test('#1917 這一輪做到一半主人替它改名：用量記在新名字下�
   assert.deepEqual(Object.keys(all()), ['小寇二號'])
 })
 
-test('#1917 Codex 中途被關掉就不再等，記得到的先記；伺服器忙不算額度用完', async () => {
+test('#1917 Codex 中途被關掉就不再等，記得到的先記；伺服器忙、送太快（429）都不算額度用完', async () => {
   const gone = spawn(process.execPath, ['-e', ''])
   await new Promise(ok => gone.on('close', ok))
   await turn('ok', rows => rows.pop(), { ASN_CLOUD_HOOK_PID: String(gone.pid) })
   assert.equal(saved().usage.new_tokens, 100)
   assert.match(logged(), /did not finish/)
-  await turn('limit', rows => { rows.at(-1).payload.error.codex_error_info = 'server_overloaded' })
-  assert.equal(saved().limit, undefined)
+  for (const info of ['server_overloaded', { response_too_many_failed_attempts: { http_status_code: 429 } }]) {
+    await turn('limit', rows => { rows.at(-1).payload.error.codex_error_info = info })
+    assert.equal(saved().limit, undefined)
+  }
 })
 
 test('#1917 分出來的對話扣掉原本那段的用量，壓縮次數照數；子代理的那幾輪不記', async () => {

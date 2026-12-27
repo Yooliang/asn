@@ -48,7 +48,7 @@ impl PartnerOps {
             }
             let Some(seen) = progress.get_mut(&sid) else { continue };
             match seen.advance(since) {
-                Ok(count) => wins.push(Win { count, custom_config: false, context: context_of(&seen.path), last_compact_ms: seen.last_ms, quota: Some(quota_of(&seen.path, self.env.now_ms())), sid, name: shown }),
+                Ok(count) => wins.push(Win { count, custom_config: false, context: context_of(&seen.path), last_compact_ms: seen.last_ms, own_quota: Some(quota_of(&seen.path, self.env.now_ms())), sid, name: shown }),
                 Err(e) => self.log.line(&format!("compact: cannot read the codex conversation file, session={}: {}", clean(&sid, 80), clean(&e.to_string(), 80))),
             }
         }

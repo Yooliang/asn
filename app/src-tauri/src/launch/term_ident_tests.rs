@@ -138,7 +138,7 @@ fn _2479_認到的代號記到程序所在的那一列_一位只記一列_有存
     os.wrapper(300, 100, &ps_line("bbbb")).add(301, 300, "claude.exe", Some("claude"));
     let who: PartnerId = "p_00000000000000000001".parse().unwrap();
     let held = |svc: &Svc| svc.inner.lock().unwrap().sessions.iter().map(|s| s.partner_id.clone()).collect::<Vec<_>>();
-    let at = |pid: u32, session: Option<&str>, partner: &PartnerId| TermSeen { pid, session: session.map(String::from), partner: partner.clone(), waiting: false };
+    let at = |pid: u32, session: Option<&str>, partner: &PartnerId| TermSeen { pid, session: session.map(String::from), partner: partner.clone(), waiting: false, before: vec![] };
     svc.note_partners(&os, &[at(201, None, &who), at(999, Some("沒有列帶著它"), &"p_00000000000000000002".parse().unwrap())]).unwrap();
     assert_eq!(held(&svc), [Some(who.clone()), None], "只記到認得出的那一列");
     let saved = std::fs::read_to_string(d.path().join("t.json")).unwrap();
@@ -438,7 +438,7 @@ fn _2479_看畫面_等確認與暫時接不回的列照程序認到_代號不寫
     os.wrapper(300, 100, &ps_line("bbbb")).add(301, 300, "claude.exe", Some("claude"));
     let first: PartnerId = "p_00000000000000000001".parse().unwrap();
     let second: PartnerId = "p_00000000000000000002".parse().unwrap();
-    let at = |pid: u32, partner: &PartnerId, waiting: bool| TermSeen { pid, session: None, partner: partner.clone(), waiting };
+    let at = |pid: u32, partner: &PartnerId, waiting: bool| TermSeen { pid, session: None, partner: partner.clone(), waiting, before: vec![] };
     let state = |svc: &Svc, id: &PartnerId| svc.partner_term_state(Some(id)).state;
     svc.note_partners(&os, &[at(201, &first, true), at(301, &second, false)]).unwrap();
     assert_eq!((state(&svc, &first), state(&svc, &second)), (TermState::Ok, TermState::Waiting));

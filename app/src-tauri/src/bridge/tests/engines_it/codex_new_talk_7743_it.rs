@@ -54,6 +54,9 @@ async fn _7743_視窗裡開新對話_講過話以後_名字和夥伴編號跟著
     let _a = hold(&cx, &old, t - 8_000);
     let mut h = codex_eh(&cx, &[]).await;
     let me = partner_of(&h, &old).expect("本來就認得");
+    let told: Arc<Mutex<Vec<crate::launch::term::term_ident::TermSeen>>> = Arc::default();
+    let keep = told.clone();
+    h.core.set_term_noter(Arc::new(move |seen| *keep.lock().unwrap() = seen));
 
     let _b = hold(&cx, &new, t - 3_000);
     let seen = again(&mut h).await;
@@ -64,6 +67,8 @@ async fn _7743_視窗裡開新對話_講過話以後_名字和夥伴編號跟著
     let seen = again(&mut h).await;
     assert_eq!((seen.len(), seen[0]["name"].as_str(), &seen[0]["detail"]), (1, Some("小寇"), &Value::Null));
     assert_eq!((partner_of(&h, &new), partner_of(&h, &old)), (Some(me.clone()), None));
+    let row = told.lock().unwrap().iter().find(|s| s.session.as_deref() == Some(new.as_str())).cloned().expect("新的那段要交給終端認");
+    assert_eq!(row.before, [old.clone()], "終端上記的還是開窗時那段");
     h.put_pull(to_agent(1, "小寇", "在嗎")).await;
     h.wait("回覆", |h| !h.fr.sent().is_empty()).await;
     assert_eq!((cx.queues()[0]["argv"][2].as_str(), h.fr.sent()[0]["body"].as_str()), (Some(new.as_str()), Some("新的那段回的")));

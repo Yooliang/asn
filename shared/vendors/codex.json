@@ -142,8 +142,8 @@
           ]
         },
         "terminal": {
-          "status": "ready",
-          "why": "寫好了，還沒進主線",
+          "status": "partial",
+          "why": "對話頁打得開它的終端；在視窗裡打過 /new 換了對話的，現在只有 Linux 跟得到。沒有在 Windows、Mac 真機試過",
           "issues": [
             7094
           ]

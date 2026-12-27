@@ -58,7 +58,7 @@ fn _6434_codex_夥伴照對話代號認到自己的終端_同名的兩位不互�
     *rig.runner.inner.list_json.borrow_mut() = one_pane("asn-2", "ASN:2", 10, 0);
     let (second, _) = rig.svc.start_window(Path::new(&rig.cwd), &codex_spec(other)).unwrap();
     let (a, b) = (code_of("小乙"), code_of("同名的另一位"));
-    let seen = |session: &str, who: &crate::partner::id::PartnerId| crate::launch::term::term_ident::TermSeen { pid: 0, session: Some(session.into()), partner: who.clone(), waiting: false };
+    let seen = |session: &str, who: &crate::partner::id::PartnerId| crate::launch::term::term_ident::TermSeen { pid: 0, session: Some(session.into()), partner: who.clone(), waiting: false, before: vec![] };
     rig.svc.note_partners(&NoProcs, &[seen(THREAD, &a), seen(other, &b)]).unwrap();
     assert_eq!(rig.svc.term_id_of_partner(Some(&a)), Ok(first.clone()));
     assert_eq!(rig.svc.term_id_of_partner(Some(&b)), Ok(second.clone()));
@@ -78,4 +78,21 @@ fn _6434_codex_認到了也不進終端服務監看的名單_接回與退信照�
     let seen = rig.svc.mux_snapshot().expect("監看快照");
     assert!(seen.partners.is_empty());
     assert_eq!(seen.keyless, 1);
+}
+
+#[test]
+fn _7743_codex_在視窗裡開了新對話_還是認得到原本那個終端_存檔也跟著換() {
+    let (rig, _) = mux_rig();
+    let id = open_codex(&rig);
+    let (mid, now) = ("00000000-0000-7000-8000-00000000000c", "00000000-0000-7000-8000-00000000000d");
+    let who = code_of("小乙");
+    let seen = |before: &[&str]| crate::launch::term::term_ident::TermSeen { pid: 0, session: Some(now.into()), partner: who.clone(), waiting: false, before: before.iter().map(|b| b.to_string()).collect() };
+    rig.svc.note_partners(&NoProcs, &[seen(&[])]).unwrap();
+    assert!(rig.svc.term_id_of_partner(Some(&who)).is_err(), "不知道換過對話就不猜");
+    rig.svc.note_partners(&NoProcs, &[seen(&[mid, THREAD])]).unwrap();
+    assert_eq!(rig.svc.term_id_of_partner(Some(&who)), Ok(id));
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&rig.store).unwrap()).unwrap();
+    assert_eq!(v["terms"][0]["session_id"], now);
+    rig.svc.note_partners(&NoProcs, &[seen(&[])]).unwrap();
+    assert!(rig.svc.term_id_of_partner(Some(&who)).is_ok(), "ASN 重開後不用再靠換過的紀錄");
 }

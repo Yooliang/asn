@@ -3535,9 +3535,8 @@ mod mux_mode {
         }
     }
 
-    /// 走收發橋認完人後的入口：帶著這段對話的那一列是 `label` 那一位（`waiting`＝還在等本人按確認）
     fn note_by_session(svc: &TermService<FakeRunner, FakeFs>, session: &str, label: &str, waiting: bool) {
-        let seen = crate::launch::term::term_ident::TermSeen { pid: 0, session: Some(session.into()), partner: code_of(label), waiting };
+        let seen = crate::launch::term::term_ident::TermSeen { pid: 0, session: Some(session.into()), partner: code_of(label), waiting, before: vec![] };
         svc.note_partners(&NoProcs, &[seen]).unwrap();
     }
 

@@ -308,7 +308,7 @@ pub struct Win {
     pub custom_config: bool,
     pub context: Option<Ctx>,
     pub last_compact_ms: u64,
-    pub quota: Option<Quota>,
+    pub own_quota: Option<Quota>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -492,7 +492,7 @@ impl Tracker {
                 s.phase = if self.ledger.get(&key).is_some_and(|r| r.round > 0) { Phase::Remind(Why::Failed) } else { Phase::Counting };
                 continue;
             }
-            let q = if w.custom_config { &Quota::Unknown } else { w.quota.as_ref().unwrap_or(i.quota) };
+            let q = if w.custom_config { &Quota::Unknown } else { w.own_quota.as_ref().unwrap_or(i.quota) };
             let verdict = judge(i.enabled, q, i.quota_used_pct);
             if verdict.is_ok() {
                 self.held.remove(&w.sid);

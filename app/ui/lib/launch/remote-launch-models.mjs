@@ -19,7 +19,7 @@ export function ownProgramOf(launcher, vendor) {
 
 export function remoteLaunchModelChoice(launcher, row, run) {
   const taken = remoteModelVendors(launcher).includes(row?.id)
-  const c = launchModelChoices(row?.id, run, { engine: localProfileEngine(row?.profileId, launcher), remote: !taken })
+  const c = launchModelChoices(row?.id, run, { engine: localProfileEngine(row?.profileId, launcher) })
   return !c.show || taken ? c : { show: false, kind: '', vendor: '', models: [], note: Array.isArray(launcher?.launch_model_vendors) ? t('launch.model_not_taken') : NONE_TEXT }
 }
 

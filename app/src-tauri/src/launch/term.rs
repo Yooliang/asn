@@ -570,6 +570,7 @@ mod port_impl;
 mod lookup;
 mod open_wait;
 mod peek;
+mod talk_moved;
 pub use self::open_wait::OpenPane;
 mod mux_ops;
 mod status;

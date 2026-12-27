@@ -133,6 +133,7 @@ impl Core {
             for partner in identity.directory.session_holders(&from) {
                 identity.directory.inherit(&identity.token, identity.gen, &to, &partner, now);
             }
+            self.talks_moved.push((from, to));
         }
         let Some(ops) = self.partner_ops.clone() else { return };
         for (session, partner) in ops.take_inherits() {
