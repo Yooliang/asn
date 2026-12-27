@@ -34,7 +34,7 @@
         },
         "folder-limit": {
           "status": "todo",
-          "why": "還沒查。它做了才看得到，現在是看到就停掉那一輪，最多算事後發現"
+          "why": "用真的程式驗過才改；結果先記在不公開的筆記"
         },
         "mail-in": {
           "status": "done"
@@ -106,6 +106,10 @@
           "issues": [
             4977
           ]
+        },
+        "secret-read": {
+          "status": "todo",
+          "why": "用真的程式驗過才改；結果先記在不公開的筆記"
         },
         "interrupt": {
           "status": "todo",

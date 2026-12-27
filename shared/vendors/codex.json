@@ -37,8 +37,8 @@
           "why": "只有在那台電腦前"
         },
         "folder-limit": {
-          "status": "na",
-          "why": "ASN 沒有另外設資料夾限制，靠 Codex 自己的沙盒，開的時候指定只能寫工作資料夾"
+          "status": "ready",
+          "why": "寫好了，程式和測試在 Codex 那條分支"
         },
         "mail-in": {
           "status": "done",
@@ -122,6 +122,10 @@
           "issues": [
             4976
           ]
+        },
+        "secret-read": {
+          "status": "todo",
+          "why": "用真的程式驗過才改；結果先記在不公開的筆記"
         },
         "interrupt": {
           "status": "todo",
