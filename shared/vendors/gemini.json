@@ -67,7 +67,7 @@
         },
         "close": {
           "status": "done",
-          "why": "忙的時候關不掉",
+          "why": "忙的時候要先按「停下這一輪」",
           "issues": [
             7962
           ]
@@ -104,8 +104,8 @@
           ]
         },
         "interrupt": {
-          "status": "todo",
-          "why": "還沒寫",
+          "status": "done",
+          "why": "沒有在真機試過",
           "issues": [
             7962
           ]
@@ -137,7 +137,7 @@
         },
         "stuck": {
           "status": "todo",
-          "why": "拿不到「最近有進度」的時間"
+          "why": "程式收得到動靜的時間，名單還沒帶出來"
         },
         "context": {
           "status": "partial",

@@ -16,6 +16,7 @@ const ALLOW = {
   '20261130600000_partner_ops_partner_id.sql': '剛改好名的視窗，沿用上一版的 3 分鐘',
   '20261208170000_reserved_name_fn.sql': '剛改好名的視窗，沿用上一版的 3 分鐘',
   '20261208190000_node_online_rule.sql': '剛改好名的視窗，沿用上一版的 3 分鐘',
+  '20261228100000_partner_op_interrupt.sql': '剛改好名的視窗，沿用上一版的 3 分鐘',
 }
 
 export function stripSqlComments(sql) {

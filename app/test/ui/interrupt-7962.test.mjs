@@ -63,7 +63,8 @@ test('#7962 網頁送出的內容收得下', () => {
 test('#7962 結果分三種：停下了、本來就沒在做、停不下來加原因；舊版電腦回的英文代號不上畫面', () => {
   const view = row => opProgressView(row, { op: 'interrupt' }).text
   assert.equal(view({ status: 'ok', result: { kind: 'acp', halted: true } }), '已停下這一輪，對話還在')
-  assert.equal(view({ status: 'ok', result: { kind: 'acp', halted: false } }), '它現在沒有在做事，不用停')
+  const idle = opProgressView({ status: 'failed', detail: '它現在沒有在做事，不用停' }, { op: 'interrupt' })
+  assert.deepEqual([idle.text, idle.noRetry], ['沒有成功：它現在沒有在做事，不用停', true])
   assert.equal(view({ status: 'failed', detail: '還沒停下來，稍後再看一次名單' }), '沒有成功：還沒停下來，稍後再看一次名單')
   const old = view({ status: 'failed', detail: '這個版本的 ASN 不認得「interrupt」這個動作' })
   assert.equal(old, '沒有成功：那台電腦的 ASN 還不能停下這一輪，請先更新')

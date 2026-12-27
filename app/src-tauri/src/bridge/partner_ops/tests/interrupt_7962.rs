@@ -7,7 +7,7 @@ fn _7962_停下這一輪_交給工作者_停下了與本來就沒在做分得開
     let res = acp_run(&r, "interrupt", json!({}));
     assert_eq!((res.status, res.detail.as_str(), res.result.unwrap()["halted"].clone()), ("ok", "已停下這一輪，對話留著；寄件人會收到「沒有做完」", json!(true)));
     let res = r.run("interrupt", json!({ "name": "閒著" }));
-    assert_eq!((res.status, res.detail.as_str(), res.result.unwrap()["halted"].clone()), ("ok", "它現在沒有在做信，不用停", json!(false)));
+    assert_eq!((res.status, res.detail.as_str()), ("failed", "它現在沒有在做事，不用停"));
     *a.fail_with.lock().unwrap() = Some("還沒停下來，稍後再看一次名單".into());
     let res = acp_run(&r, "interrupt", json!({}));
     assert_eq!((res.status, res.detail.as_str()), ("failed", "還沒停下來，稍後再看一次名單"));

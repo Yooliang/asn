@@ -1,5 +1,15 @@
 {
   "accounts.count_other": "{count} 個帳號",
   "chat.no_such_message": "群組裡還沒有第 {n} 則。",
-  "common.cancel": "取消"
+  "common.cancel": "取消",
+  "partner.interrupt": "停下這一輪",
+  "partner.interrupt_ask": "要讓「{name}」停下正在做的這一輪嗎？",
+  "partner.interrupt_claude": "請在它的終端畫面按 Esc 停下",
+  "partner.interrupt_done": "已停下這一輪，對話還在",
+  "partner.interrupt_idle": "它現在沒有在做事，不用停",
+  "partner.interrupt_kept": "已經做完的部分會留著，還沒做完的不會自己補做",
+  "partner.interrupt_old": "那台電腦的 ASN 還不能停下這一輪，請先更新",
+  "partner.interrupt_pi": "pi 視窗還不能從這裡停下",
+  "partner.interrupt_queue": "對話留著；排在後面的信會接著做",
+  "partner.interrupt_sender": "寄這封信的人會收到「沒有做完」"
 }

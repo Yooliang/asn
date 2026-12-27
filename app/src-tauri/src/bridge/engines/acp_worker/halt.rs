@@ -60,7 +60,7 @@ impl Worker {
         let mut turn = d.turn(text, self.i.cfg.turn_timeout_ms, self.i.cfg.turn_max_ms);
         tokio::select! {
             biased;
-            r = &mut turn => return r,
+            r = &mut turn => return if self.halt.is_pressed() { Err(halted()) } else { r },
             () = self.halt.pressed() => {}
         }
         let kept = d.interrupt() && tokio::time::timeout(HALT_GRACE, &mut turn).await.is_ok() && d.alive();
