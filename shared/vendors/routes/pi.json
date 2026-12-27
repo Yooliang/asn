@@ -83,8 +83,7 @@
       "status": "done"
     },
     "waiting": {
-      "status": "todo",
-      "why": "還沒寫"
+      "status": "done"
     },
     "answer": {
       "status": "partial",

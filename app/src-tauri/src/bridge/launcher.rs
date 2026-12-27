@@ -285,6 +285,9 @@ impl LaunchEnv for SystemEnv {
     fn start_fresh(&self, config: &LaunchConfig, profile: &str, title: &str, cwd: &str, pi_args: &[String], model: Option<&str>, session: &str) -> Result<u32, String> {
         self.open(config, profile, title, cwd, pi_args, model, Some(session))
     }
+    fn own_logins(&self) -> Vec<(String, &'static str)> {
+        vec![("minimax".into(), crate::agent_tools::mcode_login_told())]
+    }
     fn screen_viewable(&self) -> bool {
         crate::headless_view::screen_viewable(&self.data_dir)
     }

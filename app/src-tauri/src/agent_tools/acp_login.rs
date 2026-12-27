@@ -1,6 +1,7 @@
 use crate::agent_setup::proc::{EnvSpawner, ReadLine, Spawner};
 use serde_json::{json, Value};
 use std::path::Path;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 const ASK_ID: u64 = 2;
@@ -50,6 +51,33 @@ pub(super) fn logged_in(exe: &Path, args: &[&str], timeout: Duration) -> Option<
             None
         }
     }
+}
+
+const TOLD_TTL: Duration = Duration::from_secs(300);
+
+#[derive(Default)]
+struct Told {
+    asked: Option<Instant>,
+    state: &'static str,
+}
+
+fn last_told(told: &'static Mutex<Told>, now: Instant, ask: fn() -> &'static str, spawn: &dyn Fn(Box<dyn FnOnce() + Send>)) -> &'static str {
+    let mut g = told.lock().unwrap_or_else(|e| e.into_inner());
+    if g.asked.is_none_or(|at| now.saturating_duration_since(at) >= TOLD_TTL) {
+        g.asked = Some(now);
+        spawn(Box::new(move || {
+            let state = ask();
+            told.lock().unwrap_or_else(|e| e.into_inner()).state = state;
+        }));
+    }
+    g.state
+}
+
+pub fn mcode_login_told() -> &'static str {
+    static TOLD: Mutex<Told> = Mutex::new(Told { asked: None, state: "" });
+    last_told(&TOLD, Instant::now(), || super::status::login_for("mcode", false).0, &|job| {
+        std::thread::spawn(job);
+    })
 }
 
 #[cfg(test)]
@@ -118,5 +146,17 @@ mod tests {
         let methods: Vec<String> = seen[1].lines().map(|l| serde_json::from_str::<Value>(l).unwrap()["method"].as_str().unwrap().to_string()).collect();
         assert_eq!(methods, ["initialize", "session/list"], "session/new 會在使用者的清單多一段空對話");
         assert!(seen[1].contains("沒有這個資料夾"), "指定空的資料夾，回答才不會長到被截斷");
+    }
+
+    #[test]
+    fn mcode_登入了沒_1917_報名單不等它問完_隔五分鐘才再問() {
+        static TOLD: Mutex<Told> = Mutex::new(Told { asked: None, state: "" });
+        let jobs: RefCell<Vec<Box<dyn FnOnce() + Send>>> = RefCell::new(vec![]);
+        let at = |now: Instant| last_told(&TOLD, now, || "out", &|j| jobs.borrow_mut().push(j));
+        let t = Instant::now();
+        assert_eq!((at(t), at(t + Duration::from_secs(299)), jobs.borrow().len()), ("", "", 1), "還沒問到就先不說，也不重複問");
+        jobs.borrow_mut().pop().unwrap()();
+        assert_eq!((at(t + Duration::from_secs(299)), jobs.borrow().len()), ("out", 0));
+        assert_eq!((at(t + TOLD_TTL), jobs.borrow().len()), ("out", 1), "再問的時候先給上次的答案");
     }
 }
