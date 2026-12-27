@@ -122,6 +122,8 @@ Muse 有兩種，用引擎名分，不靠猜：
 | `google-ai-ultra`、`meta` | 不算。`google-ai-ultra` 用的是 pi 專用的每月額度，跟 Gemini 自己的程式分開；`meta` 是不是同一份額度還沒查到 |
 | 其他（`openai`、`google`、`openrouter`…） | 都不算，可能是金鑰也可能是訂閱，不猜 |
 
+Claude 那一列的依據：npm 套件 `@earendil-works/pi-coding-agent` 1.12.0 的 `dist/modes/interactive/interactive-mode.js`，常數 `ANTHROPIC_SUBSCRIPTION_AUTH_WARNING`（第 173 行）。提供者是 `anthropic`、而且是用訂閱登入時，`maybeWarnAboutAnthropicSubscriptionAuth` 會顯示它，原文寫「draws from extra usage and is billed per token, not your Claude plan limits」。用金鑰的本來就不是方案額度。這是 pi 的說法，沒有拿真的帳號對過扣款。
+
 pi 自己另外登入，看不出登入的是哪個帳號。所以這一家只有一個帳號、而且那台對得到它時才算；有兩個以上就不算。要更準，得由 pi 回報登入的帳號。
 
 ## 叫停：`interrupt`
