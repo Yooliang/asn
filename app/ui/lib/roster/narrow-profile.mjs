@@ -59,6 +59,6 @@ export const NarrowProfile = {
   },
   template: `<asn-profile-panel :av-self="st.avSelf" :me-av="meAv" :status="st.status" :locked="locked" :now-playing-row="nowPlayingRow" :now-playing="nowPlaying" @now-playing="v => $emit('now-playing', v)" :av-busy="st.avBusy" :has-upload="st.hasUpload" :av-msg="st.avMsg" :name="myName" v-model:name-draft="nameDraft" :name-err="nameErr" :account-text="accountText" :account-notes="accountNotes" :account-error="infoErr":status-value="st.status" :status-options="STATUS_OPTIONS" :psm="st.psm ?? ''" @update:status-value="v => $emit('status', v)" @update:psm="v => $emit('psm', v)" @pick-avatar="e => $emit('pick-avatar', e)" @remove-avatar="$emit('remove-avatar')" @open-avatar-style="$emit('open-avatar-style')" @commit-name="commitName">
     <template #login><login-panel v-if="loaded && !acct.signed_in && !loadErr" :locked="locked" @changed="onLogin"></login-panel></template>
-    <template #logout><div class="m-logout"><logout-panel :account="acct.signed_in" :autostart="autostart" :before-logout="st.releasePush" @changed="refresh"></logout-panel></div></template>
+    <template #logout><div class="m-logout"><logout-panel :account="acct.signed_in" :autostart="autostart" :web="locked" :before-logout="st.releasePush" @changed="refresh"></logout-panel></div></template>
   </asn-profile-panel>`,
 }
