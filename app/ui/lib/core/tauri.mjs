@@ -2,6 +2,7 @@ import { shownPhotos } from '../photo/photo.mjs'
 import { plainNetwork } from '../notice/plain-errors.mjs'
 import { createWindowHub as makeWindowHub } from './event-hub.mjs'
 import { host, makeHost, isInjected } from './host.mjs'
+import { sinceMs } from './paced-query.mjs'
 const loadedHost = makeHost()
 const H = () => (isInjected() ? host : loadedHost)
 
@@ -19,7 +20,7 @@ const logFail = (cmd, msg) => {
     const key = `${cmd}\n${text}`
     const now = Date.now()
     const last = recentFail.get(key)
-    if (last !== undefined && now - last < INVOKE_LOG_DEDUP_MS) return
+    if (last !== undefined && sinceMs(last, now) < INVOKE_LOG_DEDUP_MS) return
     if (recentFail.size >= 200) for (const [k, t] of recentFail) if (now - t >= INVOKE_LOG_DEDUP_MS) recentFail.delete(k)
     if (recentFail.size >= 200) recentFail.clear()
     recentFail.set(key, now)

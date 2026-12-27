@@ -5,9 +5,10 @@
 import { USAGE_SINCE_TEXT as TEXT, isSignedOut, isConnectFailed } from '../notice/plain-errors.mjs'
 import { clockText } from './usage-format.mjs'
 import { activeAtOf } from '../roster/roster.mjs'
+import { sinceMs } from '../core/paced-query.mjs'
 
-export const SINCE_CONFIRM_MS = 3000 // 再按一次確認的等待時間；說明文字裡的「3 秒」要跟這個一致
-export const SINCE_MIN_GAP_MS = 400  // 進入確認後這麼短的時間內的再按忽略：連點兩下（雙擊）不能一路衝過確認直接送出
+export const SINCE_CONFIRM_MS = 3000
+export const SINCE_MIN_GAP_MS = 400
 
 /** 送給後台的內容：節點與夥伴代號來自名單（認人只送代號，不送名字） */
 export const buildSinceBody = friend => ({ node: friend?.node, partner_id: friend?.partnerId })
@@ -65,7 +66,7 @@ export function createSinceFlow({ confirmMs = SINCE_CONFIRM_MS, minGapMs = SINCE
     const st = stateFor(key)
     if (st === 'busy') return null
     if (st === 'idle') { beginConfirm(key); return null }
-    if (now() - confirmAt < minGapMs) return null   // 連點兩下：第二下當沒按，仍在確認中、計時不重來
+    if (sinceMs(confirmAt, now()) < minGapMs) return null
     stopTimer(); confirmKey = ''; busy.add(key); notify()
     try { return await send() } catch (e) { console.warn('[ASN]', '[用量] 重新起算送出時出錯：', typeof e === 'string' ? e : e?.message ?? String(e)); return fail('fail', TEXT.fail) } finally { busy.delete(key); notify() }
   }

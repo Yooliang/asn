@@ -1,10 +1,9 @@
 import { loginFailed } from '../account/claude-accounts.mjs'
 
 import { REPORT_FRESH_MS } from '../core/freshness.mjs'
+import { sinceMs } from '../core/paced-query.mjs'
 export { REPORT_FRESH_MS } from '../core/freshness.mjs'
 
-// 帳號回報讀失敗後多久可以再讀一次（電腦版、手機版共用）。剛開 ASN 時常常還沒登入、簽章拿不到，第一次讀就失敗；
-// 以前失敗的那台不會再讀，那台的帳號就一直列不出來，也排除不了「掛著雲端代理視窗的電腦」（雲端標示不再靠它猜，#2867）。現在失敗後超過這段時間就視為該重讀。
 export const REPORT_RETRY_MS = 60_000
 /**
  * 這台的帳號回報該不該（重）讀。
@@ -15,10 +14,9 @@ export function shouldRetryReport({ read = false, failedAt = null } = {}, now = 
   if (!read) return true
   if (failedAt === null || failedAt === undefined) return false
   if (!Number.isFinite(failedAt)) return true
-  return now - failedAt >= retryMs
+  return sinceMs(failedAt, now) >= retryMs
 }
 
-/** 電腦版與手機版共用的狀態鍵 */
 export const STATE = Object.freeze({
   LOGGED_IN: 'logged_in',
   LOGIN_FAILED: 'login_failed',

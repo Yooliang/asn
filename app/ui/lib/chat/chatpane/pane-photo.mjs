@@ -21,6 +21,7 @@ import { focusHold } from '../../core/dialog.mjs'
 import { clearAndFocus, focusCompose } from './focus.mjs'
 import { selfNameIn } from '../../mobile/mobile-rooms.mjs'
 import { DROP_TEXT } from '../file-drop.mjs'
+import { sinceMs } from '../../core/paced-query.mjs'
 
 const { getCurrentInstance, ref, onMounted, onBeforeUnmount, nextTick, reactive, computed, onUpdated, watch } = Vue
 const recentShown = shownPhotos
@@ -101,7 +102,7 @@ export function usePanePhoto({ props, emit, draft, draftKey, drafts, pickerOpen,
     function cameraBack() {
       if (!camWait.value) return
       if (document.visibilityState === 'hidden') { camOpened = true; return }
-      if (Date.now() - camAt < 500) return
+      if (sinceMs(camAt, Date.now()) < 500) return
       camBackAt = Date.now(); clearTimeout(camTimer); camTimer = setTimeout(cameraMissed, 1500)
     }
     onMounted(() => { if (!props.camera) return; window.addEventListener('focus', cameraBack); document.addEventListener('visibilitychange', cameraBack) })
