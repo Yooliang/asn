@@ -2,7 +2,7 @@
 
 七家：Claude、Codex、Gemini、Grok、Muse、DeepSeek、MiniMax。每一家要做齊哪些項目、每項收什麼交什麼、做不到時畫面怎麼講，都定在這裡，只有一份。
 
-- 定義：`shared/vendors/contract.json`，36 項，現在第 6 版。
+- 定義：`shared/vendors/contract.json`，36 項，現在第 7 版。
 - 每一家做到哪：`shared/vendors/<廠商>.json`，一家一個檔，各改各的，不會互相撞。
 - 經 pi、雲端代理共用的那些項目：`shared/vendors/routes/pi.json`、`shared/vendors/routes/cloud.json`，只寫一份。
 
@@ -13,10 +13,10 @@
 | 開法 | 是什麼 | 哪幾家 |
 |---|---|---|
 | `local` | 電腦上自己的程式 | 七家都有。Muse 是 Muse Code（指令 `muse`）、DeepSeek 是 DeepSeek Harness（`dsh`）、MiniMax 是 MiniMax Code（`mcode`） |
-| `pi` | 經 pi 這個殼 | Claude、Codex、Grok、DeepSeek、MiniMax |
+| `pi` | 經 pi 這個殼 | Claude、Codex、Gemini（Google AI Ultra 或金鑰）、Grok、DeepSeek、MiniMax。Muse 可以走 `meta`（pi 0.86.1 起），還沒接 |
 | `cloud` | 跑在雲端，用公開範本接進來 | Claude、Codex、Grok；Muse 用它自己的外掛（`own`） |
 
-pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這類，五家經 pi 走的是同一支程式，做一次五家都有。所以 `contract.json` 每一項有 `sharedOn`：
+pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這類，各家經 pi 走的是同一支程式，做一次全部都有。所以 `contract.json` 每一項有 `sharedOn`：
 
 - 列在 `sharedOn` 的開法：由一條線做，狀態只改 `routes/` 那一份；各家自己的檔再寫會被測試擋下。
 - 沒列的（登入、帳號額度、額度用完怎麼講、多帳號）：各家不同，寫在各家自己的檔。
@@ -114,12 +114,15 @@ Muse 有兩種，用引擎名分，不靠猜：
 
 | pi 的提供者 | 算哪一家 |
 |---|---|
-| `anthropic` | Claude |
 | `openai-codex` | Codex |
 | `xai` | Grok |
 | `deepseek` | DeepSeek |
 | `minimax`、`minimax-cn`（中國版） | MiniMax |
-| 其他（`openai` 金鑰、`google`、`openrouter`…） | 都不算，不猜 |
+| `anthropic` | 不算。pi 自己寫明：用 Claude 訂閱登入時扣的是加購用量，不是方案額度。算進去會把還能用的夥伴講成額度用完 |
+| `google-ai-ultra`、`meta` | 不算。`google-ai-ultra` 用的是 pi 專用的每月額度，跟 Gemini 自己的程式分開；`meta` 是不是同一份額度還沒查到 |
+| 其他（`openai`、`google`、`openrouter`…） | 都不算，可能是金鑰也可能是訂閱，不猜 |
+
+Claude 那一列的依據：npm 套件 `@earendil-works/pi-coding-agent` 1.12.0 的 `dist/modes/interactive/interactive-mode.js`，常數 `ANTHROPIC_SUBSCRIPTION_AUTH_WARNING`（第 173 行）。提供者是 `anthropic`、而且是用訂閱登入時，`maybeWarnAboutAnthropicSubscriptionAuth` 會顯示它，原文寫「draws from extra usage and is billed per token, not your Claude plan limits」。用金鑰的本來就不是方案額度。這是 pi 的說法，沒有拿真的帳號對過扣款。
 
 pi 自己另外登入，看不出登入的是哪個帳號。所以這一家只有一個帳號、而且那台對得到它時才算；有兩個以上就不算。要更準，得由 pi 回報登入的帳號。
 
@@ -227,25 +230,27 @@ Claude 的接手（`takeover.rs`）有自己的登記檔可以對，不走這一
 | 1 | `20261227213000_partner_account_via_pi.sql` | 共用接口 | 經 pi 的夥伴用哪個帳號 |
 | 2 | `20261227214000_launcher_model_vendors.sql` | 共用接口 | 存下「哪幾家能選型號」 |
 | 3 | `20261227215000_partner_op_resume_codex.sql` | Codex | `asn_relay_partner_op` 放行叫回 Codex |
-| 4 | `20261227216000_acct_switch_codex.sql` | Codex | 從別台切換帳號也收 Codex |
+| 4 | `20261227216000_acct_switch_codex.sql` | Codex | 從別台切換帳號收 Grok、Codex |
 | 5 | `20261228100000_partner_op_interrupt.sql` | Gemini、Grok | 收 `interrupt`、`new_chat` |
 | 6 | `20261228110000_cloud_partner_ops.sql` | Claude（雲端） | 雲端夥伴收得到改名與詳情 |
+| 7 | `20261228120000_cloud_claim_gemini.sql` | Gemini | 雲端代理登入時能自報 Gemini |
 
+- 第 7 支改 `relay.device_codes` 的兩個廠牌限制、`asn_device_code_start` 和 `asn_device_code_approve`，上面幾支都不碰。後台的 `BIND_VENDORS` 要一起放行，只改一邊會紅。先套它，再部署後台和官網文件。
 - 第 3、5、6 支都在改同一支函式 `asn_relay_partner_op`，做法是在現有的函式裡換掉一小段，所以三支疊得起來。
 - **#7049 的 `20261224174500_partner_op_effort.sql` 要排在這三支之前。** 它整支重寫同一支函式，後套會把上面三支，還有主線已經有的 `20261226496000_partner_op_pi_model.sql` 一起蓋掉，套的當下不會報錯。如果它晚到，套完它之後把這四支照順序再套一次；重套沒有害處。
 - 兩道擋：`supabase/test/partner_op_layers_sql.test.mjs` 照檔名順序套完全部的檔，後台、狀態表說做得到的，那支函式卻不收，就會紅；線上套的順序不對，發後台程式前的 `schema-check` 會列出這支函式不同，不要發。
-- 第 4 支改的是 `asn_relay_acct_switch`，上面其他幾支都不碰這支函式。後台的 `parseSwitch` 要一起放行；只改一邊，同一支測試會紅。
+- 第 4 支改的是 `asn_relay_acct_switch` 和指令表 `relay.account_switches` 的廠牌限制，上面其他幾支都不碰。**主線現在從別台切換 Grok 會失敗**：函式收，指令表只准 Claude，存不進去；這一支一起修好。後台的 `parseSwitch` 要一起放行；只改一邊，同一支測試會紅。
 - **第 6 支還會整支重寫 `asn_relay_set_node_caps`（節點能回報哪些能力）。** #6764 的 `20261226760000_setup_login_window.sql` 也重寫它，要排在第 6 支之前，後套會讓雲端夥伴的能力被退回。兩人聊天室 #6833、#7731 的 `20261224020500_pair_hooks.sql` 也重寫它，多一個 `dm_sync`，第 6 支現在沒有這個；哪邊後合，哪邊要把對方的能力補進自己那支。`node_caps_cloud_presence_sql.test.mjs` 會拿後台的名單和檔名最後那一支比，少了就紅。
-- #7107 的 `20261224475000_roster_progress_at.sql` 要在 #6355 之後，跟上面六支不碰同一支函式。
+- #7107 的 `20261224475000_roster_progress_at.sql` 要在 #6355 之後，跟上面七支不碰同一支函式。
 - 後台程式改到的有 `partner_ops.ts`（操作名單）、`asn_presence.ts`（雲端夥伴的能力）、`launch.ts`（哪幾家能選型號）。先部署後台、還沒套資料庫的話，叫停和雲端夥伴的能力會被資料庫退回。
 - 雲端夥伴那一支多一步：先套第 6 支，再部署後台，**最後才更新雲端代理範本**。範本先更新的話，雲端夥伴回報的能力整包會被後台退回。
-- 要退回時順序相反：先退雲端代理範本，再退後台程式，最後從第 6 支往回套 `supabase/rollback/` 的回復檔。
+- 要退回時順序相反：先退雲端代理範本，再退後台程式，最後從第 7 支往回套 `supabase/rollback/` 的回復檔。
 - 再加資料庫檔之前，先看這張表和各條分支用過的號，選一個沒人用的，加進表裡。
 
 ## 規矩
 
 1. 定義只有一份。不夠用時回報給共用接口這條線改，各家不自己加欄位、不另寫一份。
-2. 程式做好了，同一次改動把自己那個檔的狀態改掉。改名、關閉、切換模型、換班、詳情、叫回來、安裝、遠端開、選型號，測試會拿表和程式對，只改一邊會紅。
+2. 程式做好了，同一次改動把自己那個檔的狀態改掉。程式和狀態在同一條分支上，就直接寫 `done`，合進去才對得上；`ready` 只用在程式在另一張還沒合的 PR。寫好但沒真的試過的，`why` 要說沒試過什麼；整個開法都沒真的接過（例如 Gemini 的雲端），在那個開法加一行 `note` 說明。改名、關閉、切換模型、換班、詳情、叫回來、安裝、遠端開、選型號，測試會拿表和程式對，只改一邊會紅。
 3. 切換模型和思考強度的畫面由 #7027 起那一串處理，各家不要動。
 4. 沒在真機試過的，`why` 或說明裡照實寫。
 

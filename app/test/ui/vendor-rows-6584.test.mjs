@@ -85,7 +85,7 @@ test('#6584 開在這台（真 pi 清單）：每個廠牌一列，右邊都標�
   const view = await mountVendors()
   try {
     assertEveryRowHasRun(view, ids)
-    assert.deepEqual(view.brief.map(([, tag]) => tag), ['終端畫面', '終端畫面', '無終端畫面', '無終端畫面', '終端畫面', '終端畫面'])
+    assert.deepEqual(view.brief.map(([, tag]) => tag), ['終端畫面', '終端畫面', '無終端畫面', '無終端畫面', '無終端畫面', '終端畫面', '終端畫面'])
   } finally { view.unmount(); dlg.partnerDlg.node = ''; cliTools.value = {} }
 })
 
