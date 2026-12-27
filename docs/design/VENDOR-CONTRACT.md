@@ -50,19 +50,44 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 - 只有「看它的終端畫面」這一項算不適用。等你回答、替你回答、打「/」指令、改名、關閉、叫回來、換班、停下這一輪、詳情，都不靠畫面，沒做就寫 `todo`，不能寫 `na`。測試會擋。
 - 引擎名就用廠商代號 `deepseek`、`minimax`；經 pi 的還是 `pi`，不會混。
 
+## 自己的程式和 pi 都裝了，開新夥伴用哪一種
+
+只有 DeepSeek、MiniMax 會碰到。畫面照舊一家一列，不給使用者選開法。由上往下，第一個符合的就用：
+
+| 順序 | 那台電腦的情況 | 開法 |
+|---|---|---|
+| 1 | pi 裝了，而且這一家在 pi 裡登入了 | 經 pi，跟現在一樣 |
+| 2 | 自己的程式裝了，確定登入了 | 用自己的程式 |
+| 3 | 沒裝 pi，自己的程式裝了，看不出有沒有登入 | 用自己的程式；開的時候才知道沒登入，就照實說並帶去登入 |
+| 4 | 沒裝 pi，自己的程式裝了，確定沒登入 | 不開，標「尚未登入」，帶去登入自己的程式 |
+| 5 | 其他 | 照現在經 pi 的說明走（沒裝、沒登入） |
+
+- 自己的程式要在狀態表的 `open` 寫好了，第 2～4 列才算數；還沒寫好之前一律經 pi。
+- 別台電腦照那台回報的判斷。舊版沒回報自己的程式，就當沒裝。
+- 只管開新的。已經有的夥伴叫回來、換班，都用它原本那一種。
+- 寫成一支共用的判斷，放在 `app/ui/lib/launch/auto-run.mjs`，手機、電腦、網頁同一份；DeepSeek 那條寫，MiniMax 直接用。上表每一列都要有測試。
+
+為什麼先 pi：
+
+- #2354（擁有者 2026-11-26 要拿掉「運行」選項）的表寫明 DeepSeek、MiniMax 經 pi 開在 ASN 終端，比 #931 晚，也直接講這兩家。
+- #931 在 2026-11-07 記下的決定是「預設改為 asn終端（原生 cli）」。「終端、背景、pi」這個順序是程式裡照它寫的，單上沒有這樣一句；當時也還不知道這兩家有自己的程式。
+- 兩種開法登入的可能是不同帳號或金鑰，自動換會換掉扣誰的錢；DeepSeek 換過去還會沒有終端畫面。原本好好的人不能被悄悄換掉。
+
+要改成自己的程式優先，等它在真機上收發信都試過，再問擁有者。
+
 ## 走 ACP 的共用能力
 
 Gemini、Grok、DeepSeek、MiniMax 都走同一個 ACP 引擎。下面三件做在共用的檔裡，看程式自己宣告會什麼來決定，不看是哪一家，各家不要另補一份：
 
 | 能力 | 怎麼決定 | 誰寫 |
 |---|---|---|
-| 接回舊對話 | 宣告 `agentCapabilities.loadSession` 就照現在用 `session/load`；沒有、但宣告了 `agentCapabilities.sessionCapabilities.resume` 就用 `session/resume`；都沒有才開新的，並說接不回來。接手也走同一支 | DeepSeek 那條，寫在 `acp_client.rs`，`acp.rs` 只呼叫 |
-| 換型號 | 回應裡的 `configOptions` 有型號那一項（`category` 是 `model`，沒寫 `category` 才看 `id` 是 `model`）就用 `session/set_config_option`；沒有才用現在的 `session/set_model` | DeepSeek 那條，寫在 `acp_client.rs` |
-| 思考強度 | 同上，找 `category` 是 `thought_level` 的那一項，沒寫才看 `id` 是 `reasoning_effort` | Grok 那條，在已經寫好的 `acp_effort.rs` 補上看 `category` |
+| 接回舊對話 | 宣告 `agentCapabilities.loadSession` 就照現在用 `session/load`；沒有、但宣告了 `agentCapabilities.sessionCapabilities.resume` 就用 `session/resume`；都沒有才開新的，並說接不回來。接手也走同一支 | DeepSeek 那條，`acp/options.rs` 的 `Reopen`，`acp.rs` 只呼叫 |
+| 換型號 | 開場回應裡有 `models` 就照現在用 `session/set_model`（Grok 兩種都給，走這條才不會改到它原本的行為）。沒有 `models`、但 `configOptions` 有型號那一項（`category` 是 `model`，沒寫 `category` 才看 `id` 是 `model`）就用 `session/set_config_option` | DeepSeek 那條，`acp/options.rs` 的 `ModelOption`、`switch_model` |
+| 思考強度 | 在 `configOptions` 裡找 `category` 是 `thought_level` 的那一項，沒寫才看 `id` 是 `reasoning_effort` | Grok 那條，在已經寫好的 `acp_effort.rs` 補上看 `category` |
 
-目前確定非補不可的只有 DeepSeek 的 `dsh`，所以前兩件由那條寫。第十二路實際連過 `mcode` 0.9.2（接假模型）：`session/load` 就接得上，不必等這兩件；`session/set_model` 換不換得動還沒確認。沒登入時開對話會回「Authentication required」，可以拿來判斷沒登入。
+目前確定非補不可的只有 DeepSeek 的 `dsh`，所以前兩件由那條寫。第十二路實際連過 `mcode` 0.9.2（接假模型）：`session/load` 就接得上，不必等這兩件；換型號用 `session/set_model` 就換得動。沒登入有兩種說法，兩種都要認：開對話時回「Authentication required」；換到 MiniMax 的型號再送信時回「managed OAuth bearer is not synced」。
 
-- 換完以程式回來的 `currentValue` 為準，不照送出去的算成功。
+- 用 `session/set_config_option` 換完，以回應裡的 `currentValue` 為準，不照送出去的算成功；可以選的清單也用回應裡的更新，換了型號清單可能會變。
 - Gemini、Grok 原本的行為不能變，兩條都要留著現有的測試。
 - 依據是 ACP 官方的 session setup 與 session config options 兩頁。各家程式真的宣告了什麼，要拿實際回應當測試資料。
 
@@ -202,16 +227,19 @@ Claude 的接手（`takeover.rs`）有自己的登記檔可以對，不走這一
 | 1 | `20261227213000_partner_account_via_pi.sql` | 共用接口 | 經 pi 的夥伴用哪個帳號 |
 | 2 | `20261227214000_launcher_model_vendors.sql` | 共用接口 | 存下「哪幾家能選型號」 |
 | 3 | `20261227215000_partner_op_resume_codex.sql` | Codex | `asn_relay_partner_op` 放行叫回 Codex |
-| 4 | `20261228100000_partner_op_interrupt.sql` | Gemini、Grok | 收 `interrupt`、`new_chat` |
-| 5 | `20261228110000_cloud_partner_ops.sql` | Claude（雲端） | 雲端夥伴收得到改名與詳情 |
+| 4 | `20261227216000_acct_switch_codex.sql` | Codex | 從別台切換帳號也收 Codex |
+| 5 | `20261228100000_partner_op_interrupt.sql` | Gemini、Grok | 收 `interrupt`、`new_chat` |
+| 6 | `20261228110000_cloud_partner_ops.sql` | Claude（雲端） | 雲端夥伴收得到改名與詳情 |
 
-- 第 3、4、5 支都在改同一支函式 `asn_relay_partner_op`，做法是在現有的函式裡換掉一小段，所以三支疊得起來。
+- 第 3、5、6 支都在改同一支函式 `asn_relay_partner_op`，做法是在現有的函式裡換掉一小段，所以三支疊得起來。
 - **#7049 的 `20261224174500_partner_op_effort.sql` 要排在這三支之前。** 它整支重寫同一支函式，後套會把上面三支，還有主線已經有的 `20261226496000_partner_op_pi_model.sql` 一起蓋掉，套的當下不會報錯。如果它晚到，套完它之後把這四支照順序再套一次；重套沒有害處。
 - 兩道擋：`supabase/test/partner_op_layers_sql.test.mjs` 照檔名順序套完全部的檔，後台、狀態表說做得到的，那支函式卻不收，就會紅；線上套的順序不對，發後台程式前的 `schema-check` 會列出這支函式不同，不要發。
-- #7107 的 `20261224475000_roster_progress_at.sql` 要在 #6355 之後，跟上面五支不碰同一支函式。
+- 第 4 支改的是 `asn_relay_acct_switch`，上面其他幾支都不碰這支函式。後台的 `parseSwitch` 要一起放行；只改一邊，同一支測試會紅。
+- **第 6 支還會整支重寫 `asn_relay_set_node_caps`（節點能回報哪些能力）。** #6764 的 `20261226760000_setup_login_window.sql` 也重寫它，要排在第 6 支之前，後套會讓雲端夥伴的能力被退回。兩人聊天室 #6833、#7731 的 `20261224020500_pair_hooks.sql` 也重寫它，多一個 `dm_sync`，第 6 支現在沒有這個；哪邊後合，哪邊要把對方的能力補進自己那支。`node_caps_cloud_presence_sql.test.mjs` 會拿後台的名單和檔名最後那一支比，少了就紅。
+- #7107 的 `20261224475000_roster_progress_at.sql` 要在 #6355 之後，跟上面六支不碰同一支函式。
 - 後台程式改到的有 `partner_ops.ts`（操作名單）、`asn_presence.ts`（雲端夥伴的能力）、`launch.ts`（哪幾家能選型號）。先部署後台、還沒套資料庫的話，叫停和雲端夥伴的能力會被資料庫退回。
-- 雲端夥伴那一支多一步：先套第 5 支，再部署後台，**最後才更新雲端代理範本**。範本先更新的話，雲端夥伴回報的能力整包會被後台退回。
-- 要退回時順序相反：先退雲端代理範本，再退後台程式，最後從第 5 支往回套 `supabase/rollback/` 的回復檔。
+- 雲端夥伴那一支多一步：先套第 6 支，再部署後台，**最後才更新雲端代理範本**。範本先更新的話，雲端夥伴回報的能力整包會被後台退回。
+- 要退回時順序相反：先退雲端代理範本，再退後台程式，最後從第 6 支往回套 `supabase/rollback/` 的回復檔。
 - 再加資料庫檔之前，先看這張表和各條分支用過的號，選一個沒人用的，加進表裡。
 
 ## 規矩
