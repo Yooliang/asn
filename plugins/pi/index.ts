@@ -47,9 +47,11 @@ function totalsOf(ctx: { sessionManager: { getEntries: () => unknown; getHeader:
   }
 }
 
+const openedAt = Date.now() - process.uptime() * 1000
+
 function compactionsIn(ctx: { sessionManager: { getEntries: () => unknown; getHeader: () => unknown } }) {
   try {
-    return compactionsOf(ctx.sessionManager.getEntries(), ctx.sessionManager.getHeader())
+    return compactionsOf(ctx.sessionManager.getEntries(), ctx.sessionManager.getHeader(), openedAt)
   } catch {
     return null
   }

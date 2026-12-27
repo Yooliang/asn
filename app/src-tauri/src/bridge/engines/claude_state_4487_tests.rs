@@ -99,12 +99,14 @@ fn 不是從_session_檔讀出的_claude_列不帶來源_收件匣視窗照舊()
 }
 
 #[test]
-fn 其他引擎不帶_claude_的來源_pi_有載入外掛也不帶() {
+fn 其他引擎不帶_claude_的來源_pi_有載入外掛也只帶自己的() {
     let mut w = Window::claude("x", Some("busy".into()), "", 1, 0, None);
     assert_eq!(state_source_of(&w), Some(CLAUDE_SESSION_SOURCE));
     w.mod_loaded = true;
     assert_eq!(state_source_of(&w), Some(CLAUDE_PLUGIN_SOURCE));
-    for engine in ["pi", "acp", "agy", "asn", "Claude", ""] {
+    w.engine = "pi".into();
+    assert_eq!(state_source_of(&w), Some("pi-registry"));
+    for engine in ["acp", "agy", "asn", "Claude", ""] {
         w.engine = engine.into();
         assert_eq!(state_source_of(&w), None, "{engine}");
         assert!(roster_body(&[w.clone()], None, Value::Null)["agents"][0].get("state_source").is_none(), "{engine}");

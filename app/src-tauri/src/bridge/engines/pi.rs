@@ -7,7 +7,7 @@
 //!   寫成功就回報「已轉交」；擴充注入對話後把檔移到 done/。同編號重投是覆蓋，不會變兩封。
 //! - 不開任何子程序、不碰金鑰；回信由 pi 自己用 asn_send（reply_to 帶編號）寄，核心照 Claude 視窗的方式認直接回覆。
 use super::{BoxFut, Engine, EngineCtx, EngineEvent};
-use crate::bridge::roster::{valid_sid, Window};
+use crate::bridge::roster::{valid_sid, Window, QUIET_MS};
 use crate::names::PARTNER_NAME_MAX;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -31,6 +31,7 @@ pub fn inbox_dir(home: &Path) -> PathBuf {
     home.join(".asn").join("pi-inbox")
 }
 
+pub const STATE_SOURCE: &str = "pi-registry";
 pub const USAGE_EXT: u64 = 3;
 const WAITS_FOR_YOU: &str = "等你回答";
 const ASKED_MAX: usize = 60;
@@ -81,7 +82,7 @@ fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bo
         no_fallback: false,
         cwd_label_override: None,
         detail: asking.map(asked).or_else(|| (v.get("ext").and_then(Value::as_u64).unwrap_or(0) < USAGE_EXT).then(|| OLD_EXT_DETAIL.to_string())),
-        context_pct, context_used, context_limit, progress_at: None,
+        context_pct, context_used, context_limit, progress_at: v.get("progressAt").and_then(Value::as_u64).filter(|p| status == "busy" && now_ms.saturating_sub(*p) > QUIET_MS),
         mod_loaded: true,
         model: model_label(&v),
         hidden: None,
@@ -90,6 +91,12 @@ fn parse_window(path: &Path, stem: &str, now_ms: u64, alive: &impl Fn(u32) -> bo
         partner_id: None,
         worker_id: None,
     })
+}
+
+pub(crate) fn running_tasks(home: &Path, sid: &str) -> Option<Vec<crate::launch::subagents::Running>> {
+    let v = read_record(&windows_dir(home).join(format!("{sid}.json"))).filter(|v| v["sessionId"] == sid && v["ext"].as_u64().unwrap_or(0) >= super::pi_control::SELF_OPS_EXT)?;
+    let text = |t: &Value, k: &str| t[k].as_str().unwrap_or_default().to_string();
+    Some(v["subagents"].as_array().into_iter().flatten().map(|t| crate::launch::subagents::Running { id: text(t, "id"), description: clean_line(&text(t, "name"), ASKED_MAX), kind: String::new() }).collect())
 }
 
 fn asked(asking: &Value) -> String {
@@ -387,6 +394,10 @@ impl Engine for PiEngine {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "pi/reading_1917_tests.rs"]
+mod reading_1917_tests;
 
 #[cfg(test)]
 mod tests {

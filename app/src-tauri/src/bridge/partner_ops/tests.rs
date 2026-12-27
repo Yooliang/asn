@@ -118,7 +118,7 @@ struct FakeEnv {
     tell_fails: AtomicBool,
     /// pi 視窗的家目錄（登記檔與控制檔）；pi_reply＝假擴充每次被等待時要回的結果（None＝不回，模擬 pi 忙碌）
     pi_home: PathBuf,
-    pi_reply: Mutex<Option<Value>>,
+    pi_reply: Mutex<Option<Value>>, minimax: Mutex<Vec<Value>>,
     /// 接手開的 pi：(名字, 資料夾, 對話檔)；pi_launch_fail＝開不起來；pi_launch_registers＝開了之後擴充有沒有登記上名單
     pi_launched: Mutex<Vec<(String, String, String)>>,
     pi_launch_fail: AtomicBool,
@@ -139,7 +139,7 @@ struct FakeEnv {
     relabeled: Mutex<Vec<(String, String)>>, remote_control: AtomicBool, blocked: Mutex<Option<String>>, blocked_after: AtomicUsize, auto_off: AtomicBool,   // #2863 3c：開不了新視窗的原因（None＝開得成）；前 N 次問還回「開得成」（模擬中途才壞掉）
 }
 
-impl OpsEnv for FakeEnv {
+impl OpsEnv for FakeEnv { fn minimax_quota(&self, _now: i64) -> Vec<Value> { self.minimax.lock().unwrap().clone() }
     fn claude_remote_control(&self) -> crate::launch::remote_control::Reopen { crate::launch::remote_control::reopen_mode_from(self.remote_control.load(Ordering::SeqCst), &self.cfg.lock().unwrap()) } fn allow_folder_hint(&self) -> &'static str { "假環境的做法" } fn headless_viewable(&self) -> Option<bool> { self.auto_off.load(Ordering::SeqCst).then_some(false) } fn auto_handoff(&self) -> bool { !self.auto_off.load(Ordering::SeqCst) } fn relaunch_blocked(&self) -> Option<String> { if self.blocked_after.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok() { None } else { self.blocked.lock().unwrap().clone() } } fn relabel_pi_terminal(&self, old: &str, new: &str) { self.relabeled.lock().unwrap().push((format!("pi:{old}"), new.to_string())); } fn relabel_terminal(&self, old: &str, new: &str) {
         self.relabeled.lock().unwrap().push((old.to_string(), new.to_string()));
     }
@@ -485,7 +485,7 @@ fn rig(o: Opt) -> Rig {
         write_on_tell: AtomicBool::new(true),
         tell_fails: AtomicBool::new(false),
         pi_home: tmp.path().join("pihome"),
-        pi_reply: Mutex::new(None),
+        pi_reply: Mutex::new(None), minimax: Mutex::new(vec![]),
         pi_launched: Mutex::new(vec![]),
         pi_launch_fail: AtomicBool::new(false),
         pi_launch_registers: AtomicBool::new(true),
@@ -3444,7 +3444,7 @@ fn claude_的編號找不到紀錄_照舊一句() {
     assert_eq!(resume(&r, "離線夥伴", "aaaaaaaa-1111-4222-8333-444444444444").detail, NO_RECORD, "不是 pi 的編號就不提 pi");
 }
 
-mod owner_submit; mod slash_dialog; mod paired_3891; mod dup; mod compact; mod names; mod resume_names; mod resume_perm_4814; mod lock_identity;mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_side_1917; mod acp_handover_1917; mod worker_slash_1917; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv}; mod never_talked_4039; mod local_model_4039; mod local_effort_6993; mod model_wiring_4188; mod model_timeout_4213; mod late_restore_4216; mod adopt_folder; mod takeover_4974; mod takeover_switch_7443; mod takeover_perm_5230; mod takeover_local_4974; mod pi_adopt_bg_4975; mod pi_takeover_4975; mod acp_restart_down; mod pi_model_slash_6635; mod interrupt_7962; mod codex_manage_1917; mod codex_handover_1917; mod pi_info; mod pi_handover; mod pi_self; mod codex_takeover_4976; mod codex_slash_1917; mod codex_compact_1917;
+mod owner_submit; mod slash_dialog; mod paired_3891; mod dup; mod compact; mod names; mod resume_names; mod resume_perm_4814; mod lock_identity;mod corr_names; mod opening_by_id; mod resume_unlisted; mod context_window; mod spawn_parked_2358; mod handover_inherit_2898; mod handover_side_1917; mod acp_handover_1917; mod worker_slash_1917; mod handover_retry_3065; mod handover_next_3070; mod pending_pairing_2903; mod relaunch_blocked_2863; mod restart_left_2284; mod chat_note_3066; mod chat_note_3163; mod chat_note_3201; mod claude_dirs_3061; mod headless_info_2863; mod remote_control_2426; mod known_names_2622; mod fake_backend; use fake_backend::{rig_with_server, wait_results, Srv}; mod never_talked_4039; mod local_model_4039; mod local_effort_6993; mod model_wiring_4188; mod model_timeout_4213; mod late_restore_4216; mod adopt_folder; mod takeover_4974; mod takeover_switch_7443; mod takeover_perm_5230; mod takeover_local_4974; mod pi_adopt_bg_4975; mod pi_takeover_4975; mod acp_restart_down; mod pi_model_slash_6635; mod interrupt_7962; mod codex_manage_1917; mod codex_handover_1917; mod pi_info; mod pi_handover; mod pi_self; mod codex_takeover_4976; mod pi_compact_1917; mod codex_slash_1917; mod codex_compact_1917;
 
 
 #[test]

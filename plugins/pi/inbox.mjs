@@ -107,10 +107,10 @@ export function usageTotalsOf(entries, header) {
   return Object.fromEntries(TOKEN_KEYS.map((k, i) => [k, sum[i]]))
 }
 
-export function compactionsOf(entries, header) {
+export function compactionsOf(entries, header, openedAt = null) {
   if (!Array.isArray(entries)) return null
   const since = forkedAt(header)
-  const mine = entries.filter(e => e?.type === 'compaction').map(e => Date.parse(e.timestamp)).filter(at => since === null || at >= since)
+  const mine = entries.filter(e => e?.type === 'compaction').map(e => Date.parse(e.timestamp)).filter(at => at >= Math.max(since ?? 0, openedAt ?? 0))
   return { count: mine.length, last: mine.filter(Number.isFinite).reduce((a, b) => Math.max(a, b), 0) }
 }
 

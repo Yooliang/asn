@@ -110,7 +110,7 @@ function modelSlot(f, engine, ctx) {
   return slot('model', BAR_LABEL.model, why)
 }
 function subsSlot(f, engine, ctx) {
-  const why = (f.pending ? '視窗還在開啟中' : '') || (isDisplayOnly(f) ? '只能顯示，不能查看' : '') || (hasSubagents(engine) ? '' : '只有 Claude 有子代理')
+  const why = (f.pending ? '視窗還在開啟中' : '') || (isDisplayOnly(f) ? '只能顯示，不能查看' : '') || (hasSubagents(engine) ? '' : '看不到這一家的子代理')
     || (ctx.phone ? PHONE_WHY.subs : '') || (f.node !== ctx.selfNode ? '視窗在另一台電腦上' : '') || (f.status === 'offline' ? OFFLINE_WHY : '') || (ctx.subagents ? '' : '這個畫面不能查看')
   return slot('subs', ctx.subLabel || BAR_LABEL.subs, why)
 }

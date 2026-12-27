@@ -85,7 +85,7 @@ test('#4485 來源沒登記就回 unknown，原型上的名字不算登記', () 
 
 test('#4485 各引擎來源只報得出自己有的訊號，報不出的回 unknown 而不是閒置', () => {
   assert.equal(stateOf({ source: 'codex-app-server', status: 'waiting' }), 'unknown')
-  assert.equal(stateOf({ source: 'pi-registry', status: 'waiting' }), 'unknown')
+  assert.equal(stateOf({ source: 'pi-registry', status: 'waiting' }), 'waiting_user')
   assert.equal(stateOf({ source: 'claude-screen', status: 'busy' }), 'unknown')
   assert.equal(stateOf({ source: 'pi-screen', status: 'idle' }), 'unknown')
   assert.equal(stateOf({ source: 'codex-app-server', status: 'busy' }), 'busy')
@@ -162,12 +162,12 @@ test('#4485 擋住也只認報得出的來源：Codex 額度與登入、ACP 健�
   assert.equal(stateOf({ source: 'codex-app-server', status: 'login-required' }), 'held')
   assert.equal(stateOf({ source: 'acp-worker', status: 'stopped' }), 'held')
   assert.equal(stateOf({ source: 'muse-heartbeat', status: 'quota' }), 'held')
-  assert.equal(stateOf({ source: 'pi-registry', status: 'login-required' }), 'unknown')
+  assert.equal(stateOf({ source: 'pi-registry', status: 'login-required' }), 'held')
   assert.equal(stateOf({ source: 'claude-plugin', status: 'quota' }), 'unknown')
   assert.equal(stateOf({ source: 'grok-screen', status: 'stopped' }), 'unknown')
   assert.equal(partnerStateOf(report({ source: 'muse-heartbeat', status: 'quota' }), NOW).heldBy, 'quota')
   const tellsHeld = Object.entries(STATE_SOURCES).filter(([, s]) => s.tells.includes('held')).map(([k]) => k).sort()
-  assert.deepEqual(tellsHeld, ['acp-worker', 'claude-screen', 'codex-app-server', 'muse-heartbeat'])
+  assert.deepEqual(tellsHeld, ['acp-worker', 'claude-screen', 'codex-app-server', 'muse-heartbeat', 'pi-registry'])
 })
 
 test('#4485 多夥伴同時各自獨立：一起算、倒過來算、單獨算結果都一樣，輸入不被改動', () => {

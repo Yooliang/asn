@@ -54,6 +54,7 @@ pub const CLAUDE_SESSION_SOURCE: &str = "claude-session";
 pub fn state_source_of(w: &Window) -> Option<&'static str> {
     match w.engine.as_str() {
         codex::ENGINE_ID => Some(codex::STATE_SOURCE),
+        "pi" => Some(pi::STATE_SOURCE),
         "claude" if w.pid != 0 => Some(if w.mod_loaded { CLAUDE_PLUGIN_SOURCE } else { CLAUDE_SESSION_SOURCE }),
         _ => None,
     }

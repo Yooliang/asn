@@ -1,0 +1,37 @@
+use super::*;
+use crate::bridge::compact::{quota_with_reason, Ctx, Quota, Win};
+use crate::bridge::engines::{pi, pi_control};
+use crate::partner::record::Presence;
+
+const NO_CEILING: [&str; 2] = ["deepseek", "openrouter"];
+
+fn quota_of(provider: &str, minimax: &[Value], now_ms: u64) -> Quota {
+    if NO_CEILING.contains(&provider) {
+        return Quota::Known { five: 100.0, week: 100.0 };
+    }
+    match minimax {
+        [only] if provider == "minimax" || provider.starts_with("minimax-") => {
+            let view = json!({ "status": "ok", "read_at": only["windows"][0]["read_at"], "windows": only["windows"] });
+            quota_with_reason(&view, None, None, now_ms as i64).0
+        }
+        _ => Quota::Unknown,
+    }
+}
+
+impl PartnerOps {
+    pub(super) fn pi_wins(&self) -> Vec<Win> {
+        let Some(directory) = self.directory.lock().unwrap().clone() else { return vec![] };
+        let (dir, now) = (pi::windows_dir(&self.env.pi_home()), self.env.now_ms());
+        let minimax = self.env.minimax_quota(now as i64);
+        let win = |p: Partner| {
+            let shown = p.display.to_string();
+            let window = self.pi_window_of(&p).filter(|w| !(self.protect)(&shown, w.pid))?;
+            let sid = window.session_id?;
+            let record = pi::read_record(&dir.join(format!("{sid}.json"))).filter(|v| v["ext"].as_u64().unwrap_or(0) >= pi_control::SELF_OPS_EXT)?;
+            let number = |k: &str| record[k].as_u64().unwrap_or(0);
+            let quota = quota_of(record["provider"].as_str().unwrap_or_default(), &minimax, now);
+            Some(Win { count: number("compactions") as u32, custom_config: false, context: window.context_pct.map(|pct| Ctx { pct, at: window.updated_at }), last_compact_ms: number("lastCompactAt"), quota: Some(quota), sid, name: shown })
+        };
+        directory.list().into_iter().filter(|p| p.engine.0 == "pi" && !matches!(p.presence, Presence::Offline { .. })).filter_map(win).collect()
+    }
+}

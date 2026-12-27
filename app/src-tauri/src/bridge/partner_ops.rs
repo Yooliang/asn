@@ -203,6 +203,9 @@ pub(crate) trait OpsEnv: Send + Sync {
     fn codex_desk(&self) -> &dyn crate::launch::codex_open::desk::Desk {
         &crate::launch::codex_open::desk::RealDesk
     }
+    fn minimax_quota(&self, _now_ms: i64) -> Vec<Value> {
+        Vec::new()
+    }
     fn relabel_terminal(&self, _old: &str, _new: &str) {}
     fn relabel_pi_terminal(&self, _old: &str, _new: &str) {}
 }
@@ -213,6 +216,9 @@ pub(crate) struct SystemOpsEnv {
 }
 
 impl OpsEnv for SystemOpsEnv {
+    fn minimax_quota(&self, now_ms: i64) -> Vec<Value> {
+        crate::quota_readers::report_extras(now_ms).minimax
+    }
     fn os(&self) -> &dyn Os {
         &switch::RealOs
     }
@@ -676,6 +682,7 @@ mod addressed;
 mod acp_handover;
 mod compact;
 mod compact_codex;
+mod compact_pi;
 mod dup;
 mod handoff_ask;
 mod handoff_wait;

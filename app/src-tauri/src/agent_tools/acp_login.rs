@@ -41,7 +41,7 @@ fn ask(spawner: &dyn Spawner, exe: &Path, args: &[&str], nowhere: &str, timeout:
 }
 
 pub(super) fn logged_in(exe: &Path, args: &[&str], timeout: Duration) -> Option<bool> {
-    let env: Vec<(String, String)> = std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect();
+    let env: Vec<(String, String)> = crate::appimage::vars_os().into_iter().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect();
     let spawner = EnvSpawner { env: crate::bridge::engines::acp_clean_env(&env, &[]) };
     let nowhere = std::env::temp_dir().join("asn-login-check-no-such-folder").display().to_string();
     match ask(&spawner, exe, args, &nowhere, timeout) {

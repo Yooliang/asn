@@ -41,6 +41,8 @@ pub struct Window {
     pub worker_id: Option<String>,
 }
 
+pub const QUIET_MS: u64 = 10 * 60_000;
+
 impl Window {
     /// 本人接進收發室的視窗（各家轉接層第 2 步）：可收信，但收發室不推，信留在信箱讓它自己用 asn-cli recv 拉
     pub fn self_pull(e: &crate::self_windows::Entry, now: u64) -> Window {

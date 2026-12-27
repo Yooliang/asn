@@ -366,6 +366,7 @@ impl PartnerOps {
             }
         }
         wins.extend(self.codex_wins(&mut st.progress));
+        wins.extend(self.pi_wins());
         let live: HashSet<&str> = wins.iter().map(|w| w.sid.as_str()).collect();
         st.progress.retain(|k, _| live.contains(k.as_str()));
         st.custom_why.retain(|k, _| live.contains(k.as_str()));

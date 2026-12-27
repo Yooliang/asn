@@ -23,13 +23,17 @@ pub struct SubagentsReq {
     pub window: Option<Result<u32, String>>,
     #[serde(skip)]
     pub codex_talk: Option<String>,
+    #[serde(skip)]
+    pub pi_talk: Option<String>,
 }
 
 impl SubagentsReq {
     pub(crate) fn addressed(self, directory: Option<&PartnerDirectory>, started: &dyn Fn(u32) -> Option<u64>) -> Self {
-        let codex_talk = directory.and_then(|d| d.get(&self.partner_id)).filter(|p| p.engine.0 == crate::bridge::engines::codex::ENGINE_ID).and_then(|p| p.session).map(|s| s.to_string());
+        let known = directory.and_then(|d| d.get(&self.partner_id));
+        let talk_in = |engine: &str| known.as_ref().filter(|p| p.engine.0 == engine).and_then(|p| p.session.as_ref()).map(|s| s.to_string());
         let window = Some(console::pid_of_partner(directory, &self.partner_id, started));
-        Self { window, codex_talk, ..self }
+        let (codex_talk, pi_talk) = (talk_in(crate::bridge::engines::codex::ENGINE_ID), talk_in("pi").filter(|_| matches!(window, Some(Ok(_)))));
+        Self { window, codex_talk, pi_talk, ..self }
     }
 }
 
@@ -193,6 +197,9 @@ pub fn subagents_query(req: SubagentsReq) -> Result<Value, String> {
     if let Some(talk) = &req.codex_talk {
         return Ok(super::codex_open::agents::running(talk).map_or_else(|| none(false), listed));
     }
+    if let Some(talk) = &req.pi_talk {
+        return Ok(crate::bridge::engines::pi::running_tasks(&crate::identity::home_dir(), talk).map_or_else(|| none(false), listed));
+    }
     Ok(query_with(crate::claude_dirs::session_dirs(), req.window.and_then(Result::ok), alive, SystemTime::now(), started_at))
 }
 
@@ -275,7 +282,7 @@ mod tests {
 
     #[test]
     fn 入口沒認到這一位就是找不到() {
-        let req = SubagentsReq { partner_id: crate::bridge::alert_key::test_partner("甲"), window: None, codex_talk: None };
+        let req = SubagentsReq { partner_id: crate::bridge::alert_key::test_partner("甲"), window: None, codex_talk: None, pi_talk: None };
         assert!(req.window.is_none(), "沒經過入口就沒有程序");
         let addressed = req.addressed(None, &|_| None);
         assert_eq!(addressed.window, Some(Err(crate::launch::console_resolve::NOT_FOUND.to_string())), "橋沒在跑＝找不到，不猜");

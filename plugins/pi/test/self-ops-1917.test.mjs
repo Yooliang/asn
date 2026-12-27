@@ -166,10 +166,11 @@ test('名單：子代理一件一件列，做完就拿掉；整輪結束不留',
   assert.deepEqual(subagentNames({}), ['subagent'])
 })
 
-test('名單：壓縮過幾次、最近一次是什麼時候；分岔出來的對話只算自己的', async t => {
-  const at = n => new Date(Date.UTC(2026, 11, 27, n)).toISOString()
+test('名單：這個視窗打開後壓縮過幾次、最近一次是什麼時候；接回來的舊紀錄和分岔前的都不算', async t => {
+  const start = Date.now()
+  const at = n => new Date(start + n * 60_000).toISOString()
   const entries = [{ type: 'compaction', timestamp: at(1) }, { type: 'message', timestamp: at(2) }, { type: 'compaction', timestamp: at(3) }]
-  const s = await open(t, { entries })
+  const s = await open(t, { entries: [{ type: 'compaction', timestamp: at(-60) }, ...entries] })
   assert.deepEqual([s.record().compactions, s.record().lastCompactAt], [2, Date.parse(at(3))])
   assert.equal(compactionsOf(entries, { parentSession: '/p.jsonl', timestamp: at(2) }).count, 1)
 })
