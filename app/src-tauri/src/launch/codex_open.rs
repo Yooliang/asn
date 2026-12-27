@@ -179,11 +179,9 @@ fn open_env() -> Vec<(String, String)> {
     if let Some(env) = TEST_ENV.with(|e| e.borrow().clone()) {
         return env;
     }
-    std::env::vars().collect()
+    crate::appimage::vars()
 }
 
-/// 真實環境：本機開新夥伴與遠端開窗都經這裡。只處理 engine＝codex（其他引擎什麼都沒做）。
-/// model＝開新夥伴選的型號（沒選＝None）；交給 thread/start（見 [`Input::model`]）
 pub(super) fn apply_codex_open_real(args: &mut Vec<String>, command: &str, engine: &str, name: &str, cwd: &str, model: Option<&str>) -> Result<(), String> {
     let env = open_env();
     if engine != "codex" {
@@ -212,7 +210,7 @@ fn apply_real_inner(args: &mut Vec<String>, command: &str, name: &str, cwd: &str
     let candidates = crate::bridge::engines::codex_state::read_name_index_checked(&home)
         .map(|(_, by_name)| by_name.get(name).cloned().unwrap_or_default())
         .map_err(|e| e.to_string());
-    let locked = crate::bridge::engines::codex_state::locked_thread_ids(&home, !cfg!(windows));
+    let locked = crate::bridge::engines::codex_state::locked_thread_ids(&home, false);
     let log = |m: String| elog!("{m}");
     let mut open = || -> Result<Box<dyn Server>, String> {
         let l = real_launch(env, cwd)?;

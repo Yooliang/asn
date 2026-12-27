@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { createTurns } from './turns'
+import { createTurns, MISSED_BODY, noticeBody } from './turns'
 
 const PEER = 'w9/西川'
 const OTHER = 'w9/皮皮'
@@ -102,4 +102,20 @@ test('#6136 中斷的輪次與提醒送不出去：每位寄件人一則', () =>
   const out = finish(dropped, 't1')
   expect(dropped.giveUp(out.remind).map(m => m.id)).toEqual([id(6)])
   nothingLeft(dropped)
+})
+
+test('#6934 合併的通知帶封數：每位寄件人各算各的，單封不變', () => {
+  const turns = createTurns()
+  sixMerged(turns)
+  merge(turns, OTHER, 7)
+  finish(turns, 't1')
+  remindTurn(turns)
+  expect(finish(turns, 't2').notices).toEqual([{ from: PEER, id: id(6), count: 6 }, { from: OTHER, id: id(7), count: 1 }])
+
+  const dropped = createTurns()
+  sixMerged(dropped)
+  expect(dropped.giveUp(finish(dropped, 't1').remind)).toEqual([{ from: PEER, id: id(6), count: 6 }])
+
+  expect(noticeBody(MISSED_BODY, 6)).toBe('你傳來的 6 封信是在忙別的工作時插進來的，AI 沒有逐封回覆。需要回覆請再問一次，或到那個視窗查看。')
+  expect(noticeBody(MISSED_BODY, 1)).toBe(MISSED_BODY)
 })

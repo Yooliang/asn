@@ -1,6 +1,6 @@
 import { fail, type Json, type Reply } from "./term_request.ts";
 import { SIGN_PUB_RE } from "./id_format.ts";
-import { approvePageUrl, BIND_EXPIRES_IN_SECONDS, userCodeHash } from "./device_code.ts";
+import { BIND_EXPIRES_IN_SECONDS, userCodeHash } from "./device_code.ts";
 
 export type DevicePairDeps = {
   rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: Json | null; error: unknown }>;
@@ -11,7 +11,7 @@ export type DevicePairDeps = {
 
 const NODE_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const FP_RE = /^[0-9a-f]{16,32}$/;
-const ALERT_KINDS = ["first", "changed"];
+const ALERT_KINDS = ["first", "changed", "repaired"];
 const PLATFORMS = ["desktop", "android"];
 
 const EXTRA_STATUS: Record<string, Reply> = {
@@ -62,7 +62,7 @@ export async function handleDevicePairAction(deps: DevicePairDeps, me: { id: str
         if (r.body.error === "collision") continue;
         return r;
       }
-      return { status: 200, body: { user_code: userCode, expires_in: BIND_EXPIRES_IN_SECONDS, verify_url: approvePageUrl() } };
+      return { status: 200, body: { user_code: userCode, expires_in: BIND_EXPIRES_IN_SECONDS } };
     }
     return fail("internal");
   }

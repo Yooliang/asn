@@ -24,7 +24,7 @@ const BANNED_NAMES = Object.freeze(['FS_TOKENS', 'FS_ROOT_TOKENS', 'scanFont', '
 const importViolations = makeImportViolations(EXACT_IMPORTS, BANNED_NAMES)
 
 
-const fontValueOk = makeFontValueOk([/^(?:inherit|initial|unset|revert|revert-layer)$/i, /^(?:11px|12px|13px)$/])
+const fontValueOk = makeFontValueOk([/^(?:inherit|initial|unset|revert|revert-layer)$/i])
 
 test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m-body）、間距變數恰定義在頂層 :root 一組、值與畫面規範第五節一致，全樹其他 CSS 不重定義（含無 initial-value 的 @property 註冊）', () => {
   const defs = fsDefinitions(read('ui/themes/base/kit.css'))
@@ -74,22 +74,22 @@ test('#2105 token 前提：kit.css 的字級變數恰定義兩組（:root 與 .m
   assert.deepEqual(fsDefinitions('.a{content:"@property --fs-3{syntax:*}"}'), [])
 })
 
-test('#2105 update-panel 字級：宣告數恰釘（字級 6 條、間距 15 條）、字級值恰為實測 6 值、寫死 px 恰 6 處、等值寫死恰 3 處、token 用處恰 0、間距寫死恰 9 處，新增寫死／間接引用都要更新守門', () => {
+test('#2105 update-panel 字級：宣告數恰釘（字級 6 條、間距 15 條）、字級值恰為實測 6 值、寫死 px 恰 0 處、等值寫死恰 0 處、token 用處恰 6、間距寫死恰 2 處，新增寫死／間接引用都要更新守門', () => {
   const css = read('ui/parts/update-panel.css')
   const found = scanFont(css)
   assert.equal(found.decls.length, 21, `update-panel.css 字級／間距宣告應恰 21 條，掃到 ${found.decls.length} 條`)
   assert.equal(found.font.length, 6, `update-panel.css 應恰有 6 條 font-size／font 宣告，掃到 ${found.font.length} 條`)
   assert.equal(found.spacing.length, 15, `update-panel.css 應恰有 15 條間距宣告，掃到 ${found.spacing.length} 條`)
-  assert.deepEqual(found.font.map(d => d.value), ["11px", "11px", "12px", "12px", "12px", "13px"], 'update-panel 字級值恰釘實測 6 值，改值或新增都要更新守門')
+  assert.deepEqual(found.font.map(d => d.value), ["var(--fs-1)", "var(--fs-1)", "var(--fs-2)", "var(--fs-2)", "var(--fs-2)", "var(--fs-3)"], 'update-panel 字級值恰釘實測 6 值，改值或新增都要更新守門')
   assert.deepEqual(found.font.map(d => d.prop), ["font-size", "font-size", "font-size", "font-size", "font-size", "font-size"], 'update-panel 字級屬性恰釘實測 6 條，改 text-size-adjust／廠商前綴會讓瀏覽器丟棄宣告')
-  assert.deepEqual(found.px.map(d => d.px), ["11px", "11px", "12px", "12px", "12px", "13px"], '字級寫死 px 恰 6 處，新增寫死要改 var(--fs-1)～var(--fs-4)（畫面規範第五節）')
-  assert.deepEqual(found.exact.map(d => d.px), ["12px", "12px", "12px"], '等於字級 token 值的寫死恰 3 處')
-  assert.equal(found.tokenUses, 0, `字級 token 用處恰 0，掃到 ${found.tokenUses} 處`)
-  assert.deepEqual(found.spacingPx.map(d => d.px), ["6px", "5px", "6px", "5px", "3px", "18px", "1px", "6px", "18px"], '間距寫死 px 恰 9 處')
+  assert.deepEqual(found.px.map(d => d.px), [], '字級寫死 px 恰 0 處，新增寫死要改 var(--fs-1)～var(--fs-4)（畫面規範第五節）')
+  assert.deepEqual(found.exact.map(d => d.px), [], '等於字級 token 值的寫死恰 0 處')
+  assert.equal(found.tokenUses, 6, `字級 token 用處恰 0，掃到 ${found.tokenUses} 處`)
+  assert.deepEqual(found.spacingPx.map(d => d.px), ["3px", "1px"], '間距寫死 px 恰 2 處')
   assert.deepEqual(found.spacing.map(d => d.prop), ["gap", "margin-top", "padding-top", "padding", "gap", "margin-left", "padding", "margin", "padding-left", "gap", "gap", "padding-top", "gap", "margin", "padding-left"], 'update-panel 間距屬性恰釘實測 15 條，新增或改屬性都要更新守門')
-  assert.deepEqual(found.spacing.map(d => d.value), ["6px", "var(--sp-2)", "var(--sp-2)", "5px var(--sp-2)", "6px", "auto", "0 5px", "3px 0 0", "18px", "1px", "var(--sp-2)", "6px", "var(--sp-2)", "var(--sp-1) 0 0", "18px"], 'update-panel 間距值恰釘實測 15 值，改 rem／%／calc 放大或間接變數都要更新守門')
+  assert.deepEqual(found.spacing.map(d => d.value), ["var(--sp-1)", "var(--sp-2)", "var(--sp-2)", "var(--sp-1) var(--sp-2)", "var(--sp-2)", "auto", "0 var(--sp-1)", "3px 0 0", "var(--sp-4)", "1px", "var(--sp-2)", "var(--sp-1)", "var(--sp-2)", "var(--sp-1) 0 0", "var(--sp-4)"], 'update-panel 間距值恰釘實測 15 值，改 rem／%／calc 放大或間接變數都要更新守門')
   assert.deepEqual([...maskCommentsAndStrings(css).matchAll(/(--[a-zA-Z0-9-]+)[ \t]*:([^;}]+)/g)].map(m => m[1] + ':' + m[2].trim()), [], '檔內自訂變數定義恰釘實測 0 處，新增間接字級變數要紅')
-  assert.deepEqual(fontVarRefs(css), [], 'update-panel 字級宣告引用恰為實測 0 處，新增引用只准 var(--fs-1)～var(--fs-4) 並更新守門')
+  assert.deepEqual(fontVarRefs(css), ['--fs-1', '--fs-1', '--fs-2', '--fs-2', '--fs-2', '--fs-3'], 'update-panel 字級宣告引用恰為實測 6 處，新增引用只准 var(--fs-1)～var(--fs-4) 並更新守門')
   assert.deepEqual(fontVarRefs('.a{font-size:var(--brand-size)}'), ['--brand-size'])
   assert.deepEqual(fontVarRefs('.a{font-size:var(--fs-5)}'), ['--fs-5'])
   assert.deepEqual(fontVarRefs('.a{font-size:var(--sp-5,99px)}'), ['--sp-5'])
@@ -105,11 +105,11 @@ test('#2105 update-panel 字級：宣告數恰釘（字級 6 條、間距 15 條
   assert.deepEqual([...unescapeCss(maskCommentsAndStrings(css)).matchAll(/letter-spacing[ \t\n\r\f]*:([^;}]+)/gi)].map(m => m[1].trim()), [], 'letter-spacing 恰釘實測 0 值，新增要在同一張 PR 更新守門')
   assert.doesNotMatch(unescapeCss(maskCommentsAndStrings(css)), /(?:^|[;{}])[ \t\n\r\f]*text-indent[ \t\n\r\f]*:/i, 'update-panel.css 目前無 text-indent，新增要在同一張 PR 更新守門')
   assert.deepEqual([...unescapeCss(maskCommentsAndStrings(css)).matchAll(/(?:^|[;{}])[ \t\n\r\f]*(?:-webkit-)?(?:transform|scale)[ \t\n\r\f]*:([^;}]+)/gi)].map(m => m[1].trim()), [], 'transform 恰釘實測 0 值，縮放文字的新增寫法要在同一張 PR 更新守門')
-  assert.deepEqual(found.font.filter(d => !fontValueOk(d)), [], 'update-panel 字級宣告形狀只准實測值、var(--fs-1)～var(--fs-4)（備援只准 token 值或同白名單 var）或 inherit 等關鍵字，calc 放大與 rem／%／pt 等尺度外單位都算寫死')
-  for (const bad of ['calc(var(--fs-3)*2)', '2rem', '150%', '12pt', '99px', '98px', 'large', 'attr(data-size)', 'var(--fs-3,calc(99px))', 'min(var(--fs-3),99px)', 'var(--brand-size)', 'var(--fs-3,99px)']) {
+  assert.deepEqual(found.font.filter(d => !fontValueOk(d)), [], 'update-panel 字級宣告形狀只准 var(--fs-1)～var(--fs-4)（備援只准 token 值或同白名單 var）或 inherit 等關鍵字，calc 放大與 rem／%／pt 等尺度外單位都算寫死')
+  for (const bad of ['calc(var(--fs-3)*2)', '2rem', '150%', '12pt', '99px', '98px', '11px', '12px', '13px', 'large', 'attr(data-size)', 'var(--fs-3,calc(99px))', 'min(var(--fs-3),99px)', 'var(--brand-size)', 'var(--fs-3,99px)']) {
     assert.equal(fontValueOk({ prop: 'font-size', value: bad }), false, bad + ' 不在字級尺度內')
   }
-  for (const good of ["11px", "12px", "13px", "var(--fs-2,12px)", "inherit"]) assert.equal(fontValueOk({ prop: 'font-size', value: good }), true, good)
+  for (const good of ["var(--fs-1)", "var(--fs-2,12px)", "inherit"]) assert.equal(fontValueOk({ prop: 'font-size', value: good }), true, good)
 })
 
 test('#2105 字級掃描規則：大小寫、小數、科學記號與開頭小數正規化，只有真 var(--fs-1)～var(--fs-4)／var(--sp-1)～var(--sp-5) 的備援值不算寫死，其他 var() 備援與 calc() 裡的照算，font 簡寫與間距宣告含 grid-gap／scroll 間距、廠商前綴間距別名與 text-size-adjust 的 px 一併擋，自訂變數間接寫死追定義、假 var 不豁免', () => {

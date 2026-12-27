@@ -344,3 +344,107 @@ async fn _4684_底線與逐字相同與一般不同名_不提醒() {
     r.h.core.refresh_roster(T0 + 500).await;
     assert!(same_told(&r).is_empty(), "底線不算同名：{:?}", same_told(&r));
 }
+
+fn point_unaddressed(r: &mut Rig, to: &str) -> tempfile::TempDir {
+    let data = tempfile::tempdir().unwrap();
+    super::super::write_settings(data.path(), super::super::BridgeSettings { unaddressed_to: to.into(), ..Default::default() }).unwrap();
+    r.h.core.cfg.data_dir = Some(data.path().to_path_buf());
+    data
+}
+
+fn unaddressed_in(data: &tempfile::TempDir) -> String {
+    super::super::read_settings(data.path()).unaddressed_to
+}
+
+#[tokio::test]
+async fn 沒指定收件人的信_設定的夥伴改名後跟著交給新名() {
+    let mut r = rig(&[(5000, "T-丁", SID_A), (5001, "T-丙", SID_B)]).await;
+    let data = point_unaddressed(&mut r, "T-丁");
+    r.h.core.refresh_roster(T0 + 500).await;
+    assert_eq!(unaddressed_in(&data), "T-丁", "沒改名：設定不動");
+    r.rename_in_file(5000, "T-乙", SID_A);
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    assert_eq!(unaddressed_in(&data), "T-乙");
+    r.h.fr.put(mail(1, json!({ "to_agent": null })));
+    r.h.core.pull("test", T0 + 1_500).await;
+    assert!(r.h.said().iter().any(|t| t.contains("to=T-乙]") && t.contains("這封信沒有指定收件視窗")), "{:?}", r.h.said());
+}
+
+#[tokio::test]
+async fn 沒指定收件人的信_兩位互換名字_還是交給原本選的那一位() {
+    let mut r = rig(&[(5000, "T-丁", SID_A), (5001, "T-丙", SID_B)]).await;
+    let data = point_unaddressed(&mut r, "T-丁");
+    r.h.core.refresh_roster(T0 + 500).await;
+    r.rename_in_file(5000, "T-丙", SID_A);
+    r.rename_in_file(5001, "T-丁", SID_B);
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    assert_eq!(unaddressed_in(&data), "T-丙");
+}
+
+#[tokio::test]
+async fn 沒指定收件人的信_改選別人或清空_不會被改名帶回來() {
+    let mut r = rig(&[(5000, "T-丁", SID_A), (5001, "T-丙", SID_B)]).await;
+    let data = point_unaddressed(&mut r, "T-丁");
+    r.h.core.refresh_roster(T0 + 500).await;
+    super::super::update_settings(data.path(), |s| s.unaddressed_to = "T-丙".into()).unwrap();
+    r.rename_in_file(5000, "T-乙", SID_A);
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    assert_eq!(unaddressed_in(&data), "T-丙", "改選了別人：前一位改名不影響");
+    super::super::update_settings(data.path(), |s| s.unaddressed_to = String::new()).unwrap();
+    r.rename_in_file(5001, "T-戊", SID_B);
+    r.h.core.refresh_roster(T0 + 1_500).await;
+    assert_eq!(unaddressed_in(&data), "", "清空＝交給本人");
+}
+
+#[tokio::test]
+async fn 沒指定收件人的信_新名字和別人撞名就先不改設定_錯開後跟上() {
+    let mut r = rig(&[(5000, "T-丁", SID_A), (5001, "T-丙", SID_B)]).await;
+    let data = point_unaddressed(&mut r, "T-丁");
+    r.h.core.refresh_roster(T0 + 500).await;
+    r.rename_in_file(5000, "T-丙", SID_A);
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    assert_eq!(unaddressed_in(&data), "T-丁");
+    r.rename_in_file(5001, "T-戊", SID_B);
+    r.h.core.refresh_roster(T0 + 1_500).await;
+    assert_eq!(unaddressed_in(&data), "T-丙");
+}
+
+#[tokio::test]
+async fn 沒指定收件人的信_設定的夥伴關掉_設定留著() {
+    let mut r = rig(&[(5000, "T-丁", SID_A), (5001, "T-丙", SID_B)]).await;
+    let data = point_unaddressed(&mut r, "T-丁");
+    r.h.core.refresh_roster(T0 + 500).await;
+    std::fs::remove_file(r.h.sessions.path().join("5000.json")).unwrap();
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    assert_eq!(unaddressed_in(&data), "T-丁");
+}
+
+#[tokio::test]
+async fn 設定的名字現在有沒有夥伴開著() {
+    let mut r = rig(&[(5000, "T-丁", SID_A)]).await;
+    let (dir, seats) = (r.h.core.directory_handle(), r.h.core.roster_health());
+    let missing = |typed: &str| seats.nobody_at(&dir, typed);
+    assert!(!crate::bridge::roster_health::RosterHealth::default().nobody_at(&dir, "T-打錯"), "讀過名單才判斷");
+    assert!(!missing("T-丁") && !missing(" t-丁 "), "大小寫、前後空白照收發室認名字的方式");
+    assert!(missing("T-打錯"));
+    assert!(!missing(""), "留空＝交給本人，沒有打錯的問題");
+    std::fs::remove_file(r.h.sessions.path().join("5000.json")).unwrap();
+    r.h.core.refresh_roster(T0 + 500).await;
+    assert!(missing("T-丁"), "關掉了");
+}
+
+#[tokio::test]
+async fn 設定填名單上轉好的名字_信交得到_就不說沒有這位() {
+    let mut r = rig(&[(5000, "my partner", SID_A)]).await;
+    let (dir, seats) = (r.h.core.directory_handle(), r.h.core.roster_health());
+    let _data = point_unaddressed(&mut r, "my-partner");
+    r.h.core.refresh_roster(T0 + 300).await;
+    assert!(!seats.nobody_at(&dir, "my-partner") && !seats.nobody_at(&dir, "my partner"));
+    assert!(seats.nobody_at(&dir, "my-partnr"));
+    r.h.fr.put(mail(1, json!({ "to_agent": null })));
+    r.h.core.pull("test", T0 + 500).await;
+    assert!(r.h.said().iter().any(|t| t.contains("這封信沒有指定收件視窗")), "{:?}", r.h.said());
+    std::fs::remove_file(r.h.sessions.path().join("5000.json")).unwrap();
+    r.h.core.refresh_roster(T0 + 1_000).await;
+    assert!(seats.nobody_at(&dir, "my-partner"), "關掉了");
+}

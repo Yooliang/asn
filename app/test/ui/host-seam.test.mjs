@@ -40,15 +40,15 @@ test('除了 lib/core/host.mjs 與 skin-boot.js，ui/ 底下（含註解）都�
   assert.deepEqual(bad, [], `這些檔直接碰了主機物件：${bad.join('、')}（改走 lib/core/tauri.mjs，底層是 lib/core/host.mjs）`)
 })
 
-test('tauri.mjs 只 import photo.mjs、event-hub.mjs、host.mjs，不准多', () => {
+test('tauri.mjs 只 import photo.mjs、plain-errors.mjs、event-hub.mjs、host.mjs，不准多；plain-errors.mjs 自己不 import 任何東西', () => {
   const s = src(path.join(UI, 'lib/core/tauri.mjs'))
   const froms = [...s.matchAll(/^\s*import\s[^'"]*from\s*['"]([^'"]+)['"]/gm)].map(m => m[1])
   const bare = [...s.matchAll(/^\s*import\s*['"]([^'"]+)['"]/gm)].map(m => m[1])
   assert.deepEqual(bare, [])
-  assert.deepEqual(froms.sort(), ['../photo/photo.mjs', './event-hub.mjs', './host.mjs'])
+  assert.deepEqual(froms.sort(), ['../notice/plain-errors.mjs', '../photo/photo.mjs', './event-hub.mjs', './host.mjs'])
+  assert.doesNotMatch(src(path.join(UI, 'lib/notice/plain-errors.mjs')), /^\s*(import|export\s[^=]*\sfrom)\s/m)
 })
 
-// ---- host 的純函式行為（假的 raw 物件） ----
 const fakeRaw = () => {
   const calls = []
   return {

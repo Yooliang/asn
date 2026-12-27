@@ -20,6 +20,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
 
+#[cfg(not(windows))]
+pub fn extract_engine(tar_path: &Path, dest: &Path) -> Result<usize, String> {
+    crate::voicecfg::unpack::extract_engine(tar_path, &PathBuf::from(format!("{}.tmp", dest.display())), dest)
+}
+
 pub const ENGINE_TAG: &str = "b5454";
 #[cfg(windows)]
 pub const ENGINE_URL: &str = "https://github.com/ggml-org/whisper.cpp/releases/download/b5454/whisper-bin-x64.zip";
@@ -93,10 +98,13 @@ pub fn model_path(data_dir: &Path, m: &Model) -> PathBuf {
 }
 pub fn engine_ready(data_dir: &Path) -> bool {
     let d = engine_dir(data_dir);
-    if cfg!(windows) {
+    #[cfg(windows)]
+    {
         d.join("whisper-cli.exe").is_file() && d.join("whisper.dll").is_file()
-    } else {
-        d.join("whisper-cli").is_file() && d.join("libwhisper.so").is_file()
+    }
+    #[cfg(not(windows))]
+    {
+        crate::voicecfg::unpack::usable(&d)
     }
 }
 pub fn model_ready(data_dir: &Path, m: &Model) -> bool {
@@ -207,60 +215,6 @@ pub fn extract_engine(zip_path: &Path, dest: &Path) -> Result<usize, String> {
     Ok(n)
 }
 
-/// 解出 whisper-bin-ubuntu-x64/ 底下的 whisper-cli 與 .so（不含子目錄，防路徑穿越）。
-#[cfg(not(windows))]
-pub fn extract_engine(tar_path: &Path, dest: &Path) -> Result<usize, String> {
-    use flate2::read::GzDecoder;
-    use tar::Archive;
-    const PREFIX: &str = "whisper-bin-ubuntu-x64/";
-    let file = std::fs::File::open(tar_path).map_err(|e| format!("開啟壓縮檔失敗：{e}"))?;
-    let dec = GzDecoder::new(file);
-    let mut archive = Archive::new(dec);
-    let tmp = PathBuf::from(format!("{}.tmp", dest.display()));
-    let _ = std::fs::remove_dir_all(&tmp);
-    std::fs::create_dir_all(&tmp).map_err(|e| format!("建立資料夾失敗：{e}"))?;
-    let mut n = 0;
-    let res = (|| -> Result<(), String> {
-        for entry in archive.entries().map_err(|e| format!("讀壓縮檔失敗：{e}"))? {
-            let mut entry = entry.map_err(|e| format!("讀壓縮檔失敗：{e}"))?;
-            let path = entry.path().map_err(|e| format!("讀壓縮檔失敗：{e}"))?;
-            let name = path.to_string_lossy().replace('\\', "/");
-            let Some(rest) = name.strip_prefix(PREFIX) else { continue };
-            if rest.is_empty() || rest.contains('/') || rest.contains("..") || rest.contains(':') {
-                continue;
-            }
-            let lower = rest.to_ascii_lowercase();
-            let wanted = lower == "whisper-cli" || lower.ends_with(".so");
-            if !wanted {
-                continue;
-            }
-            if entry.size() > 64 * 1024 * 1024 {
-                return Err("壓縮檔裡有異常大的檔案，已中止。".into());
-            }
-            let mut out = std::fs::File::create(tmp.join(rest)).map_err(|e| format!("寫檔失敗：{e}"))?;
-            std::io::copy(&mut entry, &mut out).map_err(|e| format!("解壓縮失敗：{e}"))?;
-            n += 1;
-        }
-        if !tmp.join("whisper-cli").is_file() || !tmp.join("libwhisper.so").is_file() {
-            return Err("壓縮檔裡找不到辨識引擎。".into());
-        }
-        Ok(())
-    })();
-    if let Err(e) = res {
-        let _ = std::fs::remove_dir_all(&tmp);
-        return Err(e);
-    }
-    let _ = std::fs::remove_dir_all(dest);
-    std::fs::rename(&tmp, dest).map_err(|e| {
-        let _ = std::fs::remove_dir_all(&tmp);
-        format!("安裝引擎失敗：{e}")
-    })?;
-    Ok(n)
-}
-
-// ---------- 辨識 ----------
-
-/// 檢查前端交來的 WAV：RIFF/WAVE、PCM、單聲道、16 kHz、16 位元，長度 ≤ 60 秒。回傳秒數。
 pub fn check_wav(b: &[u8]) -> Result<f32, String> {
     if b.len() > MAX_WAV_BYTES {
         return Err(format!("錄音太長（上限 {MAX_SECONDS} 秒）"));

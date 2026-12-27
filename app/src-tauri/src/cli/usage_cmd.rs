@@ -173,6 +173,12 @@ pub fn row_from_flags(a: &ReportArgs, now_ms: u64) -> Value {
     Value::Object(o)
 }
 
+fn not_saved_line(n: u64, res: &Value) -> String {
+    let hour = res.get("dropped_reasons").and_then(Value::as_array).is_some_and(|a| a.iter().any(|x| x == "bad_hour"));
+    let why = if hour { "：hour 要是整點、寫成 2026-12-24T17:00:00Z 這樣，而且不能是未來的時間" } else { "" };
+    format!("有 {n} 筆沒有存進去{why}")
+}
+
 use crate::heartbeat::now_ms;
 
 pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
@@ -210,7 +216,12 @@ pub async fn main(argv: &[String], env: &Env, io: &mut Io<'_>) -> R<i32> {
             let r = relay(&id, &id.node);
             let res = r.api("usage_report", Some(json!({ "rows": rows }))).await.map_err(backend)?;
             io.outln(&res.to_string());
-            Ok(0)
+            let left_out = res.get("dropped").and_then(Value::as_u64).unwrap_or(0);
+            if left_out == 0 {
+                return Ok(0);
+            }
+            io.errln(&not_saved_line(left_out, &res));
+            Ok(if res.get("saved").and_then(Value::as_u64) == Some(0) { 1 } else { 0 })
         }
         "list" => {
             let mut since: Option<String> = None;

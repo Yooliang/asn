@@ -20,11 +20,15 @@ export function parseExclude(raw: string | null | undefined): string[] | null {
   return names.length ? names : null;
 }
 
-export async function readNodeInbox(rpc: InboxRpc, nodeId: string, rawExclude: string | null | undefined): Promise<{ data: unknown; error: unknown }> {
+export type InboxPage = { after: { at: string; id: string } | null; limit: number };
+
+export async function readNodeInbox(
+  rpc: InboxRpc, nodeId: string, rawExclude: string | null | undefined, page?: InboxPage,
+): Promise<{ data: unknown; error: unknown }> {
   const ex = parseExclude(rawExclude);
-  if (!ex) return await rpc("asn_relay_inbox", { p_node: nodeId });
-  const r = await rpc("asn_relay_inbox", { p_node: nodeId, p_exclude_agents: ex });
-  // migration 還沒套（函式沒有這個參數）時退回原本的讀法，不讓收信整個壞掉
-  if (r.error) return await rpc("asn_relay_inbox", { p_node: nodeId });
+  const paged = page ? { p_after_at: page.after?.at ?? null, p_after_id: page.after?.id ?? null, p_limit: page.limit } : {};
+  if (!ex) return await rpc("asn_relay_inbox", { p_node: nodeId, ...paged });
+  const r = await rpc("asn_relay_inbox", { p_node: nodeId, p_exclude_agents: ex, ...paged });
+  if (r.error && !page) return await rpc("asn_relay_inbox", { p_node: nodeId });
   return r;
 }

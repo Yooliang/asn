@@ -87,3 +87,5 @@ export function withPickedCwd(list, picked) {
   if (!x) return list
   return mergeCwdLists([[x], list])
 }
+
+export const LAUNCH_PREFS_UNREAD = '這台電腦的啟動設定讀不到，這次沒有存，請稍後再試。'

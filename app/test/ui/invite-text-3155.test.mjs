@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createGroupFlow } from '../../ui/lib/rooms/group-flow.mjs'
-import { AI_NOTE_HINT, AI_NOTE_LABEL, AI_NOTE_MAX, PRIVACY_NOTE, createGroupApi } from '../../ui/lib/rooms/groups.mjs'
+import { AI_NOTE_HINT, AI_NOTE_LABEL, AI_NOTE_MAX, ASK_CARDS_LABEL, EXEC_CARDS_LABEL, INVITE_CARDS_EACH, INVITE_CARDS_HINT, INVITE_CARDS_LABEL, PRIVACY_NOTE, createGroupApi } from '../../ui/lib/rooms/groups.mjs'
 import { mountComponent } from '../helpers/render.mjs'
 
 let GroupSheet
@@ -17,12 +17,13 @@ const FRIEND = { id: 'H/財務', node: 'H', agent: '財務', nick: '財務', sta
 const LOG = [{ k: 'me', text: '清單整理好了嗎？', t: 1 }, { k: 'them', who: '財務', text: '整理好了。', t: 2 }]
 const HELP = PRIVACY_NOTE
 const NOTE_ROW = `${AI_NOTE_LABEL}0/${AI_NOTE_MAX}${AI_NOTE_HINT}`
+const CARDS_ROW = `${INVITE_CARDS_LABEL}${INVITE_CARDS_EACH}${ASK_CARDS_LABEL}張${EXEC_CARDS_LABEL}張${INVITE_CARDS_HINT}`
 
 function mountSheet(log = LOG) {
   let flow
   const m = mountComponent(GroupSheet, Vue => {
     flow = createGroupFlow({
-      api: createGroupApi(async () => ({})), copy: async () => {}, openRoom() {}, refreshRooms: async () => {},
+      api: createGroupApi(async (cmd, args) => (args.action === 'group_card_empty_list' ? { defaults: { ask: 10, exec: 3 } } : {})), copy: async () => {}, openRoom() {}, refreshRooms: async () => {},
       getFriends: () => [FRIEND], getRoom: () => undefined, logOf: () => log, reactive: Vue.reactive,
     })
     return { flow }
@@ -36,9 +37,10 @@ const squash = s => s.replace(/\s+/g, '')
 test('#3155 一對一：一列「讓對方看到最近 N 則」＋預覽，沒有長說明、不用「複製」；其餘收在「？」', async () => {
   const t = mountSheet()
   try {
-    t.flow.openInvite({ type: 'friend', friend: FRIEND }); await t.m.nextTick()
-    assert.equal(bodyText(t.m), squash('讓對方看到最近則？我清單整理好了嗎？財務整理好了。' + NOTE_ROW))
+    await t.flow.openInvite({ type: 'friend', friend: FRIEND }); await t.m.nextTick()
+    assert.equal(bodyText(t.m), squash('讓對方看到最近則？我清單整理好了嗎？財務整理好了。' + NOTE_ROW + CARDS_ROW))
     assert.equal(t.m.find('.gs-seed input').value, '40')
+    assert.deepEqual([t.m.find('.gs-askcards').value, t.m.find('.gs-execcards').value], ['10', '3'])
     t.m.find('.gs-seedrow .asn-help').click(); await t.m.nextTick()
     assert.equal(t.m.find('.gs-seedrow .asn-note').textContent.trim(), '原本的一對一對話不受影響；' + HELP)
     t.flow.setSeed(999); await t.m.nextTick()
@@ -58,8 +60,8 @@ test('#3155 一對一本機沒有紀錄可預覽：那句也不用「複製」',
 test('#3155 群組：只有一句與「？」，隱私那句點了才出現', async () => {
   const t = mountSheet()
   try {
-    t.flow.openInvite({ type: 'room', roomId: 'g1' }); await t.m.nextTick()
-    assert.equal(bodyText(t.m), squash('對方只看得到加入後的訊息。？' + NOTE_ROW))
+    await t.flow.openInvite({ type: 'room', roomId: 'g1' }); await t.m.nextTick()
+    assert.equal(bodyText(t.m), squash('對方只看得到加入後的訊息。？' + NOTE_ROW + CARDS_ROW))
     t.m.find('.gs-seedrow .asn-help').click(); await t.m.nextTick()
     assert.equal(t.m.find('.gs-seedrow .asn-note').textContent.trim(), HELP)
   } finally { t.m.unmount() }

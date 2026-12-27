@@ -67,26 +67,29 @@ pub(super) fn open_in_file_manager(path: &Path) -> Result<(), String> {
     open_with_system(path)
 }
 
-/// 交給系統開：資料夾開檔案管理員，檔案用預設程式開（Windows 的 explorer、其他的 xdg-open 都是這樣）。
-/// 不經 shell，路徑當成單一參數傳；呼叫的地方負責確認路徑是自己決定的
+#[cfg(any(windows, test))]
+pub(super) fn explorer_arg(path: &Path) -> std::ffi::OsString {
+    let mut quoted = std::ffi::OsString::from("\"");
+    quoted.push(path);
+    quoted.push("\"");
+    quoted
+}
+
 #[cfg(desktop)]
 pub(super) fn open_with_system(path: &Path) -> Result<(), String> {
-    // 兩段分開、程式名寫成字面：nowin.rs 的守門白名單比對的是 explorer／xdg-open 這兩行的確切寫法
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt as _;
         std::process::Command::new("explorer")
-            .arg(path)
+            .raw_arg(explorer_arg(path))
             .spawn()
             .map(|_| ())
             .map_err(|e| e.to_string())
     }
     #[cfg(not(windows))]
     {
-        std::process::Command::new("xdg-open")
-            .arg(path)
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| e.to_string())
+        let mut cmd = std::process::Command::new("xdg-open");
+        crate::appimage::clean(&mut cmd).arg(path).spawn().map(|_| ()).map_err(|e| e.to_string())
     }
 }
 
@@ -204,10 +207,10 @@ pub(crate) fn spawn_browser(url: &str) -> Result<(), String> {
 
 #[cfg(all(not(windows), desktop))]
 pub(crate) fn spawn_browser(url: &str) -> Result<(), String> {
-    std::process::Command::new("xdg-open").arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
+    let mut cmd = std::process::Command::new("xdg-open");
+    crate::appimage::clean(&mut cmd).arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
-/// 登入用：開系統瀏覽器。電腦版直接叫系統開；安卓版經「開網址」外掛（走系統的 Intent，不能呼叫外部程式）
 #[cfg(feature = "gui")]
 pub(crate) fn open_in_browser(handle: &AppHandle, url: &str) -> Result<(), String> {
     #[cfg(target_os = "android")]

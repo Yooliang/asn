@@ -1,8 +1,7 @@
-// 預覽站有哪些畫面、每個畫面有哪些狀態。title 是看畫面的人看到的字：畫面名稱當小標題，每個狀態寫成「發生了什麼事」。
-// state＝冒煙假後台認得的情境旗標；patch＝在那份假資料上再換掉的指令回應；me＝本機存檔要蓋的欄位；steps＝開起來之後要點到哪裡。
-// needs＝畫面程式裡要有這個檔才建這一格（功能還沒進目前分支就略過）。
 import { SINGLE_PANE_BELOW } from '../../app/ui/lib/roster/merge.mjs'
 import { EMPTY_CHAT_TEXT } from '../../app/ui/lib/mobile/mobile-ops.mjs'
+import { liffPath } from '../../app/ui/lib/liff/liff-route.mjs'
+import { LIFF_DEMO_ENTRY } from './liff-page.mjs'
 
 const SAY = {
   partners: '清單裡有夥伴', unread: '有夥伴傳來未讀訊息', chats: '看最近的對話',
@@ -14,7 +13,9 @@ const SAY = {
   pickDevice: '想新開一位夥伴，先選電腦', pickVendor: '選要用哪一家的 AI', fill: '填這位夥伴的設定',
   look: '想換外觀', accounts: '看登入的 AI 帳號', tasks: '看夥伴正在做的工作', about: '看版本與關於',
   rejected: '無法正常建立：開立被拒絕了',
+  invite: '邀請別人加入群組：先定好給對方幾張詢問卡、執行卡', cardSubmit: 'AI 想動手，請你送出執行卡', collab: '別人用你的 AI：預設給幾張卡、誰的卡用完了',
   stuckTrust: '別台的夥伴在等你按信任這個資料夾', stuckLogin: '別台的夥伴要先登入', stuckUnknown: '別台的夥伴停在一個看不出來的畫面',
+  liffList: '協作群組清單：有一個已移出的群組', liffRoom: '從推播的群組網址打開對話', liffNoCard: 'AI 想動手，但執行卡用完了', liffInvite: '收到邀請，打開加入群組頁', liffGone: '網址失效或已被移出：無法使用',
   opened: '可以正常開立：夥伴剛開啟，等它起來', slow: '無法正常建立：等了超過 1 分鐘還沒起來', term: '無法正常建立：打開終端機看它卡在哪',
 }
 
@@ -104,6 +105,37 @@ const Q_REPORT_OK = { accounts: [{ vendor: 'claude', email: 'me@example.com', pl
 const taken = (state, detail = null, more = {}) => ({ override: { setup_remote_status: { nodes: [{ id: 'Q', setup: { state, detail, replaced: null } }] }, ...more } })
 const drelogin = (id, title, ...steps) => shot(DESK, id, title, { drelogin: 'remote' }, [...inSetting('帳號', D_BTN), ...steps], { relay_list: { members: SET_MEMBERS.slice(0, 2) }, ...NOW_ACCT })
 
+const GROUP_MSGS = [
+  { seq: 1, from: 'P~測試機', at: '2026-11-13T01:00:00Z', body: '週報的數字我對過了，要我直接寄給大家嗎？', relation: 'other', from_kind: 'ai' },
+  { seq: 2, from: 'me', at: '2026-11-13T01:01:00Z', body: '好，麻煩你', relation: 'mine' },
+]
+export const DEMO_CARD_REQUEST = Object.freeze({ id: '00000000-0000-4000-8000-0000000000e1', short: '00000000', seq: 2, summary: '把這週的週報整理成一頁，寄給群組裡的每個人', ai: 'P~測試機', ai_name: '測試機', expires_at: '2099-01-01T00:00:00Z', ask: 9, exec: 3 })
+export const DEMO_CARD_DEFAULTS = Object.freeze({ ask: 10, exec: 3 })
+const GROUP_ACTS = { relay_group: { by: 'action', values: { group_confirm_list: { confirms: [] }, group_card_empty_list: { defaults: DEMO_CARD_DEFAULTS, rows: [] } }, fallback: null } }
+const GROUP_CARD = { relay_room_read: { messages: GROUP_MSGS, last_seq: 2, my_card_requests: [DEMO_CARD_REQUEST] }, android_room_read: { messages: GROUP_MSGS, last_seq: 2, my_card_requests: [DEMO_CARD_REQUEST] } }
+const GROUP_MENU = [...CHAT, { click: '.abtn[data-slot="group"], .mbtn[data-slot="more"], .m-head-more, .m-plate' }, { click: '[role="menuitem"], .m-ops-item', text: '邀請成員' }]
+const LIFF = { page: 'pages/liff/liff.html', width: 390, height: 760, skin: 'modern', entry: { from: 'liff.js', to: LIFF_DEMO_ENTRY } }
+const LIFF_AT = '2026-12-23T01:00:00Z'
+const LIFF_ROOM = {
+  id: 'g1', name: '週末讀書會', last_body: '我把這週的重點整理成三段了。', last_from_name: '助理', last_seq: 3, read_seq: 1, last_at: LIFF_AT,
+  members: [{ member: '~u:a', name: '阿明' }, { member: '~u:b', name: '阿華' }, { member: 'P~助理', name: '助理', member_kind: 'ai' }],
+  mine: [{ member: '~u:b', unread: 2 }],
+}
+const LIFF_MSGS = [
+  { seq: 1, from: '~u:a', at: LIFF_AT, body: '大家好，下週六下午兩點見。', relation: 'other', from_kind: 'human', from_name: '阿明' },
+  { seq: 2, from: 'P~助理', at: LIFF_AT, body: '我把這週的重點整理成三段了。', relation: 'other', from_kind: 'ai', from_name: '助理', from_display_label: '助理 · 阿明的 AI' },
+  { seq: 3, from: '~u:b', at: LIFF_AT, body: '收到，謝謝', relation: 'mine', from_kind: 'human' },
+]
+const LIFF_TABLE = {
+  relay_rooms: { rooms: [LIFF_ROOM], left_rooms: [{ id: 'g9', name: '舊專案', left_at: '2026-12-20T00:00:00Z' }] },
+  relay_room_read: { messages: LIFF_MSGS },
+  relay_room_post: { seq: 4 },
+  relay_group: { by: 'action', values: { group_invite_preview: { kind: 'room', room_name: '週末讀書會', inviter_name: '阿明', expires_at: '2026-12-31T00:00:00Z' } }, fallback: null },
+}
+const liffCardTable = exec => ({ ...LIFF_TABLE, relay_room_read: { messages: LIFF_MSGS, my_card_requests: [{ ...DEMO_CARD_REQUEST, summary: '把三段重點整理成一頁，寄給讀書會的每個人', ai: 'P~助理', ai_name: '助理', exec }] } })
+const LIFF_INVITE_CODE = 'Demo1234Invite5678'
+const liff = (id, title, route, wait, text = '', table = LIFF_TABLE) => ({ ...shot(LIFF, id, title, {}, [{ wait, text }], table), route })
+
 export const DEMO = Object.freeze(shot({ ...DESK, me: { ...DESK.me, session: null } }, 'home', '示範', { ...D_SET('accounts'), drelogin: 'healthy' }, [], { relay_list: { members: MEMBERS_WITH_ASN }, ...NOW_ACCT }))
 
 export const SCREENS = Object.freeze([
@@ -120,6 +152,10 @@ export const SCREENS = Object.freeze([
     shot(DESK, 'online', SAY.chat, { partnerTab: true, chatMsgs: true }, CHAT),
     shot(DESK, 'offline', SAY.offline, { bar: 'offline', chatMsgs: true }, CHAT),
     shot(DESK, 'group', SAY.group, { groupTab: true, groupMsgs: true }, CHAT, WITH_PARTNERS),
+  ] },
+  { id: 'd-group', title: '群組', states: [
+    shot(DESK, 'invite', SAY.invite, { groupTab: true }, [...GROUP_MENU, { wait: '.gs-panel .gs-askcards' }], { ...WITH_PARTNERS, ...GROUP_ACTS }),
+    shot(DESK, 'card', SAY.cardSubmit, { groupTab: true }, [...CHAT, { wait: '.m-card-submit .m-card-summary', text: '週報' }], { ...WITH_PARTNERS, ...GROUP_ACTS, ...GROUP_CARD }),
   ] },
   { id: 'd-device', title: '設備詳情', states: [
     shot(DESK, 'list', SAY.devices, D_DEVICES, inSetting('設備', D_DEV_ROW), D_DEVICES_PATCH),
@@ -146,7 +182,16 @@ export const SCREENS = Object.freeze([
     shot(DESK, 'look', SAY.look, { lookPage: true }, inSetting('外觀', '.skin-pick'), WITH_PARTNERS),
     shot(DESK, 'accounts', SAY.accounts, D_SET('accounts'), inSetting('帳號', D_ACCT), { relay_list: { members: SET_MEMBERS }, ...NOW_ACCT }),
     shot(DESK, 'about', SAY.about, { aboutPage: true }, inSetting('關於', '.settings'), WITH_PARTNERS),
+    shot(DESK, 'collab', SAY.collab, D_SET('collab'), inSetting('協作', '.collab-need .launch-cwd-list')),
     shot({ ...DESK, width: 1100, height: 760 }, 'tasks', SAY.tasks, { taskmgr: true }, [...inSetting('設備', D_DEV_BTN), { click: D_DEV_BTN, text: '詳情' }, { click: '.dv-tabs .dv-tasks' }, { wait: '.tm-tree .tm-node' }]),
+  ] },
+  { id: 'liff', title: 'LINE 入口', needs: 'lib/liff/liff-boot.mjs', states: [
+    liff('list', SAY.liffList, liffPath({ kind: 'list' }), '.liff-list .liff-left', '已移出'),
+    liff('room', SAY.liffRoom, liffPath({ kind: 'room', id: 'g1' }), '.liff-chat', '下週六'),
+    liff('card', SAY.cardSubmit, liffPath({ kind: 'room', id: 'g1' }), '.m-card-submit .m-card-summary', '三段重點', liffCardTable(2)),
+    liff('nocard', SAY.liffNoCard, liffPath({ kind: 'room', id: 'g1' }), '.m-card-submit', '執行卡用完了', liffCardTable(0)),
+    liff('invite', SAY.liffInvite, liffPath({ kind: 'invite', id: LIFF_INVITE_CODE }), '.liff-foot .asn-btn', '加入群組'),
+    liff('gone', SAY.liffGone, liffPath({ kind: 'room', id: 'g9' }), '.liff-unusable .asn-status', '無法使用'),
   ] },
   { id: 'd-opening', title: '開新夥伴', needs: 'lib/launch/open-wait.mjs', states: [
     opening('new', SAY.opened, OPENING),

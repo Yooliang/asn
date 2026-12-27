@@ -3,9 +3,9 @@ use crate::bridge::engines::{self, EngineCtx, EngineEvent, EngineSet, Notice, Pi
 use crate::bridge::engines::acp_admin::by_shown::ByShown;
 use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
-mod agy_steps_it; mod rename_3951_it;
-mod reply_id_it;
-mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it;
+mod agy_steps_it; mod rename_3951_it; mod acp_down_it; mod acp_refused_7748_it; mod grok_handover_7824_it;
+mod reply_id_it; mod half_done_it; mod long_reply_it; mod acp_plan_it; mod acp_later_it;
+mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it; mod quota_spent_8277_it;
 fn now() -> u64 {
     crate::heartbeat::now_ms()
 }
@@ -255,9 +255,9 @@ async fn acp_ask_寄給原寄件人_回_允許_編號_放行_確認信與最後�
     h.wait("授權詢問寄出", |h| !h.notices.lock().unwrap().is_empty()).await;
     let n = h.notices.lock().unwrap()[0].clone();
     assert_eq!((n.to_node.as_str(), n.to_agent.as_deref(), n.from_agent.as_str()), ("W", Some("W-政策"), "Gemini"));
-    assert!(n.body.contains("授權詢問") && n.body.contains("指令：ls -la") && n.body.contains("W/W-政策"), "{}", n.body);
+    assert!(n.body.contains("授權詢問") && n.body.contains("指令：ls -la") && n.body.contains("起因：你的來信"), "{}", n.body);
     let id: String = n.body.split("［授權詢問 ").nth(1).unwrap().chars().take(4).collect();
-    // 被問的人用一般信回覆給工作者：引擎攔下，不送進模型
+
     h.put_pull(mail(2, json!({"to_agent": "Gemini", "body": format!("允許 {id}"), "expects_reply": true}))).await;
     h.wait("最後回覆", |h| h.bodies().iter().any(|b| b.contains("execute:allowed"))).await;
     let b = h.bodies();
@@ -333,7 +333,7 @@ async fn acp_啟動時要求登入_名單標_login_required_寄信得到說明_�
     h.put_pull(to_agent(1, "Gemini", "在嗎")).await;
     h.wait("失敗說明", |h| h.bodies().iter().any(|b| b.contains("需要登入"))).await;
     let b = h.bodies().into_iter().find(|b| b.contains("需要登入")).unwrap();
-    assert!(b.starts_with("[收發室] 轉交給 Gemini 失敗：") && b.contains("請登入 node"), "{b}");
+    assert!(b.starts_with("[收發室] 轉交給 Gemini 失敗：") && b.contains("請在那台電腦登入 node，好了再寄一次。") && !b.contains("錯誤"), "{b}");
     assert!(h.fr.acked().contains(&uid(1)), "信沒有被吞：已通知寄件人並 ack");
 }
 
@@ -402,12 +402,8 @@ async fn acp_指令不存在_名單上不出現_寄信得到明確說明() {
     }
     assert!(h.core.roster.is_empty(), "起不來的工作者不列入名單：{}", h.log_text());
     h.put_pull(to_agent(1, "Gemini", "在嗎")).await;
-    assert!(h.bodies().iter().any(|b| b.contains("找不到名叫「Gemini」的 session")), "{:?}", h.bodies());
+    assert!(h.bodies().iter().any(|b| b.contains("Gemini 工作者目前沒有在跑：起不來：這台電腦找不到 irori-no-such-command-xyz")), "{:?}", h.bodies());
 }
-
-// ================================================================================================
-// agy 原生 stream-json
-// ================================================================================================
 
 #[tokio::test]
 async fn agy_收信回覆_同一段對話_重啟後_resume() {
@@ -829,7 +825,7 @@ async fn agy_指令明寫_deny_被拒_回報沒有回覆內容加被政策拒絕
     h.put_pull(to_agent(1, "Gemini", "@@RUN dir")).await;
     h.wait("失敗說明", |h| h.bodies().iter().any(|b| b.contains("沒有產出回覆文字"))).await;
     let b = h.bodies().remove(0);
-    assert!(b.contains("被政策拒絕") && b.contains("指令：dir"), "{b}");
+    assert!(b.starts_with("[收發室] Gemini 收到了，但沒有產出回覆文字") && b.contains("被政策拒絕") && b.contains("指令：dir"), "{b}");
     let mut h2 = eh(Some(json!([worker("Gemini", "agy-stream", json!({}))])), &[], "acp", &[]).await;
     h2.put_pull(to_agent(1, "Gemini", "@@RUN dir")).await;
     h2.wait("放行", |h| h.bodies().iter().any(|b| b.contains("ran: dir (full)"))).await;
@@ -1313,8 +1309,7 @@ async fn codex_沒登入_額度用完_名單標示_轉交明確失敗() {
     let a = h.last_roster()["agents"].as_array().unwrap().clone();
     assert!(a.iter().any(|x| x["name"] == "視窗甲" && x["status"] == "limit"), "{a:?}");
     h.put_pull(to_agent(2, "視窗甲", "x")).await;
-    h.wait("額度失敗說明", |h| h.bodies().iter().any(|b| b.contains("Codex 額度用完了"))).await;
-    // 恢復後名單回到 idle
+    h.wait("額度失敗說明", |h| h.bodies().iter().any(|b| b.contains("視窗甲 的額度用完了"))).await;
     cx.set_state(|s| s["limit"] = json!(false));
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     h.set.refresh_all().await;
@@ -1329,7 +1324,7 @@ async fn codex_turn_失敗_額度在處理中用完_回報原因() {
     let cx = codex_fx(d.path(), threads(), &OPEN, true, false, &[("FAKE_CODEX_TURN", "fail")]);
     let mut h = codex_eh(&cx, &[]).await;
     h.put_pull(to_agent(1, "視窗甲", "x")).await;
-    h.wait("失敗原因", |h| h.bodies().iter().any(|b| b.contains("轉交給 視窗甲 失敗：Codex 額度用完了"))).await;
+    h.wait("失敗原因", |h| h.bodies().iter().any(|b| b.contains("視窗甲 的額度用完了"))).await;
 }
 
 #[tokio::test]
@@ -2580,9 +2575,9 @@ async fn guard_1486_群組訊息交給通道時_提示它不一定要回_不要�
     room_for(&h, vec![(2, "@@ECHO_PROMPT")]);
     h.core.pull_rooms(now()).await;
     h.wait("交出去了", |h| h.core.log.recent().iter().any(|l| l.contains("handed room=R1 #2"))).await;
-    let text = crate::bridge::rooms::room_text_for_window("專案群", "R1", &json!({"seq": 2, "from": "W~W-政策", "trust": "member", "body": "x"}), None, 0, "acp", true);
+    let text = crate::bridge::rooms::room_text_for_window("專案群", "R1", &json!({"seq": 2, "from": "W~W-政策", "trust": "member", "body": "x"}), None, None, 0, "acp", true);
     assert!(text.contains(crate::bridge::rooms::ACP_ROOM_NOTE), "{text}");
-    let claude = crate::bridge::rooms::room_text_for_window("專案群", "R1", &json!({"seq": 2, "from": "W~W-政策", "trust": "member", "body": "x"}), None, 0, "claude", true);
+    let claude = crate::bridge::rooms::room_text_for_window("專案群", "R1", &json!({"seq": 2, "from": "W~W-政策", "trust": "member", "body": "x"}), None, None, 0, "claude", true);
     assert!(!claude.contains(crate::bridge::rooms::ACP_ROOM_NOTE), "Claude 視窗不加這行");
 }
 

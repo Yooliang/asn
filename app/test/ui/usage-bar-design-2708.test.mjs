@@ -64,7 +64,7 @@ test('欄寬固定：樣式原文——各欄都有固定寬度宣告、帳號�
   assert.doesNotMatch(base, /\.usage-recalc|\.usage-since-mark/, '條尾的鈕與起算小字的樣式整個拿掉（#2731 改版）'); assert.match(base, /\.usage-pop-since-btn,\.usage-sheet-since-btn\{[^}]*width:100%[^}]*min-height:28px/, '明細裡的「重新起算」整寬')
   assert.match(base, /\.usage-acct\{[^}]*flex:0 1 auto;min-width:0/, '帳號欄可縮不可撐：撐開就把壓縮推離帳號'); assert.match(base, /\.usage-mail\{overflow:hidden;text-overflow:ellipsis/)
   assert.doesNotMatch(base, /usage-bad-desk/)
-  assert.match(base, /\.usage-compact b\{[^}]*padding:0;border:0/, '一般狀態數字貼圖示（設計稿 5px），沒有內縮'); assert.match(base, /\.usage-compact\.is-hot b\{padding:0 7px;border:1px solid transparent;line-height:16px;/, '到了自動交接那一輪的膠囊：內縮 8（框 1＋內距 7）＝設計稿 padding:0 8px；膠囊高＝行高 16＋框 2＝18（設計稿 line-height:18、無框）；欄位寬度由 .usage-compact 固定，亮不亮右邊的欄位都不動')
+  assert.match(base, /\.usage-compact b\{[^}]*padding:0;border:0/, '一般狀態數字貼圖示（設計稿 5px），沒有內縮'); assert.match(base, /\.usage-compact\.is-hot b\{padding:0 calc\(var\(--sp-2\) - 1px\);border:1px solid transparent;line-height:16px;/, '到了自動交接那一輪的膠囊：內縮 8（框 1＋內距 7）＝設計稿 padding:0 8px；膠囊高＝行高 16＋框 2＝18（設計稿 line-height:18、無框）；欄位寬度由 .usage-compact 固定，亮不亮右邊的欄位都不動')
   assert.match(base, /\.usage-tokens>\.usage-meter\.is-pending\{width:34px;height:9px/, '計算中累積欄只放一小段灰膠囊，不是會伸展的灰條')
   assert.match(css, /\.m-body \.usage-bar\{[^}]*--usage-w-compact:34px;--usage-w-tokens:10ch/); assert.match(css, /\.m-body \.usage-ctx\{flex:1 1 0;width:auto;min-width:112px\}/)
   assert.doesNotMatch(css, /\.usage-tokens\{flex:0 1 auto/, '手機累積欄不隨內容伸縮')
@@ -128,7 +128,7 @@ test('設計稿色碼：三外觀的長條、琥珀膠囊、旗子鈕、小黃�
   assert.match(css(LINE), /--usage-ok:#17803f;--usage-ok-trk:#d4ecdc;--usage-btnw-bg:#fbf0d8;--usage-btnw-bd:#d9a63a/)
   assert.match(css(MODERN), /--usage-rb:999px/); assert.match(css(LINE), /--usage-rb:999px/); assert.match(base, /--usage-rb:3px/)
   const b = base.replace(/\s+/g, ' ')
-  assert.match(b, /\.usage-strip\{padding:0 var\(--sp-3\)/); assert.match(kitCss(), /--sp-3:12px/, '左右內距是 --sp-3，值 12px'); assert.doesNotMatch(b, /\.usage-strip\{[^}]*(?:min-)?height:/); assert.match(b, /\.usage-bar\{[^}]*gap:14px[^}]*height:100%/)
+  assert.match(b, /\.usage-strip\{padding:0 var\(--sp-3\)/); assert.match(kitCss(), /--sp-3:12px/, '左右內距是 --sp-3，值 12px'); assert.doesNotMatch(b, /\.usage-strip\{[^}]*(?:min-)?height:/); assert.match(b, /\.usage-bar\{[^}]*gap:var\(--sp-4\)[^}]*height:100%/)
   assert.match(b, /\.usage-ic\{[^}]*width:var\(--usage-ic\)/); assert.match(b, /\.usage-bar\{--usage-ic:15px/)
   assert.match(b, /\.usage-acct \.usage-ic-claude\{color:var\(--usage-claude\)\}/)
   assert.match(b, /\.usage-meter\.tone-mid\{background:var\(--usage-warn-trk\)\}/, '軌道跟著色階變淡')
@@ -320,11 +320,10 @@ test('失敗後資料太舊的黃點與說明照舊保留（只有計算中才�
 
 test('獨立對話視窗接線：chat.html 也傳帳號查詢與交接次數上限，名單視窗把它們放進名單快照', () => {
   assert.match(read('ui/pages/chat/chat.html'), /:usage-api="usageApi" :usage-account="usageAccount" :compact-limit="compactLimit"/)
-  assert.match(read('ui/pages/chat/chat.js'), /usageAccountFromShare\(fr, snap\.value\?\.usageAccounts\)/); assert.doesNotMatch(read('ui/pages/chat/chat.js'), /snap\.value\?\.usageAccounts\?\.\[/, '不再直接讀快照（會漏掉本機旗標）'); assert.match(read('ui/pages/chat/chat.js'), /snap\.value\?\.compactLimit/)
+  assert.match(read('ui/pages/chat/chat.js'), /usageAccountFromShare\(fr, snap\.value\?\.usageAccounts, caps\.accountRoster\)/); assert.doesNotMatch(read('ui/pages/chat/chat.js'), /snap\.value\?\.usageAccounts\?\.\[/, '不再直接讀快照（會漏掉本機旗標）'); assert.match(read('ui/pages/chat/chat.js'), /snap\.value\?\.compactLimit/)
   assert.match(read('ui/pages/list/core-roster.mjs'), /usageAccounts: usageShare\.value\.accounts, compactLimit: usageShare\.value\.compactLimit/)
   const listJs = read('ui/pages/list/list.js')
-  assert.match(listJs, /const next = \{ accounts: Object\.fromEntries\(friends\.value\.map\(f => \[f\.id, usageAccountOf\(f, accounts\.state\.roster\)\]\)/)
-  // 無限迴圈守門：sync() 自己會重新指派 friends，監看 friends 的這段只能在算出來的內容真的變了才呼叫 sync（#2714 的 build 因此全部名單頁端到端逾時）
+  assert.match(listJs, /const next = \{ accounts: Object\.fromEntries\(friends\.value\.map\(f => \[f\.id, usageAccountOf\(f, accounts\.state\.roster, caps\.accountRoster\)\]\)/)
   const w = listJs.slice(listJs.indexOf('watch([friends, () => accounts.state.roster, compactLimit]'))
   const guard = w.indexOf('if (key === usageShareKey) return'), call = w.indexOf('sync()')
   assert.ok(guard > 0 && call > guard, '先比對內容沒變就 return，之後才 sync()')

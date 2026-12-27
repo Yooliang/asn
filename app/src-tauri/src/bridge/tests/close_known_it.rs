@@ -4,6 +4,7 @@ use crate::bridge::partner_ops::{Op, OpResult, PartnerOps};
 use crate::launch::auto_resume::pick;
 
 const FAR_BOOT: u64 = 100_000_000_000;
+const GONE_MS: u64 = 300_000;
 
 fn ok() -> OpResult {
     OpResult { status: "ok", detail: String::new(), result: None }
@@ -40,6 +41,24 @@ async fn _3681_經_asn_關閉的夥伴_重開機後不會自己跑回來() {
     ops.note_closed(&op("close"), &ok(), Some("T-乙"));
     h.core.archive_tick(T0 + 2_000).await;
     assert_eq!(picked(h.work.path(), T0 + 3_000), ["T-丙"], "關掉的乙不接，沒關的丙照接");
+}
+
+#[tokio::test]
+async fn _7892_關掉或自己結束的夥伴_自動接回不看_喚醒還查得到資料夾() {
+    let (mut h, ops) = running().await;
+    let (yi, bing) = (h.core.test_member("T-乙").id, h.core.test_member("T-丙").id);
+    ops.note_closed(&op("close"), &ok(), Some("T-乙"));
+    h.core.archive_tick(T0 + 2_000).await;
+    std::fs::remove_file(h.sessions.path().join("5000.json")).unwrap();
+    std::fs::remove_file(h.sessions.path().join("5001.json")).unwrap();
+    h.core.refresh_roster(T0 + 3_000).await;
+    h.core.refresh_roster(T0 + 3_000 + GONE_MS).await;
+    let later = T0 + 4_000 + GONE_MS;
+    assert!(picked(h.work.path(), later).is_empty(), "一位按關閉、一位自己結束，都不自動接回");
+    let k = Known::load(&h.work.path().join(KNOWN_FILE), later);
+    assert!(k.entries().is_empty());
+    assert_eq!(k.home_of("sess-yi", &yi).as_deref(), Some("D:\\x"));
+    assert_eq!(k.home_of("sess-bing", &bing).as_deref(), Some("D:\\x"));
 }
 
 #[tokio::test]

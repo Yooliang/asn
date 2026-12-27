@@ -56,8 +56,8 @@ Deno.test("#4384 網頁路線寄信照樣帶本人簽章：send 取簽章不看�
   assertEquals(/\bweb\b/.test(send), false);
 });
 
-Deno.test("簽章標頭只在 send／room_post／launch／launchers／partner_op／partner_ops／secret_pending／secret_reply／acct_list／acct_switch／term_req_list／term_req_decide／perm_req_list／perm_req_decide／device_pair_*／term_view_start／term_view_report／read_sync／群組動作（group_*）／額度查詢代碼（acct_share_create／acct_share_revoke）／設備頁的網頁登入（device_web_*）讀取；room_read／room_list 也帶（其他動作不碰）／網頁路線的帳號動作（#4384，把登入憑證交給帳號處理）", async () => {
+Deno.test("簽章標頭只在 send／room_post／launch／launchers／partner_op／partner_ops／secret_pending／secret_reply／acct_list／acct_switch／term_req_list／term_req_decide／perm_req_list／perm_req_decide／device_pair_*／term_view_start／term_view_report／read_sync／群組動作（group_*）／額度查詢代碼（acct_share_create／acct_share_revoke）／設備頁的網頁登入（device_web_*）讀取；room_read／room_list 也帶，斷線補漏 resume 讀群組時照 room_read 帶（#6215；其他動作不碰）／網頁路線的帳號動作（#4384，把登入憑證交給帳號處理）", async () => {
   const src = await Deno.readTextFile(new URL("../relay/index.ts", import.meta.url));
-  assertEquals(src.split("signedUserId(").length - 1, 15);
-  assertEquals(src.split("SIGN_HEADER").length - 1, 26);
+  assertEquals(src.split("signedUserId(").length - 1, 16);
+  assertEquals(src.split("SIGN_HEADER").length - 1, 27);
 });

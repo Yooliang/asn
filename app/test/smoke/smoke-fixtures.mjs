@@ -40,10 +40,11 @@ export const fakeTable = ({ signedIn = true, needsLogin = false } = {}) => ({
   autostart_get: false,
   main_visible: true,
   chat_visible: false,
+  window_watched: { by: 'id', values: { undefined: true }, fallback: false },
   main_layout: null,
   invite_pending: null,
   invite_peek: null,
-  open_windows: [],
+  open_windows: [[], []],
   acct_remote_list: { accounts: [] },
   claude_accounts_list: [],
   claude_account_current: null,
@@ -53,7 +54,7 @@ export const fakeTable = ({ signedIn = true, needsLogin = false } = {}) => ({
   claude_mod_check: null,
   android_launchers: [],
   stt_status: { installed: false },
-  tts_voices: [],
+  tts_voices: { enabled: false, default: '', voices: [] },
   usage_summary: null,
   voice_cfg_get: null,
   launch_prefs_get: null,
@@ -67,7 +68,7 @@ export const MASK_PROBES = {
 }
 export const PARTNER_MEMBERS = [{ id: 'P', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo' }] }]
 export const CONTEXT_FULL_MEMBERS = [{ id: 'P', agents: [{ name: 'demo', status: 'idle', cwd_label: 'demo', context_pct: 92 }] }]
-export const MANY_DEVICES = Array.from({ length: 8 }, (_, i) => ({ id: `D${i + 1}`, name: `電腦${i + 1}`, agents: [{ name: `夥伴${i + 1}`, status: 'idle', cwd_label: 'w' }] }))
+export const MANY_DEVICES = Array.from({ length: 30 }, (_, i) => ({ id: `D${i + 1}`, name: `電腦${i + 1}`, agents: [{ name: `夥伴${i + 1}`, status: 'idle', cwd_label: 'w' }] }))
 export const DEVMORE_PROBE = { devMore: true }
 export const PHOTO_ZOOM_ID = '00000000-0000-4000-8000-0000000000aa'
 export const PHOTO_ZOOM_MSGS = [
@@ -119,8 +120,8 @@ export const BAR_PROBES = {
   offline: { bar: [['call', '通話', true], ['window', '喚醒', false], ['model', '切換模型', true], ['subs', '子代理', true], ['tasks', '工作項目', true], ['manage', '管理', false]], wake: true },
   acp: { bar: [['call', '通話', false], ['window', 'ACP 模式', true], ['model', '切換模型', false], ['subs', '子代理', true], ['tasks', '工作項目', true], ['manage', '管理', false]] },
   claudeMenu: { bar: [['call', '通話', false], ['window', '終端', true], ['model', '切換模型', false], ['subs', '子代理', false], ['tasks', '工作項目', true], ['manage', '管理', false]], manageMenu: { on: ['詳情', '改名', '關閉視窗', '換班接手'] } },
-  cloud: { bar: [['call', '通話', false], ['window', '終端', true], ['model', '切換模型', true], ['subs', '子代理', true], ['tasks', '工作項目', true], ['manage', '管理', false]], manageMenu: { note: '雲端代理，沒有視窗可管', off: ['詳情', '改名', '關閉視窗', '換班接手'] } },
-  cloudOffline: { bar: [['call', '通話', true], ['window', '終端', true], ['model', '切換模型', true], ['subs', '子代理', true], ['tasks', '工作項目', true], ['manage', '管理', false]], manageMenu: { note: '雲端代理，沒有視窗可管', off: ['詳情', '改名', '關閉視窗', '換班接手'] } },
+  cloud: { bar: [['call', '通話', false], ['window', '終端', true], ['model', '切換模型', true], ['subs', '子代理', true], ['tasks', '工作項目', true], ['manage', '管理', false]], manageMenu: { on: ['封存', '邀請成員'], gone: ['詳情', '改名', '關閉視窗', '換班接手'] } },
+  cloudOffline: { bar: [['call', '通話', true], ['window', '終端', true], ['model', '切換模型', true], ['subs', '子代理', true], ['tasks', '工作項目', true], ['manage', '管理', false]], manageMenu: { on: ['封存', '邀請成員'], gone: ['詳情', '改名', '關閉視窗', '換班接手'] } },
   tasks: { bar: [['call', '通話', false], ['window', '終端', true], ['model', '切換模型', false], ['subs', '子代理', false], ['tasks', '工作項目', false], ['manage', '管理', false]], badge: '3', taskItems: ['建置', '跑測試', '還有 1 件沒列出'], header: 'demo' },
 }
 
@@ -188,8 +189,8 @@ export const taskmgrSnapshot = (now = Date.now()) => ({
     { kind: 'process', name: 'pi #5120（前景）', engine: 'pi', pid: 5120, memory_bytes: null, started_ms: null, status: 'running', detail: null, by_asn: null, cwd: '', session_id: null, term_id: null, live: true, inside: null, mux_pid: null },
     { kind: 'mux', name: '終端服務', engine: '', pid: 6000, memory_bytes: 98 * 1024 * 1024, started_ms: now - 2 * 86400_000, status: 'running', detail: null, by_asn: true, cwd: '', session_id: null, term_id: null, live: true, inside: 3, mux_pid: null },
     { kind: 'asn', name: 'ASN', engine: 'asn', pid: 7000, memory_bytes: 310 * 1024 * 1024, started_ms: now - 6 * 3600_000, status: 'running', detail: null, by_asn: true, cwd: '', session_id: null, term_id: null, live: true, inside: null, mux_pid: null },
-  ].map(r => (['claude', 'pi', 'acp'].includes(r.kind) ? { ...r, partner_id: PID('P', r.name) } : r)),   // 夥伴視窗的列帶夥伴代號（本機端問目錄補上，與名單同一個代號）；重複的兩列是同一位夥伴，代號相同
-  known: [{ name: '阿松', engine: 'claude', cwd: 'D:\\work' }],
+  ].map(r => (['claude', 'pi', 'acp'].includes(r.kind) ? { ...r, partner_id: PID('P', r.name) } : r)),
+  known: [{ partner_id: PID('P', '阿松'), name: '阿松', engine: 'claude', cwd: 'D:\\work' }],
 })
 export const TASKMGR_PROBES = { taskmgr: { taskmgr: true } }
 export const DEVBTN_PROBES = { desktop: { devbtn: 'desktop' } }

@@ -1,5 +1,4 @@
-//! 回信寄件匣（#1135）：寄不出去先保管、之後用同一個 client_id 重寄；放棄時通知原寄件人。假後端、假 worker。
-use super::*;
+use super::*; mod parts_it;
 
 const SECRET: &str = "好的，已處理-機密內文";
 

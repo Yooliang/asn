@@ -50,6 +50,10 @@ export function batchesOf(files, fixedLen, limit = CMD_LIMIT) {
   return out
 }
 
+export function parallelArgs({ env = process.env, platform = process.platform, cores = os.availableParallelism() } = {}) {
+  return env.CI && platform === 'linux' ? [`--test-concurrency=${Math.ceil(cores * 1.5)}`] : []
+}
+
 const START_WHY = { ENOENT: '找不到要執行的程式', E2BIG: '指令太長', ENAMETOOLONG: '指令太長', EACCES: '沒有權限執行', EMFILE: '開啟的檔案太多', ENOMEM: '記憶體不夠' }
 
 export function startFailText(err) {
