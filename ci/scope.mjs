@@ -142,6 +142,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/chat/literal-names.mjs',
   'app/ui/lib/chat/markdown.mjs',
   'app/ui/lib/chat/mention-match.mjs',
+  'app/ui/lib/chat/pair-transport.mjs',
   'app/ui/lib/chat/reply-quote.mjs',
   'app/ui/lib/chat/text.mjs',
   'app/ui/lib/core/client-id.mjs',
@@ -200,6 +201,7 @@ export const SQL_UI_READS = [
   'app/ui/lib/photo/doc-preview.mjs',
   'app/ui/lib/photo/photo-inline.mjs',
   'app/ui/lib/photo/photo.mjs',
+  'app/ui/lib/rooms/card-submit.mjs',
   'app/ui/lib/rooms/collab.mjs',
   'app/ui/lib/rooms/groups.mjs',
   'app/ui/lib/roster/projects-sync.mjs',
@@ -220,6 +222,9 @@ export const SQL_UI_READS = [
   'app/ui/lib/term/term-keys.mjs',
   'app/ui/lib/term/term-width.mjs',
   'app/ui/lib/web/web-bell.mjs',
+  'app/ui/lib/web/web-errors.mjs',
+  'app/ui/lib/web/web-presence.mjs',
+  'app/ui/lib/web/web-requests.mjs',
 ]
 
 export const SQL_READS = [

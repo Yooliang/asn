@@ -20,6 +20,7 @@ export function createNarrowBack({ history, isNarrow, column, hasChat, showList,
   let tabHeld = history.state?.[NARROW_TAB_MARK] === true
   const holds = new Set()
   let owed = false
+  let seenChat = false
   let wasNarrow = isNarrow()
   const put = (state, replace = false) => (replace ? history.replaceState(state, '') : history.pushState(state, ''))
 
@@ -42,17 +43,26 @@ export function createNarrowBack({ history, isNarrow, column, hasChat, showList,
     here = null
   }
 
+  const catchUp = () => { if (gate.busy()) owed = true; else toColumn() }
+
   function relayout() {
     const narrow = isNarrow()
     if (narrow === wasNarrow) return
     wasNarrow = narrow
     if (!phone()) return
     if (!narrow) { releaseFourth(); shed(); return }
-    if (gate.busy()) owed = true
-    else toColumn()
+    catchUp()
+  }
+
+  function leaveGoneChat() {
+    if (column() === 'chat') seenChat = true
+    if (!seenChat || !pushed || sheetPushed || gate.busy() || !isNarrow() || column() !== 'list' || hasChat()) return
+    seenChat = false
+    back()
   }
 
   function syncTab() {
+    leaveGoneChat()
     if (!tabs) return
     if (tabs.others.busy()) { void tabs.others.whenSettled().then(syncTab); return }
     if (!isNarrow() || column() !== 'list') return
@@ -128,6 +138,7 @@ export function createNarrowBack({ history, isNarrow, column, hasChat, showList,
     setSheet('')
     pushed = isChatState(state)
     here = jumpOf(state)
+    if (!pushed) seenChat = false
     if (then?.shed) { tabHeld = false; owed = owed || isNarrow() }
     else if (isNarrow()) {
       if (then?.list) showList()
@@ -148,5 +159,5 @@ export function createNarrowBack({ history, isNarrow, column, hasChat, showList,
     syncTab()
   }
 
-  return { enter, hold, jump, back, onPop, pushSheet, useTabs, syncTab, relayout, pushed: () => pushed, jumped: () => here, busy: gate.busy, whenSettled: gate.whenSettled }
+  return { enter, hold, jump, back, onPop, pushSheet, useTabs, syncTab, relayout, catchUp, pushed: () => pushed, jumped: () => here, busy: gate.busy, whenSettled: gate.whenSettled }
 }
