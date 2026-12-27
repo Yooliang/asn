@@ -80,7 +80,11 @@ impl AcpDriver {
 
     async fn send_model(&self, client: &AcpClient, sid: &str, model: &str) -> Result<(), RpcError> {
         let option = self.sh.model_option.lock().unwrap().clone();
-        switch_model(client, option.as_ref(), sid, model).await
+        let after = switch_model(client, option.as_ref(), sid, model).await?;
+        if after.is_some() {
+            *self.sh.model_option.lock().unwrap() = after;
+        }
+        Ok(())
     }
 
     fn classify(&self, e: &RpcError, ctx: &str) -> WorkerError {

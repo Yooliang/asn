@@ -52,7 +52,11 @@ fn parts_of(value: &str) -> Vec<String> {
 impl ModelOption {
     pub(super) fn of(resp: &Value) -> Option<ModelOption> {
         let options = resp.get("configOptions")?.as_array()?;
-        let model = options.iter().find(|o| o.get("category").and_then(Value::as_str) == Some("model"))?;
+        let named = |o: &&Value| match o.get("category").and_then(Value::as_str) {
+            Some(category) => category == "model",
+            None => o.get("id").and_then(Value::as_str) == Some("model"),
+        };
+        let model = options.iter().find(named)?;
         let id = model.get("id")?.as_str()?.to_string();
         let listed = model.get("options").and_then(Value::as_array).into_iter().flatten();
         let values: Vec<String> = listed
@@ -75,10 +79,15 @@ impl ModelOption {
     }
 }
 
-pub(super) async fn switch_model(client: &AcpClient, option: Option<&ModelOption>, sid: &str, model: &str) -> Result<(), RpcError> {
-    let Some(option) = option else { return client.set_model(sid, model).await };
-    let Some(value) = option.value_of(model) else { return Err(RpcError { message: format!("可選的模型裡沒有 {model}"), code: None }) };
-    client.set_option(sid, &option.id, value).await
+pub(super) async fn switch_model(client: &AcpClient, option: Option<&ModelOption>, sid: &str, model: &str) -> Result<Option<ModelOption>, RpcError> {
+    let Some(option) = option else { return client.set_model(sid, model).await.map(|_| None) };
+    let fail = |message: String| Err(RpcError { message, code: None });
+    let Some(value) = option.value_of(model) else { return fail(format!("可選的模型裡沒有 {model}")) };
+    let after = ModelOption::of(&client.set_option(sid, &option.id, value).await?);
+    match after {
+        Some(o) if o.current.as_deref() == Some(model) => Ok(Some(o)),
+        other => fail(format!("送出 {model} 後，程式回報用的是 {}", other.and_then(|o| o.current).unwrap_or_else(|| "（沒有說）".into()))),
+    }
 }
 
 #[cfg(test)]
@@ -115,5 +124,17 @@ mod tests {
             {"value": "[\"a\",\"x\"]"}, {"value": "[\"b\",\"x\"]"}, {"value": "plain-1"}, {"value": "有空格 的"}]}]})).unwrap();
         assert_eq!(o.models(), (vec!["a.x".into(), "b.x".into(), "plain-1".into()], Some("b.x".into())));
         assert_eq!(o.value_of("b.x"), Some(r#"["b","x"]"#));
+    }
+
+    #[test]
+    fn 型號_1917_沒寫類別才看代號_寫了別的類別就不是() {
+        let one = |extra: Value| {
+            let mut o = json!({"id": "model", "currentValue": "m1", "options": [{"value": "m1"}]});
+            o.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            ModelOption::of(&json!({ "configOptions": [o] }))
+        };
+        assert_eq!(one(json!({})).unwrap().models().1.as_deref(), Some("m1"));
+        assert_eq!(one(json!({"category": "mode"})), None);
+        assert_eq!(one(json!({"id": "other"})), None);
     }
 }

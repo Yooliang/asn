@@ -193,8 +193,8 @@ impl AcpClient {
     pub async fn set_model(&self, sid: &str, model_id: &str) -> Result<(), RpcError> {
         self.rpc.request("session/set_model", json!({ "sessionId": sid, "modelId": model_id }), REQUEST_TIMEOUT_MS).await.map(|_| ())
     }
-    pub async fn set_option(&self, sid: &str, option_id: &str, value: &str) -> Result<(), RpcError> {
-        self.rpc.request("session/set_config_option", json!({ "sessionId": sid, "configId": option_id, "value": value }), REQUEST_TIMEOUT_MS).await.map(|_| ())
+    pub async fn set_option(&self, sid: &str, option_id: &str, value: &str) -> Result<Value, RpcError> {
+        self.rpc.request("session/set_config_option", json!({ "sessionId": sid, "configId": option_id, "value": value }), REQUEST_TIMEOUT_MS).await
     }
     pub async fn load_session(&self, sid: &str, cwd: &str) -> Result<Value, RpcError> {
         self.reopen("session/load", sid, cwd).await
