@@ -290,7 +290,7 @@ export const MESSAGES = Object.freeze([
     adjustable: false, place: ['A'], also: [], entry: '', background: '', backend: '',
     level: 'warn', priority: P.saveFail, seconds: 0,
     text: '{text}', slots: { text: '白話' }, action: SAVE_FAIL_ACTION, actionBusy: SAVE_FAIL_ACTION_BUSY,
-    when: '設定或對話存不進這台設備（硬碟滿了、資料夾不能寫），5 秒後再存一次還是不行；之後每 30 秒自己再存，存成就撤回',
+    when: '設定或對話存不進這台設備（硬碟滿了、資料夾不能寫、檔案被別的程式占用），5 秒後再存一次還是不行；之後每 30 秒自己再存，存成就撤回',
   }),
   Object.freeze({
     key: 'web_bell_down',
@@ -501,6 +501,13 @@ export const MESSAGES = Object.freeze([
     level: 'plain', priority: P.other, seconds: 4,
     title: '{peer}', text: '已經登入', slots: { peer: '夥伴名' },
     when: '夥伴登入完成',
+  }),
+  Object.freeze({
+    key: 'login_many',
+    adjustable: false, place: ['F'], also: [], entry: '', background: '', backend: '',
+    level: 'plain', priority: P.other, seconds: 4,
+    title: '{peer}', text: '和另外 {n} 位夥伴已經登入', slots: { peer: '夥伴名', n: '白話' },
+    when: '超過三位夥伴同時登入（例如一台電腦剛開機），只跳一則、只響一聲',
   }),
   Object.freeze({
     key: 'context_near_full',

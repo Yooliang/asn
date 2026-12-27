@@ -1,3 +1,4 @@
+import { partnerLine, statusOfRow } from '../partner/partner-line.mjs'
 import { isAsnWindow, isProcessEntry, isProcessName, isRelayRoom } from '../roster/roster.mjs'
 import { makeGroupActApi } from '../core/tauri.mjs'
 import { STATUS_NOTE, STATUS_RANK } from '../partner/partner-status.mjs'
@@ -18,6 +19,15 @@ export const MEMBER_REMOVE_TEXT = Object.freeze({
   web: '請在手機或電腦上操作',
   done: name => `已把${name}移出群組。`,
 })
+export const GROUP_MADE_TEXT = Object.freeze({
+  create: name => `群組「${name}」已經建好了，不用再建一次。`,
+  join: name => (name ? `已經加入群組「${name}」了。` : '已經加入群組了。'),
+  wait: '名單上還沒讀到它，讀到就會自動打開。',
+  ready: '現在名單上有了。',
+  open: '打開',
+  close: '關閉',
+  already: name => `剛才的群組「${name}」已經建好了，名單上讀到就會出現，不用再建一次。`,
+})
 export const AI_NOTE_MAX = 50
 export const AI_NOTE_LABEL = '身分備註'
 export const AI_NOTE_PLACEHOLDER = '例如：這位是案主'
@@ -32,6 +42,8 @@ export const INVITE_CARDS_BLANK = '照你的預設'
 export const INVITE_CARDS_UNREAD = '目前讀不到你的預設張數；空著送出，就照你在「設定 > 協作」設的張數。'
 export const INVITE_SPENT = '這個邀請已經有人用了，或已經過期，撤銷不了。要請剛加入的人離開，到「成員與設定」移出。'
 export const INVITE_CARDS_REFUSED = '卡片張數要是 0 以上、不超過卡片上限的整數，請改小一點再送。'
+export const INVITE_CONSENT_TEXT = '為了讓溝通更順暢，群組裡的 AI 回答別人的問題時，會使用各 AI 主人的訂閱額度，包括我的。我知道拿個人的 AI 訂閱服務別人，可能違反 AI 廠商的條款。'
+export const INVITE_CONSENT_NEEDED = '要先打開上面的同意，才能產生邀請連結。'
 export const INVITE_TWO_LINKS = '對方用哪一種，就傳哪一條。兩條是同一份邀請，只能有一個人用。'
 export const INVITE_FOR_ASN = '對方用 ASN'
 export const INVITE_FOR_LINE = '對方用 LINE'
@@ -199,9 +211,10 @@ export function cardDefaultsOf(r) {
   const ok = v => Number.isInteger(v) && v >= 0
   return d && ok(d.ask) && ok(d.exec) ? { ask: d.ask, exec: d.exec } : null
 }
-export function inviteBody(target, seed, note = '', cards = null) {
+export function inviteBody(target, seed, note = '', cards = null, consent = false) {
   const n = cleanInviteNote(note)
   const extra = n ? { ai_note: n } : {}
+  if (consent === true) extra.consent = true
   for (const [k, v] of [['ask_cards', cards?.ask], ['exec_cards', cards?.exec]]) {
     const c = readCardCount(v)
     if (Number.isInteger(c.n)) extra[k] = c.n
@@ -317,11 +330,12 @@ export const pendingCount = list => confirmCards(list).filter(c => c.status === 
 export const givenLabel = name => baseLabel({ display_label: typeof name === 'string' ? name : '' })
 export const shownLabel = (given, label) => (givenLabel(given) ? givenLabel(label) : safeLabel(label))
 
-export function memberRows(members) {
+export function memberRows(members, now = Date.now()) {
   const labels = speakerLabels([], members)
   const rows = (Array.isArray(members) ? members : []).filter(Boolean).map(m => ({
     ref: String(m.key ?? ''), label: shownLabel(m.display_label, labels.get(m.key) || baseLabel(m)) || '未知的成員', kind: isAiMember(m) ? 'ai' : 'human',
     host: m.role === 'owner', mine: m.mine === true, allowOthers: m.allow_others !== false,
+    line: isAiMember(m) && m.online !== false ? partnerLine(statusOfRow(m), null, now) : null,
   }))
   return [...rows.filter(r => r.kind === 'human'), ...rows.filter(r => r.kind === 'ai')]
 }

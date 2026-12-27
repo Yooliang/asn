@@ -1,0 +1,24 @@
+name = "asn-relay-proxy"
+main = "worker.js"
+compatibility_date = "2026-12-16"
+workers_dev = false
+preview_urls = false
+routes = [ { pattern = "relay.myasn.app", custom_domain = true } ]
+
+[vars]
+ASN_LINK_ENABLED = "1"
+
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+invocation_logs = false
+
+[[durable_objects.bindings]]
+name = "ASN_LINK"
+class_name = "AccountLink"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["AccountLink"]

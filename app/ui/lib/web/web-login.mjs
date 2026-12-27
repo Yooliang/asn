@@ -1,3 +1,4 @@
+import { sinceMs } from '../core/paced-query.mjs'
 import { timeoutSignal } from './timeout-signal.mjs'
 import { LOGIN_CANNOT_STORE, startBrowserLogin, finishBrowserLogin } from '../account/browser-login.mjs'
 import { createCredentialStore, renewCredential, CREDENTIAL_KEY, RENEW_MARGIN_MS } from '../account/browser-credential.mjs'
@@ -7,6 +8,7 @@ import { FORBIDDEN_CODE, SIGNED_OUT_CODE, SUSPENDED_CODE, SUSPENDED_TEXT, TENANT
 import { PIN_TEXT, pinAnswer, pinState } from './web-pin.mjs'
 
 export const SIGNED_OUT_NOTICE = '已登出，請重新登入'
+export const LAPSED_NOTICE = { idle_max: '超過 7 天沒有打開，請重新登入', login_max: '登入滿 14 天，請重新登入' }
 export const WEB_FULL_NOTICE = '這個帳號已經在 10 個瀏覽器登入了。請到其中一個瀏覽器的「設定」→「設備」，把用不到的「網頁登入」登出，再回來登入。'
 export const RENEW_TIMEOUT_MS = 8_000
 export const RENEW_RETRY_MS = 5_000
@@ -39,6 +41,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
   let failure = ''
   let pin = null
   let timer = null
+  let due = ''
   const watchers = new Set()
   const changed = () => { for (const fn of [...watchers]) fn() }
   const stopTimer = () => { if (timer !== null) { timers.clearTimeout(timer); timer = null } }
@@ -52,26 +55,27 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     remember(why)
     changed()
   }
+  const signedOut = raw => LAPSED_NOTICE[store.lapsed(raw)] ?? SIGNED_OUT_NOTICE
   const arm = () => {
     stopTimer()
     const c = store.load()
     if (!c) return
-    timer = timers.setTimeout(() => { void renew() }, Math.max(1000, c.expiresAt - now() - RENEW_MARGIN_MS))
+    timer = timers.setTimeout(() => { due = c.access; void renew() }, Math.max(1000, c.expiresAt - now() - RENEW_MARGIN_MS))
   }
   const boundedFetch = (url, init) => fetchFn(url, { ...init, signal: timeoutSignal(RENEW_TIMEOUT_MS) })
   let renewing = null
-  let retryAt = 0
+  let failedAt = -Infinity
   const renew = () => (renewing ??= renewOnce().finally(() => { renewing = null }))
   async function renewOnce() {
-    const out = await renewCredential({ base, anon, store, fetchFn: boundedFetch, locks, now })
+    const out = await renewCredential({ base, anon, store, fetchFn: boundedFetch, locks, now, due })
     if (out.ok) {
       if (otherAccount(out.access)) { page.reload(); return false }
       session.setToken(out.access)
       arm()
       return true
     }
-    if (out.code === 'signed_out') { if (session.signedIn()) expire(SIGNED_OUT_NOTICE); return false }
-    retryAt = now() + RENEW_RETRY_MS
+    if (out.code === 'signed_out') { if (session.signedIn()) expire(signedOut()); return false }
+    failedAt = now()
     log('[ASN]', `網頁登入續期沒成功：${out.code}`)
     return false
   }
@@ -107,16 +111,19 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
     session.clearToken()
     return true
   }
-  const dropPin = why => {
+  const release = why => {
     expire(why)
     idle?.knowPin('')
     idle?.begin()
+  }
+  const dropPin = why => {
+    release(why)
     page.reload()
   }
   const pinCall = async (action, value, extra = {}) => {
     const token = await freshToken()
     const out = why => { remember('', FORGOT_KEY); dropPin(why); return null }
-    if (!token) return out(SIGNED_OUT_NOTICE)
+    if (!token) return out(signedOut())
     try { await backend.call(action, { body: { pin: value, ...extra }, token }) } catch (e) {
       if (e?.code === SIGNED_OUT_CODE) return out(SIGNED_OUT_NOTICE)
       if (e?.code === SUSPENDED_CODE) return out(SUSPENDED_TEXT)
@@ -167,6 +174,7 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
       }
       return
     }
+    if (!store.load() && store.lapsed()) { release(signedOut()); return }
     if (await stillLocked()) return
     const c = store.load()
     if (!c) {
@@ -236,18 +244,18 @@ export function createWebLogin({ session, store = createCredentialStore(), base,
       if (locking && action !== 'web_logout') throw signedOutError()
       store.touch()
       const c = store.load()
-      if (!c) { expire(SIGNED_OUT_NOTICE); return }
+      if (!c) { expire(signedOut()); return }
       if (otherAccount(c.access)) { page.reload(); throw signedOutError() }
-      if (!store.needsRenew(c)) return
-      if (now() >= retryAt && await renew()) return
+      if (c.access !== due && !store.needsRenew(c)) return
+      if (sinceMs(failedAt, now()) >= RENEW_RETRY_MS && await renew()) return
       if (session.signedIn() && c.expiresAt <= now()) throw new Error(`${CONNECT_FAILED}：${OFFLINE_TEXT}`)
     },
-    networkBack() { retryAt = 0 },
-    storageChanged({ key, newValue }) {
+    networkBack() { failedAt = -Infinity },
+    storageChanged({ key, newValue, oldValue = null }) {
       if (locking || (key !== CREDENTIAL_KEY && key !== null)) return
       const c = newValue ? store.load() : null
-      if (pin) { if (!c) page.reload(); return }
-      if (!c) { if (session.signedIn()) expire(SIGNED_OUT_NOTICE); return }
+      if (pin) { if (!c && store.lapsed(oldValue)) dropPin(signedOut(oldValue)); else if (!c) page.reload(); return }
+      if (!c) { if (session.signedIn()) expire(signedOut(oldValue)); return }
       if (!session.signedIn() || otherAccount(c.access)) { page.reload(); return }
       if (c.access === session.token()) return
       session.setToken(c.access)

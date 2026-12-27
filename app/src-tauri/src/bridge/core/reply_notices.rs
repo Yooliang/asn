@@ -277,13 +277,7 @@ impl Core {
                 self.respond_done(&o.id);
                 return;
             }
-            let mut ok = "true";
-            for (i, part) in reply_parts(&text).into_iter().enumerate() {
-                ok = self.post_room_reply(from, &o.id, &r, (i, &part)).await;
-                if ok == "false" {
-                    break;
-                }
-            }
+            let ok = self.post_room_parts(from, &o.id, &r, &text).await;
             self.log.line(&format!("room reply from {from} -> room={} #{} posted={ok}", r.id, r.seq));
             self.respond_done(&o.id);
             return;

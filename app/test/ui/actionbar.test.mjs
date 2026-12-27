@@ -93,7 +93,7 @@ test('一對一「管理」選單（#539 瘦身）：沒有前後景切換、切
   const ctx = { loaded: true, signedIn: true, machines: { H: { online: true, launcher: true } } }
   const inv = opsMenuItems(f)
   const it = managePanelItems(f, ctx, inv, { selfNode: 'H' })
-  assert.deepEqual(it.map(i => i.key), ['p:info', 'p:rename', 'p:close', 'p:handover', 'p:archive', 'invite'])
+  assert.deepEqual(it.map(i => i.key), ['p:info', 'p:rename', 'p:handover', 'p:close', 'p:archive', 'invite'])
   assert.deepEqual(it.map(i => i.ok), [true, true, true, true, true, true], '在線：每一項都能按；重開只給內建通道，一般視窗不列（#5890）')
   for (const i of it) { assert.equal(Boolean(i.reason), !i.ok, i.key); assert.ok(i.reason.length <= 20, `${i.key}：${i.reason}`) }
   const { NOT_PAIRED_YET_DESKTOP_TEXT, NOT_PAIRED_YET_TEXT } = await import('../../ui/lib/partner/partner-ops.mjs')
@@ -109,7 +109,7 @@ test('一對一「管理」選單（#539 瘦身）：沒有前後景切換、切
   assert.equal(off.some(i => i.key === 'p:resume'), false, '離線時喚醒在第 2 格，不在管理')
   assert.match(off.find(i => i.key === 'p:rename').reason, /已離線/)
   assert.equal(it.find(i => i.key === 'invite').sep, true, '邀請前有分隔線')
-  assert.ok(!it.some(i => i.sep && i.key !== 'invite'))
+  assert.deepEqual(it.filter(i => i.sep).map(i => i.key), ['p:close', 'invite'], '調整與收掉之間、邀請之前各一條線（#7388）')
   const noLogin = managePanelItems(f, { ...ctx, signedIn: false }, inv).find(i => i.key === 'p:rename')
   assert.equal(noLogin.ok, false)
   assert.match(noLogin.reason, /登入/)

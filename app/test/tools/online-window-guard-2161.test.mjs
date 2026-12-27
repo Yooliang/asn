@@ -1,40 +1,23 @@
-// #2161 PR0 守門：「在線門檻」不准再裸寫在新的 migration 裡，前端也不准再冒出新的新鮮度字面量。
-// 後續 PR 會把後台 SQL 的 `interval '3 minutes'` 改成引用 relay.online_window()；這支先把門關上，避免一邊改一邊又有新的裸寫進來。
-// 檔名含 `_sql`：CI（asn-linux-build.yml）跑的是 `run-root-tests.mjs _sql login_domains`，靠這個篩選字才會被跑到。
-// 只讀原始碼文字，不連資料庫。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
-const ROOT = new URL('../../', import.meta.url)
+const ROOT = new URL('../../../', import.meta.url)
 const rdAbs = p => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n')
 
-// ───────── 1. migration 守門 ─────────
-
-// 基準線：建這支守門時最新的 migration 時間戳。含基準線以前的一律不檢查（歷史包袱，由 PR1 以後逐步清）；之後新增的才查。
 const BASELINE = '20261122210000'
 
-// 允許清單：檔名（例如 '20261201000000_foo.sql'）。確實「不是在線門檻」的 3 分鐘（例如某功能自己的逾時）才加進來，必須在這裡寫理由。
-const ALLOW = [
-  // #2161 第 1 段：relay.online_window() 本體（行尾標 online-window-definition）與三處 done_at（剛開好的窗，不是在線門檻）。其餘在線門檻都已引用 relay.online_window()
-  '20261123120000_online_window.sql',
-  // #1908：asn_relay_partner_op 整支照上一版重寫、只改忙碌規則；本體裡改名撞名的 done_at（剛改好名的窗，不是在線門檻）沿用上一版的 3 分鐘，一字不改。在線門檻都已用 relay.online_window()
-  '20261125410000_partner_op_close_during_handover.sql',
-  // #2353 第③階段：asn_relay_launch 10 參數版整支照上一版重寫、只加型號檢查；撞名檢查裡的 done_at（剛開好的窗，不是在線門檻）沿用上一版的 3 分鐘，一字不改。在線門檻已用 relay.online_window()
-  '20261126110000_launch_model.sql',
-  // #2903 第 3 張：asn_relay_launch 10 參數版整支照上一版重寫、只加預留夥伴編號；撞名檢查裡的 done_at（剛開好的窗，不是在線門檻）沿用上一版的 3 分鐘，一字不改。在線門檻已用 relay.online_window()
-  '20261208120000_launch_partner_id.sql',
-  // #2579：asn_relay_partner_op 整支照上一版重寫、只改喚醒挑夥伴的排序；本體裡改名撞名的 done_at（剛改好名的窗，不是在線門檻）帶入上一版原本的 interval '3 minutes'，時間窗不變。在線門檻都已用 relay.online_window()
-  '20261129800000_partner_op_resume_current_first.sql',
-  // #2479 B3：asn_relay_partner_op 整支照上一版重寫、加夥伴編號參數；本體裡改名撞名的 done_at（剛改好名的窗，不是在線門檻）帶入上一版原本的 interval '3 minutes'，時間窗不變。在線門檻都已用 relay.online_window()
-  '20261130600000_partner_ops_partner_id.sql',
-  // #2813 第 2 張：asn_relay_partner_op 整支照上一版重寫、只把兩處「名字以收發室結尾」換成呼叫本體；本體裡改名撞名的 done_at（剛改好名的窗，不是在線門檻）沿用上一版原本的 interval '3 minutes'，一字不改。在線門檻都已用 relay.online_window()
-  '20261208170000_reserved_name_fn.sql',
-  // #2161 第④塊：asn_relay_partner_op 整支照上一版重寫、只換喚醒的在線判斷；本體裡改名撞名的 done_at（剛改好名的窗，不是在線門檻）沿用上一版原本的 interval '3 minutes'，一字不改。在線門檻都已用 relay.online_window()
-  '20261208190000_node_online_rule.sql',
-]
+const ALLOW = {
+  '20261123120000_online_window.sql': 'relay.online_window() 本體，與三處剛開好的視窗',
+  '20261125410000_partner_op_close_during_handover.sql': '剛改好名的視窗，沿用上一版的 3 分鐘',
+  '20261126110000_launch_model.sql': '剛開好的視窗，沿用上一版的 3 分鐘',
+  '20261208120000_launch_partner_id.sql': '剛開好的視窗，沿用上一版的 3 分鐘',
+  '20261129800000_partner_op_resume_current_first.sql': '剛改好名的視窗，沿用上一版的 3 分鐘',
+  '20261130600000_partner_ops_partner_id.sql': '剛改好名的視窗，沿用上一版的 3 分鐘',
+  '20261208170000_reserved_name_fn.sql': '剛改好名的視窗，沿用上一版的 3 分鐘',
+  '20261208190000_node_online_rule.sql': '剛改好名的視窗，沿用上一版的 3 分鐘',
+}
 
-/** 剝掉 SQL 註解（`--` 到行尾、區塊註解），但保留單引號字串內的內容（字串裡的 -- 不是註解）。 */
 export function stripSqlComments(sql) {
   let out = ''
   let i = 0
@@ -95,7 +78,7 @@ const stamp = f => f.split('_')[0]
 test('#2161 前提：掃得到 migration（>100 支）、基準線檔案存在、允許清單項目都存在', () => {
   assert.ok(migFiles.length > 100, `只掃到 ${migFiles.length} 支 migration，掃描可能空過`)
   assert.ok(migFiles.some(f => stamp(f) === BASELINE), `基準線 ${BASELINE} 對不到任何 migration 檔`)
-  for (const a of ALLOW) assert.ok(migFiles.includes(a), `ALLOW 裡的 ${a} 不存在（清單過期）`)
+  for (const [a, why] of Object.entries(ALLOW)) assert.ok(migFiles.includes(a) && why, `ALLOW 裡的 ${a} 不存在（清單過期）或沒寫理由`)
 })
 
 test('#2161 findRawOnlineWindow：正例都抓得到', () => {
@@ -150,7 +133,7 @@ test('#2161 基準線之後新增的 migration 不得裸寫 3 分鐘在線門檻
   const bad = []
   for (const f of migFiles) {
     if (stamp(f) <= BASELINE) continue
-    if (ALLOW.includes(f)) continue
+    if (Object.hasOwn(ALLOW, f)) continue
     const hits = findRawOnlineWindow(rdAbs(new URL(f, MIG_DIR)))
     if (hits.length) bad.push(`${f}：${hits.join(' | ')}`)
   }
