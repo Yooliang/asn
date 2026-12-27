@@ -1,5 +1,8 @@
 {
   "accounts.count_other": "{count} 個帳號",
   "chat.no_such_message": "群組裡還沒有第 {n} 則。",
-  "common.cancel": "取消"
+  "common.cancel": "取消",
+  "partner.cloud_no_slash": "雲端夥伴不會執行「/{command}」這種指令，請改用一般的話說。",
+  "partner.cloud_offline": "雲端夥伴現在不在線",
+  "partner.cloud_unread": "讀不到"
 }

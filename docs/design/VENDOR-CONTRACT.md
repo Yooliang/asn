@@ -38,6 +38,23 @@ pi 和雲端範本不算廠商。但換班、詳情、重開後自己回來這�
 
 其他家收信都實作 `app/src-tauri/src/bridge/engines/mod.rs` 的 `Engine`。Claude 走自己的收發室工作者（`app/src-tauri/src/bridge/worker.rs`），不經過 `Engine`，這次不搬。兩條交回來的結果相同：已轉交、失敗加原因、回覆全文。新的一家一律實作 `Engine`，不照抄 Claude 那條。
 
+## 經 pi 時算哪一家
+
+算帳號、用量、額度，一律用 `app/ui/lib/partner/partner-vendor.mjs` 的 `accountVendorOf`，後台 `partner_account` 是同一條規則，兩邊吃同一份案例（`shared/test-vectors/partner-account.json`）。
+
+看的是 pi 回報的提供者，不是模型名字：
+
+| pi 的提供者 | 算哪一家 |
+|---|---|
+| `anthropic` | Claude |
+| `openai-codex` | Codex |
+| `xai` | Grok |
+| `deepseek` | DeepSeek |
+| `minimax` | MiniMax |
+| 其他（`openai` 金鑰、`google`、`openrouter`…） | 都不算，不猜 |
+
+pi 自己另外登入，看不出登入的是哪個帳號。所以這一家只有一個帳號、而且那台對得到它時才算；有兩個以上就不算。要更準，得由 pi 回報登入的帳號。
+
 ## 叫停：`interrupt`
 
 停的是正在做的這一輪，夥伴和對話都留著，排著的信接著做。結果三種：停下來了（ok）、它本來就沒在做、停不下來（後兩種是失敗，帶原因）。寄件人收到「收到了，但沒有做完」（`acp_worker/fail_notice.rs` 的 `half_done`）。
