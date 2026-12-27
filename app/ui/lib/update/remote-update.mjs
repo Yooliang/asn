@@ -1,5 +1,7 @@
 import { compareVersion } from '../device/presence.mjs'
 import { latestVersionOn } from './releases.mjs'
+import { plainNetwork } from '../notice/plain-errors.mjs'
+import { updateFailText } from './update.mjs'
 import { modernPageNames } from '../partner/partner-launch-ui.mjs'
 
 export const ACTIVE_POLL_MS = 15000
@@ -14,7 +16,6 @@ export function nextPollMs(mine, { hidden = false, requestedAt = 0, now = Date.n
   return hidden ? null : IDLE_POLL_MS
 }
 
-// 後台回應 → { 節點: null | { state, detail } }。格式不對的列丟掉；沒登入或後台舊版回空物件（＝沒有任何「更新」鈕）
 export function mineFromStatus(res) {
   const out = {}
   for (const n of Array.isArray(res?.nodes) ? res.nodes : []) {
@@ -54,12 +55,17 @@ export function selfUpdateView({ phase, error } = {}) {
   return null
 }
 
+const reportedFailText = raw => {
+  const net = plainNetwork(raw)
+  return net === raw ? updateFailText(raw) : net
+}
+
 export function remoteUpdateView(mine, node, outdated, localErr = '') {
   if (!outdated || !mine || !Object.hasOwn(mine, node)) return null
   const u = mine[node]
   if (u?.state === 'pending') return { label: '已送出更新要求', busy: true, tone: 'busy', title: '等對方的 ASN 下一次回報時就會開始更新' }
   if (u?.state === 'taken') return { label: '更新中…', busy: true, tone: 'busy', title: '對方正在下載、安裝，完成後會自動重開' }
-  if (u?.state === 'failed') return { label: '更新失敗，重試', busy: false, tone: 'err', title: modernPageNames(u.detail) || '對方更新失敗' }
+  if (u?.state === 'failed') return { label: '更新失敗，重試', busy: false, tone: 'err', title: u.detail ? reportedFailText(modernPageNames(u.detail)) : '對方更新失敗' }
   if (localErr) return { label: '更新', busy: false, tone: 'err', title: localErr }
   return { label: '更新', busy: false, tone: 'idle', title: '請這台設備自己下載、驗簽並安裝新版（不經 AI）' }
 }

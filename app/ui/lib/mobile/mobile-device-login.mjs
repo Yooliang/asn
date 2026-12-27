@@ -1,4 +1,6 @@
+import { plainReported } from '../notice/plain-errors.mjs'
 import { setupErrorText } from './mobile-setup.mjs'
+import { TEXT as KNOWN_TEXT } from '../device/known-peers.mjs'
 import { loginLinkHost } from '../notice/secret-ask.mjs'
 import { modernPageNames } from '../partner/partner-launch-ui.mjs'
 
@@ -27,7 +29,7 @@ export const LOGIN_TEXT = Object.freeze({
   pending: name => `還沒登入 ${name}`,
   confirmTitle: (label, name) => `要讓「${label}」登入 ${name} 嗎？`,
   confirmBody: name => `這台電腦會開始登入 ${name}，登入網址和代碼會加密送到這支手機，由你在手機上打開網址、輸入代碼並核准。`,
-  confirmNeed: '那台電腦要先在「設定 → 設備」，打開這支手機的「詳情」，勾選「允許替這台登入」，並且登入著同一個 ASN 帳號；你在電腦前也可以隨時取消。',
+  confirmNeed: `那台電腦要先在「設定 → 設備」，打開這支手機的「詳情」，開啟「${KNOWN_TEXT.loginOk}」，並且登入著同一個 ASN 帳號；你在電腦前也可以隨時取消。`,
   yes: '開始登入',
   no: '先不要',
   close: '關閉',
@@ -67,8 +69,8 @@ export function fetchView(r, vendor) {
     case 'waiting': {
       const status = r.status
       if (status === 'done' || status === 'failed') {
-        const detail = String(r.detail ?? '').slice(0, 300)
-        return { stage: 'done', ok: status === 'done', text: modernPageNames(detail) || (status === 'done' ? LOGIN_TEXT.doneOk : LOGIN_TEXT.failed) }
+        const detail = modernPageNames(plainReported(r.detail)).slice(0, 300)
+        return { stage: 'done', ok: status === 'done', text: detail || (status === 'done' ? LOGIN_TEXT.doneOk : LOGIN_TEXT.failed) }
       }
       return { stage: 'waiting', text: status === 'taken' ? LOGIN_TEXT.taken : LOGIN_TEXT.waiting }
     }

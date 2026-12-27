@@ -95,7 +95,8 @@ impl State {
             let terminal = if seen.terminal.is_some() { got.terminal.clone() } else { old.and_then(|p| p.terminal.clone()) };
             let partner = Partner { id: id.clone(), display: DisplayName::new(seen.name.text()), engine: seen.engine.clone(), presence: seen.presence, session, process, terminal };
             let unchanged = old.is_some_and(|p| (p.presence, &p.engine, &p.session, p.process, &p.terminal) == (partner.presence, &partner.engine, &partner.session, partner.process, &partner.terminal));
-            if !unchanged {
+            let renamed = self.rows.get(id).is_some_and(|r| r.raw.text() != seen.name.text());
+            if !unchanged || renamed {
                 self.dirty = true;
             }
             self.rows.insert(id.clone(), Row { partner, raw: RawName::new(seen.name.text()) });

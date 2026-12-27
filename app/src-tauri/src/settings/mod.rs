@@ -8,12 +8,14 @@ pub mod migrate;
 mod raw;
 pub mod account_security;
 #[cfg(desktop)]
+pub mod screen_fit;
+#[cfg(desktop)]
 pub mod ui_scale;
 
 pub use docs::NamesDoc;
 #[cfg(desktop)]
 pub use raw::{me_flags, MeFlags};
-pub use raw::{load_text, patch_json, save_text, ChatsDoc, MeDoc, OnboardDoc, RawName, MAX_BYTES};
+pub use raw::{load_text, patch_json, save_text, ChatsDoc, DraftsDoc, MeDoc, OnboardDoc, RawName, MAX_BYTES};
 #[cfg(desktop)]
 pub use docs::{AcctPrefsDoc, AgentSetupPrefsDoc, BridgeDoc, LaunchPrefsDoc, PiAutoDoc, QuotaReadersDoc, VoiceDoc};
 

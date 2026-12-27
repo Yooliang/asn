@@ -88,6 +88,7 @@ const defaults = () => {
     { token: 'bridge-launch', startsWith: '開', code: [['../supabase/functions/_shared/account_security_start.json', /"remote_launch": true/]] },
     bridgeOn('bridge-auto-resume', 'auto_resume_off'),
     bridgeOn('bridge-screen-watch', 'screen_watch_off'),
+    bridgeOn('bridge-status-nudge', 'status_nudge_off'),
     { token: 'bridge-perm-phone', startsWith: '開', code: [['../supabase/functions/_shared/account_security_start.json', /"perm_phone": true/]] },
     { token: 'bridge-mobile-view', startsWith: '開', code: [['../supabase/functions/_shared/account_security_start.json', /"mobile_view": true/]] },
     { ...bridgeOn('bridge-compact', 'compact_handoff_off'), includes: [`${rustConst(readFile('src-tauri/src/bridge/compact.rs'), 'N_DEFAULT')} 次`] },

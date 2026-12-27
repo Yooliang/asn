@@ -17,7 +17,7 @@ mod rekey_notices;
 mod stall;
 mod vet;
 mod withheld;
-pub use inbox_self::InboxSelf;
+pub use inbox_self::{InboxSelf, INBOX_WORKER_ID};
 pub(super) use vet::sent_codes;
 #[cfg(test)]
 mod probe;
@@ -96,8 +96,20 @@ impl Identity {
     }
 }
 
+fn resolved_in(directory: &PartnerDirectory, to_id: Option<&PartnerId>, address: &str) -> Resolve {
+    directory.resolve_address(to_id, address)
+}
+
+pub(in crate::bridge) fn ids_at(directory: &PartnerDirectory, to_id: Option<&PartnerId>, address: &str, by_alias: impl Fn(&str) -> Vec<PartnerId>) -> Vec<PartnerId> {
+    match resolved_in(directory, to_id, address) {
+        Resolve::One(id) => vec![id],
+        Resolve::Ambiguous(ids) => ids,
+        Resolve::NotFound if crate::bridge::name_gate::display_effective() => by_alias(address),
+        Resolve::NotFound => Vec::new(),
+    }
+}
+
 impl Core {
-    /// 讀目錄存檔（本次啟動讀成之後就不再讀）；要記的事寫進 log
     pub(super) fn load_directory(&mut self, now: u64) {
         let identity = &mut self.identity;
         for (file, note) in identity.directory.load(&identity.token, identity.gen, &self.cfg.work_dir, now) {
@@ -185,15 +197,8 @@ impl Core {
         ids.into_iter().skip(list.len() + usize::from(asn.is_some())).collect()
     }
 
-    /// 寄信位址入口：收件字（信上的代號、或寄信時寫的視窗名）換成名單上對得到的夥伴代號，照名單順序。
-    /// 多於一位＝同名；目錄裡有、但現在不在名單上的（離線、卡在確認畫面）不算，回空清單
     pub(super) fn partners_at(&self, to_id: Option<&PartnerId>, address: &str) -> Vec<PartnerId> {
-        let hits = match self.resolved(to_id, address) {
-            Resolve::One(id) => vec![id],
-            Resolve::Ambiguous(ids) => ids,
-            Resolve::NotFound if crate::bridge::name_gate::display_effective() => self.known.partners_by_alias(address),
-            Resolve::NotFound => Vec::new(),
-        };
+        let hits = ids_at(&self.identity.directory, to_id, address, |a| self.known.partners_by_alias(a));
         self.roster.iter().filter_map(|w| w.partner_id.as_ref()).filter(|id| hits.contains(id)).cloned().collect()
     }
 
@@ -209,11 +214,9 @@ impl Core {
     }
 
     fn resolved(&self, to_id: Option<&PartnerId>, address: &str) -> Resolve {
-        self.identity.directory.resolve_address(to_id, address)
+        resolved_in(&self.identity.directory, to_id, address)
     }
 
-    /// 記帳用（往來記錄）、回覆認人用：名單上恰好一位叫這個位址就是那位；視窗剛關掉、名單上沒有了，目錄裡恰好一位叫這個位址才算。
-    /// 名單上同名好幾位時只憑名字認不出是哪一位，回 None（不取名單排第一的那位，免得記到、配到別位頭上）
     pub(super) fn partner_seen(&self, address: &str) -> Option<PartnerId> {
         match self.partners_at(None, address).as_slice() {
             [one] => Some(one.clone()),
@@ -235,7 +238,14 @@ impl Core {
         }
     }
 
-    /// 寫給人看的目前名字：名單上的優先，沒有就用目錄記的顯示名
+    pub(super) fn partners_meant(&self, m: &Mail, address: &str) -> Vec<PartnerId> {
+        let seen = self.partners_seen(address);
+        if !seen.is_empty() {
+            return seen;
+        }
+        m.meant.iter().filter(|id| self.identity.directory.get(id).is_some()).cloned().collect()
+    }
+
     pub(super) fn shown_of(&self, id: &PartnerId) -> String {
         match self.window(Some(id)) {
             Some(w) => w.name.clone(),
@@ -365,6 +375,7 @@ impl Core {
                 p.target_id = Some(to.clone());
             }
         }
+        self.note_seats();
         for (from, to) in changed {
             self.rekey_told(from, to);
         }

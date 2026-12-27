@@ -273,7 +273,7 @@ impl Agent {
             record::consume(&self.work_dir, code);
         }
         self.say(&format!("phone paired fp={}{}", device_id::fp_grouped(sign_pub), if replaces_old { " (replaced old key)" } else { "" }));
-        device_id::live::alert(&self.relay, p_node, if replaces_old { "changed" } else { "first" }, sign_pub).await;
+        device_id::live::alert(&self.relay, p_node, if replaces_old { "repaired" } else { "first" }, sign_pub).await;
         Ok(())
     }
 }

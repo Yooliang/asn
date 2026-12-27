@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { HEADLESS_ON_HINT, closedReasonOf, modernPageNames } from '../../ui/lib/partner/partner-launch-ui.mjs'
 import { CLOSED_REASONS } from '../../ui/lib/partner/partner-ops.mjs'
 import { briefWhy } from '../../ui/lib/partner/partner-menu.mjs'
@@ -11,7 +12,7 @@ import { ENTRY_TEXT } from '../../ui/lib/account/auth-words.mjs'
 import { opProgressView } from '../../ui/lib/partner/partner-ops.mjs'
 import { launchProgressView, FAIL_PREFIX } from '../../ui/lib/mobile/mobile-launch.mjs'
 
-const root = new URL('../../../', import.meta.url).pathname
+const root = fileURLToPath(new URL('../../../', import.meta.url))
 const read = rel => fs.readFileSync(root + rel, 'utf8').replace(/\r\n/g, '\n')
 const OLD = {
   closedNoConsent: '到那台執行 asn-bridge remote on',
@@ -45,7 +46,7 @@ test('#7028 沒有句子再叫人執行 asn-bridge remote on 打開遠端管理�
   const hits = []
   const scan = dir => {
     for (const rel of fs.readdirSync(root + dir, { recursive: true })) {
-      const file = `${dir}/${rel}`
+      const file = `${dir}/${rel.replace(/\\/g, '/')}`
       if (!/\.(rs|mjs|js|html|md)$/.test(file) || /_tests?\.rs$|\/tests\.rs$|\/vendor\//.test(file) || !fs.statSync(root + file).isFile()) continue
       if (file === 'app/ui/lib/partner/partner-launch-ui.mjs') continue
       read(file).split('\n').forEach((line, i) => {
@@ -60,8 +61,8 @@ test('#7028 沒有句子再叫人執行 asn-bridge remote on 打開遠端管理�
 
 test('#7028 舊版那台送來的四種舊句子，新版畫面都換成新句子：不開放原因、開夥伴失敗、更新結果、手機授權、重開恢復失敗、開新夥伴進度', () => {
   assert.equal(closedReasonOf({ launch_closed_reason: OLD.closedNoConsent }), `這台設備不開放開新夥伴：${HEADLESS_ON_HINT}`)
-  assert.equal(launchFailedNoticeText('甲', OLD.noConfig).body, `「甲」沒有成功啟動。\n${NEW.noConfig}\n詳細原因可以看記錄檔。`)
-  assert.equal(launchFailedNoticeText('甲', OLD.noWezterm).body, `「甲」沒有成功啟動。\n${NEW.noWezterm}\n詳細原因可以看記錄檔。`)
+  assert.equal(launchFailedNoticeText('甲', OLD.noConfig).body, `「甲」沒有成功啟動。\n${NEW.noConfig}\n詳細原因寫在那台電腦的記錄檔裡。`)
+  assert.equal(launchFailedNoticeText('甲', OLD.noWezterm).body, `「甲」沒有成功啟動。\n${NEW.noWezterm}\n詳細原因寫在那台電腦的記錄檔裡。`)
   assert.equal(remoteUpdateView({ N: { state: 'failed', detail: OLD.notManaged } }, 'N', true).title, NEW.notManaged)
   assert.equal(fetchView({ state: 'waiting', status: 'failed', detail: OLD.notManagedText }, 'claude').text, NEW.notManagedText)
   for (const op of ['restart', 'resume']) assert.equal(opProgressView({ op, status: 'failed', detail: OLD.noConfig }, { op }).text, `沒有成功：${NEW.noConfig}`)

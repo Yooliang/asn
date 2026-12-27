@@ -35,5 +35,5 @@ test('#4291 第 11 項：窄版帳號卡的切換等太久時有「取消切換�
 })
 
 test('#4291 第 11 項：清單頁在手機上把可取消的切換交給帳號卡，電腦照舊', () => {
-  assert.ok(jsSource('ui/pages/list/use-devices-voice.mjs').includes('remoteRun: isPhone ? acctRowRun(mobileAccountApi) : null,'))
+  assert.ok(jsSource('ui/pages/list/use-devices-voice.mjs').includes('remoteRun: isPhone || isWeb ? acctRowRun(mobileAccountApi) : null,'))
 })

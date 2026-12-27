@@ -27,7 +27,7 @@ const touch = (() => {
 test('#6085 手機的叫醒順序那一行：平常用 visibility 藏著、照樣佔位，不用 display 切換', () => {
   assert.match(touch, /\.m-act\{visibility:hidden\}/)
   assert.doesNotMatch(touch, /\.m-act\{display:none/, '用 display:none 藏著，點選時才佔位，會把下面整串推下去')
-  assert.match(touch, /\.msg\.act-on \.m-act\{visibility:visible;opacity:1;pointer-events:auto\}/)
+  assert.match(touch, /\.msg\.act-on \.m-act\{visibility:inherit;opacity:1;pointer-events:auto\}/)
   assert.doesNotMatch(touch, /\.msg\.act-on \.m-act\{[^}]*display:/, '點選時不再改 display')
 })
 
