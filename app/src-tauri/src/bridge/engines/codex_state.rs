@@ -6,15 +6,21 @@ pub fn read_name_index(home: &Path) -> (HashMap<String, String>, HashMap<String,
     read_name_index_checked(home).unwrap_or_default()
 }
 
-/// 同 [`read_name_index`]，但讀不到要讓呼叫端知道：檔案不存在＝新機器的正常狀態（回空），其他讀取錯誤（權限、被鎖、不是文字檔）回 Err。
-/// 開新夥伴要靠它決定「接舊對話還是開新的」，讀不到時不能當成沒有（#2485）
+fn index_text(home: &Path) -> std::io::Result<String> {
+    match std::fs::read_to_string(home.join("session_index.jsonl")) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        read => read,
+    }
+}
+
 pub fn read_name_index_checked(home: &Path) -> std::io::Result<(HashMap<String, String>, HashMap<String, Vec<String>>)> {
-    let text = match std::fs::read_to_string(home.join("session_index.jsonl")) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(e),
-    };
-    Ok(index_from_text(&text))
+    index_text(home).map(|text| index_from_text(&text))
+}
+
+pub(super) fn every_label_of(home: &Path, id: &str) -> Vec<String> {
+    let text = index_text(home).unwrap_or_default();
+    let rows = text.lines().filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok()).filter(|j| j["id"] == id);
+    rows.map(|j| j["thread_name"].as_str().unwrap_or_default().trim().to_string()).collect()
 }
 
 fn index_from_text(text: &str) -> (HashMap<String, String>, HashMap<String, Vec<String>>) {

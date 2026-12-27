@@ -1,4 +1,4 @@
-use super::codex_manage::{CODEX_ENGINE, CODEX_GONE};
+use super::codex_manage::CODEX_ENGINE;
 use super::handoff_ask::{HANDOFF_DETAIL_RULES, HANDOFF_WAIT_NEXT};
 use super::handover::HandoverSide;
 use super::*;
@@ -41,18 +41,14 @@ struct CodexSide<'a> {
 
 impl CodexSide<'_> {
     fn find_window(&self) -> Result<u32, String> {
-        let os = self.ops.env.os();
-        let directory = self.ops.directory.lock().unwrap().clone().ok_or(CODEX_GONE)?;
-        codex_ops::resolve(os, &os.processes(), &directory, &self.id).map(|t| t.pid)
+        self.ops.codex_target(&self.id, &self.sid).map(|t| t.pid)
     }
 
     fn close_old(&self) -> Result<(), String> {
         let desk = self.ops.env.codex_desk();
         let status = desk.look(&self.sid)?.map(|l| l.status);
-        let directory = self.ops.directory.lock().unwrap().clone().ok_or(CODEX_GONE)?;
-        let (os, t) = (self.ops.env.os(), self.ops.env.timing());
-        codex_ops::close(os, &t, &directory, &self.id, status)?;
-        if !switch::wait_until(os, t.gone_wait_ms, t.poll_ms, || !desk.is_open(&self.sid)) {
+        codex_ops::close(self.ops.env.os(), &self.ops.env.timing(), &|| self.ops.codex_target(&self.id, &self.sid), status)?;
+        if !self.ops.codex_let_go(&self.sid) {
             self.ops.log.line(&format!("codex handover: old window closed, its background service still holds the conversation, partner={}", self.id));
         }
         Ok(())

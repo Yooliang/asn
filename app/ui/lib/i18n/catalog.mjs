@@ -3,7 +3,7 @@ export const CATALOG = {
   "accounts.count_other": { "zh-Hant": "{count} 個帳號", "en": "{count} accounts" },
   "chat.no_such_message": { "zh-Hant": "群組裡還沒有第 {n} 則。", "en": "Message {n} isn't in this group yet." },
   "common.cancel": { "zh-Hant": "取消", "en": "Cancel" },
-  "flags.codex_manage": { "zh-Hant": "Codex 夥伴的詳情、改名、關閉、喚醒，和替別台開 Codex 時選型號", "en": "Details, rename, close and wake for Codex partners, and picking a model when opening Codex on another computer" },
+  "flags.codex_manage": { "zh-Hant": "Codex 夥伴的詳情、改名、關閉、喚醒和接手", "en": "Details, rename, close, wake and takeover for Codex partners" },
   "info.effort": { "zh-Hant": "思考強度", "en": "Reasoning effort" },
   "models.partial_elsewhere": { "zh-Hant": "清單來自那台的 Codex，預設用的型號可能不在裡面", "en": "This list comes from Codex on that computer. Its default model may be missing." },
   "ops.codex_no_model": { "zh-Hant": "這是 Codex 視窗，切換模型還沒開放", "en": "This is a Codex window. Switching its model isn't available yet." },
@@ -37,4 +37,6 @@ export const CATALOG = {
   "quota.key_locked": { "zh-Hant": "系統金鑰圈鎖著，解鎖後再按一次「加入」。", "en": "Your system keyring is locked. Unlock it, then press Add again." },
   "rename.codex_footer_later": { "zh-Hant": "它視窗最下面那行名字，下次重開才會換", "en": "The name at the bottom of its window changes the next time it is reopened." },
   "rename.codex_keeps_window": { "zh-Hant": "視窗不會關，對話保留", "en": "The window stays open and the conversation is kept." },
+  "takeover.codex_closes": { "zh-Hant": "會關掉原本的 Codex 視窗，原本的終端機留著。", "en": "The original Codex window will be closed. Its terminal stays open." },
+  "takeover.codex_options": { "zh-Hant": "原本視窗自己加的權限和其他啟動選項帶不過來，會照這台電腦的 Codex 啟動設定開。", "en": "Permissions and other options you added to that window are not carried over. It reopens with this computer's Codex launch settings." },
 }

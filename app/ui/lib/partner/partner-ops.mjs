@@ -64,7 +64,7 @@ export const REASON = {
 const ACP_WHY = {
   resume: '這個夥伴由 ASN 內建通道執行，不需要喚醒；要重新啟動請用「重開」',
 }
-export const PI_OPS = ['info', 'rename', 'model', 'handover', 'close', INTERRUPT_OP, NEW_CHAT_OP]
+export const PI_OPS = ['info', 'rename', 'model', 'handover', 'close', 'interrupt', 'new_chat']
 const lostArgsText = r => (r.dropped_args?.length ? t('partner.args_lost', { n: r.dropped_args.length }) : r.dropped_args === null && r.kept_terminal === true ? t('partner.args_unread') : '')
 const PI_WHY = { restart: REASON.restartOnlyAcp }
 export const CODEX_OPS = ['info', 'rename', 'close', 'handover', 'interrupt', 'new_chat']

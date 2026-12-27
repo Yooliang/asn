@@ -3,7 +3,7 @@
   "accounts.count_other": "{count} accounts",
   "chat.no_such_message": "Message {n} isn't in this group yet.",
   "common.cancel": "Cancel",
-  "flags.codex_manage": "Details, rename, close and wake for Codex partners, and picking a model when opening Codex on another computer",
+  "flags.codex_manage": "Details, rename, close, wake and takeover for Codex partners",
   "info.effort": "Reasoning effort",
   "models.partial_elsewhere": "This list comes from Codex on that computer. Its default model may be missing.",
   "ops.codex_no_model": "This is a Codex window. Switching its model isn't available yet.",
@@ -36,5 +36,7 @@
   "partner.new_chat_window": "The current window closes and a new one opens with the same name",
   "quota.key_locked": "Your system keyring is locked. Unlock it, then press Add again.",
   "rename.codex_footer_later": "The name at the bottom of its window changes the next time it is reopened.",
-  "rename.codex_keeps_window": "The window stays open and the conversation is kept."
+  "rename.codex_keeps_window": "The window stays open and the conversation is kept.",
+  "takeover.codex_closes": "The original Codex window will be closed. Its terminal stays open.",
+  "takeover.codex_options": "Permissions and other options you added to that window are not carried over. It reopens with this computer's Codex launch settings."
 }

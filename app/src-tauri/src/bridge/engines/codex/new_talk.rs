@@ -1,7 +1,9 @@
+use super::holder::{talks_per_window, Held};
 use super::Inner;
+use crate::bridge::engines::codex_state::every_label_of;
 use crate::key_tables::ThreadIdSet;
 use crate::partner::id::SessionId;
-use serde_json::{json, Value};
+use serde_json::json;
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -27,44 +29,6 @@ fn born_ms(id: &str) -> Option<u64> {
     (head.len() == 13 && head.ends_with('7')).then(|| u64::from_str_radix(&head[..12], 16).ok()).flatten()
 }
 
-fn labels_of(home: &Path, id: &str) -> Vec<String> {
-    let text = std::fs::read_to_string(home.join("session_index.jsonl")).unwrap_or_default();
-    let rows = text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).filter(|j| j["id"] == id);
-    rows.map(|j| j["thread_name"].as_str().unwrap_or_default().trim().to_string()).collect()
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(super) struct Held {
-    pub id: String,
-    pub since: u64,
-}
-
-#[cfg(target_os = "linux")]
-pub(super) fn talks_per_window(home: &Path, held: &ThreadIdSet) -> Vec<Vec<Held>> {
-    use std::os::linux::fs::MetadataExt;
-    let Ok(table) = std::fs::read_to_string("/proc/locks") else { return vec![] };
-    let mut windows: Vec<(u32, Vec<Held>)> = vec![];
-    for id in held {
-        let Ok(meta) = std::fs::metadata(home.join("thread-writer-locks").join(format!("{id}.lock"))) else { continue };
-        let end = format!(":{}", meta.st_ino());
-        let on_it = |l: &&str| l.split_whitespace().nth(5).is_some_and(|at| at.ends_with(&end));
-        let Some(pid) = table.lines().find(on_it).and_then(|l| l.split_whitespace().nth(4)?.parse().ok()) else { continue };
-        let since = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64);
-        let talk = Held { id: id.clone(), since };
-        match windows.iter_mut().find(|(p, _)| *p == pid) {
-            Some((_, talks)) => talks.push(talk),
-            None => windows.push((pid, vec![talk])),
-        }
-    }
-    let serves_many = |pid: u32| std::fs::read(format!("/proc/{pid}/cmdline")).map_or(true, |c| c.split(|b| *b == 0).any(|a| a == b"app-server"));
-    windows.retain(|(pid, talks)| talks.len() > 1 && !serves_many(*pid));
-    windows.into_iter().map(|(_, mut talks)| { talks.sort_by_key(|t| t.since); talks }).collect()
-}
-#[cfg(not(target_os = "linux"))]
-pub(super) fn talks_per_window(_home: &Path, _held: &ThreadIdSet) -> Vec<Vec<Held>> {
-    vec![]
-}
-
 impl Inner {
     pub(super) async fn follow_new_talks(&self, held: &ThreadIdSet) -> Followed {
         let mut out = Followed::default();
@@ -86,8 +50,8 @@ impl Inner {
                 out.unspoken.push(now.id.clone());
             }
             let before = spoken.last().filter(|b| born_ms(&now.id).is_some_and(|at| at >= b.since));
-            if let Some((b, label)) = before.and_then(|b| Some((b, labels_of(&self.home, &b.id).pop().filter(|l| !l.is_empty())?))) {
-                if !labels_of(&self.home, &now.id).contains(&label) {
+            if let Some((b, label)) = before.and_then(|b| Some((b, every_label_of(&self.home, &b.id).pop().filter(|l| !l.is_empty())?))) {
+                if !every_label_of(&self.home, &now.id).contains(&label) {
                     if let Err(e) = self.request("thread/name/set", json!({ "threadId": now.id, "name": label })).await {
                         self.once(&format!("follow-{}", now.id), format!("視窗裡換了新對話 {}，但名字移不過去，信先照舊送到 {}：{e}", now.id, b.id));
                         out.behind.push(now.id);
