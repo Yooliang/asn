@@ -43,7 +43,8 @@ const insideAddress = (s: string, at: number, end: number) =>
 const charAt = (s: string, i: number) => (i < s.length ? String.fromCodePoint(s.codePointAt(i)!) : "");
 export const withoutQuote = (body: string) => body.replace(QUOTE_LINE, "$1");
 
-export function parseMentions(body: string, members: RoomMember[], max = MAX_MENTIONS): string[] {
+type MentionHit = { key: string; at: number; end: number; address: boolean };
+function mentionHits(body: string, members: RoomMember[]): MentionHit[] {
   const cands: { text: string; key: string }[] = [];
   const nameCount = new Map<string, number>();
   for (const m of members) nameCount.set(visibleName(m.name), (nameCount.get(visibleName(m.name)) ?? 0) + 1);
@@ -54,39 +55,39 @@ export function parseMentions(body: string, members: RoomMember[], max = MAX_MEN
     if (m.display_label) names.add(m.display_label);
     if (m.key === OWNER_KEY) names.add("主人");
     for (const n of [...names]) names.add(visibleName(n));
-    for (const n of names) if (n) cands.push({ text: n.toLowerCase(), key: m.key });
+    for (const n of names) if (n) cands.push({ text: n.replaceAll("＠", "@").toLowerCase(), key: m.key });
   }
   cands.sort((a, b) => b.text.length - a.text.length);
   const lower = body.replaceAll("＠", "@").toLowerCase();
-  const found: string[] = [];
-  for (let i = lower.indexOf("@"); i >= 0; i = lower.indexOf("@", i + 1)) {
-    for (const c of cands) {
-      if (!lower.startsWith(c.text, i + 1)) continue;
-      const next = charAt(lower, i + 1 + c.text.length);
-      if (next !== "" && (!MENTION_END.test(next) || next === "-" || next === "_")) continue;
-      if (!found.includes(c.key) && !insideAddress(lower, i, i + 1 + c.text.length)) found.push(c.key);
-      break;
-    }
-    if (found.length >= max) break;
+  const hits: MentionHit[] = [];
+  for (let i = lower.indexOf("@"); i >= 0; i = lower.indexOf("@", i)) {
+    const hit = cands.find((c) => {
+      const next = lower.startsWith(c.text, i + 1) ? charAt(lower, i + 1 + c.text.length) : null;
+      return next === "" || (next !== null && MENTION_END.test(next) && next !== "-" && next !== "_");
+    });
+    const end = i + 1 + (hit?.text.length ?? 0);
+    if (hit) hits.push({ key: hit.key, at: i, end, address: insideAddress(lower, i, end) });
+    i = end;
   }
-  return found.slice(0, max);
+  return hits;
 }
+export const parseMentions = (body: string, members: RoomMember[], max = MAX_MENTIONS): string[] =>
+  [...new Set(mentionHits(body, members).filter((h) => !h.address).map((h) => h.key))].slice(0, max);
 
 const NOT_MENTION_START = /[A-Za-z0-9._%+\-/@]/;
 const MENTION_TAIL_PUNCT = /[，。、；：！？,.;:!?]+$/u;
 export function unmatchedMentions(body: string, members: RoomMember[], max = MAX_MENTIONS): string[] {
   const out: string[] = [];
   const text = body.replaceAll("＠", "@");
+  const hits = mentionHits(body, members);
   for (let i = text.indexOf("@"); i >= 0; i = text.indexOf("@", i + 1)) {
+    if (hits.some((h) => h.at <= i && i < h.end)) continue;
     if (i > 0 && NOT_MENTION_START.test(text[i - 1])) continue;
     const rest = text.slice(i + 1);
     let end = rest.search(/[\s，。、；：！？,;!?]/u);
     if (end < 0) end = rest.length;
     const name = rest.slice(0, Math.min(end, PARTNER_NAME_MAX)).replace(MENTION_TAIL_PUNCT, "");
     if (!name) continue;
-    // 這個位置有對到成員就不算（用同一套規則判斷：拿到下一個 @ 之前的這一段去解析，名字可以含空白）
-    const nextAt = rest.indexOf("@");
-    if (parseMentions("@" + (nextAt < 0 ? rest : rest.slice(0, nextAt)), members, 1).length) continue;
     if (!out.includes(name)) out.push(name);
     if (out.length >= max) break;
   }
@@ -232,7 +233,7 @@ export function statusOfError(e: string): number {
     case "rate_limited": return 429;
     case "forbidden": case "not_member": case "unknown_agent": case "view_only": return 403;
     case "not_found": return 404;
-    case "id_taken": case "version_conflict": case "no_host": case "card_empty": case "already_requested": case "no_owner": return 409;
+    case "id_taken": case "version_conflict": case "no_host": case "card_empty": case "already_requested": case "no_owner": case "owner_not_member": return 409;
     default: return 400;
   }
 }
@@ -343,13 +344,17 @@ function requestSummary(v: unknown): string | null {
   return s.length > 0 && [...s].length <= SUMMARY_MAX && !NOT_ONE_LINE.test(s) ? s : null;
 }
 
+export function agentOf(params: Json, me: { id: string }): string | null | false {
+  const agent = typeof params.as_agent === "string" && params.as_agent ? params.as_agent : typeof params.from_agent === "string" && params.from_agent ? params.from_agent : null;
+  return agent && (agent.includes(WINDOW_SEP) || agent.length > 60 || isReservedSender(agent, me.id)) ? false : agent;
+}
+
 export async function handleNodeRoomAction(deps: RoomDeps, me: { id: string }, action: string, params: Json): Promise<Reply> {
   if (OWNER_ONLY_ACTIONS.has(action)) {
     return err(403, "forbidden", { detail: "建群組、改置頂、加人與移人只有使用者本人能在介面上做" });
   }
-  const agent = typeof params.as_agent === "string" && params.as_agent ? params.as_agent : typeof params.from_agent === "string" && params.from_agent ? params.from_agent : null;
-  if (agent && (agent.includes(WINDOW_SEP) || agent.length > 60)) return err(400, "bad_agent");
-  if (agent && isReservedSender(agent, me.id)) return err(400, "bad_agent"); // 群組裡也不能用系統通知的名字發言（見 reserved_sender.ts）
+  const agent = agentOf(params, me);
+  if (agent === false) return err(400, "bad_agent");
   const room = typeof params.room === "string" ? params.room : "";
   if (action !== "room_list" && action !== "room_confirm_status" && !ROOM_ID_RE.test(room)) return err(400, "bad_request");
 

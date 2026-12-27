@@ -50,7 +50,7 @@ export function speakerStates(members) {
 }
 export function myRoomName(members) {
   const me = (Array.isArray(members) ? members : []).find(m => m?.mine === true && !isAiMember(m))
-  return me ? safeLabel(speakerLabels([], members).get(me.key) ?? '') : ''
+  return me ? shownLabel(me.display_label, speakerLabels([], members).get(me.key) ?? '') : ''
 }
 export const selfNameIn = (friend, me) => (friend?.room === true && friend.myName ? friend.myName : String(me?.nick ?? ''))
 export const roomUnread = r => memberList(r).reduce((n, m) => n + (typeof m?.member === 'string' && m.member.startsWith('~') && Number.isInteger(m?.unread) && m.unread > 0 ? m.unread : 0), 0)

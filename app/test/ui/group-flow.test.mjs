@@ -75,11 +75,12 @@ test('#7947 連結已經有人用了才按撤銷：說清楚撤銷不了、人�
     const { step, error, link, busy } = t.flow.state
     return { step, error, link: Boolean(link), busy }
   }
-  assert.deepEqual(await press('404 not_found'), { step: 'spent', error: '', link: false, busy: false })
+  for (const why of ['410 invite_used', '404 not_found']) assert.deepEqual(await press(why), { step: 'spent', error: '', link: false, busy: false })
   assert.deepEqual(await press('500 internal'), { step: 'link', error: '伺服器發生錯誤，晚點再試。', link: true, busy: false })
   const sheet = fs.readFileSync(new URL('../../ui/lib/rooms/group-sheet.mjs', import.meta.url), 'utf8')
   assert.match(sheet, /s\.step === 'spent'">\{\{ INVITE_SPENT \}\}</)
   assert.match(INVITE_SPENT, /已經有人用了.*成員與設定/)
+  assert.doesNotMatch(INVITE_SPENT, /過期/)
 })
 
 test('邀請（群組）：只看得到加入後的訊息，不帶紀錄', async () => {
