@@ -10,6 +10,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import asn
 import ops
+import tips
 
 HELPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "asn.py")
 
@@ -130,7 +131,25 @@ def mail_record(message):
     }
     if message.get("attachments"):
         record["attachments"] = message["attachments"]
-    return record
+    return keep_given(record, message, MAIL_GIVEN)
+
+
+MAIL_GIVEN = ("sender_display", "sender_device", "sender_engine", "kind", "from_owner", "voice", "tips")
+
+
+def keep_given(record, message, keys):
+    return {**record, **{key: message[key] for key in keys if message.get(key) is not None}}
+
+
+def pull_tip_texts(config_path, state_dir, records):
+    missing = tips.missing_versions(state_dir, records)
+    if not missing:
+        return
+    got = run_helper(config_path, "inbox", "--tips", "--tip-texts", ",".join(map(str, missing)))
+    tips.save_texts(state_dir, (got.get("result") or {}).get("tip_texts"), missing)
+    left = tips.missing_versions(state_dir, records)
+    if left:
+        print(f"tips: text_missing {left}", file=sys.stderr)
 
 
 def main(argv=None):
@@ -198,7 +217,7 @@ def main(argv=None):
         except Exception as exc:
             acct_report = {"status": 0, "result": {"error": type(exc).__name__}}
     inbox = {"status": 200, "result": {"messages": []}} if args.rooms_only \
-        else run_helper(args.config, "inbox")
+        else run_helper(args.config, "inbox", "--tips")
     if inbox.get("status") != 200:
         halted = inbox.get("status") == 401
         if halted:
@@ -219,6 +238,7 @@ def main(argv=None):
             seen.add(mid)
             new.append(record)
         ack_ids.append(mid)
+    pull_tip_texts(args.config, state_dir, new)
     if ack_ids:
         run_helper(args.config, "ack", *ack_ids[:100])
     if not args.rooms_only and manage_partner(config):
@@ -252,7 +272,7 @@ def main(argv=None):
                 agent = member.split("~", 1)[1] if "~" in member else config.agent_name
                 result = run_helper(args.config, "room_read", "--room", str(room.get("id")),
                                     "--since", str(cursors[key]), "--limit", "200",
-                                    "--as-agent", agent)
+                                    "--as-agent", agent, "--tips")
                 if result.get("status") != 200:
                     continue
                 room_messages = result.get("result", {}).get("messages", []) or []
@@ -271,6 +291,8 @@ def main(argv=None):
                     }
                     if message.get("attachments"):
                         record["attachments"] = message["attachments"]
+                    label = message.get("from_display_label") or message.get("from_label")
+                    record = keep_given(record, {**message, "sender_label": label}, ("sender_label", "tips"))
                     append_durable(inbox_path, record)
                     seen.add(rid)
                     new.append(record)
@@ -278,6 +300,7 @@ def main(argv=None):
                     cursors[key] = room_messages[-1]["seq"]
                     dirty = True
                     rooms_moved = True
+    pull_tip_texts(args.config, state_dir, [record for record in new if record.get("room")])
     if dirty:
         write_json_durable(rooms_path, cursors)
     if new:

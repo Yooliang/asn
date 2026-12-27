@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import asn
 import poll
+import tips
 
 DEFAULT_LIMIT = 5
 MAX_LIMIT = 50
@@ -197,6 +198,7 @@ def present(state_dir, mail, done, with_body, now=None):
         "created_at": scalar(mail.get("created_at")),
         "from_node": scalar(mail.get("from_node")),
         "from_agent": scalar(mail.get("from_agent")),
+        "sender": clean_text(tips.sender_line(mail)),
         "to_agent": scalar(mail.get("to_agent")),
         "trust": scalar(mail.get("trust")),
         "expects_reply": scalar(mail.get("expects_reply")),
@@ -220,7 +222,10 @@ def present(state_dir, mail, done, with_body, now=None):
         if any(isinstance(att, dict) and att.get("id") for att in attachments):
             item["attachments_hint"] = "python3 attach.py --id <附件編號>"
     if with_body:
-        item["body"] = body
+        told, said = tips.show(state_dir, mail, body)
+        if told:
+            item["asn_tips"] = clean_text(told)
+        item["body"] = said
     return item
 
 
