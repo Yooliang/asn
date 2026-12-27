@@ -62,6 +62,7 @@ pub async fn switch(client: Option<Arc<AcpClient>>, sid: String, level: String, 
     }
 }
 
+pub const EFFORTS_FILE: &str = "acp-effort-choices.json";
 pub const NO_EFFORT: &str = "目前的型號不能調思考強度";
 
 #[cfg(test)]

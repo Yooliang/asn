@@ -86,6 +86,10 @@ pub struct Store {
 }
 
 impl Store {
+    pub fn beside(&self, name: &str) -> PathBuf {
+        self.file.with_file_name(name)
+    }
+
     pub fn open(file: PathBuf, log: Log) -> Arc<Store> {
         let (disk, rows, note) = load(&file);
         if let Some(n) = note {

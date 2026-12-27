@@ -777,7 +777,7 @@ mod tests;
 mod tests_ctx;
 
 mod assemble;
-pub use self::assemble::{assemble_roster_body, RosterBodyParts, UploadMeta};
+pub use self::assemble::{assemble_roster_body, with_pi_auth, RosterBodyParts, UploadMeta};
 mod presence_codes; pub use self::presence_codes::presence_states;
 
 #[cfg(test)]

@@ -461,7 +461,8 @@ impl AcpAdmin for AcpAdminImpl {
             })
             .map_err(|e| half(REMOVE_HALF_ADOPTED, "接手夥伴的記錄沒清掉，重啟 ASN 後它會回來", e))?;
         }
-        super::acp_models::remove(&self.models_file, key).map_err(|e| half(REMOVE_HALF_MODEL, "記下的模型沒清掉（工作者不會再回來）", e))?;
+        let efforts = self.models_file.with_file_name(super::acp_effort::EFFORTS_FILE);
+        super::acp_models::remove(&self.models_file, key).and_then(|_| super::acp_models::remove(&efforts, key)).map_err(|e| half(REMOVE_HALF_MODEL, "記下的模型沒清掉（工作者不會再回來）", e))?;
         Ok(json!({ "kind": "acp", "pid": pid, "removed": true }))
     }
 

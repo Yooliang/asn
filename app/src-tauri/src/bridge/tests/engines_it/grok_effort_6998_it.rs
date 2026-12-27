@@ -75,3 +75,29 @@ async fn _1917_別家走同一個引擎_思考強度那一項叫別的名字_一
     let v = admin.info("小米").unwrap();
     assert_eq!((&v["effort"], &v["efforts"]), (&json!("low"), &json!(["low", "high"])));
 }
+
+#[tokio::test]
+async fn _6998_調好的思考強度記得_開新對話_重開程式_重開_asn_都還是那一檔_型號沒有這一檔就照預設() {
+    let grok = worker("Grok", "acp", json!({ "roster_engine": "grok" }));
+    let mut h = eh(Some(json!([grok])), &[("FAKE_ACP_MODELS", "grok-4.6,grok-mini"), ("FAKE_ACP_EFFORTS", "grok-4.6=low/xhigh/high")], "acp", &[]).await;
+    let admin = ByShown(h.set.acp_admin().unwrap());
+    let shown = |a: &ByShown| a.info("Grok").unwrap()["effort"].clone();
+    let pid = wait_pid(&admin, "Grok", |p| p > 0).await;
+    assert_eq!(shown(&admin), "high", "沒調過就照程式的預設");
+    set_effort_blocking(&admin, "Grok", "low").await.unwrap();
+    let a = admin.clone();
+    tokio::task::spawn_blocking(move || a.new_chat("Grok", "")).await.unwrap().unwrap();
+    let pid = wait_pid(&admin, "Grok", move |p| p > 0 && p != pid).await;
+    assert_eq!(shown(&admin), "low", "{}", h.log_text());
+    admin.restart("Grok").unwrap();
+    wait_pid(&admin, "Grok", move |p| p > 0 && p != pid).await;
+    assert_eq!(shown(&admin), "low");
+    h.restart().await;
+    let admin = ByShown(h.set.acp_admin().unwrap());
+    let pid = wait_pid(&admin, "Grok", |p| p > 0).await;
+    assert_eq!(shown(&admin), "low");
+    set_model_blocking(&admin, "Grok", "grok-mini").await.unwrap();
+    admin.restart("Grok").unwrap();
+    wait_pid(&admin, "Grok", move |p| p > 0 && p != pid).await;
+    assert_eq!(shown(&admin), json!(null), "這個型號沒有思考強度可調，照樣開得起來");
+}

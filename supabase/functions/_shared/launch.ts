@@ -192,6 +192,7 @@ export function sanitizeModels(v: unknown): Json[] | null {
 export const ENGINE_RE = /^[a-z0-9][a-z0-9._-]{0,29}$/;
 
 const LAUNCH_MODES = new Set(["term", "background", "window"]);
+const LOGIN_STATES = new Set(["in", "out", "unknown"]);
 
 // 啟動設定摘要的上限，與資料庫 asn_relay_set_launcher 相同（超過任一項，資料庫整份不寫）。長度一律算字元（碼點），位元組算 jsonb::text。
 // #2506：這裡先把超過的、收不下的那一筆丟掉，其餘照存；資料庫的檢查留作最後一道
@@ -241,6 +242,7 @@ export function sanitizeLauncher(l: Json, dropped: string[] = []): Json | null |
     const o: Json = { id, label: typeof p.label === "string" ? [...p.label].filter((c) => !UNSTORABLE_RE.test(c)).slice(0, LAUNCHER_LABEL_CHARS).join("") : null };
     if (typeof p.engine === "string" && ENGINE_RE.test(p.engine)) o.engine = p.engine;
     if (typeof p.mode === "string" && LAUNCH_MODES.has(p.mode)) o.mode = p.mode;
+    if (typeof p.login === "string" && LOGIN_STATES.has(p.login)) o.login = p.login;
     profiles.push(o);
   }
   const cwds: string[] = [];

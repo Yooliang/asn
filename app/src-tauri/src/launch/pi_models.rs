@@ -96,6 +96,49 @@ pub fn parse_auth(text: &str) -> &'static str {
     }
 }
 
+pub fn parse_auth_kind(text: &str) -> Option<&'static str> {
+    let v = text.lines().find_map(|l| serde_json::from_str::<Value>(l.trim()).ok())?;
+    if v.get("status").and_then(Value::as_str) != Some("ready") {
+        return None;
+    }
+    AUTH_KINDS.into_iter().find(|k| v.get("authType").and_then(Value::as_str) == Some(k))
+}
+
+const AUTH_KINDS: [&str; 2] = ["oauth", "api_key"];
+const AUTH_KIND_TTL: Duration = Duration::from_secs(600);
+const AUTH_ASK_AGAIN: Duration = Duration::from_secs(60);
+
+type AuthKinds = HashMap<&'static str, (Instant, Option<&'static str>)>;
+static AUTH_KINDS_SEEN: Mutex<Option<AuthKinds>> = Mutex::new(None);
+
+pub(crate) fn auth_kind_with(seen: &'static Mutex<Option<AuthKinds>>, provider: &str, now: Instant, ask: impl FnOnce(&'static str) -> Option<&'static str> + Send + 'static, spawn: &dyn Fn(Job)) -> Option<&'static str> {
+    let provider = KNOWN_PROVIDERS.into_iter().find(|p| p.eq_ignore_ascii_case(provider))?;
+    let known = {
+        let mut g = seen.lock().unwrap_or_else(|e| e.into_inner());
+        let all = g.get_or_insert_with(HashMap::new);
+        let known = all.get(provider).copied();
+        let keep = |(at, kind): (Instant, Option<&str>)| now.saturating_duration_since(at) < if kind.is_some() { AUTH_KIND_TTL } else { AUTH_ASK_AGAIN };
+        if known.is_some_and(keep) {
+            return known.and_then(|(_, kind)| kind);
+        }
+        let last = known.and_then(|(_, kind)| kind);
+        all.insert(provider, (now, last));
+        last
+    };
+    spawn(Box::new(move || {
+        let kind = ask(provider);
+        seen.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(provider, (Instant::now(), kind));
+    }));
+    known
+}
+
+pub fn auth_kind(provider: &str) -> Option<&'static str> {
+    let ask = |p: &'static str| super::pi_setup::run_pi(&["auth", "check", "--provider", p, "--json", "--no-refresh"], LIST_TIMEOUT_SECS).ok().and_then(|(_, out)| parse_auth_kind(&out));
+    auth_kind_with(&AUTH_KINDS_SEEN, provider, Instant::now(), ask, &|job| {
+        std::thread::spawn(job);
+    })
+}
+
 pub const SUMMARY_TTL: Duration = Duration::from_secs(600);
 static SUMMARY_CACHE: Mutex<Option<(Instant, Vec<PiModel>)>> = Mutex::new(None);
 pub const SUMMARY_MAX: usize = 200;
@@ -303,6 +346,34 @@ deepseek      deepseek-v4-pro             1M       384K     yes       no    \n";
         assert_eq!(parse_auth(r#"{"status":"not_ready","provider":"qwen","reason":"provider_not_found"}"#), "missing");
         assert_eq!(parse_auth("garbage"), "unknown");
         assert_eq!(parse_auth(""), "unknown");
+    }
+
+    #[test]
+    fn _1917_登入方式_真的_pi_1_12_0_的輸出_帳號和金鑰分得開_沒登入或不認得就不說() {
+        assert_eq!(parse_auth_kind(r#"{"status":"ready","provider":"xai","authType":"oauth"}"#), Some("oauth"));
+        assert_eq!(parse_auth_kind(r#"{"status":"ready","provider":"xai","authType":"api_key"}"#), Some("api_key"));
+        for none in [r#"{"status":"not_ready","provider":"xai","reason":"credentials_not_configured"}"#, r#"{"status":"ready","provider":"xai"}"#, r#"{"status":"ready","authType":"別的"}"#, r#"{"status":"not_ready","authType":"oauth"}"#, "garbage", ""] {
+            assert_eq!(parse_auth_kind(none), None, "{none}");
+        }
+    }
+
+    #[test]
+    fn _1917_登入方式_背景問_問到以前不說_十分鐘內不重問_重問時先沿用上次的() {
+        static SEEN: Mutex<Option<AuthKinds>> = Mutex::new(None);
+        let jobs: std::cell::RefCell<Vec<Job>> = Default::default();
+        let keep = |job: Job| jobs.borrow_mut().push(job);
+        let run = || jobs.borrow_mut().drain(..).map(|job| job()).count();
+        let t0 = Instant::now();
+        assert_eq!(auth_kind_with(&SEEN, "xai", t0, |_| Some("oauth"), &keep), None);
+        assert_eq!(auth_kind_with(&SEEN, "xai", t0, |_| panic!("還在問就不再問"), &keep), None);
+        assert_eq!(run(), 1);
+        assert_eq!(auth_kind_with(&SEEN, "XAI", Instant::now(), |_| panic!("剛問過"), &keep), Some("oauth"));
+        let later = Instant::now() + AUTH_KIND_TTL;
+        assert_eq!(auth_kind_with(&SEEN, "xai", later, |_| None, &keep), Some("oauth"));
+        assert_eq!(run(), 1);
+        assert_eq!(auth_kind_with(&SEEN, "xai", Instant::now(), |_| panic!("一分鐘內不再問"), &keep), None, "登出了就不再說是帳號");
+        assert_eq!(auth_kind_with(&SEEN, "別家", t0, |_| panic!("不認得的提供者不去問"), &keep), None);
+        assert!(jobs.borrow().is_empty());
     }
 
     /// 真的跑這台的 pi（需要有裝 pi）：cargo test -- --ignored 才會跑

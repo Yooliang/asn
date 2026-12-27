@@ -10,6 +10,7 @@ const mig = rd(`../migrations/${F}`)
 const down = rd(`../rollback/${F.replace('.sql', '_down.sql')}`)
 const PI = '20261227213000_partner_account_via_pi.sql'
 const piMig = rd(`../migrations/${PI}`)
+const authMig = rd('../migrations/20261228130000_partner_pi_auth.sql')
 const piDown = rd(`../rollback/${PI.replace('.sql', '_down.sql')}`)
 const before = rd('../migrations/20261219150000_partner_quota.sql')
 const rosterMig = rd('../migrations/20261214040000_acct_roster_reporters.sql')
@@ -56,6 +57,7 @@ async function setup() {
   await db.exec(`create role service_role; create role anon; create role authenticated; create schema relay;
     create table relay.nodes(id text primary key, status text default 'active', owner_user uuid);
     create table relay.partners(partner_id text primary key, node text, engine text, current_session text, model text);
+    create table relay.roster(node text, name text, partner_id text, declared_partner_id text, pi_auth text, seen_at timestamptz default now());
     create table relay.partner_sessions(partner_id text, session_id text, usage_custom_config boolean);
     create table relay.asn_accounts(node text primary key, accounts jsonb not null default '[]', updated_at timestamptz not null default now());
     create table relay.asn_user_accounts(user_id uuid, vendor text, account text, plan text not null default '', windows jsonb not null default '[]', nodes jsonb not null default '[]',
@@ -67,12 +69,13 @@ async function setup() {
   await db.exec(before)
   await db.exec(mig)
   await db.exec(piMig)
+  await db.exec(fnOf(authMig, 'relay.partner_account'))
   return db
 }
 const one = async (db, sql, args) => (await db.query(sql, args)).rows[0]?.r
 
 async function load(db, c, now) {
-  await db.exec('truncate relay.partners, relay.partner_sessions, relay.asn_accounts, relay.asn_user_accounts')
+  await db.exec('truncate relay.roster, relay.partners, relay.partner_sessions, relay.asn_accounts, relay.asn_user_accounts')
   const ago = n => (c.device?.[n]?.report_min ?? 1) * MIN
   for (const a of c.accounts) {
     const nodes = NO_NODE.includes(a.vendor) ? (a.on ?? []).map(o => ({ node: o.node, current: o.current, reported_at: isoSecs(now - ago(o.node)) })) : []
@@ -85,6 +88,7 @@ async function load(db, c, now) {
   }
   for (const p of c.partners) {
     await db.query('insert into relay.partners values ($1, $2, $3, $4, $5)', [p.id, p.node, p.engine, `s${p.id}`, p.model ?? null])
+    await db.query('insert into relay.roster(node, name, partner_id, pi_auth) values ($1, $2, $2, $3)', [p.node, p.id, p.pi_auth ?? null])
     await db.query('insert into relay.partner_sessions values ($1, $2, $3)', [p.id, `s${p.id}`, p.custom ?? null])
   }
 }

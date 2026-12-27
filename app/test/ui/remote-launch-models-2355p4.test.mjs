@@ -3,7 +3,7 @@ import { test, mock, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { CODE_TEXT, MODEL_PICK_ERR, NO_MODEL_REPORTED_TEXT, buildLaunchRequest, launchErrorText, launchFormError, launchProgressView, modelUsedOf } from '../../ui/lib/mobile/mobile-launch.mjs'
-import { launchModelView, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice, remoteModelVendors, usedModelLabel } from '../../ui/lib/launch/remote-launch-models.mjs'
+import { launchModelView, pickKeptWhenShown, pickedModel, remoteLaunchModelChoice, remoteModelVendors, usedModelLabel, ownProgramOf } from '../../ui/lib/launch/remote-launch-models.mjs'
 import { createModelLoader } from '../../ui/lib/launch/local-models.mjs'
 import { acpListVendor, acpListWhere } from '../../ui/lib/partner/partner-ops-ui.mjs'
 import { collectLaunchModelUsed } from '../../ui/lib/partner/partner-launch-notify.mjs'
@@ -393,4 +393,13 @@ test('守門：換電腦時型號清單重置——電腦版 watch 要盯 partne
   for (const part of ['modelLoader.reset()', 'remoteModelLoader.reset()', 'launchModelViews.value = {}', 'remoteModelViews.value = {}']) {
     assert.ok(m[1].includes(part), `換電腦要清：${part}`)
   }
+})
+
+test('#1917 自己的程式裝了沒、登入了沒：看那台回報的背景開法；舊版沒回報就當沒裝，沒說登入就是不知道', () => {
+  const of = (...profiles) => ownProgramOf({ profiles }, 'minimax')
+  assert.deepEqual(of({ id: 'minimax', engine: 'minimax', mode: 'background', login: 'in' }), { installed: true, login: 'in' })
+  assert.deepEqual(of({ id: 'minimax', engine: 'minimax', mode: 'background', login: 'out' }), { installed: true, login: 'out' })
+  for (const login of ['unknown', 'yes', undefined]) assert.deepEqual(of({ id: 'minimax', engine: 'minimax', mode: 'background', login }), { installed: true, login: 'unknown' })
+  for (const p of [{ id: 'pi', engine: 'pi', mode: 'window' }, { id: 'x', engine: 'minimax', mode: 'term' }, null]) assert.deepEqual(of(p), { installed: false, login: 'unknown' })
+  assert.deepEqual(ownProgramOf(null, 'minimax'), { installed: false, login: 'unknown' })
 })

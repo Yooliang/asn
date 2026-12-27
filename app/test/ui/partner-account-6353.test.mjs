@@ -5,7 +5,7 @@ import { NO_NODE, reportAt, rosterJson } from '../../../supabase/test/_partner_a
 import { rosterView } from '../../ui/lib/account/account-roster.mjs'
 import { accountPartners } from '../../ui/lib/account/quota-wall.mjs'
 import { OTHER_REGIONS, VENDOR_PI_PROVIDER } from '../../ui/lib/launch/pi-models.mjs'
-import { accountVendorOf, needsOwnReport, PI_BILLED_APART } from '../../ui/lib/partner/partner-vendor.mjs'
+import { accountVendorOf, needsOwnReport, PI_NOT_COUNTED } from '../../ui/lib/partner/partner-vendor.mjs'
 import { displayVendorKey } from '../../ui/lib/roster/tabs.mjs'
 import { vendorBadgeHtml, vendorIconSvg } from '../../ui/lib/roster/vendor-icons.mjs'
 import { buildDeviceTree } from '../../ui/lib/device/device-tree.mjs'
@@ -19,7 +19,7 @@ function pageAccounts(c, devices) {
   const roster = rosterJson(c, now)
   const online = n => c.device?.[n]?.online !== false
   const friends = c.partners.map(p => ({
-    id: p.id, nick: p.id, node: p.node, engine: p.engine ?? '', ...(p.model ? { model: p.model } : {}), status: online(p.node) ? 'online' : 'offline',
+    id: p.id, nick: p.id, node: p.node, engine: p.engine ?? '', ...(p.model ? { model: p.model } : {}), ...(p.pi_auth ? { piAuth: p.pi_auth } : {}), status: online(p.node) ? 'online' : 'offline',
     usage: usageOf({ compact: 0, ...(typeof p.custom === 'boolean' ? { custom_config: p.custom } : {}) }),
   }))
   const reports = Object.fromEntries(devices.map(n => [n, {
@@ -50,11 +50,12 @@ test('#6353 後台測試吃同一份案例', () => {
   for (const f of ['partner-account.json', 'quota-state.json']) assert.ok(sql.includes(`shared/test-vectors/${f}`), f)
 })
 
-const PROVIDERS = Object.entries(VENDOR_PI_PROVIDER).filter(([vendor]) => !PI_BILLED_APART.includes(vendor)).flatMap(([vendor, provider]) => [provider, ...(OTHER_REGIONS[vendor] ?? [])].map(p => [p, vendor]))
+const PROVIDERS = Object.entries(VENDOR_PI_PROVIDER).filter(([vendor]) => !PI_NOT_COUNTED.includes(vendor)).flatMap(([vendor, provider]) => [provider, ...(OTHER_REGIONS[vendor] ?? [])].map(p => [p, vendor]))
 
 test('#1917 經 pi 時算哪一家：照提供者對回廠商，對不到就空白', () => {
-  for (const [provider, vendor] of PROVIDERS) assert.equal(accountVendorOf({ engine: 'pi', model: `${provider}/x` }), vendor)
-  for (const model of ['anthropic/claude-opus-5-6', 'openai/gpt-5', 'openrouter/deepseek/deepseek-chat', 'deepseek-chat', '/x', '', null]) assert.equal(accountVendorOf({ engine: ' PI ', model }), '', String(model))
+  for (const [provider, vendor] of PROVIDERS) assert.equal(accountVendorOf({ engine: 'pi', model: `${provider}/x`, piAuth: 'oauth' }), vendor)
+  for (const piAuth of ['api_key', '', undefined]) assert.equal(accountVendorOf({ engine: 'pi', model: 'xai/grok-4', piAuth }), '', `Grok 用金鑰或問不到：${piAuth}`)
+  for (const model of ['anthropic/claude-opus-5-6', 'xai/grok-4', 'openai/gpt-5', 'openrouter/deepseek/deepseek-chat', 'deepseek-chat', '/x', '', null]) assert.equal(accountVendorOf({ engine: ' PI ', model }), '', String(model))
   assert.equal(accountVendorOf({ engine: '', model: 'xai/grok-4' }), 'claude')
   assert.equal(accountVendorOf({ engine: 'Codex' }), 'codex')
 })

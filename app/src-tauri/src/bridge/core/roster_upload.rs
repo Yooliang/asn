@@ -157,6 +157,7 @@ impl Core {
             remote: flags,
             meta: Some(roster::UploadMeta { platform: crate::relay::platform_name(), launch_closed_reason: closed_reason }),
         });
+        body = roster::with_pi_auth(body, &crate::launch::pi_models::auth_kind);
         if let Some(agents) = body.get_mut("agents").and_then(Value::as_array_mut) {
             for a in agents {
                 if a.get("partner_id").and_then(Value::as_str).is_some_and(|id| unreported.iter().any(|u| u == id)) {

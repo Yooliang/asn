@@ -56,8 +56,8 @@
           "status": "done"
         },
         "slash": {
-          "status": "todo",
-          "why": "只當一般文字送過去，背景跑時也沒有終端可打"
+          "status": "done",
+          "why": "/model、/new、/clear、/stop 由收發室代做；其他的擋下來講原因，不送給它。用真的 Grok 接假模型試過，沒在 Windows 試"
         },
         "rename": {
           "status": "done"
@@ -80,14 +80,14 @@
         },
         "effort": {
           "status": "partial",
-          "why": "這台調得動，詳情也列得出可以選的；選的畫面等切換模型那一串，別台要等後台收得到思考強度（#7049）；沒在真的 Windows 上試過",
+          "why": "這台調得動，換班、重開後都記得，詳情也列得出可以選的；選的畫面等切換模型那一串，別台要等後台收得到思考強度（#7049）；沒在真的 Windows 上試過",
           "issues": [
             6998
           ]
         },
         "handover": {
-          "status": "partial",
-          "why": "只會開新對話，不寫交接"
+          "status": "done",
+          "why": "用真的 Grok 接假模型試過，沒在 Windows 試；換好後等下一封信來才接著做"
         },
         "auto-handover": {
           "status": "todo",
@@ -104,8 +104,8 @@
           ]
         },
         "interrupt": {
-          "status": "ready",
-          "why": "電腦端寫好在分支，按鈕還沒接；沒在真機試過",
+          "status": "done",
+          "why": "用真的 Grok 接假模型試過，沒在 Windows 試",
           "issues": [
             7962
           ]
@@ -142,8 +142,8 @@
           ]
         },
         "stuck": {
-          "status": "todo",
-          "why": "拿不到「最近有進度」的時間"
+          "status": "done",
+          "why": "不等人發現：五分鐘沒有動靜就自動中止這一輪，並寫信告訴寄件人。用真的 Grok 接假模型試過，沒在 Windows 試"
         },
         "context": {
           "status": "done",
@@ -184,8 +184,8 @@
           "why": "還沒寫"
         },
         "quota": {
-          "status": "todo",
-          "why": "經 pi 使用時讀不到這一家的帳號額度"
+          "status": "partial",
+          "why": "用帳號登入 pi、這家只有一個帳號、那台的 Grok 也登入它時看得到；只在 pi 登入的還看不到。沒有用真的訂閱帳號對過扣款"
         },
         "limit-told": {
           "status": "done"

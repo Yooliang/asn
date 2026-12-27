@@ -580,6 +580,7 @@ impl Worker {
             self.log(&format!("通知名單更新失敗：{e}"));
         }
         self.record_started_model(&d);
+        self.restore_effort(&d).await;
         if d.resume_lost() {
             self.st.lock().unwrap().need_preamble = true;
             self.log("先前的對話找不到了，已開新的（之前的上下文遺失）");
