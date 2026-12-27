@@ -25,9 +25,13 @@ fn 安裝請求的本文_install_照舊_relogin_多帶_mode_不認得的不送()
     }
 }
 
+#[test]
+fn _6602_開登入視窗的請求本文_帶_pi_和模式() {
+    assert_eq!(super::setup_request_body("PC", Some("login_window")), Ok(serde_json::json!({ "node": "PC", "kind": "pi", "mode": "login_window" })));
+}
+
 use super::*;
 
-/// #2725：舊後台會忽略這一項也不帶回來，不能拿預設值頂替、也不能當成存好了
 #[test]
 fn 換帳號自動選_後台沒帶回就回錯_不猜() {
     assert_eq!(other_account_auto_of(&serde_json::json!({ "ai_wake_limit": 20, "other_account_auto": false })), Ok(false));
@@ -67,6 +71,13 @@ fn 守門_手機替電腦登入_那台要是這支手機確認過指紋的才取
 fn 帳號名稱驗證() {
     assert_eq!(clean_account_name("  擁有者 ").unwrap(), "擁有者");
     assert!(clean_account_name("").is_err() && clean_account_name("   ").is_err());
+    for blank in ["\u{200b}\u{200b}", "\u{3164}", "\u{2800}", "\u{200d}", "\u{ad}", "\u{202e}", " \u{feff} ", "\u{206a}", "\u{301}", "\u{e0100}"] {
+        assert_eq!(clean_account_name(blank).unwrap_err(), "名字不能是空的", "{blank:?}");
+    }
+    assert_eq!(clean_account_name("王小明\u{202e}abc").unwrap(), "王小明abc");
+    for same in ["👨\u{200d}👩\u{200d}👧", "❤\u{fe0f}", "مرحبا", "王"] {
+        assert_eq!(clean_account_name(same).unwrap(), same);
+    }
     assert!(clean_account_name(&"字".repeat(40)).is_ok());
     assert!(clean_account_name(&"字".repeat(41)).is_err());
     assert!(clean_account_name("a\nb").is_err());
@@ -191,27 +202,29 @@ fn 金鑰檔_不合格的代號或空金鑰不寫() {
 }
 
 #[test]
-fn 啟動要不要先顯示登入畫面() {
-    assert!(needs_login(false, false, false), "新電腦一定要登入");
-    assert!(needs_login(false, true, true), "沒有金鑰就算登入過也要走建立節點");
-    assert!(needs_login(true, false, false), "舊電腦沒登入：要登入一次");
-    assert!(!needs_login(true, true, false), "舊電腦已登入：直接進名單");
-    assert!(!needs_login(true, false, true), "舊電腦選了暫時不登入：進名單");
+fn 沒登入就停在登入畫面_有沒有金鑰都一樣() {
+    for (has_node, signed_in, want) in [(false, false, true), (false, true, true), (true, false, true), (true, true, false)] {
+        assert_eq!(needs_login(has_node, signed_in), want, "{has_node} {signed_in}");
+    }
 }
 
 #[test]
-fn 暫時不登入的記號_寫入_讀取_清除() {
+fn 以前按過暫時不登入的電腦_開起來記號就清掉_只有截圖模式認得() {
     let d = tempfile::tempdir().unwrap();
-    assert!(!login_skipped(d.path()));
-    set_login_skipped(d.path(), true).unwrap();
-    assert!(login_skipped(d.path()));
-    set_login_skipped(d.path(), false).unwrap();
-    assert!(!login_skipped(d.path()));
-    set_login_skipped(d.path(), false).unwrap();   // 本來就沒有也不出錯
+    let f = d.path().join("login_skipped");
+    assert!(!shot_without_login(d.path(), true));
+    std::fs::write(&f, "1").unwrap();
+    assert!(!shot_without_login(d.path(), false), "平常開啟不認這個記號");
+    assert!(shot_without_login(d.path(), true));
+    drop_old_skip(d.path(), true);
+    assert!(f.exists());
+    drop_old_skip(d.path(), false);
+    assert!(!f.exists());
+    drop_old_skip(d.path(), false);
 }
 
 #[test]
-fn 綁定結果_成功_已綁_舊租戶沒認領不擋_其他失敗也不擋() {
+fn 綁定結果_成功_已綁_舊租戶沒認領不擋_連不上也不擋_別人的才擋() {
     let ok = claim_outcome(Ok(json!({ "ok": true, "already": false })));
     assert_eq!((ok.state, ok.note.as_str()), ("bound", "已把這台電腦連到你的帳號"));
     assert_eq!(claim_outcome(Ok(json!({ "ok": true, "already": true }))).state, "bound");
@@ -220,7 +233,7 @@ fn 綁定結果_成功_已綁_舊租戶沒認領不擋_其他失敗也不擋() {
     assert!(old.note.contains("尚未綁到你的帳號") && old.note.contains("自動完成"));
     let net = claim_outcome(Err(CallErr { code: String::new(), text: "連不上後台，請檢查網路".into() }));
     assert_eq!((net.state, net.note.as_str()), ("pending", "連不上後台，請檢查網路"));
-    assert_eq!(claim_outcome(Err(CallErr { code: "already_claimed".into(), text: error_text("already_claimed") })).state, "pending");
+    assert_eq!(claim_outcome(Err(CallErr { code: "already_claimed".into(), text: error_text("already_claimed") })).state, "other_account");
 }
 
 #[test]

@@ -7,6 +7,8 @@ import { isReservedSender } from "./reserved_sender.ts";
 import { CONTROL_CHARS } from "./control_chars.ts";
 import { NODE_ID_RE, UUID_RE as UUID } from "./id_format.ts";
 import { WEB_IDLE_OPTIONS } from "./web_idle.ts";
+import { visibleName } from "./visible_name.ts";
+import { type AccountSecurity, accountSecurity, securityPatch } from "./account_security.ts";
 
 export const ACCOUNT_ACTIONS = new Set(["account_bootstrap", "node_create", "node_claim", "node_update_request", "node_update_status", "node_setup_request", "node_setup_status", "node_setup_code_fetch", "node_device_key", "cloud_node_create", "cloud_node_list", "cloud_node_revoke", "cloud_node_rename", "account_name", "account_settings", "account_device_prefs", "account_chat_pins", "account_projects", "account_notice_prefs"]);
 
@@ -43,13 +45,12 @@ export function bearerToken(header: string | null | undefined): string | null {
   return m ? m[1] : null;
 }
 
-/** 顯示用的名字：去控制字元、限長；取不到就回 null */
 export function cleanDisplayName(v: unknown): string | null {
   if (typeof v !== "string") return null;
-  const s = v.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim();
+  const s = visibleName(v.replace(/[\u0000-\u001f\u007f-\u009f]/g, ""));
   if (!s) return null;
   const t = Array.from(s).slice(0, 40).join("");
-  return isReservedSender(s) || isReservedSender(t) ? null : t; // 寄件名保留字檢查（見 reserved_sender.ts）：帳號名、雲端代理名、登入帶來的名字都不能是系統通知的名字
+  return isReservedSender(s) || isReservedSender(t) ? null : t;
 }
 
 export interface NodeCreateInput {
@@ -79,6 +80,7 @@ const ERR_STATUS: Record<string, number> = {
   not_found: 404,
   asn_offline: 409,
   asn_outdated: 409,
+  login_window_unavailable: 409,
   unsupported_platform: 409,
   rate_limited: 429,
   too_large: 413,
@@ -253,7 +255,12 @@ export async function handleAccountAction(
       if (typeof o.other_account_auto !== "boolean") return { status: 400, body: { error: "bad_request" } };
       auto = o.other_account_auto;
     }
-    const { data, error } = await deps.rpc("asn_account_settings", { p_user: user.id, p_ai_wake_limit: limit, ...(auto === null ? {} : { p_other_account_auto: auto }) });
+    let security: Partial<AccountSecurity> | null = null;
+    if (o.security !== undefined && o.security !== null) {
+      security = securityPatch(o.security);
+      if (!security) return { status: 400, body: { error: "bad_request" } };
+    }
+    const { data, error } = await deps.rpc("asn_account_settings", { p_user: user.id, p_ai_wake_limit: limit, ...(auto === null ? {} : { p_other_account_auto: auto }), ...(security === null ? {} : { p_security: security }) });
     if (error) { console.error("account_settings", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
@@ -262,7 +269,8 @@ export async function handleAccountAction(
     if (idle.error && idleMinutes === null) console.error("account_settings web_idle read", idle.error);
     const idleData = idle.error ? null : (idle.data as Record<string, unknown> | null);
     if (typeof idleData?.error === "string") return mapError(idleData.error);
-    return { status: 200, body: { ai_wake_limit: d.ai_wake_limit, ...(typeof d.other_account_auto === "boolean" ? { other_account_auto: d.other_account_auto } : {}), ...(typeof idleData?.web_idle_minutes === "number" ? { web_idle_minutes: idleData.web_idle_minutes } : {}) } };
+    const stored = accountSecurity(d.security);
+    return { status: 200, body: { ai_wake_limit: d.ai_wake_limit, ...(typeof d.other_account_auto === "boolean" ? { other_account_auto: d.other_account_auto } : {}), ...(typeof idleData?.web_idle_minutes === "number" ? { web_idle_minutes: idleData.web_idle_minutes } : {}), ...(stored ? { security: stored } : {}) } };
   }
 
   if (action === "account_device_prefs") {
@@ -338,11 +346,11 @@ export async function handleAccountAction(
     const node = b.node;
     if (typeof node !== "string" || !NODE_ID_RE.test(node)) return { status: 400, body: { error: "bad_request" } };
     const kind = b.kind ?? "claude";
-    if (typeof kind !== "string" || !["claude", "codex", "agy", "grok"].includes(kind)) return { status: 400, body: { error: "bad_request" } };
-    // #1592：模式只有 install（安裝並登入，沒帶＝這個）與 relogin（只重新登入，電腦不會安裝任何東西）；重新登入只對 claude
+    if (typeof kind !== "string" || !["claude", "codex", "agy", "grok", "pi"].includes(kind)) return { status: 400, body: { error: "bad_request" } };
     const mode = b.mode ?? "install";
-    if (mode !== "install" && mode !== "relogin" && mode !== "relogin_phone") return { status: 400, body: { error: "bad_request" } };
+    if (mode !== "install" && mode !== "relogin" && mode !== "relogin_phone" && mode !== "login_window") return { status: 400, body: { error: "bad_request" } };
     if ((mode === "relogin" || mode === "relogin_phone") && kind !== "claude") return { status: 400, body: { error: "bad_request" } };
+    if ((mode === "login_window") !== (kind === "pi")) return { status: 400, body: { error: "bad_request" } };
     const opt = (v: unknown, re: RegExp, max: number) => v == null ? null : (typeof v === "string" && v.length <= max && re.test(v) ? v : undefined);
     const payload = opt(b.payload, /^[\x20-\x7e]+$/, 1024);
     const sig = opt(b.sig, /^[A-Za-z0-9_-]{86}$/, 86);
@@ -364,12 +372,10 @@ export async function handleAccountAction(
     if (error) { console.error("node_setup_request", error); return { status: 500, body: { error: "internal" } }; }
     const d = data as Record<string, unknown>;
     if (typeof d?.error === "string") return mapError(d.error);
-    // 這台已經有進行中的請求時，多帶那筆的種類（手機據此說「這台已經有一個進行中的請求」）
     const already = d?.already === true;
-    return { status: 200, body: { ok: true, already, state: d?.state, ...(already && typeof d?.kind === "string" ? { kind: d.kind } : {}), ...(already && (d?.mode === "install" || d?.mode === "relogin" || d?.mode === "relogin_phone") ? { mode: d.mode } : {}) } };
+    return { status: 200, body: { ok: true, already, state: d?.state, ...(already && typeof d?.kind === "string" ? { kind: d.kind } : {}), ...(already && (d?.mode === "install" || d?.mode === "relogin" || d?.mode === "relogin_phone" || d?.mode === "login_window") ? { mode: d.mode } : {}) } };
   }
 
-  // #933：手機取回電腦放的密文（本人；只回自己送出的那一筆；取一次就清）。
   if (action === "node_setup_code_fetch") {
     const rid = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>).rid : null;
     if (typeof rid !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(rid)) return { status: 400, body: { error: "bad_request" } };

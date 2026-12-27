@@ -20,8 +20,8 @@ impl Core {
     pub(super) fn deliver_raw(&mut self, id: &str, at: Option<&PartnerId>, to: &str, text: &str) -> Result<(), String> {
         let eng = self.engine_of(at);
         if eng != "claude" {
-            return match &self.engines {
-                Some(e) => e.deliver(&eng, id, to, text),
+            return match self.engines.as_ref().zip(at) {
+                Some((e, p)) => e.deliver(&eng, p, id, to, text),
                 None => Err(format!("沒有載入「{eng}」引擎")),
             };
         }

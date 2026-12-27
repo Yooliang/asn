@@ -177,7 +177,8 @@
     },
     "cloud": {
       "supported": false,
-      "why": "沒有自己的雲端代理"
+      "why": "沒有自己的雲端代理",
+      "status": "cannot"
     }
   }
 }

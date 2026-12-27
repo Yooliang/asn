@@ -394,18 +394,18 @@ test('文件：門鈴 anon 沒設環境變數時現讀官網公開設定，無�
   } finally { fs.rmSync(d, { recursive: true, force: true }) }
 })
 
-test('#5117 attach.mjs：OFFICIAL_HOSTS 照後端網址分流（relay 只認 relay、Supabase 互認、自訂只認同主機）', async () => {
-  const src = blocks()['attach.mjs']
-  assert.match(src, /OFFICIAL_HOSTS = baseHost === RELAY_HOST \? \[RELAY_HOST\] : baseHost === LEGACY_HOST \? \[RELAY_HOST, LEGACY_HOST\] : \[baseHost\]/)
+test('#5117 附件網址：主機照後端網址分流（relay 只認 relay、Supabase 互認、自訂只認同主機），通訊協定也要一樣', async () => {
+  const { officialHosts, onRelayHost } = await import('../node/lib.mjs')
   const RELAY = 'relay.myasn.app', LEGACY = 'etccgmkrosbzpltudlgt.supabase.co'
-  const pick = baseHost => {
-    const m = /const RELAY_HOST = '([^']+)', LEGACY_HOST = '([^']+)'/.exec(src)
-    assert.deepEqual([m[1], m[2]], [RELAY, LEGACY])
-    return baseHost === m[1] ? [m[1]] : baseHost === m[2] ? [m[1], m[2]] : [baseHost]
-  }
-  assert.deepEqual(pick(RELAY), [RELAY])
-  assert.deepEqual(pick(LEGACY), [RELAY, LEGACY])
-  assert.deepEqual(pick('relay.example.test'), ['relay.example.test'])
+  assert.deepEqual(officialHosts(RELAY), [RELAY])
+  assert.deepEqual(officialHosts(LEGACY), [RELAY, LEGACY])
+  assert.deepEqual(officialHosts('relay.example.test'), ['relay.example.test'])
+  const official = `https://${RELAY}`
+  assert.equal(onRelayHost(`https://${RELAY}/storage/v1/x?token=1`, official), true)
+  assert.equal(onRelayHost(`https://${LEGACY}/storage/v1/x`, official), false)
+  assert.equal(onRelayHost(`http://${RELAY}/storage/v1/x`, official), false, '正式環境只收 https')
+  assert.equal(onRelayHost(`https://${RELAY}:8443/x`, official), false)
+  for (const bad of [undefined, null, '', 'not a url']) assert.equal(onRelayHost(bad, official), false)
 })
 
 test('參考實作 recv.mjs：門鈴照種類分流，群組鈴只拉群組、名單等無關鈴不拉、沒帶種類照舊全拉、全拉失敗後群組鈴不吞掉 inbox 重試（#4927）', async () => {

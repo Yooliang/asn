@@ -2,6 +2,8 @@
 // 過去名單轉換、對話標題、名牌、名單灰字、群組排序、詳情各寫一份清單，橋多送一種狀態、前端就悄悄當成線上；
 // 現在所有地方都從這裡取，test/ui/partner-status-contract.test.mjs 會和 Rust 原始碼雙向比對。
 
+import { t } from '../i18n/t.mjs'
+
 /**
  * 橋或其他來源回報的原始狀態值 → 畫面狀態。
  * origin：bridge＝Rust 橋會送（守門測試要求 Rust 真的有送、而且這裡有登記）；
@@ -35,6 +37,7 @@ export const RAW_STATUS = Object.freeze({
  *   發：線上、忙碌、暫離、等你按確認；不發：執行中（程序掃描條目，每次本機啟動一個 CLI 都會出現）、已停止、
  *   要重新登入、額度用完、狀態不明、暫時不可用。
  */
+const MAYBE_STUCK = t('partner.maybe_stuck')
 export const SCREEN_STATUS = Object.freeze({
   online: { label: '線上', plate: '在線', note: '', rank: 0, live: true, announces: true },
   busy: { label: '忙碌', plate: '忙碌', note: '忙碌', rank: 1, live: true, announces: true },
@@ -47,6 +50,7 @@ export const SCREEN_STATUS = Object.freeze({
   quota: { label: '額度用完', plate: '額度用完', note: '額度用完', rank: null, live: true, announces: false },
   unknown: { label: '狀態不明', plate: '狀態不明', note: '狀態不明', rank: null, live: true, announces: false },
   unavailable: { label: '暫時不可用', plate: '暫時不可用', note: '', rank: null, live: true, announces: false },
+  maybe_stuck: { label: MAYBE_STUCK, plate: MAYBE_STUCK, note: MAYBE_STUCK, hint: t('partner.maybe_stuck_hint'), look: 'away', rank: 2, live: true, announces: false },
 })
 
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k)
