@@ -200,7 +200,7 @@ fn identify(p: &ProcInfo) -> Option<(&'static str, Vec<String>)> {
 const NON_RUN_SUBCOMMANDS: &[&str] = &["mcp", "login", "logout", "config", "install", "update", "upgrade", "doctor", "auth", "plugin", "plugins", "setup-token", "completion"];
 
 fn is_run(engine: &str, args: &[String]) -> bool {
-    if !is_invocation(args) {
+    if !is_invocation(args) || is_login_page(engine, args) {
         return false;
     }
     if engine == "claude" {
@@ -215,6 +215,12 @@ fn is_invocation(args: &[String]) -> bool {
 
 pub fn interactive_run(p: &ProcInfo) -> Option<(&'static str, Vec<String>)> {
     identify(p).filter(|(e, args)| is_invocation(args) && !is_background(e, args))
+}
+
+const DSH_LOGIN_PAGE: [&str; 3] = ["web", "--port", "0"];
+
+fn is_login_page<S: AsRef<str>>(engine: &str, args: &[S]) -> bool {
+    engine == "deepseek" && args.iter().map(AsRef::as_ref).eq(DSH_LOGIN_PAGE)
 }
 
 const DSH_WITHOUT_TERMINAL: &[&str] = &["web", "headless", "acp", "sdk", "sdk-minimal"];
@@ -470,7 +476,7 @@ pub fn scan_system_excluding(skip: &[u32]) -> Vec<ProcAgent> {
 
 #[cfg(not(windows))]
 mod imp {
-    use super::{engine_of_name, engine_of_script, exe_stem, ProcInfo, RUNTIMES};
+    use super::{engine_of_name, engine_of_script, exe_stem, is_login_page, ProcInfo, RUNTIMES};
     use std::io::Read;
     use std::os::unix::fs::MetadataExt;
     use std::path::Path;
@@ -547,7 +553,8 @@ mod imp {
         if script.is_empty() || script[0] == b'-' {
             return None;
         }
-        engine_of_script(&String::from_utf8_lossy(script))
+        let args: Vec<_> = fields.take_while(|a| !a.is_empty()).map(String::from_utf8_lossy).collect();
+        engine_of_script(&String::from_utf8_lossy(script)).filter(|e| !is_login_page(e, &args))
     }
 }
 

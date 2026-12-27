@@ -262,6 +262,7 @@ fn _1917_新版_node_的主執行緒名字也認得出跑的是哪一家() {
     proc_dir(root, 91, 1, "MainThread", Some(&cmd(&["node", "/usr/lib/node_modules/@deepseek-ai/dsh/lib/bin.js", "headless", "x"])));
     proc_dir(root, 92, 1, "MainThread", Some(&cmd(&["node", "/srv/app/server.js"])));
     proc_dir(root, 93, 1, "dsh", None);
+    proc_dir(root, 95, 1, "MainThread", Some(&cmd(&["node", "/home/me/.npm-global/bin/dsh", "web", "--port", "0"])));
     proc_dir(root, 94, 1, "node", Some(&cmd(&["node", "/usr/lib/node_modules/@minimax-ai/code/cli.js"])));
     assert_eq!(names(root, 999), vec!["deepseek #90", "deepseek #91", "deepseek #93", "minimax #94"]);
 }

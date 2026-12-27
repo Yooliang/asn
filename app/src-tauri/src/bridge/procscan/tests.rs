@@ -209,3 +209,17 @@ fn dsh_1917_使用者自己開的列得進名單_沒有終端畫面的標背景(
     assert_eq!((one(&["node.exe", script, "plugin", "--profile", "tui", "add", "x"]), one(&["node.exe", script, "--version"])), (None, None));
     assert_eq!(one(&["codex", "--profile", "web"]), Some("codex #7（前景）".to_string()));
 }
+
+#[test]
+fn dsh_1917_asn_幫忙開的登入網頁不列進名單_使用者自己開的照列() {
+    let script = r"C:\Users\me\AppData\Roaming\npm\node_modules\@deepseek-ai\dsh\lib\bin.js";
+    let listed = |args: &[String]| {
+        let v: Vec<String> = ["node.exe", script].iter().map(|s| s.to_string()).chain(args.iter().cloned()).collect();
+        scan(&[ProcInfo { pid: 7, ppid: 1, exe: v[0].clone(), cmdline: v, start_secs: None, light: false }], 999).len()
+    };
+    let catalog: serde_json::Value = serde_json::from_str(include_str!("../../../../../shared/agent-tools.catalog.json")).unwrap();
+    let dsh = catalog["tools"].as_array().unwrap().iter().find(|t| t["id"] == "dsh").unwrap();
+    let command: Vec<String> = serde_json::from_value(dsh["loginCommand"].clone()).unwrap();
+    let login = &command[1..];
+    assert_eq!((listed(login), listed(&login[..1])), (0, 1), "開登入網頁的指令和這裡認的要是同一句");
+}
