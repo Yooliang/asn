@@ -54,7 +54,6 @@ test('計時顯示', () => {
   assert.equal(formatCallTime(-5), '00:00')
 })
 
-// ---------- 通話流程 ----------
 function rig({ ready = true, micError = '', recognized = '你好嗎' } = {}) {
   const r = { sent: [], spoken: [], transcribed: 0, micStops: 0, micStarts: 0, timers: new Map(), nextTimer: 1, time: 1_000, listeners: new Set(), recognized, ready }
   r.mic = {
@@ -222,7 +221,6 @@ test('#8485 通話：沒送出去的那句不再等回信，三分鐘後不會�
   await r.call.end()
 })
 
-// ---------- 接線與守門 ----------
 test('接進語音功能：通話只用辨識與念出的指令，不自己寄信；通話中麥克風輸入讓路', async () => {
   const calls = []
   const take = build([0.6, 0.002, false], [1.5, 0.1, true], [1.5, 0.002, false])
