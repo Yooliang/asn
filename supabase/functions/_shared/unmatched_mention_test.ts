@@ -1,4 +1,3 @@
-// #898：群組點名不在群組裡的夥伴。發言者要知道沒點到；這種訊息不能當成「沒點名的 AI 訊息」去叫醒別人。
 import { assertEquals } from "jsr:@std/assert@1";
 import { isSilentAiMsg, parseMentions, postMessage, type RoomDeps, type RoomMember, unmatchedMentions } from "./rooms.ts";
 
