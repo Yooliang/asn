@@ -16,18 +16,33 @@ export const DEMO_CHATS = Object.freeze({
   ],
 })
 
-export const demoBackend = (chats, clock = () => Date.now()) => {
-  const opened = clock()
+export const DEMO_SELF = 'P'
+export const DEMO_NAME_TAKEN = '這個名字已經有一位夥伴在用了'
+
+export const demoBackend = ({ chats, self, nameTaken }, clock = () => Date.now()) => {
+  const startedAt = clock()
   const iso = ms => new Date(ms).toISOString()
   const keyOf = (node, agent) => `${node}|${agent ?? ''}`
   let made = 0
   const newId = () => `00000000-0000-4000-8000-${String(++made).padStart(12, '0')}`
   const seed = ({ dir, minutes, body }) => {
-    const at = iso(opened - minutes * 60_000)
+    const at = iso(startedAt - minutes * 60_000)
     return { id: newId(), dir, body, created_at: at, delivered_at: at, acked_at: at }
   }
   const logs = new Map(Object.entries(chats).map(([key, rows]) => [key, rows.map(seed)]))
-  const sent = new Map()
+  const sent = new Map(), names = new Map(), opened = new Map(), launched = new Set()
+  const engineOf = profile => /^(codex|gemini|grok)/.exec(String(profile ?? ''))?.[1]
+  const withChanges = r => ({ ...r, members: r.members.map(m => ({ ...m, name: names.get(m.id) ?? m.name, agents: [...(m.agents ?? []), ...(opened.get(m.id) ?? [])] })) })
+  const openPartner = async (node, { name, cwd, profile, model }, next) => {
+    const now = withChanges(await next('relay_list')).members.find(m => m.id === node)
+    if (now?.agents.some(a => a.name === name)) throw nameTaken
+    const partner = { name, status: 'idle', cwd_label: String(cwd ?? '').split(/[\\/]/).filter(Boolean).at(-1) ?? name, partner_id: `p_${newId().replaceAll('-', '').slice(-20)}` }
+    opened.set(node, [...(opened.get(node) ?? []), { ...partner, ...(engineOf(profile) ? { engine: engineOf(profile) } : {}), ...(model ? { model } : {}) }])
+  }
+  const rename = ({ node, name }) => {
+    names.set(node, name)
+    return { ok: true, name, changed: true, ...(node === self ? { self_renamed: true, window_name: name } : {}) }
+  }
   const acts = {
     relay_chat_history: ({ node, agent, before, limit }) => ({
       messages: (logs.get(keyOf(node, agent)) ?? []).filter(m => !before || m.created_at < before).slice(-(limit || 50)),
@@ -39,8 +54,25 @@ export const demoBackend = (chats, clock = () => Date.now()) => {
       return { id }
     },
     relay_sent_status: ({ ids }) => ({ status: ids.filter(id => sent.has(id)).map(id => ({ id, delivered_at: sent.get(id), acked_at: null, replied_at: null })) }),
+    device_rename: rename,
+    android_known_rename: rename,
+    partner_launch_local: async ({ req }, next) => { await openPartner(self, req, next); return { ok: true } },
+    relay_launch: async ({ body }, next) => {
+      await openPartner(body.node, body, next)
+      const id = newId()
+      launched.add(id)
+      return { id }
+    },
   }
-  return async (cmd, args, next) => (Object.hasOwn(acts, cmd) ? acts[cmd](args ?? {}) : next(cmd, args))
+  const seen = {
+    relay_list: withChanges,
+    relay_launchers: (r, { ids }) => ({ ...r, launches: (ids ?? []).filter(id => launched.has(id)).map(id => ({ id, status: 'ok' })) }),
+  }
+  return async (cmd, args, next) => {
+    if (Object.hasOwn(acts, cmd)) return acts[cmd](args ?? {}, next)
+    const r = await next(cmd, args)
+    return Object.hasOwn(seen, cmd) && r ? seen[cmd](r, args ?? {}) : r
+  }
 }
 
-export const DEMO_BACKEND_JS = `window.__smokeAround.push((${demoBackend.toString()})(${JSON.stringify(DEMO_CHATS)}));`
+export const DEMO_BACKEND_JS = `window.__smokeAround.push((${demoBackend.toString()})(${JSON.stringify({ chats: DEMO_CHATS, self: DEMO_SELF, nameTaken: DEMO_NAME_TAKEN })}));`
