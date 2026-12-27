@@ -27,7 +27,7 @@ answers.relay_group = async ({ action, body }) => {
   return {}
 }
 reset()
-globalThis.__TAURI__.event.emit = async (name, p) => { if (name === 'asn:room') back.told.push(structuredClone(Vue.toRaw(p).cards.map(c => [c.id, c.busy, c.statusText]))) }
+globalThis.__TAURI__.event.emit = async (topic, p) => { if (topic === 'asn:room') back.told.push(structuredClone(Vue.toRaw(p).cards.map(c => [c.id, c.busy, c.statusText]))) }
 
 const roster = await import('../../ui/pages/list/core-roster.mjs')
 const { decideCard, openChat, activateTab } = await import('../../ui/pages/list/chat-open.mjs')
@@ -79,7 +79,7 @@ test('#8483 同意沒送到：寫出原因，鈕恢復可以再按，另一張�
   back.failDecide = '連線失敗'
   await press('c1', '同意')
   assert.ok(card('c1').querySelector('.asn-status').textContent.trim())
-  assert.equal(card('c2').querySelector('.asn-status'), null)
+  assert.ok(!card('c2').querySelector('.asn-status'))
   assert.deepEqual([off('c1'), off('c2')], [[false, false], [false, false]])
   back.failDecide = ''
   await press('c1', '同意')
