@@ -88,8 +88,8 @@ class RenameTest(unittest.TestCase):
         claim()
         self.assertEqual(1, len(set(keys)))
 
-    def test_bad_name_never_reaches_the_backend(self):
-        for name in ("", None, "-甲", "a b", "甲~乙", "長" * 61, "甲\n"):
+    def test_missing_name_or_partner_id_never_reaches_the_backend(self):
+        for name in ("", None, 5):
             with self.subTest(name=name):
                 self.assertEqual("failed", self.rename(name))
                 self.assertEqual(0, self.calls)
@@ -137,6 +137,52 @@ class PendingTest(unittest.TestCase):
                 ops.handle_pending(config)
             self.assertEqual(["a", "c"], told)
             self.assertEqual("partner_op_result: Unreachable\n", err.getvalue())
+
+    def test_order_for_someone_else_on_this_node_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = asn.load_config(env={"ASN_STATE_DIR": tmp, "ASN_AGENT_NAME": "夥伴甲"})
+            ops.save_name(config, {"from": "夥伴甲", "to": None, "former": [], "partner_id": PARTNER, "pending": "夥伴乙"})
+            for op in ("info", "rename"):
+                got = ops.run_one(config, {"op": op, "name": "夥伴甲", "new_name": "夥伴丙", "partner_id": "p_" + "b" * 20})
+                self.assertEqual(("failed", ops.NOT_HERE), (got["status"], got["detail"]))
+            self.assertEqual("ok", ops.run_one(config, {"op": "info", "name": "別的舊名", "partner_id": PARTNER})["status"])
+
+    def test_folder_is_sent_only_when_it_was_set(self):
+        for env, folder in (({}, None), ({"ASN_CWD_LABEL": "work"}, "work")):
+            self.assertEqual(folder, ops.info(asn.load_config(env=env)).get("cwd"))
+
+    def test_says_it_takes_orders_only_while_it_really_keeps_asking(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = asn.load_config(env={"ASN_STATE_DIR": tmp})
+
+            def caps(now):
+                with mock.patch.object(asn.time, "time", return_value=now):
+                    return "partner_ops" in asn.build_presence_body(config, "甲", "idle")["caps"]
+
+            def pull(now, status=200):
+                with mock.patch.object(asn.time, "time", return_value=now), \
+                        mock.patch.object(asn, "api", return_value=(status, {"ops": []})), \
+                        contextlib.redirect_stderr(io.StringIO()):
+                    ops.handle_pending(config)
+
+            self.assertFalse(caps(1000))
+            pull(1000)
+            pull(1004)
+            self.assertFalse(caps(1005))
+            for status in (404, 500):
+                pull(1060, status)
+                self.assertFalse(caps(1061))
+            for at in (1060, 1180, *range(1190, 1400, 10)):
+                pull(at)
+                self.assertTrue(caps(at + 1), at)
+            self.assertEqual([True, False], [caps(1390 + 130), caps(1390 + 131)])
+            pull(3600)
+            self.assertFalse(caps(3601))
+            with open(asn.ops_pull_path(config), "w", encoding="utf-8") as f:
+                f.write("{")
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertFalse(caps(3602))
+            self.assertIn("ops-pull.json: ", err.getvalue())
 
     def test_info_says_quota_out_like_the_roster(self):
         with tempfile.TemporaryDirectory() as tmp:

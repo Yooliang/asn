@@ -2,5 +2,8 @@
   "accounts.count_one": "{count} account",
   "accounts.count_other": "{count} accounts",
   "chat.no_such_message": "Message {n} isn't in this group yet.",
-  "common.cancel": "Cancel"
+  "common.cancel": "Cancel",
+  "partner.cloud_no_slash": "Cloud partners can't run commands like /{command}. Ask in plain words instead.",
+  "partner.cloud_offline": "This cloud partner is offline",
+  "partner.cloud_unread": "Not available"
 }

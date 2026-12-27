@@ -58,12 +58,12 @@
           "status": "done"
         },
         "slash": {
-          "status": "todo",
-          "why": "只當一般文字送過去；Muse 沒有讓外面執行指令的入口，要在送出前擋下，跟雲端共用那段一起做"
+          "status": "cannot",
+          "why": "Muse 沒有讓外面執行指令的入口；送出前擋下並說明，雲端共用那段寫好了，還沒進主線"
         },
         "rename": {
-          "status": "partial",
-          "why": "Muse 收到就會改；畫面和後台還沒開放改雲端夥伴的名字"
+          "status": "ready",
+          "why": "寫好了，還沒進主線"
         },
         "close": {
           "status": "na",
@@ -116,8 +116,8 @@
           "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
         },
         "info": {
-          "status": "partial",
-          "why": "Muse 收到就會回型號、位置、忙閒；畫面還沒開放看雲端夥伴的詳情。開始時間平台沒有給"
+          "status": "ready",
+          "why": "寫好了，還沒進主線；開始時間平台沒有給，寫讀不到"
         },
         "subagents": {
           "status": "partial",
