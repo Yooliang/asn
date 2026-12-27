@@ -1,3 +1,4 @@
+import { visibleName } from '../partner/partner-name.mjs'
 import { newClientId } from '../core/client-id.mjs'
 import { latestCall } from '../core/latest-call.mjs'
 import { CARDS_LOAD_FAILED, grantBody, grantDoneText, grantProblem, memberCards, withAiLabels } from './member-cards.mjs'
@@ -187,7 +188,7 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
   function loadManage() {
     const r = getRoom(state.roomId)
     if (!r) { state.members = []; state.addable = []; return }
-    const listed = String(r.name || '未命名的群組')
+    const listed = visibleName(r.name) || '未命名的群組'
     if (listed !== state.listName) state.roomName = state.listName = listed
     state.members = memberRows(r.members)
     state.addable = addableAi(getFriends(), r.members)
@@ -244,12 +245,12 @@ export function createGroupFlow({ api, copy, openRoom, refreshRooms, getFriends,
     await loadCards()
   })
   const canRename = () => {
-    const n = state.newName.trim()
+    const n = visibleName(state.newName)
     return state.host && n !== '' && n !== state.roomName
   }
   const rename = () => guard(async live => {
     if (!canRename()) return
-    const name = state.newName.trim(), before = state.roomName
+    const name = visibleName(state.newName), before = state.roomName
     await api.rename(state.roomId, name)
     await afterChange(live)
     if (live()) {
