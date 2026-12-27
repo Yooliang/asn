@@ -6,6 +6,9 @@ export const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 export const DIR = 'shared/vendors'
 const NEED_WHY = ['partial', 'ready', 'todo', 'cannot', 'na']
 const WITHOUT_WINDOW_TOO = ['waiting', 'answer', 'slash', 'rename', 'close', 'resume', 'come-back', 'handover', 'interrupt', 'info']
+const ROUTE_STATUS = ['todo', 'cannot']
+const WORKS = ['done', 'partial']
+const DEFINED = '(?:fn|const|static|struct|trait|enum|type|let|var|function|class|export|mod|def)'
 const TEXT_FIELDS = ['id', 'group', 'name', 'takes', 'gives', 'cannot']
 
 const json = p => JSON.parse(fs.readFileSync(path.join(ROOT, p), 'utf8'))
@@ -34,7 +37,7 @@ function placeError(place, readText) {
   const [file, symbol] = String(place).split('#')
   const text = readText(file)
   if (text === null) return `找不到檔案 ${file}`
-  if (symbol && !new RegExp(`\\b${symbol}\\b`).test(text)) return `${file} 裡沒有 ${symbol}`
+  if (symbol && !new RegExp(`\\b${DEFINED}\\s+(?:mut\\s+|default\\s+|async\\s+|function\\s+|const\\s+)*${symbol}\\b`).test(text)) return `${file} 裡沒有定義 ${symbol}`
   return ''
 }
 
@@ -84,6 +87,7 @@ export function checkContract(data, readText = readRepoText) {
       if (!r) { errs.push(`${where} 沒寫`); continue }
       if (r.supported === false) {
         if (!String(r.why ?? '').trim()) errs.push(`${where} 不支援，要寫 why`)
+        if (r.status !== undefined && !ROUTE_STATUS.includes(r.status)) errs.push(`${where} 整種開法用不到時，狀態只能寫 ${ROUTE_STATUS.join('、')}`)
         continue
       }
       for (const [id, cap] of Object.entries(r.items ?? {})) {
@@ -97,6 +101,13 @@ export function checkContract(data, readText = readRepoText) {
       }
     }
   }
+  for (const [name, { vendors: users, items }] of Object.entries(contract.sameProgram ?? {})) {
+    for (const id of items) {
+      if (!known.has(id)) errs.push(`contract.json 的 sameProgram「${name}」有沒定義的項目「${id}」`)
+      const said = users.map(u => [u, vendors[u]?.routes?.local?.items]).filter(([, own]) => WORKS.includes(own?.['mail-in']?.status)).map(([u, own]) => [u, own[id]?.status])
+      if (new Set(said.map(([, s]) => s)).size > 1) errs.push(`「${id}」是 ${name} 共用的同一支程式，狀態要一樣：${said.map(([u, s]) => `${u} 寫 ${s}`).join('、')}`)
+    }
+  }
   return errs
 }
 
@@ -107,7 +118,11 @@ export function gapsOf(data, { vendor, all = false } = {}) {
     if (vendor && vendor !== vendorId) continue
     for (const route of Object.keys(contract.routes)) {
       const caps = capsOf(data, vendorId, route)
-      if (!caps) continue
+      if (!caps) {
+        const { status = 'cannot', why } = vendors[vendorId].routes[route]
+        rows.push({ vendor: vendorId, label: vendors[vendorId].label, route, id: '*', name: '整種開法', status, why, issues: [], shared: false })
+        continue
+      }
       for (const i of contract.items) {
         const cap = caps[i.id]
         const shared = !vendors[vendorId].routes[route].own && i.sharedOn.includes(route)

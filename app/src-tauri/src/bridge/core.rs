@@ -28,12 +28,13 @@ use std::sync::{Arc, Mutex};
 
 mod dup;
 mod ack_retry;
-mod fail_notice;
+pub(in crate::bridge) mod fail_notice;
 mod upstream_retry;
 mod held_notice;
 mod login_notice;
 mod stuck_prompt_notice;
 mod auto_continue_notice;
+pub(in crate::bridge) mod account_security_sync;
 mod misroute;
 pub mod rotate;
 mod quota;
@@ -495,7 +496,9 @@ pub struct Core {
     own_device: std::sync::Mutex<(Option<String>, u64)>,
     mod_src: Arc<dyn Fn() -> Option<Value> + Send + Sync>,
     mod_sent: Option<(String, u64)>,
+    pub security_applied: Arc<dyn Fn(&std::path::Path) + Send + Sync>,
     legacy_src: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
+    stalled_src: Arc<dyn Fn() -> crate::key_tables::SessionIdTable<u64> + Send + Sync>,
     roster_fp: Option<String>,
     roster_at: u64,
     remote_flags_sent: Option<(bool, bool)>,

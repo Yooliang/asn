@@ -122,8 +122,8 @@
           "why": "看得到它開的子代理名稱，有在做就不會被當成卡住；背景指令看不到"
         },
         "stuck": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "五分鐘沒有動靜就自動停下這一輪，並寫信告訴寄件人；名單上不會寫「可能停住了」"
         },
         "context": {
           "status": "done"
@@ -173,6 +173,7 @@
     },
     "cloud": {
       "supported": false,
+      "status": "todo",
       "why": "它有自己的雲端代理 MaxClaw，ASN 還沒接，也沒試過接不接得上"
     }
   }

@@ -13,6 +13,7 @@ import { plainMessage } from '../../lib/notice/plain-errors.mjs'
 import { avatarFromFile } from '../../lib/avatar/avatar-canvas.mjs'
 import { RESIZE_DIRS, authApi, createWindowHub, ctl, emit, fpShowCancel, initFrame, knownDeviceApi, resizeFrom, siteApi, cloudApi } from '../../lib/core/tauri.mjs'
 import { NOTICE_API } from '../../lib/settings/notice-prefs.mjs'
+import { LOGIN_URL_HUB } from '../../lib/account/login-url.mjs'
 import { TAKEOVER_API } from '../../lib/partner/takeover.mjs'
 import { takeoverApi } from './takeover-api.mjs'
 import { createReleasesLoader } from '../../lib/update/releases.mjs'
@@ -122,6 +123,7 @@ app.component('asn-button', AsnButton)
 app.component('asn-status', AsnStatus)
 await loadAvatarStyle(currentAvatarStyle())
 app.provide(NOTICE_API, authApi)
+app.provide(LOGIN_URL_HUB, eventHub)
 app.provide(TAKEOVER_API, takeoverApi)
 app.mount('#app')
 guardBlankScreen(document.getElementById('app'))

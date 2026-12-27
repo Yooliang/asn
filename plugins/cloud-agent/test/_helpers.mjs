@@ -11,7 +11,7 @@ export const repoDir = path.join(here, '../../..')
 export const skillDir = path.join(repoDir, 'site_official/public/skill')
 export const doc = fs.readFileSync(path.join(skillDir, 'asn-cloud-agent.md'), 'utf8').replace(/\r\n/g, '\n')
 
-const NODE_FILES = ['lib', 'claim', 'recv', 'link', 'send', 'inbox', 'room', 'watch', 'attach', 'check', 'report-data', 'report', 'ops', 'claude-hook', 'grok-hook', 'codex-hook'].map(n => `${n}.mjs`)
+const NODE_FILES = ['lib', 'claim', 'recv', 'link', 'send', 'inbox', 'room', 'watch', 'attach', 'check', 'report-data', 'report', 'ops', 'doing', 'asking', 'ask', 'claude-hook', 'grok-hook', 'codex-hook'].map(n => `${n}.mjs`)
 const read = rel => fs.readFileSync(path.join(pluginDir, rel), 'utf8').replace(/\r\n/g, '\n')
 
 export const blocks = () => Object.fromEntries([...NODE_FILES.map(n => [n, read(`node/${n}`)]), ...LINK_FILES.map(f => [path.basename(f), sourceText(f)])])

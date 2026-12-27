@@ -18,6 +18,7 @@ export const SCREEN_TO_STATE = Object.freeze({
   'login-required': 'held',
   quota: 'held',
   unavailable: 'held',
+  maybe_stuck: 'maybe_stuck',
 })
 
 const ENGINE_VIA = 'engine'

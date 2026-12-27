@@ -155,27 +155,31 @@ impl Desk<'_> {
         let key = clean_key(key).ok_or(BAD_KEY)?;
         let round = self.turn();
         let balance = fetch(self.url, key, now_ms).await?;
+        let mut last = self.last();
+        if last.round != round {
+            elog!("[ASN] 核對 DeepSeek 金鑰時，這台的金鑰被移除或換掉了，這次不存");
+            return Err(NOT_SAVED);
+        }
         self.vault.write(key).map_err(|why| {
             elog!("[ASN] 存 DeepSeek 金鑰失敗：{why}");
             NOT_SAVED
         })?;
-        self.settle(round, Ok(balance), now_ms);
+        (last.read, last.failure) = (Some((balance, now_ms)), None);
         Ok(())
     }
 
     pub async fn read(&self, now_ms: i64) -> Result<(), &'static str> {
-        let key = self.vault.read().ok_or(NO_KEY)?;
         let round = self.turn();
+        let key = self.vault.read().ok_or(NO_KEY)?;
         let got = fetch(self.url, &key, now_ms).await;
         self.settle(round, got, now_ms);
         Ok(())
     }
 
     pub fn forget(&self) {
-        let round = self.turn();
-        self.vault.delete();
         let mut last = self.last();
-        *last = Last { round, ..Default::default() };
+        self.vault.delete();
+        *last = Last { round: last.round + 1, ..Default::default() };
     }
 }
 

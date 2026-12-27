@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { catalogLabel, launchModelChoices } from '../../ui/lib/launch/model-catalog.mjs'
 import { launchModelView, pickedModel, remoteLaunchModelChoice } from '../../ui/lib/launch/remote-launch-models.mjs'
 import { NONE_TEXT } from '../../ui/lib/launch/remote-models.mjs'
+import { t } from '../../ui/lib/i18n/t.mjs'
 import { createModelLoader } from '../../ui/lib/launch/local-models.mjs'
 import { buildLaunchRequest } from '../../ui/lib/mobile/mobile-launch.mjs'
 
@@ -50,10 +51,10 @@ test('替別台開 Grok：那台說收得到 Grok 的型號，就出下拉、把
   assert.equal(send(launcher).model, 'grok-4.7')
 })
 
-test('替別台開 Grok：那台是舊版，不出下拉、不送型號，寫明要先更新', () => {
-  for (const launch_model_vendors of [undefined, ['claude', 'gemini']]) {
+test('替別台開 Grok：那台是舊版或沒說收得到，不出下拉、不送型號，寫明原因', () => {
+  for (const [launch_model_vendors, told] of [[undefined, NONE_TEXT], [['claude', 'gemini'], t('launch.model_not_taken')]]) {
     const c = remoteLaunchModelChoice(far({ launch_model_vendors }), row, 'acp')
-    assert.deepEqual([c.show, c.note], [false, NONE_TEXT])
+    assert.deepEqual([c.show, c.note], [false, told])
     assert.equal('model' in send(far({ launch_model_vendors })), false)
   }
 })

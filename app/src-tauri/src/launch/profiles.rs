@@ -22,6 +22,12 @@ pub struct Profile {
     pub disabled_reason: String,
 }
 
+impl Profile {
+    pub fn why_disabled(&self) -> Option<String> {
+        self.disabled.then(|| if self.disabled_reason.is_empty() { "這個模型目前無法從這裡啟動".into() } else { self.disabled_reason.clone() })
+    }
+}
+
 pub fn default_cwd_allow(home: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     for p in ["Github", "Projects", "projects", "Documents", "workspace"] {

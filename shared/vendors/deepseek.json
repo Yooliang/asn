@@ -126,8 +126,8 @@
           "why": "還沒寫"
         },
         "stuck": {
-          "status": "todo",
-          "why": "拿不到「最近有進度」的時間"
+          "status": "partial",
+          "why": "五分鐘沒有動靜就自動停下這一輪，並寫信告訴寄件人；名單上不會寫「可能停住了」"
         },
         "context": {
           "status": "done",
@@ -183,7 +183,8 @@
     },
     "cloud": {
       "supported": false,
-      "why": "沒有自己的雲端代理"
+      "why": "沒有自己的雲端代理",
+      "status": "cannot"
     }
   }
 }

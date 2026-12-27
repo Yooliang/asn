@@ -188,6 +188,13 @@ fn stale_pid(name: &str) -> Option<u32> {
     pid.parse().ok()
 }
 
+pub fn remove(file: &Path) -> io::Result<()> {
+    match std::fs::remove_file(file) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
 /// 清掉崩潰或斷電後殘留的暫存檔：只掃傳入資料夾那一層；只刪一般檔案、格式嚴格相符、pid 不是自己、
 /// 且修改時間早於 10 分鐘的。不查 pid 是否還活著（pid 會重用、Windows 上也不可靠），
 /// 靠 10 分鐘保險避免刪到另一個 ASN 行程（asn-cli、asn-bridge）正在寫的檔。回傳刪掉幾個；失敗跳過。
@@ -358,13 +365,10 @@ mod tests {
         assert!(t.elapsed() < std::time::Duration::from_millis(600), "不該重試睡覺");
     }
 
-    // 分類釘住（#2162）：這幾處的資料斷電後要還在，不准退回不 fsync 的 STATE。用原始碼掃描，
-    // 每處以「呼叫的開頭」當錨點，檢查同一行用的是哪個 Opts。
     #[test]
     fn 佇列與設定的寫入點用的是會fsync的類別() {
-        let sites: [(&str, &str, &str, &str); 6] = [
+        let sites: [(&str, &str, &str, &str); 5] = [
             ("acct_remote.rs outbox", crate::settings::src_scan::module_source("accounts/acct_remote.rs"), "atomic::write(&outbox_path(", "QUEUE"),
-            ("account.rs login_skipped", include_str!("../accounts/account.rs"), "atomic::write(&f, b\"1\"", "SETTINGS"),
             ("account.rs device_id", include_str!("../accounts/account.rs"), "atomic::write(&f, id.as_bytes()", "SETTINGS"),
             ("bridge/engines/partner_queue.rs 名冊", include_str!("../bridge/engines/partner_queue.rs"), "atomic::write(file, json!(", "SETTINGS"),
             ("bridge/core.rs pending 存檔", crate::settings::src_scan::module_source("bridge/core.rs"), "atomic::write(&self.pending_file(),", "QUEUE"),

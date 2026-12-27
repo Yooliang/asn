@@ -438,7 +438,7 @@ impl Op {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct OpResult {
     pub status: &'static str,
     pub detail: String,

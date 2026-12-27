@@ -125,8 +125,8 @@
           "why": "還沒寫"
         },
         "stuck": {
-          "status": "todo",
-          "why": "還沒寫"
+          "status": "partial",
+          "why": "五分鐘沒有動靜就自動停下這一輪，並寫信告訴寄件人；名單上不會寫「可能停住了」"
         },
         "context": {
           "status": "todo",
@@ -152,7 +152,8 @@
     },
     "pi": {
       "supported": false,
-      "why": "pi 0.86.1 起有 meta 這個提供者（/login meta 或金鑰），ASN 還沒接上"
+      "why": "pi 0.86.1 起有 meta 這個提供者（帳號或金鑰），ASN 這邊寫好了，程式在 Muse 那條，還沒併進來",
+      "status": "todo"
     },
     "cloud": {
       "own": true,

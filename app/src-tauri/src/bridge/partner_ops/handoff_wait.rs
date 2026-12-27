@@ -51,7 +51,7 @@ pub(crate) enum HandoffWait {
     WindowGone,
     /// 等的時候前任又被壓縮了，而且交接檔還沒寫出來：這一輪作罷。不算失敗、不關舊視窗（只有本機發起的交接會有，見 `Op::abandon`）
     Abandoned,
-    GaveUp(String),
+    GaveUp(OpResult),
 }
 
 /// 作罷時回報的結果（給人看的）：前任寫交接時又被壓縮了，再交接只會掉更多細節，所以這一次先不交接。
@@ -179,7 +179,7 @@ impl PartnerOps {
     /// 等前任把交接寫完（檔案出現且大小連續兩次相同）。不會因為前任還在忙就放棄；等到 `handoff_wait_ms` 才回 TimedOut。
     /// 唯一提早收手的情形是本機發起的交接（`op.abandon` 有值）：前任在等待中又被壓縮、交接檔還沒出現，回 Abandoned（沒有自訂的時間或次數上限，只看壓縮次數有沒有增加）。
     /// 等待中回報畫面階段：還有子代理就 `agents:N`、讀不到件數就 `agents`
-    pub(crate) fn wait_for_handoff(&self, op: &Op, t: &switch::Target, path: &Path, gave_up: &dyn Fn() -> Option<String>) -> HandoffWait {
+    pub(crate) fn wait_for_handoff(&self, op: &Op, t: &switch::Target, path: &Path, gave_up: &dyn Fn() -> Option<OpResult>) -> HandoffWait {
         let (total, poll) = (self.env.handoff_wait_ms(), self.env.handoff_poll_ms());
         let os = self.env.os();
         // 時間一律問 env（測試換成假時鐘，不真的睡）

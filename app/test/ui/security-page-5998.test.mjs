@@ -42,37 +42,39 @@ const mount = (catKey, over, props = {}) => mountComponent(SettingsPanel, { st: 
 const LOGIN_OK_P1 = `${KNOWN.loginOk}：${PHONE.label}`
 const SEVEN = ['允許我的其他設備替這台開新夥伴', '允許移動設備查看終端', SECURITY_TEXT.remoteControl, SECURITY_TEXT.permPhone, SECURITY_TEXT.allowSwitch, LOGIN_OK_P1]
 
-test('#5998 設定有「安全性」一類，電腦、手機、網頁都有；項目清單是單上的七項、全部標「僅限這台電腦」', () => {
+test('#5998 設定有「安全性」一類，電腦、手機、網頁都有；七項加「傳圖時保留位置」與「網頁自動登出」；資料夾、上限、手機登入標「僅限這台電腦」，其他標「全帳號」', () => {
   const cat = SETTING_CATS.find(c => c.key === SECURITY_KEY)
   assert.ok(cat, '設定分類裡要有安全性')
   assert.equal(cat.title, '安全性')
   assert.deepEqual(CAT_NEEDS['cat.security'], [])
   for (const caps of [capsDesktop, capsAndroid, capsWeb]) assert.ok(catsFor(caps, SETTING_CATS.map(c => c.key)).includes(SECURITY_KEY))
-  assert.equal(SECURITY_ITEMS.length, 7)
-  assert.deepEqual(SECURITY_ITEMS.flatMap(i => i.ops).sort(), ['acct-allow-switch', 'bridge-launch', 'bridge-mobile-view', 'bridge-perm-phone', 'known-login-ok', 'launch-cwd-add', 'launch-cwd-remove', 'launch-cwd-suggest', 'launch-max', 'launch-remote-control'])
-  for (const i of SECURITY_ITEMS) for (const op of i.ops) assert.equal(securityScope(op), SECURITY_SCOPE_TEXT.local, op)
+  assert.equal(SECURITY_ITEMS.length, 9)
+  assert.deepEqual(SECURITY_ITEMS.flatMap(i => i.ops).sort(), ['acct-allow-switch', 'app.photo-location', 'app.web-idle', 'bridge-launch', 'bridge-mobile-view', 'bridge-perm-phone', 'known-login-ok', 'launch-cwd-add', 'launch-cwd-remove', 'launch-cwd-suggest', 'launch-max', 'launch-remote-control'])
+  const LOCAL = ['known-login-ok', 'launch-cwd-add', 'launch-cwd-remove', 'launch-cwd-suggest', 'launch-max']
+  for (const i of SECURITY_ITEMS) for (const op of i.ops) assert.equal(securityScope(op), LOCAL.includes(op) ? SECURITY_SCOPE_TEXT.local : SECURITY_SCOPE_TEXT.account, op)
+  assert.equal(SECURITY_SCOPE_TEXT.account, '全帳號')
   assert.equal(SECURITY_SCOPE_TEXT.local, '僅限這台電腦')
   assert.equal(securityScope('closeTo'), '', '不在安全性頁的項目不標')
-  assert.equal(securityAside(['bridge-launch', 'launch-max']), SECURITY_SCOPE_TEXT.local, '#6287 整段都是僅限這台電腦，標在區段標題右邊')
-  assert.equal(securityAside(['bridge-launch', 'closeTo']), '', '#6287 一段裡範圍不一樣時，區段標題不標')
+  assert.equal(securityAside(['launch-cwd-add', 'launch-max']), SECURITY_SCOPE_TEXT.local, '#6287 整段都是僅限這台電腦，標在區段標題右邊')
+  assert.equal(securityAside(['bridge-launch', 'launch-max']), '', '#6287 一段裡範圍不一樣時，區段標題不標')
   assert.equal(securityAside([]), '')
   assert.equal(catSummary(SECURITY_KEY), SECURITY_TEXT.summary)
   assert.equal(catSummary(SECURITY_KEY, {}, { mobile: true }), SECURITY_TEXT.summary)
 })
 
-test('#5998 電腦的安全性頁：七項都在；#6287 頂端不再有說明，「僅限這台電腦」標在每個區段標題右邊，不在項目底下另起一行', async () => {
+test('#5998 電腦的安全性頁：七項都在；全帳號的段排前面，僅限這台的段排後面，範圍標在每個區段標題右邊，不在項目底下另起一行', async () => {
   const m = mount(SECURITY_KEY)
   try {
     await settle(m)
     assert.ok(!textOf(m).includes('這頁決定你的其他設備能對這台電腦做什麼'), '頂端說明拿掉了')
     assert.equal(m.findAll('.asn-note').length, 1, '只剩每小時上限底下那句說明')
-    for (const label of SEVEN) assert.ok(switchOf(m, label), `少了「${label}」`)
+    for (const label of [...SEVEN, SECURITY_TEXT.photoLocation]) assert.ok(switchOf(m, label), `少了「${label}」`)
     assert.ok(m.find('section[aria-label="可以開新夥伴的資料夾"]'), '資料夾清單搬進來了')
     assert.ok(m.find('input[type="number"][min="1"][max="20"]'), '每小時上限搬進來了')
     assert.ok(textOf(m).includes('C:\\work'))
     const asides = m.findAll('.asn-sec-title').map(h => [h.childNodes[0].textContent.trim(), h.querySelector('.asn-sec-aside')?.textContent ?? ''])
-    assert.deepEqual(asides, [[SECURITY_TEXT.launchHead, '僅限這台電腦'], [SECURITY_TEXT.viewHead, '僅限這台電腦'], [SECURITY_TEXT.switchHead, '僅限這台電腦'], [SECURITY_TEXT.loginHead, '僅限這台電腦']])
-    assert.equal(m.findAll('small').filter(e => e.textContent === '僅限這台電腦' && !e.classList.contains('asn-sec-aside')).length, 0, '項目底下不再另起一行寫範圍')
+    assert.deepEqual(asides, [[SECURITY_TEXT.photoHead, '全帳號'], [SECURITY_TEXT.launchHead, '全帳號'], [SECURITY_TEXT.viewHead, '全帳號'], [SECURITY_TEXT.switchHead, '全帳號'], [SECURITY_TEXT.webIdleHead, '全帳號'], [SECURITY_TEXT.limitsHead, '僅限這台電腦'], [SECURITY_TEXT.loginHead, '僅限這台電腦']])
+    assert.equal(m.findAll('small').filter(e => ['僅限這台電腦', '全帳號'].includes(e.textContent) && !e.classList.contains('asn-sec-aside')).length, 0, '項目底下不再另起一行寫範圍')
     assert.ok(!switchOf(m, `${KNOWN.loginOk}：${OLD_PC.label}`), '沒開過的電腦不列（跟設備頁同一條規則）')
   } finally { m.unmount() }
 })
@@ -170,14 +172,14 @@ test('#5998 讀不到這台的橋設定時，安全性頁原位寫讀不到，�
   } finally { m.unmount() }
 })
 
-test('#5998 手機與網頁的安全性頁：同一份畫面，項目存在各台電腦上，只寫去哪裡改', async () => {
+test('#5998 手機與網頁的安全性頁：同一份畫面，只有全帳號的「傳圖時保留位置」，其他項目存在各台電腦上、只寫去哪裡改', async () => {
   for (const props of [{ phone: true, caps: capsAndroid }, { caps: capsWeb }]) {
     const m = mount(SECURITY_KEY, { bridge: undefined, launch: undefined }, props)
     try {
       await settle(m)
       assert.ok(textOf(m).includes(SECURITY_TEXT.phoneNote))
       assert.ok(!textOf(m).includes('這頁決定你的其他設備能對這台電腦做什麼'), '手機與網頁也不再有頂端說明')
-      assert.deepEqual(labels(m), [])
+      assert.deepEqual(labels(m), [SECURITY_TEXT.photoLocation])
     } finally { m.unmount() }
   }
 })

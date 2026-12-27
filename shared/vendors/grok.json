@@ -142,8 +142,8 @@
           ]
         },
         "stuck": {
-          "status": "done",
-          "why": "不等人發現：五分鐘沒有動靜就自動中止這一輪，並寫信告訴寄件人。用真的 Grok 接假模型試過，沒在 Windows 試"
+          "status": "partial",
+          "why": "五分鐘沒有動靜就自動停下這一輪，並寫信告訴寄件人；名單上不會寫「可能停住了」"
         },
         "context": {
           "status": "done",

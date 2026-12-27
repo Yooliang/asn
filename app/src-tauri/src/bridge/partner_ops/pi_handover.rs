@@ -147,6 +147,11 @@ impl PiSide<'_> {
     }
 }
 
+fn cannot_write(record: &Value, mail: &str) -> Option<OpResult> {
+    let why = pi_fail::of_mail(record, mail)?;
+    Some(if pi_fail::talk_broken(record, mail) { handover::wrote_none(&why) } else { failed(handoff_wait::fail_text(why.trim_end_matches('。'))) })
+}
+
 impl handover::HandoverSide for PiSide<'_> {
     fn shown(&self) -> DisplayName {
         DisplayName::new(&self.current_name())
@@ -168,7 +173,7 @@ impl handover::HandoverSide for PiSide<'_> {
         let w = self.window;
         let t = switch::Target { pid: w.pid, session_id: self.sid().into(), name: w.name.clone(), cwd: w.cwd.clone(), status: w.status.clone(), args: vec![] };
         let (home, id) = (self.ops.env.pi_home(), crate::rand_id::uuid_v4());
-        let told = self.ops.ask_in_window(self.op, &t, path, |text| pi::write_past_hold(&home, self.sid(), &id, &w.name, text, self.ops.env.now_ms()), &|| self.record(self.sid()).and_then(|v| pi_fail::of_mail(&v, &id)));
+        let told = self.ops.ask_in_window(self.op, &t, path, |text| pi::write_past_hold(&home, self.sid(), &id, &w.name, text, self.ops.env.now_ms()), &|| self.record(self.sid()).and_then(|v| cannot_write(&v, &id)));
         if told.is_err() {
             self.note_trouble("the unanswered handoff request is still in the inbox", pi::drop_mail(&home, self.sid(), &id));
         }

@@ -216,7 +216,7 @@ fn pi_換班_交接沒寫出來_或等的時候換了一段對話_舊的都不�
 
 #[test]
 fn pi_換班_它寫不了交接_馬上說原因_不等三小時_信還給它() {
-    for (error, told) in [("402 Insufficient Balance", "額度用完了"), ("aborted", "中途被停止")] {
+    for (error, told, new_chat) in [("402 Insufficient Balance", "額度用完了", false), ("401 Unauthorized", "需要登入", false), ("aborted", "中途被停止", false), ("400 messages: text content blocks must be non-empty", "這一輪出錯", true)] {
         let r = scene();
         r.env.write_on_tell.store(false, Ordering::SeqCst);
         r.env.wait_ms.store(1_000_000, Ordering::SeqCst);
@@ -230,6 +230,7 @@ fn pi_換班_它寫不了交接_馬上說原因_不等三小時_信還給它() {
         let res = hand_over(&r);
         assert!(res.status == "failed" && res.detail.contains(told) && res.detail.contains("舊視窗還在"), "{}", res.detail);
         assert!(r.os().slept.load(Ordering::SeqCst) < 100_000, "{error}");
+        assert_eq!((res.detail.contains("按「開新對話」"), res.result.is_some_and(|v| v["next"] == "new_chat")), (new_chat, new_chat), "{error}：對話壞了才叫人開新對話");
         untouched(&r);
     }
 }
