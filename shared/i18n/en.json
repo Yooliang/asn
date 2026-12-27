@@ -8,6 +8,8 @@
   "chat.line_too_often": "You've opened this too often. Come back in five minutes.",
   "chat.no_such_message": "Message {n} isn't in this group yet.",
   "chat.older_full": "Only the latest {n} messages are shown here. Older ones haven't been deleted.",
+  "chat.pair_no_seq": "The send didn't return a message number",
+  "chat.pair_not_opened": "Couldn't open this conversation",
   "common.cancel": "Cancel",
   "device.this_browser": "this browser",
   "device.this_computer": "this computer",
@@ -59,5 +61,7 @@
   "web.invite_clear_failed": "Couldn't clear the invite from the link: {why}",
   "web.invite_no_session": "Tab storage isn't available, so the invite from the link stays on this page only and is lost after the sign-in redirect",
   "web.invite_read_failed": "Couldn't read the invite from the link: {why}",
-  "web.invite_save_failed": "Couldn't keep the invite from the link in tab storage: {why}"
+  "web.invite_save_failed": "Couldn't keep the invite from the link in tab storage: {why}",
+  "web.pair_body": "This two-person chat request",
+  "web.pair_unknown_action": "Unknown two-person chat action"
 }

@@ -8,6 +8,8 @@ export const CATALOG = {
   "chat.line_too_often": { "zh-Hant": "開得太頻繁了，請五分鐘後再來", "en": "You've opened this too often. Come back in five minutes." },
   "chat.no_such_message": { "zh-Hant": "群組裡還沒有第 {n} 則。", "en": "Message {n} isn't in this group yet." },
   "chat.older_full": { "zh-Hant": "這裡最多顯示最近 {n} 則，更早的沒有刪掉，只是這裡看不到。", "en": "Only the latest {n} messages are shown here. Older ones haven't been deleted." },
+  "chat.pair_no_seq": { "zh-Hant": "兩人對話沒有回寄出的序號", "en": "The send didn't return a message number" },
+  "chat.pair_not_opened": { "zh-Hant": "兩人對話開不起來", "en": "Couldn't open this conversation" },
   "common.cancel": { "zh-Hant": "取消", "en": "Cancel" },
   "device.this_browser": { "zh-Hant": "這個瀏覽器", "en": "this browser" },
   "device.this_computer": { "zh-Hant": "這台電腦", "en": "this computer" },
@@ -60,4 +62,6 @@ export const CATALOG = {
   "web.invite_no_session": { "zh-Hant": "分頁暫存打不開，網址帶的邀請只留在這一頁，登入跳轉後就沒了", "en": "Tab storage isn't available, so the invite from the link stays on this page only and is lost after the sign-in redirect" },
   "web.invite_read_failed": { "zh-Hant": "網址帶的邀請讀不到：{why}", "en": "Couldn't read the invite from the link: {why}" },
   "web.invite_save_failed": { "zh-Hant": "網址帶的邀請存不進分頁暫存：{why}", "en": "Couldn't keep the invite from the link in tab storage: {why}" },
+  "web.pair_body": { "zh-Hant": "兩人對話的內容", "en": "This two-person chat request" },
+  "web.pair_unknown_action": { "zh-Hant": "不認得的兩人對話動作", "en": "Unknown two-person chat action" },
 }
