@@ -23,7 +23,9 @@ fn quota_of(rollout: &Path, now_ms: u64) -> Quota {
         };
         let windows = crate::codex_quota::windows_from_rate_limits(&json!({ "primary": slot("primary"), "secondary": slot("secondary") }), ts_ms(at)? as i64);
         let read_at = windows.first()?["read_at"].clone();
-        Some(json!({ "status": "ok", "read_at": read_at, "windows": windows }))
+        let mut read = json!({ "read_at": read_at, "windows": windows });
+        read["status"] = json!("ok");
+        Some(read)
     });
     view.map_or(Quota::Unknown, |v| quota_with_reason(&v, None, None, now_ms as i64).0)
 }

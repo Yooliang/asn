@@ -51,7 +51,7 @@ impl PartnerOps {
         } else if job.command == "status" {
             self.codex_status(&job.partner, sid)
         } else {
-            self.codex_named(job, sid)
+            self.codex_retitle(job, sid)
         };
         free();
         match done {
@@ -60,7 +60,7 @@ impl PartnerOps {
         }
     }
 
-    fn codex_named(&self, job: &CommandJob, sid: &str) -> Result<String, String> {
+    fn codex_retitle(&self, job: &CommandJob, sid: &str) -> Result<String, String> {
         if job.args.is_empty() {
             return Err(RENAME_HOW.into());
         }

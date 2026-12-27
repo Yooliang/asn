@@ -106,7 +106,7 @@ export function createAccountsUi({ invoke, api = makeAccountsApi(invoke), switch
     try { s.current = (await api.current()) ?? null; s.currentErr = '' } catch (e) { s.current = null; s.currentErr = errText(e) || CURRENT_UNREADABLE }
     try { s.grok = (await api.grokList()) ?? [] } catch { s.grok = [] }
     try { s.codex = (await api.codexCurrent()) ?? null; s.codexErr = '' } catch (e) { s.codex = null; s.codexErr = errText(e) }
-    try { s.codexSaved = (canSwitchVendor('codex') && await api.codexList()) || [] } catch (e) { s.codexSaved = []; console.warn('[ASN]', 'codex_accounts_list', e) }
+    try { s.codexSaved = (canSwitchVendor('codex') && await api.codexList()) || [] } catch { s.codexSaved = []; console.warn('[ASN]', 'codex_accounts_list failed') }
     await refreshMod()
     try { s.loginFailed = (await api.loginFailed()) === true } catch { s.loginFailed = false }
     await refreshQuota()
