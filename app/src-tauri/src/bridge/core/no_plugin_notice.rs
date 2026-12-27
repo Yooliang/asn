@@ -9,7 +9,7 @@ const GIVE_UP_MS: u64 = 3_600_000;
 pub(super) struct NoPluginNotice {
     since: Option<u64>,
     told: bool,
-    retry_at: u64,
+    pub(super) retry_at: u64,
 }
 
 impl Core {

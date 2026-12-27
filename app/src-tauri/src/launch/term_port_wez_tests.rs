@@ -9,7 +9,7 @@ use super::*;
 fn _2863_經trait問wezterm實作_與直接呼叫既有方法同結果() {
     use crate::launch::term_port::{TermPort, ViewMeta};
     let (rig, _) = mux_rig();
-    let (id, _) = rig.svc.start_pi(Path::new(&rig.cwd), &pi_argv(), &BTreeMap::new()).unwrap();
+    let id = rig.svc.start("grok", &rig.cwd, &rig.config).unwrap();
     let port: &dyn TermPort = &rig.svc;
     *rig.runner.inner.screen.borrow_mut() = "\x1b[31m紅".into();
     assert_eq!(port.text(&id).unwrap(), "\x1b[31m紅");
