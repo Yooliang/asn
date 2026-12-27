@@ -463,7 +463,7 @@ export class AsnCore {
   #inOrder = createSendOrder()
   async send(id, raw, opts = {}) {
     const voice = opts?.voice === true
-    const f = this.friends.get(id)
+    let f = this.friends.get(id)
     const text = String(raw ?? '').trim()
     if (!f || !text) return { ok: false, error: '沒有內容或找不到好友' }
     if (isNoticeFriend(f)) return { ok: false, error: '「通知」對話不能回信' }
@@ -472,8 +472,9 @@ export class AsnCore {
     let sent
     try { sent = await this.#inOrder(id, () => this.transport.send(payload)) } catch (e) { return opts?.keep === true ? { ok: false, error: e.message } : this.#fail(id, e) }
     const mid = typeof sent?.id === 'string' ? sent.id : null
-    opts?.sent?.()
+    opts?.sent?.(mid ?? undefined)
     this.#pushMine(id, { k: 'me', text, t: this.now(), ...(mid ? { id: mid } : {}), ...(voice ? { voice: true } : {}) })
+    f = this.friends.get(id) ?? f
     f.waiting = expectsReplyTo(f)
     f.replyTo = null
     f.known = true
@@ -485,7 +486,7 @@ export class AsnCore {
   }
 
   async sendAttachment(id, photo, caption = "") {
-    const f = this.friends.get(id)
+    let f = this.friends.get(id)
     if (!f || !(photo?.data || photo?.lost)) return { ok: false, error: '沒有內容或找不到好友' }
     if (isNoticeFriend(f)) return { ok: false, error: '「通知」對話不能回信' }
     const cap = String(caption ?? '').trim()
@@ -508,6 +509,7 @@ export class AsnCore {
     const mid = typeof r?.id === 'string' ? r.id : null
     this.#pushMine(id, { k: 'me', text: lack && !cap ? (r?.name || photo.name || '') : cap, t: now, ...(mid ? { id: mid } : {}), ...(photos.length ? { photos } : {}) })
     if (lack) notify('attach_lack', { text: lack }, this.#recordCtx(id, { t: now }))
+    f = this.friends.get(id) ?? f
     f.waiting = expectsReplyTo(f)
     f.replyTo = null
     f.known = true
@@ -671,8 +673,8 @@ export class AsnCore {
   async refreshSentStatus(why = 'poll') {
     if (typeof this.transport.sentStatus !== 'function') return
     if (!STATUS_FORCE_WHY.has(why)) {
-      if (!this.isActive()) return   // 分頁隱藏、視窗最小化、手機在背景：不查，回前景時補打
-      if (this.#lastStatusAt !== null && this.now() - this.#lastStatusAt < STATUS_MIN_GAP_MS) return
+      if (!this.isActive()) return
+      if (this.#lastStatusAt !== null && sinceMs(this.#lastStatusAt, this.now()) < STATUS_MIN_GAP_MS) return
     }
     if (this.statusPulling) { this.statusAgain = true; return }
     this.statusPulling = true
@@ -699,7 +701,6 @@ export class AsnCore {
     finally {
       this.statusPulling = false
       this.#lastStatusAt = this.now()
-      // 修剪：logs 裡已不存在的 id 不留
       const alive = new Set()
       for (const lg of this.logs.values()) for (const m of lg) if (m?.id) alive.add(m.id)
       for (const id of [...this.#polledAt.keys()]) if (!alive.has(id)) this.#polledAt.delete(id)
