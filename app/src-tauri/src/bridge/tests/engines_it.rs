@@ -4,7 +4,7 @@ use crate::bridge::engines::acp_admin::by_shown::ByShown;
 use std::path::{Path, PathBuf};
 use tokio::sync::mpsc::UnboundedReceiver;
 mod agy_steps_it; mod rename_3951_it; mod acp_down_it; mod acp_refused_7748_it; mod grok_handover_7824_it;
-mod reply_id_it; mod half_done_it; mod long_reply_it; mod acp_plan_it; mod acp_later_it;
+mod reply_id_it; mod half_done_it; mod long_reply_it; mod acp_plan_it; mod acp_later_it; mod reopen_twice_it;
 mod codex_usage_2760_it; mod acp_usage_2760_it; mod codex_state_4488_it; mod codex_closed_7689_it; mod codex_paused_7690_it; mod codex_restart_7708_it; mod quota_spent_8277_it;
 fn now() -> u64 {
     crate::heartbeat::now_ms()
@@ -2537,7 +2537,7 @@ async fn 通道信_重送一次還沒做完_通知寄件人_不再重送() {
     h.restart().await;
     h.core.pull("test", now()).await;
     h.wait("通知寄件人", |h| h.fr.sent().len() == 1).await;
-    assert!(h.bodies()[0].contains("沒有處理完"), "{}", h.bodies()[0]);
+    assert_eq!(h.bodies()[0], "[收發室] Gemini 收到了，但沒有做完：ASN 中途重開了兩次。這一輪可能做了一半，再寄一次之前先看一下。");
     h.wait("ack", |h| h.fr.acked() == vec![uid(1)]).await;
     assert!(!crate::bridge::channel_turns::resent(h.work.path(), &uid(1)));
     let log = bridge_log(&h);

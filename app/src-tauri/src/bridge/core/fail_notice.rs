@@ -38,6 +38,8 @@ fn room_fail_reason(why: &str) -> Option<&'static str> {
         Some("它的程式中途結束了")
     } else if has("中途被停止") {
         Some("它被停止了")
+    } else if has("ASN 中途重開") {
+        Some("ASN 中途重開了兩次")
     } else if has("網路斷線") {
         Some("網路斷線")
     } else if has("沒有在跑") || has("被關閉") || has("被停止") || has("正在關閉") || has("起不來") {
