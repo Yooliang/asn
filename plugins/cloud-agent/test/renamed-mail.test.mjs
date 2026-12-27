@@ -59,7 +59,7 @@ test('登記過之後拿掉箭頭、再改一次名，舊名字的信還是同�
   assert.deepEqual(await listed('小真,小芳'), { 1: '小真', 2: '小芳（信上寫 小明）', 3: '小芳（信上寫 小華）' })
   await recv('小真,小芳,小明')
   assert.deepEqual(await listed('小真,小芳,小明'), { 1: '小真', 2: '小明', 3: '小芳（信上寫 小華）' })
-  assert.deepEqual(await listed('小真,小美'), { 1: '小真', 2: '小真（信上寫 小明）', 3: '小真（信上寫 小華）' })
+  assert.deepEqual(await listed('小真,小芳'), { 1: '小真', 2: '小真（信上寫 小明）', 3: '小芳（信上寫 小華）' })
   const file = path.join(d, 'partner.json')
   fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), node: 'other' }))
   assert.deepEqual(await listed('小真,小芳'), { 1: '小真', 2: '小真（信上寫 小明）', 3: '小真（信上寫 小華）' })

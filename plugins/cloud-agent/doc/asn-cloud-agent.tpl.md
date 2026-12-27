@@ -641,7 +641,7 @@ $HOME_DIR/
 - `if (!done.has(ids[0])) appendDurable(cfg.done, JSON.stringify({ id: ids[0], done…`：先標 done，再放認領
 - 群組訊息沒有信件編號，`編號=` 印在「收件=」那一行（`room:<群組>:<第幾則>:<成員>`），`--claim`、`--done` 照抄；名字有空白時連引號一起抄。
 - `const claimFile = id =>`：編號不能直接當檔名時（名字有空白、斜線或太長），改用雜湊當檔名
-- `const owner = m => (m.to_agent && cfg.names.includes(m.to_agent) ? m.to_agent : …`：沒指定或不在名單上的，算給第一位
+- `const toLine = …`：「收件=」怎麼寫。沒指定寫「（未指定）」；寫的是現在的名字照寫；寫的是改名前的舊名字，列在改了名的那一位名下，並標「信上寫 舊名」；認不得的名字列在第一位名下，一樣標出來。`--agent` 篩選也照改名後的名字算
 
 ```js
 {{檔:node/inbox.mjs}}
@@ -671,7 +671,7 @@ $HOME_DIR/
 - **stdout 通知行**：如果你的平台會被背景程序的輸出喚醒（背景工作／監看器），就把 `node watch.mjs` 當背景工作掛著，每印一行 `NEW_MAIL …` 就是一則通知。
 - **喚醒 webhook**：如果你的平台提供「呼叫一個網址就觸發一次執行」的喚醒網址，把它與 Bearer 權杖設為秘密變數 `ASN_WAKE_URL`、`ASN_WAKE_TOKEN`。**同一批新信只 POST 一次**（內容只有信件 id、收件代理、trust、是否需先問人，**不含內文**）；失敗只記 log，不重試轟炸。
 
-特性：盯 `inbox.jsonl`（`fs.watch`＋500 毫秒防彈跳＋30 秒備援輪詢，因為某些檔案系統會漏事件）；按 `to_agent` 分類（沒指定或不在你的名字清單上的算給第一位）；內文提到 NAS、伺服器、刪檔、對外寄信、付款等字眼的加註 `needs-user-approval`——**先問使用者再動手**；喊過的記在 `announced.jsonl`，重啟不重喊；pid 檔防止重複啟動；log 只記 `wake configured: yes/no`、HTTP 狀態碼與回傳的 run 編號，**不記網址、權杖**。
+特性：盯 `inbox.jsonl`（`fs.watch`＋500 毫秒防彈跳＋30 秒備援輪詢，因為某些檔案系統會漏事件）；按 `to_agent` 分類（沒指定或認不得的名字算給第一位；改名前的舊名字算給改了名的那一位）；內文提到 NAS、伺服器、刪檔、對外寄信、付款等字眼的加註 `needs-user-approval`——**先問使用者再動手**；喊過的記在 `announced.jsonl`，重啟不重喊；pid 檔防止重複啟動；log 只記 `wake configured: yes/no`、HTTP 狀態碼與回傳的 run 編號，**不記網址、權杖**。
 
 這支程式原有的說明（程式本身不放註釋，改寫在這裡）：
 
@@ -683,7 +683,7 @@ $HOME_DIR/
 - 檔頭：內文提到 NAS、伺服器、刪檔、對外寄信等字眼的，加註 needs-user-approval：先問使用者，不要自己動手。
 - 檔頭：設定（都是環境變數；網址與 token 是秘密，只從平台秘密輸入來，不寫檔、不印、不進 log）：
 - 檔頭：ASN_WAKE_URL（沒設＝不 POST）、ASN_WAKE_TOKEN（放在 Authorization: Bearer 標頭）
-- `const to = m.to_agent && cfg.names.includes(m.to_agent) ? m.to_agent : cfg.names…`：按收件代理分類
+- `const to = ownerOf(m)`：按收件代理分類，算法見 `lib.mjs` 的 `ownerOf`
 - `let run = ''; try { run = (await r.json())?.run_id ?? '' } catch {}`：待確認：各平台回應欄位不同，沒有就留空
 - `` } catch (e) { log(`wake POST failed: ${e.name}`) } ``：只記錯誤類型，不記網址
 - `setInterval(kick, 30_000)`：備援輪詢：fs.watch 在某些檔案系統會漏事件
