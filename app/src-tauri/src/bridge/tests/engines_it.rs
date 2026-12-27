@@ -514,7 +514,7 @@ async fn agy_上游502前這一輪已經動過手_不整封重送_檔案只寫�
     let mut h = eh(Some(json!([worker("Gemini", "agy-stream", json!({}))])), &[], "acp", &[]).await;
     let mark = h.work.path().join("workers").join("Gemini").join("steps502.txt");
     h.put_pull(to_agent(1, "Gemini", &format!("@@WRITE_UP502 {}", mark.display()))).await;
-    h.wait("可能做了一半", |h| h.bodies().iter().any(|b| b == "[收發室] Gemini 收到了，但沒有做完：這一輪出錯。這一輪可能做了一半，再寄一次之前先看一下。")).await;
+    h.wait("可能做了一半", |h| h.bodies().iter().any(|b| b == "[收發室] Gemini 收到了，但沒有做完：這一輪出錯（這一輪可能做了一半）。")).await;
     assert_eq!(half_done_it::failed_as(&h), Some(502));
     tokio::time::sleep(std::time::Duration::from_millis(600)).await;
     assert_eq!(std::fs::read_to_string(&mark).unwrap().lines().count(), 1, "只動手一次，沒有被重送");
@@ -1281,10 +1281,9 @@ async fn codex_轉交失敗_找不到視窗_佇列指令失敗_信太長_都有�
     let cx = codex_fx(d.path(), threads(), &OPEN, true, false, &[("FAKE_CODEX_QUEUE_FAIL", "boom queue"), ("IRORI_CODEX_MAX_MAIL_CHARS", "300")]);
     let mut h = codex_eh(&cx, &[]).await;
     h.put_pull(to_agent(1, "視窗甲", "x")).await;
-    h.wait("佇列失敗", |h| h.bodies().iter().any(|b| b.contains("排進 Codex 佇列失敗：boom queue"))).await;
+    h.wait("佇列失敗", |h| h.bodies().iter().any(|b| b == "[收發室] 轉交給 視窗甲 失敗：排進 Codex 佇列失敗。請先看一下它的狀況，再寄一次。")).await;
     h.put_pull(to_agent(2, "視窗甲", &"長".repeat(400))).await;
     h.wait("太長", |h| h.bodies().iter().any(|b| b.contains("信太長"))).await;
-    // 視窗關閉：鎖檔不見
     std::fs::remove_file(std::path::Path::new(&cx.env.iter().find(|(k, _)| k == "CODEX_HOME").unwrap().1).join("thread-writer-locks").join(format!("{CA}.lock"))).unwrap();
     h.put_pull(to_agent(3, "視窗甲", "y")).await;
     h.wait("已關閉", |h| h.bodies().iter().any(|b| b.contains("已關閉") || b.contains("找不到開著的 Codex 視窗"))).await;

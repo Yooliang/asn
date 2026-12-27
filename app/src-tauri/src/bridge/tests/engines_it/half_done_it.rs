@@ -3,7 +3,7 @@ use super::*;
 const ASK_FIRST: &str = "這一輪可能做了一半，再寄一次之前先看一下。";
 
 pub(super) fn failed_as(h: &EH) -> Option<u16> {
-    h.log_text().lines().filter(|l| l.contains("forward failed id=")).find_map(crate::bridge::engines::acp_policy::upstream_5xx)
+    h.core.log.recent().iter().filter(|l| l.contains("forward failed id=")).find_map(|l| crate::bridge::engines::acp_policy::upstream_5xx(l))
 }
 
 #[tokio::test]
