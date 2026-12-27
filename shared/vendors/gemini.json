@@ -1,0 +1,177 @@
+{
+  "id": "gemini",
+  "label": "Gemini",
+  "routes": {
+    "local": {
+      "items": {
+        "detect": {
+          "status": "done",
+          "why": "登入狀態查不到"
+        },
+        "install": {
+          "status": "ready",
+          "why": "分支已寫好，要先真機試過",
+          "issues": [
+            6616,
+            6625
+          ]
+        },
+        "login": {
+          "status": "done"
+        },
+        "phone-login": {
+          "status": "cannot",
+          "why": "它沒有登入指令"
+        },
+        "open": {
+          "status": "done"
+        },
+        "open-remote": {
+          "status": "done"
+        },
+        "pick-model": {
+          "status": "done"
+        },
+        "mail-in": {
+          "status": "done"
+        },
+        "mail-out": {
+          "status": "done",
+          "why": "Mac 不行",
+          "issues": [
+            7791
+          ]
+        },
+        "room": {
+          "status": "done"
+        },
+        "file-in": {
+          "status": "done"
+        },
+        "file-out": {
+          "status": "done",
+          "why": "Mac 不行",
+          "issues": [
+            7791
+          ]
+        },
+        "call": {
+          "status": "done"
+        },
+        "slash": {
+          "status": "todo",
+          "why": "只當一般文字送過去，背景跑時也沒有終端可打"
+        },
+        "rename": {
+          "status": "done"
+        },
+        "close": {
+          "status": "done",
+          "why": "忙的時候關不掉",
+          "issues": [
+            7962
+          ]
+        },
+        "resume": {
+          "status": "done"
+        },
+        "come-back": {
+          "status": "done"
+        },
+        "switch-model": {
+          "status": "done"
+        },
+        "effort": {
+          "status": "ready",
+          "why": "現在可用選型號代替",
+          "issues": [
+            7052
+          ]
+        },
+        "handover": {
+          "status": "partial",
+          "why": "只會開新對話，不寫交接"
+        },
+        "auto-handover": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "adopt": {
+          "status": "partial",
+          "why": "只能接進來，要它自己收信",
+          "issues": [
+            4977
+          ]
+        },
+        "interrupt": {
+          "status": "todo",
+          "why": "還沒寫",
+          "issues": [
+            7962
+          ]
+        },
+        "busy": {
+          "status": "done"
+        },
+        "waiting": {
+          "status": "ready",
+          "why": "寫好了，還沒進主線",
+          "issues": [
+            6739
+          ]
+        },
+        "answer": {
+          "status": "done",
+          "why": "用回信答，設成先問才會問"
+        },
+        "terminal": {
+          "status": "partial",
+          "why": "背景跑時沒有畫面，另開終端版看得到但收不到信"
+        },
+        "info": {
+          "status": "done"
+        },
+        "subagents": {
+          "status": "todo",
+          "why": "還沒寫"
+        },
+        "stuck": {
+          "status": "todo",
+          "why": "拿不到「最近有進度」的時間"
+        },
+        "context": {
+          "status": "partial",
+          "why": "只有已用多少，沒有上限",
+          "issues": [
+            6486
+          ]
+        },
+        "tokens": {
+          "status": "ready",
+          "why": "分支已寫好",
+          "issues": [
+            7144
+          ]
+        },
+        "quota": {
+          "status": "done"
+        },
+        "limit-told": {
+          "status": "done"
+        },
+        "accounts": {
+          "status": "todo",
+          "why": "還沒寫"
+        }
+      }
+    },
+    "pi": {
+      "supported": false,
+      "why": "pi 不支援 Gemini 訂閱登入"
+    },
+    "cloud": {
+      "supported": false,
+      "why": "還沒有 Gemini 的雲端代理接進來過"
+    }
+  }
+}
