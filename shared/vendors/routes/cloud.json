@@ -106,11 +106,11 @@
     },
     "context": {
       "status": "ready",
-      "why": "寫好了，還沒進主線（分支 claude/0.5-cloud-self-report）"
+      "why": "寫好了，還沒進主線"
     },
     "tokens": {
       "status": "ready",
-      "why": "寫好了，還沒進主線（分支 claude/0.5-cloud-self-report）"
+      "why": "寫好了，還沒進主線"
     }
   }
 }
