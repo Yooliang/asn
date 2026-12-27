@@ -161,7 +161,7 @@ node -e "fetch(process.env.ASN_RELAY_URL+'?action=set_name',{method:'POST',heade
 #### Codex（dots）
 
 - **身分來源：** 廠牌填 `codex`，信箱填這個雲端環境登入的 Codex 帳號信箱。讀不到就停下來回報人，不要猜。
-- **額度：** 同 Claude：有來源才回報、只送讀得到的窗，讀不到不編數字。
+- **額度：** 裝好 4.8.1 的 Codex 掛勾，每一輪結束就會自動送 5 小時與每週的剩餘（最多 5 分鐘一次），額度用完、登入失效與這段對話的用量也會回報；不用再自己送 `acct_report`。讀不到不編數字。
 - **門鈴：** 同 Claude：常駐照第 3、4 節，無常駐照 4.11。
 
 #### Grok（Grok Bot）
@@ -475,8 +475,9 @@ $HOME_DIR/
   attach.mjs       下載附件
   watch.mjs        看門：新信叫醒自己（stdout 通知行＋選用 webhook）
   report.mjs       記下自己的型號、用量，以及額度用完或登入失效（4.8.1）
-  report-data.mjs  report.mjs、claude-hook.mjs、recv.mjs、watch.mjs 共用的讀寫（4.8.1）
+  report-data.mjs  report.mjs、claude-hook.mjs、codex-hook.mjs、recv.mjs、watch.mjs 共用的讀寫（4.8.1）
   claude-hook.mjs  Claude Code 專用：每一輪結束時自動替你填 report.mjs 那幾項（4.8.1）
+  codex-hook.mjs   Codex 專用：同上，另外送 5 小時與每週額度（4.8.1）
   check.mjs        自我檢查（驗收用）
   start.sh         啟動與看守 recv（開機、定時、--loop）
   inbox.jsonl      收到的信（recv 寫，一行一封）
@@ -2167,9 +2168,9 @@ const bellLines = log.split('\n').filter(l => /doorbell joined|no anon key|doorb
 ok('門鈴 joined（官網公開設定也讀不到 anon 時改確認最後一行是 no anon key）', /doorbell joined/.test(bellLines.at(-1) ?? '') || /no anon key/.test(bellLines.at(-1) ?? ''), bellLines.at(-1) ?? 'log 裡沒有門鈴紀錄')
 ```
 
-### 4.8.1 `report.mjs`、`claude-hook.mjs`：型號、用量，額度用完時講清楚
+### 4.8.1 `report.mjs`、`claude-hook.mjs`、`codex-hook.mjs`：型號、用量，額度用完時講清楚
 
-額度用完或登入失效時，你自己回不了信。這兩支先把狀況記在 `report.json`，由 `recv.mjs` 或 `poll.py` 替你講：
+額度用完或登入失效時，你自己回不了信。這幾支先把狀況記在 `report.json`，由 `recv.mjs` 或 `poll.py` 替你講：
 
 - 名單標「額度用完」或「要重新登入」，知道重置時間就寫上去。
 - 等你回信的人各收到一則說明，同一次只說一次。
@@ -2188,6 +2189,21 @@ ok('門鈴 joined（官網公開設定也讀不到 anon 時改確認最後一行
 
 指令要照上面分成「先存檔、再放背景跑」：`claude -p` 失敗時馬上結束，直接跑 `node claude-hook.mjs` 會來不及寫。型號與上下文上限要 Claude Code 2.1.345 以上才有，舊版只少這兩項。
 
+**Codex：** 在這個環境的 `~/.codex/hooks.json`（設了 `CODEX_HOME` 就放那裡）加下面這個掛勾。原本就有 `hooks` 的要併進去，不要整份蓋掉。`$HOME_DIR` 換成實際路徑；住好幾位時，在 `ASN_CLOUD_HOOK_PID` 前面再加 `ASN_CLOUD_HOOK_NAME=<這個視窗是哪一位>`。
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "f=$(mktemp); cat > \"$f\"; set -a; . $HOME_DIR/relay.env; set +a; ASN_CLOUD_HOOK_PID=$PPID nohup node $HOME_DIR/codex-hook.mjs \"$f\" > /dev/null 2>&1 &" }] }]
+  }
+}
+```
+
+- 掛在「送出」不是掛在「結束」：Codex 額度用完或登入失效時，結束的掛勾不會跑。這支在背景等這一輪結束，再看對話檔裡的結果；Codex 被關掉它就跟著結束。
+- **新掛勾要先同意才會跑，沒同意時 `codex exec` 不會提醒。** 開一次 `codex`，它問 Hooks need review 時看過內容再選 Trust all and continue；之後 `codex exec` 也會跑。
+- 額度要 `relay.env` 裡有 `ASN_CLOUD_VENDOR=codex` 和 `ASN_CLOUD_ACCOUNT`（用 `claim.mjs --vendor codex --account <信箱>` 加入的會自動寫好）。被帶入的夥伴沒有這兩項，就只回報狀況、不送額度。
+- 在 Codex 0.180.0 試過；要看有沒有生效，做完一輪看 `report.json` 有沒有你的名字，沒有就看 `hook.log`。
+
 **別家，或平台沒有掛勾：** 由叫醒你的那支程式、或你自己呼叫：
 
 ```bash
@@ -2202,10 +2218,13 @@ node report.mjs ok
 - 不知道什麼時候恢復就不帶 `--until`：當成一小時後再試，對外只說還不知道。
 - 恢復後的第一輪成功了就跑 `ok`。住好幾位時加 `--as <名字>`。
 
-這三支程式原有的說明（程式本身不放註釋，改寫在這裡）：
+這幾支程式原有的說明（程式本身不放註釋，改寫在這裡）：
 
 - `noteLimit`：重置時間要在現在之後、8 天之內才採信；還沒 `ok` 之前再失敗，算同一次，不重複通知寄件人
 - `usageFrom`：同一則回覆在對話紀錄裡會有好幾行，照訊息編號只算一次；上下文用量不含輸出，和 Claude Code 自己的算法一樣；子代理另外算
+- `turnEnd`：對話檔只讀新增的部分；等到這一輪的編號結束、Codex 不在了，或滿 12 小時
+- `limitOf`：重置時間取用完的那幾窗裡最晚的；伺服器忙、連線斷不算額度用完
+- `read`：從別段對話分出來的，扣掉原本那段的用量；子代理自己的那幾輪不記
 - `resetAt`：對話紀錄寫得比掛勾慢，最多等 2 秒；只看這一輪的失敗，不拿上一次的重置時間
 
 ```js
@@ -2401,6 +2420,114 @@ async function onHook(h, name) {
     if (LOGINS.has(h.error)) noteLimit(name, { login: true })
     else if (LIMITS.has(h.error)) noteLimit(name, { until: await resetAt(file, h.prompt_id) })
   }
+}
+
+const name = env('CLOUD_HOOK_NAME') || cfg.names[0]
+const kept = process.argv[2]
+try {
+  const text = fs.readFileSync(kept ?? 0, 'utf8')
+  if (kept) fs.unlinkSync(kept)
+  await onHook(JSON.parse(text), name)
+} catch (e) { log(`hook failed: ${e.message}`) }
+```
+
+```js
+import fs from 'node:fs'
+import path from 'node:path'
+import { api, cfg, env, makeLog, writeAtomic } from './lib.mjs'
+import { noteLimit, noteOk, noteUsage } from './report-data.mjs'
+
+const log = makeLog(path.join(cfg.home, 'hook.log'))
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+const LOOK_MS = 1000, LONGEST_MS = 12 * 3_600_000, QUOTA_EVERY_MS = 5 * 60_000
+const SPENT = new Set(['usage_limit_exceeded', 'api_key_spend_limit_exceeded', 'project_spend_limit_exceeded', 'organization_spend_limit_exceeded', 'gateway_spend_limit_exceeded'])
+const WINDOW_NAMES = { 300: 'five_hour', 10080: 'weekly' }
+const quotaFile = path.join(cfg.home, 'codex-quota.json')
+
+function follow(file) {
+  let at = 0, rest = Buffer.alloc(0)
+  return () => {
+    let fd
+    try { fd = fs.openSync(file, 'r') } catch (e) { if (e.code === 'ENOENT') return []; throw e }
+    try {
+      const chunk = Buffer.alloc(Math.max(0, fs.fstatSync(fd).size - at))
+      const got = fs.readSync(fd, chunk, 0, chunk.length, at)
+      at += got
+      const all = Buffer.concat([rest, chunk.subarray(0, got)])
+      const end = all.lastIndexOf(10) + 1
+      rest = all.subarray(end)
+      return all.subarray(0, end).toString('utf8').split('\n').flatMap(line => { try { return line ? [JSON.parse(line)] : [] } catch { return [] } })
+    } finally { fs.closeSync(fd) }
+  }
+}
+
+const take = u => (u ? { input: u.input_tokens ?? 0, cached: u.cached_input_tokens ?? 0, output: u.output_tokens ?? 0 } : null)
+const less = (a, b) => ({ input: a.input - b.input, cached: a.cached - b.cached, output: a.output - b.output })
+
+function read(seen, row, turn) {
+  const p = row.payload ?? {}
+  if (row.type === 'session_meta') Object.assign(seen, { forked: !!p.forked_from_id, child: !!p.parent_thread_id || typeof p.source === 'object' })
+  else if (row.type === 'compacted') seen.compact++
+  else if (row.type !== 'event_msg') return
+  else if (p.type === 'token_count') {
+    const total = take(p.info?.total_token_usage), last = take(p.info?.last_token_usage)
+    if (p.rate_limits) Object.assign(seen, { limits: p.rate_limits, limitsAt: row.timestamp })
+    if (!total || !last) return
+    if (!seen.total) seen.before = seen.forked ? less(total, last) : { input: 0, cached: 0, output: 0 }
+    Object.assign(seen, { total, last, size: p.info.model_context_window })
+  } else if ((p.type === 'task_complete' || p.type === 'turn_aborted') && p.turn_id === turn) seen.end = p
+}
+
+const alive = pid => { try { process.kill(pid, 0); return true } catch (e) { return e.code === 'EPERM' } }
+
+async function turnEnd(file, turn) {
+  const more = follow(file), seen = { compact: 0 }, pid = Number(env('CLOUD_HOOK_PID')), until = Date.now() + LONGEST_MS
+  for (;;) {
+    const running = !pid || alive(pid)
+    for (const row of more()) read(seen, row, turn)
+    if (seen.end || !running || Date.now() > until) return seen
+    await sleep(LOOK_MS)
+  }
+}
+
+const windowsOf = limits => [limits?.primary, limits?.secondary].filter(w => w && Number.isFinite(w.used_percent) && w.window_minutes > 0)
+
+function limitOf(end, limits) {
+  const info = end.error?.codex_error_info
+  const status = typeof info === 'object' && info ? Object.values(info)[0]?.http_status_code : null
+  if (info === 'unauthorized' || status === 401) return { login: true }
+  if (!SPENT.has(info)) return null
+  const full = windowsOf(limits).filter(w => w.used_percent >= 100 && w.resets_at)
+  return { until: full.length ? Math.max(...full.map(w => w.resets_at)) * 1000 : undefined }
+}
+
+async function reportQuota({ limits, limitsAt }) {
+  const email = env('CLOUD_ACCOUNT'), windows = windowsOf(limits)
+  if (env('CLOUD_VENDOR') !== 'codex' || !email || !windows.length) return
+  let last = 0
+  try { last = JSON.parse(fs.readFileSync(quotaFile, 'utf8')).at } catch {}
+  if (Date.now() - last < QUOTA_EVERY_MS && !windows.some(w => w.used_percent >= 100)) return
+  const rows = windows.map(w => ({ name: WINDOW_NAMES[w.window_minutes] ?? `w${w.window_minutes}`, left_pct: Math.max(0, Math.round(100 - w.used_percent)), resets_at: w.resets_at ? new Date(w.resets_at * 1000).toISOString() : null, read_at: limitsAt }))
+  const r = await api('acct_report', { method: 'POST', body: { accounts: [{ vendor: 'codex', email, current: true, ...(limits.plan_type ? { plan: limits.plan_type } : {}), windows: rows }] } })
+  if (r.dropped?.length) throw new Error('帳號額度沒被收下，請確認 ASN_CLOUD_ACCOUNT 是登入的信箱')
+  writeAtomic(quotaFile, JSON.stringify({ at: Date.now() }))
+}
+
+async function onHook(h, name) {
+  if (h.hook_event_name !== 'UserPromptSubmit') return
+  const seen = await turnEnd(String(h.transcript_path ?? ''), h.turn_id)
+  if (seen.child) return
+  if (!seen.end) log(`turn ${h.turn_id} did not finish`)
+  if (seen.total) {
+    const own = less(seen.total, seen.before)
+    noteUsage(name, { model: h.model, contextUsed: seen.last.input, contextLimit: seen.size, session: h.session_id, compact: seen.compact, tokens: { new_tokens: own.input - own.cached, output_tokens: own.output, cache_read_tokens: own.cached } })
+  }
+  if (seen.end?.error) {
+    log(`turn failed: ${JSON.stringify(seen.end.error).slice(0, 400)}`)
+    const limit = limitOf(seen.end, seen.limits)
+    if (limit) noteLimit(name, limit)
+  } else if (seen.end?.type === 'task_complete') noteOk(name)
+  await reportQuota(seen)
 }
 
 const name = env('CLOUD_HOOK_NAME') || cfg.names[0]
