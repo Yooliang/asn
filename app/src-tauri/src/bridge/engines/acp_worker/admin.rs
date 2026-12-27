@@ -227,9 +227,9 @@ impl Worker {
         }
     }
 
-    /// 重開：結束驅動程序，讓收發室重新啟動它；對話編號留著，能接續就接續。回被結束的 pid（本來就沒在跑 0）
     pub fn admin_restart(self: &Arc<Self>) -> Result<u32, String> {
         let (pid, d) = self.take_driver_for_admin()?;
+        self.st.lock().unwrap().start_error.clear();
         if let Some(d) = d {
             d.stop();
         }
@@ -239,10 +239,35 @@ impl Worker {
         Ok(pid)
     }
 
-    /// 切換模型。模型一律先比對可選清單，不在清單裡就拒絕；正在處理信件就直接回「等它做完再試」，不排隊。
-    /// 標準 ACP（Grok）：用 agent 原生的 session/set_model，不重啟、對話不斷；可選清單＝agent 在 session/new 回的 availableModels。
-    /// agy 原生：換掉模型後帶同一個對話編號重開（停幾秒）；可選清單＝`agy models`。
-    /// 成功就以固定編號鍵記下模型（見 acp_models；重開 ASN 也照新模型）。回 (驅動 pid, 有沒有重開, 有沒有記下來)
+    pub fn wait_started(&self, max: std::time::Duration) -> Result<(), String> {
+        let t0 = std::time::Instant::now();
+        while t0.elapsed() < max {
+            {
+                let s = self.st.lock().unwrap();
+                if s.driver.as_ref().is_some_and(|d| d.alive()) {
+                    return Ok(());
+                }
+                if !s.start_error.is_empty() && !s.starting {
+                    return Err(s.start_error.clone());
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        Ok(())
+    }
+
+    pub(super) fn down_text(&self, reason: &str) -> String {
+        format!("{} 工作者目前沒有在跑：{reason}", self.i.cfg.name)
+    }
+
+    pub fn down_reply(&self) -> Option<String> {
+        let reason = {
+            let s = self.st.lock().unwrap();
+            (s.health == super::Health::Unavailable && !s.admin_stopped).then(|| s.health_reason.clone())
+        }?;
+        Some(self.down_text(&reason))
+    }
+
     pub fn admin_set_model(self: &Arc<Self>, model: &str, models_file: &Path) -> Result<(u32, bool, bool), String> {
         if !crate::bridge::engines::acp_models::valid_model(model) {
             return Err("模型名稱只能用英數與 . _ -，開頭要是英數，最多 60 字".into());

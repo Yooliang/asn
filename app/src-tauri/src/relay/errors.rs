@@ -277,11 +277,15 @@ pub(crate) fn never_sent(err: &str) -> bool {
     !action.contains(char::is_whitespace) && why.split_once('（').is_some_and(|(_, kind)| kind.starts_with(CONNECT_PHASE))
 }
 
+pub(crate) fn after_sent(why: &str) -> String {
+    format!("前一次送出沒等到回應（接著{why}）")
+}
+
 pub(crate) fn net_err(e: reqwest::Error) -> String {
-    let kind = if e.is_timeout() {
-        crate::err_code::TIMED_OUT
-    } else if e.is_connect() {
+    let kind = if e.is_connect() {
         CONNECT_PHASE
+    } else if e.is_timeout() {
+        crate::err_code::TIMED_OUT
     } else if e.is_body() || e.is_decode() {
         "讀回應"
     } else if e.is_request() {
