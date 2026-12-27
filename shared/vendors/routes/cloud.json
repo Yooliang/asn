@@ -39,12 +39,12 @@
       "status": "done"
     },
     "slash": {
-      "status": "todo",
-      "why": "只當一般文字送過去"
+      "status": "cannot",
+      "why": "雲端夥伴沒有這種指令可以執行；送出前擋下並說明，寫好了，還沒進主線"
     },
     "rename": {
-      "status": "partial",
-      "why": "要在它自己那邊改"
+      "status": "ready",
+      "why": "寫好了，還沒進主線"
     },
     "close": {
       "status": "na",
@@ -97,8 +97,8 @@
       "why": "跑在別人的平台上，這台電腦沒有它的視窗或程式"
     },
     "info": {
-      "status": "partial",
-      "why": "型號寫好了，還沒進主線；工作資料夾和開了多久還沒有"
+      "status": "ready",
+      "why": "寫好了，還沒進主線"
     },
     "subagents": {
       "status": "partial",

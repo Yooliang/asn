@@ -83,6 +83,22 @@ test('#1917 送出時就開始等，這一輪結束才記；別的一輪結束�
   assert.equal(saved().usage.new_tokens, 100)
 })
 
+test('#1917 這一輪做到一半主人替它改名：用量記在新名字下；掛勾寫死舊名字也一樣', async () => {
+  const { hook, rollout } = real('ok')
+  const end = rollout.pop()
+  const all = () => JSON.parse(fs.readFileSync(path.join(d, 'report.json'), 'utf8'))
+  put(rollout)
+  const done = start(hook)
+  await sleep(1500)
+  fs.writeFileSync(path.join(d, 'renamed.json'), JSON.stringify({ node: CLD, names: { [NAME]: '小寇二號' }, former: {} }))
+  put([end])
+  await done
+  assert.deepEqual(Object.keys(all()), ['小寇二號'])
+  fs.rmSync(path.join(d, 'report.json'))
+  await turn('ok', undefined, { ASN_CLOUD_HOOK_NAME: NAME })
+  assert.deepEqual(Object.keys(all()), ['小寇二號'])
+})
+
 test('#1917 Codex 中途被關掉就不再等，記得到的先記；伺服器忙不算額度用完', async () => {
   const gone = spawn(process.execPath, ['-e', ''])
   await new Promise(ok => gone.on('close', ok))

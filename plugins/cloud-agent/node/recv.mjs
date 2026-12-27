@@ -1,4 +1,5 @@
 import { api, appendDurable, cfg, ensureDir, lock, makeLog, forgetAnonKey, need, postOnce, publicAnonKey, readJsonl, recordOf, writeAtomic, Fail } from './lib.mjs'
+import { takeOps } from './ops.mjs'
 import { limitNotice, limitNow, reportOf, rosterFields, usageRow } from './report-data.mjs'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -115,7 +116,7 @@ async function pull(why, scope = 'full') {
   pulling = true
   let failed = false, cur = effectiveScope, pulledFull = false
   try {
-    do { again = null; if (cur === 'full') { pulledFull = true; await pullMail() } await pullRooms(); cur = again } while (cur)
+    do { again = null; if (cur === 'full') { pulledFull = true; await pullMail(); await takeOps({ partners: () => partnersOf(agentsNow()), presence, renamed, log }) } await pullRooms(); cur = again } while (cur)
     failStep = 0; auth401 = 0
   }
   catch (e) {
@@ -151,18 +152,21 @@ async function asnPresence() {
   const platform = { linux: 'linux', win32: 'windows', darwin: 'macos' }[process.platform]
   const body = { window_name: String(cfg.names[0] ?? 'Agent').slice(0, 40), version: ASN_VERSION,
     ...(platform ? { platform } : {}), status: pres.status === 'busy' ? 'busy' : pres.status === 'waiting' ? 'away' : 'online',
-    kind: 'cloud-agent-node', caps: { cloud_presence: 1 } }
+    kind: 'cloud-agent-node', caps: { cloud_presence: 1, ...(belled || cfg.pollMs <= OPS_WAIT_MS ? { partner_ops: 1 } : {}) } }
   const latest = verParts(latestVersion), mine = verParts(ASN_VERSION)
   if (latest && mine) body.update_state = latest.some((n, i) => n > mine[i] && latest.slice(0, i).every((m, j) => m === mine[j])) ? 'available' : 'current'
   try { await api('asn_presence', { method: 'POST', body }); presenceWarned = false }
   catch (e) { if (!presenceWarned) log(`asn_presence failed: ${e.message}（版本回報失敗不擋收信，下一輪再試）`); presenceWarned = true }
 }
-async function roster() {
-  if (Date.now() < blockedUntil) return
+function agentsNow() {
   const pres = presence()
-  const agents = cfg.names.slice(0, 30).map(name => ({ name: name.slice(0, 60), status: pres.status, ...(pres.detail ? { detail: String(pres.detail).slice(0, 80) } : {}), cwd_label: 'cloud', engine: cfg.engine, ...rosterFields(name) }))
+  return cfg.names.slice(0, 30).map(name => ({ name: name.slice(0, 60), status: pres.status, ...(pres.detail ? { detail: String(pres.detail).slice(0, 80) } : {}), cwd_label: 'cloud', engine: cfg.engine, ...rosterFields(name) }))
+}
+async function roster(change) {
+  if (Date.now() < blockedUntil) return
+  const agents = agentsNow()
   const hold = holdFields()
-  try { await api('roster', { method: 'POST', body: { agents, ...hold } }); if (warned) log('roster ok again'); warned = false; if (hold) heldUntil = hold.inbox_hold_until }
+  try { await api('roster', { method: 'POST', body: { agents: change ? agents.map((a, i) => (i === change.i ? { ...a, renamed_from: change.was } : a)) : agents, ...hold } }); if (warned) log('roster ok again'); warned = false; if (hold) heldUntil = hold.inbox_hold_until }
   catch (e) {
     if (e.status === 403) { blockedUntil = Date.now() + 3_600_000; if (!warned) log('roster forbidden (403): 沒有 can_roster，每小時才重試') }
     else if (!warned) log(`roster failed: ${e.message}`)
@@ -257,7 +261,17 @@ async function register(agents) {
   }
 }
 
-let backoff = 1000
+async function renamed(change) {
+  registered = false
+  if (!change) return
+  const cur = readCursors()
+  for (const key of Object.keys(cur)) if (key.endsWith(`~${change.was}`)) cur[`${key.slice(0, -change.was.length)}${change.name}`] = cur[key]
+  writeAtomic(cfg.rooms, JSON.stringify(cur))
+  await roster(change)
+}
+
+const OPS_WAIT_MS = 90_000
+let backoff = 1000, belled = false
 async function connectBell(topic) {
   const anonKey = await publicAnonKey()
   if (!anonKey) { log(`no anon key: doorbell off, polling only; retry in ${backoff}ms`); setTimeout(() => void connectBell(topic), backoff); backoff = Math.min(backoff * 2, 30_000); return }
@@ -266,7 +280,7 @@ async function connectBell(topic) {
   const send = (t, event, payload = {}) => ws.send(JSON.stringify({ topic: t, event, payload, ref: String(++ref), join_ref: '1' }))
   const die = why => {
     if (closed) return
-    closed = true; clearInterval(hb)
+    closed = true; belled = false; clearInterval(hb)
     log(`doorbell down (${why}); retry in ${backoff}ms`)
     forgetAnonKey(); setTimeout(() => void connectBell(topic), backoff); backoff = Math.min(backoff * 2, 30_000)
   }
@@ -278,7 +292,7 @@ async function connectBell(topic) {
   ws.onmessage = ev => {
     let m; try { m = JSON.parse(ev.data) } catch { return }
     if (m.event === 'phx_reply' && m.topic === 'realtime:' + topic) {
-      if (m.payload?.status === 'ok') { backoff = 1000; log('doorbell joined'); void pull('join') }
+      if (m.payload?.status === 'ok') { backoff = 1000; belled = true; log('doorbell joined'); void asnPresence(); void pull('join') }
     } else if (m.event === 'broadcast' && m.payload?.event === 'bell') { const scope = bellScope(m); if (scope) void pull('bell', scope) }
     else if (m.event === 'phx_error' || m.event === 'phx_close') { try { ws.close() } catch {}; die(m.event) }
   }

@@ -30,6 +30,9 @@ TOLD = os.path.join(HOME, "limit-told.jsonl")
 DONE = os.path.join(HOME, "done.jsonl")
 USAGE_SENT = os.path.join(HOME, "usage-sent.json")
 HOLDING = os.path.join(HOME, "holding.json")
+RENAMED = os.path.join(HOME, "renamed.json")
+LAST_POLL = os.path.join(HOME, "last-poll.json")
+OPS_WAIT_SECS = 90
 _first = [x.strip() for x in (os.environ.get("ASN_CLOUD_NAMES") or "Agent").split(",")[0].split("→")]
 NAME_BEFORE, NAME = _first[0] or _first[-1], _first[-1] or _first[0]
 ENGINE = os.environ.get("ASN_CLOUD_ENGINE") or os.environ.get("ASN_CLOUD_VENDOR") or "agent"
@@ -92,6 +95,16 @@ def read_json(path, fallback):
             return json.load(f)
     except Exception:
         return fallback
+
+
+def renames():
+    kept = read_json(RENAMED, {})
+    kept = kept if isinstance(kept, dict) and kept.get("node") == NODE else {}
+    return kept.get("names") or {}, kept.get("former") or {}
+
+
+WRITTEN_NAME = NAME
+NAME = renames()[0].get(WRITTEN_NAME) or WRITTEN_NAME
 
 
 def ensure_home():
@@ -203,11 +216,17 @@ def presence():
     return "idle", None
 
 
+def polls_often():
+    last = read_json(LAST_POLL, None)
+    write_json(LAST_POLL, time.time())
+    return isinstance(last, (int, float)) and 0 < time.time() - last <= OPS_WAIT_SECS
+
+
 def asn_presence(latest_version=None):
     status, _ = presence()
     body = {"window_name": NAME[:40], "version": ASN_VERSION, "platform": "linux",
             "status": {"busy": "busy", "waiting": "away"}.get(status, "online"),
-            "kind": "cloud-agent-python", "caps": {"cloud_presence": 1}}
+            "kind": "cloud-agent-python", "caps": {"cloud_presence": 1, **({"partner_ops": 1} if polls_often() else {})}}
     latest = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", latest_version or "")
     if latest:
         body["update_state"] = ("available" if tuple(map(int, latest.groups()))
@@ -246,11 +265,11 @@ def limit_notice(limit, now_ms):
     return f"{NAME} 額度用完，還不知道什麼時候恢復；信已收到，恢復後會處理。"
 
 
-def roster():
+def roster(was=None):
     status, pres_detail = presence()
     report, now_ms = self_report(), time.time() * 1000
     limit = limit_now(now_ms)
-    agent = {"name": NAME, "status": status, "cwd_label": "cloud", "engine": ENGINE}
+    agent = {"name": NAME, "status": status, "cwd_label": "cloud", "engine": ENGINE, **({"renamed_from": was} if was else {})}
     model = report.get("model") or MODEL
     if model:
         agent["model"] = model[:60]
@@ -331,6 +350,80 @@ def sync_usage():
     status, _ = api("partner_sync", "POST", {"windows": [window], "usage": [row]})
     if status == 200:
         write_json(USAGE_SENT, usage)
+
+
+def info():
+    report, now_ms = self_report(), time.time() * 1000
+    limit = limit_now(now_ms)
+    out = {"kind": "cloud", "engine": ENGINE, "status": ("login-required" if limit["login"] else "quota") if limit else presence()[0],
+           "model": report.get("model") or MODEL, "cwd": report.get("cwd"), "started_at": report.get("started_at")}
+    if report.get("context_used") is not None:
+        out["context"] = {"used": report["context_used"], **({"limit": report["context_limit"]} if report.get("context_limit") else {})}
+    return {k: v for k, v in out.items() if v}
+
+
+def keep_name(was, name):
+    names, former = renames()
+    moved = {old: name if now == was else now for old, now in {**former, was: was}.items() if old != name}
+    write_json(RENAMED, {"node": NODE, "names": {**names, WRITTEN_NAME: name}, "former": moved})
+    saved = read_json(REPORT, {})
+    if isinstance(saved, dict) and was in saved:
+        saved[name] = saved.pop(was)
+        write_json(REPORT, saved)
+    cursors = read_json(ROOMS, {})
+    for key in [k for k in cursors if k.endswith("~" + was)]:
+        cursors[key[:-len(was)] + name] = cursors[key]
+    write_json(ROOMS, cursors)
+
+
+def rename(name):
+    global NAME
+    if not name:
+        return {"status": "failed", "detail": "沒有收到新名字，請再試一次"}
+    was, partner = NAME, read_json(PARTNER, {})
+    window = {"name": name, "partner_id": partner.get("partner_id"), "engine": ENGINE}
+    status, out = api("partner_sync", "POST", {"windows": [window]})
+    if status == 0 or status >= 500:
+        write_json(PARTNER, {**partner, "name": None})
+        return {"status": "unconfirmed", "detail": "ASN 沒有回應，還不確定有沒有改成"}
+    if status != 200 or out.get("dropped") or out.get("refused"):
+        return {"status": "failed", "detail": "ASN 沒有收下這個名字，名字沒有改，請換一個"}
+    keep_name(was, name)
+    NAME = name
+    write_json(PARTNER, {**window, "node": NODE})
+    roster(was)
+    return {"status": "ok", "result": {"new_name": name}}
+
+
+def run_op(op):
+    if not op.get("partner_id") or op["partner_id"] != read_json(PARTNER, {}).get("partner_id"):
+        return {"status": "failed", "detail": "這個雲端節點上沒有這位夥伴，請重新整理名單"}
+    if op.get("op") == "info":
+        return {"status": "ok", "result": info()}
+    if op.get("op") == "rename":
+        return rename(op.get("new_name"))
+    return {"status": "failed", "detail": "這是雲端夥伴，沒有視窗，不能從這裡操作"}
+
+
+def take_ops():
+    status, out = api("partner_op_pending")
+    if status != 200:
+        if status not in (403, 404):
+            print(f"partner_op_pending: HTTP {status}", file=sys.stderr)
+        return
+    for op in out.get("ops") or []:
+        try:
+            answer = run_op(op)
+        except (OSError, ValueError, AttributeError, TypeError) as e:
+            print(f"partner_op {op.get('op')}: {type(e).__name__}", file=sys.stderr)
+            answer = {"status": "failed", "detail": "雲端夥伴那邊沒有做成，請稍後再試"}
+        for wait in (*RESEND_SECS, None):
+            status, _ = api("partner_op_result", "POST", {"id": op.get("id"), **answer})
+            if 0 < status < 500 or wait is None:
+                break
+            time.sleep(wait)
+        if status != 200:
+            print(f"partner_op_result: HTTP {status}", file=sys.stderr)
 
 
 def pull_mail(seen, new):
@@ -457,6 +550,7 @@ def poll():
         asn_presence(who.get("latest_version"))
         seen, new = seen_ids(), []
         status, error = pull_mail(seen, new)
+        take_ops()
         if status == 200:
             pull_rooms(seen, new)
         tell_senders()

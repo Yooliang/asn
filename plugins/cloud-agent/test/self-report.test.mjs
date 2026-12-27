@@ -1,12 +1,12 @@
 import { after, before, beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import http from 'node:http'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { cleanEnv, install, pollSource, runNode, runPython, sleep, tmp } from './_helpers.mjs'
-import { closeAtEnd, keepUntilEnd } from '../../../supabase/test/_pglite_close.mjs'
-import { CLD, get, phone, post, skip, world } from '../../../supabase/test/_retry_world.mjs'
+import { realBackend } from './_real_backend.mjs'
+import { closeAtEnd } from '../../../supabase/test/_pglite_close.mjs'
+import { CLD, get, phone, post, skip } from '../../../supabase/test/_retry_world.mjs'
 
 const NAME = '小雲'
 const REAL = JSON.parse(fs.readFileSync(new URL('./fixtures/claude-hook-2.1.358.json', import.meta.url), 'utf8'))
@@ -33,23 +33,7 @@ function hook(kind, resetsAt) {
   })
 }
 
-before(async () => {
-  if (skip) return
-  w = await world()
-  keepUntilEnd(w.db)
-  await w.db.exec('update relay.roster_bell_conf set gap_seconds = 0')
-  let turn = Promise.resolve()
-  server = http.createServer(async (req, res) => {
-    const parts = []
-    for await (const p of req) parts.push(p)
-    const reply = turn.then(() => w.handle(new Request('http://relay.test/relay' + new URL(req.url, 'http://x').search, { method: req.method, headers: { 'x-relay-key': req.headers['x-relay-key'], 'content-type': 'application/json' }, body: req.method === 'POST' ? Buffer.concat(parts).toString('utf8') : undefined })))
-    turn = reply.catch(() => {})
-    const r = await reply.catch(e => new Response(JSON.stringify({ error: e.message }), { status: 500 }))
-    res.writeHead(r.status, { 'content-type': 'application/json', connection: 'close' })
-    res.end(Buffer.from(await r.arrayBuffer()))
-  })
-  await new Promise(ok => server.listen(0, '127.0.0.1', ok))
-})
+before(async () => { if (!skip) ({ w, server } = await realBackend()) })
 after(() => { server?.closeAllConnections(); server?.close() })
 beforeEach(t => {
   d = tmp()
@@ -62,6 +46,7 @@ test('Claude Code 2.1.358 真的交出來的內容：做完一輪記下型號、
   await hook('ok')
   const { model, context_used, context_limit, usage } = saved()
   assert.deepEqual([model, context_used, context_limit], ['claude-opus-5-6', 6500, 1_000_000])
+  assert.deepEqual([saved().cwd, saved().started_at], [REAL.ok.hook.cwd, Date.parse(REAL.ok.transcript.find(r => r.timestamp).timestamp)])
   assert.deepEqual({ ...usage, at: 0 }, { session_id: REAL.ok.hook.session_id, new_tokens: 1500, output_tokens: 7, cache_read_tokens: 5000, sub_tokens: 0, compact: 0, at: 0 })
   const at = soon()
   await hook('limit', at)

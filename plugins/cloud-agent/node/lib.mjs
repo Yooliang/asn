@@ -26,6 +26,18 @@ export const migrateRelayUrl = url => {
 const people = [...new Set((env('CLOUD_NAMES') || env('CLOUD_ROSTER_NAME') || 'Agent').split(',').map(s => s.trim()))]
   .map(s => s.split('→').map(x => x.trim()).filter(Boolean)).filter(p => p.length)
 const HOME = env('CLOUD_HOME') || path.join(process.env.HOME || process.cwd(), 'asn-relay')
+const renamedFile = path.join(HOME, 'renamed.json')
+function renames() {
+  let kept = {}
+  try { kept = JSON.parse(fs.readFileSync(renamedFile, 'utf8')) ?? {} } catch {}
+  return kept.node === env('RELAY_ID') ? { names: kept.names ?? {}, former: kept.former ?? {} } : { names: {}, former: {} }
+}
+const shownAs = (written, { names } = renames()) => (typeof names[written] === 'string' && names[written] ? names[written] : written)
+export function nameOf(said) {
+  if (cfg.names.includes(said)) return said
+  const { names, former } = renames()
+  return names[said] ?? former[said] ?? said
+}
 const storedRelayUrl = env('RELAY_URL').replace(/\/+$/, '')
 export const cfg = {
   home: HOME,
@@ -34,7 +46,7 @@ export const cfg = {
   node: env('RELAY_ID'),
   anonKey: env('RELAY_ANON_KEY'),
   people,
-  names: people.map(p => p.at(-1)),
+  get names() { const kept = renames(); return people.map(p => shownAs(p.at(-1), kept)) },
   engine: env('CLOUD_ENGINE') || env('CLOUD_VENDOR') || 'agent',
   pollMs: Number(env('RECV_POLL_MS') || 120_000),
   link: env('CLOUD_LINK') === '1',
@@ -168,6 +180,18 @@ export function makeLog(file = cfg.log) {
       fs.appendFileSync(file, line, { mode: 0o600 }); size += line.length
     } catch {}
   }
+}
+
+export function ownerOf(m) {
+  const names = cfg.names, to = m.to_agent ? nameOf(m.to_agent) : ''
+  return names.includes(to) ? to : names[0]
+}
+
+export function saveName(i, name) {
+  const was = cfg.names[i], { names, former } = renames()
+  const moved = Object.fromEntries(Object.entries({ ...former, [was]: was }).map(([old, now]) => [old, now === was ? name : now]))
+  delete moved[name]
+  writeAtomic(renamedFile, JSON.stringify({ node: cfg.node, names: { ...names, [cfg.people[i].at(-1)]: name }, former: moved }))
 }
 
 export const safeText = (v, max = 80) => String(v ?? '')
