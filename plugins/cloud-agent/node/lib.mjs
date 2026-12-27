@@ -62,6 +62,12 @@ export function savedPartnerFile() {
   return {}
 }
 
+export function partnerIdAt(at) {
+  const { listed, partner_id } = savedPartnerFile()
+  if (listed) return listed.names.join() === cfg.names.join() ? listed.ids[at] : undefined
+  return cfg.names.length === 1 ? partner_id : undefined
+}
+
 export function ownerOf(m) {
   const to = m.to_agent
   if (!to || cfg.names.includes(to)) return to || cfg.names[0]

@@ -542,7 +542,7 @@ const app = createApp({
       if (['devices', 'accounts'].includes(normalizeCatKey(k))) { void accounts.openPage() }
       else if (k) void accounts.refreshQuota()
     }
-    watch(() => ui.panel.setting, settingShown, { immediate: true })
+    watch([() => ui.panel.setting, () => ui.settingVisits], ([k], [was]) => { if (k !== was || ['devices', 'accounts'].includes(normalizeCatKey(k))) settingShown(k) }, { immediate: true })
     const narrowSet = reactive(useNarrowSettings({
       fourth: narrowFourth, st: narrowFourthSt, setSt: narrowSetSt, summary: catSub, apply: applySetting,
       wakeDevices: () => void replacePace.wake(), updateWaiting: () => (upd.phase !== 'idle' && !!upd.info) || playNew(), kind: shellKind, phone: isPhone, caps, settle: () => (narrowBack.busy() ? narrowBack.whenSettled() : null), addFlow: cloudClaim.add,
