@@ -56,6 +56,7 @@ fn 狀態對照_只有_approved_才是可以做() {
     assert_eq!(status_line("pending", false).1, 10);
     assert_eq!(status_line("denied", false).1, 11);
     assert_eq!(status_line("used", false).1, 12);
+    assert_eq!(status_line("left", false), ("left：你已經不在那個群組了，不要執行".to_string(), 12));
     assert_eq!(status_line("expired", false).1, 12);
     assert_eq!(status_line("亂來", false).1, 4, "不認得的狀態一律當作不能做");
     assert!(status_line("approved", true).0.contains("用掉"));
