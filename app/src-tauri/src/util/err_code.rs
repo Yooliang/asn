@@ -35,11 +35,27 @@ pub fn is_api_connect_failed(e: &str) -> bool {
     e.contains(&connect_failed("", ""))
 }
 
-/// 拿掉開頭的 `[前綴:名稱]`。不經 invoke 出口、直接給人看的路徑（命令列等）要先過這支
+const CODE_MAX: usize = 80;
+
+fn is_code(c: &str) -> bool {
+    let word = |s: &str| s.starts_with(|x: char| x.is_ascii_lowercase()) && s.bytes().all(|x| x.is_ascii_lowercase() || x.is_ascii_digit() || x == b'_');
+    c.len() <= CODE_MAX && c.split_once(':').is_some_and(|(domain, name)| word(domain) && word(name))
+}
+
+fn after_params(rest: &str) -> &str {
+    if !rest.starts_with('{') {
+        return rest;
+    }
+    let mut values = serde_json::Deserializer::from_str(rest).into_iter::<serde::de::IgnoredAny>();
+    match values.next() {
+        Some(Ok(_)) => &rest[values.byte_offset()..],
+        _ => rest,
+    }
+}
+
 pub fn strip_code(e: &str) -> &str {
-    let code = |c: &str| c.split_once(':').is_some_and(|(a, b)| [a, b].iter().all(|s| !s.is_empty() && s.bytes().all(|x| x.is_ascii_lowercase() || x == b'_')));
-    match e.strip_prefix('[').and_then(|r| r.split_once(']')) {
-        Some((c, rest)) if code(c) => rest.trim_start(),
+    match e.trim_start().strip_prefix('[').and_then(|r| r.split_once(']')) {
+        Some((c, rest)) if is_code(c) => after_params(rest).trim_start(),
         _ => e,
     }
 }
@@ -61,8 +77,20 @@ mod error_code_tests {
     }
 
     #[test]
+    fn _6571_照共用案例拿掉代碼與參數() {
+        let v: serde_json::Value = serde_json::from_str(include_str!("../../../../shared/test-vectors/err-code.json")).unwrap();
+        let cases = v["cases"].as_array().unwrap();
+        assert!(cases.iter().any(|c| c["params"].is_object()), "案例檔要有帶參數的案例");
+        for c in cases {
+            assert_eq!(strip_code(c["input"].as_str().unwrap()), c["text"].as_str().unwrap(), "{}", c["name"]);
+        }
+        assert_eq!(v["max"], super::CODE_MAX);
+    }
+
+    #[test]
     fn 命令列看得到的密碼請求錯誤不帶代號() {
-        let shown = crate::secret_remote::requester::Failure::Backend(signed_out("無法確認密碼請求")).to_string();
-        assert_eq!(shown, "尚未登入，無法確認密碼請求");
+        let shown = |e: String| crate::secret_remote::requester::Failure::Backend(e).to_string();
+        assert_eq!(shown(signed_out("無法確認密碼請求")), "尚未登入，無法確認密碼請求");
+        assert_eq!(shown("[auth:signed_out]{\"name\":\"甲}乙\"} 尚未登入".into()), "尚未登入");
     }
 }

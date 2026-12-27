@@ -14,6 +14,7 @@ import { launchDeviceRows } from '../../ui/lib/partner/partner-launch-ui.mjs'
 import { pageTabs } from '../../ui/lib/roster/dims.mjs'
 import { alignDeviceName, alignNote, followSelfRename, renameDevice } from '../../ui/lib/device/device-rename.mjs'
 import { renameCommandOf } from '../../ui/lib/core/tauri.mjs'
+import { splitCode } from '../../ui/lib/notice/plain-errors.mjs'
 import { srcModule } from '../helpers/rs-module.mjs'; import { jsSource } from '../helpers/js-module.mjs'
 import { PID } from '../fake-relay.mjs'
 
@@ -280,7 +281,8 @@ test('#1840 守門：改名的前端不准再用正規表示式比對錯誤的�
   const withCjk = regexLiterals.filter(r => /[　-鿿＀-￯]/.test(r))
   assert.deepEqual(withCjk, [], '改名的分類只能看 err.code')
   assert.ok(!/\.(message|toString\(\))\s*\)?\s*\.?(includes|startsWith|match)\(/.test(src), '不准用 includes／match 比對 e.message')
-  assert.match(read('ui/lib/core/tauri.mjs'), /\\\[\(settings\|report\|rename\|auth\|stt\|web\):/, 'invoke 出口要拆 rename 代號')
+  assert.match(read('ui/lib/core/tauri.mjs'), /splitCode\(msg\)/, 'invoke 出口要拆 rename 代號')
+  assert.equal(splitCode('[rename:rate_limited] 改名太頻繁').code, 'rename:rate_limited')
 })
 
 test('#1839 首次引導存的待送名字，不能蓋掉之後在設備頁改的新名字（兩道防線）', async () => {
