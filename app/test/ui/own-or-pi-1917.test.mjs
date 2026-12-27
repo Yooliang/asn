@@ -55,6 +55,8 @@ test('#1917 別台：照那台回報的判斷，一家只出現一列', () => {
   assert.equal(row.profileId, 'deepseek')
   assert.equal(row.disabled, false)
   assert.equal(launchVendorCards(ownOnly).filter(c => c.id === 'deepseek').length, 1)
+  const out = card({ profiles: [{ ...ownOnly.profiles[0], login: 'out' }] })
+  assert.deepEqual([out.profileId, out.badge.kind, autoRunFor(out, {}).ok], ['deepseek', 'loggedOut', false], '那台說自己的程式確定沒登入，就不開')
   const run = autoRunFor(row, {}).run
   assert.equal(buildLaunchRequest({ node: 'PC', name: '小深', cwd: 'D:/work', first: '', profile: row.profileId }, { run, row, launcher: ownOnly }).profile, 'deepseek')
 })

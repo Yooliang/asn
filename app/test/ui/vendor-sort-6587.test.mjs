@@ -107,10 +107,10 @@ test('#1917 這台沒裝 pi、裝了 DeepSeek 自己的程式：開新夥伴的 
   const before = [cliTools.value, cliStatus.value]
   try {
     dlg.partnerDlg.node = 'self'
-    cliTools.value = { dsh: { id: 'dsh', installed: true, found: true, path: 'C:/npm/dsh.cmd' } }
+    cliTools.value = { dsh: { id: 'dsh', binary_found: true, cmd: 'C:/npm/dsh.cmd' } }
     cliStatus.value = { dsh: { id: 'dsh', login: 'out' } }
     const rows = () => dlg.dlgVendors.value.filter(v => v.id === 'deepseek')
-    assert.deepEqual(rows().map(v => [v.profileId, v.badge.kind]), [['deepseek', 'login']])
+    assert.deepEqual(rows().map(v => [v.profileId, v.badge.kind]), [['deepseek', 'loggedOut']])
     cliStatus.value = { dsh: { id: 'dsh', login: 'unknown' } }
     assert.deepEqual(rows().map(v => [v.profileId, v.disabled]), [['deepseek', false]])
     cliTools.value = {}
