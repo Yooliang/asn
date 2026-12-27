@@ -46,6 +46,7 @@ pub trait LaunchEnv: Send + Sync {
     fn agy_model_listed(&self, _model: &str) -> Result<bool, String> {
         Err(AGY_LIST_UNREADABLE.into())
     }
+    fn muse_model_listed(&self, _model: &str) -> Result<bool, String> { Err(MUSE_LIST_UNREADABLE.into()) }
     /// 這台電腦上有沒有同名而且還活著的夥伴視窗（#654）：名單快取之外再即時查一次（程序編號、啟動時間都核對），
     /// 擋住「名單還沒更新、視窗還沒上線」時遠端又開出第二個同名視窗。預設沒有（測試用的環境不用查）
     fn live_window(&self, _engine: &str, _name: &str) -> bool {
@@ -123,7 +124,7 @@ pub fn remote_allowed(id: &str, p: &Profile) -> bool {
     }
     match p.mode {
         LaunchMode::Window => p.engine.is_empty() || p.engine == "claude" || p.engine == "pi",
-        LaunchMode::Background => matches!(id, "grok" | "gemini" | "muse") && p.engine == "acp",
+        LaunchMode::Background => matches!((id, p.engine.as_str()), ("grok" | "gemini", "acp") | ("muse", "muse-code")),
     }
 }
 
@@ -278,6 +279,7 @@ impl LaunchEnv for SystemEnv {
         let v = snapshot(Vendor::Gemini);
         agy_listed(v.status, v.models.iter().map(|m| m.id.as_str()), model)
     }
+    fn muse_model_listed(&self, model: &str) -> Result<bool, String> { muse_listed(&crate::agent_tools::models::snapshot(crate::agent_tools::models::Vendor::Muse), model) }
     fn start(&self, config: &LaunchConfig, profile: &str, name: &str, cwd: &str, pi_args: &[String], model: Option<&str>) -> Result<u32, String> {
         self.open(config, profile, name, cwd, pi_args, model, None)
     }
@@ -438,7 +440,7 @@ impl Launcher {
                 for (id, label, tool, _) in TERM_PROFILES {
                     if self.term_gate(&c, tool).is_ok() {
                         if let Some(a) = s["profiles"].as_array_mut() {
-                            a.push(json!({ "id": id, "label": label, "engine": tool, "mode": "term" }));
+                            a.push(json!({ "id": id, "label": label, "engine": if tool == "muse" { "muse-code" } else { tool }, "mode": "term" }));
                         }
                     }
                 }
@@ -597,7 +599,7 @@ impl Launcher {
         // 遠端指定的型號（#2353）：先驗再用；用不上就明確回錯，不退回預設型號。agy 清單在快取裡讀，仍放背景執行緒
         let (me1, l1, prof1, pid1) = (self.clone(), l.clone(), cfg.profiles.get(&profile).cloned(), profile.clone());
         let model_plan = match tokio::task::spawn_blocking(move || match &prof1 {
-            Some(p) => remote_model_plan(&l1, &pid1, p, &|m| me1.env.agy_model_listed(m)),
+            Some(p) => remote_model_plan(&l1, &pid1, p, &|m| if pid1 == "muse" { me1.env.muse_model_listed(m) } else { me1.env.agy_model_listed(m) }),
             None => Err("沒有這個啟動設定".to_string()),
         })
         .await
@@ -783,7 +785,7 @@ mod stuck;
 #[allow(unused_imports)]
 pub use self::hints::{headless_closed_reason, headless_hint, setup_error, HEADLESS_NO_CONFIG, AGY_LIST_UNREADABLE, HEADLESS_CLOSED_NO_CONSENT, HEADLESS_CLOSED_NO_CWD, CLOSED_INBOX_MODE, CLOSED_RESPOND_MODE, HEADLESS_NO_TERM, BG_HINT, CLOSED_NO_CONSENT, CLOSED_NO_CWD, CLOSED_NO_PROFILE, MODEL_BG_FORMAT, MODEL_BG_UNSUPPORTED, MODEL_TERM, MODEL_WITH_PI, NO_CONFIG, NO_CWD, NO_REMOTE_PROFILE, PI_HINT, TERM_EXTRA, TERM_NO_CONSENT, TERM_NO_SERVICE, TRUST_HINT, BG_CONFIRM_MS, WINDOW_CONFIRM_MS};
 #[allow(unused_imports)]
-use self::remote_model::{bg_model_valid, remote_model_vendors};
+use self::remote_model::{bg_model_valid, muse_listed, remote_model_vendors, MUSE_LIST_UNREADABLE};
 #[allow(unused_imports)]
 pub use self::remote_model::{RemoteModel, confirmed_bg_model, remote_model_field, remote_model_plan};
 

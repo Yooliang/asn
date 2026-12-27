@@ -30,7 +30,7 @@ const row = (id, label, installed = true) => ({
   id, label, installed, version: installed ? `${label}-1.0` : '', installHint: installed ? '' : `先安裝 ${label}`,
   view: { latest: { kind: 'ok', text: '已是最新版' }, login: { kind: 'in', text: `${label} 已登入` } },
 })
-const TOOLS = [row('claude', 'Claude'), row('codex', 'Codex'), row('gemini', 'Gemini', false), row('grok', 'Grok'), row('pi', 'pi')]
+const TOOLS = [row('claude', 'Claude'), row('codex', 'Codex'), row('gemini', 'Gemini', false), row('grok', 'Grok'), row('muse', 'Muse'), row('pi', 'pi')]
 const CLAUDE_INSTALL = { ...TOOLS[0], install: { toolId: 'claude', showButton: true, liveKind: 'update', label: '進行更新' } }
 const stOf = (over = {}) => ({
   devices: [], myAccounts: null, bridge: null, accounts: { list: [], current: null, busy: false, msg: '' }, piSetup: null,

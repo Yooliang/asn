@@ -386,6 +386,8 @@ fn 解析終端指令_設定組合表() {
         ("grok_停用有原因", "grok", cfg_of(&[("grok", prof("C:/bin/grok.exe", true, "未安裝"))])),
         ("grok_命令空", "grok", cfg_of(&[("grok", prof("", false, ""))])),
         ("grok_控制字元", "grok", cfg_of(&[("grok", prof("gro\u{0}k", false, ""))])),
+        ("muse_正常", "muse", cfg_of(&[("muse", prof("C:/bin/muse.exe", false, ""))])),
+        ("muse_指向別的程式", "muse", cfg_of(&[("muse", prof("C:/bin/cmd.exe", false, ""))])),
         ("白名單外_claude", "claude", cfg_of(&[("claude", prof("C:/bin/claude.exe", false, ""))])),
         ("白名單外_pi", "pi", cfg_of(&[("pi", prof("pi", false, ""))])),
         ("白名單外_gemini編號", "gemini", cfg_of(&[("gemini", prof("C:/bin/agy.exe", false, ""))])),
@@ -412,8 +414,8 @@ fn 檔名主檔_binary_stem_表() {
 fn 遠端可開項目_完整矩陣() {
     // remote_allowed 在 bridge/launcher.rs（pub fn），不改該檔，從這裡呼叫
     let mut out: GoldenTable<bool> = BTreeMap::new();
-    for id in ["claude", "codex", "gemini", "grok", "pi", "default", "agy", ""] {
-        for engine in ["", "claude", "pi", "codex", "acp", "gemini", "Claude"] {
+    for id in ["claude", "codex", "gemini", "grok", "muse", "pi", "default", "agy", ""] {
+        for engine in ["", "claude", "pi", "codex", "acp", "muse-code", "gemini", "Claude"] {
             for (mode_name, mode) in [("window", LaunchMode::Window), ("background", LaunchMode::Background)] {
                 for disabled in [false, true] {
                     let p = Profile { label: String::new(), command: String::new(), args: vec![], engine: engine.into(), mode: mode.clone(), disabled, disabled_reason: String::new() };

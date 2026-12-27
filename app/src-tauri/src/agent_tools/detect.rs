@@ -164,6 +164,8 @@ fn resolve_on_path(name: &str) -> Option<PathBuf> {
 }
 
 #[cfg(test)]
+mod muse_tests;
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::agent_tools::catalog::tool;

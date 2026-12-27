@@ -16,15 +16,15 @@ const shown = rows => {
 }
 
 test('Linux、Mac 的引導卡不說 Edge 怎麼放行下載；Windows 和還不知道是什麼的照樣說', () => {
-  for (const platform of ['linux', 'macos']) assert.deepEqual(shown(guideRows({ states, platform })), [4, 0], platform)
-  for (const platform of ['windows', '']) assert.deepEqual(shown(guideRows({ states, platform })), [4, 4], platform)
+  for (const platform of ['linux', 'macos']) assert.deepEqual(shown(guideRows({ states, platform })), [5, 0], platform)
+  for (const platform of ['windows', '']) assert.deepEqual(shown(guideRows({ states, platform })), [5, 5], platform)
 })
 
 test('手機看別台電腦的引導卡，照那台電腦的系統決定', () => {
   setNodePlatforms({ L: { platform: 'Linux' }, W: { platform: 'windows' } })
   const d = key => ({ key, vendors: [], missing: GUIDE_VENDORS.map(v => ({ key: v.key, state: STATE.NOT_INSTALLED })) })
   assert.equal(shown(remoteGuideRows(d('L'), false))[1], 0)
-  assert.equal(shown(remoteGuideRows(d('W'), false))[1], 4)
+  assert.equal(shown(remoteGuideRows(d('W'), false))[1], 5)
 })
 
 test('接線：電腦版的引導卡帶這台的系統', () => {

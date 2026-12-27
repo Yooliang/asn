@@ -69,9 +69,13 @@ test('#1917 表上寫的要和夥伴選單真的按得動的一樣：改名、�
 })
 
 test('#1917 表上寫的要和「叫回來」真的收的引擎一樣', () => {
-  for (const [vendor, route, engine] of [['claude', 'local', 'claude'], ['codex', 'local', 'codex'], ['muse', 'local', MUSE_CODE_ENGINE], ['deepseek', 'pi', 'pi']]) {
+  for (const [vendor, route, engine] of [['claude', 'local', 'claude'], ['codex', 'local', 'codex'], ['deepseek', 'pi', 'pi']]) {
     assert.equal(WAKE_ENGINES.includes(engine), works(vendor, route, 'resume'), engine)
     assert.equal(can(engine, 'resume'), works(vendor, route, 'resume'), engine)
+  }
+  for (const [vendor, engine] of [['gemini', 'gemini'], ['grok', 'grok'], ['muse', MUSE_CODE_ENGINE]]) {
+    const reopen = menuItems({ ...partner(engine), status: 'stopped' }, ctx).find(i => i.key === 'restart')
+    assert.equal(reopen?.ok, works(vendor, 'local', 'resume'), engine)
   }
 })
 

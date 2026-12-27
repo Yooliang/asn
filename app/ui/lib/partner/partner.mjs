@@ -5,6 +5,7 @@ import { OPENING_TEXT } from '../launch/open-wait.mjs'
 import { stuckFromRow, stuckShortOf } from '../launch/stuck-where.mjs'
 import { NO_PROJECT_KEY, PROJECT_DIM } from '../roster/dims.mjs'
 import { NO_PROJECT_LABEL } from '../roster/projects.mjs'
+import { MUSE_CODE_ENGINE } from './partner-vendor.mjs'
 import { displayVendorKey, engineLabel } from '../roster/tabs.mjs'
 
 export { MODEL_CATALOG } from '../launch/model-catalog.mjs'
@@ -36,7 +37,7 @@ export function pendingFriend({ node, device, name, profileId, mode, inTermServi
     launchMode: mode,
     launchInTermService: inTermService === true,
     launchSince: t0 ?? Date.now(),
-    engine: profileId === 'gemini' ? 'gemini' : profileId === 'grok' ? 'grok' : profileId === 'muse' ? 'muse' : null,
+    engine: profileId === 'gemini' ? 'gemini' : profileId === 'grok' ? 'grok' : profileId === 'muse' ? MUSE_CODE_ENGINE : null,
   }
 }
 

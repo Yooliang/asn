@@ -1,4 +1,4 @@
-use super::*; mod headless_2863; mod stuck_3786; mod late_3815; mod self_verify_3816; mod claude_same_2498; mod from_note_4404; mod card_cmd_7497;
+use super::*; mod headless_2863; mod stuck_3786; mod late_3815; mod self_verify_3816; mod claude_same_2498; mod from_note_4404; mod card_cmd_7497; mod muse_it;
 use crate::nowin::NoWindow;
 use crate::bridge::launcher::{self, LaunchEnv, Launched, Launcher};
 use crate::bridge::rooms::{room_uuid, ROOM_HINT};
@@ -848,7 +848,7 @@ fn 遠端只認兩個固定的終端_id_其他自訂_id_一律不是終端() {
 async fn 遠端終端_摘要只在同意_服務在用_偵測得到_cli_三者都成立時才帶_條件消失下一次就拿掉() {
     let mut l = lharness(|s, p| term_env(s, p, |_| {}), (30_000, 60_000, 20)).await;
     l.h.core.refresh_roster(T0).await;
-    assert_eq!(term_ids(&l.h), vec!["gemini-term", "grok-term"]);
+    assert_eq!(term_ids(&l.h), vec!["gemini-term", "grok-term", "muse-term"]);
     let rosters = l.h.fr.rosters();
     let rows = rosters.last().unwrap()["launcher"]["profiles"].as_array().unwrap().clone();
     let g = rows.iter().find(|p| p["id"] == "gemini-term").unwrap();
@@ -862,7 +862,7 @@ async fn 遠端終端_摘要只在同意_服務在用_偵測得到_cli_三者都
     assert!(term_ids(&l.h).is_empty());
     flag(&l.env.term_active, true);
     l.h.core.refresh_roster(T0 + 2).await;
-    assert_eq!(term_ids(&l.h).len(), 2);
+    assert_eq!(term_ids(&l.h).len(), 3);
     // 沒同意
     flag(&l.env.term_consent, false);
     l.h.core.refresh_roster(T0 + 3).await;
@@ -895,7 +895,7 @@ async fn 遠端開終端_執行前再驗三個條件_任一個不成立就拒絕
     let cwd = l.proj.path().to_path_buf();
     // 服務在執行前關掉（摘要先前帶過也不算數）
     l.h.core.refresh_roster(T0).await;
-    assert_eq!(term_ids(&l.h).len(), 2);
+    assert_eq!(term_ids(&l.h).len(), 3);
     flag(&l.env.term_active, false);
     l.h.fr.st.lock().unwrap().launches.push(lreq(1, "T-終端1", &cwd, json!({"profile": "gemini-term"})));
     l.h.core.pull("bell", T0).await;

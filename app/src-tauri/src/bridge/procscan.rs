@@ -57,9 +57,10 @@ impl ProcAgent {
         } else {
             "（前景）"
         };
+        let engine = if self.engine == "muse-code" { "muse" } else { self.engine.as_str() };
         match &self.label {
-            Some(l) => format!("{} · {} #{}{place}", self.engine, l, self.pid),
-            None => format!("{} #{}{place}", self.engine, self.pid),
+            Some(l) => format!("{engine} · {l} #{}{place}", self.pid),
+            None => format!("{engine} #{}{place}", self.pid),
         }
     }
     pub fn to_json(&self) -> Value {
@@ -117,7 +118,7 @@ fn engine_of_name(stem: &str) -> Option<&'static str> {
         "gemini" => "gemini",
         "agy" => "gemini",
         "grok" => "grok",
-        "muse" => "muse",
+        "muse" => "muse-code",
         _ => return None,
     })
 }
@@ -211,7 +212,7 @@ fn is_background(args: &[String]) -> bool {
     has("-p")
         || has("--print")
         || args.iter().any(|a| a.starts_with("--print="))
-        || matches!(args.first().map(|a| a.to_lowercase()).as_deref(), Some("exec") | Some("run") | Some("serve"))
+        || matches!(args.first().map(|a| a.to_lowercase()).as_deref(), Some("exec") | Some("run") | Some("serve") | Some("acp"))
         || (has("agent") && (has("stdio") || has("headless") || has("serve") || has("leader")))
         || args.windows(2).any(|w| w[0] == "--mode" && matches!(w[1].as_str(), "json" | "rpc" | "print"))
         || args.iter().any(|a| matches!(a.as_str(), "--mode=json" | "--mode=rpc" | "--mode=print"))
@@ -611,6 +612,8 @@ mod imp {
     pub use crate::bridge::engines::pi_adopt::split_cmdline;
 }
 
+#[cfg(test)]
+mod muse_tests;
 #[cfg(test)]
 mod tests;
 

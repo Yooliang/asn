@@ -109,7 +109,7 @@ pub fn claim(work_dir: &Path) -> Result<Vec<String>, String> {
 pub fn protocol_and_roster(profile_id: &str) -> (&'static str, &'static str) {
     match profile_id {
         "grok" => ("acp", "grok"),
-        "muse" => ("acp", "muse"),
+        "muse" => ("acp", "muse-code"),
         "gemini" => ("agy-stream", "gemini"),
         _ => ("agy-stream", "acp"),
     }

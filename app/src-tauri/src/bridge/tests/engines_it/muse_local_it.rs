@@ -13,7 +13,7 @@ fn muse() -> Value {
 const TWO: (&str, &str) = ("FAKE_ACP_OPTIONS", "muse-spark-1.2,muse-ember-1.1");
 
 #[tokio::test]
-async fn 電腦上的_muse_收信會回_asn_重開後接回同一段對話_名單寫的是_muse() {
+async fn 電腦上的_muse_收信會回_asn_重開後接回同一段對話_名單寫的是_muse_code() {
     let state = tempfile::tempdir().unwrap();
     let st = state.path().display().to_string();
     let mut h = eh(Some(json!([muse()])), &[("FAKE_ACP_STATE", &st), ("FAKE_ACP_LOAD", "1"), TWO], "acp", &[]).await;
@@ -21,8 +21,8 @@ async fn 電腦上的_muse_收信會回_asn_重開後接回同一段對話_名�
     h.wait("回覆1", |h| h.fr.sent().len() == 1).await;
     assert!(h.bodies()[0].contains("第1輪"), "{}", h.bodies()[0]);
     h.set.refresh_all().await;
-    let row = h.set.windows().into_iter().find(|w| w.name == "小繆").expect("名單上要有它");
-    assert_eq!((row.engine_label.as_deref(), row.model.as_deref()), (Some("muse"), Some("muse-spark-1.2")));
+    let row = h.set.windows().into_iter().next().expect("名單上要有它");
+    assert_eq!((row.engine_label.as_deref(), row.model.as_deref()), (Some("muse-code"), Some("muse-spark-1.2")));
     h.restart().await;
     h.put_pull(to_agent(2, "小繆", "二")).await;
     h.wait("回覆2", |h| h.fr.sent().len() == 2).await;

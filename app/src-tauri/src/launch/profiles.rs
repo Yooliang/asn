@@ -145,7 +145,7 @@ pub(crate) fn muse_profile(cmd: &str) -> Profile {
     Profile {
         label: "Muse".into(),
         mode: LaunchMode::Background,
-        engine: "acp".into(),
+        engine: "muse-code".into(),
         command: cmd.to_string(),
         args: vec!["acp".into()],
         disabled: false,

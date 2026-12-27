@@ -3,6 +3,7 @@ import { isAsnWindow, isDeviceLiveStatus } from '../roster/roster.mjs'
 import { applyDeviceOrder, isDeviceOnline, isDeviceRemoved, launchDeviceEntries, normalizeKeys } from '../device/device-order.mjs'
 import { deviceNameOf } from '../device/device-known.mjs'
 import { isCloudAgentDevice } from '../device/presence.mjs'
+import { MUSE_CODE_ENGINE } from './partner-vendor.mjs'
 
 export const LINUX_CLOSED = '這台是 Linux 設備，沒有設定畫面。要開放的話，請在那台的 ~/.asn/launcher.json 寫好 profiles 和 cwd_allow（工作資料夾白名單），或設環境變數 ASN_LAUNCH_AUTO=1 讓它自動偵測，再重啟 ASN 機器橋。沒有桌面時會用 tmux 開（需要 tmux 3.2 以上）'
 const OLD_PAGE_NAMES = Object.freeze([
@@ -117,7 +118,7 @@ export function engineForProfile(profileId) {
   if (row.profileId === 'codex') return 'codex'
   if (row.profileId === 'gemini') return 'gemini'
   if (row.profileId === 'grok') return 'grok'
-  if (row.profileId === 'muse') return 'muse'
+  if (row.profileId === 'muse') return MUSE_CODE_ENGINE
   if (row.profileId === 'pi') return 'pi'
   return 'claude'
 }
@@ -127,7 +128,7 @@ export function engineForProfile(profileId) {
  * 這台有回報啟動設定（launcher 摘要）就用回報裡的 engine（沒有這欄＝沒寫，回空字串）；沒回報（沒開放遠端管理）就用內建設定（launch/profiles.rs）的 engine；
  * 目錄外的自訂 profile 又沒回報＝不知道，當成沒寫。注意：不能用 engineForProfile，它對不認得的一律當 Claude。
  */
-export const BUILTIN_PROFILE_ENGINE = { claude: 'claude', codex: 'codex', gemini: 'acp', grok: 'acp', muse: 'acp', pi: 'pi' }
+export const BUILTIN_PROFILE_ENGINE = { claude: 'claude', codex: 'codex', gemini: 'acp', grok: 'acp', muse: MUSE_CODE_ENGINE, pi: 'pi' }
 export function localProfileEngine(profileId, selfLauncher) {
   const list = Array.isArray(selfLauncher?.profiles) ? selfLauncher.profiles : null
   if (list) {

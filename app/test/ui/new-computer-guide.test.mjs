@@ -46,9 +46,9 @@ test('先不用記在本機：存、讀、清掉；儲存壞掉不丟錯', () =>
   assert.doesNotThrow(() => saveGuideHidden(true, broken))
 })
 
-test('空白電腦：四家都沒裝 → 沒有按鈕，每家一句說明加官網連結；Claude 那句固定', () => {
+test('空白電腦：每家都沒裝 → 沒有按鈕，每家一句說明加官網連結；Claude 那句固定', () => {
   const rows = guideRows({ states: all({}) })
-  assert.deepEqual(rows.map(r => r.key), ['claude', 'codex', 'gemini', 'grok'])
+  assert.deepEqual(rows.map(r => r.key), ['claude', 'codex', 'gemini', 'grok', 'muse'])
   assert.ok(rows.every(r => r.action === null && !r.checking))
   assert.equal(rows[0].note, '找不到 Claude Code。剛裝好的話，按下面的「重新檢查」。')
   // 手機看別台：叫人到那台電腦上按（手機沒辦法叫那台重新偵測）；不再叫人重開 ASN
@@ -58,6 +58,7 @@ test('空白電腦：四家都沒裝 → 沒有按鈕，每家一句說明加官
   assert.equal(rows[1].note, '還沒裝 Codex，裝好後這裡會出現「開一個視窗」。')
   assert.equal(rows[2].note, '還沒裝 Gemini，裝好後這裡會出現「開一個視窗」。')
   assert.equal(rows[3].note, '還沒裝 Grok，裝好後這裡會出現「開一個視窗」。')
+  assert.equal(rows[4].note, '還沒裝 Muse，裝好後這裡會出現「開一個視窗」。')
   for (const r of rows) {
     assert.equal(`${r.site.before}${r.site.name}${r.site.after}`, `到 ${r.label} 官網 下載安裝`)
     assert.match(r.site.url, /^https:\/\//)
@@ -68,8 +69,8 @@ test('空白電腦：四家都沒裝 → 沒有按鈕，每家一句說明加官
 
 test('部分裝好：Claude 已登入、Codex 已裝沒登入、Gemini 已裝、Grok 沒裝', () => {
   const st = all({ claude: true, codex: true, gemini: true }, { claude: [{ email: 'a@b.c', current: true }] })
-  assert.deepEqual(st, { claude: STATE.LOGGED_IN, codex: STATE.INSTALLED_LOGGED_OUT, gemini: STATE.INSTALLED_LOGGED_OUT, grok: STATE.NOT_INSTALLED })
-  assert.equal(view(guideRows({ states: st })), 'claude:open codex:login gemini:open grok:-')
+  assert.deepEqual(st, { claude: STATE.LOGGED_IN, codex: STATE.INSTALLED_LOGGED_OUT, gemini: STATE.INSTALLED_LOGGED_OUT, grok: STATE.NOT_INSTALLED, muse: STATE.NOT_INSTALLED })
+  assert.equal(view(guideRows({ states: st })), 'claude:open codex:login gemini:open grok:- muse:-')
 })
 
 test('登入失效算要登入；已有帳號卻沒裝（程式被移走）算沒裝', () => {
@@ -79,14 +80,14 @@ test('登入失效算要登入；已有帳號卻沒裝（程式被移走）算�
   assert.equal(view(guideRows({ states: st })).split(' ')[0], 'claude:login')
 })
 
-test('全部可用：四個都是開一個視窗；Gemini 偵測不到登入，裝了就直接開', () => {
-  const st = all({ claude: true, codex: true, gemini: true, grok: true }, { claude: [{ email: 'a', current: true }], codex: [{ email: 'b', current: true }], grok: [{ email: 'c', current: true }] })
-  assert.equal(view(guideRows({ states: st })), 'claude:open codex:open gemini:open grok:open')
+test('全部可用：每個都是開一個視窗；Gemini、Muse 偵測不到登入，裝了就直接開', () => {
+  const st = all({ claude: true, codex: true, gemini: true, grok: true, muse: true }, { claude: [{ email: 'a', current: true }], codex: [{ email: 'b', current: true }], grok: [{ email: 'c', current: true }] })
+  assert.equal(view(guideRows({ states: st })), 'claude:open codex:open gemini:open grok:open muse:open')
   // 只裝 Gemini、沒有任何帳號：照樣開，不會說沒登入
   assert.equal(guideRows({ states: all({ gemini: true }) })[2].action, 'open')
 })
 
-test('偵測還沒回來：四列都是正在檢查、沒有按鈕', () => {
+test('偵測還沒回來：每一列都是正在檢查、沒有按鈕', () => {
   const rows = guideRows({ states: localVendorStates({ detected: false, accountsReady: true }) })
   assert.ok(rows.every(r => r.checking && r.action === null && !r.note && !r.site))
   const rows2 = guideRows({ states: localVendorStates({ detected: true, accountsReady: false, installed: { claude: true } }) })
@@ -97,7 +98,7 @@ test('偵測還沒回來：四列都是正在檢查、沒有按鈕', () => {
 test('安裝入口（AGENT_INSTALL_UI）開了、而且裝得動：沒裝的 Claude 給「安裝並登入」；關著或裝不動就是說明', () => {
   const st = all({})
   assert.equal(AGENT_INSTALL_UI, false, '旗標（ui/lib/core/flags.mjs）預設關')
-  assert.equal(view(guideRows({ states: st })), 'claude:- codex:- gemini:- grok:-', '入口預設關')
+  assert.equal(view(guideRows({ states: st })), 'claude:- codex:- gemini:- grok:- muse:-', '入口預設關')
   const on = guideRows({ states: st, installUi: true, installAvail: { grok: true } })
   assert.equal(on[0].action, 'install', 'Claude 本機裝得動（installAction local）')
   assert.equal(on[1].action, null, 'Codex 目前裝不動')
@@ -107,8 +108,8 @@ test('安裝入口（AGENT_INSTALL_UI）開了、而且裝得動：沒裝的 Cla
 })
 
 test('手機看別台電腦：只有設備卡說可以的動作才給按鈕，其他寫說明', () => {
-  const st = { claude: STATE.LOGGED_IN, codex: STATE.INSTALLED_LOGGED_OUT, gemini: STATE.INSTALLED_LOGGED_OUT, grok: STATE.NOT_INSTALLED }
-  assert.equal(view(guideRows({ states: st, isSelf: false, remote: { login: { codex: true } } })), 'claude:open codex:login gemini:open grok:-')
+  const st = { claude: STATE.LOGGED_IN, codex: STATE.INSTALLED_LOGGED_OUT, gemini: STATE.INSTALLED_LOGGED_OUT, grok: STATE.NOT_INSTALLED, muse: STATE.NOT_INSTALLED }
+  assert.equal(view(guideRows({ states: st, isSelf: false, remote: { login: { codex: true } } })), 'claude:open codex:login gemini:open grok:- muse:-')
   const noLogin = guideRows({ states: st, isSelf: false })
   assert.equal(noLogin[1].action, null)
   assert.equal(noLogin[1].note, GUIDE_TEXT.loginHere)
@@ -124,9 +125,9 @@ test('手機的說明用設定裡真正的字', () => {
   assert.ok(REASON.closed.includes('「允許我的其他設備替這台開新夥伴」'), '不能開視窗時既有的原因就說要勾這一項')
 })
 
-test('官網：四家各一個 https 網址，順序固定', () => {
-  assert.deepEqual(GUIDE_VENDORS.map(v => v.key), ['claude', 'codex', 'gemini', 'grok'])
-  assert.deepEqual(GUIDE_VENDORS.map(v => v.url), ['https://claude.com/product/claude-code', 'https://developers.openai.com/codex', 'https://antigravity.google', 'https://docs.x.ai/build/overview'])
+test('官網：每家各一個 https 網址，順序固定', () => {
+  assert.deepEqual(GUIDE_VENDORS.map(v => v.key), ['claude', 'codex', 'gemini', 'grok', 'muse'])
+  assert.deepEqual(GUIDE_VENDORS.map(v => v.url), ['https://claude.com/product/claude-code', 'https://developers.openai.com/codex', 'https://antigravity.google', 'https://docs.x.ai/build/overview', 'https://dev.meta.ai/docs/muse-code'])
 })
 
 test('singleFlight：進行中再呼叫回同一個 promise、不重跑；跑完才能再開下一份；失敗也會放行', async () => {
@@ -153,7 +154,7 @@ test('Edge 擋下載的小提醒：只在有官網連結的列，樣板放在官
   assert.ok(guideRows({ states: all({}) }).every(r => r.site))
   assert.ok(guideRows({ states: all({}), isSelf: false }).every(r => r.site))
   const partial = guideRows({ states: all({ claude: true, gemini: true }, { claude: [{ email: 'a@b.c', current: true }] }) })
-  assert.deepEqual(partial.map(r => !!r.site), [false, true, false, true])
+  assert.deepEqual(partial.map(r => !!r.site), [false, true, false, true, true])
   assert.ok(guideRows({ states: {} }).every(r => !r.site))
   const view = readFileSync(new URL('../../ui/lib/device/new-computer-guide-view.mjs', import.meta.url), 'utf8')
   const lines = view.split(/\r?\n/)

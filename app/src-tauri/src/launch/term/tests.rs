@@ -327,7 +327,7 @@ fn 非白名單拒絕且不啟動() {
     let rig = make(default_profiles(), vec![]);
     for name in ["claude", "gemini", "cmd", "Grok", ""] {
         let err = rig.svc.start(name, &rig.cwd, &rig.config).unwrap_err();
-        assert!(err.contains("只允許 agy 與 grok"), "{name}: {err}");
+        assert!(err.contains("只允許 agy、grok 與 muse"), "{name}: {err}");
     }
     assert!(started_args(&rig.runner).is_empty(), "白名單被拿掉時，啟動設定裡的 claude 會被執行");
     let mut disabled = default_profiles();

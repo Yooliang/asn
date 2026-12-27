@@ -1,6 +1,6 @@
 use super::*;
 
-pub const REMOTE_MODEL_VENDORS: [&str; 2] = ["claude", "gemini"];
+pub const REMOTE_MODEL_VENDORS: [&str; 3] = ["claude", "gemini", "muse"];
 
 pub(super) fn remote_model_vendors() -> Vec<&'static str> {
     REMOTE_MODEL_VENDORS.to_vec()
@@ -33,7 +33,7 @@ pub fn remote_model_plan(l: &Value, profile_id: &str, p: &Profile, agy_listed: &
         return Err(MODEL_WITH_PI.into());
     }
     if p.mode == LaunchMode::Background {
-        if profile_id != "gemini" {
+        if !matches!(profile_id, "gemini" | "muse") {
             return Err(MODEL_BG_UNSUPPORTED.into());
         }
         // 記下的模型載入時會濾掉不合窄規則的代號，所以先擋下，不讓它被無聲丟掉
@@ -42,11 +42,21 @@ pub fn remote_model_plan(l: &Value, profile_id: &str, p: &Profile, agy_listed: &
         }
         return match agy_listed(&m)? {
             true => Ok(RemoteModel::Record(m)),
+            false if profile_id == "muse" => Err(format!("這台電腦的 Muse 沒有「{m}」這個型號（可能清單剛換過），請重新選一次")),
             false => Err(format!("這台電腦的 agy 沒有「{m}」這個型號（可能清單剛換過），請重新選一次")),
         };
     }
     crate::launch::local::remote_model_args(&p.engine, &[], &m)?;
     Ok(RemoteModel::Arg(m))
+}
+
+pub(super) const MUSE_LIST_UNREADABLE: &str = "讀不到這台電腦的 Muse 型號清單（可能還沒登入），請稍後再試，或先不指定型號";
+
+pub(super) fn muse_listed(read: &crate::agent_tools::models::VendorModels, model: &str) -> Result<bool, String> {
+    match read.status {
+        crate::agent_tools::models::Status::Ok => Ok(read.models.iter().any(|m| m.id == model)),
+        _ => Err(MUSE_LIST_UNREADABLE.into()),
+    }
 }
 
 pub(super) fn bg_model_valid(m: &str) -> bool {

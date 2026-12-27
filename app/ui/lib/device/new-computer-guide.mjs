@@ -57,7 +57,7 @@ export const GUIDE_VENDORS = Object.freeze([
   { key: 'codex', label: 'Codex', tool: 'codex', siteName: 'Codex 官網', url: 'https://developers.openai.com/codex' },
   { key: 'gemini', label: 'Gemini', tool: 'agy', siteName: 'Gemini 官網', url: 'https://antigravity.google' },
   { key: 'grok', label: 'Grok', tool: 'grok', siteName: 'Grok 官網', url: 'https://docs.x.ai/build/overview' },
-  { key: 'muse', label: 'Muse', tool: 'muse', siteName: 'Muse Code 官網', url: 'https://dev.meta.ai/docs/muse-code' },
+  { key: 'muse', label: 'Muse', tool: 'muse', siteName: 'Muse 官網', url: 'https://dev.meta.ai/docs/muse-code' },
 ])
 
 /** 要不要「考慮」顯示（不看有沒有按過「先不用」）：連線中、名單讀到了、沒在搜尋、這台電腦一個視窗也沒有 */

@@ -66,7 +66,7 @@
       "id": "muse",
       "label": "Muse Code",
       "binary": "muse",
-      "engine": "muse",
+      "engine": "muse-code",
       "install": {
         "kind": "manual"
       },

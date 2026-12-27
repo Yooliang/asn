@@ -16,9 +16,9 @@ const piOnly = id => ({ ...PI_ONLY_VENDORS.find(v => v.id === id), viaPiOnly: tr
 const PI_MODELS = [{ provider: 'anthropic', model: 'claude-sonnet-5' }, { provider: 'deepseek', model: 'deepseek-v4' }, { provider: 'minimax', model: 'MiniMax-M3' }]
 const prof = ids => ids.map(id => ({ id }))
 
-test('autoRunFor 對照表：Claude、Codex 用終端；Gemini、Grok 用背景通道；只能經 pi 的廠牌（DeepSeek、MiniMax）用 pi', () => {
-  assert.deepEqual(AUTO_RUN, { claude: 'term', codex: 'term', gemini: 'acp', grok: 'acp' })
-  const table = [['claude', 'term', 'claude'], ['codex', 'term', 'codex'], ['gemini', 'acp', 'gemini'], ['grok', 'acp', 'grok']]
+test('autoRunFor 對照表：Claude、Codex 用終端；Gemini、Grok、Muse 用背景通道；只能經 pi 的廠牌（DeepSeek、MiniMax）用 pi', () => {
+  assert.deepEqual(AUTO_RUN, { claude: 'term', codex: 'term', gemini: 'acp', grok: 'acp', muse: 'acp' })
+  const table = [['claude', 'term', 'claude'], ['codex', 'term', 'codex'], ['gemini', 'acp', 'gemini'], ['grok', 'acp', 'grok'], ['muse', 'acp', 'muse']]
   for (const local of [true, false]) {
     for (const piInstalled of [true, false]) {
       for (const [id, run, profile] of table) {
@@ -40,8 +40,8 @@ test('autoRunFor 對照表：Claude、Codex 用終端；Gemini、Grok 用背景�
   assert.deepEqual(autoRunFor(null), { run: null, profile: '', ok: false, why: '' })
 })
 
-test('Gemini、Grok 永遠不是 term（收不到信），不管本機、遠端、有沒有 pi', () => {
-  for (const id of ['gemini', 'grok']) for (const ctx of [{ local: true }, { local: false }, { local: true, piInstalled: true, piReady: true }]) assert.equal(autoRunFor(cat(id), ctx).run, 'acp', id)
+test('Gemini、Grok、Muse 永遠不是 term（收不到信），不管本機、遠端、有沒有 pi', () => {
+  for (const id of ['gemini', 'grok', 'muse']) for (const ctx of [{ local: true }, { local: false }, { local: true, piInstalled: true, piReady: true }]) assert.equal(autoRunFor(cat(id), ctx).run, 'acp', id)
 })
 
 test('每個廠牌「電腦版開在這台」實際送出的內容（localLaunchRequest）', () => {
@@ -64,15 +64,16 @@ test('每個廠牌「電腦版開在這台」實際送出的內容（localLaunch
 })
 
 test('每個廠牌「開在別台」實際送出的內容（buildLaunchRequest，手機與電腦版同一份）：沒有 -term、Codex 不列', () => {
-  const launcher = { profiles: [...prof(['claude', 'gemini', 'grok', 'pi']), { id: 'gemini-term', mode: 'term' }, { id: 'grok-term', mode: 'term' }], cwd_allow: ['D:/work'], pi_models: PI_MODELS }
+  const launcher = { profiles: [...prof(['claude', 'gemini', 'grok', 'muse', 'pi']), { id: 'gemini-term', mode: 'term' }, { id: 'grok-term', mode: 'term' }, { id: 'muse-term', mode: 'term' }], cwd_allow: ['D:/work'], pi_models: PI_MODELS }
   const cards = launchVendorCards(launcher)
-  assert.deepEqual(cards.map(c => c.id), ['claude', 'gemini', 'grok', 'deepseek', 'minimax'], '順序：目錄順序、最後是只能經 pi 的；Codex 遠端不列')
+  assert.deepEqual(cards.map(c => c.id), ['claude', 'gemini', 'grok', 'muse', 'deepseek', 'minimax'], '順序：目錄順序、最後是只能經 pi 的；Codex 遠端不列')
   const f = { node: 'H', name: ' n1 ', cwd: 'D:/work', first: '', profile: '', piModel: '' }
   const send = row => { const a = autoRunFor(row, { local: false, piInstalled: remotePi(launcher).installed, piReady: launchPiChoice(row, launcher).ok }); return buildLaunchRequest({ ...f, profile: row.profileId }, { run: a.run, row, launcher }) }
   const by = id => cards.find(c => c.id === id)
   assert.deepEqual(send(by('claude')), { node: 'H', name: 'n1', cwd: 'D:/work', first_message: null, profile: 'claude' })
   assert.equal(send(by('gemini')).profile, 'gemini')
   assert.equal(send(by('grok')).profile, 'grok')
+  assert.equal(send(by('muse')).profile, 'muse')
   assert.deepEqual(send(by('deepseek')), { node: 'H', name: 'n1', cwd: 'D:/work', first_message: null, profile: 'pi', pi_provider: 'deepseek', pi_model: 'deepseek-v4' })
   assert.deepEqual(send(by('minimax')), { node: 'H', name: 'n1', cwd: 'D:/work', first_message: null, profile: 'pi', pi_provider: 'minimax', pi_model: 'MiniMax-M3' })
   for (const c of cards) assert.ok(!/-term$/.test(send(c)?.profile ?? ''), `${c.id} 不送 -term`)
@@ -130,9 +131,9 @@ test('選了「尚未登入」的廠牌：卡片能選，別台、本機送出�
 
 test('別台的廠牌卡：那台沒有的標尚未安裝（反灰）；只能經 pi 的廠牌永遠列出，沒有 pi＝尚未安裝、pi 沒登入這家＝尚未登入', () => {
   const brief = cards => cards.map(c => [c.id, c.badge.text, c.disabled])
-  assert.deepEqual(brief(launchVendorCards({ profiles: prof(['claude']), cwd_allow: ['D:/work'] })), [['claude', '終端畫面', false], ['gemini', '尚未安裝', true], ['grok', '尚未安裝', true], ['deepseek', '尚未安裝', true], ['minimax', '尚未安裝', true]], '只有 Claude：其餘都尚未安裝，DeepSeek、MiniMax 也是（沒有 pi）')
+  assert.deepEqual(brief(launchVendorCards({ profiles: prof(['claude']), cwd_allow: ['D:/work'] })), [['claude', '終端畫面', false], ['gemini', '尚未安裝', true], ['grok', '尚未安裝', true], ['muse', '尚未安裝', true], ['deepseek', '尚未安裝', true], ['minimax', '尚未安裝', true]], '只有 Claude：其餘都尚未安裝，DeepSeek、MiniMax 也是（沒有 pi）')
   const L = { profiles: prof(['claude', 'gemini', 'pi']), cwd_allow: ['D:/work'], pi_models: [{ provider: 'minimax', model: 'MiniMax-M3' }] }
-  assert.deepEqual(brief(launchVendorCards(L)), [['claude', '終端畫面', false], ['gemini', '無終端畫面', false], ['minimax', '終端畫面', false], ['deepseek', '尚未登入', false], ['grok', '尚未安裝', true]], '有 pi 與模型清單：清單裡只有 minimax → deepseek 尚未登入、minimax 可選')
+  assert.deepEqual(brief(launchVendorCards(L)), [['claude', '終端畫面', false], ['gemini', '無終端畫面', false], ['minimax', '終端畫面', false], ['deepseek', '尚未登入', false], ['grok', '尚未安裝', true], ['muse', '尚未安裝', true]], '有 pi 與模型清單：清單裡只有 minimax → deepseek 尚未登入、minimax 可選')
   const noList = launchVendorCards({ profiles: prof(['claude', 'pi']), cwd_allow: ['D:/work'] })
   assert.deepEqual(brief(noList).filter(([id]) => id === 'deepseek' || id === 'minimax'), [['deepseek', '終端畫面', false], ['minimax', '終端畫面', false]], '有 pi 但那台沒回報模型清單：不知道有沒有登入，不標尚未登入、不反灰，只標開法')
   const out = loggedOutFromStates({ claude: STATE.LOGGED_OUT, grok: STATE.INSTALLED_LOGGED_OUT, gemini: STATE.LOGGED_OUT })
@@ -152,12 +153,12 @@ test('本機：pi 的狀態判斷（piVendorState）：沒查到不標；這版 
 test('本機廠牌列：沒偵測到 CLI＝尚未安裝（反灰），偵測到就可選', () => {
   const rows = MODEL_CATALOG.filter(m => !m.channelOnly).map(m => modelUiRow(m, m.id === 'claude' ? { binary_found: true } : undefined))
   const cards = vendorCards(rows)
-  assert.deepEqual(cards.map(c => [c.id, c.badge.text, c.disabled]), [['claude', '終端畫面', false], ['codex', '尚未安裝', true], ['gemini', '尚未安裝', true], ['grok', '尚未安裝', true]])
+  assert.deepEqual(cards.map(c => [c.id, c.badge.text, c.disabled]), [['claude', '終端畫面', false], ['codex', '尚未安裝', true], ['gemini', '尚未安裝', true], ['grok', '尚未安裝', true], ['muse', '尚未安裝', true]])
 })
 
 test('背景夥伴（Gemini、Grok 的內建通道）沒有看畫面入口；終端夥伴照舊有', () => {
-  for (const engine of ['gemini', 'agy', 'antigravity', 'acp', 'grok', 'Gemini', ' GROK ']) assert.equal(isBackgroundPartner({ engine, kind: '' }), true, engine)
-  for (const engine of ['claude', '', null, undefined, 'pi', 'codex']) assert.equal(isBackgroundPartner({ engine }), false, String(engine))
+  for (const engine of ['gemini', 'agy', 'antigravity', 'acp', 'grok', 'muse-code', 'Gemini', ' GROK ']) assert.equal(isBackgroundPartner({ engine, kind: '' }), true, engine)
+  for (const engine of ['claude', '', null, undefined, 'pi', 'codex', 'muse']) assert.equal(isBackgroundPartner({ engine }), false, String(engine))
   assert.equal(isBackgroundPartner({}), false, '名單沒寫引擎（舊資料）當 Claude，不誤傷')
   assert.equal(isBackgroundPartner(null), false)
   // chatpane 只有一個出口：canRemote 加上背景判斷；其餘入口（切換鈕、標頭終端鈕、按鍵列、打字、終端格）都由 canRemote 供電

@@ -196,45 +196,59 @@
     }
   ],
   [
+    "muse_正常 [\"muse\"]",
+    {
+      "ok": "C:/bin/muse.exe",
+      "err": null
+    }
+  ],
+  [
+    "muse_指向別的程式 [\"muse\"]",
+    {
+      "ok": null,
+      "err": "啟動設定裡的執行檔不是 muse，已拒絕"
+    }
+  ],
+  [
     "白名單外_claude [\"claude\"]",
     {
       "ok": null,
-      "err": "終端只允許 agy 與 grok，不能指定其他指令"
+      "err": "終端只允許 agy、grok 與 muse，不能指定其他指令"
     }
   ],
   [
     "白名單外_pi [\"pi\"]",
     {
       "ok": null,
-      "err": "終端只允許 agy 與 grok，不能指定其他指令"
+      "err": "終端只允許 agy、grok 與 muse，不能指定其他指令"
     }
   ],
   [
     "白名單外_gemini編號 [\"gemini\"]",
     {
       "ok": null,
-      "err": "終端只允許 agy 與 grok，不能指定其他指令"
+      "err": "終端只允許 agy、grok 與 muse，不能指定其他指令"
     }
   ],
   [
     "白名單外_空字串 [\"\"]",
     {
       "ok": null,
-      "err": "終端只允許 agy 與 grok，不能指定其他指令"
+      "err": "終端只允許 agy、grok 與 muse，不能指定其他指令"
     }
   ],
   [
     "白名單外_大寫AGY [\"AGY\"]",
     {
       "ok": null,
-      "err": "終端只允許 agy 與 grok，不能指定其他指令"
+      "err": "終端只允許 agy、grok 與 muse，不能指定其他指令"
     }
   ],
   [
     "白名單外_agy加空白 [\"agy \"]",
     {
       "ok": null,
-      "err": "終端只允許 agy 與 grok，不能指定其他指令"
+      "err": "終端只允許 agy、grok 與 muse，不能指定其他指令"
     }
   ]
 ]
