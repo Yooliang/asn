@@ -79,7 +79,8 @@
       "status": "done"
     },
     "interrupt": {
-      "status": "done"
+      "status": "partial",
+      "why": "要打開它的終端畫面按 Esc，選單還不能停"
     },
     "busy": {
       "status": "done"
