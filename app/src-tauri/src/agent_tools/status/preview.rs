@@ -10,9 +10,9 @@ fn order_of(v: &str) -> Option<Order> {
     let (base, stage, nth) = match v.split_once('-') {
         None => (v, STAGES.len(), 0),
         Some((base, preview)) => {
-            let (name, n) = preview.split_once('.')?;
+            let (label, n) = preview.split_once('.')?;
             let digits = !n.is_empty() && n.len() <= 6 && n.bytes().all(|b| b.is_ascii_digit());
-            (base, STAGES.iter().position(|s| *s == name)?, digits.then(|| n.parse().ok())??)
+            (base, STAGES.iter().position(|s| *s == label)?, digits.then(|| n.parse().ok())??)
         }
     };
     if !valid_version(base) {
